@@ -592,6 +592,10 @@ burst_turn (const float complex *syms, const size_t *blk_of, size_t n,
    five locks. That is known a tenth of the way into a burst. */
 static int g_screen = 0;
 
+/* Set: the window does not wait for the timing flag, the last of the five. It
+   is a caller who keeps symbols from the symbol lock on. */
+static int g_no_timing = 0;
+
 /* One burst at carrier `fc` and `esn0_db`: the 415.1 scene
    (native/tests/dp_air_test.h -- the shipped synth sending the harness's
    own i.i.d. bits in the 275-in-1,000 frame, the front end's converter to
@@ -688,6 +692,8 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
       /* The flags after the push, for every symbol it emitted. */
       unsigned char up[DP_S415_N_FLAGS];
       dp_s415_lock_flags (rx, up);
+      if (g_no_timing)
+        up[DP_S415_FLAG_SYNC] = up[DP_S415_FLAG_SYM];
       for (int f = 0; f < DP_S415_N_FLAGS; f++)
         {
           for (size_t j = 0; j < k; j++)
@@ -1279,7 +1285,12 @@ spec_rows (const uint8_t *code, int check, int emit)
    the lock and the declaration, and the alignment may start later, so what
    lies between must be scored. The same burst twice, the second with a coin
    toss for the sign of its first SPOIL symbols: about half of those outside
-   the marker are errors on top of the first run's. */
+   the marker are errors on top of the first run's.
+
+   The claim is held on every burst tried. The case it is for, a spoiled
+   start refused and a later position taken, depends on the burst's data: 8 of
+   the bursts 7001 to 7016 show it, so the walk stops at the first, and TRIES
+   bursts hold none 1 time in 1,000. */
 static int
 starts_bad_reads_bad (const uint8_t *code)
 {
@@ -1289,27 +1300,33 @@ starts_bad_reads_bad (const uint8_t *code)
     /* The marker may lie on spoiled symbols and is never scored: this many
        of them are, at the least, and half are errors. */
     SCORED = SPOIL - DP_BER_SYNC_SYMS,
-    SEED   = 7001
+    SEED   = 7001,
+    TRIES  = 10
   };
-  dp_ber_t      acc;
-  dp_ber_sync_t last;
-  burst_t       good, bad;
-  dp_ber_init (&acc, 2, ULONG_MAX);
-  DP_REQUIRE (
-      run_burst (code, DP_CCSDS_415_FC_HI, 7.0, 0.0, SEED, &acc, &good, &last)
-      == 0);
-  g_spoil = SPOIL;
-  DP_REQUIRE (
-      run_burst (code, DP_CCSDS_415_FC_HI, 7.0, 0.0, SEED, &acc, &bad, &last)
-      == 0);
-  g_spoil = 0;
-  dp_ber_free (&acc);
-  DP_CHECK_MSG (good.settled && bad.settled && bad.align_tries > 1,
-                "the premise: a spoiled start is refused, and a later "
-                "position aligns the burst");
-  /* 122 +/- 8 at the least; three quarters of it is four sigma under. */
-  DP_CHECK_MSG (bad.errors >= good.errors + 3 * SCORED / 8,
-                "a start of garbage is scored, not skipped");
+  for (uint32_t s = SEED; s < SEED + TRIES; s++)
+    {
+      dp_ber_t      acc;
+      dp_ber_sync_t last;
+      burst_t       good, bad;
+      dp_ber_init (&acc, 2, ULONG_MAX);
+      DP_REQUIRE (
+          run_burst (code, DP_CCSDS_415_FC_HI, 7.0, 0.0, s, &acc, &good, &last)
+          == 0);
+      g_spoil = SPOIL;
+      DP_REQUIRE (
+          run_burst (code, DP_CCSDS_415_FC_HI, 7.0, 0.0, s, &acc, &bad, &last)
+          == 0);
+      g_spoil = 0;
+      dp_ber_free (&acc);
+      DP_REQUIRE_MSG (good.settled && bad.settled, "both runs align");
+      /* 122 +/- 8 at the least; three quarters of it is four sigma under. */
+      DP_CHECK_MSG (bad.errors >= good.errors + 3 * SCORED / 8,
+                    "a start of garbage is scored, not skipped");
+      if (bad.align_tries > 1)
+        return 0;
+    }
+  DP_CHECK_MSG (0, "the premise: on some burst a spoiled start is refused, "
+                   "and a later position aligns it");
   return 0;
 }
 
@@ -1377,12 +1394,16 @@ burst_row (double fc, double es, uint32_t s, const burst_t *bu)
    symbol after the declaration wrong; aligned from the declaration it reads
    the transmitted sense and does not slip.
 
-   Which burst does that moves with the refine's dwell, the drawn start and
-   the lock's own rule, so none is named: the bursts at 2.2 GHz and 7 dB are
-   tried in order from seed 1, screened as far as their declaration, and the
-   first is taken. 14 of the first 200 showed it on 2026-12-24, and 4 of them
-   before that day's changes to the refine. At the lower rate, 1 in 50,
-   PIN_TRIES bursts hold none 1 time in 1,000: 0.98^342. */
+   With all five flags the window opens after the declaration, on every one of
+   the 342 bursts tried on 2026-12-24, because the timing flag is slow. A
+   caller who keeps symbols from the symbol lock on still meets the case, so
+   the pin opens its window there (g_no_timing). Every other scored window
+   opens where all five flags are up.
+
+   Which burst shows it moves with the refine's dwell, the drawn start and the
+   lock's own rule, so none is named: the bursts at 2.2 GHz and 7 dB are tried
+   in order from seed 1, screened as far as their declaration, and the first is
+   taken. At 1 in 50, PIN_TRIES bursts hold none 1 time in 1,000: 0.98^342. */
 #define PIN_TRIES 342u
 
 static int
@@ -1394,13 +1415,15 @@ declares_after_lock (const uint8_t *code)
       dp_ber_sync_t last;
       burst_t       bu;
       dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
-      g_screen = 1;
+      g_no_timing = 1;
+      g_screen    = 1;
       int rc   = run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 0.0, s, &acc, &bu,
                             &last);
       g_screen = 0;
       if (rc == 0 && bu.screened)
         rc = run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 0.0, s, &acc, &bu,
                         &last);
+      g_no_timing = 0;
       dp_ber_free (&acc);
       DP_REQUIRE (rc == 0);
       /* The screen reads the receiver's own polarity; the case itself is

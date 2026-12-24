@@ -59,9 +59,6 @@ R = Report()
 # gate that does not.
 SITES = {
     "agc_core.c": ROOT / "native/src/agc/agc_core.c",
-    "async_dsss_receiver_core.c": (
-        ROOT / "native/src/async_dsss_receiver/async_dsss_receiver_core.c"
-    ),
     "acc_trace_core.c": ROOT / "native/src/acc_trace/acc_trace_core.c",
 }
 
@@ -621,7 +618,7 @@ def review(d: Data) -> None:
             "below are true of `ema_step` and say nothing about those "
             "copies. Migration is deliberately separate work so each "
             "site moves against a known contract rather than an "
-            "assumption, and two of the three change numerically when "
+            "assumption, and both change numerically when "
             "it happens (acc_trace changes form; agc gains an exact "
             "d=1 pole).",
         )

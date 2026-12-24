@@ -224,7 +224,7 @@ def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
         rows.append(
             (
                 rx.lifecycle,
-                st.locked,
+                st.symbol_locked,
                 st.lock_metric,
                 st.doppler_hz,
                 len(block),

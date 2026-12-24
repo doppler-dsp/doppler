@@ -416,6 +416,11 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
     double car_error;   /**< last carrier phase discriminator (stress).   */
     double lock;        /**< EMA of the carrier lock signal.              */
     dp_lockdet_state_t car_lock;   /**< de-chattered binary carrier lock.    */
+    uint32_t blk_len;   /**< block lock: symbols a block; 0 = the EMA.
+                             Set once by the owner's create().             */
+    uint32_t blk_n;     /**< symbols in the current block.                */
+    double   blk_num;   /**< sum of I^2 - Q^2 in it.                      */
+    double   blk_den;   /**< sum of I^2 + Q^2 in it.                      */
 
     /* ── config (restored by the owner's create(), never packed) ─────── */
     int    m;          /**< constellation order M (2, 4, 8).             */
@@ -516,6 +521,10 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    *  @param l  Must be non-NULL. */
   void dp_mpsk_rx_loops_reset (mpsk_rx_loops_t *l);
 
+  /** @brief Start the carrier lock again: no statistic, no block, unlocked.
+   *  @param l  Must be non-NULL. */
+  void dp_mpsk_rx_lock_reset (mpsk_rx_loops_t *l);
+
   /** @brief Tracked carrier offset in cycles/sample at the LO's rate — the
    *  loop's own estimate, excluding the front end's configured centre.
    *
@@ -591,12 +600,17 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
        the signal path rather than a detector. */
     double pe, lk;
     carrier_nda_disc (z, l->m, &pe, &lk);
-    l->lock += CARRIER_NDA_LOCK_ALPHA * (lk - l->lock);
+    int looked = 1;
+    if (l->blk_len) /* one decision a block, on the ratio of sums */
+      looked = carrier_nda_block_step (z, l->blk_len, &l->blk_n, &l->blk_num,
+                                       &l->blk_den, &l->lock);
+    else
+      l->lock += CARRIER_NDA_LOCK_ALPHA * (lk - l->lock);
     /* First declaration dates `lock_time`, and only the first: a drop and
        re-acquire does not restamp it, because the question a caller is
        asking is "how long did this receiver take to lock", not "when did it
        last hold". Reset clears it back to -1. */
-    if (dp_lockdet_step (&l->car_lock, l->lock) && l->lock_time < 0)
+    if (looked && dp_lockdet_step (&l->car_lock, l->lock) && l->lock_time < 0)
       l->lock_time = (int64_t)l->sym_count;
     mpsk_rx_steer (l, pe);
   }
@@ -797,7 +811,7 @@ mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
  * the flags word, so `have_prev_idx` moves down to bit 0. The surviving
  * `car_lock` detector is an indicator, not a discriminator switch. */
 /** State-blob layout version for the loops. */
-#define MPSK_RX_LOOPS_STATE_VERSION 8u /* v8: LockDet's stated rates (#4046) */
+#define MPSK_RX_LOOPS_STATE_VERSION 9u /* v9: the block lock (#4040); v8: LockDet's stated rates (#4046) */
 
   /** @brief Bytes dp_mpsk_rx_loops_get_state() writes.
    *  @param l  Loops. Must be non-NULL.

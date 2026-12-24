@@ -397,7 +397,7 @@ burst (point_t *pt, const uint8_t *code, double es, uint32_t seed, double secs,
           size_t room = y4cap - n4;
           size_t k    = dp_async_dsss_receiver_steps (rx, sig, TE, y4 + n4,
                                                       room < TE ? room : TE);
-          unsigned char up = dp_async_dsss_receiver_get_locked (rx);
+          unsigned char up = dp_async_dsss_receiver_get_symbol_locked (rx);
           for (size_t j = 0; j < k; j++)
             lk4[n4 + j] = up;
           if (k && first4 == SIZE_MAX)

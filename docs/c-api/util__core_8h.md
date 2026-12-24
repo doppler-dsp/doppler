@@ -250,7 +250,7 @@ JM_FORCEINLINE double dp_ema_step (
 
 
 
-The canonical EMA for the whole library. It was written out four times before this existed — `agc` (power detector), `async_dsss_receiver` (the lock\_num/lock\_den pair), `acc_trace` (ACC\_TRACE\_EXP) and the recursion `det_ema_alpha` sizes — in **two different algebraic forms**, which are identical on paper and not in floating point. Duplicated implementations drift; this is the one.
+The canonical EMA for the whole library. It was written out four times before this existed — `agc` (power detector), `async_dsss_receiver` (its symbol lock, now a block's sums), `acc_trace` (ACC\_TRACE\_EXP) and the recursion `det_ema_alpha` sizes — in **two different algebraic forms**, which are identical on paper and not in floating point. Duplicated implementations drift; this is the one.
 
 
 #### Why this form, and not &lt;tt&gt;alpha\*x + (1-alpha)\*state&lt;/tt&gt;

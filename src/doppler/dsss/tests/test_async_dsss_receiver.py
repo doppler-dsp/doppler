@@ -157,7 +157,7 @@ def _feed_until_lost(rx, x, chunk):
     for pos in range(0, len(x), chunk):
         rx.steps(x[pos : pos + chunk])
         take = min(chunk, len(x) - pos)
-        run = 0 if (rx.code_locked or rx.locked) else run + take
+        run = 0 if (rx.code_locked or rx.symbol_locked) else run + take
         if rx.lost:
             return True, run
     return False, run
@@ -333,7 +333,9 @@ def test_status_record_is_the_getters_other_face():
     _feed(rx, x[PRE_SILENCE:])
     st = rx.status()
     assert st.state == 2
-    assert (st.code_locked, st.locked) == (1, 1)
+    assert (st.code_locked, st.symbol_locked, st.locked) == (1, 1, 1)
+    # The signal is a 500 Hz/s ramp: the carrier flag must hold on it too.
+    assert (st.carrier_locked, rx.symbol_locked, rx.locked) == (1, 1, 1)
     assert st.chip_phase == rx.chip_phase
     assert st.code_rate == rx.code_rate
     assert st.lock_metric == rx.lock_metric
@@ -355,6 +357,43 @@ def test_status_record_is_the_getters_other_face():
     st = rx.status()
     assert st.state == 4
     assert st.both_down_samples > 0.02 * FS
+
+
+@pytest.mark.parametrize("cn0_dbhz", [50.0, 60.0, 70.0, 80.0])
+def test_every_lock_flag_holds_on_a_ramp_at_any_level(cn0_dbhz):
+    """A strong signal must not be asked for more than the ramp leaves.
+
+    Each lock block is sized at the C/N0 the receiver is told, and a strong
+    one needs only a look or two, whose threshold is near 1. The loops' steady
+    lag on a 500 Hz/s ramp keeps a statistic under that, so a flag could stay
+    down on a signal that decodes. Told and given the same level, all five are
+    up on every push of the last quarter. Without the least block length the
+    carrier flag is down at 70 dB-Hz.
+    """
+    x, _data = _make_ramp_signal(cn0_dbhz, seed=21)
+    rx = _new_receiver(cn0_dbhz)
+    rx.seed(0.0, 0.0, cn0_dbhz)
+    x = x[PRE_SILENCE:]
+    start = len(x) * 3 // 4 // TE * TE
+    for pos in range(0, start, TE):
+        rx.steps(x[pos : pos + TE])
+    down = set()
+    for pos in range(start, len(x) - TE, TE):
+        rx.steps(x[pos : pos + TE])
+        st = rx.status()
+        down |= {
+            name
+            for name in (
+                "code_locked",
+                "carrier_locked",
+                "demod_carrier_locked",
+                "symbol_locked",
+                "sync_locked",
+                "locked",
+            )
+            if not getattr(st, name)
+        }
+    assert down == set()
 
 
 def test_create_defaults():

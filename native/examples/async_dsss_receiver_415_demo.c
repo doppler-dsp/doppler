@@ -386,11 +386,11 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
       for (size_t i = 0; i < n; i++)
         {
           syms[n_sym + i]  = block[i];
-          flags[n_sym + i] = (uint8_t)st.locked;
+          flags[n_sym + i] = (uint8_t)st.symbol_locked;
         }
       n_sym += n;
       state[n_push]   = st.state;
-      locked[n_push]  = st.locked;
+      locked[n_push]  = st.symbol_locked;
       emitted[n_push] = n_sym; /* symbols emitted up to and including it */
       n_push++;
     }

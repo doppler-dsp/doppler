@@ -6,7 +6,7 @@ import numpy.typing as npt
 from numpy.typing import NDArray
 
 @final
-class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, int, float, float, float, float, int, int, int, int]):
+class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, int, int, float, float, float, float, int, int, int, int]):
     """AsyncDsssReceiver's status record: state (0 searching, 1 refining, 2
     tracking, 4 lost), the live estimates, the five lock flags, and the two
     clocks in input samples.
@@ -26,17 +26,19 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
     code_locked : int
         Presence flag: the Dll's lock detector.
     locked : int
-        Health flag: the symbol-lock detector.
+        The symbols can be used: tracking, with `code_locked`, `carrier_locked`, `demod_carrier_locked`, `symbol_locked` and `sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a weaker one can decode with this at 0.
+    symbol_locked : int
+        The symbol detector alone, on `lock_metric`: what the release and the coast act on, with `code_locked`.
     carrier_locked : int
-        The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), dp_carrier_nda_get_locked().
+        The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), dp_carrier_nda_get_locked(). 0 in a coast, where it gets no new look.
     demod_carrier_locked : int
         The demodulator's (loop 2's) carrier lock detector, dp_mpsk_receiver_get_locked(); 0 with no demodulator built.
     sync_locked : int
-        The demodulator's timing (sync) lock detector, dp_mpsk_receiver_get_sync_locked(); 0 with no demodulator built. With `locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate window").
+        The demodulator's timing (sync) lock detector, dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled too (dp_async_dsss_receiver_settle_rule()). Only a symbol that differs from the one before shows the rate, so on a signal that repeats one symbol from the start this stays 0, and `locked` with it. 0 with no demodulator built. With `symbol_locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate window"). It is the slowest of the five: at the 415.1 point and 4 dB it comes up 408 ms after the hand-over (the median; the longest of 80 draws took 892 ms), and stays up for about 260 ms (at most 300) after the signal has gone. A 50 ms fade never drops it. Read `locked` or `symbol_locked` for a loss: about 30 ms.
     lock_metric : float
-        cos(2*phi) over the symbols, drives `locked`.
+        cos(2*phi) over the symbols, drives `symbol_locked`.
     lock_threshold : float
-        `locked` declares strictly above this.
+        `symbol_locked` declares strictly above this.
     car_last_error : float
         Pre-despread loop's residual, rad (slope 1).
     mpsk_last_error : float
@@ -88,12 +90,23 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
 
     @property
     def locked(self) -> int:
-        """Health flag: the symbol-lock detector."""
+        """The symbols can be used: tracking, with `code_locked`,
+        `carrier_locked`, `demod_carrier_locked`, `symbol_locked` and
+        `sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a
+        weaker one can decode with this at 0.
+        """
+
+    @property
+    def symbol_locked(self) -> int:
+        """The symbol detector alone, on `lock_metric`: what the release and
+        the coast act on, with `code_locked`.
+        """
 
     @property
     def carrier_locked(self) -> int:
         """The pre-despread carrier loop's lock detector (loop 1, the NDA
-        tracker), dp_carrier_nda_get_locked().
+        tracker), dp_carrier_nda_get_locked(). 0 in a coast, where it gets no
+        new look.
         """
 
     @property
@@ -105,21 +118,29 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
     @property
     def sync_locked(self) -> int:
         """The demodulator's timing (sync) lock detector,
-        dp_mpsk_receiver_get_sync_locked(); 0 with no demodulator built. With
-        `locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`,
-        the five flags the error-rate window opens on, each read as up only
-        while `state` is tracking: the flags of a receiver searching or
-        refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md,
-        "The error-rate window").
+        dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled
+        too (dp_async_dsss_receiver_settle_rule()). Only a symbol that differs
+        from the one before shows the rate, so on a signal that repeats one
+        symbol from the start this stays 0, and `locked` with it. 0 with no
+        demodulator built. With `symbol_locked`, `code_locked`,
+        `carrier_locked` and `demod_carrier_locked`, the five flags the
+        error-rate window opens on, each read as up only while `state` is
+        tracking: the flags of a receiver searching or refining are not its
+        link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate
+        window"). It is the slowest of the five: at the 415.1 point and 4 dB it
+        comes up 408 ms after the hand-over (the median; the longest of 80
+        draws took 892 ms), and stays up for about 260 ms (at most 300) after
+        the signal has gone. A 50 ms fade never drops it. Read `locked` or
+        `symbol_locked` for a loss: about 30 ms.
         """
 
     @property
     def lock_metric(self) -> float:
-        """cos(2*phi) over the symbols, drives `locked`."""
+        """cos(2*phi) over the symbols, drives `symbol_locked`."""
 
     @property
     def lock_threshold(self) -> float:
-        """`locked` declares strictly above this."""
+        """`symbol_locked` declares strictly above this."""
 
     @property
     def car_last_error(self) -> float:
@@ -156,7 +177,7 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
         """
 
 @final
-class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, int, float, float, float, float, int, int, int, int]):
+class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, int, int, float, float, float, float, int, int, int, int]):
     """One AsyncDsssPool receiver's status record, read after the controller's
     step: state (1 refining, 2 tracking, 3 idle, 4 lost; a pooled receiver
     never searches), the live estimates, the five lock flags, and the two
@@ -177,17 +198,19 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
     code_locked : int
         Presence flag: the Dll's lock detector.
     locked : int
-        Health flag: the symbol-lock detector.
+        The symbols can be used: tracking, with `code_locked`, `carrier_locked`, `demod_carrier_locked`, `symbol_locked` and `sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a weaker one can decode with this at 0.
+    symbol_locked : int
+        The symbol detector alone, on `lock_metric`: what the release and the coast act on, with `code_locked`.
     carrier_locked : int
-        The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), dp_carrier_nda_get_locked().
+        The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), dp_carrier_nda_get_locked(). 0 in a coast, where it gets no new look.
     demod_carrier_locked : int
         The demodulator's (loop 2's) carrier lock detector, dp_mpsk_receiver_get_locked(); 0 with no demodulator built.
     sync_locked : int
-        The demodulator's timing (sync) lock detector, dp_mpsk_receiver_get_sync_locked(); 0 with no demodulator built. With `locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate window").
+        The demodulator's timing (sync) lock detector, dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled too (dp_async_dsss_receiver_settle_rule()). Only a symbol that differs from the one before shows the rate, so on a signal that repeats one symbol from the start this stays 0, and `locked` with it. 0 with no demodulator built. With `symbol_locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate window"). It is the slowest of the five: at the 415.1 point and 4 dB it comes up 408 ms after the hand-over (the median; the longest of 80 draws took 892 ms), and stays up for about 260 ms (at most 300) after the signal has gone. A 50 ms fade never drops it. Read `locked` or `symbol_locked` for a loss: about 30 ms.
     lock_metric : float
-        cos(2*phi) over the symbols, drives `locked`.
+        cos(2*phi) over the symbols, drives `symbol_locked`.
     lock_threshold : float
-        `locked` declares strictly above this.
+        `symbol_locked` declares strictly above this.
     car_last_error : float
         Pre-despread loop's residual, rad (slope 1).
     mpsk_last_error : float
@@ -239,12 +262,23 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
 
     @property
     def locked(self) -> int:
-        """Health flag: the symbol-lock detector."""
+        """The symbols can be used: tracking, with `code_locked`,
+        `carrier_locked`, `demod_carrier_locked`, `symbol_locked` and
+        `sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a
+        weaker one can decode with this at 0.
+        """
+
+    @property
+    def symbol_locked(self) -> int:
+        """The symbol detector alone, on `lock_metric`: what the release and
+        the coast act on, with `code_locked`.
+        """
 
     @property
     def carrier_locked(self) -> int:
         """The pre-despread carrier loop's lock detector (loop 1, the NDA
-        tracker), dp_carrier_nda_get_locked().
+        tracker), dp_carrier_nda_get_locked(). 0 in a coast, where it gets no
+        new look.
         """
 
     @property
@@ -256,21 +290,29 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
     @property
     def sync_locked(self) -> int:
         """The demodulator's timing (sync) lock detector,
-        dp_mpsk_receiver_get_sync_locked(); 0 with no demodulator built. With
-        `locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`,
-        the five flags the error-rate window opens on, each read as up only
-        while `state` is tracking: the flags of a receiver searching or
-        refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md,
-        "The error-rate window").
+        dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled
+        too (dp_async_dsss_receiver_settle_rule()). Only a symbol that differs
+        from the one before shows the rate, so on a signal that repeats one
+        symbol from the start this stays 0, and `locked` with it. 0 with no
+        demodulator built. With `symbol_locked`, `code_locked`,
+        `carrier_locked` and `demod_carrier_locked`, the five flags the
+        error-rate window opens on, each read as up only while `state` is
+        tracking: the flags of a receiver searching or refining are not its
+        link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate
+        window"). It is the slowest of the five: at the 415.1 point and 4 dB it
+        comes up 408 ms after the hand-over (the median; the longest of 80
+        draws took 892 ms), and stays up for about 260 ms (at most 300) after
+        the signal has gone. A 50 ms fade never drops it. Read `locked` or
+        `symbol_locked` for a loss: about 30 ms.
         """
 
     @property
     def lock_metric(self) -> float:
-        """cos(2*phi) over the symbols, drives `locked`."""
+        """cos(2*phi) over the symbols, drives `symbol_locked`."""
 
     @property
     def lock_threshold(self) -> float:
-        """`locked` declares strictly above this."""
+        """`symbol_locked` declares strictly above this."""
 
     @property
     def car_last_error(self) -> float:
@@ -2372,8 +2414,11 @@ class AsyncDsssReceiver:
         many seconds puts the receiver in the lost state (see get_lost()). Size
         it past the longest fade the link must ride. The clock also runs from
         the first tracking sample, when neither flag is up yet, so a hand-off
-        that never locks within the interval is released the same way as an
-        emitter that leaves. Default 0.0 = never -- the exit is then reset().
+        that never locks is released too. Until the first lock the interval is
+        longer by the symbols the symbol lock needs to declare
+        (get_sym_lock_rule()'s run of blocks), so a short one still lets it,
+        and a track that never locks is released that much later than this.
+        Default 0.0 = never -- the exit is then reset().
     reacquire : bool, default False
         Release on symbol lock alone, and search again by itself. With it set,
         the release clock counts samples of tracking with the SYMBOL lock flag
@@ -2382,11 +2427,11 @@ class AsyncDsssReceiver:
         never waits for reset(). A pool of receivers that are always online
         uses it. The clock runs from the first tracking sample, as above, so a
         track that never locks (a noise false alarm) is released too; size
-        lost_confirm_s past the pull-in time to symbol lock, or a slow lock is
-        released before it comes. Requires a lost_confirm_s of at least one
-        input sample, since a release that never fires would never search
-        again; a blob in the lost state is refused by set_state(). Default
-        false: the release rule above.
+        lost_confirm_s past the loops' pull-in, or a slow lock is released
+        before it comes. Requires a lost_confirm_s of at least one input
+        sample, since a release that never fires would never search again; a
+        blob in the lost state is refused by set_state(). Default false: the
+        release rule above.
     code_only_s : float, default 0.0
         Seconds of code-only signal the waveform holds at any chip phase (a
         symbol-free window; design async-dsss-receiver.md §2.3), >= 0 and
@@ -2545,9 +2590,9 @@ class AsyncDsssReceiver:
         `reacquire` (see `lost_confirm_s`). Tracking emits symbols whether or
         not they are data: a noise false alarm can reach tracking and emit
         until the release rule lets it go -- or, at the default lost_confirm_s
-        of 0, until reset() -- and symbol lock (`locked`) is what says the
-        symbols are a signal's, so read it rather than the count (#2439). Under
-        the specification's coupled offset + 500 Hz/s Doppler ramp the
+        of 0, until reset() -- and symbol lock (`symbol_locked`) is what says
+        the symbols are a signal's, so read it rather than the count (#2439).
+        Under the specification's coupled offset + 500 Hz/s Doppler ramp the
         pre-despread carrier loop removes the full carrier dynamics before the
         code loop, so the recovered constellation lands cleanly on the BPSK
         real axis.
@@ -3191,10 +3236,11 @@ class AsyncDsssReceiver:
           probes;
         - "<prefix>.sym.lock" and "<prefix>.sym.locked" -- the receiver's own
           symbol-lock metric (dp_async_dsss_receiver_get_lock_metric()) and its
-          decision (dp_async_dsss_receiver_get_locked()), the one its users act
-          on, once per emitted symbol; "<prefix>.sym.num" and
-          "<prefix>.sym.den", the metric's two EMAs (their ratio is
-          ".sym.lock"), on the same symbols;
+          decision (dp_async_dsss_receiver_get_symbol_locked()), the one its
+          users act on, once per emitted symbol; "<prefix>.sym.num" and
+          "<prefix>.sym.den", the two sums of the block now filling (0 at a
+          block's end, when their ratio becomes ".sym.lock"), on the same
+          symbols;
         - "<prefix>.sym.t" -- where each emitted symbol's strobe sits on the
           INPUT clock, once per emitted symbol beside ".sym.lock": the record's
           stamp is the call's first sample (as every once-a-call probe here),
@@ -3675,26 +3721,31 @@ class AsyncDsssReceiver:
 
     @property
     def locked(self) -> int:
-        """The receiver's symbol-lock flag: a hysteretic detector over
-        get_lock_metric(), declared after 30 consecutive symbols strictly above
-        get_lock_threshold() (0.5) and dropped after 15 consecutive symbols
-        strictly below 0.3 (ASYNC_DSSS_RX_LOCK_N_UP, _UP, _N_DOWN and _DOWN,
-        fixed at create). The flag the release rule and a pool's holder act
-        on.
+        """Whether the symbols can be used: tracking, with all five lock flags
+        up (code, carrier, demodulator carrier, symbol, and timing with its
+        rate settled).
+        """
+
+    @property
+    def symbol_locked(self) -> int:
+        """The symbol lock's flag: get_lock_metric() over get_lock_threshold()
+        for a run of blocks, and under it for another to drop
+        (dp_async_dsss_receiver_get_sym_lock_rule() has both runs). The flag
+        the release rule and a pool's holder act on.
         """
 
     @property
     def lock_metric(self) -> float:
-        """Symbol-lock metric = SNR-weighted EMA of (I^2-Q^2)/(I^2+Q^2) =
-        cos(2*phi) over the emitted symbols (locked -> ~+1). Drives
-        `locked`.
+        """Symbol-lock metric: the last whole block's sum of `I^2 - Q^2` over
+        its sum of `I^2 + Q^2`, cos(2*phi) weighted by power (near +1 locked,
+        near 0 on noise). Drives `symbol_locked`.
         """
 
     @property
     def lock_threshold(self) -> float:
-        """The lock-metric threshold `locked` is declared strictly above (0.5,
-        ASYNC_DSSS_RX_LOCK_UP); exposed alongside lock_metric for engineering
-        debug.
+        """The lock-metric threshold `symbol_locked` is declared strictly above
+        and dropped under: the ratio noise passes once in 1 /
+        ASYNC_DSSS_RX_SYM_LOCK_PFA blocks, never over ASYNC_DSSS_RX_LOCK_UP.
         """
 
     @property
@@ -3878,9 +3929,9 @@ class Ccsds415Receiver:
         `reacquire` (see `lost_confirm_s`). Tracking emits symbols whether or
         not they are data: a noise false alarm can reach tracking and emit
         until the release rule lets it go -- or, at the default lost_confirm_s
-        of 0, until reset() -- and symbol lock (`locked`) is what says the
-        symbols are a signal's, so read it rather than the count (#2439). Under
-        the specification's coupled offset + 500 Hz/s Doppler ramp the
+        of 0, until reset() -- and symbol lock (`symbol_locked`) is what says
+        the symbols are a signal's, so read it rather than the count (#2439).
+        Under the specification's coupled offset + 500 Hz/s Doppler ramp the
         pre-despread carrier loop removes the full carrier dynamics before the
         code loop, so the recovered constellation lands cleanly on the BPSK
         real axis.
@@ -4524,10 +4575,11 @@ class Ccsds415Receiver:
           probes;
         - "<prefix>.sym.lock" and "<prefix>.sym.locked" -- the receiver's own
           symbol-lock metric (dp_async_dsss_receiver_get_lock_metric()) and its
-          decision (dp_async_dsss_receiver_get_locked()), the one its users act
-          on, once per emitted symbol; "<prefix>.sym.num" and
-          "<prefix>.sym.den", the metric's two EMAs (their ratio is
-          ".sym.lock"), on the same symbols;
+          decision (dp_async_dsss_receiver_get_symbol_locked()), the one its
+          users act on, once per emitted symbol; "<prefix>.sym.num" and
+          "<prefix>.sym.den", the two sums of the block now filling (0 at a
+          block's end, when their ratio becomes ".sym.lock"), on the same
+          symbols;
         - "<prefix>.sym.t" -- where each emitted symbol's strobe sits on the
           INPUT clock, once per emitted symbol beside ".sym.lock": the record's
           stamp is the call's first sample (as every once-a-call probe here),
@@ -5008,26 +5060,31 @@ class Ccsds415Receiver:
 
     @property
     def locked(self) -> int:
-        """The receiver's symbol-lock flag: a hysteretic detector over
-        get_lock_metric(), declared after 30 consecutive symbols strictly above
-        get_lock_threshold() (0.5) and dropped after 15 consecutive symbols
-        strictly below 0.3 (ASYNC_DSSS_RX_LOCK_N_UP, _UP, _N_DOWN and _DOWN,
-        fixed at create). The flag the release rule and a pool's holder act
-        on.
+        """Whether the symbols can be used: tracking, with all five lock flags
+        up (code, carrier, demodulator carrier, symbol, and timing with its
+        rate settled).
+        """
+
+    @property
+    def symbol_locked(self) -> int:
+        """The symbol lock's flag: get_lock_metric() over get_lock_threshold()
+        for a run of blocks, and under it for another to drop
+        (dp_async_dsss_receiver_get_sym_lock_rule() has both runs). The flag
+        the release rule and a pool's holder act on.
         """
 
     @property
     def lock_metric(self) -> float:
-        """Symbol-lock metric = SNR-weighted EMA of (I^2-Q^2)/(I^2+Q^2) =
-        cos(2*phi) over the emitted symbols (locked -> ~+1). Drives
-        `locked`.
+        """Symbol-lock metric: the last whole block's sum of `I^2 - Q^2` over
+        its sum of `I^2 + Q^2`, cos(2*phi) weighted by power (near +1 locked,
+        near 0 on noise). Drives `symbol_locked`.
         """
 
     @property
     def lock_threshold(self) -> float:
-        """The lock-metric threshold `locked` is declared strictly above (0.5,
-        ASYNC_DSSS_RX_LOCK_UP); exposed alongside lock_metric for engineering
-        debug.
+        """The lock-metric threshold `symbol_locked` is declared strictly above
+        and dropped under: the ratio noise passes once in 1 /
+        ASYNC_DSSS_RX_SYM_LOCK_PFA blocks, never over ASYNC_DSSS_RX_LOCK_UP.
         """
 
     @property

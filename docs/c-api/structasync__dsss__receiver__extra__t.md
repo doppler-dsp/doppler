@@ -50,9 +50,6 @@ _The receiver's own fields in its state blob, after the envelope and before the 
 |  uint64\_t | [**ho\_src**](#variable-ho_src)  <br> |
 |  uint64\_t | [**hold\_cap**](#variable-hold_cap)  <br> |
 |  uint64\_t | [**hold\_len**](#variable-hold_len)  <br> |
-|  double | [**lock\_den**](#variable-lock_den)  <br> |
-|  double | [**lock\_metric**](#variable-lock_metric)  <br> |
-|  double | [**lock\_num**](#variable-lock_num)  <br> |
 |  uint64\_t | [**n**](#variable-n)  <br> |
 |  uint64\_t | [**n\_excl**](#variable-n_excl)  <br> |
 |  uint64\_t | [**n\_picks**](#variable-n_picks)  <br> |
@@ -81,13 +78,15 @@ _The receiver's own fields in its state blob, after the envelope and before the 
 |  double | [**seed\_chip\_phase**](#variable-seed_chip_phase)  <br> |
 |  double | [**seed\_doppler\_hz\_est**](#variable-seed_doppler_hz_est)  <br> |
 |  uint64\_t | [**segments**](#variable-segments)  <br> |
+|  uint64\_t | [**settle\_run**](#variable-settle_run)  <br> |
+|  int64\_t | [**settle\_sign**](#variable-settle_sign)  <br> |
+|  uint64\_t | [**settled**](#variable-settled)  <br> |
 |  uint64\_t | [**sps**](#variable-sps)  <br> |
 |  uint64\_t | [**srch\_hist\_len**](#variable-srch_hist_len)  <br> |
 |  uint64\_t | [**srch\_n**](#variable-srch_n)  <br> |
 |  uint64\_t | [**srch\_origin**](#variable-srch_origin)  <br> |
 |  uint8\_t | [**state**](#variable-state)  <br> |
 |  uint64\_t | [**state\_samples**](#variable-state_samples)  <br> |
-|  [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) | [**sym\_lockdet**](#variable-sym_lockdet)  <br> |
 
 
 
@@ -382,58 +381,6 @@ uint64_t async_dsss_receiver_extra_t::hold_len;
 
 
 v24: symbols held, at most hold\_cap; the rest of the store packed as zeros. 
-
-
-        
-
-<hr>
-
-
-
-### variable lock\_den 
-
-```C++
-double async_dsss_receiver_extra_t::lock_den;
-```
-
-
-
-running state that survives a checkpoint 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable lock\_metric 
-
-```C++
-double async_dsss_receiver_extra_t::lock_metric;
-```
-
-
-
-(config  alpha, thresholds  is 
-
-
-        
-
-<hr>
-
-
-
-### variable lock\_num 
-
-```C++
-double async_dsss_receiver_extra_t::lock_num;
-```
-
-
-
-symbol-lock EMAs + hysteretic detector: the 
 
 
         
@@ -936,6 +883,60 @@ Layout key: must match the receiver.
 
 
 
+### variable settle\_run 
+
+```C++
+uint64_t async_dsss_receiver_extra_t::settle_run;
+```
+
+
+
+v33: transitions the rate has held for. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable settle\_sign 
+
+```C++
+int64_t async_dsss_receiver_extra_t::settle_sign;
+```
+
+
+
+v33: the last symbol's sign, -1, 0 or +1. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable settled 
+
+```C++
+uint64_t async_dsss_receiver_extra_t::settled;
+```
+
+
+
+v33: 1 once the rate has settled. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable sps 
 
 ```C++
@@ -1033,24 +1034,6 @@ uint64_t async_dsss_receiver_extra_t::state_samples;
 
 
 Samples since the state was entered. 
-
-
-        
-
-<hr>
-
-
-
-### variable sym\_lockdet 
-
-```C++
-dp_lockdet_state_t async_dsss_receiver_extra_t::sym_lockdet;
-```
-
-
-
-restored by create()). 
- 
 
 
         

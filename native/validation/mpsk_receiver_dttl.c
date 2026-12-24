@@ -82,14 +82,45 @@
  * its rms over the last half of the frame's data, both over the whole
  * frames after settle_sym with no slip in them.
  *
+ * ## The settle rule (`--settle N`)
+ *
+ * The four measured numbers of dp_async_dsss_receiver_settle_rule(), the
+ * ADR_SETTLE_* of async_dsss_receiver_private.h, at 4, 5.5, 7 and 10 dB and
+ * timing bandwidths of 0.0025, 0.005 and 0.01. N trials a cell, random data:
+ *
+ *   jitter, shift  settle, move the strobe D symbols off and set the loop's
+ *                  rate to R at the same instant, and count the trials that
+ *                  end in the next symbol. The chance is a normal tail,
+ *                  Q((0.5 - shift R / bn - D) / sqrt (jitter bn)); one cell at
+ *                  R = 0 gives the jitter and one at R = MAP_X bn the shift.
+ *   open, scatter  after both locks, wherever the loop's rate is past a tenth
+ *                  of bn: the strobe is off by open x rate / bn, `scatter`
+ *                  symbols rms about that.
+ *
+ * `rule_ppm` is the rate the rule returns for the point's window, `meas_ppm`
+ * the same formula on the row's own four. `--check` holds, at 4 dB and the
+ * shipped bandwidth, that none of the four understates what is measured.
+ *
+ * ## The timing lock on noise (`--noise N`)
+ *
+ * N decisions of the BPSK timing lock with no signal, for each pulse: how
+ * many pass RATESYNC_LOCK_TRANS_THRESH. Its looks are the symbols whose sign
+ * changed, and a sign change picked out of noise reads above 0, so the count
+ * is on the receiver's own looks. `--check` holds the rate to
+ * RATESYNC_LOCK_PFA; its failing case is the level of the lock that looks at
+ * every symbol, 0.311.
+ *
  * Usage:  mpsk_receiver_dttl [--check] [--emit] [--trials N] [--esn0 DB]
- *                            [--frames N] [--seed0 S]
- *         (`--emit`: the rows as a CSV block, `# dttl`, or `# frames` and
- *          a row for every slip, `# slip`;
+ *                            [--frames N] [--seed0 S] [--settle N]
+ *                            [--noise N]
+ *         (`--emit`: a CSV block, `# dttl`, `# settle`, `# noise`, or
+ *          `# frames` and a row for every slip, `# slip`;
  *          `--seed0`: the first run's seed, so machines split the frames)
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
+#include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
 #include "doppler/ccsds/ccsds_415.h"
+#include "doppler/detection/detection_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_private.h"
@@ -282,7 +313,10 @@ run_frames (const float _Complex *x, double tau, uint32_t seed, long first,
       MPSK_RX_AGC_BW_RATIO, RATESYNC_TED_DTTL);
   if (!rx)
     abort ();
-  rx->l.timing.ted    = lp->ted;
+  rx->l.timing.ted = lp->ted;
+  if (lp->ted == RATESYNC_TED_DTTL) /* with the lock that goes with it */
+    dp_ratesync_loop_configure_lock_raw (&rx->l.timing, 133, 0.311, 0.311, 2,
+                                         6);
   const double settle = dp_mpsk_receiver_get_settle_time (rx);
   const double len    = 1.0 / (1.0 + (seed & 1u ? RATE_MAX : -RATE_MAX));
   long         k = 0, settled = -1, locked = -1, open = -1, left = 0;
@@ -521,13 +555,275 @@ frames_mode (long frames, uint32_t seed0, double es, int emit)
   return 0;
 }
 
+/* The demodulator as AsyncDsssReceiver builds it, at a timing bandwidth. */
+static dp_mpsk_receiver_state_t *
+settle_rx (double bn)
+{
+  dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
+      2, SPS, 0, MPSK_RX_PULSE_IANDD, ASYNC_DSSS_RX_DEMOD_RRC_BETA,
+      ASYNC_DSSS_RX_DEMOD_RRC_SPAN, ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
+      ASYNC_DSSS_RX_DEMOD_ZETA, bn, ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0,
+      MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO, RATESYNC_TED_DTTL);
+  if (!rx)
+    abort ();
+  rx->l.timing.ted = RATESYNC_TED_DTTL_INPHASE;
+  return rx;
+}
+
+/* Whether the strobe ends in the next symbol after it is put `d` symbols off
+   with the loop's rate at `r`; -1 when it was not settled before. */
+static int
+settle_trial (uint32_t seed, double es, double bn, double d, double r)
+{
+  dp_mpsk_receiver_state_t *rx = settle_rx (bn);
+  uint64_t                  st = run_state (seed);
+  const float               sg = (float)sqrt (SPS / pow (10.0, es / 10.0));
+  const long phase = (long)fmax (700.0, 7.5 / bn); /* symbols: settle, end */
+  double     edge = dp_uni64 (&st) * SPS, base = edge, e = 0.0, hold = NAN;
+  float      now = 1.0f, next = -1.0f;
+  long       k    = 0;
+  int        run0 = 0;
+  for (long i = 0; i < 2 * phase * SPS; i++)
+    {
+      if (i == phase * SPS)
+        {
+          if (isnan (hold) || fabs (e - hold) >= CENTERED)
+            {
+              dp_mpsk_receiver_destroy (rx);
+              return -1;
+            }
+          /* The signal moves, not the strobe: the same thing to the loop. */
+          const double move = (d + (e - hold)) * SPS;
+          edge += move;
+          base += move;
+          rx->l.timing.lf.integ = r;
+        }
+      float v = now;
+      if (edge < (double)i + 1.0)
+        {
+          const float w = (float)fmax (edge - (double)i, 0.0);
+          v             = w * now + (1.0f - w) * next;
+          now           = next;
+          next          = dp_uni64 (&st) < 0.5 ? -1.0f : 1.0f;
+          edge += SPS;
+        }
+      const float _Complex x = v + sg * noise (&st);
+      float _Complex y[2];
+      double       at[2];
+      const size_t n = dp__mpsk_receiver_steps_at (rx, &x, 1, y, at, 2);
+      for (size_t j = 0; j < n; j++, k++)
+        {
+          e = ((double)i + at[j] + 0.5 - base) / SPS - 0.5 - (double)k;
+          if (i < phase * SPS)
+            {
+              run0 = fabs (e - round (e)) < CENTERED ? run0 + 1 : 0;
+              if (run0 >= HOLD)
+                hold = round (e);
+            }
+        }
+    }
+  dp_mpsk_receiver_destroy (rx);
+  return fabs (e - hold) > 0.5;
+}
+
+/* The strobe's error against the loop's rate, in units of bn, after both
+   locks. sums: n, x^2, x e, e^2. */
+static void
+settle_open (uint32_t seed, double es, double bn, double *sum)
+{
+  const double tau = render (seed, 360.0 * dp_uni64 (&(uint64_t){ seed }), es);
+  dp_mpsk_receiver_state_t *rx = settle_rx (bn);
+  long                      k  = 0;
+  int                       up = 0;
+  for (long i = 0; i < NSYM; i++)
+    {
+      float _Complex y[4];
+      double       at[4];
+      const size_t n
+          = dp__mpsk_receiver_steps_at (rx, g_x + i * SPS, SPS, y, at, 4);
+      for (size_t j = 0; j < n; j++, k++)
+        {
+          const double t = ((double)(i * SPS) + at[j] + 0.5) / SPS - tau;
+          double       e = t - 0.5 - (double)k;
+          e -= round (e);
+          up |= dp_mpsk_receiver_get_locked (rx)
+                && dp_mpsk_receiver_get_sync_locked (rx);
+          const double x = rx->l.timing.lf.integ / bn;
+          /* Within 0.45, or the whole symbol it belongs to is not known. */
+          if (up && fabs (x) >= 0.1 && fabs (e) < 0.45)
+            {
+              sum[0] += 1.0;
+              sum[1] += x * x;
+              sum[2] -= x * e;
+              sum[3] += e * e;
+            }
+        }
+    }
+  dp_mpsk_receiver_destroy (rx);
+}
+
+/* How often one decision of the BPSK timing lock passes its level on noise
+   alone, over `want` decisions. The looks are the symbols whose sign changed,
+   so this runs the receiver's own choice of them. `old` counts the decisions
+   over 0.311, the level of the lock that looks at every symbol. */
+static long
+noise_passes (int pulse, uint32_t seed, long want, long *old)
+{
+  dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
+      2, SPS, 0, pulse, ASYNC_DSSS_RX_DEMOD_RRC_BETA,
+      ASYNC_DSSS_RX_DEMOD_RRC_SPAN, ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
+      ASYNC_DSSS_RX_DEMOD_ZETA, ASYNC_DSSS_RX_DEMOD_BN_TIMING,
+      ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, MPSK_RX_NUM_PHASES, 1,
+      MPSK_RX_AGC_BW_RATIO, RATESYNC_TED_DTTL);
+  if (!rx)
+    abort ();
+  uint64_t st  = run_state (seed);
+  double   was = rx->l.timing.lock_stat;
+  long     n = 0, pass = 0;
+  *old = 0;
+  while (n < want)
+    {
+      float _Complex x[SPS], y[4];
+      double at[4];
+      for (int i = 0; i < SPS; i++)
+        x[i] = noise (&st);
+      (void)dp__mpsk_receiver_steps_at (rx, x, SPS, y, at, 4);
+      const double v = rx->l.timing.lock_stat;
+      if (v != was)
+        {
+          n++;
+          pass += v > rx->l.timing.lock.up_thresh;
+          *old += v > 0.311;
+          was = v;
+        }
+    }
+  dp_mpsk_receiver_destroy (rx);
+  return pass;
+}
+
+static int
+noise_mode (long want, uint32_t seed, int check, int emit)
+{
+  static const int   pulse[2] = { MPSK_RX_PULSE_IANDD, MPSK_RX_PULSE_RRC };
+  static const char *name[2]  = { "rectangular", "rrc" };
+  if (emit)
+    printf ("# noise\npulse,seed0,decisions,passes,lo,hi,passes_0p311\n");
+  for (int p = 0; p < 2; p++)
+    {
+      long       old;
+      const long k = noise_passes (pulse[p], seed, want, &old);
+      double     lo, hi;
+      dp_wilson ((double)k, (double)want, &lo, &hi);
+      printf (emit
+                  ? "%s,%u,%ld,%ld,%.3g,%.3g,%ld\n"
+                  : "  timing lock on noise, %s pulse, seed %u: %ld decisions,"
+                    " %ld pass (%.2g to %.2g); %ld over 0.311\n",
+              name[p], seed, want, k, lo, hi, old);
+      if (check)
+        {
+          DP_CHECK_MSG (lo <= RATESYNC_LOCK_PFA,
+                        "noise passes the BPSK timing lock's level no oftener "
+                        "than RATESYNC_LOCK_PFA");
+          dp_wilson ((double)old, (double)want, &lo, &hi);
+          DP_CHECK_MSG (
+              lo > RATESYNC_LOCK_PFA,
+              "control: at the every-symbol level it passes oftener");
+        }
+    }
+  return 0;
+}
+
+#define MAP_X 0.2 /* the rate of the shift's cell, in bn */
+
+/* The chance of a slip by the rule's numbers, from `d` off at MAP rate `x`. */
+static double
+settle_tail (double jitter, double shift, double bn, double d, double x)
+{
+  return 0.5 * erfc ((0.5 - shift * x - d) / sqrt (jitter * bn) * M_SQRT1_2);
+}
+
+static int
+settle_mode (int trials, uint32_t seed0, int check, int emit)
+{
+  static const double ess[] = { 4.0, 5.5, 7.0, 10.0 };
+  static const double bns[] = { ASYNC_DSSS_RX_DEMOD_BN_TIMING, 0.0025, 0.01 };
+  if (emit)
+    printf ("# settle\nesn0_db,bn,seed0,trials,used0,slips0,used1,slips1,"
+            "jitter,shift,windows,open,scatter,rule_ppm,meas_ppm\n");
+  for (size_t a = 0; a < (check ? 1u : 4u); a++)
+    for (size_t b = 0; b < (check ? 1u : 3u); b++)
+      {
+        const double es = ess[a], bn = bns[b];
+        const double sd = sqrt (ADR_SETTLE_JITTER * bn);
+        /* One and a half deviations inside the edge, and the edge itself. */
+        const double d[2] = { 0.5 - 1.5 * sd, 0.5 - ADR_SETTLE_SHIFT * MAP_X };
+        long         used[2] = { 0, 0 }, slip[2] = { 0, 0 };
+        double       z[2], sum[4]                = { 0.0 };
+        for (int q = 0; q < 2; q++)
+          {
+            for (int i = 0; i < trials; i++)
+              {
+                const int s = settle_trial (seed0 + (uint32_t)i, es, bn, d[q],
+                                            q ? MAP_X * bn : 0.0);
+                used[q] += s >= 0;
+                slip[q] += s > 0;
+              }
+            DP_REQUIRE (slip[q] > 0 && slip[q] < used[q]);
+            z[q] = dp_det_q_inv ((double)slip[q] / (double)used[q]);
+          }
+        for (int i = 0; i < trials; i++)
+          settle_open (seed0 + (uint32_t)i, es, bn, sum);
+        DP_REQUIRE (sum[0] > 0.0);
+        const double s0 = (0.5 - d[0]) / z[0], jit = s0 * s0 / bn,
+                     shift = (0.5 - d[1] - z[1] * s0) / MAP_X,
+                     open  = sum[2] / sum[1],
+                     scat  = sqrt ((sum[3] - open * sum[2]) / sum[0]);
+        double       rule  = 0.0;
+        uint32_t     trans;
+        DP_REQUIRE (dp_async_dsss_receiver_settle_rule (
+                        bn, ASYNC_DSSS_RX_DEMOD_ZETA,
+                        DP_CCSDS_415_CODE_ONLY_SYM, &rule, &trans)
+                    == DP_OK);
+        const double meas
+            = (0.5 - 3.72 * sqrt (jit * bn + scat * scat))
+              / (DP_CCSDS_415_CODE_ONLY_SYM + (open + shift) / bn);
+        printf (emit ? "%g,%g,%u,%d,%ld,%ld,%ld,%ld,%.4f,%.4f,%.0f,%.4f,"
+                       "%.4f,%.1f,%.1f\n"
+                     : "  settle rule, %g dB, bn %g, seeds from %u, %d "
+                       "trials: of %ld settled %ld slip, of %ld %ld; "
+                       "jitter %.4f, shift %.4f; %.0f strobes: open %.4f, "
+                       "scatter %.4f; rule %.1f ppm, on these %.1f\n",
+                es, bn, seed0, trials, used[0], slip[0], used[1], slip[1], jit,
+                shift, sum[0], open, scat, rule * 1e6, meas * 1e6);
+        for (int q = 0; check && q < 2; q++)
+          {
+            double lo, hi;
+            dp_wilson ((double)slip[q], (double)used[q], &lo, &hi);
+            DP_CHECK_MSG (lo <= settle_tail (ADR_SETTLE_JITTER,
+                                             ADR_SETTLE_SHIFT, bn, d[q],
+                                             q ? MAP_X : 0.0),
+                          "the strobe slips no oftener than the settle rule "
+                          "allows for");
+          }
+        if (check)
+          {
+            DP_CHECK_MSG (open <= ADR_SETTLE_OPEN,
+                          "the opening error a rate leaves");
+            DP_CHECK_MSG (scat <= ADR_SETTLE_SCATTER, "and its scatter");
+          }
+      }
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
   int      check = 0, emit = 0, trials = 2000;
-  long     frames = 0;
-  uint32_t seed0  = 1;
-  double   es     = 4.0;
+  long     frames   = 0;
+  int      settle   = 0;
+  long     on_noise = 0;
+  uint32_t seed0    = 1;
+  double   es       = 4.0;
   for (int i = 1; i < argc; i++)
     {
       if (strcmp (argv[i], "--check") == 0)
@@ -538,6 +834,10 @@ main (int argc, char **argv)
         trials = atoi (argv[++i]);
       else if (strcmp (argv[i], "--frames") == 0 && i + 1 < argc)
         frames = atol (argv[++i]);
+      else if (strcmp (argv[i], "--settle") == 0 && i + 1 < argc)
+        settle = atoi (argv[++i]);
+      else if (strcmp (argv[i], "--noise") == 0 && i + 1 < argc)
+        on_noise = atol (argv[++i]);
       else if (strcmp (argv[i], "--seed0") == 0 && i + 1 < argc)
         seed0 = (uint32_t)strtoul (argv[++i], NULL, 10);
       else if (strcmp (argv[i], "--esn0") == 0 && i + 1 < argc)
@@ -551,7 +851,21 @@ main (int argc, char **argv)
   if (check)
     trials = 200;
   DP_REQUIRE (trials > 0);
-  DP_REQUIRE (!(check && frames));
+  DP_REQUIRE (!(check && (frames || settle || on_noise)));
+  if (settle > 0)
+    {
+      const int rc = settle_mode (settle, seed0, 0, emit);
+      if (rc || !emit)
+        return rc;
+      DP_TEST_EMIT_END ("mpsk_receiver_dttl --settle");
+    }
+  if (on_noise > 0)
+    {
+      const int rc = noise_mode (on_noise, seed0, 0, emit);
+      if (rc || !emit)
+        return rc;
+      DP_TEST_EMIT_END ("mpsk_receiver_dttl --noise");
+    }
   if (frames > 0)
     return frames_mode (frames, seed0, es, emit);
   DP_SAY_TO (emit ? stderr : stdout);
@@ -609,6 +923,8 @@ main (int argc, char **argv)
     }
   if (check)
     {
+      DP_REQUIRE (settle_mode (400, 1, 1, 0) == 0);
+      DP_REQUIRE (noise_mode (3000, 1, 1, 0) == 0);
       int lost = 0;
       for (int i = 0; i < 50; i++)
         {

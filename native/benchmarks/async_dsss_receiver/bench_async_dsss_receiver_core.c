@@ -112,7 +112,7 @@ tracking (const dp_async_dsss_receiver_state_t *rx, const char *when)
 {
   async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
   int cl = dp_async_dsss_receiver_get_code_locked (rx);
-  int sl = dp_async_dsss_receiver_get_locked (rx);
+  int sl = dp_async_dsss_receiver_get_symbol_locked (rx);
   if (st.state == ASYNC_DSSS_RX_TRACKING && cl == 1 && sl == 1)
     return 1;
   (void)fprintf (stderr,
@@ -404,7 +404,7 @@ run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
       sink += dp_async_dsss_receiver_steps (rx, x, BLOCK, out, BLOCK);
       if (dp_async_dsss_receiver_get_tracking (rx)
           && dp_async_dsss_receiver_get_code_locked (rx)
-          && dp_async_dsss_receiver_get_locked (rx))
+          && dp_async_dsss_receiver_get_symbol_locked (rx))
         break;
     }
   if (b == maxb)
@@ -416,7 +416,7 @@ run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
                      "%.0f Hz)\n",
                      pt->tag, SPEC_MAX_LOCK_S, st.state,
                      dp_async_dsss_receiver_get_code_locked (rx),
-                     dp_async_dsss_receiver_get_locked (rx),
+                     dp_async_dsss_receiver_get_symbol_locked (rx),
                      dp_async_dsss_receiver_get_doppler_hz (rx));
       return 1;
     }
@@ -437,7 +437,7 @@ run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
       sink += dp_async_dsss_receiver_steps (rx, x, BLOCK, out, BLOCK);
       uint64_t t1 = jm_bench_now_ns ();
       times[r]    = jm_bench_elapsed_sec (t0, t1);
-      symbol_up_blocks += dp_async_dsss_receiver_get_locked (rx) == 1;
+      symbol_up_blocks += dp_async_dsss_receiver_get_symbol_locked (rx) == 1;
     }
   if (!tracking_code_locked (rx, "after the timed rounds"))
     return 1;
@@ -459,7 +459,7 @@ run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
           dp_async_dsss_receiver_get_doppler_hz (rx));
   printf ("    symbol lock %s at the end, up in %d of %d timed blocks "
           "(printed, not required: #3253)\n",
-          dp_async_dsss_receiver_get_locked (rx) == 1 ? "up" : "DOWN",
+          dp_async_dsss_receiver_get_symbol_locked (rx) == 1 ? "up" : "DOWN",
           symbol_up_blocks, ITERATIONS);
   (void)sink;
   dp_async_dsss_receiver_destroy (rx);

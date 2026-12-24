@@ -155,7 +155,7 @@ def run(pushes) -> dict:
             rec["state"][e, i] = st.state
             rec["doppler"][e, i] = st.doppler_hz
             rec["phase"][e, i] = st.chip_phase
-            rec["locked"][e, i] = st.locked
+            rec["locked"][e, i] = st.symbol_locked
             rec["timed"][e, i] = st.sync_locked
             symbols[i].append(np.array(pool.symbols(i)))
     rec["symbols"] = [np.concatenate(s) for s in symbols]
@@ -390,7 +390,8 @@ def main(out_path: str = "async_dsss_pool_scene.png") -> None:
     bot.set_xlim(0, N_PUSHES * PUSH_S)
     bot.set_xlabel("time (s)")
     bot.set_title(
-        "Symbol lock, status().locked (colour = emitter held; gaps = idle)",
+        "Symbol lock, status().symbol_locked "
+        "(colour = emitter held; gaps = idle)",
         fontsize=9,
     )
     bot.legend(fontsize=7, loc="lower left")

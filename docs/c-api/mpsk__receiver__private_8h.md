@@ -54,6 +54,7 @@ _MpskReceiver's steps() with each symbol's strobe time._ [More...](#detailed-des
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* | [**dp\_\_mpsk\_receiver\_create\_ted**](#function-dp__mpsk_receiver_create_ted) (int m, double sps, size\_t m\_out, int pulse, double rrc\_beta, int rrc\_span, double bn\_carrier, double zeta, double bn\_timing, double lock\_thresh, double init\_norm\_freq, int differential, size\_t num\_phases, int agc, double bn\_agc\_ratio, int ted) <br>[_**dp\_mpsk\_receiver\_create()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create) _with the timing detector chosen._ |
+|  int | [**dp\_\_mpsk\_receiver\_set\_block\_lock**](#function-dp__mpsk_receiver_set_block_lock) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, uint32\_t len, double pfa, uint32\_t n\_up, uint32\_t n\_down) <br>_Decide the carrier lock on blocks of symbols, for a composer that sizes it._  |
 |  size\_t | [**dp\_\_mpsk\_receiver\_steps\_at**](#function-dp__mpsk_receiver_steps_at) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, double \* at, size\_t max\_out) <br>[_**dp\_mpsk\_receiver\_steps()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_steps) _, also returning where each symbol's strobe sits on the input clock._ |
 
 
@@ -154,6 +155,51 @@ DTTL decides each rail by its sign: the nearest decision for BPSK and QPSK, so `
 **Returns:**
 
 As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create), or NULL on a refusal above. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_mpsk\_receiver\_set\_block\_lock 
+
+_Decide the carrier lock on blocks of symbols, for a composer that sizes it._ 
+```C++
+int dp__mpsk_receiver_set_block_lock (
+    dp_mpsk_receiver_state_t * state,
+    uint32_t len,
+    double pfa,
+    uint32_t n_up,
+    uint32_t n_down
+) 
+```
+
+
+
+[**dp\_mpsk\_receiver\_get\_lock()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_lock) is then the last block's ratio of sums of `I^2 - Q^2` over `I^2 + Q^2` ([**carrier\_nda\_block\_step()**](carrier__nda__core_8h.md#function-carrier_nda_block_step)), and the lock detector takes one look a block, against the exact threshold at `pfa` both ways. The default is the EMA of the per-symbol statistic. The length is a reject key in the state blob. Its one caller is AsyncDsssReceiver (doppler#4040), so there is no public knob.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL; BPSK only. 
+* `len` Symbols a block, 2 to CARRIER\_NDA\_BLOCK\_MAX\_LEN. 
+* `pfa` A block's false-alarm rate on noise, in (0, 0.5). 
+* `n_up` Blocks in a row over it to declare, &gt;= 1. 
+* `n_down` Blocks in a row under it to drop, &gt;= 1. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID with nothing changed. 
 
 
 

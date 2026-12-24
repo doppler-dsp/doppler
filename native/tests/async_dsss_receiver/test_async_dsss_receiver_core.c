@@ -636,7 +636,7 @@ _test_handover_under_clock_offset (void)
               "%.0f Hz (truth %.0f), chip %.2f\n",
               sign * ppm, cn0, seed, dp_async_dsss_receiver_get_tracking (rx),
               dp_async_dsss_receiver_get_code_locked (rx),
-              dp_async_dsss_receiver_get_locked (rx), n_syms, ber,
+              dp_async_dsss_receiver_get_symbol_locked (rx), n_syms, ber,
               dp_async_dsss_receiver_get_doppler_hz (rx),
               sign * ppm * 1e-6 * carrier,
               dp_async_dsss_receiver_get_chip_phase (rx));
@@ -655,7 +655,7 @@ _test_handover_under_clock_offset (void)
          the floor's decode is held to the owner's 20 s lock allocation
          (_test_clock_offset_decodes_inside_the_allocation, below). */
       if (cn0 == 45.0)
-        decoded += dp_async_dsss_receiver_get_locked (rx) == 1
+        decoded += dp_async_dsss_receiver_get_symbol_locked (rx) == 1
                    && n_syms > n_sym / 2 && ber < 0.05;
       /* At the floor the code locks at about 0.4 s of the second, and
          the back half decodes (0.001 to 0.012 measured, doppler#3391).
@@ -1044,9 +1044,10 @@ _test_awgn_esn0_floor (void)
             /* The detectors themselves: the truth the record is held to,
                and the precondition that tells them apart, read without
                the face under test. */
-            const int det[3] = { dp_carrier_nda_get_locked (&rx->car),
-                                 rx->rx ? rx->rx->l.car_lock.locked : 0,
-                                 rx->rx ? rx->rx->l.timing.lock.locked : 0 };
+            const int det[3]
+                = { dp_carrier_nda_get_locked (&rx->car),
+                    rx->rx ? rx->rx->l.car_lock.locked : 0,
+                    rx->rx ? rx->rx->l.timing.lock.locked && rx->settled : 0 };
             for (int q = 0; q < 3; q++)
               {
                 rec_same &= fl3[q] == det[q];
@@ -1318,7 +1319,7 @@ _test_telemetry_follows_the_loops (void)
     const int id_lock   = dp_tlm_probe_id (t, "rx.sym.lock");
     const int id_locked = dp_tlm_probe_id (t, "rx.sym.locked");
     /* The instrumentation of async-dsss-receiver-measurements.md §4.11 (as
-       planned) B: the symbol metric's two EMAs, the code loop's filter at each
+       planned) B: the symbol metric's two sums, the code loop's filter at each
        steer, and the timing loop's two filter terms. Each one's last record is
        the field it reads, as the receiver ends. */
     const int     id_num = dp_tlm_probe_id (t, "rx.sym.num");
@@ -1359,10 +1360,12 @@ _test_telemetry_follows_the_loops (void)
           l_tp = v;
       }
     DP_CHECK (last_lock == (float)dp_async_dsss_receiver_get_lock_metric (rx));
-    DP_CHECK (last_locked == (float)dp_async_dsss_receiver_get_locked (rx));
-    DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
-    DP_CHECK_MSG (l_num == (float)rx->lock_num && l_den == (float)rx->lock_den,
-                  "sym.num and sym.den are the metric's two EMAs");
+    DP_CHECK (last_locked
+              == (float)dp_async_dsss_receiver_get_symbol_locked (rx));
+    DP_CHECK (dp_async_dsss_receiver_get_symbol_locked (rx) == 1);
+    DP_CHECK_MSG (l_num == (float)rx->rx->l.blk_num
+                      && l_den == (float)rx->rx->l.blk_den,
+                  "sym.num and sym.den are the filling block's two sums");
     DP_CHECK_MSG (l_se == (float)rx->dll->last_error
                       && l_si == (float)rx->dll->lf.integ
                       && l_sp == (float)(rx->dll->lf.kp * rx->dll->last_error),
@@ -1699,7 +1702,7 @@ _feed_until_lost (dp_async_dsss_receiver_state_t *rx, const float _Complex *x,
       /* Read AFTER the call, as the object does; a lost receiver's flags
        * are frozen where they were. */
       if (dp_async_dsss_receiver_get_code_locked (rx)
-          || dp_async_dsss_receiver_get_locked (rx))
+          || dp_async_dsss_receiver_get_symbol_locked (rx))
         run = 0;
       else
         run += take;
@@ -1767,7 +1770,7 @@ _test_lost_after_switch_off (void)
       DP_CHECK (n_syms > 20);
       DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
       DP_CHECK (dp_async_dsss_receiver_get_code_locked (rx) == 1);
-      DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+      DP_CHECK (dp_async_dsss_receiver_get_symbol_locked (rx) == 1);
       DP_CHECK (dp_async_dsss_receiver_get_lost (rx) == 0);
 
       uint64_t run = 0, fed = 0;
@@ -1855,10 +1858,9 @@ _test_lost_after_switch_off (void)
  *
  * Frames of 400 symbols whose first 300 are +1, so three quarters of the
  * stream after lock has no transition; reacquire on, and a confirm time of
- * four lock dwells (ASYNC_DSSS_RX_LOCK_DWELL, 120 symbols): longer than the
- * symbol lock's own rise after tracking starts (one dwell, 31.5 symbols
- * measured on this capture, during which the clock already counts), and
- * well inside the 300-symbol constant stretch, so a flag that fell there
+ * 200 symbols: longer than the symbol lock's own rise after tracking starts
+ * (its run of blocks, checked below, during which the clock already counts),
+ * and well inside the 300-symbol constant stretch, so a flag that fell there
  * would release the receiver. It must track to the end and never reach
  * searching or lost, and decode. The same run holds the detector choice:
  * the timing loop must stand still through the constant runs, which DTTL
@@ -1883,9 +1885,10 @@ _test_release_clock_ignores_constant_runs (void)
   double         *data;
   dp_dsss_windowed_capture (CODE7, sf, spc, fs, tsym, 0.0, cn0, n_sym,
                             te * 5 + 3, 11, 300, 400, &x, &n, &data);
-  dp_async_dsss_receiver_state_t *rx = _searching_rx (
-      cn0, sym_rate, 4.0 * (double)ASYNC_DSSS_RX_LOCK_DWELL / sym_rate, true);
+  dp_async_dsss_receiver_state_t *rx
+      = _searching_rx (cn0, sym_rate, 200.0 / sym_rate, true);
   DP_REQUIRE (rx != NULL);
+  DP_CHECK (rx->sym_up * rx->sym_blk < 200u);
 
   float _Complex *syms    = malloc (n * sizeof *syms);
   size_t          n_out   = 0;
@@ -1911,7 +1914,7 @@ _test_release_clock_ignores_constant_runs (void)
             }
           integ = g;
         }
-      else if (dp_async_dsss_receiver_get_locked (rx) && rx->rx)
+      else if (dp_async_dsss_receiver_get_symbol_locked (rx) && rx->rx)
         {
           locked = 1;
           integ  = rx->rx->l.timing.lf.integ;
@@ -1992,7 +1995,7 @@ _test_reacquire_after_switch_off (void)
       free (syms);
       DP_CHECK (n_syms > 20);
       DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
-      DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+      DP_CHECK (dp_async_dsss_receiver_get_symbol_locked (rx) == 1);
 
       /* Phase 2: the emitter off. Watch every chunk: with reacquire the
        * state must reach searching and never read lost; without it, lost. */
@@ -2009,7 +2012,7 @@ _test_reacquire_after_switch_off (void)
           /* The chunk symbol lock first reads down after: the release
              clock counts whole calls, from that one on. */
           if (!dropped && st == ASYNC_DSSS_RX_TRACKING
-              && !dp_async_dsss_receiver_get_locked (rx))
+              && !dp_async_dsss_receiver_get_symbol_locked (rx))
             {
               dropped    = 1;
               first_drop = pos;
@@ -2041,7 +2044,7 @@ _test_reacquire_after_switch_off (void)
           n_syms = _stream (rx, x, n, te, &syms);
           DP_CHECK (n_syms > 20);
           DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
-          DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+          DP_CHECK (dp_async_dsss_receiver_get_symbol_locked (rx) == 1);
           double ber = dp_dsss_sync_ber (syms, n_syms, data, n_sym + 4);
           DP_CHECK (ber < 0.05);
           free (syms);
@@ -2930,6 +2933,16 @@ _test_carrier_design_figures (void)
                     DP_CCSDS_415_SF, 4)
                     == 712u,
                 "the carrier lock count is 712 at 30 dB-Hz, 2.8 GHz");
+  /* A strong signal alone would take 2 looks, whose threshold is 0.998. The
+     count is the least whose threshold is no higher than the symbol
+     lock's. */
+  const int strong = (int)dp_async_dsss_receiver_carrier_lock_n_noncoh (
+      70.0, dp_ccsds_415_chip_rate (DP_CCSDS_415_FC_HI), DP_CCSDS_415_SF, 4);
+  DP_CHECK (strong == 34);
+  DP_CHECK (dp_det_ratio_threshold (ASYNC_DSSS_RX_CAR_LOCK_PFA, strong)
+                <= ASYNC_DSSS_RX_LOCK_UP
+            && dp_det_ratio_threshold (ASYNC_DSSS_RX_CAR_LOCK_PFA, strong - 1)
+                   > ASYNC_DSSS_RX_LOCK_UP);
   return 0;
 }
 
@@ -3801,7 +3814,7 @@ _test_coast_runs_on_the_integrator (void)
   float _Complex *syms;
   (void)_stream (rx, x, n, te, &syms);
   free (syms);
-  DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+  DP_CHECK (dp_async_dsss_receiver_get_symbol_locked (rx) == 1);
   float _Complex *z        = calloc (te, sizeof *z);
   float _Complex *junk     = malloc (te * 8 * sizeof *junk);
   size_t          coasting = 0, held = 0;
@@ -3862,7 +3875,7 @@ _test_reacquire_is_symbol_lock_alone (void)
       (void)_stream (rx, x, head, te, &syms);
       free (syms);
       DP_CHECK (dp_async_dsss_receiver_get_code_locked (rx) == 1);
-      DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+      DP_CHECK (dp_async_dsss_receiver_get_symbol_locked (rx) == 1);
 
       int             searched = 0, lost = 0, code_held = 1;
       size_t          run = 0, longest = 0; /* symbol lock down, samples */
@@ -3875,7 +3888,7 @@ _test_reacquire_is_symbol_lock_alone (void)
             code_held = 0;
           (void)dp_async_dsss_receiver_steps (rx, y + pos, k, junk, te * 8);
           if (dp_async_dsss_receiver_get_tracking (rx)
-              && !dp_async_dsss_receiver_get_locked (rx))
+              && !dp_async_dsss_receiver_get_symbol_locked (rx))
             {
               run += k;
               longest = run > longest ? run : longest;
@@ -3973,11 +3986,11 @@ _test_reacquire_clock_restarts_on_lock (void)
       size_t k = span - pos < te ? span - pos : te;
       (void)dp_async_dsss_receiver_steps (rx, x + pos, k, junk, te * 8);
       if (pos + k <= head)
-        locked_head = dp_async_dsss_receiver_get_locked (rx);
+        locked_head = dp_async_dsss_receiver_get_symbol_locked (rx);
       else if (dp_async_dsss_receiver_status (rx).state
                == ASYNC_DSSS_RX_SEARCHING)
         searched = 1;
-      else if (!dp_async_dsss_receiver_get_locked (rx))
+      else if (!dp_async_dsss_receiver_get_symbol_locked (rx))
         {
           size_t c = (pos - head) / (off_n + on_n);
           if (c < 4)
@@ -4039,7 +4052,7 @@ _test_configure_chain_raw_keeps_the_carrier (void)
   float _Complex *syms;
   (void)_stream (rx, x, half, te, &syms);
   free (syms);
-  DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+  DP_CHECK (dp_async_dsss_receiver_get_symbol_locked (rx) == 1);
   DP_CHECK (fabs (dp_async_dsss_receiver_status (rx).doppler_hz - carrier_hz)
             < 100.0);
 
@@ -4054,7 +4067,7 @@ _test_configure_chain_raw_keeps_the_carrier (void)
   size_t n_syms = _stream (rx, x + half, n - half, te, &syms);
   DP_CHECK (n_syms > 100);
   DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
-  DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+  DP_CHECK (dp_async_dsss_receiver_get_symbol_locked (rx) == 1);
   DP_CHECK (fabs (dp_async_dsss_receiver_status (rx).doppler_hz - carrier_hz)
             < 100.0);
   /* The rebuilt chain decodes, not just reads locked: EVM over the last
@@ -4114,7 +4127,7 @@ _test_configure_chain_raw_keeps_the_phase (void)
       (void)dp_async_dsss_receiver_steps (rx, x + half, 1, none, 0);
       half++;
     }
-  DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+  DP_CHECK (dp_async_dsss_receiver_get_symbol_locked (rx) == 1);
   DP_CHECK (rx->car_carry_len > 0);
   const double before = dp_async_dsss_receiver_get_chip_phase (rx);
   DP_CHECK (dp_async_dsss_receiver_configure_chain_raw (
@@ -4127,7 +4140,7 @@ _test_configure_chain_raw_keeps_the_phase (void)
   size_t n_syms = _stream (rx, x + half, n - half, 13, &syms);
   DP_CHECK (n_syms > 100);
   DP_CHECK (dp_async_dsss_receiver_get_tracking (rx) == 1);
-  DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+  DP_CHECK (dp_async_dsss_receiver_get_symbol_locked (rx) == 1);
   DP_CHECK (dp_test_evm_db_hard (syms + n_syms / 2, n_syms - n_syms / 2)
             < -5.0);
   free (syms);
@@ -4243,8 +4256,9 @@ _test_refine_min_blocks_travels (void)
  * ("released the same way as an emitter that leaves"): the samples fed since
  * tracking began, counted here from the status record's state_samples at the
  * first tracking read, land in (L, L + chunk] at the release, L =
- * lost_confirm_samples -- #15's bound. Sabotages: start the clock only once a
- * flag has been up -> red; release a never-locked track 8x late -> red. */
+ * lost_confirm_samples plus the symbol lock's run of blocks -- #15's bound.
+ * Sabotages: start the clock only once a flag has been up -> red; release a
+ * never-locked track 8x late -> red. */
 static int
 _test_a_handoff_that_never_locks_is_released (void)
 {
@@ -4287,7 +4301,7 @@ _test_a_handoff_that_never_locks_is_released (void)
                 }
               tracked = 1;
               any_flag |= dp_async_dsss_receiver_get_code_locked (rx)
-                          | dp_async_dsss_receiver_get_locked (rx);
+                          | dp_async_dsss_receiver_get_symbol_locked (rx);
             }
           lost |= st == ASYNC_DSSS_RX_LOST;
           if (tracked && st == ASYNC_DSSS_RX_SEARCHING)
@@ -4304,8 +4318,11 @@ _test_a_handoff_that_never_locks_is_released (void)
         }
       else
         DP_CHECK (lost == 1);
-      DP_CHECK (since_track > rx->lost_confirm_samples);
-      DP_CHECK (since_track <= rx->lost_confirm_samples + (uint64_t)chunk);
+      const uint64_t L
+          = rx->lost_confirm_samples
+            + (uint64_t)ceil (rx->sym_up * rx->sym_blk * fs / sym_rate);
+      DP_CHECK (since_track > L);
+      DP_CHECK (since_track <= L + (uint64_t)chunk);
       dp_async_dsss_receiver_destroy (rx);
     }
   free (junk);
@@ -4361,13 +4378,13 @@ _test_plain_clock_restarts_on_a_flag (void)
           size_t k = span - pos < te ? span - pos : te;
           (void)dp_async_dsss_receiver_steps (rx, x + pos, k, junk, te * 8);
           if (pos + k <= head)
-            locked_head = dp_async_dsss_receiver_get_locked (rx);
+            locked_head = dp_async_dsss_receiver_get_symbol_locked (rx);
           else
             {
               lost |= dp_async_dsss_receiver_get_lost (rx);
               if (dp_async_dsss_receiver_get_tracking (rx)
                   && !dp_async_dsss_receiver_get_code_locked (rx)
-                  && !dp_async_dsss_receiver_get_locked (rx))
+                  && !dp_async_dsss_receiver_get_symbol_locked (rx))
                 {
                   size_t c = (pos - head) / (off_n + on_n);
                   if (c < 4)
@@ -4389,18 +4406,18 @@ _test_plain_clock_restarts_on_a_flag (void)
 }
 
 /* The symbol-lock detector, symbol by symbol (#2461 #36, #129, #130): the
- * metric is EMA(I^2 - Q^2) / EMA(I^2 + Q^2) over the emitted symbols, with
- * alpha = 1/LOCK_DWELL from a fresh chain; `locked` declares after
- * LOCK_N_UP consecutive looks strictly above LOCK_UP and drops after
- * LOCK_N_DOWN strictly below LOCK_DOWN. The test recomputes the metric
+ * metric is sum(I^2 - Q^2) / sum(I^2 + Q^2) over disjoint blocks of sym_blk
+ * emitted symbols from a fresh chain, held between blocks; `symbol_locked`
+ * declares after sym_up blocks in a row strictly above the threshold and
+ * drops after sym_down strictly below. The test recomputes the metric
  * from the symbols steps() returned with its own arithmetic and replays
- * the hysteresis with its own counters -- not the library's EMA or lockdet
+ * the counts with its own counters -- not the library's step or lockdet
  * -- and holds the receiver's per-symbol telemetry (rx.sym.lock,
  * rx.sym.locked) to both, over a signal that locks and a noise tail that
  * drops it (lost_confirm_s 0, so the track rides on). It requires the
- * lock to rise AND fall. A locked metric reads near +1 there, and the
- * threshold the status reports is LOCK_UP. Sabotage: declare at
- * LOCK_N_UP - 1 -> red. */
+ * lock to rise AND fall. A locked metric reads near +1 there, and
+ * `demod_carrier_locked` is the same flag throughout. Sabotage: declare at
+ * sym_up - 1, or emit the records once a call -> red. */
 static int
 _test_symbol_lock_detector_symbol_by_symbol (void)
 {
@@ -4449,30 +4466,33 @@ _test_symbol_lock_detector_symbol_by_symbol (void)
     }
   DP_CHECK (nm == ns && nf == ns);
 
-  /* The rule, independently: EMAs from zero, the ratio, the hysteresis. */
-  const double a   = 1.0 / (double)ASYNC_DSSS_RX_LOCK_DWELL;
-  double       num = 0.0, den = 0.0;
+  /* The rule, independently: the block's sums, the ratio, the counts. */
+  const double thr = dp_async_dsss_receiver_status (rx).lock_threshold;
+  double       num = 0.0, den = 0.0, m = 0.0;
+  size_t       in_blk = 0;
   int          locked = 0, rose = 0, fell = 0, mismatch = 0;
   unsigned     cnt  = 0;
   double       peak = -1.0;
   for (size_t i = 0; i < ns && i < nm && i < nf; i++)
     {
       double re = crealf (sy[i]), im = cimagf (sy[i]);
-      num += a * ((re * re - im * im) - num);
-      den += a * ((re * re + im * im) - den);
-      double m = den > 0.0 ? num / den : 0.0;
+      num += re * re - im * im;
+      den += re * re + im * im;
+      const int looked = ++in_blk == rx->sym_blk;
+      if (looked)
+        m = num / den, num = den = 0.0, in_blk = 0;
       if (fabs (m - (double)metric[i]) > 1e-5)
         mismatch++;
-      if (!locked)
+      if (looked && !locked)
         {
-          cnt = m > ASYNC_DSSS_RX_LOCK_UP ? cnt + 1 : 0;
-          if (cnt >= ASYNC_DSSS_RX_LOCK_N_UP)
+          cnt = m > thr ? cnt + 1 : 0;
+          if (cnt >= rx->sym_up)
             locked = 1, cnt = 0, rose = 1;
         }
-      else
+      else if (looked)
         {
-          cnt = m < ASYNC_DSSS_RX_LOCK_DOWN ? cnt + 1 : 0;
-          if (cnt >= ASYNC_DSSS_RX_LOCK_N_DOWN)
+          cnt = m < thr ? cnt + 1 : 0;
+          if (cnt >= rx->sym_down)
             locked = 0, cnt = 0, fell = 1;
         }
       if ((float)locked != flag[i])
@@ -4483,8 +4503,9 @@ _test_symbol_lock_detector_symbol_by_symbol (void)
   DP_CHECK (mismatch == 0);
   DP_CHECK (rose == 1 && fell == 1); /* the replay was exercised both ways */
   DP_CHECK (peak > 0.9);             /* a locked metric reads near +1 */
-  DP_CHECK (dp_async_dsss_receiver_status (rx).lock_threshold
-            == ASYNC_DSSS_RX_LOCK_UP);
+  DP_CHECK (thr
+            == dp_det_ratio_threshold (ASYNC_DSSS_RX_SYM_LOCK_PFA,
+                                       (int)rx->sym_blk));
   free (recs);
   free (metric);
   free (flag);
@@ -4850,6 +4871,176 @@ _test_differential_does_not_change_the_symbols (void)
   return 0;
 }
 
+/* The hold's rule at the 415.1 frame's 275-symbol window and the shipped
+ * timing loop, and what moves it. */
+static int
+_test_settle_rule (void)
+{
+  double   r0 = 0.0, r = 0.0;
+  uint32_t k0 = 0, k = 0;
+  DP_CHECK (dp_async_dsss_receiver_settle_rule (0.005, 0.707, 275, &r0, &k0)
+            == DP_OK);
+  /* Half a symbol less 3.72 deviations, over the window and the loop's own
+     1.05 / bn: worked by hand, 0.30510 / 485. */
+  DP_CHECK_NEAR (r0, 6.29e-4, 1e-6);
+  DP_CHECK (k0 == 128);
+  /* A longer window allows less, random data more. */
+  DP_CHECK (dp_async_dsss_receiver_settle_rule (0.005, 0.707, 550, &r, &k)
+                == DP_OK
+            && r < r0 && k > k0);
+  DP_CHECK (dp_async_dsss_receiver_settle_rule (0.005, 0.707, 0, &r, &k)
+                == DP_OK
+            && r > r0 && k < k0);
+  const double bad[][2] = { { 0.0, 0.707 },
+                            { NAN, 0.707 },
+                            { 0.005, 0.0 },
+                            { 0.005, NAN },
+                            { 0.06, 0.707 } };
+  for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++)
+    {
+      r = -1.0;
+      DP_CHECK (dp_async_dsss_receiver_settle_rule (bad[i][0], bad[i][1], 275,
+                                                    &r, &k)
+                    == DP_ERR_INVALID
+                && r == -1.0);
+    }
+  return 0;
+}
+
+/* doppler#4040: `locked` is all five flags, sync_locked waits for the timing
+ * rate, and in a coast the carrier flag claims nothing (#3505). One flag at a
+ * time is taken down by hand, and each alone must take the answer down. */
+static int
+_test_locked_is_all_five (void)
+{
+  const size_t sf = 7, spc = 4, te = sf * spc, pre = te * 5 + 3;
+  const double fs       = 1.0e6 * (double)spc;
+  const double sym_rate = 35714.29, tsym = fs / sym_rate, cn0 = 70.0;
+
+  float _Complex *x;
+  size_t          n;
+  double         *data;
+  dp_dsss_capture (CODE7, sf, spc, fs, tsym, 0.0, cn0, 4000, pre, 7, &x, &n,
+                   &data);
+  dp_async_dsss_receiver_state_t *rx = _searching_rx (cn0, sym_rate, 0, false);
+  DP_REQUIRE (rx != NULL);
+  DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 0);
+  DP_CHECK (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, cn0) == DP_OK);
+
+  float _Complex tmp[1024];
+  /* The answer comes with the last flag, and not before the rate held. */
+  size_t pos = pre, sym_at = 0, all_at = 0, early = 0;
+  for (; pos + te <= n / 2; pos += te)
+    {
+      (void)dp_async_dsss_receiver_steps (rx, x + pos, te, tmp, 1024);
+      const async_dsss_receiver_status_t st
+          = dp_async_dsss_receiver_status (rx);
+      const int all = st.code_locked && st.carrier_locked
+                      && st.demod_carrier_locked && st.symbol_locked
+                      && st.sync_locked;
+      DP_CHECK (st.locked == (all && st.state == ASYNC_DSSS_RX_TRACKING));
+      DP_CHECK (st.locked == dp_async_dsss_receiver_get_locked (rx));
+      DP_CHECK (st.symbol_locked == st.demod_carrier_locked);
+      DP_CHECK (!st.sync_locked || rx->settle_run == rx->settle_need);
+      early += rx->rx->l.timing.lock.locked && !st.sync_locked;
+      if (st.symbol_locked && !sym_at)
+        sym_at = pos;
+      if (st.locked && !all_at)
+        all_at = pos;
+    }
+  DP_CHECK (sym_at > 0 && all_at > sym_at);
+  DP_CHECK (early > 0); /* the eye was open and the flag waited */
+  DP_REQUIRE (dp_async_dsss_receiver_get_locked (rx) == 1);
+
+  int *const flag[] = { &rx->dll->lock.locked, &rx->car.lockdet.locked,
+                        &rx->rx->l.car_lock.locked,
+                        &rx->rx->l.timing.lock.locked, &rx->settled };
+  for (size_t i = 0; i < sizeof flag / sizeof flag[0]; i++)
+    {
+      *flag[i] = 0;
+      DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 0);
+      *flag[i] = 1;
+      DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+    }
+
+  /* A rate out of bounds holds the flag down for good: the count restarts. */
+  const double keep = rx->settle_rate;
+  rx->settled = 0, rx->settle_run = 0, rx->settle_rate = -1.0;
+  for (size_t i = 0; i < 400; i++, pos += te)
+    (void)dp_async_dsss_receiver_steps (rx, x + pos, te, tmp, 1024);
+  DP_CHECK (rx->rx->l.timing.lock.locked == 1 && rx->settle_run == 0);
+  DP_CHECK (dp_async_dsss_receiver_status (rx).sync_locked == 0);
+  rx->settle_rate = keep;
+  for (size_t i = 0; i < 4000 && pos + te <= n && !rx->settled; i++, pos += te)
+    (void)dp_async_dsss_receiver_steps (rx, x + pos, te, tmp, 1024);
+  DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+
+  /* The signal stops: once coasting, no flag is left up. */
+  const size_t    off   = (size_t)(0.03 * fs) / te * te;
+  float _Complex *noise = _noise_tail (off, fs, cn0, 31);
+  size_t          coast = 0, held_up = 0;
+  DP_CHECK (rx->car_held.lockdet.locked == 1); /* what a coast restores */
+  for (size_t p = 0; p < off; p += te)
+    {
+      (void)dp_async_dsss_receiver_steps (rx, noise + p, te, tmp, 1024);
+      coast += rx->car_coasting != 0;
+      held_up += rx->car_coasting
+                 && dp_async_dsss_receiver_status (rx).carrier_locked;
+    }
+  DP_CHECK (coast > 100 && held_up == 0);
+  DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 0);
+
+  free (noise);
+  free (x);
+  free (data);
+  dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
+/* `locked` speaks of signals at or above cn0_dbhz (doppler#4040). The same
+ * capture, 19 dB under what the receiver was told: it decodes, the symbol
+ * flag is up, and `locked` reads 0. Told the truth, it reads 1. */
+static int
+_test_locked_is_a_statement_at_cn0 (void)
+{
+  const size_t sf = 7, spc = 4, te = sf * spc, pre = te * 5 + 3;
+  const size_t n_sym    = 6000;
+  const double fs       = 1.0e6 * (double)spc;
+  const double sym_rate = 35714.29, tsym = fs / sym_rate, cn0 = 53.0;
+  const double told[2] = { 72.0, 53.0 };
+
+  float _Complex *x;
+  size_t          n;
+  double         *data;
+  dp_dsss_capture (CODE7, sf, spc, fs, tsym, 0.0, cn0, n_sym, pre, 7, &x, &n,
+                   &data);
+  for (int k = 0; k < 2; k++)
+    {
+      dp_async_dsss_receiver_state_t *rx
+          = _searching_rx (told[k], sym_rate, 0, false);
+      DP_REQUIRE (rx != NULL);
+      DP_CHECK (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, cn0) == DP_OK);
+      float _Complex *syms;
+      const size_t    m   = _stream (rx, x + pre, n - pre, te, &syms);
+      const double    ber = dp_dsss_sync_ber (syms, m, data, n_sym);
+      const async_dsss_receiver_status_t st
+          = dp_async_dsss_receiver_status (rx);
+      DP_CHECK (ber < 0.05);
+      DP_CHECK (st.symbol_locked == 1);
+      DP_CHECK (st.locked == (k == 1));
+      printf ("  told %.0f at %.0f dB-Hz: ber %.4f sym %d code %d car %d "
+              "demod %d sync %d locked %d\n",
+              told[k], cn0, ber, st.symbol_locked, st.code_locked,
+              st.carrier_locked, st.demod_carrier_locked, st.sync_locked,
+              st.locked);
+      free (syms);
+      dp_async_dsss_receiver_destroy (rx);
+    }
+  free (x);
+  free (data);
+  return 0;
+}
+
 /* One flag down is a degrade, not a release (section 11.2): with the code
  * detector pinned to a threshold no statistic reaches, code lock drops on a
  * healthy signal while symbol lock holds -- and the release clock, which
@@ -4893,7 +5084,7 @@ _test_one_flag_down_is_a_degrade (void)
   free (syms);
   DP_CHECK (n_syms > 20);
   DP_CHECK (dp_async_dsss_receiver_get_code_locked (rx) == 1);
-  DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 1);
+  DP_CHECK (dp_async_dsss_receiver_get_symbol_locked (rx) == 1);
 
   DP_CHECK (rx->run_periods > 0);
 
@@ -4909,7 +5100,7 @@ _test_one_flag_down_is_a_degrade (void)
       (void)dp_async_dsss_receiver_steps (rx, x + pos, take, tmp, 1024);
       blocks++;
       code_down_blocks += !dp_async_dsss_receiver_get_code_locked (rx);
-      sym_up_blocks += dp_async_dsss_receiver_get_locked (rx);
+      sym_up_blocks += dp_async_dsss_receiver_get_symbol_locked (rx);
       /* The pin's first block drops the flag in passing. */
       DP_CHECK (blocks == 1 || rx->run_periods == 0);
       DP_CHECK (dp_async_dsss_receiver_get_lost (rx) == 0);
@@ -5236,7 +5427,7 @@ _test_status_record (void)
   async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
   DP_CHECK (st.state == ASYNC_DSSS_RX_SEARCHING);
   DP_CHECK (st.doppler_hz == 0.0);
-  DP_CHECK (st.code_locked == 0 && st.locked == 0);
+  DP_CHECK (st.code_locked == 0 && st.symbol_locked == 0);
   DP_CHECK (st.state_samples == 0 && st.both_down_samples == 0);
   float _Complex tmp[64];
   (void)dp_async_dsss_receiver_steps (rx, x, 37, tmp, 64);
@@ -5264,8 +5455,8 @@ _test_status_record (void)
   DP_CHECK (st.code_rate == dp_async_dsss_receiver_get_code_rate (rx));
   DP_CHECK (st.cn0_dbhz_est == dp_async_dsss_receiver_get_cn0_dbhz_est (rx));
   DP_CHECK (st.code_locked == dp_async_dsss_receiver_get_code_locked (rx));
-  DP_CHECK (st.locked == dp_async_dsss_receiver_get_locked (rx));
-  DP_CHECK (st.code_locked == 1 && st.locked == 1);
+  DP_CHECK (st.symbol_locked == dp_async_dsss_receiver_get_symbol_locked (rx));
+  DP_CHECK (st.code_locked == 1 && st.symbol_locked == 1);
   DP_CHECK (st.lock_metric == dp_async_dsss_receiver_get_lock_metric (rx));
   DP_CHECK (st.lock_threshold
             == dp_async_dsss_receiver_get_lock_threshold (rx));
@@ -5309,10 +5500,11 @@ _test_status_record (void)
         async_dsss_receiver_status_t sd_st
             = dp_async_dsss_receiver_status (rd);
         DP_CHECK (sd_st.state == ASYNC_DSSS_RX_TRACKING);
-        DP_CHECK (sd_st.code_locked == 0 && sd_st.locked == 1);
+        DP_CHECK (sd_st.code_locked == 0 && sd_st.symbol_locked == 1);
         DP_CHECK (sd_st.code_locked
                   == dp_async_dsss_receiver_get_code_locked (rd));
-        DP_CHECK (sd_st.locked == dp_async_dsss_receiver_get_locked (rd));
+        DP_CHECK (sd_st.symbol_locked
+                  == dp_async_dsss_receiver_get_symbol_locked (rd));
         dp_async_dsss_receiver_destroy (rd);
       }
   }
@@ -5328,7 +5520,7 @@ _test_status_record (void)
   DP_CHECK (st.state == ASYNC_DSSS_RX_LOST);
   DP_CHECK (st.both_down_samples > rx->lost_confirm_samples);
   DP_CHECK (st.both_down_samples == rx->both_down_samples);
-  DP_CHECK (st.code_locked == 0 && st.locked == 0);
+  DP_CHECK (st.code_locked == 0 && st.symbol_locked == 0);
   /* Frozen: more input changes nothing the record reports. */
   (void)dp_async_dsss_receiver_steps (rx, off, 1024, tmp, 64);
   async_dsss_receiver_status_t st2 = dp_async_dsss_receiver_status (rx);
@@ -5356,7 +5548,7 @@ _test_accessor_coverage (void)
   /* Read-only accessors: each executes its one-line body on live state. */
   (void)dp_async_dsss_receiver_get_lock (rx);
   (void)dp_async_dsss_receiver_get_lost (rx);
-  (void)dp_async_dsss_receiver_get_locked (rx);
+  (void)dp_async_dsss_receiver_get_symbol_locked (rx);
   (void)dp_async_dsss_receiver_get_code_locked (rx);
   (void)dp_async_dsss_receiver_get_lock_metric (rx);
   DP_CHECK (dp_async_dsss_receiver_get_lock_threshold (rx) > 0.0);
@@ -6390,10 +6582,60 @@ _test_lock_rules (void)
       = _searching_rx (70.0, 35714.29, 0.0, false);
   DP_REQUIRE (rx != NULL);
   dp_lockdet_rule_t s = dp_async_dsss_receiver_get_sym_lock_rule (rx);
-  DP_CHECK (s.up_thresh == ASYNC_DSSS_RX_LOCK_UP);
-  DP_CHECK (s.down_thresh == ASYNC_DSSS_RX_LOCK_DOWN);
-  DP_CHECK (s.n_up == ASYNC_DSSS_RX_LOCK_N_UP);
-  DP_CHECK (s.n_down == ASYNC_DSSS_RX_LOCK_N_DOWN);
+  DP_CHECK (s.up_thresh
+            == dp_det_ratio_threshold (ASYNC_DSSS_RX_SYM_LOCK_PFA,
+                                       (int)rx->sym_blk));
+  DP_CHECK (s.down_thresh == s.up_thresh);
+  DP_CHECK (s.n_up == rx->sym_up && s.n_down == rx->sym_down);
+  /* A strong signal: the least block whose threshold is no higher than
+     ASYNC_DSSS_RX_LOCK_UP, as the pre-despread lock's. */
+  DP_CHECK (s.up_thresh <= ASYNC_DSSS_RX_LOCK_UP
+            && dp_det_ratio_threshold (ASYNC_DSSS_RX_SYM_LOCK_PFA,
+                                       (int)rx->sym_blk - 1)
+                   > ASYNC_DSSS_RX_LOCK_UP);
+  {
+    /* At the 415.1 design point, 4 dB in a symbol: the worst report,
+       (sym_down + 1) blocks, inside 40 ms. */
+    dp_async_dsss_receiver_state_t *w
+        = _searching_rx (4.0 + 10.0 * log10 (3000.0), 3000.0, 0.0, false);
+    DP_REQUIRE (w != NULL);
+    printf ("  symbol lock at 4 dB: %u symbols, %u up, %u down\n", w->sym_blk,
+            w->sym_up, w->sym_down);
+    DP_CHECK (w->sym_down >= 2 && w->sym_blk > rx->sym_blk);
+    DP_CHECK ((w->sym_down + 1) * w->sym_blk <= 120u); /* 40 ms, 3 kSym/s */
+    /* The other three tests of `locked`, each at its quarter of the budget:
+       the chance of one run of misses in the span, at the miss rate the
+       header states. Control: one miss fewer is over it. */
+    const struct
+    {
+      const char       *name;
+      double            secs, miss;
+      dp_lockdet_rule_t rule;
+    } f[3] = {
+      { "code",
+        (double)w->code_n_looks * (double)dp_dll_get_symbol_window (w->dll)
+            * (double)(w->tsamps / w->segments) / (w->chip_rate * w->spc),
+        ASYNC_DSSS_RX_CODE_LOCK_MISS,
+        dp_async_dsss_receiver_get_code_lock_rule (w) },
+      { "carrier", (double)w->car_blk * (double)w->code_len / w->chip_rate,
+        ASYNC_DSSS_RX_CAR_LOCK_MISS,
+        dp_async_dsss_receiver_get_car_lock_rule (w) },
+      { "timing", 2.0 * RATESYNC_LOCK_TRANS_AVGS / w->symbol_rate,
+        ASYNC_DSSS_RX_SYNC_LOCK_MISS,
+        dp_async_dsss_receiver_get_demod_sync_lock_rule (w) },
+    };
+    for (int k = 0; k < 3; k++)
+      {
+        const double looks = ASYNC_DSSS_RX_LOCK_SPAN_S / f[k].secs;
+        const double share
+            = ASYNC_DSSS_RX_LOCK_DROP / ASYNC_DSSS_RX_LOCK_TESTS;
+        printf ("  %s lock at 4 dB: %.1f ms a decision, %u to drop\n",
+                f[k].name, 1e3 * f[k].secs, f[k].rule.n_down);
+        DP_CHECK (looks * pow (f[k].miss, f[k].rule.n_down) <= share);
+        DP_CHECK (looks * pow (f[k].miss, f[k].rule.n_down - 1.0) > share);
+      }
+    dp_async_dsss_receiver_destroy (w);
+  }
   dp_async_dsss_receiver_configure_lock_raw (rx, 0.61, 0.27, 16, 0.05, 11, 6);
   dp_lockdet_rule_t c = dp_async_dsss_receiver_get_code_lock_rule (rx);
   DP_CHECK (c.up_thresh == 0.61 && c.down_thresh == 0.27);
@@ -8334,7 +8576,7 @@ _false_seed_then_user (double lag_s)
                     - dp_air_truth (&air, 0, air.n_out).car_hz;
         }
       if (dp_async_dsss_receiver_get_code_locked (rx) == 1
-          && dp_async_dsss_receiver_get_locked (rx) == 1)
+          && dp_async_dsss_receiver_get_symbol_locked (rx) == 1)
         t_lock = (double)air.n_out / DP_CCSDS_415_FS;
     }
   printf ("  a false seed: declined at %.3f s, the user on the air from "
@@ -9101,7 +9343,7 @@ _hold_chip_err (const dp_async_dsss_receiver_state_t *rx, const dp_air_t *air)
 static int
 _hold_both_up (const dp_async_dsss_receiver_state_t *rx)
 {
-  return dp_async_dsss_receiver_get_locked (rx) == 1
+  return dp_async_dsss_receiver_get_symbol_locked (rx) == 1
          && dp_async_dsss_receiver_get_code_locked (rx) == 1;
 }
 
@@ -10527,7 +10769,7 @@ _test_reference_second_detection_resets_the_sign (void)
 static int
 _test_reference_a_low_lock_keeps_the_polarity (void)
 {
-  const size_t sf = 1023, step = 1023 * 2, n_sym = 600, silence = 600000;
+  const size_t sf = 1023, step = 1023 * 2, n_sym = 1200, silence = 600000;
   const size_t window = DP_CCSDS_415_CODE_ONLY_SYM;
   uint8_t     *code   = malloc (sf);
   dp_dsss_gold_1023 (code);
@@ -10551,15 +10793,16 @@ _test_reference_a_low_lock_keeps_the_polarity (void)
   size_t n           = 0;
   int    locked_seen = 0, dropped = 0;
 
-  /* The signal, chunk by chunk, until the window resolves; the lock must
-     have been up at some point, or the stretch below proves nothing. */
+  /* The signal, chunk by chunk, until the window has resolved and the lock
+     has come up, or the stretch below proves nothing. */
   for (size_t pos = 0;
-       pos < tot && !dp_async_dsss_receiver_get_polarity_known (rx);
+       pos < tot
+       && !(locked_seen && dp_async_dsss_receiver_get_polarity_known (rx));
        pos += step)
     {
       const size_t take = pos + step <= tot ? step : tot - pos;
       n += dp_async_dsss_receiver_steps (rx, x + pos, take, out + n, cap - n);
-      locked_seen |= dp_async_dsss_receiver_get_locked (rx) != 0;
+      locked_seen |= dp_async_dsss_receiver_get_symbol_locked (rx) != 0;
     }
   DP_REQUIRE (dp_async_dsss_receiver_get_polarity_known (rx) == 1);
   DP_REQUIRE (dp_async_dsss_receiver_get_polarity (rx) == -1);
@@ -10570,7 +10813,7 @@ _test_reference_a_low_lock_keeps_the_polarity (void)
     {
       const size_t take = pos + step <= silence ? step : silence - pos;
       n += dp_async_dsss_receiver_steps (rx, z + pos, take, out + n, cap - n);
-      dropped |= dp_async_dsss_receiver_get_locked (rx) == 0;
+      dropped |= dp_async_dsss_receiver_get_symbol_locked (rx) == 0;
       DP_CHECK (dp_async_dsss_receiver_get_polarity_known (rx) == 1);
       DP_CHECK (dp_async_dsss_receiver_get_polarity (rx) == -1);
     }
@@ -10660,6 +10903,9 @@ main (void)
   DP_CHECK (_test_held_symbols_round_trip () == 0);
   DP_CHECK (_test_a_grid_change_waits_for_the_store () == 0);
   DP_CHECK (_test_differential_does_not_change_the_symbols () == 0);
+  (void)_test_settle_rule ();
+  (void)_test_locked_is_all_five ();
+  (void)_test_locked_is_a_statement_at_cn0 ();
   (void)_test_one_flag_down_is_a_degrade ();
   (void)_test_refine_dwell_floor ();
   (void)_test_seeded_blob_round_trip ();

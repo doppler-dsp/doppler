@@ -459,7 +459,7 @@ main (void)
               = dp_async_dsss_pool_status (pool, i);
           const int k                 = holder_of (&st, src, e, push);
           held[e * N_RECEIVERS + i]   = k;
-          locked[e * N_RECEIVERS + i] = st.locked;
+          locked[e * N_RECEIVERS + i] = st.symbol_locked;
           const size_t n = dp_async_dsss_pool_symbols (pool, i, sym, sym_cap);
           CHECK (n <= need, "receiver %zu gave %zu symbols past the bound %zu",
                  i, n, need);
@@ -468,7 +468,7 @@ main (void)
              both up until it leaves. Nothing is left out after that, even
              where a flag drops: a missing piece would read as lost
              symbols. */
-          if (k >= 0 && !own_rx[k] && st.locked && st.sync_locked)
+          if (k >= 0 && !own_rx[k] && st.locked)
             own_rx[k] = i + 1;
           for (size_t m = 0; m < N_EM; m++)
             {

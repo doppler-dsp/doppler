@@ -394,14 +394,13 @@ ______________________________________________________________________
 
 The primitive ships, and **every site that can use it now does.**
 
-| site                                        | form was      | status                            |
-| ------------------------------------------- | ------------- | --------------------------------- |
-| `agc_core.c` power detector                 | incremental   | migrated; pole now exact at `d=1` |
-| `async_dsss_receiver_core.c` `lock_num/den` | incremental   | migrated; bit-identical           |
-| `acc_trace_core.c` `ACC_TRACE_EXP`          | two-product   | migrated; more accurate           |
-| `detection_core.h` `det_ema_alpha`          | sizes it only | n/a — never ran the recursion     |
+| site                               | form was      | status                            |
+| ---------------------------------- | ------------- | --------------------------------- |
+| `agc_core.c` power detector        | incremental   | migrated; pole now exact at `d=1` |
+| `acc_trace_core.c` `ACC_TRACE_EXP` | two-product   | migrated; more accurate           |
+| `detection_core.h` `det_ema_alpha` | sizes it only | n/a — never ran the recursion     |
 
-Two changed behaviour and one did not, as predicted:
+Both changed behaviour, as predicted:
 
 - `acc_trace` moved from the two-product form to the incremental one.
     Measured on the real consumer in C against a `long double` reference,
@@ -413,10 +412,10 @@ Two changed behaviour and one did not, as predicted:
 - `agc` gained an exactly-compounded detector pole (§6), so `decim = 1` is
     the undecimated recursion rather than 6 ulps off it — and then §7's
     loop-filter half followed.
-- `async_dsss_receiver` was already the incremental form, so it was a pure
-    substitution. Verified **byte for byte** on a 200-symbol run, with the
-    comparison itself sabotage-checked first, because a signature that
-    never changes is exactly what a stale build produces.
+
+`async_dsss_receiver`'s symbol lock was a third site. It now sums over blocks
+and runs no average
+([#4040](https://github.com/doppler-dsp/doppler/issues/4040)).
 
 So this page now describes the library's behaviour and not only a
 function. Establishing the properties first is what made that possible:

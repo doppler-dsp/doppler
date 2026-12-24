@@ -56,6 +56,8 @@ extern "C"
 #define RATESYNC_LOCK_PFA 1e-3
 #define RATESYNC_LOCK_PD 0.9
 #define RATESYNC_LOCK_BUDGET 1e-6
+#define RATESYNC_LOCK_TRANS_AVGS 66u
+#define RATESYNC_LOCK_TRANS_THRESH 0.88
 
   typedef struct
   {
@@ -378,8 +380,20 @@ extern "C"
        Block-averaged over `avgs` looks before the decision (a tumbling
        window, so verify counts stay independent), mirroring symsync/dll. */
     double lock_signal = 2.0 * (on_pwr - mid_pwr) / (ref + RATESYNC_LOCK_EPS);
-    s->lock_sum += lock_signal;
-    if (++s->lock_count >= s->avgs)
+    int    looks       = 1;
+    if (ted == RATESYNC_TED_DTTL_INPHASE)
+      {
+        const double a = (double)crealf (on), b = (double)crealf (mid);
+        looks       = (a < 0.0) != (crealf (s->prev_on) < 0.0f);
+        lock_signal = 2.0 * (a * a - b * b)
+                      / (a * a + b * b + RATESYNC_LOCK_EPS);
+      }
+    if (looks)
+      {
+        s->lock_sum += lock_signal;
+        s->lock_count++;
+      }
+    if (s->lock_count >= s->avgs)
       {
         s->lock_stat  = s->lock_sum / (double)s->avgs;
         const int was = s->lock.locked;

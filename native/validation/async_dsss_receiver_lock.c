@@ -286,7 +286,7 @@ branch (dp_async_dsss_receiver_state_t *rx, const void *blob,
           blk[i]     = noip[s] + (off ? 0.0f : 1.0f) * sigp[s];
         }
       (void)dp_async_dsss_receiver_steps (rx, blk, PUSH, syms, cap);
-      locked[b] = (uint8_t)dp_async_dsss_receiver_get_locked (rx);
+      locked[b] = (uint8_t)dp_async_dsss_receiver_get_symbol_locked (rx);
     }
   return 0;
 }
@@ -313,14 +313,17 @@ blocks_of (size_t samples)
 /* Settle: tracking with symbol lock up SETTLE_BLOCKS in a row, then the
    jitter, then until the next block's cut sample (`at` into it) is
    mid-data. Returns whether it settled there with symbol lock up; `fed`
-   counts the blocks fed. */
+   counts the blocks fed. @p up_ms, NULL for none, takes how long after the
+   start of tracking each flag first came up: code, carrier, timing, symbol
+   and `locked`, -1 for one that did not; settled is then `locked` up that
+   long, not the symbol lock alone. */
 static int
 lk_settle (dp_air_t *air, dp_awgn_state_t *g,
            dp_async_dsss_receiver_state_t *rx, size_t lock_b, size_t jitter_b,
            size_t band_b, size_t at, float complex *blk, float complex *noi,
-           float complex *syms, size_t cap, size_t *fed)
+           float complex *syms, size_t cap, size_t *fed, double up_ms[5])
 {
-  size_t run = 0, extra = 0;
+  size_t run = 0, extra = 0, t0 = 0;
   int    settled = 0, in_band = 0;
   for (size_t b = 0; b < lock_b + jitter_b + band_b; b++)
     {
@@ -331,8 +334,26 @@ lk_settle (dp_air_t *air, dp_awgn_state_t *g,
       (void)dp_async_dsss_receiver_steps (rx, blk, PUSH, syms, cap);
       (*fed)++;
       int up = dp_async_dsss_receiver_get_tracking (rx)
-               && dp_async_dsss_receiver_get_locked (rx);
+               && (up_ms ? dp_async_dsss_receiver_get_locked (rx)
+                         : dp_async_dsss_receiver_get_symbol_locked (rx));
       run    = up ? run + 1 : 0;
+      if (up_ms)
+        {
+          const async_dsss_receiver_status_t q
+              = dp_async_dsss_receiver_status (rx);
+          const int now[5] = { q.code_locked, q.carrier_locked, q.sync_locked,
+                               q.symbol_locked, q.locked };
+          if (q.state != ASYNC_DSSS_RX_TRACKING)
+            t0 = *fed;
+          for (int k = 0; k < 5; k++)
+            {
+              if (t0 == *fed)
+                up_ms[k] = -1.0;
+              else if (up_ms[k] < 0.0 && now[k])
+                up_ms[k]
+                    = (double)((*fed - t0) * PUSH) / DP_CCSDS_415_FS * 1e3;
+            }
+        }
       if (!settled && run >= SETTLE_BLOCKS)
         settled = 1;
       if (settled && extra++ >= jitter_b
@@ -344,7 +365,7 @@ lk_settle (dp_air_t *air, dp_awgn_state_t *g,
       if (!settled && b + 1 >= lock_b)
         break;
     }
-  return settled && in_band && dp_async_dsss_receiver_get_locked (rx);
+  return settled && in_band && dp_async_dsss_receiver_get_symbol_locked (rx);
 }
 
 static int
@@ -386,7 +407,7 @@ run_dropout (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
 
   size_t     fed = 0;
   const int  ok  = lk_settle (&air, g, rx, lock_b, jitter_b, band_b, at, blk,
-                              noi, syms, cap, &fed);
+                              noi, syms, cap, &fed, NULL);
   const long cut_sym = dp_air_truth (&air, 0, fed * PUSH + at).symbol;
   out->settled       = ok;
   out->cut_s         = (double)(fed * PUSH + at) / DP_CCSDS_415_FS;
@@ -673,7 +694,7 @@ run_story (const uint8_t *code, const story_t *st, const char *dir, int check,
           }
       dp_tlm_emit (tlm, id_stim, (double)on / (double)PUSH);
       (void)dp_async_dsss_receiver_steps (rx, blk, PUSH, syms, cap_);
-      if (t_lock < 0.0 && dp_async_dsss_receiver_get_locked (rx))
+      if (t_lock < 0.0 && dp_async_dsss_receiver_get_symbol_locked (rx))
         t_lock = ((double)((b + 1) * PUSH) - (double)delay) / DP_CCSDS_415_FS
                  * 1e3;
     }
@@ -831,13 +852,13 @@ run_ramp_forced (const uint8_t *code, bool refine, double f0, uint32_t seed,
           early_done    = 1;
           r->lock_early = dp_async_dsss_receiver_get_tracking (rx)
                           && dp_async_dsss_receiver_get_code_locked (rx)
-                          && dp_async_dsss_receiver_get_locked (rx);
+                          && dp_async_dsss_receiver_get_symbol_locked (rx);
         }
     }
   const async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
   r->code_end = dp_async_dsss_receiver_get_code_locked (rx);
   r->lock_end = dp_async_dsss_receiver_get_tracking (rx) && r->code_end
-                && dp_async_dsss_receiver_get_locked (rx);
+                && dp_async_dsss_receiver_get_symbol_locked (rx);
   r->on_end   = st.state == ASYNC_DSSS_RX_TRACKING
                 && fabs (st.doppler_hz - dp_air_truth (&air, 0, fed).car_hz)
                        < RAMP_ON_HZ;
@@ -1537,7 +1558,7 @@ ld_after (dp_air_t *air, dp_awgn_state_t *g,
       run += run > 0 || dp_async_dsss_receiver_get_tracking (rx);
     }
   return run > after_b && dp_async_dsss_receiver_get_tracking (rx)
-         && dp_async_dsss_receiver_get_locked (rx);
+         && dp_async_dsss_receiver_get_symbol_locked (rx);
 }
 
 static int
@@ -1587,7 +1608,7 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
   size_t         fed  = 0;
   out->settled = o->after_s < 0.0
                      ? lk_settle (&air, g, rx, lock_b, jitter_b, band_b, at,
-                                  blk, noi, syms, cap, &fed)
+                                  blk, noi, syms, cap, &fed, NULL)
                      : ld_after (&air, g, rx, lock_b, after_b, blk, noi, syms,
                                  cap, &fed);
   if (out->settled)
@@ -1604,7 +1625,8 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
               const int    off = s >= at && s - at < fade;
               blk[i]           = noi[i] + (off ? 0.0f : 1.0f) * blk[i];
             }
-          if (o->hold != LD_HOLD_SEED && dp_async_dsss_receiver_get_locked (rx)
+          if (o->hold != LD_HOLD_SEED
+              && dp_async_dsss_receiver_get_symbol_locked (rx)
               && dp_async_dsss_receiver_get_code_locked (rx)
               && (o->hold == LD_HOLD_NOW
                   || rx->run_periods >= rx->settle_periods))
@@ -1621,7 +1643,7 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
               = dp_async_dsss_receiver_status (rx);
           left |= s.state != ASYNC_DSSS_RX_TRACKING;
           if (isnan (out->back_ms) && (b + 1) * PUSH > at + fade
-              && s.state == ASYNC_DSSS_RX_TRACKING && s.locked
+              && s.state == ASYNC_DSSS_RX_TRACKING && s.symbol_locked
               && s.code_locked)
             out->back_ms = ((double)((b + 1) * PUSH) - (double)(at + fade))
                            / DP_CCSDS_415_FS * 1e3;
@@ -1630,7 +1652,7 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
           = dp_async_dsss_receiver_status (rx);
       out->e_end   = lk_chip_err (rx, &air, base + post_b * PUSH);
       out->outcome = left ? 1
-                     : (s.state == ASYNC_DSSS_RX_TRACKING && s.locked
+                     : (s.state == ASYNC_DSSS_RX_TRACKING && s.symbol_locked
                         && s.code_locked && fabs (out->e_end) < 0.5)
                          ? 0
                          : 2;
@@ -1703,13 +1725,381 @@ longdrop_rows (const uint8_t *code, const ld_opt_t *o, int emit,
   return 0;
 }
 
+/* ── The symbol lock's own test, counted ───────────────────────────────────
+ *
+ * `--one-test` replays the receiver's symbol lock (doppler#4040), the ratio of
+ * sums over disjoint blocks at the size create() chose, on the symbols the
+ * receiver emits, beside its two flags, which are that one test. The replay
+ * counts what the flags cannot show: how often a block misses, whether misses
+ * come in runs, and the statistic's tail against dp_det_ratio_pd(). It is
+ * what ASYNC_DSSS_RX_DEMOD_LOSS_DB and ASYNC_DSSS_RX_SYM_LOCK_RUNS were read
+ * from. A sweep prints; `--check` holds both constants on one 20 s draw at
+ * the floor.
+ */
+#define OT_PIECE 1024u  /* a feed: under a third of a symbol           */
+#define OT_FADE_S 1.0   /* the fade, and what follows it              */
+#define OT_SHORT_S 0.05 /* the short one                           */
+#define OT_AFTER_S 2.0  /*                                             */
+#define OT_LEAD_S                                                             \
+  0.05                    /* and before it at most, so the cut falls any-     \
+                             where in a block                           */
+#define OT_STRONG 10.0f   /* a strong slot's amplitude: 20 dB            */
+#define OT_P_STRONG 0.075 /* a slot is strong this often: 3 in 40        */
+
+enum
+{
+  OT_STEADY,       /* the signal, on throughout                          */
+  OT_FADE,         /* off for OT_FADE_S                                  */
+  OT_SIG_STRONG,   /* on, and some slots 20 dB stronger                  */
+  OT_ONLY_STRONG,  /* settled, then only the strong slots arrive         */
+  OT_NOISE_STRONG, /* on, and in some slots the noise is 20 dB stronger  */
+  OT_SHORT_FADE,   /* off for OT_SHORT_S                                 */
+  OT_N_SCENES
+};
+static const char *const ot_name[OT_N_SCENES]
+    = { "steady",      "fade",         "strong_symbols",
+        "only_strong", "strong_noise", "short_fade" };
+
+typedef struct
+{
+  int    len;  /* symbols a block            */
+  int    n_up; /* blocks in a row to declare */
+  int    n_dn; /* blocks in a row to drop    */
+  double thr;  /* the ratio's threshold      */
+} ot_rule_t;
+
+/* The ratio a block falls under this often by the model, for its tail to be
+   counted against: det_ratio_pd()'s threshold is any level, by its pfa. */
+static double
+ot_level (int len, double gamma, double phase_var, double miss)
+{
+  double lo = -12.0, hi = log10 (0.4); /* log10 of the pfa */
+  for (int i = 0; i < 60; i++)
+    {
+      const double q = 0.5 * (lo + hi);
+      if (1.0 - dp_det_ratio_pd (len, pow (10.0, q), gamma, phase_var) > miss)
+        lo = q;
+      else
+        hi = q;
+    }
+  return dp_det_ratio_threshold (pow (10.0, hi), len);
+}
+static const double ot_tail[] = { 1e-1, 1e-2, 1e-3 };
+#define N_OT_TAIL (sizeof ot_tail / sizeof ot_tail[0])
+
+static int
+one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
+              uint32_t seed, double secs, int check)
+{
+  uint32_t     st   = trial_rng (seed + 200000u);
+  const double cn0  = dp_ccsds_415_cn0 (esn0_db);
+  const double f0   = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
+  const size_t band = blocks_of (
+      (size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM * DP_CCSDS_415_FS));
+  const size_t lock_b = (size_t)(MAX_LOCK_S * DP_CCSDS_415_FS / (double)PUSH);
+  const int    faded  = scene == OT_FADE || scene == OT_SHORT_FADE;
+  const double fade_s = scene == OT_FADE ? OT_FADE_S : OT_SHORT_S;
+  if (faded)
+    secs = fade_s + OT_AFTER_S + OT_LEAD_S;
+  const size_t m      = blocks_of ((size_t)(secs * DP_CCSDS_415_FS));
+  const size_t n_bits = bits_for ((double)(lock_b + band + 2 + m) * PUSH);
+  uint8_t     *bits   = draw_bits (&st, n_bits);
+
+  dp_air_t air;
+  DP_REQUIRE (scene_init (&air, code, fc, f0, cn0, DP_S415_START_DRAWN,
+                          dp_s415_start_sym (seed + 200000u), seed + 200000u,
+                          bits, n_bits));
+  dp_awgn_state_t                *g  = lk_noise (seed + 200000u, cn0);
+  dp_async_dsss_receiver_state_t *rx = lk_rx (code, fc);
+  DP_REQUIRE (g != NULL && rx != NULL);
+  float complex *sig      = dp_xmalloc (PUSH * sizeof *sig);
+  float complex *noi      = dp_xmalloc (PUSH * sizeof *noi);
+  const size_t   cap      = dp_async_dsss_receiver_steps_max_out (rx, PUSH);
+  float complex *syms     = dp_xmalloc (cap * sizeof *syms);
+  size_t         fed      = 0;
+  double         up_ms[5] = { -1, -1, -1, -1, -1 };
+  if (!lk_settle (&air, g, rx, lock_b, 0, band, 0, sig, noi, syms, cap, &fed,
+                  up_ms))
+    {
+      DP_CHECK_MSG (!check, "the draw settled");
+      if (!check)
+        printf ("%.1f,%.1f,%s,%u,0\n", fc / 1e9, esn0_db, ot_name[scene],
+                seed);
+      goto done;
+    }
+
+  {
+    /* The level the strobes have at the design point, 4 dB, whatever this
+       scene's is: the receiver is sized once. */
+    const double gamma
+        = pow (10.0, (DP_CCSDS_415_FLOOR_ESN0_DB
+                      - dp_s415_capture_loss_db (code, fc, DP_CCSDS_415_FS)
+                      - ASYNC_DSSS_RX_DEMOD_LOSS_DB)
+                         / 10.0);
+    const double    bn   = rx->rx->l.bn_carrier;
+    const double    var  = bn / gamma * (1 + 0.5 / gamma);
+    const ot_rule_t rule = { .len  = (int)rx->sym_blk,
+                             .n_up = (int)rx->sym_up,
+                             .n_dn = (int)rx->sym_down,
+                             .thr  = rx->rx->l.car_lock.up_thresh };
+    double          level[N_OT_TAIL];
+    for (size_t q = 0; q < N_OT_TAIL; q++)
+      level[q] = ot_level (rule.len, gamma, var, ot_tail[q]);
+    size_t             under[N_OT_TAIL] = { 0 }, twice[N_OT_TAIL] = { 0 };
+    double             r_was = 1.0, r_min = 1.0, r1 = 0.0, r2 = 0.0, r11 = 0.0;
+    dp_lockdet_state_t one;
+    dp_lockdet_init (&one, rule.thr, rule.thr, (uint32_t)rule.n_up,
+                     (uint32_t)rule.n_dn);
+
+    double num = 0.0, den = 0.0;
+    int    in_blk = 0, was[3] = { 1, 1, 0 };
+    size_t blocks = 0, miss = 0, pair[4] = { 0 }, vs_sym[4] = { 0 },
+           vs_dem[4] = { 0 }, drops[3] = { 0 }, n_sym = 0,
+           each_drops[4] = { 0 };
+    double each_fall[4]  = { -1, -1, -1, -1 };
+    int    each_was[4] = { 0 }, rose[3] = { 0 };
+    double val_was[3] = { 0.0 };
+    size_t looks[3] = { 0 }, look_miss[3] = { 0 };
+    size_t look_pair[3] = { 0 }; /* misses that follow a miss */
+    int    missed[3]    = { 0 };
+    /* Every flag up, today's five and the four with the one test. */
+    size_t all5 = 0, all4 = 0, rest = 0;
+    /* A fade's times: the first fall after the cut, and the first return
+       after the signal's, ms. */
+    double         fall[3] = { -1, -1, -1 }, back[3] = { -1, -1, -1 };
+    const uint64_t slot
+        = (uint64_t)llround (DP_CCSDS_415_FS / DP_CCSDS_415_SYM);
+    const uint64_t cut
+        = faded ? (uint64_t)(dp_uni (&st) * OT_LEAD_S * DP_CCSDS_415_FS) : 0;
+    const uint64_t off  = cut + (uint64_t)(fade_s * DP_CCSDS_415_FS);
+    int            hot  = 0;
+    uint64_t       next = 0;
+    for (uint64_t b = 0; b < m; b++)
+      {
+        DP_REQUIRE (dp_air_next (&air, sig, PUSH));
+        dp_awgn_generate (g, PUSH, noi, PUSH);
+        for (size_t i = 0; i < PUSH; i++)
+          {
+            const uint64_t t = b * PUSH + i;
+            if (t == next)
+              {
+                hot = dp_uni (&st) < OT_P_STRONG;
+                next += slot;
+              }
+            float a = 1.0f, w = 1.0f;
+            if (faded)
+              a = t >= cut && t < off ? 0.0f : 1.0f;
+            else if (scene == OT_SIG_STRONG)
+              a = hot ? OT_STRONG : 1.0f;
+            else if (scene == OT_ONLY_STRONG)
+              a = hot ? OT_STRONG : 0.0f;
+            else if (scene == OT_NOISE_STRONG)
+              w = hot ? OT_STRONG : 1.0f;
+            sig[i] = a * sig[i] + w * noi[i];
+          }
+        for (size_t o = 0; o < PUSH; o += OT_PIECE)
+          {
+            const size_t k = dp_async_dsss_receiver_steps (
+                rx, sig + o, OT_PIECE, syms, cap);
+            const async_dsss_receiver_status_t s
+                = dp_async_dsss_receiver_status (rx);
+            const int tr    = s.state == ASYNC_DSSS_RX_TRACKING;
+            int       ended = 0;
+            n_sym += k;
+            for (size_t q = 0; q < k; q++)
+              {
+                const double re = crealf (syms[q]), im = cimagf (syms[q]);
+                num += re * re - im * im;
+                den += re * re + im * im;
+                if (++in_blk == rule.len)
+                  {
+                    const double r = den > 0.0 ? num / den : 0.0;
+                    (void)dp_lockdet_step (&one, r);
+                    miss += r <= rule.thr;
+                    for (size_t v = 0; v < N_OT_TAIL; v++)
+                      {
+                        under[v] += r <= level[v];
+                        twice[v] += r <= level[v] && r_was <= level[v];
+                      }
+                    r_min = r < r_min ? r : r_min;
+                    r1 += r, r2 += r * r, r11 += r * r_was;
+                    r_was = r;
+                    num = den = 0.0;
+                    in_blk    = 0;
+                    ended     = 1;
+                  }
+              }
+            const int now[3]
+                = { tr && s.symbol_locked, tr && s.demod_carrier_locked,
+                    tr && one.locked };
+            const uint64_t t  = b * PUSH + o + OT_PIECE;
+            const double   ms = (double)t / DP_CCSDS_415_FS * 1e3;
+            for (int q = 0; q < 3; q++)
+              {
+                drops[q] += was[q] && !now[q];
+                was[q] = now[q];
+                if (t > cut && t <= off && fall[q] < 0.0 && !now[q])
+                  fall[q] = ms - (double)cut / DP_CCSDS_415_FS * 1e3;
+                if (t > off && back[q] < 0.0 && now[q])
+                  back[q] = ms - (double)off / DP_CCSDS_415_FS * 1e3;
+              }
+            /* The other three tests and the answer, each from its own first
+               rise: before it, a flag that is down has not dropped. */
+            const int each[4] = { tr && s.code_locked, tr && s.carrier_locked,
+                                  tr && s.sync_locked, tr && s.locked };
+            for (int q = 0; q < 4; q++)
+              {
+                each_drops[q] += each_was[q] && !each[q];
+                if (t > cut && t <= off && each_fall[q] < 0.0 && !each[q])
+                  each_fall[q] = ms - (double)cut / DP_CCSDS_415_FS * 1e3;
+                each_was[q] = each[q];
+              }
+            /* How often one decision of the three loops' locks misses, from
+               the flag's first rise: a decision is the value it holds
+               changing. What ASYNC_DSSS_RX_*_LOCK_MISS were read from. */
+            const double val[3]
+                = { tr ? rx->dll->lock_stat : 0.0, tr ? rx->car.lock : 0.0,
+                    tr ? rx->rx->l.timing.lock_stat : 0.0 };
+            for (int q = 0; q < 3 && tr; q++)
+              {
+                const dp_lockdet_state_t *d = q == 0 ? &rx->dll->lock
+                                              : q == 1
+                                                  ? &rx->car.lockdet
+                                                  : &rx->rx->l.timing.lock;
+                rose[q] |= each[q];
+                if (rose[q] && val[q] != val_was[q])
+                  {
+                    looks[q]++;
+                    const int miss = val[q] < d->down_thresh;
+                    look_miss[q] += miss;
+                    look_pair[q] += miss && missed[q];
+                    missed[q] = miss;
+                  }
+                val_was[q] = val[q];
+              }
+            if (ended)
+              {
+                blocks++;
+                pair[2 * now[0] + now[1]]++;
+                vs_sym[2 * now[0] + now[2]]++;
+                vs_dem[2 * now[1] + now[2]]++;
+                const int others
+                    = tr && s.code_locked && s.carrier_locked && s.sync_locked;
+                rest += others;
+                all5 += s.locked;
+                all4 += others && now[2];
+              }
+          }
+      }
+    if (check)
+      {
+        /* The level the model puts one block in ten under, with
+           ASYNC_DSSS_RX_DEMOD_LOSS_DB in it. The loss was counted at 0.46 to
+           0.60 dB, which is 8 to 10 blocks in 100. Without the loss 20 are
+           under, and this is red. */
+        double lo, hi;
+        dp_wilson ((double)under[0], (double)blocks, &lo, &hi);
+        dp_say ("symbol lock, %.1f GHz %.0f dB: %zu of %zu blocks under "
+                "%.3f, %zu in a row; %zu drops\n",
+                fc / 1e9, esn0_db, under[0], blocks, level[0], twice[0],
+                drops[0]);
+        dp_say ("decisions in a row to declare / drop: code %u / %u, carrier "
+                "(%u updates) %u / %u, timing %u / %u; dropped %zu, %zu, "
+                "%zu\n",
+                rx->dll->lock.n_up, rx->dll->lock.n_down, rx->car_blk,
+                rx->car.lockdet.n_up, rx->car.lockdet.n_down,
+                rx->rx->l.timing.lock.n_up, rx->rx->l.timing.lock.n_down,
+                each_drops[0], each_drops[1], each_drops[2]);
+        DP_CHECK_MSG (each_drops[3] == 0, "a good signal keeps `locked`");
+        DP_CHECK_MSG (lo <= 0.10 && hi >= 0.08,
+                      "the strobes carry ASYNC_DSSS_RX_DEMOD_LOSS_DB less");
+        DP_CHECK_MSG ((double)twice[0] * (double)blocks
+                          <= ASYNC_DSSS_RX_SYM_LOCK_RUNS * (double)under[0]
+                                 * (double)under[0],
+                      "misses come in runs no oftener than "
+                      "ASYNC_DSSS_RX_SYM_LOCK_RUNS");
+        DP_CHECK_MSG (drops[0] == 0 && drops[1] == 0,
+                      "a good signal keeps its symbol lock");
+        goto done;
+      }
+    printf ("%.1f,%.1f,%s,%u,1,%d,%d,%d,%.4f,%zu,%zu,%zu,%zu,%zu,%zu,%zu,"
+            "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%.1f,%.1f,%.1f,%.1f,%.1f,"
+            "%.1f,%zu,%zu,%zu,%.4f,%.4f,%.5f,%.4f,%zu,%zu,%zu,%zu,%zu,"
+            "%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,%zu,"
+            "%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f,%.1f\n",
+            fc / 1e9, esn0_db, ot_name[scene], seed, rule.len, rule.n_up,
+            rule.n_dn, rule.thr, n_sym, blocks, miss, pair[3], pair[2],
+            pair[1], pair[0], vs_sym[2], vs_sym[1], vs_sym[0], vs_dem[2],
+            vs_dem[1], vs_dem[0], drops[0], drops[1], drops[2],
+            faded ? fall[0] : NAN, faded ? fall[1] : NAN,
+            faded ? fall[2] : NAN, faded ? back[0] : NAN,
+            faded ? back[1] : NAN, faded ? back[2] : NAN, all5, all4, rest,
+            r_min, r1 / (double)blocks,
+            sqrt (r2 / (double)blocks - pow (r1 / (double)blocks, 2)),
+            (r11 / (double)blocks - pow (r1 / (double)blocks, 2))
+                / (r2 / (double)blocks - pow (r1 / (double)blocks, 2)),
+            under[0], under[1], under[2], twice[0], twice[1], twice[2],
+            each_drops[0], each_drops[1], each_drops[2], each_drops[3],
+            looks[0], look_miss[0], look_pair[0], looks[1], look_miss[1],
+            look_pair[1], looks[2], look_miss[2], look_pair[2],
+            faded ? each_fall[0] : NAN, faded ? each_fall[1] : NAN,
+            faded ? each_fall[2] : NAN, faded ? each_fall[3] : NAN, up_ms[0],
+            up_ms[1], up_ms[2], up_ms[3], up_ms[4]);
+  }
+
+done:
+  free (syms);
+  free (noi);
+  free (sig);
+  free (bits);
+  dp_async_dsss_receiver_destroy (rx);
+  dp_awgn_destroy (g);
+  dp_air_free (&air);
+  return 0;
+}
+
+/* Every scene at each carrier, 4 and 10 dB, `trials` draws of `secs`; the
+   shard's share of them. */
+static int
+one_test_rows (const uint8_t *code, unsigned shard, unsigned shards,
+               unsigned trials, double secs)
+{
+  printf ("# one_test\nfc_ghz,esn0_db,scene,seed,settled,len,n_up,n_down,"
+          "thresh,symbols,blocks,misses,both_up,sym_only,demod_only,"
+          "neither,sym_not_one,one_not_sym,sym_one_down,demod_not_one,"
+          "one_not_demod,demod_one_down,sym_drops,demod_drops,one_drops,"
+          "sym_fall_ms,demod_fall_ms,one_fall_ms,sym_back_ms,"
+          "demod_back_ms,one_back_ms,all_five_up,all_four_up,"
+          "other_three_up,r_min,r_mean,r_sd,r_lag1,under_1e1,"
+          "under_1e2,under_1e3,twice_1e1,twice_1e2,twice_1e3,"
+          "code_drops,carrier_drops,sync_drops,locked_drops,"
+          "code_looks,code_misses,code_pairs,carrier_looks,"
+          "carrier_misses,carrier_pairs,sync_looks,sync_misses,sync_pairs,"
+          "code_fall_ms,carrier_fall_ms,sync_fall_ms,locked_fall_ms,"
+          "code_up_ms,carrier_up_ms,sync_up_ms,sym_up_ms,locked_up_ms\n");
+  unsigned at = 0;
+  for (size_t f = 0; f < N_FC; f++)
+    for (size_t e = 0; e < N_ESN0; e++)
+      for (int k = 0; k < OT_N_SCENES; k++)
+        for (uint32_t s = 1; s <= trials; s++)
+          if (at++ % shards == shard)
+            {
+              DP_REQUIRE (one_test_run (code, fcs[f], esn0s[e], k, s, secs, 0)
+                          == 0);
+              fflush (stdout);
+            }
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
   int         check = 0, emit = 0, longdrop = 0;
   unsigned    shard = 0, shards = 1;
   ld_opt_t    ld = { 10.0, -1.0, -1.0, LD_HOLD_SEED, 0.0, 0.0, LD_TRIALS };
-  const char *tlm_dir = NULL;
+  unsigned    ot_trials = 0;
+  double      ot_secs   = 0.0;
+  const char *tlm_dir   = NULL;
   for (int i = 1; i < argc; i++)
     {
       check |= strcmp (argv[i], "--check") == 0;
@@ -1736,6 +2126,11 @@ main (int argc, char **argv)
         ld.chip_off = strtod (argv[++i], NULL);
       else if (strcmp (argv[i], "--trials") == 0 && i + 1 < argc)
         ld.trials = (unsigned)strtoul (argv[++i], NULL, 10);
+      else if (strcmp (argv[i], "--one-test") == 0 && i + 2 < argc)
+        {
+          ot_trials = (unsigned)atoi (argv[++i]);
+          ot_secs   = atof (argv[++i]);
+        }
       else if (strcmp (argv[i], "--shard") == 0 && i + 1 < argc)
         DP_REQUIRE (sscanf (argv[++i], "%u/%u", &shard, &shards) == 2
                     && shards > 0 && shard < shards);
@@ -1745,6 +2140,12 @@ main (int argc, char **argv)
   DP_SAY_TO (emit ? stderr : stdout);
   uint8_t code[DP_CCSDS_415_SF];
   dp_dsss_gold_1023 (code);
+  if (ot_trials)
+    {
+      DP_REQUIRE (one_test_rows (code, shard, shards, ot_trials, ot_secs)
+                  == 0);
+      DP_TEST_EMIT_END ("validate_async_dsss_receiver_lock --one-test");
+    }
   if (longdrop)
     {
       /* The long-dropout row alone (a characterization; not in --check). */
@@ -1801,6 +2202,10 @@ main (int argc, char **argv)
                   fcs[f] / 1e9, esn0s[e], got, want, (size_t)tries);
       }
 
+  if (check)
+    DP_REQUIRE (one_test_run (code, fcs[0], DP_CCSDS_415_FLOOR_ESN0_DB,
+                              OT_STEADY, 1u, 20.0, 1)
+                == 0);
   DP_REQUIRE (ramp_rows (code, check, emit) == 0);
   /* The code lock's rows (#3134) are the sweep's findings: its statistic
      and its two terms against their predictions, printed, not asserted.

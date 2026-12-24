@@ -923,13 +923,16 @@ int dp_async_dsss_receiver_fine_design (
 One pair sum's SNR is `g = (gamma/K) rho^2/kappa (1 - eps)^2 sinc^2(e T / K)`, with `gamma = C/N0 T` (T a code period), the replica's `rho^2/kappa` from the code's share of sign-changing boundaries `p_flip` (`rho = 1 - p/4`, `kappa = 1 - p/3`), the code error `eps` chips and the carrier error `e` Hz. Squared (M = 2) it is `gamma_sq = c^2 g^2 / (4 g + 2 + v g^2)`, where a sum straddles a symbol edge with probability `q = T symbol_rate / K`, `c = 1 - q/3` and `v = 1 - 0.4 q - c^2`. Over a dwell of `D` refine blocks of `block_s` seconds the estimate sees `n_s = K D block_s / T` sums at `rho = n_s gamma_sq`, through PolynomialPhaseEstimator's Kaiser window (50 dB), whose peak-bin share `p` and variance ratio `eta` are computed from the window itself. The noise is counted in the cells the search is worth, [**dp\_ppe\_noise\_cells()**](ppe__core_8h.md#function-dp_ppe_noise_cells): a wrong peak is `cells/2 exp(-p rho/2)`, the cells read at the level `(a/2 + 1/(4 a))^2`, `a = sqrt(p rho)`: about `p rho/4 + 1/4`. The check's level is `t`, from [**dp\_ppe\_noise\_design()**](ppe__core_8h.md#function-dp_ppe_noise_design) at `pfa`, and it refuses the right peak with `1 - Q1(sqrt(2 p rho), sqrt(2 t))`. The dwell is the least `D` at which the two sum to at most `1 - p_ho`.
 
 
+**A strong signal's short dwell.** `snr_db` is the peak over the mean of the whole spectrum, the tone's own lobe included. Over few sums the lobe raises that mean by decibels and the mean scatters, so a strong signal would be refused for being short. The miss counts both, `t` raised by the lift and averaged over the scatter, for a dwell one code period of sums short, the fewest the receiver can have.
+
+
 **The rate axis.** A carrier changing at `rate_hz_s` Hz/s puts a chirp of `M rate (T/K)^2` cycles a sum squared on the tone. Over the dwell found above, the window's coherent sum loses `chirp_loss_db` at max\_rate 0. The axis turns on exactly when that loss would leave the dwell short of `p_ho`; the estimator then searches that half-span, its chirp rates join the noise's cells in both terms, and the dwell is designed again with them. Derived, not a threshold.
 
 
 **What it may cost.** One estimate is `n_rate` transforms of `nfft` points ([**dp\_ppe\_grid()**](ppe__core_8h.md#function-dp_ppe_grid)) at the length the receiver buffers, run inside one call. A design whose estimate covers more than [**ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_fine_max_points) points would stall its caller at every hand-over, so it is refused with `too_costly` set. The points are counted before anything is allocated.
 
 
-At the 415.1-B-1 floor (C/N0 38.77 dB-Hz, Gold-1023, 3,000 symbols a second, refine\_segments 10, e 3,000 Hz, eps 0.25, blocks of 5.33 ms, pfa 1e-3) K is 5 and the dwell is 40 blocks at 2.2 GHz and 43 at 2.8 GHz, at p\_ho 0.99; 30 / 33 at 0.9 and 48 / 52 at 0.999, with no rate.
+At the 415.1-B-1 floor (C/N0 38.77 dB-Hz, Gold-1023, 3,000 symbols a second, refine\_segments 10, e 3,000 Hz, eps 0.25, blocks of 5.33 ms, pfa 1e-3) K is 5 and the dwell is 40 blocks at 2.2 GHz and 43 at 2.8 GHz, at p\_ho 0.99; 30 / 33 at 0.9 and 49 / 52 at 0.999, with no rate.
 
 
 
@@ -2546,7 +2549,7 @@ int dp_async_dsss_receiver_set_refine_min_blocks (
 A block is `refine_n_fft / refine_samples_per_symbol` symbols of time (16 by default, 5.33 ms at 3 ksym/s).
 
 
-With the fine estimate on, the dwell is that estimate's design or this floor, whichever is the longer, rounded up to whole code periods. At the CCSDS 415.1-B-1 point the design is 40 blocks at 2.2 GHz and 44 at 2.8 GHz, so the default floor does nothing there. A longer floor waits longer; the estimate is still of the latest dwell the design asks for.
+With the fine estimate on, the dwell is that estimate's design or this floor, whichever is the longer, rounded up to whole code periods. At the CCSDS 415.1-B-1 point the design is 41 blocks at 2.2 GHz and 44 at 2.8 GHz, so the default floor does nothing there. A longer floor waits longer; the estimate is still of the latest dwell the design asks for.
 
 
 With it off, CarrierAcquisition's dwell is sized for DETECTION at the derated C/N0 (`cn0_dbhz - refine_design_margin_db`), so it shortens as the C/N0 rises  two blocks at 45 dB-Hz with the shipped margin  while the noise of the estimate it hands the tracking chain does not shorten with it: 210 Hz at two blocks against a chain that pulls in from a few hundred, so one hand-over in sixty landed outside and tracked the code with the carrier never locked. Seven blocks (the default and the floor dwell of docs/design/async-dsss-receiver-measurements.md §12.10) hold the estimate to 77 Hz.

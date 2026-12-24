@@ -418,6 +418,13 @@ extern "C"
    * with `1 - Q1(sqrt(2 p rho), sqrt(2 t))`. The dwell is the least `D` at
    * which the two sum to at most `1 - p_ho`.
    *
+   * **A strong signal's short dwell.** `snr_db` is the peak over the mean of
+   * the whole spectrum, the tone's own lobe included. Over few sums the lobe
+   * raises that mean by decibels and the mean scatters, so a strong signal
+   * would be refused for being short. The miss counts both, `t` raised by
+   * the lift and averaged over the scatter, for a dwell one code period of
+   * sums short, the fewest the receiver can have.
+   *
    * **The rate axis.** A carrier changing at `rate_hz_s` Hz/s puts a chirp
    * of `M rate (T/K)^2` cycles a sum squared on the tone. Over the dwell
    * found above, the window's coherent sum loses `chirp_loss_db` at
@@ -436,7 +443,7 @@ extern "C"
    * At the 415.1-B-1 floor (C/N0 38.77 dB-Hz, Gold-1023, 3,000 symbols a
    * second, refine_segments 10, e 3,000 Hz, eps 0.25, blocks of 5.33 ms,
    * pfa 1e-3) K is 5 and the dwell is 40 blocks at 2.2 GHz and 43 at 2.8
-   * GHz, at p_ho 0.99; 30 / 33 at 0.9 and 48 / 52 at 0.999, with no rate.
+   * GHz, at p_ho 0.99; 30 / 33 at 0.9 and 49 / 52 at 0.999, with no rate.
    *
    * @param cn0_dbhz         Design C/N0, dB-Hz.
    * @param chip_rate        Chips a second, > 0.
@@ -2098,7 +2105,7 @@ typedef enum
    *
    * With the fine estimate on, the dwell is that estimate's design or this
    * floor, whichever is the longer, rounded up to whole code periods. At
-   * the CCSDS 415.1-B-1 point the design is 40 blocks at 2.2 GHz and 44 at
+   * the CCSDS 415.1-B-1 point the design is 41 blocks at 2.2 GHz and 44 at
    * 2.8 GHz, so the default floor does nothing there. A longer floor
    * waits longer; the estimate is still of the latest dwell the design asks
    * for.

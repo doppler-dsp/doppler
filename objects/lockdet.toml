@@ -54,6 +54,15 @@ params = [
 ]
 
 [[lockdet.methods]]
+name = "set_counts"
+arg_type = "void"
+return_type = "void"
+params = [
+  { name = "n_up", type = "uint32_t" },
+  { name = "n_down", type = "uint32_t" },
+]
+
+[[lockdet.methods]]
 name = "reset"
 doc = "Drop the lock and clear the verify counter; keep the config."
 arg_type = "void"
@@ -108,3 +117,11 @@ name = "p_false"
 type = "double"
 field = true
 doc = "Chance that one check passes on noise; 0 when not stated."
+
+[[lockdet.properties]]
+name = "_capsule"
+type = "capsule"
+capsule = "doppler.detection.lockdet"
+expr = "self->handle"
+capsule_type = "dp_lockdet_state_t *"
+doc = "This object's lock detector, lent to LockCombine.watch(). The watch keeps it alive."

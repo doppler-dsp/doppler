@@ -27,6 +27,9 @@ import pytest
 from doppler.detection.tests.validation.detection import (
     validate as detection_validate,
 )
+from doppler.detection.tests.validation.lock_combine import (
+    validate as lock_combine_validate,
+)
 from doppler.detection.tests.validation.lockdet import (
     validate as lockdet_validate,
 )
@@ -34,6 +37,7 @@ from doppler.tests._validation_common import assert_renders
 
 OBJECTS = {
     "detection": detection_validate,
+    "lock_combine": lock_combine_validate,
     "lockdet": lockdet_validate,
 }
 

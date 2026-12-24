@@ -314,6 +314,7 @@
 * **DP\_LOCK\_COMBINE\_DROP** ([**lock\_combine\_core.h**](lock__combine__core_8h.md))
 * **DP\_LOCK\_COMBINE\_MAX** ([**lock\_combine\_core.h**](lock__combine__core_8h.md))
 * **DP\_LOCK\_COMBINE\_SPAN** ([**lock\_combine\_core.h**](lock__combine__core_8h.md))
+* **DP\_LOCK\_COMBINE\_WATCH\_MAX** ([**lock\_combine\_core.h**](lock__combine__core_8h.md))
 * **DP\_LOOP\_FILTER\_SETTLE\_EPS** ([**loop\_filter\_core.h**](loop__filter__core_8h.md))
 * **DP\_WFM\_PLAN\_WHY\_ARRAY\_LEN** ([**wfm\_plan.h**](wfm__plan_8h.md))
 * **DP\_WFM\_PLAN\_WHY\_ENABLE** ([**wfm\_plan.h**](wfm__plan_8h.md))

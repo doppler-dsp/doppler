@@ -16,15 +16,21 @@
 typedef struct
 {
   PyObject_HEAD dp_ratesync_state_t *handle;
-  jm_inflight_t _jm_inflight; /* gh-2272: GIL-free calls running */
-  PyObject     *_jm_retain_set_telemetry_tlm; /* keeps tlm's owner alive */
+  dp_ratesync_state_t *_jm_parked;        /* gh-2187: freed by tp_dealloc */
+  jm_inflight_t        _jm_inflight;      /* gh-2272: GIL-free calls running */
+  PyObject *_jm_retain_set_telemetry_tlm; /* keeps tlm's owner alive */
 } RateSyncObject;
 
 static void
 RateSyncObj_dealloc (RateSyncObject *self)
 {
+  /* gh-2187: destroy() parks the state here instead of
+     freeing it under the capsule this object lent; it is
+     gone now, so the free is now. */
   if (self->handle)
     dp_ratesync_destroy (self->handle);
+  if (self->_jm_parked)
+    dp_ratesync_destroy (self->_jm_parked);
   jm_inflight_free (&self->_jm_inflight);
   Py_XDECREF (self->_jm_retain_set_telemetry_tlm);
   Py_TYPE (self)->tp_free ((PyObject *)self);
@@ -868,6 +874,19 @@ RateSync_getprop_clipped (RateSyncObject *self, void *Py_UNUSED (closure))
     }
   return PyBool_FromLong ((long)(dp_ratesync_get_clipped (self->handle)));
 }
+static PyObject *
+RateSync_getprop__capsule (RateSyncObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  /* Lent, not owned: the capsule never frees the pointer, and
+     holds RateSync, so the pointer lives as long as it. */
+  return jm_capsule_lend ((void *)(&self->handle->loop.lock),
+                          "doppler.detection.lockdet", (PyObject *)self);
+}
 
 static PyGetSetDef RateSync_getset[] = {
   { "settle_time", (getter)RateSync_getprop_settle_time, NULL,
@@ -936,6 +955,10 @@ static PyGetSetDef RateSync_getset[] = {
     "overdriven front end degrades EVM by 25 dB with a perfectly healthy "
     "lock. Always False when the plan contains no CIC stage.\n",
     NULL },
+  { "_capsule", (getter)RateSync_getprop__capsule, NULL,
+    "This object's lock detector, lent to LockCombine.watch(). The watch "
+    "keeps it alive.\n",
+    NULL },
   { NULL, NULL, NULL, NULL, NULL }
 };
 
@@ -944,16 +967,11 @@ RateSyncObj_destroy (RateSyncObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (self->handle)
     {
-      void *_jm_st = self->handle;
-      self->handle = NULL;
-      /* gh-2272: a GIL-free call may still be running on this
-         object; new ones are refused from here, so wait for those. */
-      if (jm_inflight_wait (&self->_jm_inflight) < 0)
-        {
-          self->handle = _jm_st;
-          return NULL;
-        }
-      dp_ratesync_destroy (_jm_st);
+      /* gh-2187: the capsule this object lent points into the
+         state; the free waits for tp_dealloc, and every method
+         refuses from here on. */
+      self->_jm_parked = self->handle;
+      self->handle     = NULL;
     }
   Py_RETURN_NONE;
 }
@@ -971,16 +989,11 @@ RateSyncObj_exit (RateSyncObject *self, PyObject *args)
   (void)args;
   if (self->handle)
     {
-      void *_jm_st = self->handle;
-      self->handle = NULL;
-      /* gh-2272: a GIL-free call may still be running on this
-         object; new ones are refused from here, so wait for those. */
-      if (jm_inflight_wait (&self->_jm_inflight) < 0)
-        {
-          self->handle = _jm_st;
-          return NULL;
-        }
-      dp_ratesync_destroy (_jm_st);
+      /* gh-2187: the capsule this object lent points into the
+         state; the free waits for tp_dealloc, and every method
+         refuses from here on. */
+      self->_jm_parked = self->handle;
+      self->handle     = NULL;
     }
   Py_RETURN_NONE;
 }
@@ -1371,15 +1384,17 @@ static PyMethodDef RateSyncObj_methods[] = {
     "    A `get_state()` blob from this type, exactly `state_bytes()` "
     "long.\n" },
   { "destroy", (PyCFunction)RateSyncObj_destroy, METH_NOARGS,
-    "Release the underlying C resources immediately.\n"
+    "Close the object; the memory goes with its last user.\n"
     "\n"
     "Ordinarily unnecessary: the resources are freed when the object is\n"
-    "garbage-collected. Call this to release them at a definite point\n"
-    "instead, or use the object as a context manager, which calls it on\n"
-    "exit.\n"
+    "garbage-collected. Call this, or use the object as a context manager,\n"
+    "to end its use at a definite point.\n"
     "\n"
-    "Idempotent: calling it again on an already-released object does\n"
-    "nothing. Every other method raises ``RuntimeError`` once it has run.\n" },
+    "A consumer this object's ``_capsule`` was handed to may still hold its\n"
+    "pointer, and keeps this object alive while it does: the memory is freed\n"
+    "when the last of them, and this object, are gone, not here (gh-2346).\n"
+    "Idempotent: calling it again does nothing. Every other method raises\n"
+    "``RuntimeError`` once it has run.\n" },
   { "__enter__", (PyCFunction)RateSyncObj_enter, METH_NOARGS,
     "Enter a context manager, returning this object.\n"
     "\n"

@@ -1,7 +1,7 @@
 /*
  * detection_ext.c — Python extension module detection
  *
- * Objects: LockDet, SyncFinder
+ * Objects: LockDet, SyncFinder, LockCombine
  * GENERATED — do not hand-edit. Patches belong in the _ext_<obj>.c fragments.
  */
 
@@ -189,6 +189,7 @@ jm_capsule_lend (void *ptr, const char *name, PyObject *owner)
 }
 #endif /* JM_CAPSULE_LEND_DEFINED */
 
+#include "detection_ext_lock_combine.c"
 #include "detection_ext_lockdet.c"
 #include "detection_ext_syncword.c"
 
@@ -1846,6 +1847,15 @@ PyInit_detection (void)
       if (!SyncFinderObj_find_type)
         return NULL;
     }
+  if (PyType_Ready (&LockCombineObjType) < 0)
+    return NULL;
+  if (!LockCombineObj_report_type)
+    {
+      LockCombineObj_report_type
+          = PyStructSequence_NewType (&LockCombineObj_report_desc);
+      if (!LockCombineObj_report_type)
+        return NULL;
+    }
   if (!_jm_fnrec_det_size_onmid_type)
     {
       _jm_fnrec_det_size_onmid_type
@@ -1874,6 +1884,22 @@ PyInit_detection (void)
       < 0)
     {
       Py_DECREF (SyncFinderObj_find_type);
+      Py_DECREF (m);
+      return NULL;
+    }
+  Py_INCREF (&LockCombineObjType);
+  if (PyModule_AddObject (m, "LockCombine", (PyObject *)&LockCombineObjType)
+      < 0)
+    {
+      Py_DECREF (&LockCombineObjType);
+      Py_DECREF (m);
+      return NULL;
+    }
+  if (PyModule_AddObject (m, "LockReport",
+                          (PyObject *)LockCombineObj_report_type)
+      < 0)
+    {
+      Py_DECREF (LockCombineObj_report_type);
       Py_DECREF (m);
       return NULL;
     }

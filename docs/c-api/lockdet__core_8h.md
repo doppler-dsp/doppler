@@ -561,9 +561,18 @@ The thresholds, the stated rates and the current decision stay; the in-flight ve
 
 * `state` Must be non-NULL. 
 * `n_up` Consecutive hits to declare; clamped to &gt;= 1. 
-* `n_down` Consecutive misses to drop; clamped to &gt;= 1. 
+* `n_down` Consecutive misses to drop; clamped to &gt;= 1.
 
 
+```C++
+>>> from doppler.detection import LockDet
+>>> d = LockDet(2.0, 1.5)
+>>> d.set_rates(4000, 0.01, 1e-3)
+>>> d.set_counts(3, 5)
+>>> d.n_up, d.n_down, d.p_miss
+(3, 5, 0.01)
+```
+ 
 
 
         

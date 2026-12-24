@@ -178,3 +178,11 @@ type = "int"
 [[carrier_nda.properties]]
 name = "sps"
 type = "size_t"
+
+[[carrier_nda.properties]]
+name = "_capsule"
+type = "capsule"
+capsule = "doppler.detection.lockdet"
+expr = "&self->handle->lockdet"
+capsule_type = "dp_lockdet_state_t *"
+doc = "This object's lock detector, lent to LockCombine.watch(). The watch keeps it alive."

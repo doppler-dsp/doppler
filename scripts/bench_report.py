@@ -1694,8 +1694,6 @@ COMPONENT_MODULE = {
     "dp_parallel": "buffer",
     # Its rows are the matrix DFT's dot-rows kernel.
     "dp_simd": "dft",
-    # It sizes and reads LockDet flags.
-    "lock_combine": "detection",
     "resamp": "resample",
     "rs": "coding",
     "timing": "sample_clock",

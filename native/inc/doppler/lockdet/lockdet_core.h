@@ -341,6 +341,16 @@ extern "C"
    * @param state   Must be non-NULL.
    * @param n_up    Consecutive hits to declare; clamped to >= 1.
    * @param n_down  Consecutive misses to drop; clamped to >= 1.
+   *
+   * @code
+   * >>> from doppler.detection import LockDet
+   * >>> d = LockDet(2.0, 1.5)
+   * >>> d.set_rates(4000, 0.01, 1e-3)
+   * >>> d.set_counts(3, 5)
+   * >>> d.n_up, d.n_down, d.p_miss
+   * (3, 5, 0.01)
+   *
+   * @endcode
    */
   void dp_lockdet_set_counts(dp_lockdet_state_t *state, uint32_t n_up,
                           uint32_t n_down);

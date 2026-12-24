@@ -1268,6 +1268,36 @@ test_configure_semantics (void)
       DP_CHECK (s->loop.lock_count == 0);
       /* but not the timing estimate */
       DP_CHECK (dp_ratesync_get_rate (s) == rate);
+
+      /* The lock's configuration travels in the blob (doppler#2083): a loop
+         left at its defaults takes all of it. The control is that the two
+         differ before. A block length of 0, which the setter never leaves,
+         is refused with nothing changed. */
+      dp_ratesync_loop_configure_lock_raw (&s->loop, 7, 0.5, 0.4, 2, 4);
+      DP_CHECK (dp_lockdet_set_rates (&s->loop.lock, 700.0, 0.01, 1e-3)
+                == DP_OK);
+      dp_ratesync_state_t *t
+          = dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                                0.01, 0.707, RATESYNC_TED_GARDNER);
+      const size_t   lb   = dp_ratesync_loop_state_bytes (&s->loop);
+      unsigned char *blob = malloc (lb);
+      DP_CHECK (t && blob);
+      if (!t || !blob)
+        abort ();
+      DP_CHECK (memcmp (&t->loop.lock, &s->loop.lock, sizeof t->loop.lock) != 0
+                && t->loop.avgs != 7);
+      dp_ratesync_loop_get_state (&s->loop, blob);
+      DP_CHECK (dp_ratesync_loop_set_state (&t->loop, blob) == DP_OK);
+      DP_CHECK (memcmp (&t->loop.lock, &s->loop.lock, sizeof t->loop.lock) == 0
+                && t->loop.avgs == 7);
+      ratesync_loop_t was;
+      memcpy (&was, &t->loop, sizeof was);
+      /* ted, five doubles, then nine counts come before it. */
+      memset (blob + sizeof (dp_state_hdr_t) + 15 * 8, 0, 8);
+      DP_CHECK (dp_ratesync_loop_set_state (&t->loop, blob) == DP_ERR_INVALID);
+      DP_CHECK (memcmp (&t->loop, &was, sizeof was) == 0);
+      free (blob);
+      dp_ratesync_destroy (t);
       dp_ratesync_destroy (s);
     }
   free (x);

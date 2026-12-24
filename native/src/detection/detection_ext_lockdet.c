@@ -16,13 +16,19 @@
 typedef struct
 {
   PyObject_HEAD dp_lockdet_state_t *handle;
+  dp_lockdet_state_t *_jm_parked; /* gh-2187: freed by tp_dealloc */
 } LockDetObject;
 
 static void
 LockDetObj_dealloc (LockDetObject *self)
 {
+  /* gh-2187: destroy() parks the state here instead of
+     freeing it under the capsule this object lent; it is
+     gone now, so the free is now. */
   if (self->handle)
     dp_lockdet_destroy (self->handle);
+  if (self->_jm_parked)
+    dp_lockdet_destroy (self->_jm_parked);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -261,6 +267,46 @@ LockDetObj_set_rates (LockDetObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
+LockDetObj_set_counts (LockDetObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[]  = { "n_up", "n_down", NULL };
+  long long    n_up_raw   = 0LL;
+  long long    n_down_raw = 0LL;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "LL", _kwlist, &n_up_raw,
+                                    &n_down_raw))
+    return NULL;
+  if (n_up_raw < 0 || n_up_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "n_up: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)n_up_raw, (long long)0, (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t n_up = (uint32_t)n_up_raw;
+  if (n_down_raw < 0 || n_down_raw > (long long)UINT32_MAX)
+    {
+      PyErr_Format (PyExc_OverflowError,
+                    "n_down: %lld is out of range for uint32_t [%lld, %lld]",
+                    (long long)n_down_raw, (long long)0,
+                    (long long)UINT32_MAX);
+      return NULL;
+    }
+  uint32_t n_down = (uint32_t)n_down_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_lockdet_set_counts (self->handle, n_up, n_down);
+  Py_RETURN_NONE;
+}
+
+static PyObject *
 LockDetObj_reset (LockDetObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
@@ -459,6 +505,19 @@ LockDet_getprop_p_false (LockDetObject *self, void *Py_UNUSED (closure))
     }
   return PyFloat_FromDouble (self->handle->p_false);
 }
+static PyObject *
+LockDet_getprop__capsule (LockDetObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  /* Lent, not owned: the capsule never frees the pointer, and
+     holds LockDet, so the pointer lives as long as it. */
+  return jm_capsule_lend ((void *)(self->handle), "doppler.detection.lockdet",
+                          (PyObject *)self);
+}
 
 static PyGetSetDef LockDet_getset[] = {
   { "up_thresh", (getter)LockDet_getprop_up_thresh,
@@ -484,6 +543,10 @@ static PyGetSetDef LockDet_getset[] = {
     NULL },
   { "p_false", (getter)LockDet_getprop_p_false, NULL,
     "Chance that one check passes on noise; 0 when not stated.\n", NULL },
+  { "_capsule", (getter)LockDet_getprop__capsule, NULL,
+    "This object's lock detector, lent to LockCombine.watch(). The watch "
+    "keeps it alive.\n",
+    NULL },
   { NULL, NULL, NULL, NULL, NULL }
 };
 
@@ -492,8 +555,11 @@ LockDetObj_destroy (LockDetObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (self->handle)
     {
-      dp_lockdet_destroy (self->handle);
-      self->handle = NULL;
+      /* gh-2187: the capsule this object lent points into the
+         state; the free waits for tp_dealloc, and every method
+         refuses from here on. */
+      self->_jm_parked = self->handle;
+      self->handle     = NULL;
     }
   Py_RETURN_NONE;
 }
@@ -511,8 +577,11 @@ LockDetObj_exit (LockDetObject *self, PyObject *args)
   (void)args;
   if (self->handle)
     {
-      dp_lockdet_destroy (self->handle);
-      self->handle = NULL;
+      /* gh-2187: the capsule this object lent points into the
+         state; the free waits for tp_dealloc, and every method
+         refuses from here on. */
+      self->_jm_parked = self->handle;
+      self->handle     = NULL;
     }
   Py_RETURN_NONE;
 }
@@ -674,6 +743,31 @@ static PyMethodDef LockDetObj_methods[] = {
     ">>> d.configure(3.0, 2.5, 2, 3)      # new thresholds: state them again\n"
     ">>> d.interval\n"
     "0.0\n" },
+  { "set_counts", (PyCFunction)(void *)LockDetObj_set_counts,
+    METH_VARARGS | METH_KEYWORDS,
+    "set_counts(n_up, n_down) -> None\n"
+    "\n"
+    "Change the verify counts alone.\n"
+    "\n"
+    "The thresholds, the stated rates and the current decision stay; the\n"
+    "in-flight verify run restarts, so it is counted wholly under the new\n"
+    "counts.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "n_up : int\n"
+    "    Consecutive hits to declare; clamped to >= 1.\n"
+    "n_down : int\n"
+    "    Consecutive misses to drop; clamped to >= 1.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.detection import LockDet\n"
+    ">>> d = LockDet(2.0, 1.5)\n"
+    ">>> d.set_rates(4000, 0.01, 1e-3)\n"
+    ">>> d.set_counts(3, 5)\n"
+    ">>> d.n_up, d.n_down, d.p_miss\n"
+    "(3, 5, 0.01)\n" },
   { "reset", (PyCFunction)LockDetObj_reset, METH_NOARGS,
     "reset() -> None\n"
     "\n"
@@ -741,15 +835,17 @@ static PyMethodDef LockDetObj_methods[] = {
     "    A `get_state()` blob from this type, exactly `state_bytes()` "
     "long.\n" },
   { "destroy", (PyCFunction)LockDetObj_destroy, METH_NOARGS,
-    "Release the underlying C resources immediately.\n"
+    "Close the object; the memory goes with its last user.\n"
     "\n"
     "Ordinarily unnecessary: the resources are freed when the object is\n"
-    "garbage-collected. Call this to release them at a definite point\n"
-    "instead, or use the object as a context manager, which calls it on\n"
-    "exit.\n"
+    "garbage-collected. Call this, or use the object as a context manager,\n"
+    "to end its use at a definite point.\n"
     "\n"
-    "Idempotent: calling it again on an already-released object does\n"
-    "nothing. Every other method raises ``RuntimeError`` once it has run.\n" },
+    "A consumer this object's ``_capsule`` was handed to may still hold its\n"
+    "pointer, and keeps this object alive while it does: the memory is freed\n"
+    "when the last of them, and this object, are gone, not here (gh-2346).\n"
+    "Idempotent: calling it again does nothing. Every other method raises\n"
+    "``RuntimeError`` once it has run.\n" },
   { "__enter__", (PyCFunction)LockDetObj_enter, METH_NOARGS,
     "Enter a context manager, returning this object.\n"
     "\n"

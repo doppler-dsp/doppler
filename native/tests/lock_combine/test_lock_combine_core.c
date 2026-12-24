@@ -206,5 +206,127 @@ main (void)
               == DP_ERR_INVALID);
   }
 
+  /* The kept list: what watch() takes, refuses and keeps. */
+  {
+    dp_lock_combine_state_t *s = dp_lock_combine_create ();
+    DP_REQUIRE (s != NULL);
+    const char *why = NULL;
+    DP_CHECK (!dp_lock_combine_get_locked (s)
+              && dp_lock_combine_get_down (s) == 0);
+    DP_CHECK (dp_lock_combine_watch_size (s, (double[]){ 1.0 }, 1, 600.0, 1e-3,
+                                          1e-2, &why)
+              == DP_ERR_INVALID);
+    DP_CHECK (why && strstr (why, "watch()"));
+
+    /* Eight flags, each on its own bit: all up but one, at every place. */
+    dp_lockdet_state_t e[8];
+    for (int i = 0; i < 8; i++)
+      dp_lockdet_init (&e[i], 1.0, 1.0, 1, 1);
+    DP_CHECK (dp_lock_combine_watch (s, &e[0], &e[1], &e[2], &e[3], &e[4],
+                                     &e[5], &e[6], &e[7], NULL)
+              == DP_OK);
+    for (int k = 0; k < 8; k++)
+      {
+        for (int i = 0; i < 8; i++)
+          e[i].locked = i != k;
+        DP_CHECK (!dp_lock_combine_get_locked (s)
+                  && dp_lock_combine_get_down (s) == (uint64_t)1 << k);
+      }
+    e[7].locked = 1;
+    DP_CHECK (dp_lock_combine_get_locked (s)
+              && dp_lock_combine_get_down (s) == 0);
+
+    /* Refused whole: the eight stay. */
+    DP_CHECK (dp_lock_combine_watch (s, &e[0], &e[1], &e[0], NULL, NULL, NULL,
+                                     NULL, NULL, &why)
+                  == DP_ERR_INVALID
+              && strstr (why, "flag 2 is flag 0 again"));
+    DP_CHECK (dp_lock_combine_watch (s, &e[0], NULL, &e[1], NULL, NULL, NULL,
+                                     NULL, NULL, &why)
+                  == DP_ERR_INVALID
+              && strstr (why, "flag 1 is left out before flag 2"));
+    DP_CHECK (dp_lock_combine_watch (s, NULL, NULL, NULL, NULL, NULL, NULL,
+                                     NULL, NULL, &why)
+              == DP_ERR_INVALID);
+    e[7].locked = 0;
+    DP_CHECK (dp_lock_combine_get_down (s) == 1u << 7);
+
+    /* The sizing is the array form's, and one rate serves every flag. */
+    three (d, f);
+    DP_CHECK (dp_lock_combine_watch (s, &d[0], &d[1], &d[2], NULL, NULL, NULL,
+                                     NULL, NULL, NULL)
+              == DP_OK);
+    DP_CHECK (isnan (dp_lock_combine_watch_report (s).drop_chance)
+              && isnan (dp_lock_combine_watch_report (s).loss_time));
+    const double rates[] = { f[0].rate, f[1].rate, f[2].rate };
+    DP_CHECK (dp_lock_combine_watch_size (s, rates, 3, 300.0, 1e-4, 1e-3, NULL)
+              == DP_OK);
+    const dp_lock_report_t got  = dp_lock_combine_watch_report (s);
+    const uint32_t         down = d[2].n_down, up = d[2].n_up;
+    three (d, f);
+    const dp_lock_budget_t b
+        = { .span = 300.0, .drop = 1e-4, .declare = 1e-3 };
+    const dp_lock_report_t want = dp_lock_combine_size (f, 3, &b);
+    /* By field: the record has padding, which memcmp() would read. */
+    DP_CHECK (want.status == DP_OK && got.status == DP_OK
+              && got.bad == want.bad);
+    DP_CHECK (got.drop_chance == want.drop_chance
+              && got.drop_gap == want.drop_gap);
+    DP_CHECK (got.declare_chance == want.declare_chance
+              && got.declare_gap == want.declare_gap);
+    DP_CHECK (got.loss_time == want.loss_time
+              && got.declare_time == want.declare_time);
+    DP_CHECK (down == d[2].n_down && up == d[2].n_up);
+    DP_CHECK (dp_lock_combine_watch_size (s, (double[]){ 50.0 }, 1, 300.0,
+                                          1e-4, 1e-3, NULL)
+              == DP_OK);
+    for (int i = 0; i < 3; i++)
+      f[i].rate = 50.0;
+    const dp_lock_report_t one = dp_lock_combine_watch_report (s);
+    DP_CHECK (one.loss_time == dp_lock_combine_report (f, 3, 300.0).loss_time);
+    DP_CHECK (one.loss_time != want.loss_time); /* the control */
+
+    /* Refusals name the flag, and change no count. */
+    const dp_lockdet_state_t was = d[0];
+    DP_CHECK (dp_lock_combine_watch_size (s, rates, 2, 300.0, 1e-4, 1e-3, &why)
+                  == DP_ERR_INVALID
+              && strstr (why, "2 rates for 3 flags"));
+    const double bad[] = { 1.0, 0.0, 1.0 };
+    DP_CHECK (dp_lock_combine_watch_size (s, bad, 3, 300.0, 1e-4, 1e-3, &why)
+                  == DP_ERR_INVALID
+              && strstr (why, "flag 1: its rate"));
+    const double budgets[][3]
+        = { { 0.0, 1e-4, 1e-3 },  { NAN, 1e-4, 1e-3 },  { 300.0, 0.0, 1e-3 },
+            { 300.0, 1.0, 1e-3 }, { 300.0, 1e-4, 0.0 }, { 300.0, 1e-4, NAN } };
+    for (size_t i = 0; i < sizeof budgets / sizeof budgets[0]; i++)
+      DP_CHECK (dp_lock_combine_watch_size (s, rates, 3, budgets[i][0],
+                                            budgets[i][1], budgets[i][2], &why)
+                    == DP_ERR_INVALID
+                && strstr (why, "span must be"));
+    dp_lockdet_set_up_thresh (&d[1], 7.0); /* forgets its rates */
+    DP_CHECK (dp_lock_combine_watch_size (s, rates, 3, 300.0, 1e-4, 1e-3, &why)
+                  == DP_ERR_INVALID
+              && strstr (why, "flag 1 has not stated")
+              && strstr (why, "set_rates(1,"));
+    DP_CHECK (isnan (dp_lock_combine_watch_report (s).drop_gap));
+
+    /* Stating them there is stating them on the detector. */
+    DP_CHECK (dp_lock_combine_watch_rates (s, 3, 1.0, 0.1, 0.1, &why)
+                  == DP_ERR_INVALID
+              && strstr (why, "flag 3 is not watched; 3 are"));
+    DP_CHECK (dp_lock_combine_watch_rates (s, 1, 0.0, 0.1, 0.1, &why)
+                  == DP_ERR_INVALID
+              && d[1].p_miss == 0.0);
+    DP_CHECK (dp_lock_combine_watch_rates (s, 1, 1.0, 1.0 - 1e-15, 0.1, NULL)
+                  == DP_OK
+              && d[1].interval == 1.0 && d[1].p_false == 0.1);
+    DP_CHECK (dp_lock_combine_watch_size (s, rates, 3, 300.0, 1e-4, 1e-3, &why)
+                  == DP_ERR_INVALID
+              && strstr (why, "flag 1: its checks are wrong too often"));
+    DP_CHECK (memcmp (&d[0], &was, sizeof was) == 0);
+    dp_lock_combine_destroy (s);
+    dp_lock_combine_destroy (NULL);
+  }
+
   DP_TEST_END ("test_lock_combine_core");
 }

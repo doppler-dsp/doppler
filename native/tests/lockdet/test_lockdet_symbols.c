@@ -31,6 +31,7 @@ const jm_any_fn jm_bound_symbols_lockdet[] = {
     (jm_any_fn)dp_lockdet_get_down_thresh,
     (jm_any_fn)dp_lockdet_set_down_thresh,
     (jm_any_fn)dp_lockdet_set_rates,
+    (jm_any_fn)dp_lockdet_set_counts,
     (jm_any_fn)dp_lockdet_reset,
     (jm_any_fn)dp_lockdet_state_bytes,
     (jm_any_fn)dp_lockdet_get_state,

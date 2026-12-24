@@ -140,3 +140,48 @@ def test_a_row_cheaper_than_its_run_is_stale(gate: ModuleType) -> None:
     ran[row] *= 0.3
     _, stale, _ = gate.judge(ran, _budget(gate), strict=True)
     assert [x[0] for x in stale] == [row]
+
+
+KEEPUP = "validate_wfm_follow_keepup"
+
+
+def _fast(gate: ModuleType, keepup_s: float) -> dict[str, float]:
+    """A run at about x0.5 of the table, as run 51481968050 was (#4017)."""
+    base = _run(gate, "red3468")
+    k = 0.51 / gate.run_speed(base, _budget(gate))
+    return {**{t: s * k for t, s in base.items()}, KEEPUP: keepup_s}
+
+
+def test_a_paced_row_is_not_read_against_a_fast_runner(
+    gate: ModuleType,
+) -> None:
+    """0.34 s against 0.3 s recorded passes on a runner at x0.51."""
+    over, stale, speed = gate.judge(
+        _fast(gate, 0.34), _budget(gate), strict=True
+    )
+    assert speed == pytest.approx(0.51, abs=0.02)
+    assert (over, stale) == ([], [])
+
+
+def test_a_paced_row_past_its_own_seconds_fails(gate: ModuleType) -> None:
+    """The mark is no mute button: past the tolerance, it is over."""
+    over, _, _ = gate.judge(_fast(gate, 0.61), _budget(gate), strict=True)
+    assert [o[0] for o in over] == [KEEPUP]
+
+
+def test_the_same_row_unmarked_is_read_against_the_runner(
+    gate: ModuleType,
+) -> None:
+    """The failing case the mark exists for: unmarked, 0.34 s is over."""
+    budget = {**_budget(gate), KEEPUP: (0.3, "")}
+    over, _, _ = gate.judge(_fast(gate, 0.34), budget, strict=True)
+    assert [o[0] for o in over] == [KEEPUP]
+
+
+def test_every_paced_row_waits_on_real_time(gate: ModuleType) -> None:
+    """The mark is for a check whose source sleeps, and for no other."""
+    marked = [t for t, e in _budget(gate).items() if gate.paced(e)]
+    assert KEEPUP in marked
+    for name in marked:
+        src = REPO / "native/validation" / f"{name[len('validate_') :]}.c"
+        assert "dp_thread_sleep_us (" in src.read_text(encoding="utf-8"), name

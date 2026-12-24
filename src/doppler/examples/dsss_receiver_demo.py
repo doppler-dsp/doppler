@@ -26,7 +26,7 @@ import warnings
 import numpy as np
 
 from doppler.examples._extra import require
-from doppler.wfm import Composer, Gold, Segment, bpsk_map
+from doppler.wfm import Composer, Gold, Segment
 
 SF = 1023  # 2**10 - 1: the CCSDS 415.0-G-1 command-link Gold code period
 CHIP_RATE = 3.0e6  # Hz
@@ -54,9 +54,8 @@ def make_signal(cn0_dbhz: float, seed: int):
     pre-signal silence carries the same floor as the signal itself (the
     receiver sweeps that silence before the burst arrives).
 
-    Ground truth comes from :func:`~doppler.wfm.bpsk_map`, the same C kernel
-    the source maps bits with, so the returned symbols are what was
-    transmitted -- not a sign convention restated here.
+    Returned with the payload's bits, one a symbol: the truth the decode is
+    measured against.
     """
     payload = (
         np.random.default_rng(seed).integers(0, 2, N_SYM + 4).astype(np.uint8)
@@ -85,14 +84,12 @@ def make_signal(cn0_dbhz: float, seed: int):
         delay_samples=int(PRE_SILENCE),
         gap_noise="auto",
     )
-    return (
-        Composer([capture]).compose(),
-        bpsk_map(payload).real.astype(float),
-    )
+    return Composer([capture]).compose(), payload
 
 
 # --8<-- [end:signal]
 
+from doppler.ber import BerMeter
 from doppler.dsss import DsssReceiver
 
 SEED = 6
@@ -140,6 +137,40 @@ def _stream(rx: DsssReceiver, x: np.ndarray):
 # --8<-- [end:stream]
 
 
+# --8<-- [start:measure]
+MARKER = 128  # symbols of the payload the meter detects
+WINDOW = 50  # symbols a point of the windowed error rate
+
+
+def measure(syms: np.ndarray, payload: np.ndarray):
+    """Measure the decode with the library's BER meter.
+
+    :class:`~doppler.ber.BerMeter` finds where the symbols lie in the
+    payload, and which way round the carrier locked, by detecting a marker, a
+    stretch of the payload, against a false-alarm limit. If it is not there
+    the meter refuses. So the errors choose neither the place nor the sign.
+
+    One marker is a third of the way in and one near the end. A symbol lost
+    or repeated between them would move the second.
+
+    Returns the meter, aligned on the first marker, and where that starts.
+    """
+    meter = BerMeter(m=2)
+    meter.set_truth(payload)
+    first, last = len(syms) // 3, len(syms) - 2 * MARKER
+    found = []
+    for t0 in (last, first):  # the first marker last: score() uses it
+        assert meter.align(syms, t0=t0, n_marker=MARKER), (
+            "the payload was not found in the symbols"
+        )
+        found.append((meter.lag, np.cos(meter.phase) > 0))
+    assert found[0] == found[1], "a symbol was lost, or the sign changed"
+    return meter, first
+
+
+# --8<-- [end:measure]
+
+
 def main(out_path: str = "dsss_receiver_demo.png") -> None:
     require("matplotlib")
     import matplotlib
@@ -147,7 +178,7 @@ def main(out_path: str = "dsss_receiver_demo.png") -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    x, data = make_signal(CN0_OPERATING_DBHZ, SEED)
+    x, payload = make_signal(CN0_OPERATING_DBHZ, SEED)
     rx = _new_receiver()
     syms, nf_trace = _stream(rx, x)
 
@@ -158,38 +189,30 @@ def main(out_path: str = "dsss_receiver_demo.png") -> None:
     )
     assert rx.tracking == 1, "DsssReceiver never locked"
 
-    bits = np.where(syms.real > 0, 1.0, -1.0)
-    lo, hi = len(bits) // 3, 2 * len(bits) // 3
-    best_ber, best_lag, best_inv = 1.0, 0, False
-    for lag in range(-100, 101):
-        ti = lag + np.arange(lo, hi)
-        if ti.min() < 0 or ti.max() >= len(data):
-            continue
-        truth = data[ti]
-        e_same = float(np.mean(bits[lo:hi] != truth))
-        e_inv = float(np.mean(bits[lo:hi] != -truth))
-        if e_same < best_ber:
-            best_ber, best_lag, best_inv = e_same, lag, False
-        if e_inv < best_ber:
-            best_ber, best_lag, best_inv = e_inv, lag, True
-    print(f"decoded BER={best_ber:.4f} at lag={best_lag} inverted={best_inv}")
-    assert best_ber < 0.01, "failed to decode cleanly"
+    meter, first = measure(syms, payload)
+    lo, hi = first, 2 * len(syms) // 3
+    # The settled window, a piece at a time: the count so far and the most
+    # the error rate can be, given it.
+    at, most = [], []
+    for i in range(lo, hi, WINDOW):
+        if meter.score(syms, i, min(i + WINDOW, hi)):
+            at.append(meter.symbols)
+            most.append(meter.ber().hi)
+    ber = meter.ber()
+    print(
+        f"decoded {ber.errors} errors in {ber.symbols} bits, BER at most "
+        f"{ber.hi:.1e}, at lag={meter.lag} "
+        f"inverted={bool(np.cos(meter.phase) < 0)}"
+    )
+    assert ber.hi < 0.01, "failed to decode cleanly"
 
-    aligned = bits if not best_inv else -bits
-    idx = best_lag + np.arange(len(bits))
-    valid = (idx >= 0) & (idx < len(data))
-    correct = np.full(len(bits), np.nan)
-    correct[valid] = (aligned[valid] == data[idx[valid]]).astype(float)
-    window = 50
-    n_win = len(correct) // window
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", RuntimeWarning)
-        wber = np.array(
-            [
-                1.0 - np.nanmean(correct[i * window : (i + 1) * window])
-                for i in range(n_win)
-            ]
-        )
+    # The whole run in short windows, the lock-up included. The marker's own
+    # symbols are not scored, so its windows are empty.
+    wber = np.full(len(syms) // WINDOW, np.nan)
+    for i in range(len(wber)):
+        meter.reset()
+        if meter.score(syms, i * WINDOW, (i + 1) * WINDOW):
+            wber[i] = meter.errors / meter.symbols
     assert np.nanmean(wber[-5:]) < 0.05, "expected sustained clean decode"
 
     # --- plot -----------------------------------------------------------
@@ -205,29 +228,29 @@ def main(out_path: str = "dsss_receiver_demo.png") -> None:
     a.set_ylim(-lim, lim)
     a.set_aspect("equal")
     a.set_title(
-        f"Decoded BPSK symbols (settled window)\nBER={best_ber:.4f}",
+        "BPSK symbols (settled window)",
         fontsize=9,
     )
     a.set_xlabel("I")
     a.set_ylabel("Q")
     a.grid(alpha=0.25)
 
-    correct_settled = aligned[lo:hi] == data[idx[lo:hi]]
-    running_ber = 1.0 - np.cumsum(correct_settled) / (
-        np.arange(len(correct_settled)) + 1
+    b.plot(at, most, color="#2ca02c", lw=1.1)
+    b.set_ylim(0, 0.05)
+    b.set_title(
+        f"The most the BER can be, 99 % confidence\n"
+        f"({ber.errors} errors in {ber.symbols} bits)",
+        fontsize=9,
     )
-    b.plot(running_ber, color="#2ca02c", lw=1.1)
-    b.set_ylim(0, max(0.05, running_ber.max() * 1.1))
-    b.set_title("Running BER over the settled window", fontsize=9)
-    b.set_xlabel("symbol index (settled window)")
-    b.set_ylabel("running BER")
+    b.set_xlabel("bits scored (settled window)")
+    b.set_ylabel("BER, upper limit")
     b.grid(alpha=0.25)
 
-    c.plot(np.arange(len(wber)) * window, wber, lw=1.1, color="#1f77b4")
+    c.plot(np.arange(len(wber)) * WINDOW, wber, lw=1.1, color="#1f77b4")
     c.axhline(0.5, color="k", lw=0.8, ls="--", label="chance")
     c.set_ylim(-0.05, 0.65)
     c.set_title(
-        "Windowed decode correctness, full run\n(50-symbol windows)",
+        "Error rate in 50-symbol windows, full run\n(gap: the marker)",
         fontsize=9,
     )
     c.set_xlabel("symbol index")

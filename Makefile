@@ -2587,6 +2587,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 gen-c-api-run \
                 package-c package-c-tarball package-c-smoke vcpkg-smoke \
                 package-deb package-rpm package-linux package-linux-smoke \
+                package-smoke-image \
                 complex-helpers-check sdist release-notes \
                 release-pr release-notes-body-check \
                 release-freshness-check \

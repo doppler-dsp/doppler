@@ -1755,7 +1755,7 @@ _bm_run (const _bm_case_t *g, int threads, int sched, float _Complex *keep)
   dp__dd_tile_t  *tiles  = malloc (W * sizeof *tiles);
   for (size_t r = 0; r < rows; r++)
     rowtab[r] = (r * 7 + 3) % rows; /* 7 is coprime to every rows here */
-  const dp__dd_geom_t geom = { N, L, D, DI, F };
+  const dp__dd_geom_t geom = { N, L, D, DI, F, 0 };
   for (size_t q = 0; q < W; q++)
     {
       const long sq = _bm_signed (q, W);
@@ -1899,7 +1899,7 @@ _test_block_map (void)
      rolled, weighted spectrum. */
   {
     const size_t        N = 10, L = 16, roll = 7;
-    const dp__dd_geom_t g = { N, L, 1, 1, 1 };
+    const dp__dd_geom_t g = { N, L, 1, 1, 1, 0 };
     dp__dd_map_t       *m = dp__dd_map_create (&g, 1);
     DP_REQUIRE (m != NULL);
     uint32_t rng = 0x2831u;
@@ -1931,19 +1931,19 @@ _test_block_map (void)
      row is rows first. Sabotage: the tie to rows first, the band dropped,
      or fused ignored -> red. */
   {
-    const dp__dd_geom_t x = { 64, 64, 16, 16, 1 };
+    const dp__dd_geom_t x = { 64, 64, 16, 16, 1, 0 };
     DP_CHECK (dp__dd_schedule (&x, 1, 1, 0) == DP__DD_SLOW_FIRST);
     DP_CHECK (dp__dd_schedule (&x, 1, 1, 1) == DP__DD_ROWS_FIRST);
     DP_CHECK (dp__dd_schedule (&x, 2, 1, 0) == DP__DD_SLOW_FIRST);
     DP_CHECK (dp__dd_schedule (&x, 2, 12, 0) == DP__DD_ROWS_FIRST);
-    const dp__dd_geom_t one = { 64, 64, 1, 1, 1 };
+    const dp__dd_geom_t one = { 64, 64, 1, 1, 1, 0 };
     DP_CHECK (dp__dd_schedule (&one, 50, 1, 0) == DP__DD_ROWS_FIRST);
     /* Inside the count's resolution: acq's 3-tile block at D = 150
        (N 2046, L 2048, DI 300) counts rows first 0.08% fewer, a tie, so
        slow first; with the fine grid (a carrier) slow first counts 44%
        more, so rows first. Sabotage: drop the band -> red. */
-    const dp__dd_geom_t a3  = { 2046, 2048, 150, 300, 1 };
-    const dp__dd_geom_t a3f = { 2046, 2048, 150, 300, DP__DD_MAP_FINE };
+    const dp__dd_geom_t a3  = { 2046, 2048, 150, 300, 1, 0 };
+    const dp__dd_geom_t a3f = { 2046, 2048, 150, 300, DP__DD_MAP_FINE, 0 };
     DP_CHECK (dp__dd_schedule (&a3, 3, 1, 0) == DP__DD_SLOW_FIRST);
     DP_CHECK (dp__dd_schedule (&a3f, 3, 1, 0) == DP__DD_ROWS_FIRST);
   }
@@ -1951,15 +1951,15 @@ _test_block_map (void)
   /* create refuses what it cannot build, without aborting. */
   {
     const dp__dd_geom_t bad[] = {
-      { 0, 8, 1, 1, 1 },               /* no bins          */
-      { 8, 7, 1, 1, 1 },               /* L < N            */
-      { 8, 8, 4, 3, 1 },               /* DI < D           */
-      { 8, 8, 4, 4, 3 },               /* F neither 1 nor 4 */
-      { 8, 8, 1, 1, DP__DD_MAP_FINE }, /* a fine grid at one slow row */
+      { 0, 8, 1, 1, 1, 0 },               /* no bins          */
+      { 8, 7, 1, 1, 1, 0 },               /* L < N            */
+      { 8, 8, 4, 3, 1, 0 },               /* DI < D           */
+      { 8, 8, 4, 4, 3, 0 },               /* F neither 1 nor 4 */
+      { 8, 8, 1, 1, DP__DD_MAP_FINE, 0 }, /* a fine grid at one slow row */
     };
     for (size_t k = 0; k < sizeof bad / sizeof *bad; k++)
       DP_CHECK (dp__dd_map_create (&bad[k], 1) == NULL);
-    const dp__dd_geom_t ok = { 8, 8, 1, 1, 1 };
+    const dp__dd_geom_t ok = { 8, 8, 1, 1, 1, 0 };
     DP_CHECK (dp__dd_map_create (&ok, 0) == NULL);
   }
   return 0;

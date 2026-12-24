@@ -57,6 +57,7 @@ from __future__ import annotations
 import csv
 import json
 import math
+import os
 import statistics
 import subprocess
 import sys
@@ -121,6 +122,11 @@ FINE_MISS = 0.01
 #: What the fine check is designed to pass of noise: the 415.1-B-1 receiver's
 #: pfa (ccsds_415.c). The harness holds the run to the receiver's own.
 FINE_PFA = 1e-3
+#: Both of the refine's estimators on the same seeds (#4006), and the
+#: machine, commit and dwells a cell of the run.
+BOTH = DATA / "refine_both.txt"
+BOTH_PROVENANCE = DATA / "refine_both_provenance.txt"
+BOTH_DWELLS = 2_000
 NOISE_PROVENANCE = DATA / "noise_search_provenance.txt"
 #: Section 2.8's run, one per carrier: 16 static draws of 3 s at 10 dB, the
 #: symbol errors in each 25-symbol window from the hand-over.
@@ -1759,6 +1765,30 @@ def _sweep_noise() -> None:
     NOISE_PROVENANCE.write_text(_here() + "\n", encoding="utf-8")
 
 
+def _sweep_both(dwells: int) -> None:
+    # A process an Es/N0 and carrier, as many side by side as there are
+    # cores; the rows are one block, in the order the harness runs them.
+    jobs = [
+        ["--both", "--emit", "--dwells", str(dwells), "--fc", fc, "--esn0", es]
+        for fc in ("2.2", "2.8")
+        for es in "43210"
+    ]
+    with ThreadPoolExecutor(min(len(jobs), os.cpu_count() or 1)) as pool:
+        out = list(pool.map(lambda a: _run(a, REFINE_HARNESS), jobs))
+    BOTH.write_text(
+        out[0]
+        + "".join(
+            line
+            for text in out[1:]
+            for line in text.splitlines(keepends=True)[2:]
+        ),
+        encoding="utf-8",
+    )
+    BOTH_PROVENANCE.write_text(
+        f"{_here()}, {dwells} dwells a cell\n", encoding="utf-8"
+    )
+
+
 def _sweep_ber() -> None:
     """The error-rate sweep into data/: one process a point, and the pool's.
 
@@ -1836,6 +1866,11 @@ if __name__ == "__main__":
     if "--sweep-noise" in sys.argv:
         sys.argv.remove("--sweep-noise")
         _sweep_noise()
+    if "--sweep-both" in sys.argv:
+        i = sys.argv.index("--sweep-both")
+        given = sys.argv[i + 1 : i + 2]
+        _sweep_both(int(given[0]) if given else BOTH_DWELLS)
+        del sys.argv[i : i + 2]
     if "--sweep-ber" in sys.argv:
         sys.argv.remove("--sweep-ber")
         _sweep_ber()

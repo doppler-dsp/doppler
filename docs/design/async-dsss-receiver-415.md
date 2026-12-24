@@ -77,30 +77,29 @@ a stronger one arrives. All sizes below are derived at construction from the
 [given](#1-what-the-receiver-must-do) rows; [section 3](#3-the-sizes) lists
 them.
 
-Six quantities size it. The text and the diagram use their names, and
-[section 3](#3-the-sizes) has their values across the band:
+Every size has a symbol, in the text and in the diagram, and the symbol's
+format says what fixes it:
 
-- **Rs**, the symbol rate, 3,000 a second;
-- **T**, a code period, or epoch, in seconds: 1,023 chips;
-- **D**, the epochs in one search block;
-- **R**, the blocks in one refine. A block is 64 samples at 4Rs;
-- **P**, the correlator's sums in a symbol, at four a code period. It is
-    not a whole number;
-- **L**, the code periods the carrier lock averages.
+- *italic*: **set**, by the signal, the capture or an argument;
+- **bold**: **derived** when the receiver is built;
+- `code`, underlined in the diagram: a **constant** in the code.
+
+[Section 3](#3-the-sizes) says what each one is, its rule, and its value
+across the band.
 
 Three facts of the signal shape everything:
 
 - **Code and carrier move together.** Both come from one clock, so a
     carrier offset gives the code's rate offset exactly. Once the carrier is
     known, the code loop is told its rate.
-- **The sample clock is on its own too.** Fs has no simple ratio to the
+- **The sample clock is on its own too.** *Fs* has no simple ratio to the
     chip rate, so the samples land everywhere on a chip, and no block of
     samples is a whole number of code periods. At 11 MSa/s and
-    2.2 GHz, for example, T is 3,500.64 samples.
+    2.2 GHz, for example, **T** is 3,500.64 samples.
     Tracking keeps its code phase in the code loop's own counter and closes
     each sum on that, never on a sample count. The search needs whole
     periods, and resamples to get them. After the code is removed, every
-    rate and size comes from the code and the symbols. What Fs still sets is
+    rate and size comes from the code and the symbols. What *Fs* still sets is
     how much of the signal's bandwidth the capture holds.
 - **The data clock is on its own.** A symbol is 1.05 to 1.33 code periods
     long, so symbol edges slide through the code. A code period holds at
@@ -112,15 +111,15 @@ Three facts of the signal shape everything:
 
 **The search detects a signal and estimates its code phase and Doppler.** It
 does both on one two-dimensional block. Each code period, an **epoch**, is a
-row of 2,048 samples, and the rows are stacked one after another as they
-arrive until there are D. Along a row, fast time, is where the code is.
+row of **N** samples, and the rows are stacked one after another as they
+arrive until there are **D**. Along a row, fast time, is where the code is.
 Down a column, slow time, is how the carrier turns from epoch to epoch.
 Working along the rows and then down the columns turns the block into a
 surface of Doppler against delay, over every code phase and all of
 ±1,500 Hz. A signal is a peak on it, and the peak's place is the estimate.
 
 1. **Resample** so that a code period at the nominal chip rate is exactly
-    2,048 samples, a power of two, so that every transform is fast. The
+    **N** samples, a power of two, so that every transform is fast. The
     resampler does not follow Doppler: at ±1,500 Hz the code slides 0.1
     chip, 0.2 of a sample, over a block (derived), and the hand-off allows
     for it. Refining and tracking do not use this resampler: they read the
@@ -128,30 +127,30 @@ surface of Doppler against delay, over every code phase and all of
 1. **Stack** the epochs into the block as they arrive.
 1. **Correlate each row** with the code as soon as it is complete: the row's
     FFT, times conj(FFT(code)), then the IFFT, which is the correlation at
-    each of the 2,048 delays. The code's spectrum is computed once, at
+    each of the **N** delays. The code's spectrum is computed once, at
     construction. The delay is the code phase. Nothing is gained by waiting
     for the block, so the push that completes it has only the columns and the
     decision left. That is [#3972][i3972]'s change: before it, every row
     waited for the last.
-1. **Transform each column**, the D epochs at one delay, padded with zeros
-    to 2D bins. It adds the epochs coherently at every Doppler. The padding
+1. **Transform each column**, the **D** epochs at one delay, padded with zeros
+    to 2**D** bins. It adds the epochs coherently at every Doppler. The padding
     halves the bin spacing, so a signal between two bins loses less.
 1. **Detect.** Compare the largest value with the mean of the whole
-    surface. The threshold holds the false-alarm probability to 10⁻³ a
+    surface. The threshold holds the false-alarm probability to *Pfa* a
     block, over all the cells searched.
 1. **Estimate.** Take the strongest peak that is not another one's sidelobe.
     Its column is the code phase and its row the Doppler.
 
 **The block is as long as the code-only gap can guarantee.** Data edges
 break a coherent sum, so the block is sized to fall wholly inside the gap
-wherever the gap starts. A gap that always holds G whole periods fits a
-block of D wherever it starts if 2D − 1 ≤ G. D is the largest such number
+wherever the gap starts. A gap that always holds **G** whole periods fits a
+block of **D** wherever it starts if 2**D** − 1 ≤ **G**. **D** is the largest such number
 with a fast transform. Blocks do not overlap. The longest frame period is
 2.87 s, so 20 s holds at least six whole gaps, and each is a chance to
 acquire (derived).
 
 **The band edge is the hard case.** One pass over ±1,500 Hz loses
-sensitivity away from zero, because the signal turns within T, and T is
+sensitivity away from zero, because the signal turns within **T**, and **T** is
 longest at the bottom of the band ([values](#3-the-sizes)). There the edge
 is also only 71 Hz from where frequencies fold onto each other, so
 a signal there can be reported one code rate, 3,142 Hz, away. The search's
@@ -167,14 +166,15 @@ slipping, which leaves no margin. So the receiver measures again before it
 tracks.
 
 It removes the carrier at the search's frequency, keeps the code aligned
-with a loop of its own, and runs two estimators on the same R blocks:
+with a loop of its own, and runs two estimators on the same **R** blocks of *B* samples at
+*V*·*Rs*:
 
-- **the fine estimate**: short sums, five to a code period, squared so
+- **the fine estimate**: short sums, **K** to a code period, squared so
     that the data drops out, then one transform. It is used first. Its
-    length, R, is derived so that the hand-over lands inside the carrier loop's
+    length, **R**, is derived so that the hand-over lands inside the carrier loop's
     reach with probability 0.99 at the floor;
 - **the data-shape estimate** ([`CarrierAcquisition`][ca]), on the sums
-    resampled to 4Rs, used when the fine one does not pass its own noise
+    resampled to *V*·*Rs*, used when the fine one does not pass its own noise
     test.
 
 **If neither finds a signal, the hit is refused**, counted, and the search
@@ -193,13 +193,14 @@ In the order a sample meets them:
     is one with no data edge in it. Squaring makes it blind
     to the data. Its bandwidth is derived to hold a loop SNR of 20 dB at the
     floor, squaring loss included.
-1. **Remove the code.** The code loop ([`Dll`][dll]) correlates in four
+1. **Remove the code.** The code loop ([`Dll`][dll]) correlates in *S*
     parts a code period, and takes its rate from the carrier.
-1. **Find the stretch without an edge.** ⌈P⌉ timing guesses, one
+1. **Find the stretch without an edge.** ⌈**P**⌉ timing guesses, one
     for each place the symbol edge can fall among the parts, each add
-    up ⌊P⌋ − 1 parts, and are averaged over 32 symbols. The strongest steers the code loop and feeds the code
+    up ⌊**P**⌋ − 1 parts, and are averaged over `A` symbols. The strongest steers the code loop and feeds the code
     lock.
-1. **Resample** the parts to 8Rs, eight samples a symbol.
+1. **Resample** the parts, each divided by the signal's level over the last
+    `E` periods, to *U*·*Rs*.
 1. **Demodulate** ([`MpskReceiver`][mpsk]): match the symbol's rectangular
     shape, recover symbol timing, remove the carrier error that is left. The
     timing detector gives zero when two symbols are equal, so it coasts
@@ -207,11 +208,11 @@ In the order a sample meets them:
 
 **The replica costs 0.39 dB**, because the samples land everywhere on its
 sloped chip edges (derived, for this code and square chips, at any
-Fs whose samples cover the chip evenly within one sum). It is inside
+*Fs* whose samples cover the chip evenly within one sum). It is inside
 R6's 1 dB.
 
 **The sign.** BPSK leaves the sign unknown by half a turn. The gap is all
-zeros, so the receiver reads the sign there: over the last 126 decisions,
+zeros, so the receiver reads the sign there: over the last `W` decisions,
 fewer than 17 changes and a clear majority mean the gap. It corrects the sign
 from that symbol on, and checks again at every gap.
 
@@ -244,36 +245,43 @@ timing flag is derived for 10 dB and another pulse**
 
 ## 3. The sizes
 
-Derived at construction by the function named, except the rows marked
-constant. The search depth, the
+The symbols' formats are [section 2](#2-how-it-does-it)'s. A row with no
+symbol is a value the text or the plan quotes. The search depth, the
 carrier lock's count and the reference window were read back from a receiver
 built at each carrier.
 
-| size                                    | 2.2 GHz     | 2.8 GHz     | rule                                                                                                                                                                                                   | computed by                                            |
-| --------------------------------------- | ----------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| chip rate, Mcps                         | 3.2146      | 4.0913      | carrier × 31 / 21,216                                                                                                                                                                                  | [`dp_ccsds_415_chip_rate()`][point]                    |
-| **T**, code period, µs                  | 318.24      | 250.05      | 1,023 / chip rate                                                                                                                                                                                      | -                                                      |
-| tracking correlator, sums a code period | 4           | 4           | an argument, set by the point; not derived                                                                                                                                                             | [`ccsds_415.c`][pointc]                                |
-| **P**, correlator sums a symbol         | 4.19        | 5.33        | 4 × symbol / T: ⌈P⌉ = 5 and 6 guesses of ⌊P⌋ − 1 = 3 and 4 sums                                                                                                                                        | [`Dll`][dll]                                           |
-| G, whole periods always in the gap      | 287         | 365         | ⌊gap / T⌋ − 1                                                                                                                                                                                          | [`create()`][rx]                                       |
-| **D**, search block, code periods       | 144         | 180         | the largest with 2D − 1 ≤ G, then the next length down with a fast transform (183 becomes 180). The frequency rate sets a second bound, 1 / (T√(2 × rate)): 670 and 853 at 11 Hz/s, so it does not act | [`create()`][rx], [the engine][corr]                   |
-| search block, ms                        | 45.8        | 45.0        | D × T                                                                                                                                                                                                  | the same                                               |
-| search bin, Hz                          | 21.8        | 22.2        | 1 / (D × T)                                                                                                                                                                                            | the same                                               |
-| search loss at ±1,500 Hz, dB            | 3.5         | 2.1         | the signal's turn within T                                                                                                                                                                             | derived                                                |
-| from ±1,500 Hz to the fold, Hz          | 71          | 500         | 1 / (2T) − 1,500                                                                                                                                                                                       | derived                                                |
-| search threshold                        | 10⁻³        | 10⁻³        | false alarms a block, over its cells                                                                                                                                                                   | [`create()`][rx], [the engine][corr]                   |
-| refine correlator, sums a code period   | 10          | 10          | the fewest that keep the loss to a data edge within 0.5 dB: ⌈1 / (1 − 10^(−0.05))⌉                                                                                                                     | [`dp_dll_lookback_segments()`][dll]                    |
-| fine estimate, sums a code period       | 5           | 5           | K, the least divisor of the 10 with K / (4T) above the largest error a hit can have, 3,000 Hz                                                                                                          | [`dp_async_dsss_receiver_fine_design()`][rx]           |
-| refine block, symbols                   | 16          | 16          | 64 samples at 4 a symbol; both are arguments, set by the point and not derived                                                                                                                         | [`ccsds_415.c`][pointc]                                |
-| **R**, refine, blocks                   | 39          | 43          | the fewest that put the hand-over in reach with probability 0.99, at 11 Hz/s                                                                                                                           | [`dp_async_dsss_receiver_fine_design()`][rx]           |
-| refine, ms                              | 208         | 229         | R × 64 / (4Rs)                                                                                                                                                                                         | the same                                               |
-| carrier loop bandwidth, an update       | 0.00993     | 0.00744     | loop SNR 20 dB at the floor                                                                                                                                                                            | [`dp_async_dsss_receiver_carrier_bn()`][rx]            |
-| carrier loop's reach without a slip, Hz | 11.9        | 11.4        | the loop's mean response, [worst start](async-dsss-receiver.md#410-the-tracking-stage)                                                                                                                 | [pull-in `--design`][pullin]                           |
-| **L**, carrier lock, code periods       | 34          | 43          | 10⁻³ false, 0.99 detected                                                                                                                                                                              | [`dp_async_dsss_receiver_carrier_lock_n_noncoh()`][rx] |
-| code lock, symbols                      | 22          | 20          | 10⁻³ false, 0.99 detected; on noise it [measures](async-dsss-receiver.md#410-the-tracking-stage) 1.7 to 2.2 × 10⁻³                                                                                     | [`create()`][rx]                                       |
-| code loop bandwidth, an update          | 0.002       | 0.002       | constant, inside the 20 dB rule                                                                                                                                                                        | [`ASYNC_DSSS_RX_DLL_BN`][rx]                           |
-| demodulator carrier, timing bandwidth   | 0.01, 0.005 | 0.01, 0.005 | constants; the timing one is not derived for its detector                                                                                                                                              | [`ASYNC_DSSS_RX_DEMOD_BN_*`][rx]                       |
-| polarity window, symbols                | 126 of 275  | 126 of 275  | constant, shorter than the gap                                                                                                                                                                         | [`ASYNC_DSSS_RX_REF_SPAN`][rx]                         |
+| size                                               | 2.2 GHz     | 2.8 GHz     | rule                                                                                                                                                                                                               | computed by                                            |
+| -------------------------------------------------- | ----------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
+| *Fs*, capture rate, MSa/s                          | 11          | 11          | the capture's; 10 and 12 are [to be certified](#4-the-measurement-plan) too                                                                                                                                        | [`ccsds_415.c`][pointc]                                |
+| *Rs*, symbol rate, a second                        | 3,000       | 3,000       | the signal's                                                                                                                                                                                                       | [`ccsds_415.c`][pointc]                                |
+| chip rate, Mcps                                    | 3.2146      | 4.0913      | carrier × 31 / 21,216                                                                                                                                                                                              | [`dp_ccsds_415_chip_rate()`][point]                    |
+| **T**, code period or epoch, µs                    | 318.24      | 250.05      | 1,023 / chip rate                                                                                                                                                                                                  | -                                                      |
+| *S*, tracking correlator, sums a code period       | 4           | 4           | an argument, set by the point; not derived                                                                                                                                                                         | [`ccsds_415.c`][pointc]                                |
+| **P**, tracking correlator, sums a symbol          | 4.19        | 5.33        | *S* / (*Rs* × **T**): ⌈**P**⌉ = 5 and 6 guesses of ⌊**P**⌋ − 1 = 3 and 4 sums                                                                                                                                      | [`Dll`][dll]                                           |
+| **N**, search, samples an epoch                    | 2,048       | 2,048       | the capture's own period length if it is a whole number, else a power of two                                                                                                                                       | `dp_correlator_search_period()`, [the engine][corr]    |
+| **G**, whole periods always in the gap             | 287         | 365         | ⌊gap / T⌋ − 1                                                                                                                                                                                                      | [`create()`][rx]                                       |
+| **D**, search block, epochs                        | 144         | 180         | the largest with 2**D** − 1 ≤ **G**, then the next length down with a fast transform (183 becomes 180). The frequency rate sets a second bound, 1 / (**T**√(2 × rate)): 670 and 853 at 11 Hz/s, so it does not act | [`create()`][rx], [the engine][corr]                   |
+| search block, ms                                   | 45.8        | 45.0        | D × T                                                                                                                                                                                                              | the same                                               |
+| search bin, Hz                                     | 21.8        | 22.2        | 1 / (D × T)                                                                                                                                                                                                        | the same                                               |
+| search loss at ±1,500 Hz, dB                       | 3.5         | 2.1         | the signal's turn within T                                                                                                                                                                                         | derived                                                |
+| from ±1,500 Hz to the fold, Hz                     | 71          | 500         | 1 / (2T) − 1,500                                                                                                                                                                                                   | derived                                                |
+| *Pfa*, search, false alarms a block                | 10⁻³        | 10⁻³        | false alarms a block, over its cells                                                                                                                                                                               | [`create()`][rx], [the engine][corr]                   |
+| **Q**, refine correlator, sums a code period       | 10          | 10          | the fewest that keep the loss to a data edge within 0.5 dB: ⌈1 / (1 − 10^(−0.05))⌉                                                                                                                                 | [`dp_dll_lookback_segments()`][dll]                    |
+| **K**, fine estimate, sums a code period           | 5           | 5           | the least divisor of **Q** with **K** / (4**T**) above the largest error a hit can have, 3,000 Hz                                                                                                                  | [`dp_async_dsss_receiver_fine_design()`][rx]           |
+| *B* and *V*, refine block and its samples a symbol | 64, 4       | 64, 4       | 16 symbols; both are arguments, set by the point and not derived                                                                                                                                                   | [`ccsds_415.c`][pointc]                                |
+| **R**, refine, blocks                              | 39          | 43          | the fewest that put the hand-over in reach with probability 0.99, at 11 Hz/s                                                                                                                                       | [`dp_async_dsss_receiver_fine_design()`][rx]           |
+| refine, ms                                         | 208         | 229         | **R** × *B* / (*V* × *Rs*)                                                                                                                                                                                         | the same                                               |
+| carrier loop bandwidth, an update                  | 0.00993     | 0.00744     | loop SNR 20 dB at the floor                                                                                                                                                                                        | [`dp_async_dsss_receiver_carrier_bn()`][rx]            |
+| carrier loop's reach without a slip, Hz            | 11.9        | 11.4        | the loop's mean response, [worst start](async-dsss-receiver.md#410-the-tracking-stage)                                                                                                                             | [pull-in `--design`][pullin]                           |
+| **L**, carrier lock, code periods                  | 34          | 43          | 10⁻³ false, 0.99 detected                                                                                                                                                                                          | [`dp_async_dsss_receiver_carrier_lock_n_noncoh()`][rx] |
+| code lock, symbols                                 | 22          | 20          | 10⁻³ false, 0.99 detected; on noise it [measures](async-dsss-receiver.md#410-the-tracking-stage) 1.7 to 2.2 × 10⁻³                                                                                                 | [`create()`][rx]                                       |
+| code loop bandwidth, an update                     | 0.002       | 0.002       | constant, inside the 20 dB rule                                                                                                                                                                                    | [`ASYNC_DSSS_RX_DLL_BN`][rx]                           |
+| demodulator carrier, timing bandwidth              | 0.01, 0.005 | 0.01, 0.005 | constants; the timing one is not derived for its detector                                                                                                                                                          | [`ASYNC_DSSS_RX_DEMOD_BN_*`][rx]                       |
+| `W`, decisions read for the sign                   | 126 of 275  | 126 of 275  | constant, shorter than the gap                                                                                                                                                                                     | [`ASYNC_DSSS_RX_REF_SPAN`][rx]                         |
+| *U*, demodulator, samples a symbol                 | 8           | 8           | an argument, set by the point; not derived                                                                                                                                                                         | [`ccsds_415.c`][pointc]                                |
+| `E`, periods averaged for the level                | 32          | 32          | constant, inside a derived band of 16 to 40                                                                                                                                                                        | `DLL_OUT_LEVEL_PERIODS`, [`Dll`][dll]                  |
+| `A`, symbols averaged for a timing guess           | 32          | 32          | constant, no stated reason                                                                                                                                                                                         | `DLL_AID_EMA_SYMBOLS`, [`Dll`][dll]                    |
+| `Y`, symbols averaged for the symbol flag          | 30          | 30          | constant, no stated rates                                                                                                                                                                                          | [`ASYNC_DSSS_RX_LOCK_DWELL`][rx]                       |
 
 ## 4. The measurement plan
 

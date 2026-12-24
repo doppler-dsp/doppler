@@ -31,6 +31,7 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 
 | Type | Name |
 | ---: | :--- |
+| struct | [**dp\_ccsds\_415\_point\_t**](structdp__ccsds__415__point__t.md) <br>_The specification point at one carrier and capture rate: what a program needs to build a signal at the point, or to size an object for it. What_ [_**dp\_ccsds\_415\_point()**_](ccsds__415_8h.md#function-dp_ccsds_415_point) _returns._ |
 | struct | [**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) <br>_The async DSSS receiver's create arguments at the point, every one but the code: what_ [_**dp\_ccsds\_415\_rx()**_](ccsds__415_8h.md#function-dp_ccsds_415_rx) _fills._ |
 | struct | [**dp\_ccsds\_415\_scene\_t**](structdp__ccsds__415__scene__t.md) <br>_The numbers a scene at the point is built from, at one carrier: what_ [_**dp\_ccsds\_415\_scene()**_](ccsds__415_8h.md#function-dp_ccsds_415_scene) _returns._ |
 
@@ -61,6 +62,7 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 | ---: | :--- |
 |  double | [**dp\_ccsds\_415\_chip\_rate**](#function-dp_ccsds_415_chip_rate) (double fc) <br>_Chips a second at carrier_ `fc:` _F\_fwd x 31 / (221 x 96) (415.1-B-1 table 4-1). Fast math off: the same bits everywhere. Python: doppler.ccsds.ccsds415\_chip\_rate()._ |
 |  double | [**dp\_ccsds\_415\_cn0**](#function-dp_ccsds_415_cn0) (double esn0\_db) <br>_C/N0, dB-Hz, of an Es/N0 at the point's symbol rate. Python: doppler.ccsds.ccsds415\_cn0()._  |
+|  [**dp\_ccsds\_415\_point\_t**](structdp__ccsds__415__point__t.md) | [**dp\_ccsds\_415\_point**](#function-dp_ccsds_415_point) (double fc, double sample\_rate) <br>_The point's numbers at carrier_ `fc` _, for a capture at_`sample_rate` _, in one record._ |
 |  int | [**dp\_ccsds\_415\_rx**](#function-dp_ccsds_415_rx) ([**dp\_ccsds\_415\_rx\_t**](structdp__ccsds__415__rx__t.md) \* a, size\_t code\_len, double carrier\_freq\_hz, double lost\_confirm\_s, bool refine, double sample\_rate, const char \*\* why) <br>_Fills_ `a` _with the receiver's create arguments at the point, or refuses with the reason._ |
 |  [**dp\_ccsds\_415\_scene\_t**](structdp__ccsds__415__scene__t.md) | [**dp\_ccsds\_415\_scene**](#function-dp_ccsds_415_scene) (double fc, double spc, double start\_hz, double sample\_rate) <br>_The scene's derived numbers at carrier_ `fc` _, computed once so a C program and its Python twin read the same bits._ |
 
@@ -111,7 +113,7 @@ _The CCSDS 415.1-B-1 specification point the async DSSS receiver is specified fo
 ## Detailed Description
 
 
-The point's numbers are rows of docs/design/async-dsss-receiver.md §1's table, which names each source, and the frame's are §1.4's; none of them is chosen. The receiver's other arguments, in [**dp\_ccsds\_415\_rx()**](ccsds__415_8h.md#function-dp_ccsds_415_rx), are the receiver binding's defaults. The receiver's runs at this point are docs/design/async-dsss-receiver-measurements.md; its certification record holds at another point, 3.069 Mcps, and not at this one (async-dsss-receiver.md §1, The specification, whose paragraph on what the certification covers says so). A test, a validator, a bench or an example that runs at the point reads these names rather than restating them, so two programs cannot measure two points under one name.
+The point's numbers are rows of docs/design/async-dsss-receiver.md §1's table, which names each source, and the frame's are §1.4's; none of them is chosen. The receiver's other arguments, in [**dp\_ccsds\_415\_rx()**](ccsds__415_8h.md#function-dp_ccsds_415_rx), are the receiver binding's defaults. The receiver's runs at this point are docs/design/async-dsss-receiver-measurements.md; its certification record holds its limits at this point, in an 11 MSa/s capture (async-dsss-receiver.md §1, The specification, whose paragraph on what the certification covers lists them). A test, a validator, a bench or an example that runs at the point reads these names rather than restating them, so two programs cannot measure two points under one name.
 
 
 code Gold, 1,023 chips: the mission's, so it is an argument chip rate F\_fwd x 31 / (221 x 96) table 4-1 carrier F\_fwd 2.2 to 2.8 GHz owner symbols 3,000 sym/s, asynchronous to the code owner capture the caller's rate, complex; 11 MSa/s by owner default, the rate the point is certified at Doppler within +/-1,500 Hz owner its rate R\_env, 11 Hz/s §1.8 floor Es/N0 4 dB owner frame 1,000 symbols, the first 275 code alone owner, §1.4
@@ -208,6 +210,58 @@ double dp_ccsds_415_cn0 (
 
 ```C++
 printf ("%.4f\n", dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB)); // 38.7712
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ccsds\_415\_point 
+
+_The point's numbers at carrier_ `fc` _, for a capture at_`sample_rate` _, in one record._
+```C++
+dp_ccsds_415_point_t dp_ccsds_415_point (
+    double fc,
+    double sample_rate
+) 
+```
+
+
+
+The constants are the ones named in this file; the chip rate, the samples a chip and the C/N0 are computed from them. `chip_rate` is the value [**dp\_ccsds\_415\_rx()**](ccsds__415_8h.md#function-dp_ccsds_415_rx) and [**dp\_ccsds\_415\_scene()**](ccsds__415_8h.md#function-dp_ccsds_415_scene) give at the same carrier.
+
+
+Nothing is refused and nothing is allocated: a carrier or a rate the point cannot build a receiver at gives the arithmetic's result, and [**dp\_ccsds\_415\_rx()**](ccsds__415_8h.md#function-dp_ccsds_415_rx) is what refuses it. The carrier may lie outside `carrier_lo_hz` to `carrier_hi_hz`.
+
+
+Its Python face is `doppler.ccsds.ccsds415_point()`, which returns a `Ccsds415Point` record ([**dp\_ccsds415\_point()**](ccsds__core_8h.md#function-dp_ccsds415_point) in `doppler/ccsds/ccsds_core.h`).
+
+
+
+
+**Parameters:**
+
+
+* `fc` The carrier, F\_fwd, Hz, &gt; 0. 
+* `sample_rate` The capture's rate, complex samples/s, &gt; 0; DP\_CCSDS\_415\_FS unless yours differs. 
+
+
+
+**Returns:**
+
+The point's numbers.
+
+
+
+```C++
+dp_ccsds_415_point_t p
+    = dp_ccsds_415_point (DP_CCSDS_415_FC_LO, DP_CCSDS_415_FS);
+printf ("%.6f %zu %.0f\n", p.chip_rate, p.code_len, p.symbol_rate);
+// 3214555.052790 1023 3000
 ```
  
 

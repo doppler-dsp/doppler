@@ -47,6 +47,27 @@ typedef struct
 dp_ccsds_415_scene_t dp_ccsds_415_scene (double fc, double spc,
                                        double start_hz, double sample_rate);
 
+typedef struct
+{
+  double carrier_freq_hz;     
+  double sample_rate;         
+  double chip_rate;           
+  double samples_per_chip;    
+  double symbol_rate;         
+  double doppler_uncertainty; 
+  double doppler_rate;        
+  double floor_esn0_db;       
+  double cn0_dbhz;            
+  double code_only_s;         
+  size_t code_len;            
+  size_t frame_sym;           
+  size_t code_only_sym;       
+  double carrier_lo_hz;       
+  double carrier_hi_hz;       
+} dp_ccsds_415_point_t;
+
+dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate);
+
 #define DP_CCSDS_415_RX_FC_MIN                                               \
   ((double)DP_CCSDS_415_SF * DP_CCSDS_415_SYM * (221.0 * 96.0) / 31.0)
 #define DP_CCSDS_415_RX_FC_MAX(sample_rate)                                  \

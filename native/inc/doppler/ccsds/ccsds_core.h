@@ -110,6 +110,22 @@ double dp_ccsds415_cn0(double esn0_db);
  */
 dp_ccsds_415_scene_t dp_ccsds415_scene(double fc, double spc, double start_hz, double sample_rate);
 
+/**
+ * @brief The CCSDS 415.1-B-1 point's numbers at carrier @p fc, for a capture
+ *        at @p sample_rate, as one record: its rates, its Doppler limits, its
+ *        sensitivity floor, its frame's layout and its band. An alias over
+ *        dp_ccsds_415_point(), which owns the arithmetic.
+ *
+ * @param fc           The carrier, F_fwd, Hz, > 0.
+ * @param sample_rate  The capture's rate, complex samples/s, > 0.
+ * @return The point's numbers, a dp_ccsds_415_point_t.
+ * @code
+ * dp_ccsds_415_point_t p = dp_ccsds415_point (2.8e9, 11e6);
+ * printf ("%zu of %zu\n", p.code_only_sym, p.frame_sym);   // 275 of 1000
+ * @endcode
+ */
+dp_ccsds_415_point_t dp_ccsds415_point(double fc, double sample_rate);
+
 #ifdef __cplusplus
 }
 #endif

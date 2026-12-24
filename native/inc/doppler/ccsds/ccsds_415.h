@@ -10,9 +10,9 @@
  * is chosen. The receiver's other arguments, in dp_ccsds_415_rx(), are
  * the receiver binding's defaults. The receiver's runs at
  * this point are docs/design/async-dsss-receiver-measurements.md; its
- * certification record holds at another point, 3.069 Mcps, and not at this
- * one (async-dsss-receiver.md §1, The specification, whose paragraph on
- * what the certification covers says so). A test, a
+ * certification record holds its limits at this point, in an 11 MSa/s
+ * capture (async-dsss-receiver.md §1, The specification, whose paragraph on
+ * what the certification covers lists them). A test, a
  * validator, a bench or an example that runs at the point reads these
  * names rather than restating them, so two programs cannot measure two
  * points under one name.
@@ -164,6 +164,77 @@ typedef struct
  */
 dp_ccsds_415_scene_t dp_ccsds_415_scene (double fc, double spc,
                                        double start_hz, double sample_rate);
+
+/**
+ * @brief The specification point at one carrier and capture rate: what a
+ *        program needs to build a signal at the point, or to size an object
+ *        for it. What dp_ccsds_415_point() returns.
+ *
+ * A field that is also an argument of dp_async_dsss_receiver_create() has
+ * that argument's name.
+ */
+typedef struct
+{
+  double carrier_freq_hz;     /**< The caller's carrier, F_fwd, Hz. */
+  double sample_rate;         /**< The caller's capture rate, samples/s. */
+  double chip_rate;           /**< Chips a second at that carrier:
+                                   dp_ccsds_415_chip_rate(). */
+  double samples_per_chip;    /**< sample_rate / chip_rate; not a whole
+                                   number in general. */
+  double symbol_rate;         /**< Data symbols a second:
+                                   DP_CCSDS_415_SYM. */
+  double doppler_uncertainty; /**< The Doppler uncertainty about best lock,
+                                   one side, Hz: DP_CCSDS_415_SPAN_HZ. */
+  double doppler_rate;        /**< The fastest the residual Doppler moves,
+                                   Hz/s: DP_CCSDS_415_R_ENV_HZ_S. */
+  double floor_esn0_db;       /**< The sensitivity floor, Es/N0 dB:
+                                   DP_CCSDS_415_FLOOR_ESN0_DB. */
+  double cn0_dbhz;            /**< The C/N0 the receiver is sized at, dB-Hz:
+                                   dp_ccsds_415_cn0() of floor_esn0_db, at
+                                   symbol_rate. */
+  double code_only_s;         /**< How long a frame's code-only opening
+                                   lasts, s: code_only_sym / symbol_rate. */
+  size_t code_len;            /**< Chips a code period: DP_CCSDS_415_SF. */
+  size_t frame_sym;           /**< Symbols a frame:
+                                   DP_CCSDS_415_FRAME_SYM. */
+  size_t code_only_sym;       /**< Of a frame's symbols, the ones of code
+                                   alone that open it:
+                                   DP_CCSDS_415_CODE_ONLY_SYM. */
+  double carrier_lo_hz;       /**< The band's low end, Hz:
+                                   DP_CCSDS_415_FC_LO. */
+  double carrier_hi_hz;       /**< The band's high end, Hz:
+                                   DP_CCSDS_415_FC_HI. */
+} dp_ccsds_415_point_t;
+
+/**
+ * @brief The point's numbers at carrier @p fc, for a capture at
+ *        @p sample_rate, in one record.
+ *
+ * The constants are the ones named in this file; the chip rate, the samples
+ * a chip and the C/N0 are computed from them. `chip_rate` is the value
+ * dp_ccsds_415_rx() and dp_ccsds_415_scene() give at the same carrier.
+ *
+ * Nothing is refused and nothing is allocated: a carrier or a rate the point
+ * cannot build a receiver at gives the arithmetic's result, and
+ * dp_ccsds_415_rx() is what refuses it. The carrier may lie outside
+ * `carrier_lo_hz` to `carrier_hi_hz`.
+ *
+ * Its Python face is `doppler.ccsds.ccsds415_point()`, which returns a
+ * `Ccsds415Point` record (dp_ccsds415_point() in `doppler/ccsds/ccsds_core.h`).
+ *
+ * @param fc           The carrier, F_fwd, Hz, > 0.
+ * @param sample_rate  The capture's rate, complex samples/s, > 0;
+ *                     DP_CCSDS_415_FS unless yours differs.
+ * @return The point's numbers.
+ *
+ * @code
+ * dp_ccsds_415_point_t p
+ *     = dp_ccsds_415_point (DP_CCSDS_415_FC_LO, DP_CCSDS_415_FS);
+ * printf ("%.6f %zu %.0f\n", p.chip_rate, p.code_len, p.symbol_rate);
+ * // 3214555.052790 1023 3000
+ * @endcode
+ */
+dp_ccsds_415_point_t dp_ccsds_415_point (double fc, double sample_rate);
 
 /** The lowest carrier the point builds a receiver at, Hz: where a symbol
  *  (1 / DP_CCSDS_415_SYM s) is one code period (DP_CCSDS_415_SF chips).

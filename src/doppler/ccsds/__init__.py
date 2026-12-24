@@ -6,13 +6,13 @@ So the rule for this module is narrow: a literal a mission copies out of the
 Blue Book belongs here; a transform does not.
 
 It also carries the CCSDS 415.1-B-1 specification point the async DSSS
-receiver is specified for: `ccsds415_chip_rate()` and `ccsds415_cn0()` are
-its numbers, computed in C (`doppler/ccsds/ccsds_415.h` holds the rest), and
+receiver is specified for: `ccsds415_point()` is its numbers at a carrier and
+a capture rate, as one record read from `doppler/ccsds/ccsds_415.h`, and
 `doppler.dsss.Ccsds415Receiver` is the receiver built there. The receiver's
 runs at this point are `docs/design/async-dsss-receiver-measurements.md`;
-its certification record holds at 3.069 Mcps, not at this point
-(`docs/design/async-dsss-receiver.md` §1, The specification, whose
-paragraph on what the certification covers says so).
+its certification record holds its limits at this point, in an 11 MSa/s
+capture (`docs/design/async-dsss-receiver.md` §1, The specification, whose
+paragraph on what the certification covers lists them).
 
 The marker is also the only thing in a CADU that can report a 180-degree
 carrier ambiguity. It is not randomised (131.0-B 10.4: "The ASM was not
@@ -51,10 +51,12 @@ if _sys.platform == "win32" and hasattr(_os, "add_dll_directory"):
 del _os, _sys
 
 from .ccsds import (  # noqa: E402
+    Ccsds415Point,
     Ccsds415Scene,
     asm_bits,
     ccsds415_chip_rate,
     ccsds415_cn0,
+    ccsds415_point,
     ccsds415_scene,
 )
 
@@ -64,4 +66,6 @@ __all__ = [
     "ccsds415_cn0",
     "Ccsds415Scene",
     "ccsds415_scene",
+    "Ccsds415Point",
+    "ccsds415_point",
 ]

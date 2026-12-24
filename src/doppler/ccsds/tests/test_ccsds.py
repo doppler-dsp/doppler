@@ -16,6 +16,7 @@ wrong way.
 from __future__ import annotations
 
 import numpy as np
+import pytest
 
 import doppler.ccsds as c
 
@@ -27,8 +28,8 @@ def test_all_is_exactly_the_published_surface() -> None:
     code, the randomiser, the inner code — are reached by describing a CADU
     through `doppler.wfm.FrameDesc`, and this module growing a second door
     to them is exactly what docs/design/frame-description.md rules out. The
-    415.1-B-1 point's chip rate, C/N0 and scene record are its numbers, not
-    a transform.
+    415.1-B-1 point's chip rate, C/N0, scene and point records are its
+    numbers, not a transform.
     """
     assert c.__all__ == [
         "asm_bits",
@@ -36,6 +37,8 @@ def test_all_is_exactly_the_published_surface() -> None:
         "ccsds415_cn0",
         "Ccsds415Scene",
         "ccsds415_scene",
+        "Ccsds415Point",
+        "ccsds415_point",
     ]
 
 
@@ -59,6 +62,47 @@ def test_ccsds415_scene_is_the_points_arithmetic() -> None:
         # The capture rate moves the ratio and nothing else.
         t = c.ccsds415_scene(fc, spc, start_hz, sample_rate=10e6)
         assert tuple(t) == (s.chip_rate, 10e6 / (spc * chip), *tuple(s)[2:])
+
+
+def test_ccsds415_point_is_the_points_numbers() -> None:
+    """Each field is the header's number, in its own place.
+
+    The constants are typed here, so a field returned in another's slot
+    fails, ``code_len`` and ``frame_sym`` (1,023 and 1,000) among them, and
+    so does a default that is not the header's.
+    """
+    names = [
+        "carrier_freq_hz",
+        "sample_rate",
+        "chip_rate",
+        "samples_per_chip",
+        "symbol_rate",
+        "doppler_uncertainty",
+        "doppler_rate",
+        "floor_esn0_db",
+        "cn0_dbhz",
+        "code_only_s",
+        "code_len",
+        "frame_sym",
+        "code_only_sym",
+        "carrier_lo_hz",
+        "carrier_hi_hz",
+    ]
+    for args, fc, fs in (
+        ((), 2.2e9, 11e6),
+        ((2.8e9,), 2.8e9, 11e6),
+        ((2.8e9, 10e6), 2.8e9, 10e6),
+    ):
+        p = c.ccsds415_point(*args)
+        assert isinstance(p, c.Ccsds415Point)
+        chip = c.ccsds415_scene(fc, 2.0, 0.0).chip_rate
+        want = (
+            *(fc, fs, chip, fs / chip, 3000.0, 1500.0, 11.0, 4.0),
+            *(c.ccsds415_cn0(4.0), 275 / 3000.0),
+            *(1023, 1000, 275, 2.2e9, 2.8e9),
+        )
+        assert tuple(p) == pytest.approx(want, rel=1e-15)
+        assert tuple(getattr(p, n) for n in names) == tuple(p)
 
 
 def test_asm_bits_is_the_marker() -> None:

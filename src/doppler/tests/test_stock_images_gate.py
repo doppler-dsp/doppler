@@ -618,13 +618,17 @@ _BASE_PROBE_LINE = (
 )
 
 
-def _base_buildx(probe: str = _BASE_PROBE_LINE, arg: str = '"$base_ref"'):
+def _base_buildx(
+    probe: str = _BASE_PROBE_LINE,
+    arg: str = '"$base_ref"',
+    file: str = "docker/ci.Dockerfile",
+) -> str:
     return (
         "jobs:\n  b:\n    steps:\n"
         "      - uses: docker/setup-buildx-action@v4\n"
         "      - name: Build\n        run: |\n"
         + probe
-        + "          docker buildx build --load -f docker/ci.Dockerfile \\\n"
+        + f"          docker buildx build --load -f {file} \\\n"
         f"            --build-arg BASE={arg} -t img .\n"
     )
 
@@ -697,3 +701,39 @@ def test_a_base_not_wholly_from_the_probe_is_refused(
     r = _run(tmp_path, _base_files(**over))
     assert r.returncode == 1, r.stdout
     assert "buildx container-driver build of docker/ci.Dockerfile" in r.stdout
+
+
+# ci-image.yml names the Dockerfile by a variable, one per base (#2803), so
+# every Dockerfile it could pick has to come through the probe.
+_VAR_WORKFLOW = {
+    ".github/workflows/ci-image.yml": _base_buildx(file='"$DOCKERFILE"')
+}
+
+
+def test_a_dockerfile_named_by_a_variable_is_covered_when_all_are(
+    tmp_path: Path,
+) -> None:
+    files = _base_files(**_VAR_WORKFLOW)
+    files["docker/dnf.Dockerfile"] = _BASE_DOCKERFILE
+    r = _run(tmp_path, files)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("case", ["one-is-not", "arg-not-probed", "none"])
+def test_a_dockerfile_named_by_a_variable_is_refused(
+    tmp_path: Path, case: str
+) -> None:
+    """One Dockerfile with a FROM of its own, a BASE that is not the probe's
+    answer, or no Dockerfile to judge: none of them is covered."""
+    files = _base_files(**_VAR_WORKFLOW)
+    if case == "one-is-not":
+        files["docker/dnf.Dockerfile"] = _BASE_DOCKERFILE + "FROM ${OTHER}\n"
+    elif case == "arg-not-probed":
+        files[".github/workflows/ci-image.yml"] = _base_buildx(
+            arg='"$other"', file='"$DOCKERFILE"'
+        )
+    else:
+        del files["docker/ci.Dockerfile"]
+    r = _run(tmp_path, files)
+    assert r.returncode == 1, r.stdout
+    assert "buildx container-driver build of $DOCKERFILE" in r.stdout

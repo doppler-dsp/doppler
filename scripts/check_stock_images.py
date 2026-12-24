@@ -67,7 +67,9 @@ with backoff; nothing else does. So, for a stock image:
   build-arg set from canonical's base probe, ``v=$(make -s ci-image-base
   REF=...)``, while the Makefile points that probe at STOCK_REGISTRY and
   STOCK_MIRROR (``CI_IMAGE_BASE_REGISTRY``/``CI_IMAGE_BASE_MIRROR``): the
-  CI-image rebuild (doppler#1982, just-buildit.github.io#139). Every other
+  CI-image rebuild (doppler#1982, just-buildit.github.io#139). When that
+  build names its Dockerfile by a variable (canonical picks one per base,
+  doppler#2803), every ``docker/*.Dockerfile`` must qualify. Every other
   one is named in scripts/.stock-pull-exempt,
   which may only shrink: an unlisted one fails, so does a listed one that
   is gone, and so does a listed one the list at the merge base with
@@ -735,6 +737,23 @@ def _base_probed(
     return froms > 0
 
 
+def _build_files(root: Path, dockerfile: str) -> list[str]:
+    """The Dockerfiles a build's ``-f`` can name: itself, or, when it is a
+    variable, every ``docker/*.Dockerfile``.
+
+    ci-image.yml picks one per base from that directory
+    (``scripts/ci-image.py``'s ``dockerfile_for``), and nothing here can tell
+    which, so a build is as safe as the worst of them. No match is an empty
+    list, which the caller must not read as covered.
+    """
+    if not _PURE_VAR.match(dockerfile):
+        return [dockerfile]
+    return sorted(
+        f.relative_to(root).as_posix()
+        for f in (root / "docker").glob("*.Dockerfile")
+    )
+
+
 def _exemption_keys(text: str) -> dict[str, int]:
     """``{site key: line}`` from the text of the exemption list: the one
     reader, for the list as it is and as the merge base had it."""
@@ -846,7 +865,11 @@ def offenders(
                         fm.group(1).strip("'\"") if fm else "Dockerfile"
                     )
                     if container:
-                        if _base_probed(root, dockerfile, toks, scope, mk):
+                        named = _build_files(root, dockerfile)
+                        if named and all(
+                            _base_probed(root, f, toks, scope, mk)
+                            for f in named
+                        ):
                             seen += 1
                             continue
                         key = _site_key(

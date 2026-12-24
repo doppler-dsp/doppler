@@ -33,7 +33,9 @@ search -- in section 2.4, `data/loss_sweep.txt` -- the loss by stage at 5 and 8
 dB -- in section 2.7, and `data/pullin_windows.txt` -- the errors in the
 demodulator's timing pull-in after each hand-over -- in section 2.8, and
 `data/speed_*.json` -- the C benchmark's times, which `make bench-levels`
-records and no sweep refreshes -- in section 2.9. The loss
+records and no sweep refreshes -- in section 2.9. `data/hold.txt` -- one-second
+dropouts at the 4 dB floor -- is section 2.11's, and `make
+validate-async-receiver-hold` alone refreshes it. The loss
 harness asserts its own gates in ctest (`--check`); this report renders its
 sweep and asserts nothing on it. The findings and the executive summary quote
 them, computed from those files, never typed. `make
@@ -138,6 +140,27 @@ HITS_DWELLS = 2_000
 #: The cells that inform and do not decide: weaker, or seeds given by hand.
 HITS_CHAR_DWELLS = 200
 NOISE_PROVENANCE = DATA / "noise_search_provenance.txt"
+#: Section 2.11's run: one-second dropouts at the 4 dB floor, and the
+#: machine and commit they ran on.
+HOLD = DATA / "hold.txt"
+HOLD_PROVENANCE = DATA / "hold_provenance.txt"
+HOLD_DRAWS = 100
+#: The scenes, a cut this long after the hand-over each: plain, the point's
+#: ramp (11 Hz/s) and the most the chip rate may be off the carrier's ratio
+#: (415.1-B-1 table 4-2, 0.01 chips/s), either sign.
+HOLD_AFTER_S = 5.0
+HOLD_SCENES = [
+    [],
+    ["--ramp", "11"],
+    ["--ramp", "-11"],
+    ["--chip-off", "0.01"],
+    ["--chip-off", "-0.01"],
+]
+#: The harness's `hold` column: what the code loop held.
+HOLD_AID, HOLD_NOW, HOLD_SETTLED = 0, 1, 2
+#: The share of dropouts that come back, at least, a carrier at 95%
+#: confidence: the header's claim, over the 500 draws a carrier.
+HOLD_BACK = 0.99
 #: Section 2.8's run, one per carrier: 16 static draws of 3 s at 10 dB, the
 #: symbol errors in each 25-symbol window from the hand-over.
 PULLIN_ARGS = [
@@ -746,6 +769,94 @@ def section_hits(rows: Rows) -> None:
     R.table(
         ["seeds", "Es/N0", "dwells", "right", "wrong", "refused"],
         out,
+    )
+    R.md()
+
+
+def _hold_pick(rows: Rows, hold: int, after: float, fc: str) -> Rows:
+    """The settled draws of one rule, cut and carrier."""
+    return [
+        r
+        for r in rows
+        if int(r["hold"]) == hold
+        and float(r["after_s"]) == after
+        and f"{float(r['fc_ghz']):.1f}" == fc
+        and int(r["settled"])
+    ]
+
+
+def _hold_back(rows: Rows) -> int:
+    """How many came back: tracking, both flags up, on the emitter."""
+    return sum(int(r["outcome"]) == 0 for r in rows)
+
+
+def section_hold(rows: Rows) -> None:
+    """Section 2.11: a one-second dropout, and what the code loop holds."""
+    R.md("### 2.11 A signal that drops out for a second (`data/hold.txt`)")
+    R.md()
+    R.md(
+        "The receiver tracks at 4 dB Es/N0, the lowest it is designed for, "
+        "and the signal is cut for 1 s with the noise on "
+        "(`validate_async_dsss_receiver_lock --longdrop`). It is back when, "
+        "1 s after the return, the receiver still tracks with both lock "
+        "flags up and its code within half a chip of the emitter's. Cut "
+        f"{HOLD_AFTER_S:.0f} s after the hand-over, the draws are split "
+        "evenly over five scenes: plain, a carrier ramp of 11 Hz/s and a "
+        "chip rate 0.01 chips/s off the carrier's ratio, either sign. The "
+        "receiver holds the carrier's aid and no rate of the code loop's "
+        "own (#4086). The other rows are controls, the same draws with the "
+        "loop's rate held instead: the rate it had settled on, and the last "
+        "one it had with both flags up, which is what the receiver did "
+        "before #4055. The interval is Wilson's, 95%. Run on "
+        + HOLD_PROVENANCE.read_text(encoding="utf-8").strip()
+        + "."
+    )
+    R.md()
+    names = {
+        HOLD_AID: "the aid alone, as shipped",
+        HOLD_SETTLED: "control: the settled rate too",
+        HOLD_NOW: "control: the last rate too",
+    }
+    table = []
+    for after in sorted({float(r["after_s"]) for r in rows}):
+        for hold in (HOLD_AID, HOLD_SETTLED, HOLD_NOW):
+            for fc in ("2.2", "2.8"):
+                got = _hold_pick(rows, hold, after, fc)
+                if not got:
+                    continue
+                k = _hold_back(got)
+                lo, hi = wilson(k, len(got))
+                drift = [float(r["drift_chip"]) for r in got]
+                rms = math.sqrt(sum(d * d for d in drift) / len(drift))
+                table.append(
+                    [
+                        f"{fc} GHz",
+                        f"{after:g} s",
+                        names[hold],
+                        f"{k} of {len(got)}",
+                        f"{lo:.1%} to {hi:.1%}",
+                        f"{rms:.3f}",
+                        f"{max(abs(d) for d in drift):.2f}",
+                    ]
+                )
+    R.table(
+        [
+            "carrier",
+            "cut after",
+            "the code loop holds",
+            "back",
+            "interval",
+            "code drift, chips rms",
+            "worst",
+        ],
+        table,
+    )
+    R.md(
+        "Not covered: a dropout longer than 1 s, a signal below the design "
+        "C/N0, and a receiver with no carrier frequency to aid it, which "
+        "holds the settled rate because nothing else knows its clock. A "
+        "second dropout soon after a return is the C test's "
+        "(`_test_a_hold_keeps_a_settled_rate`, row `second`)."
     )
     R.md()
 
@@ -1659,6 +1770,7 @@ def limits(
     rates: Rows,
     hits: Rows,
     search: Rows,
+    hold: Rows,
 ) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
@@ -1787,6 +1899,25 @@ def limits(
             f"{float(r['pullin_hz']):.0f} Hz, and none fails to settle",
         )
 
+    # The header's claim on a one-second dropout, from the committed run; and
+    # the case it rejects, the same draws with the loop's settled rate held.
+    for fc in ("2.2", "2.8"):
+        got = _hold_pick(hold, HOLD_AID, HOLD_AFTER_S, fc)
+        k = _hold_back(got)
+        R.limit(
+            len(got) >= HOLD_DRAWS * len(HOLD_SCENES) * 0.95
+            and wilson(k, len(got))[0] >= HOLD_BACK,
+            f"[{fc} GHz 4 dB] {k} of {len(got)} one-second dropouts come "
+            f"back, at least {HOLD_BACK:.0%} at 95% confidence",
+        )
+    ctl = _hold_pick(hold, HOLD_SETTLED, HOLD_AFTER_S, "2.8")
+    k = _hold_back(ctl)
+    R.limit(
+        wilson(k, len(ctl))[1] < HOLD_BACK,
+        f"[2.8 GHz 4 dB] and the limit rejects a held loop rate: {k} of "
+        f"{len(ctl)} (#4086)",
+    )
+
     # all() of `<=`, never a max(): a NaN compares false and fails, where
     # max() could step over it. The errors: a short sweep is no record.
     top = max(ber, key=lambda r: float(r["loss_hi_db"]))
@@ -1874,8 +2005,10 @@ def build(write: bool = True) -> Report:
     section_speed()
     hits = _noise_data(HITS, "hits", "hits")
     section_hits(hits)
+    hold = _noise_data(HOLD, "longdrop", "hold")
+    section_hold(hold)
     review(sw, bsw)
-    limits(d, bsw["ber"], noise, signal, nr, hits, ns)
+    limits(d, bsw["ber"], noise, signal, nr, hits, ns, hold)
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
         "\n- Raw run: `data/dropout.csv`, `data/ramp.csv`, "
@@ -1893,6 +2026,7 @@ def build(write: bool = True) -> Report:
         "Gardner timing detector, before DTTL); "
         "`data/pullin_windows.txt` -- the pull-in harness's `--windows 25` "
         "on the bank as built; "
+        "`data/hold.txt` -- the lock harness's `--longdrop`; "
         "`data/speed_*.json` -- `make bench-levels`' records of the C "
         "benchmark; "
         "`data/noise_search.txt`, `data/noise_rates.txt` and "
@@ -1981,6 +2115,39 @@ def _sweep_hits(dwells: int) -> None:
     )
 
 
+def _sweep_hold() -> None:
+    """Section 2.11's dropouts into data/, a process a shard."""
+    late = f"{HOLD_AFTER_S:g}"
+    runs = [
+        (late, scene, ctl)
+        for ctl in ([], ["--hold-loop", "settled"])
+        for scene in HOLD_SCENES
+    ] + [("0.3", [], ctl) for ctl in ([], ["--hold-loop", "now"])]
+    n = 10
+    common = ["--longdrop", "--emit", "--esn0", "4", "--drop", "1"]
+    common += ["--trials", str(HOLD_DRAWS)]
+    jobs = [
+        [*common, "--after", after, *scene, *ctl, "--shard", f"{i}/{n}"]
+        for after, scene, ctl in runs
+        for i in range(n)
+    ]
+    with ThreadPoolExecutor(os.cpu_count() or 1) as pool:
+        outs = [t.splitlines() for t in pool.map(_run, jobs)]
+    # One block, each run's draws in order whatever the shards.
+    head = outs[0][:2]
+    seed = head[1].split(",").index("seed")
+    body = [
+        line
+        for at in range(0, len(outs), n)
+        for line in sorted(
+            (x for o in outs[at : at + n] for x in o[2:] if x),
+            key=lambda x: (x.split(",")[0], int(x.split(",")[seed])),
+        )
+    ]
+    HOLD.write_text("\n".join(head + body) + "\n", encoding="utf-8")
+    HOLD_PROVENANCE.write_text(run_stamp(ROOT) + "\n", encoding="utf-8")
+
+
 def _sweep_ber() -> None:
     """The error-rate sweep into data/: one process a point, and the pool's.
 
@@ -2055,6 +2222,9 @@ def _run_sweeps() -> None:
 
 
 if __name__ == "__main__":
+    if "--sweep-hold" in sys.argv:
+        sys.argv.remove("--sweep-hold")
+        _sweep_hold()
     if "--sweep-noise" in sys.argv:
         sys.argv.remove("--sweep-noise")
         _sweep_noise()

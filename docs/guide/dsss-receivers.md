@@ -326,22 +326,19 @@ release rule lets go of it.
 
 **A short fade does not lose the signal.** While both lock flags are down the
 receiver keeps its place in the code and picks the signal up when it returns.
-In the release check at 45 dB-Hz, all 30 fades of 1 s came back at 10 dB deep
-and all 30 at 20 dB, though each began soon after the lock. There is nothing to call,
-but two things decide how long a fade it can ride out:
+`Ccsds415Receiver` got all of 1,000 one-second dropouts back at the lowest
+C/N0 it is designed for, 4 dB Es/N0. There is nothing to call, but two things
+decide whether a fade is ridden out:
 
-- **How soon after the lock it starts.** For the first second or two the
-    receiver is still learning the signal's exact code rate: about 0.7 s in
-    that check, 1.3 s at 2.8 GHz and 2.0 s at 2.2 GHz for `Ccsds415Receiver`
-    at its design C/N0. A fade in that time is ridden out on the rate worked
-    out from the carrier's Doppler, so pass `carrier_freq_hz`. Without it the
-    receiver assumes no code Doppler until it has learned better, and a fast
-    signal can be lost in an early fade.
+- **Pass `carrier_freq_hz`.** The receiver then works the code rate out from
+    the carrier's Doppler, and it does not matter how soon after the lock the
+    fade starts. `Ccsds415Receiver` always has it. Without it the receiver has
+    to learn the code rate, which takes a second or two after each lock, and a
+    fast signal that fades in that time can be lost.
 - **How long it lasts, and how weak the signal is.** Fades of 1 s are what
-    was measured. The place in the code gets less certain with every second,
-    soonest near the lowest C/N0 you designed for: at 2.8 GHz and 4 dB Es/N0,
-    52 to 58 of each 60 came back. Longer fades were
-    not measured.
+    was measured. The place in the code gets less certain with every second.
+    Longer fades, and signals below the C/N0 you designed for, were not
+    measured.
 
 A signal that returns too far off stays unlocked. Set `lost_confirm_s` to the
 longest fade you want to wait for: the receiver then lets go and, with

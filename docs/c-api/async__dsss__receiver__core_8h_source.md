@@ -103,8 +103,10 @@ extern "C"
    * once because create() checks the very arguments each build site passes
    * (dp_dll_params_ok(), doppler#2103). */
 #define ASYNC_DSSS_RX_DLL_ZETA 0.707
-  /* When the code loop's integrator is a rate worth holding
-   * (doppler#4055; design page section 10): once what a step of HOLD_STEP
+  /* When the code loop's integrator is a rate worth holding, for a
+   * receiver with no carrier aid; with the aid it never is, and the hold is
+   * the aid alone (doppler#4055, doppler#4086; design page section 10):
+   * once what a step of HOLD_STEP
    * chips still leaves in it walks the code off by at most HOLD_DRIFT chips
    * over a dropout of HOLD_S. The step is the largest the discriminator can
    * pull in, at its spacing. The drift is half of that reach, so that a
@@ -114,13 +116,12 @@ extern "C"
    * drift grows with the dropout. What the settling leaves is at most
    * HOLD_DRIFT / HOLD_S = 0.125 chip a second, the whole reach in 4 s. The
    * loop's own noise adds to it, and near the design floor is the larger
-   * part: 0.19 to 0.25 chip rms over 1 s at 2.8 GHz and 4 dB Es/N0
+   * part: 0.24 to 0.27 chip rms over 1 s at 2.8 GHz and 4 dB Es/N0
    * (measurements page, 12.34). A signal that returns with the code further
    * off than the reach may not be pulled in; the flags then stay down and
    * the release rule decides. A loop cut before it has settled coasts at the
-   * rate it was seeded with, whatever the dropout's length: the carrier
-   * aid's, or the nominal rate with no aid, and then the signal's code
-   * Doppler walks it off. */
+   * nominal rate it was seeded with, and the signal's code Doppler walks it
+   * off. */
 #define ASYNC_DSSS_RX_HOLD_STEP ASYNC_DSSS_RX_DLL_SPACING
 #define ASYNC_DSSS_RX_HOLD_DRIFT (0.5 * ASYNC_DSSS_RX_DLL_SPACING)
 #define ASYNC_DSSS_RX_HOLD_S 2.0

@@ -331,6 +331,19 @@ packages = [
     "compiler-rt",
 ]
 
+# The package smoke's AlmaLinux 8 image (Makefile, CI_IMAGE_BASE_GROUPS): the
+# toolchain a consumer of our rpms builds with, and nothing more. The list is
+# tests/install/linux-package-smoke.sh's rpm `toolchain`; that leg runs with no
+# network, so a name missing here fails there.
+[pkg-smoke.dnf]
+packages = [
+    "gcc",
+    "gcc-c++",
+    "cmake",
+    "make",
+    "pkgconf-pkg-config",
+]
+
 [packager.dnf]
 packages = [
     "rpm-build",

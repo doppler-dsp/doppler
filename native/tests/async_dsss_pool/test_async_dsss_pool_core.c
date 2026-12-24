@@ -2239,8 +2239,10 @@ _g415_scene_seeded (const uint8_t *code, uint32_t seed, double cn0, int k,
   /* A on the air at the 415.1 point (dp_air_test.h): the shipped synth,
      the front end's fixed-ratio converter, a Doppler channel 700 Hz off,
      and the shipped noise at A's own C/N0. */
-  dp_air_emitter_t e
-      = dp_s415_emitter (code, G415_FC, f0, 0.0, cn0, 0.0, 100u + seed);
+  /* on the edge: fixed scenes of the ghost rule. The rule over drawn starts
+     is validate_async_dsss_pool_ghosts's. */
+  dp_air_emitter_t e = dp_s415_emitter (code, G415_FC, f0, 0.0, cn0,
+                                        DP_S415_START_ON_EDGE, 100u + seed);
   /* Each push completes the pool's current group (group minus its carry),
      so the controller runs at the end of every push and a release is seen
      before any later period records into the rings: hist_clear is the only

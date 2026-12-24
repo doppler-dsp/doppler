@@ -100,8 +100,11 @@ static dp_air_emitter_t
 emitter (const uint8_t *code, double fc, double f0, double rate, double cn0,
          size_t frame_off, uint32_t seed)
 {
-  dp_air_emitter_t e = dp_s415_emitter (code, fc, f0, rate, cn0, 0.0, seed);
-  e.frame_off        = frame_off;
+  /* on the edge: these tests place the truth's own edges, and set the lag
+     themselves where they move it */
+  dp_air_emitter_t e
+      = dp_s415_emitter (code, fc, f0, rate, cn0, DP_S415_START_ON_EDGE, seed);
+  e.frame_off = frame_off;
   return e;
 }
 

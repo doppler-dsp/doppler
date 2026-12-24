@@ -4,7 +4,8 @@
  *
  * One trial per call: --fc GHZ --esn0 DB --seed S [--secs 5] [--t0 1.333]
  * [--noiseless] [--slip K] [--no-acq] [--gap-kick D [--kick-periods N]]
- * [--no-reference] [--tau-trace FILE] [--tlm-trace FILE]. Prints the
+ * [--no-reference] [--start-on-edge] [--tau-trace FILE] [--tlm-trace FILE].
+ * Prints the
  * per-frame record as CSV on stdout (a provenance comment line first) and
  * its summary on stderr: the frames delivered, the recovery verdict and the
  * gap drift. Gates: --assert-clean, --assert-lost N,
@@ -13,8 +14,11 @@
  *
  * The channel draw comes from the seed ALONE, so trial k has the same draw at
  * every SNR (plan §1, §2): f0 uniform +/-DP_CCSDS_415_SPAN_HZ, rate magnitude
- * uniform [0, DP_CCSDS_415_R_ENV_HZ_S] with a random sign, and the first
- * symbol uniform over the first period. The noise seed is 8807 + seed at
+ * uniform [0, DP_CCSDS_415_R_ENV_HZ_S] with a random sign, the first symbol
+ * uniform over the first period, and the start uniform over a symbol
+ * (dp_s415_start_s()). --start-on-edge opens the signal on a symbol edge at
+ * sample 0 instead, for a pin on one seed's own case, chosen before the start
+ * was drawn (doppler#4047). The noise seed is 8807 + seed at
  * every SNR, so the noise is one realisation scaled to each SNR (common
  * random numbers).
  *
@@ -555,8 +559,11 @@ main (int argc, char **argv)
         pd.bits[n] = 0;
 
   const double     cn0 = dp_ccsds_415_cn0 (esn0);
-  dp_air_emitter_t e
-      = dp_s415_emitter (code, fc, f0, rate, cn0, 0.0, 100u + seed);
+  dp_air_emitter_t e   = dp_s415_emitter (
+      code, fc, f0, rate, cn0,
+      has_flag (argc, argv, "--start-on-edge") ? DP_S415_START_ON_EDGE
+                                               : DP_S415_START_DRAWN,
+      100u + seed);
   /* The period carries its own gap as zero bits, which render as the code
      alone: the fixed window is off. */
   e.code_only_sym = 0;
@@ -777,16 +784,17 @@ main (int argc, char **argv)
   printf ("# harness=%s build=%s host=%s argv=\"", h_sha, b_sha, host);
   for (int i = 0; i < argc; i++)
     printf ("%s%s", i ? " " : "", argv[i]);
-  printf ("\" fc_ghz=%.1f esn0_db=%.1f seed=%u "
-          "f0_hz=%.3f rate_hz_s=%.4f frame_off=%zu noise_seed=%u "
-          "noiseless=%d slip=%ld t0_s=%.6f secs=%.1f drift_chips=%.3f "
-          "lag_lock=%ld has_lag=%d t_sync_s=%.4f first_n=%zu "
-          "gap_kick_syms=%.4f kick_periods=%zu frame=builder n_periods=%zu "
-          "no_acq=%d t_decl_s=%.4f agree_lock=%.0f\n",
-          fc / 1e9, esn0, seed, f0, rate, frame_off, 8807u + seed, noiseless,
-          slip, t0, secs, drift_chips, L, has_L, t_sync, first_n, kick_syms,
-          kick_periods, pd.n_periods, has_flag (argc, argv, "--no-acq"),
-          t_decl, agree_lock);
+  printf (
+      "\" fc_ghz=%.1f esn0_db=%.1f seed=%u "
+      "f0_hz=%.3f rate_hz_s=%.4f frame_off=%zu start_us=%.3f noise_seed=%u "
+      "noiseless=%d slip=%ld t0_s=%.6f secs=%.1f drift_chips=%.3f "
+      "lag_lock=%ld has_lag=%d t_sync_s=%.4f first_n=%zu "
+      "gap_kick_syms=%.4f kick_periods=%zu frame=builder n_periods=%zu "
+      "no_acq=%d t_decl_s=%.4f agree_lock=%.0f\n",
+      fc / 1e9, esn0, seed, f0, rate, frame_off, 1e6 * e.lag_s, 8807u + seed,
+      noiseless, slip, t0, secs, drift_chips, L, has_L, t_sync, first_n,
+      kick_syms, kick_periods, pd.n_periods, has_flag (argc, argv, "--no-acq"),
+      t_decl, agree_lock);
   printf ("frame,t_start_s,scored,reason,n_payload_bits,n_errors,"
           "n_err_complement,longest_error_run,floor_n_mapped_pb,"
           "sync_flag_frac,"

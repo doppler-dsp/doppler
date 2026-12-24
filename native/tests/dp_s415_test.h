@@ -15,7 +15,7 @@
  *     in one order;
  *   - DP_S415_SCORE_S, the error rate's scored stretch;
  *   - dp_s415_emitter(), the scene of dp_air_test.h, which owns the front
- *     end's model;
+ *     end's model, and where in a symbol its signal starts;
  *   - dp_s415_rx() and dp_s415_pool(), short spellings of the views.
  *
  * Every number is a row of docs/design/async-dsss-receiver.md §1's table,
@@ -509,9 +509,82 @@ dp_s415_pool (const uint8_t *code, double fc, size_t n, double lost_s,
   return dp_s415_pool_refine (code, fc, n, lost_s, threads, true);
 }
 
+/** What is drawn, each its own field id into dp_wfm_draw_range(): the parts
+ *  of dp_s415_draw() up to DP_S415_DRAW_N_PARTS, then the start of a plain
+ *  dp_s415_emitter(), which is no part of that draw (its lead-in is). */
+enum
+{
+  DP_S415_DRAW_NOISE,     /* the scene's noise seed                  */
+  DP_S415_DRAW_DATA,      /* each data bit                           */
+  DP_S415_DRAW_LENGTHS,   /* each period's data octets               */
+  DP_S415_DRAW_PASS,      /* the pass, a row at the carrier          */
+  DP_S415_DRAW_T,         /* its pass time at stream sample 0        */
+  DP_S415_DRAW_TAU,       /* the prediction age                      */
+  DP_S415_DRAW_LEAD,      /* the lead-in                             */
+  DP_S415_DRAW_FIRST_SYM, /* the first symbol in the first period    */
+  DP_S415_DRAW_N_PARTS,
+  DP_S415_DRAW_START = DP_S415_DRAW_N_PARTS /* dp_s415_start_s()      */
+};
+
+/* ── Where a signal starts (doppler#4047) ────────────────────────────────────
+ * A caller's signal arrives anywhere in a symbol. Every harness here used to
+ * open it on a symbol edge at receive sample 0, so the receiver's fixed dwells
+ * always met the data transitions at the same places, and a good hit refused
+ * for a transition inside the refine's first code period was never seen
+ * (doppler#4044). So the start is drawn, here and nowhere else.
+ *
+ * Two draws move two different things, and a harness wants both:
+ *
+ *   - the start (this one, under a symbol of silence) moves where in a symbol
+ *     a given receive sample lies;
+ *   - the first symbol of the frame (`frame_off`, the caller's) moves where
+ *     in a code period the symbol edges fall. That place is
+ *     ceil (n x chips a symbol) mod 1,023 for symbol number n: the start
+ *     cannot change it.
+ *
+ * At 2.8 GHz a symbol is close to 4/3 of a code period, so the edges of one
+ * 1,000-symbol frame miss two twentieths of the code period (every twentieth
+ * is met at 2.2 GHz). test_dp_s415_draw.c computes the set each carrier can
+ * reach and holds the draw to it.
+ *
+ * The scene rounds the start to a whole sample of its generator: 1/spc chip,
+ * a quarter at DP_AIR_SPC. */
+
+/** The start is drawn from the emitter's seed: dp_s415_start_s(). */
+#define DP_S415_START_DRAWN (-1e6)
+/** The signal starts on a symbol edge at receive sample 0. A caller that
+ *  passes this says why. */
+#define DP_S415_START_ON_EDGE (-2e6)
+
+/** The start drawn for @p seed, s: uniform on [0, one symbol). A scene that
+ *  holds emitters at set spacings draws one and adds its lags to it. */
+static inline double
+dp_s415_start_s (uint32_t seed)
+{
+  return dp_wfm_draw_range (seed, 0u, 0, 0u, 0u, DP_S415_DRAW_START, 0.0,
+                            1.0 / DP_CCSDS_415_SYM);
+}
+
+/** The silence @p lag_s asks for, s: DP_S415_START_DRAWN is the seed's start,
+ *  DP_S415_START_ON_EDGE is 0, a lag above 0 is itself. Anything else is NAN,
+ *  which dp_air_init() refuses: a bare 0 (an edge start must be named), a NAN,
+ *  and a sum with a named value in it, which is negative and equals neither
+ *  (they are far below any lag, and a double there still resolves 1 ns). */
+static inline double
+dp_s415_lag_s (double lag_s, uint32_t seed)
+{
+  if (lag_s == DP_S415_START_DRAWN)
+    return dp_s415_start_s (seed);
+  if (lag_s == DP_S415_START_ON_EDGE)
+    return 0.0;
+  return lag_s > 0.0 ? lag_s : NAN;
+}
+
 /** An emitter on the air at the point: carrier @p fc, offset @p f0 Hz at
  *  receive time 0, ramping @p rate Hz/s, at @p cn0, its frames as the point
- *  sets them, its first chip @p lag_s after time 0, its data PRBS @p seed.
+ *  sets them, its data PRBS @p seed. @p lag_s is where it starts:
+ *  DP_S415_START_DRAWN, DP_S415_START_ON_EDGE, or the silence before its
+ *  first chip, s, above 0 (dp_s415_lag_s()).
  *  The fields the point does not set (frame_off, bits, spc) stay 0: the
  *  frame starts at its first symbol, the data is the PRBS, and the scene
  *  renders at DP_AIR_SPC. */
@@ -530,7 +603,7 @@ dp_s415_emitter (const uint8_t *code, double fc, double f0, double rate,
   e.cn0_dbhz         = cn0;
   e.code_only_sym    = DP_CCSDS_415_CODE_ONLY_SYM;
   e.frame_sym        = DP_CCSDS_415_FRAME_SYM;
-  e.lag_s            = lag_s;
+  e.lag_s            = dp_s415_lag_s (lag_s, seed);
   e.seed             = seed;
   return e;
 }
@@ -647,20 +720,6 @@ dp_s415_rx_is_the_table (const dp_async_dsss_receiver_state_t *v,
  * Every part is its own stateless stream, dp_wfm_draw_range() keyed by the
  * part's id (DP_S415_DRAW_*) and an index within it, so a change to one part's
  * seed leaves every other part byte for byte (dp_s415_draw_seeded()). */
-
-/** The draw's parts, each its own field id into dp_wfm_draw_range(). */
-enum
-{
-  DP_S415_DRAW_NOISE,     /* the scene's noise seed                  */
-  DP_S415_DRAW_DATA,      /* each data bit                           */
-  DP_S415_DRAW_LENGTHS,   /* each period's data octets               */
-  DP_S415_DRAW_PASS,      /* the pass, a row at the carrier          */
-  DP_S415_DRAW_T,         /* its pass time at stream sample 0        */
-  DP_S415_DRAW_TAU,       /* the prediction age                      */
-  DP_S415_DRAW_LEAD,      /* the lead-in                             */
-  DP_S415_DRAW_FIRST_SYM, /* the first symbol in the first period    */
-  DP_S415_DRAW_N_PARTS
-};
 
 /** The lead-in's range, s: from the search running on noise first, over
  *  about 11 of its coherent-dwell periods (45.8 ms at 2.2 GHz, 45.0 ms at
@@ -978,9 +1037,12 @@ dp_s415_draw_seeded (dp_s415_draw_t *d, const uint8_t *code, int carrier,
   d->noise_seed = (uint32_t)floor (
       dp_s415_draw_u (seed, DP_S415_DRAW_NOISE, 0, 0.0, 4294967296.0));
 
-  /* the emitter: the point's, then filled */
-  d->em = dp_s415_emitter (code, d->fc, 0.0, 0.0, dp_ccsds_415_cn0 (esn0_db),
-                           d->lead_s, seed[DP_S415_DRAW_DATA]);
+  /* the emitter: the point's, then filled. A lead-in fixed at 0 is the
+     arrival-at-0 control, an edge start on purpose */
+  d->em
+      = dp_s415_emitter (code, d->fc, 0.0, 0.0, dp_ccsds_415_cn0 (esn0_db),
+                         d->lead_s == 0.0 ? DP_S415_START_ON_EDGE : d->lead_s,
+                         seed[DP_S415_DRAW_DATA]);
   d->em.code_only_sym = 0;
   d->em.frame_sym     = 0;
   d->em.frame_off     = d->frame_off;

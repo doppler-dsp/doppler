@@ -20,7 +20,8 @@ foreach(v BIN WORK)
 endforeach()
 file(MAKE_DIRECTORY "${WORK}")
 
-set(trial --fc 2.8 --esn0 10 --seed 980043 --secs 2)
+# --start-on-edge: that lock time is this seed's with the start on an edge.
+set(trial --fc 2.8 --esn0 10 --seed 980043 --secs 2 --start-on-edge)
 
 execute_process(
   COMMAND "${BIN}" ${trial} --tau-trace "${WORK}/off.trace"

@@ -3041,9 +3041,11 @@ _test_sequential_handover_on_a_ramp (void)
 {
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
-  const double     fc = DP_CCSDS_415_FC_HI, chip = dp_ccsds_415_chip_rate (fc);
-  const double     rate = dp_s415_r_env (), cn0 = 50.0;
-  dp_air_emitter_t e = dp_s415_emitter (code, fc, -400.0, rate, cn0, 0.0, 41u);
+  const double fc = DP_CCSDS_415_FC_HI, chip = dp_ccsds_415_chip_rate (fc);
+  const double rate = dp_s415_r_env (), cn0 = 50.0;
+  /* on the edge: one scene, seeded at the truth, so no search meets it */
+  dp_air_emitter_t e    = dp_s415_emitter (code, fc, -400.0, rate, cn0,
+                                           DP_S415_START_ON_EDGE, 41u);
   const size_t     push = 4096;
   dp_air_t         air;
   DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0, 4242u, push));
@@ -7685,9 +7687,11 @@ _test_fallback_is_chunk_invariant (void)
 {
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
-  const double     fc = DP_CCSDS_415_FC_HI, chip = dp_ccsds_415_chip_rate (fc);
-  const double     rate = dp_s415_r_env (), cn0 = 50.0;
-  dp_air_emitter_t e = dp_s415_emitter (code, fc, -400.0, rate, cn0, 0.0, 41u);
+  const double fc = DP_CCSDS_415_FC_HI, chip = dp_ccsds_415_chip_rate (fc);
+  const double rate = dp_s415_r_env (), cn0 = 50.0;
+  /* on the edge: one scene, seeded at the truth, so no search meets it */
+  dp_air_emitter_t e    = dp_s415_emitter (code, fc, -400.0, rate, cn0,
+                                           DP_S415_START_ON_EDGE, 41u);
   const size_t     push = 4096, n = 260 * push;
   dp_air_t         air;
   DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0, 4242u, push));
@@ -7805,7 +7809,7 @@ _false_seed_then_user (double lag_s)
           "%.1f s found and tracked at %.3f s (ho_src %d, %+.2f Hz), both "
           "locks at "
           "%.3f s\n",
-          t_decided, lag_s, t_track, src, err, t_lock);
+          t_decided, e.lag_s, t_track, src, err, t_lock);
   DP_CHECK (src == ASYNC_DSSS_RX_HO_FINE);
   /* the carrier loop's no-slip edge at 2.2 GHz (the design page's) */
   DP_CHECK (fabs (err) < 11.9);
@@ -7821,7 +7825,8 @@ static int
 _test_a_false_seed_leaves_the_receiver_free (void)
 {
   DP_CHECK (_false_seed_then_user (0.3) == 0);
-  DP_CHECK (_false_seed_then_user (0.0) == 0);
+  /* on the air from the first sample: the row's own case */
+  DP_CHECK (_false_seed_then_user (DP_S415_START_ON_EDGE) == 0);
   return 0;
 }
 
@@ -8392,11 +8397,13 @@ _ramp_handover (double f0, uint32_t seed, double *err_hz, double *bound_hz,
   dp_async_dsss_receiver_state_t *rx = dp_s415_rx (code, fc, false);
   /* The emitter on the air (dp_air_test.h): the shipped synth with its
      window, the front end's converter, a Doppler channel on the ramp. */
-  dp_air_emitter_t e
-      = dp_s415_emitter (code, fc, f0, rate, cn0, 0.0, 100u + seed);
-  dp_air_t        air;
-  float _Complex *x   = malloc (RAMP_CHUNK * sizeof *x);
-  float _Complex *out = malloc (RAMP_CHUNK * sizeof *out);
+  /* on the edge: fixed draws of the hand-over's bound. The bound over
+     drawn starts is validate_async_dsss_receiver_lock's ramp. */
+  dp_air_emitter_t e = dp_s415_emitter (code, fc, f0, rate, cn0,
+                                        DP_S415_START_ON_EDGE, 100u + seed);
+  dp_air_t         air;
+  float _Complex  *x   = malloc (RAMP_CHUNK * sizeof *x);
+  float _Complex  *out = malloc (RAMP_CHUNK * sizeof *out);
   DP_REQUIRE (rx && x && out
               && dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0, 7919u + seed,
                               RAMP_CHUNK));
@@ -8601,9 +8608,12 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
   memset (r, 0, sizeof *r);
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
-  const double     fc = DP_CCSDS_415_FC_LO, chip = dp_ccsds_415_chip_rate (fc);
-  dp_air_emitter_t e = dp_s415_emitter (
-      code, fc, sc->f0_hz, 0.0, isnan (sc->cn0) ? 60.0 : sc->cn0, 0.0, 41u);
+  const double fc = DP_CCSDS_415_FC_LO, chip = dp_ccsds_415_chip_rate (fc);
+  /* on the edge: seeded at the truth, and long enough that the strobes
+     pass every place in a symbol */
+  dp_air_emitter_t e = dp_s415_emitter (code, fc, sc->f0_hz, 0.0,
+                                        isnan (sc->cn0) ? 60.0 : sc->cn0,
+                                        DP_S415_START_ON_EDGE, 41u);
   e.sym_rate *= 1.0 + sc->sym_ppm * 1e-6;
   const double cps  = e.chip_rate / e.sym_rate;
   const size_t push = 4096;
@@ -9118,11 +9128,12 @@ _test_reference_resolves_the_inverted_start (void)
      payload bit is the symbol after the window. The receiver is pinned to
      the emitter, not to the bits this test builds. */
   {
-    const double     cn0 = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-    dp_air_emitter_t e
-        = dp_s415_emitter (code, DP_CCSDS_415_FC_HI, 0.0, 0.0, cn0, 0.0, 41u);
-    e.bits   = pay;
-    e.n_bits = n_pay;
+    const double cn0 = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+    /* on the edge: only the frame's layout is read, nothing is received */
+    dp_air_emitter_t e = dp_s415_emitter (code, DP_CCSDS_415_FC_HI, 0.0, 0.0,
+                                          cn0, DP_S415_START_ON_EDGE, 41u);
+    e.bits             = pay;
+    e.n_bits           = n_pay;
     dp_air_t air;
     DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0, 4242u, 4096));
     for (size_t i = 0; i < n_code; i++)

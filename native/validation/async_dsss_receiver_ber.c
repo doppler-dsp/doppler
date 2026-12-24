@@ -537,11 +537,11 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   uint8_t     *pay    = dp_xmalloc (n_bits);
   for (size_t i = 0; i < n_bits; i++)
     pay[i] = (uint8_t)(dp_uni (&st) < 0.5);
-  dp_air_emitter_t e
-      = dp_s415_emitter (code, fc, out->carrier_hz, rate, cn0, 0.0, seed);
-  e.frame_off = fr;
-  e.bits      = pay;
-  e.n_bits    = n_bits;
+  dp_air_emitter_t e = dp_s415_emitter (code, fc, out->carrier_hz, rate, cn0,
+                                        DP_S415_START_DRAWN, seed);
+  e.frame_off        = fr;
+  e.bits             = pay;
+  e.n_bits           = n_bits;
   dp_air_t air;
   DP_REQUIRE (dp_air_init (&air, &e, 1, g_fs, cn0, 7919u * seed + 1u, PUSH));
   /* Whether the emitter sends `pay` needs no check of its own here: the
@@ -894,7 +894,8 @@ static const double spec_dop[SPEC_K] = { -900.0, 100.0, 1100.0 };
    default, 4); 2 makes the front end interpolate, for the comparison. */
 static unsigned spec_spc = 0;
 
-/* Each emitter's code offset: silence ahead of its first chip. */
+/* Each emitter's code offset: silence ahead of its first chip, past the
+   scene's drawn start, which all three share so the offsets hold. */
 static const double spec_lag_chips[SPEC_K] = { 0.0, 300.0, 600.0 };
 
 typedef struct
@@ -921,14 +922,15 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
      the front end's converter, a Doppler channel, the shipped noise. The
      payload runs through the data symbols only; `bits` is what each
      symbol carries, the truth the scorer reads. */
+  const double     start = dp_s415_start_s (100u + seed);
   dp_air_emitter_t e[SPEC_K];
   for (int k = 0; k < SPEC_K; k++)
     {
       pay[k] = dp_xmalloc (n_bits);
       for (size_t i = 0; i < n_bits; i++)
         pay[k][i] = (uint8_t)(dp_uni (&st) < 0.5);
-      e[k]        = dp_s415_emitter (code, fc, spec_dop[k], 0.0, cn0,
-                                     spec_lag_chips[k] / chip, 100u + seed);
+      e[k] = dp_s415_emitter (code, fc, spec_dop[k], 0.0, cn0,
+                              start + spec_lag_chips[k] / chip, 100u + seed);
       e[k].bits   = pay[k];
       e[k].n_bits = n_bits;
       e[k].spc    = spec_spc;

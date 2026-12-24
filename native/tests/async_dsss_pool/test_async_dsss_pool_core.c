@@ -2644,8 +2644,9 @@ _test_ghost_needs_both_tests (void)
    -> PSD -> AccTrace. A version-2 trace held the mean, which version 3
    reads as a sum. The pool restores whole or nothing, so the refusal
    leaves it exactly as advanced, though its own fields and receiver 0's
-   children decode first. One trace in each of the three receivers and in
-   the search-only one (the refine's estimator), so four hits. */
+   children decode first. At M = 4, where the refine's estimator is
+   CarrierAcquisition: one trace in each of the three receivers and in the
+   search-only one, so four hits. */
 static int
 _test_nested_trace_version_refused (void)
 {
@@ -2653,7 +2654,10 @@ _test_nested_trace_version_refused (void)
   dp_dsss_gold_1023 (code);
   size_t                      n;
   float _Complex             *x = _two_emitters (code, &n);
-  dp_async_dsss_pool_state_t *p = _pool (code, 3, 0.0, 1);
+  dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create (
+      code, 1023, 3, POOL_CR, POOL_RS, POOL_CR * (double)POOL_SPC, 4, 47.0,
+      1e-3, 0.9, 500.0, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0,
+      false, 0.0, 0.0, 1, true);
   DP_REQUIRE (p != NULL && x != NULL);
   (void)dp_async_dsss_pool_push (p, x, 4096);
   DP_STATE_NESTED_VERSION_TEST (

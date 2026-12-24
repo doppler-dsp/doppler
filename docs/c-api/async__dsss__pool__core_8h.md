@@ -257,11 +257,11 @@ Every parameter after `n_receivers` and before `threads` is [**dp\_async\_dsss\_
 * `sps` Demodulator samples per symbol. 
 * `differential` Differential detection (nonzero) or coherent. 
 * `refine_max_error_db` Refine stage's allowed loss, dB. 
-* `refine_samples_per_symbol` Refine stage's samples per symbol. 
-* `refine_design_margin_db` Refine stage's design margin, dB. 
-* `refine_n_fft` Refine stage's FFT length. 
-* `refine_zero_pad` Refine stage's zero-pad factor. 
-* `refine_sequential` Refine stage's sequential mode. 
+* `refine_samples_per_symbol` With `refine_n_fft`, the refine stage's block (AsyncDsssReceiver's). 
+* `refine_design_margin_db` Refine stage's design margin, dB; acts only with the fine estimate off (m = 4, or no design at this configuration). 
+* `refine_n_fft` With `refine_samples_per_symbol`, the refine stage's block. 
+* `refine_zero_pad` Refine stage's zero-pad factor; acts only with the fine estimate off. 
+* `refine_sequential` Refine stage's sequential mode; acts only with the fine estimate off. 
 * `refine_max_n_blocks` Refine stage's block cap. 
 * `carrier_freq_hz` RF carrier for code aiding, Hz; 0 = none. 
 * `lost_confirm_s` The release rule's confirm time, s (default 2.0 here: a pool whose receivers never release never frees one). 0 = never lost. 

@@ -303,11 +303,17 @@ extern "C"
    * @param sps          Demodulator samples per symbol.
    * @param differential Differential detection (nonzero) or coherent.
    * @param refine_max_error_db  Refine stage's allowed loss, dB.
-   * @param refine_samples_per_symbol  Refine stage's samples per symbol.
-   * @param refine_design_margin_db  Refine stage's design margin, dB.
-   * @param refine_n_fft  Refine stage's FFT length.
-   * @param refine_zero_pad  Refine stage's zero-pad factor.
-   * @param refine_sequential  Refine stage's sequential mode.
+   * @param refine_samples_per_symbol  With @p refine_n_fft, the refine
+   *                     stage's block (AsyncDsssReceiver's).
+   * @param refine_design_margin_db  Refine stage's design margin, dB; acts
+   *                     only with the fine estimate off (m = 4, or no
+   *                     design at this configuration).
+   * @param refine_n_fft  With @p refine_samples_per_symbol, the refine
+   *                     stage's block.
+   * @param refine_zero_pad  Refine stage's zero-pad factor; acts only with
+   *                     the fine estimate off.
+   * @param refine_sequential  Refine stage's sequential mode; acts only
+   *                     with the fine estimate off.
    * @param refine_max_n_blocks  Refine stage's block cap.
    * @param carrier_freq_hz  RF carrier for code aiding, Hz; 0 = none.
    * @param lost_confirm_s  The release rule's confirm time, s (default 2.0

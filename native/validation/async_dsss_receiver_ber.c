@@ -292,6 +292,8 @@ typedef struct
      symbols it was down. -1 with no window. Read once a push, about 1.1
      symbols, so a drop that ends inside one push is not seen. */
   long drops[DP_S415_N_FLAGS + 1], down[DP_S415_N_FLAGS + 1];
+
+  unsigned long refused; /* seeds refused by the run's end */
 } burst_t;
 
 /* Each flag's drops (up at one symbol, down at the next) and symbols down
@@ -713,7 +715,8 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
     }
   DP_CHECK_MSG (!dp_air_data_ended (&air), "the burst's data covered its run");
 
-  out->n_out = n;
+  out->n_out   = n;
+  out->refused = dp_async_dsss_receiver_status (rx).refused_hits;
   out->t_track_ms
       = first_in == SIZE_MAX ? NAN : (double)(first_in + PUSH) / g_fs * 1e3;
   out->settled = out->slipped = out->slip_kind = 0;
@@ -1296,6 +1299,37 @@ starts_bad_reads_bad (const uint8_t *code)
   "drops_sym,drops_code,drops_car,drops_demod,drops_sync,drops_any,"          \
   "down_sym,down_code,down_car,down_demod,down_sync,down_any"
 
+/* A burst no receiver may track wrong: 2.2 GHz, 7 dB, 12 MSa/s, +11 Hz/s,
+   seed 3011 (doppler#4006). A few of its first refine's sums start hundreds
+   of times the rest in amplitude (doppler#4044), so the fine estimate, right
+   within 4 Hz, does not pass its check. CarrierAcquisition's estimate was
+   then handed over, 5,035 Hz off, and the burst never locked in 20 s.
+   Asserted is the outcome: handed over inside the reliable pull-in, and
+   locked. Whether a seed was refused on the way is printed. */
+static int
+never_tracks_wrong (const uint8_t *code)
+{
+  const double  fc = DP_CCSDS_415_FC_LO, fs = g_fs;
+  dp_ber_t      acc;
+  dp_ber_sync_t last;
+  burst_t       bu;
+  dp_ber_init (&acc, 2, ULONG_MAX);
+  g_fs = 12.0e6;
+  DP_REQUIRE (run_burst (code, fc, 7.0, 11.0, 3011, &acc, &bu, &last) == 0);
+  g_fs = fs;
+  dp_ber_free (&acc);
+  /* On stderr: with --emit stdout is the report's data. */
+  fprintf (stderr,
+           "  burst 3011: %lu seed(s) refused, track %.1f ms, hand-over "
+           "%+.1f Hz off, %s\n",
+           bu.refused, bu.t_track_ms, bu.handover_err_hz,
+           bu.settled ? "locked" : "NOT LOCKED");
+  DP_CHECK_MSG (fabs (bu.handover_err_hz) <= PULLIN_RELIABLE_HZ (fc),
+                "burst 3011 is handed over inside the pull-in (#4006)");
+  DP_CHECK_MSG (bu.settled && !bu.slipped, "and locks (#4006)");
+  return 0;
+}
+
 /* One burst's row of the # burst block. */
 static void
 burst_row (double fc, double es, uint32_t s, const burst_t *bu)
@@ -1464,6 +1498,7 @@ main (int argc, char **argv)
       align_moves_on ();
       flag_drops_counts ();
       DP_REQUIRE (starts_bad_reads_bad (code) == 0);
+      DP_REQUIRE (never_tracks_wrong (code) == 0);
     }
   if (emit)
     printf (

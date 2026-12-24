@@ -433,7 +433,7 @@ static const struct
   { "demod.lock", "rx.demod.lock", NULL, -1.0, 1.0, 100 },
   { "demod.sync.lock", "rx.demod.sync.lock", NULL, -1.0, 1.0, 100 },
   { "acq.stat/gate", "rx.acq.stat", "rx.acq.gate", 0.0, 5.0, 100 },
-  { "ref.stat/thr", "rx.ref.stat", "rx.ref.thr", 0.0, 5.0, 100 },
+  { "ref_fine.snr_db", "rx.ref_fine.snr_db", NULL, 0.0, 50.0, 100 },
   { "car.err_deg", NULL, NULL, -90.0, 90.0, 90 }, /* x sign(ramp) */
   { "code.err_chip", NULL, NULL, -0.5, 0.5, 100 },
   { "demod.car.e", "rx.demod.car.e", NULL, -1.0, 1.0, 100 },

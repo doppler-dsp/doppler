@@ -288,7 +288,8 @@ takes the same flag for all its receivers. The name is a placeholder
 
 **A false detection costs the refine's dwell.** The search declares on
 noise now and then. With `refine` on, each detection has to be confirmed before
-it is tracked: when nothing confirms it the receiver refuses it at the refine's
+it is tracked: when the refine's estimate fails its check (BPSK, `m = 2`; other
+orders have no such check) the receiver refuses it at the refine's
 decision, adds one to `status().refused_hits` and searches again, from the next
 block boundary of the stream. What the refine listened to is not searched. You
 do nothing; a count that climbs while nothing is tracked is a search looking at

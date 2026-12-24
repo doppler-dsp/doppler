@@ -379,6 +379,194 @@ main (void)
         }
   }
 
+  /* 8. Where a stream is split moves only the last bits of a prompt, by a
+     bound derived from the mix: dp_lo_mix_down() puts each sample within one
+     step of the phase table, 2 pi / 65536 of its magnitude, of the product
+     with the exact phasor, so two splits are within two. The loops are held
+     open (zero bandwidths), so every split meets the same NCO phases and the
+     bound holds for every prompt, not the first alone. */
+  {
+    const size_t shapes[][2] = { { 7, 1 }, { 31, 2 }, { 127, 8 } };
+    const size_t pieces[]    = { 1, 5, 100, 333, 1500 };
+    for (size_t q = 0; q < sizeof shapes / sizeof *shapes; q++)
+      {
+        const size_t    s_f = shapes[q][0], s_ps = shapes[q][1];
+        const size_t    nper = 40, T = s_f * s_ps;
+        uint8_t        *code = malloc (s_f);
+        float _Complex *rx   = malloc (T * nper * sizeof (*rx));
+        int            *data = malloc (nper * sizeof (*data));
+        float _Complex *one  = malloc (nper * sizeof (*one));
+        float _Complex *cut  = malloc (nper * sizeof (*cut));
+        DP_REQUIRE (code && rx && data && one && cut);
+        make_code (code, s_f, 13u);
+        const size_t n
+            = make_signal (rx, data, code, s_f, s_ps, nper, 1, 3e-3, 0.0f, 9u);
+        /* Every sample has magnitude 1: two steps, and the rounding of two
+           float sums of T terms. */
+        const double step  = 2.0 * M_PI / 65536.0;
+        const double bound = 2.0 * step + 2.0 * (double)T * 0x1p-24;
+
+        dp_despreader_state_t *a = dp_despreader_create (
+            code, s_f, s_ps, 3e-3, 0.0, 0.0, 0.0, 0.0, 0.707, 0.5, 1);
+        DP_REQUIRE (a != NULL);
+        const size_t na    = dp_despreader_steps (a, rx, n, one, nper);
+        size_t       moved = 0;
+        DP_CHECK (na >= nper - 1);
+        for (size_t p = 0; p < sizeof pieces / sizeof *pieces; p++)
+          {
+            dp_despreader_state_t *b = dp_despreader_create (
+                code, s_f, s_ps, 3e-3, 0.0, 0.0, 0.0, 0.0, 0.707, 0.5, 1);
+            DP_REQUIRE (b != NULL);
+            size_t nb = 0;
+            for (size_t i = 0; i < n; i += pieces[p])
+              nb += dp_despreader_steps (b, rx + i,
+                                         n - i < pieces[p] ? n - i : pieces[p],
+                                         cut + nb, nper - nb);
+            DP_CHECK (nb == na);
+            double worst = 0.0;
+            for (size_t i = 0; i < na && i < nb; i++)
+              {
+                worst = fmax (worst, (double)cabsf (one[i] - cut[i]));
+                moved += memcmp (&one[i], &cut[i], sizeof *one) != 0;
+              }
+            DP_CHECK_MSG (worst <= bound,
+                          "a split moves a prompt past two table steps");
+            dp_despreader_destroy (b);
+          }
+        /* The bits do move, so the bound is not held by an equality. */
+        DP_CHECK (moved > 0);
+
+        /* The bound rejects: the same stream mixed eight table steps off. */
+        dp_despreader_reset (a);
+        a->car.nco.phase += 8u << 16;
+        const size_t nc  = dp_despreader_steps (a, rx, n, cut, nper);
+        double       off = 0.0;
+        for (size_t i = 0; i < na && i < nc; i++)
+          off = fmax (off, (double)cabsf (one[i] - cut[i]));
+        DP_CHECK_MSG (off > bound, "eight steps of phase pass the bound");
+        dp_despreader_destroy (a);
+        free (code);
+        free (rx);
+        free (data);
+        free (one);
+        free (cut);
+      }
+  }
+
+  /* 9. A run ends on the sample that closes the code period. The input is 1
+     and so is every chip, at zero frequency with the loops held open, so a
+     prompt times the period's nominal length IS the number of samples summed
+     into it. One call takes runs; the reference is fed one sample a call,
+     where a run cannot be too long or too short. */
+  {
+    const size_t shapes[][2] = { { 7, 1 }, { 31, 2 }, { 1023, 2 } };
+    enum
+    {
+      LEN = 40000
+    };
+    float _Complex *ones = malloc (LEN * sizeof (*ones));
+    float _Complex *sym  = malloc (LEN * sizeof (*sym));
+    uint8_t        *flat = calloc (1023, 1);
+    DP_REQUIRE (ones && sym && flat);
+    for (size_t i = 0; i < LEN; i++)
+      ones[i] = 1.0f;
+    for (size_t q = 0; q < sizeof shapes / sizeof *shapes; q++)
+      {
+        const size_t           s_f = shapes[q][0], s_ps = shapes[q][1];
+        dp_despreader_state_t *a = dp_despreader_create (
+            flat, s_f, s_ps, 0.0, 2.6, 0.0, 0.0, 0.0, 0.707, 0.5, 1);
+        dp_despreader_state_t *b = dp_despreader_create (
+            flat, s_f, s_ps, 0.0, 2.6, 0.0, 0.0, 0.0, 0.707, 0.5, 1);
+        DP_REQUIRE (a && b);
+        /* An offset rate, so periods differ in length by a sample. */
+        dp_dll_set_rate_aid (&a->code, -2.1e-3);
+        dp_dll_set_rate_aid (&b->code, -2.1e-3);
+        const size_t na = dp_despreader_steps (a, ones, LEN, sym, LEN);
+        size_t       nb = 0, since = 0, wrong = 0, shortest = LEN, longest = 0;
+        for (size_t i = 0; i < LEN; i++)
+          {
+            float _Complex one;
+            since++;
+            if (!dp_despreader_steps (b, &ones[i], 1, &one, 1))
+              continue;
+            if (nb < na)
+              wrong += (size_t)lround ((double)crealf (sym[nb])
+                                       * (double)(s_f * s_ps))
+                       != since;
+            if (nb > 0) /* the first starts part way in */
+              {
+                shortest = since < shortest ? since : shortest;
+                longest  = since > longest ? since : longest;
+              }
+            nb++;
+            since = 0;
+          }
+        DP_CHECK (na == nb && na > 10);
+        DP_CHECK_MSG (wrong == 0, "a run closed a period on another sample");
+        DP_CHECK (longest == shortest + 1); /* the lengths do vary */
+        dp_despreader_destroy (a);
+        dp_despreader_destroy (b);
+      }
+    free (ones);
+    free (sym);
+    free (flat);
+  }
+
+  /* 10. The same calls give the same bytes across get_state / set_state, with
+     the cut inside a code period, at its close, and longer than one run of
+     the mix: prompts and the final blob, loops closed. */
+  {
+    const size_t nper = 30, T = sf * sps;
+    uint8_t     *code = malloc (sf);
+    make_code (code, sf, 21u);
+    float _Complex *rx   = malloc (T * nper * sizeof (*rx));
+    int            *data = malloc (nper * sizeof (*data));
+    float _Complex *s1   = malloc (nper * sizeof (*s1));
+    float _Complex *s2   = malloc (nper * sizeof (*s2));
+    DP_REQUIRE (code && rx && data && s1 && s2);
+    const size_t n
+        = make_signal (rx, data, code, sf, sps, nper, 1, 5e-5, 0.5f, 5u);
+    const size_t cuts[] = { 1, T / 3, 4 * T + 17, 7 * T, 9 * T - 1 };
+    for (size_t q = 0; q < sizeof cuts / sizeof *cuts; q++)
+      {
+        dp_despreader_state_t *r = dp_despreader_create (
+            code, sf, sps, 0.0, 0.0, 0.05, 0.005, 0.0, 0.707, 0.5, 1);
+        dp_despreader_state_t *a = dp_despreader_create (
+            code, sf, sps, 0.0, 0.0, 0.05, 0.005, 0.0, 0.707, 0.5, 1);
+        dp_despreader_state_t *b = dp_despreader_create (
+            code, sf, sps, 0.0, 0.0, 0.05, 0.005, 0.0, 0.707, 0.5, 1);
+        DP_REQUIRE (r && a && b);
+        const size_t   len = dp_despreader_state_bytes (r);
+        unsigned char *b1 = malloc (len), *b2 = malloc (len);
+        DP_REQUIRE (b1 && b2);
+        size_t k1 = dp_despreader_steps (r, rx, cuts[q], s1, nper);
+        k1 += dp_despreader_steps (r, rx + cuts[q], n - cuts[q], s1 + k1,
+                                   nper - k1);
+        size_t k2 = dp_despreader_steps (a, rx, cuts[q], s2, nper);
+        dp_despreader_get_state (a, b1);
+        DP_CHECK (dp_despreader_set_state (b, b1) == DP_OK);
+        k2 += dp_despreader_steps (b, rx + cuts[q], n - cuts[q], s2 + k2,
+                                   nper - k2);
+        DP_CHECK (k1 == k2 && k1 >= nper - 1);
+        DP_CHECK_MSG (memcmp (s1, s2, k1 * sizeof *s1) == 0,
+                      "a resumed stream's prompts differ");
+        dp_despreader_get_state (r, b1);
+        dp_despreader_get_state (b, b2);
+        DP_CHECK_MSG (memcmp (b1, b2, len) == 0,
+                      "a resumed stream's state differs");
+        free (b1);
+        free (b2);
+        dp_despreader_destroy (r);
+        dp_despreader_destroy (a);
+        dp_despreader_destroy (b);
+      }
+    free (code);
+    free (rx);
+    free (data);
+    free (s1);
+    free (s2);
+  }
+
   /* serializable state — costas + dll children resume; dll borrows this
    * despreader's own code copy after restore.
    * (Moved above the final _fails check: this block used to sit after it,

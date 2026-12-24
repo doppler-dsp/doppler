@@ -72,7 +72,7 @@ default = "1"
 
 [[despreader.methods]]
 name = "steps"
-doc = "Track carrier + code and despread a cf32 block: per sample wipe the carrier (Costas) and correlate early/prompt/late against the code (DLL), update both loops each code period, and emit one complex prompt symbol per period."
+doc = "Track carrier + code and despread a cf32 block: wipe the carrier (Costas) a run at a time, correlate early/prompt/late against the code (DLL), update both loops each code period, and emit one complex prompt symbol per period. Where a stream is split into calls moves the last bits of the prompts."
 arg_type = "void"
 return_type = "float _Complex"
 variable_output = true

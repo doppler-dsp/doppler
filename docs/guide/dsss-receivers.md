@@ -132,12 +132,13 @@ assert rx_crc == int(crc16(payload))            # the CHECK is the caller's
 
 A complete continuous DSSS-BPSK receiver in one object: `Despreader` composes
 a carrier loop (`Costas`, FLL-assisted) and a code loop (`Dll`) on a single
-shared per-sample integrate-and-dump. Per sample it wipes the carrier
-(integer-NCO) and feeds the de-rotated sample to the DLL's early/prompt/late
-correlators; per code period it dumps the prompt and updates both loops — the
+shared integrate-and-dump. It wipes the carrier (integer-NCO) a run at a time,
+up to the end of the code period, and feeds each de-rotated sample to the DLL's
+early/prompt/late correlators; per code period it dumps the prompt and updates both loops — the
 code loop on the early/late envelopes, the carrier loop on the same prompt.
 `steps()` emits one despread prompt symbol per code period; `bits()` turns the
-prompts into hard data bits.
+prompts into hard data bits. Where you split a stream into calls moves the last
+bits of the prompts; the same calls always give the same prompts.
 
 `bn_fll > 0` enables FLL-assisted carrier pull-in. When a data bit spans
 `periods_per_bit` code periods (GPS C/A: 20), `bits()` **bit-syncs** — it

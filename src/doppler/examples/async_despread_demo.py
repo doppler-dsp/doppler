@@ -16,26 +16,33 @@ Handed to the loop as ``set_rate_aid(f / fc)``, it carries the Doppler, and
 the loop carries only what the estimate missed. That is what lets the loop
 stay narrow.
 
-This demo runs one link twice, unaided and aided, at two Dopplers:
+The link is the CCSDS 415.1-B-1 forward link at the low end of its band: a
+1,023-chip Gold code at 3.21 Mcps, 3,000 symbols a second, captured at
+11 MSa/s, which is 3.42 samples a chip. ``Dll`` takes that as it is: a chip,
+and a code period, need not be a whole number of samples. The demo runs at
+Es/N0 = 10 dB, 6 dB above the link's 4 dB floor, so the despread symbols can
+be read by eye. It shows the loop; it certifies nothing.
 
-- **0.6 ppm, this link's Doppler**: a 1500 Hz carrier offset on a 2.5 GHz
-  carrier. Both loops hold lock. Unaided, the loop filter output settles at
-  the dilation: the loop carries it. Aided, it settles at zero. Both read up
-  to one NCO step high (below).
-- **5 ppm, inflated** to about eight times this link's, to show what the aid
+It runs the link twice, unaided and aided, at two Dopplers:
+
+- **0.7 ppm, this link's Doppler**: the 1,500 Hz edge of the point's Doppler
+  uncertainty, on its 2.2 GHz carrier. Both loops hold lock. Unaided, the
+  loop filter output settles at the dilation: the loop carries it. Aided, it
+  settles at zero. Both read up to one NCO step high (below).
+- **5 ppm, inflated** to about seven times this link's, to show what the aid
   is for. The narrow loop cannot carry it unaided and loses lock within tens
   of milliseconds. Aided, it holds.
 
 A locked loop's output is the data along one axis, four samples per code
-period and about four and a half per symbol; the figure's bottom panel shows
-the aided loop's at 0.6 ppm. A loop off the code puts out noise.
+period and about four and a fifth per symbol; the figure's bottom panel shows
+the aided loop's at this link's Doppler. A loop off the code puts out noise.
 
 The loop filter output is ``code_rate - 1``, in chips per chip, without the
 aid. The code NCO commands its rate in whole phase-increment steps of
-``SF * spc / 2**32`` chips per chip (0.48 ppm here) and truncates, so the
+``SF * spc / 2**32`` chips per chip (0.82 ppm here) and truncates, so the
 filter output reads high, by up to one step, against the rate the loop
-carries. At this link's Doppler one step is nearly the whole Doppler, so the
-code loop's rate is not how to measure the Doppler. The carrier estimate is.
+carries. One step is more than this link's whole Doppler, so the code loop's
+rate is not how to measure the Doppler. The carrier estimate is.
 
 When a run does not behave like this one, read three things in order:
 ``locked`` (the code loop's lock flag), then ``lock_stat`` (the statistic it
@@ -53,6 +60,7 @@ import sys
 # --8<-- [start:signal]
 import numpy as np
 
+from doppler.ccsds import ccsds415_cn0, ccsds415_point
 from doppler.detection import (
     det_cn0_to_snr,
     det_n_noncoh,
@@ -61,39 +69,49 @@ from doppler.detection import (
 )
 from doppler.examples._extra import require
 from doppler.impairment import DopplerChannel
+from doppler.resample import RateConverter
 from doppler.source import AWGN, LO
 from doppler.track import Dll
 from doppler.wfm import Gold, Synth, wfm_awgn_amplitude
 
-# ── Setup: this scenario's numbers ─────────────────────────────────────────
-SF = 1023  # Gold code period, chips (CCSDS)
-CHIP_RATE = 3.069e6  # chips per second
-SPC = 2  # samples per chip
-FS = CHIP_RATE * SPC  # sample rate, 6.138 MSa/s
-SYM_RATE = 2700.0  # BPSK symbols per second, asynchronous to the code
-TE = SF * SPC  # one code period, samples: one push
-EPOCH_S = TE / FS  # seconds of signal per push
-CARRIER_HZ = 2.5e9  # the RF carrier the motion shifts
-CARRIER_OFFSET_HZ = 1500.0  # this link's carrier offset
-LINK_PPM = 1e6 * CARRIER_OFFSET_HZ / CARRIER_HZ  # the same motion: 0.6 ppm
+# ── Setup: the 415.1-B-1 forward link ──────────────────────────────────────
+# The point's numbers are the library's (doppler/ccsds/ccsds_415.h), at the
+# low end of the band.
+POINT = ccsds415_point()
+SF = POINT.code_len  # Gold code period, chips
+CHIP_RATE = POINT.chip_rate  # chips per second
+FS = POINT.sample_rate  # the capture's sample rate
+SPC = POINT.samples_per_chip  # not a whole number
+SYM_RATE = POINT.symbol_rate  # BPSK symbols/s, asynchronous to the code
+CARRIER_HZ = POINT.carrier_freq_hz  # the RF carrier the motion shifts
+CARRIER_OFFSET_HZ = POINT.doppler_uncertainty  # the edge of the search
+# The demo's own choices.
+LINK_PPM = 1e6 * CARRIER_OFFSET_HZ / CARRIER_HZ  # the same motion, in ppm
 INFLATED_PPM = 5.0  # inflated, to show what the aid is for
-ESN0_DB = 10.0  # Es/N0 at the receiver input
-CN0_DBHZ = ESN0_DB + 10.0 * np.log10(SYM_RATE)  # C/N0, dB-Hz
+ESN0_DB = 10.0  # Es/N0 at the receiver input: 6 dB above the floor
+CN0_DBHZ = ccsds415_cn0(ESN0_DB)  # the same, as C/N0 in dB-Hz
 DURATION_S = 0.6  # seconds of signal per run
+PUSH = 4096  # samples a push into the loop: any size will do
+PUSH_S = PUSH / FS  # seconds of signal per push
+TX_SPC = 2  # the emitter's samples per chip
+CHUNK = 8192  # emitter samples a pass through the converter
+
+PERIOD = SF * SPC  # one code period, in samples: 3,500.6
 
 GOLD = np.asarray(Gold().generate(SF), np.uint8)
 
 #: The code NCO's rate step, chips per chip: one phase increment of its
 #: 32-bit accumulator, which turns once per code period.
-NCO_STEP = TE / 2**32
+NCO_STEP = PERIOD / 2**32
 
 
 def receive(doppler_ppm, seed=2):
     """The link at a Doppler: the emitter through a channel, then noise.
 
     The emitter is :class:`~doppler.wfm.Synth` in continuous DSSS mode on
-    nominal frequency, with its own PRBS payload. The
-    :class:`~doppler.impairment.DopplerChannel` applies the motion: it
+    nominal frequency, with its own PRBS payload, at two samples a chip.
+    :class:`~doppler.resample.RateConverter` takes it to the capture's rate.
+    The :class:`~doppler.impairment.DopplerChannel` applies the motion: it
     dilates every clock in the stream by ``1 + doppler_ppm * 1e-6`` and
     shifts the carrier by ``CARRIER_HZ * doppler_ppm * 1e-6``, from the one
     parameter. The noise is :class:`~doppler.source.AWGN` at the Es/N0.
@@ -102,34 +120,43 @@ def receive(doppler_ppm, seed=2):
     -------
     x : NDArray[np.complex64]
         The received stream.
-    channel : DopplerChannel
-        The channel. Its ``offset_hz`` stands in for the carrier estimate an
-        upstream carrier loop hands over, and its ``delay_samples`` for the
-        code phase acquisition hands over.
+    offset_hz : float
+        The channel's carrier offset. It stands in for the carrier estimate
+        an upstream carrier loop hands over.
+    late_samples : float
+        How late the code arrives, in samples of the capture: the
+        converter's delay and the channel's. It stands in for the code phase
+        acquisition hands over.
     """
-    n = int(DURATION_S / EPOCH_S) * TE
-    tx = np.asarray(
-        Synth(
-            type="dsss",
-            fs=FS,
-            sps=SPC,
-            data_code=GOLD.tobytes(),
-            symbol_rate=SYM_RATE,
-        ).steps(n),
-        np.complex64,
+    emitter = Synth(
+        type="dsss",
+        fs=CHIP_RATE * TX_SPC,
+        sps=TX_SPC,
+        data_code=GOLD.tobytes(),
+        symbol_rate=SYM_RATE,
     )
+    converter = RateConverter(rate=SPC / TX_SPC)
     channel = DopplerChannel(
         fs=FS, carrier_hz=CARRIER_HZ, doppler_ppm=doppler_ppm
     )
-    # The channel takes at most 65536 samples a call.
     rx = np.concatenate(
-        [channel.execute(tx[i : i + 65536]) for i in range(0, n, 65536)]
+        [
+            channel.execute(converter.execute(emitter.steps(CHUNK)))
+            for _ in range(round(DURATION_S * CHIP_RATE * TX_SPC / CHUNK))
+        ]
     )
+    # The converter's delay is in its own input samples.
+    late_samples = converter.group_delay * converter.rate
+    late_samples += channel.delay_samples
     amp = float(
         wfm_awgn_amplitude(ESN0_DB - 10.0 * np.log10(FS / SYM_RATE), 1.0)
     )
     noise = AWGN(seed=seed, amplitude=amp).generate(len(rx))
-    return (rx + noise).astype(np.complex64), channel
+    return (
+        (rx + noise).astype(np.complex64),
+        channel.offset_hz,
+        late_samples,
+    )
 
 
 # --8<-- [end:signal]
@@ -171,7 +198,7 @@ def despreader(init_chip):
     """
     dll = Dll(GOLD, sps=SPC, init_chip=init_chip, bn=BN, segments=SEGMENTS)
     dll.set_symbol_period(SEGMENTS * CHIP_RATE / (SF * SYM_RATE))
-    look = dll.symbol_window * (TE // SEGMENTS)  # samples per look
+    look = round(dll.symbol_window * PERIOD / SEGMENTS)  # samples per look
     n_looks = det_n_noncoh(det_cn0_to_snr(CN0_DBHZ, FS), look, PD, PFA, 4000)
     dll.configure_lock(PFA, n_looks)
     dll.set_lock_verify(
@@ -180,8 +207,8 @@ def despreader(init_chip):
     return dll, det_threshold_noncoherent(PFA, n_looks)
 
 
-def track(x, channel, aided):
-    """Wipe the carrier, then despread with a Dll, one code period per push.
+def track(x, carrier_estimate_hz, late_samples, aided):
+    """Wipe the carrier, then despread with a Dll, a push at a time.
 
     One carrier estimate does two jobs. It wipes the carrier, and divided by
     the carrier frequency it is the code-rate aid. The loop starts at the code
@@ -193,18 +220,17 @@ def track(x, channel, aided):
     output: ``SEGMENTS`` samples per code period, the data with the code
     removed.
     """
-    carrier_estimate_hz = channel.offset_hz
     wiped = x * LO(-carrier_estimate_hz / FS).steps(len(x))
 
-    lag_chips = np.floor(channel.delay_samples) / SPC
+    lag_chips = np.floor(late_samples) / SPC
     dll, threshold = despreader(SF - lag_chips)
     if aided:
         dll.set_rate_aid(carrier_estimate_hz / CARRIER_HZ)
 
-    rows = np.zeros(len(wiped) // TE, ROW)
+    rows = np.zeros(len(wiped) // PUSH, ROW)
     output = []
     for k in range(len(rows)):
-        despread = dll.steps(wiped[k * TE : (k + 1) * TE])
+        despread = dll.steps(wiped[k * PUSH : (k + 1) * PUSH])
         output.append(despread)
         rows[k] = (
             dll.locked,
@@ -240,11 +266,12 @@ def check(runs, outputs):
     run: first lock within a generous 50 ms, which loops held lock, and when
     the unaided loop lost it.
     """
-    ms = 1e3 * EPOCH_S
+    ms = 1e3 * PUSH_S
     got = {}
     first = {}
     for (ppm, aided), rows in runs.items():
-        assert abs(rows["samples"].sum() - SEGMENTS * len(rows)) <= SEGMENTS, (
+        periods = len(rows) * PUSH / PERIOD
+        assert abs(rows["samples"].sum() - SEGMENTS * periods) <= SEGMENTS, (
             "the despread output is not SEGMENTS samples per code period"
         )
         assert rows["locked"].any(), f"{ppm} ppm aided={aided}: never locked"
@@ -306,6 +333,18 @@ def check(runs, outputs):
             "loop carries"
         )
         got[f"{ppm}_{aided}_filter_ppm"] = 1e6 * mean
+
+    # The aid carries this link's dilation: it is what the unaided loop's
+    # filter output has over the aided one's. The range above cannot show it,
+    # since one step is more than the whole dilation.
+    taken = (
+        got[f"{LINK_PPM}_False_filter_ppm"]
+        - got[f"{LINK_PPM}_True_filter_ppm"]
+    )
+    assert abs(taken - LINK_PPM) <= 0.25e6 * NCO_STEP, (
+        f"{LINK_PPM} ppm: the aid took {taken:+.2f} ppm off the loop"
+    )
+    got["aid_took_ppm"] = taken
     return got
 
 
@@ -321,10 +360,10 @@ def main(out_path="async_despread_demo.png"):
 
     runs, outputs = {}, {}
     for ppm in (LINK_PPM, INFLATED_PPM):
-        x, channel = receive(ppm)
+        x, offset_hz, late_samples = receive(ppm)
         for aided in (False, True):
             runs[ppm, aided], eta, outputs[ppm, aided] = track(
-                x, channel, aided
+                x, offset_hz, late_samples, aided
             )
     got = check(runs, outputs)
     print(
@@ -344,7 +383,7 @@ def main(out_path="async_despread_demo.png"):
     colours = {False: "#d95f02", True: "#1b6ec2"}
     names = {False: "unaided", True: "aided"}
     # A 30 ms running mean: the timescale the narrow loop moves on.
-    win = max(1, round(0.03 / EPOCH_S))
+    win = max(1, round(0.03 / PUSH_S))
 
     fig = plt.figure(figsize=(11, 9.0))
     grid = fig.add_gridspec(3, 2, height_ratios=(1.0, 1.0, 0.9))
@@ -364,7 +403,7 @@ def main(out_path="async_despread_demo.png"):
     ):
         for aided in (False, True):
             rows = runs[ppm, aided]
-            t_ms = np.arange(len(rows)) * EPOCH_S * 1e3
+            t_ms = np.arange(len(rows)) * PUSH_S * 1e3
             lock_ax.plot(
                 t_ms,
                 rows["lock_stat"],
@@ -384,7 +423,11 @@ def main(out_path="async_despread_demo.png"):
         lock_ax.axhline(eta, color="k", ls="--", lw=1.0, label="threshold")
         lock_ax.set_ylabel("lock_stat")
         lock_ax.set_title(f"{label}: code lock statistic", fontsize=9)
-        lock_ax.legend(fontsize=7, loc="lower right")
+        # The inflated run's unaided trace lies along the bottom.
+        lock_ax.legend(
+            fontsize=7,
+            loc="upper right" if ppm == INFLATED_PPM else "lower right",
+        )
         lock_ax.grid(alpha=0.25)
 
         # Where each loop reads when it carries its rate: that rate, plus up

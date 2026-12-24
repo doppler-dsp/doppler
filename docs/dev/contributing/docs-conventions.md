@@ -160,7 +160,7 @@ runs are in [the record §4.2](../../design/async-dsss-receiver-measurements.md#
 `make doc-sections-check` and `make docs-check` refuse a bare `§4.9` and print
 the link to write. One passes without a link when its document stands right
 beside it: a standard (`415.1-B-1 §7.4.1`), a file (`loop-filter.md §11`), or
-a link to the page before the mark. "The record (§4.2)" does not name one.
+a link to the page before the mark. `The record (§4.2)` does not name one.
 
 The bare references that predate the rule are counted per page in
 `scripts/.doc-section-bare-exempt`. A count only falls: lower it in the change

@@ -859,6 +859,11 @@ dp_gnu_compile_options(validate_async_dsss_receiver_refine
                        PRIVATE -O3 -funroll-loops)
 add_test(NAME validate_async_dsss_receiver_refine
          COMMAND validate_async_dsss_receiver_refine --check)
+# Its two estimators on the receiver's own search hits at the 4 dB floor
+# (#4006): the fine estimate right on every one, and a range of seeds the
+# same test must reject.
+add_test(NAME validate_async_dsss_receiver_refine_both
+         COMMAND validate_async_dsss_receiver_refine --both --check)
 
 # How far below a stronger emitter a weaker one is still taken, the weak
 # one at the specification's floor and the strong one up to 20 dB above it,

@@ -65,6 +65,9 @@ def test_the_shipped_tree_is_clean() -> None:
         (BUFFER, ",threads=2]", "]"),
         # the delay-Doppler map on every core, its parametrize id deleted
         (DELAY_DOPPLER, 'ids=["threads=all"]', 'ids=["every_core"]'),
+        # the receiver's rows on every core: the count is a field there,
+        # 1 or 0, so only the row's name says which it ran on
+        (RECEIVER, ",threads=all]", "]"),
     ],
 )
 def test_a_deleted_declaration_is_refused(
@@ -138,39 +141,24 @@ def test_one_thread_or_no_row_needs_no_declaration(
     assert gate.find_undeclared_threads(tmp_path) == []
 
 
-#: The one count the receiver rows write, in spec_rx (the rows share it).
-#: Deleting it leaves the rows at the constructor default.
-RECEIVER_ONE_THREAD = "(void)dp_async_dsss_receiver_set_threads (rx, 1);\n"
-
-
-def test_the_receiver_bench_at_one_thread_stays_green(tmp_path: Path) -> None:
-    # The shipped receiver rows write one count, set_threads (rx, 1) in
-    # spec_rx: they run one thread, and the gate is green on the real source.
-    shipped = (REPO / RECEIVER).read_text("utf-8")
-    assert "_set_threads (rx, 1)" in shipped
-    _copy(tmp_path, RECEIVER)
-    assert gate.find_undeclared_threads(tmp_path) == []
-    # ...and the same call at 2 makes a threaded bench that declares none
-    _write(
-        tmp_path,
-        RECEIVER,
-        shipped.replace("_set_threads (rx, 1)", "_set_threads (rx, 2)"),
-    )
-    assert len(gate.find_undeclared_threads(tmp_path)) == 1
-
-
 def test_a_constructor_default_is_the_known_gap(tmp_path: Path) -> None:
     """A row threaded by its constructor's default passes undeclared (#3672).
 
-    The receiver's rows write their one count in spec_rx (set_threads (rx,
-    1)); with that call deleted they name no count, and the continuous
-    searcher defaults to every online core. A static scan sees only counts
-    written in the source, so the row passes undeclared. The spawn counter
-    #3672 proposes sees the threads the row actually ran; when it lands this
-    assert flips and is rewritten as a refusal.
+    A continuous search asks for every online core unless told otherwise, so
+    a bench that makes one and names no count runs threads that a static scan
+    of the source cannot see. The spawn counter #3672 proposes sees the
+    threads the row actually ran; when it lands this assert flips and is
+    rewritten as a refusal. The control is the same bench with the default
+    written out, which is refused.
     """
-    _copy(tmp_path, RECEIVER, RECEIVER_ONE_THREAD, "")
+    rel = "native/benchmarks/x/bench_x.c"
+    made = "st = dp_correlator_create_continuous (code, 31, 1e6);\n"
+    _write(tmp_path, rel, made + C_ROW)
     assert gate.find_undeclared_threads(tmp_path) == []
+    _write(
+        tmp_path, rel, made + "dp_correlator_set_threads (st, 0);\n" + C_ROW
+    )
+    assert len(gate.find_undeclared_threads(tmp_path)) == 1
 
 
 def test_a_misspelled_declaration_is_refused(tmp_path: Path) -> None:

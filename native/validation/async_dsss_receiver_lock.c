@@ -359,8 +359,6 @@ run_dropout (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
   out->period_ms      = per / DP_CCSDS_415_FS * 1e3;
   const size_t lock_b = (size_t)(MAX_LOCK_S * DP_CCSDS_415_FS / (double)PUSH);
   out->carrier_hz     = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
-  const size_t frame0 = (size_t)(dp_uni (&st) * (double)DP_CCSDS_415_FRAME_SYM)
-                        % DP_CCSDS_415_FRAME_SYM;
   const size_t jitter_b
       = (size_t)(dp_uni (&st) * JITTER_S * DP_CCSDS_415_FS / PUSH);
   const size_t at = (size_t)(dp_uni (&st) * (double)PUSH);
@@ -374,9 +372,9 @@ run_dropout (const uint8_t *code, double fc, double esn0_db, uint32_t seed,
   uint8_t     *bits   = draw_bits (&st, n_bits);
 
   dp_air_t air;
-  DP_REQUIRE (scene_init (&air, code, fc, out->carrier_hz, cn0,
-                          DP_S415_START_DRAWN, frame0, seed + 100000u, bits,
-                          n_bits));
+  DP_REQUIRE (scene_init (
+      &air, code, fc, out->carrier_hz, cn0, DP_S415_START_DRAWN,
+      dp_s415_start_sym (seed + 100000u), seed + 100000u, bits, n_bits));
   dp_awgn_state_t                *g  = lk_noise (seed + 100000u, cn0);
   dp_async_dsss_receiver_state_t *rx = lk_rx (code, fc);
   if (!g || !rx)
@@ -1017,11 +1015,9 @@ run_code_lock (const uint8_t *code, double fc, double esn0, int noisy, int pin,
   uint32_t         st  = trial_rng (seed + 200000u);
   const double     cn0 = dp_ccsds_415_cn0 (esn0);
   const double     f0  = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
-  const size_t     fr = (size_t)(dp_uni (&st) * (double)DP_CCSDS_415_FRAME_SYM)
-                        % DP_CCSDS_415_FRAME_SYM;
-  dp_air_emitter_t e  = dp_s415_emitter (code, fc, f0, 0.0, cn0,
-                                         DP_S415_START_DRAWN, seed + 200000u);
-  e.frame_off         = fr;
+  dp_air_emitter_t e   = dp_s415_emitter (code, fc, f0, 0.0, cn0,
+                                          DP_S415_START_DRAWN, seed + 200000u);
+  e.frame_off          = dp_s415_start_sym (seed + 200000u);
   dp_air_t air;
   DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, noisy ? cn0 : NAN,
                            seed * 7919u + 3u, PUSH));
@@ -1507,8 +1503,6 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
   const double cn0    = dp_ccsds_415_cn0 (10.0);
   const size_t lock_b = (size_t)(MAX_LOCK_S * DP_CCSDS_415_FS / (double)PUSH);
   out->carrier_hz     = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
-  const size_t frame0 = (size_t)(dp_uni (&st) * (double)DP_CCSDS_415_FRAME_SYM)
-                        % DP_CCSDS_415_FRAME_SYM;
   const size_t jitter_b
       = (size_t)(dp_uni (&st) * JITTER_S * DP_CCSDS_415_FS / PUSH);
   const size_t at     = (size_t)(dp_uni (&st) * (double)PUSH);
@@ -1522,9 +1516,9 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
       = bits_for ((double)((lock_b + jitter_b + band_b + post_b + 2) * PUSH));
   uint8_t *bits = draw_bits (&st, n_bits);
   dp_air_t air;
-  DP_REQUIRE (scene_init (&air, code, fc, out->carrier_hz, cn0,
-                          DP_S415_START_DRAWN, frame0, seed + 300000u, bits,
-                          n_bits));
+  DP_REQUIRE (scene_init (
+      &air, code, fc, out->carrier_hz, cn0, DP_S415_START_DRAWN,
+      dp_s415_start_sym (seed + 300000u), seed + 300000u, bits, n_bits));
   dp_awgn_state_t                *g = lk_noise (seed + 300000u, cn0);
   dp_async_dsss_receiver_state_t *rx
       = dp_s415_rx_release (code, fc, true, LD_LOST_S);

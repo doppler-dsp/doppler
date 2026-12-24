@@ -6,11 +6,12 @@
 # design.
 #
 # Three states, routed by steps():
-#   searching -> acq hit -> refining -> CarrierAcquisition ready
-#             (or its own give-up cap) -> tracking
+#   searching -> acq hit -> refining -> the refine's dwell -> tracking
+#             (or, its check failing, back to searching)
 #
-# Composes the continuous search (correlator) + carrier_acq (CarrierAcquisition, the
-# refine stage's frequency estimator) + dll (code tracking, both stages)
+# Composes the continuous search (correlator) + ppe (PolynomialPhaseEstimator,
+# the refine stage's fine estimate, M = 2) or carrier_acq
+# (CarrierAcquisition, where there is no fine estimate) + dll (code tracking, both stages)
 # + lo (the refine stage's oscillator, no loop) + carrier_nda (the
 # track stage's pre-despread carrier loop) + RateConverter (both stages) +
 # mpsk_receiver (demod, track stage only) -- the same cross-module
@@ -172,15 +173,16 @@ name = "refine_max_error_db"
 type = "double"
 default = "0.5"
 
-# CarrierAcquisition's own operating rate = refine_samples_per_symbol *
-# symbol_rate -- decoupled from the code loop's own lookback granularity
+# With refine_n_fft, the refine's block, its unit of time. Also
+# CarrierAcquisition's operating rate = refine_samples_per_symbol *
+# symbol_rate, where it runs (the fine estimate off) -- decoupled from the code loop's own lookback granularity
 # (see freq_refine.py's own rationale).
 [[async_dsss_receiver.init_params]]
 name = "refine_samples_per_symbol"
 type = "size_t"
 default = "4"
 
-# Empirical derating already proven sufficient to close the specification's own
+# Acts only with the fine estimate off. Empirical derating already proven sufficient to close the specification's own
 # 4-5dB/500Hz-s combined gating scenario in Python -- ported as-is, not
 # re-derived (see the plan doc's own scope note on this).
 [[async_dsss_receiver.init_params]]
@@ -198,6 +200,7 @@ name = "refine_zero_pad"
 type = "size_t"
 default = "8"
 
+# Acts only with the fine estimate off.
 # false (NOT carrier_acq.toml's own standalone default of true): matches
 # freq_refine.refine_seed_carrier_acq()'s own default, the one actually
 # validated at the specification's operating point. Sequential mode's per-block

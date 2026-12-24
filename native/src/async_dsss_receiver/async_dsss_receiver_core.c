@@ -586,18 +586,36 @@ adr_prime_rc (dp_RateConverter_state_t *rc, size_t segments,
   (void)dp_RateConverter_execute (rc, in, n, out, out_cap);
 }
 
-/* The refine's dwell, in blocks: the detection sizing create() found, under
- * the floor in effect now (set_refine_min_blocks() may have moved it since
- * the last seed), the fine hand-over's dwell and the cap. */
+/* The refine's dwell, in blocks: the floor in effect now
+ * (set_refine_min_blocks() may have moved it since the last seed), over the
+ * fine hand-over's dwell, or where that is off over the detection sizing
+ * CarrierAcquisition's create() found; under the cap. */
 static size_t
 adr_refine_dwell (const dp_async_dsss_receiver_state_t *s)
 {
-  size_t n = s->refine_det_blocks;
+  size_t n = s->fine_on ? s->fine.blocks : s->refine_det_blocks;
   if (n < s->refine_min_blocks)
     n = s->refine_min_blocks;
-  if (s->fine_on && n < s->fine.blocks)
-    n = s->fine.blocks;
-  return n > s->ca->max_n_blocks ? s->ca->max_n_blocks : n;
+  /* CarrierAcquisition's own cap where it runs: it takes 0 as 1. */
+  const size_t cap = s->ca ? s->ca->max_n_blocks : s->refine_max_n_blocks;
+  return n > cap ? cap : n;
+}
+
+/* A dwell of n blocks in whole code periods, rounded up: what the fine
+ * hand-over's refine counts. A block is a time, refine_n_fft samples at
+ * refine_samples_per_symbol a symbol. Capped where a double still counts by
+ * ones, which no stream reaches. */
+static uint64_t
+adr_dwell_periods (const dp_async_dsss_receiver_state_t *s, size_t n)
+{
+  const double block_s
+      = (double)s->refine_n_fft
+        / ((double)s->refine_samples_per_symbol * s->symbol_rate);
+  const double samples
+      = round ((double)n * block_s * s->chip_rate * (double)s->spc);
+  const double periods
+      = ceil (samples / ((double)s->code_len * s->spc) - 1e-9);
+  return periods < 0x1p53 ? (uint64_t)periods : (uint64_t)1 << 53;
 }
 
 /* Set the refine stage's LO to a hit's Doppler, phase 0. The one place its
@@ -608,11 +626,12 @@ adr_set_refine_lo (dp_async_dsss_receiver_state_t *s, double doppler_hz_est)
   dp_lo_init (&s->refine_lo, doppler_hz_est / (s->chip_rate * (double)s->spc));
 }
 
-/* Start the refine chain (the LO, collection Dll, RateConverter,
- * CarrierAcquisition) from a hand-off phase and frequency, in place: every
- * object is reset, and what depends on the seed is set again. create(),
- * reset() and every seed run this one function, so a chain that has run
- * before starts as a new one does. Allocates nothing. */
+/* Start the refine chain (the LO, the collection Dll and, where the fine
+ * hand-over is off, the RateConverter and CarrierAcquisition) from a hand-off
+ * phase and frequency, in place: every object is reset, and what depends on
+ * the seed is set again. create(), reset() and every seed run this one
+ * function, so a chain that has run before starts as a new one does. Allocates
+ * nothing. */
 static void
 adr_seed_refine_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
                        double doppler_hz_est)
@@ -624,16 +643,21 @@ adr_seed_refine_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   /* Carrier->code aiding on the collection Dll too: without it the coupled
      code-rate Doppler drifts the code phase over the refine
      (~55 chips at a 50 kHz offset / 2.5 GHz over ~0.9 s), degrading the very
-     despread stream CarrierAcquisition estimates from. Seeded off the coarse
+     despread stream the carrier is estimated from. Seeded off the coarse
      handoff Doppler (the refined value isn't known yet); the ~1 kHz coarse
      residual leaves only a small aiding error. Off when carrier_freq_hz==0. */
   dp_dll_set_rate_aid (s->refine_dll, s->carrier_freq_hz > 0.0
                                           ? doppler_hz_est / s->carrier_freq_hz
                                           : 0.0);
 
-  dp_RateConverter_reset (s->refine_rc);
-  dp_carrier_acq_reset (s->ca);
-  s->ca->dwell_target = adr_refine_dwell (s);
+  if (s->ca)
+    {
+      dp_RateConverter_reset (s->refine_rc);
+      dp_carrier_acq_reset (s->ca);
+      s->ca->dwell_target = adr_refine_dwell (s);
+    }
+  s->refine_dwell_periods
+      = s->fine_on ? adr_dwell_periods (s, adr_refine_dwell (s)) : 0;
 
   s->refine_samples_fed = 0;
   s->refine_periods     = 0;
@@ -646,9 +670,9 @@ adr_seed_refine_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
 
 /* Allocate the refine chain and its scratch, once, at create(): its shape
  * depends only on the configuration, never on a seed. `s->refine_segments`
- * is assumed already set. The sub-object allocations are small and
- * internal, so they are trusted (the house "no error handling for
- * impossible scenarios" rule) -- this build cannot fail. */
+ * and the fine hand-over's design are assumed already set. The sub-object
+ * allocations are small and internal, so they are trusted (the house "no error
+ * handling for impossible scenarios" rule) -- this build cannot fail. */
 static void
 adr_build_refine_chain (dp_async_dsss_receiver_state_t *s)
 {
@@ -656,15 +680,6 @@ adr_build_refine_chain (dp_async_dsss_receiver_state_t *s)
       dp_dll_create (s->code, s->code_len, s->spc, 0.0, ASYNC_DSSS_RX_DLL_BN,
                      ASYNC_DSSS_RX_DLL_ZETA, ASYNC_DSSS_RX_REFINE_DLL_SPACING,
                      s->refine_segments));
-
-  double partial_rate
-      = s->chip_rate * (double)s->refine_segments / (double)s->code_len;
-  double target_rate = (double)s->refine_samples_per_symbol * s->symbol_rate;
-
-  s->refine_rc
-      = dp_xnn (dp_RateConverter_create (target_rate / partial_rate, 0));
-  s->ca                = adr_new_carrier_acq (s, target_rate);
-  s->refine_det_blocks = s->ca->dwell_target;
 
   /* The refine Dll's output, sized at the most one call can emit:
      adr_refine_period() feeds a code period's samples a call, and such a
@@ -676,6 +691,19 @@ adr_build_refine_chain (dp_async_dsss_receiver_state_t *s)
   s->refine_dll_out_cap = s->tsamps;
   s->refine_dll_out_buf
       = dp_xmallocn (s->refine_dll_out_cap, sizeof (*s->refine_dll_out_buf));
+
+  /* The fine hand-over estimates from the dumps themselves (doppler#4006).
+     Without it CarrierAcquisition does, at its own rate. */
+  if (s->fine_on)
+    return;
+  const double partial_rate
+      = s->chip_rate * (double)s->refine_segments / (double)s->code_len;
+  const double target_rate
+      = (double)s->refine_samples_per_symbol * s->symbol_rate;
+  s->refine_rc
+      = dp_xnn (dp_RateConverter_create (target_rate / partial_rate, 0));
+  s->ca                = adr_new_carrier_acq (s, target_rate);
+  s->refine_det_blocks = s->ca->dwell_target;
 
   /* The converter's output for that many dumps in one call, its rate times
      the input plus its own margin, as the tracking path's. */
@@ -886,9 +914,10 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
   /* The timing loop's two filter terms, beside its six probes. */
   if (r == DP_OK)
     r = dp_ratesync_loop_set_filter_telemetry (&s->rx->l.timing, t, sync, d);
-  /* The refine's estimator: each test beside its threshold, while
-     refining (dp_carrier_acq_set_telemetry()). */
-  if (r == DP_OK)
+  /* CarrierAcquisition, where the refine runs it (the fine hand-over off):
+     each test beside its threshold, while refining
+     (dp_carrier_acq_set_telemetry()). */
+  if (r == DP_OK && s->ca)
     r = dp_carrier_acq_set_telemetry (s->ca, t, ref, d);
   /* The receiver's own decision, the one its users act on: the symbol-lock
      metric and the lockdet's flag, once per emitted symbol. */
@@ -974,7 +1003,8 @@ adr_tlm_detach (dp_async_dsss_receiver_state_t *s)
   (void)dp_ratesync_loop_set_filter_telemetry (&s->rx->l.timing, NULL, p, 1);
   if (s->acq)
     (void)dp_correlator_set_telemetry (s->acq, NULL, p, 1, NULL);
-  (void)dp_carrier_acq_set_telemetry (s->ca, NULL, p, 1);
+  if (s->ca)
+    (void)dp_carrier_acq_set_telemetry (s->ca, NULL, p, 1);
   s->tlm_sym_lock = s->tlm_sym_locked = -1;
   s->tlm_sym_num = s->tlm_sym_den = -1;
   s->tlm_state = s->tlm_handover = s->tlm_refused = -1;
@@ -1271,7 +1301,8 @@ adr_new_carrier_acq (const dp_async_dsss_receiver_state_t *s,
   return ca;
 }
 
-/* One code period, mixed down by the refine's LO, through refine_dll ->
+/* One code period, mixed down by the refine's LO, through refine_dll, and its
+ * dumps to the estimator: the fine hand-over's sums, or where that is off
  * refine_rc -> CarrierAcquisition. `period` must be exactly s->tsamps samples.
  * dp_carrier_acq_steps() is documented as a no-op once ready (or the
  * give-up cap) is reached, so calling it past that point is harmless.
@@ -1323,6 +1354,7 @@ adr_refine_period (dp_async_dsss_receiver_state_t *s,
             z += s->refine_dll_out_buf[i + j];
           s->fine_buf[s->fine_n++] = z * z;
         }
+      return;
     }
 
   size_t n_rc
@@ -1334,26 +1366,18 @@ adr_refine_period (dp_async_dsss_receiver_state_t *s,
   dp_carrier_acq_steps (s->ca, s->refine_rc_out_buf, n_rc);
 }
 
-/* The refine has decided: the carrier estimate is ready, or it has given
- * up at its block cap. The one test both the period loop below and
+/* The refine has decided: the fine hand-over's dwell is in, counted in code
+ * periods; or, where that is off, CarrierAcquisition's estimate is ready or it
+ * has given up at its block cap. The one test both the period loop below and
  * steps() ask, so the loop stops exactly where steps() hands over. */
 static int
 adr_refine_decided (const dp_async_dsss_receiver_state_t *s)
 {
+  if (s->fine_on)
+    return s->refine_periods >= s->refine_dwell_periods;
   const dp_carrier_acq_state_t *ca = s->ca;
-  size_t cap = ca->sequential ? ca->max_n_blocks : ca->dwell_target;
-  if (ca->n_blocks >= cap)
-    return 1;
-  /* A sequential estimator that fires early still waits out the fine
-     dwell. Once ready it counts no more blocks (dp_carrier_acq_steps()
-     returns early), so the dwell is also read off the fine buffer, which
-     keeps filling: it holds the dwell's sums once it is full but for its
-     spare period (fine_cap). Without it a refine that fired early never
-     decided. A non-sequential estimator is ready only at its dwell target,
-     which is at least the fine dwell, so its decision is unchanged. */
-  return ca->ready
-         && (!s->fine_on || ca->n_blocks >= s->fine.blocks
-             || s->fine_n + (size_t)s->fine.k >= s->fine_cap);
+  const size_t cap = ca->sequential ? ca->max_n_blocks : ca->dwell_target;
+  return ca->ready || ca->n_blocks >= cap;
 }
 
 int
@@ -1378,6 +1402,31 @@ adr_period_start_at (double period, uint64_t at)
   while ((uint64_t)ceil ((double)k * period - 1e-9) < at)
     k++;
   return (uint64_t)ceil ((double)k * period - 1e-9);
+}
+
+/* The live chain's first sample, counted from the hand-off, once the refine
+ * has decided: the first at or past the dwell that is a whole number of code
+ * periods. A whole period is zero net code phase on the nominal clock, so the
+ * phase there is the hand-off's plus the dilation (adr_handover_phase()); any
+ * other start is misaligned from its first sample. The period, code_len * spc
+ * samples, need not be whole, and the phase carries what its fraction leaves.
+ *
+ * The fine hand-over counts the dwell in periods. CarrierAcquisition counts
+ * blocks behind a RateConverter, which has no exact correspondence to raw
+ * samples, so there it is the blocks' time (refine_n_fft samples a block, not
+ * `ca->nfft`, the padded transform). */
+static uint64_t
+adr_refine_start (const dp_async_dsss_receiver_state_t *s)
+{
+  const double period = (double)s->code_len * s->spc;
+  if (s->fine_on)
+    return (uint64_t)ceil ((double)s->refine_dwell_periods * period - 1e-9);
+  const double elapsed_s
+      = (double)s->ca->n_blocks * (double)s->refine_n_fft
+        / ((double)s->refine_samples_per_symbol * s->symbol_rate);
+  const double dwell
+      = (double)llround (elapsed_s * s->chip_rate * (double)s->spc);
+  return (uint64_t)ceil (ceil (dwell / period - 1e-9) * period - 1e-9);
 }
 
 /* Keep a refine call's input in the hand-over's ring: its last
@@ -2257,7 +2306,7 @@ dp_async_dsss_receiver_create (
       {
         const double T = (double)code_len / chip_rate;
         /* The dwell's sums and a period's spare. A refine that runs
-           longer (CarrierAcquisition's dwell the longer) slides the
+           longer (set_refine_min_blocks()'s floor the longer) slides the
            buffer, so the estimate is the latest dwell's, never older. */
         obj->fine_cap
             = adr_fine_cap (obj->fine.blocks, obj->fine.k, T, block_s);
@@ -2293,9 +2342,11 @@ dp_async_dsss_receiver_create (
   {
     const double period  = (double)code_len * spc;
     const double partial = period / (double)obj->refine_segments;
-    obj->refine_hist_cap = (size_t)ceil (
-        dp_RateConverter_get_count_lag (obj->refine_rc) * partial + partial
-        + period + (double)obj->tsamps);
+    const double lag = obj->refine_rc
+                           ? dp_RateConverter_get_count_lag (obj->refine_rc)
+                           : 0.0;
+    obj->refine_hist_cap = (size_t)ceil (lag * partial + partial + period
+                                         + (double)obj->tsamps);
     obj->refine_hist
         = dp_xmallocn (obj->refine_hist_cap, sizeof *obj->refine_hist);
     obj->refine_hist_len  = 0;
@@ -2882,24 +2933,67 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
       state->refine_samples_fed += x_len;
       const size_t taken = adr_process_refine (state, x, x_len);
 
-      dp_carrier_acq_state_t *ca = state->ca;
       if (!adr_refine_decided (state))
         {
           adr_refine_hist_push (state, x, x_len);
           return 0; /* still refining, no output yet */
         }
 
-      double refined_doppler_hz_est
+      /* The live chain starts there whatever the chunking (#2974), and it is
+       * known before the estimate is made: a call that decides, or finds the
+       * refine decided, without reaching it returns here, and the estimate
+       * runs once, on the call that does. The fine hand-over decides after
+       * whole blocks of tsamps samples, up to a period's fraction a period
+       * short of the start: 430 samples at 11 MSa/s and 2.2 GHz.
+       *
+       * CarrierAcquisition's refine is the other way round. Its estimate
+       * ignores the chain's lag (the Dll's framing, the RateConverter's), so
+       * it decides at D, up to that lag past the start -- 7 samples at 2.5
+       * samples a chip, 231 at 3 samples a chip and 3000 sym/s -- and the
+       * start can lie in input an earlier call passed. The ring holds the
+       * last refine_hist_cap samples before this call, the most that refine
+       * can decide past its estimate (the field's comment derives it), so
+       * the start is reached at every chunking.
+       *
+       * The fallback, for a refine whose lag the cap does not cover (a
+       * refine Dll drifting on noise; no signal geometry measured): a
+       * start before D - cap, the oldest sample held at every chunking,
+       * moves on to the first ceil(k * period) at or past it, k whole
+       * periods, the fraction carried in the phase. Where the cap covers the
+       * lag that point is at or before the estimate, so the estimate stands. A
+       * call that took nothing (the refine decided before it) holds a start at
+       * or past its first sample, so it needs nothing older. */
+      const double   period = (double)state->code_len * state->spc;
+      uint64_t       samples_consumed_refine = adr_refine_start (state);
+      const uint64_t fed_total               = state->refine_samples_fed;
+      uint64_t       held                    = before;
+      if (taken)
+        {
+          const uint64_t d   = before + (uint64_t)taken;
+          const uint64_t cap = (uint64_t)state->refine_hist_cap;
+          /* The ring holds min(before, cap) samples behind x (set_state
+             takes no other count), so a start at or past this is held. */
+          held = d > cap ? d - cap : 0;
+        }
+      const uint64_t held_start = adr_period_start_at (period, held);
+      if (samples_consumed_refine < held_start)
+        samples_consumed_refine = held_start;
+      if (samples_consumed_refine > fed_total)
+        {
+          adr_refine_hist_push (state, x, x_len);
+          return 0; /* the live chain's first sample is still to come */
+        }
+      const int ca_ready = state->ca && state->ca->ready;
+      double    refined_doppler_hz_est
           = state->seed_doppler_hz_est
-            + (ca->ready ? ca->residual_hz : 0.0); /* give-up: unrefined */
-      int ho_src = ca->ready ? ASYNC_DSSS_RX_HO_DATA : ASYNC_DSSS_RX_HO_SEED;
+            + (ca_ready ? state->ca->residual_hz : 0.0); /* else unrefined */
+      int ho_src = ca_ready ? ASYNC_DSSS_RX_HO_DATA : ASYNC_DSSS_RX_HO_SEED;
       /* The fine estimate, when its check passes: the squared sums' tone
          is at M times the residual against the refine's LO (the seed),
          located by PolynomialPhaseEstimator, in cycles a sum, at fine.k
          sums a code period. The check is the peak's peak-to-mean against
          what noise alone passes at the receiver's pfa. Where it does
-         not pass, CarrierAcquisition's estimate is handed over if it is
-         ready; where neither is there, the seed is refused below. */
+         not pass, the seed is refused below. */
       state->fine_hz = state->fine_snr_db = NAN;
       if (state->fine_on && state->fine_n >= 4)
         {
@@ -2929,89 +3023,6 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
                   = state->seed_doppler_hz_est + state->fine_hz;
               ho_src = ASYNC_DSSS_RX_HO_FINE;
             }
-        }
-      /* samples_consumed_refine: freq_refine.refine_seed_carrier_acq()'s
-       * own elapsed-time formula, ported verbatim -- a resampled chain
-       * has no exact raw-sample-to-block correspondence to track through
-       * RateConverter's own filter delay; this approximation is already
-       * validated to ~tens-of-Hz accuracy at the specification's own real rate
-       * (see the plan doc). Uses `refine_n_fft` (the RAW per-block sample
-       * count `dp_carrier_acq_create()` consumes per `n_blocks` increment)
-       * -- NOT `ca->nfft` (the zero-padded PSD *transform* length,
-       * `next_pow_two(refine_n_fft*refine_zero_pad)`, a different and much
-       * larger number). */
-      double target_rate
-          = (double)state->refine_samples_per_symbol * state->symbol_rate;
-      double elapsed_s
-          = (double)ca->n_blocks * (double)state->refine_n_fft / target_rate;
-      double   front_end_rate = state->chip_rate * (double)state->spc;
-      uint64_t samples_consumed_refine
-          = (uint64_t)llround (elapsed_s * front_end_rate);
-
-      /* Round UP to a whole number of code periods (tsamps) -- critical,
-       * not cosmetic: the live tracking chain below is seeded from
-       * `seed_chip_phase`, the code phase at the ORIGINAL handoff (advanced
-       * by the clock dilation over the refine, below), not wherever the
-       * refine-stage Dll's own tracking drifted to. That reuse is only
-       * valid if the live chain's first sample is an EXACT whole number of
-       * code periods after the handoff -- one whole period is zero net
-       * code-phase advance on the nominal clock, so the phase at any such
-       * boundary is the handoff's plus the dilation alone. Python's own
-       * e2e_acq_to_despreader.py relies on exactly
-       * this (`n_epochs_used`'s own ceiling-to-whole-epoch rounding
-       * before slicing `track_rx`); omitting it here was a real bug --
-       * confirmed directly: without this rounding, the live chain is
-       * seeded with a code phase valid for a DIFFERENT (non-epoch-
-       * aligned) stream position than the one it's actually fed,
-       * misaligning Dll's correlation from the very first sample
-       * (total decode failure, reproduced even at Es/N0=30dB where
-       * noise cannot be the explanation). */
-      /* A period of code_len * spc samples, which need not be whole: the
-         round-up lands on the first whole sample at or past that many
-         whole periods, and adr_handover_phase() carries what the period's
-         fraction leaves (nothing when it is whole, exactly as before). */
-      const double period = (double)state->code_len * state->spc;
-      const double n_periods_consumed
-          = ceil ((double)samples_consumed_refine / period - 1e-9);
-      samples_consumed_refine
-          = (uint64_t)ceil (n_periods_consumed * period - 1e-9);
-
-      /* The live chain starts there whatever the chunking (#2974). The
-       * estimate ignores the refine chain's lag (the Dll's framing, the
-       * RateConverter's), so the refine decides at D, up to that lag past
-       * it -- 7 samples at 2.5 samples a chip, 231 at 3 samples a chip and
-       * 3000 sym/s -- and the start can lie in input an earlier call
-       * passed. The ring holds the last refine_hist_cap samples before
-       * this call, the most the refine can decide past its estimate (the
-       * field's comment derives it), so the start is reached at every
-       * chunking. A start the input has not reached yet is waited for, the
-       * refine decided and the receiver still refining.
-       *
-       * The fallback, for a refine whose lag the cap does not cover (a
-       * refine Dll drifting on noise; no signal geometry measured): a
-       * start before D - cap, the oldest sample held at every chunking,
-       * moves on to the first ceil(k * period) at or past it, k whole
-       * periods, the fraction carried in the phase. Where the cap covers the
-       * lag that point is at or before the estimate, so the estimate stands. A
-       * call that took nothing (the refine decided before it) holds a start at
-       * or past its first sample, so it needs nothing older. */
-      const uint64_t fed_total = state->refine_samples_fed;
-      uint64_t       held      = before;
-      if (taken)
-        {
-          const uint64_t d   = before + (uint64_t)taken;
-          const uint64_t cap = (uint64_t)state->refine_hist_cap;
-          /* The ring holds min(before, cap) samples behind x (set_state
-             takes no other count), so a start at or past this is held. */
-          held = d > cap ? d - cap : 0;
-        }
-      const uint64_t held_start = adr_period_start_at (period, held);
-      if (samples_consumed_refine < held_start)
-        samples_consumed_refine = held_start;
-      if (samples_consumed_refine > fed_total)
-        {
-          adr_refine_hist_push (state, x, x_len);
-          return 0; /* the live chain's first sample is still to come */
         }
       const size_t tail_len = (size_t)(fed_total - samples_consumed_refine);
       const float _Complex *tail;
@@ -3062,8 +3073,8 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
           handover_chip_phase    = adr_handover_phase (
               state, refined_doppler_hz_est, samples_consumed_refine);
         }
-      /* A receiver with the fine hand-over never tracks the bare seed: both
-         estimators looked and neither found a signal, which is how a false
+      /* A receiver with the fine hand-over never tracks the bare seed: the
+         estimate looked and found no signal, which is how a false
          detection ends (doppler#3791). Handed over, it held the receiver
          until its release, or for good with none. Without the fine hand-over
          the seed still stands in. */
@@ -3740,8 +3751,9 @@ dp_async_dsss_receiver_state_bytes (const dp_async_dsss_receiver_state_t *s)
          + dp_correlator_state_bytes (s->acq)
          + dp_lo_state_bytes (&s->refine_lo)
          + dp_dll_state_bytes (s->refine_dll)
-         + dp_RateConverter_state_bytes (s->refine_rc)
-         + dp_carrier_acq_state_bytes (s->ca)
+         + (s->ca ? dp_RateConverter_state_bytes (s->refine_rc)
+                        + dp_carrier_acq_state_bytes (s->ca)
+                  : 0)
          + dp_carrier_nda_state_bytes (&s->car)
          + dp_carrier_nda_state_bytes (&s->car_held)
          + dp_dll_state_bytes (s->dll) + dp_RateConverter_state_bytes (s->rc)
@@ -3807,17 +3819,24 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
   memcpy (extra.pick_phase, s->pick_phase, sizeof extra.pick_phase);
   memcpy (extra.pick_doppler, s->pick_doppler, sizeof extra.pick_doppler);
   memcpy (extra.pick_cn0, s->pick_cn0, sizeof extra.pick_cn0);
-  extra.ref_win   = (uint64_t)s->ref_win;
-  extra.ref_len   = (uint64_t)s->ref_len;
-  extra.ref_head  = (uint64_t)s->ref_head;
-  extra.ref_pol   = (int64_t)s->ref_pol;
-  extra.ref_known = (uint64_t)(s->ref_known != 0);
+  extra.ref_win              = (uint64_t)s->ref_win;
+  extra.ref_len              = (uint64_t)s->ref_len;
+  extra.ref_head             = (uint64_t)s->ref_head;
+  extra.ref_pol              = (int64_t)s->ref_pol;
+  extra.ref_known            = (uint64_t)(s->ref_known != 0);
+  extra.refine_periods       = s->refine_periods;
+  extra.refine_dwell_periods = s->refine_dwell_periods;
   dp_w_bytes (&_w, &extra, sizeof extra);
   DP_W_CHILD (&_w, dp_correlator, s->acq);
   DP_W_CHILD (&_w, dp_lo, &s->refine_lo);
   DP_W_CHILD (&_w, dp_dll, s->refine_dll);
-  DP_W_CHILD (&_w, dp_RateConverter, s->refine_rc);
-  DP_W_CHILD (&_w, dp_carrier_acq, s->ca);
+  /* CarrierAcquisition's half, where create built it: like the search
+     resampler below, this instance's layout. */
+  if (s->ca)
+    {
+      DP_W_CHILD (&_w, dp_RateConverter, s->refine_rc);
+      DP_W_CHILD (&_w, dp_carrier_acq, s->ca);
+    }
   DP_W_CHILD (&_w, dp_carrier_nda, &s->car);
   DP_W_CHILD (&_w, dp_carrier_nda, &s->car_held);
   DP_W_CHILD (&_w, dp_dll, s->dll);
@@ -3929,6 +3948,25 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
                      ? extra.refine_samples_fed
                      : extra.refine_hist_cap))
     return DP_ERR_INVALID;
+  /* The refine's clock. The dwell is one a floor can give, from the fine
+     hand-over's own to the cap; and the periods counted are the ones the
+     samples fed make: exactly, less the carry, until the dwell is in, and
+     at most that once it is. A count of more would decide on a short
+     buffer, one of less late, with the hand-over's code phase wrong. */
+  if (s->fine_on
+          ? extra.refine_dwell_periods < adr_dwell_periods (s, s->fine.blocks)
+                || extra.refine_dwell_periods
+                       > adr_dwell_periods (s, s->refine_max_n_blocks)
+                || extra.refine_periods > extra.refine_dwell_periods
+          : extra.refine_dwell_periods != 0)
+    return DP_ERR_INVALID;
+  if (extra.refine_periods > extra.refine_samples_fed / s->tsamps)
+    return DP_ERR_INVALID;
+  if (s->fine_on && extra.state == ASYNC_DSSS_RX_REFINING
+      && extra.refine_periods < extra.refine_dwell_periods
+      && extra.refine_samples_fed
+             != extra.refine_periods * s->tsamps + extra.car_carry_len)
+    return DP_ERR_INVALID;
   /* The samples the exclusions and picks name are ones already fed, and an
      untaken slot's is zero, as take_picks() leaves it. */
   if (extra.excl_at > extra.samples_in)
@@ -3991,11 +4029,13 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
                             LO_STATE_MAGIC, LO_STATE_VERSION)
         || !adr_peek_child (&pk, dp_dll_state_bytes (s->refine_dll),
                             DLL_STATE_MAGIC, DLL_STATE_VERSION)
-        || !adr_peek_child (&pk, dp_RateConverter_state_bytes (s->refine_rc),
-                            RC_STATE_MAGIC, RC_STATE_VERSION)
-        || !adr_peek_child (&pk, dp_carrier_acq_state_bytes (s->ca),
-                            CARRIER_ACQ_STATE_MAGIC,
-                            CARRIER_ACQ_STATE_VERSION))
+        || (s->ca
+            && (!adr_peek_child (&pk,
+                                 dp_RateConverter_state_bytes (s->refine_rc),
+                                 RC_STATE_MAGIC, RC_STATE_VERSION)
+                || !adr_peek_child (&pk, dp_carrier_acq_state_bytes (s->ca),
+                                    CARRIER_ACQ_STATE_MAGIC,
+                                    CARRIER_ACQ_STATE_VERSION))))
       return DP_ERR_INVALID;
     DP_R_CHILD (&pk, dp_carrier_nda, &car);
     DP_R_CHILD (&pk, dp_carrier_nda, &held);
@@ -4019,8 +4059,11 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   adr_set_refine_lo (s, extra.seed_doppler_hz_est);
   DP_R_CHILD (&_r, dp_lo, &s->refine_lo);
   DP_R_CHILD (&_r, dp_dll, s->refine_dll);
-  DP_R_CHILD (&_r, dp_RateConverter, s->refine_rc);
-  DP_R_CHILD (&_r, dp_carrier_acq, s->ca);
+  if (s->ca)
+    {
+      DP_R_CHILD (&_r, dp_RateConverter, s->refine_rc);
+      DP_R_CHILD (&_r, dp_carrier_acq, s->ca);
+    }
   /* The carrier pair, already decoded and checked: skipped here. */
   if (!dp_r_reserve (&_r, dp_carrier_nda_state_bytes (&s->car))
       || !dp_r_reserve (&_r, dp_carrier_nda_state_bytes (&s->car_held)))
@@ -4041,36 +4084,37 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   dp_r_cf32 (&_r, s->hold_buf, s->hold_cap);
   if (s->ref_span)
     dp_r_cf32 (&_r, s->ref_buf, s->ref_span);
-  s->ref_len             = (size_t)extra.ref_len;
-  s->ref_head            = (size_t)extra.ref_head;
-  s->ref_pol             = (int)extra.ref_pol;
-  s->ref_known           = (int)extra.ref_known;
-  s->ref_trans           = adr_ref_trans_of (s);
-  s->hold_len            = (size_t)extra.hold_len;
-  s->fine_n              = (size_t)extra.fine_n;
-  s->refine_hist_len     = (size_t)extra.refine_hist_len;
-  s->refine_hist_head    = s->refine_hist_len % s->refine_hist_cap;
-  s->state               = extra.state;
-  s->seed_chip_phase     = extra.seed_chip_phase;
-  s->seed_doppler_hz_est = extra.seed_doppler_hz_est;
-  s->doppler_hz_est      = extra.doppler_hz_est;
-  s->cn0_dbhz_est        = extra.cn0_dbhz_est;
-  s->refine_samples_fed  = extra.refine_samples_fed;
-  s->refine_periods      = 0; /* a diagnostic, not in the blob: restarts */
-  s->car_carry_len       = (size_t)extra.car_carry_len;
-  s->state_samples       = extra.state_samples;
-  s->both_down_samples   = extra.both_down_samples;
-  s->had_lock            = extra.had_lock;
-  s->car_coasting        = extra.car_coasting;
-  s->lock_num            = extra.lock_num;
-  s->lock_den            = extra.lock_den;
-  s->lock_metric         = extra.lock_metric;
-  s->sym_lockdet         = extra.sym_lockdet;
-  s->refused_hits        = extra.refused_hits;
-  s->refine_min_blocks   = (size_t)extra.refine_min_blocks;
-  s->samples_in          = extra.samples_in;
-  s->rank                = (size_t)extra.rank;
-  s->n_excl              = (size_t)extra.n_excl;
+  s->ref_len              = (size_t)extra.ref_len;
+  s->ref_head             = (size_t)extra.ref_head;
+  s->ref_pol              = (int)extra.ref_pol;
+  s->ref_known            = (int)extra.ref_known;
+  s->ref_trans            = adr_ref_trans_of (s);
+  s->hold_len             = (size_t)extra.hold_len;
+  s->fine_n               = (size_t)extra.fine_n;
+  s->refine_hist_len      = (size_t)extra.refine_hist_len;
+  s->refine_hist_head     = s->refine_hist_len % s->refine_hist_cap;
+  s->state                = extra.state;
+  s->seed_chip_phase      = extra.seed_chip_phase;
+  s->seed_doppler_hz_est  = extra.seed_doppler_hz_est;
+  s->doppler_hz_est       = extra.doppler_hz_est;
+  s->cn0_dbhz_est         = extra.cn0_dbhz_est;
+  s->refine_samples_fed   = extra.refine_samples_fed;
+  s->refine_periods       = extra.refine_periods;
+  s->refine_dwell_periods = extra.refine_dwell_periods;
+  s->car_carry_len        = (size_t)extra.car_carry_len;
+  s->state_samples        = extra.state_samples;
+  s->both_down_samples    = extra.both_down_samples;
+  s->had_lock             = extra.had_lock;
+  s->car_coasting         = extra.car_coasting;
+  s->lock_num             = extra.lock_num;
+  s->lock_den             = extra.lock_den;
+  s->lock_metric          = extra.lock_metric;
+  s->sym_lockdet          = extra.sym_lockdet;
+  s->refused_hits         = extra.refused_hits;
+  s->refine_min_blocks    = (size_t)extra.refine_min_blocks;
+  s->samples_in           = extra.samples_in;
+  s->rank                 = (size_t)extra.rank;
+  s->n_excl               = (size_t)extra.n_excl;
   memcpy (s->excl, extra.excl, sizeof s->excl);
   s->align_pending = extra.align_pending != 0;
   s->srch_origin   = extra.srch_origin;

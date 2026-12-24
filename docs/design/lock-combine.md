@@ -74,12 +74,12 @@ anything, seconds included, with the matching `rate` (1 for seconds).
 | --------------------------------------------------- | -------- | --------- | ---------------------------------------------------------------------- |
 | `SymbolSync`                                        | yes      | yes       | yes: sized from a detection chance at a stated Es/N0                   |
 | `Dll`                                               | yes      | yes       | no: needs the C/N0 (`dp_det_pd_noncoherent()`)                         |
-| `CarrierNda`, block lock                            | yes      | yes       | no: needs the C/N0 (`dp_det_ratio_pd()`)                               |
+| `CarrierNda`, `set_block_lock()`                    | yes      | yes       | no: needs the C/N0 (`dp_det_ratio_pd()`)                               |
 | `RateSync`                                          | yes      | yes       | no: borrows the counts of `SymbolSync`, not measured on its own strobe |
 | `Costas`, `CarrierNda` default, `MpskReceiver` lock | no       | no        | no: a smoothed value checked on every symbol                           |
 
 - **`SymbolSync` states its own**, when its lock is sized.
-- **For `Dll` and the `CarrierNda` block lock** the caller states them in one
+- **For `Dll` and `CarrierNda` after `set_block_lock()`** the caller states them in one
     call, with the miss chance from the function named in the table at the C/N0
     they design for.
 - **The smoothed ones cannot be combined** until they decide on separate

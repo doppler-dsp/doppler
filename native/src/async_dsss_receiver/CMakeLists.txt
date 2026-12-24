@@ -53,6 +53,7 @@ target_link_libraries(async_dsss_receiver_core PUBLIC
     farrow_core
     timing_est_core
     pn_core
+    lock_combine_core
     doppler_channel_core
     correlation_core)
 
@@ -103,6 +104,7 @@ target_link_libraries(test_async_dsss_receiver_core
     farrow_core
     timing_est_core
     pn_core
+    lock_combine_core
     doppler_channel_core
     correlation_core
     ${JM_MATH_LIBRARY})
@@ -158,6 +160,7 @@ target_link_libraries(bench_async_dsss_receiver_core
     farrow_core
     timing_est_core
     pn_core
+    lock_combine_core
     doppler_channel_core
     correlation_core
     ${JM_MATH_LIBRARY})

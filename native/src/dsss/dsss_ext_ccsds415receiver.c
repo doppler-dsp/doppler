@@ -358,22 +358,29 @@ static PyStructSequence_Field Ccsds415ReceiverObj_status_fields[] = {
     "carrier aid; a coasting Dll's is its held rate." },
   { "cn0_dbhz_est", "C/N0 estimate, dB-Hz (the seed's)." },
   { "code_locked", "Presence flag: the Dll's lock detector." },
-  { "locked", "Health flag: the symbol-lock detector." },
-  { "carrier_locked", "The pre-despread carrier loop's lock detector (loop 1, "
-                      "the NDA tracker), dp_carrier_nda_get_locked()." },
+  { "locked", "The symbols can be used: tracking, with `code_locked`, "
+              "`carrier_locked`, `demod_carrier_locked`, `symbol_locked` and "
+              "`sync_locked` all up. It says so of a signal at or above "
+              "`cn0_dbhz`; a weaker one can decode with this at 0." },
+  { "symbol_locked", "The symbol detector alone, on `lock_metric`: what the "
+                     "release and the coast act on, with `code_locked`." },
+  { "carrier_locked",
+    "The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), "
+    "dp_carrier_nda_get_locked(). 0 in a coast, where it gets no new look." },
   { "demod_carrier_locked",
     "The demodulator's (loop 2's) carrier lock detector, "
     "dp_mpsk_receiver_get_locked(); 0 with no demodulator built." },
   { "sync_locked",
     "The demodulator's timing (sync) lock detector, "
-    "dp_mpsk_receiver_get_sync_locked(); 0 with no demodulator built. With "
-    "`locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, "
-    "the five flags the error-rate window opens on, each read as up only "
-    "while `state` is tracking: the flags of a receiver searching or refining "
-    "are not its link's (dp_ber_lock_all(); async-dsss-receiver.md, \"The "
-    "error-rate window\")." },
-  { "lock_metric", "cos(2*phi) over the symbols, drives `locked`." },
-  { "lock_threshold", "`locked` declares strictly above this." },
+    "dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled too "
+    "(dp_async_dsss_receiver_settle_rule()); 0 with no demodulator built. "
+    "With `symbol_locked`, `code_locked`, `carrier_locked` and "
+    "`demod_carrier_locked`, the five flags the error-rate window opens on, "
+    "each read as up only while `state` is tracking: the flags of a receiver "
+    "searching or refining are not its link's (dp_ber_lock_all(); "
+    "async-dsss-receiver.md, \"The error-rate window\")." },
+  { "lock_metric", "cos(2*phi) over the symbols, drives `symbol_locked`." },
+  { "lock_threshold", "`symbol_locked` declares strictly above this." },
   { "car_last_error", "Pre-despread loop's residual, rad (slope 1)." },
   { "mpsk_last_error", "Post-despread carrier residual, rad." },
   { "state_samples", "Input samples since `state` was entered." },
@@ -395,7 +402,7 @@ static PyStructSequence_Desc Ccsds415ReceiverObj_status_desc
         "AsyncDsssReceiver's status record: state (0 searching, 1 refining, 2 "
         "tracking, 4 lost), the live estimates, the five lock flags, and the "
         "two clocks in input samples.",
-        Ccsds415ReceiverObj_status_fields, 18 };
+        Ccsds415ReceiverObj_status_fields, 19 };
 static PyTypeObject *Ccsds415ReceiverObj_status_type = NULL;
 
 static PyObject *
@@ -431,25 +438,26 @@ Ccsds415ReceiverObj_status (Ccsds415ReceiverObject *self,
   PyStructSequence_SET_ITEM (_o, 4, PyFloat_FromDouble (_r.cn0_dbhz_est));
   PyStructSequence_SET_ITEM (_o, 5, PyLong_FromLong ((long)_r.code_locked));
   PyStructSequence_SET_ITEM (_o, 6, PyLong_FromLong ((long)_r.locked));
-  PyStructSequence_SET_ITEM (_o, 7, PyLong_FromLong ((long)_r.carrier_locked));
-  PyStructSequence_SET_ITEM (_o, 8,
+  PyStructSequence_SET_ITEM (_o, 7, PyLong_FromLong ((long)_r.symbol_locked));
+  PyStructSequence_SET_ITEM (_o, 8, PyLong_FromLong ((long)_r.carrier_locked));
+  PyStructSequence_SET_ITEM (_o, 9,
                              PyLong_FromLong ((long)_r.demod_carrier_locked));
-  PyStructSequence_SET_ITEM (_o, 9, PyLong_FromLong ((long)_r.sync_locked));
-  PyStructSequence_SET_ITEM (_o, 10, PyFloat_FromDouble (_r.lock_metric));
-  PyStructSequence_SET_ITEM (_o, 11, PyFloat_FromDouble (_r.lock_threshold));
-  PyStructSequence_SET_ITEM (_o, 12, PyFloat_FromDouble (_r.car_last_error));
-  PyStructSequence_SET_ITEM (_o, 13, PyFloat_FromDouble (_r.mpsk_last_error));
-  PyStructSequence_SET_ITEM (
-      _o, 14,
-      PyLong_FromUnsignedLongLong ((unsigned long long)_r.state_samples));
+  PyStructSequence_SET_ITEM (_o, 10, PyLong_FromLong ((long)_r.sync_locked));
+  PyStructSequence_SET_ITEM (_o, 11, PyFloat_FromDouble (_r.lock_metric));
+  PyStructSequence_SET_ITEM (_o, 12, PyFloat_FromDouble (_r.lock_threshold));
+  PyStructSequence_SET_ITEM (_o, 13, PyFloat_FromDouble (_r.car_last_error));
+  PyStructSequence_SET_ITEM (_o, 14, PyFloat_FromDouble (_r.mpsk_last_error));
   PyStructSequence_SET_ITEM (
       _o, 15,
-      PyLong_FromUnsignedLongLong ((unsigned long long)_r.both_down_samples));
+      PyLong_FromUnsignedLongLong ((unsigned long long)_r.state_samples));
   PyStructSequence_SET_ITEM (
       _o, 16,
-      PyLong_FromUnsignedLongLong ((unsigned long long)_r.refused_hits));
+      PyLong_FromUnsignedLongLong ((unsigned long long)_r.both_down_samples));
   PyStructSequence_SET_ITEM (
       _o, 17,
+      PyLong_FromUnsignedLongLong ((unsigned long long)_r.refused_hits));
+  PyStructSequence_SET_ITEM (
+      _o, 18,
       PyLong_FromUnsignedLongLong (
           (unsigned long long)_r.carrier_lock_n_noncoh));
   return _o;
@@ -1382,6 +1390,18 @@ Ccsds415Receiver_getprop_locked (Ccsds415ReceiverObject *self,
       (long)dp_async_dsss_receiver_get_locked (self->handle));
 }
 static PyObject *
+Ccsds415Receiver_getprop_symbol_locked (Ccsds415ReceiverObject *self,
+                                        void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromLong (
+      (long)dp_async_dsss_receiver_get_symbol_locked (self->handle));
+}
+static PyObject *
 Ccsds415Receiver_getprop_lock_metric (Ccsds415ReceiverObject *self,
                                       void *Py_UNUSED (closure))
 {
@@ -1582,6 +1602,11 @@ static PyGetSetDef Ccsds415Receiver_getset[] = {
     "carrier loop's stress.\n",
     NULL },
   { "locked", (getter)Ccsds415Receiver_getprop_locked, NULL,
+    "Whether the symbols can be used: tracking, with all five lock flags up "
+    "(code, carrier, demodulator carrier, symbol, and timing with its rate "
+    "settled).\n",
+    NULL },
+  { "symbol_locked", (getter)Ccsds415Receiver_getprop_symbol_locked, NULL,
     "The receiver's symbol-lock flag: a hysteretic detector over "
     "get_lock_metric(), declared after 30 consecutive symbols strictly above "
     "get_lock_threshold() (0.5) and dropped after 15 consecutive symbols "
@@ -1591,12 +1616,13 @@ static PyGetSetDef Ccsds415Receiver_getset[] = {
     NULL },
   { "lock_metric", (getter)Ccsds415Receiver_getprop_lock_metric, NULL,
     "Symbol-lock metric = SNR-weighted EMA of (I^2-Q^2)/(I^2+Q^2) = "
-    "cos(2*phi) over the emitted symbols (locked -> ~+1). Drives `locked`.\n",
+    "cos(2*phi) over the emitted symbols (locked -> ~+1). Drives "
+    "`symbol_locked`.\n",
     NULL },
   { "lock_threshold", (getter)Ccsds415Receiver_getprop_lock_threshold, NULL,
-    "The lock-metric threshold `locked` is declared strictly above (0.5, "
-    "ASYNC_DSSS_RX_LOCK_UP); exposed alongside lock_metric for engineering "
-    "debug.\n",
+    "The lock-metric threshold `symbol_locked` is declared strictly above "
+    "(0.5, ASYNC_DSSS_RX_LOCK_UP); exposed alongside lock_metric for "
+    "engineering debug.\n",
     NULL },
   { "car_last_error", (getter)Ccsds415Receiver_getprop_car_last_error, NULL,
     "The pre-despread carrier loop's last phase error (rad): the residual "
@@ -1713,11 +1739,11 @@ static PyMethodDef Ccsds415ReceiverObj_methods[] = {
     "`lost_confirm_s`). Tracking emits symbols whether or not they are data:\n"
     "a noise false alarm can reach tracking and emit until the release rule\n"
     "lets it go -- or, at the default lost_confirm_s of 0, until reset() --\n"
-    "and symbol lock (`locked`) is what says the symbols are a signal's, so\n"
-    "read it rather than the count (#2439). Under the specification's\n"
-    "coupled offset + 500 Hz/s Doppler ramp the pre-despread carrier loop\n"
-    "removes the full carrier dynamics before the code loop, so the\n"
-    "recovered constellation lands cleanly on the BPSK real axis.\n"
+    "and symbol lock (`symbol_locked`) is what says the symbols are a\n"
+    "signal's, so read it rather than the count (#2439). Under the\n"
+    "specification's coupled offset + 500 Hz/s Doppler ramp the pre-despread\n"
+    "carrier loop removes the full carrier dynamics before the code loop, so\n"
+    "the recovered constellation lands cleanly on the BPSK real axis.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1911,10 +1937,10 @@ static PyMethodDef Ccsds415ReceiverObj_methods[] = {
     "ValueError: seed refused: ...\n" },
   { "status", (PyCFunction)Ccsds415ReceiverObj_status, METH_NOARGS,
     "status() -> ReceiverStatus record (state, doppler_hz, chip_phase, "
-    "code_rate, cn0_dbhz_est, code_locked, locked, carrier_locked, "
-    "demod_carrier_locked, sync_locked, lock_metric, lock_threshold, "
-    "car_last_error, mpsk_last_error, state_samples, both_down_samples, "
-    "refused_hits, carrier_lock_n_noncoh)\n"
+    "code_rate, cn0_dbhz_est, code_locked, locked, symbol_locked, "
+    "carrier_locked, demod_carrier_locked, sync_locked, lock_metric, "
+    "lock_threshold, car_last_error, mpsk_last_error, state_samples, "
+    "both_down_samples, refused_hits, carrier_lock_n_noncoh)\n"
     "\n"
     "Read the status record, by value: the state; where the emitter is\n"
     "now (the live carrier), its chip phase, code rate and C/N0; the five\n"

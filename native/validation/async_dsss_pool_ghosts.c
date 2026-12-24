@@ -750,7 +750,7 @@ gh_forced (const uint8_t *code, double fc, int k, uint32_t seed, gh_t *o)
         {
           n++;
           code_up += s1.code_locked != 0;
-          sym_up += s1.locked != 0;
+          sym_up += s1.symbol_locked != 0;
           o->any_k |= dp__async_dsss_pool_ghost_of_any_k (p, 0, 1);
           if (s1.code_locked)
             {
@@ -769,7 +769,7 @@ gh_forced (const uint8_t *code, double fc, int k, uint32_t seed, gh_t *o)
         {
           const int tr = sr[r].state == ASYNC_DSSS_RX_TRACKING;
           const int cd = tr && !sr[r].code_locked;
-          const int bd = cd && !sr[r].locked;
+          const int bd = cd && !sr[r].symbol_locked;
           if (!cd)
             gh_run_add (fc, k, seed, r, 0, run_c[r]);
           if (!bd)

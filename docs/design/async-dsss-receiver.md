@@ -1840,6 +1840,59 @@ rule rows at `2bb1a6c8f` for every flag but `car.locked`, whose length is
     The aid's choice reads the window being summed ("The code loop and its
     lock"), which is the difference.
 
+#### `locked`: one answer from the five
+
+`locked` says the symbols can be used
+([#4040](https://github.com/doppler-dsp/doppler/issues/4040)). It is 1 when all
+five flags are up, read through `dp_lock_combine()`. It is a statement about
+signals at or above `cn0_dbhz`: every flag's test is sized there, and a weaker
+signal can decode with a flag down.
+
+- **`symbol_locked` is the symbol detector's own flag.** The coast, the
+    release and re-acquisition act on it and on the code flag, as "The
+    release" says. `locked` is reported and acts on nothing, so it can wait
+    for the slowest flag without delaying them.
+- **In a coast the carrier flag reads 0**
+    ([#3505](https://github.com/doppler-dsp/doppler/issues/3505)). Its detector
+    gets no new look there, and an old decision is not one.
+- **The counts come from one budget** ([Lock combine](lock-combine.md)):
+    `dp_lock_combine_size()` at create, from each flag's check interval and its
+    two chances of being wrong at the design C/N0
+    ([#3143](https://github.com/doppler-dsp/doppler/issues/3143)). That needs
+    checks that do not repeat each other, so the symbol and demodulator flags
+    decide on disjoint blocks, not on running averages.
+
+**`sync_locked` also waits for the timing rate to settle.** The eye opens
+before the timing loop's integrator has the right rate. Data hide the error by
+correcting it every transition; a window with no transitions does not, and the
+strobe drifts by the rate error times the window. If it ends more than half a
+symbol off, the loop settles on the next symbol: a slip under a good flag.
+
+The rate held at the start of an `L`-symbol window must be under
+
+`r_max = (0.5 − 3.72·sqrt(0.29·bn + 0.036²)) / (L + 1.05/bn)`
+
+for a timing loop of bandwidth `bn`. The half symbol, `L` and the scaling with
+`bn` are derived; the four coefficients are measured, each the worst of 4 to
+10 dB.
+
+| term      | what it is                                                            |
+| --------- | --------------------------------------------------------------------- |
+| `0.29·bn` | the strobe's jitter, squared, in symbols                              |
+| `0.036`   | the scatter of the error the window opens with, in symbols            |
+| `1.05/bn` | the error a wrong rate has already made, and how much sooner it slips |
+| `3.72`    | one window in 10,000                                                  |
+
+It is about a rate error, so it is read against the nominal rate: a clock that
+is itself off by more than `r_max` holds the flag down.
+
+**How long it must hold.** After a bad window the strobe can be half a symbol
+off with the rate back inside. The loop forgets an error as `exp(−ζ·ωn·k)`, so
+it needs `ln(0.5·bn/(0.73·r_max)) / (ζ·ωn)` symbols of correction to be back at
+the error the bound assumes. Only a symbol with a transition corrects, and half
+of random data does, so the count is of transitions and is half that number. It
+restarts when the rate leaves the bound.
+
 ### 4.11 The hand-over
 
 The refine's estimate is the carrier the tracking chain starts from. Its total dwell is `CarrierAcquisition`'s, lengthened to the fine hand-over's where that is designed, and the fine estimate is the hand-over when its check passes.

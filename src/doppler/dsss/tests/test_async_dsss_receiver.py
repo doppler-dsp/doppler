@@ -157,7 +157,7 @@ def _feed_until_lost(rx, x, chunk):
     for pos in range(0, len(x), chunk):
         rx.steps(x[pos : pos + chunk])
         take = min(chunk, len(x) - pos)
-        run = 0 if (rx.code_locked or rx.locked) else run + take
+        run = 0 if (rx.code_locked or rx.symbol_locked) else run + take
         if rx.lost:
             return True, run
     return False, run

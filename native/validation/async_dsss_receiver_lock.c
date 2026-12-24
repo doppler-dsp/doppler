@@ -285,7 +285,7 @@ branch (dp_async_dsss_receiver_state_t *rx, const void *blob,
           blk[i]     = noip[s] + (off ? 0.0f : 1.0f) * sigp[s];
         }
       (void)dp_async_dsss_receiver_steps (rx, blk, PUSH, syms, cap);
-      locked[b] = (uint8_t)dp_async_dsss_receiver_get_locked (rx);
+      locked[b] = (uint8_t)dp_async_dsss_receiver_get_symbol_locked (rx);
     }
   return 0;
 }
@@ -330,7 +330,7 @@ lk_settle (dp_air_t *air, dp_awgn_state_t *g,
       (void)dp_async_dsss_receiver_steps (rx, blk, PUSH, syms, cap);
       (*fed)++;
       int up = dp_async_dsss_receiver_get_tracking (rx)
-               && dp_async_dsss_receiver_get_locked (rx);
+               && dp_async_dsss_receiver_get_symbol_locked (rx);
       run    = up ? run + 1 : 0;
       if (!settled && run >= SETTLE_BLOCKS)
         settled = 1;
@@ -343,7 +343,7 @@ lk_settle (dp_air_t *air, dp_awgn_state_t *g,
       if (!settled && b + 1 >= lock_b)
         break;
     }
-  return settled && in_band && dp_async_dsss_receiver_get_locked (rx);
+  return settled && in_band && dp_async_dsss_receiver_get_symbol_locked (rx);
 }
 
 static int
@@ -673,7 +673,7 @@ run_story (const uint8_t *code, const story_t *st, const char *dir, int check,
           }
       dp_tlm_emit (tlm, id_stim, (double)on / (double)PUSH);
       (void)dp_async_dsss_receiver_steps (rx, blk, PUSH, syms, cap_);
-      if (t_lock < 0.0 && dp_async_dsss_receiver_get_locked (rx))
+      if (t_lock < 0.0 && dp_async_dsss_receiver_get_symbol_locked (rx))
         t_lock = ((double)((b + 1) * PUSH) - (double)delay) / DP_CCSDS_415_FS
                  * 1e3;
     }
@@ -831,13 +831,13 @@ run_ramp_forced (const uint8_t *code, bool refine, double f0, uint32_t seed,
           early_done    = 1;
           r->lock_early = dp_async_dsss_receiver_get_tracking (rx)
                           && dp_async_dsss_receiver_get_code_locked (rx)
-                          && dp_async_dsss_receiver_get_locked (rx);
+                          && dp_async_dsss_receiver_get_symbol_locked (rx);
         }
     }
   const async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
   r->code_end = dp_async_dsss_receiver_get_code_locked (rx);
   r->lock_end = dp_async_dsss_receiver_get_tracking (rx) && r->code_end
-                && dp_async_dsss_receiver_get_locked (rx);
+                && dp_async_dsss_receiver_get_symbol_locked (rx);
   r->on_end   = st.state == ASYNC_DSSS_RX_TRACKING
                 && fabs (st.doppler_hz - dp_air_truth (&air, 0, fed).car_hz)
                        < RAMP_ON_HZ;
@@ -1560,7 +1560,7 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
               = dp_async_dsss_receiver_status (rx);
           left |= s.state != ASYNC_DSSS_RX_TRACKING;
           if (isnan (out->back_ms) && (b + 1) * PUSH > at + fade
-              && s.state == ASYNC_DSSS_RX_TRACKING && s.locked
+              && s.state == ASYNC_DSSS_RX_TRACKING && s.symbol_locked
               && s.code_locked)
             out->back_ms = ((double)((b + 1) * PUSH) - (double)(at + fade))
                            / DP_CCSDS_415_FS * 1e3;
@@ -1569,7 +1569,7 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
           = dp_async_dsss_receiver_status (rx);
       out->e_end   = lk_chip_err (rx, &air, base + post_b * PUSH);
       out->outcome = left ? 1
-                     : (s.state == ASYNC_DSSS_RX_TRACKING && s.locked
+                     : (s.state == ASYNC_DSSS_RX_TRACKING && s.symbol_locked
                         && s.code_locked && fabs (out->e_end) < 0.5)
                          ? 0
                          : 2;

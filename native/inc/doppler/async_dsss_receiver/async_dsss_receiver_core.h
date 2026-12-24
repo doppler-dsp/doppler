@@ -162,6 +162,7 @@
 #include "doppler/state_filter/state_filter_core.h"
 #include "doppler/ccsds/ccsds_415.h"
 #include "doppler/correlation/correlation_core.h"
+#include "doppler/lock_combine/lock_combine_core.h" /* jm:depends_on lock_combine */
 
 #ifdef __cplusplus
 extern "C"
@@ -1065,6 +1066,14 @@ typedef enum
     dp_lockdet_rule_t code_rule;       /**< Its levels and counts.        */
     size_t            code_n_looks;    /**< Its looks a decision.         */
     double            code_lock_alpha; /**< Its noise reference's EMA.    */
+
+    /* The timing rate's hold on sync_locked
+     * (dp_async_dsss_receiver_settle_rule()). */
+    double   settle_rate; /**< Config: the largest rate error that counts. */
+    uint32_t settle_need; /**< Config: transitions it must hold for.       */
+    uint32_t settle_run;  /**< Running: transitions held so far.           */
+    int      settle_sign; /**< Running: the last symbol's sign; 0 at first. */
+    int      settled;     /**< Running: 1 once held, until timing unlocks. */
   } dp_async_dsss_receiver_state_t;
 
   /**
@@ -1714,7 +1723,7 @@ typedef enum
    * `reacquire` (see `lost_confirm_s`). Tracking emits symbols whether or
    * not they are data: a noise false alarm can reach tracking and emit
    * until the release rule lets it go -- or, at the default lost_confirm_s
-   * of 0, until reset() -- and symbol lock (`locked`) is what says the
+   * of 0, until reset() -- and symbol lock (`symbol_locked`) is what says the
    * symbols are a signal's, so read it rather than the count (#2439).
    * Under the specification's coupled offset + 500 Hz/s Doppler ramp the pre-despread
    * carrier loop removes the full carrier dynamics before the code loop, so the
@@ -1928,18 +1937,29 @@ typedef enum
                             coasting Dll's is its held rate.            */
     double cn0_dbhz_est; /**< C/N0 estimate, dB-Hz (the seed's).            */
     int    code_locked;  /**< Presence flag: the Dll's lock detector.        */
-    int    locked;       /**< Health flag: the symbol-lock detector.         */
+    int    locked;       /**< The symbols can be used: tracking, with
+                              `code_locked`, `carrier_locked`,
+                              `demod_carrier_locked`, `symbol_locked` and
+                              `sync_locked` all up. It says so of a signal
+                              at or above `cn0_dbhz`; a weaker one can
+                              decode with this at 0.                     */
+    int    symbol_locked; /**< The symbol detector alone, on
+                              `lock_metric`: what the release and the coast
+                              act on, with `code_locked`.                */
     int    carrier_locked; /**< The pre-despread carrier loop's lock
                                 detector (loop 1, the NDA tracker),
-                                dp_carrier_nda_get_locked().             */
+                                dp_carrier_nda_get_locked(). 0 in a
+                                coast, where it gets no new look.        */
     int    demod_carrier_locked; /**< The demodulator's (loop 2's) carrier
                                 lock detector,
                                 dp_mpsk_receiver_get_locked(); 0 with no
                                 demodulator built.                       */
     int    sync_locked;  /**< The demodulator's timing (sync) lock
-                              detector, dp_mpsk_receiver_get_sync_locked();
-                              0 with no demodulator built. With `locked`,
-                              `code_locked`, `carrier_locked` and
+                              detector, dp_mpsk_receiver_get_sync_locked(),
+                              once the loop's rate has settled too
+                              (dp_async_dsss_receiver_settle_rule());
+                              0 with no demodulator built. With
+                              `symbol_locked`, `code_locked`, `carrier_locked` and
                               `demod_carrier_locked`, the five flags the
                               error-rate window opens on, each read as
                               up only while `state` is tracking: the
@@ -1947,8 +1967,8 @@ typedef enum
                               are not its link's (dp_ber_lock_all();
                               async-dsss-receiver.md, "The error-rate
                               window").                                  */
-    double lock_metric;  /**< cos(2*phi) over the symbols, drives `locked`.  */
-    double lock_threshold; /**< `locked` declares strictly above this.      */
+    double lock_metric;  /**< cos(2*phi) over the symbols, drives `symbol_locked`. */
+    double lock_threshold; /**< `symbol_locked` declares strictly above this. */
     double car_last_error; /**< Pre-despread loop's residual, rad (slope 1). */
     double mpsk_last_error; /**< Post-despread carrier residual, rad.       */
     uint64_t state_samples; /**< Input samples since `state` was entered.   */
@@ -2549,6 +2569,41 @@ typedef enum
    *  @return NCO command, cycles/sample at sps * symbol_rate. */
   double dp_async_dsss_receiver_get_nco_freq (
       const dp_async_dsss_receiver_state_t *state);
+  /** @brief Whether the symbols can be used: tracking, with all five lock
+   *  flags up (code, carrier, demodulator carrier, symbol, and timing with
+   *  its rate settled).
+   *
+   *  It is a statement about signals at or above the `cn0_dbhz` given to
+   *  create(), where every flag's test is sized: set that to the weakest
+   *  signal expected. A weaker signal can decode with this at 0; read the
+   *  flags one by one in dp_async_dsss_receiver_status(). It is reported and
+   *  acts on nothing: the release and the coast act on the symbol and code
+   *  flags.
+   *  @param state  Must be non-NULL.
+   *  @return 1 while all five are up, else 0. */
+  int dp_async_dsss_receiver_get_locked (
+      const dp_async_dsss_receiver_state_t *state);
+  /** @brief How long the timing loop's rate must hold before `sync_locked`,
+   *  and how close to nominal.
+   *
+   *  The eye opens before the loop has the right rate. Over a run of symbols
+   *  with no transition nothing corrects the strobe, and a wrong rate can
+   *  carry it onto the next symbol. The rule is the design page's,
+   *  docs/design/async-dsss-receiver.md, "`locked`: one answer from the
+   *  five".
+   *
+   *  @param bn           Timing loop noise bandwidth, normalized to the
+   *                      symbol rate; > 0.
+   *  @param zeta         Its damping; > 0.
+   *  @param window       Longest run without a transition, symbols; 0 for
+   *                      random data.
+   *  @param max_rate     Written: the largest rate error, as a fraction.
+   *  @param transitions  Written: transitions it must hold for.
+   *  @return DP_OK, or DP_ERR_INVALID with nothing written when an argument
+   *          is out of range or the loop is too wide for any rate to do. */
+  int dp_async_dsss_receiver_settle_rule (double bn, double zeta,
+                                          size_t window, double *max_rate,
+                                          uint32_t *transitions);
   /** @brief The receiver's symbol-lock flag: a hysteretic detector over
    *  get_lock_metric(), declared after 30 consecutive symbols strictly
    *  above get_lock_threshold() (0.5) and dropped after 15 consecutive
@@ -2557,7 +2612,7 @@ typedef enum
    *  act on.
    *  @param state  Must be non-NULL.
    *  @return 1 while symbol lock is declared, else 0. */
-  int dp_async_dsss_receiver_get_locked (
+  int dp_async_dsss_receiver_get_symbol_locked (
       const dp_async_dsss_receiver_state_t *state);
   /** @brief Binary code-lock flag from the live tracking Dll's own
    * verify-counted (pfa-tuned) lock detector — the fundamental DSSS "am I
@@ -2585,7 +2640,7 @@ typedef enum
    * ASYNC_DSSS_RX_DEMOD_ZETA): 778.5 symbols. Counted from the first symbol
    * a track emits, which is the hand-over, since nothing is emitted while
    * the receiver searches and refines; a track taken up after a release
-   * starts the count again. The symbol lock (`locked`) declares inside
+   * starts the count again. The symbol lock (`symbol_locked`) declares inside
    * this span, while the demodulator's timing is still pulling in, so a
    * decode scored from the flag counts the pull-in's errors.
    * @param state  Must be non-NULL.
@@ -2614,12 +2669,12 @@ typedef enum
   double dp_async_dsss_receiver_get_mpsk_last_error (
       const dp_async_dsss_receiver_state_t *state);
   /** @brief Symbol-lock metric = SNR-weighted EMA of (I^2-Q^2)/(I^2+Q^2)
-   * = cos(2*phi) over the emitted symbols (locked -> ~+1). Drives `locked`.
+   * = cos(2*phi) over the emitted symbols (locked -> ~+1). Drives `symbol_locked`.
    * @param state  Must be non-NULL.
    * @return The metric, in -1..+1; reset when the track chain is built. */
   double dp_async_dsss_receiver_get_lock_metric (
       const dp_async_dsss_receiver_state_t *state);
-  /** @brief The lock-metric threshold `locked` is declared strictly above
+  /** @brief The lock-metric threshold `symbol_locked` is declared strictly above
    * (0.5, ASYNC_DSSS_RX_LOCK_UP); exposed alongside lock_metric for
    * engineering debug.
    * @param state  Must be non-NULL.
@@ -2764,12 +2819,15 @@ typedef enum
     uint64_t ref_head;  /**< v25: the ring's next write.                   */
     int64_t  ref_pol;   /**< v25: +1 or -1.                                */
     uint64_t ref_known; /**< v25: 1 once a window has been found.          */
+    uint64_t settle_run;  /**< v30: transitions the rate has held for.     */
+    int64_t  settle_sign; /**< v30: the last symbol's sign, -1, 0 or +1.   */
+    uint64_t settled;     /**< v30: 1 once the rate has settled.           */
   } async_dsss_receiver_extra_t;
 
 /** @brief Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob. */
 #define ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
 /** @brief Layout version of the AsyncDsssReceiver blob (history below). */
-#define ASYNC_DSSS_RECEIVER_STATE_VERSION 29u /* v29: LockDet's stated rates (#4046); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define ASYNC_DSSS_RECEIVER_STATE_VERSION 30u /* v30: the timing rate's hold (#4040); v29: LockDet's stated rates (#4046); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   /**
    * @brief Size in bytes of the blob dp_async_dsss_receiver_get_state()

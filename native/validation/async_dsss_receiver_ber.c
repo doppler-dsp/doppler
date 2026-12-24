@@ -1471,17 +1471,19 @@ main (int argc, char **argv)
       dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
       DP_REQUIRE (
           run_burst (code, b_fc, b_es, b_rate, b_seed, &acc, &bu, &last) == 0);
+      printf ("# lock_inverted %d\n", bu.lock_inverted);
       burst_row (b_fc, b_es, b_seed, &bu);
       dp_ber_free (&acc);
       return 0;
     }
 
-  /* The regression pin for #3629: burst 43 at 2.2 GHz and 7 dB declares
-     its polarity after its lock (symbol 801, lock 265), and its sense is
+  /* The regression pin for #3629: burst 125 at 2.2 GHz and 7 dB declares
+     its polarity after its lock (symbol 888, lock 398), and its sense is
      inverted until then. So a window aligned from the lock counts every
      symbol after the declaration wrong. Aligned from the declaration it
      reads the transmitted sense and does not slip. A change to the refine's
-     dwell moves both symbols: --burst prints them, to choose another. */
+     dwell moves both symbols: --burst prints them, and whether the lock is
+     inverted, to choose another. */
   if (check)
     {
       dp_ber_t      acc;
@@ -1489,16 +1491,18 @@ main (int argc, char **argv)
       burst_t       bu;
       dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
       DP_REQUIRE (
-          run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 0.0, 43, &acc, &bu, &last)
+          run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 0.0, 125, &acc, &bu, &last)
           == 0);
       dp_ber_free (&acc);
-      DP_CHECK_MSG (bu.scored_from_decl && bu.decl_sym > (long)bu.lock_at
-                        && bu.lock_inverted,
-                    "the pin's premise: burst 43 at 2.2 GHz and 7 dB declares "
-                    "its polarity after its lock, inverted there (#3629)");
-      DP_CHECK_MSG (bu.settled && !bu.inverted && !bu.slipped,
-                    "burst 43 at 2.2 GHz and 7 dB, read from its declaration, "
-                    "reads the transmitted sense to its end (#3629)");
+      DP_CHECK_MSG (
+          bu.scored_from_decl && bu.decl_sym > (long)bu.lock_at
+              && bu.lock_inverted,
+          "the pin's premise: burst 125 at 2.2 GHz and 7 dB declares "
+          "its polarity after its lock, inverted there (#3629)");
+      DP_CHECK_MSG (
+          bu.settled && !bu.inverted && !bu.slipped,
+          "burst 125 at 2.2 GHz and 7 dB, read from its declaration, "
+          "reads the transmitted sense to its end (#3629)");
       align_moves_on ();
       flag_drops_counts ();
       DP_REQUIRE (starts_bad_reads_bad (code) == 0);

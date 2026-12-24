@@ -50,6 +50,7 @@ composer_field_keys = [
 ]
 c_deps = [
     "hbdecim", "resamp", "wfmcompose", "ccsds_tm", "ccsds_415", "conv", "rs",
+    "lock_combine",
 ]
 # `status_allow` matches PATHS, not findings, so an entry also accepts that
 # file's stale/missing classification -- broader than the reason it was

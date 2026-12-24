@@ -10,9 +10,6 @@
 # §4a), dp_interrupt_t an alternative the design weighed and closed.
 docs/design/end-of-capture.md DP_EOS
 docs/design/end-of-capture.md dp_interrupt_t
-# Not built yet: lock_combine's design page (#4046). Both leave with its code.
-docs/design/lock-combine.md dp_lock_combine
-docs/design/lock-combine.md dp_lock_combine_size
 # Dated measurements of the frame-description migration: what was measured,
 # by the names it had then.
 docs/design/frame-description-measurements.md dp_ccsds_tm_frame_desc_of

@@ -2942,6 +2942,11 @@ class SymbolSync:
         (dp_symsync_configure_lock_raw) exposes split thresholds, an explicit
         avgs, and independent n_up/n_down.
 
+        It also states the detector's rates (dp_lockdet_set_rates()): one check
+        every avgs x sps samples, missed with chance 1 - pd at esno_min_db and
+        passed with chance pfa on noise. They are this sizing's targets, which
+        holds no term for the loop's own bandwidth. The raw call clears them.
+
         Parameters
         ----------
         rolloff : float

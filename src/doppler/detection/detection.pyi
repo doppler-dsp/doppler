@@ -234,18 +234,26 @@ class LockDet:
         can then be sized for a chance over a span of time. The decision itself
         does not read these.
 
+        The interval is in samples into whatever feeds the detector, because an
+        object that tracks has no sample rate; whoever sizes the counts
+        supplies it (dp_lock_flag_t::rate). A detector stepped by hand may
+        count in anything, seconds included.
+
         Each check must be independent of the last: a statistic smoothed over
         many looks and checked on every one of them repeats itself, and rates
         stated for it promise more than it delivers.
 
         Every call that moves a threshold clears all three (dp_lockdet_init(),
         dp_lockdet_configure() and the two threshold setters), because they
-        belong to the thresholds they were measured at.
+        belong to the thresholds they were measured at. A change that alters
+        the checks without moving a threshold, such as another block length or
+        loop bandwidth, makes them stale too: whoever makes it states them
+        again.
 
         Parameters
         ----------
         interval : float
-            Seconds between checks; finite and > 0.
+            Time between checks, in samples; finite and > 0.
         p_miss : float
             Chance that one check misses with the signal present, strictly
             between 0 and 1.
@@ -266,7 +274,7 @@ class LockDet:
         >>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=2, n_down=3)
         >>> d.interval                       # not stated yet
         0.0
-        >>> d.set_rates(interval=0.01, p_miss=0.01, p_false=1e-3)
+        >>> d.set_rates(interval=4000, p_miss=0.01, p_false=1e-3)
         >>> d.p_miss
         0.01
         >>> d.configure(3.0, 2.5, 2, 3)      # new thresholds: state them again
@@ -377,7 +385,7 @@ class LockDet:
 
     @property
     def interval(self) -> float:
-        """Seconds between checks, as stated by set_rates(); 0 when not
+        """Samples between checks, as stated by set_rates(); 0 when not
         stated.
         """
 

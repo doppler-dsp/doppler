@@ -95,7 +95,7 @@ doc = "Current decision (True = locked)."
 name = "interval"
 type = "double"
 field = true
-doc = "Seconds between checks, as stated by set_rates(); 0 when not stated."
+doc = "Samples between checks, as stated by set_rates(); 0 when not stated."
 
 [[lockdet.properties]]
 name = "p_miss"

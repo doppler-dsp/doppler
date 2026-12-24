@@ -2626,6 +2626,66 @@ test_dttl_inphase (void)
   return 0;
 }
 
+/* ── §23 — the in-phase DTTL's lock looks at sign changes only (#4040) ──
+ *
+ * BPSK at Es/N0 4 dB: data, then 2,000 symbols of one sign, then noise. The
+ * lock holds its answer and its statistic through the run, and falls once the
+ * signal is gone. Control: "dttl", whose lock looks at every symbol, falls
+ * inside the run on the same samples. Its rule is the header's: 66 looks a
+ * decision against 0.88. */
+static int
+test_dttl_inphase_lock (void)
+{
+  enum
+  {
+    SPS   = 8,
+    LEAD  = 3000,
+    FLAT  = 2000,
+    NOISE = 6000
+  };
+  const double sg = sqrt ((double)SPS / pow (10.0, 0.4));
+  for (int t = 0; t < 2; t++)
+    {
+      dp_ratesync_state_t *s = dp_ratesync_create (
+          SPS, RATESYNC_PULSE_IANDD, _BETA, _SPAN, SPS, 1024, 0.005, 0.707,
+          t ? RATESYNC_TED_DTTL_INPHASE : RATESYNC_TED_DTTL);
+      DP_REQUIRE (s != NULL);
+      DP_CHECK (s->loop.avgs == (t ? 66u : 133u));
+      DP_CHECK (fabs (s->loop.lock.up_thresh - (t ? 0.88 : 0.311)) < 1e-3);
+      uint32_t st   = 4040u;
+      int      fell = 0;
+      double   stat = 0.0;
+      for (int k = 0; k < LEAD + FLAT + NOISE; k++)
+        {
+          const int   flat = k >= LEAD && k < LEAD + FLAT;
+          const float a    = k >= LEAD + FLAT             ? 0.0f
+                             : flat || dp_uni (&st) < 0.5 ? 1.0f
+                                                          : -1.0f;
+          float _Complex x[SPS], y[SPS];
+          for (int i = 0; i < SPS; i++)
+            x[i] = a + (float)sg * dp_cgauss (&st);
+          (void)dp_ratesync_steps (s, x, SPS, y, SPS);
+          const int up = dp_ratesync_get_locked (s);
+          if (k == LEAD - 1)
+            DP_REQUIRE_MSG (up, "the data brought the lock up");
+          fell |= flat && !up;
+          if (flat && k == LEAD + FLAT / 2)
+            stat = dp_ratesync_get_lock_stat (s);
+        }
+      if (t)
+        {
+          DP_CHECK_MSG (!fell, "it holds where no symbol changes sign");
+          DP_CHECK_MSG (stat > 0.88, "and so does its statistic");
+          DP_CHECK_MSG (!dp_ratesync_get_locked (s),
+                        "it falls when the signal is gone");
+        }
+      else
+        DP_CHECK_MSG (fell, "control: looking at every symbol, it falls");
+      dp_ratesync_destroy (s);
+    }
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
@@ -2657,6 +2717,7 @@ main (int argc, char **argv)
   test_amplitude_law ();
   test_dttl_zero_on_equal_decisions ();
   DP_REQUIRE (test_dttl_inphase () == 0);
+  DP_REQUIRE (test_dttl_inphase_lock () == 0);
   test_lock_time_hysteresis ();
   test_settle_time ();
   test_settle_time_from_an_offset ();

@@ -333,6 +333,11 @@ call it again after restoring on a different machine.
 [`AsyncDsssPool`](#asyncdssspool-n-receivers-one-search) runs each of its
 receivers on one thread and spreads them over its own workers.
 
+**Create a receiver before the stream starts, and `reset()` it to start
+over.** Creating one at the CCSDS 415.1-B-1 point takes about 50 ms, a fifth
+of it a trial run of the search that keeps the first dwell as quick as the
+later ones.
+
 **If you call `seed()` yourself, accepted is not tracked.** `seed()` returns
 as soon as the receiver starts refining. Watch the state after each
 `steps()`: tracking means the seed was confirmed, and searching (idle, for a

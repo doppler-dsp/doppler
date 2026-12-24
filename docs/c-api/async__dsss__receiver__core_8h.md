@@ -729,6 +729,9 @@ Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The `refine_*`
 Three of them, `refine_design_margin_db`, `refine_zero_pad` and `refine_sequential`, are CarrierAcquisition's alone, and act only where the refine runs it: where the fine estimate is off, which is M other than 2 or a design with no dwell under the cap. With the fine estimate on they change nothing.
 
 
+The call runs the search and the fine estimate once each on zeros, so that the first use of their memory is paid here and not by the push that ends the first dwell or the one that starts tracking (doppler#4048). At the CCSDS 415.1-B-1 point that is about a fifth of the call: 47 ms with it and 39 without at 2.2 GHz, 56 and 45 at 2.8 GHz, on one x86-64 machine (the benchmark's `create[...]` rows). To start over, reset() a receiver rather than create another. No thread is started, and nothing a caller can read is changed by it.
+
+
 
 
 **Parameters:**

@@ -78,6 +78,7 @@ _The correlator's detection layer: the ring, the noise estimate, the one peak pi
 |  int | [**dp\_\_search\_set\_state**](#function-dp__search_set_state) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, const void \* blob) <br>[_**dp\_correlator\_set\_state()**_](correlator__core_8h.md#function-dp_correlator_set_state) _on a search flavor._ |
 |  size\_t | [**dp\_\_search\_state\_bytes**](#function-dp__search_state_bytes) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>[_**dp\_correlator\_state\_bytes()**_](correlator__core_8h.md#function-dp_correlator_state_bytes) _on a search flavor._ |
 |  int | [**dp\_\_search\_state\_check**](#function-dp__search_state_check) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st, const void \* blob) <br>[_**dp\_correlator\_state\_check()**_](correlator__core_8h.md#function-dp_correlator_state_check) _on a search flavor._ |
+|  void | [**dp\_\_search\_warm**](#function-dp__search_warm) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* st) <br>_Use a new search's memory once, so that its first dwell costs what the later ones do._  |
 
 
 ## Public Static Functions
@@ -450,6 +451,36 @@ int dp__search_state_check (
 
 DP\_OK or DP\_ERR\_INVALID; `st` is never written. 
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_\_search\_warm 
+
+_Use a new search's memory once, so that its first dwell costs what the later ones do._ 
+```C++
+void dp__search_warm (
+    dp_correlator_state_t * st
+) 
+```
+
+
+
+Runs one block of zeros through the search on the calling thread, builds the planned workers' scratch ([**dp\_\_search\_plan\_threads()**](correlator__private_8h.md#function-dp__search_plan_threads)), and resets. It starts no worker, and the search is left as a new one: its state blob and its results are those of a search never warmed (doppler#4048).
+
+
+
+
+**Parameters:**
+
+
+* `st` A search flavor (non-NULL) that has been fed nothing and has no telemetry or surface sink attached. 
 
 
 

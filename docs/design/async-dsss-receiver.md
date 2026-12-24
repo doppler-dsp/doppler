@@ -2783,6 +2783,41 @@ state at the 3.069 Mcps point, one thread (record §9.1):
 
 <!-- async-dsss-pool:design-cost:end -->
 
+<a id="the-first-dwell"></a>
+
+**The first dwell costs what the later ones do.** The system maps fresh
+memory when it is first written, and the push that ends a dwell is the one
+that writes most of the search's. Left to itself, that push takes 1.2 to
+1.3 ms longer in a new receiver's first dwell, at the moment a live stream
+starts ([#4048](https://github.com/doppler-dsp/doppler/issues/4048)). So
+`create()` runs the search once on zeros and resets it. One x86-64 machine,
+the 415.1-B-1 point, one thread, each figure the median of ten new
+processes (`bench_async_dsss_receiver_core`, its `create` and `first-dwell`
+rows):
+
+| carrier | slowest push of the first dwell, without | with   | `create()`, without | with  |
+| ------- | ---------------------------------------- | ------ | ------------------- | ----- |
+| 2.2 GHz | 2.8 ms                                   | 1.6 ms | 39 ms               | 47 ms |
+| 2.8 GHz | 3.2 ms                                   | 1.9 ms | 45 ms               | 56 ms |
+
+The push that starts tracking had the same cost, in the fine estimator's
+memory, so `create()` also runs one estimate on zeros. On the same machine
+that push (the `first-track` rows) goes from 0.6 to 0.46 ms at 2.2 GHz and
+from 1.0 to 0.66 ms at 2.8 GHz, and `create()` takes at most 0.5 ms longer.
+
+- **The search's own path, not a list of buffers.** It touches what this
+    configuration uses and nothing else. Writing the pages alone would take
+    about 60% of the time, and needs a list that goes stale unseen.
+- **No worker starts.** `create()` builds the planned workers' scratch and
+    writes it from the calling thread.
+- **A receiver that will not search is not warmed.** The pool's N receivers
+    are built without it (`dp__async_dsss_receiver_create_cold()`); its one
+    search receiver is built with it. They do hand over, so their fine
+    estimator is warmed.
+- **It leaves no trace.** The state blob and every output are those of a
+    receiver never warmed, on one thread and on four
+    (`_test_create_warms_the_search`).
+
 ______________________________________________________________________
 
 ## 10. The release — the lock flags decide "gone"

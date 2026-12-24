@@ -30,6 +30,45 @@ extern "C"
 #endif
 
 /**
+ * @brief dp_async_dsss_receiver_create() without its last step, the one
+ *        use of the search's memory: for a receiver that will not search.
+ *
+ * A pool's receivers idle until the controller seeds them, so their search's
+ * memory stays unused, and costs neither time at create nor resident memory
+ * (doppler#4048). The receiver is otherwise the same one, bit for bit; if
+ * it does search, its first dwell pays for the memory's first use.
+ *
+ * Every parameter is dp_async_dsss_receiver_create()'s of the same name.
+ *
+ * @param code,code_len           The code and its length, chips.
+ * @param chip_rate,symbol_rate,sample_rate  The rates, Hz.
+ * @param m                       PSK order.
+ * @param cn0_dbhz,pfa,pd         The design point.
+ * @param doppler_uncertainty     Half the searched span, Hz.
+ * @param segments,sps            The tracking chain's grid.
+ * @param differential            Differential demap.
+ * @param refine_max_error_db,refine_samples_per_symbol  The refine's.
+ * @param refine_design_margin_db,refine_n_fft,refine_zero_pad  The refine's.
+ * @param refine_sequential,refine_max_n_blocks  The refine's.
+ * @param carrier_freq_hz         The carrier, Hz; 0 for none.
+ * @param lost_confirm_s,reacquire  The release rule.
+ * @param code_only_s             The code-only window, s.
+ * @param doppler_rate            The Doppler rate bound, Hz/s.
+ * @param refine                  Refine before tracking.
+ * @return The receiver, or NULL where dp_async_dsss_receiver_create()
+ *         refuses.
+ */
+dp_async_dsss_receiver_state_t *dp__async_dsss_receiver_create_cold (
+    const uint8_t *code, size_t code_len, double chip_rate, double symbol_rate,
+    double sample_rate, int m, double cn0_dbhz, double pfa, double pd,
+    double doppler_uncertainty, size_t segments, size_t sps, int differential,
+    double refine_max_error_db, size_t refine_samples_per_symbol,
+    double refine_design_margin_db, size_t refine_n_fft,
+    size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
+    double carrier_freq_hz, double lost_confirm_s, bool reacquire,
+    double code_only_s, double doppler_rate, bool refine);
+
+/**
  * @brief Make a receiver a pooled one: while it holds nothing it is idle
  *        (ASYNC_DSSS_RX_IDLE), consuming samples without searching, until
  *        a controller seeds it (docs/design/async-dsss-receiver.md §6).

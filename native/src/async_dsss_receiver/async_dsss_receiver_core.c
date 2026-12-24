@@ -2062,16 +2062,18 @@ adr_pick (const dp_async_dsss_receiver_state_t *s,
   return 0;
 }
 
-dp_async_dsss_receiver_state_t *
-dp_async_dsss_receiver_create (
-    const uint8_t *code, size_t code_len, double chip_rate, double symbol_rate,
-    double sample_rate, int m, double cn0_dbhz, double pfa, double pd,
-    double doppler_uncertainty, size_t segments, size_t sps, int differential,
-    double refine_max_error_db, size_t refine_samples_per_symbol,
-    double refine_design_margin_db, size_t refine_n_fft,
-    size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
-    double carrier_freq_hz, double lost_confirm_s, bool reacquire,
-    double code_only_s, double doppler_rate, bool refine)
+/* Both creates. `warm` uses the search's memory once before returning
+   (dp__search_warm()). */
+static dp_async_dsss_receiver_state_t *
+adr_create (const uint8_t *code, size_t code_len, double chip_rate,
+            double symbol_rate, double sample_rate, int m, double cn0_dbhz,
+            double pfa, double pd, double doppler_uncertainty, size_t segments,
+            size_t sps, int differential, double refine_max_error_db,
+            size_t refine_samples_per_symbol, double refine_design_margin_db,
+            size_t refine_n_fft, size_t refine_zero_pad,
+            bool refine_sequential, size_t refine_max_n_blocks,
+            double carrier_freq_hz, double lost_confirm_s, bool reacquire,
+            double code_only_s, double doppler_rate, bool refine, bool warm)
 {
   /* symbol_rate becomes the carrier estimator's sample rate, which PSD
      refuses unless finite: refused here, at create, because that estimator
@@ -2393,6 +2395,12 @@ dp_async_dsss_receiver_create (
         obj->fine_buf = dp_xmallocn (obj->fine_cap, sizeof *obj->fine_buf);
         obj->fine_ppe
             = dp_xnn (dp_ppe_create (obj->fine_cap, obj->fine.max_rate));
+        /* One estimate on zeros, its result dropped: the estimator's memory
+           is first used here and not by the push that starts tracking
+           (doppler#4048). In both creates, since a pool's receivers hand over
+           too. It keeps no running state, and fine_n is still 0. */
+        memset (obj->fine_buf, 0, obj->fine_cap * sizeof *obj->fine_buf);
+        (void)dp_ppe_estimate (obj->fine_ppe, obj->fine_buf, obj->fine_cap);
       }
   }
   /* Placeholder chains (phase 0, no Doppler) -- always allocated, seeded
@@ -2451,7 +2459,49 @@ dp_async_dsss_receiver_create (
   obj->steps_buf = NULL;
   obj->steps_cap = 0;
   obj->consumed  = 0;
+  if (warm)
+    dp__search_warm (obj->acq);
   return obj;
+}
+
+dp_async_dsss_receiver_state_t *
+dp_async_dsss_receiver_create (
+    const uint8_t *code, size_t code_len, double chip_rate, double symbol_rate,
+    double sample_rate, int m, double cn0_dbhz, double pfa, double pd,
+    double doppler_uncertainty, size_t segments, size_t sps, int differential,
+    double refine_max_error_db, size_t refine_samples_per_symbol,
+    double refine_design_margin_db, size_t refine_n_fft,
+    size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
+    double carrier_freq_hz, double lost_confirm_s, bool reacquire,
+    double code_only_s, double doppler_rate, bool refine)
+{
+  return adr_create (code, code_len, chip_rate, symbol_rate, sample_rate, m,
+                     cn0_dbhz, pfa, pd, doppler_uncertainty, segments, sps,
+                     differential, refine_max_error_db,
+                     refine_samples_per_symbol, refine_design_margin_db,
+                     refine_n_fft, refine_zero_pad, refine_sequential,
+                     refine_max_n_blocks, carrier_freq_hz, lost_confirm_s,
+                     reacquire, code_only_s, doppler_rate, refine, true);
+}
+
+dp_async_dsss_receiver_state_t *
+dp__async_dsss_receiver_create_cold (
+    const uint8_t *code, size_t code_len, double chip_rate, double symbol_rate,
+    double sample_rate, int m, double cn0_dbhz, double pfa, double pd,
+    double doppler_uncertainty, size_t segments, size_t sps, int differential,
+    double refine_max_error_db, size_t refine_samples_per_symbol,
+    double refine_design_margin_db, size_t refine_n_fft,
+    size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
+    double carrier_freq_hz, double lost_confirm_s, bool reacquire,
+    double code_only_s, double doppler_rate, bool refine)
+{
+  return adr_create (code, code_len, chip_rate, symbol_rate, sample_rate, m,
+                     cn0_dbhz, pfa, pd, doppler_uncertainty, segments, sps,
+                     differential, refine_max_error_db,
+                     refine_samples_per_symbol, refine_design_margin_db,
+                     refine_n_fft, refine_zero_pad, refine_sequential,
+                     refine_max_n_blocks, carrier_freq_hz, lost_confirm_s,
+                     reacquire, code_only_s, doppler_rate, refine, false);
 }
 
 /* The receiver at the 415.1-B-1 point: its arguments are

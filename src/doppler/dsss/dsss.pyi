@@ -2513,26 +2513,26 @@ class AsyncDsssReceiver:
         from that function, as the Python binding does.
 
         Drives the state machine. It emits nothing while searching or refining
-        (an empty return is normal, not an error): a hit seeds the
-        frozen-carrier refine chain, `CarrierAcquisition` sharpens the coarse
-        Doppler estimate, and only once it is ready (or gives up) is the live
-        tracking chain built and demodulation begins. A hit inside a call hands
-        the rest of the call straight to the refine chain, so no sample is
-        dropped there; at the refine's end, what the refine did not consume of
-        the last call goes on to the live chain. Accepts any block size; state
-        carries across calls, so a capture can be fed in frames of any length
-        with no seam. Lost (after the release rule fires) consumes the samples
-        and emit nothing, so the feeding loop is the same in every state; while
-        tracking, the release clock runs on the two lock flags after every
-        call, or on the symbol lock flag alone with `reacquire` (see
-        `lost_confirm_s`). Tracking emits symbols whether or not they are data:
-        a noise false alarm can reach tracking and emit until the release rule
-        lets it go -- or, at the default lost_confirm_s of 0, until reset() --
-        and symbol lock (`locked`) is what says the symbols are a signal's, so
-        read it rather than the count (#2439). Under the specification's
-        coupled offset + 500 Hz/s Doppler ramp the pre-despread carrier loop
-        removes the full carrier dynamics before the code loop, so the
-        recovered constellation lands cleanly on the BPSK real axis.
+        (an empty return is normal, not an error): a hit seeds the refine
+        chain, `CarrierAcquisition` sharpens the coarse Doppler estimate, and
+        only once it is ready (or gives up) is the live tracking chain built
+        and demodulation begins. A hit inside a call hands the rest of the call
+        straight to the refine chain, so no sample is dropped there; at the
+        refine's end, what the refine did not consume of the last call goes on
+        to the live chain. Accepts any block size; state carries across calls,
+        so a capture can be fed in frames of any length with no seam. Lost
+        (after the release rule fires) consumes the samples and emit nothing,
+        so the feeding loop is the same in every state; while tracking, the
+        release clock runs on the two lock flags after every call, or on the
+        symbol lock flag alone with `reacquire` (see `lost_confirm_s`).
+        Tracking emits symbols whether or not they are data: a noise false
+        alarm can reach tracking and emit until the release rule lets it go --
+        or, at the default lost_confirm_s of 0, until reset() -- and symbol
+        lock (`locked`) is what says the symbols are a signal's, so read it
+        rather than the count (#2439). Under the specification's coupled offset
+        + 500 Hz/s Doppler ramp the pre-despread carrier loop removes the full
+        carrier dynamics before the code loop, so the recovered constellation
+        lands cleanly on the BPSK real axis.
 
         Parameters
         ----------
@@ -3831,26 +3831,26 @@ class Ccsds415Receiver:
         from that function, as the Python binding does.
 
         Drives the state machine. It emits nothing while searching or refining
-        (an empty return is normal, not an error): a hit seeds the
-        frozen-carrier refine chain, `CarrierAcquisition` sharpens the coarse
-        Doppler estimate, and only once it is ready (or gives up) is the live
-        tracking chain built and demodulation begins. A hit inside a call hands
-        the rest of the call straight to the refine chain, so no sample is
-        dropped there; at the refine's end, what the refine did not consume of
-        the last call goes on to the live chain. Accepts any block size; state
-        carries across calls, so a capture can be fed in frames of any length
-        with no seam. Lost (after the release rule fires) consumes the samples
-        and emit nothing, so the feeding loop is the same in every state; while
-        tracking, the release clock runs on the two lock flags after every
-        call, or on the symbol lock flag alone with `reacquire` (see
-        `lost_confirm_s`). Tracking emits symbols whether or not they are data:
-        a noise false alarm can reach tracking and emit until the release rule
-        lets it go -- or, at the default lost_confirm_s of 0, until reset() --
-        and symbol lock (`locked`) is what says the symbols are a signal's, so
-        read it rather than the count (#2439). Under the specification's
-        coupled offset + 500 Hz/s Doppler ramp the pre-despread carrier loop
-        removes the full carrier dynamics before the code loop, so the
-        recovered constellation lands cleanly on the BPSK real axis.
+        (an empty return is normal, not an error): a hit seeds the refine
+        chain, `CarrierAcquisition` sharpens the coarse Doppler estimate, and
+        only once it is ready (or gives up) is the live tracking chain built
+        and demodulation begins. A hit inside a call hands the rest of the call
+        straight to the refine chain, so no sample is dropped there; at the
+        refine's end, what the refine did not consume of the last call goes on
+        to the live chain. Accepts any block size; state carries across calls,
+        so a capture can be fed in frames of any length with no seam. Lost
+        (after the release rule fires) consumes the samples and emit nothing,
+        so the feeding loop is the same in every state; while tracking, the
+        release clock runs on the two lock flags after every call, or on the
+        symbol lock flag alone with `reacquire` (see `lost_confirm_s`).
+        Tracking emits symbols whether or not they are data: a noise false
+        alarm can reach tracking and emit until the release rule lets it go --
+        or, at the default lost_confirm_s of 0, until reset() -- and symbol
+        lock (`locked`) is what says the symbols are a signal's, so read it
+        rather than the count (#2439). Under the specification's coupled offset
+        + 500 Hz/s Doppler ramp the pre-despread carrier loop removes the full
+        carrier dynamics before the code loop, so the recovered constellation
+        lands cleanly on the BPSK real axis.
 
         Parameters
         ----------

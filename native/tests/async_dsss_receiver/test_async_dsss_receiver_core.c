@@ -3109,6 +3109,106 @@ _test_sequential_handover_on_a_ramp (void)
   return 0;
 }
 
+/* A receiver restored in the middle of a refine runs the LO its blob's
+ * receiver ran. The LO's own blob is its phase, so set_state() sets its
+ * frequency from the seed the blob carries: a fresh twin, never seeded, is
+ * given the blob of a receiver seeded at -400 Hz with the refine under way,
+ * at each 415.1-B-1 carrier. status() reports the same Doppler, the seed's
+ * own bits and not the oscillator's 32-bit increment, and from there on both
+ * give the same symbols and the same hand-over, bit for bit. The control: the
+ * twin does not report it before the restore. Sabotage: drop
+ * adr_set_refine_lo() from set_state() -> the twin mixes at 0 Hz, red. */
+static int
+_test_refine_lo_restores (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  const double carriers[] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  for (size_t c = 0; c < 2; c++)
+    {
+      const double     fc = carriers[c], chip = dp_ccsds_415_chip_rate (fc);
+      const double     rate = dp_s415_r_env (), cn0 = 50.0;
+      const size_t     push = 4096;
+      dp_air_emitter_t e
+          = dp_s415_emitter (code, fc, -400.0, rate, cn0, 0.0, 43u);
+      dp_air_t air;
+      DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0, 911u, push));
+      dp_async_dsss_receiver_state_t *rx[2];
+      for (int i = 0; i < 2; i++)
+        {
+          rx[i] = dp_async_dsss_receiver_create (
+              code, DP_CCSDS_415_SF, chip, DP_CCSDS_415_SYM, DP_CCSDS_415_FS,
+              2, 41.0, 1e-3, 0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0,
+              64, 8, false, 100000, fc, 0.0, false,
+              (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM, rate,
+              true);
+          DP_REQUIRE (rx[i] != NULL && rx[i]->fine_on);
+        }
+      /* Half the fine dwell: blocks of 64 points at 4 a symbol. */
+      const size_t split = (size_t)(0.5 * (double)rx[0]->fine.blocks * 64.0
+                                    / 4.0 / DP_CCSDS_415_SYM * DP_CCSDS_415_FS)
+                           / push;
+      float _Complex *x  = malloc (push * sizeof *x);
+      float _Complex *oa = malloc (push * sizeof *oa);
+      float _Complex *ob = malloc (push * sizeof *ob);
+      const size_t    nb = dp_async_dsss_receiver_state_bytes (rx[0]);
+      void           *blob = malloc (nb);
+      DP_REQUIRE (x && oa && ob && blob);
+      /* One push in, then the seed at the truth. */
+      DP_REQUIRE (dp_air_next (&air, x, push));
+      (void)dp_async_dsss_receiver_steps (rx[0], x, push, oa, push);
+      const dp_air_truth_t t0 = dp_air_truth (&air, 0, air.n_out);
+      DP_REQUIRE (!isnan (t0.code_chips));
+      DP_REQUIRE (dp_async_dsss_receiver_seed (
+                      rx[0],
+                      fmod (t0.code_chips - 0.5 * chip / DP_CCSDS_415_FS
+                                + (double)DP_CCSDS_415_SF,
+                            (double)DP_CCSDS_415_SF),
+                      t0.car_hz, 41.0)
+                  == DP_OK);
+      for (size_t k = 0; k < split; k++)
+        {
+          DP_REQUIRE (dp_air_next (&air, x, push));
+          (void)dp_async_dsss_receiver_steps (rx[0], x, push, oa, push);
+        }
+      DP_REQUIRE_MSG (rx[0]->state == ASYNC_DSSS_RX_REFINING,
+                      "the split is inside the refine");
+      const double fs = rx[0]->chip_rate * (double)rx[0]->spc;
+      const double hz = dp_async_dsss_receiver_status (rx[0]).doppler_hz;
+      DP_CHECK (hz == t0.car_hz / fs * fs);
+      DP_CHECK (dp_async_dsss_receiver_status (rx[1]).doppler_hz != hz);
+      dp_async_dsss_receiver_get_state (rx[0], blob);
+      DP_REQUIRE (dp_async_dsss_receiver_set_state (rx[1], blob) == DP_OK);
+      DP_CHECK (dp_async_dsss_receiver_status (rx[1]).doppler_hz == hz);
+      size_t n_sym = 0;
+      int    same  = 1;
+      for (int k = 0; k < 1000 && n_sym < 200; k++)
+        {
+          DP_REQUIRE (dp_air_next (&air, x, push));
+          const size_t na
+              = dp_async_dsss_receiver_steps (rx[0], x, push, oa, push);
+          const size_t n2
+              = dp_async_dsss_receiver_steps (rx[1], x, push, ob, push);
+          same = same && na == n2 && memcmp (oa, ob, na * sizeof *oa) == 0;
+          n_sym += na;
+        }
+      DP_CHECK (same);
+      DP_CHECK (n_sym >= 200);
+      DP_CHECK (dp_async_dsss_receiver_get_handover_source (rx[0])
+                == ASYNC_DSSS_RX_HO_FINE);
+      DP_CHECK (dp_async_dsss_receiver_get_doppler_hz (rx[0])
+                == dp_async_dsss_receiver_get_doppler_hz (rx[1]));
+      free (blob);
+      free (ob);
+      free (oa);
+      free (x);
+      dp_air_free (&air);
+      dp_async_dsss_receiver_destroy (rx[0]);
+      dp_async_dsss_receiver_destroy (rx[1]);
+    }
+  return 0;
+}
+
 /* The carrier children's configuration is a reject key. A receiver's blob
  * restores into its twin (the control); one field of the source's carrier
  * changed through carrier_nda's own setters (so the child itself is a valid
@@ -4591,10 +4691,10 @@ _test_seeded_blob_round_trip (void)
   /* The shared harness: every byte written, b re-serializes as a, the
      envelope reject (dp_state_test.h). */
   DP_STATE_ROUNDTRIP_TEST (dp_async_dsss_receiver, ra, rb);
-  /* A blob shorter by one Costas child's third-order growth (the receiver
-     has one Costas child now, car_frozen, the refine's wipe) is refused by
-     its size: the envelope's size check, at a shortfall a stale writer
-     would leave (docs/design/costas.md 3.3). */
+  /* A blob shorter by a child's growth (a third-order loop filter and its
+     order word, what one loop's blob once gained) is refused by its size:
+     the envelope's size check, at a shortfall a stale writer would leave
+     (docs/design/costas.md 3.3). */
   DP_STATE_SHRUNK_TEST (
       dp_async_dsss_receiver, rb,
       (sizeof (dp_state_filter_state_t) + 2 * sizeof (int32_t)));
@@ -7989,7 +8089,11 @@ _first_child_apart (const dp_async_dsss_receiver_state_t *a,
         return #pa;                                                           \
     }                                                                         \
   while (0)
-  CHILD_APART (dp_costas, &a->car_frozen, &b->car_frozen);
+  CHILD_APART (dp_lo, &a->refine_lo, &b->refine_lo);
+  /* The LO's blob is its phase alone; its frequency is compared here. */
+  if (a->refine_lo.phase_inc != b->refine_lo.phase_inc
+      || a->refine_lo.norm_freq != b->refine_lo.norm_freq)
+    return "refine_lo's frequency";
   CHILD_APART (dp_dll, a->refine_dll, b->refine_dll);
   CHILD_APART (dp_RateConverter, a->refine_rc, b->refine_rc);
   CHILD_APART (dp_carrier_acq, a->ca, b->ca);
@@ -9588,6 +9692,7 @@ main (void)
   DP_CHECK (_test_an_older_state_is_refused_whole () == 0);
   DP_CHECK (_test_carrier_design_figures () == 0);
   DP_CHECK (_test_fine_seed_bound () == 0);
+  DP_CHECK (_test_refine_lo_restores () == 0);
   DP_CHECK (_test_near_far_levels () == 0);
   DP_CHECK (_test_fine_hands_over () == 0);
   DP_CHECK (_test_sequential_refine_waits_out_the_fine_dwell () == 0);

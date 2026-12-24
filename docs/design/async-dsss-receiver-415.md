@@ -72,6 +72,9 @@ never acquired is R1's failure, not a bit error.
 dashed lines carry control. Only one of search, refine and track runs at a
 time, and each reads the capture itself.*
 
+A box or an outline named `Correlator`, `Dll` or the like is that library
+component. A box in plain words outside an outline is the receiver's own code.
+
 A receiver is built once, for its weakest signal, and is not re-sized when
 a stronger one arrives. All sizes below are derived at construction from the
 [given](#1-what-the-receiver-must-do) rows; [section 3](#3-the-sizes) lists

@@ -1233,6 +1233,221 @@ def test_a_same_for_a_header_the_branch_leaves_alone_is_an_error(
     assert ok.rc == 0, ok.err
 
 
+# ── A new object lands with its evidence (#3990) ────────────────────────
+
+SHARED = "src/doppler/sig/tests/validation/shared/results.md"
+WIDGETS_OWN = [
+    rel for rel in TREE if "widget" in rel or rel in ("modules/sig.toml", LOG)
+]
+
+
+def _absent(root: Path) -> None:
+    """``main`` before the widget: none of its files."""
+    for rel in WIDGETS_OWN:
+        (root / rel).unlink()
+
+
+def _arrives(
+    *without: str, also: dict[str, str] | None = None
+) -> Callable[[Path], None]:
+    """The branch adds the widget, all but ``without``."""
+
+    def change(root: Path) -> None:
+        for rel in WIDGETS_OWN:
+            if rel not in without:
+                _w(root, rel, TREE[rel])
+        for rel, text in (also or {}).items():
+            _w(root, rel, text)
+
+    return change
+
+
+#: (the file it lacks, its gap, the phase, the list that would hold it, how).
+OWED = [
+    (DESIGN, "why/design-page", "Why", RATCHET, "widget why/design-page"),
+    (REPORT, "certify/report", "Certify", RATCHET, "widget certify/report"),
+    (
+        GUIDE,
+        "user-story/guide",
+        "User story",
+        EXEMPT,
+        "doppler.sig.Widget guide",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("lacks", "gap", "phase", "ledger", "entry"),
+    OWED,
+    ids=["design", "report", "guide"],
+)
+def test_a_new_object_lands_with_all_three(
+    branch: Branch, lacks: str, gap: str, phase: str, ledger: str, entry: str
+) -> None:
+    """Declared, recorded and refused: the evidence comes with it."""
+    line = {ledger: f"{entry}: later (#7)\n"}
+    msg = f"{CLOSES}\nSpine-skip: {phase} widget: later (#7)\n"
+    for also, said in (({}, CLOSES), (line, msg)):
+        change = _arrives(lacks, also=also)
+        r = _gate(branch(change, before=_absent, msg=said))
+        assert r.rc == 1, r.out
+        assert f"widget {gap}:" in r.err
+        assert "widget is new on this branch" in r.err
+        assert "is stale" not in r.err
+        assert r.err.count("widget is new") == 1
+    # Controls: with all three it lands; and the same gap, declared the same
+    # way, passes for an object main already has.
+    ok = _gate(branch(_arrives(), before=_absent))
+    assert ok.rc == 0, ok.err
+    assert ok.states == ALL_PRESENT
+    if ledger == RATCHET:
+        held = _arrives(lacks, also=line)
+        old = _gate(branch(held, msg=msg, before=_rm(lacks)))
+        assert old.rc == 0, old.err
+
+
+def test_a_new_object_may_still_declare_its_sweep(branch: Branch) -> None:
+    change = _arrives(SWEEP, also={RATCHET: LINE})
+    ok = _gate(branch(change, before=_absent, msg=f"{CLOSES}\n{SKIP}\n"))
+    assert ok.rc == 0, ok.err
+    assert ok.states["Explore"] == "skipped"
+    # Control: undeclared, it is refused as for any object.
+    assert _gate(branch(_arrives(SWEEP), before=_absent)).rc == 1
+
+
+def test_a_new_object_with_no_class_owes_no_guide(branch: Branch) -> None:
+    """There is no name for a guide page to give."""
+
+    def private(root: Path) -> None:
+        _arrives(GUIDE)(root)
+        _private(imported=True)(root)
+        _w(root, DESIGN, "# Widget\n\nWhy `widget_core` is as it is.\n")
+
+    r = _gate(branch(private, before=_absent))
+    assert r.rc == 0, r.err
+    # Control: the same tree with a public class owes one.
+    public = _gate(branch(_arrives(GUIDE), before=_absent))
+    assert "widget user-story/guide:" in public.err
+
+
+@pytest.mark.parametrize(
+    ("says", "on_main", "counts"),
+    [
+        ("`Widget` meets its bound.", False, True),
+        ("`widget_core.h` meets its bound.", False, True),
+        ("`dp_widget_hold()` meets its bound.", False, True),
+        ("`Widgets` and `dp_widgetry_run()` do.", False, False),
+        ("A Widget in prose does.", False, False),
+        ("`Widget` meets its bound.", True, False),
+    ],
+    ids=["class", "header", "symbol", "part-of-a-word", "prose", "untouched"],
+)
+def test_a_report_of_a_shared_name_lifts_the_refusal(
+    branch: Branch, says: str, on_main: bool, counts: bool
+) -> None:
+    """It stands in for a declaration (#3989), and is itself declared."""
+    text = f"# shared — validation report\n\n{says}\n"
+    line = "widget certify/report: in the shared one (#3989)\n"
+    msg = f"{CLOSES}\nSpine-skip: Certify widget: in the shared one (#3989)\n"
+
+    def before(root: Path) -> None:
+        _absent(root)
+        if on_main:
+            _w(root, SHARED, text)
+
+    change = _arrives(REPORT, also={SHARED: text, RATCHET: line})
+    r = _gate(branch(change, before=before, msg=msg))
+    assert ("widget is new on this branch" not in r.err) is counts, r.err
+    assert (r.rc == 0) is counts, r.err
+    # Control: undeclared, the gap is refused whatever the report says.
+    bare = _arrives(REPORT, also={SHARED: text})
+    assert _gate(branch(bare, before=before)).rc == 1
+
+
+GADGET = '[%s]\nclass_name = "%s"\nserializable = "true"\n' + "".join(
+    f'\n[[%s.methods]]\nname = "m{i}"\nsingle = true\n' for i in range(6)
+)
+CONTENT = "".join(f"int gadget_{i} (void);\n" for i in range(20))
+
+
+def _toml(name: str) -> str:
+    return GADGET.replace("%s", name)
+
+
+def _renamed_manifest(root: Path) -> None:
+    (root / "objects/gadget.toml").unlink()
+    _w(root, "objects/gizmo.toml", _toml("gizmo"))
+
+
+def _renamed_header(root: Path) -> None:
+    (root / "objects/gadget.toml").unlink()
+    _w(root, "objects/gizmo.toml", "[gizmo]\nname = 'all other text'\n")
+    old = root / "native/inc/doppler/gadget/gadget_core.h"
+    _w(root, "native/inc/doppler/gizmo/gizmo_core.h", old.read_text("utf-8"))
+    old.unlink()
+
+
+def _replaced(root: Path) -> None:
+    (root / "objects/gadget.toml").unlink()
+    _w(root, "objects/gizmo.toml", "[gizmo]\nname = 'all other text'\n")
+
+
+def _moved(root: Path) -> None:
+    (root / "objects/gadget.toml").unlink()
+    _w(root, "objects/more/gadgets.toml", _toml("gadget"))
+
+
+def _copied_and_moved(root: Path) -> None:
+    """Git pairs gadget's file with the copy, and gadget is still there."""
+    (root / "objects/spare.toml").unlink()
+    (root / "objects/gadget.toml").unlink()
+    _w(root, "just-makeit.toml", "[project]\n\n" + _toml("gadget"))
+    _w(root, "objects/gizmo.toml", _toml("gizmo"))
+
+
+@pytest.mark.parametrize(
+    ("change", "names", "new"),
+    [
+        (_write("objects/gizmo.toml", _toml("gizmo")), {"gizmo"}, {"gizmo"}),
+        (_renamed_manifest, {"gizmo"}, set()),
+        (_renamed_header, {"gizmo"}, set()),
+        (_replaced, {"gizmo"}, {"gizmo"}),
+        (_moved, {"gadget"}, set()),
+        (_copied_and_moved, {"gadget", "gizmo"}, {"gizmo"}),
+    ],
+    ids=[
+        "copied",
+        "renamed",
+        "renamed-header",
+        "replaced",
+        "moved",
+        "copied-and-moved",
+    ],
+)
+def test_what_counts_as_a_new_object(
+    spine: ModuleType,
+    tmp_path: Path,
+    change: Callable[[Path], None],
+    names: set[str],
+    new: set[str],
+) -> None:
+    """A copy, with nothing removed, is new; a rename or a move is not."""
+    _w(tmp_path, "just-makeit.toml", "[project]\n")
+    _w(tmp_path, "objects/spare.toml", "[spare]\nkind = 'nothing alike'\n")
+    _w(tmp_path, "objects/gadget.toml", _toml("gadget"))
+    _w(tmp_path, "native/inc/doppler/gadget/gadget_core.h", CONTENT)
+    _git(tmp_path, "init", "-q", "-b", "main")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "chore: gadget")
+    base = _git(tmp_path, "rev-parse", "HEAD")
+    change(tmp_path)
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-q", "-m", "feat: the change")
+    assert spine.arrivals(tmp_path, base, names) == new
+    # Control: an object that was there and stayed is never new.
+    assert spine.arrivals(tmp_path, base, {"gadget"}) == set()
+
+
 def test_c_that_belongs_to_no_object_is_listed(
     branch: Branch, complete: Run
 ) -> None:

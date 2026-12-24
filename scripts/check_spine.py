@@ -95,6 +95,27 @@ error, never ignored. Only the branch's OWN commits are read:
 ``issue-link-check.sh`` refuses a branch whose commit is a base commit
 under a new hash, and when it does, no trailer of that branch counts.
 
+**A new object lands with its report, design page and guide**
+(doppler#3990). For an object the merge base did not have, a gap in
+``ARRIVES`` fails, and no ``Spine-skip``, ``scripts/.spine-gaps`` line or
+``docs/.user-docs-exempt`` line excuses it. Every other row stays as above: a
+sweep may still be declared and recorded. An object with no public Python
+class owes no guide page.
+
+An object is new when no manifest file at the merge base declares it
+(:func:`arrivals`). It is a rename, and not new, only if another object left
+the manifests on this branch and git pairs the two manifests, or the two
+public headers, as a rename. So a copy of a manifest is new, and two objects
+that swap names in one branch may read as new. A renamed object's gaps move
+with it by a ``Spine-skip``, as before.
+
+A new object may be certified in a report that has a shared name (``rs``,
+``conv``), and nothing declares which objects such a report covers. Until one
+does (doppler#3989), a report that this branch adds or changes and that names
+the object (:func:`shared_report`) lifts the refusal, and the gap is declared
+and recorded as any other. Naming is not certifying: the reviewer checks that
+the report measures the object.
+
 **A change answers for what describes it.** Whether a page or a report
 exists says nothing about whether it is still true. Two triggers ask four
 rows for a file changed in the same branch (doppler#3974). Both come from
@@ -177,8 +198,8 @@ comment that says it is internal, asks for nothing. Rewording that keeps the
 promise, and a note on how the code works, are asked for a line they do not
 owe. A gap declared on the same branch as the claim passes, by its
 ``Spine-skip`` and its line in ``scripts/.spine-gaps``: that is how a new
-object lands before its report, and the rule above is about gaps ``main``
-already held (doppler#3990). A change of behavior that leaves the public
+object lands without its sweep, and the rule above is about gaps ``main``
+already held. A change of behavior that leaves the public
 header as it was, comments included, asks for no page, only for evidence.
 Asking for pages on every change to a ``.c`` file stopped 15 of the 16
 merges that had one, and 12 of those needed no page.
@@ -319,6 +340,13 @@ CLAIMED = {
     ("user-story", "guide"): "a guide page",
     ("certify", "report"): "a report",
 }
+#: What an object that is new on the branch owes at once: the one list. The
+#: item, and what it is called.
+ARRIVES = {
+    ("why", "design-page"): "design page",
+    ("certify", "report"): "validation report",
+    ("user-story", "guide"): "guide page",
+}
 #: Said wherever a claim is asked for: the gate reads structure, not English.
 NEW_CLAIM = (
     "this gate cannot tell a new claim from a reworded one. A new claim "
@@ -361,6 +389,9 @@ SAYS_INTERNAL_RE = re.compile(
 ALL_INTERNAL_RE = re.compile(r"\ball fields\b[^.;]*\binternal\b", re.I)
 #: The text before a brace, when what it opens is a list of fields.
 STRUCT_RE = re.compile(r"\b(?:struct|union)(?:\s+\w+)?\s*$")
+#: Where objects are declared, and the line that opens one.
+MANIFESTS = ("just-makeit.toml", "objects")
+DECLARES_RE = r"^\[[A-Za-z0-9_]+\]"
 #: A header that is not an object's contract.
 INTERNAL = ("_private.h", "_impl.h")
 INCLUDE_RE = re.compile(
@@ -386,7 +417,8 @@ FIX = {
     f"or list it in {STATELESS} with the reason",
     "explore/sweep": "write native/validation/<obj>_*.c, or a "
     "characterization subject named for it",
-    "certify/report": "certify it: docs/dev/contributing/validation.md",
+    "certify/report": "certify it, in tests/validation/<obj>/results.md of "
+    "its module: docs/dev/contributing/validation.md",
     "certify/log-row": "make docs-relink",
     "user-story/guide": "name its class in backticks in a docs/guide/ page",
     "user-story/py-example": "use its class in a src/doppler/examples/ script",
@@ -763,6 +795,64 @@ def code_and_words(text: str) -> tuple[list[str], list[str]]:
         TOKEN_RE.findall(INCLUDE_LINE_RE.sub("", code)),
         COMMENT_MARK_RE.sub("", words).split(),
     )
+
+
+def _declared(root: Path, rev: str) -> set[str]:
+    """Every name a manifest file declares at ``rev``.
+
+    Read from git and not through just-makeit, which reads a checked-out
+    tree. ``[project]`` is among them and is no object, which is harmless:
+    it is there at both ends.
+    """
+    found = subprocess.run(
+        ["git", "grep", "-hE", DECLARES_RE, rev, "--", *MANIFESTS],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+    return {ln[1 : ln.index("]")] for ln in found.splitlines()}
+
+
+def arrivals(root: Path, rev: str, objects: Iterable[str]) -> set[str]:
+    """The ``objects`` that are new since ``rev``, renamed ones left out.
+
+    A rename needs both halves: an object that is gone, and git pairing its
+    manifest or its public header with the new one's. The first half is what
+    makes a copied manifest new, however alike the two are.
+    """
+    was = _declared(root, rev)
+    new = set(objects) - was
+    gone = was - _declared(root, "HEAD")
+    if not (new and gone):
+        return new
+    pairs = subprocess.run(
+        [
+            "git",
+            "diff",
+            "-M",
+            "--diff-filter=R",
+            "--name-status",
+            f"{rev}..HEAD",
+            "--",
+            "objects",
+            HEADER_ROOT,
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout
+
+    def named(rel: str) -> str:
+        path = Path(rel)
+        return path.stem if path.suffix == ".toml" else path.parent.name
+
+    for line in pairs.splitlines():
+        _score, old, now = line.split("\t")
+        if named(old) in gone:
+            new.discard(named(now))
+    return new
 
 
 def _comments(text: str, code: str) -> list[tuple[int, int]]:
@@ -1225,6 +1315,31 @@ def check_explore(t: Tree, obj: str) -> list[Item]:
     ]
 
 
+def shared_report(t: Tree, obj: str) -> str:
+    """The report of a shared name that this branch says covers ``obj``.
+
+    A stand-in until a report declares its objects (doppler#3989): one whose
+    directory is no object's, that the branch adds or changes, and that
+    names the object's class, its header (``<obj>_core``) or a C symbol of
+    its own in backticks. Empty when there is none.
+    """
+    classes = set(t.classes[obj].values())
+    for name, rel in sorted(t.reports.items()):
+        if name in t.objects or name in t.wraps:
+            continue
+        if rel not in t.changed:
+            continue
+        tokens = _mentioned_tokens(str(t.root / rel))
+        symbols = {
+            owner(tok[len(C_PREFIX) + 1 :], t.names)
+            for tok in tokens
+            if C_PREFIX and tok.startswith(f"{C_PREFIX}_")
+        }
+        if classes & tokens or f"{obj}_core" in tokens or obj in symbols:
+            return rel
+    return ""
+
+
 def check_certify(t: Tree, obj: str) -> list[Item]:
     """It has a validation report, and the validation log links it."""
     report = t.reports.get(obj)
@@ -1519,6 +1634,27 @@ class Verdict(NamedTuple):
     held: int
 
 
+def _owed_at_once(line: str, it: Item, slug: str, fix: str) -> str:
+    """The failure of a new object that lacks what it must land with."""
+    obj = line.split()[0]
+    *some, last = ARRIVES.values()
+    text = (
+        f"{line}: {it.evidence}, and {obj} is new on this branch: a new "
+        f"object lands with its {', '.join(some)} and {last} -- "
+        f"{fix.replace('<obj>', obj)}. No Spine-skip, {RATCHET} line or "
+        f"{USER_DOCS_EXEMPT} line excuses it"
+    )
+    if slug == "certify":
+        text += (
+            ". If a report with a shared name covers it, name its class or "
+            f"`{obj}_core` there, in backticks, on this branch, and declare "
+            "the gap (doppler#3989)"
+        )
+    if slug == "user-story":
+        text += "; only an object with no public Python class owes none"
+    return text
+
+
 def judge(
     t: Tree,
     phases: list[Phase],
@@ -1526,6 +1662,7 @@ def judge(
     grown: set[tuple[str, str, str]],
     skips: list[Skip],
     sames: list[Skip],
+    new: set[str],
 ) -> Verdict:
     """Decide every item of every object, and build each object's rows.
 
@@ -1535,6 +1672,9 @@ def judge(
     with no line yet (Land needs none, any other item is told the line to
     add); or new and undeclared, which fails. Ratchet lines that matched
     no gap are stale and fail.
+
+    None of that holds a gap in ``ARRIVES`` for an object in ``new``: it
+    fails, unless it is a report and :func:`shared_report` finds one.
 
     A held gap in ``CLAIMED`` does not excuse a new claim: it fails too,
     unless a ``Spine-same`` says there is none (Certify's answers the pages
@@ -1598,8 +1738,17 @@ def judge(
                 )
                 if skip:
                     said = f"skipped: {skip.reason} (#{skip.issue})"
+                owed = (
+                    it.state == MISSING
+                    and obj in new
+                    and (p.slug, it.name) in ARRIVES
+                    and not (p.slug == "certify" and shared_report(t, obj))
+                )
                 if it.state != MISSING:
                     pass
+                elif owed:
+                    used.add(k)
+                    errors.append(_owed_at_once(line, it, p.slug, fix))
                 elif it.held:
                     held_count += 1
                     note += f" (held by `{it.held}`)"
@@ -1634,6 +1783,7 @@ def judge(
                 if (
                     it.state == MISSING
                     and excused
+                    and not owed
                     and obj in t.claimed
                     and (p.slug, it.name) in CLAIMED
                 ):
@@ -1844,7 +1994,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"cannot read {RATCHET} at {a.base}; the ratchet is unchecked"
             )
 
-    v = judge(t, phases, ratchet, grown, skips, sames)
+    new = arrivals(root, rev, t.objects) if changed else set()
+    v = judge(t, phases, ratchet, grown, skips, sames, new)
     errors += v.errors
 
     show = t.objects if a.all else sorted(t.touched)

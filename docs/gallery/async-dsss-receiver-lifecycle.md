@@ -6,28 +6,36 @@ description: "one packaged receiver through an emitter's life: searched, tracked
 
 ![State and symbol lock, the lock metric, and the carrier the receiver handed over and tracked, through noise, arrival, a fade, a departure and a return](../assets/async_dsss_receiver_lifecycle.png)
 
-One [`dsss.AsyncDsssReceiver`][doppler.dsss.AsyncDsssReceiver] follows one continuous DSSS
-emitter from the first code epoch it searches to the moment the emitter leaves,
+One [`dsss.Ccsds415Receiver`][doppler.dsss.Ccsds415Receiver], which is
+[`AsyncDsssReceiver`][doppler.dsss.AsyncDsssReceiver] built with the CCSDS
+415.1-B-1 link's numbers, follows one continuous DSSS
+emitter from the first sample it searches to the moment the emitter leaves,
 and it acquires the emitter again when the emitter returns. The receiver is fed
-one code epoch per push, with its telemetry attached. It reports its own state,
+4,096 samples a push, with its telemetry attached. It reports its own state,
 its code and symbol lock decisions, its lock metric, every symbol it emits and the
 Doppler it handed over, and a lossless capture keeps every record. The checks and
 the figure read only those records.
 
-The setup is one emitter, CCSDS Gold-1023 at 3.069 Mcps, asynchronous BPSK at
-2700 bps, 1500 Hz off nominal, at 10 dB Es/N0. The caller bounds the carrier at
-±5 kHz, which is the receiver's one-sided `doppler_uncertainty`: the search covers
-that half-range in either direction, and the caller sets it from the uncertainty
-it actually has.
+The setup is one emitter on that link at 2.2 GHz: a 1,023-chip Gold code at
+3.21 Mcps and asynchronous BPSK at 3,000 symbols a second, each 1,000-symbol
+frame opening with 275 symbols of code alone, captured at 11 MSa/s. It arrives
+at 10 dB Es/N0, 6 dB above the link's 4 dB floor. Its Doppler starts at 1,000 Hz
+and climbs at 11 Hz/s, the fastest the link specifies. The receiver searches
+±1,500 Hz. The link's numbers are read from
+[`ccsds415_point()`][doppler.ccsds.ccsds415_point], and the receiver has them
+already: it is given the code, the carrier and the release interval.
 
 The timeline has six parts:
 
-1. **Noise alone.** The receiver searches and emits no symbols.
+1. **Noise alone.** The receiver searches and emits no symbols. The
+    search decides every 46 ms, the first time at 92 ms because it skips the
+    block its input resampler starts up in. This part lasts 186 ms, so the search
+    makes three decisions on noise.
 1. **Arrival.** The emitter comes on. The receiver acquires it, refines the
     carrier estimate and starts tracking. Symbols begin only then.
 1. **A short fade.** The emitter drops for 10 ms, and the page checks that the
     lock is up before it.
-1. **Back on the air.** The emitter returns for 100 ms.
+1. **Back on the air.** The emitter comes back for 100 ms.
 1. **Departure.** The emitter leaves for 0.3 s. Both lock detectors fall, and
     after the confirm interval the receiver goes to `lost`. The caller resets it.
 1. **Return.** A returning emitter comes on. The reset receiver searches,
@@ -53,14 +61,20 @@ The timeline has six parts:
 
 The script prints one line a stage, with the intervals it measured: the arrival
 to tracking, the release after departure, and the re-acquisition after the
-return. Those are this run's numbers. The script asserts each claim on this page, so a change that breaks one
-fails the example rather than the prose.
+return. Those are this run's numbers. The script asserts the order of these
+events and the confirm interval, so a change that breaks one fails the example.
 
 ## How it works
 
 The emitter is [`wfm.Synth`][doppler.wfm.Synth] in continuous DSSS mode,
-with its own PRBS payload on the Gold code. Each off span is zeroed after
-synthesis, so the noise floor is the same before, during and after every cut.
+spreading the framed payload on the Gold code at two samples a chip.
+[`resample.RateConverter`][doppler.resample.RateConverter] takes it to the
+capture's rate, and
+[`impairment.DopplerChannel`][doppler.impairment.DopplerChannel] applies the
+motion. The motion shifts the carrier and stretches the code together, which the
+receiver relies on: it aids its code loop from its carrier estimate. The emitter
+runs on unheard through each off span, so the noise floor is the same before,
+during and after every cut.
 The noise is [`source.AWGN`][doppler.source.AWGN], with the per-component
 sigma that [`wfm_awgn_amplitude`][doppler.wfm.wfm_awgn_amplitude] gives for the Es/N0.
 
@@ -68,8 +82,7 @@ sigma that [`wfm_awgn_amplitude`][doppler.wfm.wfm_awgn_amplitude] gives for the 
 --8<-- "src/doppler/examples/async_dsss_receiver_lifecycle.py:signal"
 ```
 
-The receiver is built with the caller's rates, carrier uncertainty and release
-interval. `set_telemetry(tlm, "rx")` registers every probe the receiver and its
+`set_telemetry(tlm, "rx")` registers every probe the receiver and its
 loops publish, under `rx.`, and a
 [`MemoryCapture`][doppler.telemetry.MemoryCapture]
 keeps every record. `set_now()` stamps each push with its first sample. The caller
@@ -83,8 +96,16 @@ before the push, carried over pushes it wrote nothing in.
 
 The checks run on those rows. Where a bound is physical, the check asserts it: the
 receiver cannot release an emitter before its confirm interval has passed, and it
-cannot emit a symbol before it tracks. The other bounds are windows around this
-run, and they hold the order of the events.
+cannot emit a symbol before it tracks. The other bounds are
+windows around this run, and they hold the order of the events.
+
+How near the emitter a hand-over must be is the carrier loop's own pull-in bound,
+`ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`: inside it, the loop pulls in within its normal
+lock time. It is 15.6 Hz here. In this run the search's own estimate is outside it
+the first time, 350 Hz off, and inside it the second, 6 Hz off; the refine hands
+over about 1 Hz off both times. The bound is in the C API only, so the C twin
+makes that check, on both hand-overs. The script prints the same two hand-overs,
+and a test requires the twins to agree.
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_receiver_lifecycle.py:validate"
@@ -108,7 +129,7 @@ draw. The receiver's header lists every probe it registers
 
 The carrier probes are the loop's own view, not Hz: `rx.car.freq` (the loop's
 frequency memory) and `rx.car.nco` (its whole command) are cycles a sample at
-the input rate, so multiply by the sample rate, `chip_rate * spc`, for Hz. That
+the input rate, so multiply by the sample rate for Hz. That
 is how the figure's bottom panel draws the carrier. The live carrier in Hz is
 `status().doppler_hz`.
 
@@ -116,25 +137,20 @@ To keep a run's record and look at it outside the script, open a file capture in
 place of the memory one. The file and its JSON sidecar are the whole record:
 
 ```python
-from doppler.dsss import AsyncDsssReceiver
+from itertools import islice
+
+from doppler.dsss import Ccsds415Receiver
 from doppler.telemetry import Capture, Telemetry
 from doppler.wfm import SampleClock
 
-rx = AsyncDsssReceiver(
-    code=GOLD,
-    chip_rate=CHIP_RATE,
-    symbol_rate=SYM_RATE,
-    sample_rate=FS,
-    cn0_dbhz=CN0_DBHZ,
-    doppler_uncertainty=CARRIER_UNCERTAINTY,
-)
+rx = Ccsds415Receiver(GOLD, carrier_freq_hz=POINT.carrier_freq_hz)
 tlm = Telemetry()
 rx.set_telemetry(tlm, "rx")
-x = make_timeline()[: 600 * TE]  # the noise, the arrival and its lock-up
-with Capture(tlm, TE, "rx.tlm", SampleClock(FS)) as cap:
-    for k in range(len(x) // TE):
-        tlm.set_now(k * TE)
-        rx.steps(x[k * TE : (k + 1) * TE])
+with Capture(tlm, PUSH, "rx.tlm", SampleClock(FS)) as cap:
+    # The noise, the arrival and its lock-up.
+    for k, x in enumerate(islice(capture(), 1500)):
+        tlm.set_now(k * PUSH)
+        rx.steps(x)
 assert cap.count > 0 and cap.dropped == 0
 ```
 
@@ -165,7 +181,7 @@ A name matches by suffix, so `car.nco` alone would draw the demodulator's
 carrier loop, `rx.demod.car.nco`, beside the receiver's; the full names pick
 one each.
 
-In C the same record is `dp_tlm_capture_open (tlm, TE, "rx.tlm", &clk)` in place
+In C the same record is `dp_tlm_capture_open (tlm, PUSH, "rx.tlm", &clk)` in place
 of `dp_tlm_capture_open_memory()`; the
 [C twin](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/examples/async_dsss_receiver_lifecycle.c)
 shows the attach, the stamping and the read-back.
@@ -182,9 +198,10 @@ shows the attach, the stamping and the read-back.
     the metric dipped in each gap, which the binary flag does not.
 1. **The carrier** (bottom). The orange step is `rx.handover_hz`. While the
     receiver refines it reads the search's coarse seed, which can sit outside
-    this panel's range; from the hand-over on it reads the refined Doppler the
-    tracker was built from. The purple trace is the carrier loop's command in
-    Hz, which pulls the hand-over in to the emitter's carrier, the dotted line.
+    this panel's range, as the first one does here, about 350 Hz high; from the
+    hand-over on it reads the refined Doppler the tracker was built from. The
+    purple trace is the carrier loop's command in Hz. It starts at the hand-over
+    and follows the emitter's carrier, the dotted line, as that climbs.
     The loop reports once per carrier update, and it makes none while it holds
     after the departure or while the receiver searches, so the trace breaks
     there.

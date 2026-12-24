@@ -38,11 +38,10 @@
 <text x="140" y="372" font-size="19" font-weight="500" fill="#191919" text-anchor="middle">×</text>
 <polyline points="40,366 125,366" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <circle cx="40" cy="366" r="3.2" fill="#444444"/>
-<rect x="86" y="424" width="108" height="83" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="140" y="445" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">Costas</text>
-<text x="140" y="462" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">frozen at</text>
-<text x="140" y="479" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">the search's</text>
-<text x="140" y="496" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">frequency</text>
+<rect x="84" y="424" width="112" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="140" y="445" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">LO</text>
+<text x="140" y="462" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">set to the hit's</text>
+<text x="140" y="479" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">Doppler; no loop</text>
 <polyline points="140,424 140,381" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <rect x="196" y="326" width="164" height="83" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="278.0" y="347.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">Dll</text>

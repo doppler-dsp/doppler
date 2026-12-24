@@ -338,6 +338,38 @@ INPHASE_NSYM = 30_000
 INPHASE_READING = 1.0 / (2.0 - 1.0 / np.pi)
 
 
+#: §2.10's run without a sign change: symbols of data, then of one sign. The
+#: every-symbol lock drops after 6 blocks of 133, 798 symbols, so the run has
+#: to be longer than that to show it.
+INPHASE_LEAD = 3_000
+INPHASE_FLAT = 2_000
+
+
+def lock_through_a_run(ted: str) -> tuple[bool, float]:
+    """Whether `locked` was up before a run of one sign, and its share of it.
+
+    BPSK at §2.10's Es/N0 on the matched rectangle, fed 10 symbols at a time
+    with `locked` read after each, so a drop inside the run is seen even if
+    the lock came back.
+    """
+    a = np.concatenate([symbols(INPHASE_LEAD), np.ones(INPHASE_FLAT)])
+    sigma = np.sqrt(8.0 / 10 ** (INPHASE_ESN0 / 10.0) / 2.0)
+    rng = np.random.default_rng(4040)
+    w = sigma * (
+        rng.standard_normal(8 * len(a)) + 1j * rng.standard_normal(8 * len(a))
+    )
+    x = (np.repeat(a, 8) + w).astype(np.complex64)
+    rs = RateSync(
+        sps=8.0, pulse="iandd", m=8, bn=INPHASE_BN, zeta=0.707, ted=ted
+    )
+    up = []
+    for i in range(0, len(x), 80):
+        rs.steps(x[i : i + 80])
+        up.append(bool(rs.locked))
+    k = INPHASE_LEAD // 10
+    return up[k - 1], float(np.mean(up[k:]))
+
+
 def _inphase_ratio(d, name: str) -> float:
     """The in-phase DTTL's error variance over the DTTL's, on one input."""
     return d.inphase[name, "dttl_inphase"] / d.inphase[name, "dttl"]
@@ -767,6 +799,7 @@ class Data:
     #: each makes of a signal on the imaginary rail.
     inphase: dict = field(default_factory=dict)
     inphase_blind: dict = field(default_factory=dict)
+    inphase_hold: dict = field(default_factory=dict)
     m_rows: list = field(default_factory=list)
     ppm_rows: list = field(default_factory=list)
     loop: dict = field(default_factory=dict)
@@ -1743,6 +1776,18 @@ def characterise() -> Data:
         "."
     )
     R.md()
+    for ted in ("dttl", "dttl_inphase"):
+        d.inphase_hold[ted] = lock_through_a_run(ted)
+    R.md(
+        "Its lock looks at the symbols that change sign and at no others "
+        "(#4040): between two equal symbols the eye is as large at the "
+        "middle as at the center, so a run of them reads as a shut eye. "
+        f"After {INPHASE_LEAD} symbols of data both locks are up. Through "
+        f"{INPHASE_FLAT} symbols of one sign that follow, `locked` is up "
+        f"{d.inphase_hold['dttl_inphase'][1]:.0%} of the time with "
+        f"`dttl_inphase` and {d.inphase_hold['dttl'][1]:.0%} with `dttl`."
+    )
+    R.md()
     return d
 
 
@@ -2343,6 +2388,13 @@ def limits(d: Data) -> None:
         and d.inphase_blind["dttl"] > 0.4,
         "and it makes no error at all of a signal on the imaginary rail, "
         f"where the DTTL does ({d.inphase_blind['dttl']:.2f})",
+    )
+    R.limit(
+        all(was for was, _ in d.inphase_hold.values())
+        and d.inphase_hold["dttl_inphase"][1] == 1.0
+        and d.inphase_hold["dttl"][1] < 1.0,
+        f"its lock holds through {INPHASE_FLAT} symbols of one sign, where "
+        f"the DTTL's drops (up {d.inphase_hold['dttl'][1]:.0%} of them)",
     )
 
     # --- acquisition ---------------------------------------------------

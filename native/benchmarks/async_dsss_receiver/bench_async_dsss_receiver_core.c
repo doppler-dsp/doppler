@@ -1,6 +1,6 @@
 /* bench_async_dsss_receiver_core.c -- the receiver, per sample, at the
- * CCSDS 415.1-B-1 specification point: one receiver searching and one
- * tracking, at the two band ends.
+ * CCSDS 415.1-B-1 specification point: one receiver searching, one refining
+ * and one tracking, at the two band ends.
  *
  * The point (docs/design/async-dsss-receiver.md section 1): a 1,023-chip
  * code at fc x 31/21216 chips a second (the CCSDS 415.1-B-1 forward-link
@@ -23,6 +23,10 @@
  * let the fastest-round statistic skip it. The row is recorded only if the
  * receiver searched for every sample fed.
  *
+ * REFINE seeds the receiver by hand and times 65,536-sample rounds inside the
+ * dwell, before it decides (run_spec_refine()). The decision itself, once a
+ * seed, is in the push that starts tracking, below.
+ *
  * TRACK lets the receiver search, hand over, refine and pull in on its own
  * (no seed), bounded at SPEC_MAX_LOCK_S, then times 65,536-sample rounds
  * with both locks up and no state change (run_spec_track()). The emitter
@@ -31,8 +35,7 @@
  *
  * Each rate is per receiver. The rows run on one thread; those named
  * `threads=all` run the search on every core, asked for by name
- * (set_threads (0)): a receiver's own default is at most four. Not timed as a
- * rate: refinement, a one-time transient.
+ * (set_threads (0)): a receiver's own default is at most four.
  *
  * PUSH times single calls of PUSH_N samples, the ones that do far more work
  * than the rest (doppler#3972): the push that finds a signal, the push that
@@ -300,6 +303,62 @@ run_spec_search (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
   spec_print (name, min_sec (times, SPEC_ITERS), block, fs_in);
   printf ("    D = %zu, dwell %.1f ms = %zu input samples\n", D,
           (double)block / fs_in * 1e3, block);
+  (void)sink;
+  dp_async_dsss_receiver_destroy (rx);
+  spec_src_free (&src);
+  free (x);
+  free (out);
+  return 0;
+}
+
+/* Refining: the receiver seeded by hand on the emitter's Doppler, so no
+   search is timed, and every round inside the dwell. What the refine costs a
+   sample does not depend on what it hears. */
+static int
+run_spec_refine (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
+{
+  const double fs_in = DP_CCSDS_415_FS;
+  const double cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  dp_async_dsss_receiver_state_t *rx  = spec_rx (code, pt);
+  float _Complex                 *x   = malloc ((size_t)BLOCK * sizeof *x);
+  float _Complex                 *out = malloc ((size_t)BLOCK * sizeof *out);
+  spec_src_t                      src;
+  if (!rx || !x || !out
+      || !spec_src_init (&src, code, pt->carrier_hz, cn0, fs_in, 1.0f, BLOCK,
+                         0u)
+      || dp_async_dsss_receiver_seed (rx, 0.0, -1000.0, cn0) != DP_OK)
+    {
+      (void)fprintf (stderr,
+                     "bench_async_dsss_receiver[spec refine %s]: "
+                     "setup failed\n",
+                     pt->tag);
+      return 1;
+    }
+  volatile size_t sink = 0;
+  double          times[ITERATIONS];
+  for (int r = -2; r < ITERATIONS; r++) /* two blocks untimed */
+    {
+      (void)spec_src_next (&src, x, BLOCK);
+      uint64_t t0 = jm_bench_now_ns ();
+      sink += dp_async_dsss_receiver_steps (rx, x, BLOCK, out, BLOCK);
+      uint64_t t1 = jm_bench_now_ns ();
+      if (r >= 0)
+        times[r] = jm_bench_elapsed_sec (t0, t1);
+    }
+  const async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
+  if (st.state != ASYNC_DSSS_RX_REFINING
+      || st.state_samples != (uint64_t)(ITERATIONS + 2) * BLOCK)
+    {
+      (void)fprintf (stderr,
+                     "bench_async_dsss_receiver[spec refine %s]: it left "
+                     "refining in between (state=%d)\n",
+                     pt->tag, st.state);
+      return 1;
+    }
+  char name[64];
+  (void)snprintf (name, sizeof name, "steps[refine,415.1,%s]", pt->tag);
+  jm_bench_add_unit (bench, name, times, ITERATIONS, BLOCK, JM_BENCH_SAMPLE);
+  spec_print (name, min_sec (times, ITERATIONS), BLOCK, fs_in);
   (void)sink;
   dp_async_dsss_receiver_destroy (rx);
   spec_src_free (&src);
@@ -635,9 +694,10 @@ main (void)
   dp_gold_destroy (gs);
   for (size_t i = 0; i < sizeof pts / sizeof *pts; i++)
     if (run_spec_search (&_bench, gold, &pts[i]) != 0
-        /* tracking never fans: one row a carrier says it all */
+        /* refining and tracking never fan: one row a carrier says it all */
         || (pts[i].threads == 1
-            && run_spec_track (&_bench, gold, &pts[i]) != 0)
+            && (run_spec_refine (&_bench, gold, &pts[i]) != 0
+                || run_spec_track (&_bench, gold, &pts[i]) != 0))
         || run_push_life (&_bench, gold, &pts[i]) != 0
         || run_push_dwell (&_bench, gold, &pts[i]) != 0)
       return 1;

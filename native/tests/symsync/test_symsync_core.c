@@ -418,6 +418,14 @@ main (void)
     dp_symsync_state_t *s = dp_symsync_create (SPS, 0.01, 0.707, FARROW_CUBIC,
                                                SYMSYNC_TED_GARDNER);
     DP_CHECK (dp_symsync_configure_lock (s, 0.35, 10.0, 1e-3, 0.9) == DP_OK);
+    /* It states what it was sized for, in samples; the raw call, whose
+       rates nobody stated, forgets them. */
+    DP_CHECK (s->lock.interval == (double)(s->avgs * s->sps));
+    DP_CHECK_NEAR (s->lock.p_miss, 0.1, 1e-12);
+    DP_CHECK (s->lock.p_false == 1e-3);
+    dp_symsync_configure_lock_raw (s, 64, 0.3, 0.3, 1, 8);
+    DP_CHECK (s->lock.interval == 0.0);
+    DP_CHECK (dp_symsync_configure_lock (s, 0.35, 10.0, 1e-3, 0.9) == DP_OK);
     DP_CHECK (s->avgs > 0);
     /* Pin the DERIVED VALUES, not merely that they are positive. `avgs > 0`
        passes on any formula at all, including a wrong one -- and this pair is

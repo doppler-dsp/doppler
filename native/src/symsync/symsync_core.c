@@ -465,7 +465,9 @@ dp_symsync_configure_lock (dp_symsync_state_t *state, double rolloff,
       = (uint32_t)dp_det_verify_count (1.0 - pd, SYMSYNC_LOCK_BUDGET);
   dp_symsync_configure_lock_raw (state, avgs, threshold, threshold, n_up,
                                  n_down);
-  return DP_OK;
+  /* The rates it was just sized for, one check a block of avgs symbols. */
+  return dp_lockdet_set_rates (&state->lock, (double)avgs * (double)state->sps,
+                               1.0 - pd, pfa);
 }
 
 void

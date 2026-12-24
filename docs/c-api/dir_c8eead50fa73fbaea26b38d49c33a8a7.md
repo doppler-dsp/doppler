@@ -135,6 +135,7 @@
 | dir | [**interp\_table**](dir_ff54084ce651244803741a1f6d284d09.md) <br> |
 | dir | [**interrupt**](dir_bb0d81ed85f0a381609b116697c05606.md) <br> |
 | dir | [**lo**](dir_939b5fbb8d3e3ebd3276389efab5bbba.md) <br> |
+| dir | [**lock\_combine**](dir_00955f980660f6ddfa5a8ef24837864d.md) <br> |
 | dir | [**lockdet**](dir_0a3dcc380b80b2c01366f0cb5ed7ee07.md) <br> |
 | dir | [**loop\_filter**](dir_5a5f36bef1d931095e74791b275c008f.md) <br> |
 | dir | [**measure**](dir_0caaff9683efc5ec33140a5572570268.md) <br> |

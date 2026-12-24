@@ -215,6 +215,8 @@ Here is a list of all files with brief descriptions:
                 * **file** [**interrupt\_core.h**](interrupt__core_8h.md) _Interrupt module — public C API._ 
             * **dir** [**lo**](dir_939b5fbb8d3e3ebd3276389efab5bbba.md)     
                 * **file** [**lo\_core.h**](lo__core_8h.md) _Local oscillator: NCO + 2^16 sin/cos LUT → CF32 phasors._     
+            * **dir** [**lock\_combine**](dir_00955f980660f6ddfa5a8ef24837864d.md)     
+                * **file** [**lock\_combine\_core.h**](lock__combine__core_8h.md) _One lock answer from several lock flags, sized from one budget._     
             * **dir** [**lockdet**](dir_0a3dcc380b80b2c01366f0cb5ed7ee07.md)     
                 * **file** [**lockdet\_core.h**](lockdet__core_8h.md) _Portable lock detector — level + time hysteresis over any scalar lock metric, embeddable in every loop that makes a lock decision._     
             * **dir** [**loop\_filter**](dir_5a5f36bef1d931095e74791b275c008f.md)     

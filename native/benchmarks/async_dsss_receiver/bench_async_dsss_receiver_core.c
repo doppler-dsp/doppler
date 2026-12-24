@@ -208,9 +208,12 @@ static int
 spec_src_init (spec_src_t *s, const uint8_t *code, double fc, double cn0,
                double fs_in, float amp, size_t block, unsigned life)
 {
-  dp_air_emitter_t e = dp_s415_emitter (
-      code, fc, -1000.0, 0.0,
-      cn0 + (amp > 0.0f ? 20.0 * log10 ((double)amp) : 0.0), 0.0, 100u);
+  /* on the edge: a time is compared with the same scene's in an earlier
+     build */
+  dp_air_emitter_t e
+      = dp_s415_emitter (code, fc, -1000.0, 0.0,
+                         cn0 + (amp > 0.0f ? 20.0 * log10 ((double)amp) : 0.0),
+                         DP_S415_START_ON_EDGE, 100u);
   e.frame_off = e.frame_sym * life / LIVES;
   return dp_air_init (&s->air, &e, amp > 0.0f ? 1 : 0, fs_in, cn0,
                       7919u + life, block);

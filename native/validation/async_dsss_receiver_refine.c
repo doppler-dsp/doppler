@@ -419,7 +419,9 @@ one_handover (const uint8_t *code, double fc, double cn0, double rate,
       -DP_CCSDS_415_SPAN_HZ
           + 2.0 * DP_CCSDS_415_SPAN_HZ * ((double)o + 0.5)
                 / (double)RF_OFFSETS,
-      rate == 0.0 ? 0.0 : (s & 1u ? rate : -rate), cn0, 0.0, 100u + s);
+      rate == 0.0 ? 0.0 : (s & 1u ? rate : -rate), cn0,
+      /* a start a dwell: the emitter's seed is one for all the offsets */
+      dp_s415_start_s (9001u + 31u * s + (uint32_t)o), 100u + s);
   e.frame_off
       = (size_t)(37u * (unsigned)o + 101u * s) % DP_CCSDS_415_FRAME_SYM;
   dp_air_t air;

@@ -693,6 +693,10 @@ target_link_libraries(validate_payload_ber_trial
 dp_gnu_compile_options(validate_payload_ber_trial
                        PRIVATE -O3 -funroll-loops)
 
+# Every trial below passes --start-on-edge: each is one seed's own case (an
+# output to drop, a polarity at lock, a declaration's time), chosen with the
+# signal starting on a symbol edge (doppler#4047). A sweep of trials draws it.
+#
 # The mapping proof as a gate (plan §4), noiseless at 10 dB: the clean
 # mapping must score zero errors and move no frame's lag. The frames-delivered
 # meter's failing case: one output dropped mid-payload of seed 980004's
@@ -713,14 +717,17 @@ dp_gnu_compile_options(validate_payload_ber_trial
 # reference one bank sample late, and the half not taken off.
 add_test(NAME payload_ber_mapping_clean
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
+                 --start-on-edge
                  --esn0 10 --noiseless --assert-clean --assert-genie-clean
                  --assert-timing-rms 0.002)
 add_test(NAME payload_ber_mapping_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
                  --esn0 10 --secs 10 --noiseless --slip 13400
                  --assert-lost 1)
 add_test(NAME payload_ber_mapping_late_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
                  --esn0 10 --secs 10 --noiseless --slip 16544
                  --assert-lost 1)
 # The receiver resolves its own polarity (the code-only reference), so a
@@ -737,10 +744,12 @@ add_test(NAME payload_ber_mapping_late_slip
 # frame's own gap.
 add_test(NAME payload_ber_polarity_declared
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980011
+                 --start-on-edge
                  --esn0 10 --secs 4 --noiseless --assert-inverted-at-lock
                  --assert-lost 0)
 add_test(NAME payload_ber_polarity_pre_decl
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980011
+                 --start-on-edge
                  --esn0 10 --secs 4 --noiseless --no-reference
                  --assert-inverted-at-lock --assert-pre-decl 1
                  --assert-lost 0)
@@ -752,6 +761,7 @@ add_test(NAME payload_ber_polarity_pre_decl
 # lag 1421, its scored frame lost at 1404 errors of 1880.
 add_test(NAME payload_ber_polarity_window
          COMMAND validate_payload_ber_trial --fc 2.8 --seed 980021 --esn0 10
+                 --start-on-edge
                  --secs 5 --noiseless --assert-inverted-at-lock
                  --assert-lost 0 --assert-genie-clean)
 # The recovery gates (plan §3, amendment D), on the four verdicts:
@@ -775,10 +785,12 @@ add_test(NAME payload_ber_polarity_window
 # C/N0, the noise amplitude 1.1 times what the Es/N0 says.
 add_test(NAME payload_ber_recovery
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
                  --esn0 4 --secs 20 --gap-kick 0.2
                  --assert-verdict recovered --assert-genie-loss 0.376)
 add_test(NAME payload_ber_gap_kick
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
                  --esn0 4 --secs 20 --gap-kick 0.2 --no-acq
                  --assert-not-recovered)
 # The slip count's pin: one period's gap pushed a whole symbol reads as one
@@ -787,10 +799,12 @@ add_test(NAME payload_ber_gap_kick
 # meter delivers every one.
 add_test(NAME payload_ber_slip_count
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
                  --esn0 10 --secs 10 --gap-kick 1 --kick-periods 1
                  --assert-slips 1 --assert-lost 0)
 add_test(NAME payload_ber_slip_none
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
                  --esn0 10 --secs 10 --assert-slips 0)
 # The genie's band loss at 2.8 GHz, as at 2.2 GHz in payload_ber_recovery:
 # rho noiseless on this seed 0.919229 (0.731 dB); measured 0.775 dB, sigma
@@ -801,6 +815,7 @@ add_test(NAME payload_ber_slip_none
 # the block dropped.
 add_test(NAME payload_ber_genie_band
          COMMAND validate_payload_ber_trial --fc 2.8 --seed 980045
+                 --start-on-edge
                  --esn0 4 --secs 5 --genie-check --assert-genie-loss 0.731)
 set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
                      payload_ber_mapping_late_slip

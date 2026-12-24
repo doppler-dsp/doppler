@@ -1064,9 +1064,9 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
   uint8_t     *pay   = dp_xmalloc (n_pay);
   for (size_t i = 0; i < n_pay; i++)
     pay[i] = (uint8_t)(uni (&st) < 0.5);
-  dp_air_emitter_t e
-      = dp_s415_emitter (code, fc, d->f0, d->rate, cn0, 0.0, 100u + seed);
-  e.frame_off = d->frame_off;
+  dp_air_emitter_t e = dp_s415_emitter (code, fc, d->f0, d->rate, cn0,
+                                        DP_S415_START_DRAWN, 100u + seed);
+  e.frame_off        = d->frame_off;
   if (pi_no_emitter)
     e.cn0_dbhz -= 400.0; /* the noise alone: amplitude 1e-20 */
   e.bits   = pay;

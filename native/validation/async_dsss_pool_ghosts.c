@@ -104,10 +104,9 @@ gh_pool (const uint8_t *code, double fc, size_t n, double lost_s)
 
 static dp_air_emitter_t
 gh_emitter (const uint8_t *code, double fc, double f0, double cn0,
-            double lag_chips, uint32_t seed)
+            double lag_s, uint32_t seed)
 {
-  return dp_s415_emitter (code, fc, f0, 0.0, cn0,
-                          lag_chips / dp_ccsds_415_chip_rate (fc), seed);
+  return dp_s415_emitter (code, fc, f0, 0.0, cn0, lag_s, seed);
 }
 
 static long
@@ -708,10 +707,10 @@ gh_forced (const uint8_t *code, double fc, int k, uint32_t seed, gh_t *o)
                   "the forced sidelobe is an in-phase Gold sidelobe");
   dp_async_dsss_pool_state_t *p = gh_pool (code, fc, 2, 2.0);
   DP_REQUIRE (p != NULL);
-  dp_air_emitter_t e
-      = gh_emitter (code, fc, f0, GH_PARENT_DBHZ, 0.0, 100u + seed);
-  dp_air_t       air;
-  float complex *x = dp_xmalloc (p->group * sizeof *x);
+  dp_air_emitter_t e = gh_emitter (code, fc, f0, GH_PARENT_DBHZ,
+                                   DP_S415_START_DRAWN, 100u + seed);
+  dp_air_t         air;
+  float complex   *x = dp_xmalloc (p->group * sizeof *x);
   DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, GH_PARENT_DBHZ,
                            7919u + seed, p->group));
   const double level  = 20.0 * log10 (63.0 / 1023.0);
@@ -811,9 +810,12 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
   const double lagc = 100.0 + 800.0 * dp_uni (&st); /* B's code offset */
   dp_async_dsss_pool_state_t *p = gh_pool (code, fc, 2, 0.0);
   DP_REQUIRE (p != NULL);
+  /* One drawn start for the scene, so B stays lagc chips behind A. */
+  const double     start = dp_s415_start_s (100u + seed);
   dp_air_emitter_t em[2] = {
-    gh_emitter (code, fc, f0, GH_A2_DBHZ, 0.0, 100u + seed),
-    gh_emitter (code, fc, f0 + df, b_dbhz, lagc, 200u + seed),
+    gh_emitter (code, fc, f0, GH_A2_DBHZ, start, 100u + seed),
+    gh_emitter (code, fc, f0 + df, b_dbhz,
+                start + lagc / dp_ccsds_415_chip_rate (fc), 200u + seed),
   };
   /* Each carries its own payload, from its own stream, so their data are
      independent (the data-copy test's null), and B's error rate is read
@@ -1056,7 +1058,7 @@ gh_alone (const uint8_t *code, double fc, uint32_t seed, double cn0,
   dp_async_dsss_pool_state_t *p  = gh_pool (code, fc, 4, 2.0);
   DP_REQUIRE (p != NULL);
   dp_air_emitter_t e = gh_emitter (code, fc, -1200.0 + 2400.0 * dp_uni (&st),
-                                   cn0, 0.0, 300u + seed);
+                                   cn0, DP_S415_START_DRAWN, 300u + seed);
   dp_air_t         air;
   float complex   *x = dp_xmalloc (p->group * sizeof *x);
   DP_REQUIRE (

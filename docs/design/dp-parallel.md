@@ -259,7 +259,9 @@ run returns when no helper starts.
 measurement depends on, over a grid of thread and item counts: every index
 once, the serial loop's results, no more threads than items or than asked
 for, and nothing running after the return. CTest runs its `--check`, which
-asserts one time: that the work of its back-to-back cells stayed within 10% of
-what it was fitted to. The
-certification report, `src/doppler/tests/validation/dp_parallel/results.md`,
+asserts no cell's time. The rod fits its work to a microsecond and fits it
+again when the processor's speed has moved; a cell whose work still did not
+stay within 10% is flagged and not failed, because that is the machine's doing.
+What is asserted is the rod itself: work a compiler deleted is refused, and a
+fit 64 times too large is redone. The certification report, `src/doppler/tests/validation/dp_parallel/results.md`,
 maps each claim in the header to the test that holds it.

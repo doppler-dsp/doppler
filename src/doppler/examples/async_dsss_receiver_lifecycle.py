@@ -1,14 +1,18 @@
 """async_dsss_receiver_lifecycle.py -- one
-:class:`~doppler.dsss.AsyncDsssReceiver` through a signal's life.
+:class:`~doppler.dsss.Ccsds415Receiver` through a signal's life.
 
-The receiver follows one continuous DSSS emitter from the first code epoch it
+The receiver follows one continuous DSSS emitter from the first sample it
 searches to the moment the emitter leaves. It searches, refines the carrier
 estimate, and tracks the emitter. When the emitter goes, both of its lock
 detectors fall. Once they have been down for longer than a confirm
 interval, the receiver moves to ``lost``. The caller resets it, and it
 acquires the same emitter again when the emitter returns.
 
-The receiver is fed one code epoch per push, with its telemetry attached. It
+The link is the CCSDS 415.1-B-1 forward link at the low end of its band, and
+the receiver is :class:`~doppler.dsss.AsyncDsssReceiver` built with that
+point's numbers: it is given the code, the carrier and the release interval.
+
+The receiver is fed 4,096 samples a push, with its telemetry attached. It
 reports its own state, its code and symbol lock decisions, its lock metric,
 the symbols it emits and the Doppler it handed over, and a lossless capture
 keeps every record; the checks and the figure read only those records. Four
@@ -49,47 +53,49 @@ import sys
 # --8<-- [start:signal]
 import numpy as np
 
+from doppler.ccsds import ccsds415_point, ccsds415_scene
 from doppler.examples._extra import require
+from doppler.impairment import DopplerChannel
+from doppler.resample import RateConverter
 from doppler.source import AWGN
-from doppler.wfm import Gold, Synth, wfm_awgn_amplitude
+from doppler.wfm import PN, Gold, Synth, wfm_awgn_amplitude
 
-# ── Setup: this scenario's numbers ─────────────────────────────────────────
-# The caller knows the sample rate, the chip and symbol rates, and the carrier
-# uncertainty it has. The receiver takes those, and the C/N0 it needs to size
-# its detectors.
-SF = 1023  # Gold code period, chips (CCSDS)
-CHIP_RATE = 3.069e6  # chips per second
-SPC = 2  # samples per chip
-FS = CHIP_RATE * SPC  # sample rate, 6.138 MSa/s
-SYM_RATE = 2700.0  # BPSK symbols per second, asynchronous to the code
-TE = SF * SPC  # one code epoch, samples: one push
-EPOCH_S = TE / FS  # seconds of signal per push
-CARRIER = 1500.0  # Hz, the emitter's carrier offset while on the air
-CARRIER_UNCERTAINTY = 5000.0  # Hz, one-sided: the caller's own bound on it
-ESN0_DB = 10.0  # Es/N0 of the emitter at the receiver input
-CN0_DBHZ = ESN0_DB + 10.0 * np.log10(SYM_RATE)  # C/N0, dB-Hz
-PFA = 1e-3  # the detectors' false-alarm rate
+# ── Setup: the 415.1-B-1 forward link ──────────────────────────────────────
+# The point's numbers are the library's (doppler/ccsds/ccsds_415.h), at the
+# low end of the band.
+POINT = ccsds415_point()
+FS = POINT.sample_rate  # the capture's sample rate
+# The demo's own choices.
+START_HZ = 1000.0  # the emitter's Doppler at the first sample
+ESN0_DB = 10.0  # Es/N0 at the receiver input: 6 dB above the floor
 LOST_CONFIRM_S = 0.1  # both lock detectors down this long before LOST
-SEED_EMITTER = 0  # the synth's PN and payload draw
+SEED_PAYLOAD = 1  # the payload's PN
 SEED_NOISE = 2  # the noise draw
+PUSH = 4096  # samples a push into the receiver: any size will do
+PUSH_S = PUSH / FS  # seconds of signal per push
+TX_SPC = 2  # the emitter's samples per chip
+CHUNK = 8192  # emitter samples a pass through the rate converter
 
-GOLD = np.asarray(Gold().generate(SF), np.uint8)
+#: The scene: the converter's ratio, and the Doppler's start and rate in ppm
+#: of the carrier. The rate is the fastest the point's Doppler moves.
+SCENE = ccsds415_scene(POINT.carrier_freq_hz, TX_SPC, START_HZ)
+GOLD = np.asarray(Gold().generate(POINT.code_len), np.uint8)
 
-#: The timeline, in code epochs: ``"on"`` carries the signal, ``"off"`` is
-#: noise alone. Written once, read by the signal, the receiver run, the checks
-#: and the figure.
+#: The timeline, in pushes: ``"on"`` carries the signal, ``"off"`` is noise
+#: alone. Written once, read by the signal, the receiver run, the checks and
+#: the figure.
 TIMELINE = (
-    ("off", 180),  # 60 ms of noise: nothing to find yet
-    ("on", 4500),  # 1.5 s: acquire, refine, track, and let the lock come up
-    ("off", 30),  # 10 ms fade
-    ("on", 300),  # 100 ms back on the air
-    ("off", 900),  # 0.3 s: the emitter leaves, longer than the confirm time
-    ("on", 4500),  # a returning emitter, on the air for 1.5 s
+    ("off", 500),  # 186 ms of noise: the search decides three times
+    ("on", 3000),  # 1.1 s: acquire, refine, track, and let the lock come up
+    ("off", 27),  # 10 ms fade
+    ("on", 270),  # 100 ms back on the air
+    ("off", 800),  # 0.3 s: the emitter leaves, longer than the confirm time
+    ("on", 2700),  # a returning emitter, on the air for 1 s
 )
 
 
 def spans():
-    """Each :data:`TIMELINE` segment as ``(kind, first_epoch, end_epoch)``."""
+    """Each :data:`TIMELINE` segment as ``(kind, first_push, end_push)``."""
     out, pos = [], 0
     for kind, n in TIMELINE:
         out.append((kind, pos, pos + n))
@@ -97,14 +103,31 @@ def spans():
     return out
 
 
-def make_timeline(seed: int = SEED_NOISE) -> np.ndarray:
-    """The capture: an emitter switching on and off over :data:`TIMELINE`, with
-    noise running throughout.
+def emitter_hz(t_s):
+    """The emitter's Doppler ``t_s`` seconds into the capture."""
+    return START_HZ + POINT.doppler_rate * t_s
 
-    The emitter is :class:`~doppler.wfm.Synth` in continuous DSSS mode. Its
-    payload is the synth's own PRBS, so the data is not a bit array this file
-    owns. Each ``"off"`` span is zeroed after synthesis, so the noise floor is
-    the same before, during and after every cut. The noise is
+
+def payload(n_sym: int) -> np.ndarray:
+    """``n_sym`` payload bits: a PN, framed as the link frames it, each frame
+    opening with its symbols of code alone, which the receiver's search
+    integrates across."""
+    bits = np.asarray(PN(seed=SEED_PAYLOAD, length=15).generate(n_sym))
+    code_only = np.arange(n_sym) % POINT.frame_sym < POINT.code_only_sym
+    return np.where(code_only, 0, bits).astype(np.uint8)
+
+
+def capture(seed: int = SEED_NOISE):
+    """The capture, a push at a time: an emitter switching on and off over
+    :data:`TIMELINE`, with noise running throughout.
+
+    :class:`~doppler.wfm.Synth` in continuous DSSS mode spreads the payload,
+    clean, at two samples a chip. :class:`~doppler.resample.RateConverter`
+    takes it to the capture's rate, and
+    :class:`~doppler.impairment.DopplerChannel` applies the motion, which
+    shifts the carrier and stretches the code together. The emitter runs on
+    through every ``"off"`` span, unheard, so the noise floor and the
+    emitter's clocks are the same either side of a cut. The noise is
     :class:`~doppler.source.AWGN`, with the per-component sigma that
     :func:`~doppler.wfm.wfm_awgn_amplitude` gives for the Es/N0.
 
@@ -115,37 +138,49 @@ def make_timeline(seed: int = SEED_NOISE) -> np.ndarray:
         lock-up time and whether a dropout holds depend on it. The C twin
         uses the same two seeds, so the default draw is the one it runs.
 
-    Returns
-    -------
+    Yields
+    ------
     x : NDArray[np.complex64]
-        The whole capture, ``sum(n for _, n in TIMELINE)`` code epochs long.
+        The next :data:`PUSH` samples.
     """
-    n = sum(n for _, n in TIMELINE) * TE
-    sig = np.asarray(
-        Synth(
-            type="dsss",
-            fs=FS,
-            seed=SEED_EMITTER,
-            sps=SPC,
-            data_code=GOLD.tobytes(),
-            symbol_rate=SYM_RATE,
-            freq=CARRIER,
-        ).steps(n),
-        np.complex64,
+    n_push = sum(n for _, n in TIMELINE)
+    # The payload outlasts the capture: the synth sends it once.
+    n_sym = int(n_push * PUSH_S * POINT.symbol_rate) + 64
+    synth = Synth(
+        type="dsss",
+        fs=TX_SPC * POINT.chip_rate,
+        sps=TX_SPC,
+        data_code=GOLD.tobytes(),
+        symbol_rate=POINT.symbol_rate,
+        data=payload(n_sym).tobytes(),
     )
-    for kind, a, b in spans():
-        if kind == "off":
-            sig[a * TE : b * TE] = 0.0
-    amp = float(
-        wfm_awgn_amplitude(ESN0_DB - 10.0 * np.log10(FS / SYM_RATE), 1.0)
+    converter = RateConverter(rate=SCENE.ratio)
+    channel = DopplerChannel(
+        fs=FS,
+        carrier_hz=POINT.carrier_freq_hz,
+        doppler_ppm=SCENE.start_ppm,
+        doppler_rate_ppm_s=SCENE.rate_ppm_s,
     )
-    noise = AWGN(seed=seed, amplitude=amp).generate(n)
-    return (sig + noise).astype(np.complex64)
+    snr_db = ESN0_DB - 10.0 * np.log10(FS / POINT.symbol_rate)
+    noise = AWGN(seed=seed, amplitude=float(wfm_awgn_amplitude(snr_db, 1.0)))
+    ready = np.zeros(0, np.complex64)
+    for kind, n in TIMELINE:
+        for _ in range(n):
+            while len(ready) < PUSH:
+                clean = synth.steps(CHUNK)
+                more = channel.execute(converter.execute(clean))
+                ready = np.concatenate((ready, more))
+            signal, ready = ready[:PUSH], ready[PUSH:]
+            x = noise.generate(PUSH)
+            yield x + signal if kind == "on" else x
+    # The synth sends the payload once, then silence: had it run dry, the
+    # return would be no signal at all.
+    assert np.mean(np.abs(clean) ** 2) > 0.5, "the payload ran out"
 
 
 # --8<-- [end:signal]
 
-from doppler.dsss import AsyncDsssReceiver
+from doppler.dsss import Ccsds415Receiver
 from doppler.telemetry import MemoryCapture, Telemetry
 from doppler.wfm import SampleClock
 
@@ -158,13 +193,13 @@ SEARCHING, REFINING, TRACKING, LOST = STATES
 
 
 # --8<-- [start:receiver]
-def receive(x: np.ndarray) -> dict:
-    """Feed the capture one code epoch per push, with the receiver's
-    telemetry attached, and return everything it reported.
+def receive(pushes) -> dict:
+    """Feed the receiver a push at a time, with its telemetry attached, and
+    return everything it reported.
 
-    ``doppler_uncertainty`` is one-sided: the search covers the carrier within
-    ``CARRIER_UNCERTAINTY`` of nominal, in either direction. ``lost_confirm_s``
-    arms the release rule. Everything else is the receiver's default.
+    :class:`~doppler.dsss.Ccsds415Receiver` takes the code and the carrier;
+    the rates, the Doppler search and the detectors' sizes are the point's.
+    ``lost_confirm_s`` arms the release rule.
 
     ``set_telemetry(tlm, "rx")`` registers every probe the receiver and its
     loops publish, under ``rx.``. The memory capture keeps every record, and
@@ -179,23 +214,18 @@ def receive(x: np.ndarray) -> dict:
     series : dict
         Each probe's records by name, as ``(sample_index, value)`` arrays.
     """
-    rx = AsyncDsssReceiver(
-        code=GOLD,
-        chip_rate=CHIP_RATE,
-        symbol_rate=SYM_RATE,
-        sample_rate=FS,
-        cn0_dbhz=CN0_DBHZ,
-        pfa=PFA,
-        doppler_uncertainty=CARRIER_UNCERTAINTY,
+    rx = Ccsds415Receiver(
+        GOLD,
+        carrier_freq_hz=POINT.carrier_freq_hz,
         lost_confirm_s=LOST_CONFIRM_S,
     )
     tlm = Telemetry()
     rx.set_telemetry(tlm, "rx")
     emitted = 0
-    with MemoryCapture(tlm, TE, SampleClock(FS)) as cap:
-        for k in range(len(x) // TE):
-            tlm.set_now(k * TE)
-            emitted += len(rx.steps(x[k * TE : (k + 1) * TE]))
+    with MemoryCapture(tlm, PUSH, SampleClock(FS)) as cap:
+        for k, x in enumerate(pushes):
+            tlm.set_now(k * PUSH)
+            emitted += len(rx.steps(x))
             assert STATES[rx.status().state] == rx.lifecycle
             if rx.lost:
                 rx.reset()
@@ -214,7 +244,7 @@ def per_push(series: dict, name: str, n: int) -> np.ndarray:
     stamp, carried over pushes that wrote none, and 0 before its first.
     """
     at, value = series[name]
-    last = np.searchsorted(at, np.arange(n) * TE, side="right") - 1
+    last = np.searchsorted(at, np.arange(n) * PUSH, side="right") - 1
     return np.where(last >= 0, value[np.maximum(last, 0)], 0.0)
 
 
@@ -230,7 +260,7 @@ def rows_of(series: dict) -> dict[str, np.ndarray]:
         "metric": per_push(series, "rx.sym.lock", n),
         # The metric reports once an emitted symbol, so its records count them.
         "symbols": np.bincount(
-            (series["rx.sym.lock"][0] // TE).astype(np.int64), minlength=n
+            (series["rx.sym.lock"][0] // PUSH).astype(np.int64), minlength=n
         ),
         "handover_hz": per_push(series, "rx.handover_hz", n),
     }
@@ -249,7 +279,7 @@ def check(rows: dict[str, np.ndarray]) -> dict[str, float]:
     symbol before it tracks. The other bounds are generous windows around this
     run, chosen to hold the order of the events, not to pin a number.
     """
-    ms = 1e3 * EPOCH_S
+    ms = 1e3 * PUSH_S
     seg = spans()
     on_at = seg[1][1]  # the first arrival
     fade = seg[2][1]  # the short fade
@@ -266,7 +296,7 @@ def check(rows: dict[str, np.ndarray]) -> dict[str, float]:
     assert tracking.any(), "the receiver never reached tracking"
     first = int(np.argmax(tracking))
     acquire_ms = (first - on_at) * ms
-    assert 5.0 < acquire_ms < 250.0, f"arrival to tracking {acquire_ms:.0f} ms"
+    assert 5.0 < acquire_ms < 500.0, f"arrival to tracking {acquire_ms:.0f} ms"
     assert not rows["symbols"][:first].any(), "symbols before tracking"
 
     # This run's fade and the stretch to the departure: tracking holds, the
@@ -285,15 +315,18 @@ def check(rows: dict[str, np.ndarray]) -> dict[str, float]:
     # confirm interval, since both must be down for that long first.
     assert lost[depart:back].any(), "the departure never released the emitter"
     released = depart + int(np.argmax(lost[depart:back]))
-    assert (released - depart) * EPOCH_S >= LOST_CONFIRM_S, (
+    assert (released - depart) * PUSH_S >= LOST_CONFIRM_S, (
         "released before the confirm interval"
     )
-    # Both flags are down for the whole confirm interval before the release.
-    confirm = int(np.ceil(LOST_CONFIRM_S / EPOCH_S))
-    assert not rows["code_locked"][released - confirm : released].any(), (
+    # The receiver reads both flags as a push ends, and releases on the push
+    # that takes them past the confirm interval: that many pushes, the last
+    # of them the release, each ended with both down.
+    confirm = int(LOST_CONFIRM_S / PUSH_S) + 1
+    down = slice(released + 1 - confirm, released + 1)
+    assert not rows["code_locked"][down].any(), (
         "code lock was up during the confirm interval"
     )
-    assert not rows["locked"][released - confirm : released].any(), (
+    assert not rows["locked"][down].any(), (
         "symbol lock was up during the confirm interval"
     )
     release_ms = (released - depart) * ms
@@ -311,18 +344,17 @@ def check(rows: dict[str, np.ndarray]) -> dict[str, float]:
         "symbols before the returning emitter was tracked"
     )
     return_ms = (reacquired - back) * ms
-    assert 5.0 < return_ms < 250.0, (
+    assert 5.0 < return_ms < 500.0, (
         f"re-acquired {return_ms:.0f} ms after return"
     )
     symbols_since = int(rows["symbols"][reacquired:].sum())
     assert symbols_since > 0, "no symbols after re-acquiring"
 
-    # The hand-over: the refine hands the tracker a Doppler inside the
-    # caller's uncertainty, and the receiver reports it from then on.
-    handover_hz = float(rows["handover_hz"][first])
-    assert abs(handover_hz) <= CARRIER_UNCERTAINTY, (
-        f"handed over at {handover_hz:.0f} Hz, outside the search"
-    )
+    # The tracker takes the hand-over: the symbol lock comes up and stays.
+    # How near the emitter each hand-over must be is the carrier loop's own
+    # pull-in bound, which only the C API has; the C twin holds both to it,
+    # and prints the same two hand-overs as this script.
+    assert rows["locked"][-1], "the return never reached symbol lock"
 
     lock_up_ms = int(np.argmax(rows["locked"][on_at:])) * ms
     return {
@@ -332,7 +364,10 @@ def check(rows: dict[str, np.ndarray]) -> dict[str, float]:
         "release_ms": release_ms,
         "reacquire_ms": return_ms,
         "symbols_since": symbols_since,
-        "handover_hz": handover_hz,
+        "handover_hz": float(rows["handover_hz"][first]),
+        "true_hz": emitter_hz(first * PUSH_S),
+        "return_handover_hz": float(rows["handover_hz"][reacquired]),
+        "return_true_hz": emitter_hz(reacquired * PUSH_S),
         "fade_ms": (seg[2][2] - fade) * ms,
     }
 
@@ -347,7 +382,7 @@ def main(out_path: str = "async_dsss_receiver_lifecycle.png") -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    series = receive(make_timeline())
+    series = receive(capture())
     rows = rows_of(series)
     t = check(rows)
     # The C twin prints these five lines from the same draw, and
@@ -355,7 +390,7 @@ def main(out_path: str = "async_dsss_receiver_lifecycle.png") -> None:
     print(f"§1  noise alone for {t['noise_ms']:.0f} ms: searching, no symbols")
     print(
         f"§2  arrival to tracking: {t['acquire_ms']:.0f} ms, handed over at "
-        f"{t['handover_hz']:.0f} Hz (the emitter at {CARRIER:.0f} Hz); "
+        f"{t['handover_hz']:.0f} Hz (the emitter at {t['true_hz']:.0f} Hz); "
         f"symbol lock up {t['lock_up_ms']:.0f} ms after arrival"
     )
     print(
@@ -367,17 +402,19 @@ def main(out_path: str = "async_dsss_receiver_lifecycle.png") -> None:
     )
     print(
         f"§5  the return: re-acquired {t['reacquire_ms']:.0f} ms after it "
-        f"began; {t['symbols_since']} symbols since"
+        f"began, handed over at {t['return_handover_hz']:.0f} Hz (the "
+        f"emitter at {t['return_true_hz']:.0f} Hz); "
+        f"{t['symbols_since']} symbols since"
     )
 
-    t_ms = np.arange(len(rows["state"])) * EPOCH_S * 1e3
+    t_ms = np.arange(len(rows["state"])) * PUSH_S * 1e3
     # The carrier loop's own view of the carrier: its command, in cycles a
     # sample at the input rate, so times FS in Hz. The whole tracked carrier,
     # status().doppler_hz, also adds what the demodulator's carrier loop has
     # taken up beyond it.
     car_at, car = series["rx.car.nco"]
     # The loop reports only while it runs: break the line where it stopped.
-    gap = np.flatnonzero(np.diff(car_at) > 2 * TE) + 1
+    gap = np.flatnonzero(np.diff(car_at) > 2 * PUSH) + 1
     car_at = np.insert(car_at.astype(float), gap, np.nan)
     car = np.insert(car, gap, np.nan)
     ho_at, ho = series["rx.handover_hz"]
@@ -388,8 +425,8 @@ def main(out_path: str = "async_dsss_receiver_lifecycle.png") -> None:
         for kind, a, b in spans():
             if kind == "off":
                 ax.axvspan(
-                    a * EPOCH_S * 1e3,
-                    b * EPOCH_S * 1e3,
+                    a * PUSH_S * 1e3,
+                    b * PUSH_S * 1e3,
                     color="0.85",
                     lw=0,
                     label="signal off" if a == spans()[2][1] else None,
@@ -437,8 +474,15 @@ def main(out_path: str = "async_dsss_receiver_lifecycle.png") -> None:
         lw=1.2,
         label="rx.handover_hz",
     )
-    bot.axhline(CARRIER, color="0.4", lw=0.8, ls=":", label="the emitter")
-    bot.set_ylim(CARRIER - 400.0, CARRIER + 400.0)
+    bot.plot(
+        t_ms,
+        emitter_hz(t_ms / 1e3),
+        color="0.4",
+        lw=0.8,
+        ls=":",
+        label="the emitter",
+    )
+    bot.set_ylim(START_HZ - 40.0, START_HZ + 60.0)
     bot.set_title(
         "Carrier: the hand-over and the loop that pulls it in", fontsize=9
     )
@@ -448,8 +492,9 @@ def main(out_path: str = "async_dsss_receiver_lifecycle.png") -> None:
     bot.grid(alpha=0.25)
 
     fig.suptitle(
-        f"AsyncDsssReceiver: Gold-{SF}, {CHIP_RATE / 1e6:.3f} Mcps, "
-        f"{SYM_RATE:.0f} bps, Es/N0={ESN0_DB:.0f} dB",
+        f"Ccsds415Receiver at {POINT.carrier_freq_hz / 1e9:.1f} GHz: "
+        f"Gold-{POINT.code_len}, {POINT.chip_rate / 1e6:.3f} Mcps, "
+        f"{POINT.symbol_rate:.0f} bps, Es/N0={ESN0_DB:.0f} dB",
         fontsize=10,
     )
     fig.tight_layout()

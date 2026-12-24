@@ -1,4 +1,4 @@
 # noise_rates
-fc_ghz,dwells,refused,data_ready,data,fine,seed,mean_s
-2.2,96000,95853,43,43,104,0,0.2138
-2.8,96000,95904,20,20,76,0,0.2350
+fc_ghz,dwells,refused,fine,mean_s
+2.2,96000,95906,94,0.2189
+2.8,96000,95933,67,0.2350

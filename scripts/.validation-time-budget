@@ -23,6 +23,9 @@
 #      is about the EDIT, and the gate detects a raise by diffing this
 #      file against the base ref -- so a raise is reviewed as a raise.
 #
+# A check that waits on real time carries `# PACED: <what it waits for>` and
+# is judged on its recorded seconds alone, never on the runner's speed.
+#
 # A sweep validator not listed here fails the gate: a new spot check has
 # to state its cost, which is the whole point -- the three above were
 # reviewed and merged without anyone seeing a number. Re-record with
@@ -114,7 +117,7 @@ validate_state_filter_kalman_loop       1.0
 validate_mpsk_receiver_ber               1.0  # CI's sweep job, three runners (#3421, #3425, #3468): 0.80, 1.01, 1.01 s, each x1.96 of its run's median ratio; was 0.5, recorded 2026-09-12, before c8a6e00e1 added the pull-in transient on both rectangle banks (#3447)
 validate_carrier_nda_pullin              0.4
 validate_symsync_lock                    0.3
-validate_wfm_follow_keepup               0.3
+validate_wfm_follow_keepup               0.3  # PACED: sleeps as a live producer does, so its time is the same on any runner (#4017)
 validate_loop_filter_noise_bw            0.2
 validate_mpsk_diff_penalty               0.2
 validate_acq_emitter_floor               0.1

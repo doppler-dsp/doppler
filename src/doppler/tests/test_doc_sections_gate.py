@@ -430,6 +430,12 @@ BARE = [
     ("after-an-own-link", "See [§1](#1-what-it-is), §8.", "§8: write"),
     ("source-file", "It is in `widget_core.c` (§8).", "§8: write"),
     ("run", "See §1, §3.2 and §8.", "§3.2: write"),
+    # The standard above names its own paragraph's mark, not the next one's.
+    (
+        "next-paragraph",
+        "By 415.1-B-1 §7.4.1\n\n§3.2 sets the gain.",
+        "§3.2: write",
+    ),
 ]
 LINKED = [
     ("link", "See [§3.2](#32-the-nda-discriminator-lock-signal)."),

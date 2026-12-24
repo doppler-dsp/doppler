@@ -56,22 +56,22 @@
 <text x="491.0" y="398" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">drops out</text>
 <rect x="600" y="326" width="190" height="83" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="695.0" y="347" font-size="14" font-weight="600" fill="#191919" text-anchor="middle"><tspan font-size="13">PolynomialPhaseEstimator</tspan></text>
-<text x="695.0" y="364" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">one transform; must</text>
-<text x="695.0" y="381" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">pass its own</text>
-<text x="695.0" y="398" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">noise test</text>
+<text x="695.0" y="364" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">one transform: its</text>
+<text x="695.0" y="381" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">peak is twice the</text>
+<text x="695.0" y="398" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">frequency left</text>
 <polyline points="360,366 416,366" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <polyline points="566,366 600,366" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<rect x="838" y="346" width="150" height="84" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="913.0" y="376.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">hand over</text>
-<text x="913.0" y="393.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">frequency, code phase,</text>
-<text x="913.0" y="410.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">start sample</text>
-<polyline points="790,366 838,366" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<polygon points="913,300 1001,366 913,432 825,366" fill="#ffffff" stroke="#444444" stroke-width="1.3" stroke-linejoin="round"/>
+<text x="913.0" y="355.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">hand over?</text>
+<text x="913.0" y="373.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">is the peak over</text>
+<text x="913.0" y="390.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">its noise?</text>
+<polyline points="790,366 825,366" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <polyline points="1053,198 1053,270" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <text x="1040" y="257" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="end">hit: code phase and Doppler</text>
-<polyline points="988,388 1184,388 1184,155 1161,155" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="1074" y="381" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">fails: refused</text>
-<text x="1074" y="404" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">search from next block</text>
-<text x="1074" y="420" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">(#3791)</text>
+<polyline points="1001,366 1184,366 1184,155 1161,155" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<text x="1074" y="357" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">no: refused</text>
+<text x="1074" y="384" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">search from next block</text>
+<text x="1074" y="400" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">(#3791)</text>
 <rect x="80" y="556" width="1080" height="338" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
 <polygon points="166,591 992,591 992,877 432,877 432,778 166,778" fill="none" stroke="#8a929c" stroke-width="1.4"/>
 <rect x="173" y="583" width="32" height="16" fill="#f5f6f8"/>
@@ -129,8 +129,8 @@
 <polyline points="388,642 840,642" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
 <text x="735" y="636" font-size="12.5" font-weight="400" fill="#191919" text-anchor="middle">prompt sums</text>
 <polyline points="980,642 1010,642" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<polyline points="913,430 913,556" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="900" y="543" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="end">start: frequency to the carrier loop, code phase and first rate to the code loop</text>
+<polyline points="913,432 913,556" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<text x="900" y="543" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="end">yes: frequency to the carrier loop, code phase and first rate to the code loop</text>
 <rect x="80" y="928" width="1080" height="120" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
 <rect x="212" y="966" width="356" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="390" y="993" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">MpskReceiver</text>

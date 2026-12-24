@@ -16,6 +16,12 @@ from an acquisition hit, the phase-inversion hand-off, the
 object and one `steps()` call. The signal is a CCSDS Gold-code,
 continuous asynchronous BPSK stream at CN0=97 dB-Hz (SEED=6).
 
+That is a high level. With this signal and these settings the receiver
+may not hold below about 48 dB-Hz: the carrier turns by half a turn during a run
+([#4058](https://github.com/doppler-dsp/doppler/issues/4058)). And at any level a false detection, on noise, is not given up: it needs
+`reset()` ([#4059](https://github.com/doppler-dsp/doppler/issues/4059)). For low signal levels use
+[`AsyncDsssReceiver`](../guide/dsss-receivers.md#asyncdsssreceiver-the-packaged-continuous-async-receiver).
+
 ## A simple API, with escape hatches
 
 Only `code`/`chip_rate`/`symbol_rate` are required — everything else is a

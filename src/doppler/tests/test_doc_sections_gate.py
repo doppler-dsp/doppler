@@ -31,6 +31,7 @@ on those is one someone turns off.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -553,6 +554,42 @@ def test_one_page_does_not_pay_for_another(two_pages: Path) -> None:
     _exempt(two_pages, "1 docs/design/peer.md\n2 docs/design/widget.md\n")
     ok = _based(two_pages)
     assert ok.returncode == 0, ok.stdout
+
+
+def test_the_base_is_read_as_utf8_whatever_the_locale(
+    two_pages: Path,
+) -> None:
+    """Windows decodes a pipe in its own code page unless told otherwise.
+
+    A base page read that way has no line in common with the page on disk,
+    so every listed mark is printed as new. A C locale without Python's
+    UTF-8 mode is the same fault on this machine.
+    """
+    _edit(two_pages, PAGE, "As §8 has it.", "As §8 has it.\n\nSo §3.2 says.")
+    env = {
+        **os.environ,
+        "LC_ALL": "C",
+        "PYTHONUTF8": "0",
+        "PYTHONCOERCECLOCALE": "0",
+        "PYTHONIOENCODING": "utf-8",
+    }
+    r = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            "--root",
+            str(two_pages),
+            "--base",
+            "main",
+        ],
+        capture_output=True,
+        encoding="utf-8",
+        cwd=REPO,
+        env=env,
+    )
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "§3.2: write" in r.stdout, r.stderr
+    assert "§1: write" not in r.stdout
 
 
 def test_a_count_above_the_real_one_fails(two_pages: Path) -> None:

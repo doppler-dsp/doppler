@@ -84,11 +84,33 @@ extern "C"
     uint32_t n_down;    /**< consecutive misses required to drop (>= 1).  */
     uint32_t cnt;       /**< running consecutive-look verify counter.     */
     int locked;         /**< current decision (1 = locked).               */
+    double interval;    /**< seconds between checks; 0 = not stated.      */
+    double p_miss;      /**< chance a check misses, signal present.       */
+    double p_false;     /**< chance a check passes, on noise.             */
   } dp_lockdet_state_t;
 
   /**
+   * @brief Whether three rates are ones a detector can state.
+   *
+   * The one predicate dp_lockdet_set_rates() and dp_lockdet_state_ok()
+   * both ask, so a blob cannot carry rates the setter would refuse.
+   *
+   * @param interval  Seconds between checks.
+   * @param p_miss    Chance that one check misses, signal present.
+   * @param p_false   Chance that one check passes, on noise.
+   * @return Non-zero when the interval is finite and positive and both
+   *         chances lie strictly between 0 and 1.
+   */
+  JM_FORCEINLINE int
+  dp_lockdet_rates_ok (double interval, double p_miss, double p_false)
+  {
+    return isfinite (interval) && interval > 0.0 && p_miss > 0.0
+           && p_miss < 1.0 && p_false > 0.0 && p_false < 1.0;
+  }
+
+  /**
    * @brief A lock-detector state a blob may carry: a decision that is 0
-   *        or 1.
+   *        or 1, and rates that could have been stated.
    *
    * step() only ever stores 0 or 1, so a decision of 7 is a forged blob,
    * not a state: it surfaced as `locked` and read back through every
@@ -100,12 +122,16 @@ extern "C"
    * until its init runs, and that round-trips (a count of 0 steps as 1).
    *
    * @param s  Decoded detector state. Must be non-NULL.
-   * @return Non-zero when `locked` is 0 or 1.
+   * @return Non-zero when `locked` is 0 or 1 and the rates are either all
+   *         unstated (0) or ones dp_lockdet_set_rates() accepts.
    */
   JM_FORCEINLINE int
   dp_lockdet_state_ok (const dp_lockdet_state_t *s)
   {
-    return s->locked == 0 || s->locked == 1;
+    if (!(s->locked == 0 || s->locked == 1))
+      return 0;
+    return dp_lockdet_rates_ok (s->interval, s->p_miss, s->p_false)
+           || (s->interval == 0.0 && s->p_miss == 0.0 && s->p_false == 0.0);
   }
 
   /**
@@ -162,6 +188,9 @@ extern "C"
    * current decision. Use this for a `dp_lockdet_state_t` embedded by value;
    * dp_lockdet_create() is calloc + dp_lockdet_init().
    *
+   * It clears the rates dp_lockdet_set_rates() stated: they were true of the
+   * old thresholds, so whoever re-tunes the detector states them again.
+   *
    * @param state        Must be non-NULL.
    * @param up_thresh    Declare threshold (hit when metric > up_thresh).
    * @param down_thresh  Drop threshold (miss when metric < down_thresh);
@@ -217,6 +246,85 @@ extern "C"
                          double down_thresh, uint32_t n_up, uint32_t n_down);
 
   /**
+   * @brief The declare threshold.
+   * @param state  Must be non-NULL.
+   * @return The level in use.
+   */
+  double dp_lockdet_get_up_thresh(const dp_lockdet_state_t *state);
+
+  /**
+   * @brief Move the declare threshold alone, keeping the decision and the
+   *        verify run.
+   *
+   * Clears the rates dp_lockdet_set_rates() stated, which were true of the
+   * old level.
+   *
+   * @param state  Must be non-NULL.
+   * @param val    The new level.
+   */
+  void dp_lockdet_set_up_thresh(dp_lockdet_state_t *state, double val);
+
+  /**
+   * @brief The drop threshold.
+   * @param state  Must be non-NULL.
+   * @return The level in use.
+   */
+  double dp_lockdet_get_down_thresh(const dp_lockdet_state_t *state);
+
+  /**
+   * @brief Move the drop threshold alone, keeping the decision and the
+   *        verify run.
+   *
+   * Clears the rates dp_lockdet_set_rates() stated, which were true of the
+   * old level.
+   *
+   * @param state  Must be non-NULL.
+   * @param val    The new level.
+   */
+  void dp_lockdet_set_down_thresh(dp_lockdet_state_t *state, double val);
+
+  /**
+   * @brief State how often this detector checks, and how often a check is
+   *        wrong.
+   *
+   * A detector sees only numbers, so it cannot know what its thresholds were
+   * sized for. Whoever sized them says so here, and the verify counts can
+   * then be sized for a chance over a span of time. The decision itself does
+   * not read these.
+   *
+   * Each check must be independent of the last: a statistic smoothed over
+   * many looks and checked on every one of them repeats itself, and rates
+   * stated for it promise more than it delivers.
+   *
+   * Every call that moves a threshold clears all three (dp_lockdet_init(),
+   * dp_lockdet_configure() and the two threshold setters), because they
+   * belong to the thresholds they were measured at.
+   *
+   * @param state     Must be non-NULL.
+   * @param interval  Seconds between checks; finite and > 0.
+   * @param p_miss    Chance that one check misses with the signal present,
+   *                  strictly between 0 and 1.
+   * @param p_false   Chance that one check passes on noise, strictly between
+   *                  0 and 1.
+   * @return DP_OK, or DP_ERR_INVALID with nothing changed.
+   * @code
+   * >>> from doppler.detection import LockDet
+   * >>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=2, n_down=3)
+   * >>> d.interval                       # not stated yet
+   * 0.0
+   * >>> d.set_rates(interval=0.01, p_miss=0.01, p_false=1e-3)
+   * >>> d.p_miss
+   * 0.01
+   * >>> d.configure(3.0, 2.5, 2, 3)      # new thresholds: state them again
+   * >>> d.interval
+   * 0.0
+   *
+   * @endcode
+   */
+  int dp_lockdet_set_rates(dp_lockdet_state_t *state, double interval,
+                        double p_miss, double p_false);
+
+  /**
    * @brief Drop the lock and clear the verify counter; keep the config.
    * Returns the detector to the unlocked state with an empty verify run, as if
    * freshly constructed with the same thresholds. Call it at a segment boundary
@@ -242,7 +350,7 @@ extern "C"
 /** @brief State-blob magic for the lock detector (FourCC "LKDT"). */
 #define LOCKDET_STATE_MAGIC DP_FOURCC('L', 'K', 'D', 'T')
 /** @brief State-blob layout version for the lock detector. */
-#define LOCKDET_STATE_VERSION 1u
+#define LOCKDET_STATE_VERSION 2u /* v2: the stated rates (#4046) */
 
   /**
    * @brief Serialized-state byte size.

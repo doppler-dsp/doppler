@@ -41,6 +41,19 @@ params = [
 ]
 
 [[lockdet.methods]]
+name = "set_rates"
+arg_type = "void"
+return_type = "int"
+status_return = true
+error = "ValueError"
+error_message = "set_rates: interval must be finite and > 0, and p_miss and p_false strictly between 0 and 1"
+params = [
+  { name = "interval", type = "double" },
+  { name = "p_miss", type = "double" },
+  { name = "p_false", type = "double" },
+]
+
+[[lockdet.methods]]
 name = "reset"
 doc = "Drop the lock and clear the verify counter; keep the config."
 arg_type = "void"
@@ -50,13 +63,11 @@ return_type = "void"
 name = "up_thresh"
 type = "double"
 writable = true
-field = true
 
 [[lockdet.properties]]
 name = "down_thresh"
 type = "double"
 writable = true
-field = true
 
 [[lockdet.properties]]
 name = "n_up"
@@ -79,3 +90,21 @@ name = "locked"
 type = "bool"
 field = true
 doc = "Current decision (True = locked)."
+
+[[lockdet.properties]]
+name = "interval"
+type = "double"
+field = true
+doc = "Seconds between checks, as stated by set_rates(); 0 when not stated."
+
+[[lockdet.properties]]
+name = "p_miss"
+type = "double"
+field = true
+doc = "Chance that one check misses with the signal present; 0 when not stated."
+
+[[lockdet.properties]]
+name = "p_false"
+type = "double"
+field = true
+doc = "Chance that one check passes on noise; 0 when not stated."

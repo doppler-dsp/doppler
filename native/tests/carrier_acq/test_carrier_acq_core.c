@@ -488,8 +488,23 @@ main (void)
             DP_CHECK (dp_carrier_acq_set_state (cr, blob) == DP_ERR_INVALID);
             dp_carrier_acq_destroy (cr);
           }
-        free (blob);
+        /* reset() gives a new object's state, bit for bit: ca has tested
+           blocks, so the control is the blob before it. Sabotage: the last
+           test's threshold left in the detector -> red. */
+        dp_carrier_acq_state_t *cn = dp_carrier_acq_create (
+            SAMPLE_RATE_HZ, SYMBOL_RATE_HZ, 0.0, 4, DP_PSD_WINDOW_HANN, 0.0f,
+            NULL, 0, 1e-3, 0.9, 2.0, /*sequential=*/true, MAX_N_BLOCKS);
+        void *fresh = malloc (nb);
+        DP_CHECK (cn != NULL && dp_carrier_acq_state_bytes (cn) == nb);
+        dp_carrier_acq_get_state (cn, fresh);
+        dp_carrier_acq_get_state (ca, blob);
+        DP_CHECK (memcmp (blob, fresh, nb) != 0);
         dp_carrier_acq_reset (ca);
+        dp_carrier_acq_get_state (ca, blob);
+        DP_CHECK (memcmp (blob, fresh, nb) == 0);
+        free (fresh);
+        free (blob);
+        dp_carrier_acq_destroy (cn);
         dp_carrier_acq_destroy (ca);
       }
     free (x);

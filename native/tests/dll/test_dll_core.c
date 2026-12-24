@@ -988,6 +988,53 @@ hold_then_retune_resumes_exact (void)
   return fails;
 }
 
+/* reset() gives a new Dll's state, whatever the loop was doing: held and
+ * coasting, with an error sum nobody took (doppler#3972). The whole blob is
+ * compared, and then the output and the blob after the same input. The
+ * control is the blob before the reset, which must differ. Sabotage: the
+ * hold, the error sum or the period buffers left out of the reset -> red. */
+static void
+reset_is_create (size_t segments)
+{
+  uint8_t code[31];
+  make_code (code, 31, 3972u);
+  float _Complex rx[620], oa[96], ob[96];
+  dp_dll_state_t *d[2];
+  for (int i = 0; i < 2; i++)
+    {
+      d[i] = dp_dll_create (code, 31, 2, 3.0, 0.01, 0.707, 0.5, segments);
+      DP_CHECK (d[i] != NULL);
+      if (segments > 1)
+        DP_CHECK (dp_dll_set_symbol_period (d[i], 8.0) == DP_OK);
+    }
+  for (size_t i = 0; i < 620; i++)
+    rx[i] = CMPLXF (cosf (0.3f * (float)i), sinf (0.7f * (float)i));
+  (void)dp_dll_steps (d[0], rx, 500, oa, 96); /* ends inside a period */
+  dp_dll_hold_here (d[0]);
+  (void)dp_dll_steps (d[0], rx, 310, oa, 96);
+  dp_dll_set_coast (d[0], 1);
+
+  const size_t   nb = dp_dll_state_bytes (d[0]);
+  unsigned char *a = malloc (nb), *b = malloc (nb);
+  DP_CHECK (nb == dp_dll_state_bytes (d[1]));
+  dp_dll_get_state (d[0], a);
+  dp_dll_get_state (d[1], b);
+  DP_CHECK (memcmp (a, b, nb) != 0); /* the control */
+  dp_dll_reset (d[0]);
+  dp_dll_get_state (d[0], a);
+  DP_CHECK_MSG (memcmp (a, b, nb) == 0, "reset() gives a new Dll's state");
+  const size_t na = dp_dll_steps (d[0], rx, 620, oa, 96);
+  const size_t nn = dp_dll_steps (d[1], rx, 620, ob, 96);
+  dp_dll_get_state (d[0], a);
+  dp_dll_get_state (d[1], b);
+  DP_CHECK (na == nn && na > 0 && memcmp (oa, ob, na * sizeof *oa) == 0);
+  DP_CHECK (memcmp (a, b, nb) == 0);
+  free (a);
+  free (b);
+  dp_dll_destroy (d[0]);
+  dp_dll_destroy (d[1]);
+}
+
 /* The coast-first orders resume bit-for-bit (doppler#2103). A hold, then one
  * of three orders of operations, then a round trip, must coast, uncoast and
  * step exactly as the object that was never serialized. order 0: a bandwidth
@@ -3853,6 +3900,8 @@ main (void)
   DP_CHECK (tap_words_track_their_inputs () == 0);
   DP_CHECK (hold_then_retune_resumes_exact () == 0);
   DP_CHECK (steer_telemetry_reports_the_steer_and_moves_nothing () == 0);
+  reset_is_create (1);
+  reset_is_create (4);
   DP_CHECK (coast_order_resumes_exact (0) == 0);
   DP_CHECK (coast_order_resumes_exact (1) == 0);
   DP_CHECK (coast_order_resumes_exact (2) == 0);

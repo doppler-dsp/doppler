@@ -192,6 +192,8 @@ dp_carrier_acq_reset (dp_carrier_acq_state_t *state)
 {
   dp_psd_reset (state->psd);
   dp_correlator_reset (state->det);
+  /* The last test's, set before each one: create()'s until the next. */
+  (void)dp_correlator_set_threshold (state->det, 0.0f);
   state->carry_len   = 0;
   state->n_blocks    = 0;
   state->ready       = false;

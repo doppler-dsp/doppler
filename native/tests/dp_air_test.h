@@ -143,6 +143,7 @@
 #include <limits.h>
 #include <math.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -225,7 +226,9 @@ typedef struct
   uint32_t       seed;          /**< its data PRBS                        */
   const uint8_t *bits;          /**< its payload, 0/1, or NULL for PRBS:
                                      one bit per DATA symbol (the window's
-                                     symbols take none), sent once      */
+                                     symbols take none), sent once. At most
+                                     one emitter of a scene may leave it
+                                     NULL (dp_air_init())               */
   size_t   n_bits;              /**< payload bits                         */
   unsigned spc; /**< whole samples a chip it is rendered at; 0 means
                      DP_AIR_SPC. To show what the front end's band does:
@@ -287,12 +290,26 @@ dp_air_free (dp_air_t *a)
   memset (a, 0, sizeof *a);
 }
 
+/* Whether an emitter sends the synth's own PRBS: no payload given, and a
+   data symbol in its frame to carry one. */
+static inline int
+dp_air_sends_prbs (const dp_air_emitter_t *e)
+{
+  return !e->bits && !(e->frame_sym && e->code_only_sym >= e->frame_sym);
+}
+
 /**
  * Build a scene of `k` emitters received at `fs`, the noise sized for a
  * unit-power emitter at `ref_cn0_dbhz` (NAN: no noise). `block` is the
  * most dp_air_next() is asked for at once. Returns 1, or 0 with the scene
  * freed on a refusal from any shipped object, or for a `lag_s` that is not a
  * silence: negative or not a number.
+ *
+ * Refused too, with the reason printed: two or more emitters left on the
+ * PRBS. Every seed starts the synth's one 2^15 - 1 bit sequence somewhere
+ * else, so two of them send the same data some symbols apart, and all of it
+ * comes round in 10.9 s at 3,000 sym/s. Emitters that share data are not
+ * independent signals. An emitter of code alone has no data to share.
  */
 static inline int
 dp_air_init (dp_air_t *a, const dp_air_emitter_t *em, int k, double fs,
@@ -301,6 +318,18 @@ dp_air_init (dp_air_t *a, const dp_air_emitter_t *em, int k, double fs,
   memset (a, 0, sizeof *a);
   if (k < 0 || k > DP_AIR_MAX_K)
     return 0;
+  int prbs = 0;
+  for (int i = 0; i < k; i++)
+    prbs += dp_air_sends_prbs (&em[i]);
+  if (prbs > 1)
+    {
+      (void)fprintf (stderr,
+                     "dp_air_init: %d emitters have no payload and would send "
+                     "one PRBS at different shifts; give each its own "
+                     "(dp_air_emitter_t.bits, n_bits)\n",
+                     prbs);
+      return 0;
+    }
   a->k            = k;
   a->fs           = fs;
   a->ref_cn0_dbhz = ref_cn0_dbhz;

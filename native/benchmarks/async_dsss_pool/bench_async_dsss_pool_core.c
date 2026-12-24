@@ -21,12 +21,12 @@
  * that state is refused, not timed.
  *
  * The emitters are the use-case scene of native/tests/dp_air_test.h: the
- * library's continuous DSSS synth with PRBS data and the point's data-free
- * window, a converter to 11 MSa/s, a DopplerChannel on the carrier, and the
- * shipped AWGN at the design C/N0 (38.77 dB-Hz). The nine emitters sit 311
- * Hz apart from -1,335 Hz to +1,154 Hz and hold their Doppler; a tracked
- * Doppler is matched within 150 Hz. The stream is made a push at a time,
- * outside the timed call.
+ * library's continuous DSSS synth, each with its own random payload and the
+ * point's data-free window, a converter to 11 MSa/s, a DopplerChannel on the
+ * carrier, and the shipped AWGN at the design C/N0 (38.77 dB-Hz). The nine
+ * emitters sit 311 Hz apart from -1,335 Hz to +1,154 Hz and hold their
+ * Doppler; a tracked Doppler is matched within 150 Hz. The stream is made a
+ * push at a time, outside the timed call.
  *
  * Rows per carrier:
  *   K=0, n=1, threads=1:   one receiver, searching on noise alone;
@@ -55,6 +55,7 @@
 #include "doppler/async_dsss_pool/async_dsss_pool_core.h"
 #include "doppler/gold/gold_core.h"
 #include "dp_air_test.h"
+#include "dp_rng_test.h"
 #include "dp_s415_test.h"
 #include "jm_bench.h"
 #include <math.h>
@@ -118,27 +119,40 @@ air_doppler (const air_pt_t *pt, int k, int k_on, double t)
 
 /* K emitters and the noise as one stream at 11 MSa/s, made a push at a
    time: the use-case scene (native/tests/dp_air_test.h) -- each emitter the
-   library's continuous DSSS synth with PRBS data and the point's code-only
-   window, the front end's converter to 11 MSa/s, a DopplerChannel at its
-   Doppler on the point's ramp -- plus the shipped AWGN at the point's C/N0. */
+   library's continuous DSSS synth with its own payload and the point's
+   code-only window, the front end's converter to 11 MSa/s, a DopplerChannel at
+   its Doppler on the point's ramp -- plus the shipped AWGN at the point's
+   C/N0. */
 typedef struct
 {
   dp_air_t air;
+  uint8_t *bits; /* the emitters' payloads, one after another */
 } air_src_t;
 
 static void
 air_src_free (air_src_t *a)
 {
   dp_air_free (&a->air);
+  free (a->bits);
+  a->bits = NULL;
 }
 
 static int
 air_src_init (air_src_t *a, const uint8_t *code, const air_row_t *w,
-              const air_pt_t *pt, double sym, double fs_in, size_t block)
+              const air_pt_t *pt, double sym, double fs_in, size_t block,
+              double secs)
 {
   dp_air_emitter_t e[DP_AIR_MAX_K];
+  /* A payload is sent once, so each holds more symbols than `secs` does. */
+  const size_t n_bits = (size_t)(secs * sym) + 1000u;
   if (w->k > DP_AIR_MAX_K)
     return 0;
+  a->bits = malloc (w->k > 0 ? (size_t)w->k * n_bits : 1u);
+  if (!a->bits)
+    return 0;
+  uint32_t st = 8807u;
+  for (size_t i = 0; i < (size_t)w->k * n_bits; i++)
+    a->bits[i] = dp_bit (&st) > 0;
   for (int k = 0; k < w->k; k++)
     {
       e[k]               = (dp_air_emitter_t){ 0 };
@@ -153,8 +167,10 @@ air_src_init (air_src_t *a, const uint8_t *code, const air_row_t *w,
       e[k].code_only_sym = pt->code_only_sym;
       e[k].frame_sym     = pt->frame_sym;
       /* 98.5 chips apart, so no two emitters share a lag. */
-      e[k].lag_s = 98.5 * (double)k / pt->chip;
-      e[k].seed  = 100u + (uint32_t)k;
+      e[k].lag_s  = 98.5 * (double)k / pt->chip;
+      e[k].seed   = 100u + (uint32_t)k;
+      e[k].bits   = a->bits + (size_t)k * n_bits;
+      e[k].n_bits = n_bits;
     }
   return dp_air_init (&a->air, e, w->k, fs_in, pt->cn0, 8807u, block);
 }
@@ -197,7 +213,8 @@ air_holds (dp_async_dsss_pool_state_t *p, const air_row_t *w,
 static int
 air_src_next (air_src_t *a, float _Complex *x, size_t n)
 {
-  return dp_air_next (&a->air, x, n);
+  /* A payload run dry is silence, and a push of it times nothing. */
+  return dp_air_next (&a->air, x, n) && !dp_air_data_ended (&a->air);
 }
 
 /* The pool a row runs: every receiver at the point, at fs_in. */
@@ -233,7 +250,9 @@ bench_join (jm_bench_t *bench, const uint8_t *code, const air_pt_t *pt,
       dp_async_dsss_pool_state_t *p   = air_pool (code, pt, sym, fs_in, 1, 1);
       block                           = p ? p->group : 1;
       float _Complex *x               = malloc (block * sizeof *x);
-      ok = p && x && air_src_init (&src, code, &w, pt, sym, fs_in, block);
+      ok            = p && x
+                      && air_src_init (&src, code, &w, pt, sym, fs_in, block,
+                                       JOIN_MAX_S + (double)block / fs_in);
       int    tracks = 0;
       double worst = 0.0, t = 0.0;
       while (ok && !tracks && t < JOIN_MAX_S)
@@ -287,7 +306,9 @@ bench_on_air (jm_bench_t *bench, const uint8_t *code, const air_pt_t *pt,
       const size_t block
           = (size_t)llround ((double)periods * CODE_LEN / chip * fs_in);
       float _Complex *x = malloc (block * sizeof *x);
-      if (!p || !x || !air_src_init (&src, code, w, pt, sym, fs_in, block))
+      if (!p || !x
+          || !air_src_init (&src, code, w, pt, sym, fs_in, block,
+                            AIR_MAX_PUSHES * (double)block / fs_in))
         {
           (void)fprintf (stderr, "bench_async_dsss_pool[%s]: setup failed\n",
                          w->name);
@@ -344,7 +365,7 @@ bench_on_air (jm_bench_t *bench, const uint8_t *code, const air_pt_t *pt,
         {
           (void)fprintf (stderr,
                          "bench_async_dsss_pool[%s]: the stimulus ran out of "
-                         "buffer\n",
+                         "buffer or payload\n",
                          w->name);
           ok = 0;
         }
@@ -439,10 +460,12 @@ main (void)
       if (!bench_on_air (&_bench, code, &sp, sym, spec_rows[i], 5))
         return 1;
       if (i == 0
-          && (!bench_join (&_bench, code, &sp, sym, 11e6,
-                           "join[415.1,2.2GHz,11MSa/s,threads=1]")
-              || !bench_join (&_bench, code, &sp, sym, 10e6,
-                              "join[415.1,2.2GHz,10MSa/s,threads=1]")))
+          && !bench_join (&_bench, code, &sp, sym, 11e6,
+                          "join[415.1,2.2GHz,11MSa/s,threads=1]"))
+        return 1;
+      if (i == 0
+          && !bench_join (&_bench, code, &sp, sym, 10e6,
+                          "join[415.1,2.2GHz,10MSa/s,threads=1]"))
         return 1;
     }
   jm_bench_write_json (&_bench, "async_dsss_pool");

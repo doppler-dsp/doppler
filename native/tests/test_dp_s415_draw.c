@@ -508,7 +508,7 @@ typedef struct
 } cover_t;
 
 static int
-cover_of (double fc, double lag_s, int draw_frame, cover_t *c)
+cover_of (double fc, double lag_s, size_t frames, cover_t *c)
 {
   /* past the longest start, a symbol, and the front end's delay */
   const uint64_t at = (uint64_t)(2.0 / DP_CCSDS_415_SYM * DP_CCSDS_415_FS);
@@ -517,11 +517,9 @@ cover_of (double fc, double lag_s, int draw_frame, cover_t *c)
     {
       dp_air_emitter_t e
           = dp_s415_emitter (code, fc, 0.0, 0.0, 60.0, lag_s, s);
-      /* the frame start as the harnesses draw it, uniform over the frame */
-      e.frame_off = draw_frame ? (size_t)dp_wfm_draw_range (
-                                     s, 0u, 0, 0u, 0u, DP_S415_DRAW_FIRST_SYM,
-                                     0.0, (double)DP_CCSDS_415_FRAME_SYM)
-                               : 0;
+      e.frame_off = !frames ? 0
+                            : dp_s415_start_sym (s)
+                                  % (frames * DP_CCSDS_415_FRAME_SYM);
       dp_air_t a;
       DP_REQUIRE (dp_air_init (&a, &e, 1, DP_CCSDS_415_FS, NAN, 0u, 4096));
       const dp_air_truth_t t   = dp_air_truth (&a, 0, at);
@@ -541,20 +539,6 @@ cover_of (double fc, double lag_s, int draw_frame, cover_t *c)
   return 0;
 }
 
-/* The twentieths of a code period the edges of the symbols a frame start can
-   put next after `at` fall in: every whole frame start, no lag. */
-static unsigned
-edges_in_reach (double fc)
-{
-  const double cps = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
-  unsigned     m   = 0;
-  /* symbol 1 to a frame and the two symbols `at` is past it */
-  for (size_t n = 1; n <= DP_CCSDS_415_FRAME_SYM + 2u; n++)
-    m |= 1u << (int)(PARTS * fmod (ceil ((double)n * cps), DP_CCSDS_415_SF)
-                     / DP_CCSDS_415_SF);
-  return m;
-}
-
 static int
 bits_set (unsigned m)
 {
@@ -564,44 +548,37 @@ bits_set (unsigned m)
   return n;
 }
 
-/* 12. The start of a plain emitter (dp_s415_start_s(), doppler#4047): over
-   N_STARTS seeds a sample a fixed time in lies in every twentieth of a symbol,
-   the edges fall in every twentieth of a code period one frame can reach, and
-   some starts put an edge in the middle half of a code period, where it
-   cancels that period's sum (doppler#4044). The reach is computed from the
-   symbol numbers: all 20 at 2.2 GHz, 18 at 2.8 GHz, where a symbol is close to
-   4/3 of a code period. Any 1,000 consecutive symbols miss some there, so a
-   later hit does not fill them. Rejects: the start fixed on the edge, which
-   leaves one place in the symbol, and the frame start fixed, which leaves the
-   edges the first symbols'. Both are run here. */
+/* 12. The start of a plain emitter (dp_s415_start_s() and dp_s415_start_sym(),
+   doppler#4047): over N_STARTS seeds a sample a fixed time in lies in every
+   twentieth of a symbol, the edges fall in every twentieth of a code period,
+   and some starts put an edge in the middle half of a code period, where it
+   cancels that period's sum (doppler#4044). Rejects: the start fixed on the
+   edge, which leaves one place in the symbol; the symbol fixed, which leaves
+   the edges the first symbols'; and at 2.8 GHz the symbol drawn over one
+   frame, which misses some twentieths. All three are run here. */
 static int
 test_the_start_covers_a_symbol (void)
 {
-  const double fcs[2]   = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
-  const int    reach[2] = { 20, 18 };
+  const double fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
   for (int k = 0; k < 2; k++)
     {
-      const unsigned can = edges_in_reach (fcs[k]);
-      DP_CHECK_MSG (bits_set (can) == reach[k], "the edges a frame reaches");
-      cover_t c;
-      DP_REQUIRE (cover_of (fcs[k], DP_S415_START_DRAWN, 1, &c) == 0);
-      printf ("  %.1f GHz drawn: symbol %d of %d, edges %d of %d, mid %zu of "
-              "%u\n",
-              fcs[k] / 1e9, bits_set (c.sym), PARTS, bits_set (c.edge),
-              bits_set (can), c.mid, N_STARTS);
+      cover_t c, edge, sym0, one;
+      DP_REQUIRE (cover_of (fcs[k], DP_S415_START_DRAWN, 2, &c) == 0);
+      DP_REQUIRE (cover_of (fcs[k], DP_S415_START_ON_EDGE, 2, &edge) == 0);
+      DP_REQUIRE (cover_of (fcs[k], DP_S415_START_DRAWN, 0, &sym0) == 0);
+      DP_REQUIRE (cover_of (fcs[k], DP_S415_START_DRAWN, 1, &one) == 0);
+      printf ("  %.1f GHz drawn: symbol %d, edges %d of %d, mid %zu of %u; on "
+              "the edge: symbol %d; symbol 0: edges %d; one frame: edges %d\n",
+              fcs[k] / 1e9, bits_set (c.sym), bits_set (c.edge), PARTS, c.mid,
+              N_STARTS, bits_set (edge.sym), bits_set (sym0.edge),
+              bits_set (one.edge));
       DP_CHECK_MSG (bits_set (c.sym) == PARTS, "every place in a symbol");
-      DP_CHECK_MSG (c.edge == can, "every edge place one frame reaches");
+      DP_CHECK_MSG (bits_set (c.edge) == PARTS, "every edge place");
       DP_CHECK_MSG (c.mid > 0, "some starts hold an edge in mid period");
-
-      cover_t f;
-      DP_REQUIRE (cover_of (fcs[k], DP_S415_START_ON_EDGE, 1, &f) == 0);
-      printf ("  %.1f GHz on the edge: symbol %d of %d, mid %zu\n",
-              fcs[k] / 1e9, bits_set (f.sym), PARTS, f.mid);
-      DP_CHECK_MSG (bits_set (f.sym) == 1, "a fixed start is one place");
-      DP_REQUIRE (cover_of (fcs[k], DP_S415_START_DRAWN, 0, &f) == 0);
-      printf ("  %.1f GHz frame fixed: edges %d of %d\n", fcs[k] / 1e9,
-              bits_set (f.edge), bits_set (can));
-      DP_CHECK_MSG (f.edge != can, "a fixed frame start misses edge places");
+      DP_CHECK_MSG (bits_set (edge.sym) == 1, "a fixed start is one place");
+      DP_CHECK_MSG (bits_set (sym0.edge) < PARTS, "a fixed symbol misses");
+      DP_CHECK_MSG (k == 0 || bits_set (one.edge) < PARTS,
+                    "one frame misses edge places at 2.8 GHz");
     }
   return 0;
 }

@@ -20,3 +20,9 @@ target_link_libraries(test_async_dsss_pool_core PRIVATE awgn_core
 # is certified on rather than a private copy.
 target_include_directories(bench_async_dsss_pool_core
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/tests)
+
+# wfm_draw_core: native/tests/dp_s415_test.h draws where the emitter's signal
+# starts with the composer's ranged draw (doppler#4047), so whatever builds
+# that emitter needs it, at -O0 even where the start is fixed.
+target_link_libraries(bench_async_dsss_pool_core PRIVATE wfm_draw_core)
+target_link_libraries(test_async_dsss_pool_core PRIVATE wfm_draw_core)

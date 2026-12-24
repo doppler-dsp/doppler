@@ -142,21 +142,25 @@ adr_size_settle (dp_async_dsss_receiver_state_t *s)
 /* Has the timing loop's rate settled, over the symbols one code period gave.
  * A symbol with no transition corrects nothing, so it does not count; a rate
  * out of bounds starts the count again. Once settled it stays so until the
- * timing lock drops. */
+ * timing lock drops or a coast begins. In a coast the timing loop runs on
+ * noise, which moves its rate, and its lock takes longer to say so than the
+ * flags that start the coast: so nothing counts there, and a signal that
+ * returns settles anew. */
 static void
 adr_settle (dp_async_dsss_receiver_state_t *s, const float _Complex *y,
             size_t n)
 {
   const ratesync_loop_t *t  = &s->rx->l.timing;
   const int              ok = fabs (t->lf.integ) <= s->settle_rate;
-  if (!t->lock.locked)
+  const int              on = t->lock.locked && !s->car_coasting;
+  if (!on)
     s->settle_run = 0, s->settled = 0;
   else if (!ok)
     s->settle_run = 0;
   for (size_t i = 0; i < n; i++)
     {
       const int sign = crealf (y[i]) < 0.0f ? -1 : 1;
-      if (t->lock.locked && ok && s->settle_sign && sign != s->settle_sign
+      if (on && ok && s->settle_sign && sign != s->settle_sign
           && s->settle_run < s->settle_need)
         s->settle_run++;
       s->settle_sign = sign;
@@ -972,10 +976,6 @@ adr_free_refine_chain (dp_async_dsss_receiver_state_t *s)
 
 static int adr_tlm_attach (dp_async_dsss_receiver_state_t *s);
 
-/* Allocate a live-tracking chain (Dll/RateConverter/MpskReceiver) for a
- * grid, without touching the one `s` holds. Its shape depends on the grid
- * and the configuration, never on a seed: adr_seed_track_chain() starts it.
- */
 /* The verify counts of the code, carrier and timing locks: the three tests of
  * `locked` beside the symbol lock, at three quarters of its false-drop budget.
  * dp_lock_combine_size() sets them from how often each flag decides and how
@@ -1019,6 +1019,10 @@ adr_size_loop_locks (dp_async_dsss_receiver_state_t *s, double code_s,
   s->car_down = car.n_down;
 }
 
+/* Allocate a live-tracking chain (Dll/RateConverter/MpskReceiver) for a
+ * grid, without touching the one `s` holds. Its shape depends on the grid
+ * and the configuration, never on a seed: adr_seed_track_chain() starts it.
+ */
 static void
 adr_build_track_chain (dp_async_dsss_receiver_state_t *s, size_t segments,
                        size_t sps, int n, dp_dll_state_t **dll_out,

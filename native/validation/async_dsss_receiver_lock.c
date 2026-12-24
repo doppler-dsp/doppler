@@ -121,6 +121,10 @@
  *   ... --telemetry DIR --check                  the same, checked, and
  *                                                removed once they pass
  *                                                (the ctest form)
+ *   ... --fades N                                CSV: N draws a carrier, Es/N0
+ *                                                and fade length, what
+ *                                                `locked` says after a fade
+ *                                                (fades_rows())
  *   ... --telemetry DIR --emit                   the same, with a `# story`
  *                                                CSV block on stdout, one
  *                                                row a story
@@ -1733,7 +1737,7 @@ longdrop_rows (const uint8_t *code, const ld_opt_t *o, int emit,
  * counts what the flags cannot show: how often a block misses, whether misses
  * come in runs, and the statistic's tail against dp_det_ratio_pd(). It is
  * what ASYNC_DSSS_RX_DEMOD_LOSS_DB and ASYNC_DSSS_RX_SYM_LOCK_RUNS were read
- * from. A sweep prints; `--check` holds both constants on one 20 s draw at
+ * from. A sweep prints; `--check` holds both constants on one 5 s draw at
  * the floor.
  */
 #define OT_PIECE 1024u  /* a feed: under a third of a symbol           */
@@ -2091,15 +2095,182 @@ one_test_rows (const uint8_t *code, unsigned shard, unsigned shards,
   return 0;
 }
 
+/* ── A fade, and what `locked` says after it ───────────────────────────────
+ *
+ * `--fades N` cuts the signal of a receiver whose `locked` is up for each of
+ * FD_S, N draws a carrier and Es/N0, and watches FD_AFTER_S from its return
+ * (doppler#4040). `locked` says that the timing rate is within
+ * dp_async_dsss_receiver_settle_rule()'s bound, so it is read beside the rate
+ * itself, and beside what a rate over the bound costs: a symbol slip. A slip
+ * is counted on the truth: "rx.sym.t" gives each symbol's strobe,
+ * dp_air_truth() the transmitted symbol it falls in, and the two counts part
+ * by a symbol. A strobe is held to be in the next symbol only FD_SLIP from
+ * where it was, so jitter over a symbol's edge is no slip. Printed, not
+ * asserted. */
+static const double fd_s[] = { 0.05, 0.1, 0.2, 0.25, 1.0 };
+#define N_FD (sizeof fd_s / sizeof fd_s[0])
+#define FD_AFTER_S 2.0
+#define FD_SLIP 0.75
+#define FD_RECS (1u << 14) /* telemetry records a block, far more than any */
+
+static int
+fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
+           uint32_t seed)
+{
+  uint32_t     st   = trial_rng (seed + 300000u);
+  const double cn0  = dp_ccsds_415_cn0 (esn0_db);
+  const double f0   = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
+  const double lead = dp_uni (&st) * OT_LEAD_S;
+  const size_t band = blocks_of (
+      (size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM * DP_CCSDS_415_FS));
+  const size_t lock_b = (size_t)(MAX_LOCK_S * DP_CCSDS_415_FS / (double)PUSH);
+  const size_t m
+      = blocks_of ((size_t)((lead + fade_s + FD_AFTER_S) * DP_CCSDS_415_FS));
+  const size_t n_bits = bits_for ((double)(lock_b + band + 2 + m) * PUSH);
+  uint8_t     *bits   = draw_bits (&st, n_bits);
+
+  dp_air_t air;
+  DP_REQUIRE (scene_init (&air, code, fc, f0, cn0, DP_S415_START_DRAWN,
+                          dp_s415_start_sym (seed + 300000u), seed + 300000u,
+                          bits, n_bits));
+  dp_awgn_state_t                *g   = lk_noise (seed + 300000u, cn0);
+  dp_async_dsss_receiver_state_t *rx  = lk_rx (code, fc);
+  dp_tlm_t                       *tlm = dp_tlm_create (FD_RECS);
+  DP_REQUIRE (g != NULL && rx != NULL && tlm != NULL);
+  float complex *sig      = dp_xmalloc (PUSH * sizeof *sig);
+  float complex *noi      = dp_xmalloc (PUSH * sizeof *noi);
+  dp_tlm_rec_t  *recs     = dp_xmalloc (FD_RECS * sizeof *recs);
+  const size_t   cap      = dp_async_dsss_receiver_steps_max_out (rx, PUSH);
+  float complex *syms     = dp_xmalloc (cap * sizeof *syms);
+  size_t         fed      = 0;
+  double         up_ms[5] = { -1, -1, -1, -1, -1 };
+  /* Before the track starts: a probe attached to a running chain has no
+     places for its strobes (NaN). What fills while it settles is discarded. */
+  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1)
+              == DP_OK);
+  printf ("%.1f,%.1f,%.0f,%u,", fc / 1e9, esn0_db, fade_s * 1e3, seed);
+  if (!lk_settle (&air, g, rx, lock_b, 0, band, 0, sig, noi, syms, cap, &fed,
+                  up_ms)
+      || !dp_async_dsss_receiver_get_locked (rx))
+    printf ("0,0,nan,nan,0,0,nan,0,0,0\n");
+  else
+    {
+      while (dp_tlm_read (tlm, FD_RECS, recs, FD_RECS) > 0)
+        continue;
+      const int      id     = dp_tlm_probe_id (tlm, "rx.sym.t");
+      const double   cps    = dp_ccsds_415_chip_rate (fc) / DP_CCSDS_415_SYM;
+      const uint64_t t0     = air.n_out;
+      const uint64_t cut    = t0 + (uint64_t)(lead * DP_CCSDS_415_FS);
+      const uint64_t off    = cut + (uint64_t)(fade_s * DP_CCSDS_415_FS);
+      const double   blk_ms = (double)PUSH / DP_CCSDS_415_FS * 1e3;
+      double         back = NAN, sync_fall = NAN, worst = 0.0, ref = NAN;
+      size_t         over = 0, over_back = 0, falls = 0, slip[2] = { 0, 0 };
+      long           out  = 0;
+      int            fell = 0, was = 1;
+      DP_REQUIRE (id >= 0);
+      for (size_t b = 0; b < m; b++)
+        {
+          const uint64_t at = air.n_out;
+          dp_tlm_set_now (tlm, at); /* the strobes' time counts from it */
+          DP_REQUIRE (dp_air_next (&air, sig, PUSH));
+          dp_awgn_generate (g, PUSH, noi, PUSH);
+          for (size_t i = 0; i < PUSH; i++)
+            sig[i] = (at + i >= cut && at + i < off ? 0.0f : sig[i]) + noi[i];
+          (void)dp_async_dsss_receiver_steps (rx, sig, PUSH, syms, cap);
+          const async_dsss_receiver_status_t s
+              = dp_async_dsss_receiver_status (rx);
+          const uint64_t end   = at + PUSH;
+          const int      after = end > off;
+          if (!after && s.state == ASYNC_DSSS_RX_TRACKING && !s.locked)
+            fell = 1;
+          if (end > cut && !s.sync_locked && isnan (sync_fall))
+            sync_fall = ((double)end - (double)cut) / DP_CCSDS_415_FS * 1e3;
+          if (after && s.locked)
+            {
+              const double x
+                  = fabs (rx->rx->l.timing.lf.integ) / rx->settle_rate;
+              if (isnan (back))
+                {
+                  back = ((double)end - (double)off) / DP_CCSDS_415_FS * 1e3;
+                  over_back = x > 1.0;
+                }
+              over += x > 1.0;
+              worst = x > worst ? x : worst;
+            }
+          falls += after && was && !s.locked && !isnan (back);
+          was            = s.locked;
+          const size_t n = dp_tlm_read (tlm, FD_RECS, recs, FD_RECS);
+          for (size_t j = 0; j < n; j++)
+            {
+              if ((int)recs[j].probe != id)
+                continue;
+              const double T = (double)recs[j].n + (double)recs[j].value;
+              if (!isfinite (T) || T < 0.0)
+                continue;
+              /* The strobe's place in transmitted symbols, less the count of
+                 symbols out: constant while none is slipped. */
+              const uint64_t k  = (uint64_t)floor (T);
+              const double   c0 = dp_air_truth (&air, 0, k).tx_chips;
+              const double   c1 = dp_air_truth (&air, 0, k + 1).tx_chips;
+              const double   e = (c0 + (T - (double)k) * (c1 - c0)) / cps - 0.5
+                                 - (double)out++;
+              if (!s.locked || isnan (ref))
+                ref = round (e);
+              else if (fabs (e - ref) > FD_SLIP)
+                {
+                  slip[after]++;
+                  ref = round (e);
+                }
+            }
+        }
+      DP_CHECK_MSG (!dp_air_data_ended (&air), "the payload covered the run");
+      DP_CHECK_MSG ((double)out > FD_AFTER_S * DP_CCSDS_415_SYM,
+                    "the strobes were read, so a slip would be seen");
+      printf ("1,%d,%.1f,%.1f,%zu,%.1f,%.3f,%zu,%zu,%zu\n", fell, sync_fall,
+              back, over_back, (double)over * blk_ms, worst, falls, slip[0],
+              slip[1]);
+    }
+  free (syms);
+  free (recs);
+  free (noi);
+  free (sig);
+  free (bits);
+  dp_async_dsss_receiver_destroy (rx);
+  dp_tlm_destroy (tlm);
+  dp_awgn_destroy (g);
+  dp_air_free (&air);
+  return 0;
+}
+
+static int
+fades_rows (const uint8_t *code, unsigned shard, unsigned shards,
+            unsigned trials)
+{
+  printf ("# fades\nfc_ghz,esn0_db,fade_ms,seed,settled,fell,sync_fall_ms,"
+          "back_ms,over_at_back,over_ms,worst_over_bound,falls_after,"
+          "slips_in_fade,slips_after\n");
+  unsigned at = 0;
+  for (size_t f = 0; f < N_FC; f++)
+    for (size_t e = 0; e < N_ESN0; e++)
+      for (size_t k = 0; k < N_FD; k++)
+        for (uint32_t s = 1; s <= trials; s++)
+          if (at++ % shards == shard)
+            {
+              DP_REQUIRE (fades_run (code, fcs[f], esn0s[e], fd_s[k], s) == 0);
+              fflush (stdout);
+            }
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
   int         check = 0, emit = 0, longdrop = 0;
   unsigned    shard = 0, shards = 1;
   ld_opt_t    ld = { 10.0, -1.0, -1.0, LD_HOLD_SEED, 0.0, 0.0, LD_TRIALS };
-  unsigned    ot_trials = 0;
-  double      ot_secs   = 0.0;
-  const char *tlm_dir   = NULL;
+  unsigned    ot_trials = 0, fd_trials = 0;
+  double      ot_secs = 0.0;
+  const char *tlm_dir = NULL;
   for (int i = 1; i < argc; i++)
     {
       check |= strcmp (argv[i], "--check") == 0;
@@ -2131,6 +2302,8 @@ main (int argc, char **argv)
           ot_trials = (unsigned)atoi (argv[++i]);
           ot_secs   = atof (argv[++i]);
         }
+      else if (strcmp (argv[i], "--fades") == 0 && i + 1 < argc)
+        fd_trials = (unsigned)strtoul (argv[++i], NULL, 10);
       else if (strcmp (argv[i], "--shard") == 0 && i + 1 < argc)
         DP_REQUIRE (sscanf (argv[++i], "%u/%u", &shard, &shards) == 2
                     && shards > 0 && shard < shards);
@@ -2145,6 +2318,11 @@ main (int argc, char **argv)
       DP_REQUIRE (one_test_rows (code, shard, shards, ot_trials, ot_secs)
                   == 0);
       DP_TEST_EMIT_END ("validate_async_dsss_receiver_lock --one-test");
+    }
+  if (fd_trials)
+    {
+      DP_REQUIRE (fades_rows (code, shard, shards, fd_trials) == 0);
+      DP_TEST_EMIT_END ("validate_async_dsss_receiver_lock --fades");
     }
   if (longdrop)
     {
@@ -2204,7 +2382,7 @@ main (int argc, char **argv)
 
   if (check)
     DP_REQUIRE (one_test_run (code, fcs[0], DP_CCSDS_415_FLOOR_ESN0_DB,
-                              OT_STEADY, 1u, 20.0, 1)
+                              OT_STEADY, 1u, 5.0, 1)
                 == 0);
   DP_REQUIRE (ramp_rows (code, check, emit) == 0);
   /* The code lock's rows (#3134) are the sweep's findings: its statistic

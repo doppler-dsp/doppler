@@ -2605,7 +2605,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 jm-pin \
                 issue-link-check bootstrap-cmd-check \
                 validate validate-py validate-c validate-check \
-                validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin \
+                validate-async-receiver-sweep validate-async-receiver-noise validate-async-receiver-both validate-async-receiver-ber validate-ppe-noise validate-async-pool-sweep validate-mpsk-receiver-pullin \
                 validate-spellings-check \
                 limits-tests-check \
                 test-sweep validation-time-baseline \
@@ -4921,6 +4921,13 @@ validate-async-receiver-ber: ## Re-run the AsyncDsssReceiver certification's err
 # real seeds at each carrier. Five cores, under an hour.
 validate-async-receiver-noise: ## Re-run the AsyncDsssReceiver certification's noise-only sweep into its data/, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-noise
+
+# Both of the refine's frequency estimators on the same seeds
+# (data/refine_both.txt, #4006): sixty cells, 2,000 dwells each unless
+# DWELLS says otherwise (whole multiples of 20), one process an Es/N0 and
+# carrier. It needs `make build` first.
+validate-async-receiver-both: ## Re-run the refine's two-estimator comparison into the receiver's data/, then its report (DWELLS=<n> a cell)
+	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-both $(or $(DWELLS),2000)
 
 # The PolynomialPhaseEstimator certification's noise run (section 2.9,
 # data/noise.txt): 18.5 million noise dwells against the derived threshold,

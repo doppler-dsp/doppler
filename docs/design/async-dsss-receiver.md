@@ -992,6 +992,19 @@ periods, 49 ms at the 3.069 Mcps point, and the output's scale follows a step
 until then. Over the first periods after create or reset the level is their
 plain mean, so it is not yet slow.
 
+The first period has no previous one to borrow partials from, so its winner is
+the plain sum `S`, and a data transition inside the period can cancel that to
+nearly nothing. Divided by it, the period's output left up to thousands of
+times too large ([#4044](https://github.com/doppler-dsp/doppler/issues/4044)).
+Its level is therefore the largest of `|S|` and `|2 S_k − S|` over `k`, with
+`S_k` the first `k` partials' sum: the period with its sign turned after
+partial `k`. One of those `k` lies within half a partial of the transition,
+so without noise the level is at least `1 − 1/K` of the signal's, `K` the
+partials a period, wherever the transition falls. For any input, neighbors
+among those sums differ by twice a partial, so no partial exceeds the level
+and none leaves over `K`, the ratio of the two divisors. The loop still
+steers on the plain sum.
+
 The replica the loop steers is the code held at **2 samples per chip and
 linearly interpolated** at any fractional position, sampled at
 chip-relative `{0.25, 0.75}` rather than `{0, 0.5}`, which centers the

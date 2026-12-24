@@ -82,7 +82,8 @@ extern "C" {
  * N = 32 is inside the band 16..40, a power of two; the 1% settle is then
  * 146 periods, 49 ms at the specification. Until N periods have accrued the level is
  * their plain mean, so the first output already carries a level, but not
- * a slow one: the first period is divided by its own magnitude, and the
+ * a slow one: the first period is divided by its own magnitude (section 3.6
+ * of docs/design/async-dsss-receiver.md says how that is formed), and the
  * current period weighs 1/n, so the compression the band bounds holds
  * only once about 16 periods have accrued, 5 ms at the specification. */
 #define DLL_OUT_LEVEL_PERIODS 32u

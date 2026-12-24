@@ -1408,9 +1408,11 @@ declares_after_lock (const uint8_t *code)
       if (!bu.screened || !bu.lock_inverted
           || bu.decl_sym < (long)(bu.lock_at + PIN_APART))
         continue;
-      printf ("  burst %u, 2.2 GHz, 7 dB: lock at symbol %zu, inverted until "
-              "its declaration at %ld (#3629)\n",
-              s, bu.lock_at, bu.decl_sym);
+      /* stderr: stdout is the --emit blocks, and nothing before them */
+      fprintf (stderr,
+               "  burst %u, 2.2 GHz, 7 dB: lock at symbol %zu, inverted until "
+               "its declaration at %ld (#3629)\n",
+               s, bu.lock_at, bu.decl_sym);
       DP_CHECK_MSG (bu.scored_from_decl && bu.settled && !bu.inverted
                         && !bu.slipped,
                     "a burst that locks inverted, read from its declaration, "

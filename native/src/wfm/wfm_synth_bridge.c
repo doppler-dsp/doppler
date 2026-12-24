@@ -399,18 +399,6 @@ dp_wfm_source_error (const wfm_source_t *src)
 }
 
 const char *
-dp_wfm_source_to_synth_error (const wfm_source_t *src, double fs)
-{
-  /* A standalone source is a scene of one segment at the bridge's fs, so
-     the rules that need a rate (dp_wfm_scene_error's) are asked too, by the
-     one validator rather than a second. The scene validator fills in an
-     ofdm source's defaults itself. */
-  wfm_segment_t g
-      = { .sources = (wfm_source_t *)src, .n_sources = 1, .fs = fs };
-  return dp_wfm_scene_error (&g, 1, 0, 0);
-}
-
-const char *
 dp_wfm_source_frame_error (const wfm_source_t *src)
 {
   if (!dp_wfm_source_has_frame (src))
@@ -1535,22 +1523,17 @@ dp_wfm_source_ofdm_defaults (const wfm_source_t *src, double fs,
   return NULL;
 }
 
-/* An fs at a face's default is read as unset: the segment's 1.0 and the
-   Synth's 1e6. Neither is a whole multiple of any bandwidth ofdm takes
-   (20e6, 10e6, 5e6: 1.0 / 5e6 = 2e-7 and 1e6 / 5e6 = 0.2, both below
-   M = 1), so ofdm refused both, and no source that rendered before reads
-   differently. The safety rests on that, so test_wfm_ofdm_bridge.c's
-   test_no_bandwidth_makes_a_default_fs_legal asks the validator, for
-   every bandwidth that would make either default a legal fs, that it is
-   refused: a new bandwidth that made one legal turns it red. Both
-   defaults are asked on every face, because a read hands each getter the
-   STORED fs, whichever face stored it. The rate needs no pair, so a live
-   half pair reads its rate too. */
+/* The default fs, 1.0, is read as unset. It is a whole multiple of no
+   bandwidth ofdm takes (20e6, 10e6, 5e6, or a cellular carrier's), so no
+   source could render at it and none reads differently.
+   test_wfm_ofdm_bridge.c's test_no_bandwidth_makes_the_default_fs_legal
+   asks the validator that, for every bandwidth that would make it legal: a
+   new bandwidth that made one legal turns it red. The rate needs no pair,
+   so a live half pair reads its rate too. */
 double
 dp_wfm_source_fs (const wfm_source_t *src, double fs)
 {
-  if (src->type == WFM_SYNTH_FRAMES
-      && (fs == WFM_SEGMENT_FS_DEFAULT || fs == WFM_SYNTH_FS_DEFAULT))
+  if (src->type == WFM_SYNTH_FRAMES && fs == WFM_SEGMENT_FS_DEFAULT)
     {
       /* lte and nr: n_fft's default times 15 kHz, a multiple of 1.92e6, so
          neither default is ever one; a bandwidth with no carrier leaves fs

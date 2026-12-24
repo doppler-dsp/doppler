@@ -36,7 +36,8 @@ class Synth:
         ``"chirp"``, ``"bits"``, ``"symbols"``, ``"dsss"``, ``"ofdm"``.
     freq : float | tuple[float, float], default 0.0
         Carrier or offset frequency in Hz; for chirp, the sweep start. With fs
-        = 1 it is in normalised cycles per sample.
+        = 1 it is in normalised cycles per sample. Past half of fs, of either
+        sign, it is refused.
     snr : float | tuple[float, float], default 100.0
         Signal-to-noise ratio in dB, interpreted per snr_mode. 100 or more is
         clean: no AWGN is added.
@@ -345,10 +346,10 @@ class Synth:
         appends the frame's octets (the data source) and the FCS. Refused with
         mac none or fcs, and without it for mac data.
     fs : float, default WFM_SYNTH_FS_DEFAULT
-        Sample rate in Hz. The default is 1e6 (1 MHz), so `freq` is in Hz
-        against 1 MHz; pass `fs=1.0` to give `freq` in cycles per sample. For
-        type ofdm an fs at this default is read as unset and becomes the
-        bandwidth, which `fs` then reads back.
+        Sample rate in Hz. The default is 1.0, so `freq` is in cycles per
+        sample; pass `fs` to give `freq` in Hz. A `Synth` refuses a frequency
+        past half of `fs` when it renders. For type ofdm the default is read as
+        unset and becomes the bandwidth, which `fs` then reads back.
 
     Raises
     ------
@@ -593,7 +594,8 @@ class Segment:
         ``"chirp"``, ``"bits"``, ``"symbols"``, ``"dsss"``, ``"ofdm"``.
     freq : float | tuple[float, float], default 0.0
         Carrier or offset frequency in Hz; for chirp, the sweep start. With fs
-        = 1 it is in normalised cycles per sample.
+        = 1 it is in normalised cycles per sample. Past half of fs, of either
+        sign, it is refused.
     snr : float | tuple[float, float], default 100.0
         Signal-to-noise ratio in dB, interpreted per snr_mode. 100 or more is
         clean: no AWGN is added.

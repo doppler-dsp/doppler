@@ -2767,10 +2767,96 @@ test_scene_field_bits (void)
   return 0;
 }
 
+/* A frequency past half the rate is refused by the one validator, for a
+   source on its own and in a scene (#3592). Each row is one side of one
+   edge, so dropping any single comparison turns a row red: the sign, each
+   end of a range, a chirp's end. Exactly half is accepted. */
+static int
+test_a_frequency_past_half_the_rate_is_refused (void)
+{
+  const double past = 0.5000001;
+  const struct
+  {
+    int         type;
+    unsigned    ranged;
+    double      f, f_hi, e, e_hi, fs;
+    const char *field; /* NULL: accepted */
+  } row[] = {
+    { WFM_SYNTH_TONE, 0, 0.5, 0, 0, 0, 1.0, NULL },
+    { WFM_SYNTH_TONE, 0, -0.5, 0, 0, 0, 1.0, NULL },
+    { WFM_SYNTH_TONE, 0, past, 0, 0, 0, 1.0, "freq" },
+    { WFM_SYNTH_TONE, 0, -past, 0, 0, 0, 1.0, "freq" },
+    { WFM_SYNTH_TONE, 0, 2e5, 0, 0, 0, 1e6, NULL },
+    { WFM_SYNTH_TONE, 0, 6e5, 0, 0, 0, 1e6, "freq" },
+    { WFM_SYNTH_TONE, 0, (double)NAN, 0, 0, 0, 1.0, "freq" },
+    { WFM_SYNTH_QPSK, 0, past, 0, 0, 0, 1.0, "freq" },
+    { WFM_SYNTH_TONE, WFM_RANGE_FREQ, -0.5, 0.5, 0, 0, 1.0, NULL },
+    { WFM_SYNTH_TONE, WFM_RANGE_FREQ, 0, past, 0, 0, 1.0, "freq" },
+    { WFM_SYNTH_TONE, WFM_RANGE_FREQ, -past, 0, 0, 0, 1.0, "freq" },
+    /* freq_hi and f_end_hi are read only when their range is set */
+    { WFM_SYNTH_CHIRP, 0, 0, 9, 0.1, 9, 1.0, NULL },
+    { WFM_SYNTH_CHIRP, 0, -0.5, 0, 0.5, 0, 1.0, NULL },
+    { WFM_SYNTH_CHIRP, 0, 0, 0, past, 0, 1.0, "f_end" },
+    { WFM_SYNTH_CHIRP, 0, 0, 0, -past, 0, 1.0, "f_end" },
+    { WFM_SYNTH_CHIRP, WFM_RANGE_FEND, 0, 0, 0, past, 1.0, "f_end" },
+    { WFM_SYNTH_CHIRP, WFM_RANGE_FEND, 0, 0, -past, 0, 1.0, "f_end" },
+    /* f_end is a chirp's, and a noise source has no carrier */
+    { WFM_SYNTH_TONE, 0, 0, 0, 9, 0, 1.0, NULL },
+    { WFM_SYNTH_NOISE, 0, 9, 0, 0, 0, 1.0, NULL },
+  };
+  for (size_t i = 0; i < sizeof row / sizeof *row; i++)
+    {
+      wfm_source_t s = WFM_SOURCE_DEFAULTS;
+      s.type         = row[i].type;
+      s.ranged       = row[i].ranged;
+      s.freq         = row[i].f;
+      s.freq_hi      = row[i].f_hi;
+      s.f_end        = row[i].e;
+      s.f_end_hi     = row[i].e_hi;
+      s.span         = 64;
+      char at[32];
+      (void)snprintf (at, sizeof at, "row %zu", i);
+      const char *why = dp_wfm_source_to_synth_error (&s, row[i].fs);
+      DP_CHECK_MSG ((why != NULL) == (row[i].field != NULL), at);
+      /* on its own, the sentence starts at the field */
+      if (why && row[i].field)
+        DP_CHECK_MSG (strncmp (why, row[i].field, strlen (row[i].field)) == 0,
+                      at);
+      dp_wfm_synth_state_t *y = dp_wfm_source_to_synth (&s, row[i].fs);
+      DP_CHECK_MSG ((y == NULL) == (row[i].field != NULL), at);
+      dp_wfm_synth_destroy (y);
+    }
+
+  /* in a scene the sentence starts at the source's place, spelled as the
+     scene file spells it, and a composer refuses with the same one */
+  wfm_source_t good = WFM_SOURCE_DEFAULTS, bad = WFM_SOURCE_DEFAULTS;
+  bad.freq               = 2e5;
+  wfm_source_t  pair[2]  = { good, bad };
+  wfm_segment_t scene[2] = { WFM_SEGMENT_DEFAULTS, WFM_SEGMENT_DEFAULTS };
+  scene[0].sources       = &good;
+  scene[0].n_sources     = 1;
+  scene[0].num_samples   = 8;
+  scene[1].sources       = &bad;
+  scene[1].n_sources     = 1;
+  scene[1].num_samples   = 8;
+  const char *why        = dp_wfm_scene_error (scene, 2, 0, 0);
+  DP_CHECK (why && strstr (why, "segments[1]: freq 200000 ") == why);
+  DP_CHECK (why && strstr (why, "give fs"));
+  scene[1].sources   = pair;
+  scene[1].n_sources = 2;
+  why                = NULL;
+  DP_CHECK (dp_wfm_compose_create_why (scene, 2, 0, 0, &why) == NULL);
+  DP_CHECK (why && strstr (why, "segments[1].sum[1]: freq 200000 ") == why);
+  scene[1].fs = 1e6;
+  DP_CHECK (dp_wfm_scene_error (scene, 2, 0, 0) == NULL);
+  return 0;
+}
+
 int
 main (void)
 {
   test_scene_field_bits ();
+  test_a_frequency_past_half_the_rate_is_refused ();
   /* tone @100kHz (1000 on, 500 off), then qpsk (4096 on, 0 off). */
   wfm_source_t  src0    = { .type      = 0,
                             .freq      = 1e5,

@@ -1589,52 +1589,48 @@ test_a_blob_of_the_old_defaults_is_refused (void)
   return 0;
 }
 
-/* The fs rule reads a face's default as unset, which is safe only while
-   no bandwidth ofdm takes makes a default a legal fs: for each default and
-   each M the bandwidth default / M is the one that would, and the validator
-   must refuse it. A new bandwidth that made 1.0 or 1e6 legal turns this
-   red, because the rule would then silently change a valid request. */
+/* The fs rule reads the default, 1.0, as unset, which is safe only while no
+   bandwidth ofdm takes makes 1.0 a legal fs: for each M the bandwidth
+   1.0 / M is the one that would, and the validator must refuse it. A new
+   bandwidth that made 1.0 legal turns this red, because the rule would then
+   silently change a valid request. */
 static int
-test_no_bandwidth_makes_a_default_fs_legal (void)
+test_no_bandwidth_makes_the_default_fs_legal (void)
 {
-  /* the names are the defaults the faces declare */
+  /* one default: a segment's and a Synth's are the same number */
   const wfm_segment_t g = WFM_SEGMENT_DEFAULTS;
   DP_CHECK (g.fs == WFM_SEGMENT_FS_DEFAULT);
-  static const double defaults[]
-      = { WFM_SEGMENT_FS_DEFAULT, WFM_SYNTH_FS_DEFAULT };
-  for (size_t d = 0; d < 2; d++)
-    for (unsigned m = 1; m <= WLAN_OVERSAMPLE_MAX; m++)
-      {
-        wfm_source_t s  = source ();
-        s.wlan          = 0;
-        s.constellation = 2;
-        s.code_rate     = WLAN_CODE_3_4;
-        s.bandwidth     = defaults[d] / m;
-        const char *why = dp_wfm_source_error (&s);
-        if (!why)
-          DP_TEST_ERR ("bandwidth %g makes fs %g legal at M = %u", s.bandwidth,
-                       defaults[d], m);
-        DP_CHECK (why != NULL);
-      }
-  /* the consequence, stated: an explicit fs at a default resolves to the
-     bandwidth, and renders what the bandwidth's own rate does */
-  wfm_source_t s = source ();
-  for (size_t d = 0; d < 2; d++)
+  DP_CHECK (WFM_SYNTH_FS_DEFAULT == WFM_SEGMENT_FS_DEFAULT);
+  for (unsigned m = 1; m <= WLAN_OVERSAMPLE_MAX; m++)
     {
-      wfm_source_t r;
-      double       f = 0;
-      DP_CHECK (dp_wfm_source_ofdm_defaults (&s, defaults[d], &r, &f) == NULL);
-      DP_CHECK (f == 20e6);
-      DP_CHECK (dp_wfm_source_to_synth_error (&s, defaults[d]) == NULL);
-      cf *a = render (&s, defaults[d], 400);
-      cf *b = render (&s, 20e6, 400);
-      DP_REQUIRE (a && b);
-      DP_CHECK (memcmp (a, b, 400 * sizeof *a) == 0);
-      free (a);
-      free (b);
+      wfm_source_t s  = source ();
+      s.wlan          = 0;
+      s.constellation = 2;
+      s.code_rate     = WLAN_CODE_3_4;
+      s.bandwidth     = WFM_SEGMENT_FS_DEFAULT / m;
+      const char *why = dp_wfm_source_error (&s);
+      if (!why)
+        DP_TEST_ERR ("bandwidth %g makes the default fs legal at M = %u",
+                     s.bandwidth, m);
+      DP_CHECK (why != NULL);
     }
-  /* every other fs that is no whole multiple is still refused */
-  static const double other[] = { 2.0, 1.5e6, 30e6, 2e6 };
+  /* the consequence, stated: an explicit 1.0 resolves to the bandwidth, and
+     renders what the bandwidth's own rate does */
+  wfm_source_t s = source ();
+  wfm_source_t r;
+  double       f = 0;
+  DP_CHECK (dp_wfm_source_ofdm_defaults (&s, 1.0, &r, &f) == NULL);
+  DP_CHECK (f == 20e6);
+  DP_CHECK (dp_wfm_source_to_synth_error (&s, 1.0) == NULL);
+  cf *a = render (&s, 1.0, 400);
+  cf *b = render (&s, 20e6, 400);
+  DP_REQUIRE (a && b);
+  DP_CHECK (memcmp (a, b, 400 * sizeof *a) == 0);
+  free (a);
+  free (b);
+  /* every other fs that is no whole multiple is refused, 1e6 among them:
+     it was a Synth's default and read as unset until #3592 */
+  static const double other[] = { 1e6, 2.0, 1.5e6, 30e6, 2e6 };
   for (size_t i = 0; i < sizeof other / sizeof *other; i++)
     {
       const char *why = dp_wfm_source_to_synth_error (&s, other[i]);
@@ -1644,7 +1640,7 @@ test_no_bandwidth_makes_a_default_fs_legal (void)
 }
 
 /* The rate an ofdm source and its segment READ, which is the rate they
-   render at: both defaults read as the bandwidth, any other fs as given,
+   render at: the default reads as the bandwidth, any other fs as given,
    and a tone keeps its own. The segment asks every source in any order,
    and reads its given fs when two ofdm sources name differing rates (the
    composer refuses that segment). Rejects a read of the stored default,
@@ -1652,14 +1648,10 @@ test_no_bandwidth_makes_a_default_fs_legal (void)
 static int
 test_the_read_back_fs_is_the_rate_rendered_at (void)
 {
-  static const double defaults[]
-      = { WFM_SEGMENT_FS_DEFAULT, WFM_SYNTH_FS_DEFAULT };
   wfm_source_t o = source (), t = WFM_SOURCE_DEFAULTS;
-  for (size_t d = 0; d < 2; d++)
-    {
-      DP_CHECK (dp_wfm_source_fs (&o, defaults[d]) == 20e6);
-      DP_CHECK (dp_wfm_source_fs (&t, defaults[d]) == defaults[d]);
-    }
+  DP_CHECK (dp_wfm_source_fs (&o, WFM_SEGMENT_FS_DEFAULT) == 20e6);
+  DP_CHECK (dp_wfm_source_fs (&t, WFM_SEGMENT_FS_DEFAULT) == 1.0);
+  DP_CHECK (dp_wfm_source_fs (&o, 1e6) == 1e6);
   DP_CHECK (dp_wfm_source_fs (&o, 40e6) == 40e6);
   wfm_source_t h  = o; /* half a pair: the rate needs none */
   h.wlan          = 0;
@@ -1669,7 +1661,7 @@ test_the_read_back_fs_is_the_rate_rendered_at (void)
   wfm_source_t n = o;
   n.bandwidth    = 10e6;
   n.wlan         = 0;
-  DP_CHECK (dp_wfm_source_fs (&n, 1e6) == 10e6);
+  DP_CHECK (dp_wfm_source_fs (&n, 1.0) == 10e6);
 
   /* a segment: every order of [tone, ofdm] reads the bandwidth */
   wfm_source_t  pair[2] = { t, o };
@@ -2395,7 +2387,7 @@ main (void)
   rc |= test_each_preset_is_the_reference_chain ();
   rc |= test_the_defaults_read_back_resolved_and_resolve_once ();
   rc |= test_a_blob_of_the_old_defaults_is_refused ();
-  rc |= test_no_bandwidth_makes_a_default_fs_legal ();
+  rc |= test_no_bandwidth_makes_the_default_fs_legal ();
   rc |= test_the_read_back_fs_is_the_rate_rendered_at ();
   rc |= test_a_live_pair_stays_whole ();
   rc |= test_cell_renders_the_downlinks_frames ();

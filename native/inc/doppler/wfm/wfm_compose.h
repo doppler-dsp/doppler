@@ -174,7 +174,8 @@ typedef struct {
                           symbol_rate is set. */
     double freq;     /**< Carrier or offset frequency in Hz; for chirp, the
                           sweep start. With fs = 1 it is in normalised
-                          cycles per sample. */
+                          cycles per sample. Past half of fs, of either
+                          sign, it is refused. */
     double snr;      /**< Signal-to-noise ratio in dB, interpreted per
                           snr_mode. 100 or more is clean: no AWGN is added. */
     int snr_mode;    /**< How snr is interpreted. auto: Es/N0 for
@@ -1164,13 +1165,12 @@ size_t dp_wfm_source_window(const wfm_source_t *src, double fs);
  * - **the payload**: a source with neither `data` nor `data_from_file` takes
  *   `pn:768:15`, 96 octets of the PN15 m-sequence from the data field's
  *   default polynomial and seed, which with the FCS is a 100-octet PSDU;
- * - **the rate it renders at**: an `fs` at a face's default
- *   (#WFM_SEGMENT_FS_DEFAULT, a segment's; #WFM_SYNTH_FS_DEFAULT, a
- *   Synth's) is read as unset and becomes the source's bandwidth (M = 1).
- *   Neither is a whole multiple of a bandwidth ofdm takes, so ofdm refused
- *   both and no rate a source rendered at is read differently. One
- *   consequence: such an fs given explicitly is read the same way, and
- *   the read-back and the record show the bandwidth.
+ * - **the rate it renders at**: an `fs` at the default, 1.0
+ *   (#WFM_SEGMENT_FS_DEFAULT, and #WFM_SYNTH_FS_DEFAULT, which is the same),
+ *   is read as unset and becomes the source's bandwidth (M = 1). It is a
+ *   whole multiple of no bandwidth ofdm takes, so no source could render
+ *   at it. A 1.0 given on purpose is read the same way, and the read-back
+ *   and the record show the bandwidth.
  *
  * Any other source is copied unchanged, as is @p fs. The result is resolved:
  * resolving it again changes nothing, so a composer's own segments, which
@@ -1398,17 +1398,16 @@ const char *dp_wfm_source_rate_why(const wfm_source_t *src);
 int dp_wfm_source_mac(const wfm_source_t *src, double fs);
 
 /**
- * @brief The rate an ofdm source renders at: its bandwidth when @p fs is at
- *        a face's default, else @p fs. The `fs_get_fn` behind a Synth's
+ * @brief The rate an ofdm source renders at: its bandwidth when @p fs is the
+ *        default 1.0, else @p fs. The `fs_get_fn` behind a Synth's
  *        `fs`, and the per-source rule dp_wfm_source_ofdm_defaults() and
  *        dp_wfm_segment_fs() apply.
  *
- * Both defaults, #WFM_SEGMENT_FS_DEFAULT (1.0) and #WFM_SYNTH_FS_DEFAULT
- * (1e6), read as unset whichever face stored the value, because every read
- * is handed the stored rate. Neither is a legal ofdm rate (1.0 / 5e6 and
- * 1e6 / 5e6 are below M = 1), so no rate a source rendered at reads
- * differently. A source of any other type, or ofdm at any other rate,
- * reads @p fs. The rate needs no pair, so a live half pair reads it too.
+ * 1.0 (#WFM_SEGMENT_FS_DEFAULT and #WFM_SYNTH_FS_DEFAULT) reads as unset,
+ * given on purpose or not. It is never a legal ofdm rate (1.0 / 5e6 is below
+ * M = 1), so nothing could render at it. A source of any other type, or
+ * ofdm at any other rate, reads @p fs. The rate needs no pair, so a live half
+ * pair reads it too.
  *
  * @param src  The source.
  * @param fs   The stored sample rate, Hz.
@@ -1419,7 +1418,7 @@ int dp_wfm_source_mac(const wfm_source_t *src, double fs);
  *
  * wfm_source_t s = WFM_SOURCE_DEFAULTS;
  * s.type         = WFM_SYNTH_FRAMES;      // ofdm
- * printf ("%g\n", dp_wfm_source_fs (&s, 1e6));   // 2e+07
+ * printf ("%g\n", dp_wfm_source_fs (&s, 1.0));   // 2e+07
  * printf ("%g\n", dp_wfm_source_fs (&s, 40e6));  // 4e+07
  * s.bandwidth = 10e6;
  * printf ("%g\n", dp_wfm_source_fs (&s, 1.0));   // 1e+07
@@ -1678,6 +1677,11 @@ void dp_wfm_synth_set_data_pacing(dp_wfm_synth_state_t *syn,
  *   synth's own floor (dp_wfm_source_dsss_cps()). The default `fs = 1.0`
  *   with a `symbol_rate` in Hz is the case that finds it (doppler#1706);
  *   the reason is dp_wfm_why_dsss_cont_rate.
+ * - A frequency past half its segment's `fs`, of either sign, is refused:
+ *   `freq`, and a chirp's `f_end`, at both ends of a range. Exactly half is
+ *   accepted. The reason names the source's place in the scene, the field,
+ *   its value and the rate. A Doppler is applied after the source and is not
+ *   counted, and a noise source's `freq` is not read.
  * - A count (`num_samples`, non-zero or ranged) beside sources that set
  *   the segment's length (dp_wfm_segment_sets_length()) is refused with
  *   dp_wfm_why_count_derived: the length is theirs, so it would be dropped
@@ -1698,7 +1702,9 @@ void dp_wfm_synth_set_data_pacing(dp_wfm_synth_state_t *syn,
  * @param repeat      Non-zero when the scene loops (as for
  *                    dp_wfm_compose_create()).
  * @param continuous  Non-zero when the scene never finishes.
- * @return a static sentence naming the fault and its fix, or NULL.
+ * @return a sentence naming the fault and its fix, or NULL. One that names
+ *         numbers is in a buffer of the calling thread, good until that
+ *         thread's next refusal.
  */
 const char *dp_wfm_scene_error(const wfm_segment_t *segs, size_t n_segs,
                                int repeat, int continuous);

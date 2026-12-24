@@ -148,7 +148,8 @@ composition verbs are orthogonal:
 
 A segment has its own `fs`, 1.0 unless you set it, and its sources do not set it
 for you. Pass `fs=` whenever a `freq` is in Hz: without it, a tone at 50 kHz is
-read as 50,000 cycles a sample, and lands at 0 Hz.
+read as 50,000 cycles a sample, and is refused. A frequency, a chirp's `f_end`
+and both ends of a range must be within half of `fs`, of either sign.
 
 ```python
 from doppler.wfm import Composer, Segment, qpsk, tone

@@ -89,7 +89,7 @@ recovered = rect.reshape(64, 8).mean(axis=1)   # == stream (to float32)
 the built-in modulations:
 
 ```python
-s = Synth(type="symbols", symbols=stream, sps=8, freq=1e5, snr=12.0)
+s = Synth(type="symbols", symbols=stream, sps=8, fs=1e6, freq=1e5, snr=12.0)
 ```
 
 ## Rendering through a Composer

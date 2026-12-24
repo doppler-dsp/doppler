@@ -57,7 +57,10 @@ _Composed receiver state._ [More...](#detailed-description)
 |  double | [**cn0\_dbhz\_est**](#variable-cn0_dbhz_est)  <br> |
 |  uint8\_t \* | [**code**](#variable-code)  <br> |
 |  size\_t | [**code\_len**](#variable-code_len)  <br> |
+|  double | [**code\_lock\_alpha**](#variable-code_lock_alpha)  <br> |
+|  size\_t | [**code\_n\_looks**](#variable-code_n_looks)  <br> |
 |  double | [**code\_only\_s**](#variable-code_only_s)  <br> |
+|  [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) | [**code\_rule**](#variable-code_rule)  <br> |
 |  size\_t | [**consumed**](#variable-consumed)  <br> |
 |  int | [**differential**](#variable-differential)  <br> |
 |  [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* | [**dll**](#variable-dll)  <br> |
@@ -117,6 +120,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  size\_t | [**ref\_win**](#variable-ref_win)  <br> |
 |  bool | [**refine**](#variable-refine)  <br> |
 |  double | [**refine\_design\_margin\_db**](#variable-refine_design_margin_db)  <br> |
+|  size\_t | [**refine\_det\_blocks**](#variable-refine_det_blocks)  <br> |
 |  [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* | [**refine\_dll**](#variable-refine_dll)  <br> |
 |  float \_Complex \* | [**refine\_dll\_out\_buf**](#variable-refine_dll_out_buf)  <br> |
 |  size\_t | [**refine\_dll\_out\_cap**](#variable-refine_dll_out_cap)  <br> |
@@ -238,7 +242,7 @@ _Composed receiver state._ [More...](#detailed-description)
 ## Detailed Description
 
 
-Every child is allocated at create() with a placeholder seed (phase 0, no Doppler) and REBUILT (not freed to NULL) on every real transition: a fixed shape, independent of `state`. Treat all fields as internal (use the getters). 
+Every child is allocated at create() with a placeholder seed (phase 0, no Doppler) and restarted in place by every seed, hand-over and reset(): a fixed shape, independent of `state`. Only a new grid (configure\_chain\_raw()) replaces the live chain's. Treat all fields as internal (use the getters). 
 
 
     
@@ -615,6 +619,42 @@ Chips in `code`.
 
 
 
+### variable code\_lock\_alpha 
+
+```C++
+double dp_async_dsss_receiver_state_t::code_lock_alpha;
+```
+
+
+
+Its noise reference's EMA. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable code\_n\_looks 
+
+```C++
+size_t dp_async_dsss_receiver_state_t::code_n_looks;
+```
+
+
+
+Its looks a decision. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable code\_only\_s 
 
 ```C++
@@ -624,6 +664,24 @@ double dp_async_dsss_receiver_state_t::code_only_s;
 
 
 Config: the code-only window, seconds (create()'s; restored by create). 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable code\_rule 
+
+```C++
+dp_lockdet_rule_t dp_async_dsss_receiver_state_t::code_rule;
+```
+
+
+
+Its levels and counts. 
  
 
 
@@ -1673,6 +1731,24 @@ double dp_async_dsss_receiver_state_t::refine_design_margin_db;
 
 
 Derating of cn0\_dbhz into CarrierAcquisition's design\_snr, dB. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable refine\_det\_blocks 
+
+```C++
+size_t dp_async_dsss_receiver_state_t::refine_det_blocks;
+```
+
+
+
+Config: the refine's dwell its detection sizing asks for, blocks, before the floor and the cap. Set by create(). 
  
 
 

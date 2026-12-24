@@ -4395,7 +4395,7 @@ _test_one_flag_down_is_a_degrade (void)
    detection sizing asks. At 45 dB-Hz with the shipped margin det_n_noncoh
    sizes two blocks -- 210 Hz of estimate noise, one hand-over in sixty
    outside the chain's pull-in -- and the floor makes it seven (77 Hz).
-   Sabotage: drop the floor in adr_build_refine_chain() -> the default
+   Sabotage: drop the floor in adr_refine_dwell() -> the default
    receiver's dwell reads 2 -> red. */
 static int
 _test_refine_dwell_floor (void)
@@ -7817,6 +7817,160 @@ _test_a_declined_seed_searches_as_new (void)
   return 0;
 }
 
+/* The first child of two receivers' chains whose serialized state differs,
+ * or NULL. By child, not the receiver's blob: that carries samples_in, which
+ * counts from create and is never reset. */
+static const char *
+_first_child_apart (const dp_async_dsss_receiver_state_t *a,
+                    const dp_async_dsss_receiver_state_t *b)
+{
+#define CHILD_APART(pfx, pa, pb)                                              \
+  do                                                                          \
+    {                                                                         \
+      const size_t nb   = pfx##_state_bytes (pa);                             \
+      int          same = nb == pfx##_state_bytes (pb);                       \
+      if (same)                                                               \
+        {                                                                     \
+          void *ba = calloc (1, nb), *bb = calloc (1, nb);                    \
+          pfx##_get_state (pa, ba);                                           \
+          pfx##_get_state (pb, bb);                                           \
+          same = memcmp (ba, bb, nb) == 0;                                    \
+          free (ba);                                                          \
+          free (bb);                                                          \
+        }                                                                     \
+      if (!same)                                                              \
+        return #pa;                                                           \
+    }                                                                         \
+  while (0)
+  CHILD_APART (dp_costas, &a->car_frozen, &b->car_frozen);
+  CHILD_APART (dp_dll, a->refine_dll, b->refine_dll);
+  CHILD_APART (dp_RateConverter, a->refine_rc, b->refine_rc);
+  CHILD_APART (dp_carrier_acq, a->ca, b->ca);
+  CHILD_APART (dp_carrier_nda, &a->car, &b->car);
+  CHILD_APART (dp_carrier_nda, &a->car_held, &b->car_held);
+  CHILD_APART (dp_dll, a->dll, b->dll);
+  CHILD_APART (dp_RateConverter, a->rc, b->rc);
+  CHILD_APART (dp_mpsk_receiver, a->rx, b->rx);
+#undef CHILD_APART
+  return NULL;
+}
+
+/* A receiver that has tracked, coasted and been retuned gives, after
+ * reset() and a second seed, what a new receiver gives for that seed: every
+ * loop's state bit for bit after the reset, after the seed and after every
+ * code period, and the same symbols (doppler#3972). With the refine and
+ * without it, at a carrier that aids the code loop. The first pass leaves
+ * behind everything a seed has to undo: a hold and a coast, a retuned code
+ * lock, a rate aid; and the refine's floor is moved between the passes,
+ * which the second seed must take. The control is a seed a tenth of a chip
+ * away, which must differ.
+ *
+ * And no seed makes an object: the loops and the converters' buffers are
+ * the ones create() made, already sized, through both passes (doppler#2504).
+ *
+ * Sabotages: any one child's reset, the lock rule, the rate aid or the
+ * refine's floor left out of the seeding -> red; the converters not primed
+ * at create -> the buffer checks red. */
+static int
+_test_a_second_seed_is_a_new_receiver (void)
+{
+  const size_t    n_sym = 1200, lead = 105;
+  double         *data;
+  float _Complex *x;
+  size_t          n;
+  dp_dsss_windowed_capture (CODE7, 7, 3, 3.0e6, 3.0e6 / 35714.29, 150.0, 90.0,
+                            n_sym, lead, 11u, 80, 200, &x, &n, &data);
+  DP_REQUIRE (x != NULL);
+  for (int refine = 0; refine < 2; refine++)
+    {
+      dp_async_dsss_receiver_state_t *r[3];
+      for (int i = 0; i < 3; i++)
+        {
+          r[i] = dp_async_dsss_receiver_create (
+              CODE7, 7, 1.0e6, 35714.29, 3.0e6, 2, 58.0, 1e-2, 0.9, 500.0, 4,
+              8, 0, 0.5, 4, 14.0, 32, 8, false, 100000, 2.2e9, 0.0, false,
+              0.002, 0.0, refine != 0);
+          DP_REQUIRE (r[i] != NULL);
+        }
+      dp_async_dsss_receiver_state_t *a = r[0], *b = r[1], *c = r[2];
+      const size_t                    te     = a->tsamps;
+      const void *const               made[] = {
+        a->refine_dll, a->refine_rc,          a->ca,         a->dll, a->rc,
+        a->rx,         a->refine_rc->bufs[0], a->rc->bufs[0]
+      };
+      const size_t cap_refine = a->refine_rc->buf_cap;
+      const size_t cap_track  = a->rc->buf_cap;
+      DP_CHECK (cap_refine >= 2 * a->refine_segments || cap_refine == te);
+      DP_CHECK (cap_track >= 2 * a->segments || cap_track == te);
+
+      /* The first pass: track, then silence until the loops coast. */
+      DP_REQUIRE (dp_async_dsss_receiver_seed (a, 0.0, 150.0, 58.0) == DP_OK);
+      float _Complex *sa, *sb;
+      (void)_stream (a, x + lead, n - lead, te, &sa);
+      free (sa);
+      DP_REQUIRE (a->state == ASYNC_DSSS_RX_TRACKING && a->had_lock);
+      float _Complex *z = calloc (te, sizeof *z), junk[64];
+      for (size_t k = 0; k < 20000 && !a->car_coasting; k++)
+        (void)dp_async_dsss_receiver_steps (a, z, te, junk, 64);
+      free (z);
+      DP_REQUIRE (a->car_coasting && a->dll->coast && a->dll->held_inc);
+      dp_async_dsss_receiver_configure_lock_raw (a, 1e30, 1e30, 3, 0.4, 1, 9);
+      DP_REQUIRE (_first_child_apart (a, b) != NULL);
+
+      dp_async_dsss_receiver_reset (a);
+      const char *apart = _first_child_apart (a, b);
+      DP_CHECK_MSG (apart == NULL, apart ? apart : "after reset()");
+
+      /* The second, from another place in the stream. */
+      const size_t at = lead + 5 * te + 6; /* two chips into a period */
+      for (int i = 0; i < 3; i++)
+        {
+          DP_REQUIRE (dp_async_dsss_receiver_set_refine_min_blocks (r[i], 11)
+                      == DP_OK);
+          DP_REQUIRE (dp_async_dsss_receiver_seed (r[i], i == 2 ? 2.1 : 2.0,
+                                                   160.0, 58.0)
+                      == DP_OK);
+        }
+      DP_CHECK (_first_child_apart (c, b) != NULL); /* the control */
+      apart = _first_child_apart (a, b);
+      DP_CHECK_MSG (apart == NULL, apart ? apart : "after the seed");
+
+      sa        = malloc (n * sizeof *sa);
+      sb        = malloc (n * sizeof *sb);
+      size_t na = 0, nb = 0;
+      for (size_t pos = at; pos + te <= n && !apart; pos += te)
+        {
+          na += dp_async_dsss_receiver_steps (a, x + pos, te, sa + na, n - na);
+          nb += dp_async_dsss_receiver_steps (b, x + pos, te, sb + nb, n - nb);
+          apart = _first_child_apart (a, b);
+        }
+      printf ("  a second seed, refine %d: %zu symbols, a new receiver's %zu"
+              "%s%s\n",
+              refine, na, nb, apart ? ", first apart: " : "",
+              apart ? apart : "");
+      DP_CHECK_MSG (apart == NULL, "every period, every loop");
+      DP_CHECK (a->state == ASYNC_DSSS_RX_TRACKING);
+      DP_CHECK (na > n_sym / 2 && na == nb);
+      DP_CHECK (memcmp (sa, sb, na * sizeof *sa) == 0);
+
+      const void *const now[] = {
+        a->refine_dll, a->refine_rc,          a->ca,         a->dll, a->rc,
+        a->rx,         a->refine_rc->bufs[0], a->rc->bufs[0]
+      };
+      DP_CHECK_MSG (memcmp (made, now, sizeof made) == 0,
+                    "no seed makes an object");
+      DP_CHECK (a->refine_rc->buf_cap == cap_refine);
+      DP_CHECK (a->rc->buf_cap == cap_track);
+      free (sa);
+      free (sb);
+      for (int i = 0; i < 3; i++)
+        dp_async_dsss_receiver_destroy (r[i]);
+    }
+  free (x);
+  free (data);
+  return 0;
+}
+
 /* refine false: the seed IS the hand-over (async-dsss-receiver.md §4.4).
  * CODE7 at 1 Mchip/s, 3 samples a chip, 35,714 sym/s, a 2 ms code-only
  * window (80 of every 200 symbols code only), so the search runs 140 deep.
@@ -9326,6 +9480,7 @@ main (void)
   DP_CHECK (_test_a_false_seed_leaves_the_receiver_free () == 0);
   DP_CHECK (_test_a_declined_seed_is_chunk_invariant () == 0);
   DP_CHECK (_test_a_declined_seed_searches_as_new () == 0);
+  DP_CHECK (_test_a_second_seed_is_a_new_receiver () == 0);
   DP_CHECK (_test_steps_never_writes_past_max_out () == 0);
 
   DP_TEST_END ("test_async_dsss_receiver_core");

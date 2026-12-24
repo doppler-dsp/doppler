@@ -503,7 +503,7 @@ def main(out_path: str = "async_dsss_receiver_spec_demo.png") -> None:
     c.set_xlabel("noise draw")
     c.set_xticks(list(DRAWS))
     c.set_ylabel("seconds from arrival")
-    c.set_ylim(bottom=0)
+    c.set_ylim(0, 1.25 * c.dataLim.y1)
     c.legend(fontsize=7)
     c.grid(alpha=0.25)
 

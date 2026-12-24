@@ -175,6 +175,8 @@ budget), n\_down = dp\_det\_verify\_count(1 - RATESYNC\_LOCK\_PD, budget). 1e-6 
 | define  | [**RATESYNC\_LOCK\_EPS**](ratesync__core_8h.md#define-ratesync_lock_eps)  `1e-12`<br>_Numerical guard on the on-time+mid energy sum feeding the lock statistic (not tunable) — mirrors SYMSYNC\_LOCK\_EPS._  |
 | define  | [**RATESYNC\_LOCK\_PD**](ratesync__core_8h.md#define-ratesync_lock_pd)  `0.9`<br>_See RATESYNC\_LOCK\_PFA._  |
 | define  | [**RATESYNC\_LOCK\_PFA**](ratesync__core_8h.md#define-ratesync_lock_pfa)  `1e-3`<br>_The lock detector's sizing rates per decision: the false-alarm probability and detection probability the 0.311 threshold is sized for (symsync's sizing, rolloff 0.35, Es/N0 10 dB)._  |
+| define  | [**RATESYNC\_LOCK\_TRANS\_AVGS**](ratesync__core_8h.md#define-ratesync_lock_trans_avgs)  `66u`<br>_RATESYNC\_TED\_DTTL\_INPHASE's lock looks at the in-phase rail, and only at symbols whose sign differs from the last one's: the others carry no timing, and a stretch without transitions would read as a shut eye. This many looks a decision, about 133 symbols of random data._  |
+| define  | [**RATESYNC\_LOCK\_TRANS\_THRESH**](ratesync__core_8h.md#define-ratesync_lock_trans_thresh)  `0.88`<br>_Its threshold. A sign change picked out of noise alone reads above 0, so the level is higher than 0.311: noise passes it at most RATESYNC\_LOCK\_PFA of the time, counted with this choice of looks by_ `validate_mpsk_receiver_dttl --noise` _for both pulses (its_`--check` _holds it). The root-raised cosine sets the level._ |
 | define  | [**RATESYNC\_LOOP\_STATE\_MAGIC**](ratesync__core_8h.md#define-ratesync_loop_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('R', 'S', 'L', 'P')`<br>_State-blob magic for the timing loop (FourCC "RSLP")._  |
 | define  | [**RATESYNC\_LOOP\_STATE\_VERSION**](ratesync__core_8h.md#define-ratesync_loop_state_version)  `/* multi line expression */`<br>_Timing-loop blob layout version._  |
 | define  | [**RATESYNC\_MAX\_M**](ratesync__core_8h.md#define-ratesync_max_m)  `8`<br> |
@@ -2397,6 +2399,34 @@ _See RATESYNC\_LOCK\_PFA._
 _The lock detector's sizing rates per decision: the false-alarm probability and detection probability the 0.311 threshold is sized for (symsync's sizing, rolloff 0.35, Es/N0 10 dB)._ 
 ```C++
 #define RATESYNC_LOCK_PFA `1e-3`
+```
+
+
+
+
+<hr>
+
+
+
+### define RATESYNC\_LOCK\_TRANS\_AVGS 
+
+_RATESYNC\_TED\_DTTL\_INPHASE's lock looks at the in-phase rail, and only at symbols whose sign differs from the last one's: the others carry no timing, and a stretch without transitions would read as a shut eye. This many looks a decision, about 133 symbols of random data._ 
+```C++
+#define RATESYNC_LOCK_TRANS_AVGS `66u`
+```
+
+
+
+
+<hr>
+
+
+
+### define RATESYNC\_LOCK\_TRANS\_THRESH 
+
+_Its threshold. A sign change picked out of noise alone reads above 0, so the level is higher than 0.311: noise passes it at most RATESYNC\_LOCK\_PFA of the time, counted with this choice of looks by_ `validate_mpsk_receiver_dttl --noise` _for both pulses (its_`--check` _holds it). The root-raised cosine sets the level._
+```C++
+#define RATESYNC_LOCK_TRANS_THRESH `0.88`
 ```
 
 

@@ -20,7 +20,7 @@ follows the stretched clock.
 
 The receiver searches, refines the estimate, then tracks and emits symbols.
 Each frame of 1,000 symbols opens with 275 data-free symbols, and the search
-integrates across that window (`code_only_s`). Its symbol lock, `locked`,
+integrates across that window (`code_only_s`). Its symbol lock, `symbol_locked`,
 says when the symbols are the signal's. With `reacquire` armed, a hand-off
 whose carrier never comes up to symbol lock is released once `lost_confirm_s`
 has passed, and the receiver searches again by itself.
@@ -116,10 +116,10 @@ flag, if that is later. BER, EVM and M2M4 are scored on the same window.
 
 ## Reading it when it does not behave
 
-Read `lifecycle` first (searching, refining, tracking), then `locked`, then
+Read `lifecycle` first (searching, refining, tracking), then `symbol_locked`, then
 `lock_metric`, the value the lock flag thresholds, then `status().doppler_hz`
 against the Doppler you expect. Searching that never ends means no detection
-at this uncertainty. Tracking with `locked` low and the live carrier wandering
+at this uncertainty. Tracking with `symbol_locked` low and the live carrier wandering
 away from the Doppler means the hand-off missed the carrier; with `reacquire`
 armed it is released after `lost_confirm_s` and searched again.
 

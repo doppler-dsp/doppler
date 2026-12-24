@@ -92,11 +92,19 @@ dp_mpsk_rx_loops_reset (mpsk_rx_loops_t *l)
   dp_loop_filter_reset (&l->car_lf);
   l->freq_ctrl     = 0.0;
   l->car_error     = 0.0;
-  l->lock          = 0.0;
   l->sym_count     = 0;
   l->lock_time     = -1;
   l->have_prev_idx = 0;
   l->prev_idx      = 0;
+  dp_mpsk_rx_lock_reset (l);
+}
+
+void
+dp_mpsk_rx_lock_reset (mpsk_rx_loops_t *l)
+{
+  l->lock    = 0.0;
+  l->blk_n   = 0;
+  l->blk_num = l->blk_den = 0.0;
   dp_lockdet_reset (&l->car_lock);
 }
 
@@ -239,6 +247,8 @@ dp_mpsk_rx_loops_state_bytes (const mpsk_rx_loops_t *l)
   return sizeof (dp_state_hdr_t) + DP_MRX_DOUBLES * sizeof (double)
          + DP_MRX_U64S * sizeof (uint64_t)
          + 2 * sizeof (uint32_t) /* car_lock cnt/locked */
+         + 2 * sizeof (uint32_t) /* blk_len, blk_n */
+         + 2 * sizeof (double)   /* blk_num, blk_den */
          + dp_ratesync_loop_state_bytes (&l->timing)
          + dp_loop_filter_state_bytes (&l->car_lf);
 }
@@ -259,6 +269,10 @@ dp_mpsk_rx_loops_get_state (const mpsk_rx_loops_t *l, void *blob)
   dp_w_u64 (&w, (uint64_t)l->lock_time);
   dp_w_u32 (&w, l->car_lock.cnt);
   dp_w_u32 (&w, (uint32_t)l->car_lock.locked);
+  dp_w_u32 (&w, l->blk_len); /* a reject key: it is the owner's config */
+  dp_w_u32 (&w, l->blk_n);
+  dp_w_f64 (&w, l->blk_num);
+  dp_w_f64 (&w, l->blk_den);
 
   char *p = (char *)blob + w.off;
   dp_ratesync_loop_get_state (&l->timing, p);
@@ -290,6 +304,17 @@ dp_mpsk_rx_loops_set_state (mpsk_rx_loops_t *l, const void *blob)
   const int64_t  lock_time  = (int64_t)dp_r_u64 (&r);
   const uint32_t car_cnt    = dp_r_u32 (&r);
   const int      car_locked = (int)dp_r_u32 (&r);
+  const uint32_t blk_len    = dp_r_u32 (&r);
+  const uint32_t blk_n      = dp_r_u32 (&r);
+  const double   blk_num    = dp_r_f64 (&r);
+  const double   blk_den    = dp_r_f64 (&r);
+  /* What looks leave: a count inside the block, |num| <= den, and nothing at
+     a block's start or with the block lock off. */
+  if (blk_len != l->blk_len || (blk_len ? blk_n >= blk_len : blk_n != 0)
+      || !(isfinite (blk_num) && isfinite (blk_den))
+      || !(fabs (blk_num) <= blk_den * (1.0 + 1e-12))
+      || (blk_n == 0 && blk_den != 0.0))
+    return DP_ERR_INVALID;
 
   const char *p = (const char *)blob + r.off;
   rc            = dp_ratesync_loop_set_state (&l->timing, p);
@@ -309,6 +334,9 @@ dp_mpsk_rx_loops_set_state (mpsk_rx_loops_t *l, const void *blob)
   l->have_prev_idx   = (flags & 1u) ? 1 : 0;
   l->car_lock.cnt    = car_cnt;
   l->car_lock.locked = car_locked;
+  l->blk_n           = blk_n;
+  l->blk_num         = blk_num;
+  l->blk_den         = blk_den;
   return DP_OK;
 }
 
@@ -481,6 +509,21 @@ dp__mpsk_receiver_create_ted (int m, double sps, size_t m_out, int pulse,
                               bn_carrier, zeta, bn_timing, lock_thresh,
                               init_norm_freq, differential, num_phases, agc,
                               bn_agc_ratio, ted);
+}
+
+int
+dp__mpsk_receiver_set_block_lock (dp_mpsk_receiver_state_t *state,
+                                  uint32_t len, double pfa, uint32_t n_up,
+                                  uint32_t n_down)
+{
+  if (state->l.m != 2 || len < 2 || len > CARRIER_NDA_BLOCK_MAX_LEN
+      || !(pfa > 0.0 && pfa < 0.5) || n_up == 0 || n_down == 0)
+    return DP_ERR_INVALID;
+  const double thr = dp_det_ratio_threshold (pfa, (int)len);
+  state->l.blk_len = len;
+  dp_lockdet_configure (&state->l.car_lock, thr, thr, n_up, n_down);
+  dp_mpsk_rx_lock_reset (&state->l);
+  return DP_OK;
 }
 
 dp_mpsk_receiver_state_t *

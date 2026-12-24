@@ -153,7 +153,7 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 | Type | Name |
 | ---: | :--- |
 | define  | [**MPSK\_RECEIVER\_R\_STATE\_MAGIC**](mpsk__receiver__core_8h.md#define-mpsk_receiver_r_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'P', 'S', 'R')`<br> |
-| define  | [**MPSK\_RECEIVER\_R\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-mpsk_receiver_r_state_version)  `5u /\* v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre \*/`<br> |
+| define  | [**MPSK\_RECEIVER\_R\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-mpsk_receiver_r_state_version)  `6u /\* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre \*/`<br> |
 | define  | [**MPSK\_RECEIVER\_STATE\_MAGIC**](mpsk__receiver__core_8h.md#define-mpsk_receiver_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'P', 'S', 'K')`<br> |
 | define  | [**MPSK\_RECEIVER\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-mpsk_receiver_state_version)  `/* multi line expression */`<br> |
 
@@ -1524,7 +1524,7 @@ int dp_mpsk_receiver_get_sync_locked (
 
 
 
-
+For BPSK with the decision-directed detector it looks only at symbols whose sign differs from the last one's, because the others carry no timing. So through a stretch without transitions, a frame's fixed opening say, it holds its last answer: it can neither fall nor rise. A signal lost there is reported by [**dp\_mpsk\_receiver\_get\_locked()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_locked). 
 
 **Parameters:**
 
@@ -2156,7 +2156,7 @@ State-blob envelope magic for the real-IF face ("MPSR"); a blob from one face is
 ### define MPSK\_RECEIVER\_R\_STATE\_VERSION 
 
 ```C++
-#define MPSK_RECEIVER_R_STATE_VERSION `5u /* v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */`
+#define MPSK_RECEIVER_R_STATE_VERSION `6u /* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */`
 ```
 
 

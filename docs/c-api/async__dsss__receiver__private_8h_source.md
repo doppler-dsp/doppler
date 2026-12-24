@@ -24,6 +24,15 @@ extern "C"
 {
 #endif
 
+/* The measured numbers of dp_async_dsss_receiver_settle_rule(), each the worst
+   over 4 to 10 dB and timing bandwidths of 0.0025 to 0.01 (doppler#4040).
+   `validate_mpsk_receiver_dttl --settle N` prints them and its --check holds
+   them. `bn` is the timing loop's bandwidth, the errors are in symbols. */
+#define ADR_SETTLE_JITTER 0.29
+#define ADR_SETTLE_SHIFT 0.32
+#define ADR_SETTLE_OPEN 0.73
+#define ADR_SETTLE_SCATTER 0.036
+
 int dp_async_dsss_receiver_set_pooled (dp_async_dsss_receiver_state_t *state,
                                        bool on);
 

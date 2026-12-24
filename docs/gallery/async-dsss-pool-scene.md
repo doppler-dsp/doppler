@@ -82,7 +82,7 @@ counts the wrong bits.
     little to see in the top panel. The short hook at the start of a thin line is
     the carrier loop settling.
 1. **Symbol lock** (bottom): one row per receiver, coloured by the emitter it
-    holds where `status().locked` is up. Light grey is a receiver assigned a
+    holds where `status().symbol_locked` is up. Light grey is a receiver assigned a
     signal and not yet symbol-locked: the refine and the pull-in after the
     controller seeds it. Hatched is a receiver that held a signal and lost symbol
     lock: its emitter left. Once code lock drops too, both loops coast: each is

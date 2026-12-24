@@ -197,6 +197,7 @@ result_fields = [
     { name = "cn0_dbhz_est", type = "double" },
     { name = "code_locked", type = "int" },
     { name = "locked", type = "int" },
+    { name = "symbol_locked", type = "int" },
     { name = "carrier_locked", type = "int" },
     { name = "demod_carrier_locked", type = "int" },
     { name = "sync_locked", type = "int" },

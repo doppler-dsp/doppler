@@ -75,9 +75,12 @@ dp_ratesync_loop_init (ratesync_loop_t *l, double sps, size_t m, double bn,
   /* Loop update period is one symbol: the TED fires once per on-time strobe,
      and bn is normalised to the symbol rate. */
   dp_loop_filter_init (&l->lf, bn, zeta, 1.0);
-  l->avgs = RATESYNC_LOCK_DEFAULT_AVGS;
-  dp_lockdet_init (&l->lock, RATESYNC_LOCK_DEFAULT_THRESH,
-                   RATESYNC_LOCK_DEFAULT_THRESH, RATESYNC_LOCK_DEFAULT_N_UP,
+  /* The in-phase detector's lock is another statistic: transitions only. */
+  const int    trans = ted == RATESYNC_TED_DTTL_INPHASE;
+  const double level
+      = trans ? RATESYNC_LOCK_TRANS_THRESH : RATESYNC_LOCK_DEFAULT_THRESH;
+  l->avgs = trans ? RATESYNC_LOCK_TRANS_AVGS : RATESYNC_LOCK_DEFAULT_AVGS;
+  dp_lockdet_init (&l->lock, level, level, RATESYNC_LOCK_DEFAULT_N_UP,
                    RATESYNC_LOCK_DEFAULT_N_DOWN);
   l->tlm.ctx        = NULL;
   l->tlm.filter_ctx = NULL;

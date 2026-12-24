@@ -77,6 +77,7 @@ _The two loops an M-PSK receiver closes, independent of its front end._ [More...
 | ---: | :--- |
 |  void | [**dp\_mpsk\_rx\_config\_carrier**](#function-dp_mpsk_rx_config_carrier) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l) <br>_Size the carrier loop filter for its update rate._  |
 |  double | [**dp\_mpsk\_rx\_freq\_est**](#function-dp_mpsk_rx_freq_est) (const [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l) <br>_Tracked carrier offset in cycles/sample at the LO's rate — the loop's own estimate, excluding the front end's configured centre._  |
+|  void | [**dp\_mpsk\_rx\_lock\_reset**](#function-dp_mpsk_rx_lock_reset) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l) <br>_Start the carrier lock again: no statistic, no block, unlocked._  |
 |  void | [**dp\_mpsk\_rx\_loops\_get\_state**](#function-dp_mpsk_rx_loops_get_state) (const [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, void \* blob) <br>_Serialize the loops' mutable state into_ `blob` _._ |
 |  void | [**dp\_mpsk\_rx\_loops\_init**](#function-dp_mpsk_rx_loops_init) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, int m, double sps, double lo\_sps, size\_t m\_out, double bn\_carrier, double zeta, double bn\_timing, double bn\_agc\_ratio, int ted, double lock\_thresh, int differential) <br>_Initialise the loops in place (no allocation)._  |
 |  void | [**dp\_mpsk\_rx\_loops\_reset**](#function-dp_mpsk_rx_loops_reset) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l) <br>_Re-seed both loops to their post-init state; keep configuration._  |
@@ -133,7 +134,7 @@ _The two loops an M-PSK receiver closes, independent of its front end._ [More...
 | define  | [**MPSK\_RX\_LOCK\_N\_UP**](mpsk__rx__loops_8h.md#define-mpsk_rx_lock_n_up)  `8u`<br> |
 | define  | [**MPSK\_RX\_LOCK\_THRESH\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_lock_thresh_default)  `0.4999`<br>_Lock threshold, derived:_ `sigma_H0 * eta(Pfa)` _at_`Pfa = 5e-6` _._ |
 | define  | [**MPSK\_RX\_LOOPS\_STATE\_MAGIC**](mpsk__rx__loops_8h.md#define-mpsk_rx_loops_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'R', 'X', 'L')`<br> |
-| define  | [**MPSK\_RX\_LOOPS\_STATE\_VERSION**](mpsk__rx__loops_8h.md#define-mpsk_rx_loops_state_version)  `8u /\* v8: LockDet's stated rates (#4046) \*/`<br> |
+| define  | [**MPSK\_RX\_LOOPS\_STATE\_VERSION**](mpsk__rx__loops_8h.md#define-mpsk_rx_loops_state_version)  `9u /\* v9: the block lock (#4040); v8: LockDet's stated rates (#4046) \*/`<br> |
 | define  | [**MPSK\_RX\_M\_OUT\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_m_out_default)  `8`<br> |
 | define  | [**MPSK\_RX\_NUM\_PHASES**](mpsk__rx__loops_8h.md#define-mpsk_rx_num_phases)  `1024u`<br> |
 | define  | [**MPSK\_RX\_NUM\_PHASES\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_num_phases_default)  `64u`<br>_Matched-filter bank arms, derived: the measured saturation point._  |
@@ -260,6 +261,33 @@ The carrier loop filter's integrator scaled by `freq_scale`; the proportional te
 
 Tracked offset, cycles/sample at the LO's rate. 
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_lock\_reset 
+
+_Start the carrier lock again: no statistic, no block, unlocked._ 
+```C++
+void dp_mpsk_rx_lock_reset (
+    mpsk_rx_loops_t * l
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
 
 
 
@@ -1073,7 +1101,7 @@ State-blob envelope magic for the loops ("MRXL").
 ### define MPSK\_RX\_LOOPS\_STATE\_VERSION 
 
 ```C++
-#define MPSK_RX_LOOPS_STATE_VERSION `8u /* v8: LockDet's stated rates (#4046) */`
+#define MPSK_RX_LOOPS_STATE_VERSION `9u /* v9: the block lock (#4040); v8: LockDet's stated rates (#4046) */`
 ```
 
 

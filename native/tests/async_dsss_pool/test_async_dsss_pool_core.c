@@ -1924,7 +1924,7 @@ _test_reset_and_restore_edges (void)
     DP_CHECK_MSG (z.state == ASYNC_DSSS_POOL_NO_RECEIVER && z.doppler_hz == 0.0
                       && z.chip_phase == 0.0 && z.code_rate == 0.0
                       && z.cn0_dbhz_est == 0.0 && z.code_locked == 0
-                      && z.locked == 0 && z.lock_metric == 0.0
+                      && z.symbol_locked == 0 && z.lock_metric == 0.0
                       && z.lock_threshold == 0.0 && z.car_last_error == 0.0
                       && z.mpsk_last_error == 0.0 && z.state_samples == 0
                       && z.both_down_samples == 0 && z.refused_hits == 0
@@ -2307,8 +2307,8 @@ _g415_scene_seeded (const uint8_t *code, uint32_t seed, double cn0, int k,
           out->df_end  = s1.doppler_hz - s0.doppler_hz;
           out->n++;
           out->code_up += s1.code_locked != 0;
-          out->sym_up += s1.locked != 0;
-          out->both_down += !s1.code_locked && !s1.locked;
+          out->sym_up += s1.symbol_locked != 0;
+          out->both_down += !s1.code_locked && !s1.symbol_locked;
         }
       if (s1.state != ASYNC_DSSS_RX_IDLE && t - t_seed <= tmax_s)
         continue;

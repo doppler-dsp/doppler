@@ -319,7 +319,7 @@ run_trial (const uint8_t *code, int cond, double cn0_dbhz, uint32_t seed,
         }
       (void)dp_async_dsss_receiver_steps (rx, blk, TE, syms, cap);
       const int code_on = dp_async_dsss_receiver_get_code_locked (rx) == 1;
-      const int sym_on  = dp_async_dsss_receiver_get_locked (rx) == 1;
+      const int sym_on  = dp_async_dsss_receiver_get_symbol_locked (rx) == 1;
       const int trk     = dp_async_dsss_receiver_get_tracking (rx) == 1;
       const int lost    = dp_async_dsss_receiver_get_lost (rx) == 1;
       const int win     = in_window (n - TE / 2);

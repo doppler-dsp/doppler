@@ -42,6 +42,8 @@ depends_on = [
     { name = "ppe", link = true },
     { name = "RateConverter", link = true },
     { name = "mpsk_receiver", link = true },
+    # `locked` is dp_lock_combine() over the five flags.
+    { name = "lock_combine", link = true },
     # the carrier lock is sized at the loop's delivered bandwidth
     # (dp_state_filter_loop_bandwidth on dp_loop_filter_init's gains).
     { name = "loop_filter", link = true },
@@ -313,6 +315,7 @@ result_fields = [
     { name = "cn0_dbhz_est", type = "double" },
     { name = "code_locked", type = "int" },
     { name = "locked", type = "int" },
+    { name = "symbol_locked", type = "int" },
     { name = "carrier_locked", type = "int" },
     { name = "demod_carrier_locked", type = "int" },
     { name = "sync_locked", type = "int" },
@@ -542,6 +545,10 @@ type = "double"
 
 [[async_dsss_receiver.properties]]
 name = "locked"
+type = "int"
+
+[[async_dsss_receiver.properties]]
+name = "symbol_locked"
 type = "int"
 
 [[async_dsss_receiver.properties]]

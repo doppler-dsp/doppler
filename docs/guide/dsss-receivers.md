@@ -295,6 +295,17 @@ for an end-to-end decode through physically-coupled Doppler.
 The receiver reports one consistent picture by value through `status()`.
 It carries no timestamp: the caller owns the sample clock and stamps it.
 
+**Read `locked` to know the symbols can be used.** It is up when the code, both
+carrier loops, the symbols and the timing are all locked. Tell the receiver the
+weakest signal you expect (`cn0_dbhz`), because `locked` is a promise at or
+above it: a weaker signal can decode while `locked` reads 0. `symbol_locked`
+comes up sooner, while the timing is still settling, and the receiver's own
+release rule acts on it.
+
+**Symbols come out before `locked` does.** The timing is the last to lock, up
+to 0.9 s after the hand-over at 4 dB. Wait for `locked` and you lose those
+symbols. Keep them and an early few may be a symbol out of place.
+
 **Set `cn0_dbhz` to the lowest C/N0 you expect.** The search, the carrier loop
 and its lock are sized for it, so a signal weaker than that may not hold. The
 default is 55 dB-Hz. `Ccsds415Receiver` sets it for you, to its Es/N0 floor.

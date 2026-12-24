@@ -695,7 +695,7 @@ main (int argc, char **argv)
       if (!tcap)
         pbt_strobes_take (&sb, recs,
                           dp_tlm_read (tlm, 1u << 16, recs, 1u << 16));
-      const int locked = dp_async_dsss_receiver_get_locked (rx) != 0;
+      const int locked = dp_async_dsss_receiver_get_symbol_locked (rx) != 0;
       if (tlm_path)
         dp_tlm_emit (tlm, id_gl, (double)locked);
       if (locked && sync_blk < 0)

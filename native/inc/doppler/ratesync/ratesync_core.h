@@ -180,6 +180,17 @@ extern "C"
  *  number: the Dll's declare budget at its default pfa, the async receiver's
  *  code-lock drop, and symsync's SYMSYNC_LOCK_BUDGET. */
 #define RATESYNC_LOCK_BUDGET 1e-6
+/** @brief RATESYNC_TED_DTTL_INPHASE's lock looks at the in-phase rail, and
+ *  only at symbols whose sign differs from the last one's: the others carry
+ *  no timing, and a stretch without transitions would read as a shut eye.
+ *  This many looks a decision, about 133 symbols of random data. */
+#define RATESYNC_LOCK_TRANS_AVGS 66u
+/** @brief Its threshold. A sign change picked out of noise alone reads above
+ *  0, so the level is higher than 0.311: noise passes it at most
+ *  RATESYNC_LOCK_PFA of the time, counted with this choice of looks by
+ *  `validate_mpsk_receiver_dttl --noise` for both pulses (its `--check` holds
+ *  it). The root-raised cosine sets the level. */
+#define RATESYNC_LOCK_TRANS_THRESH 0.88
 
   /**
    * @brief Telemetry attachment: a borrowed context + this object's probe
@@ -963,8 +974,20 @@ extern "C"
        Block-averaged over `avgs` looks before the decision (a tumbling
        window, so verify counts stay independent), mirroring symsync/dll. */
     double lock_signal = 2.0 * (on_pwr - mid_pwr) / (ref + RATESYNC_LOCK_EPS);
-    s->lock_sum += lock_signal;
-    if (++s->lock_count >= s->avgs)
+    int    looks       = 1;
+    if (ted == RATESYNC_TED_DTTL_INPHASE)
+      {
+        const double a = (double)crealf (on), b = (double)crealf (mid);
+        looks       = (a < 0.0) != (crealf (s->prev_on) < 0.0f);
+        lock_signal = 2.0 * (a * a - b * b)
+                      / (a * a + b * b + RATESYNC_LOCK_EPS);
+      }
+    if (looks)
+      {
+        s->lock_sum += lock_signal;
+        s->lock_count++;
+      }
+    if (s->lock_count >= s->avgs)
       {
         s->lock_stat  = s->lock_sum / (double)s->avgs;
         const int was = s->lock.locked;

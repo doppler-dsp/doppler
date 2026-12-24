@@ -47,8 +47,10 @@ _Composed receiver state._ [More...](#detailed-description)
 |  float \_Complex \* | [**car\_carry\_buf**](#variable-car_carry_buf)  <br> |
 |  size\_t | [**car\_carry\_len**](#variable-car_carry_len)  <br> |
 |  int | [**car\_coasting**](#variable-car_coasting)  <br> |
+|  uint32\_t | [**car\_down**](#variable-car_down)  <br> |
 |  double | [**car\_gamma**](#variable-car_gamma)  <br> |
 |  [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) | [**car\_held**](#variable-car_held)  <br> |
+|  uint32\_t | [**car\_up**](#variable-car_up)  <br> |
 |  float \_Complex \* | [**car\_wiped\_buf**](#variable-car_wiped_buf)  <br> |
 |  double | [**carrier\_freq\_hz**](#variable-carrier_freq_hz)  <br> |
 |  double | [**chip\_rate**](#variable-chip_rate)  <br> |
@@ -80,10 +82,6 @@ _Composed receiver state._ [More...](#detailed-description)
 |  float \_Complex \* | [**hold\_buf**](#variable-hold_buf)  <br> |
 |  size\_t | [**hold\_cap**](#variable-hold_cap)  <br> |
 |  size\_t | [**hold\_len**](#variable-hold_len)  <br> |
-|  double | [**lock\_alpha**](#variable-lock_alpha)  <br> |
-|  double | [**lock\_den**](#variable-lock_den)  <br> |
-|  double | [**lock\_metric**](#variable-lock_metric)  <br> |
-|  double | [**lock\_num**](#variable-lock_num)  <br> |
 |  double | [**lost\_confirm\_s**](#variable-lost_confirm_s)  <br> |
 |  uint64\_t | [**lost\_confirm\_samples**](#variable-lost_confirm_samples)  <br> |
 |  int | [**m**](#variable-m)  <br> |
@@ -149,7 +147,12 @@ _Composed receiver state._ [More...](#detailed-description)
 |  double | [**seed\_chip\_phase**](#variable-seed_chip_phase)  <br> |
 |  double | [**seed\_doppler\_hz\_est**](#variable-seed_doppler_hz_est)  <br> |
 |  size\_t | [**segments**](#variable-segments)  <br> |
+|  uint32\_t | [**settle\_need**](#variable-settle_need)  <br> |
 |  uint64\_t | [**settle\_periods**](#variable-settle_periods)  <br> |
+|  double | [**settle\_rate**](#variable-settle_rate)  <br> |
+|  uint32\_t | [**settle\_run**](#variable-settle_run)  <br> |
+|  int | [**settle\_sign**](#variable-settle_sign)  <br> |
+|  int | [**settled**](#variable-settled)  <br> |
 |  double | [**spc**](#variable-spc)  <br> |
 |  size\_t | [**sps**](#variable-sps)  <br> |
 |  float \_Complex \* | [**srch\_buf**](#variable-srch_buf)  <br> |
@@ -166,10 +169,12 @@ _Composed receiver state._ [More...](#detailed-description)
 |  uint64\_t | [**state\_samples**](#variable-state_samples)  <br> |
 |  float \_Complex \* | [**steps\_buf**](#variable-steps_buf)  <br> |
 |  size\_t | [**steps\_cap**](#variable-steps_cap)  <br> |
-|  [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) | [**sym\_lockdet**](#variable-sym_lockdet)  <br> |
+|  uint32\_t | [**sym\_blk**](#variable-sym_blk)  <br> |
+|  uint32\_t | [**sym\_down**](#variable-sym_down)  <br> |
 |  double \* | [**sym\_t\_buf**](#variable-sym_t_buf)  <br> |
 |  size\_t | [**sym\_t\_cap**](#variable-sym_t_cap)  <br> |
 |  int | [**sym\_t\_off**](#variable-sym_t_off)  <br> |
+|  uint32\_t | [**sym\_up**](#variable-sym_up)  <br> |
 |  double | [**symbol\_rate**](#variable-symbol_rate)  <br> |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**tlm**](#variable-tlm)  <br> |
 |  int32\_t | [**tlm\_cn0**](#variable-tlm_cn0)  <br> |
@@ -447,6 +452,24 @@ Running: the carrier loop is held.
 
 
 
+### variable car\_down 
+
+```C++
+uint32_t dp_async_dsss_receiver_state_t::car_down;
+```
+
+
+
+Config: its blocks in a row to drop. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable car\_gamma 
 
 ```C++
@@ -473,6 +496,24 @@ dp_carrier_nda_state_t dp_async_dsss_receiver_state_t::car_held;
 
 
 The carrier as of the last period with both lock flags up, restored on entering the hold. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable car\_up 
+
+```C++
+uint32_t dp_async_dsss_receiver_state_t::car_up;
+```
+
+
+
+Config: its blocks in a row to declare. 
  
 
 
@@ -1025,77 +1066,6 @@ size_t dp_async_dsss_receiver_state_t::hold_len;
 
 
 Running: symbols held, &lt;= hold\_cap. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable lock\_alpha 
-
-```C++
-double dp_async_dsss_receiver_state_t::lock_alpha;
-```
-
-
-
-EMA coeff = 1/dwell (dwell &gt;= 30). 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable lock\_den 
-
-```C++
-double dp_async_dsss_receiver_state_t::lock_den;
-```
-
-
-
-Running EMA of I^2 + Q^2. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable lock\_metric 
-
-```C++
-double dp_async_dsss_receiver_state_t::lock_metric;
-```
-
-
-
-lock\_num / lock\_den, cos(2\*phi). 
-
-
-        
-
-<hr>
-
-
-
-### variable lock\_num 
-
-```C++
-double dp_async_dsss_receiver_state_t::lock_num;
-```
-
-
-
-Running EMA of I^2 - Q^2. 
  
 
 
@@ -2256,6 +2226,24 @@ The live-tracking Dll's partial correlations per code period (refine\_segments i
 
 
 
+### variable settle\_need 
+
+```C++
+uint32_t dp_async_dsss_receiver_state_t::settle_need;
+```
+
+
+
+Config: transitions it must hold for. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable settle\_periods 
 
 ```C++
@@ -2266,6 +2254,75 @@ uint64_t dp_async_dsss_receiver_state_t::settle_periods;
 
 Derived: the run\_periods from which the code loop's rate is held; not used with the carrier's aid on. 
  
+
+
+        
+
+<hr>
+
+
+
+### variable settle\_rate 
+
+```C++
+double dp_async_dsss_receiver_state_t::settle_rate;
+```
+
+
+
+Config: the largest rate error that counts. 
+
+
+        
+
+<hr>
+
+
+
+### variable settle\_run 
+
+```C++
+uint32_t dp_async_dsss_receiver_state_t::settle_run;
+```
+
+
+
+Running: transitions held so far. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable settle\_sign 
+
+```C++
+int dp_async_dsss_receiver_state_t::settle_sign;
+```
+
+
+
+Running: the last symbol's sign; 0 at first. 
+
+
+        
+
+<hr>
+
+
+
+### variable settled 
+
+```C++
+int dp_async_dsss_receiver_state_t::settled;
+```
+
+
+
+Running: 1 once held, until timing unlocks. 
 
 
         
@@ -2561,15 +2618,33 @@ Capacity of steps\_buf, symbols.
 
 
 
-### variable sym\_lockdet 
+### variable sym\_blk 
 
 ```C++
-dp_lockdet_state_t dp_async_dsss_receiver_state_t::sym_lockdet;
+uint32_t dp_async_dsss_receiver_state_t::sym_blk;
 ```
 
 
 
-Hysteretic symbol-lock declare over lock\_metric. 
+Config: symbols a block. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable sym\_down 
+
+```C++
+uint32_t dp_async_dsss_receiver_state_t::sym_down;
+```
+
+
+
+Config: blocks in a row to drop. 
  
 
 
@@ -2624,6 +2699,24 @@ int dp_async_dsss_receiver_state_t::sym_t_off;
 
 
 Test hook (dp\_\_async\_dsss\_receiver\_sym\_t\_off): 1 keeps the probe registered and silent. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable sym\_up 
+
+```C++
+uint32_t dp_async_dsss_receiver_state_t::sym_up;
+```
+
+
+
+Config: blocks in a row to declare. 
  
 
 

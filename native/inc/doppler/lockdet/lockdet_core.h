@@ -115,8 +115,8 @@ extern "C"
    * step() only ever stores 0 or 1, so a decision of 7 is a forged blob,
    * not a state: it surfaced as `locked` and read back through every
    * embedder (#2142). The by-value embedders that refuse a snapshot this
-   * rejects are carrier_nda, costas and symsync. dll, ratesync, mpsk_receiver
-   * and the async sym_lockdet do not yet; they are on #2142's checklist.
+   * rejects are carrier_nda, costas and symsync. dll, ratesync and
+   * mpsk_receiver do not yet; they are on #2142's checklist.
    * The counts are not checked:
    * init() clamps them to >= 1, but an embedding holds the all-zero state
    * until its init runs, and that round-trips (a count of 0 steps as 1).

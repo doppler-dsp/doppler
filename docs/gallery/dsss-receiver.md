@@ -111,5 +111,5 @@ so a receiver mid-search and one already locked serialize and restore
 through the identical interface.
 
 Source: [`src/doppler/examples/dsss_receiver_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/examples/dsss_receiver_demo.py). See also
-[AsyncDsssReceiver: the specification waveform](async-dsss-receiver-spec.md)
+[AsyncDsssReceiver: the CCSDS 415.1-B-1 forward link](async-dsss-receiver-415.md)
 (the same chain packaged for a coupled-Doppler specification waveform).

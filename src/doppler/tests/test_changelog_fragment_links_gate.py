@@ -116,3 +116,42 @@ def test_the_readme_is_not_a_fragment(tmp_path):
     readme.parent.mkdir(parents=True)
     readme.write_text("See [the guide](../docs/design/page.md).\n")
     assert _findings(root) == []
+
+
+def _redirect(root: Path, old: str, new: str) -> Path:
+    """Give the tree a site config, tags and all, that moves one page."""
+    (root / "mkdocs.yml").write_text(
+        "plugins:\n"
+        "  - search\n"
+        "  - redirects:\n"
+        "      redirect_maps:\n"
+        f"        {old}: {new}\n"
+        "markdown_extensions:\n"
+        "  - pymdownx.emoji:\n"
+        "      emoji_index: !!python/name:zensical.extensions.emoji.twemoji\n"
+    )
+    return root
+
+
+@pytest.mark.parametrize(
+    ("link", "new", "ok"),
+    [
+        ("docs/design/old.md", "design/page.md", True),
+        ("docs/design/wrong.md", "design/page.md", False),
+        ("docs/design/old.md", "design/gone.md", False),
+    ],
+    ids=["moved", "wrong-link", "redirect-to-nowhere"],
+)
+def test_a_released_link_to_a_moved_page_passes(tmp_path, link, new, ok):
+    """Only a page the site redirects to one that exists is excused."""
+    root = _tree(tmp_path, f"See [x]({link}).\n")
+    found = _findings(_redirect(root, "design/old.md", new))
+    assert (not found) is ok, found
+
+
+def test_a_fragment_may_not_link_a_moved_page(tmp_path):
+    root = _tree(
+        tmp_path, "# Changelog\n", fragment="See [x](docs/design/old.md).\n"
+    )
+    (f,) = _findings(_redirect(root, "design/old.md", "design/page.md"))
+    assert f.startswith("changelog.d/fixed/x.md: ")

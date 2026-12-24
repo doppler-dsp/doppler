@@ -1,9 +1,9 @@
 /**
- * async_dsss_receiver_spec_demo.c -- one AsyncDsssReceiver on the CCSDS
+ * async_dsss_receiver_415_demo.c -- one AsyncDsssReceiver on the CCSDS
  * 415.1-B-1 forward link, in C.
  *
  * This is the C twin of
- * `src/doppler/examples/async_dsss_receiver_spec_demo.py`, which runs the same
+ * `src/doppler/examples/async_dsss_receiver_415_demo.py`, which runs the same
  * captures through the same receiver and makes the same checks, with a
  * figure. The link: BPSK at 3,000 symbols a second, spread by a 1,023-chip
  * Gold code whose chip rate is the carrier times 31/21216, the data
@@ -53,7 +53,7 @@
  *
  * Build:
  *   cmake --build build
- *   ./build/native/examples/async_dsss_receiver_spec_demo
+ *   ./build/native/examples/async_dsss_receiver_415_demo
  */
 #include <doppler/RateConverter/RateConverter_core.h>
 #include <doppler/async_dsss_receiver/async_dsss_receiver_core.h>

@@ -39,7 +39,7 @@ test_the_chip_rate_is_the_tables_formula (void)
 
 /* The scene's numbers are bit for bit the IEEE values of their definitions,
    the bits the header promises every compiler gives (both twins now read
-   the helper itself: the C spec demo directly, the Python one through
+   the helper itself: the C 415 demo directly, the Python one through
    doppler.ccsds.ccsds415_scene). Rejects the fast-math arithmetic: under
    Clang's -ffast-math, start_ppm at 2.2 GHz is -0.0062500000000000003, not
    -0.0062499999999999995. */

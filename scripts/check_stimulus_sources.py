@@ -187,7 +187,7 @@ MARKERS: dict[str, tuple[re.Pattern[str], str]] = {
         re.compile(
             # `\w*` before `evm`, not just an optional `_`: a one-word
             # prefix defeated this. `self_evm_db()` sat in
-            # async_dsss_receiver_spec_demo.py -- a line-for-line twin of
+            # async_dsss_receiver_415_demo.py -- a line-for-line twin of
             # ber_evm_db, returning the identical -10.1 dB -- while this
             # marker reported ZERO occurrences. A gate that reads as
             # coverage and is not is the failure this file exists to name.

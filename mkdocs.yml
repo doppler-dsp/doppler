@@ -90,6 +90,10 @@ extra:
 plugins:
   - search
   - glightbox
+  # A renamed page's old address forwards to the new one.
+  - redirects:
+      redirect_maps:
+        gallery/async-dsss-receiver-spec.md: gallery/async-dsss-receiver-415.md
   # The nav is docs/.nav.yml and one .nav.yml per section (#3000).
   - awesome-nav
   # The Python reference is DISCOVERED, not listed (#3000): one page per

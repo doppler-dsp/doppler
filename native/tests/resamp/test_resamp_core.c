@@ -379,7 +379,7 @@ eq_interp_fill (size_t nphases, size_t ntaps)
  *
  * The window is `delta` in (1.0, 1.0 + ~1.16e-10], which sounds unreachable
  * and is not: a Doppler ramp through zero sweeps a receiver's composite rate
- * straight across it. It cost async_dsss_receiver_spec_demo its lock at the
+ * straight across it. It cost async_dsss_receiver_415_demo its lock at the
  * time of closest approach — tracking cleanly to within tens of Hz, then
  * -350 Hz and lock_metric -0.109 the moment the offset crossed zero.
  *

@@ -65,13 +65,20 @@ _Portable lock detector — level + time hysteresis over any scalar lock metric,
 |  void | [**dp\_lockdet\_configure**](#function-dp_lockdet_configure) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Re-tune thresholds and verify counts; preserve the decision._  |
 |  [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* | [**dp\_lockdet\_create**](#function-dp_lockdet_create) (double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Create a lockdet instance._  |
 |  void | [**dp\_lockdet\_destroy**](#function-dp_lockdet_destroy) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state) <br>_Destroy a lockdet instance and release all memory._  |
+|  double | [**dp\_lockdet\_get\_down\_thresh**](#function-dp_lockdet_get_down_thresh) (const [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state) <br>_The drop threshold._  |
 |  void | [**dp\_lockdet\_get\_state**](#function-dp_lockdet_get_state) (const [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, void \* blob) <br>_Serialize the detector state into_ `blob` _._ |
+|  double | [**dp\_lockdet\_get\_up\_thresh**](#function-dp_lockdet_get_up_thresh) (const [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state) <br>_The declare threshold._  |
 |  void | [**dp\_lockdet\_init**](#function-dp_lockdet_init) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Initialise a lock detector in place (no allocation)._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_lockdet\_rates\_ok**](#function-dp_lockdet_rates_ok) (double interval, double p\_miss, double p\_false) <br>_Whether three rates are ones a detector can state._  |
 |  void | [**dp\_lockdet\_reset**](#function-dp_lockdet_reset) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state) <br>_Drop the lock and clear the verify counter; keep the config. Returns the detector to the unlocked state with an empty verify run, as if freshly constructed with the same thresholds. Call it at a segment boundary so a decision made on one capture does not leak into an unrelated next one._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) | [**dp\_lockdet\_rule**](#function-dp_lockdet_rule) (const [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* s) <br>_The rule a lock detector decides by, read from its state._  |
+|  void | [**dp\_lockdet\_set\_counts**](#function-dp_lockdet_set_counts) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, uint32\_t n\_up, uint32\_t n\_down) <br>_Change the verify counts alone._  |
+|  void | [**dp\_lockdet\_set\_down\_thresh**](#function-dp_lockdet_set_down_thresh) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, double val) <br>_Move the drop threshold alone, keeping the decision and the verify run._  |
+|  int | [**dp\_lockdet\_set\_rates**](#function-dp_lockdet_set_rates) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, double interval, double p\_miss, double p\_false) <br>_State how often this detector checks, and how often a check is wrong._  |
 |  int | [**dp\_lockdet\_set\_state**](#function-dp_lockdet_set_state) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, const void \* blob) <br>_Restore a state written by_ [_**dp\_lockdet\_get\_state()**_](lockdet__core_8h.md#function-dp_lockdet_get_state) _._ |
+|  void | [**dp\_lockdet\_set\_up\_thresh**](#function-dp_lockdet_set_up_thresh) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, double val) <br>_Move the declare threshold alone, keeping the decision and the verify run._  |
 |  size\_t | [**dp\_lockdet\_state\_bytes**](#function-dp_lockdet_state_bytes) (const [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state) <br>_Serialized-state byte size._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_lockdet\_state\_ok**](#function-dp_lockdet_state_ok) (const [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* s) <br>_A lock-detector state a blob may carry: a decision that is 0 or 1._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_lockdet\_state\_ok**](#function-dp_lockdet_state_ok) (const [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* s) <br>_A lock-detector state a blob may carry: a decision that is 0 or 1, and rates that could have been stated._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_lockdet\_step**](#function-dp_lockdet_step) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, double x) <br>_Feed one look of the lock metric; return the current decision._  |
 |  void | [**dp\_lockdet\_steps**](#function-dp_lockdet_steps) ([**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) \* state, const double \* x, int \* out, size\_t n) <br>_Run a block of lock-metric looks through the detector. Applies_ [_**dp\_lockdet\_step()**_](lockdet__core_8h.md#function-dp_lockdet_step) _to each look in turn, so the decision flag and the in-flight verify run carry across the block exactly as they would look by look — a signal can be processed in frames of any size with no seam._ |
 
@@ -106,7 +113,7 @@ _Portable lock detector — level + time hysteresis over any scalar lock metric,
 | Type | Name |
 | ---: | :--- |
 | define  | [**LOCKDET\_STATE\_MAGIC**](lockdet__core_8h.md#define-lockdet_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('L', 'K', 'D', 'T')`<br>_State-blob magic for the lock detector (FourCC "LKDT")._  |
-| define  | [**LOCKDET\_STATE\_VERSION**](lockdet__core_8h.md#define-lockdet_state_version)  `1u`<br>_State-blob layout version for the lock detector._  |
+| define  | [**LOCKDET\_STATE\_VERSION**](lockdet__core_8h.md#define-lockdet_state_version)  `2u /\* v2: the stated rates (#4046) \*/`<br>_State-blob layout version for the lock detector._  |
 
 ## Detailed Description
 
@@ -268,6 +275,40 @@ void dp_lockdet_destroy (
 
 
 
+### function dp\_lockdet\_get\_down\_thresh 
+
+_The drop threshold._ 
+```C++
+double dp_lockdet_get_down_thresh (
+    const dp_lockdet_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The level in use. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_lockdet\_get\_state 
 
 _Serialize the detector state into_ `blob` _._
@@ -300,6 +341,40 @@ A whole-struct snapshot: thresholds, run lengths, the verify-run counter and the
 
 
 
+### function dp\_lockdet\_get\_up\_thresh 
+
+_The declare threshold._ 
+```C++
+double dp_lockdet_get_up_thresh (
+    const dp_lockdet_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The level in use. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_lockdet\_init 
 
 _Initialise a lock detector in place (no allocation)._ 
@@ -318,6 +393,9 @@ void dp_lockdet_init (
 Stores the thresholds and verify counts (each count clamped to &gt;= 1; a count of 1 means no time hysteresis on that side). Does **not** touch `cnt` / `locked`, so it doubles as a reconfigure that preserves the current decision. Use this for a `dp_lockdet_state_t` embedded by value; [**dp\_lockdet\_create()**](lockdet__core_8h.md#function-dp_lockdet_create) is calloc + [**dp\_lockdet\_init()**](lockdet__core_8h.md#function-dp_lockdet_init).
 
 
+It clears the rates [**dp\_lockdet\_set\_rates()**](lockdet__core_8h.md#function-dp_lockdet_set_rates) stated: they were true of the old thresholds, so whoever re-tunes the detector states them again.
+
+
 
 
 **Parameters:**
@@ -328,6 +406,47 @@ Stores the thresholds and verify counts (each count clamped to &gt;= 1; a count 
 * `down_thresh` Drop threshold (miss when metric &lt; down\_thresh); choose &lt;= up\_thresh for level hysteresis. 
 * `n_up` Consecutive hits to declare; clamped to &gt;= 1. 
 * `n_down` Consecutive misses to drop; clamped to &gt;= 1. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_lockdet\_rates\_ok 
+
+_Whether three rates are ones a detector can state._ 
+```C++
+JM_FORCEINLINE int dp_lockdet_rates_ok (
+    double interval,
+    double p_miss,
+    double p_false
+) 
+```
+
+
+
+The one predicate [**dp\_lockdet\_set\_rates()**](lockdet__core_8h.md#function-dp_lockdet_set_rates) and [**dp\_lockdet\_state\_ok()**](lockdet__core_8h.md#function-dp_lockdet_state_ok) both ask, so a blob cannot carry rates the setter would refuse.
+
+
+
+
+**Parameters:**
+
+
+* `interval` Time between checks. 
+* `p_miss` Chance that one check misses, signal present. 
+* `p_false` Chance that one check passes, on noise. 
+
+
+
+**Returns:**
+
+Non-zero when the interval is finite and positive and both chances lie strictly between 0 and 1. 
+
 
 
 
@@ -419,6 +538,137 @@ dp_lockdet_rule_t r = dp_lockdet_rule (&d);
 
 
 
+### function dp\_lockdet\_set\_counts 
+
+_Change the verify counts alone._ 
+```C++
+void dp_lockdet_set_counts (
+    dp_lockdet_state_t * state,
+    uint32_t n_up,
+    uint32_t n_down
+) 
+```
+
+
+
+The thresholds, the stated rates and the current decision stay; the in-flight verify run restarts, so it is counted wholly under the new counts.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `n_up` Consecutive hits to declare; clamped to &gt;= 1. 
+* `n_down` Consecutive misses to drop; clamped to &gt;= 1. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_lockdet\_set\_down\_thresh 
+
+_Move the drop threshold alone, keeping the decision and the verify run._ 
+```C++
+void dp_lockdet_set_down_thresh (
+    dp_lockdet_state_t * state,
+    double val
+) 
+```
+
+
+
+Clears the rates [**dp\_lockdet\_set\_rates()**](lockdet__core_8h.md#function-dp_lockdet_set_rates) stated, which were true of the old level.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `val` The new level. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_lockdet\_set\_rates 
+
+_State how often this detector checks, and how often a check is wrong._ 
+```C++
+int dp_lockdet_set_rates (
+    dp_lockdet_state_t * state,
+    double interval,
+    double p_miss,
+    double p_false
+) 
+```
+
+
+
+A detector sees only numbers, so it cannot know what its thresholds were sized for. Whoever sized them says so here, and the verify counts can then be sized for a chance over a span of time. The decision itself does not read these.
+
+
+The interval is in samples into whatever feeds the detector, because an object that tracks has no sample rate; whoever sizes the counts supplies it ([**dp\_lock\_flag\_t::rate**](structdp__lock__flag__t.md#variable-rate)). A detector stepped by hand may count in anything, seconds included.
+
+
+Each check must be independent of the last: a statistic smoothed over many looks and checked on every one of them repeats itself, and rates stated for it promise more than it delivers.
+
+
+Every call that moves a threshold clears all three ([**dp\_lockdet\_init()**](lockdet__core_8h.md#function-dp_lockdet_init), [**dp\_lockdet\_configure()**](lockdet__core_8h.md#function-dp_lockdet_configure) and the two threshold setters), because they belong to the thresholds they were measured at. A change that alters the checks without moving a threshold, such as another block length or loop bandwidth, makes them stale too: whoever makes it states them again.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `interval` Time between checks, in samples; finite and &gt; 0. 
+* `p_miss` Chance that one check misses with the signal present, strictly between 0 and 1. 
+* `p_false` Chance that one check passes on noise, strictly between 0 and 1. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID with nothing changed. 
+```C++
+>>> from doppler.detection import LockDet
+>>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=2, n_down=3)
+>>> d.interval                       # not stated yet
+0.0
+>>> d.set_rates(interval=4000, p_miss=0.01, p_false=1e-3)
+>>> d.p_miss
+0.01
+>>> d.configure(3.0, 2.5, 2, 3)      # new thresholds: state them again
+>>> d.interval
+0.0
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_lockdet\_set\_state 
 
 _Restore a state written by_ [_**dp\_lockdet\_get\_state()**_](lockdet__core_8h.md#function-dp_lockdet_get_state) _._
@@ -448,6 +698,38 @@ The envelope is validated and the payload decoded into a temporary and checked (
 
 DP\_OK, or DP\_ERR\_INVALID on a magic, version, endian or size mismatch or a payload the object's check refuses. 
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_lockdet\_set\_up\_thresh 
+
+_Move the declare threshold alone, keeping the decision and the verify run._ 
+```C++
+void dp_lockdet_set_up_thresh (
+    dp_lockdet_state_t * state,
+    double val
+) 
+```
+
+
+
+Clears the rates [**dp\_lockdet\_set\_rates()**](lockdet__core_8h.md#function-dp_lockdet_set_rates) stated, which were true of the old level.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `val` The new level. 
 
 
 
@@ -494,7 +776,7 @@ Bytes: the [**dp\_state\_hdr\_t**](structdp__state__hdr__t.md) envelope plus the
 
 ### function dp\_lockdet\_state\_ok 
 
-_A lock-detector state a blob may carry: a decision that is 0 or 1._ 
+_A lock-detector state a blob may carry: a decision that is 0 or 1, and rates that could have been stated._ 
 ```C++
 JM_FORCEINLINE int dp_lockdet_state_ok (
     const dp_lockdet_state_t * s
@@ -517,7 +799,7 @@ step() only ever stores 0 or 1, so a decision of 7 is a forged blob, not a state
 
 **Returns:**
 
-Non-zero when `locked` is 0 or 1. 
+Non-zero when `locked` is 0 or 1 and the rates are either all unstated (0) or ones [**dp\_lockdet\_set\_rates()**](lockdet__core_8h.md#function-dp_lockdet_set_rates) accepts. 
 
 
 
@@ -645,7 +927,7 @@ _State-blob magic for the lock detector (FourCC "LKDT")._
 
 _State-blob layout version for the lock detector._ 
 ```C++
-#define LOCKDET_STATE_VERSION `1u`
+#define LOCKDET_STATE_VERSION `2u /* v2: the stated rates (#4046) */`
 ```
 
 

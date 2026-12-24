@@ -185,6 +185,20 @@ assert [d.step(9.0), d.step(9.0), d.step(9.0)] == [0, 0, 1]  # 3rd hit locks
 assert d.step(7.5) == 1  # inside the hysteresis band: sticky
 ```
 
+The detector does not know what its thresholds were sized for. State it, and
+whoever sizes the counts can read it back: how many samples between checks,
+the chance that a check misses with the signal there, and the chance that one
+passes on noise. Moving a threshold clears all three, because they were true
+of the old one. State them again after any other change to the checks, such as
+a longer block.
+
+```python
+d.set_rates(interval=4000, p_miss=0.1, p_false=1e-3)
+assert d.p_miss == 0.1
+d.up_thresh = 9.0
+assert d.p_miss == 0.0  # not stated for the new threshold
+```
+
 One-shot (burst) decisions use the same machinery with one twist: when
 the noise reference is *estimated from as many samples as the signal
 sum* (the `BurstDespreader` lock test), the exact H0 law is F(n, n),

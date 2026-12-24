@@ -183,10 +183,10 @@ extern "C"
  * The layouts are otherwise identical, which is why one triplet serves both.
  */
 #define MPSK_RECEIVER_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'K')
-#define MPSK_RECEIVER_STATE_VERSION 8u /* v8: the timing loop's child packs its detector as a reject key; v5: rebuilt on the matched DDC;
+#define MPSK_RECEIVER_STATE_VERSION 9u /* v9: LockDet's stated rates (#4046); v8: the timing loop's child packs its detector as a reject key; v5: rebuilt on the matched DDC;
                                           v7: packs the carrier centre */
 #define MPSK_RECEIVER_R_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'R')
-#define MPSK_RECEIVER_R_STATE_VERSION 4u /* v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */
+#define MPSK_RECEIVER_R_STATE_VERSION 5u /* v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */
   size_t dp_mpsk_receiver_state_bytes (const dp_mpsk_receiver_state_t *state);
   void   dp_mpsk_receiver_get_state (const dp_mpsk_receiver_state_t *state,
                                   void                        *blob);

@@ -20,6 +20,7 @@ by Monte Carlo. This file measures the same properties through
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 from dataclasses import dataclass, field
@@ -92,6 +93,9 @@ class Data:
     state_exact: bool = False
     state_carries_config: bool = False
     clamped: bool = False
+    rates_refused: bool = False
+    rates_forgotten: bool = False
+    rates_kept: bool = False
 
 
 def _csv(path: Path, header: str, rows: list[list[float]]) -> None:
@@ -392,6 +396,64 @@ def characterise() -> Data:
 
 
 # ── 3. review ────────────────────────────────────────────────────────
+def _rates(det: LockDet) -> tuple[float, float, float]:
+    return (det.interval, det.p_miss, det.p_false)
+
+
+def characterise_rates(d: Data) -> None:
+    R.md("### 2.7 The stated rates")
+    R.md()
+    R.md(
+        "`set_rates(interval, p_miss, p_false)` records how often the "
+        "detector checks and how often a check is wrong, for whoever sizes "
+        "the verify counts. The decision does not read them. They are true "
+        "of the thresholds they were measured at."
+    )
+    R.md()
+    good = (4000.0, 0.01, 1e-3)
+    det = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=2, n_down=3)
+    det.set_rates(*good)
+
+    bad = [
+        (0.0, 0.01, 1e-3),
+        (math.inf, 0.01, 1e-3),
+        (4000.0, 0.0, 1e-3),
+        (4000.0, 1.0, 1e-3),
+        (4000.0, 0.01, math.nan),
+    ]
+    refused = 0
+    for rates in bad:
+        try:
+            det.set_rates(*rates)
+        except ValueError:
+            refused += _rates(det) == good
+    d.rates_refused = refused == len(bad)
+
+    det.step(2.0)
+    det.reset()
+    d.rates_kept = _rates(det) == good
+
+    unstated = (0.0, 0.0, 0.0)
+    moves = {
+        "`configure()`": lambda x: x.configure(3.0, 2.5, 2, 3),
+        "writing `up_thresh`": lambda x: setattr(x, "up_thresh", 3.0),
+        "writing `down_thresh`": lambda x: setattr(x, "down_thresh", 1.0),
+    }
+    rows = [
+        ["an impossible rate", f"refused, {refused} of {len(bad)}, unchanged"],
+        ["a look, then `reset()`", "kept" if d.rates_kept else "LOST"],
+    ]
+    d.rates_forgotten = True
+    for name, move in moves.items():
+        det.set_rates(*good)
+        move(det)
+        gone = _rates(det) == unstated
+        d.rates_forgotten &= gone
+        rows.append([name, "cleared" if gone else "STALE"])
+    R.table(["after", "the stated rates are"], rows)
+    R.md()
+
+
 def review(d: Data) -> None:
     R.md("## 3. Review — findings, with verdicts")
     R.md()
@@ -526,6 +588,14 @@ def limits(d: Data) -> None:
         "a restore carries the source's configuration, not only its flag",
     )
     R.limit(d.clamped, "verify counts of 0 clamp to 1 at construction")
+    R.limit(
+        d.rates_refused,
+        "impossible stated rates are refused with nothing changed",
+    )
+    R.limit(
+        d.rates_forgotten and d.rates_kept,
+        "every threshold move clears the stated rates; a reset keeps them",
+    )
 
 
 # ── build ────────────────────────────────────────────────────────────
@@ -536,6 +606,7 @@ def build(write: bool = True) -> Report:
     R.md()
     section_object()
     d = characterise()
+    characterise_rates(d)
     review(d)
     limits(d)
     R.executive(

@@ -197,11 +197,12 @@ HAS_PR_WATCH = 1
 # fingerprints: clang's runtime is bootstrap.toml's clang-rt group, and
 # nats-server (pinned by hash) its nats group (#2712).
 #
-# THREE BASES. build-and-test runs ubuntu-22.04 and ubuntu-24.04 on purpose
+# FOUR BASES. build-and-test runs ubuntu-22.04 and ubuntu-24.04 on purpose
 # (two glibcs): one image for both would leave the matrix naming two
 # environments while testing one. ubuntu:26.10 is the third, and it is not a
 # test leg: it is the one base whose CI_IMAGE_BASE_GROUPS includes bench
-# (GCC 16, bootstrap.toml [bench.apt]).
+# (GCC 16, bootstrap.toml [bench.apt]). almalinux:8 is the fourth, for the
+# package smoke alone: the stock distro plus a compiler (#2803).
 # `docs` is doxygen + graphviz for the doxygen job. NOT `runtime`: doppler
 # has no [runtime.*] tables (its FFT is vendored), and install-deps.sh
 # refuses a named group with nothing in it. LANDING=branch because the org
@@ -209,11 +210,16 @@ HAS_PR_WATCH = 1
 # ci/repin-image, and that run stays red until a human lands it.
 HAS_CI_IMAGE          = 1
 CI_IMAGE_REPO         = ghcr.io/doppler-dsp/doppler-ci
-CI_IMAGE_BASES        = ubuntu:22.04 ubuntu:24.04 ubuntu:26.10
+CI_IMAGE_BASES        = ubuntu:22.04 ubuntu:24.04 ubuntu:26.10 almalinux:8
 CI_IMAGE_GROUPS       = dev docs clang-rt nats
 # Ubuntu 26.10 is the bench image: its base also installs the bench group
 # (GCC 16, bootstrap.toml [bench.apt]). The other bases keep the default.
-CI_IMAGE_BASE_GROUPS  = ubuntu:26.10=dev,docs,clang-rt,nats,bench
+CI_IMAGE_BASE_GROUPS  = ubuntu:26.10=dev,docs,clang-rt,nats,bench \
+                        almalinux:8=pkg-smoke
+# AlmaLinux 8 stands in for a user's machine in the package smoke, so it gets
+# the consumer's toolchain and nothing else: a tool the image has and a user
+# lacks would hide a dependency our packages forgot to name.
+CI_IMAGE_BASE_SMOKE   = almalinux:8=package-smoke-image
 CI_IMAGE_LANDING      = branch
 CI_IMAGE_SMOKE_TARGET = build
 # The CI-image rebuild fetches each pinned base the way every other stock pull
@@ -4230,19 +4236,26 @@ package-linux: ## Build the .deb and .rpm packages in the pinned packager image,
 # (doppler#1524). What it checks is OUR packages, whose only archive
 # dependencies are libc6 and libc6-dev; what stock 24.04 had to download was
 # the consumer's toolchain, which the image already carries. So the leg loses
-# nothing and stops reaching a mirror that 404s mid-sync. The other three
-# stay stock: we have no image for them, and there the archive is the point.
+# nothing and stops reaching a mirror that 404s mid-sync.
+#
+# The AlmaLinux 8 leg runs on a pinned image too (#2803): stock almalinux:8
+# plus the consumer's toolchain, bootstrap.toml's [pkg-smoke.dnf]. On stock,
+# 170 MB of repository metadata and 78 MB of compiler came from a mirror on
+# every run, and a slow one spent the leg's whole deadline.
+#
+# Debian and Fedora stay stock, one per package format, and there the archive
+# is the point: they resolve our packages' dependencies against a live one.
 # Stock, but pulled through STOCK_REGISTRY (#1950): the same images, not
 # Docker Hub's anonymous quota.
 PKG_SMOKE_DISTROS ?= $(STOCK_REGISTRY)/debian:stable $(CI_IMAGE_2404) \
-                     $(STOCK_REGISTRY)/almalinux:8 $(STOCK_REGISTRY)/fedora:latest
+                     $(CI_IMAGE_ALMALINUX_8) $(STOCK_REGISTRY)/fedora:latest
 
 # $(call PKG_SMOKE_RUN,<target>,<packages dir, relative to the checkout>) --
 # the distro loop both package smokes run, so the packages CI just built and
 # the packages a user downloads are held to one script and one distro list.
 # Read-only mount: the script only reads the checkout (consumer sources).
-# The pinned-image leg runs with NO network: that is the claim it exists to
-# keep (the toolchain is baked, our packages install from local files). A
+# A pinned-image leg (CI_IMAGE_REPO's) runs with NO network: that is the claim
+# it exists to keep (the toolchain is baked, our packages install from local files). A
 # change that makes it NEED the archive -- a package the image lacks --
 # fails here ("Unable to locate package"), rather than quietly returning the
 # leg to the mirror it was moved off (doppler#1524). Offline, an
@@ -4262,7 +4275,7 @@ PKG_SMOKE_DISTROS ?= $(STOCK_REGISTRY)/debian:stable $(CI_IMAGE_2404) \
 PKG_SMOKE_DEADLINE ?= 600
 PKG_SMOKE_RUN = for d in $(PKG_SMOKE_DISTROS); do \
 	    echo ">> $$d"; \
-	    net=; [ "$$d" = "$(CI_IMAGE_2404)" ] && net=--network=none; \
+	    net=; case "$$d" in $(CI_IMAGE_REPO)@*) net=--network=none ;; esac; \
 	    ./scripts/with-deadline.sh $(PKG_SMOKE_DEADLINE) 1 \
 	        env $(STOCK_PULL) $$d \
 	        || { echo "$(1): could not pull $$d"; exit 1; }; \
@@ -4273,6 +4286,15 @@ PKG_SMOKE_RUN = for d in $(PKG_SMOKE_DISTROS); do \
 	        || { echo "$(1): FAILED in $$d (the line above says why: a deadline names itself, $(PKG_SMOKE_DEADLINE)s; any other exit is the leg's own)"; exit 1; }; \
 	 done; \
 	 echo "$(1): PASS in $(PKG_SMOKE_DISTROS)"
+
+# ci-image.yml's smoke of a new AlmaLinux image, before it is pushed
+# (CI_IMAGE_BASE_SMOKE). The full package smoke needs built packages, and CI
+# runs it on the pinned image; this asks only that the toolchain is there and
+# works with no network.
+package-smoke-image: ## IMAGE=<ref> Check the package smoke's AlmaLinux image: its toolchain works offline
+	@test -n '$(IMAGE)' || { echo "usage: make package-smoke-image IMAGE=<ref>"; exit 1; }
+	@docker run --rm --init --network=none -v "$(CURDIR)":/w:ro -w /w '$(IMAGE)' \
+	    bash tests/install/package-smoke-image.sh
 
 package-linux-smoke: package-linux ## Install the built packages in each of $(PKG_SMOKE_DISTROS) and consume them
 	@$(call PKG_SMOKE_RUN,package-linux-smoke,$(PKG_OUT_DIR))

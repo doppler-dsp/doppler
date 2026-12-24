@@ -31,7 +31,10 @@ the freshness chain explicit and gate-backed at every link:
 
 1. `make validate` regenerates each `results.md` from the C, through its
    own binding;
-2. `make validate-check` fails if a committed report is stale;
+2. `make validate-check` fails if a committed report is stale, its
+   numbers aside: it masks them, so this generator holds the one number a
+   report states three times (its limits: the headline, the rows of
+   section 4, the closing line) to itself;
 3. this generator derives the table from those reports, and
    `--check` (in `make docs-drift-check`) fails if the table is stale.
 
@@ -93,6 +96,15 @@ FINDINGS_RE = re.compile(
 )
 LIMITS_RE = re.compile(r"^- \*\*(\d+)/(\d+) limits\*\* hold")
 TITLE_RE = re.compile(r"^#\s+(.*?)\s+—\s+validation report\s*$")
+# The headline, written by the same Report from the same list of limits.
+STATUS_RE = re.compile(
+    r"^- \*\*Status\.\*\* (?:"
+    r"\*\*CERTIFIED\*\* — (?:all (?P<all>\d+) limits hold"
+    r"|the (?P<one>single) limit holds)"
+    r"|\*\*REGRESSED\*\* — (?P<failed>\d+) of (?P<of>\d+) limits "
+    r")"
+)
+LIMIT_ROW_RE = re.compile(r"^\| \*{0,2}(PASS|FAIL)\*{0,2} \|")
 
 
 class ParseError(RuntimeError):
@@ -135,12 +147,15 @@ def parse(report: Path) -> dict[str, object]:
     Raises
     ------
     ParseError
-        If the title or either summary line is missing. Refusing to
+        If the title, the headline or either summary line is missing, or
+        the headline, the closing line and section 4's rows do not count
+        the same limits. Refusing to
         guess is the point: a blank cell in a coverage table is read as
         "clean", which is the opposite of "unknown".
     """
     text = report.read_text(encoding="utf-8")
-    title = findings = limits = None
+    title = findings = limits = headline = None
+    verdicts: list[str] = []
     for line in text.splitlines():
         if title is None and (m := TITLE_RE.match(line)):
             title = m.group(1)
@@ -150,6 +165,11 @@ def parse(report: Path) -> dict[str, object]:
             findings = (int(m.group(1)), int(m.group(2)), m.group("ids"))
         elif limits is None and (m := LIMITS_RE.match(line)):
             limits = (int(m.group(1)), int(m.group(2)))
+        elif headline is None and (m := STATUS_RE.match(line)):
+            total = int(m["all"] or m["of"] or 1)
+            headline = (total - int(m["failed"] or 0), total)
+        elif m := LIMIT_ROW_RE.match(line):
+            verdicts.append(m.group(1))
 
     rel = report.relative_to(ROOT)
     if title is None:
@@ -158,6 +178,18 @@ def parse(report: Path) -> dict[str, object]:
         raise ParseError(f"{rel}: no '- **N findings**, M of them ...' line")
     if limits is None:
         raise ParseError(f"{rel}: no '- **N/M limits** hold' line")
+    if headline is None:
+        raise ParseError(f"{rel}: no '- **Status.** ...' line")
+    # Three statements of one count. `make validate-check` masks every
+    # number before it compares, so a report edited by hand can carry a
+    # stale one past it: #4037's said "all 20 limits hold" over 21/21.
+    rows = (verdicts.count("PASS"), len(verdicts))
+    if not headline == limits == rows:
+        raise ParseError(
+            f"{rel}: the headline counts {headline[0]}/{headline[1]} "
+            f"limits, the closing line {limits[0]}/{limits[1]}, and section "
+            f"4 has {rows[0]}/{rows[1]} rows"
+        )
 
     # .../<module>/tests/validation/<object>/results.md
     obj = report.parent.name

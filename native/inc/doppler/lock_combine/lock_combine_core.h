@@ -116,7 +116,9 @@ extern "C"
     double loss_time;      /**< Average seconds until a vanished signal is
                                 reported: the first flag to fall.        */
     double declare_time;   /**< Average seconds for the slowest flag to
-                                declare on a good signal.                */
+                                declare on a good signal. The answer
+                                itself takes longer: it waits for
+                                whichever flag is last.                  */
   } dp_lock_report_t;
 
   /**

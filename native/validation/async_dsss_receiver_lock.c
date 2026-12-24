@@ -1474,6 +1474,18 @@ static const double LD_S[] = { 0.1, 0.2, 0.5, 1.0, 2.0 };
 #define LD_LOST_S 2.0 /* the manifest's lost_confirm_s */
 #define LD_TRIALS 20u
 
+/* --longdrop's options: the cut a set time after the hand-over instead of
+   after the settle, for the dropout that starts soon after a lock
+   (doppler#4055), at another level, length and count. */
+typedef struct
+{
+  double esn0_db;  /* --esn0 DB */
+  double after_s;  /* --after S: from the first block tracking; < 0: the
+                      settle, mid-data */
+  double   drop_s; /* --drop S: this length alone; < 0: every LD_S */
+  unsigned trials; /* --trials N */
+} ld_opt_t;
+
 typedef struct
 {
   int    settled, outcome; /* outcome: 0 reacquired, 1 released, 2 neither */
@@ -1493,14 +1505,37 @@ lk_chip_err (const dp_async_dsss_receiver_state_t *rx, const dp_air_t *air,
   return d - 0.5 * DP_CCSDS_415_SF;
 }
 
+/* --after: `after_b` blocks on from the first that tracks. Returns whether
+   it tracked in time, with symbol lock up at the end. */
+static int
+ld_after (dp_air_t *air, dp_awgn_state_t *g,
+          dp_async_dsss_receiver_state_t *rx, size_t lock_b, size_t after_b,
+          float complex *blk, float complex *noi, float complex *syms,
+          size_t cap, size_t *fed)
+{
+  size_t run = 0; /* blocks since it tracks, that one included */
+  while (run <= after_b && (run > 0 || *fed < lock_b))
+    {
+      DP_REQUIRE (dp_air_next (air, blk, PUSH));
+      dp_awgn_generate (g, PUSH, noi, PUSH);
+      for (size_t i = 0; i < PUSH; i++)
+        blk[i] += noi[i];
+      (void)dp_async_dsss_receiver_steps (rx, blk, PUSH, syms, cap);
+      (*fed)++;
+      run += run > 0 || dp_async_dsss_receiver_get_tracking (rx);
+    }
+  return run > after_b && dp_async_dsss_receiver_get_tracking (rx)
+         && dp_async_dsss_receiver_get_locked (rx);
+}
+
 static int
 run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
-              longdrop_t *out)
+              const ld_opt_t *o, longdrop_t *out)
 {
   memset (out, 0, sizeof *out);
   out->e_cut = out->e_ret = out->e_end = out->back_ms = NAN;
   uint32_t     st     = trial_rng (seed + 300000u);
-  const double cn0    = dp_ccsds_415_cn0 (10.0);
+  const double cn0    = dp_ccsds_415_cn0 (o->esn0_db);
   const size_t lock_b = (size_t)(MAX_LOCK_S * DP_CCSDS_415_FS / (double)PUSH);
   out->carrier_hz     = (2.0 * dp_uni (&st) - 1.0) * DP_CCSDS_415_SPAN_HZ;
   const size_t jitter_b
@@ -1509,11 +1544,15 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
   const size_t band_b = (size_t)(DP_CCSDS_415_FRAME_SYM / DP_CCSDS_415_SYM
                                  * DP_CCSDS_415_FS / PUSH)
                         + 1;
-  const size_t fade   = (size_t)llround (drop_s * DP_CCSDS_415_FS);
+  const size_t after_b
+      = o->after_s < 0.0
+            ? 0
+            : blocks_of ((size_t)llround (o->after_s * DP_CCSDS_415_FS));
+  const size_t fade = (size_t)llround (drop_s * DP_CCSDS_415_FS);
   const size_t post_b
       = blocks_of (at + fade + (size_t)(LD_WATCH_S * DP_CCSDS_415_FS));
-  const size_t n_bits
-      = bits_for ((double)((lock_b + jitter_b + band_b + post_b + 2) * PUSH));
+  const size_t n_bits = bits_for (
+      (double)((lock_b + jitter_b + band_b + after_b + post_b + 2) * PUSH));
   uint8_t *bits = draw_bits (&st, n_bits);
   dp_air_t air;
   DP_REQUIRE (scene_init (
@@ -1529,8 +1568,11 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
   size_t         cap  = dp_async_dsss_receiver_steps_max_out (rx, PUSH);
   float complex *syms = dp_xmalloc (cap * sizeof *syms);
   size_t         fed  = 0;
-  out->settled = lk_settle (&air, g, rx, lock_b, jitter_b, band_b, at, blk,
-                            noi, syms, cap, &fed);
+  out->settled = o->after_s < 0.0
+                     ? lk_settle (&air, g, rx, lock_b, jitter_b, band_b, at,
+                                  blk, noi, syms, cap, &fed)
+                     : ld_after (&air, g, rx, lock_b, after_b, blk, noi, syms,
+                                 cap, &fed);
   if (out->settled)
     {
       const size_t base = fed * PUSH; /* the post-cut stream's sample 0 */
@@ -1582,41 +1624,52 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
 }
 
 static int
-longdrop_rows (const uint8_t *code, int emit, unsigned shard, unsigned shards)
+longdrop_rows (const uint8_t *code, const ld_opt_t *o, int emit,
+               unsigned shard, unsigned shards)
 {
   static const char *name[3] = { "reacquired", "released", "neither" };
   if (emit)
     printf ("# longdrop\nfc_ghz,seed,drop_s,carrier_hz,settled,outcome,"
             "e_cut_chip,e_ret_chip,drift_chip,e_end_chip,back_ms\n");
   else
-    dp_say ("long dropout: 415.1-B-1, 10 dB, lost_confirm_s %.1f s, the "
-            "signal cut, the noise on; printed, not asserted\n",
-            LD_LOST_S);
+    dp_say ("long dropout: 415.1-B-1, %g dB, lost_confirm_s %.1f s, the "
+            "signal cut %s%.2f s, the noise on; printed, not asserted\n",
+            o->esn0_db, LD_LOST_S,
+            o->after_s < 0.0 ? "once settled, up " : "after ",
+            o->after_s < 0.0 ? SETTLE_BLOCKS * (double)PUSH / DP_CCSDS_415_FS
+                             : o->after_s);
   for (size_t f = 0; f < N_FC; f++)
     for (size_t k = 0; k < N_LD; k++)
       {
+        /* --drop takes the place of the lengths: one row a carrier. */
+        const double drop_s = o->drop_s < 0.0 ? LD_S[k] : o->drop_s;
+        if (o->drop_s >= 0.0 && k > 0)
+          break;
         size_t cnt[3] = { 0, 0, 0 }, n = 0;
-        for (uint32_t s = 1; s <= LD_TRIALS; s++)
+        double dd = 0.0;
+        for (uint32_t s = 1; s <= o->trials; s++)
           {
             if ((s - 1) % shards != shard)
               continue;
             longdrop_t d;
-            DP_REQUIRE (run_longdrop (code, fcs[f], s, LD_S[k], &d) == 0);
+            DP_REQUIRE (run_longdrop (code, fcs[f], s, drop_s, o, &d) == 0);
             DP_CHECK (d.settled == 0 || d.settled == 1);
             if (emit)
               printf ("%.1f,%u,%.1f,%.1f,%d,%d,%.4f,%.4f,%.4f,%.4f,%.1f\n",
-                      fcs[f] / 1e9, s, LD_S[k], d.carrier_hz, d.settled,
+                      fcs[f] / 1e9, s, drop_s, d.carrier_hz, d.settled,
                       d.settled ? d.outcome : -1, d.e_cut, d.e_ret,
                       d.e_ret - d.e_cut, d.e_end, d.back_ms);
             if (!d.settled)
               continue;
             cnt[d.outcome]++;
+            dd += (d.e_ret - d.e_cut) * (d.e_ret - d.e_cut);
             n++;
           }
         if (!emit)
-          dp_say ("  %.1f GHz, %.1f s: %zu settled: %s %zu, %s %zu, %s %zu\n",
-                  fcs[f] / 1e9, LD_S[k], n, name[0], cnt[0], name[1], cnt[1],
-                  name[2], cnt[2]);
+          dp_say ("  %.1f GHz, %.1f s: %zu settled: %s %zu, %s %zu, %s %zu; "
+                  "drift %.2f chip rms\n",
+                  fcs[f] / 1e9, drop_s, n, name[0], cnt[0], name[1], cnt[1],
+                  name[2], cnt[2], n ? sqrt (dd / (double)n) : NAN);
       }
   return 0;
 }
@@ -1626,6 +1679,7 @@ main (int argc, char **argv)
 {
   int         check = 0, emit = 0, longdrop = 0;
   unsigned    shard = 0, shards = 1;
+  ld_opt_t    ld      = { 10.0, -1.0, -1.0, LD_TRIALS };
   const char *tlm_dir = NULL;
   for (int i = 1; i < argc; i++)
     {
@@ -1634,6 +1688,14 @@ main (int argc, char **argv)
       longdrop |= strcmp (argv[i], "--longdrop") == 0;
       if (strcmp (argv[i], "--telemetry") == 0 && i + 1 < argc)
         tlm_dir = argv[++i];
+      else if (strcmp (argv[i], "--esn0") == 0 && i + 1 < argc)
+        ld.esn0_db = strtod (argv[++i], NULL);
+      else if (strcmp (argv[i], "--after") == 0 && i + 1 < argc)
+        ld.after_s = strtod (argv[++i], NULL);
+      else if (strcmp (argv[i], "--drop") == 0 && i + 1 < argc)
+        ld.drop_s = strtod (argv[++i], NULL);
+      else if (strcmp (argv[i], "--trials") == 0 && i + 1 < argc)
+        ld.trials = (unsigned)strtoul (argv[++i], NULL, 10);
       else if (strcmp (argv[i], "--shard") == 0 && i + 1 < argc)
         DP_REQUIRE (sscanf (argv[++i], "%u/%u", &shard, &shards) == 2
                     && shards > 0 && shard < shards);
@@ -1646,7 +1708,7 @@ main (int argc, char **argv)
   if (longdrop)
     {
       /* The long-dropout row alone (a characterization; not in --check). */
-      DP_REQUIRE (longdrop_rows (code, emit, shard, shards) == 0);
+      DP_REQUIRE (longdrop_rows (code, &ld, emit, shard, shards) == 0);
       if (emit)
         DP_TEST_EMIT_END ("validate_async_dsss_receiver_lock --longdrop");
       DP_TEST_END ("validate_async_dsss_receiver_lock --longdrop");

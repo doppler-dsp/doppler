@@ -8535,6 +8535,9 @@ _first_child_apart (const dp_async_dsss_receiver_state_t *a,
   if (a->refine_dwell_periods != b->refine_dwell_periods
       || a->refine_periods != b->refine_periods)
     return "the refine's clock";
+  if (a->run_periods != b->run_periods)
+    return "the loops' running time"; /* seen on the M = 4 row: a coast, the
+                                         others' last act, zeroes it too */
   CHILD_APART (dp_carrier_nda, &a->car, &b->car);
   CHILD_APART (dp_carrier_nda, &a->car_held, &b->car_held);
   CHILD_APART (dp_dll, a->dll, b->dll);
@@ -9003,6 +9006,303 @@ _test_no_refine_hands_over_the_search_doppler (void)
       DP_CHECK (never_refining == 1);
       DP_CHECK (!isnan (err) && fabs (err) <= bound);
     }
+  return 0;
+}
+
+/* What the code loop holds through a dropout is a rate it has settled on
+ * (doppler#4055). The hand-over's phase is on the search's grid, up to a
+ * quarter of a chip off, and while the loop pulls that in its integrator
+ * swings past a chip a second and back, with both lock flags up. Marked
+ * there, the hold runs the replica off the code before the signal is back.
+ *
+ * One emitter at the point, 2.8 GHz and 10 dB, a receiver seeded with the
+ * truth plus `step` chips, and the signal cut for a second, the noise on.
+ * The seed is exact, so each row's swing is the one asked for:
+ *
+ *   early:   a quarter chip off, cut while the integrator swings.
+ *   second:  cut once settled, back, and cut again while the loop pulls in
+ *            what the first dropout left. The emitter moves a quarter chip
+ *            while it is away, so that there is something to pull in.
+ *   settled: a quarter chip off, cut long after.
+ *   clock:   no carrier aid and a clock 0.5 ppm off, 2 chips/s that only
+ *            the integrator knows: a hold at the seed's rate, 0, would walk
+ *            two chips off, so the settled integrator must be what is held.
+ *   clock2:  the same, cut again soon after the return: the rate settled
+ *            on before the first dropout is still the one to hold.
+ *   late:    1.8 s of noise after the seed, longer than the settling time,
+ *            and only then the signal: the loop has run, but on nothing.
+ *   degrade: settled, then so weak that the code flag drops while the symbol
+ *            flag stays up, and back a quarter chip off: the loops ran on
+ *            throughout, and still pull that in.
+ *
+ * Over each dropout the replica must drift under half a chip, the detector's
+ * reach, and it must lock again within a second. The emitter's own move is
+ * no drift of the replica's, so it is taken out: it is a whole number of
+ * samples, 0.37 chip each, so `second`'s quarter chip is one of them. */
+typedef struct
+{
+  const char *name;
+  double      step;     /* the seed's error, chips                    */
+  int         aided;    /* the carrier aids the code loop             */
+  double      cut_s[2]; /* tracking before each cut, s; 0: no cut     */
+  double      jump;     /* the emitter's move in the first dropout, chips */
+  double      noise_s;  /* noise alone after the seed, s                 */
+  int         degrade;  /* a weak stretch until the code flag alone drops */
+} hold_row_t;
+
+/* The weak stretch: 2 dB Es/N0, where the code flag drops now and then and
+   the symbol flag stays up. */
+#define HOLD_WEAK_DB (-8.0)
+#define HOLD_WEAK_MAX_S 3.0
+#define HOLD_PUSH 5500u /* half a millisecond */
+
+/* One push on the air: the emitter at `amp`, 0 when gone, in the noise. */
+static void
+_hold_push (dp_async_dsss_receiver_state_t *rx, dp_air_t *air,
+            dp_awgn_state_t *g, float amp, float _Complex *x,
+            float _Complex *z, float _Complex *out)
+{
+  DP_CHECK (dp_air_next (air, x, HOLD_PUSH));
+  dp_awgn_generate (g, HOLD_PUSH, z, HOLD_PUSH);
+  for (size_t i = 0; i < HOLD_PUSH; i++)
+    z[i] += amp * x[i];
+  (void)dp_async_dsss_receiver_steps (rx, z, HOLD_PUSH, out, HOLD_PUSH);
+}
+
+/* The code NCO's word is the start of a sample's dwell and the prompt is
+   taken at its centre, so on the code it reads half a sample low (the
+   receiver header, "<prefix>.phase.code"). In chips. */
+static double
+_hold_half (const dp_async_dsss_receiver_state_t *rx)
+{
+  return 0.5 * rx->chip_rate / DP_CCSDS_415_FS;
+}
+
+static double
+_hold_chip_err (const dp_async_dsss_receiver_state_t *rx, const dp_air_t *air)
+{
+  return remainder (dp_async_dsss_receiver_status (rx).chip_phase
+                        + _hold_half (rx)
+                        - dp_air_truth (air, 0, air->n_out).code_chips,
+                    (double)DP_CCSDS_415_SF);
+}
+
+static int
+_hold_both_up (const dp_async_dsss_receiver_state_t *rx)
+{
+  return dp_async_dsss_receiver_get_locked (rx) == 1
+         && dp_async_dsss_receiver_get_code_locked (rx) == 1;
+}
+
+/* The emitter moves on, unheard, until the replica is `step` chips off. */
+static void
+_hold_move_to (const dp_async_dsss_receiver_state_t *rx, dp_air_t *air,
+               double step, float _Complex *x)
+{
+  const double sf = (double)DP_CCSDS_415_SF;
+  const double d  = fmod (_hold_chip_err (rx, air) - step + sf, sf);
+  for (long n = lround (d * DP_CCSDS_415_FS / rx->chip_rate); n > 0;
+       n -= HOLD_PUSH)
+    DP_CHECK (dp_air_next (
+        air, x, n < (long)HOLD_PUSH ? (size_t)n : (size_t)HOLD_PUSH));
+}
+
+static int
+_hold_row (const uint8_t *code, const hold_row_t *w)
+{
+  const double      fc = DP_CCSDS_415_FC_HI, f0 = 1400.0, drop_s = 1.0;
+  const double      cn0    = dp_ccsds_415_cn0 (10.0);
+  const double      sf     = (double)DP_CCSDS_415_SF;
+  const double      push_s = HOLD_PUSH / DP_CCSDS_415_FS;
+  dp_ccsds_415_rx_t a;
+  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, false,
+                               DP_CCSDS_415_FS, NULL)
+              == 0);
+  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
+      code, DP_CCSDS_415_SF, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
+      a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
+      a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
+      a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
+      a.refine_sequential, a.refine_max_n_blocks,
+      w->aided ? a.carrier_freq_hz : 0.0, 0.0, false, a.code_only_s,
+      a.doppler_rate, false);
+  dp_air_emitter_t e
+      = dp_s415_emitter (code, fc, f0, 0.0, cn0, DP_S415_START_DRAWN, 77u);
+  dp_air_t         air;
+  dp_awgn_state_t *g = dp_awgn_create (
+      4055u, dp_awgn_amplitude_for_snr (
+                 (float)(cn0 - 10.0 * log10 (DP_CCSDS_415_FS)), 1.0f));
+  float _Complex *x   = malloc (HOLD_PUSH * sizeof *x);
+  float _Complex *z   = malloc (HOLD_PUSH * sizeof *z);
+  float _Complex *out = malloc (HOLD_PUSH * sizeof *out);
+  DP_REQUIRE (
+      rx && g && x && z && out
+      && dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, NAN, 0u, HOLD_PUSH));
+  for (int i = 0; i < 20; i++) /* past the front end's start */
+    DP_REQUIRE (dp_air_next (&air, x, HOLD_PUSH));
+  const double seed = fmod (dp_air_truth (&air, 0, air.n_out).code_chips
+                                - _hold_half (rx) + w->step + sf,
+                            sf);
+  DP_REQUIRE (dp_async_dsss_receiver_seed (rx, seed, f0, cn0) == DP_OK);
+
+  if (w->noise_s > 0.0)
+    {
+      for (long k = 0; k < lround (w->noise_s / push_s); k++)
+        _hold_push (rx, &air, g, 0.0f, x, z, out);
+      _hold_move_to (rx, &air, w->step, x);
+    }
+  if (w->degrade)
+    {
+      const float weak = (float)pow (10.0, HOLD_WEAK_DB / 20.0);
+      for (long k = 0; k < lround (2.0 / push_s); k++)
+        _hold_push (rx, &air, g, 1.0f, x, z, out);
+      int lone = 0, both = 0;
+      for (long k = 0; k < lround (HOLD_WEAK_MAX_S / push_s) && !lone; k++)
+        {
+          _hold_push (rx, &air, g, weak, x, z, out);
+          const int c = dp_async_dsss_receiver_get_code_locked (rx) == 1;
+          const int y = dp_async_dsss_receiver_get_locked (rx) == 1;
+          lone        = !c && y;
+          both |= !c && !y;
+        }
+      /* The premise: the loops ran on, on the symbol flag alone. */
+      DP_REQUIRE (lone && !both);
+      _hold_move_to (rx, &air, w->step, x);
+    }
+
+  int alive = 1;
+  for (int c = 0; c < 2 && w->cut_s[c] > 0.0 && alive; c++)
+    {
+      const long on   = lround (w->cut_s[c] / push_s);
+      const long away = lround (drop_s / push_s);
+      for (long k = 0; k < on; k++)
+        _hold_push (rx, &air, g, 1.0f, x, z, out);
+      DP_REQUIRE (_hold_both_up (rx)); /* the cut is of a locked receiver */
+      const double e_cut = _hold_chip_err (rx, &air);
+      const double car_hz
+          = dp_carrier_nda_get_norm_freq (&rx->car_held) * DP_CCSDS_415_FS
+            - dp_air_truth (&air, 0, air.n_out).car_hz;
+      /* Samples nobody hears: the emitter has moved on by as many. */
+      const size_t n_jump
+          = c == 0 ? (size_t)lround (w->jump * DP_CCSDS_415_FS / a.chip_rate)
+                   : 0;
+      const double jump = (double)n_jump * a.chip_rate / DP_CCSDS_415_FS;
+      if (n_jump)
+        DP_REQUIRE (dp_air_next (&air, x, n_jump));
+      for (long k = 0; k < away; k++)
+        _hold_push (rx, &air, g, 0.0f, x, z, out);
+      const double e_ret  = _hold_chip_err (rx, &air);
+      double       back_s = NAN;
+      for (long k = 1; k <= lround (1.0 / push_s) && isnan (back_s); k++)
+        {
+          _hold_push (rx, &air, g, 1.0f, x, z, out);
+          if (_hold_both_up (rx))
+            back_s = (double)k * push_s;
+        }
+      printf ("  hold, %-8s dropout %d: %+.2f chip at the cut, the carrier "
+              "%+.1f Hz off; %+.2f chip at the return, %.2f of it the "
+              "emitter's move, back in %.0f ms\n",
+              w->name, c + 1, e_cut, car_hz, e_ret, -jump, back_s * 1e3);
+      DP_CHECK (fabs (e_ret + jump) < 0.5);
+      DP_CHECK (!isnan (back_s));
+      alive = !isnan (back_s);
+    }
+  free (x);
+  free (z);
+  free (out);
+  dp_awgn_destroy (g);
+  dp_air_free (&air);
+  dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
+/* The settling count covers every signal from the design C/N0 up: the count
+ * a loop of the filter's own gains needs at each loop gain from the
+ * design's to the actuator's, run from a step of half a chip until the rate
+ * left in its integrator walks the code under a quarter chip in 2 s, for
+ * good. The 415.1 points, where the design C/N0 needs the most, and a code
+ * period of 5 ms, one segment, designed for -6 dB Es/N0, where a strong
+ * signal does: there the count taken at the design C/N0 alone is 0. */
+static int
+_test_the_settling_count_covers_a_strong_signal (void)
+{
+  static const struct
+  {
+    double chip, sym, fs, cn0;
+  } pts[] = {
+    { 0.0, 0.0, 0.0, 0.0 }, /* 415.1 at 2.2 GHz */
+    { 1.0, 0.0, 0.0, 0.0 }, /* and at 2.8 GHz   */
+    { 1023.0 / 5e-3, 40.0, 2.0 * 1023.0 / 5e-3, 10.0 },
+  };
+  uint8_t code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  for (size_t p = 0; p < sizeof pts / sizeof pts[0]; p++)
+    {
+      dp_async_dsss_receiver_state_t *rx
+          = pts[p].sym > 0.0
+                ? dp_async_dsss_receiver_create (
+                      code, DP_CCSDS_415_SF, pts[p].chip, pts[p].sym,
+                      pts[p].fs, 2, pts[p].cn0, 1e-2, 0.9, 80.0, 1, 8, 0,
+                      100.0, 4, 14.0, 32, 8, false, 100000, 0.0, 0.0, false,
+                      0.0, 0.0, true)
+                : dp_s415_rx (code,
+                              pts[p].chip > 0.0 ? DP_CCSDS_415_FC_HI
+                                                : DP_CCSDS_415_FC_LO,
+                              false);
+      DP_REQUIRE (rx != NULL);
+      const double T = (double)rx->code_len / rx->chip_rate;
+      const double r = pow (10.0, rx->cn0_dbhz / 10.0) * T
+                       * fmax ((double)dp_dll_get_symbol_window (rx->dll), 1.0)
+                       / (double)rx->segments;
+      const double hi   = rx->segments > 1 ? 1.0 / rx->spc : 1.0,
+                   lo   = hi * r / (1.0 + r);
+      uint64_t     need = 0, need_lo = 0;
+      for (int i = 0; i <= 40; i++)
+        {
+          const double           k = lo * pow (hi / lo, i / 40.0);
+          dp_loop_filter_state_t lf;
+          dp_loop_filter_init (&lf, ASYNC_DSSS_RX_DLL_BN,
+                               ASYNC_DSSS_RX_DLL_ZETA, 1.0);
+          double   e = 0.5;
+          uint64_t n = 0;
+          for (uint64_t m = 1; m < 200000u; m++)
+            {
+              e -= k * dp_loop_filter_step (&lf, e);
+              if (fabs (k * lf.integ) * 2.0 / T > 0.25)
+                n = m;
+            }
+          need    = n > need ? n : need;
+          need_lo = i == 0 ? n : need_lo;
+        }
+      printf ("  settling count: %.1f us periods, gain %.3f to %.3f: %llu, "
+              "needed %llu (%llu at the design C/N0)\n",
+              T * 1e6, lo, hi, (unsigned long long)rx->settle_periods,
+              (unsigned long long)need, (unsigned long long)need_lo);
+      DP_CHECK (need > 0); /* or the point asks nothing */
+      DP_CHECK (rx->settle_periods >= need);
+      dp_async_dsss_receiver_destroy (rx);
+    }
+  return 0;
+}
+
+static int
+_test_a_hold_keeps_a_settled_rate (void)
+{
+  static const hold_row_t rows[] = {
+    { "early", 0.25, 1, { 0.15, 0.0 }, 0.0, 0.0, 0 },
+    { "early-", -0.25, 1, { 0.15, 0.0 }, 0.0, 0.0, 0 },
+    { "second", 0.0, 1, { 2.0, 0.10 }, 0.25, 0.0, 0 },
+    { "settled", 0.25, 1, { 2.0, 0.0 }, 0.0, 0.0, 0 },
+    { "clock", 0.0, 0, { 2.0, 0.0 }, 0.0, 0.0, 0 },
+    { "clock2", 0.0, 0, { 2.0, 0.10 }, 0.25, 0.0, 0 },
+    { "late", 0.25, 1, { 0.15, 0.0 }, 0.0, 1.8, 0 },
+    { "late-", -0.25, 1, { 0.15, 0.0 }, 0.0, 1.8, 0 },
+    { "degrade", 0.25, 1, { 0.15, 0.0 }, 0.0, 0.0, 1 },
+  };
+  uint8_t code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  for (size_t i = 0; i < sizeof rows / sizeof rows[0]; i++)
+    DP_REQUIRE (_hold_row (code, &rows[i]) == 0);
   return 0;
 }
 
@@ -10136,6 +10436,8 @@ main (void)
   (void)_test_release_clock_ignores_constant_runs ();
   (void)_test_reacquire_is_symbol_lock_alone ();
   DP_CHECK (_test_coast_runs_on_the_integrator () == 0);
+  DP_CHECK (_test_a_hold_keeps_a_settled_rate () == 0);
+  DP_CHECK (_test_the_settling_count_covers_a_strong_signal () == 0);
   DP_CHECK (_test_carrier_config_is_a_reject_key () == 0);
   DP_CHECK (_test_a_refused_blob_changes_nothing () == 0);
   DP_CHECK (_test_fine_design () == 0);

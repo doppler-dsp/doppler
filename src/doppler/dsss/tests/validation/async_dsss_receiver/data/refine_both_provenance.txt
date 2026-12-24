@@ -1,0 +1,1 @@
+AMD Ryzen AI 7 445 w/ Radeon 840M at c833269b0 (tree bc626a40a; rebased since, that tree unchanged), 2000 dwells a deciding cell

@@ -262,12 +262,12 @@ def _loss_sweep() -> Blocks:
     )
 
 
-def _noise_data(path: Path, block: str) -> Rows:
+def _noise_data(path: Path, block: str, target: str = "noise") -> Rows:
     name = f"data/{path.name}"
     if not path.exists():
         raise SystemExit(
             f"async_dsss_receiver: {name} is missing -- run "
-            f"`make validate-async-receiver-noise`"
+            f"`make validate-async-receiver-{target}`"
         )
     return _blocks(path.read_text(encoding="utf-8"), name, (block,))[block]
 
@@ -595,6 +595,108 @@ def section_pullin(pw: dict[str, dict[str, list[list[int]]]]) -> None:
         + ". A feedforward timing estimate at the hand-over is the design "
         "meant to remove the transient (`docs/design/ratesync-timing.md` "
         "section 9.3)."
+    )
+    R.md()
+
+
+def _both_sum(rows: Rows, *keys: str) -> list[int]:
+    return [sum(int(r[k]) for r in rows) for k in keys]
+
+
+def section_both(rows: Rows) -> None:
+    """Section 2.10: the refine's two estimators on the same seeds."""
+    R.md("### 2.10 The refine's two estimators (`data/refine_both.txt`)")
+    R.md()
+    R.md(
+        "The refine measures the carrier twice: the fine estimate, handed "
+        "over when its check passes, and `CarrierAcquisition`'s, handed over "
+        "when that check refuses. `validate_async_dsss_receiver_refine "
+        "--both` reads both verdicts of one dwell against the channel's own "
+        "offset (#4006). Right is within `ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`, "
+        "the error inside which the carrier loop locks in its normal time; "
+        "a larger one takes longer and is not lost for it. Run on "
+        + BOTH_PROVENANCE.read_text(encoding="utf-8").strip()
+        + "."
+    )
+    R.md()
+    R.md(
+        "**What the receiver's own search produces.** Each dwell's seed is "
+        "the search's first hit on the emitter. A hit more than a chip off "
+        "in code phase is a false one: it is passed over, counted in the "
+        "last column, and not followed through the refine, so this run does "
+        "not say what becomes of it. 4 dB is the requirement, 3 dB its "
+        "margin. The "
+        "interval is Wilson's, 95%, on the dwells where the fine estimate "
+        "was not right."
+    )
+    R.md()
+    R.table(
+        [
+            "carrier",
+            "Es/N0",
+            "ramp",
+            "dwells",
+            "fine not right",
+            "at most",
+            "`CarrierAcquisition` handed over",
+            "its estimate past the bound",
+            "worst seed error",
+            "false hits passed over",
+        ],
+        [
+            [
+                f"{float(r['fc_ghz']):.1f} GHz",
+                f"{float(r['esn0_db']):.0f} dB",
+                f"{float(r['rate_hz_s']):.0f} Hz/s",
+                f"{int(r['dwells']):,}",
+                f"{int(r['dwells']) - int(r['fine_right'])}",
+                f"{1 - float(r['fine_right_lo']):.2%}",
+                f"{int(r['ca_alone'])}",
+                f"{int(r['ca_wrong']):,}",
+                f"{float(r['worst_seed_err_hz']):,.0f} Hz",
+                f"{int(r['passed_over'])}",
+            ]
+            for r in rows
+            if r["range"] == "search" and float(r["esn0_db"]) >= 3
+        ],
+    )
+    R.md()
+    R.md(
+        f"**Characterization, {BOTH_CHAR_DWELLS} dwells a cell, both "
+        "carriers and both ramps added.** Weaker signals, and seeds given by "
+        "hand with an error drawn evenly: `row` within one search row, "
+        "`bound` across +/-3,000 Hz, `past` from there to one alias of the "
+        "fine estimate. These inform; they decide nothing."
+    )
+    R.md()
+    keys = ("dwells", "fine_right", "fine_wrong", "ca_alone")
+    more = ("refused_ca_right", "ca_wrong")
+    out = []
+    for rng in ("search", "row", "bound", "past"):
+        for es in (4, 3, 2, 1, 0):
+            if rng == "search" and es >= 3:
+                continue
+            sel = [
+                r
+                for r in rows
+                if r["range"] == rng and float(r["esn0_db"]) == es
+            ]
+            out.append(
+                [f"`{rng}`", f"{es} dB"]
+                + [f"{v:,}" for v in _both_sum(sel, *keys, *more)]
+            )
+    R.table(
+        [
+            "seeds",
+            "Es/N0",
+            "dwells",
+            "fine right",
+            "fine passed, wrong",
+            "`CarrierAcquisition` handed over",
+            "of those, right",
+            "its estimate past the bound",
+        ],
+        out,
     )
     R.md()
 
@@ -1496,7 +1598,12 @@ def review(sw: Blocks, bsw: Blocks) -> None:
 
 
 def limits(
-    d: Blocks, ber: Rows, noise: Rows, signal: Rows, rates: Rows
+    d: Blocks,
+    ber: Rows,
+    noise: Rows,
+    signal: Rows,
+    rates: Rows,
+    both: Rows,
 ) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
@@ -1527,6 +1634,20 @@ def limits(
         and all(int(r["ho_src"]) != 1 for r in noise),
         f"[2.8 GHz, noise alone] of {n} false seeds none is tracked on the "
         f"seed alone: an estimator hands it over or the receiver refuses it",
+    )
+    # The committed run's deciding cells. Its row range at 0 dB fails this:
+    # the check can be missed.
+    top = [r for r in both if r["range"] == "search" and r["esn0_db"] == 4]
+    miss = max((1 - float(r["fine_right_lo"]) for r in top), default=1.0)
+    R.limit(
+        len(top) == 4
+        and all(int(r["dwells"]) >= BOTH_DWELLS for r in top)
+        and miss <= FINE_MISS,
+        f"[4 dB, both carriers, static and on the ramp] of "
+        f"{_both_sum(top, 'dwells')[0]:,} hits the receiver's own search "
+        f"made, the fine estimate is right on "
+        f"{_both_sum(top, 'fine_right')[0]:,}: in no cell more than "
+        f"{miss:.2%} missed (95%; section 2.10)",
     )
     # A regression check, named for what it is: the committed run is not
     # shown to exceed the design. One cell a sum, the count before #3293,
@@ -1686,8 +1807,10 @@ def build(write: bool = True) -> Report:
     section_loss(lsw)
     section_pullin(_pullin_windows())
     section_speed()
+    both = _noise_data(BOTH, "both", "both")
+    section_both(both)
     review(sw, bsw)
-    limits(d, bsw["ber"], noise, signal, nr)
+    limits(d, bsw["ber"], noise, signal, nr, both)
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
         "\n- Raw run: `data/dropout.csv`, `data/ramp.csv`, "

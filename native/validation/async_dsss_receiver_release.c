@@ -94,6 +94,7 @@
 #include "doppler/gold/gold_core.h"
 #include "doppler/wfm_synth/wfm_synth_core.h"
 #include "dp_dsss_test.h"
+#include "dp_rng_test.h"
 #include "dp_test.h"
 #include <math.h>
 #include <stdio.h>
@@ -124,10 +125,18 @@
   0.19 /* cross-on: 475 Hz, 0.95 chips/s -- the soak's                        \
           slow crossing of two live emitters           */
 #define CROSS_ON_AFTER_S                                                      \
-  2.0                   /* cross-on: the phases meet; 1.9 chips apart         \
-                           at the event, 3.8 when the rate window opens */
+  2.0 /* cross-on: the phases meet; 1.9 chips apart                           \
+         at the event, 3.8 when the rate window opens */
+#define START_SYM                                                             \
+  100.0 /* the emitter's start is drawn over these many                       \
+           symbols: every code phase, and every place of                      \
+           a symbol against the code                    */
+#define NB_BITS                                                               \
+  40000u                /* the neighbour's payload: more symbols than a       \
+                           crossing trial and its burn-in hold           */
 #define ON_S 3.0        /* the on-time watched for false drops        */
 #define CHECK_MAX_S 0.5 /* --check: code lock must drop within this   */
+#define CHECK_FADES 4u  /* --check: 20 dB fades, from the table's seeds */
 
 enum
 {
@@ -228,15 +237,31 @@ run_trial (const uint8_t *code, int ev, double cn0_dbhz, uint32_t seed,
   if (!syn || !g || !rx || !sig || !blk || !syms)
     return 1;
 
+  /* Where the emitter is in its code and its symbol at the receiver's first
+     sample is the trial's draw. Every trial used to start both at 0, a
+     phase the search's grid hits exactly, and never measured the
+     hand-over's error (doppler#4055). */
+  uint32_t     draw = 2654435761u * seed + 1u;
+  const size_t lag  = (size_t)(dp_uni (&draw) * START_SYM * FS / SYM_RATE);
+  for (size_t left = lag; left > 0;)
+    {
+      const size_t n = left < TE ? left : TE;
+      dp_wfm_synth_steps (syn, sig, n);
+      left -= n;
+    }
+
   /* The crossing neighbour (EV_CROSS, EV_CROSS_ON): its own synth through
      the channel at its ppm, burnt in so that its code phase meets the first
      emitter's at k_c = (T_OFF_S + after) * FS. The first emitter
-     is the synth straight out (chip k/SPC at sample k); the channel's
-     output k carries its input at k(1+d) - delay (its documented
-     mapping), so the burn is delay - k_c * d, modulo a code period. The
+     is the synth `lag` samples in (chip (k + lag)/SPC at sample k); the
+     channel's output k carries its input at k(1+d) - delay (its documented
+     mapping), so the burn is delay + lag - k_c * d, modulo a code period.
+     Its payload is its own: two synths' PRBS are one sequence at two
+     shifts, and the pair would send the same data some time apart. The
      channel's output length varies by the resampler, so it is carried in
      a small FIFO and taken one block at a time. */
   dp_wfm_synth_state_t       *synb  = NULL;
+  uint8_t                    *bitsb = NULL;
   dp_doppler_channel_state_t *chb   = NULL;
   float complex              *bfifo = NULL, *bin = NULL, *btmp = NULL;
   size_t                      bfill = 0, bcap = 0;
@@ -244,7 +269,12 @@ run_trial (const uint8_t *code, int ev, double cn0_dbhz, uint32_t seed,
   const int                   crossing = ev == EV_CROSS || ev == EV_CROSS_ON;
   if (crossing)
     {
-      synb = make_emitter (code, seed + 1000u);
+      bitsb = dp_xmalloc (NB_BITS);
+      for (size_t i = 0; i < NB_BITS; i++)
+        bitsb[i] = dp_bit (&draw) > 0;
+      synb = dp_dsss_cont_emitter (code, SF, SPC, FS, 0.0,
+                                   CHIP_RATE / SYM_RATE, seed + 1000u,
+                                   WFM_DSSS_DATA_BITS, bitsb, NB_BITS);
       chb  = dp_doppler_channel_create (FS, CARRIER_HZ, xppm, 0.0);
       if (!synb || !chb)
         return 1;
@@ -254,7 +284,7 @@ run_trial (const uint8_t *code, int ev, double cn0_dbhz, uint32_t seed,
       bfifo              = dp_xmalloc ((bcap + 2 * TE) * sizeof *bfifo);
       const double k_c   = (T_OFF_S + crossing_after_s (ev)) * FS;
       const double delay = dp_doppler_channel_get_delay_samples (chb);
-      double       burn  = fmod (delay - k_c * xppm * 1e-6, (double)TE);
+      double burn = fmod (delay + (double)lag - k_c * xppm * 1e-6, (double)TE);
       if (burn < 0.0)
         burn += (double)TE;
       size_t to_burn = (size_t)(burn + 0.5);
@@ -406,6 +436,10 @@ run_trial (const uint8_t *code, int ev, double cn0_dbhz, uint32_t seed,
   out->p_both_off = watched ? (double)off_both / (double)watched : 0.0;
   out->both_max_s = (double)both_run_max * (double)TE / FS;
 
+  /* A payload is sent once: the neighbour had data to the end. */
+  if (synb)
+    DP_CHECK (!dp_wfm_synth_data_ended (synb));
+  free (bitsb);
   free (bfifo);
   free (btmp);
   free (bin);
@@ -482,6 +516,21 @@ main (int argc, char **argv)
          ceiling on the rate -- one seed here does draw two. */
       DP_CHECK_MSG (returns <= 2, "the flags all but never return on noise "
                                   "within the watches");
+      /* A fade that starts soon after the lock comes back, from every start
+         (doppler#4055): four of the table's 20 dB trials. Held at a rate
+         the code loop had not settled on, two of them did not. */
+      for (uint32_t sd = 100; sd < 100 + CHECK_FADES; sd++)
+        {
+          trial_t t;
+          DP_REQUIRE (run_trial (code, EV_FADE20, 45.0, sd, &t) == 0);
+          DP_CHECK (t.settled);
+          printf ("  fade20 trial %u: code lock %s, symbol lock %s %.1f s "
+                  "after it began\n",
+                  sd, t.code_back ? "back" : "down",
+                  t.sym_back ? "back" : "down", t.watch_s);
+          DP_CHECK_MSG (t.code_back && t.sym_back,
+                        "a 20 dB fade soon after the lock comes back");
+        }
       /* The neighbour crossing a departed receiver's phase (#1271): the
          loops coast, so the receiver neither follows it (its chip rate
          over the watch's last two seconds stays at the departed
@@ -503,24 +552,24 @@ main (int argc, char **argv)
                 t.t_code_s * 1e3, t.watch_s, crossing_after_s (EV_CROSS),
                 t.code_returns, t.sym_returns, t.rate_after,
                 crossing_ppm (EV_CROSS) * 1e-6 * CHIP_RATE);
-        /* Measured (docs/design/async-dsss-receiver-measurements.md §12.19):
-           coasting, the rate is 0.00 on every seed and the code flag blips
-           8-10 times as the neighbour passes through the held phase; without
-           the coast the receiver follows at the neighbour's 4.00 chips per
-           second and the flag flickers 230-250 times. */
-        /* The crossing's witness, read from the run: crossing_in_watch()
-           above is arithmetic on the constants, and a neighbour that never
-           reached the held phase would leave the rate at 0 and the blips
-           at 0 too, passing both checks below. Measured: 8-10 blips. */
-        DP_CHECK_MSG (t.code_returns >= 1,
-                      "the neighbour reached the held phase: the code flag "
-                      "came back at least once as it passed");
+        /* The chip rate tells a receiver that follows from one that does
+           not (docs/design/async-dsss-receiver-measurements.md §12.34):
+           under 0.60 chips per second on all of 2,757 settled trials, and
+           3.93 or more on all of 846 with the coast taken out, so a limit
+           of 1 is passed by neither: under 0.11 % and 0.36 % at 95 %
+           confidence. The code flag's returns do not: a receiver that stays
+           has up to 26 as the neighbour passes, over 20 on 9 trials, and
+           one that follows had none or one on 2. */
         DP_CHECK_MSG (fabs (t.rate_after) < 1.0,
                       "a departed receiver does not follow a neighbour "
                       "crossing its code phase");
-        DP_CHECK_MSG (t.code_returns + t.sym_returns <= 20,
-                      "its code flag blips as the neighbour passes and no "
-                      "more -- not the flicker of a receiver that follows");
+        /* The crossing's witness, read from the run: crossing_in_watch()
+           above is arithmetic on the constants, and a neighbour that never
+           reached the held phase would leave the rate at 0 too. This seed's
+           flag comes back 19 times; on 8 of the 2,757 it never does. */
+        DP_CHECK_MSG (t.code_returns >= 1,
+                      "the neighbour reached the held phase: the code flag "
+                      "came back at least once as it passed");
       }
       /* The live crossing (docs/design/async-dsss-receiver-measurements.md
          §12.19): the emitter stays on and a neighbour 475 Hz off crosses its
@@ -647,6 +696,10 @@ main (int argc, char **argv)
                   ev_name[ev], settled, n_trial, mc, xc, held_c, settled, ms,
                   xs, held_s, settled, mb, xb, back_c, settled, back_s,
                   settled);
+          /* §10's rule is sized on an emitter that comes back from a fade:
+             at 10.7 dB the code lock does, from every start (#4055). */
+          if (ci == 0 && (ev == EV_FADE10 || ev == EV_FADE20))
+            DP_CHECK (settled > 0 && back_c == settled);
           if (ev == EV_CROSS || ev == EV_CROSS_ON)
             printf ("           the neighbour crossing at +%.1f s, %.2f "
                     "chips/s relative: code lock returned %zu time(s) over "
@@ -691,5 +744,5 @@ main (int argc, char **argv)
                 settled, n_on, ON_S, pc / settled, dc, ps / settled, ds,
                 pb / settled, brun * 1e3);
     }
-  return 0;
+  DP_TEST_END ("validate_async_dsss_receiver_release");
 }

@@ -2672,12 +2672,32 @@ doppler#2551): every one forced at k = −1, 0, +1 and +2, at both carriers.
 At k = −2, 4 of 20 at 2.8 GHz end 1 or 4 ambiguity intervals off instead,
 and the ghost rule releases each; at 2.2 GHz none does
 (`final-9ce208250`'s `ghosts_forced.csv`, `df_end_hz`; `read_ghosts.py`).
-The shipped pool holds ghosts for the 20 s allocation at both carriers:
-3 to 8 of 20 per k at 2.8 GHz, and 0 to 2 of 20 per k at 2.2 GHz, 5 of 100
-in all. The record before it, `run-cen-0373a01d5`, held 0 of 100 at
-2.2 GHz. The two are not told apart at 100 draws (Wilson 95% 0.02 to 0.11
-against 0 to 0.04; Fisher's exact p 0.06), and no mechanism is measured
-for either (doppler#3263).
+
+**The pool holds such a ghost for as long as its parent is on the air.** The
+loss release frees a receiver only when its code and symbol flags are both
+down for `lost_confirm_s` without a break ([§10](#10-the-release-the-lock-flags-decide-gone)).
+On this ghost one of them is always up again sooner: it looks like a weak
+emitter to every flag but the code lock, and a weak emitter keeps its
+receiver.
+
+- **Held:** 10 s after the seed, 99 of 100 at 2.2 GHz and 93 of 100 at
+    2.8 GHz. The other 8 ended an ambiguity interval or more off their
+    parent's carrier, where the ghost rule released them; the loss release
+    freed none (the pool's
+    [validation report](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_pool/results.md),
+    section 2.1). At k = 2 and 2.8 GHz, 100 of 100 for the 20 s allocation
+    (`test_async_dsss_pool_core --seeds 1 100`).
+- **Freed when the parent ends:** in the same 100 draws both receivers were
+    free 2.03 to 2.06 s after it, with `lost_confirm_s` at 2.0 s.
+- **Only forcing produced one.** In all of these a receiver was seeded on the
+    sidelobe by hand. Left to its own search, a pool of four took a ghost by
+    itself in 0 of 120 runs, so in at most 3% (95% Wilson; the report's
+    section 2.3).
+
+The rule that would tell the two apart is
+[#3263](https://github.com/doppler-dsp/doppler/issues/3263); the change that
+made the hold this sure is the record's
+[§12.34](async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds).
 
 - **Evidence:** `run-b-34cfdce9b` (`read_b.py`), `run-pc-8df79b4cc`
     (`read_pc.py`: the prompt ratio and the phase spread both fail),
@@ -2685,12 +2705,9 @@ for either (doppler#3263).
     (`read_ghosts.py`).
 - **The closest candidate,** the centered data-copy test, catches 27 of 27
     held ghosts but releases 13 of 180 distinct emitters that decode.
-- **The pin.** `_test_shipped_pool_frees_a_dropped_ghost` asserts that
-    the loss release frees seed 2 inside the allocation, under gcc and
-    clang Release, ASan and the coverage build alike. The held case is the
-    record's rate, not a draw: 5 of 20 at k = 2, 2.8 GHz, in
-    `final-9ce208250`. Which draws are held moves with the tree and the
-    build; a count over the validator would not, and is doppler#3263's.
+- **The pin.** `_test_shipped_pool_holds_a_ghost_while_its_emitter_stays`
+    asserts both halves: the ghost is held to the end of the allocation, and
+    both receivers are free once its emitter has gone.
 
 **What the evidence is, and is not.** The limit is measured in static
 scenes: a strong emitter with a second one pinned within 5 Hz of its
@@ -2837,17 +2854,82 @@ live emitter's and can capture one crossing slowly enough (the record's
 §12.19). Held, the receiver dead-reckons from where its emitter left it,
 at the rate its code loop held, and a genuine return within about 0.6 chip
 of the replica lands on it, lights a flag, and the loops run again on it.
-That is a feature for fades; no fade duration is required of it. What it
-covers is set by the held rate's error, which is the trial's own and
-fixed through the hold. At the 415.1-B-1 point, 10 dB, that error spans
--3.0 to +1.9 chips/s over 40 trials. A held receiver rides back onto its
-replica after every 0.1 s dropout, 38 of 40 at 0.2 s, 31 of 40 at 0.5 s
-and 17 of 40 at 1 s; at 2 s the release (2.0 s, both flags down) takes 32
-of 40 first (`longdrop-6b54f4a54`, `read_ld.py`, a characterization that
-gates nothing). The spread is about one phase-word step of code rate either
-way (fs sf / 2^32 = 2.62 chips/s), the width a truncating rate conversion
-leaves the loop's integrator free to sit in (doppler#3249);
-a neighbor passing through lights the code flag for the crossing, steers
+That is a feature for fades; no fade duration is required of it.
+
+**The code loop's rate is held only once the loop has settled**
+([#4055](https://github.com/doppler-dsp/doppler/issues/4055)). Both flags are
+up within tens of milliseconds of a hand-over, while the loop is still
+pulling in the hand-over's error, up to a quarter of a chip of search grid.
+A second-order loop does that by swinging its integrator, past a chip a
+second here, and a rate held in the swing runs the replica off the code
+within the fade. So the hold point moves only once the code flag has been up,
+without a break, for the settling time below. Until then it stays where it
+was: at the seed, which has no rate of the loop's own, or at the last
+settled rate, since a return is pulled in with the same swing. The code flag
+is what says the loop runs on the signal. A loop run before the signal came,
+or on through a stretch with the symbol flag alone up, still pulls it in
+afterwards, so that time does not count and the count starts again. The carrier's
+aid is added in either case. The carrier loop's own hold point moves whenever
+both flags are up: it was within 0.5 Hz of the truth at every cut of the test
+below, and 1 Hz at 2.8 GHz is 0.0015 chips/s of aid. Early cuts after a real
+hand-over drifted 0.04 chip rms or less in the 1 s, aid included ([§12.34](async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)).
+
+The settling time is derived. A step of `d` chips leaves the integrator, `n`
+code periods on, at the rate
+
+```text
+d w / sqrt(1 - z^2) exp(-z w n) sin(w sqrt(1 - z^2) n)   chips a period
+```
+
+with `w = dp_loop_filter_wn(bn, zeta) sqrt(K)` and `z = zeta sqrt(K)`.
+`K = (r / (1 + r)) / spc` is the loop gain: the partial loop's actuator gives
+one chip over the samples a chip, and the discriminator's slope is 1 a chip,
+less the noise in its prompt power at the lock window's SNR `r`. The settling
+time is the `n` at which the envelope, the sine
+taken as 1, held for 2 s walks the code off by a quarter of a chip, from a step
+of half a chip:
+
+- half a chip is the discriminator's spacing, the largest step it can pull in;
+- a quarter is half of that reach, which leaves a return inside it;
+- 2 s is the pool's default `lost_confirm_s`, where a held receiver is released.
+
+`K` depends on the signal, from the design C/N0's value to `1 / spc` far above
+it, and the count has to hold for all of them. With `z` taken at the largest
+`K` it is
+
+```text
+n(K) = ln(c sqrt(K)) / (zeta wn K)       c sqrt(K) = the walk over the drift allowed
+```
+
+which has one maximum, at `K = e / c^2`. The receiver takes `n` there, or at
+the end of the range nearest it. At 415.1-B-1 that is the design C/N0's end: a
+stronger signal settles sooner. A long code period with a weak design is the
+other case. At 5 ms, one segment and a -6 dB design the design C/N0 alone
+gives 0, and a strong signal needs 715 periods; the receiver counts 1,256.
+Pinned by `_test_the_settling_count_covers_a_strong_signal`, which runs the
+loop filter at each gain.
+
+`dp_loop_filter_settle_time()` is not the rule: it times the same loop's phase
+error, which passes through zero just where this rate peaks.
+
+| point                              | `K`  | settling time |
+| ---------------------------------- | ---- | ------------- |
+| 415.1-B-1 at 2.2 GHz               | 0.19 | 2.0 s         |
+| 415.1-B-1 at 2.8 GHz               | 0.24 | 1.3 s         |
+| 5 Mcps, 2 samples a chip, 45 dB-Hz | 0.45 | 0.7 s         |
+
+Every 1 s dropout that began before that time came back, at 4, 10 and 20 dB
+and both carriers. Past it the rate held is the loop's own, and carries the
+loop's noise: 0.07 to 0.25 chips/s rms, which at 2.8 GHz and 4 dB loses 2 to 8
+dropouts in 60. The record's [§12.34](async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds) has
+the runs. An unaided receiver on an offset clock that fades before it has
+settled holds a rate of 0 and walks off at its clock's offset. Pinned by
+`_test_a_hold_keeps_a_settled_rate`: an early cut either way, a second dropout
+soon after a return, a settled loop, an unaided one on an offset clock, a
+signal that comes later than the settling time, and one whose code flag drops
+while its symbol flag stays up.
+
+A neighbor passing through lights the code flag for the crossing, steers
 for the blip, and is dropped on re-entry, because the hold point is marked
 with both flags up. Holding on **one** flag down fails:
 two live emitters crossing each other's code phase degrade both symbol

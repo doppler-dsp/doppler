@@ -76,6 +76,7 @@ _The receiver's own fields in its state blob, after the envelope and before the 
 |  uint64\_t | [**refine\_samples\_fed**](#variable-refine_samples_fed)  <br> |
 |  uint64\_t | [**refine\_segments**](#variable-refine_segments)  <br> |
 |  uint64\_t | [**refused\_hits**](#variable-refused_hits)  <br> |
+|  uint64\_t | [**run\_periods**](#variable-run_periods)  <br> |
 |  uint64\_t | [**samples\_in**](#variable-samples_in)  <br> |
 |  double | [**seed\_chip\_phase**](#variable-seed_chip_phase)  <br> |
 |  double | [**seed\_doppler\_hz\_est**](#variable-seed_doppler_hz_est)  <br> |
@@ -839,6 +840,23 @@ uint64_t async_dsss_receiver_extra_t::refused_hits;
 
 
 v8: the searching hits refused as seeds. 
+
+
+        
+
+<hr>
+
+
+
+### variable run\_periods 
+
+```C++
+uint64_t async_dsss_receiver_extra_t::run_periods;
+```
+
+
+
+v31: code periods in a row with the code flag up. 
 
 
         

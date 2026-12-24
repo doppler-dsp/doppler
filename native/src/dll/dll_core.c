@@ -117,6 +117,25 @@ seed (dp_dll_state_t *s)
   s->out_level          = 0.0;
   s->out_level_n        = 0;
   s->win_p              = 0.0f;
+  /* A hold is the old signal's: the loop runs again, with no point to hold
+     at, and the error a holder has not taken goes with it. */
+  s->coast    = 0;
+  s->held_inc = 0;
+  memset (&s->held_lf, 0, sizeof s->held_lf);
+  s->err_sum = 0.0;
+  s->err_n   = 0;
+  /* The period in progress and the one before it. have_prev_epoch keeps the
+     loop from reading them, but they are in the blob. */
+  if (s->chunk_p)
+    {
+      const size_t nb = s->segments * sizeof (*s->chunk_p);
+      memset (s->chunk_p, 0, nb);
+      memset (s->chunk_e, 0, nb);
+      memset (s->chunk_l, 0, nb);
+      memset (s->last_backward_p, 0, nb);
+      memset (s->last_e, 0, nb);
+      memset (s->last_l, 0, nb);
+    }
   s->rng = 0x2545F491u ^ (uint32_t)s->sf; /* deterministic seed */
   draw_offset (s);
   /* Clear the lock detector's running state; keep its config (threshold/

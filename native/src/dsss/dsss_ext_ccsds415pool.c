@@ -45,10 +45,9 @@ Ccsds415PoolObj_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 static int
 Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
 {
-  static char *kwlist[] = {
-    "code",   "n_receivers", "carrier_freq_hz", "lost_confirm_s", "threads",
-    "refine", NULL
-  };
+  static char *kwlist[]
+      = { "code",    "n_receivers", "carrier_freq_hz", "lost_confirm_s",
+          "threads", "refine",      "sample_rate",     NULL };
   PyObject          *code_obj        = NULL;
   PyObject          *n_receivers_obj = NULL;
   unsigned long long n_receivers_raw = 3;
@@ -56,10 +55,12 @@ Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
   double             lost_confirm_s  = 2.0;
   int                threads         = 0;
   int                refine_raw      = true;
+  double             sample_rate     = DP_CCSDS_415_FS;
 
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|Oddip", kwlist, &code_obj,
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|Oddipd", kwlist, &code_obj,
                                     &n_receivers_obj, &carrier_freq_hz,
-                                    &lost_confirm_s, &threads, &refine_raw))
+                                    &lost_confirm_s, &threads, &refine_raw,
+                                    &sample_rate))
     return -1;
   if (n_receivers_obj != NULL)
     {
@@ -92,7 +93,7 @@ Ccsds415PoolObj_init (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
   size_t code_len = (size_t)PyArray_SIZE (code_arr);
   self->handle    = dp_async_dsss_pool_create_ccsds415 (
       (const uint8_t *)PyArray_DATA (code_arr), code_len, n_receivers,
-      carrier_freq_hz, lost_confirm_s, threads, refine, &_why);
+      carrier_freq_hz, lost_confirm_s, threads, refine, sample_rate, &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
@@ -1183,6 +1184,10 @@ static PyTypeObject Ccsds415PoolObjType = {
     "    Worker threads; 0 is the pool's own choice.\n"
     "refine : bool, default True\n"
     "    The refine stage on (true) or off.\n"
+    "sample_rate : float, default DP_CCSDS_415_FS\n"
+    "    The rate of the samples push() is fed, complex samples a second. "
+    "The\n"
+    "    error rate is measured at 11 MSa/s only.\n"
     "\n"
     "Raises\n"
     "------\n"

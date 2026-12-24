@@ -644,7 +644,7 @@ public:
     // rate, the converter's ratio from two samples a chip, and the Doppler
     // ramp in ppm of the carrier. The ramp crosses zero at mid-run.
     const double start_hz = -DP_CCSDS_415_R_ENV_HZ_S * seconds / 2.0;
-    const dp_ccsds_415_scene_t s = dp_ccsds_415_scene (fc, 2.0, start_hz);
+    const dp_ccsds_415_scene_t s = dp_ccsds_415_scene (fc, 2.0, start_hz, DP_CCSDS_415_FS);
     const double fs2 = 2.0 * s.chip_rate;
     // The emitter: a continuous DSSS source at two samples a chip, clean
     // (the noise is added after the channel). Its own PN arguments are
@@ -756,7 +756,8 @@ Run::Run (const Options &o, double fc) : o_ (o), fc_ (fc)
   // The receiver the library builds at the point, for Es/N0 4 dB.
   const char *why = nullptr;
   rx_.reset (dp_async_dsss_receiver_create_ccsds415 (
-      code_.data (), code_.size (), fc, 0.0, true, &why));
+      code_.data (), code_.size (), fc, 0.0, true, DP_CCSDS_415_FS,
+      &why));
   check (rx_ != nullptr, std::string ("the receiver: ") + (why ? why : "?"));
 
   // Telemetry: every probe the receiver has, under "rx.", and one of this

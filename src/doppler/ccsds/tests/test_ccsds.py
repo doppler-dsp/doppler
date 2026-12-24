@@ -56,6 +56,9 @@ def test_ccsds415_scene_is_the_points_arithmetic() -> None:
         assert s.start_ppm == start_hz / fc * 1e6
         assert s.rate_ppm_s == r_env / fc * 1e6
         assert tuple(s) == (s.chip_rate, s.ratio, s.start_ppm, s.rate_ppm_s)
+        # The capture rate moves the ratio and nothing else.
+        t = c.ccsds415_scene(fc, spc, start_hz, sample_rate=10e6)
+        assert tuple(t) == (s.chip_rate, 10e6 / (spc * chip), *tuple(s)[2:])
 
 
 def test_asm_bits_is_the_marker() -> None:

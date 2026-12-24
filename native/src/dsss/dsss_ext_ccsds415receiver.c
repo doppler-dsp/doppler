@@ -47,16 +47,17 @@ static int
 Ccsds415ReceiverObj_init (Ccsds415ReceiverObject *self, PyObject *args,
                           PyObject *kwds)
 {
-  static char *kwlist[]
-      = { "code", "carrier_freq_hz", "lost_confirm_s", "refine", NULL };
-  PyObject *code_obj        = NULL;
-  double    carrier_freq_hz = DP_CCSDS_415_FC_LO;
-  double    lost_confirm_s  = 0.0;
-  int       refine_raw      = true;
+  static char *kwlist[] = { "code",   "carrier_freq_hz", "lost_confirm_s",
+                            "refine", "sample_rate",     NULL };
+  PyObject    *code_obj = NULL;
+  double       carrier_freq_hz = DP_CCSDS_415_FC_LO;
+  double       lost_confirm_s  = 0.0;
+  int          refine_raw      = true;
+  double       sample_rate     = DP_CCSDS_415_FS;
 
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|ddp", kwlist, &code_obj,
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|ddpd", kwlist, &code_obj,
                                     &carrier_freq_hz, &lost_confirm_s,
-                                    &refine_raw))
+                                    &refine_raw, &sample_rate))
     return -1;
   bool           refine = (int)refine_raw;
   const char    *_why   = NULL;
@@ -69,7 +70,7 @@ Ccsds415ReceiverObj_init (Ccsds415ReceiverObject *self, PyObject *args,
   size_t code_len = (size_t)PyArray_SIZE (code_arr);
   self->handle    = dp_async_dsss_receiver_create_ccsds415 (
       (const uint8_t *)PyArray_DATA (code_arr), code_len, carrier_freq_hz,
-      lost_confirm_s, refine, &_why);
+      lost_confirm_s, refine, sample_rate, &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
@@ -2713,10 +2714,8 @@ static PyTypeObject Ccsds415ReceiverObjType = {
   .tp_flags   = Py_TPFLAGS_DEFAULT,
   .tp_doc
   = "The async DSSS receiver at the CCSDS 415.1-B-1 specification point:\n"
-    "3,000 symbols a second, 11 MSa/s, a +/-1,500 Hz search, Doppler rate "
-    "R_env,\n"
-    "the code-only opening of a frame as the gap, and the chip rate the "
-    "carrier\n"
+    "3,000 symbols a second, a +/-1,500 Hz search, Doppler rate R_env, the\n"
+    "code-only opening of a frame as the gap, and the chip rate the carrier\n"
     "sets. The carrier lock is designed at the Es/N0 4 dB floor whatever "
     "level\n"
     "the signal arrives at, since a receiver is built once, for its weakest\n"
@@ -2726,10 +2725,11 @@ static PyTypeObject Ccsds415ReceiverObjType = {
     "bound\n"
     "Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2 and 2.8 GHz and Es/N0 "
     "4,\n"
-    "5, 6 and 7 dB, with the carrier moving at R_env. How often and how soon "
-    "it\n"
-    "locks, and how often it slips, are no part of that figure. Every method "
-    "is\n"
+    "5, 6 and 7 dB, with the carrier moving at R_env, in an 11 MSa/s capture; "
+    "at\n"
+    "another rate it is not measured. How often and how soon it locks, and "
+    "how\n"
+    "often it slips, are no part of that figure. Every method is\n"
     "AsyncDsssReceiver's, and the numbers are doppler/ccsds/ccsds_415.h's.\n"
     "\n"
     "Parameters\n"
@@ -2739,12 +2739,18 @@ static PyTypeObject Ccsds415ReceiverObjType = {
     "carrier_freq_hz : float, default DP_CCSDS_415_FC_LO\n"
     "    The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point. It sets the "
     "chip\n"
-    "    rate (F_fwd x 31 / 21216). Built from about 2.1004 to 7.528 GHz\n"
-    "    (DP_CCSDS_415_RX_FC_MIN, _MAX).\n"
+    "    rate (F_fwd x 31 / 21216). Built from about 2.1004 GHz\n"
+    "    (DP_CCSDS_415_RX_FC_MIN) to where the chip rate reaches "
+    "sample_rate,\n"
+    "    about 7.528 GHz at 11 MSa/s.\n"
     "lost_confirm_s : float, default 0.0\n"
     "    Both flags down for longer than this enters lost; 0 never does.\n"
     "refine : bool, default True\n"
     "    The refine stage on (true) or off.\n"
+    "sample_rate : float, default DP_CCSDS_415_FS\n"
+    "    The rate of the samples steps() is fed, complex samples a second. "
+    "The\n"
+    "    error rate is measured at 11 MSa/s only.\n"
     "\n"
     "Raises\n"
     "------\n"

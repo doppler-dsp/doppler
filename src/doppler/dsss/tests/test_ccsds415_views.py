@@ -36,12 +36,12 @@ def code() -> np.ndarray:
     return np.asarray(Gold().generate(1023), np.uint8)
 
 
-def _point(fc: float, refine: bool) -> dict:
+def _point(fc: float, refine: bool, fs: float = FS) -> dict:
     """The full constructor's keywords at the point, the rest defaulted."""
     return {
         "chip_rate": ccsds415_chip_rate(fc),
         "symbol_rate": SYM,
-        "sample_rate": FS,
+        "sample_rate": fs,
         "cn0_dbhz": ccsds415_cn0(FLOOR),
         "doppler_uncertainty": SPAN,
         "carrier_freq_hz": fc,
@@ -93,28 +93,56 @@ def test_a_code_that_is_not_1023_chips_is_refused(code, cls):
         cls(code[:511])
 
 
-#: The carrier window's edges as ccsds_415.h derives them: a symbol is one
-#: code period at the low edge, the chip rate is the capture rate at the high.
+@pytest.mark.parametrize("fs", [10e6, 12e6])
+@pytest.mark.parametrize("fc", CARRIERS)
+def test_the_views_take_the_captures_rate(code, fc, fs):
+    """At 10 and 12 MSa/s each view is the full class at that rate, and not
+    the one the default builds. Rejects a view that drops the argument."""
+    v = Ccsds415Receiver(
+        code, carrier_freq_hz=fc, lost_confirm_s=0.4, sample_rate=fs
+    )
+    full = AsyncDsssReceiver(code, **_point(fc, True, fs))
+    full.configure_reference(window_len=CODE_ONLY)
+    assert v.get_state() == full.get_state()
+    kw = {"n_receivers": 2, "threads": 1}
+    pool = Ccsds415Pool(
+        code, carrier_freq_hz=fc, lost_confirm_s=0.4, sample_rate=fs, **kw
+    )
+    assert (
+        pool.get_state()
+        == AsyncDsssPool(code, **kw, **_point(fc, True, fs)).get_state()
+    )
+    default = Ccsds415Receiver(code, carrier_freq_hz=fc, lost_confirm_s=0.4)
+    assert v.get_state() != default.get_state()
+
+
+#: The carrier window's low edge as ccsds_415.h derives it: a symbol is one
+#: code period there. At the high edge the chip rate is the capture rate.
 FC_MIN = 1023.0 * SYM * 21216.0 / 31.0
-FC_MAX = FS * 21216.0 / 31.0
 
 
+@pytest.mark.parametrize("fs", [10e6, FS, 12e6])
 @pytest.mark.parametrize("cls", [Ccsds415Receiver, Ccsds415Pool])
-def test_the_carrier_window_refuses_with_its_cause(code, cls):
+def test_the_carrier_window_refuses_with_its_cause(code, cls, fs):
     """Each edge from both sides: just inside builds, just outside raises
     the sentence naming why. Rejects a refusal that names the wrong cause
     (the old "above 5.5 MHz") or a window shifted off the receiver's."""
     kw = {"n_receivers": 1, "threads": 1} if cls is Ccsds415Pool else {}
+    kw["sample_rate"] = fs
+    fc_max = fs * 21216.0 / 31.0
     cls(code, carrier_freq_hz=FC_MIN * (1 + 1e-9), **kw)
-    cls(code, carrier_freq_hz=FC_MAX * (1 - 1e-9), **kw)
+    cls(code, carrier_freq_hz=fc_max * (1 - 1e-9), **kw)
     with pytest.raises(ValueError, match="a symbol is shorter than a code"):
         cls(code, carrier_freq_hz=FC_MIN * (1 - 1e-9), **kw)
-    with pytest.raises(ValueError, match="passes the 11 MSa/s sample rate"):
-        cls(code, carrier_freq_hz=FC_MAX * (1 + 1e-9), **kw)
+    with pytest.raises(ValueError, match="its chip rate passes sample_rate"):
+        cls(code, carrier_freq_hz=fc_max * (1 + 1e-9), **kw)
     with pytest.raises(ValueError, match="carrier_freq_hz must be finite"):
         cls(code, carrier_freq_hz=float("nan"), **kw)
     with pytest.raises(ValueError, match="lost_confirm_s must be >= 0"):
         cls(code, lost_confirm_s=-1.0, **kw)
+    for bad in (0.0, -fs, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="sample_rate must be finite"):
+            cls(code, **{**kw, "sample_rate": bad})
 
 
 def test_the_pool_refuses_more_receivers_than_peaks(code):

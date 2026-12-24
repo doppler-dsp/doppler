@@ -16,7 +16,7 @@ class Ccsds415Scene(tuple[float, float, float, float]):
     chip_rate : float
         Chips a second, dp_ccsds_415_chip_rate().
     ratio : float
-        The rate converter's ratio from an emitter at `spc` samples a chip to the capture: DP_CCSDS_415_FS / (spc x chip_rate).
+        The rate converter's ratio from an emitter at `spc` samples a chip to the capture: sample_rate / (spc x chip_rate).
     start_ppm : float
         The Doppler at the first sample in ppm of the carrier, the unit dp_doppler_channel_create() takes: start_hz / fc x 1e6.
     rate_ppm_s : float
@@ -30,7 +30,7 @@ class Ccsds415Scene(tuple[float, float, float, float]):
     @property
     def ratio(self) -> float:
         """The rate converter's ratio from an emitter at `spc` samples a chip
-        to the capture: DP_CCSDS_415_FS / (spc x chip_rate).
+        to the capture: sample_rate / (spc x chip_rate).
         """
 
     @property
@@ -118,13 +118,18 @@ def ccsds415_chip_rate(fc: float) -> float:
 
     """
 
-def ccsds415_scene(fc: float, spc: float, start_hz: float) -> Ccsds415Scene:
+def ccsds415_scene(
+    fc: float,
+    spc: float,
+    start_hz: float,
+    sample_rate: float = 11e6,
+) -> Ccsds415Scene:
     r"""The numbers a scene at the CCSDS 415.1-B-1 point is built from, at
     carrier `fc` (Hz), for an emitter at `spc` samples a chip whose Doppler
-    starts at `start_hz`: the chip rate, the rate converter's ratio to the 11
-    MSa/s capture, and the Doppler's start and rate in ppm of the carrier (the
-    unit `DopplerChannel` takes). Computed in C with fast math off, so this and
-    `dp_ccsds_415_scene()` give the same bits.
+    starts at `start_hz`: the chip rate, the rate converter's ratio to a
+    capture at `sample_rate` samples a second, and the Doppler's start and rate
+    in ppm of the carrier (the unit `DopplerChannel` takes). Computed in C with
+    fast math off, so this and `dp_ccsds_415_scene()` give the same bits.
 
     >>> from doppler.ccsds import ccsds415_scene
     >>> s = ccsds415_scene(2.2e9, 2.0, -13.75)
@@ -141,6 +146,8 @@ def ccsds415_scene(fc: float, spc: float, start_hz: float) -> Ccsds415Scene:
         The emitter's samples a chip, > 0.
     start_hz : float
         The Doppler at the scene's first sample, Hz.
+    sample_rate : float, default 11e6
+        The capture rate, samples/s, > 0.
 
     Returns
     -------
@@ -149,7 +156,7 @@ def ccsds415_scene(fc: float, spc: float, start_hz: float) -> Ccsds415Scene:
 
     Examples
     --------
-    dp_ccsds_415_scene_t s = dp_ccsds415_scene (2.2e9, 2.0, -13.75);
+    dp_ccsds_415_scene_t s = dp_ccsds415_scene (2.2e9, 2.0, -13.75, 11e6);
     printf ("%.17g\n", s.ratio);   // 1.7109677419354838
 
     """

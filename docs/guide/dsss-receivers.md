@@ -454,21 +454,24 @@ assert steps == {0.15: True, 0.2: False, 0.25: True}
 ### At the CCSDS 415.1-B-1 point: `Ccsds415Receiver` and `Ccsds415Pool`
 
 The receiver and the pool at the specification point the receiver is
-designed for take only the mission's code (1,023 chips) and the carrier.
+designed for take only the mission's code (1,023 chips), the carrier, and
+your capture's `sample_rate` when it is not 11 MSa/s.
 Every other number is the point's, stated once in
-`doppler/ccsds/ccsds_415.h`: 3,000 symbols a second, 11 MSa/s, a
+`doppler/ccsds/ccsds_415.h`: 3,000 symbols a second, a
 +/-1,500 Hz search, a Doppler rate of R_env (11 Hz/s), the code-only
 opening of each frame as the search's gap, and a carrier lock designed at
 the Es/N0 4 dB floor. The chip rate follows the carrier,
-`doppler.ccsds.ccsds415_chip_rate()`. A code of any other length is refused.
+`doppler.ccsds.ccsds415_chip_rate()`. A code of any other length is refused,
+and so is a carrier whose chip rate passes `sample_rate`.
 
 **What to expect of the bits.** From when every lock flag is up and the
 polarity is declared (this receiver is built with
 [its reference on](#inverted-bits-resolving-the-half-turn-with-configure_reference)),
 and until a slip, the bit error rate is within 1 dB of
 the BPSK bound: at 99% confidence at each of Es/N0 4, 5, 6 and 7 dB, at 2.2
-and 2.8 GHz, with the carrier moving at R_env. So at the 4 dB floor expect no more errors than ideal
-BPSK makes at 3 dB. That says nothing about how soon the receiver locks. The
+and 2.8 GHz, with the carrier moving at R_env, in an 11 MSa/s capture. At
+another rate it is not measured. So at the 4 dB floor, in an 11 MSa/s
+capture, expect no more errors than ideal BPSK makes at 3 dB. That says nothing about how soon the receiver locks. The
 measurement is in its
 [validation report](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md).
 
@@ -480,6 +483,10 @@ from doppler.wfm import Gold
 code = np.asarray(Gold().generate(1023), np.uint8)
 rx = Ccsds415Receiver(code, carrier_freq_hz=2.8e9)
 pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9)
+
+# A capture at another rate says so. The error rate above is measured at
+# 11 MSa/s only.
+rx_10 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=10e6)
 ```
 
 Each is the full class with the point's numbers, byte for byte:

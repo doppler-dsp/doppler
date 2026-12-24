@@ -225,7 +225,7 @@ _bind_ccsds415_chip_rate (PyObject *self, PyObject *args, PyObject *kwds)
 static PyStructSequence_Field _jm_fnrec_ccsds415_scene_fields[] = {
   { "chip_rate", "Chips a second, dp_ccsds_415_chip_rate()." },
   { "ratio", "The rate converter's ratio from an emitter at `spc` samples a "
-             "chip to the capture: DP_CCSDS_415_FS / (spc x chip_rate)." },
+             "chip to the capture: sample_rate / (spc x chip_rate)." },
   { "start_ppm",
     "The Doppler at the first sample in ppm of the carrier, the unit "
     "dp_doppler_channel_create() takes: start_hz / fc x 1e6." },
@@ -245,12 +245,13 @@ static PyObject *
 _bind_ccsds415_scene (PyObject *self, PyObject *args, PyObject *kwds)
 {
   (void)self;
-  static char *_kwlist[] = { "fc", "spc", "start_hz", NULL };
-  double       fc        = 0.0;
-  double       spc       = 0.0;
-  double       start_hz  = 0.0;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "ddd", _kwlist, &fc, &spc,
-                                    &start_hz))
+  static char *_kwlist[]   = { "fc", "spc", "start_hz", "sample_rate", NULL };
+  double       fc          = 0.0;
+  double       spc         = 0.0;
+  double       start_hz    = 0.0;
+  double       sample_rate = 11e6;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "ddd|d", _kwlist, &fc, &spc,
+                                    &start_hz, &sample_rate))
     return NULL;
   if (!_jm_fnrec_ccsds415_scene_type)
     {
@@ -261,7 +262,7 @@ _bind_ccsds415_scene (PyObject *self, PyObject *args, PyObject *kwds)
           return NULL;
         }
     }
-  dp_ccsds_415_scene_t _r = dp_ccsds415_scene (fc, spc, start_hz);
+  dp_ccsds_415_scene_t _r = dp_ccsds415_scene (fc, spc, start_hz, sample_rate);
   PyObject *_o = PyStructSequence_New (_jm_fnrec_ccsds415_scene_type);
   if (!_o)
     return NULL;
@@ -361,10 +362,11 @@ static PyMethodDef ccsds_module_methods[] = {
     METH_VARARGS | METH_KEYWORDS,
     "The numbers a scene at the CCSDS 415.1-B-1 point is built from, at "
     "carrier `fc` (Hz), for an emitter at `spc` samples a chip whose Doppler "
-    "starts at `start_hz`: the chip rate, the rate converter's ratio to the "
-    "11 MSa/s capture, and the Doppler's start and rate in ppm of the carrier "
-    "(the unit `DopplerChannel` takes). Computed in C with fast math off, so "
-    "this and `dp_ccsds_415_scene()` give the same bits.\n"
+    "starts at `start_hz`: the chip rate, the rate converter's ratio to a "
+    "capture at `sample_rate` samples a second, and the Doppler's start and "
+    "rate in ppm of the carrier (the unit `DopplerChannel` takes). Computed "
+    "in C with fast math off, so this and `dp_ccsds_415_scene()` give the "
+    "same bits.\n"
     "\n"
     ">>> from doppler.ccsds import ccsds415_scene\n"
     ">>> s = ccsds415_scene(2.2e9, 2.0, -13.75)\n"
@@ -381,6 +383,8 @@ static PyMethodDef ccsds_module_methods[] = {
     "    The emitter's samples a chip, > 0.\n"
     "start_hz : float\n"
     "    The Doppler at the scene's first sample, Hz.\n"
+    "sample_rate : float, default 11e6\n"
+    "    The capture rate, samples/s, > 0.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -389,7 +393,7 @@ static PyMethodDef ccsds_module_methods[] = {
     "\n"
     "Examples\n"
     "--------\n"
-    "dp_ccsds_415_scene_t s = dp_ccsds415_scene (2.2e9, 2.0, -13.75);\n"
+    "dp_ccsds_415_scene_t s = dp_ccsds415_scene (2.2e9, 2.0, -13.75, 11e6);\n"
     "printf (\"%.17g\\n\", s.ratio);   // 1.7109677419354838\n" },
   { "ccsds415_cn0", (PyCFunction)(void *)_bind_ccsds415_cn0,
     METH_VARARGS | METH_KEYWORDS,

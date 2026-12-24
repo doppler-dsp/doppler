@@ -48,7 +48,7 @@ not invented.
 | acquisition                             | short-code PN lock with probability at least 90% within 20 s of arrival, the signal within ±1,500 Hz of best lock                                               | 415.1-B-1 §7.4.1                                                                           |
 | sensitivity floor                       | Es/N0 = 4 dB: C/N0 38.8 dB-Hz; the BPSK bound there is a symbol error rate of 1.25%                                                                             | owner, the same decision                                                                   |
 | the receiver's design C/N0 (`cn0_dbhz`) | the floor's, 38.77 dB-Hz, at every level: a receiver is built once, for its weakest signal                                                                      | owner, 2026-11-21                                                                          |
-| capture                                 | complex samples at 11 MSa/s                                                                                                                                     | owner                                                                                      |
+| capture                                 | the caller's rate, complex; 11 MSa/s by default, where every figure here is measured                                                                            | owner                                                                                      |
 | data                                    | the stimulus of §1.4: one CCSDS TC transfer frame a period, 8 to 1,024 octets, with its error control field; no SDLS                                            | owner; 232.0-B-4 §4.1, each field's section in §1.4                                        |
 | coding                                  | none in this certification; the link will be coded later                                                                                                        | owner                                                                                      |
 | between frames                          | all-zero data: code alone, no symbol transitions                                                                                                                | owner; 415.1-B-1 §6.1                                                                      |
@@ -127,7 +127,8 @@ present is open (§1.7).
 
 ### 1.2 The sample rate is derived, not chosen
 
-The caller states its capture's `sample_rate` (11 MSa/s here); neither the
+The caller states its capture's `sample_rate` (11 MSa/s here, and the default of
+`Ccsds415Receiver`, `Ccsds415Pool` and `dp_ccsds_415_rx()`); neither the
 receiver nor the pool takes a samples-per-chip. The **search** derives $N$,
 the samples in one code period, as the smallest power of two of at least
 two samples a chip: 2,048 for a 1,023-chip code, a rate of

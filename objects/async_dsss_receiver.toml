@@ -581,7 +581,8 @@ create_why = true
 create_error_message = "Ccsds415Receiver: refused (dp_ccsds_415_rx names the cause)"
 init_params = [
   { name = "code", type = "uint8_t[]", doc = "The mission's spreading code, one chip a byte (0/1): 1,023 chips." },
-  { name = "carrier_freq_hz", type = "double", default_raw = "DP_CCSDS_415_FC_LO", doc = "The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point. It sets the chip rate (F_fwd x 31 / 21216). Built from about 2.1004 to 7.528 GHz (DP_CCSDS_415_RX_FC_MIN, _MAX)." },
+  { name = "carrier_freq_hz", type = "double", default_raw = "DP_CCSDS_415_FC_LO", doc = "The carrier, F_fwd, Hz: 2.2e9 to 2.8e9 at the point. It sets the chip rate (F_fwd x 31 / 21216). Built from about 2.1004 GHz (DP_CCSDS_415_RX_FC_MIN) to where the chip rate reaches sample_rate, about 7.528 GHz at 11 MSa/s." },
   { name = "lost_confirm_s", type = "double", default = "0.0", doc = "Both flags down for longer than this enters lost; 0 never does." },
   { name = "refine", type = "bool", default = "true", doc = "The refine stage on (true) or off." },
+  { name = "sample_rate", type = "double", default_raw = "DP_CCSDS_415_FS", doc = "The rate of the samples steps() is fed, complex samples a second. The error rate is measured at 11 MSa/s only." },
 ]

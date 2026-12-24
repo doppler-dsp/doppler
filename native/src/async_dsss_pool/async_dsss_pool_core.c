@@ -146,11 +146,12 @@ dp_async_dsss_pool_state_t *
 dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
                                     size_t n_receivers, double carrier_freq_hz,
                                     double lost_confirm_s, int threads,
-                                    bool refine, const char **why)
+                                    bool refine, double sample_rate,
+                                    const char **why)
 {
   dp_ccsds_415_rx_t a;
   if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, lost_confirm_s, refine,
-                       why)
+                       sample_rate, why)
       != 0)
     return NULL;
   if (n_receivers < 1 || n_receivers > ASYNC_DSSS_POOL_MAX_RECEIVERS)

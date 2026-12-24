@@ -8321,24 +8321,24 @@ _test_no_refine_hands_over_the_search_doppler (void)
 /* The view refuses with the sentence @p cause begins, NULL otherwise. */
 static int
 _refused_for (const uint8_t *code, size_t code_len, double fc, double lost,
-              const char *cause)
+              double fs, const char *cause)
 {
   const char                     *why = NULL;
   dp_async_dsss_receiver_state_t *v = dp_async_dsss_receiver_create_ccsds415 (
-      code, code_len, fc, lost, true, &why);
+      code, code_len, fc, lost, true, fs, &why);
   const int ok
       = v == NULL && why != NULL && strncmp (why, cause, strlen (cause)) == 0;
   if (!ok)
-    printf ("  fc %.17g: %s\n", fc, why ? why : "(built)");
+    printf ("  fc %.17g fs %g: %s\n", fc, fs, why ? why : "(built)");
   dp_async_dsss_receiver_destroy (v);
   return ok;
 }
 
 static int
-_builds (const uint8_t *code, double fc)
+_builds (const uint8_t *code, double fc, double fs)
 {
   dp_async_dsss_receiver_state_t *v = dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, fc, 0.0, true, NULL);
+      code, DP_CCSDS_415_SF, fc, 0.0, true, fs, NULL);
   dp_async_dsss_receiver_destroy (v);
   return v != NULL;
 }
@@ -8350,36 +8350,52 @@ _test_the_ccsds415_view_is_the_point (void)
   dp_dsss_gold_1023 (code);
   DP_CHECK (DP_CCSDS_415_R_ENV_HZ_S == dp_s415_r_env ());
   static const double fcs[] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
-  for (size_t f = 0; f < 2; f++)
-    for (int refine = 0; refine < 2; refine++)
-      {
-        dp_ccsds_415_rx_t a;
-        DP_REQUIRE (
-            dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], 0.4, refine, NULL)
-            == 0);
-        dp_s415_table_is_expected (&a, fcs[f], 0.4, refine);
-        dp_async_dsss_receiver_state_t *v
-            = dp_async_dsss_receiver_create_ccsds415 (
-                code, DP_CCSDS_415_SF, fcs[f], 0.4, refine, NULL);
-        DP_REQUIRE (v);
-        dp_s415_rx_is_the_table (v, &a);
-        dp_async_dsss_receiver_destroy (v);
-      }
+  DP_CHECK (DP_CCSDS_415_FS == 11e6);
+  for (size_t k = 0; k < 12; k++)
+    {
+      const size_t      f      = k % 2;
+      const bool        refine = k / 2 % 2;
+      const double      fs     = 1e6 * (double)(10 + k / 4); /* 10, 11, 12 */
+      dp_ccsds_415_rx_t a;
+      DP_REQUIRE (
+          dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], 0.4, refine, fs, NULL)
+          == 0);
+      dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs);
+      dp_async_dsss_receiver_state_t *v
+          = dp_async_dsss_receiver_create_ccsds415 (
+              code, DP_CCSDS_415_SF, fcs[f], 0.4, refine, fs, NULL);
+      DP_REQUIRE (v);
+      dp_s415_rx_is_the_table (v, &a);
+      dp_async_dsss_receiver_destroy (v);
+    }
   /* The carrier window, each edge from both sides: inside builds, outside
-     is refused with its own cause. */
-  const double lo = DP_CCSDS_415_RX_FC_MIN, hi = DP_CCSDS_415_RX_FC_MAX;
-  DP_CHECK (_builds (code, lo * (1.0 + 1e-9)));
-  DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, lo * (1.0 - 1e-9), 0.0,
-                          "carrier_freq_hz is below DP_CCSDS_415_RX_FC_MIN"));
-  DP_CHECK (_builds (code, hi * (1.0 - 1e-9)));
-  DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, hi * (1.0 + 1e-9), 0.0,
-                          "carrier_freq_hz is above DP_CCSDS_415_RX_FC_MAX"));
-  DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, NAN, 0.0,
+     is refused with its own cause. The upper edge is the rate's: at 10 and
+     at 12 MSa/s it is not the 11 MSa/s one, so an edge left at the default
+     rate is red on one side at each. */
+  const double lo = DP_CCSDS_415_RX_FC_MIN;
+  for (double fs = 10e6; fs < 12.5e6; fs += 1e6)
+    {
+      const double hi = DP_CCSDS_415_RX_FC_MAX (fs);
+      DP_CHECK (_builds (code, lo * (1.0 + 1e-9), fs));
+      DP_CHECK (
+          _refused_for (code, DP_CCSDS_415_SF, lo * (1.0 - 1e-9), 0.0, fs,
+                        "carrier_freq_hz is below DP_CCSDS_415_RX_FC_MIN"));
+      DP_CHECK (_builds (code, hi * (1.0 - 1e-9), fs));
+      DP_CHECK (
+          _refused_for (code, DP_CCSDS_415_SF, hi * (1.0 + 1e-9), 0.0, fs,
+                        "carrier_freq_hz is above DP_CCSDS_415_RX_FC_MAX"));
+    }
+  const double fs = DP_CCSDS_415_FS;
+  DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, NAN, 0.0, fs,
                           "carrier_freq_hz must be finite"));
-  DP_CHECK (_refused_for (code, 511, DP_CCSDS_415_FC_LO, 0.0,
+  DP_CHECK (_refused_for (code, 511, DP_CCSDS_415_FC_LO, 0.0, fs,
                           "the code must be 1,023 chips"));
-  DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, -1.0,
+  DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, -1.0, fs,
                           "lost_confirm_s must be >= 0"));
+  static const double bad_fs[] = { NAN, INFINITY, 0.0, -11e6 };
+  for (size_t k = 0; k < sizeof bad_fs / sizeof bad_fs[0]; k++)
+    DP_CHECK (_refused_for (code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.0,
+                            bad_fs[k], "sample_rate must be finite and > 0"));
   return 0;
 }
 

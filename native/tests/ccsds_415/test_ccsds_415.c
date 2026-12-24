@@ -54,8 +54,9 @@ test_the_scene_is_its_ieee_values (void)
   };
   for (size_t i = 0; i < 2; i++)
     {
-      const dp_ccsds_415_scene_t s = dp_ccsds_415_scene (fcs[i], 2.0, -13.75);
-      const double               got[4]
+      const dp_ccsds_415_scene_t s
+          = dp_ccsds_415_scene (fcs[i], 2.0, -13.75, DP_CCSDS_415_FS);
+      const double got[4]
           = { s.chip_rate, s.ratio, s.start_ppm, s.rate_ppm_s };
       static const char *const name[4]
           = { "chip_rate", "ratio", "start_ppm", "rate_ppm_s" };
@@ -66,6 +67,13 @@ test_the_scene_is_its_ieee_values (void)
                          lit[i][k]);
           DP_CHECK (same_bits (got[k], lit[i][k]));
         }
+      /* The ratio alone follows the capture rate. */
+      const dp_ccsds_415_scene_t t
+          = dp_ccsds_415_scene (fcs[i], 2.0, -13.75, 10e6);
+      DP_CHECK (same_bits (t.ratio, 10e6 / (2.0 * lit[i][0])));
+      DP_CHECK (same_bits (t.chip_rate, s.chip_rate)
+                && same_bits (t.start_ppm, s.start_ppm)
+                && same_bits (t.rate_ppm_s, s.rate_ppm_s));
     }
   return 0;
 }

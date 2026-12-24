@@ -30,7 +30,12 @@ class TestCcsdsFunctions(unittest.TestCase):
 
     def test_ccsds415_scene_contract(self):
         try:
-            result = module.ccsds415_scene(fc=1.0, spc=1.0, start_hz=1.0)
+            result = module.ccsds415_scene(
+                fc=1.0,
+                spc=1.0,
+                start_hz=1.0,
+                sample_rate=1.0,
+            )
         except (ValueError, RuntimeError, OverflowError) as e:
             self.skipTest(f"the kernel refused the synthetic arguments: {e}")
         else:

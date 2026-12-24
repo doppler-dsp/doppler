@@ -423,10 +423,10 @@ check_truth_symbol (const uint8_t *code)
    (doppler#3499), on the objects themselves. The renders above are too short
    to show either.
 
-   The converter: at 11 MHz, both carriers and 1 to 8 samples a chip, the
-   built plan is one Resampler. Its stored step is the exact one cut to 32
-   bits, worked out in integers: 11 MHz over spc chip rates is
-   2652 / (775 spc) at 2.2 GHz and 14586 / (5425 spc) at 2.8. Over the inputs
+   The converter: at 10, 11 and 12 MHz, both carriers and 1 to 8 samples a
+   chip, the built plan is one Resampler. Its stored step is the exact one
+   cut to 32 bits, worked out in integers: fs over spc chip rates is
+   21216 fs / (31 fc spc), fs and fc in whole MHz. Over the inputs
    it runs, its phase word is exactly its steps times that stored one, and it
    took every input, so the step is the whole of its rate. What it is short by
    is the drift, its sign and the header's table, to the table's digits.
@@ -444,27 +444,30 @@ check_truth_symbol (const uint8_t *code)
 static void
 check_position_drift (void)
 {
-  const uint64_t rnum[2] = { 2652u, 14586u }, rden[2] = { 775u, 5425u };
-  const double   fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  static const uint64_t fs_mhz[3] = { 10u, 11u, 12u };
+  const double          fcs[2]    = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
   /* the header's one copy, 1e-4 chip a second, + older */
-  static const double table[8][2] = DP_AIR_CONVERTER_DRIFT;
+  static const double table[3][8][2] = DP_AIR_CONVERTER_DRIFT;
   const size_t        n = 2000000, block = 10000;
   float _Complex     *x = calloc (block, sizeof *x);
   float _Complex     *y = malloc (4 * block * sizeof *y);
   double             *u = malloc (block * sizeof *u);
   double             *p = malloc (2 * block * sizeof *p);
   DP_CHECK (x && y && u && p);
-  for (int c = 0; x && y && u && p && c < 2; c++)
+  for (int g = 0; x && y && u && p && g < 6; g++)
     for (unsigned spc = 1; spc <= 8; spc++)
       {
-        const double   chip = dp_ccsds_415_chip_rate (fcs[c]);
-        const uint64_t num = rnum[c], den = rden[c] * spc;
+        const int      c = g % 2, m = g / 2; /* carrier, rate */
+        const double   chip  = dp_ccsds_415_chip_rate (fcs[c]);
+        const double   fs    = (double)fs_mhz[m] * 1e6;
+        const uint64_t num   = 21216u * fs_mhz[m];
+        const uint64_t den   = 31u * (c ? 2800u : 2200u) * spc;
         const int      up    = num >= den; /* inputs an output, or the other */
         const uint64_t top   = (up ? den : num) << 32;
         const uint64_t under = up ? num : den;
         const uint64_t whole = top / under, cut = top % under;
         dp_RateConverter_state_t *rc
-            = dp_RateConverter_create (FS / (spc * chip), 0);
+            = dp_RateConverter_create (fs / (spc * chip), 0);
         const int one
             = rc && rc->n_stages == 1 && rc->stage_types[0] == RC_STAGE_RESAMP;
         DP_CHECK_MSG (one, "the plan is one Resampler");
@@ -489,11 +492,12 @@ check_position_drift (void)
             /* short by cut / top of itself, as signed chips a second */
             const double rel   = (double)cut / (double)top;
             const double drift = (up ? 1.0 : -1.0) * rel * chip;
-            const double want  = table[spc - 1][c] * 1e-4;
-            printf ("  converter at carrier %d, %u samples a chip: step %u, "
+            const double want  = table[m][spc - 1][c] * 1e-4;
+            printf ("  converter at %.0f MHz, carrier %d, %u samples a chip: "
+                    "step %u, "
                     "%zu inputs, %+.3e chip a second (+ older), %+.4f chip "
                     "at 20 s, %+.4f at 60, %+.4f at 1,200\n",
-                    c, spc, r->phase_inc, runs, drift, drift * 20.0,
+                    fs / 1e6, c, spc, r->phase_inc, runs, drift, drift * 20.0,
                     drift * 60.0, drift * 1200.0);
             /* the table's own rounding: half its last digit */
             const double half = fabs (want) >= 1e-3 ? 0.005e-4 : 0.0005e-4;
@@ -1278,29 +1282,35 @@ main (void)
 
   /* 2. A clean emitter at each 415.1 carrier: its power is what of the
      chip spectrum the front end's band keeps, +-fs/2 at 4 samples a chip
-     decimated to fs. Two 10 dB apart are 10 dB apart. */
-  for (int c = 0; c < 2; c++)
+     decimated to fs, at each rate the point's tools run at. Two 10 dB
+     apart are 10 dB apart. */
+  for (int k = 0; k < 6; k++)
     {
+      const int        c  = k % 2;
+      const double     fs = 1e6 * (double)(10 + k / 2); /* 10, 11, 12 */
       const double     fc = c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO;
       dp_air_emitter_t e  = emitter (code, fc, 0.0, 0.0, 50.0, 0, 3u);
       dp_air_t         a;
-      DP_REQUIRE (dp_air_init (&a, &e, 1, FS, NAN, 0u, n));
+      DP_REQUIRE (dp_air_init (&a, &e, 1, fs, NAN, 0u, n));
       DP_REQUIRE (dp_air_next (&a, x, n));
       const double p    = mean_power (x + 4096, n - 4096);
-      const double want = in_band (0.5 * FS / e.chip_rate);
-      printf ("  emitter power at %.1f GHz: %.4f, in-band sinc^2 %.4f\n",
-              fc / 1e9, p, want);
+      const double want = in_band (0.5 * fs / e.chip_rate);
+      printf ("  emitter power at %.0f MSa/s, %.1f GHz: %.4f, in-band "
+              "sinc^2 %.4f\n",
+              fs / 1e6, fc / 1e9, p, want);
       /* The equation is a brickwall at fs/2; the resampler's transition
          band passes a little past it, so the power sits at or above it, and
-         within 0.15 dB (measured 0.11 at 2.2 GHz, 0.04 at 2.8). */
+         within 0.2 dB (the most printed is 0.17, 12 MSa/s at 2.2 GHz). A
+         scene that ignored fs reads the 11 MSa/s power and is red at 10
+         MSa/s and 2.2 GHz. */
       DP_CHECK (p >= want - 0.002);
-      DP_CHECK (10.0 * log10 (p / want) < 0.15);
+      DP_CHECK (10.0 * log10 (p / want) < 0.2);
       dp_air_free (&a);
 
       dp_air_emitter_t two[2] = { e, e };
       two[1].cn0_dbhz         = 40.0;
       two[1].seed             = 9u;
-      DP_REQUIRE (dp_air_init (&a, two, 2, FS, 50.0, 0u, n));
+      DP_REQUIRE (dp_air_init (&a, two, 2, fs, 50.0, 0u, n));
       DP_CHECK (
           fabs (20.0 * log10 ((double)a.amp[1] / (double)a.amp[0]) + 10.0)
           < 1e-6);

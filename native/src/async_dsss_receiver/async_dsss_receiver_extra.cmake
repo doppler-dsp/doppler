@@ -6,8 +6,11 @@
 # on-air rows. Linked onto the bench alone: a bare `depends_on` would also
 # inject their headers into the receiver's public one and link them into
 # the core and every composer of it.
+# timing_core: the clock that paces the bench's thread sweep (#4024).
 target_link_libraries(bench_async_dsss_receiver_core PRIVATE awgn_core
-                                                             wfm_synth_core)
+                                                             wfm_synth_core
+                                                             timing_core
+                                                             dp_interrupt_guard_core)
 
 # awgn_core and wfm_synth_core: the hand-over tests' specification-point
 # emitter is the library's continuous DSSS synth with its code-only window,

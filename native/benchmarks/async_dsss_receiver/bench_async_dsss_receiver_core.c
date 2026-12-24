@@ -40,12 +40,18 @@
  * nothing. Each has a typical and a worst row; see push_rows() for what
  * the two are. The search fed the same way, every push of its dwells
  * counted, is steps[search,...,push=4096].
+ *
+ * With DP_RX_THREADS set to a list such as "1 2 4 all" it records none of
+ * these: it prints the search's slow pushes and its whole cost at each of
+ * those thread counts, and stops (`make bench-rx-threads`, doppler#4024).
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/gold/gold_core.h"
+#include "doppler/timing/timing_core.h"
 #include "dp_air_test.h"
 #include "dp_bench.h"
+#include "dp_host.h"
 #include "dp_s415_test.h"
 #include "jm_bench.h"
 #include <math.h>
@@ -616,13 +622,351 @@ run_push_dwell (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
   return 0;
 }
 
+/* ── The search against its thread count (doppler#4024) ───────────────────
+ * What a wider fan buys and what it costs: the slow pushes, and the whole
+ * search with the CPU time beside the wall time. Every count is fed the same
+ * samples, made beforehand, and the counts take turns inside a round, so a
+ * drift of the machine falls on all of them.
+ *
+ * Each count runs twice a round. BACK TO BACK, a push follows the last at
+ * once, so the search's workers are fed as fast as they can go. PACED, push
+ * k is made no earlier than k times its duration, as a live stream makes it,
+ * and the workers sleep in between and must be woken: the price a benchmark
+ * that never waits cannot see. The schedule is absolute, so a late push does
+ * not move the ones after it. */
+#define SWEEP_MAX 16
+#define SWEEP_ROUNDS 3
+
+/* One entry of the table. */
+typedef struct
+{
+  int  ask; /* what set_threads() is given; 0 is every core */
+  int  run; /* what get_threads() then says */
+  char note[48];
+} sweep_n_t;
+
+/* One pass over a stretch of samples. */
+typedef struct
+{
+  double   wall, cpu; /* seconds inside steps(), and of the process ... */
+  size_t   fed;       /* ... over these samples: see sweep_pass() */
+  double   end, last; /* the slowest push that ended a dwell; the last one */
+  double   slowest;
+  unsigned late, pushes, dwells;
+  int      left; /* pushes after which it was no longer searching */
+} sweep_pass_t;
+
+/* What a row prints: a round's slowest, from the round where it was least,
+   and the search's cost from its fastest round. `any` and `late` are over
+   every push of every round. */
+typedef struct
+{
+  double       end, find, any;
+  unsigned     late, pushes;
+  sweep_pass_t whole[2]; /* fed PUSH_N at a time, and a dwell at a time */
+} sweep_cell_t;
+
+/* A new receiver over pushes of @p n samples from @p x: @p pushes of them,
+ * or fewer if it decides DWELLS dwells of noise first. The wall and CPU time
+ * start when it has decided its first dwell, so they cover as many decisions
+ * as dwells of samples whatever the size of a push. */
+static int
+sweep_pass (sweep_pass_t *o, const uint8_t *code, const spec_pt_t *pt,
+            const float _Complex *x, size_t pushes, size_t n,
+            float _Complex *out, int paced)
+{
+  dp_async_dsss_receiver_state_t *rx = spec_rx (code, pt);
+  if (!rx)
+    return 0;
+  dp_sample_clock_t clk;
+  *o         = (sweep_pass_t){ 0 };
+  double cpu = 0.0;
+  size_t p   = 0;
+  dp_sample_clock_init (&clk, DP_CCSDS_415_FS, 0);
+  for (; p < pushes && rx->acq->search->dwells < DWELLS; p++)
+    {
+      const uint64_t was = rx->acq->search->dwells;
+      const uint64_t t0  = jm_bench_now_ns ();
+      (void)dp_async_dsss_receiver_steps (rx, x + p * n, n, out, n);
+      const uint64_t t1 = jm_bench_now_ns ();
+      /* Sleeps until the next push is due. One that is past due is late. */
+      if (paced)
+        (void)dp_sample_clock_pace (&clk, n);
+      const double dt = jm_bench_elapsed_sec (t0, t1);
+      o->last         = dt;
+      if (was)
+        {
+          o->wall += dt;
+          o->fed += n;
+        }
+      else if (rx->acq->search->dwells)
+        cpu = dp_host_cpu_us ();
+      if (dt > o->slowest)
+        o->slowest = dt;
+      if (rx->acq->search->dwells != was && dt > o->end)
+        o->end = dt;
+      o->left += dp_async_dsss_receiver_status (rx).state
+                 != ASYNC_DSSS_RX_SEARCHING;
+    }
+  o->cpu    = (dp_host_cpu_us () - cpu) * 1e-6;
+  o->late   = (unsigned)clk.underruns;
+  o->pushes = (unsigned)p;
+  o->dwells = (unsigned)rx->acq->search->dwells;
+  dp_async_dsss_receiver_destroy (rx);
+  return 1;
+}
+
+/* Count a pass's pushes into the row. */
+static void
+sweep_count (sweep_cell_t *c, const sweep_pass_t *o)
+{
+  if (o->slowest > c->any)
+    c->any = o->slowest;
+  c->late += o->late;
+  c->pushes += o->pushes;
+}
+
+/* DP_RX_THREADS into entries, each count once, the default's among them. */
+static int
+sweep_counts (const char *list, const uint8_t *code, sweep_n_t *v)
+{
+  dp_async_dsss_receiver_state_t *rx
+      = dp_s415_rx (code, DP_CCSDS_415_FC_LO, true);
+  if (!rx)
+    return 0;
+  const int def = dp_async_dsss_receiver_get_threads (rx);
+  int       n = 0, has_default = 0;
+  for (const char *s = list;;)
+    {
+      s += strspn (s, " ,");
+      const size_t len = strcspn (s, " ,");
+      char        *end;
+      long         ask = 0;
+      if (!len && has_default)
+        break;
+      if (!len)
+        ask = def; /* the list lacks it */
+      else if (len != 3 || strncmp (s, "all", 3) != 0)
+        {
+          ask = strtol (s, &end, 10);
+          if (end != s + len || ask < 1 || ask > 1024)
+            {
+              (void)fprintf (stderr,
+                             "DP_RX_THREADS: \"%.*s\" is not a thread count "
+                             "or \"all\"\n",
+                             (int)len, s);
+              n = 0;
+              break;
+            }
+        }
+      s += len;
+      (void)dp_async_dsss_receiver_set_threads (rx, (int)ask);
+      const int run = dp_async_dsss_receiver_get_threads (rx);
+      int       k   = 0;
+      while (k < n && v[k].run != run)
+        k++;
+      if (k == SWEEP_MAX)
+        {
+          (void)fprintf (stderr, "DP_RX_THREADS: more than %d counts\n",
+                         SWEEP_MAX);
+          n = 0;
+          break;
+        }
+      if (k == n)
+        {
+          v[n++] = (sweep_n_t){ .ask = (int)ask, .run = run };
+          if (run == def)
+            {
+              (void)snprintf (v[k].note, sizeof v[k].note, "default");
+              has_default = 1;
+            }
+        }
+      /* A count that runs as another is that row, and the row says so. */
+      const size_t at = strlen (v[k].note);
+      if (ask == 0)
+        (void)snprintf (v[k].note + at, sizeof v[k].note - at, "%sall",
+                        at ? ", " : "");
+      else if (ask != run)
+        (void)snprintf (v[k].note + at, sizeof v[k].note - at, "%s%ld asked",
+                        at ? ", " : "", ask);
+    }
+  dp_async_dsss_receiver_destroy (rx);
+  return n;
+}
+
+static void
+sweep_print (const sweep_n_t *v, int n, const sweep_cell_t *c, int paced)
+{
+  printf ("\n%s\n", paced ? "PACED: each push when a live stream makes it"
+                          : "BACK TO BACK: each push follows the last");
+  printf ("%-20s | %-34s | %-37s | %s\n", "", "slowest push of 4,096, ms",
+          "search, 4,096 a push", "search, a dwell a push");
+  printf ("%-20s | %7s %7s %7s %10s | %6s %6s %8s %6s %6s | %6s %6s %8s %6s "
+          "%6s\n",
+          "threads", "dwell", "find", "any", "late", "wall", "CPU", "CPU/wall",
+          "MS/s", "x real", "wall", "CPU", "CPU/wall", "MS/s", "x real");
+  for (int i = 0; i < n; i++, c++)
+    {
+      char name[64], late[32] = "-";
+      (void)snprintf (name, sizeof name, v[i].note[0] ? "%d (%s)" : "%d",
+                      v[i].run, v[i].note);
+      if (paced)
+        (void)snprintf (late, sizeof late, "%u/%u", c->late, c->pushes);
+      printf ("%-20s | %7.3f %7.3f %7.3f %10s", name, c->end * 1e3,
+              c->find * 1e3, c->any * 1e3, late);
+      for (int k = 0; k < 2; k++)
+        {
+          const sweep_pass_t *w    = &c->whole[k];
+          const double        rate = (double)w->fed / w->wall;
+          printf (" | %6.1f %6.1f %8.2f %6.0f %6.1f", w->wall * 1e3,
+                  w->cpu * 1e3, w->cpu / w->wall, rate / 1e6,
+                  rate / DP_CCSDS_415_FS);
+        }
+      printf ("\n");
+    }
+}
+
+static int
+run_sweep_carrier (const uint8_t *code, spec_pt_t pt, const sweep_n_t *v,
+                   int n, int rounds)
+{
+  const double    fs_in = DP_CCSDS_415_FS;
+  const double    cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  const size_t    maxp  = (size_t)(SPEC_MAX_LOCK_S * fs_in) / PUSH_N;
+  sweep_cell_t    cell[2][SWEEP_MAX] = { 0 };
+  float _Complex *x                  = malloc (maxp * PUSH_N * sizeof *x);
+  float _Complex *out                = malloc (maxp * PUSH_N * sizeof *out);
+  if (!x || !out)
+    return push_failed (pt.tag, "out of memory");
+
+  /* Stretch 0 is noise, DWELLS dwells of it; the others are the lives of
+     run_push_life(), each up to the push that finds the signal. */
+  for (unsigned s = 0; s <= LIVES; s++)
+    {
+      spec_src_t src;
+      pt.threads                         = 1;
+      dp_async_dsss_receiver_state_t *rx = spec_rx (code, &pt);
+      if (!rx
+          || !spec_src_init (&src, code, pt.carrier_hz, cn0, fs_in,
+                             s ? 1.0f : 0.0f, PUSH_N, s ? s - 1u : 0u))
+        return push_failed (pt.tag, "setup failed");
+      const size_t block = (size_t)llround (
+          (double)dp_async_dsss_receiver_get_coherent_bins (rx) * 1023.0
+          / dp_ccsds_415_chip_rate (pt.carrier_hz) * fs_in);
+      size_t pushes = 0;
+      /* A dwell is decided up to two of these pushes late. */
+      const size_t dwells = DWELLS + 2;
+      for (size_t p = 0; p < maxp; p++)
+        {
+          (void)spec_src_next (&src, x + p * PUSH_N, PUSH_N);
+          (void)dp_async_dsss_receiver_steps (rx, x + p * PUSH_N, PUSH_N, out,
+                                              PUSH_N);
+          const int state = dp_async_dsss_receiver_status (rx).state;
+          if (!pushes
+              && (s ? state != ASYNC_DSSS_RX_SEARCHING
+                    : rx->acq->search->dwells == DWELLS))
+            pushes = p + 1;
+          if (s ? state == ASYNC_DSSS_RX_TRACKING
+                : pushes && (p + 1) * PUSH_N >= dwells * block)
+            break;
+        }
+      const double hz = dp_async_dsss_receiver_get_doppler_hz (rx);
+      dp_async_dsss_receiver_destroy (rx);
+      spec_src_free (&src);
+      if (!pushes || (s && fabs (hz + 1000.0) > 50.0))
+        return push_failed (pt.tag, s ? "it did not find the signal"
+                                      : "it did not decide the dwells");
+      if (!s)
+        {
+          printf ("\n%s: a dwell is %zu samples, %.1f ms; the search is "
+                  "timed over %d of them, noise alone\n",
+                  pt.tag, block, (double)block / fs_in * 1e3, DWELLS - 1);
+        }
+
+      double best[2][SWEEP_MAX];
+      for (int r = 0; r < rounds; r++)
+        for (int m = 0; m < 2; m++)
+          for (int i = 0; i < n; i++)
+            {
+              sweep_cell_t *c = &cell[m][i];
+              sweep_pass_t  o, d;
+              pt.threads = v[i].ask;
+              if (!sweep_pass (&o, code, &pt, x, pushes, PUSH_N, out, m))
+                return push_failed (pt.tag, "no receiver");
+              sweep_count (c, &o);
+              if (s)
+                {
+                  if (o.left != 1)
+                    return push_failed (pt.tag, "a replay found it in "
+                                                "another push");
+                  if (r == 0 || o.last < best[m][i])
+                    best[m][i] = o.last;
+                  continue;
+                }
+              if (!sweep_pass (&d, code, &pt, x, dwells, block, out, m))
+                return push_failed (pt.tag, "no receiver");
+              if (o.left || d.left || o.dwells != DWELLS || d.dwells != DWELLS)
+                return push_failed (pt.tag, "it did not search throughout");
+              if (r == 0 || o.end < c->end)
+                c->end = o.end;
+              if (r == 0 || o.wall < c->whole[0].wall)
+                c->whole[0] = o;
+              if (r == 0 || d.wall < c->whole[1].wall)
+                c->whole[1] = d;
+            }
+      /* The slowest scene, each at its fastest round. */
+      for (int m = 0; s && m < 2; m++)
+        for (int i = 0; i < n; i++)
+          if (best[m][i] > cell[m][i].find)
+            cell[m][i].find = best[m][i];
+    }
+  for (int m = 0; m < 2; m++)
+    sweep_print (v, n, cell[m], m);
+  free (x);
+  free (out);
+  return 0;
+}
+
+static int
+run_threads_sweep (const char *list, const uint8_t *code)
+{
+  sweep_n_t   v[SWEEP_MAX];
+  const char *e      = getenv ("DP_RX_THREADS_ROUNDS");
+  const int   rounds = e && *e ? atoi (e) : SWEEP_ROUNDS;
+  const int   n      = sweep_counts (list, code, v);
+  if (rounds < 1)
+    (void)fprintf (stderr, "DP_RX_THREADS_ROUNDS: \"%s\" is not a count\n", e);
+  if (n < 1 || rounds < 1)
+    return 1;
+  char cpu[160];
+  dp_host_cpu_model (cpu, sizeof cpu);
+  printf ("AsyncDsssReceiver's search against its threads: CCSDS 415.1-B-1, "
+          "11 MSa/s, 4 dB Es/N0\n%s, %d logical cores; %d rounds, the counts "
+          "in turn. Wall and CPU in ms.\n"
+          "4,096 samples last %.3f ms: a push that takes longer needs a "
+          "buffer ahead of it.\n",
+          cpu, dp_host_cores (), rounds, PUSH_N / DP_CCSDS_415_FS * 1e3);
+  static const spec_pt_t pts[] = { { "2.2GHz", DP_CCSDS_415_FC_LO, 1 },
+                                   { "2.8GHz", DP_CCSDS_415_FC_HI, 1 } };
+  for (size_t i = 0; i < sizeof pts / sizeof *pts; i++)
+    if (run_sweep_carrier (code, pts[i], v, n, rounds) != 0)
+      return 1;
+  printf (
+      "\ndwell: the slowest push that ends a dwell and finds nothing. find: "
+      "the slowest that finds the\nsignal, over %d scenes. Both are taken "
+      "from the fastest round. any: the slowest push of all rounds.\nlate: "
+      "pushes done after the next one was due, over all rounds. CPU: every "
+      "thread's, waiting between\npushes included; wall is the time inside "
+      "steps(). Starting to track is left out: it never fans out.\n",
+      LIVES);
+  return 0;
+}
+
 int
 main (void)
 {
   jm_bench_t _bench = { 0 };
 
-  printf ("=== async_dsss_receiver at the 415.1-B-1 specification point: "
-          "11 MSa/s in, 3,000 sym/s, 4 dB Es/N0 ===\n");
   static const spec_pt_t pts[] = { { "2.2GHz", DP_CCSDS_415_FC_LO, 1 },
                                    { "2.8GHz", DP_CCSDS_415_FC_HI, 1 },
                                    { "2.2GHz", DP_CCSDS_415_FC_LO, 0 },
@@ -633,6 +977,13 @@ main (void)
   if (!gs || dp_gold_generate (gs, 1023, gold, 1023) != 1023)
     return 1;
   dp_gold_destroy (gs);
+
+  const char *sweep = getenv ("DP_RX_THREADS");
+  if (sweep && *sweep)
+    return run_threads_sweep (sweep, gold);
+
+  printf ("=== async_dsss_receiver at the 415.1-B-1 specification point: "
+          "11 MSa/s in, 3,000 sym/s, 4 dB Es/N0 ===\n");
   for (size_t i = 0; i < sizeof pts / sizeof *pts; i++)
     if (run_spec_search (&_bench, gold, &pts[i]) != 0
         /* tracking never fans: one row a carrier says it all */

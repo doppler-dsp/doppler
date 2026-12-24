@@ -121,7 +121,8 @@ from doppler.stream import Subscriber
 from doppler.wfm import Composer, SampleClock, Segment, StreamSink, qpsk, tone
 
 scene = Segment.sum(qpsk(sps=8, snr=20, snr_mode="esno"),
-                    tone(freq=1.2e5, level=-12), num_samples=80_000)
+                    tone(freq=1.2e5, level=-12),
+                    fs=500_000, num_samples=80_000)
 sink = StreamSink("nats://127.0.0.1:4222/feed", sample_type="cf64")   # see note below
 sub = Subscriber("nats://127.0.0.1:4222/feed")
 clock = SampleClock(fs=500_000)

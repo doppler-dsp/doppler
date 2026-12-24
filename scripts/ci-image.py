@@ -3,9 +3,10 @@
 
 An adopter with ``HAS_CI_IMAGE = 1`` runs its Linux CI jobs inside one image
 per base (``CI_IMAGE_BASES``), built from the vendored ``docker/ci.Dockerfile``
-and pinned by digest in ``.github/ci-images.env``. Every input to that image
-is pinned in the same file, so a rebuild reproduces it and the toolchain a PR
-is tested with changes only when a commit says so:
+(a dnf base, from ``docker/dnf.Dockerfile``: ``dockerfile_for``) and pinned by
+digest in ``.github/ci-images.env``. Every input to that image is pinned in the
+same file, so a rebuild reproduces it and the toolchain a PR is tested with
+changes only when a commit says so:
 
 ``CI_APT_SNAPSHOT``
     a snapshot.ubuntu.com timestamp; every apt source is rewritten to it. It is
@@ -14,9 +15,12 @@ is tested with changes only when a commit says so:
     the global one. Nobody writes it by hand: a base with no pinned digest is a
     first build, and it picks its own fresh snapshot, so existing bases keep
     the pinned global one byte-for-byte (``snapshot_plan``, ``snapshot_for``).
+    A dnf base has no snapshot: it installs from the live mirrors, and its
+    digest and fingerprint are what hold it.
 ``CI_BASE_<key>``
     each base image, by digest (``<key>`` is the version's digits:
-    ``ubuntu:24.04`` -> ``2404``).
+    ``ubuntu:24.04`` -> ``2404``; a dnf base's carries its distro,
+    ``almalinux:8`` -> ``ALMALINUX_8``).
 ``CI_JB_VERSION`` / ``CI_JB_SHA256``
     the just-runit release whose ``install-deps.sh`` installs the
     ``bootstrap.toml`` groups. Pinning ``jrx`` would pin nothing: it resolves
@@ -76,6 +80,11 @@ Subcommands
     latest just-runit release and its asset's sha256).
 ``key BASE``
     Print a base's pin key (``ubuntu:24.04`` -> ``2404``).
+``dockerfile BASE``
+    Print the Dockerfile BASE is built from (``dockerfile_for``).
+``smoke BASE``
+    Print the make target that smokes BASE's image from the host
+    (``CI_IMAGE_BASE_SMOKE``), or nothing when the default smoke applies.
 ``source REF``
     Print where to fetch pinned base REF from: REF itself, or with
     ``CI_IMAGE_BASE_REGISTRY`` set, REF under that registry, or under
@@ -150,8 +159,12 @@ from typing import Callable
 
 PIN = Path(".github/ci-images.env")
 DOCKERFILE = Path("docker/ci.Dockerfile")
+DNF_DOCKERFILE = Path("docker/dnf.Dockerfile")
 PACKAGER_DOCKERFILE = Path("docker/packager.Dockerfile")
 EXTRA = Path("docker/ci-extra.sh")
+# The distros built from DNF_DOCKERFILE. Any other base is apt's, as every
+# base was before this list, so naming one here is what moves it.
+DNF_DISTROS = ("almalinux", "rockylinux", "fedora")
 BOOTSTRAP = Path("bootstrap.toml")
 JB_REPO = "just-buildit/just-runit"
 JB_ASSET = "just-runit.tar.gz"
@@ -181,12 +194,76 @@ def bases() -> "list[str]":
     return found
 
 
+def _distro(base: str) -> str:
+    """A base's distro: the last part of its image name."""
+    return base.split("@", 1)[0].split(":", 1)[0].rsplit("/", 1)[-1]
+
+
+def is_dnf(base: str) -> bool:
+    """Whether ``base`` installs with dnf (``DNF_DISTROS``), not apt.
+
+    >>> is_dnf("almalinux:8"), is_dnf("quay.io/x/almalinux:8@sha256:a")
+    (True, True)
+    >>> is_dnf("ubuntu:24.04")
+    False
+    """
+    return _distro(base) in DNF_DISTROS
+
+
+def dockerfile_for(base: str) -> Path:
+    """The Dockerfile ``base`` is built from: the one place that is decided.
+
+    The build (make and the workflow) and the source hash both read it.
+    """
+    return DNF_DOCKERFILE if is_dnf(base) else DOCKERFILE
+
+
 def key(base: str) -> str:
-    """A base's pin key: the digits of its tag."""
+    """A base's pin key: the digits of its tag, behind a dnf base's distro.
+
+    An Ubuntu key is the digits alone, as every pin already has it. A dnf
+    base names its distro too: ``CI_IMAGE_8`` says nothing, and two distros
+    share version numbers.
+
+    >>> key("almalinux:8"), key("ubuntu:26.10@sha256:x")
+    ('ALMALINUX_8', '2610')
+    """
     digits = re.sub(r"\D", "", base.split(":", 1)[-1].split("@", 1)[0])
     if not digits:
         sys.exit(f"ci-image: cannot derive a pin key from {base!r}")
-    return digits
+    return f"{_distro(base).upper()}_{digits}" if is_dnf(base) else digits
+
+
+def smoke_for(base: str) -> str:
+    """The make target that smokes ``base``'s image, or "" for the default.
+
+    ``CI_IMAGE_BASE_SMOKE`` names it as ``tag=target`` entries. The target
+    runs on the HOST, with ``IMAGE=<ref>``. The default smoke runs git and
+    ``CI_IMAGE_SMOKE_TARGET`` inside the image, which a dnf image is not
+    equipped for, so a dnf base with no entry is refused rather than pushed
+    unsmoked.
+
+    >>> import os
+    >>> os.environ["CI_IMAGE_BASE_SMOKE"] = "almalinux:8=pkg-image-smoke"
+    >>> smoke_for("almalinux:8@sha256:x"), smoke_for("ubuntu:24.04")
+    ('pkg-image-smoke', '')
+    """
+    tag = base.split("@", 1)[0]
+    named: "dict[str, str]" = {}
+    for entry in os.environ.get("CI_IMAGE_BASE_SMOKE", "").split():
+        t, _, target = entry.partition("=")
+        if not target or t in named:
+            sys.exit(
+                f"ci-image: CI_IMAGE_BASE_SMOKE entry {entry!r} is not one "
+                "tag=target per base"
+            )
+        named[t] = target
+    if is_dnf(base) and tag not in named:
+        sys.exit(
+            f"ci-image: {tag} has no smoke: name a make target for it in "
+            f"CI_IMAGE_BASE_SMOKE ({tag}=<target>)"
+        )
+    return named.get(tag, "")
 
 
 def packager_on() -> bool:
@@ -448,10 +525,16 @@ def source_hash(base: str, old: bool = False) -> str:
     hashed into every base, as the old single hash did, so no table is read by
     nobody.
 
+    A dnf base reads its own groups' tables and its own Dockerfile, as the
+    packager does, and no ``docker/ci-extra.sh``: its image installs neither
+    that nor anything else.
+
     ``old`` gives the hash an older script wrote for this tree, for
     ``_matches`` alone.
     """
     groups = groups_for(base)
+    if is_dnf(base):
+        return _own_groups_hash(DNF_DOCKERFILE, groups, old)
     h = hashlib.sha256()
     h.update(("groups " + " ".join(sorted(groups))).encode() + b"\0")
     for path in (DOCKERFILE, EXTRA):
@@ -499,10 +582,15 @@ def packager_source_hash(old: bool = False) -> str:
     groups = os.environ.get("PACKAGER_GROUPS", "").split()
     if not groups:
         sys.exit("ci-image: PACKAGER_GROUPS is empty (set it in the Makefile)")
+    return _own_groups_hash(PACKAGER_DOCKERFILE, groups, old)
+
+
+def _own_groups_hash(dockerfile: Path, groups: "list[str]", old: bool) -> str:
+    """Hash an image built from ``dockerfile`` and its own groups alone."""
     h = hashlib.sha256()
     h.update(("groups " + " ".join(sorted(groups))).encode() + b"\0")
-    h.update(str(PACKAGER_DOCKERFILE).encode() + b"\0")
-    h.update(_image_bytes(PACKAGER_DOCKERFILE))
+    h.update(str(dockerfile).encode() + b"\0")
+    h.update(_image_bytes(dockerfile))
     h.update(b"\0")
     h.update(str(BOOTSTRAP).encode() + b"\0")
     h.update(_group_bytes(BOOTSTRAP, groups, old))
@@ -757,6 +845,8 @@ def snapshot_plan(
     if refresh:
         return out
     for base in bases():
+        if is_dnf(base):
+            continue  # no snapshot to pick, so none to override
         k = key(base)
         pinned = pin.get(f"CI_BASE_{k}", "").startswith(
             base.split("@")[0] + "@"
@@ -876,7 +966,7 @@ def _overrides(values: "dict[str, str]") -> "dict[str, str]":
     is written only where one is meant, so ``values`` holds only the ones
     ``snapshot_plan`` decided.
     """
-    listed = {key(b) for b in bases()}
+    listed = {key(b) for b in bases() if not is_dnf(b)}
     glob = values.get("CI_APT_SNAPSHOT", "")
     found: "dict[str, str]" = {}
     for name, value in values.items():
@@ -952,6 +1042,7 @@ ENV_NAMES = (
     "CI_IMAGE_BASES",
     "CI_IMAGE_GROUPS",
     "CI_IMAGE_BASE_GROUPS",
+    "CI_IMAGE_BASE_SMOKE",
     "CI_IMAGE_BASE_REGISTRY",
     "CI_IMAGE_BASE_MIRROR",
     "PACKAGER_IMAGE_ENABLED",
@@ -1001,6 +1092,7 @@ def matrix(owing_list: "list[str]") -> str:
                 {
                     "base": base,
                     "key": key(base),
+                    "dockerfile": str(dockerfile_for(base)),
                     "arch": arch,
                     "runs_on": runs_on,
                     "groups": " ".join(groups_for(base)),
@@ -1188,6 +1280,8 @@ def assemble(
 
 def check() -> int:
     """0 when the pin is complete, well formed and built from this tree."""
+    for base in bases():
+        smoke_for(base)  # exits when a dnf base names none
     if not PIN.exists():
         print(
             f"ci-image-check: no {PIN}. Dispatch the CI image workflow "
@@ -1297,8 +1391,9 @@ def main(argv: "list[str]") -> int:
     sub.add_parser("packager-source-hash")
     p = sub.add_parser("inputs")
     p.add_argument("--refresh", action="store_true")
-    p = sub.add_parser("key")
-    p.add_argument("base")
+    for name in ("key", "dockerfile", "smoke"):
+        p = sub.add_parser(name)
+        p.add_argument("base")
     p = sub.add_parser("owing")
     p.add_argument("--all", action="store_true")
     p = sub.add_parser("packager-owes")
@@ -1350,6 +1445,10 @@ def main(argv: "list[str]") -> int:
         print(snapshot_for(a.base, dict(os.environ)))
     elif a.cmd == "key":
         print(key(a.base))
+    elif a.cmd == "dockerfile":
+        print(dockerfile_for(a.base))
+    elif a.cmd == "smoke":
+        print(smoke_for(a.base))
     elif a.cmd == "source":
         # Unset, there is nothing to choose: print REF without asking any
         # registry, so an adopter without the setting makes no new call.

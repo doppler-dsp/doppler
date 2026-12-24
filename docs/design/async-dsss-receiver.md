@@ -2690,7 +2690,7 @@ for either (doppler#3263).
 **What the evidence is, and is not.** The limit is measured in static
 scenes: a strong emitter with a second one pinned within 5 Hz of its
 carrier for 20 s. That is the bounding case, and one the use case produces
-only in passing, as two tracks cross. The gallery scene (ten moving
+only in passing, as two tracks cross. The gallery scene as it was at the 3.069 Mcps point (ten moving
 emitters within 16 dB at 2.2 GHz, `scene-ghosts`, `read_scene.py`) shows
 no ghost, with the fine hand-over and without it alike:
 

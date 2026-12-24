@@ -277,7 +277,9 @@ subsystem — the same engine behind the `wfmgen` CLI, output byte-identical for
 the same parameters. There are two composition verbs:
 
 - **`Segment.sum(*synths, num_samples=…)`** *mixes* synths at the same time over
-    one resolved noise floor (a multi-source scene);
+    one resolved noise floor (a multi-source scene).
+    The sum has its own `fs`, 1.0 unless you set it, whatever its synths carry:
+    pass `fs=` whenever a `freq` is in Hz, or a tone at 200 kHz lands at 0 Hz.
 - **`Segment.add(*segments)`** *sequences* segments in time (a timeline).
 
 The ladder is **`Synth` → (`.sum`) → `Segment` → (`.add`) → `Timeline` →
@@ -319,12 +321,12 @@ from doppler.wfm import Composer, Reader, Segment, Writer, mls_poly, qpsk, tone
 # Mix: a QPSK signal of interest under a CW interferer, one noise floor.
 scene = Segment.sum(
     qpsk(snr=15, sps=8, level=-10),       # builders return Synth
-    tone(freq=2e5, level=-3),
-    num_samples=65536,
+    tone(freq=2e5, level=-3),             # +200 kHz
+    fs=1e6, num_samples=65536,            # the sum's own rate
 )
 
 # Sequence: a PN preamble, then the scene, back-to-back in time.
-timeline = Segment("pn", num_samples=127, pn_length=7).add(scene)
+timeline = Segment("pn", fs=1e6, num_samples=127, pn_length=7).add(scene)
 iq = Composer(timeline).compose()         # one complex64 array
 
 # Or stream block-by-block (an empty block marks the end):

@@ -108,7 +108,7 @@ Segment.sum(
     qpsk(sps=8, snr=15, snr_mode="esno"),  # anchor; level defaults to 0 dBFS
     tone(freq=200e3, level=-12.0),         # interferer A
     tone(freq=-150e3, level=-20.0),        # interferer B
-    num_samples=N,
+    fs=1e6, num_samples=N,
 )
 ```
 
@@ -245,11 +245,11 @@ sig = Segment.sum(
     qpsk(freq=0, sps=8, snr=15, snr_mode="esno"),  # SoI; snr anchors floor
     tone(freq=200e3, level=-12),                   # CW interferer, 12 dB down
     tone(freq=-150e3, level=-20),                  # another, 20 dB down
-    num_samples=1_000_000,
+    fs=1e6, num_samples=1_000_000,
 )
 
 # concatenate: segments in time — a tone burst, then the mix
-scene = Segment.sum(tone(level=0), num_samples=500_000).add(sig)
+scene = Segment.sum(tone(level=0), fs=1e6, num_samples=500_000).add(sig)
 
 x = Composer(scene).compose()   # materialise the whole timeline
 ```

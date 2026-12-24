@@ -146,18 +146,23 @@ composition verbs are orthogonal:
 - **`.add()` sequences** segments in *time*, back-to-back — the timeline above,
     built fluently.
 
+A segment has its own `fs`, 1.0 unless you set it, and its sources do not set it
+for you. Pass `fs=` whenever a `freq` is in Hz: without it, a tone at 50 kHz is
+read as 50,000 cycles a sample, and lands at 0 Hz.
+
 ```python
 from doppler.wfm import Composer, Segment, qpsk, tone
 
-# A scene: a −12 dB QPSK SoI at +50 kHz over a CW interferer, at 15 dB Es/No.
+# A scene: a −12 dB QPSK SoI at 15 dB Es/No, and a CW interferer 50 kHz above it.
 scene = Segment.sum(
     qpsk(snr=15, snr_mode="esno", level=-12),  # the anchor sets the floor
     tone(freq=5e4),                             # an interferer (level 0 dBFS)
-    num_samples=65536,
+    fs=1e6, num_samples=65536,                  # the sum's own rate
 )
 
 # Sequence a clean preamble tone, then the scene:
-timeline = Segment("tone", freq=1e5, num_samples=2000, off_samples=500).add(scene)
+timeline = Segment("tone", fs=1e6, freq=1e5, num_samples=2000,
+                   off_samples=500).add(scene)
 iq = Composer(timeline).compose()
 ```
 

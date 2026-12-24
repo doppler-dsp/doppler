@@ -68,9 +68,11 @@ _The receiver's own fields in its state blob, after the envelope and before the 
 |  uint64\_t | [**ref\_len**](#variable-ref_len)  <br> |
 |  int64\_t | [**ref\_pol**](#variable-ref_pol)  <br> |
 |  uint64\_t | [**ref\_win**](#variable-ref_win)  <br> |
+|  uint64\_t | [**refine\_dwell\_periods**](#variable-refine_dwell_periods)  <br> |
 |  uint64\_t | [**refine\_hist\_cap**](#variable-refine_hist_cap)  <br> |
 |  uint64\_t | [**refine\_hist\_len**](#variable-refine_hist_len)  <br> |
 |  uint64\_t | [**refine\_min\_blocks**](#variable-refine_min_blocks)  <br> |
+|  uint64\_t | [**refine\_periods**](#variable-refine_periods)  <br> |
 |  uint64\_t | [**refine\_samples\_fed**](#variable-refine_samples_fed)  <br> |
 |  uint64\_t | [**refine\_segments**](#variable-refine_segments)  <br> |
 |  uint64\_t | [**refused\_hits**](#variable-refused_hits)  <br> |
@@ -707,6 +709,23 @@ v25: layout key, configure\_reference()'s window\_len; must match the receiver.
 
 
 
+### variable refine\_dwell\_periods 
+
+```C++
+uint64_t async_dsss_receiver_extra_t::refine_dwell_periods;
+```
+
+
+
+v28: the fine estimate's dwell, whole code periods; 0 with it off. 
+
+
+        
+
+<hr>
+
+
+
 ### variable refine\_hist\_cap 
 
 ```C++
@@ -752,6 +771,23 @@ uint64_t async_dsss_receiver_extra_t::refine_min_blocks;
 
 
 v9: set\_refine\_min\_blocks()'s value, a mutator's, so it travels (#2022). 
+
+
+        
+
+<hr>
+
+
+
+### variable refine\_periods 
+
+```C++
+uint64_t async_dsss_receiver_extra_t::refine_periods;
+```
+
+
+
+v28: code periods refined since the seed; with the fine estimate, the refine's clock, checked against the samples fed. 
 
 
         

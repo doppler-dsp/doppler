@@ -123,6 +123,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* | [**refine\_dll**](#variable-refine_dll)  <br> |
 |  float \_Complex \* | [**refine\_dll\_out\_buf**](#variable-refine_dll_out_buf)  <br> |
 |  size\_t | [**refine\_dll\_out\_cap**](#variable-refine_dll_out_cap)  <br> |
+|  uint64\_t | [**refine\_dwell\_periods**](#variable-refine_dwell_periods)  <br> |
 |  float \_Complex \* | [**refine\_hist**](#variable-refine_hist)  <br> |
 |  size\_t | [**refine\_hist\_cap**](#variable-refine_hist_cap)  <br> |
 |  size\_t | [**refine\_hist\_head**](#variable-refine_hist_head)  <br> |
@@ -329,7 +330,7 @@ dp_carrier_acq_state_t* dp_async_dsss_receiver_state_t::ca;
 
 
 
-Owned CarrierAcquisition refining the Doppler. 
+Owned CarrierAcquisition instance; NULL with fine\_on. 
  
 
 
@@ -735,7 +736,7 @@ double dp_async_dsss_receiver_state_t::doppler_hz_est;
 
 
 
-The seed's Doppler while refining; the CarrierAcquisition-refined value once tracking. A refused hand-over zeroes both, as reset() does. 
+The seed's Doppler while refining; the refine's value once tracking. A refused hand-over zeroes both, as reset() does. 
  
 
 
@@ -1731,7 +1732,7 @@ size_t dp_async_dsss_receiver_state_t::refine_det_blocks;
 
 
 
-Config: the refine's dwell its detection sizing asks for, blocks, before the floor and the cap. Set by create(). 
+Config: the dwell CarrierAcquisition's detection sizing asks for, blocks, before the floor and the cap. Set by create(); 0 with fine\_on, which has no such sizing. 
  
 
 
@@ -1786,6 +1787,23 @@ size_t dp_async_dsss_receiver_state_t::refine_dll_out_cap;
 
 
 Capacity of refine\_dll\_out\_buf, samples. 
+
+
+        
+
+<hr>
+
+
+
+### variable refine\_dwell\_periods 
+
+```C++
+uint64_t dp_async_dsss_receiver_state_t::refine_dwell_periods;
+```
+
+
+
+With fine\_on, the refine's dwell in whole code periods: it decides at refine\_periods equal to this. Set by each seed, from the fine design's blocks and the floor then in effect; 0 with fine\_on false. In the state blob (v28). 
 
 
         
@@ -1962,7 +1980,7 @@ uint64_t dp_async_dsss_receiver_state_t::refine_periods;
 
 
 
-Diagnostic: code periods the refine stage processed since its chain was built. It stops at the period the carrier estimate decides in, so it is the same whatever the block size (#2395). Not in the state blob: it changes nothing, and a restore restarts it. 
+Code periods the refine stage has processed since the seed. It stops at the period the refine decides in, so it is the same whatever the block size (#2395). With fine\_on it is the refine's clock. In the state blob (v28). 
 
 
         
@@ -1979,8 +1997,7 @@ dp_RateConverter_state_t* dp_async_dsss_receiver_state_t::refine_rc;
 
 
 
-Owned resampler to CarrierAcquisition's rate. 
- 
+Owned resampler to CarrierAcquisition's rate; NULL with fine\_on. 
 
 
         

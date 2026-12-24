@@ -1,7 +1,7 @@
 /**
  * @file async_dsss_receiver_core.h
  * @brief Composed continuous DSSS receiver: Acquisition -> hand-off ->
- *        CarrierAcquisition refine -> carrier_nda/Dll/RateConverter/
+ *        carrier refine -> carrier_nda/Dll/RateConverter/
  *        MpskReceiver track, one object.
  *
  * Unlike `DsssReceiver`, which goes straight from an acquisition hit to
@@ -24,35 +24,40 @@
  *     `dp_dll_lookback_segments(refine_max_error_db)` windows oversample
  *     each epoch -- the asynchronous data's residual carrier rides a
  *     ~symbol_rate-wide spectrum a single per-epoch dump would alias (see
- *     `refine_max_error_db` on `dp_async_dsss_receiver_create()`) -- then a
- *     `RateConverter` to `CarrierAcquisition`'s rate, then
- *     `CarrierAcquisition` itself.
- *   - **refining**: samples feed the refine chain until `CarrierAcquisition`
- *     is ready or gives up; then the live tracking chain is built FRESH,
- *     from the hand-off's chip phase advanced by the clock dilation over the
- *     refine (not wherever the refine-stage `Dll` drifted) and the refined
- *     Doppler. Where neither estimator found a signal the seed is refused
- *     and the receiver searches again (doppler#3791); a receiver with no
- *     fine hand-over (M other than 2, or a design that has none) tracks
- *     the seed's own Doppler there. It starts at the refine's
- *     estimate of where it stopped, `ceil(k * period)` samples from the
- *     hand-off (k whole code periods, the fraction carried in its phase),
- *     on the same input sample at any chunking (doppler#2974). The refine
- *     decides up to its chain's lag past that estimate, so the receiver
- *     keeps its last refine samples in a ring sized at create for that lag
- *     (`refine_hist_cap`, from dp_RateConverter_get_count_lag()), and the
- *     start is read from it when it is behind the call. A start the input
- *     has not reached yet is waited for, the receiver still refining. A
- *     start older than the ring holds starts the live chain at the first
- *     whole period the ring still holds, the same at any chunking. With
- *     `refine_sequential` that is the ordinary hand-over: an estimator that
- *     fires early leaves its block count short of the fine dwell, so the
- *     start it estimates lies behind the ring. How often it is reached
- *     without it is what `validate_async_dsss_receiver_refine
- *     --fallback-sweep` prints. A seed refused there has its search
- *     restarted from that same sample. The ring is held for the
- *     receiver's lifetime -- up to ~38 KiB (Gold-1023 at 2 samples a chip)
- *     -- and carried in every blob, a pool member's included.
+ *     `refine_max_error_db` on `dp_async_dsss_receiver_create()`). One
+ *     estimator reads those dumps, chosen at create:
+ *       - the **fine estimate** (`fine_on`: M = 2 and a design that meets its
+ *         probability under the cap, dp_async_dsss_receiver_fine_design()):
+ *         the dumps' squared sums, given to PolynomialPhaseEstimator at the
+ *         end of the dwell;
+ *       - else `CarrierAcquisition`, behind a `RateConverter` to its rate.
+ *     A receiver with the fine estimate builds and runs neither of those two
+ *     (doppler#4006).
+ *   - **refining**: samples feed the refine chain until it decides; then the
+ *     live tracking chain is built FRESH, from the hand-off's chip phase
+ *     advanced by the clock dilation over the refine (not wherever the
+ *     refine-stage `Dll` drifted) and the refined Doppler. It starts a whole
+ *     number of code periods from the hand-off, at sample `ceil(k * period)`
+ *     (the fraction carried in its phase), on the same input sample at any
+ *     chunking (doppler#2974).
+ *       - With the fine estimate the dwell is a count of code periods, `k` the
+ *         fewest that hold it (`refine_dwell_periods`), and it decides when
+ *         that many have been fed. The refine runs in blocks of `tsamps` whole
+ *         samples, so where the period has a fraction it decides up to `k` of
+ *         them short of the start, and waits for it, still refining. Where the
+ *         estimate is not above its noise threshold the seed is refused and
+ *         the receiver searches again from that sample (doppler#3791).
+ *       - Without it, `CarrierAcquisition` decides, ready or giving up, up to
+ *         its chain's lag past its own estimate of where it stopped, `k` the
+ *         whole periods that hold its blocks. Where it gives up the receiver
+ *         tracks the seed's own Doppler.
+ *     The receiver keeps its last refine samples in a ring sized at create for
+ *     that lag (`refine_hist_cap`), and the start is read from it when it is
+ *     behind the call. A start older than the ring holds starts the live chain
+ *     at the first whole period the ring still holds, the same at any
+ *     chunking. Only `CarrierAcquisition`'s refine can meet that, where its
+ *     `Dll` drifts on noise. The ring is held for the receiver's lifetime,
+ *     and carried in every blob, a pool member's included.
  *   - **tracking**: the pre-despread carrier loop (`dp_lo_mix_down`/
  *     `carrier_nda_update`) -> `Dll` -> `RateConverter` -> `MpskReceiver`.
  *     The carrier loop is carrier_nda at M = 2. It updates once a code
@@ -546,7 +551,7 @@ extern "C"
 
 /** Default floor on the refine's dwell, blocks: the floor dwell of
  *  docs/design/async-dsss-receiver-measurements.md §12.10 (77 Hz of
- *  estimate noise at 45 dB-Hz); see
+ *  CarrierAcquisition's estimate noise at 45 dB-Hz); see
  *  dp_async_dsss_receiver_set_refine_min_blocks(). */
 #define ASYNC_DSSS_RX_REFINE_MIN_BLOCKS 7u
 
@@ -590,15 +595,16 @@ extern "C"
 /** @brief Where the last hand-over's Doppler came from (".ho_src" and
  *  dp_async_dsss_receiver_get_handover_source()): none since the last
  *  seed (searching or refining), the seed's own (with refine false, where
- *  the seed is the hand-over; or, on a receiver with no fine hand-over,
- *  the refine found no estimate of its own, or its estimates failed the
- *  hand-over's checks), CarrierAcquisition's (§4.7),
- *  or the fine estimate's. A receiver with the fine hand-over refuses a
- *  seed neither estimator confirms, and then reads none. */
+ *  the seed is the hand-over; or, on a receiver without the fine estimate,
+ *  where CarrierAcquisition gave up), CarrierAcquisition's (§4.7), or the
+ *  fine estimate's. A receiver with the fine estimate hands over from it or
+ *  refuses the seed, and then reads none: it never reads
+ *  ASYNC_DSSS_RX_HO_DATA, nor ASYNC_DSSS_RX_HO_SEED unless refine is
+ *  false. */
 #define ASYNC_DSSS_RX_HO_NONE 0
 /** @brief The hand-over took the seed's own Doppler. */
 #define ASYNC_DSSS_RX_HO_SEED 1
-/** @brief The hand-over took the data-template estimator's. */
+/** @brief The hand-over took CarrierAcquisition's: the fine estimate off. */
 #define ASYNC_DSSS_RX_HO_DATA 2
 /** @brief The hand-over took the fine estimate: the refine's squared pair
  *  sums located by PolynomialPhaseEstimator, divided by M. */
@@ -650,9 +656,10 @@ typedef enum
                                                collection Dll.          */
     dp_RateConverter_state_t *refine_rc;  /**< Owned resampler to
                                                CarrierAcquisition's
-                                               rate.                    */
+                                               rate; NULL with fine_on. */
     dp_carrier_acq_state_t   *ca;         /**< Owned CarrierAcquisition
-                                               refining the Doppler.    */
+                                               instance; NULL with
+                                               fine_on.                */
     size_t refine_segments; /**< dp_dll_lookback_segments() result,
                                   computed once at create: config for
                                   refine_dll's layout, needed again by
@@ -667,18 +674,23 @@ typedef enum
                                        dilation is taken over the live
                                        chain's start, the estimate from the
                                        refine's blocks, not over this. */
-    uint64_t refine_periods;     /**< Diagnostic: code periods the refine
-                                      stage processed since its chain was
-                                      built. It stops at the period the
-                                      carrier estimate decides in, so it is
-                                      the same whatever the block size
-                                      (#2395). Not in the state blob: it
-                                      changes nothing, and a restore
-                                      restarts it. */
+    uint64_t refine_periods;     /**< Code periods the refine stage has
+                                      processed since the seed. It stops at
+                                      the period the refine decides in, so
+                                      it is the same whatever the block size
+                                      (#2395). With fine_on it is the
+                                      refine's clock. In the state blob
+                                      (v28). */
+    uint64_t refine_dwell_periods; /**< With fine_on, the refine's dwell in
+                                        whole code periods: it decides at
+                                        refine_periods equal to this. Set by
+                                        each seed, from the fine design's
+                                        blocks and the floor then in effect;
+                                        0 with fine_on false. In the state
+                                        blob (v28). */
     /* Scratch, not state -- sized once per refine-chain (re)build (no
      * allocation in the steps() hot path): refine_dll's own emitted
-     * partials (capacity refine_segments), then refine_rc's resampled
-     * output (capacity refine_segments*refine_rc->rate + margin). */
+     * partials, then refine_rc's resampled output (none with fine_on). */
     float _Complex *refine_dll_out_buf; /**< Owned scratch: refine_dll's
                                              partials.                 */
     size_t         refine_dll_out_cap;  /**< Capacity of
@@ -784,7 +796,8 @@ typedef enum
     double pd;       /**< Also CarrierAcquisition's own pd.              */
 
     /* Refine-stage tuning, fixed at construction (see each on
-     * dp_async_dsss_receiver_create()). */
+     * dp_async_dsss_receiver_create(), which says which act only with the
+     * fine estimate off). */
     double refine_max_error_db;       /**< Max async-lookback correlation
                                            loss sizing refine_segments,
                                            dB.                         */
@@ -931,8 +944,8 @@ typedef enum
     double   seed_doppler_hz_est; /**< Original (unrefined) handoff Doppler
                                         estimate.                        */
     double   doppler_hz_est;      /**< The seed's Doppler while refining;
-                                        the CarrierAcquisition-refined value
-                                        once tracking. A refused hand-over zeroes both, as
+                                        the refine's value once tracking.
+                                        A refused hand-over zeroes both, as
                                         reset() does.                    */
     double   cn0_dbhz_est;        /**< The seed's C/N0 estimate (its own
                                         hit's, or an outside seed's);
@@ -987,15 +1000,16 @@ typedef enum
     int32_t   tlm_hold;       /**< "<prefix>.hold" id, -1 detached.       */
     int32_t   tlm_release;    /**< "<prefix>.release" id, -1 detached.    */
 
-    /* The hand-over starts the live chain at the refine's estimate, and
-     * the refine decides up to its chain's lag past it, so the start can
-     * lie in input an earlier call already passed (#2974). The last
+    /* The live chain starts a whole number of periods from the hand-off, and
+     * CarrierAcquisition's refine decides up to its chain's lag past that, so
+     * the start can lie in input an earlier call already passed (#2974). The last
      * refine_hist_cap refine samples are kept, a ring, so the start is
      * reached at any chunking. The cap is the most the refine decides past
      * its estimate, from the configuration at create: how far the refine
      * RateConverter's output count can trail its input
      * (dp_RateConverter_get_count_lag(), in partials of code_len * spc /
-     * refine_segments samples each), plus one partial of Dll framing, one
+     * refine_segments samples each; 0 with fine_on, which has no
+     * RateConverter), plus one partial of Dll framing, one
      * code period of the estimate's round-up and one tsamps block of the
      * refine's own. Running state: it travels in the blob (v17). Held for
      * the receiver's lifetime, up to ~38 KiB (Gold-1023 at 2 samples a
@@ -1056,9 +1070,11 @@ typedef enum
                                     from the ring on set_state().          */
 
     /* What a seed restores, sized once. */
-    size_t refine_det_blocks; /**< Config: the refine's dwell its detection
-                                   sizing asks for, blocks, before the
-                                   floor and the cap. Set by create().  */
+    size_t refine_det_blocks; /**< Config: the dwell CarrierAcquisition's
+                                   detection sizing asks for, blocks,
+                                   before the floor and the cap. Set by
+                                   create(); 0 with fine_on, which has no
+                                   such sizing.                         */
     /* The live Dll's code-lock rule as sized for the grid, which every
      * seed restores. Derived with the grid, so not in the blob. */
     dp_lockdet_rule_t code_rule;       /**< Its levels and counts.        */
@@ -1072,6 +1088,12 @@ typedef enum
    * Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The
    * `refine_*` defaults are sized to close the specification's 4-5 dB, 500 Hz/s combined
    * scenario as they are; a power user can override each one.
+   *
+   * Three of them, `refine_design_margin_db`, `refine_zero_pad` and
+   * `refine_sequential`, are CarrierAcquisition's alone, and act only where
+   * the refine runs it: where the fine estimate is off, which is M other than
+   * 2 or a design with no dwell under the cap. With the fine estimate on they
+   * change nothing.
    *
    * @param code                       Spreading code, one 0/1 chip per
    *                                   element (0 -> +1, 1 -> -1 BPSK; only
@@ -1105,7 +1127,8 @@ typedef enum
    *                                   feeds BOTH the embedded search's
    *                                   own sizing AND (derated by
    *                                   `refine_design_margin_db`)
-   *                                   CarrierAcquisition's `design_snr`.
+   *                                   CarrierAcquisition's `design_snr`,
+   *                                   AND the fine estimate's dwell.
    * @param pfa                        Acquisition false-alarm target;
    *                                   default 1e-3. Also CarrierAcquisition's
    *                                   own `pfa`.
@@ -1137,26 +1160,35 @@ typedef enum
    *                                   samples it above Nyquist; segments=1
    *                                   undersamples and aliases it. Default
    *                                   0.5.
-   * @param refine_samples_per_symbol  CarrierAcquisition's own operating
-   *                                   rate = this * symbol_rate; default 4.
-   * @param refine_design_margin_db    Empirical derating of cn0_dbhz before
-   *                                   CarrierAcquisition's design_snr;
-   *                                   default 14.0.
-   * @param refine_n_fft               CarrierAcquisition's own block size;
+   * @param refine_samples_per_symbol  With `refine_n_fft`, the refine's
+   *                                   block, its unit of time: `refine_n_fft
+   *                                   / refine_samples_per_symbol` symbols
+   *                                   (16 by default, 5.33 ms at 3 ksym/s).
+   *                                   Also CarrierAcquisition's operating
+   *                                   rate, this * symbol_rate; default 4.
+   * @param refine_design_margin_db    Fine estimate off only: derating of
+   *                                   cn0_dbhz before CarrierAcquisition's
+   *                                   design_snr; default 14.0.
+   * @param refine_n_fft               With `refine_samples_per_symbol`, the
+   *                                   refine's block. Also
+   *                                   CarrierAcquisition's own block size;
    *                                   default 64.
-   * @param refine_zero_pad            CarrierAcquisition's own zero_pad;
+   * @param refine_zero_pad            Fine estimate off only:
+   *                                   CarrierAcquisition's own zero_pad;
    *                                   default 8.
-   * @param refine_sequential          CarrierAcquisition's sequential
+   * @param refine_sequential          Fine estimate off only:
+   *                                   CarrierAcquisition's sequential
    *                                   mode; default false -- its early
    *                                   per-block test fires on far too
    *                                   little averaging at the specification's Es/N0
    *                                   floor (as few as 4 blocks, 150-200+
    *                                   Hz off), so false waits the full
    *                                   design_snr-derived dwell.
-   * @param refine_max_n_blocks        CarrierAcquisition's give-up cap in
-   *                                   sequential mode, and the cap on the
-   *                                   dwell in either mode; default
-   *                                   100000.
+   * @param refine_max_n_blocks        Cap on the dwell, blocks, with either
+   *                                   estimator (the fine estimate is off
+   *                                   where its design needs more), and
+   *                                   CarrierAcquisition's give-up cap in
+   *                                   sequential mode; default 100000.
    * @param carrier_freq_hz            Nominal RF carrier frequency, Hz,
    *                                   enabling carrier->code aiding; 0.0
    *                                   (default) = off. When > 0, the coupled
@@ -1222,8 +1254,8 @@ typedef enum
    *                      (dp_correlator_create_continuous()). Default 0: the
    *                      window is the only bound.
    * @param refine  Whether a seed refines its Doppler before tracking. True
-   *                (the default): a seed enters refining, CarrierAcquisition
-   *                estimates the residual over its dwell, and tracking starts
+   *                (the default): a seed enters refining, the residual is
+   *                estimated over the refine's dwell, and tracking starts
    *                from the refined Doppler (the `refine_*` parameters).
    *                False: a seed builds the tracking chain at once, at the
    *                seed's own sample, from the seed's code phase and
@@ -1419,7 +1451,7 @@ typedef enum
    *   refine declined, so far (status().refused_hits);
    * - "<prefix>.ho_src" -- which estimate the live chain was built from,
    *   an ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's,
-   *   2 the data template's, 3 the fine estimate's);
+   *   2 CarrierAcquisition's, 3 the fine estimate's);
    * - "<prefix>.ref_fine.hz", ".snr_db", ".n" -- the fine hand-over's
    *   estimate (Hz, against the seed), its peak-to-mean and its sums, once
    *   at the refine's decision, whether or not its check passed;
@@ -1502,9 +1534,10 @@ typedef enum
    *   reads NaN until the next seed restarts the chain, as does a symbol
    *   from the first code period after a start, before the code NCO has
    *   wrapped twice to place its partials between;
-   * - "<prefix>.ref" -- the refine's estimator, the data template's
+   * - "<prefix>.ref" -- CarrierAcquisition's
    *   (dp_carrier_acq_set_telemetry(): ".stat", ".thr", ".hz", ".n",
-   *   ".ready"), once per tested block while refining.
+   *   ".ready"), once per tested block while refining: registered only on a
+   *   receiver whose refine runs it, the fine estimate off.
    * - "<prefix>.state", "<prefix>.handover_hz", "<prefix>.refused",
    *   "<prefix>.ho_src", "<prefix>.cn0", "<prefix>.phase.car" and
    *   "<prefix>.phase.code" -- the lifecycle (an async_dsss_rx_state_t),
@@ -1576,7 +1609,7 @@ typedef enum
    * >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.ph", "rx.cn")))
    * ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
    * >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))
-   * ['rx.ref.hz', 'rx.ref.n', 'rx.ref.ready', 'rx.ref.stat', 'rx.ref.thr', 'rx.ref_fine.hz', 'rx.ref_fine.n', 'rx.ref_fine.snr_db', 'rx.refused']
+   * ['rx.ref_fine.hz', 'rx.ref_fine.n', 'rx.ref_fine.snr_db', 'rx.refused']
    * >>> rx.set_telemetry(None, "rx")      # detach
    *
    * @endcode
@@ -1700,9 +1733,9 @@ typedef enum
    *
    * Drives the state machine. It emits nothing while
    * searching or refining (an empty return is normal, not an error): a hit
-   * seeds the refine chain, `CarrierAcquisition` sharpens the
-   * coarse Doppler estimate, and only once it is ready (or gives up) is the
-   * live tracking chain built and demodulation begins. A hit inside a call
+   * seeds the refine chain, which sharpens the coarse Doppler estimate, and
+   * only once it has decided is the live tracking chain built and
+   * demodulation begins. A hit inside a call
    * hands the rest of the call straight to the refine chain, so no sample is
    * dropped there; at the refine's end, what the refine did not consume of the
    * last call goes on to the live chain. Accepts any block size; state
@@ -1792,7 +1825,7 @@ typedef enum
    * refining; the unconsumed tail is the caller's to feed.
    *
    * Accepted is not tracked: with the fine hand-over on, a seed that
-   * neither of the refine's estimators confirms is refused at the refine's
+   * its check does not confirm is refused at the refine's
    * decision, counted in status().refused_hits, and the receiver goes back
    * to searching (idle, in a pool), where seed() is accepted again. A
    * false alarm ends that way, and so does a signal that has gone. A real
@@ -2060,16 +2093,27 @@ typedef enum
    *        (docs/design/async-dsss-receiver-measurements.md §12.16,
    *        #1265).
    *
-   * CarrierAcquisition's dwell is sized for DETECTION at the derated C/N0
-   * (`cn0_dbhz - refine_design_margin_db`), so it shortens as the C/N0
-   * rises -- two blocks at 45 dB-Hz with the shipped margin -- while the
+   * A block is `refine_n_fft / refine_samples_per_symbol` symbols of time (16
+   * by default, 5.33 ms at 3 ksym/s).
+   *
+   * With the fine estimate on, the dwell is that estimate's design or this
+   * floor, whichever is the longer, rounded up to whole code periods. At
+   * the CCSDS 415.1-B-1 point the design is 40 blocks at 2.2 GHz and 44 at
+   * 2.8 GHz, so the default floor does nothing there. A longer floor
+   * waits longer; the estimate is still of the latest dwell the design asks
+   * for.
+   *
+   * With it off, CarrierAcquisition's dwell is sized for DETECTION at the
+   * derated C/N0 (`cn0_dbhz - refine_design_margin_db`), so it shortens as the
+   * C/N0 rises -- two blocks at 45 dB-Hz with the shipped margin -- while the
    * noise of the estimate it hands the tracking chain does not shorten
    * with it: 210 Hz at two blocks against a chain that pulls in from a few
    * hundred, so one hand-over in sixty landed outside and tracked the code
-   * with the carrier never locked. Seven blocks (42 ms, the default and the
+   * with the carrier never locked. Seven blocks (the default and the
    * floor dwell of docs/design/async-dsss-receiver-measurements.md §12.10)
-   * hold the estimate to 77 Hz. Applied to
-   * the next refine chain built -- a receiver already refining keeps its
+   * hold the estimate to 77 Hz.
+   *
+   * Applied to the next seed -- a receiver already refining keeps its
    * dwell. A mutator's value, so it travels in the state blob (#2022).
    * `n_blocks` of 0 removes the floor; the value is clamped by
    * `refine_max_n_blocks` where that cap is lower.
@@ -2469,7 +2513,7 @@ typedef enum
    *  @return 1 in the tracking state, else 0. */
   int    dp_async_dsss_receiver_get_tracking (
       const dp_async_dsss_receiver_state_t *state);
-  /** @brief 1 while refining: the CarrierAcquisition dwell; 0 in every
+  /** @brief 1 while refining: the carrier estimate's dwell; 0 in every
    *  other state.
    *  @param state  Must be non-NULL.
    *  @return 1 in the refining state, else 0. */
@@ -2683,8 +2727,9 @@ typedef enum
       const dp_async_dsss_receiver_state_t *state);
 
   /* ── Serializable state (standard bytes interface; see dp_state.h) ──────
-   * Composition: acq + refine_lo + refine_dll + refine_rc + ca + car +
-   * car_held + dll + rc + rx, a fixed shape; segments/sps/n/
+   * Composition: acq + refine_lo + refine_dll + (refine_rc + ca, with the
+   * fine estimate off) + car + car_held + dll + rc + rx, a shape fixed at
+   * create; segments/sps/n/
    * refine_segments are the layout key. */
 
   /**
@@ -2763,12 +2808,17 @@ typedef enum
     uint64_t ref_head;  /**< v25: the ring's next write.                   */
     int64_t  ref_pol;   /**< v25: +1 or -1.                                */
     uint64_t ref_known; /**< v25: 1 once a window has been found.          */
+    uint64_t refine_periods; /**< v28: code periods refined since the seed;
+                                  with the fine estimate, the refine's
+                                  clock, checked against the samples fed. */
+    uint64_t refine_dwell_periods; /**< v28: the fine estimate's dwell, whole
+                                        code periods; 0 with it off. */
   } async_dsss_receiver_extra_t;
 
 /** @brief Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob. */
 #define ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
 /** @brief Layout version of the AsyncDsssReceiver blob (history below). */
-#define ASYNC_DSSS_RECEIVER_STATE_VERSION 28u /* v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define ASYNC_DSSS_RECEIVER_STATE_VERSION 28u /* v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   /**
    * @brief Size in bytes of the blob dp_async_dsss_receiver_get_state()
@@ -2787,8 +2837,7 @@ typedef enum
    * @brief Serialize the receiver: its own fields, then each child, then
    *        the carrier carry (live samples, zero-padded to tsamps).
    *
-   * Scratch buffers, the telemetry attachment and the refine_periods
-   * diagnostic are not carried.
+   * Scratch buffers and the telemetry attachment are not carried.
    *
    * @param state  Must be non-NULL.
    * @param[out] blob  Caller-owned buffer of at least
@@ -2800,8 +2849,10 @@ typedef enum
    * @brief Restore a blob written by dp_async_dsss_receiver_get_state().
    *
    * The envelope, the layout keys (segments, sps, n, refine_segments),
-   * the state value, the seed, rank, exclusions and thread count are all
-   * checked before any child is decoded; a refusal there changes nothing.
+   * the state value, the seed, rank, exclusions, thread count and the
+   * refine's clock (its dwell one a floor can give, its count the one the
+   * samples fed make) are all checked before any child is decoded; a refusal
+   * there changes nothing.
    * The children are then restored in order, so a child that rejects its
    * sub-blob leaves the children before it already restored.  Restores
    * set_threads()'s value by calling dp_correlator_set_threads().

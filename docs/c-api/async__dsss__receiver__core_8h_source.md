@@ -175,10 +175,10 @@ typedef enum
     size_t refine_segments; 
     uint64_t refine_samples_fed; 
     uint64_t refine_periods;     
+    uint64_t refine_dwell_periods; 
     /* Scratch, not state -- sized once per refine-chain (re)build (no
      * allocation in the steps() hot path): refine_dll's own emitted
-     * partials (capacity refine_segments), then refine_rc's resampled
-     * output (capacity refine_segments*refine_rc->rate + margin). */
+     * partials, then refine_rc's resampled output (none with fine_on). */
     float _Complex *refine_dll_out_buf; 
     size_t         refine_dll_out_cap;  
     float _Complex *refine_rc_out_buf;  
@@ -239,7 +239,8 @@ typedef enum
     double pfa;      
     double pd;       
     /* Refine-stage tuning, fixed at construction (see each on
-     * dp_async_dsss_receiver_create()). */
+     * dp_async_dsss_receiver_create(), which says which act only with the
+     * fine estimate off). */
     double refine_max_error_db;       
     size_t refine_samples_per_symbol; 
     double refine_design_margin_db;   
@@ -349,15 +350,16 @@ typedef enum
     int32_t   tlm_coast;      
     int32_t   tlm_hold;       
     int32_t   tlm_release;    
-    /* The hand-over starts the live chain at the refine's estimate, and
-     * the refine decides up to its chain's lag past it, so the start can
-     * lie in input an earlier call already passed (#2974). The last
+    /* The live chain starts a whole number of periods from the hand-off, and
+     * CarrierAcquisition's refine decides up to its chain's lag past that, so
+     * the start can lie in input an earlier call already passed (#2974). The last
      * refine_hist_cap refine samples are kept, a ring, so the start is
      * reached at any chunking. The cap is the most the refine decides past
      * its estimate, from the configuration at create: how far the refine
      * RateConverter's output count can trail its input
      * (dp_RateConverter_get_count_lag(), in partials of code_len * spc /
-     * refine_segments samples each), plus one partial of Dll framing, one
+     * refine_segments samples each; 0 with fine_on, which has no
+     * RateConverter), plus one partial of Dll framing, one
      * code period of the estimate's round-up and one tsamps block of the
      * refine's own. Running state: it travels in the blob (v17). Held for
      * the receiver's lifetime, up to ~38 KiB (Gold-1023 at 2 samples a
@@ -585,8 +587,9 @@ typedef enum
       const dp_async_dsss_receiver_state_t *state);
 
   /* ── Serializable state (standard bytes interface; see dp_state.h) ──────
-   * Composition: acq + refine_lo + refine_dll + refine_rc + ca + car +
-   * car_held + dll + rc + rx, a fixed shape; segments/sps/n/
+   * Composition: acq + refine_lo + refine_dll + (refine_rc + ca, with the
+   * fine estimate off) + car + car_held + dll + rc + rx, a shape fixed at
+   * create; segments/sps/n/
    * refine_segments are the layout key. */
 
   typedef struct
@@ -640,10 +643,12 @@ typedef enum
     uint64_t ref_head;  
     int64_t  ref_pol;   
     uint64_t ref_known; 
+    uint64_t refine_periods; 
+    uint64_t refine_dwell_periods; 
   } async_dsss_receiver_extra_t;
 
 #define ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
-#define ASYNC_DSSS_RECEIVER_STATE_VERSION 28u /* v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define ASYNC_DSSS_RECEIVER_STATE_VERSION 28u /* v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   size_t dp_async_dsss_receiver_state_bytes (
       const dp_async_dsss_receiver_state_t *state);

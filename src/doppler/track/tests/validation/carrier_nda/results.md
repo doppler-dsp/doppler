@@ -251,22 +251,22 @@ The closed form does not reproduce. For the half-symbol arm the header predicts 
 
 The header derives the threshold rather than picking it: `alpha = det_ema_alpha(0.0, 15.9 dB)` — which this report re-evaluates through the library at 0.05012, the shipped 0.05 — giving `N_eff = (2-alpha)/alpha` = 39 looks, and a post-EMA H0 standard deviation of `sqrt(1/2 * alpha/(2-alpha))` = 0.11323 **for every M**, because the limited statistic's per-look variance is exactly 1/2 whatever the constellation order. The shipped up-threshold of 0.5 is then 4.416 sigma.
 
-Measured on noise-only input, through the object, at every arm length — which is where the derivation meets the rest of the loop:
+Measured on noise-only input, through the object, at every arm length — which is where the derivation meets the rest of the loop. Each figure is the mean over 19 noise draws of 200,000 samples:
 
 | arm length | sd, M = 2 | sd, M = 4 | sd, M = 8 | eta, M = 2 | eta, M = 4 | eta, M = 8 |
 |---|---|---|---|---|---|---|
-| 1 | 0.1137 | 0.1136 | 0.1125 | 4.40 | 4.40 | 4.44 |
-| 2 | 0.1274 | 0.1164 | 0.1130 | 3.92 | 4.30 | 4.43 |
-| 4 | 0.1589 | 0.1234 | 0.1127 | 3.15 | 4.05 | 4.44 |
-| 8 | 0.2125 | 0.1483 | 0.1191 | 2.35 | 3.37 | 4.20 |
+| 1 | 0.1133 | 0.1133 | 0.1131 | 4.41 | 4.41 | 4.42 |
+| 2 | 0.1267 | 0.1149 | 0.1134 | 3.95 | 4.35 | 4.41 |
+| 4 | 0.1590 | 0.1240 | 0.1141 | 3.14 | 4.03 | 4.38 |
+| 8 | 0.2118 | 0.1486 | 0.1178 | 2.36 | 3.37 | 4.24 |
 
 ![the H0 spread, and what it does to the verify count](lock_h0.png)
 
-**At a 1-sample arm the derivation is exact and M-independent**, as claimed: 0.1137, 0.1136, 0.1125 against the analytic 0.1132. That row is the control, and it is what makes the rest of the table attributable.
+**At a 1-sample arm the derivation is exact and M-independent**, as claimed: 0.1133, 0.1133, 0.1131 against the analytic 0.1132. That row is the control, and it is what makes the rest of the table attributable.
 
-**Through a longer arm it is neither.** At an 8-sample arm the spread runs 0.2125 at M = 2 down to 0.1191 at M = 8 — a factor of 1.78 across M, where the claim is that there is none. The mechanism is the arm's overlap: consecutive boxcar outputs share `arm_len - 1` samples, so consecutive looks are correlated and the EMA averages fewer independent ones than `N_eff` counts. The M-th power is what breaks the tie — it multiplies the residual phase difference between neighbouring looks by M, so a high order decorrelates the overlap away and a low one does not. The per-look law the header derives is exactly right; what it omits is that the object never presents the detector with independent looks (**F8**).
+**Through a longer arm it is neither.** At an 8-sample arm the spread runs 0.2118 at M = 2 down to 0.1178 at M = 8 — a factor of 1.80 across M, where the claim is that there is none. The mechanism is the arm's overlap: consecutive boxcar outputs share `arm_len - 1` samples, so consecutive looks are correlated and the EMA averages fewer independent ones than `N_eff` counts. The M-th power is what breaks the tie — it multiplies the residual phase difference between neighbouring looks by M, so a high order decorrelates the overlap away and a low one does not. The per-look law the header derives is exactly right; what it omits is that the object never presents the detector with independent looks (**F8**).
 
-The consequence is the threshold's meaning. `eta` is 2.35 sigma at M = 2 with an 8-sample arm against the derived 4.42, so the per-look false-alarm rate there is orders of magnitude above the 5e-6 the chain was sized for. §2.8 is what that costs in practice.
+The consequence is the threshold's meaning. `eta` is 2.36 sigma at M = 2 with an 8-sample arm against the derived 4.42, so the per-look false-alarm rate there is orders of magnitude above the 5e-6 the chain was sized for. §2.8 is what that costs in practice.
 
 ### 2.8 The verify count against noise-only input
 
@@ -351,7 +351,7 @@ The instantaneous NCO command — `dp_carrier_nda_get_nco_freq`, which the heade
 
 - **F7 · GAP** — The header's closed form for the half-symbol arm, `1/2 + 1/(M+1)`, does not reproduce: measured 0.9218 / 0.8065 / 0.6014 against the predicted 0.8333 / 0.7000 / 0.6111, so it is 11% low at BPSK, 6% low at QPSK and 4% high at 8PSK — wrong in both directions, so not a missing constant. The direction of the claim is right and the constant-modulus reference is exactly 1.0 as stated; it is the formula that is not the object's. §2.6's measured table is the answer the header delegates to this report, and the formula should be replaced by a pointer to it. Filed as gh-733.
 
-- **F8 · GAP** — "Its H0 variance is 1/2 for EVERY M" is exact per look and does not survive the arm. At a 1-sample arm the post-EMA spread is 0.1137 / 0.1136 / 0.1125 against the analytic 0.1132 — the derivation, confirmed. At an 8-sample arm it is 0.2125 / 0.1483 / 0.1191, a factor of 1.78 across M, because consecutive boxcar outputs overlap and the M-th power decorrelates that overlap faster at high order. So `eta` is 2.35 sigma rather than 4.42 at M = 2 with a wide arm, and one `lock_thresh` does not mean one Pfa across the `n` axis the constructor accepts. §2.8 shows what it costs and why the shipped `n_up = 64` is the thing holding the false-alarm budget. Filed as gh-734.
+- **F8 · GAP** — "Its H0 variance is 1/2 for EVERY M" is exact per look and does not survive the arm. At a 1-sample arm the post-EMA spread is 0.1133 / 0.1133 / 0.1131 against the analytic 0.1132 — the derivation, confirmed. At an 8-sample arm it is 0.2118 / 0.1486 / 0.1178, a factor of 1.80 across M, because consecutive boxcar outputs overlap and the M-th power decorrelates that overlap faster at high order. So `eta` is 2.36 sigma rather than 4.42 at M = 2 with a wide arm, and one `lock_thresh` does not mean one Pfa across the `n` axis the constructor accepts. §2.8 shows what it costs and why the shipped `n_up = 64` is the thing holding the false-alarm budget. Filed as gh-734.
 
 - **F9 · GAP** — `dp_carrier_nda_get_nco_freq` — the instantaneous NCO command, which the header calls the right readout for observing loop dynamics because its mean rides a ramp with no lag — is reachable from neither the Python face nor telemetry. `car.freq` emits the integrator-only estimate, which is what `norm_freq` already returns, so the two published views of the loop's frequency are the same view. Same shape as resamp's `get_ctrl_acc` before it was bound: the diagnostic that matters is the one the binding skipped. Filed as gh-735.
 
@@ -399,8 +399,8 @@ Claims a caller may rely on. A failure here is a regression, not a new finding �
 | PASS | the half-symbol arm still clears the shipped declare threshold at every M (worst 0.6014 against 0.5) — a caller may choose it, and §2.6's table rather than the header's closed form is what it costs (F7) |
 | PASS | with a 1-sample arm the post-EMA H0 spread matches the derived 0.11323 at every M to within 2% — the threshold chain is arithmetically sound |
 | PASS | and the statistic is zero-mean under H0 at every M and every arm length, which is the property a threshold is measured from |
-| PASS | no geometry has a NARROWER H0 spread than the independent-look derivation predicts — the arm's overlap can only cost effective looks, never add them |
-| PASS | but a wide arm at low M is far outside it: 0.2125 at M = 2 with an 8-sample arm, 1.88x the derived value, so the shipped 0.5 is only 2.35 sigma there (F8) |
+| PASS | no geometry has a NARROWER H0 spread than the independent-look derivation predicts — the arm's overlap can only cost effective looks, never add them (over 19 noise draws the lowest mean difference from the 1-sample arm is +1.3 of its standard errors, refused below -4.6; the M = 8 2-sample arm narrowed by 2% reads -8.4). 19 is the fewest draws that miss a 2% narrowing, and refuse a healthy loop, at most 0.1% of the time each: one draw's difference scatters by 1.0%, from the lock average's coefficient and the record's length |
+| PASS | but a wide arm at low M is far outside it: 0.2118 at M = 2 with an 8-sample arm, 1.87x the derived value, so the shipped 0.5 is only 2.36 sigma there (F8) |
 | PASS | the shipped `n_up = 64` gives ZERO false declares against noise-only input at every geometry measured, including the worst |
 | PASS | and the test is not vacuous: at the same geometry `n_up = 8` — the value a composing receiver uses on this same statistic — false-declares 19/60. A verify count shorter than `N_eff` is counting one look several times |
 | PASS | with the count monotone in between (19 -> 5 -> 0 -> 0 over 60 trials at n_up = 8, 16, 32, 64) |

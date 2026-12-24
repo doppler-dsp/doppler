@@ -76,16 +76,45 @@
 <text x="913.0" y="410.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">start sample</text>
 <polyline points="780,344 809,344 809,374 838,374" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <polyline points="780,448 809,448 809,404 838,404" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<polyline points="1053,198 1053,254 228,254 228,326" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="640" y="249" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">hit: code phase and Doppler</text>
-<circle cx="228" cy="254" r="3.2" fill="#257de0"/>
-<polyline points="228,254 104,254 104,436" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<polyline points="1053,198 1053,270" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<text x="1040" y="257" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="end">hit: code phase and Doppler</text>
 <polyline points="988,388 1184,388 1184,155 1161,155" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
 <text x="1074" y="381" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">neither passes: refused</text>
 <text x="1074" y="404" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">search from next block</text>
 <text x="1074" y="420" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">(#3791)</text>
 <rect x="80" y="556" width="1080" height="338" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
 <text x="118" y="579" font-size="16" font-weight="700" fill="#191919" text-anchor="start">TRACK 1: remove carrier and code</text>
+<rect x="212" y="712" width="176" height="60" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="300.0" y="730.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">code loop</text>
+<text x="300.0" y="747.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">early − late, one</text>
+<text x="300.0" y="764.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">update a symbol</text>
+<rect x="212" y="806" width="176" height="60" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="300.0" y="824.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">carrier loop</text>
+<text x="300.0" y="841.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">squared error, one</text>
+<text x="300.0" y="858.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">update a period</text>
+<rect x="448" y="700" width="170" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="533.0" y="721.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">⌈<tspan font-weight="700" fill="#191919">P</tspan>⌉ timing guesses</text>
+<text x="533.0" y="738.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">⌊<tspan font-weight="700" fill="#191919">P</tspan>⌋ − 1 sums each, over</text>
+<text x="533.0" y="755.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle"><tspan font-family="ui-monospace, Consolas, monospace" text-decoration="underline" fill="#191919">A</tspan> symbols: strongest</text>
+<rect x="448" y="800" width="170" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
+<text x="533.0" y="821.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">one-period window</text>
+<text x="533.0" y="838.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">the strongest, each</text>
+<text x="533.0" y="855.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">period: no data edge</text>
+<polyline points="560,642 560,700" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<polyline points="650,642 650,818 618,818" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<circle cx="560" cy="642" r="3.2" fill="#444444"/>
+<circle cx="650" cy="642" r="3.2" fill="#444444"/>
+<polyline points="448,742 388,742" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<polyline points="448,836 388,836" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
+<polyline points="212,742 188,742 188,668 212,668" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<polyline points="212,836 140,836 140,657" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<polyline points="300,806 300,772" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<polyline points="618,848 910,848 910,683" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<text x="308" y="793" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="start">code rate</text>
+<text x="146" y="790" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="start">phase</text>
+<text x="182" y="710" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="end">code</text>
+<text x="182" y="725" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="end">phase</text>
+<text x="770" y="842" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">its magnitude</text>
 <text x="445" y="579" font-size="13.5" font-weight="400" fill="#666666" text-anchor="start">at <tspan font-style="italic" font-weight="500" fill="#191919">Fs</tspan>, in blocks of <tspan font-style="italic" font-weight="500" fill="#191919">Fs</tspan>·<tspan font-weight="700" fill="#191919">T</tspan> samples rounded down; sums close on the code phase, not on blocks</text>
 <circle cx="140" cy="642" r="15" fill="#fff" stroke="#444444" stroke-width="1.3"/>
 <text x="140" y="648" font-size="19" font-weight="500" fill="#191919" text-anchor="middle">×</text>
@@ -106,43 +135,10 @@
 <text x="1078.0" y="646.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle"><tspan font-style="italic" font-weight="500" fill="#191919">S</tspan> sums a period</text>
 <text x="1078.0" y="663.5" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">to <tspan font-style="italic" font-weight="500" fill="#191919">U</tspan>·<tspan font-style="italic" font-weight="500" fill="#191919">Rs</tspan></text>
 <polyline points="388,642 840,642" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<text x="700" y="636" font-size="12.5" font-weight="400" fill="#191919" text-anchor="middle">prompt sums</text>
+<text x="735" y="636" font-size="12.5" font-weight="400" fill="#191919" text-anchor="middle">prompt sums</text>
 <polyline points="980,642 1010,642" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<circle cx="424" cy="642" r="3.2" fill="#444444"/>
-<circle cx="560" cy="642" r="3.2" fill="#444444"/>
-<rect x="448" y="690" width="170" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="533.0" y="711.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">one-period window</text>
-<text x="533.0" y="728.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">the strongest, each</text>
-<text x="533.0" y="745.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">period: no data edge</text>
-<polyline points="424,642 424,810 448,810" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<polyline points="560,642 560,690" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<rect x="448" y="778" width="170" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="533.0" y="799.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">⌈<tspan font-weight="700" fill="#191919">P</tspan>⌉ timing guesses</text>
-<text x="533.0" y="816.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">⌊<tspan font-weight="700" fill="#191919">P</tspan>⌋ − 1 sums each, over</text>
-<text x="533.0" y="833.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle"><tspan font-family="ui-monospace, Consolas, monospace" font-weight="400" text-decoration="underline" fill="#191919">A</tspan> symbols: strongest</text>
-<polyline points="618,712 910,712 910,683" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="760" y="707" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">its magnitude</text>
-<rect x="212" y="712" width="176" height="60" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="300.0" y="730.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">carrier loop</text>
-<text x="300.0" y="747.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">squared error, one</text>
-<text x="300.0" y="764.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">update a period</text>
-<polyline points="448,732 388,732" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<polyline points="212,742 140,742 140,657" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="146" y="690" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="start">phase</text>
-<rect x="212" y="806" width="176" height="60" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
-<text x="300.0" y="824.0" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">code loop</text>
-<text x="300.0" y="841.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">early − late, one</text>
-<text x="300.0" y="858.0" font-size="12.5" font-weight="400" fill="#666666" text-anchor="middle">update a symbol</text>
-<polyline points="448,836 388,836" fill="none" stroke="#444444" stroke-width="1.6" marker-end="url(#k)"/>
-<polyline points="212,836 188,836 188,668 212,668" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="180" y="776" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="end">code</text>
-<text x="180" y="791" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="end">phase</text>
-<polyline points="300,772 300,806" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="308" y="793" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="start">code rate</text>
-<polyline points="913,430 913,540 104,540 104,724 212,724" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
-<text x="500" y="535" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="middle">start: frequency to the carrier loop, code phase and first rate to the code loop</text>
-<circle cx="104" cy="724" r="3.2" fill="#257de0"/>
-<polyline points="104,724 104,854 212,854" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<polyline points="913,430 913,556" fill="none" stroke="#257de0" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#b)"/>
+<text x="900" y="543" font-size="12.5" font-weight="400" fill="#1d5fae" text-anchor="end">start: frequency to the carrier loop, code phase and first rate to the code loop</text>
 <rect x="80" y="928" width="1080" height="120" rx="8" fill="#f5f6f8" stroke="#d5d8dd"/>
 <rect x="212" y="966" width="356" height="66" rx="5" fill="#ffffff" stroke="#444444" stroke-width="1.3"/>
 <text x="390" y="993" font-size="14" font-weight="600" fill="#191919" text-anchor="middle">MpskReceiver</text>

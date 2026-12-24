@@ -56,6 +56,12 @@ starts in 0.39 ms (1000 spawns of an empty C program, aarch64 dev box,
 one large enough to cover a 0.5 s row would hide a real x3 on every row
 under it.
 
+A PACED ROW. A check that sleeps to imitate a live source takes the same
+wall time on any runner, so the run's speed says nothing about it: read
+against a runner at x0.51, a 0.34 s check recorded at 0.3 s is x2.23 and
+fails (doppler#4017). A line whose reason starts with `PACED` is judged on
+its recorded seconds alone, and is left out of the run's speed.
+
 The deterministic successor -- gate each validator's WORK COUNT, which is a
 property of the source and not of the machine -- is doppler#1328.
 
@@ -96,6 +102,19 @@ STALE_FLOOR_S = 2.0
 # Fewest recorded rows for their median ratio to read the runner rather
 # than a handful of tests; below it the run's speed is taken as 1.
 SPEED_MIN_ROWS = 10
+# A reason that starts with this marks a check that waits on real time.
+PACED = "PACED"
+
+
+def paced(entry: tuple[float, str]) -> bool:
+    """Whether a recorded row is a check that waits on real time.
+
+    >>> paced((0.3, "PACED: sleeps as a live producer does"))
+    True
+    >>> paced((0.3, "RAISED: not PACED"))
+    False
+    """
+    return entry[1].startswith(PACED)
 
 
 def run_speed(
@@ -109,7 +128,11 @@ def run_speed(
     >>> run_speed({"t0": 9.0}, b)  # too few rows to read a runner
     1.0
     """
-    ratios = sorted(ran[t] / budget[t][0] for t in ran if t in budget)
+    ratios = sorted(
+        ran[t] / budget[t][0]
+        for t in ran
+        if t in budget and not paced(budget[t])
+    )
     if len(ratios) < SPEED_MIN_ROWS:
         return 1.0
     mid = len(ratios) // 2
@@ -125,22 +148,25 @@ def judge(
 ) -> tuple[list, list, float]:
     """(over, stale, speed): each row's ratio read against the run's speed.
 
+    A paced row is read against 1: its recorded seconds, on any runner.
+
     over: (test, seconds, recorded, reason, ratio-over-speed).
     stale: (test, seconds, recorded), strict only (see main()).
     """
     speed = run_speed(ran, budget)
-    over = [
-        (t, ran[t], budget[t][0], budget[t][1], ran[t] / budget[t][0] / speed)
+    rel = {
+        t: ran[t] / budget[t][0] / (1.0 if paced(budget[t]) else speed)
         for t in sorted(ran)
-        if t in budget and ran[t] / budget[t][0] > TOLERANCE * speed
+        if t in budget
+    }
+    over = [
+        (t, ran[t], *budget[t], r) for t, r in rel.items() if r > TOLERANCE
     ]
     stale = (
         [
             (t, ran[t], budget[t][0])
-            for t in sorted(ran)
-            if t in budget
-            and budget[t][0] >= STALE_FLOOR_S
-            and ran[t] / budget[t][0] < STALE_FACTOR * speed
+            for t, r in rel.items()
+            if budget[t][0] >= STALE_FLOOR_S and r < STALE_FACTOR
         ]
         if strict
         else []
@@ -311,10 +337,14 @@ def main() -> int:
         )
     for t, got, want, reason, rel in over:
         why = f"  (recorded reason: {reason})" if reason else ""
+        against = (
+            "paced, so the run's speed is not used"
+            if paced((want, reason))
+            else f"x{rel:.2f} of this run's x{speed:.2f}"
+        )
         print(
             f"  OVER BUDGET   {t}: {got:.2f}s against {want:.1f}s "
-            f"recorded (x{got / want:.2f}; x{rel:.2f} of this run's "
-            f"x{speed:.2f}){why}"
+            f"recorded (x{got / want:.2f}; {against}){why}"
         )
     for t, was, now in raised:
         print(

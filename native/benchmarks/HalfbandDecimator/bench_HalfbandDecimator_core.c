@@ -82,7 +82,7 @@ main (void)
     }
 
   printf ("=== HalfbandDecimator benchmark ===\n");
-  printf ("%d-tap halfband, %d samples/round, %d rounds\n\n", N_TAPS,
+  printf ("%d-tap halfband, %d samples/round at most, %d rounds\n\n", N_TAPS,
           TOTAL_PER_ROUND, ITERATIONS);
 
   static double t_ex[4][ITERATIONS];
@@ -91,6 +91,7 @@ main (void)
     {
       const size_t block = blocks[k];
       const size_t reps  = TOTAL_PER_ROUND / block;
+      const size_t fed   = reps * block; /* what a round runs and credits */
 
       dp_HalfbandDecimator_state_t *d
           = dp_HalfbandDecimator_create (h, N_TAPS);
@@ -136,12 +137,11 @@ main (void)
         }
       char name[64];
       (void)snprintf (name, sizeof name, "execute[block=%zu]", block);
-      jm_bench_add_unit (&_bench, name, t_ex[k], ITERATIONS, TOTAL_PER_ROUND,
+      jm_bench_add_unit (&_bench, name, t_ex[k], ITERATIONS, fed,
                          JM_BENCH_SAMPLE);
       double sec = min_sec (t_ex[k], ITERATIONS);
       printf ("  %-26s %7.2f ns/sample  %8.1f MSa/s\n", name,
-              sec / (double)TOTAL_PER_ROUND * 1e9,
-              (double)TOTAL_PER_ROUND / sec / 1e6);
+              sec / (double)fed * 1e9, (double)fed / sec / 1e6);
       dp_HalfbandDecimator_destroy (d);
     }
 

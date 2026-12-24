@@ -2,9 +2,11 @@
  * @file bench_resamp_core.c
  * @brief Throughput benchmark for the polyphase resampler.
  *
- * Sweeps four block sizes at four rates; each configuration runs ITERATIONS
+ * Sweeps four block sizes at four rates, and one block size at the two rates
+ * the CCSDS 415.1-B-1 search runs at; each configuration runs ITERATIONS
  * independent timed rounds so jm_bench can report full statistics.
- * ops = TOTAL_PER_ROUND / mean = input samples per second.
+ * ops = input samples run / mean = input samples per second. A round is the
+ * whole blocks that fit in TOTAL_PER_ROUND, and it is those that are counted.
  */
 
 #include "doppler/resamp/resamp_core.h"
@@ -21,7 +23,10 @@
 static const size_t BLOCKS[] = { 1024, 20480, 409600, 819200 };
 static const size_t N_BLOCKS = sizeof BLOCKS / sizeof BLOCKS[0];
 
-static const double RATES[] = { 1.0001, 0.9999, 0.5, 2.0 };
+/* The last two are the search's, at 2.2 and 2.8 GHz: block SEARCH_BLOCK. */
+static const double RATES[] = { 1.0001, 0.9999, 0.5, 2.0, 0.58504, 0.74459 };
+#define N_SWEPT 4
+#define SEARCH_BLOCK 20480
 static const size_t N_RATES = sizeof RATES / sizeof RATES[0];
 
 int
@@ -49,8 +54,8 @@ main (void)
   printf ("=== resamp_core benchmark ===\n");
   printf ("filter = %zu-phase × %zu-tap Kaiser (60 dB, 0.4/0.6)\n", nphases,
           ntaps);
-  printf ("TOTAL_PER_ROUND = %d samples,  %d iterations\n\n", TOTAL_PER_ROUND,
-          ITERATIONS);
+  printf ("TOTAL_PER_ROUND = %d samples at most,  %d iterations\n\n",
+          TOTAL_PER_ROUND, ITERATIONS);
 
   for (size_t ri = 0; ri < N_RATES; ri++)
     {
@@ -60,10 +65,13 @@ main (void)
       for (size_t bi = 0; bi < N_BLOCKS; bi++)
         {
           size_t block = BLOCKS[bi];
-          int    iters = TOTAL_PER_ROUND / (int)block;
+          if (ri >= N_SWEPT && block != SEARCH_BLOCK)
+            continue;
+          int iters = TOTAL_PER_ROUND / (int)block;
           if (iters < 1)
             iters = 1;
-          size_t max_out
+          const size_t fed = (size_t)iters * block;
+          size_t       max_out
               = (rate >= 1.0) ? (size_t)(block * rate + 16) : block + 16;
 
           resamp_state_t *obj = dp_resamp_create (rate);
@@ -87,9 +95,9 @@ main (void)
             }
 
           char name[64];
-          snprintf (name, sizeof (name), "execute[rate=%.4f,block=%zu]", rate,
-                    block);
-          jm_bench_add_unit (&bench, name, times, ITERATIONS, TOTAL_PER_ROUND,
+          snprintf (name, sizeof (name), "execute[rate=%.*f,block=%zu]",
+                    ri < N_SWEPT ? 4 : 5, rate, block);
+          jm_bench_add_unit (&bench, name, times, ITERATIONS, fed,
                              JM_BENCH_SAMPLE);
 
           double mean = 0.0;
@@ -97,7 +105,7 @@ main (void)
             mean += times[i];
           mean /= ITERATIONS;
           printf ("  block=%-8zu  %8.1f MSa/s\n", block,
-                  (double)TOTAL_PER_ROUND / mean / 1e6);
+                  (double)fed / mean / 1e6);
 
           dp_resamp_destroy (obj);
         }

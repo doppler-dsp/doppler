@@ -52,6 +52,8 @@ DECLARE_DP_BUFFER_FRAMES (f32, float, float _Complex)
 /* 1024 divides CAPACITY (never straddles); 1000 does not (usually does). */
 static const size_t chunks[N_CHUNK] = { 1024, 1000 };
 #define REF_IDX 0
+/* Samples a round pushes: whole chunks until TOTAL is reached or passed. */
+#define FED(chunk) ((TOTAL + (chunk) - 1) / (chunk) * (chunk))
 
 enum
 {
@@ -340,51 +342,46 @@ main (void)
       {
         (void)snprintf (name, sizeof name, "write_wait_consume[%s,chunk=%zu]",
                         kind_name[k], chunks[c]);
-        dp_bench_record (&_bench, name, t[c * N_KIND + k], ITERATIONS, TOTAL,
-                         "sample");
+        dp_bench_record (&_bench, name, t[c * N_KIND + k], ITERATIONS,
+                         FED (chunks[c]), "sample");
       }
 
   for (int c = 0; c < N_CHUNK; c++)
     {
       (void)snprintf (name, sizeof name, "write_wait_consume[i16,chunk=%zu]",
                       chunks[c]);
-      dp_bench_record (&_bench, name, t_i16[c], ITERATIONS, TOTAL, "sample");
+      dp_bench_record (&_bench, name, t_i16[c], ITERATIONS, FED (chunks[c]),
+                       "sample");
     }
   (void)snprintf (name, sizeof name,
                   "write_some_peek_consume[f32,in=%d,frame=%d]", STREAM_CHUNK,
                   STREAM_FRAME);
-  dp_bench_record (&_bench, name, t_stream, ITERATIONS,
-                   (TOTAL + STREAM_CHUNK - 1) / STREAM_CHUNK * STREAM_CHUNK,
+  dp_bench_record (&_bench, name, t_stream, ITERATIONS, FED (STREAM_CHUNK),
                    "sample");
 
   (void)snprintf (name, sizeof name, "framer_feed_next[f32,in=%d,frame=%d]",
                   STREAM_CHUNK, STREAM_FRAME);
-  dp_bench_record (&_bench, name, t_framer, ITERATIONS,
-                   (TOTAL + STREAM_CHUNK - 1) / STREAM_CHUNK * STREAM_CHUNK,
+  dp_bench_record (&_bench, name, t_framer, ITERATIONS, FED (STREAM_CHUNK),
                    "sample");
 
   (void)snprintf (name, sizeof name,
                   "write_some_peek_consume[f32,in=%d,frame=%d,hop=%d]",
                   STREAM_CHUNK, STREAM_FRAME, STREAM_HOP);
-  dp_bench_record (&_bench, name, t_hand4, ITERATIONS,
-                   (TOTAL + STREAM_CHUNK - 1) / STREAM_CHUNK * STREAM_CHUNK,
+  dp_bench_record (&_bench, name, t_hand4, ITERATIONS, FED (STREAM_CHUNK),
                    "sample");
   (void)snprintf (name, sizeof name,
                   "framer_feed_next[f32,in=%d,frame=%d,hop=%d]", STREAM_CHUNK,
                   STREAM_FRAME, STREAM_HOP);
-  dp_bench_record (&_bench, name, t_framer4, ITERATIONS,
-                   (TOTAL + STREAM_CHUNK - 1) / STREAM_CHUNK * STREAM_CHUNK,
+  dp_bench_record (&_bench, name, t_framer4, ITERATIONS, FED (STREAM_CHUNK),
                    "sample");
 
   printf (
       "\n  the streaming loop (write_some + peek), against write + wait:\n");
-  printf (
-      "    f32  in=%d frame=%d over chunk=%zu   %.2fx per sample\n",
-      STREAM_CHUNK, STREAM_FRAME, chunks[REF_IDX],
-      (dp_bench_min (t_stream, ITERATIONS)
-       / (double)((TOTAL + STREAM_CHUNK - 1) / STREAM_CHUNK * STREAM_CHUNK))
-          / (dp_bench_min (t[REF_IDX * N_KIND + KIND_F32], ITERATIONS)
-             / (double)TOTAL));
+  printf ("    f32  in=%d frame=%d over chunk=%zu   %.2fx per sample\n",
+          STREAM_CHUNK, STREAM_FRAME, chunks[REF_IDX],
+          (dp_bench_min (t_stream, ITERATIONS) / (double)(FED (STREAM_CHUNK)))
+              / (dp_bench_min (t[REF_IDX * N_KIND + KIND_F32], ITERATIONS)
+                 / (double)TOTAL));
 
   printf ("\n  the framed face, against the hand-written loop it replaces:\n"
           "    framer_feed_next over write_some_peek_consume   %.2fx\n",
@@ -400,7 +397,9 @@ main (void)
     printf ("    %-4s chunk=%zu over chunk=%zu   %.2fx\n", kind_name[k],
             chunks[1], chunks[REF_IDX],
             dp_bench_min (t[1 * N_KIND + k], ITERATIONS)
-                / dp_bench_min (t[REF_IDX * N_KIND + k], ITERATIONS));
+                / (double)FED (chunks[1])
+                / (dp_bench_min (t[REF_IDX * N_KIND + k], ITERATIONS)
+                   / (double)FED (chunks[REF_IDX])));
   printf ("  1.00x is the double mapping doing its job: the head's\n"
           "  position does not change what a batch costs, which is the\n"
           "  entire reason the pages are mapped twice. Anything else is\n"

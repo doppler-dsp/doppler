@@ -127,5 +127,6 @@ validate_carrier_nda_scurve              0.1
 validate_carrier_nda_step_response       0.1
 validate_interleave_burst_gain           0.1
 validate_lockdet_verify                  0.1
+validate_lo_mix_down                     0.1  # NEW (#3971): CI sweep job on 66461d6d5, 0.1 s, the floor
 validate_wfm_field_explore               0.1
 validate_wfmgen_certify                  0.1

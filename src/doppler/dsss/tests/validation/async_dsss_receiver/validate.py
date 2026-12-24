@@ -114,7 +114,7 @@ SIGNAL_ARGS = ["--check", "--signal-rates", "--emit"]
 NOISE_DWELLS = 96_000
 NOISE_RATES = DATA / "noise_rates.txt"
 NOISE_SEARCH = DATA / "noise_search.txt"
-SIGNAL_DWELLS = 2_000
+SIGNAL_DWELLS = 4_000
 SIGNAL_RATES = DATA / "signal_rates.txt"
 #: What the fine hand-over is designed to miss of real signals:
 #: 1 - ASYNC_DSSS_RX_FINE_P_HO (async_dsss_receiver_core.h). The harness
@@ -359,7 +359,11 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
         "Doppler error drawn across one search row, static and on the "
         "Doppler ramp the receiver is built for "
         f"(`--signal-rates --dwells {SIGNAL_DWELLS}`, "
-        "`data/signal_rates.txt`):"
+        "`data/signal_rates.txt`). Each stream starts at a drawn point of a "
+        "symbol. The dwells that can show a refusal of a good seed by a "
+        "data transition (doppler#4044) are those with a symbol edge in the "
+        "middle half of the refine's first code period where the sign turns, "
+        "so they are counted:"
     )
     R.md()
     R.table(
@@ -367,6 +371,7 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
             "carrier",
             "ramp",
             "real seeds",
+            "sign turned in mid first period",
             "handed over by the fine check",
             "refused",
         ],
@@ -377,6 +382,7 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
                 if float(r["rate_hz_s"]) == 0
                 else f"±{float(r['rate_hz_s']):.0f} Hz/s",
                 f"{int(r['dwells']):,}",
+                f"{int(r['turn_mid']):,}",
                 f"{int(r['fine']):,}",
                 rate(float(r["refused"]), float(r["dwells"])),
             ]
@@ -626,7 +632,11 @@ def section_hits(rows: Rows) -> None:
         "not say what becomes of it. 4 dB is the requirement, 3 dB its "
         "margin. The "
         "interval is Wilson's, 95%, on the dwells where the estimate "
-        "was wrong or refused."
+        "was wrong or refused. The signal's sign turning in the "
+        "middle half of the refine's first code period is what could refuse "
+        "a good hit (doppler#4044), so the dwells where it did are counted. "
+        "They are few: the search finds most of its hits inside the "
+        "code-only window, where nothing turns."
     )
     R.md()
     R.table(
@@ -635,6 +645,7 @@ def section_hits(rows: Rows) -> None:
             "Es/N0",
             "ramp",
             "dwells",
+            "sign turned in mid first period",
             "wrong",
             "refused",
             "either, at most",
@@ -647,6 +658,7 @@ def section_hits(rows: Rows) -> None:
                 f"{float(r['esn0_db']):.0f} dB",
                 f"{float(r['rate_hz_s']):.0f} Hz/s",
                 f"{int(r['dwells']):,}",
+                f"{int(r['turn_mid']):,}",
                 f"{int(r['wrong'])}",
                 f"{int(r['refused'])}",
                 f"{1 - float(r['right_lo']):.2%}",

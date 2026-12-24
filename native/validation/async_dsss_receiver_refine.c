@@ -28,7 +28,9 @@
  * convention of rx.phase.code), and on the truth's Doppler plus an offset
  * from a grid of OFFSETS across one search row; the emitters' own offsets
  * are RF_OFFSETS points evenly inside the use case's +/-1,500 Hz
- * (DP_CCSDS_415_SPAN_HZ). Recorded against the
+ * (DP_CCSDS_415_SPAN_HZ), and each dwell's stream starts at a drawn point
+ * of a symbol and of two frames, so a data transition falls anywhere in the
+ * refine's first code period (doppler#4044). Recorded against the
  * channel's own offset at the hand-over sample: the error of what was
  * handed over.
  *
@@ -88,11 +90,18 @@
  * receiver's own loop bandwidth, of the channel's offset at the hand-over
  * sample: the error the carrier loop is designed to pull in. Counted per
  * cell, a partition of its dwells: right (handed over, and right), wrong
- * (handed over, and not) and refused. Asserted: every dwell leaves refining,
- * what is handed over is the fine estimate, and the three are the dwells.
- * With --check, on the receiver's own hits at the 4 dB floor, on the ramp,
- * at both carriers, also that it is right on every one; the same test must
- * reject a cell of `past`, where seeds are refused.
+ * (handed over, and not) and refused; and beside them how many twentieths of
+ * a symbol the seeds fell in, how many of a code period the next symbol
+ * edges did, and in how many dwells the signal's sign turned in the middle
+ * half of the refine's first code period, where it cancels that period's sum.
+ * An edge between equal bits, or inside the code-only window, where the search
+ * finds most of its hits, turns nothing. Asserted: at 200 dwells some turned
+ * and the seeds fell in every twentieth of a symbol, and at 1,000 the edges
+ * in every twentieth of a code period;
+ * every dwell leaves refining, what is handed over is the fine estimate, and
+ * the three are the dwells. With --check, on the receiver's own hits at the 4
+ * dB floor, on the ramp, at both carriers, also that it is right on every one;
+ * the same test must reject a cell of `past`, where seeds are refused.
  * `--dwells N` a cell, whole RF_OFFSETS grids; `--fc` and `--esn0` keep one
  * carrier and one Es/N0, so a sweep runs its cells side by side.
  *
@@ -314,9 +323,16 @@ err_col (const char *what, double *v, size_t n)
 /* What one dwell's seed and its hand-over were, beside the error. */
 typedef struct
 {
-  double reach;    /* the error the carrier loop pulls in              */
-  double seed_err; /* the seed's own error, at the sample it was given */
-  size_t passed;   /* false hits passed over before the seed           */
+  double reach;     /* the error the carrier loop pulls in              */
+  double seed_err;  /* the seed's own error, at the sample it was given */
+  size_t passed;    /* false hits passed over before the seed           */
+  double sym_at;    /* where in a symbol the seed's sample lies, [0, 1) */
+  double edge_at;   /* the next symbol edge, over the refine's first
+                       code period: 0.5 is its middle, past 1 outside it */
+  int turns;        /* 1: the signal's sign turns at that edge, and the edge is
+                       in the middle half of that period: what cancels its
+                       sum (doppler#4044) */
+  double edge_code; /* that edge's own place in the code period, [0, 1) */
 } rf_hit_t;
 
 /* Feed an unseeded `rx` until its own search hits the emitter; the hit's
@@ -352,6 +368,33 @@ rf_search_hit (dp_async_dsss_receiver_state_t *rx, dp_air_t *air, double chip,
   return NAN;
 }
 
+/* A dwell's payload, bits: 6 s of data symbols and more. */
+#define RF_BITS 20000u
+
+/* Where a dwell's signal starts: the silence before its first chip, s, under
+   one symbol, and the symbol of the frame it starts at, over two frames, each
+   the composer's ranged draw. The silence moves where in a symbol the seed
+   lies; the symbol's number alone sets where in a code period its edges fall,
+   and at 2.8 GHz, where a symbol is near 4/3 of a period, one frame misses
+   some places. With both fixed no 2.8 GHz dwell of the receiver's own search
+   had an edge in the middle of the refine's first code period, where it
+   cancels that period's sum (doppler#4044). The fields are the ones the shared
+   scene's draw takes over (doppler#4047). */
+static double
+rf_start_s (uint32_t seed)
+{
+  return dp_wfm_draw_range (seed, 0u, 0, 0u, 0u, DP_S415_DRAW_N_PARTS, 0.0,
+                            1.0 / DP_CCSDS_415_SYM);
+}
+
+static size_t
+rf_start_sym (uint32_t seed)
+{
+  return (size_t)dp_wfm_draw_range (seed, 0u, 0, 0u, 0u,
+                                    DP_S415_DRAW_N_PARTS + 1u, 0.0,
+                                    2.0 * DP_CCSDS_415_FRAME_SYM);
+}
+
 /* One hand-over dwell: the emitter at the 415.1 point, the receiver seeded
    on the truth's code phase and the truth's Doppler plus `off`, or, with
    `off_hz` NAN, plus `off_frac` search rows, or, with it infinite, by its own
@@ -372,14 +415,20 @@ one_handover (const uint8_t *code, double fc, double cn0, double rate,
   DP_REQUIRE (rx != NULL);
   const double off
       = isnan (off_hz) ? rx->acq->search->doppler_res_hz * off_frac : off_hz;
-  dp_air_emitter_t e = dp_s415_emitter (
-      code, fc,
-      -DP_CCSDS_415_SPAN_HZ
-          + 2.0 * DP_CCSDS_415_SPAN_HZ * ((double)o + 0.5)
-                / (double)RF_OFFSETS,
-      rate == 0.0 ? 0.0 : (s & 1u ? rate : -rate), cn0, 0.0, 100u + s);
-  e.frame_off
-      = (size_t)(37u * (unsigned)o + 101u * s) % DP_CCSDS_415_FRAME_SYM;
+  dp_air_emitter_t e
+      = dp_s415_emitter (code, fc,
+                         -DP_CCSDS_415_SPAN_HZ
+                             + 2.0 * DP_CCSDS_415_SPAN_HZ * ((double)o + 0.5)
+                                   / (double)RF_OFFSETS,
+                         rate == 0.0 ? 0.0 : (s & 1u ? rate : -rate), cn0,
+                         rf_start_s (9001u + 31u * s + (uint32_t)o), 100u + s);
+  e.frame_off = rf_start_sym (9001u + 31u * s + (uint32_t)o);
+  /* The harness's own payload, so it knows where the sign turns; more than
+     the search and the refine can use, which the read below requires. */
+  uint32_t       st   = trial_rng (5077u + 1000u * s + (uint32_t)o);
+  uint8_t *const bits = draw_bits (&st, RF_BITS);
+  e.bits              = bits;
+  e.n_bits            = RF_BITS;
   dp_air_t air;
   DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, cn0,
                            9001u + 31u * s + (uint32_t)o, RF_PUSH));
@@ -398,23 +447,40 @@ one_handover (const uint8_t *code, double fc, double cn0, double rate,
   else
     DP_REQUIRE (dp_async_dsss_receiver_seed (rx, ph, seed_hz, cn0) == DP_OK);
   const double seed_err0 = seed_hz - dp_air_truth (&air, 0, air.n_out).car_hz;
-  const uint64_t fed     = rf_until_decided (rx, &air, x, out, ocap);
-  const uint64_t at      = at0 + (rx->samples_in - rx->state_samples);
-  const int      kept    = fed && rx->state == ASYNC_DSSS_RX_TRACKING;
-  *err                   = kept ? dp_async_dsss_receiver_get_doppler_hz (rx)
-                                      - dp_air_truth (&air, 0, at).car_hz
-                                : NAN;
+  const double cps       = chip / DP_CCSDS_415_SYM;
+  const dp_air_truth_t ts
+      = dp_air_truth (&air, 0, air.n_out - rx->refine_samples_fed);
+  const double tx        = ts.tx_chips;
+  const double sym_at    = fmod (tx / cps, 1.0);
+  const double edge_code = fmod ((floor (tx / cps) + 1.0) * cps, SF) / SF;
+  const double edge_at
+      = (1.0 - sym_at) * cps / ((double)SF - rx->seed_chip_phase);
+  const int b0 = dp_air_symbol_bit (&air, 0, ts.symbol);
+  const int b1 = dp_air_symbol_bit (&air, 0, ts.symbol + 1);
+  DP_REQUIRE (b0 >= 0 && b1 >= 0);
+  const int      turns = b0 != b1 && edge_at > 0.25 && edge_at < 0.75;
+  const uint64_t fed   = rf_until_decided (rx, &air, x, out, ocap);
+  const uint64_t at    = at0 + (rx->samples_in - rx->state_samples);
+  const int      kept  = fed && rx->state == ASYNC_DSSS_RX_TRACKING;
+  *err                 = kept ? dp_async_dsss_receiver_get_doppler_hz (rx)
+                                    - dp_air_truth (&air, 0, at).car_hz
+                              : NAN;
   *src = fed ? dp_async_dsss_receiver_get_handover_source (rx) : -1;
   if (hit)
     {
-      hit->seed_err = seed_err0;
-      hit->passed   = passed;
+      hit->seed_err  = seed_err0;
+      hit->passed    = passed;
+      hit->sym_at    = sym_at;
+      hit->edge_at   = edge_at;
+      hit->edge_code = edge_code;
+      hit->turns     = turns;
       hit->reach = ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (rx->bn_carrier, chip, SF);
     }
   dp_air_free (&air);
   dp_async_dsss_receiver_destroy (rx);
   free (x);
   free (out);
+  free (bits);
   return 0;
 }
 
@@ -428,15 +494,18 @@ handover_rows (const uint8_t *code, double fc, double esn0, double rate,
   const size_t n   = RF_OFFSETS * seeds;
   double      *eb  = dp_xmalloc (n * sizeof *eb);
   size_t       k = 0, stuck = 0, sb[4] = { 0 };
+  size_t       mid = 0; /* dwells whose sign turns in mid first period */
   for (uint32_t s = 1; s <= seeds; s++)
     for (size_t o = 0; o < RF_OFFSETS; o++, k++)
       {
         const double frac
             = -1.0 + 2.0 * ((double)o + 0.5) / (double)RF_OFFSETS;
-        int hb = 0;
+        int      hb = 0;
+        rf_hit_t at = { 0 };
         DP_REQUIRE (one_handover (code, fc, cn0, rate, s, o, frac, NAN, &eb[k],
-                                  &hb, NULL)
+                                  &hb, &at)
                     == 0);
+        mid += (size_t)at.turns;
         stuck += hb < 0;
         if (hb >= 0 && hb < 4)
           sb[hb]++;
@@ -449,9 +518,12 @@ handover_rows (const uint8_t *code, double fc, double esn0, double rate,
   DP_CHECK_MSG (sb[ASYNC_DSSS_RX_HO_FINE] + sb[ASYNC_DSSS_RX_HO_NONE] + stuck
                     == n,
                 "a hand-over is the fine estimate");
+  /* Without these a count of no refusals shows nothing (doppler#4044). */
+  if (n >= 200)
+    DP_CHECK_MSG (mid > 0, "some dwells turn sign in mid first period");
   if (emit && rates)
-    printf ("%.1f,%.1f,%.0f,%zu,%zu,%zu\n", fc / 1e9, esn0, rate, n,
-            sb[ASYNC_DSSS_RX_HO_NONE], sb[ASYNC_DSSS_RX_HO_FINE]);
+    printf ("%.1f,%.1f,%.0f,%zu,%zu,%zu,%zu\n", fc / 1e9, esn0, rate, n,
+            sb[ASYNC_DSSS_RX_HO_NONE], sb[ASYNC_DSSS_RX_HO_FINE], mid);
   if (rates)
     {
       double lo, hi;
@@ -483,6 +555,8 @@ enum
   RF_PAST,
   RF_RANGES
 };
+/* The symbol's twentieths a cell's seeds are counted into. */
+#define RF_PHASES 20
 static const char *const RF_RANGE[RF_RANGES]
     = { "search", "row", "bound", "past" };
 
@@ -501,7 +575,9 @@ hits_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
   dp_async_dsss_receiver_destroy (rx);
   DP_REQUIRE (row < bound && bound < alias);
   size_t   right = 0, wrong = 0, refused = 0, passed = 0;
-  double   worst = 0.0;
+  size_t   mid = 0, bins[RF_PHASES] = { 0 };
+  size_t   ebins[RF_PHASES] = { 0 };
+  double   worst            = 0.0;
   uint32_t st
       = trial_rng (71u + (uint32_t)(fc / 1e8) + 1000u * (uint32_t)range);
   for (size_t d = 0; d < n; d++)
@@ -521,6 +597,9 @@ hits_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
                                 d % RF_OFFSETS, 0.0, off, &err, &src, &b)
                   == 0);
       passed += b.passed;
+      mid += (size_t)b.turns;
+      bins[(size_t)(b.sym_at * RF_PHASES) % RF_PHASES]++;
+      ebins[(size_t)(b.edge_code * RF_PHASES) % RF_PHASES]++;
       if (fabs (b.seed_err) > worst)
         worst = fabs (b.seed_err);
       const int fine = src == ASYNC_DSSS_RX_HO_FINE;
@@ -532,6 +611,24 @@ hits_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
                 "every dwell is handed over by the fine estimate or refused");
   if (all_right)
     *all_right = right == n;
+  size_t phases = 0, edges = 0;
+  for (size_t i = 0; i < RF_PHASES; i++)
+    {
+      phases += bins[i] > 0;
+      edges += ebins[i] > 0;
+    }
+  /* The dwells must meet the case that cancels a first period's sum, or a
+     cell with no refusal has shown nothing. */
+  if (n >= 200)
+    {
+      DP_CHECK_MSG (mid > 0, "some dwells turn sign in mid first period");
+      DP_CHECK_MSG (phases == RF_PHASES, "the seeds take every symbol phase");
+    }
+  /* The search's hits crowd into the frame's code-only window, so they meet
+     few symbol numbers and need more dwells to reach every place. */
+  if (n >= 1000)
+    DP_CHECK_MSG (edges == RF_PHASES,
+                  "the symbol edges take every place in a code period");
   if (emit)
     {
       printf ("%.1f,%.0f,%.0f,%s,%zu", fc / 1e9, esn0, rate, RF_RANGE[range],
@@ -543,13 +640,16 @@ hits_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
           dp_wilson ((double)k[i], (double)n, &lo, &hi);
           printf (",%zu,%.5f,%.5f", k[i], lo, hi);
         }
-      printf (",%.0f,%zu\n", worst, passed);
+      printf (",%.0f,%zu,%zu,%zu,%zu\n", worst, passed, phases, edges, mid);
     }
   else
     printf ("    %.1f GHz %.0f dB %-8s %-6s: right %zu, wrong %zu, refused "
-            "%zu of %zu; worst seed %.0f Hz, false hits passed over %zu\n",
+            "%zu of %zu; worst seed %.0f Hz, false hits passed over %zu; "
+            "symbol phases %zu and edge places %zu of %d, sign turned in mid "
+            "first period %zu\n",
             fc / 1e9, esn0, rate == 0.0 ? "static" : "+/-R_env",
-            RF_RANGE[range], right, wrong, refused, n, worst, passed);
+            RF_RANGE[range], right, wrong, refused, n, worst, passed, phases,
+            edges, RF_PHASES, mid);
   return 0;
 }
 
@@ -749,7 +849,8 @@ main (int argc, char **argv)
           static const char *const c[] = { "right", "wrong", "refused" };
           for (size_t i = 0; i < sizeof c / sizeof *c; i++)
             printf (",%s,%s_lo,%s_hi", c[i], c[i], c[i]);
-          printf (",worst_seed_err_hz,passed_over\n");
+          printf (",worst_seed_err_hz,passed_over,symbol_phases,edge_places,"
+                  "turn_mid\n");
         }
       size_t cells = 0;
       for (int f = 0; f < 2; f++)
@@ -778,7 +879,7 @@ main (int argc, char **argv)
                       "--dwells is whole offset grids");
       if (emit)
         printf ("# signal_rates\n"
-                "fc_ghz,esn0_db,rate_hz_s,dwells,refused,fine\n");
+                "fc_ghz,esn0_db,rate_hz_s,dwells,refused,fine,turn_mid\n");
       for (int f = check ? 1 : 0; f < 2; f++)
         for (int r = 0; r < (check ? 1 : 2); r++)
           if (only_fc == 0.0 || only_fc == fcs[f])

@@ -4917,7 +4917,7 @@ validate-async-receiver-ber: ## Re-run the AsyncDsssReceiver certification's err
 
 # Its noise runs alone (section 2.4, data/noise_search.txt and
 # noise_rates.txt): three hours of noise through the receiver's own search,
-# and 96,000 false seeds at each carrier; and data/signal_rates.txt, 4,000
+# and 96,000 false seeds at each carrier; and data/signal_rates.txt, 8,000
 # real seeds at each carrier. Five cores, under an hour.
 validate-async-receiver-noise: ## Re-run the AsyncDsssReceiver certification's noise-only sweep into its data/, then its report
 	$(UV) run python src/doppler/dsss/tests/validation/async_dsss_receiver/validate.py --sweep-noise

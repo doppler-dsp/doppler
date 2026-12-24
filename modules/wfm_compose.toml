@@ -174,7 +174,7 @@ help_section = "SIGNAL"
 type = "double"
 default = "0.0"
 aliases = ["f_start"]
-doc = "Carrier or offset frequency in Hz; for chirp, the sweep start. With fs = 1 it is in normalised cycles per sample."
+doc = "Carrier or offset frequency in Hz; for chirp, the sweep start. With fs = 1 it is in normalised cycles per sample. Past half of fs, of either sign, it is refused."
 
 [[module.wfm_compose.source.fields]]
 name = "snr"

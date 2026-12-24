@@ -41,7 +41,15 @@ def _record(tmp_path: Path, *flags: str) -> dict:
 
 def test_freq_range_records_as_array(tmp_path):
     spec = _record(
-        tmp_path, "--type", "tone", "--freq", "1e5:2e5", "--count", "64"
+        tmp_path,
+        "--type",
+        "tone",
+        "--fs",
+        "1e6",
+        "--freq",
+        "1e5:2e5",
+        "--count",
+        "64",
     )
     seg = spec["segments"][0]
     assert seg["freq"] == [1e5, 2e5]
@@ -80,7 +88,15 @@ def test_all_numeric_flags_ranged(tmp_path):
 def test_scalar_flags_still_scalar(tmp_path):
     """A bare number stays a scalar — ranges are strictly opt-in via ``:``."""
     spec = _record(
-        tmp_path, "--type", "tone", "--freq", "1e5", "--count", "64"
+        tmp_path,
+        "--type",
+        "tone",
+        "--fs",
+        "1e6",
+        "--freq",
+        "1e5",
+        "--count",
+        "64",
     )
     seg = spec["segments"][0]
     assert seg["freq"] == 1e5

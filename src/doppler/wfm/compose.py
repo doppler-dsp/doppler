@@ -213,9 +213,13 @@ class Plan:
     __slots__ = ("_h",)
 
     def __init__(self, scene: Composer | str | bytes) -> None:
+        spec = _spec_json(scene)
         try:
-            self._h = _Plan(_spec_json(scene))
+            self._h = _Plan(spec)
         except RuntimeError as exc:
+            # A scene no composer renders is refused in the composer's own
+            # words, which name the field: the constructor returns only NULL.
+            Composer.from_json(spec)
             # The generated ctor returns NULL → RuntimeError for an
             # unparseable or out-of-scope spec; ValueError is the honest sign.
             raise ValueError(
@@ -551,7 +555,9 @@ def rotate(
     TypeError
         If ``x`` is not a complex64 ndarray.
     ValueError
-        If ``x`` is not 1-D or ``fs`` is not positive.
+        If ``x`` is not 1-D, ``fs`` is not positive, or ``freq`` or an end of
+        the sweep is past half of ``fs``: that is nearly always a frequency
+        in Hz whose ``fs`` was left out.
 
     Examples
     --------

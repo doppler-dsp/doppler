@@ -603,7 +603,7 @@ double wfm_source_t::freq;
 
 
 
-Carrier or offset frequency in Hz; for chirp, the sweep start. With fs = 1 it is in normalised cycles per sample. 
+Carrier or offset frequency in Hz; for chirp, the sweep start. With fs = 1 it is in normalised cycles per sample. Past half of fs, of either sign, it is refused. 
 
 
         

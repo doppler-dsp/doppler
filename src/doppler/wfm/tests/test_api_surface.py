@@ -321,25 +321,25 @@ class TestSynthLifecycle:
         assert x.shape == (256,)
 
     def test_step_and_reset(self) -> None:
-        s = w.Synth(type="tone", freq=1e5, snr=100.0)
+        s = w.Synth(type="tone", fs=1e6, freq=1e5, snr=100.0)
         assert isinstance(s.step(), complex)
         a = s.steps(32).copy()
         s.reset()
         # reset rewinds to post-create; step() above advanced one sample, so
         # compare a fresh instance instead.
-        t = w.Synth(type="tone", freq=1e5, snr=100.0)
+        t = w.Synth(type="tone", fs=1e6, freq=1e5, snr=100.0)
         assert np.array_equal(t.steps(33)[1:], a)
 
 
 class TestFactories:
     def test_all_factories_return_synth(self) -> None:
         facs = {
-            "tone": w.tone(freq=1e5),
+            "tone": w.tone(fs=1e6, freq=1e5),
             "noise": w.noise(),
             "pn": w.pn(pn_length=7),
             "bpsk": w.bpsk(sps=4),
             "qpsk": w.qpsk(sps=4),
-            "chirp": w.chirp(freq=0.0, f_end=1e5, span=16),
+            "chirp": w.chirp(fs=1e6, freq=0.0, f_end=1e5, span=16),
             "bits": w.bits(data=bytes([1, 0, 1])),
         }
         for name, syn in facs.items():
@@ -458,18 +458,20 @@ class TestModuleFunctions:
 
 class TestComposerGraph:
     def test_segment_flat_view_and_sum(self) -> None:
-        seg = w.Segment("tone", freq=1e5, num_samples=128, off_samples=16)
+        seg = w.Segment(
+            "tone", fs=1e6, freq=1e5, num_samples=128, off_samples=16
+        )
         assert seg.type == "tone"
         assert seg.num_samples == 128
         assert seg.off_samples == 16
         multi = w.Segment.sum(
-            w.tone(freq=1e5), w.tone(freq=-1e5), num_samples=128
+            w.tone(freq=1e5), w.tone(freq=-1e5), fs=1e6, num_samples=128
         )
         assert len(multi.sources) == 2
 
     def test_segment_add_makes_timeline(self) -> None:
         tl = w.Segment("pn", num_samples=64, pn_length=7).add(
-            w.Segment("tone", freq=1e5, num_samples=64)
+            w.Segment("tone", fs=1e6, freq=1e5, num_samples=64)
         )
         assert type(tl).__name__ == "Timeline"
         assert len(tl) == 2
@@ -477,14 +479,16 @@ class TestComposerGraph:
         assert len(list(tl)) == 2  # __iter__
 
     def test_timeline_add(self) -> None:
-        tl = w.Timeline([w.Segment("tone", freq=1e5, num_samples=32)])
+        tl = w.Timeline([w.Segment("tone", fs=1e6, freq=1e5, num_samples=32)])
         tl2 = tl.add(w.Segment("noise", num_samples=32))
         assert len(tl2) == 2
 
     def test_compose_execute_lengths(self) -> None:
         spec = [
             w.Segment("pn", num_samples=127, pn_length=7),
-            w.Segment("tone", freq=1e5, num_samples=256, off_samples=64),
+            w.Segment(
+                "tone", fs=1e6, freq=1e5, num_samples=256, off_samples=64
+            ),
         ]
         x = w.Composer(spec).compose()
         assert len(x) == 127 + 256 + 64
@@ -493,7 +497,7 @@ class TestComposerGraph:
         assert len(y) == 100
 
     def test_stream_blocks(self) -> None:
-        c = w.Composer([w.Segment("tone", freq=1e5, num_samples=256)])
+        c = w.Composer([w.Segment("tone", fs=1e6, freq=1e5, num_samples=256)])
         blocks = list(c.stream(block=64))
         assert sum(len(b) for b in blocks) == 256
 
@@ -504,7 +508,7 @@ class TestComposerGraph:
         # #compose-repeat-unbounded). Here we only assert the flag survives the
         # JSON round-trip; sample equality is checked on the finite spec below.
         c = w.Composer(
-            [w.Segment("tone", freq=1e5, num_samples=128)],
+            [w.Segment("tone", fs=1e6, freq=1e5, num_samples=128)],
             repeat=True,
         )
         d = c.to_dict()
@@ -513,7 +517,9 @@ class TestComposerGraph:
         assert w.Composer.from_json(c.to_json()).to_dict()["repeat"] is True
 
         # Finite spec: the JSON round-trip reproduces identical samples.
-        fin = w.Composer([w.Segment("tone", freq=1e5, num_samples=128)])
+        fin = w.Composer(
+            [w.Segment("tone", fs=1e6, freq=1e5, num_samples=128)]
+        )
         assert np.array_equal(
             fin.compose(), w.Composer.from_json(fin.to_json()).compose()
         )
@@ -533,7 +539,7 @@ class TestComposerGraph:
                 w.Segment(
                     "qpsk", sps=8, snr=20.0, snr_mode="esno", num_samples=4096
                 ),
-                w.Segment("tone", freq=1e5, num_samples=2048),
+                w.Segment("tone", fs=1e6, freq=1e5, num_samples=2048),
             ]
         )
         meta = json.loads(c.to_sigmf(sample_type="ci16", fs=1e6, fc=2.4e9))
@@ -567,7 +573,9 @@ class TestComposerGraph:
         assert anns[0]["wfmgen:snr_mode"] == "esno"
 
     def test_context_manager_and_close(self) -> None:
-        with w.Composer([w.Segment("tone", freq=1e5, num_samples=64)]) as c:
+        with w.Composer(
+            [w.Segment("tone", fs=1e6, freq=1e5, num_samples=64)]
+        ) as c:
             assert c.compose().shape == (64,)
 
 
@@ -590,7 +598,7 @@ class TestVocabularies:
         x = (
             np.linspace(-0.5, 0.5, 64, dtype=np.float32)
             if real
-            else w.Synth(type="tone", freq=1e4, snr=100.0).steps(64)
+            else w.Synth(type="tone", fs=1e6, freq=1e4, snr=100.0).steps(64)
         )
         path = str(tmp_path / "v.blue")
         with w.Writer(
@@ -631,7 +639,7 @@ class TestReaderWriter:
             path = str(base) + ".sigmf-data"
             (base.with_suffix(".sigmf-meta")).write_text(
                 w.Composer(
-                    [w.Segment("tone", freq=5e4, num_samples=512)]
+                    [w.Segment("tone", fs=1e6, freq=5e4, num_samples=512)]
                 ).to_sigmf(sample_type=sample_type, fs=1e6)
             )
         else:
@@ -661,7 +669,7 @@ class TestReaderWriter:
         assert corr > 0.999
 
     def test_writer_clip_properties(self, tmp_path) -> None:
-        x = 3.0 * w.Synth(type="tone", freq=1e4, snr=100.0).steps(512)
+        x = 3.0 * w.Synth(type="tone", fs=1e6, freq=1e4, snr=100.0).steps(512)
         p = tmp_path / "clip.iq"
         with w.Writer(
             str(p), fs=1e6, file_type="raw", sample_type="ci16", total=len(x)
@@ -673,7 +681,7 @@ class TestReaderWriter:
             assert isinstance(wr.peak_dbfs, float)
 
     def test_reader_metadata(self, tmp_path) -> None:
-        x = w.Synth(type="tone", freq=5e4, snr=100.0).steps(256)
+        x = w.Synth(type="tone", fs=1e6, freq=5e4, snr=100.0).steps(256)
         p = tmp_path / "cap.blue"
         with w.Writer(
             str(p),
@@ -844,6 +852,8 @@ class TestCLI:
                 WFMGEN,
                 "--type",
                 "tone",
+                "--fs",
+                "1e6",
                 "--freq",
                 "5e4",
                 "--count",
@@ -1049,6 +1059,8 @@ class TestCLI:
                 WFMGEN,
                 "--type",
                 "tone",
+                "--fs",
+                "1e6",
                 "--freq",
                 "5e4",
                 "--count",

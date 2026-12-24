@@ -263,6 +263,7 @@ array of sources (the JSON face of `Segment.sum`):
 {
   "segments": [
     {
+      "fs": 1000000,
       "num_samples": 1000000,
       "sum": [
         { "type": "qpsk", "freq": 0,      "sps": 8, "snr": 15, "snr_mode": "esno" },

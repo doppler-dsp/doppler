@@ -307,10 +307,10 @@ class _SynthEngine:
         One of ``"tone"``, ``"noise"``, ``"pn"``, ``"bpsk"``, ``"qpsk"``,
         ``"chirp"``, ``"bits"``, ``"symbols"``, ``"dsss"``.
     fs : float, default WFM_SYNTH_FS_DEFAULT
-        Sample rate in Hz. The default is 1e6 (1 MHz), so `freq` is in Hz
-        against 1 MHz; pass `fs=1.0` to give `freq` in cycles per sample. For
-        type ofdm an fs at this default is read as unset and becomes the
-        bandwidth, which `fs` then reads back.
+        Sample rate in Hz. The default is 1.0, so `freq` is in cycles per
+        sample; pass `fs` to give `freq` in Hz. A `Synth` refuses a frequency
+        past half of `fs` when it renders. For type ofdm the default is read as
+        unset and becomes the bandwidth, which `fs` then reads back.
     freq : float, default 0.0
         Carrier frequency offset in Hz (−fs/2 … fs/2). A complex LO is created
         only when freq != 0. For a chirp this is the start frequency f_start

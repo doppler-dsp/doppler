@@ -279,7 +279,8 @@ the same parameters. There are two composition verbs:
 - **`Segment.sum(*synths, num_samples=…)`** *mixes* synths at the same time over
     one resolved noise floor (a multi-source scene).
     The sum has its own `fs`, 1.0 unless you set it, whatever its synths carry:
-    pass `fs=` whenever a `freq` is in Hz, or a tone at 200 kHz lands at 0 Hz.
+    pass `fs=` whenever a `freq` is in Hz. A frequency past half of `fs` is
+    refused, so a forgotten `fs` is named rather than heard as a tone at 0 Hz.
 - **`Segment.add(*segments)`** *sequences* segments in time (a timeline).
 
 The ladder is **`Synth` → (`.sum`) → `Segment` → (`.add`) → `Timeline` →

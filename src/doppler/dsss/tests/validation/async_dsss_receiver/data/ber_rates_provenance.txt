@@ -1,0 +1,1 @@
+Intel(R) Core(TM) Ultra X9 388H at 00b0fa4e7 (10 MSa/s) and Intel(R) Core(TM) Ultra 7 355 at 00b0fa4e7 (12 MSa/s)

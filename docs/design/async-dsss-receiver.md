@@ -3016,8 +3016,12 @@ the 0.01 chips/s, either sign, 100 draws each:
 
 | held                         | back, 2.2 GHz | back, 2.8 GHz | drift, chip rms |
 | ---------------------------- | ------------- | ------------- | --------------- |
-| the aid alone (**shipped**)  | 500 of 500    | 500 of 500    | 0.01 to 0.02    |
-| the aid and the settled rate | 497 of 500    | 462 of 500    | 0.13 to 0.26    |
+| the aid alone (**shipped**)  | 500 of 500    | 500 of 500    | 0.01 to 0.03    |
+| the aid and the settled rate | 493 of 500    | 432 of 500    | 0.13 to 0.28    |
+
+The hold starts once both lock flags are down, about 25 ms after the signal
+goes at that floor (the median of the report's 20 draws a carrier), and until
+then the loops run on noise.
 
 The aid follows the carrier the loop held, so a ramp moves the code by what
 the aid misses, with the square of the time: 0.008 chip after 1 s at 11 Hz/s.
@@ -3086,7 +3090,7 @@ error, which passes through zero just where this rate peaks.
 | 415.1-B-1 at 2.2 GHz | 0.19 | 2.0 s         |
 | 415.1-B-1 at 2.8 GHz | 0.24 | 1.3 s         |
 
-The rate held then carries the loop's noise, 0.13 to 0.27 chips/s rms at the
+The rate held then carries the loop's noise, 0.13 to 0.28 chips/s rms at the
 4 dB floor, and an unaided receiver on an offset clock that fades before it
 has settled holds a rate of 0 and walks off at its clock's offset. The
 record's [§12.34](async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)

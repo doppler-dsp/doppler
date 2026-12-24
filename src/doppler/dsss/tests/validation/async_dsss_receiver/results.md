@@ -189,6 +189,30 @@ The cut alone, against K: ideal sums at known timing, the same bursts. A partial
 
 The demodulator pulls its timing in after every hand-over, and the errors it makes doing so are not in the pooled rate: 51 over 16 draws at 2.2 GHz, the last by symbol 500 and 276 over 16 draws at 2.8 GHz, the last by symbol 625. A feedforward timing estimate at the hand-over is the design meant to remove the transient (`docs/design/ratesync-timing.md` section 9.3).
 
+### 2.9 Speed, recorded (`data/speed_*.json`)
+
+Input samples a second on one thread, in MSa/s, at the 415.1-B-1 point and 11 MSa/s in: the samples of one timed round over the median, across fresh starts, of the fastest round. Searching is on noise alone, a dwell a round, so each round carries its decision; tracking is 65,536 samples a round with both locks up. A receiver keeps up with its input when its rate is above 11. The pushes that do more work than the rest, a hand-over among them, are not in these rates. Nothing here is gated.
+
+**x86_64**: Intel(R) Core(TM) Ultra X7 358H, the portable build, 16 starts; before is 22cff8a82 (v0.92.0), after bbefeabab, each by `make bench-levels VARIANT=portable N=16 COMPONENTS=async_dsss_receiver`.
+
+| state | carrier | before (MSa/s in) | after (MSa/s in) | after, a sample | after / before |
+|---|---|---|---|---|---|
+| searching | 2.2 GHz | 82 | 130 | 7.70 ns | 1.58 |
+| searching | 2.8 GHz | 67 | 104 | 9.65 ns | 1.55 |
+| tracking | 2.2 GHz | 321 | 512 | 1.95 ns | 1.59 |
+| tracking | 2.8 GHz | 322 | 521 | 1.92 ns | 1.62 |
+
+
+**aarch64**: implementer 0x51 part 0x002, the portable build, 16 starts; before is 22cff8a82 (v0.92.0), after bbefeabab, each by `make bench-levels VARIANT=portable N=16 COMPONENTS=async_dsss_receiver`.
+
+| state | carrier | before (MSa/s in) | after (MSa/s in) | after, a sample | after / before |
+|---|---|---|---|---|---|
+| searching | 2.2 GHz | 104 | 194 | 5.15 ns | 1.87 |
+| searching | 2.8 GHz | 85 | 154 | 6.50 ns | 1.81 |
+| tracking | 2.2 GHz | 482 | 886 | 1.13 ns | 1.84 |
+| tracking | 2.8 GHz | 488 | 880 | 1.14 ns | 1.80 |
+
+
 ## 3. Review — findings, with verdicts
 
 - **F1 · FIXED** — `steps_max_out(x_len)` is the call's bound: the symbols held plus the most a call of `x_len` samples can produce, by the chain's structure (the code loop's own bound, the converter's fixed rate, one symbol per demodulator input, one hand-over a call). What does not fit `out` is held and delivered first by the next call, and a call takes its input only when its symbols fit (#2469). Until then `steps_max_out()` returned 0, and a call that completed a carried code period at more than one symbol a period dropped what did not fit `out` silently.
@@ -214,19 +238,19 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 | PASS | [2.2 GHz, noise alone] the fine check passes 104 of 96,000 false seeds: not shown to exceed the 0.1% it is designed to (at most 0.131%, 95%; section 2.4) |
 | PASS | [2.8 GHz, noise alone] the fine check passes 76 of 96,000 false seeds: not shown to exceed the 0.1% it is designed to (at most 0.099%, 95%; section 2.4) |
 | PASS | [2.8 GHz 4 dB] of 300 seeds on a real signal 0 are refused: not shown to exceed the 1% the fine hand-over is designed to miss (at most 1.26%, 95%; section 2.4 has the larger run) |
-| PASS | [2.2 GHz 4 dB] the error rate is a result: settled, aligned, 1190 errors, and its EVM, M2M4 and theory cross-checks agree |
+| PASS | [2.2 GHz 4 dB] the error rate is a result: settled, aligned, 1187 errors, and its EVM, M2M4 and theory cross-checks agree |
 | PASS | [2.2 GHz 4 dB] the error rate is not below the BPSK bound (its interval's upper limit, 2.17e-02, reaches 1.25e-02) |
-| PASS | [2.2 GHz 4 dB] the receiver is within 1 dB of the BPSK bound: 0.77 dB, at most 0.91 dB at 99% confidence |
+| PASS | [2.2 GHz 4 dB] the receiver is within 1 dB of the BPSK bound: 0.77 dB, at most 0.90 dB at 99% confidence |
 | PASS | [2.2 GHz 4 dB] no burst slipped: each ends aligned as it started (a link works only with no slip and its end in sync, the owner's rule) |
 | PASS | [2.2 GHz 4 dB] every one of 4 bursts is handed over inside the carrier loop's reliable pull-in, 31 Hz, and none fails to settle |
-| PASS | [2.8 GHz 4 dB] the error rate is a result: settled, aligned, 1173 errors, and its EVM, M2M4 and theory cross-checks agree |
+| PASS | [2.8 GHz 4 dB] the error rate is a result: settled, aligned, 1174 errors, and its EVM, M2M4 and theory cross-checks agree |
 | PASS | [2.8 GHz 4 dB] the error rate is not below the BPSK bound (its interval's upper limit, 2.14e-02, reaches 1.25e-02) |
 | PASS | [2.8 GHz 4 dB] the receiver is within 1 dB of the BPSK bound: 0.75 dB, at most 0.88 dB at 99% confidence |
 | PASS | [2.8 GHz 4 dB] no burst slipped: each ends aligned as it started (a link works only with no slip and its end in sync, the owner's rule) |
 | PASS | [2.8 GHz 4 dB] every one of 4 bursts is handed over inside the carrier loop's reliable pull-in, 30 Hz, and none fails to settle |
-| PASS | [2.8 GHz 7 dB] the error rate is a result: settled, aligned, 206 errors, and its EVM, M2M4 and theory cross-checks agree |
-| PASS | [2.8 GHz 7 dB] the error rate is not below the BPSK bound (its interval's upper limit, 1.87e-03, reaches 7.73e-04) |
-| PASS | [2.8 GHz 7 dB] the receiver is within 1 dB of the BPSK bound: 0.60 dB, at most 0.77 dB at 99% confidence |
+| PASS | [2.8 GHz 7 dB] the error rate is a result: settled, aligned, 204 errors, and its EVM, M2M4 and theory cross-checks agree |
+| PASS | [2.8 GHz 7 dB] the error rate is not below the BPSK bound (its interval's upper limit, 1.85e-03, reaches 7.73e-04) |
+| PASS | [2.8 GHz 7 dB] the receiver is within 1 dB of the BPSK bound: 0.59 dB, at most 0.76 dB at 99% confidence |
 | PASS | [2.8 GHz 7 dB] no burst slipped: each ends aligned as it started (a link works only with no slip and its end in sync, the owner's rule) |
 | PASS | [2.8 GHz 7 dB] every one of 9 bursts is handed over inside the carrier loop's reliable pull-in, 30 Hz, and none fails to settle |
 | PASS | [the committed sweep, 8 points] the receiver is within 1 dB of the BPSK bound at every point: at most 0.85 dB, at 2.8 GHz and 4 dB |
@@ -236,4 +260,4 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 
 - **6 findings**, 3 of them gaps or confirmed defects: F2, F3, F4
 - **20/20 limits** hold
-- Raw run: `data/dropout.csv`, `data/ramp.csv`, `data/code_lock.csv` and `data/code_lock_terms.csv` (the lock harness; the last two are the code lock's statistic against the detection model and its signal and noise terms, #3134), `data/ber.csv`, `data/burst.csv` and `data/spec.csv` (the error-rate harness) -- the two harnesses' `--check --emit` blocks; `data/sweep.txt`, `data/ber_sweep.txt` and `data/loss_sweep.txt` -- the three harnesses' full sweeps; `data/window_comparison.txt` -- the error-rate harness's `--window-comparison`, both carrier windows paired at the 4 dB floor, the measurement the owner's decision on the code-period window rests on (measured with the Gardner timing detector, before DTTL); `data/pullin_windows.txt` -- the pull-in harness's `--windows 25` on the bank as built; `data/noise_search.txt`, `data/noise_rates.txt` and `data/signal_rates.txt` -- the refine harness's `--search-noise`, `--noise-only --rates` and `--signal-rates`, run on implementer 0x51 part 0x002 at f0dc0bd70. The full sweeps ran on implementer 0x51 part 0x002 at f0dc0bd70 (`data/sweep_provenance.txt`), and the error-rate sweep on implementer 0x51 part 0x002 at f0dc0bd70 (`data/ber_sweep_provenance.txt`).
+- Raw run: `data/dropout.csv`, `data/ramp.csv`, `data/code_lock.csv` and `data/code_lock_terms.csv` (the lock harness; the last two are the code lock's statistic against the detection model and its signal and noise terms, #3134), `data/ber.csv`, `data/burst.csv` and `data/spec.csv` (the error-rate harness) -- the two harnesses' `--check --emit` blocks; `data/sweep.txt`, `data/ber_sweep.txt` and `data/loss_sweep.txt` -- the three harnesses' full sweeps; `data/window_comparison.txt` -- the error-rate harness's `--window-comparison`, both carrier windows paired at the 4 dB floor, the measurement the owner's decision on the code-period window rests on (measured with the Gardner timing detector, before DTTL); `data/pullin_windows.txt` -- the pull-in harness's `--windows 25` on the bank as built; `data/speed_*.json` -- `make bench-levels`' records of the C benchmark; `data/noise_search.txt`, `data/noise_rates.txt` and `data/signal_rates.txt` -- the refine harness's `--search-noise`, `--noise-only --rates` and `--signal-rates`, run on implementer 0x51 part 0x002 at f0dc0bd70. The full sweeps ran on implementer 0x51 part 0x002 at f0dc0bd70 (`data/sweep_provenance.txt`), and the error-rate sweep on implementer 0x51 part 0x002 at f0dc0bd70 (`data/ber_sweep_provenance.txt`).

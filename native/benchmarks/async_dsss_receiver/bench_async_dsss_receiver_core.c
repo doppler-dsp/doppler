@@ -29,14 +29,17 @@
  * holds its Doppler: the tracking cost does not depend on a ramp, and a row
  * must lock to be timed at all.
  *
- * Each rate is per receiver, on one thread. Not timed as a rate:
- * refinement, a one-time transient.
+ * Each rate is per receiver. The rows run on one thread; those named
+ * `threads=all` run the search on every core, which is what a receiver does
+ * when nobody sets a count. Not timed as a rate: refinement, a one-time
+ * transient.
  *
  * PUSH times single calls of PUSH_N samples, the ones that do far more work
  * than the rest (doppler#3972): the push that finds a signal, the push that
  * starts tracking, and the push that ends a dwell of a search that finds
- * nothing. Each has a typical and a worst row; see run_push_life() for what
- * the two are.
+ * nothing. Each has a typical and a worst row; see push_rows() for what
+ * the two are. The search fed the same way, every push of its dwells
+ * counted, is steps[search,...,push=4096].
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/dp_complex.h"
@@ -178,6 +181,7 @@ typedef struct
 {
   const char *tag; /* "2.2GHz" */
   double      carrier_hz;
+  int         threads; /* 1, or 0 for every core, the default */
 } spec_pt_t;
 
 /* The spec-point stream at 11 MSa/s, a block at a time: the use-case
@@ -218,24 +222,32 @@ spec_src_next (spec_src_t *s, float _Complex *x, size_t n)
   return dp_air_next (&s->air, x, n);
 }
 
-/* On ONE thread: the receiver's speed goal is one thread, and a search
-   that fans its block across a worker pool would otherwise turn these
-   rows into wall-time rows on a many-core box. */
+/* The point's receiver on the row's thread count. One thread is the
+   receiver's speed goal; every core is what a caller who sets nothing gets,
+   and a row of it is wall time, named so. */
 static dp_async_dsss_receiver_state_t *
-spec_rx (const uint8_t *code, double fc)
+spec_rx (const uint8_t *code, const spec_pt_t *pt)
 {
-  dp_async_dsss_receiver_state_t *rx = dp_s415_rx (code, fc, true);
+  dp_async_dsss_receiver_state_t *rx = dp_s415_rx (code, pt->carrier_hz, true);
   if (rx)
-    (void)dp_async_dsss_receiver_set_threads (rx, 1);
+    (void)dp_async_dsss_receiver_set_threads (rx, pt->threads);
   return rx;
+}
+
+/* kind[params], with threads=all where the row runs on every core. */
+static void
+row_name (char *name, size_t n, const char *kind, const char *params,
+          const spec_pt_t *pt)
+{
+  (void)snprintf (name, n, pt->threads == 1 ? "%s[%s]" : "%s[%s,threads=all]",
+                  kind, params);
 }
 
 static void
 spec_print (const char *name, double sec, size_t n, double fs_in)
 {
-  printf ("  %-32s %8.3f ms/round  %7.2f ns/sample  %6.2fx real time on "
-          "one core\n",
-          name, sec * 1e3, sec / (double)n * 1e9, (double)n / sec / fs_in);
+  printf ("  %-32s %8.3f ms/round  %7.2f ns/sample  %6.2fx real time\n", name,
+          sec * 1e3, sec / (double)n * 1e9, (double)n / sec / fs_in);
 }
 
 static int
@@ -244,7 +256,7 @@ run_spec_search (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
   const double fs_in = DP_CCSDS_415_FS,
                chip  = dp_ccsds_415_chip_rate (pt->carrier_hz);
   const double cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
-  dp_async_dsss_receiver_state_t *rx = spec_rx (code, pt->carrier_hz);
+  dp_async_dsss_receiver_state_t *rx = spec_rx (code, pt);
   if (!rx)
     return 1;
   const size_t    D     = dp_async_dsss_receiver_get_coherent_bins (rx);
@@ -281,8 +293,9 @@ run_spec_search (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
     }
   if (!searching (rx, pos, refused0, "after the timed rounds"))
     return 1;
-  char name[64];
-  (void)snprintf (name, sizeof name, "steps[search,415.1,%s]", pt->tag);
+  char name[64], params[48];
+  (void)snprintf (params, sizeof params, "search,415.1,%s", pt->tag);
+  row_name (name, sizeof name, "steps", params, pt);
   jm_bench_add_unit (bench, name, times, SPEC_ITERS, block, JM_BENCH_SAMPLE);
   spec_print (name, min_sec (times, SPEC_ITERS), block, fs_in);
   printf ("    D = %zu, dwell %.1f ms = %zu input samples\n", D,
@@ -301,7 +314,7 @@ run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
   const double fs_in = DP_CCSDS_415_FS;
   const double cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
   const size_t maxb  = (size_t)(SPEC_MAX_LOCK_S * fs_in) / BLOCK;
-  dp_async_dsss_receiver_state_t *rx  = spec_rx (code, pt->carrier_hz);
+  dp_async_dsss_receiver_state_t *rx  = spec_rx (code, pt);
   float _Complex                 *x   = malloc ((size_t)BLOCK * sizeof *x);
   float _Complex                 *out = malloc ((size_t)BLOCK * sizeof *out);
   spec_src_t                      src;
@@ -407,7 +420,7 @@ run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
  * worst. Here an interrupt can only slow some of the rounds, and the fastest
  * one still holds the event that does the most work. */
 static void
-push_rows (jm_bench_t *bench, const char *kind, const char *tag,
+push_rows (jm_bench_t *bench, const char *kind, const spec_pt_t *pt,
            const double *t, int events)
 {
   static const char *const stat[2] = { "typical", "worst" };
@@ -422,9 +435,10 @@ push_rows (jm_bench_t *bench, const char *kind, const char *tag,
     }
   for (int k = 0; k < 2; k++)
     {
-      char name[64];
-      (void)snprintf (name, sizeof name, "push[%s,415.1,%s,%s]", kind, tag,
+      char name[64], params[48];
+      (void)snprintf (params, sizeof params, "%s,415.1,%s,%s", kind, pt->tag,
                       stat[k]);
+      row_name (name, sizeof name, "push", params, pt);
       jm_bench_add_unit (bench, name, rows[k], PUSH_ITERS, 1, JM_BENCH_CALL);
       const double sec = min_sec (rows[k], PUSH_ITERS);
       printf ("  %-36s %8.3f ms  %5.1f pushes of signal\n", name, sec * 1e3,
@@ -471,7 +485,7 @@ run_push_life (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
       kept = 0;
       for (int r = 0; r < PUSH_ITERS; r++)
         {
-          dp_async_dsss_receiver_state_t *rx = spec_rx (code, pt->carrier_hz);
+          dp_async_dsss_receiver_state_t *rx = spec_rx (code, pt);
           if (!rx)
             return push_failed (pt->tag, "no receiver");
           size_t found = maxp, track = maxp;
@@ -524,8 +538,8 @@ run_push_life (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
           other = lo[p];
       spec_src_free (&src);
     }
-  push_rows (bench, "find", pt->tag, find, LIVES);
-  push_rows (bench, "start-track", pt->tag, start, LIVES);
+  push_rows (bench, "find", pt, find, LIVES);
+  push_rows (bench, "start-track", pt, start, LIVES);
   printf ("    slowest push of any other kind, %d lives: %.3f ms\n", LIVES,
           other * 1e3);
   (void)sink;
@@ -537,7 +551,9 @@ run_push_life (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
 }
 
 /* The push that ends a dwell of noise, which decides it and finds nothing:
- * the ones that advance the engine's count of decided dwells. */
+ * the ones that advance the engine's count of decided dwells. And what the
+ * search costs in all when it is fed this way, a push at a time: the same
+ * dwells, every push of them, per sample. */
 static int
 run_push_dwell (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
 {
@@ -552,11 +568,12 @@ run_push_dwell (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
       || !spec_src_init (&src, code, pt->carrier_hz, cn0, fs_in, 0.0f, PUSH_N,
                          0u))
     return push_failed (pt->tag, "setup failed");
-  volatile size_t sink = 0;
-  size_t          kept = 0;
+  volatile size_t sink            = 0;
+  size_t          kept            = 0;
+  double          all[PUSH_ITERS] = { 0 };
   for (int r = 0; r < PUSH_ITERS; r++)
     {
-      dp_async_dsss_receiver_state_t *rx = spec_rx (code, pt->carrier_hz);
+      dp_async_dsss_receiver_state_t *rx = spec_rx (code, pt);
       if (!rx)
         return push_failed (pt->tag, "no receiver");
       size_t p = 0;
@@ -572,8 +589,10 @@ run_push_dwell (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
           const uint64_t t0  = jm_bench_now_ns ();
           sink += dp_async_dsss_receiver_steps (rx, xp, PUSH_N, out, PUSH_N);
           const uint64_t t1 = jm_bench_now_ns ();
+          const double   dt = jm_bench_elapsed_sec (t0, t1);
+          all[r] += dt;
           if (rx->acq->search->dwells != was)
-            ends[r * DWELLS + d++] = jm_bench_elapsed_sec (t0, t1);
+            ends[r * DWELLS + d++] = dt;
         }
       if (p == maxp || rx->acq->search->dwells != DWELLS)
         return push_failed (pt->tag, "a push did not end one dwell");
@@ -581,7 +600,15 @@ run_push_dwell (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
         return 1;
       dp_async_dsss_receiver_destroy (rx);
     }
-  push_rows (bench, "dwell-end", pt->tag, ends, DWELLS);
+  push_rows (bench, "dwell-end", pt, ends, DWELLS);
+  /* Every replay ends its last dwell at the same push, the last one made. */
+  char name[64], params[48];
+  (void)snprintf (params, sizeof params, "search,415.1,%s,push=%d", pt->tag,
+                  PUSH_N);
+  row_name (name, sizeof name, "steps", params, pt);
+  jm_bench_add_unit (bench, name, all, PUSH_ITERS, kept * PUSH_N,
+                     JM_BENCH_SAMPLE);
+  spec_print (name, min_sec (all, PUSH_ITERS), kept * PUSH_N, fs_in);
   (void)sink;
   spec_src_free (&src);
   free (x);
@@ -596,8 +623,10 @@ main (void)
 
   printf ("=== async_dsss_receiver at the 415.1-B-1 specification point: "
           "11 MSa/s in, 3,000 sym/s, 4 dB Es/N0 ===\n");
-  static const spec_pt_t pts[]
-      = { { "2.2GHz", DP_CCSDS_415_FC_LO }, { "2.8GHz", DP_CCSDS_415_FC_HI } };
+  static const spec_pt_t pts[] = { { "2.2GHz", DP_CCSDS_415_FC_LO, 1 },
+                                   { "2.8GHz", DP_CCSDS_415_FC_HI, 1 },
+                                   { "2.2GHz", DP_CCSDS_415_FC_LO, 0 },
+                                   { "2.8GHz", DP_CCSDS_415_FC_HI, 0 } };
   /* The CCSDS default Gold code, as wfm.Gold() makes it. */
   static uint8_t   gold[1023];
   dp_gold_state_t *gs = dp_gold_create (934, 350, 567, 73, 10);
@@ -606,7 +635,9 @@ main (void)
   dp_gold_destroy (gs);
   for (size_t i = 0; i < sizeof pts / sizeof *pts; i++)
     if (run_spec_search (&_bench, gold, &pts[i]) != 0
-        || run_spec_track (&_bench, gold, &pts[i]) != 0
+        /* tracking never fans: one row a carrier says it all */
+        || (pts[i].threads == 1
+            && run_spec_track (&_bench, gold, &pts[i]) != 0)
         || run_push_life (&_bench, gold, &pts[i]) != 0
         || run_push_dwell (&_bench, gold, &pts[i]) != 0)
       return 1;

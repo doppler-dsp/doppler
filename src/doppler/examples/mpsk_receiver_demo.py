@@ -20,7 +20,7 @@ import sys
 # --8<-- [start:receiver]
 import numpy as np
 
-from doppler.ber import ber_settle_syms, ber_theory_ser
+from doppler.ber import BerMeter, ber_settle_syms, ber_theory_ser
 from doppler.examples._extra import require
 from doppler.track import MpskReceiver
 from doppler.wfm import Composer, Segment
@@ -165,30 +165,41 @@ def _settle_floor(bn_timing, bn_carrier):
     return ber_settle_syms(bn_timing, bn_carrier)
 
 
-def _ser(out, idx, m, settle):
-    """Steady-state symbol error rate, measured after ``settle`` symbols.
+# --8<-- [start:measure]
+MARKER = 256  # symbols of the truth the meter detects
 
-    Searches lag and constellation rotation because neither is observable from
-    the output alone: the group delay depends on the pulse and the front
-    end, and an NDA receiver locks to any of the M rotations.
+
+def _measure(out, idx, m, settle):
+    """The settled error rates, by the library's BER meter.
+
+    :class:`~doppler.ber.BerMeter` detects a marker, a stretch of the
+    transmitted symbols, in the output, against a false-alarm limit. That
+    gives the lag, and which of its M phases the NDA carrier loop locked to.
+    If the marker is not there the meter refuses. It never tries a lag or a
+    rotation for the fewest errors, so a loop that slips to another phase
+    after the marker reads as the errors it makes.
+
+    Returns the meter, scored from ``settle`` symbols in to an eighth from
+    the end, and whether a second marker, near the end, was found at the same
+    lag and phase: the loop held throughout.
     """
-    th = np.angle(out) - PHI0[m]
-    oi = np.round(th * m / (2 * np.pi)).astype(int) % m
     lo, hi = settle, out.size - out.size // 8
-    assert hi - lo > 500, "settling budget leaves too few symbols to measure"
-    best = 1.0
-    # +-200, not +-30: a lag search clipped narrower than the delay it is
-    # searching for reports chance SER on a perfectly healthy decode, which is
-    # indistinguishable from a broken receiver. Cheap insurance -- the winning
-    # lag here is 0, and the cost of being wrong about that is a false defect.
-    for lag in range(-200, 201):
-        base = np.arange(lo, hi) + lag
-        if base.min() < 0 or base.max() >= idx.size:
-            continue
-        a, b = oi[lo:hi], idx[base]
-        for r in range(m):
-            best = min(best, float(np.mean(((a - b - r) % m) != 0)))
-    return best
+    assert hi - lo > 500 + 2 * MARKER, "too few settled symbols to measure"
+    meter = BerMeter(m=m)
+    meter.set_truth(idx.astype(np.uint8))
+    found = []
+    for t0 in (hi - 2 * MARKER, lo + MARKER):  # score() uses the latest
+        assert meter.align(out, t0=t0, n_marker=MARKER), (
+            "the symbols sent were not found in the output"
+        )
+        found.append((meter.lag, meter.phase))
+    (lag1, phase1), (lag0, phase0) = found
+    held = lag1 == lag0 and np.cos(phase1 - phase0) > np.cos(np.pi / m)
+    meter.score(out, lo, hi)
+    return meter, held
+
+
+# --8<-- [end:measure]
 
 
 def main(out_path: str = "mpsk_receiver_demo.png") -> None:
@@ -233,15 +244,19 @@ def main(out_path: str = "mpsk_receiver_demo.png") -> None:
     # symbols reads SER 3.5e-2 on the same decode that is exactly 0 from
     # 1500, because the first 1500 are the joint acquisition transient.
     settle = _settle_floor(bn_t, bn_c)
-    ser_tail = _ser(out, idx, 4, settle)
+    meter, held = _measure(out, idx, 4, settle)
+    tail_ser = meter.ser()
     print(
         f"QPSK pull-in: freq err {abs(freqs[-1] - foff):.2e} cyc/sample, "
         f"lock {locks[0]:.2f} -> {locks[-1]:.2f}, "
-        f"tail SER {ser_tail:.2e} (from symbol {settle})"
+        f"tail SER at most {tail_ser.hi:.1e}, {tail_ser.errors} errors in "
+        f"{tail_ser.symbols} (from symbol {settle})"
     )
     assert abs(freqs[-1] - foff) < 1e-4, "carrier did not converge on f0"
     assert locks[-1] > 0.5, "lock metric never rose"
-    assert ser_tail < 5e-4, "locked receiver failed to decode the symbols"
+    assert held and tail_ser.hi < 3e-3, (
+        "locked receiver failed to decode the symbols"
+    )
     early = out[:120]
     tail = out[-400:]
     ax_c.scatter(
@@ -301,21 +316,33 @@ def main(out_path: str = "mpsk_receiver_demo.png") -> None:
                 lock_thresh=0.3,
             )
             out2 = rxm.steps(tx2)
-            ser = _ser(out2, idx2, m, _settle_floor(0.005, 0.005))
-            sers[db] = ser
-            bps = {2: 1, 4: 2, 8: 3}[m]
-            meas.append(max(ser / bps, 1e-6))  # ~BER via Gray
+            meter, held = _measure(out2, idx2, m, _settle_floor(0.005, 0.005))
+            sers[db] = (meter.ser(), held)
+            meas.append(meter.ber())
         # ── self-validation per order ─────────────────────────────────────
         # At the top of the grid the receiver decodes essentially
         # error-free; just above its acquisition threshold the measured
         # SER sits on the coherent bound to within the ~1-2 dB
         # implementation loss — a factor of a few in probability, never
         # orders of magnitude.
-        assert sers[db_grid[-1]] < 2e-3, f"{name} did not decode at 16 dB"
+        top, held = sers[db_grid[-1]]
+        assert held and top.hi < 2e-3, f"{name} did not decode at 16 dB"
         chk = {2: 6.0, 4: 8.0, 8: 14.0}[m]
-        ratio = sers[chk] / ber_theory_ser(m, 10 ** (chk / 10))
-        print(f"{name}: SER/theory at Es/N0 {chk:.0f} dB = {ratio:.2f}")
-        assert 0.3 < ratio < 3.0, f"{name} SER departs from the bound"
+        ser, held = sers[chk]
+        assert held, f"{name} slipped at {chk:.0f} dB"
+        bound = ber_theory_ser(m, 10 ** (chk / 10))
+        print(
+            f"{name}: SER/theory at Es/N0 {chk:.0f} dB = "
+            f"{ser.p_hat / bound:.2f} "
+            f"({ser.lo / bound:.2f} to {ser.hi / bound:.2f})"
+        )
+        assert 0.3 * bound < ser.lo and ser.hi < 3.0 * bound, (
+            f"{name} SER departs from the bound"
+        )
+        slips = [db for db, (_, h) in sers.items() if not h]
+        if slips:
+            where = " and ".join(f"{db:.0f}" for db in slips)
+            print(f"{name}: slips to another phase at Es/N0 {where} dB")
         th = [
             max(
                 ber_theory_ser(m, 10 ** (d / 10)) / {2: 1, 4: 2, 8: 3}[m],
@@ -323,20 +350,39 @@ def main(out_path: str = "mpsk_receiver_demo.png") -> None:
             )
             for d in db_grid
         ]
-        ax_b.semilogy(db_grid, meas, "o", color=col, label=f"{name} meas")
+        # Points with errors carry their interval; one without shows the most
+        # its rate can be.
+        some = [i for i, r in enumerate(meas) if r.errors]
+        none = [i for i, r in enumerate(meas) if not r.errors]
+        ax_b.errorbar(
+            db_grid[some],
+            [meas[i].p_hat for i in some],
+            yerr=[
+                [meas[i].p_hat - meas[i].lo for i in some],
+                [meas[i].hi - meas[i].p_hat for i in some],
+            ],
+            fmt="o",
+            ms=5,
+            capsize=2,
+            color=col,
+            label=f"{name} meas",
+        )
+        ax_b.plot(
+            db_grid[none], [meas[i].hi for i in none], "v", ms=5, color=col
+        )
         ax_b.semilogy(
             db_grid, th, "-", color=col, alpha=0.6, label=f"{name} bound"
         )
     ax_b.set_xlabel("matched-filter Es/N0 (dB)")
     ax_b.set_ylabel("BER")
-    ax_b.set_ylim(1e-5, 1)
+    ax_b.set_ylim(1e-6, 1)
     ax_b.set_title("BER vs Es/N0 (NDA throughout)", fontsize=10)
     ax_b.legend(fontsize=7, ncol=3, loc="lower left")
     ax_b.grid(alpha=0.3, which="both")
 
     fig.tight_layout()
     fig.savefig(out_path, dpi=120)
-    print(f"wrote {out_path}  (QPSK tail SER {ser_tail:.2e})")
+    print(f"wrote {out_path}")
 
 
 if __name__ == "__main__":

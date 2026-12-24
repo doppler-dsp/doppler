@@ -53,10 +53,11 @@ an **indicator**: nothing in the receiver reads it, so a wrong reading costs a
 caller their measurement window and costs the demodulator nothing.
 
 **Right — BER vs Es/N0.** Bit error rate against the coherent M-PSK bound, on
-the M-th-power NDA discriminator throughout. BPSK and QPSK track the bound
-within ~1–2 dB. **8PSK shows an acquisition threshold**: the 8th-power
-discriminator's phase noise is large at low SNR, so the loop does not pull in
-until ~13–14 dB — above which it falls to the bound. This is the fundamental
+the M-th-power NDA discriminator throughout, with 99 % intervals; a triangle is
+the most the rate can be where no error was seen. BPSK and QPSK track the bound.
+**8PSK shows a threshold**: the 8th-power discriminator's phase noise is large at
+low SNR. At 4 and 6 dB the loop slips from one of its eight phases to another, and
+the rate goes towards chance; at 8 dB it is above the bound, and from 10 dB on it. This is the fundamental
 cost of non-data-aided 8PSK acquisition; a known preamble or external frequency
 aid removes the threshold.
 
@@ -271,11 +272,18 @@ front, handed over as the carrier centre, is the other half of the answer.
 
 ## Don't trust one metric — least of all a bit error rate
 
-A bit error rate is truth-referenced: it needs the transmitted symbols *and* a
-lag/polarity alignment search, which makes it fragile in both directions (a
-too-narrow lag window reports chance on a perfectly good receiver; a wide one on
-a short record can find a lucky alignment on garbage). Pair it with two
-validators that need neither truth nor lag:
+A bit error rate is truth-referenced: it needs the transmitted symbols *and* where
+the received ones lie in them. Do not look for that by the fewest errors: too narrow
+a search reports chance on a perfectly good receiver, and a wide one on a short
+record can find a lucky place in garbage. [`ber.BerMeter`][doppler.ber.BerMeter]
+detects a known marker instead, which gives the lag and the phase the loop locked to,
+or refuses:
+
+```python
+--8<-- "src/doppler/examples/mpsk_receiver_demo.py:measure"
+```
+
+Pair the error rate with two validators that need neither truth nor lag:
 
 - **self-referenced EVM** — each symbol against its *own* hard decision. At lock
     this sits at `−(Es/N0)` dB; EVM is an I/Q-plane quantity, so there is no

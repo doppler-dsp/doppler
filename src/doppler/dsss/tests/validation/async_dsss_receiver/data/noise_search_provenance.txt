@@ -1,1 +1,1 @@
-AMD Ryzen AI 7 445 w/ Radeon 840M at e1c578ceb
+AMD Ryzen AI 9 465 w/ Radeon 880M at 00b0fa4e7

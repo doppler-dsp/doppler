@@ -121,8 +121,8 @@ extern "C"
    * drift grows with the dropout. What the settling leaves is at most
    * HOLD_DRIFT / HOLD_S = 0.125 chip a second, the whole reach in 4 s. The
    * loop's own noise adds to it, and near the design floor is the larger
-   * part: 0.24 to 0.27 chip rms over 1 s at 2.8 GHz and 4 dB Es/N0
-   * (measurements page, 12.34). A signal that returns with the code further
+   * part: 0.26 to 0.28 chip rms over 1 s at 2.8 GHz and 4 dB Es/N0
+   * (the certification report, 2.11). A signal that returns with the code further
    * off than the reach may not be pulled in; the flags then stay down and
    * the release rule decides. A loop cut before it has settled coasts at the
    * nominal rate it was seeded with, and the signal's code Doppler walks it

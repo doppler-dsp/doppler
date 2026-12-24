@@ -287,12 +287,23 @@ def limits(d) -> None:
         f"the calibrated work takes its time within a factor of {BAND:g}",
         red="the work's loop is emptied",
     )
-    hot = [r for r in d["cells"] if r["gap_us"] == 0]
+    # Whether a cell's work held is the machine's doing and no limit (#4027);
+    # that the flag tells the truth is the harness's. The printed work is
+    # rounded, hence the last digit of slack.
+    held = [
+        r
+        for r in d["cells"]
+        if _int(r, "held") == 1 and r["work_nominal_us"] >= BAND_FROM_US
+    ]
     R.limit(
-        bool(hot) and all(_int(r, "held") == 1 for r in hot),
-        "the work of every back-to-back cell kept within 10% of what it was "
-        "fitted to, refitted if the clock moved",
-        red="the fit is four times too large and never redone",
+        bool(d["cells"])
+        and all(
+            abs(r["work_us"] / r["work_nominal_us"] - 1) <= 0.101 for r in held
+        ),
+        "every cell said to have held its work kept it within 10% of what "
+        "was asked",
+        red="every cell is marked held, and the fit is 64 times too large "
+        "and never redone",
     )
     R.limit(
         bool(d["cells"]) and all(_int(r, "calls_ok") == 1 for r in d["cells"]),

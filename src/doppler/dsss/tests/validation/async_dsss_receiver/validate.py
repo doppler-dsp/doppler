@@ -31,7 +31,9 @@ error rate at both carriers, 4 to 7 dB, 4,000 errors a point -- in section 2.6,
 `data/noise_search.txt` -- three hours of noise through the receiver's own
 search -- in section 2.4, `data/loss_sweep.txt` -- the loss by stage at 5 and 8
 dB -- in section 2.7, and `data/pullin_windows.txt` -- the errors in the
-demodulator's timing pull-in after each hand-over -- in section 2.8. The loss
+demodulator's timing pull-in after each hand-over -- in section 2.8, and
+`data/speed_*.json` -- the C benchmark's times, which `make bench-levels`
+records and no sweep refreshes -- in section 2.9. The loss
 harness asserts its own gates in ctest (`--check`); this report renders its
 sweep and asserts nothing on it. The findings and the executive summary quote
 them, computed from those files, never typed. `make
@@ -53,6 +55,7 @@ gate.
 from __future__ import annotations
 
 import csv
+import json
 import math
 import statistics
 import subprocess
@@ -121,6 +124,16 @@ PULLIN_ARGS = [
     "--esn0", "10", "--rate", "0", "--draws", "16", "--secs", "3",
     "--windows", "25",
 ]  # fmt: skip
+
+#: Section 2.9's rows: the C benchmark's, by state and carrier, with the
+#: input samples of one timed round (a dwell searching, a block tracking),
+#: as the benchmark prints them. The counts belong to the committed records.
+SPEED_ROWS = {
+    ("searching", "2.2"): ("steps[search,415.1,2.2GHz]", 504_092),
+    ("searching", "2.8"): ("steps[search,415.1,2.8GHz]", 495_091),
+    ("tracking", "2.2"): ("steps[track,415.1,2.2GHz]", 65_536),
+    ("tracking", "2.8"): ("steps[track,415.1,2.8GHz]", 65_536),
+}
 
 #: The allowed loss from the BPSK bound, dB, on the upper end of the 99%
 #: interval: LOSS_LIMIT_DB in async_dsss_receiver_ber.c, which asserts it.
@@ -572,6 +585,72 @@ def section_pullin(pw: dict[str, dict[str, list[list[int]]]]) -> None:
         "section 9.3)."
     )
     R.md()
+
+
+def section_speed() -> None:
+    """Section 2.9: the receiver's recorded speed, before and after.
+
+    Characterisation, not a limit: a time belongs to a machine. The records
+    are ``bench_levels.py``'s own output, committed as it wrote them, so
+    each names its commit, CPU, build and starts.
+    """
+    R.md("### 2.9 Speed, recorded (`data/speed_*.json`)")
+    R.md()
+    R.md(
+        "Input samples a second on one thread, in MSa/s, at the 415.1-B-1 "
+        "point and 11 MSa/s in: the samples of one timed round over the "
+        "median, across fresh starts, of the fastest round. Searching is on "
+        "noise alone, a dwell a round, so each round carries its decision; "
+        "tracking is 65,536 samples a round with both locks up. A receiver "
+        "keeps up with its input when its rate is above 11. The pushes "
+        "that do more work than the rest, a hand-over among them, are not "
+        "in these rates. Nothing here is gated."
+    )
+    R.md()
+    for arch in ("x86_64", "aarch64"):
+        old, new = (
+            json.loads(
+                (DATA / f"speed_{arch}_{w}.json").read_text(encoding="utf-8")
+            )
+            for w in ("before", "after")
+        )
+        m0, m1 = old["meta"], new["meta"]
+        R.md(
+            f"**{arch}**: {m1['cpu_model']}, the {m1['variant']} build, "
+            f"{m1['starts']} starts; before is {m0['commit'][:9]} (v0.92.0), "
+            f"after {m1['commit'][:9]}, each by `make bench-levels "
+            f"VARIANT={m1['variant']} N={m1['starts']} "
+            f"COMPONENTS=async_dsss_receiver`."
+        )
+        R.md()
+        rows = []
+        for (state, fc), (name, samples) in SPEED_ROWS.items():
+            t0, t1 = (
+                statistics.median(d["values"][f"async_dsss_receiver::{name}"])
+                for d in (old, new)
+            )
+            rows.append(
+                [
+                    state,
+                    f"{fc} GHz",
+                    f"{samples / t0 / 1e6:.0f}",
+                    f"{samples / t1 / 1e6:.0f}",
+                    f"{t1 / samples * 1e9:.2f} ns",
+                    f"{t0 / t1:.2f}",
+                ]
+            )
+        R.table(
+            [
+                "state",
+                "carrier",
+                "before (MSa/s in)",
+                "after (MSa/s in)",
+                "after, a sample",
+                "after / before",
+            ],
+            rows,
+        )
+        R.md()
 
 
 def _write_csv(d: Blocks) -> None:
@@ -1568,6 +1647,7 @@ def build(write: bool = True) -> Report:
     characterise(d, sw, bsw, ns, nr, sr)
     section_loss(lsw)
     section_pullin(_pullin_windows())
+    section_speed()
     review(sw, bsw)
     limits(d, bsw["ber"], noise, signal, nr)
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
@@ -1587,6 +1667,8 @@ def build(write: bool = True) -> Report:
         "Gardner timing detector, before DTTL); "
         "`data/pullin_windows.txt` -- the pull-in harness's `--windows 25` "
         "on the bank as built; "
+        "`data/speed_*.json` -- `make bench-levels`' records of the C "
+        "benchmark; "
         "`data/noise_search.txt`, `data/noise_rates.txt` and "
         "`data/signal_rates.txt` -- the refine harness's `--search-noise`, "
         "`--noise-only --rates` and `--signal-rates`, run on "

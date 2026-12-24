@@ -244,6 +244,68 @@ adr_fine_chirp_loss_db (size_t n, double r)
   return -10.0 * log10 ((re * re + im * im) / (sw * sw));
 }
 
+/* How far a tone lifts the mean of a bin's log over the noise's own, nats,
+   for x the tone's power over the noise's in that bin: ln x + E1(x) + gamma,
+   as exp(-x) sum H_k x^k / k!, whose terms are all positive. E1 is under
+   1e-15 from 32 up. */
+static double
+adr_fine_log_lift (double x)
+{
+  if (x >= 32.0)
+    return log (x) + 0.57721566490153286;
+  double term = exp (-x), h = 0.0, sum = 0.0;
+  for (int k = 1; k <= 120; k++)
+    {
+      term *= x / k;
+      h += 1.0 / k;
+      sum += term * h;
+    }
+  return sum;
+}
+
+/* How far the tone lifts the level the check divides by, nats: snr_db is the
+   peak over the mean of the dB of EVERY bin, the tone's own main lobe
+   included. The lobe is a few 1/n wide whatever n is, so its share of the
+   mean goes as 1/n: 0.03 dB at 1,342 sums, 4 dB at 12, more than the design's
+   whole margin (doppler#4006). Integrated over the lobe, or the whole band
+   where that is narrower; past four bins the window is 50 dB down. Its shape
+   in bins is the window's at any length, so a longer one is read at 64
+   points. */
+static double
+adr_fine_level_lift (size_t n, double rho)
+{
+  enum
+  {
+    NW    = 64,
+    STEPS = 8
+  };
+  const size_t nw = n < NW ? n : NW;
+  float        w[NW];
+  dp_kaiser_window (w, nw, (float)dp_kaiser_beta_for_sidelobe (50.0));
+  double sw2 = 0.0;
+  for (size_t i = 0; i < nw; i++)
+    sw2 += (double)w[i] * (double)w[i];
+  const double half = fmin (4.0, 0.5 * (double)n), dx = half / (4 * STEPS);
+  double       sum = 0.0;
+  for (int j = 0; j < 4 * STEPS; j++)
+    {
+      const double x = ((double)j + 0.5) * dx; /* bins from the tone */
+      double       a = 0.0;                    /* even window, so real */
+      for (size_t i = 0; i < nw; i++)
+        a += (double)w[i]
+             * cos (2.0 * M_PI * x * ((double)i - 0.5 * (double)(nw - 1))
+                    / (double)nw);
+      sum += adr_fine_log_lift (rho * a * a / ((double)nw * sw2));
+    }
+  return 2.0 * dx * sum / (double)n;
+}
+
+/* The variance of that level over noise, times n, nats squared: n times the
+   integral over the band of Li2(|R(f)|^2), the covariance of two bins' logs
+   where R is the correlation of the windowed bins f apart (the transform of
+   the squared window over its sum). For the 50 dB Kaiser window. */
+#define ADR_FINE_LEVEL_VAR 2.83
+
 /* The sums the receiver buffers for a dwell of d blocks, and the length its
    estimator is built at: the dwell's and one spare period's. */
 static size_t
@@ -315,7 +377,7 @@ adr_fine_read (adr_fine_est_t *e, size_t nw, double r, double max_rate)
 /* Fill e's rho and rates from the terms read, given db over them. Returns
    whether they meet p_ho. */
 static int
-adr_fine_rates (adr_fine_est_t *e, double db, double gs, double pfa,
+adr_fine_rates (adr_fine_est_t *e, int k, double db, double gs, double pfa,
                 double p_ho)
 {
   /* The check's threshold; and another cell reads higher: the noise's
@@ -332,8 +394,25 @@ adr_fine_rates (adr_fine_est_t *e, double db, double gs, double pfa,
   const double a = sqrt (e->pw * e->rho), y = 0.5 * a + 0.25 / a;
   e->p_w = 0.5 * dp_ppe_noise_cells (e->n_s, e->max_rate, fmax (1.0, y * y))
            * exp (-0.5 * a * a);
-  e->p_miss
-      = 1.0 - dp_marcum_q (1, sqrt (2.0 * e->pw * e->rho), sqrt (2.0 * t));
+  /* The peak under the check's level. That level is the segment's own mean:
+     the tone lifts it, and it scatters, taken as normal and averaged at five
+     Gauss-Hermite points. The refine Dll's first dump can fall outside the
+     dwell, so the miss is a dwell's one period of sums short. */
+  static const double gh_x[5] = { -2.8569700138728, -1.3556261799743, 0.0,
+                                  1.3556261799743, 2.8569700138728 };
+  static const double gh_w[5]
+      = { 0.0112574113277, 0.2220759220056, 0.5333333333333, 0.2220759220056,
+          0.0112574113277 };
+  const size_t n   = e->n_s - (size_t)k;
+  const double rho = e->rho * (double)n / (double)e->n_s;
+  const double t1  = t * exp (adr_fine_level_lift (n, rho));
+  const double sd  = sqrt (ADR_FINE_LEVEL_VAR / (double)n);
+  e->p_miss        = 0.0;
+  for (int i = 0; i < 5; i++)
+    e->p_miss += gh_w[i]
+                 * (1.0
+                    - dp_marcum_q (1, sqrt (2.0 * e->pw * rho),
+                                   sqrt (2.0 * t1 * exp (sd * gh_x[i]))));
   return e->p_w + e->p_miss <= 1.0 - p_ho;
 }
 
@@ -359,7 +438,7 @@ adr_fine_meets (size_t d, int k, double T, double gs, double r,
                 int exact, adr_fine_est_t *e)
 {
   e->n_s = (size_t)llround ((double)k * (double)d * block_s / T);
-  if (e->n_s < 4)
+  if (e->n_s < 4 + (size_t)k) /* the shortest estimate, a period short */
     return 0;
   /* The estimator's own grid at this length, which it takes: adr_fine_dwell()
      tries none past twice an affordable one. */
@@ -370,13 +449,14 @@ adr_fine_meets (size_t d, int k, double T, double gs, double r,
   if (!exact && e->n_s > ADR_FINE_PROXY_N)
     {
       adr_fine_read (e, ADR_FINE_PROXY_N, r, max_rate);
-      if (!adr_fine_rates (e, ADR_FINE_PROXY_DB, gs, pfa, p_ho))
+      if (!adr_fine_rates (e, k, ADR_FINE_PROXY_DB, gs, pfa, p_ho))
         return 0;
-      if (!e->capped && adr_fine_rates (e, -ADR_FINE_PROXY_DB, gs, pfa, p_ho))
+      if (!e->capped
+          && adr_fine_rates (e, k, -ADR_FINE_PROXY_DB, gs, pfa, p_ho))
         return 1;
     }
   adr_fine_read (e, e->n_s, r, max_rate);
-  return adr_fine_rates (e, 0.0, gs, pfa, p_ho);
+  return adr_fine_rates (e, k, 0.0, gs, pfa, p_ho);
 }
 
 /* Fill out's dwell fields for a dwell of d blocks. */

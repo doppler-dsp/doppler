@@ -199,10 +199,11 @@ In the order a sample meets them:
     for each place the symbol edge can fall among the parts, each add
     up ⌊**P**⌋ − 1 parts, and are averaged over `A` symbols. The strongest steers the code loop and feeds the code
     lock.
-1. **Level and resample.** Each part is divided by the signal's level, the
-    mean magnitude of the one-period prompt windows over about `E` periods,
-    then resampled to *U*·*Rs*. It sets the amplitude the demodulator expects
-    at any input gain. The noise tap is not used here, only by the code lock.
+1. **Feed-forward AGC, then resample.** Each part is divided by the mean
+    magnitude of the one-period prompt windows over about `E` periods, then
+    resampled to *U*·*Rs*. It measures its own input, so there is no loop to
+    settle, and it sets the amplitude the demodulator expects at any input
+    gain. The noise tap is not used here, only by the code lock.
 1. **Demodulate** with [`MpskReceiver`][mpsk], the library's own, at *U*
     samples a symbol. Its [design page](mpsk.md) says how it works. What this signal needs of
     it is a timing detector that gives zero when two symbols are equal, so
@@ -281,7 +282,7 @@ built at each carrier.
 | demodulator carrier, timing bandwidth              | 0.01, 0.005 | 0.01, 0.005 | constants; the timing one is not derived for its detector                                                                                                                                                          | [`ASYNC_DSSS_RX_DEMOD_BN_*`][rx]                       |
 | `W`, decisions read for the sign                   | 126 of 275  | 126 of 275  | constant, shorter than the gap                                                                                                                                                                                     | [`ASYNC_DSSS_RX_REF_SPAN`][rx]                         |
 | *U*, demodulator, samples a symbol                 | 8           | 8           | an argument, set by the point; not derived                                                                                                                                                                         | [`ccsds_415.c`][pointc]                                |
-| `E`, periods averaged for the level                | 32          | 32          | constant, inside a derived band of 16 to 40                                                                                                                                                                        | `DLL_OUT_LEVEL_PERIODS`, [`Dll`][dll]                  |
+| `E`, periods averaged for the AGC                  | 32          | 32          | constant, inside a derived band of 16 to 40                                                                                                                                                                        | `DLL_OUT_LEVEL_PERIODS`, [`Dll`][dll]                  |
 | `A`, symbols averaged for a timing guess           | 32          | 32          | constant, no stated reason                                                                                                                                                                                         | `DLL_AID_EMA_SYMBOLS`, [`Dll`][dll]                    |
 | `Y`, symbols averaged for the symbol flag          | 30          | 30          | constant, no stated rates                                                                                                                                                                                          | [`ASYNC_DSSS_RX_LOCK_DWELL`][rx]                       |
 

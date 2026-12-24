@@ -11,7 +11,7 @@ CCSDS 415.1-B-1 forward link: BPSK at 3,000 symbols a second, spread by a
 1,023-chip Gold code whose chip rate is the carrier times 31/21216, the data
 asynchronous to the code. It takes 11 MSa/s and searches a Doppler within
 ±1,500 Hz that moves at up to 11 Hz/s, the residual the link's ephemeris
-pre-compensation leaves ([the design page's §1.8](../design/async-dsss-receiver.md)).
+pre-compensation leaves ([the design page's §1.8](../design/async-dsss-receiver.md#18-the-dynamics-the-receiver-is-specified-for)).
 On a moving platform the Doppler
 shifts the carrier and stretches the chip clock by the same factor, v/c. Told
 the RF carrier (`carrier_freq_hz`), the receiver feeds the carrier offset it
@@ -131,7 +131,9 @@ armed it is released after `lost_confirm_s` and searched again.
     against the Doppler the channel applied, through the zero crossing.
 1. **The time to symbol lock** (bottom left), for every draw at both carriers,
     from the signal's arrival. Filled markers locked on the first hand-off;
-    hollow ones locked after the receiver searched again.
+    hollow ones locked after the receiver searched again. Every signal arrives at a
+    frame's opening, whose first 92 ms are code alone, so these times are a best
+    case: an arrival in the data may take longer.
 1. **Symbol lock** (bottom right), for the same draw as the top row: the lock
     metric, the lock flag, and the span where the receiver was searching or
     refining.

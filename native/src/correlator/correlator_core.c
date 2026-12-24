@@ -6709,14 +6709,20 @@ dp__search_destroy (dp_correlator_state_t *st)
   free (st);
 }
 
+void
+dp__search_plan_threads (dp_correlator_state_t *st, int n)
+{
+  st->search->threads_req = n;
+  search_apply_threads (st);
+}
+
 int
 dp_correlator_set_threads (dp_correlator_state_t *st, int n)
 {
   dp_correlator_search_t *const srch = st->search;
   if (!srch) /* not a search flavor (correlator.md §4) */
     return DP_ERR_UNSUPPORTED;
-  srch->threads_req = n;
-  search_apply_threads (st);
+  dp__search_plan_threads (st, n);
   /* Asked for by name: the workers start here, not at the next push. */
   if (srch->threads > 1 && !st->pool)
     search_start_threads (st);

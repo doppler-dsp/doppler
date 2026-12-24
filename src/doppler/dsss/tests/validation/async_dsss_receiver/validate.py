@@ -64,6 +64,9 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Union
 
+import numpy as np
+
+from doppler.dsss import Ccsds415Receiver
 from doppler.tests._repo import build_dir, exe, repo_root
 from doppler.tests._validation_common import (
     Report,
@@ -71,6 +74,7 @@ from doppler.tests._validation_common import (
     parse_blocks,
     wilson,
 )
+from doppler.wfm import Gold
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
@@ -678,7 +682,6 @@ def _plot_ber(rows: Rows) -> None:
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    import numpy as np
 
     from doppler.ber import ber_theory_ber
 
@@ -796,7 +799,6 @@ def _plot_loss(bursts: Rows) -> None:
 
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    import numpy as np
 
     ink, ink2, grid, blue = "#191919", "#666666", "#e1e0d9", "#257de0"
     box = {"fc": "white", "ec": "none", "pad": 1.5}
@@ -1083,6 +1085,14 @@ def section_object() -> None:
                 "steps()' symbols are the same either way (`@param "
                 "differential`, #2471)",
                 "`_test_differential_does_not_change_the_symbols`",
+            ],
+            [
+                "a new receiver's search asks for four threads "
+                "(`ASYNC_DSSS_RX_SEARCH_THREADS`), or the online cores when "
+                "there are fewer, and starts none before its first steps() "
+                "call; the symbols are the same at any count (section 4)",
+                "`_test_search_threads_default`, "
+                "`_test_threads_change_nothing_but_cost`",
             ],
         ],
     )
@@ -1532,6 +1542,19 @@ def limits(
             f"miss (at most {wilson(k, m)[1]:.2%}, 95%; section 2.4 has the "
             f"larger run)",
         )
+    # The search's default count at the same point, against the core count
+    # the receiver itself reads: 0 asks for them all, and the point's search
+    # is deep enough that its tiles do not cap the count.
+    rx = Ccsds415Receiver(
+        np.asarray(Gold().generate(1023), np.uint8), carrier_freq_hz=2.8e9
+    )
+    default = rx.threads
+    rx.set_threads(0)
+    R.limit(
+        rx.coherent_bins > 1 and default == min(4, rx.threads),
+        "a receiver nobody set a count on searches on four threads, or on "
+        "every core of a machine with fewer (#4037)",
+    )
     # The error rate at 415.1: what the harness asserts, read from the row
     # it asserted -- valid, not below the bound, and no burst handed over
     # inside the reliable pull-in left unsettled.

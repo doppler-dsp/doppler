@@ -511,6 +511,15 @@ size_t dp__search_push (dp_correlator_state_t *st, const float _Complex *x,
                         size_t n_in, dp_correlator_hit_t *out,
                         size_t max_out);
 /**
+ * @brief dp_correlator_set_threads() without the start: the count is
+ *        planned, and the workers start at the first push. For an object
+ *        that sets its search's default at create, where a pool may set
+ *        another count before anything is pushed.
+ * @param st A search flavor (non-NULL).
+ * @param n Thread count, as dp_correlator_set_threads() takes it.
+ */
+void dp__search_plan_threads (dp_correlator_state_t *st, int n);
+/**
  * @brief dp_correlator_reset() on a search flavor.
  * @param st A search flavor (non-NULL).
  */

@@ -848,6 +848,7 @@
 * **dp\_\_search\_consumed** ([**correlator\_private.h**](correlator__private_8h.md))
 * **dp\_\_search\_destroy** ([**correlator\_private.h**](correlator__private_8h.md))
 * **dp\_\_search\_get\_state** ([**correlator\_private.h**](correlator__private_8h.md))
+* **dp\_\_search\_plan\_threads** ([**correlator\_private.h**](correlator__private_8h.md))
 * **dp\_\_search\_push** ([**correlator\_private.h**](correlator__private_8h.md))
 * **dp\_\_search\_reset** ([**correlator\_private.h**](correlator__private_8h.md))
 * **dp\_\_search\_set\_state** ([**correlator\_private.h**](correlator__private_8h.md))

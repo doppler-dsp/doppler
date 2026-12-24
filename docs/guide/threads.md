@@ -175,6 +175,8 @@ Making the threads has its own price, per helper, in microseconds:
 | several independent lanes, C              | a pool with one item a lane                             |
 | one lane of large batches                 | `nthreads` on the object that does the batch            |
 | many receivers on one input stream        | [`AsyncDsssPool`](dsss-receivers.md) and its `nthreads` |
+| one receiver on one input stream          | its default, up to four threads for the search          |
+| a receiver on each of several threads     | `set_threads(1)` on each receiver                       |
 | a fan-out that happens once, or rarely, C | `dp_parallel_for`                                       |
 | a fan-out on every frame or block, C      | `dp_pool_run`                                           |
 | shares shorter than the tables above      | one thread                                              |

@@ -311,6 +311,7 @@ det_framed_push (dp_f32_framer_t *fr, const float _Complex *in, size_t n_in,
 size_t dp__search_push (dp_correlator_state_t *st, const float _Complex *x,
                         size_t n_in, dp_correlator_hit_t *out,
                         size_t max_out);
+void dp__search_plan_threads (dp_correlator_state_t *st, int n);
 void dp__search_reset (dp_correlator_state_t *st);
 void dp__search_destroy (dp_correlator_state_t *st);
 size_t dp__search_consumed (const dp_correlator_state_t *st);

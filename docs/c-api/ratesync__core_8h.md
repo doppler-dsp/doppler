@@ -176,7 +176,7 @@ budget), n\_down = dp\_det\_verify\_count(1 - RATESYNC\_LOCK\_PD, budget). 1e-6 
 | define  | [**RATESYNC\_LOCK\_PD**](ratesync__core_8h.md#define-ratesync_lock_pd)  `0.9`<br>_See RATESYNC\_LOCK\_PFA._  |
 | define  | [**RATESYNC\_LOCK\_PFA**](ratesync__core_8h.md#define-ratesync_lock_pfa)  `1e-3`<br>_The lock detector's sizing rates per decision: the false-alarm probability and detection probability the 0.311 threshold is sized for (symsync's sizing, rolloff 0.35, Es/N0 10 dB)._  |
 | define  | [**RATESYNC\_LOCK\_TRANS\_AVGS**](ratesync__core_8h.md#define-ratesync_lock_trans_avgs)  `66u`<br>_RATESYNC\_TED\_DTTL\_INPHASE's lock looks at the in-phase rail, and only at symbols whose sign differs from the last one's: the others carry no timing, and a stretch without transitions would read as a shut eye. This many looks a decision, about 133 symbols of random data._  |
-| define  | [**RATESYNC\_LOCK\_TRANS\_THRESH**](ratesync__core_8h.md#define-ratesync_lock_trans_thresh)  `0.88`<br>_Its threshold. A sign change picked out of noise alone reads above 0, so the level is higher than 0.311: noise passes it at most RATESYNC\_LOCK\_PFA of the time, counted with this choice of looks by_ `validate_mpsk_receiver_dttl --noise` _for both pulses (its_`--check` _holds it). The root-raised cosine sets the level._ |
+| define  | [**RATESYNC\_LOCK\_TRANS\_THRESH**](ratesync__core_8h.md#define-ratesync_lock_trans_thresh)  `0.88`<br>_Its threshold. A sign change picked out of noise alone reads above 0, so the level is higher than 0.311: noise passes it under RATESYNC\_LOCK\_PFA of the time, counted with this choice of looks by_ `validate_mpsk_receiver_dttl --noise` _for both pulses (its_`--check` _holds it). The root-raised cosine sets the level._ |
 | define  | [**RATESYNC\_LOOP\_STATE\_MAGIC**](ratesync__core_8h.md#define-ratesync_loop_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('R', 'S', 'L', 'P')`<br>_State-blob magic for the timing loop (FourCC "RSLP")._  |
 | define  | [**RATESYNC\_LOOP\_STATE\_VERSION**](ratesync__core_8h.md#define-ratesync_loop_state_version)  `/* multi line expression */`<br>_Timing-loop blob layout version._  |
 | define  | [**RATESYNC\_MAX\_M**](ratesync__core_8h.md#define-ratesync_max_m)  `8`<br> |
@@ -493,7 +493,7 @@ The block size (avgs), a split declare/drop threshold pair on lock\_stat (level 
 
 
 * `state` Must be non-NULL. 
-* `avgs` Looks per decision; clamped &gt;= 1. 
+* `avgs` Looks per decision; clamped &gt;= 1. A look is a symbol, or with "dttl\_inphase" a symbol whose sign differs from the last one's. 
 * `up_thresh` Declare threshold on lock\_stat. 
 * `down_thresh` Drop threshold; &lt;= up\_thresh for level hysteresis. 
 * `n_up` Consecutive above-threshold decisions to declare. 
@@ -809,7 +809,7 @@ int dp_ratesync_get_locked (
 
 
 
-One decision per block of 133 looks: the block's mean lock statistic against 0.311, the threshold symsync sizes at a per-decision pfa of 1e-3 and pd of 0.9 (rolloff 0.35, Es/N0 10 dB). The lock declares after 2 consecutive decisions above it and drops after 6 below it: the counts [**dp\_det\_verify\_count()**](detection__core_8h.md#function-dp_det_verify_count) gives for those rates at a per-decision false-transition budget of 1e-6. Those rates are the sizing point's; at another Es/N0 the counts meet the budget only if the statistic's rates do, which a caller measures, and [**dp\_ratesync\_configure\_lock\_raw()**](ratesync__core_8h.md#function-dp_ratesync_configure_lock_raw) sets other counts. 
+One decision per block of 133 looks, one a symbol: the block's mean lock statistic against 0.311, the threshold symsync sizes at a per-decision pfa of 1e-3 and pd of 0.9 (rolloff 0.35, Es/N0 10 dB). With the "dttl\_inphase" detector only a symbol whose sign differs from the last one's is a look, 66 a decision (about 133 symbols of random data) against 0.88, and a stretch without sign changes holds the last answer. The lock declares after 2 consecutive decisions above it and drops after 6 below it: the counts [**dp\_det\_verify\_count()**](detection__core_8h.md#function-dp_det_verify_count) gives for those rates at a per-decision false-transition budget of 1e-6. Those rates are the sizing point's; at another Es/N0 the counts meet the budget only if the statistic's rates do, which a caller measures, and [**dp\_ratesync\_configure\_lock\_raw()**](ratesync__core_8h.md#function-dp_ratesync_configure_lock_raw) sets other counts. 
 
 **Parameters:**
 
@@ -2424,7 +2424,7 @@ _RATESYNC\_TED\_DTTL\_INPHASE's lock looks at the in-phase rail, and only at sym
 
 ### define RATESYNC\_LOCK\_TRANS\_THRESH 
 
-_Its threshold. A sign change picked out of noise alone reads above 0, so the level is higher than 0.311: noise passes it at most RATESYNC\_LOCK\_PFA of the time, counted with this choice of looks by_ `validate_mpsk_receiver_dttl --noise` _for both pulses (its_`--check` _holds it). The root-raised cosine sets the level._
+_Its threshold. A sign change picked out of noise alone reads above 0, so the level is higher than 0.311: noise passes it under RATESYNC\_LOCK\_PFA of the time, counted with this choice of looks by_ `validate_mpsk_receiver_dttl --noise` _for both pulses (its_`--check` _holds it). The root-raised cosine sets the level._
 ```C++
 #define RATESYNC_LOCK_TRANS_THRESH `0.88`
 ```

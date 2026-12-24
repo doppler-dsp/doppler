@@ -1440,9 +1440,9 @@ typedef enum
    *        a cycle or symbol slip, its bit error rate is within 1 dB of the
    *        BPSK bound Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2
    *        and 2.8 GHz and Es/N0 4, 5, 6 and 7 dB, with the carrier moving
-   *        at R_env, in an 11 MSa/s capture; at another rate it is not
-   *        measured. How often and how soon it locks, and how often it
-   *        slips, are no part of that figure. Every method is
+   *        at R_env, in a 10, 11 or 12 MSa/s capture; at another rate it
+   *        is not measured. How often and how soon it locks, and how often
+   *        it slips, are no part of that figure. Every method is
    *        AsyncDsssReceiver's, and the numbers are
    *        doppler/ccsds/ccsds_415.h's.
    *
@@ -2093,10 +2093,14 @@ typedef enum
                               It is the slowest of the five: at the 415.1
                               point and 4 dB it comes up 408 ms after the
                               hand-over (the median; the longest of 80 draws
-                              took 892 ms), and stays up for about 260 ms
-                              (at most 300) after the signal has gone. A 50 ms
-                              fade never drops it. Read `locked` or
-                              `symbol_locked` for a loss: about 30 ms.   */
+                              took 892 ms). When the signal goes it falls
+                              with the coast, about 45 ms on, though its
+                              detector alone would take about 260 ms: in a
+                              coast the loop runs on noise, and the rate has
+                              to settle again on the signal that returns.
+                              Read `locked` or `symbol_locked` for a loss:
+                              about 30 ms, at worst 47 and 59 ms of 160
+                              measured.                                  */
     double lock_metric;  /**< cos(2*phi) over the symbols, drives `symbol_locked`. */
     double lock_threshold; /**< `symbol_locked` declares strictly above this. */
     double car_last_error; /**< Pre-despread loop's residual, rad (slope 1). */
@@ -2722,10 +2726,11 @@ typedef enum
    *  flags.
    *
    *  It falls with the first flag that falls, so a signal that vanishes is
-   *  reported by the symbol lock, in about 39 ms at the 415.1 point. One
-   *  loop that loses lock while the symbols stay good is reported later, by
-   *  its own flag: about 45 ms for the code, 75 ms for the carrier and
-   *  270 ms for the timing, the run of misses each needs
+   *  reported by the symbol lock, in about 30 ms at the 415.1 point (the
+   *  median; the longest of 160 took 47 ms). One loop that loses lock while
+   *  the symbols stay good is reported later, by its own flag: about 45 ms
+   *  for the code, 75 ms for the carrier and 260 ms for the timing, the run
+   *  of misses each needs
    *  (docs/design/async-dsss-receiver.md, "`locked`: one answer from the
    *  five"). In a stretch without transitions the timing flag holds its last
    *  answer.
@@ -2736,6 +2741,12 @@ typedef enum
    *  `validate_async_dsss_receiver_lock --one-test`. A caller who waits for it
    *  before keeping symbols throws good ones away; one who does not wait may
    *  keep an early slip.
+   *
+   *  It is as careful after a fade: the timing rate settles again on the
+   *  returned signal, so this is back about 0.2 s after a fade of 50 to
+   *  100 ms, and 0.3 to 0.6 s after 250 ms to 1 s (medians, 4 and 10 dB; the
+   *  longest of 1,600 took 1.25 s). The symbols come out meanwhile
+   *  (`validate_async_dsss_receiver_lock --fades`).
    *  @param state  Must be non-NULL.
    *  @return 1 while all five are up, else 0. */
   int dp_async_dsss_receiver_get_locked (
@@ -2774,8 +2785,9 @@ typedef enum
    *  names, always equal, a coast included. So `locked` is four independent
    *  tests in five fields.
    *
-   *  When the signal goes, it drops within three blocks, 39 ms at the
-   *  415.1 point, in about 94 losses in 100; in the rest a block of noise
+   *  When the signal goes, it drops in about 30 ms at the 415.1 point (the
+   *  median), and within three blocks, 39 ms, in about 94 losses in 100; in
+   *  the rest a block of noise
    *  passed, and it waits for a new run of misses (59 ms the longest of 160
    *  measured).
    *

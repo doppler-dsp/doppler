@@ -589,10 +589,12 @@ static PyStructSequence_Field AsyncDsssReceiverObj_status_fields[] = {
     "searching or refining are not its link's (dp_ber_lock_all(); "
     "async-dsss-receiver.md, \"The error-rate window\"). It is the slowest of "
     "the five: at the 415.1 point and 4 dB it comes up 408 ms after the "
-    "hand-over (the median; the longest of 80 draws took 892 ms), and stays "
-    "up for about 260 ms (at most 300) after the signal has gone. A 50 ms "
-    "fade never drops it. Read `locked` or `symbol_locked` for a loss: about "
-    "30 ms." },
+    "hand-over (the median; the longest of 80 draws took 892 ms). When the "
+    "signal goes it falls with the coast, about 45 ms on, though its detector "
+    "alone would take about 260 ms: in a coast the loop runs on noise, and "
+    "the rate has to settle again on the signal that returns. Read `locked` "
+    "or `symbol_locked` for a loss: about 30 ms, at worst 47 and 59 ms of 160 "
+    "measured." },
   { "lock_metric", "cos(2*phi) over the symbols, drives `symbol_locked`." },
   { "lock_threshold", "`symbol_locked` declares strictly above this." },
   { "car_last_error", "Pre-despread loop's residual, rad (slope 1)." },

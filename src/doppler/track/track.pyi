@@ -3480,7 +3480,8 @@ class RateSync:
         Parameters
         ----------
         avgs : int
-            Looks per decision; clamped >= 1.
+            Looks per decision; clamped >= 1. A look is a symbol, or with
+            "dttl_inphase" a symbol whose sign differs from the last one's.
         up_thresh : float
             Declare threshold on lock_stat.
         down_thresh : float

@@ -1524,7 +1524,7 @@ int dp_mpsk_receiver_get_sync_locked (
 
 
 
-For BPSK with the decision-directed detector it looks only at symbols whose sign differs from the last one's, because the others carry no timing. So through a stretch without transitions, a frame's fixed opening say, it holds its last answer: it can neither fall nor rise. A signal lost there is reported by [**dp\_mpsk\_receiver\_get\_locked()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_locked). 
+A receiver built by a public create() averages every symbol (its timing detector is Gardner's), so a stretch without transitions, a frame's fixed opening say, reads as a shut eye. Inside AsyncDsssReceiver, which builds its BPSK demodulator with the decision-directed detector, it looks only at symbols whose sign differs from the last one's, and through such a stretch holds its last answer: it can neither fall nor rise. A signal lost there is reported by [**dp\_mpsk\_receiver\_get\_locked()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_locked). 
 
 **Parameters:**
 

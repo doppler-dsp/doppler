@@ -714,7 +714,9 @@ rx_sync.locked                # verify-counted timing-lock decision
 consecutive blocks clear the threshold and drops after six fall below it, so
 the earliest declaration is 266 symbols in; both counts derive from a
 per-decision false-transition budget of 1e-6, and
-`configure_lock_raw()` sets others.
+`configure_lock_raw()` sets others. With `ted="dttl_inphase"` a block is 66
+symbols that change sign, about 133 symbols of random data, against a higher
+threshold, and the lock holds its answer while no symbol changes sign.
 
 `ted` picks the timing detector. `"gardner"`, the default, works on any
 constellation. `"dttl"` reads symbol decisions, for BPSK and QPSK.

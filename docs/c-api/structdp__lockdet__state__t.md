@@ -38,9 +38,12 @@ _Lock-detector state (embeddable by value; pointer-free POD)._
 | ---: | :--- |
 |  uint32\_t | [**cnt**](#variable-cnt)  <br> |
 |  double | [**down\_thresh**](#variable-down_thresh)  <br> |
+|  double | [**interval**](#variable-interval)  <br> |
 |  int | [**locked**](#variable-locked)  <br> |
 |  uint32\_t | [**n\_down**](#variable-n_down)  <br> |
 |  uint32\_t | [**n\_up**](#variable-n_up)  <br> |
+|  double | [**p\_false**](#variable-p_false)  <br> |
+|  double | [**p\_miss**](#variable-p_miss)  <br> |
 |  double | [**up\_thresh**](#variable-up_thresh)  <br> |
 
 
@@ -127,6 +130,24 @@ drop side: miss when metric &lt; down\_thresh.
 
 
 
+### variable interval 
+
+```C++
+double dp_lockdet_state_t::interval;
+```
+
+
+
+samples between checks; 0 = not stated. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable locked 
 
 ```C++
@@ -172,6 +193,42 @@ uint32_t dp_lockdet_state_t::n_up;
 
 
 consecutive hits required to declare (&gt;= 1). 
+
+
+        
+
+<hr>
+
+
+
+### variable p\_false 
+
+```C++
+double dp_lockdet_state_t::p_false;
+```
+
+
+
+chance a check passes, on noise. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable p\_miss 
+
+```C++
+double dp_lockdet_state_t::p_miss;
+```
+
+
+
+chance a check misses, signal present. 
+ 
 
 
         

@@ -476,7 +476,7 @@ static PyGetSetDef LockDet_getset[] = {
   { "locked", (getter)LockDet_getprop_locked, NULL,
     "Current decision (True = locked).\n", NULL },
   { "interval", (getter)LockDet_getprop_interval, NULL,
-    "Seconds between checks, as stated by set_rates(); 0 when not stated.\n",
+    "Samples between checks, as stated by set_rates(); 0 when not stated.\n",
     NULL },
   { "p_miss", (getter)LockDet_getprop_p_miss, NULL,
     "Chance that one check misses with the signal present; 0 when not "
@@ -628,18 +628,26 @@ static PyMethodDef LockDetObj_methods[] = {
     "can then be sized for a chance over a span of time. The decision itself\n"
     "does not read these.\n"
     "\n"
+    "The interval is in samples into whatever feeds the detector, because an\n"
+    "object that tracks has no sample rate; whoever sizes the counts\n"
+    "supplies it (dp_lock_flag_t::rate). A detector stepped by hand may\n"
+    "count in anything, seconds included.\n"
+    "\n"
     "Each check must be independent of the last: a statistic smoothed over\n"
     "many looks and checked on every one of them repeats itself, and rates\n"
     "stated for it promise more than it delivers.\n"
     "\n"
     "Every call that moves a threshold clears all three (dp_lockdet_init(),\n"
     "dp_lockdet_configure() and the two threshold setters), because they\n"
-    "belong to the thresholds they were measured at.\n"
+    "belong to the thresholds they were measured at. A change that alters\n"
+    "the checks without moving a threshold, such as another block length or\n"
+    "loop bandwidth, makes them stale too: whoever makes it states them\n"
+    "again.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "interval : float\n"
-    "    Seconds between checks; finite and > 0.\n"
+    "    Time between checks, in samples; finite and > 0.\n"
     "p_miss : float\n"
     "    Chance that one check misses with the signal present, strictly\n"
     "    between 0 and 1.\n"
@@ -660,7 +668,7 @@ static PyMethodDef LockDetObj_methods[] = {
     ">>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=2, n_down=3)\n"
     ">>> d.interval                       # not stated yet\n"
     "0.0\n"
-    ">>> d.set_rates(interval=0.01, p_miss=0.01, p_false=1e-3)\n"
+    ">>> d.set_rates(interval=4000, p_miss=0.01, p_false=1e-3)\n"
     ">>> d.p_miss\n"
     "0.01\n"
     ">>> d.configure(3.0, 2.5, 2, 3)      # new thresholds: state them again\n"

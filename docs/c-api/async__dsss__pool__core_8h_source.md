@@ -47,7 +47,7 @@ extern "C"
 #define ASYNC_DSSS_POOL_NO_RECEIVER (-1)
 
 #define ASYNC_DSSS_POOL_STATE_MAGIC   DP_FOURCC ('A', 'D', 'P', 'L')
-#define ASYNC_DSSS_POOL_STATE_VERSION 8u /* v8: the carry is a group of
+#define ASYNC_DSSS_POOL_STATE_VERSION 9u /* v9: LockDet's stated rates (#4046); v8: the carry is a group of
                                               periods, and its receivers'
                                               blobs carry the exclusions'
                                               and picks' samples (ADRX

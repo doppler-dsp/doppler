@@ -325,6 +325,18 @@ dp_gnu_compile_options(validate_lockdet_verify PRIVATE -O3 -funroll-loops)
 add_test(NAME validate_lockdet_verify
          COMMAND validate_lockdet_verify --check)
 
+# lock_combine's predicted drops, declares and times against real detectors
+# whose drops are common enough to count, each beside a wrong prediction.
+add_executable(validate_lock_combine_verify
+               ${CMAKE_CURRENT_SOURCE_DIR}/lock_combine_verify.c)
+target_include_directories(validate_lock_combine_verify
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_lock_combine_verify PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_lock_combine_verify PRIVATE -O3)
+add_test(NAME validate_lock_combine_verify
+         COMMAND validate_lock_combine_verify --check)
+
 add_executable(validate_mpsk_diff_penalty
                ${CMAKE_CURRENT_SOURCE_DIR}/mpsk_diff_penalty.c)
 target_include_directories(validate_mpsk_diff_penalty

@@ -1281,8 +1281,16 @@ dp_lo_steps_ctrl function
 dp_lo_steps_ctrl_max_out function
 dp_lo_steps_max_out function
 dp_lock_combine function
+dp_lock_combine_create function
+dp_lock_combine_destroy function
+dp_lock_combine_get_down function
+dp_lock_combine_get_locked function
 dp_lock_combine_report function
 dp_lock_combine_size function
+dp_lock_combine_watch function
+dp_lock_combine_watch_rates function
+dp_lock_combine_watch_report function
+dp_lock_combine_watch_size function
 dp_lockdet_configure function
 dp_lockdet_create function
 dp_lockdet_destroy function

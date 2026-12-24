@@ -49,6 +49,7 @@
 * `#include "doppler/delay/delay_core.h"`
 * `#include "doppler/lockdet/lockdet_core.h"`
 * `#include "doppler/syncword/syncword_core.h"`
+* `#include "doppler/lock_combine/lock_combine_core.h"`
 * `#include "doppler/dft_matrix/dft_matrix_core.h"`
 * `#include "doppler/despreader/despreader_core.h"`
 * `#include "doppler/burst_despreader/burst_despreader_core.h"`

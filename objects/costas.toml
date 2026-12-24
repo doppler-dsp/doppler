@@ -154,3 +154,11 @@ writable = true
 error = "ValueError"
 doc = "The carrier's rate the third-order filter holds, in cycles per sample per sample (R / fs**2 for R Hz/s at sample rate fs); 0 at order 2. Writable at order 3 only: it seeds the rate, as norm_freq seeds the frequency."
 error_message = "Costas: norm_rate is held only at order 3 (set_order(3, bn) first)"
+
+[[costas.properties]]
+name = "_capsule"
+type = "capsule"
+capsule = "doppler.detection.lockdet"
+expr = "&self->handle->lock"
+capsule_type = "dp_lockdet_state_t *"
+doc = "This object's lock detector, lent to LockCombine.watch(). The watch keeps it alive."

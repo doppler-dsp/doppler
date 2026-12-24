@@ -7,9 +7,11 @@
  * chooses every flag's verify counts, so that the answer holds on a good
  * signal and no flag declares on noise, over a stated span of time.
  *
- * There is no object here. Sizing writes the counts into the caller's own
- * detectors, and the answer is a function of them, so nothing is owned,
- * nothing is destroyed and nothing needs saving.
+ * Those two take the caller's own array of flags. Sizing writes the counts
+ * into the caller's detectors, and the answer is a function of them, so
+ * nothing is owned, nothing is destroyed and nothing needs saving.
+ * dp_lock_combine_state_t is that array kept for a caller who has nowhere to
+ * keep it: it is what Python's LockCombine holds.
  *
  * Why the sizing is what it is: docs/design/lock-combine.md.
  *
@@ -46,8 +48,10 @@
 #define DP_LOCK_COMBINE_CORE_H
 
 #include "doppler/lockdet/lockdet_core.h"
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "doppler/detection/detection_core.h" /* jm:depends_on detection */
 
 #ifdef __cplusplus
 extern "C"
@@ -123,6 +127,9 @@ extern "C"
    * writes `n_up` and `n_down` and keeps thresholds, rates and the current
    * decision.
    *
+   * The counts are dp_det_verify_count()'s, one flag's chance in a span is
+   * dp_det_pfa_cell()'s, and the times are dp_det_verify_delay()'s.
+   *
    * Nothing is written unless every flag can be sized. A flag is refused,
    * and `bad` names it, when its detector is NULL, its `rate` is not a
    * positive number, it has not stated its rates, or its checks are wrong so
@@ -152,7 +159,9 @@ extern "C"
   /**
    * @brief Is everything locked, now.
    *
-   * It needs no sizing first, only the detectors' current decisions.
+   * It needs no sizing first, only the detectors' current decisions. Every
+   * flag must have a detector: unlike the sizing, this does not check, because
+   * it is read once a symbol.
    *
    * @param flags  The flags; at most DP_LOCK_COMBINE_MAX of them.
    * @param n      How many.
@@ -161,6 +170,213 @@ extern "C"
    *         More than DP_LOCK_COMBINE_MAX flags read 0 with every bit set.
    */
   int dp_lock_combine (const dp_lock_flag_t *flags, size_t n, uint64_t *down);
+
+/** @brief The most flags one dp_lock_combine_state_t watches. */
+#define DP_LOCK_COMBINE_WATCH_MAX 8u
+
+  /**
+   * @brief The flags one answer is made of.
+   *
+   * It borrows the detectors: each must outlive it, or be replaced by another
+   * dp_lock_combine_watch(). It has no running state, so there is nothing to
+   * serialize.
+   */
+  typedef struct
+  {
+    dp_lock_flag_t flags[DP_LOCK_COMBINE_WATCH_MAX]; /**< Rate 0: not sized. */
+    size_t         n;        /**< How many are watched.                      */
+    double         span;     /**< Seconds the last sizing was for.           */
+    char           why[160]; /**< The last refusal, in words.                */
+  } dp_lock_combine_state_t;
+
+  /**
+   * @brief One lock answer from several lock flags.
+   *
+   * Watch the objects whose locks matter, then read `locked`. That needs no
+   * numbers. size() is for a promise about the answer: how often it may drop
+   * on a good signal, and how often a flag may declare on noise.
+   *
+   * @return A combiner that watches nothing and reads not locked, or NULL
+   *         when out of memory. Free it with dp_lock_combine_destroy().
+   *
+   * @code
+   * >>> from doppler.detection import LockCombine, LockDet
+   * >>> code, timing = LockDet(3.0, 3.0), LockDet(0.3, 0.3)
+   * >>> lock = LockCombine()
+   * >>> lock.watch(code, timing)
+   * >>> code.step(5.0), lock.locked, lock.down
+   * (1, False, 2)
+   * >>> timing.step(0.9), lock.locked, lock.down
+   * (1, True, 0)
+   *
+   * @endcode
+   */
+  dp_lock_combine_state_t *dp_lock_combine_create (void);
+
+  /**
+   * @brief Free a combiner; the detectors are the caller's and stay.
+   * @param state May be NULL.
+   */
+  void dp_lock_combine_destroy (dp_lock_combine_state_t *state);
+
+  /**
+   * @brief Choose the flags the answer is made of, replacing any before.
+   *
+   * Give a LockDet, or an object with one lock of its own: a Dll, a Costas, a
+   * CarrierNda, a SymbolSync or a RateSync. A Despreader has two, given as
+   * `code_lock` and `carrier_lock`. The objects are watched, not copied: the
+   * answer follows them.
+   *
+   * On a refusal the flags watched before are kept.
+   *
+   * @param state Must be non-NULL.
+   * @param a     The first flag: flag 0, bit 0 of `down`.
+   * @param b     Flag 1.
+   * @param c     Flag 2.
+   * @param d     Flag 3.
+   * @param e     Flag 4.
+   * @param f     Flag 5.
+   * @param g     Flag 6.
+   * @param h     Flag 7.
+   * @param why   Receives the refusal in words, valid until the next call on
+   *              `state`; may be NULL.
+   * @return DP_OK, or DP_ERR_INVALID when a flag is given twice or one is
+   *         left out before another.
+   *
+   * @code
+   * >>> from doppler.detection import LockCombine, LockDet
+   * >>> flag = LockDet(3.0, 3.0)
+   * >>> LockCombine().watch(flag, flag)
+   * Traceback (most recent call last):
+   *     ...
+   * ValueError: flag 1 is flag 0 again; give each flag once
+   *
+   * @endcode
+   */
+  int dp_lock_combine_watch (dp_lock_combine_state_t *state,
+                             dp_lockdet_state_t *a, dp_lockdet_state_t *b,
+                             dp_lockdet_state_t *c, dp_lockdet_state_t *d,
+                             dp_lockdet_state_t *e, dp_lockdet_state_t *f,
+                             dp_lockdet_state_t *g, dp_lockdet_state_t *h,
+                             const char **why);
+
+  /**
+   * @brief State how often one watched flag checks, and how often a check is
+   *        wrong.
+   *
+   * For a flag inside another object, whose detector has no set_rates() to
+   * call. A SymbolSync has stated its own. The numbers are cleared when the
+   * object's lock rule changes, and are then stated again.
+   *
+   * Every check must be independent of the last one, so a lock that looks at
+   * a smoothed value on every symbol has no honest numbers to give.
+   *
+   * @param state    Must be non-NULL.
+   * @param flag     Which flag, from 0, in the order watch() took them.
+   * @param interval Samples between checks; > 0.
+   * @param p_miss   Chance that one check misses on a good signal; in (0, 1).
+   * @param p_false  Chance that one check passes on noise; in (0, 1).
+   * @param why      As dp_lock_combine_watch().
+   * @return DP_OK, or DP_ERR_INVALID with nothing changed.
+   *
+   * @code
+   * >>> from doppler.detection import LockCombine, LockDet
+   * >>> lock = LockCombine()
+   * >>> lock.watch(LockDet(3.0, 3.0))
+   * >>> lock.set_rates(0, interval=4000, p_miss=0.01, p_false=1e-3)
+   * >>> lock.size([1e6])
+   * >>> lock.report().drop_chance < 1e-3
+   * True
+   *
+   * @endcode
+   */
+  int dp_lock_combine_watch_rates (dp_lock_combine_state_t *state, size_t flag,
+                                   double interval, double p_miss,
+                                   double p_false, const char **why);
+
+  /**
+   * @brief Choose every watched flag's verify counts, so the answer keeps a
+   *        promise.
+   *
+   * On a good signal the answer drops with chance at most `drop` in `span`
+   * seconds. On noise each flag declares with chance at most `declare` in the
+   * same time. report() says what the counts chosen give.
+   *
+   * A flag is refused when it has not stated its rates: a guessed rate would
+   * size a count that means nothing. State them with set_rates().
+   *
+   * @param state   Must be non-NULL.
+   * @param rates   Samples a second into each flag's object, one a flag; a
+   *                single one is for all of them.
+   * @param n_rates How many.
+   * @param span    Seconds the two chances are over.
+   * @param drop    Chance the answer drops, on a good signal; in (0, 1).
+   * @param declare Chance any one flag declares, on noise; in (0, 1).
+   * @param why     As dp_lock_combine_watch().
+   * @return DP_OK, or DP_ERR_INVALID with no count changed.
+   *
+   * @code
+   * >>> from doppler.detection import LockCombine, LockDet
+   * >>> lock = LockCombine()
+   * >>> lock.watch(LockDet(3.0, 3.0))
+   * >>> lock.size([1e6])  # doctest: +ELLIPSIS
+   * Traceback (most recent call last):
+   *     ...
+   * ValueError: flag 0 has not stated how often its checks are wrong; ...
+   *
+   * @endcode
+   */
+  int dp_lock_combine_watch_size (dp_lock_combine_state_t *state,
+                                  const double *rates, size_t n_rates,
+                                  double span, double drop, double declare,
+                                  const char **why);
+
+  /**
+   * @brief What the watched flags' counts give, over the span last sized for.
+   *
+   * The drop figures count only time on a good signal, and the declare
+   * figures only time on noise. The declare figures are bounds, however the
+   * flags are related: the chance is at most `declare_chance` and the average
+   * gap at least `declare_gap`.
+   *
+   * The two times assume level thresholds (`up_thresh` equal to
+   * `down_thresh`). With a gap between them the real times are longer.
+   *
+   * @param state Must be non-NULL.
+   * @return The report. Every figure is NaN before a size(), and after a flag
+   *         has lost its stated rates.
+   *
+   * @code
+   * >>> from doppler.detection import LockCombine, LockDet
+   * >>> code, timing = LockDet(3.0, 3.0), LockDet(0.3, 0.3)
+   * >>> code.set_rates(4000, 0.01, 1e-3)
+   * >>> timing.set_rates(30000, 0.01, 1e-3)
+   * >>> lock = LockCombine()
+   * >>> lock.watch(code, timing)
+   * >>> lock.size([1e6])
+   * >>> r = lock.report()
+   * >>> r.drop_chance < 1e-3, r.loss_time < 0.03
+   * (True, True)
+   *
+   * @endcode
+   */
+  dp_lock_report_t
+  dp_lock_combine_watch_report (const dp_lock_combine_state_t *state);
+
+  /**
+   * @brief Is every watched flag locked, now. False while none is watched.
+   * @param state Must be non-NULL.
+   * @return True when at least one flag is watched and all are locked.
+   */
+  bool dp_lock_combine_get_locked (const dp_lock_combine_state_t *state);
+
+  /**
+   * @brief Which watched flags are down: bit i for flag i, in the order
+   *        watch() took them. 0 when none is.
+   * @param state Must be non-NULL.
+   * @return The bits.
+   */
+  uint64_t dp_lock_combine_get_down (const dp_lock_combine_state_t *state);
 
 #ifdef __cplusplus
 }

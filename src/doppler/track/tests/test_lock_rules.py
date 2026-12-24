@@ -54,6 +54,10 @@ DERIVED = {
         "source": f"{SRC}/symsync/symsync_core.c",
         "header": f"{INC}/symsync/symsync_core.h",
     },
+    "lock_combine": {
+        "source": f"{SRC}/lock_combine/lock_combine_core.c",
+        "header": f"{INC}/lock_combine/lock_combine_core.h",
+    },
     "async_dsss_receiver": {
         "source": f"{SRC}/async_dsss_receiver/async_dsss_receiver_core.c",
         "header": f"{INC}/async_dsss_receiver/async_dsss_receiver_core.h",

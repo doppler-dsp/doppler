@@ -4,35 +4,33 @@ description: "One lock answer from several lock flags: how the verify counts are
 
 # One lock answer from several flags
 
-**Status: designed, not built
-([#4046](https://github.com/doppler-dsp/doppler/issues/4046)).**
-
 A receiver has several lock flags. A caller wants one answer: everything is
 locked. `lock_combine` gives it, and sizes every flag's verify counts so that
 the answer holds on a good signal.
 
-**The shortest call is the flags.**
+**The shortest call is the flags, and it needs no numbers.**
 
 ```text
-dp_lock_flag_t flags[] = { { &code->lock, fs }, { &timing->lock, fs } };
-
-dp_lock_combine_size (flags, 2, NULL);        /* once, after create     */
-if (dp_lock_combine (flags, 2, &down)) ...    /* any time; down: which  */
+lock = LockCombine()
+lock.watch(code, carrier, timing)
+if lock.locked: ...                 # any time; lock.down says which are not
 ```
 
-- **What it promises by default**, over 600 seconds:
+**A second call, `size()`, is for whoever wants a promise.** In C the same two
+steps are `dp_lock_combine()` and `dp_lock_combine_size()`, on an array of
+flags.
+
+- **What `size()` promises by default**, over 600 seconds:
     - on a good signal, at most a 1 in 1,000 chance that the answer drops;
     - on noise, at most a 1 in 100 chance that any one flag declares.
 - **What comes back** is in the caller's terms: each of those chances with the
     average time between such events, the time to report a loss and the time to
     declare lock.
-- **What the caller gives** is one number a flag: the sample rate of what
-    they feed the object.
-- **What a flag must bring** is its own numbers: how often it checks, and how
+- **What the caller gives `size()`** is one number a flag: the sample rate of
+    what they feed the object.
+- **What a flag must bring to be sized** is its own numbers: how often it checks, and how
     often a check is wrong. [§2](#2-what-is-known-about-a-flag) says which
     objects state theirs today, and what is missing for the others.
-- **C only for now.** The planned Python call is in
-    [§8](#8-not-known-yet).
 
 ______________________________________________________________________
 
@@ -58,7 +56,8 @@ so it gains three numbers, set by whoever sized it:
 | `p_miss`   | chance that one check misses, with the signal present |
 | `p_false`  | chance that one check passes, on noise                |
 
-A flag with none of them is refused, and the refusal names the flag. A
+A flag with none of them cannot be sized, and the refusal names the flag and
+the next step. It can still be watched. A
 guessed rate would size a count that means nothing.
 
 **Samples, not seconds, because that is what an object knows.** A tracking
@@ -82,8 +81,8 @@ anything, seconds included, with the matching `rate` (1 for seconds).
 - **For `Dll` and `CarrierNda` after `set_block_lock()`** the caller states them in one
     call, with the miss chance from the function named in the table at the C/N0
     they design for.
-- **The smoothed ones cannot be combined** until they decide on separate
-    blocks. They are refused, not guessed.
+- **The smoothed ones can be watched but not sized** until they decide on
+    separate blocks. They are refused, not guessed.
 - **`AsyncDsssReceiver` states every one of its flags**, because it knows its
     rate and its design C/N0 ([§6](#6-the-first-user-asyncdsssreceiver)).
 
@@ -232,16 +231,27 @@ budget at 4 dB Es/N0
     MPSK loops, `MpskReceiver` in both forms, `Despreader`, `DsssReceiver`,
     `AsyncDsssReceiver` and its pool.
 
-## 8. Not known yet
+## 8. The Python face
 
-- **The Python face.** Planned as `lock.add(flag, rate)`, then `lock.locked`
-    and `lock.down`. The binding must keep every added flag alive, and `jm`
-    keeps only the last one passed, so it waits for
-    [just-makeit#3116](https://github.com/just-buildit/just-makeit/issues/3116).
-- **A flag inside another object.** Python reaches a `LockDet`, not the
-    detector inside a `Dll` or a `SymbolSync`. C takes its address.
-- **How soon `AsyncDsssReceiver` reports a real loss** at these counts. The
-    owner accepts about 40 ms; the receiver's change measures it.
+- **`watch()` takes the objects, up to eight**, and a second call replaces
+    them all. Eight are named arguments because the binding keeps one reference
+    an argument. A call that adds one flag at a time would need it to keep a
+    growing list
+    ([just-makeit#3116](https://github.com/just-buildit/just-makeit/issues/3116)).
+- **Each watched object stays alive while it is watched.**
+- **An object lends its detector.** `Dll`, `Costas`, `CarrierNda`,
+    `SymbolSync` and `RateSync` have one lock, so the object itself is given.
+    `Despreader` has two and lends each by name. `DsssReceiver` and
+    `AsyncDsssReceiver` do not lend: they replace their loops while running, and
+    a lent pointer would outlive its loop.
+- **`size()` refuses and `report()` reports**, in two calls, because the
+    binding can raise a sentence or return a record, not both. Before a
+    `size()` every figure of the report is NaN.
+- **`set_rates()` takes a flag's number**, because a detector inside another
+    object has no Python name to call it on.
+
+**Not known yet:** how soon `AsyncDsssReceiver` reports a real loss at these
+counts. The owner accepts about 40 ms; the receiver's change measures it.
 
 ## 9. How it is proven
 
@@ -257,3 +267,5 @@ years of signal. So:
     floor.
 - **The receiver's own rates** are measured by its validator, where drops are
     common, and stated with their intervals.
+- **What was counted** is in the validation report,
+    `src/doppler/detection/tests/validation/lock_combine/results.md`.

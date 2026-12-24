@@ -20,7 +20,7 @@ Examples
 # It stays free of any one standard: the object takes the marker, and CCSDS
 # reaches it through `doppler.wfm.ccsds_asm_bits()` -- wfm already links
 # ccsds_tm (frame's `depends_on`), and detection must not.
-objects = ["lockdet", "syncword"]
+objects = ["lockdet", "syncword", "lock_combine"]
 
 [[module.detection.functions]]
 name = "marcum_q"

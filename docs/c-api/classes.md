@@ -115,6 +115,7 @@
 * [**dp\_iq16\_t**](structdp__iq16__t.md)
 * [**dp\_lo\_state\_t**](structdp__lo__state__t.md)
 * [**dp\_lock\_budget\_t**](structdp__lock__budget__t.md)
+* [**dp\_lock\_combine\_state\_t**](structdp__lock__combine__state__t.md)
 * [**dp\_lock\_flag\_t**](structdp__lock__flag__t.md)
 * [**dp\_lock\_report\_t**](structdp__lock__report__t.md)
 * [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md)

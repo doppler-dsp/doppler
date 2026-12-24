@@ -13,8 +13,10 @@
 #define DP_LOCK_COMBINE_CORE_H
 
 #include "doppler/lockdet/lockdet_core.h"
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "doppler/detection/detection_core.h" /* jm:depends_on detection */
 
 #ifdef __cplusplus
 extern "C"
@@ -59,6 +61,43 @@ extern "C"
                                            size_t n, double span);
 
   int dp_lock_combine (const dp_lock_flag_t *flags, size_t n, uint64_t *down);
+
+#define DP_LOCK_COMBINE_WATCH_MAX 8u
+
+  typedef struct
+  {
+    dp_lock_flag_t flags[DP_LOCK_COMBINE_WATCH_MAX]; 
+    size_t         n;        
+    double         span;     
+    char           why[160]; 
+  } dp_lock_combine_state_t;
+
+  dp_lock_combine_state_t *dp_lock_combine_create (void);
+
+  void dp_lock_combine_destroy (dp_lock_combine_state_t *state);
+
+  int dp_lock_combine_watch (dp_lock_combine_state_t *state,
+                             dp_lockdet_state_t *a, dp_lockdet_state_t *b,
+                             dp_lockdet_state_t *c, dp_lockdet_state_t *d,
+                             dp_lockdet_state_t *e, dp_lockdet_state_t *f,
+                             dp_lockdet_state_t *g, dp_lockdet_state_t *h,
+                             const char **why);
+
+  int dp_lock_combine_watch_rates (dp_lock_combine_state_t *state, size_t flag,
+                                   double interval, double p_miss,
+                                   double p_false, const char **why);
+
+  int dp_lock_combine_watch_size (dp_lock_combine_state_t *state,
+                                  const double *rates, size_t n_rates,
+                                  double span, double drop, double declare,
+                                  const char **why);
+
+  dp_lock_report_t
+  dp_lock_combine_watch_report (const dp_lock_combine_state_t *state);
+
+  bool dp_lock_combine_get_locked (const dp_lock_combine_state_t *state);
+
+  uint64_t dp_lock_combine_get_down (const dp_lock_combine_state_t *state);
 
 #ifdef __cplusplus
 }

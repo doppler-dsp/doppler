@@ -71,7 +71,11 @@
  * carrier, each seed a false detection the search made itself. Asserted: the
  * streams held false seeds at all, each is refused or handed over by the
  * fine estimate, and hand-overs are not shown to exceed the check's design
- * rate. It is the report's committed run.
+ * rate. The tests the search made, its own count of decided dwells, are
+ * printed, and at each carrier its false detections a test are not shown to
+ * exceed the receiver's pfa (doppler#4042). The control: the same test
+ * rejects 1.8 times pfa, what a threshold priced over too few cells gave
+ * (doppler#2218), on as many tests. It is the report's committed run.
  *
  * `--hits` asks whether the fine estimate is right (doppler#4006). A cell is
  * a carrier, an Es/N0 of 4 to 0 dB at the antenna (the receiver stays
@@ -241,10 +245,11 @@ search_noise (const uint8_t *code, unsigned streams, double secs, int emit)
   float complex      *x      = dp_xmalloc (RF_PUSH * sizeof *x);
   float complex      *out    = dp_xmalloc (ocap * sizeof *out);
   size_t              seeds = 0, refused = 0;
+  size_t              tests[2] = { 0, 0 }, hits[2] = { 0, 0 };
   double              pfa = 0.0;
   if (emit)
     printf ("# search_noise\n"
-            "fc_ghz,stream,secs,seeds,refused,fine,open\n");
+            "fc_ghz,stream,secs,tests,seeds,refused,fine,open\n");
   for (int f = 0; f < 2; f++)
     for (unsigned s = 0; s < streams; s++)
       {
@@ -255,12 +260,20 @@ search_noise (const uint8_t *code, unsigned streams, double secs, int emit)
         DP_REQUIRE (rx != NULL);
         pfa      = rx->pfa;
         size_t n = 0, no = 0, fine = 0;
+        size_t made = 0;
         for (size_t k = 0; k < pushes; k++)
           {
-            const int was = rx->state;
+            const int      was = rx->state;
+            const uint64_t d0  = rx->acq->search->dwells;
             DP_REQUIRE (dp_air_next (&air, x, RF_PUSH));
             (void)dp_async_dsss_receiver_steps (rx, x, RF_PUSH, out, ocap);
-            const int now = rx->state;
+            const int      now = rx->state;
+            const uint64_t d1  = rx->acq->search->dwells;
+            /* A push is shorter than a dwell, so it decides one at most. The
+               count restarts with the search, so a detection, the end of
+               its own dwell, is counted by the state it leaves. */
+            made += (d1 != d0 && d1 != 0)
+                    || (was == ASYNC_DSSS_RX_SEARCHING && now != was);
             n += was == ASYNC_DSSS_RX_SEARCHING && now != was;
             no += was == ASYNC_DSSS_RX_REFINING
                   && now == ASYNC_DSSS_RX_SEARCHING;
@@ -276,9 +289,11 @@ search_noise (const uint8_t *code, unsigned streams, double secs, int emit)
                       "every false seed is refused or handed over by the "
                       "fine estimate");
         if (emit)
-          printf ("%.1f,%u,%.0f,%zu,%zu,%zu,%zu\n", fcs[f] / 1e9, s, secs, n,
-                  no, fine, open);
+          printf ("%.1f,%u,%.0f,%zu,%zu,%zu,%zu,%zu\n", fcs[f] / 1e9, s, secs,
+                  made, n, no, fine, open);
         seeds += n - open;
+        tests[f] += made;
+        hits[f] += n;
         refused += no;
         dp_async_dsss_receiver_destroy (rx);
         dp_air_free (&air);
@@ -291,6 +306,18 @@ search_noise (const uint8_t *code, unsigned streams, double secs, int emit)
   if (seeds > 0)
     rate_row ("a false seed is handed over", seeds - refused, seeds, pfa,
               emit);
+  for (int f = 0; f < 2; f++)
+    {
+      DP_CHECK_MSG (tests[f] > hits[f], "the search made tests");
+      if (!emit)
+        printf ("  %.1f GHz: ", fcs[f] / 1e9);
+      rate_row ("the search declares on noise", hits[f], tests[f], pfa, emit);
+      /* Only a run long enough to show it: a short one asserts less. */
+      double lo, hi;
+      dp_wilson (1.8 * pfa * (double)tests[f], (double)tests[f], &lo, &hi);
+      if (secs * streams >= 5400.0)
+        DP_CHECK_MSG (lo > pfa, "the control: 1.8 times pfa is rejected");
+    }
   free (x);
   free (out);
   return 0;
@@ -332,6 +359,7 @@ typedef struct
   int turns;        /* 1: the signal's sign turns at that edge, and the edge is
                        in the middle half of that period: what cancels its
                        sum (doppler#4044) */
+  int    in_window; /* 1: the seed's sample is in the code-only window */
   double edge_code; /* that edge's own place in the code period, [0, 1) */
 } rf_hit_t;
 
@@ -452,6 +480,7 @@ one_handover (const uint8_t *code, double fc, double cn0, double rate,
       hit->edge_at   = edge_at;
       hit->edge_code = edge_code;
       hit->turns     = turns;
+      hit->in_window = dp_air_frame_class (&air, 0, ts.symbol);
       hit->reach = ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (rx->bn_carrier, chip, SF);
     }
   dp_air_free (&air);
@@ -555,6 +584,7 @@ hits_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
   size_t   right = 0, wrong = 0, refused = 0, passed = 0;
   size_t   mid = 0, bins[RF_PHASES] = { 0 };
   size_t   ebins[RF_PHASES] = { 0 };
+  size_t   window           = 0; /* seeds inside the code-only window */
   double   worst            = 0.0;
   uint32_t st
       = trial_rng (71u + (uint32_t)(fc / 1e8) + 1000u * (uint32_t)range);
@@ -576,6 +606,7 @@ hits_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
                   == 0);
       passed += b.passed;
       mid += (size_t)b.turns;
+      window += (size_t)b.in_window;
       bins[(size_t)(b.sym_at * RF_PHASES) % RF_PHASES]++;
       ebins[(size_t)(b.edge_code * RF_PHASES) % RF_PHASES]++;
       if (fabs (b.seed_err) > worst)
@@ -618,16 +649,17 @@ hits_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
           dp_wilson ((double)k[i], (double)n, &lo, &hi);
           printf (",%zu,%.5f,%.5f", k[i], lo, hi);
         }
-      printf (",%.0f,%zu,%zu,%zu,%zu\n", worst, passed, phases, edges, mid);
+      printf (",%.0f,%zu,%zu,%zu,%zu,%zu\n", worst, passed, phases, edges, mid,
+              window);
     }
   else
     printf ("    %.1f GHz %.0f dB %-8s %-6s: right %zu, wrong %zu, refused "
             "%zu of %zu; worst seed %.0f Hz, false hits passed over %zu; "
             "symbol phases %zu and edge places %zu of %d, sign turned in mid "
-            "first period %zu\n",
+            "first period %zu, seeds in the code-only window %zu\n",
             fc / 1e9, esn0, rate == 0.0 ? "static" : "+/-R_env",
             RF_RANGE[range], right, wrong, refused, n, worst, passed, phases,
-            edges, RF_PHASES, mid);
+            edges, RF_PHASES, mid, window);
   return 0;
 }
 
@@ -828,7 +860,7 @@ main (int argc, char **argv)
           for (size_t i = 0; i < sizeof c / sizeof *c; i++)
             printf (",%s,%s_lo,%s_hi", c[i], c[i], c[i]);
           printf (",worst_seed_err_hz,passed_over,symbol_phases,edge_places,"
-                  "turn_mid\n");
+                  "turn_mid,in_window\n");
         }
       size_t cells = 0;
       for (int f = 0; f < 2; f++)

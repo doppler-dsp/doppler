@@ -117,6 +117,9 @@ class Data:
 
     mode_rows: list[list[str]] = field(default_factory=list)
     mode_order: bool = False
+    ref_worst: float = 0.0
+    ref_rows: list[list[str]] = field(default_factory=list)
+    cut_same: bool = False
     continuous_always_tiles: bool = False
     burst_uses_coherent: bool = False
     span_rows: list[list[str]] = field(default_factory=list)
@@ -934,6 +937,77 @@ def _sec_cn0(d: Data) -> None:
     R.md()
 
 
+#: A narrow search's reference bound, `correlator_core.h`: 65 roundings.
+REF_BOUND = 65.0 * 2.0**-24
+
+
+def section_narrow(d: Data) -> None:
+    """A deep search of one tile: its reference, and how its stream is cut."""
+    R.md("### 2.34 A narrow search: its reference, and one answer however fed")
+    R.md()
+    R.md(
+        "A coherent search of one tile decides its surface a strip of "
+        "delays at a time and transforms each epoch as it arrives "
+        "([design](../../../../../../docs/design/acq-surface.md"
+        "#182-cadence-state-and-the-carrier)). `noise_est` is compared with "
+        "the mean "
+        "magnitude of `surface_complex()`, taken here in double, and the "
+        "same stream is given whole, an epoch a push and 1,000 samples a "
+        "push, on one thread and on three."
+    )
+    R.md()
+    chips = np.random.default_rng(SEED + 34).integers(0, 2, 512)
+    same = True
+    # Each depth at a design C/N0 it meets in one look.
+    for depth, cn0 in ((40, 50.0), (200, 40.0)):
+        amp = 1.5 * np.sqrt(10.0 ** (cn0 / 10.0) / 6.0e6)
+        worst = 0.0
+        epoch = np.repeat(np.where(chips & 1, -1.0, 1.0), 2)
+        # The first engine takes the block whole and is the reference.
+        runs: list[tuple[bytes, float]] = []
+        d_bins = 0
+        for threads in (1, 3):
+            for step in (0, epoch.size, 1000):
+                a = Correlator(
+                    _nrz(chips.astype(np.uint8)),
+                    framing="continuous",
+                    sample_rate=6.0e6,
+                    chip_rate=3.0e6,
+                    cn0_dbhz=cn0,
+                    code_only_epochs=depth,
+                )
+                a.set_threads(threads)
+                d_bins = int(a.surface_rows)
+                n = int(a.doppler_bins) * epoch.size
+                x = amp * np.tile(np.roll(epoch, 300), n // epoch.size)
+                x = (x + _noise(n, 340 + depth, 1.0)).astype(np.complex64)
+                hits = [
+                    a.push(x[k : k + (step or n)])
+                    for k in range(0, n, step or n)
+                ]
+                h = np.concatenate(hits)
+                z = np.empty(a.surface_rows * a.lag_bins, dtype=np.complex64)
+                got = a.surface_complex(z)
+                same = same and len(h) > 0 and got == z.size
+                same = same and int(a.n_noncoh) == 1
+                mean = float(np.mean(np.abs(z.astype(np.complex128))))
+                noise = float(h[0]["noise_est"]) if len(h) else 0.0
+                worst = max(worst, abs(noise / mean - 1.0))
+                runs.append((h.tobytes(), noise))
+        same = same and all(r == runs[0] for r in runs)
+        d.ref_worst = max(d.ref_worst, worst)
+        d.ref_rows.append([str(d_bins), "1024", f"{worst:.1e}"])
+    d.cut_same = same
+    R.table(
+        ["surface rows", "delays", "reference against the mean"], d.ref_rows
+    )
+    R.md(
+        f"The bound is {REF_BOUND:.1e}, relative. All six runs of each row "
+        f"{'give' if same else 'DO NOT give'} the same hits, every field."
+    )
+    R.md()
+
+
 def _sec_noisemode(d: Data) -> None:
     R.md("### 2.26 The CFAR reference is a choice, worth ~15 dB")
     R.md()
@@ -1474,6 +1548,17 @@ def limits(d: Data) -> None:
     told = by.get("ramp (rate given)")
     blind = by.get("ramp (rate not given)")
     still = by.get("no ramp (control)")
+    R.limit(
+        0.0 <= d.ref_worst <= REF_BOUND and len(d.ref_rows) == 2,
+        "a narrow search's reference is the mean of its surface within "
+        "65 roundings, 3.9e-6 relative, at two depths (§2.34)",
+    )
+    R.limit(
+        d.cut_same,
+        "...and its hits are identical, every field, given the block whole, "
+        "an epoch a push or 1,000 samples a push, on one thread and on "
+        "three (§2.34)",
+    )
     R.limit(
         bool(told and blind and still)
         and _pd_verdict(still)[0]

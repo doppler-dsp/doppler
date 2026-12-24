@@ -277,10 +277,12 @@ detection per coherent **frame** (or, on the non-coherent path, per `n_noncoh`
 accumulated frames) whose statistic clears the gate. `push` returns the hits
 as a NumPy structured array, one record per hit, read by field name.
 
-Pushes do not all cost the same. On one thread each repetition is transformed
-at the push that completes it, and the push that ends a dwell also runs the
-Doppler transform and the decision over the whole dwell. With more threads the
-whole dwell runs at its end, across them. The hits are the same either way:
+Pushes do not all cost the same. Each repetition is transformed at the push
+that completes it, and the push that ends a dwell also runs the Doppler
+transform and the decision over the whole dwell. More threads
+(`set_threads`) shorten that push, and any push that brings much of a dwell
+at once; a short push runs on the calling thread. The hits are the same
+however the stream is cut and at any thread count:
 
 ```python
 hits = acq.push(chunk)

@@ -59,14 +59,17 @@ _The search flavors' policy: everything the two search constructors add on top o
 |  float | [**eta\_nc**](#variable-eta_nc)  <br> |
 |  size\_t | [**frame\_n**](#variable-frame_n)  <br> |
 |  double | [**fs**](#variable-fs)  <br> |
+|  int | [**in\_strips**](#variable-in_strips)  <br> |
 |  size\_t | [**interp**](#variable-interp)  <br> |
 |  int | [**keep\_surface**](#variable-keep_surface)  <br> |
 |  size\_t | [**lag\_bins**](#variable-lag_bins)  <br> |
 |  size\_t | [**map\_epochs**](#variable-map_epochs)  <br> |
 |  size\_t | [**map\_f**](#variable-map_f)  <br> |
+|  float \_Complex \* | [**map\_last**](#variable-map_last)  <br> |
 |  int32\_t \* | [**map\_off**](#variable-map_off)  <br> |
 |  size\_t \* | [**map\_rows**](#variable-map_rows)  <br> |
 |  float \_Complex \* | [**map\_spec**](#variable-map_spec)  <br> |
+|  double \* | [**map\_sums**](#variable-map_sums)  <br> |
 |  struct dp\_\_dd\_tile \* | [**map\_tiles**](#variable-map_tiles)  <br> |
 |  float \_Complex \* | [**map\_work**](#variable-map_work)  <br> |
 |  float \_Complex \* | [**map\_wt**](#variable-map_wt)  <br> |
@@ -576,6 +579,24 @@ Sample rate (Hz) = chip\_rate \* code\_bins / sf.
 
 
 
+### variable in\_strips 
+
+```C++
+int dp_correlator_search::in_strips;
+```
+
+
+
+The last block was decided in strips: out\_buf was not written. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable interp 
 
 ```C++
@@ -665,6 +686,24 @@ The ramp's fine grid: 4 when a carrier is set, the engine is tiled and D &gt; 1;
 
 
 
+### variable map\_last 
+
+```C++
+float _Complex* dp_correlator_search::map_last;
+```
+
+
+
+A search in strips: the last decided block's epochs, which map\_work held and trades places with at each decision; [**dp\_correlator\_surface\_complex()**](correlator__core_8h.md#function-dp_correlator_surface_complex) reads them. NULL in every other search. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable map\_off 
 
 ```C++
@@ -710,6 +749,24 @@ float _Complex* dp_correlator_search::map_spec;
 
 
 The block's epoch spectra, coherent\_bins x code\_bins. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable map\_sums 
+
+```C++
+double* dp_correlator_search::map_sums;
+```
+
+
+
+... and its magnitudes' sum over each 256 delays, every Doppler row. 
  
 
 
@@ -887,7 +944,7 @@ float _Complex* dp_correlator_search::out_buf;
 
 
 
-The decided coherent surface (n\_surf): the one delay-Doppler map's output, rows of lag\_bins, scaled 1/code\_bins on every path (docs/design/acq-surface.md §18.1). 
+The decided coherent surface (n\_surf), NULL in a search in strips (map\_last): the one delay-Doppler map's output, rows of lag\_bins, scaled 1/code\_bins on every path (docs/design/acq-surface.md §18.1). 
  
 
 

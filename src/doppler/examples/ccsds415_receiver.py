@@ -19,7 +19,10 @@ What the run shows:
   with the numbers :func:`~doppler.ccsds.ccsds415_point` returns.
 - **The carrier sets the chip rate.** 2.2 GHz is 3.21 Mcps, 2.8 GHz 4.09.
 - **A code that is not 1,023 chips is refused,** with a message saying so.
-- **The pool is the same receiver, N times.**
+- **The pool is the full pool at the same point,** byte for byte. Its
+  receivers differ from the view in one thing: the view settles the half turn
+  of a carrier lock from its own code-only window, and the pool does not
+  (#4041), so a pooled receiver's bits can come out inverted.
 """
 
 from __future__ import annotations
@@ -54,6 +57,8 @@ for fc in BAND:
 
 # --8<-- [start:validate]
 # The view is the full receiver with the point's numbers, byte for byte.
+# A state holds what the numbers build. The Doppler rate goes into sizes that
+# round, so a rate a little off builds the same receiver and is not seen here.
 for fc in BAND:
     p = ccsds415_point(fc)
     point = {
@@ -67,12 +72,13 @@ for fc in BAND:
         "doppler_rate": p.doppler_rate,
     }
     full = AsyncDsssReceiver(CODE, **point)
+    view = Ccsds415Receiver(CODE, carrier_freq_hz=fc)
     # The 415 view resolves the pi ambiguity from its own code-only window,
     # on by default; the full receiver takes the same window to be one state.
+    assert view.get_state() != full.get_state(), fc
     full.configure_reference(window_len=p.code_only_sym)
-    assert Ccsds415Receiver(CODE, carrier_freq_hz=fc).get_state() == (
-        full.get_state()
-    ), fc
+    assert view.get_state() == full.get_state(), fc
+    # The pool is the full pool as built, with no such window.
     assert Ccsds415Pool(
         CODE, n_receivers=2, carrier_freq_hz=fc, threads=1
     ).get_state() == (

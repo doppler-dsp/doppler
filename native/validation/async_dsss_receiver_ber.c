@@ -286,6 +286,7 @@ typedef struct
   long decl_sym;
   int  scored_from_decl, undeclared, inverted;
   int  lock_inverted; /* the same reading aligned from the lock */
+  int  screened;      /* g_screen's reading: see there */
 
   /* Each lock flag inside the scored window, and last the five as one (up
      only while every one is): the times it went from up to down, and the
@@ -578,6 +579,17 @@ burst_turn (const float complex *syms, const size_t *blk_of, size_t n,
   free (wrong);
 }
 
+/* The symbols a marker aligned from the lock can reach: its search span, then
+   its own length. A declaration at least this long after the lock leaves that
+   marker wholly in the sense before the flip. */
+#define PIN_APART ((size_t)DP_BER_LAG_SPAN + DP_BER_SYNC_SYMS)
+
+/* Set: run_burst() stops at the polarity declaration and scores nothing.
+   `screened` then says whether the receiver flipped its outputs there, so
+   that they were inverted until then, at least PIN_APART symbols after the
+   five locks. That is known a tenth of the way into a burst. */
+static int g_screen = 0;
+
 /* One burst at carrier `fc` and `esn0_db`: the 415.1 scene
    (native/tests/dp_air_test.h -- the shipped synth sending the harness's
    own i.i.d. bits in the 275-in-1,000 frame, the front end's converter to
@@ -710,7 +722,12 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
           if (all)
             stop_at = open + score_syms;
         }
+      if (g_screen && decl_sym != SIZE_MAX)
+        break;
     }
+  out->screened = decl_sym != SIZE_MAX && stop_at != SIZE_MAX
+                  && decl_sym >= stop_at - score_syms + PIN_APART
+                  && dp_async_dsss_receiver_get_polarity (rx) < 0;
   DP_CHECK_MSG (!dp_air_data_ended (&air), "the burst's data covered its run");
 
   out->n_out = n;
@@ -731,7 +748,7 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
   out->scored_from_decl     = ref_on && decl_sym != SIZE_MAX;
   out->undeclared = out->inverted = out->lock_inverted = 0;
 
-  if (n >= MIN_OUT && rx->rx && first_in != SIZE_MAX)
+  if (!g_screen && n >= MIN_OUT && rx->rx && first_in != SIZE_MAX)
     {
       /* The window (async-dsss-receiver.md, "The error-rate window"): the
          latest of the five flags' sustained symbols, inside
@@ -1317,6 +1334,56 @@ burst_row (double fc, double es, uint32_t s, const burst_t *bu)
   printf ("\n");
 }
 
+/* The regression pin for #3629: a burst that locks inverted and declares its
+   polarity well after its lock. A window aligned from the lock counts every
+   symbol after the declaration wrong; aligned from the declaration it reads
+   the transmitted sense and does not slip.
+
+   Which burst does that moves with the refine's dwell, the drawn start and
+   the lock's own rule, so none is named: the bursts at 2.2 GHz and 7 dB are
+   tried in order from seed 1, screened as far as their declaration, and the
+   first is taken. 14 of the first 200 showed it on 2026-12-24, and 4 of them
+   before that day's changes to the refine. At the lower rate, 1 in 50,
+   PIN_TRIES bursts hold none 1 time in 1,000: 0.98^342. */
+#define PIN_TRIES 342u
+
+static int
+declares_after_lock (const uint8_t *code)
+{
+  for (uint32_t s = 1; s <= PIN_TRIES; s++)
+    {
+      dp_ber_t      acc;
+      dp_ber_sync_t last;
+      burst_t       bu;
+      dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
+      g_screen = 1;
+      int rc   = run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 0.0, s, &acc, &bu,
+                            &last);
+      g_screen = 0;
+      if (rc == 0 && bu.screened)
+        rc = run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 0.0, s, &acc, &bu,
+                        &last);
+      dp_ber_free (&acc);
+      DP_REQUIRE (rc == 0);
+      /* The screen reads the receiver's own polarity; the case itself is
+         read against the truth, so the pin cannot go empty in silence. */
+      if (!bu.screened || !bu.lock_inverted
+          || bu.decl_sym < (long)(bu.lock_at + PIN_APART))
+        continue;
+      printf ("  burst %u, 2.2 GHz, 7 dB: lock at symbol %zu, inverted until "
+              "its declaration at %ld (#3629)\n",
+              s, bu.lock_at, bu.decl_sym);
+      DP_CHECK_MSG (bu.scored_from_decl && bu.settled && !bu.inverted
+                        && !bu.slipped,
+                    "a burst that locks inverted, read from its declaration, "
+                    "reads the transmitted sense to its end (#3629)");
+      return 0;
+    }
+  DP_CHECK_MSG (0, "no burst of PIN_TRIES locks inverted and declares well "
+                   "after its lock: the pin has nothing to pin (#3629)");
+  return 0;
+}
+
 /* An option's value, the whole of it: "4e3" is not the count 4, and "nan"
    compares equal to every point. 0 when it is refused. */
 static int
@@ -1435,36 +1502,15 @@ main (int argc, char **argv)
       dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
       DP_REQUIRE (
           run_burst (code, b_fc, b_es, b_rate, b_seed, &acc, &bu, &last) == 0);
+      printf ("# lock_inverted %d\n", bu.lock_inverted);
       burst_row (b_fc, b_es, b_seed, &bu);
       dp_ber_free (&acc);
       return 0;
     }
 
-  /* The regression pin for #3629: burst 55 at 2.2 GHz and 7 dB declares
-     its polarity after its lock (symbol 741, lock 265), and its sense is
-     inverted until then. So a window aligned from the lock counts every
-     symbol after the declaration wrong. Aligned from the declaration it
-     reads the transmitted sense and does not slip. It is the first burst
-     from seed 1 that shows the case; 83, 93 and 126 are the others up to
-     200. The burst depends on the drawn start, so a change to the draw, or
-     to the refine's dwell, needs another: --burst prints the symbols. */
   if (check)
     {
-      dp_ber_t      acc;
-      dp_ber_sync_t last;
-      burst_t       bu;
-      dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
-      DP_REQUIRE (
-          run_burst (code, DP_CCSDS_415_FC_LO, 7.0, 0.0, 55, &acc, &bu, &last)
-          == 0);
-      dp_ber_free (&acc);
-      DP_CHECK_MSG (bu.scored_from_decl && bu.decl_sym > (long)bu.lock_at
-                        && bu.lock_inverted,
-                    "the pin's premise: burst 55 at 2.2 GHz and 7 dB declares "
-                    "its polarity after its lock, inverted there (#3629)");
-      DP_CHECK_MSG (bu.settled && !bu.inverted && !bu.slipped,
-                    "burst 55 at 2.2 GHz and 7 dB, read from its declaration, "
-                    "reads the transmitted sense to its end (#3629)");
+      DP_REQUIRE (declares_after_lock (code) == 0);
       align_moves_on ();
       flag_drops_counts ();
       DP_REQUIRE (starts_bad_reads_bad (code) == 0);

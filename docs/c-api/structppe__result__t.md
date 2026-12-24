@@ -132,7 +132,7 @@ double ppe_result_t::snr_db;
 
 
 
-winning-row peak-to-mean (rough confidence). 
+winning-row peak-to-mean (rough confidence). Compare it with the estimator's noise threshold to tell a tone from noise. 
  
 
 

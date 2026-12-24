@@ -88,7 +88,7 @@ class PolynomialPhaseEstimate(tuple[float, float, float]):
     rate_norm : float
         chirp rate, cycles/sample^2.
     snr_db : float
-        winning-row peak-to-mean (rough confidence).
+        winning-row peak-to-mean (rough confidence). Compare it with the estimator's noise threshold to tell a tone from noise.
     """
 
     @property
@@ -101,7 +101,9 @@ class PolynomialPhaseEstimate(tuple[float, float, float]):
 
     @property
     def snr_db(self) -> float:
-        """winning-row peak-to-mean (rough confidence)."""
+        """winning-row peak-to-mean (rough confidence). Compare it with the
+        estimator's noise threshold to tell a tone from noise.
+        """
 
 @final
 class SymbolTimingEstimator:
@@ -596,6 +598,55 @@ class PolynomialPhaseEstimator:
         >>> e = p.estimate(x)                        # one-shot coherent search
         >>> round(e.freq_norm, 4), round(e.rate_norm, 7)
         (0.0501, 1e-05)
+
+        """
+
+    def noise_threshold_db(self, n: int, pfa: float) -> float:
+        """The snr_db that noise alone passes with probability pfa.
+
+        Compare an estimate's snr_db with this to ask whether there was a tone
+        at all: on noise it is passed with probability about pfa. It grows with
+        the length and with the chirp-rate span, because both give noise more
+        places to peak, so ask for it at the length you estimate over.
+
+        How close it is was measured at a pfa of 1e-3 with no rate search
+        (docs/design/ppe.md, section 6). On Gaussian noise, at 3,352 and 4,692
+        samples, the rate is within 10% of pfa. On squared Gaussian noise, what
+        a BPSK caller's squaring leaves, it is under pfa there. A short segment
+        passes more often than pfa on Gaussian noise, at 512 samples already:
+        snr_db is taken against the mean of the segment's own spectrum, and a
+        short one's mean varies. With a rate search the threshold counts the
+        rates too, and its accuracy is not certified.
+
+        Parameters
+        ----------
+        n : int
+            Samples in the segment, in `[4, max_len]`.
+        pfa : float
+            The probability, in (0, 1), and as low as dp_ppe_noise_design()
+            asks.
+
+        Returns
+        -------
+        float
+            The threshold in dB, or NaN for an argument out of range.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.estimation import PolynomialPhaseEstimator
+        >>> p = PolynomialPhaseEstimator(max_len=4096, max_rate=0.0)
+        >>> thr = p.noise_threshold_db(4096, 1e-3)
+        >>> round(thr, 2)
+        14.51
+        >>> rng = np.random.default_rng(1)
+        >>> w = rng.standard_normal((4096, 2)) @ np.array([1, 1j])
+        >>> bool(p.estimate(w.astype(np.complex64)).snr_db > thr)   # noise
+        False
+        >>> tone = np.exp(2j * np.pi * 0.1 * np.arange(4096))
+        >>> x = (w + 0.2 * tone).astype(np.complex64)               # -17 dB
+        >>> bool(p.estimate(x).snr_db > thr)
+        True
 
         """
 

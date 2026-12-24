@@ -352,11 +352,9 @@ extern "C"
    *  length (dp_ppe_grid()). The estimate runs inside one call, so this is
    *  the longest a hand-over may hold up the receiver's caller.
    *
-   *  A chosen limit, not a derived one, between two designs: the costliest
-   *  known to be built (5 Mcps, a +/-60 kHz span, 500 Hz/s, 40 dB-Hz:
-   *  475 x 2^17 = 62,259,200 points) and the one that stalled a pool
-   *  (doppler#3785: 10 MSa/s over 3.2 Mcps, 113 x 2^20 = 118,489,088). The
-   *  415.1-B-1 point asks for 16,384 or 32,768.
+   *  A chosen limit, not a derived one: about 2 s on the core below, under
+   *  the 113 x 2^20 = 118,489,088 points that stalled a pool (doppler#3785).
+   *  The 415.1-B-1 point asks for 16,384 or 32,768.
    *
    *  As time: about 20 ns a point on one x86 desktop core (14 to 28 ns over
    *  transforms of 4,096 to 2^20 points), so about 2 s at the limit; a
@@ -377,19 +375,17 @@ extern "C"
     size_t blocks;   /**< the dwell, refine blocks.                     */
     size_t n_s;      /**< sums in the dwell.                            */
     double rho;      /**< the estimate's output SNR, linear: n_s gamma_sq. */
-    double p_w;      /**< a wrong peak, the union bound.                */
+    double p_w;      /**< a wrong peak: noise reads higher elsewhere.   */
     double p_miss;   /**< the check refuses the right one.              */
-    double thr_db;   /**< the check on snr_db: 10 log10(ln(n_s/pfa)) +
-                          10 gamma_E / ln 10 (the exponential bin's mean
-                          dB under the dB of its mean).                 */
+    double thr_db;   /**< the check on snr_db: what noise alone passes at
+                          pfa, dp_ppe_noise_design().                    */
     double sd_hz;    /**< the estimate's sd, Hz, once divided by M.     */
     double chirp_loss_db; /**< the tone's loss at max_rate 0 over the
                                rate-free dwell, at the design rate, dB.  */
     double max_rate; /**< the estimator's rate half-span, cycles a sum
                           squared: 0 when the chirp loss leaves the dwell
                           inside p_ho, else M rate (T/K)^2.              */
-    size_t n_rate;   /**< the estimator's rate rows (1 when off): they
-                          join the union bound and the check's cells.    */
+    size_t n_rate;   /**< the estimator's rate rows (1 when off).       */
     int too_costly;  /**< 1 when the design was refused because its estimate
                           would cover more than
                           #ASYNC_DSSS_RX_FINE_MAX_POINTS, else 0. */
@@ -410,19 +406,21 @@ extern "C"
    * `block_s` seconds the estimate sees `n_s = K D block_s / T` sums at
    * `rho = n_s gamma_sq`, through PolynomialPhaseEstimator's Kaiser window
    * (50 dB), whose peak-bin share `p` and variance ratio `eta` are computed
-   * from the window itself. A wrong peak is `(n_s - 1)/2 exp(-p rho/2)`.
-   * The check refuses the right one with `1 - Q1(sqrt(2 p rho),
-   * sqrt(2 ln(n_s/pfa)))`. The dwell is the least `D` at which the two sum
-   * to at most `1 - p_ho`.
+   * from the window itself. The noise is counted in the cells the search is
+   * worth, dp_ppe_noise_cells(): a wrong peak is `cells/2 exp(-p rho/2)`,
+   * the cells read at the level `(a/2 + 1/(4 a))^2`, `a = sqrt(p rho)`:
+   * about `p rho/4 + 1/4`. The check's level is `t`,
+   * from dp_ppe_noise_design() at @p pfa, and it refuses the right peak
+   * with `1 - Q1(sqrt(2 p rho), sqrt(2 t))`. The dwell is the least `D` at
+   * which the two sum to at most `1 - p_ho`.
    *
    * **The rate axis.** A carrier changing at `rate_hz_s` Hz/s puts a chirp
    * of `M rate (T/K)^2` cycles a sum squared on the tone. Over the dwell
    * found above, the window's coherent sum loses `chirp_loss_db` at
    * max_rate 0. The axis turns on exactly when that loss would leave the
    * dwell short of `p_ho`; the estimator then searches that half-span, its
-   * rows (PolynomialPhaseEstimator's own grid at the buffer's length) join
-   * the union bound and the check's cells, and the dwell is designed again
-   * with them. Derived, not a threshold.
+   * chirp rates join the noise's cells in both terms, and the dwell is
+   * designed again with them. Derived, not a threshold.
    *
    * **What it may cost.** One estimate is `n_rate` transforms of `nfft`
    * points (dp_ppe_grid()) at the length the receiver buffers, run inside
@@ -433,8 +431,8 @@ extern "C"
    *
    * At the 415.1-B-1 floor (C/N0 38.77 dB-Hz, Gold-1023, 3,000 symbols a
    * second, refine_segments 10, e 3,000 Hz, eps 0.25, blocks of 5.33 ms,
-   * pfa 1e-3) K is 5 and the dwell is 39 blocks at 2.2 GHz and 42 at 2.8
-   * GHz, at p_ho 0.99; 29 / 32 at 0.9 and 47 / 51 at 0.999, with no rate.
+   * pfa 1e-3) K is 5 and the dwell is 40 blocks at 2.2 GHz and 43 at 2.8
+   * GHz, at p_ho 0.99; 30 / 33 at 0.9 and 48 / 52 at 0.999, with no rate.
    *
    * @param cn0_dbhz         Design C/N0, dB-Hz.
    * @param chip_rate        Chips a second, > 0.
@@ -450,8 +448,8 @@ extern "C"
    * @param eps_chip         The design code error, chips, in [0, 1).
    * @param block_s          One refine block, seconds.
    * @param pfa              The false-alarm rate the check's threshold is
-   *                         set for, in (0, 1). On noise the check passes
-   *                         more often than this (doppler#3293).
+   *                         set for, in (0, 1). What it delivers is
+   *                         dp_ppe_noise_threshold_db()'s.
    * @param p_ho             The hand-over's probability, in (0, 1).
    * @param max_blocks       The longest dwell to consider.
    * @param out              Receives the design.
@@ -1780,8 +1778,8 @@ typedef enum
    * (dp_async_dsss_receiver_get_coherent_bins()); from there it is the
    * search any receiver on that stream runs. What the refine used, and
    * what lies before the boundary, is not searched. A caller that seeds
-   * from its own search watches for that state. An estimator's check can pass on noise, the fine
-   * estimate's more often than its `pfa` (doppler#3293); such a seed is
+   * from its own search watches for that state. An estimator's check can pass on noise, each at
+   * a rate designed to be the receiver's `pfa`; such a seed is
    * tracked until the release rule frees the receiver. With `refine`
    * false, or on a receiver with no fine hand-over (`m` other than 2), the
    * seed is tracked without being confirmed.

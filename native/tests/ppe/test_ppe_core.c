@@ -1,5 +1,6 @@
 #include "doppler/dp_complex.h"
 #include "doppler/ppe/ppe_core.h"
+#include "dp_rng_test.h"
 #include "dp_test.h"
 #include <math.h>
 #include <stdint.h>
@@ -18,9 +19,99 @@ synth_chirp (float _Complex *y, size_t L, double f, double r)
     }
 }
 
+/* The noise threshold (doppler#3293): what the header says of it.
+ *
+ * Noise passes at the probability asked for: 3,000 dwells of 1,024 Gaussian
+ * samples at a pfa of 0.1, the count within 4 standard deviations of 300. The
+ * control is the count of a separate cell a sample, ln(n / pfa) bin means:
+ * its own passes on the same dwells must fall outside that band. The larger
+ * run is native/validation/ppe_noise_threshold.c.
+ *
+ * The numbers the header states, the definition that ties the count to the
+ * threshold, its growth with the length and the rate span, and the refusals.
+ * Sabotage: the count n -> the passes and the numbers, red; the 2.51 dB
+ * dropped -> the passes, red; the rate term dropped -> its growth, red; the
+ * length check dropped -> max_len + 1, red. */
+static int
+_test_noise_threshold (void)
+{
+  const size_t    n   = 1024;
+  const double    pfa = 0.1;
+  const int       nd  = 3000;
+  dp_ppe_state_t *p   = dp_ppe_create (n, 0.0);
+  float _Complex *y   = malloc (n * sizeof *y);
+  DP_REQUIRE (p && y);
+  double       t   = 0.0;
+  const double thr = dp_ppe_noise_threshold_db (p, n, pfa);
+  DP_CHECK (thr == dp_ppe_noise_design (n, 0.0, pfa, &t));
+  const double sep = thr + 10.0 * log10 (log ((double)n / pfa) / t);
+  uint32_t     st  = 3293u;
+  int          k = 0, k_sep = 0;
+  for (int d = 0; d < nd; d++)
+    {
+      for (size_t i = 0; i < n; i++)
+        y[i] = dp_cgauss (&st);
+      const double s = dp_ppe_estimate (p, y, n).snr_db;
+      k += s > thr;
+      k_sep += s > sep;
+    }
+  const double want = pfa * nd, sd = sqrt (want * (1.0 - pfa));
+  printf ("  noise threshold: %d of %d dwells pass, %.0f designed; a separate "
+          "cell a sample %d\n",
+          k, nd, want, k_sep);
+  DP_CHECK (fabs (k - want) <= 4.0 * sd);
+  DP_CHECK_MSG (k_sep - want > 4.0 * sd, "the control is outside the band");
+
+  /* The header's numbers, and the two functions' definition. */
+  const double db = dp_ppe_noise_design (3268, 0.0, 1e-3, &t);
+  DP_CHECK_NEAR (db, 14.44, 0.005);
+  DP_CHECK_NEAR (t, 15.62, 0.005);
+  DP_CHECK_NEAR (dp_ppe_noise_cells (3268, 0.0, t) / 3268.0, 1.86, 0.005);
+  const double spans[] = { 0.0, 1e-6, 1e-4 };
+  double       prev    = 0.0;
+  for (int i = 0; i < 3; i++)
+    {
+      const double d = dp_ppe_noise_design (512, spans[i], 1e-3, &t);
+      DP_CHECK_NEAR (-expm1 (-dp_ppe_noise_cells (512, spans[i], t) * exp (-t))
+                         / 1e-3,
+                     1.0, 1e-9);
+      DP_CHECK (d > prev);
+      prev = d;
+    }
+  DP_CHECK (dp_ppe_noise_design (1024, 0.0, 1e-3, NULL)
+            > dp_ppe_noise_design (512, 0.0, 1e-3, NULL));
+  /* A length read from a shorter window scales with it. */
+  DP_CHECK_NEAR (dp_ppe_noise_cells (40960, 0.0, 15.0)
+                     / dp_ppe_noise_cells (4096, 0.0, 15.0),
+                 10.0, 1e-9);
+
+  /* Refusals, each beside the nearest value it takes. */
+  DP_CHECK (isfinite (dp_ppe_noise_threshold_db (p, 4, pfa)));
+  DP_CHECK (isnan (dp_ppe_noise_threshold_db (p, 3, pfa)));
+  DP_CHECK (isnan (dp_ppe_noise_threshold_db (p, n + 1, pfa)));
+  t = 7.0;
+  DP_CHECK (isnan (dp_ppe_noise_design (n, 0.0, 0.0, &t)));
+  DP_CHECK (isnan (dp_ppe_noise_design (n, 0.0, 1.0, &t)));
+  DP_CHECK (isnan (dp_ppe_noise_design (n, 0.0, NAN, &t)));
+  DP_CHECK (isnan (dp_ppe_noise_design (n, -1.0, pfa, &t)));
+  DP_CHECK (isnan (dp_ppe_noise_design (n, INFINITY, pfa, &t)));
+  DP_CHECK (isnan (dp_ppe_noise_design (4, 0.0, 0.5, &t)));
+  DP_CHECK (isnan (dp_ppe_noise_design (16, 0.0, 0.9, &t)));
+  DP_CHECK (t == 7.0);
+  DP_CHECK (isfinite (dp_ppe_noise_design (4, 0.0, 0.3, NULL)));
+  DP_CHECK (isfinite (dp_ppe_noise_design (16, 0.0, 0.8, NULL)));
+  DP_CHECK (isfinite (dp_ppe_noise_cells (n, 0.0, 1.0)));
+  DP_CHECK (isnan (dp_ppe_noise_cells (n, 0.0, 0.5)));
+  DP_CHECK (isnan (dp_ppe_noise_cells (3, 0.0, 2.0)));
+  free (y);
+  dp_ppe_destroy (p);
+  return 0;
+}
+
 int
 main (void)
 {
+  DP_REQUIRE (_test_noise_threshold () == 0);
   const size_t L    = 512;
   const float  ftol = 5e-3f, rtol = 5e-6f;
 

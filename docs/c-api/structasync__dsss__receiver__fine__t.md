@@ -221,7 +221,7 @@ size_t async_dsss_receiver_fine_t::n_rate;
 
 
 
-the estimator's rate rows (1 when off): they join the union bound and the check's cells. 
+the estimator's rate rows (1 when off). 
  
 
 
@@ -275,7 +275,7 @@ double async_dsss_receiver_fine_t::p_w;
 
 
 
-a wrong peak, the union bound. 
+a wrong peak: noise reads higher elsewhere. 
  
 
 
@@ -328,7 +328,7 @@ double async_dsss_receiver_fine_t::thr_db;
 
 
 
-the check on snr\_db: 10 log10(ln(n\_s/pfa)) + 10 gamma\_E / ln 10 (the exponential bin's mean dB under the dB of its mean). 
+the check on snr\_db: what noise alone passes at pfa, [**dp\_ppe\_noise\_design()**](ppe__core_8h.md#function-dp_ppe_noise_design). 
  
 
 

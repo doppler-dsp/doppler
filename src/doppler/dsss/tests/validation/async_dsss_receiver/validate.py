@@ -111,6 +111,9 @@ SIGNAL_RATES = DATA / "signal_rates.txt"
 #: 1 - ASYNC_DSSS_RX_FINE_P_HO (async_dsss_receiver_core.h). The harness
 #: holds the run to the header's own constant; this only prints it.
 FINE_MISS = 0.01
+#: What the fine check is designed to pass of noise: the 415.1-B-1 receiver's
+#: pfa (ccsds_415.c). The harness holds the run to the receiver's own.
+FINE_PFA = 1e-3
 NOISE_PROVENANCE = DATA / "noise_search_provenance.txt"
 #: Section 2.8's run, one per carrier: 16 static draws of 3 s at 10 dB, the
 #: symbol errors in each 25-symbol window from the hand-over.
@@ -369,9 +372,13 @@ def section_noise(ns: Rows, nr: Rows, sr: Rows) -> None:
         "of the two checks passes on noise. One that passes is tracked until "
         "the release rule lets it go. Each check is designed to pass noise "
         "on 0.100% of false seeds. "
-        "The rates are printed and not asserted: the fine check's threshold "
-        "counts fewer cells than it searches, and deriving that count is "
-        f"#3293. Of {sn:,} real signals at the design C/N0, {sk} were "
+        "That neither rate is shown to exceed it is asserted in section 4. "
+        "This run cannot show more than that: the bound it reached is the "
+        "upper end of each interval above. That the fine check's threshold "
+        "holds noise under 0.100% is shown on the estimator alone, over "
+        "millions of dwells, in [its own report](../../../../estimation/"
+        "tests/validation/ppe/results.md) (section 2.9). "
+        f"Of {sn:,} real signals at the design C/N0, {sk} were "
         f"refused: at most {wilson(sk, sn)[1]:.2%} (95%), against the "
         f"{FINE_MISS:.0%} the fine hand-over is designed to miss (section "
         "4). One that is refused waits for the search to find it again."
@@ -1384,7 +1391,9 @@ def review(sw: Blocks, bsw: Blocks) -> None:
     )
 
 
-def limits(d: Blocks, ber: Rows, noise: Rows, signal: Rows) -> None:
+def limits(
+    d: Blocks, ber: Rows, noise: Rows, signal: Rows, rates: Rows
+) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
     R.md(
@@ -1415,6 +1424,18 @@ def limits(d: Blocks, ber: Rows, noise: Rows, signal: Rows) -> None:
         f"[2.8 GHz, noise alone] of {n} false seeds none is tracked on the "
         f"seed alone: an estimator hands it over or the receiver refuses it",
     )
+    # A regression check, named for what it is: the committed run is not
+    # shown to exceed the design. One cell a sum, the count before #3293,
+    # gave 185 and 164 where 115 is the most this lets through.
+    for r in rates:
+        k, m = int(r["fine"]), int(r["dwells"])
+        R.limit(
+            m >= NOISE_DWELLS and wilson(k, m)[0] <= FINE_PFA,
+            f"[{float(r['fc_ghz']):.1f} GHz, noise alone] the fine check "
+            f"passes {k} of {m:,} false seeds: not shown to exceed the "
+            f"{FINE_PFA:.1%} it is designed to (at most "
+            f"{wilson(k, m)[1]:.3%}, 95%; section 2.4)",
+        )
     for r in signal:
         k, m = int(r["refused"]), int(r["dwells"])
         R.limit(
@@ -1548,7 +1569,7 @@ def build(write: bool = True) -> Report:
     section_loss(lsw)
     section_pullin(_pullin_windows())
     review(sw, bsw)
-    limits(d, bsw["ber"], noise, signal)
+    limits(d, bsw["ber"], noise, signal, nr)
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
         "\n- Raw run: `data/dropout.csv`, `data/ramp.csv`, "

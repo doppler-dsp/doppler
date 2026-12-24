@@ -34,6 +34,34 @@ non-data-aided case). `estimate(x)` returns a
 (cycles/sample and cycles/sample²); scale by the sequence's sample rate for Hz.
 It is the feedforward front-end for chirping-burst demodulation.
 
+**Was there a tone at all?** `estimate()` always returns a peak, and noise has
+one too. `noise_threshold_db(n, pfa)` is the `snr_db` that noise alone passes
+with probability about `pfa`, for a segment of `n` samples. Compare against it
+before you use the frequency:
+
+```python
+import numpy as np
+from doppler.estimation import PolynomialPhaseEstimator
+
+n = 4096
+p = PolynomialPhaseEstimator(max_len=n, max_rate=0.0)
+threshold = p.noise_threshold_db(n, 1e-3)
+
+rng = np.random.default_rng(1)
+noise = rng.standard_normal((n, 2)) @ np.array([1, 1j])
+tone = 0.2 * np.exp(2j * np.pi * 0.1 * np.arange(n))
+
+assert p.estimate(noise.astype(np.complex64)).snr_db < threshold
+found = p.estimate((noise + tone).astype(np.complex64))
+assert found.snr_db > threshold
+assert abs(found.freq_norm - 0.1) < 1e-4
+```
+
+Ask for it at the length you estimate over: a longer segment, or a wider
+`max_rate`, gives noise more places to peak and needs a higher bar. How close
+the delivered rate is, and where it was measured, is on the
+[design page](../design/ppe.md).
+
 ## `BurstDemod` — feedforward DSSS frame demodulator
 
 `BurstDemod` is the whole post-acquisition payload chain, in C, with **no

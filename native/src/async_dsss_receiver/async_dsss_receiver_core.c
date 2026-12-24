@@ -199,18 +199,6 @@ dp_async_dsss_receiver_carrier_lock_n_noncoh (double cn0_dbhz,
   return b > 0 ? (uint32_t)b : 0u;
 }
 
-/* The fine check's threshold on PolynomialPhaseEstimator's snr_db (the
-   peak's dB less the spectrum's mean dB) over n sums: the peak must clear
-   the largest of n exponential noise bins at pfa, t = ln(n / pfa) bin
-   means, and an exponential bin's mean dB sits 10 gamma_E / ln 10 (2.51)
-   dB under the dB of its mean. */
-static double
-adr_fine_thr_db (size_t n, double pfa)
-{
-  return 10.0 * log10 (log ((double)n / pfa))
-         + 10.0 * 0.57721566490153286 / log (10.0);
-}
-
 /* The Kaiser window PolynomialPhaseEstimator applies (50 dB), at n points:
    its peak-bin share p = (sum w)^2 / (n sum w^2) and the frequency
    estimate's variance over the rectangular bound, eta = sum w^2 m^2 (n^3 /
@@ -289,16 +277,17 @@ adr_fine_affordable (size_t d, int k, double T, double max_rate,
    union and the check. */
 typedef struct
 {
-  size_t n_s;     /* sums in the dwell                                    */
-  size_t n_rate;  /* the estimator's rate rows at this length             */
-  double cells;   /* n_s n_rate                                           */
-  double pw;      /* the window's peak-bin share                          */
-  double eta;     /* the window's variance over the rectangular bound     */
-  double loss_db; /* the chirp's loss under it, dB                       */
-  int    capped;  /* that loss is less than the dwell's own              */
-  double rho;     /* n_s gs less the chirp loss                           */
-  double p_w;     /* another cell reads higher, the union bound           */
-  double p_miss;  /* the peak misses the check's threshold                */
+  size_t n_s;      /* sums in the dwell                                    */
+  size_t n_rate;   /* the estimator's rate rows at this length             */
+  double max_rate; /* its rate half-span                                  */
+  double thr_db;   /* the check's threshold on snr_db                      */
+  double pw;       /* the window's peak-bin share                          */
+  double eta;      /* the window's variance over the rectangular bound     */
+  double loss_db;  /* the chirp's loss under it, dB                       */
+  int    capped;   /* that loss is less than the dwell's own              */
+  double rho;      /* n_s gs less the chirp loss                           */
+  double p_w;      /* another cell reads higher, the union bound           */
+  double p_miss;   /* the peak misses the check's threshold                */
 } adr_fine_est_t;
 
 /* Read e's window terms from one of nw points standing for one of e->n_s.
@@ -327,9 +316,20 @@ static int
 adr_fine_rates (adr_fine_est_t *e, double db, double gs, double pfa,
                 double p_ho)
 {
-  const double t = log (e->cells / pfa);
+  /* The check's threshold; and another cell reads higher: the noise's
+     expected crossings of the peak's own level y, half of exp(-p rho / 2)
+     times the mean of the cells at y given a crossing. The cells go as
+     sqrt(y), whose mean there is sqrt(p rho) / 2 + 1 / (4 sqrt(p rho)).
+     The rate term goes as y and is read at the same level, 1/4 under its
+     own mean: about 3% low in that term where the rates are searched. */
+  double t  = 0.0;
+  e->thr_db = dp_ppe_noise_design (e->n_s, e->max_rate, pfa, &t);
+  if (isnan (e->thr_db)) /* too short for a check at this pfa */
+    return 0;
   e->rho         = (double)e->n_s * gs * pow (10.0, (db - e->loss_db) / 10.0);
-  e->p_w         = 0.5 * (e->cells - 1.0) * exp (-e->pw * e->rho / 2.0);
+  const double a = sqrt (e->pw * e->rho), y = 0.5 * a + 0.25 / a;
+  e->p_w = 0.5 * dp_ppe_noise_cells (e->n_s, e->max_rate, fmax (1.0, y * y))
+           * exp (-0.5 * a * a);
   e->p_miss
       = 1.0 - dp_marcum_q (1, sqrt (2.0 * e->pw * e->rho), sqrt (2.0 * t));
   return e->p_w + e->p_miss <= 1.0 - p_ho;
@@ -364,7 +364,7 @@ adr_fine_meets (size_t d, int k, double T, double gs, double r,
   size_t nfft = 0;
   e->n_rate   = 1;
   (void)dp_ppe_grid (e->n_s, max_rate, &nfft, &e->n_rate);
-  e->cells = (double)e->n_s * (double)e->n_rate;
+  e->max_rate = max_rate;
   if (!exact && e->n_s > ADR_FINE_PROXY_N)
     {
       adr_fine_read (e, ADR_FINE_PROXY_N, r, max_rate);
@@ -392,7 +392,7 @@ adr_fine_fill (size_t d, int k, double T, double gs, double r, double max_rate,
   out->rho         = e.rho;
   out->p_w         = e.p_w;
   out->p_miss      = e.p_miss;
-  out->thr_db      = adr_fine_thr_db ((size_t)e.cells, pfa);
+  out->thr_db      = e.thr_db;
   out->sd_hz
       = sqrt (6.0 * e.eta) / (2.0 * M_PI * dur * sqrt (e.rho)) / (double)m;
 }
@@ -2893,7 +2893,7 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
          is at M times the residual against the frozen carrier (the seed),
          located by PolynomialPhaseEstimator, in cycles a sum, at fine.k
          sums a code period. The check is the peak's peak-to-mean against
-         the largest of n noise bins at the receiver's pfa. Where it does
+         what noise alone passes at the receiver's pfa. Where it does
          not pass, CarrierAcquisition's estimate is handed over if it is
          ready; where neither is there, the seed is refused below. */
       state->fine_hz = state->fine_snr_db = NAN;
@@ -2902,12 +2902,11 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
           const ppe_result_t r = dp_ppe_estimate (
               state->fine_ppe, state->fine_buf, state->fine_n);
           const double T = (double)state->code_len / state->chip_rate;
-          /* The check's cells are the sums times the rate rows; the
-             frequency handed over is the tone's at the buffer's end (the
-             estimator's rate is the chirp's, cycles a sum squared, from
-             the first sum). */
-          const double thr = adr_fine_thr_db (
-              state->fine_n * state->fine_ppe->n_rate, state->pfa);
+          /* The frequency handed over is the tone's at the buffer's end
+             (the estimator's rate is the chirp's, cycles a sum squared,
+             from the first sum). */
+          const double thr = dp_ppe_noise_threshold_db (
+              state->fine_ppe, state->fine_n, state->pfa);
           const double f_end
               = r.freq_norm + r.rate_norm * (double)(state->fine_n - 1);
           state->fine_hz

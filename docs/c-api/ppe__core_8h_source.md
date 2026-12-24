@@ -48,6 +48,11 @@ extern "C"
   int dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft,
                    size_t *n_rate);
 
+  double dp_ppe_noise_cells (size_t n, double max_rate, double t);
+
+  double dp_ppe_noise_design (size_t n, double max_rate, double pfa,
+                              double *t);
+
   dp_ppe_state_t *dp_ppe_create (size_t max_len, double max_rate);
 
   void dp_ppe_destroy (dp_ppe_state_t *state);
@@ -56,6 +61,9 @@ extern "C"
 
   ppe_result_t dp_ppe_estimate (dp_ppe_state_t *state, const float _Complex *x,
                              size_t n_in);
+
+  double dp_ppe_noise_threshold_db (const dp_ppe_state_t *state, size_t n,
+                                    double pfa);
 
 #ifdef __cplusplus
 }

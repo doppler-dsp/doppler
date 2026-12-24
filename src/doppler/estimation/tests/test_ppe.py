@@ -82,3 +82,29 @@ def test_out_of_range_length_is_zeroed():
     p = PolynomialPhaseEstimator(512, 0.0)
     e = p.estimate(_chirp(1024, 0.05, 0.0))  # longer than max_len
     assert e.freq_norm == 0.0 and e.rate_norm == 0.0
+
+
+def test_noise_threshold_separates_noise_from_a_tone():
+    """Noise rarely clears the threshold; a tone at -13.5 dB does."""
+    n = 2048
+    p = PolynomialPhaseEstimator(n, 0.0)
+    thr = p.noise_threshold_db(n, 1e-3)
+    rng = np.random.default_rng(3293)
+    hits = tones = 0
+    for _ in range(50):
+        w = rng.standard_normal((n, 2)) @ np.array([1, 1j])
+        hits += p.estimate(w.astype(np.complex64)).snr_db > thr
+        x = w + 0.3 * _chirp(n, 0.1, 0.0)
+        tones += p.estimate(x.astype(np.complex64)).snr_db > thr
+    assert hits <= 1
+    assert tones == 50
+
+
+def test_noise_threshold_grows_and_refuses():
+    """More places for noise to peak need a higher bar; bad input is NaN."""
+    p = PolynomialPhaseEstimator(1024, 0.0)
+    q = PolynomialPhaseEstimator(1024, 5e-5)
+    assert p.noise_threshold_db(1024, 1e-3) > p.noise_threshold_db(512, 1e-3)
+    assert q.noise_threshold_db(1024, 1e-3) > p.noise_threshold_db(1024, 1e-3)
+    assert np.isnan(p.noise_threshold_db(1025, 1e-3))
+    assert np.isnan(p.noise_threshold_db(1024, 0.0))

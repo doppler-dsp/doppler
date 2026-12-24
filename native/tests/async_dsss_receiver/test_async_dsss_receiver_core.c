@@ -2098,28 +2098,32 @@ _test_reacquire_after_switch_off (void)
 /* The fine hand-over's design (dp_async_dsss_receiver_fine_design()).
  * The numbers: at the 415.1-B-1 floor (Gold-1023's 544 of 1,023 boundaries
  * changing sign, 3,000 symbols a second, refine_segments 10, e 3,000 Hz,
- * eps 0.25, blocks of 5.33 ms, pfa 1e-3) K is 5 and the dwell is 39 blocks
- * at 2.2 GHz and 42 at 2.8 at p_ho 0.99, 29 / 32 at 0.9 and 47 / 51 at
- * 0.999. The measurement: at a design whose sums carry no symbol edge, a
- * Monte Carlo through PolynomialPhaseEstimator itself, 400 draws of n_s
- * sums z = sqrt(g) e^{j 2 pi f k} + n (n unit complex Gaussian), squared:
- * a draw fails if the check refuses (snr_db under thr_db) or the peak is
- * more than a bin from 2f. The failures stay under (1 - p_ho) plus 3
- * sigma. M other than 2, and an e no divisor covers, are refused.
- * Sabotage: the window's beta at the filter-design 50 dB (4.55) in place of
- * the estimator's (6.85) -> 32 and 35, red on the numbers; the rate axis
- * never turned on -> the 400 Hz/s rows red. */
+ * eps 0.25, blocks of 5.33 ms, pfa 1e-3) K is 5 and the dwell is 40 blocks
+ * at 2.2 GHz and 43 at 2.8 at p_ho 0.99, 30 / 33 at 0.9 and 48 / 52 at
+ * 0.999, and at R_env, 11 Hz/s, 40 and 44 with no rate search. The
+ * measurement: at a design whose sums carry no symbol edge, a Monte Carlo
+ * through PolynomialPhaseEstimator itself, 400 draws of n_s sums z = sqrt(g)
+ * e^{j 2 pi f k} + n (n unit complex Gaussian), squared: a draw fails if the
+ * check refuses (snr_db under thr_db) or the peak is more than a bin from 2f.
+ * The failures stay under (1 - p_ho) plus 3 sigma. M other than 2, and an e no
+ * divisor covers, are refused. Sabotage: the window's beta at the
+ * filter-design 50 dB (4.55) in place of the estimator's (6.85) -> red on the
+ * numbers; the noise counted as one cell a sum (doppler#3293's defect) -> 39
+ * and 43 at R_env, red; the rate axis never turned on -> the 400 Hz/s rows
+ * red. */
 static int
 _test_fine_design (void)
 {
   const double fcs[2] = { 2.2e9, 2.8e9 }, ph[3] = { 0.9, 0.99, 0.999 };
-  const size_t want[2][3] = { { 29, 39, 47 }, { 32, 42, 51 } };
+  const size_t want[2][3]  = { { 30, 40, 48 }, { 33, 43, 52 } };
+  const size_t want_env[2] = { 40, 44 };
+  const double cn0         = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
   for (int f = 0; f < 2; f++)
     for (int i = 0; i < 3; i++)
       {
         async_dsss_receiver_fine_t o;
         DP_CHECK (dp_async_dsss_receiver_fine_design (
-                      38.77, fcs[f] * 31.0 / 21216.0, 1023, 544.0 / 1023.0,
+                      cn0, fcs[f] * 31.0 / 21216.0, 1023, 544.0 / 1023.0,
                       3000.0, 2, 10, 3000.0, 0.0, 0.25, 64.0 / 12000.0, 1e-3,
                       ph[i], 400, &o)
                   == DP_OK);
@@ -2132,15 +2136,17 @@ _test_fine_design (void)
         DP_CHECK (o.max_rate == 0.0 && o.n_rate == 1);
       }
   /* The rate axis: the chirp at R_env (11 Hz/s) and at 400 Hz/s over the
-     p_ho 0.99 dwell, printed with what the rule decides. */
+     p_ho 0.99 dwell, printed with what the rule decides. The code error is
+     the receiver's own, half a search sample: it is that near the edge. */
+  const double eps = 0.5 * DP_CCSDS_415_SF / 2048.0;
   for (int f = 0; f < 2; f++)
     for (int ri = 0; ri < 2; ri++)
       {
         async_dsss_receiver_fine_t o;
         const double               rate = ri ? 400.0 : 11.0;
         DP_CHECK (dp_async_dsss_receiver_fine_design (
-                      38.77, fcs[f] * 31.0 / 21216.0, 1023, 544.0 / 1023.0,
-                      3000.0, 2, 10, 3000.0, rate, 0.25, 64.0 / 12000.0, 1e-3,
+                      cn0, fcs[f] * 31.0 / 21216.0, 1023, 544.0 / 1023.0,
+                      3000.0, 2, 10, 3000.0, rate, eps, 64.0 / 12000.0, 1e-3,
                       0.99, 400, &o)
                   == DP_OK);
         printf ("  fine design: %.1f GHz at %.0f Hz/s: chirp loss %.2f dB at "
@@ -2148,12 +2154,13 @@ _test_fine_design (void)
                 "dB\n",
                 fcs[f] / 1e9, rate, o.chirp_loss_db,
                 o.max_rate > 0.0 ? "on" : "off", o.n_rate, o.blocks, o.thr_db);
-        /* At R_env the chirp costs under a block: the axis stays off and
-           the dwell is the rate-free one or a block past it. At 400 Hz/s
-           it costs 9 dB: the axis is on, with the estimator's rows. */
+        /* At R_env the axis stays off. At 2.2 GHz that is a close call:
+           the design meets p_ho by 1.1e-5, and 0.001 dB less C/N0 turns it
+           on at the same dwell, so a rounding that moved it shows here. At
+           400 Hz/s the chirp costs 9 dB: the axis is on. */
         if (ri == 0)
           DP_CHECK (o.max_rate == 0.0 && o.n_rate == 1
-                    && o.blocks <= want[f][1] + 1);
+                    && o.blocks == want_env[f]);
         else
           DP_CHECK (o.max_rate > 0.0 && o.n_rate > 1 && o.chirp_loss_db > 3.0);
       }
@@ -2310,11 +2317,11 @@ _test_fine_every_rate (void)
  * (a prime 3,023 partials asked for 6 GB, doppler#3785). Every other refusal
  * leaves too_costly 0. create() refuses with it, unless refine is false and
  * no estimate will run: 0.0451 dB asks for 97 partials, prime, at a prime
- * 3,023 samples a period. The 37-partial design, 10 MSa/s before the count
- * stopped following the rate, is the one that meets its probability, at a
- * dwell past the limit. Sabotage: adr_fine_affordable() always 1 -> the
- * 97-partial design is accepted, red (run it under a memory limit); the
- * check of the dwell found dropped -> the 37-partial design is accepted.
+ * 3,023 samples a period. The 41-partial design is the one that meets its
+ * probability, at a dwell past the limit. Sabotage: adr_fine_affordable()
+ * always 1 -> the 97-partial design is accepted, red (run it under a memory
+ * limit); the check of the dwell found dropped -> the 41-partial design is
+ * accepted.
  *
  * The two ends of one block. A block of 10^6 s is past the limit by itself
  * and is refused before its window is allocated (sabotage: the check of one
@@ -2335,7 +2342,7 @@ _test_fine_too_costly (void)
     int    rc, too_costly;
   } rows[] = { { 10, dp_s415_r_env (), DP_OK, 0 },
                { 3, dp_s415_r_env (), DP_ERR_INVALID, 0 },
-               { 37, dp_s415_r_env (), DP_ERR_INVALID, 1 },
+               { 41, dp_s415_r_env (), DP_ERR_INVALID, 1 },
                { 97, dp_s415_r_env (), DP_ERR_INVALID, 1 },
                { 3023, dp_s415_r_env (), DP_ERR_INVALID, 1 },
                { 1009, 0.0, DP_ERR_INVALID, 1 },
@@ -2374,16 +2381,40 @@ _test_fine_too_costly (void)
   return 0;
 }
 
+/* A dwell too short for the check to have a threshold at the pfa is passed
+ * over, not taken with none: at a pfa of 0.9 the estimator refuses one of 16
+ * sums. A block of 4 sums on a signal strong enough for any length, so the
+ * threshold alone decides, and the dwell is the first with one. Sabotage:
+ * the refusal ignored -> a NaN threshold, red. */
+static int
+_test_fine_design_has_a_threshold (void)
+{
+  const double T = 1023.0 / 1e6;
+  for (size_t b = 1; b <= 16; b *= 2)
+    {
+      async_dsss_receiver_fine_t o;
+      DP_CHECK (dp_async_dsss_receiver_fine_design (
+                    70.0, 1e6, 1023, 0.0, 100.0, 2, 1, 1.0, 0.0, 0.0,
+                    (double)(4 * b) * T, 0.9, 0.99, 1000, &o)
+                == DP_OK);
+      DP_CHECK (isfinite (o.thr_db) && o.n_s >= 20);
+      if (4 * b <= 16)
+        DP_REQUIRE_MSG (isnan (dp_ppe_noise_design (4 * b, 0.0, 0.9, NULL)),
+                        "the first length tried has no threshold");
+    }
+  return 0;
+}
+
 /* A long design's answer, and what a refusal costs (doppler#3997). The
  * design settles most lengths from a short stand-in for their window, and the
- * answers are the full windows': each row's dwell was read from the design
- * that built every window (main at 617cfe0d4), over the stand-in's length in
- * all of them, with the rate off, on, and off under a chirp. The two last are
- * refused.
+ * answers are the full windows': each row's dwell was read from this design
+ * with ADR_FINE_PROXY_N past every length, so that it built every window, over
+ * the stand-in's length in most of them, with the rate off, on, and off under
+ * a chirp. The two last are refused.
  *
  * The refusal's cost is counted in windows, so a slow machine or an
  * instrumented build does not move it: the last row's processor time over
- * that of one Kaiser window at the longest length it tries. It reads about 8
+ * that of one Kaiser window at the longest length it tries. It reads about 12
  * here, and about 170 when every length builds its own. Sabotage: the
  * stand-in never asked -> the cost, red; the stand-in's chirp loss left out,
  * or its answer 0.5 dB off -> the rows, red. */
@@ -2397,16 +2428,16 @@ _test_fine_long_designs (void)
     int    rc, k;
     size_t blocks, n_rate;
   } rows[] = {
-    { 38.77, 4.0913e6, 3000.0, 11.0, 10, DP_OK, 5, 49, 1 },
-    { 36.5, 5e6, 3000.0, 0.5, 4, DP_OK, 4, 126, 1 },
-    { 45.0, 3.2146e6, 60000.0, 11.0, 109, DP_OK, 109, 41, 1 },
-    { 45.0, 5e6, 3000.0, 11.0, 218, DP_OK, 109, 54, 1 },
-    { 38.77, 5e6, 3000.0, 100.0, 15, DP_OK, 3, 53, 65 },
-    { 45.0, 4.0913e6, 60000.0, 100.0, 109, DP_OK, 109, 57, 75 },
-    { 34.0, 5e6, 3000.0, 0.5, 10, DP_OK, 5, 515, 31 },
-    { 40.0, 5e6, 3000.0, 5000.0, 10, DP_OK, 5, 44, 2201 },
-    { 36.5, 4.0913e6, 3000.0, 0.0, 15, DP_OK, 5, 127, 1 },
-    { 25.0, 3.2146e6, 300.0, 0.0, 4, DP_OK, 1, 7061, 1 },
+    { 38.77, 4.0913e6, 3000.0, 11.0, 10, DP_OK, 5, 50, 7 },
+    { 36.5, 5e6, 3000.0, 0.5, 4, DP_OK, 4, 129, 1 },
+    { 45.0, 3.2146e6, 60000.0, 11.0, 109, DP_OK, 109, 42, 5 },
+    { 45.0, 5e6, 3000.0, 11.0, 218, DP_OK, 109, 54, 9 },
+    { 38.77, 5e6, 3000.0, 100.0, 15, DP_OK, 3, 49, 55 },
+    { 45.0, 4.0913e6, 60000.0, 100.0, 109, DP_OK, 109, 53, 65 },
+    { 34.0, 5e6, 3000.0, 0.5, 10, DP_OK, 5, 481, 27 },
+    { 40.0, 5e6, 3000.0, 5000.0, 10, DP_OK, 5, 41, 1911 },
+    { 36.5, 4.0913e6, 3000.0, 0.0, 15, DP_OK, 5, 130, 1 },
+    { 25.0, 3.2146e6, 300.0, 0.0, 4, DP_OK, 1, 7261, 1 },
     { 38.77, 3.2146e6, 3000.0, 11.0, 109, DP_ERR_INVALID, 0, 0, 0 },
     { 38.77, 3.2146e6, 3000.0, 11.0, 218, DP_ERR_INVALID, 0, 0, 0 },
   };
@@ -2463,9 +2494,8 @@ _test_fine_long_designs (void)
  * seed to tracking. Sabotage: the refusal dropped -> the noise tracks, red;
  * the refusal without its fine_on test -> the M = 4 row is refused, red; K
  * forced to 1 (the dumps summed to the whole period) -> the estimate lands one
- * image off (about 1,563 Hz), red; the check's 2.51 dB dropped -> the noise
- * control passes the check more often (at this pfa, not on one draw: the
- * threshold's own pin is _test_fine_design's thr_db). */
+ * image off (about 1,563 Hz), red. The check's threshold is
+ * PolynomialPhaseEstimator's, and test_ppe_core.c holds it. */
 /* What _fine_run reads of the refine path while it refines (NULL: not
    read): the fine design's sd; whether the refine Dll's epoch boundary
    crossed a call's edge (its code phase ahead wrapping from the period's
@@ -2794,11 +2824,12 @@ _test_unsized_carrier_lock_is_refused (void)
  * min(2 doppler_uncertainty, symbol_rate + the search's row); the design
  * page's "The seed's error bound"). At the 415.1-B-1 point it changes
  * nothing: the span's 3,000 Hz and Rs + row's 3,022 Hz both design K 5,
- * 39 blocks at 2.2 GHz and 43 at 2.8 (at R_env). At a 5 Mcps, 1023-chip
- * search one period deep (row 4,888 Hz) told a 20 ppm span at 2.5 GHz
+ * 40 blocks at 2.2 GHz and 44 at 2.8 (at R_env), with no rate search. At a 5
+ * Mcps, 1023-chip search one period deep (row 4,888 Hz) told a 20 ppm span
+ * at 2.5 GHz
  * (+-60 kHz), the span asked for K > 98 sums a period, no divisor of
  * refine_segments (10) covered it, and the fine hand-over was off; at
- * Rs + row it designs K 10 and 41 blocks. That configuration's blob, the
+ * Rs + row it designs K 10 and 42 blocks. That configuration's blob, the
  * largest fine ring any fixture holds, round-trips with a partly filled
  * ring, and a twin built at the certified point refuses it on size.
  * Sabotage: the span alone as the bound -> item 4's design refuses and
@@ -2813,8 +2844,10 @@ _test_fine_seed_bound (void)
   dp_async_dsss_receiver_state_t *hi
       = dp_s415_rx (g, DP_CCSDS_415_FC_HI, true);
   DP_REQUIRE (lo && hi);
-  DP_CHECK (lo->fine_on && lo->fine.k == 5 && lo->fine.blocks == 39);
-  DP_CHECK (hi->fine_on && hi->fine.k == 5 && hi->fine.blocks == 43);
+  DP_CHECK (lo->fine_on && lo->fine.k == 5 && lo->fine.blocks == 40
+            && lo->fine.max_rate == 0.0);
+  DP_CHECK (hi->fine_on && hi->fine.k == 5 && hi->fine.blocks == 44
+            && hi->fine.max_rate == 0.0);
 
   uint8_t  code[1023];
   uint32_t cst = 13;
@@ -2832,7 +2865,7 @@ _test_fine_seed_bound (void)
           "+-%.0f Hz: K %d, %zu blocks, fine_cap %zu\n",
           lo->fine.k, lo->fine.blocks, hi->fine.k, hi->fine.blocks, span,
           a->fine.k, a->fine.blocks, a->fine_cap);
-  DP_CHECK (a->fine_on && a->fine.k == 10 && a->fine.blocks == 41);
+  DP_CHECK (a->fine_on && a->fine.k == 10 && a->fine.blocks == 42);
   /* Mid-refine, the ring partly filled: seeded, then fed a dwell's half. */
   DP_REQUIRE (dp_async_dsss_receiver_seed (a, 0.0, 0.0, 40.0) == DP_OK);
   {
@@ -8438,11 +8471,13 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
  *
  * - noiseless, the channel dilating the code by f0 / fc = +20 ppm (44 kHz
  *   at 2.2 GHz; the receiver seeded there and aided from it, as it runs):
- *   the strobe's time is on the truth to RMS_MAX symbol rms, and its mean
- *   is the I&D symbol's content, its centre, within MEAN_TOL;
+ *   the strobe's time is on the truth to RMS_MAX symbol rms;
  * - the symbol clock +50 and +100 ppm against the code (stage 0d): the
  *   timing loop follows it, so the probe's times follow the truth's line,
  *   to the same rms;
+ * - over those three, the mean is the I&D symbol's content, its centre,
+ *   within MEAN_TOL. One scene's mean has a standard error near a sample,
+ *   so they are read together, over 2.1 s each;
  * - 4 dB Es/N0, printed and not asserted: there the spread is the timing
  *   loop's own jitter (stage 0's Gardner at bn 0.005, about 0.04 symbol),
  *   the use the probe is built for.
@@ -8451,7 +8486,8 @@ _sym_t_run (const sym_t_scene_t *sc, int attach, int keep, sym_t_run_t *r)
  * strobe stamped at the sample it fired on) -> rms ~0.07; every partial
  * placed on the NOMINAL chip clock instead of between the code NCO's wraps
  * -> the +20 ppm scene drifts 220 samples a second off the truth; the
- * probe's value one input sample late -> the mean moves past MEAN_TOL. */
+ * probe's value one input sample late, or early -> the mean moves past
+ * MEAN_TOL. */
 static int
 _test_sym_t_on_the_truth (void)
 {
@@ -8459,12 +8495,13 @@ _test_sym_t_on_the_truth (void)
   {
     N_ROWS = 4
   };
-  const double        rms_max      = 0.002;
-  const double        mean_tol     = DP_CCSDS_415_SYM / DP_CCSDS_415_FS;
+  const double        rms_max  = 0.002;
+  const double        mean_tol = 0.75; /* input samples */
+  double              off = 0.0, var = 0.0;
   const sym_t_scene_t rows[N_ROWS] = {
-    { 20e-6 * DP_CCSDS_415_FC_LO, 0.0, NAN, 1.0, 0.7 },
-    { 20e-6 * DP_CCSDS_415_FC_LO, 50.0, NAN, 1.0, 0.7 },
-    { 20e-6 * DP_CCSDS_415_FC_LO, 100.0, NAN, 1.0, 0.7 },
+    { 20e-6 * DP_CCSDS_415_FC_LO, 0.0, NAN, 1.0, 2.1 },
+    { 20e-6 * DP_CCSDS_415_FC_LO, 50.0, NAN, 1.0, 2.1 },
+    { 20e-6 * DP_CCSDS_415_FC_LO, 100.0, NAN, 1.0, 2.1 },
     { 20e-6 * DP_CCSDS_415_FC_LO, 0.0, 4.0 + 10.0 * log10 (DP_CCSDS_415_SYM),
       1.0, 0.7 },
   };
@@ -8478,7 +8515,7 @@ _test_sym_t_on_the_truth (void)
       DP_REQUIRE (_sym_t_run (&rows[i], 1, 0, &r) == 0);
       const double spsym = DP_CCSDS_415_FS / DP_CCSDS_415_SYM;
       printf ("  sym.t, %s: %zu locked symbols, mean %.5f (%+.2f samples, "
-              "se %.2f, gate +-1), rms %.5f symbol (%zu NaN)\n",
+              "se %.2f), rms %.5f symbol (%zu NaN)\n",
               what[i], r.n, r.mean, (r.mean - 0.5) * spsym, r.se * spsym,
               r.rms, r.n_nan);
       if (i < 3)
@@ -8491,14 +8528,17 @@ _test_sym_t_on_the_truth (void)
              dp_RateConverter_get_group_delay(): the tick less G is the
              window's CENTRE. An on-time strobe's window spans one symbol,
              so its content sits half a symbol past the symbol's start, and
-             the truth's p reads 0.5. One input sample is 1 / 3,667 symbol
-             here, and the mean is held to it; the printed se (batch means)
-             is the scale of its own noise. */
-          DP_CHECK_MSG (fabs (r.mean - 0.5) < mean_tol, what[i]);
+             the truth's p reads 0.5. */
+          off += (r.mean - 0.5) * spsym / 3.0;
+          var += r.se * r.se * spsym * spsym / 9.0;
           DP_CHECK_MSG (r.n_nan == 0, "every locked symbol is placed");
         }
       _sym_t_run_free (&r);
     }
+  printf ("  sym.t, the three noiseless scenes: mean %+.2f samples, se %.2f, "
+          "gate +-%.2f\n",
+          off, sqrt (var), mean_tol);
+  DP_CHECK_MSG (fabs (off) < mean_tol, "the strobe is at the symbol's centre");
   return 0;
 }
 
@@ -9224,6 +9264,7 @@ main (void)
   DP_CHECK (_test_a_refused_blob_changes_nothing () == 0);
   DP_CHECK (_test_fine_design () == 0);
   DP_CHECK (_test_fine_too_costly () == 0);
+  DP_CHECK (_test_fine_design_has_a_threshold () == 0);
   DP_CHECK (_test_fine_long_designs () == 0);
   DP_CHECK (_test_fine_every_rate () == 0);
   DP_CHECK (_test_unsized_carrier_lock_is_refused () == 0);

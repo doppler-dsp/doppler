@@ -8,6 +8,11 @@
 /* Rate-grid oversampling (vs the 1/L^2 resolution) and a hard bin cap. */
 #define PPE_OVERSAMPLE 2.0
 #define PPE_MAX_RATE_BINS 8192
+/* The window's sidelobe level, dB. */
+#define PPE_WINDOW_DB 50.0
+/* The noise count reads the window's shape from at most this many points: its
+   moments over n and n^2 depend on n only to order 1/n. */
+#define PPE_NOISE_WIN_N 4096u
 
 int
 dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft, size_t *n_rate)
@@ -160,7 +165,8 @@ dp_ppe_estimate (dp_ppe_state_t *s, const float _Complex *y, size_t L)
     return r;
 
   /* The taper is identical for every rate row — compute it once. */
-  dp_kaiser_window (s->win, L, (float)dp_kaiser_beta_for_sidelobe (50.0));
+  dp_kaiser_window (s->win, L,
+                    (float)dp_kaiser_beta_for_sidelobe (PPE_WINDOW_DB));
 
   /* Scan the chirp-rate hypotheses; the dechirp that concentrates the spectrum
    * best (max peak-to-mean) is the true rate. */
@@ -203,4 +209,84 @@ dp_ppe_estimate (dp_ppe_state_t *s, const float _Complex *y, size_t L)
   r.freq_norm = s->rowfrq[best];
   r.snr_db    = best_ptm;
   return r;
+}
+
+/* The standard deviations of m and of m^2 / 2 weighted by the squared window,
+   m the centred index of n samples: the surface's scales along frequency and
+   chirp rate, over 2 pi. */
+static void
+noise_scales (size_t n, double *s, double *q)
+{
+  const size_t nw = n < PPE_NOISE_WIN_N ? n : PPE_NOISE_WIN_N;
+  float       *w  = dp_xmallocn (nw, sizeof *w);
+  dp_kaiser_window (w, nw, (float)dp_kaiser_beta_for_sidelobe (PPE_WINDOW_DB));
+  double p0 = 0.0, p2 = 0.0, p4 = 0.0;
+  for (size_t i = 0; i < nw; i++)
+    {
+      const double m = (double)i - 0.5 * (double)(nw - 1);
+      const double p = (double)w[i] * (double)w[i];
+      p0 += p;
+      p2 += p * m * m;
+      p4 += p * m * m * m * m;
+    }
+  free (w);
+  const double up = (double)n / (double)nw, v = p2 / p0;
+  *s = up * sqrt (v);
+  *q = up * up * 0.5 * sqrt (p4 / p0 - v * v);
+}
+
+static double
+noise_cells (double s, double q, double max_rate, double t)
+{
+  return 2.0 * sqrt (M_PI * t) * s
+         + 4.0 * M_PI * (2.0 * t - 1.0) * s * q * max_rate;
+}
+
+double
+dp_ppe_noise_cells (size_t n, double max_rate, double t)
+{
+  if (n < 4 || !(max_rate >= 0.0) || !isfinite (max_rate) || !(t >= 1.0)
+      || !isfinite (t))
+    return NAN;
+  double s, q;
+  noise_scales (n, &s, &q);
+  return noise_cells (s, q, max_rate, t);
+}
+
+double
+dp_ppe_noise_design (size_t n, double max_rate, double pfa, double *t)
+{
+  if (n < 4 || !(max_rate >= 0.0) || !isfinite (max_rate)
+      || !(pfa > 0.0 && pfa < 1.0))
+    return NAN;
+  double s, q;
+  noise_scales (n, &s, &q);
+  /* cells exp(-t) = -ln(1 - pfa), which falls with t from t = 1.5 (the
+     rate term's own peak) up: bracket it, then halve. */
+  const double want = log (-log1p (-pfa));
+  double       lo = 1.5, hi = 3.0;
+  if (log (noise_cells (s, q, max_rate, lo)) - lo < want)
+    return NAN;
+  while (log (noise_cells (s, q, max_rate, hi)) - hi > want)
+    hi *= 2.0;
+  for (int i = 0; i < 60; i++)
+    {
+      const double mid = 0.5 * (lo + hi);
+      if (log (noise_cells (s, q, max_rate, mid)) - mid > want)
+        lo = mid;
+      else
+        hi = mid;
+    }
+  if (t)
+    *t = hi;
+  /* snr_db is against the mean of the dB, and an exponential bin's sits
+     10 gamma_E / ln 10 (2.51) dB under the dB of its mean. */
+  return 10.0 * log10 (hi) + 10.0 * 0.57721566490153286 / log (10.0);
+}
+
+double
+dp_ppe_noise_threshold_db (const dp_ppe_state_t *s, size_t n, double pfa)
+{
+  return n <= s->max_len ? dp_ppe_noise_design (n, s->max_rate, pfa, NULL)
+                         : NAN;
 }

@@ -2912,8 +2912,12 @@ kwarg-parity-check: ## Verify each binding accepts the keywords its stub publish
 # none -- the reader concludes the claim is unsupported (#795). In the
 # commit hook's docs-invariants list too (#3276: a commit that passed the
 # hook failed it in `make lint` and reached a push).
-doc-sections-check: ## Verify every `docs/x.md` section citation resolves
-	@$(UV) run python scripts/check_doc_sections.py
+#
+# With a base it also refuses a count in scripts/.doc-section-bare-exempt that
+# rose on the branch. docs-check runs it without one: its CI checkout is
+# shallow, and has no base to read.
+doc-sections-check: ## Verify every section citation resolves, and is a link on a docs page
+	@$(UV) run python scripts/check_doc_sections.py --base $(CHANGELOG_BASE)
 
 # The third half of a prose citation: a `dp_*` name a page tells the reader
 # to call. A fence marked skip= is not compiled and prose is not a fence, so

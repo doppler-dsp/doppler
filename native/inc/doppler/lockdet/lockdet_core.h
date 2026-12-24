@@ -84,7 +84,7 @@ extern "C"
     uint32_t n_down;    /**< consecutive misses required to drop (>= 1).  */
     uint32_t cnt;       /**< running consecutive-look verify counter.     */
     int locked;         /**< current decision (1 = locked).               */
-    double interval;    /**< seconds between checks; 0 = not stated.      */
+    double interval;    /**< samples between checks; 0 = not stated.      */
     double p_miss;      /**< chance a check misses, signal present.       */
     double p_false;     /**< chance a check passes, on noise.             */
   } dp_lockdet_state_t;
@@ -95,7 +95,7 @@ extern "C"
    * The one predicate dp_lockdet_set_rates() and dp_lockdet_state_ok()
    * both ask, so a blob cannot carry rates the setter would refuse.
    *
-   * @param interval  Seconds between checks.
+   * @param interval  Time between checks.
    * @param p_miss    Chance that one check misses, signal present.
    * @param p_false   Chance that one check passes, on noise.
    * @return Non-zero when the interval is finite and positive and both
@@ -292,16 +292,23 @@ extern "C"
    * then be sized for a chance over a span of time. The decision itself does
    * not read these.
    *
+   * The interval is in samples into whatever feeds the detector, because an
+   * object that tracks has no sample rate; whoever sizes the counts supplies
+   * it (dp_lock_flag_t::rate). A detector stepped by hand may count in
+   * anything, seconds included.
+   *
    * Each check must be independent of the last: a statistic smoothed over
    * many looks and checked on every one of them repeats itself, and rates
    * stated for it promise more than it delivers.
    *
    * Every call that moves a threshold clears all three (dp_lockdet_init(),
    * dp_lockdet_configure() and the two threshold setters), because they
-   * belong to the thresholds they were measured at.
+   * belong to the thresholds they were measured at. A change that alters the
+   * checks without moving a threshold, such as another block length or loop
+   * bandwidth, makes them stale too: whoever makes it states them again.
    *
    * @param state     Must be non-NULL.
-   * @param interval  Seconds between checks; finite and > 0.
+   * @param interval  Time between checks, in samples; finite and > 0.
    * @param p_miss    Chance that one check misses with the signal present,
    *                  strictly between 0 and 1.
    * @param p_false   Chance that one check passes on noise, strictly between
@@ -312,7 +319,7 @@ extern "C"
    * >>> d = LockDet(up_thresh=1.5, down_thresh=1.2, n_up=2, n_down=3)
    * >>> d.interval                       # not stated yet
    * 0.0
-   * >>> d.set_rates(interval=0.01, p_miss=0.01, p_false=1e-3)
+   * >>> d.set_rates(interval=4000, p_miss=0.01, p_false=1e-3)
    * >>> d.p_miss
    * 0.01
    * >>> d.configure(3.0, 2.5, 2, 3)      # new thresholds: state them again
@@ -323,6 +330,20 @@ extern "C"
    */
   int dp_lockdet_set_rates(dp_lockdet_state_t *state, double interval,
                         double p_miss, double p_false);
+
+  /**
+   * @brief Change the verify counts alone.
+   *
+   * The thresholds, the stated rates and the current decision stay; the
+   * in-flight verify run restarts, so it is counted wholly under the new
+   * counts.
+   *
+   * @param state   Must be non-NULL.
+   * @param n_up    Consecutive hits to declare; clamped to >= 1.
+   * @param n_down  Consecutive misses to drop; clamped to >= 1.
+   */
+  void dp_lockdet_set_counts(dp_lockdet_state_t *state, uint32_t n_up,
+                          uint32_t n_down);
 
   /**
    * @brief Drop the lock and clear the verify counter; keep the config.

@@ -103,6 +103,9 @@ Here are the classes, structs, unions and interfaces with brief descriptions:
 * **struct** [**dp\_interp\_table\_state\_t**](structdp__interp__table__state__t.md) _InterpolatedTable state._     
 * **struct** [**dp\_iq16\_t**](structdp__iq16__t.md) _One q15 complex sample: the element the i16 ring's view hands back._     
 * **struct** [**dp\_lo\_state\_t**](structdp__lo__state__t.md) _LO state._     
+* **struct** [**dp\_lock\_budget\_t**](structdp__lock__budget__t.md) _What the caller will accept. A field of 0 takes its default, so_ `{ .drop = 1e-4 }` _changes one thing._    
+* **struct** [**dp\_lock\_flag\_t**](structdp__lock__flag__t.md) _One flag, and what turns its samples into seconds._     
+* **struct** [**dp\_lock\_report\_t**](structdp__lock__report__t.md) _What a set of counts gives, for one flag or for several._     
 * **struct** [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) _A lock detector's RULE: its levels and verify counts, without its running count or decision._     
 * **struct** [**dp\_lockdet\_state\_t**](structdp__lockdet__state__t.md) _Lock-detector state (embeddable by value; pointer-free POD)._     
 * **struct** [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) _Second-order PI loop filter state (embeddable by value)._     

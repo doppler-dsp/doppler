@@ -3429,7 +3429,7 @@ GALLERY_SCRIPTS := \
     src/doppler/examples/wlan_presets_demo.py \
     src/doppler/examples/dsss_burst_receiver_demo.py \
     src/doppler/examples/dsss_burst_ber_demo.py \
-    src/doppler/examples/async_dsss_receiver_spec_demo.py \
+    src/doppler/examples/async_dsss_receiver_415_demo.py \
     src/doppler/examples/async_dsss_receiver_lifecycle.py \
     src/doppler/examples/async_dsss_pool_scene.py \
     src/doppler/examples/async_dsss_pool_demo.py \

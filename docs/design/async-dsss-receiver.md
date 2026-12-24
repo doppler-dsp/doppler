@@ -70,7 +70,7 @@ record, at a carrier and a capture rate (`dp_ccsds_415_point()`, in Python
 (`dp_ccsds_415_scene()`, `ccsds415_scene()`, computed with fast math off so a
 C program and its Python twin read the same bits), and the receiver and pool built
 there (`Ccsds415Receiver`, `Ccsds415Pool`) from one table of arguments
-(`dp_ccsds_415_rx()`). The C harnesses and benches, the spec demo pair and
+(`dp_ccsds_415_rx()`). The C harnesses and benches, the 415 demo pair and
 `ccsds415_receiver.py` read them there. `R_env` is a constant that
 `test_async_dsss_receiver_core.c` holds equal to the pass model it comes
 from (`dp_s415_r_env()`, [`native/tests/dp_s415_test.h`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/tests/dp_s415_test.h)).
@@ -2963,6 +2963,6 @@ ______________________________________________________________________
     which shares §2.2's `dp_correlator_handoff_t`.
 - [`burst-bank.md`](burst-bank.md) — the burst bank this page's continuous
     case was split from.
-- [AsyncDsssReceiver: the specification waveform](../gallery/async-dsss-receiver-spec.md)
+- [AsyncDsssReceiver: the CCSDS 415.1-B-1 forward link](../gallery/async-dsss-receiver-415.md)
     and [Streaming Async Despreader](../gallery/async-despread.md) — the
     gallery demonstrations of §4 and §3.

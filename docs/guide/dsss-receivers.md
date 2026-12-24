@@ -272,7 +272,7 @@ behind one `steps()` call for the continuous *asynchronous* waveform
 Costas that tracks the Doppler dynamics before the code loop, and a
 post-despread mop-up loop — plus carrier→code aiding for coupled clock
 Doppler and a binary symbol-lock indicator. See the gallery page
-[AsyncDsssReceiver: the specification waveform](../gallery/async-dsss-receiver-spec.md)
+[AsyncDsssReceiver: the CCSDS 415.1-B-1 forward link](../gallery/async-dsss-receiver-415.md)
 for an end-to-end decode through physically-coupled Doppler.
 
 The receiver reports one consistent picture by value through `status()`.

@@ -551,7 +551,6 @@ add_subdirectory(native/src/ccsds_tm)
 add_subdirectory(native/src/ccsds_415)
 add_subdirectory(native/src/conv)
 add_subdirectory(native/src/rs)
-add_subdirectory(native/src/lock_combine)
 add_subdirectory(native/src/frame)
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:ccsds_tm_core>)
 target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:ccsds_tm_core>)
@@ -691,6 +690,9 @@ target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:despreader_core>)
 add_subdirectory(native/src/dft_matrix)
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:dft_matrix_core>)
 target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:dft_matrix_core>)
+add_subdirectory(native/src/lock_combine)
+target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:lock_combine_core>)
+target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:lock_combine_core>)
 add_subdirectory(native/src/syncword)
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:syncword_core>)
 target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:syncword_core>)
@@ -976,10 +978,6 @@ target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:ccsds_415_frame_core>
 # jm 0.62's wiring check is what named it; the line is ours.
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:conv_core>)
 target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:conv_core>)
-
-# lock_combine_core: an installed header whose every function is out of line.
-target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:lock_combine_core>)
-target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:lock_combine_core>)
 
 # rs_core, the outer code, on the same argument as conv_core: native/inc/doppler/rs
 # is an installed header whose every function is out-of-line, and `ccsds_tm`

@@ -137,3 +137,11 @@ doc = "Last block-averaged lock statistic: mean(2*(|on-time|^2-|mid-symbol|^2)/(
 name = "locked"
 type = "bool"
 doc = "Current timing-lock decision: True after the verify count of consecutive above-threshold decisions, False again after the drop count of consecutive below-threshold ones (see configure_lock)."
+
+[[symsync.properties]]
+name = "_capsule"
+type = "capsule"
+capsule = "doppler.detection.lockdet"
+expr = "&self->handle->lock"
+capsule_type = "dp_lockdet_state_t *"
+doc = "This object's lock detector, lent to LockCombine.watch(). The watch keeps it alive."

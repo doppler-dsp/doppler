@@ -4137,3 +4137,31 @@ unit = "call"
 definition = "One MatrixDFT.execute on a contiguous 64 by 800 section, returning 17 by 17 bins, through the Python binding, so the wheel's call overhead is included. Per call."
 domain = "call"
 count = 1
+
+["c:lock_combine::read[flags=5]"]
+name = "One answer from five locks"
+unit = "call"
+definition = "dp_lock_combine(): reading five lock flags into one answer and the word that says which are down, per call."
+domain = "call"
+count = 1
+
+["c:lock_combine::size[flags=5]"]
+name = "Sizing five locks' verify counts"
+unit = "call"
+definition = "dp_lock_combine_size(): choosing the verify counts of five locks from one budget, done once at set-up, per call."
+domain = "call"
+count = 1
+
+["py:lock_combine::test_bench_locked"]
+name = "One answer from five locks, from Python"
+unit = "call"
+definition = "LockCombine.locked over five watched LockDet objects, per read."
+domain = "call"
+count = 1
+
+["py:lock_combine::test_bench_size"]
+name = "Sizing five locks' verify counts, from Python"
+unit = "call"
+definition = "LockCombine.size() on five watched LockDet objects, done once at set-up, per call."
+domain = "call"
+count = 1

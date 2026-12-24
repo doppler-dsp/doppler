@@ -1,5 +1,5 @@
 # detection/detection.pyi — type stubs for the detection C extension.
-from typing import final
+from typing import Any, final
 
 import numpy as np
 import numpy.typing as npt
@@ -43,6 +43,53 @@ class SyncHit(tuple[int, int, int, int]):
         """Hamming distance to the marker at that offset, in the polarity
         reported.
         """
+
+@final
+class LockReport(tuple[float, float, float, float, float, float]):
+    """What the watched flags' verify counts give. The drop figures count only
+    time on a good signal and the declare figures only time on noise. The
+    declare figures are bounds, however the flags are related. The two times
+    assume level thresholds; a gap between them makes the real times longer.
+
+    Attributes
+    ----------
+    drop_chance : float
+        Chance of a false drop in the span.
+    drop_gap : float
+        Average seconds between false drops.
+    declare_chance : float
+        At most this chance of a false declare in the span.
+    declare_gap : float
+        At least this many seconds between false declares, on average.
+    loss_time : float
+        Average seconds until a vanished signal is reported.
+    declare_time : float
+        Average seconds for the slowest flag to declare on a good signal.
+    """
+
+    @property
+    def drop_chance(self) -> float:
+        """Chance of a false drop in the span."""
+
+    @property
+    def drop_gap(self) -> float:
+        """Average seconds between false drops."""
+
+    @property
+    def declare_chance(self) -> float:
+        """At most this chance of a false declare in the span."""
+
+    @property
+    def declare_gap(self) -> float:
+        """At least this many seconds between false declares, on average."""
+
+    @property
+    def loss_time(self) -> float:
+        """Average seconds until a vanished signal is reported."""
+
+    @property
+    def declare_time(self) -> float:
+        """Average seconds for the slowest flag to declare on a good signal."""
 
 @final
 class DetOnmid(tuple[int, float, int, int]):
@@ -283,6 +330,31 @@ class LockDet:
 
         """
 
+    def set_counts(self, n_up: int, n_down: int) -> None:
+        """Change the verify counts alone.
+
+        The thresholds, the stated rates and the current decision stay; the
+        in-flight verify run restarts, so it is counted wholly under the new
+        counts.
+
+        Parameters
+        ----------
+        n_up : int
+            Consecutive hits to declare; clamped to >= 1.
+        n_down : int
+            Consecutive misses to drop; clamped to >= 1.
+
+        Examples
+        --------
+        >>> from doppler.detection import LockDet
+        >>> d = LockDet(2.0, 1.5)
+        >>> d.set_rates(4000, 0.01, 1e-3)
+        >>> d.set_counts(3, 5)
+        >>> d.n_up, d.n_down, d.p_miss
+        (3, 5, 0.01)
+
+        """
+
     def reset(self) -> None:
         """Drop the lock and clear the verify counter; keep the config.
 
@@ -399,16 +471,24 @@ class LockDet:
     def p_false(self) -> float:
         """Chance that one check passes on noise; 0 when not stated."""
 
+    @property
+    def _capsule(self) -> Any:
+        """This object's lock detector, lent to LockCombine.watch(). The watch
+        keeps it alive.
+        """
+
     def destroy(self) -> None:
-        """Release the underlying C resources immediately.
+        """Close the object; the memory goes with its last user.
 
         Ordinarily unnecessary: the resources are freed when the object is
-        garbage-collected. Call this to release them at a definite point
-        instead, or use the object as a context manager, which calls it on
-        exit.
+        garbage-collected. Call this, or use the object as a context manager,
+        to end its use at a definite point.
 
-        Idempotent: calling it again on an already-released object does
-        nothing. Every other method raises ``RuntimeError`` once it has run.
+        A consumer this object's ``_capsule`` was handed to may still hold its
+        pointer, and keeps this object alive while it does: the memory is freed
+        when the last of them, and this object, are gone, not here (gh-2346).
+        Idempotent: calling it again does nothing. Every other method raises
+        ``RuntimeError`` once it has run.
         """
 
     def __enter__(self) -> "LockDet":
@@ -632,6 +712,267 @@ class SyncFinder:
         /,
     ) -> None:
         """Exit a context manager, releasing the SyncFinder.
+
+        Equivalent to calling `destroy()`. Returns ``None``, so an exception
+        raised inside the `with` body propagates normally; this never
+        suppresses one.
+
+        Parameters
+        ----------
+        exc_type : object | None
+            Exception class, or None. Ignored.
+        exc : object | None
+            Exception instance, or None. Ignored.
+        tb : object | None
+            Traceback object, or None. Ignored.
+        """
+
+@final
+class LockCombine:
+    """One lock answer from several lock flags.
+
+    Examples
+    --------
+    >>> from doppler.detection import LockCombine, LockDet
+    >>> code, timing = LockDet(3.0, 3.0), LockDet(0.3, 0.3)
+    >>> lock = LockCombine()
+    >>> lock.watch(code, timing)
+    >>> code.step(5.0), lock.locked, lock.down
+    (1, False, 2)
+    >>> timing.step(0.9), lock.locked, lock.down
+    (1, True, 0)
+
+    """
+
+    def __init__(self, /, *args, **kwargs) -> None: ...
+    def watch(
+        self,
+        a: object,
+        b: object | None,
+        c: object | None,
+        d: object | None,
+        e: object | None,
+        f: object | None,
+        g: object | None,
+        h: object | None,
+    ) -> None:
+        """Choose the flags the answer is made of, replacing any before.
+
+        Give a LockDet, or an object with one lock of its own: a Dll, a Costas,
+        a CarrierNda, a SymbolSync or a RateSync. A Despreader has two, given
+        as `code_lock` and `carrier_lock`. The objects are watched, not copied:
+        the answer follows them.
+
+        On a refusal the flags watched before are kept.
+
+        Parameters
+        ----------
+        a : object
+            The first flag: flag 0, bit 0 of `down`.
+        b : object | None
+            Flag 1.
+        c : object | None
+            Flag 2.
+        d : object | None
+            Flag 3.
+        e : object | None
+            Flag 4.
+        f : object | None
+            Flag 5.
+        g : object | None
+            Flag 6.
+        h : object | None
+            Flag 7.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            the reason the C call gives, or ``watch: the flags were refused``,
+            with the return code appended (gh-869), when it gives none.
+
+        Examples
+        --------
+        >>> from doppler.detection import LockCombine, LockDet
+        >>> flag = LockDet(3.0, 3.0)
+        >>> LockCombine().watch(flag, flag)
+        Traceback (most recent call last):
+            ...
+        ValueError: flag 1 is flag 0 again; give each flag once
+
+        """
+
+    def set_rates(
+        self,
+        flag: int,
+        interval: float,
+        p_miss: float,
+        p_false: float,
+    ) -> None:
+        """State how often one watched flag checks, and how often a check is
+        wrong.
+
+        For a flag inside another object, whose detector has no set_rates() to
+        call. A SymbolSync has stated its own. The numbers are cleared when the
+        object's lock rule changes, and are then stated again.
+
+        Every check must be independent of the last one, so a lock that looks
+        at a smoothed value on every symbol has no honest numbers to give.
+
+        Parameters
+        ----------
+        flag : int
+            Which flag, from 0, in the order watch() took them.
+        interval : float
+            Samples between checks; > 0.
+        p_miss : float
+            Chance that one check misses on a good signal; in (0, 1).
+        p_false : float
+            Chance that one check passes on noise; in (0, 1).
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            the reason the C call gives, or ``set_rates: the rates were
+            refused``, with the return code appended (gh-869), when it gives
+            none.
+
+        Examples
+        --------
+        >>> from doppler.detection import LockCombine, LockDet
+        >>> lock = LockCombine()
+        >>> lock.watch(LockDet(3.0, 3.0))
+        >>> lock.set_rates(0, interval=4000, p_miss=0.01, p_false=1e-3)
+        >>> lock.size([1e6])
+        >>> lock.report().drop_chance < 1e-3
+        True
+
+        """
+
+    def size(
+        self,
+        rates: npt.NDArray[np.float64],
+        span: float = 600.0,
+        drop: float = 1e-3,
+        declare: float = 1e-2,
+    ) -> None:
+        """Choose every watched flag's verify counts, so the answer keeps a
+        promise.
+
+        On a good signal the answer drops with chance at most `drop` in `span`
+        seconds. On noise each flag declares with chance at most `declare` in
+        the same time. report() says what the counts chosen give.
+
+        A flag is refused when it has not stated its rates: a guessed rate
+        would size a count that means nothing. State them with set_rates().
+
+        Parameters
+        ----------
+        rates : npt.NDArray[np.float64]
+            Samples a second into each flag's object, one a flag; a single one
+            is for all of them.
+        span : float, default 600.0
+            Seconds the two chances are over.
+        drop : float, default 1e-3
+            Chance the answer drops, on a good signal; in (0, 1).
+        declare : float, default 1e-2
+            Chance any one flag declares, on noise; in (0, 1).
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            the reason the C call gives, or ``size: the flags could not be
+            sized``, with the return code appended (gh-869), when it gives
+            none.
+
+        Examples
+        --------
+        >>> from doppler.detection import LockCombine, LockDet
+        >>> lock = LockCombine()
+        >>> lock.watch(LockDet(3.0, 3.0))
+        >>> lock.size([1e6])  # doctest: +ELLIPSIS
+        Traceback (most recent call last):
+            ...
+        ValueError: flag 0 has not stated how often its checks are wrong; ...
+
+        """
+
+    def report(self) -> LockReport:
+        """What the watched flags' counts give, over the span last sized for.
+
+        The drop figures count only time on a good signal, and the declare
+        figures only time on noise. The declare figures are bounds, however the
+        flags are related: the chance is at most `declare_chance` and the
+        average gap at least `declare_gap`.
+
+        The two times assume level thresholds (`up_thresh` equal to
+        `down_thresh`). With a gap between them the real times are longer.
+
+        Returns
+        -------
+        LockReport
+            The report. Every figure is NaN before a size(), and after a flag
+            has lost its stated rates.
+
+        Examples
+        --------
+        >>> from doppler.detection import LockCombine, LockDet
+        >>> code, timing = LockDet(3.0, 3.0), LockDet(0.3, 0.3)
+        >>> code.set_rates(4000, 0.01, 1e-3)
+        >>> timing.set_rates(30000, 0.01, 1e-3)
+        >>> lock = LockCombine()
+        >>> lock.watch(code, timing)
+        >>> lock.size([1e6])
+        >>> r = lock.report()
+        >>> r.drop_chance < 1e-3, r.loss_time < 0.03
+        (True, True)
+
+        """
+
+    @property
+    def locked(self) -> bool:
+        """Is every watched flag locked, now. False while none is watched."""
+
+    @property
+    def down(self) -> int:
+        """Which watched flags are down: bit i for flag i, in the order watch()
+        took them. 0 when none is.
+        """
+
+    def destroy(self) -> None:
+        """Release the underlying C resources immediately.
+
+        Ordinarily unnecessary: the resources are freed when the object is
+        garbage-collected. Call this to release them at a definite point
+        instead, or use the object as a context manager, which calls it on
+        exit.
+
+        Idempotent: calling it again on an already-released object does
+        nothing. Every other method raises ``RuntimeError`` once it has run.
+        """
+
+    def __enter__(self) -> "LockCombine":
+        """Enter a context manager, returning this object.
+
+        Lets a LockCombine be used in a `with` statement so its C resources are
+        released deterministically on exit rather than at collection time.
+
+        Returns
+        -------
+        LockCombine
+            This same object, not a copy.
+        """
+
+    def __exit__(
+        self,
+        exc_type: object | None = ...,
+        exc: object | None = ...,
+        tb: object | None = ...,
+        /,
+    ) -> None:
+        """Exit a context manager, releasing the LockCombine.
 
         Equivalent to calling `destroy()`. Returns ``None``, so an exception
         raised inside the `with` body propagates normally; this never

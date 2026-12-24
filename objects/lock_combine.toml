@@ -1,0 +1,92 @@
+# One lock answer from several lock flags (docs/design/lock-combine.md).
+#
+# The flags are borrowed: `retain` keeps each watched object alive, and a
+# second watch() lets the first one's go. The defaults of b..h are missing
+# from the stub until just-makeit#3117.
+[lock_combine]
+no_state = "true"
+no_step = "true"
+no_reset = "true"
+class_name = "LockCombine"
+depends_on = [
+  { name = "lockdet", link = true },
+  { name = "detection", link = true },
+]
+fragment = "generated"
+
+[[lock_combine.methods]]
+name = "watch"
+arg_type = "void"
+return_type = "int"
+status_return = true
+why = true
+error = "ValueError"
+error_message = "watch: the flags were refused"
+params = [
+  { name = "a", type = "dp_lockdet_state_t *", capsule = "doppler.detection.lockdet", required = true, retain = true },
+  { name = "b", type = "dp_lockdet_state_t *", capsule = "doppler.detection.lockdet", default = "None", retain = true },
+  { name = "c", type = "dp_lockdet_state_t *", capsule = "doppler.detection.lockdet", default = "None", retain = true },
+  { name = "d", type = "dp_lockdet_state_t *", capsule = "doppler.detection.lockdet", default = "None", retain = true },
+  { name = "e", type = "dp_lockdet_state_t *", capsule = "doppler.detection.lockdet", default = "None", retain = true },
+  { name = "f", type = "dp_lockdet_state_t *", capsule = "doppler.detection.lockdet", default = "None", retain = true },
+  { name = "g", type = "dp_lockdet_state_t *", capsule = "doppler.detection.lockdet", default = "None", retain = true },
+  { name = "h", type = "dp_lockdet_state_t *", capsule = "doppler.detection.lockdet", default = "None", retain = true },
+]
+
+[[lock_combine.methods]]
+name = "set_rates"
+fn = "dp_lock_combine_watch_rates"
+arg_type = "void"
+return_type = "int"
+status_return = true
+why = true
+error = "ValueError"
+error_message = "set_rates: the rates were refused"
+params = [
+  { name = "flag", type = "size_t" },
+  { name = "interval", type = "double" },
+  { name = "p_miss", type = "double" },
+  { name = "p_false", type = "double" },
+]
+
+[[lock_combine.methods]]
+name = "size"
+fn = "dp_lock_combine_watch_size"
+arg_type = "void"
+return_type = "int"
+status_return = true
+why = true
+error = "ValueError"
+error_message = "size: the flags could not be sized"
+params = [
+  { name = "rates", type = "double[]" },
+  { name = "span", type = "double", default = "600.0" },
+  { name = "drop", type = "double", default = "1e-3" },
+  { name = "declare", type = "double", default = "1e-2" },
+]
+
+[[lock_combine.methods]]
+name = "report"
+fn = "dp_lock_combine_watch_report"
+arg_type = "void"
+return_type = "dp_lock_report_t"
+single = true
+record_name = "LockReport"
+record_module = "doppler.detection"
+record_doc = "What the watched flags' verify counts give. The drop figures count only time on a good signal and the declare figures only time on noise. The declare figures are bounds, however the flags are related. The two times assume level thresholds; a gap between them makes the real times longer."
+result_fields = [
+  { name = "drop_chance", type = "double", doc = "Chance of a false drop in the span." },
+  { name = "drop_gap", type = "double", doc = "Average seconds between false drops." },
+  { name = "declare_chance", type = "double", doc = "At most this chance of a false declare in the span." },
+  { name = "declare_gap", type = "double", doc = "At least this many seconds between false declares, on average." },
+  { name = "loss_time", type = "double", doc = "Average seconds until a vanished signal is reported." },
+  { name = "declare_time", type = "double", doc = "Average seconds for the slowest flag to declare on a good signal." },
+]
+
+[[lock_combine.properties]]
+name = "locked"
+type = "bool"
+
+[[lock_combine.properties]]
+name = "down"
+type = "uint64_t"

@@ -758,16 +758,30 @@ class Despreader:
         """
     @bn_code.setter
     def bn_code(self, value: float) -> None: ...
+    @property
+    def code_lock(self) -> Any:
+        """The code loop's lock detector, lent to LockCombine.watch(). The
+        watch keeps it alive.
+        """
+
+    @property
+    def carrier_lock(self) -> Any:
+        """The carrier loop's lock detector, lent to LockCombine.watch(). The
+        watch keeps it alive.
+        """
+
     def destroy(self) -> None:
-        """Release the underlying C resources immediately.
+        """Close the object; the memory goes with its last user.
 
         Ordinarily unnecessary: the resources are freed when the object is
-        garbage-collected. Call this to release them at a definite point
-        instead, or use the object as a context manager, which calls it on
-        exit.
+        garbage-collected. Call this, or use the object as a context manager,
+        to end its use at a definite point.
 
-        Idempotent: calling it again on an already-released object does
-        nothing. Every other method raises ``RuntimeError`` once it has run.
+        A consumer this object's ``_capsule`` was handed to may still hold its
+        pointer, and keeps this object alive while it does: the memory is freed
+        when the last of them, and this object, are gone, not here (gh-2346).
+        Idempotent: calling it again does nothing. Every other method raises
+        ``RuntimeError`` once it has run.
         """
 
     def __enter__(self) -> "Despreader":

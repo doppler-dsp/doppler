@@ -19,7 +19,9 @@ del _os, _sys
 
 from .detection import (  # noqa: E402
     DetOnmid,
+    LockCombine,
     LockDet,
+    LockReport,
     SyncFinder,
     SyncHit,
     det_cn0_to_snr,
@@ -87,4 +89,6 @@ __all__ = [
     "det_size_onmid",
     "det_transition_tail",
     "det_transition_threshold",
+    "LockCombine",
+    "LockReport",
 ]

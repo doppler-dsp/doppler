@@ -47,6 +47,8 @@ from math import sqrt
 from pathlib import Path
 
 import numpy as np
+from scipy.stats import nct
+from scipy.stats import t as student_t
 
 from doppler.detection import det_ema_alpha
 from doppler.mpsk import mpsk_map
@@ -108,6 +110,49 @@ ESNO_DECIM = 64
 #: it rather than copying the digits.
 ALPHA = 0.05
 ANALYTIC_SD = sqrt(0.5 * ALPHA / (2.0 - ALPHA))
+
+#: §2.7's noise record: samples, and how many the EMA's start-up drops.
+H0_NSAMP = 200_000
+H0_SKIP = 2_000
+
+#: The smallest narrowing of the H0 spread §4 must catch, as a fraction of
+#: it: the tolerance the 1-sample arm is held to against the derivation.
+H0_NARROWING = 0.02
+#: The chance §4's comparison fails a healthy loop, over all its geometries
+#: together, and the chance it misses that narrowing in one of them.
+H0_FALSE_RED = 1e-3
+H0_MISS = 1e-3
+
+
+def h0_draws() -> tuple[int, float, float]:
+    """Noise draws the H0 comparison needs, its Student-t threshold, and the
+    scatter of one draw's difference as a fraction of the spread.
+
+    One record gives the spread to a relative error of
+    ``sqrt(sum(rho_k**2) / (2 N))``: the EMA is a first-order filter, so
+    ``rho_k = (1 - alpha)**|k|`` and the sum is
+    ``(1 + q**2) / (1 - q**2)`` with ``q = 1 - alpha``. A difference of two
+    spreads has `sqrt(2)` times that, taking them as independent. One draw
+    cannot resolve the narrowing: the error is half of it, and a limit on one
+    draw failed on whichever platform's rounding was unlucky (#2882).
+
+    The mean over `n` draws is judged against its own standard error, so the
+    threshold is Student's with ``n - 1`` degrees of freedom, and what the
+    narrowing reads is noncentral t. `n` is the fewest draws at which that
+    falls short of the threshold no oftener than `H0_MISS`.
+    """
+    q = 1.0 - ALPHA
+    look = sqrt((1 + q * q) / (1 - q * q) / (2 * (H0_NSAMP - H0_SKIP)))
+    sigma = sqrt(2.0) * look
+    tail = H0_FALSE_RED / ((len(NS) - 1) * len(MS))
+    for n in range(2, 1000):
+        crit = float(student_t.isf(tail, n - 1))
+        if nct.cdf(crit, n - 1, H0_NARROWING * sqrt(n) / sigma) <= H0_MISS:
+            return n, crit, sigma
+    raise AssertionError("no draw count resolves H0_NARROWING")
+
+
+H0_DRAWS, H0_CRIT, H0_SIGMA = h0_draws()
 
 #: The shipped decision rule, read back off a constructed object where it
 #: matters. `CARRIER_NDA_LOCK_DEFAULT_UP` is private to `carrier_nda_core.c`,
@@ -389,17 +434,23 @@ def u_max_for(
     return lo
 
 
-def h0_stats(m: int, *, n: int = N_ARM, nsamp: int = 200_000, seed: int = 13):
+def h0_stats(m: int, *, n: int = N_ARM, nsamp: int = H0_NSAMP, seed: int = 13):
     """Mean, sd and worst excursion of the lock EMA on noise-only input.
 
-    The first 2000 samples are dropped: the EMA starts at 0 and its own
+    The first `H0_SKIP` samples are dropped: the EMA starts at 0 and its own
     transient is not the H0 law. That start is BELOW the H0 mean of zero
     only by chance, so including it biases the sd downward — the direction
     that would flatter the threshold.
     """
     _, _, rec = run(noise_only(nsamp, seed=seed), m, n=n, decim=1)
-    v = np.asarray(rec["car.lock"])[2000:]
+    v = np.asarray(rec["car.lock"])[H0_SKIP:]
     return float(v.mean()), float(v.std()), float(v.max())
+
+
+def narrowing_t(wide, ref) -> float:
+    """Mean of `wide - ref` over the draws, in its own standard errors."""
+    d = np.asarray(wide) - np.asarray(ref)
+    return float(d.mean() / (d.std(ddof=1) / sqrt(d.size)))
 
 
 def false_declares(
@@ -746,6 +797,7 @@ class Data:
     arm_cost: dict = field(default_factory=dict)
     arm_cm: dict = field(default_factory=dict)
     h0: dict = field(default_factory=dict)
+    h0_sds: dict = field(default_factory=dict)
     verify: list = field(default_factory=list)
     amp: dict = field(default_factory=dict)
     amps: tuple = ()
@@ -1456,13 +1508,20 @@ def characterise() -> Data:
     R.md()
     R.md(
         "Measured on noise-only input, through the object, at every arm "
-        "length — which is where the derivation meets the rest of the loop:"
+        "length — which is where the derivation meets the rest of the loop. "
+        f"Each figure is the mean over {H0_DRAWS} noise draws of "
+        f"{H0_NSAMP:,} samples:"
     )
     R.md()
     rows = []
     for n in NS:
         arm = SPS // n
-        stats = [h0_stats(m, n=n) for m in MS]
+        runs = [
+            np.array([h0_stats(m, n=n, seed=13 + k) for k in range(H0_DRAWS)])
+            for m in MS
+        ]
+        d.h0_sds[arm] = [v[:, 1] for v in runs]
+        stats = [tuple(float(x) for x in v.mean(axis=0)) for v in runs]
         d.h0[arm] = stats
         rows.append(
             [
@@ -2262,15 +2321,27 @@ def limits(d: Data) -> None:
         "and the statistic is zero-mean under H0 at every M and every arm "
         "length, which is the property a threshold is measured from",
     )
+    _low = min(
+        narrowing_t(d.h0_sds[a][i], d.h0_sds[1][i])
+        for a in d.h0_sds
+        if a != 1
+        for i in range(len(MS))
+    )
+    # The failing case: the geometry nearest the 1-sample arm, narrowed by
+    # the least the draw count was sized to catch.
+    _cut = narrowing_t((1.0 - H0_NARROWING) * d.h0_sds[2][-1], d.h0_sds[1][-1])
     R.limit(
-        all(
-            d.h0[a][i][1] >= d.h0[1][i][1] - 1e-3
-            for a in d.h0
-            for i in range(len(MS))
-        ),
+        _low >= -H0_CRIT > _cut,
         "no geometry has a NARROWER H0 spread than the independent-look "
         "derivation predicts — the arm's overlap can only cost effective "
-        "looks, never add them",
+        f"looks, never add them (over {H0_DRAWS} noise draws the lowest mean "
+        f"difference from the 1-sample arm is {_low:+.1f} of its standard "
+        f"errors, refused below {-H0_CRIT:.1f}; the M = {MS[-1]} 2-sample arm "
+        f"narrowed by {H0_NARROWING:.0%} reads {_cut:+.1f}). {H0_DRAWS} is "
+        f"the fewest draws that miss a {H0_NARROWING:.0%} narrowing, and "
+        f"refuse a healthy loop, at most {H0_MISS:.1%} of the time each: one "
+        f"draw's difference scatters by {H0_SIGMA:.1%}, from the lock "
+        "average's coefficient and the record's length",
     )
     R.limit(
         d.h0[8][0][1] > 1.4 * ANALYTIC_SD,

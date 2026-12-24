@@ -82,7 +82,8 @@ asserts five limits at each of three points: the 4 dB Es/N0 floor at 2.2 and
 not below the BPSK bound, it is within 1 dB of that bound, no burst slips,
 and every burst is handed over inside the carrier loop's pull-in. A sixth
 holds the committed sweep to the same 1 dB, from 4 to 7 dB at both
-carriers. Four more are about false detections. On noise alone, at 2.8 GHz,
+carriers, in an 11 MSa/s capture, and two more hold it at 10 and at 12 MSa/s.
+Four more are about false detections. On noise alone, at 2.8 GHz,
 none is tracked on the seed's own Doppler; at each carrier the share the fine
 check passes is not shown to exceed its design. At 2.8 GHz and the 4 dB floor
 the share of real signals refused is not shown to pass 1%.
@@ -1939,15 +1940,17 @@ takes a look only where the in-phase rail changes sign, 66 looks a decision.
 Choosing by the sign change biases the looks upward on noise, so the level is
 0.88 and not the 0.311 of a detector that looks at every symbol:
 `validate_mpsk_receiver_dttl --noise` counts the declares on noise with that
-same choice, 270 of 300,000 decisions for the root-raised cosine and 10 of
-300,000 for the rectangular pulse, against 1 in 1,000 allowed. In a stretch without transitions
+same choice, against 1 in 1,000 allowed. Over 11 runs of 300,000 decisions
+(`--seed0` 1, 1001 to 10001) it is 0.40 in 1,000 for the root-raised cosine and
+0.04 for the rectangular pulse. The runs differ by more than chance, 0.24 to
+0.90 in 1,000 for the root-raised cosine, so decisions in one run are not
+independent and one run's interval is too narrow. In a stretch without transitions
 the flag holds its last answer.
 
 **It is the slow one.** It comes up 408 ms after the hand-over at 4 dB (median;
 the longest of 80 draws took 892 ms) and 307 ms at 10 dB, so it decides when
 `locked` first reads 1. Symbols come out from the hand-over on, and most of
-those before it are good: `locked` confirms them. It drops 260 ms after the signal goes, at most 312 ms,
-and a 50 ms fade never drops it. `locked` does not wait for it to report a
+those before it are good: `locked` confirms them. Its detector drops 260 ms after the signal goes, at most 312 ms. `locked` does not wait for it to report a
 loss: it falls with the first flag, 30 ms after the signal goes (median, at most
 47 ms). The `*_up_ms` and `*_fall_ms` columns of the same run print these.
 
@@ -1982,6 +1985,25 @@ it needs `ln(0.5·bn/(0.73·r_max)) / (ζ·ωn)` symbols of correction to be bac
 the error the bound assumes. Only a symbol with a transition corrects, and half
 of random data does, so the count is of transitions and is half that number. It
 restarts when the rate leaves the bound.
+
+**A coast ends the hold.** In a dropout the timing loop runs on noise, which
+moves its rate, and its detector takes 260 ms to notice. The code and symbol
+flags are both down about 45 ms in, so the coast that begins there clears the
+hold, and the rate settles again on the signal that returns. Counted on 1,600
+fades with `validate_async_dsss_receiver_lock --fades 80` (both carriers, 160
+draws a fade length at 4 dB and 160 at 10):
+
+| fade    | `locked` back over the bound, without / with | back after, 4 dB (median), without / with | 10 dB, without / with |
+| ------- | -------------------------------------------- | ----------------------------------------- | --------------------- |
+| 50 ms   | 0 / 0 of 320                                 | 109 / 193 ms                              | 74 / 194 ms           |
+| 100 ms  | 28 / 2 of 320                                | 94 / 197 ms                               | 80 / 195 ms           |
+| 200 ms  | 66 / 0 of 320                                | 189 / 367 ms                              | 79 / 174 ms           |
+| 250 ms  | 9 / 0 of 320                                 | 386 / 386 ms                              | 325 / 325 ms          |
+| 1000 ms | 0 / 0 of 320                                 | 571 / 571 ms                              | 339 / 339 ms          |
+
+Without it 2 of the 1,600 slipped a symbol while `locked` was up, both after
+100 ms; with it none did. What is left is rare and only at 4 dB: 11 of 4,800
+with `--fades 240`, all after 50 or 100 ms, and no slip in any of them.
 
 ### 4.11 The hand-over
 

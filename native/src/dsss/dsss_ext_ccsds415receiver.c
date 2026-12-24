@@ -382,10 +382,12 @@ static PyStructSequence_Field Ccsds415ReceiverObj_status_fields[] = {
     "searching or refining are not its link's (dp_ber_lock_all(); "
     "async-dsss-receiver.md, \"The error-rate window\"). It is the slowest of "
     "the five: at the 415.1 point and 4 dB it comes up 408 ms after the "
-    "hand-over (the median; the longest of 80 draws took 892 ms), and stays "
-    "up for about 260 ms (at most 300) after the signal has gone. A 50 ms "
-    "fade never drops it. Read `locked` or `symbol_locked` for a loss: about "
-    "30 ms." },
+    "hand-over (the median; the longest of 80 draws took 892 ms). When the "
+    "signal goes it falls with the coast, about 45 ms on, though its detector "
+    "alone would take about 260 ms: in a coast the loop runs on noise, and "
+    "the rate has to settle again on the signal that returns. Read `locked` "
+    "or `symbol_locked` for a loss: about 30 ms, at worst 47 and 59 ms of 160 "
+    "measured." },
   { "lock_metric", "cos(2*phi) over the symbols, drives `symbol_locked`." },
   { "lock_threshold", "`symbol_locked` declares strictly above this." },
   { "car_last_error", "Pre-despread loop's residual, rad (slope 1)." },
@@ -2785,11 +2787,11 @@ static PyTypeObject Ccsds415ReceiverObjType = {
     "bound\n"
     "Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2 and 2.8 GHz and Es/N0 "
     "4,\n"
-    "5, 6 and 7 dB, with the carrier moving at R_env, in an 11 MSa/s capture; "
-    "at\n"
-    "another rate it is not measured. How often and how soon it locks, and "
-    "how\n"
-    "often it slips, are no part of that figure. Every method is\n"
+    "5, 6 and 7 dB, with the carrier moving at R_env, in a 10, 11 or 12 "
+    "MSa/s\n"
+    "capture; at another rate it is not measured. How often and how soon it\n"
+    "locks, and how often it slips, are no part of that figure. Every method "
+    "is\n"
     "AsyncDsssReceiver's, and the numbers are doppler/ccsds/ccsds_415.h's.\n"
     "\n"
     "Parameters\n"

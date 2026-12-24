@@ -4978,7 +4978,7 @@ _test_locked_is_all_five (void)
   /* The signal stops: once coasting, no flag is left up. */
   const size_t    off   = (size_t)(0.03 * fs) / te * te;
   float _Complex *noise = _noise_tail (off, fs, cn0, 31);
-  size_t          coast = 0, held_up = 0;
+  size_t          coast = 0, held_up = 0, unseen = 0;
   DP_CHECK (rx->car_held.lockdet.locked == 1); /* what a coast restores */
   for (size_t p = 0; p < off; p += te)
     {
@@ -4986,7 +4986,13 @@ _test_locked_is_all_five (void)
       coast += rx->car_coasting != 0;
       held_up += rx->car_coasting
                  && dp_async_dsss_receiver_status (rx).carrier_locked;
+      /* Nor does the hold keep its answer, or count on noise, while the
+         timing lock has yet to see the loss. */
+      if (rx->car_coasting)
+        DP_CHECK (!rx->settled && rx->settle_run == 0);
+      unseen += rx->car_coasting && rx->rx->l.timing.lock.locked;
     }
+  DP_CHECK (unseen > 0); /* the case: a coast under a timing lock still up */
   DP_CHECK (coast > 100 && held_up == 0);
   DP_CHECK (dp_async_dsss_receiver_get_locked (rx) == 0);
 
@@ -4994,6 +5000,122 @@ _test_locked_is_all_five (void)
   free (x);
   free (data);
   dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
+/* The settle hold, one rule at a time (doppler#4040): it counts transitions
+ * and not symbols, a rate out of bounds restarts the count, a timing lock
+ * that drops ends it, a new window sizes it again, and a blob carries both
+ * the count and the answer. */
+static int
+_test_the_settle_hold (void)
+{
+  const size_t sf = 7, spc = 4, te = sf * spc, pre = te * 5 + 3;
+  const double fs       = 1.0e6 * (double)spc;
+  const double sym_rate = 35714.29, tsym = fs / sym_rate, cn0 = 70.0;
+
+  float _Complex *x;
+  size_t          n;
+  double         *data;
+  dp_dsss_capture (CODE7, sf, spc, fs, tsym, 0.0, cn0, 4000, pre, 7, &x, &n,
+                   &data);
+  dp_async_dsss_receiver_state_t *rx = _searching_rx (cn0, sym_rate, 0, false);
+  dp_async_dsss_receiver_state_t *rx2
+      = _searching_rx (cn0, sym_rate, 0, false);
+  DP_REQUIRE (rx != NULL && rx2 != NULL);
+  DP_CHECK (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, cn0) == DP_OK);
+  float _Complex tmp[1024];
+  size_t pos = pre;
+  for (; pos + te <= n / 2 && !rx->settled; pos += te)
+    (void)dp_async_dsss_receiver_steps (rx, x + pos, te, tmp, 1024);
+  DP_REQUIRE (rx->settled && rx->settle_run == rx->settle_need);
+
+  /* The answer, carried by a blob. */
+  const size_t   nb   = dp_async_dsss_receiver_state_bytes (rx);
+  unsigned char *blob = dp_xmalloc (nb);
+  dp_async_dsss_receiver_get_state (rx, blob);
+  DP_CHECK (rx2->settled == 0 && rx2->settle_run == 0);
+  DP_REQUIRE (dp_async_dsss_receiver_set_state (rx2, blob) == DP_OK);
+  DP_CHECK (rx2->settled == 1 && rx2->settle_run == rx->settle_need);
+
+  /* Transitions, not symbols: counted here from the symbols that came out.
+     A rule too long to meet keeps the count running. */
+  const uint32_t need = rx->settle_need;
+  rx->settled = 0, rx->settle_run = 0, rx->settle_need = 1000000u;
+  uint32_t trans = 0, syms = 0;
+  int      last = rx->settle_sign;
+  for (size_t i = 0; i < 2000; i++, pos += te)
+    {
+      const size_t k
+          = dp_async_dsss_receiver_steps (rx, x + pos, te, tmp, 1024);
+      DP_REQUIRE (rx->rx->l.timing.lock.locked
+                  && fabs (rx->rx->l.timing.lf.integ) <= rx->settle_rate);
+      for (size_t j = 0; j < k; j++)
+        {
+          const int sign = crealf (tmp[j]) < 0.0f ? -1 : 1;
+          trans += sign != last;
+          last = sign;
+        }
+      syms += (uint32_t)k;
+    }
+  DP_CHECK (trans > 100 && syms > trans + 100); /* the two differ */
+  DP_CHECK (rx->settle_run == trans);
+
+  /* A count under way, carried by a blob. The rule's length is not in it. */
+  dp_async_dsss_receiver_get_state (rx, blob);
+  DP_CHECK (dp_async_dsss_receiver_set_state (rx2, blob) != DP_OK);
+  rx->settle_run = need / 2;
+  dp_async_dsss_receiver_get_state (rx, blob);
+  DP_REQUIRE (dp_async_dsss_receiver_set_state (rx2, blob) == DP_OK);
+  DP_CHECK (rx2->settled == 0 && rx2->settle_run == need / 2);
+  DP_CHECK (rx2->settle_sign == rx->settle_sign);
+
+  /* Out of bounds: the count under way starts again. In bounds, the control,
+     it goes on. */
+  const double keep = rx->settle_rate;
+  (void)dp_async_dsss_receiver_steps (rx, x + pos, te, tmp, 1024);
+  pos += te;
+  DP_CHECK (rx->settle_run >= need / 2);
+  rx->settle_rate = -1.0;
+  (void)dp_async_dsss_receiver_steps (rx, x + pos, te, tmp, 1024);
+  pos += te;
+  DP_CHECK (rx->settle_run == 0);
+  rx->settle_rate = keep;
+
+  /* The timing lock drops: the answer does not survive it. */
+  rx->settled = 1, rx->settle_run = need, rx->settle_need = need;
+  (void)dp_async_dsss_receiver_steps (rx, x + pos, te, tmp, 1024);
+  pos += te;
+  DP_CHECK (rx->settled == 1);
+  rx->rx->l.timing.lock.locked = 0;
+  (void)dp_async_dsss_receiver_steps (rx, x + pos, te, tmp, 1024);
+  DP_CHECK (rx->rx->l.timing.lock.locked == 0);
+  DP_CHECK (rx->settled == 0 && rx->settle_run == 0);
+
+  /* A window sizes the hold: the rule at 275 is not the rule at none, and
+     taking the window away puts the first one back. */
+  const size_t win[] = { 275, 0 };
+  uint32_t     was   = rx->settle_need;
+  for (size_t i = 0; i < 2; i++)
+    {
+      double   rate  = 0.0;
+      uint32_t count = 0;
+      rx->settled    = 1;
+      DP_REQUIRE (dp_async_dsss_receiver_configure_reference (rx, win[i])
+                  == DP_OK);
+      DP_CHECK (dp_async_dsss_receiver_settle_rule (0.005, 0.707, win[i],
+                                                    &rate, &count)
+                == DP_OK);
+      DP_CHECK (rx->settle_rate == rate && rx->settle_need == count);
+      DP_CHECK (rx->settle_need != was && rx->settled == 0);
+      was = rx->settle_need;
+    }
+
+  free (blob);
+  free (x);
+  free (data);
+  dp_async_dsss_receiver_destroy (rx);
+  dp_async_dsss_receiver_destroy (rx2);
   return 0;
 }
 
@@ -10904,6 +11026,7 @@ main (void)
   DP_CHECK (_test_a_grid_change_waits_for_the_store () == 0);
   DP_CHECK (_test_differential_does_not_change_the_symbols () == 0);
   (void)_test_settle_rule ();
+  (void)_test_the_settle_hold ();
   (void)_test_locked_is_all_five ();
   (void)_test_locked_is_a_statement_at_cn0 ();
   (void)_test_one_flag_down_is_a_degrade ();

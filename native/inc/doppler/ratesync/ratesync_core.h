@@ -186,8 +186,8 @@ extern "C"
  *  This many looks a decision, about 133 symbols of random data. */
 #define RATESYNC_LOCK_TRANS_AVGS 66u
 /** @brief Its threshold. A sign change picked out of noise alone reads above
- *  0, so the level is higher than 0.311: noise passes it at most
- *  RATESYNC_LOCK_PFA of the time, counted with this choice of looks by
+ *  0, so the level is higher than 0.311: noise passes it
+ *  under RATESYNC_LOCK_PFA of the time, counted with this choice of looks by
  *  `validate_mpsk_receiver_dttl --noise` for both pulses (its `--check` holds
  *  it). The root-raised cosine sets the level. */
 #define RATESYNC_LOCK_TRANS_THRESH 0.88
@@ -1263,9 +1263,13 @@ extern "C"
 
   /** @brief Current lock decision (1 = locked), verify-counted.
    *
-   *  One decision per block of 133 looks: the block's mean lock statistic
-   *  against 0.311, the threshold symsync sizes at a per-decision pfa of
-   *  1e-3 and pd of 0.9 (rolloff 0.35, Es/N0 10 dB). The lock declares after
+   *  One decision per block of 133 looks, one a symbol: the block's mean
+   *  lock statistic against 0.311, the threshold symsync sizes at a
+   *  per-decision pfa of 1e-3 and pd of 0.9 (rolloff 0.35, Es/N0 10 dB).
+   *  With the "dttl_inphase" detector only a symbol whose sign differs from
+   *  the last one's is a look, 66 a decision (about 133 symbols of random
+   *  data) against 0.88, and a stretch without sign changes holds the last
+   *  answer. The lock declares after
    *  2 consecutive decisions above it and drops after 6 below it: the counts
    *  dp_det_verify_count() gives for those rates at a per-decision
    *  false-transition budget of 1e-6. Those rates are the sizing point's;
@@ -1413,7 +1417,9 @@ extern "C"
    * uses only looks gathered under the new config.
    *
    * @param state        Must be non-NULL.
-   * @param avgs         Looks per decision; clamped >= 1.
+   * @param avgs         Looks per decision; clamped >= 1. A look is a
+   *                     symbol, or with "dttl_inphase" a symbol whose sign
+   *                     differs from the last one's.
    * @param up_thresh    Declare threshold on lock_stat.
    * @param down_thresh  Drop threshold; <= up_thresh for level hysteresis.
    * @param n_up         Consecutive above-threshold decisions to declare.

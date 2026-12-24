@@ -532,8 +532,8 @@ polarity is declared (this receiver is built with
 [its reference on](#inverted-bits-resolving-the-half-turn-with-configure_reference)),
 and until a slip, the bit error rate is within 1 dB of
 the BPSK bound: at 99% confidence at each of Es/N0 4, 5, 6 and 7 dB, at 2.2
-and 2.8 GHz, with the carrier moving at R_env, in an 11 MSa/s capture. At
-another rate it is not measured. So at the 4 dB floor, in an 11 MSa/s
+and 2.8 GHz, with the carrier moving at R_env, in a 10, 11 or 12 MSa/s
+capture. At another rate it is not measured. So at the 4 dB floor, in such a
 capture, expect no more errors than ideal BPSK makes at 3 dB. That says nothing about how soon the receiver locks. The
 measurement is in its
 [validation report](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md).

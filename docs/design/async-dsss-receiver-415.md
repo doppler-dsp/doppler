@@ -236,6 +236,13 @@ the demodulator's carrier flag are constants with no stated rates, and its
 timing flag is derived for 10 dB and another pulse**
 ([#3143][i3143]), so R4 has no derived limit yet.
 
+The code flag compares the winning timing guess with a **noise tap**, the
+same signal correlated at a code phase where the code is not. The phase is
+drawn at random every code period, in whole chips, and never within the
+early-late spacing plus 2 chips of the peak. So the average is over the
+whole off-peak code, and no one sidelobe or interferer can sit in it. The
+draw is from a fixed seed: the same samples give the same lock.
+
 - **Hold.** Once locked, if the code flag and the symbol flag are both
     down, the loops coast instead of following noise.
 - **Release.** Both down for longer than `lost_confirm_s`, the caller's

@@ -74,6 +74,7 @@ static _Thread_local unsigned tl_waits;
 #define dp_cond_wait(c, m) (tl_waits++, (dp_cond_wait)(c, m))
 
 #include "doppler/dp_parallel.h"
+#include "dp_host.h"
 #include "dp_test.h"
 #include "jm_bench.h"
 #include <math.h>
@@ -234,40 +235,6 @@ consume (const rod_ctx_t *c, size_t n)
 
 /* ── the host ───────────────────────────────────────────────────────────── */
 
-static int
-logical_cores (void)
-{
-#ifdef _WIN32
-  SYSTEM_INFO si;
-  GetSystemInfo (&si);
-  return (int)si.dwNumberOfProcessors;
-#else
-  long n = sysconf (_SC_NPROCESSORS_ONLN);
-  return n > 0 ? (int)n : 1;
-#endif
-}
-
-/* Process CPU time (user + system), microseconds. */
-static double
-cpu_us (void)
-{
-#ifdef _WIN32
-  FILETIME c, e, k, u;
-  GetProcessTimes (GetCurrentProcess (), &c, &e, &k, &u);
-  ULARGE_INTEGER kk, uu;
-  kk.LowPart  = k.dwLowDateTime;
-  kk.HighPart = k.dwHighDateTime;
-  uu.LowPart  = u.dwLowDateTime;
-  uu.HighPart = u.dwHighDateTime;
-  return (double)(kk.QuadPart + uu.QuadPart) / 10.0; /* 100 ns units */
-#else
-  struct rusage r;
-  getrusage (RUSAGE_SELF, &r);
-  return (double)(r.ru_utime.tv_sec + r.ru_stime.tv_sec) * 1e6
-         + (double)(r.ru_utime.tv_usec + r.ru_stime.tv_usec);
-#endif
-}
-
 #ifdef __linux__
 /* Resident memory in KiB, or -1. smaps_rollup walks the page tables;
    VmRSS lags them by up to a batch of pages a thread. */
@@ -368,36 +335,10 @@ static void
 host_read (host_t *h)
 {
   memset (h, 0, sizeof *h);
-  h->cores   = logical_cores ();
+  h->cores   = dp_host_cores ();
   h->cal_cpu = -1;
-  strcpy (h->cpu_model, "unknown");
+  dp_host_cpu_model (h->cpu_model, sizeof h->cpu_model);
 #ifdef __linux__
-  FILE *f = fopen ("/proc/cpuinfo", "r");
-  if (f)
-    {
-      char line[256], impl[32] = "", part[32] = "";
-      while (fgets (line, sizeof line, f))
-        {
-          char *v = strchr (line, ':');
-          if (!v)
-            continue;
-          v += 1 + (v[1] == ' ');
-          v[strcspn (v, "\n")] = '\0';
-          if (strncmp (line, "model name", 10) == 0)
-            {
-              snprintf (h->cpu_model, sizeof h->cpu_model, "%s", v);
-              break;
-            }
-          if (!impl[0] && strncmp (line, "CPU implementer", 15) == 0)
-            snprintf (impl, sizeof impl, "%s", v);
-          if (!part[0] && strncmp (line, "CPU part", 8) == 0)
-            snprintf (part, sizeof part, "%s", v);
-        }
-      fclose (f);
-      if (strcmp (h->cpu_model, "unknown") == 0 && impl[0])
-        snprintf (h->cpu_model, sizeof h->cpu_model,
-                  "arm implementer %s part %s", impl, part);
-    }
   read_line ("/sys/devices/system/cpu/online", h->online, sizeof h->online);
   read_line ("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor",
              h->governor, sizeof h->governor);
@@ -891,7 +832,7 @@ run_cell (const grid_t *g, rod_ctx_t *c, int prim, dp_pool_t *pool,
   atomic_store (&c->calls, 0ul);
   (void)one_run (prim, pool, threads, n, c); /* warm */
   atomic_store (&c->calls, 0ul);
-  const double cpu0  = cpu_us ();
+  const double cpu0  = dp_host_cpu_us ();
   double       wall  = 0.0;
   uint64_t     start = now_ns ();
   int          k = 0, slept = 0;
@@ -906,7 +847,7 @@ run_cell (const grid_t *g, rod_ctx_t *c, int prim, dp_pool_t *pool,
       slept += c->slept;
       wall += samples[k++];
     }
-  const double cpu = cpu_us () - cpu0;
+  const double cpu = dp_host_cpu_us () - cpu0;
   qsort (samples, (size_t)k, sizeof *samples, cmp_d);
   qsort (tails, (size_t)k, sizeof *tails, cmp_d);
   r.tail_us        = pct (tails, k, 0.5);

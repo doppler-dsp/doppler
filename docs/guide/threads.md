@@ -181,7 +181,7 @@ Making the threads has its own price, per helper, in microseconds:
 | a fan-out on every frame or block, C      | `dp_pool_run`                                           |
 | shares shorter than the tables above      | one thread                                              |
 
-## Three worked examples
+## Four worked examples
 
 ### Lanes of small 2-D transforms
 
@@ -363,6 +363,35 @@ git clone --branch v0.92.0 https://github.com/doppler-dsp/doppler && cd doppler
 make build BUILD_TARGET=validate_threads_two_pass
 build/native/validation/validate_threads_two_pass
 ```
+
+### One receiver's search
+
+A searching [`AsyncDsssReceiver`](dsss-receivers.md) does most of its work in
+the push that ends a dwell, and that is what its threads shorten. It asks for up
+to four. `make bench-rx-threads` in a source checkout prints the evidence for
+that default on your own machine, in under two minutes: the slowest pushes, and
+the whole search with its CPU time, at 1, 2, 4 and every core.
+`THREADS="1 2 3"` picks other counts and `ROUNDS=10` measures for longer.
+
+Each count is fed twice: back to back, and at the pace of a live stream. Read
+the paced table for a live receiver. This is the slowest push of 4,096 samples
+that ends a dwell, at the 2.8 GHz end of the CCSDS 415.1-B-1 band, with the CPU
+time of 360 ms of search beside it:
+
+| threads     | back to back | CPU time | paced  | CPU time |
+| ----------- | ------------ | -------- | ------ | -------- |
+| 1           | 1.7 ms       | 37 ms    | 5.2 ms | 116 ms   |
+| 2           | 1.8 ms       | 43 ms    | 3.9 ms | 148 ms   |
+| 4 (default) | 1.3 ms       | 43 ms    | 2.8 ms | 155 ms   |
+| 8 (all)     | 1.0 ms       | 48 ms    | 1.9 ms | 168 ms   |
+
+One run on a laptop, an Intel Core Ultra 5 325 with 8 cores, on 2026-12-24. The
+paced search takes three times as long even on one thread, so waking the workers
+is not the reason: between pushes the laptop lowers its clock, to about 1.5 GHz
+from 4.3. More threads shorten the slow push and cost more CPU time.
+
+A push of 4,096 samples lasts 0.37 ms at 11 MSa/s, so every count here needs a
+buffer ahead of the receiver.
 
 ### A pool of receivers on one stream
 

@@ -153,7 +153,7 @@ _Multi-segment waveform composer (Phase B)._ [More...](#detailed-description)
 |  const char \* | [**dp\_wfm\_source\_error**](#function-dp_wfm_source_error) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src) <br>_NULL when this source can be built; else why not, as a sentence._  |
 |  size\_t | [**dp\_wfm\_source\_fill\_bits**](#function-dp_wfm_source_fill_bits) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src, double fs, uint8\_t \* out, size\_t max) <br>_As_ [_**dp\_wfm\_source\_acq\_code\_bits()**_](wfm__compose_8h.md#function-dp_wfm_source_acq_code_bits) _, for_`fill` _._ |
 |  const char \* | [**dp\_wfm\_source\_frame\_error**](#function-dp_wfm_source_frame_error) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src) <br>_NULL when this source's frame fields can be honoured; else why not._  |
-|  double | [**dp\_wfm\_source\_fs**](#function-dp_wfm_source_fs) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src, double fs) <br>_The rate an ofdm source renders at: its bandwidth when_ `fs` _is at a face's default, else_`fs` _. The_`fs_get_fn` _behind a Synth's_`fs` _, and the per-source rule_[_**dp\_wfm\_source\_ofdm\_defaults()**_](wfm__compose_8h.md#function-dp_wfm_source_ofdm_defaults) _and_[_**dp\_wfm\_segment\_fs()**_](wfm__compose_8h.md#function-dp_wfm_segment_fs) _apply._ |
+|  double | [**dp\_wfm\_source\_fs**](#function-dp_wfm_source_fs) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src, double fs) <br>_The rate an ofdm source renders at: its bandwidth when_ `fs` _is the default 1.0, else_`fs` _. The_`fs_get_fn` _behind a Synth's_`fs` _, and the per-source rule_[_**dp\_wfm\_source\_ofdm\_defaults()**_](wfm__compose_8h.md#function-dp_wfm_source_ofdm_defaults) _and_[_**dp\_wfm\_segment\_fs()**_](wfm__compose_8h.md#function-dp_wfm_segment_fs) _apply._ |
 |  int | [**dp\_wfm\_source\_has\_frame**](#function-dp_wfm_source_has_frame) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src) <br>_Non-zero when this source describes a FRAME._  |
 |  int | [**dp\_wfm\_source\_mac**](#function-dp_wfm_source_mac) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src, double fs) <br>_The MAC mode an ofdm source renders with:_ `auto` _reads_`fcs` _(dp\_wlan\_mac\_resolve()). The_`get_fn` _behind a Synth's_`mac` _._ |
 |  size\_t | [**dp\_wfm\_source\_mac\_header\_bits**](#function-dp_wfm_source_mac_header_bits) (const [**wfm\_source\_t**](structwfm__source__t.md) \* src, double fs, uint8\_t \* out, size\_t max) <br>_As_ [_**dp\_wfm\_source\_acq\_code\_bits()**_](wfm__compose_8h.md#function-dp_wfm_source_acq_code_bits) _, for_`mac_header` _._ |
@@ -2125,6 +2125,7 @@ Every source's [**dp\_wfm\_source\_error()**](wfm__compose_8h.md#function-dp_wfm
 
 
 * A continuous dsss source's chip rate `fs / sps`, at its segment's `fs`, is at least its `symbol_rate`  one chip per data symbol, the synth's own floor ([**dp\_wfm\_source\_dsss\_cps()**](wfm__compose_8h.md#function-dp_wfm_source_dsss_cps)). The default `fs = 1.0` with a `symbol_rate` in Hz is the case that finds it (doppler#1706); the reason is dp\_wfm\_why\_dsss\_cont\_rate.
+* A frequency past half its segment's `fs`, of either sign, is refused: `freq`, and a chirp's `f_end`, at both ends of a range. Exactly half is accepted. The reason names the source's place in the scene, the field, its value and the rate. A Doppler is applied after the source and is not counted, and a noise source's `freq` is not read.
 * A count (`num_samples`, non-zero or ranged) beside sources that set the segment's length ([**dp\_wfm\_segment\_sets\_length()**](wfm__compose_8h.md#function-dp_wfm_segment_sets_length)) is refused with dp\_wfm\_why\_count\_derived: the length is theirs, so it would be dropped (doppler#1729). A count equal to the length they derive is not: it is what a composer's segments read back, and it composes the same.
 * A data STREAM (`--data-from-file -`) has no end to repeat, so `repeat`, `continuous` and a segment's `repeats > 1` are refused, and stdin feeds at most one source.
 
@@ -2151,7 +2152,7 @@ The first fault found wins: sources are checked in segment order, and the count 
 
 **Returns:**
 
-a static sentence naming the fault and its fix, or NULL. 
+a sentence naming the fault and its fix, or NULL. One that names numbers is in a buffer of the calling thread, good until that thread's next refusal. 
 
 
 
@@ -3343,7 +3344,7 @@ NULL if there is nothing wrong, else a static message.
 
 ### function dp\_wfm\_source\_fs 
 
-_The rate an ofdm source renders at: its bandwidth when_ `fs` _is at a face's default, else_`fs` _. The_`fs_get_fn` _behind a Synth's_`fs` _, and the per-source rule_[_**dp\_wfm\_source\_ofdm\_defaults()**_](wfm__compose_8h.md#function-dp_wfm_source_ofdm_defaults) _and_[_**dp\_wfm\_segment\_fs()**_](wfm__compose_8h.md#function-dp_wfm_segment_fs) _apply._
+_The rate an ofdm source renders at: its bandwidth when_ `fs` _is the default 1.0, else_`fs` _. The_`fs_get_fn` _behind a Synth's_`fs` _, and the per-source rule_[_**dp\_wfm\_source\_ofdm\_defaults()**_](wfm__compose_8h.md#function-dp_wfm_source_ofdm_defaults) _and_[_**dp\_wfm\_segment\_fs()**_](wfm__compose_8h.md#function-dp_wfm_segment_fs) _apply._
 ```C++
 double dp_wfm_source_fs (
     const wfm_source_t * src,
@@ -3353,7 +3354,7 @@ double dp_wfm_source_fs (
 
 
 
-Both defaults, [**WFM\_SEGMENT\_FS\_DEFAULT**](wfm__compose_8h.md#define-wfm_segment_fs_default) (1.0) and [**WFM\_SYNTH\_FS\_DEFAULT**](wfm__synth__core_8h.md#define-wfm_synth_fs_default) (1e6), read as unset whichever face stored the value, because every read is handed the stored rate. Neither is a legal ofdm rate (1.0 / 5e6 and 1e6 / 5e6 are below M = 1), so no rate a source rendered at reads differently. A source of any other type, or ofdm at any other rate, reads `fs`. The rate needs no pair, so a live half pair reads it too.
+1.0 ([**WFM\_SEGMENT\_FS\_DEFAULT**](wfm__compose_8h.md#define-wfm_segment_fs_default) and [**WFM\_SYNTH\_FS\_DEFAULT**](wfm__synth__core_8h.md#define-wfm_synth_fs_default)) reads as unset, given on purpose or not. It is never a legal ofdm rate (1.0 / 5e6 is below M = 1), so nothing could render at it. A source of any other type, or ofdm at any other rate, reads `fs`. The rate needs no pair, so a live half pair reads it too.
 
 
 
@@ -3377,7 +3378,7 @@ The rate the source renders at, Hz.
 
 wfm_source_t s = WFM_SOURCE_DEFAULTS;
 s.type         = WFM_SYNTH_FRAMES;      // ofdm
-printf ("%g\n", dp_wfm_source_fs (&s, 1e6));   // 2e+07
+printf ("%g\n", dp_wfm_source_fs (&s, 1.0));   // 2e+07
 printf ("%g\n", dp_wfm_source_fs (&s, 40e6));  // 4e+07
 s.bandwidth = 10e6;
 printf ("%g\n", dp_wfm_source_fs (&s, 1.0));   // 1e+07
@@ -3528,7 +3529,7 @@ For a source of type ofdm (`WFM_SYNTH_FRAMES`), on a copy:
 * **the rate**: with `wlan` 0, a `constellation` and `code_rate` at `auto` become the 36 Mb/s pair ([**WLAN\_MBPS\_DEFAULT**](wlan__core_8h.md#define-wlan_mbps_default)) by [**dp\_wlan\_rate\_resolve()**](wlan__core_8h.md#function-dp_wlan_rate_resolve), which refuses half a pair and `wlan` beside a given half in its own words. A `wlan` source keeps its pair at `auto`: `wlan` is how it was spelled, and a record writes it alone;
 * **the MAC**: `auto` is `fcs` (dp\_wlan\_mac\_resolve());
 * **the payload**: a source with neither `data` nor `data_from_file` takes `pn:768:15`, 96 octets of the PN15 m-sequence from the data field's default polynomial and seed, which with the FCS is a 100-octet PSDU;
-* **the rate it renders at**: an `fs` at a face's default ([**WFM\_SEGMENT\_FS\_DEFAULT**](wfm__compose_8h.md#define-wfm_segment_fs_default), a segment's; [**WFM\_SYNTH\_FS\_DEFAULT**](wfm__synth__core_8h.md#define-wfm_synth_fs_default), a Synth's) is read as unset and becomes the source's bandwidth (M = 1). Neither is a whole multiple of a bandwidth ofdm takes, so ofdm refused both and no rate a source rendered at is read differently. One consequence: such an fs given explicitly is read the same way, and the read-back and the record show the bandwidth.
+* **the rate it renders at**: an `fs` at the default, 1.0 ([**WFM\_SEGMENT\_FS\_DEFAULT**](wfm__compose_8h.md#define-wfm_segment_fs_default), and [**WFM\_SYNTH\_FS\_DEFAULT**](wfm__synth__core_8h.md#define-wfm_synth_fs_default), which is the same), is read as unset and becomes the source's bandwidth (M = 1). It is a whole multiple of no bandwidth ofdm takes, so no source could render at it. A 1.0 given on purpose is read the same way, and the read-back and the record show the bandwidth.
 
 
 

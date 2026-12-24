@@ -4243,7 +4243,8 @@ static PyGetSetDef Synth_getset[] = {
     NULL },
   { "freq", (getter)Synth_get_freq, (setter)Synth_set_freq,
     "Carrier or offset frequency in Hz; for chirp, the sweep start. With fs = "
-    "1 it is in normalised cycles per sample.\n",
+    "1 it is in normalised cycles per sample. Past half of fs, of either "
+    "sign, it is refused.\n",
     NULL },
   { "snr", (getter)Synth_get_snr, (setter)Synth_set_snr,
     "Signal-to-noise ratio in dB, interpreted per snr_mode. 100 or more is "
@@ -4593,10 +4594,10 @@ static PyGetSetDef Synth_getset[] = {
     "mac none or fcs, and without it for mac data.\n",
     NULL },
   { "fs", (getter)Synth_get_fs, (setter)Synth_set_fs,
-    "Sample rate in Hz. The default is 1e6 (1 MHz), so `freq` is in Hz "
-    "against 1 MHz; pass `fs=1.0` to give `freq` in cycles per sample. For "
-    "type ofdm an fs at this default is read as unset and becomes the "
-    "bandwidth, which `fs` then reads back.\n",
+    "Sample rate in Hz. The default is 1.0, so `freq` is in cycles per "
+    "sample; pass `fs` to give `freq` in Hz. A `Synth` refuses a frequency "
+    "past half of `fs` when it renders. For type ofdm the default is read as "
+    "unset and becomes the bandwidth, which `fs` then reads back.\n",
     NULL },
   { NULL, NULL, NULL, NULL, NULL }
 };
@@ -4927,7 +4928,9 @@ static PyTypeObject SynthType = {
       "freq : float | tuple[float, float], default 0.0\n"
       "    Carrier or offset frequency in Hz; for chirp, the sweep start. "
       "With fs\n"
-      "    = 1 it is in normalised cycles per sample.\n"
+      "    = 1 it is in normalised cycles per sample. Past half of fs, of "
+      "either\n"
+      "    sign, it is refused.\n"
       "snr : float | tuple[float, float], default 100.0\n"
       "    Signal-to-noise ratio in dB, interpreted per snr_mode. 100 or more "
       "is\n"
@@ -5411,11 +5414,12 @@ static PyTypeObject SynthType = {
       "with\n"
       "    mac none or fcs, and without it for mac data.\n"
       "fs : float, default WFM_SYNTH_FS_DEFAULT\n"
-      "    Sample rate in Hz. The default is 1e6 (1 MHz), so `freq` is in Hz\n"
-      "    against 1 MHz; pass `fs=1.0` to give `freq` in cycles per sample. "
-      "For\n"
-      "    type ofdm an fs at this default is read as unset and becomes the\n"
-      "    bandwidth, which `fs` then reads back.\n"
+      "    Sample rate in Hz. The default is 1.0, so `freq` is in cycles per\n"
+      "    sample; pass `fs` to give `freq` in Hz. A `Synth` refuses a "
+      "frequency\n"
+      "    past half of `fs` when it renders. For type ofdm the default is "
+      "read as\n"
+      "    unset and becomes the bandwidth, which `fs` then reads back.\n"
       "\n"
       "Raises\n"
       "------\n"
@@ -7381,7 +7385,8 @@ static PyGetSetDef Segment_getset[] = {
     NULL },
   { "freq", (getter)Segment_flat_freq, NULL,
     "Carrier or offset frequency in Hz; for chirp, the sweep start. With fs = "
-    "1 it is in normalised cycles per sample.\n",
+    "1 it is in normalised cycles per sample. Past half of fs, of either "
+    "sign, it is refused.\n",
     NULL },
   { "snr", (getter)Segment_flat_snr, NULL,
     "Signal-to-noise ratio in dB, interpreted per snr_mode. 100 or more is "
@@ -7775,7 +7780,9 @@ static PyTypeObject SegmentType = {
       "freq : float | tuple[float, float], default 0.0\n"
       "    Carrier or offset frequency in Hz; for chirp, the sweep start. "
       "With fs\n"
-      "    = 1 it is in normalised cycles per sample.\n"
+      "    = 1 it is in normalised cycles per sample. Past half of fs, of "
+      "either\n"
+      "    sign, it is refused.\n"
       "snr : float | tuple[float, float], default 100.0\n"
       "    Signal-to-noise ratio in dB, interpreted per snr_mode. 100 or more "
       "is\n"

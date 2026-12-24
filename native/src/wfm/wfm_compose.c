@@ -877,27 +877,94 @@ resolved_scene_free (wfm_segment_t *rs, size_t n_segs)
   free (rs);
 }
 
+/* One frequency against half the rate, or NULL. Exactly half is accepted,
+   with either sign; the comparison is written so that a NaN is refused. @p
+   where is the source's place in its scene, empty for a source on its own. */
+static const char *
+freq_past_half (const char *where, const char *field, double f, double fs)
+{
+  const double half = 0.5 * fs;
+  if (fabs (f) <= half)
+    return NULL;
+  /* Thread-local, as the refusals with numbers above are. */
+  static _Thread_local char msg[320];
+  if (fs == WFM_SEGMENT_FS_DEFAULT)
+    (void)snprintf (msg, sizeof msg,
+                    "%s%s %.10g is past half the sample rate: fs is 1, so a "
+                    "frequency is in cycles a sample, from -0.5 to 0.5. For "
+                    "a frequency in Hz give fs, the sample rate in Hz",
+                    where, field, f);
+  else
+    (void)snprintf (msg, sizeof msg,
+                    "%s%s %.10g is past half the sample rate: fs is %.10g, "
+                    "so a frequency is from %.10g to %.10g. Give a frequency "
+                    "inside that, or a higher fs",
+                    where, field, f, fs, -half, half);
+  return msg;
+}
+
+/* Why @p src asks for a frequency its rate cannot hold, or NULL: `freq`,
+   and a chirp's `f_end`, at both ends of a range. Past half the rate a
+   frequency aliases, and one in Hz whose rate was forgotten lands at 0 Hz
+   without a word (#3592). A noise source has no carrier, so its `freq` is
+   not read. */
+static const char *
+source_freq_error (const wfm_source_t *src, double fs, const char *where)
+{
+  if (src->type == WFM_SYNTH_NOISE)
+    return NULL;
+  const char *why = freq_past_half (where, "freq", src->freq, fs);
+  if (!why && (src->ranged & WFM_RANGE_FREQ))
+    why = freq_past_half (where, "freq", src->freq_hi, fs);
+  if (why || src->type != WFM_SYNTH_CHIRP)
+    return why;
+  why = freq_past_half (where, "f_end", src->f_end, fs);
+  if (!why && (src->ranged & WFM_RANGE_FEND))
+    why = freq_past_half (where, "f_end", src->f_end_hi, fs);
+  return why;
+}
+
 static const char *scene_error_resolved (const wfm_segment_t *segs,
                                          size_t n_segs, int repeat,
-                                         int continuous);
+                                         int continuous, int lone);
 
-const char *
-dp_wfm_scene_error (const wfm_segment_t *segs, size_t n_segs, int repeat,
-                    int continuous)
+/* dp_wfm_scene_error(), for a scene (@p lone 0) or a source on its own. */
+static const char *
+scene_error (const wfm_segment_t *segs, size_t n_segs, int repeat,
+             int continuous, int lone)
 {
   const char    *why = NULL;
   wfm_segment_t *rs  = resolved_scene (segs, n_segs, &why);
   if (!rs)
     return why;
-  why = scene_error_resolved (rs, n_segs, repeat, continuous);
+  why = scene_error_resolved (rs, n_segs, repeat, continuous, lone);
   resolved_scene_free (rs, n_segs);
   return why;
+}
+
+const char *
+dp_wfm_scene_error (const wfm_segment_t *segs, size_t n_segs, int repeat,
+                    int continuous)
+{
+  return scene_error (segs, n_segs, repeat, continuous, 0);
+}
+
+const char *
+dp_wfm_source_to_synth_error (const wfm_source_t *src, double fs)
+{
+  /* A standalone source is a scene of one segment at the bridge's fs, so
+     the rules that need a rate are asked too, by the one validator rather
+     than a second. The validator fills in an ofdm source's defaults
+     itself. */
+  wfm_segment_t g
+      = { .sources = (wfm_source_t *)src, .n_sources = 1, .fs = fs };
+  return scene_error (&g, 1, 0, 0, 1);
 }
 
 /* dp_wfm_scene_error's rules, on a scene whose defaults are filled in. */
 static const char *
 scene_error_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
-                      int continuous)
+                      int continuous, int lone)
 {
   size_t n_stream = 0;
   for (size_t i = 0; i < n_segs; i++)
@@ -915,6 +982,16 @@ scene_error_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
             && !(dp_wfm_source_dsss_cps (src, segs[i].fs) >= 1.0))
           return dp_wfm_why_dsss_cont_rate;
         if ((why = dp_wfm_ofdm_fs_error (src, segs[i].fs)) != NULL)
+          return why;
+        /* The place as a scene file spells it: a segment of one source is
+           written flat, without "sum". */
+        char where[64] = "";
+        if (!lone && segs[i].n_sources > 1)
+          (void)snprintf (where, sizeof where, "segments[%zu].sum[%zu]: ", i,
+                          k);
+        else if (!lone)
+          (void)snprintf (where, sizeof where, "segments[%zu]: ", i);
+        if ((why = source_freq_error (src, segs[i].fs, where)) != NULL)
           return why;
         if (!dp_wfm_source_data_is_stream (src))
           continue;

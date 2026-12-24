@@ -446,29 +446,29 @@ def _synth_fs_default() -> float:
     return named
 
 
-def test_an_fs_at_a_default_is_the_bandwidth():
-    """For ofdm an fs at a face's default is read as unset, on every face.
+def test_the_default_fs_is_the_bandwidth():
+    """For ofdm the default fs, 1.0, is read as unset, on every face.
 
     The faces: a Synth's ``fs``, a Segment's ``fs``, a Composer's segment,
     its record, and the CLI's record (``wfmgen_flag_matrix.json``'s
     ``ofdm_zero_config`` row, fs 20000000, held by ctest's
     ``wfmgen_flag_matrix``).
     Rejects a read of the stored default: before just-makeit 0.136.0 a
-    Synth read 1e6 and a Segment 1.0 while both rendered at 20e6. Rejects
-    the rule reaching any other fs: 2.0 and 1.5e6 are still refused, a tone
+    Synth read its own default and a Segment 1.0 while both rendered at
+    20e6. Rejects the rule reaching any other fs: 2.0 and 1.5e6 are refused,
+    and so is 1e6, a Synth's default until #3592; a tone
     and an ofdm source at a given rate read as given, and a segment whose
     sources disagree reads the 1.0 it was given.
     """
-    synth_default = _synth_fs_default()
-    assert Synth().fs == synth_default
+    assert _synth_fs_default() == 1.0
+    assert Synth().fs == 1.0
     assert Synth(type="tone", fs=1.0).fs == 1.0
-    for fs in (1.0, synth_default):
-        assert Synth(type="ofdm", fs=fs).fs == 20e6
-        assert Synth(type="ofdm", fs=fs, bandwidth=10e6).fs == 10e6
-        assert Segment(type="ofdm", fs=fs).fs == 20e6
-        c = Composer([Segment(type="ofdm", fs=fs)])
-        assert json.loads(c.to_json())["segments"][0]["fs"] == 20e6
-        assert c.segments[0].fs == 20e6
+    assert Synth(type="ofdm", fs=1.0).fs == 20e6
+    assert Synth(type="ofdm", fs=1.0, bandwidth=10e6).fs == 10e6
+    assert Segment(type="ofdm", fs=1.0).fs == 20e6
+    c = Composer([Segment(type="ofdm", fs=1.0)])
+    assert json.loads(c.to_json())["segments"][0]["fs"] == 20e6
+    assert c.segments[0].fs == 20e6
     assert Synth(type="ofdm").fs == 20e6
     assert Segment(type="ofdm").fs == 20e6
     assert Synth(type="ofdm", fs=40e6).fs == 40e6
@@ -485,9 +485,11 @@ def test_an_fs_at_a_default_is_the_bandwidth():
     a = Synth(type="ofdm", scrambler_init=5).steps(500)
     b = Synth(type="ofdm", scrambler_init=5, fs=20e6).steps(500)
     np.testing.assert_array_equal(a, b)
-    for fs in (2.0, 1.5e6):
+    for fs in (2.0, 1.5e6, 1e6):
         with pytest.raises(ValueError, match="fs must be an integer multiple"):
             Composer([Segment(type="ofdm", fs=fs)])
+        with pytest.raises(ValueError, match="fs must be an integer multiple"):
+            Synth(type="ofdm", fs=fs).steps(8)
 
 
 def _v085() -> dict:

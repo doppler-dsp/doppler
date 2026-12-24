@@ -205,9 +205,9 @@ def _write_sigmf(
         ) as wr:
             wr.write(x)
         Path(str(base) + ".sigmf-meta").write_text(
-            w.Composer([w.Segment("tone", freq=freq, num_samples=n)]).to_sigmf(
-                sample_type=sample_type, fs=fs
-            )
+            w.Composer(
+                [w.Segment("tone", fs=fs, freq=freq, num_samples=n)]
+            ).to_sigmf(sample_type=sample_type, fs=fs)
         )
     else:
         subprocess.run(

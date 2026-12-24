@@ -253,7 +253,9 @@ def test_chirp_byte_parity_vs_wfmgen(tmp_path):
 
 def test_chirp_json_roundtrip():
     """f_end survives the JSON spec round-trip (and only chirp carries it)."""
-    a = Composer([Segment("chirp", freq=1e5, f_end=4e5, num_samples=1000)])
+    a = Composer(
+        [Segment("chirp", fs=1e6, freq=1e5, f_end=4e5, num_samples=1000)]
+    )
     js = a.to_json()
     assert '"f_end"' in js
     b = Composer.from_json(js)
@@ -268,13 +270,14 @@ def test_chirp_in_timeline_and_sum():
     srcs."""
     from doppler.wfm import chirp, tone
 
-    tl = Segment("chirp", freq=1e5, f_end=2e5, num_samples=1000).add(
+    tl = Segment("chirp", fs=1e6, freq=1e5, f_end=2e5, num_samples=1000).add(
         Segment("tone", freq=0, num_samples=500)
     )
     assert len(Composer(tl).compose()) == 1500
     mix = Segment.sum(
         chirp(f_start=1e5, f_end=2e5),
         tone(freq=-2e5, level=-6),
+        fs=1e6,
         num_samples=2048,
     )
     assert len(Composer(mix).compose()) == 2048
@@ -284,7 +287,7 @@ def test_json_roundtrip():
     """to_json() → from_json() reproduces the samples exactly."""
     spec = [
         Segment("pn", num_samples=127, pn_length=7),
-        Segment("tone", freq=2e5, num_samples=256, off_samples=64),
+        Segment("tone", fs=1e6, freq=2e5, num_samples=256, off_samples=64),
         Segment("qpsk", num_samples=200, seed=42),
     ]
     a = Composer(spec, repeat=False)
@@ -389,7 +392,7 @@ def test_symbols_json_roundtrip(synths):
 def test_writer_readback_roundtrip(tmp_path, stype):
     """Writer → Reader round-trips per sample type (cf* exact, ci* within
     q-step)."""
-    x = Composer(type="tone", freq=1e5, num_samples=1000).compose()
+    x = Composer(type="tone", fs=1e6, freq=1e5, num_samples=1000).compose()
     p = tmp_path / f"cap.{stype}"
     with Writer(p, fs=1e6, sample_type=stype) as w:
         w.write(x)
@@ -518,7 +521,7 @@ def test_streamsink_loopback_to_subscriber():
     ep = (
         f"nats://127.0.0.1:4222/streamsink-loopback-{random.randint(1, 10**9)}"
     )
-    x = Composer(type="tone", freq=1e5, num_samples=512).compose()
+    x = Composer(type="tone", fs=1e6, freq=1e5, num_samples=512).compose()
     with Subscriber(ep) as sub:
         time.sleep(0.3)  # core NATS: sub must exist before publish
         with StreamSink(ep, sample_type="cf64") as sink:
@@ -863,7 +866,7 @@ def test_reader_roundtrips_each_file_type(
 ):
     """Writer → Reader round-trips per file type; auto-detection recovers
     it."""
-    x = Composer(type="tone", freq=1e5, num_samples=1000).compose()
+    x = Composer(type="tone", fs=1e6, freq=1e5, num_samples=1000).compose()
     p = tmp_path / f"cap.{ext}"
     with Writer(p, file_type=file_type, sample_type=stype, fs=1e6) as w:
         w.write(x)
@@ -1083,7 +1086,7 @@ def test_reader_blue_recovers_metadata(tmp_path):
 
 def test_reader_sigmf_pair(tmp_path):
     """Reader auto-detects a SigMF .sigmf-data via its .sigmf-meta sidecar."""
-    spec = [Segment("tone", freq=1e5, num_samples=300)]
+    spec = [Segment("tone", fs=1e6, freq=1e5, num_samples=300)]
     x = Composer(spec).compose()
     data = tmp_path / "cap.sigmf-data"
     with Writer(data, file_type="sigmf", sample_type="cf32", fs=1e6) as w:
@@ -1139,7 +1142,7 @@ def test_sigmf_meta_and_data_pair(tmp_path):
     import json
 
     spec = [
-        Segment("tone", freq=1e5, num_samples=256),
+        Segment("tone", fs=1e6, freq=1e5, num_samples=256),
         Segment("qpsk", sps=8, num_samples=512, seed=3),
     ]
     x = Composer(spec).compose()
@@ -1281,6 +1284,7 @@ def test_sum_compose_basic():
     seg = Segment.sum(
         qpsk(snr=15, snr_mode="esno"),
         tone(freq=2e5, level=-12),
+        fs=1e6,
         num_samples=4096,
     )
     assert len(seg.sources) == 2
@@ -1295,6 +1299,7 @@ def test_sum_json_roundtrip():
     seg = Segment.sum(
         qpsk(snr=12, snr_mode="esno", seed=3),
         tone(freq=1.5e5, level=-10),
+        fs=1e6,
         num_samples=8192,
     )
     js = Composer([seg]).to_json()
@@ -1330,6 +1335,7 @@ def test_sum_floor_power():
     seg = Segment.sum(
         tone(freq=0.0, snr=15.0, snr_mode="fs"),  # anchor → floor at -15 dBFS
         tone(freq=3e5, level=-120),  # negligible 2nd source (forces a sum)
+        fs=1e6,
         num_samples=200_000,
     )
     x = Composer([seg]).compose().astype(np.complex128)
@@ -1354,6 +1360,7 @@ def test_sum_cli_parity(tmp_path):
     seg = Segment.sum(
         qpsk(snr=12, snr_mode="esno", seed=3),
         tone(freq=1.5e5, level=-10),
+        fs=1e6,
         num_samples=8192,
     )
     spec = tmp_path / "sum.json"
@@ -1427,7 +1434,7 @@ def test_sum_needs_a_source():
 
 def test_add_builds_timeline_equal_to_list():
     """seg.add(other) composes identically to the explicit segment list."""
-    a = Segment("tone", freq=1e5, num_samples=1000, off_samples=500)
+    a = Segment("tone", fs=1e6, freq=1e5, num_samples=1000, off_samples=500)
     b = Segment.sum(qpsk(snr=15), tone(level=-12), num_samples=4096)
     tl = a.add(b)
     assert isinstance(tl, Timeline) and len(tl) == 2
@@ -1436,7 +1443,7 @@ def test_add_builds_timeline_equal_to_list():
 
 def test_timeline_add_chains():
     """Timeline.add appends and is chainable; order is preserved."""
-    a = Segment("tone", freq=1e5, num_samples=500)
+    a = Segment("tone", fs=1e6, freq=1e5, num_samples=500)
     b = Segment("pn", num_samples=127, pn_length=7)
     c = Segment("qpsk", num_samples=200, seed=4)
     tl = a.add(b).add(c)
@@ -1448,7 +1455,7 @@ def test_timeline_add_chains():
 
 def test_composer_accepts_lone_segment_and_timeline():
     """Composer takes a bare Segment or a Timeline, not just a list."""
-    seg = Segment("tone", freq=1e5, num_samples=256)
+    seg = Segment("tone", fs=1e6, freq=1e5, num_samples=256)
     assert np.array_equal(Composer(seg).compose(), Composer([seg]).compose())
     tl = Timeline([seg])
     assert np.array_equal(Composer(tl).compose(), Composer([seg]).compose())
@@ -1456,7 +1463,7 @@ def test_composer_accepts_lone_segment_and_timeline():
 
 def test_timeline_json_roundtrip():
     """A timeline round-trips through JSON like any segment list."""
-    tl = Segment("tone", freq=1e5, num_samples=300).add(
+    tl = Segment("tone", fs=1e6, freq=1e5, num_samples=300).add(
         Segment.sum(qpsk(snr=12), tone(level=-9), num_samples=512)
     )
     js = Composer(tl).to_json()
@@ -1540,6 +1547,7 @@ def test_bits_in_sum_scene():
             sps=4,
         ),
         tone(freq=2e5, level=-6),
+        fs=1e6,
     )
     assert len(Composer(mix).compose()) == 128
 

@@ -113,7 +113,7 @@
             }
           ],
           "default": 0.0,
-          "description": "Carrier or offset frequency in Hz; for chirp, the sweep start. With fs = 1 it is in normalised cycles per sample. Scalar, or a [lo, hi] pair drawn uniformly per repeat."
+          "description": "Carrier or offset frequency in Hz; for chirp, the sweep start. With fs = 1 it is in normalised cycles per sample. Past half of fs, of either sign, it is refused. Scalar, or a [lo, hi] pair drawn uniformly per repeat."
         },
         "f_end": {
           "oneOf": [

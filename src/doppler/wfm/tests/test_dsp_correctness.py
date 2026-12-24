@@ -486,7 +486,9 @@ class TestQuantization:
 
     def test_clip_tracking(self, tmp_path) -> None:
         # Drive samples beyond full-scale to force saturation.
-        x = 3.0 * w.Synth(type="tone", freq=10_000.0, snr=100.0).steps(1024)
+        x = 3.0 * w.Synth(type="tone", fs=1e6, freq=10_000.0, snr=100.0).steps(
+            1024
+        )
         p = tmp_path / "clip.iq"
         with w.Writer(
             str(p), fs=1e6, file_type="raw", sample_type="ci16", total=len(x)

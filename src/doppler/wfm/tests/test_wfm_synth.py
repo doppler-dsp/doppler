@@ -743,7 +743,7 @@ def test_symbols_rrc_matches_matched_filter():
 def test_symbols_carrier_and_noise():
     """Shaped symbols ride the LO and pick up AWGN (the mix tails)."""
     syms = np.array([1 + 1j, -1 - 1j], np.complex64)
-    lo = _symbols_engine(syms, sps=8, freq=1e5).steps(4096)
+    lo = _symbols_engine(syms, sps=8, freq=0.1).steps(4096)
     assert np.all(np.isfinite(lo.view(np.float32)))
     assert np.argmax(np.abs(np.fft.fft(lo))) != 0  # energy off DC
     nz = _symbols_engine(syms, sps=8, snr=5).steps(1 << 15)
@@ -756,12 +756,12 @@ def test_symbols_rrc_carrier_and_noise():
     syms = np.array([1 + 1j, -1 - 1j, 1 - 1j], np.complex64)
     taps = rrc_taps(0.35, 8, 6)
     # LO + AWGN together (fused tail)
-    e = _symbols_engine(syms, sps=8, freq=1e5, snr=5)
+    e = _symbols_engine(syms, sps=8, freq=0.1, snr=5)
     e.set_rrc(taps)
     both = e.steps(4096)
     assert np.all(np.isfinite(both.view(np.float32)))
     # LO only (clean) and AWGN only (freq 0) with shaping
-    lo = _symbols_engine(syms, sps=8, freq=1e5)
+    lo = _symbols_engine(syms, sps=8, freq=0.1)
     lo.set_rrc(taps)
     assert np.argmax(np.abs(np.fft.fft(lo.steps(4096)))) != 0
     nz = _symbols_engine(syms, sps=8, snr=5)

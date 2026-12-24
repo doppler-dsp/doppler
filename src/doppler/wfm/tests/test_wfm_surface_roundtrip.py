@@ -309,7 +309,12 @@ def test_row_reaches_the_record_and_back(row: dict, tmp_path: Path) -> None:
     ids=[r["name"] for r in ROWS if r["range_bit"]],
 )
 def test_ranged_row_records_its_span(row: dict, tmp_path: Path) -> None:
-    lo, hi = ("-6.0", "-3.0") if row["name"] == "level" else ("2", "5")
+    lo, hi = {
+        "level": ("-6.0", "-3.0"),
+        # inside half the rate, which is 1.0 here: past it is refused
+        "freq": ("0.1", "0.2"),
+        "f_end": ("0.1", "0.2"),
+    }.get(row["name"], ("2", "5"))
     first = _record(tmp_path, _flags(row, f"{lo}:{hi}"))
     assert [float(x) for x in _key(first, row)] == [float(lo), float(hi)]
     again = _record(tmp_path, _rebuild(first) + EXTRA.get(row["name"], []))

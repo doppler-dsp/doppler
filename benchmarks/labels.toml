@@ -969,6 +969,42 @@ name = "Async DSSS receiver, refining, at 415.1-B-1, 2.8 GHz"
 unit = "sample"
 definition = "Refining the carrier of a detection, on one thread: the AsyncDsssReceiver at the CCSDS 415.1-B-1 specification point (docs/design/async-dsss-receiver.md §1): a 1,023-chip code at 4.091 Mcps (a 2.8 GHz carrier times 31/21216), 3,000 sym/s, fed 11 MSa/s directly, plus or minus 1,500 Hz, the residual's 11 Hz/s rate bound (R_env, the design page's §1.8; v0.85.0 and earlier releases measured these rows at a 400 Hz/s bound, a shallower search), a 275-symbol code-only window, the carrier set so the code rate is aided, designed for 4 dB Es/N0 (38.77 dB-Hz); one emitter from the library's continuous DSSS synth (the CCSDS default Gold code, PRBS data, a 275-symbol code-only window opening every 1,000-symbol frame), taken to 11 MSa/s by a RateConverter and through a DopplerChannel at -1,000 Hz, plus the shipped AWGN at 4 dB Es/N0; the receiver is seeded by hand on the emitter's Doppler, so no search is timed, then 65,536-sample rounds are timed while it stays refining; throughput counts input samples."
 samples = 1
+["c:async_dsss_receiver::create[415.1,2.2GHz]"]
+name = "Async DSSS receiver, create, 2.2 GHz"
+unit = "call"
+definition = "One dp_async_dsss_receiver_create_ccsds415() at the CCSDS 415.1-B-1 specification point of the search and tracking rows (3.215 Mcps, a 2.2 GHz carrier, 11 MSa/s in, 4 dB Es/N0), on the default thread count, in a process that has made no receiver before; each round is a new process."
+domain = "call"
+
+["c:async_dsss_receiver::push[first-dwell,415.1,2.2GHz]"]
+name = "Async DSSS receiver, the slowest push of its first dwell, 2.2 GHz"
+unit = "call"
+definition = "One steps() call of 4,096 samples (372 us of signal) on one thread, at the CCSDS 415.1-B-1 specification point of the search and tracking rows (3.215 Mcps, a 2.2 GHz carrier, 11 MSa/s in, 4 dB Es/N0): the slowest one up to and including the push that decides the receiver's first dwell, in a process that has made no receiver before, fed the shipped AWGN alone, which finds nothing; each round is a new process."
+domain = "call"
+
+["c:async_dsss_receiver::push[first-track,415.1,2.2GHz]"]
+name = "Async DSSS receiver, the push that starts its first tracking, 2.2 GHz"
+unit = "call"
+definition = "One steps() call of 4,096 samples (372 us of signal) on one thread, at the CCSDS 415.1-B-1 specification point of the search and tracking rows (3.215 Mcps, a 2.2 GHz carrier, 11 MSa/s in, 4 dB Es/N0): the one that hands the refined signal over and starts tracking it, in a process that has made no receiver before, fed the scene of the push[find,...] rows; each round is a new process."
+domain = "call"
+
+["c:async_dsss_receiver::create[415.1,2.8GHz]"]
+name = "Async DSSS receiver, create, 2.8 GHz"
+unit = "call"
+definition = "One dp_async_dsss_receiver_create_ccsds415() at the CCSDS 415.1-B-1 specification point of the search and tracking rows (4.091 Mcps, a 2.8 GHz carrier, 11 MSa/s in, 4 dB Es/N0), on the default thread count, in a process that has made no receiver before; each round is a new process."
+domain = "call"
+
+["c:async_dsss_receiver::push[first-dwell,415.1,2.8GHz]"]
+name = "Async DSSS receiver, the slowest push of its first dwell, 2.8 GHz"
+unit = "call"
+definition = "One steps() call of 4,096 samples (372 us of signal) on one thread, at the CCSDS 415.1-B-1 specification point of the search and tracking rows (4.091 Mcps, a 2.8 GHz carrier, 11 MSa/s in, 4 dB Es/N0): the slowest one up to and including the push that decides the receiver's first dwell, in a process that has made no receiver before, fed the shipped AWGN alone, which finds nothing; each round is a new process."
+domain = "call"
+
+["c:async_dsss_receiver::push[first-track,415.1,2.8GHz]"]
+name = "Async DSSS receiver, the push that starts its first tracking, 2.8 GHz"
+unit = "call"
+definition = "One steps() call of 4,096 samples (372 us of signal) on one thread, at the CCSDS 415.1-B-1 specification point of the search and tracking rows (4.091 Mcps, a 2.8 GHz carrier, 11 MSa/s in, 4 dB Es/N0): the one that hands the refined signal over and starts tracking it, in a process that has made no receiver before, fed the scene of the push[find,...] rows; each round is a new process."
+domain = "call"
+
 ["c:async_dsss_receiver::push[find,415.1,2.2GHz,typical]"]
 name = "Async DSSS receiver, the push that finds a signal, typical, 2.2 GHz"
 unit = "call"

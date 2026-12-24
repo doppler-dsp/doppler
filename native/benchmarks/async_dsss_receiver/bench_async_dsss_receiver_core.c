@@ -44,6 +44,9 @@
  * the two are. The search fed the same way, every push of its dwells
  * counted, is steps[search,...,push=4096].
  *
+ * CREATE, PUSH[first-dwell] and PUSH[first-track] time a receiver in a process
+ * of its own, which is what a caller's first receiver costs (run_fresh()).
+ *
  * With DP_RX_THREADS set to a list such as "1 2 4 all" it records none of
  * these: it prints the search's slow pushes and its whole cost at each of
  * those thread counts, and stops (`make bench-rx-threads`, doppler#4024).
@@ -63,6 +66,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifndef _WIN32
+#include <sys/wait.h> /* a new process a round */
+#include <unistd.h>
+#endif
 
 /* Samples per timed round of the tracking row, and the rounds timed. */
 #define BLOCK 65536
@@ -1024,6 +1031,108 @@ run_threads_sweep (const char *list, const uint8_t *code)
   return 0;
 }
 
+#ifndef _WIN32
+/* A receiver's create and its first dwell in a process that has made none
+ * before (doppler#4048). Every row above replays a receiver, and a replay
+ * takes its memory from the one before it, already in use; here each round
+ * is a new process, so the memory's first use is in the figures. It is run
+ * before the others for the same reason: a child starts with its parent's
+ * heap. The first dwell's row is the slowest push up to the one that decides
+ * it, on noise; with `track` the scene has a signal and the row is the push
+ * that starts tracking it. The source runs, and both buffers are used, before
+ * the create; each push's samples are made outside its time. */
+static int
+fresh_round (const uint8_t *code, const spec_pt_t *pt, bool track,
+             double sec[2])
+{
+  const double    fs_in = DP_CCSDS_415_FS;
+  const double    cn0   = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB);
+  const size_t    maxp  = (size_t)(SPEC_MAX_LOCK_S * fs_in) / PUSH_N;
+  float _Complex *x     = malloc ((size_t)PUSH_N * sizeof *x);
+  float _Complex *out   = malloc ((size_t)PUSH_N * sizeof *out);
+  spec_src_t      src;
+  if (!x || !out
+      || !spec_src_init (&src, code, pt->carrier_hz, cn0, fs_in,
+                         track ? 1.0f : 0.0f, PUSH_N, 0u))
+    return 0;
+  for (size_t i = 0; i < PUSH_N; i++)
+    out[i] = 1.0f;
+  (void)spec_src_next (&src, x, PUSH_N);
+  uint64_t                        t0 = jm_bench_now_ns ();
+  dp_async_dsss_receiver_state_t *rx = dp_s415_rx (code, pt->carrier_hz, true);
+  sec[0] = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
+  sec[1] = 0.0;
+  if (!rx)
+    return 0;
+  (void)dp_async_dsss_receiver_set_threads (rx, 1);
+  volatile size_t sink = 0;
+  int             now  = ASYNC_DSSS_RX_SEARCHING;
+  for (size_t p = 0; p < maxp && now != ASYNC_DSSS_RX_TRACKING
+                     && (track || !rx->acq->search->dwells);
+       p++)
+    {
+      if (p > 0)
+        (void)spec_src_next (&src, x, PUSH_N);
+      t0 = jm_bench_now_ns ();
+      sink += dp_async_dsss_receiver_steps (rx, x, PUSH_N, out, PUSH_N);
+      const double dt = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
+      if (track || dt > sec[1])
+        sec[1] = dt;
+      now = dp_async_dsss_receiver_status (rx).state;
+    }
+  (void)sink;
+  return track ? now == ASYNC_DSSS_RX_TRACKING : rx->acq->search->dwells == 1;
+}
+
+static int
+run_fresh (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
+{
+  double t[3][PUSH_ITERS];
+  for (int r = 0; r < 2 * PUSH_ITERS; r++)
+    {
+      const bool track = r >= PUSH_ITERS;
+      int        fd[2], status = 0;
+      double     sec[2];
+      (void)fflush (NULL);
+      if (pipe (fd) != 0)
+        return push_failed (pt->tag, "no pipe");
+      const pid_t pid = fork ();
+      if (pid == 0)
+        {
+          const int ok = fresh_round (code, pt, track, sec)
+                         && write (fd[1], sec, sizeof sec) == sizeof sec;
+          _exit (ok ? 0 : 1);
+        }
+      (void)close (fd[1]);
+      const int got = pid > 0 && read (fd[0], sec, sizeof sec) == sizeof sec;
+      (void)close (fd[0]);
+      if (pid < 0 || waitpid (pid, &status, 0) != pid || status != 0 || !got)
+        return push_failed (pt->tag, "a new process did not reach its push");
+      if (track)
+        t[2][r - PUSH_ITERS] = sec[1];
+      else
+        {
+          t[0][r] = sec[0];
+          t[1][r] = sec[1];
+        }
+    }
+  static const char *const row[3]
+      = { "create[415.1,%s]", "push[first-dwell,415.1,%s]",
+          "push[first-track,415.1,%s]" };
+  for (int k = 0; k < 3; k++)
+    {
+      char name[64];
+      (void)snprintf (name, sizeof name, row[k], pt->tag);
+      jm_bench_add_unit (bench, name, t[k], PUSH_ITERS, 1, JM_BENCH_CALL);
+      qsort (t[k], PUSH_ITERS, sizeof t[k][0], jm_dcmp);
+      printf ("  %-36s %8.3f ms  median of %d new processes, %.3f to %.3f\n",
+              name, t[k][PUSH_ITERS / 2] * 1e3, PUSH_ITERS, t[k][0] * 1e3,
+              t[k][PUSH_ITERS - 1] * 1e3);
+    }
+  return 0;
+}
+#endif
+
 int
 main (void)
 {
@@ -1046,6 +1155,11 @@ main (void)
 
   printf ("=== async_dsss_receiver at the 415.1-B-1 specification point: "
           "11 MSa/s in, 3,000 sym/s, 4 dB Es/N0 ===\n");
+#ifndef _WIN32
+  for (size_t i = 0; i < sizeof pts / sizeof *pts; i++)
+    if (pts[i].threads == 1 && run_fresh (&_bench, gold, &pts[i]) != 0)
+      return 1;
+#endif
   for (size_t i = 0; i < sizeof pts / sizeof *pts; i++)
     if (run_spec_search (&_bench, gold, &pts[i]) != 0
         /* refining and tracking never fan: one row a carrier says it all */

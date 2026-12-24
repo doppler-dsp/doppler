@@ -32,6 +32,7 @@
  * (both flags down past lost_confirm_s -> lost, not before, never at 0)
  * and the state round trip.
  */
+#include "../src/correlator/correlator_map.h" /* the map's work counter */
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
@@ -6796,13 +6797,21 @@ _test_lock_rules (void)
 #define DP_CHECK_EQ_U64(a, b) DP_CHECK ((uint64_t)(a) == (uint64_t)(b))
 
 static dp_async_dsss_receiver_state_t *
-_slow_rx (const uint8_t *code, double cn0, double du, double code_only_s,
-          double doppler_rate)
+_slow_rx_by (bool cold, const uint8_t *code, double cn0, double du,
+             double code_only_s, double doppler_rate)
 {
-  return dp_async_dsss_receiver_create (
+  return (cold ? dp__async_dsss_receiver_create_cold
+               : dp_async_dsss_receiver_create) (
       code, 1023, SLOW_CR, SLOW_RS, SLOW_CR * (double)SLOW_SPC, 2, cn0, 1e-3,
       0.9, du, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, 0.0, 0.0, false,
       code_only_s, doppler_rate, true);
+}
+
+static dp_async_dsss_receiver_state_t *
+_slow_rx (const uint8_t *code, double cn0, double du, double code_only_s,
+          double doppler_rate)
+{
+  return _slow_rx_by (false, code, cn0, du, code_only_s, doppler_rate);
 }
 
 /* The slow-time depth comes from the physical inputs (create()'s
@@ -6956,6 +6965,106 @@ _test_search_threads_default (void)
   dp_async_dsss_receiver_destroy (two_a);
   dp_async_dsss_receiver_destroy (two_b);
 #endif
+  return 0;
+}
+
+/* Two receivers of one configuration, blob against blob. */
+static int
+_same_blob (const dp_async_dsss_receiver_state_t *a,
+            const dp_async_dsss_receiver_state_t *b, const char *when)
+{
+  const size_t n = dp_async_dsss_receiver_state_bytes (a);
+  DP_REQUIRE_MSG (n == dp_async_dsss_receiver_state_bytes (b), when);
+  unsigned char *ba = malloc (n), *bb = malloc (n);
+  DP_REQUIRE (ba != NULL && bb != NULL);
+  dp_async_dsss_receiver_get_state (a, ba);
+  dp_async_dsss_receiver_get_state (b, bb);
+  DP_CHECK_MSG (memcmp (ba, bb, n) == 0, when);
+  free (ba);
+  free (bb);
+  return 0;
+}
+
+/* create() uses the search's memory once and leaves no trace of it
+ * (doppler#4048): a created receiver and a cold one (the pool's) have the
+ * same blob when new, give the same symbols and end on the same blob, on one
+ * thread and on four: one epoch deep with looks summed non-coherently, a
+ * coherent block deep, and a block decided in strips. create() builds the
+ * planned workers' scratch and starts no worker; the cold one does neither.
+ * Sabotage: drop dp__search_reset() from dp__search_warm() -> the new blobs
+ * differ, red; call it from the cold create -> its map has run, red; drop
+ * the reserve -> one slot, red. The fine estimator's memory is used by both
+ * creates: its window is the one an estimate on zeros leaves. Sabotage: drop
+ * that estimate from adr_create() -> red. */
+static int
+_test_create_warms_the_search (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  const double fs = SLOW_CR * SLOW_SPC;
+  static const struct
+  {
+    double window_s, span_hz, at_hz;
+  } rows[]  = { { 0.0, 5000.0, 2500.0 },
+                { 0.02, 5000.0, 2500.0 },
+                { 0.02, 1500.0, 1000.0 } };
+  int looks = 0, deep = 0, strips = 0;
+  for (size_t i = 0; i < 2 * (sizeof rows / sizeof rows[0]); i++)
+    {
+      const double    w = rows[i / 2].window_s, du = rows[i / 2].span_hz;
+      float _Complex *x;
+      size_t          n;
+      double         *data;
+      dp_dsss_capture (code, 1023, SLOW_SPC, fs, fs / SLOW_RS,
+                       rows[i / 2].at_hz, 45.0, 300, 5003, 7, &x, &n, &data);
+      const int                       threads = i % 2 ? 4 : 1;
+      dp_async_dsss_receiver_state_t *a
+          = _slow_rx_by (false, code, 45.0, du, w, 0.0);
+      dp_async_dsss_receiver_state_t *b
+          = _slow_rx_by (true, code, 45.0, du, w, 0.0);
+      DP_REQUIRE (a != NULL && b != NULL);
+      looks += a->acq->search->n_noncoh > 1;
+      deep += a->acq->search->coherent_bins > 1;
+      strips += a->acq->search->map_last != NULL;
+      DP_CHECK_MSG (dp__dd_map_epoch_ffts (a->acq->dd_map) > 0,
+                    "create ran the search's map");
+      DP_CHECK_MSG (dp__dd_map_epoch_ffts (b->acq->dd_map) == 0,
+                    "a cold create did not");
+      DP_CHECK_EQ_INT (dp__dd_map_slots (a->acq->dd_map),
+                       dp_async_dsss_receiver_get_threads (a));
+      DP_CHECK_EQ_INT (dp__dd_map_slots (b->acq->dd_map), 1);
+      DP_CHECK_MSG (a->acq->pool == NULL, "create starts no worker");
+      DP_REQUIRE (a->fine_on && b->fine_on);
+      dp_ppe_state_t *e = dp_ppe_create (a->fine_cap, a->fine.max_rate);
+      float _Complex *z = calloc (a->fine_cap, sizeof *z);
+      DP_REQUIRE (e != NULL && z != NULL);
+      (void)dp_ppe_estimate (e, z, a->fine_cap);
+      const size_t nw = a->fine_cap * sizeof *e->win;
+      DP_CHECK_MSG (memcmp (a->fine_ppe->win, e->win, nw) == 0,
+                    "create ran the fine estimator");
+      DP_CHECK_MSG (memcmp (b->fine_ppe->win, e->win, nw) == 0,
+                    "so did a cold create");
+      dp_ppe_destroy (e);
+      free (z);
+      DP_REQUIRE (_same_blob (a, b, "a new receiver's blob") == 0);
+      DP_REQUIRE (dp_async_dsss_receiver_set_threads (a, threads) == DP_OK);
+      DP_REQUIRE (dp_async_dsss_receiver_set_threads (b, threads) == DP_OK);
+      float _Complex *sa, *sb;
+      const size_t    na = _stream (a, x, n, 4093, &sa);
+      const size_t    nb = _stream (b, x, n, 4093, &sb);
+      DP_CHECK (a->state == ASYNC_DSSS_RX_TRACKING);
+      DP_CHECK_EQ_SZ (na, nb);
+      DP_CHECK (na > 0 && memcmp (sa, sb, na * sizeof *sa) == 0);
+      DP_REQUIRE (_same_blob (a, b, "the blob after the stream") == 0);
+      free (sa);
+      free (sb);
+      free (x);
+      free (data);
+      dp_async_dsss_receiver_destroy (a);
+      dp_async_dsss_receiver_destroy (b);
+    }
+  DP_REQUIRE_MSG (looks > 0 && deep > strips && strips > 0,
+                  "every kind of dwell was run");
   return 0;
 }
 
@@ -11041,6 +11150,7 @@ main (void)
   DP_CHECK (_test_tlm_in_situ_probes () == 0);
   DP_CHECK (_test_slow_time_depth_from_physical_inputs () == 0);
   DP_CHECK (_test_search_threads_default () == 0);
+  DP_CHECK (_test_create_warms_the_search () == 0);
   DP_CHECK (_test_threads_change_nothing_but_cost () == 0);
   DP_CHECK (_test_dwells_start_on_the_block_grid () == 0);
   DP_CHECK (_test_depth_finds_what_one_epoch_misses () == 0);

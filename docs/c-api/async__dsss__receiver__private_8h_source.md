@@ -33,6 +33,16 @@ extern "C"
 #define ADR_SETTLE_OPEN 0.73
 #define ADR_SETTLE_SCATTER 0.036
 
+dp_async_dsss_receiver_state_t *dp__async_dsss_receiver_create_cold (
+    const uint8_t *code, size_t code_len, double chip_rate, double symbol_rate,
+    double sample_rate, int m, double cn0_dbhz, double pfa, double pd,
+    double doppler_uncertainty, size_t segments, size_t sps, int differential,
+    double refine_max_error_db, size_t refine_samples_per_symbol,
+    double refine_design_margin_db, size_t refine_n_fft,
+    size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
+    double carrier_freq_hz, double lost_confirm_s, bool reacquire,
+    double code_only_s, double doppler_rate, bool refine);
+
 int dp_async_dsss_receiver_set_pooled (dp_async_dsss_receiver_state_t *state,
                                        bool on);
 

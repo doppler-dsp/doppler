@@ -2431,7 +2431,13 @@ endif
 # exists: scripts/ci-image.py's docstring.
 #
 #   CI_IMAGE_REPO          the registry repository, e.g. ghcr.io/<org>/<repo>-ci
-#   CI_IMAGE_BASES         base images, one image each (pin keys from digits)
+#   CI_IMAGE_BASES         base images, one image each. Ubuntu, or a dnf distro
+#                          (almalinux, rockylinux, fedora, with a version):
+#                          a dnf image is the stock distro plus its groups and
+#                          nothing else, from docker/dnf.Dockerfile, for a leg
+#                          that stands in for a user's machine. Pin keys are
+#                          the tag's digits; a dnf base's carries its distro
+#                          (CI_IMAGE_ALMALINUX_8)
 #   CI_IMAGE_GROUPS        bootstrap.toml groups the image installs, by default
 #   CI_IMAGE_BASE_GROUPS   per base, the groups it installs instead: space-
 #                          separated tag=group,group entries (e.g.
@@ -2441,6 +2447,10 @@ endif
 #                          own groups
 #   CI_IMAGE_SMOKE_TARGET  a make target run INSIDE each new image, on both
 #                          arches, before it is pinned; empty runs none
+#   CI_IMAGE_BASE_SMOKE    per base, a make target run on the HOST with
+#                          IMAGE=<ref> instead: space-separated tag=target
+#                          entries. Required for a dnf base, which lacks the
+#                          git and checkout tools the default smoke uses
 #   CI_IMAGE_LANDING       pr: open a repin PR (the org lets Actions);
 #                          branch: push ci/repin-image and stop (it doesn't)
 #   CI_IMAGE_CI_WORKFLOW   the workflow a repin dispatches when GITHUB_TOKEN
@@ -2472,6 +2482,7 @@ CI_IMAGE_BASES        ?= ubuntu:24.04
 CI_IMAGE_GROUPS       ?= dev
 CI_IMAGE_BASE_GROUPS  ?=
 CI_IMAGE_SMOKE_TARGET ?=
+CI_IMAGE_BASE_SMOKE   ?=
 CI_IMAGE_LANDING      ?= pr
 CI_IMAGE_CI_WORKFLOW  ?= ci.yml
 CI_IMAGE_USER         ?= 1001
@@ -2479,6 +2490,7 @@ CI_IMAGE_BASE_REGISTRY ?=
 CI_IMAGE_BASE_MIRROR   ?=
 CI_IMAGE_PIN          := .github/ci-images.env
 VENDORED_FILES        += scripts/ci-image.py docker/ci.Dockerfile \
+                         docker/dnf.Dockerfile \
                          .github/workflows/ci-image.yml
 -include $(CI_IMAGE_PIN)
 
@@ -2492,6 +2504,7 @@ $(call _std_require,CI_IMAGE_REPO,HAS_CI_IMAGE)
 _std_ci_env = CI_IMAGE_BASES='$(CI_IMAGE_BASES)' \
     CI_IMAGE_GROUPS='$(CI_IMAGE_GROUPS)' \
     CI_IMAGE_BASE_GROUPS='$(CI_IMAGE_BASE_GROUPS)' \
+    CI_IMAGE_BASE_SMOKE='$(CI_IMAGE_BASE_SMOKE)' \
     CI_IMAGE_BASE_REGISTRY='$(CI_IMAGE_BASE_REGISTRY)' \
     CI_IMAGE_BASE_MIRROR='$(CI_IMAGE_BASE_MIRROR)' \
     PACKAGER_IMAGE_ENABLED='$(if $(filter 1,$(HAS_PACKAGER_IMAGE)),1,0)' \
@@ -2545,7 +2558,8 @@ ci-image-build: ## [BASE=<image>] Build a CI image locally from the pinned input
 	 ref=$$($(_std_ci_image) source "$$(eval echo "\$$CI_BASE_$$k")"); \
 	 snap=$$($(_std_ci_image) snapshot "$$base"); \
 	 groups=$$($(_std_ci_image) groups "$$base"); \
-	 docker buildx build --load -f docker/ci.Dockerfile \
+	 file=$$($(_std_ci_image) dockerfile "$$base"); \
+	 docker buildx build --load -f "$$file" \
 	   --build-arg BASE="$$ref" --build-arg APT_SNAPSHOT="$$snap" \
 	   --build-arg JB_VERSION="$$CI_JB_VERSION" \
 	   --build-arg JB_SHA256="$$CI_JB_SHA256" \
@@ -2569,9 +2583,12 @@ ci-image-base: ## REF=<pinned base> Print where to fetch a pinned base from
 ci-image-migrate: ## Rewrite CI_IMAGE_PIN's hashes for this script, no rebuild
 	@$(_std_ci_image) migrate --out '$(CI_IMAGE_PIN)'
 
-# Run INSIDE an image (IMAGE=<ref>), as CI_IMAGE_USER, on this checkout.
-ci-image-smoke: ## IMAGE=<ref> Run CI_IMAGE_SMOKE_TARGET inside an image
+# Run INSIDE an image (IMAGE=<ref>), as CI_IMAGE_USER, on this checkout. A
+# BASE that CI_IMAGE_BASE_SMOKE names is smoked by its own target instead.
+ci-image-smoke: ## IMAGE=<ref> [BASE=<image>] Smoke an image: CI_IMAGE_SMOKE_TARGET inside it, or the base's own target
 	@test -n '$(IMAGE)' || { echo "usage: make ci-image-smoke IMAGE=<ref>"; exit 1; }
+	@t=; if [ -n '$(BASE)' ]; then t=$$($(_std_ci_image) smoke '$(BASE)') || exit 1; fi; \
+	if [ -n "$$t" ]; then exec $(MAKE) "$$t" IMAGE='$(IMAGE)'; fi; \
 	docker run --rm --user $(CI_IMAGE_USER) -v "$$PWD":/w -w /w '$(IMAGE)' \
 	  bash -c 'cc --version | head -1 && git --version && \
 	    $(if $(CI_IMAGE_SMOKE_TARGET),make $(CI_IMAGE_SMOKE_TARGET),true)'

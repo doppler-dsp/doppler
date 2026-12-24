@@ -3736,10 +3736,15 @@ class AsyncDsssReceiver:
 class Ccsds415Receiver:
     """The async DSSS receiver at the CCSDS 415.1-B-1 specification point:
     3,000 symbols a second, 11 MSa/s, a +/-1,500 Hz search, Doppler rate R_env,
-    a carrier lock designed at the Es/N0 4 dB floor, the chip rate the carrier
-    sets. The receiver the harnesses measure at this point
-    (docs/design/async-dsss-receiver-measurements.md); the numbers are
-    doppler/ccsds/ccsds_415.h's. Every method is AsyncDsssReceiver's.
+    the code-only opening of a frame as the gap, and the chip rate the carrier
+    sets. The carrier lock is designed at the Es/N0 4 dB floor whatever level
+    the signal arrives at, since a receiver is built once, for its weakest
+    signal. From when every lock flag is up and the polarity is declared, until
+    a cycle or symbol slip, its bit error rate is within 1 dB of the BPSK bound
+    Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2 and 2.8 GHz and Es/N0 4,
+    5, 6 and 7 dB, with the carrier moving at R_env. How often and how soon it
+    locks, and how often it slips, are no part of that figure. Every method is
+    AsyncDsssReceiver's, and the numbers are doppler/ccsds/ccsds_415.h's.
 
     Parameters
     ----------

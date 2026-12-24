@@ -1290,18 +1290,27 @@ typedef enum
       double doppler_rate, bool refine);
 
   /**
-   * @brief The receiver at the CCSDS 415.1-B-1 specification point
-   *        (doppler/ccsds/ccsds_415.h): the `Ccsds415Receiver` view.
+   * @brief The async DSSS receiver at the CCSDS 415.1-B-1 specification
+   *        point: 3,000 symbols a second, 11 MSa/s, a +/-1,500 Hz search,
+   *        Doppler rate R_env, the code-only opening of a frame as the gap,
+   *        and the chip rate the carrier sets. The carrier lock is designed
+   *        at the Es/N0 4 dB floor whatever level the signal arrives at,
+   *        since a receiver is built once, for its weakest signal. From
+   *        when every lock flag is up and the polarity is declared, until
+   *        a cycle or symbol slip, its bit error rate is within 1 dB of the
+   *        BPSK bound Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2
+   *        and 2.8 GHz and Es/N0 4, 5, 6 and 7 dB, with the carrier moving
+   *        at R_env. How often and how soon it locks, and how often it
+   *        slips, are no part of that figure. Every
+   *        method is AsyncDsssReceiver's, and the numbers are
+   *        doppler/ccsds/ccsds_415.h's.
    *
-   * dp_async_dsss_receiver_create() with the arguments dp_ccsds_415_rx()
-   * fills, the one table of them. The point's chip rate at
-   * @p carrier_freq_hz (dp_ccsds_415_chip_rate()), its 3,000 symbols a
-   * second and 11 MSa/s, its +/-1,500 Hz search, its Doppler rate R_env,
-   * the code-only opening of a frame as the gap, and a carrier lock
-   * designed at the floor's C/N0 (Es/N0 4 dB) whatever level the signal
-   * arrives at, since a receiver is built once, for its weakest signal.
-   * It is the receiver the harnesses measure at this point
-   * (docs/design/async-dsss-receiver-measurements.md).
+   * It is the `Ccsds415Receiver` view: dp_async_dsss_receiver_create() with
+   * the arguments dp_ccsds_415_rx() fills, the one table of them, its chip
+   * rate dp_ccsds_415_chip_rate() at @p carrier_freq_hz. It is the receiver
+   * the harnesses measure at this point
+   * (docs/design/async-dsss-receiver-measurements.md), the loss by
+   * `validate_async_dsss_receiver_ber`.
    *
    * @param code             The mission's spreading code, one chip a
    *                         byte (0/1): 1,023 chips, the point's Gold code

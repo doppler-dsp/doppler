@@ -76,14 +76,25 @@ the scene (just-makeit#2755). `R_env` is a constant that
 `test_async_dsss_receiver_core.c` holds equal to the pass model it comes
 from (`dp_s415_r_env()`, [`native/tests/dp_s415_test.h`](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/tests/dp_s415_test.h)).
 
-**What the certification covers: little of this point yet.** The receiver's
+**What the certification covers.** The receiver's
 [certification record](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md)
-asserts six limits, all at 2.8 GHz. Four are at Es/N0 7 dB: the error rate
-is a sound measurement, it is not below the BPSK bound, no burst slips, and
-every burst is handed over inside the carrier loop's pull-in. Two are about
-false detections: on noise alone, none is tracked on the seed's own Doppler,
-and at the 4 dB floor the share of real signals refused is not shown to pass
-1%. None is at 2.2 GHz.
+asserts five limits at each of three points: the 4 dB Es/N0 floor at 2.2 and
+2.8 GHz, and 7 dB at 2.8 GHz. The error rate is a sound measurement, it is
+not below the BPSK bound, it is within 1 dB of that bound, no burst slips,
+and every burst is handed over inside the carrier loop's pull-in. A sixth
+holds the committed sweep to the same 1 dB, from 4 to 7 dB at both
+carriers. Two more, at 2.8 GHz, are about false detections: on noise alone,
+none is tracked on the seed's own Doppler, and at the 4 dB floor the share of real signals refused is not shown to pass
+1%.
+
+**The 1 dB is on symbols that count.** The window opens when every lock flag
+is up and the polarity is declared, the carrier moves at R_env, and a burst
+that slipped is counted and left out. The figure is the upper end of each
+point's own 99% interval on the loss: the Es/N0 applied, less the Es/N0 at
+which the BPSK bound gives the measured error rate. How often and how soon
+the receiver locks, and how often it slips, are separate measurements.
+`validate_async_dsss_receiver_ber` asserts the 1 dB, and shows on every run
+that it can be missed.
 
 - **Asserted outside the record:** 415.1-B-1 §7.4.1's acquisition
     requirement, 90% within 20 s, by `validate_async_dsss_receiver_pullin`
@@ -91,8 +102,7 @@ and at the 4 dB floor the share of real signals refused is not shown to pass
     Its full sweep asserts that the probability is demonstrated in every
     cell. Its `--check`, which is what CI runs, asserts only that it is not
     refuted.
-- **Measured and printed, not asserted:** the loss against the BPSK bound
-    from 4 to 7 dB at both carriers, and the time symbol lock takes to drop
+- **Measured and printed, not asserted:** the time symbol lock takes to drop
     when the signal goes
     ([#3157](https://github.com/doppler-dsp/doppler/issues/3157)).
 - **Not measured at this point:** where the loss goes, stage by stage. The
@@ -376,9 +386,7 @@ Not yet decided:
 1. **`refine`**, the knob §4.4 describes: its name, or its retirement.
 1. **What must hold at the floor**: how soon after arrival the receiver
     must be decoding. With the dropout time and the lock budget, these are
-    the figures the certification's unasserted rows wait on. The allowed
-    loss is decided, within 1 dB of the BPSK bound at 99% confidence, and is
-    not asserted yet
+    the figures the certification's unasserted rows wait on
     ([#3157](https://github.com/doppler-dsp/doppler/issues/3157)).
 1. **Whether the link resolves half-cycle flips** (differential coding, or
     a phase-resolving word) or the carrier loop must not flip

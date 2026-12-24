@@ -434,6 +434,16 @@ opening of each frame as the search's gap, and a carrier lock designed at
 the Es/N0 4 dB floor. The chip rate follows the carrier,
 `doppler.ccsds.ccsds415_chip_rate()`. A code of any other length is refused.
 
+**What to expect of the bits.** From when every lock flag is up and the
+polarity is declared (this receiver is built with
+[its reference on](#inverted-bits-resolving-the-half-turn-with-configure_reference)),
+and until a slip, the bit error rate is within 1 dB of
+the BPSK bound: at 99% confidence at each of Es/N0 4, 5, 6 and 7 dB, at 2.2
+and 2.8 GHz, with the carrier moving at R_env. So at the 4 dB floor expect no more errors than ideal
+BPSK makes at 3 dB. That says nothing about how soon the receiver locks. The
+measurement is in its
+[validation report](https://github.com/doppler-dsp/doppler/blob/v0.92.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md).
+
 ```python
 import numpy as np
 from doppler.dsss import Ccsds415Pool, Ccsds415Receiver

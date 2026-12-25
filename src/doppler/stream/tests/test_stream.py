@@ -33,6 +33,7 @@ import doppler.stream
 from doppler.stream import (
     CF64,
     CI32,
+    TLM16,
     Publisher,
     Pull,
     Push,
@@ -955,7 +956,6 @@ def test_pub_sub_tlm16_roundtrip():
     """Telemetry records published as a TLM16 frame decode back into the
     same structured rows Telemetry.read() produced."""
     from doppler.agc import AGC
-    from doppler.stream import TLM16
     from doppler.telemetry import Telemetry
 
     ep = _unique_endpoint("tlm")
@@ -987,7 +987,6 @@ def test_pub_sub_tlm16_roundtrip():
 
 
 def test_pub_tlm16_rejects_wrong_itemsize():
-    from doppler.stream import TLM16
 
     pub = Publisher(_unique_endpoint("tlmbad"), TLM16)
     with pytest.raises(TypeError):
@@ -1285,10 +1284,14 @@ def test_a_closed_socket_refuses_every_call():
         pub.send(x)
 
 
-def test_close_from_inside_the_calls_own_arguments():
+@pytest.mark.parametrize("stamp", [{}, {"timestamp_ns": 5}])
+@pytest.mark.parametrize("kind", [CF64, TLM16])
+def test_close_from_inside_the_calls_own_arguments(kind, stamp):
     """Parsing an argument can run the caller's Python, and that can close
-    the socket: the pointer is read after it, so the send is refused."""
-    pub = Publisher(_unique_endpoint(), CF64)
+    the socket: the pointer is read after it, so the send is refused, and
+    before a timestamp is put on a socket that is gone."""
+    pub = Publisher(_unique_endpoint(), kind)
+    x = np.ones(4, dtype=np.complex128)  # 16 bytes each: TLM16's size too
 
     class ClosesIt:
         def __float__(self):
@@ -1296,7 +1299,26 @@ def test_close_from_inside_the_calls_own_arguments():
             return 1e6
 
     with pytest.raises(RuntimeError, match="closed"):
-        pub.send(np.ones(4, dtype=np.complex128), sample_rate=ClosesIt())
+        pub.send(x, sample_rate=ClosesIt(), **stamp)
+
+
+def test_a_refused_send_leaves_no_timestamp_behind():
+    """timestamp_ns is this send's: when the send is refused, the next one
+    is stamped with the time, not with the refused send's value."""
+    ep = _unique_endpoint("stamp")
+    pub = Publisher(ep, CF64)
+    sub = Subscriber(ep)
+    try:
+        _ready_fanout(pub, sub, np.zeros(1, dtype=np.complex128))
+        with pytest.raises(TypeError, match="dtype"):
+            pub.send(np.ones(4, dtype=np.complex64), timestamp_ns=5)
+        before = get_timestamp_ns()
+        pub.send(np.ones(4, dtype=np.complex128))
+        _, header = sub.recv(timeout_ms=2000)
+        assert header["timestamp_ns"] >= before
+    finally:
+        pub.close()
+        sub.close()
 
 
 def test_close_during_sends_on_another_thread():

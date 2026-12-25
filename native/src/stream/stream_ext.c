@@ -247,15 +247,13 @@ do_send (dp_pub_t *const *slot, int sample_type, send_ci32_fn fn_ci32,
                                     &center_freq, &timestamp_ns_obj))
     return NULL;
 
-  /* Read after the parse, which can run the caller's own Python (a
-     __float__): a close() in there clears the pointer. */
-  dp_pub_t *ctx = *slot;
-  if (timestamp_ns_obj && timestamp_ns_obj != Py_None)
+  const int          stamped = timestamp_ns_obj && timestamp_ns_obj != Py_None;
+  unsigned long long ts      = 0;
+  if (stamped)
     {
-      unsigned long long ts = PyLong_AsUnsignedLongLong (timestamp_ns_obj);
+      ts = PyLong_AsUnsignedLongLong (timestamp_ns_obj);
       if (PyErr_Occurred ())
         return NULL;
-      dp_ctx_set_timestamp_ns (ctx, (uint64_t)ts);
     }
 
   if (!PyArray_IS_C_CONTIGUOUS (arr))
@@ -284,12 +282,20 @@ do_send (dp_pub_t *const *slot, int sample_type, send_ci32_fn fn_ci32,
   char  detail[CTX_DETAIL_MAX];
   void *data = PyArray_DATA (arr);
 
-  if (!(ctx = ctx_hold (slot)))
+  /* Held only now: the parse can run the caller's own Python (a
+     __float__), and a close() in there clears the pointer. The timestamp
+     waits for the hold, and for every refusal above, because it is the
+     context's until a send takes it: a refused one must not leave it for
+     the next. */
+  dp_pub_t *ctx = ctx_hold (slot);
+  if (!ctx)
     {
       PyErr_Format (PyExc_RuntimeError, "send failed: %s",
                     dp_strerror (DP_ERR_CLOSED));
       return NULL;
     }
+  if (stamped)
+    dp_ctx_set_timestamp_ns (ctx, (uint64_t)ts);
   Py_BEGIN_ALLOW_THREADS
     ;
     if (sample_type == DP_CI32)
@@ -487,12 +493,13 @@ Publisher_send (PublisherObject *self, PyObject *args, PyObject *kwds)
                                         &PyArray_Type, &arr, &sample_rate,
                                         &center_freq, &timestamp_ns_obj))
         return NULL;
-      if (timestamp_ns_obj && timestamp_ns_obj != Py_None)
+      const int stamped     = timestamp_ns_obj && timestamp_ns_obj != Py_None;
+      unsigned long long ts = 0;
+      if (stamped)
         {
-          unsigned long long ts = PyLong_AsUnsignedLongLong (timestamp_ns_obj);
+          ts = PyLong_AsUnsignedLongLong (timestamp_ns_obj);
           if (PyErr_Occurred ())
             return NULL;
-          dp_ctx_set_timestamp_ns (self->ctx, (uint64_t)ts);
         }
       if (!PyArray_IS_C_CONTIGUOUS (arr)
           || PyArray_ITEMSIZE (arr) != (npy_intp)sizeof (dp_tlm_rec_t))
@@ -506,13 +513,15 @@ Publisher_send (PublisherObject *self, PyObject *args, PyObject *kwds)
       const void *data = PyArray_DATA (arr);
       int         rc;
       char        detail[CTX_DETAIL_MAX];
-      dp_pub_t   *ctx = ctx_hold (&self->ctx);
+      dp_pub_t   *ctx = ctx_hold (&self->ctx); /* as in do_send */
       if (!ctx)
         {
           PyErr_Format (PyExc_RuntimeError, "send failed: %s",
                         dp_strerror (DP_ERR_CLOSED));
           return NULL;
         }
+      if (stamped)
+        dp_ctx_set_timestamp_ns (ctx, (uint64_t)ts);
       Py_BEGIN_ALLOW_THREADS
         ;
         rc = dp_pub_send_tlm16 (ctx, data, n, sample_rate, center_freq);

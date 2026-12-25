@@ -23,8 +23,8 @@
  * @code
  * // The wire code and the file's HCB bytes 52/53 are the same two chars.
  * char code[2];
- * dp_format_chars (CF64, code);      // code = { 'C', 'D' }
- * size_t n = dp_format_size (CF64);  // 16 bytes per complex sample
+ * dp_format_chars (DP_CF64, code);      // code = { 'C', 'D' }
+ * size_t n = dp_format_size (DP_CF64);  // 16 bytes per complex sample
  * @endcode
  */
 #ifndef DP_FORMAT_H

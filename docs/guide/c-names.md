@@ -35,7 +35,7 @@ curl -fsSL https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.93.0.tar.
 **3. Look.** This changes nothing. It prints how many places it would change,
 and the places it leaves for you:
 
-<!-- docs-snippet: no-exec=test_rename_prefix_gate.py runs it on the program below -->
+<!-- docs-snippet: skip=its script is the one step 1 downloads; test_rename_prefix_gate.py runs this on the program below -->
 
 ```sh
 python3 doppler-rename/rename_prefix.py ~/my-program
@@ -43,7 +43,7 @@ python3 doppler-rename/rename_prefix.py ~/my-program
 
 **4. Write:**
 
-<!-- docs-snippet: no-exec=test_rename_prefix_gate.py runs it on the program below -->
+<!-- docs-snippet: skip=its script is the one step 1 downloads; test_rename_prefix_gate.py runs this on the program below -->
 
 ```sh
 python3 doppler-rename/rename_prefix.py ~/my-program --write
@@ -129,7 +129,7 @@ script cannot tell it from doppler's and renames it too. The diff shows it.
 Give the name to `--except` to leave it alone, and change the places that
 mean doppler's by hand:
 
-<!-- docs-snippet: no-exec=runs on the reader's own program -->
+<!-- docs-snippet: skip=its script is the one step 1 downloads, and it runs on the reader's own program -->
 
 ```sh
 python3 doppler-rename/rename_prefix.py ~/my-program --write --except CF32

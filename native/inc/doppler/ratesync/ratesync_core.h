@@ -569,6 +569,7 @@ extern "C"
   int dp_ratesync_loop_configure_settle (dp_ratesync_loop_t *l, int on,
                                          size_t window);
 
+#ifndef __cplusplus
   /** @brief Has the rate settled, over the symbols the loop just gave?
    *
    *  A symbol with no transition corrects nothing, so it does not count, and
@@ -612,6 +613,7 @@ extern "C"
       l->settled = 1;
     return l->settled;
   }
+#endif /* !__cplusplus */
 
   /** @brief Retune the loop; preserves the integrator (and so the lock).
    *

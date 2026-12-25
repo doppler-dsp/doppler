@@ -16,8 +16,8 @@
  * It pairs with the carrier loop (costas_core.h): the carrier loop wipes the
  * carrier, the DLL wipes the code. The block API (dp_dll_steps) is the Python face;
  * the
- * JM_FORCEINLINE dp_dll_accumulate()/dp_dll_update() are the C composition API a
- * tracking channel inlines into its own sample loop.
+ * JM_FORCEINLINE dp_dll_accumulate()/dp_dll_update() are the C composition API
+ * a tracking channel inlines into its own sample loop.
  *
  * Lifecycle: `dp_dll_create -> (steps / configure / reset)* -> dp_dll_destroy`, or
  * embed by value with dp_dll_init() (which BORROWS the caller-owned code, and
@@ -165,8 +165,9 @@ typedef struct {
                                   the gains, never in the loop.             */
     double spacing;          /**< early/late tap offset, chips (e.g. 0.5).  */
     double chip_pos;         /**< current prompt code phase, chips; DERIVED
-                                  from code_nco.phase on every dp_dll_accumulate,
-                                  never independently accumulated.          */
+                                  from code_nco.phase on every
+                                  dp_dll_accumulate, never independently
+                                  accumulated.          */
     double code_rate;        /**< the loop's own rate, chips per nominal
                                   chip (~1.0): 1 + the loop filter output
                                   (its integrator alone at segments == 1),
@@ -470,7 +471,8 @@ dp_dll_tap_base(const dp_dll_state_t *s)
  * advance.
  *
  * Correlates the carrier-wiped sample @p d against the early, prompt and late
- * code taps at this sample's dwell-CENTER phase (@ref dp_dll_tap_base, the taps
+ * code taps at this sample's dwell-CENTER phase (@ref dp_dll_tap_base, the
+ * taps
  * `tap_spacing` either side, all wrapping over the periodic code as phase
  * words), then advances the embedded fixed-point NCO by one sample and
  * re-derives `chip_pos` from its POST-advance (dwell-START-of-next-sample)
@@ -493,8 +495,8 @@ dp_dll_accumulate(dp_dll_state_t *s, float _Complex d)
     s->acc_p += d * dp_dll_replica_word(s, p);
     s->acc_e += d * dp_dll_replica_word(s, p + s->tap_spacing);
     s->acc_l += d * dp_dll_replica_word(s, p - s->tap_spacing);
-    /* dp_nco_step_u32_ovf() (native/inc/doppler/nco/nco_core.h) is the ONE shared
-       primitive for "advance one sample, report whether it wrapped" --
+    /* dp_nco_step_u32_ovf() (native/inc/doppler/nco/nco_core.h) is the ONE
+       shared primitive for "advance one sample, report whether it wrapped" --
        this used to be a private inline reimplementation of exactly that. */
     double sfd = (double)s->sf;
     uint8_t carry;
@@ -510,10 +512,10 @@ dp_dll_accumulate(dp_dll_state_t *s, float _Complex d)
  * the code at this epoch's random off-peak offset (`tap_off` from the
  * prompt), feeding the CFAR noise reference. Call it on the same sample
  * stream as dp_dll_accumulate() and BEFORE it (both taps evaluate this
- * sample's dwell-CENTER phase, @ref dp_dll_tap_base — dp_dll_accumulate() hasn't
- * advanced the NCO yet, so the two calls see the same phase). A composer
- * that skips this (and dp_dll_lock_look()/dp_dll_lock_epoch()) simply leaves
- * the lock detector idle — locked stays 0, lock_stat/noise_est stay 0.
+ * sample's dwell-CENTER phase, @ref dp_dll_tap_base — dp_dll_accumulate()
+ * hasn't advanced the NCO yet, so the two calls see the same phase). A
+ * composer that skips this (and dp_dll_lock_look()/dp_dll_lock_epoch()) simply
+ * leaves the lock detector idle — locked stays 0, lock_stat/noise_est stay 0.
  *
  * @param s  DLL state.  Must be non-NULL.
  * @param d  One carrier-wiped input sample (same sample as dp_dll_accumulate).

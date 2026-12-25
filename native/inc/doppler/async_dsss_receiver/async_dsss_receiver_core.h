@@ -2345,8 +2345,8 @@ typedef enum
   /**
    * @brief Take the @p rank-th surviving peak of a dwell, not the strongest.
    *
-   * The searcher reports up to @ref DP_ASYNC_DSSS_RX_MAX_PEAKS peaks per dwell,
-   * strongest first. The receiver drops every peak within one chip
+   * The searcher reports up to @ref DP_ASYNC_DSSS_RX_MAX_PEAKS peaks per
+   * dwell, strongest first. The receiver drops every peak within one chip
    * (circularly) of a stronger one, so one signal's neighbouring cells hold
    * one place; then every peak a stronger signal's own sidelobes could
    * explain; then every peak within one chip of an excluded code phase

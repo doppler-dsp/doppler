@@ -96,8 +96,8 @@ typedef struct {
 /**
  * @brief Create a u8_to_f32 instance.
  *
- * @param mode  #DP_U8_TO_F32_SHIFT (0) or #DP_U8_TO_F32_MIDPOINT (1); from Python,
- *              the string `"shift"` (default) or `"midpoint"`.
+ * @param mode  #DP_U8_TO_F32_SHIFT (0) or #DP_U8_TO_F32_MIDPOINT (1); from
+ *              Python, the string `"shift"` (default) or `"midpoint"`.
  * @return Heap-allocated state, or NULL for an unknown @p mode.  The
  *         allocation itself cannot fail visibly: it aborts on out-of-memory
  *         (dp_xcalloc), as every fixed-size internal allocation does.

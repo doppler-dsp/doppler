@@ -2015,7 +2015,8 @@ def review(d: Data) -> None:
     R.find(
         "analytic_rrc_pulse_wfm_rrc",
         "C-ONLY",
-        "the analytic RRC pulse (`dp_wfm_rrc_h`, evaluated at any real `t`) is "
+        "the analytic RRC pulse (`dp_wfm_rrc_h`, evaluated at any real `t`) "
+        "is "
         "C-only, so a Python validator cannot construct an RRC stimulus at "
         "an ARBITRARY samples-per-symbol without either re-implementing the "
         "pulse in numpy or going through the library's own resampler. This "

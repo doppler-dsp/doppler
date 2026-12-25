@@ -72,8 +72,8 @@ typedef struct {
  *              the CCSDS-fixed Register A polynomial
  *              x^10+x^9+x^8+x^6+x^3+x^2+1).
  * @param seed_a  Register A initial value; must be non-zero within the
- *              register (`seed_a & dp_pn_register_mask (length)`: a multiple of
- *              2^length is refused like 0). Per CCSDS this
+ *              register (`seed_a & dp_pn_register_mask (length)`: a multiple
+ *              of 2^length is refused like 0). Per CCSDS this
  *              is "User dependent" — each of the 2^length-1 nonzero values
  *              selects a different member of the family (1023 distinct codes
  *              at length=10, verified in test_gold_core.c). Default 350 is the

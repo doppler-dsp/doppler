@@ -250,7 +250,8 @@ def section_summary() -> None:
         "the table, and a quarter-cycle offset (`DP_LO_LUT_QTR = 16384`) maps "
         "`sin` to `cos` without a second table, so one lookup pair is a "
         "CF32 phasor. It is the carrier every mixer in the library turns — "
-        "`ddc` and `ddcr` compose it, and `dp_lo_step`/`dp_lo_step_ctrl` exist so "
+        "`ddc` and `ddcr` compose it, and `dp_lo_step`/`dp_lo_step_ctrl` "
+        "exist so "
         "a tracking loop can embed one **by value** and wipe carrier off a "
         "sample at a time."
     )
@@ -1145,7 +1146,8 @@ def review(d: Data) -> None:
         "whole_inline_composition_api",
         "C-ONLY",
         "the whole inline composition API — dp_lo_init, dp_lo_step, "
-        "dp_lo_step_ctrl, dp_lo_sin_lut — has no binding, and dp_lo_step_ctrl had "
+        "dp_lo_step_ctrl, dp_lo_sin_lut — has no binding, and dp_lo_step_ctrl "
+        "had "
         "no test either: a documented control port with a five-clause "
         "contract (added on top of phase_inc, not persisted, any sign, "
         "folds modulo one cycle, bit-identical to dp_lo_step at ctrl == 0) "

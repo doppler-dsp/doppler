@@ -348,14 +348,14 @@ def test_carrier_mpsk_closed_loop_reads_the_stated_bandwidth(m):
 def test_carrier_nda_closed_loop_reads_the_stated_bandwidth(m):
     """What the reading should be is not fitted. The detector's raw error
     has slope 2 (the open-loop row above), and the loop divides it by
-    ``DP_CARRIER_NDA_DISC_SLOPE`` before the filter (``dp_carrier_nda_loop_error``,
-    doppler#3224), so the loop gain is K = 1 and by the contract
-    (``LoopFilter``) the bandwidth is ``bn``. The row divides the variance
-    by ``2 * bn * t * s^2`` with t = the arm length, 2 samples, the loop's
-    update period, so it reads 1 plus the small discrete excess the filter
-    header states (about ``16*zeta^2/(4*zeta^2+1)^2 * bn*t`` = 0.9% at
-    bn*t = 0.01). Before the division the same row read 1.70, the contract's
-    5/3 at K = 2 plus that excess."""
+    ``DP_CARRIER_NDA_DISC_SLOPE`` before the filter
+    (``dp_carrier_nda_loop_error``, doppler#3224), so the loop gain is K = 1
+    and by the contract (``LoopFilter``) the bandwidth is ``bn``. The row
+    divides the variance by ``2 * bn * t * s^2`` with t = the arm length, 2
+    samples, the loop's update period, so it reads 1 plus the small discrete
+    excess the filter header states (about ``16*zeta^2/(4*zeta^2+1)^2 * bn*t``
+    = 0.9% at bn*t = 0.01). Before the division the same row read 1.70, the
+    contract's 5/3 at K = 2 plus that excess."""
     r = _mean_ratio(
         lambda: CarrierNda(
             bn=BN, zeta=0.707, init_norm_freq=0.0, sps=_SPS, n=_N, m=m

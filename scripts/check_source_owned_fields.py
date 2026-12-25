@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Every owned Field of a source is handled at every site that owns one.
 
-`dp_wfm_source_t` carries its bit sequences as `dp_wfm_seq_t` members (`acq_code`,
+`dp_wfm_source_t` carries its bit sequences as `dp_wfm_seq_t` members
+(`acq_code`,
 `data_code`, `data`, `fill`, `mac_header`, ...), each with a heap `bits` array
 the source's owner must copy and free. The owners are four hand-written sites,
 because each owns a different subset on purpose (the composer owns every one

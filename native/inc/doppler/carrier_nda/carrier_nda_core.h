@@ -30,14 +30,14 @@
  * sample, so it is bounded in ±1 and its H0 variance is 1/2 for **every** M.
  * ~1 when phase-locked, zero-mean with no carrier. That M-independence is what
  * makes one `lock_thresh` mean one Pfa at every order; the threshold chain is
- * derived above `DP_CARRIER_NDA_LOCK_ALPHA`. Its EMA (`lock`) is the carrier lock
- * metric. See `docs/design/mpsk.md` §4.2, "Limiting — what makes the
+ * derived above `DP_CARRIER_NDA_LOCK_ALPHA`. Its EMA (`lock`) is the carrier
+ * lock metric. See `docs/design/mpsk.md` §4.2, "Limiting — what makes the
  * threshold a Pfa", for the derivation.
  *
  * The block API (dp_carrier_nda_steps) is the Python face and emits the
  * de-rotated sample stream; the JM_FORCEINLINE
- * dp_carrier_nda_wipeoff()/_arm_step()/_steer() are the same loop's three steps
- * as a C composition API, for a caller that runs the loop inside its own
+ * dp_carrier_nda_wipeoff()/_arm_step()/_steer() are the same loop's three
+ * steps as a C composition API, for a caller that runs the loop inside its own
  * sample loop.
  *
  * @note **The input SCALE does not matter, and there is no AGC here.** The
@@ -132,9 +132,9 @@
  * @par Options for a composer that updates once a block
  * A composer that runs the loop on its own integrate-and-dump (a despreader's
  * window sum once a code period, say) drives it through the composition API,
- * dp_carrier_nda_wipeoff() once a sample and dp_carrier_nda_update() once a sum,
- * and sets up to three options, each off by default, so dp_carrier_nda_steps()
- * and every existing caller are unchanged:
+ * dp_carrier_nda_wipeoff() once a sample and dp_carrier_nda_update() once a
+ * sum, and sets up to three options, each off by default, so
+ * dp_carrier_nda_steps() and every existing caller are unchanged:
  *   - **the update period**, dp_carrier_nda_set_update_period(): `bn` becomes
  *     per update and the loop's command is spread over the samples of an
  *     update, as `Costas` does;
@@ -245,9 +245,9 @@ extern "C"
  * on this same statistic, false-locked 4 trials in 30; n_up = 64 was the
  * smallest count clean over 300. The shipped default is 64, and 64 > N_eff is
  * the reason it holds rather than a coincidence -- carrier_nda_core.c carries
- * the full trial table. Anyone retuning DP_CARRIER_NDA_LOCK_ALPHA moves N_eff and
- * therefore the floor under n_up. See `docs/design/lock-detect.md` section 3,
- * which owns this failure mode across every detector in the tree.
+ * the full trial table. Anyone retuning DP_CARRIER_NDA_LOCK_ALPHA moves N_eff
+ * and therefore the floor under n_up. See `docs/design/lock-detect.md` section
+ * 3, which owns this failure mode across every detector in the tree.
  */
 /** @brief EMA smoothing (per sample) for the lock metric: alpha =
  * det_ema_alpha(0.0, 15.9), giving
@@ -285,7 +285,8 @@ dp_carrier_nda_loop_error (double pe)
 /** @brief The denominator in force (the state's `den`, which
  *  dp_carrier_nda_set_denominator() derives from its arguments): the
  *  update's own `|z|^2`, a per-update limiter (the default, and the one
- *  dp_carrier_nda_disc() computes). Gain `E[1/(1 + n/A)]`, falling with SNR. */
+ *  dp_carrier_nda_disc() computes). Gain `E[1/(1 + n/A)]`, falling with SNR.
+ *  */
 #define DP_CARRIER_NDA_DEN_LIMITER 0
 /** @brief An average of `|z|^2` (an EMA, booted as a cumulative mean). Its
  *  mean is signal plus noise, so the gain is `gamma/(gamma + 1)` at update
@@ -565,7 +566,8 @@ dp_carrier_nda_loop_error (double pe)
   {
     /* De-rotate through the NCO's control port: the LO advances by its centre
      * frequency (phase_inc) plus the loop's last control (ctl_cyc, set by
-     * dp_carrier_nda_steer). The LO owns the phase accumulation and scaling. */
+     * dp_carrier_nda_steer). The LO owns the phase accumulation and scaling.
+     * */
     return x * conjf (dp_lo_step_ctrl (&s->nco, s->ctl_cyc));
   }
 #endif /* !__cplusplus */
@@ -614,7 +616,8 @@ dp_carrier_nda_loop_error (double pe)
    * control is the filter's output.
    *
    * @param s   Carrier loop state.  Must be non-NULL.
-   * @param pe  Phase error from the NDA discriminator (dp_carrier_nda_arm_step).
+   * @param pe  Phase error from the NDA discriminator
+   *   (dp_carrier_nda_arm_step).
    */
   JM_FORCEINLINE JM_HOT void
   dp_carrier_nda_steer (dp_carrier_nda_state_t *s, double pe)
@@ -641,8 +644,8 @@ dp_carrier_nda_loop_error (double pe)
    *
    * The composition API's update, for a caller that forms its own arm (a
    * despread window sum, once a code period) and calls
-   * dp_carrier_nda_wipeoff() once a sample in between. With every option at its
-   * default it is exactly dp_carrier_nda_steps()'s per-sample update:
+   * dp_carrier_nda_wipeoff() once a sample in between. With every option at
+   * its default it is exactly dp_carrier_nda_steps()'s per-sample update:
    * dp_carrier_nda_disc() on @p z, the lock EMA and its decision, the steer.
    *
    * - **The error** is `Im(z^M)` over the configured denominator: `|z|^M`
@@ -977,8 +980,8 @@ dp_carrier_nda_loop_error (double pe)
    * decision restarts unlocked, and the block in progress is cleared.
    *
    * @param state   Must be non-NULL.
-   * @param len     Updates a block, 2 to DP_CARRIER_NDA_BLOCK_MAX_LEN; or 0 for
-   *                the EMA.
+   * @param len     Updates a block, 2 to DP_CARRIER_NDA_BLOCK_MAX_LEN; or 0
+   *                for the EMA.
    * @param pfa     The false-alarm rate a block, in (0, 1/2): at 1/2 or
    *                more the threshold is at or under 0 and the lock declares
    *                on noise as often as not.
@@ -1057,8 +1060,8 @@ dp_carrier_nda_loop_error (double pe)
 /** @brief State-blob layout version (v6: the composer's options). */
 #define DP_CARRIER_NDA_STATE_VERSION                                             \
   7u /* v7: LockDet's stated rates (#4046); v6: the update period, the denominator, the block lock and their     \
-        running sums; v5: the arm AGC is gone -- dp_carrier_nda_disc            \
-        normalises by its own |z|^M (gh-657) */
+        running sums; v5: the arm AGC is gone -- dp_carrier_nda_disc
+        \ normalises by its own |z|^M (gh-657) */
 
   /**
    * @brief Serialized-state byte size.

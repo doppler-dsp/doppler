@@ -175,8 +175,8 @@ extern "C"
 #define DP_RATESYNC_LOCK_PD 0.9
 /** @brief The per-decision false-transition budget the default verify
  *  counts are derived from: n_up = dp_det_verify_count(DP_RATESYNC_LOCK_PFA,
- *  budget), n_down = dp_det_verify_count(1 - DP_RATESYNC_LOCK_PD, budget). 1e-6
- *  is the library's convention for a detector's own default, not a new
+ *  budget), n_down = dp_det_verify_count(1 - DP_RATESYNC_LOCK_PD, budget).
+ *  1e-6 is the library's convention for a detector's own default, not a new
  *  number: the Dll's declare budget at its default pfa, the async receiver's
  *  code-lock drop, and symsync's DP_SYMSYNC_LOCK_BUDGET. */
 #define DP_RATESYNC_LOCK_BUDGET 1e-6
@@ -187,7 +187,8 @@ extern "C"
 #define DP_RATESYNC_LOCK_TRANS_AVGS 66u
 /** @brief Its threshold. A sign change picked out of noise alone reads above
  *  0, so the level is higher than 0.311: noise passes it
- *  under DP_RATESYNC_LOCK_PFA of the time, counted with this choice of looks by
+ *  under DP_RATESYNC_LOCK_PFA of the time, counted with this choice of looks
+ *  by
  *  `validate_mpsk_receiver_dttl --noise` for both pulses (its `--check` holds
  *  it). The root-raised cosine sets the level. */
 #define DP_RATESYNC_LOCK_TRANS_THRESH 0.88
@@ -400,11 +401,11 @@ extern "C"
    * DDC — so the walk lives here once rather than in each of them.
    *
    * The terminal stage's nominal rate must be under the steered-rate bound
-   * of @p rc (`ctrl_rate_max`, which the owner sets to dp_ratesync_rate_bound()
-   * before binding): only a loop transient may meet the clamp, never the
-   * steady state. A Debug build asserts it here, at each owner's create
-   * (doppler#3408); every geometry RateSync and MpskReceiver accept holds
-   * it, because both refuse an interpolating terminal stage.
+   * of @p rc (`ctrl_rate_max`, which the owner sets to
+   * dp_ratesync_rate_bound() before binding): only a loop transient may meet
+   * the clamp, never the steady state. A Debug build asserts it here, at each
+   * owner's create (doppler#3408); every geometry RateSync and MpskReceiver
+   * accept holds it, because both refuse an interpolating terminal stage.
    *
    * @param l   Must be non-NULL.
    * @param rc  The cascade whose terminal stage the loop steers.
@@ -806,8 +807,8 @@ extern "C"
 
 #ifndef __cplusplus
   /**
-   * @brief dp_dttl_ted() on the in-phase rail alone, for BPSK whose carrier has
-   * been removed.
+   * @brief dp_dttl_ted() on the in-phase rail alone, for BPSK whose carrier
+   * has been removed.
    *
    * Such a signal is all on the real rail. The imaginary rail holds noise,
    * whose sign changes on half the symbols whatever the data does, so
@@ -1007,10 +1008,11 @@ extern "C"
   /**
    * @brief Per-input timing step with the TED selection as a parameter.
    *
-   * The workhorse behind dp_ratesync_step()/dp_ratesync_steps(). Pushes one input
-   * through the cascade at the current control deviation, which emits **up
-   * to two** terminal-stage outputs for that one input: `rate = m/sps <= 1`
-   * bounds it at two, and a terminal rate at or near 1.0 — what an integer
+   * The workhorse behind dp_ratesync_step()/dp_ratesync_steps(). Pushes one
+   * input through the cascade at the current control deviation, which emits
+   * **up to two** terminal-stage outputs for that one input:
+   * `rate = m/sps <= 1` bounds it at two, and a terminal rate at or near 1.0 —
+   * what an integer
    * `sps` plans — reaches that bound whenever the control has pushed the
    * accumulator over. Taking only the first would permanently shift the
    * strobe parity, which is why the output buffer holds several and this
@@ -1033,8 +1035,8 @@ extern "C"
    * @return 1 if a symbol was emitted (into @p y_out), 0 otherwise.
    */
 #ifndef __cplusplus
-  /* C only: calls dp_ratesync_loop_take_output(), which is C only (dp_complex.h,
-     "From C++"). A C++ caller uses dp_ratesync_steps(). */
+  /* C only: calls dp_ratesync_loop_take_output(), which is C only
+     (dp_complex.h, "From C++"). A C++ caller uses dp_ratesync_steps(). */
   JM_FORCEINLINE JM_HOT int
   dp_ratesync_step_ted (dp_ratesync_state_t *s, float _Complex x,
                      float _Complex *y_out, int ted)
@@ -1083,8 +1085,8 @@ extern "C"
    * @return 1 if a symbol was emitted (into @p y_out), 0 otherwise.
    */
 #ifndef __cplusplus
-  /* C only: calls dp_ratesync_loop_take_output(), which is C only (dp_complex.h,
-     "From C++"). A C++ caller uses dp_ratesync_steps(). */
+  /* C only: calls dp_ratesync_loop_take_output(), which is C only
+     (dp_complex.h, "From C++"). A C++ caller uses dp_ratesync_steps(). */
   JM_FORCEINLINE JM_HOT int
   dp_ratesync_step (dp_ratesync_state_t *s, float _Complex x, float _Complex *y_out)
   {

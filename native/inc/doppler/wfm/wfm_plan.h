@@ -159,8 +159,8 @@ extern "C"
    * @brief Why a Plan refuses an `snr`: its scene carries no noise.
    *
    * A segment is noisy when a source in it has an `snr` below
-   * DP_WFM_SYNTH_SNR_CLEAN (100 dB), which gives the segment a noise floor that
-   * an `snr` override moves. A scene with no such segment has nothing for
+   * DP_WFM_SYNTH_SNR_CLEAN (100 dB), which gives the segment a noise floor
+   * that an `snr` override moves. A scene with no such segment has nothing for
    * the override to move, so `dp_wfm_plan_at()` and a `"snr"` key to
    * `dp_wfm_plan_render()` are refused rather than returning the clean
    * signal at every SNR -- a sweep over it would read a perfect receiver.

@@ -118,7 +118,8 @@ dp_mpsk_constellation (unsigned g, int m)
  * Picks the constellation index nearest in phase, writes that unit-amplitude
  * point to @p ahat (the decision, for a decision-directed carrier error
  * `Im(y * conj(ahat))`), and returns the Gray-coded label byte. Inverse of
- * dp_mpsk_constellation(). One atan2 per call (symbol-rate, not the sample loop).
+ * dp_mpsk_constellation(). One atan2 per call (symbol-rate, not the sample
+ * loop).
  *
  * @param y     Received symbol (any amplitude; only the phase is used).
  * @param m     M in {2,4,8}.
@@ -366,8 +367,8 @@ int dp_mpsk_bits_per_symbol(int m);
  * Gray code of the level's index counted from the largest positive level
  * down. So adjacent levels differ in exactly one bit, on both axes at once
  * (a slip to a neighbor is one bit error), and QAM-4 is QPSK point for point:
- * `dp_qam_constellation (g, 4)` equals `dp_mpsk_constellation (g, 4)`. 16-QAM per
- * axis reads `00 -> +3, 01 -> +1, 11 -> -1, 10 -> -3`.
+ * `dp_qam_constellation (g, 4)` equals `dp_mpsk_constellation (g, 4)`. 16-QAM
+ * per axis reads `00 -> +3, 01 -> +1, 11 -> -1, 10 -> -3`.
  *
  * Levels are the odd integers `-(L-1) .. +(L-1)`, `L = 2^b`, scaled to
  * **unit average energy**: `1/sqrt(2 (M-1) / 3)`, which is `1/sqrt(2)` at

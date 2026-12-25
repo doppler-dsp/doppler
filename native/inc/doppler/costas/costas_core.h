@@ -15,8 +15,8 @@
  * reproducible (no double-accumulator drift).
  *
  * The block API (dp_costas_steps) is the Python face; the JM_FORCEINLINE
- * dp_costas_wipeoff()/dp_costas_update() are the C composition API a despreader /
- * tracking channel inlines into its own sample loop.
+ * dp_costas_wipeoff()/dp_costas_update() are the C composition API a
+ * despreader / tracking channel inlines into its own sample loop.
  *
  * Lifecycle: `dp_costas_create -> (steps / configure / reset)* -> dp_costas_destroy`,
  * or embed by value with dp_costas_init().
@@ -165,9 +165,9 @@ void dp_costas_init(dp_costas_state_t *s, double bn, double zeta,
  * @param x  One input sample.
  * @return The de-rotated sample to feed the integrator.
  *
- * @note C only, with dp_costas_update(): the bodies call dp_lo_step() and the C99
- *   complex library (crealf, cabsf), which C++ does not have (dp_complex.h,
- *   "From C++"). A C++ caller uses dp_costas_steps().
+ * @note C only, with dp_costas_update(): the bodies call dp_lo_step() and the
+ *   C99 complex library (crealf, cabsf), which C++ does not have
+ *   (dp_complex.h, "From C++"). A C++ caller uses dp_costas_steps().
  */
 #ifndef __cplusplus
 JM_FORCEINLINE JM_HOT float _Complex
@@ -234,7 +234,8 @@ dp_costas_update(dp_costas_state_t *s, float _Complex P)
     dp_lo_set_norm_freq(&s->nco, car_w / (2.0 * M_PI));
     /* proportional phase nudge: kp*e radians -> cycles -> uint32 phase
      * delta, via the one shared primitive (a bare truncating cast here
-     * is UB on a negative value -- see dp_nco_norm_freq_to_inc()'s own doc). */
+     * is UB on a negative value -- see dp_nco_norm_freq_to_inc()'s own doc).
+     * */
     s->nco.phase += dp_nco_norm_phase_to_word ((kp * e) / (2.0 * M_PI));
     /* lock metric: |Re|/|P| EMA (1 = phase-locked BPSK, ~0 = no carrier) */
     double inst = (double)(fabsf(reP) / aP);

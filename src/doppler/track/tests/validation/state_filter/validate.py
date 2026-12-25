@@ -35,9 +35,9 @@ DATA = HERE / "data"
 
 R = Report()
 
-# The rectangle the header advertises (DP_STATE_FILTER_*): the automatic case is
-# stable at every loop gain K_MIN..K_MAX and detector delay 0..DELAY_MAX, for
-# bn*t up to BNT_MAX.
+# The rectangle the header advertises (DP_STATE_FILTER_*): the automatic case
+# is stable at every loop gain K_MIN..K_MAX and detector delay 0..DELAY_MAX,
+# for bn*t up to BNT_MAX.
 K_MIN, K_MAX, DELAY_MAX, BNT_MAX = 0.5, 2.0, 2.0, 0.12
 BNTS = [0.002, 0.01, 0.02, 0.04, 0.08, 0.12]
 

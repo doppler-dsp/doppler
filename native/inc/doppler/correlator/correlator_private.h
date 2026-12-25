@@ -55,8 +55,8 @@ dp_det_cmp_f32_asc (const void *a, const void *b)
  *        &#91;lo, hi&#93;, needing no scratch buffer.
  *
  * MEDIAN has no per-chunk form (it must sort the whole range), so it is not
- * computed here and returns 0; use dp_det_noise_estimate() for it. A caller that
- * works a chunk at a time (acq's parallel tiles) calls THIS, so it cannot
+ * computed here and returns 0; use dp_det_noise_estimate() for it. A caller
+ * that works a chunk at a time (acq's parallel tiles) calls THIS, so it cannot
  * even ask for a median without a scratch buffer: the invariant is in the
  * signature, not in a NULL passed to something that would dereference it.
  *
@@ -829,9 +829,9 @@ typedef struct
   uint32_t _pad;       /**< Zero: the struct's tail, written.       */
 } dp_search_extra_t;
 
-/** @brief Where a search flavor's @ref dp_search_extra_t sits in its blob: after
- *  the envelope and the flavor word every correlator blob opens with.  The
- *  one offset get_state, the check and the tests read it at. */
+/** @brief Where a search flavor's @ref dp_search_extra_t sits in its blob:
+ *  after the envelope and the flavor word every correlator blob opens with.
+ *  The one offset get_state, the check and the tests read it at. */
 #define DP_CORRELATOR_SEARCH_EXTRA_OFF                                       \
   (sizeof (dp_state_hdr_t) + sizeof (uint64_t))
 

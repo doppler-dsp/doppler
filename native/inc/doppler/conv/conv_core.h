@@ -25,9 +25,9 @@
  * output and most codes invert nothing. Omitting that inversion produces a
  * code that decodes its own output perfectly and interoperates with nothing;
  * measured on the CCSDS code, a decoder that omits it gets **39.2 % of bits
- * wrong**. As a field of @ref dp_conv_code_t the mistake is a wrong argument. As
- * a constant inside an encoder it is a wrong encoder, and the matching decoder
- * hides it.
+ * wrong**. As a field of @ref dp_conv_code_t the mistake is a wrong argument.
+ * As a constant inside an encoder it is a wrong encoder, and the matching
+ * decoder hides it.
  *
  * ## Nothing here is CCSDS
  *

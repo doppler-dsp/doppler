@@ -78,7 +78,8 @@ extern "C"
    *
    * @param target_errors  frame errors to accumulate before `enough`; 0 is
    *                       taken as DP_BER_TARGET_ERRORS.
-   * @param conf           confidence level in (0, 1); 0 is taken as DP_BER_CONF.
+   * @param conf           confidence level in (0, 1); 0 is taken as
+   *   DP_BER_CONF.
    * @return the meter (caller frees with dp_frame_meter_destroy()), or
    *         NULL if @p conf is negative or >= 1, or on allocation failure.
    */

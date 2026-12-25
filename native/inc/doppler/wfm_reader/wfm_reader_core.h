@@ -111,8 +111,8 @@ extern "C"
    *  recording rather than with the machine replaying it. Hand it to
    *  `dp_sample_clock_track()`; the sample clock owns the arithmetic.
    *
-   *  ::DP_WFM_T0_NONE is the common case and has to stay visible: doppler's own
-   *  BLUE writer leaves the timecode field zero unless it is given a `t0`,
+   *  ::DP_WFM_T0_NONE is the common case and has to stay visible: doppler's
+   *  own BLUE writer leaves the timecode field zero unless it is given a `t0`,
    *  so a zero there means "unset", never 1950-01-01 (see `wfm/wfm_time.h`).
    *  A caller that cannot tell those apart will confidently date every such
    *  capture to 1950. */
@@ -147,8 +147,9 @@ extern "C"
   /** The `sample_type` hint ::dp_wfm_reader_create takes, by name.
    *
    *  Ten wire types in wavegen order (the same indices as the `stype`
-   *  manifest enum and `DP_STYPE_NAMES[]`) plus ::DP_WFM_READER_STYPE_AUTO, which is
-   *  NOT one of them. It is the reason this is an enum rather than the
+   *  manifest enum and `DP_STYPE_NAMES[]`) plus ::DP_WFM_READER_STYPE_AUTO,
+   *  which is NOT one of them. It is the reason this is an enum rather than
+   *  the
    *  `stype` table: "auto" is -1, so a binding that numbered the names by
    *  position would make it 0 and slide every other name up by one. */
   /* SSOT: enum=reader_stype */
@@ -210,8 +211,8 @@ extern "C"
    *                     capture, or its `.det`; `.sigmf-data` for SigMF).
    *                     Copied during the call. NULL returns NULL.
    * @param sample_type  wire-type hint for headerless raw/CSV, a
-   *                     ::dp_wfm_reader_stype_t: ::DP_WFM_READER_STYPE_AUTO (-1)
-   *                     or 0..9. Anything else returns NULL.
+   *                     ::dp_wfm_reader_stype_t: ::DP_WFM_READER_STYPE_AUTO
+   *                     (-1) or 0..9. Anything else returns NULL.
    * @param endian       byte-order hint for headerless raw: 0 little,
    *                     non-zero big.
    * @return a reader the caller frees with ::dp_wfm_reader_destroy, or NULL
@@ -689,9 +690,9 @@ void dp_wfm_reader_destroy(dp_wfm_reader_state_t *state);
   /**
    * @brief Which keyword ::dp_wfm_reader_get_fc read the centre frequency from.
    *
-   * A ::dp_wfm_fc_source_t. ::DP_WFM_FC_NONE means nothing was found, which is the
-   * only way to tell a baseband capture (`fc` genuinely 0 Hz) from one whose
-   * frequency this library could not locate — both report `fc == 0.0`.
+   * A ::dp_wfm_fc_source_t. ::DP_WFM_FC_NONE means nothing was found, which is
+   * the only way to tell a baseband capture (`fc` genuinely 0 Hz) from one
+   * whose frequency this library could not locate — both report `fc == 0.0`.
    *
    * @param state  the reader.
    * @return a ::dp_wfm_fc_source_t value, fixed at open.
@@ -701,8 +702,8 @@ int dp_wfm_reader_get_fc_source(const dp_wfm_reader_state_t *state);
   /**
    * @brief Which metadata ::dp_wfm_reader_get_fs read the sample rate from.
    *
-   * A ::dp_wfm_fs_source_t. ::DP_WFM_FS_NONE means nothing carried a rate — raw
-   * and CSV always, and any BLUE header whose `xdelta` is zero.
+   * A ::dp_wfm_fs_source_t. ::DP_WFM_FS_NONE means nothing carried a rate —
+   * raw and CSV always, and any BLUE header whose `xdelta` is zero.
    *
    * @param state  the reader.
    * @return a ::dp_wfm_fs_source_t value, fixed at open.
@@ -730,8 +731,8 @@ double dp_wfm_reader_get_t0(const dp_wfm_reader_state_t *state);
   /**
    * @brief Where ::dp_wfm_reader_get_t0 read the capture start time from.
    *
-   * A ::dp_wfm_t0_source_t. ::DP_WFM_T0_NONE is the common case and the one that
-   * matters: a zero BLUE timecode means the field was never set, not
+   * A ::dp_wfm_t0_source_t. ::DP_WFM_T0_NONE is the common case and the one
+   * that matters: a zero BLUE timecode means the field was never set, not
    * 1950-01-01, so a caller that skips this check dates every such capture
    * to 1950.
    *
@@ -807,8 +808,8 @@ int dp_wfm_reader_get_sample_type(const dp_wfm_reader_state_t *state);
   /**
    * @brief Components per wire sample.
    * @param state  the reader.
-   * @return a ::dp_wfm_mode_t: ::DP_WFM_MODE_COMPLEX or ::DP_WFM_MODE_SCALAR (a
-   *         scalar capture reads back with Q exactly 0).
+   * @return a ::dp_wfm_mode_t: ::DP_WFM_MODE_COMPLEX or ::DP_WFM_MODE_SCALAR
+   *         (a scalar capture reads back with Q exactly 0).
    */
 int dp_wfm_reader_get_mode(const dp_wfm_reader_state_t *state);
   /**
@@ -946,8 +947,8 @@ void dp_wfm_reader_set_follow_grace_ms(dp_wfm_reader_state_t *state, uint32_t va
 /**
  * @brief Why the last ::dp_wfm_reader_read_follow came back empty.
  * @param state  the reader.
- * @return a ::dp_wfm_follow_end_t; ::DP_WFM_FOLLOW_NONE before the first follow
- *         read and after any that returned samples.
+ * @return a ::dp_wfm_follow_end_t; ::DP_WFM_FOLLOW_NONE before the first
+ *         follow read and after any that returned samples.
  */
 int dp_wfm_reader_get_ending(const dp_wfm_reader_state_t *state);
 #ifdef __cplusplus

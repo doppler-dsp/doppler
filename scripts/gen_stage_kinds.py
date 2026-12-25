@@ -13,10 +13,10 @@ they all restate is one prepended enumerator away from being wrong with
 nothing failing.
 
 **Why constants and not a string enum.** `dp_wfm_stage_kind_t` is an OPEN
-`uint32_t`: `DP_WFM_STAGE_USER` is reserved for callers, who allocate upward and
-supply the kernel through `dp_wfm_frame_ops_t`. jm's `enum` key models a CLOSED
-choice list and rejects an integer outright, so binding `kind` that way was
-tried, measured — `add_stage(0x1001, ...)` became
+`uint32_t`: `DP_WFM_STAGE_USER` is reserved for callers, who allocate upward
+and supply the kernel through `dp_wfm_frame_ops_t`. jm's `enum` key models a
+CLOSED choice list and rejects an integer outright, so binding `kind` that way
+was tried, measured — `add_stage(0x1001, ...)` became
 `TypeError: argument 1 must be str, not int` — and reverted. Named constants
 keep the parameter an int and the open range reachable, which is why
 `STAGE_USER` is emitted alongside the five doppler names rather than being
@@ -54,10 +54,10 @@ MODULE = ROOT / "src" / "doppler" / "wfm" / "stage_kinds.py"
 #: The enum whose enumerators become the constants.
 CENUM = "dp_wfm_stage_kind_t"
 
-#: `DP_WFM_STAGE_CRC16 = 0,` / `DP_WFM_STAGE_USER = 0x1000u`. Only an EXPLICIT value
-#: is accepted: an implicit one would make the constant depend on the position
-#: of every enumerator above it, which is the drift this file exists to end,
-#: reintroduced in the generator.
+#: `DP_WFM_STAGE_CRC16 = 0,` / `DP_WFM_STAGE_USER = 0x1000u`. Only an EXPLICIT
+#: value is accepted: an implicit one would make the constant depend on the
+#: position of every enumerator above it, which is the drift this file exists
+#: to end, reintroduced in the generator.
 ENUMERATOR = re.compile(
     r"^\s*DP_WFM_STAGE_([A-Z0-9_]+)\s*=\s*(0[xX][0-9a-fA-F]+|\d+)[uUlL]*\s*,?",
     re.MULTILINE,

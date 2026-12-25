@@ -26,8 +26,8 @@
  * ```
  *
  * Every loop, discriminator and demapper decision is one
- * implementation over one @ref dp_mpsk_rx_loops_t. What the front end changes is
- * exactly three things, and each is a rate convention rather than an
+ * implementation over one @ref dp_mpsk_rx_loops_t. What the front end changes
+ * is exactly three things, and each is a rate convention rather than an
  * algorithm:
  *
  * - **The LO runs at half the input rate.** The R2C halfband decimates 2:1
@@ -53,8 +53,8 @@
  *     the fractional symbol-timing delay.
  *   - @ref dp_mpsk_rx_loops_t closes a symbol-timing loop on the cascade's
  *     `rate_ctrl` port and a carrier loop on the LO's `freq_ctrl` port. The
- *     timing half is @ref dp_ratesync_loop_t — literally RateSync's loop, not a
- *     copy of it.
+ *     timing half is @ref dp_ratesync_loop_t — literally RateSync's loop, not
+ *     a copy of it.
  *
  * Carrier recovery follows the project rule, now structurally rather than by
  * convention: **predetection de-rotation** happens in the LO at the front of
@@ -263,12 +263,13 @@ extern "C"
    *                        fully-scattered EVM floor, i.e. barely
    *                        distinguishable from noise. **So m_out = 8 is not
    *                        optional at M = 8.** **Never pair 2 with
-   *                        DP_MPSK_RX_PULSE_IANDD** — the filter degenerates to
-   *                        a two-tap sum, the eye barely opens and
+   *                        DP_MPSK_RX_PULSE_IANDD** — the filter degenerates
+   *                        to a two-tap sum, the eye barely opens and
    *                        acquisition itself fails about half the time.
    *                        Replaces the old `n` (NDA arm dumps/symbol),
    *                        which the cascade's own outputs now serve.
-   * @param pulse          Matched-filter shape (default DP_MPSK_RX_PULSE_IANDD).
+   * @param pulse          Matched-filter shape (default
+   *   DP_MPSK_RX_PULSE_IANDD).
    * @param rrc_beta       RRC roll-off in `[0, 1]` (default 0.35; RRC only).
    * @param rrc_span       RRC one-sided span in symbols (default 8; RRC only).
    * @param bn_carrier     Carrier loop noise bandwidth, **normalised to the
@@ -289,9 +290,9 @@ extern "C"
    * @param lock_thresh    Declare threshold for the carrier lock
    *                        indicator, on the carrier lock metric. **0 (the default) derives it** as
    *                        `sigma_H0 * eta(Pfa)` = `0.1132 * 4.4159` =
-   *                        `0.4999` (@ref DP_MPSK_RX_LOCK_THRESH_DEFAULT), which
-   *                        is the 0.5 that used to be hand-picked — so the
-   *                        derivation changed no behaviour, and is here
+   *                        `0.4999` (@ref DP_MPSK_RX_LOCK_THRESH_DEFAULT),
+   *                        which is the 0.5 that used to be hand-picked — so
+   *                        the derivation changed no behaviour, and is here
    *                        because a number that was picked and a number that
    *                        was derived look identical until one has to move.
    *                        Read it back with
@@ -395,9 +396,10 @@ extern "C"
    *                        and Ddcr requires that rate below 0.5 — so where
    *                        the complex face accepts `sps >= m_out`, this one
    *                        needs twice the headroom. Derived `m_out` honours
-   *                        the same bound (@ref dp_mpsk_rx_derive_m_out takes the
-   *                        constraint, not the rate), so a caller cannot pair
-   *                        an `sps` and an `m_out` that will not construct.
+   *                        the same bound (@ref dp_mpsk_rx_derive_m_out takes
+   *                        the constraint, not the rate), so a caller cannot
+   *                        pair an `sps` and an `m_out` that will not
+   *                        construct.
    * @param m_out          As dp_mpsk_receiver_create(); **0 derives** it against
    *                        the strict `sps/2` cap above rather than `sps`.
    * @param pulse          As dp_mpsk_receiver_create().
@@ -604,11 +606,11 @@ extern "C"
   /**
    * @brief Push one REAL input sample; emit a symbol if it completed one.
    *
-   * The real face's composition API — dp_mpsk_receiver_step_ted() behind an R2C
-   * halfband. Only the front end and the input type differ; everything after
-   * the front end is @ref dp_mpsk_rx_fold, shared verbatim, which is what makes
-   * "the loops behave identically regardless of front end" a claim about one
-   * body of code rather than about two.
+   * The real face's composition API — dp_mpsk_receiver_step_ted() behind an
+   * R2C halfband. Only the front end and the input type differ; everything
+   * after the front end is @ref dp_mpsk_rx_fold, shared verbatim, which is
+   * what makes "the loops behave identically regardless of front end" a claim
+   * about one body of code rather than about two.
    *
    * @param s      State, built by dp_mpsk_receiver_create_real(). Non-NULL.
    * @param x      One real input sample.

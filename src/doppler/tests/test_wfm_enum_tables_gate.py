@@ -3,8 +3,9 @@
 `scripts/check_wfm_enum_tables.py` exists because a name table's ORDER is the
 C enum value. A second copy that drifts does not fail to compile and does not
 raise -- it maps a flag to the wrong waveform. Two instances had already landed
-before doppler#760 went looking: `wfm_writer`'s `DP_TYPE_NAMES` fell to 8 entries
-with no "dsss", and `wfm_json.c` held the `--data` sources in the REVERSE of
+before doppler#760 went looking: `wfm_writer`'s `DP_TYPE_NAMES` fell to 8
+entries with no "dsss", and `wfm_json.c` held the `--data` sources in the
+REVERSE of
 `wfmgen.c`'s order, harmless only because one file compared its lookup result
 while the other assigned it.
 
@@ -50,7 +51,8 @@ _HEADER = """\
 static const char *const DP_TYPE_NAMES[] = { "tone", "noise", "pn" };
 #define DP_N_TYPES 3
 
-/* SSOT: enum=ftype, cenum=PKG/wfm_writer/wfm_writer_core.h:dp_wfm_filetype_t */
+/* SSOT: enum=ftype, cenum=PKG/wfm_writer/wfm_writer_core.h:dp_wfm_filetype_t
+*/
 static const char *const DP_FTYPE_NAMES[] = { "raw", "csv" };
 
 #endif

@@ -30,12 +30,12 @@
  * the inner code but not by the outer code"* — and 10.3.4's first NOTE states
  * the third outright: *"The ASM was not randomized and is not derandomized."*
  *
- * That is why @ref dp_ccsds_tm_frame_layout_t reports a **span per stage** rather
- * than an order. An order is the representation that cannot express this: any
- * chain of optional transforms applied to "the frame" is right at three stage
- * boundaries and wrong at the fourth, and wrong in the direction that still
- * encodes, still decodes against itself, and syncs to nothing. A span makes
- * the disagreement a value a test can assert, which is what
+ * That is why @ref dp_ccsds_tm_frame_layout_t reports a **span per stage**
+ * rather than an order. An order is the representation that cannot express
+ * this: any chain of optional transforms applied to "the frame" is right at
+ * three stage boundaries and wrong at the fourth, and wrong in the direction
+ * that still encodes, still decodes against itself, and syncs to nothing. A
+ * span makes the disagreement a value a test can assert, which is what
  * `test_ccsds_tm_frame` does against all three rows above.
  *
  * ## The packed/unpacked boundary lives here
@@ -148,8 +148,8 @@ extern "C"
    * @return The number of channel symbols the encode will write,
    *         or 0 if the configuration is refused — an interleaving depth
    *         outside 4.3.5.1's `{1, 2, 3, 4, 5, 8}`, an empty frame, or a
-   *         frame that is not exactly `DP_CCSDS_TM_RS_K * rs_depth` octets when
-   *         the
+   *         frame that is not exactly `DP_CCSDS_TM_RS_K * rs_depth` octets
+   *         when the
    *         outer code is in use.
    *
    * @code
@@ -267,8 +267,9 @@ extern "C"
    * window and a buffer — that is a streaming receiver object, and this is
    * the pure per-frame chain it would call.
    *
-   * Consistent with the encoder, where @ref dp_conv_enc_t belongs to the caller
-   * for the same reason: the inner code is continuous and the frame is not.
+   * Consistent with the encoder, where @ref dp_conv_enc_t belongs to the
+   * caller for the same reason: the inner code is continuous and the frame is
+   * not.
    *
    * ## What it undoes
    *

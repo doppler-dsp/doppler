@@ -3,11 +3,11 @@
  * @brief A frame's bit layout, held as an object so Python can describe one.
  *
  * This is the RECEIVE half of the frame story. A frame description
- * (`dp_wfm_frame_desc_t`, `wfm/wfm_frame.h`) is what a generator builds a frame
- * from and what `dp_wfm_frame_desc_crc_ok()` scores a received one against,
- * and until now only C could hold one — so `ber`'s frame meter, which exists
- * precisely to turn CRC outcomes into an exact error-rate interval, had no
- * way to be fed from the language most captures are analysed in.
+ * (`dp_wfm_frame_desc_t`, `wfm/wfm_frame.h`) is what a generator builds a
+ * frame from and what `dp_wfm_frame_desc_crc_ok()` scores a received one
+ * against, and until now only C could hold one — so `ber`'s frame meter, which
+ * exists precisely to turn CRC outcomes into an exact error-rate interval, had
+ * no way to be fed from the language most captures are analysed in.
  *
  * ## It owns NO layout
  *

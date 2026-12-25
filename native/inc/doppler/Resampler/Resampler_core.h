@@ -209,7 +209,8 @@ extern "C"
    * @param state  Pointer to a valid dp_Resampler_state_t.
    * @param x      CF32 input samples.
    * @param x_len  Number of input samples.
-   * @param out    Output buffer; must hold at least DP_RESAMPLER_MAX_OUT samples.
+   * @param out    Output buffer; must hold at least DP_RESAMPLER_MAX_OUT
+   *   samples.
    * @param max_out Capacity of @p out in elements. Emission stops there, so
    *                the return value is the number actually written.
    * @return       CF32 output array; length is approximately x_len * rate,

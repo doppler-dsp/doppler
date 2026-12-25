@@ -13,8 +13,8 @@ import pytest
 
 from doppler.ofdm import Ofdm
 
-# the C sentinels DP_OFDM_CP_DEFAULT and DP_OFDM_ALL_PHASES; test_ofdm_core.c holds
-# that both are 2**32 - 1
+# the C sentinels DP_OFDM_CP_DEFAULT and DP_OFDM_ALL_PHASES; test_ofdm_core.c
+# holds that both are 2**32 - 1
 CP_DEFAULT = 2**32 - 1
 ALL_PHASES = 2**32 - 1
 

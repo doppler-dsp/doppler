@@ -89,8 +89,9 @@ extern "C"
 #define DP_WLAN_WINDOW_STANDARD UINT32_MAX
 /** @brief The constellation argument that means "not given": with
  *         #DP_WLAN_CODE_AUTO and no rate in Mb/s, dp_wlan_rate_resolve() turns
- *         the pair into #DP_WLAN_MBPS_DEFAULT's. It is the index after 64-QAM's
- *         and names no constellation: an index is a position in the list
+ *         the pair into #DP_WLAN_MBPS_DEFAULT's. It is the index after
+ *         64-QAM's and names no constellation: an index is a position in the
+ *         list
  *         `bpsk, qpsk, qam16, qam64, auto`, not a modulation order. */
 #define DP_WLAN_CONSTELLATION_AUTO 4
 /** @brief The code-rate argument that means "not given"; see
@@ -126,8 +127,8 @@ extern "C"
 /**
  * @brief The code rate of the BCC, with puncturing (Figure 17-9).
  *
- * `DP_WLAN_CODE_5_6` is Clause 19's and is unchecked against the text; Clause 17
- * has no RATE bits for it.
+ * `DP_WLAN_CODE_5_6` is Clause 19's and is unchecked against the text; Clause
+ * 17 has no RATE bits for it.
  */
 typedef enum
 {
@@ -579,8 +580,8 @@ int64_t dp_wlan_ppdu_why(dp_wlan_state_t *state, const uint8_t *in, size_t n_in,
  *        last symbol's window tail, with `M` the oversampling factor.
  * @param n_sym       Data OFDM symbols, 1 to DP_WLAN_N_SYM_MAX.
  * @param window      Window length in samples at the output rate, 0 for none.
- *                    A count: DP_WLAN_WINDOW_STANDARD is resolved by the caller
- *                    (dp_wlan_window_resolve()), not here.
+ *                    A count: DP_WLAN_WINDOW_STANDARD is resolved by the
+ *                    caller (dp_wlan_window_resolve()), not here.
  * @param oversample  `M`: the output rate over the 20 MHz clock, 1 to
  *                    DP_WLAN_OVERSAMPLE_MAX (128).
  * @return Samples, or 0 if @p n_sym or @p oversample is outside its range
@@ -638,8 +639,9 @@ typedef enum
 } dp_wlan_mac_t;
 
 /**
- * @brief The MAC mode a caller means: #DP_WLAN_MAC_AUTO is #DP_WLAN_MAC_FCS (the
- *        preset appends the FCS), and any other value is returned as given.
+ * @brief The MAC mode a caller means: #DP_WLAN_MAC_AUTO is #DP_WLAN_MAC_FCS
+ *        (the preset appends the FCS), and any other value is returned as
+ *        given.
  *
  * `static inline` so that wfmgen's draw library, which links no DSP, calls it
  * instead of keeping a copy, as it does dp_wlan_window_standard().
@@ -991,7 +993,8 @@ size_t dp_wlan_mpdu_max_out (const dp_wlan_state_t *state, size_t n_in);
 
 /**
  * @brief A data frame's PSDU from its body and, optionally, its MAC header:
- *        dp_wlan_mpdu() in DP_WLAN_MAC_DATA mode, or in DP_WLAN_MAC_FCS mode when
+ *        dp_wlan_mpdu() in DP_WLAN_MAC_DATA mode, or in DP_WLAN_MAC_FCS mode
+ *        when
  *        @p header_len is 0, with the refusal's reason.
  *
  * With no header the body is taken as an MPDU that lacks its FCS and the

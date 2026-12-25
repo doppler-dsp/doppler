@@ -102,7 +102,8 @@ _NAMED = re.compile(r"[A-Z_][A-Z0-9_]*")
 
 
 def is_named(raw) -> bool:
-    """A default that names a C constant (``DP_WFM_WINDOW_UNSET``), not a value.
+    """A default that names a C constant (``DP_WFM_WINDOW_UNSET``), not a
+    value.
 
     The constant is the struct's initialiser and Python's keyword default,
     but no face has a number to print for it: the schema carries no
@@ -287,7 +288,8 @@ def render() -> str:
             if lit is not None:
                 rows.append((f["name"], lit))
         out.append(
-            f"/** Non-zero defaults for a dp_wfm_{kind}_t, as a braced designated"
+            f"/** Non-zero defaults for a dp_wfm_{kind}_t, as a braced "
+            f"designated"
         )
         out.append(f"    initializer: `dp_wfm_{kind}_t x = {macro};`. */")
         out.append(f"#define {macro} \\")
@@ -1066,9 +1068,12 @@ def render_surface() -> str:
         "  DP_WFM_SV_U32,     /**< a uint32_t */",
         "  DP_WFM_SV_U64,     /**< a uint64_t */",
         "  DP_WFM_SV_CHOICE,  /**< an int index into `choices` */",
-        "  DP_WFM_SV_SYMBOLS, /**< float _Complex *, its count at `len_off` */",
-        "  DP_WFM_SV_FIELD,   /**< a dp_wfm_seq_t, as a Field (wfm_frame.h) */",
-        "  DP_WFM_SV_BESPOKE, /**< a pointer each face reads with its own code;",
+        "  DP_WFM_SV_SYMBOLS, /**< float _Complex *, its count at `len_off` "
+        "*/",
+        "  DP_WFM_SV_FIELD,   /**< a dp_wfm_seq_t, as a Field (wfm_frame.h) "
+        "*/",
+        "  DP_WFM_SV_BESPOKE, /**< a pointer each face reads with its own "
+        "code;",
         "                       the generic readers and writers skip it */",
         "} dp_wfm_sv_kind_t;",
         "",
@@ -1081,7 +1086,8 @@ def render_surface() -> str:
         "  dp_wfm_surf_owner_t   owner; /**< which struct `off` is into */",
         "  dp_wfm_sv_kind_t      kind;  /**< the member's value kind */",
         "  size_t             off;       /**< offsetof the member */",
-        "  unsigned           range_bit; /**< DP_WFM_RANGE_*; 0 = not ranged */",
+        "  unsigned           range_bit; /**< DP_WFM_RANGE_*; 0 = not ranged "
+        "*/",
         "  size_t             hi_off;    /**< `<name>_hi`, if ranged */",
         "  size_t             len_off;   /**< DP_WFM_SV_SYMBOLS: the count */",
         "  size_t             reps_off;  /**< DP_WFM_SV_FIELD: where *REPS",
@@ -1109,7 +1115,10 @@ def render_surface() -> str:
     for r in rows:
         out.append(f"  DP_WFM_SURFACE_{r['owner']}_{r['name']},")
     out += ["  DP_WFM_SURFACE_N", "};", ""]
-    out.append("static const dp_wfm_surface_row_t DP_WFM_SURFACE[DP_WFM_SURFACE_N] = {")
+    out.append(
+        "static const dp_wfm_surface_row_t "
+        "DP_WFM_SURFACE[DP_WFM_SURFACE_N] = {"
+    )
     for r in rows:
         struct = STRUCTS[r["owner"]]
         n = r["name"]
@@ -1212,7 +1221,8 @@ def render_json_keys(schema: dict) -> list[str]:
         "refuses any",
         "   other key by name: the schema and the reader are one table "
         "(#1153).",
-        "   One level per kind of scene object; it indexes DP_WFM_JSON_KEYS. */",
+        "   One level per kind of scene object; it indexes DP_WFM_JSON_KEYS. "
+        "*/",
         "typedef enum",
         "{",
     ]
@@ -1240,7 +1250,8 @@ def render_json_keys(schema: dict) -> list[str]:
         out += [f"  {_c_lit(k)}," for k in keys]
         out += ["  NULL", "};", ""]
     out.append(
-        "static const char *const *const DP_WFM_JSON_KEYS[DP_WFM_JSON_N_LEVELS] = {"
+        "static const char *const *const "
+        "DP_WFM_JSON_KEYS[DP_WFM_JSON_N_LEVELS] = {"
     )
     out += [f"  DP_WFM_JSON_KEYS_{name}," for name, _ in JSON_LEVELS]
     out += ["};", ""]
@@ -1281,7 +1292,8 @@ def render_exclusive(rows: list[dict]) -> list[str]:
         "/** One pair of rows no face may take together. */",
         "typedef struct",
         "{",
-        "  int         a, b; /**< second row: DP_WFM_SURFACE_<owner>_<name> */",
+        "  int         a, b; /**< second row: DP_WFM_SURFACE_<owner>_<name> "
+        "*/",
         "  const char *cli_why;  /**< CLI refusal; NULL: not both flags */",
         "  const char *json_why; /**< scene refusal; NULL: not both keys */",
         "  const char *obj_why;  /**< object refusal; NULL: not both set */",

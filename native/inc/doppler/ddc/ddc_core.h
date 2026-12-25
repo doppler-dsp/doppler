@@ -174,8 +174,8 @@ dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate, int compensate);
    * @param rate       Output-to-input sample rate ratio.  Rate-agnostic: a
    *                   caller wanting `m` outputs per symbol asks for
    *                   `rate = m/sps`; the cascade never learns about symbols.
-   * @param pulse      DP_RC_PULSE_RRC / DP_RC_PULSE_IANDD.  DP_RC_PULSE_NONE is
-   *                   invalid here — use dp_ddc_create() for a plain
+   * @param pulse      DP_RC_PULSE_RRC / DP_RC_PULSE_IANDD.  DP_RC_PULSE_NONE
+   *                   is invalid here — use dp_ddc_create() for a plain
    *                   down-conversion.
    * @param beta       RRC roll-off in `[0, 1]` (ignored for the rectangle).
    * @param span       One-sided RRC span in symbols (ignored for the
@@ -208,8 +208,8 @@ dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate, int compensate);
    * dp_RateConverter_create_matched_scaled(), and that function's
    * documentation holds here unchanged. DP_RC_ARM_SAMPLED is what
    * dp_ddc_create_matched() builds, and Gardner and the DTTL read these
-   * arms. DP_RC_ARM_SYMBOL and DP_RC_ARM_UNIT_NOISE build the optimum arms with
-   * the derivative tables beside them, which a derivative-bank timing
+   * arms. DP_RC_ARM_SYMBOL and DP_RC_ARM_UNIT_NOISE build the optimum arms
+   * with the derivative tables beside them, which a derivative-bank timing
    * detector reads through dp_ddc_execute_ctrl_push_pair()
    * (docs/design/ratesync-timing.md, 9.1).
    * dp_ddcr_create_matched_scaled() is the real-input twin.
@@ -221,7 +221,8 @@ dp_ddc_state_t *dp_ddc_create(double norm_freq, double rate, int compensate);
    * @param span       As dp_ddc_create_matched().
    * @param pulse_sps  As dp_ddc_create_matched().
    * @param num_phases As dp_ddc_create_matched().
-   * @param arms       DP_RC_ARM_SAMPLED, DP_RC_ARM_SYMBOL or DP_RC_ARM_UNIT_NOISE.
+   * @param arms       DP_RC_ARM_SAMPLED, DP_RC_ARM_SYMBOL or
+   *   DP_RC_ARM_UNIT_NOISE.
    * @return As dp_ddc_create_matched(), and NULL for an @p arms that
    *         is none of the three.
    */
@@ -642,10 +643,10 @@ size_t dp_ddc_execute(dp_ddc_state_t *state, const float _Complex *x, size_t x_l
   /**
    * @brief Is this object's rectangular matched filter degenerately narrow?
    *
-   * True only for the matched flavor built with `pulse = DP_RC_PULSE_IANDD` and
-   * fewer than four output samples per symbol: the rectangle is exactly one
-   * symbol wide, so its matched filter is a 2-3 tap sum there. It works, it
-   * just barely opens the eye — measured on the timing loop this feeds, a
+   * True only for the matched flavor built with `pulse = DP_RC_PULSE_IANDD`
+   * and fewer than four output samples per symbol: the rectangle is exactly
+   * one symbol wide, so its matched filter is a 2-3 tap sum there. It works,
+   * it just barely opens the eye — measured on the timing loop this feeds, a
    * lock statistic of -0.34 at two samples per symbol against +0.95 at four.
    * The RRC spans many symbols and is never affected. Construction also
    * raises a UserWarning, so this is the pull half of the same diagnostic.
@@ -708,8 +709,8 @@ size_t dp_ddc_execute_max_out(dp_ddc_state_t *state, size_t x_len);
 
   /* ── Serializable state — complex DDC (LO + RateConverter) ─────────────────
    * Standard bytes interface (see dp_state.h):
-   * `[dp_state_hdr_t][dp_ddc_extra_t][lo][rc]`.  Like ddcr without the real-input
-   * halfband front end; `rate` is the layout key. */
+   * `[dp_state_hdr_t][dp_ddc_extra_t][lo][rc]`.  Like ddcr without the
+   * real-input halfband front end; `rate` is the layout key. */
 
   /** @brief DDC-specific blob header, written after the envelope and before
    *  the LO and RateConverter child blobs. */

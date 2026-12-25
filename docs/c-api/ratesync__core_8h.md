@@ -104,6 +104,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  void | [**dp\_ratesync\_loop\_bind\_cascade**](#function-dp_ratesync_loop_bind_cascade) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* rc) <br>_Read that geometry straight off a cascade._  |
 |  int | [**dp\_ratesync\_loop\_configure**](#function-dp_ratesync_loop_configure) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, double bn, double zeta) <br>_Retune the loop; preserves the integrator (and so the lock)._  |
 |  void | [**dp\_ratesync\_loop\_configure\_lock\_raw**](#function-dp_ratesync_loop_configure_lock_raw) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, size\_t avgs, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Set the lock detector's geometry; see_ [_**dp\_ratesync\_configure\_lock\_raw()**_](ratesync__core_8h.md#function-dp_ratesync_configure_lock_raw) _, which forwards here._ |
+|  int | [**dp\_ratesync\_loop\_configure\_settle**](#function-dp_ratesync_loop_configure_settle) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, int on, size\_t window) <br>_Have the loop say when its rate has settled._  |
 |  void | [**dp\_ratesync\_loop\_decide**](#function-dp_ratesync_loop_decide) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, int was, int now) <br>_A lock decision's consequence for the state; called from_ [_**dp\_ratesync\_loop\_take\_output()**_](ratesync__core_8h.md#function-dp_ratesync_loop_take_output) _on a loop whose owner acquires._ |
 |  void | [**dp\_ratesync\_loop\_get\_state**](#function-dp_ratesync_loop_get_state) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, void \* blob) <br>_Serialize the loop's mutable state into_ `blob` _._ |
 |  void | [**dp\_ratesync\_loop\_init**](#function-dp_ratesync_loop_init) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, double sps, size\_t m, double bn, double zeta, int ted) <br>_Initialise a standalone timing loop._  |
@@ -115,6 +116,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  void | [**dp\_ratesync\_loop\_set\_presence**](#function-dp_ratesync_loop_set_presence) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, int present) <br>_The owner's presence input: is the signal known to be there by evidence other than the symbol lock?_  |
 |  int | [**dp\_ratesync\_loop\_set\_state**](#function-dp_ratesync_loop_set_state) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, const void \* blob) <br>_Restore the loop's mutable state from_ `blob` _._ |
 |  int | [**dp\_ratesync\_loop\_set\_telemetry**](#function-dp_ratesync_loop_set_telemetry) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Register the six timing probes; see_ [_**dp\_ratesync\_set\_telemetry()**_](ratesync__core_8h.md#function-dp_ratesync_set_telemetry) _, which forwards here. NULL_`tlm` _detaches._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_ratesync\_loop\_settle**](#function-dp_ratesync_loop_settle) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, const float \_Complex \* y, size\_t n, int coasting) <br>_Has the rate settled, over the symbols the loop just gave?_  |
 |  double | [**dp\_ratesync\_loop\_settle\_time**](#function-dp_ratesync_loop_settle_time) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l) <br>_Symbols the loop emits before its timing has settled._  |
 |  size\_t | [**dp\_ratesync\_loop\_state\_bytes**](#function-dp_ratesync_loop_state_bytes) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l) <br>_Bytes_ [_**dp\_ratesync\_loop\_get\_state()**_](ratesync__core_8h.md#function-dp_ratesync_loop_get_state) _writes (envelope + payload + the loop filter's child blob)._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_ratesync\_loop\_take\_output**](#function-dp_ratesync_loop_take_output) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* s, float \_Complex y, float \_Complex \* y\_out, int ted) <br>_Fold one terminal-stage output into the timing loop._  |
@@ -126,6 +128,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  void | [**dp\_ratesync\_set\_presence**](#function-dp_ratesync_set_presence) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, int val) <br>_Set the presence input:_ [_**dp\_ratesync\_loop\_set\_presence()**_](ratesync__core_8h.md#function-dp_ratesync_loop_set_presence) _on this object's loop._ |
 |  int | [**dp\_ratesync\_set\_state**](#function-dp_ratesync_set_state) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, const void \* blob) <br>_Restore mutable state from_ `blob` _into an identically built instance._ |
 |  int | [**dp\_ratesync\_set\_telemetry**](#function-dp_ratesync_set_telemetry) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the probes._  |
+|  int | [**dp\_ratesync\_settle\_rule**](#function-dp_ratesync_settle_rule) (double bn, double zeta, size\_t window, double \* max\_rate, uint32\_t \* transitions) <br>_How long the loop's rate must hold before it is trusted, and how close to nominal._  |
 |  size\_t | [**dp\_ratesync\_state\_bytes**](#function-dp_ratesync_state_bytes) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Bytes_ [_**dp\_ratesync\_get\_state()**_](ratesync__core_8h.md#function-dp_ratesync_get_state) _writes (envelope + payload + child)._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_ratesync\_step**](#function-dp_ratesync_step) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* s, float \_Complex x, float \_Complex \* y\_out) <br>_Per-input timing step (the inline composition API)._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_ratesync\_step\_ted**](#function-dp_ratesync_step_ted) ([**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* s, float \_Complex x, float \_Complex \* y\_out, int ted) <br>_Per-input timing step with the TED selection as a parameter._  |
@@ -181,7 +184,7 @@ budget), n\_down = dp\_det\_verify\_count(1 - DP\_RATESYNC\_LOCK\_PD, budget). 1
 | define  | [**DP\_RATESYNC\_LOOP\_STATE\_VERSION**](ratesync__core_8h.md#define-dp_ratesync_loop_state_version)  `/* multi line expression */`<br>_Timing-loop blob layout version._  |
 | define  | [**DP\_RATESYNC\_MAX\_M**](ratesync__core_8h.md#define-dp_ratesync_max_m)  `8`<br> |
 | define  | [**DP\_RATESYNC\_STATE\_MAGIC**](ratesync__core_8h.md#define-dp_ratesync_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('R', 'A', 'T', 'S')`<br>_State-blob magic for RateSync (FourCC "RATS")._  |
-| define  | [**DP\_RATESYNC\_STATE\_VERSION**](ratesync__core_8h.md#define-dp_ratesync_state_version)  `5u /\* v5: the loop's child packs its lock's configuration (#2083, #4046); v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop \*/`<br>_RateSync blob layout version._  |
+| define  | [**DP\_RATESYNC\_STATE\_VERSION**](ratesync__core_8h.md#define-dp_ratesync_state_version)  `6u /\* v6: the loop's child carries the settle test (#4098); v5: the loop's child packs its lock's configuration (#2083, #4046); v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop \*/`<br>_RateSync blob layout version._  |
 
 ## Detailed Description
 
@@ -1147,7 +1150,7 @@ int dp_ratesync_loop_configure (
 
 
 
-A (`bn`, `zeta`) outside [**dp\_loop\_filter\_params\_ok()**](loop__filter__core_8h.md#function-dp_loop_filter_params_ok) is refused: nothing changes.
+A (`bn`, `zeta`) outside [**dp\_loop\_filter\_params\_ok()**](loop__filter__core_8h.md#function-dp_loop_filter_params_ok) is refused: nothing changes. So is one too wide for the settle test, while that is on ([**dp\_ratesync\_loop\_configure\_settle()**](ratesync__core_8h.md#function-dp_ratesync_loop_configure_settle)).
 
 
 
@@ -1202,6 +1205,47 @@ void dp_ratesync_loop_configure_lock_raw (
 * `down_thresh` Drop threshold; &lt;= up\_thresh for hysteresis. 
 * `n_up` Consecutive above-threshold decisions to declare. 
 * `n_down` Consecutive below-threshold decisions to drop. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ratesync\_loop\_configure\_settle 
+
+_Have the loop say when its rate has settled._ 
+```C++
+int dp_ratesync_loop_configure_settle (
+    dp_ratesync_loop_t * l,
+    int on,
+    size_t window
+) 
+```
+
+
+
+Off on a new loop: `settled` is then 0. On, it is sized by [**dp\_ratesync\_settle\_rule()**](ratesync__core_8h.md#function-dp_ratesync_settle_rule) at the loop's own `bn` and `zeta`, and the owner gives it the loop's symbols through [**dp\_ratesync\_loop\_settle()**](ratesync__core_8h.md#function-dp_ratesync_loop_settle). Either way the count starts again. A new window while it is on keeps the last symbol, so the next one can be a transition. [**dp\_ratesync\_loop\_configure()**](ratesync__core_8h.md#function-dp_ratesync_loop_configure) sizes it again.
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+* `on` Non-zero: on. 
+* `window` As [**dp\_ratesync\_settle\_rule()**](ratesync__core_8h.md#function-dp_ratesync_settle_rule) takes it; not read when off. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID when the rule refuses, with nothing changed. 
+
 
 
 
@@ -1585,6 +1629,52 @@ int dp_ratesync_loop_set_telemetry (
 **Returns:**
 
 DP\_OK, or DP\_ERR\_INVALID if the prefix is too long or the probe table cannot take all six (nothing is attached). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ratesync\_loop\_settle 
+
+_Has the rate settled, over the symbols the loop just gave?_ 
+```C++
+JM_FORCEINLINE int dp_ratesync_loop_settle (
+    dp_ratesync_loop_t * l,
+    const float _Complex * y,
+    size_t n,
+    int coasting
+) 
+```
+
+
+
+A symbol with no transition corrects nothing, so it does not count, and a signal that never changes symbol never settles. A rate out of bounds starts the count again. Once settled it stays so until the lock drops or a coast begins. Does nothing while the test is off.
+
+
+The rate and the lock are read once a call, so call it each time a few symbols have come out.
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+* `y` The symbols, with the carrier off them: the real part's sign is read, so this is for BPSK. 
+* `n` How many. 
+* `coasting` Non-zero while the owner knows that the signal is gone or faded. The loop then runs on noise, which moves its rate, and its lock is slower to say so: nothing counts, and a signal that returns settles anew. 
+
+
+
+**Returns:**
+
+`settled`: 1 or 0. 
 
 
 
@@ -2027,6 +2117,55 @@ DP\_OK, or DP\_ERR\_INVALID when the probe table cannot take all six probes (the
 True
 ```
  
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ratesync\_settle\_rule 
+
+_How long the loop's rate must hold before it is trusted, and how close to nominal._ 
+```C++
+int dp_ratesync_settle_rule (
+    double bn,
+    double zeta,
+    size_t window,
+    double * max_rate,
+    uint32_t * transitions
+) 
+```
+
+
+
+The eye opens before the loop has the right rate. Over a run of symbols with no transition nothing corrects the strobe, and a wrong rate can carry it onto the next symbol. The rate returned lets at most one such run in 10,000 slip; docs/design/async-dsss-receiver.md, "`locked`: one
+answer from the five", derives it.
+
+
+The four numbers behind it were measured with the in-phase detector (DP\_RATESYNC\_TED\_DTTL\_INPHASE) on BPSK at 4 to 10 dB and bandwidths of 0.0025 to 0.01; `validate_mpsk_receiver_dttl --settle N` prints them.
+
+
+
+
+**Parameters:**
+
+
+* `bn` Loop noise bandwidth, normalized to the symbol rate; &gt; 0. 
+* `zeta` Its damping; &gt; 0. 
+* `window` Longest run without a transition, symbols; 0 for random data. 
+* `max_rate` Written: the largest rate error, as a fraction. 
+* `transitions` Written: transitions it must hold for. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID with nothing written when an argument is out of range or the loop is too wide for any rate to do. 
 
 
 
@@ -2499,7 +2638,7 @@ _State-blob magic for RateSync (FourCC "RATS")._
 
 _RateSync blob layout version._ 
 ```C++
-#define DP_RATESYNC_STATE_VERSION `5u /* v5: the loop's child packs its lock's configuration (#2083, #4046); v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */`
+#define DP_RATESYNC_STATE_VERSION `6u /* v6: the loop's child carries the settle test (#4098); v5: the loop's child packs its lock's configuration (#2083, #4046); v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */`
 ```
 
 

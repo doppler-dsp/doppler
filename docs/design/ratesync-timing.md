@@ -336,6 +336,18 @@ are exactly two numbers:
 `dp_ratesync_loop_bind_cascade()` reads both off a cascade so no owner has to
 know how.
 
+**The loop also says when its rate has settled**
+([#4098](https://github.com/doppler-dsp/doppler/issues/4098)). Its lock says
+that the eye is open, which comes before the rate is right, and a wrong rate
+slips a symbol where the data stop changing. `dp_ratesync_loop_settle()` counts
+the transitions the rate has held within a bound for, and
+`dp_ratesync_settle_rule()` gives the bound and the count for the loop's
+bandwidth and the longest run without a transition. The rule is derived in
+[the async receiver's page](async-dsss-receiver.md#locked-one-answer-from-the-five),
+its first user. It is off until the owner asks for it, because two things in it
+are the owner's to know: the symbols with the carrier off them, and that the
+signal is gone, which the loop's own lock is slow to see.
+
 ______________________________________________________________________
 
 ## 4. `ctrl` is referenced to the TERMINAL rate

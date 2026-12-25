@@ -150,11 +150,6 @@ _Composed receiver state._ [More...](#detailed-description)
 |  double | [**seed\_chip\_phase**](#variable-seed_chip_phase)  <br> |
 |  double | [**seed\_doppler\_hz\_est**](#variable-seed_doppler_hz_est)  <br> |
 |  size\_t | [**segments**](#variable-segments)  <br> |
-|  uint32\_t | [**settle\_need**](#variable-settle_need)  <br> |
-|  double | [**settle\_rate**](#variable-settle_rate)  <br> |
-|  uint32\_t | [**settle\_run**](#variable-settle_run)  <br> |
-|  int | [**settle\_sign**](#variable-settle_sign)  <br> |
-|  int | [**settled**](#variable-settled)  <br> |
 |  double | [**spc**](#variable-spc)  <br> |
 |  size\_t | [**sps**](#variable-sps)  <br> |
 |  float \_Complex \* | [**srch\_buf**](#variable-srch_buf)  <br> |
@@ -2281,93 +2276,6 @@ size_t dp_async_dsss_receiver_state_t::segments;
 
 
 The live-tracking Dll's partial correlations per code period (refine\_segments is the refine collector's). 
-
-
-        
-
-<hr>
-
-
-
-### variable settle\_need 
-
-```C++
-uint32_t dp_async_dsss_receiver_state_t::settle_need;
-```
-
-
-
-Config: transitions it must hold for. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable settle\_rate 
-
-```C++
-double dp_async_dsss_receiver_state_t::settle_rate;
-```
-
-
-
-Config: the largest rate error that counts. 
-
-
-        
-
-<hr>
-
-
-
-### variable settle\_run 
-
-```C++
-uint32_t dp_async_dsss_receiver_state_t::settle_run;
-```
-
-
-
-Running: transitions held so far. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable settle\_sign 
-
-```C++
-int dp_async_dsss_receiver_state_t::settle_sign;
-```
-
-
-
-Running: the last symbol's sign; 0 at first. 
-
-
-        
-
-<hr>
-
-
-
-### variable settled 
-
-```C++
-int dp_async_dsss_receiver_state_t::settled;
-```
-
-
-
-Running: 1 once held, until timing unlocks. 
 
 
         

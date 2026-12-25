@@ -1147,14 +1147,6 @@ typedef struct
   dp_lockdet_rule_t code_rule;       /**< Its levels and counts.        */
   size_t            code_n_looks;    /**< Its looks a decision.         */
   double            code_lock_alpha; /**< Its noise reference's EMA.    */
-
-  /* The timing rate's hold on sync_locked
-   * (dp_async_dsss_receiver_settle_rule()). */
-  double   settle_rate; /**< Config: the largest rate error that counts. */
-  uint32_t settle_need; /**< Config: transitions it must hold for.       */
-  uint32_t settle_run;  /**< Running: transitions held so far.           */
-  int      settle_sign; /**< Running: the last symbol's sign; 0 at first. */
-  int      settled;     /**< Running: 1 once held, until timing unlocks. */
 } dp_async_dsss_receiver_state_t;
 
   /**
@@ -2118,7 +2110,7 @@ typedef struct
     int    sync_locked;  /**< The demodulator's timing (sync) lock
                               detector, dp_mpsk_receiver_get_sync_locked(),
                               once the loop's rate has settled too
-                              (dp_async_dsss_receiver_settle_rule()).
+                              (dp_ratesync_settle_rule()).
                               Only a symbol that differs from the one
                               before shows the rate, so on a signal that
                               repeats one symbol from the start this
@@ -2796,31 +2788,6 @@ typedef struct
    *  @return 1 while all five are up, else 0. */
   int dp_async_dsss_receiver_get_locked (
       const dp_async_dsss_receiver_state_t *state);
-  /** @brief How long the timing loop's rate must hold before `sync_locked`,
-   *  and how close to nominal.
-   *
-   *  The eye opens before the loop has the right rate. Over a run of symbols
-   *  with no transition nothing corrects the strobe, and a wrong rate can
-   *  carry it onto the next symbol. The rule is the design page's,
-   *  docs/design/async-dsss-receiver.md, "`locked`: one answer from the
-   *  five".
-   *
-   *  Only transitions count. A signal that never sends one, an idle pattern
-   *  of one repeated symbol, never settles: `sync_locked` and `locked` stay 0
-   *  though the timing detector is up, because nothing has shown the rate.
-   *
-   *  @param bn           Timing loop noise bandwidth, normalized to the
-   *                      symbol rate; > 0.
-   *  @param zeta         Its damping; > 0.
-   *  @param window       Longest run without a transition, symbols; 0 for
-   *                      random data.
-   *  @param max_rate     Written: the largest rate error, as a fraction.
-   *  @param transitions  Written: transitions it must hold for.
-   *  @return DP_OK, or DP_ERR_INVALID with nothing written when an argument
-   *          is out of range or the loop is too wide for any rate to do. */
-  int dp_async_dsss_receiver_settle_rule (double bn, double zeta,
-                                          size_t window, double *max_rate,
-                                          uint32_t *transitions);
   /** @brief The symbol lock's flag: get_lock_metric() over
    *  get_lock_threshold() for a run of blocks, and under it for another to
    *  drop (dp_async_dsss_receiver_get_sym_lock_rule() has both runs). The
@@ -3051,15 +3018,12 @@ typedef struct
                                   clock, checked against the samples fed. */
     uint64_t refine_dwell_periods; /**< v28: the fine estimate's dwell, whole
                                         code periods; 0 with it off. */
-    uint64_t settle_run;  /**< v33: transitions the rate has held for.     */
-    int64_t  settle_sign; /**< v33: the last symbol's sign, -1, 0 or +1.   */
-    uint64_t settled;     /**< v33: 1 once the rate has settled.           */
   } dp_async_dsss_receiver_extra_t;
 
 /** @brief Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob. */
 #define DP_ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
 /** @brief Layout version of the AsyncDsssReceiver blob (history below). */
-#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 34u /* v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 35u /* v35: the timing rate's hold is the timing loop's own (#4098); v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   /**
    * @brief Size in bytes of the blob dp_async_dsss_receiver_get_state()

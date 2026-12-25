@@ -52,6 +52,15 @@
  * The timing loop on its own — no cascade, no filter.
  * ------------------------------------------------------------------ */
 
+/* Start the count of dp_ratesync_loop_settle() again. */
+static void
+settle_restart (dp_ratesync_loop_t *l)
+{
+  l->settle_run  = 0;
+  l->settle_sign = 0;
+  l->settled     = 0;
+}
+
 void
 dp_ratesync_loop_init (dp_ratesync_loop_t *l, double sps, size_t m, double bn,
                        double zeta, int ted)
@@ -70,8 +79,12 @@ dp_ratesync_loop_init (dp_ratesync_loop_t *l, double sps, size_t m, double bn,
      the running state and keeps the geometry, exactly as term_rate and
      prime_taps do. Putting it in reset() clobbered it on every reset, which
      test_reset caught as a run/re-run mismatch. */
-  l->ted_scale = 1.0;
-  l->acquires  = 0;
+  l->ted_scale     = 1.0;
+  l->acquires      = 0;
+  l->settle_on     = 0;
+  l->settle_window = 0;
+  l->settle_rate   = 0.0;
+  l->settle_need   = 0;
   /* Loop update period is one symbol: the TED fires once per on-time strobe,
      and bn is normalised to the symbol rate. */
   dp_loop_filter_init (&l->lf, bn, zeta, 1.0);
@@ -85,6 +98,57 @@ dp_ratesync_loop_init (dp_ratesync_loop_t *l, double sps, size_t m, double bn,
   l->tlm.ctx        = NULL;
   l->tlm.filter_ctx = NULL;
   dp_ratesync_loop_reset (l);
+}
+
+int
+dp_ratesync_settle_rule (double bn, double zeta, size_t window,
+                         double *max_rate, uint32_t *transitions)
+{
+  if (!(bn > 0.0 && isfinite (bn)) || !(zeta > 0.0 && isfinite (zeta)))
+    return DP_ERR_INVALID;
+  /* The four measured numbers are DP_RATESYNC_SETTLE_* (private header),
+     which says what prints them. 3.72 is the one-sided normal quantile of
+     1e-4: one window in 10,000 slips at the rate returned. */
+  const double room = 0.5
+                      - 3.72
+                            * sqrt (DP_RATESYNC_SETTLE_JITTER * bn
+                                    + DP_RATESYNC_SETTLE_SCATTER
+                                          * DP_RATESYNC_SETTLE_SCATTER);
+  if (!(room > 0.0))
+    return DP_ERR_INVALID;
+  const double r
+      = room
+        / ((double)window
+           + (DP_RATESYNC_SETTLE_OPEN + DP_RATESYNC_SETTLE_SHIFT) / bn);
+  const double wn = 2.0 * bn / (zeta + 1.0 / (4.0 * zeta));
+  /* From half a symbol off to the error a rate of r has made by itself;
+     half the symbols of random data carry a transition. */
+  const double k
+      = 0.5 * log (0.5 * bn / (DP_RATESYNC_SETTLE_OPEN * r)) / (zeta * wn);
+  *max_rate    = r;
+  *transitions = k > 1.0 ? (uint32_t)ceil (k) : 1u;
+  return DP_OK;
+}
+
+int
+dp_ratesync_loop_configure_settle (dp_ratesync_loop_t *l, int on,
+                                   size_t window)
+{
+  double   rate = 0.0;
+  uint32_t need = 0;
+  if (on
+      && dp_ratesync_settle_rule (l->bn, l->zeta, window, &rate, &need)
+             != DP_OK)
+    return DP_ERR_INVALID;
+  /* The stream runs on through a resize, so its last symbol still counts. */
+  const int sign   = on && l->settle_on ? l->settle_sign : 0;
+  l->settle_on     = on != 0;
+  l->settle_window = on ? window : 0;
+  l->settle_rate   = rate;
+  l->settle_need   = need;
+  settle_restart (l);
+  l->settle_sign = sign;
+  return DP_OK;
 }
 
 double
@@ -179,6 +243,7 @@ dp_ratesync_loop_reset (dp_ratesync_loop_t *l)
   l->had_lock  = 0;
   l->miss_run  = 0;
   l->seed_left = 0;
+  settle_restart (l);
   /* Terminal-stage OUTPUTS to discard while the cascade's delay lines fill.
      Counting outputs rather than strobes is what makes this rate-independent:
      the bank spans num_taps of its own input samples, and since the terminal
@@ -295,10 +360,17 @@ dp_ratesync_loop_configure (dp_ratesync_loop_t *l, double bn, double zeta)
   /* The loop filter's own domain (it also refuses an infinite bn or zeta,
      which the private check here let through; doppler#2103), refused with
      a status so a caller -- and the Python setter -- can tell (#2646). */
-  if (!dp_loop_filter_params_ok (bn, zeta, 1.0))
+  double   rate;
+  uint32_t need;
+  if (!dp_loop_filter_params_ok (bn, zeta, 1.0)
+      || (l->settle_on
+          && dp_ratesync_settle_rule (bn, zeta, l->settle_window, &rate, &need)
+                 != DP_OK))
     return DP_ERR_INVALID;
   l->bn   = bn;
   l->zeta = zeta;
+  if (l->settle_on)
+    (void)dp_ratesync_loop_configure_settle (l, 1, l->settle_window);
   /* dp_loop_filter_init does not touch integ, so a retune preserves the lock.
    */
   dp_loop_filter_init (&l->lf, bn, zeta, 1.0);
@@ -408,8 +480,9 @@ dp_ratesync_loop_set_telemetry (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
   5 /* ctrl, last_error, rate_est, lock_sum, lock_stat                        \
      */
 #define DP_RS_U64S                                                            \
-  11 /* ted, have_prev, prime_left, out_count, ring_n, state, present,        \
-        had_lock, miss_run, seed_left, avgs */
+  16 /* ted, have_prev, prime_left, out_count, ring_n, state, present,        \
+        had_lock, miss_run, seed_left, avgs, settle_on, settle_window,        \
+        settle_run, settle_sign, settled */
 
 size_t
 dp_ratesync_loop_state_bytes (const dp_ratesync_loop_t *l)
@@ -449,6 +522,11 @@ dp_ratesync_loop_get_state (const dp_ratesync_loop_t *l, void *blob)
   dp_w_u64 (&w, (uint64_t)l->seed_left);
   dp_w_u64 (&w, (uint64_t)l->avgs);
   dp_w_u64 (&w, (uint64_t)l->lock_count);
+  dp_w_u64 (&w, (uint64_t)l->settle_on);
+  dp_w_u64 (&w, (uint64_t)l->settle_window);
+  dp_w_u64 (&w, (uint64_t)l->settle_run);
+  dp_w_u64 (&w, (uint64_t)(int64_t)l->settle_sign);
+  dp_w_u64 (&w, (uint64_t)l->settled);
   dp_w_bytes (&w, l->ring, sizeof (l->ring));
   dp_w_bytes (&w, &l->prev_on, sizeof (l->prev_on));
   DP_W_CHILD (&w, dp_lockdet, &l->lock);
@@ -502,6 +580,22 @@ dp_ratesync_loop_set_state (dp_ratesync_loop_t *l, const void *blob)
   n.lock_count = (size_t)dp_r_u64 (&r);
   if (n.avgs < 1u) /* what configure_lock_raw() never leaves */
     return DP_ERR_INVALID;
+  /* The settle test: its window sizes it by the rule its mutator runs, and
+     the count is one that rule reaches. */
+  const uint64_t s_on   = dp_r_u64 (&r);
+  const uint64_t s_win  = dp_r_u64 (&r);
+  const uint64_t s_run  = dp_r_u64 (&r);
+  const int64_t  s_sign = (int64_t)dp_r_u64 (&r);
+  const uint64_t s_up   = dp_r_u64 (&r);
+  if (s_on > 1u || (!s_on && s_win)
+      || dp_ratesync_loop_configure_settle (&n, (int)s_on, (size_t)s_win)
+             != DP_OK
+      || s_run > n.settle_need || s_sign < -1 || s_sign > 1 || s_up > 1u
+      || (!s_on && (s_sign || s_up)))
+    return DP_ERR_INVALID;
+  n.settle_run  = (uint32_t)s_run;
+  n.settle_sign = (int)s_sign;
+  n.settled     = (int)s_up;
   dp_r_bytes (&r, n.ring, sizeof (n.ring));
   dp_r_bytes (&r, &n.prev_on, sizeof (n.prev_on));
   DP_R_CHILD (&r, dp_lockdet, &n.lock);

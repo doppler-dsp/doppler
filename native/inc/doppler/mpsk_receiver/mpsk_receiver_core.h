@@ -1139,13 +1139,13 @@ extern "C"
 /** State-blob envelope magic for the complex-input face ("MPSK"). */
 #define DP_MPSK_RECEIVER_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'K')
 /** State-blob layout version for the complex-input face. */
-#define DP_MPSK_RECEIVER_STATE_VERSION 10u /* v10: the loops' block lock (#4040); v9: LockDet's stated rates (#4046); v8: the timing loop's child packs its detector as a reject key; v5: rebuilt on the matched DDC;
+#define DP_MPSK_RECEIVER_STATE_VERSION 11u /* v11: the timing loop's settle test (#4098); v10: the loops' block lock (#4040); v9: LockDet's stated rates (#4046); v8: the timing loop's child packs its detector as a reject key; v5: rebuilt on the matched DDC;
                                           v7: packs the carrier centre */
 /** State-blob envelope magic for the real-IF face ("MPSR"); a blob from one
  *  face is refused by the other at the envelope. */
 #define DP_MPSK_RECEIVER_R_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'R')
 /** State-blob layout version for the real-IF face. */
-#define DP_MPSK_RECEIVER_R_STATE_VERSION 6u /* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */
+#define DP_MPSK_RECEIVER_R_STATE_VERSION 7u /* v7: the timing loop's settle test (#4098); v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */
   /**
    * @brief Size of this receiver's serialized state blob, in bytes.
    *

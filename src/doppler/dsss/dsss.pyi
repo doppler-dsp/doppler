@@ -34,7 +34,7 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
     demod_carrier_locked : int
         The demodulator's (loop 2's) carrier lock detector, dp_mpsk_receiver_get_locked(); 0 with no demodulator built.
     sync_locked : int
-        The demodulator's timing (sync) lock detector, dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled too (dp_async_dsss_receiver_settle_rule()). Only a symbol that differs from the one before shows the rate, so on a signal that repeats one symbol from the start this stays 0, and `locked` with it. 0 with no demodulator built. With `symbol_locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate window"). It is the slowest of the five: at the 415.1 point and 4 dB it comes up 408 ms after the hand-over (the median; the longest of 80 draws took 892 ms). When the signal goes it falls with the coast, about 45 ms on, though its detector alone would take about 260 ms: in a coast the loop runs on noise, and the rate has to settle again on the signal that returns. Read `locked` or `symbol_locked` for a loss: about 30 ms, at worst 47 and 59 ms of 160 measured.
+        The demodulator's timing (sync) lock detector, dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled too (dp_ratesync_settle_rule()). Only a symbol that differs from the one before shows the rate, so on a signal that repeats one symbol from the start this stays 0, and `locked` with it. 0 with no demodulator built. With `symbol_locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate window"). It is the slowest of the five: at the 415.1 point and 4 dB it comes up 408 ms after the hand-over (the median; the longest of 80 draws took 892 ms). When the signal goes it falls with the coast, about 45 ms on, though its detector alone would take about 260 ms: in a coast the loop runs on noise, and the rate has to settle again on the signal that returns. Read `locked` or `symbol_locked` for a loss: about 30 ms, at worst 47 and 59 ms of 160 measured.
     lock_metric : float
         cos(2*phi) over the symbols, drives `symbol_locked`.
     lock_threshold : float
@@ -119,21 +119,21 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
     def sync_locked(self) -> int:
         """The demodulator's timing (sync) lock detector,
         dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled
-        too (dp_async_dsss_receiver_settle_rule()). Only a symbol that differs
-        from the one before shows the rate, so on a signal that repeats one
-        symbol from the start this stays 0, and `locked` with it. 0 with no
-        demodulator built. With `symbol_locked`, `code_locked`,
-        `carrier_locked` and `demod_carrier_locked`, the five flags the
-        error-rate window opens on, each read as up only while `state` is
-        tracking: the flags of a receiver searching or refining are not its
-        link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate
-        window"). It is the slowest of the five: at the 415.1 point and 4 dB it
-        comes up 408 ms after the hand-over (the median; the longest of 80
-        draws took 892 ms). When the signal goes it falls with the coast, about
-        45 ms on, though its detector alone would take about 260 ms: in a coast
-        the loop runs on noise, and the rate has to settle again on the signal
-        that returns. Read `locked` or `symbol_locked` for a loss: about 30 ms,
-        at worst 47 and 59 ms of 160 measured.
+        too (dp_ratesync_settle_rule()). Only a symbol that differs from the
+        one before shows the rate, so on a signal that repeats one symbol from
+        the start this stays 0, and `locked` with it. 0 with no demodulator
+        built. With `symbol_locked`, `code_locked`, `carrier_locked` and
+        `demod_carrier_locked`, the five flags the error-rate window opens on,
+        each read as up only while `state` is tracking: the flags of a receiver
+        searching or refining are not its link's (dp_ber_lock_all();
+        async-dsss-receiver.md, "The error-rate window"). It is the slowest of
+        the five: at the 415.1 point and 4 dB it comes up 408 ms after the
+        hand-over (the median; the longest of 80 draws took 892 ms). When the
+        signal goes it falls with the coast, about 45 ms on, though its
+        detector alone would take about 260 ms: in a coast the loop runs on
+        noise, and the rate has to settle again on the signal that returns.
+        Read `locked` or `symbol_locked` for a loss: about 30 ms, at worst 47
+        and 59 ms of 160 measured.
         """
 
     @property
@@ -208,7 +208,7 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
     demod_carrier_locked : int
         The demodulator's (loop 2's) carrier lock detector, dp_mpsk_receiver_get_locked(); 0 with no demodulator built.
     sync_locked : int
-        The demodulator's timing (sync) lock detector, dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled too (dp_async_dsss_receiver_settle_rule()). Only a symbol that differs from the one before shows the rate, so on a signal that repeats one symbol from the start this stays 0, and `locked` with it. 0 with no demodulator built. With `symbol_locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate window"). It is the slowest of the five: at the 415.1 point and 4 dB it comes up 408 ms after the hand-over (the median; the longest of 80 draws took 892 ms). When the signal goes it falls with the coast, about 45 ms on, though its detector alone would take about 260 ms: in a coast the loop runs on noise, and the rate has to settle again on the signal that returns. Read `locked` or `symbol_locked` for a loss: about 30 ms, at worst 47 and 59 ms of 160 measured.
+        The demodulator's timing (sync) lock detector, dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled too (dp_ratesync_settle_rule()). Only a symbol that differs from the one before shows the rate, so on a signal that repeats one symbol from the start this stays 0, and `locked` with it. 0 with no demodulator built. With `symbol_locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate window"). It is the slowest of the five: at the 415.1 point and 4 dB it comes up 408 ms after the hand-over (the median; the longest of 80 draws took 892 ms). When the signal goes it falls with the coast, about 45 ms on, though its detector alone would take about 260 ms: in a coast the loop runs on noise, and the rate has to settle again on the signal that returns. Read `locked` or `symbol_locked` for a loss: about 30 ms, at worst 47 and 59 ms of 160 measured.
     lock_metric : float
         cos(2*phi) over the symbols, drives `symbol_locked`.
     lock_threshold : float
@@ -293,21 +293,21 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
     def sync_locked(self) -> int:
         """The demodulator's timing (sync) lock detector,
         dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled
-        too (dp_async_dsss_receiver_settle_rule()). Only a symbol that differs
-        from the one before shows the rate, so on a signal that repeats one
-        symbol from the start this stays 0, and `locked` with it. 0 with no
-        demodulator built. With `symbol_locked`, `code_locked`,
-        `carrier_locked` and `demod_carrier_locked`, the five flags the
-        error-rate window opens on, each read as up only while `state` is
-        tracking: the flags of a receiver searching or refining are not its
-        link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate
-        window"). It is the slowest of the five: at the 415.1 point and 4 dB it
-        comes up 408 ms after the hand-over (the median; the longest of 80
-        draws took 892 ms). When the signal goes it falls with the coast, about
-        45 ms on, though its detector alone would take about 260 ms: in a coast
-        the loop runs on noise, and the rate has to settle again on the signal
-        that returns. Read `locked` or `symbol_locked` for a loss: about 30 ms,
-        at worst 47 and 59 ms of 160 measured.
+        too (dp_ratesync_settle_rule()). Only a symbol that differs from the
+        one before shows the rate, so on a signal that repeats one symbol from
+        the start this stays 0, and `locked` with it. 0 with no demodulator
+        built. With `symbol_locked`, `code_locked`, `carrier_locked` and
+        `demod_carrier_locked`, the five flags the error-rate window opens on,
+        each read as up only while `state` is tracking: the flags of a receiver
+        searching or refining are not its link's (dp_ber_lock_all();
+        async-dsss-receiver.md, "The error-rate window"). It is the slowest of
+        the five: at the 415.1 point and 4 dB it comes up 408 ms after the
+        hand-over (the median; the longest of 80 draws took 892 ms). When the
+        signal goes it falls with the coast, about 45 ms on, though its
+        detector alone would take about 260 ms: in a coast the loop runs on
+        noise, and the rate has to settle again on the signal that returns.
+        Read `locked` or `symbol_locked` for a loss: about 30 ms, at worst 47
+        and 59 ms of 160 measured.
         """
 
     @property

@@ -2122,7 +2122,7 @@ one_test_rows (const uint8_t *code, unsigned shard, unsigned shards,
  * `--fades N` cuts the signal of a receiver whose `locked` is up for each of
  * FD_S, N draws a carrier and Es/N0, and watches FD_AFTER_S from its return
  * (doppler#4040). `locked` says that the timing rate is within
- * dp_async_dsss_receiver_settle_rule()'s bound, so it is read beside the rate
+ * dp_ratesync_settle_rule()'s bound, so it is read beside the rate
  * itself, and beside what a rate over the bound costs: a symbol slip. A slip
  * is counted on the truth: "rx.sym.t" gives each symbol's strobe,
  * dp_air_truth() the transmitted symbol it falls in, and the two counts part
@@ -2209,8 +2209,8 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
             sync_fall = ((double)end - (double)cut) / DP_CCSDS_415_FS * 1e3;
           if (after && s.locked)
             {
-              const double x
-                  = fabs (rx->rx->l.timing.lf.integ) / rx->settle_rate;
+              const double x = fabs (rx->rx->l.timing.lf.integ)
+                               / rx->rx->l.timing.settle_rate;
               if (isnan (back))
                 {
                   back = ((double)end - (double)off) / DP_CCSDS_415_FS * 1e3;

@@ -2695,6 +2695,186 @@ test_dttl_inphase_lock (void)
   return 0;
 }
 
+/* The settle rule at the 415.1 frame's 275-symbol window and the shipped
+ * timing loop, and what moves it. */
+static void
+test_settle_rule (void)
+{
+  double   r0 = 0.0, r = 0.0;
+  uint32_t k0 = 0, k = 0;
+  DP_CHECK (dp_ratesync_settle_rule (0.005, 0.707, 275, &r0, &k0) == DP_OK);
+  /* Half a symbol less 3.72 deviations, over the window and the loop's own
+     1.05 / bn: worked by hand, 0.30510 / 485. */
+  DP_CHECK_NEAR (r0, 6.29e-4, 1e-6);
+  DP_CHECK (k0 == 128);
+  /* A longer window allows less, random data more. */
+  DP_CHECK (dp_ratesync_settle_rule (0.005, 0.707, 550, &r, &k) == DP_OK
+            && r < r0 && k > k0);
+  DP_CHECK (dp_ratesync_settle_rule (0.005, 0.707, 0, &r, &k) == DP_OK
+            && r > r0 && k < k0);
+  const double bad[][2] = { { 0.0, 0.707 },
+                            { NAN, 0.707 },
+                            { 0.005, 0.0 },
+                            { 0.005, NAN },
+                            { 0.06, 0.707 } };
+  for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++)
+    {
+      r = -1.0;
+      DP_CHECK (dp_ratesync_settle_rule (bad[i][0], bad[i][1], 275, &r, &k)
+                    == DP_ERR_INVALID
+                && r == -1.0);
+    }
+}
+
+/* dp_ratesync_loop_settle(), one rule at a time, on a loop whose rate and
+ * lock are set by hand: off it says nothing, it counts transitions and not
+ * symbols, a rate out of bounds starts the count again, a coast or a lost lock
+ * takes the answer away, a retune and a new window size it again, a reset
+ * clears it, and the blob carries it.
+ * Sabotage: counting every symbol -> the repeats red; dropping `coasting` ->
+ * the coast red; the blob without the five fields -> the round trip red. */
+static void
+test_settle (void)
+{
+  dp_ratesync_loop_t l, other;
+  memset (&l, 0, sizeof l);
+  dp_ratesync_loop_init (&l, 8.0, 2, 0.005, 0.707,
+                         DP_RATESYNC_TED_DTTL_INPHASE);
+  float _Complex flip[64], same[64];
+  for (int i = 0; i < 64; i++)
+    {
+      flip[i] = i & 1 ? -1.0f : 1.0f;
+      same[i] = 1.0f;
+    }
+  l.lock.locked = 1;
+
+  /* Off: however long it runs. The control is the same loop with it on. */
+  for (int i = 0; i < 100; i++)
+    DP_CHECK (dp_ratesync_loop_settle (&l, flip, 64, 0) == 0);
+  DP_CHECK (l.settle_run == 0 && l.settled == 0);
+
+  double   rate = 0.0;
+  uint32_t need = 0;
+  DP_CHECK (dp_ratesync_settle_rule (0.005, 0.707, 275, &rate, &need)
+            == DP_OK);
+  DP_CHECK (dp_ratesync_loop_configure_settle (&l, 1, 275) == DP_OK);
+  DP_CHECK (l.settle_rate == rate && l.settle_need == need && need > 64);
+
+  /* The first symbol has none before it: 63 transitions in 64. */
+  DP_CHECK (dp_ratesync_loop_settle (&l, flip, 64, 0) == 0);
+  DP_CHECK (l.settle_run == 63);
+  /* The last was -1, so a run of +1 is one transition however long. */
+  for (int i = 0; i < 20; i++)
+    DP_CHECK (dp_ratesync_loop_settle (&l, same, 64, 0) == 0);
+  DP_CHECK (l.settle_run == 64);
+
+  /* The bound itself counts, and past it the count starts again. */
+  l.lf.integ = -rate;
+  (void)dp_ratesync_loop_settle (&l, flip, 2, 0);
+  DP_CHECK (l.settle_run == 65);
+  l.lf.integ = nextafter (rate, 1.0);
+  (void)dp_ratesync_loop_settle (&l, flip, 64, 0);
+  DP_CHECK (l.settle_run == 0);
+  l.lf.integ = 0.0;
+
+  /* Held for `need`: settled, and a rate that then leaves does not undo it. */
+  for (uint32_t k = 0; k <= need; k += 64)
+    (void)dp_ratesync_loop_settle (&l, flip, 64, 0);
+  DP_CHECK (l.settled == 1 && l.settle_run == need);
+  l.lf.integ = 2.0 * rate;
+  DP_CHECK (dp_ratesync_loop_settle (&l, flip, 64, 0) == 1);
+  l.lf.integ = 0.0;
+
+  /* The blob, whole and with each field past what the loop reaches. */
+  const size_t   nb   = dp_ratesync_loop_state_bytes (&l);
+  unsigned char *blob = malloc (nb);
+  DP_CHECK (blob != NULL);
+  if (!blob)
+    return;
+  memset (&other, 0, sizeof other);
+  dp_ratesync_loop_init (&other, 8.0, 2, 0.005, 0.707,
+                         DP_RATESYNC_TED_DTTL_INPHASE);
+  l.settled = 0, l.settle_run = need / 2;
+  dp_ratesync_loop_get_state (&l, blob);
+  DP_CHECK (dp_ratesync_loop_set_state (&other, blob) == DP_OK);
+  DP_CHECK (other.settle_on == 1 && other.settle_window == 275);
+  DP_CHECK (other.settle_rate == rate && other.settle_need == need);
+  DP_CHECK (other.settle_run == need / 2 && other.settled == 0);
+  DP_CHECK (other.settle_sign == l.settle_sign && l.settle_sign == -1);
+  const dp_ratesync_loop_t good = l, kept = other;
+  for (int i = 0; i < 6; i++)
+    {
+      l = good;
+      if (i == 0)
+        l.settle_run = need + 1u;
+      else if (i == 1)
+        l.settle_sign = 2;
+      else if (i == 2)
+        l.settle_sign = -2;
+      else if (i == 3)
+        l.settled = 2;
+      else if (i == 4)
+        l.settle_on = 2;
+      else
+        l.settle_on = 0; /* off, with a window and a count */
+      dp_ratesync_loop_get_state (&l, blob);
+      DP_CHECK (dp_ratesync_loop_set_state (&other, blob) == DP_ERR_INVALID);
+      DP_CHECK (memcmp (&other, &kept, sizeof other) == 0);
+    }
+  l = good;
+  free (blob);
+
+  /* A coast takes the answer away and counts nothing; a lost lock too. */
+  for (int i = 0; i < 2; i++)
+    {
+      l.settled = 1, l.settle_run = need, l.lock.locked = i == 0;
+      DP_CHECK (dp_ratesync_loop_settle (&l, flip, 64, i == 0) == 0);
+      DP_CHECK (l.settle_run == 0);
+      l.lock.locked = 1;
+      (void)dp_ratesync_loop_settle (&l, flip, 64, 0);
+      DP_CHECK (l.settle_run > 0); /* the control: it counts again */
+    }
+
+  /* A retune sizes it again; one the rule refuses changes nothing. */
+  l.settled = 1;
+  DP_CHECK (dp_ratesync_loop_configure (&l, 0.0025, 0.707) == DP_OK);
+  DP_CHECK (dp_ratesync_settle_rule (0.0025, 0.707, 275, &rate, &need)
+            == DP_OK);
+  DP_CHECK (l.settle_rate == rate && l.settle_need == need && !l.settled);
+  l.settled = 1;
+  DP_CHECK (dp_ratesync_loop_configure (&l, 0.06, 0.707) == DP_ERR_INVALID);
+  DP_CHECK (l.bn == 0.0025 && l.settled == 1 && l.settle_rate == rate);
+
+  /* A new window starts the count again and keeps the last symbol, -1, so a
+     +1 is a transition. Turned off and on, it knows no symbol. Sabotage: the
+     symbol forgotten in a resize -> the first of these red. */
+  (void)dp_ratesync_loop_settle (&l, flip, 64, 0);
+  DP_CHECK (l.settle_run > 1 && l.settle_sign == -1);
+  for (int off = 0; off < 2; off++)
+    {
+      if (off)
+        DP_CHECK (dp_ratesync_loop_configure_settle (&l, 0, 0) == DP_OK);
+      DP_CHECK (dp_ratesync_loop_configure_settle (&l, 1, 100) == DP_OK);
+      DP_CHECK (l.settle_run == 0);
+      (void)dp_ratesync_loop_settle (&l, same, 1, 0);
+      DP_CHECK (l.settle_run == (off ? 0u : 1u));
+      (void)dp_ratesync_loop_settle (&l, flip, 64, 0);
+    }
+  DP_CHECK (dp_ratesync_loop_configure_settle (&l, 1, 275) == DP_OK);
+
+  /* A reset clears the count and keeps the test. */
+  dp_ratesync_loop_reset (&l);
+  DP_CHECK (!l.settled && !l.settle_run && !l.settle_sign && l.settle_on);
+  DP_CHECK (l.settle_need == need);
+
+  /* Off again: the bandwidth the test refused is the loop's to take. */
+  DP_CHECK (dp_ratesync_loop_configure_settle (&l, 0, 275) == DP_OK);
+  DP_CHECK (l.settle_on == 0 && l.settle_window == 0);
+  DP_CHECK (dp_ratesync_loop_configure (&l, 0.06, 0.707) == DP_OK);
+  DP_CHECK (dp_ratesync_loop_configure_settle (&l, 1, 0) == DP_ERR_INVALID);
+  DP_CHECK (l.settle_on == 0);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -2728,6 +2908,8 @@ main (int argc, char **argv)
   DP_REQUIRE (test_dttl_inphase () == 0);
   DP_REQUIRE (test_dttl_inphase_lock () == 0);
   test_lock_time_hysteresis ();
+  test_settle_rule ();
+  test_settle ();
   test_settle_time ();
   test_settle_time_from_an_offset ();
   test_seed ();

@@ -464,6 +464,66 @@ test_send_refuses_a_count_that_wraps (void)
 }
 
 /* ------------------------------------------------------------------
+ * test_refused_send_leaves_no_timestamp
+ *
+ * dp_ctx_set_timestamp_ns() is for the next send, sent or refused. A frame
+ * refused as empty or too large used to return with the timestamp still
+ * set, and the next send went out with it.
+ * ------------------------------------------------------------------ */
+static void
+test_refused_send_leaves_no_timestamp (void)
+{
+  printf ("\n-- a refused send leaves no timestamp for the next --\n");
+  const char *ep = dp_nats_endpoint ("stale_stamp");
+
+  dp_sub_t *sub = dp_sub_create (ep);
+  DP_CHECK (sub != NULL);
+  dp_nats_settle ();
+  dp_pub_t *pub = dp_pub_create (ep, DP_CF64);
+  DP_CHECK (pub != NULL);
+  dp_nats_settle ();
+  if (!sub || !pub)
+    {
+      dp_pub_destroy (pub);
+      dp_sub_destroy (sub);
+      return;
+    }
+  dp_sub_set_timeout (sub, 1000);
+
+  double _Complex tx[2] = { 1, 2 };
+  const struct
+  {
+    const char *what;
+    size_t      count;
+    int         rc;
+  } refused[] = {
+    { "an empty frame", 0, DP_ERR_INVALID },
+    { "a frame too large", (size_t)UINT32_MAX / 16 + 1, DP_ERR_TOO_LARGE },
+  };
+  for (size_t i = 0; i < sizeof refused / sizeof *refused; i++)
+    {
+      dp_ctx_set_timestamp_ns (pub, 5);
+      DP_CHECK_MSG (dp_pub_send_cf64 (pub, tx, refused[i].count, 1.0, 0.0)
+                        == refused[i].rc,
+                    refused[i].what);
+
+      const uint64_t before = dp_get_timestamp_ns ();
+      DP_CHECK (dp_pub_send_cf64 (pub, tx, 2, 1.0, 0.0) == DP_OK);
+      DP_CHECK (dp_pub_flush (pub, 2000) == DP_OK);
+
+      dp_msg_t   *msg = NULL;
+      dp_header_t hdr = { 0 };
+      DP_CHECK (dp_sub_recv (sub, &msg, &hdr) == DP_OK);
+      DP_CHECK_MSG (hdr.timestamp_ns >= before, refused[i].what);
+      if (msg)
+        dp_msg_free (msg);
+    }
+
+  dp_pub_destroy (pub);
+  dp_sub_destroy (sub);
+}
+
+/* ------------------------------------------------------------------
  * test_raw_send_refuses_a_size_past_int_max (doppler#2069)
  *
  * dp_req_send and dp_rep_send handed their size_t to nats.c as an int,
@@ -1218,6 +1278,7 @@ main (void)
   test_interrupt_unblocks_recv ();
   test_flush_after_send ();
   test_send_refuses_a_count_that_wraps ();
+  test_refused_send_leaves_no_timestamp ();
   test_raw_send_refuses_a_size_past_int_max ();
   test_ack_after_close_is_refused ();
   test_ack_on_core_nats_is_a_noop ();

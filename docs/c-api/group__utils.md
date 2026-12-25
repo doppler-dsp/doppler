@@ -298,7 +298,7 @@ void dp_ctx_set_timestamp_ns (
 
 
 
-One-shot: consumed (and cleared) by the very next send call on this context, whether or not it was actually used. Lets a hop that already knows a more precise or truer origin time (e.g. a value derived from [**dp\_sample\_clock\_stamp\_at()**](timing__core_8h.md#function-dp_sample_clock_stamp_at) over an upstream message's own header, or a passthrough of that upstream header's own `timestamp_ns`) propagate it downstream instead of every hop silently re-stamping "now" and losing the connection to when the samples actually occurred. `ctx` accepts any socket role (dp\_pub\_t / dp\_push\_t / dp\_req\_t / dp\_rep\_t are the same underlying context type).
+One-shot: consumed (and cleared) by the very next send call on this context, also when that send is refused (an empty frame, one too large): a refused send leaves no timestamp for the one after it. Lets a hop that already knows a more precise or truer origin time (e.g. a value derived from [**dp\_sample\_clock\_stamp\_at()**](timing__core_8h.md#function-dp_sample_clock_stamp_at) over an upstream message's own header, or a passthrough of that upstream header's own `timestamp_ns`) propagate it downstream instead of every hop silently re-stamping "now" and losing the connection to when the samples actually occurred. `ctx` accepts any socket role (dp\_pub\_t / dp\_push\_t / dp\_req\_t / dp\_rep\_t are the same underlying context type).
 
 
 

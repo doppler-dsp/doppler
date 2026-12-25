@@ -7,9 +7,7 @@
 #
 # Two records come back as PyStructSequences: BerAlign (where the stream sits
 # against truth, and whether that was actually detected rather than guessed)
-# and BerInterval (the rate with its exact Gamma/chi-square limits). Module
-# functions cannot return records in jm -- only object methods can -- which is
-# why `confidence` lives here rather than beside the other free functions.
+# and BerInterval (the rate with its exact Gamma/chi-square limits).
 #
 # Composes detection_core (the exact incomplete-gamma quantiles, reused rather
 # than re-derived) and the header-only mpsk Gray/constellation helpers.
@@ -220,4 +218,19 @@ result_fields = [
 single = true
 record_name = "BerInterval"
 record_doc = "Error-rate point estimate with a Gamma/chi-square confidence interval. Assert on `lo`, never `p_hat`."
+record_module = "doppler.ber"
+
+[[ber_meter.methods]]
+name = "loss"
+arg_type = "void"
+return_type = "dp_ber_loss_t"
+params = [{ name = "esn0_db", type = "double" }]
+result_fields = [
+    {name = "loss_db", type = "double"},
+    {name = "lo", type = "double"},
+    {name = "hi", type = "double"},
+]
+single = true
+record_name = "BerLoss"
+record_doc = "Es/N0 lost against the coherent bound, in dB, with its interval. `loss_db` and `lo` are NaN with no errors counted; `hi` still holds."
 record_module = "doppler.ber"

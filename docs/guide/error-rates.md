@@ -117,6 +117,63 @@ Two things the fixed-`N` habit gets wrong and this does not: the naive `r/N` is
 asymmetric. **Compare the interval's lower limit `lo` against a spec, never
 `p_hat`** — that is the form counting noise cannot flake.
 
+Counts gathered without a meter get the same interval from `ber_confidence`.
+No limit is above one, and with no errors the upper limit still holds:
+
+```pycon
+>>> from doppler.ber import ber_confidence
+>>> r = ber_confidence(errors=0, symbols=10_000)
+>>> r.p_hat, r.lo, round(r.hi, 5)
+(0.0, 0.0, 0.00046)
+
+```
+
+**A fixed number of trials is the other experiment.** A detection rate, or the
+share of runs that locked, has the trials chosen beforehand. Use
+[`detection.det_rate_interval`][doppler.detection.det_rate_interval] there:
+
+```pycon
+>>> from doppler.detection import det_rate_interval
+>>> r = det_rate_interval(successes=97, trials=100)
+>>> r.p_hat, round(r.lo, 3), round(r.hi, 3)
+(0.97, 0.915, 0.99)
+
+```
+
+## Say it in dB
+
+An error rate twice the theory's says little: near the curve's steep end it is
+a fraction of a dB. `ber_loss_db` gives the Es/N0 a receiver loses against the
+coherent bound, and `BerMeter.loss` gives the same with its interval:
+
+```pycon
+>>> from doppler.ber import ber_loss_db
+>>> round(ber_loss_db(m=2, esn0_db=7.0, ser=2e-3), 2)
+0.83
+>>> ber_loss_db(m=2, esn0_db=7.0, ser=0.0)  # no errors: not a loss of 0 dB
+nan
+
+```
+
+## When the link locked, and whether it held
+
+A receiver that publishes lock flags says where counting may start.
+`ber_lock_window` takes them all, one row a flag: `at` is where the last one
+came up to stay, and `changes` counts any flag moving after that. A link with
+`changes` above 0 did not hold, however good its error rate looks.
+
+```pycon
+>>> import numpy as np
+>>> from doppler.ber import ber_lock_window
+>>> flags = np.zeros((2, 5000), np.uint8)
+>>> flags[0, 400:] = 1  # timing
+>>> flags[1, 900:] = 1  # carrier
+>>> w = ber_lock_window(flags, n_flags=2)
+>>> w.at, w.changes
+(900, 0)
+
+```
+
 ## The EVM floor is M-dependent
 
 `ber_evm_scatter_floor_db` gives what a

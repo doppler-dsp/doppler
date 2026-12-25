@@ -58,6 +58,66 @@ class BerInterval(tuple[float, float, float, float, float, int, int]):
         """`N` (or bits, for a BER)."""
 
 @final
+class BerLoss(tuple[float, float, float]):
+    """Es/N0 lost against the coherent bound, in dB, with its interval.
+    `loss_db` and `lo` are NaN with no errors counted; `hi` still holds.
+
+    Attributes
+    ----------
+    loss_db : float
+        At the point estimate; NAN with no errors.
+    lo : float
+        At the rate's lower limit; NAN with no errors.
+    hi : float
+        At the rate's upper limit: the most lost.
+    """
+
+    @property
+    def loss_db(self) -> float:
+        """At the point estimate; NAN with no errors."""
+
+    @property
+    def lo(self) -> float:
+        """At the rate's lower limit; NAN with no errors."""
+
+    @property
+    def hi(self) -> float:
+        """At the rate's upper limit: the most lost."""
+
+@final
+class BerLockWindow(tuple[int, int, int, int]):
+    """When every lock flag came up and stayed up, and how often one changed
+    after that. `at` is -1 when the link did not lock.
+
+    Attributes
+    ----------
+    at : int
+        Index every flag is sustained from, or -1.
+    which : int
+        The flag that decided at.
+    changes : int
+        Changes of any flag after at.
+    first_change : int
+        Index of the first of them, or -1.
+    """
+
+    @property
+    def at(self) -> int:
+        """Index every flag is sustained from, or -1."""
+
+    @property
+    def which(self) -> int:
+        """The flag that decided at."""
+
+    @property
+    def changes(self) -> int:
+        """Changes of any flag after at."""
+
+    @property
+    def first_change(self) -> int:
+        """Index of the first of them, or -1."""
+
+@final
 class BerMeter:
     """Create a meter for constellation m stopping at target_errors.
 
@@ -406,6 +466,45 @@ class BerMeter:
         >>> ci = met.interval(errors=8, symbols=20000)   # external counts
         >>> round(ci.p_hat, 6), round(ci.lo, 6), round(ci.hi, 6)
         (0.00035, 0.000129, 0.000857)
+
+        """
+
+    def loss(self, esn0_db: float) -> BerLoss:
+        """Implementation loss against the coherent bound, with its interval.
+
+        dp_ber_loss_db() of ser(): the rate and both of its limits, each read
+        through the theory curve. The interval is at the meter's own
+        confidence. With no errors counted there is no loss to state, but `hi`
+        still holds: the most the receiver can be losing.
+
+        Parameters
+        ----------
+        esn0_db : float
+            Matched-filter Es/N0 of the measurement, dB.
+
+        Returns
+        -------
+        BerLoss
+            The loss in dB. A field is NAN where its rate is off the curve, as
+            dp_ber_esn0_db_for_ser() is.
+
+        Examples
+        --------
+        >>> import math
+        >>> import numpy as np
+        >>> from doppler.ber import BerMeter
+        >>> rng = np.random.default_rng(0)
+        >>> truth = rng.integers(0, 4, size=600).astype(np.uint8)
+        >>> rx = np.exp(1j * (np.pi / 2 * truth + np.pi / 4))
+        >>> met = BerMeter(m=4)
+        >>> met.set_truth(truth)
+        >>> met.align(rx.astype(np.complex64), n_marker=64)
+        1
+        >>> met.score(rx.astype(np.complex64), hi=rx.size)
+        536
+        >>> loss = met.loss(esn0_db=12.0)       # no errors in 536 symbols
+        >>> math.isnan(loss.loss_db), round(loss.hi, 2)
+        (True, 3.61)
 
         """
 
@@ -1253,4 +1352,166 @@ def ber_settle_from(
     -------
     int
         First symbol of the measurement window.
+    """
+
+def ber_qfunc(x: float) -> float:
+    """Gaussian tail `Q(x) = P(N(0,1) > x)`.
+
+    Parameters
+    ----------
+    x : float
+        Threshold in standard deviations; any real value.
+
+    Returns
+    -------
+    float
+        `0.5 * erfc(x / sqrt(2))`, between 0 and 1.
+
+    Examples
+    --------
+    >>> from doppler.ber import ber_qfunc
+    >>> ber_qfunc(0.0), round(ber_qfunc(1.959964), 4)
+    (0.5, 0.025)
+
+    """
+
+def ber_loss_db(m: int, esn0_db: float, ser: float) -> float:
+    """Implementation loss: the dB a receiver gives away against theory.
+
+    `esn0_db - dp_ber_esn0_db_for_ser(m, ser)`: how much less Es/N0 the
+    coherent bound needs for the rate measured. Positive is a loss. A loss
+    in dB is comparable across constellations and operating points; a ratio
+    of rates is not. BerMeter.loss() gives the same with its interval.
+
+    Parameters
+    ----------
+    m : int
+        Constellation order: 2, 4 or 8.
+    esn0_db : float
+        Matched-filter Es/N0 of the measurement, dB.
+    ser : float
+        Measured SYMBOL error rate. For BPSK it is the bit error rate too.
+
+    Returns
+    -------
+    float
+        The loss in dB, or NAN wherever dp_ber_esn0_db_for_ser() is: a rate
+        of 0 is not a loss of 0 dB, it is no measurement of one.
+
+    Examples
+    --------
+    >>> from doppler.ber import ber_loss_db, ber_theory_ser
+    >>> round(ber_loss_db(4, 10.0, ber_theory_ser(4, 10 ** 0.9)), 6)
+    1.0
+    >>> ber_loss_db(4, 10.0, 0.0)
+    nan
+
+    """
+
+def ber_confidence(
+    errors: int,
+    symbols: int,
+    conf: float = 0.99,
+) -> BerInterval:
+    """Confidence interval for a run stopped on an ERROR count.
+
+    Both quantiles come from doppler's own inverse regularized incomplete
+    gamma rather than a second copy of one: `det_threshold_noncoherent(q,
+    r)` returns the `b` with `marcum_q(r, 0, b) = q`, and `marcum_q(r, 0,
+    b) = Q(r, b^2/2)`, so `chi2_q(2r)/2 = 0.5 *
+    det_threshold_noncoherent(1-q, r)^2`. At `r = 1` that reduces to the
+    closed form and the interval is `[-ln(1-a/2)/N, -ln(a/2)/N]` — no
+    normal approximation anywhere, so it stays honest at the small error
+    counts where a Wald interval is worst. Verified bit-identical to
+    SciPy's `chi2.ppf` at r = 1, 2, 20, 200 and 1000.
+
+    With `r = 0` there is no point estimate, but the one-sided upper limit
+    `-ln(alpha)/N` still holds and is returned — the honest way to report
+    "no errors in N symbols".
+
+    The Gamma law is exact as errors become rare. Where they are not, as in
+    a handful of frames, the interval is wider than it need be, and its
+    upper limit is held at 1, which no rate exceeds (doppler#4120). For a
+    rate over a FIXED number of trials use dp_det_rate_interval() instead.
+
+    Parameters
+    ----------
+    errors : int
+        Errors counted, r.
+    symbols : int
+        Trials counted, N (symbols, or bits for a BER).
+    conf : float, default 0.99
+        Two-sided confidence level in (0, 1); anything else selects
+        #DP_BER_CONF (0.99).
+
+    Returns
+    -------
+    BerInterval
+        The interval. `p_hat` is `(r-1)/(N-1)` for r >= 2 and the naive
+        `r/N` at r = 1; at r = 0 it is 0 with `lo` 0 and `hi` the one-sided
+        limit; with N = 0 it is NAN, `lo` 0, `hi` 1 and `rel` infinite.
+        `rel` is `1/sqrt(r)` (infinite at r = 0). No limit is above 1.
+
+    Examples
+    --------
+    >>> from doppler.ber import ber_confidence
+    >>> r = ber_confidence(200, 100_000)
+    >>> round(r.p_hat, 5), round(r.lo, 5), round(r.hi, 5)
+    (0.00199, 0.00165, 0.00238)
+    >>> ber_confidence(1, 3).hi
+    1.0
+
+    """
+
+def ber_lock_window(
+    flags: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
+    n_flags: int = 1,
+    limit: int = 0,
+    sustain: int = 200,
+    min_frac: float = 0.9,
+) -> BerLockWindow:
+    """When a link locked, and whether it stayed locked, in one call.
+
+    dp_ber_lock_all() over a table of flags, then dp_ber_lock_transitions()
+    of each flag from the window's start. Score from at; changes above 0
+    means the lock did not hold through the record.
+
+    Parameters
+    ----------
+    flags : npt.NDArray[np.uint8] | bytes | bytearray | memoryview
+        The flags one after another, flags_len / n_flags entries each,
+        nonzero = up. In Python, a 2-D array with one row a flag.
+    n_flags : int, default 1
+        How many flags; 0 selects 1.
+    limit : int, default 0
+        The last index the window may open at; 0 selects the whole record.
+    sustain : int, default 200
+        Indices up in a row that open a sustained run; 0 selects 200, as
+        dp_ber_lock_symbol().
+    min_frac : float, default 0.9
+        Fraction of the rest that must stay up; <= 0 selects 0.9, as
+        dp_ber_lock_symbol().
+
+    Returns
+    -------
+    BerLockWindow
+        The window. When the link did not lock, at is -1, which is the
+        first flag that never sustained or was late, and there are no
+        changes to count. A length that is not a whole number of flags is
+        refused the same way.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from doppler.ber import ber_lock_window
+    >>> flags = np.zeros((2, 1000), np.uint8)
+    >>> flags[0, 100:] = 1                  # timing, up from 100
+    >>> flags[1, 300:] = 1                  # carrier, up from 300
+    >>> flags[1, 600:610] = 0               # and lost for ten symbols
+    >>> w = ber_lock_window(flags, n_flags=2)
+    >>> w.at, w.which, w.changes, w.first_change
+    (300, 1, 2, 600)
+    >>> ber_lock_window(flags, n_flags=2, limit=250).at
+    -1
+
     """

@@ -414,6 +414,251 @@ _bind_ber_settle_from (PyObject *self, PyObject *args, PyObject *kwds)
       budget, timing_lock, carrier_lock));
 }
 
+static PyObject *
+_bind_ber_qfunc (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char *_kwlist[] = { "x", NULL };
+  double       x         = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "d", _kwlist, &x))
+    return NULL;
+  return PyFloat_FromDouble (dp_ber_qfunc (x));
+}
+
+static PyObject *
+_bind_ber_loss_db (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char *_kwlist[] = { "m", "esn0_db", "ser", NULL };
+  int          m         = 0;
+  double       esn0_db   = 0.0;
+  double       ser       = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "idd", _kwlist, &m, &esn0_db,
+                                    &ser))
+    return NULL;
+  return PyFloat_FromDouble (dp_ber_loss_db (m, esn0_db, ser));
+}
+
+static PyStructSequence_Field _jm_fnrec_ber_confidence_fields[] = {
+  { "p_hat", "Point estimate: unbiased `(r-1)/(N-1)` for r >= 2, `r/N` at r = "
+             "1, 0 at r = 0, NAN when N = 0." },
+  { "lo", "Lower confidence limit." },
+  { "hi", "Upper confidence limit." },
+  { "rel", "Relative standard error `1/sqrt(r)`." },
+  { "conf", "Confidence level used." },
+  { "errors", "`r`." },
+  { "symbols", "`N` (or bits, for a BER)." },
+  { NULL, NULL },
+};
+static PyStructSequence_Desc _jm_fnrec_ber_confidence_desc
+    = { "doppler.ber.BerInterval",
+        "Error-rate point estimate with a Gamma/chi-square confidence "
+        "interval. Assert on `lo`, never `p_hat`.",
+        _jm_fnrec_ber_confidence_fields, 7 };
+static PyTypeObject *_jm_fnrec_ber_confidence_type = NULL;
+static PyObject *
+_bind_ber_confidence (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char       *_kwlist[]   = { "errors", "symbols", "conf", NULL };
+  PyObject          *errors_obj  = NULL;
+  unsigned long long errors_raw  = 0ULL;
+  PyObject          *symbols_obj = NULL;
+  unsigned long long symbols_raw = 0ULL;
+  double             conf        = 0.99;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OO|d", _kwlist, &errors_obj,
+                                    &symbols_obj, &conf))
+    return NULL;
+  if (errors_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (errors_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      errors_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((errors_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || errors_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "errors: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t errors = (size_t)errors_raw;
+  if (symbols_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (symbols_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      symbols_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((symbols_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || symbols_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "symbols: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t symbols = (size_t)symbols_raw;
+  if (!_jm_fnrec_ber_confidence_type)
+    {
+      _jm_fnrec_ber_confidence_type
+          = PyStructSequence_NewType (&_jm_fnrec_ber_confidence_desc);
+      if (!_jm_fnrec_ber_confidence_type)
+        {
+          return NULL;
+        }
+    }
+  dp_ber_interval_t _r = dp_ber_confidence (errors, symbols, conf);
+  PyObject         *_o = PyStructSequence_New (_jm_fnrec_ber_confidence_type);
+  if (!_o)
+    return NULL;
+  PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
+  PyStructSequence_SET_ITEM (_o, 1, PyFloat_FromDouble (_r.lo));
+  PyStructSequence_SET_ITEM (_o, 2, PyFloat_FromDouble (_r.hi));
+  PyStructSequence_SET_ITEM (_o, 3, PyFloat_FromDouble (_r.rel));
+  PyStructSequence_SET_ITEM (_o, 4, PyFloat_FromDouble (_r.conf));
+  PyStructSequence_SET_ITEM (
+      _o, 5, PyLong_FromUnsignedLongLong ((unsigned long long)_r.errors));
+  PyStructSequence_SET_ITEM (
+      _o, 6, PyLong_FromUnsignedLongLong ((unsigned long long)_r.symbols));
+  return _o;
+}
+
+static PyStructSequence_Field _jm_fnrec_ber_lock_window_fields[] = {
+  { "at", "Index every flag is sustained from, or -1." },
+  { "which", "The flag that decided at." },
+  { "changes", "Changes of any flag after at." },
+  { "first_change", "Index of the first of them, or -1." },
+  { NULL, NULL },
+};
+static PyStructSequence_Desc _jm_fnrec_ber_lock_window_desc
+    = { "doppler.ber.BerLockWindow",
+        "When every lock flag came up and stayed up, and how often one "
+        "changed after that. `at` is -1 when the link did not lock.",
+        _jm_fnrec_ber_lock_window_fields, 4 };
+static PyTypeObject *_jm_fnrec_ber_lock_window_type = NULL;
+static PyObject *
+_bind_ber_lock_window (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char *_kwlist[]
+      = { "flags", "n_flags", "limit", "sustain", "min_frac", NULL };
+  PyObject          *flags_obj   = NULL;
+  PyObject          *n_flags_obj = NULL;
+  unsigned long long n_flags_raw = 1;
+  PyObject          *limit_obj   = NULL;
+  unsigned long long limit_raw   = 0;
+  PyObject          *sustain_obj = NULL;
+  unsigned long long sustain_raw = 200;
+  double             min_frac    = 0.9;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|OOOd", _kwlist, &flags_obj,
+                                    &n_flags_obj, &limit_obj, &sustain_obj,
+                                    &min_frac))
+    return NULL;
+  if (n_flags_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (n_flags_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      n_flags_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((n_flags_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || n_flags_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "n_flags: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t n_flags = (size_t)n_flags_raw;
+  if (limit_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (limit_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      limit_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((limit_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || limit_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "limit: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t limit = (size_t)limit_raw;
+  if (sustain_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (sustain_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      sustain_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((sustain_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || sustain_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "sustain: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t         sustain   = (size_t)sustain_raw;
+  PyArrayObject *flags_arr = (PyArrayObject *)jm_array_arg (
+      flags_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "flags");
+  if (!flags_arr)
+    {
+      return NULL;
+    }
+  const uint8_t *flags     = (const uint8_t *)PyArray_DATA (flags_arr);
+  size_t         flags_len = (size_t)PyArray_SIZE (flags_arr);
+  if (!_jm_fnrec_ber_lock_window_type)
+    {
+      _jm_fnrec_ber_lock_window_type
+          = PyStructSequence_NewType (&_jm_fnrec_ber_lock_window_desc);
+      if (!_jm_fnrec_ber_lock_window_type)
+        {
+          Py_DECREF (flags_arr);
+          return NULL;
+        }
+    }
+  dp_ber_lock_window_t _r = dp_ber_lock_window (flags, flags_len, n_flags,
+                                                limit, sustain, min_frac);
+  Py_DECREF (flags_arr);
+  PyObject *_o = PyStructSequence_New (_jm_fnrec_ber_lock_window_type);
+  if (!_o)
+    return NULL;
+  PyStructSequence_SET_ITEM (_o, 0, PyLong_FromLongLong ((long long)_r.at));
+  PyStructSequence_SET_ITEM (
+      _o, 1, PyLong_FromUnsignedLongLong ((unsigned long long)_r.which));
+  PyStructSequence_SET_ITEM (
+      _o, 2, PyLong_FromUnsignedLongLong ((unsigned long long)_r.changes));
+  PyStructSequence_SET_ITEM (_o, 3,
+                             PyLong_FromLongLong ((long long)_r.first_change));
+  return _o;
+}
+
 /* ======================================================== */
 /* Module                                                    */
 /* ======================================================== */
@@ -765,6 +1010,150 @@ static PyMethodDef ber_module_methods[] = {
     "-------\n"
     "int\n"
     "    First symbol of the measurement window.\n" },
+  { "ber_qfunc", (PyCFunction)(void *)_bind_ber_qfunc,
+    METH_VARARGS | METH_KEYWORDS,
+    "Gaussian tail `Q(x) = P(N(0,1) > x)`.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "x : float\n"
+    "    Threshold in standard deviations; any real value.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "float\n"
+    "    `0.5 * erfc(x / sqrt(2))`, between 0 and 1.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.ber import ber_qfunc\n"
+    ">>> ber_qfunc(0.0), round(ber_qfunc(1.959964), 4)\n"
+    "(0.5, 0.025)\n" },
+  { "ber_loss_db", (PyCFunction)(void *)_bind_ber_loss_db,
+    METH_VARARGS | METH_KEYWORDS,
+    "Implementation loss: the dB a receiver gives away against theory.\n"
+    "\n"
+    "`esn0_db - dp_ber_esn0_db_for_ser(m, ser)`: how much less Es/N0 the\n"
+    "coherent bound needs for the rate measured. Positive is a loss. A loss\n"
+    "in dB is comparable across constellations and operating points; a ratio\n"
+    "of rates is not. BerMeter.loss() gives the same with its interval.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "m : int\n"
+    "    Constellation order: 2, 4 or 8.\n"
+    "esn0_db : float\n"
+    "    Matched-filter Es/N0 of the measurement, dB.\n"
+    "ser : float\n"
+    "    Measured SYMBOL error rate. For BPSK it is the bit error rate too.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "float\n"
+    "    The loss in dB, or NAN wherever dp_ber_esn0_db_for_ser() is: a rate\n"
+    "    of 0 is not a loss of 0 dB, it is no measurement of one.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.ber import ber_loss_db, ber_theory_ser\n"
+    ">>> round(ber_loss_db(4, 10.0, ber_theory_ser(4, 10 ** 0.9)), 6)\n"
+    "1.0\n"
+    ">>> ber_loss_db(4, 10.0, 0.0)\n"
+    "nan\n" },
+  { "ber_confidence", (PyCFunction)(void *)_bind_ber_confidence,
+    METH_VARARGS | METH_KEYWORDS,
+    "Confidence interval for a run stopped on an ERROR count.\n"
+    "\n"
+    "Both quantiles come from doppler's own inverse regularized incomplete\n"
+    "gamma rather than a second copy of one: `det_threshold_noncoherent(q,\n"
+    "r)` returns the `b` with `marcum_q(r, 0, b) = q`, and `marcum_q(r, 0,\n"
+    "b) = Q(r, b^2/2)`, so `chi2_q(2r)/2 = 0.5 *\n"
+    "det_threshold_noncoherent(1-q, r)^2`. At `r = 1` that reduces to the\n"
+    "closed form and the interval is `[-ln(1-a/2)/N, -ln(a/2)/N]` — no\n"
+    "normal approximation anywhere, so it stays honest at the small error\n"
+    "counts where a Wald interval is worst. Verified bit-identical to\n"
+    "SciPy's `chi2.ppf` at r = 1, 2, 20, 200 and 1000.\n"
+    "\n"
+    "With `r = 0` there is no point estimate, but the one-sided upper limit\n"
+    "`-ln(alpha)/N` still holds and is returned — the honest way to report\n"
+    "\"no errors in N symbols\".\n"
+    "\n"
+    "The Gamma law is exact as errors become rare. Where they are not, as in\n"
+    "a handful of frames, the interval is wider than it need be, and its\n"
+    "upper limit is held at 1, which no rate exceeds (doppler#4120). For a\n"
+    "rate over a FIXED number of trials use dp_det_rate_interval() instead.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "errors : int\n"
+    "    Errors counted, r.\n"
+    "symbols : int\n"
+    "    Trials counted, N (symbols, or bits for a BER).\n"
+    "conf : float, default 0.99\n"
+    "    Two-sided confidence level in (0, 1); anything else selects\n"
+    "    #DP_BER_CONF (0.99).\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "BerInterval\n"
+    "    The interval. `p_hat` is `(r-1)/(N-1)` for r >= 2 and the naive\n"
+    "    `r/N` at r = 1; at r = 0 it is 0 with `lo` 0 and `hi` the one-sided\n"
+    "    limit; with N = 0 it is NAN, `lo` 0, `hi` 1 and `rel` infinite.\n"
+    "    `rel` is `1/sqrt(r)` (infinite at r = 0). No limit is above 1.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.ber import ber_confidence\n"
+    ">>> r = ber_confidence(200, 100_000)\n"
+    ">>> round(r.p_hat, 5), round(r.lo, 5), round(r.hi, 5)\n"
+    "(0.00199, 0.00165, 0.00238)\n"
+    ">>> ber_confidence(1, 3).hi\n"
+    "1.0\n" },
+  { "ber_lock_window", (PyCFunction)(void *)_bind_ber_lock_window,
+    METH_VARARGS | METH_KEYWORDS,
+    "When a link locked, and whether it stayed locked, in one call.\n"
+    "\n"
+    "dp_ber_lock_all() over a table of flags, then dp_ber_lock_transitions()\n"
+    "of each flag from the window's start. Score from at; changes above 0\n"
+    "means the lock did not hold through the record.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "flags : npt.NDArray[np.uint8] | bytes | bytearray | memoryview\n"
+    "    The flags one after another, flags_len / n_flags entries each,\n"
+    "    nonzero = up. In Python, a 2-D array with one row a flag.\n"
+    "n_flags : int, default 1\n"
+    "    How many flags; 0 selects 1.\n"
+    "limit : int, default 0\n"
+    "    The last index the window may open at; 0 selects the whole record.\n"
+    "sustain : int, default 200\n"
+    "    Indices up in a row that open a sustained run; 0 selects 200, as\n"
+    "    dp_ber_lock_symbol().\n"
+    "min_frac : float, default 0.9\n"
+    "    Fraction of the rest that must stay up; <= 0 selects 0.9, as\n"
+    "    dp_ber_lock_symbol().\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "BerLockWindow\n"
+    "    The window. When the link did not lock, at is -1, which is the\n"
+    "    first flag that never sustained or was late, and there are no\n"
+    "    changes to count. A length that is not a whole number of flags is\n"
+    "    refused the same way.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ber import ber_lock_window\n"
+    ">>> flags = np.zeros((2, 1000), np.uint8)\n"
+    ">>> flags[0, 100:] = 1                  # timing, up from 100\n"
+    ">>> flags[1, 300:] = 1                  # carrier, up from 300\n"
+    ">>> flags[1, 600:610] = 0               # and lost for ten symbols\n"
+    ">>> w = ber_lock_window(flags, n_flags=2)\n"
+    ">>> w.at, w.which, w.changes, w.first_change\n"
+    "(300, 1, 2, 600)\n"
+    ">>> ber_lock_window(flags, n_flags=2, limit=250).at\n"
+    "-1\n" },
   { NULL, NULL, 0, NULL }
 };
 
@@ -803,12 +1192,28 @@ PyInit_ber (void)
       = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
   BerMeterObj_interval_type
       = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
+  if (!BerMeterObj_loss_type)
+    {
+      BerMeterObj_loss_type
+          = PyStructSequence_NewType (&BerMeterObj_loss_desc);
+      if (!BerMeterObj_loss_type)
+        return NULL;
+    }
   if (PyType_Ready (&FrameMeterObjType) < 0)
     return NULL;
   FrameMeterObj_fer_type
       = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
   FrameMeterObj_sync_miss_type
       = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
+  _jm_fnrec_ber_confidence_type
+      = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
+  if (!_jm_fnrec_ber_lock_window_type)
+    {
+      _jm_fnrec_ber_lock_window_type
+          = PyStructSequence_NewType (&_jm_fnrec_ber_lock_window_desc);
+      if (!_jm_fnrec_ber_lock_window_type)
+        return NULL;
+    }
   PyObject *m = PyModule_Create (&ber_moduledef);
   if (!m)
     return NULL;
@@ -826,10 +1231,24 @@ PyInit_ber (void)
       Py_DECREF (m);
       return NULL;
     }
+  if (PyModule_AddObject (m, "BerLoss", (PyObject *)BerMeterObj_loss_type) < 0)
+    {
+      Py_DECREF (BerMeterObj_loss_type);
+      Py_DECREF (m);
+      return NULL;
+    }
   Py_INCREF (&FrameMeterObjType);
   if (PyModule_AddObject (m, "FrameMeter", (PyObject *)&FrameMeterObjType) < 0)
     {
       Py_DECREF (&FrameMeterObjType);
+      Py_DECREF (m);
+      return NULL;
+    }
+  if (PyModule_AddObject (m, "BerLockWindow",
+                          (PyObject *)_jm_fnrec_ber_lock_window_type)
+      < 0)
+    {
+      Py_DECREF (_jm_fnrec_ber_lock_window_type);
       Py_DECREF (m);
       return NULL;
     }

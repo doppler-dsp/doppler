@@ -98,6 +98,9 @@ extern "C"
 
   dp_ber_interval_t dp_ber_meter_ber (const dp_ber_meter_state_t *state);
 
+  dp_ber_loss_t dp_ber_meter_loss (const dp_ber_meter_state_t *state,
+                                   double esn0_db);
+
   size_t dp_ber_meter_get_errors (const dp_ber_meter_state_t *state);
   size_t dp_ber_meter_get_symbols (const dp_ber_meter_state_t *state);
   size_t dp_ber_meter_get_bit_errors (const dp_ber_meter_state_t *state);

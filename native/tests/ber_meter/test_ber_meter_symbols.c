@@ -33,6 +33,7 @@ const jm_any_fn jm_bound_symbols_ber_meter[] = {
     (jm_any_fn)dp_ber_meter_interval,
     (jm_any_fn)dp_ber_meter_ser,
     (jm_any_fn)dp_ber_meter_ber,
+    (jm_any_fn)dp_ber_meter_loss,
     (jm_any_fn)dp_ber_meter_get_errors,
     (jm_any_fn)dp_ber_meter_get_symbols,
     (jm_any_fn)dp_ber_meter_get_bit_errors,

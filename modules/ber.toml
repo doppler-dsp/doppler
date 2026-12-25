@@ -148,3 +148,62 @@ default = "-1"
 name = "carrier_lock"
 type = "int64_t"
 default = "-1"
+
+[[module.ber.functions]]
+name = "ber_qfunc"
+return_type = "double"
+params = [{ name = "x", type = "double" }]
+
+[[module.ber.functions]]
+name = "ber_loss_db"
+return_type = "double"
+params = [
+    { name = "m", type = "int" },
+    { name = "esn0_db", type = "double" },
+    { name = "ser", type = "double" },
+]
+
+[[module.ber.functions]]
+name = "ber_confidence"
+return_type = "dp_ber_interval_t"
+single = true
+record_name = "BerInterval"
+record_module = "doppler.ber"
+record_doc = "Error-rate point estimate with a Gamma/chi-square confidence interval. Assert on `lo`, never `p_hat`."
+result_fields = [
+    { name = "p_hat", type = "double" },
+    { name = "lo", type = "double" },
+    { name = "hi", type = "double" },
+    { name = "rel", type = "double" },
+    { name = "conf", type = "double" },
+    { name = "errors", type = "size_t" },
+    { name = "symbols", type = "size_t" },
+]
+params = [
+    { name = "errors", type = "size_t" },
+    { name = "symbols", type = "size_t" },
+    { name = "conf", type = "double", default = "0.99" },
+]
+
+# Both lock questions in one call. dp_ber_lock_all() takes an array of
+# pointers and dp_ber_lock_transitions() a mask, so those two stay C only.
+[[module.ber.functions]]
+name = "ber_lock_window"
+return_type = "dp_ber_lock_window_t"
+single = true
+record_name = "BerLockWindow"
+record_module = "doppler.ber"
+record_doc = "When every lock flag came up and stayed up, and how often one changed after that. `at` is -1 when the link did not lock."
+result_fields = [
+    { name = "at", type = "int64_t" },
+    { name = "which", type = "size_t" },
+    { name = "changes", type = "size_t" },
+    { name = "first_change", type = "int64_t" },
+]
+params = [
+    { name = "flags", type = "uint8_t[]" },
+    { name = "n_flags", type = "size_t", default = "1" },
+    { name = "limit", type = "size_t", default = "0" },
+    { name = "sustain", type = "size_t", default = "200" },
+    { name = "min_frac", type = "double", default = "0.9" },
+]

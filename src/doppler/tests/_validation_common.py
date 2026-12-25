@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import csv
 import difflib
-import math
 import re
 import subprocess
 import sys
@@ -42,6 +41,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from doppler.detection import det_rate_interval
 from doppler.tests._finding_keys import (
     KEY,
     KEY_MAX,
@@ -352,13 +352,11 @@ def parse_blocks(
     return blocks
 
 
-def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
-    """The Wilson score interval for `k` successes in `n` trials.
+def wilson(k: int, n: int, conf: float = 0.95) -> tuple[float, float]:
+    """The interval on `k` successes in a fixed `n` trials.
 
-    The interval every rate a report prints carries, the same one the C
-    harnesses print (`dp_wilson()`, `native/tests/dp_stats_test.h`), so a
-    rate a validator aggregates from a harness's per-draw rows reads the
-    same as the harness's own summary line.
+    The library's :func:`doppler.detection.det_rate_interval`, which the C
+    harnesses print too, as the two limits a report's table wants.
 
     Parameters
     ----------
@@ -366,8 +364,8 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
         Successes.
     n : int
         Trials; 0 gives the whole of [0, 1].
-    z : float, optional
-        The normal quantile, 1.96 for 95%.
+    conf : float, optional
+        Two-sided confidence.
 
     Returns
     -------
@@ -381,13 +379,8 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     >>> wilson(0, 0)
     (0.0, 1.0)
     """
-    if n == 0:
-        return 0.0, 1.0
-    p = k / n
-    d = 1 + z * z / n
-    c = (p + z * z / (2 * n)) / d
-    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return max(0.0, c - h), min(1.0, c + h)
+    r = det_rate_interval(k, n, conf)
+    return r.lo, r.hi
 
 
 def p2db_pin_db() -> float:

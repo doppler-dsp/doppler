@@ -1481,7 +1481,7 @@ add_test(NAME test_dp_tx COMMAND test_dp_tx)
 # the real receiver's every-M loop until 2026-07-27 -- which a fully scattered 8PSK
 # stream passes.
 add_executable(test_dp_sym native/tests/test_dp_sym.c)
-target_link_libraries(test_dp_sym PRIVATE ber_core snr_core mpsk_core ${DP_MATH_LIBRARY})
+target_link_libraries(test_dp_sym PRIVATE ber_core detection_core snr_core mpsk_core ${DP_MATH_LIBRARY})
 target_include_directories(test_dp_sym
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
                                    ${CMAKE_SOURCE_DIR}/native/tests)

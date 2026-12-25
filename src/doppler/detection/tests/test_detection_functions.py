@@ -314,3 +314,15 @@ class TestDetectionFunctions(unittest.TestCase):
             self.assertIsInstance(result[0], int)
             self.assertNotIsInstance(result[0], bool)
             self.assertIsInstance(result[1], float)
+
+    def test_det_rate_interval_contract(self):
+        try:
+            result = module.det_rate_interval(
+                successes=1.0,
+                trials=1.0,
+                conf=1.0,
+            )
+        except (ValueError, RuntimeError, OverflowError) as e:
+            self.skipTest(f"the kernel refused the synthetic arguments: {e}")
+        else:
+            self.assertIsInstance(result, module.DetRate)

@@ -14,7 +14,6 @@ target_include_directories(
                           ${CMAKE_SOURCE_DIR}/native/inc/doppler/frame_meter)
 target_link_libraries(frame_meter_core PUBLIC
     ber_core
-    ber_meter_core
     detection_core)
 
 # The C unit test; `ctest` runs it.
@@ -23,7 +22,6 @@ add_executable(test_frame_meter_core
                ${CMAKE_SOURCE_DIR}/native/tests/frame_meter/test_frame_meter_symbols.c)
 target_link_libraries(test_frame_meter_core
                       PRIVATE frame_meter_core ber_core
-    ber_meter_core
     detection_core
     ${JM_MATH_LIBRARY})
 target_include_directories(test_frame_meter_core
@@ -37,7 +35,6 @@ add_executable(
   ${CMAKE_SOURCE_DIR}/native/benchmarks/frame_meter/bench_frame_meter_core.c)
 target_link_libraries(bench_frame_meter_core
                       PRIVATE frame_meter_core ber_core
-    ber_meter_core
     detection_core
     ${JM_MATH_LIBRARY})
 target_include_directories(

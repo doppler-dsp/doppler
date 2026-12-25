@@ -130,6 +130,51 @@ class DetOnmid(tuple[int, float, int, int]):
         """consecutive blocks under threshold to drop"""
 
 @final
+class DetRate(tuple[float, float, float, float, float, float]):
+    """A rate from a fixed number of trials, with its two-sided interval. With
+    no trials `p_hat` is NaN and the limits are 0 and 1.
+
+    Attributes
+    ----------
+    p_hat : float
+        successes / trials; NAN with no trials
+    lo : float
+        lower limit, never below 0
+    hi : float
+        upper limit, never above 1
+    conf : float
+        two-sided confidence used
+    successes : float
+        as given
+    trials : float
+        as given
+    """
+
+    @property
+    def p_hat(self) -> float:
+        """successes / trials; NAN with no trials"""
+
+    @property
+    def lo(self) -> float:
+        """lower limit, never below 0"""
+
+    @property
+    def hi(self) -> float:
+        """upper limit, never above 1"""
+
+    @property
+    def conf(self) -> float:
+        """two-sided confidence used"""
+
+    @property
+    def successes(self) -> float:
+        """as given"""
+
+    @property
+    def trials(self) -> float:
+        """as given"""
+
+@final
 class LockDet:
     """LockDet component.
 
@@ -2230,5 +2275,49 @@ def det_transition_threshold(
     >>> k, _miss = det_transition_threshold(126, 0.019, 5e-4)
     >>> k
     17
+
+    """
+
+def det_rate_interval(
+    successes: float,
+    trials: float,
+    conf: float = 0.95,
+) -> DetRate:
+    """The interval on a rate measured over a FIXED number of trials.
+
+    For a detection rate, a false-alarm rate or the share of trials that
+    locked: the number of trials was chosen, and the successes were
+    counted. It is the Wilson score interval, which stays between 0 and 1
+    and does not shrink to a point when every trial succeeds or none does.
+
+    An error rate whose run stopped on an ERROR count is the other
+    experiment, with the trials as what was counted: dp_ber_confidence().
+
+    Parameters
+    ----------
+    successes : float
+        Trials that succeeded, 0 to trials. It may be a fraction, for the
+        interval about an expected count.
+    trials : float
+        Trials made.
+    conf : float, default 0.95
+        Two-sided confidence in (0, 1); anything else selects 0.95.
+
+    Returns
+    -------
+    DetRate
+        The rate and its interval. With no trials nothing is known: `p_hat`
+        is NAN and the limits are 0 and 1. A count below 0 or above trials
+        is refused, with NAN in all three.
+
+    Examples
+    --------
+    >>> from doppler.detection import det_rate_interval
+    >>> r = det_rate_interval(95, 100)
+    >>> round(r.p_hat, 2), round(r.lo, 3), round(r.hi, 3)
+    (0.95, 0.888, 0.978)
+    >>> r = det_rate_interval(0, 100)       # none seen is not a rate of zero
+    >>> r.lo, round(r.hi, 3)
+    (0.0, 0.037)
 
     """

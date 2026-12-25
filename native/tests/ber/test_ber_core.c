@@ -231,6 +231,67 @@ main (void)
       }
   }
 
+  /* ── the interval stops at 1 (doppler#4120), and nowhere else moves ─── */
+  {
+    dp_ber_interval_t c = dp_ber_confidence (1, 3, 0.95);
+    DP_REQUIRE_MSG (c.hi == 1.0 && fabs (c.lo - 0.00844) < 1e-5,
+                    "1 error in 3 reaches 1 and no further");
+    c = dp_ber_confidence (3, 3, 0.95);
+    DP_REQUIRE_MSG (c.hi == 1.0 && c.lo < 1.0, "3 errors in 3");
+    c = dp_ber_confidence (0, 1, 0.99);
+    DP_REQUIRE_MSG (c.lo == 0.0 && c.hi == 1.0, "no error in 1");
+    c = dp_ber_confidence (0, 0, 0.99);
+    DP_REQUIRE_MSG (isnan (c.p_hat) && c.lo == 0.0 && c.hi == 1.0,
+                    "no trials say nothing");
+    c = dp_ber_confidence (5, 20, 0.95);
+    DP_REQUIRE_MSG (fabs (c.lo - 0.0812) < 1e-4 && fabs (c.hi - 0.5121) < 1e-4,
+                    "5 errors in 20 is under the cap and keeps its limits");
+  }
+
+  /* ── the loss undoes the theory curve, and a rate of 0 has none ─────── */
+  for (int m = 2; m <= 8; m *= 2)
+    {
+      const double ser = dp_ber_theory_ser (m, pow (10.0, 0.9));
+      DP_REQUIRE_MSG (fabs (dp_ber_loss_db (m, 10.5, ser) - 1.5) < 1e-6,
+                      "the rate theory has at 9 dB, seen at 10.5, lost 1.5");
+      DP_REQUIRE_MSG (dp_ber_loss_db (m, 8.0, ser) < 0.0,
+                      "beating theory reads negative, never 0");
+      DP_REQUIRE_MSG (isnan (dp_ber_loss_db (m, 10.0, 0.0)),
+                      "no errors is not a loss of 0 dB");
+    }
+
+  /* ── when a link locked, and whether it stayed locked ───────────────── */
+  {
+    enum
+    {
+      N = 1000
+    };
+    static uint8_t f[3 * N];
+    for (int i = 0; i < N; i++)
+      {
+        f[i]         = i >= 300;                           /* the latest    */
+        f[N + i]     = i >= 100 && !(i >= 600 && i < 610); /* and it drops */
+        f[2 * N + i] = i >= 200;
+      }
+    dp_ber_lock_window_t w = dp_ber_lock_window (f, 3 * N, 3, 0, 0, 0.0);
+    DP_REQUIRE_MSG (w.at == 300 && w.which == 0, "the latest flag decides");
+    DP_REQUIRE_MSG (w.changes == 2 && w.first_change == 600,
+                    "a flag that did not decide is still watched");
+    w = dp_ber_lock_window (f + 2 * N, N, 0, 0, 0, 0.0);
+    DP_REQUIRE_MSG (w.at == 200 && w.changes == 0 && w.first_change == -1,
+                    "one flag that holds");
+    w = dp_ber_lock_window (f, 3 * N, 3, 300, 0, 0.0);
+    DP_REQUIRE_MSG (w.at == 300, "the limit itself is in time");
+    w = dp_ber_lock_window (f, 3 * N, 3, 299, 0, 0.0);
+    DP_REQUIRE_MSG (w.at == -1 && w.which == 0 && w.changes == 0
+                        && w.first_change == -1,
+                    "late is not locked, and nothing is counted");
+    w = dp_ber_lock_window (f, 3 * N - 1, 3, 0, 0, 0.0);
+    DP_REQUIRE_MSG (w.at == -1, "not a whole number of flags: refused");
+    w = dp_ber_lock_window (NULL, 0, 1, 0, 0, 0.0);
+    DP_REQUIRE_MSG (w.at == -1, "no flags: refused");
+  }
+
   printf ("test_ber_core: OK (EVM == -Es/N0 at 6/11/16/21 dB, rotation & "
           "shift invariance, explicit window, no-lock floor, scatter floor "
           "at m=2/4/8)\n");

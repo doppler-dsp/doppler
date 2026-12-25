@@ -2150,7 +2150,7 @@ def _timing_section(R):
     by = {r["loop"]: r for r in frames}
     # Paired by start, as below, on the slips after the settle time.
     late = {k: int(r["starts_slipped_only"]) for k, r in by.items()}
-    ls = wilson(late["inphase"], sum(late.values()), 2.576)
+    ls = wilson(late["inphase"], sum(late.values()), 0.99)
     R.md(
         "**After the settle time the two loops' slip counts are "
         + (
@@ -2168,7 +2168,7 @@ def _timing_section(R):
     # Paired by start: the starts that slip after lock on one loop alone.
     # With no difference between the loops each would hold half of them.
     only = {k: int(r["starts_locked_only"]) for k, r in by.items()}
-    share = wilson(only["inphase"], sum(only.values()), 2.576)
+    share = wilson(only["inphase"], sum(only.values()), 0.99)
     ours = by["inphase"]
     R.md(
         "**The in-phase loop does slip after its settle time**, "

@@ -105,3 +105,41 @@ class TestBerFunctions(unittest.TestCase):
         else:
             self.assertIsInstance(result, int)
             self.assertNotIsInstance(result, bool)
+
+    def test_ber_qfunc_contract(self):
+        try:
+            result = module.ber_qfunc(x=1.0)
+        except (ValueError, RuntimeError, OverflowError) as e:
+            self.skipTest(f"the kernel refused the synthetic arguments: {e}")
+        else:
+            self.assertIsInstance(result, float)
+
+    def test_ber_loss_db_contract(self):
+        try:
+            result = module.ber_loss_db(m=1, esn0_db=1.0, ser=1.0)
+        except (ValueError, RuntimeError, OverflowError) as e:
+            self.skipTest(f"the kernel refused the synthetic arguments: {e}")
+        else:
+            self.assertIsInstance(result, float)
+
+    def test_ber_confidence_contract(self):
+        try:
+            result = module.ber_confidence(errors=1, symbols=1, conf=1.0)
+        except (ValueError, RuntimeError, OverflowError) as e:
+            self.skipTest(f"the kernel refused the synthetic arguments: {e}")
+        else:
+            self.assertIsInstance(result, module.BerInterval)
+
+    def test_ber_lock_window_contract(self):
+        try:
+            result = module.ber_lock_window(
+                flags=np.zeros(4, dtype=np.uint8),
+                n_flags=1,
+                limit=1,
+                sustain=1,
+                min_frac=1.0,
+            )
+        except (ValueError, RuntimeError, OverflowError) as e:
+            self.skipTest(f"the kernel refused the synthetic arguments: {e}")
+        else:
+            self.assertIsInstance(result, module.BerLockWindow)

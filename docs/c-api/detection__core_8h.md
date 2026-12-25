@@ -33,6 +33,7 @@ _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#
 | Type | Name |
 | ---: | :--- |
 | struct | [**dp\_det\_onmid\_t**](structdp__det__onmid__t.md) <br>_Block lock sizing for one operating point (see_ [_**dp\_det\_size\_onmid()**_](detection__core_8h.md#function-dp_det_size_onmid) _)._ |
+| struct | [**dp\_det\_rate\_t**](structdp__det__rate__t.md) <br>_A rate from a fixed number of trials, with its interval._  |
 
 
 
@@ -71,6 +72,7 @@ _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#
 |  double | [**dp\_det\_pd\_power**](#function-dp_det_pd_power) (double snr\_power, int dwell, double power\_threshold) <br>_Detection probability for the power detector._  |
 |  double | [**dp\_det\_pfa\_cell**](#function-dp_det_pfa_cell) (double pfa, double n\_cells) <br>_The per-cell false-alarm probability that gives a search of n\_cells independent cells the false-alarm probability pfa (Sidak)._  |
 |  double | [**dp\_det\_q\_inv**](#function-dp_det_q_inv) (double p) <br>_Upper-tail quantile of the standard normal: the eta with Q(eta) = p._  |
+|  [**dp\_det\_rate\_t**](structdp__det__rate__t.md) | [**dp\_det\_rate\_interval**](#function-dp_det_rate_interval) (double successes, double trials, double conf) <br>_The interval on a rate measured over a FIXED number of trials._  |
 |  int | [**dp\_det\_ratio\_block\_len**](#function-dp_det_ratio_block_len) (double gamma, double phase\_var, double pfa, double pd, int max\_n) <br>_The least block whose ratio of sums detects with probability_ `pd` _at its exact threshold for_`pfa` _._ |
 |  double | [**dp\_det\_ratio\_pd**](#function-dp_det_ratio_pd) (int n, double pfa, double gamma, double phase\_var) <br>_The probability that a block's ratio of sums exceeds its threshold under signal, exact for a Gaussian phase jitter._  |
 |  double | [**dp\_det\_ratio\_threshold**](#function-dp_det_ratio_threshold) (double pfa, int n) <br>_The threshold on a block's ratio of sums_ `R = sum(I^2 - Q^2) / sum(I^2 + Q^2)` _at a false-alarm rate, exact on noise._ |
@@ -782,6 +784,60 @@ Quantile in H0 sigmas  positive below the median, exactly 0 at it, negative abov
 -2.3263
 >>> round(det_threshold(pfa=5e-6), 4)   # the OTHER law -- not this one
 4.9409
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_det\_rate\_interval 
+
+_The interval on a rate measured over a FIXED number of trials._ 
+```C++
+dp_det_rate_t dp_det_rate_interval (
+    double successes,
+    double trials,
+    double conf
+) 
+```
+
+
+
+For a detection rate, a false-alarm rate or the share of trials that locked: the number of trials was chosen, and the successes were counted. It is the Wilson score interval, which stays between 0 and 1 and does not shrink to a point when every trial succeeds or none does.
+
+
+An error rate whose run stopped on an ERROR count is the other experiment, with the trials as what was counted: [**dp\_ber\_confidence()**](ber__core_8h.md#function-dp_ber_confidence).
+
+
+
+
+**Parameters:**
+
+
+* `successes` Trials that succeeded, 0 to `trials`. It may be a fraction, for the interval about an expected count. 
+* `trials` Trials made. 
+* `conf` Two-sided confidence in (0, 1); anything else selects 0.95. 
+
+
+
+**Returns:**
+
+The rate and its interval. With no trials nothing is known: `p_hat` is NAN and the limits are 0 and 1. A count below 0 or above `trials` is refused, with NAN in all three.
+
+
+
+```C++
+>>> from doppler.detection import det_rate_interval
+>>> r = det_rate_interval(95, 100)
+>>> round(r.p_hat, 2), round(r.lo, 3), round(r.hi, 3)
+(0.95, 0.888, 0.978)
+>>> r = det_rate_interval(0, 100)       # none seen is not a rate of zero
+>>> r.lo, round(r.hi, 3)
+(0.0, 0.037)
 ```
  
 

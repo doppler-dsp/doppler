@@ -35,6 +35,8 @@ _Error-rate measurement: settled windows, detected alignment, and an exact confi
 | ---: | :--- |
 | struct | [**dp\_ber\_align\_t**](structdp__ber__align__t.md) <br>_Where the recovered stream sits against truth, and how sure._  |
 | struct | [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) <br>_A rate with its exact interval. Assert on_ `lo` _, never on_`p_hat` _._ |
+| struct | [**dp\_ber\_lock\_window\_t**](structdp__ber__lock__window__t.md) <br>_When a link locked, and whether it then stayed locked._  |
+| struct | [**dp\_ber\_loss\_t**](structdp__ber__loss__t.md) <br>_Es/N0 lost against the coherent bound, with its interval._  |
 
 
 
@@ -61,7 +63,7 @@ _Error-rate measurement: settled windows, detected alignment, and an exact confi
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_ber\_confidence**](#function-dp_ber_confidence) (size\_t errors, size\_t symbols, double conf) <br>_Exact confidence interval for a run stopped on an ERROR count._  |
+|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_ber\_confidence**](#function-dp_ber_confidence) (size\_t errors, size\_t symbols, double conf) <br>_Confidence interval for a run stopped on an ERROR count._  |
 |  double | [**dp\_ber\_esn0\_db\_for\_ser**](#function-dp_ber_esn0_db_for_ser) (int m, double ser) <br>_Es/N0 (dB) at which the coherent bound equals_ `ser` _._ |
 |  double | [**dp\_ber\_evm\_db**](#function-dp_ber_evm_db) (const float \_Complex \* rx, size\_t rx\_len, size\_t lo, size\_t hi, int m) <br>_Self-referenced EVM (dB) over an EXPLICIT window_ `[lo, hi)` _._ |
 |  double | [**dp\_ber\_evm\_ideal\_db**](#function-dp_ber_evm_ideal_db) (double esn0\_db) <br>_What_ [_**dp\_ber\_evm\_db()**_](ber__core_8h.md#function-dp_ber_evm_db) _reads on an ideal stream at_`esn0_db` _._ |
@@ -69,6 +71,8 @@ _Error-rate measurement: settled windows, detected alignment, and an exact confi
 |  int64\_t | [**dp\_ber\_lock\_all**](#function-dp_ber_lock_all) (const uint8\_t \*const \* flags, size\_t n\_flags, size\_t n, size\_t sustain, double min\_frac, size\_t limit, size\_t \* which) <br>_The error-rate window's start: every lock flag sustained, inside the lock allocation._  |
 |  int64\_t | [**dp\_ber\_lock\_symbol**](#function-dp_ber_lock_symbol) (const uint8\_t \* flags, size\_t flags\_len, size\_t sustain, double min\_frac) <br>_First symbol from which a verify-counted flag is SUSTAINED._  |
 |  size\_t | [**dp\_ber\_lock\_transitions**](#function-dp_ber_lock_transitions) (const uint8\_t \* flags, const uint8\_t \* count\_at, size\_t flags\_len, size\_t from, int64\_t \* first) <br>_How often a lock flag changes after a point, and where it first does._  |
+|  [**dp\_ber\_lock\_window\_t**](structdp__ber__lock__window__t.md) | [**dp\_ber\_lock\_window**](#function-dp_ber_lock_window) (const uint8\_t \* flags, size\_t flags\_len, size\_t n\_flags, size\_t limit, size\_t sustain, double min\_frac) <br>_When a link locked, and whether it stayed locked, in one call._  |
+|  double | [**dp\_ber\_loss\_db**](#function-dp_ber_loss_db) (int m, double esn0\_db, double ser) <br>_Implementation loss: the dB a receiver gives away against theory._  |
 |  double | [**dp\_ber\_qfunc**](#function-dp_ber_qfunc) (double x) <br>_Gaussian tail_ `Q(x) = P(N(0,1) > x)` _._ |
 |  size\_t | [**dp\_ber\_settle\_from**](#function-dp_ber_settle_from) (size\_t budget, int64\_t timing\_lock, int64\_t carrier\_lock) <br>_Combine an analytic settling budget with measured lock instants._  |
 |  size\_t | [**dp\_ber\_settle\_syms**](#function-dp_ber_settle_syms) (double bn\_timing, double bn\_carrier) <br>_Symbols to discard before a steady-state measurement means anything._  |
@@ -154,7 +158,7 @@ Nothing numeric is invented here. The confidence interval is the exact Gamma/chi
 
 ### function dp\_ber\_confidence 
 
-_Exact confidence interval for a run stopped on an ERROR count._ 
+_Confidence interval for a run stopped on an ERROR count._ 
 ```C++
 dp_ber_interval_t dp_ber_confidence (
     size_t errors,
@@ -168,7 +172,10 @@ dp_ber_interval_t dp_ber_confidence (
 Both quantiles come from doppler's own inverse regularized incomplete gamma rather than a second copy of one: `det_threshold_noncoherent(q, r)` returns the `b` with `marcum_q(r, 0, b) = q`, and `marcum_q(r, 0, b) = Q(r, b^2/2)`, so `chi2_q(2r)/2 = 0.5 * det_threshold_noncoherent(1-q, r)^2`. At `r = 1` that reduces to the closed form and the interval is `[-ln(1-a/2)/N, -ln(a/2)/N]` — no normal approximation anywhere, so it stays honest at the small error counts where a Wald interval is worst. Verified bit-identical to SciPy's `chi2.ppf` at r = 1, 2, 20, 200 and 1000.
 
 
-With `r = 0` there is no point estimate, but the exact one-sided upper limit `-ln(alpha)/N` still holds and is returned — the honest way to report "no errors in N symbols".
+With `r = 0` there is no point estimate, but the one-sided upper limit `-ln(alpha)/N` still holds and is returned — the honest way to report "no errors in N symbols".
+
+
+The Gamma law is exact as errors become rare. Where they are not, as in a handful of frames, the interval is wider than it need be, and its upper limit is held at 1, which no rate exceeds (doppler#4120). For a rate over a FIXED number of trials use [**dp\_det\_rate\_interval()**](detection__core_8h.md#function-dp_det_rate_interval) instead.
 
 
 
@@ -184,7 +191,16 @@ With `r = 0` there is no point estimate, but the exact one-sided upper limit `-l
 
 **Returns:**
 
-The interval. `p_hat` is `(r-1)/(N-1)` for r &gt;= 2 and the naive `r/N` at r = 1; at r = 0 it is 0 with `lo` 0 and `hi` the one-sided limit; with N = 0 it is NAN, `lo` 0 and `hi`/`rel` infinite. `rel` is `1/sqrt(r)` (infinite at r = 0). 
+The interval. `p_hat` is `(r-1)/(N-1)` for r &gt;= 2 and the naive `r/N` at r = 1; at r = 0 it is 0 with `lo` 0 and `hi` the one-sided limit; with N = 0 it is NAN, `lo` 0, `hi` 1 and `rel` infinite. `rel` is `1/sqrt(r)` (infinite at r = 0). No limit is above 1. 
+```C++
+>>> from doppler.ber import ber_confidence
+>>> r = ber_confidence(200, 100_000)
+>>> round(r.p_hat, 5), round(r.lo, 5), round(r.hi, 5)
+(0.00199, 0.00165, 0.00238)
+>>> ber_confidence(1, 3).hi
+1.0
+```
+ 
 
 
 
@@ -555,6 +571,116 @@ int main (void)
 
 
 
+### function dp\_ber\_lock\_window 
+
+_When a link locked, and whether it stayed locked, in one call._ 
+```C++
+dp_ber_lock_window_t dp_ber_lock_window (
+    const uint8_t * flags,
+    size_t flags_len,
+    size_t n_flags,
+    size_t limit,
+    size_t sustain,
+    double min_frac
+) 
+```
+
+
+
+[**dp\_ber\_lock\_all()**](ber__core_8h.md#function-dp_ber_lock_all) over a table of flags, then [**dp\_ber\_lock\_transitions()**](ber__core_8h.md#function-dp_ber_lock_transitions) of each flag from the window's start. Score from `at`; `changes` above 0 means the lock did not hold through the record.
+
+
+
+
+**Parameters:**
+
+
+* `flags` The flags one after another, `flags_len` / `n_flags` entries each, nonzero = up. In Python, a 2-D array with one row a flag. 
+* `flags_len` Entries in all. 
+* `n_flags` How many flags; 0 selects 1. 
+* `limit` The last index the window may open at; 0 selects the whole record. 
+* `sustain` Indices up in a row that open a sustained run; 0 selects 200, as [**dp\_ber\_lock\_symbol()**](ber__core_8h.md#function-dp_ber_lock_symbol). 
+* `min_frac` Fraction of the rest that must stay up; &lt;= 0 selects 0.9, as [**dp\_ber\_lock\_symbol()**](ber__core_8h.md#function-dp_ber_lock_symbol). 
+
+
+
+**Returns:**
+
+The window. When the link did not lock, `at` is -1, `which` is the first flag that never sustained or was late, and there are no changes to count. A length that is not a whole number of flags is refused the same way. 
+```C++
+>>> import numpy as np
+>>> from doppler.ber import ber_lock_window
+>>> flags = np.zeros((2, 1000), np.uint8)
+>>> flags[0, 100:] = 1                  # timing, up from 100
+>>> flags[1, 300:] = 1                  # carrier, up from 300
+>>> flags[1, 600:610] = 0               # and lost for ten symbols
+>>> w = ber_lock_window(flags, n_flags=2)
+>>> w.at, w.which, w.changes, w.first_change
+(300, 1, 2, 600)
+>>> ber_lock_window(flags, n_flags=2, limit=250).at
+-1
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ber\_loss\_db 
+
+_Implementation loss: the dB a receiver gives away against theory._ 
+```C++
+double dp_ber_loss_db (
+    int m,
+    double esn0_db,
+    double ser
+) 
+```
+
+
+
+`esn0_db - dp_ber_esn0_db_for_ser(m, ser)`: how much less Es/N0 the coherent bound needs for the rate measured. Positive is a loss. A loss in dB is comparable across constellations and operating points; a ratio of rates is not. BerMeter.loss() gives the same with its interval.
+
+
+
+
+**Parameters:**
+
+
+* `m` Constellation order: 2, 4 or 8. 
+* `esn0_db` Matched-filter Es/N0 of the measurement, dB. 
+* `ser` Measured SYMBOL error rate. For BPSK it is the bit error rate too. 
+
+
+
+**Returns:**
+
+The loss in dB, or NAN wherever [**dp\_ber\_esn0\_db\_for\_ser()**](ber__core_8h.md#function-dp_ber_esn0_db_for_ser) is: a rate of 0 is not a loss of 0 dB, it is no measurement of one. 
+```C++
+>>> from doppler.ber import ber_loss_db, ber_theory_ser
+>>> round(ber_loss_db(4, 10.0, ber_theory_ser(4, 10 ** 0.9)), 6)
+1.0
+>>> ber_loss_db(4, 10.0, 0.0)
+nan
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_ber\_qfunc 
 
 _Gaussian tail_ `Q(x) = P(N(0,1) > x)` _._
@@ -578,6 +704,12 @@ double dp_ber_qfunc (
 **Returns:**
 
 `0.5 * erfc(x / sqrt(2))`, between 0 and 1. 
+```C++
+>>> from doppler.ber import ber_qfunc
+>>> ber_qfunc(0.0), round(ber_qfunc(1.959964), 4)
+(0.5, 0.025)
+```
+ 
 
 
 

@@ -1,8 +1,8 @@
 /*
  * ber_meter_core.c — the error-rate accumulator: the transmitted reference,
- * the running counters, the marker-based alignment detector and the exact
- * confidence interval. See ber_meter/ber_meter_core.h for the state struct and
- * ber/ber_core.h for the three gates a measurement has to pass.
+ * the running counters and the marker-based alignment detector. See
+ * ber_meter/ber_meter_core.h for the state struct and ber/ber_core.h for the
+ * three gates a measurement has to pass.
  */
 #include "doppler/ber_meter/ber_meter_core.h"
 #include "doppler/ber/ber_core.h"
@@ -15,51 +15,6 @@
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
-
-/* ── the exact interval ─────────────────────────────────────────────────── */
-
-dp_ber_interval_t
-dp_ber_confidence (size_t errors, size_t symbols, double conf)
-{
-  dp_ber_interval_t c;
-  double            alpha, eta;
-  int               r;
-
-  if (!(conf > 0.0) || !(conf < 1.0))
-    conf = DP_BER_CONF;
-  alpha     = 1.0 - conf;
-  c.p_hat   = NAN;
-  c.lo      = 0.0;
-  c.hi      = INFINITY;
-  c.rel     = INFINITY;
-  c.conf    = conf;
-  c.errors  = errors;
-  c.symbols = symbols;
-  if (symbols == 0)
-    return c;
-  if (errors == 0)
-    {
-      /* Exact one-sided: P(0 errors) = (1-p)^N <= alpha <=> p <= -ln(a)/N,
-         which is det_threshold(alpha)^2 / 2 over N. */
-      eta     = dp_det_threshold (alpha);
-      c.p_hat = 0.0;
-      c.hi    = 0.5 * eta * eta / (double)symbols;
-      return c;
-    }
-  r     = (errors > (size_t)INT_MAX) ? INT_MAX : (int)errors;
-  eta   = dp_det_threshold_noncoherent (1.0 - 0.5 * alpha, r);
-  c.lo  = 0.5 * eta * eta / (double)symbols;
-  eta   = dp_det_threshold_noncoherent (0.5 * alpha, r);
-  c.hi  = 0.5 * eta * eta / (double)symbols;
-  c.rel = 1.0 / sqrt ((double)errors);
-  /* The unbiased estimator degenerates to exactly 0 at r = 1, which would be
-     actively misleading beside a non-zero interval; fall back to the naive
-     rate there and let rel = 1.0 say how little it is worth. */
-  c.p_hat = (errors >= 2 && symbols >= 2)
-                ? (double)(errors - 1) / (double)(symbols - 1)
-                : (double)errors / (double)symbols;
-  return c;
-}
 
 /* ── the meter ──────────────────────────────────────────────────────────── */
 
@@ -568,4 +523,15 @@ int
 dp_ber_meter_get_align_ok (const dp_ber_meter_state_t *s)
 {
   return s->last.ok;
+}
+
+dp_ber_loss_t
+dp_ber_meter_loss (const dp_ber_meter_state_t *s, double esn0_db)
+{
+  const dp_ber_interval_t r = dp_ber_meter_ser (s);
+  dp_ber_loss_t           o;
+  o.loss_db = dp_ber_loss_db (s->m, esn0_db, r.p_hat);
+  o.lo      = dp_ber_loss_db (s->m, esn0_db, r.lo);
+  o.hi      = dp_ber_loss_db (s->m, esn0_db, r.hi);
+  return o;
 }

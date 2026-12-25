@@ -6,14 +6,15 @@
  * A probability a caller will rely on -- a Pd, a Pfa, a share of trials --
  * is reported with its interval, not as a point
  * (docs/dev/contributing/adding-algorithms.md, phase 7). The Wilson score
- * interval is the one spelling: it stays inside [0, 1] and keeps its
+ * interval is the one spelling: it stays between 0 and 1 and keeps its
  * coverage at 0 or n successes, where the normal approximation collapses to
- * a point. It was first written private to native/validation/acq_rate_pd.c;
- * this header is where a second user found it (doppler#2219's rule).
+ * a point. It is the library's, dp_det_rate_interval(); these are its short
+ * spellings.
  */
 #ifndef DP_STATS_TEST_H
 #define DP_STATS_TEST_H
 
+#include "doppler/detection/detection_core.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -32,17 +33,14 @@
 static inline void
 dp_wilson_z (double k, double n, double z, double *lo, double *hi)
 {
-  const double p = k / n, z2 = z * z;
-  const double c = (p + z2 / (2.0 * n)) / (1.0 + z2 / n);
-  const double h
-      = z * sqrt (p * (1.0 - p) / n + z2 / (4.0 * n * n)) / (1.0 + z2 / n);
-  *lo = c - h < 0.0 ? 0.0 : c - h;
-  *hi = c + h > 1.0 ? 1.0 : c + h;
+  const dp_det_rate_t r = dp_det_rate_interval (k, n, erf (z / sqrt (2.0)));
+  *lo                   = r.lo;
+  *hi                   = r.hi;
 }
 
 /**
  * The 95% Wilson score interval for @p k successes in @p n trials
- * (dp_wilson_z() at z 1.959964).
+ * (dp_det_rate_interval() at 0.95).
  *
  * @param k   Successes, 0 … n.
  * @param n   Trials, at least 1.
@@ -52,7 +50,9 @@ dp_wilson_z (double k, double n, double z, double *lo, double *hi)
 static inline void
 dp_wilson (double k, double n, double *lo, double *hi)
 {
-  dp_wilson_z (k, n, 1.959964, lo, hi);
+  const dp_det_rate_t r = dp_det_rate_interval (k, n, 0.95);
+  *lo                   = r.lo;
+  *hi                   = r.hi;
 }
 
 /** The most bins a dp_hist_t holds. */

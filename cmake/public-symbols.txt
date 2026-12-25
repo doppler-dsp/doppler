@@ -288,6 +288,8 @@ dp_ber_evm_scatter_floor_db function
 dp_ber_lock_all function
 dp_ber_lock_symbol function
 dp_ber_lock_transitions function
+dp_ber_lock_window function
+dp_ber_loss_db function
 dp_ber_meter_align function
 dp_ber_meter_ber function
 dp_ber_meter_create function
@@ -313,6 +315,7 @@ dp_ber_meter_get_state function
 dp_ber_meter_get_symbols function
 dp_ber_meter_get_target_errors function
 dp_ber_meter_interval function
+dp_ber_meter_loss function
 dp_ber_meter_reset function
 dp_ber_meter_score function
 dp_ber_meter_ser function
@@ -840,6 +843,7 @@ dp_det_pd_noncoherent function
 dp_det_pd_power function
 dp_det_pfa_cell function
 dp_det_q_inv function
+dp_det_rate_interval function
 dp_det_ratio_block_len function
 dp_det_ratio_pd function
 dp_det_ratio_threshold function

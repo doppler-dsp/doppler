@@ -1655,9 +1655,9 @@ carrier implies; only an unseeded step's acquisition is bounded.
 
 - **The declare time it implies.** A decision sums the count's updates,
     one a code period, and the flag declares after
-    `dp_det_verify_count(10⁻³, 10⁻⁶)` = 2 decisions in a row: at the floor
-    at least 2 × 34 × 318.2 µs = 21.6 ms at 2.2 GHz and 2 × 43 × 250.0 µs =
-    21.5 ms at 2.8 GHz, which the application holds against its 20 s
+    3 decisions in a row ("Its counts", below): at the floor
+    at least 3 × 34 × 318.2 µs = 32.5 ms at 2.2 GHz and 3 × 43 × 250.0 µs =
+    32.3 ms at 2.8 GHz, which the application holds against its 20 s
     lock allocation (§4.12).
 
 - **Its counts.** 3 decisions above the threshold declare and 7 below it

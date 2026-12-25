@@ -538,6 +538,15 @@ dp_gnu_compile_options(validate_rx_frame_fer PRIVATE -O3 -funroll-loops)
 add_test(NAME validate_rx_frame_fer
          COMMAND validate_rx_frame_fer --check)
 
+# dp_rx_test.h's per-frame scorer on records whose faults are known. Here
+# because it links what the harnesses that use it link.
+add_executable(test_dp_rx ${CMAKE_SOURCE_DIR}/native/tests/test_dp_rx.c)
+target_include_directories(test_dp_rx
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(test_dp_rx PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+add_test(NAME test_dp_rx COMMAND test_dp_rx)
+
 add_executable(validate_interleave_burst_gain
                ${CMAKE_CURRENT_SOURCE_DIR}/interleave_burst_gain.c)
 target_include_directories(validate_interleave_burst_gain
@@ -1104,6 +1113,8 @@ endforeach()
 # The flag check is one 2 s trial and a byte comparison, not a sweep: it
 # runs in the default make test, so the loop's sweep label is taken back.
 set_tests_properties(payload_ber_tlm_trace PROPERTIES LABELS "")
+# So is test_dp_rx: a self-test, and a fast one.
+set_tests_properties(test_dp_rx PROPERTIES LABELS "")
 
 # The exceptions, and the reason the label is not simply "validation": a
 # validator that starts threads is one TSan can say something about, so it

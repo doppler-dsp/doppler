@@ -63,7 +63,7 @@ Every member has a self-test, registered in CTest and run by `make test`:
 | `dp_wlan_ref_test.h` | the controls in `test_wlan_core.c`, section 13             |
 | `dp_thread_test.h`   | `test_dp_thread.c`                                         |
 | `dp_tmpdir_test.h`   | none: a constant on POSIX, used by every scratch-file test |
-| `dp_rx_test.h`       | **none yet** — exercised only end to end                   |
+| `dp_rx_test.h`       | `test_dp_rx.c`: the per-frame scorer only                  |
 
 This is not symmetry for its own sake. These headers decide what every other
 test in the directory *means*, so their failure mode is not a red suite but a

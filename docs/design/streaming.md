@@ -424,7 +424,8 @@ ack is refused, so the broker redelivers it.
 One thing the destroy does wait for is an ack in flight on another thread
 ([#2016](https://github.com/doppler-dsp/doppler/issues/2016)). An ack is a
 publish with no answer, so that wait ends as soon as the socket takes the
-bytes, but a socket that is full holds it.
+bytes, but a socket that is full holds it
+([#4122](https://github.com/doppler-dsp/doppler/issues/4122)).
 
 `test_stream_nats_close.c` holds each kind of call open across a destroy.
 

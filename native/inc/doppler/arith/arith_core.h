@@ -34,12 +34,15 @@ static inline int8_t dp_sat8(int16_t x)
  * Each pair of samples is added as int32_t and then clamped to `[-32768,
  * 32767]` before storing, so overflow wraps to the saturation boundary
  * rather than producing garbage bits.
+ * The shorter input sets the length: min(a_len, b_len) elements are
+ * computed, and Python returns an array of that many.
  *
  * @param a      First input array (int16_t).
  * @param a_len  Number of elements in a.
- * @param b      Second input array (int16_t), same length as a.
+ * @param b      Second input array (int16_t).
  * @param b_len  Number of elements in b.
- * @param out    Output array (int16_t), length min(a_len, b_len).
+ * @param out    Output array (int16_t). The caller provides at least
+ *               min(a_len, b_len) elements; only those are written.
  *
  * @code
  * >>> from doppler.arith import add_q15
@@ -58,12 +61,15 @@ void dp_add_q15(const int16_t *a, size_t a_len, const int16_t *b, size_t b_len, 
  * Computes `out[i]` = dp_sat16(`a[i]` - `b[i]`) for i in `[0, min(len(a), len(b)))`.
  * The intermediate difference is computed as int32_t to detect overflow
  * before clamping, preserving the correct sign at the saturation boundary.
+ * The shorter input sets the length: min(a_len, b_len) elements are
+ * computed, and Python returns an array of that many.
  *
  * @param a      Minuend array (int16_t).
  * @param a_len  Number of elements in a.
- * @param b      Subtrahend array (int16_t), same length as a.
+ * @param b      Subtrahend array (int16_t).
  * @param b_len  Number of elements in b.
- * @param out    Output array (int16_t), length min(a_len, b_len).
+ * @param out    Output array (int16_t). The caller provides at least
+ *               min(a_len, b_len) elements; only those are written.
  *
  * @code
  * >>> from doppler.arith import sub_q15
@@ -83,12 +89,15 @@ void dp_sub_q15(const int16_t *a, size_t a_len, const int16_t *b, size_t b_len, 
  * 16384 (= 1 << 14) implements round-half-up before the 15-bit right shift, so
  * 0.5 * 0.5 = 0.25 in Q15 arithmetic (16384 * 16384 -> 8192) rather than
  * truncating toward zero.
+ * The shorter input sets the length: min(a_len, b_len) elements are
+ * computed, and Python returns an array of that many.
  *
  * @param a      First input array (int16_t).
  * @param a_len  Number of elements in a.
- * @param b      Second input array (int16_t), same length as a.
+ * @param b      Second input array (int16_t).
  * @param b_len  Number of elements in b.
- * @param out    Output array (int16_t), length min(a_len, b_len).
+ * @param out    Output array (int16_t). The caller provides at least
+ *               min(a_len, b_len) elements; only those are written.
  *
  * @code
  * >>> from doppler.arith import mul_q15
@@ -174,12 +183,15 @@ void dp_shr_q15(const int16_t *a, size_t a_len, int16_t *out, int n);
  * @brief Elementwise saturating add of two Q8 arrays.
  * Each pair of samples is added as int16_t and then clamped to `[-128, 127]`
  * before storing, preventing overflow wrap on near-boundary values.
+ * The shorter input sets the length: min(a_len, b_len) elements are
+ * computed, and Python returns an array of that many.
  *
  * @param a      First input array (int8_t).
  * @param a_len  Number of elements in a.
- * @param b      Second input array (int8_t), same length as a.
+ * @param b      Second input array (int8_t).
  * @param b_len  Number of elements in b.
- * @param out    Output array (int8_t), length min(a_len, b_len).
+ * @param out    Output array (int8_t). The caller provides at least
+ *               min(a_len, b_len) elements; only those are written.
  *
  * @code
  * >>> from doppler.arith import add_q8
@@ -198,12 +210,15 @@ void dp_add_q8(const int8_t *a, size_t a_len, const int8_t *b, size_t b_len, int
  * Computes `out[i]` = dp_sat8(`a[i]` - `b[i]`) for i in `[0, min(len(a), len(b)))`.
  * The intermediate difference is computed as int16_t so overflow is
  * detected before clamping.
+ * The shorter input sets the length: min(a_len, b_len) elements are
+ * computed, and Python returns an array of that many.
  *
  * @param a      Minuend array (int8_t).
  * @param a_len  Number of elements in a.
- * @param b      Subtrahend array (int8_t), same length as a.
+ * @param b      Subtrahend array (int8_t).
  * @param b_len  Number of elements in b.
- * @param out    Output array (int8_t), length min(a_len, b_len).
+ * @param out    Output array (int8_t). The caller provides at least
+ *               min(a_len, b_len) elements; only those are written.
  *
  * @code
  * >>> from doppler.arith import sub_q8
@@ -223,12 +238,15 @@ void dp_sub_q8(const int8_t *a, size_t a_len, const int8_t *b, size_t b_len, int
  * rounds at the half-LSB position before the 7-bit shift, mirroring the
  * rounding convention of mul_q15 but for 8-bit fixed-point. In Q8 terms,
  * 0.5 * 0.5 = 0.25 (64 * 64 -> 32).
+ * The shorter input sets the length: min(a_len, b_len) elements are
+ * computed, and Python returns an array of that many.
  *
  * @param a      First input array (int8_t).
  * @param a_len  Number of elements in a.
- * @param b      Second input array (int8_t), same length as a.
+ * @param b      Second input array (int8_t).
  * @param b_len  Number of elements in b.
- * @param out    Output array (int8_t), length min(a_len, b_len).
+ * @param out    Output array (int8_t). The caller provides at least
+ *               min(a_len, b_len) elements; only those are written.
  *
  * @code
  * >>> from doppler.arith import mul_q8

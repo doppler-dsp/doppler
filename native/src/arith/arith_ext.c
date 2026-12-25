@@ -218,7 +218,7 @@ _bind_add_q15 (PyObject *self, PyObject *args, PyObject *kwds)
     }
   const int16_t *b         = (const int16_t *)PyArray_DATA (b_arr);
   size_t         b_len     = (size_t)PyArray_SIZE (b_arr);
-  size_t         _dim_need = (size_t)(a_len);
+  size_t         _dim_need = (size_t)(a_len < b_len ? a_len : b_len);
   if (_dim_need > (size_t)NPY_MAX_INTP)
     {
       Py_DECREF (a_arr);
@@ -268,7 +268,7 @@ _bind_sub_q15 (PyObject *self, PyObject *args, PyObject *kwds)
     }
   const int16_t *b         = (const int16_t *)PyArray_DATA (b_arr);
   size_t         b_len     = (size_t)PyArray_SIZE (b_arr);
-  size_t         _dim_need = (size_t)(a_len);
+  size_t         _dim_need = (size_t)(a_len < b_len ? a_len : b_len);
   if (_dim_need > (size_t)NPY_MAX_INTP)
     {
       Py_DECREF (a_arr);
@@ -318,7 +318,7 @@ _bind_mul_q15 (PyObject *self, PyObject *args, PyObject *kwds)
     }
   const int16_t *b         = (const int16_t *)PyArray_DATA (b_arr);
   size_t         b_len     = (size_t)PyArray_SIZE (b_arr);
-  size_t         _dim_need = (size_t)(a_len);
+  size_t         _dim_need = (size_t)(a_len < b_len ? a_len : b_len);
   if (_dim_need > (size_t)NPY_MAX_INTP)
     {
       Py_DECREF (a_arr);
@@ -474,7 +474,7 @@ _bind_add_q8 (PyObject *self, PyObject *args, PyObject *kwds)
     }
   const int8_t *b         = (const int8_t *)PyArray_DATA (b_arr);
   size_t        b_len     = (size_t)PyArray_SIZE (b_arr);
-  size_t        _dim_need = (size_t)(a_len);
+  size_t        _dim_need = (size_t)(a_len < b_len ? a_len : b_len);
   if (_dim_need > (size_t)NPY_MAX_INTP)
     {
       Py_DECREF (a_arr);
@@ -524,7 +524,7 @@ _bind_sub_q8 (PyObject *self, PyObject *args, PyObject *kwds)
     }
   const int8_t *b         = (const int8_t *)PyArray_DATA (b_arr);
   size_t        b_len     = (size_t)PyArray_SIZE (b_arr);
-  size_t        _dim_need = (size_t)(a_len);
+  size_t        _dim_need = (size_t)(a_len < b_len ? a_len : b_len);
   if (_dim_need > (size_t)NPY_MAX_INTP)
     {
       Py_DECREF (a_arr);
@@ -574,7 +574,7 @@ _bind_mul_q8 (PyObject *self, PyObject *args, PyObject *kwds)
     }
   const int8_t *b         = (const int8_t *)PyArray_DATA (b_arr);
   size_t        b_len     = (size_t)PyArray_SIZE (b_arr);
-  size_t        _dim_need = (size_t)(a_len);
+  size_t        _dim_need = (size_t)(a_len < b_len ? a_len : b_len);
   if (_dim_need > (size_t)NPY_MAX_INTP)
     {
       Py_DECREF (a_arr);
@@ -887,14 +887,15 @@ _bind_cmul_cf64 (PyObject *self, PyObject *args, PyObject *kwds)
 static PyMethodDef arith_module_methods[] = {
   { "add_q15", (PyCFunction)(void *)_bind_add_q15,
     METH_VARARGS | METH_KEYWORDS,
-    "Elementwise saturating two's complement add of two Q15 arrays.\n"
+    "Elementwise saturating two's complement add of two Q15 arrays. The "
+    "shorter input sets the length.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "a : npt.NDArray[np.int16]\n"
     "    First input array (int16_t).\n"
     "b : npt.NDArray[np.int16]\n"
-    "    Second input array (int16_t), same length as a.\n"
+    "    Second input array (int16_t).\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -911,14 +912,15 @@ static PyMethodDef arith_module_methods[] = {
     "[150, 32767, -32768]\n" },
   { "sub_q15", (PyCFunction)(void *)_bind_sub_q15,
     METH_VARARGS | METH_KEYWORDS,
-    "Elementwise saturating two's complement subtract of two Q15 arrays.\n"
+    "Elementwise saturating two's complement subtract of two Q15 arrays. The "
+    "shorter input sets the length.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "a : npt.NDArray[np.int16]\n"
     "    Minuend array (int16_t).\n"
     "b : npt.NDArray[np.int16]\n"
-    "    Subtrahend array (int16_t), same length as a.\n"
+    "    Subtrahend array (int16_t).\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -936,14 +938,14 @@ static PyMethodDef arith_module_methods[] = {
   { "mul_q15", (PyCFunction)(void *)_bind_mul_q15,
     METH_VARARGS | METH_KEYWORDS,
     "Elementwise Q15 multiply with round-half-up: out[i] = "
-    "dp_sat16((a[i]*b[i] + 16384) >> 15).\n"
+    "dp_sat16((a[i]*b[i] + 16384) >> 15). The shorter input sets the length.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "a : npt.NDArray[np.int16]\n"
     "    First input array (int16_t).\n"
     "b : npt.NDArray[np.int16]\n"
-    "    Second input array (int16_t), same length as a.\n"
+    "    Second input array (int16_t).\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -1032,14 +1034,15 @@ static PyMethodDef arith_module_methods[] = {
     ">>> shr_q15(a, 2).tolist()\n"
     "[25, 25, 26, -25]\n" },
   { "add_q8", (PyCFunction)(void *)_bind_add_q8, METH_VARARGS | METH_KEYWORDS,
-    "Elementwise saturating two's complement add of two Q8 arrays.\n"
+    "Elementwise saturating two's complement add of two Q8 arrays. The "
+    "shorter input sets the length.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "a : npt.NDArray[np.int8] | bytes | bytearray | memoryview\n"
     "    First input array (int8_t).\n"
     "b : npt.NDArray[np.int8] | bytes | bytearray | memoryview\n"
-    "    Second input array (int8_t), same length as a.\n"
+    "    Second input array (int8_t).\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -1055,14 +1058,15 @@ static PyMethodDef arith_module_methods[] = {
     ">>> add_q8(a, b).tolist()\n"
     "[100, 127, -128]\n" },
   { "sub_q8", (PyCFunction)(void *)_bind_sub_q8, METH_VARARGS | METH_KEYWORDS,
-    "Elementwise saturating two's complement subtract of two Q8 arrays.\n"
+    "Elementwise saturating two's complement subtract of two Q8 arrays. The "
+    "shorter input sets the length.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "a : npt.NDArray[np.int8] | bytes | bytearray | memoryview\n"
     "    Minuend array (int8_t).\n"
     "b : npt.NDArray[np.int8] | bytes | bytearray | memoryview\n"
-    "    Subtrahend array (int8_t), same length as a.\n"
+    "    Subtrahend array (int8_t).\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -1079,14 +1083,14 @@ static PyMethodDef arith_module_methods[] = {
     "[20, 0, -128]\n" },
   { "mul_q8", (PyCFunction)(void *)_bind_mul_q8, METH_VARARGS | METH_KEYWORDS,
     "Elementwise Q8 multiply with round-half-up: out[i] = dp_sat8((a[i]*b[i] "
-    "+ 64) >> 7).\n"
+    "+ 64) >> 7). The shorter input sets the length.\n"
     "\n"
     "Parameters\n"
     "----------\n"
     "a : npt.NDArray[np.int8] | bytes | bytearray | memoryview\n"
     "    First input array (int8_t).\n"
     "b : npt.NDArray[np.int8] | bytes | bytearray | memoryview\n"
-    "    Second input array (int8_t), same length as a.\n"
+    "    Second input array (int8_t).\n"
     "\n"
     "Returns\n"
     "-------\n"

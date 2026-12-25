@@ -594,14 +594,15 @@ def add_q15(
     a: npt.NDArray[np.int16],
     b: npt.NDArray[np.int16],
 ) -> NDArray[np.int16]:
-    """Elementwise saturating two's complement add of two Q15 arrays.
+    """Elementwise saturating two's complement add of two Q15 arrays. The
+    shorter input sets the length.
 
     Parameters
     ----------
     a : npt.NDArray[np.int16]
         First input array (int16_t).
     b : npt.NDArray[np.int16]
-        Second input array (int16_t), same length as a.
+        Second input array (int16_t).
 
     Returns
     -------
@@ -623,14 +624,15 @@ def sub_q15(
     a: npt.NDArray[np.int16],
     b: npt.NDArray[np.int16],
 ) -> NDArray[np.int16]:
-    """Elementwise saturating two's complement subtract of two Q15 arrays.
+    """Elementwise saturating two's complement subtract of two Q15 arrays. The
+    shorter input sets the length.
 
     Parameters
     ----------
     a : npt.NDArray[np.int16]
         Minuend array (int16_t).
     b : npt.NDArray[np.int16]
-        Subtrahend array (int16_t), same length as a.
+        Subtrahend array (int16_t).
 
     Returns
     -------
@@ -653,14 +655,14 @@ def mul_q15(
     b: npt.NDArray[np.int16],
 ) -> NDArray[np.int16]:
     """Elementwise Q15 multiply with round-half-up: out[i] =
-    dp_sat16((a[i]*b[i] + 16384) >> 15).
+    dp_sat16((a[i]*b[i] + 16384) >> 15). The shorter input sets the length.
 
     Parameters
     ----------
     a : npt.NDArray[np.int16]
         First input array (int16_t).
     b : npt.NDArray[np.int16]
-        Second input array (int16_t), same length as a.
+        Second input array (int16_t).
 
     Returns
     -------
@@ -761,14 +763,15 @@ def add_q8(
     a: npt.NDArray[np.int8] | bytes | bytearray | memoryview,
     b: npt.NDArray[np.int8] | bytes | bytearray | memoryview,
 ) -> NDArray[np.int8]:
-    """Elementwise saturating two's complement add of two Q8 arrays.
+    """Elementwise saturating two's complement add of two Q8 arrays. The
+    shorter input sets the length.
 
     Parameters
     ----------
     a : npt.NDArray[np.int8] | bytes | bytearray | memoryview
         First input array (int8_t).
     b : npt.NDArray[np.int8] | bytes | bytearray | memoryview
-        Second input array (int8_t), same length as a.
+        Second input array (int8_t).
 
     Returns
     -------
@@ -790,14 +793,15 @@ def sub_q8(
     a: npt.NDArray[np.int8] | bytes | bytearray | memoryview,
     b: npt.NDArray[np.int8] | bytes | bytearray | memoryview,
 ) -> NDArray[np.int8]:
-    """Elementwise saturating two's complement subtract of two Q8 arrays.
+    """Elementwise saturating two's complement subtract of two Q8 arrays. The
+    shorter input sets the length.
 
     Parameters
     ----------
     a : npt.NDArray[np.int8] | bytes | bytearray | memoryview
         Minuend array (int8_t).
     b : npt.NDArray[np.int8] | bytes | bytearray | memoryview
-        Subtrahend array (int8_t), same length as a.
+        Subtrahend array (int8_t).
 
     Returns
     -------
@@ -820,14 +824,14 @@ def mul_q8(
     b: npt.NDArray[np.int8] | bytes | bytearray | memoryview,
 ) -> NDArray[np.int8]:
     """Elementwise Q8 multiply with round-half-up: out[i] = dp_sat8((a[i]*b[i]
-    + 64) >> 7).
+    + 64) >> 7). The shorter input sets the length.
 
     Parameters
     ----------
     a : npt.NDArray[np.int8] | bytes | bytearray | memoryview
         First input array (int8_t).
     b : npt.NDArray[np.int8] | bytes | bytearray | memoryview
-        Second input array (int8_t), same length as a.
+        Second input array (int8_t).
 
     Returns
     -------

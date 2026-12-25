@@ -786,7 +786,7 @@ size_t dp_RateConverter_bank_shape_value (const dp_RateConverter_state_t *s,
  *
  * @note On an optimum bank (DP_RC_ARM_SYMBOL, DP_RC_ARM_UNIT_NOISE) each arm
  * is normalized by its own `q'R^-1 q`, not by `bank_e0`. The reference is
- * still the pre-terminal level of unit-amplitude symbols, so an
+ * still the pre-terminal level of unit-amplitude symbols, so a
  * DP_RC_ARM_SYMBOL bank returns unit symbols; a DP_RC_ARM_UNIT_NOISE bank
  * returns them at `sqrt(q'R^-1 q)` for the arm, its unit-noise output.
  *

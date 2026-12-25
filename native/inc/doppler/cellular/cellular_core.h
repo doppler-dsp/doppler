@@ -4,7 +4,7 @@
  *        and 3GPP's pseudo-random sequence.
  *
  * A Downlink builds one radio frame (10 ms, 140 OFDM symbols at 15 kHz)
- * of an LTE (TS 36.211) or NR (TS 38.211) downlink carrier onto an
+ * of an LTE (TS 36.211) or NR (TS 38.211) downlink carrier onto a
  * @ref dp_ofdm_state_t. The layout says which subcarriers are occupied,
  * which resource elements carry the reference and primary synchronization
  * signals, and each symbol's cyclic prefix. It maps payload bits to the

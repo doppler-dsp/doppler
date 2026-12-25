@@ -1050,7 +1050,7 @@ int dp_wfm_reader_get_sample_type (
 
 **Returns:**
 
-a [**dp\_wfm\_reader\_stype\_t**](wfm__reader__core_8h.md#enum-dp_wfm_reader_stype_t) index, 0..9 (complex five, then the scalar five). Read from the metadata for BLUE/SigMF (or an adopted sidecar); otherwise the constructor hint echoed back, or 0 (cf32) for an DP\_WFM\_READER\_STYPE\_AUTO hint with no sidecar. Never DP\_WFM\_READER\_STYPE\_AUTO. 
+a [**dp\_wfm\_reader\_stype\_t**](wfm__reader__core_8h.md#enum-dp_wfm_reader_stype_t) index, 0..9 (complex five, then the scalar five). Read from the metadata for BLUE/SigMF (or an adopted sidecar); otherwise the constructor hint echoed back, or 0 (cf32) for a DP\_WFM\_READER\_STYPE\_AUTO hint with no sidecar. Never DP\_WFM\_READER\_STYPE\_AUTO. 
 
 
 

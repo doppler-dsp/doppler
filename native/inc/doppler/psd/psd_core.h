@@ -11,9 +11,9 @@
  * single-frame spectra holds a kernel, not a PSD.
  *
  * A stateful, C-first periodogram averager (Welch's method).  It composes the existing pieces of
- * the library rather than re-implementing them: an ::dp_fft_state_t forward plan, a
+ * the library rather than re-implementing them: a ::dp_fft_state_t forward plan, a
  * spectral window (Hann, Kaiser, Blackman-Harris or rectangular) with its
- * coherent gain and ENBW, an
+ * coherent gain and ENBW, a
  * ::dp_acc_trace_state_t per-bin power averager (mean / EMA / max-hold / min-hold),
  * and the spectral free functions (::dp_magnitude_db_cf32, ::dp_find_peaks_f32,
  * ::dp_obw_from_power, ::dp_noise_floor_db) for the derived measurements.

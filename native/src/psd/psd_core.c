@@ -4,7 +4,7 @@
  *
  * Composition over reimplementation: each accumulated frame is windowed, run
  * through the shared ::dp_fft_state_t plan, converted to power, fftshifted to
- * DC-centred order and folded into an ::dp_acc_trace_state_t averager.  The
+ * DC-centred order and folded into a ::dp_acc_trace_state_t averager.  The
  * measurement getters read the averaged power back and reuse the spectral free
  * functions (::dp_find_peaks_f32, ::dp_noise_floor_db) for level statistics.
  *

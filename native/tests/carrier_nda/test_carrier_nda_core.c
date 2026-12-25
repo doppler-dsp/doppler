@@ -34,6 +34,7 @@
 #include "dp_state_test.h"
 #include "dp_stats_test.h"
 #include "dp_test.h"
+#include <float.h>
 #include <math.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -420,10 +421,16 @@ test_composer_options (void)
       carrier_nda_update (c, 0.05f + 1.0f * I, 0.0);
     DP_CHECK (!dp_carrier_nda_get_locked (c));
     /* The step MpskReceiver shares leaves this loop's lock as its own
-       arithmetic gives it, bit for bit, over 200 blocks of noise. */
+       arithmetic gives it, to rounding, over 200 blocks of noise. Not bit
+       for bit: -ffast-math lets the compiler add the same terms in another
+       order in each copy. A sum of 2n products, in any order, is off by at
+       most 2n half-epsilons of the denominator, so two copies of numerator
+       and denominator put the ratio at most 4n epsilons apart, |R| <= 1,
+       and the two divisions one more. */
     {
-      uint32_t s2  = 77u;
-      size_t   off = 0;
+      uint32_t     s2    = 77u;
+      size_t       off   = 0;
+      const double bound = (4.0 * 31.0 + 1.0) * DBL_EPSILON;
       DP_REQUIRE (dp_carrier_nda_set_block_lock (c, 31, 1e-3, 2, 3) == DP_OK);
       for (int b = 0; b < 200; b++)
         {
@@ -436,7 +443,7 @@ test_composer_options (void)
               den += i * i + q2 * q2;
               carrier_nda_update (c, z, 0.0);
             }
-          off += c->lock != num / den;
+          off += !(fabs (c->lock - num / den) <= bound);
         }
       DP_CHECK (off == 0);
     }

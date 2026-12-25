@@ -206,8 +206,37 @@ main (void)
       DP_CHECK (out[i] == a[i]);
   }
 
-  /* ── Length mismatch is the shorter of the two ───────────────────── */
+  /* ── Length mismatch is the shorter of the two ─────────────────────
+     Each two-array kernel, in both argument orders: the shorter length's
+     elements are the equal-length call's, and nothing past them is
+     written, so a caller's `out` needs only that many (doppler#3749). */
   {
+#define SHORTER(FN, T)                                                        \
+  do                                                                          \
+    {                                                                         \
+      const T a[5]     = { 40, 41, 42, 43, 44 };                              \
+      const T b[5]     = { 90, 91, 92, 93, 94 };                              \
+      T       whole[5] = { 0 };                                               \
+      FN (a, 5, b, 5, whole);                                                 \
+      for (int swap = 0; swap < 2; swap++)                                    \
+        {                                                                     \
+          T out[5] = { -77, -77, -77, -77, -77 };                             \
+          FN (a, swap ? 2 : 5, b, swap ? 5 : 2, out);                         \
+          for (int i = 0; i < 5; i++)                                         \
+            DP_CHECK (out[i] == (i < 2 ? whole[i] : (T) - 77));               \
+        }                                                                     \
+    }                                                                         \
+  while (0)
+    SHORTER (dp_add_q15, int16_t);
+    SHORTER (dp_sub_q15, int16_t);
+    SHORTER (dp_mul_q15, int16_t);
+    SHORTER (dp_add_q8, int8_t);
+    SHORTER (dp_sub_q8, int8_t);
+    SHORTER (dp_mul_q8, int8_t);
+#undef SHORTER
+
+    /* And one by its values, so the check does not rest on the kernel
+       agreeing with itself. */
     const int16_t a[4]   = { 100, 200, 300, 400 };
     const int16_t b[2]   = { 1, 2 };
     int16_t       out[4] = { -1, -1, -1, -1 };
@@ -215,10 +244,7 @@ main (void)
     dp_add_q15 (a, 4, b, 2, out);
     DP_CHECK (out[0] == 101);
     DP_CHECK (out[1] == 202);
-    /* Whatever the kernel does past the short operand, it must not have
-       read past it -- the surviving sentinel is the only evidence a test
-       can offer for that without a sanitizer. */
-    DP_CHECK (out[2] == -1 || out[2] == 300 || out[2] == 0);
+    DP_CHECK (out[2] == -1 && out[3] == -1);
   }
 
   /* ── cmul: one product per sample, wherever the sample sits ──────

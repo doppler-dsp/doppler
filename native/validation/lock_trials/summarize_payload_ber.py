@@ -513,6 +513,8 @@ FIND_COLS = (
     "find_false", "find_fecf_failed", "find_neighbors", "find_neighbors_same",
     "find_lost", "find_expected_misses", "find_read",
 )  # fmt: skip
+# zip(strict=True) is 3.10+; the floor is 3.9, so check by hand.
+assert len(FIND) == len(FIND_COLS)
 MISS_CONF = 0.95
 
 
@@ -902,7 +904,7 @@ def judge(path: str) -> tuple[dict[int, dict], set[float]]:
                 }
                 | {
                     k: float(c.get(name) or 0)
-                    for k, name in zip(FIND, FIND_COLS, strict=True)
+                    for k, name in zip(FIND, FIND_COLS)
                 }
             )
     out = {}

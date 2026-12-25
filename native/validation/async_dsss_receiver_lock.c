@@ -1502,22 +1502,18 @@ static const double LD_S[] = { 0.1, 0.2, 0.5, 1.0, 2.0 };
 /* --longdrop's options: the cut a set time after the hand-over instead of
    after the settle, for the dropout that starts soon after a lock
    (doppler#4055), at another level, length and count, with a carrier
-   ramp or a chip rate off the carrier's; and the controls, which hold the
-   code loop's own rate instead of the seed's: the last with both flags up,
-   as before that fix, or the last it had settled on (doppler#4086). */
-enum
-{
-  LD_HOLD_SEED    = 0, /* the receiver's own                      */
-  LD_HOLD_NOW     = 1, /* --hold-loop now                         */
-  LD_HOLD_SETTLED = 2, /* --hold-loop settled                     */
-};
+   ramp or a chip rate off the carrier's; a receiver not told its carrier
+   (doppler#4090); and the control, which holds the code loop's own rate
+   instead of the seed's: the last with both flags up, as before that fix
+   and as the receiver without a carrier does (doppler#4086). */
 typedef struct
 {
   double esn0_db;     /* --esn0 DB */
   double after_s;     /* --after S: from the first block tracking; < 0: the
                          settle, mid-data */
   double   drop_s;    /* --drop S: this length alone; < 0: every LD_S */
-  int      hold;      /* --hold-loop: LD_HOLD_*, the control */
+  int      hold;      /* --hold-loop: 1, the control */
+  int      no_aid;    /* --no-aid: not told its carrier */
   double   ramp_hz_s; /* --ramp HZ_S: the carrier's rate */
   double   chip_off;  /* --chip-off CPS: the chip rate off the carrier's */
   unsigned trials;    /* --trials N */
@@ -1565,6 +1561,25 @@ ld_after (dp_air_t *air, dp_awgn_state_t *g,
          && dp_async_dsss_receiver_get_symbol_locked (rx);
 }
 
+/* --no-aid: the point's receiver, not told its carrier. The 415 view
+   refuses that, so the general constructor builds it. */
+static dp_async_dsss_receiver_state_t *
+ld_rx_no_aid (const uint8_t *code, double fc)
+{
+  dp_ccsds_415_rx_t a;
+  if (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, LD_LOST_S, true,
+                       DP_CCSDS_415_FS, NULL)
+      != 0)
+    return NULL;
+  return dp_async_dsss_receiver_create (
+      code, DP_CCSDS_415_SF, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
+      a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
+      a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
+      a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
+      a.refine_sequential, a.refine_max_n_blocks, 0.0, a.lost_confirm_s,
+      a.reacquire, a.code_only_s, a.doppler_rate, a.refine);
+}
+
 static int
 run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
               const ld_opt_t *o, longdrop_t *out)
@@ -1602,7 +1617,8 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
   DP_REQUIRE (dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, NAN, 0u, PUSH));
   dp_awgn_state_t                *g = lk_noise (seed + 300000u, cn0);
   dp_async_dsss_receiver_state_t *rx
-      = dp_s415_rx_release (code, fc, true, LD_LOST_S);
+      = o->no_aid ? ld_rx_no_aid (code, fc)
+                  : dp_s415_rx_release (code, fc, true, LD_LOST_S);
   if (!g || !rx)
     return 1;
   float complex *blk  = dp_xmalloc (PUSH * sizeof *blk);
@@ -1629,11 +1645,8 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
               const int    off = s >= at && s - at < fade;
               blk[i]           = noi[i] + (off ? 0.0f : 1.0f) * blk[i];
             }
-          if (o->hold != LD_HOLD_SEED
-              && dp_async_dsss_receiver_get_symbol_locked (rx)
-              && dp_async_dsss_receiver_get_code_locked (rx)
-              && (o->hold == LD_HOLD_NOW
-                  || rx->run_periods >= rx->settle_periods))
+          if (o->hold && dp_async_dsss_receiver_get_symbol_locked (rx)
+              && dp_async_dsss_receiver_get_code_locked (rx))
             dp_dll_hold_here (rx->dll);
           /* The error at the cut and at the return: read at the end of
              the block holding each, from the samples fed so far. */
@@ -1682,12 +1695,10 @@ longdrop_rows (const uint8_t *code, const ld_opt_t *o, int emit,
             "drop_s,carrier_hz,settled,outcome,"
             "e_cut_chip,e_ret_chip,drift_chip,e_end_chip,back_ms\n");
   else
-    dp_say ("long dropout: 415.1-B-1, %g dB, lost_confirm_s %.1f s, the "
+    dp_say ("long dropout: 415.1-B-1%s, %g dB, lost_confirm_s %.1f s, the "
             "signal cut%s, %s%.2f s, the noise on; printed, not asserted\n",
-            o->esn0_db, LD_LOST_S,
-            o->hold == LD_HOLD_NOW       ? ", the loop's rate held"
-            : o->hold == LD_HOLD_SETTLED ? ", the loop's settled rate held"
-                                         : "",
+            o->no_aid ? ", not told its carrier" : "", o->esn0_db, LD_LOST_S,
+            o->hold ? ", the loop's rate held" : "",
             o->after_s < 0.0 ? "once settled, up " : "after ",
             o->after_s < 0.0 ? SETTLE_BLOCKS * (double)PUSH / DP_CCSDS_415_FS
                              : o->after_s);
@@ -2267,7 +2278,7 @@ main (int argc, char **argv)
 {
   int         check = 0, emit = 0, longdrop = 0;
   unsigned    shard = 0, shards = 1;
-  ld_opt_t    ld = { 10.0, -1.0, -1.0, LD_HOLD_SEED, 0.0, 0.0, LD_TRIALS };
+  ld_opt_t    ld = { 10.0, -1.0, -1.0, 0, 0, 0.0, 0.0, LD_TRIALS };
   unsigned    ot_trials = 0, fd_trials = 0;
   double      ot_secs = 0.0;
   const char *tlm_dir = NULL;
@@ -2276,6 +2287,8 @@ main (int argc, char **argv)
       check |= strcmp (argv[i], "--check") == 0;
       emit |= strcmp (argv[i], "--emit") == 0;
       longdrop |= strcmp (argv[i], "--longdrop") == 0;
+      ld.hold |= strcmp (argv[i], "--hold-loop") == 0;
+      ld.no_aid |= strcmp (argv[i], "--no-aid") == 0;
       if (strcmp (argv[i], "--telemetry") == 0 && i + 1 < argc)
         tlm_dir = argv[++i];
       else if (strcmp (argv[i], "--esn0") == 0 && i + 1 < argc)
@@ -2284,13 +2297,6 @@ main (int argc, char **argv)
         ld.after_s = strtod (argv[++i], NULL);
       else if (strcmp (argv[i], "--drop") == 0 && i + 1 < argc)
         ld.drop_s = strtod (argv[++i], NULL);
-      else if (strcmp (argv[i], "--hold-loop") == 0 && i + 1 < argc)
-        {
-          ld.hold = strcmp (argv[++i], "now") == 0     ? LD_HOLD_NOW
-                    : strcmp (argv[i], "settled") == 0 ? LD_HOLD_SETTLED
-                                                       : LD_HOLD_SEED;
-          DP_REQUIRE (ld.hold != LD_HOLD_SEED);
-        }
       else if (strcmp (argv[i], "--ramp") == 0 && i + 1 < argc)
         ld.ramp_hz_s = strtod (argv[++i], NULL);
       else if (strcmp (argv[i], "--chip-off") == 0 && i + 1 < argc)

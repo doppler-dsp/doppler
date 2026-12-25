@@ -3031,7 +3031,7 @@ phase step are the record's §12.3. CI's
 
 **While both flags are down after the first lock, the loops hold**: the
 carrier loop at what it had with both flags up, the code loop at the rate
-that carrier gives it or, without `carrier_freq_hz`, at its own settled rate
+that carrier gives it or, without `carrier_freq_hz`, at its own last rate
 (both below). Their lock detectors still look at
 the held replica (§3.6). Left running on noise, a departed receiver's code
 loop free-runs at whatever its filter holds, sweeps its phase through every
@@ -3054,88 +3054,40 @@ the 0.01 chips/s, either sign, 100 draws each:
 | held                         | back, 2.2 GHz | back, 2.8 GHz | drift, chip rms |
 | ---------------------------- | ------------- | ------------- | --------------- |
 | the aid alone (**shipped**)  | 500 of 500    | 500 of 500    | 0.01 to 0.03    |
-| the aid and the settled rate | 493 of 500    | 432 of 500    | 0.13 to 0.28    |
+| the aid and the loop's rate  | 493 of 500    | 432 of 500    | 0.13 to 0.28    |
 
-The hold starts once both lock flags are down, about 25 ms after the signal
-goes at that floor (the median of the report's 20 draws a carrier), and until
-then the loops run on noise.
+The hold starts once both lock flags are down, and until then the loops run
+on noise.
 
 The aid follows the carrier the loop held, so a ramp moves the code by what
 the aid misses, with the square of the time: 0.008 chip after 1 s at 11 Hz/s.
 The measurement, and the claim, is for a dropout of 1 s. Below the design C/N0
 nothing is claimed.
 
-**Without the aid the loop's rate is held, once it has settled**
-([#4055](https://github.com/doppler-dsp/doppler/issues/4055)). Only the
-integrator knows the clock then. Both flags are
-up within tens of milliseconds of a hand-over, while the loop is still
-pulling in the hand-over's error, up to a quarter of a chip of search grid.
-A second-order loop does that by swinging its integrator, past a chip a
-second here, and a rate held in the swing runs the replica off the code
-within the fade. So the hold point moves only once the code flag has been up,
-without a break, for the settling time below. Until then it stays where it
-was: at the seed, which has no rate of the loop's own, or at the last
-settled rate, since a return is pulled in with the same swing. The code flag
-is what says the loop runs on the signal. A loop run before the signal came,
-or on through a stretch with the symbol flag alone up, still pulls it in
-afterwards, so that time does not count and the count starts again.
+**Without the aid the loop's own rate is held, from the first period with both
+flags up** ([#4090](https://github.com/doppler-dsp/doppler/issues/4090)). Only
+the integrator knows the clock then. Both flags are up within tens of
+milliseconds of a hand-over, while the loop still pulls in the hand-over's
+error, up to a quarter of a chip of search grid. A second-order loop does that
+by swinging its integrator, past a chip a second here, so a dropout in the
+first half second after a lock holds the swing and often does not come back.
+The same goes for a second dropout soon after a return. Give the carrier if it
+is known.
+
+Waiting for the loop to settle before it holds the rate, and holding the
+seed's until then, is worse: the seed's rate is off by all of the clock's
+offset, for the 1 to 2 s the settling takes. It wins only where the clock is
+nearly nominal. Both rules, a cell for each time from the hand-over to the
+cut, are the record's
+[§12.34](async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds).
 
 The carrier loop's own hold point moves whenever both flags are up, aid or
 not: it was within 0.6 Hz of the truth at every cut of the test below, and
 1 Hz at 2.8 GHz is 0.0015 chips/s of aid.
 
-The settling time is derived. A step of `d` chips leaves the integrator, `n`
-code periods on, at the rate
-
-```text
-d w / sqrt(1 - z^2) exp(-z w n) sin(w sqrt(1 - z^2) n)   chips a period
-```
-
-with `w = dp_loop_filter_wn(bn, zeta) sqrt(K)` and `z = zeta sqrt(K)`.
-`K = (r / (1 + r)) / spc` is the loop gain: the partial loop's actuator gives
-one chip over the samples a chip, and the discriminator's slope is 1 a chip,
-less the noise in its prompt power at the lock window's SNR `r`. The settling
-time is the `n` at which the envelope, the sine
-taken as 1, held for 2 s walks the code off by a quarter of a chip, from a step
-of half a chip:
-
-- half a chip is the discriminator's spacing, the largest step it can pull in;
-- a quarter is half of that reach, which leaves a return inside it;
-- 2 s is the pool's default `lost_confirm_s`, where a held receiver is released.
-
-`K` depends on the signal, from the design C/N0's value to `1 / spc` far above
-it, and the count has to hold for all of them. With `z` taken at the largest
-`K` it is
-
-```text
-n(K) = ln(c sqrt(K)) / (zeta wn K)       c sqrt(K) = the walk over the drift allowed
-```
-
-which has one maximum, at `K = e / c^2`. The receiver takes `n` there, or at
-the end of the range nearest it. At 415.1-B-1 that is the design C/N0's end: a
-stronger signal settles sooner. A long code period with a weak design is the
-other case. At 5 ms, one segment and a -6 dB design the design C/N0 alone
-gives 0, and a strong signal needs 715 periods; the receiver counts 1,256.
-Pinned by `_test_the_settling_count_covers_a_strong_signal`, which runs the
-loop filter at each gain.
-
-`dp_loop_filter_settle_time()` is not the rule: it times the same loop's phase
-error, which passes through zero just where this rate peaks.
-
-| point                | `K`  | settling time |
-| -------------------- | ---- | ------------- |
-| 415.1-B-1 at 2.2 GHz | 0.19 | 2.0 s         |
-| 415.1-B-1 at 2.8 GHz | 0.24 | 1.3 s         |
-
-The rate held then carries the loop's noise, 0.13 to 0.28 chips/s rms at the
-4 dB floor, and an unaided receiver on an offset clock that fades before it
-has settled holds a rate of 0 and walks off at its clock's offset. The
-record's [§12.34](async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)
-has the runs. Pinned by `_test_a_hold_keeps_a_settled_rate`: with the aid, an
-early cut either way, a second dropout soon after a return and a settled loop;
-without it, an offset clock, an early cut, and a signal that comes later than
-the settling time. `_test_one_flag_down_is_a_degrade` holds the count at 0
-while the code flag is down.
+Pinned by `_test_what_a_hold_keeps`: with the aid, an early cut either way, a
+second dropout soon after a return and a settled loop; without it, a clock
+0.5 ppm off either way, cut after the loop has settled and before.
 
 A neighbor passing through lights the code flag for the crossing, steers
 for the blip, and is dropped on re-entry, because the hold point is marked

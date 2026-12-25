@@ -3279,9 +3279,9 @@ class AsyncDsssReceiver:
           this period coasts (both down: the carrier restored to its hold point
           and frozen, the code loop dead-reckoning -- one decision drives both
           loops), and whether this period re-marked the code loop's hold point
-          (both up, and the code flag up for the loop's settling time; always 0
-          with carrier_freq_hz set, where the seed's stays; the carrier's moves
-          whenever both are up); once per code period while tracking;
+          (both up; always 0 with carrier_freq_hz set, where the seed's stays;
+          the carrier's moves whenever both are up); once per code period while
+          tracking;
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
           the confirm interval, so the receiver is released once it passes 1; 0
@@ -4618,9 +4618,9 @@ class Ccsds415Receiver:
           this period coasts (both down: the carrier restored to its hold point
           and frozen, the code loop dead-reckoning -- one decision drives both
           loops), and whether this period re-marked the code loop's hold point
-          (both up, and the code flag up for the loop's settling time; always 0
-          with carrier_freq_hz set, where the seed's stays; the carrier's moves
-          whenever both are up); once per code period while tracking;
+          (both up; always 0 with carrier_freq_hz set, where the seed's stays;
+          the carrier's moves whenever both are up); once per code period while
+          tracking;
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
           the confirm interval, so the receiver is released once it passes 1; 0

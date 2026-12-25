@@ -162,7 +162,7 @@ HOLD_SCENES = [
     ["--chip-off", "-0.01"],
 ]
 #: The harness's `hold` column: what the code loop held.
-HOLD_AID, HOLD_NOW, HOLD_SETTLED = 0, 1, 2
+HOLD_AID, HOLD_LOOP = 0, 1
 #: The share of dropouts that come back, at least, a carrier at 95%
 #: confidence: the header's claim, over the 500 draws a carrier.
 HOLD_BACK = 0.99
@@ -864,22 +864,21 @@ def section_hold(rows: Rows) -> None:
         "evenly over five scenes: plain, a carrier ramp of 11 Hz/s and a "
         "chip rate 0.01 chips/s off the carrier's ratio, either sign. The "
         "receiver holds the carrier's aid and no rate of the code loop's "
-        "own (#4086). The other rows are controls, the same draws with the "
-        "loop's rate held instead: the rate it had settled on, and the last "
-        "one it had with both flags up, which is what the receiver did "
-        "before #4055. The interval is Wilson's, 95%. Run on "
+        "own (#4086). The other rows are the control, the same draws with "
+        "the last rate the loop had with both flags up held instead, which "
+        "is what the receiver did before #4055. The interval is Wilson's, "
+        "95%. Run on "
         + HOLD_PROVENANCE.read_text(encoding="utf-8").strip()
         + "."
     )
     R.md()
     names = {
         HOLD_AID: "the aid alone, as shipped",
-        HOLD_SETTLED: "control: the settled rate too",
-        HOLD_NOW: "control: the last rate too",
+        HOLD_LOOP: "control: the loop's rate too",
     }
     table = []
     for after in sorted({float(r["after_s"]) for r in rows}):
-        for hold in (HOLD_AID, HOLD_SETTLED, HOLD_NOW):
+        for hold in (HOLD_AID, HOLD_LOOP):
             for fc in ("2.2", "2.8"):
                 got = _hold_pick(rows, hold, after, fc)
                 if not got:
@@ -914,9 +913,9 @@ def section_hold(rows: Rows) -> None:
     R.md(
         "Not covered: a dropout longer than 1 s, a signal below the design "
         "C/N0, and a receiver with no carrier frequency to aid it, which "
-        "holds the settled rate because nothing else knows its clock. A "
+        "holds its loop's rate because nothing else knows its clock. A "
         "second dropout soon after a return is the C test's "
-        "(`_test_a_hold_keeps_a_settled_rate`, row `second`)."
+        "(`_test_what_a_hold_keeps`, row `second`)."
     )
     R.md()
 
@@ -1960,7 +1959,7 @@ def limits(
         )
 
     # The header's claim on a one-second dropout, from the committed run; and
-    # the case it rejects, the same draws with the loop's settled rate held.
+    # the case it rejects, the same draws with the loop's rate held.
     for fc in ("2.2", "2.8"):
         got = _hold_pick(hold, HOLD_AID, HOLD_AFTER_S, fc)
         k = _hold_back(got)
@@ -1970,7 +1969,7 @@ def limits(
             f"[{fc} GHz 4 dB] {k} of {len(got)} one-second dropouts come "
             f"back, at least {HOLD_BACK:.0%} at 95% confidence",
         )
-    ctl = _hold_pick(hold, HOLD_SETTLED, HOLD_AFTER_S, "2.8")
+    ctl = _hold_pick(hold, HOLD_LOOP, HOLD_AFTER_S, "2.8")
     k = _hold_back(ctl)
     R.limit(
         wilson(k, len(ctl))[1] < HOLD_BACK,
@@ -2209,9 +2208,9 @@ def _sweep_hold() -> None:
     late = f"{HOLD_AFTER_S:g}"
     runs = [
         (late, scene, ctl)
-        for ctl in ([], ["--hold-loop", "settled"])
+        for ctl in ([], ["--hold-loop"])
         for scene in HOLD_SCENES
-    ] + [("0.3", [], ctl) for ctl in ([], ["--hold-loop", "now"])]
+    ] + [("0.3", [], ctl) for ctl in ([], ["--hold-loop"])]
     n = 10
     common = ["--longdrop", "--emit", "--esn0", "4", "--drop", "1"]
     common += ["--trials", str(HOLD_DRAWS)]

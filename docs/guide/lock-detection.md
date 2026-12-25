@@ -150,7 +150,8 @@ thresholds are equal. If they differ, the real times are longer than it says.
 **If `size()` says a flag has not stated how often its checks are wrong**, call
 `set_rates()` with the flag's number and three facts:
 
-- `interval`: samples between checks;
+- `interval`: samples between checks: the `lock_interval` of a `Dll`, a
+    `CarrierNda` after `set_block_lock`, or a `RateSync`;
 - `p_miss`: the chance that one check misses, at the weakest signal you design
     for;
 - `p_false`: the chance that one check passes on noise.

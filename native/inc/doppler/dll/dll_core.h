@@ -1646,6 +1646,34 @@ int dp_dll_get_locked(const dp_dll_state_t *state);
  *  @return The rule (dp_lockdet_rule()). */
 dp_lockdet_rule_t dp_dll_get_lock_rule(const dp_dll_state_t *state);
 
+/** @brief Samples between two decisions of the code lock.
+ *
+ *  What dp_lockdet_set_rates() asks for as `interval`, to size the verify
+ *  counts in time. A decision takes `n_looks` looks. A look comes once a code
+ *  period; with `segments > 1`, once a partial; and with
+ *  dp_dll_set_symbol_period(), once a data symbol, although its correlation
+ *  window (`symbol_window`) is shorter than that.
+ *
+ *  With the symbol period on this is the nominal spacing. The loop finds the
+ *  symbol boundary itself, and in noise its choice moves about while the data
+ *  repeats a bit, or when there is no signal. That skips a look now and then:
+ *  1 to 2 in a hundred, so decisions come that much further apart.
+ *  @param state  Must be non-NULL.
+ *  @return The samples, at the code's nominal rate.
+ *  @code
+ *  >>> import numpy as np
+ *  >>> from doppler.track import Dll
+ *  >>> d = Dll((np.arange(63) * 7 % 2).astype(np.uint8), sps=2, segments=4)
+ *  >>> d.configure_lock(1e-3, 10)
+ *  >>> d.lock_interval                # ten partials of 31.5 samples
+ *  315.0
+ *  >>> d.set_symbol_period(7.24)
+ *  >>> round(d.lock_interval, 1)      # ten symbols
+ *  2280.6
+ *
+ *  @endcode */
+double dp_dll_get_lock_interval(const dp_dll_state_t *state);
+
 /** @brief Last lock test statistic R (compare against the configured eta).
  *  @param state  Must be non-NULL.
  *  @return R = sqrt(2 sum|P|^2 / E|O|^2) from the last completed group of

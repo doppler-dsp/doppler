@@ -367,6 +367,8 @@ int dp_dll_get_locked(const dp_dll_state_t *state);
 
 dp_lockdet_rule_t dp_dll_get_lock_rule(const dp_dll_state_t *state);
 
+double dp_dll_get_lock_interval(const dp_dll_state_t *state);
+
 double dp_dll_get_lock_stat(const dp_dll_state_t *state);
 
 double dp_dll_get_noise_est(const dp_dll_state_t *state);

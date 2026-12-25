@@ -1068,6 +1068,7 @@
 * **dp\_dll\_get\_code\_phase\_ahead** ([**dll\_core.h**](dll__core_8h.md))
 * **dp\_dll\_get\_code\_rate** ([**dll\_core.h**](dll__core_8h.md))
 * **dp\_dll\_get\_last\_error** ([**dll\_core.h**](dll__core_8h.md))
+* **dp\_dll\_get\_lock\_interval** ([**dll\_core.h**](dll__core_8h.md))
 * **dp\_dll\_get\_lock\_rule** ([**dll\_core.h**](dll__core_8h.md))
 * **dp\_dll\_get\_lock\_stat** ([**dll\_core.h**](dll__core_8h.md))
 * **dp\_dll\_get\_locked** ([**dll\_core.h**](dll__core_8h.md))

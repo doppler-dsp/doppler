@@ -1887,6 +1887,17 @@ dp_dll_get_lock_stat (const dp_dll_state_t *state)
 }
 
 double
+dp_dll_get_lock_interval (const dp_dll_state_t *state)
+{
+  const double period = (double)state->sf * state->sps;
+  const double looks  = (double)state->n_looks;
+  if (state->segments <= 1)
+    return looks * period;
+  return looks * (state->sym_period > 0.0 ? state->sym_period : 1.0) * period
+         / (double)state->segments;
+}
+
+double
 dp_dll_get_noise_est (const dp_dll_state_t *state)
 {
   return state->noise_ema;

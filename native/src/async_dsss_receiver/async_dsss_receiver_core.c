@@ -720,10 +720,10 @@ adr_init_carrier (const dp_async_dsss_receiver_state_t *s,
  * dp_lock_combine_size() sets them from how often each flag decides, which
  * the loops say, and how often a decision misses
  * (DP_ASYNC_DSSS_RX_*_LOCK_MISS). The carrier's are kept for
- * adr_seed_track_chain(), which builds that loop. @p code_s is
- * seconds a decision of the code lock, 0 where it keeps the DLL's own rule. */
+ * adr_seed_track_chain(), which builds that loop. With @p code_sized 0 the
+ * code lock keeps the DLL's own rule and is left out. */
 static void
-adr_size_loop_locks (dp_async_dsss_receiver_state_t *s, double code_s,
+adr_size_loop_locks (dp_async_dsss_receiver_state_t *s, int code_sized,
                      dp_dll_state_t *dll, dp_mpsk_receiver_state_t *rx)
 {
   dp_carrier_nda_state_t car; /* the loop as it will be, for its interval */
@@ -737,8 +737,8 @@ adr_size_loop_locks (dp_async_dsss_receiver_state_t *s, double code_s,
              sync, dp_ratesync_loop_lock_interval (&rx->l.timing),
              DP_ASYNC_DSSS_RX_SYNC_LOCK_MISS, DP_RATESYNC_LOCK_PFA)
              != DP_OK
-      || (code_s > 0.0
-          && dp_lockdet_set_rates (&dll->lock, code_s,
+      || (code_sized
+          && dp_lockdet_set_rates (&dll->lock, dp_dll_get_lock_interval (dll),
                                    DP_ASYNC_DSSS_RX_CODE_LOCK_MISS,
                                    DP_ASYNC_DSSS_RX_CODE_LOCK_PFA)
                  != DP_OK))
@@ -747,8 +747,8 @@ adr_size_loop_locks (dp_async_dsss_receiver_state_t *s, double code_s,
   const dp_lock_flag_t flags[]
       = { { &car.lockdet, s->chip_rate * (double)s->spc },
           { sync, s->symbol_rate },
-          { &dll->lock, 1.0 } };
-  const size_t           n = code_s > 0.0 ? 3 : 2;
+          { &dll->lock, s->chip_rate * (double)s->spc } };
+  const size_t           n = code_sized ? 3 : 2;
   const dp_lock_budget_t budget
       = { .span    = DP_ASYNC_DSSS_RX_LOCK_SPAN_S,
           .drop    = DP_ASYNC_DSSS_RX_LOCK_DROP * (double)n
@@ -785,7 +785,7 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, size_t segments,
      Es/N0 5.7 dB the default detector read "unlocked" 96% of the time on a
      loop that never lost the code (§12.3). A period under 2 partials (a
      very fast data clock) keeps per-partial looks and only sizes them. */
-  double code_s = 0.0; /* seconds a decision of the code lock */
+  int code_sized = 0; /* is the code lock's n_looks for this C/N0 */
   if (segments > 1)
     {
       double partials_per_symbol = adr_partials_per_symbol (
@@ -807,7 +807,7 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, size_t segments,
           /* The verify counts are adr_size_loop_locks()'s, below. */
           (void)dp_dll_configure_lock (dll, DP_ASYNC_DSSS_RX_CODE_LOCK_PFA,
                                        (size_t)nl, 0.0);
-          code_s = (double)nl * (double)look / (s->chip_rate * s->spc);
+          code_sized = 1;
         }
     }
 
@@ -852,7 +852,7 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, size_t segments,
              != DP_OK)
     abort (); /* sized by create() */
 
-  adr_size_loop_locks (s, code_s, dll, rx);
+  adr_size_loop_locks (s, code_sized, dll, rx);
 
   *dll_out = dll;
   *rc_out  = rc;

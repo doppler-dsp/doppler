@@ -77,6 +77,10 @@ anything, seconds included, with the matching `rate` (1 for seconds).
 | `RateSync`                                          | yes      | yes       | no: borrows the counts of `SymbolSync`, not measured on its own strobe |
 | `Costas`, `CarrierNda` default, `MpskReceiver` lock | no       | no        | no: a smoothed value checked on every symbol                           |
 
+- **`Dll`, `CarrierNda` and `RateSync` give the interval**, as `lock_interval`.
+    It is time between decisions, not the time a decision integrates: with its
+    symbol period on, a `Dll` looks once a symbol through a window shorter than
+    one.
 - **`SymbolSync` states its own**, when its lock is sized.
 - **For `Dll` and `CarrierNda` after `set_block_lock()`** the caller states them in one
     call, with the miss chance from the function named in the table at the C/N0

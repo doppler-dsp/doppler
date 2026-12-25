@@ -81,6 +81,7 @@ _Delay-lock loop (DLL) — non-coherent early/prompt/late code tracking._ [More.
 |  double | [**dp\_dll\_get\_code\_phase\_ahead**](#function-dp_dll_get_code_phase_ahead) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, size\_t ahead) <br>_The prompt code phase_ `ahead` _samples from now, at the code NCO's present rate._ |
 |  double | [**dp\_dll\_get\_code\_rate**](#function-dp_dll_get_code_rate) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_The loop's own code rate, without the carrier rate aid._  |
 |  double | [**dp\_dll\_get\_last\_error**](#function-dp_dll_get_last_error) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_Last discriminator output, the loop stress._  |
+|  double | [**dp\_dll\_get\_lock\_interval**](#function-dp_dll_get_lock_interval) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_Samples between two decisions of the code lock._  |
 |  [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) | [**dp\_dll\_get\_lock\_rule**](#function-dp_dll_get_lock_rule) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_The rule the code lock decision is made by: the levels the lock statistic R is compared against and the verify counts (_ [_**dp\_dll\_configure\_lock()**_](dll__core_8h.md#function-dp_dll_configure_lock) _,_[_**dp\_dll\_set\_lock\_verify()**_](dll__core_8h.md#function-dp_dll_set_lock_verify) _)._ |
 |  double | [**dp\_dll\_get\_lock\_stat**](#function-dp_dll_get_lock_stat) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_Last lock test statistic R (compare against the configured eta)._  |
 |  int | [**dp\_dll\_get\_locked**](#function-dp_dll_get_locked) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_Current lock decision (1 = locked, 0 = not), with the configured verify-count / hysteresis rule applied (see dp\_dll\_configure\_lock)._  |
@@ -757,6 +758,55 @@ double dp_dll_get_last_error (
 **Returns:**
 
 Dimensionless error from -1 to 1; 0 after create/reset. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_dll\_get\_lock\_interval 
+
+_Samples between two decisions of the code lock._ 
+```C++
+double dp_dll_get_lock_interval (
+    const dp_dll_state_t * state
+) 
+```
+
+
+
+What [**dp\_lockdet\_set\_rates()**](lockdet__core_8h.md#function-dp_lockdet_set_rates) asks for as `interval`, to size the verify counts in time. A decision takes `n_looks` looks. A look comes once a code period; with `segments > 1`, once a partial; and with [**dp\_dll\_set\_symbol\_period()**](dll__core_8h.md#function-dp_dll_set_symbol_period), once a data symbol, although its correlation window (`symbol_window`) is shorter than that.
+
+
+With the symbol period on this is the nominal spacing. The loop finds the symbol boundary itself, and in noise its choice moves about while the data repeats a bit, or when there is no signal. That skips a look now and then: 1 to 2 in a hundred, so decisions come that much further apart. 
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The samples, at the code's nominal rate. 
+```C++
+>>> import numpy as np
+>>> from doppler.track import Dll
+>>> d = Dll((np.arange(63) * 7 % 2).astype(np.uint8), sps=2, segments=4)
+>>> d.configure_lock(1e-3, 10)
+>>> d.lock_interval                # ten partials of 31.5 samples
+315.0
+>>> d.set_symbol_period(7.24)
+>>> round(d.lock_interval, 1)      # ten symbols
+2280.6
+```
+ 
 
 
 

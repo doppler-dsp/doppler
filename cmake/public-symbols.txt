@@ -898,6 +898,7 @@ dp_dll_get_code_phase function
 dp_dll_get_code_phase_ahead function
 dp_dll_get_code_rate function
 dp_dll_get_last_error function
+dp_dll_get_lock_interval function
 dp_dll_get_lock_rule function
 dp_dll_get_lock_stat function
 dp_dll_get_locked function

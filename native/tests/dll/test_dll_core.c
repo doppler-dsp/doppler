@@ -2529,10 +2529,86 @@ a_rate_past_the_headroom_drops_without_aborting (void)
   return fails;
 }
 
+/* dp_dll_get_lock_interval() against the looks a run takes, counted
+ * (lock_nz is one a look): one segment, four, and four with the data-symbol
+ * period on, whole (4) and not (4.19 and 5.33, CCSDS 415.1's at 2.2 and 2.8
+ * GHz). With data that turns over every symbol the boundary is always in
+ * sight and the count is exact. With random data in noise, and on noise
+ * alone, the loop's choice of boundary moves and a look is skipped now and
+ * then: under 3% of them, never more looks than said.
+ * Sabotage: the correlation window for the symbol, a quarter shorter ->
+ * every aided row red. */
+static int
+_test_lock_interval_is_the_looks (void)
+{
+  enum
+  {
+    SF  = 63,
+    SPS = 4
+  };
+  const struct
+  {
+    size_t segments;
+    double period;
+  } c[] = { { 1, 0.0 }, { 4, 0.0 }, { 4, 4.0 }, { 4, 4.19 }, { 4, 5.33 } };
+  uint8_t code[SF];
+  make_code (code, SF, 17u);
+  const size_t n_p = 8000, n_te = (size_t)SF * SPS;
+  for (size_t k = 0; k < sizeof c / sizeof *c; k++)
+    for (int sig = 2; sig >= 0; sig--) /* turning over, random, none */
+      {
+        dp_dll_state_t *d = dp_dll_create (code, SF, SPS, 0.0, 0.002, 0.707,
+                                           0.5, c[k].segments);
+        DP_REQUIRE (d != NULL);
+        if (c[k].period > 0.0)
+          DP_REQUIRE (dp_dll_set_symbol_period (d, c[k].period) == DP_OK);
+        DP_REQUIRE (dp_dll_configure_lock (d, 1e-3, 10, 0.0) == DP_OK);
+        /* The symbol in samples; without a period, one that never ends. */
+        const double sym = c[k].period * (double)n_te / (double)c[k].segments;
+        uint32_t     nst = 77u, bst = 5u;
+        float _Complex x[SF * SPS], y[8];
+        double bit = 1.0, next = sym;
+        size_t t = 0, at = 0, from = 0;
+        for (size_t p = 0; p < n_p; p++)
+          {
+            if (p == n_p / 8) /* the window has been found */
+              from = d->lock_nz, at = t;
+            for (size_t i = 0; i < n_te; i++, t++)
+              {
+                if (sym > 0.0 && (double)t >= next)
+                  bit = sig == 2        ? -bit
+                        : dp_bit (&bst) ? 1.0
+                                        : -1.0,
+                  next += sym;
+                const double s
+                    = (sig > 0) * bit * (code[i / SPS] ? -1.0 : 1.0);
+                x[i] = (float)s + dp_cgauss (&nst);
+              }
+            (void)dp_dll_steps (d, x, n_te, y, 8);
+          }
+        const double got
+            = (double)(t - at) / (double)(d->lock_nz - from) * 10.0;
+        const double say = dp_dll_get_lock_interval (d);
+        printf ("  lock interval, %zu segments, period %.2f, %s: %.1f "
+                "samples counted, %.1f said\n",
+                c[k].segments, c[k].period,
+                sig == 2 ? "data turning over"
+                : sig    ? "random data"
+                         : "noise",
+                got, say);
+        DP_CHECK (got > 0.999 * say
+                  && got < (sig == 2 || c[k].period == 0.0 ? 1.001 : 1.03)
+                               * say);
+        dp_dll_destroy (d);
+      }
+  return 0;
+}
+
 int
 main (void)
 {
   DP_CHECK (replica_terms_follow_transitions () == 0);
+  DP_CHECK (_test_lock_interval_is_the_looks () == 0);
   DP_CHECK (_test_window_noise_is_the_window_sums () == 0);
   DP_CHECK (_test_window_sum_is_the_look_back () == 0);
   DP_CHECK (_test_taps_are_exact_at_every_grid_point () == 0);

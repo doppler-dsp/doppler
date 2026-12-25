@@ -911,6 +911,16 @@ Dll_getprop_lock_stat (DllObject *self, void *Py_UNUSED (closure))
   return PyFloat_FromDouble (dp_dll_get_lock_stat (self->handle));
 }
 static PyObject *
+Dll_getprop_lock_interval (DllObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (dp_dll_get_lock_interval (self->handle));
+}
+static PyObject *
 Dll_getprop_noise_est (DllObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
@@ -967,6 +977,8 @@ static PyGetSetDef Dll_getset[] = {
     "Last code-lock test statistic R = sqrt(2*sum|P|^2 / E|O|^2); compare "
     "against det_threshold_noncoherent(pfa, n_looks).\n",
     NULL },
+  { "lock_interval", (getter)Dll_getprop_lock_interval, NULL,
+    "Samples between two decisions of the code lock.\n", NULL },
   { "noise_est", (getter)Dll_getprop_noise_est, NULL,
     "Current CFAR noise-power estimate E|O|^2 from the off-peak (noise) tap "
     "EMA.\n",

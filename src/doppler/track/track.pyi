@@ -2651,6 +2651,10 @@ class Dll:
         """
 
     @property
+    def lock_interval(self) -> float:
+        """Samples between two decisions of the code lock."""
+
+    @property
     def noise_est(self) -> float:
         """Current CFAR noise-power estimate E|O|^2 from the off-peak (noise)
         tap EMA.

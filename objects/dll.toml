@@ -212,6 +212,10 @@ type = "double"
 doc = "Last code-lock test statistic R = sqrt(2*sum|P|^2 / E|O|^2); compare against det_threshold_noncoherent(pfa, n_looks)."
 
 [[dll.properties]]
+name = "lock_interval"
+type = "double"
+
+[[dll.properties]]
 name = "noise_est"
 type = "double"
 doc = "Current CFAR noise-power estimate E|O|^2 from the off-peak (noise) tap EMA."

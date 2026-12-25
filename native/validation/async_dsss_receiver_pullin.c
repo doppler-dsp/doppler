@@ -155,9 +155,9 @@
  * count and, printed, at one fewer; `# carrier_lock_segments`: the
  * count at every segment count tried, with its delay.
  *
- * `--lock-counts` prints only `# lock_counts`: the verify counts create()
- * gives the code, carrier and timing locks, at the 415.1-B-1 floor and on
- * six generic designs.
+ * `--lock-counts` prints only `# lock_counts`: how often the locks decide and
+ * the verify counts create() gives them, for the code, carrier and timing
+ * locks, at the 415.1-B-1 floor and on six generic designs.
  *
  * `--windows W` prints, a draw, the symbol errors in each of the first
  * PI_WINDOWS_N windows of W symbols from the hand-over (`# windows`): the
@@ -2826,8 +2826,8 @@ pi_lock_counts (void)
   uint8_t code[SF];
   for (size_t i = 0; i < SF; i++)
     code[i] = (uint8_t)(i & 1u);
-  printf ("# lock_counts\nfc_ghz,chip_mcps,sym_rate,esn0_db,flag,n_up,"
-          "n_down\n");
+  printf ("# lock_counts\nfc_ghz,chip_mcps,sym_rate,esn0_db,flag,"
+          "interval_ms,n_up,n_down\n");
   for (size_t i = 0; i < sizeof d / sizeof *d; i++)
     {
       const double chip
@@ -2843,15 +2843,24 @@ pi_lock_counts (void)
       const struct
       {
         const char       *name;
+        double            s; /* seconds a decision, from the loop */
         dp_lockdet_rule_t r;
       } f[] = {
-        { "code", dp_async_dsss_receiver_get_code_lock_rule (rx) },
-        { "car", dp_async_dsss_receiver_get_car_lock_rule (rx) },
-        { "demod_sync", dp_async_dsss_receiver_get_demod_sync_lock_rule (rx) },
+        { "code",
+          dp_dll_get_lock_interval (rx->dll) / (chip * (double)rx->spc),
+          dp_async_dsss_receiver_get_code_lock_rule (rx) },
+        { "car",
+          dp_carrier_nda_get_lock_interval (&rx->car)
+              / (chip * (double)rx->spc),
+          dp_async_dsss_receiver_get_car_lock_rule (rx) },
+        { "demod_sync",
+          dp_ratesync_loop_lock_interval (&rx->rx->l.timing) / d[i].sym,
+          dp_async_dsss_receiver_get_demod_sync_lock_rule (rx) },
       };
       for (size_t k = 0; k < sizeof f / sizeof *f; k++)
-        printf ("%.1f,%.4f,%.0f,%.0f,%s,%u,%u\n", d[i].fc / 1e9, chip / 1e6,
-                d[i].sym, d[i].esn0, f[k].name, f[k].r.n_up, f[k].r.n_down);
+        printf ("%.1f,%.4f,%.0f,%.0f,%s,%.2f,%u,%u\n", d[i].fc / 1e9,
+                chip / 1e6, d[i].sym, d[i].esn0, f[k].name, 1e3 * f[k].s,
+                f[k].r.n_up, f[k].r.n_down);
       dp_async_dsss_receiver_destroy (rx);
     }
 }

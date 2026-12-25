@@ -82,7 +82,7 @@ SKIP_HERE = re.compile(
     r"(^|/)archive/"
     r"|^docs/c-api/|^cmake/public-symbols\.txt$|^CHANGELOG\.md$"
     r"|^changelog\.d/|^release-waivers/|^benchmarks/"
-    r"|^docs/dev/issue-tiers\.toml$|^docs/benchmarks\.md$"
+    r"|^docs/dev/issue(s\.md|-tiers\.toml)$|^docs/benchmarks\.md$"
     r"|^docs/guide/c-names\.md$"
     r"|^scripts/(\.unprefixed-names|\.retired-names"
     r"|check_namespace\.py|check_ccsds_isolation\.py"

@@ -204,7 +204,9 @@ def test_the_shipped_table_is_the_default(tmp_path: Path) -> None:
     table = SCRIPT.with_name("prefix-names.txt")
     for path in (SCRIPT, table):
         shutil.copy(path, tool.parent)
-    (tmp_path / "a.c").write_text("double _Complex *x = CF32;\n")
+    (tmp_path / "a.c").write_text(
+        "double _Complex *x = CF32;\n", encoding="utf-8"
+    )
     r = subprocess.run(
         [sys.executable, str(tool), str(tmp_path), "--write"],
         capture_output=True,
@@ -212,7 +214,7 @@ def test_the_shipped_table_is_the_default(tmp_path: Path) -> None:
         check=False,
     )
     assert r.returncode == 0, r.stdout + r.stderr
-    got = (tmp_path / "a.c").read_text()
+    got = (tmp_path / "a.c").read_text(encoding="utf-8")
     assert got == "double _Complex *x = DP_CF32;\n"
     assert tool.read_bytes() == SCRIPT.read_bytes()
     assert tool.with_name(table.name).read_bytes() == table.read_bytes()
@@ -225,6 +227,7 @@ def test_this_repositorys_records_are_not_read() -> None:
     records = {
         "CHANGELOG.md",
         "docs/benchmarks.md",
+        "docs/dev/issues.md",
         "scripts/prefix-names.txt",
         # Their subject is a name without the prefix.
         "scripts/check_ccsds_isolation.py",

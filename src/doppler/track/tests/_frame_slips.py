@@ -53,7 +53,7 @@ import numpy as np
 from doppler.ber import BerMeter
 
 #: The widest search `BerMeter.align` makes in one call: it holds at most
-#: `BER_MAX_LAGS` = 2048 lags (`native/src/ber_meter/ber_meter_core.c`)
+#: `DP_BER_MAX_LAGS` = 2048 lags (`native/src/ber_meter/ber_meter_core.c`)
 #: and silently narrows a wider `lag_span` to 1023. A wider search is laid
 #: as tiles of this half-width.
 TILE_SPAN = 1023

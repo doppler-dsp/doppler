@@ -201,9 +201,9 @@ The threshold is set on the statistic's null, which depends on `m`. For m &gt;= 
 * `truth_len` How many. 
 * `m` Constellation order. 
 * `t0` Truth index of the marker's first occurrence. 
-* `n_marker` Marker length in symbols; 0 selects BER\_SYNC\_SYMS. 
+* `n_marker` Marker length in symbols; 0 selects DP\_BER\_SYNC\_SYMS. 
 * `period` Repeat period in symbols; 0 for a single occurrence. 
-* `lag_span` Search half-width; 0 selects BER\_LAG\_SPAN. 
+* `lag_span` Search half-width; 0 selects DP\_BER\_LAG\_SPAN. 
 * `pfa` Whole-search false-alarm probability; 0 selects 1e-6. 
 
 
@@ -252,9 +252,9 @@ Correlates the known marker `truth[t0 .. t0 + n_marker)` against `rx` over a spa
 * `rx` Recovered symbols to align against the truth. 
 * `rx_len` How many recovered symbols. 
 * `t0` Truth index of the marker's first occurrence. 
-* `n_marker` Marker length in symbols; 0 selects BER\_SYNC\_SYMS. 
+* `n_marker` Marker length in symbols; 0 selects DP\_BER\_SYNC\_SYMS. 
 * `period` Repeat period in symbols; 0 for a single occurrence. 
-* `lag_span` Search half-width in symbols; 0 selects BER\_LAG\_SPAN. 
+* `lag_span` Search half-width in symbols; 0 selects DP\_BER\_LAG\_SPAN. 
 * `pfa` Whole-search false-alarm probability; 0 selects 1e-6. 
 
 
@@ -440,9 +440,9 @@ ber_align_t dp_ber_meter_detect (
 * `rx` Recovered symbols. 
 * `rx_len` How many. 
 * `t0` Truth index of the marker's first occurrence. 
-* `n_marker` Marker length in symbols; 0 selects BER\_SYNC\_SYMS. 
+* `n_marker` Marker length in symbols; 0 selects DP\_BER\_SYNC\_SYMS. 
 * `period` Repeat period in symbols; 0 for a single occurrence. 
-* `lag_span` Search half-width; 0 selects BER\_LAG\_SPAN. 
+* `lag_span` Search half-width; 0 selects DP\_BER\_LAG\_SPAN. 
 * `pfa` Whole-search false-alarm probability; 0 selects 1e-6. 
 
 
@@ -1349,7 +1349,7 @@ The stateful [**dp\_ber\_meter\_align()**](ber__meter__core_8h.md#function-dp_be
 * `state` Must be non-NULL. 
 * `align` The alignment record to install verbatim. Its `ok` flag is stored but not checked: installing it is the caller's statement that it is known, so score() uses it. 
 * `t0` Truth index of the marker's first occurrence. 
-* `n_marker` Marker length in symbols; 0 selects BER\_SYNC\_SYMS. 
+* `n_marker` Marker length in symbols; 0 selects DP\_BER\_SYNC\_SYMS. 
 * `period` Repeat period in symbols; 0 for a single occurrence. 
 
 

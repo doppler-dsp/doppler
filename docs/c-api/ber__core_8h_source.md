@@ -22,19 +22,19 @@ extern "C"
 {
 #endif
 
-#define BER_TARGET_SER 1e-3
+#define DP_BER_TARGET_SER 1e-3
 
-#define BER_TARGET_ERRORS 200u
+#define DP_BER_TARGET_ERRORS 200u
 
-#define BER_CONF 0.99
+#define DP_BER_CONF 0.99
 
-#define BER_LAG_SPAN 200
+#define DP_BER_LAG_SPAN 200
 
-#define BER_SYNC_SYMS 256u
+#define DP_BER_SYNC_SYMS 256u
 
-#define BER_SYNC_PFA 1e-6
+#define DP_BER_SYNC_PFA 1e-6
 
-#define BER_MAX_LAGS 2048
+#define DP_BER_MAX_LAGS 2048
 
   /* ── records ──────────────────────────────────────────────────────────── */
 

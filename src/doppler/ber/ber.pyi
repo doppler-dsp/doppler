@@ -200,11 +200,11 @@ class BerMeter:
         t0 : int, default 0
             Truth index of the marker's first occurrence.
         n_marker : int, default 0
-            Marker length in symbols; 0 selects BER_SYNC_SYMS.
+            Marker length in symbols; 0 selects DP_BER_SYNC_SYMS.
         period : int, default 0
             Repeat period in symbols; 0 for a single occurrence.
         lag_span : int, default 0
-            Search half-width in symbols; 0 selects BER_LAG_SPAN.
+            Search half-width in symbols; 0 selects DP_BER_LAG_SPAN.
         pfa : float, default 0.0
             Whole-search false-alarm probability; 0 selects 1e-6.
 
@@ -618,9 +618,9 @@ class FrameMeter:
     ----------
     target_errors : int, default 200
         frame errors to accumulate before `enough`; 0 is taken as
-        BER_TARGET_ERRORS.
+        DP_BER_TARGET_ERRORS.
     conf : float, default 0.99
-        confidence level in (0, 1); 0 is taken as BER_CONF.
+        confidence level in (0, 1); 0 is taken as DP_BER_CONF.
 
     Raises
     ------

@@ -619,11 +619,19 @@ dp_ber_meter_score (dp_ber_meter_state_t *s, const float _Complex *rx,
     }
   if (scored)
     {
+      /* The cross-checks see the window the rate saw: the part of [lo, hi)
+         the truth covers. A receiver that runs on after the signal ends
+         puts out noise there, which is no fault of its own. Something was
+         scored, so that part is not empty. */
+      const long first = -(long)lag;
+      const long end   = (long)s->truth_len - (long)lag;
+      if (first > 0 && (size_t)first > lo)
+        lo = (size_t)first;
+      if ((size_t)end < hi)
+        hi = (size_t)end;
       s->bursts++;
       s->win_lo = lo;
       s->win_hi = hi;
-      /* The cross-checks see the window the rate saw: a different one
-         disagrees with it for no fault of the receiver's. */
       if (hi - lo >= 20)
         {
           s->evm_sum += dp_ber_evm_db (rx, hi, lo, hi, s->m);
@@ -954,6 +962,13 @@ dp_ber_meter_set_state (dp_ber_meter_state_t *s, const void *blob)
   const uint64_t verdict = dp_r_u64 (&r);
   if (refusal > DP_BER_REFUSAL_WRONG_TRUTH
       || verdict > DP_BER_VERDICT_FEW_ERRORS)
+    return DP_ERR_INVALID;
+  /* Counts no scoring can leave, and an alignment score() could not use. The
+     bits are the symbols' at this order, so a blob of another one is refused
+     here too; the division keeps the product from wrapping. */
+  if (t.errors > t.symbols || t.bit_errors > t.bits
+      || t.bits % (size_t)t.bps != 0 || t.bits / (size_t)t.bps != t.symbols
+      || (t.armed && !isfinite (a->phase)))
     return DP_ERR_INVALID;
   a->refusal = (int)refusal;
   t.verdict  = (int)verdict;

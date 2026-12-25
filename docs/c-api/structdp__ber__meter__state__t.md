@@ -614,7 +614,7 @@ size_t dp_ber_meter_state_t::win_hi;
 
 
 
-One past the last. 
+One past its last. 
  
 
 
@@ -632,7 +632,7 @@ size_t dp_ber_meter_state_t::win_lo;
 
 
 
-First symbol the last score() took. 
+The last score()'s window, where the truth covers it: its first symbol. 
  
 
 

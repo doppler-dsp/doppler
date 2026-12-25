@@ -185,3 +185,38 @@ def test_score_without_hi_goes_to_the_end():
     met.reset()
     assert met.score(rx, hi=0) == 0
     assert (met.symbols, met.skipped) == (0, 0)
+
+
+def test_noise_after_the_last_known_symbol_is_in_no_reading():
+    """A receiver that keeps running when the signal ends: the same report as
+    without the tail. It read ``snr_off`` once the tail was long enough."""
+    import numpy as np
+
+    rng = np.random.default_rng(11)
+    truth = rng.integers(0, 2, size=5000).astype(np.uint8)
+    rx = _bpsk(truth, 6.0, rng)
+    w = 0.35 * rng.normal(size=(2, 3000))
+    tail = (w[0] + 1j * w[1]).astype(np.complex64)
+    met = BerMeter(m=2, target_errors=1)
+    met.set_truth(truth)
+    cut = met.measure(rx, esn0_db=6.0)
+    assert met.verdict == "ok"
+    met.reset()
+    rep = met.measure(np.concatenate([rx, tail]), esn0_db=6.0)
+    assert met.verdict == "ok"
+    assert (rep.evm_db, rep.snr_db, rep.hi) == (cut.evm_db, cut.snr_db, 5000)
+
+
+def test_a_table_of_flags_needs_its_number_of_flags():
+    """Without it a 2-D table was read as one long flag, up from 100."""
+    import numpy as np
+    import pytest
+
+    from doppler.ber import ber_lock_window
+
+    flags = np.zeros((2, 1000), np.uint8)
+    flags[0, 100:] = 1
+    flags[1, 150:] = 1
+    with pytest.raises(TypeError, match="n_flags"):
+        ber_lock_window(flags)
+    assert ber_lock_window(flags, n_flags=2).at == 150

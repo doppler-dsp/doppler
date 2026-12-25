@@ -62,7 +62,7 @@ that, three refusals in ten end on a good burst and read `ok`.
 **With `start` left out, the pull-in is scored.** The call cannot tell a
 receiver that is still settling from a bad one, so it does not guess a start.
 The report repeats the `start` it used, and the header says how to leave the
-pull-in out: pass the later of `ber_lock_window(flags).at`, where the receiver
+pull-in out: pass the later of `ber_lock_window(flags, n_flags).at`, where the receiver
 publishes lock flags, and `ber_settle_syms()` of its loop bandwidths.
 `dp_ber_settle()` of the test helper is that choice, and the harnesses keep it
 there: it is one `max` over the two.

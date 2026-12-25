@@ -3,13 +3,15 @@
 
 The library held tools for measuring an error rate that nobody could call from
 Python, and scripts grew their own copies of them (doppler#4110). This
-compares three lists, so that a new function cannot go the same way:
+compares the lists, so that a new function cannot go the same way:
 
 - each public ``dp_ber_*``, ``dp_ber_meter_*`` and ``dp_frame_meter_*``
   function has its name in ``doppler.ber``: ``ber_*``, or a member of
   ``BerMeter`` or ``FrameMeter`` (``get_x`` is the property ``x``);
 - each of those Python names, and each field of the records they return, is
   written as code in ``docs/guide/error-rates.md``;
+- each value of ``align_refusal`` and ``verdict`` that tells a user something
+  is wrong is written there as they read it, in quotes: ``"too_short"``;
 - ``scripts/.ber-names-exempt`` holds the exceptions, ``<name>: <reason>``. A
   line without a reason fails, and so does one that is no longer needed.
 
@@ -45,6 +47,19 @@ def c_functions(header: str) -> set[str]:
     """
     code = re.sub(r"/\*.*?\*/|//[^\n]*", "", header, flags=re.S)
     return set(re.findall(r"\b(dp_(?:ber|frame_meter)_\w+)\s*\(", code))
+
+
+def fault_values(header: str) -> set[str]:
+    """The refusals and verdicts a header numbers, as Python spells them.
+
+    The ones that report no fault are left out: a user has nothing to do.
+
+    >>> h = "DP_BER_VERDICT_OK = 1, DP_BER_REFUSAL_AT_EDGE   = 4,"
+    >>> sorted(fault_values(h))
+    ['at_edge']
+    """
+    names = re.findall(r"\bDP_BER_(?:REFUSAL|VERDICT)_(\w+)\s*=", header)
+    return {n.lower() for n in names} - {"untried", "none", "unmeasured", "ok"}
 
 
 def python_names(stub: str) -> tuple[set[str], dict[str, set[str]]]:
@@ -108,7 +123,11 @@ def problems(root: Path) -> list[str]:
     if not in_c or not functions or not classes:
         return [f"nothing was read from {HEADERS[0]} or {STUB}"]
     exempt, bad = exemptions(read(EXEMPT))
-    words = code_words(read(GUIDE))
+    guide = read(GUIDE)
+    words = code_words(guide)
+    values = set().union(*(fault_values(read(h)) for h in HEADERS))
+    if not values:
+        return ["no refusal or verdict was read from the headers"]
     names = {f: f for f in functions}
     for cls, members in classes.items():
         names[cls] = cls
@@ -125,6 +144,11 @@ def problems(root: Path) -> list[str]:
         f"doppler.ber.{n} is not in {GUIDE}: say when to use it, or give the "
         f"reason in {EXEMPT}"
         for n in sorted(unsaid - exempt.keys())
+    ]
+    out += [
+        f'"{v}" is not in {GUIDE}: say what it means and what to do'
+        for v in sorted(values)
+        if f'`"{v}"`' not in guide
     ]
     out += [
         f"{EXEMPT}: {n} needs no exception now: delete its line"

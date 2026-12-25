@@ -106,7 +106,7 @@ class BerReport(tuple[float, float, float, float, float, float, int, int, int, i
     lo : int
         First symbol scored in the last burst.
     hi : int
-        One past the last.
+        One past the last, at most the truth's end.
     least : int
         The fewest symbols that burst needed.
     measured : int
@@ -199,7 +199,7 @@ class BerReport(tuple[float, float, float, float, float, float, int, int, int, i
 
     @property
     def hi(self) -> int:
-        """One past the last."""
+        """One past the last, at most the truth's end."""
 
     @property
     def least(self) -> int:
@@ -488,7 +488,10 @@ class BerMeter:
         used VERBATIM: no lag search, no rotation search, no minimisation of
         any kind over the answer. Symbols covered by a marker occurrence are
         excluded, as are any whose truth index falls outside the installed
-        sequence; both land in skipped.
+        sequence; both land in skipped. The EVM and the blind Es/N0 are read
+        over the part of the window that the sequence covers, so what a
+        receiver puts out before the first known symbol or after the last one
+        does not count against it.
 
         Parameters
         ----------
@@ -1850,7 +1853,7 @@ def ber_confidence(
 
 def ber_lock_window(
     flags: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
-    n_flags: int = 1,
+    n_flags: int,
     limit: int = 0,
     sustain: int = 200,
     min_frac: float = 0.9,
@@ -1865,8 +1868,9 @@ def ber_lock_window(
     ----------
     flags : npt.NDArray[np.uint8] | bytes | bytearray | memoryview
         The flags one after another, flags_len / n_flags entries each,
-        nonzero = up. In Python, a 2-D array with one row a flag.
-    n_flags : int, default 1
+        nonzero = up. In Python, a 2-D array with one row a flag, and its
+        row count as n_flags.
+    n_flags : int
         How many flags; 0 selects 1.
     limit : int, default 0
         The last index the window may open at; 0 selects the whole record.

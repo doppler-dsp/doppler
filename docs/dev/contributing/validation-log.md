@@ -73,7 +73,7 @@ listed the moment its folder exists. There is no list here to update.
 | --------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------ | -------- | -------------------------- |
 | [BurstCapture](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/acquire/tests/validation/burst_capture/results.md)          | `acquire`     | 27/27  | 7        | 1 — F6                     |
 | [AGC](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/agc/tests/validation/agc/results.md)                                 | `agc`         | 18/18  | 6        | 2 — F4, F6                 |
-| [ber_meter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/ber/tests/validation/ber_meter/results.md)                     | `ber`         | 71/71  | 4        | none                       |
+| [ber_meter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/ber/tests/validation/ber_meter/results.md)                     | `ber`         | 77/77  | 4        | none                       |
 | [The ring buffer](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/buffer/tests/validation/buffer/results.md)               | `buffer`      | 34/34  | 8        | 1 — F8                     |
 | [Interleaver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/coding/tests/validation/interleaver/results.md)              | `coding`      | 20/20  | 8        | 2 — F7, F8                 |
 | [The correlator](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/correlation/tests/validation/correlator/results.md)       | `correlation` | 85/85  | 25       | 3 — F14, F15, F16          |

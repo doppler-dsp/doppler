@@ -153,13 +153,14 @@ A refusal is a result: these symbols do not show where they sit in the truth.
 It never means "use the nearest lag". `align_refusal` names the check that
 failed:
 
-| `align_refusal`  | what it means                                                  | what to do                                                              |
-| ---------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `"too_short"`    | too little to judge a peak by                                  | more symbols, a marker of 8 or more, or a wider `lag_span`              |
-| `"not_detected"` | the peak does not clear the false-alarm gate                   | a longer marker, or a wider search: the table above says which you need |
-| `"at_edge"`      | the peak is on the edge of the search                          | a wider `lag_span`: the true lag may be outside it                      |
-| `"ambiguous"`    | another lag is nearly as good                                  | a marker that does not repeat itself: `marker_place()` finds one        |
-| `"wrong_truth"`  | no truth is installed, or not the one this alignment came from | `set_truth()` with that one, or `align()` again                         |
+| `align_refusal`  | what it means                                                                                        | what to do                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `"too_short"`    | too little to judge a peak by                                                                        | more symbols, a marker of 8 or more, or a wider `lag_span`              |
+| `"not_detected"` | the peak does not clear the false-alarm gate                                                         | a longer marker, or a wider search: the table above says which you need |
+| `"at_edge"`      | the peak is on the edge of the search                                                                | a wider `lag_span`: the true lag may be outside it                      |
+| `"no_marker"`    | no stretch of the symbols, at this marker length and search, can fix an alignment (from `measure()`) | a longer marker, symbols that do not repeat, or a longer burst          |
+| `"ambiguous"`    | another lag is nearly as good                                                                        | a marker that does not repeat itself: `marker_place()` finds one        |
+| `"wrong_truth"`  | no truth is installed, or not the one this alignment came from                                       | `set_truth()` with that one, or `align()` again                         |
 
 Data often opens with an idle pattern or a run of one symbol, which looks the
 same at many lags. `t0=met.marker_place(rx)` puts the marker on the first
@@ -261,7 +262,8 @@ nan
 A receiver hands out every symbol from the start of tracking, and you choose
 which to count. Its lock flags are a guide to how reliable they are, and rise
 some time after the symbols are good. For the rate of a settled link, start
-where they do. `ber_lock_window` takes them all, one row a flag: `at` is where
+where they do. `ber_lock_window` takes them all, one row a flag, with the number of rows as
+`n_flags`: `at` is where
 the last one came up to stay, and `changes` counts any flag moving after that, the
 first time at `first_change`. `which` is the flag that came up last. The result
 is a [`BerLockWindow`][doppler.ber.BerLockWindow].

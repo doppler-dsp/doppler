@@ -351,14 +351,22 @@ win_child (const struct win_case *c)
   if (c->restore && dp_restore_signal (c->sig) != DP_OK)
     return 3;
 
+  /* What the case must end with. Only the flag grows after the first press:
+     the CRT drops the signal() handler as it calls it. */
+  const int flag  = c->want == WIN_DIED ? -1 : (int)(c->want >> 4 & 0xF);
+  const int heard = (int)(c->want & 0xF);
   for (int i = 1; i <= c->presses; i++)
     {
       if (!GenerateConsoleCtrlEvent (
               c->sig == SIGINT ? CTRL_C_EVENT : CTRL_BREAK_EVENT, 0))
         return 4;
-      /* The event arrives on a thread of its own. Wait for it, then long
-         enough for the rest of the chain, the system's kill included. */
-      for (int ms = 0; ms < 5000 && dp_interrupted () + win_heard < i;
+      /* The event arrives on a thread of its own, which sets the flag first
+         and calls the next listener after. Wait for all that this press
+         leaves, or for the system to end us, then a little for anything it
+         should not. */
+      const int want = i < flag ? i : flag;
+      for (int ms = 0;
+           ms < 5000 && (dp_interrupted () != want || win_heard != heard);
            ms += 10)
         Sleep (10);
       Sleep (100);

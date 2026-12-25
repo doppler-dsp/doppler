@@ -473,7 +473,7 @@ def main(argv=None):
         metavar="PT",
         help="the font size of --line and --vline labels (default 9)",
     )
-    args = ap.parse_args(argv)
+    args = ap.parse_intermixed_args(argv)
     if args.caption and args.caption_file:
         raise SystemExit("--caption and --caption-file: give one")
     caption = args.caption

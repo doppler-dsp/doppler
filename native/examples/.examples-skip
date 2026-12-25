@@ -15,6 +15,7 @@
 # when no broker can make the example terminate.
 
 pipeline_demo: broker: PUSH/PULL over JetStream between two IN-PROCESS threads, so it needs a broker but no peer -- it sends NUM_BATCHES and exits, which is what makes it conditional rather than excluded
+stream_clean_stop_demo: broker: one sender and two blocked listeners in one process, over a live broker; sends 500 frames, stops itself and exits
 
 # The three below are live dashboards: each prints "Press Ctrl+C to stop"
 # and has no exit condition, so no broker makes them terminate and a smoke

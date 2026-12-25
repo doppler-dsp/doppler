@@ -65,8 +65,8 @@ def _broker_reachable(host: str = "127.0.0.1", port: int = 4222) -> bool:
         return False
 
 
-def _start(name: str) -> tuple[subprocess.Popen, list[str]]:
-    """Run one example in its own process group, draining its output.
+def _start(*cmd: str) -> tuple[subprocess.Popen, list[str]]:
+    """Run one command in its own process group, draining its output.
 
     Two things, and the second is not optional. The process group is so a
     signal reaches it exactly as a terminal's Ctrl+C would. The drain
@@ -78,7 +78,7 @@ def _start(name: str) -> tuple[subprocess.Popen, list[str]]:
     race decided by how fast the reader is.
     """
     proc = subprocess.Popen(
-        [str(BIN / name)],
+        list(cmd),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         stdin=subprocess.DEVNULL,
@@ -118,9 +118,9 @@ def test_receiver_stops_on_sigint_after_the_sender_has_stopped() -> None:
     if not _broker_reachable():
         pytest.skip("two-process C example: no NATS broker on :4222")
 
-    rcv, rx_out = _start("receiver")
+    rcv, rx_out = _start(str(BIN / "receiver"))
     time.sleep(1.0)
-    tx, tx_out = _start("transmitter")
+    tx, tx_out = _start(str(BIN / "transmitter"))
 
     # Wait for the SENDER to say it is up before anything is interrupted.
     # Its banner is printed after `signal(SIGINT, ...)` in main(), so the
@@ -180,6 +180,41 @@ def test_receiver_stops_on_sigint_after_the_sender_has_stopped() -> None:
             if p.poll() is None:
                 os.killpg(os.getpgid(p.pid), signal.SIGKILL)
                 p.wait(timeout=5)
+
+
+@pytest.mark.parametrize("face", ["c", "python"])
+def test_clean_stop_demo_ends_on_sigint(face: str) -> None:
+    """Ctrl+C ends the sender and both blocked receivers, and exits 0.
+
+    The example gates run it with its own stop, which never installs a
+    signal; this is the run a reader makes. Exit 0 is the example's own
+    check that the listener heard the ending and lost no frame.
+    """
+    name = "stream_clean_stop_demo"
+    if face == "c":
+        _require(name)
+        cmd = [str(BIN / name), "0"]
+    else:
+        script = REPO / "src" / "doppler" / "examples" / f"{name}.py"
+        cmd = [sys.executable, "-u", str(script), "0"]
+    if not _broker_reachable():
+        pytest.skip(f"{name}: no NATS broker on :4222")
+
+    proc, out = _start(*cmd)
+    try:
+        deadline = time.monotonic() + 20.0
+        while not any("press Ctrl+C" in ln for ln in out):
+            assert proc.poll() is None, "".join(out)
+            assert time.monotonic() < deadline, "it never started sending"
+            time.sleep(0.05)
+        time.sleep(0.3)
+        _interrupt(proc)
+        # Under the 5 s it would wait for an ending that never came.
+        assert proc.wait(timeout=4.0) == 0, "".join(out)
+    finally:
+        if proc.poll() is None:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+            proc.wait(timeout=5)
 
 
 #: Python examples whose C twin prints the same result lines. The Python

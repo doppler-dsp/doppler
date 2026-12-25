@@ -47,7 +47,8 @@ foreach(_ex async_dsss_pool_demo async_dsss_receiver_lifecycle async_dsss_receiv
 endforeach()
 if(DP_WITH_STREAM)
     foreach(_ex transmitter receiver pipeline_demo spectrum_analyzer
-                graceful_shutdown_demo spool_follow_demo)
+                graceful_shutdown_demo spool_follow_demo
+                stream_clean_stop_demo)
         add_executable(${_ex} ${_ex}.c)
         target_include_directories(${_ex} PRIVATE
             ${CMAKE_SOURCE_DIR}/native/inc

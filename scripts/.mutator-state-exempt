@@ -32,6 +32,7 @@
 # key                                                   verdict           reason
 
 # -- LOST (12)
+BerMeter.set_truth                                      LOST              the truth is the caller's input, of any length: a restored meter is given it again (header, family 5, #2083)
 BurstCapture.configure_search_raw                       LOST              mid-stream it resets acq's position but not samples_fed, so a capture refuses its own later checkpoint (#2087)
 DDC.norm_freq                                           LOST              family 1, the LO/NCO root: norm_freq is not in the leaf blob (#2079)
 Ddcr.norm_freq                                          LOST              family 1, the LO/NCO root: norm_freq is not in the leaf blob (#2079)
@@ -44,7 +45,7 @@ _SynthEngine.set_nsps                                   LOST              family
 RateSync.bn                                             LOST              family 5: the receivers' loop/lock setters (#2083)
 RateSync.configure                                      LOST              family 5: the receivers' loop/lock setters, bn and zeta (#2083)
 
-# -- UNPROBED (21)
+# -- UNPROBED (20)
 Correlator.keep_surface                                 UNPROBED          a flag: one value besides the default, so no two accepted values differ for the probe; the blob carries it (version 2), pinned in C by test_correlator_create's test_keep_surface_travels; replaces: Acquisition.keep_surface
 Correlator.block_prompt                                 UNPROBED          an out-buffer reader: inert, and nothing exact says it only reads (its C takes a non-const state); C constness would classify it (#2093); replaces: Acquisition.block_prompt
 Correlator.block_raw                                    UNPROBED          an out-buffer reader: inert, and nothing exact says it only reads (its C takes a non-const state); C constness would classify it (#2093); replaces: Acquisition.block_raw
@@ -80,13 +81,7 @@ _SynthEngine.dp_wfm_synth_reseed_noise                  C_ONLY            family
 _SynthEngine.dp_wfm_synth_set_refill                    C_ONLY            a sink; confirm EXEMPT through the C twin (#2077)
 _SynthEngine.dp_wfm_synth_set_refill_state              C_ONLY            family 4 (#2082); C twin #2077
 
-# -- NO_RECIPE (41)
-BerMeter.align                                          NO_RECIPE         BerMeter has no test_state_serialization CASES row (#2078); writes last and mk_*, which score reads, family 5 (#2083)
-BerMeter.ber                                            NO_RECIPE         BerMeter has no test_state_serialization CASES row (#2078)
-BerMeter.interval                                       NO_RECIPE         BerMeter has no test_state_serialization CASES row (#2078)
-BerMeter.score                                          NO_RECIPE         BerMeter has no test_state_serialization CASES row (#2078)
-BerMeter.ser                                            NO_RECIPE         BerMeter has no test_state_serialization CASES row (#2078)
-BerMeter.set_truth                                      NO_RECIPE         BerMeter has no test_state_serialization CASES row (#2078); family 5 (#2083)
+# -- NO_RECIPE (35)
 BpskReceiver.bits                                       NO_RECIPE         BpskReceiver has no test_state_serialization CASES row (#2078)
 BpskReceiver.bits_max_out                               NO_RECIPE         BpskReceiver has no test_state_serialization CASES row (#2078)
 BpskReceiver.norm_freq                                  NO_RECIPE         BpskReceiver has no test_state_serialization CASES row (#2078); family 1 (#2079)

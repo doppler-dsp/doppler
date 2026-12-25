@@ -43,7 +43,7 @@ _PSD — averaging power-spectral-density estimator (Welch's method), its per-fr
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**psd\_\_core\_8h\_1a61dadd085c1777f559549e05962b2c9e**](#enum-psd__core_8h_1a61dadd085c1777f559549e05962b2c9e)  <br>_The window of_ [_**dp\_psd\_create()**_](psd__core_8h.md#function-dp_psd_create) _and_[_**dp\_psd\_kernel\_init()**_](psd__core_8h.md#function-dp_psd_kernel_init) _, and of the objects built on them: all four for the Spectrogram (which holds a kernel), a subset for carrier acquisition (_[_**dp\_carrier\_acq\_create()**_](carrier__acq__core_8h.md#function-dp_carrier_acq_create) _says which)._ |
+| enum  | [**psd\_\_core\_8h\_1a726ca809ffd3d67ab4b8476646f26635**](#enum-psd__core_8h_1a726ca809ffd3d67ab4b8476646f26635)  <br>_The window of_ [_**dp\_psd\_create()**_](psd__core_8h.md#function-dp_psd_create) _and_[_**dp\_psd\_kernel\_init()**_](psd__core_8h.md#function-dp_psd_kernel_init) _, and of the objects built on them: all four for the Spectrogram (which holds a kernel), a subset for carrier acquisition (_[_**dp\_carrier\_acq\_create()**_](carrier__acq__core_8h.md#function-dp_carrier_acq_create) _says which)._ |
 
 
 
@@ -165,11 +165,11 @@ The kernel's: [**dp\_psd\_kernel\_init()**](psd__core_8h.md#function-dp_psd_kern
 
 
 
-### enum psd\_\_core\_8h\_1a61dadd085c1777f559549e05962b2c9e 
+### enum psd\_\_core\_8h\_1a726ca809ffd3d67ab4b8476646f26635 
 
 _The window of_ [_**dp\_psd\_create()**_](psd__core_8h.md#function-dp_psd_create) _and_[_**dp\_psd\_kernel\_init()**_](psd__core_8h.md#function-dp_psd_kernel_init) _, and of the objects built on them: all four for the Spectrogram (which holds a kernel), a subset for carrier acquisition (_[_**dp\_carrier\_acq\_create()**_](carrier__acq__core_8h.md#function-dp_carrier_acq_create) _says which)._
 ```C++
-enum psd__core_8h_1a61dadd085c1777f559549e05962b2c9e {
+enum psd__core_8h_1a726ca809ffd3d67ab4b8476646f26635 {
     DP_PSD_WINDOW_HANN = 0,
     DP_PSD_WINDOW_KAISER = 1,
     DP_PSD_WINDOW_BLACKMAN_HARRIS = 2,

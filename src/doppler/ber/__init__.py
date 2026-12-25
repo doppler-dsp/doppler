@@ -4,10 +4,15 @@ Examples
 --------
 >>> import numpy as np
 >>> from doppler.ber import BerMeter
->>> truth = (np.arange(64) & 1).astype(np.uint8)
->>> m = BerMeter()
->>> _ = m.set_truth(truth)
->>> m.score((1.0 - 2.0 * truth).astype(np.complex64))
+>>> truth = np.random.default_rng(1).integers(0, 2, 1000, dtype=np.uint8)
+>>> rx = (1.0 - 2.0 * truth).astype(np.complex64)
+>>> m = BerMeter(m=2)
+>>> m.set_truth(truth)
+>>> m.align(rx)
+1
+>>> m.score(rx)  # all but the 256 that fixed the alignment
+744
+>>> m.errors
 0
 
 """
@@ -21,10 +26,13 @@ if _sys.platform == "win32" and hasattr(_os, "add_dll_directory"):
 del _os, _sys
 
 from .ber import (  # noqa: E402
+    BER_ALIGN_REFUSAL,
+    BER_VERDICT,
     BerInterval,
     BerLockWindow,
     BerLoss,
     BerMeter,
+    BerReport,
     FrameMeter,
     ber_confidence,
     ber_esn0_db_for_ser,
@@ -60,4 +68,7 @@ __all__ = [
     "ber_lock_window",
     "ber_loss_db",
     "ber_qfunc",
+    "BerReport",
+    "BER_ALIGN_REFUSAL",
+    "BER_VERDICT",
 ]

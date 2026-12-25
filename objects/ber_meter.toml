@@ -111,11 +111,11 @@ doc = "True once target_errors have been counted. THE stop condition for a measu
 
 [[ber_meter.methods]]
 name = "score"
-doc = "Score rx[lo:hi] against the truth and accumulate; returns the symbols scored. Uses the supplied alignment VERBATIM -- no lag search, no rotation search, no minimisation of any kind over the answer. Uses the alignment align() last detected, together with the marker geometry that found it, so a measurement cannot be handed an alignment belonging to a different burst. Symbols covered by a marker occurrence are excluded, as are any whose truth index falls outside the installed sequence; both land in `skipped`. Before any align(), or after one that failed, it scores nothing, leaves the counters alone and returns 0, rather than scoring at lag 0 and phase 0."
+doc = "Score rx[lo:hi] against the truth and accumulate; returns the symbols scored. With no hi, to the end of rx. Uses the supplied alignment VERBATIM -- no lag search, no rotation search, no minimisation of any kind over the answer. Uses the alignment align() last detected, together with the marker geometry that found it, so a measurement cannot be handed an alignment belonging to a different burst. Symbols covered by a marker occurrence are excluded, as are any whose truth index falls outside the installed sequence; both land in `skipped`. Before any align(), after one that failed, or with another truth than the one it was aligned to, it scores nothing, leaves the counters alone and returns 0, rather than scoring at lag 0 and phase 0."
 arg_type = "void"
 return_type = "size_t"
 nogil = true
-params = [{ name = "rx", type = "float _Complex[]" }, { name = "lo", type = "size_t", default = "0" }, { name = "hi", type = "size_t", default = "0" }]
+params = [{ name = "rx", type = "float _Complex[]" }, { name = "lo", type = "size_t", default = "0" }, { name = "hi", type = "size_t", default = "SIZE_MAX" }]
 
 [[ber_meter.methods]]
 name = "ser"
@@ -200,12 +200,94 @@ name = "align_ok"
 type = "int"
 doc = "True when the last align() was detected, unambiguous and unsaturated. score() is meaningless unless this is True."
 
+[[ber_meter.methods]]
+name = "measure"
+arg_type = "void"
+nogil = true
+params = [{ name = "rx", type = "float _Complex[]" }, { name = "esn0_db", type = "double", default = "DP_BER_ESN0_NONE" }, { name = "start", type = "size_t", default = "0" }, { name = "n_marker", type = "size_t", default = "0" }, { name = "lag_span", type = "int", default = "0" }, { name = "pfa", type = "double", default = "0.0" }]
+return_type = "dp_ber_meter_report_t"
+result_fields = [
+    {name = "ser", type = "double"},
+    {name = "ser_lo", type = "double"},
+    {name = "ser_hi", type = "double"},
+    {name = "ber", type = "double"},
+    {name = "ber_lo", type = "double"},
+    {name = "ber_hi", type = "double"},
+    {name = "errors", type = "size_t"},
+    {name = "symbols", type = "size_t"},
+    {name = "bit_errors", type = "size_t"},
+    {name = "bits", type = "size_t"},
+    {name = "evm_db", type = "double"},
+    {name = "snr_db", type = "double"},
+    {name = "esn0_db", type = "double"},
+    {name = "theory_ser", type = "double"},
+    {name = "theory_ber", type = "double"},
+    {name = "loss_db", type = "double"},
+    {name = "loss_lo", type = "double"},
+    {name = "loss_hi", type = "double"},
+    {name = "start", type = "size_t"},
+    {name = "lo", type = "size_t"},
+    {name = "hi", type = "size_t"},
+    {name = "least", type = "size_t"},
+    {name = "measured", type = "size_t"},
+    {name = "refused", type = "size_t"},
+    {name = "ok", type = "int"},
+]
+single = true
+record_name = "BerReport"
+record_doc = "An error rate with what is needed to believe it. `ok` is 1 when `BerMeter.verdict` is \"ok\"; NaN where the Es/N0 was not given or nothing was scored."
+record_module = "doppler.ber"
+
+[[ber_meter.methods]]
+name = "report"
+arg_type = "void"
+params = [{ name = "esn0_db", type = "double", default = "DP_BER_ESN0_NONE" }]
+return_type = "dp_ber_meter_report_t"
+result_fields = [
+    {name = "ser", type = "double"},
+    {name = "ser_lo", type = "double"},
+    {name = "ser_hi", type = "double"},
+    {name = "ber", type = "double"},
+    {name = "ber_lo", type = "double"},
+    {name = "ber_hi", type = "double"},
+    {name = "errors", type = "size_t"},
+    {name = "symbols", type = "size_t"},
+    {name = "bit_errors", type = "size_t"},
+    {name = "bits", type = "size_t"},
+    {name = "evm_db", type = "double"},
+    {name = "snr_db", type = "double"},
+    {name = "esn0_db", type = "double"},
+    {name = "theory_ser", type = "double"},
+    {name = "theory_ber", type = "double"},
+    {name = "loss_db", type = "double"},
+    {name = "loss_lo", type = "double"},
+    {name = "loss_hi", type = "double"},
+    {name = "start", type = "size_t"},
+    {name = "lo", type = "size_t"},
+    {name = "hi", type = "size_t"},
+    {name = "least", type = "size_t"},
+    {name = "measured", type = "size_t"},
+    {name = "refused", type = "size_t"},
+    {name = "ok", type = "int"},
+]
+single = true
+record_name = "BerReport"
+record_doc = "An error rate with what is needed to believe it. `ok` is 1 when `BerMeter.verdict` is \"ok\"; NaN where the Es/N0 was not given or nothing was scored."
+record_module = "doppler.ber"
+
+[[ber_meter.properties]]
+name = "verdict"
+type = "int"
+enum = "ber_verdict"
+expr = "self->handle->verdict"
+doc = "The first reason not to believe the last report, or \"ok\": \"refused\", \"no_symbols\", \"evm_too_good\", \"beats_theory\", \"snr_off\", \"scattered\" or \"few_errors\", each explained by report(). \"unmeasured\" before any."
+
 [[ber_meter.properties]]
 name = "align_refusal"
 type = "int"
 enum = "ber_align_refusal"
-expr = "self->handle->last.refusal"
-doc = "Why the last align() was refused, by name: \"none\" when it was not, \"too_short\" (a longer record or marker, or a wider lag_span), \"not_detected\" (a longer marker, or more Es/N0), \"at_edge\" (a wider lag_span), \"ambiguous\" (the marker repeats itself: marker_place() finds a better one), or \"untried\" before any."
+expr = "dp_ber_meter_get_align_refusal (self->handle)"
+doc = "Why the last align() was refused, by name: \"none\" when it was not, \"too_short\" (a longer record or marker, or a wider lag_span), \"not_detected\" (a longer marker, or more Es/N0), \"at_edge\" (a wider lag_span), \"ambiguous\" (the marker repeats itself: marker_place() finds a better one), \"no_marker\" (from measure(): no stretch of the truth can fix a place), \"wrong_truth\" (none is installed, or not the one the alignment came from: score() counts nothing until set_truth() installs it, or align() runs again), or \"untried\" before any."
 
 [[ber_meter.methods]]
 name = "marker_place"

@@ -67,12 +67,13 @@ listed the moment its folder exists. There is no list here to update.
 
 <!-- validation-log:start -->
 
-**46 objects certified** — 32 of the 93 `objects/*.toml` jm fragments, plus 14 with no object manifest at all (`buffer`, `ccsds_tm`, `conv`, `detection`, `dp_parallel`, `ema`, `framer`, `mpsk`, `resamp`, `rs`, `wfm_compose`, `wfm_frame`, `wfm_plan`, `wfmgen`): a function primitive, or a core declared another way. Not every fragment is a DSP object with an envelope worth certifying, so read the denominator as a ceiling rather than a target — and note the two counts are different populations, not a percentage.
+**47 objects certified** — 33 of the 93 `objects/*.toml` jm fragments, plus 14 with no object manifest at all (`buffer`, `ccsds_tm`, `conv`, `detection`, `dp_parallel`, `ema`, `framer`, `mpsk`, `resamp`, `rs`, `wfm_compose`, `wfm_frame`, `wfm_plan`, `wfmgen`): a function primitive, or a core declared another way. Not every fragment is a DSP object with an envelope worth certifying, so read the denominator as a ceiling rather than a target — and note the two counts are different populations, not a percentage.
 
 | object                                                                                                                                  | module        | limits | findings | still open                 |
 | --------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------ | -------- | -------------------------- |
 | [BurstCapture](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/acquire/tests/validation/burst_capture/results.md)          | `acquire`     | 27/27  | 7        | 1 — F6                     |
 | [AGC](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/agc/tests/validation/agc/results.md)                                 | `agc`         | 18/18  | 6        | 2 — F4, F6                 |
+| [ber_meter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/ber/tests/validation/ber_meter/results.md)                     | `ber`         | 71/71  | 4        | none                       |
 | [The ring buffer](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/buffer/tests/validation/buffer/results.md)               | `buffer`      | 34/34  | 8        | 1 — F8                     |
 | [Interleaver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/coding/tests/validation/interleaver/results.md)              | `coding`      | 20/20  | 8        | 2 — F7, F8                 |
 | [The correlator](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/correlation/tests/validation/correlator/results.md)       | `correlation` | 85/85  | 25       | 3 — F14, F15, F16          |

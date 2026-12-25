@@ -574,7 +574,7 @@ def coherent_errors(y, idx, m, settle, lag_span=40):
     # sign the meter defines, and it silently dropped every symbol between the
     # window start and the marker's end instead of just the marker's own.
     rx = np.ascontiguousarray(y, dtype=np.complex64)
-    meter.score(rx, lo=settle, hi=rx.size)
+    meter.score(rx, lo=settle)
     return (int(meter.errors), int(meter.symbols)) if meter.symbols else None
 
 

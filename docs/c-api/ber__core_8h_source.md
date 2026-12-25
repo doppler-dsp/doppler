@@ -58,6 +58,8 @@ extern "C"
     DP_BER_REFUSAL_NOT_DETECTED = 3, 
     DP_BER_REFUSAL_AT_EDGE      = 4, 
     DP_BER_REFUSAL_AMBIGUOUS    = 5, 
+    DP_BER_REFUSAL_NO_MARKER    = 6, 
+    DP_BER_REFUSAL_WRONG_TRUTH  = 7, 
   };
 
   typedef struct

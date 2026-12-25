@@ -19,6 +19,7 @@
 #include "doppler/dp_state.h"
 #include "doppler/jm_perf.h"
 #include "doppler/dp_complex.h"
+#include <math.h>
 #include <stdint.h>
 #include "doppler/snr/snr_core.h" /* jm:depends_on snr */
 
@@ -28,7 +29,11 @@ extern "C"
 #endif
 
 #define DP_BER_METER_STATE_MAGIC DP_FOURCC ('B', 'E', 'R', 'M')
-#define DP_BER_METER_STATE_VERSION 1u
+#define DP_BER_METER_STATE_VERSION 2u
+
+#define DP_BER_ESN0_NONE NAN
+#define DP_BER_M2M4_AGREE_DB 3.0
+#define DP_BER_EVM_AGREE_DB 2.0
 
   typedef struct
   {
@@ -38,7 +43,8 @@ extern "C"
     double   conf;          
     uint8_t *truth;         
     size_t   truth_len;     
-    /* running counters — this is what the state blob carries */
+    uint64_t truth_crc;     
+    /* everything from here on is what the state blob carries */
     size_t errors;     
     size_t symbols;    
     size_t bit_errors; 
@@ -54,7 +60,64 @@ extern "C"
     size_t      mk_n;      
     size_t      mk_period; 
     int armed; 
+    size_t   from_len; 
+    uint64_t from_crc; 
+    /* the truth-free cross-checks, summed over the windows score() took */
+    double evm_sum; 
+    double snr_sum; 
+    size_t checked; 
+    size_t refused; 
+    /* the last measure(), for its report */
+    size_t start;   
+    size_t win_lo;  
+    size_t win_hi;  
+    size_t least;   
+    int    verdict; 
   } dp_ber_meter_state_t;
+
+  /* SSOT: enum=ber_verdict */
+  enum
+  {
+    DP_BER_VERDICT_UNMEASURED   = 0, 
+    DP_BER_VERDICT_OK           = 1, 
+    DP_BER_VERDICT_REFUSED      = 2, 
+    DP_BER_VERDICT_NO_SYMBOLS   = 3, 
+    DP_BER_VERDICT_EVM_TOO_GOOD = 4, 
+    DP_BER_VERDICT_BEATS_THEORY = 5, 
+    DP_BER_VERDICT_SNR_OFF      = 6, 
+    DP_BER_VERDICT_SCATTERED     = 7, 
+    DP_BER_VERDICT_FEW_ERRORS   = 8, 
+  };
+
+  typedef struct
+  {
+    double ser;    
+    double ser_lo; 
+    double ser_hi; 
+    double ber;    
+    double ber_lo; 
+    double ber_hi; 
+    size_t errors; 
+    size_t symbols;    
+    size_t bit_errors; 
+    size_t bits;       
+    double evm_db;     
+    double snr_db;     
+    double esn0_db;    
+    double theory_ser; 
+    double theory_ber; 
+    double loss_db;    
+    double loss_lo;    
+    double loss_hi;    
+    size_t start;      
+    size_t lo;         
+    size_t hi;         
+    size_t least;      
+    size_t measured;   
+    size_t refused;    
+    int    verdict;    
+    int    ok;         
+  } dp_ber_meter_report_t;
 
   dp_ber_align_t dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
                                 const uint8_t *truth, size_t truth_len, int m,
@@ -85,6 +148,16 @@ extern "C"
 
   size_t dp_ber_meter_score (dp_ber_meter_state_t *state, const float _Complex *rx,
                           size_t rx_len, size_t lo, size_t hi);
+
+  dp_ber_meter_report_t
+  dp_ber_meter_measure (dp_ber_meter_state_t *state, const float _Complex *rx,
+                        size_t rx_len, double esn0_db, size_t start,
+                        size_t n_marker, int lag_span, double pfa);
+
+  dp_ber_meter_report_t dp_ber_meter_report (dp_ber_meter_state_t *state,
+                                             double esn0_db);
+
+  const char *dp_ber_verdict_why (int verdict);
 
   const char *dp_ber_align_why (int refusal);
 
@@ -130,6 +203,7 @@ extern "C"
   size_t dp_ber_meter_get_align_slips (const dp_ber_meter_state_t *state);
   int    dp_ber_meter_get_align_saturated (const dp_ber_meter_state_t *state);
   int    dp_ber_meter_get_align_ok (const dp_ber_meter_state_t *state);
+  int    dp_ber_meter_get_align_refusal (const dp_ber_meter_state_t *state);
   double dp_ber_meter_get_conf (const dp_ber_meter_state_t *state);
 
   size_t dp_ber_meter_state_bytes (const dp_ber_meter_state_t *state);

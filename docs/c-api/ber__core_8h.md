@@ -117,7 +117,7 @@ _Error-rate measurement: settled windows, detected alignment, and an exact confi
 | define  | [**DP\_BER\_CONF**](ber__core_8h.md#define-dp_ber_conf)  `0.99`<br>_Default two-sided confidence level._  |
 | define  | [**DP\_BER\_LAG\_SPAN**](ber__core_8h.md#define-dp_ber_lag_span)  `200`<br>_Default lag search half-width, symbols. Generous on purpose: group delay varies a lot with pulse shape and front end (RRC on the complex path needed -34), and a clipped search reported SER 0.48 on a perfect receiver._  |
 | define  | [**DP\_BER\_MAX\_LAGS**](ber__core_8h.md#define-dp_ber_max_lags)  `2048`<br>_Largest lag search the fixed-size scratch supports._  |
-| define  | [**DP\_BER\_SYNC\_PFA**](ber__core_8h.md#define-dp_ber_sync_pfa)  `1e-6`<br>_Default whole-search false-alarm probability for the align gate._  |
+| define  | [**DP\_BER\_SYNC\_PFA**](ber__core_8h.md#define-dp_ber_sync_pfa)  `1e-6`<br>_False-alarm probability of the meter's checks: the whole search of the align gate by default, and a report's "beats theory" verdict. One budget, so that neither is the weaker._  |
 | define  | [**DP\_BER\_SYNC\_SYMS**](ber__core_8h.md#define-dp_ber_sync_syms)  `256u`<br>_Default marker length when aligning on a stretch of truth._  |
 | define  | [**DP\_BER\_TARGET\_ERRORS**](ber__core_8h.md#define-dp_ber_target_errors)  `200u`<br>_Default error target: ~7% relative standard error (_ `1/sqrt(r)` _)._ |
 | define  | [**DP\_BER\_TARGET\_SER**](ber__core_8h.md#define-dp_ber_target_ser)  `1e-3`<br>_Default operating point: the SER a characterisation anchors at._  |
@@ -171,7 +171,9 @@ enum ber__core_8h_1a06fc87d81c62e9abb8790b6e5713c55b {
     DP_BER_REFUSAL_TOO_SHORT = 2,
     DP_BER_REFUSAL_NOT_DETECTED = 3,
     DP_BER_REFUSAL_AT_EDGE = 4,
-    DP_BER_REFUSAL_AMBIGUOUS = 5
+    DP_BER_REFUSAL_AMBIGUOUS = 5,
+    DP_BER_REFUSAL_NO_MARKER = 6,
+    DP_BER_REFUSAL_WRONG_TRUTH = 7
 };
 ```
 
@@ -963,7 +965,7 @@ _Largest lag search the fixed-size scratch supports._
 
 ### define DP\_BER\_SYNC\_PFA 
 
-_Default whole-search false-alarm probability for the align gate._ 
+_False-alarm probability of the meter's checks: the whole search of the align gate by default, and a report's "beats theory" verdict. One budget, so that neither is the weaker._ 
 ```C++
 #define DP_BER_SYNC_PFA `1e-6`
 ```

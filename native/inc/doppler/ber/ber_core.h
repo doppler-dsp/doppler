@@ -93,7 +93,9 @@ extern "C"
 /** @brief Default marker length when aligning on a stretch of truth. */
 #define DP_BER_SYNC_SYMS 256u
 
-/** @brief Default whole-search false-alarm probability for the align gate. */
+/** @brief False-alarm probability of the meter's checks: the whole search of
+ *  the align gate by default, and a report's "beats theory" verdict. One
+ *  budget, so that neither is the weaker. */
 #define DP_BER_SYNC_PFA 1e-6
 
 /** @brief Largest lag search the fixed-size scratch supports. */
@@ -137,6 +139,10 @@ extern "C"
                                           search: a wider @c lag_span.   */
     DP_BER_REFUSAL_AMBIGUOUS    = 5, /**< Another lag is within 3 dB: a
                                           marker that repeats itself.    */
+    DP_BER_REFUSAL_NO_MARKER    = 6, /**< measure() found no stretch of the
+                                          truth that can fix a place.    */
+    DP_BER_REFUSAL_WRONG_TRUTH  = 7, /**< No truth is installed, or not the
+                                          one the alignment came from.   */
   };
 
   /** @brief Where the recovered stream sits against truth, and how sure. */

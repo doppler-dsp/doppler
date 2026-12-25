@@ -46,6 +46,7 @@ from doppler.acquire import (
 from doppler.agc import AGC
 from doppler.analyzer import Specan
 from doppler.arith import AccQ8, AccQ15
+from doppler.ber import BerMeter
 from doppler.cellular import Gold3gpp
 from doppler.coding import ConvEncoder, Viterbi
 from doppler.correlation import Correlator
@@ -344,7 +345,36 @@ def _ofdm_feed(o: Any, seg: NDArray[np.complex64]) -> NDArray[np.complex64]:
     return np.array(o.modulate(seg[:n]))
 
 
+_BER_TRUTH = np.random.default_rng(4110).integers(0, 2, 2048, dtype=np.uint8)
+
+
+def _ber_meter() -> BerMeter:
+    """A BPSK meter with its truth, aligned 5 symbols late.
+
+    The feed's streams are at lag 0, so a restore that keeps the target's own
+    alignment scores at the wrong lag and shows."""
+    meter = BerMeter(m=2)
+    meter.set_truth(_BER_TRUTH)
+    late = (1.0 - 2.0 * _BER_TRUTH[5:]).astype(np.complex64)
+    assert meter.align(late, t0=200)  # a marker inside what is left
+    assert meter.lag == 5
+    return meter
+
+
+def _ber_feed(o: BerMeter, seg: NDArray[np.complex64]) -> None:
+    """Score a burst on the alignment the meter HOLDS, then measure it.
+
+    The first call is what makes a lost alignment show: it needs one from
+    before the cut."""
+    n = min(len(seg), len(_BER_TRUTH))
+    rx = (1.0 - 2.0 * _BER_TRUTH[:n] + 0.3 * seg[:n]).astype(np.complex64)
+    if o.align_ok:
+        o.score(rx)
+    o.measure(rx, 7.4)
+
+
 CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
+    "BerMeter": (_ber_meter, _blob_after(_ber_feed)),
     "LO": (lambda: LO(0.05), lambda o, seg: np.array(o.steps(len(seg)))),
     "CIC": (lambda: CIC(4), lambda o, seg: np.array(o.decimate(seg))),
     "FIR": (lambda: FIR(_FIR_TAPS), lambda o, seg: np.array(o.execute(seg))),

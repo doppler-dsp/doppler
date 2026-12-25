@@ -34,6 +34,7 @@
 #include "doppler/dp_state.h"
 #include "doppler/jm_perf.h"
 #include "doppler/dp_complex.h"
+#include <math.h>
 #include <stdint.h>
 #include "doppler/snr/snr_core.h" /* jm:depends_on snr */
 
@@ -45,14 +46,27 @@ extern "C"
 /** @brief State-blob magic tag for a BerMeter ("BERM"). */
 #define DP_BER_METER_STATE_MAGIC DP_FOURCC ('B', 'E', 'R', 'M')
 /** @brief State-blob layout version for a BerMeter. */
-#define DP_BER_METER_STATE_VERSION 1u
+#define DP_BER_METER_STATE_VERSION 2u
+
+/** @brief dp_ber_meter_measure()'s @c esn0_db when it is not known. */
+#define DP_BER_ESN0_NONE NAN
+/** @brief How far the blind Es/N0 may sit from the stated one, dB: over five
+ *  times its spread on 544 ideal symbols of BPSK at 4 dB, 0.52 dB. The
+ *  ber_meter report prints the spreads. */
+#define DP_BER_M2M4_AGREE_DB 3.0
+/** @brief How far the EVM may sit from dp_ber_evm_ideal_db(), dB: under it at
+ *  the stated Es/N0, over it at the blind one. Decision errors pull an ideal
+ *  stream up to 0.8 dB under (QPSK at 4 dB, 8PSK at 9), and six times its
+ *  spread on 544 symbols, 0.19 dB, is the rest. The ber_meter report prints
+ *  both. */
+#define DP_BER_EVM_AGREE_DB 2.0
 
   /**
    * @brief BerMeter state.
    *
    * `m` / `target_errors` / `conf` and the truth sequence are CONFIGURATION,
-   * restored by create() and set_truth(); only the running counters are packed
-   * into a state blob. That keeps a blob small and independent of however many
+   * restored by create() and set_truth(); everything else is packed into a
+   * state blob. That keeps a blob small and independent of however many
    * symbols the reference happens to be.
    */
   typedef struct
@@ -63,7 +77,8 @@ extern "C"
     double   conf;          /**< Two-sided confidence level.               */
     uint8_t *truth;         /**< Transmitted symbol indices (owned copy).  */
     size_t   truth_len;     /**< How many.                                 */
-    /* running counters — this is what the state blob carries */
+    uint64_t truth_crc;     /**< Its CRC-32.                               */
+    /* everything from here on is what the state blob carries */
     size_t errors;     /**< Symbol errors counted.                         */
     size_t symbols;    /**< Symbols scored.                                */
     size_t bit_errors; /**< Gray-coded bit errors counted.                 */
@@ -80,7 +95,71 @@ extern "C"
     size_t      mk_period; /**< Marker period used.                        */
     int armed; /**< 1 once an alignment score() may use is installed: the
                     last align() succeeded, or set_align() was called. */
+    size_t   from_len; /**< Length of the truth it came from.              */
+    uint64_t from_crc; /**< And that truth's CRC-32.                       */
+    /* the truth-free cross-checks, summed over the windows score() took */
+    double evm_sum; /**< EVM of each, dB.                               */
+    double snr_sum; /**< Blind Es/N0 of each, dB.                       */
+    size_t checked; /**< Windows in the two sums: 20 symbols or more.   */
+    size_t refused; /**< measure() calls that scored nothing.           */
+    /* the last measure(), for its report */
+    size_t start;   /**< Where it was told to start.                    */
+    size_t win_lo;  /**< First symbol the last score() took.            */
+    size_t win_hi;  /**< One past the last.                             */
+    size_t least;   /**< Symbols the last measure() needed.             */
+    int    verdict; /**< The last report's, a DP_BER_VERDICT_* value.   */
   } dp_ber_meter_state_t;
+
+  /** @brief The first reason not to believe a report, or that there is none:
+   * by name in Python, `BerMeter.verdict`. */
+  /* SSOT: enum=ber_verdict */
+  enum
+  {
+    DP_BER_VERDICT_UNMEASURED   = 0, /**< Nothing was reported yet.      */
+    DP_BER_VERDICT_OK           = 1, /**< Every check passed.            */
+    DP_BER_VERDICT_REFUSED      = 2, /**< A burst had no alignment.      */
+    DP_BER_VERDICT_NO_SYMBOLS   = 3, /**< Nothing was scored.            */
+    DP_BER_VERDICT_EVM_TOO_GOOD = 4, /**< Better than the stated Es/N0
+                                          allows: it is wrong.           */
+    DP_BER_VERDICT_BEATS_THEORY = 5, /**< So is the error rate.          */
+    DP_BER_VERDICT_SNR_OFF      = 6, /**< The symbols' own Es/N0 is 3 dB
+                                          or more from the stated one.   */
+    DP_BER_VERDICT_SCATTERED     = 7, /**< The noise does not explain the
+                                          EVM: no steady constellation.  */
+    DP_BER_VERDICT_FEW_ERRORS   = 8, /**< Sound so far, and short of
+                                          target_errors.                 */
+  };
+
+  /** @brief An error rate with what is needed to believe it. */
+  typedef struct
+  {
+    double ser;    /**< Symbol error rate.                               */
+    double ser_lo; /**< Its lower confidence limit.                      */
+    double ser_hi; /**< Its upper confidence limit.                      */
+    double ber;    /**< Bit error rate, on Gray labels.                  */
+    double ber_lo; /**< Its lower confidence limit.                      */
+    double ber_hi; /**< Its upper confidence limit.                      */
+    size_t errors; /**< Symbol errors.                                   */
+    size_t symbols;    /**< Symbols scored.                              */
+    size_t bit_errors; /**< Bit errors.                                  */
+    size_t bits;       /**< Bits scored.                                 */
+    double evm_db;     /**< EVM, the mean over bursts; NaN if none.      */
+    double snr_db;     /**< Blind Es/N0, likewise.                       */
+    double esn0_db;    /**< The Es/N0 stated, NaN if none.               */
+    double theory_ser; /**< The coherent bound there, NaN if none.       */
+    double theory_ber; /**< Its Gray-coded bit rate.                     */
+    double loss_db;    /**< dB lost against theory: dp_ber_meter_loss(). */
+    double loss_lo;    /**< Its lower limit.                             */
+    double loss_hi;    /**< Its upper limit.                             */
+    size_t start;      /**< The start asked for in the last burst.       */
+    size_t lo;         /**< First symbol scored in the last burst.       */
+    size_t hi;         /**< One past the last.                           */
+    size_t least;      /**< The fewest symbols that burst needed.        */
+    size_t measured;   /**< Bursts scored.                               */
+    size_t refused;    /**< Bursts refused, which the rates leave out.   */
+    int    verdict;    /**< A DP_BER_VERDICT_* value.                    */
+    int    ok;         /**< 1 when the verdict is DP_BER_VERDICT_OK.     */
+  } dp_ber_meter_report_t;
 
   /**
    * @brief Detect the (lag, phase) alignment of @p rx against a known marker.
@@ -178,7 +257,7 @@ extern "C"
    * >>> met.set_truth(truth)
    * >>> met.align(rx, n_marker=64)
    * 1
-   * >>> met.score(rx, hi=truth.size)
+   * >>> met.score(rx)
    * 336
    * >>> met.symbols
    * 336
@@ -197,6 +276,11 @@ extern "C"
    * every burst. Values are symbol INDICES in `0..m-1` (not Gray labels): the
    * meter Gray-encodes each side itself when it counts bit errors, so handing
    * it Gray labels would double-encode and inflate the rate.
+   *
+   * After installing a different truth, call align() or measure() before
+   * score(): an alignment belongs to the truth it came from, and score()
+   * counts nothing against another. Installing the same one again keeps the
+   * alignment. They are told apart by length and CRC-32.
    *
    * @param state      Must be non-NULL.
    * @param truth      Transmitted symbol indices, each in `0..m-1`.
@@ -294,13 +378,16 @@ extern "C"
    *               any align(), or after one that failed (`ok == 0`), unless
    *               set_align() installed one since -- nothing is scored, the
    *               counters are untouched and 0 is returned, rather than
-   *               scoring at lag 0, phase 0. With no truth installed (or a
-   *               NULL @p rx) nothing is scored and 0 is returned either.
+   *               scoring at lag 0, phase 0. The same with no truth
+   *               installed, or another than the alignment came from
+   *               (dp_ber_meter_get_align_refusal() then says
+   *               #DP_BER_REFUSAL_WRONG_TRUTH), and with a NULL @p rx.
    * @param rx      Recovered symbols to score.
    * @param rx_len  How many recovered symbols.
    * @param lo      First symbol index to score (inclusive).
-   * @param hi      One past the last symbol index to score; clamped to rx_len.
-   *               `hi = 0` scores nothing, so pass the window's true end.
+   * @param hi      One past the last symbol index to score. Any value past
+   *               the end means the end, which is what Python passes when it
+   *               is left out; `hi = 0` is an empty window.
    * @return Symbols actually scored (window length minus skipped symbols).
    * @code
    * >>> import numpy as np
@@ -313,7 +400,7 @@ extern "C"
    * >>> met.set_truth(truth)
    * >>> met.align(rx, n_marker=64)
    * 1
-   * >>> met.score(rx, hi=truth.size)   # the 64 marker symbols are excluded
+   * >>> met.score(rx)   # the 64 marker symbols are excluded
    * 736
    * >>> met.errors, met.skipped
    * (0, 64)
@@ -322,6 +409,132 @@ extern "C"
    */
   size_t dp_ber_meter_score (dp_ber_meter_state_t *state, const float _Complex *rx,
                           size_t rx_len, size_t lo, size_t hi);
+
+  /**
+   * @brief Measure one burst: place a marker, align, score, and report.
+   *
+   * The shortest call is `measure(rx)`: the received symbols, and the known
+   * ones installed by set_truth(). It accumulates, so call it once a burst
+   * and read the last report.
+   *
+   * The alignment is detected on a marker, a stretch of the truth that is
+   * then left out of the score, or the burst is refused. It is never scored
+   * at a guessed lag. A refused burst is counted in `refused`, its symbols
+   * are in no rate, and the verdict stays "refused" until reset().
+   *
+   * **A receiver's pull-in is scored unless you leave it out.** The symbols
+   * before its loops settle are worse than the rest, and the call cannot
+   * tell them from a bad receiver's. Pass as @p start the later of
+   * dp_ber_lock_window()'s `at`, where the receiver publishes lock flags,
+   * and dp_ber_settle_syms() of its loop bandwidths.
+   *
+   * The marker lies a lag span past @p start and the score begins after it,
+   * at symbol 456 with the defaults and no lag. A burst that ends sooner is
+   * refused as "too_short", and `least` is the length it needed.
+   *
+   * @param state     Must be non-NULL.
+   * @param rx        Recovered symbols.
+   * @param rx_len    How many.
+   * @param esn0_db   Matched-filter Es/N0, dB, where it is known: the report
+   *                  then has the theory and the loss, and the verdict uses
+   *                  them. Left out (NaN), they are NaN.
+   * @param start     First symbol that may be scored.
+   * @param n_marker  Marker length; 0 selects 256.
+   * @param lag_span  Lags searched either side; 0 selects 200.
+   * @param pfa       Chance that unrelated symbols align, over the whole
+   *                  search; 0 selects 1e-6.
+   * @return The report on everything accumulated so far.
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.ber import BerMeter
+   * >>> rng = np.random.default_rng(0)
+   * >>> truth = rng.integers(0, 2, size=20000).astype(np.uint8)
+   * >>> noise = rng.normal(size=(2, truth.size)) * 10 ** (-4 / 20) / 2**0.5
+   * >>> rx = (1.0 - 2.0 * truth + noise[0] + 1j * noise[1]).astype(
+   * ...     np.complex64)
+   * >>> met = BerMeter(m=2)
+   * >>> met.set_truth(truth)
+   * >>> rep = met.measure(rx)                 # an ideal receiver at 4 dB
+   * >>> rep.ok, met.verdict, met.lag
+   * (1, 'ok', 0)
+   * >>> rep.ser_lo < 0.0125 < rep.ser_hi      # theory at 4 dB
+   * True
+   * >>> met.reset()
+   * >>> rep = met.measure(rx, esn0_db=4.0)
+   * >>> rep.loss_lo < 0.0 < rep.loss_hi
+   * True
+   *
+   * @endcode
+   */
+  dp_ber_meter_report_t
+  dp_ber_meter_measure (dp_ber_meter_state_t *state, const float _Complex *rx,
+                        size_t rx_len, double esn0_db, size_t start,
+                        size_t n_marker, int lag_span, double pfa);
+
+  /**
+   * @brief The report on what has been accumulated, by measure() or score().
+   *
+   * The verdict is the first of these that holds:
+   *
+   *   - `refused`: measure() refused a burst;
+   *   - `no_symbols`: nothing was scored;
+   *   - `evm_too_good`: the EVM is 2 dB or more under what an ideal stream
+   *     reads at @p esn0_db (dp_ber_evm_ideal_db()), so @p esn0_db is wrong;
+   *   - `beats_theory`: so few errors that a receiver on the coherent bound at
+   *     @p esn0_db makes them less than once in a million reports
+   *     (DP_BER_SYNC_PFA). The rate has to be 71 % under the theory with 10
+   *     errors counted, 36 % with 100 and 14 % with 1,000. Errors that come in
+   *     pairs, as from differential decoding, vary more: up to once in about
+   *     1,000 reports;
+   *   - `snr_off`: the symbols' own Es/N0 (dp_snr_m2m4_db()) is over 3 dB
+   *     from @p esn0_db: it is wrong, or the receiver loses that much;
+   *   - `scattered`: the EVM is over 2 dB worse than an ideal stream's at the
+   *     symbols' own Es/N0, so the symbols are not where the noise alone
+   *     would put them: a carrier not recovered, for one. Over 30 dB it is
+   *     judged as at 30;
+   *   - `few_errors`: fewer than `target_errors`;
+   *   - `ok`.
+   *
+   * Without @p esn0_db the three that use it are skipped.
+   *
+   * **`ok` is not proof of a steady constellation at low Es/N0.** Where the
+   * noise is as wide as a decision sector, a spinning one looks the same as
+   * a still one: up to about 0 dB at BPSK, 7 at QPSK and 12 at 8PSK. Look
+   * at the error rate there: a spinning stream's is near chance, `(m - 1) / m`,
+   * however good the verdict.
+   *
+   * The limits are for 544 scored symbols or more, a 1,000-symbol burst. On
+   * fewer, the readings scatter more and an ideal stream may be called
+   * wrong; the ber_meter report says how often. None of the checks sees a
+   * window that is still settling: that is `start`'s to exclude.
+   *
+   * @param state    Must be non-NULL.
+   * @param esn0_db  As in dp_ber_meter_measure().
+   * @return The report.
+   *
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.ber import BerMeter
+   * >>> sent = np.random.default_rng(0).integers(0, 2, 2000, dtype=np.uint8)
+   * >>> met = BerMeter(m=2)
+   * >>> met.set_truth(sent)
+   * >>> _ = met.measure((1.0 - 2.0 * sent).astype(np.complex64))
+   * >>> rep = met.report()                # the same again, no new burst
+   * >>> rep.errors, rep.symbols, met.verdict
+   * (0, 1544, 'few_errors')
+   *
+   * @endcode
+   */
+  dp_ber_meter_report_t dp_ber_meter_report (dp_ber_meter_state_t *state,
+                                             double esn0_db);
+
+  /**
+   * @brief One sentence for a DP_BER_VERDICT_* value, for a message.
+   *
+   * @param verdict  dp_ber_meter_report_t's @c verdict.
+   * @return A static string; an unknown value reads as nothing measured.
+   */
+  const char *dp_ber_verdict_why (int verdict);
 
   /**
    * @brief One sentence for a DP_BER_REFUSAL_* value, for a message.
@@ -440,7 +653,7 @@ extern "C"
    * @param align     The alignment record to install verbatim. Its `ok`
    *                  flag is stored but not checked: installing it is the
    *                  caller's statement that it is known, so score() uses
-   *                  it.
+   *                  it, with the truth that is installed now.
    * @param t0        Truth index of the marker's first occurrence.
    * @param n_marker  Marker length in symbols; 0 selects DP_BER_SYNC_SYMS.
    * @param period    Repeat period in symbols; 0 for a single occurrence.
@@ -509,7 +722,7 @@ extern "C"
    * >>> met.set_truth(truth)
    * >>> met.align(rx, n_marker=64)
    * 1
-   * >>> _ = met.score(rx, hi=truth.size)
+   * >>> _ = met.score(rx)
    * >>> r = met.ser()
    * >>> r.errors, r.symbols
    * (12, 736)
@@ -543,7 +756,7 @@ extern "C"
    * >>> met.set_truth(truth)
    * >>> met.align(rx, n_marker=64)
    * 1
-   * >>> _ = met.score(rx, hi=truth.size)
+   * >>> _ = met.score(rx)
    * >>> r = met.ber()                  # as ser(), but over bits
    * >>> r.errors, r.symbols
    * (24, 1472)
@@ -577,7 +790,7 @@ extern "C"
    * >>> met.set_truth(truth)
    * >>> met.align(rx.astype(np.complex64), n_marker=64)
    * 1
-   * >>> met.score(rx.astype(np.complex64), hi=rx.size)
+   * >>> met.score(rx.astype(np.complex64))
    * 536
    * >>> loss = met.loss(esn0_db=12.0)       # no errors in 536 symbols
    * >>> math.isnan(loss.loss_db), round(loss.hi, 2)
@@ -711,10 +924,19 @@ extern "C"
    *
    * @param state  Must be non-NULL.
    * @return 1 when the peak beat its threshold, was not on a search
-   *         edge and stood at least 3 dB over the runner-up,
+   *         edge and stood at least 3 dB over the runner-up, and the
+   *         truth it came from is installed,
    *         else 0 (including before the first align()).
    */
   int    dp_ber_meter_get_align_ok (const dp_ber_meter_state_t *state);
+  /**
+   * @brief Why there is no alignment to score with.
+   *
+   * @param state  Must be non-NULL.
+   * @return A DP_BER_REFUSAL_* value: the last align()'s, or
+   *         #DP_BER_REFUSAL_WRONG_TRUTH while its truth is not installed.
+   */
+  int    dp_ber_meter_get_align_refusal (const dp_ber_meter_state_t *state);
   /**
    * @brief Two-sided confidence level used by ser() and ber().
    *
@@ -726,35 +948,38 @@ extern "C"
   /**
    * @brief Size in bytes of the meter's serialized state blob.
    *
-   * The blob holds the envelope header and the six running counters
-   * (errors, symbols, bit_errors, bits, skipped, bursts) as uint64.
+   * The blob holds the envelope header and 32 8-byte fields: the
+   * counters, the stored alignment, the length and CRC-32 of the truth it
+   * came from, the last window and the last verdict.
    *
    * @param state  Meter (unused: the size is the same for every meter).
    * @return Blob size in bytes.
    */
   size_t dp_ber_meter_state_bytes (const dp_ber_meter_state_t *state);
   /**
-   * @brief Serialize the six running counters.
+   * @brief Serialize the counters, the alignment and the last verdict.
    *
-   * Configuration (m, target_errors, conf), the truth sequence and the
-   * stored alignment are not included.
+   * Configuration (m, target_errors, conf) and the truth sequence are not
+   * included.
    *
    * @param state  Must be non-NULL.
    * @param blob   Destination, at least dp_ber_meter_state_bytes() bytes.
    */
   void   dp_ber_meter_get_state (const dp_ber_meter_state_t *state, void *blob);
   /**
-   * @brief Restore the six running counters from a blob.
+   * @brief Restore the counters, the alignment and the last verdict.
    *
-   * Only the counters change: configuration, truth and the stored
-   * alignment stay as they are on the target, so reinstall truth and
-   * re-align before scoring more.
+   * Configuration and truth stay as they are on the target. With the same
+   * truth installed, before or after this call, it goes on as the meter that
+   * was saved would have: score() uses the alignment restored, with no new
+   * align(). With none, or another, score() counts nothing and
+   * dp_ber_meter_get_align_refusal() says #DP_BER_REFUSAL_WRONG_TRUTH.
    *
    * @param state  Must be non-NULL.
    * @param blob   Blob written by dp_ber_meter_get_state().
    * @return DP_OK on success, or DP_ERR_INVALID when the envelope (magic,
-   *         version, endianness, size) does not match; the state is then
-   *         left untouched.
+   *         version, endianness, size) does not match or a field names no
+   *         verdict or refusal there is; the state is then left untouched.
    */
   int    dp_ber_meter_set_state (dp_ber_meter_state_t *state, const void *blob);
 

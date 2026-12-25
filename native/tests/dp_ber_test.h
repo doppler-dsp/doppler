@@ -461,6 +461,68 @@ dp_ber_marker_place (const uint8_t *truth, size_t n_truth,
   return out;
 }
 
+/** @brief Positions dp_ber_align_at() may move on to, half a marker apart:
+ * enough to step off a stretch that repeats and weakens a marker lying
+ * partly on it (#3978). */
+#define DP_BER_ALIGN_TRIES 4
+
+/** @brief Each try's share of DP_BER_SYNC_PFA, so all of them together
+ * false-alarm no more often than one detection would. */
+#define DP_BER_ALIGN_PFA (DP_BER_SYNC_PFA / DP_BER_ALIGN_TRIES)
+
+/**
+ * @brief A BPSK record's alignment, detected on a marker of its own truth.
+ *
+ * The marker is the truth's `n_marker` symbols at @p t0, or at the first
+ * stretch from there toward @p dir that can fix an alignment at all
+ * (dp_ber_marker_place()). The placement reads the marker's own shape; where
+ * the detection there is then refused in the noise, the next position is
+ * tried. Every answer is a detection or a refusal, never the best of the
+ * positions.
+ *
+ * @param rx        Recovered symbols.
+ * @param n_rx      How many.
+ * @param truth     Transmitted bits (0 or 1).
+ * @param n_truth   How many; no marker reaches past them.
+ * @param t0        The preferred marker start.
+ * @param n_marker  Marker length; 0 selects DP_BER_SYNC_SYMS.
+ * @param lag_span  Search half-width in symbols. DP_BER_LAG_SPAN when
+ *                  nothing bounds the lag; a caller that can predict it
+ *                  passes less, since a short marker's floor is the truth's
+ *                  own correlation over the lags searched (#3978).
+ * @param dir       +1 to look later in the record, -1 earlier.
+ * @param mk        Out: the last marker tried.
+ * @param tries     Out: how many were; may be NULL.
+ * @return          The alignment, over +-@p lag_span symbols.
+ */
+static inline dp_ber_sync_t
+dp_ber_align_at (const float _Complex *rx, size_t n_rx, const uint8_t *truth,
+                 size_t n_truth, size_t t0, size_t n_marker, long lag_span,
+                 int dir, dp_ber_marker_t *mk, int *tries)
+{
+  dp_ber_sync_t sy   = { 0 };
+  const size_t  n    = n_marker ? n_marker : DP_BER_SYNC_SYMS;
+  const size_t  step = n / 2;
+  for (int t = 1; t <= DP_BER_ALIGN_TRIES; t++)
+    {
+      size_t at  = dp_ber_marker_place (truth, n_truth, rx, n_rx, 2, t0, n,
+                                        lag_span, DP_BER_ALIGN_PFA, dir);
+      mk->sym    = NULL;
+      mk->n      = n;
+      mk->t0     = at == SIZE_MAX ? n_truth : at;
+      mk->period = 0;
+      mk->reps   = 0;
+      sy         = dp_ber_sync (rx, n_rx, truth, n_truth, mk, 2, lag_span,
+                                DP_BER_ALIGN_PFA);
+      if (tries)
+        *tries = t;
+      if (sy.ok || at == SIZE_MAX || (dir < 0 && at < step))
+        break;
+      t0 = dir < 0 ? at - step : at + step;
+    }
+  return sy;
+}
+
 /* --- 3. The settled window ----------------------------------------------- */
 
 /**

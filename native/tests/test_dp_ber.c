@@ -1114,6 +1114,52 @@ test_inverse_sampling_loop (void)
   dp_ber_free (&acc);
 }
 
+/* dp_ber_align_at() on records it must and must not align (#3978). The first
+   marker's stretch carries other bits, at full level, so the placement takes
+   it and the detection there is refused: a later position gives the lag. A
+   record that is other bits throughout is refused at every position, and one
+   whose lag is the span's last is refused as a peak on the edge. */
+static void
+test_align_at_moves_on_or_refuses (void)
+{
+  enum
+  {
+    N    = 4000,
+    AT   = 1000,
+    LAG  = 7,
+    SEED = 3978
+  };
+  static uint8_t truth[N];
+  static float _Complex rx[N], other[N], edge[N];
+  uint32_t st = SEED;
+  for (size_t i = 0; i < N; i++)
+    truth[i] = (uint8_t)(dp_uni (&st) < 0.5);
+  for (size_t i = 0; i < N; i++)
+    {
+      const float at_random = dp_uni (&st) < 0.5 ? -1.0f : 1.0f;
+      other[i]              = at_random;
+      rx[i]                 = i + LAG < N && truth[i + LAG] ? -1.0f : 1.0f;
+      if (i + LAG >= AT && i + LAG < AT + DP_BER_SYNC_SYMS)
+        rx[i] = at_random;
+      edge[i] = i + DP_BER_LAG_SPAN < N && truth[i + DP_BER_LAG_SPAN] ? -1.0f
+                                                                      : 1.0f;
+    }
+  dp_ber_marker_t mk;
+  int             tries = 0;
+  dp_ber_sync_t sy = dp_ber_align_at (rx, N, truth, N, AT, 0, DP_BER_LAG_SPAN,
+                                      1, &mk, &tries);
+  DP_CHECK_MSG (sy.ok && sy.lag == LAG && tries > 1 && mk.t0 > AT,
+                "a refused marker moves on, and a later one finds the lag");
+  sy = dp_ber_align_at (other, N, truth, N, AT, 0, DP_BER_LAG_SPAN, 1, &mk,
+                        &tries);
+  DP_CHECK_MSG (!sy.ok && tries == DP_BER_ALIGN_TRIES,
+                "bits that are not the truth's are refused at every try");
+  sy = dp_ber_align_at (edge, N, truth, N, AT, 0, DP_BER_LAG_SPAN, 1, &mk,
+                        &tries);
+  DP_CHECK_MSG (!sy.ok && sy.saturated,
+                "a peak on the edge of the span is refused");
+}
+
 int
 main (void)
 {
@@ -1129,6 +1175,7 @@ main (void)
   test_marker_placement_8psk ();
   test_marker_runner_bears_the_noise ();
   test_marker_runner_bears_the_noise_8psk ();
+  test_align_at_moves_on_or_refuses ();
   test_score_counts_exactly ();
   test_settle ();
   test_sanity_gate ();

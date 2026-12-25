@@ -1995,12 +1995,15 @@ draws a fade length at 4 dB and 160 at 10):
 
 | fade    | `locked` back over the bound, without / with | back after, 4 dB (median), without / with | 10 dB, without / with |
 | ------- | -------------------------------------------- | ----------------------------------------- | --------------------- |
-| 50 ms   | 0 / 0 of 320                                 | 109 / 193 ms                              | 74 / 194 ms           |
-| 100 ms  | 28 / 2 of 320                                | 94 / 197 ms                               | 80 / 195 ms           |
-| 200 ms  | 66 / 0 of 320                                | 189 / 367 ms                              | 79 / 174 ms           |
-| 250 ms  | 9 / 0 of 320                                 | 386 / 386 ms                              | 325 / 325 ms          |
-| 1000 ms | 0 / 0 of 320                                 | 571 / 571 ms                              | 339 / 339 ms          |
+| 50 ms   | 0 / 0 of 320                                 | 109 / 194 ms                              | 74 / 194 ms           |
+| 100 ms  | 28 / 1 of 320                                | 94 / 198 ms                               | 80 / 194 ms           |
+| 200 ms  | 66 / 0 of 320                                | 189 / 384 ms                              | 79 / 154 ms           |
+| 250 ms  | 9 / 0 of 320                                 | 386 / 414 ms                              | 325 / 324 ms          |
+| 1000 ms | 0 / 0 of 320                                 | 571 / 577 ms                              | 339 / 368 ms          |
 
+The first of each pair is from before the coast kept the carrier's phase
+([§10](#10-the-release-the-lock-flags-decide-gone)), which moves `locked`'s
+return little: `locked` waits for the timing rate, not for the carrier.
 Without it 2 of the 1,600 slipped a symbol while `locked` was up, both after
 100 ms; with it none did. What is left is rare and only at 4 dB: 11 of 4,800
 with `--fades 240`, all after 50 or 100 ms, and no slip in any of them.
@@ -3051,10 +3054,10 @@ no rate in it, and a return is pulled in from there. One-second dropouts at the
 4 dB floor, cut 5 s after the hand-over, plain and with an 11 Hz/s ramp or
 the 0.01 chips/s, either sign, 100 draws each:
 
-| held                         | back, 2.2 GHz | back, 2.8 GHz | drift, chip rms |
-| ---------------------------- | ------------- | ------------- | --------------- |
-| the aid alone (**shipped**)  | 500 of 500    | 500 of 500    | 0.01 to 0.03    |
-| the aid and the loop's rate  | 493 of 500    | 432 of 500    | 0.13 to 0.28    |
+| held                        | back, 2.2 GHz | back, 2.8 GHz | drift, chip rms |
+| --------------------------- | ------------- | ------------- | --------------- |
+| the aid alone (**shipped**) | 500 of 500    | 500 of 500    | 0.01 to 0.03    |
+| the aid and the loop's rate | 496 of 500    | 431 of 500    | 0.13 to 0.28    |
 
 The hold starts once both lock flags are down, and until then the loops run
 on noise.
@@ -3083,11 +3086,18 @@ cut, are the record's
 
 The carrier loop's own hold point moves whenever both flags are up, aid or
 not: it was within 0.6 Hz of the truth at every cut of the test below, and
-1 Hz at 2.8 GHz is 0.0015 chips/s of aid.
+1 Hz at 2.8 GHz is 0.0015 chips/s of aid. It gives the coast its frequency,
+not its phase: the oscillator runs on from the phase it has when the coast
+begins ([#4091](https://github.com/doppler-dsp/doppler/issues/4091)). The held
+phase is tens of milliseconds old by then, and going back to it was a jump to a
+phase drawn at random, which the loop had to pull in again after a dropout too
+short for the carrier to have drifted. A 50 ms dropout is over 13 to 39 ms
+sooner for it, by the median return at 4 and 10 dB; at 1 s nothing is gained.
 
 Pinned by `_test_what_a_hold_keeps`: with the aid, an early cut either way, a
 second dropout soon after a return and a settled loop; without it, a clock
-0.5 ppm off either way, cut after the loop has settled and before.
+0.5 ppm off either way, cut after the loop has settled and before. Every row
+also holds the oscillator's phase continuous through the coast.
 
 A neighbor passing through lights the code flag for the crossing, steers
 for the blip, and is dropped on re-entry, because the hold point is marked

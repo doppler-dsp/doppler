@@ -80,7 +80,7 @@
  *     receiver to searching instead, so it never reads lost
  *     (docs/design/async-dsss-receiver.md §10). While the confirm interval
  *     runs the
- *     loops HOLD rather than run on noise: the carrier what it had with
+ *     loops HOLD rather than run on noise: the carrier the rate it had with
  *     both flags up, the code the rate that carrier gives it, or with
  *     `carrier_freq_hz` 0 the rate its own loop had with both flags up
  *     (dp_dll_set_coast(); docs/design/async-dsss-receiver.md §10;
@@ -1623,9 +1623,9 @@ typedef enum
    *   and symbol flags, each 0 or 1: whether both have been up together
    *   since the seed (from then on the loops coast rather than run free),
    *   whether this period coasts (both down: the carrier restored to its
-   *   hold point and frozen, the code loop dead-reckoning -- one decision
-   *   drives both loops), and whether this period re-marked the code
-   *   loop's hold point (both up; always 0 with carrier_freq_hz set, where
+   *   hold point's frequency, running on from the phase it has, the code
+   *   loop dead-reckoning -- one decision drives both loops), and whether
+   *   this period re-marked the code loop's hold point (both up; always 0 with carrier_freq_hz set, where
    *   the seed's stays; the carrier's moves whenever both are up); once per
    *   code period while tracking;
    * - "<prefix>.release" -- the release clock: how long both flags have

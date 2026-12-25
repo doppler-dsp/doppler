@@ -1878,10 +1878,16 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
   const int car_coast = s->had_lock && !code_up && !sym_up;
   if (car_coast && !s->car_coasting)
     {
+      const uint32_t ph = dp_lo_get_phase (&s->car.nco);
       /* The hold point, run on its integrator: car_held's command still
          carries its last update's proportional step, which the NCO would
          otherwise repeat every update interval of the coast. */
       s->car = s->car_held;
+      /* The hold point's frequency, but the oscillator runs on from the
+         phase it has: the held one is as old as the last period with both
+         flags up, and going back to it would throw the carrier's phase away
+         (doppler#4091). */
+      dp_lo_set_phase (&s->car.nco, ph);
       dp_carrier_nda_hold (&s->car);
       /* No look reaches the detector in a coast, so it claims nothing. */
       dp_lockdet_reset (&s->car.lockdet);

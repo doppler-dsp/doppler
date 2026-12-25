@@ -67,7 +67,7 @@ A draw settled in tracking with symbol lock held at the 415.1-B-1 point, then cu
 
 | carrier | Es/N0 | lock falls, gone for good | longest dropout held | back after 50 ms out | back after 200 ms out |
 |---|---|---|---|---|---|
-| 2.8 GHz | 10 dB | 28.8 ms | 26.8 ms | 121.4 ms | 127.8 ms |
+| 2.8 GHz | 10 dB | 28.8 ms | 26.8 ms | 56.2 ms | 62.2 ms |
 
 
 ### 2.4 False detections: noise alone
@@ -287,20 +287,20 @@ The refine measures the carrier once a seed, with the fine estimate, and hands i
 
 ### 2.11 A signal that drops out for a second (`data/hold.txt`)
 
-The receiver tracks at 4 dB Es/N0, the lowest it is designed for, and the signal is cut for 1 s with the noise on (`validate_async_dsss_receiver_lock --longdrop`). It is back when, 1 s after the return, the receiver still tracks with both lock flags up and its code within half a chip of the emitter's. Cut 5 s after the hand-over, the draws are split evenly over five scenes: plain, a carrier ramp of 11 Hz/s and a chip rate 0.01 chips/s off the carrier's ratio, either sign. The receiver holds the carrier's aid and no rate of the code loop's own (#4086). The other rows are controls, the same draws with the loop's rate held instead: the rate it had settled on, and the last one it had with both flags up, which is what the receiver did before #4055. The interval is Wilson's, 95%. Run on AMD Ryzen AI 9 465 w/ Radeon 880M by `make validate-async-receiver-hold`, with the code of the commit that adds the data.
+The receiver tracks at 4 dB Es/N0, the lowest it is designed for, and the signal is cut for 1 s with the noise on (`validate_async_dsss_receiver_lock --longdrop`). It is back when, 1 s after the return, the receiver still tracks with both lock flags up and its code within half a chip of the emitter's. Cut 5 s after the hand-over, the draws are split evenly over five scenes: plain, a carrier ramp of 11 Hz/s and a chip rate 0.01 chips/s off the carrier's ratio, either sign. The receiver holds the carrier's aid and no rate of the code loop's own (#4086). The other rows are the control, the same draws with the last rate the loop had with both flags up held instead, which is what the receiver did before #4055. The interval is Wilson's, 95%. Run on AMD Ryzen AI 9 465 w/ Radeon 880M by `make validate-async-receiver-hold`, with the code of the commit that adds the data.
 
 | carrier | cut after | the code loop holds | back | interval | code drift, chips rms | worst |
 |---|---|---|---|---|---|---|
 | 2.2 GHz | 0.3 s | the aid alone, as shipped | 100 of 100 | 96.3% to 100.0% | 0.028 | 0.07 |
 | 2.8 GHz | 0.3 s | the aid alone, as shipped | 100 of 100 | 96.3% to 100.0% | 0.028 | 0.07 |
-| 2.2 GHz | 0.3 s | control: the last rate too | 52 of 100 | 42.3% to 61.5% | 0.522 | 1.18 |
-| 2.8 GHz | 0.3 s | control: the last rate too | 72 of 100 | 62.5% to 79.9% | 0.359 | 0.91 |
+| 2.2 GHz | 0.3 s | control: the loop's rate too | 53 of 100 | 43.3% to 62.5% | 0.522 | 1.18 |
+| 2.8 GHz | 0.3 s | control: the loop's rate too | 76 of 100 | 66.8% to 83.3% | 0.359 | 0.91 |
 | 2.2 GHz | 5 s | the aid alone, as shipped | 500 of 500 | 99.2% to 100.0% | 0.017 | 0.07 |
 | 2.8 GHz | 5 s | the aid alone, as shipped | 500 of 500 | 99.2% to 100.0% | 0.027 | 0.10 |
-| 2.2 GHz | 5 s | control: the settled rate too | 493 of 500 | 97.1% to 99.3% | 0.142 | 0.52 |
-| 2.8 GHz | 5 s | control: the settled rate too | 432 of 500 | 83.1% to 89.1% | 0.273 | 0.87 |
+| 2.2 GHz | 5 s | control: the loop's rate too | 496 of 500 | 98.0% to 99.7% | 0.142 | 0.52 |
+| 2.8 GHz | 5 s | control: the loop's rate too | 431 of 500 | 82.9% to 88.9% | 0.273 | 0.87 |
 
-Not covered: a dropout longer than 1 s, a signal below the design C/N0, and a receiver with no carrier frequency to aid it, which holds the settled rate because nothing else knows its clock. A second dropout soon after a return is the C test's (`_test_a_hold_keeps_a_settled_rate`, row `second`).
+Not covered: a dropout longer than 1 s, a signal below the design C/N0, and a receiver with no carrier frequency to aid it, which holds its loop's rate because nothing else knows its clock. A second dropout soon after a return is the C test's (`_test_what_a_hold_keeps`, row `second`).
 
 ## 3. Review — findings, with verdicts
 
@@ -348,7 +348,7 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 | PASS | [2.8 GHz 7 dB] every one of 8 bursts is handed over inside the carrier loop's reliable pull-in, 30 Hz, and none fails to settle |
 | PASS | [2.2 GHz 4 dB] 500 of 500 one-second dropouts come back, at least 99% at 95% confidence |
 | PASS | [2.8 GHz 4 dB] 500 of 500 one-second dropouts come back, at least 99% at 95% confidence |
-| PASS | [2.8 GHz 4 dB] and the limit rejects a held loop rate: 432 of 500 (#4086) |
+| PASS | [2.8 GHz 4 dB] and the limit rejects a held loop rate: 431 of 500 (#4086) |
 | PASS | [the committed sweep, 8 points] the receiver is within 1 dB of the BPSK bound at every point: at most 0.76 dB, at 2.8 GHz and 5 dB |
 | PASS | [the committed sweep in a 10 MSa/s capture, 8 points] the receiver is within 1 dB of the BPSK bound at every point, at most 0.81 dB at 99% confidence, and every burst settles and ends aligned |
 | PASS | [the committed sweep in a 12 MSa/s capture, 8 points] the receiver is within 1 dB of the BPSK bound at every point, at most 0.68 dB at 99% confidence, and every burst settles and ends aligned |
@@ -358,4 +358,4 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 
 - **6 findings**, 2 of them gaps or confirmed defects: F2, F3
 - **29/29 limits** hold
-- Raw run: `data/dropout.csv`, `data/ramp.csv`, `data/code_lock.csv` and `data/code_lock_terms.csv` (the lock harness; the last two are the code lock's statistic against the detection model and its signal and noise terms, #3134), `data/ber.csv`, `data/burst.csv` and `data/spec.csv` (the error-rate harness) -- the two harnesses' `--check --emit` blocks; `data/sweep.txt`, `data/ber_sweep.txt` and `data/loss_sweep.txt` -- the three harnesses' full sweeps; `data/window_comparison.txt` -- the error-rate harness's `--window-comparison`, both carrier windows paired at the 4 dB floor, the measurement the owner's decision on the code-period window rests on (measured with the Gardner timing detector, before DTTL); `data/pullin_windows.txt` -- the pull-in harness's `--windows 25` on the bank as built; `data/hold.txt` -- the lock harness's `--longdrop`; `data/speed_*.json` -- `make bench-levels`' records of the C benchmark; `data/noise_search.txt`, `data/noise_rates.txt` and `data/signal_rates.txt` -- the refine harness's `--search-noise`, `--noise-only --rates` and `--signal-rates`, run on AMD Ryzen AI 9 465 w/ Radeon 880M at 00b0fa4e7. The full sweeps ran on AMD Ryzen AI 9 465 w/ Radeon 880M at 729c9aa1f (`data/sweep_provenance.txt`), and the error-rate sweep on AMD Ryzen AI 9 465 w/ Radeon 880M at 00b0fa4e7 (`data/ber_sweep_provenance.txt`). `data/ber_rates.txt` -- its points in a 10 and a 12 MSa/s capture, on Intel(R) Core(TM) Ultra X9 388H at 00b0fa4e7 (10 MSa/s) and Intel(R) Core(TM) Ultra 7 355 at 00b0fa4e7 (12 MSa/s).
+- Raw run: `data/dropout.csv`, `data/ramp.csv`, `data/code_lock.csv` and `data/code_lock_terms.csv` (the lock harness; the last two are the code lock's statistic against the detection model and its signal and noise terms, #3134), `data/ber.csv`, `data/burst.csv` and `data/spec.csv` (the error-rate harness) -- the two harnesses' `--check --emit` blocks; `data/sweep.txt`, `data/ber_sweep.txt` and `data/loss_sweep.txt` -- the three harnesses' full sweeps; `data/window_comparison.txt` -- the error-rate harness's `--window-comparison`, both carrier windows paired at the 4 dB floor, the measurement the owner's decision on the code-period window rests on (measured with the Gardner timing detector, before DTTL); `data/pullin_windows.txt` -- the pull-in harness's `--windows 25` on the bank as built; `data/hold.txt` -- the lock harness's `--longdrop`; `data/speed_*.json` -- `make bench-levels`' records of the C benchmark; `data/noise_search.txt`, `data/noise_rates.txt` and `data/signal_rates.txt` -- the refine harness's `--search-noise`, `--noise-only --rates` and `--signal-rates`, run on AMD Ryzen AI 9 465 w/ Radeon 880M at 00b0fa4e7. The full sweeps ran on AMD Ryzen AI 9 465 w/ Radeon 880M at 729c9aa1f, `data/sweep.txt` again with the code of the commit that adds it (`data/sweep_provenance.txt`), and the error-rate sweep on AMD Ryzen AI 9 465 w/ Radeon 880M at 00b0fa4e7 (`data/ber_sweep_provenance.txt`). `data/ber_rates.txt` -- its points in a 10 and a 12 MSa/s capture, on Intel(R) Core(TM) Ultra X9 388H at 00b0fa4e7 (10 MSa/s) and Intel(R) Core(TM) Ultra 7 355 at 00b0fa4e7 (12 MSa/s).

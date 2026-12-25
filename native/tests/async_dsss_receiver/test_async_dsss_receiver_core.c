@@ -9518,7 +9518,11 @@ _test_no_refine_hands_over_the_search_doppler (void)
  * it is taken out: it is a whole number of samples, 0.37 chip each, so
  * `second`'s quarter chip is one of them.
  *
- * Sabotage: the mark with the aid on -> `early` and `second` red; no mark at
+ * And the carrier's phase must run on through the coast's entry: the
+ * oscillator advances at the held frequency and nothing else (doppler#4091).
+ *
+ * Sabotage: the held carrier restored with its phase -> every row red; the
+ * mark with the aid on -> `early` and `second` red; no mark at
  * all -> the unaided rows red; the mark only after 1.3 s of the code flag up
  * -> `soon` red. */
 typedef struct
@@ -9569,6 +9573,39 @@ _hold_both_up (const dp_async_dsss_receiver_state_t *rx)
 {
   return dp_async_dsss_receiver_get_symbol_locked (rx) == 1
          && dp_async_dsss_receiver_get_code_locked (rx) == 1;
+}
+
+/* One push of noise alone, fed in pieces under a code period, so that a call
+   runs one period at most. In a period that coasts the carrier's oscillator
+   must advance by the held frequency (its own increment and the command)
+   times the period, the one that enters the coast included (doppler#4091).
+   Returns the worst of what it is off by, cycles, and adds the periods seen to
+   `seen`. */
+static double
+_hold_push_away (dp_async_dsss_receiver_state_t *rx, dp_air_t *air,
+                 dp_awgn_state_t *g, float _Complex *x, float _Complex *z,
+                 float _Complex *out, size_t *seen)
+{
+  const size_t piece = HOLD_PUSH / 5;
+  double       worst = 0.0;
+  DP_CHECK (piece < rx->tsamps);
+  DP_CHECK (dp_air_next (air, x, HOLD_PUSH));
+  dp_awgn_generate (g, HOLD_PUSH, z, HOLD_PUSH);
+  for (size_t i = 0; i < HOLD_PUSH; i += piece)
+    {
+      const uint32_t before = dp_lo_get_phase (&rx->car.nco);
+      (void)dp_async_dsss_receiver_steps (rx, z + i, piece, out, HOLD_PUSH);
+      const uint32_t after = dp_lo_get_phase (&rx->car.nco);
+      if (!rx->car_coasting || after == before)
+        continue;
+      const double off = (double)(uint32_t)(after - before) / 4294967296.0
+                         - (dp_lo_get_phase_inc (&rx->car.nco) / 4294967296.0
+                            + rx->car.ctl_cyc)
+                               * (double)rx->tsamps;
+      worst            = fmax (worst, fabs (remainder (off, 1.0)));
+      (*seen)++;
+    }
+  return worst;
 }
 
 static int
@@ -9628,8 +9665,11 @@ _hold_row (const uint8_t *code, const hold_row_t *w)
       const double jump = (double)n_jump * a.chip_rate / DP_CCSDS_415_FS;
       if (n_jump)
         DP_REQUIRE (dp_air_next (&air, x, n_jump));
+      size_t coasted  = 0;
+      double jump_cyc = 0.0;
       for (long k = 0; k < away; k++)
-        _hold_push (rx, &air, g, 0.0f, x, z, out);
+        jump_cyc = fmax (jump_cyc,
+                         _hold_push_away (rx, &air, g, x, z, out, &coasted));
       const double e_ret = _hold_chip_err (rx, &air);
       const double own = (dp_dll_get_code_rate (rx->dll) - 1.0) * a.chip_rate;
       double       back_s = NAN;
@@ -9642,8 +9682,12 @@ _hold_row (const uint8_t *code, const hold_row_t *w)
       printf ("  hold, %-8s dropout %d: %+.2f chip at the cut, the carrier "
               "%+.1f Hz off; %+.2f chip at the return, %.2f of it the "
               "emitter's move, back in %.0f ms; held %+.3f chip/s of the "
-              "loop's own\n",
-              w->name, c + 1, e_cut, car_hz, e_ret, -jump, back_s * 1e3, own);
+              "loop's own; the carrier's phase continuous to %.1e cycle "
+              "over %zu coasting periods\n",
+              w->name, c + 1, e_cut, car_hz, e_ret, -jump, back_s * 1e3, own,
+              jump_cyc, coasted);
+      DP_CHECK (coasted > 1000);
+      DP_CHECK (jump_cyc < 1e-3);
       const double clock = w->f0 / fc * a.chip_rate;
       if (w->aided)
         DP_CHECK (own == 0.0);

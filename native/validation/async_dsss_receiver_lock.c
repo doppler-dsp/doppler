@@ -2278,7 +2278,7 @@ main (int argc, char **argv)
 {
   int         check = 0, emit = 0, longdrop = 0;
   unsigned    shard = 0, shards = 1;
-  ld_opt_t    ld = { 10.0, -1.0, -1.0, 0, 0, 0.0, 0.0, LD_TRIALS };
+  ld_opt_t    ld        = { 10.0, -1.0, -1.0, 0, 0, 0.0, 0.0, LD_TRIALS };
   unsigned    ot_trials = 0, fd_trials = 0;
   double      ot_secs = 0.0;
   const char *tlm_dir = NULL;

@@ -215,7 +215,7 @@ Such a frame can be shorter than 100 bits, so take care over three things:
 ```python
 import numpy as np
 
-from doppler.ber import FrameMeter
+from doppler.ber import BerMeter, FrameMeter
 from doppler.detection import SyncFinder
 from doppler.wfm import STAGE_CRC16, FrameDesc
 
@@ -253,14 +253,16 @@ finder = SyncFinder(KNOWN)
 allowed = finder.max_errors_for(GAP + 144 + 8 * LONGEST, pfa=1e-6)
 meter = FrameMeter(target_errors=100)
 expected = []
+bit_errors = bits_read = flipped = 0
 
 while not meter.enough:
     # One burst through a channel that flips bits, and half the time all.
     octets = int(rng.integers(8, LONGEST + 1))
     data = rng.integers(0, 2, 8 * (octets - 7), dtype=np.uint8)
     sent = np.concatenate([np.zeros(GAP, np.uint8), frame(octets, data).bits()])
-    flips = (rng.random(sent.size) < BIT_ERROR_RATE) ^ (rng.random() < 0.5)
-    received = sent ^ flips
+    noise = rng.random(sent.size) < BIT_ERROR_RATE
+    received = sent ^ noise ^ (rng.random() < 0.5)
+    flipped += np.count_nonzero(noise[GAP + 144 :])
     expected.append(1 - (1 - BIT_ERROR_RATE) ** (8 * octets))
 
     # The receiver's side: only what it knows.
@@ -276,6 +278,15 @@ while not meter.enough:
     # The truth judges the place, and does nothing else.
     meter.add(sync_ok=1, crc=int(checks and hit.offset == GAP))
 
+    # Bit errors, read where the frame was found. A missing bit is an error.
+    want = sent[GAP + 144 :]
+    got = rx[144:][: want.size]
+    bit_errors += want.size - np.count_nonzero(got == want[: got.size])
+    bits_read += want.size
+
+ber = BerMeter(m=2).interval(bit_errors, bits_read)
+assert bit_errors == flipped  # every flip counted, and nothing else
+
 rate = meter.fer()
 assert meter.sync_detected == meter.frames  # none missed
 assert rate.lo < np.mean(expected) < rate.hi
@@ -283,6 +294,11 @@ assert rate.lo < np.mean(expected) < rate.hi
 
 The two ways to lose a frame stay apart: `meter.sync_miss()` is the frames
 never found, and `meter.fer()` is those and the ones that failed their check.
+
+**Quote the bit error rate with the frame error rate.** `ber` is counted where
+each frame was found, never at a place chosen for the fewest errors. A frame
+that was not found has no bits to count, so only `meter` shows that it was
+lost.
 
 **State the false-frame rate for the whole search.** `pfa=1e-6` covers every
 offset in both polarities, for random bits. The run's own repeats are a second

@@ -335,8 +335,9 @@ extern "C"
    * @param n_marker  Marker length in symbols; 0 selects DP_BER_SYNC_SYMS.
    * @param period    Repeat period in symbols; 0 for a single occurrence.
    */
-  void dp_ber_meter_set_align (dp_ber_meter_state_t *state, dp_ber_align_t align,
-                            size_t t0, size_t n_marker, size_t period);
+  void dp_ber_meter_set_align (dp_ber_meter_state_t *state,
+                               dp_ber_align_t align, size_t t0,
+                               size_t n_marker, size_t period);
 
   /**
    * @brief Has the error target been reached? The inverse-binomial stop.

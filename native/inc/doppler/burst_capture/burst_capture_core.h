@@ -359,7 +359,8 @@ typedef struct
    * detection whose history is gone is swept, counted in `dropped` unless
    * it was shadowed. That is what bounds retention (see the trim rule in the
    * implementation). */
-  dp_burst_capture_pending_t *q; /**< Detections, anchor order; `q_cap` long.  */
+  dp_burst_capture_pending_t
+        *q;       /**< Detections, anchor order; `q_cap` long.  */
   size_t q_cap;   /**< DERIVED, not a constant. Entries sit about
                        `refine_span` apart inside the history trim keeps,
                        so the count scales with burst_len/refine_span --
@@ -397,7 +398,7 @@ typedef struct
   size_t                     det_len; /**< Records the last push wrote.     */
   float _Complex *win;     /**< Emitted windows, burst_len apart.          */
   size_t          win_cap; /**< Allocated samples.                          */
-  dp_burst_capture_event_t *ev; /**< One record per window returned.           */
+  dp_burst_capture_event_t *ev; /**< One record per window returned. */
   size_t ev_cap;           /**< Allocated records.                          */
   size_t ev_len;           /**< Records the last push() wrote.              */
   uint8_t *released;       /**< Per row of `ev`: the consumer said "not a

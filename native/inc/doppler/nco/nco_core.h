@@ -446,16 +446,16 @@ extern "C"
  */
 #if defined(__GNUC__) || defined(__clang__)
 /** @brief `*res = a + b` (uint32, wrapping); 1 if it carried out, else 0. */
-#define DP_NCO_ADD_OVF(a, b, res)                                                \
+#define DP_NCO_ADD_OVF(a, b, res)                                             \
   ((uint8_t)__builtin_add_overflow ((uint32_t)(a), (uint32_t)(b),             \
                                     (uint32_t *)(res)))
 #else
-static inline uint8_t
-dp_nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
-{
-  *res = a + b;
-  return (uint8_t)(*res < a);
-}
+  static inline uint8_t
+  dp_nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
+  {
+    *res = a + b;
+    return (uint8_t)(*res < a);
+  }
 /** @brief `*res = a + b` (uint32, wrapping); 1 if it carried out, else 0. */
 #define DP_NCO_ADD_OVF(a, b, res) dp_nco_add_ovf_ ((a), (b), (res))
 #endif

@@ -481,29 +481,32 @@ size_t dp_burst_despreader_get_stat_n (const dp_burst_despreader_state_t *state)
 /** @brief Blob magic for a BurstDespreader state blob ("BDSP"). */
 #define DP_BURST_DESPREADER_STATE_MAGIC DP_FOURCC ('B','D','S','P')
 /** @brief Blob layout version for a BurstDespreader state blob. */
-#define DP_BURST_DESPREADER_STATE_VERSION                                       \
+#define DP_BURST_DESPREADER_STATE_VERSION                                     \
   3u /* v3: the acq code travels; sizing keys checked first (#2041) */
-/** @brief Byte size of @p state's blob: envelope + the state struct + the
- *  acq code (acq_sf bytes, 0 when no preamble is set).
- *  @param state  Must be non-NULL.
- *  @return Size in bytes; changes when dp_burst_despreader_set_acq() changes
- *          the acq-code length. */
-size_t dp_burst_despreader_state_bytes (const dp_burst_despreader_state_t *state);
-/** @brief Serialize @p state (loops, NCO, code phase, accumulators, burst
- *  statistics, bandwidths, preamble progress and acq code) into @p blob.
- *  @param state  Must be non-NULL; not modified.
- *  @param[out] blob   Caller-owned buffer of at least
- *                dp_burst_despreader_state_bytes() bytes. */
-void dp_burst_despreader_get_state (const dp_burst_despreader_state_t *state, void *blob);
-/** @brief Restore @p state from @p blob, all or nothing.
- *  @param state  Must be non-NULL; built with the same sf, sps and seeds,
- *                and holding an acq code of the same length, as the
- *                instance that wrote @p blob.  The data code itself is not
- *                in the blob.
- *  @param blob   Blob written by dp_burst_despreader_get_state().
- *  @return DP_OK, or DP_ERR_INVALID (with @p state untouched) for a bad
- *          envelope or any rejection listed above. */
-int dp_burst_despreader_set_state (dp_burst_despreader_state_t *state, const void *blob);
+  /** @brief Byte size of @p state's blob: envelope + the state struct + the
+   *  acq code (acq_sf bytes, 0 when no preamble is set).
+   *  @param state  Must be non-NULL.
+   *  @return Size in bytes; changes when dp_burst_despreader_set_acq() changes
+   *          the acq-code length. */
+  size_t
+  dp_burst_despreader_state_bytes (const dp_burst_despreader_state_t *state);
+  /** @brief Serialize @p state (loops, NCO, code phase, accumulators, burst
+   *  statistics, bandwidths, preamble progress and acq code) into @p blob.
+   *  @param state  Must be non-NULL; not modified.
+   *  @param[out] blob   Caller-owned buffer of at least
+   *                dp_burst_despreader_state_bytes() bytes. */
+  void dp_burst_despreader_get_state (const dp_burst_despreader_state_t *state,
+                                      void                              *blob);
+  /** @brief Restore @p state from @p blob, all or nothing.
+   *  @param state  Must be non-NULL; built with the same sf, sps and seeds,
+   *                and holding an acq code of the same length, as the
+   *                instance that wrote @p blob.  The data code itself is not
+   *                in the blob.
+   *  @param blob   Blob written by dp_burst_despreader_get_state().
+   *  @return DP_OK, or DP_ERR_INVALID (with @p state untouched) for a bad
+   *          envelope or any rejection listed above. */
+  int dp_burst_despreader_set_state (dp_burst_despreader_state_t *state,
+                                     const void                  *blob);
 
 #ifdef __cplusplus
 }

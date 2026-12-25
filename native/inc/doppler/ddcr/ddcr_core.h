@@ -80,7 +80,7 @@ extern "C"
    */
   typedef struct dp_ddcr_state
   {
-    dp_hbdecim_r2c_state_t   *r2c;  /**< 2:1 real->complex, fs/4 shift baked in */
+    dp_hbdecim_r2c_state_t *r2c; /**< 2:1 real->complex, fs/4 shift baked in */
     dp_lo_state_t            *lo;   /**< fine tune, at the intermediate rate    */
     dp_RateConverter_state_t *rc;   /**< the cascade, running at 2*rate         */
     double                 rate; /**< total fs_out / fs_in                   */

@@ -348,7 +348,7 @@ typedef struct {
         code instead, to the same values. Derived from `code`, so zeroed in
         blobs and kept across set_state like it. */
     float *rtab;
-    dp_dll_tlm_t tlm;           /**< live telemetry attachment; zeroed in blobs */
+    dp_dll_tlm_t tlm; /**< live telemetry attachment; zeroed in blobs */
 } dp_dll_state_t;
 
 /**

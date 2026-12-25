@@ -382,7 +382,8 @@ dp_carrier_nda_loop_error (double pe)
     double   blk_pfa; /**< the false-alarm rate the threshold is for.    */
     double   blk_num; /**< sum of I^2 - Q^2 in the current block.        */
     double   blk_den; /**< sum of I^2 + Q^2 in the current block.         */
-    dp_carrier_nda_tlm_t tlm;   /**< live telemetry attachment; zeroed in blobs */
+    dp_carrier_nda_tlm_t
+        tlm; /**< live telemetry attachment; zeroed in blobs */
   } dp_carrier_nda_state_t;
 
 
@@ -633,8 +634,8 @@ dp_carrier_nda_loop_error (double pe)
      * cycles/sample and n-invariant — n only sets the window length. lf.integ
      * is thus the carrier frequency correction in cycles/sample (read back by
      * dp_carrier_nda_get_norm_freq). */
-    s->ctl_cyc
-        = dp_loop_filter_step (&s->lf, dp_carrier_nda_loop_error (pe)) / s->t_upd;
+    s->ctl_cyc = dp_loop_filter_step (&s->lf, dp_carrier_nda_loop_error (pe))
+                 / s->t_upd;
   }
 
   /**
@@ -1058,9 +1059,10 @@ dp_carrier_nda_loop_error (double pe)
 /** @brief State-blob magic for CarrierNda (FourCC "CNDA"). */
 #define DP_CARRIER_NDA_STATE_MAGIC DP_FOURCC ('C', 'N', 'D', 'A')
 /** @brief State-blob layout version (v6: the composer's options). */
-#define DP_CARRIER_NDA_STATE_VERSION                                             \
-  7u /* v7: LockDet's stated rates (#4046); v6: the update period, the denominator, the block lock and their     \
-        running sums; v5: the arm AGC is gone -- dp_carrier_nda_disc
+#define DP_CARRIER_NDA_STATE_VERSION                                          \
+  7u /* v7: LockDet's stated rates (#4046); v6: the update period, the        \
+        denominator, the block lock and their running sums; v5: the arm AGC                                                \
+        is gone -- dp_carrier_nda_disc                                        \
         \ normalises by its own |z|^M (gh-657) */
 
   /**

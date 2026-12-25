@@ -76,9 +76,10 @@ extern "C" {
  * The Python binding passes the index of `"shift"` / `"midpoint"`, so these
  * values ARE that order; a C caller may use either spelling.
  */
-typedef enum {
-    DP_U8_TO_F32_SHIFT    = 0, /**< `(x - 128) * 2^-7`: exact, fast, DC-biased */
-    DP_U8_TO_F32_MIDPOINT = 1  /**< `(x - 127.5) / 127.5`: symmetric, unbiased */
+typedef enum
+{
+  DP_U8_TO_F32_SHIFT    = 0, /**< `(x - 128) * 2^-7`: exact, fast, DC-biased */
+  DP_U8_TO_F32_MIDPOINT = 1  /**< `(x - 127.5) / 127.5`: symmetric, unbiased */
 } dp_u8_to_f32_mode_t;
 
 /**
@@ -192,8 +193,9 @@ dp_u8_to_f32_midpoint(const dp_u8_to_f32_state_t *state, uint8_t x)
 JM_FORCEINLINE JM_HOT float
 dp_u8_to_f32_step(const dp_u8_to_f32_state_t *state, uint8_t x)
 {
-    return state->mode == DP_U8_TO_F32_MIDPOINT ? dp_u8_to_f32_midpoint(state, x)
-                                             : dp_u8_to_f32_shift(x);
+  return state->mode == DP_U8_TO_F32_MIDPOINT
+             ? dp_u8_to_f32_midpoint (state, x)
+             : dp_u8_to_f32_shift (x);
 }
 
 /**

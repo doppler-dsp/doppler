@@ -118,7 +118,7 @@ typedef struct {
     dp_lockdet_state_t lock;    /**< decision rule on lock_metric: thresholds
                                   + verify counters, stepped per symbol.   */
     double last_error;       /**< last PLL discriminator (loop stress).    */
-    dp_costas_tlm_t tlm;        /**< live telemetry attachment; zeroed in blobs */
+    dp_costas_tlm_t tlm; /**< live telemetry attachment; zeroed in blobs */
     /* The third-order filter and the order sit LAST, after every field the
        per-sample loop touches (nco, tsamps, acc, acc_n): appended here they
        leave each of those at the offset it had before order 3 existed, so

@@ -302,7 +302,8 @@ extern "C"
        the loop it feeds turns the gain down.  Same rule as DP_AGC_POWER_CEIL,
        stated the other way round from dp_agc_exp10_'s because this is a level
        and that is a gain. */
-    p = dp_saturate (p, DP_AGC_POWER_FLOOR, DP_AGC_POWER_CEIL, DP_AGC_POWER_CEIL);
+    p = dp_saturate (p, DP_AGC_POWER_FLOOR, DP_AGC_POWER_CEIL,
+                     DP_AGC_POWER_CEIL);
     uint64_t bits;
     memcpy (&bits, &p, sizeof bits);
     int e = (int)((bits >> 52) & 0x7FF) - 1023; /* p = m * 2^e       */
@@ -543,7 +544,8 @@ void dp_agc_reset(dp_agc_state_t *state);
      * by the period; only the loop-filter command below is decimated. */
     double p     = dp_agc_power_ (y);
     state->p_avg = dp_ema_step (
-        state->p_avg, dp_saturate (p, 0.0, DP_AGC_POWER_CEIL, DP_AGC_POWER_CEIL),
+        state->p_avg,
+        dp_saturate (p, 0.0, DP_AGC_POWER_CEIL, DP_AGC_POWER_CEIL),
         state->alpha);
 
     /* Stage 3: 1st-order loop filter — once per period.  Integrate the dB
@@ -553,7 +555,8 @@ void dp_agc_reset(dp_agc_state_t *state);
      * clip-level exp10 are amortised across the period). */
     if (++state->gain_phase >= period)
       {
-        double meas_db = 10.0 * dp_agc_log10_ (state->p_avg + DP_AGC_POWER_FLOOR);
+        double meas_db
+            = 10.0 * dp_agc_log10_ (state->p_avg + DP_AGC_POWER_FLOOR);
         state->gain_db
             += (double)period * 4.0 * state->loop_bw
                * (state->ref_db - meas_db);

@@ -176,8 +176,9 @@ extern "C"
    *         power of two or above 2^32, @p num_taps is 0, @p bank is NULL, @p rate is
    *         outside dp_resamp_rate_ok(), or allocation fails.
    */
-  dp_resamp_state_t *dp_resamp_create_custom (size_t num_phases, size_t num_taps,
-                                        const float *bank, double rate);
+  dp_resamp_state_t *dp_resamp_create_custom (size_t       num_phases,
+                                              size_t       num_taps,
+                                              const float *bank, double rate);
 
   /**
    * @brief The rate domain: finite and > 0.
@@ -460,9 +461,9 @@ extern "C"
    * @param max_out  Capacity of @p out (emission stops at this bound).
    * @return Number of outputs emitted into @p out (0, 1, or more).
    */
-  size_t dp_resamp_execute_ctrl_push (dp_resamp_state_t *state, float _Complex x,
-                                   double ctrl, float _Complex *out,
-                                   size_t max_out);
+  size_t dp_resamp_execute_ctrl_push (dp_resamp_state_t *state,
+                                      float _Complex x, double ctrl,
+                                      float _Complex *out, size_t max_out);
 
   /**
    * @brief dp_resamp_execute_ctrl_push(), also returning where each output

@@ -97,7 +97,7 @@ extern "C"
   /** @brief One entry of a class's fixed pattern. */
   typedef struct
   {
-    uint32_t       phase; /**< Pattern phase, or DP_OFDM_ALL_PHASES.          */
+    uint32_t phase; /**< Pattern phase, or DP_OFDM_ALL_PHASES.          */
     int32_t        k;     /**< Subcarrier, as dp_ofdm_add_fixed() takes it. */
     float _Complex value; /**< A pilot, a training value, a boosted pilot. */
   } dp_ofdm_fixed_t;
@@ -117,7 +117,7 @@ extern "C"
                                          index k + n_fft/2.                 */
     float _Complex *subcarrier_gain; /**< n_fft multipliers, or NULL.      */
     uint32_t        n_phase;         /**< Fixed-pattern period, symbols.    */
-    dp_ofdm_fixed_t   *fixed;           /**< Sorted by (phase, k).             */
+    dp_ofdm_fixed_t *fixed;           /**< Sorted by (phase, k).             */
     uint32_t        n_fixed;  /**< Entries in `fixed`.                  */
     uint32_t        fixed_cap;      /**< Bookkeeping: allocated entries.    */
     float _Complex *polarity;       /**< Per-OFDM-symbol scalar, or NULL.   */
@@ -131,7 +131,7 @@ extern "C"
   {
     uint32_t class_index;     /**< Index into the layout's classes.         */
     uint32_t count;           /**< OFDM symbols in the run.                  */
-    uint32_t cyclic_prefix;   /**< Override, or DP_OFDM_CP_DEFAULT.             */
+    uint32_t cyclic_prefix;   /**< Override, or DP_OFDM_CP_DEFAULT.   */
     uint32_t polarity_offset; /**< Polarity element of the first symbol.     */
     uint32_t first_phase;     /**< Pattern phase of the first symbol.        */
   } dp_ofdm_run_t;
@@ -144,10 +144,10 @@ extern "C"
    */
   typedef struct
   {
-    dp_ofdm_class_t *cls;       /**< Classes, `n_cls` of them.                 */
+    dp_ofdm_class_t *cls; /**< Classes, `n_cls` of them.                 */
     uint32_t      n_cls;     /**< Classes held.                              */
     uint32_t      cap_cls;   /**< Allocated class slots.                     */
-    dp_ofdm_run_t   *runs;      /**< Runs, `n_runs` of them.                   */
+    dp_ofdm_run_t   *runs; /**< Runs, `n_runs` of them.                   */
     uint32_t      n_runs;    /**< Runs held.                                 */
     uint32_t      cap_runs;  /**< Allocated run slots.                       */
     uint32_t      max_window; /**< Largest class window; sizes the blob.    */

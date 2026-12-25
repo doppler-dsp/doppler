@@ -61,7 +61,8 @@ extern "C"
    *         dp_hbdecim_r2c_destroy()), with zeroed history and parity 0;
    *         NULL if num_taps is 0, h is NULL, or allocation fails.
    */
-  dp_hbdecim_r2c_state_t *dp_hbdecim_r2c_create (size_t num_taps, const float *h);
+  dp_hbdecim_r2c_state_t *dp_hbdecim_r2c_create (size_t       num_taps,
+                                                 const float *h);
 
   /**
    * @brief Free the coefficients, both delay lines and the state.

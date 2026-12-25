@@ -55,11 +55,13 @@ extern "C" {
 #endif
 
 /** @brief Output file type. */
-typedef enum {
-    DP_WFM_FT_RAW = 0,  /**< interleaved I/Q, no header. */
-    DP_WFM_FT_CSV = 1,  /**< text, one complex sample per line. */
-    DP_WFM_FT_BLUE = 2, /**< X-Midas/REDHAWK BLUE type-1000 (512-byte header). */
-    DP_WFM_FT_SIGMF = 3 /**< samples as raw; metadata via dp_wfm_sigmf_meta_json(). */
+typedef enum
+{
+  DP_WFM_FT_RAW  = 0, /**< interleaved I/Q, no header. */
+  DP_WFM_FT_CSV  = 1, /**< text, one complex sample per line. */
+  DP_WFM_FT_BLUE = 2, /**< X-Midas/REDHAWK BLUE type-1000 (512-byte header). */
+  DP_WFM_FT_SIGMF
+  = 3 /**< samples as raw; metadata via dp_wfm_sigmf_meta_json(). */
 } dp_wfm_filetype_t;
 
 /** @brief Opaque writer handle (struct defined in wfm_writer_core.c). */

@@ -209,8 +209,8 @@ dp_tone_meas_t dp_tonemeas_analyze_complex(dp_tonemeas_state_t *state,
  *
  * @endcode
  */
-dp_time_stats_t dp_tonemeas_time_stats(dp_tonemeas_state_t *state, const float *x,
-                                 size_t n_in);
+dp_time_stats_t dp_tonemeas_time_stats (dp_tonemeas_state_t *state,
+                                        const float *x, size_t n_in);
 
 /**
  * @brief Capacity of the dp_tonemeas_spectrum_dbfs() output buffer.

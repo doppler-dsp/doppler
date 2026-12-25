@@ -145,7 +145,7 @@ JM_FORCEINLINE JM_HOT void
 dp_carrier_mpsk_update(dp_carrier_mpsk_state_t *s, float _Complex P)
 {
     float _Complex ahat;
-    dp_mpsk_slice(P, s->m, &ahat);          /* nearest unit constellation point */
+    dp_mpsk_slice (P, s->m, &ahat); /* nearest unit constellation point */
     float _Complex d = P * conjf(ahat);   /* data-wiped prompt (carrier only) */
     double aP = (double)cabsf(P) + DP_CARRIER_MPSK_EPS;
     double e = (double)cimagf(d) / aP;   /* sin(phase error) near lock */

@@ -166,7 +166,7 @@ typedef struct {
    * `state_bytes_not_pure_function`). Grows on demand,
    * because the count scales with the caller's block size, not with any
    * configuration. */
-  dp_dsss_br_event_t *ev;     /**< One record per burst returned.             */
+  dp_dsss_br_event_t *ev;  /**< One record per burst returned.             */
   size_t           ev_cap; /**< Allocated records.                          */
   float  *llr;     /**< The soft bits of every burst the last push
                         returned, concatenated: burst i starts at

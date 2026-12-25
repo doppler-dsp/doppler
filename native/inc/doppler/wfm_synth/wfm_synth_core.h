@@ -56,10 +56,11 @@ enum {
 };
 
 /** Continuous-DSSS data-symbol source (dp_wfm_synth_set_dsss_cont's data_mode). */
-enum {
-    DP_WFM_DSSS_DATA_NONE = 0, /* code-only: constant bit 0 -> the pure code    */
-    DP_WFM_DSSS_DATA_BITS = 1, /* a payload sent once, or a data source's bits */
-    DP_WFM_DSSS_DATA_PRBS = 2, /* bits from the seeded PN LFSR (regenerable)     */
+enum
+{
+  DP_WFM_DSSS_DATA_NONE = 0, /* code-only: constant bit 0 -> the pure code */
+  DP_WFM_DSSS_DATA_BITS = 1, /* a payload sent once, or a data source's bits */
+  DP_WFM_DSSS_DATA_PRBS = 2, /* bits from the seeded PN LFSR (regenerable) */
 };
 
 /** `cur_data` once a continuous stream's data has ended: not a bit, so the
@@ -621,7 +622,8 @@ dp_wfm_synth_cont_dsss_chip(dp_wfm_synth_state_t *s)
                               ? DP_WFM_DSSS_ENDED
                               : 0u;
         } else if (s->data_mode == DP_WFM_DSSS_DATA_PRBS) {
-            s->cur_data = s->pn ? dp_pn_step(s->pn) : 0u; /* data symbols only */
+            s->cur_data
+                = s->pn ? dp_pn_step (s->pn) : 0u; /* data symbols only */
         } else if (s->data_mode == DP_WFM_DSSS_DATA_BITS) {
             /* the next bit through the one cursor, one per data symbol --
                the code-only window takes none -- from a data source

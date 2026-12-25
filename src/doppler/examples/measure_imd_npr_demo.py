@@ -65,7 +65,7 @@ def two_tone(f1, f2, amp, a2=A2, a3=A3):
     The capture spans `M = NAVG * N` so `analyze()` averages `NAVG` segments.
     """
     x = amp * (LO(f1 / FS).steps(M).real + LO(f2 / FS).steps(M).real)
-    return (x + a2 * x**2 + a3 * x**3).astype(np.float32)
+    return x + a2 * x**2 + a3 * x**3
 
 
 def notched_noise(rms, active_lo, active_hi, notch_lo, notch_hi, seed=0):
@@ -86,8 +86,8 @@ def notched_noise(rms, active_lo, active_hi, notch_lo, notch_hi, seed=0):
     )
     white = AWGN(seed, 1.0).generate(M)  # M = NAVG*N complex white samples
     spec = FFT(M, -1).execute_cf32(white) * keep  # FFT, mask band + notch
-    x = (FFT(M, 1).execute_cf32(spec.astype(np.complex64)) / M).real
-    return (x / np.sqrt(np.mean(x**2)) * rms).astype(np.float32)
+    x = (FFT(M, 1).execute_cf32(spec) / M).real
+    return x / np.sqrt(np.mean(x**2)) * rms
 
 
 # --8<-- [end:setup]
@@ -191,7 +191,7 @@ def main() -> None:
     p_fund, p_im3 = [], []
     for d in drives:
         amp = amp0 * 10 ** (d / 20)
-        rd = imd.analyze(two_tone(f1, f2, amp=amp))
+        rd = imd.analyze(two_tone(f1, f2, amp=amp).astype(np.float32))
         p_fund.append(rd.p1_dbfs)
         p_im3.append(rd.p1_dbfs + rd.imd3_dbc)  # IM3 absolute level (dBFS)
     p_fund = np.array(p_fund)
@@ -310,11 +310,8 @@ def main() -> None:
     loadings = np.arange(-30.0, 0.1, 1.5)  # RMS loading, dBFS
     nprs = []
     for ld in loadings:
-        codes = (
-            ADC(10, 0.0, 0)
-            .steps(notched_noise(10 ** (ld / 20), alo, ahi, nlo, nhi, seed=1))
-            .astype(np.float32)
-        )
+        x = notched_noise(10 ** (ld / 20), alo, ahi, nlo, nhi, seed=1)
+        codes = ADC(10, 0.0, 0).steps(x.astype(np.float32)).astype(np.float32)
         nprs.append(npr.analyze(codes, alo, ahi, nlo, nhi, guard).npr_db)
     nprs = np.array(nprs)
     theory = np.array(

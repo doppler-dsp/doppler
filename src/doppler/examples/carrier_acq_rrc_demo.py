@@ -185,7 +185,7 @@ def main(out_path: str = "carrier_acq_rrc_demo.png") -> None:
     x5 = lo["x"]
     n_frame = psd.n
     for i in range(0, (len(x5) // n_frame) * n_frame, n_frame):
-        psd.accumulate(x5[i : i + n_frame].astype(np.complex64))
+        psd.accumulate(x5[i : i + n_frame])
     freqs = np.fft.fftshift(np.fft.fftfreq(psd.nfft, d=1.0 / SAMPLE_RATE_HZ))
     measured_db = psd.psd_db()
 

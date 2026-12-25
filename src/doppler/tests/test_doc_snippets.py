@@ -32,6 +32,10 @@ bound), seeded ``numpy.random.seed(0)`` for determinism, in a throwaway working
 directory (file-writing blocks are safe and self-cleaning), with each block
 under a wall-clock timeout (a blocking ``recv()`` or runaway loop fails fast
 rather than hanging CI). Run locally with ``pytest -m docs_snippets``.
+
+A page also fails if a plain block converts an array to the type it already
+has (``_conversions.py``): a doppler result is used as it is returned
+(doppler#4116).
 """
 
 from __future__ import annotations
@@ -45,6 +49,7 @@ from contextlib import contextmanager
 
 import pytest
 
+from doppler.tests import _conversions
 from doppler.tests._docs_snippet_common import DOCS, iter_fences, read_page
 from doppler.tests._docs_snippet_common import (
     resolve_snippets as _resolve_snippets,
@@ -144,8 +149,10 @@ def _sandboxed(workdir):
         sys.stdin = old_stdin
 
 
-def _run_one(blockid, marker, code, ns):
+def _run_one(blockid, marker, code, ns, seen):
     """Execute or doctest a single fence against the shared namespace ``ns``.
+
+    ``seen`` records the numpy conversions the page's plain blocks make.
 
     Returns "skipped" or "ran"; raises AssertionError (naming the block) on any
     failure so the parametrized test points straight at the offending snippet.
@@ -205,7 +212,7 @@ def _run_one(blockid, marker, code, ns):
             ns.update(test.globs)
         else:
             try:
-                exec(compile(code, blockid, "exec"), ns)
+                exec(seen.compile(code, blockid), ns)
             except KeyboardInterrupt:
                 raise
             except (
@@ -237,7 +244,8 @@ def _run_one(blockid, marker, code, ns):
 def test_doc_page_snippets(page, tmp_path):
     """Run a page's fences as one notebook; fail naming the exact block."""
     text = read_page(DOCS / page)
-    ns = {}
+    seen = _conversions.Conversions()
+    ns = {_conversions.HOOK: seen}
     try:
         import numpy
 
@@ -251,7 +259,9 @@ def test_doc_page_snippets(page, tmp_path):
             # A page whose blocks are all skip-marked is still validly gated:
             # every block is accounted for, and any block added later is
             # enforced (fail-closed). So there is no minimum-ran requirement.
-            _run_one(f"{page}#block{i}", marker, code, ns)
+            _run_one(f"{page}#block{i}", marker, code, ns, seen)
+    found = seen.idle()
+    assert not found, "\n".join([f"{_conversions.ADVICE}:", *found])
 
 
 # --------------------------------------------------------------------------- #

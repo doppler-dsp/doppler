@@ -79,7 +79,7 @@ With the rect pulse (the default), a boxcar matched filter — averaging each
 symbol's `sps` samples — returns the exact points you fed in:
 
 ```python
-rect = np.asarray(Synth(type="symbols", symbols=stream, sps=8).steps(64 * 8))
+rect = Synth(type="symbols", symbols=stream, sps=8).steps(64 * 8)
 recovered = rect.reshape(64, 8).mean(axis=1)   # == stream (to float32)
 ```
 

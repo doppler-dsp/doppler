@@ -30,20 +30,18 @@ from doppler.wfm import Composer, Segment
 # sample rate declared, `freq` IS cycles per sample, which is the unit the
 # receiver's pull-in bound is stated in two comments below -- so the offset
 # and the bound can be compared without a conversion in between.
-iq = np.asarray(
-    Composer(
-        [
-            Segment(
-                type="qpsk",  # Gray-coded, on the pi/4 grid, unit power
-                sps=8,
-                fs=1.0,  # normalised: freq is cycles/sample
-                freq=0.0015,  # the residual offset, in those units
-                num_samples=4000 * 8,
-                seed=0,
-            )
-        ]
-    ).compose()
-)
+iq = Composer(
+    [
+        Segment(
+            type="qpsk",  # Gray-coded, on the pi/4 grid, unit power
+            sps=8,
+            fs=1.0,  # normalised: freq is cycles/sample
+            freq=0.0015,  # the residual offset, in those units
+            num_samples=4000 * 8,
+            seed=0,
+        )
+    ]
+).compose()
 
 # One discriminator, blind from the first strobe: the M-th-power NDA error
 # steers the shared LO whether or not anything has declared lock.
@@ -86,7 +84,7 @@ for amp in levels:
     rx_l = MpskReceiver(
         m=4, sps=8, m_out=4, pulse="iandd", bn_carrier=0.02, bn_timing=0.01
     )
-    rx_l.steps((iq * amp).astype(np.complex64))
+    rx_l.steps(iq * amp)
     gains.append(rx_l.agc_gain_db)
     locks_by_level.append(rx_l.lock)
 
@@ -152,7 +150,7 @@ def _signal(m, sps, foff, esn0_db, nsym, seed):
             )
         ]
     ).compose()
-    return np.asarray(iq).astype(np.complex64), idx
+    return iq, idx
 
 
 def _settle_floor(bn_timing, bn_carrier):

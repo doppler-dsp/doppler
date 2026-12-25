@@ -109,9 +109,7 @@ from doppler.acquire import bin_to_signed
 from doppler.correlation import Correlator
 from doppler.wfm import PN, mls_poly
 
-code = np.asarray(
-    PN(poly=mls_poly(7), seed=1, length=7).generate(127), np.uint8
-)
+code = PN(poly=mls_poly(7), seed=1, length=7).generate(127)
 ref = np.where(code & 1, -1, 1).astype(np.complex64)  # chips as NRZ
 fs, chip_rate = 2.0e6, 1.0e6
 acq = Correlator(

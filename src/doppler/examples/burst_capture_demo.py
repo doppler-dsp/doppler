@@ -66,12 +66,7 @@ def acq_code() -> np.ndarray:
     the characterization measured what that costs — roughly half the burst
     offsets are never found at all.
     """
-    return (
-        np.asarray(
-            PN(poly=0, seed=1, length=5).generate(ACQ_SF), dtype=np.uint8
-        )
-        & 1
-    )
+    return PN(poly=0, seed=1, length=5).generate(ACQ_SF) & 1
 
 
 def data_code() -> np.ndarray:
@@ -113,7 +108,7 @@ def one_burst() -> np.ndarray:
         gap_noise="auto",
         off_samples=0,
     )
-    out = np.asarray(Composer([seg]).compose(), dtype=np.complex64)
+    out = Composer([seg]).compose()
     return out[:BURST_LEN]
 
 

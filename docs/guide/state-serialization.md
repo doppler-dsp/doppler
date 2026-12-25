@@ -167,7 +167,7 @@ hand.
 ```python
 from doppler.dsss import Despreader
 
-code = (np.arange(31, dtype=np.uint8) & 1).astype(np.uint8)
+code = np.arange(31, dtype=np.uint8) & 1
 kw = dict(code=code, sps=2, periods_per_bit=1)
 
 ref = Despreader(**kw)

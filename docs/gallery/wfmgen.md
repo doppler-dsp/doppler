@@ -135,8 +135,8 @@ from doppler.wfm import PN
 
 # Galois and Fibonacci realizations of the same length-9 polynomial:
 # identical period (511) and balance, different ordering.
-galois    = np.asarray(PN(0x108, 1, 9, lfsr="galois").generate(511))
-fibonacci = np.asarray(PN(0x108, 1, 9, lfsr="fibonacci").generate(511))
+galois    = PN(0x108, 1, 9, lfsr="galois").generate(511)
+fibonacci = PN(0x108, 1, 9, lfsr="fibonacci").generate(511)
 assert galois.sum() == fibonacci.sum() == 256      # 2**8 ones, balanced
 assert not np.array_equal(galois, fibonacci)        # distinct sequence
 ```

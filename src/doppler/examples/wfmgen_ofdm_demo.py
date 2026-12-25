@@ -56,7 +56,7 @@ def ppdu(fs=20e6, **overrides):
         "snr": 100.0,
         "snr_mode": "fs",
     }
-    return np.asarray(Composer([Segment(**{**args, **overrides})]).compose())
+    return Composer([Segment(**{**args, **overrides})]).compose()
 
 
 x = ppdu()
@@ -111,24 +111,22 @@ check(
     np.sqrt(np.sum(d**2) / np.sum(np.abs(r20[:m]) ** 2)) < 1.5e-3,
 )
 GAP = 20000
-g = np.asarray(
-    Composer(
-        [
-            Segment(
-                type="ofdm",
-                fs=20e6,
-                wlan=36,
-                data=bits,
-                data_len=bits.size,
-                scrambler_init=93,
-                gap=GAP,
-                snr=10.0,
-                snr_mode="fs",
-                seed=3,
-            )
-        ]
-    ).compose()
-)
+g = Composer(
+    [
+        Segment(
+            type="ofdm",
+            fs=20e6,
+            wlan=36,
+            data=bits,
+            data_len=bits.size,
+            scrambler_init=93,
+            gap=GAP,
+            snr=10.0,
+            snr_mode="fs",
+            seed=3,
+        )
+    ]
+).compose()
 noise = g[len(g) - GAP :]
 p = float(np.mean(np.abs(noise) ** 2))
 check(

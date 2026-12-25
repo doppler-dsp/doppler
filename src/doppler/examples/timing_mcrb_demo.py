@@ -90,8 +90,8 @@ def block(pulse, esn0_db, seed):
             snr_mode="esno",
             seed=seed,
         )
-        x = np.asarray(gen.steps(nsym * U)).astype(np.complex64)
-        x = np.asarray(MovingAverage(D).steps(x))[D - 1 :: D]
+        x = gen.steps(nsym * U)
+        x = MovingAverage(D).steps(x)[D - 1 :: D]
         sps = N_RECT
         mf = MatchedRateConverter(rate=1.0, pulse="iandd", pulse_sps=sps)
     else:
@@ -107,12 +107,12 @@ def block(pulse, esn0_db, seed):
             snr_mode="esno",
             seed=seed,
         )
-        x = np.asarray(gen.steps(nsym * N_RRC)).astype(np.complex64)
+        x = gen.steps(nsym * N_RRC)
         sps = N_RRC
         mf = MatchedRateConverter(
             rate=1.0, pulse="rrc", beta=BETA, span=SPAN, pulse_sps=sps
         )
-    y = np.asarray(mf.execute(x.astype(np.complex64)))
+    y = mf.execute(x)
     first = round(LEAD * sps)
     return y[first : first + round(L * sps)], sps
 

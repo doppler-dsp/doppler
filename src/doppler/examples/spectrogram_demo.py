@@ -8,10 +8,8 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import numpy as np
 
 from doppler.spectral import Spectrogram, power_to_db_f32
-from doppler.wfm import Composer, Segment, chirp, noise, tone
 
 NFFT = 256
 HOP = 64
@@ -21,35 +19,11 @@ N_SEG = 8 * NFFT  # each tone is held for eight frames (rows)
 CAPTURE = 16 * NFFT * 4 + 96
 
 
-# --8<-- [start:stream]
-def stream_rows(
-    x: np.ndarray,
-    mode: str,
-    nfft: int,
-    hop: int,
-    chunked: bool = True,
-) -> np.ndarray:
-    """Return every row a stream produces, pushed in chunks or all at once."""
-    sp = Spectrogram(nfft=nfft, hop=hop, window="hann", mode=mode)
-    rows = []
-    rng = np.random.default_rng(0)
-    pos = 0
-    while pos < x.size:
-        size = int(rng.integers(1, 3 * nfft)) if chunked else x.size
-        block = sp.push(x[pos : pos + size])
-        if block is not None:  # None: this push completed no row
-            rows.append(block)
-        pos += size
-    tail = sp.flush()  # a trailing partial frame, zero-padded, if one is owed
-    if tail is not None:
-        rows.append(tail)
-    return np.concatenate(rows)
-
-
-# --8<-- [end:stream]
-
-
 # --8<-- [start:scene]
+import numpy as np
+
+from doppler.wfm import Composer, Segment, chirp, noise, tone
+
 SCENE_NFFT = 512  # 1953.125 Hz bins at FS = 1 MHz
 SCENE_HOP = 256
 SCENE_N = 1 << 18  # 262,144 samples: 262 ms
@@ -109,10 +83,38 @@ def crowded_band() -> np.ndarray:
     # Each part is composed on its own, so a burst can start and stop
     # without restarting the carrier, the chirp or the noise around it.
     parts = (steady, qpsk_burst, bpsk_burst)
-    return sum(Composer(p).compose() for p in parts).astype(np.complex64)
+    return sum(Composer(p).compose() for p in parts)
 
 
 # --8<-- [end:scene]
+
+
+# --8<-- [start:stream]
+def stream_rows(
+    x: np.ndarray,
+    mode: str,
+    nfft: int,
+    hop: int,
+    chunked: bool = True,
+) -> np.ndarray:
+    """Return every row a stream produces, pushed in chunks or all at once."""
+    sp = Spectrogram(nfft=nfft, hop=hop, window="hann", mode=mode)
+    rows = []
+    rng = np.random.default_rng(0)
+    pos = 0
+    while pos < x.size:
+        size = int(rng.integers(1, 3 * nfft)) if chunked else x.size
+        block = sp.push(x[pos : pos + size])
+        if block is not None:  # None: this push completed no row
+            rows.append(block)
+        pos += size
+    tail = sp.flush()  # a trailing partial frame, zero-padded, if one is owed
+    if tail is not None:
+        rows.append(tail)
+    return np.concatenate(rows)
+
+
+# --8<-- [end:stream]
 
 
 # --8<-- [start:scene_figure]

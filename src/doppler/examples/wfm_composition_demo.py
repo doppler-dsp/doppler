@@ -86,11 +86,7 @@ def psd_db(x, nfft=1024):
 # One dB row per hop, through the library's spectrogram: every whole frame,
 # the last one included.
 def spectrogram_db(x, nfft=256, hop=64):
-    s = (
-        Spectrogram(nfft=nfft, hop=hop, window="hann", mode="db")
-        .push(np.asarray(x, dtype=np.complex64))
-        .T
-    )
+    s = Spectrogram(nfft=nfft, hop=hop, window="hann", mode="db").push(x).T
     return s - s.max()
 
 

@@ -38,7 +38,7 @@ from doppler.track import CarrierMpsk
 F0 = 0.0015  # residual carrier, cycles/sample
 rng = np.random.default_rng(0)
 labels = rng.integers(0, 4, 1500).astype(np.uint8)
-tx = np.repeat(mpsk_map(labels, 4), 16).astype(np.complex64)
+tx = np.repeat(mpsk_map(labels, 4), 16)
 k = np.arange(tx.size)
 rx = (tx * np.exp(2j * np.pi * F0 * k)).astype(np.complex64)
 
@@ -88,7 +88,7 @@ def _acquire(m, f0, nsym=1500, tsamps=16, seed=0):
     """Per-symbol tracked frequency while acquiring a carrier step f0."""
     rng = np.random.default_rng(seed)
     labels = rng.integers(0, m, nsym).astype(np.uint8)
-    sig = np.repeat(mpsk_map(labels, m), tsamps).astype(np.complex64)
+    sig = np.repeat(mpsk_map(labels, m), tsamps)
     k = np.arange(sig.size)
     rx = (sig * np.exp(2j * np.pi * f0 * k)).astype(np.complex64)
     c = CarrierMpsk(

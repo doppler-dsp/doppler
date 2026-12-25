@@ -35,7 +35,6 @@ BETA = 0.5
 
 
 def _rc(t):
-    t = np.asarray(t, float)
     s = np.sinc(t / SPS)
     d = 1 - (2 * BETA * t / SPS) ** 2
     c = np.cos(np.pi * BETA * t / SPS)

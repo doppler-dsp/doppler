@@ -27,8 +27,6 @@ What the run shows:
 
 from __future__ import annotations
 
-import numpy as np
-
 from doppler.ccsds import ccsds415_point
 from doppler.dsss import (
     AsyncDsssPool,
@@ -40,7 +38,7 @@ from doppler.wfm import Gold
 
 # --8<-- [start:views]
 #: The mission's code: here the CCSDS Gold code, 1,023 chips.
-CODE = np.asarray(Gold().generate(ccsds415_point().code_len), np.uint8)
+CODE = Gold().generate(ccsds415_point().code_len)
 #: The band's two ends, Hz.
 BAND = (ccsds415_point().carrier_lo_hz, ccsds415_point().carrier_hi_hz)
 

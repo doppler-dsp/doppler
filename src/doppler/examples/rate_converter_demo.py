@@ -45,7 +45,7 @@ from doppler.wfm import Composer, Segment
 rc = RateConverter(0.1)
 print(rc.stages)  # ['CIC(8)', 'Resampler(0.8)']
 
-x = np.asarray(Composer([Segment(type="noise", num_samples=4096)]).compose())
+x = Composer([Segment(type="noise", num_samples=4096)]).compose()
 y = rc.execute(x)  # len(y) ≈ 410
 print(len(y))
 
@@ -87,9 +87,7 @@ def _tone(freq_norm: float, n: int) -> np.ndarray:
             }
         ]
     }
-    return np.asarray(Composer.from_json(json.dumps(scene)).compose()).astype(
-        np.complex64
-    )
+    return Composer.from_json(json.dumps(scene)).compose()
 
 
 def _noise(n: int, rng: np.random.Generator) -> np.ndarray:
@@ -101,18 +99,16 @@ def _noise(n: int, rng: np.random.Generator) -> np.ndarray:
     stream reproducible from the declaration alone.
     """
     seed = int(rng.integers(0, 2**31 - 1))
-    return np.asarray(
-        Composer(
-            [
-                Segment(
-                    type="noise",
-                    level=-10.4576,  # 20*log10(0.3)
-                    num_samples=n,
-                    seed=seed,
-                )
-            ]
-        ).compose()
-    ).astype(np.complex64)
+    return Composer(
+        [
+            Segment(
+                type="noise",
+                level=-10.4576,  # 20*log10(0.3)
+                num_samples=n,
+                seed=seed,
+            )
+        ]
+    ).compose()
 
 
 def _rms_db(x: np.ndarray) -> float:

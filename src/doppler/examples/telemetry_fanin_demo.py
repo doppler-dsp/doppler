@@ -91,7 +91,7 @@ def _mseq31():
     of a generator the library already owns. Checked rather than trusted:
     its off-peak autocorrelation is -1 at every one of the 30 non-zero lags.
     """
-    return np.asarray(PN(length=5, seed=1).generate(31)).astype(np.uint8)
+    return PN(length=5, seed=1).generate(31)
 
 
 def main(out_path="telemetry_fanin_demo.png"):
@@ -132,15 +132,13 @@ def main(out_path="telemetry_fanin_demo.png"):
     # is, so the outage becomes a declared span rather than an array seam.
     # The np.concatenate this replaces had to be told the lengths twice:
     # once to build each piece and again to know where the outage sat.
-    sig_rx = np.asarray(
-        Composer(
-            [
-                _qpsk_seg(N_CLEAN, 25.0, seed=4),
-                _qpsk_seg(N_OUT, -10.0, seed=6),  # outage: noise-dominated
-                _qpsk_seg(N_CLEAN, 25.0, seed=5),
-            ]
-        ).compose()
-    ).astype(np.complex64)
+    sig_rx = Composer(
+        [
+            _qpsk_seg(N_CLEAN, 25.0, seed=4),
+            _qpsk_seg(N_OUT, -10.0, seed=6),  # outage: noise-dominated
+            _qpsk_seg(N_CLEAN, 25.0, seed=5),
+        ]
+    ).compose()
     rng_ch = np.random.default_rng(11)
     chips = (1.0 - 2.0 * (code % 2)).astype(np.complex64)
     sig_ch = np.tile(

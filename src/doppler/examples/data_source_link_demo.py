@@ -87,9 +87,9 @@ seg = Segment(
     fill=fill,
     off_samples=receiver.min_gap,  # dead air after the train
 )
-x = np.asarray(Composer([seg]).compose())
+x = Composer([seg]).compose()
 
-out = np.asarray(receiver.push(x))
+out = receiver.push(x)
 events = receiver.events()
 # --8<-- [end:link]
 
@@ -122,7 +122,7 @@ for k in range(frames):
     frame = out[k * NB : (k + 1) * NB]
     verdict = d.check(frame)
     assert verdict.passed == verdict.checked == 1, f"frame {k}: CRC failed"
-    chunks.append(np.asarray(d.deframe(frame))[off : off + CHUNK])
+    chunks.append(d.deframe(frame)[off : off + CHUNK])
 got = np.concatenate(chunks)
 # --8<-- [end:deframe]
 

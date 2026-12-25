@@ -62,10 +62,8 @@ def shaped(syms: np.ndarray, **kw) -> np.ndarray:
     ``RRC`` dict for root-raised-cosine shaping. The stream is force-cast to
     complex64 by the binding, so an ``np.complex128`` array is fine.
     """
-    s = Synth(
-        type="symbols", symbols=np.asarray(syms, np.complex64), sps=SPS, **kw
-    )
-    return np.asarray(s.steps(SPS * len(syms)))
+    s = Synth(type="symbols", symbols=syms, sps=SPS, **kw)
+    return s.steps(SPS * len(syms))
 
 
 def matched(syms: np.ndarray) -> np.ndarray:

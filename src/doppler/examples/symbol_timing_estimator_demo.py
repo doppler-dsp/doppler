@@ -64,9 +64,9 @@ def transmit(nsym, carrier, es_n0_db=ES_N0_DB, seed=1):
         snr_mode="esno",
         seed=seed,
     )
-    x = np.asarray(gen.steps(nsym * int(SPS))).astype(np.complex64)
+    x = gen.steps(nsym * int(SPS))
     fast = Resampler(rate=1.0 / (1.0 + CLOCK_PPM * 1e-6))
-    return np.asarray(fast.execute(x))
+    return fast.execute(x)
 
 
 def matched(x):
@@ -74,7 +74,7 @@ def matched(x):
     mf = MatchedRateConverter(
         rate=1.0, pulse="rrc", beta=BETA, span=SPAN, pulse_sps=SPS
     )
-    return np.asarray(mf.execute(x))
+    return mf.execute(x)
 
 
 # Two blocks of one stream, on a carrier 2% of the sample rate off.

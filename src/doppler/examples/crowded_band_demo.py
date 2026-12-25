@@ -94,7 +94,7 @@ assert np.array_equal(plan.render(), scene.compose())
 # Materialize a variation for free: disable every other carrier (the noise
 # floor, handled separately, stays put). `enable` is per signal source.
 _survive = [k % 2 == 0 for k in range(N_CARRIERS)]
-thinned = np.asarray(plan.render(enable=_survive))
+thinned = plan.render(enable=_survive)
 # --8<-- [end:prepare]
 
 
@@ -113,7 +113,7 @@ def _band_peak(psd: np.ndarray, freqs: np.ndarray, fc: float) -> float:
 
 def main(out: str = "crowded_band_demo.png") -> None:
     freqs = (np.arange(N) - N // 2) * (FS / N)
-    full = _psd_db(np.asarray(plan.render()))
+    full = _psd_db(plan.render())
     thin = _psd_db(thinned)
     fcs = [_F0 + k * SPACING for k in range(N_CARRIERS)]
 

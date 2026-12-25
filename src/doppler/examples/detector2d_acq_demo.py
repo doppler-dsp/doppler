@@ -196,7 +196,7 @@ def build_acq_frame(
         rng.standard_normal(N) + 1j * rng.standard_normal(N)
     )
     x = (sig + noise).astype(np.complex64).reshape(NY, NX)
-    y = np.fft.fft(x, axis=0).astype(np.complex64)  # *** slow-time Doppler FFT
+    y = np.fft.fft(x, axis=0)  # *** slow-time Doppler FFT
     doppler_bin = round(carrier_f * NX * NY) % NY
     return y, doppler_bin, code_phase % NX
 
@@ -260,7 +260,7 @@ def _calibrate_theta(
         x = (
             rng.standard_normal((NY, NX)) + 1j * rng.standard_normal((NY, NX))
         ).astype(np.complex64) / math.sqrt(2.0)
-        y = np.fft.fft(x, axis=0).astype(np.complex64)
+        y = np.fft.fft(x, axis=0)
         det.reset()
         (res,) = det.push(y)
         stats[i] = res["test_stat"]
@@ -320,7 +320,7 @@ def _run_sweep(
         x = (
             rng.standard_normal((NY, NX)) + 1j * rng.standard_normal((NY, NX))
         ).astype(np.complex64) / math.sqrt(2.0)
-        y = np.fft.fft(x, axis=0).astype(np.complex64)
+        y = np.fft.fft(x, axis=0)
         det.reset()
         (res,) = det.push(y)
         noise_stats[i] = res["test_stat"]

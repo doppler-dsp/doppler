@@ -25,6 +25,10 @@ failure. Examples are expected to *validate themselves* --
 assert on a BER threshold, a lock flag, a round-trip equality -- so exit
 0 means "demonstrated and checked", not merely "didn't crash".
 
+Each one runs through ``_conversions.py``, which fails an example that
+converts an array to the type it already has: a doppler result is used as it
+is returned (doppler#4116).
+
 The registries
 --------------
 ``src/doppler/examples/.examples-skip`` -- one ``script.py: reason`` per
@@ -62,6 +66,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from doppler.tests import _conversions
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
@@ -89,6 +94,9 @@ PAIR_REGISTRY = EXAMPLES_DIR / ".examples-pairs"
 # same guarantee. The standalone example is the "pip install + one file"
 # story the install docs tell.
 EXTRA_EXAMPLES = [REPO / "example-projects" / "standalone" / "example.py"]
+
+# What runs an example: `python EXAMPLE`, watching its numpy conversions.
+RUN = [sys.executable, _conversions.__file__]
 
 # Wall-clock ceiling per example. The slowest legitimate examples are
 # Monte-Carlo characterization runs; anything past this is a hang (a
@@ -199,7 +207,7 @@ def test_example_runs(script: Path, tmp_path: Path) -> None:
 
     env = dict(os.environ, **EXAMPLE_ENV)
     proc = subprocess.run(
-        [sys.executable, str(script)],
+        [*RUN, str(script)],
         cwd=tmp_path,
         env=env,
         stdin=subprocess.DEVNULL,
@@ -212,6 +220,40 @@ def test_example_runs(script: Path, tmp_path: Path) -> None:
         f"--- stdout (tail) ---\n{proc.stdout[-2000:]}\n"
         f"--- stderr (tail) ---\n{proc.stderr[-2000:]}"
     )
+
+
+#: Conversions, and whether each is one an example may keep.
+CONVERSIONS = {
+    "LO(0.25).steps(8).astype(np.complex64)": False,
+    "np.asarray(LO(0.25).steps(8), dtype=np.complex64)": False,
+    "np.asarray(LO(0.25).steps(8))": False,
+    "np.ascontiguousarray(LO(0.25).steps(8))": False,
+    "LO(0.25).steps(8).astype(np.complex128)": True,
+    "np.asarray([1.0, 2.0])": True,
+    "np.ascontiguousarray(LO(0.25).steps(8)[::2])": True,
+    "[np.asarray(x) for x in (1.0, LO(0.25).steps(8))]": True,
+}
+
+
+@pytest.mark.parametrize("line", CONVERSIONS)
+def test_an_idle_conversion_fails_the_example(
+    line: str, tmp_path: Path
+) -> None:
+    """A conversion that changes nothing is red, and a real one is not."""
+    script = tmp_path / "planted.py"
+    script.write_text(
+        "import numpy as np\nfrom doppler.source import LO\n" + line + "\n",
+        encoding="utf-8",
+    )
+    proc = subprocess.run(
+        [*RUN, str(script)], capture_output=True, text=True, timeout=60
+    )
+    if CONVERSIONS[line]:
+        assert proc.returncode == 0, proc.stderr
+    else:
+        assert proc.returncode == 1
+        assert _conversions.ADVICE in proc.stderr
+        assert "planted.py:3: " in proc.stderr
 
 
 # Wall-clock ceiling for a pair: how long the two halves may run before
@@ -240,7 +282,7 @@ def _drain(proc: subprocess.Popen, sink: list[str]) -> None:
 
 def _start(script: str, cwd: Path) -> tuple[subprocess.Popen, list[str]]:
     proc = subprocess.Popen(
-        [sys.executable, str(EXAMPLES_DIR / script)],
+        [*RUN, str(EXAMPLES_DIR / script)],
         cwd=cwd,
         env=dict(os.environ, **EXAMPLE_ENV, PYTHONUNBUFFERED="1"),
         stdin=subprocess.DEVNULL,

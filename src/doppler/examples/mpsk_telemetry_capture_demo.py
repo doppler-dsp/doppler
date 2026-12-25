@@ -82,25 +82,23 @@ OFFSET = OFFSET_SYM * RS / FS  # cycles per sample, for the stimulus
 # re-derives the transmitter cannot catch a transmitter bug.
 NSYM = 4000
 SPS = int(FS / RS)
-iq = np.asarray(
-    Composer(
-        [
-            Segment(
-                type="pn",  # maximal-length payload; no numpy RNG
-                pn_length=15,  # period 32767 >> NSYM, so it never repeats
-                seed=1,
-                modulation="bpsk",
-                pulse="rect",  # NRZ, matching the I&D the receiver derives
-                sps=SPS,
-                snr=20.0,
-                snr_mode="esno",  # 20 dB MATCHED Es/N0, by the library's law
-                freq=OFFSET * FS,  # cycles/sample -> Hz, converted once
-                fs=FS,
-                num_samples=NSYM * SPS,
-            )
-        ]
-    ).compose()
-)
+iq = Composer(
+    [
+        Segment(
+            type="pn",  # maximal-length payload; no numpy RNG
+            pn_length=15,  # period 32767 >> NSYM, so it never repeats
+            seed=1,
+            modulation="bpsk",
+            pulse="rect",  # NRZ, matching the I&D the receiver derives
+            sps=SPS,
+            snr=20.0,
+            snr_mode="esno",  # 20 dB MATCHED Es/N0, by the library's law
+            freq=OFFSET * FS,  # cycles/sample -> Hz, converted once
+            fs=FS,
+            num_samples=NSYM * SPS,
+        )
+    ]
+).compose()
 
 # ONE ring; attach the receiver at decim=1 = EVERY event on EVERY probe. The
 # attach registers the receiver's own probes AND forwards to its child loops,

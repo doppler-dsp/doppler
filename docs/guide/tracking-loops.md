@@ -609,7 +609,7 @@ import numpy as np
 from doppler.track import Dll
 from doppler.wfm import PN
 
-code = np.asarray(PN(length=7, seed=1).generate(127)).astype(np.uint8)
+code = PN(length=7, seed=1).generate(127)
 # the same code at 4 samples per chip, 800 periods, as carrier-wiped BPSK
 rx = np.tile(np.repeat(np.where(code & 1, -1.0, 1.0), 4), 800)
 rx = rx.astype(np.complex64)

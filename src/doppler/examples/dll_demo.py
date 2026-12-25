@@ -46,7 +46,7 @@ BN = 0.02
 # and +3. A DLL discriminator reads that sidelobe structure directly, so a
 # random code was quietly handing this demo a worse S-curve than any real
 # spreading code would have.
-code = np.asarray(PN(length=7, seed=1).generate(SF)).astype(np.uint8)
+code = PN(length=7, seed=1).generate(SF)
 csign = np.where(code & 1, -1.0, 1.0)
 
 # Carrier-wiped PN-spread BPSK whose chip clock runs (1 + DELTA) fast, with
@@ -58,7 +58,7 @@ csign = np.where(code & 1, -1.0, 1.0)
 # fast and the replica starts half a chip late". That offset is the whole
 # question a `Dll` answers, so it is the one thing here that is not a
 # wfmgen call.
-data = np.asarray(PN(length=13, seed=9).generate(NPER)).astype(int) * 2 - 1
+data = PN(length=13, seed=9).generate(NPER).astype(int) * 2 - 1
 cph = np.arange(SF * SPS * NPER) * (1 + DELTA) / SPS  # running chip phase
 rx = (np.repeat(data, SF * SPS) * csign[(cph % SF).astype(int)]).astype(
     np.complex64

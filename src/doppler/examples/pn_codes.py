@@ -22,7 +22,7 @@ def maximal_length(poly: int, n: int, lfsr: str) -> np.ndarray:
     """Return one period of the m-sequence and check the MLS invariants:
     period 2**n - 1, balanced to 2**(n-1) ones."""
     period = (1 << n) - 1
-    chips = np.asarray(PN(poly, 1, n, lfsr=lfsr).generate(2 * period))
+    chips = PN(poly, 1, n, lfsr=lfsr).generate(2 * period)
     assert np.array_equal(chips[:period], chips[period : 2 * period]), "period"
     assert int(chips[:period].sum()) == (1 << (n - 1)), "balance"
     return chips[:period]
@@ -53,7 +53,7 @@ def main() -> None:
     print(f"n={n}  autocorrelation: peak={ac[0]:.3f}, floor={ac[1]:.5f}")
 
     # ── 64-bit register (length 40): auto-MLS poly, balanced, never collapses
-    big = np.asarray(PN(0x800000001C, 1, 40).generate(100_000))
+    big = PN(0x800000001C, 1, 40).generate(100_000)
     assert set(np.unique(big).tolist()) <= {0, 1}
     assert 0.45 < big.mean() < 0.55 and big.any()
     print(f"n=40 (64-bit): {len(big)} chips, mean={big.mean():.3f} ✓")

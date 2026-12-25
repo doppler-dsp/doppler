@@ -116,9 +116,7 @@ SCENE = Path(__file__).resolve().parent / "scene.json"
 
 def _pn(bits, n, seed):
     """One period of a maximal-length sequence (0/1) from the PN source."""
-    return (
-        np.asarray(PN(poly=0, seed=seed, length=bits).generate(n)) & 1
-    ).astype(np.uint8)
+    return PN(poly=0, seed=seed, length=bits).generate(n) & 1
 
 
 _ACODE = _pn(ACQ_BITS, ACQ_SF, 1)  # preamble code (511-chip MLS)
@@ -134,7 +132,7 @@ _WINDOW = _BURST + JITTER_MAX + 4000
 
 def _bitstr(bits):
     """A 0/1 array as the bit string wfmgen's scene fields take."""
-    return "".join(map(str, np.asarray(bits) & 1))
+    return "".join(map(str, bits & 1))
 
 
 def write_scene(path, *, snr_db=SNR_DB):
@@ -306,9 +304,7 @@ def decode_chunk(chunk, *, nominal_hz=NOMINAL_HZ):
         frame = d.demod(base)
         # The demodulator stops at decisions: it returns the frame's bits
         # and the DeFramer says whether they are good (doppler#1022).
-        payload = np.asarray(deframer.deframe(frame))[
-            PAYLOAD_OFF : PAYLOAD_OFF + PAYLOAD
-        ]
+        payload = deframer.deframe(frame)[PAYLOAD_OFF : PAYLOAD_OFF + PAYLOAD]
         if deframer.rx_ok == deframer.rx_units and deframer.rx_checked:
             rec.update(
                 frame_valid=True,

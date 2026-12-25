@@ -98,7 +98,7 @@ CHUNK = 8192  # emitter samples a pass through the converter
 
 PERIOD = SF * SPC  # one code period, in samples: 3,500.6
 
-GOLD = np.asarray(Gold().generate(SF), np.uint8)
+GOLD = Gold().generate(SF)
 
 #: The code NCO's rate step, chips per chip: one phase increment of its
 #: 32-bit accumulator, which turns once per code period.
@@ -153,7 +153,7 @@ def receive(doppler_ppm, seed=2):
     )
     noise = AWGN(seed=seed, amplitude=amp).generate(len(rx))
     return (
-        (rx + noise).astype(np.complex64),
+        rx + noise,
         channel.offset_hz,
         late_samples,
     )

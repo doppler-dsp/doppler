@@ -242,19 +242,19 @@ from doppler.wfm import PN
 import numpy as np
 
 # Length-7 MLS (primitive polynomial 0x41), one full period
-chips = np.asarray(PN(0x41, 1, 7).generate(127))   # uint8, 64 ones / 63 zeros
+chips = PN(0x41, 1, 7).generate(127)   # uint8, 64 ones / 63 zeros
 
 # Fibonacci realization of the same polynomial
-fib = np.asarray(PN(0x41, 1, 7, lfsr="fibonacci").generate(127))
+fib = PN(0x41, 1, 7, lfsr="fibonacci").generate(127)
 
 # 64-bit register
-big = np.asarray(PN(0x800000001C, 1, 40).generate(50_000))
+big = PN(0x800000001C, 1, 40).generate(50_000)
 
 # Deterministic replay
 p = PN(0x41, 1, 7)
-a = np.asarray(p.generate(127)).copy()
+a = p.generate(127).copy()
 p.reset()
-assert np.array_equal(a, np.asarray(p.generate(127)))
+assert np.array_equal(a, p.generate(127))
 ```
 
 The constructor is `PN(poly, seed, length, lfsr="galois")`. `seed` must be
@@ -552,7 +552,7 @@ K, E2 = 223, 32                      # RS(255,223): 223 data, 32 parity octets
 
 asm = asm_bits()                     # 0x1ACFFC1D, never transcribed by hand
 octets = np.array([(i * 29 + 5) & 0xFF for i in range(K)], np.uint8)
-data = np.unpackbits(octets).astype(np.uint8)
+data = np.unpackbits(octets)
 
 d = FrameDesc()                                  # begin from nothing
 assert d.add_field("asm", asm) == 0              # attached sync marker
@@ -580,7 +580,7 @@ is still there to spend. A CRC cannot report it at all, which is why an outer
 code is a strictly *better* detector and not merely a stronger one:
 
 ```python
-rx = np.asarray(d.bits(1)).copy()
+rx = d.bits(1).copy()
 rx[100] ^= 1                            # two bit errors inside one RS symbol
 rx[101] ^= 1
 
@@ -655,8 +655,8 @@ from doppler.detection import SyncFinder
 
 rng = np.random.default_rng(7)
 lead = rng.integers(0, 2, 96).astype(np.uint8)      # stream before the frame
-stream = np.concatenate([lead, np.asarray(d.bits(1))])
-stream = (stream ^ 1).astype(np.uint8)             # ...and a 180-degree flip
+stream = np.concatenate([lead, d.bits(1)])
+stream = stream ^ 1                                # ...and a 180-degree flip
 
 f = SyncFinder(asm_bits())
 hit = f.find(stream, max_errors=f.max_errors_for(96, pfa=1e-3))

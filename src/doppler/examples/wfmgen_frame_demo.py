@@ -42,7 +42,7 @@ common = {
     "snr_mode": "fs",
 }
 framed = Segment(**common, frame=d)
-x = np.asarray(Composer([framed]).compose())
+x = Composer([framed]).compose()
 # --8<-- [end:frame]
 
 import json
@@ -53,7 +53,7 @@ def main() -> int:
     # 1. The frame reaches the samples.
     # The same payload bits as a data source, sent as given: no frame.
     unframed = Segment(**common, data=field_bits("1010" * 6))
-    y0 = np.asarray(Composer([unframed]).compose())
+    y0 = Composer([unframed]).compose()
     ok1 = not np.array_equal(x[: y0.size], y0)
     print("framed != unframed:", ok1)
 
@@ -62,7 +62,7 @@ def main() -> int:
     text = Composer([framed]).to_json()
     frame = json.loads(text)["segments"][0]["frame"]
     print("recorded fields:", [f.get("name") for f in frame["fields"]])
-    y = np.asarray(Composer.from_json(text).compose())
+    y = Composer.from_json(text).compose()
     ok2 = np.array_equal(x, y) and frame["stages"][0]["kind"] == "crc16"
     print("scene JSON == keyword:", ok2)
 

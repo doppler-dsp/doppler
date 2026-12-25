@@ -56,19 +56,15 @@ def rrc_carrier(fc, level, seed, n):
     scaled, so the carrier is already unit power and the ``level``
     factor lets ``band_power`` read the level directly.
     """
-    sig = (
-        qpsk(
-            sps=SPS,
-            pulse="rrc",
-            rrc_beta=0.22,
-            rrc_span=8,
-            freq=fc,
-            fs=FS,
-            seed=seed,
-        )
-        .steps(n)
-        .astype(np.complex64)
-    )
+    sig = qpsk(
+        sps=SPS,
+        pulse="rrc",
+        rrc_beta=0.22,
+        rrc_span=8,
+        freq=fc,
+        fs=FS,
+        seed=seed,
+    ).steps(n)
     return sig * 10.0 ** (level / 20.0)  # unit power -> level (dBFS)
 
 
@@ -94,7 +90,7 @@ for i, (fc, lvl) in enumerate(CARRIERS):
 floor = Composer(
     Segment.sum(noise(level=-70.0), num_samples=n, fs=FS)
 ).compose()
-scene = (scene + floor[:n]).astype(np.complex64)
+scene = scene + floor[:n]
 
 w = PSD(n=NFFT, fs=FS, window="kaiser", beta=12.0, mode="mean")
 w.accumulate(scene)  # folds all 96 frames into the average
@@ -137,10 +133,8 @@ def main() -> None:
     acc_max = AccTrace(n=NFFT, mode="maxhold")
     raw0 = None
     for i in range(N_FRAMES):
-        frame = (scene[i * NFFT : (i + 1) * NFFT] * win).astype(np.complex64)
-        p = np.fft.fftshift(np.abs(fft.execute_cf32(frame)) ** 2).astype(
-            np.float32
-        )
+        frame = scene[i * NFFT : (i + 1) * NFFT] * win
+        p = np.fft.fftshift(np.abs(fft.execute_cf32(frame)) ** 2)
         acc_mean.accumulate(p)
         acc_max.accumulate(p)
         if raw0 is None:

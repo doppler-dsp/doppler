@@ -145,7 +145,7 @@ true_sps = SPS * (1.0 + CLOCK_PPM * 1e-6)
 rx, tx_syms = make_signal(true_sps)
 
 sync = RateSync(sps=SPS, pulse="rrc", beta=BETA, span=SPAN, m=2, bn=BN)
-symbols = np.asarray(sync.steps(rx))
+symbols = sync.steps(rx)
 # --8<-- [end:signal]
 
 
@@ -162,7 +162,6 @@ def _evm_db(y, bn=BN):
     Judge LOCK by ``locked``, not by this: a window containing a single
     acquisition cycle slip reads ~20 dB worse with the eye wide open.
     """
-    y = np.asarray(y)
     lo = int(ber_settle_syms(bn, 0.0))
     if y.size < lo + 100:
         raise ValueError(
@@ -199,7 +198,7 @@ def compare_detectors(rx_signal=None):
         obj = RateSync(
             sps=SPS, pulse="rrc", beta=BETA, span=SPAN, m=2, bn=BN, ted=name
         )
-        y = np.asarray(obj.steps(rx_signal))
+        y = obj.steps(rx_signal)
         out[name] = (_evm_db(y), float(obj.lock_stat), bool(obj.locked))
     return out
 
@@ -269,7 +268,7 @@ def evm_sweep(esn0_db=(10.0, 15.0, 20.0), n_seeds=10):
             rs = RateSync(
                 sps=SPS, pulse="rrc", beta=BETA, span=SPAN, m=2, bn=BN
             )
-            evm.append(_evm_db(np.asarray(rs.steps(sig))))
+            evm.append(_evm_db(rs.steps(sig)))
         rows.append((esn0, float(np.mean(evm)), ber_evm_ideal_db(esn0)))
     return rows
 
@@ -396,7 +395,7 @@ def main(out_path="ratesync_demo.png"):
     for esn0 in (10.0, 20.0):
         sig, _ = make_signal(SPS * (1 + CLOCK_PPM * 1e-6), es_n0_db=esn0)
         obj = RateSync(sps=SPS, pulse="rrc", beta=BETA, span=SPAN, m=2, bn=BN)
-        got = _evm_db(np.asarray(obj.steps(sig)))
+        got = _evm_db(obj.steps(sig))
         assert abs(got - evm_floor_db(esn0)) < 1.5, (
             f"Es/N0 {esn0:g} dB: EVM {got:.1f} dB, bound {-esn0:.1f} dB"
         )

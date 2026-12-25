@@ -225,7 +225,7 @@ def data_points(x, n_sym, m=1):
     rows = []
     for s in range(n_sym):
         start = m * (400 + 80 * s + 16)  # preamble + SIGNAL, then the prefix
-        body = np.ascontiguousarray(x[start : start + size], np.complex64)
+        body = x[start : start + size]
         bins = fft.execute_cf32(body).copy()
         rows.append(bins[DATA] * np.sqrt(52) / size)
     return np.concatenate(rows).astype(np.complex64)
@@ -234,8 +234,8 @@ def data_points(x, n_sym, m=1):
 def spectrum(x, fs, n=1024):
     """Frequency in MHz, and averaged density in dB relative to its peak."""
     psd = PSD(n=n, fs=fs, window="blackman-harris", hop=n // 2)
-    psd.accumulate(np.ascontiguousarray(x, np.complex64))
-    db = np.asarray(psd.psd_db())
+    psd.accumulate(x)
+    db = psd.psd_db()
     f = (np.arange(len(db)) - len(db) // 2) * fs / len(db)
     return f / 1e6, db - db.max()
 

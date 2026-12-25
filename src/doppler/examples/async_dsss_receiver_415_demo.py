@@ -81,14 +81,12 @@ REGIMES = {
     )
 }
 
-GOLD = np.asarray(Gold().generate(SF), np.uint8)
+GOLD = Gold().generate(SF)
 #: The payload, one bit per symbol: doppler's own PN, each frame's first
 #: CODE_ONLY_SYM symbols zero (the data-free window the search looks in), so
 #: the truth the BER is scored against is exactly what the emitter sent.
 _PN = PN(seed=1, length=15).generate(N_SYM + 64)
-PAYLOAD = np.where(
-    np.arange(len(_PN)) % FRAME_SYM < CODE_ONLY_SYM, 0, _PN
-).astype(np.uint8)
+PAYLOAD = np.where(np.arange(len(_PN)) % FRAME_SYM < CODE_ONLY_SYM, 0, _PN)
 
 
 class Stimulus:
@@ -149,16 +147,10 @@ class Stimulus:
             parts.append(self.stage[:take])
             self.stage = self.stage[take:]
             need -= take
-        return (np.concatenate(parts) + self.noise.generate(PUSH)).astype(
-            np.complex64
-        )
+        return np.concatenate(parts) + self.noise.generate(PUSH)
 
 
 # --8<-- [end:signal]
-
-from doppler.ber import BerMeter, ber_evm_db, ber_lock_symbol
-from doppler.dsss import AsyncDsssReceiver
-from doppler.snr import snr_m2m4_db
 
 #: One row per push, read from the receiver after the push.
 ROW = np.dtype(
@@ -173,6 +165,9 @@ ROW = np.dtype(
 
 
 # --8<-- [start:receiver]
+from doppler.dsss import AsyncDsssReceiver
+
+
 def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
     """Stream one capture through the receiver, one push at a time, and read
     the receiver after each push.
@@ -235,7 +230,7 @@ def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
     # end of the capture would be no signal at all.
     assert cap.last_power > 0.5, "the payload ran out before the run ended"
     return (
-        np.concatenate(symbols).astype(np.complex64),
+        np.concatenate(symbols),
         np.array(rows, ROW),
         math.ceil(rx.settle_time),
     )
@@ -245,6 +240,9 @@ def receive(regime: tuple, seed: int) -> tuple[np.ndarray, np.ndarray, int]:
 
 
 # --8<-- [start:validate]
+from doppler.ber import BerMeter, ber_evm_db, ber_lock_symbol
+from doppler.snr import snr_m2m4_db
+
 #: The checks' bounds. This is a demonstration, run well above the link's
 #: floor so the symbols show; floor performance is certified elsewhere
 #: (docs/design/async-dsss-receiver-measurements.md). Symbol lock is a

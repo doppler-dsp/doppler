@@ -122,8 +122,8 @@ def _psd(x: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """
     est = PSD(n=NFFT, fs=FS, window="hann")
     for i in range(0, x.size - NFFT + 1, NFFT // 2):
-        est.accumulate(np.ascontiguousarray(x[i : i + NFFT]))
-    db = np.asarray(est.psd_db())
+        est.accumulate(x[i : i + NFFT])
+    db = est.psd_db()
     return np.fft.fftshift(np.fft.fftfreq(db.size, 1.0 / FS)), db
 
 

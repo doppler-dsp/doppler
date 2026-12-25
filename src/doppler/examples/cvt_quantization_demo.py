@@ -63,7 +63,7 @@ def _roundtrip_cf32(x: np.ndarray, fwd_name: str, inv_name: str) -> np.ndarray:
     re_q = inv().steps(fwd().steps(re))
     im_q = inv().steps(fwd().steps(im))
 
-    return (re_q + 1j * im_q).astype(np.complex64)
+    return re_q + 1j * im_q
 
 
 # ---------------------------------------------------------------------------
@@ -96,7 +96,7 @@ def _make_signal(n: int) -> np.ndarray:
         ),  # −60 dBFS  (negative freq — only visible in full spectrum)
         (0.43, 0.000080),  # −80 dBFS
     ]
-    return sum(a * _tone(f, n) for f, a in tones).astype(np.complex64)
+    return sum(a * _tone(f, n) for f, a in tones)
 
 
 # ---------------------------------------------------------------------------

@@ -30,7 +30,7 @@ from doppler.track import CarrierNda
 F0 = 0.0015  # residual carrier, cycles/sample
 rng = np.random.default_rng(0)
 labels = rng.integers(0, 4, 2000).astype(np.uint8)
-tx = np.repeat(mpsk_map(labels, 4), 8).astype(np.complex64)
+tx = np.repeat(mpsk_map(labels, 4), 8)
 k = np.arange(tx.size)
 rx = (tx * np.exp(2j * np.pi * F0 * k)).astype(np.complex64)
 

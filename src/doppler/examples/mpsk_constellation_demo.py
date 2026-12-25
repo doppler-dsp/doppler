@@ -50,7 +50,7 @@ def _sim_ber(m, ebn0_db, rng, n=300_000):
     sigma = math.sqrt(1.0 / esn0 / 2.0)
     noise = sigma * (rng.standard_normal(n) + 1j * rng.standard_normal(n))
     rx = mpsk_demap((s + noise).astype(np.complex64), m)
-    xor = (tx ^ rx).astype(np.uint8)
+    xor = tx ^ rx
     nerr = int(np.count_nonzero(xor[:, None] & (1 << np.arange(bps))))
     return nerr / (n * bps)
 

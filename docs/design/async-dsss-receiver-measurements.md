@@ -6191,9 +6191,9 @@ loop's rate once it had settled:
 **With the aid, the seed's rate for good
 ([#4086](https://github.com/doppler-dsp/doppler/issues/4086)).** The same
 command at 4 dB, cut after 5 s, 100 draws a cell on the same seeds, the
-receiver as shipped and with `--hold-loop settled`, which holds the loop's
-settled rate as the table above did (`make validate-async-receiver-hold`, the
-report's section 2.11):
+receiver as shipped and with the loop's settled rate held, as the table above
+did (`make validate-async-receiver-hold`, the report's section 2.11, whose
+control now holds the loop's last rate):
 
 | carrier | scene         | back of 100, settled rate → the seed's | drift, chips rms, settled rate → the seed's |
 | ------- | ------------- | -------------------------------------- | ------------------------------------------- |
@@ -6230,7 +6230,37 @@ The same 740 draws ran with the loop's rate held as well, settled and last: 28
 were followed only then and 2 only with the aid alone. The harness was a
 throwaway one, so no command reprints this table.
 
-**What counts as run.** The first form of the rule counted every code period
+**Without the aid, the loop's rate from the first lock
+([#4090](https://github.com/doppler-dsp/doppler/issues/4090)).** The rule the
+first table measured waits, without a carrier, until the code flag has been up
+for the loop's settling time, and holds the seed's rate until then. The seed's
+rate is off by the whole of the clock's offset, so that was a loss against the
+receiver before #4055. The same 60 draws a cell, carriers over ±1,500 Hz,
+4 dB, a 1 s cut, the receiver not told its carrier
+(`--longdrop --no-aid --esn0 4 --after S --drop 1 --trials 60`). A cell is the
+trials back, waiting for the settling → holding the loop's rate at once, which
+is shipped:
+
+| cut after the hand-over | 2.2 GHz       | 2.8 GHz       |
+| ----------------------- | ------------- | ------------- |
+| 0.12 s                  | 16 → 30 of 44 | 13 → 21 of 51 |
+| 0.3 s                   | 16 → 20 of 60 | 16 → 24 of 60 |
+| 0.5 s                   | 18 → 26 of 60 | 18 → 43 of 60 |
+| 0.8 s                   | 17 → 51 of 60 | 17 → 55 of 60 |
+| 1.2 s                   | 15 → 59 of 60 | 17 → 52 of 60 |
+| 1.6 s                   | 18 → 59 of 60 | 51 → 51 of 60 |
+| 2.0 s                   | 43 → 59 of 60 | 54 → 54 of 60 |
+| 3.0 s                   | 57 → 57 of 60 | 55 → 55 of 60 |
+
+- **What stays lost:** without a carrier, a dropout in the first half second
+    comes back in 164 of 335 trials. With the carrier all of them do.
+- **The one place the settling rule was better** is a carrier within 300 Hz of
+    nominal, where the seed's rate is nearly right, and a cut in the first
+    0.8 s: 118 of 126 back, against 95 of 126 now. Beyond 300 Hz it was 13 of
+    329, against 175 now.
+
+**What counts as run.** This is the settling rule's record; the rule went with
+#4090. Its first form counted every code period
 the loops had run, with or without a signal. With 1.4 to 3.8 s of noise after
 the seed, then the signal a quarter of a chip off and cut 0.15 s later, 4 of 14
 came back. Counting only while the code flag is up, from its last rise, all 14

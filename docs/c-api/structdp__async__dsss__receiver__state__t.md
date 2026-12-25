@@ -141,14 +141,12 @@ _Composed receiver state._ [More...](#detailed-description)
 |  bool | [**refine\_sequential**](#variable-refine_sequential)  <br> |
 |  size\_t | [**refine\_zero\_pad**](#variable-refine_zero_pad)  <br> |
 |  uint64\_t | [**refused\_hits**](#variable-refused_hits)  <br> |
-|  uint64\_t | [**run\_periods**](#variable-run_periods)  <br> |
 |  [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* | [**rx**](#variable-rx)  <br> |
 |  uint64\_t | [**samples\_in**](#variable-samples_in)  <br> |
 |  double | [**seed\_chip\_phase**](#variable-seed_chip_phase)  <br> |
 |  double | [**seed\_doppler\_hz\_est**](#variable-seed_doppler_hz_est)  <br> |
 |  size\_t | [**segments**](#variable-segments)  <br> |
 |  uint32\_t | [**settle\_need**](#variable-settle_need)  <br> |
-|  uint64\_t | [**settle\_periods**](#variable-settle_periods)  <br> |
 |  double | [**settle\_rate**](#variable-settle_rate)  <br> |
 |  uint32\_t | [**settle\_run**](#variable-settle_run)  <br> |
 |  int | [**settle\_sign**](#variable-settle_sign)  <br> |
@@ -2119,24 +2117,6 @@ Hits refused as seeds, and seeds the refine declined, since create or reset. In 
 
 
 
-### variable run\_periods 
-
-```C++
-uint64_t dp_async_dsss_receiver_state_t::run_periods;
-```
-
-
-
-Running: code periods in a row with the code flag up. 
- 
-
-
-        
-
-<hr>
-
-
-
 ### variable rx 
 
 ```C++
@@ -2235,24 +2215,6 @@ uint32_t dp_async_dsss_receiver_state_t::settle_need;
 
 
 Config: transitions it must hold for. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable settle\_periods 
-
-```C++
-uint64_t dp_async_dsss_receiver_state_t::settle_periods;
-```
-
-
-
-Derived: the run\_periods from which the code loop's rate is held; not used with the carrier's aid on. 
  
 
 

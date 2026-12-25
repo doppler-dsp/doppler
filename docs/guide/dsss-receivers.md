@@ -344,8 +344,9 @@ decide whether a fade is ridden out:
 - **Pass `carrier_freq_hz`.** The receiver then works the code rate out from
     the carrier's Doppler, and it does not matter how soon after the lock the
     fade starts. `Ccsds415Receiver` always has it. Without it the receiver has
-    to learn the code rate, which takes a second or two after each lock, and a
-    fast signal that fades in that time can be lost.
+    to learn the code rate from the signal, and a fade in the first half
+    second after a lock, or after a return, often does not come back. If you
+    know the carrier, give it.
 - **How long it lasts, and how weak the signal is.** Fades of 1 s are what
     was measured. The place in the code gets less certain with every second.
     Longer fades, and signals below the C/N0 you designed for, were not

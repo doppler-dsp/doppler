@@ -9184,8 +9184,7 @@ _hold_row (const uint8_t *code, const hold_row_t *w)
       for (long k = 0; k < away; k++)
         _hold_push (rx, &air, g, 0.0f, x, z, out);
       const double e_ret = _hold_chip_err (rx, &air);
-      const double own
-          = (dp_dll_get_code_rate (rx->dll) - 1.0) * a.chip_rate;
+      const double own = (dp_dll_get_code_rate (rx->dll) - 1.0) * a.chip_rate;
       double       back_s = NAN;
       for (long k = 1; k <= lround (1.0 / push_s) && isnan (back_s); k++)
         {
@@ -9263,8 +9262,8 @@ _test_a_count_not_run_is_refused (void)
       for (int k = 0; k < 500; k++)
         _hold_push (rx, &air, g, 1.0f, x, z, out);
       DP_REQUIRE (rx->state == ASYNC_DSSS_RX_TRACKING && rx->run_periods > 0);
-      const uint64_t most  = rx->state_samples / rx->tsamps;
-      const uint64_t over  = most + 1, huge = UINT64_MAX;
+      const uint64_t most = rx->state_samples / rx->tsamps;
+      const uint64_t over = most + 1, huge = UINT64_MAX;
       const uint64_t early = rx->samples_in + 1;
       DP_STATE_FORGE_TEST (
           dp_async_dsss_receiver, rx, ASYNC_DSSS_RECEIVER_STATE_MAGIC,
@@ -9374,7 +9373,7 @@ _test_a_sound_count_reads_back (void)
   dp_async_dsss_receiver_state_t *rx
       = _searching_rx_m (4, 70.0, 35714.29, 0.0, false);
   DP_REQUIRE (rx != NULL);
-  void          *blob = malloc (dp_async_dsss_receiver_state_bytes (rx));
+  void *blob = malloc (dp_async_dsss_receiver_state_bytes (rx));
   float _Complex out[64];
   DP_REQUIRE (blob != NULL);
   DP_REQUIRE (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, 70.0) == DP_OK);

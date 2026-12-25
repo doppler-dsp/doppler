@@ -2866,10 +2866,10 @@ no rate in it, and a return is pulled in from there. One-second dropouts at the
 4 dB floor, cut 5 s after the hand-over, plain and with an 11 Hz/s ramp or
 the 0.01 chips/s, either sign, 100 draws each:
 
-| held                         | back, 2.2 GHz  | back, 2.8 GHz  | drift, chip rms |
-| ---------------------------- | -------------- | -------------- | --------------- |
-| the aid alone (**shipped**)  | 500 of 500     | 500 of 500     | 0.01 to 0.02    |
-| the aid and the settled rate | 497 of 500     | 462 of 500     | 0.13 to 0.26    |
+| held                         | back, 2.2 GHz | back, 2.8 GHz | drift, chip rms |
+| ---------------------------- | ------------- | ------------- | --------------- |
+| the aid alone (**shipped**)  | 500 of 500    | 500 of 500    | 0.01 to 0.02    |
+| the aid and the settled rate | 497 of 500    | 462 of 500    | 0.13 to 0.26    |
 
 The aid follows the carrier the loop held, so a ramp moves the code by what
 the aid misses, with the square of the time: 0.008 chip after 1 s at 11 Hz/s.

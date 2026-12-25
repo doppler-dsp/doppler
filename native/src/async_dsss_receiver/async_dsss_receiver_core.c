@@ -1705,8 +1705,8 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
          (doppler#4055). So there the mark moves once the loop has run on
          the signal long enough to settle, and until then stays where it
          was: the seed's, or the last settled one. */
-      code_mark = s->carrier_freq_hz <= 0.0
-                  && s->run_periods >= s->settle_periods;
+      code_mark
+          = s->carrier_freq_hz <= 0.0 && s->run_periods >= s->settle_periods;
       if (code_mark)
         dp_dll_hold_here (s->dll);
     }

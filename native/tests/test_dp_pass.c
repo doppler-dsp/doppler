@@ -7,6 +7,7 @@
  * other. Beside each is the wrong rule it rejects.
  */
 #include "dp_pass_test.h"
+#include "dp_rng_test.h"
 #include "dp_test.h"
 #include <math.h>
 #include <stdint.h>
@@ -15,13 +16,6 @@
 
 #define FC 2.8e9
 #define MASK 10.0
-
-static double
-uni (uint32_t *s)
-{
-  *s = *s * 1664525u + 1013904223u;
-  return (double)(*s >> 4) / 268435456.0;
-}
 
 /* 1. Overhead, the Earth still: the largest offset is at the mask, v R_E
    cos(mask) / r of the speed toward the station, and the rate at the peak is
@@ -86,7 +80,7 @@ check_turning (void)
     {
       double u[5];
       for (int k = 0; k < 5; k++)
-        u[k] = uni (&st);
+        u[k] = dp_uni (&st);
       dp_pass_t p;
       if (!dp_pass_draw (&p, 350.0, 1200.0, MASK, u))
         continue;
@@ -184,14 +178,14 @@ check_limits (void)
     {
       double u[5];
       for (int k = 0; k < 5; k++)
-        u[k] = uni (&st);
+        u[k] = dp_uni (&st);
       dp_pass_t p;
       if (!dp_pass_draw (&p, 350.0, 1200.0, MASK, u)
           || p.set_s - p.rise_s < 60.0)
         continue;
       n++;
-      const double   t0  = p.rise_s + (p.set_s - p.rise_s - 20.0) * uni (&st);
-      const double   tau = dp_pass_steer_tau (&p, FC, 1500.0);
+      const double t0  = p.rise_s + (p.set_s - p.rise_s - 20.0) * dp_uni (&st);
+      const double tau = dp_pass_steer_tau (&p, FC, 1500.0);
       dp_air_track_t raw, res;
       dp_pass_track (&p, FC, t0, 20.0, NAN, &raw);
       dp_pass_track (&p, FC, t0, 20.0, tau, &res);
@@ -214,6 +208,29 @@ check_limits (void)
           hi.rate_hz_s, hi.residual_hz_s);
   DP_CHECK (fm <= l.offset_hz && rm <= l.rate_hz_s && sm <= l.residual_hz_s);
   DP_CHECK (fabs (dp_pass_f (&w, FC, w.rise_s) / l.offset_hz - 1.0) < 1e-3);
+  /* the worst pass, its whole length: at each limit, and past none */
+  const double   len    = w.set_s - w.rise_s;
+  const double   age    = dp_pass_steer_tau (&w, FC, 1500.0);
+  const double   at[3]  = { NAN, age, 0.5 * age };
+  double         top[3] = { 0.0 };
+  dp_air_track_t tr;
+  for (int k = 0; k < 3; k++)
+    {
+      dp_pass_track (&w, FC, w.rise_s, len, at[k], &tr);
+      for (size_t i = 1; i < tr.n; i++)
+        top[k]
+            = fmax (top[k], fabs (tr.f_hz[i] - tr.f_hz[i - 1]) / DP_PASS_DT);
+      dp_pass_track_free (&tr);
+    }
+  printf ("  the worst pass, rise to set: raw %.2f Hz/s, steered at its age "
+          "(%.4f s) %.3f, at half of it %.3f\n",
+          top[0], age, top[1], top[2]);
+  DP_CHECK_MSG (fabs (top[0] / l.rate_hz_s - 1.0) < 1e-3,
+                "the worst pass reaches the raw rate limit");
+  DP_CHECK_MSG (fabs (top[1] / l.residual_hz_s - 1.0) < 1e-3,
+                "and at its whole age, the steered one");
+  DP_CHECK_MSG (fabs (top[2] / l.residual_hz_s - 1.0) > 0.4,
+                "control: half the age does not reach it");
   DP_CHECK_MSG (fm > hi.offset_hz && rm > hi.rate_hz_s
                     && sm > hi.residual_hz_s,
                 "control: the highest orbit's limits are passed");

@@ -295,42 +295,6 @@ dp_pass_envelope (const dp_pass_scope_t *sc, double step_km, dp_pass_env_t *pe)
     pe->timing_max = fmax (pe->timing_max, pe->env[i]);
 }
 
-/** A scope's limits at one carrier, over the passes at its lowest altitude,
- *  where each is largest (test_dp_pass.c checks the higher ones). */
-typedef struct
-{
-  double offset_hz;     /* raw: the largest |f|, at the mask             */
-  double rate_hz_s;     /* raw: the largest |f'|, at an overhead peak    */
-  double residual_hz_s; /* steered: the envelope's largest |rate|        */
-} dp_pass_limits_t;
-
-/** Fill @p l for carrier @p fc: from the geometry, and nothing else. */
-static inline void
-dp_pass_limits (const dp_pass_scope_t *sc, double fc, dp_pass_limits_t *l)
-{
-  memset (l, 0, sizeof *l);
-  dp_pass_scope_t low = *sc;
-  low.alt_hi          = sc->alt_lo;
-  low.fc[0] = low.fc[1] = fc;
-  for (size_t i = 0;; i++)
-    {
-      const double  el = dp_pass_scope_el (&low, low.alt_lo, fc, i);
-      dp_pass_geo_t g;
-      if (isnan (el))
-        break;
-      if (!dp_pass_geometry (low.alt_lo, el, low.mask_deg, low.omega_e, &g))
-        continue;
-      l->offset_hz = fmax (l->offset_hz, fabs (dp_pass_f_at (&g, fc, g.tmax)));
-      /* f' at the peak, in closed form: f is odd there */
-      l->rate_hz_s = fmax (l->rate_hz_s, fc / DP_PASS_C_KMS * DP_PASS_RE_KM
-                                             * g.rs * cos (g.g0) * g.w * g.w
-                                             / dp_pass_range_at (&g, 0.0));
-    }
-  dp_pass_env_t pe;
-  dp_pass_envelope (&low, 50.0, &pe);
-  l->residual_hz_s = pe.timing_max;
-}
-
 /* ── Any orbit over any station, the Earth turning ─────────────────────────
  */
 
@@ -552,23 +516,77 @@ dp_pass_tau_max (dp_pass_law_t law, const void *g, double fc, double t0,
     }
 }
 
-/** The oldest prediction, s, that keeps the steered residual within
- *  @p span_hz from rise to set. A steered draw's age is at most this: a
- *  prediction's age is the pass's, not a run's, and dp_pass_limits() bounds
+/** The oldest prediction, s, that keeps the residual of a pass starting at
+ *  @p rise and @p len seconds long within @p span_hz to its end. */
+static inline double
+dp_pass_whole_tau (dp_pass_law_t law, const void *g, double fc, double rise,
+                   double len, double span_hz)
+{
+  const size_t n  = (size_t)ceil (len / 0.5) + 1;
+  double      *kt = dp_xmallocn (n, sizeof *kt);
+  for (size_t i = 0; i < n; i++)
+    kt[i] = len * (double)i / (double)(n - 1);
+  const double tau = dp_pass_tau_max (law, g, fc, rise, kt, n, span_hz, len);
+  free (kt);
+  return tau;
+}
+
+/** dp_pass_whole_tau() on a found pass. A steered draw's age is at most this:
+ *  a prediction's age is the pass's, not a run's, and dp_pass_limits() bounds
  *  the residual's rate on the same rule. An age bounded over a short run alone
  *  can be longer, and its rate past that limit. */
 static inline double
 dp_pass_steer_tau (const dp_pass_t *p, double fc, double span_hz)
 {
-  const double len = p->set_s - p->rise_s;
-  const size_t n   = (size_t)ceil (len / 0.5) + 1;
-  double      *kt  = dp_xmallocn (n, sizeof *kt);
-  for (size_t i = 0; i < n; i++)
-    kt[i] = len * (double)i / (double)(n - 1);
-  const double tau = dp_pass_tau_max (dp_pass_law_orbit, p, fc, p->rise_s, kt,
-                                      n, span_hz, len);
-  free (kt);
-  return tau;
+  return dp_pass_whole_tau (dp_pass_law_orbit, p, fc, p->rise_s,
+                            p->set_s - p->rise_s, span_hz);
+}
+
+/** A scope's limits at one carrier, over the passes at its lowest altitude,
+ *  where each is largest (test_dp_pass.c checks the higher ones). */
+typedef struct
+{
+  double offset_hz;     /* raw: the largest |f|, at the mask             */
+  double rate_hz_s;     /* raw: the largest |f'|, at an overhead peak    */
+  double residual_hz_s; /* steered: the largest |rate| at the oldest
+                           age that stays in the span, pass by pass  */
+} dp_pass_limits_t;
+
+/** Fill @p l for carrier @p fc: from the geometry, and nothing else. The
+ *  steered rate is each pass's own at its dp_pass_whole_tau(), from rise to
+ *  set. dp_pass_envelope() steps the age by 0.04 s, a few percent of the whole
+ *  at 350 km, and so stops short of it. */
+static inline void
+dp_pass_limits (const dp_pass_scope_t *sc, double fc, dp_pass_limits_t *l)
+{
+  memset (l, 0, sizeof *l);
+  dp_pass_scope_t low = *sc;
+  low.alt_hi          = sc->alt_lo;
+  low.fc[0] = low.fc[1] = fc;
+  for (size_t i = 0;; i++)
+    {
+      const double  el = dp_pass_scope_el (&low, low.alt_lo, fc, i);
+      dp_pass_geo_t g;
+      if (isnan (el))
+        break;
+      if (!dp_pass_geometry (low.alt_lo, el, low.mask_deg, low.omega_e, &g))
+        continue;
+      l->offset_hz = fmax (l->offset_hz, fabs (dp_pass_f_at (&g, fc, g.tmax)));
+      /* f' at the peak, in closed form: f is odd there */
+      l->rate_hz_s = fmax (l->rate_hz_s, fc / DP_PASS_C_KMS * DP_PASS_RE_KM
+                                             * g.rs * cos (g.g0) * g.w * g.w
+                                             / dp_pass_range_at (&g, 0.0));
+      const double tau = dp_pass_whole_tau (dp_pass_law_geo, &g, fc, -g.tmax,
+                                            2.0 * g.tmax, sc->span_hz);
+      const double h   = 0.5 * DP_PASS_DT;
+      for (double t = -g.tmax; t <= g.tmax; t += DP_PASS_DT)
+        l->residual_hz_s = fmax (l->residual_hz_s,
+                                 fabs (dp_pass_f_at (&g, fc, t + h)
+                                       - dp_pass_f_at (&g, fc, t - h)
+                                       - dp_pass_f_at (&g, fc, t + h - tau)
+                                       + dp_pass_f_at (&g, fc, t - h - tau))
+                                     / DP_PASS_DT);
+    }
 }
 
 /** Fill @p tr with @p dur_s of the link from pass time @p t0: raw when @p tau

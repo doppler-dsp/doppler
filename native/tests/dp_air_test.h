@@ -503,7 +503,6 @@ static inline void
 dp_air_note_lag (dp_air_t *a, int i)
 {
   const dp_doppler_channel_state_t *ch = a->ch[i];
-  const dp_resamp_state_t          *rs = ch->rs;
   if (a->n_lag[i] == a->lag_cap[i])
     {
       a->lag_cap[i] = a->lag_cap[i] ? 2 * a->lag_cap[i] : 256;
@@ -512,10 +511,9 @@ dp_air_note_lag (dp_air_t *a, int i)
       a->lag_s[i]
           = dp_xrealloc (a->lag_s[i], a->lag_cap[i] * sizeof *a->lag_s[i]);
     }
-  const int64_t whole = (int64_t)ch->n_in - (int64_t)ch->n_out
-                        + (int64_t)rs->ctrl_debt - (int64_t)rs->ctrl_ahead;
-  const double  excess
-      = ((double)whole + (double)rs->ctrl_phase / 4294967296.0) / a->fs;
+  const double excess       = ((double)ch->n_in - (double)ch->n_out
+                               + dp_resamp_get_ctrl_lead (ch->rs))
+                              / a->fs;
   const double t            = (double)ch->n_out / a->fs;
   a->lag_at[i][a->n_lag[i]] = ch->n_out;
   a->lag_s[i][a->n_lag[i]]

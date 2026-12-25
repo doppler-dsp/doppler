@@ -480,6 +480,11 @@ largest at zero residual offset.
 - **Offset at arrival:** uniform in ±1,500 Hz.
 - **Rate:** held constant over the 60 s draw at `R_env = 11 Hz/s`, sign
     drawn.
+- **A drawn run can pass 11 Hz/s.** `R_env` bounds a prediction that stays
+    in the span from rise to set. The certified draw (`dp_s415_draw()`)
+    bounds its prediction's age over the run alone, so the age can be older:
+    over 2,000 draws of 60 s the largest rate has a median of 5.4 Hz/s and a
+    99th percentile of 16.5, and 13 % pass 11.
 - **The conservatism, in one line:** `R_env` is the timing envelope's
     maximum over every offset (10.10 Hz/s), times the one effect the model
     leaves out, Earth rotation at its worst,

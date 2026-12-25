@@ -3007,6 +3007,20 @@ _test_unsized_carrier_lock_is_refused (void)
                 == want[f]);
       DP_CHECK (dp_async_dsss_receiver_status (rx).carrier_lock_n_noncoh
                 == want[f]);
+      /* The flag declares after 3 in a row, the least that keeps false
+         declares to the header's budget over its span. The control: 2 are
+         over it. Sabotage: adr_size_loop_locks() keeps n_up - 1 and both
+         carriers are red. */
+      const uint32_t up = dp_async_dsss_receiver_get_car_lock_rule (rx).n_up;
+      const double   decision_s = want[f] * (double)DP_CCSDS_415_SF / chip;
+      const double   looks      = DP_ASYNC_DSSS_RX_LOCK_SPAN_S / decision_s;
+      const double   pfa        = DP_ASYNC_DSSS_RX_CAR_LOCK_PFA;
+      printf ("  carrier lock at the floor, %.1f GHz: %.2f ms a decision, %u "
+              "to declare, %.1f ms\n",
+              fcs[f] / 1e9, 1e3 * decision_s, up, 1e3 * up * decision_s);
+      DP_CHECK_MSG (up == 3u, "the carrier flag declares after 3 decisions");
+      DP_CHECK (looks * pow (pfa, 3.0) <= DP_ASYNC_DSSS_RX_LOCK_DECLARE);
+      DP_CHECK (looks * pow (pfa, 2.0) > DP_ASYNC_DSSS_RX_LOCK_DECLARE);
       dp_async_dsss_receiver_destroy (rx);
     }
   /* The edge, found through the public count on the 7-chip fixture

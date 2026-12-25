@@ -1098,7 +1098,7 @@ size_t dp_async_dsss_receiver_get_carrier_lock_n_noncoh (
 
 
 
-A decision sums that many updates, one a code period, and the flag declares after dp\_det\_verify\_count(DP\_ASYNC\_DSSS\_RX\_CAR\_LOCK\_PFA, 1e-6) decisions in a row: so the carrier flag's least time to declare is the count times the code period times that declare count, which the application holds against its own lock-time allocation.
+A decision sums that many updates, one a code period. The flag declares after the fewest decisions in a row that keep its false declares on noise to DP\_ASYNC\_DSSS\_RX\_LOCK\_DECLARE over DP\_ASYNC\_DSSS\_RX\_LOCK\_SPAN\_S (1e-2 over 600 s), at DP\_ASYNC\_DSSS\_RX\_CAR\_LOCK\_PFA a decision: the `n_up` of [**dp\_async\_dsss\_receiver\_get\_car\_lock\_rule()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_get_car_lock_rule). So the carrier flag's least time to declare is this count times the code period times `n_up`, which the application holds against its own lock-time allocation.
 
 
 

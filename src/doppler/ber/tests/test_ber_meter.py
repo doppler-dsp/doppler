@@ -49,3 +49,28 @@ def test_theory_ber_is_chance_without_signal():
     for m in (2, 4, 8):
         assert ber_theory_ber(m, -1.0) == 0.5
         assert ber_theory_ber(m, 0.0) == 0.5
+
+
+def test_align_refusal_names_the_check():
+    """The name is the check that refused, "none" when it held, and
+    "untried" before any align()."""
+    import numpy as np
+
+    rng = np.random.default_rng(2)
+    truth = rng.integers(0, 2, size=2000).astype(np.uint8)
+    truth[:600] = 1
+    rx = (1.0 - 2.0 * truth).astype(np.complex64)
+    met = BerMeter(m=2)
+    met.set_truth(truth)
+    assert met.align_refusal == "untried"
+    assert not met.align(rx, t0=1000, lag_span=5)
+    assert met.align_refusal == "too_short"
+    assert not met.align(np.roll(rx, 8), t0=1000, lag_span=8)
+    assert met.align_refusal == "at_edge"
+    assert not met.align(rx)  # on the run of ones
+    assert met.align_refusal == "not_detected"
+    at = met.marker_place(rx)
+    assert at > 0
+    assert met.align(rx, t0=at)
+    assert met.align_refusal == "none"
+    assert met.marker_place(rx, t0=1990) == -1

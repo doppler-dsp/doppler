@@ -262,7 +262,8 @@ Python):
     records.
 - **Do not use a marker with a repeating pattern.** The stated rate assumes a
     marker that looks random at every other lag, and an alternating preamble
-    does not. `dp_ber_marker_place` moves a marker off a constant run.
+    does not. `dp_ber_marker_place()`, or `BerMeter.marker_place()`, moves a marker
+    off a constant run.
 
 [When `align()` refuses](../../guide/error-rates.md#when-align-refuses) says how
 to read a refusal.

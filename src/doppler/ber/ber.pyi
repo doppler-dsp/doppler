@@ -1,5 +1,5 @@
 # ber/ber.pyi — type stubs for the ber C extension.
-from typing import final
+from typing import Literal, final
 
 import numpy as np
 import numpy.typing as npt
@@ -430,6 +430,59 @@ class BerMeter:
 
         """
 
+    def marker_place(
+        self,
+        rx: npt.NDArray[np.complex64],
+        t0: int = 0,
+        n_marker: int = 0,
+        lag_span: int = 0,
+        pfa: float = 0.0,
+    ) -> int:
+        """The first stretch of the truth, from t0 on, that can fix an
+        alignment: where to put align()'s marker.
+
+        Data that repeats, such as an idle pattern or a preamble of ones, looks
+        the same at many lags, so a marker on it is refused at any Es/N0. This
+        steps over such stretches. dp_ber_marker_place() on the installed
+        truth.
+
+        Parameters
+        ----------
+        rx : npt.NDArray[np.complex64]
+            The burst to be aligned; its own noise is what the marker has to
+            stand out of.
+        t0 : int, default 0
+            The preferred start.
+        n_marker : int, default 0
+            Marker length; 0 selects 256.
+        lag_span : int, default 0
+            Lags searched either side; 0 selects 200.
+        pfa : float, default 0.0
+            False-alarm probability of the search; 0 selects 1e-6.
+
+        Returns
+        -------
+        int
+            The marker start to hand to align() as `t0`, or -1 when no stretch
+            from there on can fix an alignment.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.ber import BerMeter
+        >>> rng = np.random.default_rng(0)
+        >>> truth = rng.integers(0, 2, size=4000).astype(np.uint8)
+        >>> truth[:1000] = 1                    # an idle pattern first
+        >>> rx = (1.0 - 2.0 * truth).astype(np.complex64)
+        >>> met = BerMeter(m=2)
+        >>> met.set_truth(truth)
+        >>> met.align(rx), met.align_refusal    # on the idle pattern
+        (0, 'not_detected')
+        >>> met.align(rx, t0=met.marker_place(rx)), met.align_refusal
+        (1, 'none')
+
+        """
+
     def interval(self, errors: int, symbols: int) -> BerInterval:
         """The exact confidence interval for error/trial counts gathered
         elsewhere, at this meter's confidence level. Same statistics as ser():
@@ -660,6 +713,15 @@ class BerMeter:
     def align_ok(self) -> int:
         """True when the last align() was detected, unambiguous and
         unsaturated. score() is meaningless unless this is True.
+        """
+
+    @property
+    def align_refusal(self) -> Literal["untried", "none", "too_short", "not_detected", "at_edge", "ambiguous"]:
+        """Why the last align() was refused, by name: "none" when it was not,
+        "too_short" (a longer record or marker, or a wider lag_span),
+        "not_detected" (a longer marker, or more Es/N0), "at_edge" (a wider
+        lag_span), "ambiguous" (the marker repeats itself: marker_place() finds
+        a better one), or "untried" before any.
         """
 
     def destroy(self) -> None:

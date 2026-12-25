@@ -22,7 +22,7 @@ class_name = "BerMeter"
 serializable = "true"
 create_error = "ValueError"
 create_error_message = "m must be 2, 4 or 8 and conf must lie in (0, 1)"
-depends_on = [{ name = "detection", link = true }, { name = "ber" }]
+depends_on = [{ name = "detection", link = true }, { name = "ber" }, { name = "snr", link = true }]
 fragment = "generated"
 
 [[ber_meter.init_params]]
@@ -199,6 +199,20 @@ doc = "True when the peak sat on an edge of the lag search: lag_span is too smal
 name = "align_ok"
 type = "int"
 doc = "True when the last align() was detected, unambiguous and unsaturated. score() is meaningless unless this is True."
+
+[[ber_meter.properties]]
+name = "align_refusal"
+type = "int"
+enum = "ber_align_refusal"
+expr = "self->handle->last.refusal"
+doc = "Why the last align() was refused, by name: \"none\" when it was not, \"too_short\" (a longer record or marker, or a wider lag_span), \"not_detected\" (a longer marker, or more Es/N0), \"at_edge\" (a wider lag_span), \"ambiguous\" (the marker repeats itself: marker_place() finds a better one), or \"untried\" before any."
+
+[[ber_meter.methods]]
+name = "marker_place"
+arg_type = "void"
+return_type = "int64_t"
+nogil = true
+params = [{ name = "rx", type = "float _Complex[]" }, { name = "t0", type = "size_t", default = "0" }, { name = "n_marker", type = "size_t", default = "0" }, { name = "lag_span", type = "int", default = "0" }, { name = "pfa", type = "double", default = "0.0" }]
 
 [[ber_meter.methods]]
 name = "interval"

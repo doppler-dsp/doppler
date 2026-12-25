@@ -122,6 +122,23 @@ extern "C"
     size_t symbols; /**< `N` (or bits, for a BER).                        */
   } dp_ber_interval_t;
 
+  /** @brief Why an alignment was refused: dp_ber_align_t's @c refusal, and
+   * by name in Python, `BerMeter.align_refusal`. */
+  /* SSOT: enum=ber_align_refusal */
+  enum
+  {
+    DP_BER_REFUSAL_UNTRIED      = 0, /**< Nothing was aligned yet.          */
+    DP_BER_REFUSAL_NONE         = 1, /**< Not refused: aligned.             */
+    DP_BER_REFUSAL_TOO_SHORT    = 2, /**< Too little to judge a peak by:
+                                          symbols, marker or lags.       */
+    DP_BER_REFUSAL_NOT_DETECTED = 3, /**< The marker did not stand out: a
+                                          longer one, or more Es/N0.     */
+    DP_BER_REFUSAL_AT_EDGE      = 4, /**< The peak is on an end of the
+                                          search: a wider @c lag_span.   */
+    DP_BER_REFUSAL_AMBIGUOUS    = 5, /**< Another lag is within 3 dB: a
+                                          marker that repeats itself.    */
+  };
+
   /** @brief Where the recovered stream sits against truth, and how sure. */
   typedef struct
   {
@@ -135,6 +152,7 @@ extern "C"
     size_t slips;       /**< Occurrences whose phase disagreed: slips.    */
     int    saturated;   /**< Peak on a search edge: lag_span too small.   */
     int    ok;          /**< Detected, unambiguous, unsaturated.          */
+    int    refusal;     /**< Why not, a DP_BER_REFUSAL_* value.           */
   } dp_ber_align_t;
 
   /** @brief Es/N0 lost against the coherent bound, with its interval. */

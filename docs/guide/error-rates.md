@@ -71,13 +71,19 @@ excluded from scoring so they cannot also flatter the rate.
 ### When `align()` refuses
 
 A refusal is a result: these symbols do not show where they sit in the truth.
-It never means "use the nearest lag". Read the meter to see which check failed:
+It never means "use the nearest lag". `align_refusal` names the check that
+failed:
 
-| what you read             | what it means                                | what to do                                                              |
-| ------------------------- | -------------------------------------------- | ----------------------------------------------------------------------- |
-| `align_margin_db` below 0 | the peak does not clear the false-alarm gate | a longer marker, or a wider search: the table above says which you need |
-| `align_saturated` is 1    | the peak is on the edge of the search        | a wider `lag_span`: the true lag may be outside it                      |
-| `align_runner_db` below 3 | another lag is nearly as good                | a marker that does not repeat itself: move `t0` onto data               |
+| `align_refusal`  | what it means                                | what to do                                                              |
+| ---------------- | -------------------------------------------- | ----------------------------------------------------------------------- |
+| `"too_short"`    | too little to judge a peak by                | more symbols, a marker of 8 or more, or a wider `lag_span`              |
+| `"not_detected"` | the peak does not clear the false-alarm gate | a longer marker, or a wider search: the table above says which you need |
+| `"at_edge"`      | the peak is on the edge of the search        | a wider `lag_span`: the true lag may be outside it                      |
+| `"ambiguous"`    | another lag is nearly as good                | a marker that does not repeat itself: `marker_place()` finds one        |
+
+Data often opens with an idle pattern or a run of one symbol, which looks the
+same at many lags. `t0=met.marker_place(rx)` puts the marker on the first
+stretch that can fix an alignment, or answers -1 when there is none.
 
 If a longer marker over a wider search still refuses, the data is not in the
 symbols. Look at the receiver, not at the meter.
@@ -92,6 +98,8 @@ symbols. Look at the receiver, not at the meter.
 >>> met.set_truth(truth)
 >>> met.align(rx, t0=300, n_marker=64, lag_span=8)      # too few lags
 0
+>>> met.align_refusal
+'not_detected'
 >>> met.align(rx, t0=300, n_marker=64, lag_span=64)     # the same marker
 1
 

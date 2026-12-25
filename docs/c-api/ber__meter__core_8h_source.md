@@ -20,6 +20,7 @@
 #include "doppler/jm_perf.h"
 #include "doppler/dp_complex.h"
 #include <stdint.h>
+#include "doppler/snr/snr_core.h" /* jm:depends_on snr */
 
 #ifdef __cplusplus
 extern "C"
@@ -84,6 +85,18 @@ extern "C"
 
   size_t dp_ber_meter_score (dp_ber_meter_state_t *state, const float _Complex *rx,
                           size_t rx_len, size_t lo, size_t hi);
+
+  const char *dp_ber_align_why (int refusal);
+
+  size_t dp_ber_marker_place (const uint8_t *truth, size_t n_truth,
+                              const float _Complex *rx, size_t n_rx, int m,
+                              size_t t, size_t n_marker, int lag_span,
+                              double pfa, int dir);
+
+  int64_t dp_ber_meter_marker_place (const dp_ber_meter_state_t *state,
+                                     const float _Complex *rx, size_t rx_len,
+                                     size_t t0, size_t n_marker, int lag_span,
+                                     double pfa);
 
   void dp_ber_meter_set_align (dp_ber_meter_state_t *state,
                                dp_ber_align_t align, size_t t0,

@@ -43,7 +43,7 @@ _The wfm field surface table: every source and segment field a non-Python face r
 | enum  | [**dp\_wfm\_json\_level\_t**](#enum-dp_wfm_json_level_t)  <br> |
 | enum  | [**dp\_wfm\_surf\_owner\_t**](#enum-dp_wfm_surf_owner_t)  <br> |
 | enum  | [**dp\_wfm\_sv\_kind\_t**](#enum-dp_wfm_sv_kind_t)  <br> |
-| enum  | [**wfm\_\_surface\_8h\_1ac36f475ca5b446f4fde4c9b90bec77c8**](#enum-wfm__surface_8h_1ac36f475ca5b446f4fde4c9b90bec77c8)  <br> |
+| enum  | [**wfm\_\_surface\_8h\_1a05589fbab0657f08285ebdfe93f5ec9e**](#enum-wfm__surface_8h_1a05589fbab0657f08285ebdfe93f5ec9e)  <br> |
 
 
 
@@ -219,10 +219,10 @@ What kind of value a row holds.
 
 
 
-### enum wfm\_\_surface\_8h\_1ac36f475ca5b446f4fde4c9b90bec77c8 
+### enum wfm\_\_surface\_8h\_1a05589fbab0657f08285ebdfe93f5ec9e 
 
 ```C++
-enum wfm__surface_8h_1ac36f475ca5b446f4fde4c9b90bec77c8 {
+enum wfm__surface_8h_1a05589fbab0657f08285ebdfe93f5ec9e {
     DP_WFM_SURFACE_source_type,
     DP_WFM_SURFACE_source_freq,
     DP_WFM_SURFACE_source_snr,

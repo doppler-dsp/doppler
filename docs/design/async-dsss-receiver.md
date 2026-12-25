@@ -393,7 +393,7 @@ Not yet decided:
     ([#3157](https://github.com/doppler-dsp/doppler/issues/3157)).
 1. **Whether the link resolves half-cycle flips** (differential coding, or
     a phase-resolving word) or the carrier loop must not flip
-    ([#3090](https://github.com/doppler-dsp/doppler/issues/3090)). The
+    ([#3993](https://github.com/doppler-dsp/doppler/issues/3993)). The
     detector of §4.4 cuts them from 146 to 8 at the floor; it does not
     remove them.
 1. **Alone or in company**: whether the single receiver is certified with
@@ -1368,20 +1368,12 @@ receiver cannot reach.
 
 ### 4.5 Open findings
 
-- The demodulator's timing sync re-acquires a whole symbol off at the
-    floor ([#3132](https://github.com/doppler-dsp/doppler/issues/3132)).
-- RateSync's lock declares with no time hysteresis
-    ([#3133](https://github.com/doppler-dsp/doppler/issues/3133)).
 - The code lock's non-coherent count: from which C/N0, and its loss term
     ([#3134](https://github.com/doppler-dsp/doppler/issues/3134)).
-- The BER meter's end sync refuses a clean, aligned end
-    ([#3131](https://github.com/doppler-dsp/doppler/issues/3131)).
 - Half-cycle flips at the floor
-    ([#3090](https://github.com/doppler-dsp/doppler/issues/3090)).
+    ([#3993](https://github.com/doppler-dsp/doppler/issues/3993)).
 - `segments` 8 slips symbols
     ([#3095](https://github.com/doppler-dsp/doppler/issues/3095)).
-- The timing loop's level
-    ([#3079](https://github.com/doppler-dsp/doppler/issues/3079)).
 - **The code lock holds over the data at 10 dB**
     ([#3134](https://github.com/doppler-dsp/doppler/issues/3134)). Sized at
     a cell's own C/N0 (a non-coherent count of 3 at 2.8 GHz, 10 dB) it changed after it

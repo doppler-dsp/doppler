@@ -92,9 +92,10 @@ truth, as a ground station would read them:
     counts it and says where. (A length field with its lowest bit wrong
     moves the next frame by 8, so that is not counted.)
 
-A whole-symbol slip in the receiver (#3349) shows here as one failed CRC,
+A whole-symbol slip in the receiver would show here as one failed CRC,
 then frames read shifted by the slip, which the reader and the report
-count.
+count. None is expected: the slips this example once showed are fixed
+(#3349).
 
 ## What it checks
 

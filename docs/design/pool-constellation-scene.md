@@ -364,7 +364,7 @@ Reported per window, each with the rows that produced it:
     1e-2, the line `read_cen.py` uses), and time to release after it sets. BER is
     taken per window against the alignment that window holds (below);
 - per tenure: the slips after all five lock flags, with the window each fell in.
-    A slip is a whole-symbol alignment change with no flag marking it (#3349).
+    A slip is a whole-symbol alignment change with no flag marking it.
     It is its own row, not folded into BER. A tenure's symbols count from the
     sample at which all five lock flags are up, which `dp_s415_lock_flags()`
     reads; a tenure's symbols before that are not scored;
@@ -414,12 +414,13 @@ it. The bound the scene uses for a ghost's carrier is read from the recorded
     and so whether 1 in 1,000 is resolvable on a run or is stated as a looser
     bound. It is measured first, at 8 to 10 emitters on air at 11 MSa/s, and the
     run is sized from it.
-- **The slip rate after all five lock flags.** A receiver has been measured to
-    slip a whole symbol after all five flags are up, with no flag marking it
-    (#3349: 2 of 1023 runs slip, 4 slips in all, 3 of them in one run, both at
-    2.8 GHz; time to five flags has a 90th percentile of 1.0 s at 2.2 GHz, Es/N0
-    4 dB). The scorer reports slips as their own row (§7.4); their rate is what
-    the run must measure.
+- **The slip rate after all five lock flags, in the pool.** One receiver on its
+    own no longer shows one: no slip in 24,724 s at Es/N0 4 dB, 2.2 and 2.8 GHz,
+    so under about 1.2e-4 a second at 95 %
+    ([#3132](https://github.com/doppler-dsp/doppler/issues/3132)). Before the
+    timing loop's two fixes (614116a57, 495d5afa2) it did, with no flag marking
+    it. No pool run has measured the rate since. The scorer reports slips as
+    their own row (§7.4).
 - **Whether 30 s is long enough.** Some endings in the existing records came at
     20 s; a 30 s window is only enough if none runs past it.
 - **The cold start.** An emitter mid-pass at a window's start is on the air at

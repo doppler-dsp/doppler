@@ -58,8 +58,8 @@ scores each holder against the truth (§7).
 - `dp_air_test.h` (`native/tests/dp_air_test.h`): per-emitter truth. It has a static
     level, linear Doppler and no set time. The scene needs a set time, a carrier
     track and a level track; without them an emitter renders as it does now.
-- The pass model in `dp_s415_test.h`: `dp_s415_pass_el()` for the maximum
-    elevation of a pass at an altitude, `dp_s415_pass_curve()` for its
+- The pass model in `dp_pass_test.h`: `dp_pass_scope_el()` for the maximum
+    elevation of a pass at an altitude, `dp_pass_curve()` for its
     residual-free curve f, f', f'' above the 10° mask, and `dp_s415_pass_table()`
     for the per-pass rows of §5.1.
 - The pool (`async_dsss_pool_core.h`) and its status, read only.
@@ -80,9 +80,9 @@ Every figure in this section is printed by `pi_design()` in
 the pass count and R_env, the `# pass_table` section gives the rows below, and
 the `# spreads` section gives the three spreads of §5.2 per carrier and over
 both. The rows come from `dp_s415_pass_table()` in
-`native/tests/dp_s415_test.h`, which calls `dp_s415_pass_el()` and
-`dp_s415_pass_geometry()`, the same geometry `dp_s415_pass_curve()` calls. The
-envelope calls `dp_s415_pass_curve()`.
+`native/tests/dp_s415_test.h`, which calls `dp_pass_scope_el()` and
+`dp_pass_geometry()`, the same geometry `dp_pass_curve()` calls. The
+envelope calls `dp_pass_curve()`.
 
 | carrier | passes | altitude, km | max elevation, deg | full pass, s | slant range at the peak, km |
 | ------- | ------ | ------------ | ------------------ | ------------ | --------------------------- |

@@ -37,6 +37,7 @@
    path. */
 #include "../src/wfm/wfm_draw.h"
 #include "dp_air_test.h"
+#include "dp_pass_test.h"
 #include "dp_test.h"
 #include <math.h>
 #include <stdbool.h>
@@ -98,7 +99,7 @@ dp_s415_lock_flags (const dp_async_dsss_receiver_state_t *rx,
    rate a conservative envelope from an ephemeris error model). A LEO pass is a
    circular orbit over a spherical Earth seen from a fixed point above a
    DP_S415_PASS_MASK_DEG elevation mask, Earth rotation ignored (its worst case
-   is the factor dp_s415_pass_rotation()); the passes in scope are those whose
+   is the factor dp_pass_rotation()); the passes in scope are those whose
    RAW peak rate is the specification's DP_S415_RATE_HZ_S, one a grid
    altitude with its maximum elevation solved. Over them:
      - timing: the along-track error, residual f(t) - f(t - dt) for every
@@ -111,14 +112,6 @@ dp_s415_lock_flags (const dp_async_dsss_receiver_state_t *rx,
    whole Hz/s. The proportional model is its cross-check, printed with the pass
    that drives it, and does not set it. */
 #define DP_S415_PASS_MASK_DEG 10.0
-#define DP_S415_PASS_RE_KM 6371.0
-#define DP_S415_PASS_MU 398600.4418
-#define DP_S415_PASS_C_KMS 299792.458
-#define DP_S415_PASS_OMEGA_E 7.2921e-5
-#define DP_S415_PASS_DT 0.02
-#define DP_S415_PASS_TRIM 25
-#define DP_S415_PASS_BINS                                                     \
-  15 /* |offset| bins of DP_CCSDS_415_SPAN_HZ / DP_S415_PASS_BINS Hz */
 
 /* The altitude grid of the use case's passes (async-dsss-receiver.md §1.8):
    350 to 1200 km in 50 km steps, for the envelope and the pass table alike. */
@@ -126,219 +119,32 @@ dp_s415_lock_flags (const dp_async_dsss_receiver_state_t *rx,
 #define DP_S415_ALT_HI 1200.0
 #define DP_S415_ALT_STEP 50.0
 
-/* The geometry of one pass: rs the orbit radius, w the angular rate, g0 the
-   Earth-central angle from the peak to the satellite's rise and fall at the
-   pass's maximum elevation, gm the same at the mask, tmax the time from the
-   peak to the mask, and v the orbital speed. Filled by
-   dp_s415_pass_geometry(), the one place these are derived. */
-typedef struct
+/** The certified scope (async-dsss-receiver.md §1.8): the still-Earth passes
+ *  that peak at DP_S415_RATE_HZ_S, one an altitude. dp_s415_r_env() and the
+ *  shipped DP_CCSDS_415_R_ENV_HZ_S come from it. */
+static inline dp_pass_scope_t
+dp_s415_scope (void)
 {
-  double rs, w, g0, gm, tmax, v;
-} dp_s415_pass_geo_t;
-
-/* Fill g for a pass at altitude h_km with maximum elevation el_deg. Returns 0
-   when the pass is out of scope (it never clears the mask: g0 >= gm); g->v is
-   set either way. */
-static inline int
-dp_s415_pass_geometry (double h_km, double el_deg, dp_s415_pass_geo_t *g)
-{
-  g->rs           = DP_S415_PASS_RE_KM + h_km;
-  g->w            = sqrt (DP_S415_PASS_MU / (g->rs * g->rs * g->rs));
-  const double e  = el_deg * M_PI / 180.0,
-               em = DP_S415_PASS_MASK_DEG * M_PI / 180.0;
-  g->g0           = acos (DP_S415_PASS_RE_KM * cos (e) / g->rs) - e;
-  g->gm           = acos (DP_S415_PASS_RE_KM * cos (em) / g->rs) - em;
-  g->v            = g->rs * g->w;
-  if (g->g0 >= g->gm)
-    return 0;
-  g->tmax = acos (cos (g->gm) / cos (g->g0)) / g->w;
-  return 1;
+  return (dp_pass_scope_t){ .alt_lo         = DP_S415_ALT_LO,
+                            .alt_hi         = DP_S415_ALT_HI,
+                            .alt_step       = DP_S415_ALT_STEP,
+                            .mask_deg       = DP_S415_PASS_MASK_DEG,
+                            .peak_rate_hz_s = DP_S415_RATE_HZ_S,
+                            .span_hz        = DP_CCSDS_415_SPAN_HZ,
+                            .fc = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI } };
 }
 
-/* The pass's samples on the DP_S415_PASS_DT grid, rise to set above the mask
-   (before the derivative trim). */
-static inline size_t
-dp_s415_pass_samples (const dp_s415_pass_geo_t *g)
+/** Every pass from DP_S415_ALT_LO km up above the same mask, on any orbit
+ *  plane, the Earth turning (doppler#982). It sits beside the certified
+ *  scope and feeds no shipped number. */
+static inline dp_pass_scope_t
+dp_s415_scope_all (void)
 {
-  return (size_t)(2.0 * g->tmax / DP_S415_PASS_DT);
-}
-
-/* The slant range at time t from the peak, km: the law dp_s415_pass_curve
-   differentiates, the same expression in the same order. The curve is
-   bit-identical to the inline form with gcc. With clang 21 under the
-   validator's fast-math flags the contraction differs: 3.4M of 3.7M curve
-   values move by at most 1.0e-7 absolute (3.2e-6 relative, worst in f''), and
-   R_env is unchanged. That is a ULP-scale tolerance, not a defect. */
-static inline double
-dp_s415_pass_range_at (const dp_s415_pass_geo_t *g, double t)
-{
-  const double cg = cos (g->g0) * cos (g->w * t);
-  return sqrt (DP_S415_PASS_RE_KM * DP_S415_PASS_RE_KM + g->rs * g->rs
-               - 2.0 * DP_S415_PASS_RE_KM * g->rs * cg);
-}
-
-/* The pass's Doppler at time t from the peak, Hz, at carrier fc: the range
-   rate in closed form, the law dp_s415_pass_curve() samples, the same
-   expression in the same order so the curve is this, byte for byte
-   (test_dp_s415_draw.c holds it). Defined at every t, above the mask or
-   not, so a prediction t - tau before the rise needs no sampled curve. */
-static inline double
-dp_s415_pass_f_at (const dp_s415_pass_geo_t *g, double fc, double t)
-{
-  const double d = dp_s415_pass_range_at (g, t);
-  return -fc / DP_S415_PASS_C_KMS * DP_S415_PASS_RE_KM * g->rs * cos (g->g0)
-         * g->w * sin (g->w * t) / d;
-}
-
-/* One pass's residual-free curve: f, f' and f'' (Hz, Hz/s, Hz/s^2) on a
-   DP_S415_PASS_DT grid above the mask, the range rate in closed form and every
-   end point a numerical derivative touches trimmed. Returns the point
-   count (0: the pass never clears the mask); *v the orbital speed, km/s. */
-static inline size_t
-dp_s415_pass_curve (double h_km, double el_deg, double fc, double **f,
-                    double **f1, double **f2, double *v)
-{
-  dp_s415_pass_geo_t g;
-  const int          in = dp_s415_pass_geometry (h_km, el_deg, &g);
-  *v                    = g.v;
-  if (!in)
-    return 0;
-  const size_t n = dp_s415_pass_samples (&g);
-  if (n < 4 * DP_S415_PASS_TRIM)
-    return 0;
-  const double tmax = g.tmax;
-  double      *a = dp_xmallocn (n, sizeof *a), *b = dp_xmallocn (n, sizeof *b),
-         *c = dp_xmallocn (n, sizeof *c);
-  for (size_t i = 0; i < n; i++)
-    a[i] = dp_s415_pass_f_at (&g, fc, -tmax + (double)i * DP_S415_PASS_DT);
-  for (size_t i = 1; i + 1 < n; i++)
-    b[i] = (a[i + 1] - a[i - 1]) / (2.0 * DP_S415_PASS_DT);
-  for (size_t i = 2; i + 2 < n; i++)
-    c[i] = (b[i + 1] - b[i - 1]) / (2.0 * DP_S415_PASS_DT);
-  const size_t m = n - 2 * DP_S415_PASS_TRIM;
-  memmove (a, a + DP_S415_PASS_TRIM, m * sizeof *a);
-  memmove (b, b + DP_S415_PASS_TRIM, m * sizeof *b);
-  memmove (c, c + DP_S415_PASS_TRIM, m * sizeof *c);
-  *f = a, *f1 = b, *f2 = c;
-  return m;
-}
-
-static inline double
-dp_s415_pass_peak_rate (double h_km, double el_deg, double fc)
-{
-  double      *f, *f1, *f2, v, pk = 0.0;
-  const size_t n = dp_s415_pass_curve (h_km, el_deg, fc, &f, &f1, &f2, &v);
-  for (size_t i = 0; i < n; i++)
-    pk = fmax (pk, fabs (f1[i]));
-  if (n)
-    free (f), free (f1), free (f2);
-  return pk;
-}
-
-/* The pass at altitude h whose raw peak rate is DP_S415_RATE_HZ_S: its
-   maximum elevation by bisection; NAN when even overhead stays under. */
-static inline double
-dp_s415_pass_el (double h_km, double fc)
-{
-  /* In scope only where some pass at h has exactly that peak: not when
-     even overhead stays under it, nor when even the lowest pass above the
-     mask already exceeds it. */
-  double lo = DP_S415_PASS_MASK_DEG + 0.5, hi = 89.9;
-  if (dp_s415_pass_peak_rate (h_km, hi, fc) < DP_S415_RATE_HZ_S
-      || dp_s415_pass_peak_rate (h_km, lo, fc) > DP_S415_RATE_HZ_S)
-    return NAN;
-  for (int i = 0; i < 30; i++)
-    {
-      const double m = 0.5 * (lo + hi);
-      if (dp_s415_pass_peak_rate (h_km, m, fc) > DP_S415_RATE_HZ_S)
-        hi = m;
-      else
-        lo = m;
-    }
-  return lo;
-}
-
-typedef struct
-{
-  double step_km;
-  int    n_pass;
-  double env[DP_S415_PASS_BINS]; /* timing: largest |rate| by |offset| bin */
-  double timing_max, prop_max, v_min, f2_max;
-  double res_f2_max;     /* timing: the largest |residual rate'|, Hz/s^2 */
-  double raw_ppm_max[2]; /* the raw |offset| / carrier, ppm, per carrier */
-  double prop_h_km, prop_el_deg, prop_fc, prop_eps; /* its driving pass */
-} dp_s415_pass_env_t;
-
-/* The envelope over every in-scope pass on a step_km altitude grid from
-   350 km, at both carriers. */
-static inline void
-dp_s415_pass_envelope (double step_km, dp_s415_pass_env_t *pe)
-{
-  memset (pe, 0, sizeof *pe);
-  pe->step_km                = step_km;
-  pe->v_min                  = INFINITY;
-  static const double fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
-  for (int k = 0; k < 2; k++)
-    for (double h = DP_S415_ALT_LO; h <= DP_S415_ALT_HI + 1e-9; h += step_km)
-      {
-        const double el = dp_s415_pass_el (h, fcs[k]);
-        if (isnan (el))
-          continue;
-        double      *f, *f1, *f2, v;
-        const size_t n = dp_s415_pass_curve (h, el, fcs[k], &f, &f1, &f2, &v);
-        if (!n)
-          continue;
-        pe->n_pass++;
-        pe->v_min  = fmin (pe->v_min, v);
-        double fpk = 0.0, f1pk = 0.0;
-        for (size_t i = 0; i < n; i++)
-          {
-            fpk        = fmax (fpk, fabs (f[i]));
-            f1pk       = fmax (f1pk, fabs (f1[i]));
-            pe->f2_max = fmax (pe->f2_max, fabs (f2[i]));
-          }
-        /* timing: lag j samples, j stepping 0.05 s, until the residual
-           first passes the bound */
-        for (size_t j = 1; j < n; j += (size_t)(0.05 / DP_S415_PASS_DT))
-          {
-            double rmax = 0.0;
-            for (size_t i = j; i < n; i++)
-              rmax = fmax (rmax, fabs (f[i] - f[i - j]));
-            if (rmax > DP_CCSDS_415_SPAN_HZ)
-              break;
-            for (size_t i = j; i < n; i++)
-              {
-                const double o = fabs (f[i] - f[i - j]);
-                int bi = (int)(o / (DP_CCSDS_415_SPAN_HZ / DP_S415_PASS_BINS));
-                if (bi >= DP_S415_PASS_BINS)
-                  bi = DP_S415_PASS_BINS - 1;
-                pe->env[bi] = fmax (pe->env[bi], fabs (f1[i] - f1[i - j]));
-                pe->res_f2_max
-                    = fmax (pe->res_f2_max, fabs (f2[i] - f2[i - j]));
-              }
-          }
-        pe->raw_ppm_max[k] = fmax (pe->raw_ppm_max[k], fpk / fcs[k] * 1e6);
-        /* proportional: the largest residual rate is eps_max f'_max */
-        if (DP_CCSDS_415_SPAN_HZ / fpk * f1pk > pe->prop_max)
-          {
-            pe->prop_max    = DP_CCSDS_415_SPAN_HZ / fpk * f1pk;
-            pe->prop_h_km   = h;
-            pe->prop_el_deg = el;
-            pe->prop_fc     = fcs[k];
-            pe->prop_eps    = DP_CCSDS_415_SPAN_HZ / fpk;
-          }
-        free (f), free (f1), free (f2);
-      }
-  for (int i = 0; i < DP_S415_PASS_BINS; i++)
-    pe->timing_max = fmax (pe->timing_max, pe->env[i]);
-}
-
-/* Earth rotation, ignored by the pass model: at most the equatorial
-   surface speed against the slowest in-scope orbit. */
-static inline double
-dp_s415_pass_rotation (double v_min_kms)
-{
-  return 1.0 + DP_S415_PASS_OMEGA_E * DP_S415_PASS_RE_KM / v_min_kms;
+  dp_pass_scope_t sc = dp_s415_scope ();
+  sc.peak_rate_hz_s  = 0.0;
+  sc.el_step         = 1.0;
+  sc.omega_e         = DP_PASS_OMEGA_E;
+  return sc;
 }
 
 /* R_env, the rate a pass draw holds, Hz/s: the timing envelope's maximum
@@ -352,7 +158,7 @@ dp_s415_r_env_of (double timing_max, double rotation)
 /** R_env, Hz/s: dp_s415_r_env_of() over the 50 km envelope, the rate the
  *  receiver at the specification point meets (async-dsss-receiver.md §1.8:
  *  the timing envelope's 10.10 Hz/s in its 1,000-1,100 Hz row, times the
- *  rotation factor 1.063, rounded up: 11). Computed once a translation
+ *  rotation factor 1.074, rounded up: 11). Computed once a translation
  *  unit. */
 static inline double
 dp_s415_r_env (void)
@@ -360,18 +166,19 @@ dp_s415_r_env (void)
   static double r = 0.0;
   if (r == 0.0)
     {
-      dp_s415_pass_env_t pe;
-      dp_s415_pass_envelope (50.0, &pe);
-      r = dp_s415_r_env_of (pe.timing_max, dp_s415_pass_rotation (pe.v_min));
+      const dp_pass_scope_t sc = dp_s415_scope ();
+      dp_pass_env_t         pe;
+      dp_pass_envelope (&sc, 50.0, &pe);
+      r = dp_s415_r_env_of (pe.timing_max, dp_pass_rotation (pe.w_min));
     }
   return r;
 }
 
 /* ── The per-pass table (docs/design/pool-constellation-scene.md §5) ────────
  * One row per in-scope pass: the carrier, its altitude and maximum elevation
- * (dp_s415_pass_el), its full length 2 t_max, its slant range at the peak and
+ * (dp_pass_scope_el), its full length 2 t_max, its slant range at the peak and
  * at the mask, and the largest |20 log10 (d(t+30)/d(t))| inside it. The range
- * d(t) is the header's own geometry (dp_s415_pass_curve's cos (w t) form, with
+ * d(t) is the header's own geometry (dp_pass_curve's cos (w t) form, with
  * the same g0 and mask). The pool scene's pass table and its spreads are
  * computed here, once, and printed by pi_design(). */
 #define DP_S415_TABLE_WINDOW_S 30.0
@@ -383,32 +190,33 @@ typedef struct
 } dp_s415_pass_row_t;
 
 /* Fill rows for every in-scope pass over DP_S415_ALT_LO..DP_S415_ALT_HI km in
-   DP_S415_ALT_STEP steps, both carriers: the passes dp_s415_pass_envelope()
+   DP_S415_ALT_STEP steps, both carriers: the passes dp_pass_envelope()
    takes, by the same geometry and scope rule. Returns the count (25 on the
    header as it stands); at most `max` rows are written. */
 static inline size_t
 dp_s415_pass_table (dp_s415_pass_row_t *rows, size_t max)
 {
-  static const double fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
-  size_t              n      = 0;
+  static const double   fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  const dp_pass_scope_t sc     = dp_s415_scope ();
+  size_t                n      = 0;
   for (int k = 0; k < 2; k++)
     for (double h = DP_S415_ALT_LO; h <= DP_S415_ALT_HI + 1e-9;
          h += DP_S415_ALT_STEP)
       {
-        const double el = dp_s415_pass_el (h, fcs[k]);
+        const double el = dp_pass_scope_el (&sc, h, fcs[k], 0);
         if (isnan (el))
           continue;
-        dp_s415_pass_geo_t g;
-        if (!dp_s415_pass_geometry (h, el, &g)
-            || dp_s415_pass_samples (&g) < 4 * DP_S415_PASS_TRIM)
+        dp_pass_geo_t g;
+        if (!dp_pass_geometry (h, el, sc.mask_deg, sc.omega_e, &g)
+            || dp_pass_samples (&g) < 4 * DP_PASS_TRIM)
           continue;
         double worst = 0.0;
         for (double t = -g.tmax; t + DP_S415_TABLE_WINDOW_S <= g.tmax;
              t += DP_S415_TABLE_STEP_S)
           {
-            const double d0 = dp_s415_pass_range_at (&g, t);
+            const double d0 = dp_pass_range_at (&g, t);
             const double d1
-                = dp_s415_pass_range_at (&g, t + DP_S415_TABLE_WINDOW_S);
+                = dp_pass_range_at (&g, t + DP_S415_TABLE_WINDOW_S);
             worst = fmax (worst, fabs (20.0 * log10 (d1 / d0)));
           }
         if (n < max)
@@ -418,8 +226,8 @@ dp_s415_pass_table (dp_s415_pass_row_t *rows, size_t max)
             .alt_km     = h,
             .el_deg     = el,
             .dur_s      = 2.0 * g.tmax,
-            .peak_km    = dp_s415_pass_range_at (&g, 0.0),
-            .mask_km    = dp_s415_pass_range_at (&g, g.tmax),
+            .peak_km    = dp_pass_range_at (&g, 0.0),
+            .mask_km    = dp_pass_range_at (&g, g.tmax),
             .worst30_db = worst,
           };
         n++;
@@ -724,12 +532,12 @@ dp_s415_rx_is_the_table (const dp_async_dsss_receiver_state_t *v,
  *             at stream sample 0 drawn uniform so the run ends before the
  *             set, and the prediction age tau drawn uniform on [0, tau_max]:
  *             the residual f(t) - f(t - tau) of a prediction tau old, the
- *             construction dp_s415_pass_envelope() bounds. tau_max is the
+ *             construction dp_pass_envelope() bounds. tau_max is the
  *             largest age whose residual stays within +/-DP_CCSDS_415_SPAN_HZ
  *             at every knot of the run: the span's first crossing, by
  *             steps no crossing can hide in (dp_s415_draw_tau_max()), so
  *             no draw is ever rejected. The residual is the emitter's
- *             track, knots every DP_S415_PASS_DT.
+ *             track, knots every DP_PASS_DT.
  *   level     flat at the stated Es/N0: cn0_dbhz = dp_ccsds_415_cn0(),
  *             every level knot 0 (the owner, 2026-11-28; the pass's slope
  *             is stage 3's).
@@ -809,76 +617,6 @@ dp_s415_draw_u (const uint32_t seed[DP_S415_DRAW_N_PARTS], unsigned p,
                 size_t i, double lo, double hi)
 {
   return dp_wfm_draw_range (seed[p], 0u, i, 0u, 0u, p, lo, hi);
-}
-
-/* The largest residual over the run's knots for a prediction tau old. */
-static inline double
-dp_s415_draw_res_max (const dp_s415_pass_geo_t *g, double fc, double t0,
-                      const double *kt, size_t n, double tau)
-{
-  double m = 0.0;
-  for (size_t i = 0; i < n; i++)
-    m = fmax (m, fabs (dp_s415_pass_f_at (g, fc, t0 + kt[i])
-                       - dp_s415_pass_f_at (g, fc, t0 + kt[i] - tau)));
-  return m;
-}
-
-/* tau_max: the largest age whose residual stays within the span at every
-   knot of the run, as the span's first crossing. Not by bisection on a
-   premise of monotonicity: near a pass's rise t - tau falls below the
-   horizon, where f passes its extremum and turns back, so the largest
-   residual rises, falls and rises again with tau, and a doubling bracket
-   steps over the first crossing (doppler-reviewer on #3420).
-
-   By steps no crossing can hide in: the largest residual R(tau) moves at
-   most L |dtau| (L, the largest |f'| over the arguments t - tau the run
-   reaches), so from a tau where R is under the span, every age up to
-   tau + (SPAN - R) / L is under it too. Stepping so, tau converges on the
-   first crossing from below and every age it passes is verified; it stops
-   when a step falls under DP_S415_DRAW_TAU_EPS_S, or at the cap 2 tmax (an
-   age longer than the pass), which is then verified as well. */
-#define DP_S415_DRAW_TAU_EPS_S 1e-6
-
-/* L for a start t0 and a run of run_s: the largest |f'| over the arguments
-   t0 + kt - tau, tau in [0, cap], on the DP_S415_PASS_DT grid, plus
-   DP_S415_PASS_DT times the largest |f''| there, which bounds what f'
-   reaches between grid points. Both by central differences of f_at. */
-static inline double
-dp_s415_draw_lipschitz (const dp_s415_pass_geo_t *g, double fc, double t0,
-                        double run_s, double cap)
-{
-  const double dt = DP_S415_PASS_DT;
-  const size_t n  = (size_t)ceil ((cap + run_s) / dt) + 3;
-  double       f1 = 0.0, f2 = 0.0;
-  for (size_t i = 0; i < n; i++)
-    {
-      const double t = t0 - cap - dt + (double)i * dt;
-      const double a = dp_s415_pass_f_at (g, fc, t - dt),
-                   b = dp_s415_pass_f_at (g, fc, t),
-                   c = dp_s415_pass_f_at (g, fc, t + dt);
-      f1             = fmax (f1, fabs (c - a) / (2.0 * dt));
-      f2             = fmax (f2, fabs (c - 2.0 * b + a) / (dt * dt));
-    }
-  return f1 + dt * f2;
-}
-
-static inline double
-dp_s415_draw_tau_max (const dp_s415_pass_geo_t *g, double fc, double t0,
-                      const double *kt, size_t n)
-{
-  const double cap = 2.0 * g->tmax;
-  const double L   = dp_s415_draw_lipschitz (g, fc, t0, kt[n - 1], cap);
-  double       tau = 0.0;
-  for (;;)
-    {
-      const double r = dp_s415_draw_res_max (g, fc, t0, kt, n, tau);
-      const double h = (DP_CCSDS_415_SPAN_HZ - r) / L;
-      if (h < DP_S415_DRAW_TAU_EPS_S)
-        return tau;
-      if (tau + h >= cap)
-        return cap;
-      tau += h;
-    }
 }
 
 /* Append one period of `octets` data octets, its data drawn from bit
@@ -963,31 +701,33 @@ dp_s415_draw_seeded (dp_s415_draw_t *d, const uint8_t *code, int carrier,
     p = n_at - 1;
   d->pass = p;
   d->row  = rows[at[p]];
-  dp_s415_pass_geo_t g;
-  if (!dp_s415_pass_geometry (d->row.alt_km, d->row.el_deg, &g)
+  dp_pass_geo_t g;
+  if (!dp_pass_geometry (d->row.alt_km, d->row.el_deg, DP_S415_PASS_MASK_DEG,
+                         0.0, &g)
       || 2.0 * g.tmax <= dur_s)
     return -1;
 
   /* the run's knots, and its start in the pass: uniform, ending by the set */
-  const size_t nk = (size_t)ceil (dur_s / DP_S415_PASS_DT) + 1;
+  const size_t nk = (size_t)ceil (dur_s / DP_PASS_DT) + 1;
   d->kt           = malloc (nk * sizeof *d->kt);
   d->kf           = malloc (nk * sizeof *d->kf);
   d->kl           = calloc (nk, sizeof *d->kl);
   if (!d->kt || !d->kf || !d->kl)
     return -1;
   for (size_t i = 0; i < nk; i++)
-    d->kt[i] = (double)i * DP_S415_PASS_DT;
+    d->kt[i] = (double)i * DP_PASS_DT;
   d->t0_s = dp_s415_draw_u (seed, DP_S415_DRAW_T, 0, -g.tmax,
                             g.tmax - d->kt[nk - 1]);
 
   /* the age, under the limit computed for this start */
-  d->tau_max_s = dp_s415_draw_tau_max (&g, d->fc, d->t0_s, d->kt, nk);
+  d->tau_max_s = dp_pass_tau_max (dp_pass_law_geo, &g, d->fc, d->t0_s, d->kt,
+                                  nk, DP_CCSDS_415_SPAN_HZ, 2.0 * g.tmax);
   d->tau_s = isnan (fix->tau_s) ? dp_s415_draw_u (seed, DP_S415_DRAW_TAU, 0,
                                                   0.0, d->tau_max_s)
                                 : fix->tau_s;
   for (size_t i = 0; i < nk; i++)
-    d->kf[i] = dp_s415_pass_f_at (&g, d->fc, d->t0_s + d->kt[i])
-               - dp_s415_pass_f_at (&g, d->fc, d->t0_s + d->kt[i] - d->tau_s);
+    d->kf[i] = dp_pass_f_at (&g, d->fc, d->t0_s + d->kt[i])
+               - dp_pass_f_at (&g, d->fc, d->t0_s + d->kt[i] - d->tau_s);
   d->track = (dp_air_track_t){ d->kt, d->kf, d->kl, nk };
 
   /* the arrival */
@@ -998,10 +738,9 @@ dp_s415_draw_seeded (dp_s415_draw_t *d, const uint8_t *code, int carrier,
   {
     /* the residual and its rate at the arrival, recorded for the strata:
        the rate by a central difference of the residual law over one knot */
-    const double t = d->t0_s + d->lead_s, h = 0.5 * DP_S415_PASS_DT;
+    const double t = d->t0_s + d->lead_s, h = 0.5 * DP_PASS_DT;
 #define S415_RES(x)                                                           \
-  (dp_s415_pass_f_at (&g, d->fc, (x))                                         \
-   - dp_s415_pass_f_at (&g, d->fc, (x) - d->tau_s))
+  (dp_pass_f_at (&g, d->fc, (x)) - dp_pass_f_at (&g, d->fc, (x) - d->tau_s))
     d->res_hz        = S415_RES (t);
     d->res_rate_hz_s = (S415_RES (t + h) - S415_RES (t - h)) / (2.0 * h);
 #undef S415_RES

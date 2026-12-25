@@ -269,6 +269,12 @@ typedef struct
   size_t                      ch_in[DP_AIR_MAX_K]; /**< input samples
                                                         a track's channel
                                                         has taken       */
+  uint64_t *lag_at[DP_AIR_MAX_K]; /**< a track's channel, block by block:
+                                       its output count,                */
+  double *lag_s[DP_AIR_MAX_K];    /**< and there, the excess delay it has
+                                       applied less the track's, s: see
+                                       dp_air_note_lag()                */
+  size_t   n_lag[DP_AIR_MAX_K], lag_cap[DP_AIR_MAX_K];
   uint64_t n_out; /**< receive samples produced       */
 } dp_air_t;
 
@@ -282,6 +288,8 @@ dp_air_free (dp_air_t *a)
       dp_RateConverter_destroy (a->rc[i]);
       dp_doppler_channel_destroy (a->ch[i]);
       free (a->buf[i]);
+      free (a->lag_at[i]);
+      free (a->lag_s[i]);
     }
   dp_awgn_destroy (a->noise);
   free (a->gen);
@@ -476,6 +484,79 @@ dp_air_track_gain (const dp_air_track_t *k, double t)
   return pow (10.0, dp_air_track_lvl (k, t) / 20.0);
 }
 
+/* ── Where a track's channel really is (doppler#1856) ───────────────────────
+ * A channel on a track drifts from the track's own integral, for two causes.
+ * Its resampler cuts each output's step to 32 bits, always short: 0.26 Hz of
+ * carrier at 2.2 GHz on average (doppler#1856). And it takes the track at its
+ * input clock, which the dilation has moved off the receive clock by then.
+ * The signal is sound, since carrier, chips and symbols come off one
+ * position, so the truth follows the signal: after each block this reads the
+ * channel's own position, and dp_air_truth() adds the difference from the
+ * track. It is read and not modeled, so it stays right when #1856 is fixed:
+ * the first part then reads zero.
+ *
+ * The next output k = n_out sits on the input timeline at p: the newest
+ * sample loaded, plus those still owed to it, plus the accumulator's
+ * fraction. Its excess delay is p - k + 1 samples, the expression
+ * dp_doppler_channel_execute_profile() turns the carrier by. */
+static inline void
+dp_air_note_lag (dp_air_t *a, int i)
+{
+  const dp_doppler_channel_state_t *ch = a->ch[i];
+  const dp_resamp_state_t          *rs = ch->rs;
+  if (a->n_lag[i] == a->lag_cap[i])
+    {
+      a->lag_cap[i] = a->lag_cap[i] ? 2 * a->lag_cap[i] : 256;
+      a->lag_at[i]
+          = dp_xrealloc (a->lag_at[i], a->lag_cap[i] * sizeof *a->lag_at[i]);
+      a->lag_s[i]
+          = dp_xrealloc (a->lag_s[i], a->lag_cap[i] * sizeof *a->lag_s[i]);
+    }
+  const int64_t whole = (int64_t)ch->n_in - (int64_t)ch->n_out
+                        + (int64_t)rs->ctrl_debt - (int64_t)rs->ctrl_ahead;
+  const double  excess
+      = ((double)whole + (double)rs->ctrl_phase / 4294967296.0) / a->fs;
+  const double t            = (double)ch->n_out / a->fs;
+  a->lag_at[i][a->n_lag[i]] = ch->n_out;
+  a->lag_s[i][a->n_lag[i]]
+      = excess - dp_air_track_phase (a->em[i].track, t) / a->em[i].carrier_hz;
+  a->n_lag[i]++;
+}
+
+/* That difference at receive sample k, s, linear between blocks and held past
+   the last; *slope its rate, s/s. 0 for an emitter with no track. */
+static inline double
+dp_air_lag (const dp_air_t *a, int i, uint64_t k, double *slope)
+{
+  const size_t n = a->n_lag[i];
+  *slope         = 0.0;
+  if (!n)
+    return 0.0;
+  size_t lo = 0, hi = n - 1;
+  if (k >= a->lag_at[i][hi])
+    lo = hi ? hi - 1 : 0;
+  else
+    while (hi - lo > 1)
+      {
+        const size_t mid = lo + (hi - lo) / 2;
+        if (k >= a->lag_at[i][mid])
+          lo = mid;
+        else
+          hi = mid;
+      }
+  /* before the first block's end: from the stream's start, where it is 0 */
+  const int    first = k < a->lag_at[i][0] || n == 1;
+  const double k0    = first ? 0.0 : (double)a->lag_at[i][lo],
+               y0    = first ? 0.0 : a->lag_s[i][lo],
+               k1    = (double)a->lag_at[i][first ? 0 : lo + 1],
+               y1    = a->lag_s[i][first ? 0 : lo + 1];
+  if (!(k1 > k0))
+    return y1;
+  const double m = (y1 - y0) / (k1 - k0);
+  *slope         = m * a->fs;
+  return (double)k >= k1 ? y1 : y0 + m * ((double)k - k0);
+}
+
 /** The next `n` receive samples of the scene into `x`; 0 on a refusal. */
 static inline int
 dp_air_next (dp_air_t *a, float _Complex *x, size_t n)
@@ -524,6 +605,7 @@ dp_air_next (dp_air_t *a, float _Complex *x, size_t n)
             return 0;
           a->ch_in[i] += r;
           a->len[i] += (size_t)got;
+          dp_air_note_lag (a, i);
         }
       for (size_t j = 0; j < n; j++)
         {
@@ -650,13 +732,16 @@ dp_air_truth (const dp_air_t *a, int i, uint64_t k)
   /* A track's carrier is the integral of its offset, the same closed form the
      channel's own create-time pair gives for a straight line. Its dilation
      is that phase over the carrier. */
-  const double excess = e->track
-                            ? dp_air_track_phase (e->track, t) / e->carrier_hz
-                            : dp_doppler_channel_excess (ch, t);
-  o.car_cycles        = e->track ? dp_air_track_phase (e->track, t)
-                                 : dp_doppler_channel_phase (ch, t);
+  double       slope;
+  const double lag = dp_air_lag (a, i, k, &slope);
+  const double excess
+      = e->track ? dp_air_track_phase (e->track, t) / e->carrier_hz + lag
+                 : dp_doppler_channel_excess (ch, t);
+  o.car_cycles = e->track
+                     ? dp_air_track_phase (e->track, t) + e->carrier_hz * lag
+                     : dp_doppler_channel_phase (ch, t);
   o.car_hz = e->track
-                 ? dp_air_track_f (e->track, t)
+                 ? dp_air_track_f (e->track, t) + e->carrier_hz * slope
                  : e->carrier_hz
                        * (ch->doppler_ppm + ch->doppler_rate_ppm_s * t) * 1e-6;
   o.level_db = e->track ? dp_air_track_lvl (e->track, t) : 0.0;

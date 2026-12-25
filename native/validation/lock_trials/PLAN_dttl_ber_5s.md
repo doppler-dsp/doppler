@@ -220,7 +220,8 @@ it back), and it is measured directly:
     frames count), no trial that never declares, no frame inverted after
     the declaration (§6), and lost frames after sync 0, which
     is the expectation with the bound's false-loss tail (1e-7 a frame,
-    under 4.4e-4 over the run's ~4,400 frames). A nonzero lost count is a finding: each lost frame is printed
+    under 4.4e-4 over the run's ~4,400 frames). A sixth count, the finder's
+    misses, is held to its predicted number (§4). A nonzero lost count is a finding: each lost frame is printed
     on its trial's stderr (`lost:` with seed, period, start time, lag and
     whether it moved, errors of bits, slips and their net), and its record
     row carries the same columns, so it is read, not rerun.
@@ -247,13 +248,26 @@ it back), and it is measured directly:
     (`lag_flag`).
 - The recorded runs before #3978 took the best lag of +-4 about the last
     placed frame's instead.
-- **The one declared deviation**: where a frame starts is given, not found.
-    A user's frame sync searches for the 16-bit start sequence, and at 4 dB
-    that marker alone is found exact on (1 - Pb)^16 = 72 % of frames; a
-    blind search cannot hold a 1e-3 false-frame rate over even 64 bits
-    (`SyncFinder.max_errors_for`). Searching would measure the marker, not
-    this receiver; the start sequence's read is reported beside the
-    expectation instead (§3).
+- **Whether a receiver finds its frames is asked separately.** The bit
+    errors above are read where the truth places each frame, so they measure
+    this receiver and not its frame sync. From the lock on,
+    `dp_s415_find_frame()` (`native/tests/dp_s415_test.h`) also searches the
+    decisions alone, for the 166 bits known beforehand: the acquisition and
+    start sequences and the header up to its virtual channel. The 16-bit
+    start sequence alone would not do: at 4 dB it is exact on
+    (1 - Pb)^16 = 72 % of frames.
+    - The false-frame rate asked for is 1e-6 a record of random bits, both
+        polarities, every place. A wrong repeat of a real opening is
+        predicted at 2.2e-10 a frame at 4 dB; each trial prints both.
+    - The FECF is checked at the place found, and never chooses it. A frame
+        found and wrong counts as an error, through `FrameMeter`, apart from
+        one not found.
+    - The truth only judges the place. A frame found elsewhere is an error
+        whatever its FECF says.
+    - A frame not placed is lost, even where its bits read clean. The
+        verdict fails when there are more of them than the predicted miss
+        rate (`find_p_miss`) allows over the level's frames at 95 %: none, at
+        every Es/N0 of this plan.
 - Mapping proofs, each with its failing case: the clean noiseless trial
     scores zero errors and moves no lag (`payload_ber_mapping_clean`); one
     output dropped mid-payload loses that frame and the next is delivered
@@ -275,8 +289,9 @@ and (rev 4) n_slips, slip_net and gap_drift from the strobe trace,
 delivered, payload_errors (read as §6 says, undelivered bits errors),
 start_errors (the start sequence at the frame's lag), pre_decl and
 inverted (§6), aligned (0 refused, 1 detected, 2 read between its
-neighbors) and late (symbols behind the prediction); the header carries
-t_decl_s and inv_lock.
+neighbors) and late (symbols behind the prediction), findable (its opening
+comes after the lock), found, found_lag, found_right and fecf; the header
+carries t_decl_s, inv_lock, find_false and find_p_miss.
 
 The complement column shows whether the bits scored better inverted, so an
 inverted lock reads as an inversion and not as noise (item 2).

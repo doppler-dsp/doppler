@@ -28,6 +28,8 @@
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/ccsds/ccsds_415.h"
 #include "doppler/ccsds/ccsds_415_frame.h"
+#include "doppler/syncword/syncword_core.h"
+#include "doppler/wfm/wfm_frame.h"
 /* The composer's stateless ranged draw: one splitmix64 hash of (seed, field
    id, index), shared with wfm_compose so a draw here is reproducible the
    same way a composed scene is. Reached by path, since it is internal to
@@ -1080,6 +1082,101 @@ dp_s415_draw (dp_s415_draw_t *d, const uint8_t *code, int carrier,
   for (int i = 0; i < DP_S415_DRAW_N_PARTS; i++)
     s[i] = seed;
   return dp_s415_draw_seeded (d, code, carrier, esn0_db, dur_s, s, fix);
+}
+
+/* ── The frame finder ───────────────────────────────────────────────────────
+ * What a receiver of the 415.1-B-1 point does with its decisions: find a
+ * frame from what the frame itself carries. Nothing here reads the truth.
+ */
+
+/** Bits of a frame a receiver knows beforehand, in a row: the acquisition
+ *  and start sequences, and the header from its version to its virtual
+ *  channel. The length and the sequence number after them are read. */
+#define DP_S415_KNOWN_BITS                                                    \
+  (DP_CCSDS_415_ACQ_BITS + DP_CCSDS_415_START_BITS + 22u)
+
+/** A frame found in a stream of decisions. */
+typedef struct
+{
+  size_t at;       /**< The decision that is the opening's first bit.     */
+  int    inverted; /**< The stream is complemented there.                 */
+  size_t octets;   /**< The transfer frame's, as its length field reads;
+                        0 when no frame has that length.                  */
+  int fecf;        /**< 1 the check passes, 0 it fails or the length fits
+                        no frame, -1 the stream ends inside the frame.    */
+} dp_s415_frame_hit_t;
+
+/** A searcher for the known bits, as dp_ccsds_415_period() sends them. */
+static inline dp_syncword_state_t *
+dp_s415_opening (void)
+{
+  const dp_ccsds_415_frame_cfg_t cfg
+      = { .scid = 42u, .vcid = 1u, .seq = 0u, .gap_sym = 1u };
+  const uint8_t data[8 * DP_CCSDS_415_DATA_MIN] = { 0 };
+  uint8_t       period[512];
+  if (!dp_ccsds_415_period (&cfg, data, DP_CCSDS_415_DATA_MIN, period,
+                            sizeof period, NULL, NULL))
+    return NULL;
+  return dp_syncword_create (period + cfg.gap_sym, DP_S415_KNOWN_BITS);
+}
+
+/** The first frame in @p bits, or 0 when there is none.
+ *
+ *  The opening settles the place, over a span of the acquisition sequence,
+ *  since that repeats. The length field and the FECF are read there and
+ *  nowhere else: a failed check is a frame found and wrong, and never moves
+ *  the place.
+ *
+ *  @param opening     dp_s415_opening()'s.
+ *  @param bits        decisions, one a byte.
+ *  @param n           how many.
+ *  @param max_errors  dp_syncword_max_errors_for() the places searched.
+ *  @param hit         receives the frame. */
+static inline int
+dp_s415_find_frame (dp_syncword_state_t *opening, const uint8_t *bits,
+                    size_t n, uint32_t max_errors, dp_s415_frame_hit_t *hit)
+{
+  enum
+  {
+    GAP  = 1, /* the description's first field, which the stream lacks */
+    HEAD = DP_CCSDS_415_ACQ_BITS + DP_CCSDS_415_START_BITS,
+    OVER = DP_CCSDS_415_HEADER_BITS / 8 + 2 /* header and FECF octets */
+  };
+  const dp_syncword_result_t s = dp_syncword_find_span (
+      opening, bits, n, max_errors, DP_CCSDS_415_ACQ_BITS);
+  if (!s.found)
+    return 0;
+  hit->at         = s.offset;
+  hit->inverted   = s.inverted;
+  hit->octets     = 0u;
+  hit->fecf       = -1;
+  const size_t at = s.offset + DP_S415_KNOWN_BITS;
+  if (at + 10u > n)
+    return 1;
+  size_t len = 0u;
+  for (size_t i = 0; i < 10u; i++)
+    len = 2u * len + (size_t)((bits[at + i] ^ s.inverted) & 1);
+  hit->fecf = 0;
+  if (len + 1u < OVER + DP_CCSDS_415_DATA_MIN
+      || len + 1u > OVER + DP_CCSDS_415_DATA_MAX)
+    return 1;
+  hit->octets        = len + 1u;
+  const size_t total = HEAD + 8u * hit->octets;
+  if (s.offset + total > n)
+    {
+      hit->fecf = -1;
+      return 1;
+    }
+  dp_ccsds_415_frame_t           f;
+  const dp_ccsds_415_frame_cfg_t cfg
+      = { .scid = 42u, .vcid = 1u, .seq = 0u, .gap_sym = GAP };
+  uint8_t rx[GAP + HEAD + 8 * (OVER + DP_CCSDS_415_DATA_MAX)] = { 0 };
+  if (dp_ccsds_415_frame_desc (&f, &cfg, hit->octets - OVER, NULL) != 0)
+    return 1;
+  for (size_t i = 0; i < total; i++)
+    rx[GAP + i] = (uint8_t)((bits[s.offset + i] ^ s.inverted) & 1);
+  hit->fecf = dp_wfm_frame_desc_crc_ok (&f.desc, rx) == 1;
+  return 1;
 }
 
 #endif /* DP_S415_TEST_H */

@@ -752,12 +752,14 @@ add_test(NAME payload_ber_mapping_clean
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 970000
                  --start-on-edge
                  --esn0 10 --noiseless --assert-clean --assert-genie-clean
-                 --assert-timing-rms 0.002)
+                 --assert-timing-rms 0.002
+                 --assert-found 1)
 add_test(NAME payload_ber_mapping_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
                  --esn0 10 --secs 10 --noiseless --slip 13400
-                 --assert-lost 1)
+                 --assert-lost 1
+                 --assert-found 3 --assert-fecf-failed 1)
 add_test(NAME payload_ber_mapping_late_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
@@ -779,25 +781,36 @@ add_test(NAME payload_ber_mapping_late_slip
 # or refused, never the best of a set. On seed 980004 its 8,000-bit frame is
 # outputs 9197 to 17615:
 #   a slip of 10 symbols in its gap, and one of 300, past the search's own
-#   half-width: found, no frame lost. The prediction moves with the outputs;
+#   half-width: the lag is detected. The prediction moves with the outputs;
 #   most of the frame missing: refused, and the other two are read;
 #   a prediction 40 symbols off: detected, and refused by its time;
 #   bits nobody sent as the truth: every frame refused.
+# The finder (dp_s415_find_frame()) reads the decisions alone, on the same
+# records: --assert-found counts the frames it puts where the truth has them,
+# --assert-missed the one that is mostly gone, --assert-fecf-failed the one a
+# slip breaks after its opening, and against a truth nobody sent every frame it
+# finds is --assert-misplaced. So is one frame of the 300-symbol slip: that is
+# more than its 275-symbol gap, so its opening would start inside the frame
+# before, which the finder has already read. It is lost, though its bits read
+# clean at the place the truth gives. A slip of 10 in the gap costs nothing.
 add_test(NAME payload_ber_align_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
                  --esn0 10 --secs 10 --noiseless --slip 9300 --slip-len 10
-                 --assert-lost 0 --assert-unaligned 0)
+                 --assert-lost 0 --assert-unaligned 0
+                 --assert-found 3 --assert-misplaced 0)
 add_test(NAME payload_ber_align_long_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
                  --esn0 10 --secs 10 --noiseless --slip 9210 --slip-len 300
-                 --assert-lost 0 --assert-unaligned 0)
+                 --assert-lost 1 --assert-unaligned 0
+                 --assert-found 2 --assert-misplaced 1)
 add_test(NAME payload_ber_align_missing
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
                  --esn0 10 --secs 10 --noiseless --slip 9300 --slip-len 8200
-                 --assert-lost 1 --assert-unaligned 1)
+                 --assert-lost 1 --assert-unaligned 1
+                 --assert-found 2 --assert-missed 1)
 add_test(NAME payload_ber_align_off_time
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
@@ -807,21 +820,24 @@ add_test(NAME payload_ber_align_other_data
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
                  --esn0 10 --secs 10 --noiseless --other-data
-                 --assert-lost 3 --assert-unaligned 3)
+                 --assert-lost 3 --assert-unaligned 3
+                 --assert-misplaced 3)
 # A frame too short to be detected, seed 980040's of 112 bits: read at the
 # lag its neighbors share, and delivered. The failing case drops one output
 # inside it (22959), so the neighbors differ and it is refused.
 add_test(NAME payload_ber_align_between
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980040
                  --esn0 10 --secs 10 --assert-between 1
-                 --assert-lost 0 --assert-unaligned 0)
+                 --assert-lost 0 --assert-unaligned 0
+                 --assert-found 5 --assert-misplaced 0)
 # Seed 980050 at 2.8 GHz: the 96-bit frame lies between a frame that began
 # before the lock, detected at its end alone, and one after the declaration,
 # which turned the outputs over. Its neighbors' lag is still one.
 add_test(NAME payload_ber_align_between_declared
          COMMAND validate_payload_ber_trial --fc 2.8 --seed 980050
                  --esn0 4 --secs 5 --assert-between 1
-                 --assert-lost 0 --assert-unaligned 0)
+                 --assert-lost 0 --assert-unaligned 0
+                 --assert-found 3)
 add_test(NAME payload_ber_align_between_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980040
                  --esn0 10 --secs 10 --slip 22959 --assert-between 0

@@ -714,3 +714,120 @@ def test_timing_table_without_the_columns(
     assert not r["tau_ok"]
     spb.print_timing_table({4: r})
     assert "| 4 | - | - | - | - |" in capsys.readouterr().out
+
+
+def test_finder_table(capsys: pytest.CaptureFixture[str]) -> None:
+    """The finder's rows: each outcome in its own column, and the frame
+    error rate over all of them. A frame whose opening came before the lock
+    is in none, and a misplaced frame counts once even where its check
+    passed. Counting only the found frames would read 1 / 3."""
+    hdr = HDR.rstrip("\n") + (
+        ",loss_bound,aligned,findable,found,found_lag,found_right,fecf\n"
+    )
+
+    def fr(k: int, tail: str) -> str:
+        return row(k, "scored", 0, 725, 725).rstrip("\n") + f",9,{tail}\n"
+
+    trials = {
+        1: [
+            fr(4, "1,1,1,0,1,1"),  # found, and it checks
+            fr(5, "1,1,1,0,1,0"),  # found, the check failed
+            fr(6, "1,1,0,0,0,0"),  # missed
+            fr(7, "1,1,1,9,0,1"),  # misplaced
+            fr(8, "1,0,0,0,0,0"),  # its opening came before the lock
+        ],
+        2: [
+            fr(4, "2,1,1,0,1,1"),  # at its neighbors' lag, 0
+            fr(5, "2,1,1,3,0,0"),  # and not
+        ],
+    }
+    with tempfile.TemporaryDirectory() as d:
+        for seed, rows in trials.items():
+            head = meta(seed, 4, "0.5", 1).rstrip("\n")
+            with open(os.path.join(d, f"s{seed}_e4.csv"), "w") as f:
+                f.write(f"{head} find_false={seed}\n" + hdr + "".join(rows))
+        r = spb.summarize([d])[4]
+        out = os.path.join(d, "trials.csv")
+        spb.write_per_trial(out, [d])
+        with open(out) as f:
+            per = list(csv.DictReader(f))
+    spb.print_find_table({4: r})
+    assert "| 4 | 6 | 3 | 1 | 2 | 0 | 3 | 1 | 0.667 | 1 of 2 |" in (
+        capsys.readouterr().out
+    )
+    assert [p["find_misplaced"] for p in per] == ["1", "1"]
+
+
+def test_finder_table_without_the_columns(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A record set from before the finder prints "-", never a zero."""
+    with tempfile.TemporaryDirectory() as d:
+        write(d, TRIALS)
+        r = spb.summarize([d])[4]
+    spb.print_find_table({4: r})
+    assert (
+        "| 4 | - | - | - | - | - | - | - | - | - |" in capsys.readouterr().out
+    )
+
+
+@pytest.mark.parametrize(
+    ("p_miss", "missed", "status"),
+    [(2.2e-10, 0, 0), (2.2e-10, 1, 1), (0.1, 3, 0), (0.1, 9, 1)],
+)
+def test_verdict_judges_the_finders_misses(
+    p_miss: float,
+    missed: int,
+    status: int,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A frame the finder cannot place is lost, though its bits read clean,
+    and the verdict allows as many as the predicted rate gives. At 2.2e-10 a
+    frame one in 40 fails; at 0.1, three of 40 pass and nine fail. It is a
+    miss and never "lost after sync", and the per-trial file judges alike."""
+    hdr = HDR.rstrip("\n") + (
+        ",pre_decl,inverted,loss_bound,aligned,findable,found,found_lag,"
+        "found_right,fecf\n"
+    )
+    body = "".join(
+        row(
+            k,
+            "scored",
+            0,
+            725,
+            725,
+            deliv=(int(k >= missed), 0, 0),
+            t_start=3.0,
+        ).rstrip("\n")
+        + (",0,0,9,1,1,1,0,1,1\n" if k >= missed else ",0,0,9,1,1,0,0,0,0\n")
+        for k in range(40)
+    )
+    head = meta(1, 4, "0.5", 1).rstrip("\n")
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "s1_e4.csv"), "w") as f:
+            f.write(
+                f"{head} t_decl_s=0.6 find_false=0 find_p_miss={p_miss}\n"
+                + hdr
+                + body
+            )
+        per = os.path.join(d, "trials.csv")
+        assert spb.main(["--per-trial", per, d]) == status
+        out = capsys.readouterr().out
+        assert spb.main(["--judge", per]) == status
+        assert out.endswith(capsys.readouterr().out.split("\n\n", 1)[1])
+    assert f"| 4 | {missed} | 0 | 0 |" in out  # every miss is a lost frame
+    assert "lost after sync " not in out.split("verdict |")[-1]
+    assert ("finder misses" in out) == bool(status)
+
+
+def test_misses_allowed_is_the_poisson_limit() -> None:
+    """P(X >= k) is at least 5 % at the limit and under it one above."""
+    for lam in (1e-9, 0.04, 0.06, 1.0, 7.5):
+        k = spb.misses_allowed(lam)
+
+        def tail(n: int, lam: float = lam) -> float:
+            return 1 - sum(
+                math.exp(-lam) * lam**i / math.factorial(i) for i in range(n)
+            )
+
+        assert tail(k) >= 0.05 > tail(k + 1)

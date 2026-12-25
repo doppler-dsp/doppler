@@ -194,3 +194,101 @@ wrong sampling model.
 (0.158, True)
 
 ```
+
+## A framed signal, end to end
+
+A receiver on the air has no truth to line up with. It finds each frame from
+the bits it knows beforehand, reads the length, and checks the CRC. Measure it
+the same way and the frame error rate is the one a user gets.
+
+The example is a CCSDS 415.1-B-1 burst: an alternating run of 128 bits, a
+16-bit start word, then a transfer frame of any length with a 16-bit check.
+Such a frame can be shorter than 100 bits, so take care over three things:
+
+- **Search for every bit you know**: the run, the start word and the header up
+    to its virtual channel, 166 in all.
+- **Give the search a `span`** as long as the run, since a run looks like
+    itself two bits later ([why](detection.md#a-marker-that-repeats)).
+- **Never move the frame to make its check pass.** A frame whose check fails
+    is an error. Trying other places until one passes would hide it.
+
+```python
+import numpy as np
+
+from doppler.ber import FrameMeter
+from doppler.detection import SyncFinder
+from doppler.wfm import STAGE_CRC16, FrameDesc
+
+
+def bits(value, n):
+    return np.array([value >> i & 1 for i in reversed(range(n))], np.uint8)
+
+
+RUN = np.array([1, 0] * 64, np.uint8)
+START = bits(0xEB90, 16)
+HEADER = bits(0x080A81, 22)  # version to virtual channel
+KNOWN = np.concatenate([RUN, START, HEADER])
+
+
+def frame(octets, data=None):
+    """A frame of so many octets; without data, its layout alone."""
+    d = FrameDesc()
+    d.add_field("opening", np.concatenate([RUN, START]))
+    d.add_field("header", HEADER)
+    d.add_field("length", bits(octets - 1, 10))
+    d.add_field("sequence", bits(0, 8))
+    if data is None:
+        d.add_data("data", 8 * (octets - 7))
+    else:
+        d.add_field("data", data)
+    d.add_derived("check", 16)
+    d.add_stage_over(STAGE_CRC16, "header", "check")
+    d.build()
+    return d
+
+
+GAP, LONGEST, BIT_ERROR_RATE = 275, 100, 7.7e-4  # BPSK at 7 dB
+rng = np.random.default_rng(415)
+finder = SyncFinder(KNOWN)
+allowed = finder.max_errors_for(GAP + 144 + 8 * LONGEST, pfa=1e-6)
+meter = FrameMeter(target_errors=100)
+expected = []
+
+while not meter.enough:
+    # One burst through a channel that flips bits, and half the time all.
+    octets = int(rng.integers(8, LONGEST + 1))
+    data = rng.integers(0, 2, 8 * (octets - 7), dtype=np.uint8)
+    sent = np.concatenate([np.zeros(GAP, np.uint8), frame(octets, data).bits()])
+    flips = (rng.random(sent.size) < BIT_ERROR_RATE) ^ (rng.random() < 0.5)
+    received = sent ^ flips
+    expected.append(1 - (1 - BIT_ERROR_RATE) ** (8 * octets))
+
+    # The receiver's side: only what it knows.
+    hit = finder.find(received, allowed, span=RUN.size)
+    if not hit.found:
+        meter.add(sync_ok=0, crc=0)
+        continue
+    rx = received[hit.offset :] ^ hit.inverted
+    length = int(rx[KNOWN.size :][:10] @ (1 << np.arange(10)[::-1])) + 1
+    fits = 8 <= length and 144 + 8 * length <= rx.size
+    checks = fits and frame(length).crc_ok(rx[: 144 + 8 * length]) == 1
+
+    # The truth judges the place, and does nothing else.
+    meter.add(sync_ok=1, crc=int(checks and hit.offset == GAP))
+
+rate = meter.fer()
+assert meter.sync_detected == meter.frames  # none missed
+assert rate.lo < np.mean(expected) < rate.hi
+```
+
+The two ways to lose a frame stay apart: `meter.sync_miss()` is the frames
+never found, and `meter.fer()` is those and the ones that failed their check.
+
+**State the false-frame rate for the whole search.** `pfa=1e-6` covers every
+offset in both polarities, for random bits. The run's own repeats are a second
+rate, predicted at 2 in ten billion for these 166 bits at 4 dB. The check is
+a further 1 in 65,536 on top, but it is not a reason to loosen the search.
+
+On a real capture, drop the last comparison: everything else needs no truth.
+Contributors measuring a receiver inside doppler start from
+[Framed records](../dev/contributing/measuring-a-receiver.md#framed-records).

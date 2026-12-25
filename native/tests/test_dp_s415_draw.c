@@ -618,6 +618,62 @@ test_a_start_is_named_or_a_lag (void)
   return 0;
 }
 
+/* 14. A frame is found from its own bits: at its opening's first bit, in
+   either polarity, with the length it carries and its check. A failed check
+   leaves the place alone, a length no frame has and a stream that ends early
+   are said so, and nothing is found in a gap. Rejects: a search with no span,
+   which stops in the acquisition sequence; a place chosen by the check. */
+static int
+test_a_frame_is_found_from_its_own_bits (void)
+{
+  enum
+  {
+    OCTETS = 9
+  };
+  static uint8_t s[2048], t[2048];
+  uint8_t        data[8 * OCTETS];
+  uint32_t       rng = 3978u;
+  for (size_t i = 0; i < sizeof data; i++)
+    data[i] = dp_uni (&rng) < 0.5;
+  size_t       data_at = 0;
+  const size_t n
+      = dp_ccsds_415_period (NULL, data, OCTETS, s, sizeof s, &data_at, NULL);
+  DP_CHECK (n > 0);
+  const size_t         open    = DP_CCSDS_415_CODE_ONLY_SYM;
+  dp_syncword_state_t *opening = dp_s415_opening ();
+  DP_REQUIRE (opening != NULL);
+  const int tol = dp_syncword_max_errors_for (opening, sizeof s, 1e-6);
+  DP_REQUIRE (tol > 0);
+  dp_s415_frame_hit_t h;
+#define FIND(bits, len)                                                       \
+  dp_s415_find_frame (opening, bits, len, (uint32_t)tol, &h)
+  for (int inv = 0; inv < 2; inv++)
+    {
+      for (size_t i = 0; i < n; i++)
+        t[i] = (uint8_t)(s[i] ^ inv);
+      DP_CHECK (FIND (t, n) && h.at == open && h.inverted == inv);
+      DP_CHECK (h.octets == OCTETS + 7u && h.fecf == 1);
+      t[data_at + 3] ^= 1;
+      DP_CHECK (FIND (t, n) && h.at == open && h.fecf == 0);
+    }
+  /* a wrong first bit in the opening: the repeats two later fit it less */
+  memcpy (t, s, n);
+  t[open] ^= 1;
+  DP_CHECK (FIND (t, n) && h.at == open && h.fecf == 1);
+  /* the stream ends inside the frame, and inside its length field */
+  DP_CHECK (FIND (s, n - 1) && h.octets == OCTETS + 7u && h.fecf == -1);
+  DP_CHECK (FIND (s, open + DP_S415_KNOWN_BITS + 4) && h.octets == 0
+            && h.fecf == -1);
+  /* a length field of zeros is one octet: shorter than a header */
+  memcpy (t, s, n);
+  memset (t + open + DP_S415_KNOWN_BITS, 0, 10);
+  DP_CHECK (FIND (t, n) && h.at == open && h.octets == 0 && h.fecf == 0);
+  DP_CHECK (!FIND (s, open));
+#undef FIND
+  dp_syncword_destroy (opening);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -635,5 +691,6 @@ main (void)
   DP_CHECK (test_zero_bits_render_as_the_code_only_window () == 0);
   DP_CHECK (test_the_start_covers_a_symbol () == 0);
   DP_CHECK (test_a_start_is_named_or_a_lag () == 0);
+  DP_CHECK (test_a_frame_is_found_from_its_own_bits () == 0);
   DP_TEST_END ("test_dp_s415_draw");
 }

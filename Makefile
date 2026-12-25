@@ -6506,7 +6506,7 @@ design-pages-check: ## Fail when a design page narrates its own construction
 # evidence lives". The files that came before it are listed, and the list only
 # shrinks against this base.
 EVIDENCE_BASE ?= origin/main
-evidence-check: ## Fail when a run's saved output is added under docs/design/*-measurements/
+evidence-check: ## Fail when a run's saved output is added under docs/**/*-measurements/
 	@$(UV) run python scripts/check_evidence.py --base $(EVIDENCE_BASE)
 
 # The recorded specan demo frames used to be gated by `specan-check`, which

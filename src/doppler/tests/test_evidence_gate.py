@@ -1,9 +1,10 @@
 """The evidence gate, over throwaway repositories.
 
-`scripts/check_evidence.py` refuses a new file under
-`docs/design/*-measurements/` unless the Makefile both takes the data again
-and checks it (#4112). Each case builds a small repository with a main
-branch, so a run folder is really planted and really refused.
+`scripts/check_evidence.py` refuses a new file in a `*-measurements/` folder
+under `docs/` unless a script beside it names it, and the Makefile both takes
+the data again and checks it with that script (#4112). Each case builds
+a small repository with a main branch, so a run folder is really planted and
+really refused.
 """
 
 from __future__ import annotations
@@ -75,8 +76,15 @@ def test_the_files_from_before_the_rule_pass(repo: Path) -> None:
 
 
 @pytest.mark.parametrize("staged", [True, False])
-def test_a_run_folder_is_refused(repo: Path, staged: bool) -> None:
-    run = "docs/design/rx-measurements/run-0123abc/rows.csv"
+@pytest.mark.parametrize(
+    "run",
+    [
+        "docs/design/rx-measurements/run-0123abc/rows.csv",
+        "docs/guide/rx-measurements/rows.csv",
+        "docs/design/archive/rx-measurements/rows.csv",
+    ],
+)
+def test_a_run_folder_is_refused(repo: Path, run: str, staged: bool) -> None:
     _put(repo, run)
     if staged:
         _git(repo, "add", "-A")
@@ -88,14 +96,34 @@ def test_a_run_folder_is_refused(repo: Path, staged: bool) -> None:
 def test_a_run_folder_is_refused_beside_a_record_script(repo: Path) -> None:
     """A script above the folder does not vouch for what is below it."""
     _put(repo, "Makefile", CHECKED + MEASURED)
-    _put(repo, RECORD)
+    _put(repo, RECORD, 'DATA = HERE / "data.json"\nROWS = "rows.csv"\n')
     _put(repo, "docs/design/rx-measurements/data.json")
-    assert _gate(repo)[0] == 0
+    code, out = _gate(repo)
+    assert code == 0, out
     _put(repo, "docs/design/rx-measurements/run-0123abc/rows.csv")
     code, out = _gate(repo)
     assert code == 1, out
     assert "run-0123abc/rows.csv" in out
     assert "data.json" not in out
+
+
+@pytest.mark.parametrize(
+    "source",
+    ["", "# stray.csv\n", '"""Reads stray.csv."""\n', 'X = "my-stray.csv"\n'],
+    ids=["unnamed", "comment", "sentence", "another's name"],
+)
+def test_a_stray_file_beside_the_script_is_refused(
+    repo: Path, source: str
+) -> None:
+    """Standing next to a script that runs is not being written by it."""
+    stray = "docs/design/rx-measurements/stray.csv"
+    _put(repo, "Makefile", CHECKED + MEASURED)
+    _put(repo, RECORD, source)
+    _put(repo, stray)
+    code, out = _gate(repo)
+    assert code == 1, out
+    assert f"{stray}: saved output" in out
+    assert f"{RECORD}: saved output" not in out
 
 
 @pytest.mark.parametrize(
@@ -106,8 +134,26 @@ def test_a_run_folder_is_refused_beside_a_record_script(repo: Path) -> None:
         CHECKED + MEASURED.replace("measure\n", "--write\n"),
         CHECKED + MEASURED.replace("\tpython", "\t# python"),
         MEASURED + f"rx-check:\n\tpython {RECORD} --check\n",
+        CHECKED + MEASURED.replace("\tpython", "\t@echo run python"),
+        CHECKED + MEASURED.replace("\tpython", "\t@true # python"),
+        CHECKED.replace("python", "@echo run python") + MEASURED,
+        CHECKED.replace("python", "@true # python") + MEASURED,
+        CHECKED.replace("python", "-python") + MEASURED,
+        CHECKED.replace("--check", "--check || true") + MEASURED,
     ],
-    ids=["no measure", "no check", "only renders", "comment", "not in lint"],
+    ids=[
+        "no measure",
+        "no check",
+        "only renders",
+        "comment",
+        "not in lint",
+        "measure echoed",
+        "measure behind a #",
+        "check echoed",
+        "check behind a #",
+        "check may fail",
+        "check cannot fail",
+    ],
 )
 def test_one_half_is_not_enough(repo: Path, makefile: str) -> None:
     _put(repo, "Makefile", makefile)

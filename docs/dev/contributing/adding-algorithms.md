@@ -757,10 +757,10 @@ the number, the command and the commit. Raw rows, shards, captures and logs
 stay in `build/`: a folder named for a commit says what one build printed
 once, and nothing goes red when the library stops printing it.
 
-`make evidence-check` holds the folders beside the design pages to this. A
-new file under `docs/design/*-measurements/` is refused unless a script in
-its own folder is run by the Makefile both ways: `<script> measure`, which
-takes the data again, and `<script> --check` in `DOCS_CHECK_PRE_CMDS`, which
+`make evidence-check` holds every `*-measurements/` folder under `docs/` to
+this. A new file there is refused unless a script in its own folder names it,
+and the Makefile runs that script both ways: `<script> measure`, which takes
+the data again, and `<script> --check` in `DOCS_CHECK_PRE_CMDS`, which
 `make lint` runs. The files that were there before the rule are listed in
 `scripts/.measurement-files`, which only shrinks
 ([#4112](https://github.com/doppler-dsp/doppler/issues/4112)).

@@ -1,7 +1,7 @@
-# The files under docs/design/*-measurements/ from before the rule that
-# evidence is a command that runs (doppler#4112). scripts/check_evidence.py
-# refuses a new one, and this list only shrinks: when a file is deleted, its
-# line goes with it.
+# The files under docs/**/*-measurements/ from before the rule that evidence
+# is a command that runs (doppler#4112). scripts/check_evidence.py refuses a
+# new one, and this list only shrinks: when a file is deleted, its line goes
+# with it.
 docs/design/acq-surface-measurements/baseline-df7ce744c/baseline-acq.json
 docs/design/acq-surface-measurements/baseline-df7ce744c/baseline-async_dsss_pool.json
 docs/design/acq-surface-measurements/baseline-df7ce744c/baseline-corr2d-r2.json
@@ -227,3 +227,12 @@ docs/design/symsync-measurements/traces/symsync_rrc_10dB_bn0.00200_a0.5_eps0_off
 docs/design/symsync-measurements/traces/symsync_rrc_10dB_bn0.00200_a2.0_eps0_off0.000.csv
 docs/design/symsync-measurements/traces/symsync_rrc_none_bn0.00500_a1.0_epsm1e-03_off0.000.csv
 docs/design/symsync-measurements/traces/symsync_rrc_none_bn0.00500_a1.0_epsp1e-03_off0.000.csv
+docs/guide/threads-measurements/arm-board.json
+docs/guide/threads-measurements/native-x86.json
+docs/guide/threads-measurements/record.py
+docs/guide/threads-measurements/two-pass-a.json
+docs/guide/threads-measurements/two-pass-b.json
+docs/guide/threads-measurements/two-pass-c.json
+docs/guide/threads-measurements/two-pass-d.json
+docs/guide/threads-measurements/wsl2-arm.json
+docs/guide/threads-measurements/wsl2-x86.json

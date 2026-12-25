@@ -45,6 +45,7 @@ port. Run locally with ``pytest -m docs_snippets test_c_doc_snippets.py``
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -154,9 +155,22 @@ def _broker_reachable(host="127.0.0.1", port=4222):
         return False
 
 
+#: An example's include line for a header that is not installed. It tells the
+#: reader which files to copy.
+_COPY = re.compile(
+    r'^#include "(\w+\.h)" /\* from native/tests: copy it with (\w+\.h) \*/$',
+    re.M,
+)
+
+
 def _compile_and_run(blockid, code, tmp_path, run=True, extra_cflags=()):
     src = tmp_path / "snippet.c"
     src.write_text(code)
+    # Do what the snippet tells its reader, and no more: one that needs a
+    # test header without saying where it is from does not compile here.
+    for pair in _COPY.findall(code):
+        for name in pair:
+            shutil.copy(REPO / "native" / "tests" / name, tmp_path)
     exe = tmp_path / "snippet"
     lib = BUILD_DIR / "libdoppler.a"
     assert lib.exists(), (
@@ -343,3 +357,19 @@ def test_ignored_pages_have_no_inline_markers():
 
 if __name__ == "__main__":  # pragma: no cover
     sys.exit(pytest.main([__file__, "-v"]))
+
+
+@pytest.mark.docs_snippets
+def test_a_test_header_is_there_only_when_the_reader_is_told(tmp_path):
+    """The examples include dp_test.h, which no install has (#4136)."""
+    main = "int\nmain (void)\n{\n  DP_REQUIRE (1);\n  return 0;\n}\n"
+    told = " /* from native/tests: copy it with dp_tmpdir_test.h */"
+    for name, note in (("told", told), ("untold", "")):
+        here = tmp_path / name
+        here.mkdir()
+        code = f'#include "dp_test.h"{note}\n{main}'
+        if note:
+            _compile_and_run(name, code, here)
+        else:
+            with pytest.raises(AssertionError, match=r"dp_test\.h: No such"):
+                _compile_and_run(name, code, here)

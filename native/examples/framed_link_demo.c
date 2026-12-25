@@ -29,12 +29,7 @@
  *
  *     ./build/native/examples/framed_link_demo
  */
-#include "doppler/dp_complex.h"
-#include "doppler/dp_syncword.h"
-#include <doppler/mpsk/mpsk_core.h>
-#include <doppler/mpsk_receiver/mpsk_receiver_core.h>
-#include <doppler/wfm/wfm_compose.h>
-#include <doppler/wfm/wfm_frame.h>
+#include <doppler/doppler.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

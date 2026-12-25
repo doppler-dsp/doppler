@@ -203,6 +203,11 @@ each fence is a fully independent compile-and-run:
 | **no-run**  | `<!-- docs-snippet: no-run=REASON -->`             | compiles `-Werror` against the real headers + link line  | complete program whose run blocks on a peer     |
 | **skip**    | `<!-- docs-snippet: skip=REASON -->`               | nothing (documents *why*)                                | genuine fragments (no `main`, undeclared names) |
 
+An example that includes `dp_test.h`, which no install has, says so on the
+include line: `/* from native/tests: copy it with dp_tmpdir_test.h */`. The gate
+does what the line says and puts the two files beside the snippet. Without it
+the snippet does not compile.
+
 The same "runnable-first" bias applies: a fragment missing `main()` or an
 `#include` is usually one edit from genuinely compiling — prefer fixing it
 over skipping. A complete program that only can't *run* headless takes

@@ -22,10 +22,8 @@
  * See docs/design/io-termination.md for the wider contract.
  */
 
-#include "doppler/dp_interrupt.h"
-#include "doppler/dp_thread.h"
-#include "doppler/timing/timing_core.h"
 #include "doppler/wfm/wfmgen.h"
+#include <doppler/doppler.h>
 
 #include <stdio.h>
 #include <stdlib.h>

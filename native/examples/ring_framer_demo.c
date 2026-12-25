@@ -23,23 +23,13 @@
  *   ./build/native/examples/ring_framer_demo
  */
 #include "doppler/buffer/buffer.h"
+#include "dp_test.h" /* from native/tests: copy it with dp_tmpdir_test.h */
 #include <stdio.h>
 #include <stdlib.h>
 
 /* Stamped beside DP_DECLARE_BUFFER_VIEW in f32_buffer_core.h; this example
    builds from buffer.h alone, so it stamps the same face itself. */
 DP_DECLARE_BUFFER_FRAMES (f32, float, float _Complex)
-
-#define CHECK(cond)                                                           \
-  do                                                                          \
-    {                                                                         \
-      if (!(cond))                                                            \
-        {                                                                     \
-          fprintf (stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);    \
-          return 1;                                                           \
-        }                                                                     \
-    }                                                                         \
-  while (0)
 
 enum
 {
@@ -105,7 +95,7 @@ main (void)
 {
   const size_t    total = 3 * 1024 + 777; /* more than three rings */
   float _Complex *x     = (float _Complex *)malloc (total * sizeof *x);
-  CHECK (x != NULL);
+  DP_REQUIRE (x != NULL);
   for (size_t i = 0; i < total; i++)
     x[i] = (float)i - (float)i * I; /* I = position, Q = -position */
 
@@ -113,9 +103,9 @@ main (void)
   const long drip  = run (x, total, 7, 1000000);     /* 7 at a time      */
   const long tight = run (x, total, 513, 1);         /* room for ONE row */
 
-  CHECK (whole > 0);
-  CHECK (drip == whole);
-  CHECK (tight == whole);
+  DP_REQUIRE (whole > 0);
+  DP_REQUIRE (drip == whole);
+  DP_REQUIRE (tight == whole);
   printf ("framer: %zu samples -> %ld rows of %d (hop %d), the same three "
           "ways: one chunk, 7 at a time, room for one row per call\n",
           total, whole, NFFT, HOP);

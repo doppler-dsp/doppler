@@ -19,19 +19,9 @@
  *   ./build/native/examples/ring_chunking_demo
  */
 #include "doppler/buffer/buffer.h"
+#include "dp_test.h" /* from native/tests: copy it with dp_tmpdir_test.h */
 #include <stdio.h>
 #include <stdlib.h>
-
-#define CHECK(cond)                                                           \
-  do                                                                          \
-    {                                                                         \
-      if (!(cond))                                                            \
-        {                                                                     \
-          fprintf (stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);    \
-          return 1;                                                           \
-        }                                                                     \
-    }                                                                         \
-  while (0)
 
 enum
 {
@@ -43,12 +33,12 @@ int
 main (void)
 {
   dp_f32_t *ring = dp_f32_create (1024);
-  CHECK (ring != NULL);
+  DP_REQUIRE (ring != NULL);
 
   /* One input chunk, more than three times what the ring can hold. */
   const size_t total = 3 * ring->capacity + 777;
   float       *in    = (float *)malloc (2 * total * sizeof *in);
-  CHECK (in != NULL);
+  DP_REQUIRE (in != NULL);
   for (size_t i = 0; i < total; i++)
     {
       in[2 * i]     = (float)i; /* I = stream position */
@@ -76,9 +66,9 @@ main (void)
         }
     }
 
-  CHECK (torn == 0);
-  CHECK (frames == (total - NFFT) / HOP + 1);
-  CHECK (across_the_end > 0); /* the wrap really was exercised */
+  DP_REQUIRE (torn == 0);
+  DP_REQUIRE (frames == (total - NFFT) / HOP + 1);
+  DP_REQUIRE (across_the_end > 0); /* the wrap really was exercised */
   printf ("chunking: one %zu-sample chunk through a %zu-sample ring -> %zu "
           "frames of %d (hop %d), %zu read across the end of the ring\n",
           total, ring->capacity, frames, NFFT, HOP, across_the_end);

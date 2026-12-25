@@ -36,21 +36,11 @@
 #include "doppler/lo/lo_core.h"
 #include "doppler/spectral/spectral_core.h"
 #include "doppler/spectrogram/spectrogram_core.h"
+#include "dp_test.h" /* from native/tests: copy it with dp_tmpdir_test.h */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#define CHECK(cond)                                                           \
-  do                                                                          \
-    {                                                                         \
-      if (!(cond))                                                            \
-        {                                                                     \
-          fprintf (stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);    \
-          return 1;                                                           \
-        }                                                                     \
-    }                                                                         \
-  while (0)
 
 enum
 {
@@ -87,7 +77,7 @@ main (void)
   /* The stream: the LO at each segment's frequency in turn. */
   float _Complex *x  = (float _Complex *)malloc (TOTAL * sizeof *x);
   dp_lo_state_t  *lo = dp_lo_create (0.0);
-  CHECK (x != NULL && lo != NULL);
+  DP_REQUIRE (x != NULL && lo != NULL);
   for (int s = 0; s < NSEG; s++)
     {
       dp_lo_set_norm_freq (lo, (double)BIN[s] / NFFT);
@@ -102,15 +92,15 @@ main (void)
       NFFT, HOP, DP_PSD_WINDOW_HANN, 0.0f, DP_SPECTROGRAM_POWER);
   dp_spectrogram_state_t *b = dp_spectrogram_create (
       NFFT, HOP, DP_PSD_WINDOW_HANN, 0.0f, DP_SPECTROGRAM_POWER);
-  CHECK (a != NULL && b != NULL);
+  DP_REQUIRE (a != NULL && b != NULL);
 
   /* rows_for is exact: how many rows the whole stream makes, before a
      sample of it has been pushed. */
   const size_t rows = dp_spectrogram_rows_for (a, TOTAL);
-  CHECK (rows == (TOTAL - NFFT) / HOP + 1);
+  DP_REQUIRE (rows == (TOTAL - NFFT) / HOP + 1);
   float *fall_a = (float *)malloc (rows * NFFT * sizeof *fall_a);
   float *fall_b = (float *)malloc (rows * NFFT * sizeof *fall_b);
-  CHECK (fall_a != NULL && fall_b != NULL);
+  DP_REQUIRE (fall_a != NULL && fall_b != NULL);
 
   /* Way 1: room for exactly what this chunk completes. Often that is no
      room at all -- a 1-sample chunk rarely completes a row -- and the push
@@ -123,7 +113,7 @@ main (void)
         n = TOTAL - off;
       size_t room = dp_spectrogram_push_max_out (a, n);
       made_a += dp_spectrogram_push (a, x + off, n, fall_a + made_a, room);
-      CHECK (dp_spectrogram_consumed (a) == n);
+      DP_REQUIRE (dp_spectrogram_consumed (a) == n);
       off += n;
     }
 
@@ -152,9 +142,9 @@ main (void)
     }
 
   /* The same rows either way, and every one of them. */
-  CHECK (made_a == rows * NFFT && made_b == rows * NFFT);
-  CHECK (memcmp (fall_a, fall_b, rows * NFFT * sizeof *fall_a) == 0);
-  CHECK (short_pushes > 0); /* way 2 really did run out of room */
+  DP_REQUIRE (made_a == rows * NFFT && made_b == rows * NFFT);
+  DP_REQUIRE (memcmp (fall_a, fall_b, rows * NFFT * sizeof *fall_a) == 0);
+  DP_REQUIRE (short_pushes > 0); /* way 2 really did run out of room */
 
   /* Physics: a row inside one segment peaks on that segment's tone, at the
      tone's true level: 1.0 in power, 0 dBFS once that one bin is converted.
@@ -167,35 +157,36 @@ main (void)
         continue;
       const float *row = fall_a + r * NFFT;
       size_t       p   = peak (row);
-      CHECK (p == (size_t)(NFFT / 2 + BIN[first / SEG]));
+      DP_REQUIRE (p == (size_t)(NFFT / 2 + BIN[first / SEG]));
       /* the one bin this check reads, converted as a display would: the
          library's dB conversion, which a dB row is made with too */
       float peak_db;
       dp_power_to_db_f32 (&row[p], 1, &peak_db);
-      CHECK (fabsf (peak_db) < 0.01f); /* 0 dBFS */
+      DP_REQUIRE (fabsf (peak_db) < 0.01f); /* 0 dBFS */
       checked++;
     }
-  CHECK (checked > rows / 2);
+  DP_REQUIRE (checked > rows / 2);
 
   /* End of stream: the samples after the last full row are still owed a
      row, on the hop grid (it starts at rows * HOP, zero-padded past the
      end). Both ways owe the same one. */
   float last_a[NFFT], last_b[NFFT];
-  CHECK (dp_spectrogram_pending (a) > 0);
-  CHECK (dp_spectrogram_flush (a, last_a, NFFT) == (int64_t)NFFT);
-  CHECK (dp_spectrogram_flush (b, last_b, NFFT) == (int64_t)NFFT);
-  CHECK (memcmp (last_a, last_b, sizeof last_a) == 0);
+  DP_REQUIRE (dp_spectrogram_pending (a) > 0);
+  DP_REQUIRE (dp_spectrogram_flush (a, last_a, NFFT) == (int64_t)NFFT);
+  DP_REQUIRE (dp_spectrogram_flush (b, last_b, NFFT) == (int64_t)NFFT);
+  DP_REQUIRE (memcmp (last_a, last_b, sizeof last_a) == 0);
   /* Physics for the flushed row too: it starts at rows * HOP, inside the
      last segment, whose tone runs on to the end of the stream; the zeros
      past the end fall under the window's last NFFT - (TOTAL - rows * HOP)
      taps, Hann's smallest. So it peaks on that tone, just under 0 dBFS. */
-  CHECK (rows * HOP >= (NSEG - 1) * SEG);
+  DP_REQUIRE (rows * HOP >= (NSEG - 1) * SEG);
   size_t lp = peak (last_a);
-  CHECK (lp == (size_t)(NFFT / 2 + BIN[NSEG - 1]));
+  DP_REQUIRE (lp == (size_t)(NFFT / 2 + BIN[NSEG - 1]));
   float last_db;
   dp_power_to_db_f32 (&last_a[lp], 1, &last_db);
-  CHECK (last_db <= 0.0f && last_db > -0.5f);
-  CHECK (dp_spectrogram_flush (a, last_a, NFFT) == 0); /* the stream is over */
+  DP_REQUIRE (last_db <= 0.0f && last_db > -0.5f);
+  DP_REQUIRE (dp_spectrogram_flush (a, last_a, NFFT)
+              == 0); /* the stream is over */
 
   printf ("spectrogram: %d samples in chunks of 1/37/700/5 -> %zu rows of "
           "%d bins (hop %d) + 1 flushed\n",

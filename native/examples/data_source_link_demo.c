@@ -27,12 +27,8 @@
  *
  *     ./build/native/examples/data_source_link_demo
  */
-#include <doppler/cvt/cvt_core.h>
-#include <doppler/dsss_burst_receiver/dsss_burst_receiver_core.h>
-#include <doppler/frame/frame_core.h>
-#include <doppler/wfm/wfm_compose.h>
+#include <doppler/doppler.h>
 
-#include "doppler/dp_complex.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

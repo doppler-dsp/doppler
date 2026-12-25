@@ -26,19 +26,9 @@
  *   ./build/native/examples/ring_backed_demo
  */
 #include "doppler/buffer/buffer.h"
+#include "dp_test.h" /* from native/tests: copy it with dp_tmpdir_test.h */
 #include <stdio.h>
 #include <stdlib.h>
-
-#define CHECK(cond)                                                           \
-  do                                                                          \
-    {                                                                         \
-      if (!(cond))                                                            \
-        {                                                                     \
-          fprintf (stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);    \
-          return 1;                                                           \
-        }                                                                     \
-    }                                                                         \
-  while (0)
 
 enum
 {
@@ -66,8 +56,8 @@ main (void)
   /* ── first process: record, checkpoint, go away ───────────────────── */
   int       existed = -1;
   dp_f32_t *ring    = dp_f32_create_backed (N, path, &existed);
-  CHECK (ring != NULL);
-  CHECK (existed == 0); /* created, and zeroed */
+  DP_REQUIRE (ring != NULL);
+  DP_REQUIRE (existed == 0); /* created, and zeroed */
   size_t cap = ring->capacity;
 
   static float block[2 * N];
@@ -76,21 +66,22 @@ main (void)
       block[2 * k]     = (float)k;
       block[2 * k + 1] = -(float)k;
     }
-  CHECK (dp_f32_write (ring, block, N));
+  DP_REQUIRE (dp_f32_write (ring, block, N));
   dp_f32_sync (ring);    /* the checkpoint: now it is on disk */
   dp_f32_destroy (ring); /* unmaps; the FILE stays             */
 
   /* ── second process: the history is simply there ──────────────────── */
   ring = dp_f32_create_backed (N, path, &existed);
-  CHECK (ring != NULL);
-  CHECK (existed == 1); /* same size: mapped as it stands */
-  CHECK (ring->capacity == cap);
-  CHECK (dp_f32_available (ring) == 0); /* positions are NOT in the file */
+  DP_REQUIRE (ring != NULL);
+  DP_REQUIRE (existed == 1); /* same size: mapped as it stands */
+  DP_REQUIRE (ring->capacity == cap);
+  DP_REQUIRE (dp_f32_available (ring)
+              == 0); /* positions are NOT in the file */
 
   for (size_t k = 0; k < N; k++)
     {
-      CHECK (ring->data[2 * k] == (float)k);
-      CHECK (ring->data[2 * k + 1] == -(float)k);
+      DP_REQUIRE (ring->data[2 * k] == (float)k);
+      DP_REQUIRE (ring->data[2 * k + 1] == -(float)k);
     }
 
   printf ("backed: %d samples written, synced, unmapped -- and read back "

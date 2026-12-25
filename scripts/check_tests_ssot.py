@@ -18,7 +18,10 @@ What it forbids
 2. Defining an assertion macro of your own -- anything named `CHECK`,
    `REQUIRE`, `EXPECT` or `ASSERT`, with or without a suffix. That is the
    original sin, and it is what a new file scaffolded from an old template
-   will do.
+   will do. **This rule covers all of `native/`**: twelve examples each
+   carried a `CHECK(` copied from the last one (#4136). Outside
+   `native/tests/` only a macro that takes arguments counts, because a
+   validator's `CHECK_N` is a size.
 3. Re-implementing a helper the family exports (`dp_nearf`, `dp_cgauss`,
    `dp_dsss_capture`, ...), including under the historical names the
    consolidation retired.
@@ -207,6 +210,25 @@ RETIRED = [
 ]
 
 ASSERTION_LIKE = re.compile(r"^(CHECK|REQUIRE|EXPECT|ASSERT)\w*$")
+
+#: The same, as a macro that takes arguments: what the rest of `native/` may
+#: not define (rule 2).
+NATIVE = ROOT / "native"
+ASSERTION_MACRO = re.compile(
+    r"\s*#\s*define\s+((?:CHECK|REQUIRE|EXPECT|ASSERT)\w*)\("
+)
+
+
+def private_assertions() -> list[str]:
+    """Every assertion macro defined in `native/` outside `native/tests/`."""
+    return [
+        f"{_rel(path)}:{n}: defines its own assertion {m.group(1)} — "
+        "include dp_test.h and use DP_REQUIRE / DP_REQUIRE_FMT"
+        for path in sources(NATIVE)
+        if TESTS not in path.parents
+        for n, line in enumerate(_text(path).splitlines(), 1)
+        if (m := ASSERTION_MACRO.match(line))
+    ]
 
 
 def _tracked(*dirs: pathlib.Path) -> set[pathlib.Path]:
@@ -1494,6 +1516,7 @@ def main() -> int:
                         f"{cand} — {funcs[cand]} exports it"
                     )
 
+    bad += private_assertions()
     bad += generators()
     bad += double_draws()
     bad += unreported_checks()

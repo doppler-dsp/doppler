@@ -54,16 +54,8 @@
  *   cmake --build build
  *   ./build/native/examples/async_despread_demo
  */
-#include "doppler/dp_complex.h"
-#include <doppler/RateConverter/RateConverter_core.h>
-#include <doppler/awgn/awgn_core.h>
-#include <doppler/ccsds/ccsds_415.h>
-#include <doppler/detection/detection_core.h>
-#include <doppler/dll/dll_core.h>
-#include <doppler/doppler_channel/doppler_channel_core.h>
-#include <doppler/gold/gold_core.h>
-#include <doppler/lo/lo_core.h>
-#include <doppler/wfm_synth/wfm_synth_core.h>
+#include "dp_test.h" /* from native/tests: copy it with dp_tmpdir_test.h */
+#include <doppler/doppler.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -108,18 +100,6 @@ struct row
   double filter_out; /* code_rate - 1: the loop filter output */
   size_t samples;    /* despread samples the push emitted */
 };
-
-#define CHECK(cond, ...)                                                      \
-  do                                                                          \
-    {                                                                         \
-      if (!(cond))                                                            \
-        {                                                                     \
-          fprintf (stderr, "FAIL: " __VA_ARGS__);                             \
-          fputc ('\n', stderr);                                               \
-          return 1;                                                           \
-        }                                                                     \
-    }                                                                         \
-  while (0)
 
 /** @brief Passes of CHUNK emitter samples that make DURATION_S of signal. */
 static size_t
@@ -235,24 +215,26 @@ track (const uint8_t *code, const dp_ccsds_415_point_t *p,
   float complex  *wiped    = malloc (PUSH * sizeof *wiped);
   const size_t    cap      = dll ? dp_dll_steps_max_out (dll, PUSH) : 0;
   float complex  *despread = malloc (cap * sizeof *despread);
-  CHECK (dll && lo && wiped && despread, "the loop and its buffers open");
+  DP_REQUIRE_FMT (dll && lo && wiped && despread,
+                  "the loop and its buffers open");
 
-  CHECK (dp_dll_set_symbol_period (dll, SEGMENTS * p->chip_rate
-                                            / ((double)SF * SYM_RATE))
-             == DP_OK,
-         "the symbol period is taken");
+  DP_REQUIRE_FMT (dp_dll_set_symbol_period (dll, SEGMENTS * p->chip_rate
+                                                     / ((double)SF * SYM_RATE))
+                      == DP_OK,
+                  "the symbol period is taken");
   const int look    = (int)lround ((double)dp_dll_get_symbol_window (dll)
                                    * ((double)SF * spc) / SEGMENTS);
   const int n_looks = dp_det_n_noncoh (
       dp_det_cn0_to_snr (dp_ccsds_415_cn0 (ESN0_DB), FS), look, PD, PFA, 4000);
-  CHECK (n_looks >= 1, "the C/N0 supports a lock decision");
-  CHECK (dp_dll_configure_lock (dll, PFA, (size_t)n_looks, 0.0) == DP_OK,
-         "the lock detector configures");
-  CHECK (dp_dll_set_lock_verify (
-             dll, (uint32_t)dp_det_verify_count (PFA, PFA * 1e-3),
-             (uint32_t)dp_det_verify_count (1.0 - PD, 1e-6))
-             == DP_OK,
-         "the verify counts are taken");
+  DP_REQUIRE_FMT (n_looks >= 1, "the C/N0 supports a lock decision");
+  DP_REQUIRE_FMT (dp_dll_configure_lock (dll, PFA, (size_t)n_looks, 0.0)
+                      == DP_OK,
+                  "the lock detector configures");
+  DP_REQUIRE_FMT (dp_dll_set_lock_verify (
+                      dll, (uint32_t)dp_det_verify_count (PFA, PFA * 1e-3),
+                      (uint32_t)dp_det_verify_count (1.0 - PD, 1e-6))
+                      == DP_OK,
+                  "the verify counts are taken");
   if (aided)
     dp_dll_set_rate_aid (dll, carrier_estimate_hz / CARRIER_HZ);
   *eta = dp_det_threshold_noncoherent (PFA, n_looks);
@@ -316,7 +298,7 @@ main (void)
 {
   uint8_t          code[SF];
   dp_gold_state_t *gd = dp_gold_create (934, 350, 567, 73, 10);
-  CHECK (gd != NULL, "the Gold generator opens");
+  DP_REQUIRE_FMT (gd != NULL, "the Gold generator opens");
   dp_gold_generate (gd, SF, code, SF);
   dp_gold_destroy (gd);
 
@@ -340,13 +322,13 @@ main (void)
   size_t         n_push[2];
   const double   ppm[2] = { LINK_PPM, INFLATED_PPM };
   double         eta    = 0.0;
-  CHECK (x != NULL, "the capture allocates");
+  DP_REQUIRE_FMT (x != NULL, "the capture allocates");
 
   for (int d = 0; d < 2; d++)
     {
       double offset_hz = 0.0, late = 0.0;
       size_t len = receive (code, &point, ppm[d], x, cap, &offset_hz, &late);
-      CHECK (len > 0, "the %.1f ppm link opens", ppm[d]);
+      DP_REQUIRE_FMT (len > 0, "the %.1f ppm link opens", ppm[d]);
       n_push[d] = len / PUSH;
       for (int aided = 0; aided < 2; aided++)
         {
@@ -355,12 +337,13 @@ main (void)
               = ((size_t)((double)(n_push[d] * PUSH) / period) + 2) * SEGMENTS;
           rows[d][aided]   = malloc (n_push[d] * sizeof (struct row));
           stream[d][aided] = malloc (stream_cap * sizeof (float complex));
-          CHECK (rows[d][aided] && stream[d][aided], "the rows allocate");
-          CHECK (track (code, &point, x, n_push[d], offset_hz, late, aided,
-                        rows[d][aided], &eta, stream[d][aided], stream_cap,
-                        &stream_len[d][aided])
-                     == 0,
-                 "the %.1f ppm run completes", ppm[d]);
+          DP_REQUIRE_FMT (rows[d][aided] && stream[d][aided],
+                          "the rows allocate");
+          DP_REQUIRE_FMT (track (code, &point, x, n_push[d], offset_hz, late,
+                                 aided, rows[d][aided], &eta, stream[d][aided],
+                                 stream_cap, &stream_len[d][aided])
+                              == 0,
+                          "the %.1f ppm run completes", ppm[d]);
         }
     }
 
@@ -377,12 +360,13 @@ main (void)
         size_t            total   = 0;
         for (size_t k = 0; k < n_push[d]; k++)
           total += r[k].samples;
-        CHECK (fabs ((double)total - SEGMENTS * periods) <= SEGMENTS,
-               "%zu despread samples over %.1f code periods", total, periods);
+        DP_REQUIRE_FMT (fabs ((double)total - SEGMENTS * periods) <= SEGMENTS,
+                        "%zu despread samples over %.1f code periods", total,
+                        periods);
         first[d][aided] = first_lock (r, n_push[d]);
-        CHECK ((double)first[d][aided] * ms < 50.0,
-               "%.1f ppm aided=%d: first lock at %.0f ms", ppm[d], aided,
-               (double)first[d][aided] * ms);
+        DP_REQUIRE_FMT ((double)first[d][aided] * ms < 50.0,
+                        "%.1f ppm aided=%d: first lock at %.0f ms", ppm[d],
+                        aided, (double)first[d][aided] * ms);
         if (first[d][aided] > latest)
           latest = first[d][aided];
       }
@@ -392,18 +376,20 @@ main (void)
 
   /* §2, this run: aided, the loop holds both Dopplers; unaided, it holds
      this link's and loses the inflated one. */
-  CHECK (locked_from (rows[0][1], first[0][1], n_push[0]),
-         "this run: the aided loop lost lock at %.1f ppm", LINK_PPM);
-  CHECK (locked_from (rows[1][1], first[1][1], n_push[1]),
-         "this run: the aided loop lost lock at %.0f ppm", INFLATED_PPM);
-  CHECK (locked_from (rows[0][0], first[0][0], n_push[0]),
-         "this run: the unaided loop lost lock at %.1f ppm", LINK_PPM);
+  DP_REQUIRE_FMT (locked_from (rows[0][1], first[0][1], n_push[0]),
+                  "this run: the aided loop lost lock at %.1f ppm", LINK_PPM);
+  DP_REQUIRE_FMT (locked_from (rows[1][1], first[1][1], n_push[1]),
+                  "this run: the aided loop lost lock at %.0f ppm",
+                  INFLATED_PPM);
+  DP_REQUIRE_FMT (locked_from (rows[0][0], first[0][0], n_push[0]),
+                  "this run: the unaided loop lost lock at %.1f ppm",
+                  LINK_PPM);
   size_t last = 0;
   for (size_t k = 0; k < n_push[1]; k++)
     if (rows[1][0][k].locked)
       last = k + 1;
-  CHECK (last <= n_push[1] / 2,
-         "this run: the unaided loop held the inflated Doppler");
+  DP_REQUIRE_FMT (last <= n_push[1] / 2,
+                  "this run: the unaided loop held the inflated Doppler");
   printf ("§2  this run: both loops held %.1f ppm; at the inflated %.0f ppm "
           "the unaided loop lost lock %.0f ms in, the aided one held\n",
           LINK_PPM, INFLATED_PPM, (double)last * ms);
@@ -424,10 +410,11 @@ main (void)
       double mean    = settled_filter (rows[d][aided], n_push[d]);
       double steps   = (mean - carried) / nco_step;
       means[i]       = mean;
-      CHECK (steps >= -0.25 && steps <= 1.25,
-             "%.1f ppm aided=%d: filter output %+.2f ppm is %+.2f NCO steps "
-             "from the %.2f ppm the loop carries",
-             ppm[d], aided, 1e6 * mean, steps, 1e6 * carried);
+      DP_REQUIRE_FMT (
+          steps >= -0.25 && steps <= 1.25,
+          "%.1f ppm aided=%d: filter output %+.2f ppm is %+.2f NCO steps "
+          "from the %.2f ppm the loop carries",
+          ppm[d], aided, 1e6 * mean, steps, 1e6 * carried);
       printf ("§3  %.1f ppm %s: settled filter output %+.2f ppm, %.2f NCO "
               "steps above the %.2f ppm the loop carries\n",
               ppm[d], aided ? "aided  " : "unaided", 1e6 * mean, steps,
@@ -437,8 +424,9 @@ main (void)
      filter output has over the aided one's. The range above cannot show it,
      since one step is more than the whole dilation. */
   const double taken = means[0] - means[1];
-  CHECK (fabs (taken - ppm[0] * 1e-6) <= 0.25 * nco_step,
-         "%.1f ppm: the aid took %+.2f ppm off the loop", ppm[0], 1e6 * taken);
+  DP_REQUIRE_FMT (fabs (taken - ppm[0] * 1e-6) <= 0.25 * nco_step,
+                  "%.1f ppm: the aid took %+.2f ppm off the loop", ppm[0],
+                  1e6 * taken);
 
   /* §4: the output is the data along one axis while the loop holds the
      code, noise once it has lost it. The two eigenvalues of the output's
@@ -467,10 +455,11 @@ main (void)
         const double spread = sqrt (0.25 * (ii - qq) * (ii - qq) + iq * iq);
         const double ratio  = (mean + spread) / (mean - spread);
         const int    holds  = !(d == 1 && aided == 0);
-        CHECK ((ratio > budget / 2.0) == holds,
-               "%.1f ppm aided=%d: output power along its axis against across "
-               "it %.2f, against the budget's %.2f",
-               ppm[d], aided, ratio, budget);
+        DP_REQUIRE_FMT (
+            (ratio > budget / 2.0) == holds,
+            "%.1f ppm aided=%d: output power along its axis against across "
+            "it %.2f, against the budget's %.2f",
+            ppm[d], aided, ratio, budget);
         printf ("§4  %.1f ppm %s: output power along its axis against across "
                 "it %.1f (budget %.1f)\n",
                 ppm[d], aided ? "aided  " : "unaided", ratio, budget);

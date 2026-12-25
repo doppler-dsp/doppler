@@ -41,12 +41,8 @@
  *   ./build/native/examples/dsss_burst_receiver_demo
  */
 
-#include <doppler/dsss_burst_receiver/dsss_burst_receiver_core.h>
-#include <doppler/frame/frame_core.h>
-#include <doppler/pn/pn_core.h>
-#include <doppler/wfm/wfm_compose.h>
+#include <doppler/doppler.h>
 
-#include "doppler/dp_complex.h"
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>

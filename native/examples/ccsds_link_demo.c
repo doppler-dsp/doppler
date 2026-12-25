@@ -48,14 +48,10 @@
  *   ./build/native/examples/ccsds_link_demo
  */
 
-#include "doppler/viterbi/viterbi_core.h"
-#include <doppler/awgn/awgn_core.h>
 #include <doppler/ccsds_tm/ccsds_tm.h>
 #include <doppler/ccsds_tm/ccsds_tm_frame.h>
-#include <doppler/conv/conv_core.h>
-#include <doppler/mpsk/mpsk_core.h>
+#include <doppler/doppler.h>
 
-#include "doppler/dp_complex.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>

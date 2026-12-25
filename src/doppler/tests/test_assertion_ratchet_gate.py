@@ -169,3 +169,28 @@ def test_a_move_destination_that_moved_directory_is_found(
     )
     bad: list[str] = mod.ratchet("HEAD")
     assert bool(bad) is red, bad
+
+
+@pytest.mark.parametrize("where", ["examples", "validation", "src/widget"])
+def test_an_assertion_macro_outside_the_tests_is_refused(
+    gate: tuple[Path, ModuleType],
+    monkeypatch: pytest.MonkeyPatch,
+    where: str,
+) -> None:
+    """Twelve examples each carried a copy of CHECK (#4136)."""
+    tests, mod = gate
+    monkeypatch.setattr(mod, "NATIVE", tests.parent)
+    path = tests.parent / where / "x.c"
+    path.parent.mkdir(parents=True)
+    # A size that starts with the same word is no assertion.
+    path.write_text("#define CHECK_N 2000\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(tests), "add", "-A"], check=True)
+    assert mod.private_assertions() == []
+    path.write_text(
+        "#define CHECK_N 2000\n"
+        "#define CHECK(cond, ...) \\\n"
+        "  do {} while (0)\n",
+        encoding="utf-8",
+    )
+    (said,) = mod.private_assertions()
+    assert said.startswith(f"native/{where}/x.c:2: defines its own")

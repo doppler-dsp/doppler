@@ -661,6 +661,7 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                test-registration \
                complex-include \
                why-param header-file-blocks doc-claims public-symbols \
+               namespace-list \
                curl-fail apt-stall \
                warnings-exempt stock-images uv-pin uv-lock tlm-name-join \
                ring-internals size-mul named-args acq-pfa-split \
@@ -1087,6 +1088,11 @@ LINT_header-file-blocks = $(PY3) scripts/check_header_file_blocks.py \
 # without Python; this holds it to the headers. `make public-symbols`
 # rewrites it. PY3: stdlib only.
 LINT_public-symbols = $(PY3) scripts/gen_public_symbols.py --check
+
+# The list of public C names without the dp_ prefix only shrinks (#4099).
+# This half asks git and needs no compiler; `namespace-check` reads the
+# headers with clang and runs in the C job.
+LINT_namespace-list = $(PY3) scripts/check_namespace.py --list-only
 
 public-symbols: ## Rewrite cmake/public-symbols.txt from native/inc (the export list's source)
 	@$(PY3) scripts/gen_public_symbols.py
@@ -1553,7 +1559,7 @@ GATES_DEPS    = lint lint-dft-isolation changelog-check release-notes-size-check
                 test-all test-sweep test-stubs test-snippets \
                 test-rust bench-run-check bench-labels-pr-check \
                 abi-check link-check installed-headers-check \
-                cxx-headers-check \
+                cxx-headers-check namespace-check \
                 exported-link-check symbol-prefix-check export-check \
                 vendored-collision-check \
                 test-asan test-ubsan test-tsan warnings-check \
@@ -2635,6 +2641,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 doc-sections-check doc-symbols-check retired-words-check \
                 state-versions-check \
                 installed-headers-check cxx-headers-check \
+                namespace-check namespace-shrink \
                 exported-link-check symbol-prefix-check \
                 export-check public-symbols \
                 vendored-collision-check \
@@ -3011,6 +3018,17 @@ cxx-headers-check: build ## Verify installed headers parse as C++, and a C++ con
 	 [ $$rc -ne 0 ] || echo "cxx-headers-check: OK -- the C++ consumer" \
 	     "matches its C twin under $(CXX_HEADER_COMPILERS)."; \
 	 rm -rf "$$t"; exit $$rc
+
+# symbol-prefix-check's other half (#4099): what the headers DECLARE. Every
+# macro, type, tag, enum value and function an installed header gives a C
+# program starts with dp_ / DP_; the names that do not yet are listed in
+# scripts/.unprefixed-names, which only shrinks. clang reads the headers, so
+# nothing has to be built.
+namespace-check: ## Verify every name the installed headers declare carries dp_ / DP_
+	@$(PY3) scripts/check_namespace.py
+
+namespace-shrink: ## Take renamed names off scripts/.unprefixed-names (adds none)
+	@$(PY3) scripts/check_namespace.py --write
 
 # The TEXT of the exported doppler-targets.cmake, because nothing that builds
 # a consumer on the build machine can see the defect: an absolute library path

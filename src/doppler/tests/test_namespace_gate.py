@@ -1,0 +1,190 @@
+"""The namespace gate, over seeded header trees.
+
+`make namespace-check` reads every installed header with clang and refuses a
+name a C program would see without the `dp_` / `DP_` prefix (doppler#4099).
+Each kind of name gets a header that has only that fault, so a kind the
+reader stopped seeing turns one case red.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from typing import TYPE_CHECKING
+
+import pytest
+
+from doppler.tests._repo import repo_root
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+SCRIPTS = repo_root(__file__) / "scripts"
+
+needs_clang = pytest.mark.skipif(
+    shutil.which("clang") is None,
+    reason="the gate reads headers with clang; CI's C job has it",
+)
+
+_GOOD = "#define DP_A 1\ntypedef struct dp_s { int field; } dp_t;\n"
+
+
+def _tree(tmp_path: Path, headers: dict[str, str], listed: str = "") -> Path:
+    """A repository with the gate, ``headers`` under native/inc, the list.
+
+    Its own copy of the scripts, so KEPT can be emptied: the entries name
+    what the real tree's headers define, which a seeded tree does not.
+    """
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    for name in ("_gitbase", "_c_source", "check_installed_headers"):
+        shutil.copy(SCRIPTS / f"{name}.py", scripts)
+    text = (SCRIPTS / "check_namespace.py").read_text(encoding="utf-8")
+    call = "    args = ap.parse_args(argv)\n"
+    assert text.count(call) == 1
+    (scripts / "check_namespace.py").write_text(
+        text.replace(call, call + "    KEPT.clear()\n"), encoding="utf-8"
+    )
+    (scripts / ".unprefixed-names").write_text(listed, encoding="utf-8")
+    for name, body in headers.items():
+        path = tmp_path / "native" / "inc" / "doppler" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(body, encoding="utf-8")
+    return tmp_path
+
+
+def _run(root: Path, *extra: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(root / "scripts" / "check_namespace.py"), *extra],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@needs_clang
+def test_passes_a_prefixed_tree(tmp_path: Path) -> None:
+    """Fields, parameters, locals and comments are nobody's name space."""
+    body = (
+        _GOOD + "/* #define OLD 1 */\n"
+        "static inline int dp_f (int arg) { int local = arg; return local; }\n"
+    )
+    r = _run(_tree(tmp_path, {"a/a.h": body}))
+    assert r.returncode == 0, r.stdout
+    assert "0 without it" in r.stdout
+
+
+@needs_clang
+@pytest.mark.parametrize(
+    ("body", "said"),
+    [
+        ("#define BAD 1\n", "macro `BAD`"),
+        ("#ifndef BAD\n#define BAD\n#endif\n", "macro `BAD`"),
+        ("#ifdef _WIN32\n#define BAD(x) x\n#endif\n", "macro `BAD`"),
+        ("enum { BAD = 1 };\n", "enum value `BAD`"),
+        ("struct dp_q { enum { BAD } f; };\n", "enum value `BAD`"),
+        ("enum bad { DP_Q };\n", "enum tag `bad`"),
+        ("typedef struct bad dp_q;\n", "struct tag `bad`"),
+        ("struct dp_q { struct bad { int x; } f; };\n", "struct tag `bad`"),
+        ("typedef union bad { int x; } dp_q;\n", "union tag `bad`"),
+        ("typedef int (*bad) (void);\n", "type `bad`"),
+        ("static inline int bad (void) { return 0; }\n", "function `bad`"),
+        ("int bad (void);\n", "function `bad`"),
+        ("static const int bad = 1;\n", "variable `bad`"),
+        (
+            "#ifdef _WIN32\nstatic int bad (void) { return 0; }\n#endif\n",
+            "function `bad`",
+        ),
+        (
+            "#define DP_MK(n) static inline int n##_run (void) { return 0; }\n"
+            "DP_MK (bad)\n",
+            "function `bad_run`",
+        ),
+    ],
+)
+def test_names_each_kind(tmp_path: Path, body: str, said: str) -> None:
+    """One fault a tree, in the second of three headers: named, and placed."""
+    r = _run(
+        _tree(
+            tmp_path,
+            {"a/a.h": _GOOD, "b/b.h": body, "c/c.h": "typedef int dp_c;\n"},
+        )
+    )
+    assert r.returncode == 1, r.stdout
+    assert f"FAIL (1)\n  doppler/b/b.h: {said} has no" in r.stdout
+
+
+@needs_clang
+def test_a_listed_name_passes_and_must_come_off(tmp_path: Path) -> None:
+    line = "OLD  # macro, doppler/a/a.h\n"
+    root = _tree(tmp_path, {"a/a.h": "#define OLD 1\n"}, line)
+    r = _run(root)
+    assert r.returncode == 0, r.stdout
+    assert "1 without it" in r.stdout
+
+    header = root / "native" / "inc" / "doppler" / "a" / "a.h"
+    header.write_text("#define DP_OLD 1\n#define NEW 1\n", encoding="utf-8")
+    r = _run(root)
+    assert "`OLD` is no longer an unprefixed name" in r.stdout
+    # --write takes OLD off and does not forgive NEW.
+    r = _run(root, "--write")
+    assert r.returncode == 1, r.stdout
+    assert "macro `NEW` has no" in r.stdout
+    left = (root / "scripts" / ".unprefixed-names").read_text(encoding="utf-8")
+    assert "OLD" not in left
+    assert "NEW" not in left
+
+
+@needs_clang
+def test_a_private_header_is_not_read(tmp_path: Path) -> None:
+    tree = {"a/a.h": _GOOD, "a/a_private.h": "#define BAD 1\n"}
+    r = _run(_tree(tmp_path, tree))
+    assert r.returncode == 0, r.stdout
+
+
+@needs_clang
+@pytest.mark.parametrize(
+    "body", ["int dp_f (dp_missing_t x);\n", '#include "a_private.h"\n']
+)
+def test_a_tree_that_does_not_parse_is_not_a_pass(
+    tmp_path: Path, body: str
+) -> None:
+    r = _run(_tree(tmp_path, {"a/a.h": body}))
+    assert r.returncode == 1, r.stdout
+    assert "do not parse" in r.stdout
+
+
+def test_no_clang_is_not_a_pass(tmp_path: Path) -> None:
+    r = _run(_tree(tmp_path, {"a/a.h": _GOOD}), "--clang", "no-such-clang")
+    assert r.returncode == 1, r.stdout
+    assert "has not run, so it has not passed" in r.stdout
+
+
+def test_the_list_may_not_grow(tmp_path: Path) -> None:
+    """Asked of git, with no compiler: this half runs on `make lint`."""
+    old = "OLD  # macro, doppler/a/a.h\nGONE  # macro, doppler/a/a.h\n"
+    root = _tree(tmp_path, {"a/a.h": _GOOD}, old)
+
+    def git(*args: str) -> None:
+        who = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+        subprocess.run(["git", *who, *args], cwd=root, check=True)
+
+    git("init", "-q", "-b", "base")
+    git("add", "-A")
+    git("commit", "-q", "-m", "base")
+    git("switch", "-q", "-c", "work")
+    listing = root / "scripts" / ".unprefixed-names"
+
+    listing.write_text("OLD  # macro, doppler/moved.h\n", encoding="utf-8")
+    r = _run(root, "--list-only", "--base", "base")
+    assert r.returncode == 0, r.stdout
+
+    listing.write_text(old + "NEW  # macro, doppler/a/a.h\n", encoding="utf-8")
+    r = _run(root, "--list-only", "--base", "base")
+    assert r.returncode == 1, r.stdout
+    assert "`NEW` was ADDED" in r.stdout
+
+    r = _run(root, "--list-only", "--base", "no-such-ref")
+    assert r.returncode == 1, r.stdout
+    assert "has not been checked" in r.stdout

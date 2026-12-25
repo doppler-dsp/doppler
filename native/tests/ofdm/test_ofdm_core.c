@@ -1358,7 +1358,7 @@ main (void)
     DP_CHECK_MSG (dp_ofdm_add_class (o, DP_OFDM_N_FFT_MAX, big, DP_OFDM_N_FFT_MAX,
                                      0u, 0u, 0u, 1.0, 1u)
                       == 1,
-                  "n_fft = OFDM_N_FFT_MAX is accepted");
+                  "n_fft = DP_OFDM_N_FFT_MAX is accepted");
     DP_CHECK_MSG (dp_ofdm_add_class (o, DP_OFDM_N_FFT_MAX + 1u, big,
                                      DP_OFDM_N_FFT_MAX + 1u, 0u, 0u, 0u, 1.0, 1u)
                       < 0,
@@ -1366,7 +1366,7 @@ main (void)
     DP_CHECK_MSG (
         dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0, DP_OFDM_N_PHASE_MAX)
             == 2,
-        "n_phase = OFDM_N_PHASE_MAX is accepted");
+        "n_phase = DP_OFDM_N_PHASE_MAX is accepted");
     DP_CHECK_MSG (dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0,
                                      DP_OFDM_N_PHASE_MAX + 1u)
                       < 0,
@@ -1389,19 +1389,19 @@ main (void)
     int ok = 1;
     for (uint32_t i = 0; i < DP_OFDM_COUNT_MAX && ok; i++)
       ok = dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == (int)i;
-    DP_CHECK_MSG (ok, "OFDM_COUNT_MAX runs are accepted");
+    DP_CHECK_MSG (ok, "DP_OFDM_COUNT_MAX runs are accepted");
     DP_CHECK_MSG (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) < 0,
                   "and one more is refused");
     ok = 1;
     for (uint32_t i = 0; i < DP_OFDM_COUNT_MAX && ok; i++)
       ok = dp_ofdm_add_fixed (o, 0u, 0u, 0, 1.0) == 0;
-    DP_CHECK_MSG (ok, "OFDM_COUNT_MAX fixed entries are accepted");
+    DP_CHECK_MSG (ok, "DP_OFDM_COUNT_MAX fixed entries are accepted");
     DP_CHECK_MSG (dp_ofdm_add_fixed (o, 0u, 0u, 0, 1.0) < 0,
                   "and one more is refused");
     ok = 1;
     for (uint32_t i = 1; i < DP_OFDM_COUNT_MAX && ok; i++)
       ok = dp_ofdm_add_class (o, 2u, map2, 2u, 0u, 0u, 0u, 1.0, 1u) == (int)i;
-    DP_CHECK_MSG (ok, "OFDM_COUNT_MAX classes are accepted");
+    DP_CHECK_MSG (ok, "DP_OFDM_COUNT_MAX classes are accepted");
     DP_CHECK_MSG (dp_ofdm_add_class (o, 2u, map2, 2u, 0u, 0u, 0u, 1.0, 1u) < 0,
                   "and one more is refused");
     cf *pol = calloc (DP_OFDM_COUNT_MAX + 1u, sizeof *pol);

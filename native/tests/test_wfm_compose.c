@@ -509,7 +509,7 @@ test_a_source_carries_the_frame_a_caller_built (void)
       "frame: dp_wfm_frame_add_field (&d, 'payload', &dq, 0u) == 1");
   DP_REQUIRE_MSG (
       dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "payload") == 0,
-      "frame: dp_wfm_frame_add_stage (&d, WFM_STAGE_CRC16, 'payload', 'payl");
+      "frame: dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, 'payload', 'payl");
 
   dp_wfm_source_t src = { 0 };
   src.type         = DP_WFM_SYNTH_BITS;
@@ -3180,7 +3180,7 @@ main (void)
     DP_REQUIRE_MSG (rs[0].sources[0].snr >= DP_WFM_SYNTH_SNR_CLEAN,
                     "anchor cleaned");
     DP_REQUIRE_MSG (rs[0].sources[2].type == DP_WFM_SYNTH_NOISE,
-                    "appended is WFM_SYNTH_NOISE");
+                    "appended is DP_WFM_SYNTH_NOISE");
     DP_REQUIRE_MSG (fabs (rs[0].sources[2].level - (-10.0)) < 1e-9,
                     "floor = level - snr_fs = -10 dBFS");
     dp_wfm_compose_destroy (c);

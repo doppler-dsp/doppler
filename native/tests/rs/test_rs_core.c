@@ -282,7 +282,7 @@ main (void)
                       .first_root  = 1,
                       .root_stride = 1 };
       DP_CHECK_MSG (dp_rs_init (&rs, &c),
-                    "nroots = RS_NROOTS_MAX must be a usable code");
+                    "nroots = DP_RS_NROOTS_MAX must be a usable code");
       DP_CHECK_MSG (rs.e == DP_RS_NROOTS_MAX / 2u, "...correcting E = 32");
       c.nroots = DP_RS_NROOTS_MAX + 2u;
       DP_CHECK_MSG (!dp_rs_code_valid (&c),

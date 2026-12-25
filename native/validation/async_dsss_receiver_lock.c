@@ -2037,12 +2037,12 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
                 each_drops[0], each_drops[1], each_drops[2]);
         DP_CHECK_MSG (each_drops[3] == 0, "a good signal keeps `locked`");
         DP_CHECK_MSG (lo <= 0.10 && hi >= 0.08,
-                      "the strobes carry ASYNC_DSSS_RX_DEMOD_LOSS_DB less");
+                      "the strobes carry DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB less");
         DP_CHECK_MSG ((double)twice[0] * (double)blocks
                           <= DP_ASYNC_DSSS_RX_SYM_LOCK_RUNS * (double)under[0]
                                  * (double)under[0],
                       "misses come in runs no oftener than "
-                      "ASYNC_DSSS_RX_SYM_LOCK_RUNS");
+                      "DP_ASYNC_DSSS_RX_SYM_LOCK_RUNS");
         DP_CHECK_MSG (drops[0] == 0 && drops[1] == 0,
                       "a good signal keeps its symbol lock");
         goto done;

@@ -357,7 +357,7 @@ test_dsss_nchips (void)
   DP_REQUIRE_MSG (common_nchips (0, 0, 1, 0, 1, 1)
                           - common_nchips (0, 0, 1, 0, 1, 0)
                       == DP_WFM_FRAME_CRC_BITS,
-                  "a CRC costs exactly WFM_FRAME_CRC_BITS spread symbols");
+                  "a CRC costs exactly DP_WFM_FRAME_CRC_BITS spread symbols");
   return 0;
 }
 

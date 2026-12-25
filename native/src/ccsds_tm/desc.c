@@ -37,7 +37,7 @@
    and the bound is re-derived rather than silently outgrown. */
 _Static_assert (DP_WFM_FIELD_MAX_BITS
                     == 16 * DP_CCSDS_TM_RS_N * 8 * DP_CCSDS_TM_RS_MAX_DEPTH,
-                "WFM_FIELD_MAX_BITS is 16 deepest R-S codeblocks");
+                "DP_WFM_FIELD_MAX_BITS is 16 deepest R-S codeblocks");
 _Static_assert (DP_WFM_FIELD_MAX_BITS >= DP_CCSDS_TM_RAND_PERIOD,
                 "a Field holds one whole default randomiser period");
 _Static_assert (DP_WFM_FIELD_MAX_BITS / 2 < DP_CCSDS_TM_RAND_PERIOD,

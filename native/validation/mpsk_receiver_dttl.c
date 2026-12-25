@@ -723,7 +723,7 @@ noise_mode (long want, uint32_t seed, int check, int emit)
         {
           DP_CHECK_MSG (lo <= DP_RATESYNC_LOCK_PFA,
                         "noise passes the BPSK timing lock's level no oftener "
-                        "than RATESYNC_LOCK_PFA");
+                        "than DP_RATESYNC_LOCK_PFA");
           dp_wilson ((double)old, (double)want, &lo, &hi);
           DP_CHECK_MSG (
               lo > DP_RATESYNC_LOCK_PFA,

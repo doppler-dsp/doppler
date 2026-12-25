@@ -2085,9 +2085,9 @@ main (void)
       unsigned    window, m;
     } bad[] = {
       { "n_sym 0", 0, 0, 0, 1 },
-      { "n_sym WLAN_N_SYM_MAX + 1", 0, DP_WLAN_N_SYM_MAX + 1, 0, 1 },
+      { "n_sym DP_WLAN_N_SYM_MAX + 1", 0, DP_WLAN_N_SYM_MAX + 1, 0, 1 },
       { "oversample 0", 0, 1, 0, 0 },
-      { "oversample WLAN_OVERSAMPLE_MAX + 1", 0, 1, 0,
+      { "oversample DP_WLAN_OVERSAMPLE_MAX + 1", 0, 1, 0,
         DP_WLAN_OVERSAMPLE_MAX + 1 },
       { "window 80 M + 1", 0, 1, 81, 1 },
       { "NULL tables", 1, 1, 0, 1 },

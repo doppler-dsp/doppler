@@ -183,7 +183,7 @@ add_num_or_range (cJSON *o, const char *key, double lo, double hi, int ranged)
 _Static_assert (DP_WFM_STAGE_CRC16 == 0 && DP_WFM_STAGE_RS == 1
                     && DP_WFM_STAGE_RANDOMISE == 2 && DP_WFM_STAGE_CONV == 3
                     && DP_WFM_STAGE_INTERLEAVE == 4 && DP_N_STAGE_KINDS == 5,
-                "STAGE_KIND_NAMES is indexed by wfm_stage_kind_t");
+                "DP_STAGE_KIND_NAMES is indexed by dp_wfm_stage_kind_t");
 _Static_assert (DP_WFM_STAGE_USER >= DP_N_STAGE_KINDS,
                 "a named stage kind must not collide with a caller's own");
 

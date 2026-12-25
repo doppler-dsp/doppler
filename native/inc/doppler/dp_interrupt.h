@@ -153,11 +153,23 @@ extern "C"
    * installed, so adding this to a program does not silently disable the
    * one it had.
    *
-   * On **Windows** the same property comes from the platform:
-   * `SetConsoleCtrlHandler` registers into a list rather than replacing,
-   * and this handler always returns FALSE, so every handler registered
-   * before it still runs -- including the CRT's, which is what raises
-   * SIGINT for an embedded interpreter. Three signals map:
+   * On **Windows** this registers a console control handler, and Ctrl+C
+   * asks the program to stop there too: it does not end the process, even
+   * when the program has no handler of its own. Who else hears it:
+   *
+   * - A handler installed with `signal()` before this call still runs, an
+   *   embedded interpreter's included.
+   * - One registered with `SetConsoleCtrlHandler()` before this call does
+   *   **not** run, and nor does a `signal()` handler that belongs to a
+   *   different C runtime (a program linked to the static one, using a
+   *   `doppler.dll` linked to the shared one). Neither can be seen from
+   *   here, and passing the event on unheard would end the process. Such a
+   *   program registers its handler after this call and returns FALSE from
+   *   it, or calls dp_interrupt() itself.
+   * - One installed with `signal()` after this call is asked first and
+   *   answers alone: call dp_interrupt() from it.
+   *
+   * Three signals map:
    *
    * | @p sig     | Windows event(s)                                   |
    * |------------|----------------------------------------------------|
@@ -172,6 +184,12 @@ extern "C"
    *          @ref DP_ERR_INVALID rather than accepted and never fired, and
    *          delivery is console-scoped -- a process with no console
    *          attached receives none of these.
+   *
+   * @warning Close, logoff and shutdown are **not** a clean stop: Windows
+   *          ends the process as soon as its handlers return, so the flag
+   *          is set and no wait has the time to act on it. A capture open
+   *          at that moment is left as a killed one is. Stop a run with
+   *          Ctrl+C or Ctrl+Break.
    *
    * Install it EARLY — before opening transports, not after. A signal
    * arriving before this call is not ignored, it terminates the process,

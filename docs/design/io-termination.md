@@ -338,6 +338,13 @@ Consequences, both load-bearing:
 - An application installs its handler early — before opening transports,
     not after.
 
+Windows has a floor at the other end. Closing the console window, logging
+off and shutting down set the flag through `SIGTERM`, but the system ends the
+process as soon as its handlers return, so no wait gets to act on it.
+Ctrl+C and Ctrl+Break are the clean stops there: they are answered rather
+than passed on to the system, whose own answer is to end the process. Who
+else still hears them is in `dp_interrupt_on_signal()`'s header.
+
 ______________________________________________________________________
 
 ## 5. What is not measured

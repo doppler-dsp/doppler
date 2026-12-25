@@ -53,6 +53,9 @@ Leaving the block restores every handler the guard displaced. It does
 **not** clear the flag: a caller that was interrupted still needs to see
 that it was, after the block that noticed has exited.
 
+On Windows, stop a run with Ctrl+C or Ctrl+Break. Closing the console
+window ends the process at once, with no time to finish a file.
+
 See [Ending a wait](../design/io-termination.md) for the contract this
 serves on all three transports, and why the primitive is an object rather
 than the free functions it used to be.

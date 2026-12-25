@@ -22,13 +22,17 @@ Examples
 from __future__ import annotations
 
 import signal
+import subprocess
 import sys
+from typing import Any
 
 import pytest
 
 __all__ = [
     "HARMLESS_SIGNAL",
     "WINDOWS",
+    "ctrl_c",
+    "own_console",
     "posix_only",
     "skip_module_posix_only",
     "skip_without_posix_shell",
@@ -43,6 +47,60 @@ WINDOWS = sys.platform == "win32"
 HARMLESS_SIGNAL: int = (
     signal.SIGBREAK if WINDOWS else signal.SIGUSR1  # type: ignore[attr-defined]
 )
+
+
+def own_console() -> dict[str, Any]:
+    """``Popen`` arguments that give a child a hidden console of its own.
+
+    A console event reaches every process on the console, so a child that
+    is to receive a real Ctrl+C must not share the test runner's. Windows
+    only.
+
+    Returns
+    -------
+    dict
+        ``creationflags`` and ``startupinfo``, to pass on to ``Popen``.
+    """
+    if sys.platform != "win32":
+        raise RuntimeError("consoles are a Windows mechanism")
+    import ctypes
+
+    # "Ignore Ctrl+C" is inherited, and whatever started the tests may have
+    # set it: this clears it here, and so in the child.
+    ctypes.windll.kernel32.SetConsoleCtrlHandler(None, False)
+    hidden = subprocess.STARTUPINFO()
+    hidden.dwFlags = subprocess.STARTF_USESHOWWINDOW
+    return {
+        "creationflags": subprocess.CREATE_NEW_CONSOLE,
+        "startupinfo": hidden,
+    }
+
+
+#: Joins the console of the process in argv[1] and presses Ctrl+C there. A
+#: process of its own, because joining means leaving the console one has.
+_CTRL_C = """
+import ctypes, sys
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+k.FreeConsole()
+if not k.AttachConsole(int(sys.argv[1])):
+    sys.exit(f"AttachConsole: {ctypes.get_last_error()}")
+k.SetConsoleCtrlHandler(None, True)
+if not k.GenerateConsoleCtrlEvent(0, 0):
+    sys.exit(f"GenerateConsoleCtrlEvent: {ctypes.get_last_error()}")
+"""
+
+
+def ctrl_c(pid: int) -> None:
+    """Send a real Ctrl+C to a child started with :func:`own_console`.
+
+    Parameters
+    ----------
+    pid : int
+        The child. Every process on its console receives the event.
+    """
+    subprocess.run(
+        [sys.executable, "-c", _CTRL_C, str(pid)], check=True, timeout=30
+    )
 
 
 def posix_only(why: str) -> pytest.MarkDecorator:

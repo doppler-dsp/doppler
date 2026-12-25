@@ -143,20 +143,18 @@ dp_interrupt_latency_ms (void)
 /* Windows: one console handler, one armed mask, and ONE table read both
  * ways.
  *
- * Chaining is not the problem here that it is on POSIX -- it is the
- * platform's default. `SetConsoleCtrlHandler` REGISTERS into a list rather
- * than replacing: handlers run in reverse registration order and returning
- * FALSE passes the event to the next one. So "do not silently disable the
- * handler this program already had" is the API's contract rather than
- * something to hand-roll, and the slot table the POSIX path needs for
- * save-and-restore has no counterpart -- removal is the same call with
- * FALSE.
+ * `SetConsoleCtrlHandler` REGISTERS into a list rather than replacing:
+ * handlers run in reverse registration order, returning FALSE passes the
+ * event to the next one, and the last one is the system's own, which ends
+ * the process. So the slot table the POSIX path needs for save-and-restore
+ * has no counterpart (removal is the same call with FALSE), but whether to
+ * pass the event on has to be decided: dp_win_ctrl_handler() does.
  *
  * That is also why this does NOT use `signal(SIGINT, ...)`. The CRT
  * implements SIGINT on top of its own console handler, so installing over
  * it displaces whatever the CRT was about to tell -- CPython's SIGINT
- * handler, in an extension build. Registering alongside and returning FALSE
- * lets the chain run through the CRT to the interpreter, which is exactly
+ * handler, in an extension build. Registering alongside and passing the
+ * event on lets the chain run through the CRT to the interpreter, which is
  * the property `dp_sig_forward` hand-builds on POSIX.
  */
 #ifndef _WIN32_WINNT
@@ -212,16 +210,40 @@ dp_win_events_for (int sig)
   return 0;
 }
 
+/* Whether the C runtime has somebody to tell: a signal() handler, or
+ * SIG_IGN, for the signal it raises on this event. SIG_GET reads the
+ * disposition without replacing it. SIG_ERR counts as nobody: a wrong "yes"
+ * ends the process, a wrong "no" only leaves a handler uncalled. */
+static int
+dp_win_crt_listens (DWORD type)
+{
+  void (*h) (int) = signal (type == CTRL_C_EVENT ? SIGINT : SIGBREAK, SIG_GET);
+  return h != SIG_DFL && h != SIG_ERR;
+}
+
+/* FALSE passes the event on, and past the last handler that means the
+ * system ends the process (doppler#4132). So Ctrl+C and Ctrl+Break go on
+ * only when the C runtime will answer them; otherwise the request is the
+ * whole answer and TRUE ends the matter, as on POSIX, where a displaced
+ * SIG_DFL is not run either.
+ *
+ * A handler registered directly with SetConsoleCtrlHandler() before ours
+ * cannot be asked about, so it is not reached unless the runtime listens
+ * too: a missed notification, against a killed process and a lost capture.
+ *
+ * Close, logoff and shutdown always go on: the process ends whatever is
+ * returned, so there is nothing to save by keeping them. */
 static BOOL WINAPI
 dp_win_ctrl_handler (DWORD type)
 {
-  if (type < 32 && (dp_win_armed & (1u << type)))
-    dp_interrupt ();
+  if (type >= 32 || !(dp_win_armed & (1u << type)))
+    return FALSE;
 
-  /* ALWAYS FALSE. We observe the event, we never consume it: returning TRUE
-     would stop the chain and strand every handler registered before ours,
-     including the CRT's. The flag is the whole payload. */
-  return FALSE;
+  dp_interrupt ();
+
+  if (type != CTRL_C_EVENT && type != CTRL_BREAK_EVENT)
+    return FALSE;
+  return !dp_win_crt_listens (type);
 }
 
 int

@@ -124,6 +124,29 @@ class TestAvailable:
         buf.write(make(10))
         assert buf.available == 50
 
+    @pytest.mark.parametrize(
+        ("cls", "dtype"),
+        [
+            (F32Buffer, np.complex64),
+            (F64Buffer, np.complex128),
+            (I16Buffer, IQ16),
+        ],
+    )
+    @pytest.mark.parametrize("lend", ["wait", "peek"])
+    def test_a_view_outlives_destroy(self, cls, dtype, lend):
+        """A lent view points into the ring's memory, so destroy() must not
+        unmap it while the view lives: it reads the same samples after."""
+        buf = cls(1024)
+        x = np.arange(100 * np.dtype(dtype).itemsize, dtype=np.uint8)
+        x = x.view(dtype)
+        assert buf.write(x)
+        view = getattr(buf, lend)(100)
+        buf.destroy()
+        others = [cls(1024) for _ in range(8)]  # would reuse a freed mapping
+        for other in others:
+            other.write(np.zeros(1024, dtype=dtype))
+        assert view.tobytes() == x.tobytes()  # bytes: some are NaN
+
     def test_survives_the_wrap(self):
         """The count is head-tail, not an index difference, so a buffer
         that has wrapped many times still reports the true backlog."""

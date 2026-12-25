@@ -224,6 +224,8 @@ extern "C"
                                          double up_thresh, double down_thresh,
                                          uint32_t n_up, uint32_t n_down);
 
+  double dp_ratesync_loop_lock_interval (const dp_ratesync_loop_t *l);
+
   int dp_ratesync_loop_set_telemetry (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
                                    const char *prefix, uint32_t decim);
 
@@ -527,6 +529,8 @@ extern "C"
   double dp_ratesync_get_ctrl (const dp_ratesync_state_t *state);
 
   double dp_ratesync_get_lock_stat (const dp_ratesync_state_t *state);
+
+  double dp_ratesync_get_lock_interval (const dp_ratesync_state_t *state);
 
   int dp_ratesync_get_locked (const dp_ratesync_state_t *state);
 

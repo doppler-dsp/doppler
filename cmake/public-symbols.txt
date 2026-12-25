@@ -466,6 +466,7 @@ dp_carrier_nda_get_block_thresh function
 dp_carrier_nda_get_bn function
 dp_carrier_nda_get_last_error function
 dp_carrier_nda_get_lock function
+dp_carrier_nda_get_lock_interval function
 dp_carrier_nda_get_lock_rule function
 dp_carrier_nda_get_locked function
 dp_carrier_nda_get_m function
@@ -852,6 +853,7 @@ dp_det_pfa_cell function
 dp_det_q_inv function
 dp_det_rate_interval function
 dp_det_ratio_block_len function
+dp_det_ratio_lock_len function
 dp_det_ratio_pd function
 dp_det_ratio_threshold function
 dp_det_size_onmid function
@@ -1622,6 +1624,7 @@ dp_ratesync_get_bn function
 dp_ratesync_get_clipped function
 dp_ratesync_get_ctrl function
 dp_ratesync_get_lifecycle function
+dp_ratesync_get_lock_interval function
 dp_ratesync_get_lock_stat function
 dp_ratesync_get_locked function
 dp_ratesync_get_presence function
@@ -1637,6 +1640,7 @@ dp_ratesync_loop_configure_settle function
 dp_ratesync_loop_decide function
 dp_ratesync_loop_get_state function
 dp_ratesync_loop_init function
+dp_ratesync_loop_lock_interval function
 dp_ratesync_loop_reset function
 dp_ratesync_loop_seed function
 dp_ratesync_loop_set_acquisition function

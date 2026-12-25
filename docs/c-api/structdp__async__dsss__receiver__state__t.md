@@ -395,7 +395,7 @@ uint32_t dp_async_dsss_receiver_state_t::car_blk;
 
 
 
-Config: the carrier block lock's length, updates, det\_ratio\_block\_len() at car\_gamma and the loop's jitter (0: no block reaches Pd, the EMA decides). Set and restored by create(). 
+Config: the carrier block lock's length, updates, det\_ratio\_lock\_len() at car\_gamma and the loop's jitter (0: no block reaches Pd, the EMA decides). Set and restored by create(). 
 
 
         

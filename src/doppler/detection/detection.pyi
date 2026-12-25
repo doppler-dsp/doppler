@@ -1759,6 +1759,61 @@ def det_ratio_block_len(
 
     """
 
+def det_ratio_lock_len(
+    gamma: float,
+    phase_var: float,
+    pfa: float,
+    pd: float,
+    max_threshold: float,
+    max_n: int,
+) -> int:
+    """The least block that detects with probability pd and whose threshold
+    is no higher than max_threshold.
+
+    Sizes a lock that a strong signal must be able to hold. The least block
+    that detects, det_ratio_block_len(), is a few terms on a strong signal,
+    and a short block needs a high threshold (the first example: 0.935 for
+    five terms), which a steady phase error keeps a good signal under for
+    ever. The ratio of a signal theta radians off is about `cos(2 theta)`,
+    so the threshold you allow says how far off it may sit. A longer block
+    has a lower threshold and detects no worse, so both conditions hold
+    from the returned length up.
+
+    Parameters
+    ----------
+    gamma : float
+        Signal-to-noise ratio a term, linear, > 0.
+    phase_var : float
+        Phase jitter, rad^2, >= 0.
+    pfa : float
+        The false-alarm rate a block, in (0, 1).
+    pd : float
+        The detection probability a block, in (0, 1).
+    max_threshold : float
+        The highest threshold allowed, > 0. At 1 or more it asks nothing,
+        and this is det_ratio_block_len().
+    max_n : int
+        The longest block to consider (>= 2).
+
+    Returns
+    -------
+    int
+        The block length, 2 to max_n; 0 for an argument out of range, or
+        when no block that long does both.
+
+    Examples
+    --------
+    >>> from doppler.detection import det_ratio_block_len, det_ratio_lock_len
+    >>> from doppler.detection import det_ratio_threshold
+    >>> n = det_ratio_block_len(100.0, 1e-3, 1e-3, 0.99, 10**7)
+    >>> n, round(det_ratio_threshold(1e-3, n), 3)      # a strong signal
+    (5, 0.935)
+    >>> n = det_ratio_lock_len(100.0, 1e-3, 1e-3, 0.99, 0.5, 10**7)
+    >>> n, round(det_ratio_threshold(1e-3, n), 3)
+    (34, 0.498)
+
+    """
+
 def det_pd_noncoherent(
     snr: float,
     n_coh: int,

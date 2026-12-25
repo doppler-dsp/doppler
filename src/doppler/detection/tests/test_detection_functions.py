@@ -172,6 +172,22 @@ class TestDetectionFunctions(unittest.TestCase):
             self.assertIsInstance(result, int)
             self.assertNotIsInstance(result, bool)
 
+    def test_det_ratio_lock_len_contract(self):
+        try:
+            result = module.det_ratio_lock_len(
+                gamma=1.0,
+                phase_var=1.0,
+                pfa=1.0,
+                pd=1.0,
+                max_threshold=1.0,
+                max_n=1,
+            )
+        except (ValueError, RuntimeError, OverflowError) as e:
+            self.skipTest(f"the kernel refused the synthetic arguments: {e}")
+        else:
+            self.assertIsInstance(result, int)
+            self.assertNotIsInstance(result, bool)
+
     def test_det_pd_noncoherent_contract(self):
         try:
             result = module.det_pd_noncoherent(

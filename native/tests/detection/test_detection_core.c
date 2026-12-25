@@ -120,6 +120,30 @@ test_ratio_sizing (void)
     DP_CHECK (dp_det_ratio_block_len (3.18e8, 0.0, 1e-3, 0.99, 64) == 2);
   }
   DP_CHECK (isnan (dp_det_ratio_threshold (0.0, 31)));
+  /* The least block that detects under a threshold cap, against a count up
+     from the bottom. It must meet both conditions, and one shorter must miss
+     one: at 100 a term the cap decides (block_len alone gives a few terms),
+     at 1.884 the detection does. */
+  for (int k = 0; k < 6; k++)
+    {
+      const double gk = k & 1 ? 1.884 : 100.0, v = 5.2e-3;
+      const double cap = k < 2 ? 0.5 : k < 4 ? 0.9 : 0.05;
+      const int    n  = dp_det_ratio_lock_len (gk, v, 1e-3, 0.99, cap, 100000);
+      int          up = dp_det_ratio_block_len (gk, v, 1e-3, 0.99, 100000);
+      while (dp_det_ratio_threshold (1e-3, up) > cap)
+        up++;
+      printf ("  lock length: gamma %.3f, threshold <= %.2f: %d (counted "
+              "%d)\n",
+              gk, cap, n, up);
+      DP_CHECK (n == up);
+    }
+  DP_CHECK (dp_det_ratio_lock_len (100.0, 1e-3, 1e-3, 0.99, 0.5, 100) == 34);
+  DP_CHECK (dp_det_ratio_lock_len (100.0, 1e-3, 1e-3, 0.99, 0.5, 34) == 34);
+  DP_CHECK (dp_det_ratio_lock_len (100.0, 1e-3, 1e-3, 0.99, 0.5, 33) == 0);
+  DP_CHECK (dp_det_ratio_lock_len (100.0, 1e-3, 1e-3, 0.99, 1.0, 100) == 5);
+  DP_CHECK (dp_det_ratio_lock_len (100.0, 1e-3, 1e-3, 0.99, 0.0, 100) == 0);
+  DP_CHECK (dp_det_ratio_lock_len (100.0, 1e-3, 1e-3, 0.99, NAN, 100) == 0);
+  DP_CHECK (dp_det_ratio_lock_len (0.0, 1e-3, 1e-3, 0.99, 0.5, 100) == 0);
   return 0;
 }
 

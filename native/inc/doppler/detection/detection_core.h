@@ -631,6 +631,44 @@ int dp_det_ratio_block_len(double gamma, double phase_var, double pfa,
                            double pd, int max_n);
 
 /**
+ * @brief The least block that detects with probability @p pd and whose
+ *        threshold is no higher than @p max_threshold.
+ *
+ * Sizes a lock that a strong signal must be able to hold. The least block
+ * that detects, det_ratio_block_len(), is a few terms on a strong signal, and
+ * a short block needs a high threshold (the first example: 0.935 for five
+ * terms), which a steady phase error keeps a good signal under for ever. The
+ * ratio of a signal @p theta radians off is about `cos(2 theta)`, so the
+ * threshold you allow says how far off it may sit. A longer block has a lower
+ * threshold and detects no worse, so both conditions hold from the returned
+ * length up.
+ *
+ * @param gamma          Signal-to-noise ratio a term, linear, > 0.
+ * @param phase_var      Phase jitter, rad^2, >= 0.
+ * @param pfa            The false-alarm rate a block, in (0, 1).
+ * @param pd             The detection probability a block, in (0, 1).
+ * @param max_threshold  The highest threshold allowed, > 0. At 1 or more it
+ *                       asks nothing, and this is det_ratio_block_len().
+ * @param max_n          The longest block to consider (>= 2).
+ * @return               The block length, 2 to @p max_n; 0 for an argument
+ *                       out of range, or when no block that long does both.
+ *
+ * @code
+ * >>> from doppler.detection import det_ratio_block_len, det_ratio_lock_len
+ * >>> from doppler.detection import det_ratio_threshold
+ * >>> n = det_ratio_block_len(100.0, 1e-3, 1e-3, 0.99, 10**7)
+ * >>> n, round(det_ratio_threshold(1e-3, n), 3)      # a strong signal
+ * (5, 0.935)
+ * >>> n = det_ratio_lock_len(100.0, 1e-3, 1e-3, 0.99, 0.5, 10**7)
+ * >>> n, round(det_ratio_threshold(1e-3, n), 3)
+ * (34, 0.498)
+ *
+ * @endcode
+ */
+int dp_det_ratio_lock_len(double gamma, double phase_var, double pfa,
+                          double pd, double max_threshold, int max_n);
+
+/**
  * @brief Detection probability for n_noncoh non-coherent looks.
  *
  * Computes Pd = Q_{n_noncoh}(a, threshold) with the non-centrality

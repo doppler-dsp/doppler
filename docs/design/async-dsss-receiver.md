@@ -1629,7 +1629,7 @@ carrier implies; only an unseeded step's acquisition is bounded.
     the rule's `bn` at that delay instead is
     [#3285](https://github.com/doppler-dsp/doppler/issues/3285).
     The count is never under 34, the least whose threshold is no higher than
-    the symbol lock's 0.5. Two looks detect a strong signal, but their
+    the symbol lock's 0.5 (`dp_det_ratio_lock_len()` holds both). Two looks detect a strong signal, but their
     threshold is 0.998, and the few degrees a Doppler ramp leaves in the
     loop would hold the flag down for good.
     At the floor that is 34 updates at 2.2 GHz and 43 at 2.8 GHz: the

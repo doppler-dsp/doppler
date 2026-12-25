@@ -910,6 +910,42 @@ test_hold_runs_on_the_integrator (void)
   return 0;
 }
 
+/* ── 21. get_lock_interval(): the samples between two decisions ────────
+ * Counted: the block lock's statistic changes once a decision, so the wipes
+ * between two changes are the interval. 0 with the EMA, before and after.
+ * Sabotage: the block without the update period -> 31 for 1984, red. ─── */
+static int
+test_lock_interval (void)
+{
+  dp_carrier_nda_state_t *c
+      = dp_carrier_nda_create (0.02, 0.707, 0.0, 8, 1, 2);
+  DP_REQUIRE (c != NULL);
+  DP_CHECK (dp_carrier_nda_get_lock_interval (c) == 0.0);
+  DP_REQUIRE (dp_carrier_nda_set_update_period (c, 64.0) == DP_OK);
+  DP_CHECK (dp_carrier_nda_get_lock_interval (c) == 0.0);
+  DP_REQUIRE (dp_carrier_nda_set_block_lock (c, 31, 1e-3, 2, 3) == DP_OK);
+  size_t samples = 0, last = 0, decisions = 0;
+  double was = dp_carrier_nda_get_lock (c);
+  for (int u = 0; u < 10 * 31; u++)
+    {
+      for (int k = 0; k < 64; k++, samples++)
+        (void)dp_carrier_nda_wipeoff (c, 1.0f);
+      /* No two blocks alike, so every decision shows. */
+      dp_carrier_nda_update (c, cexpf (I * 0.001f * (float)u), 0.0);
+      const double now = dp_carrier_nda_get_lock (c);
+      if (now == was)
+        continue;
+      DP_CHECK ((double)(samples - last)
+                == dp_carrier_nda_get_lock_interval (c));
+      was  = now;
+      last = samples;
+      decisions++;
+    }
+  DP_CHECK (decisions == 10);
+  dp_carrier_nda_destroy (c);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -1726,6 +1762,8 @@ main (void)
   if (test_bn_is_the_loops () != 0)
     return 1;
   if (test_phase_ahead_and_rule () != 0)
+    return 1;
+  if (test_lock_interval () != 0)
     return 1;
   if (test_hold_runs_on_the_integrator () != 0)
     return 1;

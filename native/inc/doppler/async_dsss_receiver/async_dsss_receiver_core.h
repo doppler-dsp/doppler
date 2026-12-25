@@ -67,7 +67,7 @@
  *     divided by the window's signal power (the unit denominator: the
  *     averaged `|w|^2` less the Dll's window noise), and the lock is the
  *     ratio of sums of `I^2 - Q^2` over `I^2 + Q^2` on blocks sized by
- *     det_ratio_block_len() (docs/design/async-dsss-receiver.md, "The
+ *     det_ratio_lock_len() (docs/design/async-dsss-receiver.md, "The
  *     loop's lock statistic"). It removes the coupled Doppler (offset and
  *     500 Hz/s ramp) before despreading, so `MpskReceiver` is left a small
  *     residual. A pure PLL: no FLL.
@@ -359,7 +359,7 @@ extern "C"
    * run of updates (one a code period), decided against its exact
    * threshold at Pfa DP_ASYNC_DSSS_RX_CAR_LOCK_PFA. The count is the least
    * whose decision detects at Pd DP_ASYNC_DSSS_RX_CAR_LOCK_PD
-   * (dp_det_ratio_block_len()) at the update SNR `gamma = C/N0 T` and the
+   * (dp_det_ratio_lock_len()) at the update SNR `gamma = C/N0 T` and the
    * loop's phase variance, dp_async_dsss_receiver_carrier_phase_var(): at
    * the bandwidth the loop delivers at its detector delay, wider than the
    * rule's by that delay. It is never so short that the threshold passes
@@ -841,7 +841,7 @@ typedef struct
                            unit denominator's clamp and the block lock's
                            sizing read it. Set and restored by create(). */
   uint32_t car_blk;   /**< Config: the carrier block lock's length, updates,
-                           det_ratio_block_len() at car_gamma and the loop's
+                           det_ratio_lock_len() at car_gamma and the loop's
                            jitter (0: no block reaches Pd, the EMA decides).
                            Set and restored by create(). */
   uint32_t car_up;    /**< Config: its blocks in a row to declare.       */

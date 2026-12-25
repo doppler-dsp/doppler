@@ -3749,6 +3749,10 @@ class RateSync:
         """
 
     @property
+    def lock_interval(self) -> float:
+        """Input samples between two decisions of the lock."""
+
+    @property
     def locked(self) -> bool:
         """Current timing-lock decision: True after the verify count of
         consecutive above-threshold decisions, False again after the drop count
@@ -4712,6 +4716,10 @@ class CarrierNda:
     @property
     def block_thresh(self) -> float:
         """The block lock's threshold on R (0 when the EMA decides)."""
+
+    @property
+    def lock_interval(self) -> float:
+        """Samples between two decisions of the block lock."""
 
     @property
     def m(self) -> int:

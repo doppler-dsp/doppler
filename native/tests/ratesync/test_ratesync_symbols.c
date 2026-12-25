@@ -36,6 +36,7 @@ const jm_any_fn jm_bound_symbols_ratesync[] = {
     (jm_any_fn)dp_ratesync_get_rate,
     (jm_any_fn)dp_ratesync_get_ctrl,
     (jm_any_fn)dp_ratesync_get_lock_stat,
+    (jm_any_fn)dp_ratesync_get_lock_interval,
     (jm_any_fn)dp_ratesync_get_locked,
     (jm_any_fn)dp_ratesync_get_valid,
     (jm_any_fn)dp_ratesync_configure_acquisition,

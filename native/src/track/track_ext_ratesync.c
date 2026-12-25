@@ -794,6 +794,17 @@ RateSync_getprop_lock_stat (RateSyncObject *self, void *Py_UNUSED (closure))
   return PyFloat_FromDouble (dp_ratesync_get_lock_stat (self->handle));
 }
 static PyObject *
+RateSync_getprop_lock_interval (RateSyncObject *self,
+                                void           *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (dp_ratesync_get_lock_interval (self->handle));
+}
+static PyObject *
 RateSync_getprop_locked (RateSyncObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
@@ -924,6 +935,8 @@ static PyGetSetDef RateSync_getset[] = {
     "indicator -- a single cycle slip during acquisition drags a windowed EVM "
     "by 20 dB while the eye stays wide open at +0.75.\n",
     NULL },
+  { "lock_interval", (getter)RateSync_getprop_lock_interval, NULL,
+    "Input samples between two decisions of the lock.\n", NULL },
   { "locked", (getter)RateSync_getprop_locked, NULL,
     "Current timing-lock decision: True after the verify count of consecutive "
     "above-threshold decisions, False again after the drop count of "

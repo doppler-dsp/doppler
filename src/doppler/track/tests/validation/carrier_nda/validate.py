@@ -806,6 +806,7 @@ class Data:
     settle_n: list = field(default_factory=list)
     ref: dict = field(default_factory=dict)
     life: dict = field(default_factory=dict)
+    interval: tuple[float, float, int] = (0.0, 0.0, 0)
 
 
 def characterise() -> Data:
@@ -1830,6 +1831,25 @@ def characterise() -> Data:
         f"with no lag is C-only (**{R.ref('get_nco_freq_readout')}**)."
     )
     R.md()
+
+    R.md("### 2.12 How often the block lock decides")
+    R.md()
+    c = loop(2)
+    c.set_block_lock(34, 1e-3, 3, 7)
+    ends, was = [], c.lock
+    for i, v in enumerate(noise_only(4000)):
+        c.steps(np.array([v], np.complex64))
+        if c.lock != was:
+            was = c.lock
+            ends.append(i)
+    d.interval = (float(np.mean(np.diff(ends))), c.lock_interval, len(ends))
+    R.md(
+        f"`lock_interval` is the time a sized verify count needs. Over "
+        f"{d.interval[2]} decisions of a 34-update block on noise the "
+        f"statistic changed every {d.interval[0]:g} samples, and "
+        f"`lock_interval` reads {d.interval[1]:g}."
+    )
+    R.md()
     return d
 
 
@@ -2424,6 +2444,11 @@ def limits(d: Data) -> None:
         d.life["resume"],
         f"and a {d.life['state_bytes']}-byte state blob resumes the loop "
         f"bit-exactly in a fresh instance",
+    )
+    R.limit(
+        d.interval[2] > 100 and d.interval[0] == d.interval[1],
+        f"`lock_interval` is the samples between two block-lock decisions "
+        f"({d.interval[0]:g} counted over {d.interval[2]} decisions)",
     )
 
 

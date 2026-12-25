@@ -168,6 +168,10 @@ name = "block_thresh"
 type = "double"
 
 [[carrier_nda.properties]]
+name = "lock_interval"
+type = "double"
+
+[[carrier_nda.properties]]
 name = "m"
 type = "int"
 

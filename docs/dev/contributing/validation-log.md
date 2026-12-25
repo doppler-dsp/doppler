@@ -77,7 +77,7 @@ listed the moment its folder exists. There is no list here to update.
 | [The ring buffer](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/buffer/tests/validation/buffer/results.md)               | `buffer`      | 34/34  | 8        | 1 — F8                     |
 | [Interleaver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/coding/tests/validation/interleaver/results.md)              | `coding`      | 20/20  | 8        | 2 — F7, F8                 |
 | [The correlator](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/correlation/tests/validation/correlator/results.md)       | `correlation` | 85/85  | 25       | 3 — F14, F15, F16          |
-| [detection](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/detection/results.md)               | `detection`   | 37/37  | 7        | 2 — F5, F7                 |
+| [detection](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/detection/results.md)               | `detection`   | 38/38  | 7        | 2 — F5, F7                 |
 | [lock_combine](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/lock_combine/results.md)         | `detection`   | 23/23  | 3        | none                       |
 | [LockDet](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/lockdet/results.md)                   | `detection`   | 24/24  | 6        | none                       |
 | [syncword](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/syncword/results.md)                 | `detection`   | 28/28  | 3        | none                       |
@@ -96,10 +96,10 @@ listed the moment its folder exists. There is no list here to update.
 | [NCO](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/source/tests/validation/nco/results.md)                              | `source`      | 18/18  | 9        | none                       |
 | [PSD](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/psd/results.md)                            | `spectral`    | 30/30  | 16       | 3 — F11, F12, F14          |
 | [The Spectrogram](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/spectrogram/results.md)        | `spectral`    | 36/36  | 12       | none                       |
-| [CarrierNda](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/carrier_nda/results.md)                | `track`       | 44/44  | 12       | 6 — F4, F5, F6, F7, F8, F9 |
+| [CarrierNda](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/carrier_nda/results.md)                | `track`       | 45/45  | 12       | 6 — F4, F5, F6, F7, F8, F9 |
 | [LoopFilter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/loop_filter/results.md)                | `track`       | 26/26  | 10       | 1 — F6                     |
 | [MpskReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/mpsk_receiver/results.md)            | `track`       | 72/72  | 8        | 2 — F5, F6                 |
-| [RateSync](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/ratesync/results.md)                     | `track`       | 41/41  | 19       | 2 — F7, F17                |
+| [RateSync](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/ratesync/results.md)                     | `track`       | 42/42  | 19       | 2 — F7, F17                |
 | [StateFilter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/state_filter/results.md)              | `track`       | 19/19  | 6        | 1 — F6                     |
 | [KalmanStateFilter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/state_filter_kalman/results.md) | `track`       | 23/23  | 6        | 1 — F5                     |
 | [EMA](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/util/tests/validation/ema/results.md)                                | `util`        | 15/15  | 6        | none                       |

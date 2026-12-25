@@ -839,7 +839,9 @@ def _marker_lengths(d: Data) -> None:
     R.md()
     rows = []
     for span, lengths in MARKER_LENGTHS.items():
-        for (name, m, es_db), n in zip(MARKER_COLUMNS, lengths, strict=True):
+        # zip(strict=True) is 3.10+; the floor is 3.9, so check by hand.
+        assert len(lengths) == len(MARKER_COLUMNS), span
+        for (name, m, es_db), n in zip(MARKER_COLUMNS, lengths):
             cells = []
             for length, trials in (
                 (n, MARKER_TRIALS),

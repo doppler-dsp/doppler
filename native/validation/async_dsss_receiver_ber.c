@@ -40,11 +40,11 @@
  *     marker of the burst's own truth, under a false-alarm gate, at the
  *     window's start; a failure there is its own verdict, UNALIGNED AT
  *     LOCK, never a silent nothing scored. The marker's symbols are not
- *     scored. A refusal moves on to the next position, up to ALIGN_TRIES of
- *     them under one false-alarm budget. A second detection at the scored
- * stretch's end must find the same lag and phase: a timing slip or a cycle
- * slip in between would make every later symbol a coin toss, so a burst that
- * slipped is reported as one, never folded in quietly.
+ *     scored. A refusal moves on to the next position, up to
+ * DP_BER_ALIGN_TRIES of them under one false-alarm budget. A second detection
+ * at the scored stretch's end must find the same lag and phase: a timing slip
+ * or a cycle slip in between would make every later symbol a coin toss, so a
+ * burst that slipped is reported as one, never folded in quietly.
  *   - ENOUGH. Bursts run until the error target is reached (inverse
  *     binomial sampling), so the precision is fixed by the error count:
  *     the interval is exact, at DP_BER_CONF.
@@ -354,88 +354,9 @@ flag_drops_counts (void)
                   "a flag's drops and symbols down in the window");
 }
 
-/* Positions a refused alignment may move on to, half a marker apart: enough
-   to step off the code-only window (DP_CCSDS_415_CODE_ONLY_SYM symbols),
-   whose run of one symbol weakens a marker lying partly on it (#3978). Each
-   try is a detection of its own under its share of DP_BER_SYNC_PFA, so all
-   of them together false-alarm no more often than the one did. */
-#define ALIGN_TRIES 4
-#define ALIGN_PFA (DP_BER_SYNC_PFA / ALIGN_TRIES)
-
 /* Symbols from the claim's first on whose sign run_burst() makes a coin
    toss: 0 but in starts_bad_reads_bad(). */
 static size_t g_spoil = 0;
-
-/* The detected alignment over a marker of `truth` at `t0`, or at the first
-   stretch from there toward `dir` that can fix one at all
-   (dp_ber_marker_place(): a marker inside the code-only window's run of
-   zeros correlates alike at every lag). The placement reads the marker's
-   own shape; where the detection there is then refused in the noise, the
-   next position is tried. Every answer is a detection or a refusal, never
-   the best of the positions. `tries`, when not NULL, counts them. */
-static dp_ber_sync_t
-align_at (const float complex *rx, size_t n, const uint8_t *truth,
-          size_t n_truth, size_t t0, int dir, dp_ber_marker_t *mk, int *tries)
-{
-  dp_ber_sync_t sy   = { 0 };
-  const size_t  step = DP_BER_SYNC_SYMS / 2;
-  for (int t = 1; t <= ALIGN_TRIES; t++)
-    {
-      size_t at  = dp_ber_marker_place (truth, n_truth, rx, n, 2, t0,
-                                        DP_BER_SYNC_SYMS, DP_BER_LAG_SPAN,
-                                        ALIGN_PFA, dir);
-      mk->sym    = NULL;
-      mk->n      = DP_BER_SYNC_SYMS;
-      mk->t0     = at == SIZE_MAX ? n_truth : at;
-      mk->period = 0;
-      mk->reps   = 0;
-      sy         = dp_ber_sync (rx, n, truth, n_truth, mk, 2, DP_BER_LAG_SPAN,
-                                ALIGN_PFA);
-      if (tries)
-        *tries = t;
-      if (sy.ok || at == SIZE_MAX || (dir < 0 && at < step))
-        break;
-      t0 = dir < 0 ? at - step : at + step;
-    }
-  return sy;
-}
-
-/* align_at() on records it must and must not align (#3978). The first
-   marker's stretch carries other bits, at full level, so the placement takes
-   it and the detection there is refused: a later position gives the lag. A
-   record that is other bits throughout is refused at every position. */
-static void
-align_moves_on (void)
-{
-  enum
-  {
-    N    = 4000,
-    AT   = 1000,
-    LAG  = 7,
-    SEED = 3978
-  };
-  static uint8_t       truth[N];
-  static float complex rx[N], other[N];
-  uint32_t             st = trial_rng (SEED);
-  for (size_t i = 0; i < N; i++)
-    truth[i] = (uint8_t)(dp_uni (&st) < 0.5);
-  for (size_t i = 0; i < N; i++)
-    {
-      const float at_random = dp_uni (&st) < 0.5 ? -1.0f : 1.0f;
-      other[i]              = at_random;
-      rx[i]                 = i + LAG < N && truth[i + LAG] ? -1.0f : 1.0f;
-      if (i + LAG >= AT && i + LAG < AT + DP_BER_SYNC_SYMS)
-        rx[i] = at_random;
-    }
-  dp_ber_marker_t mk;
-  int             tries = 0;
-  dp_ber_sync_t   sy    = align_at (rx, N, truth, N, AT, 1, &mk, &tries);
-  DP_CHECK_MSG (sy.ok && sy.lag == LAG && tries > 1 && mk.t0 > AT,
-                "a refused marker moves on, and a later one finds the lag");
-  sy = align_at (other, N, truth, N, AT, 1, &mk, &tries);
-  DP_CHECK_MSG (!sy.ok && tries == ALIGN_TRIES,
-                "bits that are not the truth's are refused at every try");
-}
 
 /* --burst's marker trace (#3629): dp_ber_marker_place()'s candidates from
    `start`, in its own steps (half a marker, later), up to the one it takes.
@@ -450,20 +371,20 @@ marker_trace (const char *rule, const float complex *syms, size_t n,
 {
   const double s_blk = (double)PUSH / g_fs;
   const size_t step  = DP_BER_SYNC_SYMS / 2;
-  const size_t took
-      = dp_ber_marker_place (truth, n_truth, syms, n, 2, start,
-                             DP_BER_SYNC_SYMS, DP_BER_LAG_SPAN, ALIGN_PFA, 1);
+  const size_t took  = dp_ber_marker_place (truth, n_truth, syms, n, 2, start,
+                                            DP_BER_SYNC_SYMS, DP_BER_LAG_SPAN,
+                                            DP_BER_ALIGN_PFA, 1);
   printf ("# marker %s start %zu took %ld\n", rule, start,
           took == SIZE_MAX ? -1L : (long)took);
   for (size_t c = start; c <= took && c + DP_BER_SYNC_SYMS <= n_truth;
        c += step)
     {
-      const size_t here  = dp_ber_marker_place (truth, n_truth, syms, n, 2, c,
-                                                DP_BER_SYNC_SYMS,
-                                                DP_BER_LAG_SPAN, ALIGN_PFA, 1);
+      const size_t here = dp_ber_marker_place (
+          truth, n_truth, syms, n, 2, c, DP_BER_SYNC_SYMS, DP_BER_LAG_SPAN,
+          DP_BER_ALIGN_PFA, 1);
       dp_ber_marker_t mk = { NULL, DP_BER_SYNC_SYMS, c, 0, 0 };
       dp_ber_sync_t   sy = dp_ber_sync (syms, n, truth, n_truth, &mk, 2,
-                                        DP_BER_LAG_SPAN, ALIGN_PFA);
+                                        DP_BER_LAG_SPAN, DP_BER_ALIGN_PFA);
       /* What the candidate spans: its truth's zeros (a code-only symbol's
          truth is 0, dp_air_symbol_bit()) and, at the sync's lag, the
          received symbols' signs over the same stretch, in receiver
@@ -819,10 +740,11 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
              (i.i.d. data bits do not run that long), in receiver symbols
              at the start's lag. */
           dp_ber_marker_t mk0;
-          const long lg = align_at (syms, n, truth, n_truth,
-                                    from_sym + DP_BER_LAG_SPAN, 1, &mk0, NULL)
-                              .lag;
-          const double s_blk = (double)PUSH / g_fs;
+          const long      lg = dp_ber_align_at (syms, n, truth, n_truth,
+                                                from_sym + DP_BER_LAG_SPAN, 0,
+                                                DP_BER_LAG_SPAN, 1, &mk0, NULL)
+                                   .lag;
+          const double    s_blk = (double)PUSH / g_fs;
           for (size_t i = 0; i < n_truth;)
             {
               size_t j = i;
@@ -845,14 +767,14 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
       if (out->lock20 && from_sym + 2 * guard + 500 < hi)
         {
           /* The meter aligns once, at the window's start. */
-          dp_ber_sync_t sy
-              = align_at (syms, n, truth, n_truth, from_sym + DP_BER_LAG_SPAN,
-                          1, &mk, &out->align_tries);
+          dp_ber_sync_t sy = dp_ber_align_at (
+              syms, n, truth, n_truth, from_sym + DP_BER_LAG_SPAN, 0,
+              DP_BER_LAG_SPAN, 1, &mk, &out->align_tries);
           if (sy.ok)
             {
-              dp_ber_sync_t end
-                  = align_at (syms, n, truth, n_truth, hi - guard, -1, &mk_end,
-                              &out->end_tries);
+              dp_ber_sync_t end = dp_ber_align_at (
+                  syms, n, truth, n_truth, hi - guard, 0, DP_BER_LAG_SPAN, -1,
+                  &mk_end, &out->end_tries);
               out->settled        = 1;
               out->unaligned_lock = 0;
               out->undeclared     = ref_on && !out->scored_from_decl;
@@ -861,9 +783,9 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
                  phase near 0 (a 1 - 2b map). Near pi it declared wrong. */
               out->inverted = out->scored_from_decl && cos (sy.phase) < 0.0;
               dp_ber_marker_t     mkl;
-              const dp_ber_sync_t syl
-                  = align_at (syms, n, truth, n_truth,
-                              out->lock_at + DP_BER_LAG_SPAN, 1, &mkl, NULL);
+              const dp_ber_sync_t syl = dp_ber_align_at (
+                  syms, n, truth, n_truth, out->lock_at + DP_BER_LAG_SPAN, 0,
+                  DP_BER_LAG_SPAN, 1, &mkl, NULL);
               out->lock_inverted = syl.ok && cos (syl.phase) < 0.0;
               out->lag           = sy.lag;
               out->slip_kind     = !end.ok                            ? 3
@@ -1175,16 +1097,18 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
           out->unaligned++;
           continue;
         }
-      dp_ber_sync_t sy = align_at (syms[i], ns[i], truth, n_truth,
-                                   settle + DP_BER_LAG_SPAN, 1, &mk, NULL);
+      dp_ber_sync_t sy = dp_ber_align_at (syms[i], ns[i], truth, n_truth,
+                                          settle + DP_BER_LAG_SPAN, 0,
+                                          DP_BER_LAG_SPAN, 1, &mk, NULL);
       if (!sy.ok)
         {
           out->unaligned++;
           continue;
         }
-      dp_ber_sync_t end = align_at (syms[i], ns[i], truth, n_truth, hi - guard,
-                                    -1, &mk_end, NULL);
-      const int     slip
+      dp_ber_sync_t end
+          = dp_ber_align_at (syms[i], ns[i], truth, n_truth, hi - guard, 0,
+                             DP_BER_LAG_SPAN, -1, &mk_end, NULL);
+      const int slip
           = !end.ok || end.lag != sy.lag || cos (end.phase - sy.phase) < 0.0;
       out->slipped += (size_t)slip;
       out->scored++;
@@ -1576,7 +1500,6 @@ main (int argc, char **argv)
   if (check)
     {
       DP_REQUIRE (declares_after_lock (code) == 0);
-      align_moves_on ();
       flag_drops_counts ();
       DP_REQUIRE (starts_bad_reads_bad (code) == 0);
       DP_REQUIRE (never_tracks_wrong (code) == 0);

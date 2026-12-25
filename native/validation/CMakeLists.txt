@@ -325,6 +325,29 @@ dp_gnu_compile_options(validate_lockdet_verify PRIVATE -O3 -funroll-loops)
 add_test(NAME validate_lockdet_verify
          COMMAND validate_lockdet_verify --check)
 
+# The Dll's lock interval and code wraps against counted decisions and a
+# second Dll's phase, one sample at a time.
+add_executable(validate_dll_timing
+               ${CMAKE_CURRENT_SOURCE_DIR}/dll_timing.c)
+target_include_directories(validate_dll_timing
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_dll_timing PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_dll_timing PRIVATE -O3)
+add_test(NAME validate_dll_timing
+         COMMAND validate_dll_timing --check)
+
+# The search's dwell fill against where its hits fall.
+add_executable(validate_correlator_dwell
+               ${CMAKE_CURRENT_SOURCE_DIR}/correlator_dwell.c)
+target_include_directories(validate_correlator_dwell
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_correlator_dwell PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_correlator_dwell PRIVATE -O3)
+add_test(NAME validate_correlator_dwell
+         COMMAND validate_correlator_dwell --check)
+
 # lock_combine's predicted drops, declares and times against real detectors
 # whose drops are common enough to count, each beside a wrong prediction.
 add_executable(validate_lock_combine_verify

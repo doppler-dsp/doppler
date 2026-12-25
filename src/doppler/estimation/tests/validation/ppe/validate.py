@@ -97,6 +97,7 @@ class Data:
     n_rate_odd: bool = False
     noise: list[dict[str, float]] = field(default_factory=list)
     perf: list[dict[str, float]] = field(default_factory=list)
+    row: dict[str, float] = field(default_factory=dict)
 
 
 def _chirp(n: int, f: float, r: float = 0.0) -> np.ndarray:
@@ -252,6 +253,7 @@ def characterise() -> Data:
     _sec_invariants(d)
     _sec_noise(d)
     _sec_performance(d)
+    _sec_spectrum(d)
     return d
 
 
@@ -763,6 +765,43 @@ def _sec_performance(d: Data) -> None:
     R.md()
 
 
+def _sec_spectrum(d: Data) -> None:
+    R.md("### 2.11 The spectrum it hands out is the one it reads")
+    R.md()
+    n, rate = 1024, 4e-6
+    p = PolynomialPhaseEstimator(max_len=n, max_rate=5e-6)
+    worst = apart = 0.0
+    short = np.inf
+    for i, f in enumerate(np.linspace(-0.3, 0.3, 200)):
+        x = _chirp(n, f, rate) + 0.5 * _noise(n, 300 + i)
+        x = x.astype(np.complex64)
+        e = p.estimate(x)
+        db = p.spectrum(x, e.rate_norm)
+        k = int(np.argmax(db))
+        worst = max(worst, abs(float(db[k]) - e.snr_db))
+        apart = max(apart, abs(k / p.nfft - 0.5 - e.freq_norm) * p.nfft)
+        short = min(short, e.snr_db - float(p.spectrum(x, -rate).max()))
+    refused = 0
+    good = x
+    for bad, r in ((good[:3], 0.0), (np.tile(good, 2), 0.0), (good, np.nan)):
+        refused += len(p.spectrum(bad, r)) == 0
+    d.row = {
+        "worst": worst,
+        "apart": apart,
+        "short": float(short),
+        "refused": refused,
+        "len": len(db) == p.nfft,
+    }
+    R.md(
+        "200 noisy chirps of 1,024 samples, each estimated and then drawn "
+        "with `spectrum()` at the rate the estimate found. The highest point "
+        f"is within {worst:.2f} dB of `snr_db` and within {apart:.2f} points "
+        "of `freq_norm`. Drawn at the wrong rate it is at least "
+        f"{short:.1f} dB lower."
+    )
+    R.md()
+
+
 def _sweep_noise() -> None:
     """Run the harness's rows in shards, one process each, and add them up."""
     shards = [
@@ -1008,6 +1047,18 @@ def limits(d: Data) -> None:
         3 < under < 6,
         f"with a rate search it is too small, as the header says: the "
         f"first sample's frequency is {under:.1f} times further off",
+    )
+    s = d.row
+    R.limit(
+        s["len"] and s["worst"] < 0.25 and s["apart"] <= 1.0 < s["short"],
+        f"at the estimate's rate the highest point of `spectrum()` stands "
+        f"`snr_db` high to {s['worst']:.2f} dB and is the point next to "
+        f"`freq_norm`; at another rate it is lower",
+    )
+    R.limit(
+        s["refused"] == 3,
+        "`spectrum()` gives nothing for a segment too short or too long, or "
+        "a rate that is not finite",
     )
 
 

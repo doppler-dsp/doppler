@@ -39,9 +39,14 @@ from doppler.correlation.tests.validation.correlator import (
     detector,
     search,
 )
-from doppler.tests._validation_common import Report, cli
+from doppler.tests._repo import build_dir, exe, repo_root
+from doppler.tests._validation_common import Report, cli, harness_blocks
 
 HERE = Path(__file__).resolve().parent
+ROOT = repo_root(__file__)
+HARNESS = exe(
+    build_dir(__file__) / "native/validation/validate_correlator_dwell"
+)
 R = Report()
 
 SEED = 20260824
@@ -93,6 +98,7 @@ class Data:
     bank_refine_worst: float = 1.0
     bank_pfa_held: bool = False
     bank_pd_parity: bool = False
+    dwell: list = field(default_factory=list)
 
 
 def _rng(tag: int) -> np.random.Generator:
@@ -318,6 +324,13 @@ def section_object() -> None:
                 "C — **C-ONLY**, no Python callback by design",
                 "C `_test_bank`",
             ],
+            [
+                "`dp_correlator_dwell_fill` is the share of a search's dwell "
+                "that is in",
+                "C `test_correlator_search.c`, five kinds of search — "
+                "**C-ONLY**",
+                "§2.12",
+            ],
         ],
     )
 
@@ -341,6 +354,7 @@ def characterise() -> Data:
     _sec_bounds(d)
     _sec_batch(d)
     _sec_bank(d)
+    _sec_dwell(d)
     return d
 
 
@@ -1235,6 +1249,46 @@ def _sec_bank(d: Data) -> None:
 # ── 4. limits ─────────────────────────────────────────────────────────
 
 
+def _sec_dwell(d: Data) -> None:
+    R.md("### 2.12 How much of a search's dwell is in")
+    R.md()
+    d.dwell = harness_blocks(
+        HARNESS, "correlator", ROOT, ("--check", "--emit")
+    )["dwell_fill"]
+    R.md(
+        "A search on a signal that is always there reports a hit at the end "
+        "of every dwell. The hits say how long a dwell is; "
+        "`dp_correlator_dwell_fill()` is read every 5 samples and held to "
+        "the samples in since the last hit, over that length. **C-ONLY**, "
+        "measured by `native/validation/correlator_dwell.c`."
+    )
+    R.md()
+    R.table(
+        [
+            "Doppler span",
+            "epochs",
+            "decisions",
+            "dwell (samples)",
+            "highest fill",
+            "worst error",
+            "error, had a dwell been one code period",
+        ],
+        [
+            [
+                f"{r['spans']:g} native",
+                f"{int(r['epochs'])}",
+                f"{int(r['decisions'])}",
+                f"{int(r['dwell'])}",
+                f"{r['highest']:.3f}",
+                "rounding" if r["worst"] < 1e-12 else f"{r['worst']:.1e}",
+                f"{r['by_period']:.2f}",
+            ]
+            for r in d.dwell
+        ],
+    )
+    R.md()
+
+
 def limits(d: Data) -> None:
     R.md("## 4. Limits — the certified envelope")
     R.md()
@@ -1385,6 +1439,14 @@ def limits(d: Data) -> None:
         d.bank_pfa_held and d.bank_pd_parity,
         "every detector holds its Pfa on fresh noise, and detect-and-refine "
         "detects as often as L = 4 within the intervals (small scale)",
+    )
+    R.limit(
+        all(
+            r["worst"] < 1e-12 and r["highest"] < 1 and r["by_period"] > 0.5
+            for r in d.dwell
+        ),
+        "`dp_correlator_dwell_fill()` is the share of the dwell that is in, "
+        "0 at a decision and under 1 before the next, tiled or not",
     )
 
 

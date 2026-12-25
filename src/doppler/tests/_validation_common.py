@@ -41,7 +41,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from doppler.detection import det_rate_interval
 from doppler.tests._finding_keys import (
     KEY,
     KEY_MAX,
@@ -379,6 +378,10 @@ def wilson(k: int, n: int, conf: float = 0.95) -> tuple[float, float]:
     >>> wilson(0, 0)
     (0.0, 1.0)
     """
+    # Here, not at the top: scripts/validate_check.py loads this file to say
+    # that the compiled modules are missing.
+    from doppler.detection import det_rate_interval
+
     r = det_rate_interval(k, n, conf)
     return r.lo, r.hi
 

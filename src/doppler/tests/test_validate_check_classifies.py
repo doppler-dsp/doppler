@@ -132,3 +132,26 @@ def test_no_validators_is_a_usage_error_not_a_pass(tmp_path: Path) -> None:
     r = _run([])
     assert r.returncode == 2
     assert "OK" not in r.stdout
+
+
+def test_it_starts_without_the_compiled_modules() -> None:
+    """The gate names a missing extension, so it cannot need one itself.
+
+    Blocks every compiled ``doppler`` module and loads the script. It died
+    here once, on an import at the top of ``_validation_common``, and only
+    the coverage job saw it: every other job has the modules built.
+    """
+    code = (
+        "import importlib.machinery as m, runpy\n"
+        "find = m.ExtensionFileLoader.create_module\n"
+        "def create(self, spec):\n"
+        "    if spec.name.startswith('doppler.'):\n"
+        "        raise ModuleNotFoundError(spec.name)\n"
+        "    return find(self, spec)\n"
+        "m.ExtensionFileLoader.create_module = create\n"
+        f"runpy.run_path({str(SCRIPT)!r}, run_name='loaded')\n"
+    )
+    r = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True
+    )
+    assert r.returncode == 0, r.stderr

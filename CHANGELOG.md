@@ -13,6 +13,390 @@ ______________________________________________________________________
 
 ## [Unreleased]
 
+## [0.93.0] - 2026-12-25
+
+### Breaking
+
+- **`AsyncDsssReceiver.locked` now means all five lock flags are up**: code,
+    carrier, demodulator carrier, symbol and timing. Read `symbol_locked` for
+    the old meaning. `locked` holds at or above the `cn0_dbhz` the receiver was
+    given, and there drops falsely at most 1 time in 1,000 over 600 s.
+    `sync_locked` waits for the timing rate to settle, and `carrier_locked`
+    reads 0 in a coast. Older saved state is refused (version 34)
+    ([#4040](https://github.com/doppler-dsp/doppler/issues/4040),
+    [#3505](https://github.com/doppler-dsp/doppler/issues/3505)).
+
+- **`symbol_locked` and `demod_carrier_locked` are now one test**, so they are
+    always equal. It decides once a block of symbols, not on a running average,
+    so both come later. With `Ccsds415Receiver` the first lock is 35 to 55 ms
+    later in the median and up to 0.1 s at 4 dB Es/N0, and the release 5 to 12 ms
+    ([measured](docs/design/async-dsss-receiver-measurements.md#1236-what-was-measured-2026-12-25-how-much-later-the-symbol-lock-comes)).
+    The block and its counts are sized from `cn0_dbhz`. `get_sym_lock_rule()` counts blocks,
+    and `lock_metric` holds its value between them. The probes `sym.num` and
+    `sym.den` are the sums of the block now filling, no longer averages. A receiver given a short
+    `lost_confirm_s` waits at least as long as the first lock needs ([#4040](https://github.com/doppler-dsp/doppler/issues/4040)).
+
+- **A state saved by an earlier `AsyncDsssReceiver`, `Ccsds415Receiver` or
+    `AsyncDsssPool` is refused** by `set_state()`, with the object left as it
+    was: the receiver's timing loop changed
+    ([#3132](https://github.com/doppler-dsp/doppler/issues/3132)).
+
+- **`Ccsds415Receiver` and `Ccsds415Pool` take the capture's `sample_rate`**
+    ([#3999](https://github.com/doppler-dsp/doppler/issues/3999)), and so does
+    `ccsds415_scene()`; 11 MSa/s by default, so Python callers change nothing
+    ([guide](docs/guide/dsss-receivers.md)). C callers add an argument, and
+    `DP_CCSDS_415_FS` keeps what they had: `sample_rate` goes before `why` in
+    `dp_ccsds_415_rx()`, `dp_async_dsss_receiver_create_ccsds415()` and
+    `dp_async_dsss_pool_create_ccsds415()`, and last in
+    `dp_ccsds_415_scene()`. `DP_CCSDS_415_RX_FC_MAX` is now a macro of the
+    rate, `DP_CCSDS_415_RX_FC_MAX(DP_CCSDS_415_FS)`.
+
+- **`LockDet` states its rates**
+    ([#4046](https://github.com/doppler-dsp/doppler/issues/4046)):
+    `set_rates(interval, p_miss, p_false)` says how often it checks and how
+    often a check is wrong, and moving a threshold clears them. The state blobs
+    of `LockDet` and of every object that holds one change version, so older
+    blobs are refused.
+
+- **An `ofdm` source given `fs=1e6` is refused**
+    ([#3592](https://github.com/doppler-dsp/doppler/issues/3592)). It was read as
+    "not given" and rendered at the bandwidth, 20e6. Before:
+    `Synth(type="ofdm", fs=1e6)`. Now: `Synth(type="ofdm")`, which still runs at
+    the bandwidth.
+
+- **`AsyncDsssReceiver` never tracks a carrier its refine could not
+    confirm** ([#4006](https://github.com/doppler-dsp/doppler/issues/4006)):
+    with `m = 2` a detection that fails the fine estimate's check is searched
+    again ([guide](docs/guide/dsss-receivers.md)), not tracked on a fallback
+    that could be thousands of hertz off. `refine_design_margin_db`,
+    `refine_zero_pad` and `refine_sequential` act only without a fine
+    estimate (`m = 4`), as do the `.ref.*` telemetry probes; at `m = 2` read
+    `.ref_fine.hz`, `.n` and `.snr_db`. State saved by an earlier receiver or
+    `AsyncDsssPool` is refused.
+
+- **Default resamplers share one filter bank, computed once**
+    ([#3775](https://github.com/doppler-dsp/doppler/issues/3775)): creating
+    another designs no filter, with the same taps bit for bit
+    (`bench_resamp_core` times one as `create[default]`). Breaking for C
+    binaries built against the old header: `resamp_state_t` grew, so rebuild
+    them; its `bank` is now `const`, and `bank_own` is the copy
+    `dp_resamp_create_custom()` made. Saved states still load.
+
+- **A `Synth` with no `fs` runs at 1.0, and a frequency past half the rate is
+    refused** ([#3592](https://github.com/doppler-dsp/doppler/issues/3592)). The
+    default was 1e6 on a `Synth` and 1.0 everywhere else, so a frequency in Hz
+    with no `fs` could land at 0 Hz without a word. Before:
+    `tone(freq=2e5)`. Now: `tone(freq=2e5, fs=1e6)`. The refusal holds on every
+    way to samples, `rotate()`, `wfmgen` and saved scenes included
+    ([guide](docs/guide/wfmgen/scenes.md)).
+
+### Added
+
+- **`AsyncDsssReceiver`'s telemetry has one axis, the code epoch.**
+    `rx.epoch.n` numbers each code period and `rx.epoch.t` says where it ended,
+    so records of every stage line up. The refine's despread sums are
+    published too (`rx.ref_fine.i`, `.q`, `.fill`), and `rx.car.freq` goes on
+    through a coast. `scripts/plot_capture.py --epoch --flags` draws it
+    ([guide](docs/guide/dsss-receivers.md)).
+    Closes [#4079](https://github.com/doppler-dsp/doppler/issues/4079).
+
+- The `resamp` benchmark has a row at each rate the CCSDS 415.1-B-1 search
+    resamples by, 0.58504 and 0.74459 (#3986). Its four `block=819200` rows
+    now count the samples they run; before, they counted 25% too many, so
+    those rows read 20% slower than in 0.92.0 at the same speed.
+
+- `make bench-rx-threads` prints the `AsyncDsssReceiver` search's slowest pushes,
+    and its wall and CPU time, at several thread counts: back to back, and at a
+    live stream's pace (#4024).
+
+- **`doppler.ccsds.ccsds415_point()` returns the CCSDS 415.1-B-1 point's numbers** ([#3323](https://github.com/doppler-dsp/doppler/issues/3323)) at a carrier and a capture rate, as one `Ccsds415Point` record: the rates, the Doppler limits, the sensitivity floor, the frame's layout and the band, read from `doppler/ccsds/ccsds_415.h` ([guide](docs/guide/dsss-receivers.md)). In C it is `dp_ccsds_415_point()`. The two 415.1-B-1 examples read it in place of the numbers they typed.
+
+- **Guide pages for options that had none** ([#3975](https://github.com/doppler-dsp/doppler/issues/3975)): `compensate`, `stages` and `group_delay` on `DDC` and `Ddcr`; how `configure_reference()` resolves a BPSK carrier locked half a turn out; and what `refine_max_error_db` trades, with what to do when the receiver is refused.
+
+- **`LO.mix_down(x, ctrl)` brings a block to zero frequency**
+    (`dp_lo_mix_down()` in C): the block times the oscillator's conjugate, at
+    one frequency control, phase kept from call to call. The async DSSS
+    receiver wipes its carrier with it, so tracking takes less time a sample.
+    See [Shift without decimating](docs/guide/down-conversion.md#shift-without-decimating)
+    ([#3971](https://github.com/doppler-dsp/doppler/issues/3971)).
+
+- **`LockCombine`: one lock answer from several locks**
+    ([#4046](https://github.com/doppler-dsp/doppler/issues/4046)). `watch()` a
+    receiver's tracking objects, then read `locked` and `down`; no numbers are
+    asked. `size()` chooses the verify counts so the answer drops falsely at
+    most once in 1,000 spans of 600 s, and `report()` says what they give. In C:
+    `dp_lock_combine()` and `dp_lock_combine_size()`.
+    [Guide](docs/guide/lock-detection.md#one-answer-from-several-locks).
+
+- The async receiver's error-rate tool counts, for every burst, how often each
+    of its five lock flags drops inside the scored window and for how long, and
+    the same for the five taken as one
+    ([#4040](https://github.com/doppler-dsp/doppler/issues/4040)).
+
+- **`PolynomialPhaseEstimator.noise_threshold_db(n, pfa)`**: the `snr_db`
+    noise alone passes with a probability you choose, so you can tell a tone
+    from noise ([guide](docs/guide/dsss-receivers.md),
+    [#3293](https://github.com/doppler-dsp/doppler/issues/3293)).
+
+- **`Ccsds415Receiver` states its loss: within 1 dB of the BPSK bound**, at
+    99% confidence at each of Es/N0 4, 5, 6 and 7 dB, at 2.2 and 2.8 GHz,
+    with the carrier moving at R_env, from when every lock flag is up and the
+    polarity is declared until a slip ([#3157](https://github.com/doppler-dsp/doppler/issues/3157)).
+    `validate_async_dsss_receiver_ber --check` holds the 4 dB floor at both
+    carriers to it on every push, and shows the limit can be missed. The
+    report gains a histogram of the loss per burst, and
+    `make validate-async-receiver-ber` re-records its sweep.
+
+- **`validate_async_dsss_receiver_ber` takes `--errors N` and
+    `--point GHZ DB`**, so the receiver's loss can be measured to a stated
+    precision, one point per process. `summarize_payload_ber.py` takes
+    `--carrier GHZ`. The report's regression point is unchanged.
+
+- **The async DSSS receiver's slow pushes have benchmark rows**
+    ([#3972](https://github.com/doppler-dsp/doppler/issues/3972)): the push
+    that finds a signal, the one that starts tracking and the one that ends a
+    dwell, each typical and worst, at 2.2 and 2.8 GHz, on one thread and on
+    the default of every core. The search has a row for a whole dwell fed
+    4,096 samples at a time.
+
+### Changed
+
+- The AlmaLinux 8 check of the rpm packages runs in CI on a pinned image with
+    the toolchain baked in and no network, instead of downloading about 250 MB
+    from a mirror on every run (#2803).
+
+- **An `AsyncDsssReceiver` without `carrier_freq_hz` loses more early
+    fades**: 31% of one-second fades soon after the lock come back, 42% did
+    before (generic 5 Mcps link, emitter at its nominal frequency, 40 and 45
+    dB-Hz). Give the carrier if you know it
+    ([guide](docs/guide/dsss-receivers.md)); `Ccsds415Receiver` always does
+    ([#4103](https://github.com/doppler-dsp/doppler/issues/4103)).
+
+- The `ccsds415_receiver.py` example says where the 415 pool differs from the
+    415 receiver: the receiver settles the half turn of a carrier lock from its
+    code-only window, and the pool does not (#4041).
+
+- **Resampling down with the built-in filter is 3.4 to 3.6 times faster on
+    x86-64 and 4.5 to 4.6 times on aarch64**
+    ([#3970](https://github.com/doppler-dsp/doppler/issues/3970)), portable
+    build, for `Resampler` and everything built on it
+    ([the recorded times](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/resample/tests/validation/resamp/results.md)).
+    Same filter and same timing; samples differ from 0.92.0's by float
+    rounding only.
+
+- `Despreader` wipes the carrier a run of samples at a time instead of one by
+    one. It is faster from about 15 samples a code period up, and slower below
+    that. Its prompts move in their last bits against the last release, and where
+    a stream is split into calls now moves them too (#4028).
+
+- **`Dll` takes less time a sample.** The last bits of its output can differ
+    from the release before: at half-chip spacing the early and late taps read
+    the code replica at most `sf / 2^30` away from where they did (1e-6 at
+    1,023 chips), and a sample's products can round differently. Results still
+    do not depend on how the stream is split
+    ([#3971](https://github.com/doppler-dsp/doppler/issues/3971)).
+
+- **A section reference on a docs page has to be a link** ([#3993](https://github.com/doppler-dsp/doppler/issues/3993)): `make doc-sections-check` and `make docs-check` refuse a new bare `§4.4` in the prose of a page and print the link to write. A reference with its standard or its file beside it passes (`415.1-B-1 §7.4.1`). Today's bare references are counted per page in `scripts/.doc-section-bare-exempt`, which may only shrink.
+
+- The guide and the gallery page say where `DsssReceiver` stops holding (#4058)
+    and that it does not give up a false detection (#4059).
+
+- The two pool demos in the gallery, `async_dsss_pool_demo` and
+    `async_dsss_pool_scene`, run `Ccsds415Pool` at the CCSDS 415.1-B-1 point on
+    framed emitters, and compare each emitter's data with what it sent (#4013).
+
+- **Upsampling small blocks from Python can take about 3 µs more a call**:
+    a `Resampler(2.0)` on 1,024 samples goes from 12.8 to 15.7 µs, until the
+    program has freed any large array. The filter is as fast as before
+    ([#4104](https://github.com/doppler-dsp/doppler/issues/4104)).
+
+- The gallery's `async_dsss_receiver_spec_demo` is now
+    `async_dsss_receiver_415_demo`, after the link it runs, CCSDS 415.1-B-1. The
+    page's old address forwards to the new one.
+    `python -m doppler.examples.async_dsss_receiver_spec_demo` no longer runs:
+    use `python -m doppler.examples.async_dsss_receiver_415_demo`.
+
+- **A new `AsyncDsssReceiver`'s first search dwell costs what the later ones
+    do** ([#4048](https://github.com/doppler-dsp/doppler/issues/4048)):
+    creating it now runs the search and the fine estimate once, on zeros. At
+    the CCSDS 415.1-B-1 point the slowest push of the first dwell goes from
+    2.8 to 1.6 ms at 2.2 GHz and from 3.2 to 1.9 ms at 2.8 GHz, and the push
+    that starts tracking from 0.6 to 0.46 ms and from 1.0 to 0.66 ms; creating
+    a receiver takes 8 to 11 ms longer (x86-64). The results do not change. A
+    pool's own receivers run the fine estimate only, since they never search.
+
+- The `AsyncDsssReceiver` validation report holds the search's false-alarm
+    rate to the `pfa` it is configured for, a test at each carrier
+    (section 2.4), over 117,244 and 119,277 tests
+    ([#4042](https://github.com/doppler-dsp/doppler/issues/4042)).
+
+- The `AsyncDsssReceiver` validation report shows the refine's frequency
+    estimate on the receiver's own search hits (section 2.10): at 4 dB Es/N0
+    all 8,000 are within the carrier loop's fast pull-in, none refused
+    ([#4006](https://github.com/doppler-dsp/doppler/issues/4006)).
+
+- **`AsyncDsssReceiver` and `Ccsds415Receiver` search on up to four threads
+    by default**, not on every core
+    ([#4037](https://github.com/doppler-dsp/doppler/issues/4037),
+    [guide](docs/guide/dsss-receivers.md)). The symbols do not change.
+    `set_threads(0)` asks for every core, as before. `AsyncDsssPool` and the
+    standalone `Correlator` keep their own defaults.
+
+- **`AsyncDsssReceiver` restarts its loops at a seed instead of making new
+    ones.** `create()` makes them and sizes their buffers; a seed, the
+    hand-over and `reset()` reset them in place, and give what a new
+    receiver gives, bit for bit. What a push can still allocate is listed in
+    [the design page](https://doppler-dsp.github.io/doppler/design/async-dsss-receiver/#115-nothing-grows-with-time).
+    ([#3972](https://github.com/doppler-dsp/doppler/issues/3972),
+    [#2504](https://github.com/doppler-dsp/doppler/issues/2504))
+
+- The `AsyncDsssReceiver` and `AsyncDsssPool` validators draw where in a
+    symbol their 415.1-B-1 signal starts. Each opened on a symbol edge, so no
+    data transition fell in the middle of the refine's first code period,
+    where a good hit is refused
+    ([#4044](https://github.com/doppler-dsp/doppler/issues/4044)). The library
+    is unchanged
+    ([#4047](https://github.com/doppler-dsp/doppler/issues/4047)).
+
+- The pool's benchmark gives each of its simulated emitters its own random
+    payload; they had all sent parts of one sequence. The scene builder the C
+    tests share now refuses two emitters that would do so.
+
+- **A search spreads its dwell's work over the dwell.** Each code period is
+    transformed at the push that completes it, at every thread count, not all
+    at the end of the dwell, and a narrow search decides its surface a strip
+    at a time without storing it. The push that ends a dwell and the push
+    that finds a signal take less time. A saved state is the same bytes. A
+    narrow search's noise reference changes in its last digits, within 3.9e-6
+    of the exact mean, and its `surface_complex()` now computes the surface
+    when asked
+    ([#3972](https://github.com/doppler-dsp/doppler/issues/3972)).
+
+- **`make spine-check` asks for what a change makes stale** ([#3974](https://github.com/doppler-dsp/doppler/issues/3974)): a branch that changes an object's public header, in code or in its comments, edits its design page and its guide page; one that changes its C code edits its characterization or validator and its report or the report's data. What is still true is declared with `Spine-same: <phase> <object>: <reason>`, and for the last two the reason is the command that was run and the commit it ran at. A core that is no object counts as the object that wraps it (`resamp` as `Resampler`), and changed C that belongs to no object is listed.
+
+- **`make spine-check` no longer lets a known gap excuse a new claim** ([#3979](https://github.com/doppler-dsp/doppler/issues/3979)): a branch that changes what a public header promises is asked for the object's report, whether it has one or `scripts/.spine-gaps` says it has none, and for a design or guide page the object never had. A change that promises nothing new is declared with `Spine-same: Certify <object>: no new claim, <why>`; a `Spine-skip` does not answer for a new one.
+
+- **A new object lands with its validation report, design page and guide** ([#3990](https://github.com/doppler-dsp/doppler/issues/3990)): `make spine-check` refuses one that lacks any of the three, and neither a `Spine-skip` nor a line in `scripts/.spine-gaps` or `docs/.user-docs-exempt` excuses it. Gaps `main` already holds stay as they are, a renamed object is not new, and an object with no public Python class owes no guide page.
+
+- **`make spine-check` reads the answer to a possible new claim** ([#4004](https://github.com/doppler-dsp/doppler/issues/4004)): where a public header may promise something new, only a `Spine-same` line whose reason starts with `no new claim` and says why answers. A line that names the command run for a code change no longer does. Comments inside a macro are read like any other.
+
+- **`make spine-check` finds a report filed under a wrapped core's name** ([#3979](https://github.com/doppler-dsp/doppler/issues/3979)): `resamp`'s report and validators count as `Resampler`'s, so a change to that code asks for them, and a `scripts/.spine-gaps` line that says they are missing fails as stale. `Resampler`'s own line is removed.
+
+### Fixed
+
+- **`AsyncDsssReceiver` keeps its carrier phase through a short dropout.** It
+    went back to an old phase when the signal dropped, so the carrier had to
+    be pulled in again on the return. After a 50 ms dropout both locks are now
+    back 13 to 39 ms sooner (median, `Ccsds415Receiver` at 4 and 10 dB Es/N0).
+    After 1 s there is no gain
+    ([measurements](docs/design/async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)).
+    Fixes [#4091](https://github.com/doppler-dsp/doppler/issues/4091).
+
+- **`AsyncDsssReceiver` no longer tracks a detection nothing confirmed.**
+    When neither of the refine's estimators finds a signal, the receiver
+    goes back to searching (idle, in a pool) and counts it in
+    `refused_hits`. It used to track it, until its release rule freed it or
+    for good with none set, and missed a user on the air meanwhile.
+    If you call `seed()` yourself, expect the state to return to searching.
+    ([#3791](https://github.com/doppler-dsp/doppler/issues/3791))
+
+- **`AsyncDsssReceiver` comes back from a signal that drops out for a
+    second.** With `carrier_freq_hz` set it now keeps only the code rate the
+    carrier gives it; without, its loop's own rate. At
+    `Ccsds415Receiver`'s lowest C/N0, dropouts soon after the lock came back
+    in 44 of 119 trials and now do in all, as do 1,000 of 1,000 cut 5 s in.
+    In a pool, a receiver on a strong signal's code sidelobe is now held until that signal ends ([#3263](https://github.com/doppler-dsp/doppler/issues/3263)).
+    Fixes [#4055](https://github.com/doppler-dsp/doppler/issues/4055) and
+    [#4086](https://github.com/doppler-dsp/doppler/issues/4086).
+
+- **`AsyncDsssReceiver` slips a symbol less often at 4 dB.** For BPSK its
+    timing loop also read a rail that holds only noise; it now reads the
+    in-phase rail alone.
+    `RateSync` takes the detector as `ted="dttl_inphase"`
+    ([guide](docs/guide/tracking-loops.md)).
+    ([#3132](https://github.com/doppler-dsp/doppler/issues/3132),
+    [#3598](https://github.com/doppler-dsp/doppler/issues/3598))
+
+- Four C benchmarks credited samples they did not run, or left out some they
+    did (#3986). Samples a second read 25 % high at `resamp`'s `block=819200`,
+    0.8 % high at `HalfbandDecimator`'s and `HalfbandDecimatorR2C`'s
+    `block=32768` and `block=65536`, and 0.3 % low at `buffer`'s `chunk=1000`.
+
+- **The `CarrierNda` report no longer fails on some machines by the luck of
+    one noise draw.** Its limit on the lock statistic's spread under noise
+    compared two single draws with a slack of about one standard deviation. It
+    now takes the mean over 19 draws against its own standard error, a count
+    derived to catch a 2 % narrowing
+    ([#2882](https://github.com/doppler-dsp/doppler/issues/2882)).
+
+- **`Dll`'s first code period no longer leaves far too large.** A data
+    transition inside the first period after create or reset could cancel
+    the sum its output is divided by: the C test's case left 2,048 times too
+    large. It is now divided by a level a transition cannot cancel. In
+    `AsyncDsssReceiver` this could, rarely, refuse a signal the search had
+    found correctly.
+    ([#4044](https://github.com/doppler-dsp/doppler/issues/4044))
+
+- **`Dll.reset()` and `CarrierAcquisition.reset()` give a new object's
+    state.** `dp_dll_reset()` left a held loop holding
+    (`dp_dll_set_coast()`), at the old signal's rate, and kept the error sum
+    `dp_dll_take_error()` reads, so a reused C `Dll` could start on the last
+    signal's hold. `CarrierAcquisition` kept its last test's threshold in
+    `get_state()`; no estimate used it.
+    ([#3972](https://github.com/doppler-dsp/doppler/issues/3972))
+
+- **`AsyncDsssReceiver`'s fine check passes noise as seldom as it is
+    designed to.** It passed almost twice as often, so more false detections
+    were tracked. The refine is one block longer at the 415.1-B-1 point, 5 ms
+    ([#3293](https://github.com/doppler-dsp/doppler/issues/3293)).
+
+- **`AsyncDsssReceiver` refuses a design that costs too much without the
+    wait.** It built a full-length window at every dwell it tried, so the
+    [guide's `refine_max_error_db` example](docs/guide/dsss-receivers.md)
+    took seconds to be told no. What is accepted and refused is unchanged
+    ([#3997](https://github.com/doppler-dsp/doppler/issues/3997)).
+
+- **`AsyncDsssReceiver` hands over a strong signal at a small
+    `refine_n_fft`.** The fine estimate's check misread a strong signal over
+    a very short refine, so with `m = 2`, a high `cn0_dbhz` and a
+    `refine_n_fft` under about 32 it could refuse the signal. The refine is
+    now as long as the check needs, still a few milliseconds there, and one
+    block (5 ms) longer at the 415.1-B-1 point at 2.2 GHz
+    ([guide](docs/guide/dsss-receivers.md),
+    [#4006](https://github.com/doppler-dsp/doppler/issues/4006)).
+
+- The `dsss_receiver_demo` and `mpsk_receiver_demo` examples measure their error
+    rates with `ber.BerMeter` (#4051). They tried a range of lags and every
+    rotation and kept the fewest errors, which made 8PSK look better than it was
+    where its carrier loop slips.
+
+- **The worker pool's check no longer fails when the machine's clock moves.**
+    `validate_dp_parallel_rod --check` flags a cell whose work did not hold,
+    where it failed the run. That a wrong fit is redone and that a timed cell
+    did its work are now checked by themselves
+    ([#4027](https://github.com/doppler-dsp/doppler/issues/4027)).
+
+- **`RateSync`'s saved state keeps its lock's configuration**
+    ([#2083](https://github.com/doppler-dsp/doppler/issues/2083)). A restored
+    `RateSync` went back to the default thresholds, counts and block length;
+    it now has the ones `configure_lock_raw()` set.
+
+- **`RateSync(ted="dttl_inphase").locked` no longer falls in the preamble of framed BPSK.**
+    The timing lock averaged every symbol, and a stretch without sign changes
+    read as a shut eye. With this detector it now looks only at the symbols whose
+    sign changes, 66 a decision against a level of 0.88, and holds its answer
+    where there are none. `AsyncDsssReceiver`'s timing lock is the same one
+    ([#4040](https://github.com/doppler-dsp/doppler/issues/4040)).
+
+- **The spot-check timing gate no longer fails a paced check on a fast
+    runner** ([#4017](https://github.com/doppler-dsp/doppler/issues/4017)). A
+    check that sleeps against real time is marked `PACED` in
+    `scripts/.validation-time-budget` and judged on its recorded seconds.
+
+- The `Segment.sum` examples in the wfmgen guides, the wfm-io gallery page and
+    the composition design page pass `fs=`, so their tones are where the text says
+    and not at 0 Hz. The guides say that a segment has its own `fs` (#3592).
+
 ## [0.92.0] - 2026-12-23
 
 ### Breaking
@@ -21535,4 +21919,5 @@ ______________________________________________________________________
 [0.91.0]: https://github.com/doppler-dsp/doppler/compare/v0.90.0...v0.91.0
 [0.91.1]: https://github.com/doppler-dsp/doppler/compare/v0.91.0...v0.91.1
 [0.92.0]: https://github.com/doppler-dsp/doppler/compare/v0.91.1...v0.92.0
-[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.92.0...HEAD
+[0.93.0]: https://github.com/doppler-dsp/doppler/compare/v0.92.0...v0.93.0
+[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.93.0...HEAD

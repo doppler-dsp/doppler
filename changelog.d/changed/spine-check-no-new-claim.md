@@ -1,1 +1,0 @@
-- **`make spine-check` reads the answer to a possible new claim** ([#4004](https://github.com/doppler-dsp/doppler/issues/4004)): where a public header may promise something new, only a `Spine-same` line whose reason starts with `no new claim` and says why answers. A line that names the command run for a code change no longer does. Comments inside a macro are read like any other.

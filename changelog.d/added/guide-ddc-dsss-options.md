@@ -1,1 +1,0 @@
-- **Guide pages for options that had none** ([#3975](https://github.com/doppler-dsp/doppler/issues/3975)): `compensate`, `stages` and `group_delay` on `DDC` and `Ddcr`; how `configure_reference()` resolves a BPSK carrier locked half a turn out; and what `refine_max_error_db` trades, with what to do when the receiver is refused.

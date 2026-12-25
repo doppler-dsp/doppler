@@ -84,8 +84,8 @@
  *
  * ## The settle rule (`--settle N`)
  *
- * The four measured numbers of dp_async_dsss_receiver_settle_rule(), the
- * DP_ADR_SETTLE_* of async_dsss_receiver_private.h, at 4, 5.5, 7 and 10 dB and
+ * The four measured numbers of dp_ratesync_settle_rule(), the
+ * DP_RATESYNC_SETTLE_* of ratesync_private.h, at 4, 5.5, 7 and 10 dB and
  * timing bandwidths of 0.0025, 0.005 and 0.01. N trials a cell, random data:
  *
  *   jitter, shift  settle, move the strobe D symbols off and set the loop's
@@ -118,12 +118,12 @@
  *          `--seed0`: the first run's seed, so machines split the frames)
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
-#include "doppler/async_dsss_receiver/async_dsss_receiver_private.h"
 #include "doppler/ccsds/ccsds_415.h"
 #include "doppler/detection/detection_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_private.h"
+#include "doppler/ratesync/ratesync_private.h"
 #include "dp_rng_test.h"
 #include "dp_stats_test.h"
 #include "dp_test.h"
@@ -757,10 +757,10 @@ settle_mode (int trials, uint32_t seed0, int check, int emit)
     for (size_t b = 0; b < (check ? 1u : 3u); b++)
       {
         const double es = ess[a], bn = bns[b];
-        const double sd = sqrt (DP_ADR_SETTLE_JITTER * bn);
+        const double sd = sqrt (DP_RATESYNC_SETTLE_JITTER * bn);
         /* One and a half deviations inside the edge, and the edge itself. */
         const double d[2]
-            = { 0.5 - 1.5 * sd, 0.5 - DP_ADR_SETTLE_SHIFT * MAP_X };
+            = { 0.5 - 1.5 * sd, 0.5 - DP_RATESYNC_SETTLE_SHIFT * MAP_X };
         long   used[2] = { 0, 0 }, slip[2] = { 0, 0 };
         double z[2], sum[4]                = { 0.0 };
         for (int q = 0; q < 2; q++)
@@ -784,9 +784,9 @@ settle_mode (int trials, uint32_t seed0, int check, int emit)
                      scat  = sqrt ((sum[3] - open * sum[2]) / sum[0]);
         double       rule  = 0.0;
         uint32_t     trans;
-        DP_REQUIRE (dp_async_dsss_receiver_settle_rule (
-                        bn, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
-                        DP_CCSDS_415_CODE_ONLY_SYM, &rule, &trans)
+        DP_REQUIRE (dp_ratesync_settle_rule (bn, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
+                                             DP_CCSDS_415_CODE_ONLY_SYM, &rule,
+                                             &trans)
                     == DP_OK);
         const double meas
             = (0.5 - 3.72 * sqrt (jit * bn + scat * scat))
@@ -803,17 +803,18 @@ settle_mode (int trials, uint32_t seed0, int check, int emit)
           {
             double lo, hi;
             dp_wilson ((double)slip[q], (double)used[q], &lo, &hi);
-            DP_CHECK_MSG (lo <= settle_tail (DP_ADR_SETTLE_JITTER,
-                                             DP_ADR_SETTLE_SHIFT, bn, d[q],
-                                             q ? MAP_X : 0.0),
+            DP_CHECK_MSG (lo <= settle_tail (DP_RATESYNC_SETTLE_JITTER,
+                                             DP_RATESYNC_SETTLE_SHIFT, bn,
+                                             d[q], q ? MAP_X : 0.0),
                           "the strobe slips no oftener than the settle rule "
                           "allows for");
           }
         if (check)
           {
-            DP_CHECK_MSG (open <= DP_ADR_SETTLE_OPEN,
+            DP_CHECK_MSG (open <= DP_RATESYNC_SETTLE_OPEN,
                           "the opening error a rate leaves");
-            DP_CHECK_MSG (scat <= DP_ADR_SETTLE_SCATTER, "and its scatter");
+            DP_CHECK_MSG (scat <= DP_RATESYNC_SETTLE_SCATTER,
+                          "and its scatter");
           }
       }
   return 0;

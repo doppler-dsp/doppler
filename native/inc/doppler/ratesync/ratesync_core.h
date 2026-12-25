@@ -315,6 +315,15 @@ extern "C"
     double lock_stat;     /**< last block-averaged lock_signal.              */
     dp_lockdet_state_t lock; /**< declare/drop rule stepped on lock_stat.    */
 
+    /* ── has the rate settled (off unless configured) ───────────────── */
+    int      settle_on;     /**< Config: dp_ratesync_loop_configure_settle(). */
+    size_t   settle_window; /**< Config: its longest run, symbols.        */
+    double   settle_rate;   /**< The largest rate error that counts.      */
+    uint32_t settle_need;   /**< Transitions it must hold for.            */
+    uint32_t settle_run;    /**< Transitions held so far.                 */
+    int      settle_sign;   /**< The last symbol's sign; 0 at first.      */
+    int      settled;       /**< 1 once held, until the lock drops.       */
+
     dp_ratesync_tlm_t tlm; /**< live telemetry attachment; zeroed in blobs.  */
   } dp_ratesync_loop_t;
 
@@ -517,10 +526,98 @@ extern "C"
    *  @return Symbols; infinity at `bn = 0`, a loop that does not steer. */
   double dp_ratesync_loop_settle_time (const dp_ratesync_loop_t *l);
 
+  /** @brief How long the loop's rate must hold before it is trusted, and how
+   *         close to nominal.
+   *
+   *  The eye opens before the loop has the right rate. Over a run of symbols
+   *  with no transition nothing corrects the strobe, and a wrong rate can
+   *  carry it onto the next symbol. The rate returned lets at most one such
+   *  run in 10,000 slip; docs/design/async-dsss-receiver.md, "`locked`: one
+   *  answer from the five", derives it.
+   *
+   *  The four numbers behind it were measured with the in-phase detector
+   *  (DP_RATESYNC_TED_DTTL_INPHASE) on BPSK at 4 to 10 dB and bandwidths of
+   *  0.0025 to 0.01; `validate_mpsk_receiver_dttl --settle N` prints them.
+   *
+   *  @param bn           Loop noise bandwidth, normalized to the symbol
+   *                      rate; > 0.
+   *  @param zeta         Its damping; > 0.
+   *  @param window       Longest run without a transition, symbols; 0 for
+   *                      random data.
+   *  @param max_rate     Written: the largest rate error, as a fraction.
+   *  @param transitions  Written: transitions it must hold for.
+   *  @return DP_OK, or DP_ERR_INVALID with nothing written when an argument
+   *          is out of range or the loop is too wide for any rate to do. */
+  int dp_ratesync_settle_rule (double bn, double zeta, size_t window,
+                               double *max_rate, uint32_t *transitions);
+
+  /** @brief Have the loop say when its rate has settled.
+   *
+   *  Off on a new loop: `settled` is then 0. On, it is sized by
+   *  dp_ratesync_settle_rule() at the loop's own `bn` and `zeta`, and the
+   *  owner gives it the loop's symbols through dp_ratesync_loop_settle().
+   *  Either way the count starts again. A new window while it is on keeps
+   *  the last symbol, so the next one can be a transition.
+   *  dp_ratesync_loop_configure() sizes it again.
+   *
+   *  @param l       Must be non-NULL.
+   *  @param on      Non-zero: on.
+   *  @param window  As dp_ratesync_settle_rule() takes it; not read when
+   *                 off.
+   *  @return DP_OK, or DP_ERR_INVALID when the rule refuses, with nothing
+   *          changed. */
+  int dp_ratesync_loop_configure_settle (dp_ratesync_loop_t *l, int on,
+                                         size_t window);
+
+  /** @brief Has the rate settled, over the symbols the loop just gave?
+   *
+   *  A symbol with no transition corrects nothing, so it does not count, and
+   *  a signal that never changes symbol never settles. A rate out of bounds
+   *  starts the count again. Once settled it stays so until the lock drops
+   *  or a coast begins. Does nothing while the test is off.
+   *
+   *  The rate and the lock are read once a call, so call it each time a few
+   *  symbols have come out.
+   *
+   *  @param l         Must be non-NULL.
+   *  @param y         The symbols, with the carrier off them: the real part's
+   *                   sign is read, so this is for BPSK.
+   *  @param n         How many.
+   *  @param coasting  Non-zero while the owner knows that the signal is gone
+   *                   or faded. The loop then runs on noise, which moves its
+   *                   rate, and its lock is slower to say so: nothing counts,
+   *                   and a signal that returns settles anew.
+   *  @return `settled`: 1 or 0. */
+  JM_FORCEINLINE int
+  dp_ratesync_loop_settle (dp_ratesync_loop_t *l, const float _Complex *y,
+                           size_t n, int coasting)
+  {
+    if (!l->settle_on)
+      return 0;
+    const int ok = fabs (l->lf.integ) <= l->settle_rate;
+    const int on = l->lock.locked && !coasting;
+    if (!on)
+      l->settle_run = 0, l->settled = 0;
+    else if (!ok)
+      l->settle_run = 0;
+    for (size_t i = 0; i < n; i++)
+      {
+        const int sign = crealf (y[i]) < 0.0f ? -1 : 1;
+        if (on && ok && l->settle_sign && sign != l->settle_sign
+            && l->settle_run < l->settle_need)
+          l->settle_run++;
+        l->settle_sign = sign;
+      }
+    if (l->settle_run >= l->settle_need)
+      l->settled = 1;
+    return l->settled;
+  }
+
   /** @brief Retune the loop; preserves the integrator (and so the lock).
    *
    *  A (@p bn, @p zeta) outside dp_loop_filter_params_ok() is refused:
-   *  nothing changes.
+   *  nothing changes. So is one too wide for the settle test, while that is
+   *  on (dp_ratesync_loop_configure_settle()).
    *
    *  @param l     Must be non-NULL.
    *  @param bn    Loop noise bandwidth, normalized to the symbol rate.
@@ -593,7 +690,7 @@ extern "C"
 /** @brief State-blob magic for the timing loop (FourCC "RSLP"). */
 #define DP_RATESYNC_LOOP_STATE_MAGIC DP_FOURCC ('R', 'S', 'L', 'P')
 /** @brief Timing-loop blob layout version. */
-#define DP_RATESYNC_LOOP_STATE_VERSION 5u /* v5: the lock's whole LockDet and its block length, so configure_lock_raw() survives (#2083, #4046); v4: the detector (ted), packed
+#define DP_RATESYNC_LOOP_STATE_VERSION 6u /* v6: the settle test and its window, count and answer (#4098); v5: the lock's whole LockDet and its block length, so configure_lock_raw() survives (#2083, #4046); v4: the detector (ted), packed
                                         * as a reject key; v3: the
                                         * lifecycle (state,
                                         * presence, had_lock, miss_run,
@@ -1499,7 +1596,7 @@ extern "C"
 /** @brief State-blob magic for RateSync (FourCC "RATS"). */
 #define DP_RATESYNC_STATE_MAGIC DP_FOURCC ('R', 'A', 'T', 'S')
 /** @brief RateSync blob layout version. */
-#define DP_RATESYNC_STATE_VERSION 5u /* v5: the loop's child packs its lock's configuration (#2083, #4046); v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */
+#define DP_RATESYNC_STATE_VERSION 6u /* v6: the loop's child carries the settle test (#4098); v5: the loop's child packs its lock's configuration (#2083, #4046); v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */
 
   /** @brief Bytes dp_ratesync_get_state() writes (envelope + payload + child).
    *  @param state  Must be non-NULL.

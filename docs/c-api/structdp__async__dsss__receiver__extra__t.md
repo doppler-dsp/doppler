@@ -77,9 +77,6 @@ _The receiver's own fields in its state blob, after the envelope and before the 
 |  double | [**seed\_chip\_phase**](#variable-seed_chip_phase)  <br> |
 |  double | [**seed\_doppler\_hz\_est**](#variable-seed_doppler_hz_est)  <br> |
 |  uint64\_t | [**segments**](#variable-segments)  <br> |
-|  uint64\_t | [**settle\_run**](#variable-settle_run)  <br> |
-|  int64\_t | [**settle\_sign**](#variable-settle_sign)  <br> |
-|  uint64\_t | [**settled**](#variable-settled)  <br> |
 |  uint64\_t | [**sps**](#variable-sps)  <br> |
 |  uint64\_t | [**srch\_hist\_len**](#variable-srch_hist_len)  <br> |
 |  uint64\_t | [**srch\_n**](#variable-srch_n)  <br> |
@@ -857,60 +854,6 @@ uint64_t dp_async_dsss_receiver_extra_t::segments;
 
 
 Layout key: must match the receiver. 
-
-
-        
-
-<hr>
-
-
-
-### variable settle\_run 
-
-```C++
-uint64_t dp_async_dsss_receiver_extra_t::settle_run;
-```
-
-
-
-v33: transitions the rate has held for. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable settle\_sign 
-
-```C++
-int64_t dp_async_dsss_receiver_extra_t::settle_sign;
-```
-
-
-
-v33: the last symbol's sign, -1, 0 or +1. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable settled 
-
-```C++
-uint64_t dp_async_dsss_receiver_extra_t::settled;
-```
-
-
-
-v33: 1 once the rate has settled. 
- 
 
 
         

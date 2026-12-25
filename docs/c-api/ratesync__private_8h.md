@@ -87,6 +87,14 @@ _Where the terminal stage's next output reads the input._ [More...](#detailed-de
 
 
 
+## Macros
+
+| Type | Name |
+| ---: | :--- |
+| define  | [**DP\_RATESYNC\_SETTLE\_JITTER**](ratesync__private_8h.md#define-dp_ratesync_settle_jitter)  `0.29`<br> |
+| define  | [**DP\_RATESYNC\_SETTLE\_OPEN**](ratesync__private_8h.md#define-dp_ratesync_settle_open)  `0.73`<br> |
+| define  | [**DP\_RATESYNC\_SETTLE\_SCATTER**](ratesync__private_8h.md#define-dp_ratesync_settle_scatter)  `0.036`<br> |
+| define  | [**DP\_RATESYNC\_SETTLE\_SHIFT**](ratesync__private_8h.md#define-dp_ratesync_settle_shift)  `0.32`<br> |
 
 ## Detailed Description
 
@@ -256,6 +264,77 @@ static inline double dp_ratesync_next_read (
 
 
 
+
+<hr>
+## Macro Definition Documentation
+
+
+
+
+
+### define DP\_RATESYNC\_SETTLE\_JITTER 
+
+```C++
+#define DP_RATESYNC_SETTLE_JITTER `0.29`
+```
+
+
+
+The strobe's error squared is this times bn, where it decides a slip. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_RATESYNC\_SETTLE\_OPEN 
+
+```C++
+#define DP_RATESYNC_SETTLE_OPEN `0.73`
+```
+
+
+
+Rate over bn times this is how far off the loop's rate already put it. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_RATESYNC\_SETTLE\_SCATTER 
+
+```C++
+#define DP_RATESYNC_SETTLE_SCATTER `0.036`
+```
+
+
+
+The rms scatter about that. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_RATESYNC\_SETTLE\_SHIFT 
+
+```C++
+#define DP_RATESYNC_SETTLE_SHIFT `0.32`
+```
+
+
+
+Rate over bn times this is how much nearer the slip point a rate brings. 
+
+
+        
 
 <hr>
 

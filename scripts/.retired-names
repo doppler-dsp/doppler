@@ -165,3 +165,7 @@ dp_wlan_ppdu_why_max_out	dp_wlan_ppdu_max_out
 \bsymsync_(step|step_ted)\b	dp_symsync_<name>: scripts/rename_prefix.py changes a caller (#4099)
 \bu8_to_f32_(midpoint|shift)\b	dp_u8_to_f32_<name>: scripts/rename_prefix.py changes a caller (#4099)
 \bwfm_synth_(bit_ahead|bit_next|bit_symbol|bps|cont_dsss_chip|frame_ahead|frames_end|mls_poly|next_symbol|shape|shaper_prime|snr_over_fs)\b	dp_wfm_synth_<name>: scripts/rename_prefix.py changes a caller (#4099)
+
+# doppler#4098: whether the timing rate has settled is the timing loop's question,
+# so its rule moved there with the count that uses it.
+\bdp_async_dsss_receiver_settle_rule\b	dp_ratesync_settle_rule(), the same arguments and answer (#4098)

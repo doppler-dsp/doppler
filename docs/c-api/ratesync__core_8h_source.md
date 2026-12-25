@@ -118,6 +118,14 @@ extern "C"
     size_t avgs;          
     double lock_stat;     
     dp_lockdet_state_t lock; 
+    /* ── has the rate settled (off unless configured) ───────────────── */
+    int      settle_on;     
+    size_t   settle_window; 
+    double   settle_rate;   
+    uint32_t settle_need;   
+    uint32_t settle_run;    
+    int      settle_sign;   
+    int      settled;       
     dp_ratesync_tlm_t tlm; 
   } dp_ratesync_loop_t;
 
@@ -176,6 +184,37 @@ extern "C"
 
   double dp_ratesync_loop_settle_time (const dp_ratesync_loop_t *l);
 
+  int dp_ratesync_settle_rule (double bn, double zeta, size_t window,
+                               double *max_rate, uint32_t *transitions);
+
+  int dp_ratesync_loop_configure_settle (dp_ratesync_loop_t *l, int on,
+                                         size_t window);
+
+  JM_FORCEINLINE int
+  dp_ratesync_loop_settle (dp_ratesync_loop_t *l, const float _Complex *y,
+                           size_t n, int coasting)
+  {
+    if (!l->settle_on)
+      return 0;
+    const int ok = fabs (l->lf.integ) <= l->settle_rate;
+    const int on = l->lock.locked && !coasting;
+    if (!on)
+      l->settle_run = 0, l->settled = 0;
+    else if (!ok)
+      l->settle_run = 0;
+    for (size_t i = 0; i < n; i++)
+      {
+        const int sign = crealf (y[i]) < 0.0f ? -1 : 1;
+        if (on && ok && l->settle_sign && sign != l->settle_sign
+            && l->settle_run < l->settle_need)
+          l->settle_run++;
+        l->settle_sign = sign;
+      }
+    if (l->settle_run >= l->settle_need)
+      l->settled = 1;
+    return l->settled;
+  }
+
   int dp_ratesync_loop_configure (dp_ratesync_loop_t *l, double bn,
                                   double zeta);
 
@@ -200,7 +239,7 @@ extern "C"
  * packed as a reject key: a blob from a loop on the other detector is
  * refused, because every running field was settled under that detector. */
 #define DP_RATESYNC_LOOP_STATE_MAGIC DP_FOURCC ('R', 'S', 'L', 'P')
-#define DP_RATESYNC_LOOP_STATE_VERSION 5u /* v5: the lock's whole LockDet and its block length, so configure_lock_raw() survives (#2083, #4046); v4: the detector (ted), packed
+#define DP_RATESYNC_LOOP_STATE_VERSION 6u /* v6: the settle test and its window, count and answer (#4098); v5: the lock's whole LockDet and its block length, so configure_lock_raw() survives (#2083, #4046); v4: the detector (ted), packed
                                         * as a reject key; v3: the
                                         * lifecycle (state,
                                         * presence, had_lock, miss_run,
@@ -518,7 +557,7 @@ extern "C"
  * scalars of its own; config (sps/pulse/beta/span/m/num_phases/bn/zeta/ted) is
  * restored by create() and never packed. */
 #define DP_RATESYNC_STATE_MAGIC DP_FOURCC ('R', 'A', 'T', 'S')
-#define DP_RATESYNC_STATE_VERSION 5u /* v5: the loop's child packs its lock's configuration (#2083, #4046); v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */
+#define DP_RATESYNC_STATE_VERSION 6u /* v6: the loop's child carries the settle test (#4098); v5: the loop's child packs its lock's configuration (#2083, #4046); v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */
 
   size_t dp_ratesync_state_bytes (const dp_ratesync_state_t *state);
   void dp_ratesync_get_state (const dp_ratesync_state_t *state, void *blob);

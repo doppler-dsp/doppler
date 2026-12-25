@@ -261,7 +261,6 @@ dp_async_dsss_receiver_set_refine_min_blocks function
 dp_async_dsss_receiver_set_state function
 dp_async_dsss_receiver_set_telemetry function
 dp_async_dsss_receiver_set_threads function
-dp_async_dsss_receiver_settle_rule function
 dp_async_dsss_receiver_state_bytes function
 dp_async_dsss_receiver_status function
 dp_async_dsss_receiver_steps function
@@ -1623,6 +1622,7 @@ dp_ratesync_get_valid function
 dp_ratesync_loop_bind_cascade function
 dp_ratesync_loop_configure function
 dp_ratesync_loop_configure_lock_raw function
+dp_ratesync_loop_configure_settle function
 dp_ratesync_loop_decide function
 dp_ratesync_loop_get_state function
 dp_ratesync_loop_init function
@@ -1634,6 +1634,7 @@ dp_ratesync_loop_set_filter_telemetry function
 dp_ratesync_loop_set_presence function
 dp_ratesync_loop_set_state function
 dp_ratesync_loop_set_telemetry function
+dp_ratesync_loop_settle function
 dp_ratesync_loop_settle_time function
 dp_ratesync_loop_state_bytes function
 dp_ratesync_loop_take_output function
@@ -1645,6 +1646,7 @@ dp_ratesync_set_bn function
 dp_ratesync_set_presence function
 dp_ratesync_set_state function
 dp_ratesync_set_telemetry function
+dp_ratesync_settle_rule function
 dp_ratesync_state_bytes function
 dp_ratesync_step function
 dp_ratesync_step_ted function

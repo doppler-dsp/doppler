@@ -277,7 +277,7 @@ The surfaces a composing caller needs and no earlier section reaches. A receiver
 | property | measured |
 |---|---|
 | `reset()` reproduces the first run | True |
-| serialized size | 1172 bytes |
+| serialized size | 1212 bytes |
 | resume from a blob, mid-stream | bit-exact: True |
 | a clobbered blob is rejected | ValueError: True |
 | telemetry probes published | 15 |
@@ -548,7 +548,7 @@ Claims a caller may rely on. A failure here is a regression, not a new finding �
 | PASS | with the un-levelled error growing as the level falls (47 ppm at unit amplitude to 259), which is the `A^2` under-drive on the axis the header names |
 | PASS | while the CARRIER lock statistic is blind to all of it — 0.968-0.968 levelled and 0.956-0.968 un-levelled — because the discriminator divides out its own `\|z\|^M`. A level problem is visible in `agc_gain_db` and `timing_rate`, and in neither `lock` nor the error rate |
 | PASS | `reset()` reproduces the first run bit for bit |
-| PASS | a 1172-byte blob resumes the receiver bit-exactly mid-stream, checked by overwriting a WARM instance so the blob has to DETERMINE the continuation rather than not contradict it |
+| PASS | a 1212-byte blob resumes the receiver bit-exactly mid-stream, checked by overwriting a WARM instance so the blob has to DETERMINE the continuation rather than not contradict it |
 | PASS | and a clobbered blob is rejected rather than reinterpreted |
 | PASS | the receiver publishes 15 telemetry probes spanning all three subsystems (`rx.car.*`, `rx.sync.*`, `rx.agc.*`) |
 | PASS | and the attach succeeds WHOLE: every probe carries the same record count (128), emitted once per symbol and thinned by `decim` alone |

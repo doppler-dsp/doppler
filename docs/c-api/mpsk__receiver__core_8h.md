@@ -153,7 +153,7 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 | Type | Name |
 | ---: | :--- |
 | define  | [**DP\_MPSK\_RECEIVER\_R\_STATE\_MAGIC**](mpsk__receiver__core_8h.md#define-dp_mpsk_receiver_r_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'P', 'S', 'R')`<br> |
-| define  | [**DP\_MPSK\_RECEIVER\_R\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-dp_mpsk_receiver_r_state_version)  `6u /\* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre \*/`<br> |
+| define  | [**DP\_MPSK\_RECEIVER\_R\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-dp_mpsk_receiver_r_state_version)  `7u /\* v7: the timing loop's settle test (#4098); v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre \*/`<br> |
 | define  | [**DP\_MPSK\_RECEIVER\_STATE\_MAGIC**](mpsk__receiver__core_8h.md#define-dp_mpsk_receiver_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'P', 'S', 'K')`<br> |
 | define  | [**DP\_MPSK\_RECEIVER\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-dp_mpsk_receiver_state_version)  `/* multi line expression */`<br> |
 
@@ -2156,7 +2156,7 @@ State-blob envelope magic for the real-IF face ("MPSR"); a blob from one face is
 ### define DP\_MPSK\_RECEIVER\_R\_STATE\_VERSION 
 
 ```C++
-#define DP_MPSK_RECEIVER_R_STATE_VERSION `6u /* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */`
+#define DP_MPSK_RECEIVER_R_STATE_VERSION `7u /* v7: the timing loop's settle test (#4098); v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */`
 ```
 
 

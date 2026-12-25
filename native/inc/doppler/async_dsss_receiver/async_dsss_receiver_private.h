@@ -29,19 +29,6 @@ extern "C"
 {
 #endif
 
-/* The measured numbers of dp_async_dsss_receiver_settle_rule(), each the worst
-   over 4 to 10 dB and timing bandwidths of 0.0025 to 0.01 (doppler#4040).
-   `validate_mpsk_receiver_dttl --settle N` prints them and its --check holds
-   them. `bn` is the timing loop's bandwidth, the errors are in symbols. */
-/** The strobe's error squared is this times bn, where it decides a slip. */
-#define DP_ADR_SETTLE_JITTER 0.29
-/** Rate over bn times this is how much nearer the slip point a rate brings. */
-#define DP_ADR_SETTLE_SHIFT 0.32
-/** Rate over bn times this is how far off the loop's rate already put it. */
-#define DP_ADR_SETTLE_OPEN 0.73
-/** The rms scatter about that. */
-#define DP_ADR_SETTLE_SCATTER 0.036
-
 /**
  * @brief dp_async_dsss_receiver_create() without its last step, the one
  *        use of the search's memory: for a receiver that will not search.

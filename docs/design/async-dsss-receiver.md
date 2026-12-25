@@ -1979,7 +1979,10 @@ The rate held at the start of an `L`-symbol window must be under
 for a timing loop of bandwidth `bn`. The half symbol, `L` and the scaling with
 `bn` are derived; the coefficients are measured, each the worst of 4 to 10 dB and
 of bandwidths 0.0025 to 0.01: `validate_mpsk_receiver_dttl --settle N` prints
-them, and its `--check` holds that none understates what it measures.
+them, and its `--check` holds that none understates what it measures. The rule
+and the count are the timing loop's own (`dp_ratesync_settle_rule()`,
+`dp_ratesync_loop_settle()`); the receiver gives it the window and says when it
+coasts.
 
 | term      | what it is                                                            |
 | --------- | --------------------------------------------------------------------- |

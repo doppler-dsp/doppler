@@ -91,85 +91,14 @@ adr_release_limit (const dp_async_dsss_receiver_state_t *s)
   return s->lost_confirm_samples + (uint64_t)ceil (rise);
 }
 
-/* Start the timing rate's hold again, with every fresh track chain. */
-static void
-adr_reset_lock (dp_async_dsss_receiver_state_t *s)
-{
-  s->settle_run  = 0;
-  s->settle_sign = 0;
-  s->settled     = 0;
-}
-
-int
-dp_async_dsss_receiver_settle_rule (double bn, double zeta, size_t window,
-                                    double *max_rate, uint32_t *transitions)
-{
-  if (!(bn > 0.0 && isfinite (bn)) || !(zeta > 0.0 && isfinite (zeta)))
-    return DP_ERR_INVALID;
-  /* The four measured numbers are DP_ADR_SETTLE_* (private header), which says
-     what prints them. 3.72 is the one-sided normal quantile of 1e-4: one
-     window in 10,000 slips at the rate returned. */
-  const double room
-      = 0.5
-        - 3.72
-              * sqrt (DP_ADR_SETTLE_JITTER * bn
-                      + DP_ADR_SETTLE_SCATTER * DP_ADR_SETTLE_SCATTER);
-  if (!(room > 0.0))
-    return DP_ERR_INVALID;
-  const double r
-      = room
-        / ((double)window + (DP_ADR_SETTLE_OPEN + DP_ADR_SETTLE_SHIFT) / bn);
-  const double wn = 2.0 * bn / (zeta + 1.0 / (4.0 * zeta));
-  /* From half a symbol off to the error a rate of r has made by itself;
-     half the symbols of random data carry a transition. */
-  const double k
-      = 0.5 * log (0.5 * bn / (DP_ADR_SETTLE_OPEN * r)) / (zeta * wn);
-  *max_rate    = r;
-  *transitions = k > 1.0 ? (uint32_t)ceil (k) : 1u;
-  return DP_OK;
-}
-
-/* Size the hold for the window configured, and start it again. */
+/* Have the timing loop say when its rate has settled, for the window
+ * configured. */
 static void
 adr_size_settle (dp_async_dsss_receiver_state_t *s)
 {
-  if (dp_async_dsss_receiver_settle_rule (
-          DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
-          s->ref_win, &s->settle_rate, &s->settle_need)
+  if (dp_ratesync_loop_configure_settle (&s->rx->l.timing, 1, s->ref_win)
       != DP_OK)
-    abort (); /* two constants the rule accepts */
-  s->settle_run = 0;
-  s->settled    = 0;
-}
-
-/* Has the timing loop's rate settled, over the symbols one code period gave.
- * A symbol with no transition corrects nothing, so it does not count; a rate
- * out of bounds starts the count again. Once settled it stays so until the
- * timing lock drops or a coast begins. In a coast the timing loop runs on
- * noise, which moves its rate, and its lock takes longer to say so than the
- * flags that start the coast: so nothing counts there, and a signal that
- * returns settles anew. */
-static void
-adr_settle (dp_async_dsss_receiver_state_t *s, const float _Complex *y,
-            size_t n)
-{
-  const dp_ratesync_loop_t *t  = &s->rx->l.timing;
-  const int                 ok = fabs (t->lf.integ) <= s->settle_rate;
-  const int                 on = t->lock.locked && !s->car_coasting;
-  if (!on)
-    s->settle_run = 0, s->settled = 0;
-  else if (!ok)
-    s->settle_run = 0;
-  for (size_t i = 0; i < n; i++)
-    {
-      const int sign = crealf (y[i]) < 0.0f ? -1 : 1;
-      if (on && ok && s->settle_sign && sign != s->settle_sign
-          && s->settle_run < s->settle_need)
-        s->settle_run++;
-      s->settle_sign = sign;
-    }
-  if (s->settle_run >= s->settle_need)
-    s->settled = 1;
+    abort (); /* a bandwidth and a damping the rule accepts */
 }
 
 /* The five flags' one answer: four tests, because `symbol_locked` and
@@ -177,7 +106,8 @@ adr_settle (dp_async_dsss_receiver_state_t *s, const float _Complex *y,
 static int
 adr_all_locked (const dp_async_dsss_receiver_state_t *s)
 {
-  if (s->state != DP_ASYNC_DSSS_RX_TRACKING || !s->rx || !s->settled)
+  if (s->state != DP_ASYNC_DSSS_RX_TRACKING || !s->rx
+      || !s->rx->l.timing.settled)
     return 0;
   const dp_lock_flag_t f[] = { { &s->dll->lock, 0.0 },
                                { (dp_lockdet_state_t *)&s->car.lockdet, 0.0 },
@@ -1459,7 +1389,6 @@ adr_seed_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   s->car_coasting  = 0;
   s->car_carry_len = 0;
   adr_strobe_build (s);
-  adr_reset_lock (s); /* fresh symbol-lock per pass */
 }
 
 /* Put a live chain of a new grid in place of the one held, and start it.
@@ -1475,9 +1404,10 @@ adr_rebuild_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   dp_mpsk_receiver_state_t *rx  = NULL;
   adr_build_track_chain (s, segments, sps, n, &dll, &rc, &rx);
   adr_free_track_chain (s);
-  s->dll             = dll;
-  s->rc              = rc;
-  s->rx              = rx;
+  s->dll = dll;
+  s->rc  = rc;
+  s->rx  = rx;
+  adr_size_settle (s);
   s->segments        = segments;
   s->sps             = sps;
   s->n               = n;
@@ -1961,7 +1891,7 @@ adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
                                                     n_rc, out, at, max_out)
                       : dp_mpsk_receiver_steps (s->rx, s->track_rc_out_buf,
                                                 n_rc, out, max_out);
-  adr_settle (s, out, n);
+  (void)dp_ratesync_loop_settle (&s->rx->l.timing, out, n, s->car_coasting);
   adr_sym_records (s, n);
   /* Last, so it closes the group of records the period's stages emitted. */
   if (s->tlm)
@@ -2636,8 +2566,6 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   obj->doppler_hz_est      = 0.0;
   obj->cn0_dbhz_est        = 0.0;
 
-  adr_reset_lock (obj);
-  adr_size_settle (obj);
   /* How far past its estimate the refine can decide, from the
      configuration (the field's comment has the terms). The refine's
      RateConverter is the same at every rebuild: its rate is fixed here.
@@ -3929,18 +3857,19 @@ dp_async_dsss_receiver_status (const dp_async_dsss_receiver_state_t *s)
       doppler_hz = 0.0;
     }
   dp_async_dsss_receiver_status_t r = {
-    .state                = s->state,
-    .doppler_hz           = doppler_hz,
-    .chip_phase           = dp_async_dsss_receiver_get_chip_phase (s),
-    .code_rate            = dp_async_dsss_receiver_get_code_rate (s),
-    .cn0_dbhz_est         = s->cn0_dbhz_est,
-    .code_locked          = dp_async_dsss_receiver_get_code_locked (s),
-    .locked               = dp_async_dsss_receiver_get_locked (s),
-    .symbol_locked        = dp_async_dsss_receiver_get_symbol_locked (s),
-    .carrier_locked       = dp_carrier_nda_get_locked (&s->car),
-    .demod_carrier_locked = s->rx ? dp_mpsk_receiver_get_locked (s->rx) : 0,
-    .sync_locked
-    = s->rx ? dp_mpsk_receiver_get_sync_locked (s->rx) && s->settled : 0,
+    .state                 = s->state,
+    .doppler_hz            = doppler_hz,
+    .chip_phase            = dp_async_dsss_receiver_get_chip_phase (s),
+    .code_rate             = dp_async_dsss_receiver_get_code_rate (s),
+    .cn0_dbhz_est          = s->cn0_dbhz_est,
+    .code_locked           = dp_async_dsss_receiver_get_code_locked (s),
+    .locked                = dp_async_dsss_receiver_get_locked (s),
+    .symbol_locked         = dp_async_dsss_receiver_get_symbol_locked (s),
+    .carrier_locked        = dp_carrier_nda_get_locked (&s->car),
+    .demod_carrier_locked  = s->rx ? dp_mpsk_receiver_get_locked (s->rx) : 0,
+    .sync_locked           = s->rx ? dp_mpsk_receiver_get_sync_locked (s->rx)
+                                         && s->rx->l.timing.settled
+                                   : 0,
     .lock_metric           = dp_async_dsss_receiver_get_lock_metric (s),
     .lock_threshold        = dp_async_dsss_receiver_get_lock_threshold (s),
     .car_last_error        = dp_async_dsss_receiver_get_car_last_error (s),
@@ -4207,9 +4136,6 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
   extra.ref_known            = (uint64_t)(s->ref_known != 0);
   extra.refine_periods       = s->refine_periods;
   extra.refine_dwell_periods = s->refine_dwell_periods;
-  extra.settle_run           = s->settle_run;
-  extra.settle_sign          = s->settle_sign;
-  extra.settled              = (uint64_t)(s->settled != 0);
   dp_w_bytes (&_w, &extra, sizeof extra);
   DP_W_CHILD (&_w, dp_correlator, s->acq);
   DP_W_CHILD (&_w, dp_lo, &s->refine_lo);
@@ -4327,8 +4253,6 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
       || (extra.ref_pol != 1 && extra.ref_pol != -1) || extra.ref_known > 1
       || (extra.ref_known && extra.ref_len < (uint64_t)s->ref_span)
       || (!s->ref_span && (extra.ref_known || extra.ref_pol != 1))
-      || extra.settle_run > (uint64_t)s->settle_need || extra.settle_sign < -1
-      || extra.settle_sign > 1 || extra.settled > 1
       || extra.refine_hist_len
              != (extra.refine_samples_fed < extra.refine_hist_cap
                      ? extra.refine_samples_fed
@@ -4476,9 +4400,6 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   s->ref_head             = (size_t)extra.ref_head;
   s->ref_pol              = (int)extra.ref_pol;
   s->ref_known            = (int)extra.ref_known;
-  s->settle_run           = (uint32_t)extra.settle_run;
-  s->settle_sign          = (int)extra.settle_sign;
-  s->settled              = (int)extra.settled;
   s->ref_trans            = adr_ref_trans_of (s);
   s->hold_len             = (size_t)extra.hold_len;
   s->fine_n               = (size_t)extra.fine_n;

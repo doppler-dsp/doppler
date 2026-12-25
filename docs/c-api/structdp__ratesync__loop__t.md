@@ -59,6 +59,13 @@ _The symbol-timing loop, independent of what feeds it._ [More...](#detailed-desc
 |  float \_Complex | [**ring**](#variable-ring)  <br> |
 |  size\_t | [**ring\_n**](#variable-ring_n)  <br> |
 |  size\_t | [**seed\_left**](#variable-seed_left)  <br> |
+|  uint32\_t | [**settle\_need**](#variable-settle_need)  <br> |
+|  int | [**settle\_on**](#variable-settle_on)  <br> |
+|  double | [**settle\_rate**](#variable-settle_rate)  <br> |
+|  uint32\_t | [**settle\_run**](#variable-settle_run)  <br> |
+|  int | [**settle\_sign**](#variable-settle_sign)  <br> |
+|  size\_t | [**settle\_window**](#variable-settle_window)  <br> |
+|  int | [**settled**](#variable-settled)  <br> |
 |  double | [**sps**](#variable-sps)  <br> |
 |  int | [**state**](#variable-state)  <br> |
 |  int | [**ted**](#variable-ted)  <br> |
@@ -531,6 +538,131 @@ size_t dp_ratesync_loop_t::seed_left;
 
 
 outputs until a seed is behind the loop: the seed's control is applied while this is above `m`, and the loop stays open until it is 0. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable settle\_need 
+
+```C++
+uint32_t dp_ratesync_loop_t::settle_need;
+```
+
+
+
+Transitions it must hold for. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable settle\_on 
+
+```C++
+int dp_ratesync_loop_t::settle_on;
+```
+
+
+
+Config: [**dp\_ratesync\_loop\_configure\_settle()**](ratesync__core_8h.md#function-dp_ratesync_loop_configure_settle). 
+
+
+        
+
+<hr>
+
+
+
+### variable settle\_rate 
+
+```C++
+double dp_ratesync_loop_t::settle_rate;
+```
+
+
+
+The largest rate error that counts. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable settle\_run 
+
+```C++
+uint32_t dp_ratesync_loop_t::settle_run;
+```
+
+
+
+Transitions held so far. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable settle\_sign 
+
+```C++
+int dp_ratesync_loop_t::settle_sign;
+```
+
+
+
+The last symbol's sign; 0 at first. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable settle\_window 
+
+```C++
+size_t dp_ratesync_loop_t::settle_window;
+```
+
+
+
+Config: its longest run, symbols. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable settled 
+
+```C++
+int dp_ratesync_loop_t::settled;
+```
+
+
+
+1 once held, until the lock drops. 
  
 
 

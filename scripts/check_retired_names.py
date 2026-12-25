@@ -92,8 +92,6 @@ RECORDS = (
     "docs/design/acq-surface-measurements/equiv-2825/sabotage.py",
     "docs/design/acq-surface-measurements/schedules-2831/sabotage.py",
 )
-# GitHub's own titles, as they are there.
-ISSUE_TITLES = ("docs/dev/issues.md", "docs/dev/issue-tiers.toml")
 # Rename codemods and their tests: each names every old identifier it
 # rewrites (see main()).
 RENAME_TOOLS = (
@@ -213,8 +211,6 @@ def main() -> int:
     # ...and a RENAME TOOL with its test: the codemod's table IS the list of
     # old names, so it cannot do its job without them. Named file by file.
     exempt |= {(ROOT / rel).resolve() for rel in RENAME_TOOLS}
-    # ...and the issue pages: the title of an issue about a name keeps it.
-    exempt |= {(ROOT / rel).resolve() for rel in ISSUE_TITLES}
 
     hits: list[str] = []
     for path in _files():

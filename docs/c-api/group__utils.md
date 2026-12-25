@@ -235,7 +235,7 @@ Two threads can share a context: one blocked in a receive or a send, another tha
 
 
 
-* **Inside a call: safe on its own.** Every send, receive, end of stream, flush, drain and [**dp\_ctx\_delete\_stream()**](group__utils.md#function-dp_ctx_delete_stream) holds the context while it runs. The destroy closes the context and returns without waiting for the call. A receive returns [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed) within about one interrupt latency ([**dp\_interrupt\_latency\_ms()**](dp__interrupt_8h.md#function-dp_interrupt_latency_ms), 100 ms by default). A frame it was already being handed is still delivered; if that was a Pull's, its ack is refused and the broker redelivers it. A send, a flush or a drain runs to its own end. Whichever finishes last frees the context.
+* **Inside a call: safe on its own.** Every send, receive, end of stream, flush, drain and [**dp\_ctx\_delete\_stream()**](group__utils.md#function-dp_ctx_delete_stream) holds the context while it runs. The destroy closes the context and returns without waiting for the call. A receive returns [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed) within about one interrupt latency ([**dp\_interrupt\_latency\_ms()**](dp__interrupt_8h.md#function-dp_interrupt_latency_ms), 100 ms by default). A frame it was already being handed is still delivered; if that was a Pull's, its ack is refused and the broker redelivers it. A send, a flush or a drain runs to its own end. Whichever finishes last frees the context, and returns that much later: up to the 500 ms [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) can take.
 * **Between two calls: it needs a hold.** A thread that will call again has only a pointer, which the destroy may have freed. Give that thread a hold BEFORE it can race the destroy; its next call then returns [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed) instead of reading freed memory.
 
 
@@ -245,6 +245,9 @@ One thing a destroy still waits for: a [**dp\_msg\_ack()**](group__msg.md#functi
 
 
 A hold keeps the memory, not the socket's use: after the destroy every call is refused. It does not make one context safe for two senders, or two receivers, at once.
+
+
+A second destroy of the same context does nothing, and is safe only while the caller still holds it. Without a hold the first may have freed it.
 
 
 

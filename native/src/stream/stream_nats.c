@@ -414,8 +414,13 @@ dp__nats_ctx_destroy (struct dp_ctx *ctx)
   /* The receive is told first: the link's lock below can be held by an ack
      that is publishing, and a receive must not wait for that to hear. */
   dp_mutex_lock (&ctx->life_mu);
-  ctx->closed = 1;
+  const int again = ctx->closed;
+  ctx->closed     = 1;
   dp_mutex_unlock (&ctx->life_mu);
+  /* The creator has one hold, and the destroy that closed the context dropped
+     it: dropping another here would take the caller's own. */
+  if (again)
+    return;
   /* Then the acks: one in flight completes here, before the subscription
      it reads can go, and every later one is refused (#2016). */
   dp_mutex_lock (&ctx->nats.link->mu);

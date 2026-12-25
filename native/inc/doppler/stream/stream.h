@@ -1306,7 +1306,8 @@ extern "C"
    *   default). A frame it was already being handed is still delivered; if
    *   that was a Pull's, its ack is refused and the broker redelivers it. A
    *   send, a flush or a drain runs to its own end. Whichever finishes
-   *   last frees the context.
+   *   last frees the context, and returns that much later: up to the 500 ms
+   *   dp_ctx_release() can take.
    * - **Between two calls: it needs a hold.** A thread that will call
    *   again has only a pointer, which the destroy may have freed. Give that
    *   thread a hold BEFORE it can race the destroy; its next call then
@@ -1319,6 +1320,10 @@ extern "C"
    * A hold keeps the memory, not the socket's use: after the destroy every
    * call is refused. It does not make one context safe for two senders, or
    * two receivers, at once.
+   *
+   * A second destroy of the same context does nothing, and is safe only
+   * while the caller still holds it. Without a hold the first may have
+   * freed it.
    *
    * @param ctx  Any context, one the caller knows is still valid: not yet
    *             destroyed, or held by someone else.

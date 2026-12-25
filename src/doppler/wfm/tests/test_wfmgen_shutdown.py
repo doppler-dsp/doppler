@@ -34,6 +34,7 @@ from __future__ import annotations
 import os
 import signal
 import socket
+import struct
 import subprocess
 import threading
 import time
@@ -41,7 +42,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from doppler.tests._platform import posix_only
+from doppler.tests._platform import WINDOWS, ctrl_c, own_console
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
@@ -49,9 +50,14 @@ if TYPE_CHECKING:
 
 REPO = repo_root(__file__)
 
-# These signal a child's process group, which has no Windows counterpart.
-pytestmark = posix_only("signals a child process group")
-WFMGEN = REPO / "build" / "native" / "src" / "wfmcompose" / "wfmgen"
+WFMGEN = (
+    REPO
+    / "build"
+    / "native"
+    / "src"
+    / "wfmcompose"
+    / ("wfmgen.exe" if WINDOWS else "wfmgen")
+)
 
 #: How long the interrupted process may take to exit. Generous next to the
 #: drain budget it may legitimately spend, and far below the hang it guards
@@ -91,7 +97,7 @@ def _start(*args: str) -> tuple[subprocess.Popen[str], list[str]]:
         stderr=subprocess.STDOUT,
         stdin=subprocess.DEVNULL,
         text=True,
-        start_new_session=True,
+        **(own_console() if WINDOWS else {"start_new_session": True}),
     )
     sink: list[str] = []
 
@@ -105,7 +111,19 @@ def _start(*args: str) -> tuple[subprocess.Popen[str], list[str]]:
 
 
 def _interrupt(proc: subprocess.Popen[str]) -> None:
-    os.killpg(os.getpgid(proc.pid), signal.SIGINT)
+    """Ctrl+C: SIGINT to the group, or a real console event on Windows."""
+    if WINDOWS:
+        ctrl_c(proc.pid)
+    else:
+        os.killpg(os.getpgid(proc.pid), signal.SIGINT)
+
+
+def _kill(proc: subprocess.Popen[str]) -> None:
+    if WINDOWS:
+        proc.kill()
+    else:
+        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    proc.wait(timeout=5)
 
 
 def _wait_until(predicate, deadline_s: float, what: str) -> None:
@@ -125,16 +143,16 @@ def _stop_cleanly(proc: subprocess.Popen[str], sink: list[str]) -> float:
     try:
         proc.wait(timeout=STOP_DEADLINE_S)
     except subprocess.TimeoutExpired:
-        os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-        proc.wait(timeout=5)
+        _kill(proc)
         pytest.fail(
             "wfmgen ignored SIGINT: a --continuous run has no other way to "
             "end, so an unhandled signal is an unkillable-by-Ctrl+C process"
         )
     elapsed = time.monotonic() - started
     assert proc.returncode == 0, (
-        f"wfmgen exited {proc.returncode} on SIGINT (negative means it was "
-        f"KILLED by the signal rather than handling it)\n"
+        f"wfmgen exited {proc.returncode} on SIGINT (negative, or "
+        f"0xC000013A on Windows, means it was KILLED by the signal rather "
+        f"than handling it)\n"
         f"{''.join(sink)[-1500:]}"
     )
     return elapsed
@@ -146,7 +164,10 @@ def test_continuous_file_run_stops_and_leaves_a_readable_capture(
     """The file half: exit 0, and the capture is still valid."""
     _require_binary()
     out = tmp_path / "capture.tmp"
-    proc, sink = _start("--continuous", "--realtime", "--output", str(out))
+    proc, sink = _start(
+        *("--continuous", "--realtime", "--file-type", "blue"),
+        *("--output", str(out)),
+    )
     try:
         _wait_until(
             lambda: out.exists() and out.stat().st_size > 0,
@@ -157,12 +178,15 @@ def test_continuous_file_run_stops_and_leaves_a_readable_capture(
         assert elapsed < STOP_DEADLINE_S
     finally:
         if proc.poll() is None:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-            proc.wait(timeout=5)
+            _kill(proc)
 
     # The point of leaving the loop rather than dying in it: close() runs,
-    # so the header is written and the file is a capture rather than a
-    # prefix of one.
+    # so the header says how much data there is. A killed run leaves the
+    # placeholder, 0, in front of its samples (doppler#4132).
+    raw = out.read_bytes()
+    data_start, data_size = struct.unpack_from("<2d", raw, 32)
+    assert data_size == len(raw) - data_start > 0
+
     from doppler import wfm
 
     reader = wfm.Reader(str(out))
@@ -201,8 +225,7 @@ def test_continuous_nats_run_stops_cleanly() -> None:
         assert elapsed < STOP_DEADLINE_S
     finally:
         if proc.poll() is None:
-            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-            proc.wait(timeout=5)
+            _kill(proc)
 
 
 _STARTED_AT: dict[int, float] = {}

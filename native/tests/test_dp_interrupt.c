@@ -12,9 +12,12 @@
 
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-#ifndef _WIN32
+#ifdef _WIN32
+#include <windows.h>
+#else
 /* Set by the previous handler, to prove chaining actually calls it. */
 static volatile sig_atomic_t prior_ran = 0;
 
@@ -82,9 +85,9 @@ test_latency_knob (void)
  * `sigemptyset`. None of them exist on Windows, where dp_interrupt delivers
  * through console control events instead (SetConsoleCtrlHandler). raise()
  * there goes through the CRT's signal() table and never reaches a console
- * handler, so these cannot be ported by swapping signal numbers -- the
- * Windows path needs its own test, tracked on doppler#1364. The three tests
- * outside this region run on every platform. */
+ * handler, so these cannot be ported by swapping signal numbers: the #else
+ * half sends real console events instead. The tests outside this region run
+ * on every platform. */
 #ifndef _WIN32
 static void
 test_signal_sets_the_flag (void)
@@ -250,7 +253,153 @@ test_slot_exhaustion_is_refused (void)
   dp_resume ();
 }
 
-#endif /* !_WIN32 */
+#else /* _WIN32 */
+
+/* Windows: a real Ctrl+C, and who hears it (doppler#4132).
+ *
+ * A console event goes to every process on the console, and the outcome
+ * under test is whether the process DIES, so each case is this program run
+ * again as a child, in a console of its own, sending the event to itself.
+ * The child's exit code is the evidence: what it survived with, or the
+ * system's STATUS_CONTROL_C_EXIT.
+ *
+ * Sabotage: `return FALSE` always in dp_win_ctrl_handler() and every "armed
+ * alone" case dies; `return TRUE` always and the signal() handlers are no
+ * longer heard. */
+#define WIN_DIED 0xC000013Aul
+#define WIN_LIVED(flag, heard) (0x100ul | (flag) << 4 | (heard))
+
+enum win_other
+{
+  OTHER_NONE,
+  OTHER_SIGNAL_BEFORE,
+  OTHER_IGNORE_BEFORE,
+  OTHER_CONSOLE_BEFORE,
+  OTHER_CONSOLE_AFTER,
+  OTHER_SIGNAL_AFTER
+};
+
+static const struct win_case
+{
+  const char    *what;
+  int            sig;
+  enum win_other other; /* who else is listening */
+  int            arm, restore, presses;
+  unsigned long  want;
+} win_cases[] = {
+  { "nothing armed: the event is real", SIGINT, OTHER_NONE, 0, 0, 1,
+    WIN_DIED },
+  { "armed alone", SIGINT, OTHER_NONE, 1, 0, 1, WIN_LIVED (1, 0) },
+  { "armed alone, pressed twice", SIGINT, OTHER_NONE, 1, 0, 2,
+    WIN_LIVED (2, 0) },
+  { "armed, then restored", SIGINT, OTHER_NONE, 1, 1, 1, WIN_DIED },
+  { "after a signal() handler", SIGINT, OTHER_SIGNAL_BEFORE, 1, 0, 1,
+    WIN_LIVED (1, 1) },
+  /* The CRT resets a handler to SIG_DFL as it calls it, so the second
+     press finds nobody. */
+  { "after a one-shot signal() handler, pressed twice", SIGINT,
+    OTHER_SIGNAL_BEFORE, 1, 0, 2, WIN_LIVED (2, 1) },
+  { "after SIG_IGN", SIGINT, OTHER_IGNORE_BEFORE, 1, 0, 1, WIN_LIVED (1, 0) },
+  { "after a console handler, which is not reached", SIGINT,
+    OTHER_CONSOLE_BEFORE, 1, 0, 1, WIN_LIVED (1, 0) },
+  { "before a console handler", SIGINT, OTHER_CONSOLE_AFTER, 1, 0, 1,
+    WIN_LIVED (1, 1) },
+  { "before a signal() handler, which answers alone", SIGINT,
+    OTHER_SIGNAL_AFTER, 1, 0, 1, WIN_LIVED (0, 1) },
+  { "Ctrl+Break, armed alone", SIGBREAK, OTHER_NONE, 1, 0, 1,
+    WIN_LIVED (1, 0) },
+  { "Ctrl+Break, after a signal() handler", SIGBREAK, OTHER_SIGNAL_BEFORE, 1,
+    0, 1, WIN_LIVED (1, 1) },
+};
+#define WIN_CASES (sizeof win_cases / sizeof *win_cases)
+
+static volatile LONG win_heard;
+
+static void
+win_on_signal (int sig)
+{
+  (void)sig;
+  InterlockedIncrement (&win_heard);
+}
+
+static BOOL WINAPI
+win_on_event (DWORD type)
+{
+  (void)type;
+  InterlockedIncrement (&win_heard);
+  return FALSE;
+}
+
+static int
+win_child (const struct win_case *c)
+{
+  /* "Ignore Ctrl+C" is inherited, and a CI runner may have set it. */
+  SetConsoleCtrlHandler (NULL, FALSE);
+
+  if (c->other == OTHER_SIGNAL_BEFORE)
+    signal (c->sig, win_on_signal);
+  if (c->other == OTHER_IGNORE_BEFORE)
+    signal (c->sig, SIG_IGN);
+  if (c->other == OTHER_CONSOLE_BEFORE)
+    SetConsoleCtrlHandler (win_on_event, TRUE);
+  if (c->arm && dp_interrupt_on_signal (c->sig) != DP_OK)
+    return 2;
+  if (c->other == OTHER_SIGNAL_AFTER)
+    signal (c->sig, win_on_signal);
+  if (c->other == OTHER_CONSOLE_AFTER)
+    SetConsoleCtrlHandler (win_on_event, TRUE);
+  if (c->restore && dp_restore_signal (c->sig) != DP_OK)
+    return 3;
+
+  for (int i = 1; i <= c->presses; i++)
+    {
+      if (!GenerateConsoleCtrlEvent (
+              c->sig == SIGINT ? CTRL_C_EVENT : CTRL_BREAK_EVENT, 0))
+        return 4;
+      /* The event arrives on a thread of its own. Wait for it, then long
+         enough for the rest of the chain, the system's kill included. */
+      for (int ms = 0; ms < 5000 && dp_interrupted () + win_heard < i;
+           ms += 10)
+        Sleep (10);
+      Sleep (100);
+    }
+  return (int)WIN_LIVED ((unsigned long)dp_interrupted (),
+                         (unsigned long)win_heard);
+}
+
+static void
+test_a_real_console_event (void)
+{
+  char exe[MAX_PATH], cmd[MAX_PATH + 32];
+  DP_CHECK (GetModuleFileNameA (NULL, exe, sizeof exe) < sizeof exe);
+
+  for (size_t i = 0; i < WIN_CASES; i++)
+    {
+      STARTUPINFOA        si = { sizeof si };
+      PROCESS_INFORMATION pi;
+      DWORD               got = 0;
+      si.dwFlags              = STARTF_USESHOWWINDOW;
+      si.wShowWindow          = SW_HIDE;
+      snprintf (cmd, sizeof cmd, "\"%s\" %zu", exe, i);
+      if (!CreateProcessA (NULL, cmd, NULL, NULL, FALSE, CREATE_NEW_CONSOLE,
+                           NULL, NULL, &si, &pi))
+        {
+          DP_CHECK_MSG (0, "the child did not start");
+          return;
+        }
+      if (WaitForSingleObject (pi.hProcess, 30000) != WAIT_OBJECT_0)
+        TerminateProcess (pi.hProcess, 1);
+      WaitForSingleObject (pi.hProcess, INFINITE);
+      GetExitCodeProcess (pi.hProcess, &got);
+      CloseHandle (pi.hThread);
+      CloseHandle (pi.hProcess);
+      if (got != win_cases[i].want)
+        printf ("  exit 0x%lX, expected 0x%lX\n", got, win_cases[i].want);
+      DP_CHECK_MSG (got == win_cases[i].want, win_cases[i].what);
+    }
+}
+
+#endif /* _WIN32 */
 
 /* The process-global rendezvous, at the layer that owns it.
  *
@@ -314,8 +463,15 @@ test_adopting_a_foreign_state_redirects_the_flag (void)
 }
 
 int
-main (void)
+main (int argc, char **argv)
 {
+#ifdef _WIN32
+  if (argc > 1)
+    return win_child (&win_cases[(size_t)atoi (argv[1]) % WIN_CASES]);
+#else
+  (void)argc;
+  (void)argv;
+#endif
   test_flag_round_trip ();
   test_a_second_request_escalates ();
   test_adopting_a_foreign_state_redirects_the_flag ();
@@ -330,6 +486,8 @@ main (void)
   test_chaining_calls_a_sigaction_predecessor ();
   test_uncatchable_signal_is_refused ();
   test_slot_exhaustion_is_refused ();
+#else
+  test_a_real_console_event ();
 #endif
 
   DP_TEST_END ("test_dp_interrupt");

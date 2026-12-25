@@ -9,12 +9,19 @@ binding, where only this half could reach it.
 from __future__ import annotations
 
 import signal
+import subprocess
+import sys
 
 import numpy as np
 import pytest
 
 from doppler.interrupt import Interrupt
-from doppler.tests._platform import HARMLESS_SIGNAL, WINDOWS, posix_only
+from doppler.tests._platform import (
+    HARMLESS_SIGNAL,
+    WINDOWS,
+    own_console,
+    posix_only,
+)
 
 #: A guard that arms nothing. `np.zeros(1)` -- the scaffold's default -- is
 #: signal 0, which cannot be installed, so it raises rather than measuring
@@ -67,6 +74,32 @@ def test_context_manager_arms_and_restores() -> None:
 
     assert signal.getsignal(signal.SIGUSR1) == before
     Interrupt(NO_SIGNALS)  # clears the flag for whatever runs next
+
+
+#: Arms the guard over Python's own SIGINT handler, presses Ctrl+C on its
+#: console twice, and exits 10 * (KeyboardInterrupts) + (the flag).
+_PRESS_TWICE = """
+import ctypes, signal, sys, time
+from doppler.interrupt import Interrupt
+raised = 0
+with Interrupt([signal.SIGINT]) as it:
+    for _ in range(2):
+        try:
+            ctypes.windll.kernel32.GenerateConsoleCtrlEvent(0, 0)
+            time.sleep(10)
+        except KeyboardInterrupt:
+            raised += 1
+    sys.exit(10 * raised + it.interrupted())
+"""
+
+
+@pytest.mark.skipif(not WINDOWS, reason="sends a Windows console event")
+def test_a_real_ctrl_c_reaches_python_and_the_flag() -> None:
+    """The guard hears it and Python still raises, each time (#4132)."""
+    child = subprocess.run(
+        [sys.executable, "-c", _PRESS_TWICE], timeout=60, **own_console()
+    )
+    assert child.returncode == 22
 
 
 def test_leaving_the_block_does_not_swallow_the_interrupt() -> None:

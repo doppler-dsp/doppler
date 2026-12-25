@@ -341,7 +341,7 @@ jobs:
       - name: Mint the App token the repin is pushed with
         id: app
         if: env.HAS_APP == 'true'
-        uses: actions/create-github-app-token@v3.4.0
+        uses: actions/create-github-app-token@v3.5.0
         with:
           client-id: ${{ secrets.CI_IMAGE_APP_CLIENT_ID }}
           private-key: ${{ secrets.CI_IMAGE_APP_PRIVATE_KEY }}

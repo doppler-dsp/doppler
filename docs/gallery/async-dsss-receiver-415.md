@@ -146,7 +146,7 @@ python -m doppler.examples.async_dsss_receiver_415_demo out.png
 ```
 
 The C twin is
-`native/examples/async_dsss_receiver_415_demo.c`.
+[`async_dsss_receiver_415_demo.c`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/native/examples/async_dsss_receiver_415_demo.c).
 It runs the same captures with the same seeds through the same receiver and
 makes the same checks, through the C API, and it prints the same lines: a pair
 test runs both twins from one build and compares them. It shows what the
@@ -154,4 +154,4 @@ binding hides: the capture streamed through the rate converter and the Doppler
 channel one push at a time, the buffers the caller owns, and the per-push
 record kept from `status()`.
 
-Source: `src/doppler/examples/async_dsss_receiver_415_demo.py`.
+Source: [`async_dsss_receiver_415_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/examples/async_dsss_receiver_415_demo.py).

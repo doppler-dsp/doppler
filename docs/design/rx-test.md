@@ -255,7 +255,9 @@ residual constellation rotation (which resolves an M-fold ambiguity), and `ok`
 says whether to believe any of it.
 
 Also present: `dp_ber_settle`, `dp_ber_score`, `dp_ber_ci`, `dp_ber_enough`,
-`dp_ber_measure`, `dp_ber_evm_m2m4`, `dp_ber_report`. `dp_ber_settle` wraps
+`dp_ber_measure`, `dp_ber_report`. The last two call the library's
+`dp_ber_meter_measure()` and `dp_ber_meter_report()`, which also read the EVM and
+the blind Es/N0 over the window they score. `dp_ber_settle` wraps
 `ber_core.h`'s `dp_ber_settle_syms`, `dp_ber_lock_symbol` and
 `dp_ber_settle_from`. The settling budget it documents is
 `2*(5/bn_timing + 5/bn_carrier)`, taken as

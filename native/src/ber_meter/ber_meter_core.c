@@ -7,6 +7,7 @@
 #include "doppler/ber_meter/ber_meter_core.h"
 #include "doppler/ber/ber_core.h"
 #include "doppler/detection/detection_core.h"
+#include "doppler/dp_crc.h"
 #include "doppler/mpsk/mpsk_core.h"
 #include "doppler/snr/snr_core.h"
 #include <limits.h>
@@ -48,7 +49,9 @@ void
 dp_ber_meter_reset (dp_ber_meter_state_t *s)
 {
   s->errors = s->symbols = s->bit_errors = s->bits = 0;
-  s->skipped = s->bursts = 0;
+  s->skipped = s->bursts = s->checked = s->refused = 0;
+  s->evm_sum = s->snr_sum = 0.0;
+  s->verdict              = DP_BER_VERDICT_UNMEASURED;
 }
 
 int
@@ -63,8 +66,27 @@ dp_ber_meter_set_truth (dp_ber_meter_state_t *s, const uint8_t *truth,
   free (s->truth);
   s->truth = dp_xmalloc (truth_len);
   memcpy (s->truth, truth, truth_len);
-  s->truth_len = truth_len;
+  s->truth_len         = truth_len;
+  const dp_crc_t model = DP_CRC_32_ISO_HDLC;
+  s->truth_crc         = dp_crc_bytes (&model, truth, truth_len);
   return DP_OK;
+}
+
+/* The stored alignment and the truth it came from: a lag means nothing
+   against any other. */
+static void
+arm (dp_ber_meter_state_t *s, int armed)
+{
+  s->armed    = armed;
+  s->from_len = s->truth_len;
+  s->from_crc = s->truth_crc;
+}
+
+static int
+truth_fits (const dp_ber_meter_state_t *s)
+{
+  return s->truth && s->from_len == s->truth_len
+         && s->from_crc == s->truth_crc;
 }
 
 /* The threshold on the normalised statistic R = sqrt(2 * sum_k |C_k|^2 /
@@ -116,6 +138,20 @@ in_marker (size_t t, size_t t0, size_t n_marker, size_t period, size_t occ)
   return (off % period) < n_marker;
 }
 
+/* What a marker, a search and its Pfa are when the caller leaves them out. */
+static void
+search_defaults (size_t *n_marker, int *lag_span, double *pfa)
+{
+  if (!*n_marker)
+    *n_marker = DP_BER_SYNC_SYMS;
+  if (*lag_span <= 0)
+    *lag_span = DP_BER_LAG_SPAN;
+  if (*lag_span > (DP_BER_MAX_LAGS - 1) / 2)
+    *lag_span = (DP_BER_MAX_LAGS - 1) / 2;
+  if (!(*pfa > 0.0) || *pfa >= 1.0)
+    *pfa = DP_BER_SYNC_PFA;
+}
+
 dp_ber_align_t
 dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
                      const uint8_t *truth, size_t truth_len, int m, size_t t0,
@@ -139,14 +175,7 @@ dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
 
   if (!rx || !truth)
     return a;
-  if (!n_marker)
-    n_marker = DP_BER_SYNC_SYMS;
-  if (lag_span <= 0)
-    lag_span = DP_BER_LAG_SPAN;
-  if (2 * lag_span + 1 > DP_BER_MAX_LAGS)
-    lag_span = (DP_BER_MAX_LAGS - 1) / 2;
-  if (!(pfa > 0.0) || pfa >= 1.0)
-    pfa = DP_BER_SYNC_PFA;
+  search_defaults (&n_marker, &lag_span, &pfa);
   nl = 2 * (long)lag_span + 1;
   if (n_marker < 8 || t0 + n_marker > truth_len)
     return a;
@@ -303,6 +332,8 @@ dp_ber_align_why (int refusal)
       return "peak on the edge of the lag search";
     case DP_BER_REFUSAL_AMBIGUOUS:
       return "ambiguous peak: a runner-up lag is within 3 dB";
+    case DP_BER_REFUSAL_NO_MARKER:
+      return "no stretch of the truth can fix an alignment at this noise";
     default:
       return "no alignment tried";
     }
@@ -434,18 +465,15 @@ dp_ber_marker_place (const uint8_t *truth, size_t n_truth,
                      const float _Complex *rx, size_t n_rx, int m, size_t t,
                      size_t n_marker, int lag_span, double pfa, int dir)
 {
-  const size_t n = n_marker ? n_marker : DP_BER_SYNC_SYMS;
-  if (lag_span <= 0)
-    lag_span = DP_BER_LAG_SPAN;
-  if (2 * lag_span + 1 > DP_BER_MAX_LAGS)
-    lag_span = (DP_BER_MAX_LAGS - 1) / 2;
-  if (!(pfa > 0.0) || pfa >= 1.0)
-    pfa = DP_BER_SYNC_PFA;
-  const size_t    span = (size_t)lag_span;
-  const size_t    step = n / 2 ? n / 2 : 1;
-  float _Complex *rep  = dp_xmalloc ((n + 2 * span) * sizeof *rep);
-  double         *r2   = dp_xmalloc ((4 * span + 1) * sizeof *r2);
-  size_t          out  = SIZE_MAX;
+  search_defaults (&n_marker, &lag_span, &pfa);
+  const size_t    n     = n_marker;
+  const size_t    span  = (size_t)lag_span;
+  const size_t    step  = n / 2 ? n / 2 : 1;
+  const size_t    room  = n + 2 * span;
+  const size_t    cells = 4 * span + 1;
+  float _Complex *rep   = dp_xmallocn (room, sizeof *rep);
+  double         *r2    = dp_xmallocn (cells, sizeof *r2);
+  size_t          out   = SIZE_MAX;
   for (;;)
     {
       if (t + n > n_truth)
@@ -488,6 +516,15 @@ dp_ber_marker_place (const uint8_t *truth, size_t n_truth,
   return out;
 }
 
+/* The meter's last alignment becomes a refusal: nothing to score. */
+static void
+refuse (dp_ber_meter_state_t *s, int why)
+{
+  s->last         = (dp_ber_align_t){ 0 };
+  s->last.refusal = why;
+  s->armed        = 0;
+}
+
 int64_t
 dp_ber_meter_marker_place (const dp_ber_meter_state_t *s,
                            const float _Complex *rx, size_t rx_len, size_t t0,
@@ -515,12 +552,17 @@ dp_ber_meter_align (dp_ber_meter_state_t *s, const float _Complex *rx,
                     size_t rx_len, size_t t0, size_t n_marker, size_t period,
                     int lag_span, double pfa)
 {
+  if (!s->truth)
+    {
+      refuse (s, DP_BER_REFUSAL_WRONG_TRUTH);
+      return 0;
+    }
   s->last = dp_ber_meter_detect (s, rx, rx_len, t0, n_marker, period, lag_span,
                                  pfa);
   s->mk_t0     = t0;
   s->mk_n      = n_marker ? n_marker : DP_BER_SYNC_SYMS;
   s->mk_period = period;
-  s->armed     = s->last.ok; /* a failed detection leaves nothing to score */
+  arm (s, s->last.ok); /* a failed detection leaves nothing to score */
   return s->last.ok;
 }
 
@@ -539,8 +581,9 @@ dp_ber_meter_score (dp_ber_meter_state_t *s, const float _Complex *rx,
   size_t scored   = 0;
 
   /* No usable alignment: scoring at the zeroed lag/phase would count a
-     misaligned burst's symbols as errors (#2651). Refused, counters kept. */
-  if (!rx || !s->truth || !s->armed)
+     misaligned burst's symbols as errors (#2651), and so would a lag
+     against another truth. Refused, counters kept. */
+  if (!rx || !s->armed || !truth_fits (s))
     return 0;
   if (hi > rx_len)
     hi = rx_len;
@@ -575,8 +618,155 @@ dp_ber_meter_score (dp_ber_meter_state_t *s, const float _Complex *rx,
       s->bits += (size_t)s->bps;
     }
   if (scored)
-    s->bursts++;
+    {
+      s->bursts++;
+      s->win_lo = lo;
+      s->win_hi = hi;
+      /* The cross-checks see the window the rate saw: a different one
+         disagrees with it for no fault of the receiver's. */
+      if (hi - lo >= 20)
+        {
+          s->evm_sum += dp_ber_evm_db (rx, hi, lo, hi, s->m);
+          s->snr_sum += dp_snr_m2m4_db (rx + lo, hi - lo);
+          s->checked++;
+        }
+    }
   return scored;
+}
+
+const char *
+dp_ber_verdict_why (int verdict)
+{
+  switch (verdict)
+    {
+    case DP_BER_VERDICT_OK:
+      return "ok";
+    case DP_BER_VERDICT_REFUSED:
+      return "a burst was refused: its symbols are in no rate";
+    case DP_BER_VERDICT_NO_SYMBOLS:
+      return "no symbols scored";
+    case DP_BER_VERDICT_EVM_TOO_GOOD:
+      return "EVM beats an ideal stream at the stated Es/N0";
+    case DP_BER_VERDICT_BEATS_THEORY:
+      return "fewer errors than the coherent bound allows at the stated "
+             "Es/N0";
+    case DP_BER_VERDICT_SNR_OFF:
+      return "blind M2M4 Es/N0 disagrees with the stated one";
+    case DP_BER_VERDICT_SCATTERED:
+      return "EVM is worse than the noise explains: no steady constellation";
+    case DP_BER_VERDICT_FEW_ERRORS:
+      return "error target not reached: the interval is wider than asked for";
+    default:
+      return "nothing measured";
+    }
+}
+
+/* Every comparison with a NaN is false, so what was not stated, or could not
+   be read, refuses nothing. */
+static int
+verdict_of (const dp_ber_meter_state_t *s, const dp_ber_meter_report_t *r)
+{
+  if (r->refused)
+    return DP_BER_VERDICT_REFUSED;
+  if (!r->symbols)
+    return DP_BER_VERDICT_NO_SYMBOLS;
+  if (r->evm_db < dp_ber_evm_ideal_db (r->esn0_db) - DP_BER_EVM_AGREE_DB)
+    return DP_BER_VERDICT_EVM_TOO_GOOD;
+  /* Its own rate and not the interval's, which lies wholly under the truth
+     once in 200 good reports. One error more than was counted: the upper limit
+     for a count at a given length, which a burst is until the error target is
+     reached. It holds with no errors too. */
+  if (dp_ber_confidence (r->errors + 1, r->symbols,
+                         1.0 - 2.0 * DP_BER_SYNC_PFA)
+          .hi
+      < r->theory_ser)
+    return DP_BER_VERDICT_BEATS_THEORY;
+  if (fabs (r->snr_db - r->esn0_db) > DP_BER_M2M4_AGREE_DB)
+    return DP_BER_VERDICT_SNR_OFF;
+  /* Judged as at 30 dB from there up: what is left of the EVM is then 0.04
+     rad of phase, a tenth of the way to an 8PSK decision boundary, and an
+     ideal reading that goes to -inf would refuse a noiseless stream. */
+  if (r->evm_db
+      > dp_ber_evm_ideal_db (fmin (r->snr_db, 30.0)) + DP_BER_EVM_AGREE_DB)
+    return DP_BER_VERDICT_SCATTERED;
+  return dp_ber_meter_get_enough (s) ? DP_BER_VERDICT_OK
+                                     : DP_BER_VERDICT_FEW_ERRORS;
+}
+
+dp_ber_meter_report_t
+dp_ber_meter_report (dp_ber_meter_state_t *s, double esn0_db)
+{
+  const dp_ber_interval_t se   = dp_ber_meter_ser (s);
+  const dp_ber_interval_t be   = dp_ber_meter_ber (s);
+  const dp_ber_loss_t     loss = dp_ber_meter_loss (s, esn0_db);
+  const double            esn0 = pow (10.0, esn0_db / 10.0);
+  const double            n    = (double)s->checked;
+  dp_ber_meter_report_t   r;
+
+  r.ser        = se.p_hat;
+  r.ser_lo     = se.lo;
+  r.ser_hi     = se.hi;
+  r.ber        = be.p_hat;
+  r.ber_lo     = be.lo;
+  r.ber_hi     = be.hi;
+  r.errors     = s->errors;
+  r.symbols    = s->symbols;
+  r.bit_errors = s->bit_errors;
+  r.bits       = s->bits;
+  r.evm_db     = s->checked ? s->evm_sum / n : NAN;
+  r.snr_db     = s->checked ? s->snr_sum / n : NAN;
+  r.esn0_db    = esn0_db;
+  r.theory_ser = isnan (esn0_db) ? NAN : dp_ber_theory_ser (s->m, esn0);
+  r.theory_ber = isnan (esn0_db) ? NAN : dp_ber_theory_ber (s->m, esn0);
+  r.loss_db    = loss.loss_db;
+  r.loss_lo    = loss.lo;
+  r.loss_hi    = loss.hi;
+  r.start      = s->start;
+  r.lo         = s->win_lo;
+  r.hi         = s->win_hi;
+  r.least      = s->least;
+  r.measured   = s->bursts;
+  r.refused    = s->refused;
+  r.verdict = s->verdict = verdict_of (s, &r);
+  r.ok                   = r.verdict == DP_BER_VERDICT_OK;
+  return r;
+}
+
+dp_ber_meter_report_t
+dp_ber_meter_measure (dp_ber_meter_state_t *s, const float _Complex *rx,
+                      size_t rx_len, double esn0_db, size_t start,
+                      size_t n_marker, int lag_span, double pfa)
+{
+  search_defaults (&n_marker, &lag_span, &pfa);
+  /* A full lag span past the start, so the marker is inside the part to be
+     scored whatever the lag, still unknown, turns out to be. */
+  const size_t t0 = start + (size_t)lag_span;
+  s->start        = start;
+  s->least        = t0 + n_marker + 1;
+  s->win_lo = s->win_hi = 0;
+  if (!s->truth)
+    refuse (s, DP_BER_REFUSAL_WRONG_TRUTH);
+  else if (rx_len < s->least || s->truth_len < s->least)
+    refuse (s, DP_BER_REFUSAL_TOO_SHORT);
+  else
+    {
+      const size_t at
+          = dp_ber_marker_place (s->truth, s->truth_len, rx, rx_len, s->m, t0,
+                                 n_marker, lag_span, pfa, 1);
+      if (at == SIZE_MAX)
+        refuse (s, DP_BER_REFUSAL_NO_MARKER);
+      else if (dp_ber_meter_align (s, rx, rx_len, at, n_marker, 0, lag_span,
+                                   pfa))
+        {
+          /* Past the marker, which is known and so is not scored. */
+          const long end = (long)(at + n_marker) - s->last.lag;
+          size_t     lo  = end > (long)start ? (size_t)end : start;
+          if (!dp_ber_meter_score (s, rx, rx_len, lo, rx_len))
+            refuse (s, DP_BER_REFUSAL_TOO_SHORT);
+        }
+    }
+  s->refused += !s->armed;
+  return dp_ber_meter_report (s, esn0_db);
 }
 
 void
@@ -587,7 +777,7 @@ dp_ber_meter_set_align (dp_ber_meter_state_t *s, dp_ber_align_t align,
   s->mk_t0     = t0;
   s->mk_n      = n_marker ? n_marker : DP_BER_SYNC_SYMS;
   s->mk_period = period;
-  s->armed     = 1;
+  arm (s, 1);
 }
 
 int
@@ -662,16 +852,20 @@ dp_ber_meter_get_conf (const dp_ber_meter_state_t *s)
  * configuration, reinstalled by set_truth(). That keeps a blob small and
  * independent of however many symbols the reference happens to be. */
 
+/* Every scalar field but the configuration, in one order for both ways. */
+#define BLOB_FIELDS 32u
+
 size_t
 dp_ber_meter_state_bytes (const dp_ber_meter_state_t *s)
 {
   (void)s;
-  return sizeof (dp_state_hdr_t) + 6 * sizeof (uint64_t);
+  return sizeof (dp_state_hdr_t) + BLOB_FIELDS * sizeof (uint64_t);
 }
 
 void
 dp_ber_meter_get_state (const dp_ber_meter_state_t *s, void *blob)
 {
+  const dp_ber_align_t *a = &s->last;
   dp_writer_t w = dp_writer_init (blob, dp_ber_meter_state_bytes (s));
   dp_w_hdr (&w, DP_BER_METER_STATE_MAGIC, DP_BER_METER_STATE_VERSION,
             dp_ber_meter_state_bytes (s));
@@ -681,6 +875,34 @@ dp_ber_meter_get_state (const dp_ber_meter_state_t *s, void *blob)
   dp_w_u64 (&w, (uint64_t)s->bits);
   dp_w_u64 (&w, (uint64_t)s->skipped);
   dp_w_u64 (&w, (uint64_t)s->bursts);
+  dp_w_u64 (&w, (uint64_t)s->checked);
+  dp_w_u64 (&w, (uint64_t)s->refused);
+  dp_w_f64 (&w, s->evm_sum);
+  dp_w_f64 (&w, s->snr_sum);
+  /* the alignment score() uses, and the marker it came from */
+  dp_w_u64 (&w, (uint64_t)(int64_t)a->lag);
+  dp_w_f64 (&w, a->phase);
+  dp_w_f64 (&w, a->stat);
+  dp_w_f64 (&w, a->threshold);
+  dp_w_f64 (&w, a->margin_db);
+  dp_w_f64 (&w, a->runner_db);
+  dp_w_u64 (&w, (uint64_t)a->occurrences);
+  dp_w_u64 (&w, (uint64_t)a->slips);
+  dp_w_u64 (&w, (uint64_t)a->saturated);
+  dp_w_u64 (&w, (uint64_t)a->ok);
+  dp_w_u64 (&w, (uint64_t)a->refusal);
+  dp_w_u64 (&w, (uint64_t)s->mk_t0);
+  dp_w_u64 (&w, (uint64_t)s->mk_n);
+  dp_w_u64 (&w, (uint64_t)s->mk_period);
+  dp_w_u64 (&w, (uint64_t)s->armed);
+  dp_w_u64 (&w, (uint64_t)s->from_len);
+  dp_w_u64 (&w, s->from_crc);
+  /* the last measure(), for its report */
+  dp_w_u64 (&w, (uint64_t)s->start);
+  dp_w_u64 (&w, (uint64_t)s->win_lo);
+  dp_w_u64 (&w, (uint64_t)s->win_hi);
+  dp_w_u64 (&w, (uint64_t)s->least);
+  dp_w_u64 (&w, (uint64_t)s->verdict);
 }
 
 int
@@ -692,14 +914,50 @@ dp_ber_meter_set_state (dp_ber_meter_state_t *s, const void *blob)
                                       DP_BER_METER_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
-  r             = dp_reader_init (blob, dp_ber_meter_state_bytes (s));
-  r.off         = sizeof (dp_state_hdr_t); /* past the envelope */
-  s->errors     = (size_t)dp_r_u64 (&r);
-  s->symbols    = (size_t)dp_r_u64 (&r);
-  s->bit_errors = (size_t)dp_r_u64 (&r);
-  s->bits       = (size_t)dp_r_u64 (&r);
-  s->skipped    = (size_t)dp_r_u64 (&r);
-  s->bursts     = (size_t)dp_r_u64 (&r);
+  /* Decoded beside the meter and checked whole: a refused blob changes
+     nothing. The copy keeps the configuration and the truth. */
+  dp_ber_meter_state_t t = *s;
+  dp_ber_align_t      *a = &t.last;
+  r                      = dp_reader_init (blob, dp_ber_meter_state_bytes (s));
+  r.off                  = sizeof (dp_state_hdr_t); /* past the envelope */
+  t.errors               = (size_t)dp_r_u64 (&r);
+  t.symbols              = (size_t)dp_r_u64 (&r);
+  t.bit_errors           = (size_t)dp_r_u64 (&r);
+  t.bits                 = (size_t)dp_r_u64 (&r);
+  t.skipped              = (size_t)dp_r_u64 (&r);
+  t.bursts               = (size_t)dp_r_u64 (&r);
+  t.checked              = (size_t)dp_r_u64 (&r);
+  t.refused              = (size_t)dp_r_u64 (&r);
+  t.evm_sum              = dp_r_f64 (&r);
+  t.snr_sum              = dp_r_f64 (&r);
+  a->lag                 = (int)(int64_t)dp_r_u64 (&r);
+  a->phase               = dp_r_f64 (&r);
+  a->stat                = dp_r_f64 (&r);
+  a->threshold           = dp_r_f64 (&r);
+  a->margin_db           = dp_r_f64 (&r);
+  a->runner_db           = dp_r_f64 (&r);
+  a->occurrences         = (size_t)dp_r_u64 (&r);
+  a->slips               = (size_t)dp_r_u64 (&r);
+  a->saturated           = (int)dp_r_u64 (&r);
+  a->ok                  = (int)dp_r_u64 (&r);
+  const uint64_t refusal = dp_r_u64 (&r);
+  t.mk_t0                = (size_t)dp_r_u64 (&r);
+  t.mk_n                 = (size_t)dp_r_u64 (&r);
+  t.mk_period            = (size_t)dp_r_u64 (&r);
+  t.armed                = (int)dp_r_u64 (&r);
+  t.from_len             = (size_t)dp_r_u64 (&r);
+  t.from_crc             = dp_r_u64 (&r);
+  t.start                = (size_t)dp_r_u64 (&r);
+  t.win_lo               = (size_t)dp_r_u64 (&r);
+  t.win_hi               = (size_t)dp_r_u64 (&r);
+  t.least                = (size_t)dp_r_u64 (&r);
+  const uint64_t verdict = dp_r_u64 (&r);
+  if (refusal > DP_BER_REFUSAL_WRONG_TRUTH
+      || verdict > DP_BER_VERDICT_FEW_ERRORS)
+    return DP_ERR_INVALID;
+  a->refusal = (int)refusal;
+  t.verdict  = (int)verdict;
+  *s         = t;
   return DP_OK;
 }
 
@@ -746,7 +1004,13 @@ dp_ber_meter_get_align_saturated (const dp_ber_meter_state_t *s)
 int
 dp_ber_meter_get_align_ok (const dp_ber_meter_state_t *s)
 {
-  return s->last.ok;
+  return s->last.ok && truth_fits (s);
+}
+int
+dp_ber_meter_get_align_refusal (const dp_ber_meter_state_t *s)
+{
+  return s->armed && !truth_fits (s) ? DP_BER_REFUSAL_WRONG_TRUTH
+                                     : s->last.refusal;
 }
 
 dp_ber_loss_t

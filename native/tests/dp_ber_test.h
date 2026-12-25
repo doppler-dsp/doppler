@@ -110,11 +110,6 @@
  * rank-one (doppler#2496): 8.6 dB. Either way the alignment is decided, not
  * guessed. */
 
-/** @brief How far, in dB, dp_ber_report() lets the blind M2M4 Es/N0 sit from
- * the stated one before it calls the stimulus wrong. A name, so a record
- * can show how close a measurement sits to it. */
-#define DP_BER_M2M4_AGREE_DB 3.0
-
 /* --- 1. Theory - the coherent M-PSK bound, in one place ------------------ */
 
 /* Q(x) is the library's dp_ber_qfunc (ber/ber_core.h); the harness used to
@@ -176,6 +171,25 @@ typedef struct
   const char *why;
 } dp_ber_sync_t;
 
+/** @brief The library's alignment, in the harnesses' record. */
+static inline dp_ber_sync_t
+dp_ber_sync_of (dp_ber_align_t a)
+{
+  dp_ber_sync_t o;
+  o.lag         = a.lag;
+  o.phase       = a.phase;
+  o.stat        = a.stat;
+  o.threshold   = a.threshold;
+  o.margin_db   = a.margin_db;
+  o.runner_db   = a.runner_db;
+  o.occurrences = a.occurrences;
+  o.slips       = a.slips;
+  o.saturated   = a.saturated;
+  o.ok          = a.ok;
+  o.why         = a.ok ? "aligned" : dp_ber_align_why (a.refusal);
+  return o;
+}
+
 /**
  * @brief Detect the (lag, phase) alignment of @p rx by correlating a marker.
  *
@@ -215,24 +229,12 @@ dp_ber_sync (const float _Complex *rx, size_t n_rx, const uint8_t *truth,
              double pfa)
 {
   dp_ber_marker_t def = { NULL, DP_BER_SYNC_SYMS, 0, 0, 0 };
-  dp_ber_sync_t   o;
   dp_ber_align_t  a;
   if (!mk)
     mk = &def;
-  a     = dp_ber_align_detect (rx, n_rx, mk->sym ? mk->sym : truth, n_truth, m,
-                               mk->t0, mk->n, mk->period, (int)lag_span, pfa);
-  o.lag = a.lag;
-  o.phase       = a.phase;
-  o.stat        = a.stat;
-  o.threshold   = a.threshold;
-  o.margin_db   = a.margin_db;
-  o.runner_db   = a.runner_db;
-  o.occurrences = a.occurrences;
-  o.slips       = a.slips;
-  o.saturated   = a.saturated;
-  o.ok          = a.ok;
-  o.why         = a.ok ? "aligned" : dp_ber_align_why (a.refusal);
-  return o;
+  a = dp_ber_align_detect (rx, n_rx, mk->sym ? mk->sym : truth, n_truth, m,
+                           mk->t0, mk->n, mk->period, (int)lag_span, pfa);
+  return dp_ber_sync_of (a);
 }
 
 /** @brief Positions dp_ber_align_at() may move on to, half a marker apart:
@@ -366,7 +368,6 @@ typedef struct
   int                   m, bps; /**< mirrors of its configuration          */
   unsigned long         target_errors;
   unsigned long         errors, symbols, bit_errors, bits, skipped, bursts;
-  double evm_sum, m2m4_sum; /**< test-side cross-checks               */
 } dp_ber_t;
 
 /** @brief Refresh the mirrors from the meter. */
@@ -378,19 +379,7 @@ dp_ber_refresh (dp_ber_t *b)
   b->bit_errors = (unsigned long)dp_ber_meter_get_bit_errors (b->meter);
   b->bits       = (unsigned long)dp_ber_meter_get_bits (b->meter);
   b->skipped    = (unsigned long)dp_ber_meter_get_skipped (b->meter);
-}
-
-/** @brief Accumulate the two truth-free cross-checks over `[lo, hi)` — the
- *  SAME window the error rate used. Composition over library primitives, not
- *  a second implementation of either. */
-static inline int
-dp_ber_evm_m2m4 (dp_ber_t *b, const float _Complex *rx, size_t lo, size_t hi)
-{
-  if (hi <= lo || hi - lo < 20)
-    return 0;
-  b->evm_sum += dp_ber_evm_db (rx, hi, lo, hi, b->m);
-  b->m2m4_sum += dp_snr_m2m4_db (rx + lo, hi - lo);
-  return 1;
+  b->bursts     = (unsigned long)b->meter->bursts;
 }
 
 /** @brief Reset an accumulator for constellation @p m and an error target. */
@@ -403,7 +392,6 @@ dp_ber_init (dp_ber_t *b, int m, unsigned long target_errors)
   b->meter         = dp_ber_meter_create (b->m, b->target_errors, DP_BER_CONF);
   b->errors = b->symbols = b->bit_errors = b->bits = 0;
   b->skipped = b->bursts = 0;
-  b->evm_sum = b->m2m4_sum = 0.0;
 }
 
 /** @brief Release the meter behind a dp_ber_t. */
@@ -467,8 +455,6 @@ dp_ber_score (dp_ber_t *b, const float _Complex *rx, size_t lo, size_t hi,
   dp_ber_meter_set_align (b->meter, a, t0, mn, pd);
   dp_ber_meter_score (b->meter, rx, hi, lo, hi);
   dp_ber_refresh (b);
-  if (dp_ber_evm_m2m4 (b, rx, lo, hi))
-    b->bursts++;
 }
 
 /* --- 5. The confidence interval - exact, at every error count ------------ */
@@ -560,37 +546,15 @@ typedef struct
 } dp_ber_report_t;
 
 /**
- * @brief Apply the three gates to an accumulated measurement.
+ * @brief The library's report, with a harness's two gates before it.
  *
- * The `sane` gate is the one that catches what a passing test never questions.
- * It fails when:
+ * The rates, the cross-checks and the verdict are dp_ber_meter_report()'s,
+ * whose header has the rules. A harness adds what only it can know, whether
+ * the window was settled and this burst aligned, and asks both first: no
+ * truth-free check sees an unsettled window. An 8PSK measurement once read an
+ * EVM within 0.3 dB of the bound beside an SER of 5.9e-3.
  *
- *   - **the EVM BEATS the matched-filter bound** by more than 1 dB. `EVM_dB =
- *     -(Es/N0)_dB` at the matched-filter output (an I/Q-plane quantity against
- *     an I/Q-plane bound — no factor of two, and quoting one flatters the
- *     result by 3 dB). Nothing can be better than that, so an EVM below it
- *     means the measurement is wrong, never that the receiver is brilliant;
- *   - **the whole SER interval sits BELOW the coherent bound.** A receiver
- *     cannot beat theory at its own Es/N0. Statistically significant "better
- *     than theory" is the signature of an alignment that was optimised over
- *     rather than detected, or of scoring known symbols;
- *   - **the blind M2M4 Es/N0 disagrees with the stated one by > 3 dB.** It is
- *     truth-free and independent, so a disagreement means the stimulus is not
- *     at the Es/N0 you think it is;
- *   - **EVM and M2M4 disagree with each other by > 4 dB.** They are not
- *     redundant: M2M4 uses only `|x|^2` and `|x|^4` moments, so it is
- *     ROTATION-BLIND, while the EVM estimates one global rotation. A spinning
- *     constant-modulus constellation reads a healthy M2M4 and a collapsed EVM
- *     — measured `ber=0.404 evm=-2.5 dB m2m4=15.3 dB`, which localised the
- *     fault to unrecovered carrier phase and ruled out SNR, timing and a
- *     symbol famine in one measurement.
- *
- * Note what `sane` does NOT claim. Both truth-free validators estimate the
- * constellation rotation from the data, so **neither can see an unsettled
- * window**: an 8PSK measurement once read an EVM within 0.3 dB of the bound,
- * a mean phase error of -0.0002 rad, and not one symbol beyond the +-pi/8
- * decision boundary, beside an SER of 5.9e-3. That is what the `settled` gate
- * is for, and why it is separate.
+ * `sane` is the verdict with few errors allowed: `enough` is its own gate.
  *
  * @param b        The accumulator.
  * @param esn0_db  Matched-filter-output Es/N0 the stimulus was built at.
@@ -604,18 +568,27 @@ static inline dp_ber_report_t
 dp_ber_report (const dp_ber_t *b, double esn0_db, const dp_ber_sync_t *sy,
                size_t lo, size_t hi, int settled, double conf)
 {
-  dp_ber_report_t r;
-  double          esn0 = pow (10.0, esn0_db / 10.0);
-  double          n    = (double)(b->bursts ? b->bursts : 1);
+  /* On a copy: the mirrors are the harness's to fill, the confidence is the
+     call's, and a harness judges a refused burst by `sy`, one at a time. */
+  dp_ber_meter_state_t met = *b->meter;
+  dp_ber_report_t      r;
+  met.errors                    = b->errors;
+  met.symbols                   = b->symbols;
+  met.bit_errors                = b->bit_errors;
+  met.bits                      = b->bits;
+  met.conf                      = conf;
+  met.refused                   = 0;
+  const dp_ber_meter_report_t q = dp_ber_meter_report (&met, esn0_db);
 
   r.ser          = dp_ber_ci (b->errors, b->symbols, conf);
   r.ber          = dp_ber_ci (b->bit_errors, b->bits, conf);
-  r.evm_db       = b->evm_sum / n;
+  r.evm_db       = q.evm_db;
   r.evm_floor_db = dp_test_evm_scatter_floor_db (b->m);
-  r.m2m4_db      = b->m2m4_sum / n;
+  r.m2m4_db      = q.snr_db;
   r.esn0_db      = esn0_db;
-  r.theory_ser   = dp_ber_theory_ser (b->m, esn0);
-  r.theory_ber   = dp_ber_theory_ber (b->m, esn0);
+  r.theory_ser   = q.theory_ser;
+  r.theory_ber   = q.theory_ber;
+  r.loss_db      = q.loss_db;
   r.window_lo    = lo;
   r.window_hi    = hi;
   r.lag          = (sy && sy->ok) ? sy->lag : 0;
@@ -623,62 +596,14 @@ dp_ber_report (const dp_ber_t *b, double esn0_db, const dp_ber_sync_t *sy,
   r.settled      = settled ? 1 : 0;
   r.aligned      = (sy && sy->ok) ? 1 : 0;
   r.enough       = dp_ber_enough (b);
-  r.loss_db      = (b->errors && b->symbols)
-                       ? esn0_db - dp_ber_esn0_db_for_ser (b->m, r.ser.p_hat)
-                       : NAN;
-
-  r.sane = 1;
-  r.why  = "ok";
-  if (!r.settled)
-    {
-      r.why  = "window is not settled: every metric in it measures settling";
-      r.sane = 0;
-    }
-  else if (!r.aligned)
-    {
-      r.why  = sy ? sy->why : "no alignment was detected";
-      r.sane = 0;
-    }
-  else if (b->symbols == 0)
-    {
-      r.why  = "no symbols scored";
-      r.sane = 0;
-    }
-  else if (r.evm_db < -esn0_db - 1.0)
-    {
-      r.why  = "EVM beats the matched-filter bound: the measurement is wrong";
-      r.sane = 0;
-    }
-  else if (r.evm_db > r.evm_floor_db - 1.0)
-    {
-      r.why  = "EVM is at the fully-scattered floor: no usable constellation";
-      r.sane = 0;
-    }
-  else if (fabs (r.evm_db + esn0_db) > 3.0)
-    {
-      r.why  = "EVM does not track -(Es/N0): the window or the level is wrong";
-      r.sane = 0;
-    }
-  else if (b->errors && r.ser.hi < r.theory_ser)
-    {
-      r.why  = "SER interval sits entirely below the coherent bound";
-      r.sane = 0;
-    }
-  else if (fabs (r.m2m4_db - esn0_db) > DP_BER_M2M4_AGREE_DB)
-    {
-      r.why  = "blind M2M4 Es/N0 disagrees with the stimulus";
-      r.sane = 0;
-    }
-  else if (fabs (r.m2m4_db + r.evm_db) > 4.0)
-    {
-      r.why  = "EVM and M2M4 disagree: suspect an unrecovered rotation";
-      r.sane = 0;
-    }
-  else if (!r.enough)
-    {
-      r.why = "error target not reached: the interval is wider than reported";
-    }
-  r.ok = r.settled && r.aligned && r.enough && r.sane;
+  r.sane         = r.settled && r.aligned
+                   && (q.verdict == DP_BER_VERDICT_OK
+                       || q.verdict == DP_BER_VERDICT_FEW_ERRORS);
+  r.why = !r.settled
+              ? "window is not settled: every metric in it measures settling"
+          : !r.aligned ? (sy ? sy->why : "no alignment was detected")
+                       : dp_ber_verdict_why (q.verdict);
+  r.ok  = r.sane && r.enough;
   return r;
 }
 
@@ -760,30 +685,18 @@ dp_ber_measure (dp_ber_t *b, const float _Complex *rx, size_t n_rx,
                 const uint8_t *truth, size_t n_truth, double esn0_db,
                 size_t settle, int settled, const dp_ber_marker_t *mk)
 {
-  dp_ber_marker_t local;
-  dp_ber_sync_t   sy;
-  size_t          lo, hi;
+  dp_ber_sync_t sy;
+  size_t        lo, hi;
 
   if (!mk)
     {
-      /* Align on truth symbols placed a full lag-span past the settling
-         point, so the marker is guaranteed to sit inside the settled part of
-         the record whatever the (still unknown) lag turns out to be. */
-      local.sym = NULL;
-      local.n   = DP_BER_SYNC_SYMS;
-      /* ... and moved on past any stretch of truth no alignment can be
-         fixed on (dp_ber_marker_place()). None at all is spelled as a t0
-         past the end of the truth, which the detector refuses, so the
-         burst reports unaligned rather than borrowing a SIZE_MAX that
-         wraps the detector's bounds check. */
-      local.t0 = dp_ber_marker_place (truth, n_truth, rx, n_rx, b->m,
-                                      settle + (size_t)DP_BER_LAG_SPAN, 0,
-                                      DP_BER_LAG_SPAN, DP_BER_SYNC_PFA, 1);
-      if (local.t0 == SIZE_MAX)
-        local.t0 = n_truth;
-      local.period = 0;
-      local.reps   = 0;
-      mk           = &local;
+      /* A blind marker is the library's own measurement. */
+      dp_ber_meter_set_truth (b->meter, truth, n_truth);
+      dp_ber_meter_measure (b->meter, rx, n_rx, esn0_db, settle, 0, 0, 0.0);
+      dp_ber_refresh (b);
+      sy = dp_ber_sync_of (b->meter->last);
+      return dp_ber_report (b, esn0_db, &sy, sy.ok ? b->meter->win_lo : settle,
+                            n_rx, settled, DP_BER_CONF);
     }
   sy = dp_ber_sync (rx, n_rx, truth, n_truth, mk, b->m, DP_BER_LAG_SPAN,
                     DP_BER_SYNC_PFA);

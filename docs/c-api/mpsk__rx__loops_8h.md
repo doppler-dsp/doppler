@@ -50,7 +50,7 @@ _The two loops an M-PSK receiver closes, independent of its front end._ [More...
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**mpsk\_\_rx\_\_loops\_8h\_1abc6126af1d45847bc59afa0aa3216b04**](#enum-mpsk__rx__loops_8h_1abc6126af1d45847bc59afa0aa3216b04)  <br>_Matched-filter pulse shape. Aliases of the cascade's own vocabulary so one set of names covers the whole family._  |
+| enum  | [**mpsk\_\_rx\_\_loops\_8h\_1adc29c2ff13d900c2f185ee95427fb06c**](#enum-mpsk__rx__loops_8h_1adc29c2ff13d900c2f185ee95427fb06c)  <br>_Matched-filter pulse shape. Aliases of the cascade's own vocabulary so one set of names covers the whole family._  |
 
 
 
@@ -188,11 +188,11 @@ There is no second, decision-directed discriminator to hand over to. One sat beh
 
 
 
-### enum mpsk\_\_rx\_\_loops\_8h\_1abc6126af1d45847bc59afa0aa3216b04 
+### enum mpsk\_\_rx\_\_loops\_8h\_1adc29c2ff13d900c2f185ee95427fb06c 
 
 _Matched-filter pulse shape. Aliases of the cascade's own vocabulary so one set of names covers the whole family._ 
 ```C++
-enum mpsk__rx__loops_8h_1abc6126af1d45847bc59afa0aa3216b04 {
+enum mpsk__rx__loops_8h_1adc29c2ff13d900c2f185ee95427fb06c {
     DP_MPSK_RX_PULSE_IANDD = DP_RC_PULSE_IANDD,
     DP_MPSK_RX_PULSE_RRC = DP_RC_PULSE_RRC
 };

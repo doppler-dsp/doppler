@@ -39,8 +39,10 @@ bits known beforehand. The call places a marker, aligns, and scores the known
 symbols the marker did not use. It accumulates over bursts, as `score()` does.
 
 It returns a `BerReport`: the symbol and bit error rates with their intervals,
-the EVM, the blind Es/N0, and a `verdict`. The verdict is the first reason not
-to believe the number, or `ok`.
+the EVM and the blind Es/N0. `report()` gives the same without another burst.
+The verdict is the first reason not to believe the number, or `ok`. It is a
+name, so it is a property of the meter, `met.verdict`, and `rep.ok` is its yes
+or no: a record cannot hold a name yet.
 
 **A refused burst stays in the report.** Its symbols are not in the rate, so
 the report counts the bursts measured and the bursts refused, and any refusal
@@ -68,8 +70,8 @@ there: it is one `max` over the two.
 **The least length.** The marker lies one `lag_span` past `start`, so that the
 search has symbols on both sides, and only what follows the marker is scored.
 At the defaults and no lag, that is from symbol 456 on. A burst that ends
-before it has nothing to score and is refused, and the refusal names the
-length it needs.
+before it has nothing to score and is refused, and `least` is the length it
+needed.
 
 **It detects the lag or it refuses.** A burst with no detected alignment is not
 scored, and the verdict says why. It is never scored at a guessed lag.
@@ -123,6 +125,12 @@ quantile. Each header says in one line why the other exists.
 ([#4120](https://github.com/doppler-dsp/doppler/issues/4120)). It now stops at
 one. No true rate lies higher, so the cap takes nothing from its coverage.
 
+**An alignment belongs to its truth.** A lag says where the symbols sit in one
+sequence and means nothing in another. The meter keeps the length and CRC-32 of
+the truth an alignment came from, and scores against no other: `align_refusal`
+is then `wrong_truth`. A saved meter carries both with its alignment, and not
+the truth, which can be any length and is the caller's.
+
 **The loss has no answer outside the curve.** It is NaN with no errors, as
 `ber_esn0_db_for_ser()` is. One of the two copies it replaces returned 0 dB
 there, which reads as a perfect receiver. Its interval is the rate's own
@@ -139,24 +147,41 @@ A check in `make lint` compares three lists:
 - each against a list of exceptions, where every line has a reason and a line
     that is no longer needed fails.
 
-## 6. Evidence
+## 6. What the verdict costs
 
-`ber`, `ber_meter` and `frame_meter` have C tests and no validation report. The
-new claims need one, so this work brings the first `ber_meter` report. Its
-limits come from cases with a known answer: the false-alarm rate of `measure()`
-on symbols unrelated to the truth, its loss on an ideal BPSK, QPSK and 8PSK
-stream, and the coverage of both intervals. `FrameMeter` gains no claim of its
-own: its interval is this one, and is certified here.
+A check that calls a good receiver wrong is as bad as none. Each limit is
+therefore measured on ideal streams, and the
+[`ber_meter` report](../dev/contributing/validation-log.md) prints the numbers
+(`make validate-py VALIDATORS=src/doppler/ber/tests/validation/ber_meter/validate.py`).
 
-## 7. Unknowns
+- **The EVM is held against `ber_evm_ideal_db()`, within 2 dB.** The test
+    helper held it against `-Es/N0`, within 1 dB. An ideal BPSK stream at 4 dB
+    reads 1.2 dB better than that, so it was called impossible, and an ideal
+    QPSK stream at 7 dB was called scattered. Decision errors pull an ideal
+    reading up to 0.8 dB further, which is why the limit is not 1 dB.
+- **The blind Es/N0 may be 3 dB off**, over five times its spread on 544
+    symbols of BPSK at 4 dB.
+- **A rate is impossible at 1 chance in a million.** The report's own 99 %
+    interval lies wholly under the truth in 1 report of 200, so it cannot be
+    the check. The price is power: with 100 errors counted, the rate has to be
+    36 % under the theory to be called impossible, where the interval said so
+    at 22 %. It is the alignment's rate, one constant (`DP_BER_SYNC_PFA`): both
+    say how often the meter may be wrong about a good stream, and nothing asks
+    for the two to differ.
+- **A spinning constellation is not seen at low Es/N0**: up to about 0 dB at
+    BPSK, 7 dB at QPSK and 12 dB at 8PSK, where the noise is as wide as a sector. No reading
+    without truth can see it there. The error rate does, and the header and the
+    guide say so.
 
-- **How often `measure()` refuses a good burst**, by length and Es/N0. The
-    marker is 256 symbols and the search is 200 either side, so a short burst
-    has little left to score. To be measured, and stated in the guide.
-- **What the report's EVM and Es/N0 limits cost.** The test helper uses 1, 3
-    and 4 dB. Their false-alarm rates on an ideal stream have not been measured.
+**A good burst is refused** at low Es/N0 when it is short. At BPSK and 0 dB,
+about 1 in 20 of the shortest that can be scored, 457 symbols, and none of
+1,000. At -2 dB, about 1 in 3 and 1 in 20.
 
-## 8. Order
+`ber`, `ber_meter` and `frame_meter` had C tests and no validation report. This
+work brings the first `ber_meter` report. `FrameMeter` gains no claim of its
+own: its interval is this one, and is certified there.
+
+## 7. Order
 
 1. The functions: Q, loss, the two intervals, the lock window.
 1. The alignment: marker placement and the reason for a refusal.

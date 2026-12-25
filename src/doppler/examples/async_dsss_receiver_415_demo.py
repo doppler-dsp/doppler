@@ -313,7 +313,7 @@ def score(
     assert meter.align(symbols, t0=marker_at(start), lag_span=LAG_SPAN), (
         "the payload marker was not detected in the settled stream"
     )
-    meter.score(symbols, lo=start, hi=len(symbols))
+    meter.score(symbols, lo=start)
     return {
         "locked": True,
         "start": start,

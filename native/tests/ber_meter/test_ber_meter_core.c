@@ -41,7 +41,10 @@
  *   9. a refusal says why, one name for each check that refused, and none
  *      for an alignment that held;
  *  10. marker_place() moves a marker off data that cannot fix an alignment,
- *      leaves one that can, and answers -1 where nothing further on can.
+ *      leaves one that can, and answers -1 where nothing further on can;
+ *  11. measure() scores past its marker at the lag it detected, or refuses
+ *      and stays refused; each verdict is given for its own fault, and none
+ *      for an ideal stream; the blob carries all it accumulates.
  */
 #include "doppler/ber_meter/ber_meter_core.h"
 
@@ -131,6 +134,22 @@ false_alarms (int m, int trials, double pfa, int span, size_t t0,
       *k = a.occurrences;
     }
   return n;
+}
+
+/* An ideal BPSK stream of `t` at Es/N0 `es` dB, `lag` symbols late, turning
+   by `spin` rad a symbol. */
+static void
+bpsk (const uint8_t *t, int lag, double es, double spin, float _Complex *y)
+{
+  const double sigma = pow (10.0, -es / 20.0); /* both rails */
+  for (size_t i = 0; i < NSYM; i++)
+    {
+      const long   k = (long)i + lag;
+      const double a = (k >= 0 && k < NSYM ? t[k] : 0) ? -1.0 : 1.0;
+      y[i] = (float _Complex) (
+                 a * (cos (spin * (double)i) + sin (spin * (double)i) * I))
+             + (float _Complex) (sigma * dp_cgauss (&st));
+    }
 }
 
 int
@@ -374,6 +393,17 @@ main (void)
       { rx, truth, 256, 5 + 3, DP_BER_REFUSAL_NONE },
       { y, rep, 256, 200, DP_BER_REFUSAL_AMBIGUOUS },
     };
+    /* Where nothing is detected the peak lies anywhere, the edge included.
+       That is no reason to tell a user to search wider. */
+    int on_edge = 0;
+    for (size_t t0 = 300; t0 < 7000; t0 += 20)
+      {
+        dp_ber_align_t a = dp_ber_align_detect (rx, NSYM, other, NSYM, M, t0,
+                                                256, 0, 10, 0.0);
+        on_edge += a.saturated;
+        DP_CHECK (a.refusal == DP_BER_REFUSAL_NOT_DETECTED);
+      }
+    DP_REQUIRE (on_edge > 0);
     for (size_t k = 0; k < sizeof c / sizeof c[0]; k++)
       {
         dp_ber_align_t a
@@ -390,8 +420,8 @@ main (void)
     dp_ber_align_t e
         = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000, 256, 0, 8, 0.0);
     DP_CHECK (e.refusal == DP_BER_REFUSAL_AT_EDGE && !e.ok);
-    /* Five sentences, no two alike. */
-    for (int i = DP_BER_REFUSAL_UNTRIED; i <= DP_BER_REFUSAL_AMBIGUOUS; i++)
+    /* No two sentences alike. */
+    for (int i = DP_BER_REFUSAL_UNTRIED; i <= DP_BER_REFUSAL_NO_MARKER; i++)
       for (int j = 0; j < i; j++)
         DP_CHECK (strcmp (dp_ber_align_why (i), dp_ber_align_why (j)) != 0);
   }
@@ -425,6 +455,251 @@ main (void)
     memset (idle, 1, sizeof idle);
     DP_REQUIRE (dp_ber_meter_set_truth (w, idle, NSYM) == 0);
     DP_CHECK (dp_ber_meter_marker_place (w, y, NSYM, 0, 0, 0, 0.0) == -1);
+    dp_ber_meter_destroy (w);
+  }
+
+  /* ── 11. measure() and its verdicts. ──────────────────────────────────── */
+  {
+    static uint8_t t[NSYM], other[NSYM];
+    static float _Complex y[NSYM];
+    for (size_t i = 0; i < NSYM; i++)
+      {
+        t[i]     = (uint8_t)(dp_uni (&st) * 2);
+        other[i] = (uint8_t)(dp_uni (&st) * 2);
+      }
+    dp_ber_meter_state_t *w = dp_ber_meter_create (2, 40, 0.99);
+    DP_REQUIRE (w != NULL);
+    DP_CHECK (w->verdict == DP_BER_VERDICT_UNMEASURED);
+    DP_CHECK (dp_ber_meter_report (w, 4.0).verdict
+              == DP_BER_VERDICT_NO_SYMBOLS);
+    DP_REQUIRE (dp_ber_meter_set_truth (w, t, NSYM) == 0);
+
+    /* An ideal receiver at 4 dB, 7 symbols late: the score starts after a
+       256-symbol marker that starts a 200-lag span in. */
+    bpsk (t, 7, 4.0, 0.0, y);
+    dp_ber_meter_report_t r
+        = dp_ber_meter_measure (w, y, NSYM, 4.0, 0, 0, 0, 0.0);
+    DP_CHECK_MSG (r.ok, dp_ber_verdict_why (r.verdict));
+    DP_CHECK (w->last.lag == 7 && r.measured == 1 && r.refused == 0);
+    DP_CHECK (r.lo == 456 - 7 && r.hi == NSYM && r.least == 457);
+    DP_CHECK (r.ser_lo < r.theory_ser && r.theory_ser < r.ser_hi);
+    DP_CHECK (r.loss_lo < 0.0 && 0.0 < r.loss_hi);
+    /* The same with no Es/N0: the same rate, and nothing about theory. */
+    dp_ber_meter_reset (w);
+    dp_ber_meter_report_t q
+        = dp_ber_meter_measure (w, y, NSYM, DP_BER_ESN0_NONE, 0, 0, 0, 0.0);
+    DP_CHECK (q.ok && q.ser == r.ser && q.symbols == r.symbols);
+    DP_CHECK (isnan (q.theory_ser) && isnan (q.theory_ber) && isnan (q.loss_db)
+              && isnan (q.loss_lo) && isnan (q.loss_hi));
+
+    /* Another stream: refused, no symbol scored, and a good burst after it
+       does not take that back. reset() does. */
+    bpsk (other, 0, 4.0, 0.0, y);
+    q = dp_ber_meter_measure (w, y, NSYM, 4.0, 0, 0, 0, 0.0);
+    DP_CHECK (q.verdict == DP_BER_VERDICT_REFUSED && !q.ok);
+    DP_CHECK (w->last.refusal == DP_BER_REFUSAL_NOT_DETECTED
+              || w->last.refusal == DP_BER_REFUSAL_NO_MARKER);
+    DP_CHECK (q.symbols == r.symbols && q.measured == 1 && q.refused == 1);
+    bpsk (t, 7, 4.0, 0.0, y);
+    q = dp_ber_meter_measure (w, y, NSYM, 4.0, 0, 0, 0, 0.0);
+    DP_CHECK (w->last.ok && q.measured == 2 && q.refused == 1);
+    DP_CHECK (w->last.lag == 7);
+    DP_CHECK (q.verdict == DP_BER_VERDICT_REFUSED);
+
+    /* The blob carries it all: a fresh meter gives the same report. */
+    {
+      static uint8_t blob[512];
+      DP_REQUIRE (dp_ber_meter_state_bytes (w) <= sizeof blob);
+      dp_ber_meter_get_state (w, blob);
+      dp_ber_meter_state_t *z = dp_ber_meter_create (2, 40, 0.99);
+      DP_REQUIRE (z != NULL && dp_ber_meter_set_state (z, blob) == DP_OK);
+      const dp_ber_meter_report_t v = dp_ber_meter_report (z, 4.0);
+      DP_CHECK (v.errors == q.errors && v.symbols == q.symbols
+                && v.bit_errors == q.bit_errors && v.bits == q.bits);
+      DP_CHECK (v.evm_db == q.evm_db && v.snr_db == q.snr_db);
+      DP_CHECK (v.measured == 2 && v.refused == 1 && v.verdict == q.verdict);
+      DP_CHECK (v.lo == q.lo && v.hi == q.hi && v.least == q.least);
+      /* With the truth back, it scores on the alignment it was given: the
+         same counts as the meter saved, and no align() of its own. */
+      const size_t had = z->symbols;
+#define REFUSES_TRUTH(z)                                                      \
+  DP_CHECK (dp_ber_meter_score (z, y, NSYM, 0, NSYM) == 0                     \
+            && z->symbols == had && !dp_ber_meter_get_align_ok (z)            \
+            && dp_ber_meter_get_align_refusal (z)                             \
+                   == DP_BER_REFUSAL_WRONG_TRUTH)
+      /* No truth yet; one symbol short; one symbol other. None is scored. */
+      REFUSES_TRUTH (z);
+      DP_REQUIRE (dp_ber_meter_set_truth (z, t, NSYM - 1) == DP_OK);
+      REFUSES_TRUTH (z);
+      t[NSYM - 1] ^= 1u;
+      DP_REQUIRE (dp_ber_meter_set_truth (z, t, NSYM) == DP_OK);
+      REFUSES_TRUTH (z);
+      t[NSYM - 1] ^= 1u;
+#undef REFUSES_TRUTH
+      DP_REQUIRE (dp_ber_meter_set_truth (z, t, NSYM) == DP_OK);
+      DP_CHECK (dp_ber_meter_get_align_ok (z)
+                && dp_ber_meter_get_align_refusal (z) == DP_BER_REFUSAL_NONE);
+      const size_t took = dp_ber_meter_score (w, y, NSYM, 0, NSYM);
+      DP_CHECK (took > 0 && dp_ber_meter_score (z, y, NSYM, 0, NSYM) == took);
+      DP_CHECK (z->errors == w->errors && z->symbols == w->symbols
+                && z->skipped == w->skipped);
+      /* A verdict there is no name for is refused, and nothing moves. */
+      const size_t last = dp_ber_meter_state_bytes (w) - sizeof (uint64_t);
+      blob[last] ^= 0x40u;
+      DP_CHECK (dp_ber_meter_set_state (z, blob) == DP_ERR_INVALID
+                && z->errors == w->errors);
+      blob[last] ^= 0x40u;
+      /* With no truth, neither align() nor measure() guesses at one. */
+      dp_ber_meter_state_t *n = dp_ber_meter_create (2, 40, 0.99);
+      DP_REQUIRE (n != NULL);
+      DP_CHECK (!dp_ber_meter_align (n, y, NSYM, 0, 0, 0, 0, 0.0)
+                && dp_ber_meter_get_align_refusal (n)
+                       == DP_BER_REFUSAL_WRONG_TRUTH);
+      const dp_ber_meter_report_t u
+          = dp_ber_meter_measure (n, y, NSYM, 4.0, 0, 0, 0, 0.0);
+      DP_CHECK (u.verdict == DP_BER_VERDICT_REFUSED && u.symbols == 0
+                && dp_ber_meter_get_align_refusal (n)
+                       == DP_BER_REFUSAL_WRONG_TRUTH);
+      dp_ber_meter_destroy (n);
+      blob[0] ^= 0xFFu;
+      DP_CHECK (dp_ber_meter_set_state (z, blob) == DP_ERR_INVALID);
+      dp_ber_meter_destroy (z);
+    }
+
+    /* Too short for a marker and one symbol, and just long enough. */
+    dp_ber_meter_reset (w);
+    bpsk (t, 0, 20.0, 0.0, y);
+    q = dp_ber_meter_measure (w, y, 456, 20.0, 0, 0, 0, 0.0);
+    DP_CHECK (q.refused == 1 && q.symbols == 0 && q.least == 457
+              && w->last.refusal == DP_BER_REFUSAL_TOO_SHORT);
+    dp_ber_meter_reset (w);
+    q = dp_ber_meter_measure (w, y, 457, 20.0, 0, 0, 0, 0.0);
+    DP_CHECK (q.refused == 0 && q.symbols == 1);
+    DP_CHECK (isnan (q.evm_db)); /* too few to read one */
+
+    /* The pull-in is the caller's to leave out. */
+    for (size_t i = 0; i < 1500; i++)
+      y[i] = -y[i];
+    dp_ber_meter_reset (w);
+    q = dp_ber_meter_measure (w, y, NSYM, 20.0, 1500, 0, 0, 0.0);
+    DP_CHECK (q.errors == 0 && q.start == 1500 && q.lo == 1956);
+    dp_ber_meter_reset (w);
+    q = dp_ber_meter_measure (w, y, NSYM, 20.0, 0, 0, 0, 0.0);
+    DP_CHECK (q.errors > 1000);
+
+    /* A truth with nothing to hold on to. */
+    memset (other, 1, sizeof other);
+    DP_REQUIRE (dp_ber_meter_set_truth (w, other, NSYM) == 0);
+    dp_ber_meter_measure (w, y, NSYM, 20.0, 0, 0, 0, 0.0);
+    DP_CHECK (w->last.refusal == DP_BER_REFUSAL_NO_MARKER);
+    DP_REQUIRE (dp_ber_meter_set_truth (w, t, NSYM) == 0);
+
+    /* One fault each. Stated is what the caller claims, es what is there. */
+    const struct
+    {
+      double es, stated, spin;
+      int    want;
+    } f[] = {
+      { 4.0, 4.0, 0.0, DP_BER_VERDICT_OK },
+      { 10.0, 4.0, 0.0, DP_BER_VERDICT_EVM_TOO_GOOD },
+      { 5.7, 4.0, 0.0, DP_BER_VERDICT_BEATS_THEORY },
+      { 4.0, 8.0, 0.0, DP_BER_VERDICT_SNR_OFF },
+      { 4.0, NAN, 0.004, DP_BER_VERDICT_SCATTERED },
+      { 4.0, 4.0, 0.004, DP_BER_VERDICT_SCATTERED },
+      { 12.0, 12.0, 0.0, DP_BER_VERDICT_FEW_ERRORS },
+      { 300.0, NAN, 0.0, DP_BER_VERDICT_FEW_ERRORS }, /* no noise */
+    };
+    for (size_t k = 0; k < sizeof f / sizeof f[0]; k++)
+      {
+        dp_ber_meter_reset (w);
+        bpsk (t, 0, f[k].es, f[k].spin, y);
+        q = dp_ber_meter_measure (w, y, NSYM, f[k].stated, 0, 0, 0, 0.0);
+        char msg[200];
+        snprintf (msg, sizeof msg,
+                  "case %zu: verdict %d (%s), wanted %d; EVM %.2f, blind "
+                  "%.2f, %zu errors",
+                  k, q.verdict, dp_ber_verdict_why (q.verdict), f[k].want,
+                  q.evm_db, q.snr_db, q.errors);
+        DP_CHECK_MSG (q.verdict == f[k].want, msg);
+        DP_CHECK (q.ok == (q.verdict == DP_BER_VERDICT_OK));
+        DP_CHECK (w->verdict == q.verdict);
+      }
+    /* 45 dB with a hundredth of a turn of phase wobble: a good stream. Its EVM
+       is 10 dB over what 45 dB allows, and only the stop at 30 dB says that
+       such a remainder is no fault. */
+    dp_ber_meter_reset (w);
+    bpsk (t, 0, 45.0, 0.0, y);
+    for (size_t i = 0; i < NSYM; i++)
+      y[i] *= cexpf (I * 0.03f * sinf (0.05f * (float)i));
+    q = dp_ber_meter_measure (w, y, NSYM, DP_BER_ESN0_NONE, 0, 0, 0, 0.0);
+    DP_CHECK (q.snr_db > 40.0
+              && q.evm_db > dp_ber_evm_ideal_db (q.snr_db) + 5.0);
+    DP_CHECK (q.verdict == DP_BER_VERDICT_FEW_ERRORS);
+    /* A carrier lost for good after the marker: every phase alike likely. */
+    dp_ber_meter_reset (w);
+    bpsk (t, 0, 10.0, 0.0, y);
+    for (size_t i = 456; i < NSYM; i++)
+      y[i] *= cexpf (I * (float)(2.0 * M_PI * dp_uni (&st)));
+    q = dp_ber_meter_measure (w, y, NSYM, DP_BER_ESN0_NONE, 0, 0, 0, 0.0);
+    DP_CHECK (w->last.ok && q.verdict == DP_BER_VERDICT_SCATTERED);
+    /* The limits' own origin: 544 scored symbols of an ideal stream, 60
+       times at the Es/N0 where each limit is nearest, and none is called
+       wrong. The EVM's nearest is QPSK at 4 dB (dp_ber_evm_db() alone there:
+       at m = 4 the meter's truth is a second one). */
+    int wrong = 0;
+    for (int k = 0; k < 60; k++)
+      {
+        dp_ber_meter_reset (w);
+        bpsk (t, 0, 4.0, 0.0, y);
+        q = dp_ber_meter_measure (w, y, 1000, 4.0, 0, 0, 0, 0.0);
+        DP_CHECK (q.symbols == 544);
+        wrong += q.verdict != DP_BER_VERDICT_OK
+                 && q.verdict != DP_BER_VERDICT_FEW_ERRORS;
+        for (size_t i = 0; i < NSYM; i++)
+          truth[i] = (uint8_t)(dp_uni (&st) * M);
+        build (0, 0.0, sqrt (pow (10.0, -4.0 / 10.0)));
+        wrong += dp_ber_evm_db (rx, NSYM, 0, 544, M)
+                 < dp_ber_evm_ideal_db (4.0) - DP_BER_EVM_AGREE_DB;
+      }
+    DP_CHECK_MSG (wrong == 0, "an ideal stream was called wrong");
+    /* The rate check has its own false-alarm rate. 5044 symbols where
+       theory has 7.9 errors: one error is 1 chance in 300, which a 99 %
+       interval calls impossible and this does not. None where 95 are due is
+       impossible, and there is no error to build an interval on. */
+    dp_ber_meter_reset (w);
+    w->symbols = w->bits = 5044;
+    w->errors = w->bit_errors = 1;
+    w->bursts                 = 1;
+    const double es8          = dp_ber_esn0_db_for_ser (2, 7.9 / 5044.0);
+    q                         = dp_ber_meter_report (w, es8);
+    DP_CHECK (q.ser_hi < q.theory_ser);
+    DP_CHECK (q.verdict == DP_BER_VERDICT_FEW_ERRORS);
+    w->errors = w->bit_errors = 0;
+    q = dp_ber_meter_report (w, dp_ber_esn0_db_for_ser (2, 95.0 / 5044.0));
+    DP_CHECK (q.verdict == DP_BER_VERDICT_BEATS_THEORY);
+    /* The header's table: how far under theory a rate has to be, one point
+       past the edge and one point inside it. */
+    const struct
+    {
+      size_t errors;
+      double under;
+    } edge[] = { { 10, 0.71 }, { 100, 0.36 }, { 1000, 0.14 } };
+    for (size_t i = 0; i < sizeof edge / sizeof *edge; i++)
+      for (int past = 0; past < 2; past++)
+        {
+          const double under = edge[i].under + (past ? 0.01 : -0.01);
+          const double due   = (double)edge[i].errors / (1.0 - under);
+          w->symbols = w->bits = 1000000;
+          w->errors = w->bit_errors = edge[i].errors;
+          q = dp_ber_meter_report (w, dp_ber_esn0_db_for_ser (2, due / 1e6));
+          DP_CHECK_MSG ((q.verdict == DP_BER_VERDICT_BEATS_THEORY) == past,
+                        "the rate check's edge is not where the header says");
+        }
+    for (int i = DP_BER_VERDICT_UNMEASURED; i <= DP_BER_VERDICT_FEW_ERRORS;
+         i++)
+      for (int j = 0; j < i; j++)
+        DP_CHECK (strcmp (dp_ber_verdict_why (i), dp_ber_verdict_why (j))
+                  != 0);
     dp_ber_meter_destroy (w);
   }
 

@@ -1167,10 +1167,16 @@ static PyModuleDef ber_moduledef = {
             "--------\n"
             ">>> import numpy as np\n"
             ">>> from doppler.ber import BerMeter\n"
-            ">>> truth = (np.arange(64) & 1).astype(np.uint8)\n"
-            ">>> m = BerMeter()\n"
-            ">>> _ = m.set_truth(truth)\n"
-            ">>> m.score((1.0 - 2.0 * truth).astype(np.complex64))\n"
+            ">>> truth = np.random.default_rng(1).integers(0, 2, 1000, "
+            "dtype=np.uint8)\n"
+            ">>> rx = (1.0 - 2.0 * truth).astype(np.complex64)\n"
+            ">>> m = BerMeter(m=2)\n"
+            ">>> m.set_truth(truth)\n"
+            ">>> m.align(rx)\n"
+            "1\n"
+            ">>> m.score(rx)  # all but the 256 that fixed the alignment\n"
+            "744\n"
+            ">>> m.errors\n"
             "0\n",
   .m_size = -1,
   .m_methods = ber_module_methods,
@@ -1190,6 +1196,15 @@ PyInit_ber (void)
     }
   BerMeterObj_ber_type
       = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
+  if (!BerMeterObj_measure_type)
+    {
+      BerMeterObj_measure_type
+          = PyStructSequence_NewType (&BerMeterObj_measure_desc);
+      if (!BerMeterObj_measure_type)
+        return NULL;
+    }
+  BerMeterObj_report_type
+      = BerMeterObj_measure_type; /* BerReport: one public name, one type */
   BerMeterObj_interval_type
       = BerMeterObj_ser_type; /* BerInterval: one public name, one type */
   if (!BerMeterObj_loss_type)
@@ -1231,6 +1246,13 @@ PyInit_ber (void)
       Py_DECREF (m);
       return NULL;
     }
+  if (PyModule_AddObject (m, "BerReport", (PyObject *)BerMeterObj_measure_type)
+      < 0)
+    {
+      Py_DECREF (BerMeterObj_measure_type);
+      Py_DECREF (m);
+      return NULL;
+    }
   if (PyModule_AddObject (m, "BerLoss", (PyObject *)BerMeterObj_loss_type) < 0)
     {
       Py_DECREF (BerMeterObj_loss_type);
@@ -1252,5 +1274,44 @@ PyInit_ber (void)
       Py_DECREF (m);
       return NULL;
     }
+  { /* gh-2344: [[enum]] ber_verdict -> BER_VERDICT */
+    PyObject *_e = PyDict_New ();
+    for (Py_ssize_t _i = 0; _e && _i < 9; _i++)
+      {
+        PyObject *_k = PyLong_FromLong (_enumval_8_BerMeter_ber_verdict[_i]);
+        PyObject *_v = PyUnicode_FromString (_enum_8_BerMeter_ber_verdict[_i]);
+        if (!_k || !_v || PyDict_SetItem (_e, _k, _v) < 0)
+          Py_CLEAR (_e);
+        Py_XDECREF (_k);
+        Py_XDECREF (_v);
+      }
+    if (!_e || PyModule_AddObject (m, "BER_VERDICT", _e) < 0)
+      {
+        Py_XDECREF (_e);
+        Py_DECREF (m);
+        return NULL;
+      }
+  }
+  { /* gh-2344: [[enum]] ber_align_refusal -> BER_ALIGN_REFUSAL */
+    PyObject *_e = PyDict_New ();
+    for (Py_ssize_t _i = 0; _e && _i < 8; _i++)
+      {
+        PyObject *_k
+            = PyLong_FromLong (_enumval_8_BerMeter_ber_align_refusal[_i]);
+        PyObject *_v
+            = PyUnicode_FromString (_enum_8_BerMeter_ber_align_refusal[_i]);
+        if (!_k || !_v || PyDict_SetItem (_e, _k, _v) < 0)
+          Py_CLEAR (_e);
+        Py_XDECREF (_k);
+        Py_XDECREF (_v);
+      }
+    if (!_e || PyModule_AddObject (m, "BER_ALIGN_REFUSAL", _e) < 0)
+      {
+        Py_XDECREF (_e);
+        Py_DECREF (m);
+        return NULL;
+      }
+  }
+
   return m;
 }

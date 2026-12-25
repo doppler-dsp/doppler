@@ -22,6 +22,7 @@
 * [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md)
 * [**dp\_ber\_lock\_window\_t**](structdp__ber__lock__window__t.md)
 * [**dp\_ber\_loss\_t**](structdp__ber__loss__t.md)
+* [**dp\_ber\_meter\_report\_t**](structdp__ber__meter__report__t.md)
 * [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md)
 * [**dp\_boxcar\_state\_t**](structdp__boxcar__state__t.md)
 * [**dp\_burst\_capture\_detection\_t**](structdp__burst__capture__detection__t.md)

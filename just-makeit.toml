@@ -158,11 +158,28 @@ enumerators = ["DP_RC_PULSE_IANDD", "DP_RC_PULSE_RRC", "DP_RC_PULSE_NONE"]
 name = "ber_align_refusal"
 values = [
   "untried", "none", "too_short", "not_detected", "at_edge", "ambiguous",
+  "no_marker", "wrong_truth",
 ]
 enumerators = [
   "DP_BER_REFUSAL_UNTRIED", "DP_BER_REFUSAL_NONE",
   "DP_BER_REFUSAL_TOO_SHORT", "DP_BER_REFUSAL_NOT_DETECTED",
   "DP_BER_REFUSAL_AT_EDGE", "DP_BER_REFUSAL_AMBIGUOUS",
+  "DP_BER_REFUSAL_NO_MARKER", "DP_BER_REFUSAL_WRONG_TRUTH",
+]
+
+# What BerMeter.measure() made of the number (ber_meter_core.h,
+# `SSOT: enum=ber_verdict`).
+[[enum]]
+name = "ber_verdict"
+values = [
+  "unmeasured", "ok", "refused", "no_symbols", "evm_too_good", "beats_theory",
+  "snr_off", "scattered", "few_errors",
+]
+enumerators = [
+  "DP_BER_VERDICT_UNMEASURED", "DP_BER_VERDICT_OK", "DP_BER_VERDICT_REFUSED",
+  "DP_BER_VERDICT_NO_SYMBOLS", "DP_BER_VERDICT_EVM_TOO_GOOD",
+  "DP_BER_VERDICT_BEATS_THEORY", "DP_BER_VERDICT_SNR_OFF",
+  "DP_BER_VERDICT_SCATTERED", "DP_BER_VERDICT_FEW_ERRORS",
 ]
 
 # PSD's window, by name (psd_core.h, `SSOT: enum=psd_window`). The Spectrogram

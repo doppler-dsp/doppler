@@ -23,6 +23,7 @@ Here are the classes, structs, unions and interfaces with brief descriptions:
 * **struct** [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) _A rate with its exact interval. Assert on_ `lo` _, never on_`p_hat` _._    
 * **struct** [**dp\_ber\_lock\_window\_t**](structdp__ber__lock__window__t.md) _When a link locked, and whether it then stayed locked._     
 * **struct** [**dp\_ber\_loss\_t**](structdp__ber__loss__t.md) _Es/N0 lost against the coherent bound, with its interval._     
+* **struct** [**dp\_ber\_meter\_report\_t**](structdp__ber__meter__report__t.md) _An error rate with what is needed to believe it._     
 * **struct** [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) _BerMeter state._     
 * **struct** [**dp\_boxcar\_state\_t**](structdp__boxcar__state__t.md) _Boxcar moving-average state (cf32)._     
 * **struct** [**dp\_burst\_capture\_detection\_t**](structdp__burst__capture__detection__t.md) _One raw detection, as the search reported it._     

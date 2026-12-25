@@ -1639,7 +1639,7 @@ It has latency. Symbols after the flag rises are deemed reliable, and some befor
 It is a statement about signals at or above the `cn0_dbhz` given to create(), where every flag's test is sized: set that to the weakest signal expected. A weaker signal can decode with this at 0; read the flags one by one in [**dp\_async\_dsss\_receiver\_status()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_status). It is reported and acts on nothing: the release and the coast act on the symbol and code flags.
 
 
-It falls with the first flag that falls, so a signal that vanishes is reported by the symbol lock, in about 30 ms at the 415.1 point (the median; the longest of 160 took 47 ms). One loop that loses lock while the symbols stay good is reported later, by its own flag: about 45 ms for the code, 75 ms for the carrier and 260 ms for the timing, the run of misses each needs (docs/design/async-dsss-receiver.md, "`locked`: one answer from the
+It falls with the first flag that falls, so a signal that vanishes is reported by the symbol lock, in about 30 ms at the 415.1 point (the median at 3,000 symbols a second, 4 and 10 dB; the longest of 160 took 47 ms). One loop that loses lock while the symbols stay good is reported later, by its own flag: about 45 ms for the code, 75 ms for the carrier and 260 ms for the timing, the run of misses each needs (docs/design/async-dsss-receiver.md, "`locked`: one answer from the
 five"). In a stretch without transitions the timing flag holds its last answer.
 
 

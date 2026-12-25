@@ -47,8 +47,8 @@ _SymbolSync component API._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**symsync\_\_core\_8h\_1a385c44f6fb256e5716a2302a5b940388**](#enum-symsync__core_8h_1a385c44f6fb256e5716a2302a5b940388)  <br>_Timing-error-detector selection for_ [_**dp\_symsync\_state\_t::ted**_](structdp__symsync__state__t.md#variable-ted) _._ |
-| enum  | [**symsync\_\_core\_8h\_1abc5c98fcc1211af2b80116dd6e0a035d**](#enum-symsync__core_8h_1abc5c98fcc1211af2b80116dd6e0a035d)  <br>_Pulse code for_ [_**dp\_symsync\_ted\_slope()**_](symsync__core_8h.md#function-dp_symsync_ted_slope) _; values match dp\_rc\_pulse\_t._ |
+| enum  | [**symsync\_\_core\_8h\_1abc5c98fcc1211af2b80116dd6e0a035d**](#enum-symsync__core_8h_1abc5c98fcc1211af2b80116dd6e0a035d)  <br>_Timing-error-detector selection for_ [_**dp\_symsync\_state\_t::ted**_](structdp__symsync__state__t.md#variable-ted) _._ |
+| enum  | [**symsync\_\_core\_8h\_1ac36f475ca5b446f4fde4c9b90bec77c8**](#enum-symsync__core_8h_1ac36f475ca5b446f4fde4c9b90bec77c8)  <br>_Pulse code for_ [_**dp\_symsync\_ted\_slope()**_](symsync__core_8h.md#function-dp_symsync_ted_slope) _; values match dp\_rc\_pulse\_t._ |
 
 
 
@@ -155,11 +155,11 @@ dp_symsync_destroy(obj);
 
 
 
-### enum symsync\_\_core\_8h\_1a385c44f6fb256e5716a2302a5b940388 
+### enum symsync\_\_core\_8h\_1abc5c98fcc1211af2b80116dd6e0a035d 
 
 _Timing-error-detector selection for_ [_**dp\_symsync\_state\_t::ted**_](structdp__symsync__state__t.md#variable-ted) _._
 ```C++
-enum symsync__core_8h_1a385c44f6fb256e5716a2302a5b940388 {
+enum symsync__core_8h_1abc5c98fcc1211af2b80116dd6e0a035d {
     DP_SYMSYNC_TED_GARDNER = 0,
     DP_SYMSYNC_TED_DTTL = 1
 };
@@ -172,11 +172,11 @@ enum symsync__core_8h_1a385c44f6fb256e5716a2302a5b940388 {
 
 
 
-### enum symsync\_\_core\_8h\_1abc5c98fcc1211af2b80116dd6e0a035d 
+### enum symsync\_\_core\_8h\_1ac36f475ca5b446f4fde4c9b90bec77c8 
 
 _Pulse code for_ [_**dp\_symsync\_ted\_slope()**_](symsync__core_8h.md#function-dp_symsync_ted_slope) _; values match dp\_rc\_pulse\_t._
 ```C++
-enum symsync__core_8h_1abc5c98fcc1211af2b80116dd6e0a035d {
+enum symsync__core_8h_1ac36f475ca5b446f4fde4c9b90bec77c8 {
     DP_SYMSYNC_PULSE_IANDD = 0,
     DP_SYMSYNC_PULSE_RRC = 1
 };

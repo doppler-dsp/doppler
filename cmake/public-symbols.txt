@@ -300,6 +300,7 @@ dp_ber_meter_detect function
 dp_ber_meter_get_align_margin_db function
 dp_ber_meter_get_align_occurrences function
 dp_ber_meter_get_align_ok function
+dp_ber_meter_get_align_refusal function
 dp_ber_meter_get_align_runner_db function
 dp_ber_meter_get_align_saturated function
 dp_ber_meter_get_align_slips function
@@ -319,6 +320,8 @@ dp_ber_meter_get_target_errors function
 dp_ber_meter_interval function
 dp_ber_meter_loss function
 dp_ber_meter_marker_place function
+dp_ber_meter_measure function
+dp_ber_meter_report function
 dp_ber_meter_reset function
 dp_ber_meter_score function
 dp_ber_meter_ser function
@@ -331,6 +334,7 @@ dp_ber_settle_from function
 dp_ber_settle_syms function
 dp_ber_theory_ber function
 dp_ber_theory_ser function
+dp_ber_verdict_why function
 dp_bin_to_hex function
 dp_bin_to_int function
 dp_bin_to_nrz function

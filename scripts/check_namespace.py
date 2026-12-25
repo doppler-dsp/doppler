@@ -232,7 +232,7 @@ def declarations(
     headers do not parse: a tree with an error in it is missing names.
     """
     cmd = [clang, "-x", "c", "-std=gnu11", "-D_GNU_SOURCE"]
-    cmd += ["-fsyntax-only", f"-I{root}", "-Xclang", "-skip-function-bodies"]
+    cmd += ["-fsyntax-only", f"-I{root}"]
     cmd += ["-Xclang", "-ast-dump=json"]
     proc = subprocess.run(
         [*cmd, "-"],

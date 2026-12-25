@@ -3740,6 +3740,19 @@ int dp_correlator_set_keep_surface (dp_correlator_state_t *state, int keep);
 uint64_t dp_correlator_position (const dp_correlator_state_t *state);
 
 /**
+ * @brief How much of the search's present dwell is in.
+ *
+ * A dwell is what one decision is made on, and the first begins at
+ * dp_correlator_position() 0, so this is 0 when a decision has just been made
+ * and nears 1 as the next one comes up.
+ *
+ * @param state  Must be non-NULL.
+ * @return The fraction, 0 up to 1 (exclusive); NaN on a map or detector
+ *         flavor, which has no dwell.
+ */
+double dp_correlator_dwell_fill (const dp_correlator_state_t *state);
+
+/**
  * @brief Wire-ready hand-off record built from one dp_correlator_hit_t hit.
  *
  * Every field is in a physical unit and the record is flat and

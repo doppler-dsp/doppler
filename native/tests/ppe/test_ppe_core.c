@@ -570,6 +570,62 @@ main (void)
       }
   }
 
+  /* ── spectrum() is the row estimate() read ────────────────────────────
+   *
+   * Its peak is at the estimate's frequency and its snr_db high, within a
+   * point's spacing and the interpolation, for a tone and for a chirp with
+   * the estimate's rate taken out; without the rate the chirp's peak is
+   * lower. Its mean is 0. What it refuses writes nothing. The segment is in
+   * noise, 10 dB a sample, as any real one is: without it the height is over
+   * the window's own floor, which moves with the rate.
+   * Sabotage: the mean left in -> the mean and the height red; the halves
+   * not swapped -> the place red; the rate ignored -> the chirp red. */
+  for (int chirp = 0; chirp < 2; chirp++)
+    {
+      const size_t    len = 1024;
+      dp_ppe_state_t *p   = dp_ppe_create (len, chirp ? 5e-5 : 0.0);
+      float          *db  = p ? malloc (p->nfft * sizeof *db) : NULL;
+      float _Complex *seg = malloc (len * sizeof *seg);
+      DP_REQUIRE (p != NULL && db != NULL && seg != NULL);
+      synth_chirp (seg, len, 0.077, chirp ? 2e-5 : 0.0);
+      uint32_t st = 5u;
+      for (size_t i = 0; i < len; i++)
+        seg[i] += (float)sqrt (0.1) * dp_cgauss (&st);
+      const dp_ppe_result_t e = dp_ppe_estimate (p, seg, len);
+      const size_t          n = p->nfft;
+      DP_CHECK (dp_ppe_spectrum_max_out (p) == n);
+      double top[2];
+      for (int k = 0; k < 2; k++) /* the rate taken out, then not */
+        {
+          DP_REQUIRE (
+              dp_ppe_spectrum (p, seg, len, k ? 0.0 : e.rate_norm, db, n)
+              == n);
+          size_t at  = 0;
+          double sum = 0.0;
+          for (size_t i = 0; i < n; i++)
+            {
+              sum += db[i];
+              at = db[i] > db[at] ? i : at;
+            }
+          top[k] = db[at];
+          DP_CHECK (fabs (sum / (double)n) < 1e-4);
+          if (k == 0)
+            DP_CHECK (fabs ((double)at / (double)n - 0.5 - e.freq_norm)
+                      <= 1.0 / (double)n);
+        }
+      DP_CHECK (fabs (top[0] - e.snr_db) < 0.2);
+      DP_CHECK (chirp ? top[1] < top[0] - 3.0 : top[1] == top[0]);
+      db[0] = 7.0f;
+      DP_CHECK (dp_ppe_spectrum (p, seg, 3, 0.0, db, n) == 0);
+      DP_CHECK (dp_ppe_spectrum (p, seg, len + 1, 0.0, db, n) == 0);
+      DP_CHECK (dp_ppe_spectrum (p, seg, len, NAN, db, n) == 0);
+      DP_CHECK (dp_ppe_spectrum (p, seg, len, 0.0, db, n - 1) == 0);
+      DP_CHECK (db[0] == 7.0f);
+      free (db);
+      free (seg);
+      dp_ppe_destroy (p);
+    }
+
   /* ── reset really is a no-op ──────────────────────────────────────────
    *
    * The header says the estimator keeps no running state and that reset

@@ -50,6 +50,17 @@ result_fields = [
 ]
 
 [[ppe.methods]]
+name = "spectrum"
+arg_type = "void"
+return_type = "float"
+variable_output = true
+pass_capacity = true
+params = [
+    { name = "x", type = "float _Complex[]" },
+    { name = "rate_norm", type = "double", default = "0.0" },
+]
+
+[[ppe.methods]]
 name = "noise_threshold_db"
 arg_type = "void"
 return_type = "double"

@@ -53,6 +53,9 @@ _DLL state._ [More...](#detailed-description)
 |  float \_Complex \* | [**aid\_ring\_o**](#variable-aid_ring_o)  <br> |
 |  float \_Complex \* | [**aid\_ring\_p**](#variable-aid_ring_p)  <br> |
 |  double | [**bn**](#variable-bn)  <br> |
+|  double | [**call\_n**](#variable-call_n)  <br> |
+|  double | [**call\_ph0**](#variable-call_ph0)  <br> |
+|  double | [**call\_ph1**](#variable-call_ph1)  <br> |
 |  double | [**chip\_pos**](#variable-chip_pos)  <br> |
 |  float \_Complex \* | [**chunk\_e**](#variable-chunk_e)  <br> |
 |  float \_Complex \* | [**chunk\_l**](#variable-chunk_l)  <br> |
@@ -468,6 +471,60 @@ double dp_dll_state_t::bn;
 
 
 loop noise bandwidth (retained). 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable call\_n 
+
+```C++
+double dp_dll_state_t::call_n;
+```
+
+
+
+... its samples; the three are what [**dp\_dll\_get\_code\_wraps()**](dll__core_8h.md#function-dp_dll_get_code_wraps) reads. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable call\_ph0 
+
+```C++
+double dp_dll_state_t::call_ph0;
+```
+
+
+
+Scratch, as win\_p: the code phase the last steps() call began at, chips ... 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable call\_ph1 
+
+```C++
+double dp_dll_state_t::call_ph1;
+```
+
+
+
+... and ended at ... 
  
 
 

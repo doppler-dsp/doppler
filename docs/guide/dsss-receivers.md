@@ -57,8 +57,12 @@ assert found.snr_db > threshold
 assert abs(found.freq_norm - 0.1) < 1e-4
 ```
 
-Ask for it at the length you estimate over: a longer segment, or a wider
-`max_rate`, gives noise more places to peak and needs a higher bar. How close
+To see why an estimate came out as it did, draw `p.spectrum(x)`: `p.nfft` points
+in dB over their mean, from -0.5 to 0.5 cycles a sample, on the same scale as
+`snr_db` and the threshold. Pass `rate_norm` to take a chirp out first.
+
+Ask for the threshold at the length you estimate over: a longer segment, or a
+wider `max_rate`, gives noise more places to peak and needs a higher bar. How close
 the delivered rate is, and where it was measured, is on the
 [design page](../design/ppe.md).
 

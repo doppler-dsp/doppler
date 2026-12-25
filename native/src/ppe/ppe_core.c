@@ -105,11 +105,9 @@ dp_ppe_reset (dp_ppe_state_t *s)
 }
 
 /* Dechirp @p y (length @p len) by rate @p r using the pre-computed window in
- * s->win, FFT, and return the dominant peak's DC-centred normalized frequency
- * (@p freq) and its peak-to-mean prominence in dB (@p ptm). */
+ * s->win and FFT: s->mag is the row's DC-centred spectrum in dB. */
 static void
-row_peak (dp_ppe_state_t *s, const float _Complex *y, size_t len, double r,
-          double *freq, double *peak_out, double *ptm)
+row_spectrum (dp_ppe_state_t *s, const float _Complex *y, size_t len, double r)
 {
   const size_t nfft = s->nfft;
   for (size_t m = 0; m < len; m++)
@@ -132,6 +130,25 @@ row_peak (dp_ppe_state_t *s, const float _Complex *y, size_t len, double r,
       s->mag[i]     = s->mag[i + h];
       s->mag[i + h] = t;
     }
+}
+
+static double
+row_mean_db (const dp_ppe_state_t *s)
+{
+  double sum = 0.0;
+  for (size_t i = 0; i < s->nfft; i++)
+    sum += (double)s->mag[i];
+  return sum / (double)s->nfft;
+}
+
+/* The row's dominant peak: its DC-centred normalized frequency (@p freq) and
+ * its peak-to-mean prominence in dB (@p ptm). */
+static void
+row_peak (dp_ppe_state_t *s, const float _Complex *y, size_t len, double r,
+          double *freq, double *peak_out, double *ptm)
+{
+  const size_t nfft = s->nfft, h = nfft / 2;
+  row_spectrum (s, y, len, r);
 
   dp_peak_t pk;
   double    fn, peak_db;
@@ -150,12 +167,38 @@ row_peak (dp_ppe_state_t *s, const float _Complex *y, size_t len, double r,
       peak_db = (double)s->mag[bi];
     }
 
-  double sum = 0.0;
-  for (size_t i = 0; i < nfft; i++)
-    sum += (double)s->mag[i];
   *freq     = fn;
-  *peak_out = peak_db;                      /* coherent gain: max at true r */
-  *ptm      = peak_db - sum / (double)nfft; /* prominence (confidence)      */
+  *peak_out = peak_db;                   /* coherent gain: max at true r */
+  *ptm      = peak_db - row_mean_db (s); /* prominence (confidence)      */
+}
+
+/* The taper every row of an n-sample segment is multiplied by. */
+static void
+set_window (dp_ppe_state_t *s, size_t n)
+{
+  dp_kaiser_window (s->win, n,
+                    (float)dp_kaiser_beta_for_sidelobe (PPE_WINDOW_DB));
+}
+
+size_t
+dp_ppe_spectrum_max_out (dp_ppe_state_t *state)
+{
+  return state->nfft;
+}
+
+size_t
+dp_ppe_spectrum (dp_ppe_state_t *state, const float _Complex *x, size_t x_len,
+                 double rate_norm, float *out, size_t max_out)
+{
+  if (x_len < 4 || x_len > state->max_len || !isfinite (rate_norm)
+      || max_out < state->nfft)
+    return 0;
+  set_window (state, x_len);
+  row_spectrum (state, x, x_len, rate_norm);
+  const double mean = row_mean_db (state);
+  for (size_t i = 0; i < state->nfft; i++)
+    out[i] = (float)((double)state->mag[i] - mean);
+  return state->nfft;
 }
 
 dp_ppe_result_t
@@ -166,8 +209,7 @@ dp_ppe_estimate (dp_ppe_state_t *s, const float _Complex *y, size_t L)
     return r;
 
   /* The taper is identical for every rate row — compute it once. */
-  dp_kaiser_window (s->win, L,
-                    (float)dp_kaiser_beta_for_sidelobe (PPE_WINDOW_DB));
+  set_window (s, L);
 
   /* Scan the chirp-rate hypotheses; the dechirp that concentrates the spectrum
    * best (max peak-to-mean) is the true rate. */

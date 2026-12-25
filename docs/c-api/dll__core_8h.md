@@ -80,6 +80,7 @@ _Delay-lock loop (DLL) — non-coherent early/prompt/late code tracking._ [More.
 |  double | [**dp\_dll\_get\_code\_phase**](#function-dp_dll_get_code_phase) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_Current prompt code phase._  |
 |  double | [**dp\_dll\_get\_code\_phase\_ahead**](#function-dp_dll_get_code_phase_ahead) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, size\_t ahead) <br>_The prompt code phase_ `ahead` _samples from now, at the code NCO's present rate._ |
 |  double | [**dp\_dll\_get\_code\_rate**](#function-dp_dll_get_code_rate) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_The loop's own code rate, without the carrier rate aid._  |
+|  size\_t | [**dp\_dll\_get\_code\_wraps**](#function-dp_dll_get_code_wraps) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, double \* at, size\_t max\_at) <br>_Where the code started over in the samples of the last_ [_**dp\_dll\_steps()**_](dll__core_8h.md#function-dp_dll_steps) _call: the times of its code periods._ |
 |  double | [**dp\_dll\_get\_last\_error**](#function-dp_dll_get_last_error) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_Last discriminator output, the loop stress._  |
 |  double | [**dp\_dll\_get\_lock\_interval**](#function-dp_dll_get_lock_interval) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_Samples between two decisions of the code lock._  |
 |  [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) | [**dp\_dll\_get\_lock\_rule**](#function-dp_dll_get_lock_rule) (const [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state) <br>_The rule the code lock decision is made by: the levels the lock statistic R is compared against and the verify counts (_ [_**dp\_dll\_configure\_lock()**_](dll__core_8h.md#function-dp_dll_configure_lock) _,_[_**dp\_dll\_set\_lock\_verify()**_](dll__core_8h.md#function-dp_dll_set_lock_verify) _)._ |
@@ -721,6 +722,50 @@ double dp_dll_get_code_rate (
 **Returns:**
 
 Chips advanced per nominal chip (~1.0); 1.0 after create/reset. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_dll\_get\_code\_wraps 
+
+_Where the code started over in the samples of the last_ [_**dp\_dll\_steps()**_](dll__core_8h.md#function-dp_dll_steps) _call: the times of its code periods._
+```C++
+size_t dp_dll_get_code_wraps (
+    const dp_dll_state_t * state,
+    double * at,
+    size_t max_at
+) 
+```
+
+
+
+Each code period's outputs come at the end of the call that finished it, and this says which input sample that was: `at[i]` is the time, in samples from the call's first and with its fraction, at which the replica wrapped from its last chip to its first. In between it is a straight line from the phase at the call's start to the phase at its end, so a loop that steers within the call is off by what the steer moved.
+
+
+A wrap ends a period except after a [**dp\_dll\_set\_code\_phase()**](dll__core_8h.md#function-dp_dll_set_code_phase) that crossed one, which drops or adds a period's end; compare the count with the outputs the call returned, `segments` a period, to know.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `at` The times, oldest first; room for `max_at`. 
+* `max_at` The most to write. 
+
+
+
+**Returns:**
+
+How many were written; 0 before the first call, and after a reset or [**dp\_dll\_set\_state()**](dll__core_8h.md#function-dp_dll_set_state). 
 
 
 

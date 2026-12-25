@@ -106,6 +106,7 @@ _The one FFT cross-correlator, with coherent integrate-and-dump._ [More...](#det
 |  [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* | [**dp\_correlator\_create\_detector\_2d**](#function-dp_correlator_create_detector_2d) (const float \_Complex \* ref, size\_t ny, size\_t nx, size\_t dwell, size\_t noise\_lo, size\_t noise\_hi, [**dp\_det\_noise\_mode\_t**](correlator__core_8h.md#enum-dp_det_noise_mode_t) noise\_mode, float threshold, int nthreads) <br>_Allocate a 2-D streaming detector: the 2-D correlator with the stream and detection layers._  |
 |  void | [**dp\_correlator\_destroy**](#function-dp_correlator_destroy) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state) <br>_Destroy and free a correlator, any flavor._  |
 |  double | [**dp\_correlator\_dsl\_db**](#function-dp_correlator_dsl_db) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state) <br>_The search's Doppler-offset sidelobe level, dB: 20\*log10 of the largest lag of the code's periodic ambiguity outside the mainlobe, at any Doppler offset the grid's tiles can put between an emitter and a tile, relative to the emitter's own peak (_ [_**dp\_correlator\_shape\_t::dsl**_](structdp__correlator__shape__t.md#variable-dsl) _)._ |
+|  double | [**dp\_correlator\_dwell\_fill**](#function-dp_correlator_dwell_fill) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state) <br>_How much of the search's present dwell is in._  |
 |  size\_t | [**dp\_correlator\_execute**](#function-dp_correlator_execute) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out, const char \*\* why) <br>_Correlate one 2-D frame and optionally dump the coherent accumulator. Runs the 2-D pipeline: FFT2 → pointwise multiply with ref\_spec → accumulate the cross-spectrum; on dump, IFFT2 → normalise (÷ ny\*nx). Accumulating in the frequency domain and inverting once is exactly the per-frame inverse summed, by linearity of the IFFT — valid because the dwell is_ **coherent** _(a complex sum); a non-coherent (magnitude) integration could not defer the inverse._ |
 |  size\_t | [**dp\_correlator\_execute\_all**](#function-dp_correlator_execute_all) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out, const char \*\* why) <br>_Every map of a batch, unreduced: row h of the (H, n\_out) result is the map of frame h (in C, map h is at_ `out + h * n_out` _)._ |
 |  size\_t | [**dp\_correlator\_execute\_all\_max\_out**](#function-dp_correlator_execute_all_max_out) (const [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, size\_t n\_in) <br>_Samples_ [_**dp\_correlator\_execute\_all()**_](correlator__core_8h.md#function-dp_correlator_execute_all) _writes for_`n_in` _input samples: H \* n\_out, H = n\_in / (ny \* nx)._ |
@@ -1878,6 +1879,43 @@ int main (void)
 }
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_correlator\_dwell\_fill 
+
+_How much of the search's present dwell is in._ 
+```C++
+double dp_correlator_dwell_fill (
+    const dp_correlator_state_t * state
+) 
+```
+
+
+
+A dwell is what one decision is made on, and the first begins at [**dp\_correlator\_position()**](correlator__core_8h.md#function-dp_correlator_position) 0, so this is 0 when a decision has just been made and nears 1 as the next one comes up.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The fraction, 0 up to 1 (exclusive); NaN on a map or detector flavor, which has no dwell. 
+
+
+
 
 
         

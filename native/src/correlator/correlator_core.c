@@ -7276,6 +7276,18 @@ dp_correlator_position (const dp_correlator_state_t *state)
   return srch->samples_consumed + dp_f32_framer_pending (&state->framer);
 }
 
+double
+dp_correlator_dwell_fill (const dp_correlator_state_t *state)
+{
+  const dp_correlator_search_t *const srch = state->search;
+  if (!srch)
+    return NAN;
+  /* A dwell is a whole number of frames. */
+  const uint64_t dwell
+      = (uint64_t)srch->n_noncoh * srch->coherent_bins * srch->code_bins;
+  return (double)(dp_correlator_position (state) % dwell) / (double)dwell;
+}
+
 int
 dp_correlator_set_carrier_freq_hz (dp_correlator_state_t *state,
                                    double                 carrier_freq_hz)

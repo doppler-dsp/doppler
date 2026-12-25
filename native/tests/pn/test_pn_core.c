@@ -1,6 +1,7 @@
 #include "doppler/dp_complex.h"
 #include "doppler/pn/pn_core.h"
 #include "doppler/wfm_synth/wfm_synth_core.h" /* dp_wfm_synth_mls_poly() — the primitive-poly table */
+#include "dp_chunk_inv.h"
 #include "dp_test.h"
 #include <math.h>
 #include <stdio.h>
@@ -32,6 +33,28 @@ pn_period (uint64_t poly, uint32_t n, int lfsr)
   while (p->reg != 1u);
   dp_pn_destroy (p);
   return per;
+}
+
+/* dp_chunk_invariance plumbing: a fresh object per partition, and one block
+   call per chunk. */
+static void *
+ci_create (void *arg)
+{
+  (void)arg;
+  return dp_pn_create (96, 1, 7, DP_PN_GALOIS);
+}
+
+static void
+ci_destroy (void *obj)
+{
+  dp_pn_destroy (obj);
+}
+
+static size_t
+ci_process (void *obj, const void *in, size_t n, void *out, size_t out_cap)
+{
+  (void)in;
+  return dp_pn_generate (obj, n, out, out_cap);
 }
 
 int
@@ -433,6 +456,23 @@ main (void)
             }
     DP_CHECK (refused == 0);
     DP_CHECK (zeros > 0); /* non-vacuous: some config did reach zero */
+  }
+
+  /* The chips do not depend on how many are asked for at a time. */
+  {
+    enum
+    {
+      N = 5000 /* past the harness's longest chunk */
+    };
+    dp_ci_spec_t spec = {
+      .name     = "pn",
+      .create   = ci_create,
+      .destroy  = ci_destroy,
+      .process  = ci_process,
+      .out_size = sizeof (uint8_t),
+      .out_cap  = N,
+    };
+    DP_CHECK (dp_chunk_invariance (&spec, NULL, N) == 0);
   }
 
   DP_TEST_END ("test_pn_core");

@@ -1,4 +1,5 @@
 #include "doppler/gold/gold_core.h"
+#include "dp_chunk_inv.h"
 #include "dp_test.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -95,6 +96,28 @@ static int
 is_gold_valued (int v)
 {
   return v == -1 || v == -65 || v == 63;
+}
+
+/* dp_chunk_invariance plumbing: a fresh object per partition, and one block
+   call per chunk. */
+static void *
+ci_create (void *arg)
+{
+  (void)arg;
+  return dp_gold_create (TAPS_A, SEED_A_EXAMPLE, TAPS_B, SEED_B, 10);
+}
+
+static void
+ci_destroy (void *obj)
+{
+  dp_gold_destroy (obj);
+}
+
+static size_t
+ci_process (void *obj, const void *in, size_t n, void *out, size_t out_cap)
+{
+  (void)in;
+  return dp_gold_generate (obj, n, out, out_cap);
 }
 
 int
@@ -442,6 +465,23 @@ main (void)
       }
     DP_CHECK (refused == 0);
     DP_CHECK (zeros > 0); /* non-vacuous: some config did reach zero */
+  }
+
+  /* The chips do not depend on how many are asked for at a time. */
+  {
+    enum
+    {
+      N = 5000 /* past the harness's longest chunk */
+    };
+    dp_ci_spec_t spec = {
+      .name     = "gold",
+      .create   = ci_create,
+      .destroy  = ci_destroy,
+      .process  = ci_process,
+      .out_size = sizeof (uint8_t),
+      .out_cap  = N,
+    };
+    DP_CHECK (dp_chunk_invariance (&spec, NULL, N) == 0);
   }
 
   DP_TEST_END ("test_gold_core");

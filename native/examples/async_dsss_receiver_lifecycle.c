@@ -62,19 +62,9 @@
  *   cmake --build build
  *   ./build/native/examples/async_dsss_receiver_lifecycle
  */
-#include "doppler/dp_complex.h"
-#include <doppler/RateConverter/RateConverter_core.h>
-#include <doppler/async_dsss_receiver/async_dsss_receiver_core.h>
-#include <doppler/awgn/awgn_core.h>
-#include <doppler/ccsds/ccsds_415.h>
-#include <doppler/doppler_channel/doppler_channel_core.h>
-#include <doppler/dp_tlm/dp_tlm_core.h>
-#include <doppler/dp_tlm_capture/dp_tlm_capture_core.h>
-#include <doppler/gold/gold_core.h>
-#include <doppler/pn/pn_core.h>
-#include <doppler/timing/timing_core.h>
+#include "dp_test.h" /* from native/tests: copy it with dp_tmpdir_test.h */
+#include <doppler/doppler.h>
 #include <doppler/wfm/wfm_core.h>
-#include <doppler/wfm_synth/wfm_synth_core.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -176,18 +166,6 @@ rows_from (const dp_tlm_t *tlm, const dp_tlm_rec_t *rec, size_t n_rec,
     rows[k] = cur;
   return states;
 }
-
-#define CHECK(cond, ...)                                                      \
-  do                                                                          \
-    {                                                                         \
-      if (!(cond))                                                            \
-        {                                                                     \
-          fprintf (stderr, "FAIL: " __VA_ARGS__);                             \
-          fputc ('\n', stderr);                                               \
-          return 1;                                                           \
-        }                                                                     \
-    }                                                                         \
-  while (0)
 
 /** @brief The first index in [lo, hi) whose lock flag equals @p want, or
  *  @p hi when there is none. */
@@ -323,7 +301,7 @@ main (void)
 {
   uint8_t          code[SF];
   dp_gold_state_t *gd = dp_gold_create (934, 350, 567, 73, 10);
-  CHECK (gd != NULL, "the Gold generator opens");
+  DP_REQUIRE_FMT (gd != NULL, "the Gold generator opens");
   dp_gold_generate (gd, SF, code, SF);
   dp_gold_destroy (gd);
 
@@ -340,14 +318,15 @@ main (void)
   dp_awgn_state_t *awg = dp_awgn_create (
       SEED_NOISE, dp_wfm_awgn_amplitude (
                       (float)(ESN0_DB - 10.0 * log10 (FS / SYM_RATE)), 1.0f));
-  CHECK (em && awg, "the emitter and the noise open");
+  DP_REQUIRE_FMT (em && awg, "the emitter and the noise open");
 
   /* The receiver. The release rule is armed by the confirm interval; the
      refine stage is on, as it is by default in Python. */
   const char                     *why = NULL;
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
       code, SF, CARRIER_HZ, LOST_CONFIRM_S, true, FS, &why);
-  CHECK (rx != NULL, "the receiver opens: %s", why ? why : "no reason given");
+  DP_REQUIRE_FMT (rx != NULL, "the receiver opens: %s",
+                  why ? why : "no reason given");
 
   /* The telemetry. set_telemetry() registers every probe the receiver and
      its loops publish, under "rx."; the memory capture opens after it, since
@@ -355,13 +334,14 @@ main (void)
      each push stamps the records with the push's first sample, and drains
      the push before. */
   dp_tlm_t *tlm = dp_tlm_create (1u << 12);
-  CHECK (tlm != NULL, "the telemetry context opens");
-  CHECK (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1) == DP_OK,
-         "the receiver's telemetry attaches");
+  DP_REQUIRE_FMT (tlm != NULL, "the telemetry context opens");
+  DP_REQUIRE_FMT (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1)
+                      == DP_OK,
+                  "the receiver's telemetry attaches");
   dp_sample_clock_t clk;
   dp_sample_clock_init (&clk, FS, 0);
   dp_tlm_capture_t *cap = dp_tlm_capture_open_memory (tlm, PUSH, &clk);
-  CHECK (cap != NULL, "the capture opens");
+  DP_REQUIRE_FMT (cap != NULL, "the capture opens");
 
   /* The caller's buffers. steps_max_out() for one push is the most that push
      can deliver, so sized to it no call holds or refuses its input. The rows
@@ -371,7 +351,7 @@ main (void)
   float complex *sig      = malloc (PUSH * sizeof *sig);
   float complex *syms     = malloc (syms_cap * sizeof *syms);
   struct row    *rows     = malloc (n_pushes * sizeof *rows);
-  CHECK (x && sig && syms && rows, "the buffers allocate");
+  DP_REQUIRE_FMT (x && sig && syms && rows, "the buffers allocate");
 
   /* ── stream the timeline ──────────────────────────────────────────────── */
   size_t k = 0, emitted = 0;
@@ -393,22 +373,23 @@ main (void)
       }
   /* The synth sends the payload once, then silence: had it run dry, the
      return would be no signal at all. */
-  CHECK (!dp_wfm_synth_data_ended (em->syn),
-         "the payload ran out before the run ended");
+  DP_REQUIRE_FMT (!dp_wfm_synth_data_ended (em->syn),
+                  "the payload ran out before the run ended");
   /* The last push's boundary. DP_OK means no record was dropped. */
-  CHECK (dp_tlm_capture_close (cap) == DP_OK, "the capture lost records");
+  DP_REQUIRE_FMT (dp_tlm_capture_close (cap) == DP_OK,
+                  "the capture lost records");
   const size_t states = rows_from (tlm, dp_tlm_capture_records (cap),
                                    dp_tlm_capture_count (cap), rows, n_pushes);
-  CHECK (states == n_pushes, "%zu of %zu pushes reported a state", states,
-         n_pushes);
+  DP_REQUIRE_FMT (states == n_pushes, "%zu of %zu pushes reported a state",
+                  states, n_pushes);
   /* The lock metric reports once an emitted symbol: its records count them. */
   size_t counted = 0;
   for (size_t i = 0; i < n_pushes; i++)
     counted += rows[i].symbols;
-  CHECK (counted == emitted,
-         "%zu symbols counted from the records, %zu "
-         "emitted",
-         counted, emitted);
+  DP_REQUIRE_FMT (counted == emitted,
+                  "%zu symbols counted from the records, %zu "
+                  "emitted",
+                  counted, emitted);
 
   /* ── the checks, on the rows ──────────────────────────────────────────── */
   size_t seg_at[N_SEG + 1];
@@ -425,10 +406,10 @@ main (void)
 
   /* §1 and §2: searching first, symbols only once tracking. */
   size_t first = first_state (rows, 0, n_pushes, DP_ASYNC_DSSS_RX_TRACKING);
-  CHECK (first < n_pushes, "the receiver never reached tracking");
+  DP_REQUIRE_FMT (first < n_pushes, "the receiver never reached tracking");
   for (size_t i = 0; i < on_at; i++)
-    CHECK (rows[i].state == DP_ASYNC_DSSS_RX_SEARCHING,
-           "left searching before the signal arrived (push %zu)", i);
+    DP_REQUIRE_FMT (rows[i].state == DP_ASYNC_DSSS_RX_SEARCHING,
+                    "left searching before the signal arrived (push %zu)", i);
   double acquire_ms = (double)(first - on_at) * ms;
   printf ("§1  noise alone for %.0f ms: searching, no symbols\n",
           (double)on_at * ms);
@@ -437,43 +418,48 @@ main (void)
           "emitter at %.0f Hz); symbol lock up %.0f ms after arrival\n",
           acquire_ms, rows[first].handover_hz, emitter_hz (first),
           (double)(lock_up - on_at) * ms);
-  CHECK (acquire_ms > 5.0 && acquire_ms < 500.0, "arrival to tracking %.0f ms",
-         acquire_ms);
+  DP_REQUIRE_FMT (acquire_ms > 5.0 && acquire_ms < 500.0,
+                  "arrival to tracking %.0f ms", acquire_ms);
   for (size_t i = 0; i < first; i++)
-    CHECK (rows[i].symbols == 0, "symbols emitted before tracking (push %zu)",
-           i);
+    DP_REQUIRE_FMT (rows[i].symbols == 0,
+                    "symbols emitted before tracking (push %zu)", i);
 
   /* §3: the lock is up before the fade, and from the first tracking push to
      the departure the receiver tracks, the lock stays up, and nothing enters
      LOST. The fade is inside that stretch, so one check covers it. */
-  CHECK (rows[fade - 1].locked == 1, "the lock was not up before the fade");
-  CHECK (all_tracking (rows, first, depart),
-         "left tracking before the departure");
-  CHECK (first_locked (rows, fade, depart, 0) == depart,
-         "the symbol lock fell before the departure");
-  CHECK (first_state (rows, first, depart, DP_ASYNC_DSSS_RX_LOST) == depart,
-         "entered LOST before the departure");
+  DP_REQUIRE_FMT (rows[fade - 1].locked == 1,
+                  "the lock was not up before the fade");
+  DP_REQUIRE_FMT (all_tracking (rows, first, depart),
+                  "left tracking before the departure");
+  DP_REQUIRE_FMT (first_locked (rows, fade, depart, 0) == depart,
+                  "the symbol lock fell before the departure");
+  DP_REQUIRE_FMT (first_state (rows, first, depart, DP_ASYNC_DSSS_RX_LOST)
+                      == depart,
+                  "entered LOST before the departure");
   printf ("§3  a %.0f ms fade: tracking and the symbol lock held\n",
           (double)(seg_at[3] - fade) * ms);
 
   /* §4: the departure releases the emitter. LOST comes only after the confirm
      interval, since both flags must be down for longer than that first. */
   size_t released = first_state (rows, depart, back, DP_ASYNC_DSSS_RX_LOST);
-  CHECK (released < back, "the departure never released the emitter");
+  DP_REQUIRE_FMT (released < back, "the departure never released the emitter");
   double release_ms = (double)(released - depart) * ms;
-  CHECK ((double)(released - depart) * PUSH / FS >= LOST_CONFIRM_S,
-         "released %.0f ms after departure, before the confirm interval",
-         release_ms);
+  DP_REQUIRE_FMT (
+      (double)(released - depart) * PUSH / FS >= LOST_CONFIRM_S,
+      "released %.0f ms after departure, before the confirm interval",
+      release_ms);
   /* The receiver reads both flags as a push ends, and releases on the push
      that takes them past the confirm interval: that many pushes, the last of
      them the release, each ended with both down. */
   const size_t confirm = (size_t)(LOST_CONFIRM_S / (PUSH / FS)) + 1;
   for (size_t i = released + 1 - confirm; i <= released; i++)
-    CHECK (!rows[i].locked && !rows[i].code_locked,
-           "a lock flag was up during the confirm interval (push %zu)", i);
+    DP_REQUIRE_FMT (
+        !rows[i].locked && !rows[i].code_locked,
+        "a lock flag was up during the confirm interval (push %zu)", i);
   for (size_t i = released + 1; i < back; i++)
-    CHECK (rows[i].state == DP_ASYNC_DSSS_RX_SEARCHING,
-           "left searching during the gap after the reset (push %zu)", i);
+    DP_REQUIRE_FMT (rows[i].state == DP_ASYNC_DSSS_RX_SEARCHING,
+                    "left searching during the gap after the reset (push %zu)",
+                    i);
   printf ("§4  departure: released %.0f ms later, after the %.0f ms confirm "
           "interval\n",
           release_ms, 1e3 * LOST_CONFIRM_S);
@@ -481,20 +467,23 @@ main (void)
   /* §5: the returning emitter is acquired afresh. It emits no symbols until
      it tracks, and it tracks again within the bound. */
   size_t reacq = first_state (rows, back, n_pushes, DP_ASYNC_DSSS_RX_TRACKING);
-  CHECK (reacq < n_pushes, "the returning emitter was never acquired");
+  DP_REQUIRE_FMT (reacq < n_pushes,
+                  "the returning emitter was never acquired");
   for (size_t i = released + 1; i < reacq; i++)
-    CHECK (rows[i].symbols == 0,
-           "symbols emitted before the returning emitter was tracked (push "
-           "%zu)",
-           i);
+    DP_REQUIRE_FMT (
+        rows[i].symbols == 0,
+        "symbols emitted before the returning emitter was tracked (push "
+        "%zu)",
+        i);
   double return_ms = (double)(reacq - back) * ms;
-  CHECK (return_ms > 5.0 && return_ms < 500.0,
-         "re-acquired %.0f ms after the return", return_ms);
+  DP_REQUIRE_FMT (return_ms > 5.0 && return_ms < 500.0,
+                  "re-acquired %.0f ms after the return", return_ms);
   size_t syms_after = 0;
   for (size_t i = reacq; i < n_pushes; i++)
     syms_after += rows[i].symbols;
-  CHECK (syms_after > 0, "no symbols after re-acquiring");
-  CHECK (rows[n_pushes - 1].locked, "the return never reached symbol lock");
+  DP_REQUIRE_FMT (syms_after > 0, "no symbols after re-acquiring");
+  DP_REQUIRE_FMT (rows[n_pushes - 1].locked,
+                  "the return never reached symbol lock");
   /* The hand-over, both times: the refine leaves the tracker an offset the
      carrier loop pulls in within its normal lock time. The bound follows from
      the loop's bandwidth, which the receiver sizes at the point's floor. The
@@ -505,11 +494,12 @@ main (void)
       p.chip_rate, p.code_len);
   const size_t handed[2] = { first, reacq };
   for (int i = 0; i < 2; i++)
-    CHECK (fabs (rows[handed[i]].handover_hz - emitter_hz (handed[i]))
-               <= pull_in_hz,
-           "handed over at %.0f Hz, the emitter at %.0f Hz, past the loop's "
-           "%.2f Hz",
-           rows[handed[i]].handover_hz, emitter_hz (handed[i]), pull_in_hz);
+    DP_REQUIRE_FMT (
+        fabs (rows[handed[i]].handover_hz - emitter_hz (handed[i]))
+            <= pull_in_hz,
+        "handed over at %.0f Hz, the emitter at %.0f Hz, past the loop's "
+        "%.2f Hz",
+        rows[handed[i]].handover_hz, emitter_hz (handed[i]), pull_in_hz);
   printf ("§5  the return: re-acquired %.0f ms after it began, handed over at "
           "%.0f Hz (the emitter at %.0f Hz); %zu symbols since\n",
           return_ms, rows[reacq].handover_hz, emitter_hz (reacq), syms_after);

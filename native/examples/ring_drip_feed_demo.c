@@ -16,18 +16,8 @@
  *   ./build/native/examples/ring_drip_feed_demo
  */
 #include "doppler/buffer/buffer.h"
+#include "dp_test.h" /* from native/tests: copy it with dp_tmpdir_test.h */
 #include <stdio.h>
-
-#define CHECK(cond)                                                           \
-  do                                                                          \
-    {                                                                         \
-      if (!(cond))                                                            \
-        {                                                                     \
-          fprintf (stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);    \
-          return 1;                                                           \
-        }                                                                     \
-    }                                                                         \
-  while (0)
 
 enum
 {
@@ -40,7 +30,7 @@ int
 main (void)
 {
   dp_f32_t *ring = dp_f32_create (4096);
-  CHECK (ring != NULL);
+  DP_REQUIRE (ring != NULL);
 
   /* A ramp, so a frame's first sample says where in the stream it starts. */
   float  piece[2 * PIECE];
@@ -53,23 +43,24 @@ main (void)
           piece[2 * k]     = (float)(sent + k); /* I = stream position */
           piece[2 * k + 1] = 0.0f;
         }
-      CHECK (dp_f32_write_some (ring, piece, PIECE) == PIECE);
+      DP_REQUIRE (dp_f32_write_some (ring, piece, PIECE) == PIECE);
       sent += PIECE;
 
       /* NULL until FRAME samples have accumulated; then the frame itself. */
       float *frame = dp_f32_peek (ring, FRAME);
       if (frame)
         {
-          CHECK (frame[0] == (float)(frames * FRAME)); /* starts on time  */
-          CHECK (frame[2 * (FRAME - 1)]
-                 == (float)(frames * FRAME + FRAME - 1));
+          DP_REQUIRE (frame[0]
+                      == (float)(frames * FRAME)); /* starts on time  */
+          DP_REQUIRE (frame[2 * (FRAME - 1)]
+                      == (float)(frames * FRAME + FRAME - 1));
           dp_f32_consume (ring, FRAME);
           frames++;
         }
     }
 
-  CHECK (frames == (size_t)(ARRIVALS * PIECE) / FRAME);
-  CHECK (dp_f32_available (ring) == (size_t)(ARRIVALS * PIECE) % FRAME);
+  DP_REQUIRE (frames == (size_t)(ARRIVALS * PIECE) / FRAME);
+  DP_REQUIRE (dp_f32_available (ring) == (size_t)(ARRIVALS * PIECE) % FRAME);
   printf ("drip-feed: %d arrivals of %d -> %zu frames of %d, %zu left over\n",
           ARRIVALS, PIECE, frames, FRAME, dp_f32_available (ring));
   dp_f32_destroy (ring);

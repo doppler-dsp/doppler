@@ -19,7 +19,8 @@ foreach(_ex nco_demo fir_demo hbdecim_demo fft_demo fft_many_demo agc_demo corr_
     add_executable(${_ex} ${_ex}.c)
     target_include_directories(${_ex} PRIVATE
         ${CMAKE_SOURCE_DIR}/native/inc
-        ${CMAKE_BINARY_DIR}/native/inc)
+        ${CMAKE_BINARY_DIR}/native/inc
+        ${CMAKE_SOURCE_DIR}/native/tests) # dp_test.h
     target_link_libraries(${_ex} PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
     set_target_properties(${_ex} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
@@ -40,7 +41,8 @@ foreach(_ex async_dsss_pool_demo async_dsss_receiver_lifecycle async_dsss_receiv
     add_executable(${_ex} ${_ex}.c)
     target_include_directories(${_ex} PRIVATE
         ${CMAKE_SOURCE_DIR}/native/inc
-        ${CMAKE_BINARY_DIR}/native/inc)
+        ${CMAKE_BINARY_DIR}/native/inc
+        ${CMAKE_SOURCE_DIR}/native/tests) # dp_test.h
     target_link_libraries(${_ex} PRIVATE doppler_lib_static Threads::Threads ${DP_MATH_LIBRARY})
     set_target_properties(${_ex} PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})

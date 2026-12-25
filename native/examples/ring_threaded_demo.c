@@ -26,18 +26,8 @@
  */
 #include "doppler/buffer/buffer.h"
 #include "doppler/dp_thread.h"
+#include "dp_test.h" /* from native/tests: copy it with dp_tmpdir_test.h */
 #include <stdio.h>
-
-#define CHECK(cond)                                                           \
-  do                                                                          \
-    {                                                                         \
-      if (!(cond))                                                            \
-        {                                                                     \
-          fprintf (stderr, "FAIL %s:%d  %s\n", __FILE__, __LINE__, #cond);    \
-          return 1;                                                           \
-        }                                                                     \
-    }                                                                         \
-  while (0)
 
 enum
 {
@@ -77,35 +67,35 @@ int
 main (void)
 {
   dp_f32_t *ring = dp_f32_create (8192);
-  CHECK (ring != NULL);
+  DP_REQUIRE (ring != NULL);
 
   dp_thread_t tid;
-  CHECK (dp_thread_create (&tid, producer, ring) == 0);
+  DP_REQUIRE (dp_thread_create (&tid, producer, ring) == 0);
 
   size_t got = 0;
   float *frame;
   while ((frame = dp_f32_wait (ring, FRAME)) != NULL)
     {
       for (size_t k = 0; k < FRAME; k++)
-        CHECK (frame[2 * k] == (float)(got + k));
+        DP_REQUIRE (frame[2 * k] == (float)(got + k));
       dp_f32_consume (ring, FRAME);
       got += FRAME;
     }
 
   /* NULL has more than one meaning; ask which. */
-  CHECK (dp_f32_wait_status (ring, FRAME) == DP_WAIT_CLOSED);
+  DP_REQUIRE (dp_f32_wait_status (ring, FRAME) == DP_WAIT_CLOSED);
 
   /* The tail is under a frame but it is still there, and still in order. */
   size_t tail = dp_f32_available (ring);
-  CHECK (tail == TOTAL % FRAME);
+  DP_REQUIRE (tail == TOTAL % FRAME);
   float *rest = dp_f32_peek (ring, tail);
-  CHECK (rest != NULL);
+  DP_REQUIRE (rest != NULL);
   for (size_t k = 0; k < tail; k++)
-    CHECK (rest[2 * k] == (float)(got + k));
+    DP_REQUIRE (rest[2 * k] == (float)(got + k));
   dp_f32_consume (ring, tail);
 
   dp_thread_join (tid);
-  CHECK (ring->dropped == 0);
+  DP_REQUIRE (ring->dropped == 0);
   printf ("threaded: %d samples -> %zu frames of %d + a tail of %zu, "
           "0 refused, ended by close()\n",
           TOTAL, got / FRAME, FRAME, tail);

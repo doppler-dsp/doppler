@@ -34,12 +34,8 @@
  *   ./build/native/examples/spool_follow_demo 3      # or stop itself at 3s
  */
 
-#include "doppler/dp_interrupt.h"
-#include "doppler/dp_thread.h"
-#include "doppler/wfm_reader/wfm_reader_core.h"
-#include "doppler/wfm_writer/wfm_writer_core.h"
+#include <doppler/doppler.h>
 
-#include "doppler/dp_complex.h"
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>

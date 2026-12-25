@@ -25,15 +25,13 @@
  *
  *     ./build/native/examples/wfmgen_ofdm_demo
  */
-#include "doppler/dp_complex.h"
+#include <doppler/doppler.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "doppler/wfm/wfm_compose.h"
 #include "doppler/wfm/wfm_defaults.h"
-#include "doppler/wlan/wlan_core.h"
 
 typedef float _Complex cf;
 

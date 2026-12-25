@@ -22,11 +22,8 @@
  *   ./build/native/examples/burst_capture_demo
  */
 
-#include <doppler/burst_capture/burst_capture_core.h>
-#include <doppler/cvt/cvt_core.h>
-#include <doppler/pn/pn_core.h>
+#include <doppler/doppler.h>
 
-#include "doppler/dp_complex.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

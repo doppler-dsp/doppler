@@ -24,10 +24,8 @@
  *
  *     ./build/native/examples/wfmgen_data_source_demo
  */
-#include "doppler/dp_complex.h"
 #include "doppler/dp_crc16.h"
-#include <doppler/cvt/cvt_core.h>
-#include <doppler/wfm/wfm_compose.h>
+#include <doppler/doppler.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

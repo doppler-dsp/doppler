@@ -24,9 +24,6 @@
 #include <doppler/doppler.h>
 #include <doppler/stream/stream.h>
 
-#include "doppler/dp_complex.h"
-#include "doppler/dp_thread.h"
-#include "doppler/timing/timing_core.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

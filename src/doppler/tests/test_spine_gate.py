@@ -330,6 +330,16 @@ REMOVALS = [
         "user-story/c-example",
     ),
     (
+        "c-example-that-includes-all-and-calls-another",
+        _write(
+            "native/examples/widget_demo.c",
+            "#include <doppler/doppler.h>\n"
+            "/* dp_widget_create */ int x = dp_gadget_create (1);\n",
+        ),
+        {"User story"},
+        "user-story/c-example",
+    ),
+    (
         "py-bench-of-a-neighbor",
         _write(
             "src/doppler/sig/benchmarks/bench_widget.py",
@@ -375,6 +385,19 @@ def test_removing_an_artifact_turns_its_row_missing(
     assert complete.rc == 0
     assert not {p for p, s in complete.states.items() if s == "missing"}
     assert f"widget {key}:" not in complete.err
+
+
+def test_an_example_under_the_umbrella_header_shows_what_it_calls(
+    branch: Branch,
+) -> None:
+    """Its red case is ``c-example-that-includes-all-and-calls-another``."""
+    example = _write(
+        "native/examples/widget_demo.c",
+        "#include <doppler/doppler.h>\nint x = dp_widget_create (1);\n",
+    )
+    r = _gate(branch(example))
+    assert r.rc == 0, r.err
+    assert r.states["User story"] == "present"
 
 
 def _private(imported: bool) -> Callable[[Path], None]:

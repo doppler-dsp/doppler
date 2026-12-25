@@ -58,18 +58,9 @@
  *   cmake --build build
  *   ./build/native/examples/async_dsss_pool_demo
  */
-#include "doppler/dp_complex.h"
-#include <doppler/RateConverter/RateConverter_core.h>
-#include <doppler/async_dsss_pool/async_dsss_pool_core.h>
-#include <doppler/awgn/awgn_core.h>
-#include <doppler/ber_meter/ber_meter_core.h>
-#include <doppler/ccsds/ccsds_415.h>
-#include <doppler/correlation/correlation_core.h>
-#include <doppler/doppler_channel/doppler_channel_core.h>
-#include <doppler/gold/gold_core.h>
-#include <doppler/pn/pn_core.h>
+#include "dp_test.h" /* from native/tests: copy it with dp_tmpdir_test.h */
+#include <doppler/doppler.h>
 #include <doppler/wfm/wfm_core.h>
-#include <doppler/wfm_synth/wfm_synth_core.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -123,18 +114,6 @@ static const struct emitter EMITTERS[] = {
 /* The bit error rate a receiver's data may not be shown to exceed. A wrong
    sign reads every bit wrong, another emitter's data half of them. */
 #define MAX_BER 0.05
-
-#define CHECK(cond, ...)                                                      \
-  do                                                                          \
-    {                                                                         \
-      if (!(cond))                                                            \
-        {                                                                     \
-          fprintf (stderr, "FAIL: " __VA_ARGS__);                             \
-          fputc ('\n', stderr);                                               \
-          return 1;                                                           \
-        }                                                                     \
-    }                                                                         \
-  while (0)
 
 /** @brief One emitter as it arrives, clean, streamed: its payload spread at
  *  two samples a chip, the converter to the capture's rate, and its motion,
@@ -375,7 +354,7 @@ main (void)
 {
   uint8_t          code[SF];
   dp_gold_state_t *gd = dp_gold_create (934, 350, 567, 73, 10);
-  CHECK (gd != NULL, "the Gold generator opens");
+  DP_REQUIRE_FMT (gd != NULL, "the Gold generator opens");
   dp_gold_generate (gd, SF, code, SF);
   dp_gold_destroy (gd);
 
@@ -386,7 +365,8 @@ main (void)
   const char                 *why  = NULL;
   dp_async_dsss_pool_state_t *pool = dp_async_dsss_pool_create_ccsds415 (
       code, SF, N_RECEIVERS, CARRIER_HZ, LOST_CONFIRM_S, 0, true, FS, &why);
-  CHECK (pool != NULL, "the pool opens: %s", why ? why : "no reason given");
+  DP_REQUIRE_FMT (pool != NULL, "the pool opens: %s",
+                  why ? why : "no reason given");
   const size_t push   = pool->group; /* 56,000 samples, 5.1 ms */
   const double push_s = (double)push / FS;
 
@@ -397,12 +377,12 @@ main (void)
   for (size_t k = 0; k < N_EM; k++)
     {
       src[k] = source_open (code, k, push);
-      CHECK (src[k] != NULL, "emitter %s opens", EMITTERS[k].name);
+      DP_REQUIRE_FMT (src[k] != NULL, "emitter %s opens", EMITTERS[k].name);
     }
   dp_awgn_state_t *awg = dp_awgn_create (
       SEED_NOISE, dp_wfm_awgn_amplitude (
                       (float)(ESN0_DB - 10.0 * log10 (FS / SYM_RATE)), 1.0f));
-  CHECK (awg != NULL, "the noise opens");
+  DP_REQUIRE_FMT (awg != NULL, "the noise opens");
 
   /* The caller's buffers: one push, its noise, one
      receiver's symbols (grown to symbols_max_out() when a push needs
@@ -413,7 +393,7 @@ main (void)
   float complex *sym     = malloc (sym_cap * sizeof *sym);
   int           *held = malloc ((size_t)N_PUSHES * N_RECEIVERS * sizeof *held);
   int *locked = malloc ((size_t)N_PUSHES * N_RECEIVERS * sizeof *locked);
-  CHECK (x && noise && sym && held && locked, "the buffers allocate");
+  DP_REQUIRE_FMT (x && noise && sym && held && locked, "the buffers allocate");
   /* What each emitter's holder gave while it was on the air, from when the
      receiver was locked, and the push each symbol came from: at most a symbol
      and a bit for each it sent. */
@@ -425,7 +405,8 @@ main (void)
       own_cap[k] = src[k]->n_sym;
       own[k]     = malloc (own_cap[k] * sizeof *own[k]);
       own_at[k]  = malloc (own_cap[k] * sizeof *own_at[k]);
-      CHECK (own[k] && own_at[k], "%s's symbols allocate", EMITTERS[k].name);
+      DP_REQUIRE_FMT (own[k] && own_at[k], "%s's symbols allocate",
+                      EMITTERS[k].name);
     }
 
   /* ── stream the capture, one group per push ───────────────────────────── */
@@ -449,7 +430,7 @@ main (void)
       if (need > sym_cap)
         {
           float complex *grown = realloc (sym, need * sizeof *sym);
-          CHECK (grown != NULL, "the symbol buffer grows");
+          DP_REQUIRE_FMT (grown != NULL, "the symbol buffer grows");
           sym     = grown;
           sym_cap = need;
         }
@@ -461,8 +442,9 @@ main (void)
           held[e * N_RECEIVERS + i]   = k;
           locked[e * N_RECEIVERS + i] = st.symbol_locked;
           const size_t n = dp_async_dsss_pool_symbols (pool, i, sym, sym_cap);
-          CHECK (n <= need, "receiver %zu gave %zu symbols past the bound %zu",
-                 i, n, need);
+          DP_REQUIRE_FMT (n <= need,
+                          "receiver %zu gave %zu symbols past the bound %zu",
+                          i, n, need);
           /* An emitter's symbols are those of the first receiver to hold it,
              from the first push that ends with `locked` up until it leaves.
              Nothing is left out after that, even where it drops: a missing
@@ -473,8 +455,8 @@ main (void)
             {
               if (own_rx[m] != i + 1 || e >= EMITTERS[m].end)
                 continue;
-              CHECK (own_n[m] + n <= own_cap[m], "%s gave more than it sent",
-                     EMITTERS[m].name);
+              DP_REQUIRE_FMT (own_n[m] + n <= own_cap[m],
+                              "%s gave more than it sent", EMITTERS[m].name);
               for (size_t j = 0; j < n; j++)
                 {
                   own[m][own_n[m]]      = sym[j];
@@ -485,8 +467,8 @@ main (void)
     }
 
   for (size_t k = 0; k < N_EM; k++)
-    CHECK (!dp_wfm_synth_data_ended (src[k]->syn),
-           "%s's payload ran out before it left", EMITTERS[k].name);
+    DP_REQUIRE_FMT (!dp_wfm_synth_data_ended (src[k]->syn),
+                    "%s's payload ran out before it left", EMITTERS[k].name);
 
   /* ── the checks, on the rows ──────────────────────────────────────────── */
   const size_t settle = (size_t)(0.5 / push_s);
@@ -500,10 +482,10 @@ main (void)
           size_t n = 0;
           for (size_t i = 0; i < N_RECEIVERS; i++)
             n += held[e * N_RECEIVERS + i] == (int)k;
-          CHECK (n == 1,
-                 "%s: held by %zu receivers while on the air (push "
-                 "%zu)",
-                 em->name, n, e);
+          DP_REQUIRE_FMT (n == 1,
+                          "%s: held by %zu receivers while on the air (push "
+                          "%zu)",
+                          em->name, n, e);
         }
       size_t first = em->end, last = 0;
       for (size_t e = 0; e < N_PUSHES; e++)
@@ -514,7 +496,7 @@ main (void)
                 first = e;
               last = e;
             }
-      CHECK (first < em->end, "%s was never held", em->name);
+      DP_REQUIRE_FMT (first < em->end, "%s was never held", em->name);
       /* Read at the end of the push it was first held in. */
       arrive_ms[k] = (double)(first + 1 - em->first) * push_s * 1e3;
       if (em->end < N_PUSHES)
@@ -522,8 +504,9 @@ main (void)
           /* Left: no receiver on it once the release has had its time. */
           for (size_t e = em->end + gone; e < N_PUSHES; e++)
             for (size_t i = 0; i < N_RECEIVERS; i++)
-              CHECK (held[e * N_RECEIVERS + i] != (int)k,
-                     "%s still held after it left (push %zu)", em->name, e);
+              DP_REQUIRE_FMT (held[e * N_RECEIVERS + i] != (int)k,
+                              "%s still held after it left (push %zu)",
+                              em->name, e);
           release_ms = (double)(last + 1 - em->end) * push_s * 1e3;
         }
     }
@@ -538,12 +521,12 @@ main (void)
       const char *name = EMITTERS[k].name;
       const char *why  = read_data (own[k], own_at[k], own_n[k], src[k], push,
                                     &half_turn[k], &ber[k]);
-      CHECK (why == NULL, "%s: %s", name, why);
+      DP_REQUIRE_FMT (why == NULL, "%s: %s", name, why);
     }
 
   /* A departure freed a receiver, and the newcomer took it: the first
      receiver ever to hold B is the first ever to hold D. */
-  CHECK (pool->released_lost >= 1, "no receiver was released");
+  DP_REQUIRE_FMT (pool->released_lost >= 1, "no receiver was released");
   size_t b_rx = N_RECEIVERS, d_rx = N_RECEIVERS;
   for (size_t i = N_RECEIVERS; i-- > 0;)
     for (size_t e = 0; e < N_PUSHES; e++)
@@ -553,13 +536,13 @@ main (void)
         if (held[e * N_RECEIVERS + i] == 3)
           d_rx = i;
       }
-  CHECK (b_rx < N_RECEIVERS && b_rx == d_rx,
-         "D was taken by receiver %zu, not the receiver %zu B freed", d_rx,
-         b_rx);
+  DP_REQUIRE_FMT (b_rx < N_RECEIVERS && b_rx == d_rx,
+                  "D was taken by receiver %zu, not the receiver %zu B freed",
+                  d_rx, b_rx);
   /* Every receiver holding a signal at the end has symbol lock. */
   for (size_t i = 0; i < N_RECEIVERS; i++)
-    CHECK (locked[(N_PUSHES - 1) * N_RECEIVERS + i] == 1,
-           "receiver %zu not symbol-locked", i);
+    DP_REQUIRE_FMT (locked[(N_PUSHES - 1) * N_RECEIVERS + i] == 1,
+                    "receiver %zu not symbol-locked", i);
 
   for (size_t k = 0; k < N_EM; k++)
     printf ("%s: held %.0f ms after it arrived\n", EMITTERS[k].name,

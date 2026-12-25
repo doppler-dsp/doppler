@@ -93,14 +93,16 @@ Two techniques recur, and are worth copying if you add a member:
 Two failure semantics, because both are legitimate and the codebase used
 both. The names are the ones Catch2 and doctest use for the same split:
 
-| macro                       | on failure                                    |
-| --------------------------- | --------------------------------------------- |
-| `DP_CHECK(cond)`            | report, count it, **carry on**                |
-| `DP_REQUIRE(cond)`          | report, count it, **`return 1` immediately**  |
-| `DP_CHECK_MSG(cond, msg)`   | as `DP_CHECK`, with your wording              |
-| `DP_REQUIRE_MSG(cond, msg)` | as `DP_REQUIRE`, with your wording            |
-| `DP_CHECK_NEAR(a, b, tol)`  | as `DP_CHECK`, printing both values and tol   |
-| `DP_RECORD_FAIL()`          | count a failure you already reported yourself |
+| macro                        | on failure                                    |
+| ---------------------------- | --------------------------------------------- |
+| `DP_CHECK(cond)`             | report, count it, **carry on**                |
+| `DP_REQUIRE(cond)`           | report, count it, **`return 1` immediately**  |
+| `DP_CHECK_MSG(cond, msg)`    | as `DP_CHECK`, with your wording              |
+| `DP_REQUIRE_MSG(cond, msg)`  | as `DP_REQUIRE`, with your wording            |
+| `DP_REQUIRE_FMT(cond, ...)`  | the same, wording and arguments as `printf`   |
+| `DP_REQUIRE_EXIT(cond, ...)` | as `DP_REQUIRE_FMT`, and `exit (1)`           |
+| `DP_CHECK_NEAR(a, b, tol)`   | as `DP_CHECK`, printing both values and tol   |
+| `DP_RECORD_FAIL()`           | count a failure you already reported yourself |
 
 Reach for `DP_CHECK` by default — you learn about all ten broken cases in one
 run instead of the first. Reach for `DP_REQUIRE` when the checks below would

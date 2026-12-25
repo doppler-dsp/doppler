@@ -31,6 +31,8 @@
  * | `DP_REQUIRE(cond)`      | report and `return 1` at once     |
  * | `DP_CHECK_MSG(c, msg)`  | as `DP_CHECK`, with your wording  |
  * | `DP_REQUIRE_MSG(c,msg)` | as `DP_REQUIRE`, with your wording|
+ * | `DP_REQUIRE_FMT(c,...)` | the same, wording as printf takes it|
+ * | `DP_REQUIRE_EXIT(c,...)`| as `_FMT`, and `exit (1)`         |
  *
  * Choosing one and converting everything to it would not have been a
  * refactor: turning an abort into an accumulate lets the checks *after* a
@@ -111,8 +113,11 @@ static int dp_test_checks_ = 0;
 
 #ifdef DP_TEST_VERBOSE
 #define DP_TEST_PASS_(what) printf ("  PASS  %s\n", (what))
+#define DP_TEST_PASS_FMT_(...)                                                \
+  (printf ("  PASS  " __VA_ARGS__), putchar ('\n'))
 #else
 #define DP_TEST_PASS_(what) ((void)0)
+#define DP_TEST_PASS_FMT_(...) ((void)0)
 #endif
 
 /**
@@ -212,20 +217,34 @@ dp_say_out_ (void)
     }                                                                         \
   while (0)
 
-/** As DP_REQUIRE, with your own wording. */
-#define DP_REQUIRE_MSG(cond, msg)                                             \
+/* The one body of the DP_REQUIRE_* forms that take your own wording: `leave`
+ * is the statement a failure ends with. The message is a printf format, a
+ * string literal, and its arguments. */
+#define DP_REQUIRE_OR_(leave, cond, ...)                                      \
   do                                                                          \
     {                                                                         \
       dp_test_checks_++;                                                      \
       if (!(cond))                                                            \
         {                                                                     \
-          DP_TEST_FAIL_MSG_ (msg);                                            \
+          DP_TEST_ERR ("FAIL: " __VA_ARGS__);                                 \
+          fputc ('\n', stderr);                                               \
           dp_test_fails_++;                                                   \
-          return 1;                                                           \
+          leave;                                                              \
         }                                                                     \
-      DP_TEST_PASS_ (msg);                                                    \
+      DP_TEST_PASS_FMT_ (__VA_ARGS__);                                        \
     }                                                                         \
   while (0)
+
+/** As DP_REQUIRE, with your own wording: a printf format and its arguments,
+ *  `DP_REQUIRE_FMT (n == want, "%zu of %zu symbols", n, want)`. */
+#define DP_REQUIRE_FMT(cond, ...) DP_REQUIRE_OR_ (return 1, cond, __VA_ARGS__)
+
+/** As DP_REQUIRE_FMT, and `exit (1)` in place of `return 1`: for a helper
+ *  that returns something other than a status. */
+#define DP_REQUIRE_EXIT(cond, ...) DP_REQUIRE_OR_ (exit (1), cond, __VA_ARGS__)
+
+/** As DP_REQUIRE, with your own wording in one string. */
+#define DP_REQUIRE_MSG(cond, msg) DP_REQUIRE_FMT (cond, "%s", (msg))
 
 /**
  * |a-b| <= tol, reported with BOTH values and the tolerance.

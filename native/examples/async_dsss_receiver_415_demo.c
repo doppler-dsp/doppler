@@ -55,18 +55,9 @@
  *   cmake --build build
  *   ./build/native/examples/async_dsss_receiver_415_demo
  */
-#include <doppler/RateConverter/RateConverter_core.h>
-#include <doppler/async_dsss_receiver/async_dsss_receiver_core.h>
-#include <doppler/awgn/awgn_core.h>
-#include <doppler/ber_meter/ber_meter_core.h>
-#include <doppler/ccsds/ccsds_415.h>
-#include <doppler/doppler_channel/doppler_channel_core.h>
-#include <doppler/dp_complex.h>
-#include <doppler/gold/gold_core.h>
-#include <doppler/pn/pn_core.h>
-#include <doppler/snr/snr_core.h>
+#include "dp_test.h" /* from native/tests: copy it with dp_tmpdir_test.h */
+#include <doppler/doppler.h>
 #include <doppler/wfm/wfm_core.h>
-#include <doppler/wfm_synth/wfm_synth_core.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -144,18 +135,6 @@ static struct regime REGIMES[] = {
 };
 #define N_REGIMES (sizeof REGIMES / sizeof REGIMES[0])
 
-#define CHECK(cond, ...)                                                      \
-  do                                                                          \
-    {                                                                         \
-      if (!(cond))                                                            \
-        {                                                                     \
-          fprintf (stderr, "FAIL: " __VA_ARGS__);                             \
-          fputc ('\n', stderr);                                               \
-          exit (1);                                                           \
-        }                                                                     \
-    }                                                                         \
-  while (0)
-
 /* ── The capture, streamed ─────────────────────────────────────────────── */
 
 /** @brief Everything that makes one capture: the noise-only lead-in, the
@@ -193,8 +172,8 @@ capture_open (struct capture *c, const uint8_t *code, const uint8_t *payload,
   c->syn = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs2, freq,
                                 DP_WFM_SYNTH_SNR_CLEAN, snr_mode, seed_syn, 2,
                                 synth_pn_length, pn_poly, lfsr, f_end);
-  CHECK (c->syn, "the emitter opens");
-  CHECK (
+  DP_REQUIRE_EXIT (c->syn, "the emitter opens");
+  DP_REQUIRE_EXIT (
       dp_wfm_synth_set_dsss_cont (c->syn, code, SF, r->s.chip_rate / SYM_RATE,
                                   DP_WFM_DSSS_DATA_BITS, payload, PAYLOAD_LEN)
           == 0,
@@ -209,7 +188,8 @@ capture_open (struct capture *c, const uint8_t *code, const uint8_t *payload,
   c->awg = dp_awgn_create (
       seed, dp_wfm_awgn_amplitude (
                 (float)(ESN0_DB - 10.0 * log10 (FS / SYM_RATE)), 1.0f));
-  CHECK (c->rc && c->ch && c->awg, "the converter, channel and noise open");
+  DP_REQUIRE_EXIT (c->rc && c->ch && c->awg,
+                   "the converter, channel and noise open");
   c->lead_left  = LEAD_IN;
   c->clean_left = (size_t)((double)N_SYM * fs2 / SYM_RATE);
   c->conv_cap   = 2u * CHUNK + 64u;
@@ -218,8 +198,8 @@ capture_open (struct capture *c, const uint8_t *code, const uint8_t *payload,
   c->conv       = malloc (c->conv_cap * sizeof *c->conv);
   c->stage      = malloc (c->stage_cap * sizeof *c->stage);
   c->noise      = malloc ((size_t)PUSH * sizeof *c->noise);
-  CHECK (c->clean && c->conv && c->stage && c->noise,
-         "the capture buffers allocate");
+  DP_REQUIRE_EXIT (c->clean && c->conv && c->stage && c->noise,
+                   "the capture buffers allocate");
 }
 
 static void
@@ -358,7 +338,7 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
       refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
       carrier_freq_hz, lost_confirm_s, reacquire, code_only_s, doppler_rate,
       refine);
-  CHECK (rx != NULL, "the receiver opens");
+  DP_REQUIRE_EXIT (rx != NULL, "the receiver opens");
 
   /* The caller's buffers: one push in, one push of symbols out, and the
      record of every push and every symbol, sized to the whole capture. */
@@ -372,8 +352,8 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
   int           *state    = malloc (max_pushes * sizeof *state);
   int           *locked   = malloc (max_pushes * sizeof *locked);
   size_t        *emitted  = malloc (max_pushes * sizeof *emitted);
-  CHECK (x && block && syms && flags && state && locked && emitted,
-         "the buffers allocate");
+  DP_REQUIRE_EXIT (x && block && syms && flags && state && locked && emitted,
+                   "the buffers allocate");
 
   /* Stream the capture, one push at a time, and read status() after each.
      Every symbol carries the lock flag of the push that emitted it. */
@@ -382,7 +362,8 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
     {
       size_t n = dp_async_dsss_receiver_steps (rx, x, PUSH, block, syms_cap);
       dp_async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
-      CHECK (n_sym + n <= PAYLOAD_LEN, "more symbols than the payload holds");
+      DP_REQUIRE_EXIT (n_sym + n <= PAYLOAD_LEN,
+                       "more symbols than the payload holds");
       for (size_t i = 0; i < n; i++)
         {
           syms[n_sym + i]  = block[i];
@@ -396,8 +377,8 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
     }
   /* The synth sends the payload once, then silence: had it run dry, the end
      of the capture would be no signal at all. */
-  CHECK (!dp_wfm_synth_data_ended (cap.syn),
-         "the payload ran out before the run ended");
+  DP_REQUIRE_EXIT (!dp_wfm_synth_data_ended (cap.syn),
+                   "the payload ran out before the run ended");
 
   /* Score it: the window starts where the hand-off that locked has
      settled, the receiver's own settle_time into its track, or where its
@@ -433,11 +414,12 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
           = (size_t)ceil (dp_async_dsss_receiver_get_settle_time (rx));
       const size_t settled = track_sym + settle;
       const size_t start   = settled > (size_t)lo ? settled : (size_t)lo;
-      CHECK (start + MIN_WINDOW_SYM <= n_sym,
-             "the capture ends before a settled window");
-      CHECK (dp_ber_meter_align (meter, syms, n_sym, marker_at (start), 0, 0,
-                                 LAG_SPAN, 0.0),
-             "the payload marker was not detected in the settled stream");
+      DP_REQUIRE_EXIT (start + MIN_WINDOW_SYM <= n_sym,
+                       "the capture ends before a settled window");
+      DP_REQUIRE_EXIT (
+          dp_ber_meter_align (meter, syms, n_sym, marker_at (start), 0, 0,
+                              LAG_SPAN, 0.0),
+          "the payload marker was not detected in the settled stream");
       dp_ber_meter_score (meter, syms, n_sym, start, n_sym);
 
       d.locked    = 1;
@@ -485,7 +467,7 @@ main (void)
   uint8_t          code[SF];
   dp_gold_state_t *gd
       = dp_gold_create (taps_a, seed_a, taps_b, seed_b, gold_length);
-  CHECK (gd != NULL, "the Gold generator opens");
+  DP_REQUIRE_EXIT (gd != NULL, "the Gold generator opens");
   dp_gold_generate (gd, SF, code, SF);
   dp_gold_destroy (gd);
 
@@ -495,7 +477,7 @@ main (void)
   uint8_t        payload[PAYLOAD_LEN];
   dp_pn_state_t *pn
       = dp_pn_create_mls (0, PAYLOAD_SEED, PAYLOAD_PN_LENGTH, DP_PN_GALOIS);
-  CHECK (pn != NULL, "the payload PN opens");
+  DP_REQUIRE_EXIT (pn != NULL, "the payload PN opens");
   dp_pn_generate (pn, PAYLOAD_LEN, payload, PAYLOAD_LEN);
   dp_pn_destroy (pn);
   for (size_t i = 0; i < PAYLOAD_LEN; i++)
@@ -507,9 +489,10 @@ main (void)
     {
       /* One meter per carrier pools every draw's errors. */
       dp_ber_meter_state_t *meter = dp_ber_meter_create (2, 0, 0.0);
-      CHECK (meter != NULL, "the BER meter opens");
-      CHECK (dp_ber_meter_set_truth (meter, payload, PAYLOAD_LEN) == 0,
-             "the meter takes the payload");
+      DP_REQUIRE_EXIT (meter != NULL, "the BER meter opens");
+      DP_REQUIRE_EXIT (dp_ber_meter_set_truth (meter, payload, PAYLOAD_LEN)
+                           == 0,
+                       "the meter takes the payload");
 
       struct draw draws[N_DRAWS];
       size_t      n_locked = 0, first_try = 0;
@@ -528,20 +511,21 @@ main (void)
         }
 
       /* The checks. */
-      CHECK ((double)n_locked / N_DRAWS >= MIN_LOCK_FRACTION,
-             "[%s] symbol lock on %zu of %u draws", REGIMES[r].name, n_locked,
-             N_DRAWS);
-      CHECK (max_pull_in < LOST_CONFIRM_S,
-             "[%s] a pull-in of %.2f s reaches the confirm time",
-             REGIMES[r].name, max_pull_in);
-      CHECK (max_lock < zero_s,
-             "[%s] locked %.2f s after arrival, after the zero crossing at "
-             "%.2f s",
-             REGIMES[r].name, max_lock, zero_s);
+      DP_REQUIRE_EXIT ((double)n_locked / N_DRAWS >= MIN_LOCK_FRACTION,
+                       "[%s] symbol lock on %zu of %u draws", REGIMES[r].name,
+                       n_locked, N_DRAWS);
+      DP_REQUIRE_EXIT (max_pull_in < LOST_CONFIRM_S,
+                       "[%s] a pull-in of %.2f s reaches the confirm time",
+                       REGIMES[r].name, max_pull_in);
+      DP_REQUIRE_EXIT (
+          max_lock < zero_s,
+          "[%s] locked %.2f s after arrival, after the zero crossing at "
+          "%.2f s",
+          REGIMES[r].name, max_lock, zero_s);
       dp_ber_interval_t ber = dp_ber_meter_ber (meter);
       /* Written so a NaN (no symbols scored: no decode) fails. */
-      CHECK (ber.p_hat <= MAX_BER, "[%s] BER %.2e over %.0e", REGIMES[r].name,
-             ber.p_hat, MAX_BER);
+      DP_REQUIRE_EXIT (ber.p_hat <= MAX_BER, "[%s] BER %.2e over %.0e",
+                       REGIMES[r].name, ber.p_hat, MAX_BER);
 
       printf ("%s: symbol lock on %zu/%u draws, %zu on the first hand-off; "
               "pull-in %.2f s at most, locked %.2f s after arrival at most; "

@@ -1,1 +1,0 @@
-- **`make spine-check` finds a report filed under a wrapped core's name** ([#3979](https://github.com/doppler-dsp/doppler/issues/3979)): `resamp`'s report and validators count as `Resampler`'s, so a change to that code asks for them, and a `scripts/.spine-gaps` line that says they are missing fails as stale. `Resampler`'s own line is removed.

@@ -29,7 +29,7 @@ int
 main (void)
 {
   dp_tone_meas_t r;
-  float      *x = (float *)malloc (NCAP * sizeof (float));
+  float         *x = (float *)malloc (NCAP * sizeof (float));
 
   /* ── 1. lobe-integration invariance: a full-scale tone reads ~0 dBFS at
    *       any sub-bin offset (the headline correctness property) ── */
@@ -152,7 +152,7 @@ main (void)
           xk[f * NCAP + i] += (float)(a * urand ());
       }
     dp_tone_meas_t rn         = dp_tonemeas_analyze (m, xk, K * NCAP);
-    double      snr_expect = 10.0 * log10 ((A * A / 2.0) / (sigma * sigma));
+    double         snr_expect = 10.0 * log10 ((A * A / 2.0) / (sigma * sigma));
     DP_CHECK (fabs (rn.snr - snr_expect) < 1.5);
     DP_CHECK (fabs (rn.fund_freq - 211.0 / NCAP) < 2e-3);
     free (xk);

@@ -105,8 +105,8 @@ For `symbols` iid unit-power symbols of a pulse in white noise at Es/N0 `esn0_db
 
 
 
-* RC\_PULSE\_RRC, roll-off `beta:` `1/12 + beta^2 (1/4 - 2/pi^2)`, the raised-cosine spectrum's second moment; `sps` is not read.
-* RC\_PULSE\_IANDD, the rectangle averaged over each sample's interval at `sps` samples a symbol: only the two samples a symbol edge falls in move with the timing, `sps` each per symbol, so `2 sps / (4 pi^2)`, against the transmitted symbol's unit energy that Es/N0 is referenced to; `beta` is not read.
+* DP\_RC\_PULSE\_RRC, roll-off `beta:` `1/12 + beta^2 (1/4 - 2/pi^2)`, the raised-cosine spectrum's second moment; `sps` is not read.
+* DP\_RC\_PULSE\_IANDD, the rectangle averaged over each sample's interval at `sps` samples a symbol: only the two samples a symbol edge falls in move with the timing, `sps` each per symbol, so `2 sps / (4 pi^2)`, against the transmitted symbol's unit energy that Es/N0 is referenced to; `beta` is not read.
 
 
 
@@ -119,7 +119,7 @@ A loop of one-sided noise bandwidth `B_L T` (cycles a symbol) sees the same boun
 **Parameters:**
 
 
-* `pulse` RC\_PULSE\_IANDD (0, the rectangle) or RC\_PULSE\_RRC (1). 
+* `pulse` DP\_RC\_PULSE\_IANDD (0, the rectangle) or DP\_RC\_PULSE\_RRC (1). 
 * `beta` The RRC's roll-off, from 0 to 1. 
 * `sps` The rectangle's samples a symbol, &gt; 0. 
 * `esn0_db` Es/N0 in dB, finite. 

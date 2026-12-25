@@ -59,8 +59,8 @@
  * of shipped capabilities plus a handful of named configurations that exist so
  * OUR measurements are comparable; shipping them would make our choice of
  * `sps = 8` an API to keep stable. A caller measuring their own receiver wants
- * `BerMeter`, `FrameMeter`, `dp_wfm_frame_desc_t` and `doppler_channel` — all of
- * which already ship — not our operating points.
+ * `BerMeter`, `FrameMeter`, `dp_wfm_frame_desc_t` and `doppler_channel` — all
+ * of which already ship — not our operating points.
  */
 #ifndef DP_RX_TEST_H
 #define DP_RX_TEST_H
@@ -229,10 +229,10 @@ typedef struct
 
   /* Frame statistics — `frame_meter`, exact intervals, absent when the
      point's frame carries no CRC (reported as `framed == 0`, never as 0.0). */
-  int            framed;
-  int            frame_enough; /**< the FRAME error target was reached     */
-  size_t         frames, sync_detected, crc_passed;
-  size_t         prot_bits; /**< bits the CRC protects (payload + CRC)     */
+  int    framed;
+  int    frame_enough; /**< the FRAME error target was reached     */
+  size_t frames, sync_detected, crc_passed;
+  size_t prot_bits; /**< bits the CRC protects (payload + CRC)     */
   dp_ber_interval_t fer, sync_miss;
   /* The FER anchor. A rate is only defensible against a closed form, and
      FER's is the measured BER: if payload bit errors were independent, a
@@ -508,8 +508,8 @@ dp_rx_burst (const dp_rx_iface_t *rx, const dp_rx_point_t *pt,
      against the library's own estimator. Read at the sample stream instead it
      appears 10*log10(sps) low, which is what makes a wrong convention here
      look like a plausible receiver result. */
-  tx = dp_wfm_synth_create (DP_WFM_SYNTH_BITS, 1.0, pt->fc, esn0, 3, seed, isps,
-                            7, 0, 0, 0.0);
+  tx = dp_wfm_synth_create (DP_WFM_SYNTH_BITS, 1.0, pt->fc, esn0, 3, seed,
+                            isps, 7, 0, 0, 0.0);
   if (!tx)
     goto done;
   /* Many frames from one descriptor: the frame tiled to the record here,
@@ -764,8 +764,8 @@ dp_rx_score_frames (int m, const dp_wfm_frame_desc_t *d,
       for (s = 0; s < fsym; s++)
         {
           float _Complex ahat;
-          unsigned lab
-              = (unsigned)dp_mpsk_slice (out[(size_t)i0 + s] * derot, m, &ahat);
+          unsigned lab = (unsigned)dp_mpsk_slice (out[(size_t)i0 + s] * derot,
+                                                  m, &ahat);
           for (t = 0; t < bps; t++)
             rxbits[s * bps + t] = (uint8_t)((lab >> (bps - 1u - t)) & 1u);
         }
@@ -794,11 +794,11 @@ dp_rx_score_frames (int m, const dp_wfm_frame_desc_t *d,
 static inline dp_rx_result_t
 dp_rx_run (const dp_rx_iface_t *rx, const dp_rx_point_t *pt)
 {
-  dp_rx_result_t          r;
+  dp_rx_result_t             r;
   dp_wfm_frame_desc_t        f = dp_frame_named (pt->frame);
   dp_wfm_frame_desc_layout_t l;
-  dp_ber_t                acc;
-  size_t                  nbits = dp_frame_desc_nbits (&f), nsym;
+  dp_ber_t                   acc;
+  size_t                     nbits = dp_frame_desc_nbits (&f), nsym;
   size_t          sync_off = 0, sync_bits = 0, pay_bits = 0, crc_bits = 0;
   size_t          bps  = (size_t)dp_mpsk_bps (pt->m);
   uint8_t        *bits = NULL, *truth = NULL, *rxbits = NULL;
@@ -878,8 +878,8 @@ dp_rx_run (const dp_rx_iface_t *rx, const dp_rx_point_t *pt)
     }
 
   /* Truth is the frame's bits packed into symbol labels MSB-first — the same
-     packing dp_wfm_synth_bit_symbol() uses, which is what makes the two halves of
-     the measurement agree. The pattern cycles, so the truth does too. */
+     packing dp_wfm_synth_bit_symbol() uses, which is what makes the two halves
+     of the measurement agree. The pattern cycles, so the truth does too. */
   {
     size_t i, t;
     for (i = 0; i < nsym; i++)
@@ -1029,7 +1029,8 @@ dp_rx_run (const dp_rx_iface_t *rx, const dp_rx_point_t *pt)
              carrier detector's. */
           r.ramp_law_rad = dp_rx_ramp_law (pt, zeta);
           if (r.ramp_law_rad > 0.0 && cnt)
-            r.ramp_lag_rad = fabs (s1 / (double)cnt) / DP_CARRIER_NDA_DISC_SLOPE;
+            r.ramp_lag_rad
+                = fabs (s1 / (double)cnt) / DP_CARRIER_NDA_DISC_SLOPE;
         }
         /* Acquisition, reported only where the answer is not trivially zero:
            at foff = 0 the correct answer IS zero, so a loop that never steers

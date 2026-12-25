@@ -9,30 +9,32 @@
 
 ```C++
 
-#ifndef WFM_WRITER_H
-#define WFM_WRITER_H
+#ifndef DP_WFM_WRITER_H
+#define DP_WFM_WRITER_H
 
 #include <stdbool.h>
 #include <stdio.h>
 
 #include "doppler/clib_common.h"
-#include "doppler/wfm/wfm_compose.h" /* wfm_segment_t for SigMF annotations */
+#include "doppler/wfm/wfm_compose.h" /* dp_wfm_segment_t for SigMF annotations */
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef enum {
-    WFM_FT_RAW = 0,  
-    WFM_FT_CSV = 1,  
-    WFM_FT_BLUE = 2, 
-    WFM_FT_SIGMF = 3 
-} wfm_filetype_t;
+typedef enum
+{
+  DP_WFM_FT_RAW  = 0, 
+  DP_WFM_FT_CSV  = 1, 
+  DP_WFM_FT_BLUE = 2, 
+  DP_WFM_FT_SIGMF
+  = 3 
+} dp_wfm_filetype_t;
 
-typedef struct wfm_writer_state dp_wfm_writer_state_t;
+typedef struct dp_wfm_writer_state dp_wfm_writer_state_t;
 
 
-dp_wfm_writer_state_t *dp_wfm_writer_open(FILE *fp, wfm_filetype_t ft, int sample_type,
+dp_wfm_writer_state_t *dp_wfm_writer_open(FILE *fp, dp_wfm_filetype_t ft, int sample_type,
                              int endian, double fs, double fc,
                              size_t total_samples, double t0_unix_sec);
 
@@ -80,11 +82,11 @@ int dp_wfm_blue_write_hcb(FILE *fp, int sample_type, int endian, double fs,
                        int detached, double t0_unix_sec);
 
 char *dp_wfm_sigmf_meta_json(int sample_type, int endian, double fs, double fc,
-                          double t0_unix_sec, const wfm_segment_t *segs,
+                          double t0_unix_sec, const dp_wfm_segment_t *segs,
                           size_t n_segs);
 
 char *dp_wfm_sigmf_meta_json_ex(int sample_type, int endian, double fs, double fc,
-                             double t0_unix_sec, const wfm_segment_t *segs,
+                             double t0_unix_sec, const dp_wfm_segment_t *segs,
                              size_t n_segs, const char *extra_global_json,
                              const char *const *annotations, size_t n_ann);
 
@@ -101,7 +103,7 @@ int dp_wfm_writer_flush(dp_wfm_writer_state_t *state);
 }
 #endif
 
-#endif /* WFM_WRITER_H */
+#endif /* DP_WFM_WRITER_H */
 ```
 
 

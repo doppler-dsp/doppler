@@ -22,17 +22,17 @@
 extern "C" {
 #endif
 
-#define DOPPLER_CHANNEL_STATE_MAGIC DP_FOURCC('D', 'P', 'C', 'H')
-#define DOPPLER_CHANNEL_STATE_VERSION 2u
+#define DP_DOPPLER_CHANNEL_STATE_MAGIC DP_FOURCC('D', 'P', 'C', 'H')
+#define DP_DOPPLER_CHANNEL_STATE_VERSION 2u
 
-#define DOPPLER_CHANNEL_MAX_BLOCK 65536u
+#define DP_DOPPLER_CHANNEL_MAX_BLOCK 65536u
 
 typedef struct {
     double fs;                 
     double carrier_hz;         
     double doppler_ppm;        
     double doppler_rate_ppm_s; 
-    resamp_state_t *rs; 
+    dp_resamp_state_t *rs; 
     /* Two separate clocks, on purpose. The resampler's per-sample rate
        deviation is indexed by INPUT sample; the carrier phase is a function of
        receive time, which is the OUTPUT sample index. They differ by the
@@ -56,21 +56,21 @@ typedef struct {
 } dp_doppler_channel_state_t;
 
 static inline double
-doppler_channel_excess(const dp_doppler_channel_state_t *s, double t)
+dp_doppler_channel_excess(const dp_doppler_channel_state_t *s, double t)
 {
     return (s->doppler_ppm * t + 0.5 * s->doppler_rate_ppm_s * t * t) * 1e-6;
 }
 
 static inline double
-doppler_channel_scale(const dp_doppler_channel_state_t *s, double t)
+dp_doppler_channel_scale(const dp_doppler_channel_state_t *s, double t)
 {
     return 1.0 + (s->doppler_ppm + s->doppler_rate_ppm_s * t) * 1e-6;
 }
 
 static inline double
-doppler_channel_phase(const dp_doppler_channel_state_t *s, double t)
+dp_doppler_channel_phase(const dp_doppler_channel_state_t *s, double t)
 {
-    return s->carrier_hz * doppler_channel_excess(s, t);
+    return s->carrier_hz * dp_doppler_channel_excess(s, t);
 }
 
 dp_doppler_channel_state_t *dp_doppler_channel_create(double fs, double carrier_hz, double doppler_ppm, double doppler_rate_ppm_s);

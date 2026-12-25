@@ -35,7 +35,7 @@ main (void)
           1200.0, 9600.0, 250.0,  4800.0,  700.0,  2400.0 };
 
   dp_wfm_source_t src = DP_WFM_SOURCE_DEFAULTS;
-  src.type         = DP_WFM_SYNTH_DSSS;
+  src.type            = DP_WFM_SYNTH_DSSS;
 
   size_t n = 0, bad = 0;
   for (size_t a = 0; a < sizeof fss / sizeof *fss; a++)

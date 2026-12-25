@@ -642,7 +642,8 @@ main (void)
                           + offsetof (dp_loop_filter_state_t, kp);
     const double nan_g  = NAN;
     DP_STATE_FORGE_TEST (dp_costas, c, DP_COSTAS_STATE_MAGIC,
-                         DP_COSTAS_STATE_VERSION, kp_off, &nan_g, sizeof nan_g);
+                         DP_COSTAS_STATE_VERSION, kp_off, &nan_g,
+                         sizeof nan_g);
 
     /* What create() and the setters refuse, a blob may not carry (#2022):
        a live loop with no samples per symbol, retained bn/zeta that are

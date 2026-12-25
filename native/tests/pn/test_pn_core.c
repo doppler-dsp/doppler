@@ -88,7 +88,8 @@ main (void)
     }
 
   /* ── MLS table: maximal period (Galois), incl. the n > 32 path ── */
-  DP_CHECK (pn_period (dp_wfm_synth_mls_poly (7), 7, DP_PN_GALOIS) == (1L << 7) - 1);
+  DP_CHECK (pn_period (dp_wfm_synth_mls_poly (7), 7, DP_PN_GALOIS)
+            == (1L << 7) - 1);
   DP_CHECK (pn_period (dp_wfm_synth_mls_poly (17), 17, DP_PN_GALOIS)
             == (1L << 17) - 1);
   DP_CHECK (pn_period (dp_wfm_synth_mls_poly (20), 20, DP_PN_GALOIS)
@@ -104,7 +105,8 @@ main (void)
 
   /* ── Galois and Fibonacci are distinct realizations (different chips) ── */
   {
-    dp_pn_state_t *g = dp_pn_create (dp_wfm_synth_mls_poly (9), 1, 9, DP_PN_GALOIS);
+    dp_pn_state_t *g
+        = dp_pn_create (dp_wfm_synth_mls_poly (9), 1, 9, DP_PN_GALOIS);
     dp_pn_state_t *f
         = dp_pn_create (dp_wfm_synth_mls_poly (9), 1, 9, DP_PN_FIBONACCI);
     int diff = 0;
@@ -290,7 +292,8 @@ main (void)
    * at exit 0, reachable because a source's seed also seeds its noise.
    * Refused now -- and a wide seed whose masked value is NOT zero stays the
    * documented, working case. */
-  DP_CHECK_MSG (dp_pn_create (dp_pn_mls_poly (7), 128, 7, DP_PN_GALOIS) == NULL,
+  DP_CHECK_MSG (dp_pn_create (dp_pn_mls_poly (7), 128, 7, DP_PN_GALOIS)
+                    == NULL,
                 "a seed that masks to the all-zero register is refused");
   DP_CHECK_MSG (
       dp_pn_create (dp_pn_mls_poly (7), (uint64_t)1 << 40, 7, DP_PN_FIBONACCI)
@@ -404,9 +407,9 @@ main (void)
           {
             memcpy (blob, before, sb);
             memcpy (blob + sizeof (dp_state_hdr_t), &bad[k], sizeof bad[k]);
-            DP_CHECK (
-                dp_state_validate (blob, sb, DP_PN_STATE_MAGIC, DP_PN_STATE_VERSION)
-                == DP_OK);
+            DP_CHECK (dp_state_validate (blob, sb, DP_PN_STATE_MAGIC,
+                                         DP_PN_STATE_VERSION)
+                      == DP_OK);
             DP_CHECK (dp_pn_set_state (p, blob) == DP_ERR_INVALID);
             dp_pn_get_state (p, after);
             DP_CHECK (memcmp (before, after, sb) == 0);
@@ -435,8 +438,8 @@ main (void)
         for (uint64_t poly = 0; poly < ((uint64_t)1 << L); poly++)
           for (uint64_t seed = 1; seed < ((uint64_t)1 << L); seed++)
             {
-              dp_pn_state_t *p = dp_pn_create (poly, seed, L,
-                                               ki ? DP_PN_FIBONACCI : DP_PN_GALOIS);
+              dp_pn_state_t *p = dp_pn_create (
+                  poly, seed, L, ki ? DP_PN_FIBONACCI : DP_PN_GALOIS);
               if (!p)
                 {
                   refused++;

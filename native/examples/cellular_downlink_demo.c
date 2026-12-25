@@ -120,12 +120,13 @@ run (int standard, uint32_t n_rb, const char *name)
 int
 main (void)
 {
-  int bad = run (DP_CELLULAR_LTE, 25u, "LTE") | run (DP_CELLULAR_NR, 24u, "NR");
+  int bad
+      = run (DP_CELLULAR_LTE, 25u, "LTE") | run (DP_CELLULAR_NR, 24u, "NR");
 
   /* A refusal names the argument: NR's SS/PBCH block is 20 RB. */
   const char *why = NULL;
-  if (dp_cellular_create (DP_CELLULAR_NR, 15u, 0u, DP_CELLULAR_QPSK, 0u, 0u, 0u,
-                          &why)
+  if (dp_cellular_create (DP_CELLULAR_NR, 15u, 0u, DP_CELLULAR_QPSK, 0u, 0u,
+                          0u, &why)
       == NULL)
     printf ("NR at 15 RB refused: %s\n", why);
   else

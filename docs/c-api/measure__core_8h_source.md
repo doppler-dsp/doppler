@@ -25,28 +25,28 @@ extern "C" {
  * that range — so window leakage never caps SFDR/SNR — while keeping the main
  * lobe (hence resolution bandwidth) as narrow as the data allows. */
 
-#define MEASURE_PAD 2u
+#define DP_MEASURE_PAD 2u
 
-#define MEASURE_DR_MARGIN_DB 12.0
+#define DP_MEASURE_DR_MARGIN_DB 12.0
 
-#define MEASURE_DR_DEFAULT_DB 120.0
+#define DP_MEASURE_DR_DEFAULT_DB 120.0
 
-#define MEASURE_SPUR_SIDELOBES 1.0
+#define DP_MEASURE_SPUR_SIDELOBES 1.0
 
 static inline double
-measure_dr_from_bits (size_t bits)
+dp_measure_dr_from_bits (size_t bits)
 {
-  return 6.02 * (double)bits + 1.76 + MEASURE_DR_MARGIN_DB;
+  return 6.02 * (double)bits + 1.76 + DP_MEASURE_DR_MARGIN_DB;
 }
 
 static inline double
-measure_resolve_dr (double dynamic_range_db, size_t bits)
+dp_measure_resolve_dr (double dynamic_range_db, size_t bits)
 {
   if (dynamic_range_db > 0.0)
     return dynamic_range_db;
   if (bits > 0)
-    return measure_dr_from_bits (bits);
-  return MEASURE_DR_DEFAULT_DB;
+    return dp_measure_dr_from_bits (bits);
+  return DP_MEASURE_DR_DEFAULT_DB;
 }
 
 typedef struct {
@@ -73,7 +73,7 @@ typedef struct {
     double proc_gain_db;      
     double amp_uncert_db;     
     double floor_uncert_db;   
-} tone_meas_t;
+} dp_tone_meas_t;
 
 typedef struct {
     double rms;          
@@ -82,7 +82,7 @@ typedef struct {
     double papr_db;      
     double dc_offset;    
     double fs_util_pct;  
-} time_stats_t;
+} dp_time_stats_t;
 
 typedef struct {
     double f1;            
@@ -97,7 +97,7 @@ typedef struct {
     double toi_dbfs;      
     double soi_dbfs;      
     double rbw_hz;        
-} imd_meas_t;
+} dp_imd_meas_t;
 
 typedef struct {
     double npr_db;            
@@ -106,7 +106,7 @@ typedef struct {
     size_t n_inband_bins;     
     size_t n_notch_bins;      
     double rbw_hz;            
-} npr_meas_t;
+} dp_npr_meas_t;
 
 /* ── capture-planning helpers ──────────────────────────────────────────────
  * Pure functions that answer "how much data, and at what frequency?" for an

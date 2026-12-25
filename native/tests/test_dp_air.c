@@ -471,8 +471,8 @@ check_position_drift (void)
         const uint64_t whole = top / under, cut = top % under;
         dp_RateConverter_state_t *rc
             = dp_RateConverter_create (fs / (spc * chip), 0);
-        const int one
-            = rc && rc->n_stages == 1 && rc->stage_types[0] == DP_RC_STAGE_RESAMP;
+        const int one = rc && rc->n_stages == 1
+                        && rc->stage_types[0] == DP_RC_STAGE_RESAMP;
         DP_CHECK_MSG (one, "the plan is one Resampler");
         if (one)
           {
@@ -513,7 +513,7 @@ check_position_drift (void)
   const double ppm[3] = { 0.0, 1500.0 / 2.2e3, -1500.0 / 2.2e3 };
   for (int q = 0; x && y && u && p && q < 3; q++)
     {
-      const double    ratio = 1.0 / (1.0 + ppm[q] * 1e-6);
+      const double       ratio = 1.0 / (1.0 + ppm[q] * 1e-6);
       dp_resamp_state_t *r     = dp_resamp_create (ratio);
       DP_CHECK (r != NULL);
       if (!r)

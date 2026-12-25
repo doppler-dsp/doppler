@@ -814,8 +814,8 @@ decim_run_19 (dp_resamp_state_t *s, float *re, float *im,
 }
 
 static size_t
-decim_execute_19 (dp_resamp_state_t *s, const float _Complex *in, size_t num_in,
-                  float _Complex *out, size_t max_out)
+decim_execute_19 (dp_resamp_state_t *s, const float _Complex *in,
+                  size_t num_in, float _Complex *out, size_t max_out)
 {
   enum
   {
@@ -841,8 +841,8 @@ decim_execute_19 (dp_resamp_state_t *s, const float _Complex *in, size_t num_in,
 /* ------------------------------------------------------------------ */
 
 size_t
-dp_resamp_execute (dp_resamp_state_t *s, const float _Complex *in, size_t num_in,
-                   float _Complex *out, size_t max_out)
+dp_resamp_execute (dp_resamp_state_t *s, const float _Complex *in,
+                   size_t num_in, float _Complex *out, size_t max_out)
 {
   if (s->upsample)
     return interp_execute (s, in, num_in, out, max_out);
@@ -950,7 +950,8 @@ ctrl_push_impl (dp_resamp_state_t *s, float _Complex x, double ctrl,
              accumulator already holds the fraction, so this is a read, not a
              second accumulator. */
           if (pos)
-            pos[n] = (double)call_idx - 1.0 + dp_nco_word_to_norm (s->ctrl_phase);
+            pos[n]
+                = (double)call_idx - 1.0 + dp_nco_word_to_norm (s->ctrl_phase);
           /* The pair: the second bank's arm at the SAME arm index over the
              SAME delay line, so y and dy are one timing hypothesis. y is
              computed exactly as the unpaired call computes it. */
@@ -1018,8 +1019,8 @@ ctrl_push_impl (dp_resamp_state_t *s, float _Complex x, double ctrl,
 }
 
 size_t
-dp_resamp_execute_ctrl_push (dp_resamp_state_t *s, float _Complex x, double ctrl,
-                             float _Complex *out, size_t max_out)
+dp_resamp_execute_ctrl_push (dp_resamp_state_t *s, float _Complex x,
+                             double ctrl, float _Complex *out, size_t max_out)
 {
   return ctrl_push_impl (s, x, ctrl, out, max_out, NULL, 0, NULL, NULL, NULL);
 }

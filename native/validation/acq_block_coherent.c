@@ -167,8 +167,8 @@ measure (const uint8_t *code, dp_correlator_state_t *a, block_kind_t kind,
   const double snr_fs
       = cn0_dbhz > 0.0 ? cn0_dbhz - 10.0 * log10 (fs) : DP_WFM_SYNTH_SNR_CLEAN;
   dp_wfm_synth_state_t *syn
-      = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs, f_norm * fs, snr_fs, 1, seed,
-                             (int)SPC, 7, 0, 0, 0.0);
+      = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs, f_norm * fs, snr_fs, 1,
+                             seed, (int)SPC, 7, 0, 0, 0.0);
   static const uint8_t two_bits[2] = { 0, 1 };
   int                  rc          = -1;
   size_t               discard     = TAU0; /* samples before the block */
@@ -196,14 +196,14 @@ measure (const uint8_t *code, dp_correlator_state_t *a, block_kind_t kind,
       }
       break;
     case BLK_PRBS:
-      rc = dp_wfm_synth_set_dsss_cont (syn, code, SF, cps, DP_WFM_DSSS_DATA_PRBS,
-                                       NULL, 0);
+      rc = dp_wfm_synth_set_dsss_cont (syn, code, SF, cps,
+                                       DP_WFM_DSSS_DATA_PRBS, NULL, 0);
       break;
     case BLK_WINDOW_EDGE:
       /* the real frame: the window closes at symbol W_SYM; start the
          block D/2 epochs before that edge */
-      rc = dp_wfm_synth_set_dsss_cont (syn, code, SF, cps, DP_WFM_DSSS_DATA_PRBS,
-                                       NULL, 0);
+      rc = dp_wfm_synth_set_dsss_cont (syn, code, SF, cps,
+                                       DP_WFM_DSSS_DATA_PRBS, NULL, 0);
       if (rc == 0)
         rc = dp_wfm_synth_set_dsss_window (syn, W_SYM, F_SYM);
       {
@@ -312,8 +312,8 @@ measure_dilated (const uint8_t *code, dp_correlator_state_t *a, double ppm,
       (int)SPC, 7, 0, 0, 0.0);
   DP_REQUIRE_MSG (syn
                       && dp_wfm_synth_set_dsss_cont (syn, code, SF, (double)SF,
-                                                     DP_WFM_DSSS_DATA_NONE, NULL,
-                                                     0)
+                                                     DP_WFM_DSSS_DATA_NONE,
+                                                     NULL, 0)
                              == 0,
                   "the synth takes the aligned block");
   const size_t   discard = TAU0, blk = D * nx, need = discard + blk;
@@ -410,14 +410,14 @@ measure_edge (const uint8_t *code, dp_correlator_state_t *a, double hz,
   DP_REQUIRE (dp_correlator_set_carrier_freq_hz (a, CARRIER_HZ) == DP_OK);
   const size_t D = a->search->coherent_bins, nx = a->search->code_bins;
   const double fs = a->search->fs, span = fs / (double)nx;
-  const double ppm = hz / CARRIER_HZ * 1e6;
-  dp_wfm_synth_state_t *syn
-      = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs, 0.0, DP_WFM_SYNTH_SNR_CLEAN, 1,
-                             seed, (int)SPC, 7, 0, 0, 0.0);
+  const double ppm          = hz / CARRIER_HZ * 1e6;
+  dp_wfm_synth_state_t *syn = dp_wfm_synth_create (
+      DP_WFM_SYNTH_DSSS, fs, 0.0, DP_WFM_SYNTH_SNR_CLEAN, 1, seed, (int)SPC, 7,
+      0, 0, 0.0);
   DP_REQUIRE_MSG (syn
                       && dp_wfm_synth_set_dsss_cont (syn, code, SF, (double)SF,
-                                                     DP_WFM_DSSS_DATA_NONE, NULL,
-                                                     0)
+                                                     DP_WFM_DSSS_DATA_NONE,
+                                                     NULL, 0)
                              == 0,
                   "the synth takes the edge emitter");
   dp_doppler_channel_state_t *ch

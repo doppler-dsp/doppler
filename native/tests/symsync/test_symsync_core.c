@@ -102,14 +102,14 @@ main (void)
   float _Complex *sym  = malloc (NSYM * sizeof (*sym));
 
   /* 0. The lock's verify counts are derived from the (pfa, pd) the
-     threshold is sized at and DP_SYMSYNC_LOCK_BUDGET (#3133): the defaults, and
-     a re-sizing at other rates, each give dp_det_verify_count()'s counts.
+     threshold is sized at and DP_SYMSYNC_LOCK_BUDGET (#3133): the defaults,
+     and a re-sizing at other rates, each give dp_det_verify_count()'s counts.
      Negative control: the counts the defaults had (1 and 8) are not what
      the budget gives at the re-sized rates, so a count left on a literal
      fails the same predicate. */
   {
-    dp_symsync_state_t *s = dp_symsync_create (SPS, 0.01, 0.707, DP_FARROW_CUBIC,
-                                               DP_SYMSYNC_TED_GARDNER);
+    dp_symsync_state_t *s = dp_symsync_create (
+        SPS, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_GARDNER);
     DP_CHECK (s != NULL);
     if (s)
       {
@@ -137,8 +137,8 @@ main (void)
 
   /* 1. Lifecycle / order / reset reproducibility */
   {
-    dp_symsync_state_t *s = dp_symsync_create (SPS, 0.01, 0.707, DP_FARROW_CUBIC,
-                                               DP_SYMSYNC_TED_GARDNER);
+    dp_symsync_state_t *s = dp_symsync_create (
+        SPS, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_GARDNER);
     DP_CHECK (s != NULL);
     if (!s)
       return 1;
@@ -191,8 +191,8 @@ main (void)
   {
     for (int order = 0; order <= 2; order++)
       {
-        dp_symsync_state_t *s
-            = dp_symsync_create (SPS, 0.01, 0.707, order, DP_SYMSYNC_TED_GARDNER);
+        dp_symsync_state_t *s = dp_symsync_create (SPS, 0.01, 0.707, order,
+                                                   DP_SYMSYNC_TED_GARDNER);
         make_signal (rx, bits, NSYM, 1.7, 1.0, 13u);
         size_t k = dp_symsync_steps (s, rx, NSYM * SPS, sym, NSYM);
         DP_CHECK (tail_ber (sym, k, bits, NSYM) == 0.0);
@@ -225,16 +225,17 @@ main (void)
    * stack-embedded target with arbitrary prior contents (dp_symsync_init
    * memsets first). The whole-struct memcmp IS the init==create contract:
    * identical state implies identical behaviour. (A per-sample stream compare
-   * would be fragile here — the compiler inlines dp_symsync_step separately for
-   * the heap and stack instances and may contract FMAs differently between the
-   * two, ~1 ULP, which is a codegen artifact, not a state difference.) */
+   * would be fragile here — the compiler inlines dp_symsync_step separately
+   * for the heap and stack instances and may contract FMAs differently between
+   * the two, ~1 ULP, which is a codegen artifact, not a state difference.) */
   {
-    dp_symsync_state_t *c
-        = dp_symsync_create (SPS, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_DTTL);
+    dp_symsync_state_t *c = dp_symsync_create (
+        SPS, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_DTTL);
     /* poison the target so memset-or-not is actually exercised */
     dp_symsync_state_t v;
     memset (&v, 0xFF, sizeof v);
-    dp_symsync_init (&v, SPS, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_DTTL);
+    dp_symsync_init (&v, SPS, 0.01, 0.707, DP_FARROW_CUBIC,
+                     DP_SYMSYNC_TED_DTTL);
     DP_CHECK (memcmp (c, &v, sizeof *c)
               == 0); /* init == create, byte-for-byte */
     dp_symsync_destroy (c);
@@ -250,10 +251,10 @@ main (void)
     float _Complex rx[256], sym[32];
     for (int i = 0; i < 256; i++)
       rx[i] = (float)(i % 8) - 4.0f + 0.3f * I;
-    dp_symsync_state_t *a
-        = dp_symsync_create (8, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_DTTL);
-    dp_symsync_state_t *b
-        = dp_symsync_create (8, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_DTTL);
+    dp_symsync_state_t *a = dp_symsync_create (8, 0.01, 0.707, DP_FARROW_CUBIC,
+                                               DP_SYMSYNC_TED_DTTL);
+    dp_symsync_state_t *b = dp_symsync_create (8, 0.01, 0.707, DP_FARROW_CUBIC,
+                                               DP_SYMSYNC_TED_DTTL);
     DP_CHECK (a != NULL && b != NULL);
     (void)dp_symsync_steps (a, rx, 256, sym, 32);
     DP_STATE_ROUNDTRIP_TEST (dp_symsync, a, b);
@@ -272,8 +273,8 @@ main (void)
     for (int i = 0; i < 512; i++)
       trx[i] = ((i / 4) % 2 ? 1.0f : -1.0f) + 0.0f * I; /* BPSK, sps=4 */
     dp_tlm_t           *tlm = dp_tlm_create (1024);
-    dp_symsync_state_t *a   = dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC,
-                                                 DP_SYMSYNC_TED_GARDNER);
+    dp_symsync_state_t *a = dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC,
+                                               DP_SYMSYNC_TED_GARDNER);
     DP_CHECK (tlm != NULL && a != NULL);
     DP_CHECK (dp_symsync_set_telemetry (a, tlm, "sync", 1) == DP_OK);
     DP_CHECK (dp_tlm_probe_id (tlm, "sync.e") == a->tlm.id_e);
@@ -307,8 +308,8 @@ main (void)
 
     /* Restore into an attached instance keeps the live attachment. */
     dp_tlm_t           *tlm2 = dp_tlm_create (1024);
-    dp_symsync_state_t *b    = dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC,
-                                                  DP_SYMSYNC_TED_GARDNER);
+    dp_symsync_state_t *b = dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC,
+                                               DP_SYMSYNC_TED_GARDNER);
     DP_CHECK (tlm2 != NULL && b != NULL);
     DP_CHECK (dp_symsync_set_telemetry (b, tlm2, "rx.sync", 1) == DP_OK);
     DP_CHECK (dp_symsync_set_state (b, blob_a) == DP_OK);
@@ -335,8 +336,8 @@ main (void)
     for (int i = 0; i < 64; i++)
       trx2[i] = ((i / 4) % 2 ? 1.0f : -1.0f) + 0.0f * I;
     dp_tlm_t           *tlm = dp_tlm_create (1024);
-    dp_symsync_state_t *a
-        = dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_DTTL);
+    dp_symsync_state_t *a = dp_symsync_create (4, 0.01, 0.707, DP_FARROW_CUBIC,
+                                               DP_SYMSYNC_TED_DTTL);
     DP_CHECK (tlm != NULL && a != NULL);
     DP_CHECK (dp_symsync_set_telemetry (a, tlm, "s", 1) == DP_OK);
 
@@ -389,8 +390,8 @@ main (void)
     float _Complex *lsym  = malloc (nsym * sizeof (*lsym));
 
     make_signal (lrx, lbits, nsym, 1.3, 1.0, 13u);
-    dp_symsync_state_t *s = dp_symsync_create (SPS, 0.01, 0.707, DP_FARROW_CUBIC,
-                                               DP_SYMSYNC_TED_GARDNER);
+    dp_symsync_state_t *s = dp_symsync_create (
+        SPS, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_GARDNER);
     (void)dp_symsync_steps (s, lrx, measure * SPS, lsym, nsym);
     DP_CHECK (dp_symsync_get_locked (s) == 1);
     DP_CHECK (dp_symsync_get_lock_stat (s)
@@ -400,8 +401,8 @@ main (void)
     uint32_t st = 9090u;
     for (size_t i = 0; i < nsym * SPS; i++)
       lrx[i] = dp_cgauss (&st);
-    dp_symsync_state_t *n = dp_symsync_create (SPS, 0.01, 0.707, DP_FARROW_CUBIC,
-                                               DP_SYMSYNC_TED_GARDNER);
+    dp_symsync_state_t *n = dp_symsync_create (
+        SPS, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_GARDNER);
     (void)dp_symsync_steps (n, lrx, nsym * SPS, lsym, nsym);
     DP_CHECK (dp_symsync_get_locked (n) == 0);
     dp_symsync_destroy (n);
@@ -415,8 +416,8 @@ main (void)
    * pfa, pd); configure_lock_raw() is the escape hatch for direct control;
    * bad pfa/pd are rejected. */
   {
-    dp_symsync_state_t *s = dp_symsync_create (SPS, 0.01, 0.707, DP_FARROW_CUBIC,
-                                               DP_SYMSYNC_TED_GARDNER);
+    dp_symsync_state_t *s = dp_symsync_create (
+        SPS, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_GARDNER);
     DP_CHECK (dp_symsync_configure_lock (s, 0.35, 10.0, 1e-3, 0.9) == DP_OK);
     /* It states what it was sized for, in samples; the raw call, whose
        rates nobody stated, forgets them. */
@@ -471,14 +472,14 @@ main (void)
      of 1e200 overflows the gains to NaN, which the predicate now refuses
      (doppler#2112). */
   {
-    DP_CHECK (
-        dp_symsync_create (SPS, NAN, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_GARDNER)
-        == NULL);
+    DP_CHECK (dp_symsync_create (SPS, NAN, 0.707, DP_FARROW_CUBIC,
+                                 DP_SYMSYNC_TED_GARDNER)
+              == NULL);
     DP_CHECK (dp_symsync_create (SPS, 1e200, 0.707, DP_FARROW_CUBIC,
                                  DP_SYMSYNC_TED_GARDNER)
               == NULL);
-    dp_symsync_state_t *c = dp_symsync_create (SPS, 0.01, 0.707, DP_FARROW_CUBIC,
-                                               DP_SYMSYNC_TED_GARDNER);
+    dp_symsync_state_t *c = dp_symsync_create (
+        SPS, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_GARDNER);
     DP_CHECK (c != NULL);
     if (c)
       {
@@ -537,7 +538,8 @@ main (void)
                           + offsetof (dp_loop_filter_state_t, kp);
     const double nan_g  = NAN;
     DP_STATE_FORGE_TEST (dp_symsync, s, DP_SYMSYNC_STATE_MAGIC,
-                         DP_SYMSYNC_STATE_VERSION, kp_off, &nan_g, sizeof nan_g);
+                         DP_SYMSYNC_STATE_VERSION, kp_off, &nan_g,
+                         sizeof nan_g);
     /* avgs = 0 is unreachable (init always sets it to 1 or more), and it
        makes lock_sum/avgs infinite, so it is refused (#2142). */
     const size_t av

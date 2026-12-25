@@ -44,7 +44,9 @@ EXEMPT = re.compile(r"^retired_")
 
 def source_fields(text: str) -> list[str]:
     """The `dp_wfm_seq_t` member names of `dp_wfm_source_t`, in order."""
-    m = re.search(r"typedef struct\s*\{(.*?)\}\s*dp_wfm_source_t\s*;", text, re.S)
+    m = re.search(
+        r"typedef struct\s*\{(.*?)\}\s*dp_wfm_source_t\s*;", text, re.S
+    )
     if not m:
         raise SystemExit(f"no dp_wfm_source_t in {HEADER}")
     body = re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S)

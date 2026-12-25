@@ -246,7 +246,7 @@ main (void)
             DP_CHECK (p != NULL);
             synth_chirp (ya, lens[i], 0.05, 0.0);
             dp_ppe_result_t e = dp_ppe_estimate (p, ya, lens[i]);
-            snr[i]         = e.snr_db;
+            snr[i]            = e.snr_db;
             DP_CHECK (e.snr_db > 0.0);
             dp_ppe_destroy (p);
           }

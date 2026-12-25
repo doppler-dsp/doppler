@@ -99,8 +99,9 @@ write_scene (const char *path, int file_type, int annotate,
   DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "close");
   if (expected_out)
     {
-      size_t               n    = 0;
-      const dp_wfm_segment_t *segs = dp_wfm_compose_segments (c, &n, NULL, NULL);
+      size_t                  n = 0;
+      const dp_wfm_segment_t *segs
+          = dp_wfm_compose_segments (c, &n, NULL, NULL);
       char *doc = dp_wfm_sigmf_meta_json (0, 0, FS, FC, 0.0, segs, n);
       DP_REQUIRE_MSG (doc, "reference document");
       *expected_out = annotations_of (doc);
@@ -208,8 +209,8 @@ test_annotate_refuses_without_a_sidecar (void)
   dp_wfm_compose_state_t *c = dp_wfm_compose_from_json (SCENE);
   DP_REQUIRE_MSG (c, "compose");
   const char            *blue = tmp_path (0, "ref.blue");
-  dp_wfm_writer_state_t *w = dp_wfm_writer_create (blue, FS, DP_WFM_FT_BLUE, 0, 0,
-                                                   FC, 0, 0.0, 0.0, true);
+  dp_wfm_writer_state_t *w = dp_wfm_writer_create (blue, FS, DP_WFM_FT_BLUE, 0,
+                                                   0, FC, 0, 0.0, 0.0, true);
   DP_REQUIRE_MSG (w, "blue writer");
   DP_CHECK_MSG (dp_wfm_writer_annotate (w, c) == DP_ERR_INVALID,
                 "BLUE has nowhere to put annotations");
@@ -219,7 +220,8 @@ test_annotate_refuses_without_a_sidecar (void)
   remove (blue);
 
   const char *raw = tmp_path (1, "ref.cf32");
-  w = dp_wfm_writer_create (raw, FS, DP_WFM_FT_RAW, 0, 0, FC, 0, 0.0, 0.0, false);
+  w = dp_wfm_writer_create (raw, FS, DP_WFM_FT_RAW, 0, 0, FC, 0, 0.0, 0.0,
+                            false);
   DP_REQUIRE_MSG (w, "raw writer, no sidecar");
   DP_CHECK_MSG (dp_wfm_writer_annotate (w, c) == DP_ERR_INVALID,
                 "sidecar=false has nowhere to put annotations");
@@ -247,7 +249,7 @@ test_a_record_holds_each_ofdm_segments_resolved_window (void)
         "\"data_len\":800,\"scrambler_init\":93,\"snr\":100}]}";
   dp_wfm_compose_state_t *c = dp_wfm_compose_from_json (scene);
   DP_REQUIRE_MSG (c, "compose the mixed-rate scene");
-  size_t               n    = 0;
+  size_t                  n    = 0;
   const dp_wfm_segment_t *segs = dp_wfm_compose_segments (c, &n, NULL, NULL);
   DP_REQUIRE (segs && n == 2);
 

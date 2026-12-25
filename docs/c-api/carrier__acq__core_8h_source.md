@@ -33,7 +33,7 @@ typedef struct {
     int32_t   id_hz;    
     int32_t   id_n;     
     int32_t   id_ready; 
-} carrier_acq_tlm_t;
+} dp_carrier_acq_tlm_t;
 
 typedef struct {
     /* Composed children (owned, by pointer). */
@@ -59,7 +59,7 @@ typedef struct {
     size_t dwell_target;  
     size_t max_n_blocks;  
     size_t nfft;          
-    carrier_acq_tlm_t tlm; 
+    dp_carrier_acq_tlm_t tlm; 
 } dp_carrier_acq_state_t;
 
 dp_carrier_acq_state_t *dp_carrier_acq_create(
@@ -92,8 +92,8 @@ int dp_carrier_acq_set_telemetry(dp_carrier_acq_state_t *state,
  * of precondition dsss_receiver's own segments/sps/n check documents;
  * correlator_core does not hash-verify its own reference spectra
  * either). */
-#define CARRIER_ACQ_STATE_MAGIC DP_FOURCC('C', 'A', 'Q', 'R')
-#define CARRIER_ACQ_STATE_VERSION 2u
+#define DP_CARRIER_ACQ_STATE_MAGIC DP_FOURCC('C', 'A', 'Q', 'R')
+#define DP_CARRIER_ACQ_STATE_VERSION 2u
 size_t dp_carrier_acq_state_bytes(const dp_carrier_acq_state_t *state);
 void   dp_carrier_acq_get_state(const dp_carrier_acq_state_t *state, void *blob);
 int    dp_carrier_acq_set_state(dp_carrier_acq_state_t *state, const void *blob);

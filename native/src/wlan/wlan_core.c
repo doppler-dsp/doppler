@@ -243,8 +243,9 @@ wlan_window_ok (uint32_t window, uint32_t oversample)
 uint32_t
 dp_wlan_window_resolve (uint32_t window, uint32_t oversample)
 {
-  return window == DP_WLAN_WINDOW_STANDARD ? dp_wlan_window_standard (oversample)
-                                        : window;
+  return window == DP_WLAN_WINDOW_STANDARD
+             ? dp_wlan_window_standard (oversample)
+             : window;
 }
 
 /* The index dp_wlan_create() takes for a pair's bits per subcarrier: the
@@ -549,8 +550,8 @@ dp_wlan_mpdu_why (dp_wlan_state_t *state, const uint8_t *in, size_t n_in,
   (void)state;
   /* No header is the FCS wrap of the body; an empty header gives the same
      octets in the data wrap, so the two spellings are one result. */
-  const dp_wlan_mac_t mode     = header_len ? DP_WLAN_MAC_DATA : DP_WLAN_MAC_FCS;
-  const size_t        n        = dp_wlan_mpdu_len (mode, header_len, n_in);
+  const dp_wlan_mac_t mode = header_len ? DP_WLAN_MAC_DATA : DP_WLAN_MAC_FCS;
+  const size_t        n    = dp_wlan_mpdu_len (mode, header_len, n_in);
   const char         *sentence = NULL;
   if (n == 0)
     sentence = "the MPDU is 1 to 4095 octets with its FCS";
@@ -853,16 +854,17 @@ dp_wlan_points (const dp_wlan_tables_t *t, const dp_wlan_rate_t *r,
   if (dp_wlan_signal_bits (t, r, len, sig) != DP_WLAN_SIG_BITS)
     return 0;
   /* the SIGNAL field: BPSK at rate 1/2, not scrambled */
-  if (field_points (t, DP_WLAN_CODE_1_2, 1, sig, DP_WLAN_SIG_BITS, out) != DP_WLAN_N_SD)
+  if (field_points (t, DP_WLAN_CODE_1_2, 1, sig, DP_WLAN_SIG_BITS, out)
+      != DP_WLAN_N_SD)
     return 0;
   const size_t total = n_sym * dp_wlan_n_dbps (r);
   uint8_t     *bits  = dp_xmalloc (total);
   size_t       got   = 0;
   if (dp_wlan_data_bits (r, psdu, len, state, bits, total) == total)
     {
-      const size_t n
-          = field_points (t, r->code, r->n_bpsc, bits, total, out + DP_WLAN_N_SD);
-      got = (n == DP_WLAN_N_SD * n_sym) ? DP_WLAN_N_SD + n : 0;
+      const size_t n = field_points (t, r->code, r->n_bpsc, bits, total,
+                                     out + DP_WLAN_N_SD);
+      got            = (n == DP_WLAN_N_SD * n_sym) ? DP_WLAN_N_SD + n : 0;
     }
   free (bits);
   return got;
@@ -895,8 +897,9 @@ dp_wlan_layout (dp_ofdm_state_t *o, const dp_wlan_tables_t *t, size_t n_sym,
    * polarity runs on. Every length is M times its 20 MHz value, and the
    * scale is unchanged: the transform is unnormalized, so the same waveform
    * is sampled M times as finely. */
-  const int stf = dp_ofdm_add_class (
-      o, n_fft, null_map, n_fft, DP_WLAN_STF_LEN * m, 0, window, t->scale_stf, 1);
+  const int stf
+      = dp_ofdm_add_class (o, n_fft, null_map, n_fft, DP_WLAN_STF_LEN * m, 0,
+                           window, t->scale_stf, 1);
   const int ltf = dp_ofdm_add_class (o, n_fft, null_map, n_fft, 128 * m,
                                      32 * m, window, t->scale_ltf, 1);
   const int sym = dp_ofdm_add_class (o, n_fft, data_map, n_fft, n_fft,
@@ -909,10 +912,12 @@ dp_wlan_layout (dp_ofdm_state_t *o, const dp_wlan_tables_t *t, size_t n_sym,
     {
       const float _Complex vs = t->stf[k + 26], vl = t->ltf[k + 26];
       if (vs != 0.0f
-          && dp_ofdm_add_fixed (o, (uint32_t)stf, DP_OFDM_ALL_PHASES, k, vs) != 0)
+          && dp_ofdm_add_fixed (o, (uint32_t)stf, DP_OFDM_ALL_PHASES, k, vs)
+                 != 0)
         return -1;
       if (vl != 0.0f
-          && dp_ofdm_add_fixed (o, (uint32_t)ltf, DP_OFDM_ALL_PHASES, k, vl) != 0)
+          && dp_ofdm_add_fixed (o, (uint32_t)ltf, DP_OFDM_ALL_PHASES, k, vl)
+                 != 0)
         return -1;
     }
   static const double pv[4] = DP_WLAN_PILOT_V;
@@ -932,8 +937,8 @@ dp_wlan_layout (dp_ofdm_state_t *o, const dp_wlan_tables_t *t, size_t n_sym,
   if (dp_ofdm_add_run (o, (uint32_t)stf, 1, DP_OFDM_CP_DEFAULT, 0, 0) < 0
       || dp_ofdm_add_run (o, (uint32_t)ltf, 1, DP_OFDM_CP_DEFAULT, 0, 0) < 0
       || dp_ofdm_add_run (o, (uint32_t)sym, 1, DP_OFDM_CP_DEFAULT, 0, 0) < 0
-      || dp_ofdm_add_run (o, (uint32_t)sym, (uint32_t)n_sym, DP_OFDM_CP_DEFAULT,
-                          1, 0)
+      || dp_ofdm_add_run (o, (uint32_t)sym, (uint32_t)n_sym,
+                          DP_OFDM_CP_DEFAULT, 1, 0)
              < 0)
     return -1;
   return dp_ofdm_check (o);

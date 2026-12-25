@@ -33,8 +33,8 @@ _Frame synchronisation: find a known marker in a bit stream, and choose the thre
 
 | Type | Name |
 | ---: | :--- |
+| struct | [**dp\_syncword\_result\_t**](structdp__syncword__result__t.md) <br>_What_ [_**dp\_syncword\_find**_](syncword__core_8h.md#function-dp_syncword_find) _found._ |
 | struct | [**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) <br>_A searcher for one marker._  |
-| struct | [**syncword\_hit\_t**](structsyncword__hit__t.md) <br>_What_ [_**dp\_syncword\_find**_](syncword__core_8h.md#function-dp_syncword_find) _found._ |
 
 
 
@@ -63,7 +63,7 @@ _Frame synchronisation: find a known marker in a bit stream, and choose the thre
 | ---: | :--- |
 |  [**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* | [**dp\_syncword\_create**](#function-dp_syncword_create) (const uint8\_t \* marker, size\_t marker\_len) <br>_Create a searcher for_ `marker` _._ |
 |  void | [**dp\_syncword\_destroy**](#function-dp_syncword_destroy) ([**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* state) <br>_Destroy a searcher and release all memory._  |
-|  [**syncword\_hit\_t**](structsyncword__hit__t.md) | [**dp\_syncword\_find**](#function-dp_syncword_find) ([**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* state, const uint8\_t \* bits, size\_t bits\_len, uint32\_t max\_errors) <br>_Find the first marker in_ `bits` _, either polarity._ |
+|  [**dp\_syncword\_result\_t**](structdp__syncword__result__t.md) | [**dp\_syncword\_find**](#function-dp_syncword_find) ([**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* state, const uint8\_t \* bits, size\_t bits\_len, uint32\_t max\_errors) <br>_Find the first marker in_ `bits` _, either polarity._ |
 |  int | [**dp\_syncword\_max\_errors\_for**](#function-dp_syncword_max_errors_for) ([**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* state, size\_t window\_bits, double pfa) <br>_The largest tolerance whose false-frame rate over a search window still meets_ `pfa` _._ |
 |  double | [**dp\_syncword\_pfa**](#function-dp_syncword_pfa) ([**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* state, uint32\_t max\_errors) <br>_Probability that ONE random offset false-hits this marker at a tolerance of_ `max_errors` _._ |
 
@@ -229,7 +229,7 @@ void dp_syncword_destroy (
 
 _Find the first marker in_ `bits` _, either polarity._
 ```C++
-syncword_hit_t dp_syncword_find (
+dp_syncword_result_t dp_syncword_find (
     dp_syncword_state_t * state,
     const uint8_t * bits,
     size_t bits_len,

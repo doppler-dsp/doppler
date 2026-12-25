@@ -367,7 +367,7 @@ BerMeterObj_ser (BerMeterObject *self, PyObject *Py_UNUSED (ignored))
       return NULL;
     }
   dp_ber_interval_t _r = dp_ber_meter_ser (self->handle);
-  PyObject      *_o = PyStructSequence_New (BerMeterObj_ser_type);
+  PyObject         *_o = PyStructSequence_New (BerMeterObj_ser_type);
   if (!_o)
     return NULL;
   PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
@@ -420,7 +420,7 @@ BerMeterObj_ber (BerMeterObject *self, PyObject *Py_UNUSED (ignored))
       return NULL;
     }
   dp_ber_interval_t _r = dp_ber_meter_ber (self->handle);
-  PyObject      *_o = PyStructSequence_New (BerMeterObj_ber_type);
+  PyObject         *_o = PyStructSequence_New (BerMeterObj_ber_type);
   if (!_o)
     return NULL;
   PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));
@@ -524,7 +524,7 @@ BerMeterObj_interval (BerMeterObject *self, PyObject *args, PyObject *kwds)
       return NULL;
     }
   dp_ber_interval_t _r = dp_ber_meter_interval (self->handle, errors, symbols);
-  PyObject      *_o = PyStructSequence_New (BerMeterObj_interval_type);
+  PyObject         *_o = PyStructSequence_New (BerMeterObj_interval_type);
   if (!_o)
     return NULL;
   PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_hat));

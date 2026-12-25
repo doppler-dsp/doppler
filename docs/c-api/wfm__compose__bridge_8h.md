@@ -54,34 +54,34 @@
 
 | Type | Name |
 | ---: | :--- |
-|  [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* | [**dp\_wfm\_frame\_copy**](#function-dp_wfm_frame_copy) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \*) <br> |
-|  void | [**dp\_wfm\_frame\_free**](#function-dp_wfm_frame_free) ([**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \*) <br> |
-|  [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* | [**dp\_wfm\_frame\_refuse\_text**](#function-dp_wfm_frame_refuse_text) (const char \*, const char \*\* why) <br> |
-|  char \* | [**dp\_wfm\_frame\_to\_json**](#function-dp_wfm_frame_to_json) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \*) <br> |
-|  double | [**dp\_wfm\_segment\_fs**](#function-dp_wfm_segment_fs) (const [**wfm\_segment\_t**](structwfm__segment__t.md) \*, double) <br> |
-|  size\_t | [**dp\_wfm\_source\_acq\_code\_bits**](#function-dp_wfm_source_acq_code_bits) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
+|  [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* | [**dp\_wfm\_frame\_copy**](#function-dp_wfm_frame_copy) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \*) <br> |
+|  void | [**dp\_wfm\_frame\_free**](#function-dp_wfm_frame_free) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \*) <br> |
+|  [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* | [**dp\_wfm\_frame\_refuse\_text**](#function-dp_wfm_frame_refuse_text) (const char \*, const char \*\* why) <br> |
+|  char \* | [**dp\_wfm\_frame\_to\_json**](#function-dp_wfm_frame_to_json) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \*) <br> |
+|  double | [**dp\_wfm\_segment\_fs**](#function-dp_wfm_segment_fs) (const [**dp\_wfm\_segment\_t**](structdp__wfm__segment__t.md) \*, double) <br> |
+|  size\_t | [**dp\_wfm\_source\_acq\_code\_bits**](#function-dp_wfm_source_acq_code_bits) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
 |  size\_t | [**dp\_wfm\_source\_bits\_refuse\_text**](#function-dp_wfm_source_bits_refuse_text) (const char \*, uint8\_t \*, size\_t, const char \*\*) <br> |
-|  int | [**dp\_wfm\_source\_code\_rate**](#function-dp_wfm_source_code_rate) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
-|  int | [**dp\_wfm\_source\_constellation**](#function-dp_wfm_source_constellation) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
-|  int | [**dp\_wfm\_source\_control\_symbols**](#function-dp_wfm_source_control_symbols) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
+|  int | [**dp\_wfm\_source\_code\_rate**](#function-dp_wfm_source_code_rate) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double) <br> |
+|  int | [**dp\_wfm\_source\_constellation**](#function-dp_wfm_source_constellation) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double) <br> |
+|  int | [**dp\_wfm\_source\_control\_symbols**](#function-dp_wfm_source_control_symbols) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double) <br> |
 |  size\_t | [**dp\_wfm\_source\_crc\_refuse\_text**](#function-dp_wfm_source_crc_refuse_text) (const char \*, uint8\_t \*, size\_t, const char \*\*) <br> |
-|  size\_t | [**dp\_wfm\_source\_data\_bits**](#function-dp_wfm_source_data_bits) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
-|  size\_t | [**dp\_wfm\_source\_data\_code\_bits**](#function-dp_wfm_source_data_code_bits) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
-|  size\_t | [**dp\_wfm\_source\_fill\_bits**](#function-dp_wfm_source_fill_bits) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
-|  double | [**dp\_wfm\_source\_fs**](#function-dp_wfm_source_fs) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
-|  int | [**dp\_wfm\_source\_mac**](#function-dp_wfm_source_mac) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
-|  size\_t | [**dp\_wfm\_source\_mac\_header\_bits**](#function-dp_wfm_source_mac_header_bits) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
-|  const char \* | [**dp\_wfm\_source\_rate\_why**](#function-dp_wfm_source_rate_why) (const [**wfm\_source\_t**](structwfm__source__t.md) \*) <br> |
-|  const char \* | [**dp\_wfm\_source\_set\_bandwidth**](#function-dp_wfm_source_set_bandwidth) ([**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
-|  const char \* | [**dp\_wfm\_source\_set\_code\_rate**](#function-dp_wfm_source_set_code_rate) ([**wfm\_source\_t**](structwfm__source__t.md) \*, int) <br> |
-|  const char \* | [**dp\_wfm\_source\_set\_constellation**](#function-dp_wfm_source_set_constellation) ([**wfm\_source\_t**](structwfm__source__t.md) \*, int) <br> |
-|  const char \* | [**dp\_wfm\_source\_set\_standard**](#function-dp_wfm_source_set_standard) ([**wfm\_source\_t**](structwfm__source__t.md) \*, int) <br> |
-|  const char \* | [**dp\_wfm\_source\_set\_type**](#function-dp_wfm_source_set_type) ([**wfm\_source\_t**](structwfm__source__t.md) \*, int) <br> |
-|  const char \* | [**dp\_wfm\_source\_set\_wlan**](#function-dp_wfm_source_set_wlan) ([**wfm\_source\_t**](structwfm__source__t.md) \*, int) <br> |
+|  size\_t | [**dp\_wfm\_source\_data\_bits**](#function-dp_wfm_source_data_bits) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
+|  size\_t | [**dp\_wfm\_source\_data\_code\_bits**](#function-dp_wfm_source_data_code_bits) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
+|  size\_t | [**dp\_wfm\_source\_fill\_bits**](#function-dp_wfm_source_fill_bits) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
+|  double | [**dp\_wfm\_source\_fs**](#function-dp_wfm_source_fs) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double) <br> |
+|  int | [**dp\_wfm\_source\_mac**](#function-dp_wfm_source_mac) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double) <br> |
+|  size\_t | [**dp\_wfm\_source\_mac\_header\_bits**](#function-dp_wfm_source_mac_header_bits) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double, uint8\_t \*, size\_t) <br> |
+|  const char \* | [**dp\_wfm\_source\_rate\_why**](#function-dp_wfm_source_rate_why) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*) <br> |
+|  const char \* | [**dp\_wfm\_source\_set\_bandwidth**](#function-dp_wfm_source_set_bandwidth) ([**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double) <br> |
+|  const char \* | [**dp\_wfm\_source\_set\_code\_rate**](#function-dp_wfm_source_set_code_rate) ([**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, int) <br> |
+|  const char \* | [**dp\_wfm\_source\_set\_constellation**](#function-dp_wfm_source_set_constellation) ([**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, int) <br> |
+|  const char \* | [**dp\_wfm\_source\_set\_standard**](#function-dp_wfm_source_set_standard) ([**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, int) <br> |
+|  const char \* | [**dp\_wfm\_source\_set\_type**](#function-dp_wfm_source_set_type) ([**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, int) <br> |
+|  const char \* | [**dp\_wfm\_source\_set\_wlan**](#function-dp_wfm_source_set_wlan) ([**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, int) <br> |
 |  size\_t | [**dp\_wfm\_source\_sync\_refuse\_text**](#function-dp_wfm_source_sync_refuse_text) (const char \*, uint8\_t \*, size\_t, const char \*\*) <br> |
-|  [**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* | [**dp\_wfm\_source\_to\_synth**](#function-dp_wfm_source_to_synth) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
-|  const char \* | [**dp\_wfm\_source\_to\_synth\_error**](#function-dp_wfm_source_to_synth_error) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
-|  size\_t | [**dp\_wfm\_source\_window**](#function-dp_wfm_source_window) (const [**wfm\_source\_t**](structwfm__source__t.md) \*, double) <br> |
+|  [**dp\_wfm\_synth\_state\_t**](structdp__wfm__synth__state__t.md) \* | [**dp\_wfm\_source\_to\_synth**](#function-dp_wfm_source_to_synth) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double) <br> |
+|  const char \* | [**dp\_wfm\_source\_to\_synth\_error**](#function-dp_wfm_source_to_synth_error) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double) <br> |
+|  size\_t | [**dp\_wfm\_source\_window**](#function-dp_wfm_source_window) (const [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md) \*, double) <br> |
 
 
 
@@ -118,8 +118,8 @@
 ### function dp\_wfm\_frame\_copy 
 
 ```C++
-wfm_frame_desc_t * dp_wfm_frame_copy (
-    const wfm_frame_desc_t *
+dp_wfm_frame_desc_t * dp_wfm_frame_copy (
+    const dp_wfm_frame_desc_t *
 ) 
 ```
 
@@ -134,7 +134,7 @@ wfm_frame_desc_t * dp_wfm_frame_copy (
 
 ```C++
 void dp_wfm_frame_free (
-    wfm_frame_desc_t *
+    dp_wfm_frame_desc_t *
 ) 
 ```
 
@@ -148,7 +148,7 @@ void dp_wfm_frame_free (
 ### function dp\_wfm\_frame\_refuse\_text 
 
 ```C++
-wfm_frame_desc_t * dp_wfm_frame_refuse_text (
+dp_wfm_frame_desc_t * dp_wfm_frame_refuse_text (
     const char *,
     const char ** why
 ) 
@@ -165,7 +165,7 @@ wfm_frame_desc_t * dp_wfm_frame_refuse_text (
 
 ```C++
 char * dp_wfm_frame_to_json (
-    const wfm_frame_desc_t *
+    const dp_wfm_frame_desc_t *
 ) 
 ```
 
@@ -180,7 +180,7 @@ char * dp_wfm_frame_to_json (
 
 ```C++
 double dp_wfm_segment_fs (
-    const wfm_segment_t *,
+    const dp_wfm_segment_t *,
     double
 ) 
 ```
@@ -196,7 +196,7 @@ double dp_wfm_segment_fs (
 
 ```C++
 size_t dp_wfm_source_acq_code_bits (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double,
     uint8_t *,
     size_t
@@ -232,7 +232,7 @@ size_t dp_wfm_source_bits_refuse_text (
 
 ```C++
 int dp_wfm_source_code_rate (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double
 ) 
 ```
@@ -248,7 +248,7 @@ int dp_wfm_source_code_rate (
 
 ```C++
 int dp_wfm_source_constellation (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double
 ) 
 ```
@@ -264,7 +264,7 @@ int dp_wfm_source_constellation (
 
 ```C++
 int dp_wfm_source_control_symbols (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double
 ) 
 ```
@@ -298,7 +298,7 @@ size_t dp_wfm_source_crc_refuse_text (
 
 ```C++
 size_t dp_wfm_source_data_bits (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double,
     uint8_t *,
     size_t
@@ -316,7 +316,7 @@ size_t dp_wfm_source_data_bits (
 
 ```C++
 size_t dp_wfm_source_data_code_bits (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double,
     uint8_t *,
     size_t
@@ -334,7 +334,7 @@ size_t dp_wfm_source_data_code_bits (
 
 ```C++
 size_t dp_wfm_source_fill_bits (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double,
     uint8_t *,
     size_t
@@ -352,7 +352,7 @@ size_t dp_wfm_source_fill_bits (
 
 ```C++
 double dp_wfm_source_fs (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double
 ) 
 ```
@@ -368,7 +368,7 @@ double dp_wfm_source_fs (
 
 ```C++
 int dp_wfm_source_mac (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double
 ) 
 ```
@@ -384,7 +384,7 @@ int dp_wfm_source_mac (
 
 ```C++
 size_t dp_wfm_source_mac_header_bits (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double,
     uint8_t *,
     size_t
@@ -402,7 +402,7 @@ size_t dp_wfm_source_mac_header_bits (
 
 ```C++
 const char * dp_wfm_source_rate_why (
-    const wfm_source_t *
+    const dp_wfm_source_t *
 ) 
 ```
 
@@ -417,7 +417,7 @@ const char * dp_wfm_source_rate_why (
 
 ```C++
 const char * dp_wfm_source_set_bandwidth (
-    wfm_source_t *,
+    dp_wfm_source_t *,
     double
 ) 
 ```
@@ -433,7 +433,7 @@ const char * dp_wfm_source_set_bandwidth (
 
 ```C++
 const char * dp_wfm_source_set_code_rate (
-    wfm_source_t *,
+    dp_wfm_source_t *,
     int
 ) 
 ```
@@ -449,7 +449,7 @@ const char * dp_wfm_source_set_code_rate (
 
 ```C++
 const char * dp_wfm_source_set_constellation (
-    wfm_source_t *,
+    dp_wfm_source_t *,
     int
 ) 
 ```
@@ -465,7 +465,7 @@ const char * dp_wfm_source_set_constellation (
 
 ```C++
 const char * dp_wfm_source_set_standard (
-    wfm_source_t *,
+    dp_wfm_source_t *,
     int
 ) 
 ```
@@ -481,7 +481,7 @@ const char * dp_wfm_source_set_standard (
 
 ```C++
 const char * dp_wfm_source_set_type (
-    wfm_source_t *,
+    dp_wfm_source_t *,
     int
 ) 
 ```
@@ -497,7 +497,7 @@ const char * dp_wfm_source_set_type (
 
 ```C++
 const char * dp_wfm_source_set_wlan (
-    wfm_source_t *,
+    dp_wfm_source_t *,
     int
 ) 
 ```
@@ -531,7 +531,7 @@ size_t dp_wfm_source_sync_refuse_text (
 
 ```C++
 dp_wfm_synth_state_t * dp_wfm_source_to_synth (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double
 ) 
 ```
@@ -547,7 +547,7 @@ dp_wfm_synth_state_t * dp_wfm_source_to_synth (
 
 ```C++
 const char * dp_wfm_source_to_synth_error (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double
 ) 
 ```
@@ -563,7 +563,7 @@ const char * dp_wfm_source_to_synth_error (
 
 ```C++
 size_t dp_wfm_source_window (
-    const wfm_source_t *,
+    const dp_wfm_source_t *,
     double
 ) 
 ```

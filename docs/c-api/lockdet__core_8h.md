@@ -112,8 +112,8 @@ _Portable lock detector — level + time hysteresis over any scalar lock metric,
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**LOCKDET\_STATE\_MAGIC**](lockdet__core_8h.md#define-lockdet_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('L', 'K', 'D', 'T')`<br>_State-blob magic for the lock detector (FourCC "LKDT")._  |
-| define  | [**LOCKDET\_STATE\_VERSION**](lockdet__core_8h.md#define-lockdet_state_version)  `2u /\* v2: the stated rates (#4046) \*/`<br>_State-blob layout version for the lock detector._  |
+| define  | [**DP\_LOCKDET\_STATE\_MAGIC**](lockdet__core_8h.md#define-dp_lockdet_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('L', 'K', 'D', 'T')`<br>_State-blob magic for the lock detector (FourCC "LKDT")._  |
+| define  | [**DP\_LOCKDET\_STATE\_VERSION**](lockdet__core_8h.md#define-dp_lockdet_state_version)  `2u /\* v2: the stated rates (#4046) \*/`<br>_State-blob layout version for the lock detector._  |
 
 ## Detailed Description
 
@@ -918,11 +918,11 @@ void dp_lockdet_steps (
 
 
 
-### define LOCKDET\_STATE\_MAGIC 
+### define DP\_LOCKDET\_STATE\_MAGIC 
 
 _State-blob magic for the lock detector (FourCC "LKDT")._ 
 ```C++
-#define LOCKDET_STATE_MAGIC `DP_FOURCC ('L', 'K', 'D', 'T')`
+#define DP_LOCKDET_STATE_MAGIC `DP_FOURCC ('L', 'K', 'D', 'T')`
 ```
 
 
@@ -932,11 +932,11 @@ _State-blob magic for the lock detector (FourCC "LKDT")._
 
 
 
-### define LOCKDET\_STATE\_VERSION 
+### define DP\_LOCKDET\_STATE\_VERSION 
 
 _State-blob layout version for the lock detector._ 
 ```C++
-#define LOCKDET_STATE_VERSION `2u /* v2: the stated rates (#4046) */`
+#define DP_LOCKDET_STATE_VERSION `2u /* v2: the stated rates (#4046) */`
 ```
 
 

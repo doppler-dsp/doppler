@@ -52,7 +52,7 @@ static int
 dp_rx_mpsk_step (void *h, float _Complex x, float _Complex *y)
 {
   return dp_mpsk_receiver_step_ted ((dp_mpsk_receiver_state_t *)h, x, y,
-                                 DP_RATESYNC_TED_GARDNER);
+                                    DP_RATESYNC_TED_GARDNER);
 }
 
 static double

@@ -189,7 +189,7 @@ double dp_timing_est_state_t::clock_sps;
 
 
 
-Samples per symbol the clock runs at: `sps`, or TIMING\_EST\_MATCHED\_SPS on a matched instance, whose clock runs on its converter's output. 
+Samples per symbol the clock runs at: `sps`, or DP\_TIMING\_EST\_MATCHED\_SPS on a matched instance, whose clock runs on its converter's output. 
  
 
 

@@ -39,9 +39,9 @@ _BurstCapture — acquisition's output turned into aligned bursts._ [More...](#d
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**burst\_capture\_detection\_t**](structburst__capture__detection__t.md) <br>_One raw detection, as the search reported it._  |
-| struct | [**burst\_capture\_event\_t**](structburst__capture__event__t.md) <br>_One captured burst's event, as_ `events()` _hands it back._ |
-| struct | [**burst\_capture\_pending\_t**](structburst__capture__pending__t.md) <br>_One detection between acquisition and emission._  |
+| struct | [**dp\_burst\_capture\_detection\_t**](structdp__burst__capture__detection__t.md) <br>_One raw detection, as the search reported it._  |
+| struct | [**dp\_burst\_capture\_event\_t**](structdp__burst__capture__event__t.md) <br>_One captured burst's event, as_ `events()` _hands it back._ |
+| struct | [**dp\_burst\_capture\_pending\_t**](structdp__burst__capture__pending__t.md) <br>_One detection between acquisition and emission._  |
 | struct | [**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) <br>_BurstCapture state._  |
 
 
@@ -73,10 +73,10 @@ _BurstCapture — acquisition's output turned into aligned bursts._ [More...](#d
 |  [**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* | [**dp\_burst\_capture\_create**](#function-dp_burst_capture_create) (const float \_Complex \* preamble, size\_t preamble\_len, size\_t burst\_len, size\_t reps, double fs, double cn0\_dbhz, double doppler\_uncertainty, double pfa, double pd, int noise\_mode, double doppler\_rate, size\_t rate\_hypotheses) <br>_Create a burst capture: acquisition, refine and retention behind one push()._  |
 |  [**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* | [**dp\_burst\_capture\_create\_backed**](#function-dp_burst_capture_create_backed) (const char \* path, const float \_Complex \* preamble, size\_t preamble\_len, size\_t burst\_len, size\_t reps, double fs, double cn0\_dbhz, double doppler\_uncertainty, double pfa, double pd, int noise\_mode, double doppler\_rate, size\_t rate\_hypotheses) <br>_Create a capture whose look-back lives in a FILE._  |
 |  void | [**dp\_burst\_capture\_destroy**](#function-dp_burst_capture_destroy) ([**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* state) <br>_Release a capture and everything it owns. NULL-safe._  |
-|  size\_t | [**dp\_burst\_capture\_detections**](#function-dp_burst_capture_detections) ([**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* state, size\_t n, [**burst\_capture\_detection\_t**](structburst__capture__detection__t.md) \* out, size\_t max\_out) <br>_Every hit the search made in the last push(), unfiltered._  |
+|  size\_t | [**dp\_burst\_capture\_detections**](#function-dp_burst_capture_detections) ([**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* state, size\_t n, [**dp\_burst\_capture\_detection\_t**](structdp__burst__capture__detection__t.md) \* out, size\_t max\_out) <br>_Every hit the search made in the last push(), unfiltered._  |
 |  size\_t | [**dp\_burst\_capture\_detections\_max\_out**](#function-dp_burst_capture_detections_max_out) ([**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* state, size\_t n) <br>_Raw detections available from the last push()._ `n` _is ignored._ |
-|  const [**burst\_capture\_event\_t**](structburst__capture__event__t.md) \* | [**dp\_burst\_capture\_event\_at**](#function-dp_burst_capture_event_at) (const [**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* state, size\_t i) <br>_Borrow event_ `i` _of the last push(), or NULL if out of range._ |
-|  size\_t | [**dp\_burst\_capture\_events**](#function-dp_burst_capture_events) ([**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* state, size\_t n, [**burst\_capture\_event\_t**](structburst__capture__event__t.md) \* out, size\_t max\_out) <br>_The event record for each burst the last push() returned._  |
+|  const [**dp\_burst\_capture\_event\_t**](structdp__burst__capture__event__t.md) \* | [**dp\_burst\_capture\_event\_at**](#function-dp_burst_capture_event_at) (const [**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* state, size\_t i) <br>_Borrow event_ `i` _of the last push(), or NULL if out of range._ |
+|  size\_t | [**dp\_burst\_capture\_events**](#function-dp_burst_capture_events) ([**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* state, size\_t n, [**dp\_burst\_capture\_event\_t**](structdp__burst__capture__event__t.md) \* out, size\_t max\_out) <br>_The event record for each burst the last push() returned._  |
 |  size\_t | [**dp\_burst\_capture\_events\_max\_out**](#function-dp_burst_capture_events_max_out) ([**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* state, size\_t n) <br>_Records available from the last push()._ `n` _is ignored._ |
 |  double | [**dp\_burst\_capture\_get\_cn0\_dbhz\_est**](#function-dp_burst_capture_get_cn0_dbhz_est) (const [**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* state) <br>_Estimated C/N0 of the most recent window, dB-Hz._  |
 |  size\_t | [**dp\_burst\_capture\_get\_code\_bins**](#function-dp_burst_capture_get_code_bins) (const [**dp\_burst\_capture\_state\_t**](structdp__burst__capture__state__t.md) \* state) <br>_Code-phase hypotheses per Doppler row._  |
@@ -139,12 +139,12 @@ _BurstCapture — acquisition's output turned into aligned bursts._ [More...](#d
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**BURST\_CAPTURE\_EDGE\_TWINS**](burst__capture__core_8h.md#define-burst_capture_edge_twins)  `4u`<br> |
-| define  | [**BURST\_CAPTURE\_HITS**](burst__capture__core_8h.md#define-burst_capture_hits)  `16u`<br>_Detections collected from acquisition per batch._  |
-| define  | [**BURST\_CAPTURE\_MAX\_PHASES**](burst__capture__core_8h.md#define-burst_capture_max_phases)  `4u`<br> |
-| define  | [**BURST\_CAPTURE\_REFINE\_INTERP**](burst__capture__core_8h.md#define-burst_capture_refine_interp)  `4u`<br> |
-| define  | [**BURST\_CAPTURE\_STATE\_MAGIC**](burst__capture__core_8h.md#define-burst_capture_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('B', 'C', 'A', 'P')`<br>_State blob magic — a wrong blob is rejected, not reinterpreted._  |
-| define  | [**BURST\_CAPTURE\_STATE\_VERSION**](burst__capture__core_8h.md#define-burst_capture_state_version)  `7u`<br>_State blob layout version. 7: the search's child blob is the correlator's search flavor ('CORL', the flavor word first; doppler#2752 step 3.4b), not acq's 'ACQR'. 6: every queued burst and the last event carry refine's winning rate hypothesis (doppler#2219). 5: the blob carries the whole ring, and_ `dropped` _counts look-back discarded while a burst still needed it, not refused input (doppler#2015). An older blob is refused rather than carried over: a v5 blob, written by v0.66.0 through v0.71.0, is restored by the release that wrote it._ |
+| define  | [**DP\_BURST\_CAPTURE\_EDGE\_TWINS**](burst__capture__core_8h.md#define-dp_burst_capture_edge_twins)  `4u`<br> |
+| define  | [**DP\_BURST\_CAPTURE\_HITS**](burst__capture__core_8h.md#define-dp_burst_capture_hits)  `16u`<br>_Detections collected from acquisition per batch._  |
+| define  | [**DP\_BURST\_CAPTURE\_MAX\_PHASES**](burst__capture__core_8h.md#define-dp_burst_capture_max_phases)  `4u`<br> |
+| define  | [**DP\_BURST\_CAPTURE\_REFINE\_INTERP**](burst__capture__core_8h.md#define-dp_burst_capture_refine_interp)  `4u`<br> |
+| define  | [**DP\_BURST\_CAPTURE\_STATE\_MAGIC**](burst__capture__core_8h.md#define-dp_burst_capture_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('B', 'C', 'A', 'P')`<br>_State blob magic — a wrong blob is rejected, not reinterpreted._  |
+| define  | [**DP\_BURST\_CAPTURE\_STATE\_VERSION**](burst__capture__core_8h.md#define-dp_burst_capture_state_version)  `7u`<br>_State blob layout version. 7: the search's child blob is the correlator's search flavor ('CORL', the flavor word first; doppler#2752 step 3.4b), not acq's 'ACQR'. 6: every queued burst and the last event carry refine's winning rate hypothesis (doppler#2219). 5: the blob carries the whole ring, and_ `dropped` _counts look-back discarded while a burst still needed it, not refused input (doppler#2015). An older blob is refused rather than carried over: a v5 blob, written by v0.66.0 through v0.71.0, is restored by the release that wrote it._ |
 
 ## Detailed Description
 
@@ -461,7 +461,7 @@ _Every hit the search made in the last push(), unfiltered._
 size_t dp_burst_capture_detections (
     dp_burst_capture_state_t * state,
     size_t n,
-    burst_capture_detection_t * out,
+    dp_burst_capture_detection_t * out,
     size_t max_out
 ) 
 ```
@@ -549,7 +549,7 @@ Rows detections() can copy out now (0 before any push).
 
 _Borrow event_ `i` _of the last push(), or NULL if out of range._
 ```C++
-const burst_capture_event_t * dp_burst_capture_event_at (
+const dp_burst_capture_event_t * dp_burst_capture_event_at (
     const dp_burst_capture_state_t * state,
     size_t i
 ) 
@@ -588,7 +588,7 @@ _The event record for each burst the last push() returned._
 size_t dp_burst_capture_events (
     dp_burst_capture_state_t * state,
     size_t n,
-    burst_capture_event_t * out,
+    dp_burst_capture_event_t * out,
     size_t max_out
 ) 
 ```
@@ -1801,10 +1801,10 @@ Borrowed pointer to the window's samples, or NULL.
 
 
 
-### define BURST\_CAPTURE\_EDGE\_TWINS 
+### define DP\_BURST\_CAPTURE\_EDGE\_TWINS 
 
 ```C++
-#define BURST_CAPTURE_EDGE_TWINS `4u`
+#define DP_BURST_CAPTURE_EDGE_TWINS `4u`
 ```
 
 
@@ -1818,11 +1818,11 @@ Extra Doppler cells refine scores at the other alias when a cell sits at the edg
 
 
 
-### define BURST\_CAPTURE\_HITS 
+### define DP\_BURST\_CAPTURE\_HITS 
 
 _Detections collected from acquisition per batch._ 
 ```C++
-#define BURST_CAPTURE_HITS `16u`
+#define DP_BURST_CAPTURE_HITS `16u`
 ```
 
 
@@ -1836,10 +1836,10 @@ A BATCHING parameter, never a correctness one: push() keeps looping until acq ha
 
 
 
-### define BURST\_CAPTURE\_MAX\_PHASES 
+### define DP\_BURST\_CAPTURE\_MAX\_PHASES 
 
 ```C++
-#define BURST_CAPTURE_MAX_PHASES `4u`
+#define DP_BURST_CAPTURE_MAX_PHASES `4u`
 ```
 
 
@@ -1853,10 +1853,10 @@ Distinct code phases a pending burst remembers for refine to score. Two is what 
 
 
 
-### define BURST\_CAPTURE\_REFINE\_INTERP 
+### define DP\_BURST\_CAPTURE\_REFINE\_INTERP 
 
 ```C++
-#define BURST_CAPTURE_REFINE_INTERP `4u`
+#define DP_BURST_CAPTURE_REFINE_INTERP `4u`
 ```
 
 
@@ -1870,11 +1870,11 @@ Refine's Doppler cells per native bin at depth `reps`: twice acquisition's own z
 
 
 
-### define BURST\_CAPTURE\_STATE\_MAGIC 
+### define DP\_BURST\_CAPTURE\_STATE\_MAGIC 
 
 _State blob magic — a wrong blob is rejected, not reinterpreted._ 
 ```C++
-#define BURST_CAPTURE_STATE_MAGIC `DP_FOURCC ('B', 'C', 'A', 'P')`
+#define DP_BURST_CAPTURE_STATE_MAGIC `DP_FOURCC ('B', 'C', 'A', 'P')`
 ```
 
 
@@ -1884,11 +1884,11 @@ _State blob magic — a wrong blob is rejected, not reinterpreted._
 
 
 
-### define BURST\_CAPTURE\_STATE\_VERSION 
+### define DP\_BURST\_CAPTURE\_STATE\_VERSION 
 
 _State blob layout version. 7: the search's child blob is the correlator's search flavor ('CORL', the flavor word first; doppler#2752 step 3.4b), not acq's 'ACQR'. 6: every queued burst and the last event carry refine's winning rate hypothesis (doppler#2219). 5: the blob carries the whole ring, and_ `dropped` _counts look-back discarded while a burst still needed it, not refused input (doppler#2015). An older blob is refused rather than carried over: a v5 blob, written by v0.66.0 through v0.71.0, is restored by the release that wrote it._
 ```C++
-#define BURST_CAPTURE_STATE_VERSION `7u`
+#define DP_BURST_CAPTURE_STATE_VERSION `7u`
 ```
 
 

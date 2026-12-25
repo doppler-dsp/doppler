@@ -9,8 +9,8 @@
  * header doc). up_thresh/down_thresh (0.5/0.4) are a hysteresis band on this
  * `lock` statistic. n_up cannot be chosen by the usual "consecutive looks
  * compound independently" argument (~p^n_up): `lock` is a fast per-sample
- * EMA (DP_CARRIER_NDA_LOCK_ALPHA, ~20-sample memory), so consecutive samples are
- * highly autocorrelated and that assumption does not hold. Direct Monte
+ * EMA (DP_CARRIER_NDA_LOCK_ALPHA, ~20-sample memory), so consecutive samples
+ * are highly autocorrelated and that assumption does not hold. Direct Monte
  * Carlo against the real object (noise-only, no carrier) measured the risk
  * before shipping:
  *   n_up=8:                         4/30 trials falsely locked
@@ -321,7 +321,8 @@ dp_carrier_nda_steps (dp_carrier_nda_state_t *state, const float _Complex *x,
         {
           float _Complex d = dp_carrier_nda_wipeoff (state, x[i]);
           /* The arm's moving average, then one update: at the defaults,
-             dp_carrier_nda_disc(), the lock EMA and its decision, the steer. */
+             dp_carrier_nda_disc(), the lock EMA and its decision, the steer.
+           */
           dp_carrier_nda_update (state, dp_boxcar_step (&state->arm, d), 0.0);
           if (emitted < max_out)
             out[emitted++] = d;
@@ -333,7 +334,8 @@ dp_carrier_nda_steps (dp_carrier_nda_state_t *state, const float _Complex *x,
         {
           float _Complex d = dp_carrier_nda_wipeoff (state, x[i]);
           /* The arm's moving average, then one update: at the defaults,
-             dp_carrier_nda_disc(), the lock EMA and its decision, the steer. */
+             dp_carrier_nda_disc(), the lock EMA and its decision, the steer.
+           */
           dp_carrier_nda_update (state, dp_boxcar_step (&state->arm, d), 0.0);
           if (emitted < max_out)
             out[emitted++] = d;

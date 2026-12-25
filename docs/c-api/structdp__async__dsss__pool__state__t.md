@@ -254,7 +254,7 @@ size_t dp_async_dsss_pool_state_t::group;
 
 
 
-Samples a join: period times ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN. 
+Samples a join: period times DP\_ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN. 
 
 
         

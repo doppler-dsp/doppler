@@ -1,13 +1,12 @@
 /*
  * mpsk_receiver_core.c — the M-PSK receiver: one object, two front ends.
  *
- * Two things live here. The first half is dp_mpsk_rx_loops_t: the carrier loop,
- * the lock indicator and the demapper, plus lifecycle for the timing loop
- * embedded
- * from ratesync. It has no front end of its own, which is exactly why the
- * complex- and real-input faces share it verbatim. The second half is
- * MpskReceiver itself: a matched DDC *or* a matched DDCR, those loops, and the
- * block API.
+ * Two things live here. The first half is dp_mpsk_rx_loops_t: the carrier
+ * loop, the lock indicator and the demapper, plus lifecycle for the timing
+ * loop embedded from ratesync. It has no front end of its own, which is
+ * exactly why the complex- and real-input faces share it verbatim. The second
+ * half is MpskReceiver itself: a matched DDC *or* a matched DDCR, those loops,
+ * and the block API.
  *
  * The `real` tag is read on cold paths ONLY — create, destroy, reset,
  * telemetry, the frequency accessors and the state triplet. The hot path has
@@ -78,8 +77,9 @@ dp_mpsk_rx_loops_init (dp_mpsk_rx_loops_t *l, int m, double sps, double lo_sps,
   /* Carrier lock indicator on the lock EMA: declare fast, drop reluctantly
      — level + time hysteresis so metric wobble at the threshold cannot
      chatter the reading a caller sizes its measurement window from. */
-  dp_lockdet_init (&l->car_lock, lock_thresh, DP_MPSK_RX_LOCK_DOWN * lock_thresh,
-                   DP_MPSK_RX_LOCK_N_UP, DP_MPSK_RX_LOCK_N_DOWN);
+  dp_lockdet_init (&l->car_lock, lock_thresh,
+                   DP_MPSK_RX_LOCK_DOWN * lock_thresh, DP_MPSK_RX_LOCK_N_UP,
+                   DP_MPSK_RX_LOCK_N_DOWN);
 
   dp_mpsk_rx_config_carrier (l);
   dp_mpsk_rx_loops_reset (l);
@@ -126,7 +126,8 @@ dp_mpsk_rx_set_freq_est (dp_mpsk_rx_loops_t *l, double val)
 }
 
 int
-dp_mpsk_rx_symbol_to_bits (dp_mpsk_rx_loops_t *l, float _Complex y, uint8_t *bits)
+dp_mpsk_rx_symbol_to_bits (dp_mpsk_rx_loops_t *l, float _Complex y,
+                           uint8_t            *bits)
 {
   float _Complex ahat;
   unsigned label = dp_mpsk_slice (y, l->m, &ahat);
@@ -258,7 +259,8 @@ dp_mpsk_rx_loops_get_state (const dp_mpsk_rx_loops_t *l, void *blob)
 {
   const size_t total = dp_mpsk_rx_loops_state_bytes (l);
   dp_writer_t  w     = dp_writer_init (blob, total);
-  dp_w_hdr (&w, DP_MPSK_RX_LOOPS_STATE_MAGIC, DP_MPSK_RX_LOOPS_STATE_VERSION, total);
+  dp_w_hdr (&w, DP_MPSK_RX_LOOPS_STATE_MAGIC, DP_MPSK_RX_LOOPS_STATE_VERSION,
+            total);
   dp_w_f64 (&w, l->freq_ctrl);
   dp_w_f64 (&w, l->car_error);
   dp_w_f64 (&w, l->lock);
@@ -284,8 +286,8 @@ int
 dp_mpsk_rx_loops_set_state (dp_mpsk_rx_loops_t *l, const void *blob)
 {
   const size_t total = dp_mpsk_rx_loops_state_bytes (l);
-  int          rc = dp_state_validate (blob, total, DP_MPSK_RX_LOOPS_STATE_MAGIC,
-                                       DP_MPSK_RX_LOOPS_STATE_VERSION);
+  int rc = dp_state_validate (blob, total, DP_MPSK_RX_LOOPS_STATE_MAGIC,
+                              DP_MPSK_RX_LOOPS_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
 
@@ -615,10 +617,10 @@ mpsk_rx_step_at (dp_mpsk_receiver_state_t *s, const void *x, size_t i,
      yet, and no entry asks it for one (#3564). */
   if (real)
     return dp_mpsk_receiver_step_real_ted (s, ((const float *)x)[i], y,
-                                        s->l.timing.ted);
+                                           s->l.timing.ted);
   if (!t)
     return dp_mpsk_receiver_step_ted (s, ((const float _Complex *)x)[i], y,
-                                   s->l.timing.ted);
+                                      s->l.timing.ted);
   /* dp_mpsk_receiver_step_ted() with each output's place kept (doppler#3177):
      the same push (the tap form's, through the one ddc_push_impl) and the
      one fold, so the symbol is the same bit for bit. The strobe's time is
@@ -1011,13 +1013,15 @@ mpsk_rx_fe_state_bytes (const dp_mpsk_receiver_state_t *s)
 static uint32_t
 mpsk_rx_state_magic (const dp_mpsk_receiver_state_t *s)
 {
-  return s->real ? DP_MPSK_RECEIVER_R_STATE_MAGIC : DP_MPSK_RECEIVER_STATE_MAGIC;
+  return s->real ? DP_MPSK_RECEIVER_R_STATE_MAGIC
+                 : DP_MPSK_RECEIVER_STATE_MAGIC;
 }
 
 static uint16_t
 mpsk_rx_state_version (const dp_mpsk_receiver_state_t *s)
 {
-  return s->real ? DP_MPSK_RECEIVER_R_STATE_VERSION : DP_MPSK_RECEIVER_STATE_VERSION;
+  return s->real ? DP_MPSK_RECEIVER_R_STATE_VERSION
+                 : DP_MPSK_RECEIVER_STATE_VERSION;
 }
 
 size_t

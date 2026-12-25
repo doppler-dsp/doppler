@@ -1,8 +1,9 @@
 /**
  * @file test_wfm_synth_frames.c
- * @brief The frame renderer: a synth of type DP_WFM_SYNTH_FRAMES plays finished
- * frames of samples, each rendered from a frame of bits the bit refill drew
- * (dp_wfm_synth_attach_frames, docs/design/wlan.md, "The frame callback").
+ * @brief The frame renderer: a synth of type DP_WFM_SYNTH_FRAMES plays
+ * finished frames of samples, each rendered from a frame of bits the bit
+ * refill drew (dp_wfm_synth_attach_frames, docs/design/wlan.md, "The frame
+ * callback").
  *
  * The fixtures are two small things the test owns: a bit source whose bits
  * are a function of a counter (with its state triplet), and a renderer whose
@@ -581,7 +582,8 @@ test_the_type_neither_enters_nor_leaves_frames_by_a_setter (void)
   dp_wfm_synth_destroy (s);
   dp_wfm_synth_state_t *tone = dp_wfm_synth_create (
       DP_WFM_SYNTH_TONE, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
-  DP_CHECK (dp_wfm_synth_set_wtype (tone, DP_WFM_SYNTH_FRAMES) == DP_ERR_INVALID);
+  DP_CHECK (dp_wfm_synth_set_wtype (tone, DP_WFM_SYNTH_FRAMES)
+            == DP_ERR_INVALID);
   DP_CHECK (tone->wtype == DP_WFM_SYNTH_TONE);
   dp_wfm_synth_destroy (tone);
   return 0;
@@ -669,8 +671,8 @@ test_detach_keeps_the_frame_in_play_and_free_user_runs (void)
   dp_wfm_synth_destroy (s);
   /* destroy frees an attached user pointer */
   freed = 0;
-  s = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0,
-                           0.0);
+  s = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0,
+                           0, 0.0);
   DP_REQUIRE (
       dp_wfm_synth_attach_frames (s, render, &r, free_flag, N_BITS, N_OUT)
       == 0);

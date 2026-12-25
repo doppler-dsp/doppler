@@ -21,13 +21,13 @@ extern "C" {
 /* Saturation helpers — two's complement, matching project convention. */
 
 /* Clamp a 32-bit intermediate to the signed 16-bit (Q15) range. */
-static inline int16_t sat16(int32_t x)
+static inline int16_t dp_sat16(int32_t x)
 {
     return x > 32767 ? 32767 : x < -32768 ? -32768 : (int16_t)x;
 }
 
 /* Clamp a 16-bit intermediate to the signed 8-bit (Q8) range. */
-static inline int8_t sat8(int16_t x)
+static inline int8_t dp_sat8(int16_t x)
 {
     return x > 127 ? 127 : x < -128 ? -128 : (int8_t)x;
 }

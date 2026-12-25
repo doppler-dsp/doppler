@@ -225,7 +225,7 @@ lives. The table is what it must hold for a to ac with one spatial stream;
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | scrambler                       | `x^7 + x^4 + 1`, initial state per PPDU, the same in every flavor                                                                               | fits; one polynomial                                                    |
 | BCC encoders                    | one, or more at high rates (HT above 300 Mb/s, VHT 160 MHz); the bits are dealt to the encoders in turn                                         | fits: `n_es`, one parser loop                                           |
-| puncture pattern                | 1/2, 2/3, 3/4, 5/6, the same in every flavor                                                                                                    | fits: a pattern table of `dp_conv_code_t` fields                           |
+| puncture pattern                | 1/2, 2/3, 3/4, 5/6, the same in every flavor                                                                                                    | fits: a pattern table of `dp_conv_code_t` fields                        |
 | interleaver                     | columns 16, 13, 18, 26 for 20 MHz non-HT, HT/VHT 20, 40, 80; rows `N_SD * N_BPSC / columns`                                                     | fits: one first permutation, `rows = N_CBPS / columns`                  |
 | interleaver, second permutation | `s = max(N_BPSC / 2, 1)`, the same everywhere                                                                                                   | fits                                                                    |
 | interleaver, third permutation  | per-stream rotation, only for more than one stream                                                                                              | out of scope (goal 7)                                                   |
@@ -294,12 +294,12 @@ builds starts unset, and a C caller that zero-initializes a source gets `0`,
 the rectangular window, by its own spelling. Unset is told from 0 by value
 on every face:
 
-| face                                  | unset                            | explicit rectangular |
-| ------------------------------------- | -------------------------------- | -------------------- |
+| face                                  | unset                               | explicit rectangular |
+| ------------------------------------- | ----------------------------------- | -------------------- |
 | struct                                | `DP_WFM_WINDOW_UNSET` (the default) | `0`                  |
-| CLI                                   | `--window` omitted               | `--window 0`         |
-| scene JSON                            | no `window` key                  | `"window": 0`        |
-| Python `Segment`, `Synth`, `Composer` | `window` omitted                 | `window=0`           |
+| CLI                                   | `--window` omitted                  | `--window 0`         |
+| scene JSON                            | no `window` key                     | `"window": 0`        |
+| Python `Segment`, `Synth`, `Composer` | `window` omitted                    | `window=0`           |
 
 `dp_wfm_source_window (src, fs)` is the one place the count is decided: the
 held count, or for an unset window `dp_wlan_window_standard` (the rule
@@ -338,33 +338,33 @@ record tests in `src/doppler/wfm/tests/test_ofdm_source.py`.
 
 "Exists" means a caller reaches it today through a public C symbol.
 
-| PHY block (clause)                     | state                    | where                                                                                   | what is missing                                                                                      |
-| -------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Inverse transform (17.3.2.6)           | exists                   | `fft`: `dp_fft_create`, `dp_fft_execute_cf32`                                           | nothing; any length, unnormalized, plan reused across calls                                          |
-| Scrambler, `x^7 + x^4 + 1` (17.3.5.5)  | exists                   | `pn`; `dp_wlan_scrambler_state_from_sequence`, `dp_wlan_scrambler_sequence`             | nothing                                                                                              |
-| Pilot polarity `p_n` (17.3.5.10)       | exists                   | the same `pn` sequence, all-ones start                                                  | nothing                                                                                              |
+| PHY block (clause)                     | state                    | where                                                                                      | what is missing                                                                                      |
+| -------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| Inverse transform (17.3.2.6)           | exists                   | `fft`: `dp_fft_create`, `dp_fft_execute_cf32`                                              | nothing; any length, unnormalized, plan reused across calls                                          |
+| Scrambler, `x^7 + x^4 + 1` (17.3.5.5)  | exists                   | `pn`; `dp_wlan_scrambler_state_from_sequence`, `dp_wlan_scrambler_sequence`                | nothing                                                                                              |
+| Pilot polarity `p_n` (17.3.5.10)       | exists                   | the same `pn` sequence, all-ones start                                                     | nothing                                                                                              |
 | BCC, K = 7, 133/171 octal (17.3.5.6)   | exists                   | `dp_conv_code_t` `{0133, 0171}`; `ConvEncoder` (`conv_enc`)                                | nothing for rate 1/2                                                                                 |
 | Puncturing to 2/3, 3/4, 5/6            | exists                   | `dp_wlan_bcc` sets `punct_period`, `punct_mask` in `dp_conv_code_t`; `conv_enc`, `viterbi` | 5/6 is Clause 19's and is not checked against the text; a decoder reads 0.0 at each deleted position |
-| Interleaver, first permutation         | exists                   | `dp_interleave_index (k, N_CBPS/16, 16)`                                                | nothing                                                                                              |
-| Interleaver, second permutation        | exists                   | `dp_wlan_interleave`, with `perm2` in `dp_wlan_tables_standard()`                       | nothing                                                                                              |
-| BPSK, QPSK map (Tables 17-15, 17-16)   | exists                   | `dp_wlan_map`, with the standard's labels in `dp_wlan_tables_standard()`                | nothing; see the note below                                                                          |
-| 16/64/256/1024-QAM map                 | exists                   | `dp_wlan_map`; `qam_map` of the `mpsk` module (#3115) for the points                    | the 256 and 1024 labels are Clause 19's and are not checked                                          |
-| Subcarrier map, pilots, cyclic prefix  | exists                   | `ofdm`, [the modulator](ofdm.md); `dp_wlan_layout`                                      | nothing                                                                                              |
-| Window (17.3.2.5)                      | exists                   | `ofdm`                                                                                  | nothing                                                                                              |
-| L-STF, L-LTF sequences (17.3.3)        | exists                   | `stf`, `ltf` and their scales in `dp_wlan_tables_standard()`                            | nothing                                                                                              |
-| L-SIG: RATE, LENGTH, parity (17.3.4)   | exists                   | `dp_wlan_signal_bits`                                                                   | nothing                                                                                              |
-| SERVICE, tail, pad (17.3.5.2-4)        | exists                   | `dp_wlan_data_bits`                                                                     | nothing                                                                                              |
-| HT-SIG CRC-8, VHT-SIG-B, HE-SIG CRC    | built (#3116)            | the parametric CRC header, beside `dp_crc16.h`                                          | the parameters of each, from the text                                                                |
-| MAC header, frame body, FCS (Clause 9) | built (CRC); rest absent | the parametric CRC for the FCS                                                          | field assembly in `wlan`; the minimal MAC, section 3                                                 |
-| LDPC (19.3.11.7)                       | absent                   |                                                                                         | the codec; a design page of its own                                                                  |
-| Oversampling by an integer             | exists                   | `fft` at `M * N_FFT` with a zero-padded grid                                            | nothing                                                                                              |
-| Rate change by a non-integer           | exists                   | `RateConverter`, `Resampler`                                                            | nothing; applied by the caller, not inside the source                                                |
-| Spectral shaping filter                | exists                   | `fir`                                                                                   | whether it is needed at all is unknown 8.2                                                           |
-| Carrier offset, AWGN, level, Doppler   | exists                   | `wfm_synth` (`lo`, `awgn`), `wfm_compose`, `doppler_channel`                            | nothing; the common tail every source already has                                                    |
-| PSDU from a data source or a PN fill   | exists                   | the payload data source (`data`, `data_len`, `fill`)                                    | nothing                                                                                              |
-| Power spectrum, band power             | exists                   | `psd`: `dp_psd_band_power`, `dp_psd_occupied_bw`                                        | a transmit-mask comparison over those bands                                                          |
-| PAPR                                   | exists, real only        | `dp_tonemeas_time_stats`                                                                | a complex-envelope PAPR                                                                              |
-| EVM of an OFDM grid                    | absent                   |                                                                                         | relative constellation error per 17.3.9.7.4                                                          |
+| Interleaver, first permutation         | exists                   | `dp_interleave_index (k, N_CBPS/16, 16)`                                                   | nothing                                                                                              |
+| Interleaver, second permutation        | exists                   | `dp_wlan_interleave`, with `perm2` in `dp_wlan_tables_standard()`                          | nothing                                                                                              |
+| BPSK, QPSK map (Tables 17-15, 17-16)   | exists                   | `dp_wlan_map`, with the standard's labels in `dp_wlan_tables_standard()`                   | nothing; see the note below                                                                          |
+| 16/64/256/1024-QAM map                 | exists                   | `dp_wlan_map`; `qam_map` of the `mpsk` module (#3115) for the points                       | the 256 and 1024 labels are Clause 19's and are not checked                                          |
+| Subcarrier map, pilots, cyclic prefix  | exists                   | `ofdm`, [the modulator](ofdm.md); `dp_wlan_layout`                                         | nothing                                                                                              |
+| Window (17.3.2.5)                      | exists                   | `ofdm`                                                                                     | nothing                                                                                              |
+| L-STF, L-LTF sequences (17.3.3)        | exists                   | `stf`, `ltf` and their scales in `dp_wlan_tables_standard()`                               | nothing                                                                                              |
+| L-SIG: RATE, LENGTH, parity (17.3.4)   | exists                   | `dp_wlan_signal_bits`                                                                      | nothing                                                                                              |
+| SERVICE, tail, pad (17.3.5.2-4)        | exists                   | `dp_wlan_data_bits`                                                                        | nothing                                                                                              |
+| HT-SIG CRC-8, VHT-SIG-B, HE-SIG CRC    | built (#3116)            | the parametric CRC header, beside `dp_crc16.h`                                             | the parameters of each, from the text                                                                |
+| MAC header, frame body, FCS (Clause 9) | built (CRC); rest absent | the parametric CRC for the FCS                                                             | field assembly in `wlan`; the minimal MAC, section 3                                                 |
+| LDPC (19.3.11.7)                       | absent                   |                                                                                            | the codec; a design page of its own                                                                  |
+| Oversampling by an integer             | exists                   | `fft` at `M * N_FFT` with a zero-padded grid                                               | nothing                                                                                              |
+| Rate change by a non-integer           | exists                   | `RateConverter`, `Resampler`                                                               | nothing; applied by the caller, not inside the source                                                |
+| Spectral shaping filter                | exists                   | `fir`                                                                                      | whether it is needed at all is unknown 8.2                                                           |
+| Carrier offset, AWGN, level, Doppler   | exists                   | `wfm_synth` (`lo`, `awgn`), `wfm_compose`, `doppler_channel`                               | nothing; the common tail every source already has                                                    |
+| PSDU from a data source or a PN fill   | exists                   | the payload data source (`data`, `data_len`, `fill`)                                       | nothing                                                                                              |
+| Power spectrum, band power             | exists                   | `psd`: `dp_psd_band_power`, `dp_psd_occupied_bw`                                           | a transmit-mask comparison over those bands                                                          |
+| PAPR                                   | exists, real only        | `dp_tonemeas_time_stats`                                                                   | a complex-envelope PAPR                                                                              |
+| EVM of an OFDM grid                    | absent                   |                                                                                            | relative constellation error per 17.3.9.7.4                                                          |
 
 Two rows carry a decision rather than a gap:
 
@@ -389,19 +389,19 @@ Two rows carry a decision rather than a gap:
 A waveform type is one entry in the `wfm_type` enum and whatever its
 neighbors needed. `dsss`, the most recent, provides:
 
-| layer            | what the type provides                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| layer            | what the type provides                                                                                                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | enum             | a name in `[[enum]] wfm_type` (`just-makeit.toml`), the same name in `DP_TYPE_NAMES` and `DP_N_TYPES` (`wfm_names.h`), a C enumerator |
-| C core           | a `wtype` branch in `wfm_synth_core.c`, a setter that installs its configuration, `reset`                                       |
-| state            | its running fields in the `wfm_synth` blob, a version bump, its configuration as reject keys                                    |
-| source struct    | fields on `dp_wfm_source_t`, each declared once in `modules/wfm_compose.toml` with its CLI and JSON spelling                       |
-| bridge           | refusals in `dp_wfm_source_error` and `dp_wfm_scene_error`, attachment in `wfm_synth_bridge.c`, SNR in `wfm_resolve.c`          |
-| faces            | generated: CLI option table, JSON reader and writer, schema, Python keyword, options reference                                  |
-| capture metadata | the type's name and parameters in the SigMF and BLUE writers                                                                    |
-| C tests          | `native/tests/` pins, the state round trip, the mid-stream split                                                                |
-| Python tests     | the state matrix, `test_dsp_correctness.py`, the surface round trip, the flag matrix                                            |
-| certification    | the `wfm_synth` report's claims for the type                                                                                    |
-| user story       | a section in `docs/guide/wfmgen/waveforms.md`, a C and a Python example, a gallery decision, a bench row                        |
+| C core           | a `wtype` branch in `wfm_synth_core.c`, a setter that installs its configuration, `reset`                                             |
+| state            | its running fields in the `wfm_synth` blob, a version bump, its configuration as reject keys                                          |
+| source struct    | fields on `dp_wfm_source_t`, each declared once in `modules/wfm_compose.toml` with its CLI and JSON spelling                          |
+| bridge           | refusals in `dp_wfm_source_error` and `dp_wfm_scene_error`, attachment in `wfm_synth_bridge.c`, SNR in `wfm_resolve.c`                |
+| faces            | generated: CLI option table, JSON reader and writer, schema, Python keyword, options reference                                        |
+| capture metadata | the type's name and parameters in the SigMF and BLUE writers                                                                          |
+| C tests          | `native/tests/` pins, the state round trip, the mid-stream split                                                                      |
+| Python tests     | the state matrix, `test_dsp_correctness.py`, the surface round trip, the flag matrix                                                  |
+| certification    | the `wfm_synth` report's claims for the type                                                                                          |
+| user story       | a section in `docs/guide/wfmgen/waveforms.md`, a C and a Python example, a gallery decision, a bench row                              |
 
 ### The enum
 
@@ -710,12 +710,12 @@ choice rather than the first in a list. The rate's is `dp_wlan_rate_resolve`'s
 `dp_wfm_source_ofdm_defaults`; the MAC, the payload and `fs` are
 `dp_wfm_source_ofdm_defaults`' alone:
 
-| field       | given nothing                                                                         |
-| ----------- | ------------------------------------------------------------------------------------- |
-| the rate    | `auto`: the pair of `DP_WLAN_MBPS_DEFAULT`, 36 Mb/s, read from Table 17-6 (16-QAM, 3/4)  |
-| `mac`       | `auto`: `fcs`, the FCS appended                                                       |
-| the payload | `pn:768:15`, 96 octets of PN15 from the data field's default seed: a 100-octet PSDU   |
-| `fs`        | a face's default (1.0 on a segment, 1e6 on a `Synth`) is read as unset: the bandwidth |
+| field       | given nothing                                                                           |
+| ----------- | --------------------------------------------------------------------------------------- |
+| the rate    | `auto`: the pair of `DP_WLAN_MBPS_DEFAULT`, 36 Mb/s, read from Table 17-6 (16-QAM, 3/4) |
+| `mac`       | `auto`: `fcs`, the FCS appended                                                         |
+| the payload | `pn:768:15`, 96 octets of PN15 from the data field's default seed: a 100-octet PSDU     |
+| `fs`        | a face's default (1.0 on a segment, 1e6 on a `Synth`) is read as unset: the bandwidth   |
 
 **A rate is given whole.** `constellation` and `code_rate` are both given or
 both left at `auto`; half a pair is refused ("are one rate: give both, or

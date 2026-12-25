@@ -34,7 +34,7 @@ _"Prepare once, materialize many" stimulus engine._ [More...](#detailed-descript
 
 | Type | Name |
 | ---: | :--- |
-| typedef struct wfm\_plan | [**wfm\_plan\_t**](#typedef-wfm_plan_t)  <br> |
+| typedef struct dp\_wfm\_plan | [**dp\_wfm\_plan\_t**](#typedef-dp_wfm_plan_t)  <br> |
 
 
 
@@ -59,21 +59,21 @@ _"Prepare once, materialize many" stimulus engine._ [More...](#detailed-descript
 
 | Type | Name |
 | ---: | :--- |
-|  uint64\_t | [**dp\_wfm\_plan\_anchor\_seed**](#function-dp_wfm_plan_anchor_seed) (const [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p) <br>_The noise seed that reproduces a full compose._  |
-|  size\_t | [**dp\_wfm\_plan\_at**](#function-dp_wfm_plan_at) (const [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p, double snr, uint64\_t seed, float \_Complex \* out) <br>_Scalar fast-path for the hot Monte-Carlo/SNR loop (no JSON parse)._  |
-|  int | [**dp\_wfm\_plan\_check\_overrides**](#function-dp_wfm_plan_check_overrides) (const [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p, const char \* overrides\_json) <br>[_**dp\_wfm\_plan\_check\_overrides\_why()**_](wfm__plan_8h.md#function-dp_wfm_plan_check_overrides_why) _without the reason._ |
-|  int | [**dp\_wfm\_plan\_check\_overrides\_why**](#function-dp_wfm_plan_check_overrides_why) (const [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p, const char \* overrides\_json, const char \*\* why) <br>_Whether_ [_**dp\_wfm\_plan\_render()**_](wfm__plan_8h.md#function-dp_wfm_plan_render) _can honour_`overrides_json` _, and if not, why._ |
-|  int | [**dp\_wfm\_plan\_check\_snr**](#function-dp_wfm_plan_check_snr) (const [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p) <br>_Whether an_ `snr` _can be applied to this Plan._ |
-|  void | [**dp\_wfm\_plan\_destroy**](#function-dp_wfm_plan_destroy) ([**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p) <br>_Destroy a Plan and free its caches. NULL is a no-op._  |
-|  int | [**dp\_wfm\_plan\_dump**](#function-dp_wfm_plan_dump) (const [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p, const char \* path) <br>_Save a Plan to a file (_ [_**dp\_wfm\_plan\_save()**_](wfm__plan_8h.md#function-dp_wfm_plan_save) _bytes at_`path` _)._ |
-|  size\_t | [**dp\_wfm\_plan\_len**](#function-dp_wfm_plan_len) (const [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p) <br>_Worst-case materialized length in samples (every ranged gap at its_ `hi` _bound) — the jm binding's out\_len\_fn / allocation capacity._ |
-|  [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* | [**dp\_wfm\_plan\_load**](#function-dp_wfm_plan_load) (const char \* path) <br>_Load a Plan from a file written by_ [_**dp\_wfm\_plan\_dump()**_](wfm__plan_8h.md#function-dp_wfm_plan_dump) _._ |
-|  size\_t | [**dp\_wfm\_plan\_n\_sources**](#function-dp_wfm_plan_n_sources) (const [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p) <br>_Number of cached signal sources across every segment (excludes noise floors); the length of the_ `gains` _/_`phases` _/_`enable` _arrays._ |
-|  [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* | [**dp\_wfm\_plan\_prepare**](#function-dp_wfm_plan_prepare) (const char \* spec\_json) <br>_Prepare a Plan from a composer spec JSON (Composer.to\_json())._  |
-|  size\_t | [**dp\_wfm\_plan\_render**](#function-dp_wfm_plan_render) (const [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p, const char \* overrides\_json, float \_Complex \* out) <br>_General render: apply a JSON override spec, return a cf32 array._  |
-|  [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* | [**dp\_wfm\_plan\_restore**](#function-dp_wfm_plan_restore) (const void \* blob, size\_t n) <br>_Reconstruct a Plan from a blob produced by_ [_**dp\_wfm\_plan\_save()**_](wfm__plan_8h.md#function-dp_wfm_plan_save) _._ |
-|  size\_t | [**dp\_wfm\_plan\_save**](#function-dp_wfm_plan_save) (const [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p, void \* blob) <br>_Serialize a Plan into_ `blob` _(dp\_wfm\_plan\_save\_bytes(p) bytes)._ |
-|  size\_t | [**dp\_wfm\_plan\_save\_bytes**](#function-dp_wfm_plan_save_bytes) (const [**wfm\_plan\_t**](wfm__plan_8h.md#typedef-wfm_plan_t) \* p) <br>_Serialized size of a Plan blob (envelope + spec + cached buffers)._  |
+|  uint64\_t | [**dp\_wfm\_plan\_anchor\_seed**](#function-dp_wfm_plan_anchor_seed) (const [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p) <br>_The noise seed that reproduces a full compose._  |
+|  size\_t | [**dp\_wfm\_plan\_at**](#function-dp_wfm_plan_at) (const [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p, double snr, uint64\_t seed, float \_Complex \* out) <br>_Scalar fast-path for the hot Monte-Carlo/SNR loop (no JSON parse)._  |
+|  int | [**dp\_wfm\_plan\_check\_overrides**](#function-dp_wfm_plan_check_overrides) (const [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p, const char \* overrides\_json) <br>[_**dp\_wfm\_plan\_check\_overrides\_why()**_](wfm__plan_8h.md#function-dp_wfm_plan_check_overrides_why) _without the reason._ |
+|  int | [**dp\_wfm\_plan\_check\_overrides\_why**](#function-dp_wfm_plan_check_overrides_why) (const [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p, const char \* overrides\_json, const char \*\* why) <br>_Whether_ [_**dp\_wfm\_plan\_render()**_](wfm__plan_8h.md#function-dp_wfm_plan_render) _can honour_`overrides_json` _, and if not, why._ |
+|  int | [**dp\_wfm\_plan\_check\_snr**](#function-dp_wfm_plan_check_snr) (const [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p) <br>_Whether an_ `snr` _can be applied to this Plan._ |
+|  void | [**dp\_wfm\_plan\_destroy**](#function-dp_wfm_plan_destroy) ([**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p) <br>_Destroy a Plan and free its caches. NULL is a no-op._  |
+|  int | [**dp\_wfm\_plan\_dump**](#function-dp_wfm_plan_dump) (const [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p, const char \* path) <br>_Save a Plan to a file (_ [_**dp\_wfm\_plan\_save()**_](wfm__plan_8h.md#function-dp_wfm_plan_save) _bytes at_`path` _)._ |
+|  size\_t | [**dp\_wfm\_plan\_len**](#function-dp_wfm_plan_len) (const [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p) <br>_Worst-case materialized length in samples (every ranged gap at its_ `hi` _bound) — the jm binding's out\_len\_fn / allocation capacity._ |
+|  [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* | [**dp\_wfm\_plan\_load**](#function-dp_wfm_plan_load) (const char \* path) <br>_Load a Plan from a file written by_ [_**dp\_wfm\_plan\_dump()**_](wfm__plan_8h.md#function-dp_wfm_plan_dump) _._ |
+|  size\_t | [**dp\_wfm\_plan\_n\_sources**](#function-dp_wfm_plan_n_sources) (const [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p) <br>_Number of cached signal sources across every segment (excludes noise floors); the length of the_ `gains` _/_`phases` _/_`enable` _arrays._ |
+|  [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* | [**dp\_wfm\_plan\_prepare**](#function-dp_wfm_plan_prepare) (const char \* spec\_json) <br>_Prepare a Plan from a composer spec JSON (Composer.to\_json())._  |
+|  size\_t | [**dp\_wfm\_plan\_render**](#function-dp_wfm_plan_render) (const [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p, const char \* overrides\_json, float \_Complex \* out) <br>_General render: apply a JSON override spec, return a cf32 array._  |
+|  [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* | [**dp\_wfm\_plan\_restore**](#function-dp_wfm_plan_restore) (const void \* blob, size\_t n) <br>_Reconstruct a Plan from a blob produced by_ [_**dp\_wfm\_plan\_save()**_](wfm__plan_8h.md#function-dp_wfm_plan_save) _._ |
+|  size\_t | [**dp\_wfm\_plan\_save**](#function-dp_wfm_plan_save) (const [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p, void \* blob) <br>_Serialize a Plan into_ `blob` _(dp\_wfm\_plan\_save\_bytes(p) bytes)._ |
+|  size\_t | [**dp\_wfm\_plan\_save\_bytes**](#function-dp_wfm_plan_save_bytes) (const [**dp\_wfm\_plan\_t**](wfm__plan_8h.md#typedef-dp_wfm_plan_t) \* p) <br>_Serialized size of a Plan blob (envelope + spec + cached buffers)._  |
 
 
 
@@ -118,7 +118,7 @@ _"Prepare once, materialize many" stimulus engine._ [More...](#detailed-descript
 ## Detailed Description
 
 
-A composed scene is a sequence of segments, each a linear form  ([**dp\_wfm\_resolve\_noise()**](wfm__compose_8h.md#function-dp_wfm_resolve_noise) cleans every signal source and appends one WFM\_SYNTH\_NOISE source at the shared floor, for a multi-source segment; a lone source carrying its own real SNR keeps it — its AWGN is baked into its own synth, "bundled"). The expensive DSP — LFSR spread, RRC convolution, transcendental LO — lives entirely in the signal terms, which are INVARIANT across a parameter sweep and across a segment's `repeats` instances (only the AWGN, and any ranged gap length, vary per instance). So a Plan renders each segment's signal ON-time ONCE (via the composer's own dp\_wfm\_compose\_build\_synth, so a cached render is byte-identical to a full compose), caches it, and then re-materializes any variation as a cheap re-weighted sum per segment/instance plus a regenerated noise synth spanning that instance's delay+on+off:  \| noise(off) ]
+A composed scene is a sequence of segments, each a linear form  ([**dp\_wfm\_resolve\_noise()**](wfm__compose_8h.md#function-dp_wfm_resolve_noise) cleans every signal source and appends one DP\_WFM\_SYNTH\_NOISE source at the shared floor, for a multi-source segment; a lone source carrying its own real SNR keeps it — its AWGN is baked into its own synth, "bundled"). The expensive DSP — LFSR spread, RRC convolution, transcendental LO — lives entirely in the signal terms, which are INVARIANT across a parameter sweep and across a segment's `repeats` instances (only the AWGN, and any ranged gap length, vary per instance). So a Plan renders each segment's signal ON-time ONCE (via the composer's own dp\_wfm\_compose\_build\_synth, so a cached render is byte-identical to a full compose), caches it, and then re-materializes any variation as a cheap re-weighted sum per segment/instance plus a regenerated noise synth spanning that instance's delay+on+off:  \| noise(off) ]
 
 
 v1 axes (all bit-exact vs a full compose): per-source gain/level, phase, enable/disable, global SNR/noise-floor and Monte-Carlo noise-seed — applied uniformly across every segment/instance that carries noise. Clock Doppler is served too, by a different mechanism: the cache holds the signal BEFORE the channel, and the channel is run at render time over it (see [**dp\_wfm\_plan\_prepare()**](wfm__plan_8h.md#function-dp_wfm_plan_prepare)). Multipath delay is a staged follow-up.
@@ -142,10 +142,10 @@ The Plan is a re-creatable derived cache, not evolving state. The cheapest, most
 
 
 
-### typedef wfm\_plan\_t 
+### typedef dp\_wfm\_plan\_t 
 
 ```C++
-typedef struct wfm_plan wfm_plan_t;
+typedef struct dp_wfm_plan dp_wfm_plan_t;
 ```
 
 
@@ -166,7 +166,7 @@ Opaque prepared-plan state.
 _The noise seed that reproduces a full compose._ 
 ```C++
 uint64_t dp_wfm_plan_anchor_seed (
-    const wfm_plan_t * p
+    const dp_wfm_plan_t * p
 ) 
 ```
 
@@ -203,7 +203,7 @@ The first noisy segment's noise seed; 0 for a NULL Plan or a scene with no noisy
 _Scalar fast-path for the hot Monte-Carlo/SNR loop (no JSON parse)._ 
 ```C++
 size_t dp_wfm_plan_at (
-    const wfm_plan_t * p,
+    const dp_wfm_plan_t * p,
     double snr,
     uint64_t seed,
     float _Complex * out
@@ -246,7 +246,7 @@ Samples actually written for this draw (&lt;= dp\_wfm\_plan\_len(p)), or 0 when 
 [_**dp\_wfm\_plan\_check\_overrides\_why()**_](wfm__plan_8h.md#function-dp_wfm_plan_check_overrides_why) _without the reason._
 ```C++
 int dp_wfm_plan_check_overrides (
-    const wfm_plan_t * p,
+    const dp_wfm_plan_t * p,
     const char * overrides_json
 ) 
 ```
@@ -285,7 +285,7 @@ The status-only face, for a binding that raises a fixed message.
 _Whether_ [_**dp\_wfm\_plan\_render()**_](wfm__plan_8h.md#function-dp_wfm_plan_render) _can honour_`overrides_json` _, and if not, why._
 ```C++
 int dp_wfm_plan_check_overrides_why (
-    const wfm_plan_t * p,
+    const dp_wfm_plan_t * p,
     const char * overrides_json,
     const char ** why
 ) 
@@ -326,7 +326,7 @@ The one rule render() applies before it draws anything (see its doc for the keys
 _Whether an_ `snr` _can be applied to this Plan._
 ```C++
 int dp_wfm_plan_check_snr (
-    const wfm_plan_t * p
+    const dp_wfm_plan_t * p
 ) 
 ```
 
@@ -377,7 +377,7 @@ ValueError: this scene carries no noise, so the Plan has no noise floor for snr 
 _Destroy a Plan and free its caches. NULL is a no-op._ 
 ```C++
 void dp_wfm_plan_destroy (
-    wfm_plan_t * p
+    dp_wfm_plan_t * p
 ) 
 ```
 
@@ -404,7 +404,7 @@ void dp_wfm_plan_destroy (
 _Save a Plan to a file (_ [_**dp\_wfm\_plan\_save()**_](wfm__plan_8h.md#function-dp_wfm_plan_save) _bytes at_`path` _)._
 ```C++
 int dp_wfm_plan_dump (
-    const wfm_plan_t * p,
+    const dp_wfm_plan_t * p,
     const char * path
 ) 
 ```
@@ -440,7 +440,7 @@ int dp_wfm_plan_dump (
 _Worst-case materialized length in samples (every ranged gap at its_ `hi` _bound) — the jm binding's out\_len\_fn / allocation capacity._
 ```C++
 size_t dp_wfm_plan_len (
-    const wfm_plan_t * p
+    const dp_wfm_plan_t * p
 ) 
 ```
 
@@ -473,7 +473,7 @@ Capacity in samples that `out` must hold for render()/at(); 0 for a NULL Plan.
 
 _Load a Plan from a file written by_ [_**dp\_wfm\_plan\_dump()**_](wfm__plan_8h.md#function-dp_wfm_plan_dump) _._
 ```C++
-wfm_plan_t * dp_wfm_plan_load (
+dp_wfm_plan_t * dp_wfm_plan_load (
     const char * path
 ) 
 ```
@@ -511,7 +511,7 @@ Heap Plan (caller [**dp\_wfm\_plan\_destroy()**](wfm__plan_8h.md#function-dp_wfm
 _Number of cached signal sources across every segment (excludes noise floors); the length of the_ `gains` _/_`phases` _/_`enable` _arrays._
 ```C++
 size_t dp_wfm_plan_n_sources (
-    const wfm_plan_t * p
+    const dp_wfm_plan_t * p
 ) 
 ```
 
@@ -544,7 +544,7 @@ Source count; 0 for a NULL Plan.
 
 _Prepare a Plan from a composer spec JSON (Composer.to\_json())._ 
 ```C++
-wfm_plan_t * dp_wfm_plan_prepare (
+dp_wfm_plan_t * dp_wfm_plan_prepare (
     const char * spec_json
 ) 
 ```
@@ -588,7 +588,7 @@ Heap Plan (caller [**dp\_wfm\_plan\_destroy()**](wfm__plan_8h.md#function-dp_wfm
 _General render: apply a JSON override spec, return a cf32 array._ 
 ```C++
 size_t dp_wfm_plan_render (
-    const wfm_plan_t * p,
+    const dp_wfm_plan_t * p,
     const char * overrides_json,
     float _Complex * out
 ) 
@@ -631,7 +631,7 @@ Samples actually written for this draw (&lt;= dp\_wfm\_plan\_len(p)), or 0 when 
 
 _Reconstruct a Plan from a blob produced by_ [_**dp\_wfm\_plan\_save()**_](wfm__plan_8h.md#function-dp_wfm_plan_save) _._
 ```C++
-wfm_plan_t * dp_wfm_plan_restore (
+dp_wfm_plan_t * dp_wfm_plan_restore (
     const void * blob,
     size_t n
 ) 
@@ -671,7 +671,7 @@ Heap Plan (caller [**dp\_wfm\_plan\_destroy()**](wfm__plan_8h.md#function-dp_wfm
 _Serialize a Plan into_ `blob` _(dp\_wfm\_plan\_save\_bytes(p) bytes)._
 ```C++
 size_t dp_wfm_plan_save (
-    const wfm_plan_t * p,
+    const dp_wfm_plan_t * p,
     void * blob
 ) 
 ```
@@ -710,7 +710,7 @@ Bytes written; 0 (nothing written) if `p` or `blob` is NULL.
 _Serialized size of a Plan blob (envelope + spec + cached buffers)._ 
 ```C++
 size_t dp_wfm_plan_save_bytes (
-    const wfm_plan_t * p
+    const dp_wfm_plan_t * p
 ) 
 ```
 
@@ -796,7 +796,7 @@ _Why a Plan refuses an_ `snr` _: its scene carries no noise._
 
 
 
-A segment is noisy when a source in it has an `snr` below WFM\_SYNTH\_SNR\_CLEAN (100 dB), which gives the segment a noise floor that an `snr` override moves. A scene with no such segment has nothing for the override to move, so `dp_wfm_plan_at()` and a `"snr"` key to `dp_wfm_plan_render()` are refused rather than returning the clean signal at every SNR  a sweep over it would read a perfect receiver. The static reason every face reports. 
+A segment is noisy when a source in it has an `snr` below DP\_WFM\_SYNTH\_SNR\_CLEAN (100 dB), which gives the segment a noise floor that an `snr` override moves. A scene with no such segment has nothing for the override to move, so `dp_wfm_plan_at()` and a `"snr"` key to `dp_wfm_plan_render()` are refused rather than returning the clean signal at every SNR  a sweep over it would read a perfect receiver. The static reason every face reports. 
 
 
         

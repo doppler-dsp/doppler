@@ -135,9 +135,9 @@ dp_dsss_gold_1023 (uint8_t code[1023])
  * cannot reach `native/tests/`.
  *
  * The data is the caller's `data_mode`, passed through: the synth's own
- * seeded PRBS (`DP_WFM_DSSS_DATA_PRBS`, `bits` NULL), or `n_bits` 0/1 bits sent
- * once, one per symbol (`DP_WFM_DSSS_DATA_BITS`), for a harness that must know
- * where the data transitions -- a lock measured mid-data, never in a
+ * seeded PRBS (`DP_WFM_DSSS_DATA_PRBS`, `bits` NULL), or `n_bits` 0/1 bits
+ * sent once, one per symbol (`DP_WFM_DSSS_DATA_BITS`), for a harness that must
+ * know where the data transitions -- a lock measured mid-data, never in a
  * data-free stretch. The mode is the caller's to name, not this helper's,
  * because a pattern sent once runs dry into silence (doppler#1718): the file
  * that chooses one must check `dp_wfm_synth_data_ended()` after its run, and
@@ -163,9 +163,9 @@ dp_dsss_cont_emitter (const uint8_t *code, size_t sf, size_t spc, double fs,
                       double freq_hz, double chips_per_symbol, uint32_t seed,
                       int data_mode, const uint8_t *bits, size_t n_bits)
 {
-  dp_wfm_synth_state_t *syn
-      = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs, freq_hz, DP_WFM_SYNTH_SNR_CLEAN,
-                             1, seed, (int)spc, 15, 0, 0, 0.0);
+  dp_wfm_synth_state_t *syn = dp_wfm_synth_create (
+      DP_WFM_SYNTH_DSSS, fs, freq_hz, DP_WFM_SYNTH_SNR_CLEAN, 1, seed,
+      (int)spc, 15, 0, 0, 0.0);
   if (syn
       && dp_wfm_synth_set_dsss_cont (syn, code, sf, chips_per_symbol,
                                      data_mode, bits, bits ? n_bits : 0)
@@ -341,7 +341,7 @@ dp_dsss_dilated_capture (const uint8_t *code, size_t sf, size_t spc, double fs,
                    seed, &clean, &n, data_out);
   dp_doppler_channel_state_t *ch
       = dp_doppler_channel_create (fs, carrier_hz, ppm, ppm_s);
-  float _Complex *x   = malloc ((n + DP_DOPPLER_CHANNEL_MAX_BLOCK) * sizeof *x);
+  float _Complex *x = malloc ((n + DP_DOPPLER_CHANNEL_MAX_BLOCK) * sizeof *x);
   size_t          out = 0;
   for (size_t pos = 0; pos < n; pos += DP_DOPPLER_CHANNEL_MAX_BLOCK)
     {
@@ -349,7 +349,8 @@ dp_dsss_dilated_capture (const uint8_t *code, size_t sf, size_t spc, double fs,
                         ? n - pos
                         : DP_DOPPLER_CHANNEL_MAX_BLOCK;
       out += dp_doppler_channel_execute (ch, clean + pos, take, x + out,
-                                         n + DP_DOPPLER_CHANNEL_MAX_BLOCK - out);
+                                         n + DP_DOPPLER_CHANNEL_MAX_BLOCK
+                                             - out);
     }
   dp_doppler_channel_destroy (ch);
   free (clean);

@@ -150,15 +150,17 @@ main (void)
   printf ("--- 1. The frame this waveform carries ---\n");
 
   dp_wfm_seq_t sy = { 0 };
-  sy.kind      = DP_WFM_SEQ_PN;
-  sy.len       = SYNC_BITS;
-  sy.reg_bits  = SYNC_REG_BITS;
-  sy.seed      = 1u; /* 0 would select 1 anyway; said out loud */
-  sy.poly      = 0u; /* 0 selects the maximal-length polynomial for reg_bits */
+  sy.kind         = DP_WFM_SEQ_PN;
+  sy.len          = SYNC_BITS;
+  sy.reg_bits     = SYNC_REG_BITS;
+  sy.seed         = 1u; /* 0 would select 1 anyway; said out loud */
+  sy.poly = 0u; /* 0 selects the maximal-length polynomial for reg_bits */
 
   dp_wfm_frame_desc_t d;
-  dp_wfm_seq_t h = { .kind = DP_WFM_SEQ_LITERAL, .bits = hdr, .len = HDR_BITS };
-  dp_wfm_seq_t p = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = PAY_BITS };
+  dp_wfm_seq_t        h
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = hdr, .len = HDR_BITS };
+  dp_wfm_seq_t p
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = PAY_BITS };
   memset (&d, 0, sizeof d);
   /* The cover names its ends and REACHES the derived field, which is what
      wires that field's producer — so the CRC's position and the fact that a
@@ -172,7 +174,8 @@ main (void)
         && dp_wfm_frame_add_field (&d, "hdr", &h, 0u) == 1
         && dp_wfm_frame_add_field (&d, "payload", &p, 0u) == 2
         && dp_wfm_frame_add_derived (&d, "crc", DP_WFM_FRAME_CRC_BITS) == 3
-        && dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "crc") == 0;
+        && dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "crc")
+               == 0;
   check (built, "a generated sync marker, a header, a payload and a derived "
                 "CRC-16 over a named span");
   if (!built)
@@ -207,13 +210,13 @@ main (void)
      the source carries no payload of its own: the frame is the whole frame,
      and a source with both is refused (doppler#1683). */
   dp_wfm_source_t src = { 0 };
-  src.type         = DP_WFM_SYNTH_BITS;
-  src.modulation   = DP_WFM_BITMOD_BPSK;
-  src.sps          = SPS;
-  src.snr          = SNR_DB;
-  src.snr_mode     = DP_WFM_SNR_ESNO;
-  src.seed         = SEED;
-  src.frame        = &d; /* borrowed; the description outlives compose */
+  src.type            = DP_WFM_SYNTH_BITS;
+  src.modulation      = DP_WFM_BITMOD_BPSK;
+  src.sps             = SPS;
+  src.snr             = SNR_DB;
+  src.snr_mode        = DP_WFM_SNR_ESNO;
+  src.seed            = SEED;
+  src.frame           = &d; /* borrowed; the description outlives compose */
   /* No on-time on the segments below: a carried frame of fixed bits sets
      its own length -- BURST_ON, one frame -- so `num_samples` stays 0
      (derive), and a count beside it is refused (doppler#1729). */
@@ -245,12 +248,12 @@ main (void)
      instance is delay + on-time + gap, the signal is fixed across them and
      the AWGN is fresh per instance — a burst train from one declaration. */
   dp_wfm_segment_t one = { 0 };
-  one.sources       = &src;
-  one.n_sources     = 1u;
-  one.fs            = FS;
-  one.off_samples   = BURST_OFF;
-  one.delay_samples = DELAY_SAMPLES;
-  one.repeats       = N_BURSTS;
+  one.sources          = &src;
+  one.n_sources        = 1u;
+  one.fs               = FS;
+  one.off_samples      = BURST_OFF;
+  one.delay_samples    = DELAY_SAMPLES;
+  one.repeats          = N_BURSTS;
 
   t0                = now_s ();
   c                 = dp_wfm_compose_create (&one, 1u, 0, 0);
@@ -341,9 +344,9 @@ main (void)
   t0 = now_s ();
   for (unsigned k = 0; k < N_SWEEP; k++)
     {
-      dp_wfm_source_t s2            = src;
+      dp_wfm_source_t s2         = src;
       s2.snr                     = 4.0 + (double)k;
-      dp_wfm_segment_t g            = one;
+      dp_wfm_segment_t g         = one;
       g.sources                  = &s2;
       dp_wfm_compose_state_t *cc = dp_wfm_compose_create (&g, 1u, 0, 0);
       if (cc)
@@ -354,9 +357,9 @@ main (void)
 
   /* Cached: prepare renders and keeps each source's clean ON-time once; a
      point is then a re-weighted sum plus fresh noise. */
-  t0                     = now_s ();
-  dp_wfm_plan_t  *plan      = dp_wfm_plan_prepare (spec);
-  const double t_prepare = now_s () - t0;
+  t0                       = now_s ();
+  dp_wfm_plan_t *plan      = dp_wfm_plan_prepare (spec);
+  const double   t_prepare = now_s () - t0;
   check (plan != NULL, "the scene is in scope for a Plan");
 
   double t_sweep  = 0.0;

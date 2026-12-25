@@ -26,7 +26,8 @@ dp_Resampler_reset (dp_Resampler_state_t *state)
 }
 
 /* Serializable state — forwarded to the resamp leaf (this type is a typedef
- * alias for dp_resamp_state_t), so the blob carries the leaf's RSMP envelope. */
+ * alias for dp_resamp_state_t), so the blob carries the leaf's RSMP envelope.
+ */
 
 size_t
 dp_Resampler_state_bytes (const dp_Resampler_state_t *state)

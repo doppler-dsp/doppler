@@ -24,8 +24,8 @@
  *   5. The common frame is a description too: a flag-spelled source and a
  *      second one carrying dp_wfm_frame_fixed() of the same fields compose
  *      BYTE-IDENTICALLY.
- *   6. A stage kind that is YOURS: a kind from DP_WFM_STAGE_USER up, its kernel
- *      supplied through dp_wfm_frame_ops_t, refused when absent and reversed
+ *   6. A stage kind that is YOURS: a kind from DP_WFM_STAGE_USER up, its
+ * kernel supplied through dp_wfm_frame_ops_t, refused when absent and reversed
  *      through the same open lookup when present.
  *
  * Ownership, which is the one thing easy to get wrong here: a description is
@@ -83,9 +83,9 @@ static dp_wfm_seq_t
 literal (const uint8_t *bits, size_t len)
 {
   dp_wfm_seq_t s = { 0 };
-  s.kind      = DP_WFM_SEQ_LITERAL;
-  s.bits      = bits;
-  s.len       = len;
+  s.kind         = DP_WFM_SEQ_LITERAL;
+  s.bits         = bits;
+  s.len          = len;
   return s;
 }
 
@@ -100,11 +100,11 @@ unpack (uint64_t v, unsigned n, uint8_t *out)
 /**
  * @brief Recover the bits a clean, rectangular BPSK stream carries.
  *
- * Legitimate only because the source is CLEAN (snr >= DP_WFM_SYNTH_SNR_CLEAN, so
- * no AWGN), rectangular (`pulse` left 0, so no filter delay to hunt for) and
- * at zero offset (`freq` left 0, so no carrier rotation): symbol `i` is then
- * literally samples `[i*sps, (i+1)*sps)` and one of them is the whole story.
- * `bpsk_map`'s convention is 0 -> +1, 1 -> -1, so the SIGN is the bit.
+ * Legitimate only because the source is CLEAN (snr >= DP_WFM_SYNTH_SNR_CLEAN,
+ * so no AWGN), rectangular (`pulse` left 0, so no filter delay to hunt for)
+ * and at zero offset (`freq` left 0, so no carrier rotation): symbol `i` is
+ * then literally samples `[i*sps, (i+1)*sps)` and one of them is the whole
+ * story. `bpsk_map`'s convention is 0 -> +1, 1 -> -1, so the SIGN is the bit.
  */
 static void
 demod (const float complex *x, size_t nbits, uint8_t *bits)
@@ -159,23 +159,23 @@ bits_source (const uint8_t *payload_bits)
      dp_wfm_source_t carries 30-odd members and a positional list silently
      shifts the moment one is inserted. */
   dp_wfm_source_t src = { 0 };
-  src.type         = DP_WFM_SYNTH_BITS;
-  src.data         = literal (payload_bits, FRAMES * PAYLOAD_BITS);
-  src.data_len     = PAYLOAD_BITS; /* a frame's data:LEN, one chunk */
-  src.modulation   = 1;            /* bpsk */
-  src.sps          = SPS;
-  src.snr          = DP_WFM_SYNTH_SNR_CLEAN; /* >= 100 dB: AWGN skipped */
-  src.snr_mode     = 1;                   /* fs */
-  src.seed         = 1u;
+  src.type            = DP_WFM_SYNTH_BITS;
+  src.data            = literal (payload_bits, FRAMES * PAYLOAD_BITS);
+  src.data_len        = PAYLOAD_BITS; /* a frame's data:LEN, one chunk */
+  src.modulation      = 1;            /* bpsk */
+  src.sps             = SPS;
+  src.snr             = DP_WFM_SYNTH_SNR_CLEAN; /* >= 100 dB: AWGN skipped */
+  src.snr_mode        = 1;                      /* fs */
+  src.seed            = 1u;
   return src;
 }
 
 /* ── A stage kind doppler has never heard of ────────────────────────────────
  *
- * `dp_wfm_stage_kind_t` stops at DP_WFM_STAGE_USER = 0x1000, and the header says
- * why: above it the kinds are the CALLER's, so "a mission that is not CCSDS"
- * is a configuration rather than a pull request against wfm_frame.h. Section
- * 6 is that sentence, executed.
+ * `dp_wfm_stage_kind_t` stops at DP_WFM_STAGE_USER = 0x1000, and the header
+ * says why: above it the kinds are the CALLER's, so "a mission that is not
+ * CCSDS" is a configuration rather than a pull request against wfm_frame.h.
+ * Section 6 is that sentence, executed.
  *
  * The transform is a whitener — XOR the span against a fixed pattern — for
  * two reasons. It is what a real randomiser stage does, and it is its own
@@ -246,9 +246,9 @@ static dp_wfm_frame_ops_t
 my_ops (void)
 {
   dp_wfm_frame_ops_t o = { 0 };
-  o.op              = my_ops_table;
-  o.n_op            = (unsigned)(sizeof my_ops_table / sizeof *my_ops_table);
-  o.user            = NULL;
+  o.op                 = my_ops_table;
+  o.n_op = (unsigned)(sizeof my_ops_table / sizeof *my_ops_table);
+  o.user = NULL;
   return o;
 }
 
@@ -275,18 +275,18 @@ main (void)
      goes and how much of it a frame takes, never what it is. */
   const dp_wfm_seq_t dq = { .kind = DP_WFM_SEQ_DATA, .len = PAYLOAD_BITS };
 
-  int ok
-      = dp_wfm_frame_add_field (&d, "hdr", &hdr, 0u) == 0
-        && dp_wfm_frame_add_field (&d, "payload", &dq, 0u) == 1
-        && dp_wfm_frame_add_derived (&d, "crc", DP_WFM_FRAME_CRC_BITS) == 2
-        /* The cover names its ends, and it REACHES the derived field:
-           a code occupies its information and the check symbols it
-           derives, so "payload".."crc" is one declaration of both. That
-           is also what wires the derived field's producer, so nothing
-           states it a second, disagreeing way. The header is deliberately
-           outside the cover — a receiver finds it before it can check
-           anything. */
-        && dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "crc") == 0;
+  int ok = dp_wfm_frame_add_field (&d, "hdr", &hdr, 0u) == 0
+           && dp_wfm_frame_add_field (&d, "payload", &dq, 0u) == 1
+           && dp_wfm_frame_add_derived (&d, "crc", DP_WFM_FRAME_CRC_BITS) == 2
+           /* The cover names its ends, and it REACHES the derived field:
+              a code occupies its information and the check symbols it
+              derives, so "payload".."crc" is one declaration of both. That
+              is also what wires the derived field's producer, so nothing
+              states it a second, disagreeing way. The header is deliberately
+              outside the cover — a receiver finds it before it can check
+              anything. */
+           && dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "crc")
+                  == 0;
   check (ok, "three named fields and one named cover build a description");
   if (!ok)
     return 1;
@@ -322,12 +322,12 @@ main (void)
 
   /* The same data, sent as given: no frame, no check. */
   dp_wfm_source_t plain = bits_source (payload_bits);
-  plain.data_len     = 0;
+  plain.data_len        = 0;
 
   /* The description is the WHOLE frame; the source's data fills its
      data:LEN field, one chunk a frame. */
   dp_wfm_source_t src = bits_source (payload_bits);
-  src.frame        = &d;
+  src.frame           = &d;
   check (dp_wfm_source_has_frame (&src),
          "carrying a description IS what makes a source framed");
   check (dp_wfm_source_error (&src) == NULL,
@@ -408,9 +408,9 @@ main (void)
          "and the two descriptions are identical");
 
   dp_wfm_source_t sugared = bits_source (payload_bits);
-  sugared.frame        = &from_flags;
+  sugared.frame           = &from_flags;
   dp_wfm_source_t carried = bits_source (payload_bits);
-  carried.frame        = &direct;
+  carried.frame           = &direct;
 
   size_t n_sugar   = compose_one (&sugared, sugar, TOTAL);
   size_t n_relayed = compose_one (&carried, relayed, TOTAL);
@@ -463,7 +463,7 @@ main (void)
   /* Supplied, and it assembles. The table has one entry; the CRC stage
      still runs, because a caller's table extends the built-ins. */
   dp_wfm_frame_ops_t ops = my_ops ();
-  uint8_t         theirs[FRAME_BITS];
+  uint8_t            theirs[FRAME_BITS];
   size_t n_mine = dp_wfm_frame_assemble (&mine, &ops, theirs, FRAME_BITS);
   check (n_mine == FRAME_BITS,
          "with the kernel supplied, the same description assembles");

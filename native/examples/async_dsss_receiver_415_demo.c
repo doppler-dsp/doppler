@@ -190,15 +190,15 @@ capture_open (struct capture *c, const uint8_t *code, const uint8_t *payload,
   const int      synth_pn_length = 15, lfsr = DP_PN_GALOIS;
   const uint64_t pn_poly = 0;
   const double   f_end   = 0.0;
-  c->syn = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs2, freq, DP_WFM_SYNTH_SNR_CLEAN,
-                                snr_mode, seed_syn, 2, synth_pn_length,
-                                pn_poly, lfsr, f_end);
+  c->syn = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs2, freq,
+                                DP_WFM_SYNTH_SNR_CLEAN, snr_mode, seed_syn, 2,
+                                synth_pn_length, pn_poly, lfsr, f_end);
   CHECK (c->syn, "the emitter opens");
-  CHECK (dp_wfm_synth_set_dsss_cont (c->syn, code, SF,
-                                     r->s.chip_rate / SYM_RATE,
-                                     DP_WFM_DSSS_DATA_BITS, payload, PAYLOAD_LEN)
-             == 0,
-         "the emitter takes the payload");
+  CHECK (
+      dp_wfm_synth_set_dsss_cont (c->syn, code, SF, r->s.chip_rate / SYM_RATE,
+                                  DP_WFM_DSSS_DATA_BITS, payload, PAYLOAD_LEN)
+          == 0,
+      "the emitter takes the payload");
   c->rc = dp_RateConverter_create (r->s.ratio, 0);
   /* The Doppler, as ppm of the carrier: it stretches the chip clock and
      rotates the carrier from the one figure. */

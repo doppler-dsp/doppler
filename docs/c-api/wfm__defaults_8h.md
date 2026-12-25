@@ -8,7 +8,7 @@
 
 [Go to the source code of this file](wfm__defaults_8h_source.md)
 
-_The non-zero field defaults of_ [_**wfm\_source\_t**_](structwfm__source__t.md) _and_[_**wfm\_segment\_t**_](structwfm__segment__t.md) _, as designated initializers._[More...](#detailed-description)
+_The non-zero field defaults of_ [_**dp\_wfm\_source\_t**_](structdp__wfm__source__t.md) _and_[_**dp\_wfm\_segment\_t**_](structdp__wfm__segment__t.md) _, as designated initializers._[More...](#detailed-description)
 
 
 
@@ -78,8 +78,8 @@ _The non-zero field defaults of_ [_**wfm\_source\_t**_](structwfm__source__t.md)
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**WFM\_SEGMENT\_DEFAULTS**](wfm__defaults_8h.md#define-wfm_segment_defaults)  `/* multi line expression */`<br> |
-| define  | [**WFM\_SOURCE\_DEFAULTS**](wfm__defaults_8h.md#define-wfm_source_defaults)  `/* multi line expression */`<br> |
+| define  | [**DP\_WFM\_SEGMENT\_DEFAULTS**](wfm__defaults_8h.md#define-dp_wfm_segment_defaults)  `/* multi line expression */`<br> |
+| define  | [**DP\_WFM\_SOURCE\_DEFAULTS**](wfm__defaults_8h.md#define-dp_wfm_source_defaults)  `/* multi line expression */`<br> |
 
 ## Detailed Description
 
@@ -103,15 +103,15 @@ An enum-valued default is rendered as the index of its name in the field's OWN d
 
 
 
-### define WFM\_SEGMENT\_DEFAULTS 
+### define DP\_WFM\_SEGMENT\_DEFAULTS 
 
 ```C++
-#define WFM_SEGMENT_DEFAULTS `/* multi line expression */`
+#define DP_WFM_SEGMENT_DEFAULTS `/* multi line expression */`
 ```
 
 
 
-Non-zero defaults for a [**wfm\_segment\_t**](structwfm__segment__t.md), as a braced designated initializer: `wfm_segment_t x = WFM_SEGMENT_DEFAULTS;`. 
+Non-zero defaults for a [**dp\_wfm\_segment\_t**](structdp__wfm__segment__t.md), as a braced designated initializer: `dp_wfm_segment_t x = DP_WFM_SEGMENT_DEFAULTS;`. 
 
 
         
@@ -120,15 +120,15 @@ Non-zero defaults for a [**wfm\_segment\_t**](structwfm__segment__t.md), as a br
 
 
 
-### define WFM\_SOURCE\_DEFAULTS 
+### define DP\_WFM\_SOURCE\_DEFAULTS 
 
 ```C++
-#define WFM_SOURCE_DEFAULTS `/* multi line expression */`
+#define DP_WFM_SOURCE_DEFAULTS `/* multi line expression */`
 ```
 
 
 
-Non-zero defaults for a [**wfm\_source\_t**](structwfm__source__t.md), as a braced designated initializer: `wfm_source_t x = WFM_SOURCE_DEFAULTS;`. 
+Non-zero defaults for a [**dp\_wfm\_source\_t**](structdp__wfm__source__t.md), as a braced designated initializer: `dp_wfm_source_t x = DP_WFM_SOURCE_DEFAULTS;`. 
 
 
         

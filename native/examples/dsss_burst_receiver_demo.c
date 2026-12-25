@@ -9,8 +9,8 @@
  * buffer, and how big it has to be.
  *
  * **The waveform is not built here.** It is one declarative wfmgen scene --
- * a `dp_wfm_segment_t` carrying one `dp_wfm_source_t` of `DP_WFM_SYNTH_DSSS`, handed
- * to `dp_wfm_compose_create()`. Same engine as the Python example's
+ * a `dp_wfm_segment_t` carrying one `dp_wfm_source_t` of `DP_WFM_SYNTH_DSSS`,
+ * handed to `dp_wfm_compose_create()`. Same engine as the Python example's
  * `Composer`/`Segment` and as the `wfmgen` CLI, so all three render the
  * identical capture. Nothing here tiles a preamble, spreads a frame, appends
  * a CRC or draws noise, and the codes come from wfm's own PN generator: a
@@ -108,20 +108,20 @@ mls (unsigned stages, uint32_t seed, uint8_t *out)
 static dp_wfm_source_t
 dsss_source (uint8_t *acq, uint8_t *data, uint8_t *sy, uint8_t *payload)
 {
-  dp_wfm_source_t src   = { 0 };
-  src.type           = DP_WFM_SYNTH_DSSS;
-  src.freq           = 0.0;
-  src.snr            = ESN0_DB;
-  src.snr_mode       = 3; /* esno -- Es/N0 of the DATA_SF-chip data symbol */
-  src.seed           = 1u;
-  src.sps            = (int)SPC; /* samples per CHIP */
-  src.acq_code.bits  = acq;
-  src.acq_code.len   = ACQ_SF;
-  src.acq_reps       = REPS;
-  src.data_code.bits = data;
-  src.data_code.len  = DATA_SF;
-  src.data.bits      = payload; /* one burst: the data source, whole */
-  src.data.len       = PAYLOAD;
+  dp_wfm_source_t src = { 0 };
+  src.type            = DP_WFM_SYNTH_DSSS;
+  src.freq            = 0.0;
+  src.snr             = ESN0_DB;
+  src.snr_mode        = 3; /* esno -- Es/N0 of the DATA_SF-chip data symbol */
+  src.seed            = 1u;
+  src.sps             = (int)SPC; /* samples per CHIP */
+  src.acq_code.bits   = acq;
+  src.acq_code.len    = ACQ_SF;
+  src.acq_reps        = REPS;
+  src.data_code.bits  = data;
+  src.data_code.len   = DATA_SF;
+  src.data.bits       = payload; /* one burst: the data source, whole */
+  src.data.len        = PAYLOAD;
   /* The frame is a DESCRIPTION: [sync | data | crc16], the common frame the
      engine spreads. A source carries no sync word or CRC of its own. The
      description is borrowed, so it is static: it outlives every source this
@@ -139,9 +139,9 @@ compose (dp_wfm_source_t *src, size_t repeats, size_t gap, float complex *out,
          size_t max)
 {
   dp_wfm_segment_t seg = { 0 };
-  seg.sources       = src;
-  seg.n_sources     = 1u;
-  seg.fs            = FS;
+  seg.sources          = src;
+  seg.n_sources        = 1u;
+  seg.fs               = FS;
   /* num_samples left 0: a single-source DSSS segment sizes its own on-time
      to exactly one burst, so the geometry is stated once, in the source. */
   seg.off_samples = gap;
@@ -199,7 +199,7 @@ decode_in_blocks (const float complex *cap, size_t cap_len, size_t block,
          stops at decisions, so a false alarm in the noise still returns a
          frame; that flag is how a caller tells the two apart. */
       dp_dsss_br_event_t ev[8];
-      size_t          nev = dp_dsss_burst_receiver_events_max_out (rx);
+      size_t             nev = dp_dsss_burst_receiver_events_max_out (rx);
       nev = dp_dsss_burst_receiver_events (rx, nev, ev,
                                            sizeof ev / sizeof *ev);
       for (size_t i = 0; i < nev && i < got / frame_syms; i++)
@@ -381,7 +381,7 @@ main (void)
     /* One record per burst the push returned -- ask the object how many,
        never assume: a single push can complete several. */
     dp_dsss_br_event_t ev[8];
-    size_t          nev = dp_dsss_burst_receiver_events_max_out (rx);
+    size_t             nev = dp_dsss_burst_receiver_events_max_out (rx);
     nev = dp_dsss_burst_receiver_events (rx, nev, ev, sizeof ev / sizeof *ev);
 
     printf ("§5  every read-back, per burst (%zu payload(s), %zu event(s)):\n",

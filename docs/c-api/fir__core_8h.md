@@ -73,7 +73,7 @@ _Direct-form FIR filter — real-tap and complex-tap variants._ [More...](#detai
 |  void | [**dp\_fir\_reset**](#function-dp_fir_reset) ([**dp\_fir\_state\_t**](structdp__fir__state__t.md) \* state) <br>_Zero the delay line; preserve taps and scratch capacity. After a reset the filter behaves identically to a freshly constructed instance of the same length, without paying the allocation cost again. Call this between unrelated signal segments to prevent inter-segment leakage through the delay line._  |
 |  int | [**dp\_fir\_set\_state**](#function-dp_fir_set_state) ([**dp\_fir\_state\_t**](structdp__fir__state__t.md) \* state, const void \* blob) <br>_Restore the delay line from_ `blob` _(same num\_taps). The taps are not in the blob: restore into a filter built with the same taps, or the output continues with the new filter's response._ |
 |  size\_t | [**dp\_fir\_state\_bytes**](#function-dp_fir_state_bytes) (const [**dp\_fir\_state\_t**](structdp__fir__state__t.md) \* state) <br>_Bytes_ [_**dp\_fir\_get\_state()**_](fir__core_8h.md#function-dp_fir_get_state) _writes for_`state` _(envelope + payload)._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**fir\_step**](#function-fir_step) ([**dp\_fir\_state\_t**](structdp__fir__state__t.md) \* s, float \_Complex x) <br>_Single-sample direct-form FIR step (inline composition API)._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**dp\_fir\_step**](#function-dp_fir_step) ([**dp\_fir\_state\_t**](structdp__fir__state__t.md) \* s, float \_Complex x) <br>_Single-sample direct-form FIR step (inline composition API)._  |
 
 
 
@@ -105,8 +105,8 @@ _Direct-form FIR filter — real-tap and complex-tap variants._ [More...](#detai
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**FIR\_STATE\_MAGIC**](fir__core_8h.md#define-fir_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F', 'I', 'R', '\_')`<br> |
-| define  | [**FIR\_STATE\_VERSION**](fir__core_8h.md#define-fir_state_version)  `1u`<br> |
+| define  | [**DP\_FIR\_STATE\_MAGIC**](fir__core_8h.md#define-dp_fir_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F', 'I', 'R', '\_')`<br> |
+| define  | [**DP\_FIR\_STATE\_VERSION**](fir__core_8h.md#define-dp_fir_state_version)  `1u`<br> |
 
 ## Detailed Description
 
@@ -619,11 +619,11 @@ sizeof(dp\_state\_hdr\_t) + (num\_taps - 1) \* sizeof(float \_Complex); just the
 
 
 
-### function fir\_step 
+### function dp\_fir\_step 
 
 _Single-sample direct-form FIR step (inline composition API)._ 
 ```C++
-JM_FORCEINLINE  JM_HOT float _Complex fir_step (
+JM_FORCEINLINE  JM_HOT float _Complex dp_fir_step (
     dp_fir_state_t * s,
     float _Complex x
 ) 
@@ -631,7 +631,7 @@ JM_FORCEINLINE  JM_HOT float _Complex fir_step (
 
 
 
-Filters one sample and advances the delay line: returns `y = sum_k h[k] * x[n-k]` and shifts `x` into the length-`num_taps-1` delay line (dropping the oldest sample). This is the per-sample counterpart to [**dp\_fir\_execute()**](fir__core_8h.md#function-dp_fir_execute) — a tracking receiver inlines it into its own sample loop (e.g. a matched filter feeding a symbol-timing loop) where [**dp\_fir\_execute()**](fir__core_8h.md#function-dp_fir_execute)'s block interface cannot. It mirrors [**dp\_fir\_execute()**](fir__core_8h.md#function-dp_fir_execute)'s real-tap scalar accumulation term for term, so a [**fir\_step()**](fir__core_8h.md#function-fir_step) stream matches [**dp\_fir\_execute()**](fir__core_8h.md#function-dp_fir_execute) to within floating-point rounding: equal in exact arithmetic; a contracted FMA can differ by ~1 ULP across translation units, and [**dp\_fir\_execute()**](fir__core_8h.md#function-dp_fir_execute) on a multi-sample block can differ a little more from SIMD reassociation. Cost is `num_taps` MACs plus an O(num\_taps) delay-line shift per sample.
+Filters one sample and advances the delay line: returns `y = sum_k h[k] * x[n-k]` and shifts `x` into the length-`num_taps-1` delay line (dropping the oldest sample). This is the per-sample counterpart to [**dp\_fir\_execute()**](fir__core_8h.md#function-dp_fir_execute) — a tracking receiver inlines it into its own sample loop (e.g. a matched filter feeding a symbol-timing loop) where [**dp\_fir\_execute()**](fir__core_8h.md#function-dp_fir_execute)'s block interface cannot. It mirrors [**dp\_fir\_execute()**](fir__core_8h.md#function-dp_fir_execute)'s real-tap scalar accumulation term for term, so a [**dp\_fir\_step()**](fir__core_8h.md#function-dp_fir_step) stream matches [**dp\_fir\_execute()**](fir__core_8h.md#function-dp_fir_execute) to within floating-point rounding: equal in exact arithmetic; a contracted FMA can differ by ~1 ULP across translation units, and [**dp\_fir\_execute()**](fir__core_8h.md#function-dp_fir_execute) on a multi-sample block can differ a little more from SIMD reassociation. Cost is `num_taps` MACs plus an O(num\_taps) delay-line shift per sample.
 
 
 
@@ -675,10 +675,10 @@ C only: the body uses the C99 complex library, which C++ does not have ([**dp\_c
 
 
 
-### define FIR\_STATE\_MAGIC 
+### define DP\_FIR\_STATE\_MAGIC 
 
 ```C++
-#define FIR_STATE_MAGIC `DP_FOURCC ('F', 'I', 'R', '_')`
+#define DP_FIR_STATE_MAGIC `DP_FOURCC ('F', 'I', 'R', '_')`
 ```
 
 
@@ -692,10 +692,10 @@ State-blob magic ("FIR\_") checked by [**dp\_fir\_set\_state()**](fir__core_8h.m
 
 
 
-### define FIR\_STATE\_VERSION 
+### define DP\_FIR\_STATE\_VERSION 
 
 ```C++
-#define FIR_STATE_VERSION `1u`
+#define DP_FIR_STATE_VERSION `1u`
 ```
 
 

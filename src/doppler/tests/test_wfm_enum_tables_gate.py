@@ -250,7 +250,10 @@ def test_a_drifted_count_macro_fails(tmp_path: Path) -> None:
 
 def test_a_c_enum_value_off_its_index_fails(tmp_path: Path) -> None:
     """Rule 4: the enumerator that pins the ordering must agree with it."""
-    _seed(tmp_path, cenum=_CENUM.replace("DP_WFM_FT_CSV = 1", "DP_WFM_FT_CSV = 7"))
+    _seed(
+        tmp_path,
+        cenum=_CENUM.replace("DP_WFM_FT_CSV = 1", "DP_WFM_FT_CSV = 7"),
+    )
     r = _run(tmp_path)
     assert r.returncode == 1
     assert "DP_WFM_FT_CSV = 7, but it is at index 1" in r.stdout
@@ -379,7 +382,8 @@ def test_an_emptied_header_is_not_a_pass(tmp_path: Path) -> None:
     reads as green.
     """
     _seed(
-        tmp_path, header="#ifndef DP_WFM_NAMES_H\n#define DP_WFM_NAMES_H\n#endif\n"
+        tmp_path,
+        header="#ifndef DP_WFM_NAMES_H\n#define DP_WFM_NAMES_H\n#endif\n",
     )
     r = _run(tmp_path)
     assert r.returncode == 1

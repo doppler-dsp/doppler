@@ -420,7 +420,7 @@ gh_cmp (const void *x, const void *y)
 
 /* Both receivers' symbols of the last push, when both track. */
 static void
-gh_collect (const dp_async_dsss_pool_state_t   *p,
+gh_collect (const dp_async_dsss_pool_state_t      *p,
             const dp_async_dsss_receiver_status_t *s0,
             const dp_async_dsss_receiver_status_t *s1, uint64_t n_out,
             gh_acc_t *a)
@@ -727,12 +727,14 @@ gh_forced (const uint8_t *code, double fc, int k, uint32_t seed, gh_t *o)
     {
       DP_REQUIRE (gh_push (p, &air, x) == 0);
       t = (double)air.n_out / DP_CCSDS_415_FS;
-      const dp_async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
-      const dp_async_dsss_receiver_status_t s1 = dp_async_dsss_pool_status (p, 1);
+      const dp_async_dsss_receiver_status_t s0
+          = dp_async_dsss_pool_status (p, 0);
+      const dp_async_dsss_receiver_status_t s1
+          = dp_async_dsss_pool_status (p, 1);
       if (t_seed < 0.0)
         {
-          if (t >= 0.5 && s0.state == DP_ASYNC_DSSS_RX_TRACKING && s0.code_locked
-              && s1.state == DP_ASYNC_DSSS_RX_IDLE)
+          if (t >= 0.5 && s0.state == DP_ASYNC_DSSS_RX_TRACKING
+              && s0.code_locked && s1.state == DP_ASYNC_DSSS_RX_IDLE)
             {
               DP_REQUIRE (dp_async_dsss_receiver_seed (
                               p->rx[1], fmod (s0.chip_phase + GH_SIDE, 1023.0),
@@ -849,8 +851,10 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
     {
       DP_REQUIRE (gh_push (p, &air, x) == 0);
       t = (double)air.n_out / DP_CCSDS_415_FS;
-      const dp_async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
-      const dp_async_dsss_receiver_status_t s1 = dp_async_dsss_pool_status (p, 1);
+      const dp_async_dsss_receiver_status_t s0
+          = dp_async_dsss_pool_status (p, 0);
+      const dp_async_dsss_receiver_status_t s1
+          = dp_async_dsss_pool_status (p, 1);
       if (t_seed < 0.0)
         {
           /* Receiver 0 holds A: tracking, code lock up, within a chip of

@@ -787,7 +787,9 @@ def row_schema(r: dict, doc: str) -> dict:
     scalar.update(r["json_schema"])
     if r["range_bit"]:
         rng = r["json_range"] or (
-            "number_range" if r["kind"] == "DP_WFM_SV_DOUBLE" else "count_range"
+            "number_range"
+            if r["kind"] == "DP_WFM_SV_DOUBLE"
+            else "count_range"
         )
         prop: dict = {"oneOf": [scalar, {"$ref": f"#/$defs/{rng}"}]}
         doc += " Scalar, or a [lo, hi] pair drawn uniformly per repeat."
@@ -1027,7 +1029,10 @@ def render_reference() -> str:
 def render_surface() -> str:
     man = _manifest()
     rows = surface_rows(man)
-    owner_c = {"source": "DP_WFM_SURF_SOURCE", "segment": "DP_WFM_SURF_SEGMENT"}
+    owner_c = {
+        "source": "DP_WFM_SURF_SOURCE",
+        "segment": "DP_WFM_SURF_SEGMENT",
+    }
     out = [
         "/**",
         " * @file wfm_surface.h",

@@ -43,15 +43,15 @@ _Real-input Digital Down-Converter — halfband R2C + LO + cascade._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**ddcr\_extra\_t**](structddcr__extra__t.md) <br>_DDCR-level payload that follows the state envelope: the one config value the blob layout depends on, checked on restore._  |
-| struct | [**ddcr\_state**](structddcr__state.md) <br>_DdcR state — the real-to-complex front end, an LO and a cascade._  |
+| struct | [**dp\_ddcr\_extra\_t**](structdp__ddcr__extra__t.md) <br>_DDCR-level payload that follows the state envelope: the one config value the blob layout depends on, checked on restore._  |
+| struct | [**dp\_ddcr\_state**](structdp__ddcr__state.md) <br>_DdcR state — the real-to-complex front end, an LO and a cascade._  |
 
 
 ## Public Types
 
 | Type | Name |
 | ---: | :--- |
-| typedef struct [**ddcr\_state**](structddcr__state.md) | [**dp\_ddcr\_state\_t**](#typedef-dp_ddcr_state_t)  <br>_DdcR state — the real-to-complex front end, an LO and a cascade._  |
+| typedef struct [**dp\_ddcr\_state**](structdp__ddcr__state.md) | [**dp\_ddcr\_state\_t**](#typedef-dp_ddcr_state_t)  <br>_DdcR state — the real-to-complex front end, an LO and a cascade._  |
 
 
 
@@ -136,8 +136,8 @@ _Real-input Digital Down-Converter — halfband R2C + LO + cascade._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**DDCR\_STATE\_MAGIC**](ddcr__core_8h.md#define-ddcr_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('D', 'D', 'C', 'R')`<br>_Magic tag ("DDCR") stamped in a DDCR state blob's envelope._  |
-| define  | [**DDCR\_STATE\_VERSION**](ddcr__core_8h.md#define-ddcr_state_version)  `1u`<br>_Layout version of the DDCR state blob; bumped on any change._  |
+| define  | [**DP\_DDCR\_STATE\_MAGIC**](ddcr__core_8h.md#define-dp_ddcr_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('D', 'D', 'C', 'R')`<br>_Magic tag ("DDCR") stamped in a DDCR state blob's envelope._  |
+| define  | [**DP\_DDCR\_STATE\_VERSION**](ddcr__core_8h.md#define-dp_ddcr_state_version)  `1u`<br>_Layout version of the DDCR state blob; bumped on any change._  |
 
 ## Detailed Description
 
@@ -191,7 +191,7 @@ dp_ddcr_destroy(ddcr);
 
 _DdcR state — the real-to-complex front end, an LO and a cascade._ 
 ```C++
-typedef struct ddcr_state dp_ddcr_state_t;
+typedef struct dp_ddcr_state dp_ddcr_state_t;
 ```
 
 
@@ -286,7 +286,7 @@ Note the rate arithmetic the halfband imposes: the cascade behind it runs at `2*
 
 * `norm_freq` Fine NCO frequency at the INTERMEDIATE rate (fs\_in/2) — the same reference [**dp\_ddcr\_create()**](ddcr__core_8h.md#function-dp_ddcr_create) uses. 
 * `rate` Total output/input rate; must be in (0, 0.5). 
-* `pulse` RC\_PULSE\_RRC / RC\_PULSE\_IANDD (RC\_PULSE\_NONE is invalid here — use [**dp\_ddcr\_create()**](ddcr__core_8h.md#function-dp_ddcr_create)). 
+* `pulse` DP\_RC\_PULSE\_RRC / DP\_RC\_PULSE\_IANDD (DP\_RC\_PULSE\_NONE is invalid here — use [**dp\_ddcr\_create()**](ddcr__core_8h.md#function-dp_ddcr_create)). 
 * `beta` RRC roll-off in `[0, 1]` (ignored for the rectangle). 
 * `span` One-sided RRC span in symbols (ignored for the rectangle). 
 * `pulse_sps` The pulse's period in **output** samples. 
@@ -333,7 +333,7 @@ dp_ddcr_state_t * dp_ddcr_create_matched_scaled (
 
 
 
-The arm kind passes straight through to [**dp\_RateConverter\_create\_matched\_scaled()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched_scaled), and that function's documentation holds here unchanged. RC\_ARM\_SAMPLED is what [**dp\_ddcr\_create\_matched()**](ddcr__core_8h.md#function-dp_ddcr_create_matched) builds, and Gardner and the DTTL read these arms. RC\_ARM\_SYMBOL and RC\_ARM\_UNIT\_NOISE build the optimum arms with the derivative tables beside them, which a derivative-bank timing detector reads through [**dp\_ddcr\_execute\_ctrl\_push\_pair()**](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl_push_pair) (docs/design/ratesync-timing.md, 9.1). The real-input twin of [**dp\_ddc\_create\_matched\_scaled()**](ddc__core_8h.md#function-dp_ddc_create_matched_scaled).
+The arm kind passes straight through to [**dp\_RateConverter\_create\_matched\_scaled()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched_scaled), and that function's documentation holds here unchanged. DP\_RC\_ARM\_SAMPLED is what [**dp\_ddcr\_create\_matched()**](ddcr__core_8h.md#function-dp_ddcr_create_matched) builds, and Gardner and the DTTL read these arms. DP\_RC\_ARM\_SYMBOL and DP\_RC\_ARM\_UNIT\_NOISE build the optimum arms with the derivative tables beside them, which a derivative-bank timing detector reads through [**dp\_ddcr\_execute\_ctrl\_push\_pair()**](ddcr__core_8h.md#function-dp_ddcr_execute_ctrl_push_pair) (docs/design/ratesync-timing.md, 9.1). The real-input twin of [**dp\_ddc\_create\_matched\_scaled()**](ddc__core_8h.md#function-dp_ddc_create_matched_scaled).
 
 
 
@@ -348,7 +348,7 @@ The arm kind passes straight through to [**dp\_RateConverter\_create\_matched\_s
 * `span` As [**dp\_ddcr\_create\_matched()**](ddcr__core_8h.md#function-dp_ddcr_create_matched). 
 * `pulse_sps` As [**dp\_ddcr\_create\_matched()**](ddcr__core_8h.md#function-dp_ddcr_create_matched). 
 * `num_phases` As [**dp\_ddcr\_create\_matched()**](ddcr__core_8h.md#function-dp_ddcr_create_matched). 
-* `arms` RC\_ARM\_SAMPLED, RC\_ARM\_SYMBOL or RC\_ARM\_UNIT\_NOISE. 
+* `arms` DP\_RC\_ARM\_SAMPLED, DP\_RC\_ARM\_SYMBOL or DP\_RC\_ARM\_UNIT\_NOISE. 
 
 
 
@@ -983,7 +983,7 @@ bool dp_ddcr_get_narrow_pulse (
 
 
 
-The real chain's copy of [**dp\_ddc\_get\_narrow\_pulse()**](ddc__core_8h.md#function-dp_ddc_get_narrow_pulse): true only for the matched flavor with `pulse = RC_PULSE_IANDD` and fewer than four output samples per symbol, where the one-symbol-wide rectangle's matched filter is a 2-3 tap sum. Construction also raises a UserWarning.
+The real chain's copy of [**dp\_ddc\_get\_narrow\_pulse()**](ddc__core_8h.md#function-dp_ddc_get_narrow_pulse): true only for the matched flavor with `pulse = DP_RC_PULSE_IANDD` and fewer than four output samples per symbol, where the one-symbol-wide rectangle's matched filter is a 2-3 tap sum. Construction also raises a UserWarning.
 
 
 
@@ -1475,11 +1475,11 @@ Bytes the caller must provide to [**dp\_ddcr\_get\_state()**](ddcr__core_8h.md#f
 
 
 
-### define DDCR\_STATE\_MAGIC 
+### define DP\_DDCR\_STATE\_MAGIC 
 
 _Magic tag ("DDCR") stamped in a DDCR state blob's envelope._ 
 ```C++
-#define DDCR_STATE_MAGIC `DP_FOURCC ('D', 'D', 'C', 'R')`
+#define DP_DDCR_STATE_MAGIC `DP_FOURCC ('D', 'D', 'C', 'R')`
 ```
 
 
@@ -1489,11 +1489,11 @@ _Magic tag ("DDCR") stamped in a DDCR state blob's envelope._
 
 
 
-### define DDCR\_STATE\_VERSION 
+### define DP\_DDCR\_STATE\_VERSION 
 
 _Layout version of the DDCR state blob; bumped on any change._ 
 ```C++
-#define DDCR_STATE_VERSION `1u`
+#define DP_DDCR_STATE_VERSION `1u`
 ```
 
 

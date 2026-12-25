@@ -217,7 +217,7 @@ dp_ber_sync (const float _Complex *rx, size_t n_rx, const uint8_t *truth,
 {
   dp_ber_marker_t def = { NULL, DP_BER_SYNC_SYMS, 0, 0, 0 };
   dp_ber_sync_t   o;
-  dp_ber_align_t     a;
+  dp_ber_align_t  a;
   if (!mk)
     mk = &def;
   a     = dp_ber_align_detect (rx, n_rx, mk->sym ? mk->sym : truth, n_truth, m,
@@ -438,8 +438,8 @@ dp_ber_marker_place (const uint8_t *truth, size_t n_truth,
       for (size_t i = 0; i < w; i++)
         rep[i] = cexpf (
             I * (float)(2.0 * M_PI * truth[a + i] / m + dp_mpsk_phi0 (m)));
-      dp_ber_align_t al = dp_ber_align_detect (rep, w, truth + a, w, m, t - a, n,
-                                            0, (int)lag_span, pfa);
+      dp_ber_align_t al = dp_ber_align_detect (rep, w, truth + a, w, m, t - a,
+                                               n, 0, (int)lag_span, pfa);
       if (al.ok && al.lag == 0
           && ber_marker_holds (truth, n_truth, rx, n_rx, m, t, n, span, pfa,
                                al.threshold, r2))
@@ -681,7 +681,7 @@ static inline dp_ber_ci_t
 dp_ber_ci (unsigned long errors, unsigned long symbols, double conf)
 {
   dp_ber_interval_t i = dp_ber_confidence (errors, symbols, conf);
-  dp_ber_ci_t    c;
+  dp_ber_ci_t       c;
   c.p_hat   = i.p_hat;
   c.lo      = i.lo;
   c.hi      = i.hi;

@@ -42,15 +42,15 @@ _Digital Down-Converter — composes LO + RateConverter cascade._ [More...](#det
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**ddc\_extra\_t**](structddc__extra__t.md) <br>_DDC-specific blob header, written after the envelope and before the LO and RateConverter child blobs._  |
-| struct | [**ddc\_state**](structddc__state.md) <br>_Ddc state — an LO and the cascade it feeds._  |
+| struct | [**dp\_ddc\_extra\_t**](structdp__ddc__extra__t.md) <br>_DDC-specific blob header, written after the envelope and before the LO and RateConverter child blobs._  |
+| struct | [**dp\_ddc\_state**](structdp__ddc__state.md) <br>_Ddc state — an LO and the cascade it feeds._  |
 
 
 ## Public Types
 
 | Type | Name |
 | ---: | :--- |
-| typedef struct [**ddc\_state**](structddc__state.md) | [**dp\_ddc\_state\_t**](#typedef-dp_ddc_state_t)  <br>_Ddc state — an LO and the cascade it feeds._  |
+| typedef struct [**dp\_ddc\_state**](structdp__ddc__state.md) | [**dp\_ddc\_state\_t**](#typedef-dp_ddc_state_t)  <br>_Ddc state — an LO and the cascade it feeds._  |
 
 
 
@@ -135,8 +135,8 @@ _Digital Down-Converter — composes LO + RateConverter cascade._ [More...](#det
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**DDC\_STATE\_MAGIC**](ddc__core_8h.md#define-ddc_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('D', 'D', 'C', '\_')`<br>_Blob magic for a DDC state blob ("DDC\_")._  |
-| define  | [**DDC\_STATE\_VERSION**](ddc__core_8h.md#define-ddc_state_version)  `1u`<br>_Blob layout version for a DDC state blob._  |
+| define  | [**DP\_DDC\_STATE\_MAGIC**](ddc__core_8h.md#define-dp_ddc_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('D', 'D', 'C', '\_')`<br>_Blob magic for a DDC state blob ("DDC\_")._  |
+| define  | [**DP\_DDC\_STATE\_VERSION**](ddc__core_8h.md#define-dp_ddc_state_version)  `1u`<br>_Blob layout version for a DDC state blob._  |
 
 ## Detailed Description
 
@@ -231,7 +231,7 @@ dp_ddc_destroy(ddc);
 
 _Ddc state — an LO and the cascade it feeds._ 
 ```C++
-typedef struct ddc_state dp_ddc_state_t;
+typedef struct dp_ddc_state dp_ddc_state_t;
 ```
 
 
@@ -328,7 +328,7 @@ Droop compensation is not a parameter because it is unconditional here: the fold
 
 * `norm_freq` LO frequency in cycles/sample at the input rate, as [**dp\_ddc\_create()**](ddc__core_8h.md#function-dp_ddc_create). 
 * `rate` Output-to-input sample rate ratio. Rate-agnostic: a caller wanting `m` outputs per symbol asks for `rate = m/sps`; the cascade never learns about symbols. 
-* `pulse` RC\_PULSE\_RRC / RC\_PULSE\_IANDD. RC\_PULSE\_NONE is invalid here — use [**dp\_ddc\_create()**](ddc__core_8h.md#function-dp_ddc_create) for a plain down-conversion. 
+* `pulse` DP\_RC\_PULSE\_RRC / DP\_RC\_PULSE\_IANDD. DP\_RC\_PULSE\_NONE is invalid here — use [**dp\_ddc\_create()**](ddc__core_8h.md#function-dp_ddc_create) for a plain down-conversion. 
 * `beta` RRC roll-off in `[0, 1]` (ignored for the rectangle). 
 * `span` One-sided RRC span in symbols (ignored for the rectangle, whose support is exactly one symbol). 
 * `pulse_sps` The pulse's period in **output** samples (2 = two samples per symbol out). 
@@ -338,7 +338,7 @@ Droop compensation is not a parameter because it is unconditional here: the fold
 
 **Returns:**
 
-A heap-allocated state owned by the caller (free it with [**dp\_ddc\_destroy()**](ddc__core_8h.md#function-dp_ddc_destroy)), or NULL on a bad parameter (`rate <= 0`, `pulse == RC_PULSE_NONE`, or anything [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) rejects) or on OOM.
+A heap-allocated state owned by the caller (free it with [**dp\_ddc\_destroy()**](ddc__core_8h.md#function-dp_ddc_destroy)), or NULL on a bad parameter (`rate <= 0`, `pulse == DP_RC_PULSE_NONE`, or anything [**dp\_RateConverter\_create\_matched()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched) rejects) or on OOM.
 
 
 
@@ -375,7 +375,7 @@ dp_ddc_state_t * dp_ddc_create_matched_scaled (
 
 
 
-The arm kind passes straight through to [**dp\_RateConverter\_create\_matched\_scaled()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched_scaled), and that function's documentation holds here unchanged. RC\_ARM\_SAMPLED is what [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched) builds, and Gardner and the DTTL read these arms. RC\_ARM\_SYMBOL and RC\_ARM\_UNIT\_NOISE build the optimum arms with the derivative tables beside them, which a derivative-bank timing detector reads through [**dp\_ddc\_execute\_ctrl\_push\_pair()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_pair) (docs/design/ratesync-timing.md, 9.1). [**dp\_ddcr\_create\_matched\_scaled()**](ddcr__core_8h.md#function-dp_ddcr_create_matched_scaled) is the real-input twin.
+The arm kind passes straight through to [**dp\_RateConverter\_create\_matched\_scaled()**](RateConverter__core_8h.md#function-dp_rateconverter_create_matched_scaled), and that function's documentation holds here unchanged. DP\_RC\_ARM\_SAMPLED is what [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched) builds, and Gardner and the DTTL read these arms. DP\_RC\_ARM\_SYMBOL and DP\_RC\_ARM\_UNIT\_NOISE build the optimum arms with the derivative tables beside them, which a derivative-bank timing detector reads through [**dp\_ddc\_execute\_ctrl\_push\_pair()**](ddc__core_8h.md#function-dp_ddc_execute_ctrl_push_pair) (docs/design/ratesync-timing.md, 9.1). [**dp\_ddcr\_create\_matched\_scaled()**](ddcr__core_8h.md#function-dp_ddcr_create_matched_scaled) is the real-input twin.
 
 
 
@@ -390,7 +390,7 @@ The arm kind passes straight through to [**dp\_RateConverter\_create\_matched\_s
 * `span` As [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched). 
 * `pulse_sps` As [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched). 
 * `num_phases` As [**dp\_ddc\_create\_matched()**](ddc__core_8h.md#function-dp_ddc_create_matched). 
-* `arms` RC\_ARM\_SAMPLED, RC\_ARM\_SYMBOL or RC\_ARM\_UNIT\_NOISE. 
+* `arms` DP\_RC\_ARM\_SAMPLED, DP\_RC\_ARM\_SYMBOL or DP\_RC\_ARM\_UNIT\_NOISE. 
 
 
 
@@ -980,7 +980,7 @@ bool dp_ddc_get_clipped (
 
 
 
-Forwarded from [**dp\_RateConverter\_get\_clipped()**](RateConverter__core_8h.md#function-dp_rateconverter_get_clipped): a CIC bounds its input to its full scale (CIC\_PAPR\_WIDE as built, 12 dB above unity — see [**cic\_core.h**](cic__core_8h.md)) and clips silently at and past it — the output stays finite and plausible, merely distorted, at a cost of ~25 dB of EVM that no downstream metric attributes to the front end. Sticky until [**dp\_ddc\_reset()**](ddc__core_8h.md#function-dp_ddc_reset); always false for a plan with no CIC stage, which is the honest answer since those plans are scale-free.
+Forwarded from [**dp\_RateConverter\_get\_clipped()**](RateConverter__core_8h.md#function-dp_rateconverter_get_clipped): a CIC bounds its input to its full scale (DP\_CIC\_PAPR\_WIDE as built, 12 dB above unity — see [**cic\_core.h**](cic__core_8h.md)) and clips silently at and past it — the output stays finite and plausible, merely distorted, at a cost of ~25 dB of EVM that no downstream metric attributes to the front end. Sticky until [**dp\_ddc\_reset()**](ddc__core_8h.md#function-dp_ddc_reset); always false for a plan with no CIC stage, which is the honest answer since those plans are scale-free.
 
 
 
@@ -1064,7 +1064,7 @@ bool dp_ddc_get_narrow_pulse (
 
 
 
-True only for the matched flavor built with `pulse = RC_PULSE_IANDD` and fewer than four output samples per symbol: the rectangle is exactly one symbol wide, so its matched filter is a 2-3 tap sum there. It works, it just barely opens the eye — measured on the timing loop this feeds, a lock statistic of -0.34 at two samples per symbol against +0.95 at four. The RRC spans many symbols and is never affected. Construction also raises a UserWarning, so this is the pull half of the same diagnostic.
+True only for the matched flavor built with `pulse = DP_RC_PULSE_IANDD` and fewer than four output samples per symbol: the rectangle is exactly one symbol wide, so its matched filter is a 2-3 tap sum there. It works, it just barely opens the eye — measured on the timing loop this feeds, a lock statistic of -0.34 at two samples per symbol against +0.95 at four. The RRC spans many symbols and is never affected. Construction also raises a UserWarning, so this is the pull half of the same diagnostic.
 
 
 
@@ -1078,7 +1078,7 @@ True only for the matched flavor built with `pulse = RC_PULSE_IANDD` and fewer t
 
 **Returns:**
 
-true when the matched flavor has `pulse == RC_PULSE_IANDD` and `pulse_sps < 4`; false otherwise (always false for the plain flavor). Fixed at construction. 
+true when the matched flavor has `pulse == DP_RC_PULSE_IANDD` and `pulse_sps < 4`; false otherwise (always false for the plain flavor). Fixed at construction. 
 
 
 
@@ -1555,11 +1555,11 @@ Size in bytes of the buffer [**dp\_ddc\_get\_state()**](ddc__core_8h.md#function
 
 
 
-### define DDC\_STATE\_MAGIC 
+### define DP\_DDC\_STATE\_MAGIC 
 
 _Blob magic for a DDC state blob ("DDC\_")._ 
 ```C++
-#define DDC_STATE_MAGIC `DP_FOURCC ('D', 'D', 'C', '_')`
+#define DP_DDC_STATE_MAGIC `DP_FOURCC ('D', 'D', 'C', '_')`
 ```
 
 
@@ -1569,11 +1569,11 @@ _Blob magic for a DDC state blob ("DDC\_")._
 
 
 
-### define DDC\_STATE\_VERSION 
+### define DP\_DDC\_STATE\_VERSION 
 
 _Blob layout version for a DDC state blob._ 
 ```C++
-#define DDC_STATE_VERSION `1u`
+#define DP_DDC_STATE_VERSION `1u`
 ```
 
 

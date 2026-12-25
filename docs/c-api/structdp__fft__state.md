@@ -46,8 +46,8 @@ _FFT engine state: two fixed-length pocketfft plans (CF64, CF32) plus a lazily a
 |  void \* | [**many\_in**](#variable-many_in)  <br> |
 |  void \* | [**many\_out**](#variable-many_out)  <br> |
 |  size\_t | [**n**](#variable-n)  <br> |
-|  pocketfft\_plan \* | [**plan\_f32**](#variable-plan_f32)  <br> |
-|  pocketfft\_plan \* | [**plan\_f64**](#variable-plan_f64)  <br> |
+|  dp\_pocketfft\_plan \* | [**plan\_f32**](#variable-plan_f32)  <br> |
+|  dp\_pocketfft\_plan \* | [**plan\_f64**](#variable-plan_f64)  <br> |
 |  [**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* | [**pool**](#variable-pool)  <br> |
 |  int | [**sign**](#variable-sign)  <br> |
 |  struct [**dp\_fft\_state**](structdp__fft__state.md) \*\* | [**sub**](#variable-sub)  <br> |
@@ -286,7 +286,7 @@ Transform length (samples).
 ### variable plan\_f32 
 
 ```C++
-pocketfft_plan* dp_fft_state::plan_f32;
+dp_pocketfft_plan* dp_fft_state::plan_f32;
 ```
 
 
@@ -303,7 +303,7 @@ CF32 1-D plan.
 ### variable plan\_f64 
 
 ```C++
-pocketfft_plan* dp_fft_state::plan_f64;
+dp_pocketfft_plan* dp_fft_state::plan_f64;
 ```
 
 

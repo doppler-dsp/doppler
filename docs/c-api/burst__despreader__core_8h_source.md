@@ -105,12 +105,15 @@ size_t dp_burst_despreader_get_stat_n (const dp_burst_despreader_state_t *state)
  * preamble fields no set_acq() call could leave; one whose loop gains are
  * not the ones its bn derives; and one holding a non-finite number, as an
  * object fed a NaN sample does (#2041). */
-#define BURST_DESPREADER_STATE_MAGIC DP_FOURCC ('B','D','S','P')
-#define BURST_DESPREADER_STATE_VERSION                                       \
+#define DP_BURST_DESPREADER_STATE_MAGIC DP_FOURCC ('B','D','S','P')
+#define DP_BURST_DESPREADER_STATE_VERSION                                     \
   3u /* v3: the acq code travels; sizing keys checked first (#2041) */
-size_t dp_burst_despreader_state_bytes (const dp_burst_despreader_state_t *state);
-void dp_burst_despreader_get_state (const dp_burst_despreader_state_t *state, void *blob);
-int dp_burst_despreader_set_state (dp_burst_despreader_state_t *state, const void *blob);
+  size_t
+  dp_burst_despreader_state_bytes (const dp_burst_despreader_state_t *state);
+  void dp_burst_despreader_get_state (const dp_burst_despreader_state_t *state,
+                                      void                              *blob);
+  int dp_burst_despreader_set_state (dp_burst_despreader_state_t *state,
+                                     const void                  *blob);
 
 #ifdef __cplusplus
 }

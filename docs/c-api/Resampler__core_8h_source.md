@@ -20,9 +20,9 @@ extern "C"
 {
 #endif
 
-  typedef resamp_state_t dp_Resampler_state_t;
+  typedef dp_resamp_state_t dp_Resampler_state_t;
 
-#define RESAMPLER_MAX_OUT 65536
+#define DP_RESAMPLER_MAX_OUT 65536
 
   /* ------------------------------------------------------------------ */
   /* Lifecycle                                                           */

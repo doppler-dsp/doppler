@@ -196,18 +196,18 @@ rt_resamp (double rate)
     }
 
   dp_resamp_state_t *ra = dp_resamp_create (rate);
-  size_t          nA = dp_resamp_execute (ra, in, L, outA, CAP);
+  size_t             nA = dp_resamp_execute (ra, in, L, outA, CAP);
   dp_resamp_destroy (ra);
 
   dp_resamp_state_t *r1   = dp_resamp_create (rate);
-  size_t          nB   = dp_resamp_execute (r1, in, cut, outB, CAP);
-  size_t          sb   = dp_resamp_state_bytes (r1);
-  void           *blob = malloc (sb);
+  size_t             nB   = dp_resamp_execute (r1, in, cut, outB, CAP);
+  size_t             sb   = dp_resamp_state_bytes (r1);
+  void              *blob = malloc (sb);
   dp_resamp_get_state (r1, blob);
   dp_resamp_destroy (r1);
 
   dp_resamp_state_t *r2 = dp_resamp_create (rate);
-  int             ok = (dp_resamp_set_state (r2, blob) == DP_OK);
+  int                ok = (dp_resamp_set_state (r2, blob) == DP_OK);
   /* standard envelope: a magic-clobbered blob is rejected, r2 untouched */
   ((char *)blob)[0] ^= (char)0xFF;
   ok = ok && (dp_resamp_set_state (r2, blob) == DP_ERR_INVALID);
@@ -247,12 +247,12 @@ forged_head_refused (double rate)
     }
 
   dp_resamp_state_t *ra = dp_resamp_create (rate);
-  size_t          nA = dp_resamp_execute (ra, in, L, outA, CAP);
+  size_t             nA = dp_resamp_execute (ra, in, L, outA, CAP);
   dp_resamp_destroy (ra);
 
   dp_resamp_state_t *r  = dp_resamp_create (rate);
-  size_t          nB = dp_resamp_execute (r, in, cut, outB, CAP);
-  const size_t    sb = dp_resamp_state_bytes (r);
+  size_t             nB = dp_resamp_execute (r, in, cut, outB, CAP);
+  const size_t       sb = dp_resamp_state_bytes (r);
   /* The payload opens with the u32 phase; the head follows it. */
   const size_t   off    = sizeof (dp_state_hdr_t) + sizeof (uint32_t);
   unsigned char *before = malloc (sb), *bad = malloc (sb), *now = malloc (sb);
@@ -285,7 +285,7 @@ forged_head_refused (double rate)
   /* The edge inside the line: the last head a live instance can hold. */
   {
     dp_resamp_state_t *e    = dp_resamp_create (rate);
-    const size_t    last = e->delay_cap - 1;
+    const size_t       last = e->delay_cap - 1;
     memcpy (bad, before, sb);
     memcpy (bad + off, &last, sizeof (size_t));
     ok = ok && dp_resamp_set_state (e, bad) == DP_OK && e->delay_head == last;
@@ -490,11 +490,11 @@ eq_ctrl_push (double rate)
     }
 
   dp_resamp_state_t *rb = dp_resamp_create (rate);
-  size_t nref        = dp_resamp_execute_ctrl (rb, in, ctrl, L, out_ref, CAP);
+  size_t nref = dp_resamp_execute_ctrl (rb, in, ctrl, L, out_ref, CAP);
   dp_resamp_destroy (rb);
 
   dp_resamp_state_t *rp = dp_resamp_create (rate);
-  size_t          np = 0;
+  size_t             np = 0;
   for (size_t i = 0; i < (size_t)L && np < CAP; i++)
     np += dp_resamp_execute_ctrl_push (rp, in[i], ctrl[i], out_push + np,
                                        CAP - np);
@@ -530,8 +530,9 @@ pair_stimulus (float _Complex *in, double *ctrl)
 
 /* The pair's push loop over the whole stimulus. */
 static size_t
-pair_push_all (dp_resamp_state_t *r, const float _Complex *in, const double *ctrl,
-               float _Complex *out, float _Complex *dout, uint32_t *arm)
+pair_push_all (dp_resamp_state_t *r, const float _Complex *in,
+               const double *ctrl, float _Complex *out, float _Complex *dout,
+               uint32_t *arm)
 {
   size_t n = 0;
   for (size_t i = 0; i < (size_t)PAIR_L && n < PAIR_CAP; i++)
@@ -586,12 +587,12 @@ pair_pins (double rate)
 
   /* P1 */
   dp_resamp_state_t *r0 = dp_resamp_create (rate);
-  size_t          n0 = 0;
+  size_t             n0 = 0;
   for (size_t i = 0; i < (size_t)PAIR_L && n0 < PAIR_CAP; i++)
     n0 += dp_resamp_execute_ctrl_push (r0, in[i], ctrl[i], o0 + n0,
                                        PAIR_CAP - n0);
   dp_resamp_state_t *r1 = dp_resamp_create (rate);
-  float          *db = pair_dbank (r1, 1);
+  float             *db = pair_dbank (r1, 1);
   ok &= db && dp_resamp_set_dbank (r1, db) == 0 && dp_resamp_has_dbank (r1);
   const size_t n1 = pair_push_all (r1, in, ctrl, o1, d1, a1);
   ok &= n1 == n0 && n1 > 0;
@@ -630,7 +631,7 @@ pair_pins (double rate)
 
   /* P2: the second bank equal to the first */
   dp_resamp_state_t *re = dp_resamp_create (rate);
-  float          *de = pair_dbank (re, 0);
+  float             *de = pair_dbank (re, 0);
   ok &= de && dp_resamp_set_dbank (re, de) == 0;
   const size_t ne = pair_push_all (re, in, ctrl, o2, d2, a2);
   int          p2 = ne == n0;
@@ -650,7 +651,7 @@ pair_pins (double rate)
 
   /* P6: the arm reported is the arm read, on a constant input */
   dp_resamp_state_t *ra = dp_resamp_create (rate);
-  float          *dk = pair_dbank (ra, 2);
+  float             *dk = pair_dbank (ra, 2);
   ok &= dk && dp_resamp_set_dbank (ra, dk) == 0;
   float _Complex one[PAIR_L];
   for (size_t i = 0; i < (size_t)PAIR_L; i++)
@@ -708,7 +709,7 @@ eq_ctrl_pos (double rate)
     }
 
   dp_resamp_state_t *r0 = dp_resamp_create (rate);
-  size_t nref        = dp_resamp_execute_ctrl (r0, in, ctrl, L, out_ref, CAP);
+  size_t nref = dp_resamp_execute_ctrl (r0, in, ctrl, L, out_ref, CAP);
   dp_resamp_destroy (r0);
 
   dp_resamp_state_t *r1 = dp_resamp_create (rate);
@@ -732,9 +733,9 @@ eq_ctrl_pos (double rate)
     }
 
   /* 3. split invariance. */
-  size_t          half = L / 2;
+  size_t             half = L / 2;
   dp_resamp_state_t *r2   = dp_resamp_create (rate);
-  size_t          na
+  size_t             na
       = dp_resamp_execute_ctrl_pos (r2, in, ctrl, half, out_a, pos_a, CAP);
   size_t nb = dp_resamp_execute_ctrl_pos (r2, in + half, ctrl + half, L - half,
                                           out_b, pos_b, CAP);
@@ -1686,7 +1687,7 @@ builtin_bank_taps_follow_the_public_design (void)
 static int
 builtin_bank_uses_public_kaiser (void)
 {
-  int             ok = 1;
+  int                ok = 1;
   dp_resamp_state_t *r  = dp_resamp_create (1.0);
   if (!r)
     return 0;
@@ -1742,10 +1743,10 @@ default_bank_is_computed_once (void)
   dp_resamp_state_t *a = dp_resamp_create (0.5);
   if (!a)
     return 0;
-  float      *shared = (float *)a->bank;
-  const float was    = shared[7];
-  shared[7]          = 42.0f;
-  dp_resamp_state_t *b  = dp_resamp_create (1.7);
+  float      *shared   = (float *)a->bank;
+  const float was      = shared[7];
+  shared[7]            = 42.0f;
+  dp_resamp_state_t *b = dp_resamp_create (1.7);
   const int ok = b && b->bank == a->bank && b->bank[7] == 42.0f && !a->bank_own
                  && !b->bank_own;
   shared[7]    = was;
@@ -1880,16 +1881,16 @@ decim_is_the_banks_sum (double rate, size_t np, size_t nt, const float *bank,
     L   = 6000,
     CAP = 6100
   };
-  int             ok = 0;
+  int                ok = 0;
   dp_resamp_state_t *v  = dp_resamp_create_custom (np, nt, bank, rate);
-  float _Complex *x  = calloc (L, sizeof *x);
-  float _Complex *y  = calloc (CAP, sizeof *y);
-  double         *yr = calloc (CAP + 64, sizeof *yr);
-  double         *yi = calloc (CAP + 64, sizeof *yi);
-  double         *ar = calloc (CAP + 64, sizeof *ar);
-  double         *ai = calloc (CAP + 64, sizeof *ai);
-  double         *n  = calloc (CAP + 64, sizeof *n);
-  *worst             = -1.0;
+  float _Complex    *x  = calloc (L, sizeof *x);
+  float _Complex    *y  = calloc (CAP, sizeof *y);
+  double            *yr = calloc (CAP + 64, sizeof *yr);
+  double            *yi = calloc (CAP + 64, sizeof *yi);
+  double            *ar = calloc (CAP + 64, sizeof *ar);
+  double            *ai = calloc (CAP + 64, sizeof *ai);
+  double            *n  = calloc (CAP + 64, sizeof *n);
+  *worst                = -1.0;
   if (v && x && y && yr && yi && ar && ai && n && nt < 64)
     {
       const uint64_t inc = (uint64_t)(rate * 4294967296.0);
@@ -1970,8 +1971,8 @@ decim_resumes_a_running_delay_line (size_t nt)
   };
   static const float zeros[NP * 20];
   int                ok   = nt <= 20;
-  dp_resamp_state_t    *a    = dp_resamp_create_custom (NP, nt, zeros, 0.37);
-  dp_resamp_state_t    *b    = dp_resamp_create_custom (NP, nt, zeros, 0.37);
+  dp_resamp_state_t *a    = dp_resamp_create_custom (NP, nt, zeros, 0.37);
+  dp_resamp_state_t *b    = dp_resamp_create_custom (NP, nt, zeros, 0.37);
   void              *blob = a ? malloc (dp_resamp_state_bytes (a)) : NULL;
   float _Complex want[L] = { 0 }, x[L] = { 0 }, y[L];
   size_t n = 0, in = 0;
@@ -2303,7 +2304,7 @@ main (void)
    *
    * With one arm and taps {1, 0} the output is just the newest sample. */
   {
-    const float     bank1[2] = { 1.0f, 0.0f };
+    const float        bank1[2] = { 1.0f, 0.0f };
     dp_resamp_state_t *r1       = dp_resamp_create_custom (1, 2, bank1, 2.0);
     DP_CHECK (r1 != NULL);
     if (r1)
@@ -2348,8 +2349,8 @@ main (void)
            conversion should be continuous across the branch boundary. */
         dp_resamp_state_t *rlo = dp_resamp_create (0.9999999);
         dp_resamp_state_t *rhi = dp_resamp_create (1.0000001);
-        size_t          nlo = dp_resamp_interp_inputs_needed (rlo, 1000);
-        size_t          nhi = dp_resamp_interp_inputs_needed (rhi, 1000);
+        size_t             nlo = dp_resamp_interp_inputs_needed (rlo, 1000);
+        size_t             nhi = dp_resamp_interp_inputs_needed (rhi, 1000);
         DP_CHECK (nhi >= 999 && nhi <= 1000);
         DP_CHECK (need >= nhi); /* unity consumes no fewer than faster */
         (void)nlo;
@@ -2399,7 +2400,7 @@ main (void)
        the latter is where the `rate` pre-scale has to cancel. */
     for (int i = 0; i < 2; i++)
       {
-        double          rate = i ? 0.5 : 2.0;
+        double             rate = i ? 0.5 : 2.0;
         dp_resamp_state_t *rr   = dp_resamp_create (rate);
         DP_CHECK (rr != NULL);
         if (!rr)
@@ -2623,13 +2624,13 @@ main (void)
                   + I * (float)sin (0.05 * (double)i);
         ctrl[i] = 0.05 * sin (0.01 * (double)i);
       }
-    dp_resamp_state_t *a    = dp_resamp_create (1.37);
-    size_t          nref = dp_resamp_execute_ctrl (a, in, ctrl, L, ref, CAP);
+    dp_resamp_state_t *a = dp_resamp_create (1.37);
+    size_t nref          = dp_resamp_execute_ctrl (a, in, ctrl, L, ref, CAP);
     DP_CHECK (dp_resamp_consumed (a) == L);
     for (int form = 0; form < 2; form++)
       {
         dp_resamp_state_t *b   = dp_resamp_create (1.37);
-        size_t          off = 0, ngot = 0, k = 0, calls = 0;
+        size_t             off = 0, ngot = 0, k = 0, calls = 0;
         while (off < L && calls++ < 4 * L)
           {
             size_t cap = 1 + (k++) % 5;
@@ -2668,10 +2669,10 @@ main (void)
     for (size_t r = 0; r < sizeof rates / sizeof rates[0]; r++)
       {
         dp_resamp_state_t *a    = dp_resamp_create (rates[r]);
-        size_t          nref = dp_resamp_execute (a, in, L, ref, CAP);
+        size_t             nref = dp_resamp_execute (a, in, L, ref, CAP);
         DP_CHECK (dp_resamp_consumed (a) == L);
         dp_resamp_state_t *b   = dp_resamp_create (rates[r]);
-        size_t          off = 0, ngot = 0, k = 0, calls = 0;
+        size_t             off = 0, ngot = 0, k = 0, calls = 0;
         while (off < L && calls++ < 4 * L)
           {
             size_t cap = 1 + (k++) % 5;

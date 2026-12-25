@@ -15,8 +15,8 @@ double
 dp_ber_theory_ser (int m, double esn0)
 {
   /* An M without a closed form here has no answer, so NaN: falling through
-     to another M's formula would fabricate one (#1913). dp_mpsk_bps() is the one
-     list of supported M. */
+     to another M's formula would fabricate one (#1913). dp_mpsk_bps() is the
+     one list of supported M. */
   if (dp_mpsk_bps (m) == 0)
     return NAN;
   if (esn0 <= 0.0)

@@ -63,12 +63,12 @@ _BerMeter — the error-rate accumulator._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-|  [**ber\_align\_t**](structber__align__t.md) | [**dp\_ber\_align\_detect**](#function-dp_ber_align_detect) (const float \_Complex \* rx, size\_t rx\_len, const uint8\_t \* truth, size\_t truth\_len, int m, size\_t t0, size\_t n\_marker, size\_t period, int lag\_span, double pfa) <br>_Detect the (lag, phase) alignment of_ `rx` _against a known marker._ |
+|  [**dp\_ber\_align\_t**](structdp__ber__align__t.md) | [**dp\_ber\_align\_detect**](#function-dp_ber_align_detect) (const float \_Complex \* rx, size\_t rx\_len, const uint8\_t \* truth, size\_t truth\_len, int m, size\_t t0, size\_t n\_marker, size\_t period, int lag\_span, double pfa) <br>_Detect the (lag, phase) alignment of_ `rx` _against a known marker._ |
 |  int | [**dp\_ber\_meter\_align**](#function-dp_ber_meter_align) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, const float \_Complex \* rx, size\_t rx\_len, size\_t t0, size\_t n\_marker, size\_t period, int lag\_span, double pfa) <br>_Detect where_ `rx` _sits against truth and REMEMBER that alignment._ |
-|  [**ber\_interval\_t**](structber__interval__t.md) | [**dp\_ber\_meter\_ber**](#function-dp_ber_meter_ber) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Gray-coded bit error rate over the scored bits, with its interval._  |
+|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_ber\_meter\_ber**](#function-dp_ber_meter_ber) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Gray-coded bit error rate over the scored bits, with its interval._  |
 |  [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* | [**dp\_ber\_meter\_create**](#function-dp_ber_meter_create) (int m, size\_t target\_errors, double conf) <br>_Create a meter for constellation_ `m` _stopping at_`target_errors` _._ |
 |  void | [**dp\_ber\_meter\_destroy**](#function-dp_ber_meter_destroy) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Free a meter and its owned truth copy._  |
-|  [**ber\_align\_t**](structber__align__t.md) | [**dp\_ber\_meter\_detect**](#function-dp_ber_meter_detect) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, const float \_Complex \* rx, size\_t rx\_len, size\_t t0, size\_t n\_marker, size\_t period, int lag\_span, double pfa) <br>_Pure detection: returns the alignment without touching state._  |
+|  [**dp\_ber\_align\_t**](structdp__ber__align__t.md) | [**dp\_ber\_meter\_detect**](#function-dp_ber_meter_detect) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, const float \_Complex \* rx, size\_t rx\_len, size\_t t0, size\_t n\_marker, size\_t period, int lag\_span, double pfa) <br>_Pure detection: returns the alignment without touching state._  |
 |  double | [**dp\_ber\_meter\_get\_align\_margin\_db**](#function-dp_ber_meter_get_align_margin_db) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Headroom of the stored alignment over its threshold._  |
 |  size\_t | [**dp\_ber\_meter\_get\_align\_occurrences**](#function-dp_ber_meter_get_align_occurrences) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Marker occurrences combined by the stored alignment._  |
 |  int | [**dp\_ber\_meter\_get\_align\_ok**](#function-dp_ber_meter_get_align_ok) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Is the stored alignment trustworthy?_  |
@@ -88,11 +88,11 @@ _BerMeter — the error-rate accumulator._ [More...](#detailed-description)
 |  void | [**dp\_ber\_meter\_get\_state**](#function-dp_ber_meter_get_state) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, void \* blob) <br>_Serialize the six running counters._  |
 |  size\_t | [**dp\_ber\_meter\_get\_symbols**](#function-dp_ber_meter_get_symbols) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Symbols scored so far._  |
 |  size\_t | [**dp\_ber\_meter\_get\_target\_errors**](#function-dp_ber_meter_get_target_errors) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_The inverse-binomial stop condition._  |
-|  [**ber\_interval\_t**](structber__interval__t.md) | [**dp\_ber\_meter\_interval**](#function-dp_ber_meter_interval) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, size\_t errors, size\_t symbols) <br>_Exact confidence interval for error/trial counts from ELSEWHERE._  |
+|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_ber\_meter\_interval**](#function-dp_ber_meter_interval) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, size\_t errors, size\_t symbols) <br>_Exact confidence interval for error/trial counts from ELSEWHERE._  |
 |  void | [**dp\_ber\_meter\_reset**](#function-dp_ber_meter_reset) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Zero the running counters; keep the configuration and the truth._  |
 |  size\_t | [**dp\_ber\_meter\_score**](#function-dp_ber_meter_score) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, const float \_Complex \* rx, size\_t rx\_len, size\_t lo, size\_t hi) <br>_Score_ `rx[lo .. hi)` _against the truth and accumulate the counters._ |
-|  [**ber\_interval\_t**](structber__interval__t.md) | [**dp\_ber\_meter\_ser**](#function-dp_ber_meter_ser) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Symbol error rate over the scored symbols, with its exact interval._  |
-|  void | [**dp\_ber\_meter\_set\_align**](#function-dp_ber_meter_set_align) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, [**ber\_align\_t**](structber__align__t.md) align, size\_t t0, size\_t n\_marker, size\_t period) <br>_Install an alignment detected elsewhere (e.g. by_ [_**dp\_ber\_align\_detect()**_](ber__meter__core_8h.md#function-dp_ber_align_detect) _on a different buffer), with the marker geometry that produced it, so_[_**dp\_ber\_meter\_score()**_](ber__meter__core_8h.md#function-dp_ber_meter_score) _can use it._ |
+|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_ber\_meter\_ser**](#function-dp_ber_meter_ser) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Symbol error rate over the scored symbols, with its exact interval._  |
+|  void | [**dp\_ber\_meter\_set\_align**](#function-dp_ber_meter_set_align) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, [**dp\_ber\_align\_t**](structdp__ber__align__t.md) align, size\_t t0, size\_t n\_marker, size\_t period) <br>_Install an alignment detected elsewhere (e.g. by_ [_**dp\_ber\_align\_detect()**_](ber__meter__core_8h.md#function-dp_ber_align_detect) _on a different buffer), with the marker geometry that produced it, so_[_**dp\_ber\_meter\_score()**_](ber__meter__core_8h.md#function-dp_ber_meter_score) _can use it._ |
 |  int | [**dp\_ber\_meter\_set\_state**](#function-dp_ber_meter_set_state) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, const void \* blob) <br>_Restore the six running counters from a blob._  |
 |  int | [**dp\_ber\_meter\_set\_truth**](#function-dp_ber_meter_set_truth) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, const uint8\_t \* truth, size\_t truth\_len) <br>_Install the transmitted symbol sequence this meter scores against._  |
 |  size\_t | [**dp\_ber\_meter\_state\_bytes**](#function-dp_ber_meter_state_bytes) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Size in bytes of the meter's serialized state blob._  |
@@ -127,8 +127,8 @@ _BerMeter — the error-rate accumulator._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**BER\_METER\_STATE\_MAGIC**](ber__meter__core_8h.md#define-ber_meter_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('B', 'E', 'R', 'M')`<br>_State-blob magic tag for a BerMeter ("BERM")._  |
-| define  | [**BER\_METER\_STATE\_VERSION**](ber__meter__core_8h.md#define-ber_meter_state_version)  `1u`<br>_State-blob layout version for a BerMeter._  |
+| define  | [**DP\_BER\_METER\_STATE\_MAGIC**](ber__meter__core_8h.md#define-dp_ber_meter_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('B', 'E', 'R', 'M')`<br>_State-blob magic tag for a BerMeter ("BERM")._  |
+| define  | [**DP\_BER\_METER\_STATE\_VERSION**](ber__meter__core_8h.md#define-dp_ber_meter_state_version)  `1u`<br>_State-blob layout version for a BerMeter._  |
 
 ## Detailed Description
 
@@ -146,7 +146,7 @@ while (!dp_ber_meter_get_enough (m))
     if (dp_ber_meter_align (m, rx, n, t0, 0, 0, 0, 0.0))
       dp_ber_meter_score (m, rx, n, lo, n);
   }
-ber_interval_t ser = dp_ber_meter_ser (m);
+dp_ber_interval_t ser = dp_ber_meter_ser (m);
 dp_ber_meter_destroy (m);
 ```
 
@@ -165,7 +165,7 @@ The three gates a result has to pass, and why each exists, are on [**ber/ber\_co
 
 _Detect the (lag, phase) alignment of_ `rx` _against a known marker._
 ```C++
-ber_align_t dp_ber_align_detect (
+dp_ber_align_t dp_ber_align_detect (
     const float _Complex * rx,
     size_t rx_len,
     const uint8_t * truth,
@@ -292,7 +292,7 @@ Correlates the known marker `truth[t0 .. t0 + n_marker)` against `rx` over a spa
 
 _Gray-coded bit error rate over the scored bits, with its interval._ 
 ```C++
-ber_interval_t dp_ber_meter_ber (
+dp_ber_interval_t dp_ber_meter_ber (
     const dp_ber_meter_state_t * state
 ) 
 ```
@@ -414,7 +414,7 @@ void dp_ber_meter_destroy (
 
 _Pure detection: returns the alignment without touching state._ 
 ```C++
-ber_align_t dp_ber_meter_detect (
+dp_ber_align_t dp_ber_meter_detect (
     const dp_ber_meter_state_t * state,
     const float _Complex * rx,
     size_t rx_len,
@@ -1109,7 +1109,7 @@ Symbol-error target: create()'s value, or 200 when it was 0.
 
 _Exact confidence interval for error/trial counts from ELSEWHERE._ 
 ```C++
-ber_interval_t dp_ber_meter_interval (
+dp_ber_interval_t dp_ber_meter_interval (
     const dp_ber_meter_state_t * state,
     size_t errors,
     size_t symbols
@@ -1270,7 +1270,7 @@ Symbols actually scored (window length minus skipped symbols).
 
 _Symbol error rate over the scored symbols, with its exact interval._ 
 ```C++
-ber_interval_t dp_ber_meter_ser (
+dp_ber_interval_t dp_ber_meter_ser (
     const dp_ber_meter_state_t * state
 ) 
 ```
@@ -1329,7 +1329,7 @@ _Install an alignment detected elsewhere (e.g. by_ [_**dp\_ber\_align\_detect()*
 ```C++
 void dp_ber_meter_set_align (
     dp_ber_meter_state_t * state,
-    ber_align_t align,
+    dp_ber_align_t align,
     size_t t0,
     size_t n_marker,
     size_t period
@@ -1493,11 +1493,11 @@ Blob size in bytes.
 
 
 
-### define BER\_METER\_STATE\_MAGIC 
+### define DP\_BER\_METER\_STATE\_MAGIC 
 
 _State-blob magic tag for a BerMeter ("BERM")._ 
 ```C++
-#define BER_METER_STATE_MAGIC `DP_FOURCC ('B', 'E', 'R', 'M')`
+#define DP_BER_METER_STATE_MAGIC `DP_FOURCC ('B', 'E', 'R', 'M')`
 ```
 
 
@@ -1507,11 +1507,11 @@ _State-blob magic tag for a BerMeter ("BERM")._
 
 
 
-### define BER\_METER\_STATE\_VERSION 
+### define DP\_BER\_METER\_STATE\_VERSION 
 
 _State-blob layout version for a BerMeter._ 
 ```C++
-#define BER_METER_STATE_VERSION `1u`
+#define DP_BER_METER_STATE_VERSION `1u`
 ```
 
 

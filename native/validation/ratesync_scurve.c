@@ -3,9 +3,9 @@
  * @brief Validation: each TED's own S-curve, measured against the
  *        construct-time constant that is supposed to flatten it.
  *
- * `dp_ratesync_loop_t::ted_scale` is `1 / dp_symsync_ted_slope(ted, pulse, beta,
- * span)`, and the whole argument for a construct-time normaliser rests on
- * that reciprocal being right: divide the raw detector output by the
+ * `dp_ratesync_loop_t::ted_scale` is `1 / dp_symsync_ted_slope(ted, pulse,
+ * beta, span)`, and the whole argument for a construct-time normaliser rests
+ * on that reciprocal being right: divide the raw detector output by the
  * detector's OWN slope and `bn` names one loop bandwidth, at every roll-off
  * and on either detector. Nothing measured whether it does.
  *
@@ -20,9 +20,9 @@
  *     What that buys is attribution: a discrepancy measured here is the
  *     detector's or the model's, and cannot be the polyphase bank's, the
  *     CIC's or the loop's.
- *   - **The raw numerator.** `dp_gardner_ted` / `dp_dttl_ted` are called directly,
- *     so the number compared against `dp_symsync_ted_slope()` is the same
- *     quantity that function claims to return, not a normalised error read
+ *   - **The raw numerator.** `dp_gardner_ted` / `dp_dttl_ted` are called
+ * directly, so the number compared against `dp_symsync_ted_slope()` is the
+ * same quantity that function claims to return, not a normalised error read
  *     back through a binding.
  *   - **Across beta.** `dp_symsync_ted_slope`'s own doxygen records that the
  *     shipped normalisation's slope varies 10.6x between beta 0.1 and 0.9.
@@ -696,8 +696,9 @@ main (int argc, char **argv)
           SPAN);
   for (size_t t = 0; t < 2; t++)
     {
-      dp_ratesync_state_t *rs = dp_ratesync_create (
-          4.0, DP_RATESYNC_PULSE_RRC, 0.35, SPAN, 2, 1024, 0.01, 0.707, teds[t]);
+      dp_ratesync_state_t *rs
+          = dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 0.35, SPAN, 2,
+                                1024, 0.01, 0.707, teds[t]);
       if (!rs)
         {
           fprintf (stderr, "  %s: create failed\n", names[t]);
@@ -750,12 +751,12 @@ main (int argc, char **argv)
         {
           double csd = 0.0, cs0 = 0.0;
           int    cfound = 0;
-          double meas  = cascade_slope (teds[t], DP_RATESYNC_PULSE_RRC, DP_TX_RRC,
-                                        betas[b], 4.0, CASC_M, CASC_DTAU, &csd,
-                                        &cs0, &cfound);
-          double decl  = dp_symsync_ted_slope (teds[t], DP_SYMSYNC_PULSE_RRC,
-                                               betas[b], SPAN);
-          double ratio = (decl > 0.0) ? meas / decl : 0.0;
+          double meas   = cascade_slope (teds[t], DP_RATESYNC_PULSE_RRC,
+                                         DP_TX_RRC, betas[b], 4.0, CASC_M,
+                                         CASC_DTAU, &csd, &cs0, &cfound);
+          double decl   = dp_symsync_ted_slope (teds[t], DP_SYMSYNC_PULSE_RRC,
+                                                betas[b], SPAN);
+          double ratio  = (decl > 0.0) ? meas / decl : 0.0;
           /* The OTHER zero, measured the same way. It is not decoration: the
              pre-fix harness differentiated at tau = 0 whatever sat there, and
              this column is what it was actually reading. Gardner's S-curve is
@@ -782,10 +783,12 @@ main (int argc, char **argv)
           /* Which of the two zeros is the eye centre — amplitude, which has
              no sign convention, rather than a slope sign, which is exactly
              what the two harnesses disagree about. */
-          double eye_s = cascade_eye (teds[t], DP_RATESYNC_PULSE_RRC, DP_TX_RRC,
-                                      betas[b], 4.0, CASC_M, cs0, 2);
-          double eye_u = cascade_eye (teds[t], DP_RATESYNC_PULSE_RRC, DP_TX_RRC,
-                                      betas[b], 4.0, CASC_M, ut0, 2);
+          double eye_s
+              = cascade_eye (teds[t], DP_RATESYNC_PULSE_RRC, DP_TX_RRC,
+                             betas[b], 4.0, CASC_M, cs0, 2);
+          double eye_u
+              = cascade_eye (teds[t], DP_RATESYNC_PULSE_RRC, DP_TX_RRC,
+                             betas[b], 4.0, CASC_M, ut0, 2);
           printf ("  %-8s %6.2f %12.6f %8.2f%% %12.6f %9.4f %8.4f %9.4f "
                   "%8.4f %7.3f %7.3f\n",
                   names[t], betas[b], meas, 100.0 * (meas ? csd / meas : 0.0),
@@ -908,9 +911,10 @@ main (int argc, char **argv)
             {
               const int rs_pulse
                   = p ? DP_RATESYNC_PULSE_IANDD : DP_RATESYNC_PULSE_RRC;
-              const int ss_pulse = p ? DP_SYMSYNC_PULSE_IANDD : DP_SYMSYNC_PULSE_RRC;
-              const int tx_pulse = p ? DP_TX_NRZ : DP_TX_RRC;
-              const char *pname  = p ? "nrz" : "rrc";
+              const int ss_pulse
+                  = p ? DP_SYMSYNC_PULSE_IANDD : DP_SYMSYNC_PULSE_RRC;
+              const int   tx_pulse = p ? DP_TX_NRZ : DP_TX_RRC;
+              const char *pname    = p ? "nrz" : "rrc";
 
               double psd  = 0.0;
               double meas = cascade_slope (teds[t], rs_pulse, tx_pulse,
@@ -991,8 +995,8 @@ main (int argc, char **argv)
               double meas = cascade_slope (teds[t], DP_RATESYNC_PULSE_RRC,
                                            DP_TX_RRC, NRZ_BETA, spss[s],
                                            CASC_M, CASC_DTAU, &ssd, &s0, NULL);
-              double decl = dp_symsync_ted_slope (teds[t], DP_SYMSYNC_PULSE_RRC,
-                                                  NRZ_BETA, SPAN);
+              double decl = dp_symsync_ted_slope (
+                  teds[t], DP_SYMSYNC_PULSE_RRC, NRZ_BETA, SPAN);
               printf ("  %-8s %6.0f %12.6f %8.2f%% %12.6f %9.4f %10.5f\n",
                       names[t], spss[s], meas,
                       100.0 * (meas ? ssd / meas : 0.0), decl,
@@ -1033,8 +1037,8 @@ main (int argc, char **argv)
               double meas = cascade_slope (teds[t], DP_RATESYNC_PULSE_IANDD,
                                            DP_TX_NRZ, NRZ_BETA, spss[s],
                                            CASC_M, step, &ssd, &s0, NULL);
-              double decl = dp_symsync_ted_slope (teds[t], DP_SYMSYNC_PULSE_IANDD,
-                                                  NRZ_BETA, SPAN);
+              double decl = dp_symsync_ted_slope (
+                  teds[t], DP_SYMSYNC_PULSE_IANDD, NRZ_BETA, SPAN);
               printf ("  %-8s %6.0f %8g %12.6f %8.2f%% %12.6f %9.4f %10.5f\n",
                       names[t], spss[s], step, meas,
                       100.0 * (meas ? ssd / meas : 0.0), decl,
@@ -1092,8 +1096,10 @@ main (int argc, char **argv)
     {
       for (int p = 0; p < 2; p++)
         {
-          const int   rs_pulse = p ? DP_RATESYNC_PULSE_IANDD : DP_RATESYNC_PULSE_RRC;
-          const int   ss_pulse = p ? DP_SYMSYNC_PULSE_IANDD : DP_SYMSYNC_PULSE_RRC;
+          const int rs_pulse
+              = p ? DP_RATESYNC_PULSE_IANDD : DP_RATESYNC_PULSE_RRC;
+          const int ss_pulse
+              = p ? DP_SYMSYNC_PULSE_IANDD : DP_SYMSYNC_PULSE_RRC;
           const int   tx_pulse = p ? DP_TX_NRZ : DP_TX_RRC;
           const char *pname    = p ? "nrz" : "rrc";
           double      decl

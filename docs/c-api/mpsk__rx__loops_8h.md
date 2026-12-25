@@ -42,8 +42,8 @@ _The two loops an M-PSK receiver closes, independent of its front end._ [More...
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) <br>_The receiver's loops: timing, carrier, demapper._  |
-| struct | [**mpsk\_rx\_tlm\_t**](structmpsk__rx__tlm__t.md) <br>_Telemetry attachment for the receiver's own seven probes._  |
+| struct | [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) <br>_The receiver's loops: timing, carrier, demapper._  |
+| struct | [**dp\_mpsk\_rx\_tlm\_t**](structdp__mpsk__rx__tlm__t.md) <br>_Telemetry attachment for the receiver's own seven probes._  |
 
 
 ## Public Types
@@ -75,26 +75,26 @@ _The two loops an M-PSK receiver closes, independent of its front end._ [More...
 
 | Type | Name |
 | ---: | :--- |
-|  void | [**dp\_mpsk\_rx\_config\_carrier**](#function-dp_mpsk_rx_config_carrier) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l) <br>_Size the carrier loop filter for its update rate._  |
-|  double | [**dp\_mpsk\_rx\_freq\_est**](#function-dp_mpsk_rx_freq_est) (const [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l) <br>_Tracked carrier offset in cycles/sample at the LO's rate — the loop's own estimate, excluding the front end's configured centre._  |
-|  void | [**dp\_mpsk\_rx\_lock\_reset**](#function-dp_mpsk_rx_lock_reset) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l) <br>_Start the carrier lock again: no statistic, no block, unlocked._  |
-|  void | [**dp\_mpsk\_rx\_loops\_get\_state**](#function-dp_mpsk_rx_loops_get_state) (const [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, void \* blob) <br>_Serialize the loops' mutable state into_ `blob` _._ |
-|  void | [**dp\_mpsk\_rx\_loops\_init**](#function-dp_mpsk_rx_loops_init) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, int m, double sps, double lo\_sps, size\_t m\_out, double bn\_carrier, double zeta, double bn\_timing, double bn\_agc\_ratio, int ted, double lock\_thresh, int differential) <br>_Initialise the loops in place (no allocation)._  |
-|  void | [**dp\_mpsk\_rx\_loops\_reset**](#function-dp_mpsk_rx_loops_reset) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l) <br>_Re-seed both loops to their post-init state; keep configuration._  |
-|  int | [**dp\_mpsk\_rx\_loops\_set\_state**](#function-dp_mpsk_rx_loops_set_state) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, const void \* blob) <br>_Restore the loops' mutable state from_ `blob` _._ |
-|  size\_t | [**dp\_mpsk\_rx\_loops\_state\_bytes**](#function-dp_mpsk_rx_loops_state_bytes) (const [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l) <br>_Bytes_ [_**dp\_mpsk\_rx\_loops\_get\_state()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_loops_get_state) _writes._ |
-|  void | [**dp\_mpsk\_rx\_set\_freq\_est**](#function-dp_mpsk_rx_set_freq_est) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, double val) <br>_Overwrite the tracked carrier offset (cycles/sample at the LO's rate) so the next output de-rotates by exactly_ `val` _._ |
-|  int | [**dp\_mpsk\_rx\_set\_telemetry**](#function-dp_mpsk_rx_set_telemetry) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) telemetry across both loops; see_ [_**dp\_mpsk\_receiver\_set\_telemetry()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry) _, which forwards here._ |
-|  int | [**dp\_mpsk\_rx\_symbol\_to\_bits**](#function-dp_mpsk_rx_symbol_to_bits) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, float \_Complex y, uint8\_t \* bits) <br>_Slice one recovered symbol to its log2(M) hard bits (LSB-first)._  |
-|  void | [**dp\_mpsk\_rx\_tlm\_flush**](#function-dp_mpsk_rx_tlm_flush) (const [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, float \_Complex y) <br>_Emit the receiver's own probes plus the timing loop's. Out-of-line on purpose; callers gate on_ `l->tlm.ctx` _._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**mpsk\_rx\_agc\_bn**](#function-mpsk_rx_agc_bn) (double bn\_carrier, double bn\_timing, double ratio) <br>_Front-end AGC loop bandwidth:_ `ratio` _times the slower loop._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) size\_t | [**mpsk\_rx\_derive\_m\_out**](#function-mpsk_rx_derive_m_out) (double cap, int strict) <br>_Terminal outputs per symbol, derived: the largest even count in 2..8 the caller's own rate constraint allows._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**mpsk\_rx\_disc**](#function-mpsk_rx_disc) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, float \_Complex z) <br>_Run the NDA discriminator on one on-time strobe._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**mpsk\_rx\_fold**](#function-mpsk_rx_fold) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, const float \_Complex \* ys, size\_t n, float \_Complex \* y\_out, int ted, const double \* pos, double \* pos\_out) <br>_Fold one front end's burst of outputs into both loops._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**mpsk\_rx\_m\_out\_ok**](#function-mpsk_rx_m_out_ok) (double cap, size\_t m\_out, int strict) <br>_Is_ `m_out` _a terminal-output count a chain bounded by_`cap` _can be built with? The validity rule_[_**mpsk\_rx\_derive\_m\_out()**_](mpsk__rx__loops_8h.md#function-mpsk_rx_derive_m_out) _derives inside, ONE home for both._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**mpsk\_rx\_steer**](#function-mpsk_rx_steer) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, double pe) <br>_Filter a carrier phase error and update_ `freq_ctrl` _._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**mpsk\_rx\_take\_output**](#function-mpsk_rx_take_output) ([**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l, float \_Complex y, float \_Complex \* sym, int ted) <br>_Fold one terminal-stage output into both loops._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**mpsk\_rx\_updates\_per\_symbol**](#function-mpsk_rx_updates_per_symbol) (const [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) \* l) <br>_How many times per symbol the carrier loop updates._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dp\_mpsk\_rx\_agc\_bn**](#function-dp_mpsk_rx_agc_bn) (double bn\_carrier, double bn\_timing, double ratio) <br>_Front-end AGC loop bandwidth:_ `ratio` _times the slower loop._ |
+|  void | [**dp\_mpsk\_rx\_config\_carrier**](#function-dp_mpsk_rx_config_carrier) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l) <br>_Size the carrier loop filter for its update rate._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) size\_t | [**dp\_mpsk\_rx\_derive\_m\_out**](#function-dp_mpsk_rx_derive_m_out) (double cap, int strict) <br>_Terminal outputs per symbol, derived: the largest even count in 2..8 the caller's own rate constraint allows._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_mpsk\_rx\_disc**](#function-dp_mpsk_rx_disc) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, float \_Complex z) <br>_Run the NDA discriminator on one on-time strobe._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_mpsk\_rx\_fold**](#function-dp_mpsk_rx_fold) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, const float \_Complex \* ys, size\_t n, float \_Complex \* y\_out, int ted, const double \* pos, double \* pos\_out) <br>_Fold one front end's burst of outputs into both loops._  |
+|  double | [**dp\_mpsk\_rx\_freq\_est**](#function-dp_mpsk_rx_freq_est) (const [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l) <br>_Tracked carrier offset in cycles/sample at the LO's rate — the loop's own estimate, excluding the front end's configured centre._  |
+|  void | [**dp\_mpsk\_rx\_lock\_reset**](#function-dp_mpsk_rx_lock_reset) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l) <br>_Start the carrier lock again: no statistic, no block, unlocked._  |
+|  void | [**dp\_mpsk\_rx\_loops\_get\_state**](#function-dp_mpsk_rx_loops_get_state) (const [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, void \* blob) <br>_Serialize the loops' mutable state into_ `blob` _._ |
+|  void | [**dp\_mpsk\_rx\_loops\_init**](#function-dp_mpsk_rx_loops_init) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, int m, double sps, double lo\_sps, size\_t m\_out, double bn\_carrier, double zeta, double bn\_timing, double bn\_agc\_ratio, int ted, double lock\_thresh, int differential) <br>_Initialise the loops in place (no allocation)._  |
+|  void | [**dp\_mpsk\_rx\_loops\_reset**](#function-dp_mpsk_rx_loops_reset) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l) <br>_Re-seed both loops to their post-init state; keep configuration._  |
+|  int | [**dp\_mpsk\_rx\_loops\_set\_state**](#function-dp_mpsk_rx_loops_set_state) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, const void \* blob) <br>_Restore the loops' mutable state from_ `blob` _._ |
+|  size\_t | [**dp\_mpsk\_rx\_loops\_state\_bytes**](#function-dp_mpsk_rx_loops_state_bytes) (const [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l) <br>_Bytes_ [_**dp\_mpsk\_rx\_loops\_get\_state()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_loops_get_state) _writes._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_mpsk\_rx\_m\_out\_ok**](#function-dp_mpsk_rx_m_out_ok) (double cap, size\_t m\_out, int strict) <br>_Is_ `m_out` _a terminal-output count a chain bounded by_`cap` _can be built with? The validity rule_[_**dp\_mpsk\_rx\_derive\_m\_out()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_derive_m_out) _derives inside, ONE home for both._ |
+|  void | [**dp\_mpsk\_rx\_set\_freq\_est**](#function-dp_mpsk_rx_set_freq_est) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, double val) <br>_Overwrite the tracked carrier offset (cycles/sample at the LO's rate) so the next output de-rotates by exactly_ `val` _._ |
+|  int | [**dp\_mpsk\_rx\_set\_telemetry**](#function-dp_mpsk_rx_set_telemetry) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) telemetry across both loops; see_ [_**dp\_mpsk\_receiver\_set\_telemetry()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry) _, which forwards here._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_mpsk\_rx\_steer**](#function-dp_mpsk_rx_steer) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, double pe) <br>_Filter a carrier phase error and update_ `freq_ctrl` _._ |
+|  int | [**dp\_mpsk\_rx\_symbol\_to\_bits**](#function-dp_mpsk_rx_symbol_to_bits) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, float \_Complex y, uint8\_t \* bits) <br>_Slice one recovered symbol to its log2(M) hard bits (LSB-first)._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_mpsk\_rx\_take\_output**](#function-dp_mpsk_rx_take_output) ([**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, float \_Complex y, float \_Complex \* sym, int ted) <br>_Fold one terminal-stage output into both loops._  |
+|  void | [**dp\_mpsk\_rx\_tlm\_flush**](#function-dp_mpsk_rx_tlm_flush) (const [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l, float \_Complex y) <br>_Emit the receiver's own probes plus the timing loop's. Out-of-line on purpose; callers gate on_ `l->tlm.ctx` _._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dp\_mpsk\_rx\_updates\_per\_symbol**](#function-dp_mpsk_rx_updates_per_symbol) (const [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) \* l) <br>_How many times per symbol the carrier loop updates._  |
 
 
 
@@ -126,19 +126,19 @@ _The two loops an M-PSK receiver closes, independent of its front end._ [More...
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**MPSK\_RX\_AGC\_ALPHA**](mpsk__rx__loops_8h.md#define-mpsk_rx_agc_alpha)  `0.01`<br> |
-| define  | [**MPSK\_RX\_AGC\_BW\_RATIO**](mpsk__rx__loops_8h.md#define-mpsk_rx_agc_bw_ratio)  `0.05`<br> |
-| define  | [**MPSK\_RX\_AGC\_RATIO\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_agc_ratio_default)  `[**MPSK\_RX\_AGC\_BW\_RATIO**](mpsk__rx__loops_8h.md#define-mpsk_rx_agc_bw_ratio)`<br>_AGC bandwidth ratio, derived: 20x slower than the slowest loop it feeds. The RATIO is the part that is not negotiable (see the block above); the value is_ `MPSK_RX_AGC_BW_RATIO` _, and it is a parameter only because the right separation depends on how fast the channel's LEVEL moves against its phase and timing. Zero asks for the default rather than being rejected._ |
-| define  | [**MPSK\_RX\_LOCK\_DOWN**](mpsk__rx__loops_8h.md#define-mpsk_rx_lock_down)  `0.8`<br> |
-| define  | [**MPSK\_RX\_LOCK\_N\_DOWN**](mpsk__rx__loops_8h.md#define-mpsk_rx_lock_n_down)  `32u`<br> |
-| define  | [**MPSK\_RX\_LOCK\_N\_UP**](mpsk__rx__loops_8h.md#define-mpsk_rx_lock_n_up)  `8u`<br> |
-| define  | [**MPSK\_RX\_LOCK\_THRESH\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_lock_thresh_default)  `0.4999`<br>_Lock threshold, derived:_ `sigma_H0 * eta(Pfa)` _at_`Pfa = 5e-6` _._ |
-| define  | [**MPSK\_RX\_LOOPS\_STATE\_MAGIC**](mpsk__rx__loops_8h.md#define-mpsk_rx_loops_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'R', 'X', 'L')`<br> |
-| define  | [**MPSK\_RX\_LOOPS\_STATE\_VERSION**](mpsk__rx__loops_8h.md#define-mpsk_rx_loops_state_version)  `9u /\* v9: the block lock (#4040); v8: LockDet's stated rates (#4046) \*/`<br> |
-| define  | [**MPSK\_RX\_M\_OUT\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_m_out_default)  `8`<br> |
-| define  | [**MPSK\_RX\_NUM\_PHASES**](mpsk__rx__loops_8h.md#define-mpsk_rx_num_phases)  `1024u`<br> |
-| define  | [**MPSK\_RX\_NUM\_PHASES\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_num_phases_default)  `64u`<br>_Matched-filter bank arms, derived: the measured saturation point._  |
-| define  | [**MPSK\_RX\_ZETA\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_zeta_default)  `0.70710678118654752`<br>_Loop damping, derived:_ `1/sqrt(2)` _, underdamped (1.0 is critical)._ |
+| define  | [**DP\_MPSK\_RX\_AGC\_ALPHA**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_agc_alpha)  `0.01`<br> |
+| define  | [**DP\_MPSK\_RX\_AGC\_BW\_RATIO**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_agc_bw_ratio)  `0.05`<br> |
+| define  | [**DP\_MPSK\_RX\_AGC\_RATIO\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_agc_ratio_default)  `[**DP\_MPSK\_RX\_AGC\_BW\_RATIO**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_agc_bw_ratio)`<br>_AGC bandwidth ratio, derived: 20x slower than the slowest loop it feeds. The RATIO is the part that is not negotiable (see the block above); the value is_ `DP_MPSK_RX_AGC_BW_RATIO` _, and it is a parameter only because the right separation depends on how fast the channel's LEVEL moves against its phase and timing. Zero asks for the default rather than being rejected._ |
+| define  | [**DP\_MPSK\_RX\_LOCK\_DOWN**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_lock_down)  `0.8`<br> |
+| define  | [**DP\_MPSK\_RX\_LOCK\_N\_DOWN**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_lock_n_down)  `32u`<br> |
+| define  | [**DP\_MPSK\_RX\_LOCK\_N\_UP**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_lock_n_up)  `8u`<br> |
+| define  | [**DP\_MPSK\_RX\_LOCK\_THRESH\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_lock_thresh_default)  `0.4999`<br>_Lock threshold, derived:_ `sigma_H0 * eta(Pfa)` _at_`Pfa = 5e-6` _._ |
+| define  | [**DP\_MPSK\_RX\_LOOPS\_STATE\_MAGIC**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_loops_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'R', 'X', 'L')`<br> |
+| define  | [**DP\_MPSK\_RX\_LOOPS\_STATE\_VERSION**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_loops_state_version)  `9u /\* v9: the block lock (#4040); v8: LockDet's stated rates (#4046) \*/`<br> |
+| define  | [**DP\_MPSK\_RX\_M\_OUT\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_m_out_default)  `8`<br> |
+| define  | [**DP\_MPSK\_RX\_NUM\_PHASES**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_num_phases)  `1024u`<br> |
+| define  | [**DP\_MPSK\_RX\_NUM\_PHASES\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_num_phases_default)  `64u`<br>_Matched-filter bank arms, derived: the measured saturation point._  |
+| define  | [**DP\_MPSK\_RX\_ZETA\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_zeta_default)  `0.70710678118654752`<br>_Loop damping, derived:_ `1/sqrt(2)` _, underdamped (1.0 is critical)._ |
 
 ## Detailed Description
 
@@ -148,7 +148,7 @@ Everything a receiver does _after_ its down-converter emits a terminal-stage out
 
 
 ```C++
-front end (Ddc / Ddcr)                    mpsk_rx_loops_t
+front end (Ddc / Ddcr)                    dp_mpsk_rx_loops_t
 ─────────────────────                     ───────────────
 LO mix ─ cascade ─ matched filter ──y──>  carrier disc ──> freq_ctrl ─┐
    ^                    ^                 timing TED  ──> rate_ctrl ─┤
@@ -157,14 +157,14 @@ LO mix ─ cascade ─ matched filter ──y──>  carrier disc ──> freq_
 
 
 
-That split is the whole reason two receiver types cost barely more than one. MpskReceiver drives a `Ddc` (complex input) and MpskReceiverR drives a `Ddcr` (real input, halfband R2C front end); both call the same [**mpsk\_rx\_take\_output()**](mpsk__rx__loops_8h.md#function-mpsk_rx_take_output) on every output their front end emits, so the loops are one implementation rather than two peers that can drift apart. The timing half is literally RateSync's — [**ratesync\_loop\_t**](structratesync__loop__t.md), embedded here — so a fix to the TED or its normaliser reaches RateSync and both receivers at once.
+That split is the whole reason two receiver types cost barely more than one. MpskReceiver drives a `Ddc` (complex input) and MpskReceiverR drives a `Ddcr` (real input, halfband R2C front end); both call the same [**dp\_mpsk\_rx\_take\_output()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_take_output) on every output their front end emits, so the loops are one implementation rather than two peers that can drift apart. The timing half is literally RateSync's — [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md), embedded here — so a fix to the TED or its normaliser reaches RateSync and both receivers at once.
 
 
 ### One discriminator, on the symbol strobe
 
 
 
-The carrier loop runs the M-th-power NDA error ([**carrier\_nda\_disc**](carrier__nda__core_8h.md#function-carrier_nda_disc)) on the on-time strobe, from the first symbol to the last. Only that sample is a constellation point — the other terminal outputs fall between symbols, where the matched filter is averaging two of them, so their M-th power carries ISI rather than carrier phase.
+The carrier loop runs the M-th-power NDA error ([**dp\_carrier\_nda\_disc**](carrier__nda__core_8h.md#function-dp_carrier_nda_disc)) on the on-time strobe, from the first symbol to the last. Only that sample is a constellation point — the other terminal outputs fall between symbols, where the matched filter is averaging two of them, so their M-th power carries ISI rather than carrier phase.
 
 
 This costs less than it appears to. The strobe fires every `m_out`-th output whatever the timing loop currently believes, so the NDA loop still pulls in before timing lock — it just does so on one consistent phase of the pulse instead of all of them.
@@ -193,8 +193,8 @@ There is no second, decision-directed discriminator to hand over to. One sat beh
 _Matched-filter pulse shape. Aliases of the cascade's own vocabulary so one set of names covers the whole family._ 
 ```C++
 enum mpsk__rx__loops_8h_1a99fb83031ce9923c84392b4e92f956b5 {
-    MPSK_RX_PULSE_IANDD = RC_PULSE_IANDD,
-    MPSK_RX_PULSE_RRC = RC_PULSE_RRC
+    DP_MPSK_RX_PULSE_IANDD = DP_RC_PULSE_IANDD,
+    DP_MPSK_RX_PULSE_RRC = DP_RC_PULSE_RRC
 };
 ```
 
@@ -207,413 +207,11 @@ enum mpsk__rx__loops_8h_1a99fb83031ce9923c84392b4e92f956b5 {
 
 
 
-### function dp\_mpsk\_rx\_config\_carrier 
-
-_Size the carrier loop filter for its update rate._ 
-```C++
-void dp_mpsk_rx_config_carrier (
-    mpsk_rx_loops_t * l
-) 
-```
-
-
-
-Called once, by [**dp\_mpsk\_rx\_loops\_init()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_loops_init). Designs the loop filter from `bn_carrier` (normalized to the symbol rate) and `zeta` at [**mpsk\_rx\_updates\_per\_symbol()**](mpsk__rx__loops_8h.md#function-mpsk_rx_updates_per_symbol) updates per symbol, and sets `freq_scale`, which turns the filter's phase command into cycles per LO sample.
-
-
-
-
-**Parameters:**
-
-
-* `l` Loops whose `bn_carrier`, `zeta` and `lo_sps` are already set. Must be non-NULL. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_mpsk\_rx\_freq\_est 
-
-_Tracked carrier offset in cycles/sample at the LO's rate — the loop's own estimate, excluding the front end's configured centre._ 
-```C++
-double dp_mpsk_rx_freq_est (
-    const mpsk_rx_loops_t * l
-) 
-```
-
-
-
-The carrier loop filter's integrator scaled by `freq_scale`; the proportional term is excluded. Positive means the carrier sits above the centre the LO is tuned to. 0.0 after init and reset. 
-
-**Parameters:**
-
-
-* `l` Loops. Must be non-NULL. 
-
-
-
-**Returns:**
-
-Tracked offset, cycles/sample at the LO's rate. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_mpsk\_rx\_lock\_reset 
-
-_Start the carrier lock again: no statistic, no block, unlocked._ 
-```C++
-void dp_mpsk_rx_lock_reset (
-    mpsk_rx_loops_t * l
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `l` Must be non-NULL. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_mpsk\_rx\_loops\_get\_state 
-
-_Serialize the loops' mutable state into_ `blob` _._
-```C++
-void dp_mpsk_rx_loops_get_state (
-    const mpsk_rx_loops_t * l,
-    void * blob
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `l` Loops. Must be non-NULL. 
-* `blob` Destination, at least [**dp\_mpsk\_rx\_loops\_state\_bytes()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_loops_state_bytes) bytes, caller-owned. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_mpsk\_rx\_loops\_init 
-
-_Initialise the loops in place (no allocation)._ 
-```C++
-void dp_mpsk_rx_loops_init (
-    mpsk_rx_loops_t * l,
-    int m,
-    double sps,
-    double lo_sps,
-    size_t m_out,
-    double bn_carrier,
-    double zeta,
-    double bn_timing,
-    double bn_agc_ratio,
-    int ted,
-    double lock_thresh,
-    int differential
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `l` Loops to initialise. Must be non-NULL. 
-* `m` Constellation order M (2, 4, 8). 
-* `sps` Samples per symbol at the receiver's input. 
-* `lo_sps` Samples per symbol at the LO's own rate: `sps` for a complex front end, `sps/2` for a real one, whose halfband decimates before the LO. 
-* `m_out` Terminal outputs per symbol (even, &gt;= 2). 
-* `bn_carrier` Carrier loop noise bandwidth, per symbol. 
-* `zeta` Damping factor for both loops. 
-* `bn_timing` Timing loop noise bandwidth, per symbol. 
-* `ted` A RATESYNC\_TED\_\* detector. 
-* `lock_thresh` Declare threshold for the carrier lock indicator, on the lock EMA; the drop threshold sits at MPSK\_RX\_LOCK\_DOWN x it, and both directions are verify-counted. The EMA's H0 sd is CARRIER\_NDA\_LOCK\_NORM\_SD (0.1132) for every M, so this divided by that is the threshold in noise sigmas and its per-look Pfa is Q(that) — 0.5 is 4.42 sigma, Pfa 5e-6. See [**carrier\_nda\_core.h**](carrier__nda__core_8h.md). 
-* `differential` bits(): differential (rotation-invariant) demap. 
-* `bn_agc_ratio` Scales the front end's AGC off the SLOWEST of the two loop bandwidths; must be in (0, 1). See [**mpsk\_rx\_agc\_bn()**](mpsk__rx__loops_8h.md#function-mpsk_rx_agc_bn). 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_mpsk\_rx\_loops\_reset 
-
-_Re-seed both loops to their post-init state; keep configuration._ 
-```C++
-void dp_mpsk_rx_loops_reset (
-    mpsk_rx_loops_t * l
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `l` Must be non-NULL. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_mpsk\_rx\_loops\_set\_state 
-
-_Restore the loops' mutable state from_ `blob` _._
-```C++
-int dp_mpsk_rx_loops_set_state (
-    mpsk_rx_loops_t * l,
-    const void * blob
-) 
-```
-
-
-
-Validates the outer envelope, restores the timing-loop child, then the carrier loop-filter child, and only then commits the loops' own scalars. 
-
-**Parameters:**
-
-
-* `l` Loops. Must be non-NULL. 
-* `blob` Source blob from [**dp\_mpsk\_rx\_loops\_get\_state()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_loops_get_state). 
-
-
-
-**Returns:**
-
-DP\_OK, or DP\_ERR\_INVALID if any envelope rejects. A rejection by the carrier loop-filter child leaves the timing loop already restored. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_mpsk\_rx\_loops\_state\_bytes 
-
-_Bytes_ [_**dp\_mpsk\_rx\_loops\_get\_state()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_loops_get_state) _writes._
-```C++
-size_t dp_mpsk_rx_loops_state_bytes (
-    const mpsk_rx_loops_t * l
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `l` Loops. Must be non-NULL. 
-
-
-
-**Returns:**
-
-Envelope + running scalars + timing-loop child + carrier loop-filter child, in bytes. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_mpsk\_rx\_set\_freq\_est 
-
-_Overwrite the tracked carrier offset (cycles/sample at the LO's rate) so the next output de-rotates by exactly_ `val` _._
-```C++
-void dp_mpsk_rx_set_freq_est (
-    mpsk_rx_loops_t * l,
-    double val
-) 
-```
-
-
-
-Rewrites the loop filter's integrator to `val / freq_scale` (0 when `freq_scale` is not positive) and the applied command to `-val`. 
-
-**Parameters:**
-
-
-* `l` Loops. Must be non-NULL. 
-* `val` New offset, cycles/sample at the LO's rate. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_mpsk\_rx\_set\_telemetry 
-
-_Attach (or detach) telemetry across both loops; see_ [_**dp\_mpsk\_receiver\_set\_telemetry()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry) _, which forwards here._
-```C++
-int dp_mpsk_rx_set_telemetry (
-    mpsk_rx_loops_t * l,
-    dp_tlm_t * tlm,
-    const char * prefix,
-    uint32_t decim
-) 
-```
-
-
-
-Registers seven probes under `prefix` and the timing loop's under "&lt;prefix&gt;.sync". Every name is built before anything registers. 
-
-**Parameters:**
-
-
-* `l` Loops. Must be non-NULL. 
-* `tlm` Telemetry context (borrowed; must outlive the attachment), or NULL to detach both loops. 
-* `prefix` Probe-name prefix; NULL means "rx". 
-* `decim` Emit every decim-th symbol; &gt;= 1. 
-
-
-
-**Returns:**
-
-DP\_OK, or DP\_ERR\_INVALID when a name is too long or the probe table is full (nothing is left attached). 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_mpsk\_rx\_symbol\_to\_bits 
-
-_Slice one recovered symbol to its log2(M) hard bits (LSB-first)._ 
-```C++
-int dp_mpsk_rx_symbol_to_bits (
-    mpsk_rx_loops_t * l,
-    float _Complex y,
-    uint8_t * bits
-) 
-```
-
-
-
-Coherent mode emits the slicer's Gray label. Differential mode emits the Gray code of the index difference from the previous symbol (the first symbol after reset is differenced against index 0) and updates `prev_idx`. 
-
-**Parameters:**
-
-
-* `l` Loops. Must be non-NULL; `prev_idx` is updated in differential mode. 
-* `y` Recovered (rotated) symbol, as emitted by [**mpsk\_rx\_take\_output()**](mpsk__rx__loops_8h.md#function-mpsk_rx_take_output). 
-* `bits` Receives log2(M) bytes, each 0 or 1, LSB first; room for 3 is always enough. 
-
-
-
-**Returns:**
-
-The bit count written to `bits:` 1, 2 or 3. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_mpsk\_rx\_tlm\_flush 
-
-_Emit the receiver's own probes plus the timing loop's. Out-of-line on purpose; callers gate on_ `l->tlm.ctx` _._
-```C++
-void dp_mpsk_rx_tlm_flush (
-    const mpsk_rx_loops_t * l,
-    float _Complex y
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `l` Loops with a live attachment (`l->tlm.ctx` non-NULL). 
-* `y` The symbol just recovered, emitted as "&lt;prefix&gt;.sym.i/.q". 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function mpsk\_rx\_agc\_bn 
+### function dp\_mpsk\_rx\_agc\_bn 
 
 _Front-end AGC loop bandwidth:_ `ratio` _times the slower loop._
 ```C++
-JM_FORCEINLINE double mpsk_rx_agc_bn (
+JM_FORCEINLINE double dp_mpsk_rx_agc_bn (
     double bn_carrier,
     double bn_timing,
     double ratio
@@ -650,11 +248,41 @@ The one place the AGC bandwidth is computed. It is sized against `min(bn_carrier
 
 
 
-### function mpsk\_rx\_derive\_m\_out 
+### function dp\_mpsk\_rx\_config\_carrier 
+
+_Size the carrier loop filter for its update rate._ 
+```C++
+void dp_mpsk_rx_config_carrier (
+    dp_mpsk_rx_loops_t * l
+) 
+```
+
+
+
+Called once, by [**dp\_mpsk\_rx\_loops\_init()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_loops_init). Designs the loop filter from `bn_carrier` (normalized to the symbol rate) and `zeta` at [**dp\_mpsk\_rx\_updates\_per\_symbol()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_updates_per_symbol) updates per symbol, and sets `freq_scale`, which turns the filter's phase command into cycles per LO sample.
+
+
+
+
+**Parameters:**
+
+
+* `l` Loops whose `bn_carrier`, `zeta` and `lo_sps` are already set. Must be non-NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_derive\_m\_out 
 
 _Terminal outputs per symbol, derived: the largest even count in 2..8 the caller's own rate constraint allows._ 
 ```C++
-JM_FORCEINLINE size_t mpsk_rx_derive_m_out (
+JM_FORCEINLINE size_t dp_mpsk_rx_derive_m_out (
     double cap,
     int strict
 ) 
@@ -692,12 +320,12 @@ An even count in 2..8, or 0 when the bound cannot carry even 2 — a refusal, no
 
 
 
-### function mpsk\_rx\_disc 
+### function dp\_mpsk\_rx\_disc 
 
 _Run the NDA discriminator on one on-time strobe._ 
 ```C++
-JM_FORCEINLINE  JM_HOT void mpsk_rx_disc (
-    mpsk_rx_loops_t * l,
+JM_FORCEINLINE  JM_HOT void dp_mpsk_rx_disc (
+    dp_mpsk_rx_loops_t * l,
     float _Complex z
 ) 
 ```
@@ -727,12 +355,12 @@ The discriminator, its lock EMA and the steer all run on every sample it is hand
 
 
 
-### function mpsk\_rx\_fold 
+### function dp\_mpsk\_rx\_fold 
 
 _Fold one front end's burst of outputs into both loops._ 
 ```C++
-JM_FORCEINLINE  JM_HOT int mpsk_rx_fold (
-    mpsk_rx_loops_t * l,
+JM_FORCEINLINE  JM_HOT int dp_mpsk_rx_fold (
+    dp_mpsk_rx_loops_t * l,
     const float _Complex * ys,
     size_t n,
     float _Complex * y_out,
@@ -757,7 +385,7 @@ behave identically regardless of front end" is a property of one function rather
 * `ys` The terminal-stage outputs the front end just produced. 
 * `n` How many. 
 * `y_out` Receives the recovered symbol when the return is 1. 
-* `ted` A RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
+* `ted` A DP\_RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
 * `pos` NULL, or each output's place, parallel to `ys` (the strobe-time probe's, doppler#3177). Pass NULL as a literal and the bookkeeping folds away. 
 * `pos_out` With `pos:` receives the emitted symbol's `pos[oi]`. 
 
@@ -777,11 +405,247 @@ behave identically regardless of front end" is a property of one function rather
 
 
 
-### function mpsk\_rx\_m\_out\_ok 
+### function dp\_mpsk\_rx\_freq\_est 
 
-_Is_ `m_out` _a terminal-output count a chain bounded by_`cap` _can be built with? The validity rule_[_**mpsk\_rx\_derive\_m\_out()**_](mpsk__rx__loops_8h.md#function-mpsk_rx_derive_m_out) _derives inside, ONE home for both._
+_Tracked carrier offset in cycles/sample at the LO's rate — the loop's own estimate, excluding the front end's configured centre._ 
 ```C++
-JM_FORCEINLINE int mpsk_rx_m_out_ok (
+double dp_mpsk_rx_freq_est (
+    const dp_mpsk_rx_loops_t * l
+) 
+```
+
+
+
+The carrier loop filter's integrator scaled by `freq_scale`; the proportional term is excluded. Positive means the carrier sits above the centre the LO is tuned to. 0.0 after init and reset. 
+
+**Parameters:**
+
+
+* `l` Loops. Must be non-NULL. 
+
+
+
+**Returns:**
+
+Tracked offset, cycles/sample at the LO's rate. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_lock\_reset 
+
+_Start the carrier lock again: no statistic, no block, unlocked._ 
+```C++
+void dp_mpsk_rx_lock_reset (
+    dp_mpsk_rx_loops_t * l
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_loops\_get\_state 
+
+_Serialize the loops' mutable state into_ `blob` _._
+```C++
+void dp_mpsk_rx_loops_get_state (
+    const dp_mpsk_rx_loops_t * l,
+    void * blob
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `l` Loops. Must be non-NULL. 
+* `blob` Destination, at least [**dp\_mpsk\_rx\_loops\_state\_bytes()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_loops_state_bytes) bytes, caller-owned. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_loops\_init 
+
+_Initialise the loops in place (no allocation)._ 
+```C++
+void dp_mpsk_rx_loops_init (
+    dp_mpsk_rx_loops_t * l,
+    int m,
+    double sps,
+    double lo_sps,
+    size_t m_out,
+    double bn_carrier,
+    double zeta,
+    double bn_timing,
+    double bn_agc_ratio,
+    int ted,
+    double lock_thresh,
+    int differential
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `l` Loops to initialise. Must be non-NULL. 
+* `m` Constellation order M (2, 4, 8). 
+* `sps` Samples per symbol at the receiver's input. 
+* `lo_sps` Samples per symbol at the LO's own rate: `sps` for a complex front end, `sps/2` for a real one, whose halfband decimates before the LO. 
+* `m_out` Terminal outputs per symbol (even, &gt;= 2). 
+* `bn_carrier` Carrier loop noise bandwidth, per symbol. 
+* `zeta` Damping factor for both loops. 
+* `bn_timing` Timing loop noise bandwidth, per symbol. 
+* `ted` A DP\_RATESYNC\_TED\_\* detector. 
+* `lock_thresh` Declare threshold for the carrier lock indicator, on the lock EMA; the drop threshold sits at DP\_MPSK\_RX\_LOCK\_DOWN x it, and both directions are verify-counted. The EMA's H0 sd is DP\_CARRIER\_NDA\_LOCK\_NORM\_SD (0.1132) for every M, so this divided by that is the threshold in noise sigmas and its per-look Pfa is Q(that) — 0.5 is 4.42 sigma, Pfa 5e-6. See [**carrier\_nda\_core.h**](carrier__nda__core_8h.md). 
+* `differential` bits(): differential (rotation-invariant) demap. 
+* `bn_agc_ratio` Scales the front end's AGC off the SLOWEST of the two loop bandwidths; must be in (0, 1). See [**dp\_mpsk\_rx\_agc\_bn()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_agc_bn). 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_loops\_reset 
+
+_Re-seed both loops to their post-init state; keep configuration._ 
+```C++
+void dp_mpsk_rx_loops_reset (
+    dp_mpsk_rx_loops_t * l
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_loops\_set\_state 
+
+_Restore the loops' mutable state from_ `blob` _._
+```C++
+int dp_mpsk_rx_loops_set_state (
+    dp_mpsk_rx_loops_t * l,
+    const void * blob
+) 
+```
+
+
+
+Validates the outer envelope, restores the timing-loop child, then the carrier loop-filter child, and only then commits the loops' own scalars. 
+
+**Parameters:**
+
+
+* `l` Loops. Must be non-NULL. 
+* `blob` Source blob from [**dp\_mpsk\_rx\_loops\_get\_state()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_loops_get_state). 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID if any envelope rejects. A rejection by the carrier loop-filter child leaves the timing loop already restored. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_loops\_state\_bytes 
+
+_Bytes_ [_**dp\_mpsk\_rx\_loops\_get\_state()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_loops_get_state) _writes._
+```C++
+size_t dp_mpsk_rx_loops_state_bytes (
+    const dp_mpsk_rx_loops_t * l
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `l` Loops. Must be non-NULL. 
+
+
+
+**Returns:**
+
+Envelope + running scalars + timing-loop child + carrier loop-filter child, in bytes. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_m\_out\_ok 
+
+_Is_ `m_out` _a terminal-output count a chain bounded by_`cap` _can be built with? The validity rule_[_**dp\_mpsk\_rx\_derive\_m\_out()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_derive_m_out) _derives inside, ONE home for both._
+```C++
+JM_FORCEINLINE int dp_mpsk_rx_m_out_ok (
     double cap,
     size_t m_out,
     int strict
@@ -790,7 +654,7 @@ JM_FORCEINLINE int mpsk_rx_m_out_ok (
 
 
 
-Inside [**dp\_ratesync\_m\_ok()**](ratesync__core_8h.md#function-dp_ratesync_m_ok) (even, 2..8) and within the caller's rate bound, inclusive or strict exactly as [**mpsk\_rx\_derive\_m\_out()**](mpsk__rx__loops_8h.md#function-mpsk_rx_derive_m_out) reads it, so every count the derivation returns passes and a count it could not have returned for a larger `cap` still passes when it fits. It is NOT a divisibility rule: `m_out` need not divide `sps`. MpskReceiver's create asks it, and so do both DSSS receivers' configure\_chain\_raw(), so a receiver's own derived `n` is always one its configure accepts (#2650; the divisor check they carried was a survivor of the retired NDA-arm `n`).
+Inside [**dp\_ratesync\_m\_ok()**](ratesync__core_8h.md#function-dp_ratesync_m_ok) (even, 2..8) and within the caller's rate bound, inclusive or strict exactly as [**dp\_mpsk\_rx\_derive\_m\_out()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_derive_m_out) reads it, so every count the derivation returns passes and a count it could not have returned for a larger `cap` still passes when it fits. It is NOT a divisibility rule: `m_out` need not divide `sps`. MpskReceiver's create asks it, and so do both DSSS receivers' configure\_chain\_raw(), so a receiver's own derived `n` is always one its configure accepts (#2650; the divisor check they carried was a survivor of the retired NDA-arm `n`).
 
 
 
@@ -818,19 +682,88 @@ Inside [**dp\_ratesync\_m\_ok()**](ratesync__core_8h.md#function-dp_ratesync_m_o
 
 
 
-### function mpsk\_rx\_steer 
+### function dp\_mpsk\_rx\_set\_freq\_est 
+
+_Overwrite the tracked carrier offset (cycles/sample at the LO's rate) so the next output de-rotates by exactly_ `val` _._
+```C++
+void dp_mpsk_rx_set_freq_est (
+    dp_mpsk_rx_loops_t * l,
+    double val
+) 
+```
+
+
+
+Rewrites the loop filter's integrator to `val / freq_scale` (0 when `freq_scale` is not positive) and the applied command to `-val`. 
+
+**Parameters:**
+
+
+* `l` Loops. Must be non-NULL. 
+* `val` New offset, cycles/sample at the LO's rate. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_set\_telemetry 
+
+_Attach (or detach) telemetry across both loops; see_ [_**dp\_mpsk\_receiver\_set\_telemetry()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry) _, which forwards here._
+```C++
+int dp_mpsk_rx_set_telemetry (
+    dp_mpsk_rx_loops_t * l,
+    dp_tlm_t * tlm,
+    const char * prefix,
+    uint32_t decim
+) 
+```
+
+
+
+Registers seven probes under `prefix` and the timing loop's under "&lt;prefix&gt;.sync". Every name is built before anything registers. 
+
+**Parameters:**
+
+
+* `l` Loops. Must be non-NULL. 
+* `tlm` Telemetry context (borrowed; must outlive the attachment), or NULL to detach both loops. 
+* `prefix` Probe-name prefix; NULL means "rx". 
+* `decim` Emit every decim-th symbol; &gt;= 1. 
+
+
+
+**Returns:**
+
+DP\_OK, or DP\_ERR\_INVALID when a name is too long or the probe table is full (nothing is left attached). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_steer 
 
 _Filter a carrier phase error and update_ `freq_ctrl` _._
 ```C++
-JM_FORCEINLINE  JM_HOT void mpsk_rx_steer (
-    mpsk_rx_loops_t * l,
+JM_FORCEINLINE  JM_HOT void dp_mpsk_rx_steer (
+    dp_mpsk_rx_loops_t * l,
     double pe
 ) 
 ```
 
 
 
-**The negation is load-bearing.** A DDC mixes with its LO directly (`x * lo_step_ctrl(...)`), where carrier\_nda's older loop mixed with the conjugate (`x * conjf(lo_step_ctrl(...))`), so the same physical de-rotation is the opposite sign on this port. Without it the loop is positive feedback and the M-th-power S-curve's stable and unstable equilibria swap: the receiver locks _hard_ onto the half-way grid, timing and symbol count look perfect, and the only tell is the carrier lock metric sitting at a steady **negative** value (-0.48 for QPSK, where +0.62 is a real lock) while every symbol lands on a decision boundary.
+**The negation is load-bearing.** A DDC mixes with its LO directly (`x * dp_lo_step_ctrl(...)`), where carrier\_nda's older loop mixed with the conjugate (`x * conjf(dp_lo_step_ctrl(...))`), so the same physical de-rotation is the opposite sign on this port. Without it the loop is positive feedback and the M-th-power S-curve's stable and unstable equilibria swap: the receiver locks _hard_ onto the half-way grid, timing and symbol count look perfect, and the only tell is the carrier lock metric sitting at a steady **negative** value (-0.48 for QPSK, where +0.62 is a real lock) while every symbol lands on a decision boundary.
 
 
 
@@ -850,12 +783,50 @@ JM_FORCEINLINE  JM_HOT void mpsk_rx_steer (
 
 
 
-### function mpsk\_rx\_take\_output 
+### function dp\_mpsk\_rx\_symbol\_to\_bits 
+
+_Slice one recovered symbol to its log2(M) hard bits (LSB-first)._ 
+```C++
+int dp_mpsk_rx_symbol_to_bits (
+    dp_mpsk_rx_loops_t * l,
+    float _Complex y,
+    uint8_t * bits
+) 
+```
+
+
+
+Coherent mode emits the slicer's Gray label. Differential mode emits the Gray code of the index difference from the previous symbol (the first symbol after reset is differenced against index 0) and updates `prev_idx`. 
+
+**Parameters:**
+
+
+* `l` Loops. Must be non-NULL; `prev_idx` is updated in differential mode. 
+* `y` Recovered (rotated) symbol, as emitted by [**dp\_mpsk\_rx\_take\_output()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_take_output). 
+* `bits` Receives log2(M) bytes, each 0 or 1, LSB first; room for 3 is always enough. 
+
+
+
+**Returns:**
+
+The bit count written to `bits:` 1, 2 or 3. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_take\_output 
 
 _Fold one terminal-stage output into both loops._ 
 ```C++
-JM_FORCEINLINE  JM_HOT int mpsk_rx_take_output (
-    mpsk_rx_loops_t * l,
+JM_FORCEINLINE  JM_HOT int dp_mpsk_rx_take_output (
+    dp_mpsk_rx_loops_t * l,
     float _Complex y,
     float _Complex * sym,
     int ted
@@ -875,7 +846,7 @@ The receiver's whole per-output body, shared verbatim by the complex- and real-i
 * `l` Loops. Must be non-NULL. 
 * `y` One matched-filtered output from the front end. 
 * `sym` Receives the recovered symbol when the return is 1. 
-* `ted` A RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
+* `ted` A DP\_RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
 
 
 
@@ -893,12 +864,41 @@ The receiver's whole per-output body, shared verbatim by the complex- and real-i
 
 
 
-### function mpsk\_rx\_updates\_per\_symbol 
+### function dp\_mpsk\_rx\_tlm\_flush 
+
+_Emit the receiver's own probes plus the timing loop's. Out-of-line on purpose; callers gate on_ `l->tlm.ctx` _._
+```C++
+void dp_mpsk_rx_tlm_flush (
+    const dp_mpsk_rx_loops_t * l,
+    float _Complex y
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `l` Loops with a live attachment (`l->tlm.ctx` non-NULL). 
+* `y` The symbol just recovered, emitted as "&lt;prefix&gt;.sym.i/.q". 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_rx\_updates\_per\_symbol 
 
 _How many times per symbol the carrier loop updates._ 
 ```C++
-JM_FORCEINLINE double mpsk_rx_updates_per_symbol (
-    const mpsk_rx_loops_t * l
+JM_FORCEINLINE double dp_mpsk_rx_updates_per_symbol (
+    const dp_mpsk_rx_loops_t * l
 ) 
 ```
 
@@ -933,10 +933,10 @@ Always 1: the discriminator reads the on-time strobe, one output per symbol. It 
 
 
 
-### define MPSK\_RX\_AGC\_ALPHA 
+### define DP\_MPSK\_RX\_AGC\_ALPHA 
 
 ```C++
-#define MPSK_RX_AGC_ALPHA `0.01`
+#define DP_MPSK_RX_AGC_ALPHA `0.01`
 ```
 
 
@@ -950,10 +950,10 @@ Power-detector EMA coefficient of the front-end AGC (dimensionless, per AGC upda
 
 
 
-### define MPSK\_RX\_AGC\_BW\_RATIO 
+### define DP\_MPSK\_RX\_AGC\_BW\_RATIO 
 
 ```C++
-#define MPSK_RX_AGC_BW_RATIO `0.05`
+#define DP_MPSK_RX_AGC_BW_RATIO `0.05`
 ```
 
 
@@ -967,11 +967,11 @@ Default AGC-to-slowest-loop bandwidth ratio (0.05, i.e. 20x slower); what `bn_ag
 
 
 
-### define MPSK\_RX\_AGC\_RATIO\_DEFAULT 
+### define DP\_MPSK\_RX\_AGC\_RATIO\_DEFAULT 
 
-_AGC bandwidth ratio, derived: 20x slower than the slowest loop it feeds. The RATIO is the part that is not negotiable (see the block above); the value is_ `MPSK_RX_AGC_BW_RATIO` _, and it is a parameter only because the right separation depends on how fast the channel's LEVEL moves against its phase and timing. Zero asks for the default rather than being rejected._
+_AGC bandwidth ratio, derived: 20x slower than the slowest loop it feeds. The RATIO is the part that is not negotiable (see the block above); the value is_ `DP_MPSK_RX_AGC_BW_RATIO` _, and it is a parameter only because the right separation depends on how fast the channel's LEVEL moves against its phase and timing. Zero asks for the default rather than being rejected._
 ```C++
-#define MPSK_RX_AGC_RATIO_DEFAULT `MPSK_RX_AGC_BW_RATIO`
+#define DP_MPSK_RX_AGC_RATIO_DEFAULT `DP_MPSK_RX_AGC_BW_RATIO`
 ```
 
 
@@ -981,10 +981,10 @@ _AGC bandwidth ratio, derived: 20x slower than the slowest loop it feeds. The RA
 
 
 
-### define MPSK\_RX\_LOCK\_DOWN 
+### define DP\_MPSK\_RX\_LOCK\_DOWN 
 
 ```C++
-#define MPSK_RX_LOCK_DOWN `0.8`
+#define DP_MPSK_RX_LOCK_DOWN `0.8`
 ```
 
 
@@ -998,10 +998,10 @@ Carrier lock drop threshold as a fraction of the declare threshold.
 
 
 
-### define MPSK\_RX\_LOCK\_N\_DOWN 
+### define DP\_MPSK\_RX\_LOCK\_N\_DOWN 
 
 ```C++
-#define MPSK_RX_LOCK_N_DOWN `32u`
+#define DP_MPSK_RX_LOCK_N_DOWN `32u`
 ```
 
 
@@ -1015,10 +1015,10 @@ Consecutive below-drop-threshold symbols that withdraw carrier lock.
 
 
 
-### define MPSK\_RX\_LOCK\_N\_UP 
+### define DP\_MPSK\_RX\_LOCK\_N\_UP 
 
 ```C++
-#define MPSK_RX_LOCK_N_UP `8u`
+#define DP_MPSK_RX_LOCK_N_UP `8u`
 ```
 
 
@@ -1032,11 +1032,11 @@ Consecutive above-threshold symbols that declare carrier lock.
 
 
 
-### define MPSK\_RX\_LOCK\_THRESH\_DEFAULT 
+### define DP\_MPSK\_RX\_LOCK\_THRESH\_DEFAULT 
 
 _Lock threshold, derived:_ `sigma_H0 * eta(Pfa)` _at_`Pfa = 5e-6` _._
 ```C++
-#define MPSK_RX_LOCK_THRESH_DEFAULT `0.4999`
+#define DP_MPSK_RX_LOCK_THRESH_DEFAULT `0.4999`
 ```
 
 
@@ -1081,10 +1081,10 @@ doppler#835 carries the measurement and the options; nothing here has changed be
 
 
 
-### define MPSK\_RX\_LOOPS\_STATE\_MAGIC 
+### define DP\_MPSK\_RX\_LOOPS\_STATE\_MAGIC 
 
 ```C++
-#define MPSK_RX_LOOPS_STATE_MAGIC `DP_FOURCC ('M', 'R', 'X', 'L')`
+#define DP_MPSK_RX_LOOPS_STATE_MAGIC `DP_FOURCC ('M', 'R', 'X', 'L')`
 ```
 
 
@@ -1098,10 +1098,10 @@ State-blob envelope magic for the loops ("MRXL").
 
 
 
-### define MPSK\_RX\_LOOPS\_STATE\_VERSION 
+### define DP\_MPSK\_RX\_LOOPS\_STATE\_VERSION 
 
 ```C++
-#define MPSK_RX_LOOPS_STATE_VERSION `9u /* v9: the block lock (#4040); v8: LockDet's stated rates (#4046) */`
+#define DP_MPSK_RX_LOOPS_STATE_VERSION `9u /* v9: the block lock (#4040); v8: LockDet's stated rates (#4046) */`
 ```
 
 
@@ -1115,10 +1115,10 @@ State-blob layout version for the loops.
 
 
 
-### define MPSK\_RX\_M\_OUT\_DEFAULT 
+### define DP\_MPSK\_RX\_M\_OUT\_DEFAULT 
 
 ```C++
-#define MPSK_RX_M_OUT_DEFAULT `8`
+#define DP_MPSK_RX_M_OUT_DEFAULT `8`
 ```
 
 
@@ -1132,10 +1132,10 @@ Terminal outputs per symbol a composing C caller uses by default: 8.
 
 
 
-### define MPSK\_RX\_NUM\_PHASES 
+### define DP\_MPSK\_RX\_NUM\_PHASES 
 
 ```C++
-#define MPSK_RX_NUM_PHASES `1024u`
+#define DP_MPSK_RX_NUM_PHASES `1024u`
 ```
 
 
@@ -1149,11 +1149,11 @@ Bank arms the composed C callers (async DSSS receiver, tests, validation harness
 
 
 
-### define MPSK\_RX\_NUM\_PHASES\_DEFAULT 
+### define DP\_MPSK\_RX\_NUM\_PHASES\_DEFAULT 
 
 _Matched-filter bank arms, derived: the measured saturation point._ 
 ```C++
-#define MPSK_RX_NUM_PHASES_DEFAULT `64u`
+#define DP_MPSK_RX_NUM_PHASES_DEFAULT `64u`
 ```
 
 
@@ -1167,11 +1167,11 @@ _Matched-filter bank arms, derived: the measured saturation point._
 
 
 
-### define MPSK\_RX\_ZETA\_DEFAULT 
+### define DP\_MPSK\_RX\_ZETA\_DEFAULT 
 
 _Loop damping, derived:_ `1/sqrt(2)` _, underdamped (1.0 is critical)._
 ```C++
-#define MPSK_RX_ZETA_DEFAULT `0.70710678118654752`
+#define DP_MPSK_RX_ZETA_DEFAULT `0.70710678118654752`
 ```
 
 

@@ -1604,7 +1604,7 @@ static PyMethodDef ReaderObj_methods[] = {
     "NDArray[np.complex64]\n"
     "    samples written (at most min(n, max_out)), or 0 when the capture\n"
     "    ended -- then ::dp_wfm_reader_get_ending says why. Also 0, with\n"
-    "    ending ::WFM_FOLLOW_NONE, if n or max_out is 0.\n"
+    "    ending ::DP_WFM_FOLLOW_NONE, if n or max_out is 0.\n"
     "\n"
     "Examples\n"
     "--------\n"

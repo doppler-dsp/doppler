@@ -114,7 +114,7 @@ uint32_t dp_cic_state_t::R;
 
 
 
-Decimation ratio, a power of two in `[2, CIC_R_MAX]`; config, set by create and [**dp\_cic\_reconfigure()**](cic__core_8h.md#function-dp_cic_reconfigure). 
+Decimation ratio, a power of two in `[2, DP_CIC_R_MAX]`; config, set by create and [**dp\_cic\_reconfigure()**](cic__core_8h.md#function-dp_cic_reconfigure). 
 
 
         
@@ -131,7 +131,7 @@ uint32_t dp_cic_state_t::bits;
 
 
 
-The input word's width, sign included: the precision, or `CIC_REG_BITS - shift` when that is less; derived. 
+The input word's width, sign included: the precision, or `DP_CIC_REG_BITS - shift` when that is less; derived. 
 
 
         
@@ -160,7 +160,7 @@ Sticky: 1 once an input component reached the bound ([**dp\_cic\_get\_full\_scal
 ### variable comb\_im 
 
 ```C++
-uint64_t dp_cic_state_t::comb_im[CIC_N];
+uint64_t dp_cic_state_t::comb_im[DP_CIC_N];
 ```
 
 
@@ -177,7 +177,7 @@ Previous comb input per stage, imag path; running state.
 ### variable comb\_re 
 
 ```C++
-uint64_t dp_cic_state_t::comb_re[CIC_N];
+uint64_t dp_cic_state_t::comb_re[DP_CIC_N];
 ```
 
 
@@ -228,7 +228,7 @@ Unit amplitude as an integer, `2^(bits - 1 - headroom_bits)`; derived.
 ### variable integ\_im 
 
 ```C++
-uint64_t dp_cic_state_t::integ_im[CIC_N];
+uint64_t dp_cic_state_t::integ_im[DP_CIC_N];
 ```
 
 
@@ -245,7 +245,7 @@ Integrator accumulators, imag path; running state.
 ### variable integ\_re 
 
 ```C++
-uint64_t dp_cic_state_t::integ_re[CIC_N];
+uint64_t dp_cic_state_t::integ_re[DP_CIC_N];
 ```
 
 
@@ -318,7 +318,7 @@ uint32_t dp_cic_state_t::precision;
 
 
 
-CIC\_PRECISION\_16, \_32 or \_64; config, set by create (CIC\_PRECISION\_DEFAULT) and [**dp\_cic\_set\_precision()**](cic__core_8h.md#function-dp_cic_set_precision). 
+DP\_CIC\_PRECISION\_16, \_32 or \_64; config, set by create (DP\_CIC\_PRECISION\_DEFAULT) and [**dp\_cic\_set\_precision()**](cic__core_8h.md#function-dp_cic_set_precision). 
 
 
         
@@ -335,7 +335,7 @@ uint32_t dp_cic_state_t::shift;
 
 
 
-Normalizing right-shift in bits, `CIC_N * log2(R)`; derived from R. 
+Normalizing right-shift in bits, `DP_CIC_N * log2(R)`; derived from R. 
 
 
         

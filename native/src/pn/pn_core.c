@@ -49,7 +49,8 @@ dp_pn_create_mls (uint64_t poly, uint64_t seed, uint32_t length, int lfsr)
      they call dp_pn_create(), which takes the mask verbatim. dp_pn_mls_poly()
      is 0 outside 2..64, so a width with no m-sequence keeps poly 0 and is
      built exactly as dp_pn_create() builds it. */
-  return dp_pn_create (poly ? poly : dp_pn_mls_poly (length), seed, length, lfsr);
+  return dp_pn_create (poly ? poly : dp_pn_mls_poly (length), seed, length,
+                       lfsr);
 }
 
 void
@@ -79,15 +80,16 @@ void
 dp_pn_get_state (const dp_pn_state_t *state, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_pn_state_bytes (state));
-  dp_w_hdr (&w, DP_PN_STATE_MAGIC, DP_PN_STATE_VERSION, dp_pn_state_bytes (state));
+  dp_w_hdr (&w, DP_PN_STATE_MAGIC, DP_PN_STATE_VERSION,
+            dp_pn_state_bytes (state));
   dp_w_u64 (&w, state->reg);
 }
 
 int
 dp_pn_set_state (dp_pn_state_t *state, const void *blob)
 {
-  int rc = dp_state_validate (blob, dp_pn_state_bytes (state), DP_PN_STATE_MAGIC,
-                              DP_PN_STATE_VERSION);
+  int rc = dp_state_validate (blob, dp_pn_state_bytes (state),
+                              DP_PN_STATE_MAGIC, DP_PN_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, dp_pn_state_bytes (state));
@@ -104,8 +106,8 @@ dp_pn_set_state (dp_pn_state_t *state, const void *blob)
      the x^length term the Galois step is a bijection on the non-zero
      states, and the Fibonacci step always feeds x^0 back, so neither can
      reach zero from the non-zero seed create() requires. */
-  const int zero_ok
-      = state->kind == DP_PN_GALOIS && !((state->poly >> state->topshift) & 1u);
+  const int zero_ok = state->kind == DP_PN_GALOIS
+                      && !((state->poly >> state->topshift) & 1u);
   if ((reg == 0 && !zero_ok) || (reg & ~state->mask))
     return DP_ERR_INVALID;
   state->reg = reg;

@@ -72,7 +72,8 @@ main (void)
          the spectrum with a notch inside it, plus a guard. */
       const double lo = 0.05, hi = 0.45, nlo = 0.20, nhi = 0.24, guard = 0.005;
 
-      dp_npr_meas_t probe = dp_nprmeas_analyze (m, x, n, lo, hi, nlo, nhi, guard);
+      dp_npr_meas_t probe
+          = dp_nprmeas_analyze (m, x, n, lo, hi, nlo, nhi, guard);
       if (!isfinite (probe.npr_db))
         {
           (void)fprintf (stderr,

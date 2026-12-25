@@ -111,7 +111,8 @@ main (void)
   /* reset */
   dp_wfm_synth_reset (obj);
 
-  /* ── clean (snr >= DP_WFM_SYNTH_SNR_CLEAN) generates no AWGN; baseband no LO ──
+  /* ── clean (snr >= DP_WFM_SYNTH_SNR_CLEAN) generates no AWGN; baseband no LO
+   * ──
    */
   {
     /* clean tone with a freq offset: LO present, no AWGN */
@@ -660,9 +661,9 @@ main (void)
        be refused here too, with the length right. The clean blob has no
        AWGN child, which is why it never changed length. */
     {
-      dp_wfm_synth_state_t *clean
-          = dp_wfm_synth_create (DP_WFM_SYNTH_SYMBOLS, 1e6, 0.0,
-                                 DP_WFM_SYNTH_SNR_CLEAN, 0, 1, 3, 7, 0, 0, 0.0);
+      dp_wfm_synth_state_t *clean = dp_wfm_synth_create (
+          DP_WFM_SYNTH_SYMBOLS, 1e6, 0.0, DP_WFM_SYNTH_SNR_CLEAN, 0, 1, 3, 7,
+          0, 0, 0.0);
       dp_wfm_synth_state_t *noisy = dp_wfm_synth_create (
           DP_WFM_SYNTH_SYMBOLS, 1e6, 0.0, 10.0, 0, 1, 3, 7, 0, 0, 0.0);
       dp_wfm_synth_state_t *target = dp_wfm_synth_create (
@@ -715,10 +716,12 @@ main (void)
     dp_wfm_synth_state_t *b = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, 1e6, 0.0,
                                                    3.0, 1, 9, 2, 7, 0, 0, 0.0);
     DP_CHECK (a != NULL && b != NULL);
-    const dp_wfm_seq_t  syn = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync, .len = 2 };
-    const dp_wfm_seq_t  pl  = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = 5 };
+    const dp_wfm_seq_t syn
+        = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync, .len = 2 };
+    const dp_wfm_seq_t pl
+        = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = 5 };
     dp_wfm_frame_desc_t fd;
-    uint8_t          chips[116];
+    uint8_t             chips[116];
     DP_CHECK (dp_wfm_frame_fixed (&fd, NULL, 0, &syn, &pl, 1) == 0);
     DP_CHECK (dp_wfm_dsss_desc_chips (&fd, NULL, acq, 8, 3, dcode, 4, chips,
                                       sizeof chips)
@@ -781,8 +784,8 @@ main (void)
     uint8_t pay18[18];
     for (size_t i = 0; i < 18; i++)
       pay18[i] = pay[i % 5];
-    const int modes[3]
-        = { DP_WFM_DSSS_DATA_NONE, DP_WFM_DSSS_DATA_BITS, DP_WFM_DSSS_DATA_PRBS };
+    const int modes[3] = { DP_WFM_DSSS_DATA_NONE, DP_WFM_DSSS_DATA_BITS,
+                           DP_WFM_DSSS_DATA_PRBS };
 
     for (int mi = 0; mi < 3; mi++)
       {
@@ -1094,17 +1097,20 @@ main (void)
         for (size_t j = 0; j < F; j++)
           spelled[f * F + j] = (j < W) ? 0u : (uint8_t)(pay18[cur++] & 1u);
 
-      dp_wfm_synth_state_t *win = dp_wfm_synth_create (
-          DP_WFM_SYNTH_DSSS, fs, 0.01 * fs, 100.0, 1, 9, (int)spc, 7, 0, 0, 0.0);
-      dp_wfm_synth_state_t *flat = dp_wfm_synth_create (
-          DP_WFM_SYNTH_DSSS, fs, 0.01 * fs, 100.0, 1, 9, (int)spc, 7, 0, 0, 0.0);
+      dp_wfm_synth_state_t *win
+          = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs, 0.01 * fs, 100.0, 1, 9,
+                                 (int)spc, 7, 0, 0, 0.0);
+      dp_wfm_synth_state_t *flat
+          = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs, 0.01 * fs, 100.0, 1, 9,
+                                 (int)spc, 7, 0, 0, 0.0);
       DP_REQUIRE (win && flat);
       DP_CHECK (dp_wfm_synth_set_dsss_cont (win, code, sf, cps,
                                             DP_WFM_DSSS_DATA_BITS, pay18, 18)
                 == 0);
       DP_CHECK (dp_wfm_synth_set_dsss_window (win, W, F) == 0);
-      DP_CHECK (dp_wfm_synth_set_dsss_cont (
-                    flat, code, sf, cps, DP_WFM_DSSS_DATA_BITS, spelled, nfr * F)
+      DP_CHECK (dp_wfm_synth_set_dsss_cont (flat, code, sf, cps,
+                                            DP_WFM_DSSS_DATA_BITS, spelled,
+                                            nfr * F)
                 == 0);
       DP_CHECK (dp_wfm_synth_set_rrc (win, taps, 5) == 0);
       DP_CHECK (dp_wfm_synth_set_rrc (flat, taps, 5) == 0);
@@ -1164,8 +1170,8 @@ main (void)
    *    children (pn carrier + noise + RRC shaping at a power-of-two sps). */
   {
     const float           taps[5] = { 0.1f, 0.2f, 0.4f, 0.2f, 0.1f };
-    dp_wfm_synth_state_t *a = dp_wfm_synth_create (DP_WFM_SYNTH_PN, 1e6, 1000.0,
-                                                   5.0, 1, 7, 4, 7, 0, 0, 0.0);
+    dp_wfm_synth_state_t *a       = dp_wfm_synth_create (
+        DP_WFM_SYNTH_PN, 1e6, 1000.0, 5.0, 1, 7, 4, 7, 0, 0, 0.0);
     DP_CHECK (a && dp_wfm_synth_set_rrc (a, taps, 5) == 0);
     DP_CHECK (a && a->shaper != NULL && a->lo != NULL && a->awgn != NULL
               && a->pn != NULL);
@@ -1176,8 +1182,8 @@ main (void)
     size_t nb   = dp_wfm_synth_state_bytes (a);
     void  *blob = malloc (nb);
     dp_wfm_synth_get_state (a, blob);
-    dp_wfm_synth_state_t *c = dp_wfm_synth_create (DP_WFM_SYNTH_PN, 1e6, 1000.0,
-                                                   5.0, 1, 7, 4, 7, 0, 0, 0.0);
+    dp_wfm_synth_state_t *c = dp_wfm_synth_create (
+        DP_WFM_SYNTH_PN, 1e6, 1000.0, 5.0, 1, 7, 4, 7, 0, 0, 0.0);
     DP_CHECK (c && dp_wfm_synth_set_rrc (c, taps, 5) == 0);
     DP_CHECK (dp_wfm_synth_set_state (c, blob) == 0);
     dp_wfm_synth_steps (c, cont, 312); /* resume from the handed-off state */
@@ -1197,12 +1203,13 @@ main (void)
     dp_wfm_synth_destroy (c);
   }
 
-  /* ── §A  dp_wfm_synth_snr_over_fs / dp_wfm_synth_bps: the ONE SNR conversion ────
+  /* ── §A  dp_wfm_synth_snr_over_fs / dp_wfm_synth_bps: the ONE SNR conversion
+   * ────
    *
    * The header calls dp_wfm_synth_snr_over_fs "the one place this arithmetic
    * lives" and says getting it wrong is SILENT — the waveform is still a
-   * waveform, at an SNR nobody asked for. Both it and dp_wfm_synth_bps had ZERO
-   * mentions in any C test in the tree: the only thing pinning either was
+   * waveform, at an SNR nobody asked for. Both it and dp_wfm_synth_bps had
+   * ZERO mentions in any C test in the tree: the only thing pinning either was
    * test_wfm_compose.c's noise-power table, which reaches them through
    * dp_wfm_snr_over_fs() and only for the six segment-level cases it lists.
    *
@@ -1220,18 +1227,18 @@ main (void)
     DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (1, 2, 1.0, fs_db), 12.0, 1e-12);
     /* mode 3 (Es/No): snr − 10log10(span). The header's own worked example
        says 12 dB at 8 samples/symbol is 2.969 dB over fs. */
-    DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (3, 1, 8.0, fs_db), 2.969100130080565,
-                   1e-12);
-    DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (3, 2, 8.0, fs_db), 2.969100130080565,
-                   1e-12); /* bps is NOT in the Es branch */
-    DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (3, 1, 5.0, 3.0), -3.989700043360187,
-                   1e-12);
+    DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (3, 1, 8.0, fs_db),
+                   2.969100130080565, 1e-12);
+    DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (3, 2, 8.0, fs_db),
+                   2.969100130080565, 1e-12); /* bps is NOT in the Es branch */
+    DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (3, 1, 5.0, 3.0),
+                   -3.989700043360187, 1e-12);
     /* mode 2 (Eb/No): snr + 10log10(bps) − 10log10(span). The same figure
        read as Eb/No on QPSK is exactly 10log10(2) = 3.010 dB hotter. */
-    DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (2, 2, 8.0, fs_db), 5.979400086720377,
-                   1e-12);
-    DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (2, 1, 8.0, fs_db), 2.969100130080565,
-                   1e-12); /* bps 1: Eb/No == Es/No */
+    DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (2, 2, 8.0, fs_db),
+                   5.979400086720377, 1e-12);
+    DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (2, 1, 8.0, fs_db),
+                   2.969100130080565, 1e-12); /* bps 1: Eb/No == Es/No */
     DP_CHECK_NEAR (dp_wfm_synth_snr_over_fs (2, 1, 1.0, 7.0), 7.0, 1e-12);
     /* the span guard: a non-positive span is treated as 1 sample, so the
        conversion degenerates to the identity rather than to −inf/NaN. */
@@ -1279,7 +1286,8 @@ main (void)
     dp_wfm_synth_destroy (ds);
   }
 
-  /* ── §C  set_dsss_chips: the install path a dp_wfm_frame_desc_t burst takes ──
+  /* ── §C  set_dsss_chips: the install path a dp_wfm_frame_desc_t burst takes
+   * ──
    *
    * A public entry point with zero mentions anywhere in the tree. It is the
    * spreading half of set_dsss(), split out so a caller who assembled the
@@ -1654,18 +1662,18 @@ main (void)
         for (int j = 0; j < 4; j++)
           {
             if (kind == 0)
-              mk[j] = dp_wfm_synth_create (DP_WFM_SYNTH_TONE, 1e6, 1.25e5, 100.0,
-                                           0, 1, 8, 7, 0, 0, 0.0);
+              mk[j] = dp_wfm_synth_create (DP_WFM_SYNTH_TONE, 1e6, 1.25e5,
+                                           100.0, 0, 1, 8, 7, 0, 0, 0.0);
             else if (kind == 1)
               {
-                mk[j] = dp_wfm_synth_create (DP_WFM_SYNTH_CHIRP, 1e6, 1e4, 100.0,
-                                             0, 1, 8, 7, 0, 0, 3e5);
+                mk[j] = dp_wfm_synth_create (DP_WFM_SYNTH_CHIRP, 1e6, 1e4,
+                                             100.0, 0, 1, 8, 7, 0, 0, 3e5);
                 if (mk[j])
                   dp_wfm_synth_set_chirp_span (mk[j], PN_N);
               }
             else
-              mk[j] = dp_wfm_synth_create (DP_WFM_SYNTH_BPSK, 1e6, 0.0, 12.0, 0,
-                                           7, 4, 9, 0, 0, 0.0);
+              mk[j] = dp_wfm_synth_create (DP_WFM_SYNTH_BPSK, 1e6, 0.0, 12.0,
+                                           0, 7, 4, 9, 0, 0, 0.0);
             DP_REQUIRE (mk[j] != NULL);
           }
         dp_wfm_synth_state_t *p = mk[0], *r = mk[1], *ip = mk[2], *sp = mk[3];
@@ -1865,7 +1873,8 @@ main (void)
       DP_REQUIRE_MSG (sy != NULL, "accessors: symbols create");
       DP_CHECK (dp_wfm_synth_set_rrc (sy, taps, 1) == DP_OK);
       DP_CHECK (sy->shaper != NULL);
-      DP_CHECK (dp_wfm_synth_set_wtype (sy, DP_WFM_SYNTH_TONE) == DP_ERR_INVALID);
+      DP_CHECK (dp_wfm_synth_set_wtype (sy, DP_WFM_SYNTH_TONE)
+                == DP_ERR_INVALID);
       DP_CHECK (dp_wfm_synth_set_wtype (sy, DP_WFM_SYNTH_NOISE)
                 == DP_ERR_INVALID);
       DP_CHECK (dp_wfm_synth_set_wtype (sy, DP_WFM_SYNTH_CHIRP)
@@ -1913,7 +1922,8 @@ main (void)
                              0x80000000u };
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++)
       DP_STATE_FORGE_TEST (dp_wfm_synth, dst, DP_WFM_SYNTH_STATE_MAGIC,
-                           DP_WFM_SYNTH_STATE_VERSION, H, &bad[i], sizeof bad[i]);
+                           DP_WFM_SYNTH_STATE_VERSION, H, &bad[i],
+                           sizeof bad[i]);
     dp_wfm_synth_destroy (dst);
 
     /* With a shaper attached every type but symbols, bits and dsss reads the
@@ -1977,8 +1987,8 @@ main (void)
        only place it in [0, nsps), and nsps may not be 0. A refusal leaves the
        synth byte-identical (DP_STATE_FORGE_TEST proves that for the blob; the
        setters are checked by their return and by reading the field back). */
-    s = dp_wfm_synth_create (DP_WFM_SYNTH_SYMBOLS, 1000000.0, 0.0, 100.0, 0, 1, 8,
-                             7, 0, 0, 0.0);
+    s = dp_wfm_synth_create (DP_WFM_SYNTH_SYMBOLS, 1000000.0, 0.0, 100.0, 0, 1,
+                             8, 7, 0, 0, 0.0);
     DP_CHECK (s != NULL);
     if (s)
       {
@@ -2051,8 +2061,8 @@ main (void)
       const uint8_t code[31]
           = { 1, 0, 1, 1, 0, 0, 1, 0, 1, 0, 1, 1, 0, 1, 0, 0,
               1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0, 1, 1 };
-      s = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, 1000000.0, 0.0, 3.0, 1, 9, 2, 7,
-                               0, 0, 0.0);
+      s = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, 1000000.0, 0.0, 3.0, 1, 9, 2,
+                               7, 0, 0, 0.0);
       DP_CHECK (s != NULL);
       if (s)
         {
@@ -2097,8 +2107,8 @@ main (void)
             DP_STATE_ACCEPT_TEST (dp_wfm_synth, s, H + AT_CHIP_N, ok,
                                   sizeof ok);
             DP_STATE_FORGE_TEST (dp_wfm_synth, s, DP_WFM_SYNTH_STATE_MAGIC,
-                                 DP_WFM_SYNTH_STATE_VERSION, H + AT_CHIP_N, bad,
-                                 sizeof bad);
+                                 DP_WFM_SYNTH_STATE_VERSION, H + AT_CHIP_N,
+                                 bad, sizeof bad);
             float _Complex more[64];
             dp_wfm_synth_steps (s, more, 64); /* returns, or the run stalls */
             DP_CHECK (s->chip_n > lim);
@@ -2110,8 +2120,8 @@ main (void)
     /* The DSSS window: a start past a non-zero end is what
        dp_wfm_synth_set_dsss_window refuses, so a blob carrying one is refused
        too, and refused before any other field commits. */
-    s = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, 1000000.0, 0.0, 100.0, 1, 9, 4, 7,
-                             0, 0, 0.0);
+    s = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, 1000000.0, 0.0, 100.0, 1, 9, 4,
+                             7, 0, 0, 0.0);
     DP_CHECK (s != NULL);
     if (s)
       {

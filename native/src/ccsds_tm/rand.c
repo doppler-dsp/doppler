@@ -57,7 +57,8 @@ const dp_ccsds_tm_rand_t dp_CCSDS_TM_RAND_LEGACY = {
 };
 
 int
-dp_ccsds_tm_rand_init (dp_ccsds_tm_rand_state_t *s, const dp_ccsds_tm_rand_t *r)
+dp_ccsds_tm_rand_init (dp_ccsds_tm_rand_state_t *s,
+                       const dp_ccsds_tm_rand_t *r)
 {
   /* NULL is dp_ccsds_tm_rand_select's refusal, so it is refused here too:
      reading it as the default would undo that refusal silently (#1633). */
@@ -105,7 +106,8 @@ dp_ccsds_tm_rand_seq (uint8_t *out, size_t n)
 }
 
 int
-dp_ccsds_tm_randomise_with (const dp_ccsds_tm_rand_t *r, uint8_t *bits, size_t n)
+dp_ccsds_tm_randomise_with (const dp_ccsds_tm_rand_t *r, uint8_t *bits,
+                            size_t n)
 {
   dp_ccsds_tm_rand_state_t s;
   if (dp_ccsds_tm_rand_init (&s, r) != DP_OK)

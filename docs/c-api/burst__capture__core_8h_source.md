@@ -23,16 +23,16 @@
 #include "doppler/pn/pn_core.h"
 #include "doppler/cvt/cvt_core.h"
 
-#define BURST_CAPTURE_HITS 16u
+#define DP_BURST_CAPTURE_HITS 16u
 
-#define BURST_CAPTURE_REFINE_INTERP 4u
+#define DP_BURST_CAPTURE_REFINE_INTERP 4u
 
-#define BURST_CAPTURE_MAX_PHASES 4u
+#define DP_BURST_CAPTURE_MAX_PHASES 4u
 
-#define BURST_CAPTURE_EDGE_TWINS 4u
+#define DP_BURST_CAPTURE_EDGE_TWINS 4u
 
-#define BURST_CAPTURE_STATE_MAGIC DP_FOURCC ('B', 'C', 'A', 'P')
-#define BURST_CAPTURE_STATE_VERSION 7u
+#define DP_BURST_CAPTURE_STATE_MAGIC DP_FOURCC ('B', 'C', 'A', 'P')
+#define DP_BURST_CAPTURE_STATE_VERSION 7u
 
 #ifdef __cplusplus
 extern "C" {
@@ -45,7 +45,7 @@ typedef struct
   double   doppler_res_hz; 
   double   cn0_dbhz_est;   
   double   doppler_rate_hz_s; 
-} burst_capture_event_t;
+} dp_burst_capture_event_t;
 
 typedef struct
 {
@@ -54,7 +54,7 @@ typedef struct
   double   cn0_dbhz;   
   double   test_stat;  
   double   peak_mag;   
-} burst_capture_detection_t;
+} dp_burst_capture_detection_t;
 
 typedef struct
 {
@@ -63,12 +63,12 @@ typedef struct
   double   doppler_hz; 
   double   cn0_dbhz;   
   double   peak_mag;   
-  uint32_t phase[BURST_CAPTURE_MAX_PHASES]; 
+  uint32_t phase[DP_BURST_CAPTURE_MAX_PHASES]; 
   uint32_t n_phase;    
   int      refined;    
   int      shadowed;   
   double   doppler_rate_hz_s; 
-} burst_capture_pending_t;
+} dp_burst_capture_pending_t;
 
 typedef struct
 {
@@ -109,7 +109,8 @@ typedef struct
    * detection whose history is gone is swept, counted in `dropped` unless
    * it was shadowed. That is what bounds retention (see the trim rule in the
    * implementation). */
-  burst_capture_pending_t *q; 
+  dp_burst_capture_pending_t
+        *q;       
   size_t q_cap;   
   size_t q_head;  
   size_t pending; 
@@ -127,12 +128,12 @@ typedef struct
    * §6.1 weighs (that one is the whole stream). It is also what lets a C
    * consumer borrow a window through dp_burst_capture_window() and hand it
    * onward with no further copy. */
-  burst_capture_detection_t *det;     
+  dp_burst_capture_detection_t *det;     
   size_t                     det_cap; 
   size_t                     det_len; 
   float _Complex *win;     
   size_t          win_cap; 
-  burst_capture_event_t *ev; 
+  dp_burst_capture_event_t *ev; 
   size_t ev_cap;           
   size_t ev_len;           
   uint8_t *released;       
@@ -182,20 +183,20 @@ size_t dp_burst_capture_detections_max_out (dp_burst_capture_state_t *state,
                                          size_t n);
 
 size_t dp_burst_capture_detections (dp_burst_capture_state_t *state, size_t n,
-                                 burst_capture_detection_t *out,
+                                 dp_burst_capture_detection_t *out,
                                  size_t max_out);
 
 size_t dp_burst_capture_events_max_out (dp_burst_capture_state_t *state, size_t n);
 
 size_t dp_burst_capture_events (dp_burst_capture_state_t *state, size_t n,
-                             burst_capture_event_t *out, size_t max_out);
+                             dp_burst_capture_event_t *out, size_t max_out);
 
 size_t dp_burst_capture_ready (const dp_burst_capture_state_t *state);
 
 const float _Complex *dp_burst_capture_window (const dp_burst_capture_state_t *state,
                                            size_t i);
 
-const burst_capture_event_t *
+const dp_burst_capture_event_t *
 dp_burst_capture_event_at (const dp_burst_capture_state_t *state, size_t i);
 
 int dp_burst_capture_release (dp_burst_capture_state_t *state, size_t i);

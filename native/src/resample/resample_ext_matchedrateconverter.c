@@ -949,7 +949,7 @@ MatchedRateConverter_setprop_cic_headroom_bits (
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "RateConverter: cic_headroom_bits is outside what "
                     "dp_cic_headroom_bits_ok() accepts (0 to "
-                    "CIC_HEADROOM_BITS_MAX)",
+                    "DP_CIC_HEADROOM_BITS_MAX)",
                     (long long)_rc);
       return -1;
     }
@@ -1102,7 +1102,7 @@ static PyGetSetDef MatchedRateConverter_getset[] = {
     "2**cic_headroom_bits when the plan has a CIC, and `step` doubles with "
     "each bit. Setting `cic_precision` puts it back to that precision's own. "
     "Setting it resets the converter. Raises ValueError, changing nothing, "
-    "outside 0 to CIC_HEADROOM_BITS_MAX.\n"
+    "outside 0 to DP_CIC_HEADROOM_BITS_MAX.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -1110,8 +1110,8 @@ static PyGetSetDef MatchedRateConverter_getset[] = {
     "    On assignment, if ``dp_RateConverter_set_cic_headroom_bits``\n"
     "    refuses the value by returning non-zero. The exception message is\n"
     "    ``RateConverter: cic_headroom_bits is outside what\n"
-    "    dp_cic_headroom_bits_ok() accepts (0 to CIC_HEADROOM_BITS_MAX)``,\n"
-    "    with the return code appended.\n",
+    "    dp_cic_headroom_bits_ok() accepts (0 to\n"
+    "    DP_CIC_HEADROOM_BITS_MAX)``, with the return code appended.\n",
     NULL },
   { "full_scale", (getter)MatchedRateConverter_getprop_full_scale, NULL,
     "The input bound of this plan: a component at or beyond it is clipped. "
@@ -1512,12 +1512,11 @@ static PyTypeObject MatchedRateConverterObjType = {
     "    matched filter has a symbol duration, and the planner still knows\n"
     "    nothing of symbols.\n"
     "num_phases : int, default 1024\n"
-    "    Terminal-stage arms; a power of two from 2 to RESAMP_MAX_PHASES "
-    "(2^32),\n"
-    "    the most the terminal resampler's 32-bit phase word can address. "
-    "Sets\n"
-    "    the fractional timing resolution to `1/num_phases` of an output "
-    "period.\n"
+    "    Terminal-stage arms; a power of two from 2 to DP_RESAMP_MAX_PHASES\n"
+    "    (2^32), the most the terminal resampler's 32-bit phase word can\n"
+    "    address. Sets the fractional timing resolution to `1/num_phases` of "
+    "an\n"
+    "    output period.\n"
     "arms : Literal[\"sampled\", \"symbol\", \"unit_noise\"], default "
     "\"sampled\"\n"
     "    Which arms the bank is built from. \"sampled\" samples the pulse at "

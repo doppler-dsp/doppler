@@ -9,10 +9,10 @@
 
 ```C++
 
-#ifndef WFM_DEFAULTS_H
-#define WFM_DEFAULTS_H
+#ifndef DP_WFM_DEFAULTS_H
+#define DP_WFM_DEFAULTS_H
 
-#define WFM_SOURCE_DEFAULTS \
+#define DP_WFM_SOURCE_DEFAULTS \
   { \
     .snr = 100.0, \
     .sps = 1, \
@@ -23,18 +23,18 @@
     .acq_reps = 1, \
     .constellation = 4 /* ofdm_constellation: auto */, \
     .code_rate = 4 /* ofdm_code_rate: auto */, \
-    .window = WFM_WINDOW_UNSET, \
+    .window = DP_WFM_WINDOW_UNSET, \
     .mac = 3 /* ofdm_mac: auto */, \
     .bandwidth = 20e6 \
   }
 
-#define WFM_SEGMENT_DEFAULTS \
+#define DP_WFM_SEGMENT_DEFAULTS \
   { \
     .fs = 1.0, \
     .repeats = 1 \
   }
 
-#endif /* WFM_DEFAULTS_H */
+#endif /* DP_WFM_DEFAULTS_H */
 ```
 
 

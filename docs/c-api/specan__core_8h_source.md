@@ -79,8 +79,8 @@ extern "C"
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * ddc + psd children + the pending decimated samples (sized to n*navg);
  * display/rate config restored by create. */
-#define SPECAN_STATE_MAGIC DP_FOURCC ('S','P','A','N')
-#define SPECAN_STATE_VERSION 1u
+#define DP_SPECAN_STATE_MAGIC DP_FOURCC ('S','P','A','N')
+#define DP_SPECAN_STATE_VERSION 1u
 size_t dp_specan_state_bytes (const dp_specan_state_t *state);
 void dp_specan_get_state (const dp_specan_state_t *state, void *blob);
 int dp_specan_set_state (dp_specan_state_t *state, const void *blob);

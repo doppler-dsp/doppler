@@ -28,7 +28,8 @@ sf_loop (int order, double kp, double ki, double kr, double delay, double gain,
          double A[SF_MAXN][SF_MAXN], double *b, double *c, double *d)
 {
   if ((order != 2 && order != 3) || !isfinite (kp) || !isfinite (ki)
-      || !isfinite (kr) || !(delay >= 0.0 && delay <= DP_STATE_FILTER_DELAY_LIMIT)
+      || !isfinite (kr)
+      || !(delay >= 0.0 && delay <= DP_STATE_FILTER_DELAY_LIMIT)
       || !(gain > 0.0) || !isfinite (gain))
     return 0;
   const int    nl = order == 3 ? 3 : 2; /* phase, frequency, [rate] */
@@ -353,7 +354,8 @@ dp_state_filter_params_ok (double bn, double t)
   if (!(t > 0.0))
     return 0;
   const double B = bn * t; /* negative for a negative bn; NaN fails below */
-  return B == 0.0 || (B >= DP_STATE_FILTER_BNT_MIN && B <= DP_STATE_FILTER_BNT_MAX);
+  return B == 0.0
+         || (B >= DP_STATE_FILTER_BNT_MIN && B <= DP_STATE_FILTER_BNT_MAX);
 }
 
 void
@@ -478,7 +480,8 @@ dp_state_filter_get_state (const dp_state_filter_state_t *state, void *blob)
 {
   const size_t total = dp_state_filter_state_bytes (state);
   dp_writer_t  w     = dp_writer_init (blob, total);
-  dp_w_hdr (&w, DP_STATE_FILTER_STATE_MAGIC, DP_STATE_FILTER_STATE_VERSION, total);
+  dp_w_hdr (&w, DP_STATE_FILTER_STATE_MAGIC, DP_STATE_FILTER_STATE_VERSION,
+            total);
   dp_w_u32 (&w, 0u); /* flavor: fixed-gain */
   dp_w_u32 (&w, 0u);
   dp_w_f64 (&w, state->kp);
@@ -494,8 +497,8 @@ int
 dp_state_filter_set_state (dp_state_filter_state_t *state, const void *blob)
 {
   const size_t total = dp_state_filter_state_bytes (state);
-  int          rc = dp_state_validate (blob, total, DP_STATE_FILTER_STATE_MAGIC,
-                                       DP_STATE_FILTER_STATE_VERSION);
+  int rc = dp_state_validate (blob, total, DP_STATE_FILTER_STATE_MAGIC,
+                              DP_STATE_FILTER_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r   = dp_reader_init (blob, total);

@@ -3,14 +3,14 @@
  * @brief Validation: BPSK symbol timing with the DTTL on both rails and on
  *        the in-phase rail alone, from every starting carrier phase.
  *
- * MpskReceiver builds the in-phase DTTL for BPSK (DP_RATESYNC_TED_DTTL_INPHASE,
- * doppler#3598): once the carrier is removed the other rail holds only
- * noise. Before that the signal can sit on the other rail, where the
- * in-phase detector reads none of it, and the carrier loop needs strobes
- * that hold the symbol. This says whether the two wait for each other: it
- * starts the carrier at 0, 45, 80 and 90 degrees and the strobe anywhere in
- * the symbol, and times how long the strobe takes to settle and how often it
- * leaves the symbol after.
+ * MpskReceiver builds the in-phase DTTL for BPSK
+ * (DP_RATESYNC_TED_DTTL_INPHASE, doppler#3598): once the carrier is removed
+ * the other rail holds only noise. Before that the signal can sit on the other
+ * rail, where the in-phase detector reads none of it, and the carrier loop
+ * needs strobes that hold the symbol. This says whether the two wait for each
+ * other: it starts the carrier at 0, 45, 80 and 90 degrees and the strobe
+ * anywhere in the symbol, and times how long the strobe takes to settle and
+ * how often it leaves the symbol after.
  *
  *   - **Stimulus.** Random +-1 symbols, rectangles SPS samples long with a
  *     fractional start, each edge sample holding the two symbols in
@@ -104,11 +104,11 @@
  * ## The timing lock on noise (`--noise N`)
  *
  * N decisions of the BPSK timing lock with no signal, for each pulse: how
- * many pass DP_RATESYNC_LOCK_TRANS_THRESH. Its looks are the symbols whose sign
- * changed, and a sign change picked out of noise reads above 0, so the count
- * is on the receiver's own looks. `--check` holds the rate to
- * DP_RATESYNC_LOCK_PFA; its failing case is the level of the lock that looks at
- * every symbol, 0.311.
+ * many pass DP_RATESYNC_LOCK_TRANS_THRESH. Its looks are the symbols whose
+ * sign changed, and a sign change picked out of noise reads above 0, so the
+ * count is on the receiver's own looks. `--check` holds the rate to
+ * DP_RATESYNC_LOCK_PFA; its failing case is the level of the lock that looks
+ * at every symbol, 0.311.
  *
  * Usage:  mpsk_receiver_dttl [--check] [--emit] [--trials N] [--esn0 DB]
  *                            [--frames N] [--seed0 S] [--settle N]
@@ -196,8 +196,9 @@ run (double tau, int ted, double bn_carrier)
   dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
       2, SPS, 0, DP_MPSK_RX_PULSE_IANDD, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
       DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, bn_carrier, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
-      DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0,
-      DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO, DP_RATESYNC_TED_DTTL);
+      DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH,
+      0.0, 0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO,
+      DP_RATESYNC_TED_DTTL);
   if (!rx)
     abort ();
   rx->l.timing.ted = ted;
@@ -562,8 +563,9 @@ settle_rx (double bn)
   dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
       2, SPS, 0, DP_MPSK_RX_PULSE_IANDD, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
       DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
-      DP_ASYNC_DSSS_RX_DEMOD_ZETA, bn, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0,
-      DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO, DP_RATESYNC_TED_DTTL);
+      DP_ASYNC_DSSS_RX_DEMOD_ZETA, bn, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0,
+      0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO,
+      DP_RATESYNC_TED_DTTL);
   if (!rx)
     abort ();
   rx->l.timing.ted = DP_RATESYNC_TED_DTTL_INPHASE;
@@ -704,8 +706,8 @@ noise_passes (int pulse, uint32_t seed, long want, long *old)
 static int
 noise_mode (long want, uint32_t seed, int check, int emit)
 {
-  static const int   pulse[2] = { DP_MPSK_RX_PULSE_IANDD, DP_MPSK_RX_PULSE_RRC };
-  static const char *name[2]  = { "rectangular", "rrc" };
+  static const int pulse[2] = { DP_MPSK_RX_PULSE_IANDD, DP_MPSK_RX_PULSE_RRC };
+  static const char *name[2] = { "rectangular", "rrc" };
   if (emit)
     printf ("# noise\npulse,seed0,decisions,passes,lo,hi,passes_0p311\n");
   for (int p = 0; p < 2; p++)
@@ -746,7 +748,8 @@ static int
 settle_mode (int trials, uint32_t seed0, int check, int emit)
 {
   static const double ess[] = { 4.0, 5.5, 7.0, 10.0 };
-  static const double bns[] = { DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, 0.0025, 0.01 };
+  static const double bns[]
+      = { DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, 0.0025, 0.01 };
   if (emit)
     printf ("# settle\nesn0_db,bn,seed0,trials,used0,slips0,used1,slips1,"
             "jitter,shift,windows,open,scatter,rule_ppm,meas_ppm\n");
@@ -756,9 +759,10 @@ settle_mode (int trials, uint32_t seed0, int check, int emit)
         const double es = ess[a], bn = bns[b];
         const double sd = sqrt (DP_ADR_SETTLE_JITTER * bn);
         /* One and a half deviations inside the edge, and the edge itself. */
-        const double d[2] = { 0.5 - 1.5 * sd, 0.5 - DP_ADR_SETTLE_SHIFT * MAP_X };
-        long         used[2] = { 0, 0 }, slip[2] = { 0, 0 };
-        double       z[2], sum[4]                = { 0.0 };
+        const double d[2]
+            = { 0.5 - 1.5 * sd, 0.5 - DP_ADR_SETTLE_SHIFT * MAP_X };
+        long   used[2] = { 0, 0 }, slip[2] = { 0, 0 };
+        double z[2], sum[4]                = { 0.0 };
         for (int q = 0; q < 2; q++)
           {
             for (int i = 0; i < trials; i++)
@@ -869,7 +873,8 @@ main (int argc, char **argv)
   if (frames > 0)
     return frames_mode (frames, seed0, es, emit);
   DP_SAY_TO (emit ? stderr : stdout);
-  static const int teds[2] = { DP_RATESYNC_TED_DTTL, DP_RATESYNC_TED_DTTL_INPHASE };
+  static const int teds[2]
+      = { DP_RATESYNC_TED_DTTL, DP_RATESYNC_TED_DTTL_INPHASE };
   static const char *name[2] = { "both", "inphase" };
   int               *s[2];
   for (int d = 0; d < 2; d++)

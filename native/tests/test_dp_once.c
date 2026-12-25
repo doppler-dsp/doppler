@@ -79,10 +79,10 @@ info_block (uint8_t *frame, uint8_t *bits)
 static void
 first_use (job_t *j)
 {
-  dp_awgn_state_t *g = dp_awgn_create (1000u + (uint64_t)j->id, 1.0f);
-  dp_lo_state_t   *l = dp_lo_create (0.01 * (double)(j->id + 1));
-  dp_resamp_state_t  *r = dp_resamp_create (0.9);
-  j->ok              = g != NULL && l != NULL && r != NULL;
+  dp_awgn_state_t   *g = dp_awgn_create (1000u + (uint64_t)j->id, 1.0f);
+  dp_lo_state_t     *l = dp_lo_create (0.01 * (double)(j->id + 1));
+  dp_resamp_state_t *r = dp_resamp_create (0.9);
+  j->ok                = g != NULL && l != NULL && r != NULL;
   if (g)
     dp_awgn_generate (g, NS, j->awgn, NS);
   if (l)
@@ -100,13 +100,13 @@ first_use (job_t *j)
   dp_awgn_destroy (g);
   dp_lo_destroy (l);
 
-  uint8_t          frame[DP_CCSDS_TM_RS_K], bits[DP_CCSDS_TM_RS_K * 8u];
+  uint8_t             frame[DP_CCSDS_TM_RS_K], bits[DP_CCSDS_TM_RS_K * 8u];
   dp_wfm_frame_desc_t d;
   dp_conv_enc_t       enc;
   info_block (frame, bits);
   dp_conv_enc_init (&enc);
-  j->nsym = dp_ccsds_tm_frame_encode (&CFG, &enc, frame, DP_CCSDS_TM_RS_K, j->sym,
-                                      MAX_SYM);
+  j->nsym = dp_ccsds_tm_frame_encode (&CFG, &enc, frame, DP_CCSDS_TM_RS_K,
+                                      j->sym, MAX_SYM);
   if (dp_ccsds_tm_frame_describe (&CFG, DP_CCSDS_TM_RS_K, bits, &d) == 0
       && d.field[0].seq.bits)
     memcpy (j->marker, d.field[0].seq.bits, sizeof j->marker);

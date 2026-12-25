@@ -32,9 +32,9 @@ extern "C"
 {
 #endif
 
-  typedef struct ddcr_state
+  typedef struct dp_ddcr_state
   {
-    hbdecim_r2c_state_t   *r2c;  
+    dp_hbdecim_r2c_state_t *r2c; 
     dp_lo_state_t            *lo;   
     dp_RateConverter_state_t *rc;   
     double                 rate; 
@@ -64,16 +64,17 @@ extern "C"
    * RateConverter) into one flat POD, so a fresh DDCR built from the same
    * (norm_freq, rate) descriptor resumes a stream bit-exactly on any
    * thread/process/pod.  Standard bytes interface (see dp_state.h): the blob is
-   * `[dp_state_hdr_t][ddcr_extra_t][r2c][lo][rc]`, each child a self-contained
-   * sub-blob with its own envelope.  `rate` is the layout key. */
+   * `[dp_state_hdr_t][dp_ddcr_extra_t][r2c][lo][rc]`, each child a
+   * self-contained sub-blob with its own envelope.  `rate` is the layout key.
+   * */
 
   typedef struct
   {
     double rate; 
-  } ddcr_extra_t;
+  } dp_ddcr_extra_t;
 
-#define DDCR_STATE_MAGIC DP_FOURCC ('D', 'D', 'C', 'R')
-#define DDCR_STATE_VERSION 1u
+#define DP_DDCR_STATE_MAGIC DP_FOURCC ('D', 'D', 'C', 'R')
+#define DP_DDCR_STATE_VERSION 1u
 
   size_t dp_ddcr_state_bytes (const dp_ddcr_state_t *s);
   void dp_ddcr_get_state (const dp_ddcr_state_t *s, void *blob);

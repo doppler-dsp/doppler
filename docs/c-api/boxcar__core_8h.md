@@ -102,9 +102,9 @@ _Boxcar (rectangular) moving-average filter — cf32, fixed window._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**BOXCAR\_MAX\_LEN**](boxcar__core_8h.md#define-boxcar_max_len)  `64`<br> |
-| define  | [**BOXCAR\_STATE\_MAGIC**](boxcar__core_8h.md#define-boxcar_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('B', 'O', 'X', 'C')`<br> |
-| define  | [**BOXCAR\_STATE\_VERSION**](boxcar__core_8h.md#define-boxcar_state_version)  `1u`<br> |
+| define  | [**DP\_BOXCAR\_MAX\_LEN**](boxcar__core_8h.md#define-dp_boxcar_max_len)  `64`<br> |
+| define  | [**DP\_BOXCAR\_STATE\_MAGIC**](boxcar__core_8h.md#define-dp_boxcar_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('B', 'O', 'X', 'C')`<br> |
+| define  | [**DP\_BOXCAR\_STATE\_VERSION**](boxcar__core_8h.md#define-dp_boxcar_state_version)  `1u`<br> |
 
 ## Detailed Description
 
@@ -112,7 +112,7 @@ _Boxcar (rectangular) moving-average filter — cf32, fixed window._ [More...](#
 A sliding-window moving average over the last `len` complex samples: one output per input sample (no rate change). Each step adds the new sample and subtracts the sample leaving the window, so it is O(1) per sample regardless of window length (a running window sum, not a re-summed convolution). The output is the window mean times an optional output `gain`: `gain·(Σ window)/ len`. Because the step must multiply by `1/len` anyway, the gain is folded into a single cached `scale = gain/len`, so applying it is free — a composing loop (e.g. a carrier arm with an AGC) can push its gain into the boxcar and avoid a second multiply.
 
 
-The delay ring is a **fixed in-struct array** (`BOXCAR_MAX_LEN`), so the state is pointer-free POD: it embeds by value into a composing object (a carrier loop's I/Q arm, a smoother ahead of a detector) and serializes as a whole-struct snapshot. A window longer than `BOXCAR_MAX_LEN` is rejected at create/init time. (A bounded window sum also stays numerically clean — unlike a never-reset CIC integrator-comb, whose integrator drifts in float.)
+The delay ring is a **fixed in-struct array** (`DP_BOXCAR_MAX_LEN`), so the state is pointer-free POD: it embeds by value into a composing object (a carrier loop's I/Q arm, a smoother ahead of a detector) and serializes as a whole-struct snapshot. A window longer than `DP_BOXCAR_MAX_LEN` is rejected at create/init time. (A bounded window sum also stays numerically clean — unlike a never-reset CIC integrator-comb, whose integrator drifts in float.)
 
 
 Until the ring fills (the first `len-1` samples after a reset) the ring holds zeros, so the average is taken over a partial window and the output ramps in.
@@ -155,14 +155,14 @@ dp_boxcar_state_t * dp_boxcar_create (
 **Parameters:**
 
 
-* `len` Window length (1 .. BOXCAR\_MAX\_LEN; default 4). 
+* `len` Window length (1 .. DP\_BOXCAR\_MAX\_LEN; default 4). 
 * `gain` Output gain (default 1.0). 
 
 
 
 **Returns:**
 
-Heap state, or NULL when `len` is 0 or above BOXCAR\_MAX\_LEN, or on allocation failure. 
+Heap state, or NULL when `len` is 0 or above DP\_BOXCAR\_MAX\_LEN, or on allocation failure. 
 
 
 
@@ -293,7 +293,7 @@ void dp_boxcar_init (
 
 
 * `s` State to initialise. Must be non-NULL. 
-* `len` Window length in samples; clamped to `[1, BOXCAR_MAX_LEN]` (0 becomes 1). 
+* `len` Window length in samples; clamped to `[1, DP_BOXCAR_MAX_LEN]` (0 becomes 1). 
 * `gain` Output gain (folded into the averaging scale). 
 
 
@@ -458,7 +458,7 @@ JM_FORCEINLINE int dp_boxcar_state_ok (
 
 
 
-[**dp\_boxcar\_step()**](boxcar__core_8h.md#function-dp_boxcar_step) writes `ring[pos]` BEFORE it wraps `pos`, so a `pos` at or past `BOXCAR_MAX_LEN` writes past the struct, and a `len` above it lets `pos` walk there (#2142). set\_state, and any composition that embeds a boxcar by value, refuses a snapshot this rejects.
+[**dp\_boxcar\_step()**](boxcar__core_8h.md#function-dp_boxcar_step) writes `ring[pos]` BEFORE it wraps `pos`, so a `pos` at or past `DP_BOXCAR_MAX_LEN` writes past the struct, and a `len` above it lets `pos` walk there (#2142). set\_state, and any composition that embeds a boxcar by value, refuses a snapshot this rejects.
 
 
 The all-zero state (`len == 0`, `pos == 0`) passes: an embedding holds it until its init runs, and it round-trips like any other. Stepping it writes `ring[0]` only.
@@ -475,7 +475,7 @@ The all-zero state (`len == 0`, `pos == 0`) passes: an embedding holds it until 
 
 **Returns:**
 
-Non-zero when `len <= BOXCAR_MAX_LEN` and `pos` is below `len` (below 1 when `len` is 0). 
+Non-zero when `len <= DP_BOXCAR_MAX_LEN` and `pos` is below `len` (below 1 when `len` is 0). 
 
 
 
@@ -581,10 +581,10 @@ Applies [**dp\_boxcar\_step()**](boxcar__core_8h.md#function-dp_boxcar_step) to 
 
 
 
-### define BOXCAR\_MAX\_LEN 
+### define DP\_BOXCAR\_MAX\_LEN 
 
 ```C++
-#define BOXCAR_MAX_LEN `64`
+#define DP_BOXCAR_MAX_LEN `64`
 ```
 
 
@@ -598,10 +598,10 @@ Maximum window length in samples (64). The delay ring is a fixed in-struct array
 
 
 
-### define BOXCAR\_STATE\_MAGIC 
+### define DP\_BOXCAR\_STATE\_MAGIC 
 
 ```C++
-#define BOXCAR_STATE_MAGIC `DP_FOURCC ('B', 'O', 'X', 'C')`
+#define DP_BOXCAR_STATE_MAGIC `DP_FOURCC ('B', 'O', 'X', 'C')`
 ```
 
 
@@ -615,10 +615,10 @@ FourCC type tag ("BOXC") stamped in a boxcar state blob's header.
 
 
 
-### define BOXCAR\_STATE\_VERSION 
+### define DP\_BOXCAR\_STATE\_VERSION 
 
 ```C++
-#define BOXCAR_STATE_VERSION `1u`
+#define DP_BOXCAR_STATE_VERSION `1u`
 ```
 
 

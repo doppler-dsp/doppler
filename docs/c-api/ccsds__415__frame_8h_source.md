@@ -43,7 +43,7 @@ typedef struct
 
 typedef struct
 {
-  wfm_frame_desc_t desc;
+  dp_wfm_frame_desc_t desc;
   uint8_t zero;
   uint8_t start[DP_CCSDS_415_START_BITS];
   uint8_t header[DP_CCSDS_415_HEADER_BITS];

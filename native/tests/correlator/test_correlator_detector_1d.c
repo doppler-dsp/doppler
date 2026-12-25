@@ -16,7 +16,7 @@ typedef struct
 {
   const float _Complex *ref;
   size_t                dwell, noise_lo, noise_hi;
-  dp_det_noise_mode_t      noise_mode;
+  dp_det_noise_mode_t   noise_mode;
   float                 threshold;
 } ci_det_cfg_t;
 

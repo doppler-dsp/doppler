@@ -36,8 +36,8 @@ _A code and the register encoding it, together._ [More...](#detailed-description
 
 | Type | Name |
 | ---: | :--- |
-|  [**conv\_code\_t**](structconv__code__t.md) | [**code**](#variable-code)  <br> |
-|  [**conv\_enc\_t**](structconv__enc__t.md) | [**enc**](#variable-enc)  <br> |
+|  [**dp\_conv\_code\_t**](structdp__conv__code__t.md) | [**code**](#variable-code)  <br> |
+|  [**dp\_conv\_enc\_t**](structdp__conv__enc__t.md) | [**enc**](#variable-enc)  <br> |
 
 
 
@@ -97,7 +97,7 @@ Pointer-free and small — the code is copied, so the caller's may be temporary 
 ### variable code 
 
 ```C++
-conv_code_t dp_conv_enc_state_t::code;
+dp_conv_code_t dp_conv_enc_state_t::code;
 ```
 
 
@@ -115,7 +115,7 @@ the code; copied at create
 ### variable enc 
 
 ```C++
-conv_enc_t dp_conv_enc_state_t::enc;
+dp_conv_enc_t dp_conv_enc_state_t::enc;
 ```
 
 

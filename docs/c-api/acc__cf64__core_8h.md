@@ -105,8 +105,8 @@ _AccCf64: a double-precision complex running-sum accumulator._ [More...](#detail
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**ACC\_CF64\_STATE\_MAGIC**](acc__cf64__core_8h.md#define-acc_cf64_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A', 'C', 'C', 'C')`<br>_Blob magic ("ACCC") that_ [_**dp\_acc\_cf64\_set\_state()**_](acc__cf64__core_8h.md#function-dp_acc_cf64_set_state) _requires._ |
-| define  | [**ACC\_CF64\_STATE\_VERSION**](acc__cf64__core_8h.md#define-acc_cf64_state_version)  `1u`<br>_Blob layout version; a blob of any other version is rejected._  |
+| define  | [**DP\_ACC\_CF64\_STATE\_MAGIC**](acc__cf64__core_8h.md#define-dp_acc_cf64_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A', 'C', 'C', 'C')`<br>_Blob magic ("ACCC") that_ [_**dp\_acc\_cf64\_set\_state()**_](acc__cf64__core_8h.md#function-dp_acc_cf64_set_state) _requires._ |
+| define  | [**DP\_ACC\_CF64\_STATE\_VERSION**](acc__cf64__core_8h.md#define-dp_acc_cf64_state_version)  `1u`<br>_Blob layout version; a blob of any other version is rejected._  |
 
 ## Detailed Description
 
@@ -729,11 +729,11 @@ void dp_acc_cf64_steps (
 
 
 
-### define ACC\_CF64\_STATE\_MAGIC 
+### define DP\_ACC\_CF64\_STATE\_MAGIC 
 
 _Blob magic ("ACCC") that_ [_**dp\_acc\_cf64\_set\_state()**_](acc__cf64__core_8h.md#function-dp_acc_cf64_set_state) _requires._
 ```C++
-#define ACC_CF64_STATE_MAGIC `DP_FOURCC ('A', 'C', 'C', 'C')`
+#define DP_ACC_CF64_STATE_MAGIC `DP_FOURCC ('A', 'C', 'C', 'C')`
 ```
 
 
@@ -743,11 +743,11 @@ _Blob magic ("ACCC") that_ [_**dp\_acc\_cf64\_set\_state()**_](acc__cf64__core_8
 
 
 
-### define ACC\_CF64\_STATE\_VERSION 
+### define DP\_ACC\_CF64\_STATE\_VERSION 
 
 _Blob layout version; a blob of any other version is rejected._ 
 ```C++
-#define ACC_CF64_STATE_VERSION `1u`
+#define DP_ACC_CF64_STATE_VERSION `1u`
 ```
 
 

@@ -151,25 +151,25 @@ typedef struct
 /** @brief Everything needed to defend all four numbers at one point. */
 typedef struct
 {
-  dp_ber_report_t rep;       /**< SER/BER, EVM, M2M4, theory — the trio.    */
-  int             bursts;    /**< Bursts consumed.                          */
-  int             clipped;   /**< Any burst clipped the front end.          */
-  int             unsettled; /**< Bursts whose window never settled.    */
-  int             unaligned; /**< Bursts settled but never aligned.     */
-  int             framed;    /**< The frame can carry frame statistics. */
-  int             frame_enough; /**< The FRAME error target was reached.  */
-  size_t          frame_bits;   /**< Bits in one frame.                    */
-  size_t          sync_bits;    /**< Symbols in the sync word, 0 if none.  */
-  size_t          prot_bits;    /**< Bits the CRC protects (payload+CRC).  */
-  size_t          frames;       /**< Frames attempted.                     */
-  size_t          sync_detected;
-  size_t          crc_passed;
-  dp_ber_interval_t  fer;           /**< Frame error rate, exact interval.     */
-  dp_ber_interval_t  sync_miss;     /**< Sync MISS rate, exact interval.       */
-  double          crc_fail;      /**< CRC failures among DETECTED frames.   */
-  double          crc_fail_pred; /**< `1-(1-BER)^prot_bits`.              */
-  double          fer_pred;      /**< The FER those two imply.            */
-  const char     *refused;       /**< Non-NULL: not measurable, and why.  */
+  dp_ber_report_t   rep;     /**< SER/BER, EVM, M2M4, theory — the trio.    */
+  int               bursts;  /**< Bursts consumed.                          */
+  int               clipped; /**< Any burst clipped the front end.          */
+  int               unsettled;    /**< Bursts whose window never settled.    */
+  int               unaligned;    /**< Bursts settled but never aligned.     */
+  int               framed;       /**< The frame can carry frame statistics. */
+  int               frame_enough; /**< The FRAME error target was reached.  */
+  size_t            frame_bits;   /**< Bits in one frame.                    */
+  size_t            sync_bits;    /**< Symbols in the sync word, 0 if none.  */
+  size_t            prot_bits;    /**< Bits the CRC protects (payload+CRC).  */
+  size_t            frames;       /**< Frames attempted.                     */
+  size_t            sync_detected;
+  size_t            crc_passed;
+  dp_ber_interval_t fer;       /**< Frame error rate, exact interval.     */
+  dp_ber_interval_t sync_miss; /**< Sync MISS rate, exact interval.       */
+  double            crc_fail;  /**< CRC failures among DETECTED frames.   */
+  double            crc_fail_pred; /**< `1-(1-BER)^prot_bits`.              */
+  double            fer_pred;      /**< The FER those two imply.            */
+  const char       *refused;       /**< Non-NULL: not measurable, and why.  */
 } rx_frame_result_t;
 
 /**
@@ -208,8 +208,8 @@ rx_frame_burst (const rx_frame_cfg_t *c, const uint8_t *bits, size_t nbits,
      Es/N0 (docs/design/rx-test.md 8.4). Read at the SAMPLE stream instead it
      appears 10*log10(sps) low, which is what makes a wrong convention here
      look like a plausible receiver result. */
-  tx = dp_wfm_synth_create (DP_WFM_SYNTH_BITS, 1.0, c->fc, esn0_db, 3, seed, isps,
-                            7, 0, 0, 0.0);
+  tx = dp_wfm_synth_create (DP_WFM_SYNTH_BITS, 1.0, c->fc, esn0_db, 3, seed,
+                            isps, 7, 0, 0, 0.0);
   if (!tx)
     goto done;
   /* A multi-frame record from a one-frame descriptor: the frame tiled to
@@ -227,10 +227,10 @@ rx_frame_burst (const rx_frame_cfg_t *c, const uint8_t *bits, size_t nbits,
   DP_CHECK_MSG (!dp_wfm_synth_data_ended (tx),
                 "the tiled record covers the burst");
 
-  rx = dp_mpsk_receiver_create (c->m, c->sps, c->m_out, DP_MPSK_RX_PULSE_RRC,
-                                RX_FRAME_BETA, RX_FRAME_SPAN, c->bn_carrier,
-                                0.707, c->bn_timing, 0.3, c->fc - c->foff, 0,
-                                DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
+  rx = dp_mpsk_receiver_create (
+      c->m, c->sps, c->m_out, DP_MPSK_RX_PULSE_RRC, RX_FRAME_BETA,
+      RX_FRAME_SPAN, c->bn_carrier, 0.707, c->bn_timing, 0.3, c->fc - c->foff,
+      0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
   if (!rx)
     goto done;
 
@@ -238,7 +238,7 @@ rx_frame_burst (const rx_frame_cfg_t *c, const uint8_t *bits, size_t nbits,
     {
       float complex y = 0.0f; /* written when the step returns 1 */
       if (dp_mpsk_receiver_step_ted (rx, x[n] * MPSK_BER_AMP, &y,
-                                  DP_RATESYNC_TED_GARDNER)
+                                     DP_RATESYNC_TED_GARDNER)
           && nout < nsym)
         {
           out[nout]    = y;
@@ -272,17 +272,17 @@ done:
 static rx_frame_result_t
 rx_frame_measure (const rx_frame_cfg_t *c, double esn0_db, uint32_t seed0)
 {
-  rx_frame_result_t       r;
-  dp_ber_t                acc;
+  rx_frame_result_t          r;
+  dp_ber_t                   acc;
   dp_wfm_frame_desc_t        f = dp_frame_named (c->frame);
   dp_wfm_frame_desc_layout_t l;
-  dp_frame_meter_state_t *fm   = NULL;
-  size_t                  nsym = RX_FRAME_NSYM, nbits;
-  uint8_t                *bits = NULL, *truth = NULL, *rxbits = NULL;
-  float complex          *out         = NULL;
-  unsigned char          *lc          = NULL;
-  size_t                  lo          = 0;
-  int                     settled_any = 0;
+  dp_frame_meter_state_t    *fm   = NULL;
+  size_t                     nsym = RX_FRAME_NSYM, nbits;
+  uint8_t                   *bits = NULL, *truth = NULL, *rxbits = NULL;
+  float complex             *out         = NULL;
+  unsigned char             *lc          = NULL;
+  size_t                     lo          = 0;
+  int                        settled_any = 0;
 
   memset (&r, 0, sizeof r);
   /* The geometry, read from the description by field name. A name outside
@@ -328,8 +328,9 @@ rx_frame_measure (const rx_frame_cfg_t *c, double esn0_db, uint32_t seed0)
 
   /* One bit per BPSK symbol, the frame tiled exactly as rx_frame_burst
      tiles it: `wfm_synth` maps bit 0 to +1 and bit 1 to -1, and
-     `dp_mpsk_constellation` maps Gray label 0 to +1 and 1 to -1, so at M = 2 the
-     truth symbol index IS the bit. There is no mapping table here to drift. */
+     `dp_mpsk_constellation` maps Gray label 0 to +1 and 1 to -1, so at M = 2
+     the truth symbol index IS the bit. There is no mapping table here to
+     drift. */
   for (size_t i = 0; i < nsym; i++)
     truth[i] = bits[i % nbits];
 

@@ -591,7 +591,7 @@ static PyTypeObject GoldObjType = {
     "seed_a : int, default 350\n"
     "    Register A initial value; must be non-zero within the register "
     "(`seed_a\n"
-    "    & pn_register_mask (length)`: a multiple of 2^length is refused "
+    "    & dp_pn_register_mask (length)`: a multiple of 2^length is refused "
     "like\n"
     "    0). Per CCSDS this is \"User dependent\" — each of the 2^length-1 "
     "nonzero\n"

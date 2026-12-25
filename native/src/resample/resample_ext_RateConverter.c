@@ -854,7 +854,7 @@ RateConverter_setprop_cic_headroom_bits (RateConverterObject *self,
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "RateConverter: cic_headroom_bits is outside what "
                     "dp_cic_headroom_bits_ok() accepts (0 to "
-                    "CIC_HEADROOM_BITS_MAX)",
+                    "DP_CIC_HEADROOM_BITS_MAX)",
                     (long long)_rc);
       return -1;
     }
@@ -1006,7 +1006,7 @@ static PyGetSetDef RateConverter_getset[] = {
     "2**cic_headroom_bits when the plan has a CIC, and `step` doubles with "
     "each bit. Setting `cic_precision` puts it back to that precision's own. "
     "Setting it resets the converter. Raises ValueError, changing nothing, "
-    "outside 0 to CIC_HEADROOM_BITS_MAX.\n"
+    "outside 0 to DP_CIC_HEADROOM_BITS_MAX.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -1014,8 +1014,8 @@ static PyGetSetDef RateConverter_getset[] = {
     "    On assignment, if ``dp_RateConverter_set_cic_headroom_bits``\n"
     "    refuses the value by returning non-zero. The exception message is\n"
     "    ``RateConverter: cic_headroom_bits is outside what\n"
-    "    dp_cic_headroom_bits_ok() accepts (0 to CIC_HEADROOM_BITS_MAX)``,\n"
-    "    with the return code appended.\n",
+    "    dp_cic_headroom_bits_ok() accepts (0 to\n"
+    "    DP_CIC_HEADROOM_BITS_MAX)``, with the return code appended.\n",
     NULL },
   { "full_scale", (getter)RateConverter_getprop_full_scale, NULL,
     "The input bound of this plan: a component at or beyond it is clipped. "

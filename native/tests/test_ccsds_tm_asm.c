@@ -52,7 +52,7 @@ main (void)
       {
         /* Zeros around it: the marker is the only thing to find, so a hit
            anywhere else is the search inventing one. */
-        uint8_t            bits[N] = { 0 };
+        uint8_t               bits[N] = { 0 };
         dp_ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
         memcpy (bits + at, marker, sizeof marker);
         DP_REQUIRE (dp_ccsds_tm_asm_find (bits, N, 0u, &hit));
@@ -65,7 +65,7 @@ main (void)
        never lands on it, and a search whose loop bound is `<` rather than
        `<=` passes every case above while losing exactly this one -- a frame
        flush against the end of a capture. */
-    uint8_t            bits[N] = { 0 };
+    uint8_t               bits[N] = { 0 };
     dp_ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
     memcpy (bits + (N - DP_CCSDS_TM_ASM_BITS), marker, sizeof marker);
     DP_REQUIRE_MSG (dp_ccsds_tm_asm_find (bits, N, 0u, &hit),
@@ -86,7 +86,7 @@ main (void)
     {
       N = 200
     };
-    uint8_t            bits[N];
+    uint8_t               bits[N];
     dp_ccsds_tm_asm_hit_t hit = { 999u, -1, 999u };
     for (size_t i = 0; i < N; i++)
       bits[i] = 1u; /* the complement of the zero background */
@@ -177,7 +177,7 @@ main (void)
       FIRST = 40, /* 3 errors -- inside a tolerance of 3 */
       BEST  = 180 /* clean */
     };
-    uint8_t            bits[N] = { 0 };
+    uint8_t               bits[N] = { 0 };
     dp_ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
 
     memcpy (bits + FIRST, marker, sizeof marker);
@@ -206,8 +206,8 @@ main (void)
 
   /* ── 7. the refusals ──────────────────────────────────────────────────── */
   {
-    uint8_t            bits[DP_CCSDS_TM_ASM_BITS - 1] = { 0 };
-    dp_ccsds_tm_asm_hit_t hit                         = { 999u, -1, 999u };
+    uint8_t               bits[DP_CCSDS_TM_ASM_BITS - 1] = { 0 };
+    dp_ccsds_tm_asm_hit_t hit                            = { 999u, -1, 999u };
     DP_CHECK_MSG (!dp_ccsds_tm_asm_find (bits, sizeof bits, 32u, &hit),
                   "a run shorter than the marker cannot contain one");
     DP_CHECK_MSG (hit.offset == 999u,

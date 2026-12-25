@@ -118,8 +118,8 @@ false_alarms (int m, int trials, double pfa, size_t t0, size_t n_marker,
       /* Little noise: the data term dominates, which at m = 2 is the
          rank-one null in its purest form, the case #2496 measured. */
       build_m (m, sent, 0.9, 0.05, y);
-      dp_ber_align_t a = dp_ber_align_detect (y, FA_NSYM, other, FA_NSYM, m, t0,
-                                           n_marker, period, 100, pfa);
+      dp_ber_align_t a = dp_ber_align_detect (y, FA_NSYM, other, FA_NSYM, m,
+                                              t0, n_marker, period, 100, pfa);
       n += a.ok;
       *k = a.occurrences;
     }
@@ -162,8 +162,8 @@ main (void)
       {
         build (lags[k], phase, 0.15);
         dp_ber_align_t a = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000,
-                                             256, 0, 200, 0.0);
-        char        msg[160];
+                                                256, 0, 200, 0.0);
+        char           msg[160];
         snprintf (msg, sizeof msg,
                   "planted lag %d: got %d, ok=%d, margin %.1f dB", lags[k],
                   a.lag, a.ok, a.margin_db);
@@ -187,8 +187,8 @@ main (void)
       {
         build (5, 0.0, sigmas[k]);
         dp_ber_align_t a = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000,
-                                             256, 0, 200, 0.0);
-        char        msg[128];
+                                                256, 0, 200, 0.0);
+        char           msg[128];
         snprintf (msg, sizeof msg, "sigma %.2f: ok=%d lag=%d margin %.1f",
                   sigmas[k], a.ok, a.lag, a.margin_db);
         DP_REQUIRE_MSG (a.ok && a.lag == 5, msg);
@@ -212,11 +212,11 @@ main (void)
        gate at this noise, and the identical marker repeated every 256 can.
        That difference IS the non-coherent combining claim. */
     build (5, 0.0, 0.5);
-    dp_ber_align_t once = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000, 32,
-                                            0, 200, 0.0);
-    dp_ber_align_t many = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000, 32,
-                                            256, 200, 0.0);
-    char        msg[192];
+    dp_ber_align_t once = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000,
+                                               32, 0, 200, 0.0);
+    dp_ber_align_t many = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000,
+                                               32, 256, 200, 0.0);
+    char           msg[192];
     snprintf (msg, sizeof msg,
               "32 syms alone: ok=%d margin %.1f (%zu occ); repeated: ok=%d "
               "margin %.1f (%zu occ)",
@@ -243,9 +243,9 @@ main (void)
     for (size_t i = 0; i < NSYM; i++)
       other[i] = (uint8_t)(dp_uni (&st) * M);
     build (0, 0.0, 0.15); /* carries `truth` */
-    dp_ber_align_t a = dp_ber_align_detect (rx, NSYM, other, NSYM, M, 1000, 256,
-                                         0, 200, 0.0);
-    char        msg[128];
+    dp_ber_align_t a = dp_ber_align_detect (rx, NSYM, other, NSYM, M, 1000,
+                                            256, 0, 200, 0.0);
+    char           msg[128];
     snprintf (msg, sizeof msg, "unrelated truth: ok=%d lag=%d margin %.1f",
               a.ok, a.lag, a.margin_db);
     DP_REQUIRE_MSG (!a.ok, msg);
@@ -318,8 +318,8 @@ main (void)
       sent[i] = (uint8_t)(dp_uni (&st) * 2);
     build_m (2, sent, 0.9, 0.6, y);
     dp_ber_align_t a = dp_ber_align_detect (y, FA_NSYM, sent, FA_NSYM, 2, 1000,
-                                         256, 0, 200, 0.0);
-    char        msg[128];
+                                            256, 0, 200, 0.0);
+    char           msg[128];
     snprintf (msg, sizeof msg, "BPSK at 1.4 dB: ok=%d lag=%d margin %.1f dB",
               a.ok, a.lag, a.margin_db);
     DP_REQUIRE_MSG (a.ok && a.lag == 0 && a.margin_db > 3.0, msg);

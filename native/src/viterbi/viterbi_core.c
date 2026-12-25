@@ -21,8 +21,8 @@
 struct dp_viterbi_state_t
 {
   dp_conv_code_t code;
-  size_t      depth;
-  uint32_t    nstate;
+  size_t         depth;
+  uint32_t       nstate;
 
   float   *pm;   /**< path metric per state                              */
   float   *pm2;  /**< the next step's, swapped rather than copied        */
@@ -186,7 +186,7 @@ dp_viterbi_decode (dp_viterbi_state_t *s, const float *llr, size_t n_llr,
                    uint8_t *out, size_t max_out)
 {
   const dp_conv_code_t *c = &s->code;
-  size_t             steps;
+  size_t                steps;
   if (!dp_conv_steps_for (c, s->phase, n_llr, &steps))
     return 0;
   if (max_out < dp_viterbi_decode_max_out (s, n_llr))
@@ -313,9 +313,9 @@ dp_viterbi_get_state (const dp_viterbi_state_t *s, void *blob)
      initializer leaves unspecified (C11 6.7.9p10) is written to the blob
      whole, which reads green on one compiler and red on another. Zeroing
      first defines every byte regardless of what the layout turns out to be.
-     The same reason zeroes poly[n..DP_CONV_N_MAX-1], which dp_conv_code_t does not
-     require a caller to fill -- serializing them would make the blob depend
-     on the caller's stack. */
+     The same reason zeroes poly[n..DP_CONV_N_MAX-1], which dp_conv_code_t does
+     not require a caller to fill -- serializing them would make the blob
+     depend on the caller's stack. */
   viterbi_extra_t extra;
   memset (&extra, 0, sizeof extra);
   extra.depth        = (uint64_t)s->depth;
@@ -410,13 +410,13 @@ dp_node_sync_score (dp_viterbi_state_t *v, const float *llr, size_t n_llr)
     return 0;
 
   const dp_conv_code_t *c      = dp_viterbi_code (v);
-  const size_t       n      = c->n;
-  const size_t       usable = (n_llr / n) * n;
+  const size_t          n      = c->n;
+  const size_t          usable = (n_llr / n) * n;
 
-  uint8_t    bits[NODE_SYNC_CHUNK];
-  uint8_t    sym[NODE_SYNC_CHUNK * DP_CONV_N_MAX];
+  uint8_t       bits[NODE_SYNC_CHUNK];
+  uint8_t       sym[NODE_SYNC_CHUNK * DP_CONV_N_MAX];
   dp_conv_enc_t enc;
-  size_t     errors = 0, consumed = 0, decoded = 0;
+  size_t        errors = 0, consumed = 0, decoded = 0;
 
   /* The warm-up, and it is the DECODER's number rather than the encoder's.
      Two cold starts overlap at the head of a window: the comparison encoder
@@ -476,7 +476,7 @@ dp_node_sync_scan (dp_viterbi_state_t *v, const float *llr, size_t n_llr,
     return 0;
 
   const dp_conv_code_t *c = dp_viterbi_code (v);
-  const size_t       n = c->n;
+  const size_t          n = c->n;
   if (n_llr < n)
     return 0;
 
@@ -504,7 +504,7 @@ dp_node_sync_scan (dp_viterbi_state_t *v, const float *llr, size_t n_llr,
     }
 
   dp_node_sync_t r = { best_p, best, second == SIZE_MAX ? best : second,
-                    dp_node_sync_scored_symbols (v, span), 0u };
+                       dp_node_sync_scored_symbols (v, span), 0u };
   /* A window too short to emit a decision past the traceback scores zero
      everywhere, which is not a decision -- it reports as a margin of 0
      rather than as a confident phase 0. */

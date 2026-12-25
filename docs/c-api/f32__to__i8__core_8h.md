@@ -99,8 +99,8 @@ _Scale-and-saturate float-to-int8 converter._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**F32\_TO\_I8\_STATE\_MAGIC**](f32__to__i8__core_8h.md#define-f32_to_i8_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F','2','\_','8')`<br> |
-| define  | [**F32\_TO\_I8\_STATE\_VERSION**](f32__to__i8__core_8h.md#define-f32_to_i8_state_version)  `1u`<br> |
+| define  | [**DP\_F32\_TO\_I8\_STATE\_MAGIC**](f32__to__i8__core_8h.md#define-dp_f32_to_i8_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F','2','\_','8')`<br> |
+| define  | [**DP\_F32\_TO\_I8\_STATE\_VERSION**](f32__to__i8__core_8h.md#define-dp_f32_to_i8_state_version)  `1u`<br> |
 
 ## Detailed Description
 
@@ -461,10 +461,10 @@ Applies step() to every element. The `clipped` flag is updated cumulatively acro
 
 
 
-### define F32\_TO\_I8\_STATE\_MAGIC 
+### define DP\_F32\_TO\_I8\_STATE\_MAGIC 
 
 ```C++
-#define F32_TO_I8_STATE_MAGIC `DP_FOURCC ('F','2','_','8')`
+#define DP_F32_TO_I8_STATE_MAGIC `DP_FOURCC ('F','2','_','8')`
 ```
 
 
@@ -478,10 +478,10 @@ FourCC type tag ("F2\_8") stamped in every F32ToI8 state blob.
 
 
 
-### define F32\_TO\_I8\_STATE\_VERSION 
+### define DP\_F32\_TO\_I8\_STATE\_VERSION 
 
 ```C++
-#define F32_TO_I8_STATE_VERSION `1u`
+#define DP_F32_TO_I8_STATE_VERSION `1u`
 ```
 
 

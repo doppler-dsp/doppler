@@ -32,7 +32,7 @@ _Real-input halfband 2:1 decimator with an fs/4 shift: F32 in, CF32 out (adapter
 
 | Type | Name |
 | ---: | :--- |
-| typedef [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) | [**dp\_HalfbandDecimatorR2C\_state\_t**](#typedef-dp_halfbanddecimatorr2c_state_t)  <br> |
+| typedef [**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) | [**dp\_HalfbandDecimatorR2C\_state\_t**](#typedef-dp_halfbanddecimatorr2c_state_t)  <br> |
 
 
 
@@ -98,7 +98,7 @@ _Real-input halfband 2:1 decimator with an fs/4 shift: F32 in, CF32 out (adapter
 ## Detailed Description
 
 
-Thin adapter over hbdecim\_r2c\_state\_t, the real-input sibling of HalfbandDecimator: one step takes a real ADC stream at fs to complex baseband at fs/2, with the band centred at fs/4 landing at DC (Architecture D2, docs/design/ddc.md). The fs/4 mix is folded into the polyphase arithmetic, so it costs no multiplies.
+Thin adapter over dp\_hbdecim\_r2c\_state\_t, the real-input sibling of HalfbandDecimator: one step takes a real ADC stream at fs to complex baseband at fs/2, with the band centred at fs/4 landing at DC (Architecture D2, docs/design/ddc.md). The fs/4 mix is folded into the polyphase arithmetic, so it costs no multiplies.
 
 
 Lifecycle: 
@@ -123,12 +123,12 @@ return n == 512 ? 0 : 1;
 ### typedef dp\_HalfbandDecimatorR2C\_state\_t 
 
 ```C++
-typedef hbdecim_r2c_state_t dp_HalfbandDecimatorR2C_state_t;
+typedef dp_hbdecim_r2c_state_t dp_HalfbandDecimatorR2C_state_t;
 ```
 
 
 
-HalfbandDecimatorR2C state: an alias of hbdecim\_r2c\_state\_t, so every function here forwards to the dp\_hbdecim\_r2c\_\* leaf unchanged. 
+HalfbandDecimatorR2C state: an alias of dp\_hbdecim\_r2c\_state\_t, so every function here forwards to the dp\_hbdecim\_r2c\_\* leaf unchanged. 
 
 
         

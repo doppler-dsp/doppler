@@ -293,9 +293,9 @@ class _SynthEngine:
     a local oscillator (LO), optional AWGN, and an optional PN LFSR into a
     single streaming source. One call to dp_wfm_synth_step() or
     dp_wfm_synth_steps() advances all sub-components in lock-step. SNR >=
-    DP_WFM_SYNTH_SNR_CLEAN (100 dB) skips AWGN entirely — clean waveforms pay no
-    noise overhead. When ``snr_mode`` is "auto" the library picks the natural
-    reference: Es/No for modulated types (BPSK, QPSK), fs-band SNR for
+    DP_WFM_SYNTH_SNR_CLEAN (100 dB) skips AWGN entirely — clean waveforms pay
+    no noise overhead. When ``snr_mode`` is "auto" the library picks the
+    natural reference: Es/No for modulated types (BPSK, QPSK), fs-band SNR for
     tone/noise/PN.
 
     Parameters
@@ -334,7 +334,8 @@ class _SynthEngine:
         be 2..64 (the MLS table's range). Default 7 (period 127).
     pn_poly : int, default 0
         Galois tap polynomial for the LFSR. 0 means "look up the canonical MLS
-        polynomial for pn_length" from the dp_wfm_synth_mls_poly table. Default 0.
+        polynomial for pn_length" from the dp_wfm_synth_mls_poly table. Default
+        0.
     lfsr : Literal["galois", "fibonacci"], default "galois"
         One of ``"galois"``, ``"fibonacci"``.
     f_end : float, default 0.0
@@ -461,8 +462,8 @@ class _SynthEngine:
         Returns
         -------
         int
-            Integer waveform type index (DP_WFM_SYNTH_TONE .. DP_WFM_SYNTH_FRAMES),
-            the create-time `type` unless overridden.
+            Integer waveform type index (DP_WFM_SYNTH_TONE ..
+            DP_WFM_SYNTH_FRAMES), the create-time `type` unless overridden.
 
         Examples
         --------
@@ -487,8 +488,8 @@ class _SynthEngine:
         ----------
         val : int
             New wtype value (DP_WFM_SYNTH_TONE .. DP_WFM_SYNTH_FRAMES); a synth
-            neither enters nor leaves DP_WFM_SYNTH_FRAMES by this call, which has
-            its buffers and renderer installed or not.
+            neither enters nor leaves DP_WFM_SYNTH_FRAMES by this call, which
+            has its buffers and renderer installed or not.
 
         Raises
         ------
@@ -1482,9 +1483,9 @@ class Frame:
         Parameters
         ----------
         kind : int, default 0
-            stage kind: a dp_wfm_stage_kind_t value (0=crc16…4=interleave), or a
-            caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel then
-            has to reach the assembler through its ops table.
+            stage kind: a dp_wfm_stage_kind_t value (0=crc16…4=interleave), or
+            a caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel
+            then has to reach the assembler through its ops table.
         first_field : int, default 0
             First field covered.
         n_fields : int, default 0
@@ -1637,8 +1638,8 @@ class Frame:
         -------
         int
             The new field's index, or -1 on NULL state, a built frame, a zero
-            bits, a full description (`DP_WFM_FRAME_MAX_FIELDS`) or a name another
-            field already carries.
+            bits, a full description (`DP_WFM_FRAME_MAX_FIELDS`) or a name
+            another field already carries.
 
         Raises
         ------
@@ -1683,8 +1684,9 @@ class Frame:
             The field's name, or NULL/"" for anonymous; a name another field
             carries is refused.
         len : int
-            Bits per frame, `LEN` in `data:LEN`: from 1 to DP_WFM_FIELD_MAX_BITS,
-            the bound the Field grammar puts on the text form.
+            Bits per frame, `LEN` in `data:LEN`: from 1 to
+            DP_WFM_FIELD_MAX_BITS, the bound the Field grammar puts on the text
+            form.
 
         Returns
         -------
@@ -1874,9 +1876,9 @@ class Frame:
 
         The verdict comes back as read-backs (`ok`, `units`, `checked`,
         `symbols`), not as a return value, since the return is the bits. Read
-        them exactly as dp_frame_check_t's, including the distinction that matters
-        most: `checked == 0` says the description carries no reversible stage
-        at all, which is a different fact from a check that failed.
+        them exactly as dp_frame_check_t's, including the distinction that
+        matters most: `checked == 0` says the description carries no reversible
+        stage at all, which is a different fact from a check that failed.
 
         A stage with no `undo` kernel — a convolutional inner code, which a
         receiver cannot even frame-sync through — is reported as not checked
@@ -2317,8 +2319,8 @@ class Frame:
     @property
     def _capsule(self) -> Any:
         """The description as a `doppler.wfm.frame_desc` capsule (a borrowed
-        `dp_wfm_frame_desc_t *`), the handle a composer source's `frame=` copies
-        from. Valid while this object lives.
+        `dp_wfm_frame_desc_t *`), the handle a composer source's `frame=`
+        copies from. Valid while this object lives.
         """
 
     def destroy(self) -> None:
@@ -2611,9 +2613,9 @@ class FrameDesc:
         Parameters
         ----------
         kind : int, default 0
-            stage kind: a dp_wfm_stage_kind_t value (0=crc16…4=interleave), or a
-            caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel then
-            has to reach the assembler through its ops table.
+            stage kind: a dp_wfm_stage_kind_t value (0=crc16…4=interleave), or
+            a caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel
+            then has to reach the assembler through its ops table.
         first_field : int, default 0
             First field covered.
         n_fields : int, default 0
@@ -2766,8 +2768,8 @@ class FrameDesc:
         -------
         int
             The new field's index, or -1 on NULL state, a built frame, a zero
-            bits, a full description (`DP_WFM_FRAME_MAX_FIELDS`) or a name another
-            field already carries.
+            bits, a full description (`DP_WFM_FRAME_MAX_FIELDS`) or a name
+            another field already carries.
 
         Raises
         ------
@@ -2812,8 +2814,9 @@ class FrameDesc:
             The field's name, or NULL/"" for anonymous; a name another field
             carries is refused.
         len : int
-            Bits per frame, `LEN` in `data:LEN`: from 1 to DP_WFM_FIELD_MAX_BITS,
-            the bound the Field grammar puts on the text form.
+            Bits per frame, `LEN` in `data:LEN`: from 1 to
+            DP_WFM_FIELD_MAX_BITS, the bound the Field grammar puts on the text
+            form.
 
         Returns
         -------
@@ -3003,9 +3006,9 @@ class FrameDesc:
 
         The verdict comes back as read-backs (`ok`, `units`, `checked`,
         `symbols`), not as a return value, since the return is the bits. Read
-        them exactly as dp_frame_check_t's, including the distinction that matters
-        most: `checked == 0` says the description carries no reversible stage
-        at all, which is a different fact from a check that failed.
+        them exactly as dp_frame_check_t's, including the distinction that
+        matters most: `checked == 0` says the description carries no reversible
+        stage at all, which is a different fact from a check that failed.
 
         A stage with no `undo` kernel — a convolutional inner code, which a
         receiver cannot even frame-sync through — is reported as not checked
@@ -3446,8 +3449,8 @@ class FrameDesc:
     @property
     def _capsule(self) -> Any:
         """The description as a `doppler.wfm.frame_desc` capsule (a borrowed
-        `dp_wfm_frame_desc_t *`), the handle a composer source's `frame=` copies
-        from. Valid while this object lives.
+        `dp_wfm_frame_desc_t *`), the handle a composer source's `frame=`
+        copies from. Valid while this object lives.
         """
 
     def destroy(self) -> None:
@@ -3688,9 +3691,9 @@ def rc_h(t: npt.NDArray[np.float64], beta: float) -> NDArray[np.float64]:
     timing-detector S-curve reference, or a receiver test with its front end
     collapsed away.
 
-    Evaluates the header-inline dp_wfm_rc_h() at each `t[i]`: the full raised
-    cosine, normalized to g(0) = 1 and zero at every nonzero integer t,
-    i.e. the matched-filter output a TX/RX RRC pair delivers at timing
+    Evaluates the header-inline dp_wfm_rc_h() at each `t[i]`: the full
+    raised cosine, normalized to g(0) = 1 and zero at every nonzero integer
+    t, i.e. the matched-filter output a TX/RX RRC pair delivers at timing
     offset t. The t = +-1/(2*beta) singularity uses its closed-form limit.
     If beta is outside 0 to 1 (or NaN) the output is zeroed instead; no
     error is raised.

@@ -106,7 +106,7 @@ test_roundtrip_types (void)
                                         count, be);
           DP_REQUIRE_MSG (n > 0 && n % 8 == 0, "encoded, 8-aligned");
           dp_wfm_keyword_t kw;
-          size_t        used = 0;
+          size_t           used = 0;
           DP_REQUIRE_MSG (dp_wfm_kw_decode (buf, n, be, &kw, &used) == 0,
                           "decodes");
           DP_REQUIRE_MSG (used == n, "consumed the whole entry");
@@ -143,7 +143,7 @@ test_endianness_is_real (void)
   DP_REQUIRE_MSG (be[10] == 0x03 && be[12] == 0x05,
                   "element ORDER is preserved");
   dp_wfm_keyword_t kw;
-  size_t        used;
+  size_t           used;
   DP_REQUIRE_MSG (dp_wfm_kw_decode (be, n, 1, &kw, &used) == 0,
                   "BE array decodes");
   DP_REQUIRE_MSG (memcmp (kw.value, arr, sizeof arr) == 0,
@@ -159,9 +159,9 @@ test_endianness_is_real (void)
 static int
 test_unknown_type_is_skipped (void)
 {
-  uint8_t       buf[64];
+  uint8_t          buf[64];
   dp_wfm_keyword_t kw;
-  size_t        used;
+  size_t           used;
 
   int32_t v = 42;
   size_t  n = dp_wfm_kw_encode (buf, sizeof buf, "N", 'L', &v, 1, 0);
@@ -191,11 +191,11 @@ test_unknown_type_is_skipped (void)
 static int
 test_malformed_is_rejected (void)
 {
-  uint8_t       buf[64];
+  uint8_t          buf[64];
   dp_wfm_keyword_t kw;
-  size_t        used;
-  double        d = 1.0;
-  size_t        n = dp_wfm_kw_encode (buf, sizeof buf, "F_C", 'D', &d, 1, 0);
+  size_t           used;
+  double           d = 1.0;
+  size_t n = dp_wfm_kw_encode (buf, sizeof buf, "F_C", 'D', &d, 1, 0);
 
   DP_REQUIRE_MSG (dp_wfm_kw_decode (buf, 7, 0, &kw, &used) == -1,
                   "short of a header");

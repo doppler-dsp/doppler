@@ -54,8 +54,8 @@ dp_syncword_result_t
 dp_syncword_find (dp_syncword_state_t *state, const uint8_t *bits,
                   size_t bits_len, uint32_t max_errors)
 {
-  dp_syncword_result_t    r = { 0, 0u, 0, 0u };
-  dp_syncword_hit_t h;
+  dp_syncword_result_t r = { 0, 0u, 0, 0u };
+  dp_syncword_hit_t    h;
 
   if (dp_syncword_search (bits, bits_len, state->marker, state->nbits,
                           (unsigned)max_errors, &h))

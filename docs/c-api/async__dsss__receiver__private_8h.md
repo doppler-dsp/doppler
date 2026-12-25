@@ -58,7 +58,7 @@ _A receiver's roles inside an AsyncDsssPool: pooled (idle until seeded) and sear
 | ---: | :--- |
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_\_async\_dsss\_receiver\_create\_cold**](#function-dp__async_dsss_receiver_create_cold) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, bool refine) <br>[_**dp\_async\_dsss\_receiver\_create()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create) _without its last step, the one use of the search's memory: for a receiver that will not search._ |
 |  int | [**dp\_\_async\_dsss\_receiver\_refine\_decided**](#function-dp__async_dsss_receiver_refine_decided) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Whether the refine has decided: its carrier estimator is ready (and, with the fine hand-over on, the fine dwell is in), or it has given up at its block cap. The one predicate the receiver's own steps() and its period loop ask, exported for a test that stops a stream at that point (a checkpoint taken there) rather than keep a copy that drifts. No caller is promised it._  |
-|  int | [**dp\_async\_dsss\_receiver\_set\_pooled**](#function-dp_async_dsss_receiver_set_pooled) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, bool on) <br>_Make a receiver a pooled one: while it holds nothing it is idle (ASYNC\_DSSS\_RX\_IDLE), consuming samples without searching, until a controller seeds it (docs/design/async-dsss-receiver.md §6)._  |
+|  int | [**dp\_async\_dsss\_receiver\_set\_pooled**](#function-dp_async_dsss_receiver_set_pooled) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, bool on) <br>_Make a receiver a pooled one: while it holds nothing it is idle (DP\_ASYNC\_DSSS\_RX\_IDLE), consuming samples without searching, until a controller seeds it (docs/design/async-dsss-receiver.md §6)._  |
 |  int | [**dp\_async\_dsss\_receiver\_set\_search\_only**](#function-dp_async_dsss_receiver_set_search_only) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, size\_t n\_picks) <br>_Make a receiver a controller's search: each dwell's pick runs for ranks 0 …_ `n_picks` _- 1 and the survivors are kept for take\_picks(), and the receiver never seeds itself._ |
 |  size\_t | [**dp\_async\_dsss\_receiver\_take\_picks**](#function-dp_async_dsss_receiver_take_picks) ([**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state, double \* chip\_phase, double \* doppler\_hz, double \* cn0\_dbhz, size\_t max) <br>_Take a search-only receiver's waiting picks, in the order their dwells found them (each dwell's strongest first), and clear them._  |
 
@@ -97,10 +97,10 @@ _A receiver's roles inside an AsyncDsssPool: pooled (idle until seeded) and sear
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**ADR\_SETTLE\_JITTER**](async__dsss__receiver__private_8h.md#define-adr_settle_jitter)  `0.29`<br> |
-| define  | [**ADR\_SETTLE\_OPEN**](async__dsss__receiver__private_8h.md#define-adr_settle_open)  `0.73`<br> |
-| define  | [**ADR\_SETTLE\_SCATTER**](async__dsss__receiver__private_8h.md#define-adr_settle_scatter)  `0.036`<br> |
-| define  | [**ADR\_SETTLE\_SHIFT**](async__dsss__receiver__private_8h.md#define-adr_settle_shift)  `0.32`<br> |
+| define  | [**DP\_ADR\_SETTLE\_JITTER**](async__dsss__receiver__private_8h.md#define-dp_adr_settle_jitter)  `0.29`<br> |
+| define  | [**DP\_ADR\_SETTLE\_OPEN**](async__dsss__receiver__private_8h.md#define-dp_adr_settle_open)  `0.73`<br> |
+| define  | [**DP\_ADR\_SETTLE\_SCATTER**](async__dsss__receiver__private_8h.md#define-dp_adr_settle_scatter)  `0.036`<br> |
+| define  | [**DP\_ADR\_SETTLE\_SHIFT**](async__dsss__receiver__private_8h.md#define-dp_adr_settle_shift)  `0.32`<br> |
 
 ## Detailed Description
 
@@ -229,7 +229,7 @@ int dp__async_dsss_receiver_refine_decided (
 
 ### function dp\_async\_dsss\_receiver\_set\_pooled 
 
-_Make a receiver a pooled one: while it holds nothing it is idle (ASYNC\_DSSS\_RX\_IDLE), consuming samples without searching, until a controller seeds it (docs/design/async-dsss-receiver.md §6)._ 
+_Make a receiver a pooled one: while it holds nothing it is idle (DP\_ASYNC\_DSSS\_RX\_IDLE), consuming samples without searching, until a controller seeds it (docs/design/async-dsss-receiver.md §6)._ 
 ```C++
 int dp_async_dsss_receiver_set_pooled (
     dp_async_dsss_receiver_state_t * state,
@@ -278,7 +278,7 @@ int dp_async_dsss_receiver_set_search_only (
 
 
 
-The pool's one search (docs/design/async-dsss-receiver.md §5) is a receiver in this mode, fed the same samples as the pool's receivers. A dwell that decides inside a call runs the pick of §7.2 once per rank against the exclusions (set\_exclusions(), read at the call's first sample and carried forward with it), and each surviving peak is kept with its code phase carried to the sample after the call: the phase seed() wants on a receiver fed the same call. A peak outside the seed domain is counted in `refused_hits`, as a normal receiver counts it. Picks accumulate, up to ASYNC\_DSSS\_RX\_MAX\_PEAKS, until taken. 0 is a normal receiver again, its waiting picks dropped.
+The pool's one search (docs/design/async-dsss-receiver.md §5) is a receiver in this mode, fed the same samples as the pool's receivers. A dwell that decides inside a call runs the pick of §7.2 once per rank against the exclusions (set\_exclusions(), read at the call's first sample and carried forward with it), and each surviving peak is kept with its code phase carried to the sample after the call: the phase seed() wants on a receiver fed the same call. A peak outside the seed domain is counted in `refused_hits`, as a normal receiver counts it. Picks accumulate, up to DP\_ASYNC\_DSSS\_RX\_MAX\_PEAKS, until taken. 0 is a normal receiver again, its waiting picks dropped.
 
 
 
@@ -287,7 +287,7 @@ The pool's one search (docs/design/async-dsss-receiver.md §5) is a receiver in 
 
 
 * `state` Must be non-NULL. 
-* `n_picks` Ranks a dwell reports, at most ASYNC\_DSSS\_RX\_MAX\_PEAKS; 0 = off. 
+* `n_picks` Ranks a dwell reports, at most DP\_ASYNC\_DSSS\_RX\_MAX\_PEAKS; 0 = off. 
 
 
 
@@ -387,10 +387,10 @@ With `off` set, the receiver runs the chain exactly as with no attachment of thi
 
 
 
-### define ADR\_SETTLE\_JITTER 
+### define DP\_ADR\_SETTLE\_JITTER 
 
 ```C++
-#define ADR_SETTLE_JITTER `0.29`
+#define DP_ADR_SETTLE_JITTER `0.29`
 ```
 
 
@@ -404,10 +404,10 @@ The strobe's error squared is this times bn, where it decides a slip.
 
 
 
-### define ADR\_SETTLE\_OPEN 
+### define DP\_ADR\_SETTLE\_OPEN 
 
 ```C++
-#define ADR_SETTLE_OPEN `0.73`
+#define DP_ADR_SETTLE_OPEN `0.73`
 ```
 
 
@@ -421,10 +421,10 @@ Rate over bn times this is how far off the loop's rate already put it.
 
 
 
-### define ADR\_SETTLE\_SCATTER 
+### define DP\_ADR\_SETTLE\_SCATTER 
 
 ```C++
-#define ADR_SETTLE_SCATTER `0.036`
+#define DP_ADR_SETTLE_SCATTER `0.036`
 ```
 
 
@@ -438,10 +438,10 @@ The rms scatter about that.
 
 
 
-### define ADR\_SETTLE\_SHIFT 
+### define DP\_ADR\_SETTLE\_SHIFT 
 
 ```C++
-#define ADR_SETTLE_SHIFT `0.32`
+#define DP_ADR_SETTLE_SHIFT `0.32`
 ```
 
 

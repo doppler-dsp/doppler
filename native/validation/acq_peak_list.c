@@ -121,17 +121,18 @@ source_open (source_t *s, const uint8_t *code, const emitter_t *e, size_t W)
   const long   r      = dp_fftfreq_index (e->tile, W);
   const double f_norm = ((double)r + e->frac) / (double)NX;
   s->syn = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, FS, f_norm * FS,
-                                DP_WFM_SYNTH_SNR_CLEAN, 1, e->seed, (int)SPC, 15,
-                                0, 0, 0.0);
+                                DP_WFM_SYNTH_SNR_CLEAN, 1, e->seed, (int)SPC,
+                                15, 0, 0, 0.0);
   if (!s->syn)
     return 1;
   int rc;
-  if (e->data == DP_WFM_DSSS_DATA_BITS) /* a transition mid-epoch, every epoch */
+  if (e->data
+      == DP_WFM_DSSS_DATA_BITS) /* a transition mid-epoch, every epoch */
     {
       uint8_t *flips = dp_tx_bits_for_run (two_bits, 2, 2u * FLIP_EPOCHS);
       rc             = flips ? dp_wfm_synth_set_dsss_cont (
-                                   s->syn, code, SF, (double)SF / 2.0, DP_WFM_DSSS_DATA_BITS,
-                                   flips, 2u * FLIP_EPOCHS)
+                                   s->syn, code, SF, (double)SF / 2.0,
+                                   DP_WFM_DSSS_DATA_BITS, flips, 2u * FLIP_EPOCHS)
                              : -1;
       free (flips);
     }

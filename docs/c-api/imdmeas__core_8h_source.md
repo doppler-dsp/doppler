@@ -26,7 +26,7 @@ typedef struct {
     dp_psd_state_t *psd;     
     float         *pwr;     
     double enbw;            
-    double beta;            
+    double          beta;   
     size_t lobe_bins;       
     size_t spur_guard_bins; 
     size_t n;               
@@ -41,7 +41,7 @@ void dp_imdmeas_destroy(dp_imdmeas_state_t *state);
 
 void dp_imdmeas_reset(dp_imdmeas_state_t *state);
 
-imd_meas_t dp_imdmeas_analyze(dp_imdmeas_state_t *state, const float *x, size_t n_in);
+dp_imd_meas_t dp_imdmeas_analyze(dp_imdmeas_state_t *state, const float *x, size_t n_in);
 
 size_t dp_imdmeas_spectrum_dbfs_max_out(dp_imdmeas_state_t *state);
 

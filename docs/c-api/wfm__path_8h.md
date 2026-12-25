@@ -55,10 +55,10 @@ _Splitting a path, and the sibling names built from one._ [More...](#detailed-de
 
 | Type | Name |
 | ---: | :--- |
-|  size\_t | [**wfm\_dir\_len**](#function-wfm_dir_len) (const char \* path, int windows) <br>_Length of the directory part of_ `path` _, by one platform's rule._ |
-|  void | [**wfm\_meta\_path**](#function-wfm_meta_path) (const char \* path, char \* out, size\_t cap) <br>_Name the_ `.sigmf-meta` _sidecar belonging to the capture at_`path` _._ |
-|  int | [**wfm\_path\_is\_rooted**](#function-wfm_path_is_rooted) (const char \* path, int windows) <br>_Whether_ `path` _is never resolved against another directory, by one platform's rule._ |
-|  void | [**wfm\_swap\_ext**](#function-wfm_swap_ext) (const char \* path, const char \* ext, char \* out, size\_t cap) <br>_Swap_ `path's` _final extension for_`ext` _._ |
+|  size\_t | [**dp\_wfm\_dir\_len**](#function-dp_wfm_dir_len) (const char \* path, int windows) <br>_Length of the directory part of_ `path` _, by one platform's rule._ |
+|  void | [**dp\_wfm\_meta\_path**](#function-dp_wfm_meta_path) (const char \* path, char \* out, size\_t cap) <br>_Name the_ `.sigmf-meta` _sidecar belonging to the capture at_`path` _._ |
+|  int | [**dp\_wfm\_path\_is\_rooted**](#function-dp_wfm_path_is_rooted) (const char \* path, int windows) <br>_Whether_ `path` _is never resolved against another directory, by one platform's rule._ |
+|  void | [**dp\_wfm\_swap\_ext**](#function-dp_wfm_swap_ext) (const char \* path, const char \* ext, char \* out, size\_t cap) <br>_Swap_ `path's` _final extension for_`ext` _._ |
 
 
 
@@ -88,7 +88,7 @@ _Splitting a path, and the sibling names built from one._ [More...](#detailed-de
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**WFM\_PATH\_WINDOWS**](wfm__path_8h.md#define-wfm_path_windows)  `0`<br>_1 when built for Windows, else 0: the rule this platform's paths follow, passed as the_ `windows` _argument of wfm\_dir\_len() and wfm\_path\_is\_rooted()._ |
+| define  | [**DP\_WFM\_PATH\_WINDOWS**](wfm__path_8h.md#define-dp_wfm_path_windows)  `0`<br>_1 when built for Windows, else 0: the rule this platform's paths follow, passed as the_ `windows` _argument of dp\_wfm\_dir\_len() and dp\_wfm\_path\_is\_rooted()._ |
 
 ## Detailed Description
 
@@ -105,11 +105,11 @@ What separates a directory from a name differs by platform, so that rule is here
 
 
 
-### function wfm\_dir\_len 
+### function dp\_wfm\_dir\_len 
 
 _Length of the directory part of_ `path` _, by one platform's rule._
 ```C++
-static inline size_t wfm_dir_len (
+static inline size_t dp_wfm_dir_len (
     const char * path,
     int windows
 ) 
@@ -126,7 +126,7 @@ The separator after it is not counted, except where it is the root itself: `"a/b
 
 
 * `path` the path. 
-* `windows` nonzero for the Windows rule. An argument, so that every platform's tests hold both; callers pass WFM\_PATH\_WINDOWS. 
+* `windows` nonzero for the Windows rule. An argument, so that every platform's tests hold both; callers pass DP\_WFM\_PATH\_WINDOWS. 
 
 
 
@@ -144,11 +144,11 @@ bytes of `path` that name its directory, 0 when none does.
 
 
 
-### function wfm\_meta\_path 
+### function dp\_wfm\_meta\_path 
 
 _Name the_ `.sigmf-meta` _sidecar belonging to the capture at_`path` _._
 ```C++
-static inline void wfm_meta_path (
+static inline void dp_wfm_meta_path (
     const char * path,
     char * out,
     size_t cap
@@ -185,11 +185,11 @@ Two derivations, because two different things are being named:
 
 
 
-### function wfm\_path\_is\_rooted 
+### function dp\_wfm\_path\_is\_rooted 
 
 _Whether_ `path` _is never resolved against another directory, by one platform's rule._
 ```C++
-static inline int wfm_path_is_rooted (
+static inline int dp_wfm_path_is_rooted (
     const char * path,
     int windows
 ) 
@@ -206,7 +206,7 @@ POSIX: it starts with `/`. Windows: it starts with either slash, or its second c
 
 
 * `path` the path. 
-* `windows` nonzero for the Windows rule; callers pass WFM\_PATH\_WINDOWS. 
+* `windows` nonzero for the Windows rule; callers pass DP\_WFM\_PATH\_WINDOWS. 
 
 
 
@@ -224,11 +224,11 @@ POSIX: it starts with `/`. Windows: it starts with either slash, or its second c
 
 
 
-### function wfm\_swap\_ext 
+### function dp\_wfm\_swap\_ext 
 
 _Swap_ `path's` _final extension for_`ext` _._
 ```C++
-static inline void wfm_swap_ext (
+static inline void dp_wfm_swap_ext (
     const char * path,
     const char * ext,
     char * out,
@@ -266,11 +266,11 @@ The dot must be in the BASENAME: a dotted directory (`"../cap"`, `"v1.2/cap"`) i
 
 
 
-### define WFM\_PATH\_WINDOWS 
+### define DP\_WFM\_PATH\_WINDOWS 
 
-_1 when built for Windows, else 0: the rule this platform's paths follow, passed as the_ `windows` _argument of wfm\_dir\_len() and wfm\_path\_is\_rooted()._
+_1 when built for Windows, else 0: the rule this platform's paths follow, passed as the_ `windows` _argument of dp\_wfm\_dir\_len() and dp\_wfm\_path\_is\_rooted()._
 ```C++
-#define WFM_PATH_WINDOWS `0`
+#define DP_WFM_PATH_WINDOWS `0`
 ```
 
 

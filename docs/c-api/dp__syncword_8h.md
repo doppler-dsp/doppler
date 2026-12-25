@@ -94,7 +94,7 @@ _Finding a known bit pattern in an unpacked bit stream — the sync word search,
 ## Detailed Description
 
 
-A frame synchroniser correlates a marker it knows against the bits it is handed, in both polarities, and reports the first offset close enough to accept. That is one kernel, and every framing that has a sync word wants it: CCSDS calls its 32-bit marker an ASM and `dp_ccsds_tm_asm_find` is this function configured with `0x1ACFFC1D`, exactly as `dp_CCSDS_TM_CONV` configures `conv_code_t`. The standard picks a pattern; the search is not the standard's.
+A frame synchroniser correlates a marker it knows against the bits it is handed, in both polarities, and reports the first offset close enough to accept. That is one kernel, and every framing that has a sync word wants it: CCSDS calls its 32-bit marker an ASM and `dp_ccsds_tm_asm_find` is this function configured with `0x1ACFFC1D`, exactly as `dp_CCSDS_TM_CONV` configures `dp_conv_code_t`. The standard picks a pattern; the search is not the standard's.
 
 
 Header-only (like `dp_crc16.h`) so no component grows a link-line dependency for a kernel this size — a receiver correlating a marker should not link a Reed-Solomon encoder to do it.

@@ -33,7 +33,7 @@ _Real-to-complex halfband 2:1 decimator (Architecture D2)._ [More...](#detailed-
 
 | Type | Name |
 | ---: | :--- |
-| typedef struct hbdecim\_r2c\_state | [**hbdecim\_r2c\_state\_t**](#typedef-hbdecim_r2c_state_t)  <br>_Opaque real-to-complex halfband decimator state._  |
+| typedef struct dp\_hbdecim\_r2c\_state | [**dp\_hbdecim\_r2c\_state\_t**](#typedef-dp_hbdecim_r2c_state_t)  <br>_Opaque real-to-complex halfband decimator state._  |
 
 
 
@@ -58,17 +58,17 @@ _Real-to-complex halfband 2:1 decimator (Architecture D2)._ [More...](#detailed-
 
 | Type | Name |
 | ---: | :--- |
-|  size\_t | [**dp\_hbdecim\_r2c\_consumed**](#function-dp_hbdecim_r2c_consumed) (const [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r) <br>_Input samples the last_ [_**dp\_hbdecim\_r2c\_execute()**_](hbdecim__r2c__core_8h.md#function-dp_hbdecim_r2c_execute) _took._ |
-|  [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* | [**dp\_hbdecim\_r2c\_create**](#function-dp_hbdecim_r2c_create) (size\_t num\_taps, const float \* h) <br>_Allocate a real-to-complex halfband decimator._  |
-|  void | [**dp\_hbdecim\_r2c\_destroy**](#function-dp_hbdecim_r2c_destroy) ([**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r) <br>_Free the coefficients, both delay lines and the state._  |
-|  size\_t | [**dp\_hbdecim\_r2c\_execute**](#function-dp_hbdecim_r2c_execute) ([**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r, const float \* in, size\_t num\_in, float \_Complex \* out, size\_t max\_out) <br>_Decimate real float32 input by 2, producing CF32._  |
-|  double | [**dp\_hbdecim\_r2c\_get\_group\_delay**](#function-dp_hbdecim_r2c_get_group_delay) (const [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r) <br>_The decimator's group delay, in its INPUT samples: output_ `m` _of a fresh stream carries the input at index_`2 * m - group_delay` _._ |
-|  size\_t | [**dp\_hbdecim\_r2c\_get\_num\_taps**](#function-dp_hbdecim_r2c_get_num_taps) (const [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r) <br>_FIR branch length N._  |
-|  double | [**dp\_hbdecim\_r2c\_get\_rate**](#function-dp_hbdecim_r2c_get_rate) (const [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r) <br>_Output-to-input sample-rate ratio (fixed by design)._  |
-|  void | [**dp\_hbdecim\_r2c\_get\_state**](#function-dp_hbdecim_r2c_get_state) (const [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r, void \* blob) <br>_Serialize_ `r's` _mutable state into_`blob` _._ |
-|  void | [**dp\_hbdecim\_r2c\_reset**](#function-dp_hbdecim_r2c_reset) ([**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r) <br>_Zero history and output parity without freeing._  |
-|  int | [**dp\_hbdecim\_r2c\_set\_state**](#function-dp_hbdecim_r2c_set_state) ([**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r, const void \* blob) <br>_Restore mutable state from_ `blob` _(same num\_taps)._ |
-|  size\_t | [**dp\_hbdecim\_r2c\_state\_bytes**](#function-dp_hbdecim_r2c_state_bytes) (const [**hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-hbdecim_r2c_state_t) \* r) <br>_Bytes_ [_**dp\_hbdecim\_r2c\_get\_state()**_](hbdecim__r2c__core_8h.md#function-dp_hbdecim_r2c_get_state) _writes (envelope + payload)._ |
+|  size\_t | [**dp\_hbdecim\_r2c\_consumed**](#function-dp_hbdecim_r2c_consumed) (const [**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* r) <br>_Input samples the last_ [_**dp\_hbdecim\_r2c\_execute()**_](hbdecim__r2c__core_8h.md#function-dp_hbdecim_r2c_execute) _took._ |
+|  [**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* | [**dp\_hbdecim\_r2c\_create**](#function-dp_hbdecim_r2c_create) (size\_t num\_taps, const float \* h) <br>_Allocate a real-to-complex halfband decimator._  |
+|  void | [**dp\_hbdecim\_r2c\_destroy**](#function-dp_hbdecim_r2c_destroy) ([**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* r) <br>_Free the coefficients, both delay lines and the state._  |
+|  size\_t | [**dp\_hbdecim\_r2c\_execute**](#function-dp_hbdecim_r2c_execute) ([**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* r, const float \* in, size\_t num\_in, float \_Complex \* out, size\_t max\_out) <br>_Decimate real float32 input by 2, producing CF32._  |
+|  double | [**dp\_hbdecim\_r2c\_get\_group\_delay**](#function-dp_hbdecim_r2c_get_group_delay) (const [**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* r) <br>_The decimator's group delay, in its INPUT samples: output_ `m` _of a fresh stream carries the input at index_`2 * m - group_delay` _._ |
+|  size\_t | [**dp\_hbdecim\_r2c\_get\_num\_taps**](#function-dp_hbdecim_r2c_get_num_taps) (const [**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* r) <br>_FIR branch length N._  |
+|  double | [**dp\_hbdecim\_r2c\_get\_rate**](#function-dp_hbdecim_r2c_get_rate) (const [**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* r) <br>_Output-to-input sample-rate ratio (fixed by design)._  |
+|  void | [**dp\_hbdecim\_r2c\_get\_state**](#function-dp_hbdecim_r2c_get_state) (const [**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* r, void \* blob) <br>_Serialize_ `r's` _mutable state into_`blob` _._ |
+|  void | [**dp\_hbdecim\_r2c\_reset**](#function-dp_hbdecim_r2c_reset) ([**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* r) <br>_Zero history and output parity without freeing._  |
+|  int | [**dp\_hbdecim\_r2c\_set\_state**](#function-dp_hbdecim_r2c_set_state) ([**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* r, const void \* blob) <br>_Restore mutable state from_ `blob` _(same num\_taps)._ |
+|  size\_t | [**dp\_hbdecim\_r2c\_state\_bytes**](#function-dp_hbdecim_r2c_state_bytes) (const [**dp\_hbdecim\_r2c\_state\_t**](hbdecim__r2c__core_8h.md#typedef-dp_hbdecim_r2c_state_t) \* r) <br>_Bytes_ [_**dp\_hbdecim\_r2c\_get\_state()**_](hbdecim__r2c__core_8h.md#function-dp_hbdecim_r2c_get_state) _writes (envelope + payload)._ |
 
 
 
@@ -100,8 +100,8 @@ _Real-to-complex halfband 2:1 decimator (Architecture D2)._ [More...](#detailed-
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**HBDECIM\_R2C\_STATE\_MAGIC**](hbdecim__r2c__core_8h.md#define-hbdecim_r2c_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('H', 'B', 'R', '2')`<br> |
-| define  | [**HBDECIM\_R2C\_STATE\_VERSION**](hbdecim__r2c__core_8h.md#define-hbdecim_r2c_state_version)  `1u`<br> |
+| define  | [**DP\_HBDECIM\_R2C\_STATE\_MAGIC**](hbdecim__r2c__core_8h.md#define-dp_hbdecim_r2c_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('H', 'B', 'R', '2')`<br> |
+| define  | [**DP\_HBDECIM\_R2C\_STATE\_VERSION**](hbdecim__r2c__core_8h.md#define-dp_hbdecim_r2c_state_version)  `1u`<br> |
 
 ## Detailed Description
 
@@ -117,7 +117,7 @@ where the sign pattern (-1)^m provides the fs/4 shift correction. That form is f
 
 Lifecycle: 
 ```C++
-hbdecim_r2c_state_t *r = dp_hbdecim_r2c_create(num_taps, h);
+dp_hbdecim_r2c_state_t *r = dp_hbdecim_r2c_create(num_taps, h);
 size_t n = dp_hbdecim_r2c_execute(r, in, num_in, out, max_out);
 dp_hbdecim_r2c_destroy(r);
 ```
@@ -130,11 +130,11 @@ dp_hbdecim_r2c_destroy(r);
 
 
 
-### typedef hbdecim\_r2c\_state\_t 
+### typedef dp\_hbdecim\_r2c\_state\_t 
 
 _Opaque real-to-complex halfband decimator state._ 
 ```C++
-typedef struct hbdecim_r2c_state hbdecim_r2c_state_t;
+typedef struct dp_hbdecim_r2c_state dp_hbdecim_r2c_state_t;
 ```
 
 
@@ -155,7 +155,7 @@ Allocate with [**dp\_hbdecim\_r2c\_create()**](hbdecim__r2c__core_8h.md#function
 _Input samples the last_ [_**dp\_hbdecim\_r2c\_execute()**_](hbdecim__r2c__core_8h.md#function-dp_hbdecim_r2c_execute) _took._
 ```C++
 size_t dp_hbdecim_r2c_consumed (
-    const hbdecim_r2c_state_t * r
+    const dp_hbdecim_r2c_state_t * r
 ) 
 ```
 
@@ -191,7 +191,7 @@ Input samples taken by the last execute.
 
 _Allocate a real-to-complex halfband decimator._ 
 ```C++
-hbdecim_r2c_state_t * dp_hbdecim_r2c_create (
+dp_hbdecim_r2c_state_t * dp_hbdecim_r2c_create (
     size_t num_taps,
     const float * h
 ) 
@@ -231,7 +231,7 @@ A new state owned by the caller (free with [**dp\_hbdecim\_r2c\_destroy()**](hbd
 _Free the coefficients, both delay lines and the state._ 
 ```C++
 void dp_hbdecim_r2c_destroy (
-    hbdecim_r2c_state_t * r
+    dp_hbdecim_r2c_state_t * r
 ) 
 ```
 
@@ -258,7 +258,7 @@ void dp_hbdecim_r2c_destroy (
 _Decimate real float32 input by 2, producing CF32._ 
 ```C++
 size_t dp_hbdecim_r2c_execute (
-    hbdecim_r2c_state_t * r,
+    dp_hbdecim_r2c_state_t * r,
     const float * in,
     size_t num_in,
     float _Complex * out,
@@ -303,7 +303,7 @@ Number of output samples written: min((num\_in + held) / 2, max\_out), where hel
 _The decimator's group delay, in its INPUT samples: output_ `m` _of a fresh stream carries the input at index_`2 * m - group_delay` _._
 ```C++
 double dp_hbdecim_r2c_get_group_delay (
-    const hbdecim_r2c_state_t * r
+    const dp_hbdecim_r2c_state_t * r
 ) 
 ```
 
@@ -340,7 +340,7 @@ From the structure, as [**dp\_hbdecim\_get\_group\_delay()**](hbdecim__core_8h.m
 _FIR branch length N._ 
 ```C++
 size_t dp_hbdecim_r2c_get_num_taps (
-    const hbdecim_r2c_state_t * r
+    const dp_hbdecim_r2c_state_t * r
 ) 
 ```
 
@@ -374,7 +374,7 @@ The num\_taps passed to [**dp\_hbdecim\_r2c\_create()**](hbdecim__r2c__core_8h.m
 _Output-to-input sample-rate ratio (fixed by design)._ 
 ```C++
 double dp_hbdecim_r2c_get_rate (
-    const hbdecim_r2c_state_t * r
+    const dp_hbdecim_r2c_state_t * r
 ) 
 ```
 
@@ -408,7 +408,7 @@ Always 0.5.
 _Serialize_ `r's` _mutable state into_`blob` _._
 ```C++
 void dp_hbdecim_r2c_get_state (
-    const hbdecim_r2c_state_t * r,
+    const dp_hbdecim_r2c_state_t * r,
     void * blob
 ) 
 ```
@@ -437,7 +437,7 @@ void dp_hbdecim_r2c_get_state (
 _Zero history and output parity without freeing._ 
 ```C++
 void dp_hbdecim_r2c_reset (
-    hbdecim_r2c_state_t * r
+    dp_hbdecim_r2c_state_t * r
 ) 
 ```
 
@@ -467,7 +467,7 @@ Clears both delay lines and their heads, drops any held trailing sample and sets
 _Restore mutable state from_ `blob` _(same num\_taps)._
 ```C++
 int dp_hbdecim_r2c_set_state (
-    hbdecim_r2c_state_t * r,
+    dp_hbdecim_r2c_state_t * r,
     const void * blob
 ) 
 ```
@@ -506,7 +506,7 @@ DP\_OK, or DP\_ERR\_INVALID if the blob's envelope or payload check refuses.
 _Bytes_ [_**dp\_hbdecim\_r2c\_get\_state()**_](hbdecim__r2c__core_8h.md#function-dp_hbdecim_r2c_get_state) _writes (envelope + payload)._
 ```C++
 size_t dp_hbdecim_r2c_state_bytes (
-    const hbdecim_r2c_state_t * r
+    const dp_hbdecim_r2c_state_t * r
 ) 
 ```
 
@@ -538,10 +538,10 @@ Blob size in bytes; depends on num\_taps through the ring length, so a blob fits
 
 
 
-### define HBDECIM\_R2C\_STATE\_MAGIC 
+### define DP\_HBDECIM\_R2C\_STATE\_MAGIC 
 
 ```C++
-#define HBDECIM_R2C_STATE_MAGIC `DP_FOURCC ('H', 'B', 'R', '2')`
+#define DP_HBDECIM_R2C_STATE_MAGIC `DP_FOURCC ('H', 'B', 'R', '2')`
 ```
 
 
@@ -555,10 +555,10 @@ Envelope magic ("HBR2") that tags an hbdecim\_r2c state blob.
 
 
 
-### define HBDECIM\_R2C\_STATE\_VERSION 
+### define DP\_HBDECIM\_R2C\_STATE\_VERSION 
 
 ```C++
-#define HBDECIM_R2C_STATE_VERSION `1u`
+#define DP_HBDECIM_R2C_STATE_VERSION `1u`
 ```
 
 

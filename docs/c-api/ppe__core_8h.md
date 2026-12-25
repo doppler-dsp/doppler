@@ -34,8 +34,8 @@ _Feedforward polynomial-phase estimator (frequency + chirp rate)._ [More...](#de
 
 | Type | Name |
 | ---: | :--- |
+| struct | [**dp\_ppe\_result\_t**](structdp__ppe__result__t.md) <br>_Polynomial-phase estimate (one search)._  |
 | struct | [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) <br>_PolynomialPhaseEstimator state (FFT plan + rate grid + scratch)._  |
-| struct | [**ppe\_result\_t**](structppe__result__t.md) <br>_Polynomial-phase estimate (one search)._  |
 
 
 
@@ -64,7 +64,7 @@ _Feedforward polynomial-phase estimator (frequency + chirp rate)._ [More...](#de
 | ---: | :--- |
 |  [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* | [**dp\_ppe\_create**](#function-dp_ppe_create) (size\_t max\_len, double max\_rate) <br>_Create a polynomial-phase estimator._  |
 |  void | [**dp\_ppe\_destroy**](#function-dp_ppe_destroy) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state) <br>_Destroy an estimator._  |
-|  [**ppe\_result\_t**](structppe__result__t.md) | [**dp\_ppe\_estimate**](#function-dp_ppe_estimate) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state, const float \_Complex \* x, size\_t n\_in) <br>_Estimate the normalized frequency and chirp rate of a complex segment via the coherent (chirp-rate x frequency) surface._  |
+|  [**dp\_ppe\_result\_t**](structdp__ppe__result__t.md) | [**dp\_ppe\_estimate**](#function-dp_ppe_estimate) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state, const float \_Complex \* x, size\_t n\_in) <br>_Estimate the normalized frequency and chirp rate of a complex segment via the coherent (chirp-rate x frequency) surface._  |
 |  int | [**dp\_ppe\_grid**](#function-dp_ppe_grid) (size\_t max\_len, double max\_rate, size\_t \* nfft, size\_t \* n\_rate) <br>_The grid an estimator of this size searches, without building it._  |
 |  double | [**dp\_ppe\_noise\_cells**](#function-dp_ppe_noise_cells) (size\_t n, double max\_rate, double t) <br>_How many independent noise cells the search is worth, at a level._  |
 |  double | [**dp\_ppe\_noise\_design**](#function-dp_ppe_noise_design) (size\_t n, double max\_rate, double pfa, double \* t) <br>_The_ `snr_db` _that noise alone passes with probability_`pfa` _, without building an estimator._ |
@@ -116,7 +116,7 @@ float _Complex y[512];
 for (size_t m = 0; m < 512; m++)
   y[m] = cexpf (2.0f * 3.14159265f * 0.1f * (float)m * I);
 dp_ppe_state_t *p = dp_ppe_create (512, 0.0); // Doppler only (single FFT)
-ppe_result_t    e = dp_ppe_estimate (p, y, 512);
+dp_ppe_result_t    e = dp_ppe_estimate (p, y, 512);
 dp_ppe_destroy (p);
 if (fabs (e.freq_norm - 0.1) > 1e-4) // cycles a sample
   return 1;
@@ -197,7 +197,7 @@ void dp_ppe_destroy (
 
 _Estimate the normalized frequency and chirp rate of a complex segment via the coherent (chirp-rate x frequency) surface._ 
 ```C++
-ppe_result_t dp_ppe_estimate (
+dp_ppe_result_t dp_ppe_estimate (
     dp_ppe_state_t * state,
     const float _Complex * x,
     size_t n_in

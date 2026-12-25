@@ -112,7 +112,7 @@ docs/design/async-dsss-receiver.md §1.4 states the period; this is that table a
 |field   |bits   |content    |
 |-----|-----|-----|
 |`gap`   |`gap_sym`   |zeros: the code alone (415.1-B-1 §6.1)    |
-|`acq`   |128   |1010...: the acquisition sequence (231.0-B-4 §7.2.2), WFM\_SEQ\_DOTTED    |
+|`acq`   |128   |1010...: the acquisition sequence (231.0-B-4 §7.2.2), DP\_WFM\_SEQ\_DOTTED    |
 |`start`   |16   |EB90, bit 0 first (231.0-B-4 §5.2.2.2)    |
 |`version`   |2   |`00` (232.0-B-4 §4.1.2.2.2)    |
 |`bypass`   |1   |`1`, Type-B (§4.1.2.3.1)    |
@@ -122,7 +122,7 @@ docs/design/async-dsss-receiver.md §1.4 states the period; this is that table a
 |`vcid`   |6   |the virtual channel identifier (§4.1.2.6)    |
 |`length`   |10   |the frame's octets minus one (§4.1.2.7.2)    |
 |`seq`   |8   |the frame sequence number (§4.1.2.8)    |
-|`data`   |8 x octets   |the frame's data source (WFM\_SEQ\_DATA)    |
+|`data`   |8 x octets   |the frame's data source (DP\_WFM\_SEQ\_DATA)    |
 |`fecf`   |16   |CRC-16 over `version` .. `data` (§4.1.4)   |
 
 
@@ -130,7 +130,7 @@ docs/design/async-dsss-receiver.md §1.4 states the period; this is that table a
 
 
 
-The FECF is the description's own CRC stage, WFM\_STAGE\_CRC16: CRC-16 with G(X) = X^16 + X^12 + X^5 + 1, preset to all ones, no final inversion (dp\_crc16\_ccitt(), DP\_CRC\_16\_IBM\_3740), which is 232.0-B-4 §4.1.4.2's.
+The FECF is the description's own CRC stage, DP\_WFM\_STAGE\_CRC16: CRC-16 with G(X) = X^16 + X^12 + X^5 + 1, preset to all ones, no final inversion (dp\_crc16\_ccitt(), DP\_CRC\_16\_IBM\_3740), which is 232.0-B-4 §4.1.4.2's.
 
 
 **Field 0 is the gap, not the start sequence**, so [**dp\_wfm\_frame\_desc\_rx()**](wfm__frame_8h.md#function-dp_wfm_frame_desc_rx), which reads a receiver's sync word from field 0, refuses this description (test\_ccsds\_415\_frame.c pins the refusal). A receiver finds the frame by searching for the start sequence itself: detection's SyncFinder on the `start` field's bits.
@@ -145,7 +145,7 @@ The description BORROWS the bit arrays in its [**dp\_ccsds\_415\_frame\_t**](str
 
 dp_ccsds_415_frame_t        f;
 dp_ccsds_415_frame_cfg_t    cfg = DP_CCSDS_415_FRAME_CFG_DEFAULTS;
-wfm_frame_desc_layout_t     lay;
+dp_wfm_frame_desc_layout_t     lay;
 if (dp_ccsds_415_frame_desc (&f, &cfg, 17, NULL) != 0
     || dp_wfm_frame_desc_layout (&f.desc, &lay) != 0)
   return 1;
@@ -174,7 +174,7 @@ int dp_ccsds_415_frame_desc (
 
 
 
-Fills `f` in place (see the file comment for the fields). The data field is a WFM\_SEQ\_DATA field: its bits come from the caller at assembly ([**dp\_wfm\_frame\_assemble\_data()**](wfm__frame_8h.md#function-dp_wfm_frame_assemble_data)). The header's `length` is written here, `5 + data_octets + 2 - 1`, since a description is one frame of one known length.
+Fills `f` in place (see the file comment for the fields). The data field is a DP\_WFM\_SEQ\_DATA field: its bits come from the caller at assembly ([**dp\_wfm\_frame\_assemble\_data()**](wfm__frame_8h.md#function-dp_wfm_frame_assemble_data)). The header's `length` is written here, `5 + data_octets + 2 - 1`, since a description is one frame of one known length.
 
 
 
@@ -191,7 +191,7 @@ Fills `f` in place (see the file comment for the fields). The data field is a WF
 
 **Returns:**
 
-0, or -1 with `why` set: data octets out of range, a value that does not fit its field, a gap of zero or more than [**WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-wfm_field_max_bits) symbols, or NULL `f`.
+0, or -1 with `why` set: data octets out of range, a value that does not fit its field, a gap of zero or more than [**DP\_WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-dp_wfm_field_max_bits) symbols, or NULL `f`.
 
 
 

@@ -20,14 +20,14 @@ extern "C"
 #endif
 
 static inline double
-dp_ratesync_loop_next_read (const ratesync_loop_t *l, double decim,
+dp_ratesync_loop_next_read (const dp_ratesync_loop_t *l, double decim,
                             uint64_t term_in, double delay)
 {
   return decim * ((double)term_in + dp_resamp_get_ctrl_lead (l->term))
          - delay;
 }
 
-int dp_ratesync_loop_seed_eye (ratesync_loop_t *l, double decim,
+int dp_ratesync_loop_seed_eye (dp_ratesync_loop_t *l, double decim,
                                double t_next, double eye, double rate,
                                int set_rate);
 

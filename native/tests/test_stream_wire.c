@@ -487,9 +487,10 @@ test_frame_parse_wrapping_count (void)
   {
     dp_frame_kind_t  kind;
     dp_sample_type_t format;
-  } classes[] = { { DP_KIND_IQ, DP_CI8 },  { DP_KIND_IQ, DP_CI16 },
-                  { DP_KIND_IQ, DP_CI32 }, { DP_KIND_IQ, DP_CF32 },
-                  { DP_KIND_IQ, DP_CF64 }, { DP_KIND_TLM, (dp_sample_type_t)0 } };
+  } classes[]
+      = { { DP_KIND_IQ, DP_CI8 },  { DP_KIND_IQ, DP_CI16 },
+          { DP_KIND_IQ, DP_CI32 }, { DP_KIND_IQ, DP_CF32 },
+          { DP_KIND_IQ, DP_CF64 }, { DP_KIND_TLM, (dp_sample_type_t)0 } };
   enum
   {
     N = 512

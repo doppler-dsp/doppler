@@ -60,8 +60,8 @@ extern "C"
    * Whole-struct POD snapshot (pointer-free); config fields restore identically
    * into an identically-built instance, the integrator memory resumes exactly.
    */
-#define LOOP_FILTER_STATE_MAGIC DP_FOURCC('L', 'P', 'F', 'L')
-#define LOOP_FILTER_STATE_VERSION 1u
+#define DP_LOOP_FILTER_STATE_MAGIC DP_FOURCC('L', 'P', 'F', 'L')
+#define DP_LOOP_FILTER_STATE_VERSION 1u
 
   size_t dp_loop_filter_state_bytes(const dp_loop_filter_state_t *state);
   void dp_loop_filter_get_state(const dp_loop_filter_state_t *state, void *blob);

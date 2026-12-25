@@ -236,7 +236,8 @@ measure (size_t depth, double target, int trials, uint32_t seed)
       int hit = 0, off = 0;
       for (size_t k = 0; k < dp_burst_capture_ready (s); k++)
         {
-          const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (s, k);
+          const dp_burst_capture_event_t *ev
+              = dp_burst_capture_event_at (s, k);
           if (!ev)
             continue;
           const double err = (double)ev->preamble_start - ((double)at + frac);

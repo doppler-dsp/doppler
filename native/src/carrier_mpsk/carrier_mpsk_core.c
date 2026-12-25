@@ -94,7 +94,8 @@ carrier_mpsk_state_ok (const dp_carrier_mpsk_state_t *s)
  * in dp_state.h). */
 DP_DEFINE_POD_STATE_CHECKED (dp_carrier_mpsk, dp_carrier_mpsk_state_t,
                              DP_CARRIER_MPSK_STATE_MAGIC,
-                             DP_CARRIER_MPSK_STATE_VERSION, carrier_mpsk_state_ok)
+                             DP_CARRIER_MPSK_STATE_VERSION,
+                             carrier_mpsk_state_ok)
 
 int
 dp_carrier_mpsk_configure (dp_carrier_mpsk_state_t *state, double bn,

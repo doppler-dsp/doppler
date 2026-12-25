@@ -66,7 +66,7 @@ main (void)
 
   /* 2. One canonical text: the defaults and the radix are spelling. */
   dp_wfm_field_t f;
-  uint8_t    *owned = NULL; /* a literal's bits; NULL for a generator */
+  uint8_t       *owned = NULL; /* a literal's bits; NULL for a generator */
   if (dp_wfm_field_parse ("pn:0x1f:5:0:0:galois", &f, &owned, NULL) != 0)
     return 1;
   char text[64];

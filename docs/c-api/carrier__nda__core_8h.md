@@ -40,8 +40,8 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**carrier\_nda\_tlm\_t**](structcarrier__nda__tlm__t.md) <br>_Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (the default) means detached — the probe site is then a single predicted-not-taken branch per block loop. Zeroed in state blobs and preserved across set\_state (DP\_DEFINE\_POD\_STATE\_TLM)._  |
 | struct | [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) <br>_NDA M-th-power carrier loop state._  |
+| struct | [**dp\_carrier\_nda\_tlm\_t**](structdp__carrier__nda__tlm__t.md) <br>_Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (the default) means detached — the probe site is then a single predicted-not-taken branch per block loop. Zeroed in state blobs and preserved across set\_state (DP\_DEFINE\_POD\_STATE\_TLM)._  |
 
 
 
@@ -68,20 +68,16 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 
 | Type | Name |
 | ---: | :--- |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**carrier\_nda\_arm\_step**](#function-carrier_nda_arm_step) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex d, double \* pe, double \* lock) <br>_Slide the moving-average arm by one sample; discriminate the output._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**carrier\_nda\_block\_step**](#function-carrier_nda_block_step) (float \_Complex z, uint32\_t len, uint32\_t \* n, double \* num, double \* den, double \* ratio) <br>_One look of the block lock: the ratio of sums over disjoint blocks,_ `R = sum(I^2 - Q^2) / sum(I^2 + Q^2)` _, M = 2._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**carrier\_nda\_disc**](#function-carrier_nda_disc) (float \_Complex z, int m, double \* pe, double \* lock) <br>_The M-th-power discriminator on an arm sample, normalized by its own amplitude law._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**carrier\_nda\_loop\_error**](#function-carrier_nda_loop_error) (double pe) <br>_The discriminator's error as a unit-slope loop takes it: divided by CARRIER\_NDA\_DISC\_SLOPE. The one place every loop on this discriminator scales it_  __[_**carrier\_nda\_steer()**_](carrier__nda__core_8h.md#function-carrier_nda_steer) _and MpskReceiver's_[_**mpsk\_rx\_steer()**_](mpsk__rx__loops_8h.md#function-mpsk_rx_steer) __ _so_`bn` _means the closed loop's noise bandwidth at high SNR for every M (#3224). Dividing by 2 is exact._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**carrier\_nda\_steer**](#function-carrier_nda_steer) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double pe) <br>_Steer the NCO with a phase error through the loop filter._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**carrier\_nda\_update**](#function-carrier_nda_update) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex z, double noise\_pw) <br>_One loop update on a caller's integrate-and-dump_ `z:` _the discriminator with the configured denominator, the configured lock statistic, and the steer._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**carrier\_nda\_wipeoff**](#function-carrier_nda_wipeoff) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex x) <br>_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_carrier\_nda\_arm\_step**](#function-dp_carrier_nda_arm_step) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex d, double \* pe, double \* lock) <br>_Slide the moving-average arm by one sample; discriminate the output._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_carrier\_nda\_block\_step**](#function-dp_carrier_nda_block_step) (float \_Complex z, uint32\_t len, uint32\_t \* n, double \* num, double \* den, double \* ratio) <br>_One look of the block lock: the ratio of sums over disjoint blocks,_ `R = sum(I^2 - Q^2) / sum(I^2 + Q^2)` _, M = 2._ |
 |  void | [**dp\_carrier\_nda\_configure\_lock**](#function-dp_carrier_nda_configure_lock) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Re-tune the carrier lock detector's geometry directly._  |
 |  [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* | [**dp\_carrier\_nda\_create**](#function-dp_carrier_nda_create) (double bn, double zeta, double init\_norm\_freq, size\_t sps, int n, int m) <br>_Create an NDA carrier loop instance._  |
 |  void | [**dp\_carrier\_nda\_destroy**](#function-dp_carrier_nda_destroy) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Destroy an NDA carrier loop instance and release all memory._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_carrier\_nda\_disc**](#function-dp_carrier_nda_disc) (float \_Complex z, int m, double \* pe, double \* lock) <br>_The M-th-power discriminator on an arm sample, normalized by its own amplitude law._  |
 |  double | [**dp\_carrier\_nda\_get\_block\_thresh**](#function-dp_carrier_nda_get_block_thresh) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_The block lock's threshold on R (0 when the EMA decides)._  |
 |  double | [**dp\_carrier\_nda\_get\_bn**](#function-dp_carrier_nda_get_bn) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Loop noise bandwidth currently in use._  |
 |  double | [**dp\_carrier\_nda\_get\_last\_error**](#function-dp_carrier_nda_get_last_error) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Last phase error from the M-th-power discriminator, raw._  |
-|  double | [**dp\_carrier\_nda\_get\_lock**](#function-dp_carrier_nda_get_lock) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Lock-signal EMA: Re((z/\|z\|)^M) smoothed per sample by CARRIER\_NDA\_LOCK\_ALPHA._  |
+|  double | [**dp\_carrier\_nda\_get\_lock**](#function-dp_carrier_nda_get_lock) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Lock-signal EMA: Re((z/\|z\|)^M) smoothed per sample by DP\_CARRIER\_NDA\_LOCK\_ALPHA._  |
 |  [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) | [**dp\_carrier\_nda\_get\_lock\_rule**](#function-dp_carrier_nda_get_lock_rule) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_The lock decision's rule (thresholds and verify counts)._  |
 |  int | [**dp\_carrier\_nda\_get\_locked**](#function-dp_carrier_nda_get_locked) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Current lock decision (1 = locked, 0 = not), with the configured verify-count / hysteresis rule applied (see dp\_carrier\_nda\_configure\_lock)._  |
 |  int | [**dp\_carrier\_nda\_get\_m**](#function-dp_carrier_nda_get_m) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Constellation order the discriminator strips._  |
@@ -93,6 +89,7 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 |  void | [**dp\_carrier\_nda\_get\_state**](#function-dp_carrier_nda_get_state) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, void \* blob) <br>_Serialize the full loop state into_ `blob` _._ |
 |  void | [**dp\_carrier\_nda\_hold**](#function-dp_carrier_nda_hold) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Hold the loop: the NCO runs on the integrator alone until the next update._  |
 |  void | [**dp\_carrier\_nda\_init**](#function-dp_carrier_nda_init) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double bn, double zeta, double init\_norm\_freq, size\_t sps, int n, int m) <br>_Initialise an NDA carrier loop in place (no allocation)._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dp\_carrier\_nda\_loop\_error**](#function-dp_carrier_nda_loop_error) (double pe) <br>_The discriminator's error as a unit-slope loop takes it: divided by DP\_CARRIER\_NDA\_DISC\_SLOPE. The one place every loop on this discriminator scales it_  __[_**dp\_carrier\_nda\_steer()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steer) _and MpskReceiver's_[_**dp\_mpsk\_rx\_steer()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_steer) __ _so_`bn` _means the closed loop's noise bandwidth at high SNR for every M (#3224). Dividing by 2 is exact._ |
 |  void | [**dp\_carrier\_nda\_reset**](#function-dp_carrier_nda_reset) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Re-seed the loop to its create-time frequency/phase; keep config._  |
 |  int | [**dp\_carrier\_nda\_set\_block\_lock**](#function-dp_carrier_nda_set_block_lock) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, uint32\_t len, double pfa, uint32\_t n\_up, uint32\_t n\_down) <br>_Decide the lock on a block: the ratio of sums over_ `len` _updates, against the exact threshold at_`pfa` _._ |
 |  int | [**dp\_carrier\_nda\_set\_bn**](#function-dp_carrier_nda_set_bn) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double val) <br>_Retune bn, keeping zeta. A bn outside_ [_**dp\_loop\_filter\_params\_ok()**_](loop__filter__core_8h.md#function-dp_loop_filter_params_ok) _is refused (_`DP_ERR_INVALID` _) and changes nothing: the gains, their rad-&gt;cycle scale and the reported bn all stay (doppler#2112). As a writable property a refusal raises ValueError (doppler#1987)._ |
@@ -102,9 +99,12 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 |  int | [**dp\_carrier\_nda\_set\_telemetry**](#function-dp_carrier_nda_set_telemetry) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the carrier loop's probes on it. Registers five probes, emitted once per input sample (this is a sample-rate loop — use_ `decim` _to thin the stream): "&lt;prefix&gt;.lock" (the lock statistic: the EMA, ~1 when phase-locked, or the last block's R), "&lt;prefix&gt;.e" (the M-th-power phase discriminator — the loop stress), "&lt;prefix&gt;.freq" (the tracked carrier frequency, cycles/sample), "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1) and "&lt;prefix&gt;.nco" (the full NCO command, cycles/sample). Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._ |
 |  int | [**dp\_carrier\_nda\_set\_update\_period**](#function-dp_carrier_nda_set_update_period) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double t\_upd) <br>_Set the loop's update period:_ `t_upd` _samples a loop update._ |
 |  size\_t | [**dp\_carrier\_nda\_state\_bytes**](#function-dp_carrier_nda_state_bytes) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Serialized-state byte size._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_nda\_steer**](#function-dp_carrier_nda_steer) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double pe) <br>_Steer the NCO with a phase error through the loop filter._  |
 |  size\_t | [**dp\_carrier\_nda\_steps**](#function-dp_carrier_nda_steps) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_De-rotate a cf32 block with the recovered carrier and return the de-rotated stream (one output per input sample)._  |
 |  size\_t | [**dp\_carrier\_nda\_steps\_max\_out**](#function-dp_carrier_nda_steps_max_out) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Output capacity hint for_ [_**dp\_carrier\_nda\_steps()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steps) _: always 0._ |
 |  void | [**dp\_carrier\_nda\_tlm\_flush**](#function-dp_carrier_nda_tlm_flush) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s) <br>_Emit the carrier loop's telemetry records for the current sample._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_nda\_update**](#function-dp_carrier_nda_update) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex z, double noise\_pw) <br>_One loop update on a caller's integrate-and-dump_ `z:` _the discriminator with the configured denominator, the configured lock statistic, and the steer._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**dp\_carrier\_nda\_wipeoff**](#function-dp_carrier_nda_wipeoff) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex x) <br>_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._ |
 
 
 
@@ -136,18 +136,18 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**CARRIER\_NDA\_BLOCK\_MAX\_LEN**](carrier__nda__core_8h.md#define-carrier_nda_block_max_len)  `10000000u`<br>_The largest block a block lock takes, updates. Its threshold is_ [_**dp\_det\_threshold\_f()**_](detection__core_8h.md#function-dp_det_threshold_f) _'s F(len, len) quantile, a bisection on a continued fraction capped at 300 terms. Against scipy's_`f.isf` _, the threshold r it gives holds to 1e-9 relative at 1e7 and fails outright between 2e8 and 5e8 (r even turns negative at 2^31). A block of 1e7 code periods is about 50 minutes at the 415.1-B-1 point._ |
-| define  | [**CARRIER\_NDA\_DEN\_AVERAGED**](carrier__nda__core_8h.md#define-carrier_nda_den_averaged)  `1`<br>_An average of_ `|z|^2` _(an EMA, booted as a cumulative mean). Its mean is signal plus noise, so the gain is_`gamma/(gamma + 1)` _at update SNR gamma. M = 2 only._ |
-| define  | [**CARRIER\_NDA\_DEN\_LIMITER**](carrier__nda__core_8h.md#define-carrier_nda_den_limiter)  `0`<br>_The denominator in force (the state's_ `den` _, which_[_**dp\_carrier\_nda\_set\_denominator()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_set_denominator) _derives from its arguments): the update's own_`|z|^2` _, a per-update limiter (the default, and the one_[_**carrier\_nda\_disc()**_](carrier__nda__core_8h.md#function-carrier_nda_disc) _computes). Gain_`E[1/(1 + n/A)]` _, falling with SNR._ |
-| define  | [**CARRIER\_NDA\_DEN\_STEP**](carrier__nda__core_8h.md#define-carrier_nda_den_step)  `13.815510557964274`<br>_The averaged and unit denominators' floor, as a fraction of the update's own_ `|z|^2` _: the denominator is never under_`|z|^2 / this` _, so the error 2IQ over it, at most_`|z|^2` _over it, is never past this in magnitude. Derived from a chosen rate, 1e-6: on noise alone_`|z|^2` _over its mean is exponential,_`P(|z|^2 > x mean) = e^-x` _, so x = -ln(1e-6) engages the floor on one update in 10^6. With a signal the unit form compares_`|z|^2` _with the signal's power_`A^2` _(its denominator's value), the noncentral chi-square tail_`Q_1(sqrt(2 gamma), sqrt(2 x gamma))` _at update SNR gamma: at the 415.1-B-1 floor's window sums, 2.6e-9 at gamma 2.397 (2.2 GHz) and 1.3e-7 at 1.884 (2.8 GHz), under the noise-only rate; the averaged form, against_`A^2 + N` _, 7e-14 and 3e-12. Printed by test\_carrier\_nda\_core.c's 17c through_[_**dp\_marcum\_q()**_](detection__core_8h.md#function-dp_marcum_q) _. Otherwise it engages only on a level step the running average has not yet followed (a burst, a gain step upstream), which the quotient would hand the loop unbounded._ |
-| define  | [**CARRIER\_NDA\_DEN\_UNIT**](carrier__nda__core_8h.md#define-carrier_nda_den_unit)  `2`<br>_That average less the caller's noise power, clamped between avg \* gamma\_d/(gamma\_d + 1) and avg, with gamma\_d the design update SNR: gain 1 where the estimate holds, never above the design point's, never the averaged form's sign. M = 2 only._  |
-| define  | [**CARRIER\_NDA\_DISC\_SLOPE**](carrier__nda__core_8h.md#define-carrier_nda_disc_slope)  `2.0`<br>_The discriminator's slope at lock, error per radian of carrier phase, at every M:_ `sin 2 theta` _at M = 2 and the {1, 1/2, 1/4} scale that makes it 2 at 4 and 8 too._**What has slope 2** _is the raw discriminator output:_[_**carrier\_nda\_disc()**_](carrier__nda__core_8h.md#function-carrier_nda_disc) _,_`last_error` _, the_`.e` _probe and_[_**dp\_carrier\_nda\_get\_last\_error()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_get_last_error) _._**What the filter is handed** _has slope 1: a loop filter's gains assume the rest of its loop has unit gain (_[_**dp\_loop\_filter\_init()**_](loop__filter__core_8h.md#function-dp_loop_filter_init) _), so the error reaches the filter divided by this, through_[_**carrier\_nda\_loop\_error()**_](carrier__nda__core_8h.md#function-carrier_nda_loop_error) _, and_`bn` _and_`zeta` _are then the closed loop's (#3224)._ |
-| define  | [**CARRIER\_NDA\_EPS**](carrier__nda__core_8h.md#define-carrier_nda_eps)  `1e-12`<br>_Numerical guard on the arm sample's power \|z\|^2: at or below it (or NaN) the discriminator outputs 0 for both phase error and lock signal (not tunable)._  |
-| define  | [**CARRIER\_NDA\_INV\_2PI**](carrier__nda__core_8h.md#define-carrier_nda_inv_2pi)  `0.15915494309189535 /\* 1 / (2\*pi) \*/`<br>_1/(2\*pi): rad -&gt; cycles scale folded into the loop gains so the loop filter outputs the NCO control in cycles/sample._  |
-| define  | [**CARRIER\_NDA\_LOCK\_ALPHA**](carrier__nda__core_8h.md#define-carrier_nda_lock_alpha)  `0.05`<br>_EMA smoothing (per sample) for the lock metric: alpha = det\_ema\_alpha(0.0, 15.9), giving N\_eff = (2-alpha)/alpha = 39 effective looks (&gt;= the 30-look floor)._  |
-| define  | [**CARRIER\_NDA\_LOCK\_NORM\_SD**](carrier__nda__core_8h.md#define-carrier_nda_lock_norm_sd)  `0.11322770341445956`<br>_Analytic H0 sd of the limited lock statistic AFTER the EMA above: sqrt(Var\_look \* alpha/(2-alpha)) with Var\_look = 1/2 exactly, for every M. A threshold of_ `eta * this` _has per-look Pfa = Q(eta)._ |
-| define  | [**CARRIER\_NDA\_STATE\_MAGIC**](carrier__nda__core_8h.md#define-carrier_nda_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('C', 'N', 'D', 'A')`<br>_State-blob magic for CarrierNda (FourCC "CNDA")._  |
-| define  | [**CARRIER\_NDA\_STATE\_VERSION**](carrier__nda__core_8h.md#define-carrier_nda_state_version)  `/* multi line expression */`<br>_State-blob layout version (v6: the composer's options)._  |
+| define  | [**DP\_CARRIER\_NDA\_BLOCK\_MAX\_LEN**](carrier__nda__core_8h.md#define-dp_carrier_nda_block_max_len)  `10000000u`<br>_The largest block a block lock takes, updates. Its threshold is_ [_**dp\_det\_threshold\_f()**_](detection__core_8h.md#function-dp_det_threshold_f) _'s F(len, len) quantile, a bisection on a continued fraction capped at 300 terms. Against scipy's_`f.isf` _, the threshold r it gives holds to 1e-9 relative at 1e7 and fails outright between 2e8 and 5e8 (r even turns negative at 2^31). A block of 1e7 code periods is about 50 minutes at the 415.1-B-1 point._ |
+| define  | [**DP\_CARRIER\_NDA\_DEN\_AVERAGED**](carrier__nda__core_8h.md#define-dp_carrier_nda_den_averaged)  `1`<br>_An average of_ `|z|^2` _(an EMA, booted as a cumulative mean). Its mean is signal plus noise, so the gain is_`gamma/(gamma + 1)` _at update SNR gamma. M = 2 only._ |
+| define  | [**DP\_CARRIER\_NDA\_DEN\_LIMITER**](carrier__nda__core_8h.md#define-dp_carrier_nda_den_limiter)  `0`<br>_The denominator in force (the state's_ `den` _, which_[_**dp\_carrier\_nda\_set\_denominator()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_set_denominator) _derives from its arguments): the update's own_`|z|^2` _, a per-update limiter (the default, and the one_[_**dp\_carrier\_nda\_disc()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_disc) _computes). Gain_`E[1/(1 + n/A)]` _, falling with SNR._ |
+| define  | [**DP\_CARRIER\_NDA\_DEN\_STEP**](carrier__nda__core_8h.md#define-dp_carrier_nda_den_step)  `13.815510557964274`<br>_The averaged and unit denominators' floor, as a fraction of the update's own_ `|z|^2` _: the denominator is never under_`|z|^2 / this` _, so the error 2IQ over it, at most_`|z|^2` _over it, is never past this in magnitude. Derived from a chosen rate, 1e-6: on noise alone_`|z|^2` _over its mean is exponential,_`P(|z|^2 > x mean) = e^-x` _, so x = -ln(1e-6) engages the floor on one update in 10^6. With a signal the unit form compares_`|z|^2` _with the signal's power_`A^2` _(its denominator's value), the noncentral chi-square tail_`Q_1(sqrt(2 gamma), sqrt(2 x gamma))` _at update SNR gamma: at the 415.1-B-1 floor's window sums, 2.6e-9 at gamma 2.397 (2.2 GHz) and 1.3e-7 at 1.884 (2.8 GHz), under the noise-only rate; the averaged form, against_`A^2 + N` _, 7e-14 and 3e-12. Printed by test\_carrier\_nda\_core.c's 17c through_[_**dp\_marcum\_q()**_](detection__core_8h.md#function-dp_marcum_q) _. Otherwise it engages only on a level step the running average has not yet followed (a burst, a gain step upstream), which the quotient would hand the loop unbounded._ |
+| define  | [**DP\_CARRIER\_NDA\_DEN\_UNIT**](carrier__nda__core_8h.md#define-dp_carrier_nda_den_unit)  `2`<br>_That average less the caller's noise power, clamped between avg \* gamma\_d/(gamma\_d + 1) and avg, with gamma\_d the design update SNR: gain 1 where the estimate holds, never above the design point's, never the averaged form's sign. M = 2 only._  |
+| define  | [**DP\_CARRIER\_NDA\_DISC\_SLOPE**](carrier__nda__core_8h.md#define-dp_carrier_nda_disc_slope)  `2.0`<br>_The discriminator's slope at lock, error per radian of carrier phase, at every M:_ `sin 2 theta` _at M = 2 and the {1, 1/2, 1/4} scale that makes it 2 at 4 and 8 too._**What has slope 2** _is the raw discriminator output:_[_**dp\_carrier\_nda\_disc()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_disc) _,_`last_error` _, the_`.e` _probe and_[_**dp\_carrier\_nda\_get\_last\_error()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_get_last_error) _._**What the filter is handed** _has slope 1: a loop filter's gains assume the rest of its loop has unit gain (_[_**dp\_loop\_filter\_init()**_](loop__filter__core_8h.md#function-dp_loop_filter_init) _), so the error reaches the filter divided by this, through_[_**dp\_carrier\_nda\_loop\_error()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_loop_error) _, and_`bn` _and_`zeta` _are then the closed loop's (#3224)._ |
+| define  | [**DP\_CARRIER\_NDA\_EPS**](carrier__nda__core_8h.md#define-dp_carrier_nda_eps)  `1e-12`<br>_Numerical guard on the arm sample's power \|z\|^2: at or below it (or NaN) the discriminator outputs 0 for both phase error and lock signal (not tunable)._  |
+| define  | [**DP\_CARRIER\_NDA\_INV\_2PI**](carrier__nda__core_8h.md#define-dp_carrier_nda_inv_2pi)  `0.15915494309189535 /\* 1 / (2\*pi) \*/`<br>_1/(2\*pi): rad -&gt; cycles scale folded into the loop gains so the loop filter outputs the NCO control in cycles/sample._  |
+| define  | [**DP\_CARRIER\_NDA\_LOCK\_ALPHA**](carrier__nda__core_8h.md#define-dp_carrier_nda_lock_alpha)  `0.05`<br>_EMA smoothing (per sample) for the lock metric: alpha = det\_ema\_alpha(0.0, 15.9), giving N\_eff = (2-alpha)/alpha = 39 effective looks (&gt;= the 30-look floor)._  |
+| define  | [**DP\_CARRIER\_NDA\_LOCK\_NORM\_SD**](carrier__nda__core_8h.md#define-dp_carrier_nda_lock_norm_sd)  `0.11322770341445956`<br>_Analytic H0 sd of the limited lock statistic AFTER the EMA above: sqrt(Var\_look \* alpha/(2-alpha)) with Var\_look = 1/2 exactly, for every M. A threshold of_ `eta * this` _has per-look Pfa = Q(eta)._ |
+| define  | [**DP\_CARRIER\_NDA\_STATE\_MAGIC**](carrier__nda__core_8h.md#define-dp_carrier_nda_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('C', 'N', 'D', 'A')`<br>_State-blob magic for CarrierNda (FourCC "CNDA")._  |
+| define  | [**DP\_CARRIER\_NDA\_STATE\_VERSION**](carrier__nda__core_8h.md#define-dp_carrier_nda_state_version)  `/* multi line expression */`<br>_State-blob layout version (v6: the composer's options)._  |
 
 ## Detailed Description
 
@@ -160,13 +160,13 @@ Raising the arm sample `z` to the Mth power strips the M-PSK data modulation, le
 
 The M-th power is computed by **repeated complex squaring** (`z²`→`z⁴`→`z⁸`) of the **unit-magnitude** sample `z/|z|`. Each level yields a phase error and a lock signal:
 * `phase_error` = `Im((z/|z|)^M)` scaled by `1, ½, ¼` for M = 2, 4, 8 — the scale normalizes the phase-detector gain so the S-curve slope at lock is 2 for every M (one `bn` behaves identically across M).
-* `lock_signal` = `Re((z/|z|)^M)` — the M-th power of a **limited** sample, so it is bounded in ±1 and its H0 variance is 1/2 for **every** M. ~1 when phase-locked, zero-mean with no carrier. That M-independence is what makes one `lock_thresh` mean one Pfa at every order; the threshold chain is derived above `CARRIER_NDA_LOCK_ALPHA`. Its EMA (`lock`) is the carrier lock metric. See `docs/design/mpsk.md` §4.2, "Limiting — what makes the
+* `lock_signal` = `Re((z/|z|)^M)` — the M-th power of a **limited** sample, so it is bounded in ±1 and its H0 variance is 1/2 for **every** M. ~1 when phase-locked, zero-mean with no carrier. That M-independence is what makes one `lock_thresh` mean one Pfa at every order; the threshold chain is derived above `DP_CARRIER_NDA_LOCK_ALPHA`. Its EMA (`lock`) is the carrier lock metric. See `docs/design/mpsk.md` §4.2, "Limiting — what makes the
 threshold a Pfa", for the derivation.
 
 
 
 
-The block API (dp\_carrier\_nda\_steps) is the Python face and emits the de-rotated sample stream; the JM\_FORCEINLINE [**carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-carrier_nda_wipeoff)/\_arm\_step()/\_steer() are the same loop's three steps as a C composition API, for a caller that runs the loop inside its own sample loop.
+The block API (dp\_carrier\_nda\_steps) is the Python face and emits the de-rotated sample stream; the JM\_FORCEINLINE [**dp\_carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-dp_carrier_nda_wipeoff)/\_arm\_step()/\_steer() are the same loop's three steps as a C composition API, for a caller that runs the loop inside its own sample loop.
 
 
 
@@ -210,7 +210,7 @@ The ceiling is linear in the rate the discriminator updates at, and nothing else
 **
 **
 
-`bn` (with `zeta`) is the closed loop's: the discriminator's slope at lock, 2 at every M, is divided out before the loop filter ([**carrier\_nda\_loop\_error()**](carrier__nda__core_8h.md#function-carrier_nda_loop_error), #3224), so `bn` is the loop's noise bandwidth and `zeta` its damping whenever the discriminator's gain is its high-SNR value. Measured, test\_carrier\_nda\_core.c section 18: 1.00 to 1.04 of `bn` at every M and denominator. At finite SNR the gain falls by what each denominator gives, and the loop's bandwidth and damping with it:
+`bn` (with `zeta`) is the closed loop's: the discriminator's slope at lock, 2 at every M, is divided out before the loop filter ([**dp\_carrier\_nda\_loop\_error()**](carrier__nda__core_8h.md#function-dp_carrier_nda_loop_error), #3224), so `bn` is the loop's noise bandwidth and `zeta` its damping whenever the discriminator's gain is its high-SNR value. Measured, test\_carrier\_nda\_core.c section 18: 1.00 to 1.04 of `bn` at every M and denominator. At finite SNR the gain falls by what each denominator gives, and the loop's bandwidth and damping with it:
 * the limiter (the default): its gain falls with the SNR at the discriminator (0.62 at 3.8 dB a look); there `bn` is the design value of a loop that runs narrower;
 * the averaged form: `gamma/(gamma + 1)` at update SNR gamma;
 * the unit form: 1, while the caller's noise power holds. Until #3224 the slope went undivided and the loop ran about 1.67 times wider than `bn` said, at a damping near 1.0.
@@ -223,7 +223,7 @@ The ceiling is linear in the rate the discriminator updates at, and nothing else
 **
 **
 
-A composer that runs the loop on its own integrate-and-dump (a despreader's window sum once a code period, say) drives it through the composition API, [**carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-carrier_nda_wipeoff) once a sample and [**carrier\_nda\_update()**](carrier__nda__core_8h.md#function-carrier_nda_update) once a sum, and sets up to three options, each off by default, so [**dp\_carrier\_nda\_steps()**](carrier__nda__core_8h.md#function-dp_carrier_nda_steps) and every existing caller are unchanged:
+A composer that runs the loop on its own integrate-and-dump (a despreader's window sum once a code period, say) drives it through the composition API, [**dp\_carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-dp_carrier_nda_wipeoff) once a sample and [**dp\_carrier\_nda\_update()**](carrier__nda__core_8h.md#function-dp_carrier_nda_update) once a sum, and sets up to three options, each off by default, so [**dp\_carrier\_nda\_steps()**](carrier__nda__core_8h.md#function-dp_carrier_nda_steps) and every existing caller are unchanged:
 * **the update period**, [**dp\_carrier\_nda\_set\_update\_period()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_update_period): `bn` becomes per update and the loop's command is spread over the samples of an update, as `Costas` does;
 * **the denominator**, [**dp\_carrier\_nda\_set\_denominator()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_denominator): the phase error over an average of `|z|^2` (the averaged form, gain `gamma/(gamma+1)`), or over that average less the caller's noise power, clamped (the unit form, gain 1), in place of the per-update limiter;
 * **a block lock**, [**dp\_carrier\_nda\_set\_block\_lock()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_block_lock): the ratio of sums `R = sum(I^2 - Q^2) / sum(I^2 + Q^2)` over a block, against the exact Beta threshold at a Pfa, in place of the per-sample EMA. The two M-th-power options are derived at M = 2 only and refused at 4 and 8, whose laws are not derived. The derivation and the numbers at the 415.1-B-1 point are docs/design/async-dsss-receiver.md, "The
@@ -258,11 +258,11 @@ dp_carrier_nda_destroy(c);
 
 
 
-### function carrier\_nda\_arm\_step 
+### function dp\_carrier\_nda\_arm\_step 
 
 _Slide the moving-average arm by one sample; discriminate the output._ 
 ```C++
-JM_FORCEINLINE  JM_HOT int carrier_nda_arm_step (
+JM_FORCEINLINE  JM_HOT int dp_carrier_nda_arm_step (
     dp_carrier_nda_state_t * s,
     float _Complex d,
     double * pe,
@@ -281,7 +281,7 @@ The arm is a free-running boxcar **moving average** of the last `arm_len` de-rot
 
 
 * `s` Carrier loop state. Must be non-NULL. 
-* `d` One de-rotated sample (from carrier\_nda\_wipeoff). 
+* `d` One de-rotated sample (from dp\_carrier\_nda\_wipeoff). 
 * `pe` Receives the phase error. 
 * `lock` Receives the lock signal. 
 
@@ -301,11 +301,11 @@ Always 1 (one discriminator output per input sample).
 
 
 
-### function carrier\_nda\_block\_step 
+### function dp\_carrier\_nda\_block\_step 
 
 _One look of the block lock: the ratio of sums over disjoint blocks,_ `R = sum(I^2 - Q^2) / sum(I^2 + Q^2)` _, M = 2._
 ```C++
-JM_FORCEINLINE int carrier_nda_block_step (
+JM_FORCEINLINE int dp_carrier_nda_block_step (
     float _Complex z,
     uint32_t len,
     uint32_t * n,
@@ -337,186 +337,6 @@ On noise `(R + 1) / 2` is Beta(len / 2, len / 2), so the threshold is exact ([**
 **Returns:**
 
 1 when this look ends a block, else 0. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function carrier\_nda\_disc 
-
-_The M-th-power discriminator on an arm sample, normalized by its own amplitude law._ 
-```C++
-JM_FORCEINLINE void carrier_nda_disc (
-    float _Complex z,
-    int m,
-    double * pe,
-    double * lock
-) 
-```
-
-
-
-Runs the repeated-squaring recursion `z²`→`z⁴`→`z⁸` on the **unit- magnitude** sample `z/|z|` and writes the phase error (= scaled `Im((z/|z|)^M)`) and the lock signal (`Re((z/|z|)^M)`). Both outputs are therefore invariant to the input's scale, which is what lets this loop run with no AGC in front of it — see the amplitude note at the top of this file, and docs/design/mpsk.md §3.2, "The NDA discriminator + lock
-signal", for the squaring-loss measurement that says normalizing is equal or better from ~6 dB Es/N0 up: loop SNR against the raw form, 4e5 samples per point, tabulated over 0–20 dB and M = 2/4/8.
-
-
-
-
-**Parameters:**
-
-
-* `z` Arm moving-average sample (any scale; only its phase is used). 
-* `m` Constellation order (2, 4, 8). 
-* `pe` Receives the phase error. 
-* `lock` Receives the lock signal. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function carrier\_nda\_loop\_error 
-
-_The discriminator's error as a unit-slope loop takes it: divided by CARRIER\_NDA\_DISC\_SLOPE. The one place every loop on this discriminator scales it_  __[_**carrier\_nda\_steer()**_](carrier__nda__core_8h.md#function-carrier_nda_steer) _and MpskReceiver's_[_**mpsk\_rx\_steer()**_](mpsk__rx__loops_8h.md#function-mpsk_rx_steer) __ _so_`bn` _means the closed loop's noise bandwidth at high SNR for every M (#3224). Dividing by 2 is exact._
-```C++
-JM_FORCEINLINE double carrier_nda_loop_error (
-    double pe
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `pe` The discriminator's output. 
-
-
-
-**Returns:**
-
-The error in radians of carrier phase, slope 1 at lock. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function carrier\_nda\_steer 
-
-_Steer the NCO with a phase error through the loop filter._ 
-```C++
-JM_FORCEINLINE  JM_HOT void carrier_nda_steer (
-    dp_carrier_nda_state_t * s,
-    double pe
-) 
-```
-
-
-
-Filters `pe` and stores the PI filter's output (`integ + kp*pe`, in cycles an update) spread over the update's `t_upd` samples, cycles a sample, as the frequency control the next [**carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-carrier_nda_wipeoff) feeds the LO. At the default `t_upd` of 1 the division is exact and the control is the filter's output.
-
-
-
-
-**Parameters:**
-
-
-* `s` Carrier loop state. Must be non-NULL. 
-* `pe` Phase error from the NDA discriminator (carrier\_nda\_arm\_step). 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function carrier\_nda\_update 
-
-_One loop update on a caller's integrate-and-dump_ `z:` _the discriminator with the configured denominator, the configured lock statistic, and the steer._
-```C++
-JM_FORCEINLINE  JM_HOT void carrier_nda_update (
-    dp_carrier_nda_state_t * s,
-    float _Complex z,
-    double noise_pw
-) 
-```
-
-
-
-The composition API's update, for a caller that forms its own arm (a despread window sum, once a code period) and calls [**carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-carrier_nda_wipeoff) once a sample in between. With every option at its default it is exactly [**dp\_carrier\_nda\_steps()**](carrier__nda__core_8h.md#function-dp_carrier_nda_steps)'s per-sample update: [**carrier\_nda\_disc()**](carrier__nda__core_8h.md#function-carrier_nda_disc) on `z`, the lock EMA and its decision, the steer.
-
-
-
-* **The error** is `Im(z^M)` over the configured denominator: `|z|^M` (the limiter, [**carrier\_nda\_disc()**](carrier__nda__core_8h.md#function-carrier_nda_disc)), the running average of `|z|^2` (averaged, M = 2), or that average less `noise_pw`, clamped (unit, M = 2). The running average takes `z` before it divides, and boots as a cumulative mean: the weight is the larger of 1/n and `den_alpha`.
-* **The lock** is the EMA of `Re((z/|z|)^M)` and its decision, or, with a block lock set, the ratio of sums over the block, decided once a block against its threshold.
-
-
-
-
-
-
-**Parameters:**
-
-
-* `s` Carrier loop state. Must be non-NULL. 
-* `z` The update's arm sample (any scale). 
-* `noise_pw` The noise power in `z's` own units (`E|n|^2` of one update), read by the unit denominator only; pass 0 otherwise. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function carrier\_nda\_wipeoff 
-
-_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._
-```C++
-JM_FORCEINLINE  JM_HOT float _Complex carrier_nda_wipeoff (
-    dp_carrier_nda_state_t * s,
-    float _Complex x
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `s` Carrier loop state. Must be non-NULL. 
-* `x` One input sample. 
-
-
-
-**Returns:**
-
-The de-rotated sample to feed the moving-average arm. 
 
 
 
@@ -652,6 +472,43 @@ void dp_carrier_nda_destroy (
 
 
 
+### function dp\_carrier\_nda\_disc 
+
+_The M-th-power discriminator on an arm sample, normalized by its own amplitude law._ 
+```C++
+JM_FORCEINLINE void dp_carrier_nda_disc (
+    float _Complex z,
+    int m,
+    double * pe,
+    double * lock
+) 
+```
+
+
+
+Runs the repeated-squaring recursion `z²`→`z⁴`→`z⁸` on the **unit- magnitude** sample `z/|z|` and writes the phase error (= scaled `Im((z/|z|)^M)`) and the lock signal (`Re((z/|z|)^M)`). Both outputs are therefore invariant to the input's scale, which is what lets this loop run with no AGC in front of it — see the amplitude note at the top of this file, and docs/design/mpsk.md §3.2, "The NDA discriminator + lock
+signal", for the squaring-loss measurement that says normalizing is equal or better from ~6 dB Es/N0 up: loop SNR against the raw form, 4e5 samples per point, tabulated over 0–20 dB and M = 2/4/8.
+
+
+
+
+**Parameters:**
+
+
+* `z` Arm moving-average sample (any scale; only its phase is used). 
+* `m` Constellation order (2, 4, 8). 
+* `pe` Receives the phase error. 
+* `lock` Receives the lock signal. 
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_carrier\_nda\_get\_block\_thresh 
 
 _The block lock's threshold on R (0 when the EMA decides)._ 
@@ -731,7 +588,7 @@ double dp_carrier_nda_get_last_error (
 
 
 
-Im((z/\|z\|)^M) scaled by 1, 1/2, 1/4 for M = 2, 4, 8, which equalizes the S-curve slope across M at CARRIER\_NDA\_DISC\_SLOPE (2); with an averaged or unit denominator, 2IQ over that denominator, slope 2 at unit amplitude. This is the discriminator's output, as the `.e` probe reads it, NOT what the loop filter is handed: the filter takes it divided by the slope, [**carrier\_nda\_loop\_error()**](carrier__nda__core_8h.md#function-carrier_nda_loop_error), slope 1.
+Im((z/\|z\|)^M) scaled by 1, 1/2, 1/4 for M = 2, 4, 8, which equalizes the S-curve slope across M at DP\_CARRIER\_NDA\_DISC\_SLOPE (2); with an averaged or unit denominator, 2IQ over that denominator, slope 2 at unit amplitude. This is the discriminator's output, as the `.e` probe reads it, NOT what the loop filter is handed: the filter takes it divided by the slope, [**dp\_carrier\_nda\_loop\_error()**](carrier__nda__core_8h.md#function-dp_carrier_nda_loop_error), slope 1.
 
 
 
@@ -745,7 +602,7 @@ Im((z/\|z\|)^M) scaled by 1, 1/2, 1/4 for M = 2, 4, 8, which equalizes the S-cur
 
 **Returns:**
 
-Dimensionless error, bounded in magnitude by 1 with the limiter and by CARRIER\_NDA\_DEN\_STEP with the averaged or unit denominator; 0 before the first sample. 
+Dimensionless error, bounded in magnitude by 1 with the limiter and by DP\_CARRIER\_NDA\_DEN\_STEP with the averaged or unit denominator; 0 before the first sample. 
 
 
 
@@ -759,7 +616,7 @@ Dimensionless error, bounded in magnitude by 1 with the limiter and by CARRIER\_
 
 ### function dp\_carrier\_nda\_get\_lock 
 
-_Lock-signal EMA: Re((z/\|z\|)^M) smoothed per sample by CARRIER\_NDA\_LOCK\_ALPHA._ 
+_Lock-signal EMA: Re((z/\|z\|)^M) smoothed per sample by DP\_CARRIER\_NDA\_LOCK\_ALPHA._ 
 ```C++
 double dp_carrier_nda_get_lock (
     const dp_carrier_nda_state_t * state
@@ -779,7 +636,7 @@ double dp_carrier_nda_get_lock (
 
 **Returns:**
 
-Value from -1 to 1; ~1 at lock, zero-mean (sd CARRIER\_NDA\_LOCK\_NORM\_SD) with no carrier; 0 after create/reset. 
+Value from -1 to 1; ~1 at lock, zero-mean (sd DP\_CARRIER\_NDA\_LOCK\_NORM\_SD) with no carrier; 0 after create/reset. 
 
 
 
@@ -973,7 +830,7 @@ double dp_carrier_nda_get_nco_phase_ahead (
 
 
 
-[**carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-carrier_nda_wipeoff) advances the NCO by its centre increment plus the loop's control, both fixed between updates, so `ahead` samples on the phase word is that sum `ahead` times, in the NCO's own 32-bit arithmetic: exact for every sample before the next update. A composition holding samples not yet wiped asks this for the phase at the newest one.
+[**dp\_carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-dp_carrier_nda_wipeoff) advances the NCO by its centre increment plus the loop's control, both fixed between updates, so `ahead` samples on the phase word is that sum `ahead` times, in the NCO's own 32-bit arithmetic: exact for every sample before the next update. A composition holding samples not yet wiped asks this for the phase at the newest one.
 
 
 
@@ -1114,7 +971,7 @@ void dp_carrier_nda_hold (
 
 
 
-[**carrier\_nda\_steer()**](carrier__nda__core_8h.md#function-carrier_nda_steer) commands `(integ + kp*e) / t_upd` cycles a sample, and [**carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-carrier_nda_wipeoff) applies that command every sample until the next update: the proportional term `kp*e` is spread over the update's `t_upd` samples, a phase step of `kp*e` in all. A composer that stops updating (a coast, or a period whose update it skips) would otherwise go on applying that step every update interval, a frequency bias of `kp*e / t_upd` for as long as it holds. This sets the command to `integ / t_upd`, the integrator's frequency, as a coast should run. The integrator, the lock and the NCO's phase are unchanged; the next update steers as usual.
+[**dp\_carrier\_nda\_steer()**](carrier__nda__core_8h.md#function-dp_carrier_nda_steer) commands `(integ + kp*e) / t_upd` cycles a sample, and [**dp\_carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-dp_carrier_nda_wipeoff) applies that command every sample until the next update: the proportional term `kp*e` is spread over the update's `t_upd` samples, a phase step of `kp*e` in all. A composer that stops updating (a coast, or a period whose update it skips) would otherwise go on applying that step every update interval, a frequency bias of `kp*e / t_upd` for as long as it holds. This sets the command to `integ / t_upd`, the integrator's frequency, as a coast should run. The integrator, the lock and the NCO's phase are unchanged; the next update steers as usual.
 
 
 
@@ -1160,10 +1017,44 @@ void dp_carrier_nda_init (
 * `zeta` Damping factor (1.0 = critical; 0.707 usual). 
 * `init_norm_freq` Seed carrier frequency, cycles/sample. 
 * `sps` Samples per symbol. 
-* `n` MA window divisor: window = sps/n samples (sps % n == 0, sps/n &lt;= BOXCAR\_MAX\_LEN). 
+* `n` MA window divisor: window = sps/n samples (sps % n == 0, sps/n &lt;= DP\_BOXCAR\_MAX\_LEN). 
 * `m` Constellation order M (2, 4, 8).
 
 Unguarded, as the by-value path: the caller checks (bn, zeta) with [**dp\_loop\_filter\_params\_ok()**](loop__filter__core_8h.md#function-dp_loop_filter_params_ok) first. Outside it the loop filter is not written at all  config\_loop refuses and changes nothing  so an in-place init leaves the gains and bn/zeta unset, since seed() zeroes integ (doppler#2103). 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_nda\_loop\_error 
+
+_The discriminator's error as a unit-slope loop takes it: divided by DP\_CARRIER\_NDA\_DISC\_SLOPE. The one place every loop on this discriminator scales it_  __[_**dp\_carrier\_nda\_steer()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steer) _and MpskReceiver's_[_**dp\_mpsk\_rx\_steer()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_steer) __ _so_`bn` _means the closed loop's noise bandwidth at high SNR for every M (#3224). Dividing by 2 is exact._
+```C++
+JM_FORCEINLINE double dp_carrier_nda_loop_error (
+    double pe
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `pe` The discriminator's output. 
+
+
+
+**Returns:**
+
+The error in radians of carrier phase, slope 1 at lock. 
+
+
+
 
 
         
@@ -1247,7 +1138,7 @@ int dp_carrier_nda_set_block_lock (
 
 
 * `state` Must be non-NULL. 
-* `len` Updates a block, 2 to CARRIER\_NDA\_BLOCK\_MAX\_LEN; or 0 for the EMA. 
+* `len` Updates a block, 2 to DP\_CARRIER\_NDA\_BLOCK\_MAX\_LEN; or 0 for the EMA. 
 * `pfa` The false-alarm rate a block, in (0, 1/2): at 1/2 or more the threshold is at or under 0 and the lock declares on noise as often as not. 
 * `n_up` Blocks above the threshold to declare; clamped &gt;= 1. 
 * `n_down` Blocks below it to drop; clamped &gt;= 1. 
@@ -1256,7 +1147,7 @@ int dp_carrier_nda_set_block_lock (
 
 **Returns:**
 
-DP\_OK, or DP\_ERR\_INVALID (nothing changes) for an M other than 2, a `len` of 1 or past CARRIER\_NDA\_BLOCK\_MAX\_LEN, or a `pfa` out of range. 
+DP\_OK, or DP\_ERR\_INVALID (nothing changes) for an M other than 2, a `len` of 1 or past DP\_CARRIER\_NDA\_BLOCK\_MAX\_LEN, or a `pfa` out of range. 
 ```C++
 >>> from doppler.track import CarrierNda
 >>> c = CarrierNda(bn=0.012, sps=8, n=1, m=2)
@@ -1326,9 +1217,9 @@ int dp_carrier_nda_set_denominator (
 
 
 One parametrization covers the three forms:
-* `alpha = 1, gamma_d = 0`: one update's own `|z|^2`, the limiter (the default; [**carrier\_nda\_disc()**](carrier__nda__core_8h.md#function-carrier_nda_disc)'s arithmetic, exactly);
+* `alpha = 1, gamma_d = 0`: one update's own `|z|^2`, the limiter (the default; [**dp\_carrier\_nda\_disc()**](carrier__nda__core_8h.md#function-dp_carrier_nda_disc)'s arithmetic, exactly);
 * `alpha < 1, gamma_d = 0`: the average, the averaged form;
-* `gamma_d > 0`: the average less the noise, clamped between the design point's signal share, `avg * gamma_d/(gamma_d + 1)`, and the average itself, the unit form. At update SNR `gamma` the limiter's gain falls with the SNR, the averaged form's is `gamma/(gamma + 1)`, and the unit form's is 1 while the caller's noise power holds ([**carrier\_nda\_update()**](carrier__nda__core_8h.md#function-carrier_nda_update)). The clamp keeps the unit form's gain at most the design point's 1, and its sign the average's, at boot or when the noise estimate is off.
+* `gamma_d > 0`: the average less the noise, clamped between the design point's signal share, `avg * gamma_d/(gamma_d + 1)`, and the average itself, the unit form. At update SNR `gamma` the limiter's gain falls with the SNR, the averaged form's is `gamma/(gamma + 1)`, and the unit form's is 1 while the caller's noise power holds ([**dp\_carrier\_nda\_update()**](carrier__nda__core_8h.md#function-dp_carrier_nda_update)). The clamp keeps the unit form's gain at most the design point's 1, and its sign the average's, at boot or when the noise estimate is off.
 
 
 
@@ -1508,7 +1399,7 @@ int dp_carrier_nda_set_update_period (
 
 
 
-For a composer that updates the loop once a block ([**carrier\_nda\_update()**](carrier__nda__core_8h.md#function-carrier_nda_update) once a sum, [**carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-carrier_nda_wipeoff) once a sample). The loop is designed per update: `bn` becomes the noise bandwidth times the update period (`B_L * t_upd / fs`), and the filter's output, a frequency in cycles an update, is spread over the update's samples ([**carrier\_nda\_steer()**](carrier__nda__core_8h.md#function-carrier_nda_steer)). The frequency readouts follow. The configured `bn` and `zeta` are kept. On a running loop the integrator, which holds cycles an update, is rescaled by the new period over the old, so the tracked frequency (cycles a sample) and the command held for the next sample are unchanged by the call; the NCO and the lock are not touched.
+For a composer that updates the loop once a block ([**dp\_carrier\_nda\_update()**](carrier__nda__core_8h.md#function-dp_carrier_nda_update) once a sum, [**dp\_carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-dp_carrier_nda_wipeoff) once a sample). The loop is designed per update: `bn` becomes the noise bandwidth times the update period (`B_L * t_upd / fs`), and the filter's output, a frequency in cycles an update, is spread over the update's samples ([**dp\_carrier\_nda\_steer()**](carrier__nda__core_8h.md#function-dp_carrier_nda_steer)). The frequency readouts follow. The configured `bn` and `zeta` are kept. On a running loop the integrator, which holds cycles an update, is rescaled by the new period over the old, so the tracked frequency (cycles a sample) and the command held for the next sample are unchanged by the call; the NCO and the lock are not touched.
 
 
 [**dp\_carrier\_nda\_steps()**](carrier__nda__core_8h.md#function-dp_carrier_nda_steps) runs the loop once a sample, so it is defined at the default 1 only: at any other period it writes nothing and returns 0.
@@ -1571,6 +1462,38 @@ size_t dp_carrier_nda_state_bytes (
 
 Bytes: the [**dp\_state\_hdr\_t**](structdp__state__hdr__t.md) envelope plus the whole struct. 
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_nda\_steer 
+
+_Steer the NCO with a phase error through the loop filter._ 
+```C++
+JM_FORCEINLINE  JM_HOT void dp_carrier_nda_steer (
+    dp_carrier_nda_state_t * s,
+    double pe
+) 
+```
+
+
+
+Filters `pe` and stores the PI filter's output (`integ + kp*pe`, in cycles an update) spread over the update's `t_upd` samples, cycles a sample, as the frequency control the next [**dp\_carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-dp_carrier_nda_wipeoff) feeds the LO. At the default `t_upd` of 1 the division is exact and the control is the filter's output.
+
+
+
+
+**Parameters:**
+
+
+* `s` Carrier loop state. Must be non-NULL. 
+* `pe` Phase error from the NDA discriminator (dp\_carrier\_nda\_arm\_step). 
 
 
 
@@ -1709,17 +1632,94 @@ Out-of-line on purpose: the emit machinery must not inline into the per-sample h
         
 
 <hr>
+
+
+
+### function dp\_carrier\_nda\_update 
+
+_One loop update on a caller's integrate-and-dump_ `z:` _the discriminator with the configured denominator, the configured lock statistic, and the steer._
+```C++
+JM_FORCEINLINE  JM_HOT void dp_carrier_nda_update (
+    dp_carrier_nda_state_t * s,
+    float _Complex z,
+    double noise_pw
+) 
+```
+
+
+
+The composition API's update, for a caller that forms its own arm (a despread window sum, once a code period) and calls [**dp\_carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-dp_carrier_nda_wipeoff) once a sample in between. With every option at its default it is exactly [**dp\_carrier\_nda\_steps()**](carrier__nda__core_8h.md#function-dp_carrier_nda_steps)'s per-sample update: [**dp\_carrier\_nda\_disc()**](carrier__nda__core_8h.md#function-dp_carrier_nda_disc) on `z`, the lock EMA and its decision, the steer.
+
+
+
+* **The error** is `Im(z^M)` over the configured denominator: `|z|^M` (the limiter, [**dp\_carrier\_nda\_disc()**](carrier__nda__core_8h.md#function-dp_carrier_nda_disc)), the running average of `|z|^2` (averaged, M = 2), or that average less `noise_pw`, clamped (unit, M = 2). The running average takes `z` before it divides, and boots as a cumulative mean: the weight is the larger of 1/n and `den_alpha`.
+* **The lock** is the EMA of `Re((z/|z|)^M)` and its decision, or, with a block lock set, the ratio of sums over the block, decided once a block against its threshold.
+
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Carrier loop state. Must be non-NULL. 
+* `z` The update's arm sample (any scale). 
+* `noise_pw` The noise power in `z's` own units (`E|n|^2` of one update), read by the unit denominator only; pass 0 otherwise. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_nda\_wipeoff 
+
+_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._
+```C++
+JM_FORCEINLINE  JM_HOT float _Complex dp_carrier_nda_wipeoff (
+    dp_carrier_nda_state_t * s,
+    float _Complex x
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` Carrier loop state. Must be non-NULL. 
+* `x` One input sample. 
+
+
+
+**Returns:**
+
+The de-rotated sample to feed the moving-average arm. 
+
+
+
+
+
+        
+
+<hr>
 ## Macro Definition Documentation
 
 
 
 
 
-### define CARRIER\_NDA\_BLOCK\_MAX\_LEN 
+### define DP\_CARRIER\_NDA\_BLOCK\_MAX\_LEN 
 
 _The largest block a block lock takes, updates. Its threshold is_ [_**dp\_det\_threshold\_f()**_](detection__core_8h.md#function-dp_det_threshold_f) _'s F(len, len) quantile, a bisection on a continued fraction capped at 300 terms. Against scipy's_`f.isf` _, the threshold r it gives holds to 1e-9 relative at 1e7 and fails outright between 2e8 and 5e8 (r even turns negative at 2^31). A block of 1e7 code periods is about 50 minutes at the 415.1-B-1 point._
 ```C++
-#define CARRIER_NDA_BLOCK_MAX_LEN `10000000u`
+#define DP_CARRIER_NDA_BLOCK_MAX_LEN `10000000u`
 ```
 
 
@@ -1729,11 +1729,11 @@ _The largest block a block lock takes, updates. Its threshold is_ [_**dp\_det\_t
 
 
 
-### define CARRIER\_NDA\_DEN\_AVERAGED 
+### define DP\_CARRIER\_NDA\_DEN\_AVERAGED 
 
 _An average of_ `|z|^2` _(an EMA, booted as a cumulative mean). Its mean is signal plus noise, so the gain is_`gamma/(gamma + 1)` _at update SNR gamma. M = 2 only._
 ```C++
-#define CARRIER_NDA_DEN_AVERAGED `1`
+#define DP_CARRIER_NDA_DEN_AVERAGED `1`
 ```
 
 
@@ -1743,11 +1743,11 @@ _An average of_ `|z|^2` _(an EMA, booted as a cumulative mean). Its mean is sign
 
 
 
-### define CARRIER\_NDA\_DEN\_LIMITER 
+### define DP\_CARRIER\_NDA\_DEN\_LIMITER 
 
-_The denominator in force (the state's_ `den` _, which_[_**dp\_carrier\_nda\_set\_denominator()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_set_denominator) _derives from its arguments): the update's own_`|z|^2` _, a per-update limiter (the default, and the one_[_**carrier\_nda\_disc()**_](carrier__nda__core_8h.md#function-carrier_nda_disc) _computes). Gain_`E[1/(1 + n/A)]` _, falling with SNR._
+_The denominator in force (the state's_ `den` _, which_[_**dp\_carrier\_nda\_set\_denominator()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_set_denominator) _derives from its arguments): the update's own_`|z|^2` _, a per-update limiter (the default, and the one_[_**dp\_carrier\_nda\_disc()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_disc) _computes). Gain_`E[1/(1 + n/A)]` _, falling with SNR._
 ```C++
-#define CARRIER_NDA_DEN_LIMITER `0`
+#define DP_CARRIER_NDA_DEN_LIMITER `0`
 ```
 
 
@@ -1757,11 +1757,11 @@ _The denominator in force (the state's_ `den` _, which_[_**dp\_carrier\_nda\_set
 
 
 
-### define CARRIER\_NDA\_DEN\_STEP 
+### define DP\_CARRIER\_NDA\_DEN\_STEP 
 
 _The averaged and unit denominators' floor, as a fraction of the update's own_ `|z|^2` _: the denominator is never under_`|z|^2 / this` _, so the error 2IQ over it, at most_`|z|^2` _over it, is never past this in magnitude. Derived from a chosen rate, 1e-6: on noise alone_`|z|^2` _over its mean is exponential,_`P(|z|^2 > x mean) = e^-x` _, so x = -ln(1e-6) engages the floor on one update in 10^6. With a signal the unit form compares_`|z|^2` _with the signal's power_`A^2` _(its denominator's value), the noncentral chi-square tail_`Q_1(sqrt(2 gamma), sqrt(2 x gamma))` _at update SNR gamma: at the 415.1-B-1 floor's window sums, 2.6e-9 at gamma 2.397 (2.2 GHz) and 1.3e-7 at 1.884 (2.8 GHz), under the noise-only rate; the averaged form, against_`A^2 + N` _, 7e-14 and 3e-12. Printed by test\_carrier\_nda\_core.c's 17c through_[_**dp\_marcum\_q()**_](detection__core_8h.md#function-dp_marcum_q) _. Otherwise it engages only on a level step the running average has not yet followed (a burst, a gain step upstream), which the quotient would hand the loop unbounded._
 ```C++
-#define CARRIER_NDA_DEN_STEP `13.815510557964274`
+#define DP_CARRIER_NDA_DEN_STEP `13.815510557964274`
 ```
 
 
@@ -1771,11 +1771,11 @@ _The averaged and unit denominators' floor, as a fraction of the update's own_ `
 
 
 
-### define CARRIER\_NDA\_DEN\_UNIT 
+### define DP\_CARRIER\_NDA\_DEN\_UNIT 
 
 _That average less the caller's noise power, clamped between avg \* gamma\_d/(gamma\_d + 1) and avg, with gamma\_d the design update SNR: gain 1 where the estimate holds, never above the design point's, never the averaged form's sign. M = 2 only._ 
 ```C++
-#define CARRIER_NDA_DEN_UNIT `2`
+#define DP_CARRIER_NDA_DEN_UNIT `2`
 ```
 
 
@@ -1785,11 +1785,11 @@ _That average less the caller's noise power, clamped between avg \* gamma\_d/(ga
 
 
 
-### define CARRIER\_NDA\_DISC\_SLOPE 
+### define DP\_CARRIER\_NDA\_DISC\_SLOPE 
 
-_The discriminator's slope at lock, error per radian of carrier phase, at every M:_ `sin 2 theta` _at M = 2 and the {1, 1/2, 1/4} scale that makes it 2 at 4 and 8 too._**What has slope 2** _is the raw discriminator output:_[_**carrier\_nda\_disc()**_](carrier__nda__core_8h.md#function-carrier_nda_disc) _,_`last_error` _, the_`.e` _probe and_[_**dp\_carrier\_nda\_get\_last\_error()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_get_last_error) _._**What the filter is handed** _has slope 1: a loop filter's gains assume the rest of its loop has unit gain (_[_**dp\_loop\_filter\_init()**_](loop__filter__core_8h.md#function-dp_loop_filter_init) _), so the error reaches the filter divided by this, through_[_**carrier\_nda\_loop\_error()**_](carrier__nda__core_8h.md#function-carrier_nda_loop_error) _, and_`bn` _and_`zeta` _are then the closed loop's (#3224)._
+_The discriminator's slope at lock, error per radian of carrier phase, at every M:_ `sin 2 theta` _at M = 2 and the {1, 1/2, 1/4} scale that makes it 2 at 4 and 8 too._**What has slope 2** _is the raw discriminator output:_[_**dp\_carrier\_nda\_disc()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_disc) _,_`last_error` _, the_`.e` _probe and_[_**dp\_carrier\_nda\_get\_last\_error()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_get_last_error) _._**What the filter is handed** _has slope 1: a loop filter's gains assume the rest of its loop has unit gain (_[_**dp\_loop\_filter\_init()**_](loop__filter__core_8h.md#function-dp_loop_filter_init) _), so the error reaches the filter divided by this, through_[_**dp\_carrier\_nda\_loop\_error()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_loop_error) _, and_`bn` _and_`zeta` _are then the closed loop's (#3224)._
 ```C++
-#define CARRIER_NDA_DISC_SLOPE `2.0`
+#define DP_CARRIER_NDA_DISC_SLOPE `2.0`
 ```
 
 
@@ -1799,11 +1799,11 @@ _The discriminator's slope at lock, error per radian of carrier phase, at every 
 
 
 
-### define CARRIER\_NDA\_EPS 
+### define DP\_CARRIER\_NDA\_EPS 
 
 _Numerical guard on the arm sample's power \|z\|^2: at or below it (or NaN) the discriminator outputs 0 for both phase error and lock signal (not tunable)._ 
 ```C++
-#define CARRIER_NDA_EPS `1e-12`
+#define DP_CARRIER_NDA_EPS `1e-12`
 ```
 
 
@@ -1813,11 +1813,11 @@ _Numerical guard on the arm sample's power \|z\|^2: at or below it (or NaN) the 
 
 
 
-### define CARRIER\_NDA\_INV\_2PI 
+### define DP\_CARRIER\_NDA\_INV\_2PI 
 
 _1/(2\*pi): rad -&gt; cycles scale folded into the loop gains so the loop filter outputs the NCO control in cycles/sample._ 
 ```C++
-#define CARRIER_NDA_INV_2PI `0.15915494309189535 /* 1 / (2*pi) */`
+#define DP_CARRIER_NDA_INV_2PI `0.15915494309189535 /* 1 / (2*pi) */`
 ```
 
 
@@ -1827,11 +1827,11 @@ _1/(2\*pi): rad -&gt; cycles scale folded into the loop gains so the loop filter
 
 
 
-### define CARRIER\_NDA\_LOCK\_ALPHA 
+### define DP\_CARRIER\_NDA\_LOCK\_ALPHA 
 
 _EMA smoothing (per sample) for the lock metric: alpha = det\_ema\_alpha(0.0, 15.9), giving N\_eff = (2-alpha)/alpha = 39 effective looks (&gt;= the 30-look floor)._ 
 ```C++
-#define CARRIER_NDA_LOCK_ALPHA `0.05`
+#define DP_CARRIER_NDA_LOCK_ALPHA `0.05`
 ```
 
 
@@ -1841,11 +1841,11 @@ _EMA smoothing (per sample) for the lock metric: alpha = det\_ema\_alpha(0.0, 15
 
 
 
-### define CARRIER\_NDA\_LOCK\_NORM\_SD 
+### define DP\_CARRIER\_NDA\_LOCK\_NORM\_SD 
 
 _Analytic H0 sd of the limited lock statistic AFTER the EMA above: sqrt(Var\_look \* alpha/(2-alpha)) with Var\_look = 1/2 exactly, for every M. A threshold of_ `eta * this` _has per-look Pfa = Q(eta)._
 ```C++
-#define CARRIER_NDA_LOCK_NORM_SD `0.11322770341445956`
+#define DP_CARRIER_NDA_LOCK_NORM_SD `0.11322770341445956`
 ```
 
 
@@ -1855,11 +1855,11 @@ _Analytic H0 sd of the limited lock statistic AFTER the EMA above: sqrt(Var\_loo
 
 
 
-### define CARRIER\_NDA\_STATE\_MAGIC 
+### define DP\_CARRIER\_NDA\_STATE\_MAGIC 
 
 _State-blob magic for CarrierNda (FourCC "CNDA")._ 
 ```C++
-#define CARRIER_NDA_STATE_MAGIC `DP_FOURCC ('C', 'N', 'D', 'A')`
+#define DP_CARRIER_NDA_STATE_MAGIC `DP_FOURCC ('C', 'N', 'D', 'A')`
 ```
 
 
@@ -1869,11 +1869,11 @@ _State-blob magic for CarrierNda (FourCC "CNDA")._
 
 
 
-### define CARRIER\_NDA\_STATE\_VERSION 
+### define DP\_CARRIER\_NDA\_STATE\_VERSION 
 
 _State-blob layout version (v6: the composer's options)._ 
 ```C++
-#define CARRIER_NDA_STATE_VERSION `/* multi line expression */`
+#define DP_CARRIER_NDA_STATE_VERSION `/* multi line expression */`
 ```
 
 

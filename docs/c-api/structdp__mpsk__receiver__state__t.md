@@ -39,7 +39,7 @@ _M-PSK receiver state._ [More...](#detailed-description)
 |  [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) \* | [**c**](#variable-c)  <br> |
 |  double | [**centre\_freq**](#variable-centre_freq)  <br> |
 |  union [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) | [**fe**](#variable-fe)  <br> |
-|  [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) | [**l**](#variable-l)  <br> |
+|  [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) | [**l**](#variable-l)  <br> |
 |  [**dp\_ddcr\_state\_t**](ddcr__core_8h.md#typedef-dp_ddcr_state_t) \* | [**r**](#variable-r)  <br> |
 |  int | [**real**](#variable-real)  <br> |
 
@@ -153,7 +153,7 @@ The matched front end. Which arm is live is `real`, and nothing else reads it â€
 ### variable l 
 
 ```C++
-mpsk_rx_loops_t dp_mpsk_receiver_state_t::l;
+dp_mpsk_rx_loops_t dp_mpsk_receiver_state_t::l;
 ```
 
 

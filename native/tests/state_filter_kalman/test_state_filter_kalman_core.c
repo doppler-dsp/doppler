@@ -420,12 +420,12 @@ main (void)
     DP_CHECK (dp_state_filter_kalman_start_for (se, sa, 0.0) == 1.0);
     /* the bandwidth range is inclusive at both ends and refuses just outside
      */
-    DP_CHECK (dp_state_filter_kalman_params_ok_bn (DP_STATE_FILTER_KALMAN_BNT_MIN,
-                                                   1.0));
+    DP_CHECK (dp_state_filter_kalman_params_ok_bn (
+        DP_STATE_FILTER_KALMAN_BNT_MIN, 1.0));
     DP_CHECK (!dp_state_filter_kalman_params_ok_bn (
         DP_STATE_FILTER_KALMAN_BNT_MIN * (1.0 - 1e-6), 1.0));
-    DP_CHECK (dp_state_filter_kalman_params_ok_bn (DP_STATE_FILTER_KALMAN_BNT_MAX,
-                                                   1.0));
+    DP_CHECK (dp_state_filter_kalman_params_ok_bn (
+        DP_STATE_FILTER_KALMAN_BNT_MAX, 1.0));
     DP_CHECK (!dp_state_filter_kalman_params_ok_bn (
         DP_STATE_FILTER_KALMAN_BNT_MAX * (1.0 + 1e-6), 1.0));
     DP_CHECK (!dp_state_filter_kalman_params_ok_bn (0.5, 1.0));

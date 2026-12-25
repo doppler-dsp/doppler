@@ -298,7 +298,7 @@ static size_t
 dsss_br_demod_one (dp_dsss_burst_receiver_state_t *s, size_t i, uint8_t *out,
                    size_t max_out)
 {
-  const float _Complex        *w  = dp_burst_capture_window (s->cap, i);
+  const float _Complex           *w  = dp_burst_capture_window (s->cap, i);
   const dp_burst_capture_event_t *ce = dp_burst_capture_event_at (s->cap, i);
   if (!w || !ce)
     return 0;

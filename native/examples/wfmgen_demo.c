@@ -15,8 +15,8 @@
  *      byte-identical, which is what makes a capture reproducible.
  *
  * The scene: two segments, the first summing two clean tones, each followed
- * by a gap. Clean sources (snr >= DP_WFM_SYNTH_SNR_CLEAN) carry no AWGN, so the
- * gaps are exact zeros — which is what lets the checks below be equalities
+ * by a gap. Clean sources (snr >= DP_WFM_SYNTH_SNR_CLEAN) carry no AWGN, so
+ * the gaps are exact zeros — which is what lets the checks below be equalities
  * rather than thresholds.
  *
  * Every check is explicit and returns non-zero on failure. `assert()` is
@@ -93,11 +93,11 @@ clean_tone (double freq)
      dp_wfm_source_t carries 30-odd members and a positional list silently
      shifts the moment one is inserted. */
   dp_wfm_source_t src = { 0 };
-  src.type         = DP_WFM_SYNTH_TONE;
-  src.freq         = freq;
-  src.snr          = DP_WFM_SYNTH_SNR_CLEAN; /* >= 100 dB: AWGN skipped */
-  src.snr_mode     = 1;                   /* fs */
-  src.seed         = 1u;
+  src.type            = DP_WFM_SYNTH_TONE;
+  src.freq            = freq;
+  src.snr             = DP_WFM_SYNTH_SNR_CLEAN; /* >= 100 dB: AWGN skipped */
+  src.snr_mode        = 1;                      /* fs */
+  src.seed            = 1u;
   return src;
 }
 
@@ -152,8 +152,8 @@ compose_scene (float complex *out, size_t max, size_t *last_read,
   *after_end = dp_wfm_compose_execute (c, spare, 8u);
 
   /* The borrowed view: valid HERE, dangling after destroy() below. */
-  size_t               n_segs = 0;
-  int                  repeat = -1, continuous = -1;
+  size_t                  n_segs = 0;
+  int                     repeat = -1, continuous = -1;
   const dp_wfm_segment_t *view
       = dp_wfm_compose_segments (c, &n_segs, &repeat, &continuous);
   check (view != NULL && n_segs == 2u,

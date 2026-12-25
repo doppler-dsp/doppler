@@ -34,11 +34,11 @@ extern "C"
  * pair gains and covariance wrongly.
  */
 
-#define STATE_FILTER_KALMAN_BNT_MIN 1e-6
+#define DP_STATE_FILTER_KALMAN_BNT_MIN 1e-6
 
-#define STATE_FILTER_KALMAN_BNT_MAX 0.12
+#define DP_STATE_FILTER_KALMAN_BNT_MAX 0.12
 
-#define STATE_FILTER_KALMAN_START_MAX 5.0
+#define DP_STATE_FILTER_KALMAN_START_MAX 5.0
 
 typedef struct
 {
@@ -98,7 +98,7 @@ int dp_state_filter_kalman_set_state (dp_state_filter_kalman_state_t *k,
  * units per update per update); the `_qr` functions above take their
  * squares. An optional frequency uncertainty @c sigma_f0 (0 = absent; those
  * units per update) must be at least the steady state's own frequency
- * deviation and at most STATE_FILTER_KALMAN_START_MAX times it, and no more
+ * deviation and at most DP_STATE_FILTER_KALMAN_START_MAX times it, and no more
  * than the trajectory rule allows. A caller with a carrier-to-noise
  * density and a jerk makes the two figures from them; nothing here knows a
  * detector.
@@ -136,8 +136,8 @@ dp_state_filter_kalman_state_t *dp_state_filter_kalman_create_bn (double bn,
  * The Python class takes either the figures or `bn` alone; these dispatch to
  * the typed C functions above. A C caller calls the typed ones directly. */
 
-#define STATE_FILTER_KALMAN_STATE_MAGIC DP_FOURCC ('S', 'F', 'K', 'A')
-#define STATE_FILTER_KALMAN_STATE_VERSION 1u
+#define DP_STATE_FILTER_KALMAN_STATE_MAGIC DP_FOURCC ('S', 'F', 'K', 'A')
+#define DP_STATE_FILTER_KALMAN_STATE_VERSION 1u
 
 dp_state_filter_kalman_state_t *
 dp_state_filter_kalman_create_args (double sigma_e, double sigma_a, double t,

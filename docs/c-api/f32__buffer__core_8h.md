@@ -109,7 +109,7 @@ The ring itself is `dp_f32_*` in [**buffer/buffer.h**](buffer_8h.md), header-onl
 
 
 * `dp_f32_buffer_state_t` IS `dp_f32_t`, so the binding holds the real ring and calls the real functions  nothing is wrapped.
-* [**DECLARE\_DP\_BUFFER\_VIEW**](buffer_8h.md#define-declare_dp_buffer_view) stamps the element-typed face (one element per SAMPLE), which is the face a numpy array has.
+* [**DP\_DECLARE\_BUFFER\_VIEW**](buffer_8h.md#define-dp_declare_buffer_view) stamps the element-typed face (one element per SAMPLE), which is the face a numpy array has.
 * The Doxygen below sits on DECLARATIONS. The macros supply the definitions, but a doc extractor reads text, not the preprocessor's output, so the per-width documentation  and the Python examples the stub and `help()` both render  has to be written where it can be seen. The `<obj>_get_<prop>` accessors are the one thing defined here: they are jm's naming, not the ring's.
 
 

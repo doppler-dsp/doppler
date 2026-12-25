@@ -33,8 +33,8 @@ _Error-rate measurement: settled windows, detected alignment, and an exact confi
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**ber\_align\_t**](structber__align__t.md) <br>_Where the recovered stream sits against truth, and how sure._  |
-| struct | [**ber\_interval\_t**](structber__interval__t.md) <br>_A rate with its exact interval. Assert on_ `lo` _, never on_`p_hat` _._ |
+| struct | [**dp\_ber\_align\_t**](structdp__ber__align__t.md) <br>_Where the recovered stream sits against truth, and how sure._  |
+| struct | [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) <br>_A rate with its exact interval. Assert on_ `lo` _, never on_`p_hat` _._ |
 
 
 
@@ -61,7 +61,7 @@ _Error-rate measurement: settled windows, detected alignment, and an exact confi
 
 | Type | Name |
 | ---: | :--- |
-|  [**ber\_interval\_t**](structber__interval__t.md) | [**dp\_ber\_confidence**](#function-dp_ber_confidence) (size\_t errors, size\_t symbols, double conf) <br>_Exact confidence interval for a run stopped on an ERROR count._  |
+|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_ber\_confidence**](#function-dp_ber_confidence) (size\_t errors, size\_t symbols, double conf) <br>_Exact confidence interval for a run stopped on an ERROR count._  |
 |  double | [**dp\_ber\_esn0\_db\_for\_ser**](#function-dp_ber_esn0_db_for_ser) (int m, double ser) <br>_Es/N0 (dB) at which the coherent bound equals_ `ser` _._ |
 |  double | [**dp\_ber\_evm\_db**](#function-dp_ber_evm_db) (const float \_Complex \* rx, size\_t rx\_len, size\_t lo, size\_t hi, int m) <br>_Self-referenced EVM (dB) over an EXPLICIT window_ `[lo, hi)` _._ |
 |  double | [**dp\_ber\_evm\_ideal\_db**](#function-dp_ber_evm_ideal_db) (double esn0\_db) <br>_What_ [_**dp\_ber\_evm\_db()**_](ber__core_8h.md#function-dp_ber_evm_db) _reads on an ideal stream at_`esn0_db` _._ |
@@ -156,7 +156,7 @@ Nothing numeric is invented here. The confidence interval is the exact Gamma/chi
 
 _Exact confidence interval for a run stopped on an ERROR count._ 
 ```C++
-ber_interval_t dp_ber_confidence (
+dp_ber_interval_t dp_ber_confidence (
     size_t errors,
     size_t symbols,
     double conf

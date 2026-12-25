@@ -25,8 +25,8 @@ extern "C"
 {
 #endif
 
-#define SPECTROGRAM_STATE_MAGIC DP_FOURCC ('S', 'P', 'G', 'M')
-#define SPECTROGRAM_STATE_VERSION 2u
+#define DP_SPECTROGRAM_STATE_MAGIC DP_FOURCC ('S', 'P', 'G', 'M')
+#define DP_SPECTROGRAM_STATE_VERSION 2u
 
 /* The row units. The Python face binds "power" and "db" to these constants
  * by name (just-makeit.toml, `[[enum]] spectrogram_mode`), so their order is

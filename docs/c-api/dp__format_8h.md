@@ -129,16 +129,16 @@ size_t n = dp_format_size (CF64);  // 16 bytes per complex sample
 _A sample format. The value IS the BLUE code._ 
 ```C++
 enum dp_sample_type_t {
-    CI8 = DP_FMT ('C', 'B'),
-    CI16 = DP_FMT ('C', 'I'),
-    CI32 = DP_FMT ('C', 'L'),
-    CF32 = DP_FMT ('C', 'F'),
-    CF64 = DP_FMT ('C', 'D'),
-    SI8 = DP_FMT ('S', 'B'),
-    SI16 = DP_FMT ('S', 'I'),
-    SI32 = DP_FMT ('S', 'L'),
-    SF32 = DP_FMT ('S', 'F'),
-    SF64 = DP_FMT ('S', 'D')
+    DP_CI8 = DP_FMT ('C', 'B'),
+    DP_CI16 = DP_FMT ('C', 'I'),
+    DP_CI32 = DP_FMT ('C', 'L'),
+    DP_CF32 = DP_FMT ('C', 'F'),
+    DP_CF64 = DP_FMT ('C', 'D'),
+    DP_SI8 = DP_FMT ('S', 'B'),
+    DP_SI16 = DP_FMT ('S', 'I'),
+    DP_SI32 = DP_FMT ('S', 'L'),
+    DP_SF32 = DP_FMT ('S', 'F'),
+    DP_SF64 = DP_FMT ('S', 'D')
 };
 ```
 

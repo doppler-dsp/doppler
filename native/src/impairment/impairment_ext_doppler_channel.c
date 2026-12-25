@@ -751,7 +751,7 @@ static PyMethodDef DopplerChannelObj_methods[] = {
     "Resamples x by `1/(1+d(t))` and multiplies the result by the coherent\n"
     "carrier `exp(j*2*pi*fc*excess(t))`. State persists across calls, so\n"
     "feeding a stream in blocks gives the same samples as one large call\n"
-    "(subject to `DOPPLER_CHANNEL_MAX_BLOCK`).\n"
+    "(subject to `DP_DOPPLER_CHANNEL_MAX_BLOCK`).\n"
     "\n"
     "Output length is approximately `x_len/(1+d)` and varies by a sample\n"
     "from call to call as the fractional resampling accumulator crosses —\n"
@@ -785,15 +785,16 @@ static PyMethodDef DopplerChannelObj_methods[] = {
     "\n"
     "Upper bound on the output of one execute() call.\n"
     "\n"
-    "Assumes an input of at most `DOPPLER_CHANNEL_MAX_BLOCK` samples — see\n"
-    "that macro for why the bound cannot depend on the actual input length.\n"
-    "The bound uses the smallest time-base scale over the next block, so\n"
-    "with a ramp it changes from call to call; re-query it before each call.\n"
+    "Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples —\n"
+    "see that macro for why the bound cannot depend on the actual input\n"
+    "length. The bound uses the smallest time-base scale over the next\n"
+    "block, so with a ramp it changes from call to call; re-query it before\n"
+    "each call.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    `DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples.\n" },
+    "    `DP_DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples.\n" },
   { "execute_profile", (PyCFunction)(void *)DopplerChannelObj_execute_profile,
     METH_VARARGS | METH_KEYWORDS,
     "execute_profile(x, ppm, out) -> ndarray\n"

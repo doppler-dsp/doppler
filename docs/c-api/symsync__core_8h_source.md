@@ -29,13 +29,13 @@ extern "C"
 
   enum
   {
-    SYMSYNC_TED_GARDNER = 0, 
-    SYMSYNC_TED_DTTL    = 1  
+    DP_SYMSYNC_TED_GARDNER = 0, 
+    DP_SYMSYNC_TED_DTTL    = 1  
   };
 
-#define SYMSYNC_LOCK_EPS 1e-12
+#define DP_SYMSYNC_LOCK_EPS 1e-12
 
-#define SYMSYNC_LOCK_BUDGET 1e-6
+#define DP_SYMSYNC_LOCK_BUDGET 1e-6
 
   typedef struct
   {
@@ -45,7 +45,7 @@ extern "C"
     int32_t   id_rate;   
     int32_t   id_lock;   
     int32_t   id_locked; 
-  } symsync_tlm_t;
+  } dp_symsync_tlm_t;
 
   typedef struct
   {
@@ -54,7 +54,7 @@ extern "C"
     dp_loop_filter_state_t lf;     
     size_t              sps;    
     uint32_t      base_inc;     
-    int           ted;          
+    int           ted; 
     int           have_ontime;  
     float _Complex prev_ontime;  
     float _Complex mid;          
@@ -69,14 +69,14 @@ extern "C"
     size_t avgs;          
     double lock_stat;     
     dp_lockdet_state_t lock; 
-    symsync_tlm_t tlm; 
+    dp_symsync_tlm_t   tlm;  
   } dp_symsync_state_t;
 
 #ifndef __cplusplus
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_symsync_steps(). */
   JM_FORCEINLINE double
-  gardner_ted (float _Complex mid, float _Complex diff)
+  dp_gardner_ted (float _Complex mid, float _Complex diff)
   {
     return (double)(crealf (mid) * crealf (diff)
                     + cimagf (mid) * cimagf (diff));
@@ -85,8 +85,8 @@ extern "C"
 
   enum
   {
-    SYMSYNC_PULSE_IANDD = 0, 
-    SYMSYNC_PULSE_RRC   = 1  
+    DP_SYMSYNC_PULSE_IANDD = 0, 
+    DP_SYMSYNC_PULSE_RRC   = 1  
   };
 
   double dp_symsync_ted_slope (int ted, int pulse, double beta, size_t span);
@@ -95,7 +95,7 @@ extern "C"
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_symsync_steps(). */
   JM_FORCEINLINE double
-  dttl_ted (float _Complex mid, float _Complex y, float _Complex prev)
+  dp_dttl_ted (float _Complex mid, float _Complex y, float _Complex prev)
   {
     double si = (crealf (y) >= 0.0f ? 1.0 : -1.0)
                 - (crealf (prev) >= 0.0f ? 1.0 : -1.0);
@@ -109,11 +109,11 @@ extern "C"
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_symsync_steps(). */
   JM_FORCEINLINE JM_HOT int
-  symsync_step_ted (dp_symsync_state_t *s, float _Complex x, float _Complex *y_out,
+  dp_symsync_step_ted (dp_symsync_state_t *s, float _Complex x, float _Complex *y_out,
                     int ted)
   {
     const uint32_t HALF = 0x80000000u;
-    farrow_push (&s->farrow, x);
+    dp_farrow_push (&s->farrow, x);
     uint32_t old    = s->timing.phase;
     uint64_t sum    = (uint64_t)old + s->timing.phase_inc;
     s->timing.phase = (uint32_t)sum;
@@ -127,21 +127,21 @@ extern "C"
     if (mid_evt)
       {
         float mu = (float)(1.0 - ((double)((uint32_t)sum - HALF)) / inc);
-        s->mid   = farrow_eval (&s->farrow, mu);
+        s->mid   = dp_farrow_eval (&s->farrow, mu);
         return 0;
       }
     float         mu   = (float)(1.0 - (double)s->timing.phase / inc);
-    float _Complex y    = farrow_eval (&s->farrow, mu);
+    float _Complex y    = dp_farrow_eval (&s->farrow, mu);
     int           emit = 0;
     if (s->have_ontime)
       {
         double num;
-        if (ted == SYMSYNC_TED_DTTL)
-          num = dttl_ted (s->mid, y, s->prev_ontime);
+        if (ted == DP_SYMSYNC_TED_DTTL)
+          num = dp_dttl_ted (s->mid, y, s->prev_ontime);
         else
           {
             float _Complex diff = y - s->prev_ontime;
-            num                = gardner_ted (s->mid, diff);
+            num                = dp_gardner_ted (s->mid, diff);
           }
         double inst_pwr
             = (double)(crealf (y) * crealf (y) + cimagf (y) * cimagf (y));
@@ -173,7 +173,7 @@ extern "C"
         double        mid_pwr
             = (double)(crealf (md) * crealf (md) + cimagf (md) * cimagf (md));
         double lock_signal = 2.0 * (inst_pwr - mid_pwr)
-                             / (inst_pwr + mid_pwr + SYMSYNC_LOCK_EPS);
+                             / (inst_pwr + mid_pwr + DP_SYMSYNC_LOCK_EPS);
         s->lock_sum += lock_signal;
         if (++s->lock_count >= s->avgs)
           {
@@ -198,9 +198,10 @@ extern "C"
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_symsync_steps(). */
   JM_FORCEINLINE JM_HOT int
-  symsync_step (dp_symsync_state_t *s, float _Complex x, float _Complex *y_out)
+  dp_symsync_step (dp_symsync_state_t *s, float _Complex x,
+                   float _Complex     *y_out)
   {
-    int r = symsync_step_ted (s, x, y_out, s->ted);
+    int r = dp_symsync_step_ted (s, x, y_out, s->ted);
     if (r && s->tlm.ctx)
       dp_symsync_tlm_flush (s);
     return r;
@@ -244,9 +245,10 @@ extern "C"
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * pointer-free composition: nco + farrow + loop_filter embedded by value
  * (all POD) + scalar timing state — a whole-struct snapshot. */
-#define SYMSYNC_STATE_MAGIC DP_FOURCC ('S', 'Y', 'N', 'C')
-#define SYMSYNC_STATE_VERSION                                                 \
-  6u /* v6: LockDet's stated rates (#4046); v5: block-averaged lock_signal statistic (avgs/lock_sum/lock_count)   \
+#define DP_SYMSYNC_STATE_MAGIC DP_FOURCC ('S', 'Y', 'N', 'C')
+#define DP_SYMSYNC_STATE_VERSION                                              \
+  6u /* v6: LockDet's stated rates (#4046); v5: block-averaged lock_signal    \
+      * statistic (avgs/lock_sum/lock_count)                                  \
       */
   size_t dp_symsync_state_bytes (const dp_symsync_state_t *state);
   void   dp_symsync_get_state (const dp_symsync_state_t *state, void *blob);

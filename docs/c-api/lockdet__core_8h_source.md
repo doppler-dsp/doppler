@@ -101,8 +101,8 @@ extern "C"
    * Whole-struct POD snapshot (pointer-free); the decision flag and the
    * in-flight verify run resume exactly.
    */
-#define LOCKDET_STATE_MAGIC DP_FOURCC('L', 'K', 'D', 'T')
-#define LOCKDET_STATE_VERSION 2u /* v2: the stated rates (#4046) */
+#define DP_LOCKDET_STATE_MAGIC DP_FOURCC('L', 'K', 'D', 'T')
+#define DP_LOCKDET_STATE_VERSION 2u /* v2: the stated rates (#4046) */
 
   size_t dp_lockdet_state_bytes(const dp_lockdet_state_t *state);
   void dp_lockdet_get_state(const dp_lockdet_state_t *state, void *blob);

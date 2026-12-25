@@ -389,8 +389,8 @@ red, and the observed failure is the one in the last column.
 | ------------------------------------------ | --------------------------------------------------------------- | ------------------ | ---------------------------------------------- |
 | `saturate` at the EMA input, `dp_agc_step` | one non-finite sample poisoning `p_avg` for the rest of the run | §13 ×4, §14 (step) | `p_avg` NaN; never recovers in 100 000 samples |
 | the same guard in `dp_agc_steps`           | the block path, which folds the detector over a chunk mean      | §14 (steps)        | `p_avg` NaN via the chunk mean                 |
-| `dp_agc_exp10_` bounds `z` first              | a **negative** gain — signal inversion, not lost precision      | §15                | `(309) = −3.09e−308`, `(−400) = −3.23e+216`    |
-| `dp_agc_log10_` saturates its argument        | a fabricated level that looks plausible                         | §16                | `(NaN) = 308.431`                              |
+| `dp_agc_exp10_` bounds `z` first           | a **negative** gain — signal inversion, not lost precision      | §15                | `(309) = −3.09e−308`, `(−400) = −3.23e+216`    |
+| `dp_agc_log10_` saturates its argument     | a fabricated level that looks plausible                         | §16                | `(NaN) = 308.431`                              |
 | `saturate` in the applied-gain accessor    | a non-finite value escaping a public getter                     | §17                | `−inf`                                         |
 | `nan_to` being a **parameter**             | the safe direction being guessed                                | §18, §13 ×2        | NaN → `lo`: "unknown level drove gain **UP**"  |
 

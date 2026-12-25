@@ -21,8 +21,8 @@
  *
  * rx.phase.code is the code NCO's word, the START of a sample's dwell,
  * where the Dll takes its prompt at the dwell's centre half an increment
- * later (dp_dll_tap_base(), dp_nco_dwell_center()). So a prompt on the code reads
- * half a receive sample before it, with no correlation lost -- measured
+ * later (dp_dll_tap_base(), dp_nco_dwell_center()). So a prompt on the code
+ * reads half a receive sample before it, with no correlation lost -- measured
  * at 30 dB, -0.186 chip at 2.69 samples a chip (0.500 sample) and -0.148 at
  * 3.42 (0.505). The error adds that half sample back.
  */

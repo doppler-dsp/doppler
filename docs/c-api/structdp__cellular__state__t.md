@@ -150,7 +150,7 @@ int dp_cellular_state_t::constellation;
 
 
 
-a CELLULAR\_QPSK.. value 
+a DP\_CELLULAR\_QPSK.. value 
 
 
         
@@ -235,7 +235,7 @@ uint8_t* dp_cellular_state_t::kind;
 
 
 
-`CELLULAR_N_SYM * n_occ` CELLULAR\_RE\_\* values, symbol-major, ascending subcarrier 
+`DP_CELLULAR_N_SYM * n_occ` DP\_CELLULAR\_RE\_\* values, symbol-major, ascending subcarrier 
 
 
         
@@ -354,7 +354,7 @@ int dp_cellular_state_t::standard;
 
 
 
-CELLULAR\_LTE or CELLULAR\_NR 
+DP\_CELLULAR\_LTE or DP\_CELLULAR\_NR 
 
 
         

@@ -55,8 +55,8 @@ _Shared internals of the wfm composer, the Plan and the synth._ [More...](#detai
 
 | Type | Name |
 | ---: | :--- |
-|  [**WFM\_NOINLINE**](wfm__private_8h.md#define-wfm_noinline) void | [**wfm\_add\_scaled**](#function-wfm_add_scaled) (float \_Complex \*restrict out, const float \_Complex \*restrict in, size\_t n, float gain) <br>`out[i] += gain * in[i]` __ _the ONE real-gain accumulate every wfm path uses to add a scaled stream (a noise stream, a source) into a sum. (A phase-rotated source, whose gain is complex, is the Plan's own override and has no compose twin to agree with.)_ |
-|  void | [**wfm\_mix\_carrier**](#function-wfm_mix_carrier) (float \_Complex \*restrict out, const float \_Complex \*restrict carrier, size\_t n) <br>`out[i] *= carrier[i]` _(complex)_ _the carrier mix._ |
+|  [**DP\_WFM\_NOINLINE**](wfm__private_8h.md#define-dp_wfm_noinline) void | [**dp\_wfm\_add\_scaled**](#function-dp_wfm_add_scaled) (float \_Complex \*restrict out, const float \_Complex \*restrict in, size\_t n, float gain) <br>`out[i] += gain * in[i]` __ _the ONE real-gain accumulate every wfm path uses to add a scaled stream (a noise stream, a source) into a sum. (A phase-rotated source, whose gain is complex, is the Plan's own override and has no compose twin to agree with.)_ |
+|  void | [**dp\_wfm\_mix\_carrier**](#function-dp_wfm_mix_carrier) (float \_Complex \*restrict out, const float \_Complex \*restrict carrier, size\_t n) <br>`out[i] *= carrier[i]` _(complex)_ _the carrier mix._ |
 
 
 
@@ -86,7 +86,7 @@ _Shared internals of the wfm composer, the Plan and the synth._ [More...](#detai
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**WFM\_NOINLINE**](wfm__private_8h.md#define-wfm_noinline)  <br>_Keep a function out of line: a loop of its own no caller can fuse._  |
+| define  | [**DP\_WFM\_NOINLINE**](wfm__private_8h.md#define-dp_wfm_noinline)  <br>_Keep a function out of line: a loop of its own no caller can fuse._  |
 
 ## Detailed Description
 
@@ -100,11 +100,11 @@ Not part of the public API: nothing here is exported, and nothing here is promis
 
 
 
-### function wfm\_add\_scaled 
+### function dp\_wfm\_add\_scaled 
 
 `out[i] += gain * in[i]` __ _the ONE real-gain accumulate every wfm path uses to add a scaled stream (a noise stream, a source) into a sum. (A phase-rotated source, whose gain is complex, is the Plan's own override and has no compose twin to agree with.)_
 ```C++
-static WFM_NOINLINE void wfm_add_scaled (
+static DP_WFM_NOINLINE void dp_wfm_add_scaled (
     float _Complex *restrict out,
     const float _Complex *restrict in,
     size_t n,
@@ -139,11 +139,11 @@ A compose and a Plan must produce the same bits for the same scene. Each adds th
 
 
 
-### function wfm\_mix\_carrier 
+### function dp\_wfm\_mix\_carrier 
 
 `out[i] *= carrier[i]` _(complex)_ _the carrier mix._
 ```C++
-static inline void wfm_mix_carrier (
+static inline void dp_wfm_mix_carrier (
     float _Complex *restrict out,
     const float _Complex *restrict carrier,
     size_t n
@@ -176,11 +176,11 @@ Every sample of the synth's block path is multiplied by [**dp\_cmul\_cf32()**](a
 
 
 
-### define WFM\_NOINLINE 
+### define DP\_WFM\_NOINLINE 
 
 _Keep a function out of line: a loop of its own no caller can fuse._ 
 ```C++
-#define WFM_NOINLINE 
+#define DP_WFM_NOINLINE 
 ```
 
 

@@ -97,7 +97,8 @@ main (void)
   if (!d || dp_frame_add_field (d, "sync", sync, n_sync) < 0
       || dp_frame_add_data (d, "payload", CHUNK) < 0
       || dp_frame_add_derived (d, "crc", 16) < 0
-      || dp_frame_add_stage_over (d, DP_WFM_STAGE_CRC16, "payload", "crc", 0, 0)
+      || dp_frame_add_stage_over (d, DP_WFM_STAGE_CRC16, "payload", "crc", 0,
+                                  0)
              < 0
       || dp_frame_build (d) != 0)
     {
@@ -117,28 +118,30 @@ main (void)
     }
   const size_t min_gap = dp_dsss_burst_receiver_get_min_gap (rx);
 
-  dp_wfm_source_t src   = { 0 };
-  src.type           = DP_WFM_SYNTH_DSSS;
-  src.sps            = (int)SPC;
-  src.snr            = 12.0;
-  src.snr_mode       = 3; /* esno */
-  src.seed           = 1u;
-  src.acq_code.bits  = acq;
-  src.acq_code.len   = n_acq;
-  src.acq_reps       = REPS;
-  src.data_code.bits = dat;
-  src.data_code.len  = n_dat;
-  src.data
-      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = nbits };
-  src.data_len = CHUNK;
-  src.fill  = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = fill, .len = 2 };
+  dp_wfm_source_t src = { 0 };
+  src.type            = DP_WFM_SYNTH_DSSS;
+  src.sps             = (int)SPC;
+  src.snr             = 12.0;
+  src.snr_mode        = 3; /* esno */
+  src.seed            = 1u;
+  src.acq_code.bits   = acq;
+  src.acq_code.len    = n_acq;
+  src.acq_reps        = REPS;
+  src.data_code.bits  = dat;
+  src.data_code.len   = n_dat;
+  src.data            = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                        .bits = bits,
+                                        .len  = nbits };
+  src.data_len        = CHUNK;
+  src.fill
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = fill, .len = 2 };
   src.frame = &d->d; /* borrowed: d outlives the source */
 
   dp_wfm_segment_t seg = { 0 };
-  seg.sources       = &src;
-  seg.n_sources     = 1u;
-  seg.fs            = CHIP_RATE * SPC;
-  seg.off_samples   = min_gap; /* dead air after the train */
+  seg.sources          = &src;
+  seg.n_sources        = 1u;
+  seg.fs               = CHIP_RATE * SPC;
+  seg.off_samples      = min_gap; /* dead air after the train */
 
   if (dp_wfm_scene_error (&seg, 1, 0, 0))
     {
@@ -167,8 +170,8 @@ main (void)
   uint8_t     *out     = malloc (cap_out ? cap_out : 1u);
   if (!out)
     return 1;
-  const size_t nout   = dp_dsss_burst_receiver_push (rx, x, nx, out, cap_out);
-  size_t       nev    = dp_dsss_burst_receiver_events_max_out (rx);
+  const size_t nout = dp_dsss_burst_receiver_push (rx, x, nx, out, cap_out);
+  size_t       nev  = dp_dsss_burst_receiver_events_max_out (rx);
   dp_dsss_br_event_t *ev = malloc ((nev ? nev : 1u) * sizeof *ev);
   if (!ev)
     return 1;

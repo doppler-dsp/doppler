@@ -67,7 +67,7 @@ main (void)
   printf ("block = %d samples, %d phases, span %d, %d rounds\n\n", BENCH_N,
           NUM_PHASES, SPAN, ITERATIONS);
 
-  const int         teds[2]  = { DP_RATESYNC_TED_GARDNER, DP_RATESYNC_TED_DTTL };
+  const int teds[2] = { DP_RATESYNC_TED_GARDNER, DP_RATESYNC_TED_DTTL };
   const char *const tname[2] = { "gardner", "dttl" };
   const double      spss[2]  = { 4.0, 8.0 };
   static double     t_st[2][2][ITERATIONS];

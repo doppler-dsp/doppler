@@ -87,10 +87,11 @@ class DopplerChannel:
     def execute_max_out(self) -> int:
         """Upper bound on the output of one execute() call.
 
-        Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples — see
-        that macro for why the bound cannot depend on the actual input length.
-        The bound uses the smallest time-base scale over the next block, so
-        with a ramp it changes from call to call; re-query it before each call.
+        Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples —
+        see that macro for why the bound cannot depend on the actual input
+        length. The bound uses the smallest time-base scale over the next
+        block, so with a ramp it changes from call to call; re-query it before
+        each call.
 
         Returns
         -------

@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef WFM_DSP_H
-#define WFM_DSP_H
+#ifndef DP_WFM_DSP_H
+#define DP_WFM_DSP_H
 
 #include "doppler/clib_common.h"
 #include "doppler/util/util_core.h"
@@ -26,13 +26,13 @@ extern "C" {
 #endif
 
 static inline size_t
-wfm_rrc_ntaps(int sps, int span)
+dp_wfm_rrc_ntaps(int sps, int span)
 {
     return (size_t)(2 * span * sps + 1);
 }
 
 static inline double
-wfm_rrc_h(double t, double beta)
+dp_wfm_rrc_h(double t, double beta)
 {
     if (fabs(t) < 1e-9)
         /* limit at t = 0 */
@@ -51,7 +51,7 @@ wfm_rrc_h(double t, double beta)
 }
 
 static inline double
-wfm_rc_h(double t, double beta)
+dp_wfm_rc_h(double t, double beta)
 {
     if (fabs(t) < 1e-9)
         return 1.0;
@@ -68,7 +68,7 @@ wfm_rc_h(double t, double beta)
 void dp_wfm_rrc_taps(double beta, int sps, int span, float *taps);
 
 static inline size_t
-wfm_rrc_bank_ntaps(int span)
+dp_wfm_rrc_bank_ntaps(int span)
 {
     return (size_t)(2 * span + 1);
 }
@@ -84,7 +84,7 @@ void dp_wfm_dsss_spread(const float _Complex *syms, size_t n_sym,
 uint64_t dp_wfm_dsss_cont_edge(uint64_t k, double chips_per_symbol);
 
 static inline size_t
-wfm_cont_dsss_nchips(size_t n_chips)
+dp_wfm_cont_dsss_nchips(size_t n_chips)
 {
     return n_chips;
 }
@@ -94,7 +94,7 @@ size_t dp_wfm_cont_dsss_chips(const uint8_t *code, size_t code_len,
                            double chips_per_symbol, size_t n_chips,
                            uint8_t *out);
 
-#define WFM_ZADOFF_CHU_MAX 1048576u
+#define DP_WFM_ZADOFF_CHU_MAX 1048576u
 
 size_t dp_wfm_zadoff_chu(uint32_t u, uint32_t n_zc, float _Complex *out,
                          size_t max_out, const char **why);
@@ -103,7 +103,7 @@ size_t dp_wfm_zadoff_chu(uint32_t u, uint32_t n_zc, float _Complex *out,
 }
 #endif
 
-#endif /* WFM_DSP_H */
+#endif /* DP_WFM_DSP_H */
 ```
 
 

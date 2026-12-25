@@ -110,8 +110,8 @@ ______________________________________________________________________
 `dp_wfm_synth_*` (`native/inc/doppler/wfm_synth/wfm_synth_core.h`) is the C generator.
 Nine waveform types:
 
-| type                | value | notes                                |
-| ------------------- | ----- | ------------------------------------ |
+| type                   | value | notes                                |
+| ---------------------- | ----- | ------------------------------------ |
 | `DP_WFM_SYNTH_TONE`    | 0     | complex CW                           |
 | `DP_WFM_SYNTH_NOISE`   | 1     | complex AWGN only                    |
 | `DP_WFM_SYNTH_PN`      | 2     | BPSK-modulated PN chips              |

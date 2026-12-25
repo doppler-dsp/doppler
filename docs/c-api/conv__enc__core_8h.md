@@ -60,9 +60,9 @@ _The convolutional encoder, as a stateful object over_ `conv` _._[More...](#deta
 
 | Type | Name |
 | ---: | :--- |
-|  const [**conv\_code\_t**](structconv__code__t.md) \* | [**dp\_conv\_enc\_code**](#function-dp_conv_enc_code) (const [**dp\_conv\_enc\_state\_t**](structdp__conv__enc__state__t.md) \* s) <br>_The code this encoder was built for._  |
+|  const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* | [**dp\_conv\_enc\_code**](#function-dp_conv_enc_code) (const [**dp\_conv\_enc\_state\_t**](structdp__conv__enc__state__t.md) \* s) <br>_The code this encoder was built for._  |
 |  [**dp\_conv\_enc\_state\_t**](structdp__conv__enc__state__t.md) \* | [**dp\_conv\_enc\_create**](#function-dp_conv_enc_create) (const uint32\_t \* poly, size\_t poly\_len, uint32\_t k, uint32\_t invert, uint32\_t punct\_period, uint32\_t punct\_mask) <br>_Build an encoder for the code the polynomials describe._  |
-|  [**dp\_conv\_enc\_state\_t**](structdp__conv__enc__state__t.md) \* | [**dp\_conv\_enc\_create\_code**](#function-dp_conv_enc_create_code) (const [**conv\_code\_t**](structconv__code__t.md) \* c) <br>_Build an encoder from a code already assembled._  |
+|  [**dp\_conv\_enc\_state\_t**](structdp__conv__enc__state__t.md) \* | [**dp\_conv\_enc\_create\_code**](#function-dp_conv_enc_create_code) (const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c) <br>_Build an encoder from a code already assembled._  |
 |  void | [**dp\_conv\_enc\_destroy**](#function-dp_conv_enc_destroy) ([**dp\_conv\_enc\_state\_t**](structdp__conv__enc__state__t.md) \* state) <br>_Free an encoder. NULL is a no-op._  |
 |  size\_t | [**dp\_conv\_enc\_encode**](#function-dp_conv_enc_encode) ([**dp\_conv\_enc\_state\_t**](structdp__conv__enc__state__t.md) \* state, const uint8\_t \* in, size\_t n\_in, uint8\_t \* out, size\_t max\_out) <br>_Encode information bits into channel symbols._  |
 |  size\_t | [**dp\_conv\_enc\_encode\_max\_out**](#function-dp_conv_enc_encode_max_out) (const [**dp\_conv\_enc\_state\_t**](structdp__conv__enc__state__t.md) \* state, size\_t n\_in) <br>_Symbols_ [_**dp\_conv\_enc\_encode**_](conv__enc__core_8h.md#function-dp_conv_enc_encode) _writes for_`n_in` _input bits._ |
@@ -101,8 +101,8 @@ _The convolutional encoder, as a stateful object over_ `conv` _._[More...](#deta
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**CONV\_ENC\_STATE\_MAGIC**](conv__enc__core_8h.md#define-conv_enc_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('C', 'V', 'E', 'N')`<br>_Blob type tag: "CVEN"._  |
-| define  | [**CONV\_ENC\_STATE\_VERSION**](conv__enc__core_8h.md#define-conv_enc_state_version)  `2u`<br>_Blob format version._  |
+| define  | [**DP\_CONV\_ENC\_STATE\_MAGIC**](conv__enc__core_8h.md#define-dp_conv_enc_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('C', 'V', 'E', 'N')`<br>_Blob type tag: "CVEN"._  |
+| define  | [**DP\_CONV\_ENC\_STATE\_VERSION**](conv__enc__core_8h.md#define-dp_conv_enc_state_version)  `2u`<br>_Blob format version._  |
 
 ## Detailed Description
 
@@ -117,7 +117,7 @@ _The convolutional encoder, as a stateful object over_ `conv` _._[More...](#deta
 
 
 
-`Viterbi` accepts any rate-1/n code, and until this the library could produce symbols for exactly one of them — CCSDS's, and only inside a `wfm_frame_desc_t`, whose stage kinds bind to `dp_ccsds_tm_frame_ops` and carry a depth rather than a polynomial. Nothing in doppler exposed an `encode()` at all (doppler#900). A decoder whose matching encoder cannot be reached is a decoder that can only be tested against itself, which is the failure `conv`'s own tests are built to refuse.
+`Viterbi` accepts any rate-1/n code, and until this the library could produce symbols for exactly one of them — CCSDS's, and only inside a `dp_wfm_frame_desc_t`, whose stage kinds bind to `dp_ccsds_tm_frame_ops` and carry a depth rather than a polynomial. Nothing in doppler exposed an `encode()` at all (doppler#900). A decoder whose matching encoder cannot be reached is a decoder that can only be tested against itself, which is the failure `conv`'s own tests are built to refuse.
 
 
 
@@ -159,7 +159,7 @@ dp_conv_enc_destroy (e);
 
 _The code this encoder was built for._ 
 ```C++
-const conv_code_t * dp_conv_enc_code (
+const dp_conv_code_t * dp_conv_enc_code (
     const dp_conv_enc_state_t * s
 ) 
 ```
@@ -235,10 +235,10 @@ The array IS the code: its length gives the number of outputs per input bit, so 
 
 
 * `poly` Generator polynomials, one per output. The array IS the code; `poly_len` gives `n`. 
-* `poly_len` Number of polynomials, 1 to `CONV_N_MAX`. 
-* `k` Constraint length, 2 to `CONV_K_MAX`. 
+* `poly_len` Number of polynomials, 1 to `DP_CONV_N_MAX`. 
+* `k` Constraint length, 2 to `DP_CONV_K_MAX`. 
 * `invert` Bit `j` complements output `j`. 
-* `punct_period` Input bits per puncturing pattern, 0 for none (default: 0). See [**conv\_code\_t**](structconv__code__t.md) for the pattern. 
+* `punct_period` Input bits per puncturing pattern, 0 for none (default: 0). See [**dp\_conv\_code\_t**](structdp__conv__code__t.md) for the pattern. 
 * `punct_mask` Bit `i * n + j` transmits output `j` of input `i` of the period (default: 0). Both zero is the unpunctured code; one without the other is refused. 
 
 
@@ -269,13 +269,13 @@ Caller must call [**dp\_conv\_enc\_destroy()**](conv__enc__core_8h.md#function-d
 _Build an encoder from a code already assembled._ 
 ```C++
 dp_conv_enc_state_t * dp_conv_enc_create_code (
-    const conv_code_t * c
+    const dp_conv_code_t * c
 ) 
 ```
 
 
 
-The declared `dp_conv_enc_create` takes the polynomials directly, because a struct pointer is not expressible in a manifest. Callers that already hold a [**conv\_code\_t**](structconv__code__t.md) — the CCSDS configuration, the validators — use this.
+The declared `dp_conv_enc_create` takes the polynomials directly, because a struct pointer is not expressible in a manifest. Callers that already hold a [**dp\_conv\_code\_t**](structdp__conv__code__t.md) — the CCSDS configuration, the validators — use this.
 
 
 
@@ -571,11 +571,11 @@ Blob size in bytes.
 
 
 
-### define CONV\_ENC\_STATE\_MAGIC 
+### define DP\_CONV\_ENC\_STATE\_MAGIC 
 
 _Blob type tag: "CVEN"._ 
 ```C++
-#define CONV_ENC_STATE_MAGIC `DP_FOURCC ('C', 'V', 'E', 'N')`
+#define DP_CONV_ENC_STATE_MAGIC `DP_FOURCC ('C', 'V', 'E', 'N')`
 ```
 
 
@@ -585,11 +585,11 @@ _Blob type tag: "CVEN"._
 
 
 
-### define CONV\_ENC\_STATE\_VERSION 
+### define DP\_CONV\_ENC\_STATE\_VERSION 
 
 _Blob format version._ 
 ```C++
-#define CONV_ENC_STATE_VERSION `2u`
+#define DP_CONV_ENC_STATE_VERSION `2u`
 ```
 
 

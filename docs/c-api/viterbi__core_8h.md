@@ -32,8 +32,8 @@ _Soft-decision Viterbi decoding of convolutional codes._ [More...](#detailed-des
 
 | Type | Name |
 | ---: | :--- |
+| struct | [**dp\_node\_sync\_t**](structdp__node__sync__t.md) <br>_What one alignment hypothesis scored, and what the runner-up did._  |
 | struct | [**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) <br>_A streaming maximum-likelihood (Viterbi) decoder._  |
-| struct | [**node\_sync\_t**](structnode__sync__t.md) <br>_What one alignment hypothesis scored, and what the runner-up did._  |
 
 
 
@@ -60,12 +60,12 @@ _Soft-decision Viterbi decoding of convolutional codes._ [More...](#detailed-des
 
 | Type | Name |
 | ---: | :--- |
-|  int | [**dp\_node\_sync\_scan**](#function-dp_node_sync_scan) ([**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* v, const float \* llr, size\_t n\_llr, [**node\_sync\_t**](structnode__sync__t.md) \* out) <br>_Try every branch alignment and report which one the stream is on._  |
+|  int | [**dp\_node\_sync\_scan**](#function-dp_node_sync_scan) ([**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* v, const float \* llr, size\_t n\_llr, [**dp\_node\_sync\_t**](structdp__node__sync__t.md) \* out) <br>_Try every branch alignment and report which one the stream is on._  |
 |  size\_t | [**dp\_node\_sync\_score**](#function-dp_node_sync_score) ([**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* v, const float \* llr, size\_t n\_llr) <br>_Score the alignment as given: decode, re-encode, count disagreements against the received hard decisions._  |
 |  size\_t | [**dp\_node\_sync\_scored\_symbols**](#function-dp_node_sync_scored_symbols) (const [**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* v, size\_t n\_llr) <br>_Symbols_ [_**dp\_node\_sync\_score**_](viterbi__core_8h.md#function-dp_node_sync_score) _will actually score for a window of_`n_llr` _, which is fewer than_`n_llr` _._ |
-|  const [**conv\_code\_t**](structconv__code__t.md) \* | [**dp\_viterbi\_code**](#function-dp_viterbi_code) (const [**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* s) <br>_The code this decoder was built for._  |
+|  const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* | [**dp\_viterbi\_code**](#function-dp_viterbi_code) (const [**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* s) <br>_The code this decoder was built for._  |
 |  [**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* | [**dp\_viterbi\_create**](#function-dp_viterbi_create) (const uint32\_t \* poly, size\_t poly\_len, uint32\_t k, uint32\_t invert, size\_t depth, uint32\_t punct\_period, uint32\_t punct\_mask) <br>_Build a decoder for the code the polynomials describe._  |
-|  [**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* | [**dp\_viterbi\_create\_code**](#function-dp_viterbi_create_code) (const [**conv\_code\_t**](structconv__code__t.md) \* c, size\_t depth) <br>_Build a decoder from a code already assembled._  |
+|  [**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* | [**dp\_viterbi\_create\_code**](#function-dp_viterbi_create_code) (const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c, size\_t depth) <br>_Build a decoder from a code already assembled._  |
 |  size\_t | [**dp\_viterbi\_decode**](#function-dp_viterbi_decode) ([**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* state, const float \* in, size\_t n\_in, uint8\_t \* out, size\_t max\_out) <br>_Decode soft channel symbols into information bits._  |
 |  size\_t | [**dp\_viterbi\_decode\_max\_out**](#function-dp_viterbi_decode_max_out) (const [**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* state, size\_t n\_in) <br>_Bits_ [_**dp\_viterbi\_decode**_](viterbi__core_8h.md#function-dp_viterbi_decode) _will emit for_`n_in` _soft symbols._ |
 |  size\_t | [**dp\_viterbi\_depth**](#function-dp_viterbi_depth) (const [**dp\_viterbi\_state\_t**](structdp__viterbi__state__t.md) \* s) <br>_Its traceback depth, in input bits._  |
@@ -105,8 +105,8 @@ _Soft-decision Viterbi decoding of convolutional codes._ [More...](#detailed-des
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**VITERBI\_STATE\_MAGIC**](viterbi__core_8h.md#define-viterbi_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('V', 'T', 'R', 'B')`<br>_Blob type tag: "VTRB"._  |
-| define  | [**VITERBI\_STATE\_VERSION**](viterbi__core_8h.md#define-viterbi_state_version)  `2u`<br>_Blob format version._  |
+| define  | [**DP\_VITERBI\_STATE\_MAGIC**](viterbi__core_8h.md#define-dp_viterbi_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('V', 'T', 'R', 'B')`<br>_Blob type tag: "VTRB"._  |
+| define  | [**DP\_VITERBI\_STATE\_VERSION**](viterbi__core_8h.md#define-dp_viterbi_state_version)  `2u`<br>_Blob format version._  |
 
 ## Detailed Description
 
@@ -147,7 +147,7 @@ int dp_node_sync_scan (
     dp_viterbi_state_t * v,
     const float * llr,
     size_t n_llr,
-    node_sync_t * out
+    dp_node_sync_t * out
 ) 
 ```
 
@@ -178,7 +178,7 @@ Non-zero when a hypothesis was scored. Zero — with `out` untouched — when th
 
 
 ```C++
-node_sync_t ns;
+dp_node_sync_t ns;
 if (dp_node_sync_scan (v, llr, 1000, &ns) && ns.margin > 100)
   {
     dp_viterbi_reset (v);
@@ -291,7 +291,7 @@ The head of a window is skipped: the decoder starts from its own all-zero prior,
 
 _The code this decoder was built for._ 
 ```C++
-const conv_code_t * dp_viterbi_code (
+const dp_conv_code_t * dp_viterbi_code (
     const dp_viterbi_state_t * s
 ) 
 ```
@@ -364,12 +364,12 @@ dtype('uint8')
 
 
 * `poly` Generator polynomials, one per output. The array IS the code; `poly_len` gives `n`. 
-* `poly_len` Number of polynomials, 1 to `CONV_N_MAX`. 
-* `k` Constraint length, 2 to `CONV_K_MAX` (default: 7); every polynomial must fit in `k` bits and be non-zero. 
+* `poly_len` Number of polynomials, 1 to `DP_CONV_N_MAX`. 
+* `k` Constraint length, 2 to `DP_CONV_K_MAX` (default: 7); every polynomial must fit in `k` bits and be non-zero. 
 * `invert` Bitmask over outputs: bit `j` set means output `j` is transmitted inverted (default: 0; CCSDS sets bit 1). 
 * `depth` Traceback depth in information bits, &gt;= 1 (default: 35). 
 * `punct_period` Input bits per puncturing pattern, 0 for none (default: 0). Must be the encoder's. 
-* `punct_mask` Bit `i * n + j` marks output `j` of input `i` of the period as transmitted (default: 0). Must be the encoder's; see [**conv\_code\_t**](structconv__code__t.md). 
+* `punct_mask` Bit `i * n + j` marks output `j` of input `i` of the period as transmitted (default: 0). Must be the encoder's; see [**dp\_conv\_code\_t**](structdp__conv__code__t.md). 
 
 
 
@@ -399,14 +399,14 @@ Caller must call [**dp\_viterbi\_destroy()**](viterbi__core_8h.md#function-dp_vi
 _Build a decoder from a code already assembled._ 
 ```C++
 dp_viterbi_state_t * dp_viterbi_create_code (
-    const conv_code_t * c,
+    const dp_conv_code_t * c,
     size_t depth
 ) 
 ```
 
 
 
-The declared `dp_viterbi_create` takes the polynomials directly, because a struct pointer is not expressible in a manifest. Callers that already hold a [**conv\_code\_t**](structconv__code__t.md) — the CCSDS configuration, the validators — use this.
+The declared `dp_viterbi_create` takes the polynomials directly, because a struct pointer is not expressible in a manifest. Callers that already hold a [**dp\_conv\_code\_t**](structdp__conv__code__t.md) — the CCSDS configuration, the validators — use this.
 
 
 
@@ -741,11 +741,11 @@ The blob size in bytes.
 
 
 
-### define VITERBI\_STATE\_MAGIC 
+### define DP\_VITERBI\_STATE\_MAGIC 
 
 _Blob type tag: "VTRB"._ 
 ```C++
-#define VITERBI_STATE_MAGIC `DP_FOURCC ('V', 'T', 'R', 'B')`
+#define DP_VITERBI_STATE_MAGIC `DP_FOURCC ('V', 'T', 'R', 'B')`
 ```
 
 
@@ -755,11 +755,11 @@ _Blob type tag: "VTRB"._
 
 
 
-### define VITERBI\_STATE\_VERSION 
+### define DP\_VITERBI\_STATE\_VERSION 
 
 _Blob format version._ 
 ```C++
-#define VITERBI_STATE_VERSION `2u`
+#define DP_VITERBI_STATE_VERSION `2u`
 ```
 
 

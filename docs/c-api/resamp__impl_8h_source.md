@@ -9,12 +9,12 @@
 
 ```C++
 
-#ifndef RESAMP_IMPL_H
-#define RESAMP_IMPL_H
+#ifndef DP_RESAMP_IMPL_H
+#define DP_RESAMP_IMPL_H
 
 #include "doppler/resamp/resamp_core.h"
 
-#endif /* RESAMP_IMPL_H */
+#endif /* DP_RESAMP_IMPL_H */
 ```
 
 

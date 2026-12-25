@@ -115,8 +115,8 @@ dp_conv_enc_get_state (const dp_conv_enc_state_t *s, void *blob)
   /* memset rather than a designated initializer: the padding one leaves
      unspecified (C11 6.7.9p10) would be written to the blob whole, which
      reads green on one compiler and red on another. It also zeroes
-     poly[n..DP_CONV_N_MAX-1], which dp_conv_code_t does not require a caller to
-     fill — serializing those would make the blob depend on the caller's
+     poly[n..DP_CONV_N_MAX-1], which dp_conv_code_t does not require a caller
+     to fill — serializing those would make the blob depend on the caller's
      stack. */
   conv_enc_extra_t extra;
   memset (&extra, 0, sizeof extra);

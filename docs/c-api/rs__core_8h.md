@@ -31,8 +31,8 @@ _Reed-Solomon codes: the code description, the encoder, the syndromes and the de
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**rs\_code\_t**](structrs__code__t.md) <br>_A Reed-Solomon code over_ `GF(2^J)` _._ |
-| struct | [**rs\_t**](structrs__t.md) <br>_A code plus the tables derived from it._  |
+| struct | [**dp\_rs\_code\_t**](structdp__rs__code__t.md) <br>_A Reed-Solomon code over_ `GF(2^J)` _._ |
+| struct | [**dp\_rs\_t**](structdp__rs__t.md) <br>_A code plus the tables derived from it._  |
 
 
 
@@ -59,13 +59,13 @@ _Reed-Solomon codes: the code description, the encoder, the syndromes and the de
 
 | Type | Name |
 | ---: | :--- |
-|  int | [**dp\_rs\_code\_valid**](#function-dp_rs_code_valid) (const [**rs\_code\_t**](structrs__code__t.md) \* c) <br>_Is_ `c` _a code this file can represent and decode?_ |
-|  int | [**dp\_rs\_codeword\_ok**](#function-dp_rs_codeword_ok) (const [**rs\_t**](structrs__t.md) \* rs, const uint8\_t \* codeword) <br>_Is this a valid codeword? — every syndrome zero._  |
-|  int | [**dp\_rs\_decode**](#function-dp_rs_decode) (const [**rs\_t**](structrs__t.md) \* rs, uint8\_t \* codeword) <br>_Correct up to_ `E` _symbol errors, in place._ |
-|  void | [**dp\_rs\_encode**](#function-dp_rs_encode) (const [**rs\_t**](structrs__t.md) \* rs, const uint8\_t \* info, uint8\_t \* parity) <br>_Encode:_ `k` _information symbols in,_`nroots` _parity symbols out._ |
-|  const uint8\_t \* | [**dp\_rs\_generator**](#function-dp_rs_generator) (const [**rs\_t**](structrs__t.md) \* rs) <br>_The_ `nroots + 1` _coefficients of_`g(x)` _,_`gen[i]` _for_`x^i` _._ |
-|  int | [**dp\_rs\_init**](#function-dp_rs_init) ([**rs\_t**](structrs__t.md) \* rs, const [**rs\_code\_t**](structrs__code__t.md) \* c) <br>_Build the tables for_ `c` _into_`rs` _._ |
-|  void | [**dp\_rs\_syndromes**](#function-dp_rs_syndromes) (const [**rs\_t**](structrs__t.md) \* rs, const uint8\_t \* codeword, uint8\_t \* syn) <br>_The_ `nroots` _syndromes of_`codeword` _._ |
+|  int | [**dp\_rs\_code\_valid**](#function-dp_rs_code_valid) (const [**dp\_rs\_code\_t**](structdp__rs__code__t.md) \* c) <br>_Is_ `c` _a code this file can represent and decode?_ |
+|  int | [**dp\_rs\_codeword\_ok**](#function-dp_rs_codeword_ok) (const [**dp\_rs\_t**](structdp__rs__t.md) \* rs, const uint8\_t \* codeword) <br>_Is this a valid codeword? — every syndrome zero._  |
+|  int | [**dp\_rs\_decode**](#function-dp_rs_decode) (const [**dp\_rs\_t**](structdp__rs__t.md) \* rs, uint8\_t \* codeword) <br>_Correct up to_ `E` _symbol errors, in place._ |
+|  void | [**dp\_rs\_encode**](#function-dp_rs_encode) (const [**dp\_rs\_t**](structdp__rs__t.md) \* rs, const uint8\_t \* info, uint8\_t \* parity) <br>_Encode:_ `k` _information symbols in,_`nroots` _parity symbols out._ |
+|  const uint8\_t \* | [**dp\_rs\_generator**](#function-dp_rs_generator) (const [**dp\_rs\_t**](structdp__rs__t.md) \* rs) <br>_The_ `nroots + 1` _coefficients of_`g(x)` _,_`gen[i]` _for_`x^i` _._ |
+|  int | [**dp\_rs\_init**](#function-dp_rs_init) ([**dp\_rs\_t**](structdp__rs__t.md) \* rs, const [**dp\_rs\_code\_t**](structdp__rs__code__t.md) \* c) <br>_Build the tables for_ `c` _into_`rs` _._ |
+|  void | [**dp\_rs\_syndromes**](#function-dp_rs_syndromes) (const [**dp\_rs\_t**](structdp__rs__t.md) \* rs, const uint8\_t \* codeword, uint8\_t \* syn) <br>_The_ `nroots` _syndromes of_`codeword` _._ |
 
 
 
@@ -97,9 +97,9 @@ _Reed-Solomon codes: the code description, the encoder, the syndromes and the de
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**RS\_NROOTS\_MAX**](rs__core_8h.md#define-rs_nroots_max)  `64`<br>_Largest number of parity symbols this can represent._  |
-| define  | [**RS\_N\_MAX**](rs__core_8h.md#define-rs_n_max)  `255`<br>_Largest codeword,_ `2^RS_SYMBOL_BITS_MAX - 1` _._ |
-| define  | [**RS\_SYMBOL\_BITS\_MAX**](rs__core_8h.md#define-rs_symbol_bits_max)  `8`<br>_Largest symbol width; symbols are held one per byte._  |
+| define  | [**DP\_RS\_NROOTS\_MAX**](rs__core_8h.md#define-dp_rs_nroots_max)  `64`<br>_Largest number of parity symbols this can represent._  |
+| define  | [**DP\_RS\_N\_MAX**](rs__core_8h.md#define-dp_rs_n_max)  `255`<br>_Largest codeword,_ `2^DP_RS_SYMBOL_BITS_MAX - 1` _._ |
+| define  | [**DP\_RS\_SYMBOL\_BITS\_MAX**](rs__core_8h.md#define-dp_rs_symbol_bits_max)  `8`<br>_Largest symbol width; symbols are held one per byte._  |
 
 ## Detailed Description
 
@@ -166,7 +166,7 @@ Both of these produce arithmetic that is entirely self-consistent, so a round tr
 _Is_ `c` _a code this file can represent and decode?_
 ```C++
 int dp_rs_code_valid (
-    const rs_code_t * c
+    const dp_rs_code_t * c
 ) 
 ```
 
@@ -203,7 +203,7 @@ Non-zero if usable.
 _Is this a valid codeword? — every syndrome zero._ 
 ```C++
 int dp_rs_codeword_ok (
-    const rs_t * rs,
+    const dp_rs_t * rs,
     const uint8_t * codeword
 ) 
 ```
@@ -239,7 +239,7 @@ Non-zero when every syndrome is zero.
 _Correct up to_ `E` _symbol errors, in place._
 ```C++
 int dp_rs_decode (
-    const rs_t * rs,
+    const dp_rs_t * rs,
     uint8_t * codeword
 ) 
 ```
@@ -290,7 +290,7 @@ if (fixed < 0)
 _Encode:_ `k` _information symbols in,_`nroots` _parity symbols out._
 ```C++
 void dp_rs_encode (
-    const rs_t * rs,
+    const dp_rs_t * rs,
     const uint8_t * info,
     uint8_t * parity
 ) 
@@ -324,7 +324,7 @@ Systematic — the information symbols are not touched. The parity is the remain
 _The_ `nroots + 1` _coefficients of_`g(x)` _,_`gen[i]` _for_`x^i` _._
 ```C++
 const uint8_t * dp_rs_generator (
-    const rs_t * rs
+    const dp_rs_t * rs
 ) 
 ```
 
@@ -361,8 +361,8 @@ Pointer into `rs`, valid as long as it is.
 _Build the tables for_ `c` _into_`rs` _._
 ```C++
 int dp_rs_init (
-    rs_t * rs,
-    const rs_code_t * c
+    dp_rs_t * rs,
+    const dp_rs_code_t * c
 ) 
 ```
 
@@ -385,8 +385,8 @@ Non-zero on success. Zero if `c` is not valid or if `field_poly` is not primitiv
 
 
 ```C++
-rs_t rs;
-const rs_code_t code = { .symbol_bits = 8, .field_poly = 0x1D,
+dp_rs_t rs;
+const dp_rs_code_t code = { .symbol_bits = 8, .field_poly = 0x1D,
                          .nroots = 16, .first_root = 1,
                          .root_stride = 1 };
 if (!dp_rs_init (&rs, &code))
@@ -406,7 +406,7 @@ if (!dp_rs_init (&rs, &code))
 _The_ `nroots` _syndromes of_`codeword` _._
 ```C++
 void dp_rs_syndromes (
-    const rs_t * rs,
+    const dp_rs_t * rs,
     const uint8_t * codeword,
     uint8_t * syn
 ) 
@@ -438,11 +438,11 @@ void dp_rs_syndromes (
 
 
 
-### define RS\_NROOTS\_MAX 
+### define DP\_RS\_NROOTS\_MAX 
 
 _Largest number of parity symbols this can represent._ 
 ```C++
-#define RS_NROOTS_MAX `64`
+#define DP_RS_NROOTS_MAX `64`
 ```
 
 
@@ -452,11 +452,11 @@ _Largest number of parity symbols this can represent._
 
 
 
-### define RS\_N\_MAX 
+### define DP\_RS\_N\_MAX 
 
-_Largest codeword,_ `2^RS_SYMBOL_BITS_MAX - 1` _._
+_Largest codeword,_ `2^DP_RS_SYMBOL_BITS_MAX - 1` _._
 ```C++
-#define RS_N_MAX `255`
+#define DP_RS_N_MAX `255`
 ```
 
 
@@ -466,11 +466,11 @@ _Largest codeword,_ `2^RS_SYMBOL_BITS_MAX - 1` _._
 
 
 
-### define RS\_SYMBOL\_BITS\_MAX 
+### define DP\_RS\_SYMBOL\_BITS\_MAX 
 
 _Largest symbol width; symbols are held one per byte._ 
 ```C++
-#define RS_SYMBOL_BITS_MAX `8`
+#define DP_RS_SYMBOL_BITS_MAX `8`
 ```
 
 

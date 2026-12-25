@@ -305,8 +305,8 @@ _jm_parse_range (PyObject *o, PyObject **lo, PyObject **hi)
 typedef struct
 {
   PyObject_HEAD dp_wfm_source_t src;
-  double                     fs;
-  dp_wfm_synth_state_t      *_gen;
+  double                        fs;
+  dp_wfm_synth_state_t         *_gen;
   jm_inflight_t _jm_inflight; /* gh-2272: GIL-free calls running */
 } SynthObject;
 
@@ -690,8 +690,8 @@ static int
 Synth_replace_symbols (SynthObject *self, PyObject *value)
 {
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.symbols      = NULL;
-  _jm_copy.n_symbols    = 0;
+  _jm_copy.symbols         = NULL;
+  _jm_copy.n_symbols       = 0;
   if (!_attach_symbols (&_jm_copy, value))
     return 0;
   {
@@ -724,9 +724,9 @@ Synth_replace_symbols (SynthObject *self, PyObject *value)
 static int
 Synth_replace_acq_code (SynthObject *self, PyObject *value)
 {
-  dp_wfm_source_t _jm_copy  = self->src;
-  _jm_copy.acq_code.bits = NULL;
-  _jm_copy.acq_code.len  = 0;
+  dp_wfm_source_t _jm_copy = self->src;
+  _jm_copy.acq_code.bits   = NULL;
+  _jm_copy.acq_code.len    = 0;
   if (!_coerce_dp_wfm_source_bits_refuse_text (
           (uint8_t **)&_jm_copy.acq_code.bits, &_jm_copy.acq_code.len, value,
           "acq_code"))
@@ -761,9 +761,9 @@ Synth_replace_acq_code (SynthObject *self, PyObject *value)
 static int
 Synth_replace_data_code (SynthObject *self, PyObject *value)
 {
-  dp_wfm_source_t _jm_copy   = self->src;
-  _jm_copy.data_code.bits = NULL;
-  _jm_copy.data_code.len  = 0;
+  dp_wfm_source_t _jm_copy = self->src;
+  _jm_copy.data_code.bits  = NULL;
+  _jm_copy.data_code.len   = 0;
   if (!_coerce_dp_wfm_source_bits_refuse_text (
           (uint8_t **)&_jm_copy.data_code.bits, &_jm_copy.data_code.len, value,
           "data_code"))
@@ -798,7 +798,7 @@ Synth_replace_data_code (SynthObject *self, PyObject *value)
 static int
 Synth_replace_sync (SynthObject *self, PyObject *value)
 {
-  dp_wfm_source_t _jm_copy      = self->src;
+  dp_wfm_source_t _jm_copy   = self->src;
   _jm_copy.retired_sync.bits = NULL;
   _jm_copy.retired_sync.len  = 0;
   if (!_coerce_dp_wfm_source_sync_refuse_text (
@@ -835,7 +835,7 @@ Synth_replace_sync (SynthObject *self, PyObject *value)
 static int
 Synth_replace_crc (SynthObject *self, PyObject *value)
 {
-  dp_wfm_source_t _jm_copy     = self->src;
+  dp_wfm_source_t _jm_copy  = self->src;
   _jm_copy.retired_crc.bits = NULL;
   _jm_copy.retired_crc.len  = 0;
   if (!_coerce_dp_wfm_source_crc_refuse_text (
@@ -873,7 +873,7 @@ static int
 Synth_replace_frame (SynthObject *self, PyObject *value)
 {
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.frame        = NULL;
+  _jm_copy.frame           = NULL;
   if (!_attach_frame (&_jm_copy, value))
     return 0;
   {
@@ -905,7 +905,7 @@ Synth_replace_frame (SynthObject *self, PyObject *value)
 static int
 Synth_replace_bits (SynthObject *self, PyObject *value)
 {
-  dp_wfm_source_t _jm_copy      = self->src;
+  dp_wfm_source_t _jm_copy   = self->src;
   _jm_copy.retired_bits.bits = NULL;
   _jm_copy.retired_bits.len  = 0;
   if (!_coerce_dp_wfm_source_bits_refuse_text (
@@ -943,8 +943,8 @@ static int
 Synth_replace_data (SynthObject *self, PyObject *value)
 {
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.data.bits    = NULL;
-  _jm_copy.data.len     = 0;
+  _jm_copy.data.bits       = NULL;
+  _jm_copy.data.len        = 0;
   if (!_coerce_dp_wfm_source_bits_refuse_text (
           (uint8_t **)&_jm_copy.data.bits, &_jm_copy.data.len, value, "data"))
     return 0;
@@ -979,8 +979,8 @@ static int
 Synth_replace_fill (SynthObject *self, PyObject *value)
 {
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.fill.bits    = NULL;
-  _jm_copy.fill.len     = 0;
+  _jm_copy.fill.bits       = NULL;
+  _jm_copy.fill.len        = 0;
   if (!_coerce_dp_wfm_source_bits_refuse_text (
           (uint8_t **)&_jm_copy.fill.bits, &_jm_copy.fill.len, value, "fill"))
     return 0;
@@ -1014,7 +1014,7 @@ Synth_replace_fill (SynthObject *self, PyObject *value)
 static int
 Synth_replace_mac_header (SynthObject *self, PyObject *value)
 {
-  dp_wfm_source_t _jm_copy    = self->src;
+  dp_wfm_source_t _jm_copy = self->src;
   _jm_copy.mac_header.bits = NULL;
   _jm_copy.mac_header.len  = 0;
   if (!_coerce_dp_wfm_source_bits_refuse_text (
@@ -1262,7 +1262,7 @@ Synth_init (SynthObject *self, PyObject *args, PyObject *kwds)
     }
   if (_kw_owned)
     Py_DECREF (_kw);
-  dp_wfm_source_t _jm_copy      = self->src;
+  dp_wfm_source_t _jm_copy   = self->src;
   _jm_copy.symbols           = NULL;
   _jm_copy.n_symbols         = 0;
   _jm_copy.acq_code.bits     = NULL;
@@ -2081,8 +2081,8 @@ Synth_set_freq (SynthObject *self, PyObject *value, void *closure)
 {
   (void)closure;
   dp_wfm_source_t _jm_copy = self->src;
-  PyObject    *_a = NULL, *_b = NULL;
-  int          _r = _jm_parse_range (value, &_a, &_b);
+  PyObject       *_a = NULL, *_b = NULL;
+  int             _r = _jm_parse_range (value, &_a, &_b);
   if (_r < 0)
     return -1;
   double _lo = 0.0;
@@ -2146,8 +2146,8 @@ Synth_set_snr (SynthObject *self, PyObject *value, void *closure)
 {
   (void)closure;
   dp_wfm_source_t _jm_copy = self->src;
-  PyObject    *_a = NULL, *_b = NULL;
-  int          _r = _jm_parse_range (value, &_a, &_b);
+  PyObject       *_a = NULL, *_b = NULL;
+  int             _r = _jm_parse_range (value, &_a, &_b);
   if (_r < 0)
     return -1;
   double _lo = 0.0;
@@ -2228,7 +2228,7 @@ Synth_set_snr_mode (SynthObject *self, PyObject *value, void *closure)
       return -1;
     }
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.snr_mode     = _i;
+  _jm_copy.snr_mode        = _i;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -2271,9 +2271,9 @@ Synth_set_seed (SynthObject *self, PyObject *value, void *closure)
                     (long long)_v_raw, (long long)0, (long long)UINT32_MAX);
       return -1;
     }
-  uint32_t     _v       = (uint32_t)_v_raw;
+  uint32_t        _v       = (uint32_t)_v_raw;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.seed         = _v;
+  _jm_copy.seed            = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -2310,7 +2310,7 @@ Synth_set_sps (SynthObject *self, PyObject *value, void *closure)
   if (!PyArg_Parse (value, "i", &_v))
     return -1;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.sps          = _v;
+  _jm_copy.sps             = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -2347,7 +2347,7 @@ Synth_set_pn_length (SynthObject *self, PyObject *value, void *closure)
   if (!PyArg_Parse (value, "i", &_v))
     return -1;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.pn_length    = _v;
+  _jm_copy.pn_length       = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -2399,9 +2399,9 @@ Synth_set_pn_poly (SynthObject *self, PyObject *value, void *closure)
       }
     Py_DECREF (_ix);
   }
-  uint64_t     _v       = (uint64_t)_v_raw;
+  uint64_t        _v       = (uint64_t)_v_raw;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.pn_poly      = _v;
+  _jm_copy.pn_poly         = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -2454,7 +2454,7 @@ Synth_set_lfsr (SynthObject *self, PyObject *value, void *closure)
       return -1;
     }
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.lfsr         = _i;
+  _jm_copy.lfsr            = _i;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -2491,8 +2491,8 @@ Synth_set_level (SynthObject *self, PyObject *value, void *closure)
 {
   (void)closure;
   dp_wfm_source_t _jm_copy = self->src;
-  PyObject    *_a = NULL, *_b = NULL;
-  int          _r = _jm_parse_range (value, &_a, &_b);
+  PyObject       *_a = NULL, *_b = NULL;
+  int             _r = _jm_parse_range (value, &_a, &_b);
   if (_r < 0)
     return -1;
   double _lo = 0.0;
@@ -2556,7 +2556,7 @@ Synth_set_background (SynthObject *self, PyObject *value, void *closure)
   if (!PyArg_Parse (value, "i", &_v))
     return -1;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.background   = _v;
+  _jm_copy.background      = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -2593,8 +2593,8 @@ Synth_set_f_end (SynthObject *self, PyObject *value, void *closure)
 {
   (void)closure;
   dp_wfm_source_t _jm_copy = self->src;
-  PyObject    *_a = NULL, *_b = NULL;
-  int          _r = _jm_parse_range (value, &_a, &_b);
+  PyObject       *_a = NULL, *_b = NULL;
+  int             _r = _jm_parse_range (value, &_a, &_b);
   if (_r < 0)
     return -1;
   double _lo = 0.0;
@@ -2673,9 +2673,9 @@ Synth_set_span (SynthObject *self, PyObject *value, void *closure)
       }
     Py_DECREF (_ix);
   }
-  size_t       _v       = (size_t)_v_raw;
+  size_t          _v       = (size_t)_v_raw;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.span         = _v;
+  _jm_copy.span            = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -2712,8 +2712,8 @@ Synth_set_doppler (SynthObject *self, PyObject *value, void *closure)
 {
   (void)closure;
   dp_wfm_source_t _jm_copy = self->src;
-  PyObject    *_a = NULL, *_b = NULL;
-  int          _r = _jm_parse_range (value, &_a, &_b);
+  PyObject       *_a = NULL, *_b = NULL;
+  int             _r = _jm_parse_range (value, &_a, &_b);
   if (_r < 0)
     return -1;
   double _lo = 0.0;
@@ -2777,8 +2777,8 @@ Synth_set_doppler_rate (SynthObject *self, PyObject *value, void *closure)
 {
   (void)closure;
   dp_wfm_source_t _jm_copy = self->src;
-  PyObject    *_a = NULL, *_b = NULL;
-  int          _r = _jm_parse_range (value, &_a, &_b);
+  PyObject       *_a = NULL, *_b = NULL;
+  int             _r = _jm_parse_range (value, &_a, &_b);
   if (_r < 0)
     return -1;
   double _lo = 0.0;
@@ -2842,7 +2842,7 @@ Synth_set_carrier_hz (SynthObject *self, PyObject *value, void *closure)
   if (!PyArg_Parse (value, "d", &_v))
     return -1;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.carrier_hz   = _v;
+  _jm_copy.carrier_hz      = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -2896,7 +2896,7 @@ Synth_set_doppler_lifetime (SynthObject *self, PyObject *value, void *closure)
           "invalid doppler_lifetime '%s' (choices: per_instance, persist)", s);
       return -1;
     }
-  dp_wfm_source_t _jm_copy     = self->src;
+  dp_wfm_source_t _jm_copy  = self->src;
   _jm_copy.doppler_lifetime = _i;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
@@ -2950,7 +2950,7 @@ Synth_set_modulation (SynthObject *self, PyObject *value, void *closure)
       return -1;
     }
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.modulation   = _i;
+  _jm_copy.modulation      = _i;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3003,7 +3003,7 @@ Synth_set_pulse (SynthObject *self, PyObject *value, void *closure)
       return -1;
     }
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.pulse        = _i;
+  _jm_copy.pulse           = _i;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3040,7 +3040,7 @@ Synth_set_rrc_beta (SynthObject *self, PyObject *value, void *closure)
   if (!PyArg_Parse (value, "d", &_v))
     return -1;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.rrc_beta     = _v;
+  _jm_copy.rrc_beta        = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3077,7 +3077,7 @@ Synth_set_rrc_span (SynthObject *self, PyObject *value, void *closure)
   if (!PyArg_Parse (value, "i", &_v))
     return -1;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.rrc_span     = _v;
+  _jm_copy.rrc_span        = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3192,9 +3192,9 @@ Synth_set_acq_reps (SynthObject *self, PyObject *value, void *closure)
       }
     Py_DECREF (_ix);
   }
-  size_t       _v       = (size_t)_v_raw;
+  size_t          _v       = (size_t)_v_raw;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.acq_reps     = _v;
+  _jm_copy.acq_reps        = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3304,7 +3304,7 @@ Synth_set_symbol_rate (SynthObject *self, PyObject *value, void *closure)
   if (!PyArg_Parse (value, "d", &_v))
     return -1;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.symbol_rate  = _v;
+  _jm_copy.symbol_rate     = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3340,8 +3340,8 @@ Synth_set_dsss_code_only (SynthObject *self, PyObject *value, void *closure)
   int _v = 0;
   if (!PyArg_Parse (value, "i", &_v))
     return -1;
-  dp_wfm_source_t _jm_copy   = self->src;
-  _jm_copy.dsss_code_only = _v;
+  dp_wfm_source_t _jm_copy = self->src;
+  _jm_copy.dsss_code_only  = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3473,9 +3473,9 @@ Synth_set_data_len (SynthObject *self, PyObject *value, void *closure)
       }
     Py_DECREF (_ix);
   }
-  size_t       _v       = (size_t)_v_raw;
+  size_t          _v       = (size_t)_v_raw;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.data_len     = _v;
+  _jm_copy.data_len        = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3570,8 +3570,8 @@ Synth_set_code_only_symbols (SynthObject *self, PyObject *value, void *closure)
       }
     Py_DECREF (_ix);
   }
-  size_t       _v            = (size_t)_v_raw;
-  dp_wfm_source_t _jm_copy      = self->src;
+  size_t          _v         = (size_t)_v_raw;
+  dp_wfm_source_t _jm_copy   = self->src;
   _jm_copy.code_only_symbols = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
@@ -3625,9 +3625,9 @@ Synth_set_frame_symbols (SynthObject *self, PyObject *value, void *closure)
       }
     Py_DECREF (_ix);
   }
-  size_t       _v        = (size_t)_v_raw;
-  dp_wfm_source_t _jm_copy  = self->src;
-  _jm_copy.frame_symbols = _v;
+  size_t          _v       = (size_t)_v_raw;
+  dp_wfm_source_t _jm_copy = self->src;
+  _jm_copy.frame_symbols   = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3805,8 +3805,8 @@ Synth_set_scrambler_init (SynthObject *self, PyObject *value, void *closure)
   int _v = 0;
   if (!PyArg_Parse (value, "i", &_v))
     return -1;
-  dp_wfm_source_t _jm_copy   = self->src;
-  _jm_copy.scrambler_init = _v;
+  dp_wfm_source_t _jm_copy = self->src;
+  _jm_copy.scrambler_init  = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3864,9 +3864,9 @@ Synth_set_window (SynthObject *self, PyObject *value, void *closure)
       }
     Py_DECREF (_ix);
   }
-  size_t       _v       = (size_t)_v_raw;
+  size_t          _v       = (size_t)_v_raw;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.window       = _v;
+  _jm_copy.window          = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3924,7 +3924,7 @@ Synth_set_mac (SynthObject *self, PyObject *value, void *closure)
       return -1;
     }
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.mac          = _i;
+  _jm_copy.mac             = _i;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -3976,9 +3976,9 @@ Synth_set_gap (SynthObject *self, PyObject *value, void *closure)
       }
     Py_DECREF (_ix);
   }
-  size_t       _v       = (size_t)_v_raw;
+  size_t          _v       = (size_t)_v_raw;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.gap          = _v;
+  _jm_copy.gap             = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -4095,7 +4095,7 @@ Synth_set_cell_id (SynthObject *self, PyObject *value, void *closure)
   if (!PyArg_Parse (value, "i", &_v))
     return -1;
   dp_wfm_source_t _jm_copy = self->src;
-  _jm_copy.cell_id      = _v;
+  _jm_copy.cell_id         = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
     if (_chk)
@@ -4137,7 +4137,7 @@ Synth_set_control_symbols (SynthObject *self, PyObject *value, void *closure)
   int _v = 0;
   if (!PyArg_Parse (value, "i", &_v))
     return -1;
-  dp_wfm_source_t _jm_copy    = self->src;
+  dp_wfm_source_t _jm_copy = self->src;
   _jm_copy.control_symbols = _v;
   {
     const char *_chk = dp_wfm_source_rate_why (&_jm_copy);
@@ -4421,15 +4421,16 @@ static PyGetSetDef Synth_getset[] = {
     "`[preamble x reps | data]`, which `dp_wfm_frame_fixed()` builds from "
     "acq_code and the data source; a sync word or a CRC is a field or a stage "
     "of a description, never a flat field. A C caller's description is "
-    "borrowed, exactly as `wfm_seq_t` is borrowed elsewhere here, so it must "
-    "outlive the source. The composer and a Python source hold their own copy "
-    "(`dp_wfm_frame_copy()`), so a later change to the FrameDesc does not "
-    "reach them. On the Python face `frame=` is an input: read it back from "
-    "the composer's JSON (its getter is jm's, pending removal: doppler#1694). "
-    "KERNELS stay in C by design. A description names a stage's KIND; the "
-    "code that runs it is a `wfm_frame_ops_t` entry, and a caller adding a "
-    "genuinely new transform (convolutional interleaving, say) writes that "
-    "kernel in C and hands it to `dp_wfm_frame_assemble` directly.\n",
+    "borrowed, exactly as `dp_wfm_seq_t` is borrowed elsewhere here, so it "
+    "must outlive the source. The composer and a Python source hold their own "
+    "copy (`dp_wfm_frame_copy()`), so a later change to the FrameDesc does "
+    "not reach them. On the Python face `frame=` is an input: read it back "
+    "from the composer's JSON (its getter is jm's, pending removal: "
+    "doppler#1694). KERNELS stay in C by design. A description names a "
+    "stage's KIND; the code that runs it is a `dp_wfm_frame_ops_t` entry, and "
+    "a caller adding a genuinely new transform (convolutional interleaving, "
+    "say) writes that kernel in C and hands it to `dp_wfm_frame_assemble` "
+    "directly.\n",
     NULL },
   { "bits", (getter)Synth_get_bits, (setter)Synth_set_bits,
     "RETIRED (doppler#1718): nothing reads it but the refusal. A payload is "
@@ -4519,13 +4520,13 @@ static PyGetSetDef Synth_getset[] = {
   { "window", (getter)Synth_get_window, (setter)Synth_set_window,
     "For type=ofdm: the transition window in samples at the output rate, 0 "
     "for none. For 802.11, at most 80 times fs over bandwidth (the shortest "
-    "OFDM symbol), and unset (WFM_WINDOW_UNSET, 2**64 - 1) is the 100 ns "
+    "OFDM symbol), and unset (DP_WFM_WINDOW_UNSET, 2**64 - 1) is the 100 ns "
     "default, 2 * fs / bandwidth samples; for lte or nr, at most the shorter "
     "cyclic prefix, 144 n_fft / 2048 samples, and unset is none. A scene or a "
     "record written from the source holds the count. A Synth reads that count "
     "at its fs: an unset 802.11 window reads 2, 4 or 8 at 1, 2 or 4 times the "
-    "bandwidth, and at an fs with no oversampling WFM_WINDOW_UNSET, 2**64 - "
-    "1, which the scene is refused for; an unset lte or nr window reads 0. "
+    "bandwidth, and at an fs with no oversampling DP_WFM_WINDOW_UNSET, 2**64 "
+    "- 1, which the scene is refused for; an unset lte or nr window reads 0. "
     "What is stored, set and written is what was given.\n",
     NULL },
   { "mac", (getter)Synth_get_mac, (setter)Synth_set_mac,
@@ -4904,9 +4905,9 @@ static PyTypeObject SynthType = {
       "\n"
       "Any of `freq`/`snr`/`level`/`f_end` may be a per-repeat uniform draw: "
       "set\n"
-      "the matching `WFM_RANGE_*` bit in `ranged`, leave the scalar as `lo`, "
-      "and\n"
-      "put `hi` in the `*_hi` companion (see the `ranged` enum).\n"
+      "the matching `DP_WFM_RANGE_*` bit in `ranged`, leave the scalar as "
+      "`lo`,\n"
+      "and put `hi` in the `*_hi` companion (see the `ranged` enum).\n"
       "\n"
       "Parameters\n"
       "----------\n"
@@ -5160,23 +5161,22 @@ static PyTypeObject SynthType = {
       "or a\n"
       "    stage of a description, never a flat field. A C caller's "
       "description is\n"
-      "    borrowed, exactly as `wfm_seq_t` is borrowed elsewhere here, so it "
-      "must\n"
-      "    outlive the source. The composer and a Python source hold their "
-      "own\n"
-      "    copy (`dp_wfm_frame_copy()`), so a later change to the FrameDesc "
-      "does\n"
-      "    not reach them. On the Python face `frame=` is an input: read it "
-      "back\n"
-      "    from the composer's JSON (its getter is jm's, pending removal:\n"
+      "    borrowed, exactly as `dp_wfm_seq_t` is borrowed elsewhere here, so "
+      "it\n"
+      "    must outlive the source. The composer and a Python source hold "
+      "their\n"
+      "    own copy (`dp_wfm_frame_copy()`), so a later change to the "
+      "FrameDesc\n"
+      "    does not reach them. On the Python face `frame=` is an input: read "
+      "it\n"
+      "    back from the composer's JSON (its getter is jm's, pending "
+      "removal:\n"
       "    doppler#1694). KERNELS stay in C by design. A description names a\n"
-      "    stage's KIND; the code that runs it is a `wfm_frame_ops_t` entry, "
-      "and a\n"
-      "    caller adding a genuinely new transform (convolutional "
-      "interleaving,\n"
-      "    say) writes that kernel in C and hands it to "
-      "`dp_wfm_frame_assemble`\n"
-      "    directly.\n"
+      "    stage's KIND; the code that runs it is a `dp_wfm_frame_ops_t` "
+      "entry,\n"
+      "    and a caller adding a genuinely new transform (convolutional\n"
+      "    interleaving, say) writes that kernel in C and hands it to\n"
+      "    `dp_wfm_frame_assemble` directly.\n"
       "bits : bytes | None, default None\n"
       "    RETIRED (doppler#1718): nothing reads it but the refusal. A "
       "payload is\n"
@@ -5296,13 +5296,13 @@ static PyTypeObject SynthType = {
       "    0 draws a fresh state for each PPDU from seed, so a run is "
       "reproducible\n"
       "    and a resume re-renders the same PPDU.\n"
-      "window : int, default WFM_WINDOW_UNSET\n"
+      "window : int, default DP_WFM_WINDOW_UNSET\n"
       "    For type=ofdm: the transition window in samples at the output "
       "rate, 0\n"
       "    for none. For 802.11, at most 80 times fs over bandwidth (the "
       "shortest\n"
-      "    OFDM symbol), and unset (WFM_WINDOW_UNSET, 2**64 - 1) is the 100 "
-      "ns\n"
+      "    OFDM symbol), and unset (DP_WFM_WINDOW_UNSET, 2**64 - 1) is the "
+      "100 ns\n"
       "    default, 2 * fs / bandwidth samples; for lte or nr, at most the "
       "shorter\n"
       "    cyclic prefix, 144 n_fft / 2048 samples, and unset is none. A "
@@ -5312,11 +5312,11 @@ static PyTypeObject SynthType = {
       "    count at its fs: an unset 802.11 window reads 2, 4 or 8 at 1, 2 or "
       "4\n"
       "    times the bandwidth, and at an fs with no oversampling\n"
-      "    WFM_WINDOW_UNSET, 2**64 - 1, which the scene is refused for; an "
-      "unset\n"
-      "    lte or nr window reads 0. What is stored, set and written is what "
-      "was\n"
-      "    given.\n"
+      "    DP_WFM_WINDOW_UNSET, 2**64 - 1, which the scene is refused for; "
+      "an\n"
+      "    unset lte or nr window reads 0. What is stored, set and written is "
+      "what\n"
+      "    was given.\n"
       "mac : str, default ``\"auto\"``\n"
       "    For type=ofdm: how the caller's octets become the PSDU. none: as "
       "given.\n"
@@ -5413,7 +5413,7 @@ static PyTypeObject SynthType = {
       "    appends the frame's octets (the data source) and the FCS. Refused "
       "with\n"
       "    mac none or fcs, and without it for mac data.\n"
-      "fs : float, default WFM_SYNTH_FS_DEFAULT\n"
+      "fs : float, default DP_WFM_SYNTH_FS_DEFAULT\n"
       "    Sample rate in Hz. The default is 1.0, so `freq` is in cycles per\n"
       "    sample; pass `fs` to give `freq` in Hz. A `Synth` refuses a "
       "frequency\n"
@@ -5526,7 +5526,7 @@ _Segment_sources_c (PyObject *sources, size_t *n_out)
 {
   /* Never NULL (gh-2750): `__new__` allocates the list, so a Segment
    * whose __init__ never ran has no sources, not a crash. */
-  Py_ssize_t    ns = PyList_GET_SIZE (sources);
+  Py_ssize_t       ns = PyList_GET_SIZE (sources);
   dp_wfm_source_t *srcs
       = (dp_wfm_source_t *)calloc ((size_t)(ns ? ns : 1), sizeof *srcs);
   if (!srcs)
@@ -6312,7 +6312,7 @@ Segment_get_fs (SegmentObject *self, void *closure)
   _jm_seg.num_samples_hi   = self->num_samples_hi;
   _jm_seg.off_samples_hi   = self->off_samples_hi;
   _jm_seg.delay_samples_hi = self->delay_samples_hi;
-  size_t        _ns;
+  size_t           _ns;
   dp_wfm_source_t *_srcs = _Segment_sources_c (self->sources, &_ns);
   if (!_srcs)
     return NULL;
@@ -7559,15 +7559,16 @@ static PyGetSetDef Segment_getset[] = {
     "`[preamble x reps | data]`, which `dp_wfm_frame_fixed()` builds from "
     "acq_code and the data source; a sync word or a CRC is a field or a stage "
     "of a description, never a flat field. A C caller's description is "
-    "borrowed, exactly as `wfm_seq_t` is borrowed elsewhere here, so it must "
-    "outlive the source. The composer and a Python source hold their own copy "
-    "(`dp_wfm_frame_copy()`), so a later change to the FrameDesc does not "
-    "reach them. On the Python face `frame=` is an input: read it back from "
-    "the composer's JSON (its getter is jm's, pending removal: doppler#1694). "
-    "KERNELS stay in C by design. A description names a stage's KIND; the "
-    "code that runs it is a `wfm_frame_ops_t` entry, and a caller adding a "
-    "genuinely new transform (convolutional interleaving, say) writes that "
-    "kernel in C and hands it to `dp_wfm_frame_assemble` directly.\n",
+    "borrowed, exactly as `dp_wfm_seq_t` is borrowed elsewhere here, so it "
+    "must outlive the source. The composer and a Python source hold their own "
+    "copy (`dp_wfm_frame_copy()`), so a later change to the FrameDesc does "
+    "not reach them. On the Python face `frame=` is an input: read it back "
+    "from the composer's JSON (its getter is jm's, pending removal: "
+    "doppler#1694). KERNELS stay in C by design. A description names a "
+    "stage's KIND; the code that runs it is a `dp_wfm_frame_ops_t` entry, and "
+    "a caller adding a genuinely new transform (convolutional interleaving, "
+    "say) writes that kernel in C and hands it to `dp_wfm_frame_assemble` "
+    "directly.\n",
     NULL },
   { "bits", (getter)Segment_flat_bits, NULL,
     "RETIRED (doppler#1718): nothing reads it but the refusal. A payload is "
@@ -7653,13 +7654,13 @@ static PyGetSetDef Segment_getset[] = {
   { "window", (getter)Segment_flat_window, NULL,
     "For type=ofdm: the transition window in samples at the output rate, 0 "
     "for none. For 802.11, at most 80 times fs over bandwidth (the shortest "
-    "OFDM symbol), and unset (WFM_WINDOW_UNSET, 2**64 - 1) is the 100 ns "
+    "OFDM symbol), and unset (DP_WFM_WINDOW_UNSET, 2**64 - 1) is the 100 ns "
     "default, 2 * fs / bandwidth samples; for lte or nr, at most the shorter "
     "cyclic prefix, 144 n_fft / 2048 samples, and unset is none. A scene or a "
     "record written from the source holds the count. A Synth reads that count "
     "at its fs: an unset 802.11 window reads 2, 4 or 8 at 1, 2 or 4 times the "
-    "bandwidth, and at an fs with no oversampling WFM_WINDOW_UNSET, 2**64 - "
-    "1, which the scene is refused for; an unset lte or nr window reads 0. "
+    "bandwidth, and at an fs with no oversampling DP_WFM_WINDOW_UNSET, 2**64 "
+    "- 1, which the scene is refused for; an unset lte or nr window reads 0. "
     "What is stored, set and written is what was given.\n",
     NULL },
   { "mac", (getter)Segment_flat_mac, NULL,
@@ -8012,23 +8013,22 @@ static PyTypeObject SegmentType = {
       "or a\n"
       "    stage of a description, never a flat field. A C caller's "
       "description is\n"
-      "    borrowed, exactly as `wfm_seq_t` is borrowed elsewhere here, so it "
-      "must\n"
-      "    outlive the source. The composer and a Python source hold their "
-      "own\n"
-      "    copy (`dp_wfm_frame_copy()`), so a later change to the FrameDesc "
-      "does\n"
-      "    not reach them. On the Python face `frame=` is an input: read it "
-      "back\n"
-      "    from the composer's JSON (its getter is jm's, pending removal:\n"
+      "    borrowed, exactly as `dp_wfm_seq_t` is borrowed elsewhere here, so "
+      "it\n"
+      "    must outlive the source. The composer and a Python source hold "
+      "their\n"
+      "    own copy (`dp_wfm_frame_copy()`), so a later change to the "
+      "FrameDesc\n"
+      "    does not reach them. On the Python face `frame=` is an input: read "
+      "it\n"
+      "    back from the composer's JSON (its getter is jm's, pending "
+      "removal:\n"
       "    doppler#1694). KERNELS stay in C by design. A description names a\n"
-      "    stage's KIND; the code that runs it is a `wfm_frame_ops_t` entry, "
-      "and a\n"
-      "    caller adding a genuinely new transform (convolutional "
-      "interleaving,\n"
-      "    say) writes that kernel in C and hands it to "
-      "`dp_wfm_frame_assemble`\n"
-      "    directly.\n"
+      "    stage's KIND; the code that runs it is a `dp_wfm_frame_ops_t` "
+      "entry,\n"
+      "    and a caller adding a genuinely new transform (convolutional\n"
+      "    interleaving, say) writes that kernel in C and hands it to\n"
+      "    `dp_wfm_frame_assemble` directly.\n"
       "bits : bytes | None, default None\n"
       "    RETIRED (doppler#1718): nothing reads it but the refusal. A "
       "payload is\n"
@@ -8148,13 +8148,13 @@ static PyTypeObject SegmentType = {
       "    0 draws a fresh state for each PPDU from seed, so a run is "
       "reproducible\n"
       "    and a resume re-renders the same PPDU.\n"
-      "window : int, default WFM_WINDOW_UNSET\n"
+      "window : int, default DP_WFM_WINDOW_UNSET\n"
       "    For type=ofdm: the transition window in samples at the output "
       "rate, 0\n"
       "    for none. For 802.11, at most 80 times fs over bandwidth (the "
       "shortest\n"
-      "    OFDM symbol), and unset (WFM_WINDOW_UNSET, 2**64 - 1) is the 100 "
-      "ns\n"
+      "    OFDM symbol), and unset (DP_WFM_WINDOW_UNSET, 2**64 - 1) is the "
+      "100 ns\n"
       "    default, 2 * fs / bandwidth samples; for lte or nr, at most the "
       "shorter\n"
       "    cyclic prefix, 144 n_fft / 2048 samples, and unset is none. A "
@@ -8164,11 +8164,11 @@ static PyTypeObject SegmentType = {
       "    count at its fs: an unset 802.11 window reads 2, 4 or 8 at 1, 2 or "
       "4\n"
       "    times the bandwidth, and at an fs with no oversampling\n"
-      "    WFM_WINDOW_UNSET, 2**64 - 1, which the scene is refused for; an "
-      "unset\n"
-      "    lte or nr window reads 0. What is stored, set and written is what "
-      "was\n"
-      "    given.\n"
+      "    DP_WFM_WINDOW_UNSET, 2**64 - 1, which the scene is refused for; "
+      "an\n"
+      "    unset lte or nr window reads 0. What is stored, set and written is "
+      "what\n"
+      "    was given.\n"
       "mac : str, default ``\"auto\"``\n"
       "    For type=ofdm: how the caller's octets become the PSDU. none: as "
       "given.\n"
@@ -8458,8 +8458,9 @@ typedef struct
 static dp_wfm_segment_t *
 _build_dp_wfm_compose_segments (PyObject *seglist, size_t *n_out)
 {
-  Py_ssize_t     nseg = PyList_GET_SIZE (seglist);
-  dp_wfm_segment_t *segs = (dp_wfm_segment_t *)calloc ((size_t)nseg, sizeof *segs);
+  Py_ssize_t        nseg = PyList_GET_SIZE (seglist);
+  dp_wfm_segment_t *segs
+      = (dp_wfm_segment_t *)calloc ((size_t)nseg, sizeof *segs);
   if (!segs)
     {
       PyErr_NoMemory ();
@@ -8467,9 +8468,9 @@ _build_dp_wfm_compose_segments (PyObject *seglist, size_t *n_out)
     }
   for (Py_ssize_t i = 0; i < nseg; i++)
     {
-      SegmentObject *seg = (SegmentObject *)PyList_GET_ITEM (seglist, i);
-      size_t         ns;
-      dp_wfm_source_t  *srcs = _Segment_sources_c (seg->sources, &ns);
+      SegmentObject   *seg = (SegmentObject *)PyList_GET_ITEM (seglist, i);
+      size_t           ns;
+      dp_wfm_source_t *srcs = _Segment_sources_c (seg->sources, &ns);
       if (!srcs)
         {
           for (Py_ssize_t j = 0; j < i; j++)
@@ -8694,7 +8695,7 @@ _dp_wfm_compose_segments_to_list (const dp_wfm_segment_t *src, size_t n)
           }
           {
             dp_wfm_frame_desc_t *_a0 = (dp_wfm_frame_desc_t *)syn->src.frame;
-            syn->src.frame        = NULL;
+            syn->src.frame           = NULL;
             if (_a0 && !(syn->src.frame = dp_wfm_frame_copy (_a0)))
               {
                 Py_DECREF (syn);
@@ -8884,7 +8885,7 @@ Composer_init (ComposerObject *self, PyObject *args, PyObject *kwds)
         }
     }
 
-  size_t         n;
+  size_t            n;
   dp_wfm_segment_t *segs = _build_dp_wfm_compose_segments (seglist, &n);
   if (!segs)
     {
@@ -9074,8 +9075,8 @@ _Composer_resolved (ComposerObject *self)
       PyErr_SetString (PyExc_RuntimeError, "composer already closed");
       return NULL;
     }
-  size_t               n;
-  int                  repeat = 0, continuous = 0;
+  size_t                  n;
+  int                     repeat = 0, continuous = 0;
   const dp_wfm_segment_t *segs
       = dp_wfm_compose_segments (self->state, &n, &repeat, &continuous);
   PyObject *list = _dp_wfm_compose_segments_to_list (segs, n);
@@ -9180,9 +9181,10 @@ Composer_from_json (PyObject *cls, PyObject *args)
       return NULL;
     }
   {
-    size_t               _cn;
-    int                  _cr = 0, _cc = 0;
-    const dp_wfm_segment_t *_cs = dp_wfm_compose_segments (st, &_cn, &_cr, &_cc);
+    size_t                  _cn;
+    int                     _cr = 0, _cc = 0;
+    const dp_wfm_segment_t *_cs
+        = dp_wfm_compose_segments (st, &_cn, &_cr, &_cc);
     for (size_t _ci = 0; _ci < _cn; _ci++)
       for (size_t _ck = 0; _ck < _cs[_ci].n_sources; _ck++)
         {
@@ -9227,9 +9229,10 @@ Composer_from_file (PyObject *cls, PyObject *args)
       return NULL;
     }
   {
-    size_t               _cn;
-    int                  _cr = 0, _cc = 0;
-    const dp_wfm_segment_t *_cs = dp_wfm_compose_segments (st, &_cn, &_cr, &_cc);
+    size_t                  _cn;
+    int                     _cr = 0, _cc = 0;
+    const dp_wfm_segment_t *_cs
+        = dp_wfm_compose_segments (st, &_cn, &_cr, &_cc);
     for (size_t _ci = 0; _ci < _cn; _ci++)
       for (size_t _ck = 0; _ck < _cs[_ci].n_sources; _ck++)
         {
@@ -9261,8 +9264,8 @@ Composer_to_json (ComposerObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "composer already closed");
       return NULL;
     }
-  size_t               n;
-  int                  repeat = 0, continuous = 0;
+  size_t                  n;
+  int                     repeat = 0, continuous = 0;
   const dp_wfm_segment_t *segs
       = dp_wfm_compose_segments (self->state, &n, &repeat, &continuous);
   char *js
@@ -9591,8 +9594,8 @@ Composer__draws_json (ComposerObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "composer already closed");
       return NULL;
     }
-  size_t               _n;
-  int                  _rep = 0, _cont = 0;
+  size_t                  _n;
+  int                     _rep = 0, _cont = 0;
   const dp_wfm_segment_t *segs
       = dp_wfm_compose_segments (self->state, &_n, &_rep, &_cont);
   char *_js = dp_wfm_draws_json (segs, _n);
@@ -9644,8 +9647,8 @@ Composer_to_sigmf (ComposerObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "composer already closed");
       return NULL;
     }
-  size_t               _n;
-  int                  _rep = 0, _cont = 0;
+  size_t                  _n;
+  int                     _rep = 0, _cont = 0;
   const dp_wfm_segment_t *segs
       = dp_wfm_compose_segments (self->state, &_n, &_rep, &_cont);
   char *_js = dp_wfm_sigmf_meta_json (_e_sample_type, _e_endian, fs, fc, t0,

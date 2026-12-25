@@ -52,10 +52,10 @@ _DsssBurstReceiver state._ [More...](#detailed-description)
 |  double | [**doppler\_res\_hz**](#variable-doppler_res_hz)  <br> |
 |  double | [**est\_freq\_hz**](#variable-est_freq_hz)  <br> |
 |  double | [**est\_rate\_hz**](#variable-est_rate_hz)  <br> |
-|  [**dsss\_br\_event\_t**](structdsss__br__event__t.md) \* | [**ev**](#variable-ev)  <br> |
+|  [**dp\_dsss\_br\_event\_t**](structdp__dsss__br__event__t.md) \* | [**ev**](#variable-ev)  <br> |
 |  size\_t | [**ev\_cap**](#variable-ev_cap)  <br> |
 |  size\_t | [**ev\_len**](#variable-ev_len)  <br> |
-|  [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* | [**frame**](#variable-frame)  <br> |
+|  [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* | [**frame**](#variable-frame)  <br> |
 |  size\_t | [**frame\_syms**](#variable-frame_syms)  <br> |
 |  int | [**frame\_valid**](#variable-frame_valid)  <br> |
 |  float \* | [**llr**](#variable-llr)  <br> |
@@ -412,7 +412,7 @@ Demod's own chirp-rate estimate.
 ### variable ev 
 
 ```C++
-dsss_br_event_t* dp_dsss_burst_receiver_state_t::ev;
+dp_dsss_br_event_t* dp_dsss_burst_receiver_state_t::ev;
 ```
 
 
@@ -466,7 +466,7 @@ Records the last push() wrote.
 ### variable frame 
 
 ```C++
-wfm_frame_desc_t* dp_dsss_burst_receiver_state_t::frame;
+dp_wfm_frame_desc_t* dp_dsss_burst_receiver_state_t::frame;
 ```
 
 

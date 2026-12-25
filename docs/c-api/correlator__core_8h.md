@@ -39,7 +39,6 @@ _The one FFT cross-correlator, with coherent integrate-and-dump._ [More...](#det
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**det\_peak\_t**](structdet__peak__t.md) <br>_One listed peak of a surface: a cell and its value, in the surface's own units (a magnitude on a coherent surface, a power on a non-coherent one). What det\_peak\_list() (_ [_**correlator\_private.h**_](correlator__private_8h.md) _) returns, and what the acquisition engine keeps per dwell._ |
 | struct | [**dp\_correlator\_fold\_t**](structdp__correlator__fold__t.md) <br>_A C reducer: called once per map, in h order, by_ [_**dp\_correlator\_execute\_fold()**_](correlator__core_8h.md#function-dp_correlator_execute_fold) _._ |
 | struct | [**dp\_correlator\_handoff\_t**](structdp__correlator__handoff__t.md) <br>_Wire-ready hand-off record built from one_ [_**dp\_correlator\_hit\_t**_](structdp__correlator__hit__t.md) _hit._ |
 | struct | [**dp\_correlator\_hit\_t**](structdp__correlator__hit__t.md) <br>_One detection, from any detector or search flavor's_ [_**dp\_correlator\_push()**_](correlator__core_8h.md#function-dp_correlator_push) _._ |
@@ -48,17 +47,18 @@ _The one FFT cross-correlator, with coherent integrate-and-dump._ [More...](#det
 | struct | [**dp\_correlator\_shape\_t**](structdp__correlator__shape__t.md) <br>_What the engine knows about the SHAPE of the repeated preamble, beyond its samples (doppler#1470)._  |
 | struct | [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) <br>_Correlator state, every flavor._  |
 | struct | [**dp\_correlator\_tlm\_t**](structdp__correlator__tlm__t.md) <br>_Telemetry attachment: a borrowed context + this engine's probe ids (docs/design/async-dsss-receiver.md §2.4). NULL ctx (the default) means detached — the one probe site is then a single predicted-not-taken branch per decided dwell. Never in a state blob; preserved across_ [_**dp\_correlator\_set\_state()**_](correlator__core_8h.md#function-dp_correlator_set_state) _like the borrowed code._ |
+| struct | [**dp\_det\_peak\_t**](structdp__det__peak__t.md) <br>_One listed peak of a surface: a cell and its value, in the surface's own units (a magnitude on a coherent surface, a power on a non-coherent one). What dp\_det\_peak\_list() (_ [_**correlator\_private.h**_](correlator__private_8h.md) _) returns, and what the acquisition engine keeps per dwell._ |
 
 
 ## Public Types
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**det\_noise\_mode\_t**](#enum-det_noise_mode_t)  <br>_How a detector flavor aggregates the noise floor from the correlation magnitudes over the flat bins noise\_lo to noise\_hi, inclusive._  |
 | enum  | [**dp\_correlator\_flavor\_t**](#enum-dp_correlator_flavor_t)  <br>_Which constructor built a correlator._  |
 | enum  | [**dp\_correlator\_framing\_t**](#enum-dp_correlator_framing_t)  <br>_How_ [_**dp\_correlator\_create()**_](correlator__core_8h.md#function-dp_correlator_create) _frames its input: maps or detections from whole frames, or a search over a stream._ |
 | typedef struct [**dp\_correlator\_search**](structdp__correlator__search.md) | [**dp\_correlator\_search\_t**](#typedef-dp_correlator_search_t)  <br>_The search flavors' policy: everything the two search constructors add on top of the four layers (docs/design/archive/correlator-step3.md section 7, 3.4b). Held by_ [_**dp\_correlator\_state\_t::search**_](structdp__correlator__state__t.md#variable-search) _, allocated once at create; NULL in every other flavor._ |
 | typedef void(\* | [**dp\_correlator\_surface\_sink\_fn**](#typedef-dp_correlator_surface_sink_fn)  <br>_A surface sink: called once per decided dwell (every_ `decim` _-th) with the dwell's surface in test-statistic units, row-major_`rows` _x_`cols` _(Doppler rows by code-phase columns), and the dwell's_`samples_consumed` _. The pointer is the engine's and is valid only for the call. See_[_**dp\_correlator\_set\_surface\_sink()**_](correlator__core_8h.md#function-dp_correlator_set_surface_sink) _._ |
+| enum  | [**dp\_det\_noise\_mode\_t**](#enum-dp_det_noise_mode_t)  <br>_How a detector flavor aggregates the noise floor from the correlation magnitudes over the flat bins noise\_lo to noise\_hi, inclusive._  |
 
 
 
@@ -102,8 +102,8 @@ _The one FFT cross-correlator, with coherent integrate-and-dump._ [More...](#det
 |  [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* | [**dp\_correlator\_create\_burst**](#function-dp_correlator_create_burst) (const float \_Complex \* tmpl, size\_t n, size\_t reps, double fs, double cn0\_dbhz, double doppler\_uncertainty, double pfa, double pd, int noise\_mode, double doppler\_rate, size\_t rate\_hypotheses) <br>_Create a burst-mode acquisition engine for a repeated preamble: coherent multi-repetition combining, up to_ `reps` _deep._ |
 |  [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* | [**dp\_correlator\_create\_continuous**](#function-dp_correlator_create_continuous) (const uint8\_t \* code, size\_t code\_len, double sample\_rate, double chip\_rate, double symbol\_rate, double cn0\_dbhz, double doppler\_uncertainty, double pfa, double pd, int noise\_mode, size\_t code\_only\_epochs, double doppler\_rate) <br>_Create a continuous-mode acquisition engine: always wideband window-tiling, allowing a block-coherent depth inside the tiles to accommodate waveforms with code-only windows._  |
 |  [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* | [**dp\_correlator\_create\_delay\_doppler**](#function-dp_correlator_create_delay_doppler) (const float \_Complex \* code, size\_t code\_len, size\_t ny, size\_t dwell, int nthreads, size\_t ny\_out) <br>_Allocate the delay-Doppler flavor: a code correlator that maps a raw stream of_ `ny` _code periods onto (Doppler, delay)._ |
-|  [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* | [**dp\_correlator\_create\_detector\_1d**](#function-dp_correlator_create_detector_1d) (const float \_Complex \* ref, size\_t ref\_len, size\_t dwell, size\_t noise\_lo, size\_t noise\_hi, [**det\_noise\_mode\_t**](correlator__core_8h.md#enum-det_noise_mode_t) noise\_mode, float threshold, int nthreads) <br>_Allocate a 1-D streaming detector: the 2-D detector at one row (docs/design/correlator.md section 2), so its hits are the 2-D one's at ny = 1, each with row 0 and the lag in col._  |
-|  [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* | [**dp\_correlator\_create\_detector\_2d**](#function-dp_correlator_create_detector_2d) (const float \_Complex \* ref, size\_t ny, size\_t nx, size\_t dwell, size\_t noise\_lo, size\_t noise\_hi, [**det\_noise\_mode\_t**](correlator__core_8h.md#enum-det_noise_mode_t) noise\_mode, float threshold, int nthreads) <br>_Allocate a 2-D streaming detector: the 2-D correlator with the stream and detection layers._  |
+|  [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* | [**dp\_correlator\_create\_detector\_1d**](#function-dp_correlator_create_detector_1d) (const float \_Complex \* ref, size\_t ref\_len, size\_t dwell, size\_t noise\_lo, size\_t noise\_hi, [**dp\_det\_noise\_mode\_t**](correlator__core_8h.md#enum-dp_det_noise_mode_t) noise\_mode, float threshold, int nthreads) <br>_Allocate a 1-D streaming detector: the 2-D detector at one row (docs/design/correlator.md section 2), so its hits are the 2-D one's at ny = 1, each with row 0 and the lag in col._  |
+|  [**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* | [**dp\_correlator\_create\_detector\_2d**](#function-dp_correlator_create_detector_2d) (const float \_Complex \* ref, size\_t ny, size\_t nx, size\_t dwell, size\_t noise\_lo, size\_t noise\_hi, [**dp\_det\_noise\_mode\_t**](correlator__core_8h.md#enum-dp_det_noise_mode_t) noise\_mode, float threshold, int nthreads) <br>_Allocate a 2-D streaming detector: the 2-D correlator with the stream and detection layers._  |
 |  void | [**dp\_correlator\_destroy**](#function-dp_correlator_destroy) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state) <br>_Destroy and free a correlator, any flavor._  |
 |  double | [**dp\_correlator\_dsl\_db**](#function-dp_correlator_dsl_db) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state) <br>_The search's Doppler-offset sidelobe level, dB: 20\*log10 of the largest lag of the code's periodic ambiguity outside the mainlobe, at any Doppler offset the grid's tiles can put between an emitter and a tile, relative to the emitter's own peak (_ [_**dp\_correlator\_shape\_t::dsl**_](structdp__correlator__shape__t.md#variable-dsl) _)._ |
 |  size\_t | [**dp\_correlator\_execute**](#function-dp_correlator_execute) ([**dp\_correlator\_state\_t**](structdp__correlator__state__t.md) \* state, const float \_Complex \* in, size\_t n\_in, float \_Complex \* out, size\_t max\_out, const char \*\* why) <br>_Correlate one 2-D frame and optionally dump the coherent accumulator. Runs the 2-D pipeline: FFT2 → pointwise multiply with ref\_spec → accumulate the cross-spectrum; on dump, IFFT2 → normalise (÷ ny\*nx). Accumulating in the frequency domain and inverting once is exactly the per-frame inverse summed, by linearity of the IFFT — valid because the dwell is_ **coherent** _(a complex sum); a non-coherent (magnitude) integration could not defer the inverse._ |
@@ -236,8 +236,6 @@ _The one FFT cross-correlator, with coherent integrate-and-dump._ [More...](#det
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**CORRELATOR\_STATE\_MAGIC**](correlator__core_8h.md#define-correlator_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('C','O','R','L')`<br>_State-blob magic ('CORL'); set\_state() rejects any other._  |
-| define  | [**CORRELATOR\_STATE\_VERSION**](correlator__core_8h.md#define-correlator_state_version)  `4u`<br>_State-blob layout version; set\_state() rejects any other. 2: the search's extra block carries keep\_surface (#2022); 3: and the peak zone (_ [_**dp\_correlator\_set\_peak\_zone()**_](correlator__core_8h.md#function-dp_correlator_set_peak_zone) _, doppler#3067); 4: and the thread request (_[_**dp\_correlator\_set\_threads()**_](correlator__core_8h.md#function-dp_correlator_set_threads) _, #3055)._ |
 | define  | [**DP\_CORRELATOR\_CN0\_NONE**](correlator__core_8h.md#define-dp_correlator_cn0_none)  `NAN`<br>_The design C/N0 that means "none given" (doppler#1484): a burst engine then sizes for the whole preamble, its_ `pd_predicted` _is NaN and it is never_`underpowered` _._ |
 | define  | [**DP\_CORRELATOR\_DELAY\_LOSS\_NODES**](correlator__core_8h.md#define-dp_correlator_delay_loss_nodes)  `4`<br> |
 | define  | [**DP\_CORRELATOR\_MAX\_PEAKS**](correlator__core_8h.md#define-dp_correlator_max_peaks)  `64u`<br> |
@@ -247,6 +245,8 @@ _The one FFT cross-correlator, with coherent integrate-and-dump._ [More...](#det
 | define  | [**DP\_CORRELATOR\_SIDELOBE\_DOPPLER\_PTS**](correlator__core_8h.md#define-dp_correlator_sidelobe_doppler_pts)  `9`<br> |
 | define  | [**DP\_CORRELATOR\_SIDELOBE\_LAG\_PTS**](correlator__core_8h.md#define-dp_correlator_sidelobe_lag_pts)  `5`<br> |
 | define  | [**DP\_CORRELATOR\_SIDELOBE\_SLOTS**](correlator__core_8h.md#define-dp_correlator_sidelobe_slots)  `32`<br> |
+| define  | [**DP\_CORRELATOR\_STATE\_MAGIC**](correlator__core_8h.md#define-dp_correlator_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('C','O','R','L')`<br>_State-blob magic ('CORL'); set\_state() rejects any other._  |
+| define  | [**DP\_CORRELATOR\_STATE\_VERSION**](correlator__core_8h.md#define-dp_correlator_state_version)  `4u`<br>_State-blob layout version; set\_state() rejects any other. 2: the search's extra block carries keep\_surface (#2022); 3: and the peak zone (_ [_**dp\_correlator\_set\_peak\_zone()**_](correlator__core_8h.md#function-dp_correlator_set_peak_zone) _, doppler#3067); 4: and the thread request (_[_**dp\_correlator\_set\_threads()**_](correlator__core_8h.md#function-dp_correlator_set_threads) _, #3055)._ |
 
 ## Detailed Description
 
@@ -306,29 +306,6 @@ dp_correlator_destroy (c);
     
 ## Public Types Documentation
 
-
-
-
-### enum det\_noise\_mode\_t 
-
-_How a detector flavor aggregates the noise floor from the correlation magnitudes over the flat bins noise\_lo to noise\_hi, inclusive._ 
-```C++
-enum det_noise_mode_t {
-    DET_NOISE_MEAN = 0,
-    DET_NOISE_MEDIAN = 1,
-    DET_NOISE_MIN = 2,
-    DET_NOISE_MAX = 3
-};
-```
-
-
-
-The test statistic is peak\_mag / noise\_est. A zero noise\_est (e.g., when all bins in the range are zero) yields test\_stat = 0, and so does a NaN one (a NaN anywhere in the range is a NaN mean, median, min or max). 
-
-
-        
-
-<hr>
 
 
 
@@ -399,6 +376,29 @@ typedef void(* dp_correlator_surface_sink_fn) (void *ctx, const float *surface, 
 
 
 
+
+<hr>
+
+
+
+### enum dp\_det\_noise\_mode\_t 
+
+_How a detector flavor aggregates the noise floor from the correlation magnitudes over the flat bins noise\_lo to noise\_hi, inclusive._ 
+```C++
+enum dp_det_noise_mode_t {
+    DP_DET_NOISE_MEAN = 0,
+    DP_DET_NOISE_MEDIAN = 1,
+    DP_DET_NOISE_MIN = 2,
+    DP_DET_NOISE_MAX = 3
+};
+```
+
+
+
+The test statistic is peak\_mag / noise\_est. A zero noise\_est (e.g., when all bins in the range are zero) yields test\_stat = 0, and so does a NaN one (a NaN anywhere in the range is a NaN mean, median, min or max). 
+
+
+        
 
 <hr>
 ## Public Functions Documentation
@@ -822,7 +822,7 @@ size_t dp_correlator_block_raw (
 
 
 
-Copies the `coherent_bins * code_bins` samples the block-coherent engine gathered for its last whole block into `out`, epoch by epoch in stream order — the samples [**dp\_correlator\_push()**](correlator__core_8h.md#function-dp_correlator_push) consumed, untouched. Kept for the tile-edge re-ask (search\_resolve\_tile\_alias()); exposed so a tracker can re-correlate them at any code phase, rate or symbol boundary the engine's own grid does not have — a symbol-rate despreader at the tracked timing runs on exactly this (docs/design/async-dsss-receiver-measurements.md §12.21). Valid once a block is whole, until the next epoch is pushed.
+Copies the `coherent_bins * code_bins` samples the block-coherent engine gathered for its last whole block into `out`, epoch by epoch in stream order — the samples [**dp\_correlator\_push()**](correlator__core_8h.md#function-dp_correlator_push) consumed, untouched. Kept for the tile-edge re-ask (dp\_search\_resolve\_tile\_alias()); exposed so a tracker can re-correlate them at any code phase, rate or symbol boundary the engine's own grid does not have — a symbol-rate despreader at the tracked timing runs on exactly this (docs/design/async-dsss-receiver-measurements.md §12.21). Valid once a block is whole, until the next epoch is pushed.
 
 
 
@@ -1233,7 +1233,7 @@ The class `Correlator` calls it with the knobs as keywords, and the flavor follo
 * `threshold` Detection threshold on peak / noise; default 0. 
 * `noise_lo` First noise bin; default 0. 
 * `noise_hi` Last noise bin; default SIZE\_MAX, the last bin. 
-* `noise_mode` The noise statistic, a [**det\_noise\_mode\_t**](correlator__core_8h.md#enum-det_noise_mode_t); default DET\_NOISE\_MEAN. 
+* `noise_mode` The noise statistic, a [**dp\_det\_noise\_mode\_t**](correlator__core_8h.md#enum-dp_det_noise_mode_t); default DP\_DET\_NOISE\_MEAN. 
 * `sample_rate` Samples a second; 0 (default) is not given, which a search refuses. 
 * `chip_rate` Chips a second; 0 (default) is not given, which the continuous search refuses. 
 * `symbol_rate` Data symbols a second, read by the continuous search for a diagnostic only; 0 (default) is no known data clock. 
@@ -1687,7 +1687,7 @@ dp_correlator_state_t * dp_correlator_create_detector_1d (
     size_t dwell,
     size_t noise_lo,
     size_t noise_hi,
-    det_noise_mode_t noise_mode,
+    dp_det_noise_mode_t noise_mode,
     float threshold,
     int nthreads
 ) 
@@ -1749,7 +1749,7 @@ dp_correlator_state_t * dp_correlator_create_detector_2d (
     size_t dwell,
     size_t noise_lo,
     size_t noise_hi,
-    det_noise_mode_t noise_mode,
+    dp_det_noise_mode_t noise_mode,
     float threshold,
     int nthreads
 ) 
@@ -6100,34 +6100,6 @@ One bin in a native search; the window-tile count once a `doppler_uncertainty` w
 
 
 
-### define CORRELATOR\_STATE\_MAGIC 
-
-_State-blob magic ('CORL'); set\_state() rejects any other._ 
-```C++
-#define CORRELATOR_STATE_MAGIC `DP_FOURCC ('C','O','R','L')`
-```
-
-
-
-
-<hr>
-
-
-
-### define CORRELATOR\_STATE\_VERSION 
-
-_State-blob layout version; set\_state() rejects any other. 2: the search's extra block carries keep\_surface (#2022); 3: and the peak zone (_ [_**dp\_correlator\_set\_peak\_zone()**_](correlator__core_8h.md#function-dp_correlator_set_peak_zone) _, doppler#3067); 4: and the thread request (_[_**dp\_correlator\_set\_threads()**_](correlator__core_8h.md#function-dp_correlator_set_threads) _, #3055)._
-```C++
-#define CORRELATOR_STATE_VERSION `4u`
-```
-
-
-
-
-<hr>
-
-
-
 ### define DP\_CORRELATOR\_CN0\_NONE 
 
 _The design C/N0 that means "none given" (doppler#1484): a burst engine then sizes for the whole preamble, its_ `pd_predicted` _is NaN and it is never_`underpowered` _._
@@ -6296,6 +6268,34 @@ int main (void)
 
 
         
+
+<hr>
+
+
+
+### define DP\_CORRELATOR\_STATE\_MAGIC 
+
+_State-blob magic ('CORL'); set\_state() rejects any other._ 
+```C++
+#define DP_CORRELATOR_STATE_MAGIC `DP_FOURCC ('C','O','R','L')`
+```
+
+
+
+
+<hr>
+
+
+
+### define DP\_CORRELATOR\_STATE\_VERSION 
+
+_State-blob layout version; set\_state() rejects any other. 2: the search's extra block carries keep\_surface (#2022); 3: and the peak zone (_ [_**dp\_correlator\_set\_peak\_zone()**_](correlator__core_8h.md#function-dp_correlator_set_peak_zone) _, doppler#3067); 4: and the thread request (_[_**dp\_correlator\_set\_threads()**_](correlator__core_8h.md#function-dp_correlator_set_threads) _, #3055)._
+```C++
+#define DP_CORRELATOR_STATE_VERSION `4u`
+```
+
+
+
 
 <hr>
 

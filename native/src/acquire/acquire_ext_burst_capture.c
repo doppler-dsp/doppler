@@ -690,7 +690,8 @@ BurstCaptureObj_events_get_dtype (void)
   PyList_SET_ITEM (formats, 3, (PyObject *)PyArray_DescrFromType (NPY_DOUBLE));
   PyList_SET_ITEM (formats, 4, (PyObject *)PyArray_DescrFromType (NPY_DOUBLE));
   offsets = Py_BuildValue (
-      "[nnnnn]", (Py_ssize_t)offsetof (dp_burst_capture_event_t, preamble_start),
+      "[nnnnn]",
+      (Py_ssize_t)offsetof (dp_burst_capture_event_t, preamble_start),
       (Py_ssize_t)offsetof (dp_burst_capture_event_t, doppler_hz_est),
       (Py_ssize_t)offsetof (dp_burst_capture_event_t, doppler_res_hz),
       (Py_ssize_t)offsetof (dp_burst_capture_event_t, cn0_dbhz_est),
@@ -1781,7 +1782,7 @@ static PyMethodDef BurstCaptureObj_methods[] = {
     "    min(detections held, max_out): the rows copied, or with a NULL out\n"
     "    the rows that would have been.\n"
     "\n"
-    "    One row per `burst_capture_detection_t` record, with fields:\n"
+    "    One row per `dp_burst_capture_detection_t` record, with fields:\n"
     "\n"
     "    epoch : int\n"
     "        Stream-absolute code epoch of the hit.\n"
@@ -1847,7 +1848,7 @@ static PyMethodDef BurstCaptureObj_methods[] = {
     "    min(windows of the last push, max_out): the rows copied, or with a\n"
     "    NULL out the rows that would have been.\n"
     "\n"
-    "    One row per `burst_capture_event_t` record, with fields:\n"
+    "    One row per `dp_burst_capture_event_t` record, with fields:\n"
     "\n"
     "    preamble_start : int\n"
     "        Refined stream position of the preamble.\n"

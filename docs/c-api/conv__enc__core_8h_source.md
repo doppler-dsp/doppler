@@ -23,8 +23,8 @@ extern "C"
 
   typedef struct
   {
-    conv_code_t code; 
-    conv_enc_t  enc;  
+    dp_conv_code_t code; 
+    dp_conv_enc_t  enc;  
     /*<<property_struct_fields>>*/
   } dp_conv_enc_state_t;
 
@@ -33,7 +33,7 @@ extern "C"
                                      uint32_t punct_period,
                                      uint32_t punct_mask);
 
-  dp_conv_enc_state_t *dp_conv_enc_create_code (const conv_code_t *c);
+  dp_conv_enc_state_t *dp_conv_enc_create_code (const dp_conv_code_t *c);
 
   void dp_conv_enc_destroy (dp_conv_enc_state_t *state);
 
@@ -44,7 +44,7 @@ extern "C"
   size_t dp_conv_enc_encode (dp_conv_enc_state_t *state, const uint8_t *in,
                           size_t n_in, uint8_t *out, size_t max_out);
 
-  const conv_code_t *dp_conv_enc_code (const dp_conv_enc_state_t *s);
+  const dp_conv_code_t *dp_conv_enc_code (const dp_conv_enc_state_t *s);
 
   /* ── the state bytes interface ─────────────────────────────────────────
    *
@@ -55,8 +55,8 @@ extern "C"
    * docs/design/state-serialization.md.
    */
 
-#define CONV_ENC_STATE_MAGIC DP_FOURCC ('C', 'V', 'E', 'N')
-#define CONV_ENC_STATE_VERSION 2u
+#define DP_CONV_ENC_STATE_MAGIC DP_FOURCC ('C', 'V', 'E', 'N')
+#define DP_CONV_ENC_STATE_VERSION 2u
 
   size_t dp_conv_enc_state_bytes (const dp_conv_enc_state_t *s);
 

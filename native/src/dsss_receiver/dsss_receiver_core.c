@@ -136,8 +136,9 @@ dsss_rx_build_chain (double chip_rate, double symbol_rate, const uint8_t *code,
      refused on `n` (doppler#2426). */
   dp_mpsk_receiver_state_t *rx = dp_xnn (dp_mpsk_receiver_create (
       m, (double)sps, (size_t)n, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
-      DP_DSSS_RX_DEMOD_BN_CARRIER, DP_DSSS_RX_DEMOD_ZETA, DP_DSSS_RX_DEMOD_BN_TIMING,
-      0.3, 0.0, differential, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO));
+      DP_DSSS_RX_DEMOD_BN_CARRIER, DP_DSSS_RX_DEMOD_ZETA,
+      DP_DSSS_RX_DEMOD_BN_TIMING, 0.3, 0.0, differential,
+      DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO));
 
   /* Pre-despread carrier loop: seeded in cycles/sample at the FRONT-END
    * rate (chip_rate*spc) -- the stage that actually owns removing the

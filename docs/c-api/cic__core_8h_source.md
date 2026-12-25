@@ -20,33 +20,34 @@
 extern "C" {
 #endif
 
-#define CIC_N 4
+#define DP_CIC_N 4
 
-#define CIC_REG_BITS 64u
+#define DP_CIC_REG_BITS 64u
 
-#define CIC_PRECISION_16 16u
-#define CIC_PRECISION_32 32u
-#define CIC_PRECISION_64 64u
-#define CIC_PRECISION_DEFAULT CIC_PRECISION_64
-#define CIC_HEADROOM_BITS_16 1u
-#define CIC_HEADROOM_BITS_WIDE 2u
-#define CIC_PAPR_16 ((float)(1u << CIC_HEADROOM_BITS_16))
-#define CIC_PAPR_WIDE ((float)(1u << CIC_HEADROOM_BITS_WIDE))
-#define CIC_WORD_TOP(b)                                                    \
+#define DP_CIC_PRECISION_16 16u
+#define DP_CIC_PRECISION_32 32u
+#define DP_CIC_PRECISION_64 64u
+#define DP_CIC_PRECISION_DEFAULT DP_CIC_PRECISION_64
+#define DP_CIC_HEADROOM_BITS_16 1u
+#define DP_CIC_HEADROOM_BITS_WIDE 2u
+#define DP_CIC_PAPR_16 ((float)(1u << DP_CIC_HEADROOM_BITS_16))
+#define DP_CIC_PAPR_WIDE ((float)(1u << DP_CIC_HEADROOM_BITS_WIDE))
+#define DP_CIC_WORD_TOP(b)                                                    \
     ((b) <= 25 ? (float)((1ull << ((b) - 1)) - 1u)                         \
                : (float)(1ull << ((b) - 1)) * (1.0f - 0x1p-24f))
-#define CIC_WORD_BOTTOM(b) (-(float)(1ull << ((b) - 1)))
-#define CIC_WORD_WIDTHS(X)                                                 \
+#define DP_CIC_WORD_BOTTOM(b) (-(float)(1ull << ((b) - 1)))
+#define DP_CIC_WORD_WIDTHS(X)                                                 \
     X(16) X(20) X(24) X(28) X(32) X(36) X(40) X(44) X(48) X(52) X(56) X(60)
-#define CIC_FRACTION_BITS_MIN 1u
-#define CIC_HEADROOM_BITS_MAX (CIC_PRECISION_16 - 1u - CIC_FRACTION_BITS_MIN)
-#define CIC_R_MAX 2048u
+#define DP_CIC_FRACTION_BITS_MIN 1u
+#define DP_CIC_HEADROOM_BITS_MAX                                              \
+  (DP_CIC_PRECISION_16 - 1u - DP_CIC_FRACTION_BITS_MIN)
+#define DP_CIC_R_MAX 2048u
 
 typedef struct {
-    uint64_t integ_re[CIC_N]; 
-    uint64_t integ_im[CIC_N]; 
-    uint64_t comb_re[CIC_N];  
-    uint64_t comb_im[CIC_N];  
+    uint64_t integ_re[DP_CIC_N]; 
+    uint64_t integ_im[DP_CIC_N]; 
+    uint64_t comb_re[DP_CIC_N];  
+    uint64_t comb_im[DP_CIC_N];  
     uint32_t R;               
     uint32_t phase;           
     uint32_t shift;           
@@ -76,10 +77,10 @@ void dp_cic_reset(dp_cic_state_t *state);
  * silently forgot it had clipped would answer the question wrongly. */
 
 /* Standard bytes interface (see dp_state.h): [dp_state_hdr_t][u32 R]
- * [u32 precision][u32 headroom_bits][integ_re/im, comb_re/im (CIC_N u64
+ * [u32 precision][u32 headroom_bits][integ_re/im, comb_re/im (DP_CIC_N u64
  * each)][u32 phase][u8 clipped]. */
-#define CIC_STATE_MAGIC DP_FOURCC ('C', 'I', 'C', '_')
-#define CIC_STATE_VERSION 5u
+#define DP_CIC_STATE_MAGIC DP_FOURCC ('C', 'I', 'C', '_')
+#define DP_CIC_STATE_VERSION 5u
 
 int dp_cic_precision_ok(uint32_t precision);
 
@@ -113,15 +114,15 @@ double dp_cic_get_group_delay(const dp_cic_state_t *state);
 
 #ifndef __cplusplus
 JM_FORCEINLINE JM_HOT size_t
-cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
+dp_cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
                   size_t n_in, float _Complex *out, size_t max_out,
                   const unsigned b)
 {
     const uint32_t R      = state->R;
     const uint32_t shift  = state->shift;
     const float    scale  = state->in_scale;
-    const float    hi     = CIC_WORD_TOP(b);
-    const float    lo     = CIC_WORD_BOTTOM(b);
+    const float    hi     = DP_CIC_WORD_TOP(b);
+    const float    lo     = DP_CIC_WORD_BOTTOM(b);
     const uint64_t offset = (uint64_t)1 << (b - 1u);
     /* Read once: `out` is a float array and the compiler must otherwise
        assume each output it stores could be this field, and reload it. */
@@ -135,8 +136,8 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
        it (measured: storing them every sample, one benchmark program ran
        the converter's CIC plan a quarter slower than another with the
        same objects). */
-    uint64_t ir[CIC_N], ii[CIC_N], cr[CIC_N], ci[CIC_N];
-    for (int k = 0; k < CIC_N; k++) {
+    uint64_t ir[DP_CIC_N], ii[DP_CIC_N], cr[DP_CIC_N], ci[DP_CIC_N];
+    for (int k = 0; k < DP_CIC_N; k++) {
         ir[k] = state->integ_re[k];
         ii[k] = state->integ_im[k];
         cr[k] = state->comb_re[k];
@@ -160,16 +161,16 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
         if (si < lo)     { si = lo; clip = 1; }
         /* Into the unsigned registers as the value itself, modulo 2^64:
            through offset binary, which is never negative (the word is
-           under CIC_REG_BITS - 1 bits, so the sum cannot leave an int64),
+           under DP_CIC_REG_BITS - 1 bits, so the sum cannot leave an int64),
            and the offset straight back off in unsigned arithmetic. No
            register here is signed. A zero sample is a zero word, so a
            filter that has only seen silence holds zeros. */
         uint64_t re = (uint64_t)((int64_t)sr + (int64_t)offset) - offset;
         uint64_t im = (uint64_t)((int64_t)si + (int64_t)offset) - offset;
 
-        /* CIC_N integrators — unsigned wrap-around is intentional. The
+        /* DP_CIC_N integrators — unsigned wrap-around is intentional. The
            count is a constant, so the loops below unroll. */
-        for (int k = 0; k < CIC_N; k++) {
+        for (int k = 0; k < DP_CIC_N; k++) {
             re = ir[k] += re;
             im = ii[k] += im;
         }
@@ -178,8 +179,8 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
             continue;
         phase = 0;
 
-        /* CIC_N one-sample combs: y = x - prev; prev = x. */
-        for (int k = 0; k < CIC_N; k++) {
+        /* DP_CIC_N one-sample combs: y = x - prev; prev = x. */
+        for (int k = 0; k < DP_CIC_N; k++) {
             uint64_t t;
             t = cr[k]; cr[k] = re; re -= t;
             t = ci[k]; ci[k] = im; im -= t;
@@ -194,7 +195,7 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
 
         /* → CF32. The registers hold the filtered sum modulo 2^64, which
            is negative as often as not. Adding the offset at the pipeline's
-           gain makes it the offset-binary sum, in [0, 2^b * R^CIC_N),
+           gain makes it the offset-binary sum, in [0, 2^b * R^DP_CIC_N),
            which fits; the right shift then normalises it and floors it,
            an unsigned shift of a non-negative value. What is left is a
            word, so it and the offset are both in an int64 and their
@@ -205,7 +206,7 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
             (float)((int64_t)((im + bias) >> shift) - (int64_t)offset)
                 * step);
     }
-    for (int k = 0; k < CIC_N; k++) {
+    for (int k = 0; k < DP_CIC_N; k++) {
         state->integ_re[k] = ir[k];
         state->integ_im[k] = ii[k];
         state->comb_re[k]  = cr[k];
@@ -216,9 +217,9 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
     return n_out;
 }
 
-#define CIC_WORD_CASE(b)                                                   \
+#define DP_CIC_WORD_CASE(b)                                                   \
     case b:                                                                \
-        return cic_decimate_word(state, in, n_in, out, max_out, b);
+        return dp_cic_decimate_word(state, in, n_in, out, max_out, b);
 
 JM_FORCEINLINE JM_HOT size_t
 dp_cic_decimate(dp_cic_state_t *state, const float _Complex *in,
@@ -226,14 +227,14 @@ dp_cic_decimate(dp_cic_state_t *state, const float _Complex *in,
 {
     /* One call of the kernel for each width, each with its width as a
        literal: a width the switch does not name is one no filter has
-       (CIC_WORD_WIDTHS() is every one derive() can give). */
+       (DP_CIC_WORD_WIDTHS() is every one derive() can give). */
     switch (state->bits) {
-        CIC_WORD_WIDTHS(CIC_WORD_CASE)
+        DP_CIC_WORD_WIDTHS(DP_CIC_WORD_CASE)
     default:
         return 0;
     }
 }
-#undef CIC_WORD_CASE
+#undef DP_CIC_WORD_CASE
 #else
 /* From C++ this is a call into the library's out-of-line copy, which
    cic_core.c emits from the inlined definition above (the `extern` idiom

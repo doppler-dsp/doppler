@@ -22,8 +22,8 @@ dp_ber_interval_t
 dp_ber_confidence (size_t errors, size_t symbols, double conf)
 {
   dp_ber_interval_t c;
-  double         alpha, eta;
-  int            r;
+  double            alpha, eta;
+  int               r;
 
   if (!(conf > 0.0) || !(conf < 1.0))
     conf = DP_BER_CONF;
@@ -404,8 +404,8 @@ dp_ber_meter_score (dp_ber_meter_state_t *s, const float _Complex *rx,
 }
 
 void
-dp_ber_meter_set_align (dp_ber_meter_state_t *s, dp_ber_align_t align, size_t t0,
-                        size_t n_marker, size_t period)
+dp_ber_meter_set_align (dp_ber_meter_state_t *s, dp_ber_align_t align,
+                        size_t t0, size_t n_marker, size_t period)
 {
   s->last      = align;
   s->mk_t0     = t0;
@@ -511,8 +511,9 @@ int
 dp_ber_meter_set_state (dp_ber_meter_state_t *s, const void *blob)
 {
   dp_reader_t r;
-  int rc = dp_state_validate (blob, dp_ber_meter_state_bytes (s),
-                              DP_BER_METER_STATE_MAGIC, DP_BER_METER_STATE_VERSION);
+  int         rc = dp_state_validate (blob, dp_ber_meter_state_bytes (s),
+                                      DP_BER_METER_STATE_MAGIC,
+                                      DP_BER_METER_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   r             = dp_reader_init (blob, dp_ber_meter_state_bytes (s));

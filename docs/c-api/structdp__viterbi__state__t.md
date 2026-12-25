@@ -36,7 +36,7 @@ _A streaming maximum-likelihood (Viterbi) decoder._ [More...](#detailed-descript
 
 | Type | Name |
 | ---: | :--- |
-|  [**conv\_code\_t**](structconv__code__t.md) | [**code**](#variable-code)  <br> |
+|  [**dp\_conv\_code\_t**](structdp__conv__code__t.md) | [**code**](#variable-code)  <br> |
 |  uint8\_t \* | [**dec**](#variable-dec)  <br> |
 |  size\_t | [**depth**](#variable-depth)  <br> |
 |  size\_t | [**fill**](#variable-fill)  <br> |
@@ -112,7 +112,7 @@ Allocate with [**dp\_viterbi\_create()**](viterbi__core_8h.md#function-dp_viterb
 ### variable code 
 
 ```C++
-conv_code_t dp_viterbi_state_t::code;
+dp_conv_code_t dp_viterbi_state_t::code;
 ```
 
 

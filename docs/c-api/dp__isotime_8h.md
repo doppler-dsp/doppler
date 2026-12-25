@@ -440,7 +440,7 @@ static inline int dp_isotime_parse (
 Accepts both spellings this file writes — extended (`2026-08-05T04:15:30.123456Z`) and basic (`20260805T041530Z`) — with an optional fraction (`.` or `,`, one or more digits; digits past the ninth are truncated), and either `Z` or an explicit `+hh:mm` / `-hhmm` / `+hh` offset, which is applied. The day is checked against its month's length, leap years included, so `2026-02-31`, `04-31` and `2025-02-29` are refused rather than rolled into the next month.
 
 
-**A timestamp with NO zone is REFUSED.** It is the one input where guessing costs hours rather than nothing: read as UTC, a local-time stamp dates a capture wrong and looks authoritative doing it. A caller that cannot parse a start time has ways to say so (the reader reports WFM\_T0\_NONE); a caller holding a wrong one does not.
+**A timestamp with NO zone is REFUSED.** It is the one input where guessing costs hours rather than nothing: read as UTC, a local-time stamp dates a capture wrong and looks authoritative doing it. A caller that cannot parse a start time has ways to say so (the reader reports DP\_WFM\_T0\_NONE); a caller holding a wrong one does not.
 
 
 

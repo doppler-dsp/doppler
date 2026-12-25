@@ -1,7 +1,8 @@
 /*
  * mpsk_bits_per_symbol.c — mpsk module-level function.
  *
- * Thin Python-facing wrapper over the mpsk_core.h inline dp_mpsk_bps(): log2(M).
+ * Thin Python-facing wrapper over the mpsk_core.h inline dp_mpsk_bps():
+ * log2(M).
  */
 #include "doppler/mpsk/mpsk_core.h"
 

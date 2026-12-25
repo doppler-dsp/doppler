@@ -270,9 +270,9 @@ _test_acquire_and_decode (void)
 
 /* ── Isolated proof for the planned pre-despread carrier composition ──────
  * (task #93/#94, ~/.claude/plans/crystalline-knitting-hopper.md): does
- * dp_costas_wipeoff() -> dp_dll_steps(segments=4) -> dp_costas_update(), chunked one
- * code period at a time, actually track a Doppler RATE (not just a static
- * residual) when composed from the raw primitives -- before that exact
+ * dp_costas_wipeoff() -> dp_dll_steps(segments=4) -> dp_costas_update(),
+ * chunked one code period at a time, actually track a Doppler RATE (not just a
+ * static residual) when composed from the raw primitives -- before that exact
  * sequence gets wired into dsss_receiver_core.c's own internals (task #95).
  * Mirrors this session's own Python validation methodology (a ramp, not a
  * static offset; bn_fll=0 vs bn_fll>0 to prove the mechanism is NEEDED, not

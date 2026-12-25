@@ -27,11 +27,11 @@
 extern "C" {
 #endif
 
-#define DLL_EPS 1e-12
+#define DP_DLL_EPS 1e-12
 
-#define DLL_OUT_LEVEL_PERIODS 32u
+#define DP_DLL_OUT_LEVEL_PERIODS 32u
 
-#define DLL_DISC_CLAMP 1.0
+#define DP_DLL_DISC_CLAMP 1.0
 
 typedef struct {
     dp_tlm_t *ctx;     
@@ -51,7 +51,7 @@ typedef struct {
     int32_t id_s_integ;  
     int32_t id_s_ctrl;   
     int32_t id_s_aid;    
-} dll_tlm_t;
+} dp_dll_tlm_t;
 
 typedef struct {
     dp_loop_filter_state_t lf;  
@@ -74,7 +74,7 @@ typedef struct {
     /* The steer's gain table: how the loop filter's integrator and
        proportional term reach phase_inc (cycles per sample) and code_rate
        (a ratio), set once by segments in set_segments(). ONE steer,
-       dll_steer(), applies it on both paths; the two tables record the
+       dp_dll_steer(), applies it on both paths; the two tables record the
        gains each path ships with (the coherent full-epoch loop applies
        both terms as chips per epoch, the partial-correlation loop treats
        the filter's output as chips over sps) -- the segmented table is not
@@ -129,7 +129,7 @@ typedef struct {
        dll_taps_refresh(), from draw_offset() (which init, create and reset
        reach by seed(), after configure_geometry() sets sf and spacing) and
        from set_state -- so the per-sample taps add words and never divide
-       (dll_tap_base(), doppler#2397). */
+       (dp_dll_tap_base(), doppler#2397). */
     uint32_t tap_grid;       
     uint32_t tap_spacing;    
     uint32_t tap_off;        
@@ -173,66 +173,66 @@ typedef struct {
     double        *aid_power;  
     int owns_code;           
     float *rtab;
-    dll_tlm_t tlm;           
+    dp_dll_tlm_t tlm; 
 } dp_dll_state_t;
 
 JM_FORCEINLINE float
-dll_chip_sign(uint8_t c)
+dp_dll_chip_sign(uint8_t c)
 {
     return (c & 1u) ? -1.0f : 1.0f;
 }
 
 JM_FORCEINLINE float
-dll_replica_word(const dp_dll_state_t *s, uint32_t w)
+dp_dll_replica_word(const dp_dll_state_t *s, uint32_t w)
 {
     uint32_t     frac;
-    const size_t i  = nco_word_to_grid(w, (uint32_t)(2u * s->sf), &frac);
+    const size_t i  = dp_nco_word_to_grid(w, (uint32_t)(2u * s->sf), &frac);
     size_t       c1 = (i + 1) >> 1; /* the next point's chip */
     if (c1 == s->sf)
         c1 = 0;
-    const float mu = nco_frac_to_weight(frac);
-    const float v0 = dll_chip_sign(s->code[i >> 1]);
-    const float v1 = dll_chip_sign(s->code[c1]);
+    const float mu = dp_nco_frac_to_weight(frac);
+    const float v0 = dp_dll_chip_sign(s->code[i >> 1]);
+    const float v1 = dp_dll_chip_sign(s->code[c1]);
     return v0 + mu * (v1 - v0);
 }
 
-/* Cycles -> u32 phase delta: nco_norm_freq_to_inc() (native/inc/doppler/nco/nco_core.h)
+/* Cycles -> u32 phase delta: dp_nco_norm_freq_to_inc() (native/inc/doppler/nco/nco_core.h)
  * is the ONE shared primitive for this conversion -- do not grow a
  * private copy here (a prior copy of this exact formula existed under
  * the name dll_cycles_to_phase_delta() and has been consolidated away;
- * see nco_norm_freq_to_inc()'s own doc comment for why duplicates of this
+ * see dp_nco_norm_freq_to_inc()'s own doc comment for why duplicates of this
  * conversion keep drifting). */
 
 int dp_dll_init(dp_dll_state_t *s, const uint8_t *code, size_t code_len, double sps,
               double init_chip, double bn, double zeta, double spacing);
 
 JM_FORCEINLINE uint32_t
-dll_tap_base(const dp_dll_state_t *s)
+dp_dll_tap_base(const dp_dll_state_t *s)
 {
-    return nco_dwell_center(&s->code_nco) - s->tap_grid;
+    return dp_nco_dwell_center(&s->code_nco) - s->tap_grid;
 }
 
 JM_FORCEINLINE JM_HOT int
-dll_accumulate(dp_dll_state_t *s, float _Complex d)
+dp_dll_accumulate(dp_dll_state_t *s, float _Complex d)
 {
-    const uint32_t p = dll_tap_base(s);
-    s->acc_p += d * dll_replica_word(s, p);
-    s->acc_e += d * dll_replica_word(s, p + s->tap_spacing);
-    s->acc_l += d * dll_replica_word(s, p - s->tap_spacing);
-    /* nco_step_u32_ovf() (native/inc/doppler/nco/nco_core.h) is the ONE shared
-       primitive for "advance one sample, report whether it wrapped" --
+    const uint32_t p = dp_dll_tap_base(s);
+    s->acc_p += d * dp_dll_replica_word(s, p);
+    s->acc_e += d * dp_dll_replica_word(s, p + s->tap_spacing);
+    s->acc_l += d * dp_dll_replica_word(s, p - s->tap_spacing);
+    /* dp_nco_step_u32_ovf() (native/inc/doppler/nco/nco_core.h) is the ONE
+       shared primitive for "advance one sample, report whether it wrapped" --
        this used to be a private inline reimplementation of exactly that. */
     double sfd = (double)s->sf;
     uint8_t carry;
-    (void)nco_step_u32_ovf(&s->code_nco, &carry);
+    (void)dp_nco_step_u32_ovf(&s->code_nco, &carry);
     s->chip_pos = ((double)s->code_nco.phase / 4294967296.0) * sfd;
     return carry;
 }
 
 JM_FORCEINLINE JM_HOT void
-dll_lock_accumulate(dp_dll_state_t *s, float _Complex d)
+dp_dll_lock_accumulate(dp_dll_state_t *s, float _Complex d)
 {
-    s->acc_o += d * dll_replica_word(s, dll_tap_base(s) + s->tap_off);
+    s->acc_o += d * dp_dll_replica_word(s, dp_dll_tap_base(s) + s->tap_off);
 }
 
 void dp_dll_lock_look(dp_dll_state_t *s, double norm);
@@ -240,16 +240,16 @@ void dp_dll_lock_look(dp_dll_state_t *s, double norm);
 void dp_dll_lock_epoch(dp_dll_state_t *s);
 
 JM_FORCEINLINE JM_HOT void
-dll_set_inc(dp_dll_state_t *s, double command)
+dp_dll_set_inc(dp_dll_state_t *s, double command)
 {
     const double   f   = command + s->inc_resid;
-    const uint32_t inc = nco_norm_freq_to_inc(f);
+    const uint32_t inc = dp_nco_norm_freq_to_inc(f);
     s->code_nco.phase_inc = inc;
-    s->inc_resid          = (f - floor(f)) - nco_word_to_norm(inc);
+    s->inc_resid          = (f - floor(f)) - dp_nco_word_to_norm(inc);
 }
 
 JM_FORCEINLINE JM_HOT double
-dll_held_command(const dp_dll_state_t *s)
+dp_dll_held_command(const dp_dll_state_t *s)
 {
     const dp_loop_filter_state_t *lf = s->held_inc ? &s->held_lf : &s->lf;
     return s->inv_tsamps * (1.0 + s->rate_aid)
@@ -257,13 +257,13 @@ dll_held_command(const dp_dll_state_t *s)
 }
 
 JM_FORCEINLINE JM_HOT void
-dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
+dp_dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
 {
-    double e = 0.5 * (ep - lp) / (pp + DLL_EPS);
-    if (e > DLL_DISC_CLAMP)
-        e = DLL_DISC_CLAMP;
-    else if (e < -DLL_DISC_CLAMP)
-        e = -DLL_DISC_CLAMP;
+    double e = 0.5 * (ep - lp) / (pp + DP_DLL_EPS);
+    if (e > DP_DLL_DISC_CLAMP)
+        e = DP_DLL_DISC_CLAMP;
+    else if (e < -DP_DLL_DISC_CLAMP)
+        e = -DP_DLL_DISC_CLAMP;
     s->last_error = e;
     s->err_sum += e;
     s->err_n++;
@@ -276,7 +276,7 @@ dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
            carry as a live steer, so a coasting loop follows its held rate to
            within one phase-word step of accumulated phase however long the
            hold. */
-        dll_set_inc(s, dll_held_command(s));
+        dp_dll_set_inc(s, dp_dll_held_command(s));
         return;
     }
     (void)dp_loop_filter_step(&s->lf, e);
@@ -291,17 +291,17 @@ dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
        smallest, at a long code or many samples per chip (the command goes as
        1/(sf sps)^2 at one segment's partials, 1/(sf^2 sps) at one). What
        the conversion drops is carried into the next steer instead (see
-       dll_set_inc()), so the mean increment is the commanded one to within
+       dp_dll_set_inc()), so the mean increment is the commanded one to within
        a step over the number of steers. */
-    dll_set_inc(s, s->inv_tsamps * (1.0 + s->rate_aid) + ctrl);
+    dp_dll_set_inc(s, s->inv_tsamps * (1.0 + s->rate_aid) + ctrl);
 }
 
 #ifndef __cplusplus
 JM_FORCEINLINE JM_HOT void
-dll_update(dp_dll_state_t *s)
+dp_dll_update(dp_dll_state_t *s)
 {
     float me = cabsf(s->acc_e), ml = cabsf(s->acc_l), mp = cabsf(s->acc_p);
-    dll_steer(s, (double)me * me, (double)ml * ml, (double)mp * mp);
+    dp_dll_steer(s, (double)me * me, (double)ml * ml, (double)mp * mp);
 }
 #endif /* !__cplusplus */
 
@@ -309,7 +309,7 @@ dp_dll_state_t *dp_dll_create(const uint8_t *code, size_t code_len, double sps, 
 
 int dp_dll_params_ok(size_t code_len, double sps, double init_chip, double bn, double zeta, double spacing, size_t segments);
 
-#define DLL_AID_MAX_PERIOD 1048576.0
+#define DP_DLL_AID_MAX_PERIOD 1048576.0
 
 int dp_dll_symbol_period_ok(size_t segments, double partials_per_symbol);
 
@@ -383,8 +383,8 @@ int dp_dll_set_telemetry(dp_dll_state_t *state, dp_tlm_t * tlm, const char * pre
  * restored by create; the segments>1 chunk/lookback buffers (heap-owned,
  * pointers, NOT part of the whole-struct snapshot) are packed/restored
  * field-wise when segments > 1. */
-#define DLL_STATE_MAGIC DP_FOURCC ('D','L','L',' ')
-#define DLL_STATE_VERSION 21u /* v21: LockDet's stated rates (#4046); v20: the last look's |P| and |O|^2, look_prompt_amp/look_offset_pwr (#3134); v19: rtab, a heap pointer, zero in the blob; v18: win_p, scratch, zero in the blob; v17: the conversion's carried remainder, inc_resid, so a command under one phase-word step still moves the increment (#3249); v16: the one-segment gain table is unit gain, so an older blob would resume the loop sf times too wide (#3234); v15: the output level, out_level/out_level_n (#2495); v14: the taps' phase words (#2397); v13: wrap_pending/wrap_await (#1287); v12: the gain table and err_sum/err_n (#1280); v11: coast (#1271); v10: aid_last_end (#1264); v9: the aid's early/late rings + inv_upd
+#define DP_DLL_STATE_MAGIC DP_FOURCC ('D','L','L',' ')
+#define DP_DLL_STATE_VERSION 21u /* v21: LockDet's stated rates (#4046); v20: the last look's |P| and |O|^2, look_prompt_amp/look_offset_pwr (#3134); v19: rtab, a heap pointer, zero in the blob; v18: win_p, scratch, zero in the blob; v17: the conversion's carried remainder, inc_resid, so a command under one phase-word step still moves the increment (#3249); v16: the one-segment gain table is unit gain, so an older blob would resume the loop sf times too wide (#3234); v15: the output level, out_level/out_level_n (#2495); v14: the taps' phase words (#2397); v13: wrap_pending/wrap_await (#1287); v12: the gain table and err_sum/err_n (#1280); v11: coast (#1271); v10: aid_last_end (#1264); v9: the aid's early/late rings + inv_upd
                                 (the loop steers once per symbol on the
                                 aided window).
                                 v8: symbol-period aid fields + rings;

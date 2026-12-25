@@ -36,7 +36,7 @@ _A code and the tables derived from it._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-|  [**rs\_t**](structrs__t.md) | [**rs**](#variable-rs)  <br> |
+|  [**dp\_rs\_t**](structdp__rs__t.md) | [**rs**](#variable-rs)  <br> |
 
 
 
@@ -84,7 +84,7 @@ _A code and the tables derived from it._ [More...](#detailed-description)
 ## Detailed Description
 
 
-One `rs_t` and nothing else. The derived sizes — `n`, `k`, `e` — are read back through the accessors below rather than mirrored into fields here, because two copies of a derived number is how they come to disagree.
+One `dp_rs_t` and nothing else. The derived sizes — `n`, `k`, `e` — are read back through the accessors below rather than mirrored into fields here, because two copies of a derived number is how they come to disagree.
 
 
 Allocate with [**dp\_rs\_codec\_create()**](rs__codec__core_8h.md#function-dp_rs_codec_create). 
@@ -99,7 +99,7 @@ Allocate with [**dp\_rs\_codec\_create()**](rs__codec__core_8h.md#function-dp_rs
 ### variable rs 
 
 ```C++
-rs_t dp_rs_codec_state_t::rs;
+dp_rs_t dp_rs_codec_state_t::rs;
 ```
 
 

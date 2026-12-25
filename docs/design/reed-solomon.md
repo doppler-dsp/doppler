@@ -72,7 +72,7 @@ table rather than leaving it to be inferred:
 
 | thing                        | whose          | where                    |
 | ---------------------------- | -------------- | ------------------------ |
-| field, roots, stride         | the code's     | `dp_rs_code_t`              |
+| field, roots, stride         | the code's     | `dp_rs_code_t`           |
 | encode / syndromes / correct | the code's     | `rs_core.c`              |
 | the **dual basis** (4.3.9)   | the standard's | `ccsds_tm/ccsds_tm_rs.h` |
 | the **interleaver** (4.4.1)  | the standard's | `ccsds_tm/ccsds_tm_rs.h` |

@@ -35,20 +35,20 @@ _Input file types for generated IQ — the dual of wfm\_writer._ [More...](#deta
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**wfm\_reader\_info\_t**](structwfm__reader__info__t.md) <br> |
+| struct | [**dp\_wfm\_reader\_info\_t**](structdp__wfm__reader__info__t.md) <br> |
 
 
 ## Public Types
 
 | Type | Name |
 | ---: | :--- |
-| typedef struct wfm\_reader\_state | [**dp\_wfm\_reader\_state\_t**](#typedef-dp_wfm_reader_state_t)  <br> |
-| enum  | [**wfm\_fc\_source\_t**](#enum-wfm_fc_source_t)  <br> |
-| enum  | [**wfm\_follow\_end\_t**](#enum-wfm_follow_end_t)  <br> |
-| enum  | [**wfm\_fs\_source\_t**](#enum-wfm_fs_source_t)  <br> |
-| enum  | [**wfm\_mode\_t**](#enum-wfm_mode_t)  <br> |
-| enum  | [**wfm\_reader\_stype\_t**](#enum-wfm_reader_stype_t)  <br> |
-| enum  | [**wfm\_t0\_source\_t**](#enum-wfm_t0_source_t)  <br> |
+| enum  | [**dp\_wfm\_fc\_source\_t**](#enum-dp_wfm_fc_source_t)  <br> |
+| enum  | [**dp\_wfm\_follow\_end\_t**](#enum-dp_wfm_follow_end_t)  <br> |
+| enum  | [**dp\_wfm\_fs\_source\_t**](#enum-dp_wfm_fs_source_t)  <br> |
+| enum  | [**dp\_wfm\_mode\_t**](#enum-dp_wfm_mode_t)  <br> |
+| typedef struct dp\_wfm\_reader\_state | [**dp\_wfm\_reader\_state\_t**](#typedef-dp_wfm_reader_state_t)  <br> |
+| enum  | [**dp\_wfm\_reader\_stype\_t**](#enum-dp_wfm_reader_stype_t)  <br> |
+| enum  | [**dp\_wfm\_t0\_source\_t**](#enum-dp_wfm_t0_source_t)  <br> |
 
 
 
@@ -76,8 +76,8 @@ _Input file types for generated IQ — the dual of wfm\_writer._ [More...](#deta
 |  [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* | [**dp\_wfm\_reader\_create**](#function-dp_wfm_reader_create) (const char \* path, int sample\_type, int endian) <br>_Open a capture exactly as_ [_**dp\_wfm\_reader\_create\_interruptible**_](wfm__reader__core_8h.md#function-dp_wfm_reader_create_interruptible) _does, but install no stop predicate._ |
 |  [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* | [**dp\_wfm\_reader\_create\_interruptible**](#function-dp_wfm_reader_create_interruptible) (const char \* path, int sample\_type, int endian) <br>_Open a capture, auto-detecting its file type from its content._  |
 |  void | [**dp\_wfm\_reader\_destroy**](#function-dp_wfm_reader_destroy) ([**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Close the file, free the reader and its decoded keywords._  |
-|  const [**wfm\_keyword\_t**](structwfm__keyword__t.md) \* | [**dp\_wfm\_reader\_find\_header\_field**](#function-dp_wfm_reader_find_header_field) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, const char \* name) <br>_Look up one HCB field by name, or NULL if absent._  |
-|  const [**wfm\_keyword\_t**](structwfm__keyword__t.md) \* | [**dp\_wfm\_reader\_find\_keyword**](#function-dp_wfm_reader_find_keyword) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* r, const char \* tag) <br>_The first keyword whose tag equals_ `tag` _, or NULL if absent._ |
+|  const [**dp\_wfm\_keyword\_t**](structdp__wfm__keyword__t.md) \* | [**dp\_wfm\_reader\_find\_header\_field**](#function-dp_wfm_reader_find_header_field) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, const char \* name) <br>_Look up one HCB field by name, or NULL if absent._  |
+|  const [**dp\_wfm\_keyword\_t**](structdp__wfm__keyword__t.md) \* | [**dp\_wfm\_reader\_find\_keyword**](#function-dp_wfm_reader_find_keyword) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* r, const char \* tag) <br>_The first keyword whose tag equals_ `tag` _, or NULL if absent._ |
 |  char \* | [**dp\_wfm\_reader\_get\_annotations**](#function-dp_wfm_reader_get_annotations) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_The capture's SigMF annotations, as the JSON text of the sidecar's_ `annotations` _array (doppler#2565)._ |
 |  int | [**dp\_wfm\_reader\_get\_endian**](#function-dp_wfm_reader_get_endian) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Byte order of the samples on the wire._  |
 |  int | [**dp\_wfm\_reader\_get\_ending**](#function-dp_wfm_reader_get_ending) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Why the last_ [_**dp\_wfm\_reader\_read\_follow**_](wfm__reader__core_8h.md#function-dp_wfm_reader_read_follow) _came back empty._ |
@@ -95,10 +95,10 @@ _Input file types for generated IQ — the dual of wfm\_writer._ [More...](#deta
 |  double | [**dp\_wfm\_reader\_get\_t0**](#function-dp_wfm_reader_get_t0) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Capture start time in seconds since the UNIX epoch, or 0.0._  |
 |  int | [**dp\_wfm\_reader\_get\_t0\_source**](#function-dp_wfm_reader_get_t0_source) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Where_ [_**dp\_wfm\_reader\_get\_t0**_](wfm__reader__core_8h.md#function-dp_wfm_reader_get_t0) _read the capture start time from._ |
 |  size\_t | [**dp\_wfm\_reader\_get\_trailing\_bytes**](#function-dp_wfm_reader_get_trailing_bytes) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Payload bytes left over after the last whole sample._  |
-|  const [**wfm\_keyword\_t**](structwfm__keyword__t.md) \* | [**dp\_wfm\_reader\_header\_field**](#function-dp_wfm_reader_header_field) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t i) <br>_The i-th decoded HCB field, or NULL if_ `i` _is out of range._ |
+|  const [**dp\_wfm\_keyword\_t**](structdp__wfm__keyword__t.md) \* | [**dp\_wfm\_reader\_header\_field**](#function-dp_wfm_reader_header_field) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t i) <br>_The i-th decoded HCB field, or NULL if_ `i` _is out of range._ |
 |  const char \* | [**dp\_wfm\_reader\_header\_tag**](#function-dp_wfm_reader_header_tag) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t i) <br>_The i-th HCB field's name, for the_ `.header` _dict binding._ |
-|  void | [**dp\_wfm\_reader\_info**](#function-dp_wfm_reader_info) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* r, [**wfm\_reader\_info\_t**](structwfm__reader__info__t.md) \* info) <br>_Copy the resolved capture metadata into_ `info` _._ |
-|  const [**wfm\_keyword\_t**](structwfm__keyword__t.md) \* | [**dp\_wfm\_reader\_keyword**](#function-dp_wfm_reader_keyword) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* r, size\_t i) <br>_The_ `i'th` _keyword in file order, or NULL if_`i` _is out of range._ |
+|  void | [**dp\_wfm\_reader\_info**](#function-dp_wfm_reader_info) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* r, [**dp\_wfm\_reader\_info\_t**](structdp__wfm__reader__info__t.md) \* info) <br>_Copy the resolved capture metadata into_ `info` _._ |
+|  const [**dp\_wfm\_keyword\_t**](structdp__wfm__keyword__t.md) \* | [**dp\_wfm\_reader\_keyword**](#function-dp_wfm_reader_keyword) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* r, size\_t i) <br>_The_ `i'th` _keyword in file order, or NULL if_`i` _is out of range._ |
 |  const char \* | [**dp\_wfm\_reader\_keyword\_tag**](#function-dp_wfm_reader_keyword_tag) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state, size\_t i) <br>_The tag of the_ `i'th` _keyword (key\_fn for the_`.keywords` _dict)._ |
 |  size\_t | [**dp\_wfm\_reader\_num\_header\_fields**](#function-dp_wfm_reader_num_header_fields) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Number of decoded HCB fields (0 for a non-BLUE file type)._  |
 |  size\_t | [**dp\_wfm\_reader\_num\_keywords**](#function-dp_wfm_reader_num_keywords) (const [**dp\_wfm\_reader\_state\_t**](wfm__reader__core_8h.md#typedef-dp_wfm_reader_state_t) \* state) <br>_Number of extended-header keywords recovered from the capture._  |
@@ -143,7 +143,7 @@ _Input file types for generated IQ — the dual of wfm\_writer._ [More...](#deta
 ## Detailed Description
 
 
-Reads back what wfm\_writer wrote: raw interleaved I/Q, CSV, BLUE type-1000 (attached or detached, `format` mode `S` or `C`), and SigMF. A BLUE file in any other mode is rejected at open — see [**wfm\_mode\_t**](wfm__reader__core_8h.md#enum-wfm_mode_t).
+Reads back what wfm\_writer wrote: raw interleaved I/Q, CSV, BLUE type-1000 (attached or detached, `format` mode `S` or `C`), and SigMF. A BLUE file in any other mode is rejected at open — see [**dp\_wfm\_mode\_t**](wfm__reader__core_8h.md#enum-dp_wfm_mode_t).
 
 
 The file type is **auto-detected from the file's CONTENT**, not its name: the BLUE magic at byte 0, a first line that parses as `I,Q` for CSV, a `.sigmf-meta` sidecar alongside. The extension only breaks a tie the content cannot (a `.det` payload, which is headerless by construction). So a CSV called `capture.dat` reads as CSV, and a BLUE file called `capture.csv` reads as BLUE — misnaming a capture costs nothing.
@@ -159,7 +159,7 @@ Samples come out as `float _Complex` at unit scale: float wire types are reinter
 ```C++
 // header-code: no-run=opens a capture file that is not on disk
 dp_wfm_reader_state_t *r = dp_wfm_reader_create("cap.sigmf-data", 0, 0);
-wfm_reader_info_t info;
+dp_wfm_reader_info_t info;
 dp_wfm_reader_info(r, &info);                 // info.fs, info.sample_type, ...
 float _Complex buf[4096];
 size_t n, total = 0;
@@ -176,33 +176,16 @@ dp_wfm_reader_destroy(r);
 
 
 
-### typedef dp\_wfm\_reader\_state\_t 
+### enum dp\_wfm\_fc\_source\_t 
 
 ```C++
-typedef struct wfm_reader_state dp_wfm_reader_state_t;
-```
-
-
-
-Opaque reader handle; the layout is private to wfm\_reader\_core.c. 
-
-
-        
-
-<hr>
-
-
-
-### enum wfm\_fc\_source\_t 
-
-```C++
-enum wfm_fc_source_t {
-    WFM_FC_NONE = 0,
-    WFM_FC_FREQ,
-    WFM_FC_RF_FREQ,
-    WFM_FC_CENTER_FREQ,
-    WFM_FC_F_C,
-    WFM_FC_SIGMF
+enum dp_wfm_fc_source_t {
+    DP_WFM_FC_NONE = 0,
+    DP_WFM_FC_FREQ,
+    DP_WFM_FC_RF_FREQ,
+    DP_WFM_FC_CENTER_FREQ,
+    DP_WFM_FC_F_C,
+    DP_WFM_FC_SIGMF
 };
 ```
 
@@ -215,7 +198,7 @@ BLUE type-1000 has **no HCB field for centre frequency** — the adjunct carries
 names". `FREQ` in the HCB keyword area is nonetheless what real captures carry, so it is what this reader looks for first.
 
 
-Reporting the tag matters because 0.0 is a legitimate answer: a genuine baseband capture and a capture whose frequency this library failed to find are otherwise indistinguishable. WFM\_FC\_NONE says "not found", and only then is `fc == 0.0` a guess rather than a reading. 
+Reporting the tag matters because 0.0 is a legitimate answer: a genuine baseband capture and a capture whose frequency this library failed to find are otherwise indistinguishable. DP\_WFM\_FC\_NONE says "not found", and only then is `fc == 0.0` a guess rather than a reading. 
 
 
         
@@ -224,14 +207,14 @@ Reporting the tag matters because 0.0 is a legitimate answer: a genuine baseband
 
 
 
-### enum wfm\_follow\_end\_t 
+### enum dp\_wfm\_follow\_end\_t 
 
 ```C++
-enum wfm_follow_end_t {
-    WFM_FOLLOW_NONE = 0,
-    WFM_FOLLOW_EOF,
-    WFM_FOLLOW_TIMEOUT,
-    WFM_FOLLOW_INTERRUPTED
+enum dp_wfm_follow_end_t {
+    DP_WFM_FOLLOW_NONE = 0,
+    DP_WFM_FOLLOW_EOF,
+    DP_WFM_FOLLOW_TIMEOUT,
+    DP_WFM_FOLLOW_INTERRUPTED
 };
 ```
 
@@ -240,7 +223,7 @@ enum wfm_follow_end_t {
 Why a following read came back empty.
 
 
-Indices, because that is what the `ending` property decodes to a string. Each corresponds 1:1 to the doppler return code a C caller would expect from any other transport  WFM\_FOLLOW\_EOF is [**DP\_ERR\_EOF**](clib__common_8h.md#define-dp_err_eof), and so on  so the two faces name the same four states even though the property carries the index. 
+Indices, because that is what the `ending` property decodes to a string. Each corresponds 1:1 to the doppler return code a C caller would expect from any other transport  DP\_WFM\_FOLLOW\_EOF is [**DP\_ERR\_EOF**](clib__common_8h.md#define-dp_err_eof), and so on  so the two faces name the same four states even though the property carries the index. 
 
 
         
@@ -249,19 +232,19 @@ Indices, because that is what the `ending` property decodes to a string. Each co
 
 
 
-### enum wfm\_fs\_source\_t 
+### enum dp\_wfm\_fs\_source\_t 
 
 ```C++
-enum wfm_fs_source_t {
-    WFM_FS_NONE = 0,
-    WFM_FS_BLUE_XDELTA,
-    WFM_FS_SIGMF
+enum dp_wfm_fs_source_t {
+    DP_WFM_FS_NONE = 0,
+    DP_WFM_FS_BLUE_XDELTA,
+    DP_WFM_FS_SIGMF
 };
 ```
 
 
 
-Where `fs` came from, for the same reason [**wfm\_fc\_source\_t**](wfm__reader__core_8h.md#enum-wfm_fc_source_t) exists.
+Where `fs` came from, for the same reason [**dp\_wfm\_fc\_source\_t**](wfm__reader__core_8h.md#enum-dp_wfm_fc_source_t) exists.
 
 
 `fs == 0.0` is not a rate anyone captured at, so it is less ambiguous than `fc == 0.0` — but "which metadata said so" is still the difference between a capture that declares its rate and one this library had to give up on, and a caller about to build a timeline on it wants to know which it has. 
@@ -273,12 +256,12 @@ Where `fs` came from, for the same reason [**wfm\_fc\_source\_t**](wfm__reader__
 
 
 
-### enum wfm\_mode\_t 
+### enum dp\_wfm\_mode\_t 
 
 ```C++
-enum wfm_mode_t {
-    WFM_MODE_COMPLEX = 0,
-    WFM_MODE_SCALAR = 1
+enum dp_wfm_mode_t {
+    DP_WFM_MODE_COMPLEX = 0,
+    DP_WFM_MODE_SCALAR = 1
 };
 ```
 
@@ -293,30 +276,15 @@ Components per sample — the BLUE `format` field's _mode_ designator (HCB byte 
 
 
 
-### enum wfm\_reader\_stype\_t 
+### typedef dp\_wfm\_reader\_state\_t 
 
 ```C++
-enum wfm_reader_stype_t {
-    WFM_READER_STYPE_AUTO = -1,
-    WFM_READER_STYPE_CF32 = 0,
-    WFM_READER_STYPE_CF64,
-    WFM_READER_STYPE_CI32,
-    WFM_READER_STYPE_CI16,
-    WFM_READER_STYPE_CI8,
-    WFM_READER_STYPE_F32,
-    WFM_READER_STYPE_F64,
-    WFM_READER_STYPE_I32,
-    WFM_READER_STYPE_I16,
-    WFM_READER_STYPE_I8
-};
+typedef struct dp_wfm_reader_state dp_wfm_reader_state_t;
 ```
 
 
 
-The `sample_type` hint [**dp\_wfm\_reader\_create**](wfm__reader__core_8h.md#function-dp_wfm_reader_create) takes, by name.
-
-
-Ten wire types in wavegen order (the same indices as the `stype` manifest enum and `STYPE_NAMES[]`) plus WFM\_READER\_STYPE\_AUTO, which is NOT one of them. It is the reason this is an enum rather than the `stype` table: "auto" is -1, so a binding that numbered the names by position would make it 0 and slide every other name up by one. 
+Opaque reader handle; the layout is private to wfm\_reader\_core.c. 
 
 
         
@@ -325,13 +293,45 @@ Ten wire types in wavegen order (the same indices as the `stype` manifest enum a
 
 
 
-### enum wfm\_t0\_source\_t 
+### enum dp\_wfm\_reader\_stype\_t 
 
 ```C++
-enum wfm_t0_source_t {
-    WFM_T0_NONE = 0,
-    WFM_T0_BLUE_TIMECODE,
-    WFM_T0_SIGMF
+enum dp_wfm_reader_stype_t {
+    DP_WFM_READER_STYPE_AUTO = -1,
+    DP_WFM_READER_STYPE_CF32 = 0,
+    DP_WFM_READER_STYPE_CF64,
+    DP_WFM_READER_STYPE_CI32,
+    DP_WFM_READER_STYPE_CI16,
+    DP_WFM_READER_STYPE_CI8,
+    DP_WFM_READER_STYPE_F32,
+    DP_WFM_READER_STYPE_F64,
+    DP_WFM_READER_STYPE_I32,
+    DP_WFM_READER_STYPE_I16,
+    DP_WFM_READER_STYPE_I8
+};
+```
+
+
+
+The `sample_type` hint [**dp\_wfm\_reader\_create**](wfm__reader__core_8h.md#function-dp_wfm_reader_create) takes, by name.
+
+
+Ten wire types in wavegen order (the same indices as the `stype` manifest enum and `DP_STYPE_NAMES[]`) plus DP\_WFM\_READER\_STYPE\_AUTO, which is NOT one of them. It is the reason this is an enum rather than the `stype` table: "auto" is -1, so a binding that numbered the names by position would make it 0 and slide every other name up by one. 
+
+
+        
+
+<hr>
+
+
+
+### enum dp\_wfm\_t0\_source\_t 
+
+```C++
+enum dp_wfm_t0_source_t {
+    DP_WFM_T0_NONE = 0,
+    DP_WFM_T0_BLUE_TIMECODE,
+    DP_WFM_T0_SIGMF
 };
 ```
 
@@ -343,7 +343,7 @@ Where the capture's absolute start time came from.
 This is the `t0` of `t = t0 + n/fs` — the epoch belonging to the DATA, which is what makes a replayed capture's telemetry line up with the recording rather than with the machine replaying it. Hand it to `dp_sample_clock_track()`; the sample clock owns the arithmetic.
 
 
-WFM\_T0\_NONE is the common case and has to stay visible: doppler's own BLUE writer leaves the timecode field zero unless it is given a `t0`, so a zero there means "unset", never 1950-01-01 (see `wfm/wfm_time.h`). A caller that cannot tell those apart will confidently date every such capture to 1950. 
+DP\_WFM\_T0\_NONE is the common case and has to stay visible: doppler's own BLUE writer leaves the timecode field zero unless it is given a `t0`, so a zero there means "unset", never 1950-01-01 (see `wfm/wfm_time.h`). A caller that cannot tell those apart will confidently date every such capture to 1950. 
 
 
         
@@ -376,7 +376,7 @@ The one difference: the stop predicate is left NULL, so a `read_follow()` ends o
 
 
 * `path` file to open (header file for a detached BLUE capture, or its `.det`; `.sigmf-data` for SigMF). Copied during the call. NULL returns NULL. 
-* `sample_type` wire-type hint for headerless raw/CSV, a [**wfm\_reader\_stype\_t**](wfm__reader__core_8h.md#enum-wfm_reader_stype_t): WFM\_READER\_STYPE\_AUTO (-1) or 0..9. Anything else returns NULL. 
+* `sample_type` wire-type hint for headerless raw/CSV, a [**dp\_wfm\_reader\_stype\_t**](wfm__reader__core_8h.md#enum-dp_wfm_reader_stype_t): DP\_WFM\_READER\_STYPE\_AUTO (-1) or 0..9. Anything else returns NULL. 
 * `endian` byte-order hint for headerless raw: 0 little, non-zero big. 
 
 
@@ -423,7 +423,7 @@ Nothing is refused for looking unfamiliar: an unrecognised file opens as raw at 
 
 
 * `path` file to read  a `str` or any `os.PathLike` from Python. For a DETACHED BLUE capture this is normally the HEADER file  `<base>.tmp` or `<base>.prm` per BLUE 3.1.1.4 (this library's own writer emits `<base>.hdr`)  whose HCB `detached` field points at the collocated `<base>.det` payload; the extension does not decide, `detached` does. Passing the `<base>.det` directly also works (its header sibling is resolved). A SigMF `.sigmf-data` file resolves its `.sigmf-meta` sidecar the same way. 
-* `sample_type` the wire sample type, used only as a HINT for the headerless file types (raw, CSV)  BLUE and SigMF carry their own and ignore it. The five complex names `"cf32"`, `"cf64"`, `"ci32"`, `"ci16"`, `"ci8"` or the five real ones `"f32"`, `"f64"`, `"i32"`, `"i16"`, `"i8"` from Python; the matching 0..9 from C. A real hint is the only way to say that a headerless file carries one component per sample rather than interleaved I/Q. `"auto"` (WFM\_READER\_STYPE\_AUTO from C) is the DEFAULT and says the caller has no opinion: a headerless capture takes its type, byte order and rate from the `<path>.sigmf-meta` sidecar this library's own writer leaves beside it, falling back to cf32/le when there is none. A NAMED type still wins over the sidecar, so a stale one can be overridden. A wrong hint does not fail, and [**dp\_wfm\_reader\_get\_trailing\_bytes**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_trailing_bytes) is NOT the way to notice  see what it says about itself. 
+* `sample_type` the wire sample type, used only as a HINT for the headerless file types (raw, CSV)  BLUE and SigMF carry their own and ignore it. The five complex names `"cf32"`, `"cf64"`, `"ci32"`, `"ci16"`, `"ci8"` or the five real ones `"f32"`, `"f64"`, `"i32"`, `"i16"`, `"i8"` from Python; the matching 0..9 from C. A real hint is the only way to say that a headerless file carries one component per sample rather than interleaved I/Q. `"auto"` (DP\_WFM\_READER\_STYPE\_AUTO from C) is the DEFAULT and says the caller has no opinion: a headerless capture takes its type, byte order and rate from the `<path>.sigmf-meta` sidecar this library's own writer leaves beside it, falling back to cf32/le when there is none. A NAMED type still wins over the sidecar, so a stale one can be overridden. A wrong hint does not fail, and [**dp\_wfm\_reader\_get\_trailing\_bytes**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_trailing_bytes) is NOT the way to notice  see what it says about itself. 
 * `endian` byte order, likewise a hint that only headerless raw uses; `"le"` or `"be"` from Python, 0 or 1 from C. 
 
 
@@ -500,7 +500,7 @@ Every pointer the reader handed out (keywords, header fields, tags) dies with it
 
 _Look up one HCB field by name, or NULL if absent._ 
 ```C++
-const wfm_keyword_t * dp_wfm_reader_find_header_field (
+const dp_wfm_keyword_t * dp_wfm_reader_find_header_field (
     const dp_wfm_reader_state_t * state,
     const char * name
 ) 
@@ -536,7 +536,7 @@ the field, owned by the reader, or NULL (always NULL for a non-BLUE file type).
 
 _The first keyword whose tag equals_ `tag` _, or NULL if absent._
 ```C++
-const wfm_keyword_t * dp_wfm_reader_find_keyword (
+const dp_wfm_keyword_t * dp_wfm_reader_find_keyword (
     const dp_wfm_reader_state_t * r,
     const char * tag
 ) 
@@ -630,7 +630,7 @@ int dp_wfm_reader_get_endian (
 
 **Returns:**
 
-0 little-endian, 1 big-endian; from the metadata for BLUE and SigMF; for raw, from the sidecar when the type hint was WFM\_READER\_STYPE\_AUTO and one was adopted, else the constructor hint; meaningless for CSV. 
+0 little-endian, 1 big-endian; from the metadata for BLUE and SigMF; for raw, from the sidecar when the type hint was DP\_WFM\_READER\_STYPE\_AUTO and one was adopted, else the constructor hint; meaningless for CSV. 
 
 
 
@@ -664,7 +664,7 @@ int dp_wfm_reader_get_ending (
 
 **Returns:**
 
-a [**wfm\_follow\_end\_t**](wfm__reader__core_8h.md#enum-wfm_follow_end_t); WFM\_FOLLOW\_NONE before the first follow read and after any that returned samples. 
+a [**dp\_wfm\_follow\_end\_t**](wfm__reader__core_8h.md#enum-dp_wfm_follow_end_t); DP\_WFM\_FOLLOW\_NONE before the first follow read and after any that returned samples. 
 
 
 
@@ -721,7 +721,7 @@ int dp_wfm_reader_get_fc_source (
 
 
 
-A [**wfm\_fc\_source\_t**](wfm__reader__core_8h.md#enum-wfm_fc_source_t). WFM\_FC\_NONE means nothing was found, which is the only way to tell a baseband capture (`fc` genuinely 0 Hz) from one whose frequency this library could not locate — both report `fc == 0.0`.
+A [**dp\_wfm\_fc\_source\_t**](wfm__reader__core_8h.md#enum-dp_wfm_fc_source_t). DP\_WFM\_FC\_NONE means nothing was found, which is the only way to tell a baseband capture (`fc` genuinely 0 Hz) from one whose frequency this library could not locate — both report `fc == 0.0`.
 
 
 
@@ -735,7 +735,7 @@ A [**wfm\_fc\_source\_t**](wfm__reader__core_8h.md#enum-wfm_fc_source_t). WFM\_F
 
 **Returns:**
 
-a [**wfm\_fc\_source\_t**](wfm__reader__core_8h.md#enum-wfm_fc_source_t) value, fixed at open. 
+a [**dp\_wfm\_fc\_source\_t**](wfm__reader__core_8h.md#enum-dp_wfm_fc_source_t) value, fixed at open. 
 
 
 
@@ -769,7 +769,7 @@ int dp_wfm_reader_get_file_type (
 
 **Returns:**
 
-a wfm\_filetype\_t value (raw, CSV, BLUE or SigMF), decided from the content at open; raw is also the fallback for a file nothing else recognised. 
+a dp\_wfm\_filetype\_t value (raw, CSV, BLUE or SigMF), decided from the content at open; raw is also the fallback for a file nothing else recognised. 
 
 
 
@@ -894,7 +894,7 @@ int dp_wfm_reader_get_fs_source (
 
 
 
-A [**wfm\_fs\_source\_t**](wfm__reader__core_8h.md#enum-wfm_fs_source_t). WFM\_FS\_NONE means nothing carried a rate — raw and CSV always, and any BLUE header whose `xdelta` is zero.
+A [**dp\_wfm\_fs\_source\_t**](wfm__reader__core_8h.md#enum-dp_wfm_fs_source_t). DP\_WFM\_FS\_NONE means nothing carried a rate — raw and CSV always, and any BLUE header whose `xdelta` is zero.
 
 
 
@@ -908,7 +908,7 @@ A [**wfm\_fs\_source\_t**](wfm__reader__core_8h.md#enum-wfm_fs_source_t). WFM\_F
 
 **Returns:**
 
-a [**wfm\_fs\_source\_t**](wfm__reader__core_8h.md#enum-wfm_fs_source_t) value, fixed at open. 
+a [**dp\_wfm\_fs\_source\_t**](wfm__reader__core_8h.md#enum-dp_wfm_fs_source_t) value, fixed at open. 
 
 
 
@@ -942,7 +942,7 @@ int dp_wfm_reader_get_mode (
 
 **Returns:**
 
-a [**wfm\_mode\_t**](wfm__reader__core_8h.md#enum-wfm_mode_t): WFM\_MODE\_COMPLEX or WFM\_MODE\_SCALAR (a scalar capture reads back with Q exactly 0). 
+a [**dp\_wfm\_mode\_t**](wfm__reader__core_8h.md#enum-dp_wfm_mode_t): DP\_WFM\_MODE\_COMPLEX or DP\_WFM\_MODE\_SCALAR (a scalar capture reads back with Q exactly 0). 
 
 
 
@@ -1050,7 +1050,7 @@ int dp_wfm_reader_get_sample_type (
 
 **Returns:**
 
-a [**wfm\_reader\_stype\_t**](wfm__reader__core_8h.md#enum-wfm_reader_stype_t) index, 0..9 (complex five, then the scalar five). Read from the metadata for BLUE/SigMF (or an adopted sidecar); otherwise the constructor hint echoed back, or 0 (cf32) for an WFM\_READER\_STYPE\_AUTO hint with no sidecar. Never WFM\_READER\_STYPE\_AUTO. 
+a [**dp\_wfm\_reader\_stype\_t**](wfm__reader__core_8h.md#enum-dp_wfm_reader_stype_t) index, 0..9 (complex five, then the scalar five). Read from the metadata for BLUE/SigMF (or an adopted sidecar); otherwise the constructor hint echoed back, or 0 (cf32) for an DP\_WFM\_READER\_STYPE\_AUTO hint with no sidecar. Never DP\_WFM\_READER\_STYPE\_AUTO. 
 
 
 
@@ -1076,7 +1076,7 @@ double dp_wfm_reader_get_t0 (
 The `t0` of `t = t0 + n/fs`, belonging to the capture rather than to whatever is reading it — hand it to `dp_sample_clock_track()` and a replayed recording's timeline lands where the samples were taken, not where they were played back.
 
 
-**0.0 does not mean 1970.** Check [**dp\_wfm\_reader\_get\_t0\_source**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_t0_source) first: WFM\_T0\_NONE is "not found", which is the usual answer, including for every capture doppler itself writes.
+**0.0 does not mean 1970.** Check [**dp\_wfm\_reader\_get\_t0\_source**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_t0_source) first: DP\_WFM\_T0\_NONE is "not found", which is the usual answer, including for every capture doppler itself writes.
 
 
 
@@ -1113,7 +1113,7 @@ int dp_wfm_reader_get_t0_source (
 
 
 
-A [**wfm\_t0\_source\_t**](wfm__reader__core_8h.md#enum-wfm_t0_source_t). WFM\_T0\_NONE is the common case and the one that matters: a zero BLUE timecode means the field was never set, not 1950-01-01, so a caller that skips this check dates every such capture to 1950.
+A [**dp\_wfm\_t0\_source\_t**](wfm__reader__core_8h.md#enum-dp_wfm_t0_source_t). DP\_WFM\_T0\_NONE is the common case and the one that matters: a zero BLUE timecode means the field was never set, not 1950-01-01, so a caller that skips this check dates every such capture to 1950.
 
 
 
@@ -1127,7 +1127,7 @@ A [**wfm\_t0\_source\_t**](wfm__reader__core_8h.md#enum-wfm_t0_source_t). WFM\_T
 
 **Returns:**
 
-a [**wfm\_t0\_source\_t**](wfm__reader__core_8h.md#enum-wfm_t0_source_t) value, fixed at open. 
+a [**dp\_wfm\_t0\_source\_t**](wfm__reader__core_8h.md#enum-dp_wfm_t0_source_t) value, fixed at open. 
 
 
 
@@ -1200,7 +1200,7 @@ the leftover byte count, computed at open.
 
 _The i-th decoded HCB field, or NULL if_ `i` _is out of range._
 ```C++
-const wfm_keyword_t * dp_wfm_reader_header_field (
+const dp_wfm_keyword_t * dp_wfm_reader_header_field (
     const dp_wfm_reader_state_t * state,
     size_t i
 ) 
@@ -1208,7 +1208,7 @@ const wfm_keyword_t * dp_wfm_reader_header_field (
 
 
 
-Every field of the 512-byte header control block is carried as a `wfm_keyword_t`, under the name the format itself uses  `data_start`, `ext_size`, `xdelta` and so on (Midas BLUE 1.1 3.1.1). Reusing the keyword struct means the header and the keywords share one tag/value codec, so a double or an ASCII field can never be turned into a Python object two different ways.
+Every field of the 512-byte header control block is carried as a `dp_wfm_keyword_t`, under the name the format itself uses  `data_start`, `ext_size`, `xdelta` and so on (Midas BLUE 1.1 3.1.1). Reusing the keyword struct means the header and the keywords share one tag/value codec, so a double or an ASCII field can never be turned into a Python object two different ways.
 
 
 
@@ -1277,7 +1277,7 @@ _Copy the resolved capture metadata into_ `info` _._
 ```C++
 void dp_wfm_reader_info (
     const dp_wfm_reader_state_t * r,
-    wfm_reader_info_t * info
+    dp_wfm_reader_info_t * info
 ) 
 ```
 
@@ -1307,7 +1307,7 @@ One snapshot of every getter below. For a CSV this counts the file on the first 
 
 _The_ `i'th` _keyword in file order, or NULL if_`i` _is out of range._
 ```C++
-const wfm_keyword_t * dp_wfm_reader_keyword (
+const dp_wfm_keyword_t * dp_wfm_reader_keyword (
     const dp_wfm_reader_state_t * r,
     size_t i
 ) 
@@ -1555,7 +1555,7 @@ A CSV capture is followed as [**dp\_wfm\_reader\_read**](wfm__reader__core_8h.md
 
 **Returns:**
 
-samples written (at most min(`n`, `max_out`)), or 0 when the capture ended  then [**dp\_wfm\_reader\_get\_ending**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_ending) says why. Also 0, with ending WFM\_FOLLOW\_NONE, if `n` or `max_out` is 0.
+samples written (at most min(`n`, `max_out`)), or 0 when the capture ended  then [**dp\_wfm\_reader\_get\_ending**](wfm__reader__core_8h.md#function-dp_wfm_reader_get_ending) says why. Also 0, with ending DP\_WFM\_FOLLOW\_NONE, if `n` or `max_out` is 0.
 
 
 
@@ -1865,7 +1865,7 @@ void dp_wfm_reader_set_follow_grace_ms (
 
 
 
-Once the stop predicate fires, the read keeps waiting up to this long for the writer's marker; expiry returns 0 with ending WFM\_FOLLOW\_INTERRUPTED and may cost the capture's tail. A second stop (predicate &gt;= 2) ends the wait at once regardless.
+Once the stop predicate fires, the read keeps waiting up to this long for the writer's marker; expiry returns 0 with ending DP\_WFM\_FOLLOW\_INTERRUPTED and may cost the capture's tail. A second stop (predicate &gt;= 2) ends the wait at once regardless.
 
 
 
@@ -1897,7 +1897,7 @@ void dp_wfm_reader_set_follow_timeout_ms (
 
 
 
-A finite budget fires during any ordinary quiet patch, so leave it 0 for a stream with no end. When it expires with no stop requested the read returns 0 with ending WFM\_FOLLOW\_TIMEOUT.
+A finite budget fires during any ordinary quiet patch, so leave it 0 for a stream with no end. When it expires with no stop requested the read returns 0 with ending DP\_WFM\_FOLLOW\_TIMEOUT.
 
 
 
@@ -1935,7 +1935,7 @@ void dp_wfm_reader_set_stop_fn (
 NULL (the default) means the follow read never stops early  only the capture's end or a bounded budget finishes it.
 
 
-`fn` returns 0 for "go on", non-zero for "stop": the follow read then drains what is on disk and waits up to the grace for the writer's marker. A return of **2 or more** means "stop now" and ends that grace at once, with ending WFM\_FOLLOW\_INTERRUPTED  which is how a second Ctrl+C escapes a writer that died before the first (#2601). [**dp\_interrupted()**](dp__interrupt_8h.md#function-dp_interrupted) returns exactly that count.
+`fn` returns 0 for "go on", non-zero for "stop": the follow read then drains what is on disk and waits up to the grace for the writer's marker. A return of **2 or more** means "stop now" and ends that grace at once, with ending DP\_WFM\_FOLLOW\_INTERRUPTED  which is how a second Ctrl+C escapes a writer that died before the first (#2601). [**dp\_interrupted()**](dp__interrupt_8h.md#function-dp_interrupted) returns exactly that count.
 
 
 

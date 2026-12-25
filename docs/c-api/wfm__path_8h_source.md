@@ -9,20 +9,20 @@
 
 ```C++
 
-#ifndef WFM_PATH_H
-#define WFM_PATH_H
+#ifndef DP_WFM_PATH_H
+#define DP_WFM_PATH_H
 
 #include <stdio.h>
 #include <string.h>
 
 #ifdef _WIN32
-#define WFM_PATH_WINDOWS 1
+#define DP_WFM_PATH_WINDOWS 1
 #else
-#define WFM_PATH_WINDOWS 0
+#define DP_WFM_PATH_WINDOWS 0
 #endif
 
 static inline size_t
-wfm_dir_len (const char *path, int windows)
+dp_wfm_dir_len (const char *path, int windows)
 {
   const char *slash = strrchr (path, '/');
   const char *back  = windows ? strrchr (path, '\\') : NULL;
@@ -35,33 +35,33 @@ wfm_dir_len (const char *path, int windows)
 }
 
 static inline int
-wfm_path_is_rooted (const char *path, int windows)
+dp_wfm_path_is_rooted (const char *path, int windows)
 {
   return path[0] == '/'
          || (windows && (path[0] == '\\' || (path[0] && path[1] == ':')));
 }
 
 static inline void
-wfm_swap_ext (const char *path, const char *ext, char *out, size_t cap)
+dp_wfm_swap_ext (const char *path, const char *ext, char *out, size_t cap)
 {
   const char *dot  = strrchr (path, '.');
-  const char *name = path + wfm_dir_len (path, WFM_PATH_WINDOWS);
+  const char *name = path + dp_wfm_dir_len (path, DP_WFM_PATH_WINDOWS);
   size_t      base = (dot && dot >= name) ? (size_t)(dot - path)
                                           : strlen (path);
   snprintf (out, cap, "%.*s%s", (int)base, path, ext);
 }
 
 static inline void
-wfm_meta_path (const char *path, char *out, size_t cap)
+dp_wfm_meta_path (const char *path, char *out, size_t cap)
 {
   size_t n = strlen (path);
   if (n >= 11 && strcmp (path + n - 11, ".sigmf-data") == 0)
-    wfm_swap_ext (path, ".sigmf-meta", out, cap);
+    dp_wfm_swap_ext (path, ".sigmf-meta", out, cap);
   else
     snprintf (out, cap, "%s.sigmf-meta", path);
 }
 
-#endif /* WFM_PATH_H */
+#endif /* DP_WFM_PATH_H */
 ```
 
 

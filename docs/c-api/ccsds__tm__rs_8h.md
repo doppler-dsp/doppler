@@ -32,7 +32,7 @@ _CCSDS Reed-Solomon (255,223) — the outer code as a CONFIGURATION, and the con
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**ccsds\_tm\_rs\_block\_rx\_t**](structccsds__tm__rs__block__rx__t.md) <br>_What_ [_**dp\_ccsds\_tm\_rs\_decode\_block**_](ccsds__tm__rs_8h.md#function-dp_ccsds_tm_rs_decode_block) _found in one codeblock._ |
+| struct | [**dp\_ccsds\_tm\_rs\_block\_rx\_t**](structdp__ccsds__tm__rs__block__rx__t.md) <br>_What_ [_**dp\_ccsds\_tm\_rs\_decode\_block**_](ccsds__tm__rs_8h.md#function-dp_ccsds_tm_rs_decode_block) _found in one codeblock._ |
 
 
 
@@ -43,7 +43,7 @@ _CCSDS Reed-Solomon (255,223) — the outer code as a CONFIGURATION, and the con
 
 | Type | Name |
 | ---: | :--- |
-|  const [**rs\_code\_t**](structrs__code__t.md) | [**dp\_CCSDS\_TM\_RS**](#variable-dp_ccsds_tm_rs)  <br>_The five numbers 131.0-B-3 section 4.3 picks._  |
+|  const [**dp\_rs\_code\_t**](structdp__rs__code__t.md) | [**dp\_CCSDS\_TM\_RS**](#variable-dp_ccsds_tm_rs)  <br>_The five numbers 131.0-B-3 section 4.3 picks._  |
 
 
 
@@ -67,7 +67,7 @@ _CCSDS Reed-Solomon (255,223) — the outer code as a CONFIGURATION, and the con
 |  int | [**dp\_ccsds\_tm\_rs\_codeword\_ok**](#function-dp_ccsds_tm_rs_codeword_ok) (const uint8\_t \* codeword) <br>_Is this a valid codeword? — all 32 syndromes zero._  |
 |  uint8\_t | [**dp\_ccsds\_tm\_rs\_conv\_to\_dual**](#function-dp_ccsds_tm_rs_conv_to_dual) (uint8\_t u) <br>_Convert one symbol from the conventional basis to the dual basis._  |
 |  int | [**dp\_ccsds\_tm\_rs\_decode**](#function-dp_ccsds_tm_rs_decode) (uint8\_t \* codeword) <br>_Correct up to_ `E = 16` _symbol errors in one codeword, in place._ |
-|  size\_t | [**dp\_ccsds\_tm\_rs\_decode\_block**](#function-dp_ccsds_tm_rs_decode_block) (uint8\_t \* block, unsigned depth, [**ccsds\_tm\_rs\_block\_rx\_t**](structccsds__tm__rs__block__rx__t.md) \* rx) <br>_Decode an interleaved codeblock in place (4.3.5, 4.4.1)._  |
+|  size\_t | [**dp\_ccsds\_tm\_rs\_decode\_block**](#function-dp_ccsds_tm_rs_decode_block) (uint8\_t \* block, unsigned depth, [**dp\_ccsds\_tm\_rs\_block\_rx\_t**](structdp__ccsds__tm__rs__block__rx__t.md) \* rx) <br>_Decode an interleaved codeblock in place (4.3.5, 4.4.1)._  |
 |  uint8\_t | [**dp\_ccsds\_tm\_rs\_dual\_to\_conv**](#function-dp_ccsds_tm_rs_dual_to_conv) (uint8\_t z) <br>_Convert one symbol from the dual basis back to conventional._  |
 |  void | [**dp\_ccsds\_tm\_rs\_encode**](#function-dp_ccsds_tm_rs_encode) (const uint8\_t \* info, uint8\_t \* parity) <br>_Encode one codeword: 223 information symbols in, 32 parity out._  |
 |  size\_t | [**dp\_ccsds\_tm\_rs\_encode\_block**](#function-dp_ccsds_tm_rs_encode_block) (const uint8\_t \* info, unsigned depth, uint8\_t \* out) <br>_Encode an interleaved codeblock (4.3.5, 4.4.1)._  |
@@ -103,11 +103,11 @@ _CCSDS Reed-Solomon (255,223) — the outer code as a CONFIGURATION, and the con
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**CCSDS\_TM\_RS\_2E**](ccsds__tm__rs_8h.md#define-ccsds_tm_rs_2e)  `32`<br>_Parity symbols per codeword,_ `2E` _(4.3.2c)._ |
-| define  | [**CCSDS\_TM\_RS\_E**](ccsds__tm__rs_8h.md#define-ccsds_tm_rs_e)  `16`<br>_Correctable symbols per codeword (4.3.2d)._  |
-| define  | [**CCSDS\_TM\_RS\_K**](ccsds__tm__rs_8h.md#define-ccsds_tm_rs_k)  `223`<br>_Information symbols per codeword when_ `E = 16` _(4.3.2d)._ |
-| define  | [**CCSDS\_TM\_RS\_MAX\_DEPTH**](ccsds__tm__rs_8h.md#define-ccsds_tm_rs_max_depth)  `8`<br>_Largest interleaving depth 4.3.5.1 allows._  |
-| define  | [**CCSDS\_TM\_RS\_N**](ccsds__tm__rs_8h.md#define-ccsds_tm_rs_n)  `255`<br>_Symbols per codeword,_ `n = 2^J - 1` _(4.3.2b)._ |
+| define  | [**DP\_CCSDS\_TM\_RS\_2E**](ccsds__tm__rs_8h.md#define-dp_ccsds_tm_rs_2e)  `32`<br>_Parity symbols per codeword,_ `2E` _(4.3.2c)._ |
+| define  | [**DP\_CCSDS\_TM\_RS\_E**](ccsds__tm__rs_8h.md#define-dp_ccsds_tm_rs_e)  `16`<br>_Correctable symbols per codeword (4.3.2d)._  |
+| define  | [**DP\_CCSDS\_TM\_RS\_K**](ccsds__tm__rs_8h.md#define-dp_ccsds_tm_rs_k)  `223`<br>_Information symbols per codeword when_ `E = 16` _(4.3.2d)._ |
+| define  | [**DP\_CCSDS\_TM\_RS\_MAX\_DEPTH**](ccsds__tm__rs_8h.md#define-dp_ccsds_tm_rs_max_depth)  `8`<br>_Largest interleaving depth 4.3.5.1 allows._  |
+| define  | [**DP\_CCSDS\_TM\_RS\_N**](ccsds__tm__rs_8h.md#define-dp_ccsds_tm_rs_n)  `255`<br>_Symbols per codeword,_ `n = 2^J - 1` _(4.3.2b)._ |
 
 ## Detailed Description
 
@@ -163,7 +163,7 @@ Bit convention follows the rest of `ccsds_tm/`: **packed symbols**, one byte per
 
 _The five numbers 131.0-B-3 section 4.3 picks._ 
 ```C++
-const rs_code_t dp_CCSDS_TM_RS;
+const dp_rs_code_t dp_CCSDS_TM_RS;
 ```
 
 
@@ -303,7 +303,7 @@ _Decode an interleaved codeblock in place (4.3.5, 4.4.1)._
 size_t dp_ccsds_tm_rs_decode_block (
     uint8_t * block,
     unsigned depth,
-    ccsds_tm_rs_block_rx_t * rx
+    dp_ccsds_tm_rs_block_rx_t * rx
 ) 
 ```
 
@@ -317,7 +317,7 @@ The mirror of [**dp\_ccsds\_tm\_rs\_encode\_block**](ccsds__tm__rs_8h.md#functio
 **Parameters:**
 
 
-* `block` `CCSDS_TM_RS_N * depth` symbols, dual basis, corrected in place: both the information and the check sections of any codeword that was repaired. 
+* `block` `DP_CCSDS_TM_RS_N * depth` symbols, dual basis, corrected in place: both the information and the check sections of any codeword that was repaired. 
 * `depth` Interleaving depth; 4.3.5.1 allows 1, 2, 3, 4, 5 and 8. 
 * `rx` Receives the per-codeword outcomes; may be `NULL`. 
 
@@ -325,7 +325,7 @@ The mirror of [**dp\_ccsds\_tm\_rs\_encode\_block**](ccsds__tm__rs_8h.md#functio
 
 **Returns:**
 
-The number of information symbols, `CCSDS_TM_RS_K * depth`, or 0 if `depth` is not allowed. 
+The number of information symbols, `DP_CCSDS_TM_RS_K * depth`, or 0 if `depth` is not allowed. 
 
 
 
@@ -437,9 +437,9 @@ Interleaving is what makes the outer code burst-tolerant: a contiguous burst of 
 **Parameters:**
 
 
-* `info` `CCSDS_TM_RS_K * depth` information symbols, dual basis. 
+* `info` `DP_CCSDS_TM_RS_K * depth` information symbols, dual basis. 
 * `depth` Interleaving depth; 4.3.5.1 allows 1, 2, 3, 4, 5 and 8. 
-* `out` Receives `CCSDS_TM_RS_N * depth` symbols: the information verbatim, then `CCSDS_TM_RS_2E * depth` interleaved check symbols. 
+* `out` Receives `DP_CCSDS_TM_RS_N * depth` symbols: the information verbatim, then `DP_CCSDS_TM_RS_2E * depth` interleaved check symbols. 
 
 
 
@@ -475,7 +475,7 @@ Exposed because Annex G publishes them, so a caller — or a test — can check 
 
 **Returns:**
 
-Pointer to `CCSDS_TM_RS_2E + 1` bytes, valid for the process lifetime. 
+Pointer to `DP_CCSDS_TM_RS_2E + 1` bytes, valid for the process lifetime. 
 
 
 
@@ -490,11 +490,11 @@ Pointer to `CCSDS_TM_RS_2E + 1` bytes, valid for the process lifetime.
 
 
 
-### define CCSDS\_TM\_RS\_2E 
+### define DP\_CCSDS\_TM\_RS\_2E 
 
 _Parity symbols per codeword,_ `2E` _(4.3.2c)._
 ```C++
-#define CCSDS_TM_RS_2E `32`
+#define DP_CCSDS_TM_RS_2E `32`
 ```
 
 
@@ -504,11 +504,11 @@ _Parity symbols per codeword,_ `2E` _(4.3.2c)._
 
 
 
-### define CCSDS\_TM\_RS\_E 
+### define DP\_CCSDS\_TM\_RS\_E 
 
 _Correctable symbols per codeword (4.3.2d)._ 
 ```C++
-#define CCSDS_TM_RS_E `16`
+#define DP_CCSDS_TM_RS_E `16`
 ```
 
 
@@ -518,11 +518,11 @@ _Correctable symbols per codeword (4.3.2d)._
 
 
 
-### define CCSDS\_TM\_RS\_K 
+### define DP\_CCSDS\_TM\_RS\_K 
 
 _Information symbols per codeword when_ `E = 16` _(4.3.2d)._
 ```C++
-#define CCSDS_TM_RS_K `223`
+#define DP_CCSDS_TM_RS_K `223`
 ```
 
 
@@ -532,11 +532,11 @@ _Information symbols per codeword when_ `E = 16` _(4.3.2d)._
 
 
 
-### define CCSDS\_TM\_RS\_MAX\_DEPTH 
+### define DP\_CCSDS\_TM\_RS\_MAX\_DEPTH 
 
 _Largest interleaving depth 4.3.5.1 allows._ 
 ```C++
-#define CCSDS_TM_RS_MAX_DEPTH `8`
+#define DP_CCSDS_TM_RS_MAX_DEPTH `8`
 ```
 
 
@@ -546,11 +546,11 @@ _Largest interleaving depth 4.3.5.1 allows._
 
 
 
-### define CCSDS\_TM\_RS\_N 
+### define DP\_CCSDS\_TM\_RS\_N 
 
 _Symbols per codeword,_ `n = 2^J - 1` _(4.3.2b)._
 ```C++
-#define CCSDS_TM_RS_N `255`
+#define DP_CCSDS_TM_RS_N `255`
 ```
 
 

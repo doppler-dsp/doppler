@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef RATE_CONVERTER_PRIVATE_H
-#define RATE_CONVERTER_PRIVATE_H
+#ifndef DP_RATE_CONVERTER_PRIVATE_H
+#define DP_RATE_CONVERTER_PRIVATE_H
 
 #include "doppler/RateConverter/RateConverter_core.h"
 
@@ -43,7 +43,7 @@ typedef struct
   const dp_RateConverter_state_t *rc; 
   uint64_t gen; 
   dp_rc_pre_t p;   
-  const resamp_state_t *rs; 
+  const dp_resamp_state_t *rs; 
   const double         *c;  
   double cg;       
   double S;        
@@ -90,7 +90,7 @@ dp__RateConverter_pos_to_input (double pos, double decim, double gd)
 }
 #endif
 
-#endif /* RATE_CONVERTER_PRIVATE_H */
+#endif /* DP_RATE_CONVERTER_PRIVATE_H */
 ```
 
 

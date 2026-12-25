@@ -100,7 +100,7 @@ static const dp_rs_t *
 ccsds_field (void)
 {
   static dp_rs_t rs;
-  static int  ready = 0;
+  static int     ready = 0;
   if (!ready)
     {
       ready = dp_rs_init (&rs, &dp_CCSDS_TM_RS);
@@ -404,14 +404,16 @@ main (void)
 
   /* ── 9. 4.3.5.1: depth 1 is the absence of interleaving ───────────────── */
   {
-    uint8_t info[DP_CCSDS_TM_RS_K], blk[DP_CCSDS_TM_RS_N], parity[DP_CCSDS_TM_RS_2E];
+    uint8_t info[DP_CCSDS_TM_RS_K], blk[DP_CCSDS_TM_RS_N],
+        parity[DP_CCSDS_TM_RS_2E];
     for (size_t i = 0; i < sizeof info; i++)
       info[i] = (uint8_t)(i * 11u + 2u);
     const size_t n = dp_ccsds_tm_rs_encode_block (info, 1, blk);
     dp_ccsds_tm_rs_encode (info, parity);
     DP_CHECK_MSG (n == DP_CCSDS_TM_RS_N,
                   "depth 1 must emit exactly one codeword");
-    DP_CHECK_MSG (memcmp (blk + DP_CCSDS_TM_RS_K, parity, DP_CCSDS_TM_RS_2E) == 0,
+    DP_CHECK_MSG (memcmp (blk + DP_CCSDS_TM_RS_K, parity, DP_CCSDS_TM_RS_2E)
+                      == 0,
                   "depth 1 must equal the un-interleaved encode (4.3.5.1)");
   }
 
@@ -575,7 +577,7 @@ main (void)
 
         /* The boundary: depth * E contiguous symbols is exactly E in each
            codeword, which every one of them can repair. */
-        const unsigned         edge = depth * DP_CCSDS_TM_RS_E;
+        const unsigned            edge = depth * DP_CCSDS_TM_RS_E;
         dp_ccsds_tm_rs_block_rx_t rx;
 
         memcpy (blk, sent, nsym);
@@ -607,9 +609,9 @@ main (void)
        loop above is satisfied by an interleaver that simply copies -- each
        depth would meet its own boundary while buying nothing. */
     {
-      const unsigned         burst = 5u * DP_CCSDS_TM_RS_E; /* 80 symbols */
-      static uint8_t         info[DP_CCSDS_TM_RS_K * 5];
-      static uint8_t         blk[DP_CCSDS_TM_RS_N * 5];
+      const unsigned            burst = 5u * DP_CCSDS_TM_RS_E; /* 80 symbols */
+      static uint8_t            info[DP_CCSDS_TM_RS_K * 5];
+      static uint8_t            blk[DP_CCSDS_TM_RS_N * 5];
       dp_ccsds_tm_rs_block_rx_t rx;
 
       for (size_t i = 0; i < sizeof info; i++)
@@ -633,9 +635,10 @@ main (void)
     }
 
     /* 4.3.5.1 allows six depths and no others, in both directions. */
-    static const unsigned BAD[] = { 0, 6, 7, 9, DP_CCSDS_TM_RS_MAX_DEPTH + 1u };
-    static uint8_t        scratch[DP_CCSDS_TM_RS_N * DP_CCSDS_TM_RS_MAX_DEPTH];
-    int                   refused = 1;
+    static const unsigned BAD[]
+        = { 0, 6, 7, 9, DP_CCSDS_TM_RS_MAX_DEPTH + 1u };
+    static uint8_t scratch[DP_CCSDS_TM_RS_N * DP_CCSDS_TM_RS_MAX_DEPTH];
+    int            refused = 1;
     for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++)
       {
         if (dp_ccsds_tm_rs_encode_block (scratch, BAD[i], scratch) != 0

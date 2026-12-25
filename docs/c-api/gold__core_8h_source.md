@@ -41,15 +41,15 @@ void dp_gold_reset(dp_gold_state_t *state);
  * Only the two running LFSR registers are serialized; taps / seeds / mask /
  * length are config restored by the constructor.
  * Envelope: [dp_state_hdr_t][u64 reg_a][u64 reg_b]. */
-#define GOLD_STATE_MAGIC DP_FOURCC('G', 'O', 'L', 'D')
-#define GOLD_STATE_VERSION 1u
+#define DP_GOLD_STATE_MAGIC DP_FOURCC('G', 'O', 'L', 'D')
+#define DP_GOLD_STATE_VERSION 1u
 
 size_t dp_gold_state_bytes(const dp_gold_state_t *state);
 void dp_gold_get_state(const dp_gold_state_t *state, void *blob);
 int dp_gold_set_state(dp_gold_state_t *state, const void *blob);
 
 JM_FORCEINLINE uint8_t
-gold_step(dp_gold_state_t *state)
+dp_gold_step(dp_gold_state_t *state)
 {
     uint64_t a = state->reg_a;
     uint64_t b = state->reg_b;

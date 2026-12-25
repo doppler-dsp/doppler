@@ -270,11 +270,11 @@ test_each_row_builds_its_flavor (void)
   k           = defaults (code2, 4, 31);
   k.detect    = 1;
   k.threshold = 2.0f;
-  DP_CHECK (
-      same_object (make (&k, NULL),
-                   dp_correlator_create_detector_2d (
-                       code2, 4, 31, 1, 0, SIZE_MAX, DP_DET_NOISE_MEAN, 2.0f, 1),
-                   DP_CORRELATOR_DETECTOR_2D, chips1, 0, 0, 31 * 40));
+  DP_CHECK (same_object (
+      make (&k, NULL),
+      dp_correlator_create_detector_2d (code2, 4, 31, 1, 0, SIZE_MAX,
+                                        DP_DET_NOISE_MEAN, 2.0f, 1),
+      DP_CORRELATOR_DETECTOR_2D, chips1, 0, 0, 31 * 40));
   DP_CHECK (hits_seen > before);
 
   /* Continuous search: the NRZ reference reaches the chip constructor as
@@ -956,8 +956,8 @@ test_members_off_their_flavor (void)
     dp_correlator_create_delay_doppler (NRZ, 31, 8, 1, 1, 0),
   };
   dp_correlator_state_t *dets[] = {
-    dp_correlator_create_detector_1d (NRZ, 31, 1, 0, SIZE_MAX, DP_DET_NOISE_MEAN,
-                                      0.0f, 1),
+    dp_correlator_create_detector_1d (NRZ, 31, 1, 0, SIZE_MAX,
+                                      DP_DET_NOISE_MEAN, 0.0f, 1),
     dp_correlator_create_detector_2d (ref2, 4, 8, 1, 0, SIZE_MAX,
                                       DP_DET_NOISE_MEAN, 0.0f, 1),
   };
@@ -1008,8 +1008,8 @@ test_members_off_their_flavor (void)
       tmpl, 124, 2, 4.0e6, DP_CORRELATOR_CN0_NONE, 5.0e3, 1e-3, 0.9,
       DP_DET_NOISE_MEAN, 0.0, 1);
   dp_correlator_state_t *c = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
-      0.0);
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN,
+      1, 0.0);
   DP_REQUIRE (b != NULL && c != NULL);
   dp_correlator_state_t *searches[] = { b, c };
   for (size_t i = 0; i < 2; i++)
@@ -1163,8 +1163,8 @@ test_push_never_passes_its_bound (void)
   for (size_t i = 61; i < 124 * 300; i++)
     x4[i] += NRZ[((i - 61) / 4) % 31];
   dp_correlator_state_t *c = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
-      0.0);
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN,
+      1, 0.0);
   DP_REQUIRE (c != NULL && dp_correlator_set_max_peaks (c, 3, NULL) == 0);
   was = hits_seen;
   DP_CHECK (bound_holds (c, x4, 124 * 300, c->search->frame_n));
@@ -1182,11 +1182,11 @@ static int
 test_keep_surface_travels (void)
 {
   dp_correlator_state_t *a = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
-      0.0);
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN,
+      1, 0.0);
   dp_correlator_state_t *b = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
-      0.0);
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN,
+      1, 0.0);
   DP_REQUIRE (a != NULL && b != NULL);
   DP_REQUIRE (dp_correlator_set_keep_surface (a, 1) == DP_OK);
   int keep = 7;
@@ -1202,8 +1202,8 @@ test_keep_surface_travels (void)
   /* A blob whose keep_surface is 2 is refused, and the target is the
      same bytes after as before. */
   dp_correlator_state_t *c = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
-      0.0);
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN,
+      1, 0.0);
   DP_REQUIRE (c != NULL);
   unsigned char *before = malloc (nb), *after = malloc (nb);
   dp_correlator_get_state (c, before);
@@ -1245,11 +1245,11 @@ static int
 test_a_sink_survives_a_restore (void)
 {
   dp_correlator_state_t *fresh = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
-      0.0);
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN,
+      1, 0.0);
   dp_correlator_state_t *c = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
-      0.0);
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN,
+      1, 0.0);
   DP_REQUIRE (fresh != NULL && c != NULL);
   const size_t   nb   = dp_correlator_state_bytes (fresh);
   unsigned char *blob = malloc (nb);

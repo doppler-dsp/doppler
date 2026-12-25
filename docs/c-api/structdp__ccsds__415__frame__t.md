@@ -36,7 +36,7 @@
 
 | Type | Name |
 | ---: | :--- |
-|  [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) | [**desc**](#variable-desc)  <br> |
+|  [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) | [**desc**](#variable-desc)  <br> |
 |  uint8\_t | [**header**](#variable-header)  <br> |
 |  uint8\_t | [**start**](#variable-start)  <br> |
 |  uint8\_t | [**zero**](#variable-zero)  <br> |
@@ -99,7 +99,7 @@ A frame description and the bits it borrows: use it in place.
 ### variable desc 
 
 ```C++
-wfm_frame_desc_t dp_ccsds_415_frame_t::desc;
+dp_wfm_frame_desc_t dp_ccsds_415_frame_t::desc;
 ```
 
 

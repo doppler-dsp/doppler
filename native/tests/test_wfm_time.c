@@ -71,7 +71,8 @@ test_pre_1970_refuses_rather_than_wrapping (void)
   DP_CHECK (dp_wfm_j1950_to_unix_ns (5.0 * 365.0 * 86400.0, &ns) == -1);
   DP_CHECK (ns == 999u);
   /* One second before the UNIX epoch is still a refusal, not a wrap. */
-  DP_CHECK (dp_wfm_j1950_to_unix_ns (DP_WFM_J1950_UNIX_OFFSET_SEC - 1.0, &ns) == -1);
+  DP_CHECK (dp_wfm_j1950_to_unix_ns (DP_WFM_J1950_UNIX_OFFSET_SEC - 1.0, &ns)
+            == -1);
   DP_CHECK (ns == 999u);
   /* The UNIX epoch itself is representable. */
   DP_CHECK (dp_wfm_j1950_to_unix_ns (DP_WFM_J1950_UNIX_OFFSET_SEC, &ns) == 0);

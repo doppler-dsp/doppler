@@ -308,13 +308,14 @@ run_trial (const uint8_t *code, int cond, double cn0_dbhz, uint32_t seed,
           out->seed_s = (double)n / FS;
           seeded      = 1;
           if (g_trace_every)
-            printf ("  seeded at %.1f ms: chip %.2f, Doppler %.1f Hz "
-                    "(truth %.1f), C/N0 %.1f dB-Hz\n",
-                    out->seed_s * 1e3, ho.chip_phase, ho.doppler_hz_est,
-                    ch ? CARRIER_HZ
-                             * (dp_doppler_channel_scale (ch, out->seed_s) - 1.0)
-                       : 0.0,
-                    ho.cn0_dbhz_est);
+            printf (
+                "  seeded at %.1f ms: chip %.2f, Doppler %.1f Hz "
+                "(truth %.1f), C/N0 %.1f dB-Hz\n",
+                out->seed_s * 1e3, ho.chip_phase, ho.doppler_hz_est,
+                ch ? CARRIER_HZ
+                         * (dp_doppler_channel_scale (ch, out->seed_s) - 1.0)
+                   : 0.0,
+                ho.cn0_dbhz_est);
           continue;
         }
       (void)dp_async_dsss_receiver_steps (rx, blk, TE, syms, cap);

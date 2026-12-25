@@ -57,8 +57,8 @@ void dp_f32_to_i32_steps(
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Whole-struct POD snapshot (pointer-free); the sticky clip flag resumes exactly into an
  * identically-built instance. */
-#define F32_TO_I32_STATE_MAGIC DP_FOURCC ('F','2','3','2')
-#define F32_TO_I32_STATE_VERSION 1u
+#define DP_F32_TO_I32_STATE_MAGIC DP_FOURCC ('F','2','3','2')
+#define DP_F32_TO_I32_STATE_VERSION 1u
 size_t dp_f32_to_i32_state_bytes (const dp_f32_to_i32_state_t *state);
 void dp_f32_to_i32_get_state (const dp_f32_to_i32_state_t *state, void *blob);
 int dp_f32_to_i32_set_state (dp_f32_to_i32_state_t *state, const void *blob);

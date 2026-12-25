@@ -599,7 +599,8 @@ main (int argc, char **argv)
              * the worst delay keeps 5% headroom over K_MAX (a 5% error in
              * loop gain or detector slope stays stable): 2.18 against 2 at
              * 0.12, 2.004 at 0.13 */
-            if (d == 2 && bnts[i] >= 0.12 && hi >= 1.05 * DP_STATE_FILTER_K_MAX)
+            if (d == 2 && bnts[i] >= 0.12
+                && hi >= 1.05 * DP_STATE_FILTER_K_MAX)
               best_bnt = bnts[i];
             /* CONTROL (8): the upper edge past the bound is under K_MAX, so
              * the claim's assertion fails there (1.85 at 0.14) */
@@ -867,9 +868,10 @@ main (int argc, char **argv)
          * of the table. */
         const double q = dp_state_filter_kalman_ratio_for_bandwidth (
             bnts[i] * (1.0 - 1e-9));
-        const double alo = accepted_cap (q);
-        const char  *binding
-            = dense_cap > DP_STATE_FILTER_KALMAN_START_MAX ? "ceiling" : "rule";
+        const double alo     = accepted_cap (q);
+        const char  *binding = dense_cap > DP_STATE_FILTER_KALMAN_START_MAX
+                                   ? "ceiling"
+                                   : "rule";
         if (!check)
           printf ("%9.1e %12.3f %12.3f %s\n", bnts[i], dense_cap, alo,
                   binding);
@@ -957,7 +959,8 @@ main (int argc, char **argv)
                 DP_CHECK (gap >= -1e-9 && gap < 1e-3);
                 if (dense_cap > DP_STATE_FILTER_KALMAN_START_MAX)
                   DP_CHECK (gap * 10.0
-                            < dense_cap / DP_STATE_FILTER_KALMAN_START_MAX - 1.0);
+                            < dense_cap / DP_STATE_FILTER_KALMAN_START_MAX
+                                  - 1.0);
                 /* where the rule binds the walk is short, and the first
                  * violation at the cap falls inside the first 100 updates,
                  * where every update is tested whatever the step */

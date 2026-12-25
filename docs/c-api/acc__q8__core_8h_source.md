@@ -54,8 +54,8 @@ void dp_acc_q8_madd(dp_acc_q8_state_t *state, const int8_t *a, size_t a_len, con
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Whole-struct POD snapshot (pointer-free); the running 32-bit accumulator resumes exactly into an
  * identically-built instance. */
-#define ACC_Q8_STATE_MAGIC DP_FOURCC ('A', 'C', 'C', '8')
-#define ACC_Q8_STATE_VERSION 1u
+#define DP_ACC_Q8_STATE_MAGIC DP_FOURCC ('A', 'C', 'C', '8')
+#define DP_ACC_Q8_STATE_VERSION 1u
 size_t dp_acc_q8_state_bytes (const dp_acc_q8_state_t *state);
 void   dp_acc_q8_get_state (const dp_acc_q8_state_t *state, void *blob);
 int    dp_acc_q8_set_state (dp_acc_q8_state_t *state, const void *blob);

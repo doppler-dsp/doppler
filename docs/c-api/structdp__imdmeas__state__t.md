@@ -102,7 +102,7 @@ double dp_imdmeas_state_t::beta;
 
 
 
-Kaiser shape chosen at create from the dynamic-range target (measure\_resolve\_dr). 
+Kaiser shape chosen at create from the dynamic-range target (dp\_measure\_resolve\_dr). 
 
 
         

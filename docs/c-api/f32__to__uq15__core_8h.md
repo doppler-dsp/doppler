@@ -99,8 +99,8 @@ _Scale-and-saturate float-to-UQ15 (offset-binary uint16) converter._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**F32\_TO\_UQ15\_STATE\_MAGIC**](f32__to__uq15__core_8h.md#define-f32_to_uq15_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F','U','1','5')`<br>_Blob magic ("FU15") that_ [_**dp\_f32\_to\_uq15\_set\_state()**_](f32__to__uq15__core_8h.md#function-dp_f32_to_uq15_set_state) _requires._ |
-| define  | [**F32\_TO\_UQ15\_STATE\_VERSION**](f32__to__uq15__core_8h.md#define-f32_to_uq15_state_version)  `1u`<br>_Blob layout version; a blob of any other version is rejected._  |
+| define  | [**DP\_F32\_TO\_UQ15\_STATE\_MAGIC**](f32__to__uq15__core_8h.md#define-dp_f32_to_uq15_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F','U','1','5')`<br>_Blob magic ("FU15") that_ [_**dp\_f32\_to\_uq15\_set\_state()**_](f32__to__uq15__core_8h.md#function-dp_f32_to_uq15_set_state) _requires._ |
+| define  | [**DP\_F32\_TO\_UQ15\_STATE\_VERSION**](f32__to__uq15__core_8h.md#define-dp_f32_to_uq15_state_version)  `1u`<br>_Blob layout version; a blob of any other version is rejected._  |
 
 ## Detailed Description
 
@@ -462,11 +462,11 @@ Applies step() to every element. The `clipped` flag is updated cumulatively acro
 
 
 
-### define F32\_TO\_UQ15\_STATE\_MAGIC 
+### define DP\_F32\_TO\_UQ15\_STATE\_MAGIC 
 
 _Blob magic ("FU15") that_ [_**dp\_f32\_to\_uq15\_set\_state()**_](f32__to__uq15__core_8h.md#function-dp_f32_to_uq15_set_state) _requires._
 ```C++
-#define F32_TO_UQ15_STATE_MAGIC `DP_FOURCC ('F','U','1','5')`
+#define DP_F32_TO_UQ15_STATE_MAGIC `DP_FOURCC ('F','U','1','5')`
 ```
 
 
@@ -476,11 +476,11 @@ _Blob magic ("FU15") that_ [_**dp\_f32\_to\_uq15\_set\_state()**_](f32__to__uq15
 
 
 
-### define F32\_TO\_UQ15\_STATE\_VERSION 
+### define DP\_F32\_TO\_UQ15\_STATE\_VERSION 
 
 _Blob layout version; a blob of any other version is rejected._ 
 ```C++
-#define F32_TO_UQ15_STATE_VERSION `1u`
+#define DP_F32_TO_UQ15_STATE_VERSION `1u`
 ```
 
 

@@ -50,7 +50,8 @@ def _header_define(rel: str, name: str) -> float:
 CONSTANTS = {
     "DP_WFM_WINDOW_UNSET": 2**64 - 1,
     "DP_WFM_SYNTH_FS_DEFAULT": _header_define(
-        "native/inc/doppler/wfm_synth/wfm_synth_core.h", "DP_WFM_SYNTH_FS_DEFAULT"
+        "native/inc/doppler/wfm_synth/wfm_synth_core.h",
+        "DP_WFM_SYNTH_FS_DEFAULT",
     ),
 }
 

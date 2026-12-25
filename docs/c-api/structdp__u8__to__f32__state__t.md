@@ -119,7 +119,7 @@ int dp_u8_to_f32_state_t::mode;
 
 
 
-Mapping, a u8\_to\_f32\_mode\_t value; set and validated at create, never changed. 
+Mapping, a dp\_u8\_to\_f32\_mode\_t value; set and validated at create, never changed. 
 
 
         

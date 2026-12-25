@@ -1514,8 +1514,8 @@ class Correlator:
         Copies the `coherent_bins * code_bins` samples the block-coherent
         engine gathered for its last whole block into out, epoch by epoch in
         stream order — the samples dp_correlator_push() consumed, untouched.
-        Kept for the tile-edge re-ask (dp_search_resolve_tile_alias()); exposed so
-        a tracker can re-correlate them at any code phase, rate or symbol
+        Kept for the tile-edge re-ask (dp_search_resolve_tile_alias()); exposed
+        so a tracker can re-correlate them at any code phase, rate or symbol
         boundary the engine's own grid does not have — a symbol-rate despreader
         at the tracked timing runs on exactly this
         (docs/design/async-dsss-receiver-measurements.md §12.21). Valid once a

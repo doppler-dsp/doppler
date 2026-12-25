@@ -47,7 +47,7 @@ extern "C"
     double conf;    
     size_t errors;  
     size_t symbols; 
-  } ber_interval_t;
+  } dp_ber_interval_t;
 
   typedef struct
   {
@@ -61,7 +61,7 @@ extern "C"
     size_t slips;       
     int    saturated;   
     int    ok;          
-  } ber_align_t;
+  } dp_ber_align_t;
 
   /* ── free functions: theory and windows ───────────────────────────────── */
 
@@ -96,7 +96,7 @@ extern "C"
   size_t dp_ber_settle_from (size_t budget, int64_t timing_lock,
                              int64_t carrier_lock);
 
-  ber_interval_t dp_ber_confidence (size_t errors, size_t symbols, double conf);
+  dp_ber_interval_t dp_ber_confidence (size_t errors, size_t symbols, double conf);
 
 #ifdef __cplusplus
 }

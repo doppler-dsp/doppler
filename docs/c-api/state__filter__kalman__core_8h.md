@@ -76,12 +76,12 @@ _The Kalman flavor of the third-order tracking loop: the gains come from a covar
 |  void | [**dp\_state\_filter\_kalman\_init\_bn**](#function-dp_state_filter_kalman_init_bn) ([**dp\_state\_filter\_kalman\_state\_t**](structdp__state__filter__kalman__state__t.md) \* k, double bn, double t) <br>_Initialise in place from_ `bn` _and_`t` _: the steady-state gains of the optimal filter whose exact bandwidth is_`bn` _, from the first update. Unguarded; see_[_**dp\_state\_filter\_kalman\_init()**_](state__filter__kalman__core_8h.md#function-dp_state_filter_kalman_init) _._ |
 |  void | [**dp\_state\_filter\_kalman\_init\_qr**](#function-dp_state_filter_kalman_init_qr) ([**dp\_state\_filter\_kalman\_state\_t**](structdp__state__filter__kalman__state__t.md) \* k, double q, double r, double t, double start) <br>_Initialise in place (no allocation): the covariance at its steady state with the frequency entry scaled by_ `start` _squared, the estimates zero, the gains the first update's._ |
 |  int | [**dp\_state\_filter\_kalman\_params\_ok**](#function-dp_state_filter_kalman_params_ok) (double sigma\_e, double sigma\_a, double t, double sigma\_f0) <br>_The domain, in the caller's figures._  |
-|  int | [**dp\_state\_filter\_kalman\_params\_ok\_bn**](#function-dp_state_filter_kalman_params_ok_bn) (double bn, double t) <br>_The domain of the automatic case: a bandwidth and a period alone,_ `bn * t` _from STATE\_FILTER\_KALMAN\_BNT\_MIN to STATE\_FILTER\_KALMAN\_BNT\_MAX._ |
-|  int | [**dp\_state\_filter\_kalman\_params\_ok\_qr**](#function-dp_state_filter_kalman_params_ok_qr) (double q, double r, double t, double start) <br>_The domain:_ `q > 0` _,_`r > 0` _,_`t > 0` _, all finite; the steady-state bandwidth from STATE\_FILTER\_KALMAN\_BNT\_MIN up to STATE\_FILTER\_KALMAN\_BNT\_MAX per update; and a start from 1 up to STATE\_FILTER\_KALMAN\_START\_MAX whose whole covariance trajectory keeps the gains inside the stability rectangle. A start above 1 costs a walk of 8/(bn\*t) updates and about 1200 stability tests at bn\*t 1e-2 (3000 at 1e-4): measured 1.2 ms and 5.7 ms by the bench rows create\_start\_1e2 and create\_start\_1e4, growing as 1/(bn\*t)._ |
+|  int | [**dp\_state\_filter\_kalman\_params\_ok\_bn**](#function-dp_state_filter_kalman_params_ok_bn) (double bn, double t) <br>_The domain of the automatic case: a bandwidth and a period alone,_ `bn * t` _from DP\_STATE\_FILTER\_KALMAN\_BNT\_MIN to DP\_STATE\_FILTER\_KALMAN\_BNT\_MAX._ |
+|  int | [**dp\_state\_filter\_kalman\_params\_ok\_qr**](#function-dp_state_filter_kalman_params_ok_qr) (double q, double r, double t, double start) <br>_The domain:_ `q > 0` _,_`r > 0` _,_`t > 0` _, all finite; the steady-state bandwidth from DP\_STATE\_FILTER\_KALMAN\_BNT\_MIN up to DP\_STATE\_FILTER\_KALMAN\_BNT\_MAX per update; and a start from 1 up to DP\_STATE\_FILTER\_KALMAN\_START\_MAX whose whole covariance trajectory keeps the gains inside the stability rectangle. A start above 1 costs a walk of 8/(bn\*t) updates and about 1200 stability tests at bn\*t 1e-2 (3000 at 1e-4): measured 1.2 ms and 5.7 ms by the bench rows create\_start\_1e2 and create\_start\_1e4, growing as 1/(bn\*t)._ |
 |  double | [**dp\_state\_filter\_kalman\_ratio\_for\_bandwidth**](#function-dp_state_filter_kalman_ratio_for_bandwidth) (double bnt) <br>_The rate-walk variance whose steady-state loop has the exact noise bandwidth_ `bnt` _per update, for a unit measurement variance: the noise ratio_`bn` _selects._ |
 |  void | [**dp\_state\_filter\_kalman\_reset**](#function-dp_state_filter_kalman_reset) ([**dp\_state\_filter\_kalman\_state\_t**](structdp__state__filter__kalman__state__t.md) \* k) <br>_Return to the start: the estimates zero and the covariance back to the one the filter began with. The noise figures are kept._  |
 |  int | [**dp\_state\_filter\_kalman\_set\_state**](#function-dp_state_filter_kalman_set_state) ([**dp\_state\_filter\_kalman\_state\_t**](structdp__state__filter__kalman__state__t.md) \* k, const void \* blob) <br>_Restore from a blob; nothing changes unless it is wholly accepted._  |
-|  double | [**dp\_state\_filter\_kalman\_sigma\_f**](#function-dp_state_filter_kalman_sigma_f) (const [**dp\_state\_filter\_kalman\_state\_t**](structdp__state__filter__kalman__state__t.md) \* k) <br>_The steady state's frequency deviation for this filter's figures, in the loop's units: the lower edge of a_ `sigma_f0` _that_[_**dp\_state\_filter\_kalman\_params\_ok()**_](state__filter__kalman__core_8h.md#function-dp_state_filter_kalman_params_ok) _accepts (its upper edge is STATE\_FILTER\_KALMAN\_START\_MAX times this)._ |
+|  double | [**dp\_state\_filter\_kalman\_sigma\_f**](#function-dp_state_filter_kalman_sigma_f) (const [**dp\_state\_filter\_kalman\_state\_t**](structdp__state__filter__kalman__state__t.md) \* k) <br>_The steady state's frequency deviation for this filter's figures, in the loop's units: the lower edge of a_ `sigma_f0` _that_[_**dp\_state\_filter\_kalman\_params\_ok()**_](state__filter__kalman__core_8h.md#function-dp_state_filter_kalman_params_ok) _accepts (its upper edge is DP\_STATE\_FILTER\_KALMAN\_START\_MAX times this)._ |
 |  bool | [**dp\_state\_filter\_kalman\_stable**](#function-dp_state_filter_kalman_stable) (const [**dp\_state\_filter\_kalman\_state\_t**](structdp__state__filter__kalman__state__t.md) \* k, double delay, double gain) <br>_The exact stability of the loop at the gains in force now: the base's_ [_**dp\_state\_filter\_stable()**_](state__filter__core_8h.md#function-dp_state_filter_stable) _on_`&k->base` _._ |
 |  double | [**dp\_state\_filter\_kalman\_start\_for**](#function-dp_state_filter_kalman_start_for) (double sigma\_e, double sigma\_a, double sigma\_f0) <br>_The start multiplier a frequency uncertainty means:_ `sigma_f0` _over the steady state's frequency deviation for these figures._ |
 |  size\_t | [**dp\_state\_filter\_kalman\_state\_bytes**](#function-dp_state_filter_kalman_state_bytes) (const [**dp\_state\_filter\_kalman\_state\_t**](structdp__state__filter__kalman__state__t.md) \* k) <br>_Size of the Kalman blob: envelope, gains, estimates, covariance, its start, and the two figures._  |
@@ -120,11 +120,11 @@ _The Kalman flavor of the third-order tracking loop: the gains come from a covar
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**STATE\_FILTER\_KALMAN\_BNT\_MAX**](state__filter__kalman__core_8h.md#define-state_filter_kalman_bnt_max)  `0.12`<br>_The largest steady-state_ `bn*t` _the Kalman flavor accepts. Its own constant: the Riccati gains are not the fixed-gain flavor's, so the rectangle is derived again from the exact function at them, by native/validation/state\_filter\_kalman\_loop.c, which finds the largest_`bn*t` _stable at the upper corner (K 2, delay 2) to be 0.1302. This constant is the largest value on its 0.01 grid at which the upper gain edge at the worst delay keeps 5% headroom over STATE\_FILTER\_K\_MAX, so a 5% error in loop gain or detector slope stays stable: 2.18 against 2 at 0.12 and 2.004 at 0.13. The harness asserts exactly that, so a different value fails it. Both bounds are compared in double: a bandwidth within rounding of one (a figure set whose implied_`bn*t` _lands within an ulp of it) is outside the contract, and may be accepted on one platform and refused on another._ |
-| define  | [**STATE\_FILTER\_KALMAN\_BNT\_MIN**](state__filter__kalman__core_8h.md#define-state_filter_kalman_bnt_min)  `1e-6`<br>_The smallest_ `bn*t` _the Kalman flavor accepts: the smallest the validation harness measures it at, so nothing below is claimed. At 1e-6 the delivered bandwidth is_`bn*t` _to under 1e-8 and the plain covariance update stays positive definite with gains within 3e-11 of a long double reference over 10/(bn\*t) updates (the harness's gains and plain-update blocks, which assert this constant is not below 1e-6). Not the fixed-gain flavor's STATE\_FILTER\_BNT\_MIN._ |
-| define  | [**STATE\_FILTER\_KALMAN\_START\_MAX**](state__filter__kalman__core_8h.md#define-state_filter_kalman_start_max)  `5.0`<br>_The largest start any figure set can be given: the initial frequency deviation as a multiple of the steady-state one._  |
-| define  | [**STATE\_FILTER\_KALMAN\_STATE\_MAGIC**](state__filter__kalman__core_8h.md#define-state_filter_kalman_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('S', 'F', 'K', 'A')`<br>_Magic of the Kalman blob (the fixed-gain filter's is 'SFLT')._  |
-| define  | [**STATE\_FILTER\_KALMAN\_STATE\_VERSION**](state__filter__kalman__core_8h.md#define-state_filter_kalman_state_version)  `1u`<br>_Version of the Kalman blob layout._  |
+| define  | [**DP\_STATE\_FILTER\_KALMAN\_BNT\_MAX**](state__filter__kalman__core_8h.md#define-dp_state_filter_kalman_bnt_max)  `0.12`<br>_The largest steady-state_ `bn*t` _the Kalman flavor accepts. Its own constant: the Riccati gains are not the fixed-gain flavor's, so the rectangle is derived again from the exact function at them, by native/validation/state\_filter\_kalman\_loop.c, which finds the largest_`bn*t` _stable at the upper corner (K 2, delay 2) to be 0.1302. This constant is the largest value on its 0.01 grid at which the upper gain edge at the worst delay keeps 5% headroom over DP\_STATE\_FILTER\_K\_MAX, so a 5% error in loop gain or detector slope stays stable: 2.18 against 2 at 0.12 and 2.004 at 0.13. The harness asserts exactly that, so a different value fails it. Both bounds are compared in double: a bandwidth within rounding of one (a figure set whose implied_`bn*t` _lands within an ulp of it) is outside the contract, and may be accepted on one platform and refused on another._ |
+| define  | [**DP\_STATE\_FILTER\_KALMAN\_BNT\_MIN**](state__filter__kalman__core_8h.md#define-dp_state_filter_kalman_bnt_min)  `1e-6`<br>_The smallest_ `bn*t` _the Kalman flavor accepts: the smallest the validation harness measures it at, so nothing below is claimed. At 1e-6 the delivered bandwidth is_`bn*t` _to under 1e-8 and the plain covariance update stays positive definite with gains within 3e-11 of a long double reference over 10/(bn\*t) updates (the harness's gains and plain-update blocks, which assert this constant is not below 1e-6). Not the fixed-gain flavor's DP\_STATE\_FILTER\_BNT\_MIN._ |
+| define  | [**DP\_STATE\_FILTER\_KALMAN\_START\_MAX**](state__filter__kalman__core_8h.md#define-dp_state_filter_kalman_start_max)  `5.0`<br>_The largest start any figure set can be given: the initial frequency deviation as a multiple of the steady-state one._  |
+| define  | [**DP\_STATE\_FILTER\_KALMAN\_STATE\_MAGIC**](state__filter__kalman__core_8h.md#define-dp_state_filter_kalman_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('S', 'F', 'K', 'A')`<br>_Magic of the Kalman blob (the fixed-gain filter's is 'SFLT')._  |
+| define  | [**DP\_STATE\_FILTER\_KALMAN\_STATE\_VERSION**](state__filter__kalman__core_8h.md#define-dp_state_filter_kalman_state_version)  `1u`<br>_Version of the Kalman blob layout._  |
 
 ## Detailed Description
 
@@ -708,7 +708,7 @@ int dp_state_filter_kalman_params_ok (
 
 **Returns:**
 
-1 inside, 0 outside (including a steady-state bandwidth outside STATE\_FILTER\_KALMAN\_BNT\_MIN to STATE\_FILTER\_KALMAN\_BNT\_MAX). 
+1 inside, 0 outside (including a steady-state bandwidth outside DP\_STATE\_FILTER\_KALMAN\_BNT\_MIN to DP\_STATE\_FILTER\_KALMAN\_BNT\_MAX). 
 
 
 
@@ -722,7 +722,7 @@ int dp_state_filter_kalman_params_ok (
 
 ### function dp\_state\_filter\_kalman\_params\_ok\_bn 
 
-_The domain of the automatic case: a bandwidth and a period alone,_ `bn * t` _from STATE\_FILTER\_KALMAN\_BNT\_MIN to STATE\_FILTER\_KALMAN\_BNT\_MAX._
+_The domain of the automatic case: a bandwidth and a period alone,_ `bn * t` _from DP\_STATE\_FILTER\_KALMAN\_BNT\_MIN to DP\_STATE\_FILTER\_KALMAN\_BNT\_MAX._
 ```C++
 int dp_state_filter_kalman_params_ok_bn (
     double bn,
@@ -758,7 +758,7 @@ int dp_state_filter_kalman_params_ok_bn (
 
 ### function dp\_state\_filter\_kalman\_params\_ok\_qr 
 
-_The domain:_ `q > 0` _,_`r > 0` _,_`t > 0` _, all finite; the steady-state bandwidth from STATE\_FILTER\_KALMAN\_BNT\_MIN up to STATE\_FILTER\_KALMAN\_BNT\_MAX per update; and a start from 1 up to STATE\_FILTER\_KALMAN\_START\_MAX whose whole covariance trajectory keeps the gains inside the stability rectangle. A start above 1 costs a walk of 8/(bn\*t) updates and about 1200 stability tests at bn\*t 1e-2 (3000 at 1e-4): measured 1.2 ms and 5.7 ms by the bench rows create\_start\_1e2 and create\_start\_1e4, growing as 1/(bn\*t)._
+_The domain:_ `q > 0` _,_`r > 0` _,_`t > 0` _, all finite; the steady-state bandwidth from DP\_STATE\_FILTER\_KALMAN\_BNT\_MIN up to DP\_STATE\_FILTER\_KALMAN\_BNT\_MAX per update; and a start from 1 up to DP\_STATE\_FILTER\_KALMAN\_START\_MAX whose whole covariance trajectory keeps the gains inside the stability rectangle. A start above 1 costs a walk of 8/(bn\*t) updates and about 1200 stability tests at bn\*t 1e-2 (3000 at 1e-4): measured 1.2 ms and 5.7 ms by the bench rows create\_start\_1e2 and create\_start\_1e4, growing as 1/(bn\*t)._
 ```C++
 int dp_state_filter_kalman_params_ok_qr (
     double q,
@@ -812,7 +812,7 @@ double dp_state_filter_kalman_ratio_for_bandwidth (
 **Parameters:**
 
 
-* `bnt` The bandwidth in cycles per update, between STATE\_FILTER\_KALMAN\_BNT\_MIN and STATE\_FILTER\_KALMAN\_BNT\_MAX. 
+* `bnt` The bandwidth in cycles per update, between DP\_STATE\_FILTER\_KALMAN\_BNT\_MIN and DP\_STATE\_FILTER\_KALMAN\_BNT\_MAX. 
 
 
 
@@ -881,7 +881,7 @@ int dp_state_filter_kalman_set_state (
 
 
 
-Refused (DP\_ERR\_INVALID): a bad envelope (the fixed-gain filter's blob has another magic); a covariance P or start P0 that is not finite and positive definite; figures outside [**dp\_state\_filter\_kalman\_params\_ok\_qr()**](state__filter__kalman__core_8h.md#function-dp_state_filter_kalman_params_ok_qr); gains that are not the ones P and r give; and a P0 that is not a start a live object holds: the steady state for (q, r) with only the frequency entry scaled, by a start from 1 up to STATE\_FILTER\_KALMAN\_START\_MAX. A start past the ceiling (an embedder that used the unguarded init) is refused here, and that is the embedder's to know.
+Refused (DP\_ERR\_INVALID): a bad envelope (the fixed-gain filter's blob has another magic); a covariance P or start P0 that is not finite and positive definite; figures outside [**dp\_state\_filter\_kalman\_params\_ok\_qr()**](state__filter__kalman__core_8h.md#function-dp_state_filter_kalman_params_ok_qr); gains that are not the ones P and r give; and a P0 that is not a start a live object holds: the steady state for (q, r) with only the frequency entry scaled, by a start from 1 up to DP\_STATE\_FILTER\_KALMAN\_START\_MAX. A start past the ceiling (an embedder that used the unguarded init) is refused here, and that is the embedder's to know.
 
 
 What is not checked, and why. The current covariance P is checked for positive definiteness and for giving the gains in force, and no further: mid-transient it cannot be recomputed, as the base's integ and rate are not checked. The trajectory rule is not rerun on restore (it walks 8/(bn\*t) updates and 1200 to 3000 stability tests: 1.2 ms at bn\*t 1e-2, 5.7 ms at 1e-4, measured): a restored start is checked for the ceiling and for being a start at all, so a start between the rule's cap and the ceiling that an embedder built with the unguarded init is restored as it was. Whether to rerun the rule on restore is tracked in [https://github.com/doppler-dsp/doppler/issues/3136](https://github.com/doppler-dsp/doppler/issues/3136).
@@ -913,7 +913,7 @@ DP\_OK or DP\_ERR\_INVALID.
 
 ### function dp\_state\_filter\_kalman\_sigma\_f 
 
-_The steady state's frequency deviation for this filter's figures, in the loop's units: the lower edge of a_ `sigma_f0` _that_[_**dp\_state\_filter\_kalman\_params\_ok()**_](state__filter__kalman__core_8h.md#function-dp_state_filter_kalman_params_ok) _accepts (its upper edge is STATE\_FILTER\_KALMAN\_START\_MAX times this)._
+_The steady state's frequency deviation for this filter's figures, in the loop's units: the lower edge of a_ `sigma_f0` _that_[_**dp\_state\_filter\_kalman\_params\_ok()**_](state__filter__kalman__core_8h.md#function-dp_state_filter_kalman_params_ok) _accepts (its upper edge is DP\_STATE\_FILTER\_KALMAN\_START\_MAX times this)._
 ```C++
 double dp_state_filter_kalman_sigma_f (
     const dp_state_filter_kalman_state_t * k
@@ -1023,7 +1023,7 @@ double dp_state_filter_kalman_start_for (
 
 **Returns:**
 
-The multiplier (1 for 0), or 0 for a non-positive figure or a `sigma_f0` below the steady state's deviation or above STATE\_FILTER\_KALMAN\_START\_MAX times it. 
+The multiplier (1 for 0), or 0 for a non-positive figure or a `sigma_f0` below the steady state's deviation or above DP\_STATE\_FILTER\_KALMAN\_START\_MAX times it. 
 
 
 
@@ -1233,11 +1233,11 @@ The control value `integ + kp*e`.
 
 
 
-### define STATE\_FILTER\_KALMAN\_BNT\_MAX 
+### define DP\_STATE\_FILTER\_KALMAN\_BNT\_MAX 
 
-_The largest steady-state_ `bn*t` _the Kalman flavor accepts. Its own constant: the Riccati gains are not the fixed-gain flavor's, so the rectangle is derived again from the exact function at them, by native/validation/state\_filter\_kalman\_loop.c, which finds the largest_`bn*t` _stable at the upper corner (K 2, delay 2) to be 0.1302. This constant is the largest value on its 0.01 grid at which the upper gain edge at the worst delay keeps 5% headroom over STATE\_FILTER\_K\_MAX, so a 5% error in loop gain or detector slope stays stable: 2.18 against 2 at 0.12 and 2.004 at 0.13. The harness asserts exactly that, so a different value fails it. Both bounds are compared in double: a bandwidth within rounding of one (a figure set whose implied_`bn*t` _lands within an ulp of it) is outside the contract, and may be accepted on one platform and refused on another._
+_The largest steady-state_ `bn*t` _the Kalman flavor accepts. Its own constant: the Riccati gains are not the fixed-gain flavor's, so the rectangle is derived again from the exact function at them, by native/validation/state\_filter\_kalman\_loop.c, which finds the largest_`bn*t` _stable at the upper corner (K 2, delay 2) to be 0.1302. This constant is the largest value on its 0.01 grid at which the upper gain edge at the worst delay keeps 5% headroom over DP\_STATE\_FILTER\_K\_MAX, so a 5% error in loop gain or detector slope stays stable: 2.18 against 2 at 0.12 and 2.004 at 0.13. The harness asserts exactly that, so a different value fails it. Both bounds are compared in double: a bandwidth within rounding of one (a figure set whose implied_`bn*t` _lands within an ulp of it) is outside the contract, and may be accepted on one platform and refused on another._
 ```C++
-#define STATE_FILTER_KALMAN_BNT_MAX `0.12`
+#define DP_STATE_FILTER_KALMAN_BNT_MAX `0.12`
 ```
 
 
@@ -1247,11 +1247,11 @@ _The largest steady-state_ `bn*t` _the Kalman flavor accepts. Its own constant: 
 
 
 
-### define STATE\_FILTER\_KALMAN\_BNT\_MIN 
+### define DP\_STATE\_FILTER\_KALMAN\_BNT\_MIN 
 
-_The smallest_ `bn*t` _the Kalman flavor accepts: the smallest the validation harness measures it at, so nothing below is claimed. At 1e-6 the delivered bandwidth is_`bn*t` _to under 1e-8 and the plain covariance update stays positive definite with gains within 3e-11 of a long double reference over 10/(bn\*t) updates (the harness's gains and plain-update blocks, which assert this constant is not below 1e-6). Not the fixed-gain flavor's STATE\_FILTER\_BNT\_MIN._
+_The smallest_ `bn*t` _the Kalman flavor accepts: the smallest the validation harness measures it at, so nothing below is claimed. At 1e-6 the delivered bandwidth is_`bn*t` _to under 1e-8 and the plain covariance update stays positive definite with gains within 3e-11 of a long double reference over 10/(bn\*t) updates (the harness's gains and plain-update blocks, which assert this constant is not below 1e-6). Not the fixed-gain flavor's DP\_STATE\_FILTER\_BNT\_MIN._
 ```C++
-#define STATE_FILTER_KALMAN_BNT_MIN `1e-6`
+#define DP_STATE_FILTER_KALMAN_BNT_MIN `1e-6`
 ```
 
 
@@ -1261,11 +1261,11 @@ _The smallest_ `bn*t` _the Kalman flavor accepts: the smallest the validation ha
 
 
 
-### define STATE\_FILTER\_KALMAN\_START\_MAX 
+### define DP\_STATE\_FILTER\_KALMAN\_START\_MAX 
 
 _The largest start any figure set can be given: the initial frequency deviation as a multiple of the steady-state one._ 
 ```C++
-#define STATE_FILTER_KALMAN_START_MAX `5.0`
+#define DP_STATE_FILTER_KALMAN_START_MAX `5.0`
 ```
 
 
@@ -1279,11 +1279,11 @@ It is a ceiling, not the rule. The rule is that the gains along the covariance's
 
 
 
-### define STATE\_FILTER\_KALMAN\_STATE\_MAGIC 
+### define DP\_STATE\_FILTER\_KALMAN\_STATE\_MAGIC 
 
 _Magic of the Kalman blob (the fixed-gain filter's is 'SFLT')._ 
 ```C++
-#define STATE_FILTER_KALMAN_STATE_MAGIC `DP_FOURCC ('S', 'F', 'K', 'A')`
+#define DP_STATE_FILTER_KALMAN_STATE_MAGIC `DP_FOURCC ('S', 'F', 'K', 'A')`
 ```
 
 
@@ -1293,11 +1293,11 @@ _Magic of the Kalman blob (the fixed-gain filter's is 'SFLT')._
 
 
 
-### define STATE\_FILTER\_KALMAN\_STATE\_VERSION 
+### define DP\_STATE\_FILTER\_KALMAN\_STATE\_VERSION 
 
 _Version of the Kalman blob layout._ 
 ```C++
-#define STATE_FILTER_KALMAN_STATE_VERSION `1u`
+#define DP_STATE_FILTER_KALMAN_STATE_VERSION `1u`
 ```
 
 

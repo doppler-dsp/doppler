@@ -224,7 +224,8 @@ main (void)
           DP_CHECK (ki == nearest_index_by_distance (y, m));
           /* ahat is that nearest point, at unit amplitude. */
           DP_CHECK_NEAR (cabsf (ahat), 1.0, 1e-6);
-          DP_CHECK_NEAR (cabsf (ahat - dp_mpsk_constellation (g, m)), 0.0, 1e-6);
+          DP_CHECK_NEAR (cabsf (ahat - dp_mpsk_constellation (g, m)), 0.0,
+                         1e-6);
         }
     }
 
@@ -238,8 +239,8 @@ main (void)
       int m = M_ALL[mi];
       for (int k = 0; k < m; k++)
         {
-          double th
-              = dp_mpsk_phi0 (m) + 2.0 * DP_MPSK_PI * ((double)k + 0.5) / (double)m;
+          double th = dp_mpsk_phi0 (m)
+                      + 2.0 * DP_MPSK_PI * ((double)k + 0.5) / (double)m;
           float _Complex y = (float)cos (th) + (float)sin (th) * I;
           float _Complex ahat;
           unsigned ki = dp_mpsk_gray_decode (dp_mpsk_slice (y, m, &ahat));
@@ -818,7 +819,8 @@ main (void)
     for (int q = 0; q < 5; q++)
       {
         const int m = QM[q];
-        DP_CHECK (dp_qam_bps (m) == QB[q] && dp_qam_bits_per_symbol (m) == QB[q]);
+        DP_CHECK (dp_qam_bps (m) == QB[q]
+                  && dp_qam_bits_per_symbol (m) == QB[q]);
         DP_CHECK_MSG ((1 << QB[q]) == m, "bits per symbol is log2 of M");
 
         /* the whole alphabet, once */
@@ -928,7 +930,8 @@ main (void)
     /* QAM-4 IS QPSK, against the PSK implementation */
     for (unsigned g = 0; g < 4u; g++)
       DP_CHECK_MSG (
-          cabsf (dp_qam_constellation (g, 4) - dp_mpsk_constellation (g, 4)) < 1e-6f,
+          cabsf (dp_qam_constellation (g, 4) - dp_mpsk_constellation (g, 4))
+              < 1e-6f,
           "QAM-4 equals the library's QPSK point for point");
 
     /* the one literal: 16-QAM's level order on the I axis (label bits 0,1),
@@ -939,7 +942,8 @@ main (void)
       static const double   lev[4] = { 3.0, 1.0, -1.0, -3.0 };
       for (int i = 0; i < 4; i++)
         DP_CHECK_MSG (
-            fabs (crealf (dp_qam_constellation (lab[i], 16)) - s * lev[i]) < 1e-6,
+            fabs (crealf (dp_qam_constellation (lab[i], 16)) - s * lev[i])
+                < 1e-6,
             "16-QAM levels 3 1 -1 -3 carry labels 0 2 3 1");
     }
 
@@ -951,7 +955,8 @@ main (void)
           static const int BAD[] = { 0, 2, 8, 32, 4096 };
           DP_CHECK (dp_qam_bps (BAD[bad]) == 0);
           DP_CHECK (dp_qam_constellation (1u, BAD[bad]) == 0.0f);
-          DP_CHECK (dp_qam_slice (1.0f, BAD[bad], &ahat) == 0u && ahat == 0.0f);
+          DP_CHECK (dp_qam_slice (1.0f, BAD[bad], &ahat) == 0u
+                    && ahat == 0.0f);
         }
     }
 
@@ -994,7 +999,8 @@ main (void)
       float _Complex ahat;
       const unsigned outside = dp_qam_slice (1000.0f - 1000.0f * I, 16, &ahat);
       DP_CHECK_MSG (fabs (crealf (ahat) - 3.0 * dp_qam_scale (16)) < 1e-6
-                        && fabs (cimagf (ahat) + 3.0 * dp_qam_scale (16)) < 1e-6,
+                        && fabs (cimagf (ahat) + 3.0 * dp_qam_scale (16))
+                               < 1e-6,
                     "well outside decides to the nearest corner");
       DP_CHECK (outside == (0u | (1u << 2)) /* I +3 -> 0, Q -3 -> raw 1 */);
     }

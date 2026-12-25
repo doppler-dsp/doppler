@@ -92,8 +92,8 @@ dp_wfm_kw_encode (uint8_t *out, size_t cap, const char *tag, char type,
 }
 
 int
-dp_wfm_kw_decode (const uint8_t *p, size_t avail, int be, dp_wfm_keyword_t *out,
-                  size_t *consumed)
+dp_wfm_kw_decode (const uint8_t *p, size_t avail, int be,
+                  dp_wfm_keyword_t *out, size_t *consumed)
 {
   if (avail < 8) /* not even a keyword header left */
     return -1;

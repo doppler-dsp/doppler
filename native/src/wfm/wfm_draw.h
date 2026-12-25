@@ -107,8 +107,8 @@ typedef struct
  *  @param inst   Segment `repeats` instance index.
  *  @param seg    Segment index.
  *  @param[out] out    Resolved on / off / delay sample counts. */
-void dp_wfm_draw_segment (const dp_wfm_segment_t *g, unsigned epoch, size_t inst,
-                          size_t seg, wfm_seg_draw_t *out);
+void dp_wfm_draw_segment (const dp_wfm_segment_t *g, unsigned epoch,
+                          size_t inst, size_t seg, wfm_seg_draw_t *out);
 
 /** This instance's ranged SOURCE fields, for source `k` of segment `seg`.
  *  A fixed field passes the source's scalar through. */
@@ -131,7 +131,8 @@ typedef struct
  *  @param seg    Segment index.
  *  @param k      Source index within the segment.
  *  @param[out] out    Resolved field values. */
-void dp_wfm_draw_source (const dp_wfm_source_t *src, unsigned epoch, size_t inst,
-                         size_t seg, size_t k, wfm_src_draw_t *out);
+void dp_wfm_draw_source (const dp_wfm_source_t *src, unsigned epoch,
+                         size_t inst, size_t seg, size_t k,
+                         wfm_src_draw_t *out);
 
 #endif /* WFM_DRAW_H */

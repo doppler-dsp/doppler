@@ -272,16 +272,16 @@ test_state_roundtrip (void)
 
   /* Run A — uninterrupted. */
   dp_hbdecim_state_t *ra = dp_hbdecim_create (N_TAPS, H4_FIR);
-  size_t           nA = dp_hbdecim_execute (ra, in, L, outA, 200);
+  size_t              nA = dp_hbdecim_execute (ra, in, L, outA, 200);
   dp_hbdecim_destroy (ra);
 
   /* Run B — split at an odd cut (exercises has_pending), hand the state to
    * a fresh decimator built from the same num_taps/coeffs. */
-  const size_t     cut  = 157;
+  const size_t        cut  = 157;
   dp_hbdecim_state_t *r1   = dp_hbdecim_create (N_TAPS, H4_FIR);
-  size_t           nB   = dp_hbdecim_execute (r1, in, cut, outB, 200);
-  size_t           sb   = dp_hbdecim_state_bytes (r1);
-  void            *blob = malloc (sb);
+  size_t              nB   = dp_hbdecim_execute (r1, in, cut, outB, 200);
+  size_t              sb   = dp_hbdecim_state_bytes (r1);
+  void               *blob = malloc (sb);
   dp_hbdecim_get_state (r1, blob);
   dp_hbdecim_destroy (r1);
 
@@ -440,10 +440,10 @@ main (void)
       in[i]
           = (float)cos (0.37 * (double)i) + I * (float)sin (0.11 * (double)i);
     dp_hbdecim_state_t *a    = dp_hbdecim_create (N_TAPS, H4_FIR);
-    size_t           nref = dp_hbdecim_execute (a, in, L, ref, L);
+    size_t              nref = dp_hbdecim_execute (a, in, L, ref, L);
     DP_CHECK (dp_hbdecim_consumed (a) == L);
     dp_hbdecim_state_t *b   = dp_hbdecim_create (N_TAPS, H4_FIR);
-    size_t           off = 0, ngot = 0, k = 0, calls = 0;
+    size_t              off = 0, ngot = 0, k = 0, calls = 0;
     while (off < L && calls++ < 4 * L)
       {
         size_t cap = (k++) % 4;

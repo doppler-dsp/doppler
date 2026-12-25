@@ -275,13 +275,14 @@ main (int argc, char **argv)
               }
             printf ("%s %.3f %zu %+.2f %.3f %.3f %+.3f %+.5f %+.5f %+.5f "
                     "%.3f %.3f\n",
-                    pulse == DP_RC_PULSE_RRC ? "rrc" : "rect", w.sps, w.m, w.tau,
-                    r.bank_sps, r.quality, r.r, r.est, r.seed, r.miss, r.eye,
-                    r.off);
+                    pulse == DP_RC_PULSE_RRC ? "rrc" : "rect", w.sps, w.m,
+                    w.tau, r.bank_sps, r.quality, r.r, r.est, r.seed, r.miss,
+                    r.eye, r.off);
             if (r.bank_sps < BANK_SPS_MIN)
               continue;
             held++;
-            double tol = pulse == DP_RC_PULSE_RRC ? SEED_TOL_RRC : SEED_TOL_RECT;
+            double tol
+                = pulse == DP_RC_PULSE_RRC ? SEED_TOL_RRC : SEED_TOL_RECT;
             if (!(fabs (r.seed) <= tol) || !(r.eye >= EYE_MIN))
               {
                 printf ("FAIL %s sps %.3f m %zu tau %+.2f: seed %+.5f of "

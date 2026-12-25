@@ -133,9 +133,9 @@ main (void)
     payload[i] = (uint8_t)((i * 7u + 3u) & 1u);
 
   dp_wfm_frame_desc_t f;
-  const size_t     frame_syms = frame_desc (&f, payload);
-  float _Complex  *y          = malloc (BURST_CAP * sizeof *y);
-  uint8_t         *bits       = malloc (MAX_FRAME);
+  const size_t        frame_syms = frame_desc (&f, payload);
+  float _Complex     *y          = malloc (BURST_CAP * sizeof *y);
+  uint8_t            *bits       = malloc (MAX_FRAME);
   if (!frame_syms || frame_syms > MAX_FRAME || !y || !bits)
     return 1;
 

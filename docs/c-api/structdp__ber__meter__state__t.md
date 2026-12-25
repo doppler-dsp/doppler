@@ -43,7 +43,7 @@ _BerMeter state._ [More...](#detailed-description)
 |  size\_t | [**bursts**](#variable-bursts)  <br> |
 |  double | [**conf**](#variable-conf)  <br> |
 |  size\_t | [**errors**](#variable-errors)  <br> |
-|  [**ber\_align\_t**](structber__align__t.md) | [**last**](#variable-last)  <br> |
+|  [**dp\_ber\_align\_t**](structdp__ber__align__t.md) | [**last**](#variable-last)  <br> |
 |  int | [**m**](#variable-m)  <br> |
 |  size\_t | [**mk\_n**](#variable-mk_n)  <br> |
 |  size\_t | [**mk\_period**](#variable-mk_period)  <br> |
@@ -237,7 +237,7 @@ Symbol errors counted.
 ### variable last 
 
 ```C++
-ber_align_t dp_ber_meter_state_t::last;
+dp_ber_align_t dp_ber_meter_state_t::last;
 ```
 
 

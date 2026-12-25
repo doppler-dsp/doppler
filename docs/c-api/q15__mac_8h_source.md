@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef Q15_MAC_H
-#define Q15_MAC_H
+#ifndef DP_Q15_MAC_H
+#define DP_Q15_MAC_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -26,7 +26,7 @@
 #if defined(__AVX2__)
 
 static inline int64_t
-hsum_epi32_i64(__m256i v)
+dp_hsum_epi32_i64(__m256i v)
 {
     __m128i lo128  = _mm256_extracti128_si256(v, 0);
     __m128i hi128  = _mm256_extracti128_si256(v, 1);
@@ -41,7 +41,7 @@ hsum_epi32_i64(__m256i v)
 }
 
 static int64_t
-dot_q15_avx2(const int16_t *a, const int16_t *b, size_t n)
+dp_dot_q15_avx2(const int16_t *a, const int16_t *b, size_t n)
 {
     int64_t result = 0;
     size_t  k      = 0;
@@ -56,7 +56,7 @@ dot_q15_avx2(const int16_t *a, const int16_t *b, size_t n)
     for (; k + 16 <= n; k += 16) {
         __m256i va   = _mm256_loadu_si256((const __m256i *)(a + k));
         __m256i vb   = _mm256_loadu_si256((const __m256i *)(b + k));
-        result      += hsum_epi32_i64(_mm256_madd_epi16(va, vb));
+        result      += dp_hsum_epi32_i64(_mm256_madd_epi16(va, vb));
     }
 
     for (; k < n; k++)
@@ -72,7 +72,7 @@ dot_q15_avx2(const int16_t *a, const int16_t *b, size_t n)
 /* ================================================================== */
 
 static inline int64_t
-dot_q15_scalar(const int16_t *a, const int16_t *b, size_t n)
+dp_dot_q15_scalar(const int16_t *a, const int16_t *b, size_t n)
 {
     int64_t acc = 0;
     for (size_t k = 0; k < n; k++)
@@ -80,7 +80,7 @@ dot_q15_scalar(const int16_t *a, const int16_t *b, size_t n)
     return acc;
 }
 
-#endif /* Q15_MAC_H */
+#endif /* DP_Q15_MAC_H */
 ```
 
 

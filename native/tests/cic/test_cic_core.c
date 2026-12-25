@@ -217,8 +217,9 @@ test_the_word (void)
         DP_CHECK (room > DP_CIC_PRECISION_16); /* what DP_CIC_R_MAX is for */
         DP_CHECK (dp_cic_get_bits (w) == room);
         DP_CHECK (dp_cic_set_precision (w, DP_CIC_PRECISION_32) == DP_OK);
-        DP_CHECK (dp_cic_get_bits (w)
-                  == (room < DP_CIC_PRECISION_32 ? room : DP_CIC_PRECISION_32));
+        DP_CHECK (
+            dp_cic_get_bits (w)
+            == (room < DP_CIC_PRECISION_32 ? room : DP_CIC_PRECISION_32));
         DP_CHECK ((R > 256) == (room < DP_CIC_PRECISION_32));
         dp_cic_destroy (w);
       }
@@ -373,7 +374,8 @@ test_the_word (void)
                                       (no - (DP_CIC_N - 1)) * sizeof *y)
                               == 0);
                     legacy_rows++;
-                    legacy_fill += memcmp (y, m, (DP_CIC_N - 1) * sizeof *y) != 0;
+                    legacy_fill
+                        += memcmp (y, m, (DP_CIC_N - 1) * sizeof *y) != 0;
                   }
                 /* How far the output is from the boxcars' exact sum of the
                    float input, on the slow tone well inside the range:
@@ -429,11 +431,11 @@ test_the_word (void)
   /* The registers wrap and the answer does not: both rails as DC, at
      every ratio, every precision and four headrooms (none, the
      precision's own, 4 bits and DP_CIC_HEADROOM_BITS_MAX), far past where the
-     last integrator passes 2^DP_CIC_REG_BITS. Every output past the fill is the
-     input. The rail is built from dp_cic_get_step(), not from the filter's own
-     scale fields, so a scale that is wrong at a set headroom shows. Sabotage,
-     shown red: the output scale taken at the precision's own headroom rather
-     than the one set. */
+     last integrator passes 2^DP_CIC_REG_BITS. Every output past the fill is
+     the input. The rail is built from dp_cic_get_step(), not from the filter's
+     own scale fields, so a scale that is wrong at a set headroom shows.
+     Sabotage, shown red: the output scale taken at the precision's own
+     headroom rather than the one set. */
   static const int hrs[]
       = { 0, -1 /* the precision's own */, 4, (int)DP_CIC_HEADROOM_BITS_MAX };
   for (size_t pi = 0; pi < N_PREC; pi++)
@@ -456,9 +458,9 @@ test_the_word (void)
                 DP_CHECK (dp_cic_set_headroom_bits (c, (uint32_t)hrs[hi])
                           == DP_OK);
               /* the top and the bottom of the word, as inputs */
-              const float rail
-                  = (r ? DP_CIC_WORD_BOTTOM (c->bits) : DP_CIC_WORD_TOP (c->bits))
-                    * (float)dp_cic_get_step (c);
+              const float rail = (r ? DP_CIC_WORD_BOTTOM (c->bits)
+                                    : DP_CIC_WORD_TOP (c->bits))
+                                 * (float)dp_cic_get_step (c);
               for (size_t i = 0; i < n; i++)
                 x[i] = CMPLXF (rail, -0.5f * rail);
               DP_CHECK (dp_cic_decimate (c, x, n, y, no) == no);
@@ -543,7 +545,8 @@ main (void)
   /* NULL destroy is a documented no-op */
   dp_cic_destroy (NULL);
 
-  /* ── shift field: DP_CIC_N * log2(R) ────────────────────────────────────── */
+  /* ── shift field: DP_CIC_N * log2(R) ──────────────────────────────────────
+   */
   {
     dp_cic_state_t *obj = dp_cic_create (16);
     DP_CHECK (obj != NULL);
@@ -596,7 +599,8 @@ main (void)
   }
 
   /* ── DC response: +1.0 real ──────────────────────────────────────────── */
-  /* Transient ≈ DP_CIC_N*(R-1) input samples; 8*R*DP_CIC_N ensures full settling. */
+  /* Transient ≈ DP_CIC_N*(R-1) input samples; 8*R*DP_CIC_N ensures full
+   * settling. */
   {
     uint32_t        R   = 4;
     dp_cic_state_t *obj = dp_cic_create (R);
@@ -639,7 +643,8 @@ main (void)
   }
 
   /* ── DC response: (0.5 + 0.5j) — typical SDR config R=32 ────────────── */
-  /* Transient ≈ DP_CIC_N*(32-1) = 124 inputs; 12*R outputs ensures settling. */
+  /* Transient ≈ DP_CIC_N*(32-1) = 124 inputs; 12*R outputs ensures settling.
+   */
   {
     uint32_t        R   = 32;
     dp_cic_state_t *obj = dp_cic_create (R);
@@ -968,9 +973,9 @@ main (void)
         memcpy (forged, blob, sb);
         memcpy (forged + sizeof (dp_state_hdr_t), &bad_r[k],
                 sizeof (uint32_t));
-        DP_CHECK (
-            dp_state_validate (forged, sb, DP_CIC_STATE_MAGIC, DP_CIC_STATE_VERSION)
-            == DP_OK);
+        DP_CHECK (dp_state_validate (forged, sb, DP_CIC_STATE_MAGIC,
+                                     DP_CIC_STATE_VERSION)
+                  == DP_OK);
         DP_CHECK (dp_cic_set_state (t, forged) == DP_ERR_INVALID);
         dp_cic_get_state (t, after);
         DP_CHECK (memcmp (before, after, sb) == 0);

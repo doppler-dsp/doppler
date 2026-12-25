@@ -113,8 +113,8 @@ _Specan — natural-parameter spectrum analyzer (DDC + averaging PSD)._ [More...
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**SPECAN\_STATE\_MAGIC**](specan__core_8h.md#define-specan_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('S','P','A','N')`<br>_State-blob magic ('SPAN'); set\_state() rejects any other._  |
-| define  | [**SPECAN\_STATE\_VERSION**](specan__core_8h.md#define-specan_state_version)  `1u`<br>_State-blob layout version; set\_state() rejects any other._  |
+| define  | [**DP\_SPECAN\_STATE\_MAGIC**](specan__core_8h.md#define-dp_specan_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('S','P','A','N')`<br>_State-blob magic ('SPAN'); set\_state() rejects any other._  |
+| define  | [**DP\_SPECAN\_STATE\_VERSION**](specan__core_8h.md#define-dp_specan_state_version)  `1u`<br>_State-blob layout version; set\_state() rejects any other._  |
 
 ## Detailed Description
 
@@ -530,11 +530,11 @@ Header + the Ddc and PSD child blobs + a u64 pending count + n\*navg complex flo
 
 
 
-### define SPECAN\_STATE\_MAGIC 
+### define DP\_SPECAN\_STATE\_MAGIC 
 
 _State-blob magic ('SPAN'); set\_state() rejects any other._ 
 ```C++
-#define SPECAN_STATE_MAGIC `DP_FOURCC ('S','P','A','N')`
+#define DP_SPECAN_STATE_MAGIC `DP_FOURCC ('S','P','A','N')`
 ```
 
 
@@ -544,11 +544,11 @@ _State-blob magic ('SPAN'); set\_state() rejects any other._
 
 
 
-### define SPECAN\_STATE\_VERSION 
+### define DP\_SPECAN\_STATE\_VERSION 
 
 _State-blob layout version; set\_state() rejects any other._ 
 ```C++
-#define SPECAN_STATE_VERSION `1u`
+#define DP_SPECAN_STATE_VERSION `1u`
 ```
 
 

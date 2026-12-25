@@ -4,9 +4,9 @@
  *
  * The arithmetic is ordinary. What this file exists to get right is that
  * NONE of the conventions are baked in: the field polynomial, the first root
- * and the root stride are all fields of dp_rs_code_t, and the two places where a
- * non-textbook choice changes the algebra rather than just a constant are the
- * substitution in bm_solve's caller and the X^-(j0-1) in forney_value. See
+ * and the root stride are all fields of dp_rs_code_t, and the two places where
+ * a non-textbook choice changes the algebra rather than just a constant are
+ * the substitution in bm_solve's caller and the X^-(j0-1) in forney_value. See
  * docs/design/reed-solomon.md.
  */
 #include "doppler/rs/rs_core.h"

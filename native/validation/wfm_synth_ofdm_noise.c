@@ -132,22 +132,24 @@ measure (dp_tonemeas_state_t *meter, unsigned m, double snr, unsigned frames,
   const double fs    = 20e6 * m;
 
   dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
-  s.type         = DP_WFM_SYNTH_FRAMES;
-  s.data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = n_bits, .bits = bits };
-  s.data_len       = 8u * OCTETS;
-  s.wlan           = 36;
-  s.scrambler_init = 93;
-  s.window         = 0; /* stated: the default window is changing (#3190) */
-  s.gap            = ppdu;
-  s.seed           = seed;
-  s.snr            = DP_WFM_SYNTH_SNR_CLEAN;
-  cf *clean        = render (&s, fs, n);
-  s.snr            = snr;
-  s.snr_mode       = 1; /* fs */
-  cf *noisy        = render (&s, fs, n);
-  s.snr_mode       = 0; /* auto */
-  cf *noisy_auto   = render (&s, fs, n);
-  cf *diff         = malloc (n * sizeof *diff);
+  s.type            = DP_WFM_SYNTH_FRAMES;
+  s.data            = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                      .len  = n_bits,
+                                      .bits = bits };
+  s.data_len        = 8u * OCTETS;
+  s.wlan            = 36;
+  s.scrambler_init  = 93;
+  s.window          = 0; /* stated: the default window is changing (#3190) */
+  s.gap             = ppdu;
+  s.seed            = seed;
+  s.snr             = DP_WFM_SYNTH_SNR_CLEAN;
+  cf *clean         = render (&s, fs, n);
+  s.snr             = snr;
+  s.snr_mode        = 1; /* fs */
+  cf *noisy         = render (&s, fs, n);
+  s.snr_mode        = 0; /* auto */
+  cf *noisy_auto    = render (&s, fs, n);
+  cf *diff          = malloc (n * sizeof *diff);
   if (clean && noisy && noisy_auto && diff)
     {
       c.auto_is_fs = memcmp (noisy, noisy_auto, n * sizeof *noisy) == 0;

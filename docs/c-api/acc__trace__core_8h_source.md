@@ -21,16 +21,16 @@ extern "C" {
 
 /* SSOT: enum=acc_trace_mode */
 typedef enum {
-    ACC_TRACE_MEAN = 0,    
-    ACC_TRACE_EXP = 1,     
-    ACC_TRACE_MAXHOLD = 2, 
-    ACC_TRACE_MINHOLD = 3, 
-} acc_trace_mode_t;
+    DP_ACC_TRACE_MEAN = 0,    
+    DP_ACC_TRACE_EXP = 1,     
+    DP_ACC_TRACE_MAXHOLD = 2, 
+    DP_ACC_TRACE_MINHOLD = 3, 
+} dp_acc_trace_mode_t;
 
 typedef struct {
     double *acc;            
     size_t n;               
-    acc_trace_mode_t mode;  
+    dp_acc_trace_mode_t mode;  
     double alpha;           
     uint64_t count;         
 } dp_acc_trace_state_t;
@@ -63,8 +63,8 @@ size_t dp_acc_trace_value(dp_acc_trace_state_t *state, size_t n, float *out,
  * refusal leaves the state untouched.  What accumulate can reach is never
  * refused: a non-finite frame makes a non-finite trace, which a blob
  * carries and restores. */
-#define ACC_TRACE_STATE_MAGIC DP_FOURCC ('A','T','R','C')
-#define ACC_TRACE_STATE_VERSION 3u
+#define DP_ACC_TRACE_STATE_MAGIC DP_FOURCC ('A','T','R','C')
+#define DP_ACC_TRACE_STATE_VERSION 3u
 size_t dp_acc_trace_state_bytes (const dp_acc_trace_state_t *state);
 void dp_acc_trace_get_state (const dp_acc_trace_state_t *state, void *blob);
 int dp_acc_trace_set_state (dp_acc_trace_state_t *state, const void *blob);

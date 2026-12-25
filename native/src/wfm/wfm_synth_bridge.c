@@ -4,12 +4,12 @@
  *
  * jm generates the CPython `Synth.steps()/.step()/.reset()` plumbing in
  * wfm_compose_ext.c; this file is the *construction algorithm only* — build a
- * `wfm_synth` engine from a `dp_wfm_source_t` config — with NO CPython in it. It
- * mirrors what the old Python `compose.py:Synth._engine()` did: create, then
- * attach the bit pattern (type=bits) and the RRC pulse taps (pn/bpsk/qpsk/bits
- * with pulse="rrc"). The unit-energy taps are scaled to unit transmit power
- * inside `dp_wfm_synth_set_rrc`, so standalone generation stays byte-identical
- * to the composed path.
+ * `wfm_synth` engine from a `dp_wfm_source_t` config — with NO CPython in it.
+ * It mirrors what the old Python `compose.py:Synth._engine()` did: create,
+ * then attach the bit pattern (type=bits) and the RRC pulse taps
+ * (pn/bpsk/qpsk/bits with pulse="rrc"). The unit-energy taps are scaled to
+ * unit transmit power inside `dp_wfm_synth_set_rrc`, so standalone generation
+ * stays byte-identical to the composed path.
  */
 #include <limits.h> /* UINT_MAX: a negative wlan is no rate */
 #include <math.h>
@@ -42,7 +42,7 @@ seq_read (const dp_wfm_seq_t *s, uint8_t *out, size_t max)
 }
 
 #define SEQ_READER(field)                                                     \
-  size_t dp_wfm_source_##field##_bits (const dp_wfm_source_t *src, double fs,    \
+  size_t dp_wfm_source_##field##_bits (const dp_wfm_source_t *src, double fs, \
                                        uint8_t *out, size_t max)              \
   {                                                                           \
     (void)fs;                                                                 \
@@ -232,7 +232,7 @@ common_data_len (const dp_wfm_source_t *src)
   return (size_t)dp_wfm_data_length_bits (NULL, src->data_from_file);
 }
 
-static int         source_frame (const dp_wfm_source_t *src, dp_wfm_frame_desc_t *d);
+static int source_frame (const dp_wfm_source_t *src, dp_wfm_frame_desc_t *d);
 static const char *data_error (const dp_wfm_source_t *src);
 
 const char dp_wfm_why_pn_poly[]
@@ -533,14 +533,16 @@ dp_wfm_source_frame_error (const dp_wfm_source_t *src)
  * reuse or free their own; the SEQUENCES it points at stay borrowed, on the
  * same terms as everywhere else here. */
 int
-dp_wfm_source_common_frame (const dp_wfm_source_t *src, const dp_wfm_seq_t *sync,
-                            int crc, dp_wfm_frame_desc_t *d)
+dp_wfm_source_common_frame (const dp_wfm_source_t *src,
+                            const dp_wfm_seq_t *sync, int crc,
+                            dp_wfm_frame_desc_t *d)
 {
   const int spread = (src->type == DP_WFM_SYNTH_DSSS);
   /* The common frame's payload is `data:LEN`, its bits drawn per frame
      from the data source; with none (a dsss burst of preamble and sync
      only) it is empty. */
-  const dp_wfm_seq_t dq = { .kind = DP_WFM_SEQ_DATA, .len = common_data_len (src) };
+  const dp_wfm_seq_t dq
+      = { .kind = DP_WFM_SEQ_DATA, .len = common_data_len (src) };
   const dp_wfm_seq_t none = { 0 };
   return dp_wfm_frame_fixed (d, spread ? NULL : &src->acq_code,
                              spread ? 0u : src->acq_reps, sync,
@@ -745,14 +747,15 @@ dp_wfm_source_synth_type (const dp_wfm_source_t *src)
 }
 
 int
-dp_wfm_source_attach_frame (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src)
+dp_wfm_source_attach_frame (dp_wfm_synth_state_t  *syn,
+                            const dp_wfm_source_t *src)
 {
   /* A data source: each frame is pulled from it, the description assembled
      over its next chunk (dp_wfm_synth_attach_data). */
   if (has_data (src) && type_can_frame (src))
     {
       dp_wfm_frame_desc_t d;
-      int              i = -1;
+      int                 i = -1;
       /* A spec dp_wfm_source_error passed always has both; a C caller that
          skipped it gets -1 rather than a frame built over nothing. */
       if (source_frame (src, &d) != 0 || (i = data_field (&d)) < 0)
@@ -780,7 +783,7 @@ dp_wfm_source_attach_frame (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *sr
   dp_wfm_frame_desc_layout_t lay;
   if (dp_wfm_frame_desc_layout (&d, &lay) != 0 || lay.out_bits == 0)
     return -1;
-  uint8_t        *bits = dp_xmalloc (lay.out_bits);
+  uint8_t           *bits = dp_xmalloc (lay.out_bits);
   dp_wfm_frame_ops_t ops;
   dp_ccsds_tm_frame_ops (&ops, NULL);
   int rc = -1;
@@ -798,11 +801,11 @@ typedef struct
 {
   dp_wfm_frame_desc_t  d;
   dp_wfm_frame_ops_t   ops;
-  int               has_ops;
+  int                  has_ops;
   dp_wfm_data_src_t   *src;
   dp_wfm_data_pacing_t pacing;
-  size_t            reps, chunk_bits;
-  uint8_t          *chunk;
+  size_t               reps, chunk_bits;
+  uint8_t             *chunk;
   /* A dsss burst: the frame is spread after it is assembled, by these
      codes (dp_wfm_dsss_desc_chips_data). `dcode` NULL is a plain frame. */
   uint8_t *acq, *dcode;
@@ -829,9 +832,9 @@ data_pull_free (void *u)
 static int
 data_pull_refill (void *u, uint8_t *bits, size_t n)
 {
-  data_pull_t            *p  = u;
-  const dp_wfm_data_status_t st = dp_wfm_data_frame (p->src, p->pacing, p->reps,
-                                                  p->chunk, p->chunk_bits);
+  data_pull_t               *p  = u;
+  const dp_wfm_data_status_t st = dp_wfm_data_frame (
+      p->src, p->pacing, p->reps, p->chunk, p->chunk_bits);
   if (st != DP_WFM_DATA_FRAME && st != DP_WFM_DATA_IDLE)
     return 1;
   if (p->raw)
@@ -840,7 +843,7 @@ data_pull_refill (void *u, uint8_t *bits, size_t n)
       return 0;
     }
   const dp_wfm_frame_ops_t *ops = p->has_ops ? &p->ops : NULL;
-  const size_t           got
+  const size_t              got
       = p->dcode ? dp_wfm_dsss_desc_chips_data (&p->d, ops, p->chunk, p->acq,
                                                 p->an, p->acq_reps, p->dcode,
                                                 p->dn, bits, n)
@@ -889,7 +892,7 @@ pull_new (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
   data_pull_t *p = dp_xcalloc (1, sizeof *p);
   p->src         = src;
   dp_wfm_frame_desc_layout_t l;
-  int                     at = -1;
+  int                        at = -1;
   if (d && dp_wfm_frame_desc_layout (d, &l) == 0)
     at = data_field (d);
   if (!src || at < 0 || l.out_bits == 0)
@@ -957,8 +960,8 @@ pull_park (dp_wfm_synth_state_t *syn, data_pull_t *p, size_t n, int modulation)
 }
 
 int
-dp_wfm_source_attach_dsss (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src,
-                           double fs)
+dp_wfm_source_attach_dsss (dp_wfm_synth_state_t  *syn,
+                           const dp_wfm_source_t *src, double fs)
 {
   if (src->type != DP_WFM_SYNTH_DSSS)
     return 0; /* no-op, mirrors dp_wfm_synth_set_dsss_chips */
@@ -1007,8 +1010,8 @@ dp_wfm_source_attach_dsss (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src
           p->raw         = 1;
           return pull_park (syn, p, 1, 0);
         }
-      const int mode
-          = src->dsss_code_only ? DP_WFM_DSSS_DATA_NONE : DP_WFM_DSSS_DATA_PRBS;
+      const int mode = src->dsss_code_only ? DP_WFM_DSSS_DATA_NONE
+                                           : DP_WFM_DSSS_DATA_PRBS;
       const int rc
           = dp_wfm_synth_set_dsss_cont (syn, dchp, dn, cps, mode, NULL, 0);
       free (dchp);
@@ -1170,7 +1173,8 @@ dp_wfm_source_to_synth (const dp_wfm_source_t *given, double fs)
   if (src->pulse == WFM_PULSE_RRC
       && (src->type == DP_WFM_SYNTH_PN || src->type == DP_WFM_SYNTH_BPSK
           || src->type == DP_WFM_SYNTH_QPSK || src->type == DP_WFM_SYNTH_BITS
-          || src->type == DP_WFM_SYNTH_SYMBOLS || src->type == DP_WFM_SYNTH_DSSS))
+          || src->type == DP_WFM_SYNTH_SYMBOLS
+          || src->type == DP_WFM_SYNTH_DSSS))
     {
       int    ntaps = dp_wfm_rrc_ntaps (src->sps, src->rrc_span);
       float *taps  = dp_mallocn ((size_t)ntaps, sizeof *taps);
@@ -1185,9 +1189,11 @@ dp_wfm_source_to_synth (const dp_wfm_source_t *given, double fs)
 }
 
 int
-dp_wfm_synth_attach_data (dp_wfm_synth_state_t *syn, const dp_wfm_frame_desc_t *d,
-                          const dp_wfm_frame_ops_t *ops, dp_wfm_data_src_t *src,
-                          dp_wfm_data_pacing_t pacing, int modulation)
+dp_wfm_synth_attach_data (dp_wfm_synth_state_t      *syn,
+                          const dp_wfm_frame_desc_t *d,
+                          const dp_wfm_frame_ops_t  *ops,
+                          dp_wfm_data_src_t *src, dp_wfm_data_pacing_t pacing,
+                          int modulation)
 {
   data_pull_t *p = pull_new (d, ops, src, pacing);
   if (!p)
@@ -1213,11 +1219,11 @@ dp_wfm_synth_attach_data (dp_wfm_synth_state_t *syn, const dp_wfm_frame_desc_t *
 /* The names tables (wfm_names.h) are indexed by these values: the order is
    the contract, held here for the two C enums and in test_wfm_ofdm_bridge.c
    for each name against its value. */
-_Static_assert (DP_WLAN_CODE_1_2 == 0 && DP_WLAN_CODE_2_3 == 1 && DP_WLAN_CODE_3_4 == 2
-                    && DP_WLAN_CODE_5_6 == 3,
+_Static_assert (DP_WLAN_CODE_1_2 == 0 && DP_WLAN_CODE_2_3 == 1
+                    && DP_WLAN_CODE_3_4 == 2 && DP_WLAN_CODE_5_6 == 3,
                 "DP_OFDM_CODE_RATE_NAMES is indexed by dp_wlan_code_t");
-_Static_assert (DP_WLAN_MAC_NONE == 0 && DP_WLAN_MAC_FCS == 1 && DP_WLAN_MAC_DATA == 2
-                    && DP_WLAN_MAC_AUTO == 3,
+_Static_assert (DP_WLAN_MAC_NONE == 0 && DP_WLAN_MAC_FCS == 1
+                    && DP_WLAN_MAC_DATA == 2 && DP_WLAN_MAC_AUTO == 3,
                 "DP_OFDM_MAC_NAMES is indexed by dp_wlan_mac_t");
 _Static_assert (DP_WLAN_CODE_AUTO == 4 && DP_WLAN_CONSTELLATION_AUTO == 4,
                 "auto is the last name in DP_OFDM_CODE_RATE_NAMES and the "
@@ -1345,7 +1351,7 @@ static int
 wfcell_read_constellation (const dp_wfm_source_t *src)
 {
   return src->constellation == DP_WLAN_CONSTELLATION_AUTO ? 3
-                                                       : src->constellation;
+                                                          : src->constellation;
 }
 
 /* The resource blocks the source's bandwidth names, 0 when the table has
@@ -1490,14 +1496,15 @@ dp_wfm_source_ofdm_defaults (const dp_wfm_source_t *src, double fs,
         {
           /* PN15's period, 2^15 - 1: a degree-15 m-sequence's, derived */
           const size_t period = 32767u;
-          out->data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_PN,
-                                   .len  = d->data_bits < period ? d->data_bits
-                                                                 : period,
-                                   .reg_bits = 15u };
+          out->data
+              = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_PN,
+                                .len  = d->data_bits < period ? d->data_bits
+                                                              : period,
+                                .reg_bits = 15u };
           if (d->data_bits > period)
             out->fill = (dp_wfm_seq_t){ .kind     = DP_WFM_SEQ_PN,
-                                     .len      = period,
-                                     .reg_bits = 15u };
+                                        .len      = period,
+                                        .reg_bits = 15u };
         }
       dp_cellular_destroy (d);
       if (fs_out)
@@ -1516,8 +1523,9 @@ dp_wfm_source_ofdm_defaults (const dp_wfm_source_t *src, double fs,
     }
   out->mac = (int)dp_wlan_mac_resolve (src->mac);
   if (!has_data (src))
-    out->data
-        = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_PN, .len = 768u, .reg_bits = 15u };
+    out->data = (dp_wfm_seq_t){ .kind     = DP_WFM_SEQ_PN,
+                                .len      = 768u,
+                                .reg_bits = 15u };
   if (fs_out)
     *fs_out = dp_wfm_source_fs (src, fs);
   return NULL;
@@ -1667,7 +1675,8 @@ dp_wfm_source_rate_why (const dp_wfm_source_t *src)
 /* Store `next` in `src` only if it keeps the rule, so a refused write
    leaves the source as it was. */
 static const char *
-wfofdm_commit (dp_wfm_source_t *src, const dp_wfm_source_t *next, const char *beside)
+wfofdm_commit (dp_wfm_source_t *src, const dp_wfm_source_t *next,
+               const char *beside)
 {
   const char *why = wfofdm_rate_why (next, beside);
   if (!why)
@@ -1681,11 +1690,11 @@ wfofdm_commit (dp_wfm_source_t *src, const dp_wfm_source_t *next, const char *be
 static const char *
 wfofdm_set_half (dp_wfm_source_t *src, int is_c, int v)
 {
-  dp_wfm_source_t next     = *src;
-  int         *mine     = is_c ? &next.constellation : &next.code_rate;
-  int         *other    = is_c ? &next.code_rate : &next.constellation;
-  const int    mine_au  = is_c ? DP_WLAN_CONSTELLATION_AUTO : DP_WLAN_CODE_AUTO;
-  const int    other_au = is_c ? DP_WLAN_CODE_AUTO : DP_WLAN_CONSTELLATION_AUTO;
+  dp_wfm_source_t next  = *src;
+  int            *mine  = is_c ? &next.constellation : &next.code_rate;
+  int            *other = is_c ? &next.code_rate : &next.constellation;
+  const int mine_au  = is_c ? DP_WLAN_CONSTELLATION_AUTO : DP_WLAN_CODE_AUTO;
+  const int other_au = is_c ? DP_WLAN_CODE_AUTO : DP_WLAN_CONSTELLATION_AUTO;
   if (src->type != DP_WFM_SYNTH_FRAMES || wfcell_is (src))
     *mine = v; /* no pair to keep whole */
   else if (v == mine_au)
@@ -1720,7 +1729,7 @@ const char *
 dp_wfm_source_set_wlan (dp_wfm_source_t *src, int wlan)
 {
   dp_wfm_source_t next = *src;
-  next.wlan         = wlan;
+  next.wlan            = wlan;
   return wfofdm_commit (src, &next, WFOFDM_WLAN_BESIDE_HALF);
 }
 
@@ -1728,11 +1737,12 @@ const char *
 dp_wfm_source_set_standard (dp_wfm_source_t *src, int standard)
 {
   dp_wfm_source_t next = *src;
-  next.standard     = standard;
+  next.standard        = standard;
   /* Into lte or nr, an ofdm source's code rate returns to auto: an lte or
      nr carrier is uncoded, and the half the constellation setter fixed to
      keep the 802.11 pair whole was never the caller's. */
-  if (src->type == DP_WFM_SYNTH_FRAMES && wfcell_is (&next) && !wfcell_is (src))
+  if (src->type == DP_WFM_SYNTH_FRAMES && wfcell_is (&next)
+      && !wfcell_is (src))
     next.code_rate = DP_WLAN_CODE_AUTO;
   return wfofdm_commit (src, &next, NULL);
 }
@@ -1741,7 +1751,7 @@ const char *
 dp_wfm_source_set_bandwidth (dp_wfm_source_t *src, double bandwidth)
 {
   dp_wfm_source_t next = *src;
-  next.bandwidth    = bandwidth;
+  next.bandwidth       = bandwidth;
   return wfofdm_commit (src, &next, NULL);
 }
 
@@ -1749,7 +1759,7 @@ const char *
 dp_wfm_source_set_type (dp_wfm_source_t *src, int type)
 {
   dp_wfm_source_t next = *src;
-  next.type         = type;
+  next.type            = type;
   return wfofdm_commit (src, &next, NULL);
 }
 
@@ -1760,7 +1770,8 @@ dp_wfm_source_mac (const dp_wfm_source_t *src, double fs)
   if (src->type != DP_WFM_SYNTH_FRAMES || wfcell_is (src))
     return src->mac;
   const int m = src->mac;
-  return m == DP_WLAN_MAC_NONE || m == DP_WLAN_MAC_DATA ? m : (int)DP_WLAN_MAC_FCS;
+  return m == DP_WLAN_MAC_NONE || m == DP_WLAN_MAC_DATA ? m
+                                                        : (int)DP_WLAN_MAC_FCS;
 }
 
 /* The rules every ofdm source keeps, whatever its standard. */
@@ -1792,7 +1803,8 @@ cellular_source_error (const dp_wfm_source_t *src)
      the defaults: 1/2 and none, which a carrier with no code and no MAC has
      no use for), as on every other type; constellation's 0 is bpsk, which
      dp_cellular_create refuses in its own words. */
-  if ((src->code_rate != DP_WLAN_CODE_AUTO && src->code_rate != DP_WLAN_CODE_1_2)
+  if ((src->code_rate != DP_WLAN_CODE_AUTO
+       && src->code_rate != DP_WLAN_CODE_1_2)
       || src->scrambler_init
       || (src->mac != DP_WLAN_MAC_AUTO && src->mac != DP_WLAN_MAC_NONE)
       || src->mac_header.len || src->gap)
@@ -1827,7 +1839,8 @@ ofdm_source_error (const dp_wfm_source_t *given)
                "ofdm, or drop wlan";
       /* Not given is auto (a face's default) or 0 (a C source that skipped
          the defaults), so only another value is refused. */
-      if ((src->constellation && src->constellation != DP_WLAN_CONSTELLATION_AUTO)
+      if ((src->constellation
+           && src->constellation != DP_WLAN_CONSTELLATION_AUTO)
           || (src->code_rate && src->code_rate != DP_WLAN_CODE_AUTO)
           || src->scrambler_init
           || (src->window && src->window != DP_WFM_WINDOW_UNSET)
@@ -1853,7 +1866,7 @@ ofdm_source_error (const dp_wfm_source_t *given)
   /* The rules below hold the source as it renders: its defaults filled in,
      and the rate's spellings checked, by dp_wfm_source_ofdm_defaults. */
   dp_wfm_source_t resolved;
-  const char  *bad = dp_wfm_source_ofdm_defaults (given, 0.0, &resolved, NULL);
+  const char *bad = dp_wfm_source_ofdm_defaults (given, 0.0, &resolved, NULL);
   if (bad)
     return bad;
   const dp_wfm_source_t *src = &resolved;
@@ -2143,7 +2156,8 @@ static const dp_wfm_synth_refill_state_t wfcell_state_ops
     = { wfcell_state_bytes, wfcell_get_state, NULL, NULL };
 
 static int
-wfcell_attach (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src, double fs)
+wfcell_attach (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src,
+               double fs)
 {
   const char          *why = NULL;
   dp_cellular_state_t *d
@@ -2168,8 +2182,9 @@ wfcell_attach (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src, double fs)
 }
 
 int
-dp_wfm_source_attach_ofdm (dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src,
-                           double fs, uint32_t seed)
+dp_wfm_source_attach_ofdm (dp_wfm_synth_state_t  *syn,
+                           const dp_wfm_source_t *src, double fs,
+                           uint32_t seed)
 {
   if (src->type != DP_WFM_SYNTH_FRAMES)
     return 0;
@@ -2317,7 +2332,7 @@ dp_wfm_source_data_frames (const dp_wfm_source_t *src)
       return len ? (total + len - 1u) / len : 0;
     }
   dp_wfm_frame_desc_t d;
-  int              i = -1;
+  int                 i = -1;
   if (source_frame (src, &d) != 0 || (i = data_field (&d)) < 0
       || d.field[i].seq.len == 0)
     return 0;
@@ -2327,7 +2342,7 @@ dp_wfm_source_data_frames (const dp_wfm_source_t *src)
 
 void
 dp_wfm_synth_set_data_pacing (dp_wfm_synth_state_t *syn,
-                              dp_wfm_data_pacing_t     pacing)
+                              dp_wfm_data_pacing_t  pacing)
 {
   if (syn && syn->refill == data_pull_refill)
     ((data_pull_t *)syn->refill_user)->pacing = pacing;

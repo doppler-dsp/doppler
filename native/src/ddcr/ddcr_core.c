@@ -110,7 +110,8 @@ dp_ddcr_create_matched (double norm_freq, double rate, int pulse, double beta,
                         size_t span, double pulse_sps, size_t num_phases)
 {
   return dp_ddcr_create_matched_scaled (norm_freq, rate, pulse, beta, span,
-                                        pulse_sps, num_phases, DP_RC_ARM_SAMPLED);
+                                        pulse_sps, num_phases,
+                                        DP_RC_ARM_SAMPLED);
 }
 
 dp_ddcr_state_t *
@@ -159,7 +160,8 @@ dp_ddcr_state_bytes (const dp_ddcr_state_t *s)
 void
 dp_ddcr_get_state (const dp_ddcr_state_t *s, void *blob)
 {
-  DP_GET_OPEN (DP_DDCR_STATE_MAGIC, DP_DDCR_STATE_VERSION, dp_ddcr_state_bytes (s));
+  DP_GET_OPEN (DP_DDCR_STATE_MAGIC, DP_DDCR_STATE_VERSION,
+               dp_ddcr_state_bytes (s));
   dp_w_f64 (&_w, s->rate); /* dp_ddcr_extra_t */
   DP_W_CHILD (&_w, dp_hbdecim_r2c, s->r2c);
   DP_W_CHILD (&_w, dp_lo, s->lo);
@@ -169,7 +171,8 @@ dp_ddcr_get_state (const dp_ddcr_state_t *s, void *blob)
 int
 dp_ddcr_set_state (dp_ddcr_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (DP_DDCR_STATE_MAGIC, DP_DDCR_STATE_VERSION, dp_ddcr_state_bytes (s));
+  DP_SET_OPEN (DP_DDCR_STATE_MAGIC, DP_DDCR_STATE_VERSION,
+               dp_ddcr_state_bytes (s));
   if (dp_r_f64 (&_r) != s->rate) /* dp_ddcr_extra_t.rate is the layout key */
     return DP_ERR_INVALID;
   DP_R_CHILD (&_r, dp_hbdecim_r2c, s->r2c);

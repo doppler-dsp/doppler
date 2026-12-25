@@ -5,9 +5,9 @@
  *
  * Usage:  lo_mix_down [--check]
  *
- * dp_lo_mix_down() and the per-sample form (x conj (dp_lo_step_ctrl())) against
- * x exp (-2 pi i ph / 2^32), ph the integer phase, in double. A row is one
- * block length: the worst error of each form over every phase step tried,
+ * dp_lo_mix_down() and the per-sample form (x conj (dp_lo_step_ctrl()))
+ * against x exp (-2 pi i ph / 2^32), ph the integer phase, in double. A row is
+ * one block length: the worst error of each form over every phase step tried,
  * as a fraction of the sample's magnitude, and the step it was at. The steps
  * are the ones with structure (0, 1, half and one table entry, a quarter and
  * half a cycle, each a word either side) and drawn ones.

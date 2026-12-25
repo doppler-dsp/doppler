@@ -74,7 +74,7 @@ trial (unsigned n_cw, unsigned interleaved, size_t unit_bits, size_t burst,
 {
   const size_t k_syms = (size_t)DP_CCSDS_TM_RS_K; /* per codeword    */
   const size_t n_syms = (size_t)DP_CCSDS_TM_RS_N; /* per codeword    */
-  const size_t total  = n_syms * n_cw;         /* on the wire     */
+  const size_t total  = n_syms * n_cw;            /* on the wire     */
   const size_t k_tot  = k_syms * n_cw;
 
   uint8_t *info = malloc (k_tot);

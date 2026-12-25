@@ -572,7 +572,7 @@ static PyGetSetDef AGC_getset[] = {
     NULL },
   { "clip_db", (getter)AGC_getprop_clip_db, (setter)AGC_setprop_clip_db,
     "Output square-clip level, dB: each of I and Q is limited to +/- "
-    "10^(clip_db/20) (config, writable; default AGC_CLIP_DB_DEFAULT).\n",
+    "10^(clip_db/20) (config, writable; default DP_AGC_CLIP_DB_DEFAULT).\n",
     NULL },
   { "gain_update_period", (getter)AGC_getprop_gain_update_period,
     (setter)AGC_setprop_gain_update_period,

@@ -23,7 +23,8 @@ static int refuse;     /* refuse every block */
 static int refuse_eos; /* refuse the end-of-stream */
 static int sends;      /* blocks offered, refused or not */
 
-static struct dp_wfm_stream_sink *const SINK = (struct dp_wfm_stream_sink *)&refuse;
+static struct dp_wfm_stream_sink *const SINK
+    = (struct dp_wfm_stream_sink *)&refuse;
 
 int
 dp_wfm_stream_sink_available (void)

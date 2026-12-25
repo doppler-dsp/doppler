@@ -99,8 +99,8 @@ _Scale-and-saturate float-to-int32 converter._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**F32\_TO\_I32\_STATE\_MAGIC**](f32__to__i32__core_8h.md#define-f32_to_i32_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F','2','3','2')`<br>_Envelope magic ("F232") identifying an F32ToI32 state blob._  |
-| define  | [**F32\_TO\_I32\_STATE\_VERSION**](f32__to__i32__core_8h.md#define-f32_to_i32_state_version)  `1u`<br>_Layout version of the F32ToI32 state blob._  |
+| define  | [**DP\_F32\_TO\_I32\_STATE\_MAGIC**](f32__to__i32__core_8h.md#define-dp_f32_to_i32_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F','2','3','2')`<br>_Envelope magic ("F232") identifying an F32ToI32 state blob._  |
+| define  | [**DP\_F32\_TO\_I32\_STATE\_VERSION**](f32__to__i32__core_8h.md#define-dp_f32_to_i32_state_version)  `1u`<br>_Layout version of the F32ToI32 state blob._  |
 
 ## Detailed Description
 
@@ -464,11 +464,11 @@ Applies step() to every element. The `clipped` flag is updated cumulatively acro
 
 
 
-### define F32\_TO\_I32\_STATE\_MAGIC 
+### define DP\_F32\_TO\_I32\_STATE\_MAGIC 
 
 _Envelope magic ("F232") identifying an F32ToI32 state blob._ 
 ```C++
-#define F32_TO_I32_STATE_MAGIC `DP_FOURCC ('F','2','3','2')`
+#define DP_F32_TO_I32_STATE_MAGIC `DP_FOURCC ('F','2','3','2')`
 ```
 
 
@@ -478,11 +478,11 @@ _Envelope magic ("F232") identifying an F32ToI32 state blob._
 
 
 
-### define F32\_TO\_I32\_STATE\_VERSION 
+### define DP\_F32\_TO\_I32\_STATE\_VERSION 
 
 _Layout version of the F32ToI32 state blob._ 
 ```C++
-#define F32_TO_I32_STATE_VERSION `1u`
+#define DP_F32_TO_I32_STATE_VERSION `1u`
 ```
 
 

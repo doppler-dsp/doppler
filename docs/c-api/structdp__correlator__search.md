@@ -215,7 +215,7 @@ float _Complex* dp_correlator_search::blk_raw;
 
 
 
-coherent\_bins \* code\_bins: the block's raw epochs as pushed, which the map reads (and, at the block's end, the tile-edge test of search\_resolve\_tile\_alias()); NULL unless the engine is tiled with D &gt; 1. 
+coherent\_bins \* code\_bins: the block's raw epochs as pushed, which the map reads (and, at the block's end, the tile-edge test of dp\_search\_resolve\_tile\_alias()); NULL unless the engine is tiled with D &gt; 1. 
  
 
 
@@ -1049,7 +1049,7 @@ float* dp_correlator_search::peak_tops;
 
 
 
-The peak list's kept values: the largest candidate of each 256-cell block of the decided surface, chunk after chunk. Each is an upper bound on its block: a listed peak's zone masks cells, which can only lower the block's largest, so a pick skips every block whose bound does not beat it (det\_peak\_next(), [**correlator\_private.h**](correlator__private_8h.md)). Derived: rebuilt by every dwell's decide pass, so it is not in the state blob. 
+The peak list's kept values: the largest candidate of each 256-cell block of the decided surface, chunk after chunk. Each is an upper bound on its block: a listed peak's zone masks cells, which can only lower the block's largest, so a pick skips every block whose bound does not beat it (dp\_det\_peak\_next(), [**correlator\_private.h**](correlator__private_8h.md)). Derived: rebuilt by every dwell's decide pass, so it is not in the state blob. 
  
 
 

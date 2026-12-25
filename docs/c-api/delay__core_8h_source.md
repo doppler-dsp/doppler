@@ -50,8 +50,8 @@ void dp_delay_write(dp_delay_state_t *state, double _Complex x);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Field-wise: pack running ring buffer + head; capacity/mask/num_taps restored by create. */
-#define DELAY_STATE_MAGIC DP_FOURCC ('D','L','A','Y')
-#define DELAY_STATE_VERSION 1u
+#define DP_DELAY_STATE_MAGIC DP_FOURCC ('D','L','A','Y')
+#define DP_DELAY_STATE_VERSION 1u
 size_t dp_delay_state_bytes (const dp_delay_state_t *state);
 void dp_delay_get_state (const dp_delay_state_t *state, void *blob);
 int dp_delay_set_state (dp_delay_state_t *state, const void *blob);

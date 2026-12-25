@@ -55,8 +55,8 @@ void dp_f32_to_uq15_steps(
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Whole-struct POD snapshot (pointer-free); the sticky clip flag resumes exactly into an
  * identically-built instance. */
-#define F32_TO_UQ15_STATE_MAGIC DP_FOURCC ('F','U','1','5')
-#define F32_TO_UQ15_STATE_VERSION 1u
+#define DP_F32_TO_UQ15_STATE_MAGIC DP_FOURCC ('F','U','1','5')
+#define DP_F32_TO_UQ15_STATE_VERSION 1u
 size_t dp_f32_to_uq15_state_bytes (const dp_f32_to_uq15_state_t *state);
 void dp_f32_to_uq15_get_state (const dp_f32_to_uq15_state_t *state, void *blob);
 int dp_f32_to_uq15_set_state (dp_f32_to_uq15_state_t *state, const void *blob);

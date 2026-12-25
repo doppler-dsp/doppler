@@ -466,8 +466,8 @@ main (void)
    * delivered bandwidth asked for. kr = th^3 gives th back, and
    * the starting scale is bn*t over the prototype's Bn/w0. */
   {
-    const double        a = DP_STATE_FILTER_SHAPE_A, b = DP_STATE_FILTER_SHAPE_B;
-    const double        c    = (a * b * b + a * a - b) / (4.0 * (a * b - 1.0));
+    const double a = DP_STATE_FILTER_SHAPE_A, b = DP_STATE_FILTER_SHAPE_B;
+    const double c           = (a * b * b + a * a - b) / (4.0 * (a * b - 1.0));
     static const double ts[] = { 0.25, 1.0, 7.0 };
     int                 n_cells  = 0;
     double              worst_bw = 0.0, min_pos = 1.0, max_pos = 0.0;
@@ -887,8 +887,8 @@ main (void)
         else
           klo = mid;
       }
-    DP_CHECK_NEAR (khi * DP_STATE_FILTER_SHAPE_A * DP_STATE_FILTER_SHAPE_B, 1.0,
-                   0.03);
+    DP_CHECK_NEAR (khi * DP_STATE_FILTER_SHAPE_A * DP_STATE_FILTER_SHAPE_B,
+                   1.0, 0.03);
     /* A loop with a detector slope below that edge is unstable, and the
      * object cannot tell: it still steps. */
     DP_CHECK (!dp_state_filter_stable (&s, 0.0, 0.8 * khi));

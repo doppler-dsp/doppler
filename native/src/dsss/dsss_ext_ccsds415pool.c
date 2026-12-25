@@ -149,7 +149,7 @@ Ccsds415PoolObj_push (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyStructSequence_Field Ccsds415PoolObj_status_fields[] = {
-  { "state", "ASYNC_DSSS_RX_SEARCHING .. _LOST -- where it is." },
+  { "state", "DP_ASYNC_DSSS_RX_SEARCHING .. _LOST -- where it is." },
   { "doppler_hz", "Where the emitter is NOW: the whole carrier estimate, Hz "
                   "-- loop 1's plus what loop 2 has taken up beyond it (the "
                   "seed while refining, 0 while searching, frozen where it "
@@ -864,7 +864,7 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     "Step every receiver on one block, running the controller at every\n"
     "group of code periods it completes.\n"
     "\n"
-    "Hands every whole group of ASYNC_DSSS_POOL_PERIODS_PER_JOIN code\n"
+    "Hands every whole group of DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN code\n"
     "periods it completes to the search and every receiver, one period a\n"
     "call (header steps 1 and 2), keeps each one's symbols for symbols(),\n"
     "and after each group releases the lost, resolves duplicates, releases\n"
@@ -908,7 +908,7 @@ static PyMethodDef Ccsds415PoolObj_methods[] = {
     "dp_async_dsss_receiver_status() of that receiver, as of the last whole\n"
     "code period fed, after the controller's step on it: a receiver the\n"
     "controller released reads idle. A receiver past the pool returns a\n"
-    "zeroed record with `state` ASYNC_DSSS_POOL_NO_RECEIVER.\n"
+    "zeroed record with `state` DP_ASYNC_DSSS_POOL_NO_RECEIVER.\n"
     "\n"
     "Parameters\n"
     "----------\n"

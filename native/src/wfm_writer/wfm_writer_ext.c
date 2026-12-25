@@ -331,7 +331,7 @@ static PyMethodDef wfm_writer_module_methods[] = {
     "detached : int, default 1\n"
     "    Non-zero sets the HCB `detached` flag.\n"
     "t0 : float, default 0.0\n"
-    "    Capture start in UNIX seconds, or ::WFM_TIMECODE_UNSET (0.0) to\n"
+    "    Capture start in UNIX seconds, or ::DP_WFM_TIMECODE_UNSET (0.0) to\n"
     "    leave the timecode unset.\n" },
   { NULL, NULL, 0, NULL }
 };

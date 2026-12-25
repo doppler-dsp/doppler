@@ -138,6 +138,6 @@ behaviour. It is deliberately absent rather than pending — see
 | ----------------- | -------------------------------------------------------------------------------------------------- |
 | the permutation   | `native/inc/doppler/dp_interleave.h` (header-only)                                                 |
 | the object        | `native/inc/doppler/interleaver/interleaver_core.h`, `coding.Interleaver` / `coding.Deinterleaver` |
-| the frame stage   | `DP_WFM_STAGE_INTERLEAVE` in `native/src/wfm/wfm_frame.c`                                             |
+| the frame stage   | `DP_WFM_STAGE_INTERLEAVE` in `native/src/wfm/wfm_frame.c`                                          |
 | the CLI           | `wfmgen --frame FILE`, with an `interleave` stage (`depth`, `unit_bits`)                           |
 | the measured gain | `native/validation/interleave_burst_gain.c`                                                        |

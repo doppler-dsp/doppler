@@ -171,8 +171,8 @@ measure (const uint8_t *code, double chip_rate, double frac, int data_flip,
   const double snr_fs
       = cn0_dbhz > 0.0 ? cn0_dbhz - 10.0 * log10 (fs) : DP_WFM_SYNTH_SNR_CLEAN;
   dp_wfm_synth_state_t *syn
-      = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs, f_norm * fs, snr_fs, 1, seed,
-                             (int)SPC, 7, 0, 0, 0.0);
+      = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs, f_norm * fs, snr_fs, 1,
+                             seed, (int)SPC, 7, 0, 0, 0.0);
   /* No data: one bit per code period (the pure code). A transition at
      mid-epoch, every epoch: the pattern {0,1} at two symbols per period. */
   static const uint8_t two_bits[2] = { 0, 1 };

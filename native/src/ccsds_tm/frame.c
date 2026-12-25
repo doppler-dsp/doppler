@@ -101,9 +101,9 @@ dp_ccsds_tm_frame_layout (const dp_ccsds_tm_frame_cfg_t *cfg, size_t frame_len,
 }
 
 size_t
-dp_ccsds_tm_frame_encode (const dp_ccsds_tm_frame_cfg_t *cfg, dp_conv_enc_t *conv,
-                          const uint8_t *frame, size_t frame_len, uint8_t *out,
-                          size_t max_out)
+dp_ccsds_tm_frame_encode (const dp_ccsds_tm_frame_cfg_t *cfg,
+                          dp_conv_enc_t *conv, const uint8_t *frame,
+                          size_t frame_len, uint8_t *out, size_t max_out)
 {
   dp_ccsds_tm_frame_layout_t lay;
   const size_t out_bits = dp_ccsds_tm_frame_layout (cfg, frame_len, &lay);
@@ -208,11 +208,12 @@ pack_derand (const uint8_t *bits, size_t nbytes, dp_ccsds_tm_rand_state_t *pn,
 }
 
 size_t
-dp_ccsds_tm_frame_decode (const dp_ccsds_tm_frame_cfg_t *cfg, const uint8_t *cadu,
-                          size_t n_cadu, uint8_t *frame, size_t max_frame,
-                          dp_ccsds_tm_frame_rx_t *rx)
+dp_ccsds_tm_frame_decode (const dp_ccsds_tm_frame_cfg_t *cfg,
+                          const uint8_t *cadu, size_t n_cadu, uint8_t *frame,
+                          size_t max_frame, dp_ccsds_tm_frame_rx_t *rx)
 {
-  const size_t marker_bits = cfg->attach_asm ? (size_t)DP_CCSDS_TM_ASM_BITS : 0u;
+  const size_t marker_bits
+      = cfg->attach_asm ? (size_t)DP_CCSDS_TM_ASM_BITS : 0u;
   if (n_cadu <= marker_bits || (n_cadu - marker_bits) % 8u != 0u)
     return 0;
 

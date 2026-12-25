@@ -167,8 +167,8 @@ mpsk_ber_burst (const mpsk_ber_cfg_t *c, double esn0_db, uint32_t seed,
                  mixer actually delivers. */
               float x = (float)(sr * cos (ph) - si * sin (ph)
                                 + sigma * dp_gauss (&st));
-              got     = dp_mpsk_receiver_step_real_ted (rx, x, &y,
-                                                     DP_RATESYNC_TED_GARDNER);
+              got = dp_mpsk_receiver_step_real_ted (rx, x, &y,
+                                                    DP_RATESYNC_TED_GARDNER);
             }
           else
             {
@@ -178,7 +178,8 @@ mpsk_ber_burst (const mpsk_ber_cfg_t *c, double esn0_db, uint32_t seed,
               double        n_im = dp_gauss (&st);
               float complex x    = (float)(re + sigma * n_re)
                                    + (float)(im + sigma * n_im) * I;
-              got = dp_mpsk_receiver_step_ted (rx, x, &y, DP_RATESYNC_TED_GARDNER);
+              got = dp_mpsk_receiver_step_ted (rx, x, &y,
+                                               DP_RATESYNC_TED_GARDNER);
             }
           if (got && nout < nsym)
             {

@@ -98,7 +98,7 @@ Here is a list of all files with brief descriptions:
             * **dir** [**cellular**](dir_feb6daa47ccb71b2314a3b4965a71c8d.md)     
                 * **file** [**cellular\_core.h**](cellular__core_8h.md) _LTE and NR downlink carriers as layouts over the OFDM modulator, and 3GPP's pseudo-random sequence._     
             * **dir** [**cic**](dir_b18ea702eaae2e8004fd6583c8b1e641.md)     
-                * **file** [**cic\_core.h**](cic__core_8h.md) _CIC decimation filter — CIC\_N stages, one-sample combs, an integer pipeline in CIC\_REG\_BITS-bit registers._     
+                * **file** [**cic\_core.h**](cic__core_8h.md) _CIC decimation filter — DP\_CIC\_N stages, one-sample combs, an integer pipeline in DP\_CIC\_REG\_BITS-bit registers._     
             * **dir** [**coding**](dir_69d8a89cba5242a3dfe9624bc2e7c6f6.md)     
                 * **file** [**coding\_core.h**](coding__core_8h.md) _Coding module — public C API._ 
             * **dir** [**conv**](dir_dadcb1d47e07452fac6fef665f736671.md)     
@@ -296,7 +296,7 @@ Here is a list of all files with brief descriptions:
                 * **file** [**wfm\_compose.h**](wfm__compose_8h.md) _Multi-segment waveform composer (Phase B)._     
                 * **file** [**wfm\_core.h**](wfm__core_8h.md) _Wfmgen module — public C API._     
                 * **file** [**wfm\_data.h**](wfm__data_8h.md) _A frame's data source: where a_ `data:LEN` _payload's bits come from._    
-                * **file** [**wfm\_defaults.h**](wfm__defaults_8h.md) _The non-zero field defaults of_ [_**wfm\_source\_t**_](structwfm__source__t.md) _and_[_**wfm\_segment\_t**_](structwfm__segment__t.md) _, as designated initializers._    
+                * **file** [**wfm\_defaults.h**](wfm__defaults_8h.md) _The non-zero field defaults of_ [_**dp\_wfm\_source\_t**_](structdp__wfm__source__t.md) _and_[_**dp\_wfm\_segment\_t**_](structdp__wfm__segment__t.md) _, as designated initializers._    
                 * **file** [**wfm\_dsp.h**](wfm__dsp_8h.md) _DSSS spreading + root-raised-cosine pulse shaping (Phase B)._     
                 * **file** [**wfm\_frame.h**](wfm__frame_8h.md) _A frame's BIT layout, described once and read from both ends._     
                 * **file** [**wfm\_keywords.h**](wfm__keywords_8h.md) _BLUE extended-header keywords — the X-Midas binary tag/value codec._     

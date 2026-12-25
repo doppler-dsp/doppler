@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef RATE_CONVERTER_CORE_H
-#define RATE_CONVERTER_CORE_H
+#ifndef DP_RATE_CONVERTER_CORE_H
+#define DP_RATE_CONVERTER_CORE_H
 
 #include "doppler/clib_common.h"
 #include "doppler/dp_state.h"
@@ -28,22 +28,22 @@ extern "C"
 {
 #endif
 
-#define RC_MAX_STAGES 3
+#define DP_RC_MAX_STAGES 3
 
 typedef enum
 {
-  RC_STAGE_HB     = 0, 
-  RC_STAGE_CIC    = 1, 
-  RC_STAGE_RESAMP = 2, 
-} rc_stage_t;
+  DP_RC_STAGE_HB     = 0, 
+  DP_RC_STAGE_CIC    = 1, 
+  DP_RC_STAGE_RESAMP = 2, 
+} dp_rc_stage_t;
 
 /* SSOT: enum=rc_pulse */
 typedef enum
 {
-  RC_PULSE_IANDD = 0, 
-  RC_PULSE_RRC   = 1, 
-  RC_PULSE_NONE  = 2, 
-} rc_pulse_t;
+  DP_RC_PULSE_IANDD = 0, 
+  DP_RC_PULSE_RRC   = 1, 
+  DP_RC_PULSE_NONE  = 2, 
+} dp_rc_pulse_t;
 
 typedef struct
 {
@@ -51,11 +51,11 @@ typedef struct
   double ctrl_rate_max; 
   int            compensate;                  
   int            n_stages;                    
-  rc_stage_t     stage_types[RC_MAX_STAGES];  
-  void          *stage_ptrs[RC_MAX_STAGES];   
+  dp_rc_stage_t  stage_types[DP_RC_MAX_STAGES]; 
+  void *stage_ptrs[DP_RC_MAX_STAGES]; 
   float _Complex *bufs[2];
   size_t          buf_cap; 
-  /* Matched-filter configuration (RC_PULSE_NONE = plain Kaiser terminal
+  /* Matched-filter configuration (DP_RC_PULSE_NONE = plain Kaiser terminal
      bank, i.e. everything dp_RateConverter_create() builds).  Kept so
      dp_RateConverter_set_rate() can re-plan without losing the pulse. */
   int    pulse;      
@@ -79,7 +79,7 @@ typedef struct
   double       bank_delay;   
   /* The tables beside a matched bank of an optimum kind (docs/design/
      ratesync-timing.md, 9.1), num_phases rows each; NULL on the sampled
-     arms (RC_ARM_SAMPLED) and with no pulse. Config, derived at build
+     arms (DP_RC_ARM_SAMPLED) and with no pulse. Config, derived at build
      from the plan's response and never in a blob. */
   float  *ml_dh; 
   double *ml_c;  
@@ -102,9 +102,9 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
                               double beta, size_t span, double pulse_sps,
                               size_t num_phases);
 
-#define RC_ARM_SAMPLED 0
-#define RC_ARM_SYMBOL 1
-#define RC_ARM_UNIT_NOISE 2
+#define DP_RC_ARM_SAMPLED 0
+#define DP_RC_ARM_SYMBOL 1
+#define DP_RC_ARM_UNIT_NOISE 2
 dp_RateConverter_state_t *dp_RateConverter_create_matched_scaled (
     double rate, int compensate, int pulse, double beta, size_t span,
     double pulse_sps, size_t num_phases, int arms);
@@ -177,8 +177,8 @@ void dp_RateConverter_reset (dp_RateConverter_state_t *s);
  * size (1/64 and 1/128 differ only in the CIC's R), and a CIC sub-blob
  * restores the R it carries, so without the key a cross-rate blob ran the
  * source's chain behind the target's reported rate (doppler#2642). */
-#define RC_STATE_MAGIC DP_FOURCC ('R', 'C', 'V', 'T')
-#define RC_STATE_VERSION 4u
+#define DP_RC_STATE_MAGIC DP_FOURCC ('R', 'C', 'V', 'T')
+#define DP_RC_STATE_VERSION 4u
 
 size_t dp_RateConverter_state_bytes (const dp_RateConverter_state_t *s);
 void dp_RateConverter_get_state (const dp_RateConverter_state_t *s, void *blob);
@@ -235,7 +235,7 @@ size_t dp_RateConverter_convert (double rate, int compensate,
 }
 #endif
 
-#endif /* RATE_CONVERTER_CORE_H */
+#endif /* DP_RATE_CONVERTER_CORE_H */
 ```
 
 

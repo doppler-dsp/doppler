@@ -1488,7 +1488,8 @@ _test_taps_are_exact_at_every_grid_point (void)
                 const float wl = dp_dll_replica_word (d, w - sp);
                 const float want[4]
                     = { dp_dll_replica_word (d, w), half ? ne : we,
-                        half ? nl : wl, dp_dll_replica_word (d, w + d->tap_off) };
+                        half ? nl : wl,
+                        dp_dll_replica_word (d, w + d->tap_off) };
                 const float _Complex got[4]
                     = { d->acc_p, d->acc_e, d->acc_l, d->acc_o };
                 for (int k = 0; k < 4; k++)
@@ -2130,8 +2131,8 @@ the_mean_increment_follows_a_command_under_one_step (size_t segments,
  * certified point (sf 1023, 2 samples per chip) is 0.5 step x 2046 samples x
  * 1023 chips = 2.4e-4 chip per period, 1.5 chips over a 2 s hold's 6,285
  * periods. Converted at every period boundary through the carried remainder
- * (dp_dll_set_inc) the accumulated difference stays within one step, 4.9e-4 chip,
- * at any length. `refreshes` calls dp_dll_set_rate_aid() that many times
+ * (dp_dll_set_inc) the accumulated difference stays within one step, 4.9e-4
+ * chip, at any length. `refreshes` calls dp_dll_set_rate_aid() that many times
  * before each period -- the receivers' carrier aids the code while it coasts
  * -- and `swing` alternates the aid between two commands 0.3 step either side,
  * so the held rate itself moves. Sabotaged: the held branch of dp_dll_steer
@@ -2833,9 +2834,9 @@ main (void)
     DP_CHECK (err == 0); /* partials recover the asynchronous data */
     /* No code Doppler here (ci is code-aligned above): a well-behaved loop
        should settle near code_rate=1 with a small last_error, not pinned at
-       DP_DLL_DISC_CLAMP every epoch (a real bug -- the segments>1 discriminator
-       once mixed a tsamps-normalised pp against raw-scale ep/lp, off by
-       roughly tsamps^2, so it saturated on essentially every epoch). */
+       DP_DLL_DISC_CLAMP every epoch (a real bug -- the segments>1
+       discriminator once mixed a tsamps-normalised pp against raw-scale ep/lp,
+       off by roughly tsamps^2, so it saturated on essentially every epoch). */
     DP_CHECK (fabs (dp_dll_get_code_rate (d) - 1.0) < 1e-3);
     DP_CHECK (fabs (dp_dll_get_last_error (d)) < 0.5);
     dp_dll_destroy (d);
@@ -3706,7 +3707,8 @@ main (void)
           if (K > 1)
             {
               const size_t settle = (size_t)ceil (
-                  log (100.0) / -log1p (-1.0 / (double)DP_DLL_OUT_LEVEL_PERIODS));
+                  log (100.0)
+                  / -log1p (-1.0 / (double)DP_DLL_OUT_LEVEL_PERIODS));
               const size_t pos = m + 10 * te;
               (void)dp_dll_steps (d, rx + pos, (settle - 10) * te, out, cap);
               const double at_settle = d->out_level;

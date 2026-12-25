@@ -29,8 +29,8 @@
  * codeword's sphere and miscorrect — a property of the code, not of this
  * implementation. The protection is accounting at the frame level, which is
  * why this reports a count rather than a verdict." That argument is the
- * reason `dp_ccsds_tm_frame_rx_t` reports counts, and until this file it rested
- * on a comment in a test quoting `1/E!` from memory.
+ * reason `dp_ccsds_tm_frame_rx_t` reports counts, and until this file it
+ * rested on a comment in a test quoting `1/E!` from memory.
  *
  * ## Where the numbers come from
  *
@@ -71,8 +71,8 @@
  * gets measured rather than argued. RS(15,11) is the small field. */
 static const struct
 {
-  const char *name;
-  dp_rs_code_t   code;
+  const char  *name;
+  dp_rs_code_t code;
 } CODES[] = {
   { "RS(255,253) E=1",
     { .symbol_bits = 8,
@@ -135,7 +135,7 @@ make_codeword (const dp_rs_t *rs, uint8_t *word, uint32_t *seed)
 static void
 inject (const dp_rs_t *rs, uint8_t *word, unsigned count, uint32_t *seed)
 {
-  const uint8_t mask          = (uint8_t)((1u << rs->code.symbol_bits) - 1u);
+  const uint8_t mask = (uint8_t)((1u << rs->code.symbol_bits) - 1u);
   uint8_t       hit[DP_RS_N_MAX] = { 0 };
 
   for (unsigned c = 0; c < count; c++)

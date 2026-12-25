@@ -49,7 +49,7 @@ main (void)
   {
     DP_CHECK (dp_conv_code_valid (&CCSDS));
     dp_conv_code_t bad = CCSDS;
-    bad.k           = 1u;
+    bad.k              = 1u;
     DP_CHECK_MSG (!dp_conv_code_valid (&bad), "k < 2 is not a code");
     bad   = CCSDS;
     bad.k = DP_CONV_K_MAX + 1u;
@@ -93,9 +93,9 @@ main (void)
     };
     for (size_t ci = 0; ci < sizeof IMP / sizeof IMP[0]; ci++)
       {
-        const dp_conv_code_t *c              = &IMP[ci];
-        uint8_t            in[DP_CONV_K_MAX] = { 1u };
-        uint8_t            out[DP_CONV_K_MAX * DP_CONV_N_MAX];
+        const dp_conv_code_t *c                 = &IMP[ci];
+        uint8_t               in[DP_CONV_K_MAX] = { 1u };
+        uint8_t               out[DP_CONV_K_MAX * DP_CONV_N_MAX];
         dp_conv_enc_t         e;
         dp_conv_enc_init (&e);
         const size_t got = dp_conv_encode (&e, c, in, c->k, out, sizeof out);
@@ -118,8 +118,8 @@ main (void)
       }
   }
 
-  /* ── 2b. dp_conv_outputs and dp_conv_next_state, the two the trellis is built
-   *      from — and which nothing here had ever called ─────────────────────
+  /* ── 2b. dp_conv_outputs and dp_conv_next_state, the two the trellis is
+   * built from — and which nothing here had ever called ─────────────────────
    *
    * The file docstring calls `dp_conv_outputs` "the only place that says what
    * this family of codes emits", and the register convention "load-bearing"
@@ -177,9 +177,9 @@ main (void)
               }
             state = dp_conv_next_state (c, state, in[i]);
           }
-        DP_CHECK_MSG (same,
-                      "the trellis run by hand from dp_conv_outputs and "
-                      "dp_conv_next_state must reproduce dp_conv_encode exactly");
+        DP_CHECK_MSG (
+            same, "the trellis run by hand from dp_conv_outputs and "
+                  "dp_conv_next_state must reproduce dp_conv_encode exactly");
 
         /* And the state is genuinely the k-1 previous inputs, newest in the
            high stage — read back rather than inferred, because this is the
@@ -223,10 +223,10 @@ main (void)
 
   /* ── 4. the refusals, each verified by a poisoned buffer ───────────────*/
   {
-    uint8_t     in[8] = { 0 }, out[16];
+    uint8_t        in[8] = { 0 }, out[16];
     dp_conv_enc_t  e;
     dp_conv_code_t bad = CCSDS;
-    bad.poly[0]     = 0u;
+    bad.poly[0]        = 0u;
 
     dp_conv_enc_init (&e);
     memset (out, 0xAA, sizeof out);
@@ -248,15 +248,15 @@ main (void)
    */
   {
     /* P = 3, n = 2: bit i*2+j. Keep indices 0 1 2 5 of each 6. */
-    dp_conv_code_t p34  = CCSDS;
-    p34.punct_period = 3u;
-    p34.punct_mask   = 0x27u; /* 0b100111 */
+    dp_conv_code_t p34 = CCSDS;
+    p34.punct_period   = 3u;
+    p34.punct_mask     = 0x27u; /* 0b100111 */
     DP_CHECK_MSG (dp_conv_code_valid (&p34), "a pattern that fits is a code");
     DP_CHECK (dp_conv_punctured (&p34));
 
     /* both-zero is none; one without the other is a typo */
     dp_conv_code_t bad = CCSDS;
-    bad.punct_mask  = 0x3u;
+    bad.punct_mask     = 0x3u;
     DP_CHECK_MSG (!dp_conv_code_valid (&bad), "a mask with no period");
     bad              = CCSDS;
     bad.punct_period = 3u;
@@ -280,7 +280,7 @@ main (void)
     };
     static const uint8_t in[N] = { 1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0 };
     uint8_t              mother[2 * N], got[2 * N];
-    dp_conv_enc_t           e;
+    dp_conv_enc_t        e;
     dp_conv_enc_init (&e);
     dp_conv_encode (&e, &CCSDS, in, N, mother, sizeof mother);
 
@@ -331,9 +331,9 @@ main (void)
     } pat[] = { { 3u, 0x27u }, { 2u, 0x7u }, { 5u, 0x3AFu }, { 7u, 0x2FFFu } };
     for (size_t q = 0; q < sizeof pat / sizeof pat[0]; q++)
       {
-        dp_conv_code_t c  = CCSDS;
-        c.punct_period = pat[q].period;
-        c.punct_mask   = pat[q].mask;
+        dp_conv_code_t c = CCSDS;
+        c.punct_period   = pat[q].period;
+        c.punct_mask     = pat[q].mask;
         DP_REQUIRE (dp_conv_code_valid (&c));
         for (unsigned ph = 0; ph < c.punct_period; ph++)
           for (size_t n_in = 0; n_in < 40u; n_in++)
@@ -371,9 +371,9 @@ main (void)
   /* ── 5c. refusals, by a poisoned buffer ────────────────────────────────*/
   {
     dp_conv_code_t p    = CCSDS;
-    p.punct_period   = 3u;
-    p.punct_mask     = 0x27u;
-    uint8_t    in[6] = { 1, 1, 0, 1, 0, 1 }, out[8];
+    p.punct_period      = 3u;
+    p.punct_mask        = 0x27u;
+    uint8_t       in[6] = { 1, 1, 0, 1, 0, 1 }, out[8];
     dp_conv_enc_t e;
     dp_conv_enc_init (&e);
     memset (out, 0xAA, sizeof out);

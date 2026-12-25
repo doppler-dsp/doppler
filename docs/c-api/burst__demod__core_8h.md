@@ -69,8 +69,8 @@ _Feedforward BPSK DSSS frame demodulator._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_burst\_demod\_state\_t**](structdp__burst__demod__state__t.md) \* | [**dp\_burst\_demod\_create\_desc**](#function-dp_burst_demod_create_desc) (const uint8\_t \* data\_code, size\_t data\_code\_len, const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* frame, size\_t spc, double chip\_rate, double carrier\_hz, double max\_rate, size\_t est\_segments, const char \*\* why) <br>_Create a demodulator from the frame DESCRIPTION the transmitter spread, in place of a sync word and a hand-counted_ `frame_syms` _._ |
-|  [**dp\_burst\_demod\_state\_t**](structdp__burst__demod__state__t.md) \* | [**dp\_burst\_demod\_create\_frame**](#function-dp_burst_demod_create_frame) (const uint8\_t \* data\_code, size\_t data\_code\_len, const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* frame, size\_t spc, double chip\_rate, double carrier\_hz, double max\_rate, size\_t est\_segments) <br>_Demodulate one captured burst's frame, feedforward and with no tracking loops._  |
+|  [**dp\_burst\_demod\_state\_t**](structdp__burst__demod__state__t.md) \* | [**dp\_burst\_demod\_create\_desc**](#function-dp_burst_demod_create_desc) (const uint8\_t \* data\_code, size\_t data\_code\_len, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, size\_t spc, double chip\_rate, double carrier\_hz, double max\_rate, size\_t est\_segments, const char \*\* why) <br>_Create a demodulator from the frame DESCRIPTION the transmitter spread, in place of a sync word and a hand-counted_ `frame_syms` _._ |
+|  [**dp\_burst\_demod\_state\_t**](structdp__burst__demod__state__t.md) \* | [**dp\_burst\_demod\_create\_frame**](#function-dp_burst_demod_create_frame) (const uint8\_t \* data\_code, size\_t data\_code\_len, const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* frame, size\_t spc, double chip\_rate, double carrier\_hz, double max\_rate, size\_t est\_segments) <br>_Demodulate one captured burst's frame, feedforward and with no tracking loops._  |
 |  size\_t | [**dp\_burst\_demod\_demod**](#function-dp_burst_demod_demod) ([**dp\_burst\_demod\_state\_t**](structdp__burst__demod__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, uint8\_t \* out, size\_t max\_out) <br>_Demodulate one burst end to end and write the frame's bits._  |
 |  size\_t | [**dp\_burst\_demod\_demod\_max\_out**](#function-dp_burst_demod_demod_max_out) ([**dp\_burst\_demod\_state\_t**](structdp__burst__demod__state__t.md) \* state) <br>_Max output bits = frame\_syms (caller sizes the buffer)._  |
 |  void | [**dp\_burst\_demod\_destroy**](#function-dp_burst_demod_destroy) ([**dp\_burst\_demod\_state\_t**](structdp__burst__demod__state__t.md) \* state) <br>_Destroy a demodulator._  |
@@ -140,9 +140,9 @@ start), then demod(burst). One `max_rate` knob spans near-static Doppler (0) to 
 ```C++
 const uint8_t    sb[3] = { 1, 0, 1 }, dcode[4] = { 1, 0, 1, 1 };
 const uint8_t    acode[8] = { 1, 1, 1, 0, 1, 0, 0, 1 };
-const wfm_seq_t  sync  = { .kind = WFM_SEQ_LITERAL, .bits = sb, .len = 3 };
-const wfm_seq_t  data  = { .kind = WFM_SEQ_DATA, .len = 8 };
-wfm_frame_desc_t f;
+const dp_wfm_seq_t  sync  = { .kind = DP_WFM_SEQ_LITERAL, .bits = sb, .len = 3 };
+const dp_wfm_seq_t  data  = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+dp_wfm_frame_desc_t f;
 dp_wfm_frame_fixed (&f, NULL, 0, &sync, &data, 1); // sync|data:8|crc16
 dp_burst_demod_state_t *d = dp_burst_demod_create_desc (
     dcode, 4, &f, 4, 1e6, 0.0, 0.0, 10, NULL);
@@ -173,7 +173,7 @@ _Create a demodulator from the frame DESCRIPTION the transmitter spread, in plac
 dp_burst_demod_state_t * dp_burst_demod_create_desc (
     const uint8_t * data_code,
     size_t data_code_len,
-    const wfm_frame_desc_t * frame,
+    const dp_wfm_frame_desc_t * frame,
     size_t spc,
     double chip_rate,
     double carrier_hz,
@@ -195,7 +195,7 @@ The sync word is the description's field 0 and `frame_syms` is its layout's leng
 
 * `data_code` the data spreading code, 0/1 chips. 
 * `data_code_len` its length (the spreading factor). 
-* `frame` the description (`const  wfm_frame_desc_t *`). 
+* `frame` the description (`const  dp_wfm_frame_desc_t *`). 
 * `spc` samples per chip. 
 * `chip_rate` chips per second. 
 * `carrier_hz` the carrier the baseband is offset by, Hz. 
@@ -213,10 +213,10 @@ the demodulator, or NULL with `why` set.
 
 ```C++
 const uint8_t    sb[3] = { 1, 0, 1 }, dcode[4] = { 1, 0, 1, 1 };
-const wfm_seq_t  sync  = { .kind = WFM_SEQ_LITERAL, .bits = sb,
+const dp_wfm_seq_t  sync  = { .kind = DP_WFM_SEQ_LITERAL, .bits = sb,
                            .len = 3 };
-const wfm_seq_t  data  = { .kind = WFM_SEQ_DATA, .len = 8 };
-wfm_frame_desc_t f;
+const dp_wfm_seq_t  data  = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+dp_wfm_frame_desc_t f;
 dp_wfm_frame_fixed (&f, NULL, 0, &sync, &data, 1); // sync|data:8|crc16
 const char *why = NULL;
 dp_burst_demod_state_t *d = dp_burst_demod_create_desc (
@@ -241,7 +241,7 @@ _Demodulate one captured burst's frame, feedforward and with no tracking loops._
 dp_burst_demod_state_t * dp_burst_demod_create_frame (
     const uint8_t * data_code,
     size_t data_code_len,
-    const wfm_frame_desc_t * frame,
+    const dp_wfm_frame_desc_t * frame,
     size_t spc,
     double chip_rate,
     double carrier_hz,
@@ -262,7 +262,7 @@ Give it the data spreading code and the frame description the transmitter spread
 
 * `data_code` the data spreading code, 0/1 chips. 
 * `data_code_len` its length (the spreading factor). 
-* `frame` the description (`const  wfm_frame_desc_t *`). 
+* `frame` the description (`const  dp_wfm_frame_desc_t *`). 
 * `spc` samples per chip. 
 * `chip_rate` chips per second. 
 * `carrier_hz` the carrier the baseband is offset by, Hz. 

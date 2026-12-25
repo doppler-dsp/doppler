@@ -33,10 +33,10 @@ _A general OFDM modulator: constellation points and a layout in, baseband sample
 
 | Type | Name |
 | ---: | :--- |
+| struct | [**dp\_ofdm\_class\_t**](structdp__ofdm__class__t.md) <br>_One kind of OFDM symbol. The arrays are owned by the modulator, copied in by_ [_**dp\_ofdm\_add\_class()**_](ofdm__core_8h.md#function-dp_ofdm_add_class) _and_[_**dp\_ofdm\_add\_fixed()**_](ofdm__core_8h.md#function-dp_ofdm_add_fixed) _._ |
+| struct | [**dp\_ofdm\_fixed\_t**](structdp__ofdm__fixed__t.md) <br>_One entry of a class's fixed pattern._  |
+| struct | [**dp\_ofdm\_run\_t**](structdp__ofdm__run__t.md) <br>_A run of OFDM symbols of one class._  |
 | struct | [**dp\_ofdm\_state\_t**](structdp__ofdm__state__t.md) <br>_Ofdm state: the layout (configuration) and the position in it (state)._  |
-| struct | [**ofdm\_class\_t**](structofdm__class__t.md) <br>_One kind of OFDM symbol. The arrays are owned by the modulator, copied in by_ [_**dp\_ofdm\_add\_class()**_](ofdm__core_8h.md#function-dp_ofdm_add_class) _and_[_**dp\_ofdm\_add\_fixed()**_](ofdm__core_8h.md#function-dp_ofdm_add_fixed) _._ |
-| struct | [**ofdm\_fixed\_t**](structofdm__fixed__t.md) <br>_One entry of a class's fixed pattern._  |
-| struct | [**ofdm\_run\_t**](structofdm__run__t.md) <br>_A run of OFDM symbols of one class._  |
 
 
 
@@ -113,15 +113,15 @@ _A general OFDM modulator: constellation points and a layout in, baseband sample
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**OFDM\_ALL\_PHASES**](ofdm__core_8h.md#define-ofdm_all_phases)  `0xFFFFFFFFu`<br>_A fixed entry that applies in every pattern phase._  |
-| define  | [**OFDM\_COUNT\_MAX**](ofdm__core_8h.md#define-ofdm_count_max)  `65536u`<br>_Most classes, and most fixed entries per class, a layout holds._  |
-| define  | [**OFDM\_CP\_DEFAULT**](ofdm__core_8h.md#define-ofdm_cp_default)  `0xFFFFFFFFu`<br>_A run's cyclic prefix that keeps its class's._  |
-| define  | [**OFDM\_DATA**](ofdm__core_8h.md#define-ofdm_data)  `1u`<br>_A subcarrier map value: the subcarrier carries a data point._  |
-| define  | [**OFDM\_NULL**](ofdm__core_8h.md#define-ofdm_null)  `0u`<br>_A subcarrier map value: the subcarrier carries nothing._  |
-| define  | [**OFDM\_N\_FFT\_MAX**](ofdm__core_8h.md#define-ofdm_n_fft_max)  `65536u`<br>_Largest transform length of a class._  |
-| define  | [**OFDM\_N\_PHASE\_MAX**](ofdm__core_8h.md#define-ofdm_n_phase_max)  `4096u`<br>_Largest pattern period of a class, in OFDM symbols._  |
-| define  | [**OFDM\_STATE\_MAGIC**](ofdm__core_8h.md#define-ofdm_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('O', 'F', 'D', 'M')`<br>_State blob magic ('O','F','D','M')._  |
-| define  | [**OFDM\_STATE\_VERSION**](ofdm__core_8h.md#define-ofdm_state_version)  `1u`<br>_State blob layout version._  |
+| define  | [**DP\_OFDM\_ALL\_PHASES**](ofdm__core_8h.md#define-dp_ofdm_all_phases)  `0xFFFFFFFFu`<br>_A fixed entry that applies in every pattern phase._  |
+| define  | [**DP\_OFDM\_COUNT\_MAX**](ofdm__core_8h.md#define-dp_ofdm_count_max)  `65536u`<br>_Most classes, and most fixed entries per class, a layout holds._  |
+| define  | [**DP\_OFDM\_CP\_DEFAULT**](ofdm__core_8h.md#define-dp_ofdm_cp_default)  `0xFFFFFFFFu`<br>_A run's cyclic prefix that keeps its class's._  |
+| define  | [**DP\_OFDM\_DATA**](ofdm__core_8h.md#define-dp_ofdm_data)  `1u`<br>_A subcarrier map value: the subcarrier carries a data point._  |
+| define  | [**DP\_OFDM\_NULL**](ofdm__core_8h.md#define-dp_ofdm_null)  `0u`<br>_A subcarrier map value: the subcarrier carries nothing._  |
+| define  | [**DP\_OFDM\_N\_FFT\_MAX**](ofdm__core_8h.md#define-dp_ofdm_n_fft_max)  `65536u`<br>_Largest transform length of a class._  |
+| define  | [**DP\_OFDM\_N\_PHASE\_MAX**](ofdm__core_8h.md#define-dp_ofdm_n_phase_max)  `4096u`<br>_Largest pattern period of a class, in OFDM symbols._  |
+| define  | [**DP\_OFDM\_STATE\_MAGIC**](ofdm__core_8h.md#define-dp_ofdm_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('O', 'F', 'D', 'M')`<br>_State blob magic ('O','F','D','M')._  |
+| define  | [**DP\_OFDM\_STATE\_VERSION**](ofdm__core_8h.md#define-dp_ofdm_state_version)  `1u`<br>_State blob layout version._  |
 
 ## Detailed Description
 
@@ -205,8 +205,8 @@ Copies `subcarrier_map`. The optional per-subcarrier gains and the polarity sequ
 
 
 * `state` The modulator. 
-* `n_fft` Transform length, 2 to OFDM\_N\_FFT\_MAX. 
-* `subcarrier_map` `n_fft` entries, index `k + n_fft/2`, each OFDM\_DATA or OFDM\_NULL. 
+* `n_fft` Transform length, 2 to DP\_OFDM\_N\_FFT\_MAX. 
+* `subcarrier_map` `n_fft` entries, index `k + n_fft/2`, each DP\_OFDM\_DATA or DP\_OFDM\_NULL. 
 * `subcarrier_map_len` Must equal `n_fft`. 
 * `useful` Body samples read cyclically from the transform; 0 reads as `n_fft`. 
 * `cyclic_prefix` Default prefix, samples; at most `useful`. 
@@ -266,7 +266,7 @@ A fixed entry displaces data on its subcarrier in its phase (when the map has da
 
 * `state` The modulator. 
 * `class_index` An existing class. 
-* `phase` The pattern phase it belongs to, below the class's `n_phase`, or OFDM\_ALL\_PHASES. 
+* `phase` The pattern phase it belongs to, below the class's `n_phase`, or DP\_OFDM\_ALL\_PHASES. 
 * `k` Subcarrier, `-(n_fft/2) .. n_fft - n_fft/2 - 1` in integer division: up to `n_fft/2 - 1` at an even length, and `n_fft/2` at an odd one. 
 * `value` The value placed. 
 
@@ -384,7 +384,7 @@ int dp_ofdm_add_run (
 * `state` The modulator. 
 * `class_index` An existing class. 
 * `count` OFDM symbols, at least 1. 
-* `cyclic_prefix` Override of the class's prefix, or OFDM\_CP\_DEFAULT; at most the class's `useful`. 
+* `cyclic_prefix` Override of the class's prefix, or DP\_OFDM\_CP\_DEFAULT; at most the class's `useful`. 
 * `polarity_offset` Polarity element of the run's first symbol. 
 * `first_phase` Pattern phase of the run's first symbol. 
 
@@ -1090,11 +1090,11 @@ Blob size in bytes.
 
 
 
-### define OFDM\_ALL\_PHASES 
+### define DP\_OFDM\_ALL\_PHASES 
 
 _A fixed entry that applies in every pattern phase._ 
 ```C++
-#define OFDM_ALL_PHASES `0xFFFFFFFFu`
+#define DP_OFDM_ALL_PHASES `0xFFFFFFFFu`
 ```
 
 
@@ -1104,11 +1104,11 @@ _A fixed entry that applies in every pattern phase._
 
 
 
-### define OFDM\_COUNT\_MAX 
+### define DP\_OFDM\_COUNT\_MAX 
 
 _Most classes, and most fixed entries per class, a layout holds._ 
 ```C++
-#define OFDM_COUNT_MAX `65536u`
+#define DP_OFDM_COUNT_MAX `65536u`
 ```
 
 
@@ -1118,11 +1118,11 @@ _Most classes, and most fixed entries per class, a layout holds._
 
 
 
-### define OFDM\_CP\_DEFAULT 
+### define DP\_OFDM\_CP\_DEFAULT 
 
 _A run's cyclic prefix that keeps its class's._ 
 ```C++
-#define OFDM_CP_DEFAULT `0xFFFFFFFFu`
+#define DP_OFDM_CP_DEFAULT `0xFFFFFFFFu`
 ```
 
 
@@ -1132,11 +1132,11 @@ _A run's cyclic prefix that keeps its class's._
 
 
 
-### define OFDM\_DATA 
+### define DP\_OFDM\_DATA 
 
 _A subcarrier map value: the subcarrier carries a data point._ 
 ```C++
-#define OFDM_DATA `1u`
+#define DP_OFDM_DATA `1u`
 ```
 
 
@@ -1146,11 +1146,11 @@ _A subcarrier map value: the subcarrier carries a data point._
 
 
 
-### define OFDM\_NULL 
+### define DP\_OFDM\_NULL 
 
 _A subcarrier map value: the subcarrier carries nothing._ 
 ```C++
-#define OFDM_NULL `0u`
+#define DP_OFDM_NULL `0u`
 ```
 
 
@@ -1160,11 +1160,11 @@ _A subcarrier map value: the subcarrier carries nothing._
 
 
 
-### define OFDM\_N\_FFT\_MAX 
+### define DP\_OFDM\_N\_FFT\_MAX 
 
 _Largest transform length of a class._ 
 ```C++
-#define OFDM_N_FFT_MAX `65536u`
+#define DP_OFDM_N_FFT_MAX `65536u`
 ```
 
 
@@ -1174,11 +1174,11 @@ _Largest transform length of a class._
 
 
 
-### define OFDM\_N\_PHASE\_MAX 
+### define DP\_OFDM\_N\_PHASE\_MAX 
 
 _Largest pattern period of a class, in OFDM symbols._ 
 ```C++
-#define OFDM_N_PHASE_MAX `4096u`
+#define DP_OFDM_N_PHASE_MAX `4096u`
 ```
 
 
@@ -1188,11 +1188,11 @@ _Largest pattern period of a class, in OFDM symbols._
 
 
 
-### define OFDM\_STATE\_MAGIC 
+### define DP\_OFDM\_STATE\_MAGIC 
 
 _State blob magic ('O','F','D','M')._ 
 ```C++
-#define OFDM_STATE_MAGIC `DP_FOURCC ('O', 'F', 'D', 'M')`
+#define DP_OFDM_STATE_MAGIC `DP_FOURCC ('O', 'F', 'D', 'M')`
 ```
 
 
@@ -1202,11 +1202,11 @@ _State blob magic ('O','F','D','M')._
 
 
 
-### define OFDM\_STATE\_VERSION 
+### define DP\_OFDM\_STATE\_VERSION 
 
 _State blob layout version._ 
 ```C++
-#define OFDM_STATE_VERSION `1u`
+#define DP_OFDM_STATE_VERSION `1u`
 ```
 
 

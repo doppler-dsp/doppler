@@ -113,8 +113,8 @@ _BurstDespreader component API._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**BURST\_DESPREADER\_STATE\_MAGIC**](burst__despreader__core_8h.md#define-burst_despreader_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('B','D','S','P')`<br>_Blob magic for a BurstDespreader state blob ("BDSP")._  |
-| define  | [**BURST\_DESPREADER\_STATE\_VERSION**](burst__despreader__core_8h.md#define-burst_despreader_state_version)  `3u /\* v3: the acq code travels; sizing keys checked first (#2041) \*/`<br>_Blob layout version for a BurstDespreader state blob._  |
+| define  | [**DP\_BURST\_DESPREADER\_STATE\_MAGIC**](burst__despreader__core_8h.md#define-dp_burst_despreader_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('B','D','S','P')`<br>_Blob magic for a BurstDespreader state blob ("BDSP")._  |
+| define  | [**DP\_BURST\_DESPREADER\_STATE\_VERSION**](burst__despreader__core_8h.md#define-dp_burst_despreader_state_version)  `3u /\* v3: the acq code travels; sizing keys checked first (#2041) \*/`<br>_Blob layout version for a BurstDespreader state blob._  |
 
 ## Detailed Description
 
@@ -163,7 +163,7 @@ size_t dp_burst_despreader_bits (
 Same streaming kernel as [**dp\_burst\_despreader\_steps()**](burst__despreader__core_8h.md#function-dp_burst_despreader_steps), but emits the hard decision instead of the complex symbol.
 
 
-**Polarity is the library's one rule** ([**mpsk\_core.h**](mpsk__core_8h.md), [**mpsk\_bpsk\_bit()**](mpsk__core_8h.md#function-mpsk_bpsk_bit)): bit b is sent as `1 - 2b`, so a bit is 1 when Re(prompt) is NEGATIVE and 0 when it is zero or positive  the inverse of [**dp\_bin\_to\_nrz()**](cvt__core_8h.md#function-dp_bin_to_nrz), and the same decision [**dp\_nrz\_to\_bin()**](cvt__core_8h.md#function-dp_nrz_to_bin) makes. The decisions are absolute relative to the carrier phase the loop locks at. With a [**dp\_burst\_despreader\_set\_acq()**](burst__despreader__core_8h.md#function-dp_burst_despreader_set_acq) preamble  a known +1  that phase is the preamble's, so the payload decodes as sent from any starting phase, seeded or not (#2664). With no preamble the caller's phase is the reference: a burst at phase 0 decodes as sent and one at pi decodes complemented.
+**Polarity is the library's one rule** ([**mpsk\_core.h**](mpsk__core_8h.md), [**dp\_mpsk\_bpsk\_bit()**](mpsk__core_8h.md#function-dp_mpsk_bpsk_bit)): bit b is sent as `1 - 2b`, so a bit is 1 when Re(prompt) is NEGATIVE and 0 when it is zero or positive  the inverse of [**dp\_bin\_to\_nrz()**](cvt__core_8h.md#function-dp_bin_to_nrz), and the same decision [**dp\_nrz\_to\_bin()**](cvt__core_8h.md#function-dp_nrz_to_bin) makes. The decisions are absolute relative to the carrier phase the loop locks at. With a [**dp\_burst\_despreader\_set\_acq()**](burst__despreader__core_8h.md#function-dp_burst_despreader_set_acq) preamble  a known +1  that phase is the preamble's, so the payload decodes as sent from any starting phase, seeded or not (#2664). With no preamble the caller's phase is the reference: a burst at phase 0 decodes as sent and one at pi decodes complemented.
 
 
 
@@ -1074,11 +1074,11 @@ Always 0, meaning "size the output from the input length" (one symbol per sf\*sp
 
 
 
-### define BURST\_DESPREADER\_STATE\_MAGIC 
+### define DP\_BURST\_DESPREADER\_STATE\_MAGIC 
 
 _Blob magic for a BurstDespreader state blob ("BDSP")._ 
 ```C++
-#define BURST_DESPREADER_STATE_MAGIC `DP_FOURCC ('B','D','S','P')`
+#define DP_BURST_DESPREADER_STATE_MAGIC `DP_FOURCC ('B','D','S','P')`
 ```
 
 
@@ -1088,11 +1088,11 @@ _Blob magic for a BurstDespreader state blob ("BDSP")._
 
 
 
-### define BURST\_DESPREADER\_STATE\_VERSION 
+### define DP\_BURST\_DESPREADER\_STATE\_VERSION 
 
 _Blob layout version for a BurstDespreader state blob._ 
 ```C++
-#define BURST_DESPREADER_STATE_VERSION `3u /* v3: the acq code travels; sizing keys checked first (#2041) */`
+#define DP_BURST_DESPREADER_STATE_VERSION `3u /* v3: the acq code travels; sizing keys checked first (#2041) */`
 ```
 
 

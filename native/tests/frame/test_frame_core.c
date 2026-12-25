@@ -82,9 +82,12 @@ main (void)
     dp_frame_state_t *f = dp_frame_create (pre3, 12, SYNC, 13, PAY, 16, 1);
     DP_REQUIRE_MSG (f, "a literal frame builds");
 
-    const dp_wfm_seq_t pre = { .kind = DP_WFM_SEQ_LITERAL, .bits = PRE, .len = 4 };
-    const dp_wfm_seq_t syn = { .kind = DP_WFM_SEQ_LITERAL, .bits = SYNC, .len = 13 };
-    const dp_wfm_seq_t pay = { .kind = DP_WFM_SEQ_LITERAL, .bits = PAY, .len = 16 };
+    const dp_wfm_seq_t pre
+        = { .kind = DP_WFM_SEQ_LITERAL, .bits = PRE, .len = 4 };
+    const dp_wfm_seq_t syn
+        = { .kind = DP_WFM_SEQ_LITERAL, .bits = SYNC, .len = 13 };
+    const dp_wfm_seq_t pay
+        = { .kind = DP_WFM_SEQ_LITERAL, .bits = PAY, .len = 16 };
     dp_wfm_frame_desc_t        w;
     dp_wfm_frame_desc_layout_t r;
     DP_REQUIRE (dp_wfm_frame_fixed (&w, &pre, 3, &syn, &pay, 1) == 0);
@@ -256,7 +259,8 @@ main (void)
        its producer by the same rule the by-name form uses, so a caller
        counting fields and a caller naming them build the same frame. */
     DP_CHECK (dp_frame_add_derived (b, "crc", DP_WFM_FRAME_CRC_BITS) == 2);
-    DP_CHECK (dp_frame_add_stage (b, DP_WFM_STAGE_CRC16, 1, 2, 0, 0, 0, 0) == 0);
+    DP_CHECK (dp_frame_add_stage (b, DP_WFM_STAGE_CRC16, 1, 2, 0, 0, 0, 0)
+              == 0);
     DP_CHECK_MSG (b->d.field[2].derived_by == 1u,
                   "the index form wired the trailer to stage 0 (PLUS ONE)");
     DP_REQUIRE_MSG (dp_frame_build (b) == 0, "the description builds");
@@ -304,7 +308,8 @@ main (void)
 
     /* A description is closed once built. */
     DP_CHECK (dp_frame_add_field (b, "late", PAY, 16) == -1);
-    DP_CHECK (dp_frame_add_stage (b, DP_WFM_STAGE_CRC16, 0, 1, 0, 0, 0, 0) == -1);
+    DP_CHECK (dp_frame_add_stage (b, DP_WFM_STAGE_CRC16, 0, 1, 0, 0, 0, 0)
+              == -1);
     DP_CHECK_MSG (dp_frame_build (b) == -1, "and cannot be built twice");
 
     free (bb);
@@ -375,17 +380,20 @@ main (void)
     dp_frame_state_t *b = empty_desc ();
     DP_REQUIRE (b != NULL);
     /* [ ASM | Transfer Frame | R-S check symbols ] */
-    DP_CHECK (dp_frame_add_field (b, "asm", asm_bits, DP_CCSDS_TM_ASM_BITS) == 0);
+    DP_CHECK (dp_frame_add_field (b, "asm", asm_bits, DP_CCSDS_TM_ASM_BITS)
+              == 0);
     DP_CHECK (dp_frame_add_field (b, "data", fbits, octets * 8u) == 1);
-    DP_CHECK (
-        dp_frame_add_derived (b, "parity", (size_t)DP_CCSDS_TM_RS_2E * DEPTH * 8u)
-        == 2);
+    DP_CHECK (dp_frame_add_derived (b, "parity",
+                                    (size_t)DP_CCSDS_TM_RS_2E * DEPTH * 8u)
+              == 2);
     /* The three covers ARE the coverage table: the outer code and the
        randomiser start behind the marker, the inner code does not. */
-    DP_CHECK (dp_frame_add_stage (b, DP_WFM_STAGE_RS, 1, 2, DEPTH, 0, 0, 0) == 0);
+    DP_CHECK (dp_frame_add_stage (b, DP_WFM_STAGE_RS, 1, 2, DEPTH, 0, 0, 0)
+              == 0);
     DP_CHECK (dp_frame_add_stage (b, DP_WFM_STAGE_RANDOMISE, 1, 2, 0, 0, 0, 0)
               == 1);
-    DP_CHECK (dp_frame_add_stage (b, DP_WFM_STAGE_CONV, 0, 3, 0, 2, 1, 0) == 2);
+    DP_CHECK (dp_frame_add_stage (b, DP_WFM_STAGE_CONV, 0, 3, 0, 2, 1, 0)
+              == 2);
     DP_REQUIRE_MSG (dp_frame_build (b) == 0,
                     "a CADU builds from a description");
 
@@ -480,8 +488,8 @@ main (void)
         dp_frame_state_t *b = empty_desc ();
         DP_REQUIRE (b != NULL);
         DP_CHECK (dp_frame_add_field (b, "payload", payload, 64) == 0);
-        DP_CHECK (dp_frame_add_stage (b, DP_WFM_STAGE_INTERLEAVE, 0, 1, 8, 0, 0,
-                                      pass ? 8u : 1u)
+        DP_CHECK (dp_frame_add_stage (b, DP_WFM_STAGE_INTERLEAVE, 0, 1, 8, 0,
+                                      0, pass ? 8u : 1u)
                   == 0);
         DP_REQUIRE (dp_frame_build (b) == 0);
         DP_REQUIRE (dp_frame_bits (b, 1, pass ? oct_out : bit_out, 64) == 64);
@@ -592,17 +600,19 @@ main (void)
        it: the Field parsed, then its name copied in. */
     dp_wfm_frame_desc_t t;
     memset (&t, 0, sizeof t);
-    const dp_wfm_seq_t sy = { .kind = DP_WFM_SEQ_LITERAL, .bits = SYNC, .len = 13 };
+    const dp_wfm_seq_t sy
+        = { .kind = DP_WFM_SEQ_LITERAL, .bits = SYNC, .len = 13 };
     DP_REQUIRE (dp_wfm_frame_add_field (&t, "sync", &sy, 0u) == 0);
     dp_wfm_field_t f;
-    uint8_t    *owned = NULL;
+    uint8_t       *owned = NULL;
     DP_REQUIRE (dp_wfm_field_parse ("data:24", &f, &owned, NULL) == DP_OK);
     DP_CHECK_MSG (owned == NULL, "a data field owns no bits");
     snprintf (f.name, sizeof f.name, "%s", "payload");
     t.field[t.n_fields++] = f;
     DP_REQUIRE (dp_wfm_frame_add_derived (&t, "crc", 16u) == 2);
-    DP_REQUIRE (dp_wfm_frame_add_stage (&t, DP_WFM_STAGE_CRC16, "payload", "crc")
-                == 0);
+    DP_REQUIRE (
+        dp_wfm_frame_add_stage (&t, DP_WFM_STAGE_CRC16, "payload", "crc")
+        == 0);
 
     DP_CHECK_MSG (same_field (&a->d.field[1], &t.field[1]),
                   "add_data builds the field `data:24` parses to");
@@ -619,7 +629,7 @@ main (void)
     /* A multi-frame source: 60 bits in 24-bit chunks is three frames, the
        last 12 bits of data and 12 of fill. Each chunk is assembled through
        both descriptions, the way a transmitter does per frame. */
-    const char     *why = NULL;
+    const char        *why = NULL;
     dp_wfm_data_src_t *src
         = dp_wfm_data_create ("0x0123456789ABCDE", NULL, 24u, "10", &why);
     DP_REQUIRE_MSG (src != NULL, why ? why : "data source");

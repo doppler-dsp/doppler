@@ -464,8 +464,9 @@ main (int argc, char **argv)
      symbol-normalized). The full 2 % settle (778.5 symbols) outlasts the
      725-symbol payload, so it cannot split a frame; a residual left by the
      gap is largest inside the first decay time. */
-  const size_t first_n = (size_t)ceil (dp_loop_filter_settle_time (
-      DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_ZETA, exp (-1.0)));
+  const size_t first_n = (size_t)ceil (
+      dp_loop_filter_settle_time (DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING,
+                                  DP_ASYNC_DSSS_RX_DEMOD_ZETA, exp (-1.0)));
 
   uint8_t code[PBT_SF];
   dp_dsss_gold_1023 (code);
@@ -901,8 +902,8 @@ main (int argc, char **argv)
       size_t genie_e = 0;
       for (long n = p0; n < p1 && n < n_sym; n++)
         if (cls[n] == PBT_TC)
-          genie_e
-              += dp_mpsk_bpsk_bit (gy[n]) != (dp_air_symbol_bit (&air, 0, n) > 0);
+          genie_e += dp_mpsk_bpsk_bit (gy[n])
+                     != (dp_air_symbol_bit (&air, 0, n) > 0);
       for (long n = p0; n < p1 && n < n_sym; n++)
         {
           if (cls[n] == PBT_ACQ)

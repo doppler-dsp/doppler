@@ -19,7 +19,7 @@ extern "C"
 {
 #endif
 
-  typedef hbdecim_r2c_state_t dp_HalfbandDecimatorR2C_state_t;
+  typedef dp_hbdecim_r2c_state_t dp_HalfbandDecimatorR2C_state_t;
 
   /* ------------------------------------------------------------------ */
   /* Lifecycle                                                           */

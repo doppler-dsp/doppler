@@ -161,7 +161,7 @@ size_t dp_boxcar_state_t::len;
 
 
 
-window length (1 .. BOXCAR\_MAX\_LEN). 
+window length (1 .. DP\_BOXCAR\_MAX\_LEN). 
  
 
 
@@ -192,7 +192,7 @@ ring write index (0 .. len-1).
 ### variable ring 
 
 ```C++
-float _Complex dp_boxcar_state_t::ring[BOXCAR_MAX_LEN];
+float _Complex dp_boxcar_state_t::ring[DP_BOXCAR_MAX_LEN];
 ```
 
 

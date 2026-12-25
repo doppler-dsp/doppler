@@ -110,9 +110,10 @@ main (void)
   const double b = dp_timing_mcrb (DP_RC_PULSE_IANDD, 0.0, 4.0, 4.0, 128.0);
   printf ("  rectangle, sps 4, 128 symbols, 4 dB: %.4f symbols rms\n",
           sqrt (b));
-  DP_CHECK (fabs (b * 128.0 * pow (10.0, 0.4)
-                  - 1.0 / (8.0 * PI * PI * xi_of (DP_RC_PULSE_IANDD, 0.0, 4.0)))
-            < 1e-12);
+  DP_CHECK (
+      fabs (b * 128.0 * pow (10.0, 0.4)
+            - 1.0 / (8.0 * PI * PI * xi_of (DP_RC_PULSE_IANDD, 0.0, 4.0)))
+      < 1e-12);
   /* every bad argument is refused */
   DP_CHECK (isnan (dp_timing_mcrb (DP_RC_PULSE_NONE, 0.35, 4.0, 4.0, 128.0)));
   DP_CHECK (isnan (dp_timing_mcrb (DP_RC_PULSE_RRC, 1.5, 4.0, 4.0, 128.0)));

@@ -98,7 +98,7 @@ the guide's own pages speak different dialects: the CLI and JSON pages say
 
 | Where you are | What a source is called                                     | What a segment is called        |
 | ------------- | ----------------------------------------------------------- | ------------------------------- |
-| C API         | `dp_wfm_source_t`                                              | `dp_wfm_segment_t`                 |
+| C API         | `dp_wfm_source_t`                                           | `dp_wfm_segment_t`              |
 | Scene JSON    | an entry in `"sum"`                                         | an entry in `"segments"`        |
 | CLI           | the flags themselves — one run describes exactly one source | `--count` / `--off` on that run |
 | Python        | `Synth`                                                     | `Segment`                       |

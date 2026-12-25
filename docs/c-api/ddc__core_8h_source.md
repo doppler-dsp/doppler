@@ -31,7 +31,7 @@ extern "C"
 {
 #endif
 
-  typedef struct ddc_state
+  typedef struct dp_ddc_state
   {
     dp_lo_state_t            *lo; 
     dp_RateConverter_state_t *rc; 
@@ -106,16 +106,16 @@ size_t dp_ddc_execute_max_out(dp_ddc_state_t *state, size_t x_len);
 
   /* ── Serializable state — complex DDC (LO + RateConverter) ─────────────────
    * Standard bytes interface (see dp_state.h):
-   * `[dp_state_hdr_t][ddc_extra_t][lo][rc]`.  Like ddcr without the real-input
-   * halfband front end; `rate` is the layout key. */
+   * `[dp_state_hdr_t][dp_ddc_extra_t][lo][rc]`.  Like ddcr without the
+   * real-input halfband front end; `rate` is the layout key. */
 
   typedef struct
   {
     double rate; 
-  } ddc_extra_t;
+  } dp_ddc_extra_t;
 
-#define DDC_STATE_MAGIC DP_FOURCC ('D', 'D', 'C', '_')
-#define DDC_STATE_VERSION 1u
+#define DP_DDC_STATE_MAGIC DP_FOURCC ('D', 'D', 'C', '_')
+#define DP_DDC_STATE_VERSION 1u
 
   size_t dp_ddc_state_bytes (const dp_ddc_state_t *state);
   void dp_ddc_get_state (const dp_ddc_state_t *state, void *blob);

@@ -85,7 +85,7 @@ _Farrow interpolator state (4-tap delay line + order)._ [More...](#detailed-desc
 ## Detailed Description
 
 
-Public so a timing loop can embed it by value; treat the delay line as internal (drive it through farrow\_push / farrow\_eval). 
+Public so a timing loop can embed it by value; treat the delay line as internal (drive it through dp\_farrow\_push / dp\_farrow\_eval). 
 
 
     
@@ -120,7 +120,7 @@ int dp_farrow_state_t::order;
 
 
 
-FARROW\_LINEAR / \_PARABOLIC / \_CUBIC. 
+DP\_FARROW\_LINEAR / \_PARABOLIC / \_CUBIC. 
  
 
 

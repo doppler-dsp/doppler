@@ -35,8 +35,8 @@ main (void)
 {
   /* ── 1. impulse response: C1 is G1, C2 is ~G2 ─────────────────────────── */
   {
-    uint8_t    in[7] = { 1, 0, 0, 0, 0, 0, 0 };
-    uint8_t    out[14];
+    uint8_t       in[7] = { 1, 0, 0, 0, 0, 0, 0 };
+    uint8_t       out[14];
     dp_conv_enc_t s;
     dp_conv_enc_init (&s);
     dp_conv_encode (&s, &dp_CCSDS_TM_CONV, in, 7, out, sizeof out);
@@ -56,8 +56,8 @@ main (void)
 
   /* ── 2. the inversion, isolated ───────────────────────────────────────── */
   {
-    uint8_t    in[32] = { 0 };
-    uint8_t    out[64];
+    uint8_t       in[32] = { 0 };
+    uint8_t       out[64];
     dp_conv_enc_t s;
     dp_conv_enc_init (&s);
     dp_conv_encode (&s, &dp_CCSDS_TM_CONV, in, 32, out, sizeof out);
@@ -81,7 +81,7 @@ main (void)
     for (size_t i = 0; i < sizeof in; i++)
       in[i] = (uint8_t)((i * 5u + 1u) & 1u);
 
-    uint8_t    whole[40], split[40];
+    uint8_t       whole[40], split[40];
     dp_conv_enc_t a, b;
     dp_conv_enc_init (&a);
     dp_conv_encode (&a, &dp_CCSDS_TM_CONV, in, 20, whole, sizeof whole);
@@ -97,8 +97,8 @@ main (void)
 
   /* ── 4. the rate is 1/2, and max_out says so ──────────────────────────── */
   {
-    uint8_t    in[9] = { 1, 0, 1, 1, 0, 0, 1, 0, 1 };
-    uint8_t    out[18];
+    uint8_t       in[9] = { 1, 0, 1, 1, 0, 0, 1, 0, 1 };
+    uint8_t       out[18];
     dp_conv_enc_t s;
     dp_conv_enc_init (&s);
     const size_t got

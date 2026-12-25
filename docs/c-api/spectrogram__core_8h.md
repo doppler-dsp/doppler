@@ -112,8 +112,8 @@ _Streaming spectrogram: a stream of any-size chunks in, rows of nfft-bin spectra
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**SPECTROGRAM\_STATE\_MAGIC**](spectrogram__core_8h.md#define-spectrogram_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('S', 'P', 'G', 'M')`<br>_State-blob magic ('SPGM')._  |
-| define  | [**SPECTROGRAM\_STATE\_VERSION**](spectrogram__core_8h.md#define-spectrogram_state_version)  `2u`<br>_State-blob layout version. v2: the blob carries the configuration (mode, nfft, hop, window, beta) so a restore refuses a blob whose rows would mean something else (#2102)._  |
+| define  | [**DP\_SPECTROGRAM\_STATE\_MAGIC**](spectrogram__core_8h.md#define-dp_spectrogram_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('S', 'P', 'G', 'M')`<br>_State-blob magic ('SPGM')._  |
+| define  | [**DP\_SPECTROGRAM\_STATE\_VERSION**](spectrogram__core_8h.md#define-dp_spectrogram_state_version)  `2u`<br>_State-blob layout version. v2: the blob carries the configuration (mode, nfft, hop, window, beta) so a restore refuses a blob whose rows would mean something else (#2102)._  |
 
 ## Detailed Description
 
@@ -121,7 +121,7 @@ _Streaming spectrogram: a stream of any-size chunks in, rows of nfft-bin spectra
 A row is the PSD of one frame, and nothing else: row k is PSD's per-frame kernel applied to stream samples [k\*hop, k\*hop + nfft)  [**dp\_psd\_frame\_linear()**](psd__core_8h.md#function-dp_psd_frame_linear) for power rows, the default, or [**dp\_psd\_frame\_db()**](psd__core_8h.md#function-dp_psd_frame_db) for dB rows, which a caller asks for by name. So the window, the FFT and the full-scale reference are PSD's own, and a full-scale tone on a bin reads 1.0 in power, 0 dB in dB. The rows are a function of the INPUT STREAM, not of how it was split into calls: pushing it in one call, a sample at a time, or in any other partition gives the same rows, bit for bit.
 
 
-The object composes and re-implements none of its parts. The carry between calls is the ring's framed face (DECLARE\_DP\_BUFFER\_FRAMES): fewer than nfft samples are held once a push returns, so the state blob has a size that depends on nfft alone. The spectrum is PSD's per-frame kernel, held by value ([**dp\_psd\_kernel\_t**](structdp__psd__kernel__t.md)): the window, the transform and the full-scale reference, and none of PSD's averaging. It does not average rows (fold them with AccTrace), detect, display or decimate.
+The object composes and re-implements none of its parts. The carry between calls is the ring's framed face (DP\_DECLARE\_BUFFER\_FRAMES): fewer than nfft samples are held once a push returns, so the state blob has a size that depends on nfft alone. The spectrum is PSD's per-frame kernel, held by value ([**dp\_psd\_kernel\_t**](structdp__psd__kernel__t.md)): the window, the transform and the full-scale reference, and none of PSD's averaging. It does not average rows (fold them with AccTrace), detect, display or decimate.
 
 
 Lifecycle: [**dp\_spectrogram\_create()**](spectrogram__core_8h.md#function-dp_spectrogram_create), then any number of [**dp\_spectrogram\_push()**](spectrogram__core_8h.md#function-dp_spectrogram_push) calls, then [**dp\_spectrogram\_flush()**](spectrogram__core_8h.md#function-dp_spectrogram_flush) once to end the stream, then [**dp\_spectrogram\_destroy()**](spectrogram__core_8h.md#function-dp_spectrogram_destroy). A short output buffer never loses input: push stops at a whole row and [**dp\_spectrogram\_consumed()**](spectrogram__core_8h.md#function-dp_spectrogram_consumed) says where to resume.
@@ -646,11 +646,11 @@ Blob size in bytes.
 
 
 
-### define SPECTROGRAM\_STATE\_MAGIC 
+### define DP\_SPECTROGRAM\_STATE\_MAGIC 
 
 _State-blob magic ('SPGM')._ 
 ```C++
-#define SPECTROGRAM_STATE_MAGIC `DP_FOURCC ('S', 'P', 'G', 'M')`
+#define DP_SPECTROGRAM_STATE_MAGIC `DP_FOURCC ('S', 'P', 'G', 'M')`
 ```
 
 
@@ -660,11 +660,11 @@ _State-blob magic ('SPGM')._
 
 
 
-### define SPECTROGRAM\_STATE\_VERSION 
+### define DP\_SPECTROGRAM\_STATE\_VERSION 
 
 _State-blob layout version. v2: the blob carries the configuration (mode, nfft, hop, window, beta) so a restore refuses a blob whose rows would mean something else (#2102)._ 
 ```C++
-#define SPECTROGRAM_STATE_VERSION `2u`
+#define DP_SPECTROGRAM_STATE_VERSION `2u`
 ```
 
 

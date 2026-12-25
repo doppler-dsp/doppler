@@ -106,7 +106,7 @@ float _Complex* dp_fir_state_t::delay;
 
 
 
-Delay line: the last num\_taps - 1 inputs, oldest first. Running state, written by every execute/fir\_step call and zeroed by [**dp\_fir\_reset()**](fir__core_8h.md#function-dp_fir_reset); NULL when num\_taps == 1. 
+Delay line: the last num\_taps - 1 inputs, oldest first. Running state, written by every execute/dp\_fir\_step call and zeroed by [**dp\_fir\_reset()**](fir__core_8h.md#function-dp_fir_reset); NULL when num\_taps == 1. 
 
 
         

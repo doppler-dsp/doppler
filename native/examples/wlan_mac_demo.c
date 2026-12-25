@@ -35,8 +35,8 @@ main (void)
     header[i] = (uint8_t)(i * 5 + 1);
   for (int i = 0; i < 100; i++)
     body[i] = (uint8_t)(i * 7 + 3);
-  const size_t n
-      = dp_wlan_mpdu (DP_WLAN_MAC_DATA, header, 24, body, 100, psdu, sizeof psdu);
+  const size_t n = dp_wlan_mpdu (DP_WLAN_MAC_DATA, header, 24, body, 100, psdu,
+                                 sizeof psdu);
   printf ("--- 1. %zu octets in, a %zu-octet PSDU out ---\n", (size_t)124, n);
   ok &= (n == 128);
   ok &= (memcmp (psdu, header, 24) == 0);
@@ -56,8 +56,8 @@ main (void)
    *    the nine ASCII digits: CBF43926, appended least significant first. */
   const uint8_t digits[9] = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
   uint8_t       check[16];
-  const size_t  nc
-      = dp_wlan_mpdu (DP_WLAN_MAC_FCS, NULL, 0, digits, 9, check, sizeof check);
+  const size_t  nc = dp_wlan_mpdu (DP_WLAN_MAC_FCS, NULL, 0, digits, 9, check,
+                                   sizeof check);
   printf ("--- 2. The FCS ---\n    123456789 -> %02X %02X %02X %02X "
           "(the check value CBF43926, least significant octet first)\n\n",
           check[9], check[10], check[11], check[12]);

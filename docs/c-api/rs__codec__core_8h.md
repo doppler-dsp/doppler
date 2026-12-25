@@ -107,14 +107,14 @@ _The Reed-Solomon codec, as an object over_ `rs` _._[More...](#detailed-descript
 `rs` owns the CODE — the field, the derived tables, the systematic encoder, the syndromes and the Berlekamp-Massey / Chien / Forney decoder, for any RS code over `GF(2^J)`. This owns the OBJECT built over one: the five numbers that name a code, bound to the tables derived from them, so a caller cannot pair the wrong two.
 
 
-**It is not a second implementation.** Every function here calls the matching `rs_*` kernel. Two Reed-Solomon implementations for one code family is how a root offset or a basis convention comes to differ between them — and both of those are invisible to a round trip, because a matched decoder inverts whatever the encoder did.
+**It is not a second implementation.** Every function here calls the matching `dp_rs_*` kernel. Two Reed-Solomon implementations for one code family is how a root offset or a basis convention comes to differ between them — and both of those are invisible to a round trip, because a matched decoder inverts whatever the encoder did.
 
 
 ### Why this exists at all
 
 
 
-`dp_rs_encode`, `dp_rs_syndromes` and `dp_rs_codeword_ok` were reachable from Python only through `wfm_frame_desc_t`'s Reed-Solomon stage, which binds to `dp_ccsds_tm_frame_ops` and carries an interleaving depth rather than a code. So Python could run exactly ONE Reed-Solomon code — CCSDS's — and only inside a frame (doppler#900).
+`dp_rs_encode`, `dp_rs_syndromes` and `dp_rs_codeword_ok` were reachable from Python only through `dp_wfm_frame_desc_t`'s Reed-Solomon stage, which binds to `dp_ccsds_tm_frame_ops` and carries an interleaving depth rather than a code. So Python could run exactly ONE Reed-Solomon code — CCSDS's — and only inside a frame (doppler#900).
 
 
 

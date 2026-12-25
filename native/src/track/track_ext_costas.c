@@ -743,7 +743,7 @@ static PyGetSetDef Costas_getset[] = {
     (setter)Costas_setprop_norm_freq,
     "Tracked carrier frequency: the NCO frequency register.\n", NULL },
   { "lock_metric", (getter)Costas_getprop_lock_metric, NULL,
-    "Lock-metric EMA: |Re P|/|P| smoothed by COSTAS_LOCK_ALPHA.\n", NULL },
+    "Lock-metric EMA: |Re P|/|P| smoothed by DP_COSTAS_LOCK_ALPHA.\n", NULL },
   { "locked", (getter)Costas_getprop_locked, NULL,
     "Current carrier lock decision: True after the verify count of "
     "consecutive above-threshold symbols, False again after the drop count of "
@@ -1009,14 +1009,14 @@ static PyMethodDef CostasObj_methods[] = {
     "metric above up_thresh and drops after n_down consecutive symbols below\n"
     "down_thresh. The defaults derive from the metric's own H0 statistics —\n"
     "with no carrier, |Re P|/|P| = |cos(theta)| for a uniform theta, whose\n"
-    "mean is 2/pi (~0.637) and per-symbol std ~0.31; the COSTAS_LOCK_ALPHA =\n"
-    "0.1 EMA reduces that to ~0.071, so the default declare threshold 0.85\n"
-    "sits ~3 sigma above the no-carrier mean, with the drop threshold at\n"
-    "0.78 for level hysteresis and 8-up/32-down verify counts for time\n"
-    "hysteresis (declare fast, drop reluctantly — the EMA already correlates\n"
-    "adjacent looks, so the counts guard against band-edge dwell rather than\n"
-    "compounding i.i.d. probabilities). A live lock survives the re-tune;\n"
-    "the in-flight verify run restarts.\n"
+    "mean is 2/pi (~0.637) and per-symbol std ~0.31; the\n"
+    "DP_COSTAS_LOCK_ALPHA = 0.1 EMA reduces that to ~0.071, so the default\n"
+    "declare threshold 0.85 sits ~3 sigma above the no-carrier mean, with\n"
+    "the drop threshold at 0.78 for level hysteresis and 8-up/32-down verify\n"
+    "counts for time hysteresis (declare fast, drop reluctantly — the EMA\n"
+    "already correlates adjacent looks, so the counts guard against\n"
+    "band-edge dwell rather than compounding i.i.d. probabilities). A live\n"
+    "lock survives the re-tune; the in-flight verify run restarts.\n"
     "\n"
     "Parameters\n"
     "----------\n"

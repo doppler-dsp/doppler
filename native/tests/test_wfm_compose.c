@@ -98,19 +98,20 @@ test_the_create_snr_seam (void)
      value here would silently move the noise of every composed source,
      and the generator's own conversion would then be applied twice. */
   {
-    const int types[] = { DP_WFM_SYNTH_TONE, DP_WFM_SYNTH_NOISE,  DP_WFM_SYNTH_PN,
-                          DP_WFM_SYNTH_BPSK, DP_WFM_SYNTH_QPSK,   DP_WFM_SYNTH_CHIRP,
-                          DP_WFM_SYNTH_BITS, DP_WFM_SYNTH_SYMBOLS };
+    const int types[]
+        = { DP_WFM_SYNTH_TONE, DP_WFM_SYNTH_NOISE,  DP_WFM_SYNTH_PN,
+            DP_WFM_SYNTH_BPSK, DP_WFM_SYNTH_QPSK,   DP_WFM_SYNTH_CHIRP,
+            DP_WFM_SYNTH_BITS, DP_WFM_SYNTH_SYMBOLS };
     const int modes[] = { 0, 1, 2, 3 };
     for (size_t t = 0; t < sizeof types / sizeof types[0]; t++)
       for (size_t m = 0; m < sizeof modes / sizeof modes[0]; m++)
         {
           dp_wfm_source_t s = { 0 };
-          s.type         = types[t];
-          s.sps          = 8;
-          s.snr_mode     = modes[m];
-          int    mode    = -1;
-          double got     = dp_wfm_source_create_snr (&s, 1e6, 7.5, &mode);
+          s.type            = types[t];
+          s.sps             = 8;
+          s.snr_mode        = modes[m];
+          int    mode       = -1;
+          double got        = dp_wfm_source_create_snr (&s, 1e6, 7.5, &mode);
           DP_REQUIRE_MSG (got == 7.5,
                           "a non-dsss source's SNR passes through");
           DP_REQUIRE_MSG (mode == modes[m],
@@ -129,13 +130,13 @@ test_the_create_snr_seam (void)
     const size_t sf  = 8; /* chips per data symbol */
     const int    sps = 2; /* samples per chip      */
     /* burst: the span is sf*sps = 16 samples, so 10log10(16) = 12.0412 dB */
-    dp_wfm_source_t b  = { 0 };
-    b.type          = DP_WFM_SYNTH_DSSS;
-    b.sps           = sps;
-    b.snr_mode      = 3; /* esno */
-    b.data_code.len = sf;
-    int    mode     = -1;
-    double got      = dp_wfm_source_create_snr (&b, 1e6, 9.0, &mode);
+    dp_wfm_source_t b = { 0 };
+    b.type            = DP_WFM_SYNTH_DSSS;
+    b.sps             = sps;
+    b.snr_mode        = 3; /* esno */
+    b.data_code.len   = sf;
+    int    mode       = -1;
+    double got        = dp_wfm_source_create_snr (&b, 1e6, 9.0, &mode);
     DP_REQUIRE_MSG (mode == 1, "a dsss source is handed over as fs");
     DP_REQUIRE_MSG (dp_near (got, 9.0 - 12.041199826559248, 1e-9),
                     "burst span is sf*sps -- 9 dB Es/N0 over 16 samples is "
@@ -146,9 +147,9 @@ test_the_create_snr_seam (void)
        synchronous case the continuous mode exists to avoid, so a fixture
        where they agree would prove nothing -- these deliberately differ. */
     dp_wfm_source_t c = b;
-    c.symbol_rate  = 12500.0; /* fs/symbol_rate = 80 samples */
-    mode           = -1;
-    got            = dp_wfm_source_create_snr (&c, 1e6, 9.0, &mode);
+    c.symbol_rate     = 12500.0; /* fs/symbol_rate = 80 samples */
+    mode              = -1;
+    got               = dp_wfm_source_create_snr (&c, 1e6, 9.0, &mode);
     DP_REQUIRE_MSG (mode == 1, "continuous dsss too");
     DP_REQUIRE_MSG (dp_near (got, 9.0 - 19.030899869919434, 1e-9),
                     "continuous span is fs/symbol_rate (80), NOT sf*sps");
@@ -158,16 +159,17 @@ test_the_create_snr_seam (void)
   }
 
   /* ── a CLEAN dsss source passes through, or the no-AWGN shortcut dies ─
-     dp_wfm_synth_create() skips AWGN entirely at snr >= DP_WFM_SYNTH_SNR_CLEAN.
-     Pre-referring a clean figure would push it below the threshold and
-     make every clean dsss source pay for noise it did not ask for. */
+     dp_wfm_synth_create() skips AWGN entirely at snr >=
+     DP_WFM_SYNTH_SNR_CLEAN. Pre-referring a clean figure would push it below
+     the threshold and make every clean dsss source pay for noise it did not
+     ask for. */
   {
-    dp_wfm_source_t s  = { 0 };
-    s.type          = DP_WFM_SYNTH_DSSS;
-    s.sps           = 2;
-    s.snr_mode      = 3;
-    s.data_code.len = 8;
-    int    mode     = -1;
+    dp_wfm_source_t s = { 0 };
+    s.type            = DP_WFM_SYNTH_DSSS;
+    s.sps             = 2;
+    s.snr_mode        = 3;
+    s.data_code.len   = 8;
+    int    mode       = -1;
     double got
         = dp_wfm_source_create_snr (&s, 1e6, DP_WFM_SYNTH_SNR_CLEAN, &mode);
     DP_REQUIRE_MSG (got >= DP_WFM_SYNTH_SNR_CLEAN,
@@ -193,18 +195,19 @@ test_the_two_faces_agree (void)
   float _Complex *b = malloc (n * sizeof *b);
   DP_REQUIRE_MSG (a && b, "faces: alloc");
 
-  const int types[] = { DP_WFM_SYNTH_TONE, DP_WFM_SYNTH_BPSK, DP_WFM_SYNTH_QPSK,
-                        DP_WFM_SYNTH_PN, DP_WFM_SYNTH_NOISE };
+  const int types[]
+      = { DP_WFM_SYNTH_TONE, DP_WFM_SYNTH_BPSK, DP_WFM_SYNTH_QPSK,
+          DP_WFM_SYNTH_PN, DP_WFM_SYNTH_NOISE };
   for (size_t t = 0; t < sizeof types / sizeof types[0]; t++)
     for (int noisy = 0; noisy <= 1; noisy++)
       {
         dp_wfm_source_t s = { 0 };
-        s.type         = types[t];
-        s.sps          = 8;
-        s.seed         = 5;
-        s.pn_length    = 9;
-        s.snr          = noisy ? 9.0 : 100.0;
-        s.snr_mode     = noisy ? 3 : 0;
+        s.type            = types[t];
+        s.sps             = 8;
+        s.seed            = 5;
+        s.pn_length       = 9;
+        s.snr             = noisy ? 9.0 : 100.0;
+        s.snr_mode        = noisy ? 3 : 0;
 
         dp_wfm_synth_state_t *comp = dp_wfm_compose_build_synth (
             &s, 1e6, n, s.freq, s.snr, s.f_end, 0, 0, 0);
@@ -230,7 +233,7 @@ test_the_two_faces_agree (void)
    * block, so the standalone face swept over whatever the caller read first.
    * A declared span must reach BOTH faces, and must beat the on-time. */
   {
-    dp_wfm_source_t s             = { 0 };
+    dp_wfm_source_t s          = { 0 };
     s.type                     = DP_WFM_SYNTH_CHIRP;
     s.freq                     = 1e5;
     s.f_end                    = 3e5;
@@ -276,7 +279,7 @@ test_the_two_faces_agree (void)
   {
     static const uint8_t code[8] = { 1, 0, 0, 1, 1, 0, 1, 0 };
     static const uint8_t pay[5]  = { 1, 0, 1, 1, 0 };
-    dp_wfm_source_t         s       = { 0 };
+    dp_wfm_source_t      s       = { 0 };
     s.type                       = DP_WFM_SYNTH_DSSS;
     s.sps                        = 2;
     s.seed                       = 3;
@@ -342,7 +345,7 @@ test_the_two_faces_agree (void)
 static size_t
 wire_bits (const dp_wfm_source_t *src, uint8_t *out, size_t n)
 {
-  dp_wfm_source_t s            = *src;
+  dp_wfm_source_t s         = *src;
   s.modulation              = 1; /* bpsk */
   const size_t          sps = (s.sps < 1) ? 1u : (size_t)s.sps;
   dp_wfm_synth_state_t *sy = dp_wfm_compose_build_synth (&s, 1.0, n * sps, 0.0,
@@ -373,17 +376,17 @@ wire_bits (const dp_wfm_source_t *src, uint8_t *out, size_t n)
  * The sequences are borrowed; the marker's bits are static. Returns 0. */
 typedef struct
 {
-  int              asm_;    /* the 0x1ACFFC1D marker, first            */
+  int                 asm_;    /* the 0x1ACFFC1D marker, first            */
   const dp_wfm_seq_t *pre;     /* preamble, or NULL                        */
-  size_t           reps;    /* its repetitions                          */
+  size_t              reps;    /* its repetitions                          */
   const dp_wfm_seq_t *sync;    /* sync word, or NULL                       */
   const dp_wfm_seq_t *payload; /* the payload: a data:LEN field this long,
                                its bits the source's data (#1718)      */
-  int      crc;             /* CRC-16 over the payload                  */
-  unsigned rs;              /* outer code depth; 0 = none               */
-  unsigned rand;            /* randomiser: 1 = 10.4.1, 2 = 10.4.2       */
-  unsigned ilv, unit;       /* interleaver depth and unit bits          */
-  int      conv;            /* inner code over every field              */
+  int      crc;                /* CRC-16 over the payload                  */
+  unsigned rs;                 /* outer code depth; 0 = none               */
+  unsigned rand;               /* randomiser: 1 = 10.4.1, 2 = 10.4.2       */
+  unsigned ilv, unit;          /* interleaver depth and unit bits          */
+  int      conv;               /* inner code over every field              */
 } coded_t;
 
 static int
@@ -396,8 +399,8 @@ coded_frame (const coded_t *c, dp_wfm_frame_desc_t *d)
     {
       dp_ccsds_tm_asm_bits (marker);
       const dp_wfm_seq_t m = { .kind = DP_WFM_SEQ_LITERAL,
-                            .bits = marker,
-                            .len  = DP_CCSDS_TM_ASM_BITS };
+                               .bits = marker,
+                               .len  = DP_CCSDS_TM_ASM_BITS };
       if (dp_wfm_frame_add_field (d, "asm", &m, 0u) < 0)
         return -1;
       first = "asm";
@@ -432,22 +435,23 @@ coded_frame (const coded_t *c, dp_wfm_frame_desc_t *d)
     return -1;
   if (c->rs)
     {
-      if ((st = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_RS, "payload", last)) < 0)
+      if ((st = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_RS, "payload", last))
+          < 0)
         return -1;
       d->stage[st].depth = c->rs;
     }
   if (c->rand)
     {
-      if ((st
-           = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_RANDOMISE, "payload", last))
+      if ((st = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_RANDOMISE, "payload",
+                                        last))
           < 0)
         return -1;
       d->stage[st].depth = c->rand;
     }
   if (c->ilv)
     {
-      if ((st
-           = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_INTERLEAVE, "payload", last))
+      if ((st = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_INTERLEAVE, "payload",
+                                        last))
           < 0)
         return -1;
       d->stage[st].depth     = c->ilv;
@@ -455,7 +459,8 @@ coded_frame (const coded_t *c, dp_wfm_frame_desc_t *d)
     }
   if (c->conv)
     {
-      if ((st = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_CONV, first, last)) < 0)
+      if ((st = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_CONV, first, last))
+          < 0)
         return -1;
       d->stage[st].emit_num = 2u; /* rate 1/2 */
       d->stage[st].emit_den = 1u;
@@ -488,13 +493,13 @@ test_a_source_carries_the_frame_a_caller_built (void)
     payload_bits[i] = (uint8_t)(i & 1u);
 
   dp_wfm_seq_t marker  = { 0 };
-  marker.kind       = DP_WFM_SEQ_LITERAL;
-  marker.bits       = marker_bits;
-  marker.len        = 16;
+  marker.kind          = DP_WFM_SEQ_LITERAL;
+  marker.bits          = marker_bits;
+  marker.len           = 16;
   dp_wfm_seq_t payload = { 0 };
-  payload.kind      = DP_WFM_SEQ_LITERAL;
-  payload.bits      = payload_bits;
-  payload.len       = 24;
+  payload.kind         = DP_WFM_SEQ_LITERAL;
+  payload.bits         = payload_bits;
+  payload.len          = 24;
 
   /* The payload is the frame's data:LEN field, its bits the source's data
      (doppler#1718): a description says where the data goes, never what. */
@@ -508,14 +513,16 @@ test_a_source_carries_the_frame_a_caller_built (void)
       dp_wfm_frame_add_field (&d, "payload", &dq, 0u) == 1,
       "frame: dp_wfm_frame_add_field (&d, 'payload', &dq, 0u) == 1");
   DP_REQUIRE_MSG (
-      dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "payload") == 0,
-      "frame: dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, 'payload', 'payl");
+      dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "payload")
+          == 0,
+      "frame: dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, 'payload', "
+      "'payl");
 
   dp_wfm_source_t src = { 0 };
-  src.type         = DP_WFM_SYNTH_BITS;
-  src.pn_length    = 7;
-  src.modulation   = 1; /* bpsk */
-  src.sps          = 1;
+  src.type            = DP_WFM_SYNTH_BITS;
+  src.pn_length       = 7;
+  src.modulation      = 1; /* bpsk */
+  src.sps             = 1;
 
   /* With nothing set the source is unframed -- the precondition that makes
      the next lines mean something rather than restating a default. */
@@ -587,12 +594,12 @@ test_a_source_carries_the_frame_a_caller_built (void)
                 && dp_wfm_frame_add_field (&fixed, "payload", &payload, 0u)
                        == 1);
     dp_wfm_source_t once = { 0 };
-    once.type         = DP_WFM_SYNTH_BITS;
-    once.pn_length    = 7;
-    once.modulation   = 1;
-    once.sps          = 1;
-    once.snr          = 200.0;
-    once.frame        = &fixed;
+    once.type            = DP_WFM_SYNTH_BITS;
+    once.pn_length       = 7;
+    once.modulation      = 1;
+    once.sps             = 1;
+    once.snr             = 200.0;
+    once.frame           = &fixed;
     DP_REQUIRE_MSG (dp_wfm_source_error (&once) == NULL,
                     "a carried frame of fixed bits needs no data source");
     enum
@@ -682,24 +689,24 @@ test_a_carried_frame_survives_the_scene_json (void)
       = { 1, 1, 0, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1 };
 
   dp_wfm_seq_t marker = { 0 };
-  marker.kind      = DP_WFM_SEQ_LITERAL;
-  marker.bits      = marker_bits;
-  marker.len       = 8;
+  marker.kind         = DP_WFM_SEQ_LITERAL;
+  marker.bits         = marker_bits;
+  marker.len          = 8;
 
   dp_wfm_seq_t payload = { 0 };
-  payload.kind      = DP_WFM_SEQ_LITERAL;
-  payload.bits      = payload_bits;
-  payload.len       = 16;
+  payload.kind         = DP_WFM_SEQ_LITERAL;
+  payload.bits         = payload_bits;
+  payload.len          = 16;
 
   /* A GENERATED field, so the seq marshaling this reuses is exercised too:
      the parameters cross, not a million-symbol run. */
   dp_wfm_seq_t code = { 0 };
-  code.kind      = DP_WFM_SEQ_PN;
-  code.len       = 31;
-  code.reg_bits  = 5;
-  code.poly      = 0x12u;
-  code.seed      = 1u;
-  code.lfsr      = 0;
+  code.kind         = DP_WFM_SEQ_PN;
+  code.len          = 31;
+  code.reg_bits     = 5;
+  code.poly         = 0x12u;
+  code.seed         = 1u;
+  code.lfsr         = 0;
 
   dp_wfm_frame_desc_t d;
   memset (&d, 0, sizeof d);
@@ -709,13 +716,14 @@ test_a_carried_frame_survives_the_scene_json (void)
                   "json-frame: add_field code == 1");
   DP_REQUIRE_MSG (dp_wfm_frame_add_derived (&d, "check", 16u) == 2,
                   "json-frame: add_derived check == 2");
-  DP_REQUIRE_MSG (dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "code", "check")
-                      == 0,
-                  "json-frame: add_stage crc16 == 0");
+  DP_REQUIRE_MSG (
+      dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "code", "check") == 0,
+      "json-frame: add_stage crc16 == 0");
   /* A second named kind, renderable, so this scene is one the composer
      accepts; the caller's-own-kind case is its own block after this one. */
   DP_REQUIRE_MSG (
-      dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_RANDOMISE, "mark", "check") == 1,
+      dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_RANDOMISE, "mark", "check")
+          == 1,
       "json-frame: add_stage randomise == 1");
   /* A stage carrying NON-ZERO geometry, and deliberately geometry no assert
      below reads back field-by-field. That is what gives the byte-identical
@@ -724,7 +732,8 @@ test_a_carried_frame_survives_the_scene_json (void)
      key, and only the string comparison notices. With every uncompared key
      sitting at 0 the re-emit could not fail, and would be decoration. */
   DP_REQUIRE_MSG (
-      dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_INTERLEAVE, "mark", "check") == 2,
+      dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_INTERLEAVE, "mark", "check")
+          == 2,
       "json-frame: add_stage interleave == 2");
   /* depth x unit_bits must divide the 55 bits it covers (8 + 31 + 16), or
      the interleaver refuses and -- since the composer builds each source at
@@ -742,12 +751,12 @@ test_a_carried_frame_survives_the_scene_json (void)
      given, and a payload that did not survive the round trip would make the
      reject below fire for the wrong reason. */
   dp_wfm_source_t src = { .type      = DP_WFM_SYNTH_BITS,
-                       .freq      = 0.0,
-                       .snr       = 40.0,
-                       .snr_mode  = 0,
-                       .seed      = 1,
-                       .sps       = 4,
-                       .pn_length = 7 };
+                          .freq      = 0.0,
+                          .snr       = 40.0,
+                          .snr_mode  = 0,
+                          .seed      = 1,
+                          .sps       = 4,
+                          .pn_length = 7 };
   /* The description is the whole frame; the bits its data:LEN field
      carries are the source's data. */
   src.frame = &d;
@@ -767,8 +776,8 @@ test_a_carried_frame_survives_the_scene_json (void)
   dp_wfm_compose_state_t *c = dp_wfm_compose_from_json (js1);
   DP_REQUIRE_MSG (c, "json-frame: from_json");
 
-  size_t               n  = 0;
-  int                  rp = 0, ct = 0;
+  size_t                  n  = 0;
+  int                     rp = 0, ct = 0;
   const dp_wfm_segment_t *gs = dp_wfm_compose_segments (c, &n, &rp, &ct);
   DP_REQUIRE_MSG (gs && n == 1 && gs[0].n_sources == 1,
                   "json-frame: one segment, one source came back");
@@ -819,12 +828,12 @@ test_a_carried_frame_survives_the_scene_json (void)
      than accepted and rendered as a silent gap: both halves are pinned. */
   {
     dp_wfm_frame_desc_t du = d;
-    du.stage[1].kind    = DP_WFM_STAGE_USER + 1u;
+    du.stage[1].kind       = DP_WFM_STAGE_USER + 1u;
     dp_wfm_source_t su     = src;
-    su.frame            = &du;
+    su.frame               = &du;
     dp_wfm_segment_t sgu   = seg;
-    sgu.sources         = &su;
-    char *ju            = dp_wfm_spec_to_json (&sgu, 1, 0, 0, 0, 0.0);
+    sgu.sources            = &su;
+    char *ju               = dp_wfm_spec_to_json (&sgu, 1, 0, 0, 0, 0.0);
     DP_REQUIRE_MSG (
         ju && strstr (ju, "4097"),
         "json-frame: a caller's own kind is written as its integer");
@@ -886,14 +895,14 @@ test_a_framed_pn_type_sends_its_frame (void)
   const size_t         nw         = sizeof want - 1u; /* 13 + 8 + 16 */
 
   dp_wfm_source_t src = { 0 };
-  src.type         = DP_WFM_SYNTH_BPSK;
-  src.sps          = 1;
-  src.seed         = 5;
-  src.pn_length    = 7;
-  src.snr          = 100.0;
-  src.data.kind    = DP_WFM_SEQ_LITERAL;
-  src.data.bits    = pay;
-  src.data.len     = sizeof pay;
+  src.type            = DP_WFM_SYNTH_BPSK;
+  src.sps             = 1;
+  src.seed            = 5;
+  src.pn_length       = 7;
+  src.snr             = 100.0;
+  src.data.kind       = DP_WFM_SEQ_LITERAL;
+  src.data.bits       = pay;
+  src.data.len        = sizeof pay;
   /* Barker-13 | payload | CRC-16: a frame DESCRIPTION, since a source
      carries neither a sync word nor a CRC of its own. */
   const dp_wfm_seq_t barker_seq
@@ -919,8 +928,9 @@ test_a_framed_pn_type_sends_its_frame (void)
   const struct
   {
     int type, modulation;
-  } T[]
-      = { { DP_WFM_SYNTH_BPSK, 1 }, { DP_WFM_SYNTH_QPSK, 2 }, { DP_WFM_SYNTH_PN, 1 } };
+  } T[] = { { DP_WFM_SYNTH_BPSK, 1 },
+            { DP_WFM_SYNTH_QPSK, 2 },
+            { DP_WFM_SYNTH_PN, 1 } };
   for (size_t t = 0; t < sizeof T / sizeof T[0]; t++)
     for (int noisy = 0; noisy <= 2; noisy++)
       {
@@ -928,18 +938,18 @@ test_a_framed_pn_type_sends_its_frame (void)
            synth's own auto is fs); noisy in Eb/No, where qpsk's two bits
            per symbol count and a BITS synth's one would not. */
         dp_wfm_source_t s = src;
-        s.type         = T[t].type;
-        s.sps          = 4;
-        s.snr          = noisy ? 9.0 : 100.0;
-        s.snr_mode     = noisy == 2 ? 2 : 0;
+        s.type            = T[t].type;
+        s.sps             = 4;
+        s.snr             = noisy ? 9.0 : 100.0;
+        s.snr_mode        = noisy == 2 ? 2 : 0;
 
         /* The twin: the same frame as a `bits` source with the mapping the
            type names, its noise stated over fs -- what the TYPE's own
            reference resolves to, through the shared conversion. */
         dp_wfm_source_t tw = s;
-        tw.type         = DP_WFM_SYNTH_BITS;
-        tw.modulation   = T[t].modulation;
-        tw.snr_mode     = noisy ? 1 : 0;
+        tw.type            = DP_WFM_SYNTH_BITS;
+        tw.modulation      = T[t].modulation;
+        tw.snr_mode        = noisy ? 1 : 0;
         tw.snr = noisy ? dp_wfm_snr_over_fs (s.snr_mode, s.type, s.sps, 0, 0.0,
                                              s.snr)
                        : 100.0;
@@ -970,7 +980,7 @@ test_a_framed_pn_type_sends_its_frame (void)
      unframed PN source. */
   {
     dp_wfm_source_t u = src;
-    u.frame        = NULL;
+    u.frame           = NULL;
     memset (&u.data, 0, sizeof u.data);
     DP_REQUIRE (!dp_wfm_source_has_frame (&u));
     DP_CHECK_MSG (dp_wfm_source_synth_type (&u) == DP_WFM_SYNTH_BPSK,
@@ -1005,7 +1015,7 @@ test_frame_from_json_directly (void)
         "\"depth\":4,\"unit_bits\":31},"
         "{\"kind\":\"conv\",\"first_field\":0,\"n_fields\":3,"
         "\"emit_num\":2,\"emit_den\":1}]}";
-  const char       *why = "unset";
+  const char          *why = "unset";
   dp_wfm_frame_desc_t *d   = dp_wfm_frame_from_json (full, &why);
   DP_REQUIRE_MSG (d != NULL, "frame_from_json: a full description reads");
   DP_CHECK_MSG (why == NULL, "frame_from_json: success leaves why NULL");
@@ -1072,7 +1082,7 @@ test_frame_from_json_directly (void)
 
   /* The header's @code example, as written. */
   {
-    const char       *why;
+    const char          *why;
     dp_wfm_frame_desc_t *ex = dp_wfm_frame_from_json (
         "{\"fields\": [{\"name\": \"sync\", \"spec\": \"0x1ACFFC1D\"},"
         "              {\"name\": \"data\", \"spec\": \"pn:31:5*4\"}]}",
@@ -1128,7 +1138,7 @@ test_frame_refuse_text (void)
                 "frame_refuse_text: why may be NULL");
   /* The header's @code example, as written. */
   {
-    const char       *w;
+    const char          *w;
     dp_wfm_frame_desc_t *d = dp_wfm_frame_refuse_text ("{\"fields\": []}", &w);
     DP_CHECK_MSG (d == NULL && strstr (w, "FrameDesc"),
                   "frame_refuse_text @code: NULL, why names FrameDesc");
@@ -1162,7 +1172,7 @@ test_frame_to_json_copy (void)
                     && strstr (once, "\"kind\":\"crc16\""),
                 "frame_to_json: fields, a derived field and the stage");
   dp_wfm_frame_desc_t *back  = dp_wfm_frame_from_json (once, NULL);
-  char             *twice = dp_wfm_frame_to_json (back);
+  char                *twice = dp_wfm_frame_to_json (back);
   DP_CHECK_MSG (back && twice && strcmp (once, twice) == 0,
                 "frame_to_json: parse(to_json(d)) writes the same text");
   DP_CHECK_MSG (dp_wfm_frame_to_json (NULL) == NULL,
@@ -1232,12 +1242,12 @@ static dp_wfm_source_t
 data_line (void)
 {
   dp_wfm_source_t s = { 0 };
-  s.type         = DP_WFM_SYNTH_BITS;
-  s.snr          = 200.0;
-  s.seed         = 1;
-  s.sps          = 1;
-  s.pn_length    = 7;
-  s.data_len     = 16;
+  s.type            = DP_WFM_SYNTH_BITS;
+  s.snr             = 200.0;
+  s.seed            = 1;
+  s.sps             = 1;
+  s.pn_length       = 7;
+  s.data_len        = 16;
   return s;
 }
 
@@ -1261,8 +1271,9 @@ test_a_finite_data_source_sets_the_run (void)
   uint8_t bits[48], got[48];
   six_bits (bits);
   dp_wfm_source_t src = data_line ();
-  src.data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 48 };
-  dp_wfm_segment_t           seg = { .sources = &src, .n_sources = 1, .fs = 1e6 };
+  src.data
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 48 };
+  dp_wfm_segment_t        seg = { .sources = &src, .n_sources = 1, .fs = 1e6 };
   dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&seg, 1, 0, 0);
   DP_REQUIRE_MSG (c != NULL, "a source drawing from a Field composes");
   float _Complex out[200];
@@ -1277,13 +1288,16 @@ test_a_finite_data_source_sets_the_run (void)
   /* One 8-bit frame of 0xFF; the second frame's 4 bits padded from fill. */
   static const uint8_t twelve[12] = { 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0 };
   static const uint8_t f01[2]     = { 0, 1 };
-  src.data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = twelve, .len = 12 };
-  src.data_len = 8;
+  src.data                        = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                                    .bits = twelve,
+                                                    .len  = 12 };
+  src.data_len                    = 8;
   DP_CHECK_MSG (dp_wfm_source_error (&src) != NULL,
                 "12 bits in 8-bit frames with no fill: refused before a "
                 "sample");
-  src.fill = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = f01, .len = 2 };
-  c        = dp_wfm_compose_create (&seg, 1, 0, 0);
+  src.fill
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = f01, .len = 2 };
+  c = dp_wfm_compose_create (&seg, 1, 0, 0);
   DP_REQUIRE (c != NULL);
   DP_CHECK_MSG (dp_wfm_compose_execute (c, out, 200) == 16,
                 "two 8-bit frames, the last padded");
@@ -1308,19 +1322,20 @@ test_a_dsss_burst_draws_a_chunk_per_burst (void)
   uint8_t              bits[48];
   six_bits (bits);
   dp_wfm_source_t src = data_line ();
-  src.type         = DP_WFM_SYNTH_DSSS;
+  src.type            = DP_WFM_SYNTH_DSSS;
   src.acq_code
       = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = acq, .len = SF };
   src.acq_reps = 1;
   src.data_code
       = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = code, .len = SF };
-  src.data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 48 };
+  src.data
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 48 };
   DP_REQUIRE_MSG (dp_wfm_source_error (&src) == NULL,
                   "a data source on a dsss burst is a source");
   DP_REQUIRE_MSG (dp_wfm_source_data_samples (&src, 1e6, 1) == NCH,
                   "a burst's samples are its chips at sps 1");
 
-  dp_wfm_segment_t           seg = { .sources = &src, .n_sources = 1, .fs = 1e6 };
+  dp_wfm_segment_t        seg = { .sources = &src, .n_sources = 1, .fs = 1e6 };
   dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&seg, 1, 0, 0);
   DP_REQUIRE_MSG (c != NULL, "it composes");
   float _Complex out[NBUR * NCH + 64];
@@ -1361,7 +1376,7 @@ test_a_dsss_burst_draws_a_chunk_per_burst (void)
     dp_wfm_frame_desc_t fd;
     const dp_wfm_seq_t  dotted = { .kind = DP_WFM_SEQ_DOTTED, .len = 8 };
     DP_REQUIRE (dp_wfm_frame_fixed (&fd, NULL, 0, NULL, &dotted, 0) == 0);
-    dp_wfm_source_t bare         = src;
+    dp_wfm_source_t bare      = src;
     bare.frame                = &fd;
     dp_wfm_synth_state_t *syn = dp_wfm_synth_create (
         DP_WFM_SYNTH_DSSS, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
@@ -1384,8 +1399,9 @@ test_a_dsss_burst_draws_a_chunk_per_burst (void)
   static const uint8_t zero[1] = { 0 };
   src.data                     = (dp_wfm_seq_t){ 0 };
   src.data_from_file           = "-";
-  src.fill = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
-  c        = dp_wfm_compose_create (&seg, 1, 0, 0);
+  src.fill
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
+  c = dp_wfm_compose_create (&seg, 1, 0, 0);
   DP_REQUIRE_MSG (c != NULL, "a dsss burst over stdin composes");
   float _Complex piped[NBUR * NCH + 64];
   size_t m = 0, got;
@@ -1420,15 +1436,16 @@ test_continuous_dsss_draws_a_bit_per_symbol (void)
   static const uint8_t code[5] = { 1, 1, 0, 1, 0 };
   uint8_t              bits[48];
   six_bits (bits);
-  const double fs = 1e6, rate = fs / 3.7; /* 3.7 chips per data symbol */
-  const double cps = (fs / 1.0) / rate;   /* the kernel's own expression */
+  const double    fs = 1e6, rate = fs / 3.7; /* 3.7 chips per data symbol */
+  const double    cps = (fs / 1.0) / rate;   /* the kernel's own expression */
   dp_wfm_source_t src = data_line ();
-  src.type         = DP_WFM_SYNTH_DSSS;
-  src.symbol_rate  = rate;
-  src.data_len     = 0;
+  src.type            = DP_WFM_SYNTH_DSSS;
+  src.symbol_rate     = rate;
+  src.data_len        = 0;
   src.data_code
       = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = code, .len = 5 };
-  src.data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 48 };
+  src.data
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 48 };
   DP_REQUIRE_MSG (dp_wfm_source_error (&src) == NULL,
                   "a data source on continuous dsss is a source");
   /* 48 symbols of 3.7 chips: chips 0..177 (floor(177/3.7) = 47), 178 of
@@ -1438,7 +1455,7 @@ test_continuous_dsss_draws_a_bit_per_symbol (void)
                     && dp_wfm_source_data_samples (&src, fs, 48) == len,
                 "the run is every chip of the 48 data symbols, no more");
 
-  dp_wfm_segment_t           seg = { .sources = &src, .n_sources = 1, .fs = fs };
+  dp_wfm_segment_t        seg = { .sources = &src, .n_sources = 1, .fs = fs };
   dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&seg, 1, 0, 0);
   DP_REQUIRE_MSG (c != NULL, "it composes");
   float _Complex out[256];
@@ -1486,7 +1503,7 @@ test_continuous_dsss_draws_a_bit_per_symbol (void)
      chip long -- so the end is read from the chips the kernel sends, not
      from an expression this test would compile its own way. */
   {
-    dp_wfm_source_t g     = src;
+    dp_wfm_source_t g  = src;
     g.symbol_rate      = 2700.0;
     g.data_from_file   = NULL;
     const double   gfs = 6138000.0 / 2.0; /* sps 1: chips are samples */
@@ -1497,8 +1514,8 @@ test_continuous_dsss_draws_a_bit_per_symbol (void)
     for (size_t t = 0; t < 2; t++)
       {
         g.data               = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
-                                            .bits = alt,
-                                            .len  = ds[t] };
+                                               .bits = alt,
+                                               .len  = ds[t] };
         const size_t    nmax = 60000;
         float _Complex *x    = malloc (nmax * sizeof *x);
         DP_REQUIRE (x != NULL);
@@ -1535,14 +1552,16 @@ test_continuous_dsss_draws_a_bit_per_symbol (void)
   /* What has no meaning without a frame is refused, each by name. */
   static const uint8_t zero[1] = { 0 };
   src.data_from_file           = NULL;
-  src.data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 48 };
+  src.data
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 48 };
   src.data_len    = 8;
   const char *why = dp_wfm_source_error (&src);
   DP_CHECK_MSG (why && strstr (why, "data_len does not apply"),
                 "data_len on continuous dsss is refused by name");
   src.data_len = 0;
-  src.fill = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
-  why      = dp_wfm_source_error (&src);
+  src.fill
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
+  why = dp_wfm_source_error (&src);
   DP_CHECK_MSG (why && strstr (why, "fill does not apply"), "and fill");
   src.fill           = (dp_wfm_seq_t){ 0 };
   src.dsss_code_only = 1;
@@ -1571,7 +1590,7 @@ test_continuous_dsss_code_only_window (void)
 {
   static const uint8_t code[5] = { 1, 1, 0, 1, 0 };
   const double         fs = 1e6, rate = fs / 3.7;
-  dp_wfm_source_t         src = data_line ();
+  dp_wfm_source_t      src = data_line ();
   src.type                 = DP_WFM_SYNTH_DSSS;
   src.symbol_rate          = rate;
   src.data_len             = 0;
@@ -1592,7 +1611,7 @@ test_continuous_dsss_code_only_window (void)
                   "a window on continuous dsss is a source");
   dp_wfm_synth_state_t *sa
       = dp_wfm_compose_build_synth (&src, fs, 0, 0.0, 200.0, 0.0, 0, 0, 0);
-  dp_wfm_source_t plain      = src;
+  dp_wfm_source_t plain   = src;
   plain.code_only_symbols = plain.frame_symbols = 0;
   dp_wfm_synth_state_t *sb
       = dp_wfm_compose_build_synth (&plain, fs, 0, 0.0, 200.0, 0.0, 0, 0, 0);
@@ -1613,10 +1632,10 @@ test_continuous_dsss_code_only_window (void)
                 "and it is not the windowless stream");
 
   /* Each rule, refused by name. */
-  const char  *why;
+  const char     *why;
   dp_wfm_source_t r = src;
-  r.symbol_rate  = 0.0; /* a burst: no symbol clock to frame */
-  why            = dp_wfm_source_error (&r);
+  r.symbol_rate     = 0.0; /* a burst: no symbol clock to frame */
+  why               = dp_wfm_source_error (&r);
   DP_CHECK_MSG (why && strstr (why, "give type dsss with a symbol_rate"),
                 "a window off continuous dsss is refused");
   r      = src;
@@ -1659,11 +1678,12 @@ test_continuous_dsss_code_only_window (void)
   for (size_t w = 0; w < 6; w++)
     for (size_t n = 1; n <= 3 * (8 - w) && n <= 64; n++)
       {
-        dp_wfm_source_t d      = src;
+        dp_wfm_source_t d   = src;
         d.code_only_symbols = w;
         d.frame_symbols     = 8;
-        d.data
-            = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = n };
+        d.data              = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                              .bits = bits,
+                                              .len  = n };
         uint64_t sym = 0, seen = 0; /* the symbol after the n-th data one */
         while (seen < n)
           {
@@ -1681,8 +1701,9 @@ test_continuous_dsss_code_only_window (void)
       }
   r                   = src;
   r.code_only_symbols = 8;
-  r.data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 4 };
-  why    = dp_wfm_source_error (&r);
+  r.data
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 4 };
+  why = dp_wfm_source_error (&r);
   DP_CHECK_MSG (why && strstr (why, "never be sent"),
                 "an all-window frame beside a data source is refused");
 
@@ -1693,12 +1714,12 @@ test_continuous_dsss_code_only_window (void)
   static const size_t n_bits[2] = { 7, 10 };
   for (int i = 0; i < 2; i++)
     {
-      dp_wfm_source_t d      = src;
+      dp_wfm_source_t d   = src;
       d.code_only_symbols = 3;
       d.frame_symbols     = 8;
       d.data              = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
-                                         .bits = bits,
-                                         .len  = n_bits[i] };
+                                            .bits = bits,
+                                            .len  = n_bits[i] };
       dp_wfm_synth_state_t *sd
           = dp_wfm_compose_build_synth (&d, fs, 0, 0.0, 200.0, 0.0, 0, 0, 0);
       DP_REQUIRE (sd != NULL);
@@ -1731,9 +1752,10 @@ test_a_data_stream_ends_the_run_on_a_frame (void)
   t_close (p[0]);
 
   static const uint8_t zero[1] = { 0 };
-  dp_wfm_source_t         src     = data_line ();
+  dp_wfm_source_t      src     = data_line ();
   src.data_from_file           = "-";
-  src.fill = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
+  src.fill
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
   dp_wfm_segment_t seg = { .sources = &src, .n_sources = 1, .fs = 1e6 };
   /* compose_create builds every source once, just to validate it: with
      stdin as the source, that build must not read a byte. */
@@ -1767,10 +1789,11 @@ static int
 frame_of (const dp_wfm_source_t *tmpl, const uint8_t *bits, size_t len,
           uint8_t *fr, size_t n)
 {
-  dp_wfm_source_t f   = *tmpl;
-  f.data_from_file = NULL;
-  f.data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = len };
-  dp_wfm_segment_t           seg = { .sources = &f, .n_sources = 1, .fs = 1e6 };
+  dp_wfm_source_t f = *tmpl;
+  f.data_from_file  = NULL;
+  f.data
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = len };
+  dp_wfm_segment_t        seg = { .sources = &f, .n_sources = 1, .fs = 1e6 };
   dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&seg, 1, 0, 0);
   float _Complex x[128];
   const size_t got = c && n <= 128 ? dp_wfm_compose_execute (c, x, 128) : 0;
@@ -1806,8 +1829,9 @@ test_pacing_set_after_create_sends_idle_frames (void)
 
   static const uint8_t one[1]     = { 1 };
   static const uint8_t sync[SYNC] = { 1, 0, 1, 0, 0, 1, 0, 1 };
-  dp_wfm_source_t         src        = data_line ();
-  src.fill = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = one, .len = 1 };
+  dp_wfm_source_t      src        = data_line ();
+  src.fill
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = one, .len = 1 };
   src.data_from_file = "-";
   /* sync | data:LEN | CRC-16 as a description (a source carries neither a
      sync word nor a CRC of its own). It is built once the data source is
@@ -1825,7 +1849,7 @@ test_pacing_set_after_create_sends_idle_frames (void)
   DP_REQUIRE (frame_of (&src, ones, LEN, idle_fr, FR) == 0);
   DP_REQUIRE (frame_of (&src, want, LEN, data_fr, FR) == 0);
 
-  dp_wfm_segment_t           seg = { .sources = &src, .n_sources = 1, .fs = 1e6 };
+  dp_wfm_segment_t        seg = { .sources = &src, .n_sources = 1, .fs = 1e6 };
   dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&seg, 1, 0, 0);
   DP_REQUIRE_MSG (c != NULL, "a stdin source composes");
   dp_wfm_compose_set_data_pacing (c, DP_WFM_DATA_PACED);
@@ -1852,8 +1876,8 @@ test_pacing_set_after_create_sends_idle_frames (void)
   DP_CHECK_MSG (n == FR && as_bits (out, FR, got) == 0
                     && memcmp (got, data_fr, FR) == 0,
                 "then the pipe's 16 bits as one data frame, and the end");
-  const dp_wfm_segment_t    *segs = dp_wfm_compose_segments (c, NULL, NULL, NULL);
-  const dp_wfm_data_stats_t *st   = &segs[0].sources[0].data_sent;
+  const dp_wfm_segment_t *segs = dp_wfm_compose_segments (c, NULL, NULL, NULL);
+  const dp_wfm_data_stats_t *st = &segs[0].sources[0].data_sent;
   DP_CHECK_MSG (st->idle_frames == 3 && st->frames == 1 && st->bits == 16
                     && st->hashed
                     && st->hash == dp_hash64 (DP_HASH64_INIT, SIX, 2),
@@ -1880,8 +1904,8 @@ run_out (dp_wfm_compose_state_t *c, float _Complex *out, size_t cap)
 static char *
 record_of (const dp_wfm_compose_state_t *c)
 {
-  size_t               n = 0;
-  int                  r = 0, k = 0;
+  size_t                  n = 0;
+  int                     r = 0, k = 0;
   const dp_wfm_segment_t *segs = dp_wfm_compose_segments (c, &n, &r, &k);
   return dp_wfm_spec_to_json (segs, n, r, k, 0, 0.0);
 }
@@ -1921,9 +1945,11 @@ test_a_record_replays_its_data_by_hash (void)
 
   /* A Field: the truth, and no hash -- nothing was read from a file. */
   {
-    dp_wfm_source_t src = data_line ();
-    src.data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = want, .len = 48 };
-    dp_wfm_segment_t seg         = { .sources = &src, .n_sources = 1, .fs = 1e6 };
+    dp_wfm_source_t src       = data_line ();
+    src.data                  = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                                .bits = want,
+                                                .len  = 48 };
+    dp_wfm_segment_t seg      = { .sources = &src, .n_sources = 1, .fs = 1e6 };
     dp_wfm_compose_state_t *c = dp_wfm_compose_create (&seg, 1, 0, 0);
     DP_REQUIRE (c != NULL);
     char *before = record_of (c);
@@ -1967,9 +1993,9 @@ test_a_record_replays_its_data_by_hash (void)
 
   /* A file: the record names it, its length in bits and its hash. */
   DP_REQUIRE (write_file (data, SIX, 6) == 0);
-  dp_wfm_source_t src            = data_line ();
+  dp_wfm_source_t src         = data_line ();
   src.data_from_file          = data;
-  dp_wfm_segment_t           seg = { .sources = &src, .n_sources = 1, .fs = 1e6 };
+  dp_wfm_segment_t        seg = { .sources = &src, .n_sources = 1, .fs = 1e6 };
   dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&seg, 1, 0, 0);
   DP_REQUIRE (c != NULL);
   DP_REQUIRE (run_out (c, out, 200) == 48);
@@ -2091,8 +2117,9 @@ test_a_record_replays_its_data_by_hash (void)
   t_close (p[0]);
   static const uint8_t zero[1] = { 0 };
   src.data_from_file           = "-";
-  src.fill = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
-  c        = dp_wfm_compose_create (&seg, 1, 0, 0);
+  src.fill
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
+  c = dp_wfm_compose_create (&seg, 1, 0, 0);
   DP_REQUIRE (c != NULL);
   DP_REQUIRE (run_out (c, out, 200) == 48);
   rec = record_of (c);
@@ -2156,11 +2183,12 @@ static int
 test_a_scene_refuses_what_a_stream_cannot_do (void)
 {
   static const uint8_t zero[1] = { 0 };
-  dp_wfm_source_t         src     = data_line ();
+  dp_wfm_source_t      src     = data_line ();
   src.data_from_file           = "-";
-  src.fill = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
+  src.fill
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
   dp_wfm_segment_t seg = { .sources = &src, .n_sources = 1, .fs = 1e6 };
-  const char   *why = dp_wfm_scene_error (&seg, 1, 1, 0);
+  const char      *why = dp_wfm_scene_error (&seg, 1, 1, 0);
   DP_CHECK_MSG (why && strstr (why, "--repeat"),
                 "a stream has no end to repeat: --repeat refused by name");
   why = dp_wfm_scene_error (&seg, 1, 0, 1);
@@ -2169,11 +2197,11 @@ test_a_scene_refuses_what_a_stream_cannot_do (void)
   why         = dp_wfm_scene_error (&seg, 1, 0, 0);
   DP_CHECK_MSG (why && strstr (why, "--repeats"),
                 "nor a segment played twice");
-  seg.repeats         = 0;
+  seg.repeats            = 0;
   dp_wfm_source_t two[2] = { src, src };
-  seg.sources         = two;
-  seg.n_sources       = 2;
-  why                 = dp_wfm_scene_error (&seg, 1, 0, 0);
+  seg.sources            = two;
+  seg.n_sources          = 2;
+  why                    = dp_wfm_scene_error (&seg, 1, 0, 0);
   DP_CHECK_MSG (why && strstr (why, "stdin"), "stdin feeds one source");
   seg.sources   = &src;
   seg.n_sources = 1;
@@ -2183,8 +2211,9 @@ test_a_scene_refuses_what_a_stream_cannot_do (void)
   /* The exclusive pair, on the object face: ONE declaration in the
      manifest, refused here from the row it generates. */
   uint8_t b[16] = { 1 };
-  src.data      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = b, .len = 16 };
-  why           = dp_wfm_source_error (&src);
+  src.data
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = b, .len = 16 };
+  why = dp_wfm_source_error (&src);
   DP_CHECK_MSG (why && strstr (why, "data_from_file"),
                 "data and data_from_file are refused together, by name");
   return 0;
@@ -2198,9 +2227,11 @@ test_every_data_refusal_names_its_fix (void)
   uint8_t bits[48];
   six_bits (bits);
   static const uint8_t zero[1] = { 0 };
-  const dp_wfm_seq_t data = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 48 };
-  const dp_wfm_seq_t fill = { .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
-  dp_wfm_source_t    s;
+  const dp_wfm_seq_t   data
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 48 };
+  const dp_wfm_seq_t fill
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
+  dp_wfm_source_t s;
   const char     *why;
 #define REFUSED(words, what)                                                  \
   do                                                                          \
@@ -2219,9 +2250,10 @@ test_every_data_refusal_names_its_fix (void)
   REFUSED ("no bits of its own", "data:LEN as the data itself");
 
   /* A carried frame: it must have a data field, and --data-len agrees. */
-  dp_wfm_frame_desc_t     plain, df;
+  dp_wfm_frame_desc_t  plain, df;
   static const uint8_t two[2] = { 1, 0 };
-  const dp_wfm_seq_t lit2   = { .kind = DP_WFM_SEQ_LITERAL, .bits = two, .len = 2 };
+  const dp_wfm_seq_t   lit2
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = two, .len = 2 };
   const dp_wfm_seq_t data16 = { .kind = DP_WFM_SEQ_DATA, .len = 16 };
   DP_REQUIRE (dp_wfm_frame_fixed (&plain, NULL, 0, &lit2, &lit2, 0) == 0);
   DP_REQUIRE (dp_wfm_frame_fixed (&df, NULL, 0, NULL, &data16, 0) == 0);
@@ -2248,7 +2280,7 @@ test_every_data_refusal_names_its_fix (void)
   s                           = data_line ();
   s.data                      = data;
   s.data_len                  = 0;
-  dp_wfm_segment_t           seg = { .sources = &s, .n_sources = 1, .fs = 1e6 };
+  dp_wfm_segment_t        seg = { .sources = &s, .n_sources = 1, .fs = 1e6 };
   dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&seg, 1, 0, 0);
   DP_REQUIRE (c != NULL);
   float _Complex out[100];
@@ -2483,7 +2515,8 @@ test_a_scene_data_file_is_relative_to_the_scene (void)
 static int
 test_a_mixed_rate_scene_reads_one_rate_a_block (void)
 {
-  dp_wfm_source_t  src = { .type = DP_WFM_SYNTH_TONE, .freq = 1e3, .snr = 100.0 };
+  dp_wfm_source_t src
+      = { .type = DP_WFM_SYNTH_TONE, .freq = 1e3, .snr = 100.0 };
   dp_wfm_segment_t segs[3] = {
     { .sources     = &src,
       .n_sources   = 1,
@@ -2551,11 +2584,12 @@ test_a_stream_ends_on_its_frame_however_it_is_read (void)
       t_close (p[0]);
 
       static const uint8_t zero[1] = { 0 };
-      dp_wfm_source_t         src     = data_line ();
+      dp_wfm_source_t      src     = data_line ();
       src.data_from_file           = "-";
-      src.fill
-          = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = zero, .len = 1 };
-      src.sps = 4;
+      src.fill = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                 .bits = zero,
+                                 .len  = 1 };
+      src.sps  = 4;
       if (shaped)
         {
           src.pulse    = 1; /* rrc */
@@ -2601,9 +2635,10 @@ test_num_samples_derives_or_is_refused (void)
 {
   static const uint8_t bits32[32] = { 1, 0, 1, 1, 0, 1 };
   static const uint8_t acq[8]     = { 1, 0, 1, 1, 0, 0, 1, 0 };
-  dp_wfm_source_t         data       = data_line (); /* 16-bit frames */
-  data.data
-      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = bits32, .len = 32 };
+  dp_wfm_source_t      data       = data_line (); /* 16-bit frames */
+  data.data                       = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                                    .bits = bits32,
+                                                    .len  = 32 };
   dp_wfm_source_t burst
       = { .type      = DP_WFM_SYNTH_DSSS,
           .snr       = 200.0,
@@ -2617,10 +2652,10 @@ test_num_samples_derives_or_is_refused (void)
 
   const struct
   {
-    const char   *name;
+    const char      *name;
     dp_wfm_source_t *src;
-    int           sets; /* dp_wfm_segment_sets_length */
-    size_t        on;   /* what 0 derives */
+    int              sets; /* dp_wfm_segment_sets_length */
+    size_t           on;   /* what 0 derives */
   } cases[] = {
     { "a finite data source", &data, 1,
       (size_t)dp_wfm_source_data_samples (&data, 1e6, 2) },
@@ -2632,15 +2667,17 @@ test_num_samples_derives_or_is_refused (void)
                   "the derived on-times are what the sources say");
   for (size_t k = 0; k < sizeof cases / sizeof *cases; k++)
     {
-      dp_wfm_segment_t g = { .sources = cases[k].src, .n_sources = 1, .fs = 1e6 };
+      dp_wfm_segment_t g
+          = { .sources = cases[k].src, .n_sources = 1, .fs = 1e6 };
       DP_CHECK_MSG (dp_wfm_segment_sets_length (&g) == cases[k].sets,
                     cases[k].name);
 
       /* 0 derives it, and the run is exactly that long. */
       dp_wfm_compose_state_t *c = dp_wfm_compose_create (&g, 1, 0, 0);
       DP_REQUIRE_MSG (c, cases[k].name);
-      size_t               ns = 0;
-      const dp_wfm_segment_t *rs = dp_wfm_compose_segments (c, &ns, NULL, NULL);
+      size_t                  ns = 0;
+      const dp_wfm_segment_t *rs
+          = dp_wfm_compose_segments (c, &ns, NULL, NULL);
       DP_CHECK_MSG (rs[0].num_samples == cases[k].on, cases[k].name);
       DP_CHECK_MSG (drain (c) == cases[k].on, cases[k].name);
       dp_wfm_compose_destroy (c);
@@ -2683,12 +2720,12 @@ test_num_samples_derives_or_is_refused (void)
                 "a scene's count beside a finite source: the one reason");
 
   /* A record of a burst omits its derived count, so it replays. */
-  dp_wfm_segment_t           g = { .sources = &burst, .n_sources = 1, .fs = 1e6 };
+  dp_wfm_segment_t        g = { .sources = &burst, .n_sources = 1, .fs = 1e6 };
   dp_wfm_compose_state_t *c = dp_wfm_compose_create (&g, 1, 0, 0);
   DP_REQUIRE (c != NULL);
-  size_t               ns = 0;
+  size_t                  ns = 0;
   const dp_wfm_segment_t *rs = dp_wfm_compose_segments (c, &ns, NULL, NULL);
-  char                *js = dp_wfm_spec_to_json (rs, ns, 0, 0, 0, 0.0);
+  char                   *js = dp_wfm_spec_to_json (rs, ns, 0, 0, 0, 0.0);
   DP_REQUIRE (js != NULL);
   DP_CHECK_MSG (strstr (js, "num_samples") == NULL,
                 "a burst's record omits the count it derives");
@@ -2807,13 +2844,13 @@ test_a_frequency_past_half_the_rate_is_refused (void)
   for (size_t i = 0; i < sizeof row / sizeof *row; i++)
     {
       dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
-      s.type         = row[i].type;
-      s.ranged       = row[i].ranged;
-      s.freq         = row[i].f;
-      s.freq_hi      = row[i].f_hi;
-      s.f_end        = row[i].e;
-      s.f_end_hi     = row[i].e_hi;
-      s.span         = 64;
+      s.type            = row[i].type;
+      s.ranged          = row[i].ranged;
+      s.freq            = row[i].f;
+      s.freq_hi         = row[i].f_hi;
+      s.f_end           = row[i].e;
+      s.f_end_hi        = row[i].e_hi;
+      s.span            = 64;
       char at[32];
       (void)snprintf (at, sizeof at, "row %zu", i);
       const char *why = dp_wfm_source_to_synth_error (&s, row[i].fs);
@@ -2830,16 +2867,17 @@ test_a_frequency_past_half_the_rate_is_refused (void)
   /* in a scene the sentence starts at the source's place, spelled as the
      scene file spells it, and a composer refuses with the same one */
   dp_wfm_source_t good = DP_WFM_SOURCE_DEFAULTS, bad = DP_WFM_SOURCE_DEFAULTS;
-  bad.freq               = 2e5;
-  dp_wfm_source_t  pair[2]  = { good, bad };
-  dp_wfm_segment_t scene[2] = { DP_WFM_SEGMENT_DEFAULTS, DP_WFM_SEGMENT_DEFAULTS };
-  scene[0].sources       = &good;
-  scene[0].n_sources     = 1;
-  scene[0].num_samples   = 8;
-  scene[1].sources       = &bad;
-  scene[1].n_sources     = 1;
-  scene[1].num_samples   = 8;
-  const char *why        = dp_wfm_scene_error (scene, 2, 0, 0);
+  bad.freq                 = 2e5;
+  dp_wfm_source_t  pair[2] = { good, bad };
+  dp_wfm_segment_t scene[2]
+      = { DP_WFM_SEGMENT_DEFAULTS, DP_WFM_SEGMENT_DEFAULTS };
+  scene[0].sources     = &good;
+  scene[0].n_sources   = 1;
+  scene[0].num_samples = 8;
+  scene[1].sources     = &bad;
+  scene[1].n_sources   = 1;
+  scene[1].num_samples = 8;
+  const char *why      = dp_wfm_scene_error (scene, 2, 0, 0);
   DP_CHECK (why && strstr (why, "segments[1]: freq 200000 ") == why);
   DP_CHECK (why && strstr (why, "give fs"));
   scene[1].sources   = pair;
@@ -2859,21 +2897,21 @@ main (void)
   test_a_frequency_past_half_the_rate_is_refused ();
   /* tone @100kHz (1000 on, 500 off), then qpsk (4096 on, 0 off). */
   dp_wfm_source_t  src0    = { .type      = 0,
-                            .freq      = 1e5,
-                            .snr       = 100.0,
-                            .snr_mode  = 0,
-                            .seed      = 1,
-                            .sps       = 8,
-                            .pn_length = 7,
-                            .pn_poly   = 0 };
+                               .freq      = 1e5,
+                               .snr       = 100.0,
+                               .snr_mode  = 0,
+                               .seed      = 1,
+                               .sps       = 8,
+                               .pn_length = 7,
+                               .pn_poly   = 0 };
   dp_wfm_source_t  src1    = { .type      = 4,
-                            .freq      = 0,
-                            .snr       = 100.0,
-                            .snr_mode  = 0,
-                            .seed      = 5,
-                            .sps       = 8,
-                            .pn_length = 7,
-                            .pn_poly   = 0 };
+                               .freq      = 0,
+                               .snr       = 100.0,
+                               .snr_mode  = 0,
+                               .seed      = 5,
+                               .sps       = 8,
+                               .pn_length = 7,
+                               .pn_poly   = 0 };
   dp_wfm_segment_t segs[2] = {
     { .sources     = &src0,
       .n_sources   = 1,
@@ -3013,13 +3051,13 @@ main (void)
                              1 + 1 * I, 1 - 1 * I,  -1 + 1 * I, -1 - 1 * I };
     float _Complex c1[8] = { 1 - 1 * I,  1 + 1 * I, -1 - 1 * I, -1 + 1 * I,
                              -1 - 1 * I, 1 + 1 * I, 1 - 1 * I,  -1 + 1 * I };
-    dp_wfm_source_t a0      = { .type      = DP_WFM_SYNTH_SYMBOLS,
+    dp_wfm_source_t a0   = { .type      = DP_WFM_SYNTH_SYMBOLS,
                              .snr       = 100.0,
                              .seed      = 1,
                              .sps       = 4,
                              .symbols   = c0,
                              .n_symbols = 8 };
-    dp_wfm_source_t a1      = { .type      = DP_WFM_SYNTH_SYMBOLS,
+    dp_wfm_source_t a1   = { .type      = DP_WFM_SYNTH_SYMBOLS,
                              .snr       = 100.0,
                              .seed      = 2,
                              .sps       = 4,
@@ -3072,7 +3110,7 @@ main (void)
     dp_wfm_source_t src0
         = { .type = 0, .snr = 100.0, .seed = 1, .sps = 8, .pn_length = 7 };
     dp_wfm_source_t src6 = src0;
-    src6.level        = -6.020599913; /* gain 0.5 */
+    src6.level           = -6.020599913; /* gain 0.5 */
     dp_wfm_segment_t s0
         = { .sources = &src0, .n_sources = 1, .fs = 1e6, .num_samples = 64 };
     dp_wfm_segment_t s6
@@ -3096,11 +3134,11 @@ main (void)
    */
   {
     dp_wfm_source_t  src = { .type      = 4, /* qpsk */
-                          .snr       = 9.0,
-                          .snr_mode  = 3,
-                          .seed      = 7,
-                          .sps       = 4,
-                          .pn_length = 7 };
+                             .snr       = 9.0,
+                             .snr_mode  = 3,
+                             .seed      = 7,
+                             .sps       = 4,
+                             .pn_length = 7 };
     dp_wfm_segment_t seg
         = { .sources = &src, .n_sources = 1, .fs = 1e6, .num_samples = 200 };
     float _Complex viac[200], direct[200];
@@ -3159,8 +3197,8 @@ main (void)
     DP_REQUIRE_MSG (ok, "2-source sum == s0 + 0.5*s1");
   }
 
-  /* ── noise resolve: snr on a source → a DP_WFM_SYNTH_NOISE source at the floor
-   * ──
+  /* ── noise resolve: snr on a source → a DP_WFM_SYNTH_NOISE source at the
+   * floor ──
    */
   {
     dp_wfm_source_t srcs[2] = {
@@ -3174,8 +3212,9 @@ main (void)
         = { .sources = srcs, .n_sources = 2, .fs = 1e6, .num_samples = 16 };
     dp_wfm_compose_state_t *c = dp_wfm_compose_create (&seg, 1, 0, 0);
     DP_REQUIRE_MSG (c, "resolve create");
-    size_t               nseg;
-    const dp_wfm_segment_t *rs = dp_wfm_compose_segments (c, &nseg, NULL, NULL);
+    size_t                  nseg;
+    const dp_wfm_segment_t *rs
+        = dp_wfm_compose_segments (c, &nseg, NULL, NULL);
     DP_REQUIRE_MSG (rs[0].n_sources == 3, "noise source appended (2 → 3)");
     DP_REQUIRE_MSG (rs[0].sources[0].snr >= DP_WFM_SYNTH_SNR_CLEAN,
                     "anchor cleaned");
@@ -3199,8 +3238,9 @@ main (void)
     };
     dp_wfm_compose_state_t *c = dp_wfm_compose_create (&seg, 1, 0, 0);
     DP_REQUIRE_MSG (c, "idempotent create");
-    size_t               nseg;
-    const dp_wfm_segment_t *rs = dp_wfm_compose_segments (c, &nseg, NULL, NULL);
+    size_t                  nseg;
+    const dp_wfm_segment_t *rs
+        = dp_wfm_compose_segments (c, &nseg, NULL, NULL);
     DP_REQUIRE_MSG (rs[0].n_sources == 3,
                     "idempotent: no second noise source");
     DP_REQUIRE_MSG (fabs (rs[0].sources[2].level - (-10.0)) < 1e-9,
@@ -3259,7 +3299,7 @@ main (void)
     /* Resolve and the predicate agree on this scene. */
     dp_wfm_source_t  copy[2] = { srcs[0], srcs[1] };
     dp_wfm_segment_t rseg    = seg;
-    rseg.sources          = copy;
+    rseg.sources             = copy;
     DP_REQUIRE_MSG (dp_wfm_resolve_noise (&rseg, 1) != 0,
                     "dp_wfm_resolve_noise refuses what the predicate names");
 
@@ -3282,8 +3322,9 @@ main (void)
   /* ── what the rule must NOT refuse: a lone source with both (the bundled
    * path places nothing), and a segment with no floor at all. */
   {
-    dp_wfm_source_t  one = { .type = DP_WFM_SYNTH_TONE, .snr = 5.0, .level = -3.0 };
-    dp_wfm_segment_t g1  = { .sources = &one, .n_sources = 1, .fs = 1e6 };
+    dp_wfm_source_t one
+        = { .type = DP_WFM_SYNTH_TONE, .snr = 5.0, .level = -3.0 };
+    dp_wfm_segment_t g1 = { .sources = &one, .n_sources = 1, .fs = 1e6 };
     DP_REQUIRE_MSG (dp_wfm_segment_snr_and_level (&g1) == -1,
                     "a lone source is never over-specified");
     dp_wfm_source_t clean[2] = {
@@ -3315,10 +3356,10 @@ main (void)
         = { .sources = srcs, .n_sources = 2, .fs = 1e6, .num_samples = 4096 };
     dp_wfm_compose_state_t *c = dp_wfm_compose_create (&seg, 1, 0, 0);
     DP_REQUIRE_MSG (c, "sum-json create");
-    size_t               ns;
-    int                  rp, ct;
-    const dp_wfm_segment_t *rs   = dp_wfm_compose_segments (c, &ns, &rp, &ct);
-    char                *json = dp_wfm_spec_to_json (rs, ns, rp, ct, 0, 0.0);
+    size_t                  ns;
+    int                     rp, ct;
+    const dp_wfm_segment_t *rs = dp_wfm_compose_segments (c, &ns, &rp, &ct);
+    char *json                 = dp_wfm_spec_to_json (rs, ns, rp, ct, 0, 0.0);
     DP_REQUIRE_MSG (json && strstr (json, "\"sum\""), "sum array emitted");
     /* reparse and compare sample-for-sample. */
     dp_wfm_compose_state_t *jc = dp_wfm_compose_from_json (json);
@@ -3339,7 +3380,8 @@ main (void)
 
   /* ── headroom rides in the record: emitted when set, extracted back ── */
   {
-    dp_wfm_source_t  src = { .type = 0, .snr = 100.0, .sps = 8, .pn_length = 7 };
+    dp_wfm_source_t src
+        = { .type = 0, .snr = 100.0, .sps = 8, .pn_length = 7 };
     dp_wfm_segment_t seg
         = { .sources = &src, .n_sources = 1, .fs = 1e6, .num_samples = 16 };
     char *j6 = dp_wfm_spec_to_json (&seg, 1, 0, 0, 0, 6.0);
@@ -3365,25 +3407,29 @@ main (void)
    * dp_wfm_compose_seed_advance() rather than from whichever half supplied it.
    */
   {
-    dp_wfm_source_t  src = { .type = 0, .snr = 100.0, .sps = 8, .pn_length = 7 };
+    dp_wfm_source_t src
+        = { .type = 0, .snr = 100.0, .sps = 8, .pn_length = 7 };
     dp_wfm_segment_t seg
         = { .sources = &src, .n_sources = 1, .fs = 1e6, .num_samples = 16 };
     dp_wfm_compose_state_t *c
         = dp_wfm_compose_create (&seg, 1, /*repeat=*/1, 0);
     DP_REQUIRE_MSG (c, "seed_advance create");
-    DP_REQUIRE_MSG (dp_wfm_compose_seed_advance (c) == DP_WFM_SEED_ADVANCE_NONE,
+    DP_REQUIRE_MSG (dp_wfm_compose_seed_advance (c)
+                        == DP_WFM_SEED_ADVANCE_NONE,
                     "seed_advance defaults to NONE");
     dp_wfm_compose_set_seed_advance (c, DP_WFM_SEED_ADVANCE_NOISE);
-    DP_REQUIRE_MSG (dp_wfm_compose_seed_advance (c) == DP_WFM_SEED_ADVANCE_NOISE,
+    DP_REQUIRE_MSG (dp_wfm_compose_seed_advance (c)
+                        == DP_WFM_SEED_ADVANCE_NOISE,
                     "the getter reads back what the setter wrote");
     /* Out of range is ignored by the setter — so the getter must still show
      * the last good value, not whatever was passed. */
     dp_wfm_compose_set_seed_advance (c, 99);
-    DP_REQUIRE_MSG (dp_wfm_compose_seed_advance (c) == DP_WFM_SEED_ADVANCE_NOISE,
+    DP_REQUIRE_MSG (dp_wfm_compose_seed_advance (c)
+                        == DP_WFM_SEED_ADVANCE_NOISE,
                     "an out-of-range mode leaves the getter untouched");
 
-    size_t               ns;
-    int                  rp, ct;
+    size_t                  ns;
+    int                     rp, ct;
     const dp_wfm_segment_t *rs = dp_wfm_compose_segments (c, &ns, &rp, &ct);
     char *jn = dp_wfm_spec_to_json (rs, ns, rp, ct,
                                     dp_wfm_compose_seed_advance (c), 0.0);
@@ -3394,7 +3440,8 @@ main (void)
     /* The round trip that matters: parse it back and the mode survives. */
     dp_wfm_compose_state_t *jc = dp_wfm_compose_from_json (jn);
     DP_REQUIRE_MSG (jc, "seed_advance from_json");
-    DP_REQUIRE_MSG (dp_wfm_compose_seed_advance (jc) == DP_WFM_SEED_ADVANCE_NOISE,
+    DP_REQUIRE_MSG (dp_wfm_compose_seed_advance (jc)
+                        == DP_WFM_SEED_ADVANCE_NOISE,
                     "seed_advance survives emit → parse");
     free (jn);
     dp_wfm_compose_destroy (jc);
@@ -3403,7 +3450,8 @@ main (void)
     /* Omitted at the default, exactly as headroom is at 0 dB: the inline
      * form's field order is frozen for byte-identity, so an always-present
      * key would churn every capture ever recorded to say "none". */
-    char *j0 = dp_wfm_spec_to_json (&seg, 1, 0, 0, DP_WFM_SEED_ADVANCE_NONE, 0.0);
+    char *j0
+        = dp_wfm_spec_to_json (&seg, 1, 0, 0, DP_WFM_SEED_ADVANCE_NONE, 0.0);
     DP_REQUIRE_MSG (j0 && !strstr (j0, "\"seed_advance\""),
                     "seed_advance omitted at NONE");
     dp_wfm_compose_state_t *j0c = dp_wfm_compose_from_json (j0);
@@ -3418,11 +3466,11 @@ main (void)
    *    (PN code changes) with the first pass unchanged ── */
   {
     dp_wfm_source_t  pn = { .type      = 2, /* pn, no noise (snr 100) */
-                         .snr       = 100.0,
-                         .snr_mode  = 0,
-                         .seed      = 1,
-                         .sps       = 1,
-                         .pn_length = 7 };
+                            .snr       = 100.0,
+                            .snr_mode  = 0,
+                            .seed      = 1,
+                            .sps       = 1,
+                            .pn_length = 7 };
     dp_wfm_segment_t seg
         = { .sources = &pn, .n_sources = 1, .fs = 1e6, .num_samples = 127 };
     float _Complex none[254], all[254];
@@ -3459,11 +3507,11 @@ main (void)
    */
   {
     dp_wfm_source_t  noisy = { .type     = 0, /* tone @ DC + AWGN */
-                            .freq     = 0,
-                            .snr      = 3.0,
-                            .snr_mode = 1,
-                            .seed     = 1,
-                            .sps      = 1 };
+                               .freq     = 0,
+                               .snr      = 3.0,
+                               .snr_mode = 1,
+                               .seed     = 1,
+                               .sps      = 1 };
     dp_wfm_segment_t seg
         = { .sources = &noisy, .n_sources = 1, .fs = 1e6, .num_samples = 128 };
     float _Complex z[256];
@@ -3486,13 +3534,13 @@ main (void)
      * freq draw alone; a second composer must reproduce it bit-for-bit (the
      * draw hashes seed+epoch, it carries no RNG state). */
     dp_wfm_source_t  rsrc = { .type     = 0,
-                           .freq     = 0.05,
-                           .freq_hi  = 0.45,
-                           .ranged   = DP_WFM_RANGE_FREQ,
-                           .snr      = 100.0,
-                           .snr_mode = 1,
-                           .seed     = 7,
-                           .sps      = 1 };
+                              .freq     = 0.05,
+                              .freq_hi  = 0.45,
+                              .ranged   = DP_WFM_RANGE_FREQ,
+                              .snr      = 100.0,
+                              .snr_mode = 1,
+                              .seed     = 7,
+                              .sps      = 1 };
     dp_wfm_segment_t rseg
         = { .sources = &rsrc, .n_sources = 1, .fs = 1e6, .num_samples = 128 };
     float _Complex a[256], b[256];
@@ -3517,28 +3565,29 @@ main (void)
   /* ── ranged fields round-trip through JSON as [lo, hi] arrays ── */
   {
     dp_wfm_source_t  s  = { .type     = 0,
-                         .freq     = 100.0,
-                         .freq_hi  = 200.0,
-                         .ranged   = DP_WFM_RANGE_FREQ,
-                         .snr      = 10.0,
-                         .snr_mode = 1,
-                         .seed     = 1,
-                         .sps      = 1 };
+                            .freq     = 100.0,
+                            .freq_hi  = 200.0,
+                            .ranged   = DP_WFM_RANGE_FREQ,
+                            .snr      = 10.0,
+                            .snr_mode = 1,
+                            .seed     = 1,
+                            .sps      = 1 };
     dp_wfm_segment_t g  = { .sources        = &s,
-                         .n_sources      = 1,
-                         .fs             = 1e6,
-                         .num_samples    = 64,
-                         .off_samples    = 10,
-                         .off_samples_hi = 30,
-                         .ranged         = DP_WFM_RANGE_OFF_SAMPLES };
-    char         *js = dp_wfm_spec_to_json (&g, 1, 0, 0, 0, 0.0);
+                            .n_sources      = 1,
+                            .fs             = 1e6,
+                            .num_samples    = 64,
+                            .off_samples    = 10,
+                            .off_samples_hi = 30,
+                            .ranged         = DP_WFM_RANGE_OFF_SAMPLES };
+    char            *js = dp_wfm_spec_to_json (&g, 1, 0, 0, 0, 0.0);
     DP_REQUIRE_MSG (js, "ranged spec to json");
     DP_REQUIRE_MSG (strstr (js, "200") && strstr (js, "30"),
                     "ranges emitted as arrays");
     dp_wfm_compose_state_t *c = dp_wfm_compose_from_json (js);
     DP_REQUIRE_MSG (c, "ranged spec parse");
-    size_t               nseg = 0;
-    const dp_wfm_segment_t *gg   = dp_wfm_compose_segments (c, &nseg, NULL, NULL);
+    size_t                  nseg = 0;
+    const dp_wfm_segment_t *gg
+        = dp_wfm_compose_segments (c, &nseg, NULL, NULL);
     DP_REQUIRE_MSG (nseg == 1, "ranged round-trip seg count");
     DP_REQUIRE_MSG (gg[0].ranged & DP_WFM_RANGE_OFF_SAMPLES,
                     "off range bit survives");
@@ -3559,20 +3608,20 @@ main (void)
      * and off-times are themselves ranged. Executing forces start_segment to
      * draw each one — the freq path is covered above; this exercises the snr,
      * level, f_end and sample-count draws. Two repeats so the draws refire. */
-    dp_wfm_source_t  rsrc = { .type     = DP_WFM_SYNTH_CHIRP,
-                           .freq     = 0.01,
-                           .freq_hi  = 0.02,
-                           .f_end    = 0.03,
-                           .f_end_hi = 0.04,
-                           .snr      = 20.0,
-                           .snr_hi   = 40.0,
-                           .level    = -6.0,
-                           .level_hi = -1.0,
-                           .ranged   = DP_WFM_RANGE_FREQ | DP_WFM_RANGE_FEND
+    dp_wfm_source_t rsrc = { .type     = DP_WFM_SYNTH_CHIRP,
+                             .freq     = 0.01,
+                             .freq_hi  = 0.02,
+                             .f_end    = 0.03,
+                             .f_end_hi = 0.04,
+                             .snr      = 20.0,
+                             .snr_hi   = 40.0,
+                             .level    = -6.0,
+                             .level_hi = -1.0,
+                             .ranged = DP_WFM_RANGE_FREQ | DP_WFM_RANGE_FEND
                                        | DP_WFM_RANGE_SNR | DP_WFM_RANGE_LEVEL,
-                           .snr_mode = 1,
-                           .seed     = 3,
-                           .sps      = 1 };
+                             .snr_mode = 1,
+                             .seed     = 3,
+                             .sps      = 1 };
     dp_wfm_segment_t rseg
         = { .sources        = &rsrc,
             .n_sources      = 1,
@@ -3581,7 +3630,7 @@ main (void)
             .num_samples_hi = 64,
             .off_samples    = 8,
             .off_samples_hi = 16,
-            .ranged         = DP_WFM_RANGE_NUM_SAMPLES | DP_WFM_RANGE_OFF_SAMPLES };
+            .ranged = DP_WFM_RANGE_NUM_SAMPLES | DP_WFM_RANGE_OFF_SAMPLES };
     float _Complex buf[512];
     dp_wfm_compose_state_t *c = dp_wfm_compose_create (&rseg, 1, 1, 0);
     DP_REQUIRE_MSG (dp_wfm_compose_execute (c, buf, 512) == 512,
@@ -3596,10 +3645,10 @@ main (void)
        a ranged draw of (0, 0): a count given, and given as nothing. */
     dp_wfm_source_t  src = { .type = 0, .snr = 100.0, .seed = 1, .sps = 1 };
     dp_wfm_segment_t g   = { .sources     = &src,
-                          .n_sources   = 1,
-                          .fs          = 1e6,
-                          .off_samples = 8,
-                          .ranged      = DP_WFM_RANGE_NUM_SAMPLES };
+                             .n_sources   = 1,
+                             .fs          = 1e6,
+                             .off_samples = 8,
+                             .ranged      = DP_WFM_RANGE_NUM_SAMPLES };
     float _Complex buf[8];
     dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&g, 1, 0, 0);
     size_t                  got = dp_wfm_compose_execute (c, buf, 8);
@@ -3612,13 +3661,13 @@ main (void)
   /* ── chirp f_end range emits + round-trips through JSON ── */
   {
     dp_wfm_source_t  s = { .type     = DP_WFM_SYNTH_CHIRP,
-                        .freq     = 1e5,
-                        .f_end    = 2e5,
-                        .f_end_hi = 3e5,
-                        .ranged   = DP_WFM_RANGE_FEND,
-                        .snr      = 100.0,
-                        .seed     = 1,
-                        .sps      = 1 };
+                           .freq     = 1e5,
+                           .f_end    = 2e5,
+                           .f_end_hi = 3e5,
+                           .ranged   = DP_WFM_RANGE_FEND,
+                           .snr      = 100.0,
+                           .seed     = 1,
+                           .sps      = 1 };
     dp_wfm_segment_t g
         = { .sources = &s, .n_sources = 1, .fs = 1e6, .num_samples = 32 };
     char *js = dp_wfm_spec_to_json (&g, 1, 0, 0, 0, 0.0);
@@ -3626,8 +3675,9 @@ main (void)
     DP_REQUIRE_MSG (strstr (js, "300000") != NULL, "f_end hi bound emitted");
     dp_wfm_compose_state_t *c = dp_wfm_compose_from_json (js);
     DP_REQUIRE_MSG (c, "chirp f_end json parse");
-    size_t               nseg = 0;
-    const dp_wfm_segment_t *gg   = dp_wfm_compose_segments (c, &nseg, NULL, NULL);
+    size_t                  nseg = 0;
+    const dp_wfm_segment_t *gg
+        = dp_wfm_compose_segments (c, &nseg, NULL, NULL);
     DP_REQUIRE_MSG (gg[0].sources[0].ranged & DP_WFM_RANGE_FEND,
                     "f_end range bit survives");
     DP_REQUIRE_MSG (gg[0].sources[0].f_end == 2e5
@@ -3648,16 +3698,16 @@ main (void)
     uint8_t pay[5]   = { 1, 0, 0, 1, 1 };
 
     dp_wfm_source_t dsss = { .type      = DP_WFM_SYNTH_DSSS,
-                          .snr       = 6.0,
-                          .snr_mode  = 3, /* esno: outer data symbol */
-                          .seed      = 7,
-                          .sps       = 2,
-                          .pn_length = 7,
-                          .acq_code  = { .bits = acq, .len = 8 },
-                          .acq_reps  = 3,
-                          .data_code = { .bits = dcode, .len = 4 },
-                          .data.bits = pay, /* payload */
-                          .data.len  = 5 };
+                             .snr       = 6.0,
+                             .snr_mode  = 3, /* esno: outer data symbol */
+                             .seed      = 7,
+                             .sps       = 2,
+                             .pn_length = 7,
+                             .acq_code  = { .bits = acq, .len = 8 },
+                             .acq_reps  = 3,
+                             .data_code = { .bits = dcode, .len = 4 },
+                             .data.bits = pay, /* payload */
+                             .data.len  = 5 };
     /* The frame: 2-bit sync | data:5 | CRC-16, a description (a source
        carries neither a sync word nor a CRC of its own). */
     const dp_wfm_seq_t ssync
@@ -3668,10 +3718,10 @@ main (void)
     /* A count beside it is refused, not dropped (doppler#1729): its data
        sets the on-time. 0 derives it. */
     dp_wfm_segment_t g = { .sources     = &dsss,
-                        .n_sources   = 1,
-                        .fs          = 1e6,
-                        .num_samples = 17,
-                        .off_samples = 10 };
+                           .n_sources   = 1,
+                           .fs          = 1e6,
+                           .num_samples = 17,
+                           .off_samples = 10 };
     DP_REQUIRE_MSG (dp_wfm_scene_error (&g, 1, 0, 0)
                         == dp_wfm_why_count_derived,
                     "a count beside the burst's data is refused");
@@ -3679,8 +3729,10 @@ main (void)
 
     /* The burst the source should produce, through the description pair:
        the common frame over the same sync/payload/CRC, spread. */
-    const dp_wfm_seq_t hsyn = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync, .len = 2 };
-    const dp_wfm_seq_t hpay = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = 5 };
+    const dp_wfm_seq_t hsyn
+        = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync, .len = 2 };
+    const dp_wfm_seq_t hpay
+        = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = 5 };
     dp_wfm_frame_desc_t hd;
     DP_REQUIRE (dp_wfm_frame_fixed (&hd, NULL, 0, &hsyn, &hpay, 1) == 0);
     size_t nchips = dp_wfm_dsss_desc_nchips (&hd, 8, 3, 4);
@@ -3689,8 +3741,9 @@ main (void)
 
     dp_wfm_compose_state_t *c = dp_wfm_compose_create (&g, 1, 0, 0);
     DP_REQUIRE_MSG (c, "dsss create");
-    size_t               nseg = 0;
-    const dp_wfm_segment_t *gg   = dp_wfm_compose_segments (c, &nseg, NULL, NULL);
+    size_t                  nseg = 0;
+    const dp_wfm_segment_t *gg
+        = dp_wfm_compose_segments (c, &nseg, NULL, NULL);
     DP_REQUIRE_MSG (gg[0].num_samples == on, "dsss on-time is intrinsic");
     static float _Complex dall[1024];
     size_t dt = 0;
@@ -3711,14 +3764,14 @@ main (void)
                         == nchips,
                     "hand chips");
     dp_wfm_source_t bits = { .type       = DP_WFM_SYNTH_BITS,
-                          .snr        = 6.0 - 10.0 * log10 (4.0 * 2.0),
-                          .snr_mode   = 1, /* fs */
-                          .seed       = 7,
-                          .sps        = 2,
-                          .pn_length  = 7,
-                          .data.bits  = chips,
-                          .data.len   = nchips,
-                          .modulation = 1 };
+                             .snr        = 6.0 - 10.0 * log10 (4.0 * 2.0),
+                             .snr_mode   = 1, /* fs */
+                             .seed       = 7,
+                             .sps        = 2,
+                             .pn_length  = 7,
+                             .data.bits  = chips,
+                             .data.len   = nchips,
+                             .modulation = 1 };
     /* Its data sets the on-time (on), so no count is given. */
     dp_wfm_segment_t gb
         = { .sources = &bits, .n_sources = 1, .fs = 1e6, .off_samples = 10 };
@@ -3814,8 +3867,8 @@ main (void)
 
     /* ebno on a dsss burst is esno (BPSK payload, 1 bit/symbol): same
      * bytes as the esno render above. */
-    dp_wfm_source_t  eb           = dsss;
-    dp_wfm_segment_t ge           = g;
+    dp_wfm_source_t  eb        = dsss;
+    dp_wfm_segment_t ge        = g;
     ge.sources                 = &eb;
     eb.snr_mode                = 2; /* ebno */
     dp_wfm_compose_state_t *ce = dp_wfm_compose_create (&ge, 1, 0, 0);
@@ -3834,15 +3887,16 @@ main (void)
         "dsss ebno == esno (BPSK payload)");
 
     /* an absent optional code is simply not emitted (no empty "" keys) */
-    dp_wfm_source_t  nos          = dsss;
-    dp_wfm_segment_t gnos         = g;
+    dp_wfm_source_t  nos       = dsss;
+    dp_wfm_segment_t gnos      = g;
     gnos.sources               = &nos;
     nos.frame                  = NULL; /* no frame, so no sync word */
     dp_wfm_compose_state_t *cn = dp_wfm_compose_create (&gnos, 1, 0, 0);
     DP_REQUIRE_MSG (cn, "no-sync dsss create");
-    size_t               nn  = 0;
-    const dp_wfm_segment_t *ggn = dp_wfm_compose_segments (cn, &nn, NULL, NULL);
-    char                *jn  = dp_wfm_spec_to_json (ggn, 1, 0, 0, 0, 0.0);
+    size_t                  nn = 0;
+    const dp_wfm_segment_t *ggn
+        = dp_wfm_compose_segments (cn, &nn, NULL, NULL);
+    char *jn = dp_wfm_spec_to_json (ggn, 1, 0, 0, 0, 0.0);
     dp_wfm_compose_destroy (cn);
     DP_REQUIRE_MSG (jn && !strstr (jn, "\"sync\""),
                     "absent sync key not emitted");
@@ -3873,17 +3927,18 @@ main (void)
       DP_REQUIRE (cst >= 0);
       cvd.stage[cst].emit_num = 2u; /* rate 1/2 */
       cvd.stage[cst].emit_den = 1u;
-      dp_wfm_source_t cv         = dsss;
+      dp_wfm_source_t cv      = dsss;
       /* The payload is a field of the description too (doppler#1683). */
       memset (&cv.data, 0, sizeof cv.data);
       cv.frame = &cvd;
       /* A crc on the source is the retired spelling of the description's CRC
          stage, refused by name on the object face as the CLI and a scene do
          (doppler#1700, #1617). The frame alone is not. */
-      dp_wfm_source_t         cvcrc       = cv;
+      dp_wfm_source_t      cvcrc       = cv;
       static const uint8_t one_byte[1] = { 1 };
-      cvcrc.retired_crc
-          = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .bits = one_byte, .len = 1 };
+      cvcrc.retired_crc = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                          .bits = one_byte,
+                                          .len  = 1 };
       DP_CHECK_MSG (dp_wfm_source_error (&cvcrc) == dp_wfm_why_retired_crc,
                     "a crc beside a carried frame is refused");
       DP_CHECK_MSG (dp_wfm_source_error (&cv) == NULL,
@@ -3928,17 +3983,19 @@ main (void)
          lone-source path (which keeps its own field order for byte
          identity), so both are checked -- the Python face covers the lone
          one, this covers the sum. */
-      dp_wfm_source_t  mix2[2] = { { .type = DP_WFM_SYNTH_TONE, .freq = 0.1 }, cv };
-      dp_wfm_segment_t gmix    = { .sources     = mix2,
-                                .n_sources   = 2,
-                                .fs          = 1e6,
-                                .num_samples = 64,
-                                .off_samples = 0 };
-      dp_wfm_compose_state_t *cm = dp_wfm_compose_create (&gmix, 1, 0, 0);
+      dp_wfm_source_t mix2[2]
+          = { { .type = DP_WFM_SYNTH_TONE, .freq = 0.1 }, cv };
+      dp_wfm_segment_t        gmix = { .sources     = mix2,
+                                       .n_sources   = 2,
+                                       .fs          = 1e6,
+                                       .num_samples = 64,
+                                       .off_samples = 0 };
+      dp_wfm_compose_state_t *cm   = dp_wfm_compose_create (&gmix, 1, 0, 0);
       DP_REQUIRE_MSG (cm, "a sum carrying a coded dsss source composes");
-      size_t               nm  = 0;
-      const dp_wfm_segment_t *gm  = dp_wfm_compose_segments (cm, &nm, NULL, NULL);
-      char                *jm2 = dp_wfm_spec_to_json (gm, 1, 0, 0, 0, 0.0);
+      size_t                  nm = 0;
+      const dp_wfm_segment_t *gm
+          = dp_wfm_compose_segments (cm, &nm, NULL, NULL);
+      char *jm2 = dp_wfm_spec_to_json (gm, 1, 0, 0, 0, 0.0);
       dp_wfm_compose_destroy (cm);
       DP_REQUIRE_MSG (jm2, "sum spec serialises");
       DP_REQUIRE_MSG (strstr (jm2, "\"frame\"") != NULL
@@ -3955,9 +4012,9 @@ main (void)
      * to stop, and on the CLI it read as a zero-length capture with exit 0.
      * A DSSS burst spreads its frame, so a frame with nothing to spread it
      * by is a geometry no caller can have meant (doppler#1017). */
-    dp_wfm_source_t bad   = dsss;
-    bad.data_code.bits = NULL;
-    bad.data_code.len  = 0;
+    dp_wfm_source_t bad = dsss;
+    bad.data_code.bits  = NULL;
+    bad.data_code.len   = 0;
     dp_wfm_segment_t gbad
         = { .sources = &bad, .n_sources = 1, .fs = 1e6, .off_samples = 4 };
     DP_REQUIRE_MSG (dp_wfm_source_frame_error (&bad) != NULL,
@@ -4051,7 +4108,7 @@ main (void)
       static const uint8_t acq[7] = { 1, 1, 1, 0, 0, 1, 0 };
       static const uint8_t dat[3] = { 1, 0, 1 };
       static const uint8_t pay[4] = { 1, 0, 1, 1 };
-      const dp_wfm_seq_t      A
+      const dp_wfm_seq_t   A
           = { .kind = DP_WFM_SEQ_LITERAL, .bits = acq, .len = sizeof acq };
       const dp_wfm_seq_t D
           = { .kind = DP_WFM_SEQ_LITERAL, .bits = dat, .len = sizeof dat };
@@ -4060,10 +4117,10 @@ main (void)
       const dp_wfm_seq_t Z = { 0 };
       struct
       {
-        const char *name;
-        dp_wfm_seq_t   acq, data, payload;
-        double      symbol_rate;
-        const char *want; /* NULL: composes */
+        const char  *name;
+        dp_wfm_seq_t acq, data, payload;
+        double       symbol_rate;
+        const char  *want; /* NULL: composes */
       } cases[] = {
         { "no codes, no frame", Z, Z, Z, 0.0, dp_wfm_why_dsss_empty },
         { "data_code, no frame", Z, D, Z, 0.0, dp_wfm_why_dsss_empty },
@@ -4080,12 +4137,12 @@ main (void)
       for (size_t c = 0; c < sizeof cases / sizeof *cases; c++)
         {
           dp_wfm_source_t src = { .type        = DP_WFM_SYNTH_DSSS,
-                               .sps         = 2,
-                               .acq_reps    = 2,
-                               .acq_code    = cases[c].acq,
-                               .data_code   = cases[c].data,
-                               .data        = cases[c].payload,
-                               .symbol_rate = cases[c].symbol_rate };
+                                  .sps         = 2,
+                                  .acq_reps    = 2,
+                                  .acq_code    = cases[c].acq,
+                                  .data_code   = cases[c].data,
+                                  .data        = cases[c].payload,
+                                  .symbol_rate = cases[c].symbol_rate };
           /* A burst sets its own on-time, so only continuous takes a
              count (doppler#1729). */
           dp_wfm_segment_t g
@@ -4131,14 +4188,14 @@ main (void)
                         == 0,
                     "the chip-rate sentence");
       static const uint8_t code[3] = { 1, 0, 1 };
-      dp_wfm_source_t         cs      = { .type        = DP_WFM_SYNTH_DSSS,
-                                       .sps         = 2,
-                                       .symbol_rate = 1000.0,
-                                       .pn_length   = 15, /* PRBS data */
-                                       .data_code   = { .kind = DP_WFM_SEQ_LITERAL,
-                                                        .bits = code,
-                                                        .len  = sizeof code } };
-      dp_wfm_segment_t        gc
+      dp_wfm_source_t      cs = { .type        = DP_WFM_SYNTH_DSSS,
+                                  .sps         = 2,
+                                  .symbol_rate = 1000.0,
+                                  .pn_length   = 15, /* PRBS data */
+                                  .data_code   = { .kind = DP_WFM_SEQ_LITERAL,
+                                                   .bits = code,
+                                                   .len  = sizeof code } };
+      dp_wfm_segment_t     gc
           = { .sources = &cs, .n_sources = 1, .fs = 1.0, .num_samples = 64 };
       DP_CHECK_MSG (dp_wfm_source_error (&cs) == NULL,
                     "the rate rule is not a source-only rule");
@@ -4187,12 +4244,13 @@ main (void)
     /* Same answer inside a multi-source sum: one source that cannot be built
      * refuses the whole composition rather than summing the others and
      * quietly leaving this one out. */
-    dp_wfm_source_t  mix[2] = { { .type = DP_WFM_SYNTH_TONE, .freq = 0.1 }, bad };
-    dp_wfm_segment_t gsum   = { .sources     = mix,
-                             .n_sources   = 2,
-                             .fs          = 1e6,
-                             .num_samples = 16,
-                             .off_samples = 4 };
+    dp_wfm_source_t mix[2]
+        = { { .type = DP_WFM_SYNTH_TONE, .freq = 0.1 }, bad };
+    dp_wfm_segment_t gsum = { .sources     = mix,
+                              .n_sources   = 2,
+                              .fs          = 1e6,
+                              .num_samples = 16,
+                              .off_samples = 4 };
     DP_REQUIRE_MSG (dp_wfm_compose_create (&gsum, 1, 0, 0) == NULL,
                     "a sum carrying a bad dsss source is refused too");
   }
@@ -4202,20 +4260,20 @@ main (void)
    * instance, fixed signal, JSON round-trip ── */
   {
     dp_wfm_source_t bpsk = { .type      = DP_WFM_SYNTH_BPSK,
-                          .snr       = 3.0,
-                          .snr_mode  = 3,
-                          .seed      = 11,
-                          .sps       = 2,
-                          .pn_length = 7 };
+                             .snr       = 3.0,
+                             .snr_mode  = 3,
+                             .seed      = 11,
+                             .sps       = 2,
+                             .pn_length = 7 };
 
     /* fixed durations: total = repeats * (on + off), and the clean signal
      * repeats byte-identically while a noisy one gets fresh AWGN. */
     dp_wfm_segment_t g3 = { .sources     = &bpsk,
-                         .n_sources   = 1,
-                         .fs          = 1e6,
-                         .num_samples = 100,
-                         .off_samples = 20,
-                         .repeats     = 3 };
+                            .n_sources   = 1,
+                            .fs          = 1e6,
+                            .num_samples = 100,
+                            .off_samples = 20,
+                            .repeats     = 3 };
 
     dp_wfm_compose_state_t *c = dp_wfm_compose_create (&g3, 1, 0, 0);
     DP_REQUIRE_MSG (c, "repeats create");
@@ -4231,7 +4289,7 @@ main (void)
     DP_REQUIRE_MSG (rt == 3 * (100 + 20), "repeats=3 total = 3*(on+off)");
 
     /* instance 0 == a repeats-less segment (byte-compat). */
-    dp_wfm_segment_t g1           = g3;
+    dp_wfm_segment_t g1        = g3;
     g1.repeats                 = 0; /* 0 and 1 both mean one instance */
     dp_wfm_compose_state_t *c1 = dp_wfm_compose_create (&g1, 1, 0, 0);
     DP_REQUIRE_MSG (c1, "repeats-less create");
@@ -4254,9 +4312,9 @@ main (void)
                     "fresh noise per instance");
     /* ... while the underlying signal is fixed: clean instances repeat
      * byte-identically. */
-    dp_wfm_source_t cb            = bpsk;
+    dp_wfm_source_t cb         = bpsk;
     cb.snr                     = 100.0; /* clean: no AWGN at all */
-    dp_wfm_segment_t gc           = g3;
+    dp_wfm_segment_t gc        = g3;
     gc.sources                 = &cb;
     dp_wfm_compose_state_t *cc = dp_wfm_compose_create (&gc, 1, 0, 0);
     DP_REQUIRE_MSG (cc, "clean repeats create");
@@ -4276,7 +4334,7 @@ main (void)
 
     /* ranged off_samples re-draws per instance (a jittered burst train)
      * and the instance-0 draw matches the repeats-less draw. */
-    dp_wfm_segment_t gr           = g3;
+    dp_wfm_segment_t gr        = g3;
     gr.off_samples             = 10;
     gr.off_samples_hi          = 200;
     gr.ranged                  = DP_WFM_RANGE_OFF_SAMPLES;
@@ -4288,7 +4346,7 @@ main (void)
     dp_wfm_compose_destroy (cr);
     DP_REQUIRE_MSG (rtot >= 3 * 110 && rtot <= 3 * 300,
                     "ranged gaps within bounds");
-    dp_wfm_segment_t gr1            = gr;
+    dp_wfm_segment_t gr1         = gr;
     gr1.repeats                  = 1;
     dp_wfm_compose_state_t *cs   = dp_wfm_compose_create (&gr1, 1, 0, 0);
     size_t                  stot = 0;
@@ -4301,17 +4359,17 @@ main (void)
     /* ── gap noise (gh-409): a noisy segment's trailing gap carries its
      * noise floor — the same AWGN stream, continued — while gap_noise=off
      * and clean scenes keep exact-zero gaps ── */
-    dp_wfm_source_t  nsy = { .type      = DP_WFM_SYNTH_BPSK,
-                          .snr       = 0.0, /* esno 0 dB, sps 2 → −3 dB fs */
-                          .snr_mode  = 3,
-                          .seed      = 21,
-                          .sps       = 2,
-                          .pn_length = 7 };
+    dp_wfm_source_t  nsy = { .type     = DP_WFM_SYNTH_BPSK,
+                             .snr      = 0.0, /* esno 0 dB, sps 2 → −3 dB fs */
+                             .snr_mode = 3,
+                             .seed     = 21,
+                             .sps      = 2,
+                             .pn_length = 7 };
     dp_wfm_segment_t gn  = { .sources     = &nsy,
-                          .n_sources   = 1,
-                          .fs          = 1e6,
-                          .num_samples = 200,
-                          .off_samples = 300 };
+                             .n_sources   = 1,
+                             .fs          = 1e6,
+                             .num_samples = 200,
+                             .off_samples = 300 };
     dp_wfm_compose_state_t *cgn = dp_wfm_compose_create (&gn, 1, 0, 0);
     DP_REQUIRE_MSG (cgn, "gap-noise create");
     static float _Complex gna[512];
@@ -4347,7 +4405,7 @@ main (void)
     DP_REQUIRE_MSG (memcmp (gna, rr, 500 * sizeof (float _Complex)) == 0,
                     "gap is the byte-exact continuation of the on-time noise");
     /* the escape hatch restores hard zeros */
-    dp_wfm_segment_t goff          = gn;
+    dp_wfm_segment_t goff       = gn;
     goff.gap_noise              = 1;
     dp_wfm_compose_state_t *cof = dp_wfm_compose_create (&goff, 1, 0, 0);
     DP_REQUIRE_MSG (cof, "gap-noise off create");
@@ -4365,13 +4423,14 @@ main (void)
     /* ── delay_samples: a leading gap — clean prefix is zeros and shifts
      * the burst; a ranged delay re-draws per instance; the span replayer
      * reports the rendered timeline exactly ── */
-    dp_wfm_source_t  cln = { .type = DP_WFM_SYNTH_TONE, .freq = 1e5, .snr = 100.0 };
-    dp_wfm_segment_t gd  = { .sources       = &cln,
-                          .n_sources     = 1,
-                          .fs            = 1e6,
-                          .num_samples   = 100,
-                          .off_samples   = 40,
-                          .delay_samples = 60 };
+    dp_wfm_source_t cln
+        = { .type = DP_WFM_SYNTH_TONE, .freq = 1e5, .snr = 100.0 };
+    dp_wfm_segment_t        gd = { .sources       = &cln,
+                                   .n_sources     = 1,
+                                   .fs            = 1e6,
+                                   .num_samples   = 100,
+                                   .off_samples   = 40,
+                                   .delay_samples = 60 };
     dp_wfm_compose_state_t *cd = dp_wfm_compose_create (&gd, 1, 0, 0);
     DP_REQUIRE_MSG (cd, "delay create");
     static float _Complex da[256];
@@ -4391,7 +4450,7 @@ main (void)
     for (size_t i = 160; i < 200; i++)
       DP_REQUIRE_MSG (da[i] == 0.0f, "clean trailing gap is zeros");
     /* delay=0 byte-compat: same segment without delay == da shifted */
-    dp_wfm_segment_t g0           = gd;
+    dp_wfm_segment_t g0        = gd;
     g0.delay_samples           = 0;
     dp_wfm_compose_state_t *c0 = dp_wfm_compose_create (&g0, 1, 0, 0);
     static float _Complex z0[256];
@@ -4407,13 +4466,13 @@ main (void)
         zt == 140 && memcmp (da + 60, z0, 140 * sizeof (float _Complex)) == 0,
         "delayed burst is the delay-less render, shifted");
     /* ranged delay × repeats: spans replay the rendered instance timeline */
-    dp_wfm_segment_t gr2    = gd;
+    dp_wfm_segment_t gr2 = gd;
     gr2.delay_samples    = 10;
     gr2.delay_samples_hi = 90;
     gr2.ranged           = DP_WFM_RANGE_DELAY_SAMPLES;
     gr2.repeats          = 3;
     dp_wfm_span_t spans[8];
-    size_t     nsp = dp_wfm_compose_spans (&gr2, 1, spans, 8);
+    size_t        nsp = dp_wfm_compose_spans (&gr2, 1, spans, 8);
     DP_REQUIRE_MSG (nsp == 3, "three instances replayed");
     DP_REQUIRE_MSG (spans[0].delay != spans[1].delay
                         || spans[1].delay != spans[2].delay,
@@ -4429,19 +4488,19 @@ main (void)
      * spans, one row per source, and values that actually vary. */
     {
       dp_wfm_source_t rsrc = *gr2.sources;
-      rsrc.freq         = 1e5;
-      rsrc.freq_hi      = 2e5;
-      rsrc.snr          = 8.0;
-      rsrc.snr_hi       = 14.0;
-      rsrc.ranged       = DP_WFM_RANGE_FREQ | DP_WFM_RANGE_SNR;
+      rsrc.freq            = 1e5;
+      rsrc.freq_hi         = 2e5;
+      rsrc.snr             = 8.0;
+      rsrc.snr_hi          = 14.0;
+      rsrc.ranged          = DP_WFM_RANGE_FREQ | DP_WFM_RANGE_SNR;
       dp_wfm_segment_t gdw = gr2;
-      gdw.sources       = &rsrc;
-      gdw.n_sources     = 1;
+      gdw.sources          = &rsrc;
+      gdw.n_sources        = 1;
 
       DP_REQUIRE_MSG (dp_wfm_compose_draws (&gdw, 1, NULL, 0) == 3,
                       "size-then-fill: one row per source per instance");
       dp_wfm_draw_t dr[8];
-      size_t     ndr = dp_wfm_compose_draws (&gdw, 1, dr, 8);
+      size_t        ndr = dp_wfm_compose_draws (&gdw, 1, dr, 8);
       DP_REQUIRE_MSG (ndr == 3, "three rows for three instances");
 
       dp_wfm_span_t sp2[8];
@@ -4474,12 +4533,12 @@ main (void)
       /* An UN-ranged field reports its scalar, so a consumer never has to
          branch on the `ranged` bitmask to know what it is looking at. */
       dp_wfm_source_t fsrc = rsrc;
-      fsrc.ranged       = 0;
-      fsrc.freq         = 1234.0;
-      fsrc.snr          = 5.5;
-      fsrc.level        = -3.25;
+      fsrc.ranged          = 0;
+      fsrc.freq            = 1234.0;
+      fsrc.snr             = 5.5;
+      fsrc.level           = -3.25;
       dp_wfm_segment_t gfx = gdw;
-      gfx.sources       = &fsrc;
+      gfx.sources          = &fsrc;
       dp_wfm_draw_t fx[8];
       DP_REQUIRE_MSG (dp_wfm_compose_draws (&gfx, 1, fx, 8) == 3, "3 fixed");
       DP_REQUIRE_MSG (fx[0].freq == 1234.0 && fx[2].freq == 1234.0
@@ -4517,7 +4576,7 @@ main (void)
               .level = -6.0,
               .snr   = 100.0,
               .seed  = 6 } };
-    dp_wfm_segment_t           gsum2 = { .sources     = mix2,
+    dp_wfm_segment_t        gsum2 = { .sources     = mix2,
                                       .n_sources   = 2,
                                       .fs          = 1e6,
                                       .num_samples = 100,
@@ -4550,10 +4609,10 @@ main (void)
                     "sum gap power ≈ floor");
 
     /* the span replayer's ranged num_samples branch */
-    dp_wfm_segment_t gsp  = gd;
-    gsp.num_samples    = 80;
-    gsp.num_samples_hi = 120;
-    gsp.ranged         = DP_WFM_RANGE_NUM_SAMPLES;
+    dp_wfm_segment_t gsp = gd;
+    gsp.num_samples      = 80;
+    gsp.num_samples_hi   = 120;
+    gsp.ranged           = DP_WFM_RANGE_NUM_SAMPLES;
     dp_wfm_span_t sp1[1];
     DP_REQUIRE_MSG (dp_wfm_compose_spans (&gsp, 1, sp1, 1) == 1
                         && sp1[0].on >= 80 && sp1[0].on <= 120,
@@ -4571,13 +4630,14 @@ main (void)
     dp_wfm_synth_destroy (g1s);
 
     /* sum form emits delay/gap_noise keys too */
-    dp_wfm_segment_t gse           = gsum2;
+    dp_wfm_segment_t gse        = gsum2;
     gse.gap_noise               = 1;
     dp_wfm_compose_state_t *cse = dp_wfm_compose_create (&gse, 1, 0, 0);
     DP_REQUIRE_MSG (cse, "sum emit create");
-    size_t               nse = 0;
-    const dp_wfm_segment_t *gge = dp_wfm_compose_segments (cse, &nse, NULL, NULL);
-    char                *jse = dp_wfm_spec_to_json (gge, 1, 0, 0, 0, 0.0);
+    size_t                  nse = 0;
+    const dp_wfm_segment_t *gge
+        = dp_wfm_compose_segments (cse, &nse, NULL, NULL);
+    char *jse = dp_wfm_spec_to_json (gge, 1, 0, 0, 0, 0.0);
     dp_wfm_compose_destroy (cse);
     DP_REQUIRE_MSG (jse && strstr (jse, "\"sum\"")
                         && strstr (jse, "\"delay_samples\"")
@@ -4589,12 +4649,13 @@ main (void)
     dp_wfm_compose_destroy (cre2);
 
     /* JSON: delay + gap_noise round-trip; omitted at defaults */
-    dp_wfm_segment_t gjd           = gd;
+    dp_wfm_segment_t gjd        = gd;
     gjd.gap_noise               = 1;
     dp_wfm_compose_state_t *cj2 = dp_wfm_compose_create (&gjd, 1, 0, 0);
     size_t                  nj2 = 0;
-    const dp_wfm_segment_t *gg2 = dp_wfm_compose_segments (cj2, &nj2, NULL, NULL);
-    char                *jd  = dp_wfm_spec_to_json (gg2, 1, 0, 0, 0, 0.0);
+    const dp_wfm_segment_t *gg2
+        = dp_wfm_compose_segments (cj2, &nj2, NULL, NULL);
+    char *jd = dp_wfm_spec_to_json (gg2, 1, 0, 0, 0, 0.0);
     dp_wfm_compose_destroy (cj2);
     DP_REQUIRE_MSG (jd && strstr (jd, "\"delay_samples\"")
                         && strstr (jd, "\"gap_noise\""),
@@ -4616,8 +4677,9 @@ main (void)
         "delay json round-trip byte-identical");
     dp_wfm_compose_state_t *cjd = dp_wfm_compose_create (&g0, 1, 0, 0);
     size_t                  njd = 0;
-    const dp_wfm_segment_t *ggd = dp_wfm_compose_segments (cjd, &njd, NULL, NULL);
-    char                *j0  = dp_wfm_spec_to_json (ggd, 1, 0, 0, 0, 0.0);
+    const dp_wfm_segment_t *ggd
+        = dp_wfm_compose_segments (cjd, &njd, NULL, NULL);
+    char *j0 = dp_wfm_spec_to_json (ggd, 1, 0, 0, 0, 0.0);
     dp_wfm_compose_destroy (cjd);
     DP_REQUIRE_MSG (j0 && !strstr (j0, "\"delay_samples\"")
                         && !strstr (j0, "\"gap_noise\""),
@@ -4627,7 +4689,7 @@ main (void)
     /* JSON: repeats emitted (and only when > 1), round-trip byte-identical */
     dp_wfm_compose_state_t *cj = dp_wfm_compose_create (&g3, 1, 0, 0);
     size_t                  nj = 0;
-    const dp_wfm_segment_t    *gj = dp_wfm_compose_segments (cj, &nj, NULL, NULL);
+    const dp_wfm_segment_t *gj = dp_wfm_compose_segments (cj, &nj, NULL, NULL);
     char                   *js = dp_wfm_spec_to_json (gj, 1, 0, 0, 0, 0.0);
     dp_wfm_compose_destroy (cj);
     DP_REQUIRE_MSG (js && strstr (js, "\"repeats\""), "repeats key emitted");
@@ -4648,8 +4710,9 @@ main (void)
         "repeats json round-trip byte-identical");
     dp_wfm_compose_state_t *c1j = dp_wfm_compose_create (&g1, 1, 0, 0);
     size_t                  n1j = 0;
-    const dp_wfm_segment_t *g1j = dp_wfm_compose_segments (c1j, &n1j, NULL, NULL);
-    char                *j1  = dp_wfm_spec_to_json (g1j, 1, 0, 0, 0, 0.0);
+    const dp_wfm_segment_t *g1j
+        = dp_wfm_compose_segments (c1j, &n1j, NULL, NULL);
+    char *j1 = dp_wfm_spec_to_json (g1j, 1, 0, 0, 0, 0.0);
     dp_wfm_compose_destroy (c1j);
     DP_REQUIRE_MSG (j1 && !strstr (j1, "\"repeats\""),
                     "repeats omitted at 1 (old specs unchanged)");
@@ -4698,7 +4761,7 @@ main (void)
     const double snr_db = 9.0;
     for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++)
       {
-        dp_wfm_source_t            s  = { .type      = cases[k].type,
+        dp_wfm_source_t         s  = { .type      = cases[k].type,
                                        .freq      = 0.0,
                                        .snr       = snr_db,
                                        .snr_mode  = cases[k].mode,
@@ -4706,7 +4769,7 @@ main (void)
                                        .sps       = cases[k].sps,
                                        .pn_length = 9,
                                        .pn_poly   = 0 };
-        dp_wfm_segment_t           g  = { .sources     = &s,
+        dp_wfm_segment_t        g  = { .sources     = &s,
                                        .n_sources   = 1,
                                        .fs          = 1e6,
                                        .num_samples = 200000,
@@ -4754,23 +4817,23 @@ main (void)
     static const uint8_t acq_bits[8] = { 1, 0, 1, 0, 1, 0, 1, 0 };
     static const uint8_t payload[16]
         = { 0, 1, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1, 0, 1, 1, 0 };
-    dp_wfm_source_t plain   = { .type       = DP_WFM_SYNTH_BITS,
-                             .snr        = 100.0,
-                             .sps        = 1,
-                             .pn_length  = 7,
-                             .data.bits  = (uint8_t *)payload,
-                             .data.len   = sizeof payload,
-                             .modulation = 1 /* bpsk */ };
-    dp_wfm_source_t framed  = plain;
-    framed.acq_code.bits = acq_bits;
-    framed.acq_code.len  = sizeof acq_bits;
-    framed.acq_reps      = 4;
+    dp_wfm_source_t plain  = { .type       = DP_WFM_SYNTH_BITS,
+                               .snr        = 100.0,
+                               .sps        = 1,
+                               .pn_length  = 7,
+                               .data.bits  = (uint8_t *)payload,
+                               .data.len   = sizeof payload,
+                               .modulation = 1 /* bpsk */ };
+    dp_wfm_source_t framed = plain;
+    framed.acq_code.bits   = acq_bits;
+    framed.acq_code.len    = sizeof acq_bits;
+    framed.acq_reps        = 4;
     /* [preamble x 4 | Barker-13 | data | CRC-16] as a DESCRIPTION: a source
        carries neither a sync word nor a CRC of its own, and a carried frame
        is the whole frame, so the unspread preamble moves into it. */
     const dp_wfm_seq_t  framed_sync = { .kind = DP_WFM_SEQ_LITERAL,
-                                     .bits = sync_bits,
-                                     .len  = sizeof sync_bits };
+                                        .bits = sync_bits,
+                                        .len  = sizeof sync_bits };
     dp_wfm_frame_desc_t framed_fd;
     DP_REQUIRE (
         dp_wfm_source_common_frame (&framed, &framed_sync, 1, &framed_fd)
@@ -4795,7 +4858,7 @@ main (void)
        question is the one BITS always answered -- is there a payload at all
        (gh-762). */
     dp_wfm_source_t framed_pn = framed;
-    framed_pn.type         = DP_WFM_SYNTH_BPSK; /* symbols from the PN LFSR */
+    framed_pn.type = DP_WFM_SYNTH_BPSK; /* symbols from the PN LFSR */
     DP_REQUIRE_MSG (dp_wfm_source_frame_error (&framed_pn) == NULL,
                     "a bounded payload is what a framed PN-sourced waveform "
                     "was ever missing");
@@ -4824,8 +4887,9 @@ main (void)
        the diverging default, so a path that ignored the payload cannot pass
        by emitting something plausible. */
     {
-      const dp_wfm_seq_t gen = { .kind = DP_WFM_SEQ_PN, .len = 64, .reg_bits = 7 };
-      uint8_t         lit[64];
+      const dp_wfm_seq_t gen
+          = { .kind = DP_WFM_SEQ_PN, .len = 64, .reg_bits = 7 };
+      uint8_t lit[64];
       DP_REQUIRE_MSG (dp_wfm_seq_bits (&gen, lit, 64) == 64,
                       "the generated payload materialises");
       const dp_wfm_seq_t litq
@@ -4839,7 +4903,7 @@ main (void)
       };
       static float _Complex a[N], b[N];
 
-      dp_wfm_source_t ub          = DP_WFM_SOURCE_DEFAULTS;
+      dp_wfm_source_t ub       = DP_WFM_SOURCE_DEFAULTS;
       ub.type                  = DP_WFM_SYNTH_BITS;
       ub.data                  = gen;
       dp_wfm_synth_state_t *ga = dp_wfm_source_to_synth (&ub, 1e6);
@@ -4854,16 +4918,17 @@ main (void)
       dp_wfm_synth_destroy (ga);
       dp_wfm_synth_destroy (la);
 
-      uint8_t      dcode[4] = { 1, 0, 1, 1 };
+      uint8_t         dcode[4] = { 1, 0, 1, 1 };
       dp_wfm_source_t cd       = DP_WFM_SOURCE_DEFAULTS;
-      cd.type               = DP_WFM_SYNTH_DSSS;
-      cd.sps                = 2;
-      cd.symbol_rate        = 12500.0;
+      cd.type                  = DP_WFM_SYNTH_DSSS;
+      cd.sps                   = 2;
+      cd.symbol_rate           = 12500.0;
       /* Unframed: a frame would make the payload ride attach_frame instead
          of the data path under test -- which is exactly how the first
          version of this pin passed with the defect put back. */
-      cd.data_code
-          = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = 4, .bits = dcode };
+      cd.data_code             = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                                 .len  = 4,
+                                                 .bits = dcode };
       cd.data                  = gen;
       dp_wfm_synth_state_t *gc = dp_wfm_source_to_synth (&cd, 1e6);
       cd.data                  = litq;
@@ -4886,8 +4951,8 @@ main (void)
     }
 
     dp_wfm_source_t framed_empty = framed;
-    framed_empty.data.bits    = NULL;
-    framed_empty.data.len     = 0;
+    framed_empty.data.bits       = NULL;
+    framed_empty.data.len        = 0;
     DP_REQUIRE_MSG (dp_wfm_source_frame_error (&framed_empty) != NULL,
                     "a frame with no payload is refused");
 
@@ -4897,17 +4962,17 @@ main (void)
        to ignore it — which is precisely the shape of the bug: the fields were
        validated nowhere and dropped silently. */
     dp_wfm_source_t framed_chirp = framed;
-    framed_chirp.type         = DP_WFM_SYNTH_CHIRP;
+    framed_chirp.type            = DP_WFM_SYNTH_CHIRP;
     DP_REQUIRE_MSG (dp_wfm_source_frame_error (&framed_chirp) != NULL,
                     "a chirp has no bit stream to frame, payload or not");
     DP_REQUIRE_MSG (!dp_wfm_source_to_synth (&framed_chirp, 1.0),
                     "the standalone face refuses a frame the waveform type "
                     "cannot carry");
     dp_wfm_segment_t bad_seg = { .sources     = &framed_chirp,
-                              .n_sources   = 1,
-                              .fs          = 1e6,
-                              .num_samples = 64,
-                              .off_samples = 0 };
+                                 .n_sources   = 1,
+                                 .fs          = 1e6,
+                                 .num_samples = 64,
+                                 .off_samples = 0 };
     DP_REQUIRE_MSG (!dp_wfm_compose_create (&bad_seg, 1, 0, 0),
                     "and the composer refuses the same segment, before it "
                     "builds anything");
@@ -4933,14 +4998,15 @@ main (void)
     /* And it is not merely DIFFERENT — it is the descriptor's own bits, so
        the layout, the CRC's position and its bit order come from the one
        place the receiver reads them from too. */
-    const dp_wfm_seq_t fpre = { .kind = DP_WFM_SEQ_LITERAL,
-                             .bits = acq_bits,
-                             .len  = sizeof acq_bits };
-    const dp_wfm_seq_t fsyn = { .kind = DP_WFM_SEQ_LITERAL,
-                             .bits = sync_bits,
-                             .len  = sizeof sync_bits };
-    const dp_wfm_seq_t fpay
-        = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload, .len = sizeof payload };
+    const dp_wfm_seq_t         fpre = { .kind = DP_WFM_SEQ_LITERAL,
+                                        .bits = acq_bits,
+                                        .len  = sizeof acq_bits };
+    const dp_wfm_seq_t         fsyn = { .kind = DP_WFM_SEQ_LITERAL,
+                                        .bits = sync_bits,
+                                        .len  = sizeof sync_bits };
+    const dp_wfm_seq_t         fpay = { .kind = DP_WFM_SEQ_LITERAL,
+                                        .bits = payload,
+                                        .len  = sizeof payload };
     dp_wfm_frame_desc_t        f;
     dp_wfm_frame_desc_layout_t fl;
     DP_REQUIRE (dp_wfm_frame_fixed (&f, &fpre, 4, &fsyn, &fpay, 1) == 0);
@@ -4990,11 +5056,11 @@ main (void)
      * is a frame that does not. The build paths still refuse on their own,
      * because a caller may build without asking. */
     dp_wfm_source_t broken = framed;
-    broken.frame        = NULL; /* the common frame, from the preamble: */
-    broken.acq_code     = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
-                                       .bits = NULL, /* a LENGTH, no array */
-                                       .len  = sizeof acq_bits };
-    broken.acq_reps     = 4;
+    broken.frame           = NULL; /* the common frame, from the preamble: */
+    broken.acq_code = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                      .bits = NULL, /* a LENGTH, no array */
+                                      .len  = sizeof acq_bits };
+    broken.acq_reps = 4;
     DP_REQUIRE_MSG (dp_wfm_source_has_frame (&broken),
                     "still reads as framed");
     const char *bwhy = dp_wfm_source_frame_error (&broken);
@@ -5013,22 +5079,22 @@ main (void)
        field a data source fills, so it is refused by name, framed or not,
        and nothing is built from it. */
     dp_wfm_source_t dsrc = framed;
-    dsrc.data         = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_DATA, .len = 64 };
-    const char *dwhy  = dp_wfm_source_error (&dsrc);
+    dsrc.data        = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_DATA, .len = 64 };
+    const char *dwhy = dp_wfm_source_error (&dsrc);
     DP_REQUIRE_MSG (dwhy && strstr (dwhy, "no bits of its own"),
                     "data:LEN as a source's data is refused by name");
     DP_REQUIRE_MSG (!dp_wfm_source_to_synth (&dsrc, 1.0),
                     "and nothing is built from it");
     dp_wfm_source_t bare = { 0 };
-    bare.type         = DP_WFM_SYNTH_BITS;
-    bare.data         = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_DATA, .len = 64 };
-    const char *pwhy  = dp_wfm_source_error (&bare);
+    bare.type            = DP_WFM_SYNTH_BITS;
+    bare.data        = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_DATA, .len = 64 };
+    const char *pwhy = dp_wfm_source_error (&bare);
     DP_REQUIRE_MSG (pwhy && strstr (pwhy, "no bits of its own"),
                     "and with no frame around it");
     dp_wfm_source_t pre = framed;
-    pre.frame        = NULL;
-    pre.acq_code     = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_DATA, .len = 16 };
-    const char *swhy = dp_wfm_source_error (&pre);
+    pre.frame           = NULL;
+    pre.acq_code        = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_DATA, .len = 16 };
+    const char *swhy    = dp_wfm_source_error (&pre);
     DP_REQUIRE_MSG (swhy && strstr (swhy, "only a frame's payload"),
                     "a data:LEN preamble is refused: only a payload draws "
                     "from a data source");
@@ -5063,15 +5129,15 @@ main (void)
     const dp_wfm_seq_t pl
         = { .kind = DP_WFM_SEQ_LITERAL, .bits = frame, .len = sizeof frame };
     dp_wfm_frame_desc_t d5;
-    const coded_t    c5 = { .payload = &pl, .rs = 1, .ilv = 5, .unit = 8 };
+    const coded_t       c5 = { .payload = &pl, .rs = 1, .ilv = 5, .unit = 8 };
     DP_REQUIRE (coded_frame (&c5, &d5) == 0);
     dp_wfm_source_t cadu = { .type       = DP_WFM_SYNTH_BITS,
-                          .snr        = 100.0,
-                          .sps        = 1,
-                          .pn_length  = 7,
-                          .modulation = 1,
-                          .data       = pl,
-                          .frame      = &d5 };
+                             .snr        = 100.0,
+                             .sps        = 1,
+                             .pn_length  = 7,
+                             .modulation = 1,
+                             .data       = pl,
+                             .frame      = &d5 };
     DP_REQUIRE_MSG (dp_wfm_source_frame_error (&cadu) == NULL,
                     "223 octets + RS parity is 2040 bits, which 5 x 8 "
                     "divides 51 times -- the arrangement CCSDS specifies");
@@ -5084,10 +5150,10 @@ main (void)
        cleanly and assembles to NOTHING: the source refuses it, with a
        sentence, before anything is generated. */
     dp_wfm_frame_desc_t d2    = d5;
-    d2.stage[1].depth      = 2;
+    d2.stage[1].depth         = 2;
     dp_wfm_source_t odd_depth = cadu;
-    odd_depth.frame        = &d2;
-    const char *why        = dp_wfm_source_frame_error (&odd_depth);
+    odd_depth.frame           = &d2;
+    const char *why           = dp_wfm_source_frame_error (&odd_depth);
     DP_REQUIRE_MSG (why != NULL,
                     "a data group that is not a whole number of units is "
                     "still refused");
@@ -5098,25 +5164,26 @@ main (void)
     /* The outer code's rule, by the same question: a short payload is
        refused rather than padded (virtual fill is not implemented). */
     static const uint8_t sixteen[16] = { 0 };
-    const dp_wfm_seq_t      s16
-        = { .kind = DP_WFM_SEQ_LITERAL, .bits = sixteen, .len = sizeof sixteen };
-    dp_wfm_frame_desc_t dshort;
-    const coded_t    cshort = { .payload = &s16, .rs = 1 };
+    const dp_wfm_seq_t   s16         = { .kind = DP_WFM_SEQ_LITERAL,
+                                         .bits = sixteen,
+                                         .len  = sizeof sixteen };
+    dp_wfm_frame_desc_t  dshort;
+    const coded_t        cshort = { .payload = &s16, .rs = 1 };
     DP_REQUIRE (coded_frame (&cshort, &dshort) == 0);
     dp_wfm_source_t short_rs = cadu;
-    short_rs.frame        = &dshort;
-    short_rs.data         = s16;
+    short_rs.frame           = &dshort;
+    short_rs.data            = s16;
     DP_REQUIRE_MSG (dp_wfm_source_frame_error (&short_rs) != NULL,
                     "an outer code over 16 bits is refused, not padded");
 
     /* And without an outer code the span is payload + CRC, unchanged: 16
        payload bits and no CRC is two units of 8, so depth 2 divides it. */
     dp_wfm_frame_desc_t dno;
-    const coded_t    cno = { .payload = &s16, .ilv = 2, .unit = 8 };
+    const coded_t       cno = { .payload = &s16, .ilv = 2, .unit = 8 };
     DP_REQUIRE (coded_frame (&cno, &dno) == 0);
     dp_wfm_source_t no_outer = cadu;
-    no_outer.frame        = &dno;
-    no_outer.data         = s16;
+    no_outer.frame           = &dno;
+    no_outer.data            = s16;
     DP_REQUIRE_MSG (dp_wfm_source_frame_error (&no_outer) == NULL,
                     "with no outer code the group is payload + CRC");
   }
@@ -5185,32 +5252,33 @@ main (void)
 
         const dp_wfm_seq_t pls
             = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload, .len = n_bits };
-        const dp_wfm_seq_t sys = { .kind = DP_WFM_SEQ_LITERAL,
-                                .bits = syncw,
-                                .len  = CASES[c].n_sync };
-        const dp_wfm_seq_t prs
-            = { .kind = DP_WFM_SEQ_LITERAL, .bits = pre, .len = CASES[c].n_pre };
-        const coded_t    cc = { .asm_    = CASES[c].asm_,
-                                .pre     = CASES[c].n_pre ? &prs : NULL,
-                                .reps    = CASES[c].reps,
-                                .sync    = CASES[c].n_sync ? &sys : NULL,
-                                .payload = &pls,
-                                .crc     = CASES[c].crc,
-                                .rs      = (unsigned)CASES[c].rs,
-                                .rand    = (unsigned)CASES[c].rand,
-                                .ilv     = CASES[c].ilv,
-                                .unit    = CASES[c].unit,
-                                .conv    = CASES[c].conv };
+        const dp_wfm_seq_t  sys = { .kind = DP_WFM_SEQ_LITERAL,
+                                    .bits = syncw,
+                                    .len  = CASES[c].n_sync };
+        const dp_wfm_seq_t  prs = { .kind = DP_WFM_SEQ_LITERAL,
+                                    .bits = pre,
+                                    .len  = CASES[c].n_pre };
+        const coded_t       cc  = { .asm_    = CASES[c].asm_,
+                                    .pre     = CASES[c].n_pre ? &prs : NULL,
+                                    .reps    = CASES[c].reps,
+                                    .sync    = CASES[c].n_sync ? &sys : NULL,
+                                    .payload = &pls,
+                                    .crc     = CASES[c].crc,
+                                    .rs      = (unsigned)CASES[c].rs,
+                                    .rand    = (unsigned)CASES[c].rand,
+                                    .ilv     = CASES[c].ilv,
+                                    .unit    = CASES[c].unit,
+                                    .conv    = CASES[c].conv };
         dp_wfm_frame_desc_t d;
         DP_REQUIRE_MSG (coded_frame (&cc, &d) == 0, CASES[c].what);
         /* A source carries it, and has nothing to say against it. */
         const dp_wfm_source_t src = { .type       = DP_WFM_SYNTH_BITS,
-                                   .snr        = 100.0,
-                                   .sps        = 1,
-                                   .pn_length  = 7,
-                                   .modulation = 1,
-                                   .data       = pls,
-                                   .frame      = &d };
+                                      .snr        = 100.0,
+                                      .sps        = 1,
+                                      .pn_length  = 7,
+                                      .modulation = 1,
+                                      .data       = pls,
+                                      .frame      = &d };
         DP_REQUIRE_MSG (dp_wfm_source_frame_error (&src) == NULL,
                         CASES[c].what);
 
@@ -5336,8 +5404,8 @@ main (void)
    * layer materialises every one of them, but no caller could spell
    * anything but LITERAL: the source's frame builder rebuilt each field as
    * a fresh literal, so a source's kind was discarded one call before the
-   * descriptor could see it. The source now carries `dp_wfm_seq_t` (step 1) and
-   * the bridge passes it through, which is the whole change.
+   * descriptor could see it. The source now carries `dp_wfm_seq_t` (step 1)
+   * and the bridge passes it through, which is the whole change.
    *
    * The truth is `dp_pn_generate` over the same three numbers -- an EXTERNAL
    * one. A round trip through the frame would agree with itself perfectly
@@ -5358,10 +5426,10 @@ main (void)
     /* The sync word is a field of the frame description, here a GENERATED
        one: one period of a 5-bit register. */
     dp_wfm_seq_t sync_pn = { 0 };
-    sync_pn.kind      = DP_WFM_SEQ_PN;
-    sync_pn.len       = 31u;
-    sync_pn.reg_bits  = 5u;
-    sync_pn.seed      = 3u;
+    sync_pn.kind         = DP_WFM_SEQ_PN;
+    sync_pn.len          = 31u;
+    sync_pn.reg_bits     = 5u;
+    sync_pn.seed         = 3u;
     dp_wfm_frame_desc_t fd;
     DP_REQUIRE (dp_wfm_source_common_frame (&src, &sync_pn, 0, &fd) == 0);
     src.frame = &fd;
@@ -5398,8 +5466,8 @@ main (void)
        bridge that stamped PN on everything would pass the assertion above
        and break every existing caller. */
     static const uint8_t lit[4] = { 1, 0, 0, 1 };
-    dp_wfm_source_t         plain  = src;
-    const dp_wfm_seq_t      sync_lit
+    dp_wfm_source_t      plain  = src;
+    const dp_wfm_seq_t   sync_lit
         = { .kind = DP_WFM_SEQ_LITERAL, .bits = lit, .len = sizeof lit };
     dp_wfm_frame_desc_t fd_lit;
     DP_REQUIRE (dp_wfm_source_common_frame (&plain, &sync_lit, 0, &fd_lit)
@@ -5432,16 +5500,16 @@ main (void)
 
     dp_wfm_source_t src;
     memset (&src, 0, sizeof src);
-    src.type          = DP_WFM_SYNTH_BITS;
-    src.sps           = 2;
-    src.data.bits     = pay;
-    src.data.len      = sizeof pay;
+    src.type             = DP_WFM_SYNTH_BITS;
+    src.sps              = 2;
+    src.data.bits        = pay;
+    src.data.len         = sizeof pay;
     dp_wfm_seq_t sync_pn = { 0 };
-    sync_pn.kind      = DP_WFM_SEQ_PN;
-    sync_pn.len       = 31u;
-    sync_pn.reg_bits  = 5u;
-    sync_pn.seed      = 3u;
-    sync_pn.poly      = 0u; /* derive the maximal-length polynomial */
+    sync_pn.kind         = DP_WFM_SEQ_PN;
+    sync_pn.len          = 31u;
+    sync_pn.reg_bits     = 5u;
+    sync_pn.seed         = 3u;
+    sync_pn.poly         = 0u; /* derive the maximal-length polynomial */
     dp_wfm_frame_desc_t fd;
     DP_REQUIRE (dp_wfm_source_common_frame (&src, &sync_pn, 0, &fd) == 0);
     src.frame = &fd;
@@ -5466,7 +5534,7 @@ main (void)
        dp_pn_generate -- an EXTERNAL truth, so a record that round-tripped
        its own mistake perfectly would still fail. The frame is
        [sync | payload], so the sync word leads. */
-    size_t               jn = 0;
+    size_t                  jn = 0;
     const dp_wfm_segment_t *js_seg
         = dp_wfm_compose_segments (jc, &jn, NULL, NULL);
     DP_REQUIRE (jn == 1 && js_seg[0].n_sources == 1);
@@ -5495,25 +5563,25 @@ main (void)
     {
       dp_wfm_source_t g;
       memset (&g, 0, sizeof g);
-      g.type               = DP_WFM_SYNTH_DSSS;
-      g.sps                = 2;
-      g.data.bits          = pay;
-      g.data.len           = 8;
-      g.acq_reps           = 2;
-      g.acq_code.kind      = DP_WFM_SEQ_DOTTED;
-      g.acq_code.len       = 8u;
-      g.data_code.kind     = DP_WFM_SEQ_PN;
-      g.data_code.len      = 7u;
-      g.data_code.reg_bits = 3u;
-      g.data_code.seed     = 1u;
-      dp_wfm_seq_t sync_gold  = { 0 };
-      sync_gold.kind       = DP_WFM_SEQ_GOLD;
-      sync_gold.len        = 16u;
-      sync_gold.reg_bits   = 10u;
-      sync_gold.taps_a     = 934u;
-      sync_gold.seed_a     = 350u;
-      sync_gold.taps_b     = 567u;
-      sync_gold.seed_b     = 73u;
+      g.type                 = DP_WFM_SYNTH_DSSS;
+      g.sps                  = 2;
+      g.data.bits            = pay;
+      g.data.len             = 8;
+      g.acq_reps             = 2;
+      g.acq_code.kind        = DP_WFM_SEQ_DOTTED;
+      g.acq_code.len         = 8u;
+      g.data_code.kind       = DP_WFM_SEQ_PN;
+      g.data_code.len        = 7u;
+      g.data_code.reg_bits   = 3u;
+      g.data_code.seed       = 1u;
+      dp_wfm_seq_t sync_gold = { 0 };
+      sync_gold.kind         = DP_WFM_SEQ_GOLD;
+      sync_gold.len          = 16u;
+      sync_gold.reg_bits     = 10u;
+      sync_gold.taps_a       = 934u;
+      sync_gold.seed_a       = 350u;
+      sync_gold.taps_b       = 567u;
+      sync_gold.seed_b       = 73u;
       dp_wfm_frame_desc_t gfd;
       DP_REQUIRE (dp_wfm_source_common_frame (&g, &sync_gold, 0, &gfd) == 0);
       g.frame = &gfd;
@@ -5538,14 +5606,14 @@ main (void)
          from the RELOADED source. A burst's frame is the description the
          record carries (the preamble is outside it, unspread), so that
          description -- read back from the record -- is what is spread. */
-      size_t               gn = 0;
+      size_t                  gn = 0;
       const dp_wfm_segment_t *gseg2
           = dp_wfm_compose_segments (gc, &gn, NULL, NULL);
       DP_REQUIRE (gn == 1 && gseg2[0].n_sources == 1);
       const dp_wfm_source_t *gr = &gseg2[0].sources[0];
       DP_REQUIRE_MSG (gr->frame, "the record carries the frame description");
       dp_wfm_frame_desc_t gd = *gr->frame;
-      const int        gi = dp_wfm_frame_field_index (&gd, "sync");
+      const int           gi = dp_wfm_frame_field_index (&gd, "sync");
       DP_REQUIRE (gi >= 0);
       dp_wfm_frame_desc_layout_t gl;
       DP_REQUIRE (dp_wfm_frame_desc_layout (&gd, &gl) == 0);
@@ -5652,7 +5720,7 @@ main (void)
             .sps         = 2,
             .pn_length   = 7,
             .symbol_rate = 1e4,
-            .data_code   = { .kind = DP_WFM_SEQ_PN, .len = 31, .reg_bits = 5 } };
+            .data_code = { .kind = DP_WFM_SEQ_PN, .len = 31, .reg_bits = 5 } };
     dp_wfm_synth_state_t *cs = dp_wfm_source_to_synth (&cgen, 1e6);
     DP_REQUIRE_MSG (cs,
                     "a continuous stream spread by a GENERATED code builds -- "
@@ -5663,14 +5731,14 @@ main (void)
     /* A burst with NO acquisition preamble. The expansion still runs over the
        absent field and must yield nothing rather than invent one. */
     dp_wfm_source_t    nopre = { .type      = DP_WFM_SYNTH_DSSS,
-                              .snr       = 40.0,
-                              .snr_mode  = 1,
-                              .seed      = 7,
-                              .sps       = 2,
-                              .pn_length = 7,
-                              .data_code = { .bits = dcode4, .len = 4 },
-                              .data.bits = pay5,
-                              .data.len  = 5 };
+                                 .snr       = 40.0,
+                                 .snr_mode  = 1,
+                                 .seed      = 7,
+                                 .sps       = 2,
+                                 .pn_length = 7,
+                                 .data_code = { .bits = dcode4, .len = 4 },
+                                 .data.bits = pay5,
+                                 .data.len  = 5 };
     const dp_wfm_seq_t nsync
         = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync2, .len = 2 };
     dp_wfm_frame_desc_t nfd;
@@ -5684,14 +5752,14 @@ main (void)
        refused on BOTH chip paths. Spreading whatever the fresh buffer held
        would produce a capture no receiver can be scored against. */
     dp_wfm_source_t cbad = cgen;
-    cbad.data_code    = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = 8 };
+    cbad.data_code = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = 8 };
     DP_REQUIRE_MSG (!dp_wfm_source_to_synth (&cbad, 1e6),
                     "a continuous spreading code with a length and no bits is "
                     "refused");
 
     dp_wfm_source_t bbad = nopre;
-    bbad.acq_code     = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = 8 };
-    bbad.acq_reps     = 3;
+    bbad.acq_code = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = 8 };
+    bbad.acq_reps = 3;
     DP_REQUIRE_MSG (!dp_wfm_source_to_synth (&bbad, 1e6),
                     "a burst preamble with a length and no bits is refused");
   }
@@ -5712,11 +5780,11 @@ main (void)
    */
   {
     dp_wfm_source_t  src = { .type       = DP_WFM_SYNTH_TONE,
-                          .freq       = 1e5,
-                          .snr        = 40.0,
-                          .seed       = 7,
-                          .doppler    = 25.0, /* ppm */
-                          .carrier_hz = 2.5e9 };
+                             .freq       = 1e5,
+                             .snr        = 40.0,
+                             .seed       = 7,
+                             .doppler    = 25.0, /* ppm */
+                             .carrier_hz = 2.5e9 };
     dp_wfm_segment_t seg
         = { .sources = &src, .n_sources = 1, .fs = 1e6, .num_samples = 20000 };
 
@@ -5764,11 +5832,11 @@ main (void)
        half a sample of dilation and a 62.5 kHz carrier term, so the same
        scene without Doppler must differ. */
     dp_wfm_source_t plain = src;
-    plain.doppler      = 0.0;
-    plain.carrier_hz   = 0.0;
+    plain.doppler         = 0.0;
+    plain.carrier_hz      = 0.0;
     dp_wfm_segment_t pseg = seg;
-    pseg.sources       = &plain;
-    c                  = dp_wfm_compose_create (&pseg, 1, 0, 0);
+    pseg.sources          = &plain;
+    c                     = dp_wfm_compose_create (&pseg, 1, 0, 0);
     DP_REQUIRE (c);
     size_t npl = 0;
     for (size_t n; (n = dp_wfm_compose_execute (c, got + npl, N - npl)) > 0;)
@@ -5808,20 +5876,20 @@ main (void)
     static float _Complex a[CAP2], b[CAP2];
 
     dp_wfm_source_t src = { .type             = DP_WFM_SYNTH_TONE,
-                         .freq             = 5e4,
-                         .snr              = DP_WFM_SYNTH_SNR_CLEAN,
-                         .seed             = 11,
-                         .doppler          = 5.0,   /* ppm   */
-                         .doppler_rate     = 200.0, /* ppm/s */
-                         .carrier_hz       = 2.0e9,
-                         .doppler_lifetime = DP_WFM_DOPPLER_PERSIST };
+                            .freq             = 5e4,
+                            .snr              = DP_WFM_SYNTH_SNR_CLEAN,
+                            .seed             = 11,
+                            .doppler          = 5.0,   /* ppm   */
+                            .doppler_rate     = 200.0, /* ppm/s */
+                            .carrier_hz       = 2.0e9,
+                            .doppler_lifetime = DP_WFM_DOPPLER_PERSIST };
 
     size_t          got[2];
     float _Complex *bufs[2] = { a, b };
     const size_t    gaps[2] = { G1, G2 };
     for (int g = 0; g < 2; g++)
       {
-        dp_wfm_segment_t           seg = { .sources     = &src,
+        dp_wfm_segment_t        seg = { .sources     = &src,
                                         .n_sources   = 1,
                                         .fs          = 1e6,
                                         .num_samples = B,
@@ -5858,7 +5926,7 @@ main (void)
        carrying on from it. Sharing across segments needs a declared source
        id that the scene format does not have (gh-942). */
     dp_wfm_source_t two_src = src;
-    two_src.doppler_rate = 0.0; /* offset only: a pass that has not moved */
+    two_src.doppler_rate    = 0.0; /* offset only: a pass that has not moved */
     dp_wfm_segment_t two[2] = {
       { .sources = &two_src, .n_sources = 1, .fs = 1e6, .num_samples = B },
       { .sources = &two_src, .n_sources = 1, .fs = 1e6, .num_samples = B }
@@ -5909,12 +5977,12 @@ main (void)
             .doppler_hi      = 20.0,
             .doppler_rate    = -50.0,
             .doppler_rate_hi = 50.0,
-            .ranged          = DP_WFM_RANGE_DOPPLER | DP_WFM_RANGE_DOPPLER_RATE };
+            .ranged = DP_WFM_RANGE_DOPPLER | DP_WFM_RANGE_DOPPLER_RATE };
     dp_wfm_segment_t seg = { .sources     = &src,
-                          .n_sources   = 1,
-                          .fs          = 1e6,
-                          .num_samples = B,
-                          .repeats     = R };
+                             .n_sources   = 1,
+                             .fs          = 1e6,
+                             .num_samples = B,
+                             .repeats     = R };
 
     float _Complex *outs[2] = { r1, r2 };
     for (int pass = 0; pass < 2; pass++)
@@ -5952,10 +6020,10 @@ main (void)
   {
     struct
     {
-      const char  *what;
+      const char     *what;
       dp_wfm_source_t src;
-      size_t       repeats;
-      size_t       off;
+      size_t          repeats;
+      size_t          off;
     } cases[] = {
       { "scalar doppler",
         { .type       = DP_WFM_SYNTH_TONE,
@@ -5985,7 +6053,7 @@ main (void)
           .doppler_rate    = -50.0,
           .doppler_rate_hi = 50.0,
           .carrier_hz      = 2.0e9,
-          .ranged          = DP_WFM_RANGE_DOPPLER | DP_WFM_RANGE_DOPPLER_RATE },
+          .ranged = DP_WFM_RANGE_DOPPLER | DP_WFM_RANGE_DOPPLER_RATE },
         3,
         500 },
       { "persist across a gap",
@@ -6020,12 +6088,12 @@ main (void)
     for (size_t ci = 0; ci < sizeof cases / sizeof *cases; ci++)
       {
         dp_wfm_segment_t seg = { .sources     = &cases[ci].src,
-                              .n_sources   = 1,
-                              .fs          = 1e6,
-                              .num_samples = 1200,
-                              .off_samples = cases[ci].off,
-                              .repeats     = cases[ci].repeats };
-        char         *js  = dp_wfm_spec_to_json (&seg, 1, 0, 0, 0, 0.0);
+                                 .n_sources   = 1,
+                                 .fs          = 1e6,
+                                 .num_samples = 1200,
+                                 .off_samples = cases[ci].off,
+                                 .repeats     = cases[ci].repeats };
+        char            *js  = dp_wfm_spec_to_json (&seg, 1, 0, 0, 0, 0.0);
         DP_REQUIRE_MSG (js, "doppler spec serialises");
 
         dp_wfm_compose_state_t *c0 = dp_wfm_compose_create (&seg, 1, 0, 0);
@@ -6054,10 +6122,10 @@ main (void)
        (dp_wfm_compose_draws() answers the other question -- see below.) */
     {
       dp_wfm_source_t  r = { .type       = DP_WFM_SYNTH_TONE,
-                          .snr        = DP_WFM_SYNTH_SNR_CLEAN,
-                          .doppler    = -20.0,
-                          .doppler_hi = 20.0,
-                          .ranged     = DP_WFM_RANGE_DOPPLER };
+                             .snr        = DP_WFM_SYNTH_SNR_CLEAN,
+                             .doppler    = -20.0,
+                             .doppler_hi = 20.0,
+                             .ranged     = DP_WFM_RANGE_DOPPLER };
       dp_wfm_segment_t seg
           = { .sources = &r, .n_sources = 1, .fs = 1e6, .num_samples = 64 };
       char *js = dp_wfm_spec_to_json (&seg, 1, 0, 0, 0, 0.0);
@@ -6070,8 +6138,9 @@ main (void)
        that asks for no Doppler must serialise byte-for-byte as it did before
        these keys existed, or every recorded spec in the world churns. */
     {
-      dp_wfm_source_t q
-          = { .type = DP_WFM_SYNTH_TONE, .snr = DP_WFM_SYNTH_SNR_CLEAN, .sps = 8 };
+      dp_wfm_source_t  q = { .type = DP_WFM_SYNTH_TONE,
+                             .snr  = DP_WFM_SYNTH_SNR_CLEAN,
+                             .sps  = 8 };
       dp_wfm_segment_t seg
           = { .sources = &q, .n_sources = 1, .fs = 1e6, .num_samples = 64 };
       char *js = dp_wfm_spec_to_json (&seg, 1, 0, 0, 0, 0.0);
@@ -6107,12 +6176,12 @@ main (void)
             .doppler_rate    = 0.1,
             .doppler_rate_hi = 0.5,
             .carrier_hz      = 1.5e9,
-            .ranged          = DP_WFM_RANGE_DOPPLER | DP_WFM_RANGE_DOPPLER_RATE };
+            .ranged = DP_WFM_RANGE_DOPPLER | DP_WFM_RANGE_DOPPLER_RATE };
     dp_wfm_segment_t seg = { .sources     = &src,
-                          .n_sources   = 1,
-                          .fs          = 1e6,
-                          .num_samples = 256,
-                          .repeats     = 3 };
+                             .n_sources   = 1,
+                             .fs          = 1e6,
+                             .num_samples = 256,
+                             .repeats     = 3 };
     dp_wfm_draw_t    rows[8];
     DP_REQUIRE_MSG (dp_wfm_compose_draws (&seg, 1, rows, 8) == 3,
                     "one row per instance");
@@ -6138,13 +6207,13 @@ main (void)
        contract freq/snr have, and what makes the row readable without
        knowing whether the field was ranged. */
     dp_wfm_source_t  f  = { .type    = DP_WFM_SYNTH_TONE,
-                         .snr     = DP_WFM_SYNTH_SNR_CLEAN,
-                         .doppler = 12.5 };
+                            .snr     = DP_WFM_SYNTH_SNR_CLEAN,
+                            .doppler = 12.5 };
     dp_wfm_segment_t fg = { .sources     = &f,
-                         .n_sources   = 1,
-                         .fs          = 1e6,
-                         .num_samples = 256,
-                         .repeats     = 2 };
+                            .n_sources   = 1,
+                            .fs          = 1e6,
+                            .num_samples = 256,
+                            .repeats     = 2 };
     DP_REQUIRE_MSG (dp_wfm_compose_draws (&fg, 1, rows, 8) == 2,
                     "2 fixed rows");
     DP_REQUIRE_MSG (rows[0].doppler == 12.5 && rows[1].doppler == 12.5,
@@ -6156,13 +6225,13 @@ main (void)
      itself. Compared against the generated macros, never against a restated
      number, so this cannot drift with them. */
   {
-    const dp_wfm_source_t      ds = DP_WFM_SOURCE_DEFAULTS;
-    const dp_wfm_segment_t     dg = DP_WFM_SEGMENT_DEFAULTS;
+    const dp_wfm_source_t   ds = DP_WFM_SOURCE_DEFAULTS;
+    const dp_wfm_segment_t  dg = DP_WFM_SEGMENT_DEFAULTS;
     dp_wfm_compose_state_t *jc = dp_wfm_compose_from_json (
         "{\"version\":1,\"segments\":[{\"type\":\"pn\",\"fs\":1000}]}");
     DP_REQUIRE_MSG (jc, "a scene that omits every default parses");
-    size_t               jn = 0;
-    int                  jr = 0, jct = 0;
+    size_t                  jn = 0;
+    int                     jr = 0, jct = 0;
     const dp_wfm_segment_t *js = dp_wfm_compose_segments (jc, &jn, &jr, &jct);
     DP_REQUIRE_MSG (js && jn == 1 && js[0].n_sources == 1,
                     "one segment, one source");
@@ -6252,7 +6321,7 @@ main (void)
    * omitted-at-default (level, doppler, repeats, gap_noise), a bool-free
    * spec. Regenerating this after a deliberate change is one paste. */
   {
-    dp_wfm_source_t chirp          = DP_WFM_SOURCE_DEFAULTS;
+    dp_wfm_source_t chirp       = DP_WFM_SOURCE_DEFAULTS;
     chirp.type                  = DP_WFM_SYNTH_CHIRP;
     chirp.freq                  = 0.05;
     chirp.freq_hi               = 0.1;
@@ -6262,19 +6331,20 @@ main (void)
     chirp.level                 = -3.0;
     chirp.snr                   = 20.0;
     static const uint8_t pat[8] = { 1, 0, 1, 1, 0, 0, 1, 0 };
-    dp_wfm_source_t         bits   = DP_WFM_SOURCE_DEFAULTS;
+    dp_wfm_source_t      bits   = DP_WFM_SOURCE_DEFAULTS;
     bits.type                   = DP_WFM_SYNTH_BITS;
     bits.modulation             = 2;
     bits.sps                    = 4;
     bits.pulse                  = 1;
     bits.data.bits              = pat;
     bits.data.len               = 8;
-    dp_wfm_source_t tone           = DP_WFM_SOURCE_DEFAULTS;
+    dp_wfm_source_t tone        = DP_WFM_SOURCE_DEFAULTS;
     tone.freq                   = 0.125;
     tone.doppler                = 2.5;
     tone.carrier_hz             = 2.2e9;
-    dp_wfm_source_t  pair[2]       = { bits, tone };
-    dp_wfm_segment_t segs[2]    = { DP_WFM_SEGMENT_DEFAULTS, DP_WFM_SEGMENT_DEFAULTS };
+    dp_wfm_source_t  pair[2]    = { bits, tone };
+    dp_wfm_segment_t segs[2]
+        = { DP_WFM_SEGMENT_DEFAULTS, DP_WFM_SEGMENT_DEFAULTS };
     segs[0].sources          = &chirp;
     segs[0].n_sources        = 1;
     segs[0].num_samples      = 512;
@@ -6447,7 +6517,8 @@ main (void)
         DP_CHECK_MSG (dp_wfm_dir_len (p, 0) == row[i].posix, p);
         DP_CHECK_MSG (dp_wfm_dir_len (p, 1) == row[i].windows, p);
         DP_CHECK_MSG (dp_wfm_path_is_rooted (p, 0) == row[i].rooted_posix, p);
-        DP_CHECK_MSG (dp_wfm_path_is_rooted (p, 1) == row[i].rooted_windows, p);
+        DP_CHECK_MSG (dp_wfm_path_is_rooted (p, 1) == row[i].rooted_windows,
+                      p);
       }
     /* An empty path is not rooted, and is read no further than its NUL:
        the byte after it is ':' here, so reading path[1] of "" would say

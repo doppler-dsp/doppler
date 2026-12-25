@@ -13,8 +13,8 @@
  *
  * Restating a convention is exactly how two mappers drift, so the agreement
  * is not left to this comment: test_cvt_core asserts, for both bits, that
- * this equals crealf(dp_mpsk_constellation(b, 2)). A mapper that disagreed with
- * the receiver's would decode every bit inverted while looking locked.
+ * this equals crealf(dp_mpsk_constellation(b, 2)). A mapper that disagreed
+ * with the receiver's would decode every bit inverted while looking locked.
  */
 size_t
 dp_bin_to_nrz (const uint8_t *bits, size_t bits_len, float *out,

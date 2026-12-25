@@ -28,8 +28,8 @@ extern "C"
 {
 #endif
 
-#define CARRIER_NDA_EPS 1e-12
-#define CARRIER_NDA_INV_2PI 0.15915494309189535 /* 1 / (2*pi) */
+#define DP_CARRIER_NDA_EPS 1e-12
+#define DP_CARRIER_NDA_INV_2PI 0.15915494309189535 /* 1 / (2*pi) */
 /* ── The lock statistic, and where its threshold comes from ──────────────
  *
  * `lock_signal = Re((z/|z|)^M)` -- the M-th power of a LIMITED sample. Both
@@ -81,26 +81,26 @@ extern "C"
  * on this same statistic, false-locked 4 trials in 30; n_up = 64 was the
  * smallest count clean over 300. The shipped default is 64, and 64 > N_eff is
  * the reason it holds rather than a coincidence -- carrier_nda_core.c carries
- * the full trial table. Anyone retuning CARRIER_NDA_LOCK_ALPHA moves N_eff and
- * therefore the floor under n_up. See `docs/design/lock-detect.md` section 3,
- * which owns this failure mode across every detector in the tree.
+ * the full trial table. Anyone retuning DP_CARRIER_NDA_LOCK_ALPHA moves N_eff
+ * and therefore the floor under n_up. See `docs/design/lock-detect.md` section
+ * 3, which owns this failure mode across every detector in the tree.
  */
-#define CARRIER_NDA_LOCK_ALPHA 0.05
-#define CARRIER_NDA_LOCK_NORM_SD 0.11322770341445956
+#define DP_CARRIER_NDA_LOCK_ALPHA 0.05
+#define DP_CARRIER_NDA_LOCK_NORM_SD 0.11322770341445956
 
-#define CARRIER_NDA_DISC_SLOPE 2.0
+#define DP_CARRIER_NDA_DISC_SLOPE 2.0
 
 JM_FORCEINLINE double
-carrier_nda_loop_error (double pe)
+dp_carrier_nda_loop_error (double pe)
 {
-  return pe / CARRIER_NDA_DISC_SLOPE;
+  return pe / DP_CARRIER_NDA_DISC_SLOPE;
 }
 
-#define CARRIER_NDA_DEN_LIMITER 0
-#define CARRIER_NDA_DEN_AVERAGED 1
-#define CARRIER_NDA_DEN_UNIT 2
-#define CARRIER_NDA_DEN_STEP 13.815510557964274
-#define CARRIER_NDA_BLOCK_MAX_LEN 10000000u
+#define DP_CARRIER_NDA_DEN_LIMITER 0
+#define DP_CARRIER_NDA_DEN_AVERAGED 1
+#define DP_CARRIER_NDA_DEN_UNIT 2
+#define DP_CARRIER_NDA_DEN_STEP 13.815510557964274
+#define DP_CARRIER_NDA_BLOCK_MAX_LEN 10000000u
 
   typedef struct
   {
@@ -110,7 +110,7 @@ carrier_nda_loop_error (double pe)
     int32_t   id_freq;   
     int32_t   id_locked; 
     int32_t   id_nco;    
-  } carrier_nda_tlm_t;
+  } dp_carrier_nda_tlm_t;
 
   typedef struct
   {
@@ -143,13 +143,14 @@ carrier_nda_loop_error (double pe)
     double   blk_pfa; 
     double   blk_num; 
     double   blk_den; 
-    carrier_nda_tlm_t tlm;   
+    dp_carrier_nda_tlm_t
+        tlm; 
   } dp_carrier_nda_state_t;
 
 
 #ifndef __cplusplus
   JM_FORCEINLINE int
-  carrier_nda_block_step (float _Complex z, uint32_t len, uint32_t *n,
+  dp_carrier_nda_block_step (float _Complex z, uint32_t len, uint32_t *n,
                           double *num, double *den, double *ratio)
   {
     const double i = (double)crealf (z), q = (double)cimagf (z);
@@ -168,7 +169,7 @@ carrier_nda_loop_error (double pe)
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_carrier_nda_steps(). */
   JM_FORCEINLINE void
-  carrier_nda_disc (float _Complex z, int m, double *pe, double *lock)
+  dp_carrier_nda_disc (float _Complex z, int m, double *pe, double *lock)
   {
     /* BOTH outputs normalise by the detector's OWN amplitude law, |z|^M.
      *
@@ -214,7 +215,7 @@ carrier_nda_loop_error (double pe)
     float p = i * i + q * q; /* |z|^2            */
     /* Written !(p > eps) so a NaN input yields zero rather than a NaN error
        fed to the loop filter. */
-    if (!(p > CARRIER_NDA_EPS))
+    if (!(p > DP_CARRIER_NDA_EPS))
       {
         *pe = *lock = 0.0;
         return;
@@ -262,12 +263,13 @@ carrier_nda_loop_error (double pe)
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_carrier_nda_steps(). */
   JM_FORCEINLINE JM_HOT float _Complex
-  carrier_nda_wipeoff (dp_carrier_nda_state_t *s, float _Complex x)
+  dp_carrier_nda_wipeoff (dp_carrier_nda_state_t *s, float _Complex x)
   {
     /* De-rotate through the NCO's control port: the LO advances by its centre
      * frequency (phase_inc) plus the loop's last control (ctl_cyc, set by
-     * carrier_nda_steer). The LO owns the phase accumulation and scaling. */
-    return x * conjf (lo_step_ctrl (&s->nco, s->ctl_cyc));
+     * dp_carrier_nda_steer). The LO owns the phase accumulation and scaling.
+     * */
+    return x * conjf (dp_lo_step_ctrl (&s->nco, s->ctl_cyc));
   }
 #endif /* !__cplusplus */
 
@@ -275,21 +277,21 @@ carrier_nda_loop_error (double pe)
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_carrier_nda_steps(). */
   JM_FORCEINLINE JM_HOT int
-  carrier_nda_arm_step (dp_carrier_nda_state_t *s, float _Complex d, double *pe,
+  dp_carrier_nda_arm_step (dp_carrier_nda_state_t *s, float _Complex d, double *pe,
                         double *lock)
   {
     /* Slide the boxcar moving average by one sample (unit gain — pure I/Q
      * average) and discriminate it directly. There is no AGC on this path and
-     * none is wanted: carrier_nda_disc normalises by its own amplitude law,
+     * none is wanted: dp_carrier_nda_disc normalises by its own amplitude law,
      * so the loop gain is already amplitude-invariant and a second level loop
      * in series would only add its own transient to correct. */
-    carrier_nda_disc (dp_boxcar_step (&s->arm, d), s->m, pe, lock);
+    dp_carrier_nda_disc (dp_boxcar_step (&s->arm, d), s->m, pe, lock);
     return 1;
   }
 #endif /* !__cplusplus */
 
   JM_FORCEINLINE JM_HOT void
-  carrier_nda_steer (dp_carrier_nda_state_t *s, double pe)
+  dp_carrier_nda_steer (dp_carrier_nda_state_t *s, double pe)
   {
     s->last_error = pe;
     /* The PI loop filter output (integ + kp*pe) is the NCO frequency command.
@@ -302,18 +304,18 @@ carrier_nda_loop_error (double pe)
      * cycles/sample and n-invariant — n only sets the window length. lf.integ
      * is thus the carrier frequency correction in cycles/sample (read back by
      * dp_carrier_nda_get_norm_freq). */
-    s->ctl_cyc
-        = dp_loop_filter_step (&s->lf, carrier_nda_loop_error (pe)) / s->t_upd;
+    s->ctl_cyc = dp_loop_filter_step (&s->lf, dp_carrier_nda_loop_error (pe))
+                 / s->t_upd;
   }
 
 #ifndef __cplusplus
   JM_FORCEINLINE JM_HOT void
-  carrier_nda_update (dp_carrier_nda_state_t *s, float _Complex z,
+  dp_carrier_nda_update (dp_carrier_nda_state_t *s, float _Complex z,
                       double noise_pw)
   {
     double pe, lk;
-    carrier_nda_disc (z, s->m, &pe, &lk);
-    if (s->den != CARRIER_NDA_DEN_LIMITER)
+    dp_carrier_nda_disc (z, s->m, &pe, &lk);
+    if (s->den != DP_CARRIER_NDA_DEN_LIMITER)
       {
         /* M = 2 only (set_denominator refuses the rest): Im(z^2) = 2IQ over
            the average power, or over the average less the noise, clamped
@@ -326,31 +328,31 @@ carrier_nda_loop_error (double pe)
                                                        : s->den_alpha;
         s->pow_avg += w * (p - s->pow_avg);
         double a2 = s->pow_avg;
-        if (s->den == CARRIER_NDA_DEN_UNIT)
+        if (s->den == DP_CARRIER_NDA_DEN_UNIT)
           {
             const double lo = s->pow_avg * s->den_gamma / (s->den_gamma + 1.0);
             a2              = s->pow_avg - noise_pw;
             a2              = a2 < lo ? lo : a2 > s->pow_avg ? s->pow_avg : a2;
           }
-        /* Never under the update's own power over CARRIER_NDA_DEN_STEP, so
-           |pe| <= |z|^2 / a2 <= CARRIER_NDA_DEN_STEP whatever the average
+        /* Never under the update's own power over DP_CARRIER_NDA_DEN_STEP, so
+           |pe| <= |z|^2 / a2 <= DP_CARRIER_NDA_DEN_STEP whatever the average
            lags. */
-        if (a2 < p / CARRIER_NDA_DEN_STEP)
-          a2 = p / CARRIER_NDA_DEN_STEP;
+        if (a2 < p / DP_CARRIER_NDA_DEN_STEP)
+          a2 = p / DP_CARRIER_NDA_DEN_STEP;
         pe = a2 > 0.0 ? 2.0 * i * q / a2 : 0.0;
       }
     if (s->blk_len)
       {
-        if (carrier_nda_block_step (z, s->blk_len, &s->blk_n, &s->blk_num,
+        if (dp_carrier_nda_block_step (z, s->blk_len, &s->blk_n, &s->blk_num,
                                     &s->blk_den, &s->lock))
           (void)dp_lockdet_step (&s->lockdet, s->lock);
       }
     else
       {
-        s->lock += CARRIER_NDA_LOCK_ALPHA * (lk - s->lock);
+        s->lock += DP_CARRIER_NDA_LOCK_ALPHA * (lk - s->lock);
         (void)dp_lockdet_step (&s->lockdet, s->lock);
       }
-    carrier_nda_steer (s, pe);
+    dp_carrier_nda_steer (s, pe);
   }
 #endif /* !__cplusplus */
 
@@ -397,11 +399,12 @@ carrier_nda_loop_error (double pe)
  * Pointer-free POD struct, so a whole-struct snapshot resumes the loop
  * exactly.
  */
-#define CARRIER_NDA_STATE_MAGIC DP_FOURCC ('C', 'N', 'D', 'A')
-#define CARRIER_NDA_STATE_VERSION                                             \
-  7u /* v7: LockDet's stated rates (#4046); v6: the update period, the denominator, the block lock and their     \
-        running sums; v5: the arm AGC is gone -- carrier_nda_disc            \
-        normalises by its own |z|^M (gh-657) */
+#define DP_CARRIER_NDA_STATE_MAGIC DP_FOURCC ('C', 'N', 'D', 'A')
+#define DP_CARRIER_NDA_STATE_VERSION                                          \
+  7u /* v7: LockDet's stated rates (#4046); v6: the update period, the        \
+        denominator, the block lock and their running sums; v5: the arm AGC                                                \
+        is gone -- dp_carrier_nda_disc                                        \
+        \ normalises by its own |z|^M (gh-657) */
 
   size_t dp_carrier_nda_state_bytes (const dp_carrier_nda_state_t *state);
   void dp_carrier_nda_get_state (const dp_carrier_nda_state_t *state, void *blob);

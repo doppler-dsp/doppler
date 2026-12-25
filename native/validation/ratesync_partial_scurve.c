@@ -97,10 +97,10 @@ swap_in_sampled_bank (dp_RateConverter_state_t *rc)
   if (last < 0 || rc->stage_types[last] != DP_RC_STAGE_RESAMP)
     return -1;
   dp_resamp_state_t *old  = (dp_resamp_state_t *)rc->stage_ptrs[last];
-  size_t          nt   = dp_resamp_get_num_taps (old);
-  double          rate = dp_resamp_get_rate (old);
-  double          sps  = rc->bank_sps;
-  float          *bank = (float *)calloc (NPHASE * nt, sizeof (float));
+  size_t             nt   = dp_resamp_get_num_taps (old);
+  double             rate = dp_resamp_get_rate (old);
+  double             sps  = rc->bank_sps;
+  float             *bank = (float *)calloc (NPHASE * nt, sizeof (float));
   if (!bank)
     return -1;
   double e0 = 0.0;
@@ -173,8 +173,9 @@ typedef struct
 static void
 park_arm (dp_RateConverter_state_t *rc, double f)
 {
-  dp_resamp_state_t *term = (dp_resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1];
-  term->ctrl_phase     = dp_nco_norm_phase_to_word (f);
+  dp_resamp_state_t *term
+      = (dp_resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1];
+  term->ctrl_phase = dp_nco_norm_phase_to_word (f);
 }
 
 static point_t
@@ -184,8 +185,8 @@ measure_split (const int8_t *a, double P, double tau, double arm, int bank)
   size_t               n = 0;
   float complex       *x = make_stream (a, P, tau, &n);
   dp_ratesync_state_t *rs
-      = dp_ratesync_create (SPS, DP_RATESYNC_PULSE_IANDD, 0.0, 8, M_OUT, NPHASE,
-                            0.0, 0.707, DP_RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (SPS, DP_RATESYNC_PULSE_IANDD, 0.0, 8, M_OUT,
+                            NPHASE, 0.0, 0.707, DP_RATESYNC_TED_GARDNER);
   if (!x || !rs || (bank == BANK_SAMPLED && swap_in_sampled_bank (rs->mf)))
     {
       (void)fprintf (stderr, "setup failed\n");

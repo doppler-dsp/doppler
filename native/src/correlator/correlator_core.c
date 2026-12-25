@@ -482,7 +482,8 @@ corr_detector_create (const float _Complex *ref, size_t ny, size_t nx,
 dp_correlator_state_t *
 dp_correlator_create_detector_2d (const float _Complex *ref, size_t ny,
                                   size_t nx, size_t dwell, size_t noise_lo,
-                                  size_t noise_hi, dp_det_noise_mode_t noise_mode,
+                                  size_t              noise_hi,
+                                  dp_det_noise_mode_t noise_mode,
                                   float threshold, int nthreads)
 {
   return corr_detector_create (ref, ny, nx, dwell, noise_lo, noise_hi,
@@ -494,7 +495,8 @@ dp_correlator_create_detector_2d (const float _Complex *ref, size_t ny,
 dp_correlator_state_t *
 dp_correlator_create_detector_1d (const float _Complex *ref, size_t ref_len,
                                   size_t dwell, size_t noise_lo,
-                                  size_t noise_hi, dp_det_noise_mode_t noise_mode,
+                                  size_t              noise_hi,
+                                  dp_det_noise_mode_t noise_mode,
                                   float threshold, int nthreads)
 {
   dp_correlator_state_t *s
@@ -523,7 +525,7 @@ corr2d_detection_stat (dp_correlator_state_t *s)
   s->peak_mag = pk.value;
 
   s->noise_est = dp_det_noise_estimate (s->mag_buf, s->noise_lo, s->noise_hi,
-                                     s->noise_scratch, s->noise_mode);
+                                        s->noise_scratch, s->noise_mode);
   s->test_stat = (s->noise_est > 0.0f) ? (s->peak_mag / s->noise_est) : 0.0f;
 }
 
@@ -565,7 +567,7 @@ dp_correlator_push (dp_correlator_state_t *state, const float _Complex *in,
     return SIZE_MAX;
   /* The drain, its contract and why a batch is exact: correlator_private.h. */
   return dp_det_framed_push (&state->framer, in, n_in, result, max_results,
-                          corr2d_detection_step, state, &state->consumed);
+                             corr2d_detection_step, state, &state->consumed);
 }
 
 size_t
@@ -3918,9 +3920,11 @@ search_tile_decide (size_t r, void *ctx)
      which cannot be a median. sc->reference is never set for MEDIAN anyway
      (search_scan_surface: it has no per-chunk form). */
   srch->parts[r].ref
-      = sc->reference ? dp_det_noise_chunk (sc->surf, k0, k1 - 1, st->noise_mode)
-                      : 0.0f;
-  dp_det_peak_tops (sc->surf, st->band_mask, k0, k1, search_chunk_tops (st, r));
+      = sc->reference
+            ? dp_det_noise_chunk (sc->surf, k0, k1 - 1, st->noise_mode)
+            : 0.0f;
+  dp_det_peak_tops (sc->surf, st->band_mask, k0, k1,
+                    search_chunk_tops (st, r));
 }
 
 /* The non-coherent path's accumulate: |dump|^2 onto this chunk. */
@@ -3948,13 +3952,13 @@ search_next_peak (const dp_correlator_state_t *st, const float *surf)
 {
   dp_correlator_search_t *const srch = st->search;
   const size_t                  nch  = search_chunks (srch);
-  dp_det_peak_pick_t               pick = { srch->n_surf, -INFINITY };
+  dp_det_peak_pick_t            pick = { srch->n_surf, -INFINITY };
   for (size_t r = 0; r < nch; r++)
     {
       size_t k0, k1;
       search_chunk (st, r, &k0, &k1);
       dp_det_peak_next (surf, st->peak_mask, k0, k1, search_chunk_tops (st, r),
-                     &pick);
+                        &pick);
     }
   return pick.cell;
 }
@@ -3970,14 +3974,14 @@ search_scan_surface (dp_correlator_state_t *st, const float *surf,
                      int magnitude)
 {
   dp_correlator_search_t *const srch = st->search;
-  const int fan_ref = st->noise_mode != DP_DET_NOISE_MEDIAN && st->noise_lo == 0
-                      && st->noise_hi == srch->n_surf - 1;
+  const int fan_ref = st->noise_mode != DP_DET_NOISE_MEDIAN
+                      && st->noise_lo == 0 && st->noise_hi == srch->n_surf - 1;
   search_scan_t sc  = { st, surf, magnitude, fan_ref };
   dp_pool_run (search_block_pool (st), search_chunks (srch),
                search_tile_decide, &sc);
   if (!fan_ref)
     return dp_det_noise_estimate (surf, st->noise_lo, st->noise_hi,
-                               st->noise_scratch, st->noise_mode);
+                                  st->noise_scratch, st->noise_mode);
   float        ref = srch->parts[0].ref;
   const size_t nch = search_chunks (srch);
   for (size_t r = 1; r < nch; r++)
@@ -4003,7 +4007,7 @@ search_strips_reference (dp_correlator_state_t *st)
   if (st->noise_mode != DP_DET_NOISE_MEAN || st->noise_lo != 0
       || st->noise_hi != srch->n_surf - 1)
     return dp_det_noise_estimate (st->mag_buf, st->noise_lo, st->noise_hi,
-                               st->noise_scratch, st->noise_mode);
+                                  st->noise_scratch, st->noise_mode);
   double sum = 0.0;
   for (size_t b = 0; b < srch->lag_bins / DP_DET_PEAK_BLOCK; b++)
     sum += srch->map_sums[b];
@@ -4035,8 +4039,8 @@ search_list_peaks (dp_correlator_state_t *st, const float *surf, float gate)
       if (st->n_peaks == st->max_peaks)
         break;
       dp_det_peak_zone (st->peak_mask, rows, nx, best / nx, best % nx,
-                     st->zone_all_doppler ? rows / 2 : srch->interp,
-                     dp_search_list_zone_cols (st));
+                        st->zone_all_doppler ? rows / 2 : srch->interp,
+                        dp_search_list_zone_cols (st));
       best = search_next_peak (st, surf);
     }
   if (st->n_peaks == 0 && best < srch->n_surf)
@@ -4405,7 +4409,7 @@ search_alias_task (size_t k, void *ctx)
   const search_alias_t *a = (const search_alias_t *)ctx;
   const size_t          i = k / 3;
   a->pw[k] = dp_search_tile_alias_power (a->st, a->row[i], a->st->peaks[i].col,
-                                      (long)(k % 3) - 1);
+                                         (long)(k % 3) - 1);
 }
 
 /* The listed peaks of the dwell just decided, as results: each pick's
@@ -4447,7 +4451,8 @@ search_report_peaks (dp_correlator_state_t *st, const float *surf,
      result. */
   size_t row[DP_CORRELATOR_MAX_PEAKS];
   for (size_t i = 0; i < st->n_peaks; i++)
-    row[i] = dp_search_native_row (st, surf, st->peaks[i].row, st->peaks[i].col);
+    row[i]
+        = dp_search_native_row (st, surf, st->peaks[i].row, st->peaks[i].col);
   if (st->n_peaks && dp_search_tile_alias_applies (st))
     {
       double         pw[3 * DP_CORRELATOR_MAX_PEAKS];
@@ -5198,10 +5203,11 @@ search_auto_config_continuous (const dp_correlator_state_t *st, size_t D,
 
   *out_window_bins = window_bins;
   /* The searched Doppler cells are the tiles times the rows inside each. */
-  *out_nc = search_ascend_n_noncoh (
-      snr, D, window_bins * D, window_bins, cb, lb, pfa, pd, &srch->shape, du,
-      span,
-      st->noise_mode == DP_DET_NOISE_MEAN ? (double)(window_bins * D * lb) : 0.0);
+  *out_nc = search_ascend_n_noncoh (snr, D, window_bins * D, window_bins, cb,
+                                    lb, pfa, pd, &srch->shape, du, span,
+                                    st->noise_mode == DP_DET_NOISE_MEAN
+                                        ? (double)(window_bins * D * lb)
+                                        : 0.0);
 }
 
 /* ── Lifecycle ──────────────────────────────────────────────────────────── */
@@ -5530,7 +5536,8 @@ dp_correlator_regrid (dp_correlator_state_t *st, size_t new_db, size_t new_nc,
         goto fail;
       memset (new_band, 0, new_n_surf);
       /* A tiled block's raw epochs, held until the block's end, when the
-         map runs on them (and dp_search_resolve_tile_alias asks about them). */
+         map runs on them (and dp_search_resolve_tile_alias asks about them).
+       */
       if (new_freq_bins > 1 && new_db > 1)
         {
           new_blk_raw = (float _Complex *)dp_mallocn (
@@ -7042,7 +7049,7 @@ search_strip (void *ctx, size_t l0, const float _Complex *z)
       sum += (double)part;
       memcpy (st->peak_mask + k0, st->band_mask + k0, DP__DD_STRIP);
       const float top  = dp_det_peak_block_top (st->mag_buf, st->band_mask, k0,
-                                             k0 + DP__DD_STRIP);
+                                                k0 + DP__DD_STRIP);
       float      *kept = &srch->peak_tops[k0 / DP_DET_PEAK_BLOCK];
       *kept            = first || top > *kept ? top : *kept;
     }
@@ -7078,8 +7085,8 @@ search_make_surface (dp_correlator_state_t *st, const float _Complex *raw)
   srch->in_strips  = search_in_strips (st);
   if (srch->in_strips)
     {
-      dp__dd_map_strips (st->dd_map, st->pool, srch->map_work, DP_DET_PEAK_BLOCK,
-                         search_strip, st);
+      dp__dd_map_strips (st->dd_map, st->pool, srch->map_work,
+                         DP_DET_PEAK_BLOCK, search_strip, st);
       /* The block is kept, not copied, for surface_complex(): the next one
          is gathered in the other buffer. */
       float _Complex *const block = srch->map_work;
@@ -7955,9 +7962,9 @@ search_state_check (const dp_correlator_state_t *st, const void *blob,
                     dp_search_extra_t *out)
 {
   dp_correlator_search_t *const srch = st->search;
-  int                           rc
-      = dp_state_validate (blob, dp__search_state_bytes (st),
-                           DP_CORRELATOR_STATE_MAGIC, DP_CORRELATOR_STATE_VERSION);
+  int rc = dp_state_validate (blob, dp__search_state_bytes (st),
+                              DP_CORRELATOR_STATE_MAGIC,
+                              DP_CORRELATOR_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   uint64_t flavor;
@@ -8010,7 +8017,7 @@ dp_correlator_state_position (const dp_correlator_state_t *st,
                               const void *blob, uint64_t *position)
 {
   dp_search_extra_t ex;
-  uint64_t       pending;
+  uint64_t          pending;
   if (search_state_check (st, blob, &ex) != DP_OK
       || dp_f32_framer_state_pending (
              &st->framer, search_state_carry ((void *)blob), &pending)
@@ -8032,7 +8039,7 @@ int
 dp__search_set_state (dp_correlator_state_t *st, const void *blob)
 {
   dp_correlator_search_t *const srch = st->search;
-  dp_search_extra_t                ex;
+  dp_search_extra_t             ex;
   int                           rc = search_state_check (st, blob, &ex);
   if (rc != DP_OK)
     return rc;

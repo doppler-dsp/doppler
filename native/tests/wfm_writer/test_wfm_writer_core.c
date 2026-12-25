@@ -174,8 +174,8 @@ test_raw_csv_sidecar (void)
                     "sidecar=false writes no sidecar");
     remove ("dp_wr_off.raw");
 
-    w = dp_wfm_writer_create ("dp_wr_side.blue", 1e6, DP_WFM_FT_BLUE, 0, 0, 1e9,
-                              2, 0.0, 0.0, true);
+    w = dp_wfm_writer_create ("dp_wr_side.blue", 1e6, DP_WFM_FT_BLUE, 0, 0,
+                              1e9, 2, 0.0, 0.0, true);
     DP_REQUIRE_MSG (w && dp_wfm_writer_close (w) == 0, "blue create/close");
     DP_REQUIRE_MSG (
         !file_exists ("dp_wr_side.blue.sigmf-meta"),
@@ -193,8 +193,8 @@ test_raw_csv_sidecar (void)
             "dp_wr_clash.raw", "dp_wr_clash.raw.sigmf-meta" };
     clear (mine, 4);
     dp_wfm_writer_state_t *s
-        = dp_wfm_writer_create ("dp_wr_clash.sigmf-data", 5e6, DP_WFM_FT_SIGMF, 3,
-                                0, 0.0, 2, 0.0, 0.0, true);
+        = dp_wfm_writer_create ("dp_wr_clash.sigmf-data", 5e6, DP_WFM_FT_SIGMF,
+                                3, 0, 0.0, 2, 0.0, 0.0, true);
     DP_REQUIRE_MSG (s && dp_wfm_writer_close (s) == 0,
                     "sigmf half of the clash");
     dp_wfm_writer_state_t *r = dp_wfm_writer_create (
@@ -250,8 +250,8 @@ test_untested_accessors_and_headroom (void)
     remove (path);
     FILE *fp = fopen (path, "wb+");
     DP_REQUIRE_MSG (fp, "accessors: open");
-    dp_wfm_writer_state_t *w = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 3, 0, 1e6,
-                                                   0.0, 0, 0.0); /* ci16 */
+    dp_wfm_writer_state_t *w = dp_wfm_writer_open (
+        fp, DP_WFM_FT_RAW, 3, 0, 1e6, 0.0, 0, 0.0); /* ci16 */
     DP_REQUIRE_MSG (w, "accessors: writer");
     DP_REQUIRE_MSG (dp_wfm_writer_get_peak_dbfs (w) == -INFINITY,
                     "peak_dbfs is -inf before a sample is written");
@@ -288,8 +288,8 @@ test_untested_accessors_and_headroom (void)
     remove (path);
     FILE *fp = fopen (path, "wb+");
     DP_REQUIRE_MSG (fp, "clipfrac: open");
-    dp_wfm_writer_state_t *w = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 8, 0, 1e6,
-                                                   0.0, 0, 0.0); /* si16 */
+    dp_wfm_writer_state_t *w = dp_wfm_writer_open (
+        fp, DP_WFM_FT_RAW, 8, 0, 1e6, 0.0, 0, 0.0); /* si16 */
     DP_REQUIRE_MSG (w, "clipfrac: real writer");
     dp_wfm_writer_track_clipping (w, 1);
     DP_REQUIRE_MSG (dp_wfm_writer_write (w, hot, 16) == 16, "clipfrac: write");
@@ -301,7 +301,8 @@ test_untested_accessors_and_headroom (void)
     remove (path);
     fp = fopen (path, "wb+");
     DP_REQUIRE_MSG (fp, "clipfrac: reopen");
-    w = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 3, 0, 1e6, 0.0, 0, 0.0); /* ci16 */
+    w = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 3, 0, 1e6, 0.0, 0,
+                            0.0); /* ci16 */
     DP_REQUIRE_MSG (w, "clipfrac: complex writer");
     DP_REQUIRE_MSG (dp_wfm_writer_write (w, cool, 16) == 16, "untracked");
     dp_wfm_writer_track_clipping (w, 1);
@@ -428,10 +429,10 @@ test_untested_accessors_and_headroom (void)
         FILE *fa = fopen (a_path, "wb+");
         FILE *fb = fopen (b_path, "wb+");
         DP_REQUIRE_MSG (fa && fb, "unity: open");
-        dp_wfm_writer_state_t *wa
-            = dp_wfm_writer_open (fa, DP_WFM_FT_RAW, stype, 0, 1e6, 0.0, 0, 0.0);
-        dp_wfm_writer_state_t *wb
-            = dp_wfm_writer_open (fb, DP_WFM_FT_RAW, stype, 0, 1e6, 0.0, 0, 0.0);
+        dp_wfm_writer_state_t *wa = dp_wfm_writer_open (
+            fa, DP_WFM_FT_RAW, stype, 0, 1e6, 0.0, 0, 0.0);
+        dp_wfm_writer_state_t *wb = dp_wfm_writer_open (
+            fb, DP_WFM_FT_RAW, stype, 0, 1e6, 0.0, 0, 0.0);
         DP_REQUIRE_MSG (wa && wb, "unity: writers");
         dp_wfm_writer_set_gain (wb, 1.0); /* explicitly, vs never set at all */
         DP_REQUIRE_MSG (dp_wfm_writer_write (wa, sig, 128) == 128,
@@ -615,19 +616,19 @@ main (void)
   /* ── SigMF meta: datatype + one annotation per segment ── */
   {
     dp_wfm_source_t  s0      = { .type      = 0,
-                              .freq      = 1e5,
-                              .snr       = 100.0,
-                              .snr_mode  = 1,
-                              .seed      = 1,
-                              .sps       = 8,
-                              .pn_length = 7 };
+                                 .freq      = 1e5,
+                                 .snr       = 100.0,
+                                 .snr_mode  = 1,
+                                 .seed      = 1,
+                                 .sps       = 8,
+                                 .pn_length = 7 };
     dp_wfm_source_t  s1      = { .type      = 4,
-                              .freq      = 0,
-                              .snr       = 9.0,
-                              .snr_mode  = 3,
-                              .seed      = 1,
-                              .sps       = 8,
-                              .pn_length = 7 };
+                                 .freq      = 0,
+                                 .snr       = 9.0,
+                                 .snr_mode  = 3,
+                                 .seed      = 1,
+                                 .sps       = 8,
+                                 .pn_length = 7 };
     dp_wfm_segment_t segs[2] = {
       { .sources     = &s0,
         .n_sources   = 1,
@@ -659,7 +660,7 @@ main (void)
   {
     static const uint8_t hb[16] = { 0, 0, 0, 0, 1, 0, 0, 0,   /* 0x08 */
                                     0, 0, 0, 0, 0, 0, 1, 0 }; /* 0x02 */
-    dp_wfm_source_t         o      = { .type           = DP_WFM_SYNTH_FRAMES,
+    dp_wfm_source_t      o      = { .type           = DP_WFM_SYNTH_FRAMES,
                                     .sps            = 1,
                                     .wlan           = 36,
                                     .mac            = 2,
@@ -668,7 +669,7 @@ main (void)
                                     .window         = 4,
                                     .gap            = 40,
                                     .bandwidth      = 10e6 };
-    dp_wfm_segment_t        so
+    dp_wfm_segment_t     so
         = { .sources = &o, .n_sources = 1, .fs = 20e6, .num_samples = 4096 };
     char *jo = dp_wfm_sigmf_meta_json (0, 0, 20e6, 0, 0.0, &so, 1);
     DP_REQUIRE_MSG (jo && strstr (jo, "\"core:label\":\"ofdm\"")
@@ -723,15 +724,15 @@ main (void)
     for (size_t k = 0; k < 2; k++)
       {
         dp_wfm_source_t  c  = { .type            = DP_WFM_SYNTH_FRAMES,
-                             .sps             = 1,
-                             .standard        = cell[k].std,
-                             .cell_id         = 7,
-                             .control_symbols = 2 - (int)k,
-                             .constellation   = 3,
-                             .code_rate       = 4,
-                             .mac             = 3,
-                             .window          = 0,
-                             .bandwidth       = cell[k].bw };
+                                .sps             = 1,
+                                .standard        = cell[k].std,
+                                .cell_id         = 7,
+                                .control_symbols = 2 - (int)k,
+                                .constellation   = 3,
+                                .code_rate       = 4,
+                                .mac             = 3,
+                                .window          = 0,
+                                .bandwidth       = cell[k].bw };
         dp_wfm_segment_t sc = {
           .sources = &c, .n_sources = 1, .fs = cell[k].fs, .num_samples = 4096
         };
@@ -766,19 +767,21 @@ main (void)
      core:label alone can't distinguish burst from continuous). Code-only adds
      wfmgen:data=none; a burst dsss omits both. ── */
   {
-    uint8_t      code[7] = { 1, 1, 1, 0, 0, 1, 0 };
+    uint8_t         code[7] = { 1, 1, 1, 0, 0, 1, 0 };
     dp_wfm_source_t prbs    = { .type        = DP_WFM_SYNTH_DSSS,
-                             .sps         = 2,
-                             .data_code   = { .bits = code, .len = 7 },
-                             .symbol_rate = 2700.0 };
+                                .sps         = 2,
+                                .data_code   = { .bits = code, .len = 7 },
+                                .symbol_rate = 2700.0 };
     dp_wfm_source_t none    = { .type           = DP_WFM_SYNTH_DSSS,
-                             .sps            = 2,
-                             .data_code      = { .bits = code, .len = 7 },
-                             .symbol_rate    = 2700.0,
-                             .dsss_code_only = 1 };
-    dp_wfm_source_t burst   = {
-      .type = DP_WFM_SYNTH_DSSS, .sps = 2, .data_code = { .bits = code, .len = 7 }
-    }; /* symbol_rate 0 → burst */
+                                .sps            = 2,
+                                .data_code      = { .bits = code, .len = 7 },
+                                .symbol_rate    = 2700.0,
+                                .dsss_code_only = 1 };
+    dp_wfm_source_t burst
+        = { .type = DP_WFM_SYNTH_DSSS,
+            .sps  = 2,
+            .data_code
+            = { .bits = code, .len = 7 } }; /* symbol_rate 0 → burst */
 
     dp_wfm_segment_t sp = {
       .sources = &prbs, .n_sources = 1, .fs = 6.138e6, .num_samples = 4096
@@ -792,10 +795,10 @@ main (void)
                     "sigmf continuous prbs without a window omits it");
     free (jp);
 
-    dp_wfm_source_t framed      = prbs; /* the per-frame code-only window */
+    dp_wfm_source_t framed   = prbs; /* the per-frame code-only window */
     framed.code_only_symbols = 450;
     framed.frame_symbols     = 4950;
-    dp_wfm_segment_t sw         = {
+    dp_wfm_segment_t sw      = {
       .sources = &framed, .n_sources = 1, .fs = 6.138e6, .num_samples = 4096
     };
     char *jw = dp_wfm_sigmf_meta_json (0, 0, 6.138e6, 0, 0.0, &sw, 1);
@@ -834,11 +837,11 @@ main (void)
     free (j0);
     framed.data_sent
         = (dp_wfm_data_stats_t){ .frames      = 3,
-                              .idle_frames = 176,
-                              .pad_bits    = 4,
-                              .bits        = 44,
-                              .hash        = UINT64_C (0x85944171f73967e8),
-                              .hashed      = 1 };
+                                 .idle_frames = 176,
+                                 .pad_bits    = 4,
+                                 .bits        = 44,
+                                 .hash        = UINT64_C (0x85944171f73967e8),
+                                 .hashed      = 1 };
     char *j1 = dp_wfm_sigmf_meta_json (0, 0, 1e6, 0, 0.0, &sf, 1);
     DP_REQUIRE_MSG (
         j1 && strstr (j1, "\"wfmgen:frames\":3")

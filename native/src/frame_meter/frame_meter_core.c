@@ -129,9 +129,9 @@ dp_frame_meter_get_state (const dp_frame_meter_state_t *state, void *blob)
 int
 dp_frame_meter_set_state (dp_frame_meter_state_t *state, const void *blob)
 {
-  int rc
-      = dp_state_validate (blob, dp_frame_meter_state_bytes (state),
-                           DP_FRAME_METER_STATE_MAGIC, DP_FRAME_METER_STATE_VERSION);
+  int rc = dp_state_validate (blob, dp_frame_meter_state_bytes (state),
+                              DP_FRAME_METER_STATE_MAGIC,
+                              DP_FRAME_METER_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, dp_frame_meter_state_bytes (state));

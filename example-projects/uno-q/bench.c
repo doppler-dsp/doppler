@@ -219,7 +219,8 @@ main (int argc, char **argv)
     {
       det[i].in  = din;
       det[i].det = must (dp_correlator_create_detector_2d (
-          dref, dny[i], dnx[i], 1, 1, DET_BINS - 1, DP_DET_NOISE_MEAN, 0.0f, 1));
+          dref, dny[i], dnx[i], 1, 1, DET_BINS - 1, DP_DET_NOISE_MEAN, 0.0f,
+          1));
       (void)snprintf (dname[i], sizeof dname[i], "%zu x %zu bins", dny[i],
                       dnx[i]);
       ADD ("detector2d", dname[i], "MSa/s", (size_t)DET_FRAMES * DET_BINS,

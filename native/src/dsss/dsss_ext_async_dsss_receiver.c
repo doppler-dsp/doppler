@@ -284,7 +284,7 @@ AsyncDsssReceiverObj_init (AsyncDsssReceiverObject *self, PyObject *args,
                        "deep, bn the carrier loop's (about 101 / 135 at the "
                        "415.1-B-1 floor); a symbol of at least a code "
                        "period; with refine, a fine hand-over whose estimate "
-                       "is within ASYNC_DSSS_RX_FINE_MAX_POINTS: another "
+                       "is within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another "
                        "sample_rate or a larger refine_max_error_db gives it "
                        "fewer sums a code period)");
       return -1;
@@ -297,8 +297,9 @@ static const char *const _enum_17_AsyncDsssReceiver_async_dsss_rx_state[] = {
   "searching", "refining", "tracking", "idle", "lost", NULL,
 };
 static const int _enumval_17_AsyncDsssReceiver_async_dsss_rx_state[] = {
-  DP_ASYNC_DSSS_RX_SEARCHING, DP_ASYNC_DSSS_RX_REFINING, DP_ASYNC_DSSS_RX_TRACKING,
-  DP_ASYNC_DSSS_RX_IDLE,      DP_ASYNC_DSSS_RX_LOST,
+  DP_ASYNC_DSSS_RX_SEARCHING, DP_ASYNC_DSSS_RX_REFINING,
+  DP_ASYNC_DSSS_RX_TRACKING,  DP_ASYNC_DSSS_RX_IDLE,
+  DP_ASYNC_DSSS_RX_LOST,
 };
 static inline const char *
 _enumstr_17_AsyncDsssReceiver_async_dsss_rx_state (long v)
@@ -549,7 +550,7 @@ AsyncDsssReceiverObj_seed (AsyncDsssReceiverObject *self, PyObject *args,
 }
 
 static PyStructSequence_Field AsyncDsssReceiverObj_status_fields[] = {
-  { "state", "ASYNC_DSSS_RX_SEARCHING .. _LOST -- where it is." },
+  { "state", "DP_ASYNC_DSSS_RX_SEARCHING .. _LOST -- where it is." },
   { "doppler_hz", "Where the emitter is NOW: the whole carrier estimate, Hz "
                   "-- loop 1's plus what loop 2 has taken up beyond it (the "
                   "seed while refining, 0 while searching, frozen where it "
@@ -1189,8 +1190,9 @@ AsyncDsssReceiverObj_set_rank (AsyncDsssReceiverObject *self, PyObject *args,
   if (_rc != 0)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
-                    "rank refused: it must be below ASYNC_DSSS_RX_MAX_PEAKS "
-                    "(16), the peaks a dwell reports",
+                    "rank refused: it must be below "
+                    "DP_ASYNC_DSSS_RX_MAX_PEAKS (16), the peaks a dwell "
+                    "reports",
                     (long long)_rc);
       return NULL;
     }
@@ -1231,7 +1233,7 @@ AsyncDsssReceiverObj_set_exclusions (AsyncDsssReceiverObject *self,
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "exclusions refused: every phase must be finite, and at "
-                    "most ASYNC_DSSS_RX_MAX_EXCLUSIONS (64) of them",
+                    "most DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS (64) of them",
                     (long long)_rc);
       return NULL;
     }
@@ -1836,13 +1838,14 @@ static PyGetSetDef AsyncDsssReceiver_getset[] = {
   { "lock_threshold", (getter)AsyncDsssReceiver_getprop_lock_threshold, NULL,
     "The lock-metric threshold `symbol_locked` is declared strictly above and "
     "dropped under: the ratio noise passes once in 1 / "
-    "ASYNC_DSSS_RX_SYM_LOCK_PFA blocks, never over ASYNC_DSSS_RX_LOCK_UP.\n",
+    "DP_ASYNC_DSSS_RX_SYM_LOCK_PFA blocks, never over "
+    "DP_ASYNC_DSSS_RX_LOCK_UP.\n",
     NULL },
   { "car_last_error", (getter)AsyncDsssReceiver_getprop_car_last_error, NULL,
     "The pre-despread carrier loop's last phase error (rad): the residual "
     "carrier phase LOOP 1 (which de-rotates before the Dll) is not nulling, "
     "as its loop filter takes it -- carrier_nda's discriminator divided by "
-    "its slope (carrier_nda_loop_error()), so radians near lock. The "
+    "its slope (dp_carrier_nda_loop_error()), so radians near lock. The "
     "\".car.e\" probe is the raw discriminator, twice this.\n",
     NULL },
   { "car_nco_freq", (getter)AsyncDsssReceiver_getprop_car_nco_freq, NULL,
@@ -2082,10 +2085,10 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "status().refused_hits, and the receiver goes back to searching (idle,\n"
     "in a pool), where seed() is accepted again. A false alarm ends that\n"
     "way, and so does a signal that has gone. A real signal can too: the\n"
-    "fine hand-over is designed to miss at most 1 - ASYNC_DSSS_RX_FINE_P_HO\n"
-    "of them at the design C/N0, and misses more below it. The search\n"
-    "restarts at the sample tracking would have started from, and its first\n"
-    "dwell at the next block boundary\n"
+    "fine hand-over is designed to miss at most 1 -\n"
+    "DP_ASYNC_DSSS_RX_FINE_P_HO of them at the design C/N0, and misses more\n"
+    "below it. The search restarts at the sample tracking would have started\n"
+    "from, and its first dwell at the next block boundary\n"
     "(dp_async_dsss_receiver_get_coherent_bins()); from there it is the\n"
     "search any receiver on that stream runs. What the refine used, and what\n"
     "lies before the boundary, is not searched. A caller that seeds from its\n"
@@ -2461,9 +2464,9 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "n : int\n"
     "    MpskReceiver's terminal outputs per symbol (`m_out`): inside\n"
     "    dp_ratesync_m_ok() (even, 2..8) and at most sps --\n"
-    "    mpsk_rx_m_out_ok(), the rule create()'s own derived `n` satisfies,\n"
-    "    so get_n() always re-applies (doppler#2650). It need not divide\n"
-    "    sps.\n"
+    "    dp_mpsk_rx_m_out_ok(), the rule create()'s own derived `n`\n"
+    "    satisfies, so get_n() always re-applies (doppler#2650). It need not\n"
+    "    divide sps.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -2517,8 +2520,8 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "caller set for that block (dp_tlm_set_now()):\n"
     "\n"
     "- \"<prefix>.state\" -- where the call left the receiver, the\n"
-    "  ASYNC_DSSS_RX_* value: 0 searching, 1 refining, 2 tracking, 3 idle (a\n"
-    "  pooled receiver holding nothing), 4 lost (status().state);\n"
+    "  DP_ASYNC_DSSS_RX_* value: 0 searching, 1 refining, 2 tracking, 3 idle\n"
+    "  (a pooled receiver holding nothing), 4 lost (status().state);\n"
     "- \"<prefix>.handover_hz\" -- the Doppler the chain was built from, Hz\n"
     "  (dp_async_dsss_receiver_get_doppler_hz()): 0 before a seed, the\n"
     "  seed's while refining, the refined value from the hand-over on, and 0\n"
@@ -2532,8 +2535,8 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "- \"<prefix>.refused\" -- the hits refused as seeds and the seeds the\n"
     "  refine declined, so far (status().refused_hits);\n"
     "- \"<prefix>.ho_src\" -- which estimate the live chain was built from, "
-    "an\n"
-    "  ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2\n"
+    "a\n"
+    "  DP_ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2\n"
     "  CarrierAcquisition's, 3 the fine estimate's);\n"
     "- \"<prefix>.ref_fine.hz\", \".snr_db\", \".thr_db\", \".n\" -- the "
     "fine\n"
@@ -2557,8 +2560,8 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "  first sample, chips (dp_dll_get_code_phase_ahead()), exact to within\n"
     "  a code-loop update inside the carried samples. It is the code NCO's\n"
     "  word, the START of a sample's dwell; the Dll takes its prompt at the\n"
-    "  dwell's CENTRE, half an increment later (dll_tap_base(),\n"
-    "  nco_dwell_center(): the zero-order-hold rule). So a prompt on the\n"
+    "  dwell's CENTRE, half an increment later (dp_dll_tap_base(),\n"
+    "  dp_nco_dwell_center(): the zero-order-hold rule). So a prompt on the\n"
     "  continuous code phase reads here half a sample BEFORE it (0.5\n"
     "  chip_rate / fs chips), with no correlation lost -- measured in the\n"
     "  pull-in captures, -0.186 chip at 2.69 samples a chip (0.500 sample)\n"
@@ -2609,7 +2612,7 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "fine\n"
     "  estimate is made from, before they are squared, in units of the\n"
     "  refine Dll's running output level. An epoch has as many as the fine\n"
-    "  design chose (async_dsss_receiver_fine_t::k), each the mean of an\n"
+    "  design chose (dp_async_dsss_receiver_fine_t::k), each the mean of an\n"
     "  equal share of the refine Dll's segments, and the k-th record in the\n"
     "  epoch's group is sum k: Ccsds415Receiver has 5, each the mean of 2 of\n"
     "  its 10 segments. A dwell longer than the estimate keeps\n"
@@ -2684,10 +2687,11 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "  receiver whose refine runs it, the fine estimate off.\n"
     "- \"<prefix>.state\", \"<prefix>.handover_hz\", \"<prefix>.refused\",\n"
     "  \"<prefix>.ho_src\", \"<prefix>.cn0\", \"<prefix>.phase.car\" and\n"
-    "  \"<prefix>.phase.code\" -- the lifecycle (an async_dsss_rx_state_t),\n"
+    "  \"<prefix>.phase.code\" -- the lifecycle (a "
+    "dp_async_dsss_rx_state_t),\n"
     "  the Doppler the chain was built from (Hz), the refused hits, the\n"
-    "  hand-over's source (ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz) and\n"
-    "  the loops' NCO phases (cycles, chips) at the call's first sample,\n"
+    "  hand-over's source (DP_ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz)\n"
+    "  and the loops' NCO phases (cycles, chips) at the call's first sample,\n"
     "  once per steps() call;\n"
     "- \"<prefix>.had_lock\", \"<prefix>.coast\" and \"<prefix>.hold\" -- the "
     "loop\n"
@@ -2791,11 +2795,11 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "search is bit-identical at every count, so this changes the cost of a\n"
     "steps() call and nothing about its output.\n"
     "\n"
-    "A new receiver asks for four threads (ASYNC_DSSS_RX_SEARCH_THREADS), or\n"
-    "the online cores when there are fewer, so a searching receiver may keep\n"
-    "up to four cores awake. Its workers start at its first steps() call, so\n"
-    "one set to 1 before that never starts any. 0 asks for every online\n"
-    "core.\n"
+    "A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS),\n"
+    "or the online cores when there are fewer, so a searching receiver may\n"
+    "keep up to four cores awake. Its workers start at its first steps()\n"
+    "call, so one set to 1 before that never starts any. 0 asks for every\n"
+    "online core.\n"
     "\n"
     "A pool that steps its receivers in parallel sets each one to 1. A\n"
     "mutator's value, so it travels in the state blob (#2022), in one place:\n"
@@ -2835,7 +2839,7 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "\n"
     "Take the rank-th surviving peak of a dwell, not the strongest.\n"
     "\n"
-    "The searcher reports up to ASYNC_DSSS_RX_MAX_PEAKS peaks per dwell,\n"
+    "The searcher reports up to DP_ASYNC_DSSS_RX_MAX_PEAKS peaks per dwell,\n"
     "strongest first. The receiver drops every peak within one chip\n"
     "(circularly) of a stronger one, so one signal's neighbouring cells hold\n"
     "one place; then every peak a stronger signal's own sidelobes could\n"
@@ -2880,14 +2884,15 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "Parameters\n"
     "----------\n"
     "rank : int\n"
-    "    0 (the strongest, the default) to ASYNC_DSSS_RX_MAX_PEAKS - 1.\n"
+    "    0 (the strongest, the default) to DP_ASYNC_DSSS_RX_MAX_PEAKS - 1.\n"
     "\n"
     "Raises\n"
     "------\n"
     "ValueError\n"
     "    If the C call returns a non-zero status. The exception message is\n"
-    "    ``rank refused: it must be below ASYNC_DSSS_RX_MAX_PEAKS (16), the\n"
-    "    peaks a dwell reports``, with the return code appended (gh-869).\n"
+    "    ``rank refused: it must be below DP_ASYNC_DSSS_RX_MAX_PEAKS (16),\n"
+    "    the peaks a dwell reports``, with the return code appended\n"
+    "    (gh-869).\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -2924,8 +2929,8 @@ static PyMethodDef AsyncDsssReceiverObj_methods[] = {
     "ValueError\n"
     "    If the C call returns a non-zero status. The exception message is\n"
     "    ``exclusions refused: every phase must be finite, and at most\n"
-    "    ASYNC_DSSS_RX_MAX_EXCLUSIONS (64) of them``, with the return code\n"
-    "    appended (gh-869).\n"
+    "    DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS (64) of them``, with the return\n"
+    "    code appended (gh-869).\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -3219,16 +3224,16 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "(2 *\n"
     "    code_len * coherent_bins)`, is inside the carrier loop's "
     "acquisition\n"
-    "    bound, ASYNC_DSSS_RX_CARRIER_PULLIN_HZ: that is `coherent_bins >=\n"
-    "    ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)`, with `bn` the receiver's "
-    "carrier\n"
-    "    bandwidth (dp_async_dsss_receiver_carrier_bn()): 25 at 0.04, at any\n"
-    "    chip rate. A receiver configured outside it (a one-epoch search, D = "
-    "1,\n"
-    "    among them) is refused, and a blob in the refining state is refused "
-    "by\n"
-    "    set_state(). The name is a placeholder (async-dsss-receiver.md "
-    "§4.4).\n"
+    "    bound, DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ: that is `coherent_bins "
+    ">=\n"
+    "    DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)`, with `bn` the receiver's\n"
+    "    carrier bandwidth (dp_async_dsss_receiver_carrier_bn()): 25 at 0.04, "
+    "at\n"
+    "    any chip rate. A receiver configured outside it (a one-epoch search, "
+    "D\n"
+    "    = 1, among them) is refused, and a blob in the refining state is\n"
+    "    refused by set_state(). The name is a placeholder\n"
+    "    (async-dsss-receiver.md §4.4).\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -3262,9 +3267,8 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "at\n"
     "    least a code period; with refine, a fine hand-over whose estimate "
     "is\n"
-    "    within ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a "
-    "larger\n"
-    "    refine_max_error_db gives it fewer sums a code period)``.\n"
+    "    within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a\n"
+    "    larger refine_max_error_db gives it fewer sums a code period)``.\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -3280,7 +3284,7 @@ static PyTypeObject AsyncDsssReceiverObjType = {
     "\n"
     "With `refine` false a seed goes straight to tracking; that needs a\n"
     "search at least 1 / bn code periods deep (bn the carrier loop's;\n"
-    "ASYNC_DSSS_RX_NO_REFINE_MIN_BINS), here a 0.1 s code-only window:\n"
+    "DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS), here a 0.1 s code-only window:\n"
     "\n"
     ">>> fast = AsyncDsssReceiver(code, chip_rate=3.069e6, "
     "symbol_rate=2700.0,\n"

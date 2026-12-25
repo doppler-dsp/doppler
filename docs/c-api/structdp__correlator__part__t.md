@@ -94,7 +94,7 @@ float dp_correlator_part_t::ref;
 
 
 
-det\_noise\_estimate() over the chunk (MEAN/MIN/MAX). 
+dp\_det\_noise\_estimate() over the chunk (MEAN/MIN/MAX). 
 
 
         

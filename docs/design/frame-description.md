@@ -413,14 +413,14 @@ one way, all three go.
 
 | representation                                                                                                                           | fate                                                                                                                                                                        |
 | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dp_wfm_frame_desc_t`                                                                                                                       | **the frame**: fields + stages                                                                                                                                              |
+| `dp_wfm_frame_desc_t`                                                                                                                    | **the frame**: fields + stages                                                                                                                                              |
 | a source's `frame`                                                                                                                       | the description, carried as given                                                                                                                                           |
-| the flat framing fields on a `dp_wfm_source_t` — `rs_depth`, `randomise`, `attach_asm`, `convolutional`, `interleave_*`                     | **deleted**. `sync` and `crc` followed in [#1617](https://github.com/doppler-dsp/doppler/issues/1617) and are refused, naming `frame=`; the payload is a data source (§F.5) |
+| the flat framing fields on a `dp_wfm_source_t` — `rs_depth`, `randomise`, `attach_asm`, `convolutional`, `interleave_*`                  | **deleted**. `sync` and `crc` followed in [#1617](https://github.com/doppler-dsp/doppler/issues/1617) and are refused, naming `frame=`; the payload is a data source (§F.5) |
 | the CLI coding flags `--asm`, `--rs-depth`, `--randomise`, `--conv`, `--interleave`, `--interleave-unit`                                 | **deleted**; a coded frame is a `--frame` file                                                                                                                              |
 | the by-name compiler that built a source's frame from those fields                                                                       | **deleted** with what it compiled; a source's frame is its description, or `dp_wfm_frame_fixed()` of the common fields                                                      |
 | the four-field frame struct, its named layout and its describe bridge; the four-field DSSS helpers and the synth's four-field DSSS entry | **deleted**; their callers read the description                                                                                                                             |
 | `ccsds_tm_frame_spec_t` + `dp_ccsds_tm_frame_desc_of()`                                                                                  | **deleted**: literal-only, and a second derivation of covers                                                                                                                |
-| `dp_ccsds_tm_frame_cfg_t`                                                                                                                   | **kept** — it configures the codec's kernels, not a generated frame                                                                                                         |
+| `dp_ccsds_tm_frame_cfg_t`                                                                                                                | **kept** — it configures the codec's kernels, not a generated frame                                                                                                         |
 | `Frame`'s 38 arguments, `add_field`'s 15, `add_hex`, `add_value`                                                                         | **replaced** by one bit array each; text through `field_bits`                                                                                                               |
 
 **What a source still carries, and why it is not framing.** A DSSS source's
@@ -621,8 +621,8 @@ assembles, still decodes against itself, and syncs to nothing.
 
 ## The limits, as numbers
 
-| limit                  | value  | what it bounds                  |
-| ---------------------- | ------ | ------------------------------- |
+| limit                     | value  | what it bounds                  |
+| ------------------------- | ------ | ------------------------------- |
 | `DP_WFM_FRAME_MAX_FIELDS` | 16     | fields per description          |
 | `DP_WFM_FRAME_MAX_STAGES` | 8      | stages per description          |
 | `DP_WFM_FRAME_CRC_BITS`   | 16     | the only CRC width              |

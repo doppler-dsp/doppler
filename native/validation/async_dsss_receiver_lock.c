@@ -869,7 +869,8 @@ run_ramp_forced (const uint8_t *code, bool refine, double f0, uint32_t seed,
                           && dp_async_dsss_receiver_get_symbol_locked (rx);
         }
     }
-  const dp_async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
+  const dp_async_dsss_receiver_status_t st
+      = dp_async_dsss_receiver_status (rx);
   r->code_end = dp_async_dsss_receiver_get_code_locked (rx);
   r->lock_end = dp_async_dsss_receiver_get_tracking (rx) && r->code_end
                 && dp_async_dsss_receiver_get_symbol_locked (rx);
@@ -1757,8 +1758,8 @@ longdrop_rows (const uint8_t *code, const ld_opt_t *o, int emit,
  * receiver emits, beside its two flags, which are that one test. The replay
  * counts what the flags cannot show: how often a block misses, whether misses
  * come in runs, and the statistic's tail against dp_det_ratio_pd(). It is
- * what DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB and DP_ASYNC_DSSS_RX_SYM_LOCK_RUNS were read
- * from. A sweep prints; `--check` holds both constants on one 5 s draw at
+ * what DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB and DP_ASYNC_DSSS_RX_SYM_LOCK_RUNS were
+ * read from. A sweep prints; `--check` holds both constants on one 5 s draw at
  * the floor.
  */
 #define OT_PIECE 1024u  /* a feed: under a third of a symbol           */
@@ -2019,8 +2020,8 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
     if (check)
       {
         /* The level the model puts one block in ten under, with
-           DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB in it. The loss was counted at 0.46 to
-           0.60 dB, which is 8 to 10 blocks in 100. Without the loss 20 are
+           DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB in it. The loss was counted at 0.46
+           to 0.60 dB, which is 8 to 10 blocks in 100. Without the loss 20 are
            under, and this is red. */
         double lo, hi;
         dp_wilson ((double)under[0], (double)blocks, &lo, &hi);

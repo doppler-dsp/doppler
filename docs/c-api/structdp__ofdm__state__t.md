@@ -38,7 +38,7 @@ _Ofdm state: the layout (configuration) and the position in it (state)._ [More..
 | ---: | :--- |
 |  uint32\_t | [**cap\_cls**](#variable-cap_cls)  <br> |
 |  uint32\_t | [**cap\_runs**](#variable-cap_runs)  <br> |
-|  [**ofdm\_class\_t**](structofdm__class__t.md) \* | [**cls**](#variable-cls)  <br> |
+|  [**dp\_ofdm\_class\_t**](structdp__ofdm__class__t.md) \* | [**cls**](#variable-cls)  <br> |
 |  float \_Complex \* | [**grid**](#variable-grid)  <br> |
 |  uint32\_t | [**max\_window**](#variable-max_window)  <br> |
 |  uint32\_t | [**n\_cls**](#variable-n_cls)  <br> |
@@ -47,7 +47,7 @@ _Ofdm state: the layout (configuration) and the position in it (state)._ [More..
 |  uint32\_t \* | [**plan\_of**](#variable-plan_of)  <br> |
 |  [**dp\_fft\_state\_t**](fft__core_8h.md#typedef-dp_fft_state_t) \*\* | [**plans**](#variable-plans)  <br> |
 |  uint32\_t | [**run\_index**](#variable-run_index)  <br> |
-|  [**ofdm\_run\_t**](structofdm__run__t.md) \* | [**runs**](#variable-runs)  <br> |
+|  [**dp\_ofdm\_run\_t**](structdp__ofdm__run__t.md) \* | [**runs**](#variable-runs)  <br> |
 |  int | [**sealed**](#variable-sealed)  <br> |
 |  uint32\_t | [**sym\_in\_run**](#variable-sym_in_run)  <br> |
 |  float \_Complex \* | [**tail**](#variable-tail)  <br> |
@@ -150,7 +150,7 @@ Allocated run slots.
 ### variable cls 
 
 ```C++
-ofdm_class_t* dp_ofdm_state_t::cls;
+dp_ofdm_class_t* dp_ofdm_state_t::cls;
 ```
 
 
@@ -312,7 +312,7 @@ The run the next symbol belongs to.
 ### variable runs 
 
 ```C++
-ofdm_run_t* dp_ofdm_state_t::runs;
+dp_ofdm_run_t* dp_ofdm_state_t::runs;
 ```
 
 

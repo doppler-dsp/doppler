@@ -935,8 +935,8 @@ static PyMethodDef arith_module_methods[] = {
     "[50, 0, -32768]\n" },
   { "mul_q15", (PyCFunction)(void *)_bind_mul_q15,
     METH_VARARGS | METH_KEYWORDS,
-    "Elementwise Q15 multiply with round-half-up: out[i] = sat16((a[i]*b[i] + "
-    "16384) >> 15).\n"
+    "Elementwise Q15 multiply with round-half-up: out[i] = "
+    "dp_sat16((a[i]*b[i] + 16384) >> 15).\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1078,8 +1078,8 @@ static PyMethodDef arith_module_methods[] = {
     ">>> sub_q8(a, b).tolist()\n"
     "[20, 0, -128]\n" },
   { "mul_q8", (PyCFunction)(void *)_bind_mul_q8, METH_VARARGS | METH_KEYWORDS,
-    "Elementwise Q8 multiply with round-half-up: out[i] = sat8((a[i]*b[i] + "
-    "64) >> 7).\n"
+    "Elementwise Q8 multiply with round-half-up: out[i] = dp_sat8((a[i]*b[i] "
+    "+ 64) >> 7).\n"
     "\n"
     "Parameters\n"
     "----------\n"

@@ -21,24 +21,24 @@ extern "C"
 {
 #endif
 
-#define OFDM_STATE_MAGIC DP_FOURCC ('O', 'F', 'D', 'M')
-#define OFDM_STATE_VERSION 1u
+#define DP_OFDM_STATE_MAGIC DP_FOURCC ('O', 'F', 'D', 'M')
+#define DP_OFDM_STATE_VERSION 1u
 
-#define OFDM_DATA 1u
-#define OFDM_NULL 0u
-#define OFDM_ALL_PHASES 0xFFFFFFFFu
-#define OFDM_CP_DEFAULT 0xFFFFFFFFu
+#define DP_OFDM_DATA 1u
+#define DP_OFDM_NULL 0u
+#define DP_OFDM_ALL_PHASES 0xFFFFFFFFu
+#define DP_OFDM_CP_DEFAULT 0xFFFFFFFFu
 
-#define OFDM_N_FFT_MAX 65536u
-#define OFDM_N_PHASE_MAX 4096u
-#define OFDM_COUNT_MAX 65536u
+#define DP_OFDM_N_FFT_MAX 65536u
+#define DP_OFDM_N_PHASE_MAX 4096u
+#define DP_OFDM_COUNT_MAX 65536u
 
   typedef struct
   {
-    uint32_t       phase; 
+    uint32_t phase; 
     int32_t        k;     
     float _Complex value; 
-  } ofdm_fixed_t;
+  } dp_ofdm_fixed_t;
 
   typedef struct
   {
@@ -50,14 +50,14 @@ extern "C"
     uint8_t *subcarrier_map;        
     float _Complex *subcarrier_gain; 
     uint32_t        n_phase;         
-    ofdm_fixed_t   *fixed;           
+    dp_ofdm_fixed_t *fixed;           
     uint32_t        n_fixed;  
     uint32_t        fixed_cap;      
     float _Complex *polarity;       
     uint32_t        n_polarity; 
     uint32_t       *n_data;         
     float          *rise;           
-  } ofdm_class_t;
+  } dp_ofdm_class_t;
 
   typedef struct
   {
@@ -66,14 +66,14 @@ extern "C"
     uint32_t cyclic_prefix;   
     uint32_t polarity_offset; 
     uint32_t first_phase;     
-  } ofdm_run_t;
+  } dp_ofdm_run_t;
 
   typedef struct
   {
-    ofdm_class_t *cls;       
+    dp_ofdm_class_t *cls; 
     uint32_t      n_cls;     
     uint32_t      cap_cls;   
-    ofdm_run_t   *runs;      
+    dp_ofdm_run_t   *runs; 
     uint32_t      n_runs;    
     uint32_t      cap_runs;  
     uint32_t      max_window; 

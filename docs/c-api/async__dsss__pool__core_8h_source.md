@@ -42,12 +42,12 @@ extern "C"
 {
 #endif
 
-#define ASYNC_DSSS_POOL_MAX_RECEIVERS ASYNC_DSSS_RX_MAX_PEAKS
+#define DP_ASYNC_DSSS_POOL_MAX_RECEIVERS DP_ASYNC_DSSS_RX_MAX_PEAKS
 
-#define ASYNC_DSSS_POOL_NO_RECEIVER (-1)
+#define DP_ASYNC_DSSS_POOL_NO_RECEIVER (-1)
 
-#define ASYNC_DSSS_POOL_STATE_MAGIC   DP_FOURCC ('A', 'D', 'P', 'L')
-#define ASYNC_DSSS_POOL_STATE_VERSION 9u /* v9: LockDet's stated rates (#4046); v8: the carry is a group of
+#define DP_ASYNC_DSSS_POOL_STATE_MAGIC   DP_FOURCC ('A', 'D', 'P', 'L')
+#define DP_ASYNC_DSSS_POOL_STATE_VERSION 9u /* v9: LockDet's stated rates (#4046); v8: the carry is a group of
                                               periods, and its receivers'
                                               blobs carry the exclusions'
                                               and picks' samples (ADRX
@@ -59,13 +59,13 @@ extern "C"
                                               #2752 3.4b); v5: the
                                               controller's search */
 
-#define ASYNC_DSSS_POOL_GHOST_WINDOW_S 0.2
-#ifndef ASYNC_DSSS_POOL_PERIODS_PER_JOIN
-#define ASYNC_DSSS_POOL_PERIODS_PER_JOIN 16u
+#define DP_ASYNC_DSSS_POOL_GHOST_WINDOW_S 0.2
+#ifndef DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN
+#define DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN 16u
 #endif
-#define ASYNC_DSSS_POOL_GHOST_EPS_HZ 10.0
-#define ASYNC_DSSS_POOL_GHOST_STILL_HZ 10.0
-#define ASYNC_DSSS_POOL_GHOST_LOCK_FRAC 0.2
+#define DP_ASYNC_DSSS_POOL_GHOST_EPS_HZ 10.0
+#define DP_ASYNC_DSSS_POOL_GHOST_STILL_HZ 10.0
+#define DP_ASYNC_DSSS_POOL_GHOST_LOCK_FRAC 0.2
 
   typedef struct
   {
@@ -138,7 +138,7 @@ extern "C"
   size_t dp_async_dsss_pool_push (dp_async_dsss_pool_state_t *state,
                                   const float _Complex *x, size_t x_len);
 
-  async_dsss_receiver_status_t
+  dp_async_dsss_receiver_status_t
   dp_async_dsss_pool_status (const dp_async_dsss_pool_state_t *state,
                              size_t                            receiver);
 

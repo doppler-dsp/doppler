@@ -421,7 +421,7 @@ void dp_rc_h (
 
 
 
-Evaluates the header-inline wfm\_rc\_h() at each `t[i]`: the full raised cosine, normalized to g(0) = 1 and zero at every nonzero integer t, i.e. the matched-filter output a TX/RX RRC pair delivers at timing offset t. The t = +-1/(2\*beta) singularity uses its closed-form limit. If `beta` is outside 0 to 1 (or NaN) the output is zeroed instead; no error is raised.
+Evaluates the header-inline dp\_wfm\_rc\_h() at each `t[i]`: the full raised cosine, normalized to g(0) = 1 and zero at every nonzero integer t, i.e. the matched-filter output a TX/RX RRC pair delivers at timing offset t. The t = +-1/(2\*beta) singularity uses its closed-form limit. If `beta` is outside 0 to 1 (or NaN) the output is zeroed instead; no error is raised.
 
 
 
@@ -457,7 +457,7 @@ void dp_rrc_h (
 
 
 
-Evaluates the header-inline wfm\_rrc\_h() at each `t[i]`: the unnormalized RRC impulse response (peak `1 - beta + 4*beta/pi` at t = 0), with the t = 0 and t = +-1/(4\*beta) singularities replaced by their closed-form limits. Use it when the pulse is needed off the integer sample grid; [**dp\_rrc\_taps()**](wfm__core_8h.md#function-dp_rrc_taps) remains the call for filter taps. If `beta` is outside 0 to 1 (or NaN) the output is zeroed instead; no error is raised.
+Evaluates the header-inline dp\_wfm\_rrc\_h() at each `t[i]`: the unnormalized RRC impulse response (peak `1 - beta + 4*beta/pi` at t = 0), with the t = 0 and t = +-1/(4\*beta) singularities replaced by their closed-form limits. Use it when the pulse is needed off the integer sample grid; [**dp\_rrc\_taps()**](wfm__core_8h.md#function-dp_rrc_taps) remains the call for filter taps. If `beta` is outside 0 to 1 (or NaN) the output is zeroed instead; no error is raised.
 
 
 

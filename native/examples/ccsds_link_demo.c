@@ -204,7 +204,7 @@ receive (float esn0_db, uint64_t seed, size_t *chan_errs, size_t *bit_errs,
      a random 32-bit window matches with probability 1058/2^32, which is 0.25%
      over this window and would be several percent over the whole stream.
      test_ccsds_tm_asm.c carries the arithmetic. */
-  const size_t       win = CADU_BITS + DP_CCSDS_TM_ASM_BITS;
+  const size_t          win = CADU_BITS + DP_CCSDS_TM_ASM_BITS;
   dp_ccsds_tm_asm_hit_t hit;
   if (!dp_ccsds_tm_asm_find (g_rx_bits, n_rx < win ? n_rx : win, 2u, &hit))
     {

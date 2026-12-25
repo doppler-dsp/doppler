@@ -64,14 +64,14 @@ _ToneMeasure — single-tone ADC/converter spectral measurement._ [More...](#det
 
 | Type | Name |
 | ---: | :--- |
-|  [**tone\_meas\_t**](structtone__meas__t.md) | [**dp\_tonemeas\_analyze**](#function-dp_tonemeas_analyze) ([**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) \* state, const float \* x, size\_t n\_in) <br>_Analyse a real capture into the single-tone metric bag._  |
-|  [**tone\_meas\_t**](structtone__meas__t.md) | [**dp\_tonemeas\_analyze\_complex**](#function-dp_tonemeas_analyze_complex) ([**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) \* state, const float \_Complex \* x, size\_t n\_in) <br>_Analyse a complex baseband capture (two-sided spectrum)._  |
+|  [**dp\_tone\_meas\_t**](structdp__tone__meas__t.md) | [**dp\_tonemeas\_analyze**](#function-dp_tonemeas_analyze) ([**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) \* state, const float \* x, size\_t n\_in) <br>_Analyse a real capture into the single-tone metric bag._  |
+|  [**dp\_tone\_meas\_t**](structdp__tone__meas__t.md) | [**dp\_tonemeas\_analyze\_complex**](#function-dp_tonemeas_analyze_complex) ([**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) \* state, const float \_Complex \* x, size\_t n\_in) <br>_Analyse a complex baseband capture (two-sided spectrum)._  |
 |  [**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) \* | [**dp\_tonemeas\_create**](#function-dp_tonemeas_create) (size\_t n, double fs, size\_t n\_harmonics, double full\_scale, size\_t bits, double dynamic\_range\_db, size\_t dc\_guard) <br>_Create a ToneMeasure analyser (auto Kaiser window)._  |
 |  void | [**dp\_tonemeas\_destroy**](#function-dp_tonemeas_destroy) ([**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) \* state) <br>_Destroy a ToneMeasure analyser._  |
 |  void | [**dp\_tonemeas\_reset**](#function-dp_tonemeas_reset) ([**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) \* state) <br>_Reset the analyser (a no-op: it holds no state between calls)._  |
 |  size\_t | [**dp\_tonemeas\_spectrum\_dbfs**](#function-dp_tonemeas_spectrum_dbfs) ([**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) \* state, const float \* x, size\_t x\_len, float \* out, size\_t max\_out) <br>_DC-centred dBFS magnitude spectrum of a real capture (length nfft)._  |
 |  size\_t | [**dp\_tonemeas\_spectrum\_dbfs\_max\_out**](#function-dp_tonemeas_spectrum_dbfs_max_out) ([**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) \* state) <br>_Capacity of the_ [_**dp\_tonemeas\_spectrum\_dbfs()**_](tonemeas__core_8h.md#function-dp_tonemeas_spectrum_dbfs) _output buffer._ |
-|  [**time\_stats\_t**](structtime__stats__t.md) | [**dp\_tonemeas\_time\_stats**](#function-dp_tonemeas_time_stats) ([**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) \* state, const float \* x, size\_t n\_in) <br>_Time-domain statistics of a real capture._  |
+|  [**dp\_time\_stats\_t**](structdp__time__stats__t.md) | [**dp\_tonemeas\_time\_stats**](#function-dp_tonemeas_time_stats) ([**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md) \* state, const float \* x, size\_t n\_in) <br>_Time-domain statistics of a real capture._  |
 
 
 
@@ -103,7 +103,7 @@ _ToneMeasure — single-tone ADC/converter spectral measurement._ [More...](#det
 ## Detailed Description
 
 
-Owns a window + zero-padded FFT and analyses one time-domain capture (real or complex) into the full single-tone metric bag ([**tone\_meas\_t**](structtone__meas__t.md)). Each component's power is integrated over its window MAIN LOBE and the noise sum excludes the leakage bins around DC, the fundamental and each harmonic — the IEEE Std 1241 method — so a full-scale tone reads ~0 dBFS regardless of where it lands between FFT bins.
+Owns a window + zero-padded FFT and analyses one time-domain capture (real or complex) into the full single-tone metric bag ([**dp\_tone\_meas\_t**](structdp__tone__meas__t.md)). Each component's power is integrated over its window MAIN LOBE and the noise sum excludes the leakage bins around DC, the fundamental and each harmonic — the IEEE Std 1241 method — so a full-scale tone reads ~0 dBFS regardless of where it lands between FFT bins.
 
 
 Lifecycle: create -&gt; `[analyze / analyze_complex / time_stats]*` -&gt; destroy
@@ -113,7 +113,7 @@ Lifecycle: create -&gt; `[analyze / analyze_complex / time_stats]*` -&gt; destro
 ```C++
 // 16-bit ADC: window auto-picked for ~100 dB dynamic range.
 dp_tonemeas_state_t *m = dp_tonemeas_create(8192, 1.0, 8, 1.0, 16, 0.0, 0);
-tone_meas_t r = dp_tonemeas_analyze(m, capture, 8192);  // r.enob, r.sfdr_dbc...
+dp_tone_meas_t r = dp_tonemeas_analyze(m, capture, 8192);  // r.enob, r.sfdr_dbc...
 dp_tonemeas_destroy(m);
 ```
  
@@ -129,7 +129,7 @@ dp_tonemeas_destroy(m);
 
 _Analyse a real capture into the single-tone metric bag._ 
 ```C++
-tone_meas_t dp_tonemeas_analyze (
+dp_tone_meas_t dp_tonemeas_analyze (
     dp_tonemeas_state_t * state,
     const float * x,
     size_t n_in
@@ -184,7 +184,7 @@ The metric record (by value). All fields are zero when `n_in` holds no full fram
 
 _Analyse a complex baseband capture (two-sided spectrum)._ 
 ```C++
-tone_meas_t dp_tonemeas_analyze_complex (
+dp_tone_meas_t dp_tonemeas_analyze_complex (
     dp_tonemeas_state_t * state,
     const float _Complex * x,
     size_t n_in
@@ -248,7 +248,7 @@ dp_tonemeas_state_t * dp_tonemeas_create (
 
 
 
-The window is always Kaiser; its shape is chosen automatically so the sidelobes sit below the requested dynamic range (see measure\_resolve\_dr()), keeping the resolution bandwidth as fine as `n` allows. The realised RBW is reported back in every result ([**tone\_meas\_t::rbw\_hz**](structtone__meas__t.md#variable-rbw_hz)).
+The window is always Kaiser; its shape is chosen automatically so the sidelobes sit below the requested dynamic range (see dp\_measure\_resolve\_dr()), keeping the resolution bandwidth as fine as `n` allows. The realised RBW is reported back in every result ([**dp\_tone\_meas\_t::rbw\_hz**](structdp__tone__meas__t.md#variable-rbw_hz)).
 
 
 
@@ -447,7 +447,7 @@ nfft, the zero-padded transform length (bins).
 
 _Time-domain statistics of a real capture._ 
 ```C++
-time_stats_t dp_tonemeas_time_stats (
+dp_time_stats_t dp_tonemeas_time_stats (
     dp_tonemeas_state_t * state,
     const float * x,
     size_t n_in

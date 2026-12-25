@@ -273,13 +273,14 @@ kalman_advance (dp_state_filter_kalman_state_t *k)
 
 /* The rule that bounds a start (docs/design/loop-filter.md Part III): the
  * gains in force at every update of the covariance's trajectory are inside
- * the stability rectangle, K from DP_STATE_FILTER_K_MIN to DP_STATE_FILTER_K_MAX at
- * detector delays 0 and DP_STATE_FILTER_DELAY_MAX: the four corners. The loop is
- * stable on one interval of K, and at the gains this flavor holds the edges
- * move monotonically with the delay from 0 to 2 (the report's edge table,
- * section 2.2: K_low rises and K_high falls); that is a measurement, not a
- * theorem, so the test checks the corner rule against a dense walk over delays
- * 0, 1 and 2 and five loop gains, not the corners alone.
+ * the stability rectangle, K from DP_STATE_FILTER_K_MIN to
+ * DP_STATE_FILTER_K_MAX at detector delays 0 and DP_STATE_FILTER_DELAY_MAX:
+ * the four corners. The loop is stable on one interval of K, and at the gains
+ * this flavor holds the edges move monotonically with the delay from 0 to 2
+ * (the report's edge table, section 2.2: K_low rises and K_high falls); that
+ * is a measurement, not a theorem, so the test checks the corner rule against
+ * a dense walk over delays 0, 1 and 2 and five loop gains, not the corners
+ * alone.
  *
  * Checking every update is 8/(bn*t) walks of four exact tests, so the check
  * samples: each next test is 1% of the elapsed updates after the last (and at
@@ -508,7 +509,7 @@ dp_state_filter_kalman_start_for (double sigma_e, double sigma_a,
     return 1.0; /* absent: the steady state */
   const double start = sigma_f0 / sqrt (p[3]);
   return (start >= 1.0 && start <= DP_STATE_FILTER_KALMAN_START_MAX) ? start
-                                                                  : 0.0;
+                                                                     : 0.0;
 }
 
 int

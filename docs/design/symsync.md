@@ -58,7 +58,7 @@ transitions (the 415.1-B-1 period's 275-symbol gap).
 
 | object               | what it guarantees                                    | what it leaves to this loop                                                            |
 | -------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `NCO`                | the phase word and its control port, exact to one LSB | "`dp_nco_steer_scale` has no production caller"; steering is unbounded                    |
+| `NCO`                | the phase word and its control port, exact to one LSB | "`dp_nco_steer_scale` has no production caller"; steering is unbounded                 |
 | `LoopFilter`         | `bn` is the loop's noise bandwidth, to a closed form  | "no anti-windup and no output bound"                                                   |
 | Farrow / `Resampler` | the interpolant; `mu`, the sampling instant           | "a wrapping `mu` is a residual rate error, and one wrap is one input interval of slip" |
 | `LockDet`            | the verify counts compound as documented              | which quantity it is stepped on, and its thresholds                                    |

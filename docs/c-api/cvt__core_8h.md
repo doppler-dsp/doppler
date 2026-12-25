@@ -70,8 +70,8 @@ _Cvt module — public C API._
 
 | Type | Name |
 | ---: | :--- |
-|  size\_t | [**cvt\_bit\_slot**](#function-cvt_bit_slot) (size\_t i, size\_t width, int bitorder) <br>_Where the i-th bit of a unit lands under_ `bitorder` _._ |
-|  size\_t | [**cvt\_unit\_width**](#function-cvt_unit_width) (size\_t done, size\_t total) <br>_The unit both directions walk in: 8 bits, then whatever is left._  |
+|  size\_t | [**dp\_cvt\_bit\_slot**](#function-dp_cvt_bit_slot) (size\_t i, size\_t width, int bitorder) <br>_Where the i-th bit of a unit lands under_ `bitorder` _._ |
+|  size\_t | [**dp\_cvt\_unit\_width**](#function-dp_cvt_unit_width) (size\_t done, size\_t total) <br>_The unit both directions walk in: 8 bits, then whatever is left._  |
 
 
 
@@ -512,11 +512,11 @@ bits written, or 0 on refusal.
 
 
 
-### function cvt\_bit\_slot 
+### function dp\_cvt\_bit\_slot 
 
 _Where the i-th bit of a unit lands under_ `bitorder` _._
 ```C++
-static inline size_t cvt_bit_slot (
+static inline size_t dp_cvt_bit_slot (
     size_t i,
     size_t width,
     int bitorder
@@ -530,11 +530,11 @@ static inline size_t cvt_bit_slot (
 
 
 
-### function cvt\_unit\_width 
+### function dp\_cvt\_unit\_width 
 
 _The unit both directions walk in: 8 bits, then whatever is left._ 
 ```C++
-static inline size_t cvt_unit_width (
+static inline size_t dp_cvt_unit_width (
     size_t done,
     size_t total
 ) 

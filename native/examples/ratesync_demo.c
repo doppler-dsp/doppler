@@ -62,8 +62,8 @@ main (void)
   /* 1024 arms, a loop bandwidth of 1% of the symbol rate, damping 0.707,
      the Gardner detector. */
   dp_ratesync_state_t *rs
-      = dp_ratesync_create (SPS, DP_RATESYNC_PULSE_IANDD, 0.0, 1, M, 1024, 0.01,
-                            0.707, DP_RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (SPS, DP_RATESYNC_PULSE_IANDD, 0.0, 1, M, 1024,
+                            0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   if (!rs)
     {
       fprintf (stderr, "ERROR: dp_ratesync_create failed\n");

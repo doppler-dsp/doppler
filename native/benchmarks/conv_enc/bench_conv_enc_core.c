@@ -137,7 +137,7 @@ main (void)
   {
     const dp_conv_code_t c
         = { .k = 7u, .n = 2u, .poly = { 0171u, 0133u }, .invert = 0x2u };
-    dp_conv_enc_t           raw;
+    dp_conv_enc_t        raw;
     dp_conv_enc_state_t *obj
         = dp_conv_enc_create (CODES[2].poly, 2, 7u, 0x2u, 0u, 0u);
     if (!obj)

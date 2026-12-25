@@ -54,7 +54,7 @@ _SymbolSync state._ [More...](#detailed-description)
 |  size\_t | [**sps**](#variable-sps)  <br> |
 |  int | [**ted**](#variable-ted)  <br> |
 |  [**dp\_nco\_state\_t**](structdp__nco__state__t.md) | [**timing**](#variable-timing)  <br> |
-|  [**symsync\_tlm\_t**](structsymsync__tlm__t.md) | [**tlm**](#variable-tlm)  <br> |
+|  [**dp\_symsync\_tlm\_t**](structdp__symsync__tlm__t.md) | [**tlm**](#variable-tlm)  <br> |
 |  double | [**zeta**](#variable-zeta)  <br> |
 
 
@@ -407,7 +407,7 @@ int dp_symsync_state_t::ted;
 
 
 
-SYMSYNC\_TED\_GARDNER / \_DTTL. 
+DP\_SYMSYNC\_TED\_GARDNER / \_DTTL. 
  
 
 
@@ -438,7 +438,7 @@ integer timing NCO (phase/phase\_inc).
 ### variable tlm 
 
 ```C++
-symsync_tlm_t dp_symsync_state_t::tlm;
+dp_symsync_tlm_t dp_symsync_state_t::tlm;
 ```
 
 

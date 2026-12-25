@@ -22,7 +22,7 @@ extern "C"
 #endif
 
   JM_FORCEINLINE uint32_t
-  nco_phase_units (double units)
+  dp_nco_phase_units (double units)
   {
     /* Establish 6.3.1.4's precondition rather than assume it. The negated
        form is deliberate: every comparison with NaN is false, so `!(u > 0)`
@@ -35,7 +35,7 @@ extern "C"
   }
 
   JM_FORCEINLINE uint32_t
-  nco_phase_units_mod (double units)
+  dp_nco_phase_units_mod (double units)
   {
     if (!(units > 0.0))
       return 0u;
@@ -45,42 +45,42 @@ extern "C"
   }
 
   JM_FORCEINLINE double
-  nco_word_to_norm (uint32_t word)
+  dp_nco_word_to_norm (uint32_t word)
   {
     return (double)word / 4294967296.0;
   }
 
   JM_FORCEINLINE uint32_t
-  nco_norm_fold_ (double norm)
+  dp_nco_norm_fold_ (double norm)
   {
     /* The fold is in [0, 1) mathematically but NOT in floating point: for
        any norm in [-2^-53, 0) the subtraction rounds up to exactly 1.0
        (`-1e-20 - (-1) == 1.0`), so the product reaches 2^32 and only
-       nco_phase_units() keeps that out of the cast. The true fraction is
+       dp_nco_phase_units() keeps that out of the cast. The true fraction is
        then in (1 - 2^-53, 1), whose truncation is 2^32-1 -- the same value
        -1e-16, one representable step away, already returns. */
     double d = norm - floor (norm);
-    return nco_phase_units (d * 4294967296.0);
+    return dp_nco_phase_units (d * 4294967296.0);
   }
 
   JM_FORCEINLINE uint32_t
-  nco_norm_freq_to_inc (double norm_freq)
+  dp_nco_norm_freq_to_inc (double norm_freq)
   {
-    return nco_norm_fold_ (norm_freq);
+    return dp_nco_norm_fold_ (norm_freq);
   }
 
   JM_FORCEINLINE uint32_t
-  nco_norm_phase_to_word (double norm_phase)
+  dp_nco_norm_phase_to_word (double norm_phase)
   {
-    return nco_norm_fold_ (norm_phase);
+    return dp_nco_norm_fold_ (norm_phase);
   }
 
   JM_FORCEINLINE double
-  nco_steer_scale (double control, double lo, double hi)
+  dp_nco_steer_scale (double control, double lo, double hi)
   {
     double scale = 1.0 + control;
     /* Negated, so NaN lands on lo rather than sailing through -- the same
-       reasoning as nco_phase_units(). */
+       reasoning as dp_nco_phase_units(). */
     if (!(scale > lo))
       return lo;
     if (scale > hi)
@@ -89,17 +89,17 @@ extern "C"
   }
 
 #if defined(__GNUC__) || defined(__clang__)
-#define NCO_ADD_OVF(a, b, res)                                                \
+#define DP_NCO_ADD_OVF(a, b, res)                                             \
   ((uint8_t)__builtin_add_overflow ((uint32_t)(a), (uint32_t)(b),             \
                                     (uint32_t *)(res)))
 #else
-static inline uint8_t
-nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
-{
-  *res = a + b;
-  return (uint8_t)(*res < a);
-}
-#define NCO_ADD_OVF(a, b, res) nco_add_ovf_ ((a), (b), (res))
+  static inline uint8_t
+  dp_nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
+  {
+    *res = a + b;
+    return (uint8_t)(*res < a);
+  }
+#define DP_NCO_ADD_OVF(a, b, res) dp_nco_add_ovf_ ((a), (b), (res))
 #endif
 
   typedef struct
@@ -111,13 +111,13 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
   } dp_nco_state_t;
 
   JM_FORCEINLINE uint32_t
-  nco_dwell_center (const dp_nco_state_t *state)
+  dp_nco_dwell_center (const dp_nco_state_t *state)
   {
     return state->phase + (state->phase_inc >> 1);
   }
 
   JM_FORCEINLINE uint32_t
-  nco_word_to_grid (uint32_t word, uint32_t n, uint32_t *frac)
+  dp_nco_word_to_grid (uint32_t word, uint32_t n, uint32_t *frac)
   {
     const uint64_t g = (uint64_t)word * n;
     *frac            = (uint32_t)g;
@@ -125,7 +125,7 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
   }
 
   JM_FORCEINLINE float
-  nco_frac_to_weight (uint32_t frac)
+  dp_nco_frac_to_weight (uint32_t frac)
   {
     /* 2^-24, spelled as an exact quotient rather than `0x1p-24f`: a
      * hexadecimal float literal is C99 and C++17, and this header is
@@ -135,7 +135,7 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
   }
 
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32 (dp_nco_state_t *state)
+  dp_nco_step_u32 (dp_nco_state_t *state)
   {
     uint32_t ph = state->phase;
     state->phase = ph + state->phase_inc;
@@ -143,46 +143,46 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
   }
 
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32_scaled (dp_nco_state_t *state)
+  dp_nco_step_u32_scaled (dp_nco_state_t *state)
   {
     uint32_t ph   = state->phase;
     uint32_t nmax = state->nmax, frac;
     state->phase  = ph + state->phase_inc;
-    return nmax == 0 ? ph : nco_word_to_grid (ph, nmax, &frac);
+    return nmax == 0 ? ph : dp_nco_word_to_grid (ph, nmax, &frac);
   }
 
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32_ovf (dp_nco_state_t *state, uint8_t *carry)
+  dp_nco_step_u32_ovf (dp_nco_state_t *state, uint8_t *carry)
   {
     uint32_t ph = state->phase;
-    *carry      = NCO_ADD_OVF (ph, state->phase_inc, &state->phase);
+    *carry      = DP_NCO_ADD_OVF (ph, state->phase_inc, &state->phase);
     return ph;
   }
 
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32_ctrl (dp_nco_state_t *state, double ctrl)
+  dp_nco_step_u32_ctrl (dp_nco_state_t *state, double ctrl)
   {
     uint32_t ph = state->phase;
-    state->phase = ph + state->phase_inc + nco_norm_freq_to_inc (ctrl);
+    state->phase = ph + state->phase_inc + dp_nco_norm_freq_to_inc (ctrl);
     return ph;
   }
 
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32_scaled_ctrl (dp_nco_state_t *state, double ctrl)
+  dp_nco_step_u32_scaled_ctrl (dp_nco_state_t *state, double ctrl)
   {
     uint32_t ph   = state->phase;
     uint32_t nmax = state->nmax, frac;
-    state->phase  = ph + state->phase_inc + nco_norm_freq_to_inc (ctrl);
-    return nmax == 0 ? ph : nco_word_to_grid (ph, nmax, &frac);
+    state->phase  = ph + state->phase_inc + dp_nco_norm_freq_to_inc (ctrl);
+    return nmax == 0 ? ph : dp_nco_word_to_grid (ph, nmax, &frac);
   }
 
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32_ovf_ctrl (dp_nco_state_t *state, double ctrl, uint8_t *carry)
+  dp_nco_step_u32_ovf_ctrl (dp_nco_state_t *state, double ctrl, uint8_t *carry)
   {
     uint32_t ph = state->phase;
     /* Wrapping u32 add: bit-for-bit the modulo advance the 64-bit sum
        used to produce -- only the event derivation below changes. */
-    uint32_t nph   = ph + state->phase_inc + nco_norm_freq_to_inc (ctrl);
+    uint32_t nph   = ph + state->phase_inc + dp_nco_norm_freq_to_inc (ctrl);
     double   delta = state->norm_freq + ctrl; /* signed, pre-fold */
 
     state->phase = nph;
@@ -206,8 +206,8 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * config restored by the constructor.  Envelope: [dp_state_hdr_t][u32
    * phase].
    */
-#define NCO_STATE_MAGIC DP_FOURCC ('N', 'C', 'O', '_')
-#define NCO_STATE_VERSION 1u
+#define DP_NCO_STATE_MAGIC DP_FOURCC ('N', 'C', 'O', '_')
+#define DP_NCO_STATE_VERSION 1u
 
   size_t dp_nco_state_bytes (const dp_nco_state_t *state);
   void dp_nco_get_state (const dp_nco_state_t *state, void *blob);

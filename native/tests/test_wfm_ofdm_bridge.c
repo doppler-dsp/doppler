@@ -56,13 +56,14 @@ static dp_wfm_source_t
 source (void)
 {
   dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
-  s.type         = DP_WFM_SYNTH_FRAMES;
-  s.snr          = 100.0;
-  s.data
-      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = 1600, .bits = bits_lit };
-  s.data_len       = 800;
-  s.wlan           = 36;
-  s.scrambler_init = 93;
+  s.type            = DP_WFM_SYNTH_FRAMES;
+  s.snr             = 100.0;
+  s.data            = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                      .len  = 1600,
+                                      .bits = bits_lit };
+  s.data_len        = 800;
+  s.wlan            = 36;
+  s.scrambler_init  = 93;
   /* The rectangular window, asked for: the pins below are at window 0. A
      source that keeps the default has its own test (the default window). */
   s.window = 0;
@@ -149,7 +150,7 @@ static int
 test_renders_the_ppdu_wlan_builds (void)
 {
   const dp_wlan_rate_t r36 = { 4u, DP_WLAN_CODE_3_4 };
-  dp_wfm_source_t         s   = source ();
+  dp_wfm_source_t      s   = source ();
   const char          *why = dp_wfm_source_to_synth_error (&s, 20e6);
   if (why)
     DP_TEST_ERR ("refused: %s", why);
@@ -183,11 +184,11 @@ static int
 test_mac_data_renders_header_body_and_fcs (void)
 {
   const dp_wlan_rate_t r36 = { 4u, DP_WLAN_CODE_3_4 };
-  dp_wfm_source_t         s   = source ();
+  dp_wfm_source_t      s   = source ();
   s.mac                    = DP_WLAN_MAC_DATA;
   s.mac_header             = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
-                                          .len  = 8u * 24u,
-                                          .bits = hdr_bits };
+                                             .len  = 8u * 24u,
+                                             .bits = hdr_bits };
   DP_CHECK (dp_wfm_source_to_synth_error (&s, 20e6) == NULL);
   DP_CHECK (check_render (&s, 20e6, &r36, DP_WLAN_MAC_DATA, 0u, 1u) == 0);
   s.mac_header.len = 8u * 30u;
@@ -195,7 +196,7 @@ test_mac_data_renders_header_body_and_fcs (void)
   /* control: the header is in the PSDU (the Data field, from sample 400),
      so another header is another PPDU */
   dp_wfm_source_t o = s;
-  uint8_t      flip[240];
+  uint8_t         flip[240];
   memcpy (flip, hdr_bits, sizeof flip);
   flip[0] ^= 1u;
   o.mac_header.bits = flip;
@@ -207,8 +208,8 @@ test_mac_data_renders_header_body_and_fcs (void)
   free (y);
   /* a generated Field (a PN sequence) is its bits, packed the same way */
   dp_wfm_source_t g = source ();
-  g.mac          = DP_WLAN_MAC_DATA;
-  g.mac_header   = (dp_wfm_seq_t){
+  g.mac             = DP_WLAN_MAC_DATA;
+  g.mac_header      = (dp_wfm_seq_t){
     .kind = DP_WFM_SEQ_PN, .len = 8u * 24u, .reg_bits = 15, .seed = 1
   };
   DP_CHECK (dp_wfm_source_to_synth_error (&g, 20e6) == NULL);
@@ -240,8 +241,9 @@ test_each_name_is_its_value (void)
   /* auto is each table's last name and wlan's "not given" */
   DP_CHECK (strcmp (DP_OFDM_MAC_NAMES[DP_WLAN_MAC_AUTO], "auto") == 0);
   DP_CHECK (strcmp (DP_OFDM_CODE_RATE_NAMES[DP_WLAN_CODE_AUTO], "auto") == 0);
-  DP_CHECK (strcmp (DP_OFDM_CONSTELLATION_NAMES[DP_WLAN_CONSTELLATION_AUTO], "auto")
-            == 0);
+  DP_CHECK (
+      strcmp (DP_OFDM_CONSTELLATION_NAMES[DP_WLAN_CONSTELLATION_AUTO], "auto")
+      == 0);
   static const char *const c[4] = { "bpsk", "qpsk", "qam16", "qam64" };
   static const unsigned    b[4] = { 1, 2, 4, 6 };
   for (int k = 0; k < 4; k++)
@@ -251,11 +253,13 @@ test_each_name_is_its_value (void)
     }
   /* the table offers what wlan builds, auto, and qam256 after it, which
      is cellular's alone */
-  DP_CHECK (sizeof DP_OFDM_CONSTELLATION_NAMES / sizeof *DP_OFDM_CONSTELLATION_NAMES
+  DP_CHECK (sizeof DP_OFDM_CONSTELLATION_NAMES
+                / sizeof *DP_OFDM_CONSTELLATION_NAMES
             == DP_N_OFDM_CONSTELLATIONS);
   DP_CHECK (DP_N_OFDM_CONSTELLATIONS == 6);
-  DP_CHECK (strcmp (DP_OFDM_CONSTELLATION_NAMES[DP_OFDM_CONSTELLATION_AUTO], "auto")
-            == 0);
+  DP_CHECK (
+      strcmp (DP_OFDM_CONSTELLATION_NAMES[DP_OFDM_CONSTELLATION_AUTO], "auto")
+      == 0);
   DP_CHECK (strcmp (DP_OFDM_CONSTELLATION_NAMES[5], "qam256") == 0);
   DP_CHECK (dp_wlan_n_bpsc (4) == 0 && dp_wlan_n_bpsc (-1) == 0);
   DP_CHECK (dp_wlan_n_bpsc (5) == 0);
@@ -281,11 +285,11 @@ test_wlan_n_is_its_pair_for_all_eight (void)
   for (unsigned i = 0; i < 8; i++)
     {
       dp_wfm_source_t a = source ();
-      a.wlan         = (int)rates[i];
+      a.wlan            = (int)rates[i];
       dp_wlan_rate_t pair;
       DP_REQUIRE (dp_wlan_rate_from_mbps (t, rates[i], &pair));
       dp_wfm_source_t b = source ();
-      b.wlan         = 0;
+      b.wlan            = 0;
       for (int k = 0; k < 4; k++)
         if (dp_wlan_n_bpsc (k) == pair.n_bpsc)
           b.constellation = k;
@@ -297,8 +301,8 @@ test_wlan_n_is_its_pair_for_all_eight (void)
       DP_CHECK (memcmp (x, y, n * sizeof *x) == 0);
       /* control: a different rate is not the same bytes */
       dp_wfm_source_t c = a;
-      c.wlan         = (int)rates[(i + 1) % 8];
-      cf *z          = render (&c, 20e6, n);
+      c.wlan            = (int)rates[(i + 1) % 8];
+      cf *z             = render (&c, 20e6, n);
       DP_REQUIRE (z);
       DP_CHECK (memcmp (x, z, n * sizeof *x) != 0);
       free (x);
@@ -365,8 +369,9 @@ r_macdata (dp_wfm_source_t *s)
 static void
 set_hdr (dp_wfm_source_t *s, size_t bits)
 {
-  s->mac_header
-      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = bits, .bits = hdr_bits };
+  s->mac_header = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                  .len  = bits,
+                                  .bits = hdr_bits };
 }
 static void
 r_hdrshort (dp_wfm_source_t *s)
@@ -400,9 +405,10 @@ r_hdrdata (dp_wfm_source_t *s)
 static void
 r_hdrpn (dp_wfm_source_t *s)
 {
-  s->mac = DP_WLAN_MAC_DATA;
-  s->mac_header
-      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_PN, .len = 8u * 24u, .reg_bits = 99 };
+  s->mac        = DP_WLAN_MAC_DATA;
+  s->mac_header = (dp_wfm_seq_t){ .kind     = DP_WFM_SEQ_PN,
+                                  .len      = 8u * 24u,
+                                  .reg_bits = 99 };
 }
 static void
 r_macbad (dp_wfm_source_t *s)
@@ -569,11 +575,11 @@ test_each_refusal_names_its_field (void)
     }
   /* a bandwidth that fs is not an integer multiple of, and one that is more
      than 128 times it */
-  dp_wfm_source_t s  = source ();
-  s.wlan          = 0;
-  s.constellation = 1;
-  s.code_rate     = DP_WLAN_CODE_1_2;
-  const char *why = dp_wfm_source_to_synth_error (&s, 30e6);
+  dp_wfm_source_t s = source ();
+  s.wlan            = 0;
+  s.constellation   = 1;
+  s.code_rate       = DP_WLAN_CODE_1_2;
+  const char *why   = dp_wfm_source_to_synth_error (&s, 30e6);
   DP_CHECK (why && strstr (why, "fs must be an integer multiple"));
   why = dp_wfm_source_to_synth_error (&s, 20e6 * 129.0);
   DP_CHECK (why && strstr (why, "at most 128"));
@@ -649,7 +655,7 @@ test_each_range_accepts_its_edge (void)
      fs 40 MHz (M = 2) 160 is accepted and 161 refused. A cap of 80 alone
      would refuse 160; a cap with no limit would accept 161. */
   dp_wfm_source_t s = source ();
-  s.window       = 160;
+  s.window          = 160;
   DP_CHECK (dp_wfm_source_to_synth_error (&s, 40e6) == NULL);
   dp_wfm_synth_state_t *syn = dp_wfm_source_to_synth (&s, 40e6);
   DP_CHECK (syn != NULL);
@@ -717,7 +723,7 @@ test_the_fs_rules_answer_only_an_accepted_ofdm_source (void)
 static int
 test_the_frame_has_unit_power_over_its_useful_samples (void)
 {
-  dp_wfm_source_t s             = source ();
+  dp_wfm_source_t s          = source ();
   s.wlan                     = 6;
   s.gap                      = 200;
   const unsigned       m     = 2;
@@ -754,7 +760,7 @@ test_the_frame_has_unit_power_over_its_useful_samples (void)
 static int
 test_the_gap_carries_noise_at_the_noise_variance (void)
 {
-  dp_wfm_source_t s            = source ();
+  dp_wfm_source_t s         = source ();
   s.gap                     = 20000;
   const dp_wlan_rate_t rate = { 4u, DP_WLAN_CODE_3_4 };
   const size_t         len
@@ -816,7 +822,7 @@ check_resume (const dp_wfm_source_t *s, double fs, size_t len, size_t cut)
 static int
 test_a_resume_mid_ppdu_continues (void)
 {
-  dp_wfm_source_t s   = source ();
+  dp_wfm_source_t s = source ();
   s.scrambler_init = 0; /* drawn per PPDU, so the draw's frame index travels */
   s.seed           = 5;
   DP_CHECK (check_resume (&s, 20e6, 880, 880 + 333) == 0);
@@ -884,13 +890,13 @@ test_each_clock_plays_every_rate_in_its_own_time (void)
       const double us10 = 32.0 + 8.0 + 8.0 * (double)n_sym;
       for (int b = 0; b < 3; b++)
         {
-          const double other = bw[(b + 1) % 3];
+          const double    other = bw[(b + 1) % 3];
           dp_wfm_source_t s     = source ();
-          s.wlan             = 0;
-          s.constellation    = rate[i].constellation;
-          s.code_rate        = (int)rate[i].code;
-          s.bandwidth        = bw[b];
-          s.data.len         = 800; /* one PPDU */
+          s.wlan                = 0;
+          s.constellation       = rate[i].constellation;
+          s.code_rate           = (int)rate[i].code;
+          s.bandwidth           = bw[b];
+          s.data.len            = 800; /* one PPDU */
           DP_CHECK_MSG (clock_ok (&s, bw[b], us10 * 10e6 / bw[b]),
                         "a rate at its bandwidth's clock");
           DP_CHECK (!clock_ok (&s, other, us10 * 10e6 / other));
@@ -918,20 +924,20 @@ test_the_longest_psdu_renders (void)
     }
   for (int fcs = 0; fcs < 2; fcs++)
     {
-      const size_t n_oct = DP_WLAN_PSDU_MAX - (fcs ? 4u : 0u);
-      uint8_t      psdu[DP_WLAN_PSDU_MAX];
+      const size_t    n_oct = DP_WLAN_PSDU_MAX - (fcs ? 4u : 0u);
+      uint8_t         psdu[DP_WLAN_PSDU_MAX];
       dp_wfm_source_t s = source ();
-      s.wlan         = 54;
-      s.mac          = fcs ? DP_WLAN_MAC_FCS : DP_WLAN_MAC_NONE;
-      s.data_len     = 8 * n_oct;
-      s.data         = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
-                                    .len  = 8 * n_oct,
-                                    .bits = lit };
+      s.wlan            = 54;
+      s.mac             = fcs ? DP_WLAN_MAC_FCS : DP_WLAN_MAC_NONE;
+      s.data_len        = 8 * n_oct;
+      s.data            = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                          .len  = 8 * n_oct,
+                                          .bits = lit };
       DP_REQUIRE (dp_wlan_mpdu ((dp_wlan_mac_t)s.mac, NULL, 0, oct, n_oct,
                                 psdu, sizeof psdu)
                   == DP_WLAN_PSDU_MAX);
-      const size_t len
-          = dp_wlan_ppdu_len (dp_wlan_rate_n_sym (&r54, DP_WLAN_PSDU_MAX), 0, 1);
+      const size_t len = dp_wlan_ppdu_len (
+          dp_wlan_rate_n_sym (&r54, DP_WLAN_PSDU_MAX), 0, 1);
       cf *want = malloc (len * sizeof *want);
       DP_REQUIRE (want);
       DP_REQUIRE (dp_wlan_ppdu (dp_wlan_tables_standard (), &r54, psdu,
@@ -973,7 +979,8 @@ ppdu_samples (const dp_wfm_source_t *s, unsigned m)
 {
   const dp_wlan_rate_t r
       = { dp_wlan_n_bpsc (s->constellation), (dp_wlan_code_t)s->code_rate };
-  const size_t n_oct = s->data_len / 8u + (s->mac == DP_WLAN_MAC_FCS ? 4u : 0u);
+  const size_t n_oct
+      = s->data_len / 8u + (s->mac == DP_WLAN_MAC_FCS ? 4u : 0u);
   return dp_wlan_ppdu_len (dp_wlan_rate_n_sym (&r, n_oct), (unsigned)s->window,
                            m);
 }
@@ -1024,16 +1031,17 @@ test_each_key_decides_a_restore_alone (void)
   uint8_t lit[160];
   for (size_t k = 0; k < 160; k++)
     lit[k] = bits_lit[k];
-  dp_wfm_source_t base  = source ();
-  base.wlan          = 0;
-  base.constellation = 3;
-  base.code_rate     = DP_WLAN_CODE_3_4;
-  base.data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = 160, .bits = lit };
+  dp_wfm_source_t base = source ();
+  base.wlan            = 0;
+  base.constellation   = 3;
+  base.code_rate       = DP_WLAN_CODE_3_4;
+  base.data
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = 160, .bits = lit };
   base.data_len              = 80;
   base.gap                   = 100;
   base.window                = 0;
-  const size_t n_base        = ppdu_samples (&base, 2) + base.gap;
-  dp_wfm_source_t w4            = base;
+  const size_t    n_base     = ppdu_samples (&base, 2) + base.gap;
+  dp_wfm_source_t w4         = base;
   w4.window                  = 4;
   const size_t           pad = ppdu_samples (&w4, 2) - ppdu_samples (&base, 2);
   static const key_row_t rows[] = {
@@ -1093,7 +1101,7 @@ test_each_key_decides_a_restore_alone (void)
 static int
 test_step_is_steps (void)
 {
-  dp_wfm_source_t          s    = source ();
+  dp_wfm_source_t       s    = source ();
   const size_t          n    = 400;
   cf                   *want = render (&s, 20e6, n);
   dp_wfm_synth_state_t *syn  = dp_wfm_source_to_synth (&s, 20e6);
@@ -1110,7 +1118,7 @@ test_step_is_steps (void)
 static int
 test_the_attach_refuses_what_the_validator_refuses (void)
 {
-  dp_wfm_source_t s            = source ();
+  dp_wfm_source_t s         = source ();
   s.wlan                    = 7;
   dp_wfm_synth_state_t *syn = dp_wfm_synth_create (
       DP_WFM_SYNTH_FRAMES, 20e6, 0.0, 100.0, 0, 1u, 1, 0, 0, 0, 0.0);
@@ -1134,10 +1142,10 @@ test_a_data_file_gone_between_validation_and_build (void)
   DP_REQUIRE (f != NULL);
   DP_REQUIRE (fwrite (octets, 1, 100, f) == 100);
   fclose (f);
-  dp_wfm_source_t s   = source ();
-  s.data           = (dp_wfm_seq_t){ 0 };
-  s.data_from_file = path;
-  s.data_len       = 800;
+  dp_wfm_source_t s = source ();
+  s.data            = (dp_wfm_seq_t){ 0 };
+  s.data_from_file  = path;
+  s.data_len        = 800;
   DP_CHECK (dp_wfm_source_to_synth_error (&s, 20e6) == NULL);
   dp_wfm_synth_state_t *ok = dp_wfm_source_to_synth (&s, 20e6);
   DP_CHECK (ok != NULL);
@@ -1164,17 +1172,18 @@ test_the_mac_header_is_a_key (void)
     lit[k] = bits_lit[k];
   memcpy (hb2, hdr_bits, sizeof hb2);
   hb2[7] ^= 1u; /* the last bit of the first octet */
-  dp_wfm_source_t a  = source ();
-  a.wlan          = 0;
-  a.constellation = 3;
-  a.code_rate     = DP_WLAN_CODE_3_4;
-  a.data     = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = 160, .bits = lit };
-  a.data_len = 80;
-  a.mac      = DP_WLAN_MAC_DATA;
+  dp_wfm_source_t a = source ();
+  a.wlan            = 0;
+  a.constellation   = 3;
+  a.code_rate       = DP_WLAN_CODE_3_4;
+  a.data
+      = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = 160, .bits = lit };
+  a.data_len              = 80;
+  a.mac                   = DP_WLAN_MAC_DATA;
   a.mac_header            = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
-                                         .len  = 8u * 24u,
-                                         .bits = hdr_bits };
-  dp_wfm_source_t b          = a;
+                                            .len  = 8u * 24u,
+                                            .bits = hdr_bits };
+  dp_wfm_source_t b       = a;
   b.mac_header.bits       = hb2;
   dp_wfm_synth_state_t *x = dp_wfm_source_to_synth (&a, 20e6);
   dp_wfm_synth_state_t *y = dp_wfm_source_to_synth (&b, 20e6);
@@ -1202,9 +1211,9 @@ test_the_mac_header_is_a_key (void)
 static int
 test_the_default_window_is_the_standards_100_ns (void)
 {
-  const dp_wlan_rate_t r36 = { 4u, DP_WLAN_CODE_3_4 };
-  dp_wfm_source_t         s   = source ();
-  const dp_wfm_source_t   d   = DP_WFM_SOURCE_DEFAULTS;
+  const dp_wlan_rate_t  r36 = { 4u, DP_WLAN_CODE_3_4 };
+  dp_wfm_source_t       s   = source ();
+  const dp_wfm_source_t d   = DP_WFM_SOURCE_DEFAULTS;
   DP_CHECK (d.window == DP_WFM_WINDOW_UNSET); /* the manifest default */
   s.window = d.window;
   /* the count, at each M the faces can reach: 2 M, by fs / bandwidth */
@@ -1225,7 +1234,7 @@ test_the_default_window_is_the_standards_100_ns (void)
   /* a source that is not ofdm renders with no window, at any rate */
   {
     dp_wfm_source_t t = DP_WFM_SOURCE_DEFAULTS;
-    t.type         = DP_WFM_SYNTH_TONE;
+    t.type            = DP_WFM_SYNTH_TONE;
     DP_CHECK (dp_wfm_source_window (&t, 20e6) == 0u);
     DP_CHECK (dp_wfm_source_window (&t, 40e6) == 0u);
     DP_CHECK (dp_wfm_source_window (&t, 1e6) == 0u);
@@ -1298,7 +1307,7 @@ test_the_default_window_is_the_standards_100_ns (void)
 
   /* a window on another type is still refused; the unset one is not */
   dp_wfm_source_t b = DP_WFM_SOURCE_DEFAULTS;
-  b.type         = DP_WFM_SYNTH_BPSK;
+  b.type            = DP_WFM_SYNTH_BPSK;
   DP_CHECK (dp_wfm_source_error (&b) == NULL);
   b.window = 4;
   why      = dp_wfm_source_error (&b);
@@ -1314,14 +1323,15 @@ test_the_default_window_is_the_standards_100_ns (void)
 static int
 test_the_zero_config_source_is_36_mbps_with_its_fcs (void)
 {
-  dp_wfm_source_t s   = DP_WFM_SOURCE_DEFAULTS;
-  s.type           = DP_WFM_SYNTH_FRAMES;
-  s.snr            = 100.0;
-  s.window         = 0;
-  s.scrambler_init = 93;
+  dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
+  s.type            = DP_WFM_SYNTH_FRAMES;
+  s.snr             = 100.0;
+  s.window          = 0;
+  s.scrambler_init  = 93;
   /* the payload: 96 octets of the default PN15 Field, MSB first */
-  const dp_wfm_seq_t pn = { .kind = DP_WFM_SEQ_PN, .len = 768u, .reg_bits = 15u };
-  uint8_t         pbits[768], body[96], psdu[100];
+  const dp_wfm_seq_t pn
+      = { .kind = DP_WFM_SEQ_PN, .len = 768u, .reg_bits = 15u };
+  uint8_t pbits[768], body[96], psdu[100];
   DP_REQUIRE (dp_wfm_seq_bits (&pn, pbits, 768u) == 768u);
   for (size_t k = 0; k < 96; k++)
     {
@@ -1329,8 +1339,9 @@ test_the_zero_config_source_is_36_mbps_with_its_fcs (void)
       for (unsigned j = 0; j < 8u; j++)
         body[k] = (uint8_t)(body[k] | (pbits[8u * k + j] << (7u - j)));
     }
-  DP_REQUIRE (dp_wlan_mpdu (DP_WLAN_MAC_FCS, NULL, 0, body, 96, psdu, sizeof psdu)
-              == 100u); /* Annex I's PSDU length */
+  DP_REQUIRE (
+      dp_wlan_mpdu (DP_WLAN_MAC_FCS, NULL, 0, body, 96, psdu, sizeof psdu)
+      == 100u); /* Annex I's PSDU length */
   dp_wlan_rate_t r36;
   DP_REQUIRE (dp_wlan_rate_from_mbps (dp_wlan_tables_standard (),
                                       DP_WLAN_MBPS_DEFAULT, &r36));
@@ -1349,8 +1360,8 @@ test_the_zero_config_source_is_36_mbps_with_its_fcs (void)
   free (got);
   /* controls: each old default renders another signal */
   dp_wfm_source_t o = s;
-  o.mac          = DP_WLAN_MAC_NONE; /* no FCS: another PSDU */
-  got            = render (&o, 1.0, len);
+  o.mac             = DP_WLAN_MAC_NONE; /* no FCS: another PSDU */
+  got               = render (&o, 1.0, len);
   DP_REQUIRE (got);
   DP_CHECK (rel_l2 (got, want, len, &e) > 1e-3);
   free (got);
@@ -1397,8 +1408,9 @@ preset_errors (const cf *x, unsigned m, const ref_rate_t *R,
 static int
 test_each_preset_is_the_reference_chain (void)
 {
-  const dp_wfm_seq_t pn = { .kind = DP_WFM_SEQ_PN, .len = 768u, .reg_bits = 15u };
-  uint8_t         bits[768], psdu[100] = { 0 };
+  const dp_wfm_seq_t pn
+      = { .kind = DP_WFM_SEQ_PN, .len = 768u, .reg_bits = 15u };
+  uint8_t bits[768], psdu[100] = { 0 };
   DP_REQUIRE (dp_wfm_seq_bits (&pn, bits, 768u) == 768u);
   for (size_t i = 0; i < 768; i++)
     psdu[i / 8] = (uint8_t)(psdu[i / 8] | (bits[i] << (7u - i % 8u)));
@@ -1425,8 +1437,8 @@ test_each_preset_is_the_reference_chain (void)
         const double      fs = m == 1 ? 1.0 : 40e6; /* 1.0: the segment's own
                                                        default, read as 20 MHz */
         dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
-        s.type         = DP_WFM_SYNTH_FRAMES;
-        s.wlan         = q < 8 ? (int)R->mbps : 0;
+        s.type            = DP_WFM_SYNTH_FRAMES;
+        s.wlan            = q < 8 ? (int)R->mbps : 0;
         DP_REQUIRE (R->mbps == 36 || q < 8);
         const size_t n_sym = ref_n_sym (R, 100);
         const size_t end   = m * (400 + 80 * n_sym);
@@ -1467,7 +1479,7 @@ static int
 test_the_defaults_read_back_resolved_and_resolve_once (void)
 {
   dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
-  s.type         = DP_WFM_SYNTH_FRAMES;
+  s.type            = DP_WFM_SYNTH_FRAMES;
   DP_CHECK (s.constellation == DP_WLAN_CONSTELLATION_AUTO);
   DP_CHECK (dp_wfm_source_constellation (&s, 1.0) == 2); /* qam16 */
   DP_CHECK (dp_wfm_source_code_rate (&s, 1.0) == DP_WLAN_CODE_3_4);
@@ -1478,7 +1490,7 @@ test_the_defaults_read_back_resolved_and_resolve_once (void)
   /* resolve, then resolve again */
   s.wlan = 0;
   dp_wfm_source_t r1, r2;
-  double       f1, f2;
+  double          f1, f2;
   DP_REQUIRE (dp_wfm_source_ofdm_defaults (&s, 1.0, &r1, &f1) == NULL);
   DP_CHECK (r1.constellation == 2 && r1.code_rate == DP_WLAN_CODE_3_4);
   DP_CHECK (r1.mac == DP_WLAN_MAC_FCS && f1 == 20e6);
@@ -1499,7 +1511,8 @@ test_the_defaults_read_back_resolved_and_resolve_once (void)
   {
     int c, r, wlan, want_c, want_r;
   } stuck[] = {
-    { 0, DP_WLAN_CODE_AUTO, 0, 0, DP_WLAN_CODE_3_4 }, /* bpsk given: (bpsk, 3/4) */
+    { 0, DP_WLAN_CODE_AUTO, 0, 0,
+      DP_WLAN_CODE_3_4 }, /* bpsk given: (bpsk, 3/4) */
     { DP_WLAN_CONSTELLATION_AUTO, DP_WLAN_CODE_5_6, 0, 2, DP_WLAN_CODE_5_6 },
     { 1, DP_WLAN_CODE_1_2, 36, 1, DP_WLAN_CODE_1_2 }, /* wlan beside a pair */
     { DP_WLAN_CONSTELLATION_AUTO, DP_WLAN_CODE_AUTO, 7, 2, DP_WLAN_CODE_3_4 },
@@ -1507,12 +1520,12 @@ test_the_defaults_read_back_resolved_and_resolve_once (void)
   };
   for (size_t i = 0; i < sizeof stuck / sizeof *stuck; i++)
     {
-      dp_wfm_source_t x  = s;
-      x.wlan          = stuck[i].wlan;
-      x.constellation = stuck[i].c;
-      x.code_rate     = stuck[i].r;
-      const int gc    = dp_wfm_source_constellation (&x, 1.0);
-      const int gr    = dp_wfm_source_code_rate (&x, 1.0);
+      dp_wfm_source_t x = s;
+      x.wlan            = stuck[i].wlan;
+      x.constellation   = stuck[i].c;
+      x.code_rate       = stuck[i].r;
+      const int gc      = dp_wfm_source_constellation (&x, 1.0);
+      const int gr      = dp_wfm_source_code_rate (&x, 1.0);
       if (gc != stuck[i].want_c || gr != stuck[i].want_r)
         DP_TEST_ERR ("stuck %zu: read (%d, %d)", i, gc, gr);
       DP_CHECK (gc == stuck[i].want_c && gr == stuck[i].want_r);
@@ -1520,10 +1533,10 @@ test_the_defaults_read_back_resolved_and_resolve_once (void)
   /* (qam16, 5/6) reads as written, and is refused at build as a whole
      pair Table 17-6 lacks is */
   {
-    dp_wfm_source_t x  = s;
-    x.wlan          = 0;
-    x.constellation = 2;
-    x.code_rate     = DP_WLAN_CODE_5_6;
+    dp_wfm_source_t x = s;
+    x.wlan            = 0;
+    x.constellation   = 2;
+    x.code_rate       = DP_WLAN_CODE_5_6;
     DP_CHECK (dp_wfm_source_constellation (&x, 1.0) == 2);
     DP_CHECK (dp_wfm_source_code_rate (&x, 1.0) == DP_WLAN_CODE_5_6);
     const char *why = dp_wfm_source_to_synth_error (&x, 20e6);
@@ -1531,7 +1544,7 @@ test_the_defaults_read_back_resolved_and_resolve_once (void)
   }
   {
     dp_wfm_source_t x = s;
-    x.mac          = 7; /* no mode: read as the default's, never auto */
+    x.mac             = 7; /* no mode: read as the default's, never auto */
     DP_CHECK (dp_wfm_source_mac (&x, 1.0) == DP_WLAN_MAC_FCS);
   }
   /* another type reads back what it holds: auto unless set */
@@ -1555,10 +1568,10 @@ test_the_defaults_read_back_resolved_and_resolve_once (void)
 static int
 test_a_blob_of_the_old_defaults_is_refused (void)
 {
-  dp_wfm_source_t s          = DP_WFM_SOURCE_DEFAULTS;
+  dp_wfm_source_t s       = DP_WFM_SOURCE_DEFAULTS;
   s.type                  = DP_WFM_SYNTH_FRAMES;
   s.snr                   = 100.0;
-  dp_wfm_source_t old        = s;
+  dp_wfm_source_t old     = s;
   old.constellation       = 0;
   old.code_rate           = DP_WLAN_CODE_1_2;
   old.mac                 = DP_WLAN_MAC_NONE;
@@ -1603,12 +1616,12 @@ test_no_bandwidth_makes_the_default_fs_legal (void)
   DP_CHECK (DP_WFM_SYNTH_FS_DEFAULT == DP_WFM_SEGMENT_FS_DEFAULT);
   for (unsigned m = 1; m <= DP_WLAN_OVERSAMPLE_MAX; m++)
     {
-      dp_wfm_source_t s  = source ();
-      s.wlan          = 0;
-      s.constellation = 2;
-      s.code_rate     = DP_WLAN_CODE_3_4;
-      s.bandwidth     = DP_WFM_SEGMENT_FS_DEFAULT / m;
-      const char *why = dp_wfm_source_error (&s);
+      dp_wfm_source_t s = source ();
+      s.wlan            = 0;
+      s.constellation   = 2;
+      s.code_rate       = DP_WLAN_CODE_3_4;
+      s.bandwidth       = DP_WFM_SEGMENT_FS_DEFAULT / m;
+      const char *why   = dp_wfm_source_error (&s);
       if (!why)
         DP_TEST_ERR ("bandwidth %g makes the default fs legal at M = %u",
                      s.bandwidth, m);
@@ -1618,7 +1631,7 @@ test_no_bandwidth_makes_the_default_fs_legal (void)
      renders what the bandwidth's own rate does */
   dp_wfm_source_t s = source ();
   dp_wfm_source_t r;
-  double       f = 0;
+  double          f = 0;
   DP_CHECK (dp_wfm_source_ofdm_defaults (&s, 1.0, &r, &f) == NULL);
   DP_CHECK (f == 20e6);
   DP_CHECK (dp_wfm_source_to_synth_error (&s, 1.0) == NULL);
@@ -1653,21 +1666,21 @@ test_the_read_back_fs_is_the_rate_rendered_at (void)
   DP_CHECK (dp_wfm_source_fs (&t, DP_WFM_SEGMENT_FS_DEFAULT) == 1.0);
   DP_CHECK (dp_wfm_source_fs (&o, 1e6) == 1e6);
   DP_CHECK (dp_wfm_source_fs (&o, 40e6) == 40e6);
-  dp_wfm_source_t h  = o; /* half a pair: the rate needs none */
-  h.wlan          = 0;
-  h.constellation = 0;
-  h.code_rate     = DP_WLAN_CODE_AUTO;
+  dp_wfm_source_t h = o; /* half a pair: the rate needs none */
+  h.wlan            = 0;
+  h.constellation   = 0;
+  h.code_rate       = DP_WLAN_CODE_AUTO;
   DP_CHECK (dp_wfm_source_fs (&h, 1.0) == 20e6);
   dp_wfm_source_t n = o;
-  n.bandwidth    = 10e6;
-  n.wlan         = 0;
+  n.bandwidth       = 10e6;
+  n.wlan            = 0;
   DP_CHECK (dp_wfm_source_fs (&n, 1.0) == 10e6);
 
   /* a segment: every order of [tone, ofdm] reads the bandwidth */
   dp_wfm_source_t  pair[2] = { t, o };
   dp_wfm_segment_t g       = DP_WFM_SEGMENT_DEFAULTS;
-  g.sources             = pair;
-  g.n_sources           = 2;
+  g.sources                = pair;
+  g.n_sources              = 2;
   DP_CHECK (dp_wfm_segment_fs (&g, 1.0) == 20e6);
   pair[0] = o;
   pair[1] = t;
@@ -1692,8 +1705,8 @@ static int
 test_a_live_pair_stays_whole (void)
 {
   dp_wfm_source_t o = DP_WFM_SOURCE_DEFAULTS;
-  o.type         = DP_WFM_SYNTH_FRAMES;
-  o.wlan         = 0;
+  o.type            = DP_WFM_SYNTH_FRAMES;
+  o.wlan            = 0;
 
   /* either order: the other half is fixed at the default pair's */
   dp_wfm_source_t a = o;
@@ -1708,9 +1721,9 @@ test_a_live_pair_stays_whole (void)
   /* auto is the pair's: a given pair, one half to auto, both stored auto
      and read as the default pair; then a half fixes the other at its
      read (3/4), not at the 1/2 it held before */
-  dp_wfm_source_t p  = o;
-  p.constellation = 0;
-  p.code_rate     = DP_WLAN_CODE_1_2;
+  dp_wfm_source_t p = o;
+  p.constellation   = 0;
+  p.code_rate       = DP_WLAN_CODE_1_2;
   DP_CHECK (dp_wfm_source_set_code_rate (&p, DP_WLAN_CODE_AUTO) == NULL);
   DP_CHECK (p.constellation == DP_WLAN_CONSTELLATION_AUTO
             && p.code_rate == DP_WLAN_CODE_AUTO);
@@ -1720,10 +1733,10 @@ test_a_live_pair_stays_whole (void)
   DP_CHECK (p.constellation == 1 && p.code_rate == DP_WLAN_CODE_3_4);
 
   /* a half beside wlan: refused, untouched */
-  dp_wfm_source_t w  = o, w0;
-  w.wlan          = 54;
-  w0              = w;
-  const char *why = dp_wfm_source_set_constellation (&w, 0);
+  dp_wfm_source_t w = o, w0;
+  w.wlan            = 54;
+  w0                = w;
+  const char *why   = dp_wfm_source_set_constellation (&w, 0);
   DP_CHECK (why && strstr (why, "the rate is set by wlan") != NULL);
   DP_CHECK (memcmp (&w, &w0, sizeof w) == 0);
   why = dp_wfm_source_set_code_rate (&w, DP_WLAN_CODE_1_2);
@@ -1733,11 +1746,11 @@ test_a_live_pair_stays_whole (void)
   DP_CHECK (dp_wfm_source_set_code_rate (&w, DP_WLAN_CODE_AUTO) == NULL);
 
   /* wlan beside a given pair: refused, untouched; 0 always written */
-  dp_wfm_source_t g  = o, g0;
-  g.constellation = 0;
-  g.code_rate     = DP_WLAN_CODE_1_2;
-  g0              = g;
-  why             = dp_wfm_source_set_wlan (&g, 54);
+  dp_wfm_source_t g = o, g0;
+  g.constellation   = 0;
+  g.code_rate       = DP_WLAN_CODE_1_2;
+  g0                = g;
+  why               = dp_wfm_source_set_wlan (&g, 54);
   DP_CHECK (why
             && strstr (why, "the rate is set by constellation and code_rate")
                    != NULL);
@@ -1745,9 +1758,9 @@ test_a_live_pair_stays_whole (void)
   DP_CHECK (dp_wfm_source_set_wlan (&g, 0) == NULL && g.wlan == 0);
 
   /* a given pair the table lacks: written, refused at build */
-  dp_wfm_source_t q  = o;
-  q.constellation = 2;
-  q.code_rate     = DP_WLAN_CODE_3_4;
+  dp_wfm_source_t q = o;
+  q.constellation   = 2;
+  q.code_rate       = DP_WLAN_CODE_3_4;
   DP_CHECK (dp_wfm_source_set_code_rate (&q, DP_WLAN_CODE_5_6) == NULL);
   DP_CHECK (q.constellation == 2 && q.code_rate == DP_WLAN_CODE_5_6);
   why = dp_wfm_source_error (&q);
@@ -1792,7 +1805,7 @@ test_every_write_keeps_the_rate_buildable (void)
 
   /* tone -> ofdm with wlan beside a pair: the resolver's second spelling */
   dp_wfm_source_t s = w, s0;
-  s.type         = DP_WFM_SYNTH_TONE;
+  s.type            = DP_WFM_SYNTH_TONE;
   DP_CHECK (dp_wfm_source_set_wlan (&s, 36) == NULL); /* tone: as given */
   s0  = s;
   why = dp_wfm_source_set_type (&s, DP_WFM_SYNTH_FRAMES);
@@ -1804,9 +1817,9 @@ test_every_write_keeps_the_rate_buildable (void)
 
   /* a wlan no row names, on a live ofdm source: refused at the write */
   dp_wfm_source_t n = DP_WFM_SOURCE_DEFAULTS, n0;
-  n.type         = DP_WFM_SYNTH_FRAMES;
-  n0             = n;
-  why            = dp_wfm_source_set_wlan (&n, 7);
+  n.type            = DP_WFM_SYNTH_FRAMES;
+  n0                = n;
+  why               = dp_wfm_source_set_wlan (&n, 7);
   DP_CHECK (why && strstr (why, "the data rate is one of") != NULL);
   DP_CHECK (memcmp (&n, &n0, sizeof n) == 0);
   DP_CHECK (dp_wfm_source_set_wlan (&n, 36) == NULL && n.wlan == 36);
@@ -1820,7 +1833,7 @@ test_every_write_keeps_the_rate_buildable (void)
   DP_CHECK (dp_wfm_source_set_bandwidth (&n, 0.0) == NULL);
   /* and the mirror: wlan set at 10 MHz */
   dp_wfm_source_t b = DP_WFM_SOURCE_DEFAULTS, b0;
-  b.type         = DP_WFM_SYNTH_FRAMES;
+  b.type            = DP_WFM_SYNTH_FRAMES;
   DP_CHECK (dp_wfm_source_set_bandwidth (&b, 10e6) == NULL);
   b0  = b;
   why = dp_wfm_source_set_wlan (&b, 36);
@@ -1842,7 +1855,7 @@ static uint8_t *cell_bits;
 static dp_wfm_source_t
 cell_source (const dp_cellular_state_t *d, size_t frames)
 {
-  dp_wfm_source_t s    = DP_WFM_SOURCE_DEFAULTS;
+  dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
   s.type            = DP_WFM_SYNTH_FRAMES;
   s.snr             = 100.0;
   s.standard        = d->standard + 1;
@@ -1853,8 +1866,8 @@ cell_source (const dp_cellular_state_t *d, size_t frames)
       = d->constellation == DP_CELLULAR_QAM256 ? 5 : d->constellation + 1;
   s.window = d->window;
   s.data   = (dp_wfm_seq_t){ .kind     = DP_WFM_SEQ_PN,
-                          .len      = frames * d->data_bits,
-                          .reg_bits = 15u };
+                             .len      = frames * d->data_bits,
+                             .reg_bits = 15u };
   return s;
 }
 
@@ -1867,9 +1880,9 @@ test_cell_renders_the_downlinks_frames (void)
   dp_cellular_state_t *d = dp_cellular_create (
       DP_CELLULAR_LTE, 6u, 7u, DP_CELLULAR_QAM256, 0u, 3u, 4u, NULL);
   DP_REQUIRE (d && d->fs == CELL_FS);
-  const size_t L = d->frame_len, W = d->window, B = d->data_bits;
+  const size_t    L = d->frame_len, W = d->window, B = d->data_bits;
   dp_wfm_source_t s = cell_source (d, 2u);
-  cell_bits      = malloc (2u * B);
+  cell_bits         = malloc (2u * B);
   DP_REQUIRE (cell_bits
               && dp_wfm_seq_bits (&s.data, cell_bits, 2u * B) == 2u * B);
   cf *r0 = malloc ((L + W) * sizeof *r0), *r1 = malloc ((L + W) * sizeof *r1);
@@ -1915,19 +1928,19 @@ test_cell_defaults_resolve (void)
   for (size_t k = 0; k < sizeof t / sizeof *t; k++)
     {
       dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
-      s.type         = DP_WFM_SYNTH_FRAMES;
-      s.standard     = t[k].std;
-      s.bandwidth    = t[k].bw;
+      s.type            = DP_WFM_SYNTH_FRAMES;
+      s.standard        = t[k].std;
+      s.bandwidth       = t[k].bw;
       DP_CHECK (dp_wfm_source_fs (&s, DP_WFM_SEGMENT_FS_DEFAULT) == t[k].fs);
       DP_CHECK (dp_wfm_source_fs (&s, DP_WFM_SYNTH_FS_DEFAULT) == t[k].fs);
       /* a given fs is the fs */
       DP_CHECK (dp_wfm_source_fs (&s, 2.0 * t[k].fs) == 2.0 * t[k].fs);
     }
   dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
-  s.type         = DP_WFM_SYNTH_FRAMES;
-  s.snr          = 100.0;
-  s.standard     = DP_CELLULAR_LTE + 1;
-  s.bandwidth    = 1.4e6;
+  s.type            = DP_WFM_SYNTH_FRAMES;
+  s.snr             = 100.0;
+  s.standard        = DP_CELLULAR_LTE + 1;
+  s.bandwidth       = 1.4e6;
   DP_CHECK (dp_wfm_source_constellation (&s, 0.0) == 3);
   DP_CHECK (dp_wfm_source_code_rate (&s, 0.0) == DP_WLAN_CODE_AUTO);
   DP_CHECK (dp_wfm_source_mac (&s, 0.0) == DP_WLAN_MAC_AUTO);
@@ -1935,13 +1948,13 @@ test_cell_defaults_resolve (void)
   /* the control region reads, and the defaults hold, LTE's 2; NR's is 1 */
   DP_CHECK (dp_wfm_source_control_symbols (&s, 0.0) == 2);
   dp_wfm_source_t nr = s;
-  nr.standard     = DP_CELLULAR_NR + 1;
+  nr.standard        = DP_CELLULAR_NR + 1;
   DP_CHECK (dp_wfm_source_control_symbols (&nr, 0.0) == 1);
   dp_cellular_state_t *d = dp_cellular_create (
       DP_CELLULAR_LTE, 6u, 0u, DP_CELLULAR_QAM64, 0u, 0u, 0u, NULL);
   DP_REQUIRE (d);
   dp_wfm_source_t out;
-  double       fs = 0.0;
+  double          fs = 0.0;
   DP_CHECK (dp_wfm_source_ofdm_defaults (&s, 1.0, &out, &fs) == NULL);
   DP_CHECK (fs == CELL_FS);
   DP_CHECK (out.data_len == d->data_bits);
@@ -1985,10 +1998,10 @@ static dp_wfm_source_t
 cell_base (void)
 {
   dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
-  s.type         = DP_WFM_SYNTH_FRAMES;
-  s.snr          = 100.0;
-  s.standard     = DP_CELLULAR_LTE + 1;
-  s.bandwidth    = 1.4e6;
+  s.type            = DP_WFM_SYNTH_FRAMES;
+  s.snr             = 100.0;
+  s.standard        = DP_CELLULAR_LTE + 1;
+  s.bandwidth       = 1.4e6;
   return s;
 }
 static void
@@ -2203,7 +2216,7 @@ test_cell_each_refusal_names_its_field (void)
   /* the fs rules: not a whole n_fft, then a whole one that is not a
      multiple of 128 */
   dp_wfm_source_t s   = cell_base ();
-  const char  *why = dp_wfm_source_to_synth_error (&s, 2e6);
+  const char     *why = dp_wfm_source_to_synth_error (&s, 2e6);
   DP_CHECK (why && strstr (why, "fs is n_fft * 15 kHz"));
   why = dp_wfm_source_to_synth_error (&s, 130 * 15e3);
   DP_CHECK (why && strstr (why, "n_fft is a multiple of 128"));
@@ -2250,7 +2263,7 @@ test_cell_a_resume_across_the_seam_continues (void)
       DP_CELLULAR_LTE, 6u, 7u, DP_CELLULAR_QAM16, 0u, 0u, 4u, NULL);
   DP_REQUIRE (d);
   const dp_wfm_source_t s = cell_source (d, 3u);
-  const size_t       L = d->frame_len;
+  const size_t          L = d->frame_len;
   dp_cellular_destroy (d);
   int rc = check_resume (&s, CELL_FS, L, L + 1u);
   rc |= check_resume (&s, CELL_FS, L, L + 3u);
@@ -2269,7 +2282,7 @@ test_cell_the_cell_is_a_key (void)
   DP_REQUIRE (d);
   dp_wfm_source_t s = cell_source (d, 2u);
   dp_cellular_destroy (d);
-  dp_wfm_source_t o          = s;
+  dp_wfm_source_t o       = s;
   o.cell_id               = 8;
   dp_wfm_synth_state_t *a = dp_wfm_source_to_synth (&s, CELL_FS);
   dp_wfm_synth_state_t *b = dp_wfm_source_to_synth (&o, CELL_FS);
@@ -2333,15 +2346,15 @@ static int
 test_cell_a_standard_set_after_a_constellation_builds (void)
 {
   dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
-  s.type         = DP_WFM_SYNTH_FRAMES;
-  s.snr          = 100.0;
-  s.bandwidth    = 1.4e6;
+  s.type            = DP_WFM_SYNTH_FRAMES;
+  s.snr             = 100.0;
+  s.bandwidth       = 1.4e6;
   DP_REQUIRE (dp_wfm_source_set_constellation (&s, 2) == NULL); /* qam16 */
   /* control: the setter fixed the code rate, which lte refuses */
   DP_CHECK (s.code_rate != DP_WLAN_CODE_AUTO);
   dp_wfm_source_t direct = s;
-  direct.standard     = DP_CELLULAR_LTE + 1;
-  const char *why     = dp_wfm_source_to_synth_error (&direct, 1.0);
+  direct.standard        = DP_CELLULAR_LTE + 1;
+  const char *why        = dp_wfm_source_to_synth_error (&direct, 1.0);
   DP_CHECK (why && strstr (why, "are 802.11's"));
   DP_CHECK (dp_wfm_source_set_standard (&s, DP_CELLULAR_LTE + 1) == NULL);
   DP_CHECK (s.standard == DP_CELLULAR_LTE + 1);

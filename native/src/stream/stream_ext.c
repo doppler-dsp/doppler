@@ -214,7 +214,7 @@ do_send (void *ctx, int sample_type, send_ci32_fn fn_ci32,
                  : (sample_type == DP_CF64) ? NPY_COMPLEX128
                  : (sample_type == DP_CI8)  ? NPY_INT8
                  : (sample_type == DP_CI16) ? NPY_INT16
-                                         : NPY_COMPLEX64; /* CF32 */
+                                            : NPY_COMPLEX64; /* CF32 */
   if (PyArray_TYPE (arr) != expected)
     {
       PyErr_SetString (PyExc_TypeError, "samples dtype mismatch");
@@ -222,7 +222,8 @@ do_send (void *ctx, int sample_type, send_ci32_fn fn_ci32,
     }
 
   npy_intp num_samples = PyArray_SIZE (arr);
-  if (sample_type == DP_CI32 || sample_type == DP_CI8 || sample_type == DP_CI16)
+  if (sample_type == DP_CI32 || sample_type == DP_CI8
+      || sample_type == DP_CI16)
     num_samples /= 2; /* interleaved I/Q pairs */
 
   int   rc;

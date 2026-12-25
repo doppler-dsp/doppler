@@ -36,7 +36,7 @@ extern "C"
 
 #ifndef __cplusplus
   JM_FORCEINLINE JM_HOT float _Complex
-  fir_step (dp_fir_state_t *s, float _Complex x)
+  dp_fir_step (dp_fir_state_t *s, float _Complex x)
   {
     size_t               M = s->num_taps;
     const float _Complex *d = s->delay;  /* length M-1 (NULL when M == 1) */
@@ -67,8 +67,8 @@ extern "C"
 
   /* Serializable state (standard bytes interface; see dp_state.h): the delay
    * line (num_taps-1 samples) after the envelope; taps/scratch are config. */
-#define FIR_STATE_MAGIC DP_FOURCC ('F', 'I', 'R', '_')
-#define FIR_STATE_VERSION 1u
+#define DP_FIR_STATE_MAGIC DP_FOURCC ('F', 'I', 'R', '_')
+#define DP_FIR_STATE_VERSION 1u
 
   size_t dp_fir_state_bytes (const dp_fir_state_t *state);
   void dp_fir_get_state (const dp_fir_state_t *state, void *blob);

@@ -75,7 +75,7 @@ _IEEE 802.11 non-HT OFDM (Clause 17) builders: a PSDU in, the constellation poin
 
 | Type | Name |
 | ---: | :--- |
-|  int | [**dp\_wlan\_bcc**](#function-dp_wlan_bcc) ([**dp\_wlan\_code\_t**](wlan__core_8h.md#enum-dp_wlan_code_t) code, [**conv\_code\_t**](structconv__code__t.md) \* c) <br>_The BCC at a code rate: K = 7, generators 133 and 171 octal, with the puncture pattern of the rate._  |
+|  int | [**dp\_wlan\_bcc**](#function-dp_wlan_bcc) ([**dp\_wlan\_code\_t**](wlan__core_8h.md#enum-dp_wlan_code_t) code, [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c) <br>_The BCC at a code rate: K = 7, generators 133 and 171 octal, with the puncture pattern of the rate._  |
 |  [**dp\_wlan\_state\_t**](structdp__wlan__state__t.md) \* | [**dp\_wlan\_create**](#function-dp_wlan_create) (int constellation, int code\_rate, uint32\_t mbps, uint32\_t window, uint32\_t oversample) <br>_Create a rate holder, by the index of the constellation and of the code rate or by the data rate in Mb/s, with the window and the oversampling its PPDUs use._  |
 |  [**dp\_wlan\_state\_t**](structdp__wlan__state__t.md) \* | [**dp\_wlan\_create\_why**](#function-dp_wlan_create_why) (int constellation, int code\_rate, uint32\_t mbps, uint32\_t window, uint32\_t oversample, const char \*\* why) <br>[_**dp\_wlan\_create()**_](wlan__core_8h.md#function-dp_wlan_create) _, and the reason when it refuses. The binding calls this one._ |
 |  size\_t | [**dp\_wlan\_data\_bits**](#function-dp_wlan_data_bits) (const [**dp\_wlan\_rate\_t**](structdp__wlan__rate__t.md) \* r, const uint8\_t \* psdu, size\_t len, uint8\_t state, uint8\_t \* out, size\_t cap) <br>_The Data field's bits: SERVICE (16 zeros), the PSDU (each octet least significant bit first), six tail bits and pad bits to a whole number of symbols, all scrambled except the tail, which is reset to zero after scrambling._  |
@@ -91,8 +91,8 @@ _IEEE 802.11 non-HT OFDM (Clause 17) builders: a PSDU in, the constellation poin
 |  int | [**dp\_wlan\_mbps**](#function-dp_wlan_mbps) (const [**dp\_wlan\_tables\_t**](structdp__wlan__tables__t.md) \* t, const [**dp\_wlan\_rate\_t**](structdp__wlan__rate__t.md) \* r, unsigned \* mbps) <br>_The data rate of a pair at 20 MHz, in Mb/s: the table's printed column._  |
 |  size\_t | [**dp\_wlan\_mpdu**](#function-dp_wlan_mpdu) ([**dp\_wlan\_mac\_t**](wlan__core_8h.md#enum-dp_wlan_mac_t) mode, const uint8\_t \* header, size\_t header\_len, const uint8\_t \* body, size\_t body\_len, uint8\_t \* out, size\_t out\_cap) <br>_Wrap the caller's octets as one MPDU._  |
 |  size\_t | [**dp\_wlan\_mpdu\_len**](#function-dp_wlan_mpdu_len) ([**dp\_wlan\_mac\_t**](wlan__core_8h.md#enum-dp_wlan_mac_t) mode, size\_t header\_len, size\_t body\_len) <br>_The PSDU length a MAC wrap produces._  |
-|  size\_t | [**dp\_wlan\_mpdu\_max\_out**](#function-dp_wlan_mpdu_max_out) (const [**dp\_wlan\_state\_t**](structdp__wlan__state__t.md) \* state, size\_t n\_in) <br>_The capacity_ [_**dp\_wlan\_mpdu\_why()**_](wlan__core_8h.md#function-dp_wlan_mpdu_why) _needs: WLAN\_PSDU\_MAX, the longest PSDU._ |
-|  int64\_t | [**dp\_wlan\_mpdu\_why**](#function-dp_wlan_mpdu_why) ([**dp\_wlan\_state\_t**](structdp__wlan__state__t.md) \* state, const uint8\_t \* in, size\_t n\_in, const uint8\_t \* header, size\_t header\_len, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_A data frame's PSDU from its body and, optionally, its MAC header:_ [_**dp\_wlan\_mpdu()**_](wlan__core_8h.md#function-dp_wlan_mpdu) _in WLAN\_MAC\_DATA mode, or in WLAN\_MAC\_FCS mode when_`header_len` _is 0, with the refusal's reason._ |
+|  size\_t | [**dp\_wlan\_mpdu\_max\_out**](#function-dp_wlan_mpdu_max_out) (const [**dp\_wlan\_state\_t**](structdp__wlan__state__t.md) \* state, size\_t n\_in) <br>_The capacity_ [_**dp\_wlan\_mpdu\_why()**_](wlan__core_8h.md#function-dp_wlan_mpdu_why) _needs: DP\_WLAN\_PSDU\_MAX, the longest PSDU._ |
+|  int64\_t | [**dp\_wlan\_mpdu\_why**](#function-dp_wlan_mpdu_why) ([**dp\_wlan\_state\_t**](structdp__wlan__state__t.md) \* state, const uint8\_t \* in, size\_t n\_in, const uint8\_t \* header, size\_t header\_len, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_A data frame's PSDU from its body and, optionally, its MAC header:_ [_**dp\_wlan\_mpdu()**_](wlan__core_8h.md#function-dp_wlan_mpdu) _in DP\_WLAN\_MAC\_DATA mode, or in DP\_WLAN\_MAC\_FCS mode when_`header_len` _is 0, with the refusal's reason._ |
 |  unsigned | [**dp\_wlan\_n\_bpsc**](#function-dp_wlan_n_bpsc) (int constellation) <br>_Bits per subcarrier of a constellation index: the one map from the index_ [_**dp\_wlan\_create()**_](wlan__core_8h.md#function-dp_wlan_create) _takes to the_`n_bpsc` _of a rate pair._ |
 |  unsigned | [**dp\_wlan\_n\_cbps**](#function-dp_wlan_n_cbps) (const [**dp\_wlan\_rate\_t**](structdp__wlan__rate__t.md) \* r) <br>_Coded bits per OFDM symbol,_ `48 * n_bpsc` _._ |
 |  unsigned | [**dp\_wlan\_n\_dbps**](#function-dp_wlan_n_dbps) (const [**dp\_wlan\_rate\_t**](structdp__wlan__rate__t.md) \* r) <br>_Data bits per OFDM symbol,_ `N_CBPS * code rate` _._ |
@@ -113,7 +113,7 @@ _IEEE 802.11 non-HT OFDM (Clause 17) builders: a PSDU in, the constellation poin
 |  size\_t | [**dp\_wlan\_scrambler\_sequence**](#function-dp_wlan_scrambler_sequence) (uint8\_t state, size\_t n, uint8\_t \* out) <br>_The scrambling sequence from a register state._  |
 |  uint8\_t | [**dp\_wlan\_scrambler\_state\_from\_sequence**](#function-dp_wlan_scrambler_state_from_sequence) (uint8\_t seq7) <br>_The register state that produces a scrambling sequence whose first seven bits, read as an integer with the first bit most significant, are_ `seq7` _(Annex I writes the example's start this way: 54)._ |
 |  size\_t | [**dp\_wlan\_signal\_bits**](#function-dp_wlan_signal_bits) (const [**dp\_wlan\_tables\_t**](structdp__wlan__tables__t.md) \* t, const [**dp\_wlan\_rate\_t**](structdp__wlan__rate__t.md) \* r, size\_t length, uint8\_t \* out) <br>_The SIGNAL field's 24 bits: RATE, a reserved 0, LENGTH least significant bit first, an even-parity bit over the first 17, and six zero tail bits (Figure 17-5, 17.3.4.1)._  |
-|  size\_t | [**dp\_wlan\_signal\_bits\_max\_out**](#function-dp_wlan_signal_bits_max_out) (const [**dp\_wlan\_state\_t**](structdp__wlan__state__t.md) \* state) <br>_The capacity_ [_**dp\_wlan\_signal\_bits\_why()**_](wlan__core_8h.md#function-dp_wlan_signal_bits_why) _needs: WLAN\_SIG\_BITS._ |
+|  size\_t | [**dp\_wlan\_signal\_bits\_max\_out**](#function-dp_wlan_signal_bits_max_out) (const [**dp\_wlan\_state\_t**](structdp__wlan__state__t.md) \* state) <br>_The capacity_ [_**dp\_wlan\_signal\_bits\_why()**_](wlan__core_8h.md#function-dp_wlan_signal_bits_why) _needs: DP\_WLAN\_SIG\_BITS._ |
 |  int64\_t | [**dp\_wlan\_signal\_bits\_why**](#function-dp_wlan_signal_bits_why) ([**dp\_wlan\_state\_t**](structdp__wlan__state__t.md) \* state, size\_t psdu\_len, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_The SIGNAL field's 24 bits for a PSDU of_ `psdu_len` _octets at this object's rate (Figure 17-5):_[_**dp\_wlan\_signal\_bits()**_](wlan__core_8h.md#function-dp_wlan_signal_bits) _over the standard tables, with the refusal's reason._ |
 |  const [**dp\_wlan\_tables\_t**](structdp__wlan__tables__t.md) \* | [**dp\_wlan\_tables\_empty**](#function-dp_wlan_tables_empty) (void) <br>_The tables with nothing in them._  |
 |  const [**dp\_wlan\_tables\_t**](structdp__wlan__tables__t.md) \* | [**dp\_wlan\_tables\_standard**](#function-dp_wlan_tables_standard) (void) <br>_The tables of IEEE Std 802.11-2024 Clause 17, transcribed from the text: the RATE bits (Table 17-6), the L-STF and L-LTF sequences (Eq. 17-6, 17-8), one scale for every field, the constellation bit encodings (Figure 17-10, Tables 17-14 to 17-18, as relabels of the library's maps) and the second interleaver permutation (Eq. 17-16, 17-17)._  |
@@ -124,7 +124,7 @@ _IEEE 802.11 non-HT OFDM (Clause 17) builders: a PSDU in, the constellation poin
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_wlan\_mac\_t**](wlan__core_8h.md#enum-dp_wlan_mac_t) | [**dp\_wlan\_mac\_resolve**](#function-dp_wlan_mac_resolve) (int mac) <br>_The MAC mode a caller means:_ WLAN\_MAC\_AUTO _is_WLAN\_MAC\_FCS _(the preset appends the FCS), and any other value is returned as given._ |
+|  [**dp\_wlan\_mac\_t**](wlan__core_8h.md#enum-dp_wlan_mac_t) | [**dp\_wlan\_mac\_resolve**](#function-dp_wlan_mac_resolve) (int mac) <br>_The MAC mode a caller means:_ DP\_WLAN\_MAC\_AUTO _is_DP\_WLAN\_MAC\_FCS _(the preset appends the FCS), and any other value is returned as given._ |
 |  uint32\_t | [**dp\_wlan\_window\_standard**](#function-dp_wlan_window_standard) (uint32\_t oversample) <br>_The 100 ns default window's length at an oversampling:_ `2 * M` _samples. Of 17.3.2.5, only the transition time, T\_TR, is checked, and not the window's shape or position._ |
 
 
@@ -155,26 +155,26 @@ _IEEE 802.11 non-HT OFDM (Clause 17) builders: a PSDU in, the constellation poin
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**WLAN\_CODE\_AUTO**](wlan__core_8h.md#define-wlan_code_auto)  `4`<br>_The code-rate argument that means "not given"; see_ [_**WLAN\_CONSTELLATION\_AUTO**_](wlan__core_8h.md#define-wlan_constellation_auto) _. The index after 5/6's._ |
-| define  | [**WLAN\_CONSTELLATION\_AUTO**](wlan__core_8h.md#define-wlan_constellation_auto)  `4`<br>_The constellation argument that means "not given": with_ [_**WLAN\_CODE\_AUTO**_](wlan__core_8h.md#define-wlan_code_auto) _and no rate in Mb/s,_[_**dp\_wlan\_rate\_resolve()**_](wlan__core_8h.md#function-dp_wlan_rate_resolve) _turns the pair into_[_**WLAN\_MBPS\_DEFAULT**_](wlan__core_8h.md#define-wlan_mbps_default) _'s. It is the index after 64-QAM's and names no constellation: an index is a position in the list_`bpsk, qpsk, qam16, qam64, auto` _, not a modulation order._ |
-| define  | [**WLAN\_GI**](wlan__core_8h.md#define-wlan_gi)  `16u`<br>_Guard interval, in samples (0.8 us at 20 MHz)._  |
-| define  | [**WLAN\_LTF\_LEN**](wlan__core_8h.md#define-wlan_ltf_len)  `160u`<br>_The L-LTF, in samples (8 us at 20 MHz)._  |
-| define  | [**WLAN\_MBPS\_DEFAULT**](wlan__core_8h.md#define-wlan_mbps_default)  `36u`<br>_The data rate a caller who gives none gets, in Mb/s at 20 MHz: Table 17-6's 16-QAM at 3/4, the rate of Annex I's example. The pair is looked up in the table, never written beside this._  |
-| define  | [**WLAN\_N\_FFT**](wlan__core_8h.md#define-wlan_n_fft)  `64u`<br>_Transform length at 20 MHz (Table 17-5)._  |
-| define  | [**WLAN\_N\_SD**](wlan__core_8h.md#define-wlan_n_sd)  `48u`<br>_Data subcarriers per OFDM symbol (Table 17-5)._  |
-| define  | [**WLAN\_N\_SP**](wlan__core_8h.md#define-wlan_n_sp)  `4u`<br>_Pilot subcarriers per OFDM symbol (Table 17-5)._  |
-| define  | [**WLAN\_N\_SYM\_MAX**](wlan__core_8h.md#define-wlan_n_sym_max)  `1366u`<br>_The most Data OFDM symbols a PPDU can have: the largest PSDU at the slowest rate (BPSK 1/2, 24 data bits per symbol),_ `ceil ((16 + 8 * 4095 + 6) / 24)` _._ |
-| define  | [**WLAN\_OVERSAMPLE\_MAX**](wlan__core_8h.md#define-wlan_oversample_max)  `128u`<br>_The largest oversampling factor: a 20 MHz PPDU in a generator running at 2.56 GS/s, so a transform of at most 8192 points._  |
-| define  | [**WLAN\_PILOT\_K**](wlan__core_8h.md#define-wlan_pilot_k)  `{ -21, -7, 7, 21 }`<br>_The pilot subcarrier indices (17.3.5.9)._  |
-| define  | [**WLAN\_PILOT\_V**](wlan__core_8h.md#define-wlan_pilot_v)  `{ 1.0, 1.0, 1.0, -1.0 }`<br>_The pilot values before the polarity element (17.3.5.10)._  |
-| define  | [**WLAN\_POLARITY\_LEN**](wlan__core_8h.md#define-wlan_polarity_len)  `127u`<br>_Length of the pilot polarity sequence._  |
-| define  | [**WLAN\_PSDU\_MAX**](wlan__core_8h.md#define-wlan_psdu_max)  `4095u`<br>_The largest PSDU, in octets (LENGTH is 12 bits; 17.3.4.3)._  |
-| define  | [**WLAN\_SERVICE\_BITS**](wlan__core_8h.md#define-wlan_service_bits)  `16u`<br>_Bits in the SERVICE field._  |
-| define  | [**WLAN\_SIG\_BITS**](wlan__core_8h.md#define-wlan_sig_bits)  `24u`<br>_Bits in the SIGNAL field (24: RATE, reserved, LENGTH, parity, tail)._  |
-| define  | [**WLAN\_STF\_LEN**](wlan__core_8h.md#define-wlan_stf_len)  `160u`<br>_The L-STF, in samples (8 us at 20 MHz)._  |
-| define  | [**WLAN\_SYM\_LEN**](wlan__core_8h.md#define-wlan_sym_len)  `80u`<br>_An OFDM symbol with its guard interval, in samples._  |
-| define  | [**WLAN\_TAIL\_BITS**](wlan__core_8h.md#define-wlan_tail_bits)  `6u`<br>_Tail bits that return the BCC encoder to zero._  |
-| define  | [**WLAN\_WINDOW\_STANDARD**](wlan__core_8h.md#define-wlan_window_standard)  `UINT32\_MAX`<br>_The window argument that means "the 100 ns default":_ [_**dp\_wlan\_window\_resolve()**_](wlan__core_8h.md#function-dp_wlan_window_resolve) _turns it into_`2 * M` _samples. A spelling of_[_**dp\_wlan\_create()**_](wlan__core_8h.md#function-dp_wlan_create) _only; every function below it takes a count of samples at the output rate, and refuses this value as out of range (it is above_`80 * M` _)._`0` _is the explicit rectangular choice._ |
+| define  | [**DP\_WLAN\_CODE\_AUTO**](wlan__core_8h.md#define-dp_wlan_code_auto)  `4`<br>_The code-rate argument that means "not given"; see_ [_**DP\_WLAN\_CONSTELLATION\_AUTO**_](wlan__core_8h.md#define-dp_wlan_constellation_auto) _. The index after 5/6's._ |
+| define  | [**DP\_WLAN\_CONSTELLATION\_AUTO**](wlan__core_8h.md#define-dp_wlan_constellation_auto)  `4`<br>_The constellation argument that means "not given": with_ [_**DP\_WLAN\_CODE\_AUTO**_](wlan__core_8h.md#define-dp_wlan_code_auto) _and no rate in Mb/s,_[_**dp\_wlan\_rate\_resolve()**_](wlan__core_8h.md#function-dp_wlan_rate_resolve) _turns the pair into_[_**DP\_WLAN\_MBPS\_DEFAULT**_](wlan__core_8h.md#define-dp_wlan_mbps_default) _'s. It is the index after 64-QAM's and names no constellation: an index is a position in the list_`bpsk, qpsk, qam16, qam64, auto` _, not a modulation order._ |
+| define  | [**DP\_WLAN\_GI**](wlan__core_8h.md#define-dp_wlan_gi)  `16u`<br>_Guard interval, in samples (0.8 us at 20 MHz)._  |
+| define  | [**DP\_WLAN\_LTF\_LEN**](wlan__core_8h.md#define-dp_wlan_ltf_len)  `160u`<br>_The L-LTF, in samples (8 us at 20 MHz)._  |
+| define  | [**DP\_WLAN\_MBPS\_DEFAULT**](wlan__core_8h.md#define-dp_wlan_mbps_default)  `36u`<br>_The data rate a caller who gives none gets, in Mb/s at 20 MHz: Table 17-6's 16-QAM at 3/4, the rate of Annex I's example. The pair is looked up in the table, never written beside this._  |
+| define  | [**DP\_WLAN\_N\_FFT**](wlan__core_8h.md#define-dp_wlan_n_fft)  `64u`<br>_Transform length at 20 MHz (Table 17-5)._  |
+| define  | [**DP\_WLAN\_N\_SD**](wlan__core_8h.md#define-dp_wlan_n_sd)  `48u`<br>_Data subcarriers per OFDM symbol (Table 17-5)._  |
+| define  | [**DP\_WLAN\_N\_SP**](wlan__core_8h.md#define-dp_wlan_n_sp)  `4u`<br>_Pilot subcarriers per OFDM symbol (Table 17-5)._  |
+| define  | [**DP\_WLAN\_N\_SYM\_MAX**](wlan__core_8h.md#define-dp_wlan_n_sym_max)  `1366u`<br>_The most Data OFDM symbols a PPDU can have: the largest PSDU at the slowest rate (BPSK 1/2, 24 data bits per symbol),_ `ceil ((16 + 8 * 4095 + 6) / 24)` _._ |
+| define  | [**DP\_WLAN\_OVERSAMPLE\_MAX**](wlan__core_8h.md#define-dp_wlan_oversample_max)  `128u`<br>_The largest oversampling factor: a 20 MHz PPDU in a generator running at 2.56 GS/s, so a transform of at most 8192 points._  |
+| define  | [**DP\_WLAN\_PILOT\_K**](wlan__core_8h.md#define-dp_wlan_pilot_k)  `{ -21, -7, 7, 21 }`<br>_The pilot subcarrier indices (17.3.5.9)._  |
+| define  | [**DP\_WLAN\_PILOT\_V**](wlan__core_8h.md#define-dp_wlan_pilot_v)  `{ 1.0, 1.0, 1.0, -1.0 }`<br>_The pilot values before the polarity element (17.3.5.10)._  |
+| define  | [**DP\_WLAN\_POLARITY\_LEN**](wlan__core_8h.md#define-dp_wlan_polarity_len)  `127u`<br>_Length of the pilot polarity sequence._  |
+| define  | [**DP\_WLAN\_PSDU\_MAX**](wlan__core_8h.md#define-dp_wlan_psdu_max)  `4095u`<br>_The largest PSDU, in octets (LENGTH is 12 bits; 17.3.4.3)._  |
+| define  | [**DP\_WLAN\_SERVICE\_BITS**](wlan__core_8h.md#define-dp_wlan_service_bits)  `16u`<br>_Bits in the SERVICE field._  |
+| define  | [**DP\_WLAN\_SIG\_BITS**](wlan__core_8h.md#define-dp_wlan_sig_bits)  `24u`<br>_Bits in the SIGNAL field (24: RATE, reserved, LENGTH, parity, tail)._  |
+| define  | [**DP\_WLAN\_STF\_LEN**](wlan__core_8h.md#define-dp_wlan_stf_len)  `160u`<br>_The L-STF, in samples (8 us at 20 MHz)._  |
+| define  | [**DP\_WLAN\_SYM\_LEN**](wlan__core_8h.md#define-dp_wlan_sym_len)  `80u`<br>_An OFDM symbol with its guard interval, in samples._  |
+| define  | [**DP\_WLAN\_TAIL\_BITS**](wlan__core_8h.md#define-dp_wlan_tail_bits)  `6u`<br>_Tail bits that return the BCC encoder to zero._  |
+| define  | [**DP\_WLAN\_WINDOW\_STANDARD**](wlan__core_8h.md#define-dp_wlan_window_standard)  `UINT32\_MAX`<br>_The window argument that means "the 100 ns default":_ [_**dp\_wlan\_window\_resolve()**_](wlan__core_8h.md#function-dp_wlan_window_resolve) _turns it into_`2 * M` _samples. A spelling of_[_**dp\_wlan\_create()**_](wlan__core_8h.md#function-dp_wlan_create) _only; every function below it takes a count of samples at the output rate, and refuses this value as out of range (it is above_`80 * M` _)._`0` _is the explicit rectangular choice._ |
 
 ## Detailed Description
 
@@ -208,7 +208,7 @@ L-STF (160 samples at 20 MHz), L-LTF (160), SIGNAL (one OFDM symbol of 80), then
 
 
 ```C++
-dp_wlan_rate_t r = { 4u, WLAN_CODE_3_4 };      // 16-QAM, rate 3/4
+dp_wlan_rate_t r = { 4u, DP_WLAN_CODE_3_4 };      // 16-QAM, rate 3/4
 size_t n_sym = dp_wlan_rate_n_sym (&r, 100u);  // 100-octet PSDU
 ```
  
@@ -226,16 +226,16 @@ size_t n_sym = dp_wlan_rate_n_sym (&r, 100u);  // 100-octet PSDU
 _The code rate of the BCC, with puncturing (Figure 17-9)._ 
 ```C++
 enum dp_wlan_code_t {
-    WLAN_CODE_1_2 = 0,
-    WLAN_CODE_2_3 = 1,
-    WLAN_CODE_3_4 = 2,
-    WLAN_CODE_5_6 = 3
+    DP_WLAN_CODE_1_2 = 0,
+    DP_WLAN_CODE_2_3 = 1,
+    DP_WLAN_CODE_3_4 = 2,
+    DP_WLAN_CODE_5_6 = 3
 };
 ```
 
 
 
-`WLAN_CODE_5_6` is Clause 19's and is unchecked against the text; Clause 17 has no RATE bits for it. 
+`DP_WLAN_CODE_5_6` is Clause 19's and is unchecked against the text; Clause 17 has no RATE bits for it. 
 
 
         
@@ -249,10 +249,10 @@ enum dp_wlan_code_t {
 _What the caller supplies, and what the PSDU is (section 3)._ 
 ```C++
 enum dp_wlan_mac_t {
-    WLAN_MAC_NONE = 0,
-    WLAN_MAC_FCS = 1,
-    WLAN_MAC_DATA = 2,
-    WLAN_MAC_AUTO = 3
+    DP_WLAN_MAC_NONE = 0,
+    DP_WLAN_MAC_FCS = 1,
+    DP_WLAN_MAC_DATA = 2,
+    DP_WLAN_MAC_AUTO = 3
 };
 ```
 
@@ -285,7 +285,7 @@ _The BCC at a code rate: K = 7, generators 133 and 171 octal, with the puncture 
 ```C++
 int dp_wlan_bcc (
     dp_wlan_code_t code,
-    conv_code_t * c
+    dp_conv_code_t * c
 ) 
 ```
 
@@ -330,16 +330,16 @@ dp_wlan_state_t * dp_wlan_create (
 
 
 
-The rate is resolved first, by [**dp\_wlan\_rate\_resolve()**](wlan__core_8h.md#function-dp_wlan_rate_resolve): the pair as given, the pair `mbps` names, or, with neither, [**WLAN\_MBPS\_DEFAULT**](wlan__core_8h.md#define-wlan_mbps_default)'s pair. 
+The rate is resolved first, by [**dp\_wlan\_rate\_resolve()**](wlan__core_8h.md#function-dp_wlan_rate_resolve): the pair as given, the pair `mbps` names, or, with neither, [**DP\_WLAN\_MBPS\_DEFAULT**](wlan__core_8h.md#define-dp_wlan_mbps_default)'s pair. 
 
 **Parameters:**
 
 
-* `constellation` 0 BPSK, 1 QPSK, 2 16-QAM, 3 64-QAM, or [**WLAN\_CONSTELLATION\_AUTO**](wlan__core_8h.md#define-wlan_constellation_auto). 
-* `code_rate` 0 for 1/2, 1 for 2/3, 2 for 3/4, 3 for 5/6, or [**WLAN\_CODE\_AUTO**](wlan__core_8h.md#define-wlan_code_auto). 
+* `constellation` 0 BPSK, 1 QPSK, 2 16-QAM, 3 64-QAM, or [**DP\_WLAN\_CONSTELLATION\_AUTO**](wlan__core_8h.md#define-dp_wlan_constellation_auto). 
+* `code_rate` 0 for 1/2, 1 for 2/3, 2 for 3/4, 3 for 5/6, or [**DP\_WLAN\_CODE\_AUTO**](wlan__core_8h.md#define-dp_wlan_code_auto). 
 * `mbps` 0, or the data rate at 20 MHz in Mb/s (6, 9, 12, 18, 24, 36, 48 or 54) with the pair left at auto. The object holds no clocking: the same PPDU played at 10 or 5 MHz carries `mbps` / 2 or / 4. 
-* `window` Window length in samples at the output rate, or WLAN\_WINDOW\_STANDARD for the 100 ns default (`2 * M` samples, see [**dp\_wlan\_window\_resolve()**](wlan__core_8h.md#function-dp_wlan_window_resolve)); 0 is no window. A count is 0 to 80 \* `oversample:` the modulator takes no run whose window is longer than an OFDM symbol of its class, and the shortest is the SIGNAL and Data symbol of 80 \* M samples. Above the 16 \* M guard interval the cross-fade reaches into the symbol body; the default is 2 \* M. 
-* `oversample` `M`, 1 to WLAN\_OVERSAMPLE\_MAX: the output rate over the 20 MHz clock (see [**dp\_wlan\_layout()**](wlan__core_8h.md#function-dp_wlan_layout)). 
+* `window` Window length in samples at the output rate, or DP\_WLAN\_WINDOW\_STANDARD for the 100 ns default (`2 * M` samples, see [**dp\_wlan\_window\_resolve()**](wlan__core_8h.md#function-dp_wlan_window_resolve)); 0 is no window. A count is 0 to 80 \* `oversample:` the modulator takes no run whose window is longer than an OFDM symbol of its class, and the shortest is the SIGNAL and Data symbol of 80 \* M samples. Above the 16 \* M guard interval the cross-fade reaches into the symbol body; the default is 2 \* M. 
+* `oversample` `M`, 1 to DP\_WLAN\_OVERSAMPLE\_MAX: the output rate over the 20 MHz clock (see [**dp\_wlan\_layout()**](wlan__core_8h.md#function-dp_wlan_layout)). 
 
 
 
@@ -385,8 +385,8 @@ dp_wlan_state_t * dp_wlan_create_why (
 **Parameters:**
 
 
-* `constellation` 0 BPSK, 1 QPSK, 2 16-QAM, 3 64-QAM, or [**WLAN\_CONSTELLATION\_AUTO**](wlan__core_8h.md#define-wlan_constellation_auto). 
-* `code_rate` 0 for 1/2, 1 for 2/3, 2 for 3/4, 3 for 5/6, or [**WLAN\_CODE\_AUTO**](wlan__core_8h.md#define-wlan_code_auto). 
+* `constellation` 0 BPSK, 1 QPSK, 2 16-QAM, 3 64-QAM, or [**DP\_WLAN\_CONSTELLATION\_AUTO**](wlan__core_8h.md#define-dp_wlan_constellation_auto). 
+* `code_rate` 0 for 1/2, 1 for 2/3, 2 for 3/4, 3 for 5/6, or [**DP\_WLAN\_CODE\_AUTO**](wlan__core_8h.md#define-dp_wlan_code_auto). 
 * `mbps` 0, or the data rate at 20 MHz in Mb/s. 
 * `window` Window length in samples at the output rate. 
 * `oversample` `M`. 
@@ -449,7 +449,7 @@ size_t dp_wlan_data_bits (
 
 * `r` The rate. 
 * `psdu` PSDU octets. 
-* `len` Their count, 1 to WLAN\_PSDU\_MAX. 
+* `len` Their count, 1 to DP\_WLAN\_PSDU\_MAX. 
 * `state` The scrambler register state, 1..127. 
 * `out` `n_sym * N_DBPS` unpacked bits. 
 * `cap` Capacity of `out`. 
@@ -494,7 +494,7 @@ size_t dp_wlan_data_bits_max_out (
 
 **Returns:**
 
-Bits, or 0 for a length outside 1 to WLAN\_PSDU\_MAX. 
+Bits, or 0 for a length outside 1 to DP\_WLAN\_PSDU\_MAX. 
 
 
 
@@ -530,7 +530,7 @@ int64_t dp_wlan_data_bits_why (
 
 * `state` A rate holder from [**dp\_wlan\_create()**](wlan__core_8h.md#function-dp_wlan_create). 
 * `in` The PSDU octets. 
-* `n_in` Their count, 1 to WLAN\_PSDU\_MAX. 
+* `n_in` Their count, 1 to DP\_WLAN\_PSDU\_MAX. 
 * `scrambler_state` The scrambler register's initial state, 1 to 127. 
 * `out` Receives [**dp\_wlan\_data\_bits\_max\_out()**](wlan__core_8h.md#function-dp_wlan_data_bits_max_out) bits. 
 * `max_out` Capacity of `out`. 
@@ -698,15 +698,15 @@ int dp_wlan_layout (
 
 * `o` A fresh modulator from [**dp\_ofdm\_create()**](ofdm__core_8h.md#function-dp_ofdm_create). 
 * `t` The tables (L-STF and L-LTF values and the scales). 
-* `n_sym` Data OFDM symbols, 1 to WLAN\_N\_SYM\_MAX. 
+* `n_sym` Data OFDM symbols, 1 to DP\_WLAN\_N\_SYM\_MAX. 
 * `window` Window length in samples at each symbol boundary, at the output rate, 0 for none. 
-* `oversample` `M`, 1 to WLAN\_OVERSAMPLE\_MAX. The transform is `64 M` long, the subcarriers are the same, and every length (the L-STF, the L-LTF, the guard interval, the body) is `M` times its 20 MHz value: zero-padding the grid before the inverse transform, not a resampler. The transform is unnormalized and the scale is not changed, so `x_M[M n] = x_1[n]` and the unit-power convention holds at every `M`. `M = 1` is the 20 MHz layout. 
+* `oversample` `M`, 1 to DP\_WLAN\_OVERSAMPLE\_MAX. The transform is `64 M` long, the subcarriers are the same, and every length (the L-STF, the L-LTF, the guard interval, the body) is `M` times its 20 MHz value: zero-padding the grid before the inverse transform, not a resampler. The transform is unnormalized and the scale is not changed, so `x_M[M n] = x_1[n]` and the unit-power convention holds at every `M`. `M = 1` is the 20 MHz layout. 
 
 
 
 **Returns:**
 
-0 and a checked layout, or -1 if a table is empty, `n_sym` is 0 or above WLAN\_N\_SYM\_MAX, `oversample` is outside 1..WLAN\_OVERSAMPLE\_MAX, `window` is above 80 \* `oversample`, or the modulator refuses a call. 
+0 and a checked layout, or -1 if a table is empty, `n_sym` is 0 or above DP\_WLAN\_N\_SYM\_MAX, `oversample` is outside 1..DP\_WLAN\_OVERSAMPLE\_MAX, `window` is above 80 \* `oversample`, or the modulator refuses a call. 
 
 
 
@@ -966,14 +966,14 @@ size_t dp_wlan_mpdu_len (
 
 
 * `mode` How the caller's octets are wrapped. 
-* `header_len` Header octets (WLAN\_MAC\_DATA only). 
+* `header_len` Header octets (DP\_WLAN\_MAC\_DATA only). 
 * `body_len` The caller's octets: the body in DATA mode, the whole PSDU or MPDU otherwise. 
 
 
 
 **Returns:**
 
-Octets, or 0 if the result is 0 or above WLAN\_PSDU\_MAX. 
+Octets, or 0 if the result is 0 or above DP\_WLAN\_PSDU\_MAX. 
 
 
 
@@ -987,7 +987,7 @@ Octets, or 0 if the result is 0 or above WLAN\_PSDU\_MAX.
 
 ### function dp\_wlan\_mpdu\_max\_out 
 
-_The capacity_ [_**dp\_wlan\_mpdu\_why()**_](wlan__core_8h.md#function-dp_wlan_mpdu_why) _needs: WLAN\_PSDU\_MAX, the longest PSDU._
+_The capacity_ [_**dp\_wlan\_mpdu\_why()**_](wlan__core_8h.md#function-dp_wlan_mpdu_why) _needs: DP\_WLAN\_PSDU\_MAX, the longest PSDU._
 ```C++
 size_t dp_wlan_mpdu_max_out (
     const dp_wlan_state_t * state,
@@ -1009,7 +1009,7 @@ size_t dp_wlan_mpdu_max_out (
 
 **Returns:**
 
-WLAN\_PSDU\_MAX. 
+DP\_WLAN\_PSDU\_MAX. 
 
 
 
@@ -1023,7 +1023,7 @@ WLAN\_PSDU\_MAX.
 
 ### function dp\_wlan\_mpdu\_why 
 
-_A data frame's PSDU from its body and, optionally, its MAC header:_ [_**dp\_wlan\_mpdu()**_](wlan__core_8h.md#function-dp_wlan_mpdu) _in WLAN\_MAC\_DATA mode, or in WLAN\_MAC\_FCS mode when_`header_len` _is 0, with the refusal's reason._
+_A data frame's PSDU from its body and, optionally, its MAC header:_ [_**dp\_wlan\_mpdu()**_](wlan__core_8h.md#function-dp_wlan_mpdu) _in DP\_WLAN\_MAC\_DATA mode, or in DP\_WLAN\_MAC\_FCS mode when_`header_len` _is 0, with the refusal's reason._
 ```C++
 int64_t dp_wlan_mpdu_why (
     dp_wlan_state_t * state,
@@ -1039,7 +1039,7 @@ int64_t dp_wlan_mpdu_why (
 
 
 
-With no header the body is taken as an MPDU that lacks its FCS and the result is the body and its FCS, which is also what an empty header gives in data mode, so "no header" and "an empty header" are one result. There is no way to ask for the body unchanged: WLAN\_MAC\_NONE is the body itself. The MPDU does not depend on the rate; it is on the object so a caller builds a frame and renders it with one handle.
+With no header the body is taken as an MPDU that lacks its FCS and the result is the body and its FCS, which is also what an empty header gives in data mode, so "no header" and "an empty header" are one result. There is no way to ask for the body unchanged: DP\_WLAN\_MAC\_NONE is the body itself. The MPDU does not depend on the rate; it is on the object so a caller builds a frame and renders it with one handle.
 
 
 
@@ -1060,7 +1060,7 @@ With no header the body is taken as an MPDU that lacks its FCS and the result is
 
 **Returns:**
 
-The octets written, or -1 if the MPDU is 0 or above WLAN\_PSDU\_MAX octets or `max_out` is short.
+The octets written, or -1 if the MPDU is 0 or above DP\_WLAN\_PSDU\_MAX octets or `max_out` is short.
 
 
 
@@ -1211,13 +1211,13 @@ size_t dp_wlan_n_sym (
 
 
 * `state` A rate holder from [**dp\_wlan\_create()**](wlan__core_8h.md#function-dp_wlan_create). 
-* `psdu_len` Octets, 1 to WLAN\_PSDU\_MAX. 
+* `psdu_len` Octets, 1 to DP\_WLAN\_PSDU\_MAX. 
 
 
 
 **Returns:**
 
-The symbol count, or 0 for a length of 0 or above WLAN\_PSDU\_MAX.
+The symbol count, or 0 for a length of 0 or above DP\_WLAN\_PSDU\_MAX.
 
 
 
@@ -1258,8 +1258,8 @@ The rate is resolved first ([**dp\_wlan\_rate\_resolve()**](wlan__core_8h.md#fun
 **Parameters:**
 
 
-* `constellation` 0 BPSK, 1 QPSK, 2 16-QAM, 3 64-QAM, or [**WLAN\_CONSTELLATION\_AUTO**](wlan__core_8h.md#define-wlan_constellation_auto). 
-* `code_rate` 0 for 1/2, 1 for 2/3, 2 for 3/4, 3 for 5/6, or [**WLAN\_CODE\_AUTO**](wlan__core_8h.md#define-wlan_code_auto). 
+* `constellation` 0 BPSK, 1 QPSK, 2 16-QAM, 3 64-QAM, or [**DP\_WLAN\_CONSTELLATION\_AUTO**](wlan__core_8h.md#define-dp_wlan_constellation_auto). 
+* `code_rate` 0 for 1/2, 1 for 2/3, 2 for 3/4, 3 for 5/6, or [**DP\_WLAN\_CODE\_AUTO**](wlan__core_8h.md#define-dp_wlan_code_auto). 
 * `mbps` 0, or the data rate at 20 MHz in Mb/s. 
 * `window` Window length in samples at the output rate. 
 * `oversample` `M`. 
@@ -1353,7 +1353,7 @@ size_t dp_wlan_points_max_out (
 
 **Returns:**
 
-Points, or 0 for a length outside 1 to WLAN\_PSDU\_MAX. 
+Points, or 0 for a length outside 1 to DP\_WLAN\_PSDU\_MAX. 
 
 
 
@@ -1389,7 +1389,7 @@ int64_t dp_wlan_points_why (
 
 * `state` A rate holder from [**dp\_wlan\_create()**](wlan__core_8h.md#function-dp_wlan_create). 
 * `in` The PSDU octets. 
-* `n_in` Their count, 1 to WLAN\_PSDU\_MAX. 
+* `n_in` Their count, 1 to DP\_WLAN\_PSDU\_MAX. 
 * `scrambler_state` The scrambler register's initial state, 1 to 127. 
 * `out` Receives [**dp\_wlan\_points\_max\_out()**](wlan__core_8h.md#function-dp_wlan_points_max_out) points. 
 * `max_out` Capacity of `out`, in points. 
@@ -1456,7 +1456,7 @@ size_t dp_wlan_ppdu (
 * `len` Their count. 
 * `state` The scrambler register state, 1..127. 
 * `window` Window length in samples at the output rate, 0 for none. 
-* `oversample` `M`, 1 to WLAN\_OVERSAMPLE\_MAX (see [**dp\_wlan\_layout()**](wlan__core_8h.md#function-dp_wlan_layout)). 
+* `oversample` `M`, 1 to DP\_WLAN\_OVERSAMPLE\_MAX (see [**dp\_wlan\_layout()**](wlan__core_8h.md#function-dp_wlan_layout)). 
 * `out` Receives [**dp\_wlan\_ppdu\_len()**](wlan__core_8h.md#function-dp_wlan_ppdu_len) samples. 
 * `cap` Capacity of `out`, in samples. 
 
@@ -1494,9 +1494,9 @@ size_t dp_wlan_ppdu_len (
 **Parameters:**
 
 
-* `n_sym` Data OFDM symbols, 1 to WLAN\_N\_SYM\_MAX. 
-* `window` Window length in samples at the output rate, 0 for none. A count: WLAN\_WINDOW\_STANDARD is resolved by the caller ([**dp\_wlan\_window\_resolve()**](wlan__core_8h.md#function-dp_wlan_window_resolve)), not here. 
-* `oversample` `M`: the output rate over the 20 MHz clock, 1 to WLAN\_OVERSAMPLE\_MAX (128). 
+* `n_sym` Data OFDM symbols, 1 to DP\_WLAN\_N\_SYM\_MAX. 
+* `window` Window length in samples at the output rate, 0 for none. A count: DP\_WLAN\_WINDOW\_STANDARD is resolved by the caller ([**dp\_wlan\_window\_resolve()**](wlan__core_8h.md#function-dp_wlan_window_resolve)), not here. 
+* `oversample` `M`: the output rate over the 20 MHz clock, 1 to DP\_WLAN\_OVERSAMPLE\_MAX (128). 
 
 
 
@@ -1532,7 +1532,7 @@ size_t dp_wlan_ppdu_max_out (
 
 
 * `state` A rate holder from [**dp\_wlan\_create()**](wlan__core_8h.md#function-dp_wlan_create). 
-* `n_in` PSDU octets, 1 to WLAN\_PSDU\_MAX. 
+* `n_in` PSDU octets, 1 to DP\_WLAN\_PSDU\_MAX. 
 
 
 
@@ -1577,7 +1577,7 @@ The standard's tables are the library's ([**dp\_wlan\_tables\_standard()**](wlan
 
 * `state` A rate holder from [**dp\_wlan\_create()**](wlan__core_8h.md#function-dp_wlan_create). 
 * `in` The PSDU octets. 
-* `n_in` Their count, 1 to WLAN\_PSDU\_MAX. 
+* `n_in` Their count, 1 to DP\_WLAN\_PSDU\_MAX. 
 * `scrambler_state` The scrambler register's initial state, 1 to 127. 
 * `out` Receives [**dp\_wlan\_ppdu\_max\_out()**](wlan__core_8h.md#function-dp_wlan_ppdu_max_out) samples. 
 * `max_out` Capacity of `out`, in samples. 
@@ -1672,7 +1672,7 @@ size_t dp_wlan_rate_n_sym (
 
 
 * `r` A valid rate. 
-* `psdu_len` Octets, 1 to WLAN\_PSDU\_MAX. 
+* `psdu_len` Octets, 1 to DP\_WLAN\_PSDU\_MAX. 
 
 
 
@@ -1744,7 +1744,7 @@ A rate is a pair (docs/design/wlan.md, section 10), so it is given whole:
 
 |constellation, code\_rate   |mbps   |resolves to    |
 |-----|-----|-----|
-|both auto   |0   |[**WLAN\_MBPS\_DEFAULT**](wlan__core_8h.md#define-wlan_mbps_default)'s pair    |
+|both auto   |0   |[**DP\_WLAN\_MBPS\_DEFAULT**](wlan__core_8h.md#define-dp_wlan_mbps_default)'s pair    |
 |both auto   |N   |Table 17-6's pair for N    |
 |both given   |0   |the pair, unchanged    |
 |one auto, one given   |any   |refused: half a pair    |
@@ -1761,8 +1761,8 @@ Each pair is read from `t`, never written here. A given pair is returned unchang
 
 
 * `t` The tables. 
-* `constellation` An index or [**WLAN\_CONSTELLATION\_AUTO**](wlan__core_8h.md#define-wlan_constellation_auto); the resolved index on success, unchanged on a refusal. 
-* `code_rate` An index or [**WLAN\_CODE\_AUTO**](wlan__core_8h.md#define-wlan_code_auto); as above. 
+* `constellation` An index or [**DP\_WLAN\_CONSTELLATION\_AUTO**](wlan__core_8h.md#define-dp_wlan_constellation_auto); the resolved index on success, unchanged on a refusal. 
+* `code_rate` An index or [**DP\_WLAN\_CODE\_AUTO**](wlan__core_8h.md#define-dp_wlan_code_auto); as above. 
 * `mbps` 0, or a data rate at 20 MHz in Mb/s. 
 
 
@@ -1924,14 +1924,14 @@ size_t dp_wlan_signal_bits (
 
 * `t` The tables (RATE bits). 
 * `r` The rate. 
-* `length` PSDU octets, 1 to WLAN\_PSDU\_MAX. 
-* `out` WLAN\_SIG\_BITS unpacked bits. 
+* `length` PSDU octets, 1 to DP\_WLAN\_PSDU\_MAX. 
+* `out` DP\_WLAN\_SIG\_BITS unpacked bits. 
 
 
 
 **Returns:**
 
-WLAN\_SIG\_BITS, or 0 if the rate has no RATE bits in the tables or the length is outside 1 to WLAN\_PSDU\_MAX. 
+DP\_WLAN\_SIG\_BITS, or 0 if the rate has no RATE bits in the tables or the length is outside 1 to DP\_WLAN\_PSDU\_MAX. 
 
 
 
@@ -1945,7 +1945,7 @@ WLAN\_SIG\_BITS, or 0 if the rate has no RATE bits in the tables or the length i
 
 ### function dp\_wlan\_signal\_bits\_max\_out 
 
-_The capacity_ [_**dp\_wlan\_signal\_bits\_why()**_](wlan__core_8h.md#function-dp_wlan_signal_bits_why) _needs: WLAN\_SIG\_BITS._
+_The capacity_ [_**dp\_wlan\_signal\_bits\_why()**_](wlan__core_8h.md#function-dp_wlan_signal_bits_why) _needs: DP\_WLAN\_SIG\_BITS._
 ```C++
 size_t dp_wlan_signal_bits_max_out (
     const dp_wlan_state_t * state
@@ -1965,7 +1965,7 @@ size_t dp_wlan_signal_bits_max_out (
 
 **Returns:**
 
-WLAN\_SIG\_BITS. 
+DP\_WLAN\_SIG\_BITS. 
 
 
 
@@ -1998,8 +1998,8 @@ int64_t dp_wlan_signal_bits_why (
 
 
 * `state` A rate holder from [**dp\_wlan\_create()**](wlan__core_8h.md#function-dp_wlan_create). 
-* `psdu_len` PSDU octets, 1 to WLAN\_PSDU\_MAX. 
-* `out` Receives WLAN\_SIG\_BITS unpacked bits. 
+* `psdu_len` PSDU octets, 1 to DP\_WLAN\_PSDU\_MAX. 
+* `out` Receives DP\_WLAN\_SIG\_BITS unpacked bits. 
 * `max_out` Capacity of `out`. 
 * `why` On a refusal only, a static sentence saying why. May be NULL. 
 
@@ -2096,12 +2096,12 @@ uint32_t dp_wlan_window_resolve (
 
 
 
-WLAN\_WINDOW\_STANDARD gives `2 * oversample`, the 100 ns default (T\_TR checked, 17.3.2.5); any other value is returned unchanged, so 0 stays the explicit rectangular choice. The one place the default is defined: [**dp\_wlan\_create()**](wlan__core_8h.md#function-dp_wlan_create) and the wfmgen source call it, and a caller who wants the default for a call that takes a count ([**dp\_wlan\_layout()**](wlan__core_8h.md#function-dp_wlan_layout), [**dp\_wlan\_ppdu()**](wlan__core_8h.md#function-dp_wlan_ppdu)) asks it too. It does not range-check: [**dp\_wlan\_params\_why()**](wlan__core_8h.md#function-dp_wlan_params_why) does, on the resolved count. 
+DP\_WLAN\_WINDOW\_STANDARD gives `2 * oversample`, the 100 ns default (T\_TR checked, 17.3.2.5); any other value is returned unchanged, so 0 stays the explicit rectangular choice. The one place the default is defined: [**dp\_wlan\_create()**](wlan__core_8h.md#function-dp_wlan_create) and the wfmgen source call it, and a caller who wants the default for a call that takes a count ([**dp\_wlan\_layout()**](wlan__core_8h.md#function-dp_wlan_layout), [**dp\_wlan\_ppdu()**](wlan__core_8h.md#function-dp_wlan_ppdu)) asks it too. It does not range-check: [**dp\_wlan\_params\_why()**](wlan__core_8h.md#function-dp_wlan_params_why) does, on the resolved count. 
 
 **Parameters:**
 
 
-* `window` A count, or WLAN\_WINDOW\_STANDARD. 
+* `window` A count, or DP\_WLAN\_WINDOW\_STANDARD. 
 * `oversample` `M`. 
 
 
@@ -2132,7 +2132,7 @@ The count.
 
 ### function dp\_wlan\_mac\_resolve 
 
-_The MAC mode a caller means:_ WLAN\_MAC\_AUTO _is_WLAN\_MAC\_FCS _(the preset appends the FCS), and any other value is returned as given._
+_The MAC mode a caller means:_ DP\_WLAN\_MAC\_AUTO _is_DP\_WLAN\_MAC\_FCS _(the preset appends the FCS), and any other value is returned as given._
 ```C++
 static inline dp_wlan_mac_t dp_wlan_mac_resolve (
     int mac
@@ -2146,7 +2146,7 @@ static inline dp_wlan_mac_t dp_wlan_mac_resolve (
 **Parameters:**
 
 
-* `mac` A dp\_wlan\_mac\_t value, or WLAN\_MAC\_AUTO. 
+* `mac` A dp\_wlan\_mac\_t value, or DP\_WLAN\_MAC\_AUTO. 
 
 
 
@@ -2175,7 +2175,7 @@ static inline uint32_t dp_wlan_window_standard (
 
 
 
-The one definition of the rule. It is `static inline` so that wfmgen's draw library, which links no DSP, calls it instead of keeping a copy; [**dp\_wlan\_window\_resolve()**](wlan__core_8h.md#function-dp_wlan_window_resolve) returns it for WLAN\_WINDOW\_STANDARD.
+The one definition of the rule. It is `static inline` so that wfmgen's draw library, which links no DSP, calls it instead of keeping a copy; [**dp\_wlan\_window\_resolve()**](wlan__core_8h.md#function-dp_wlan_window_resolve) returns it for DP\_WLAN\_WINDOW\_STANDARD.
 
 
 
@@ -2204,11 +2204,11 @@ The count.
 
 
 
-### define WLAN\_CODE\_AUTO 
+### define DP\_WLAN\_CODE\_AUTO 
 
-_The code-rate argument that means "not given"; see_ [_**WLAN\_CONSTELLATION\_AUTO**_](wlan__core_8h.md#define-wlan_constellation_auto) _. The index after 5/6's._
+_The code-rate argument that means "not given"; see_ [_**DP\_WLAN\_CONSTELLATION\_AUTO**_](wlan__core_8h.md#define-dp_wlan_constellation_auto) _. The index after 5/6's._
 ```C++
-#define WLAN_CODE_AUTO `4`
+#define DP_WLAN_CODE_AUTO `4`
 ```
 
 
@@ -2218,11 +2218,11 @@ _The code-rate argument that means "not given"; see_ [_**WLAN\_CONSTELLATION\_AU
 
 
 
-### define WLAN\_CONSTELLATION\_AUTO 
+### define DP\_WLAN\_CONSTELLATION\_AUTO 
 
-_The constellation argument that means "not given": with_ [_**WLAN\_CODE\_AUTO**_](wlan__core_8h.md#define-wlan_code_auto) _and no rate in Mb/s,_[_**dp\_wlan\_rate\_resolve()**_](wlan__core_8h.md#function-dp_wlan_rate_resolve) _turns the pair into_[_**WLAN\_MBPS\_DEFAULT**_](wlan__core_8h.md#define-wlan_mbps_default) _'s. It is the index after 64-QAM's and names no constellation: an index is a position in the list_`bpsk, qpsk, qam16, qam64, auto` _, not a modulation order._
+_The constellation argument that means "not given": with_ [_**DP\_WLAN\_CODE\_AUTO**_](wlan__core_8h.md#define-dp_wlan_code_auto) _and no rate in Mb/s,_[_**dp\_wlan\_rate\_resolve()**_](wlan__core_8h.md#function-dp_wlan_rate_resolve) _turns the pair into_[_**DP\_WLAN\_MBPS\_DEFAULT**_](wlan__core_8h.md#define-dp_wlan_mbps_default) _'s. It is the index after 64-QAM's and names no constellation: an index is a position in the list_`bpsk, qpsk, qam16, qam64, auto` _, not a modulation order._
 ```C++
-#define WLAN_CONSTELLATION_AUTO `4`
+#define DP_WLAN_CONSTELLATION_AUTO `4`
 ```
 
 
@@ -2232,11 +2232,11 @@ _The constellation argument that means "not given": with_ [_**WLAN\_CODE\_AUTO**
 
 
 
-### define WLAN\_GI 
+### define DP\_WLAN\_GI 
 
 _Guard interval, in samples (0.8 us at 20 MHz)._ 
 ```C++
-#define WLAN_GI `16u`
+#define DP_WLAN_GI `16u`
 ```
 
 
@@ -2246,11 +2246,11 @@ _Guard interval, in samples (0.8 us at 20 MHz)._
 
 
 
-### define WLAN\_LTF\_LEN 
+### define DP\_WLAN\_LTF\_LEN 
 
 _The L-LTF, in samples (8 us at 20 MHz)._ 
 ```C++
-#define WLAN_LTF_LEN `160u`
+#define DP_WLAN_LTF_LEN `160u`
 ```
 
 
@@ -2260,11 +2260,11 @@ _The L-LTF, in samples (8 us at 20 MHz)._
 
 
 
-### define WLAN\_MBPS\_DEFAULT 
+### define DP\_WLAN\_MBPS\_DEFAULT 
 
 _The data rate a caller who gives none gets, in Mb/s at 20 MHz: Table 17-6's 16-QAM at 3/4, the rate of Annex I's example. The pair is looked up in the table, never written beside this._ 
 ```C++
-#define WLAN_MBPS_DEFAULT `36u`
+#define DP_WLAN_MBPS_DEFAULT `36u`
 ```
 
 
@@ -2274,11 +2274,11 @@ _The data rate a caller who gives none gets, in Mb/s at 20 MHz: Table 17-6's 16-
 
 
 
-### define WLAN\_N\_FFT 
+### define DP\_WLAN\_N\_FFT 
 
 _Transform length at 20 MHz (Table 17-5)._ 
 ```C++
-#define WLAN_N_FFT `64u`
+#define DP_WLAN_N_FFT `64u`
 ```
 
 
@@ -2288,11 +2288,11 @@ _Transform length at 20 MHz (Table 17-5)._
 
 
 
-### define WLAN\_N\_SD 
+### define DP\_WLAN\_N\_SD 
 
 _Data subcarriers per OFDM symbol (Table 17-5)._ 
 ```C++
-#define WLAN_N_SD `48u`
+#define DP_WLAN_N_SD `48u`
 ```
 
 
@@ -2302,11 +2302,11 @@ _Data subcarriers per OFDM symbol (Table 17-5)._
 
 
 
-### define WLAN\_N\_SP 
+### define DP\_WLAN\_N\_SP 
 
 _Pilot subcarriers per OFDM symbol (Table 17-5)._ 
 ```C++
-#define WLAN_N_SP `4u`
+#define DP_WLAN_N_SP `4u`
 ```
 
 
@@ -2316,11 +2316,11 @@ _Pilot subcarriers per OFDM symbol (Table 17-5)._
 
 
 
-### define WLAN\_N\_SYM\_MAX 
+### define DP\_WLAN\_N\_SYM\_MAX 
 
 _The most Data OFDM symbols a PPDU can have: the largest PSDU at the slowest rate (BPSK 1/2, 24 data bits per symbol),_ `ceil ((16 + 8 * 4095 + 6) / 24)` _._
 ```C++
-#define WLAN_N_SYM_MAX `1366u`
+#define DP_WLAN_N_SYM_MAX `1366u`
 ```
 
 
@@ -2330,11 +2330,11 @@ _The most Data OFDM symbols a PPDU can have: the largest PSDU at the slowest rat
 
 
 
-### define WLAN\_OVERSAMPLE\_MAX 
+### define DP\_WLAN\_OVERSAMPLE\_MAX 
 
 _The largest oversampling factor: a 20 MHz PPDU in a generator running at 2.56 GS/s, so a transform of at most 8192 points._ 
 ```C++
-#define WLAN_OVERSAMPLE_MAX `128u`
+#define DP_WLAN_OVERSAMPLE_MAX `128u`
 ```
 
 
@@ -2344,11 +2344,11 @@ _The largest oversampling factor: a 20 MHz PPDU in a generator running at 2.56 G
 
 
 
-### define WLAN\_PILOT\_K 
+### define DP\_WLAN\_PILOT\_K 
 
 _The pilot subcarrier indices (17.3.5.9)._ 
 ```C++
-#define WLAN_PILOT_K `{ -21, -7, 7, 21 }`
+#define DP_WLAN_PILOT_K `{ -21, -7, 7, 21 }`
 ```
 
 
@@ -2358,11 +2358,11 @@ _The pilot subcarrier indices (17.3.5.9)._
 
 
 
-### define WLAN\_PILOT\_V 
+### define DP\_WLAN\_PILOT\_V 
 
 _The pilot values before the polarity element (17.3.5.10)._ 
 ```C++
-#define WLAN_PILOT_V `{ 1.0, 1.0, 1.0, -1.0 }`
+#define DP_WLAN_PILOT_V `{ 1.0, 1.0, 1.0, -1.0 }`
 ```
 
 
@@ -2372,11 +2372,11 @@ _The pilot values before the polarity element (17.3.5.10)._
 
 
 
-### define WLAN\_POLARITY\_LEN 
+### define DP\_WLAN\_POLARITY\_LEN 
 
 _Length of the pilot polarity sequence._ 
 ```C++
-#define WLAN_POLARITY_LEN `127u`
+#define DP_WLAN_POLARITY_LEN `127u`
 ```
 
 
@@ -2386,11 +2386,11 @@ _Length of the pilot polarity sequence._
 
 
 
-### define WLAN\_PSDU\_MAX 
+### define DP\_WLAN\_PSDU\_MAX 
 
 _The largest PSDU, in octets (LENGTH is 12 bits; 17.3.4.3)._ 
 ```C++
-#define WLAN_PSDU_MAX `4095u`
+#define DP_WLAN_PSDU_MAX `4095u`
 ```
 
 
@@ -2400,11 +2400,11 @@ _The largest PSDU, in octets (LENGTH is 12 bits; 17.3.4.3)._
 
 
 
-### define WLAN\_SERVICE\_BITS 
+### define DP\_WLAN\_SERVICE\_BITS 
 
 _Bits in the SERVICE field._ 
 ```C++
-#define WLAN_SERVICE_BITS `16u`
+#define DP_WLAN_SERVICE_BITS `16u`
 ```
 
 
@@ -2414,11 +2414,11 @@ _Bits in the SERVICE field._
 
 
 
-### define WLAN\_SIG\_BITS 
+### define DP\_WLAN\_SIG\_BITS 
 
 _Bits in the SIGNAL field (24: RATE, reserved, LENGTH, parity, tail)._ 
 ```C++
-#define WLAN_SIG_BITS `24u`
+#define DP_WLAN_SIG_BITS `24u`
 ```
 
 
@@ -2428,11 +2428,11 @@ _Bits in the SIGNAL field (24: RATE, reserved, LENGTH, parity, tail)._
 
 
 
-### define WLAN\_STF\_LEN 
+### define DP\_WLAN\_STF\_LEN 
 
 _The L-STF, in samples (8 us at 20 MHz)._ 
 ```C++
-#define WLAN_STF_LEN `160u`
+#define DP_WLAN_STF_LEN `160u`
 ```
 
 
@@ -2442,11 +2442,11 @@ _The L-STF, in samples (8 us at 20 MHz)._
 
 
 
-### define WLAN\_SYM\_LEN 
+### define DP\_WLAN\_SYM\_LEN 
 
 _An OFDM symbol with its guard interval, in samples._ 
 ```C++
-#define WLAN_SYM_LEN `80u`
+#define DP_WLAN_SYM_LEN `80u`
 ```
 
 
@@ -2456,11 +2456,11 @@ _An OFDM symbol with its guard interval, in samples._
 
 
 
-### define WLAN\_TAIL\_BITS 
+### define DP\_WLAN\_TAIL\_BITS 
 
 _Tail bits that return the BCC encoder to zero._ 
 ```C++
-#define WLAN_TAIL_BITS `6u`
+#define DP_WLAN_TAIL_BITS `6u`
 ```
 
 
@@ -2470,11 +2470,11 @@ _Tail bits that return the BCC encoder to zero._
 
 
 
-### define WLAN\_WINDOW\_STANDARD 
+### define DP\_WLAN\_WINDOW\_STANDARD 
 
 _The window argument that means "the 100 ns default":_ [_**dp\_wlan\_window\_resolve()**_](wlan__core_8h.md#function-dp_wlan_window_resolve) _turns it into_`2 * M` _samples. A spelling of_[_**dp\_wlan\_create()**_](wlan__core_8h.md#function-dp_wlan_create) _only; every function below it takes a count of samples at the output rate, and refuses this value as out of range (it is above_`80 * M` _)._`0` _is the explicit rectangular choice._
 ```C++
-#define WLAN_WINDOW_STANDARD `UINT32_MAX`
+#define DP_WLAN_WINDOW_STANDARD `UINT32_MAX`
 ```
 
 

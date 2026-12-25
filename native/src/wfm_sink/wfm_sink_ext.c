@@ -1,6 +1,6 @@
 /*
- * wfm_sink_ext.c — handle extension: typed `StreamSink` over `dp_wfm_stream_sink`
- * (jm; gh-306).
+ * wfm_sink_ext.c — handle extension: typed `StreamSink` over
+ * `dp_wfm_stream_sink` (jm; gh-306).
  *
  * `StreamSink` wraps an opaque dp_wfm_stream_sink_t *; the resource logic
  * lives hand-written in the backing _core.c. This file is pure generated glue
@@ -213,8 +213,8 @@ static const char *const _enum_stype[] = {
 typedef struct
 {
   PyObject_HEAD dp_wfm_stream_sink_t *h;
-  int                              closed;
-  int                              sample_type;
+  int                                 closed;
+  int                                 sample_type;
   jm_inflight_t _jm_inflight; /* gh-2272: GIL-free calls running */
 } StreamSinkObject;
 

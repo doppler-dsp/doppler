@@ -62,12 +62,12 @@ for the whole scene. Five terms name the rungs, and the rest of this page
 assumes them. The last two columns are where each one lives, so the
 vocabulary and the API are defined together rather than a page apart.
 
-| term             | is                                                                                                                                    | in C                                    | in Python                                      |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ---------------------------------------------- |
+| term             | is                                                                                                                                    | in C                                       | in Python                                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ | ---------------------------------------------- |
 | **source**       | one emitter — a waveform type plus its frequency, level, SNR, framing and impairments                                                 | `dp_wfm_source_t`                          | `Synth`                                        |
 | **segment**      | one or more sources summed together over a fixed duration, at one sample rate, with optional leading delay and trailing gap           | `dp_wfm_segment_t`                         | `Segment`                                      |
 | **scene**        | the concatenation of all segments plus the global options (repeat, continuous, seed advance, headroom) — the full waveform definition | a `dp_wfm_segment_t[]` plus those flags    | a `Timeline` (or list) plus `Composer`'s flags |
-| **instance**     | one particular playing of a segment                                                                                                   | the composer's `instance` counter       | the `repeats` argument                         |
+| **instance**     | one particular playing of a segment                                                                                                   | the composer's `instance` counter          | the `repeats` argument                         |
 | **ranged field** | a field given `[lo, hi]` instead of one number, and re-picked at random for every instance                                            | a `_hi` companion + a `DP_WFM_RANGE_*` bit | a `(lo, hi)` tuple                             |
 
 ______________________________________________________________________

@@ -175,7 +175,7 @@ struct dp_wfm_data_src
   uint8_t *fill; /* NULL when none was declared */
   size_t   nfill;
 
-  int              ended; /* the padded last frame has been sent */
+  int                 ended; /* the padded last frame has been sent */
   dp_wfm_data_stats_t st;
 };
 
@@ -244,10 +244,10 @@ static dp_wfm_data_src_t *
 alloc_src_bits (size_t len, uint8_t *fill, size_t nfill)
 {
   dp_wfm_data_src_t *s = dp_xcalloc (1, sizeof *s);
-  s->len            = len;
-  s->fd             = -1;
-  s->fill           = fill;
-  s->nfill          = nfill;
+  s->len               = len;
+  s->fd                = -1;
+  s->fill              = fill;
+  s->nfill             = nfill;
   return s;
 }
 
@@ -353,8 +353,8 @@ pn_stream (dp_wfm_data_src_t *s, const char *data, const char **why)
   char        *text = dp_xmalloc (n);
   (void)snprintf (text, n, "pn:1%s", colon);
   dp_wfm_field_t f;
-  uint8_t    *owned = NULL;
-  const int   rc    = dp_wfm_field_parse (text, &f, &owned, why);
+  uint8_t       *owned = NULL;
+  const int      rc    = dp_wfm_field_parse (text, &f, &owned, why);
   free (text);
   if (rc != 0)
     return -1;
@@ -590,8 +590,8 @@ repeat (uint8_t *out, size_t len, size_t reps)
 }
 
 dp_wfm_data_status_t
-dp_wfm_data_next (dp_wfm_data_src_t *s, size_t reps, uint8_t *out, size_t max_out,
-                  int timeout_ms)
+dp_wfm_data_next (dp_wfm_data_src_t *s, size_t reps, uint8_t *out,
+                  size_t max_out, int timeout_ms)
 {
   if (reps == 0)
     reps = 1;
@@ -600,7 +600,7 @@ dp_wfm_data_next (dp_wfm_data_src_t *s, size_t reps, uint8_t *out, size_t max_ou
   if (s->ended)
     return DP_WFM_DATA_END;
 
-  size_t                  got = 0;
+  size_t                     got = 0;
   const dp_wfm_data_status_t st  = draw (s, out, &got, timeout_ms);
   if (st != DP_WFM_DATA_FRAME)
     return st;
@@ -620,7 +620,8 @@ dp_wfm_data_next (dp_wfm_data_src_t *s, size_t reps, uint8_t *out, size_t max_ou
 }
 
 dp_wfm_data_status_t
-dp_wfm_data_idle (dp_wfm_data_src_t *s, size_t reps, uint8_t *out, size_t max_out)
+dp_wfm_data_idle (dp_wfm_data_src_t *s, size_t reps, uint8_t *out,
+                  size_t max_out)
 {
   if (reps == 0)
     reps = 1;
@@ -633,10 +634,10 @@ dp_wfm_data_idle (dp_wfm_data_src_t *s, size_t reps, uint8_t *out, size_t max_ou
 }
 
 dp_wfm_data_status_t
-dp_wfm_data_frame (dp_wfm_data_src_t *s, dp_wfm_data_pacing_t pacing, size_t reps,
-                   uint8_t *out, size_t max_out)
+dp_wfm_data_frame (dp_wfm_data_src_t *s, dp_wfm_data_pacing_t pacing,
+                   size_t reps, uint8_t *out, size_t max_out)
 {
-  const int               paced = pacing == DP_WFM_DATA_PACED;
+  const int                  paced = pacing == DP_WFM_DATA_PACED;
   const dp_wfm_data_status_t st
       = dp_wfm_data_next (s, reps, out, max_out, paced ? 0 : -1);
   if (st != DP_WFM_DATA_NOT_YET)
@@ -819,13 +820,13 @@ dp_wfm_data_set_state (dp_wfm_data_src_t *s, const void *blob)
                dp_wfm_data_state_bytes (s));
   uint8_t flags[8];
   dp_r_bytes (&_r, flags, sizeof flags);
-  const uint64_t   len   = dp_r_u64 (&_r);
-  const uint64_t   total = dp_r_u64 (&_r);
+  const uint64_t      len   = dp_r_u64 (&_r);
+  const uint64_t      total = dp_r_u64 (&_r);
   dp_wfm_data_stats_t st    = s->st; /* config members kept: total, stream */
-  st.frames              = dp_r_u64 (&_r);
-  st.idle_frames         = dp_r_u64 (&_r);
-  st.pad_bits            = dp_r_u64 (&_r);
-  st.bits                = dp_r_u64 (&_r);
+  st.frames                 = dp_r_u64 (&_r);
+  st.idle_frames            = dp_r_u64 (&_r);
+  st.pad_bits               = dp_r_u64 (&_r);
+  st.bits                   = dp_r_u64 (&_r);
   /* The same kind over the same data in the same LEN, or the blob is
      another source's: refused, never reinterpreted. */
   if (flags[0] != (uint8_t)s->kind || len != s->len

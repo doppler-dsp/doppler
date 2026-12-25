@@ -61,7 +61,7 @@ _IMDMeasure — two-tone intermodulation (IMD2/IMD3) and intercept._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
-|  [**imd\_meas\_t**](structimd__meas__t.md) | [**dp\_imdmeas\_analyze**](#function-dp_imdmeas_analyze) ([**dp\_imdmeas\_state\_t**](structdp__imdmeas__state__t.md) \* state, const float \* x, size\_t n\_in) <br>_Two-tone IMD/TOI of a real capture (finds the two strongest tones)._  |
+|  [**dp\_imd\_meas\_t**](structdp__imd__meas__t.md) | [**dp\_imdmeas\_analyze**](#function-dp_imdmeas_analyze) ([**dp\_imdmeas\_state\_t**](structdp__imdmeas__state__t.md) \* state, const float \* x, size\_t n\_in) <br>_Two-tone IMD/TOI of a real capture (finds the two strongest tones)._  |
 |  [**dp\_imdmeas\_state\_t**](structdp__imdmeas__state__t.md) \* | [**dp\_imdmeas\_create**](#function-dp_imdmeas_create) (size\_t n, double fs, double full\_scale, size\_t bits, double dynamic\_range\_db) <br>_Create an IMDMeasure analyser (auto Kaiser window)._  |
 |  void | [**dp\_imdmeas\_destroy**](#function-dp_imdmeas_destroy) ([**dp\_imdmeas\_state\_t**](structdp__imdmeas__state__t.md) \* state) <br>_Destroy an IMDMeasure analyser._  |
 |  void | [**dp\_imdmeas\_reset**](#function-dp_imdmeas_reset) ([**dp\_imdmeas\_state\_t**](structdp__imdmeas__state__t.md) \* state) <br>_Reset the analyser (a no-op: each analyze() call is independent)._  |
@@ -114,7 +114,7 @@ Lifecycle: create -&gt; `[analyze]*` -&gt; destroy
 
 _Two-tone IMD/TOI of a real capture (finds the two strongest tones)._ 
 ```C++
-imd_meas_t dp_imdmeas_analyze (
+dp_imd_meas_t dp_imdmeas_analyze (
     dp_imdmeas_state_t * state,
     const float * x,
     size_t n_in
@@ -180,7 +180,7 @@ dp_imdmeas_state_t * dp_imdmeas_create (
 
 
 
-The window is always Kaiser; its shape is auto-selected so the sidelobes sit below the requested dynamic range (see measure\_resolve\_dr()), keeping the resolution bandwidth as fine as `n` allows.
+The window is always Kaiser; its shape is auto-selected so the sidelobes sit below the requested dynamic range (see dp\_measure\_resolve\_dr()), keeping the resolution bandwidth as fine as `n` allows.
 
 
 

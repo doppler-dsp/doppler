@@ -162,7 +162,7 @@ check_generator (const dp_ccsds_tm_rand_t *r, const char *name,
     {
       N = 600
     };
-    uint8_t               bulk[N], stepped[N];
+    uint8_t                  bulk[N], stepped[N];
     dp_ccsds_tm_rand_state_t st;
     dp_ccsds_tm_rand_seq_with (r, bulk, N);
     dp_ccsds_tm_rand_init (&st, r);

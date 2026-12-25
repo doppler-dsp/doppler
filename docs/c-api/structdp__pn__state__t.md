@@ -124,7 +124,7 @@ int dp_pn_state_t::kind;
 
 
 
-PN\_GALOIS or PN\_FIBONACCI; any other lfsr argument to create() becomes PN\_GALOIS. 
+DP\_PN\_GALOIS or DP\_PN\_FIBONACCI; any other lfsr argument to create() becomes DP\_PN\_GALOIS. 
 
 
         

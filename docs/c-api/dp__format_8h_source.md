@@ -26,16 +26,16 @@ extern "C"
 
   typedef enum
   {
-    CI8  = DP_FMT ('C', 'B'), 
-    CI16 = DP_FMT ('C', 'I'), 
-    CI32 = DP_FMT ('C', 'L'), 
-    CF32 = DP_FMT ('C', 'F'), 
-    CF64 = DP_FMT ('C', 'D'), 
-    SI8  = DP_FMT ('S', 'B'), 
-    SI16 = DP_FMT ('S', 'I'), 
-    SI32 = DP_FMT ('S', 'L'), 
-    SF32 = DP_FMT ('S', 'F'), 
-    SF64 = DP_FMT ('S', 'D'), 
+    DP_CI8  = DP_FMT ('C', 'B'), 
+    DP_CI16 = DP_FMT ('C', 'I'), 
+    DP_CI32 = DP_FMT ('C', 'L'), 
+    DP_CF32 = DP_FMT ('C', 'F'), 
+    DP_CF64 = DP_FMT ('C', 'D'), 
+    DP_SI8  = DP_FMT ('S', 'B'), 
+    DP_SI16 = DP_FMT ('S', 'I'), 
+    DP_SI32 = DP_FMT ('S', 'L'), 
+    DP_SF32 = DP_FMT ('S', 'F'), 
+    DP_SF64 = DP_FMT ('S', 'D'), 
   } dp_sample_type_t;
 
   static inline size_t
@@ -43,25 +43,25 @@ extern "C"
   {
     switch (type)
       {
-      case CI8:
+      case DP_CI8:
         return 2u * sizeof (int8_t);
-      case CI16:
+      case DP_CI16:
         return 2u * sizeof (int16_t);
-      case CI32:
+      case DP_CI32:
         return 2u * sizeof (int32_t);
-      case CF32:
+      case DP_CF32:
         return 2u * sizeof (float);
-      case CF64:
+      case DP_CF64:
         return 2u * sizeof (double);
-      case SI8:
+      case DP_SI8:
         return sizeof (int8_t);
-      case SI16:
+      case DP_SI16:
         return sizeof (int16_t);
-      case SI32:
+      case DP_SI32:
         return sizeof (int32_t);
-      case SF32:
+      case DP_SF32:
         return sizeof (float);
-      case SF64:
+      case DP_SF64:
         return sizeof (double);
       default:
         return 0u;
@@ -81,23 +81,23 @@ extern "C"
   {
     switch (type)
       {
-      case CI8:
+      case DP_CI8:
         return 128.0;
-      case CI16:
+      case DP_CI16:
         return 32768.0;
-      case CI32:
+      case DP_CI32:
         return 2147483648.0;
-      case CF32:
-      case CF64:
+      case DP_CF32:
+      case DP_CF64:
         return 1.0;
-      case SI8:
+      case DP_SI8:
         return 128.0;
-      case SI16:
+      case DP_SI16:
         return 32768.0;
-      case SI32:
+      case DP_SI32:
         return 2147483648.0;
-      case SF32:
-      case SF64:
+      case DP_SF32:
+      case DP_SF64:
         return 1.0;
       default:
         return 0.0;

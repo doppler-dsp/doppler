@@ -5,7 +5,7 @@ description: "Move a C program to the prefixed names: every public name starts w
 # Moving to the Prefixed C Names
 
 Every macro, type, enum value and function in doppler's C headers starts
-with `dp_` or `DP_`. Up to version 0.93.0 many did not, so a program's own
+with `dp_` or `DP_`. Up to version 0.93 many did not, so a program's own
 `CF32` could collide with ours. A program written against those versions
 needs the new names, and one script changes it.
 
@@ -56,7 +56,7 @@ puts back what you committed in step 2.
 
 ## An example
 
-A program written against 0.93.0, `~/my-program/main.c`:
+A program written against 0.93, `~/my-program/main.c`:
 
 <!-- docs-snippet: skip=the old names, which the headers no longer have; test_rename_prefix_gate.py renames and builds it -->
 
@@ -148,7 +148,7 @@ later with `--except`.
     functions that changed are inline ones, which are compiled into your
     program.
 - **The Python API.**
-- **Saved state.** A blob an object wrote with 0.93.0 still loads. The one
+- **Saved state.** A blob an object wrote with 0.93 still loads. The one
     exception is a saved waveform `Plan`: the first load rebuilds it from its
     spec, which takes longer, and gives the same plan.
 - **`DOPPLER_H`**, the include guard of `doppler.h`, and the guard
@@ -156,7 +156,7 @@ later with `--except`.
 
 ## Headers that are no longer installed
 
-The 11 headers named `*_private.h` were installed up to 0.93.0 and are not
+The 11 headers named `*_private.h` were installed up to 0.93 and are not
 any more. They hold the insides of an object, no public header includes one,
 and the shared library exports nothing they declare. A program that included
 one has to use the object's public header.

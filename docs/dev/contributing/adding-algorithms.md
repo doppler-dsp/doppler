@@ -282,13 +282,12 @@ which is precisely why it goes first: it is the cheapest place to be wrong.
 The design page is also what section 1 of the eventual validation report links
 to, rather than restating.
 
-**The design page states what *is*.** The dated record — what each step
-measured, in the order it was measured, the wrong guesses and what corrected
-them — accrues on a companion, `docs/design/<algo>-measurements.md`, with
+**The design page states what *is*.** A dated record, where one is worth
+keeping, goes on a companion, `docs/design/<algo>-measurements.md`, with
 section numbers shared between the two so a `§12.17` cited in an issue or a
-code comment is the same entry on both.
-[`async-dsss-receiver-measurements.md`](../../design/async-dsss-receiver-measurements.md)
-is the shape. A design page that carries its own history stops stating
+code comment is the same entry on both. It quotes numbers and the commands
+that print them, never the files of a run
+([Four places evidence lives](#four-places-evidence-lives)). A design page that carries its own history stops stating
 anything: a reader has to replay it to find out what is true today.
 
 It is not, however, the *only* ungated phase — phase 4's sabotage is the
@@ -751,6 +750,20 @@ worth memorising:
 The split between rows three and four is a cost decision: a validator runs
 twice on every push, so a sweep that needs minutes to say anything taxes
 every push for an answer nobody asked for on that push.
+
+**Evidence is a command that runs, not a folder of one run's output.** It is
+a committed command, its seeds, and a claim it can turn red. A page quotes
+the number, the command and the commit. Raw rows, shards, captures and logs
+stay in `build/`: a folder named for a commit says what one build printed
+once, and nothing goes red when the library stops printing it.
+
+`make evidence-check` holds the folders beside the design pages to this. A
+new file under `docs/design/*-measurements/` is refused unless a script in
+its own folder is run by the Makefile both ways: `<script> measure`, which
+takes the data again, and `<script> --check` in `DOCS_CHECK_PRE_CMDS`, which
+`make lint` runs. The files that were there before the rule are listed in
+`scripts/.measurement-files`, which only shrinks
+([#4112](https://github.com/doppler-dsp/doppler/issues/4112)).
 
 ## What each place already gives you
 

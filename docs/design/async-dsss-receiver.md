@@ -1902,7 +1902,8 @@ than a Doppler ramp's steady phase lag leaves.
 
 #### `locked`: one answer from the five
 
-`locked` says the symbols can be used
+`locked` is a guide to how reliable the delivered symbols are, and it lags them
+both ways
 ([#4040](https://github.com/doppler-dsp/doppler/issues/4040)). It is 1 when all
 five flags are up, read through `dp_lock_combine()`. It is a statement about
 signals at or above `cn0_dbhz`: every flag's test is sized there, and a weaker

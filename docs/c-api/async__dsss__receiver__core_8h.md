@@ -123,7 +123,7 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 |  double | [**dp\_async\_dsss\_receiver\_get\_lock**](#function-dp_async_dsss_receiver_get_lock) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The carrier lock statistic of the MpskReceiver this receiver tracks with: the EMA of its M-th-power lock signal, near 1 when locked and near 0 on noise._  |
 |  double | [**dp\_async\_dsss\_receiver\_get\_lock\_metric**](#function-dp_async_dsss_receiver_get_lock_metric) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Symbol-lock metric: the last whole block's sum of_ `I^2 - Q^2` _over its sum of_`I^2 + Q^2` _, cos(2\*phi) weighted by power (near +1 locked, near 0 on noise). Drives_`symbol_locked` _._ |
 |  double | [**dp\_async\_dsss\_receiver\_get\_lock\_threshold**](#function-dp_async_dsss_receiver_get_lock_threshold) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_The lock-metric threshold_ `symbol_locked` _is declared strictly above and dropped under: the ratio noise passes once in 1 / DP\_ASYNC\_DSSS\_RX\_SYM\_LOCK\_PFA blocks, never over DP\_ASYNC\_DSSS\_RX\_LOCK\_UP._ |
-|  int | [**dp\_async\_dsss\_receiver\_get\_locked**](#function-dp_async_dsss_receiver_get_locked) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_Whether the symbols can be used: tracking, with all five lock flags up (code, carrier, demodulator carrier, symbol, and timing with its rate settled)._  |
+|  int | [**dp\_async\_dsss\_receiver\_get\_locked**](#function-dp_async_dsss_receiver_get_locked) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_A guide to the reliability of the delivered symbols: tracking, with all five lock flags up (code, carrier, demodulator carrier, symbol, and timing with its rate settled)._  |
 |  int | [**dp\_async\_dsss\_receiver\_get\_lost**](#function-dp_async_dsss_receiver_get_lost) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_1 once the release rule has fired: both lock flags were down, continuously, for longer than_ `lost_confirm_s` _while tracking_ _an emitter that left, or a seed that never locked. The loops have stopped and samples are consumed and discarded; the holder releases the assignment and calls reset(). 0 in every other state, and always 0 with_`lost_confirm_s = 0` _._ |
 |  double | [**dp\_async\_dsss\_receiver\_get\_mpsk\_last\_error**](#function-dp_async_dsss_receiver_get_mpsk_last_error) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_MpskReceiver carrier phase discriminator (rad): the residual carrier phase LOOP 2 (post-despread) is not nulling._  |
 |  int | [**dp\_async\_dsss\_receiver\_get\_n**](#function-dp_async_dsss_receiver_get_n) (const [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* state) <br>_MpskReceiver's terminal outputs per symbol (even, 2..8)._  |
@@ -1624,13 +1624,16 @@ The threshold.
 
 ### function dp\_async\_dsss\_receiver\_get\_locked 
 
-_Whether the symbols can be used: tracking, with all five lock flags up (code, carrier, demodulator carrier, symbol, and timing with its rate settled)._ 
+_A guide to the reliability of the delivered symbols: tracking, with all five lock flags up (code, carrier, demodulator carrier, symbol, and timing with its rate settled)._ 
 ```C++
 int dp_async_dsss_receiver_get_locked (
     const dp_async_dsss_receiver_state_t * state
 ) 
 ```
 
+
+
+It has latency. Symbols after the flag rises are deemed reliable, and some before it may be as well. On the way down each lock needs a run of failed checks before it drops, so symbols just before the flag falls may already be bad. It holds nothing back: every symbol comes out from the start of tracking, and which to use is the caller's choice.
 
 
 It is a statement about signals at or above the `cn0_dbhz` given to create(), where every flag's test is sized: set that to the weakest signal expected. A weaker signal can decode with this at 0; read the flags one by one in [**dp\_async\_dsss\_receiver\_status()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_status). It is reported and acts on nothing: the release and the coast act on the symbol and code flags.
@@ -1640,7 +1643,7 @@ It falls with the first flag that falls, so a signal that vanishes is reported b
 five"). In a stretch without transitions the timing flag holds its last answer.
 
 
-Symbols come out from the hand-over on, and this confirms them later: the timing flag is last, 0.4 s after the hand-over at 4 dB (0.9 s the longest of 80 draws) and 0.3 s at 10 dB (0.43 s the longest), counted by `validate_async_dsss_receiver_lock --one-test`. A caller who waits for it before keeping symbols throws good ones away; one who does not wait may keep an early slip.
+Symbols come out from the hand-over on, and this confirms them later: the timing flag is last, 0.4 s after the hand-over at 4 dB (0.9 s the longest of 80 draws) and 0.3 s at 10 dB (0.43 s the longest), counted by `validate_async_dsss_receiver_lock --one-test`. Most symbols in between are good, and an early few may be a symbol out of place.
 
 
 It is as careful after a fade: the timing rate settles again on the returned signal, so this is back about 0.2 s after a fade of 50 to 100 ms, and 0.3 to 0.6 s after 250 ms to 1 s (medians, 4 and 10 dB; the longest of 1,600 took 1.25 s). The symbols come out meanwhile (`validate_async_dsss_receiver_lock --fades`). 

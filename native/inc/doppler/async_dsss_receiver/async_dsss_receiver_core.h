@@ -2090,7 +2090,11 @@ typedef struct
                             coasting Dll's is its held rate.            */
     double cn0_dbhz_est; /**< C/N0 estimate, dB-Hz (the seed's).            */
     int    code_locked;  /**< Presence flag: the Dll's lock detector.        */
-    int    locked;       /**< The symbols can be used: tracking, with
+    int    locked;       /**< A guide to how reliable the delivered
+                              symbols are. It has latency: those after it
+                              rises are deemed reliable, some before it may
+                              be as well, and some just before it falls may
+                              not be. Tracking, with
                               `code_locked`, `carrier_locked`,
                               `demod_carrier_locked`, `symbol_locked` and
                               `sync_locked` all up. It says so of a signal
@@ -2751,9 +2755,15 @@ typedef struct
    *  @return NCO command, cycles/sample at sps * symbol_rate. */
   double dp_async_dsss_receiver_get_nco_freq (
       const dp_async_dsss_receiver_state_t *state);
-  /** @brief Whether the symbols can be used: tracking, with all five lock
-   *  flags up (code, carrier, demodulator carrier, symbol, and timing with
-   *  its rate settled).
+  /** @brief A guide to the reliability of the delivered symbols: tracking,
+   *  with all five lock flags up (code, carrier, demodulator carrier, symbol,
+   *  and timing with its rate settled).
+   *
+   *  It has latency. Symbols after the flag rises are deemed reliable, and
+   *  some before it may be as well. On the way down each lock needs a run of
+   *  failed checks before it drops, so symbols just before the flag falls may
+   *  already be bad. It holds nothing back: every symbol comes out from the
+   *  start of tracking, and which to use is the caller's choice.
    *
    *  It is a statement about signals at or above the `cn0_dbhz` given to
    *  create(), where every flag's test is sized: set that to the weakest
@@ -2764,7 +2774,8 @@ typedef struct
    *
    *  It falls with the first flag that falls, so a signal that vanishes is
    *  reported by the symbol lock, in about 30 ms at the 415.1 point (the
-   *  median; the longest of 160 took 47 ms). One loop that loses lock while
+   *  median at 3,000 symbols a second, 4 and 10 dB; the longest of 160 took
+   *  47 ms). One loop that loses lock while
    *  the symbols stay good is reported later, by its own flag: about 45 ms
    *  for the code, 75 ms for the carrier and 260 ms for the timing, the run
    *  of misses each needs
@@ -2775,9 +2786,8 @@ typedef struct
    *  Symbols come out from the hand-over on, and this confirms them later:
    *  the timing flag is last, 0.4 s after the hand-over at 4 dB (0.9 s the
    *  longest of 80 draws) and 0.3 s at 10 dB (0.43 s the longest), counted by
-   *  `validate_async_dsss_receiver_lock --one-test`. A caller who waits for it
-   *  before keeping symbols throws good ones away; one who does not wait may
-   *  keep an early slip.
+   *  `validate_async_dsss_receiver_lock --one-test`. Most symbols in between
+   *  are good, and an early few may be a symbol out of place.
    *
    *  It is as careful after a fade: the timing rate settles again on the
    *  returned signal, so this is back about 0.2 s after a fade of 50 to

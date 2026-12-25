@@ -331,7 +331,7 @@ int dp_async_dsss_receiver_status_t::locked;
 
 
 
-The symbols can be used: tracking, with `code_locked`, `carrier_locked`, `demod_carrier_locked`, `symbol_locked` and `sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a weaker one can decode with this at 0. 
+A guide to how reliable the delivered symbols are. It has latency: those after it rises are deemed reliable, some before it may be as well, and some just before it falls may not be. Tracking, with `code_locked`, `carrier_locked`, `demod_carrier_locked`, `symbol_locked` and `sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a weaker one can decode with this at 0. 
  
 
 

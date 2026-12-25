@@ -157,10 +157,12 @@ nan
 
 ## When the link locked, and whether it held
 
-A receiver that publishes lock flags says where counting may start.
-`ber_lock_window` takes them all, one row a flag: `at` is where the last one
-came up to stay, and `changes` counts any flag moving after that. A link with
-`changes` above 0 did not hold, however good its error rate looks.
+A receiver hands out every symbol from the start of tracking, and you choose
+which to count. Its lock flags are a guide to how reliable they are, and rise
+some time after the symbols are good. For the rate of a settled link, start
+where they do. `ber_lock_window` takes them all, one row a flag: `at` is where
+the last one came up to stay, and `changes` counts any flag moving after that.
+A link with `changes` above 0 did not hold, however good its error rate looks.
 
 ```pycon
 >>> import numpy as np
@@ -260,12 +262,14 @@ the same way and the frame error rate is the one a user gets.
 
 The example is a CCSDS 415.1-B-1 burst: an alternating run of 128 bits, a
 16-bit start word, then a transfer frame of any length with a 16-bit check.
-Such a frame can be shorter than 100 bits, so take care over three things:
+Such a frame can be shorter than 100 bits, so take care over four things:
 
 - **Search for every bit you know**: the run, the start word and the header up
     to its virtual channel, 166 in all.
 - **Give the search a `span`** as long as the run, since a run looks like
     itself two bits later ([why](detection.md#a-marker-that-repeats)).
+- **Use the symbols from the start of tracking**, before the receiver reports
+    `locked` too. A frame there can be good, and its check says whether it is.
 - **Never move the frame to make its check pass.** A frame whose check fails
     is an error. Trying other places until one passes would hide it.
 

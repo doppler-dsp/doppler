@@ -359,10 +359,13 @@ static PyStructSequence_Field Ccsds415ReceiverObj_status_fields[] = {
     "carrier aid; a coasting Dll's is its held rate." },
   { "cn0_dbhz_est", "C/N0 estimate, dB-Hz (the seed's)." },
   { "code_locked", "Presence flag: the Dll's lock detector." },
-  { "locked", "The symbols can be used: tracking, with `code_locked`, "
-              "`carrier_locked`, `demod_carrier_locked`, `symbol_locked` and "
-              "`sync_locked` all up. It says so of a signal at or above "
-              "`cn0_dbhz`; a weaker one can decode with this at 0." },
+  { "locked",
+    "A guide to how reliable the delivered symbols are. It has latency: those "
+    "after it rises are deemed reliable, some before it may be as well, and "
+    "some just before it falls may not be. Tracking, with `code_locked`, "
+    "`carrier_locked`, `demod_carrier_locked`, `symbol_locked` and "
+    "`sync_locked` all up. It says so of a signal at or above `cn0_dbhz`; a "
+    "weaker one can decode with this at 0." },
   { "symbol_locked", "The symbol detector alone, on `lock_metric`: what the "
                      "release and the coast act on, with `code_locked`." },
   { "carrier_locked",
@@ -1613,9 +1616,9 @@ static PyGetSetDef Ccsds415Receiver_getset[] = {
     "carrier loop's stress.\n",
     NULL },
   { "locked", (getter)Ccsds415Receiver_getprop_locked, NULL,
-    "Whether the symbols can be used: tracking, with all five lock flags up "
-    "(code, carrier, demodulator carrier, symbol, and timing with its rate "
-    "settled).\n",
+    "A guide to the reliability of the delivered symbols: tracking, with all "
+    "five lock flags up (code, carrier, demodulator carrier, symbol, and "
+    "timing with its rate settled).\n",
     NULL },
   { "symbol_locked", (getter)Ccsds415Receiver_getprop_symbol_locked, NULL,
     "The symbol lock's flag: get_lock_metric() over get_lock_threshold() for "

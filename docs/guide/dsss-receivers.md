@@ -295,8 +295,8 @@ from doppler.dsss import DsssReceiver
 code = np.random.default_rng(1).integers(0, 2, 127).astype(np.uint8)
 rx = DsssReceiver(code, chip_rate=3.0e6, symbol_rate=2100.0, sample_rate=6.0e6)
 x = np.zeros(1024, dtype=np.complex64)   # no real signal here -- just show the call
-syms = rx.steps(x)   # empty while searching; demodulated symbols once locked
-rx.tracking          # 0 = searching, 1 = locked and demodulating
+syms = rx.steps(x)   # empty while searching; every symbol once tracking
+rx.tracking          # 0 = searching, 1 = tracking and demodulating
 ```
 
 ## `DsssBurstReceiver` — the composed burst chain
@@ -322,16 +322,26 @@ for an end-to-end decode through physically-coupled Doppler.
 The receiver reports one consistent picture by value through `status()`.
 It carries no timestamp: the caller owns the sample clock and stamps it.
 
-**Read `locked` to know the symbols can be used.** It is up when the code, both
-carrier loops, the symbols and the timing are all locked. Tell the receiver the
-weakest signal you expect (`cn0_dbhz`), because `locked` is a promise at or
-above it: a weaker signal can decode while `locked` reads 0. `symbol_locked`
-comes up sooner, while the timing is still settling, and the receiver's own
-release rule acts on it.
+**You get every symbol, from the start of tracking, and choose which to use.**
+`locked` is a guide to how reliable they are. It is up when the code, both
+carrier loops, the symbols and the timing are all locked, and it has latency:
 
-**Symbols come out before `locked` does.** The timing is the last to lock, up
-to 0.9 s after the hand-over at 4 dB. Wait for `locked` and you lose those
-symbols. Keep them and an early few may be a symbol out of place.
+- **After it rises**, symbols are deemed reliable.
+- **Before it rises**, some may be as well. The timing locks last, 0.4 s after
+    tracking starts at 4 dB, and 0.9 s at the longest. Most symbols in between
+    are good, and an early few may be a symbol out of place.
+- **Just before it falls**, some may already be bad. Each lock needs a run of
+    failed checks to drop, so the flag falls about 30 ms after a signal goes (3,000 symbols
+    a second, 4 and 10 dB).
+
+The delays are measured at the CCSDS 415.1-B-1 point, in
+[one answer from the five](../design/async-dsss-receiver.md#locked-one-answer-from-the-five).
+A framed link can use every symbol and let each frame's check decide.
+
+Tell the receiver the weakest signal you expect (`cn0_dbhz`), because `locked`
+is a promise at or above it: a weaker signal can decode while `locked` reads 0.
+`symbol_locked` comes up sooner, while the timing is still settling, and the
+receiver's own release rule acts on it.
 
 **Set `cn0_dbhz` to the lowest C/N0 you expect.** The search, the carrier loop
 and its lock are sized for it, so a signal weaker than that may not hold. The

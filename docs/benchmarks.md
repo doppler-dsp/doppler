@@ -3,7 +3,7 @@
 
 How fast is doppler, and is it getting faster? These are single-machine numbers measured by hand for each release, not in CI. Each release is measured in two builds: **portable** is the PyPI wheel, and **native** is built from source for this CPU ([builds](#builds)). The trend under each number covers every release measured on this machine.
 
-**v0.93.0** — measured 2026-12-25 on **AMD Ryzen AI 9 465 w/ Radeon 880M**, doppler `19e2a8034`, cc (Ubuntu 16.2.0-3ubuntu1) 16.2.0, 7.4.0-1-cachyos; fastest core class only (cpus 0-3,10-13).
+**v0.93.0** — measured 2026-12-25 on **AMD Ryzen AI 9 465 w/ Radeon 880M**, doppler `19e2a8034`, compiled with `cc (Ubuntu 16.2.0-3ubuntu1) 16.2.0`, host kernel `7.4.0-1-cachyos`; fastest core class only (cpus 0-3,10-13). Releases are compiled and run in a [container](dev/contributing/benchmarking.md#measuring-in-the-bench-image-make-ci-bench-interleaved), so the compiler is the container's and the kernel is the machine's.
 
 <div class="dp-bench" id="dp-bench-rate"></div>
 

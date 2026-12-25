@@ -191,6 +191,9 @@ void dp_pub_destroy (
 
 
 
+Does not wait for a send, flush or drain in progress on another thread: see [**dp\_ctx\_retain()**](group__utils.md#function-dp_ctx_retain) for what happens to it.
+
+
 
 
 **Parameters:**
@@ -657,6 +660,9 @@ void dp_sub_destroy (
 
 
 
+Does not wait for a receive in progress on another thread: see [**dp\_ctx\_retain()**](group__utils.md#function-dp_ctx_retain) for what happens to it.
+
+
 
 
 **Parameters:**
@@ -702,7 +708,7 @@ On success, `*msg` is set to a message handle whose data buffer is valid until [
 
 **Returns:**
 
-DP\_OK on success, [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) on timeout, [**DP\_ERR\_EOF**](clib__common_8h.md#define-dp_err_eof) when the sender has finished (no message is produced, so there is nothing to free), negative on error. 
+DP\_OK on success, [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) on timeout, [**DP\_ERR\_EOF**](clib__common_8h.md#define-dp_err_eof) when the sender has finished (no message is produced, so there is nothing to free), [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed) when the context is destroyed on another thread meanwhile, negative on error. 
 
 
 

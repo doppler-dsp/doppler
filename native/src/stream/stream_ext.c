@@ -64,6 +64,57 @@ static PyArray_Descr *tlm16_descr = NULL;
  * Shared helpers
  * ========================================================================= */
 
+/* A GIL-free call and a close() on another thread (#2063).
+ *
+ * Every handle type here is one C type (`struct dp_ctx`), so one pair of
+ * helpers serves the six. The rule, in three steps:
+ *
+ * 1. The object's pointer is read, and the context held, WITH the GIL: a
+ *    close clears that pointer under the GIL first, so a pointer that is
+ *    there can be held, and one that is not is a closed socket.
+ * 2. The call runs without the GIL on the held pointer, never on
+ *    `self->ctx`, which a close may clear meanwhile.
+ * 3. The hold is dropped without the GIL too, because the last one closes
+ *    the connection. The transport's detail is the context's, so it is
+ *    copied out before that. */
+#define CTX_DETAIL_MAX 192
+
+/* Step 1. NULL when the socket is closed; the caller raises. */
+static dp_pub_t *
+ctx_hold (dp_pub_t *const *slot)
+{
+  dp_pub_t *ctx = *slot;
+  return (ctx && dp_ctx_retain (ctx) == DP_OK) ? ctx : NULL;
+}
+
+/* Step 3. `detail` may be NULL, when the caller has no use for it. */
+static void
+ctx_let_go (dp_pub_t *ctx, char *detail)
+{
+  if (detail)
+    PyOS_snprintf (detail, CTX_DETAIL_MAX, "%s", dp_ctx_last_error (ctx));
+  dp_ctx_release (ctx);
+}
+
+/* The destroy behind every close() and dealloc: the pointer is cleared
+   BEFORE the GIL is let go, so a second close on another thread finds
+   nothing to do and a new call is refused. Without the GIL, because it can
+   wait for an ack in flight, whose publish can block on a full socket
+   (#2016), and because with no call running it closes the connection.
+   dp_pub_destroy() is each type's destroy: they are one function. */
+static void
+ctx_close (dp_pub_t **slot, int *closed)
+{
+  dp_pub_t *ctx = *slot;
+  *slot         = NULL;
+  *closed       = 1;
+  if (!ctx)
+    return;
+  Py_BEGIN_ALLOW_THREADS
+    dp_pub_destroy (ctx);
+  Py_END_ALLOW_THREADS
+}
+
 /* Build a (samples_array, header_dict) tuple from a dp_msg_t + dp_header_t.
  * Steals the msg reference (caller must not free it). */
 static PyObject *
@@ -180,7 +231,7 @@ typedef int (*send_cf32_fn) (void *, const float _Complex *, size_t, double,
                              double);
 
 static PyObject *
-do_send (void *ctx, int sample_type, send_ci32_fn fn_ci32,
+do_send (dp_pub_t *const *slot, int sample_type, send_ci32_fn fn_ci32,
          send_cf64_fn fn_cf64, send_ci8_fn fn_ci8, send_ci16_fn fn_ci16,
          send_cf32_fn fn_cf32, PyObject *args, PyObject *kwds)
 {
@@ -196,12 +247,15 @@ do_send (void *ctx, int sample_type, send_ci32_fn fn_ci32,
                                     &center_freq, &timestamp_ns_obj))
     return NULL;
 
+  /* Read after the parse, which can run the caller's own Python (a
+     __float__): a close() in there clears the pointer. */
+  dp_pub_t *ctx = *slot;
   if (timestamp_ns_obj && timestamp_ns_obj != Py_None)
     {
       unsigned long long ts = PyLong_AsUnsignedLongLong (timestamp_ns_obj);
       if (PyErr_Occurred ())
         return NULL;
-      dp_ctx_set_timestamp_ns ((dp_pub_t *)ctx, (uint64_t)ts);
+      dp_ctx_set_timestamp_ns (ctx, (uint64_t)ts);
     }
 
   if (!PyArray_IS_C_CONTIGUOUS (arr))
@@ -227,8 +281,15 @@ do_send (void *ctx, int sample_type, send_ci32_fn fn_ci32,
     num_samples /= 2; /* interleaved I/Q pairs */
 
   int   rc;
+  char  detail[CTX_DETAIL_MAX];
   void *data = PyArray_DATA (arr);
 
+  if (!(ctx = ctx_hold (slot)))
+    {
+      PyErr_Format (PyExc_RuntimeError, "send failed: %s",
+                    dp_strerror (DP_ERR_CLOSED));
+      return NULL;
+    }
   Py_BEGIN_ALLOW_THREADS
     ;
     if (sample_type == DP_CI32)
@@ -246,6 +307,7 @@ do_send (void *ctx, int sample_type, send_ci32_fn fn_ci32,
     else /* CF32 */
       rc = fn_cf32 (ctx, (const float _Complex *)data, (size_t)num_samples,
                     sample_rate, center_freq);
+    ctx_let_go (ctx, detail);
   Py_END_ALLOW_THREADS;
 
   if (rc == DP_ERR_TOO_LARGE)
@@ -262,7 +324,6 @@ do_send (void *ctx, int sample_type, send_ci32_fn fn_ci32,
     {
       /* Append the transport's own account when there is one: "Send error"
          alone is what made six CI occurrences of this undiagnosable. */
-      const char *detail = dp_ctx_last_error ((const dp_pub_t *)ctx);
       PyErr_Format (PyExc_RuntimeError, "send failed: %s%s%s",
                     dp_strerror (rc), *detail ? " -- " : "", detail);
       return NULL;
@@ -276,8 +337,8 @@ typedef void (*set_timeout_fn) (void *, int);
 typedef int (*recv_signal_fn) (void *, dp_msg_t **, dp_header_t *);
 
 static PyObject *
-do_recv (void *ctx, set_timeout_fn fn_timeout, recv_signal_fn fn_recv,
-         PyObject *args, PyObject *kwds)
+do_recv (dp_pub_t *const *slot, set_timeout_fn fn_timeout,
+         recv_signal_fn fn_recv, PyObject *args, PyObject *kwds)
 {
   int timeout_ms = -1;
 
@@ -285,6 +346,13 @@ do_recv (void *ctx, set_timeout_fn fn_timeout, recv_signal_fn fn_recv,
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "|i", kwlist, &timeout_ms))
     return NULL;
 
+  dp_pub_t *ctx = ctx_hold (slot);
+  if (!ctx)
+    {
+      PyErr_Format (PyExc_RuntimeError, "recv failed: %s",
+                    dp_strerror (DP_ERR_CLOSED));
+      return NULL;
+    }
   if (timeout_ms >= 0)
     fn_timeout (ctx, timeout_ms);
 
@@ -295,6 +363,7 @@ do_recv (void *ctx, set_timeout_fn fn_timeout, recv_signal_fn fn_recv,
   Py_BEGIN_ALLOW_THREADS
     ;
     rc = fn_recv (ctx, &msg, &hdr);
+    ctx_let_go (ctx, NULL);
   Py_END_ALLOW_THREADS;
 
   if (rc == DP_ERR_TIMEOUT)
@@ -354,8 +423,7 @@ typedef struct
 static void
 Publisher_dealloc (PublisherObject *self)
 {
-  if (!self->closed && self->ctx)
-    dp_pub_destroy (self->ctx);
+  ctx_close (&self->ctx, &self->closed);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -437,20 +505,29 @@ Publisher_send (PublisherObject *self, PyObject *args, PyObject *kwds)
       size_t      n    = (size_t)PyArray_SIZE (arr);
       const void *data = PyArray_DATA (arr);
       int         rc;
+      char        detail[CTX_DETAIL_MAX];
+      dp_pub_t   *ctx = ctx_hold (&self->ctx);
+      if (!ctx)
+        {
+          PyErr_Format (PyExc_RuntimeError, "send failed: %s",
+                        dp_strerror (DP_ERR_CLOSED));
+          return NULL;
+        }
       Py_BEGIN_ALLOW_THREADS
         ;
-        rc = dp_pub_send_tlm16 (self->ctx, data, n, sample_rate, center_freq);
+        rc = dp_pub_send_tlm16 (ctx, data, n, sample_rate, center_freq);
+        ctx_let_go (ctx, detail);
       Py_END_ALLOW_THREADS;
       if (rc != DP_OK)
         {
-          const char *detail = dp_ctx_last_error (self->ctx);
           PyErr_Format (PyExc_RuntimeError, "send failed: %s%s%s",
                         dp_strerror (rc), *detail ? " -- " : "", detail);
           return NULL;
         }
       Py_RETURN_NONE;
     }
-  return do_send (self->ctx, self->sample_type, (send_ci32_fn)dp_pub_send_ci32,
+  return do_send (&self->ctx, self->sample_type,
+                  (send_ci32_fn)dp_pub_send_ci32,
                   (send_cf64_fn)dp_pub_send_cf64, (send_ci8_fn)dp_pub_send_ci8,
                   (send_ci16_fn)dp_pub_send_ci16,
                   (send_cf32_fn)dp_pub_send_cf32, args, kwds);
@@ -459,12 +536,7 @@ Publisher_send (PublisherObject *self, PyObject *args, PyObject *kwds)
 static PyObject *
 Publisher_close (PublisherObject *self, PyObject *Py_UNUSED (ignored))
 {
-  if (!self->closed && self->ctx)
-    {
-      dp_pub_destroy (self->ctx);
-      self->ctx    = NULL;
-      self->closed = 1;
-    }
+  ctx_close (&self->ctx, &self->closed);
   Py_RETURN_NONE;
 }
 
@@ -488,7 +560,8 @@ Publisher_flush (PublisherObject *self, PyObject *args, PyObject *kwds)
   static char *kwlist[]   = { "timeout_ms", NULL };
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "|i", kwlist, &timeout_ms))
     return NULL;
-  if (self->closed || !self->ctx)
+  dp_pub_t *ctx = ctx_hold (&self->ctx);
+  if (!ctx)
     {
       PyErr_SetString (PyExc_RuntimeError, "publisher is closed");
       return NULL;
@@ -497,7 +570,8 @@ Publisher_flush (PublisherObject *self, PyObject *args, PyObject *kwds)
   int rc;
   Py_BEGIN_ALLOW_THREADS
     ;
-    rc = dp_pub_flush (self->ctx, timeout_ms);
+    rc = dp_pub_flush (ctx, timeout_ms);
+    ctx_let_go (ctx, NULL);
   Py_END_ALLOW_THREADS;
 
   if (rc == DP_ERR_TIMEOUT)
@@ -523,7 +597,8 @@ Publisher_drain (PublisherObject *self, PyObject *args, PyObject *kwds)
   static char *kwlist[]   = { "timeout_ms", NULL };
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "|i", kwlist, &timeout_ms))
     return NULL;
-  if (self->closed || !self->ctx)
+  dp_pub_t *ctx = ctx_hold (&self->ctx);
+  if (!ctx)
     {
       PyErr_SetString (PyExc_RuntimeError, "publisher is closed");
       return NULL;
@@ -532,7 +607,8 @@ Publisher_drain (PublisherObject *self, PyObject *args, PyObject *kwds)
   int rc;
   Py_BEGIN_ALLOW_THREADS
     ;
-    rc = dp_stream_drain (self->ctx, timeout_ms);
+    rc = dp_stream_drain (ctx, timeout_ms);
+    ctx_let_go (ctx, NULL);
   Py_END_ALLOW_THREADS;
 
   if (rc == DP_ERR_TIMEOUT)
@@ -552,7 +628,8 @@ Publisher_drain (PublisherObject *self, PyObject *args, PyObject *kwds)
 static PyObject *
 Publisher_send_eos (PublisherObject *self, PyObject *Py_UNUSED (ignored))
 {
-  if (!self->ctx)
+  dp_pub_t *ctx = ctx_hold (&self->ctx);
+  if (!ctx)
     {
       PyErr_SetString (PyExc_RuntimeError, "publisher is closed");
       return NULL;
@@ -560,7 +637,8 @@ Publisher_send_eos (PublisherObject *self, PyObject *Py_UNUSED (ignored))
   int rc;
   Py_BEGIN_ALLOW_THREADS
     ;
-    rc = dp_pub_send_eos (self->ctx);
+    rc = dp_pub_send_eos (ctx);
+    ctx_let_go (ctx, NULL);
   Py_END_ALLOW_THREADS;
   if (rc != DP_OK)
     {
@@ -718,8 +796,7 @@ typedef struct
 static void
 Subscriber_dealloc (SubscriberObject *self)
 {
-  if (!self->closed && self->ctx)
-    dp_sub_destroy (self->ctx);
+  ctx_close (&self->ctx, &self->closed);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -752,7 +829,7 @@ Subscriber_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 static PyObject *
 Subscriber_recv (SubscriberObject *self, PyObject *args, PyObject *kwds)
 {
-  return do_recv (self->ctx, (set_timeout_fn)dp_sub_set_timeout,
+  return do_recv (&self->ctx, (set_timeout_fn)dp_sub_set_timeout,
                   (recv_signal_fn)dp_sub_recv, args, kwds);
 }
 
@@ -776,12 +853,7 @@ Subscriber_reasm_stats (SubscriberObject *self, PyObject *Py_UNUSED (ignored))
 static PyObject *
 Subscriber_close (SubscriberObject *self, PyObject *Py_UNUSED (ignored))
 {
-  if (!self->closed && self->ctx)
-    {
-      dp_sub_destroy (self->ctx);
-      self->ctx    = NULL;
-      self->closed = 1;
-    }
+  ctx_close (&self->ctx, &self->closed);
   Py_RETURN_NONE;
 }
 
@@ -870,8 +942,7 @@ typedef struct
 static void
 Push_dealloc (PushObject *self)
 {
-  if (!self->closed && self->ctx)
-    dp_push_destroy (self->ctx);
+  ctx_close (&self->ctx, &self->closed);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -914,7 +985,7 @@ static PyObject *
 Push_send (PushObject *self, PyObject *args, PyObject *kwds)
 {
   return do_send (
-      self->ctx, self->sample_type, (send_ci32_fn)dp_push_send_ci32,
+      &self->ctx, self->sample_type, (send_ci32_fn)dp_push_send_ci32,
       (send_cf64_fn)dp_push_send_cf64, (send_ci8_fn)dp_push_send_ci8,
       (send_ci16_fn)dp_push_send_ci16, (send_cf32_fn)dp_push_send_cf32, args,
       kwds);
@@ -923,7 +994,8 @@ Push_send (PushObject *self, PyObject *args, PyObject *kwds)
 static PyObject *
 Push_send_eos (PushObject *self, PyObject *Py_UNUSED (ignored))
 {
-  if (!self->ctx)
+  dp_pub_t *ctx = ctx_hold (&self->ctx);
+  if (!ctx)
     {
       PyErr_SetString (PyExc_RuntimeError, "push is closed");
       return NULL;
@@ -931,7 +1003,8 @@ Push_send_eos (PushObject *self, PyObject *Py_UNUSED (ignored))
   int rc;
   Py_BEGIN_ALLOW_THREADS
     ;
-    rc = dp_pub_send_eos (self->ctx);
+    rc = dp_pub_send_eos (ctx);
+    ctx_let_go (ctx, NULL);
   Py_END_ALLOW_THREADS;
   if (rc != DP_OK)
     {
@@ -945,18 +1018,20 @@ Push_send_eos (PushObject *self, PyObject *Py_UNUSED (ignored))
 static PyObject *
 Push_delete_stream (PushObject *self, PyObject *Py_UNUSED (ignored))
 {
-  if (self->closed || !self->ctx)
+  dp_pub_t *ctx = ctx_hold (&self->ctx);
+  if (!ctx)
     {
       PyErr_SetString (PyExc_ValueError, "push is closed");
       return NULL;
     }
-  int rc;
+  int  rc;
+  char detail[CTX_DETAIL_MAX];
   Py_BEGIN_ALLOW_THREADS
-    rc = dp_ctx_delete_stream (self->ctx);
+    rc = dp_ctx_delete_stream (ctx);
+    ctx_let_go (ctx, detail);
   Py_END_ALLOW_THREADS
   if (rc != DP_OK)
     {
-      const char *detail = dp_ctx_last_error (self->ctx);
       PyErr_Format (PyExc_RuntimeError, "delete_stream failed: %s%s%s",
                     dp_strerror (rc), *detail ? " -- " : "", detail);
       return NULL;
@@ -967,12 +1042,7 @@ Push_delete_stream (PushObject *self, PyObject *Py_UNUSED (ignored))
 static PyObject *
 Push_close (PushObject *self, PyObject *Py_UNUSED (ignored))
 {
-  if (!self->closed && self->ctx)
-    {
-      dp_push_destroy (self->ctx);
-      self->ctx    = NULL;
-      self->closed = 1;
-    }
+  ctx_close (&self->ctx, &self->closed);
   Py_RETURN_NONE;
 }
 
@@ -1061,30 +1131,12 @@ typedef struct
   int                      closed;
 } PullObject;
 
-/* The destroy behind close() and dealloc alike: marked closed BEFORE the
-   GIL is let go, so a second close on another thread finds nothing to do,
-   and run without the GIL, because it waits on the context's message link
-   while an ack in flight publishes -- a publish that can block on a full
-   socket (#2016). */
-static void
-Pull_destroy_ctx (PullObject *self)
-{
-  dp_pull_t *ctx = self->ctx;
-  if (self->closed || !ctx)
-    return;
-  self->ctx    = NULL;
-  self->closed = 1;
-  Py_BEGIN_ALLOW_THREADS
-    dp_pull_destroy (ctx);
-  Py_END_ALLOW_THREADS
-}
-
 static void
 Pull_dealloc (PullObject *self)
 {
   /* The same path as close(): an array from this Pull that outlives it then
      acks to DP_ERR_CLOSED (a ValueError), never into freed memory. */
-  Pull_destroy_ctx (self);
+  ctx_close (&self->ctx, &self->closed);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -1117,7 +1169,7 @@ Pull_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 static PyObject *
 Pull_recv (PullObject *self, PyObject *args, PyObject *kwds)
 {
-  return do_recv (self->ctx, (set_timeout_fn)dp_pull_set_timeout,
+  return do_recv (&self->ctx, (set_timeout_fn)dp_pull_set_timeout,
                   (recv_signal_fn)dp_pull_recv, args, kwds);
 }
 
@@ -1169,7 +1221,7 @@ Pull_ack (PullObject *Py_UNUSED (self), PyObject *arr)
 static PyObject *
 Pull_close (PullObject *self, PyObject *Py_UNUSED (ignored))
 {
-  Pull_destroy_ctx (self);
+  ctx_close (&self->ctx, &self->closed);
   Py_RETURN_NONE;
 }
 
@@ -1222,8 +1274,7 @@ typedef struct
 static void
 Requester_dealloc (RequesterObject *self)
 {
-  if (!self->closed && self->ctx)
-    dp_req_destroy (self->ctx);
+  ctx_close (&self->ctx, &self->closed);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -1265,7 +1316,8 @@ Requester_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 static PyObject *
 Requester_send (RequesterObject *self, PyObject *args, PyObject *kwds)
 {
-  return do_send (self->ctx, self->sample_type, (send_ci32_fn)dp_req_send_ci32,
+  return do_send (&self->ctx, self->sample_type,
+                  (send_ci32_fn)dp_req_send_ci32,
                   (send_cf64_fn)dp_req_send_cf64, (send_ci8_fn)dp_req_send_ci8,
                   (send_ci16_fn)dp_req_send_ci16,
                   (send_cf32_fn)dp_req_send_cf32, args, kwds);
@@ -1274,19 +1326,14 @@ Requester_send (RequesterObject *self, PyObject *args, PyObject *kwds)
 static PyObject *
 Requester_recv (RequesterObject *self, PyObject *args, PyObject *kwds)
 {
-  return do_recv (self->ctx, (set_timeout_fn)dp_req_set_timeout,
+  return do_recv (&self->ctx, (set_timeout_fn)dp_req_set_timeout,
                   (recv_signal_fn)dp_req_recv_signal, args, kwds);
 }
 
 static PyObject *
 Requester_close (RequesterObject *self, PyObject *Py_UNUSED (ignored))
 {
-  if (!self->closed && self->ctx)
-    {
-      dp_req_destroy (self->ctx);
-      self->ctx    = NULL;
-      self->closed = 1;
-    }
+  ctx_close (&self->ctx, &self->closed);
   Py_RETURN_NONE;
 }
 
@@ -1340,8 +1387,7 @@ typedef struct
 static void
 Replier_dealloc (ReplierObject *self)
 {
-  if (!self->closed && self->ctx)
-    dp_rep_destroy (self->ctx);
+  ctx_close (&self->ctx, &self->closed);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -1383,14 +1429,15 @@ Replier_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 static PyObject *
 Replier_recv (ReplierObject *self, PyObject *args, PyObject *kwds)
 {
-  return do_recv (self->ctx, (set_timeout_fn)dp_rep_set_timeout,
+  return do_recv (&self->ctx, (set_timeout_fn)dp_rep_set_timeout,
                   (recv_signal_fn)dp_rep_recv_signal, args, kwds);
 }
 
 static PyObject *
 Replier_send (ReplierObject *self, PyObject *args, PyObject *kwds)
 {
-  return do_send (self->ctx, self->sample_type, (send_ci32_fn)dp_rep_send_ci32,
+  return do_send (&self->ctx, self->sample_type,
+                  (send_ci32_fn)dp_rep_send_ci32,
                   (send_cf64_fn)dp_rep_send_cf64, (send_ci8_fn)dp_rep_send_ci8,
                   (send_ci16_fn)dp_rep_send_ci16,
                   (send_cf32_fn)dp_rep_send_cf32, args, kwds);
@@ -1399,12 +1446,7 @@ Replier_send (ReplierObject *self, PyObject *args, PyObject *kwds)
 static PyObject *
 Replier_close (ReplierObject *self, PyObject *Py_UNUSED (ignored))
 {
-  if (!self->closed && self->ctx)
-    {
-      dp_rep_destroy (self->ctx);
-      self->ctx    = NULL;
-      self->closed = 1;
-    }
+  ctx_close (&self->ctx, &self->closed);
   Py_RETURN_NONE;
 }
 

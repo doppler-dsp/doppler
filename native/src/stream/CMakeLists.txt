@@ -90,6 +90,34 @@ add_test(NAME test_stream_wire COMMAND test_stream_wire)
   set_tests_properties(test_stream_nats_ackrace PROPERTIES
       SKIP_RETURN_CODE 77)
 
+  # A context destroyed during another thread's call on it (#2063). The
+  # receives run on every platform; the sends are held inside nats.c with
+  # --wrap, as above, and print a SKIP line where the linker has none.
+  add_executable(test_stream_nats_close
+      ${CMAKE_SOURCE_DIR}/native/tests/stream/test_stream_nats_close.c)
+  target_link_libraries(test_stream_nats_close PRIVATE
+      $<TARGET_OBJECTS:stream_core_obj> $<TARGET_OBJECTS:dp_interrupt_obj>
+      dp_tlm_core timing_core
+      nats_vendor_static
+      ${DP_MATH_LIBRARY} Threads::Threads)
+  target_include_directories(test_stream_nats_close PRIVATE
+      ${CMAKE_SOURCE_DIR}/native/inc
+      ${CMAKE_SOURCE_DIR}/native/tests
+      ${CMAKE_SOURCE_DIR}/vendor/nats.c/src)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    foreach(fn natsConnection_Publish natsConnection_PublishRequest
+               js_Publish natsConnection_FlushTimeout natsConnection_Drain
+               natsSubscription_Fetch)
+      target_link_options(test_stream_nats_close PRIVATE
+          "LINKER:--wrap=${fn}")
+    endforeach()
+    target_compile_definitions(test_stream_nats_close PRIVATE
+        DP_TEST_HOLD_NATS_CALLS=1)
+  endif()
+  add_test(NAME test_stream_nats_close COMMAND test_stream_nats_close)
+  set_tests_properties(test_stream_nats_close PROPERTIES
+      SKIP_RETURN_CODE 77)
+
   # Telemetry-ring -> NATS round-trip (skips without a live broker, like
   # test_stream_nats_core).
   add_executable(test_tlm_sink
@@ -134,6 +162,7 @@ else() # DP_WITH_STREAM
     dp_test_not_here(test_stream_wire "${DP_STREAM_OFF_WHY}")
     dp_test_not_here(test_stream_nats_core "${DP_STREAM_OFF_WHY}")
     dp_test_not_here(test_stream_nats_ackrace "${DP_STREAM_OFF_WHY}")
+    dp_test_not_here(test_stream_nats_close "${DP_STREAM_OFF_WHY}")
     dp_test_not_here(test_tlm_sink "${DP_STREAM_OFF_WHY}")
     dp_test_not_here(test_tlm_sink_lost "${DP_STREAM_OFF_WHY}")
 endif() # DP_WITH_STREAM

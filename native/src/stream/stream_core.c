@@ -566,9 +566,37 @@ dp_sub_reasm_stats (const dp_sub_t *ctx, dp_reasm_stats_t *out)
 }
 
 int
+dp_ctx_retain (dp_pub_t *ctx)
+{
+  return ctx ? dp__nats_ctx_retain (ctx) : DP_ERR_INVALID;
+}
+
+void
+dp_ctx_release (dp_pub_t *ctx)
+{
+  if (ctx)
+    dp__nats_ctx_release (ctx);
+}
+
+/* Every call that uses the transport runs as
+ *
+ *   int rc = dp_ctx_retain (ctx);      refuses NULL and a closed context
+ *   if (rc != DP_OK) return rc;
+ *   rc = <the call>;
+ *   dp_ctx_release (ctx);
+ *
+ * so a destroy on another thread cannot free the context under it (#2063):
+ * the free is the last holder's, and that may be the call. */
+
+int
 dp_ctx_delete_stream (dp_pub_t *ctx)
 {
-  return ctx ? dp__nats_delete_stream (ctx) : DP_ERR_INVALID;
+  int rc = dp_ctx_retain (ctx);
+  if (rc != DP_OK)
+    return rc;
+  rc = dp__nats_delete_stream (ctx);
+  dp_ctx_release (ctx);
+  return rc;
 }
 
 const char *
@@ -625,10 +653,8 @@ ctx_create (dp_role_t role, const char *endpoint, dp_frame_kind_t kind,
 static void
 ctx_destroy (struct dp_ctx *ctx)
 {
-  if (!ctx)
-    return;
-  dp__nats_ctx_destroy (ctx);
-  free (ctx);
+  if (ctx)
+    dp__nats_ctx_destroy (ctx);
 }
 
 static int
@@ -650,6 +676,10 @@ send_signal (struct dp_ctx *ctx, const void *samples, size_t num_samples,
     return DP_ERR_TOO_LARGE;
   size_t data_size = num_samples * elem;
 
+  int rc = dp_ctx_retain (ctx);
+  if (rc != DP_OK)
+    return rc;
+
   dp_header_t header = { 0 };
   header.magic       = DP_STREAM_MAGIC;
   memcpy (header.data_rep, dp_host_rep (), 4);
@@ -667,7 +697,9 @@ send_signal (struct dp_ctx *ctx, const void *samples, size_t num_samples,
   header.center_freq          = center_freq;
   header.num_samples          = num_samples;
 
-  return dp__nats_send_signal (ctx, &header, samples, data_size);
+  rc = dp__nats_send_signal (ctx, &header, samples, data_size);
+  dp_ctx_release (ctx);
+  return rc;
 }
 
 void
@@ -684,7 +716,12 @@ recv_signal (struct dp_ctx *ctx, dp_msg_t **out_msg, dp_header_t *out_hdr)
 {
   if (!ctx || !out_msg)
     return DP_ERR_INVALID;
-  return dp__nats_recv_signal (ctx, out_msg, out_hdr);
+  int rc = dp_ctx_retain (ctx);
+  if (rc != DP_OK)
+    return rc;
+  rc = dp__nats_recv_signal (ctx, out_msg, out_hdr);
+  dp_ctx_release (ctx);
+  return rc;
 }
 
 static int
@@ -692,7 +729,12 @@ recv_raw (struct dp_ctx *ctx, dp_msg_t **out_msg, size_t *out_size)
 {
   if (!ctx || !out_msg || !out_size)
     return DP_ERR_INVALID;
-  return dp__nats_recv_raw (ctx, out_msg, out_size);
+  int rc = dp_ctx_retain (ctx);
+  if (rc != DP_OK)
+    return rc;
+  rc = dp__nats_recv_raw (ctx, out_msg, out_size);
+  dp_ctx_release (ctx);
+  return rc;
 }
 
 static int
@@ -700,7 +742,12 @@ send_raw (struct dp_ctx *ctx, const void *data, size_t size)
 {
   if (!ctx || !data || size == 0)
     return DP_ERR_INVALID;
-  return dp__nats_send_raw (ctx, data, size);
+  int rc = dp_ctx_retain (ctx);
+  if (rc != DP_OK)
+    return rc;
+  rc = dp__nats_send_raw (ctx, data, size);
+  dp_ctx_release (ctx);
+  return rc;
 }
 
 static void
@@ -772,8 +819,9 @@ dp_pub_send_tlm16 (dp_pub_t *ctx, const void *records, size_t num_records,
 int
 dp_pub_send_eos (dp_pub_t *ctx)
 {
-  if (!ctx)
-    return DP_ERR_INVALID;
+  int rc = dp_ctx_retain (ctx);
+  if (rc != DP_OK)
+    return rc;
 
   /* A statement, not data: no payload, no format, no samples. It does NOT
      go through send_signal, which rejects a zero-length send -- correctly,
@@ -795,7 +843,9 @@ dp_pub_send_eos (dp_pub_t *ctx)
   header.center_freq          = 0.0;
   header.num_samples          = 0;
 
-  return dp__nats_send_signal (ctx, &header, NULL, 0);
+  rc = dp__nats_send_signal (ctx, &header, NULL, 0);
+  dp_ctx_release (ctx);
+  return rc;
 }
 
 dp_pub_t *
@@ -807,17 +857,23 @@ dp_pub_create_tlm (const char *endpoint)
 int
 dp_stream_drain (dp_pub_t *ctx, int timeout_ms)
 {
-  if (!ctx)
-    return DP_ERR_INVALID;
-  return dp__nats_drain (ctx, timeout_ms);
+  int rc = dp_ctx_retain (ctx);
+  if (rc != DP_OK)
+    return rc;
+  rc = dp__nats_drain (ctx, timeout_ms);
+  dp_ctx_release (ctx);
+  return rc;
 }
 
 int
 dp_pub_flush (dp_pub_t *ctx, int timeout_ms)
 {
-  if (!ctx)
-    return DP_ERR_INVALID;
-  return dp__nats_flush (ctx, timeout_ms);
+  int rc = dp_ctx_retain (ctx);
+  if (rc != DP_OK)
+    return rc;
+  rc = dp__nats_flush (ctx, timeout_ms);
+  dp_ctx_release (ctx);
+  return rc;
 }
 
 void

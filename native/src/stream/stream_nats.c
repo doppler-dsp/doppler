@@ -331,51 +331,12 @@ link_release (dp_msg_link_t *l)
     }
 }
 
-struct dp_ctx *
-dp__nats_ctx_create (dp_role_t role, const char *endpoint,
-                     dp_frame_kind_t kind, dp_sample_type_t format)
+/* Everything the context owns, and then the context: run once, by the last
+   hold to go (or by a create that failed half way, so every part is
+   NULL-safe). Nothing else can reach it by then, so no lock is held. */
+static void
+nats_ctx_free (struct dp_ctx *ctx)
 {
-  struct dp_ctx *ctx = (struct dp_ctx *)calloc (1, sizeof (struct dp_ctx));
-  if (!ctx)
-    return NULL;
-  ctx->kind                 = kind;
-  ctx->format               = format;
-  ctx->nats.role            = role;
-  ctx->nats.recv_timeout_ms = -1; /* block by default */
-
-  char url[512];
-  if (nats_parse_endpoint (endpoint, url, sizeof (url), &ctx->nats.base) != 0)
-    {
-      free (ctx);
-      return NULL;
-    }
-
-  ctx->nats.conn = nats_connect (url);
-  if (!ctx->nats.conn || nats_wire_role (ctx, ctx->nats.conn) != 0)
-    {
-      dp__nats_ctx_destroy (
-          ctx); /* frees internals (NULL-safe), not ctx itself */
-      free (ctx);
-      return NULL;
-    }
-  /* Cache the server's max message size; frames above it are chunked. */
-  ctx->nats.max_payload
-      = natsConnection_GetMaxPayload ((natsConnection *)ctx->nats.conn);
-  ctx->nats.link = link_create (role);
-  return ctx;
-}
-
-void
-dp__nats_ctx_destroy (struct dp_ctx *ctx)
-{
-  /* Closed first, under the mutex: an ack in flight completes before the
-     subscription it reads goes, and every later one is refused. */
-  if (ctx->nats.link)
-    {
-      dp_mutex_lock (&ctx->nats.link->mu);
-      ctx->nats.link->closed = 1;
-      dp_mutex_unlock (&ctx->nats.link->mu);
-    }
   if (ctx->nats.sub)
     natsSubscription_Destroy ((natsSubscription *)ctx->nats.sub);
   if (ctx->nats.js)
@@ -388,7 +349,79 @@ dp__nats_ctx_destroy (struct dp_ctx *ctx)
   free (ctx->nats.last_reply);
   dp_reasm_reset (&ctx->nats.reasm);
   link_release (ctx->nats.link);
-  ctx->nats.link = NULL;
+  dp_mutex_destroy (&ctx->life_mu);
+  free (ctx);
+}
+
+int
+dp__nats_ctx_retain (struct dp_ctx *ctx)
+{
+  dp_mutex_lock (&ctx->life_mu);
+  int rc = ctx->closed ? DP_ERR_CLOSED : DP_OK;
+  if (rc == DP_OK)
+    ctx->holds++;
+  dp_mutex_unlock (&ctx->life_mu);
+  return rc;
+}
+
+void
+dp__nats_ctx_release (struct dp_ctx *ctx)
+{
+  dp_mutex_lock (&ctx->life_mu);
+  int last = --ctx->holds == 0;
+  dp_mutex_unlock (&ctx->life_mu);
+  if (last)
+    nats_ctx_free (ctx);
+}
+
+struct dp_ctx *
+dp__nats_ctx_create (dp_role_t role, const char *endpoint,
+                     dp_frame_kind_t kind, dp_sample_type_t format)
+{
+  struct dp_ctx *ctx = (struct dp_ctx *)calloc (1, sizeof (struct dp_ctx));
+  if (!ctx)
+    return NULL;
+  dp_mutex_init (&ctx->life_mu);
+  ctx->holds                = 1; /* the creator's, which destroy drops */
+  ctx->kind                 = kind;
+  ctx->format               = format;
+  ctx->nats.role            = role;
+  ctx->nats.recv_timeout_ms = -1; /* block by default */
+
+  char url[512];
+  if (nats_parse_endpoint (endpoint, url, sizeof (url), &ctx->nats.base) != 0)
+    {
+      nats_ctx_free (ctx);
+      return NULL;
+    }
+
+  ctx->nats.conn = nats_connect (url);
+  if (!ctx->nats.conn || nats_wire_role (ctx, ctx->nats.conn) != 0)
+    {
+      nats_ctx_free (ctx);
+      return NULL;
+    }
+  /* Cache the server's max message size; frames above it are chunked. */
+  ctx->nats.max_payload
+      = natsConnection_GetMaxPayload ((natsConnection *)ctx->nats.conn);
+  ctx->nats.link = link_create (role);
+  return ctx;
+}
+
+void
+dp__nats_ctx_destroy (struct dp_ctx *ctx)
+{
+  /* The receive is told first: the link's lock below can be held by an ack
+     that is publishing, and a receive must not wait for that to hear. */
+  dp_mutex_lock (&ctx->life_mu);
+  ctx->closed = 1;
+  dp_mutex_unlock (&ctx->life_mu);
+  /* Then the acks: one in flight completes here, before the subscription
+     it reads can go, and every later one is refused (#2016). */
+  dp_mutex_lock (&ctx->nats.link->mu);
+  ctx->nats.link->closed = 1;
+  dp_mutex_unlock (&ctx->nats.link->mu);
+  dp__nats_ctx_release (ctx);
 }
 
 /* =========================================================================
@@ -700,6 +733,21 @@ nats_wait_next (nats_wait_t *w)
   return slice;
 }
 
+/* Why a receive should stop waiting, or DP_OK: asked before the first wait
+ * and between slices. Closed comes first, because it is this context's own
+ * answer and it is final, while an interrupt is the process's and can be
+ * cleared. */
+static int
+nats_stop (struct dp_ctx *ctx)
+{
+  dp_mutex_lock (&ctx->life_mu);
+  int closed = ctx->closed;
+  dp_mutex_unlock (&ctx->life_mu);
+  if (closed)
+    return DP_ERR_CLOSED;
+  return dp_stream_interrupted () ? DP_ERR_INTERRUPTED : DP_OK;
+}
+
 /* Pull one message from the durable JetStream consumer (batch of 1).  The
  * message is NOT acked here — the caller acks via dp_msg_ack once it has been
  * processed, so a crash before ack triggers redelivery (at-least-once). */
@@ -710,8 +758,9 @@ nats_pull_fetch (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
   if (!sub)
     return DP_ERR_INVALID;
 
-  if (dp_stream_interrupted ())
-    return DP_ERR_INTERRUPTED;
+  int stop = nats_stop (ctx);
+  if (stop != DP_OK)
+    return stop;
 
   natsMsgList list = { NULL, 0 };
   natsStatus  s;
@@ -727,8 +776,8 @@ nats_pull_fetch (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
       s = natsSubscription_Fetch (&list, sub, 1, slice, NULL);
       if (s != NATS_TIMEOUT)
         break;
-      if (dp_stream_interrupted ())
-        return DP_ERR_INTERRUPTED;
+      if ((stop = nats_stop (ctx)) != DP_OK)
+        return stop;
     }
 
   if (s == NATS_TIMEOUT)
@@ -760,8 +809,9 @@ nats_next (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
   /* Checked BEFORE waiting as well as between slices: a receive started
      after the signal must not park for a slice first, which is what makes
      "interrupt then recv" behave the same as "recv then interrupt". */
-  if (dp_stream_interrupted ())
-    return DP_ERR_INTERRUPTED;
+  int stop = nats_stop (ctx);
+  if (stop != DP_OK)
+    return stop;
 
   /* Both paths are the same loop; the only difference is whether there is
      a deadline to run out of. Slicing the caller's own timeout matters as
@@ -779,8 +829,8 @@ nats_next (struct dp_ctx *ctx, natsMsg **out, nats_wait_t *w)
       if (s != NATS_TIMEOUT)
         return (s == NATS_OK) ? DP_OK : DP_ERR_RECV;
 
-      if (dp_stream_interrupted ())
-        return DP_ERR_INTERRUPTED;
+      if ((stop = nats_stop (ctx)) != DP_OK)
+        return stop;
     }
 }
 

@@ -390,6 +390,44 @@ which is how a queue-group member leaves without dropping its work — a
 `Pull` worker scaling down. Tracked as
 [#966](https://github.com/doppler-dsp/doppler/issues/966).
 
+### Destroying a context another thread is using
+
+A receive with no timeout parks its thread, so the thread that decides to
+stop is a different one, and it destroys the context while the receive is
+still inside it. Two answers were possible: the destroy waits for the call,
+or whichever finishes last frees the context. It is the second, because a
+`PUSH` waits for the broker's answer inside its send, and a destroy that
+waited for the send would hang on a broker that never answers.
+
+So a context counts its holds. Its creator has one, and every send,
+receive, flush, drain and stream delete takes one while it runs.
+`dp_*_destroy()` marks the context closed, drops the creator's hold and
+returns; the last hold to go closes the connection and frees the memory,
+once. What the other thread sees:
+
+| it is in          | it gets                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| a receive         | `DP_ERR_CLOSED` within about one wait slice ([§8b](#8b-stopping-a-blocking-receive)), or the frame it was already being handed |
+| a send or flush   | the call's own result; it is not cut short                                                                                     |
+| a drain           | the drain's own result                                                                                                         |
+| between two calls | nothing yet: it needs a hold of its own, `dp_ctx_retain()`, and then its next call is refused with `DP_ERR_CLOSED`             |
+
+The last row is the limit of what a call can do for itself. A count taken
+inside the call cannot help a thread that has the pointer and has not made
+the call yet, so the hold is public, and the Python binding is its first
+user: it takes one before it releases the GIL. A Python caller has nothing
+to do. `close()` returns, and the `recv()` it ended raises `RuntimeError`.
+
+A frame a `Pull` was being handed as the destroy came is delivered, but its
+ack is refused, so the broker redelivers it.
+
+One thing the destroy does wait for is an ack in flight on another thread
+([#2016](https://github.com/doppler-dsp/doppler/issues/2016)). An ack is a
+publish with no answer, so that wait ends as soon as the socket takes the
+bytes, but a socket that is full holds it.
+
+`test_stream_nats_close.c` holds each kind of call open across a destroy.
+
 ______________________________________________________________________
 
 ## 7. Sequence and time

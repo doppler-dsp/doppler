@@ -23,6 +23,7 @@ from __future__ import annotations
 import gc
 import random
 import socket
+import threading
 import time
 
 import numpy as np
@@ -1213,3 +1214,108 @@ def test_ack_on_a_subscriber_frame_is_a_noop():
         qpush.__exit__(None, None, None)
         pub.__exit__(None, None, None)
         sub.__exit__(None, None, None)
+
+
+# ------------------------------------------------------------------ #
+# close() during another thread's call (#2063)                         #
+# ------------------------------------------------------------------ #
+
+
+class _Blocked:
+    """One call running on its own thread, and what came of it."""
+
+    def __init__(self, call):
+        self.error: BaseException | None = None
+        self.done = threading.Event()
+
+        def run():
+            try:
+                call()
+            except BaseException as exc:
+                self.error = exc
+            finally:
+                self.done.set()
+
+        # A daemon: a call that never ends must fail the test, not hang it.
+        self.thread = threading.Thread(target=run, daemon=True)
+        self.thread.start()
+
+
+@pytest.mark.parametrize("cls", [Subscriber, Pull, Requester, Replier])
+def test_close_ends_a_blocked_recv(cls, request):
+    """close() returns at once and the receive raises, whoever is last.
+
+    recv() drops the GIL and waits on the C context; a close() that freed
+    it there crashed the interpreter. The closes after the first are no-ops
+    while the receive is still in its wait, and so is letting the object go.
+    """
+    if cls is Pull:
+        ep = owns_work_queue(request, _unique_endpoint("closerecv"))
+    else:
+        ep = _unique_endpoint("closerecv")
+    sock = cls(ep)
+    guard = _guard(latency_ms=2000)  # a slow slice: close() comes back first
+    try:
+        blocked = _Blocked(sock.recv)
+        time.sleep(0.3)
+        assert not blocked.done.is_set()
+        sock.close()
+        sock.close()
+        sock.__exit__(None, None, None)
+        del sock
+        gc.collect()
+        assert not blocked.done.is_set(), "close() waited for the receive"
+        assert blocked.done.wait(20)
+        assert isinstance(blocked.error, RuntimeError)
+        assert "closed" in str(blocked.error)
+    finally:
+        del guard
+
+
+def test_a_closed_socket_refuses_every_call():
+    """The same words whether close() came before the call or during it."""
+    x = np.ones(4, dtype=np.complex128)
+    sub = Subscriber(_unique_endpoint())
+    sub.close()
+    with pytest.raises(RuntimeError, match=r"recv failed: .*closed"):
+        sub.recv(timeout_ms=1)
+    pub = Publisher(_unique_endpoint(), CF64)
+    pub.close()
+    with pytest.raises(RuntimeError, match=r"send failed: .*closed"):
+        pub.send(x)
+
+
+def test_close_from_inside_the_calls_own_arguments():
+    """Parsing an argument can run the caller's Python, and that can close
+    the socket: the pointer is read after it, so the send is refused."""
+    pub = Publisher(_unique_endpoint(), CF64)
+
+    class ClosesIt:
+        def __float__(self):
+            pub.close()
+            return 1e6
+
+    with pytest.raises(RuntimeError, match="closed"):
+        pub.send(np.ones(4, dtype=np.complex128), sample_rate=ClosesIt())
+
+
+def test_close_during_sends_on_another_thread():
+    """A sender whose socket is closed under it stops with an error.
+
+    The window inside one send is microseconds, so this is a stress on the
+    binding's side of the race; test_stream_nats_close.c holds a send in it.
+    """
+    x = np.ones(4096, dtype=np.complex128)
+    for _ in range(20):
+        pub = Publisher(_unique_endpoint(), CF64)
+
+        def send_until_closed(pub=pub):
+            while True:
+                pub.send(x)
+
+        blocked = _Blocked(send_until_closed)
+        time.sleep(0.005)
+        pub.close()
+        assert blocked.done.wait(20)
+        assert isinstance(blocked.error, RuntimeError)
+        assert "closed" in str(blocked.error)

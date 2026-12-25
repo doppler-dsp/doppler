@@ -80,6 +80,7 @@ _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#
 |  double | [**dp\_det\_snr\_to\_cn0**](#function-dp_det_snr_to_cn0) (double snr, double fs) <br>_The C/N0, dB-Hz, of a per-sample amplitude SNR at a sample rate: the inverse of_ [_**dp\_det\_cn0\_to\_snr()**_](detection__core_8h.md#function-dp_det_cn0_to_snr) _._ |
 |  double | [**dp\_det\_threshold**](#function-dp_det_threshold) (double pfa) <br>_Threshold eta for a given false-alarm probability._  |
 |  double | [**dp\_det\_threshold\_f**](#function-dp_det_threshold_f) (double pfa, int n) <br>_Upper quantile of F(n, n) — the exact H0 law for a ratio test whose noise reference is estimated from as many samples as the signal sum._  |
+|  double | [**dp\_det\_threshold\_f\_dof**](#function-dp_det_threshold_f_dof) (double pfa, int d1, int d2) <br>_Threshold for a power over a noise floor ESTIMATED from other cells: the upper-pfa quantile of F(d1, d2)._  |
 |  double | [**dp\_det\_threshold\_gauss**](#function-dp_det_threshold_gauss) (double mean, double pd, double pfa) <br>_Declare threshold for a Gaussian statistic sized by det\_dwell\_gauss._  |
 |  double | [**dp\_det\_threshold\_noncoherent**](#function-dp_det_threshold_noncoherent) (double pfa, int n\_noncoh) <br>_CFAR threshold eta\_nc for a non-coherent detector of n\_noncoh looks._  |
 |  double | [**dp\_det\_threshold\_power**](#function-dp_det_threshold_power) (double pfa) <br>_Power threshold p from Pfa for the power detector._  |
@@ -1243,6 +1244,60 @@ The F(n, n) upper-pfa quantile; NaN on invalid input.
 53.4358
 >>> round(det_threshold_f(1e-3, 64), 4)  # hardens toward known-noise
 2.1931
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_det\_threshold\_f\_dof 
+
+_Threshold for a power over a noise floor ESTIMATED from other cells: the upper-pfa quantile of F(d1, d2)._ 
+```C++
+double dp_det_threshold_f_dof (
+    double pfa,
+    int d1,
+    int d2
+) 
+```
+
+
+
+The statistic is a ratio of means: a test power of `d1` degrees of freedom over a floor averaged from reference cells holding `d2` in all. A complex cell counts 2, a real one 1. For one complex cell against the mean of N others, `d1 = 2` and `d2 = 2 N`; for K of them summed against a floor of the same N lags, `d1 = 2 K` and `d2 = 2 K N`, with the test sum divided by K. The reference cells must be independent of the test cell and of each other, and hold noise alone.
+
+
+det\_threshold\_noncoherent() prices the same power over a KNOWN floor. With the floor estimated the tail is heavier, and that gate delivers more false alarms than it is asked for: at 1e-6, one real cell against 26 needs a power ratio of 40.3, not 23.9. As `d2` grows the two agree. `det_threshold_f(pfa, n)` is `det_threshold_f_dof(pfa, n, n)`.
+
+
+
+
+**Parameters:**
+
+
+* `pfa` Tail probability of ONE test, in (0, 1); for the largest of many cells pass det\_pfa\_cell() of the whole search's. 
+* `d1` Degrees of freedom of the test power (&gt;= 1). 
+* `d2` Degrees of freedom of the floor (&gt;= 1). 
+
+
+
+**Returns:**
+
+The threshold on the ratio of means; NaN on invalid input.
+
+
+
+```C++
+>>> from doppler.detection import det_threshold_f_dof
+>>> round(det_threshold_f_dof(1e-3, 2, 2), 6)  # exact: (1 - pfa)/pfa
+999.0
+>>> round(det_threshold_f_dof(1e-6, 1, 26), 1)
+40.3
+>>> round(det_threshold_f_dof(1e-6, 1, 1000000), 1)  # the floor known
+23.9
 ```
  
 

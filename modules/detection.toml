@@ -203,6 +203,22 @@ name = "n"
 type = "int"
 
 [[module.detection.functions]]
+name = "det_threshold_f_dof"
+return_type = "double"
+
+[[module.detection.functions.params]]
+name = "pfa"
+type = "double"
+
+[[module.detection.functions.params]]
+name = "d1"
+type = "int"
+
+[[module.detection.functions.params]]
+name = "d2"
+type = "int"
+
+[[module.detection.functions]]
 name = "det_ratio_threshold"
 return_type = "double"
 

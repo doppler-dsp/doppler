@@ -113,37 +113,33 @@ dp_ber_meter_set_truth (dp_ber_meter_state_t *s, const uint8_t *truth,
 
 /* The threshold on the normalised statistic R = sqrt(2 * sum_k |C_k|^2 /
  * floor) that the null exceeds with probability `pfa_cell`, for K
- * occurrences of an m-PSK marker.
+ * occurrences of an m-PSK marker and a floor that is the mean |C|^2 of
+ * `n_ref` correlations at the other lags.
  *
  * At a lag that is not the alignment, C_k is the marker against unrelated
  * symbols, plus noise. For m >= 3 that product is itself a uniform m-PSK
- * symbol -- circular -- so each |C_k|^2 is exponential and R^2 is
- * chi-square with 2K degrees of freedom: marcum_q(K, 0, R), which
- * dp_det_threshold_noncoherent() inverts.
- *
- * For m = 2 it is not. Marker and symbols are both +/-1 on one axis, so the
+ * symbol -- circular -- so each |C_k|^2 is exponential: 2 degrees of
+ * freedom. For m = 2 marker and symbols are both +/-1 on one axis, so the
  * product is real, turned only by the stream's carrier phase: the null is
- * RANK-ONE, |C_k|^2 = floor * Z^2 with Z standard normal, and R^2 / 2 is
- * chi-square with K degrees of freedom. Same mean, heavier tail: thresholded
- * as circular, a 1e-6 search over 401 lags false-alarms about 3e-3 of the
- * time (doppler#2496). Noise in quadrature makes the null partly circular,
- * whose tail is lighter, so the rank-one threshold holds the stated Pfa at
- * every Es/N0 and is exact where the data term dominates.
+ * RANK-ONE, one degree of freedom, with the same mean and a heavier tail
+ * (doppler#2496).
  *
- *   K = 1      P(Z^2 > x) = 2 Q(sqrt x)  ->  R = sqrt(2) * Q^-1(pfa / 2)
- *   K even     chi2_K is marcum_q's order K/2  ->  sqrt(2) * that threshold
- *   K odd > 1  chi2_(K+1) in its place: stochastically larger, so the false
- *              alarm rate is at most the stated one -- conservative, since
- *              an exact half-integer inverse is not a library primitive. */
+ * The floor is not known, it is estimated from correlations with the same
+ * law, so R^2 / 2K is a ratio of two chi-square means: F(dK, d n_ref), d the
+ * degrees above. Priced as if the floor were known, a BPSK search asked for
+ * 1e-6 gave 2.7e-4 at +-16 lags and 2.2e-6 at +-200 (doppler#3568).
+ *
+ * Noise in quadrature makes the m = 2 null partly circular, on both sides of
+ * the ratio, whose tail is lighter: the rank-one law then holds the stated
+ * Pfa and is exact where the data term dominates. */
 static double
-align_threshold (double pfa_cell, int m, size_t k)
+align_threshold (double pfa_cell, int m, size_t k, size_t n_ref)
 {
-  int ki = (k > (size_t)INT_MAX - 1) ? INT_MAX - 1 : (int)k;
-  if (m != 2)
-    return dp_det_threshold_noncoherent (pfa_cell, ki);
-  if (ki == 1)
-    return sqrt (2.0) * dp_det_q_inv (0.5 * pfa_cell);
-  return sqrt (2.0) * dp_det_threshold_noncoherent (pfa_cell, (ki + 1) / 2);
+  const size_t d = m == 2 ? 1 : 2, top = (size_t)INT_MAX / d;
+  const double f
+      = dp_det_threshold_f_dof (pfa_cell, (int)(d * (k < top ? k : top)),
+                                (int)(d * (n_ref < top ? n_ref : top)));
+  return sqrt (2.0 * (double)k * f);
 }
 
 /* 1 when truth index t is covered by a marker occurrence. Marker symbols are
@@ -258,12 +254,13 @@ dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
   {
     const long guard = 3;
     double     sum = 0.0, runner = 0.0;
-    size_t     cnt = 0;
+    size_t     cnt = 0, n_ref = 0;
     for (long li = 0; li < nl; li++)
       {
         if (labs (li - best) <= guard || stat[li] < 0.0)
           continue;
         sum += stat[li] / (double)(occ[li] ? occ[li] : 1);
+        n_ref += occ[li];
         if (stat[li] > runner)
           runner = stat[li];
         cnt++;
@@ -275,12 +272,12 @@ dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
       size_t K        = occ[best] ? occ[best] : 1;
       if (floor_pk <= 0.0)
         return a;
-      /* Normalize to the unit-variance-per-quadrature convention the detection
-         module's thresholds use: R^2 = sum_k |C_k|^2 / (sigma^2/2). Its null
-         is marcum_q(K, 0, R) for a circular product and chi-square with K
-         degrees of freedom on R^2/2 at m = 2: align_threshold(). */
-      a.stat      = sqrt (2.0 * stat[best] / floor_pk);
-      a.threshold = align_threshold (dp_det_pfa_cell (pfa, (double)nl), m, K);
+      /* Normalize to the unit-variance-per-quadrature convention of the
+         detection module: R^2 = sum_k |C_k|^2 / (sigma^2/2), with sigma^2
+         the floor just measured. Its null is align_threshold()'s. */
+      a.stat = sqrt (2.0 * stat[best] / floor_pk);
+      a.threshold
+          = align_threshold (dp_det_pfa_cell (pfa, (double)nl), m, K, n_ref);
       a.runner_db
           = (runner > 0.0) ? 10.0 * log10 (stat[best] / runner) : INFINITY;
       a.occurrences = K;

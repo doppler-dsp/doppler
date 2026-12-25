@@ -233,6 +233,42 @@ is no reason to write a fourth.
 
 ______________________________________________________________________
 
+## Aligning a record that has no frame
+
+Three questions are easy to run together, and each has its own answer over its
+own population:
+
+1. **Was the signal found?** Counted over every signal sent.
+1. **Was the frame found?** Counted over the frames in the signals found.
+1. **What is the error rate?** Counted over the symbols whose place is known.
+
+A miss in one is reported there. It is never folded into the next, and never
+dropped from it without being counted.
+
+For a record of random data with no frame, the place comes from
+`dp_ber_align_detect` (through `dp_ber_sync` in C and `BerMeter.align()` in
+Python):
+
+- **Detect the lag, or refuse.** Never keep the best of a few lags: that picks
+    the answer that flatters the receiver. A refused record is counted as
+    refused.
+- **Give it a marker that can pass.** The gate depends on how many lags are
+    searched, so a short marker over a narrow search can fail on a perfect
+    signal. The length that places 99 good records in 100 at each width is
+    [in the user guide](../../guide/error-rates.md#the-alignment-is-detected-never-searched),
+    in a table the `detection` report prints.
+- **When a clean record is refused, lengthen the marker or widen the search.**
+    Do not raise the false-alarm rate, and do not make an exception for short
+    records.
+- **Do not use a marker with a repeating pattern.** The stated rate assumes a
+    marker that looks random at every other lag, and an alternating preamble
+    does not. `dp_ber_marker_place` moves a marker off a constant run.
+
+[When `align()` refuses](../../guide/error-rates.md#when-align-refuses) says how
+to read a refusal.
+
+______________________________________________________________________
+
 ## The traps, and who owns each
 
 Every one of these was paid for once already. The header named is where the

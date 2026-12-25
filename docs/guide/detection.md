@@ -215,6 +215,21 @@ assert round(det_threshold_f(1e-3, 2), 6) == 999.0
 assert det_threshold_f(1e-3, 16) > det_threshold_f(1e-3, 64) > 1.0
 ```
 
+When the floor is instead the mean of `N` *other cells*, the two sides have
+different degrees of freedom. `det_threshold_f_dof(pfa, d1, d2)` takes both:
+2 for each complex cell, 1 for each real one:
+
+```python
+from doppler.detection import det_threshold_f_dof
+
+# one complex cell over the mean of 26 others, as a ratio of powers
+gate = det_threshold_f_dof(1e-6, 2, 2 * 26)
+assert round(gate, 1) == 18.2
+
+# with the floor known it would be -ln(pfa) = 13.8, and false-alarm more
+assert gate > 13.8
+```
+
 ## Frame synchronisation
 
 The detectors above threshold a *statistic*. `SyncFinder` thresholds a

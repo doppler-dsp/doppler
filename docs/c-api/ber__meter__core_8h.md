@@ -187,7 +187,10 @@ The free-function form, needing only the truth sequence — BerMeter.align() is 
 The peak's phase is the ABSOLUTE constellation rotation, so there is no residual M-fold ambiguity left to search: the marker resolves it. That is what removes the `min over rotation` bias from an error count. The processing gain is `sqrt(2*K*L)`, so a marker too short to identify an alignment simply cannot clear the threshold and reports `ok = 0` — the intended behaviour, and the opposite of returning a plausible wrong lag.
 
 
-The threshold is set on the statistic's null, which depends on `m`. For m &gt;= 3 a marker against unrelated symbols is circular, and the null is `marcum_q(K, 0, R)`. At m = 2 both are +/-1 on one axis, the null is rank-one  chi-square with K degrees of freedom on R^2/2, heavier-tailed at the same mean  and the threshold is set on that, exactly for one occurrence or an even count and conservatively for an odd count above one. Set as circular, a BPSK search false-alarmed about a thousand times its stated Pfa (doppler#2496).
+The threshold is the statistic's null law at `pfa` over the whole search, with the floor as uncertain as its lags leave it: det\_threshold\_f\_dof() on 2 degrees of freedom a correlation for m &gt;= 3, where a marker against unrelated symbols is circular, and on 1 at m = 2, where both are +/-1 on one axis (doppler#2496). A narrow search has few reference lags and pays for them with a longer marker (doppler#3568).
+
+
+That rate is for a marker that looks random at every other lag, as a stretch of data or a PN code does. A marker with a pattern of its own is outside it: an alternating preamble agrees with itself two symbols away almost as well as at the true lag, so it can find a region but not say which repeat it is. Settle that from what the frame carries next, its start sequence, header and check. How to choose a marker, and what to do on a refusal: docs/guide/error-rates.md.
 
 
 

@@ -40,6 +40,10 @@ receiver, start at
 [Measuring a Receiver](../../docs/dev/contributing/measuring-a-receiver.md) rather than
 here — you write an adapter, not a harness.
 
+Before a test places received symbols against the truth, read
+[Aligning a record that has no frame](../../docs/dev/contributing/measuring-a-receiver.md#aligning-a-record-that-has-no-frame):
+the lag is detected or refused, never the best of a few.
+
 ## The family tests itself
 
 Every member has a self-test, registered in CTest and run by `make test`:

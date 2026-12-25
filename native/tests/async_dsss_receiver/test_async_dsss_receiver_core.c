@@ -4922,9 +4922,15 @@ _test_locked_is_all_five (void)
   float _Complex tmp[1024];
   /* The answer comes with the last flag, and not before the rate held. */
   size_t pos = pre, sym_at = 0, all_at = 0, early = 0;
+  size_t track_at = 0, before = 0;
   for (; pos + te <= n / 2; pos += te)
     {
-      (void)dp_async_dsss_receiver_steps (rx, x + pos, te, tmp, 1024);
+      const size_t got
+          = dp_async_dsss_receiver_steps (rx, x + pos, te, tmp, 1024);
+      if (dp_async_dsss_receiver_get_tracking (rx) && !track_at)
+        track_at = pos;
+      if (!all_at && !dp_async_dsss_receiver_get_locked (rx))
+        before += got;
       const dp_async_dsss_receiver_status_t st
           = dp_async_dsss_receiver_status (rx);
       const int all = st.code_locked && st.carrier_locked
@@ -4943,6 +4949,12 @@ _test_locked_is_all_five (void)
         all_at = pos;
     }
   DP_CHECK (sym_at > 0 && all_at > sym_at);
+  /* Every symbol comes out from the start of tracking, `locked` or not: by
+     the time it reads 1 the caller has them all, to within the few the
+     first periods fill the chain with. Held back until the lock, none. */
+  const double sent = (double)(all_at - track_at) / tsym;
+  printf ("symbols before locked: %zu of %.1f sent\n", before, sent);
+  DP_CHECK (sent > 100.0 && fabs ((double)before - sent) < 5.0);
   DP_CHECK (early > 0); /* the eye was open and the flag waited */
   DP_REQUIRE (dp_async_dsss_receiver_get_locked (rx) == 1);
 

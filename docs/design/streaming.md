@@ -427,6 +427,10 @@ publish with no answer, so that wait ends as soon as the socket takes the
 bytes, but a socket that is full holds it
 ([#4122](https://github.com/doppler-dsp/doppler/issues/4122)).
 
+A second destroy of the same context changes nothing: only the one that
+closed it drops the creator's hold. It is safe only from a caller that still
+has a hold of its own.
+
 `test_stream_nats_close.c` holds each kind of call open across a destroy.
 
 ______________________________________________________________________

@@ -30,6 +30,7 @@
 static atomic_int destroyed; /* the destroy has returned                  */
 static atomic_int entering;  /* the other thread is about to make its call */
 static atomic_int finished;  /* ... and its call has returned             */
+static atomic_int parked;    /* ... it is inside nats.c, in its first wait */
 
 /* Wait up to 20 s for a flag another thread sets; 0 if it never came. */
 static int
@@ -50,6 +51,7 @@ flags_reset (void)
   atomic_store (&destroyed, 0);
   atomic_store (&entering, 0);
   atomic_store (&finished, 0);
+  atomic_store (&parked, 0);
 }
 
 /* A case returns 0, or 1 (from DP_REQUIRE) when it could not go on: main
@@ -105,7 +107,11 @@ destroy_during_recv (const char *what, dp_sub_t *ctx, recv_fn recv,
   dp_thread_t t;
   DP_REQUIRE (dp_thread_create (&t, receiver, &r) == 0);
   DP_CHECK (flag_wait (&entering));
-  dp_nats_settle (); /* now parked in its first slice */
+#ifdef DP_TEST_HOLD_NATS_CALLS
+  DP_CHECK_MSG (flag_wait (&parked), "the receive is in its first slice");
+#else
+  dp_nats_settle (); /* by now in its first slice */
+#endif
 
   destroy (ctx);
   DP_CHECK_MSG (!atomic_load (&finished),
@@ -186,6 +192,10 @@ test_retain (void)
   dp_sub_set_timeout (sub, 1);
   DP_CHECK (dp_sub_recv (sub, &msg, &hdr) == DP_ERR_TIMEOUT);
 
+  dp_sub_destroy (sub);
+  dp_pub_destroy (pub);
+  /* Again: the creator's hold is gone, and this must not drop the ones taken
+     above. If it did, every call below would read freed memory. */
   dp_sub_destroy (sub);
   dp_pub_destroy (pub);
   DP_CHECK (dp_sub_recv (sub, &msg, &hdr) == DP_ERR_CLOSED);
@@ -286,7 +296,23 @@ __wrap_natsConnection_Drain (natsConnection *nc)
   return __real_natsConnection_Drain (nc);
 }
 
-/* This one is held AFTER the call: with a message already in hand. */
+/* The other receives wait here: say that one has begun to. */
+natsStatus __real_natsSubscription_NextMsg (natsMsg         **msg,
+                                            natsSubscription *sub,
+                                            int64_t           timeout);
+natsStatus __wrap_natsSubscription_NextMsg (natsMsg         **msg,
+                                            natsSubscription *sub,
+                                            int64_t           timeout);
+natsStatus
+__wrap_natsSubscription_NextMsg (natsMsg **msg, natsSubscription *sub,
+                                 int64_t timeout)
+{
+  atomic_store (&parked, 1);
+  return __real_natsSubscription_NextMsg (msg, sub, timeout);
+}
+
+/* So does a Pull, here; and this one is held AFTER the call, with a message
+   already in hand. */
 natsStatus __real_natsSubscription_Fetch (natsMsgList      *list,
                                           natsSubscription *sub, int batch,
                                           int64_t timeout, jsErrCode *err);
@@ -297,6 +323,7 @@ natsStatus
 __wrap_natsSubscription_Fetch (natsMsgList *list, natsSubscription *sub,
                                int batch, int64_t timeout, jsErrCode *err)
 {
+  atomic_store (&parked, 1);
   natsStatus s
       = __real_natsSubscription_Fetch (list, sub, batch, timeout, err);
   if (s == NATS_OK)

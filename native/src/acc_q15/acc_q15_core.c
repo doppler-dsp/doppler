@@ -25,8 +25,8 @@ dp_acc_q15_reset (dp_acc_q15_state_t *state)
 
 /* Serializable state — whole-struct POD snapshot, pointer-free (see
  * DP_DEFINE_POD_STATE in dp_state.h). */
-DP_DEFINE_POD_STATE (dp_acc_q15, dp_acc_q15_state_t, ACC_Q15_STATE_MAGIC,
-                     ACC_Q15_STATE_VERSION)
+DP_DEFINE_POD_STATE (dp_acc_q15, dp_acc_q15_state_t, DP_ACC_Q15_STATE_MAGIC,
+                     DP_ACC_Q15_STATE_VERSION)
 
 void
 dp_acc_q15_steps (dp_acc_q15_state_t *state, const int16_t *input, size_t n)
@@ -68,8 +68,8 @@ dp_acc_q15_madd (dp_acc_q15_state_t *state, const int16_t *a, size_t a_len,
 {
   size_t n = a_len < b_len ? a_len : b_len;
 #if defined(__AVX2__)
-  state->acc += dot_q15_avx2 (a, b, n);
+  state->acc += dp_dot_q15_avx2 (a, b, n);
 #else
-  state->acc += dot_q15_scalar (a, b, n);
+  state->acc += dp_dot_q15_scalar (a, b, n);
 #endif
 }

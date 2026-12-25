@@ -531,7 +531,7 @@ repos:
         language: system
         pass_filenames: false
 
-      # Every owned Field of wfm_source_t is handled at each site that owns
+      # Every owned Field of dp_wfm_source_t is handled at each site that owns
       # a source's arrays: a new Field cannot be missed in a fourth file.
       - id: source-fields
         name: every owned source Field is handled at every owner

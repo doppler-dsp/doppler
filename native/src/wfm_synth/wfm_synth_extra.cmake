@@ -16,7 +16,7 @@
 # It is not enough alone. Clang for ARMv8.3+ (Apple silicon) emits FCMLA for
 # an interleaved complex multiply whatever -ffp-contract says, so the carrier
 # mix also runs through one out-of-line, fixed-size block
-# (wfm_mix_carrier, native/inc/doppler/wfm/wfm_private.h): one machine code
+# (dp_wfm_mix_carrier, native/inc/doppler/wfm/wfm_private.h): one machine code
 # body for every sample, vector body or tail.
 #
 # The flag comes AFTER -ffast-math, so clang says it is overriding an option;

@@ -90,14 +90,14 @@ typedef struct
 } ref_rate_t;
 
 static const ref_rate_t REF_RATES[8] = {
-  { 1, WLAN_CODE_1_2, 24, "1101", 3, 18, 0, 48, 6, 3000 },
-  { 1, WLAN_CODE_3_4, 36, "1111", 6, 34, 0, 48, 9, 4500 },
-  { 2, WLAN_CODE_1_2, 48, "0101", 3, 42, 1, 96, 12, 6000 },
-  { 2, WLAN_CODE_3_4, 72, "0111", 6, 66, 1, 96, 18, 9000 },
-  { 4, WLAN_CODE_1_2, 96, "1001", 9, 90, 2, 192, 24, 12000 },
-  { 4, WLAN_CODE_3_4, 144, "1011", 15, 138, 2, 192, 36, 18000 },
-  { 6, WLAN_CODE_2_3, 192, "0001", 21, 186, 3, 288, 48, 24000 },
-  { 6, WLAN_CODE_3_4, 216, "0011", 24, 210, 3, 288, 54, 27000 },
+  { 1, DP_WLAN_CODE_1_2, 24, "1101", 3, 18, 0, 48, 6, 3000 },
+  { 1, DP_WLAN_CODE_3_4, 36, "1111", 6, 34, 0, 48, 9, 4500 },
+  { 2, DP_WLAN_CODE_1_2, 48, "0101", 3, 42, 1, 96, 12, 6000 },
+  { 2, DP_WLAN_CODE_3_4, 72, "0111", 6, 66, 1, 96, 18, 9000 },
+  { 4, DP_WLAN_CODE_1_2, 96, "1001", 9, 90, 2, 192, 24, 12000 },
+  { 4, DP_WLAN_CODE_3_4, 144, "1011", 15, 138, 2, 192, 36, 18000 },
+  { 6, DP_WLAN_CODE_2_3, 192, "0001", 21, 186, 3, 288, 48, 24000 },
+  { 6, DP_WLAN_CODE_3_4, 216, "0011", 24, 210, 3, 288, 54, 27000 },
 };
 
 /* p_0 .. p_126 as TS 101 475 V1.3.1, 5.6, prints them: + is 1, - is -1. */
@@ -174,8 +174,8 @@ ref_points (unsigned bpsc, dp_wlan_code_t code, const uint8_t *in, size_t n,
             double _Complex *out)
 {
   /* which of A0 B0 A1 B1 A2 B2 is sent, and how many source bits repeat */
-  const char  *sent = code == WLAN_CODE_1_2   ? "11"
-                      : code == WLAN_CODE_2_3 ? "1110"
+  const char  *sent = code == DP_WLAN_CODE_1_2   ? "11"
+                      : code == DP_WLAN_CODE_2_3 ? "1110"
                                               : "111001";
   const size_t per = strlen (sent), cbps = 48u * bpsc;
   uint8_t      sym[288], d[7]            = { 0 };
@@ -238,7 +238,7 @@ ref_ppdu (const ref_rate_t *r, const uint8_t *psdu, size_t len, unsigned state)
     sig[5 + i] = (uint8_t)((len >> i) & 1u);
   for (int i = 0; i < 17; i++)
     sig[17] ^= sig[i];
-  REF_NEED (ref_points (1, WLAN_CODE_1_2, sig, 24, f.pts) == 48);
+  REF_NEED (ref_points (1, DP_WLAN_CODE_1_2, sig, 24, f.pts) == 48);
   ref_data_bits (r, psdu, len, state, f.n_sym, f.bits);
   REF_NEED (
       ref_points (r->bpsc, r->code, f.bits, f.n_sym * r->dbps, f.pts + 48)

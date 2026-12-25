@@ -294,9 +294,9 @@ extern "C"
    * Whole-struct POD snapshot (pointer-free); the running accumulator resumes exactly into an
    * identically-built instance. */
 /** @brief Blob magic ("ACCC") that dp_acc_cf64_set_state() requires. */
-#define ACC_CF64_STATE_MAGIC DP_FOURCC ('A', 'C', 'C', 'C')
+#define DP_ACC_CF64_STATE_MAGIC DP_FOURCC ('A', 'C', 'C', 'C')
 /** @brief Blob layout version; a blob of any other version is rejected. */
-#define ACC_CF64_STATE_VERSION 1u
+#define DP_ACC_CF64_STATE_VERSION 1u
   /**
    * @brief Size in bytes of the blob dp_acc_cf64_get_state() writes.
    * @param state  Must be non-NULL (its contents do not affect the size).

@@ -1,6 +1,6 @@
 /**
  * @file test_wfm_synth_frames.c
- * @brief The frame renderer: a synth of type WFM_SYNTH_FRAMES plays finished
+ * @brief The frame renderer: a synth of type DP_WFM_SYNTH_FRAMES plays finished
  * frames of samples, each rendered from a frame of bits the bit refill drew
  * (dp_wfm_synth_attach_frames, docs/design/wlan.md, "The frame callback").
  *
@@ -101,7 +101,7 @@ src_set (void *u, const void *blob)
   return DP_OK;
 }
 
-static const wfm_synth_refill_state_t SRC_OPS
+static const dp_wfm_synth_refill_state_t SRC_OPS
     = { src_bytes, src_get, src_set, NULL };
 
 /* ── The renderer and its configuration triplet ─────────────────────────── */
@@ -176,7 +176,7 @@ rend_set (void *u, const void *blob)
   return DP_OK;
 }
 
-static const wfm_synth_refill_state_t REND_OPS
+static const dp_wfm_synth_refill_state_t REND_OPS
     = { rend_bytes, rend_get, rend_set, NULL };
 
 /* ── Helpers ───────────────────────────────────────────────────────────────
@@ -200,7 +200,7 @@ make_synth_cfg (rend_t *r, bit_src_t *src, size_t n_bits, size_t n_out,
                 double freq, double snr, int snr_mode)
 {
   dp_wfm_synth_state_t *s = dp_wfm_synth_create (
-      WFM_SYNTH_FRAMES, 1e6, freq, snr, snr_mode, 1, 1, 7, 0, 0, 0.0);
+      DP_WFM_SYNTH_FRAMES, 1e6, freq, snr, snr_mode, 1, 1, 7, 0, 0, 0.0);
   NEED (s != NULL);
   NEED (dp_wfm_synth_attach_frames (s, render, r, NULL, n_bits, n_out) == 0);
   NEED (dp_wfm_synth_attach_frames_state (s, &REND_OPS) == 0);
@@ -469,7 +469,7 @@ test_a_blob_restored_into_another_configuration_is_refused (void)
 
   /* a blob from a synth of another type is refused */
   dp_wfm_synth_state_t *bits = dp_wfm_synth_create (
-      WFM_SYNTH_BITS, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
+      DP_WFM_SYNTH_BITS, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
   DP_CHECK (dp_wfm_synth_set_state (bits, blob) == DP_ERR_INVALID);
   dp_wfm_synth_destroy (bits);
   free (blob);
@@ -560,7 +560,7 @@ test_a_forged_cursor_is_refused (void)
   /* a blob whose type word names another type would re-type the synth: the
      type is the first word of the payload */
   memcpy (blob + off, &cur, sizeof cur);
-  const uint32_t other = WFM_SYNTH_BITS;
+  const uint32_t other = DP_WFM_SYNTH_BITS;
   memcpy (blob + sizeof (dp_state_hdr_t), &other, sizeof other);
   DP_CHECK (dp_wfm_synth_set_state (s, blob) == DP_ERR_INVALID);
   free (blob);
@@ -574,15 +574,15 @@ test_the_type_neither_enters_nor_leaves_frames_by_a_setter (void)
   rend_t                r   = { .key = 7, .refuse_at = -1 };
   bit_src_t             src = { .counter = 0 };
   dp_wfm_synth_state_t *s   = make_synth (&r, &src);
-  DP_CHECK (dp_wfm_synth_set_wtype (s, WFM_SYNTH_BITS) == DP_ERR_INVALID);
-  DP_CHECK (dp_wfm_synth_set_wtype (s, WFM_SYNTH_TONE) == DP_ERR_INVALID);
-  DP_CHECK (dp_wfm_synth_set_wtype (s, WFM_SYNTH_FRAMES) == DP_OK);
-  DP_CHECK (s->wtype == WFM_SYNTH_FRAMES);
+  DP_CHECK (dp_wfm_synth_set_wtype (s, DP_WFM_SYNTH_BITS) == DP_ERR_INVALID);
+  DP_CHECK (dp_wfm_synth_set_wtype (s, DP_WFM_SYNTH_TONE) == DP_ERR_INVALID);
+  DP_CHECK (dp_wfm_synth_set_wtype (s, DP_WFM_SYNTH_FRAMES) == DP_OK);
+  DP_CHECK (s->wtype == DP_WFM_SYNTH_FRAMES);
   dp_wfm_synth_destroy (s);
   dp_wfm_synth_state_t *tone = dp_wfm_synth_create (
-      WFM_SYNTH_TONE, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
-  DP_CHECK (dp_wfm_synth_set_wtype (tone, WFM_SYNTH_FRAMES) == DP_ERR_INVALID);
-  DP_CHECK (tone->wtype == WFM_SYNTH_TONE);
+      DP_WFM_SYNTH_TONE, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
+  DP_CHECK (dp_wfm_synth_set_wtype (tone, DP_WFM_SYNTH_FRAMES) == DP_ERR_INVALID);
+  DP_CHECK (tone->wtype == DP_WFM_SYNTH_TONE);
   dp_wfm_synth_destroy (tone);
   return 0;
 }
@@ -614,12 +614,12 @@ test_install_refusals_and_order (void)
   bit_src_t src = { .counter = 0 };
   /* not a frames synth */
   dp_wfm_synth_state_t *bits = dp_wfm_synth_create (
-      WFM_SYNTH_BITS, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
+      DP_WFM_SYNTH_BITS, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
   DP_CHECK (dp_wfm_synth_attach_frames (bits, render, &r, NULL, N_BITS, N_OUT)
             == -1);
   dp_wfm_synth_destroy (bits);
 
-  dp_wfm_synth_state_t *s = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *s = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
   /* the bit source is refused until frames are installed */
   DP_CHECK (dp_wfm_synth_set_refill (s, src_refill, &src, NULL) == -1);
@@ -647,7 +647,7 @@ test_detach_keeps_the_frame_in_play_and_free_user_runs (void)
 {
   rend_t                r   = { .key = 7, .refuse_at = -1 };
   bit_src_t             src = { .counter = 0 };
-  dp_wfm_synth_state_t *s = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *s = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
   freed                   = 0;
   DP_REQUIRE (
@@ -669,7 +669,7 @@ test_detach_keeps_the_frame_in_play_and_free_user_runs (void)
   dp_wfm_synth_destroy (s);
   /* destroy frees an attached user pointer */
   freed = 0;
-  s = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0,
+  s = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0,
                            0.0);
   DP_REQUIRE (
       dp_wfm_synth_attach_frames (s, render, &r, free_flag, N_BITS, N_OUT)
@@ -1008,11 +1008,11 @@ test_the_bit_count_is_a_key_when_no_source_carries_the_bits (void)
   /* with no bit source attached the frame in play's bits are not in the blob,
      so a blob from 16 bits into 17 is told apart by the key alone */
   rend_t                ra = { .key = 7, .refuse_at = -1 }, rb = ra, rc = ra;
-  dp_wfm_synth_state_t *a = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *a = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
-  dp_wfm_synth_state_t *b = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *b = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
-  dp_wfm_synth_state_t *c = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *c = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
   DP_REQUIRE (a && b && c);
   DP_REQUIRE (dp_wfm_synth_attach_frames (a, render, &ra, NULL, N_BITS, N_OUT)
@@ -1110,7 +1110,7 @@ test_the_carrier_and_the_noise_are_applied_after_the_frame (void)
       = make_synth_cfg (&r5, &s5, N_BITS, N_OUT, 0.0, 10.0, 1);
   dp_wfm_synth_state_t *quiet = make_synth (&r6, &s6);
   dp_wfm_synth_state_t *tone  = dp_wfm_synth_create (
-      WFM_SYNTH_TONE, 1e6, 0.0, 10.0, 1, 1, 1, 7, 0, 0, 0.0);
+      DP_WFM_SYNTH_TONE, 1e6, 0.0, 10.0, 1, 1, 1, 7, 0, 0, 0.0);
   float _Complex nb[200], no[200], q[200], tn[200];
   dp_wfm_synth_steps (n_blk, nb, 200);
   for (size_t i = 0; i < 200; i++)
@@ -1139,7 +1139,7 @@ test_attaching_over_an_attached_renderer_starts_over (void)
 {
   rend_t                r   = { .key = 7, .refuse_at = 1 };
   bit_src_t             src = { .counter = 0 };
-  dp_wfm_synth_state_t *s = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *s = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
   freed                   = 0;
   DP_REQUIRE (
@@ -1190,7 +1190,7 @@ test_forged_blobs_the_synth_never_writes_are_refused (void)
   /* a synth that is not a frames synth has rendered no frames and refused
      none */
   dp_wfm_synth_state_t *bits = dp_wfm_synth_create (
-      WFM_SYNTH_BITS, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
+      DP_WFM_SYNTH_BITS, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
   DP_REQUIRE (dp_wfm_synth_set_bits (bits, (const uint8_t[]){ 1, 0 }, 2, 0)
               == 0);
   const size_t nb = dp_wfm_synth_state_bytes (bits);
@@ -1230,9 +1230,9 @@ own_reason (const void *u)
 static int
 test_a_renderer_triplet_that_refuses_to_serialize_is_reported (void)
 {
-  static const wfm_synth_refill_state_t refuses
+  static const dp_wfm_synth_refill_state_t refuses
       = { no_bytes, rend_get, rend_set, own_reason };
-  static const wfm_synth_refill_state_t refuses_quietly
+  static const dp_wfm_synth_refill_state_t refuses_quietly
       = { no_bytes, rend_get, rend_set, NULL };
   rend_t                r   = { .key = 7, .refuse_at = -1 };
   bit_src_t             src = { .counter = 0 };
@@ -1301,7 +1301,7 @@ test_the_restore_edges (void)
 {
   /* an installed renderer is what attach_frames_state needs */
   dp_wfm_synth_state_t *bare = dp_wfm_synth_create (
-      WFM_SYNTH_FRAMES, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
+      DP_WFM_SYNTH_FRAMES, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
   DP_REQUIRE (bare != NULL);
   DP_CHECK (dp_wfm_synth_attach_frames_state (bare, &REND_OPS) == -1);
   /* a frame of more bits than the cap (2^24) is refused, as one of more
@@ -1401,7 +1401,7 @@ test_a_restore_without_the_renderer_or_the_bits (void)
      matches A's. */
   rend_t                ra = { .key = 7, .refuse_at = -1 };
   bit_src_t             sa = { .counter = 0 };
-  dp_wfm_synth_state_t *a = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *a = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
   DP_REQUIRE (a != NULL);
   DP_REQUIRE (dp_wfm_synth_attach_frames (a, render, &ra, NULL, N_BITS, N_OUT)
@@ -1417,7 +1417,7 @@ test_a_restore_without_the_renderer_or_the_bits (void)
 
   rend_t                rb = { .key = 7, .refuse_at = -1 };
   bit_src_t             sb = { .counter = 0 };
-  dp_wfm_synth_state_t *b = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *b = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
   DP_REQUIRE (b != NULL);
   DP_REQUIRE (dp_wfm_synth_attach_frames (b, render, &rb, NULL, N_BITS, N_OUT)
@@ -1436,7 +1436,7 @@ test_a_restore_without_the_renderer_or_the_bits (void)
   /* control: a synth with the renderer attached takes A's blob */
   rend_t                rc = { .key = 7, .refuse_at = -1 };
   bit_src_t             sc = { .counter = 0 };
-  dp_wfm_synth_state_t *c = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *c = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
   DP_REQUIRE (c != NULL);
   DP_REQUIRE (dp_wfm_synth_attach_frames (c, render, &rc, NULL, N_BITS, N_OUT)
@@ -1449,7 +1449,7 @@ test_a_restore_without_the_renderer_or_the_bits (void)
      no refill, its cursor and frame count edited to put a frame in play,
      whose presence byte for the bit source is 0 */
   rend_t                rd = { .key = 7, .refuse_at = -1 };
-  dp_wfm_synth_state_t *d = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *d = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
   DP_REQUIRE (d != NULL);
   DP_REQUIRE (dp_wfm_synth_attach_frames (d, render, &rd, NULL, N_BITS, N_OUT)
@@ -1474,7 +1474,7 @@ test_a_restore_without_the_renderer_or_the_bits (void)
   memcpy (dblob + cursor_at, &mid, 8);
   memcpy (dblob + drawn_at, &one, 8);
   rend_t                re = { .key = 7, .refuse_at = -1 };
-  dp_wfm_synth_state_t *e = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *e = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
   DP_REQUIRE (e != NULL);
   DP_REQUIRE (dp_wfm_synth_attach_frames (e, render, &re, NULL, N_BITS, N_OUT)
@@ -1927,7 +1927,7 @@ test_the_overlap_setter_refuses_what_it_cannot_honor (void)
 {
   rend_t                r   = { .key = 7, .refuse_at = -1 };
   bit_src_t             src = { .counter = 0 };
-  dp_wfm_synth_state_t *s = dp_wfm_synth_create (WFM_SYNTH_FRAMES, 1e6, 0.0,
+  dp_wfm_synth_state_t *s = dp_wfm_synth_create (DP_WFM_SYNTH_FRAMES, 1e6, 0.0,
                                                  200.0, 0, 1, 1, 7, 0, 0, 0.0);
   DP_REQUIRE (s != NULL);
   /* no renderer */

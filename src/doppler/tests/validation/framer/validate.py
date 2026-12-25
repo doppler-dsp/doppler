@@ -1,6 +1,6 @@
 """Certification evidence for the ring's framed face (the framer).
 
-The framer is `DECLARE_DP_BUFFER_FRAMES` in `native/inc/doppler/buffer/
+The framer is `DP_DECLARE_BUFFER_FRAMES` in `native/inc/doppler/buffer/
 buffer.h`: any chunk in, fixed and optionally overlapping frames out, with a
 bounded, serializable carry. It is a face of the ring and has no Python
 binding and is not getting one, so this follows `docs/dev/contributing/
@@ -455,7 +455,7 @@ def build(write: bool = True) -> Report:
     R.md("## 1. The object")
     R.md()
     R.md(
-        "The framed face of the ring (`DECLARE_DP_BUFFER_FRAMES`): any chunk "
+        "The framed face of the ring (`DP_DECLARE_BUFFER_FRAMES`): any chunk "
         "in, fixed and optionally overlapping frames out. `feed` is the only "
         "write path and admits input only as far as the frames it yields fit "
         "the caller's room; `next` hands out each frame zero-copy; `flush` "

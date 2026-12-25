@@ -9,7 +9,7 @@
  * dp_correlator_hit_t::cn0_dbhz_est tracks a known injected C/N0.
  *
  * The peak list (docs/design/async-dsss-receiver.md §7.1):
- * det_peak_list() itself on a synthetic surface -- the gate ends the list,
+ * dp_det_peak_list() itself on a synthetic surface -- the gate ends the list,
  * a zone is circular on both axes, a masked cell is never a candidate,
  * strongest first, never more than asked -- and the engine's face of it:
  * set_max_peaks' bounds, and the held twins riding the state blob (v2).
@@ -506,7 +506,7 @@ _acq_searched_bins_boundary_check (void)
  * band mask copied per chunk on the pool plus the zones (#1243). The second
  * in-band emitter is what pins the copy: the working mask is not
  * zero-initialised, so a skipped copy either lists the outsider or loses
- * the second insider, and det_peak_list's own unit test sees neither. */
+ * the second insider, and dp_det_peak_list's own unit test sees neither. */
 static int
 _acq_band_mask_check (void)
 {
@@ -868,7 +868,7 @@ _acq_tiled_burst_offcentre_check (void)
      native either side in steps of 0.005, off the bin grid. Such a tone reads
      almost equally in both tiles (the tile de-rotates by its own center, and
      the slow-time transform folds it to the same row index of each), so the
-     engine's raw pick can be the neighbor; search_resolve_tile_alias() asks
+     engine's raw pick can be the neighbor; dp_search_resolve_tile_alias() asks
      the block at the row's frequency and one span down and up and moves the
      pick. That hop is only exercised here: the on-bin tones above never need
      it, and a sign slip in it passed test_correlator_search until it was swept
@@ -902,7 +902,7 @@ _acq_tiled_burst_offcentre_check (void)
 
 /* The tile-edge alias's hop, pinned directly (#2275).
  *
- * search_resolve_tile_alias() decides which of two neighbouring tiles an edge
+ * dp_search_resolve_tile_alias() decides which of two neighbouring tiles an edge
  * tone belongs to by asking the block, at the row's frequency and one span
  * down and up. A sweep of tones through the engine goes red under a flipped
  * hop only for the tones whose RAW pick is the alias; nothing asserted that
@@ -958,9 +958,9 @@ _acq_tile_alias_hop_check (void)
          tile. */
       const size_t wrong_dn = (true_row + rows - D) % rows;
       const size_t wrong_up = (true_row + D) % rows;
-      DP_CHECK (search_resolve_tile_alias (a, wrong_dn, col) == true_row);
-      DP_CHECK (search_resolve_tile_alias (a, wrong_up, col) == true_row);
-      DP_CHECK (search_resolve_tile_alias (a, true_row, col) == true_row);
+      DP_CHECK (dp_search_resolve_tile_alias (a, wrong_dn, col) == true_row);
+      DP_CHECK (dp_search_resolve_tile_alias (a, wrong_up, col) == true_row);
+      DP_CHECK (dp_search_resolve_tile_alias (a, true_row, col) == true_row);
     }
   dp_correlator_destroy (a);
 
@@ -972,7 +972,7 @@ _acq_tile_alias_hop_check (void)
   DP_REQUIRE (b != NULL);
   DP_REQUIRE (b->search->window_bins > 1 && b->search->coherent_bins == 1
               && !b->search->blk_raw);
-  DP_CHECK (search_resolve_tile_alias (b, 3, 0) == 3);
+  DP_CHECK (dp_search_resolve_tile_alias (b, 3, 0) == 3);
   dp_correlator_destroy (b);
   return 0;
 }
@@ -984,7 +984,7 @@ _acq_tile_alias_hop_check (void)
  * moves) are pushed a dwell at a time through one engine at 1 worker and
  * one at 4: every field of every hit and every carried twin row must be
  * bit-identical, and every row the 4-worker engine reports must be the one
- * the serial search_resolve_tile_alias() gives its pick. The 1-vs-4
+ * the serial dp_search_resolve_tile_alias() gives its pick. The 1-vs-4
  * comparison alone runs one task body twice, so it is red only on a race;
  * the serial one is red on a wrong body. */
 static int
@@ -999,7 +999,7 @@ _hit_same (const dp_correlator_hit_t *a, const dp_correlator_hit_t *b)
 #undef DP_SAME_FIELD
 }
 
-/* Is the last dwell's peak list the one det_peak_list() makes, which scans
+/* Is the last dwell's peak list the one dp_det_peak_list() makes, which scans
    the whole surface again for every peak? Over the engine's own surface,
    gate, zone and band, on the coherent path, where the surface is mag_buf
    after the push. This is what holds the engine's indexing of its kept
@@ -1012,13 +1012,13 @@ _list_is_rescanned (const dp_correlator_state_t *st)
   const size_t                  n = srch->n_surf, nx = srch->lag_bins;
   const float                   gate
       = st->noise_est > 0.0f ? st->threshold * st->noise_est : HUGE_VALF;
-  det_peak_t want[DP_CORRELATOR_MAX_PEAKS];
+  dp_det_peak_t want[DP_CORRELATOR_MAX_PEAKS];
   uint8_t   *mask = dp_xmalloc (n);
   memcpy (mask, st->band_mask, n);
   const size_t nw
-      = det_peak_list (st->mag_buf, n / nx, nx, gate,
+      = dp_det_peak_list (st->mag_buf, n / nx, nx, gate,
                        st->zone_all_doppler ? n / nx / 2 : srch->interp,
-                       search_list_zone_cols (st), mask, want, st->max_peaks);
+                       dp_search_list_zone_cols (st), mask, want, st->max_peaks);
   free (mask);
   int same = srch->n_noncoh <= 1 && nw == st->n_peaks;
   for (size_t i = 0; same && i < nw; i++)
@@ -1096,10 +1096,10 @@ _acq_tile_alias_fanned_check (void)
                   p++;
                 DP_REQUIRE_MSG (p < four->n_peaks, "every hit is a pick");
                 const size_t col = four->peaks[p].col;
-                const size_t nat = search_native_row (four, four->mag_buf,
+                const size_t nat = dp_search_native_row (four, four->mag_buf,
                                                       four->peaks[p].row, col);
                 DP_CHECK_MSG (
-                    h4[k].row == search_resolve_tile_alias (four, nat, col),
+                    h4[k].row == dp_search_resolve_tile_alias (four, nat, col),
                     "a fanned row is the serial resolve's");
                 p++;
               }
@@ -1449,26 +1449,26 @@ _acq_rate_hypotheses_check (void)
   {
     const float nan = NAN, inf = INFINITY;
     /* Hypothesis 0 takes the first place whatever it reads. */
-    DP_CHECK (search_rate_better (0, nan, -1.0f));
-    DP_CHECK (search_rate_better (0, nan, nan));
-    DP_CHECK (search_rate_better (0, 0.0f, 5.0f));
-    DP_CHECK (search_rate_better (0, -inf, inf));
+    DP_CHECK (dp_search_rate_better (0, nan, -1.0f));
+    DP_CHECK (dp_search_rate_better (0, nan, nan));
+    DP_CHECK (dp_search_rate_better (0, 0.0f, 5.0f));
+    DP_CHECK (dp_search_rate_better (0, -inf, inf));
     /* After it, strictly better wins; NaN never displaces, ties keep. */
-    DP_CHECK (search_rate_better (1, 2.0f, 1.0f));
-    DP_CHECK (!search_rate_better (1, 1.0f, 1.0f));
-    DP_CHECK (!search_rate_better (3, 0.5f, 1.0f));
-    DP_CHECK (!search_rate_better (1, nan, 1.0f));
-    DP_CHECK (!search_rate_better (1, nan, nan));
-    DP_CHECK (!search_rate_better (2, 1.0f, nan));
-    DP_CHECK (search_rate_better (1, inf, 1.0f));
-    DP_CHECK (!search_rate_better (1, inf, inf));
+    DP_CHECK (dp_search_rate_better (1, 2.0f, 1.0f));
+    DP_CHECK (!dp_search_rate_better (1, 1.0f, 1.0f));
+    DP_CHECK (!dp_search_rate_better (3, 0.5f, 1.0f));
+    DP_CHECK (!dp_search_rate_better (1, nan, 1.0f));
+    DP_CHECK (!dp_search_rate_better (1, nan, nan));
+    DP_CHECK (!dp_search_rate_better (2, 1.0f, nan));
+    DP_CHECK (dp_search_rate_better (1, inf, 1.0f));
+    DP_CHECK (!dp_search_rate_better (1, inf, inf));
     /* An all-NaN dwell: the search's loop picks 0 and nothing displaces it. */
     {
       const float stats[5] = { nan, nan, nan, nan, nan };
       float       best     = -1.0f;
       size_t      best_h   = 99;
       for (size_t h = 0; h < 5; h++)
-        if (search_rate_better (h, stats[h], best))
+        if (dp_search_rate_better (h, stats[h], best))
           {
             best   = stats[h];
             best_h = h;
@@ -3294,7 +3294,7 @@ _acq_set_state_carrier_check (void)
       dp_correlator_get_state (b, before);
       for (int bad = 0; bad < 2; bad++)
         {
-          search_extra_t ex;
+          dp_search_extra_t ex;
           memcpy (&ex, (char *)blob + DP_CORRELATOR_SEARCH_EXTRA_OFF,
                   sizeof ex);
           ex.carrier_freq_hz
@@ -4092,7 +4092,7 @@ _acq_resume_check (void)
             const int64_t step = dk < 2 ? (int64_t)frame_n : 1;
             uint64_t      sc;
             const size_t  at = DP_CORRELATOR_SEARCH_EXTRA_OFF
-                               + offsetof (search_extra_t, samples_consumed);
+                               + offsetof (dp_search_extra_t, samples_consumed);
             memcpy (bad, blob, sb);
             memcpy (&sc, bad + at, sizeof sc);
             sc += (uint64_t)(deltas[dk % 2] * step);
@@ -4105,8 +4105,8 @@ _acq_resume_check (void)
         /* ...and the block's epoch and the dwell's looks, which follow
            from the same frame count: each one off, either way, refused.
          */
-        static const size_t fields[] = { offsetof (search_extra_t, blk_epoch),
-                                         offsetof (search_extra_t, nc_count) };
+        static const size_t fields[] = { offsetof (dp_search_extra_t, blk_epoch),
+                                         offsetof (dp_search_extra_t, nc_count) };
         for (size_t fk = 0; fk < 2; fk++)
           for (int sgn = -1; sgn <= 1; sgn += 2)
             {
@@ -4328,7 +4328,7 @@ _search_flavor_cross_load_check (void)
       = burst_from_code (CODE7, 7, 1, spc, cr, 60.0, 0.0, 1e-3, 0.9, 0, 0.0);
   float _Complex ref[14]   = { 1.0f };
   dp_correlator_state_t *d = dp_correlator_create_detector_1d (
-      ref, 14, 1, 1, 13, DET_NOISE_MEAN, 0.0f, 1);
+      ref, 14, 1, 1, 13, DP_DET_NOISE_MEAN, 0.0f, 1);
   DP_REQUIRE (c && b && d);
   /* One look at depth 1 on both: the grid, n, n_noncoh, max_peaks, the
      rate count and the carrier then agree, and so does the size. */
@@ -4416,7 +4416,7 @@ _test_peak_zone (void)
   const size_t nx = a[0]->search->lag_bins;
   /* One tile: many blocks in one chunk, under the narrow zone and the
      whole-Doppler one. */
-  DP_REQUIRE (a[0]->search->n_surf > 4 * DET_PEAK_BLOCK);
+  DP_REQUIRE (a[0]->search->n_surf > 4 * DP_DET_PEAK_BLOCK);
   DP_CHECK_MSG (_list_is_rescanned (a[0]) && _list_is_rescanned (a[2]),
                 "one tile: the list is the rescans'");
   /* Never set: a lag listed twice. */
@@ -4492,9 +4492,9 @@ _test_peak_zone (void)
     DP_CHECK (dst->zone_all_doppler == 1
               && dst->zone_half_chips == (double)spc);
     const size_t   at_flag = DP_CORRELATOR_SEARCH_EXTRA_OFF
-                             + offsetof (search_extra_t, zone_all_doppler);
+                             + offsetof (dp_search_extra_t, zone_all_doppler);
     const size_t   at_half = DP_CORRELATOR_SEARCH_EXTRA_OFF
-                             + offsetof (search_extra_t, zone_half_chips);
+                             + offsetof (dp_search_extra_t, zone_half_chips);
     const uint32_t two     = 2;
     const double   nan     = NAN;
     DP_REQUIRE (dp_correlator_set_peak_zone (dst, 0, 0.0, NULL) == 0);
@@ -5073,8 +5073,8 @@ main (void)
     /* correlator_private.h's other statics are the engine's; naming them keeps
        the compiler quiet about a header-only helper this test does not
        call. */
-    (void)det_ring_create;
-    (void)det_cmp_f32_asc;
+    (void)dp_det_ring_create;
+    (void)dp_det_cmp_f32_asc;
     enum
     {
       NY = 5,
@@ -5089,24 +5089,24 @@ main (void)
     surf[2 * NX + 2] = 9.5f;  /* A's shoulder on the next row: inside  */
     surf[3 * NX + 6] = 8.0f;  /* B: its own peak                       */
     surf[4 * NX + 0] = 5.0f;  /* C: under the gate                     */
-    det_peak_t out[4];
+    dp_det_peak_t out[4];
     memset (mask, 0, sizeof mask);
-    size_t n = det_peak_list (surf, NY, NX, 6.0f, 1, 1, mask, out, 4);
+    size_t n = dp_det_peak_list (surf, NY, NX, 6.0f, 1, 1, mask, out, 4);
     DP_CHECK (n == 2); /* A and B; the shoulders are A's, C is under */
     DP_CHECK (out[0].row == 1 && out[0].col == 2 && out[0].value == 10.0f);
     DP_CHECK (out[1].row == 3 && out[1].col == 6 && out[1].value == 8.0f);
     /* Never more than asked: the same surface, one slot. */
     memset (mask, 0, sizeof mask);
     out[1].value = -1.0f;
-    n            = det_peak_list (surf, NY, NX, 6.0f, 1, 1, mask, out, 1);
+    n            = dp_det_peak_list (surf, NY, NX, 6.0f, 1, 1, mask, out, 1);
     DP_CHECK (n == 1 && out[1].value == -1.0f);
     /* Under the gate for everything: nothing, and the strongest cell is
        what the gate refused (so a caller may still read it at gate -1).
      */
     memset (mask, 0, sizeof mask);
-    DP_CHECK (det_peak_list (surf, NY, NX, 11.0f, 1, 1, mask, out, 4) == 0);
+    DP_CHECK (dp_det_peak_list (surf, NY, NX, 11.0f, 1, 1, mask, out, 4) == 0);
     memset (mask, 0, sizeof mask);
-    DP_CHECK (det_peak_list (surf, NY, NX, -1.0f, 1, 1, mask, out, 1) == 1
+    DP_CHECK (dp_det_peak_list (surf, NY, NX, -1.0f, 1, 1, mask, out, 1) == 1
               && out[0].value == 10.0f);
     /* The zone is circular on both axes: a peak in the corner (0,0) owns
        the cell diagonally across the wrap, (NY-1, NX-1). */
@@ -5116,13 +5116,13 @@ main (void)
     surf[(NY - 1) * NX + (NX - 1)] = 9.0f;
     surf[2 * NX + 4]               = 7.0f;
     memset (mask, 0, sizeof mask);
-    n = det_peak_list (surf, NY, NX, 6.0f, 1, 1, mask, out, 4);
+    n = dp_det_peak_list (surf, NY, NX, 6.0f, 1, 1, mask, out, 4);
     DP_CHECK (n == 2 && out[1].row == 2 && out[1].col == 4);
     /* A masked cell is never a candidate, however large: the band mask.
      */
     memset (mask, 0, sizeof mask);
     mask[0] = 1;
-    n       = det_peak_list (surf, NY, NX, 6.0f, 1, 1, mask, out, 4);
+    n       = dp_det_peak_list (surf, NY, NX, 6.0f, 1, 1, mask, out, 4);
     DP_CHECK (n == 2 && out[0].row == NY - 1 && out[0].col == NX - 1);
     /* Zero zone: only the cell itself is excluded, so the shoulder
      * lists. */
@@ -5131,7 +5131,7 @@ main (void)
     surf[1 * NX + 2] = 10.0f;
     surf[1 * NX + 3] = 9.0f;
     memset (mask, 0, sizeof mask);
-    n = det_peak_list (surf, NY, NX, 6.0f, 0, 0, mask, out, 4);
+    n = dp_det_peak_list (surf, NY, NX, 6.0f, 0, 0, mask, out, 4);
     DP_CHECK (n == 2 && out[1].col == 3);
   }
 
@@ -5156,10 +5156,10 @@ main (void)
           {
             surf[k] = (float)(dp_xs32 (&rng) % 5);
           }
-        det_peak_t a = { 0 }, b = { 0 }; /* unset if a list is empty */
+        dp_det_peak_t a = { 0 }, b = { 0 }; /* unset if a list is empty */
         memset (mask, 0, sizeof mask);
-        size_t na = det_peak_list (surf, NY, NX, -1.0f, 1, 1, mask, &a, 1);
-        size_t nb = det_peak_list (surf, NY, NX, -1.0f, 1, 1, NULL, &b, 1);
+        size_t na = dp_det_peak_list (surf, NY, NX, -1.0f, 1, 1, mask, &a, 1);
+        size_t nb = dp_det_peak_list (surf, NY, NX, -1.0f, 1, 1, NULL, &b, 1);
         if (na != 1 || nb != 1 || a.row != b.row || a.col != b.col
             || a.value != b.value)
           same = 0;
@@ -5174,11 +5174,11 @@ main (void)
     DP_CHECK_MSG (ties_seen > 100, "the surfaces actually carried ties");
     /* The gate still ends the list, and an empty surface lists nothing.
      */
-    det_peak_t g;
+    dp_det_peak_t g;
     for (int k = 0; k < NY * NX; k++)
       surf[k] = 1.0f;
-    DP_CHECK (det_peak_list (surf, NY, NX, 1.0f, 0, 0, NULL, &g, 1) == 0);
-    DP_CHECK (det_peak_list (surf, 0, NX, -1.0f, 0, 0, NULL, &g, 1) == 0);
+    DP_CHECK (dp_det_peak_list (surf, NY, NX, 1.0f, 0, 0, NULL, &g, 1) == 0);
+    DP_CHECK (dp_det_peak_list (surf, 0, NX, -1.0f, 0, 0, NULL, &g, 1) == 0);
   }
 
   /* ── the engine's face: max_peaks bounds, and the held twins in the
@@ -6000,7 +6000,7 @@ main (void)
         DP_CHECK_MSG (t->search->threads_req == 3 && t->search->threads == 3,
                       "the thread request travels in the blob");
         const size_t at_pad
-            = DP_CORRELATOR_SEARCH_EXTRA_OFF + offsetof (search_extra_t, _pad);
+            = DP_CORRELATOR_SEARCH_EXTRA_OFF + offsetof (dp_search_extra_t, _pad);
         const uint32_t one = 1;
         DP_REQUIRE (dp_correlator_set_threads (t, 1) == DP_OK);
         memcpy (bad, blob, sb);

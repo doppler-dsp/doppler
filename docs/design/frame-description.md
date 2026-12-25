@@ -159,7 +159,7 @@ ______________________________________________________________________
 
 ## F. The Field — one text form
 
-A **Field** is `wfm_field_t` given a value a caller can pass: where its bits
+A **Field** is `dp_wfm_field_t` given a value a caller can pass: where its bits
 come from, how long it is, and how many times it repeats. It is the unit a
 caller hands to every face — the CLI, a JSON scene, Python and C.
 
@@ -190,7 +190,7 @@ LFSR   := "galois" | "fibonacci"                   default galois
 Numbers take decimal or `0x` hex, and a token must be consumed whole. `LEN`
 is the **output** length — `0` only as a data source, where it means *unbounded* (§F.5) — and `REG` the register width, `1..64`; they are named
 apart for the reason [the field kinds](#1-fields-where-a-run-of-bits-comes-from)
-give. `LEN * REPS` is at most `WFM_FIELD_MAX_BITS`
+give. `LEN * REPS` is at most `DP_WFM_FIELD_MAX_BITS`
 ([the limits](#the-limits-as-numbers)), and a longer Field is refused naming
 that number. A `0`/`1` string with any other character in it is refused, never
 filtered — a typo that quietly shortens a sync word is the failure this
@@ -207,7 +207,7 @@ closes.
 | `pn:31:5*4`                         | a 31-chip code, sent four times (a preamble)                      |
 | `data:1024`                         | a payload: 1024 bits per frame, drawn from the data source (§F.5) |
 
-**`reps` belongs to the Field**, because `wfm_field_t` carries it: a preamble
+**`reps` belongs to the Field**, because `dp_wfm_field_t` carries it: a preamble
 is not a fifth kind but any of the four repeated. `*` needs quoting in a
 shell (`--acq-code 'pn:31:5*4'`); the docs always quote it.
 
@@ -413,14 +413,14 @@ one way, all three go.
 
 | representation                                                                                                                           | fate                                                                                                                                                                        |
 | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `wfm_frame_desc_t`                                                                                                                       | **the frame**: fields + stages                                                                                                                                              |
+| `dp_wfm_frame_desc_t`                                                                                                                       | **the frame**: fields + stages                                                                                                                                              |
 | a source's `frame`                                                                                                                       | the description, carried as given                                                                                                                                           |
-| the flat framing fields on a `wfm_source_t` — `rs_depth`, `randomise`, `attach_asm`, `convolutional`, `interleave_*`                     | **deleted**. `sync` and `crc` followed in [#1617](https://github.com/doppler-dsp/doppler/issues/1617) and are refused, naming `frame=`; the payload is a data source (§F.5) |
+| the flat framing fields on a `dp_wfm_source_t` — `rs_depth`, `randomise`, `attach_asm`, `convolutional`, `interleave_*`                     | **deleted**. `sync` and `crc` followed in [#1617](https://github.com/doppler-dsp/doppler/issues/1617) and are refused, naming `frame=`; the payload is a data source (§F.5) |
 | the CLI coding flags `--asm`, `--rs-depth`, `--randomise`, `--conv`, `--interleave`, `--interleave-unit`                                 | **deleted**; a coded frame is a `--frame` file                                                                                                                              |
 | the by-name compiler that built a source's frame from those fields                                                                       | **deleted** with what it compiled; a source's frame is its description, or `dp_wfm_frame_fixed()` of the common fields                                                      |
 | the four-field frame struct, its named layout and its describe bridge; the four-field DSSS helpers and the synth's four-field DSSS entry | **deleted**; their callers read the description                                                                                                                             |
 | `ccsds_tm_frame_spec_t` + `dp_ccsds_tm_frame_desc_of()`                                                                                  | **deleted**: literal-only, and a second derivation of covers                                                                                                                |
-| `ccsds_tm_frame_cfg_t`                                                                                                                   | **kept** — it configures the codec's kernels, not a generated frame                                                                                                         |
+| `dp_ccsds_tm_frame_cfg_t`                                                                                                                   | **kept** — it configures the codec's kernels, not a generated frame                                                                                                         |
 | `Frame`'s 38 arguments, `add_field`'s 15, `add_hex`, `add_value`                                                                         | **replaced** by one bit array each; text through `field_bits`                                                                                                               |
 
 **What a source still carries, and why it is not framing.** A DSSS source's
@@ -578,10 +578,10 @@ what lets a caller compare them: `units` / `ok` / `corrected` / `symbols`.
 ### 4. The open end — how the set grows, and how far
 
 A stage's kind is an **open `uint32_t`, not the enumeration above**. Kernels
-come from `wfm_frame_ops_t`, a table looked up by kind that **extends** the
+come from `dp_wfm_frame_ops_t`, a table looked up by kind that **extends** the
 built-ins rather than replacing them — the caller's table is searched first,
 so a component supplying an outer code does not have to restate the CRC.
-`WFM_STAGE_USER` is the first value reserved for callers, and doppler never
+`DP_WFM_STAGE_USER` is the first value reserved for callers, and doppler never
 allocates at or above it.
 
 That is what makes the answer to *"a mission that is not CCSDS"* a
@@ -590,7 +590,7 @@ channel interleaver are shaped like rows in that table rather than like a
 third framer, which is the test this enumeration has to pass.
 
 **The seam is C-level, and that limit is real.** A Python caller can *declare*
-a `WFM_STAGE_USER` kind and cannot supply its kernel, so `build()` refuses:
+a `DP_WFM_STAGE_USER` kind and cannot supply its kernel, so `build()` refuses:
 kernels stay in C by decision
 ([#1125](https://github.com/doppler-dsp/doppler/issues/1125),
 [#1140](https://github.com/doppler-dsp/doppler/issues/1140)). From Python the
@@ -623,11 +623,11 @@ assembles, still decodes against itself, and syncs to nothing.
 
 | limit                  | value  | what it bounds                  |
 | ---------------------- | ------ | ------------------------------- |
-| `WFM_FRAME_MAX_FIELDS` | 16     | fields per description          |
-| `WFM_FRAME_MAX_STAGES` | 8      | stages per description          |
-| `WFM_FRAME_CRC_BITS`   | 16     | the only CRC width              |
-| `WFM_FRAME_NAME_MAX`   | 16     | field-name bytes, NUL included  |
-| `WFM_FIELD_MAX_BITS`   | 261120 | bits in one Field, `LEN * REPS` |
+| `DP_WFM_FRAME_MAX_FIELDS` | 16     | fields per description          |
+| `DP_WFM_FRAME_MAX_STAGES` | 8      | stages per description          |
+| `DP_WFM_FRAME_CRC_BITS`   | 16     | the only CRC width              |
+| `DP_WFM_FRAME_NAME_MAX`   | 16     | field-name bytes, NUL included  |
+| `DP_WFM_FIELD_MAX_BITS`   | 261120 | bits in one Field, `LEN * REPS` |
 
 The field and stage bounds were raised against a measurement rather than a
 feeling: the deepest description doppler builds is six fields and five stages,

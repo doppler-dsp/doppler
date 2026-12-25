@@ -20,7 +20,7 @@
  */
 struct dp_viterbi_state_t
 {
-  conv_code_t code;
+  dp_conv_code_t code;
   size_t      depth;
   uint32_t    nstate;
 
@@ -40,17 +40,17 @@ struct dp_viterbi_state_t
   unsigned *inbit;
 };
 
-/* The declared constructor. A `conv_code_t *` is not expressible in a
+/* The declared constructor. A `dp_conv_code_t *` is not expressible in a
    manifest, so the object takes the polynomials directly -- the array IS the
-   code, and its length gives n. Callers holding a conv_code_t already (the
+   code, and its length gives n. Callers holding a dp_conv_code_t already (the
    CCSDS configuration, the validators) use dp_viterbi_create_code below. */
 dp_viterbi_state_t *
 dp_viterbi_create (const uint32_t *poly, size_t poly_len, uint32_t k,
                    uint32_t invert, size_t depth, uint32_t punct_period,
                    uint32_t punct_mask)
 {
-  conv_code_t c = { 0 };
-  if (!poly || poly_len == 0 || poly_len > CONV_N_MAX)
+  dp_conv_code_t c = { 0 };
+  if (!poly || poly_len == 0 || poly_len > DP_CONV_N_MAX)
     return NULL;
   c.k            = k;
   c.n            = (unsigned)poly_len;
@@ -63,7 +63,7 @@ dp_viterbi_create (const uint32_t *poly, size_t poly_len, uint32_t k,
 }
 
 dp_viterbi_state_t *
-dp_viterbi_create_code (const conv_code_t *c, size_t depth)
+dp_viterbi_create_code (const dp_conv_code_t *c, size_t depth)
 {
   if (!dp_conv_code_valid (c) || depth == 0u)
     return NULL;
@@ -74,7 +74,7 @@ dp_viterbi_create_code (const conv_code_t *c, size_t depth)
 
   s->code   = *c;
   s->depth  = depth;
-  s->nstate = conv_states (c);
+  s->nstate = dp_conv_states (c);
 
   s->pm    = (float *)dp_mallocn (s->nstate, sizeof *s->pm);
   s->pm2   = (float *)dp_mallocn (s->nstate, sizeof *s->pm2);
@@ -141,7 +141,7 @@ dp_viterbi_reset (dp_viterbi_state_t *s)
   memset (s->dec, 0, s->depth * s->nstate);
 }
 
-const conv_code_t *
+const dp_conv_code_t *
 dp_viterbi_code (const dp_viterbi_state_t *s)
 {
   return &s->code;
@@ -185,7 +185,7 @@ size_t
 dp_viterbi_decode (dp_viterbi_state_t *s, const float *llr, size_t n_llr,
                    uint8_t *out, size_t max_out)
 {
-  const conv_code_t *c = &s->code;
+  const dp_conv_code_t *c = &s->code;
   size_t             steps;
   if (!dp_conv_steps_for (c, s->phase, n_llr, &steps))
     return 0;
@@ -194,12 +194,12 @@ dp_viterbi_decode (dp_viterbi_state_t *s, const float *llr, size_t n_llr,
 
   const uint32_t S    = s->nstate;
   const unsigned npat = 1u << c->n;
-  float          bm[1u << CONV_N_MAX];
+  float          bm[1u << DP_CONV_N_MAX];
   size_t         nout = 0;
 
   const int punct = dp_conv_punctured (c);
   size_t    used  = 0; /* transmitted symbols read so far */
-  float     erased[CONV_N_MAX];
+  float     erased[DP_CONV_N_MAX];
 
   for (size_t t = 0; t < steps; t++)
     {
@@ -292,7 +292,7 @@ typedef struct
   uint32_t k;
   uint32_t n;
   uint32_t invert;
-  uint32_t poly[CONV_N_MAX];
+  uint32_t poly[DP_CONV_N_MAX];
 } viterbi_extra_t;
 
 size_t
@@ -306,14 +306,14 @@ dp_viterbi_state_bytes (const dp_viterbi_state_t *s)
 void
 dp_viterbi_get_state (const dp_viterbi_state_t *s, void *blob)
 {
-  DP_GET_OPEN (VITERBI_STATE_MAGIC, VITERBI_STATE_VERSION,
+  DP_GET_OPEN (DP_VITERBI_STATE_MAGIC, DP_VITERBI_STATE_VERSION,
                dp_viterbi_state_bytes (s));
 
   /* memset rather than a designated initializer: the padding a designated
      initializer leaves unspecified (C11 6.7.9p10) is written to the blob
      whole, which reads green on one compiler and red on another. Zeroing
      first defines every byte regardless of what the layout turns out to be.
-     The same reason zeroes poly[n..CONV_N_MAX-1], which conv_code_t does not
+     The same reason zeroes poly[n..DP_CONV_N_MAX-1], which dp_conv_code_t does not
      require a caller to fill -- serializing them would make the blob depend
      on the caller's stack. */
   viterbi_extra_t extra;
@@ -338,7 +338,7 @@ dp_viterbi_get_state (const dp_viterbi_state_t *s, void *blob)
 int
 dp_viterbi_set_state (dp_viterbi_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (VITERBI_STATE_MAGIC, VITERBI_STATE_VERSION,
+  DP_SET_OPEN (DP_VITERBI_STATE_MAGIC, DP_VITERBI_STATE_VERSION,
                dp_viterbi_state_bytes (s));
 
   viterbi_extra_t extra;
@@ -395,7 +395,7 @@ dp_viterbi_set_state (dp_viterbi_state_t *s, const void *blob)
 size_t
 dp_node_sync_scored_symbols (const dp_viterbi_state_t *v, size_t n_llr)
 {
-  const conv_code_t *c = dp_viterbi_code (v);
+  const dp_conv_code_t *c = dp_viterbi_code (v);
   if (dp_conv_punctured (c))
     return 0;
   const size_t nb   = dp_viterbi_decode_max_out (v, (n_llr / c->n) * c->n);
@@ -409,13 +409,13 @@ dp_node_sync_score (dp_viterbi_state_t *v, const float *llr, size_t n_llr)
   if (v == NULL || llr == NULL || dp_conv_punctured (dp_viterbi_code (v)))
     return 0;
 
-  const conv_code_t *c      = dp_viterbi_code (v);
+  const dp_conv_code_t *c      = dp_viterbi_code (v);
   const size_t       n      = c->n;
   const size_t       usable = (n_llr / n) * n;
 
   uint8_t    bits[NODE_SYNC_CHUNK];
-  uint8_t    sym[NODE_SYNC_CHUNK * CONV_N_MAX];
-  conv_enc_t enc;
+  uint8_t    sym[NODE_SYNC_CHUNK * DP_CONV_N_MAX];
+  dp_conv_enc_t enc;
   size_t     errors = 0, consumed = 0, decoded = 0;
 
   /* The warm-up, and it is the DECODER's number rather than the encoder's.
@@ -470,12 +470,12 @@ dp_node_sync_score (dp_viterbi_state_t *v, const float *llr, size_t n_llr)
 
 int
 dp_node_sync_scan (dp_viterbi_state_t *v, const float *llr, size_t n_llr,
-                   node_sync_t *out)
+                   dp_node_sync_t *out)
 {
   if (v == NULL || llr == NULL || dp_conv_punctured (dp_viterbi_code (v)))
     return 0;
 
-  const conv_code_t *c = dp_viterbi_code (v);
+  const dp_conv_code_t *c = dp_viterbi_code (v);
   const size_t       n = c->n;
   if (n_llr < n)
     return 0;
@@ -503,7 +503,7 @@ dp_node_sync_scan (dp_viterbi_state_t *v, const float *llr, size_t n_llr,
         second = e;
     }
 
-  node_sync_t r = { best_p, best, second == SIZE_MAX ? best : second,
+  dp_node_sync_t r = { best_p, best, second == SIZE_MAX ? best : second,
                     dp_node_sync_scored_symbols (v, span), 0u };
   /* A window too short to emit a decision past the traceback scores zero
      everywhere, which is not a decision -- it reports as a margin of 0

@@ -1,7 +1,7 @@
 /*
  * C-level tests for the VM-mirrored ring buffer (buffer/buffer.h).
  *
- * The buffer is a header-only macro (DECLARE_DP_BUFFER) with no _core.c, and
+ * The buffer is a header-only macro (DP_DECLARE_BUFFER) with no _core.c, and
  * the Python tests only run on Linux in normal CI — so this is the only gate
  * that exercises the buffer on macOS arm64 (16 KiB pages), where issue #66
  * lived. The focus is the page-aware sizing: a sub-page request must round up

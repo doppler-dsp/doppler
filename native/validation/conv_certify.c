@@ -48,7 +48,7 @@
 /* CCSDS 131.0-B-3 section 3.3 — the code every number below is measured on
    unless a row says otherwise. It is a CONFIGURATION here, exactly as it is
    everywhere else in the tree. */
-static const conv_code_t CCSDS
+static const dp_conv_code_t CCSDS
     = { .k = 7u, .n = 2u, .poly = { 0171u, 0133u }, .invert = 0x2u };
 
 /** @brief Information bits per BER point. */
@@ -64,7 +64,7 @@ static const conv_code_t CCSDS
  * input. Measuring it any other way would compare two decoders instead of two
  * inputs. */
 static double
-ber_point_code (const conv_code_t *code, double esn0_db, unsigned depth,
+ber_point_code (const dp_conv_code_t *code, double esn0_db, unsigned depth,
                 int hard, uint64_t seed, size_t *bits_out, size_t *errs_out)
 {
   const size_t nbits = NBITS;
@@ -80,7 +80,7 @@ ber_point_code (const conv_code_t *code, double esn0_db, unsigned depth,
   float complex *nz   = malloc (nmax * sizeof *nz);
   float         *llr  = malloc (nmax * sizeof *llr);
   uint8_t       *chip = malloc (nbits);
-  dp_pn_state_t *pn   = dp_pn_create (wfm_synth_mls_poly (15), 1u, 15, 0);
+  dp_pn_state_t *pn   = dp_pn_create (dp_wfm_synth_mls_poly (15), 1u, 15, 0);
 
   double errs = -1.0;
   if (!in || !sym || !dec || !mod || !nz || !llr || !chip || !pn)
@@ -90,7 +90,7 @@ ber_point_code (const conv_code_t *code, double esn0_db, unsigned depth,
   for (size_t i = 0; i < nbits; i++)
     in[i] = (uint8_t)(chip[i] & 1u);
 
-  conv_enc_t e;
+  dp_conv_enc_t e;
   dp_conv_enc_init (&e);
   dp_conv_encode (&e, code, in, nbits, sym, nsym);
   dp_mpsk_map (sym, nsym, mod, 2);
@@ -164,7 +164,7 @@ node_point (double esn0_db, size_t win, uint64_t seed, double *in_sync,
   float complex *nz   = malloc (nsym * sizeof *nz);
   float         *llr  = malloc (nsym * sizeof *llr);
   uint8_t       *chip = malloc (nbits);
-  dp_pn_state_t *pn   = dp_pn_create (wfm_synth_mls_poly (15), 3u, 15, 0);
+  dp_pn_state_t *pn   = dp_pn_create (dp_wfm_synth_mls_poly (15), 3u, 15, 0);
 
   *in_sync = *wrong = *margin = -1.0;
   if (!in || !sym || !mod || !nz || !llr || !chip || !pn)
@@ -174,7 +174,7 @@ node_point (double esn0_db, size_t win, uint64_t seed, double *in_sync,
   for (size_t i = 0; i < nbits; i++)
     in[i] = (uint8_t)(chip[i] & 1u);
 
-  conv_enc_t e;
+  dp_conv_enc_t e;
   dp_conv_enc_init (&e);
   dp_conv_encode (&e, &CCSDS, in, nbits, sym, nsym);
   dp_mpsk_map (sym, nsym, mod, 2);
@@ -193,7 +193,7 @@ node_point (double esn0_db, size_t win, uint64_t seed, double *in_sync,
   dp_viterbi_state_t *v = dp_viterbi_create_code (&CCSDS, DEPTH);
   if (!v)
     goto done;
-  node_sync_t ns;
+  dp_node_sync_t ns;
   if (dp_node_sync_scan (v, llr, nsym, &ns) && ns.symbols)
     {
       *in_sync = (double)ns.errors / (double)ns.symbols;
@@ -325,7 +325,7 @@ main (int argc, char **argv)
 
   for (size_t r = 0; r < sizeof PUNCT / sizeof PUNCT[0]; r++)
     {
-      conv_code_t c  = CCSDS;
+      dp_conv_code_t c  = CCSDS;
       c.punct_period = PUNCT[r].period;
       c.punct_mask   = PUNCT[r].mask;
       for (size_t b = 0; b < sizeof PEBN0 / sizeof PEBN0[0]; b++)

@@ -49,7 +49,7 @@ dsss_br_frame_valid (const dp_dsss_burst_receiver_state_t *s)
 dp_dsss_burst_receiver_state_t *
 dp_dsss_burst_receiver_create_desc (
     const uint8_t *acq_code, size_t acq_code_len, const uint8_t *data_code,
-    size_t data_code_len, const wfm_frame_desc_t *frame, size_t reps,
+    size_t data_code_len, const dp_wfm_frame_desc_t *frame, size_t reps,
     size_t spc, double chip_rate, double cn0_dbhz, double doppler_uncertainty,
     double pfa, double pd, double carrier_hz, double max_rate,
     size_t est_segments, const char **why)
@@ -202,7 +202,7 @@ fail:
 dp_dsss_burst_receiver_state_t *
 dp_dsss_burst_receiver_create_frame (
     const uint8_t *acq_code, size_t acq_code_len, const uint8_t *data_code,
-    size_t data_code_len, const wfm_frame_desc_t *frame, size_t reps,
+    size_t data_code_len, const dp_wfm_frame_desc_t *frame, size_t reps,
     size_t spc, double chip_rate, double cn0_dbhz, double doppler_uncertainty,
     double pfa, double pd, double carrier_hz, double max_rate,
     size_t est_segments)
@@ -299,7 +299,7 @@ dsss_br_demod_one (dp_dsss_burst_receiver_state_t *s, size_t i, uint8_t *out,
                    size_t max_out)
 {
   const float _Complex        *w  = dp_burst_capture_window (s->cap, i);
-  const burst_capture_event_t *ce = dp_burst_capture_event_at (s->cap, i);
+  const dp_burst_capture_event_t *ce = dp_burst_capture_event_at (s->cap, i);
   if (!w || !ce)
     return 0;
 
@@ -350,7 +350,7 @@ dsss_br_demod_one (dp_dsss_burst_receiver_state_t *s, size_t i, uint8_t *out,
       s->ev_cap  = cap;
     }
   {
-    dsss_br_event_t *r = &s->ev[s->ev_len++];
+    dp_dsss_br_event_t *r = &s->ev[s->ev_len++];
     /* Zeroed first: the record ends in a uint8_t, so it carries trailing
        struct padding no field below writes, and events() copies whole rows
        out of this realloc'd buffer. Unzeroed, those bytes were whatever the
@@ -440,7 +440,7 @@ dp_dsss_burst_receiver_events_max_out (dp_dsss_burst_receiver_state_t *state)
 
 size_t
 dp_dsss_burst_receiver_events (dp_dsss_burst_receiver_state_t *state, size_t n,
-                               dsss_br_event_t *out, size_t max_out)
+                               dp_dsss_br_event_t *out, size_t max_out)
 {
   (void)n; /* see the header: the count is the last push's, not a request */
   size_t rows = state->ev_len < max_out ? state->ev_len : max_out;
@@ -621,8 +621,8 @@ void
 dp_dsss_burst_receiver_get_state (const dp_dsss_burst_receiver_state_t *s,
                                   void                                 *blob)
 {
-  DP_GET_OPEN (DSSS_BURST_RECEIVER_STATE_MAGIC,
-               DSSS_BURST_RECEIVER_STATE_VERSION,
+  DP_GET_OPEN (DP_DSSS_BURST_RECEIVER_STATE_MAGIC,
+               DP_DSSS_BURST_RECEIVER_STATE_VERSION,
                dp_dsss_burst_receiver_state_bytes (s));
 
   dp_w_u64 (&_w, s->n_bursts);
@@ -652,8 +652,8 @@ dp_dsss_burst_receiver_set_state (dp_dsss_burst_receiver_state_t *s,
   /* Opens with dp_state_validate, so a wrong-object, wrong-version,
      wrong-size or foreign-endian blob is REJECTED rather than
      reinterpreted. */
-  DP_SET_OPEN (DSSS_BURST_RECEIVER_STATE_MAGIC,
-               DSSS_BURST_RECEIVER_STATE_VERSION,
+  DP_SET_OPEN (DP_DSSS_BURST_RECEIVER_STATE_MAGIC,
+               DP_DSSS_BURST_RECEIVER_STATE_VERSION,
                dp_dsss_burst_receiver_state_bytes (s));
 
   s->n_bursts           = dp_r_u64 (&_r);

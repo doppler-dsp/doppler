@@ -411,7 +411,7 @@
         "window": {
           "type": "integer",
           "minimum": 0,
-          "description": "For type=ofdm: the transition window in samples at the output rate, 0 for none. For 802.11, at most 80 times fs over bandwidth (the shortest OFDM symbol), and unset (WFM_WINDOW_UNSET, 2**64 - 1) is the 100 ns default, 2 * fs / bandwidth samples; for lte or nr, at most the shorter cyclic prefix, 144 n_fft / 2048 samples, and unset is none. A scene or a record written from the source holds the count. A Synth reads that count at its fs: an unset 802.11 window reads 2, 4 or 8 at 1, 2 or 4 times the bandwidth, and at an fs with no oversampling WFM_WINDOW_UNSET, 2**64 - 1, which the scene is refused for; an unset lte or nr window reads 0. What is stored, set and written is what was given. A record holds the resolved value, never the absence."
+          "description": "For type=ofdm: the transition window in samples at the output rate, 0 for none. For 802.11, at most 80 times fs over bandwidth (the shortest OFDM symbol), and unset (DP_WFM_WINDOW_UNSET, 2**64 - 1) is the 100 ns default, 2 * fs / bandwidth samples; for lte or nr, at most the shorter cyclic prefix, 144 n_fft / 2048 samples, and unset is none. A scene or a record written from the source holds the count. A Synth reads that count at its fs: an unset 802.11 window reads 2, 4 or 8 at 1, 2 or 4 times the bandwidth, and at an fs with no oversampling DP_WFM_WINDOW_UNSET, 2**64 - 1, which the scene is refused for; an unset lte or nr window reads 0. What is stored, set and written is what was given. A record holds the resolved value, never the absence."
         },
         "mac": {
           "type": "string",
@@ -478,7 +478,7 @@
       ]
     },
     "frame_desc": {
-      "description": "The FRAME, as a description, when the source carries one: fields in wire order and stages that each name the span they cover. It is the only way to add a coding stage (crc16, rs, randomise, interleave, conv, or a kind of your own) and how a CCSDS CADU is written. Present, it IS the frame: an unspread preamble beside it is refused, and a sync word or a CRC is a field or a stage of this object -- the keys \"sync\" and \"crc\" are retired and refused, naming \"frame\". When it is absent, acq_code and the data source describe the common frame [preamble x reps | data]. `wfmgen --frame FILE` reads this same object, and `--sync` and `--crc` build one for you. KERNELS are not in here and cannot be: a stage names a KIND, and the code that runs it is a wfm_frame_ops_t entry a caller supplies in C.",
+      "description": "The FRAME, as a description, when the source carries one: fields in wire order and stages that each name the span they cover. It is the only way to add a coding stage (crc16, rs, randomise, interleave, conv, or a kind of your own) and how a CCSDS CADU is written. Present, it IS the frame: an unspread preamble beside it is refused, and a sync word or a CRC is a field or a stage of this object -- the keys \"sync\" and \"crc\" are retired and refused, naming \"frame\". When it is absent, acq_code and the data source describe the common frame [preamble x reps | data]. `wfmgen --frame FILE` reads this same object, and `--sync` and `--crc` build one for you. KERNELS are not in here and cannot be: a stage names a KIND, and the code that runs it is a dp_wfm_frame_ops_t entry a caller supplies in C.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -541,7 +541,7 @@
                     "minimum": 0
                   }
                 ],
-                "description": "Which transform. A NAME for a kind doppler names, or the raw INTEGER for a caller's own — allocated from WFM_STAGE_USER (4096) up, which doppler promises never to allocate at or above. Both spellings are accepted on input; the writer emits a name when it has one. A name-only encoding could not carry a caller's kind at all; a number-only one would spell doppler's own stages as magic constants. An unknown NAME is refused rather than defaulted, because kind 0 is crc16 and a defaulting reader would turn every typo into a CRC stage."
+                "description": "Which transform. A NAME for a kind doppler names, or the raw INTEGER for a caller's own — allocated from DP_WFM_STAGE_USER (4096) up, which doppler promises never to allocate at or above. Both spellings are accepted on input; the writer emits a name when it has one. A name-only encoding could not carry a caller's kind at all; a number-only one would spell doppler's own stages as magic constants. An unknown NAME is refused rather than defaulted, because kind 0 is crc16 and a defaulting reader would turn every typo into a CRC stage."
               },
               "first_field": {
                 "type": "integer",

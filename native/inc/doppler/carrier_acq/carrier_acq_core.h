@@ -90,7 +90,7 @@ typedef struct {
     int32_t   id_hz;    /**< "<prefix>.hz"    -- the peak's frequency.  */
     int32_t   id_n;     /**< "<prefix>.n"     -- blocks folded.         */
     int32_t   id_ready; /**< "<prefix>.ready" -- the decision, 0/1.     */
-} carrier_acq_tlm_t;
+} dp_carrier_acq_tlm_t;
 
 /**
  * @brief CarrierAcquisition state: owned PSD and detector children,
@@ -135,7 +135,7 @@ typedef struct {
                             *  (see dp_carrier_acq_create()'s own doc).     */
     size_t nfft;          /**< PSD / template length, bins (config,
                                from the PSD core at create()).        */
-    carrier_acq_tlm_t tlm; /**< Telemetry attachment; not in the blob. */
+    dp_carrier_acq_tlm_t tlm; /**< Telemetry attachment; not in the blob. */
 } dp_carrier_acq_state_t;
 
 /**
@@ -360,12 +360,12 @@ int dp_carrier_acq_set_telemetry(dp_carrier_acq_state_t *state,
  * correlator_core does not hash-verify its own reference spectra
  * either). */
 /** @brief State-blob magic ("CAQR"); set_state() rejects any other. */
-#define CARRIER_ACQ_STATE_MAGIC DP_FOURCC('C', 'A', 'Q', 'R')
+#define DP_CARRIER_ACQ_STATE_MAGIC DP_FOURCC('C', 'A', 'Q', 'R')
 /** @brief State-blob layout version; bumped when the payload changes.
  *  Version 2: the nested detector blob is the one correlator's 'CORL', in
  *  its 1-D detector flavor (#2752 steps 3.2 and 3.3, between which no
  *  release was cut, so 3.3's change rides the same unreleased version). */
-#define CARRIER_ACQ_STATE_VERSION 2u
+#define DP_CARRIER_ACQ_STATE_VERSION 2u
 /**
  * @brief Size of this instance's serialized state blob.
  * @param state  Instance to size (non-NULL).

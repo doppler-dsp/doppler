@@ -67,7 +67,7 @@ main (void)
   printf ("block = %d samples, %d phases, span %d, %d rounds\n\n", BENCH_N,
           NUM_PHASES, SPAN, ITERATIONS);
 
-  const int         teds[2]  = { RATESYNC_TED_GARDNER, RATESYNC_TED_DTTL };
+  const int         teds[2]  = { DP_RATESYNC_TED_GARDNER, DP_RATESYNC_TED_DTTL };
   const char *const tname[2] = { "gardner", "dttl" };
   const double      spss[2]  = { 4.0, 8.0 };
   static double     t_st[2][2][ITERATIONS];
@@ -76,7 +76,7 @@ main (void)
     for (int p = 0; p < 2; p++)
       {
         dp_ratesync_state_t *s
-            = dp_ratesync_create (spss[p], RATESYNC_PULSE_RRC, 0.35, SPAN,
+            = dp_ratesync_create (spss[p], DP_RATESYNC_PULSE_RRC, 0.35, SPAN,
                                   M_ARMS, NUM_PHASES, 0.01, 0.707, teds[d]);
         if (!s)
           {

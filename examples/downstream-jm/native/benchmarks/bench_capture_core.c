@@ -58,7 +58,7 @@ write_fixture (void)
   for (size_t i = 0; i < NUM_SAMPLES; i++)
     buf[i] = (float)(i % 64) / 128.0f + I * (float)(i % 32) / 128.0f;
 
-  w = dp_wfm_writer_create (FIXTURE, FS, (int)WFM_FT_BLUE, ST_CI16, ENDIAN_LE,
+  w = dp_wfm_writer_create (FIXTURE, FS, (int)DP_WFM_FT_BLUE, ST_CI16, ENDIAN_LE,
                             FC, 0, 0.0, 0.0, false);
   if (w == NULL)
     {

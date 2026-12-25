@@ -11,6 +11,6 @@ dp_mul_q15 (const int16_t *a, size_t a_len, const int16_t *b, size_t b_len,
   for (size_t i = 0; i < n; i++)
     {
       int32_t p = (int32_t)a[i] * b[i] + (1 << 14);
-      out[i]    = sat16 (p >> 15);
+      out[i]    = dp_sat16 (p >> 15);
     }
 }

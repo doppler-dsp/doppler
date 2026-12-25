@@ -426,7 +426,7 @@ def test_construction_with_half_a_pair_is_refused(make):
 
 
 def _synth_fs_default() -> float:
-    """``WFM_SYNTH_FS_DEFAULT``, the constant the manifest names.
+    """``DP_WFM_SYNTH_FS_DEFAULT``, the constant the manifest names.
 
     The Synth's constructor takes it by ``default_raw`` (just-makeit
     0.136.0, gh-2747) and the ofdm rule reads it, so the two are one
@@ -436,13 +436,13 @@ def _synth_fs_default() -> float:
         encoding="utf-8"
     )
     named = float(
-        re.search(r"#define WFM_SYNTH_FS_DEFAULT (\S+)", hdr).group(1)
+        re.search(r"#define DP_WFM_SYNTH_FS_DEFAULT (\S+)", hdr).group(1)
     )
     man = tomllib.loads(
         (ROOT / "objects/wfm_synth.toml").read_text(encoding="utf-8")
     )
     fs = next(p for p in man["wfm_synth"]["init_params"] if p["name"] == "fs")
-    assert fs["default_raw"] == "WFM_SYNTH_FS_DEFAULT" and "default" not in fs
+    assert fs["default_raw"] == "DP_WFM_SYNTH_FS_DEFAULT" and "default" not in fs
     return named
 
 

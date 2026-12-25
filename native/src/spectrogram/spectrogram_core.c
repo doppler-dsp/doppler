@@ -215,7 +215,7 @@ dp_spectrogram_state_bytes (const dp_spectrogram_state_t *s)
 void
 dp_spectrogram_get_state (const dp_spectrogram_state_t *s, void *blob)
 {
-  DP_GET_OPEN (SPECTROGRAM_STATE_MAGIC, SPECTROGRAM_STATE_VERSION,
+  DP_GET_OPEN (DP_SPECTROGRAM_STATE_MAGIC, DP_SPECTROGRAM_STATE_VERSION,
                dp_spectrogram_state_bytes (s));
   dp_w_u32 (&_w, (uint32_t)s->mode);
   dp_w_u64 (&_w, (uint64_t)s->nfft);
@@ -228,7 +228,7 @@ dp_spectrogram_get_state (const dp_spectrogram_state_t *s, void *blob)
 int
 dp_spectrogram_set_state (dp_spectrogram_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (SPECTROGRAM_STATE_MAGIC, SPECTROGRAM_STATE_VERSION,
+  DP_SET_OPEN (DP_SPECTROGRAM_STATE_MAGIC, DP_SPECTROGRAM_STATE_VERSION,
                dp_spectrogram_state_bytes (s));
   /* Read the configuration and refuse a mismatch before anything is written:
    * the object is unchanged on a refusal. */

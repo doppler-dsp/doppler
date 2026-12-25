@@ -32,9 +32,9 @@
 
 #include <string.h>
 
-/* CCSDS 131.0-B-3 section 3.3, as a conv_code_t: G1 = 171, G2 = 133 octal,
+/* CCSDS 131.0-B-3 section 3.3, as a dp_conv_code_t: G1 = 171, G2 = 133 octal,
    with the inversion on the SECOND output and nothing else. */
-static const conv_code_t CCSDS
+static const dp_conv_code_t CCSDS
     = { .k = 7u, .n = 2u, .poly = { 0171u, 0133u }, .invert = 0x2u };
 
 int
@@ -48,17 +48,17 @@ main (void)
    */
   {
     DP_CHECK (dp_conv_code_valid (&CCSDS));
-    conv_code_t bad = CCSDS;
+    dp_conv_code_t bad = CCSDS;
     bad.k           = 1u;
     DP_CHECK_MSG (!dp_conv_code_valid (&bad), "k < 2 is not a code");
     bad   = CCSDS;
-    bad.k = CONV_K_MAX + 1u;
+    bad.k = DP_CONV_K_MAX + 1u;
     DP_CHECK (!dp_conv_code_valid (&bad));
     bad   = CCSDS;
     bad.n = 0u;
     DP_CHECK (!dp_conv_code_valid (&bad));
     bad   = CCSDS;
-    bad.n = CONV_N_MAX + 1u;
+    bad.n = DP_CONV_N_MAX + 1u;
     DP_CHECK (!dp_conv_code_valid (&bad));
     bad         = CCSDS;
     bad.poly[1] = 0u;
@@ -68,7 +68,7 @@ main (void)
     DP_CHECK_MSG (!dp_conv_code_valid (&bad),
                   "a polynomial wider than k lost its alignment");
     DP_CHECK (!dp_conv_code_valid (NULL));
-    DP_CHECK (conv_states (&CCSDS) == 64u);
+    DP_CHECK (dp_conv_states (&CCSDS) == 64u);
   }
 
   /* ── 2. the impulse response IS the generator polynomial ───────────────
@@ -82,7 +82,7 @@ main (void)
    * inversion applied to the wrong output.
    */
   {
-    static const conv_code_t IMP[] = {
+    static const dp_conv_code_t IMP[] = {
       { .k = 3u, .n = 2u, .poly = { 07u, 05u }, .invert = 0u },
       { .k      = 7u,
         .n      = 2u,
@@ -93,10 +93,10 @@ main (void)
     };
     for (size_t ci = 0; ci < sizeof IMP / sizeof IMP[0]; ci++)
       {
-        const conv_code_t *c              = &IMP[ci];
-        uint8_t            in[CONV_K_MAX] = { 1u };
-        uint8_t            out[CONV_K_MAX * CONV_N_MAX];
-        conv_enc_t         e;
+        const dp_conv_code_t *c              = &IMP[ci];
+        uint8_t            in[DP_CONV_K_MAX] = { 1u };
+        uint8_t            out[DP_CONV_K_MAX * DP_CONV_N_MAX];
+        dp_conv_enc_t         e;
         dp_conv_enc_init (&e);
         const size_t got = dp_conv_encode (&e, c, in, c->k, out, sizeof out);
         DP_REQUIRE (got == (size_t)c->k * c->n);
@@ -118,7 +118,7 @@ main (void)
       }
   }
 
-  /* ── 2b. dp_conv_outputs and conv_next_state, the two the trellis is built
+  /* ── 2b. dp_conv_outputs and dp_conv_next_state, the two the trellis is built
    *      from — and which nothing here had ever called ─────────────────────
    *
    * The file docstring calls `dp_conv_outputs` "the only place that says what
@@ -130,7 +130,7 @@ main (void)
    * anyone extending this must do) reads them directly.
    *
    * So: run the description BY HAND — `dp_conv_outputs` for the symbols,
-   * `conv_next_state` for the state — and require the result to equal what
+   * `dp_conv_next_state` for the state — and require the result to equal what
    * `dp_conv_encode` produced for the same bits. Two independent expressions
    * of the same code, which is what the docstring claims this file pins.
    */
@@ -142,7 +142,7 @@ main (void)
     uint8_t  in[N], sym[3 * N];
     uint32_t st = 90210u;
 
-    const conv_code_t codes[3] = {
+    const dp_conv_code_t codes[3] = {
       CCSDS,
       { .k = 3u, .n = 2u, .poly = { 07u, 05u }, .invert = 0u },
       { .k = 5u, .n = 3u, .poly = { 025u, 033u, 037u }, .invert = 0x5u }
@@ -150,11 +150,11 @@ main (void)
 
     for (size_t ci = 0; ci < 3u; ci++)
       {
-        const conv_code_t *c = &codes[ci];
+        const dp_conv_code_t *c = &codes[ci];
         for (int i = 0; i < N; i++)
           in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
 
-        conv_enc_t e;
+        dp_conv_enc_t e;
         dp_conv_enc_init (&e);
         const size_t ns = dp_conv_encode (&e, c, in, N, sym, sizeof sym);
         DP_REQUIRE (ns == (size_t)N * c->n);
@@ -175,7 +175,7 @@ main (void)
                 if (((w >> j) & 1u) != sym[(size_t)i * c->n + j])
                   same = 0;
               }
-            state = conv_next_state (c, state, in[i]);
+            state = dp_conv_next_state (c, state, in[i]);
           }
         DP_CHECK_MSG (same,
                       "the trellis run by hand from dp_conv_outputs and "
@@ -209,7 +209,7 @@ main (void)
     for (int i = 0; i < N; i++)
       in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
 
-    conv_enc_t s;
+    dp_conv_enc_t s;
     dp_conv_enc_init (&s);
     dp_conv_encode (&s, &CCSDS, in, N, whole, sizeof whole);
 
@@ -224,8 +224,8 @@ main (void)
   /* ── 4. the refusals, each verified by a poisoned buffer ───────────────*/
   {
     uint8_t     in[8] = { 0 }, out[16];
-    conv_enc_t  e;
-    conv_code_t bad = CCSDS;
+    dp_conv_enc_t  e;
+    dp_conv_code_t bad = CCSDS;
     bad.poly[0]     = 0u;
 
     dp_conv_enc_init (&e);
@@ -248,14 +248,14 @@ main (void)
    */
   {
     /* P = 3, n = 2: bit i*2+j. Keep indices 0 1 2 5 of each 6. */
-    conv_code_t p34  = CCSDS;
+    dp_conv_code_t p34  = CCSDS;
     p34.punct_period = 3u;
     p34.punct_mask   = 0x27u; /* 0b100111 */
     DP_CHECK_MSG (dp_conv_code_valid (&p34), "a pattern that fits is a code");
     DP_CHECK (dp_conv_punctured (&p34));
 
     /* both-zero is none; one without the other is a typo */
-    conv_code_t bad = CCSDS;
+    dp_conv_code_t bad = CCSDS;
     bad.punct_mask  = 0x3u;
     DP_CHECK_MSG (!dp_conv_code_valid (&bad), "a mask with no period");
     bad              = CCSDS;
@@ -280,7 +280,7 @@ main (void)
     };
     static const uint8_t in[N] = { 1, 0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0 };
     uint8_t              mother[2 * N], got[2 * N];
-    conv_enc_t           e;
+    dp_conv_enc_t           e;
     dp_conv_enc_init (&e);
     dp_conv_encode (&e, &CCSDS, in, N, mother, sizeof mother);
 
@@ -331,7 +331,7 @@ main (void)
     } pat[] = { { 3u, 0x27u }, { 2u, 0x7u }, { 5u, 0x3AFu }, { 7u, 0x2FFFu } };
     for (size_t q = 0; q < sizeof pat / sizeof pat[0]; q++)
       {
-        conv_code_t c  = CCSDS;
+        dp_conv_code_t c  = CCSDS;
         c.punct_period = pat[q].period;
         c.punct_mask   = pat[q].mask;
         DP_REQUIRE (dp_conv_code_valid (&c));
@@ -370,11 +370,11 @@ main (void)
 
   /* ── 5c. refusals, by a poisoned buffer ────────────────────────────────*/
   {
-    conv_code_t p    = CCSDS;
+    dp_conv_code_t p    = CCSDS;
     p.punct_period   = 3u;
     p.punct_mask     = 0x27u;
     uint8_t    in[6] = { 1, 1, 0, 1, 0, 1 }, out[8];
-    conv_enc_t e;
+    dp_conv_enc_t e;
     dp_conv_enc_init (&e);
     memset (out, 0xAA, sizeof out);
     DP_CHECK_MSG (dp_conv_encode (&e, &p, in, 6, out, 7) == 0,

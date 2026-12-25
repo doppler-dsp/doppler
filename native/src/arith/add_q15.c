@@ -9,5 +9,5 @@ dp_add_q15 (const int16_t *a, size_t a_len, const int16_t *b, size_t b_len,
 {
   size_t n = a_len < b_len ? a_len : b_len;
   for (size_t i = 0; i < n; i++)
-    out[i] = sat16 ((int32_t)a[i] + b[i]);
+    out[i] = dp_sat16 ((int32_t)a[i] + b[i]);
 }

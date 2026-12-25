@@ -240,8 +240,8 @@ main (void)
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++)
       {
         const uint64_t v = (uint64_t)bad[i];
-        DP_STATE_FORGE_TEST (dp_delay, d, DELAY_STATE_MAGIC,
-                             DELAY_STATE_VERSION, sizeof (dp_state_hdr_t), &v,
+        DP_STATE_FORGE_TEST (dp_delay, d, DP_DELAY_STATE_MAGIC,
+                             DP_DELAY_STATE_VERSION, sizeof (dp_state_hdr_t), &v,
                              sizeof v);
       }
     dp_delay_destroy (d);

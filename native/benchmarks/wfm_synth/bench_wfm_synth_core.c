@@ -65,7 +65,7 @@ bench_cfg_rrc (const char *name, int type, int sps, int pnlen, double snr,
       printf ("  %-26s   (create failed)\n", name);
       return;
     }
-  size_t ntaps = wfm_rrc_ntaps (sps, 8);
+  size_t ntaps = dp_wfm_rrc_ntaps (sps, 8);
   float *taps  = malloc (ntaps * sizeof (float));
   dp_wfm_rrc_taps (0.35, sps, 8, taps);
   dp_wfm_synth_set_rrc (obj, taps, ntaps);

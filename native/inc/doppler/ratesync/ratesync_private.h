@@ -45,7 +45,7 @@ extern "C"
  * @return The instant, in the owner's inputs since its create or reset.
  */
 static inline double
-dp_ratesync_loop_next_read (const ratesync_loop_t *l, double decim,
+dp_ratesync_loop_next_read (const dp_ratesync_loop_t *l, double decim,
                             uint64_t term_in, double delay)
 {
   return decim * ((double)term_in + dp_resamp_get_ctrl_lead (l->term))
@@ -71,7 +71,7 @@ dp_ratesync_loop_next_read (const ratesync_loop_t *l, double decim,
  * @return DP_OK, or DP_ERR_INVALID with nothing changed: a non-finite
  *         @p eye, a loop with no cascade bound, a @p rate out of range.
  */
-int dp_ratesync_loop_seed_eye (ratesync_loop_t *l, double decim,
+int dp_ratesync_loop_seed_eye (dp_ratesync_loop_t *l, double decim,
                                double t_next, double eye, double rate,
                                int set_rate);
 
@@ -83,7 +83,7 @@ int dp_ratesync_loop_seed_eye (ratesync_loop_t *l, double decim,
  * first input of an acquisition (`*run` 0) resets the estimator and
  * marks its index as the block's origin, so the estimate's `eye` counts
  * from there; a block of @p symbols symbols (at the estimator's
- * TIMING_EST_MATCHED_SPS) is closed, and one whose quality is at or above
+ * DP_TIMING_EST_MATCHED_SPS) is closed, and one whose quality is at or above
  * @p quality returns its eye on the owner's timeline. A block that does
  * not pass is dropped and the next one starts on the next input.
  * Seeding from the eye (dp_ratesync_loop_seed_eye()) ends the

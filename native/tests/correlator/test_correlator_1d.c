@@ -328,8 +328,8 @@ main (void)
     const size_t at     = sizeof (dp_state_hdr_t) + 6 * sizeof (uint64_t);
     uint64_t     forged = 3; /* == dwell: never dumps again */
     memcpy (blob + at, &forged, sizeof forged);
-    DP_CHECK (dp_state_validate (blob, sb, CORRELATOR_STATE_MAGIC,
-                                 CORRELATOR_STATE_VERSION)
+    DP_CHECK (dp_state_validate (blob, sb, DP_CORRELATOR_STATE_MAGIC,
+                                 DP_CORRELATOR_STATE_VERSION)
               == DP_OK);
     DP_CHECK (dp_correlator_set_state (obj, blob) == DP_ERR_INVALID);
     dp_correlator_get_state (obj, after);

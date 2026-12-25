@@ -223,7 +223,7 @@ input past the last hit it had room for.
 
 ## 6. State
 
-One magic, `CORL`, and one version (`CORRELATOR_STATE_VERSION`). The flavor
+One magic, `CORL`, and one version (`DP_CORRELATOR_STATE_VERSION`). The flavor
 is the blob's first payload field, a u64 and a reject key, so a blob from one
 flavor is refused by every other; then each layer packs its own fields once.
 
@@ -424,7 +424,7 @@ code-rate ramp. Its definition, its two schedules and its one rule
 
 ## 8. Detection
 
-- **The peak list** (`det_peak_list`) is the one peak picker for every
+- **The peak list** (`dp_det_peak_list`) is the one peak picker for every
     detecting flavor: one peak for a detector, up to `max_peaks` for a
     search, zoned by the peak zone (below). On equal cells it keeps the
     lowest index.

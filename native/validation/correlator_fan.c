@@ -32,7 +32,7 @@
 #define CALLS 101    /* timed calls a cell, each way           */
 #define WARM 6       /* and untimed ones before them           */
 #define GAP_US 300.0 /* long enough for the workers to park    */
-#define SPAN 256     /* the search's span (DET_PEAK_BLOCK)     */
+#define SPAN 256     /* the search's span (DP_DET_PEAK_BLOCK)     */
 #define D_MAX 144    /* the deepest block: 415.1's at 2.2 GHz  */
 
 static const size_t depths[] = { 4, 8, 12, 16, 24, 32, 48, 64, 96, D_MAX };

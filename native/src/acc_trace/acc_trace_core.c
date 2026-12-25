@@ -31,7 +31,7 @@
 static int
 acc_trace_alpha_ok (int mode, double alpha)
 {
-  return mode != ACC_TRACE_EXP || (alpha > 0.0 && alpha <= 1.0);
+  return mode != DP_ACC_TRACE_EXP || (alpha > 0.0 && alpha <= 1.0);
 }
 
 dp_acc_trace_state_t *
@@ -42,7 +42,7 @@ dp_acc_trace_create (size_t n, int mode, double alpha)
      error rather than a NULL. */
   size_t bytes;
   if (n == 0 || !dp_size_mul (n, sizeof (double), &bytes)
-      || mode < ACC_TRACE_MEAN || mode > ACC_TRACE_MINHOLD)
+      || mode < DP_ACC_TRACE_MEAN || mode > DP_ACC_TRACE_MINHOLD)
     return NULL;
   if (!acc_trace_alpha_ok (mode, alpha))
     return NULL;
@@ -59,7 +59,7 @@ dp_acc_trace_create (size_t n, int mode, double alpha)
     }
 
   s->n     = n;
-  s->mode  = (acc_trace_mode_t)mode;
+  s->mode  = (dp_acc_trace_mode_t)mode;
   s->alpha = alpha;
   s->count = 0;
   return s;
@@ -110,7 +110,7 @@ dp_acc_trace_state_bytes (const dp_acc_trace_state_t *s)
 void
 dp_acc_trace_get_state (const dp_acc_trace_state_t *s, void *blob)
 {
-  DP_GET_OPEN (ACC_TRACE_STATE_MAGIC, ACC_TRACE_STATE_VERSION,
+  DP_GET_OPEN (DP_ACC_TRACE_STATE_MAGIC, DP_ACC_TRACE_STATE_VERSION,
                dp_acc_trace_state_bytes (s));
   dp_w_u32 (&_w, (uint32_t)s->mode);
   dp_w_u64 (&_w, s->count);
@@ -121,7 +121,7 @@ dp_acc_trace_get_state (const dp_acc_trace_state_t *s, void *blob)
 int
 dp_acc_trace_set_state (dp_acc_trace_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (ACC_TRACE_STATE_MAGIC, ACC_TRACE_STATE_VERSION,
+  DP_SET_OPEN (DP_ACC_TRACE_STATE_MAGIC, DP_ACC_TRACE_STATE_VERSION,
                dp_acc_trace_state_bytes (s));
   const uint32_t mode  = dp_r_u32 (&_r);
   const uint64_t count = dp_r_u64 (&_r);
@@ -177,12 +177,12 @@ dp_acc_trace_accumulate (dp_acc_trace_state_t *state, const float *p,
 
   switch (state->mode)
     {
-    case ACC_TRACE_MEAN:
+    case DP_ACC_TRACE_MEAN:
       /* The per-bin sum; dp_acc_trace_value divides by count. */
       for (size_t i = 0; i < n; i++)
         acc[i] += (double)p[i];
       break;
-    case ACC_TRACE_EXP:
+    case DP_ACC_TRACE_EXP:
       {
         const double a = state->alpha;
         for (size_t i = 0; i < n; i++)
@@ -196,14 +196,14 @@ dp_acc_trace_accumulate (dp_acc_trace_state_t *state, const float *p,
        bin reads NaN for good -- as it did before the select. That rests on
        the library's declared -fno-finite-math-only beside its -ffast-math
        (CMakeLists.txt:146), which test_fp_policy.c holds. */
-    case ACC_TRACE_MAXHOLD:
+    case DP_ACC_TRACE_MAXHOLD:
       for (size_t i = 0; i < n; i++)
         {
           const double v = (double)p[i];
           acc[i]         = v > acc[i] ? v : acc[i];
         }
       break;
-    case ACC_TRACE_MINHOLD:
+    case DP_ACC_TRACE_MINHOLD:
       for (size_t i = 0; i < n; i++)
         {
           const double v = (double)p[i];
@@ -228,7 +228,7 @@ dp_acc_trace_value (dp_acc_trace_state_t *state, size_t n, float *out,
     return 0;
   /* Emission stops at the caller's capacity (jm gh-138). */
   size_t n_out = state->n < max_out ? state->n : max_out;
-  if (state->mode == ACC_TRACE_MEAN)
+  if (state->mode == DP_ACC_TRACE_MEAN)
     {
       /* the sum becomes the mean here, once per reading, in double */
       const double count = (double)state->count;

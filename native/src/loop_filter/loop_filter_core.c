@@ -244,8 +244,8 @@ dp_loop_filter_reset (dp_loop_filter_state_t *state)
  * loop and the MPSK carrier filter (doppler#2641). See
  * DP_DEFINE_POD_STATE_CHECKED in dp_state.h. */
 DP_DEFINE_POD_STATE_CHECKED (dp_loop_filter, dp_loop_filter_state_t,
-                             LOOP_FILTER_STATE_MAGIC,
-                             LOOP_FILTER_STATE_VERSION,
+                             DP_LOOP_FILTER_STATE_MAGIC,
+                             DP_LOOP_FILTER_STATE_VERSION,
                              dp_loop_filter_state_ok)
 
 void

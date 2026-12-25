@@ -124,14 +124,14 @@ enum
 
 /* The terminal stage of the matched cascade: where the rectangle bank lives.
    NULL when the last stage is not a polyphase resampler. */
-static resamp_state_t *
+static dp_resamp_state_t *
 pullin_terminal (dp_mpsk_receiver_state_t *rx)
 {
   dp_RateConverter_state_t *rc   = rx->fe.c->rc;
   int                       last = rc->n_stages - 1;
-  if (last < 0 || rc->stage_types[last] != RC_STAGE_RESAMP)
+  if (last < 0 || rc->stage_types[last] != DP_RC_STAGE_RESAMP)
     return NULL;
-  return (resamp_state_t *)rc->stage_ptrs[last];
+  return (dp_resamp_state_t *)rc->stage_ptrs[last];
 }
 
 /* One rectangle tap at `ts' symbols from the centre on a grid of `sps' a
@@ -179,7 +179,7 @@ pullin_build (int bank, double sps, size_t np, size_t nt)
 static int
 pullin_set_bank (dp_mpsk_receiver_state_t *rx, int bank, double *max_dev)
 {
-  resamp_state_t *rs = pullin_terminal (rx);
+  dp_resamp_state_t *rs = pullin_terminal (rx);
   /* a matched stage owns its bank; the shared built-in one is not ours to
      overwrite */
   if (!rs || !rs->bank_own)
@@ -214,7 +214,7 @@ pullin_set_bank (dp_mpsk_receiver_state_t *rx, int bank, double *max_dev)
    matched-filter Es/N0 of `esn0_db'. The rectangle is AREA-sampled, so a
    fractional delay produces a fractional transition (a point-sampled
    rectangle could only move by whole samples). The RRC is point-sampled
-   from the canonical wfm_rrc_h. Both carry energy A^2*sps a symbol, so one
+   from the canonical dp_wfm_rrc_h. Both carry energy A^2*sps a symbol, so one
    noise formula serves both (mpsk_ber_common.h). */
 static void
 pullin_stimulus (int pulse, int m, const uint8_t *truth, size_t nsym, double d,
@@ -222,14 +222,14 @@ pullin_stimulus (int pulse, int m, const uint8_t *truth, size_t nsym, double d,
                  float complex *x)
 {
   const double sps  = (double)PULLIN_SPS;
-  const double phi0 = mpsk_phi0 (m);
+  const double phi0 = dp_mpsk_phi0 (m);
   const double sigma
       = MPSK_BER_AMP * sqrt (sps / (2.0 * pow (10.0, esn0_db / 10.0)));
   size_t n = nsym * PULLIN_SPS;
   for (size_t i = 0; i < n; i++)
     {
       double complex s = 0.0;
-      if (pulse == MPSK_RX_PULSE_IANDD)
+      if (pulse == DP_MPSK_RX_PULSE_IANDD)
         {
           double t0 = (double)i / sps - d, t1 = (double)(i + 1) / sps - d;
           long   k0 = (long)floor (t0), k1 = (long)floor (t1);
@@ -239,7 +239,7 @@ pullin_stimulus (int pulse, int m, const uint8_t *truth, size_t nsym, double d,
                 continue;
               double a  = t0 > (double)k ? t0 : (double)k;
               double b  = t1 < (double)(k + 1) ? t1 : (double)(k + 1);
-              double th = 2.0 * MPSK_PI * truth[k] / m + phi0;
+              double th = 2.0 * DP_MPSK_PI * truth[k] / m + phi0;
               s += (b - a) * sps * cexp (I * th);
             }
         }
@@ -251,11 +251,11 @@ pullin_stimulus (int pulse, int m, const uint8_t *truth, size_t nsym, double d,
             {
               if (k < 0 || k >= (long)nsym)
                 continue;
-              double th = 2.0 * MPSK_PI * truth[k] / m + phi0;
-              s += wfm_rrc_h (t - (double)k, PULLIN_BETA) * cexp (I * th);
+              double th = 2.0 * DP_MPSK_PI * truth[k] / m + phi0;
+              s += dp_wfm_rrc_h (t - (double)k, PULLIN_BETA) * cexp (I * th);
             }
         }
-      s *= MPSK_BER_AMP * cexp (I * (2.0 * MPSK_PI * foff * (double)i + ph0));
+      s *= MPSK_BER_AMP * cexp (I * (2.0 * DP_MPSK_PI * foff * (double)i + ph0));
       double nr = dp_gauss (st);
       double ni = dp_gauss (st);
       x[i]      = (float)(creal (s) + sigma * nr)
@@ -302,7 +302,7 @@ pullin_case (int bank, int pulse, int m, size_t m_out, double esn0_db,
       for (size_t k = 0; k < nsym; k++)
         truth[k] = (uint8_t)(dp_xs32 (&st) % (uint32_t)m);
       double d   = dp_uni (&st);
-      double ph0 = 2.0 * MPSK_PI * dp_uni (&st);
+      double ph0 = 2.0 * DP_MPSK_PI * dp_uni (&st);
       pullin_stimulus (pulse, m, truth, nsym, d, foff, ph0, esn0_db, &st, x);
 
       dp_mpsk_receiver_state_t *rx = dp_mpsk_receiver_create (
@@ -314,7 +314,7 @@ pullin_case (int bank, int pulse, int m, size_t m_out, double esn0_db,
           goto done;
         }
       bank_sps = rx->fe.c->rc->bank_sps;
-      if (pulse == MPSK_RX_PULSE_IANDD
+      if (pulse == DP_MPSK_RX_PULSE_IANDD
           && pullin_set_bank (rx, bank, &dev) != 0)
         {
           fprintf (stderr,
@@ -330,7 +330,7 @@ pullin_case (int bank, int pulse, int m, size_t m_out, double esn0_db,
       for (size_t i = 0; i < nsamp; i++)
         {
           float complex y = 0.0f;
-          if (mpsk_receiver_step_ted (rx, x[i], &y, RATESYNC_TED_GARDNER)
+          if (dp_mpsk_receiver_step_ted (rx, x[i], &y, DP_RATESYNC_TED_GARDNER)
               && nout < nsym)
             {
               if (lock_at < 0 && dp_mpsk_receiver_get_locked (rx))
@@ -381,7 +381,7 @@ pullin_case (int bank, int pulse, int m, size_t m_out, double esn0_db,
 
   {
     static const char *bn[] = { "corrected", "sampled" };
-    const char        *pn   = pulse == MPSK_RX_PULSE_IANDD ? "iandd" : "rrc";
+    const char        *pn   = pulse == DP_MPSK_RX_PULSE_IANDD ? "iandd" : "rrc";
     for (size_t w = 0; w < PULLIN_NWIN; w++)
       printf ("W,%s,%s,%d,%zu,%.4f,%d,%d,%d,%.1f,%d,%.6f,%zu,%lu,%lu\n",
               bn[bank], pn, m, m_out, esn0_db, PULLIN_DRAWS, refused, clipped,
@@ -427,11 +427,11 @@ pullin_main (void)
             uint32_t seed = 4242u + 101u * (uint32_t)(mi * 4 + oi * 2 + ei);
             /* The same seed on every bank and pulse: an A/B on identical
                draws, so the difference is the bank and not the luck. */
-            rc |= pullin_case (BANK_CORRECTED, MPSK_RX_PULSE_IANDD, ms[mi],
+            rc |= pullin_case (BANK_CORRECTED, DP_MPSK_RX_PULSE_IANDD, ms[mi],
                                mos[oi], es[ei], seed);
-            rc |= pullin_case (BANK_SAMPLED, MPSK_RX_PULSE_IANDD, ms[mi],
+            rc |= pullin_case (BANK_SAMPLED, DP_MPSK_RX_PULSE_IANDD, ms[mi],
                                mos[oi], es[ei], seed);
-            rc |= pullin_case (BANK_CORRECTED, MPSK_RX_PULSE_RRC, ms[mi],
+            rc |= pullin_case (BANK_CORRECTED, DP_MPSK_RX_PULSE_RRC, ms[mi],
                                mos[oi], es[ei], seed);
           }
     }

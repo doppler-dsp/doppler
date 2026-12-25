@@ -235,7 +235,7 @@ ToneMeasureObj_analyze (ToneMeasureObject *self, PyObject *args)
    * one object may run at once only if its kernel allows it; a
    * teardown waits for a running call (gh-2272). */
   const float *_ng0 = (const float *)PyArray_DATA (in_arr);
-  tone_meas_t  _r;
+  dp_tone_meas_t  _r;
   void        *_jm_h = self->handle;
   jm_inflight_enter (&self->_jm_inflight);
   Py_BEGIN_ALLOW_THREADS
@@ -347,7 +347,7 @@ ToneMeasureObj_analyze_complex (ToneMeasureObject *self, PyObject *args)
    * one object may run at once only if its kernel allows it; a
    * teardown waits for a running call (gh-2272). */
   const float _Complex *_ng0 = (const float _Complex *)PyArray_DATA (in_arr);
-  tone_meas_t           _r;
+  dp_tone_meas_t           _r;
   void                 *_jm_h = self->handle;
   jm_inflight_enter (&self->_jm_inflight);
   Py_BEGIN_ALLOW_THREADS
@@ -437,7 +437,7 @@ ToneMeasureObj_time_stats (ToneMeasureObject *self, PyObject *args)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  time_stats_t _r = dp_tonemeas_time_stats (
+  dp_time_stats_t _r = dp_tonemeas_time_stats (
       self->handle, (const float *)PyArray_DATA (in_arr), n_in);
   Py_DECREF (in_arr);
   PyObject *_o = PyStructSequence_New (ToneMeasureObj_time_stats_type);

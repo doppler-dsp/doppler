@@ -159,7 +159,7 @@ main (void)
     dp_ppe_state_t *p = dp_ppe_create (L, 0.0);
     DP_CHECK (p != NULL && p->n_rate == 1);
     synth_chirp (y, L, 0.1, 0.0);
-    ppe_result_t e = dp_ppe_estimate (p, y, L);
+    dp_ppe_result_t e = dp_ppe_estimate (p, y, L);
     DP_CHECK (fabs (e.freq_norm - 0.1) <= ftol);
     DP_CHECK (e.rate_norm == 0.0);
     dp_ppe_destroy (p);
@@ -172,7 +172,7 @@ main (void)
     DP_CHECK (p != NULL && p->n_rate > 1);
 
     synth_chirp (y, L, 0.05, 1e-5); /* +freq, +chirp */
-    ppe_result_t e = dp_ppe_estimate (p, y, L);
+    dp_ppe_result_t e = dp_ppe_estimate (p, y, L);
     DP_CHECK (fabs (e.freq_norm - 0.05) <= ftol);
     DP_CHECK (fabs (e.rate_norm - 1e-5) <= rtol);
 
@@ -214,7 +214,7 @@ main (void)
         double frac = (double)k / 8.0;
         double f    = (40.0 + frac) * binw;
         synth_chirp (y, L, f, 0.0);
-        ppe_result_t e = dp_ppe_estimate (p, y, L);
+        dp_ppe_result_t e = dp_ppe_estimate (p, y, L);
         DP_CHECK (fabs (e.freq_norm - f) < 0.01 * binw);
       }
     dp_ppe_destroy (p);
@@ -245,7 +245,7 @@ main (void)
             dp_ppe_state_t *p = dp_ppe_create (lens[i], 0.0);
             DP_CHECK (p != NULL);
             synth_chirp (ya, lens[i], 0.05, 0.0);
-            ppe_result_t e = dp_ppe_estimate (p, ya, lens[i]);
+            dp_ppe_result_t e = dp_ppe_estimate (p, ya, lens[i]);
             snr[i]         = e.snr_db;
             DP_CHECK (e.snr_db > 0.0);
             dp_ppe_destroy (p);
@@ -276,19 +276,19 @@ main (void)
     synth_chirp (y, L, 0.05, 0.0);
     for (size_t n = 0; n < 4; n++)
       {
-        ppe_result_t e = dp_ppe_estimate (p, y, n);
+        dp_ppe_result_t e = dp_ppe_estimate (p, y, n);
         DP_CHECK (e.freq_norm == 0.0 && e.rate_norm == 0.0 && e.snr_db == 0.0);
       }
     /* ... and the floor itself works, so the check above is a boundary
        and not a blanket refusal. */
-    ppe_result_t ok = dp_ppe_estimate (p, y, 4);
+    dp_ppe_result_t ok = dp_ppe_estimate (p, y, 4);
     DP_CHECK (ok.snr_db != 0.0);
 
     const double edges[4] = { 0.45, 0.499, -0.45, -0.499 };
     for (int i = 0; i < 4; i++)
       {
         synth_chirp (y, L, edges[i], 0.0);
-        ppe_result_t e = dp_ppe_estimate (p, y, L);
+        dp_ppe_result_t e = dp_ppe_estimate (p, y, L);
         DP_CHECK (e.freq_norm >= -0.5 && e.freq_norm < 0.5);
         DP_CHECK (fabs (e.freq_norm - edges[i]) < 1e-4);
         /* The sign survives: a wrapped estimate would land on the far
@@ -333,9 +333,9 @@ main (void)
     dp_ppe_state_t *p = dp_ppe_create (L, 5e-5);
     DP_CHECK (p != NULL);
     synth_chirp (y, L, 0.077, 8e-6);
-    ppe_result_t a = dp_ppe_estimate (p, y, L);
+    dp_ppe_result_t a = dp_ppe_estimate (p, y, L);
     dp_ppe_reset (p);
-    ppe_result_t b = dp_ppe_estimate (p, y, L);
+    dp_ppe_result_t b = dp_ppe_estimate (p, y, L);
     DP_CHECK (a.freq_norm == b.freq_norm);
     DP_CHECK (a.rate_norm == b.rate_norm);
     DP_CHECK (a.snr_db == b.snr_db);

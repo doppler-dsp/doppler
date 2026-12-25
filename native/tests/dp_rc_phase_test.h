@@ -36,7 +36,7 @@
  *  `S` the symbol's input samples and `bank_sps` its terminal-input
  *  samples (their ratio is the decimation ahead of the bank). */
 static inline double
-dp_rc_phase_offset (const resamp_state_t *rs, size_t k, double u, double S,
+dp_rc_phase_offset (const dp_resamp_state_t *rs, size_t k, double u, double S,
                     double bank_sps)
 {
   double drift = (double)k / dp_resamp_get_rate (rs) - u;

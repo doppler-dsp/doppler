@@ -23,7 +23,7 @@ static int refuse;     /* refuse every block */
 static int refuse_eos; /* refuse the end-of-stream */
 static int sends;      /* blocks offered, refused or not */
 
-static struct wfm_stream_sink *const SINK = (struct wfm_stream_sink *)&refuse;
+static struct dp_wfm_stream_sink *const SINK = (struct dp_wfm_stream_sink *)&refuse;
 
 int
 dp_wfm_stream_sink_available (void)
@@ -31,7 +31,7 @@ dp_wfm_stream_sink_available (void)
   return 1;
 }
 
-wfm_stream_sink_t *
+dp_wfm_stream_sink_t *
 dp_wfm_stream_sink_open (const char *endpoint, int sample_type)
 {
   (void)endpoint;
@@ -40,7 +40,7 @@ dp_wfm_stream_sink_open (const char *endpoint, int sample_type)
 }
 
 int
-dp_wfm_stream_sink_send (wfm_stream_sink_t *sink, const float _Complex *iq,
+dp_wfm_stream_sink_send (dp_wfm_stream_sink_t *sink, const float _Complex *iq,
                          size_t n, double fs, double fc)
 {
   (void)sink;
@@ -53,14 +53,14 @@ dp_wfm_stream_sink_send (wfm_stream_sink_t *sink, const float _Complex *iq,
 }
 
 int
-dp_wfm_stream_sink_send_eos (wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_send_eos (dp_wfm_stream_sink_t *sink)
 {
   (void)sink;
   return refuse_eos ? DP_ERR_SEND : DP_OK;
 }
 
 int
-dp_wfm_stream_sink_drain (wfm_stream_sink_t *sink, int timeout_ms)
+dp_wfm_stream_sink_drain (dp_wfm_stream_sink_t *sink, int timeout_ms)
 {
   (void)sink;
   (void)timeout_ms;
@@ -68,34 +68,34 @@ dp_wfm_stream_sink_drain (wfm_stream_sink_t *sink, int timeout_ms)
 }
 
 void
-dp_wfm_stream_sink_close (wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_close (dp_wfm_stream_sink_t *sink)
 {
   (void)sink;
 }
 
 void
-dp_wfm_stream_sink_track_clipping (wfm_stream_sink_t *sink, int on)
+dp_wfm_stream_sink_track_clipping (dp_wfm_stream_sink_t *sink, int on)
 {
   (void)sink;
   (void)on;
 }
 
 void
-dp_wfm_stream_sink_set_gain (wfm_stream_sink_t *sink, double gain)
+dp_wfm_stream_sink_set_gain (dp_wfm_stream_sink_t *sink, double gain)
 {
   (void)sink;
   (void)gain;
 }
 
 double
-dp_wfm_stream_sink_peak (const wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_peak (const dp_wfm_stream_sink_t *sink)
 {
   (void)sink;
   return 0.0;
 }
 
 double
-dp_wfm_stream_sink_clip_fraction (const wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_clip_fraction (const dp_wfm_stream_sink_t *sink)
 {
   (void)sink;
   return 0.0;

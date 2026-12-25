@@ -179,7 +179,7 @@ void dp_dsss_spread(const float _Complex *syms, size_t syms_len, const uint8_t *
 /**
  * @brief Analytic root-raised-cosine pulse at arbitrary times.
  *
- * Evaluates the header-inline wfm_rrc_h() at each `t[i]`: the
+ * Evaluates the header-inline dp_wfm_rrc_h() at each `t[i]`: the
  * unnormalized RRC impulse response (peak `1 - beta + 4*beta/pi` at
  * t = 0), with the t = 0 and t = +-1/(4*beta) singularities replaced by
  * their closed-form limits. Use it when the pulse is needed off the integer
@@ -197,7 +197,7 @@ void dp_rrc_h(const double *t, size_t t_len, double *out, double beta);
  * @brief Analytic raised-cosine (matched RRC pair) pulse at arbitrary
  *        times.
  *
- * Evaluates the header-inline wfm_rc_h() at each `t[i]`: the full raised
+ * Evaluates the header-inline dp_wfm_rc_h() at each `t[i]`: the full raised
  * cosine, normalized to g(0) = 1 and zero at every nonzero integer t, i.e.
  * the matched-filter output a TX/RX RRC pair delivers at timing offset t.
  * The t = +-1/(2*beta) singularity uses its closed-form limit. If @p beta

@@ -4,7 +4,7 @@
  * exactly the scaled M-th power, with an M-independent (constant) loop gain.
  *
  * For a unit arm sample z = exp(j*phi) the repeated-squaring recursion
- * (carrier_nda_disc) must give:
+ * (dp_carrier_nda_disc) must give:
  *   phase_error = Im(z^M) * {1, 1/2, 1/4}  for M = 2, 4, 8
  *   lock_signal = Re(z^M)                  for M = 2, 4  (faithful detector
  * M=8) The phase_error scale is chosen so the S-curve slope at lock is 2 for
@@ -33,14 +33,14 @@ check_order (int m)
   int    fail     = 0;
 
   double e0, l0;
-  carrier_nda_disc (1.0f + 0.0f * I, m, &e0, &l0);
+  dp_carrier_nda_disc (1.0f + 0.0f * I, m, &e0, &l0);
   if (fabs (e0) > 1e-6)
     fail = 1;
 
   /* slope at the origin == 2 for all M (constant-gain property) */
   double h = 1e-4, ep, em, l;
-  carrier_nda_disc ((float complex)cexp (I * h), m, &ep, &l);
-  carrier_nda_disc ((float complex)cexp (-I * h), m, &em, &l);
+  dp_carrier_nda_disc ((float complex)cexp (I * h), m, &ep, &l);
+  dp_carrier_nda_disc ((float complex)cexp (-I * h), m, &em, &l);
   double slope = (ep - em) / (2.0 * h);
   if (fabs (slope - 2.0) > 1e-2)
     fail = 1;
@@ -51,7 +51,7 @@ check_order (int m)
     {
       float complex z = (float complex)cexp (I * phi);
       double        pe, lk;
-      carrier_nda_disc (z, m, &pe, &lk);
+      dp_carrier_nda_disc (z, m, &pe, &lk);
       double imzm = sin (m * phi), rezm = cos (m * phi);
       double dpe = fabs (pe - pe_scale * imzm);
       if (dpe > max_pe)
@@ -66,9 +66,9 @@ check_order (int m)
       if (dlk > max_lk)
         max_lk = dlk;
     }
-  carrier_nda_disc ((float complex)cexp (I * (seg / 2)), m, &lk_at_half, &l);
+  dp_carrier_nda_disc ((float complex)cexp (I * (seg / 2)), m, &lk_at_half, &l);
   double lk0;
-  carrier_nda_disc (1.0f + 0.0f * I, m, &lk0, &l);
+  dp_carrier_nda_disc (1.0f + 0.0f * I, m, &lk0, &l);
 
   if (max_pe > 1e-6)
     fail = 1;

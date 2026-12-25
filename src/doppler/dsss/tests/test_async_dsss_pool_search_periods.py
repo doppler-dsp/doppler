@@ -33,7 +33,7 @@ from doppler.dsss.benchmarks._async_stimulus import (
 FC = 2.2e9
 PERIODS_PER_PUSH = 40  # code periods in each push: a whole number of them
 PERIODS_PER_GROUP = (
-    16  # the controller's group: ASYNC_DSSS_POOL_PERIODS_PER_JOIN
+    16  # the controller's group: DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN
 )
 PUSHES = 3  # pushes checked in each regime
 LOCK_PUSHES = 120  # pushes allowed for the held receiver to lock

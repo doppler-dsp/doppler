@@ -3,7 +3,7 @@
  * @brief ToneMeasure — single-tone ADC/converter spectral measurement.
  *
  * Owns a window + zero-padded FFT and analyses one time-domain capture (real or
- * complex) into the full single-tone metric bag (::tone_meas_t).  Each
+ * complex) into the full single-tone metric bag (::dp_tone_meas_t).  Each
  * component's power is integrated over its window MAIN LOBE and the noise sum
  * excludes the leakage bins around DC, the fundamental and each harmonic — the
  * IEEE Std 1241 method — so a full-scale tone reads ~0 dBFS regardless of where
@@ -14,7 +14,7 @@
  * @code
  * // 16-bit ADC: window auto-picked for ~100 dB dynamic range.
  * dp_tonemeas_state_t *m = dp_tonemeas_create(8192, 1.0, 8, 1.0, 16, 0.0, 0);
- * tone_meas_t r = dp_tonemeas_analyze(m, capture, 8192);  // r.enob, r.sfdr_dbc...
+ * dp_tone_meas_t r = dp_tonemeas_analyze(m, capture, 8192);  // r.enob, r.sfdr_dbc...
  * dp_tonemeas_destroy(m);
  * @endcode
  */
@@ -37,7 +37,7 @@ extern "C" {
 /**
  * @brief ToneMeasure state: owned window, FFT plan and analysis scratch.
  *
- * Allocate with dp_tonemeas_create().  `nfft = next_pow_two(n * MEASURE_PAD)` is the
+ * Allocate with dp_tonemeas_create().  `nfft = next_pow_two(n * DP_MEASURE_PAD)` is the
  * zero-padded transform length; `enbw` is the window's equivalent-noise
  * bandwidth (bins); `lobe_bins` is the main-lobe half-width L over which a
  * component's power is integrated; `spur_guard_bins` (>= L) is the wider
@@ -71,9 +71,9 @@ typedef struct {
  * @brief Create a ToneMeasure analyser (auto Kaiser window).
  *
  * The window is always Kaiser; its shape is chosen automatically so the
- * sidelobes sit below the requested dynamic range (see measure_resolve_dr()),
+ * sidelobes sit below the requested dynamic range (see dp_measure_resolve_dr()),
  * keeping the resolution bandwidth as fine as @p n allows.  The realised RBW
- * is reported back in every result (::tone_meas_t::rbw_hz).
+ * is reported back in every result (::dp_tone_meas_t::rbw_hz).
  *
  * @param n                Capture/frame length (>= 2).
  * @param fs               Sample rate (Hz, > 0).
@@ -153,7 +153,7 @@ void dp_tonemeas_reset(dp_tonemeas_state_t *state);
  *
  * @endcode
  */
-tone_meas_t dp_tonemeas_analyze(dp_tonemeas_state_t *state, const float *x,
+dp_tone_meas_t dp_tonemeas_analyze(dp_tonemeas_state_t *state, const float *x,
                              size_t n_in);
 
 /**
@@ -180,7 +180,7 @@ tone_meas_t dp_tonemeas_analyze(dp_tonemeas_state_t *state, const float *x,
  *
  * @endcode
  */
-tone_meas_t dp_tonemeas_analyze_complex(dp_tonemeas_state_t *state,
+dp_tone_meas_t dp_tonemeas_analyze_complex(dp_tonemeas_state_t *state,
                                      const float _Complex *x, size_t n_in);
 
 /**
@@ -208,7 +208,7 @@ tone_meas_t dp_tonemeas_analyze_complex(dp_tonemeas_state_t *state,
  *
  * @endcode
  */
-time_stats_t dp_tonemeas_time_stats(dp_tonemeas_state_t *state, const float *x,
+dp_time_stats_t dp_tonemeas_time_stats(dp_tonemeas_state_t *state, const float *x,
                                  size_t n_in);
 
 /**

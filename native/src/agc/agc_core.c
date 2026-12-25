@@ -13,13 +13,13 @@ dp_agc_create (double ref_db, double loop_bw, double alpha)
   state->ref_db             = ref_db;
   state->loop_bw            = loop_bw;
   state->alpha              = alpha;
-  state->decim              = AGC_DECIM_DEFAULT;
-  state->clip_db            = AGC_CLIP_DB_DEFAULT;
+  state->decim              = DP_AGC_DECIM_DEFAULT;
+  state->clip_db            = DP_AGC_CLIP_DB_DEFAULT;
   state->gain_update_period = 1; /* default: exact per-sample dp_agc_step() */
   state->gain_db            = 0.0;
   state->g_last             = 1.0; /* gain_db = 0 dB -> linear gain 1.0 */
   state->gain_phase         = 0;
-  state->clip_lin           = (float)agc_exp10_ (state->clip_db * 0.05);
+  state->clip_lin           = (float)dp_agc_exp10_ (state->clip_db * 0.05);
   /* Seed the detector with the reference power 10^(ref_db/10) so the
    * loop starts settled — avoids a large dB error on the first sample
    * and a log10(0) transient before any signal has arrived. */
@@ -39,7 +39,7 @@ dp_agc_reset (dp_agc_state_t *state)
   state->gain_db    = 0.0;
   state->g_last     = 1.0;
   state->gain_phase = 0;
-  state->clip_lin   = (float)agc_exp10_ (state->clip_db * 0.05);
+  state->clip_lin   = (float)dp_agc_exp10_ (state->clip_db * 0.05);
   state->p_avg      = pow (10.0, state->ref_db * 0.1);
 }
 
@@ -111,14 +111,14 @@ dp_agc_set_telemetry (dp_agc_state_t *state, dp_tlm_t *tlm, const char *prefix,
 /* Serializable state — whole-struct POD snapshot, pointer-free except the
  * telemetry attachment, which the TLM variant zeroes in blobs and keeps
  * live across restore (see DP_DEFINE_POD_STATE_TLM in dp_state.h). */
-DP_DEFINE_POD_STATE_TLM (dp_agc, dp_agc_state_t, AGC_STATE_MAGIC,
-                         AGC_STATE_VERSION, tlm)
+DP_DEFINE_POD_STATE_TLM (dp_agc, dp_agc_state_t, DP_AGC_STATE_MAGIC,
+                         DP_AGC_STATE_VERSION, tlm)
 
 double
 dp_agc_get_applied_gain_db (const dp_agc_state_t *state)
 {
-  /* Total, for the same reason the detector's input is (see AGC_POWER_CEIL).
-     g_last underflows to 0 for an extreme commanded gain -- agc_exp10_
+  /* Total, for the same reason the detector's input is (see DP_AGC_POWER_CEIL).
+     g_last underflows to 0 for an extreme commanded gain -- dp_agc_exp10_
      saturates low rather than returning a denormal -- and 20*log10(0) is
      -INF, which is a non-finite value escaping through a PUBLIC accessor
      even though the state behind it is perfectly well-formed. Saturating to
@@ -162,7 +162,7 @@ dp_agc_steps (dp_agc_state_t *state, const float _Complex *input,
   double k_d = dp_ema_alpha_decim (4.0 * state->loop_bw, d);
 
   /* Output clip threshold, linear amplitude — constant for the call. */
-  float clip_lin = (float)agc_exp10_ (state->clip_db * 0.05);
+  float clip_lin = (float)dp_agc_exp10_ (state->clip_db * 0.05);
 
   for (size_t i = 0; i < n; i += d)
     {
@@ -180,7 +180,7 @@ dp_agc_steps (dp_agc_state_t *state, const float _Complex *input,
        * currently commands, so the applied gain has no inter-chunk
        * staircase.  At convergence g_target == g_prev and the ramp is a
        * constant.  gj is affine in j, so the loop still vectorises. */
-      double g_target = agc_exp10_ (state->gain_db * 0.05);
+      double g_target = dp_agc_exp10_ (state->gain_db * 0.05);
       double dg       = (g_target - g_prev) * inv_c;
 
       /* Apply the interpolated gain ramp.  gj is affine in j, so this
@@ -208,13 +208,13 @@ dp_agc_steps (dp_agc_state_t *state, const float _Complex *input,
 
       /* Control update — once per chunk, with the rescaled coefficients. */
       /* The detector's input is the AGC's one safety boundary — see
-         AGC_POWER_CEIL.  psum is a float reduction, so an overflowing chunk
+         DP_AGC_POWER_CEIL.  psum is a float reduction, so an overflowing chunk
          arrives here as an infinity; saturate() sends that, and any NaN, to
          the ceiling rather than into p_avg. */
-      double p_mean  = dp_saturate ((double)psum * inv_c, 0.0, AGC_POWER_CEIL,
-                                    AGC_POWER_CEIL);
+      double p_mean  = dp_saturate ((double)psum * inv_c, 0.0, DP_AGC_POWER_CEIL,
+                                    DP_AGC_POWER_CEIL);
       state->p_avg   = dp_ema_step (state->p_avg, p_mean, alpha_c);
-      double meas_db = 10.0 * agc_log10_ (state->p_avg + AGC_POWER_FLOOR);
+      double meas_db = 10.0 * dp_agc_log10_ (state->p_avg + DP_AGC_POWER_FLOOR);
       state->gain_db += k_c * (state->ref_db - meas_db);
       /* Telemetry tap — per chunk update (event rate, not sample rate).
          Same pairing as dp_agc_step(): the command, then the measured level

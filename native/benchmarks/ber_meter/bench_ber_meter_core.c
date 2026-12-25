@@ -60,10 +60,10 @@ main (void)
   /* The constellation comes from mpsk_core.h's static inline rather than
      the linked mpsk_map(): this target's link line is jm-generated for a
      component, and adding mpsk_core to it by hand would be manifest drift.
-     mpsk_constellation() is header-inline, so the symbols are the
+     dp_mpsk_constellation() is header-inline, so the symbols are the
      library's own with nothing new to link. */
   for (int i = 0; i < NSYM; i++)
-    rx[i] = mpsk_constellation (truth[i], M);
+    rx[i] = dp_mpsk_constellation (truth[i], M);
   /* A few genuine errors, so the counter's error path is exercised rather
      than a clean stream that never takes it. */
   for (int i = 0; i < NSYM; i += 997)

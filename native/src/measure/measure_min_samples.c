@@ -31,7 +31,7 @@ dp_measure_min_samples (double fs, double target_rbw, size_t bits,
       target_rbw  = span / 1000.0;
     }
 
-  double dr   = measure_resolve_dr (dynamic_range_db, bits);
+  double dr   = dp_measure_resolve_dr (dynamic_range_db, bits);
   double beta = dp_kaiser_beta_for_sidelobe (dr);
 
   /* The chosen window's ENBW, read from a PSD kernel at a reference length:

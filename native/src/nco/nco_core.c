@@ -19,7 +19,7 @@ dp_nco_create (double norm_freq, uint32_t nmax)
   if (!state)
     return NULL;
   state->phase     = 0;
-  state->phase_inc = nco_norm_freq_to_inc (norm_freq);
+  state->phase_inc = dp_nco_norm_freq_to_inc (norm_freq);
   state->norm_freq = norm_freq;
   state->nmax      = nmax;
   return state;
@@ -51,7 +51,7 @@ void
 dp_nco_get_state (const dp_nco_state_t *state, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_nco_state_bytes (state));
-  dp_w_hdr (&w, NCO_STATE_MAGIC, NCO_STATE_VERSION,
+  dp_w_hdr (&w, DP_NCO_STATE_MAGIC, DP_NCO_STATE_VERSION,
             dp_nco_state_bytes (state));
   dp_w_u32 (&w, state->phase);
 }
@@ -60,7 +60,7 @@ int
 dp_nco_set_state (dp_nco_state_t *state, const void *blob)
 {
   int rc = dp_state_validate (blob, dp_nco_state_bytes (state),
-                              NCO_STATE_MAGIC, NCO_STATE_VERSION);
+                              DP_NCO_STATE_MAGIC, DP_NCO_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, dp_nco_state_bytes (state));
@@ -82,7 +82,7 @@ dp_nco_get_norm_freq (const dp_nco_state_t *state)
 void
 dp_nco_set_norm_freq (dp_nco_state_t *state, double norm_freq)
 {
-  state->phase_inc = nco_norm_freq_to_inc (norm_freq);
+  state->phase_inc = dp_nco_norm_freq_to_inc (norm_freq);
   state->norm_freq = norm_freq;
 }
 
@@ -126,7 +126,7 @@ dp_nco_steps_u32_max_out (dp_nco_state_t *state)
 }
 
 /* Every batch stepper below is a thin loop over the matching
-   nco_core.h single-sample primitive (nco_step_u32*) -- the per-sample
+   nco_core.h single-sample primitive (dp_nco_step_u32*) -- the per-sample
    phase-advance arithmetic lives in exactly ONE place (the header), not
    duplicated in each of these six loop bodies. */
 
@@ -138,7 +138,7 @@ dp_nco_steps_u32 (dp_nco_state_t *state, size_t n, uint32_t *out,
   if (n > max_out)
     n = max_out;
   for (size_t i = 0; i < n; i++)
-    out[i] = nco_step_u32 (state);
+    out[i] = dp_nco_step_u32 (state);
   return n;
 }
 
@@ -157,7 +157,7 @@ dp_nco_steps_u32_scaled (dp_nco_state_t *state, size_t n, uint32_t *out,
   if (n > max_out)
     n = max_out;
   for (size_t i = 0; i < n; i++)
-    out[i] = nco_step_u32_scaled (state);
+    out[i] = dp_nco_step_u32_scaled (state);
   return n;
 }
 
@@ -176,7 +176,7 @@ dp_nco_steps_u32_ovf (dp_nco_state_t *state, size_t n, uint32_t *out,
   if (n > max_out)
     n = max_out;
   for (size_t i = 0; i < n; i++)
-    out[i] = nco_step_u32_ovf (state, &out1[i]);
+    out[i] = dp_nco_step_u32_ovf (state, &out1[i]);
   return n;
 }
 
@@ -195,7 +195,7 @@ dp_nco_steps_u32_ctrl (dp_nco_state_t *state, const double *ctrl,
   if (ctrl_len > max_out)
     ctrl_len = max_out;
   for (size_t i = 0; i < ctrl_len; i++)
-    out[i] = nco_step_u32_ctrl (state, ctrl[i]);
+    out[i] = dp_nco_step_u32_ctrl (state, ctrl[i]);
   return ctrl_len;
 }
 
@@ -214,7 +214,7 @@ dp_nco_steps_u32_scaled_ctrl (dp_nco_state_t *state, const double *ctrl,
   if (ctrl_len > max_out)
     ctrl_len = max_out;
   for (size_t i = 0; i < ctrl_len; i++)
-    out[i] = nco_step_u32_scaled_ctrl (state, ctrl[i]);
+    out[i] = dp_nco_step_u32_scaled_ctrl (state, ctrl[i]);
   return ctrl_len;
 }
 
@@ -234,6 +234,6 @@ dp_nco_steps_u32_ovf_ctrl (dp_nco_state_t *state, const double *ctrl,
   if (ctrl_len > max_out)
     ctrl_len = max_out;
   for (size_t i = 0; i < ctrl_len; i++)
-    out[i] = nco_step_u32_ovf_ctrl (state, ctrl[i], &out1[i]);
+    out[i] = dp_nco_step_u32_ovf_ctrl (state, ctrl[i], &out1[i]);
   return ctrl_len;
 }

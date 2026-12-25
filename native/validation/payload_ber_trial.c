@@ -223,7 +223,7 @@ sample_of_symbol (const dp_air_t *air, long target, uint64_t n_max)
 /* The genie (docs/design/payload-ber-genie.md): receive samples
    [k0, k0 + n) despread by the truth's chip under 1 - 2c, de-rotated by the
    truth's carrier phase and added into their truth symbol's sums, gy (in
-   phase) and gq (quadrature). Its decision is mpsk_bpsk_bit() on gy.
+   phase) and gq (quadrature). Its decision is dp_mpsk_bpsk_bit() on gy.
    `exact` reads dp_air_truth() at every sample: the genie's definition, at
    twice a trial's cost. Otherwise the truth is read at the block's two ends
    and interpolated between them: the transmitted chip count linearly, the
@@ -465,7 +465,7 @@ main (int argc, char **argv)
      725-symbol payload, so it cannot split a frame; a residual left by the
      gap is largest inside the first decay time. */
   const size_t first_n = (size_t)ceil (dp_loop_filter_settle_time (
-      ASYNC_DSSS_RX_DEMOD_BN_TIMING, ASYNC_DSSS_RX_DEMOD_ZETA, exp (-1.0)));
+      DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_ZETA, exp (-1.0)));
 
   uint8_t code[PBT_SF];
   dp_dsss_gold_1023 (code);
@@ -897,12 +897,12 @@ main (int argc, char **argv)
       size_t g_pb = 0, g_err = 0, g_map = 0; /* the start sequence */
       size_t g_j0 = SIZE_MAX; /* the start sequence's first output */
       /* The genie's errors over the TC frame: every symbol, delivered or
-         not, decided by mpsk_bpsk_bit() on its in-phase sum. */
+         not, decided by dp_mpsk_bpsk_bit() on its in-phase sum. */
       size_t genie_e = 0;
       for (long n = p0; n < p1 && n < n_sym; n++)
         if (cls[n] == PBT_TC)
           genie_e
-              += mpsk_bpsk_bit (gy[n]) != (dp_air_symbol_bit (&air, 0, n) > 0);
+              += dp_mpsk_bpsk_bit (gy[n]) != (dp_air_symbol_bit (&air, 0, n) > 0);
       for (long n = p0; n < p1 && n < n_sym; n++)
         {
           if (cls[n] == PBT_ACQ)
@@ -1060,7 +1060,7 @@ main (int argc, char **argv)
             {
               const int    bit = dp_air_symbol_bit (&air, 0, n) > 0;
               const double v   = bit ? -gy[n] : gy[n];
-              ge_err += mpsk_bpsk_bit (gy[n]) != bit;
+              ge_err += dp_mpsk_bpsk_bit (gy[n]) != bit;
               ge_n++;
               ge_s1 += v;
               ge_s2 += v * v;
@@ -1341,7 +1341,7 @@ main (int argc, char **argv)
         if (gy_x[n] != 0.0)
           {
             nn++;
-            diff += mpsk_bpsk_bit (gy[n]) != mpsk_bpsk_bit (gy_x[n]);
+            diff += dp_mpsk_bpsk_bit (gy[n]) != dp_mpsk_bpsk_bit (gy_x[n]);
             const double d
                 = fmax (fabs (gy[n] - gy_x[n]), fabs (gq[n] - gq_x[n]));
             dmax = fmax (dmax, d);

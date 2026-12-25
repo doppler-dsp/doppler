@@ -135,8 +135,8 @@ main (void)
   printf ("%d bins x %d frames/round, %d rounds\n\n", NBINS, FRAMES,
           ITERATIONS);
 
-  const int modes[4] = { ACC_TRACE_MEAN, ACC_TRACE_EXP, ACC_TRACE_MAXHOLD,
-                         ACC_TRACE_MINHOLD };
+  const int modes[4] = { DP_ACC_TRACE_MEAN, DP_ACC_TRACE_EXP, DP_ACC_TRACE_MAXHOLD,
+                         DP_ACC_TRACE_MINHOLD };
   const char *const mname[4]
       = { "accumulate[mean]", "accumulate[exp]", "accumulate[maxhold]",
           "accumulate[minhold]" };
@@ -168,7 +168,7 @@ main (void)
       dp_acc_trace_destroy (a);
     }
 
-  dp_acc_trace_state_t *a = dp_acc_trace_create (NBINS, ACC_TRACE_MEAN, 0.1);
+  dp_acc_trace_state_t *a = dp_acc_trace_create (NBINS, DP_ACC_TRACE_MEAN, 0.1);
   if (!a)
     return 1;
   for (int f = 0; f < FRAMES; f++)

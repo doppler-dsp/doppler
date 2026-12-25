@@ -63,15 +63,15 @@ state_name (int s)
 {
   switch (s)
     {
-    case ASYNC_DSSS_RX_SEARCHING:
+    case DP_ASYNC_DSSS_RX_SEARCHING:
       return "searching";
-    case ASYNC_DSSS_RX_REFINING:
+    case DP_ASYNC_DSSS_RX_REFINING:
       return "refining";
-    case ASYNC_DSSS_RX_TRACKING:
+    case DP_ASYNC_DSSS_RX_TRACKING:
       return "tracking";
-    case ASYNC_DSSS_RX_IDLE:
+    case DP_ASYNC_DSSS_RX_IDLE:
       return "idle";
-    case ASYNC_DSSS_RX_LOST:
+    case DP_ASYNC_DSSS_RX_LOST:
       return "lost";
     default:
       return "?";
@@ -124,7 +124,7 @@ Element
 document (const ccsds415::Run &run, double refresh_ms, bool paced,
           bool held = false)
 {
-  const async_dsss_receiver_status_t &st = run.status ();
+  const dp_async_dsss_receiver_status_t &st = run.status ();
   const double ts = ccsds415::sample_period_ns ();
   const double last = run.last_proc_ns (), mean = run.mean_proc_ns ();
   const double done = run.elapsed_s () / run.length_s ();

@@ -12,10 +12,10 @@
  * composing loop (e.g. a carrier arm with an AGC) can push its gain into the
  * boxcar and avoid a second multiply.
  *
- * The delay ring is a **fixed in-struct array** (`BOXCAR_MAX_LEN`), so the
+ * The delay ring is a **fixed in-struct array** (`DP_BOXCAR_MAX_LEN`), so the
  * state is pointer-free POD: it embeds by value into a composing object (a
  * carrier loop's I/Q arm, a smoother ahead of a detector) and serializes as a
- * whole-struct snapshot. A window longer than `BOXCAR_MAX_LEN` is rejected at
+ * whole-struct snapshot. A window longer than `DP_BOXCAR_MAX_LEN` is rejected at
  * create/init time. (A bounded window sum also stays numerically clean —
  * unlike a never-reset CIC integrator-comb, whose integrator drifts in float.)
  *
@@ -49,7 +49,7 @@ extern "C"
    * in-struct array so the state stays pointer-free POD (embed-by-value +
    * whole-struct serialization). dp_boxcar_create() rejects a longer window
    * (returns NULL); dp_boxcar_init() clamps it to this value. */
-#define BOXCAR_MAX_LEN 64
+#define DP_BOXCAR_MAX_LEN 64
 
   /**
    * @brief Boxcar moving-average state (cf32).
@@ -60,14 +60,14 @@ extern "C"
    */
   typedef struct
   {
-    size_t len;        /**< window length (1 .. BOXCAR_MAX_LEN).         */
+    size_t len;        /**< window length (1 .. DP_BOXCAR_MAX_LEN).         */
     size_t pos;        /**< ring write index (0 .. len-1).               */
     double inv_len;    /**< cached 1 / len.                              */
     double gain;       /**< output gain applied to the mean.            */
     float  scale;      /**< cached (float)(gain / len) — the per-sample
                             applied multiply.                            */
     float _Complex acc; /**< running sum over the window.                 */
-    float _Complex ring[BOXCAR_MAX_LEN]; /**< delay line.                 */
+    float _Complex ring[DP_BOXCAR_MAX_LEN]; /**< delay line.                 */
   } dp_boxcar_state_t;
 
   /**
@@ -102,7 +102,7 @@ extern "C"
    *        index inside it.
    *
    * dp_boxcar_step() writes `ring[pos]` BEFORE it wraps `pos`, so a `pos`
-   * at or past `BOXCAR_MAX_LEN` writes past the struct, and a `len` above it
+   * at or past `DP_BOXCAR_MAX_LEN` writes past the struct, and a `len` above it
    * lets `pos` walk there (#2142). set_state, and any composition that
    * embeds a boxcar by value, refuses a snapshot this rejects.
    *
@@ -111,13 +111,13 @@ extern "C"
    * writes `ring[0]` only.
    *
    * @param s  Decoded boxcar state. Must be non-NULL.
-   * @return Non-zero when `len <= BOXCAR_MAX_LEN` and `pos` is below `len`
+   * @return Non-zero when `len <= DP_BOXCAR_MAX_LEN` and `pos` is below `len`
    *         (below 1 when `len` is 0).
    */
   JM_FORCEINLINE int
   dp_boxcar_state_ok (const dp_boxcar_state_t *s)
   {
-    return s->len <= BOXCAR_MAX_LEN && s->pos < (s->len ? s->len : 1);
+    return s->len <= DP_BOXCAR_MAX_LEN && s->pos < (s->len ? s->len : 1);
   }
 
   /**
@@ -148,16 +148,16 @@ extern "C"
    * @brief Initialise a boxcar in place (no allocation).
    * @param s     State to initialise. Must be non-NULL.
    * @param len   Window length in samples; clamped to
-   *              `[1, BOXCAR_MAX_LEN]` (0 becomes 1).
+   *              `[1, DP_BOXCAR_MAX_LEN]` (0 becomes 1).
    * @param gain  Output gain (folded into the averaging scale).
    */
   void dp_boxcar_init (dp_boxcar_state_t *s, size_t len, double gain);
 
   /**
    * @brief Create a boxcar instance.
-   * @param len   Window length (1 .. BOXCAR_MAX_LEN; default 4).
+   * @param len   Window length (1 .. DP_BOXCAR_MAX_LEN; default 4).
    * @param gain  Output gain (default 1.0).
-   * @return Heap state, or NULL when @p len is 0 or above BOXCAR_MAX_LEN,
+   * @return Heap state, or NULL when @p len is 0 or above DP_BOXCAR_MAX_LEN,
    *         or on allocation failure.
    * @note Caller must call dp_boxcar_destroy() when done.
    */
@@ -220,9 +220,9 @@ extern "C"
    * ────────── Pointer-free POD struct, so a whole-struct snapshot resumes
    * exactly. */
 /** FourCC type tag ("BOXC") stamped in a boxcar state blob's header. */
-#define BOXCAR_STATE_MAGIC DP_FOURCC ('B', 'O', 'X', 'C')
+#define DP_BOXCAR_STATE_MAGIC DP_FOURCC ('B', 'O', 'X', 'C')
 /** Layout version of the boxcar state blob; a mismatch is rejected. */
-#define BOXCAR_STATE_VERSION 1u
+#define DP_BOXCAR_STATE_VERSION 1u
 
   /**
    * @brief Serialized-state byte size.

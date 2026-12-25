@@ -187,7 +187,7 @@ center on the measured cascade, at a bank grid of 4 samples per symbol
     not what the half-symbol strobe wants.
 
 **DTTL at the receiver's plan.** `AsyncDsssReceiver` runs RateSync's
-DTTL (the library's `dttl_ted`) on the built arm at 8 samples per symbol
+DTTL (the library's `dp_dttl_ted`) on the built arm at 8 samples per symbol
 in and 8 out, nothing ahead of the bank. `validate_ratesync_pulse_model`
 measures it there the same way, keyed by `sps` (40,000 symbols by 4 seeds a
 row). The model's input is the rectangle in white noise at 8 samples per
@@ -203,10 +203,10 @@ symbol:
 - **The loop's slope is DTTL's measured one.** Kd is −2.0055, 1.0027
     times `dp_symsync_ted_slope()`'s, so `2 * bn * S_e(0) / Kd^2` is the
     closed loop's prediction.
-- **Half of DTTL's noise is the quadrature rail's.** `dttl_ted` sums
+- **Half of DTTL's noise is the quadrature rail's.** `dp_dttl_ted` sums
     both rails' terms, and for BPSK the quadrature rail carries only noise
     and decisions on noise. With that term dropped the figure halves at
-    every level (−2.95 to −3.05 dB). That is `RATESYNC_TED_DTTL_INPHASE`,
+    every level (−2.95 to −3.05 dB). That is `DP_RATESYNC_TED_DTTL_INPHASE`,
     which `AsyncDsssReceiver` runs.
 - **Gardner on the same arm** reads 0.3267 at 4 dB. Its slope is 0.7535
     times the one the loop divides by, so at this plan the loop runs
@@ -311,7 +311,7 @@ ______________________________________________________________________
 
 ## 3. The loop is a separate object, and that is load-bearing
 
-`ratesync_loop_t` holds the strobe ring, the TED, the PI filter, the lock
+`dp_ratesync_loop_t` holds the strobe ring, the TED, the PI filter, the lock
 detector and the telemetry. It holds **no filter and no cascade**. It
 consumes a stream of terminal-stage outputs and produces a per-input rate
 deviation for whoever owns the accumulator those outputs came from.
@@ -536,12 +536,12 @@ accumulator over and that input emits **two**.
 
 Asking for only one silently drops the second, which permanently shifts the
 strobe parity and leaves the loop sliding: measured as `rate_est` walking
-monotonically away while the eye never opens. `ratesync_step_ted()`
+monotonically away while the eye never opens. `dp_ratesync_step_ted()`
 therefore drains up to four outputs per input.
 
 Two is the bound, since the cascade rate is at most 1, and with `m ≥ 2` two
 consecutive outputs can contain at most one on-time strobe — so the
-single-symbol return of `ratesync_step()` is still correct.
+single-symbol return of `dp_ratesync_step()` is still correct.
 
 ______________________________________________________________________
 
@@ -576,7 +576,7 @@ Three tables: `h` and `dh` (`num_phases x num_taps` each) and `c`
 whole (`h_u' q_u = 1`), so a consumer of the converter reads symbols with
 no gain of its own (#3366). The detector reads the unit-noise arm, `c_u y`,
 beside `dh_u`. A reader of `|y|^2` builds its arms at unit noise gain
-instead (`RC_ARM_UNIT_NOISE`). The terminal Resampler stores the second
+instead (`DP_RC_ARM_UNIT_NOISE`). The terminal Resampler stores the second
 bank and returns `y = h_u's` and `dy = dh_u's` for each output, from one
 phase word. The droop compensator is no longer a separate fold: `R^-1` is
 that inverse, exact for the plan.
@@ -661,9 +661,9 @@ The same validator prints the seed's error (it asserts only the anchor): the tim
 has 0.021 to 0.025 symbol rms on either arms, up to 6% less on the
 optimum ones, with no mean error.
 
-The rectangle is built this way on request: `RC_ARM_SYMBOL` or
-`RC_ARM_UNIT_NOISE` through `dp_RateConverter_create_matched_scaled()`.
-The converter's default, `RC_ARM_SAMPLED`, keeps the sampled arms bit for
+The rectangle is built this way on request: `DP_RC_ARM_SYMBOL` or
+`DP_RC_ARM_UNIT_NOISE` through `dp_RateConverter_create_matched_scaled()`.
+The converter's default, `DP_RC_ARM_SAMPLED`, keeps the sampled arms bit for
 bit, with no `c` or `dh`: Gardner and DTTL read those, and the optimum arm
 costs Gardner 2.3 dB (section 2). The root-raised cosine keeps its sampled
 arms under every kind (its band already fits the grid); an optimum kind
@@ -700,9 +700,9 @@ refuse, since refusing would drop the input. Pinned by
 | `ted`                               | error                         | outputs per symbol it needs | on                         |
 | ----------------------------------- | ----------------------------- | --------------------------- | -------------------------- |
 | `RATESYNC_TED_DERIVATIVE` (default) | `Re{ conj(y) dy }`            | 1                           | the optimum `h`, `dh`, `c` |
-| `RATESYNC_TED_GARDNER`              | `Re{ conj(mid) (on - prev) }` | 2                           | the sampled arms           |
-| `RATESYNC_TED_DTTL`                 | sign-sign                     | 2                           | the sampled arms           |
-| `RATESYNC_TED_DTTL_INPHASE`         | sign-sign, the real rail only | 2                           | the sampled arms           |
+| `DP_RATESYNC_TED_GARDNER`              | `Re{ conj(mid) (on - prev) }` | 2                           | the sampled arms           |
+| `DP_RATESYNC_TED_DTTL`                 | sign-sign                     | 2                           | the sampled arms           |
+| `DP_RATESYNC_TED_DTTL_INPHASE`         | sign-sign, the real rail only | 2                           | the sampled arms           |
 
 Each is divided by its slope at lock for random data, computed at
 construction from the tables (not measured, not fitted), so `bn` is the
@@ -748,7 +748,7 @@ A loop with no estimator beside it starts in `TRACKING`, which is the
 loop as it is today.
 
 **What is built.** The three states, the presence input, the seed and
-`valid` are in `ratesync_loop_t`, and `RateSync` owns a matched
+`valid` are in `dp_ratesync_loop_t`, and `RateSync` owns a matched
 estimator and runs it while the loop is not tracking. The acquisition is
 a setting, `dp_ratesync_configure_acquisition (symbols, quality)`, off
 until it is called: `L` and the quality threshold are the caller's, since
@@ -906,7 +906,7 @@ pulse's center (#3368). Built-in acquisition is
 `RateSync` making the seed call a caller could make.
 
 **The machine is the loop's; the estimator is its owner's.** The states,
-`valid` and the transitions live in `ratesync_loop_t`, where the terminal
+`valid` and the transitions live in `dp_ratesync_loop_t`, where the terminal
 outputs arrive, so a receiver that composes the loop gets the same
 machine. The presence input is the owner's too: `AsyncDsssReceiver` sets
 it from its Dll's lock and its carrier lock. The estimator needs the samples ahead of the cascade, which the
@@ -955,7 +955,7 @@ the loop: the estimator's lead-in, the block, and the seed's two symbols.
 | new object    |                                                                              | the feedforward timing estimator, composed here                                                                                                                                                                    |
 | symbol out    | the arm's output, 0.88 to 0.96 of the symbol on a band-limited input (#3366) | `y` on the optimum arms: the symbol                                                                                                                                                                                |
 | Resampler     | one bank                                                                     | an optional second bank and a paired output                                                                                                                                                                        |
-| RateConverter | `rc_build_bank` samples or integrates the pulse                              | builds `h`, `dh`, `c` from the plan's derived response on an optimum kind (`RC_ARM_SYMBOL`, `RC_ARM_UNIT_NOISE`); the default `RC_ARM_SAMPLED` keeps the sampled arms                                              |
+| RateConverter | `rc_build_bank` samples or integrates the pulse                              | builds `h`, `dh`, `c` from the plan's derived response on an optimum kind (`DP_RC_ARM_SYMBOL`, `DP_RC_ARM_UNIT_NOISE`); the default `DP_RC_ARM_SAMPLED` keeps the sampled arms                                              |
 | blob          | version N                                                                    | version N + 1: the acquisition's sums and state                                                                                                                                                                    |
 
 ### 9.6 The order of work
@@ -965,7 +965,7 @@ the loop: the estimator's lead-in, the block, and the seed's two symbols.
 1. The three tables, held to the model's optimum arm by the same
     validator, and the bank's gain (#3366) pinned.
 1. The Resampler's second bank and paired output.
-1. The derivative detector in `ratesync_loop_t`, its slope from the
+1. The derivative detector in `dp_ratesync_loop_t`, its slope from the
     tables.
 1. The converter's group delay on every plan; the estimator's matched
     flavor; then the state machine and the seed in the loop.

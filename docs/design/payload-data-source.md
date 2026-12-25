@@ -211,7 +211,7 @@ annotation row is: a finite source sends the same frames in every
 instance, and a stream has only one.
 
 The composer keeps them on its own copy of each source
-(`wfm_source_t.data_sent`), copied from the source's counts when an
+(`dp_wfm_source_t.data_sent`), copied from the source's counts when an
 instance ends and whenever the segments are borrowed. So the record and
 the SigMF emitter read them from the segments they already take, and
 neither signature changed.
@@ -260,8 +260,8 @@ name is refused as listed.
 | `--bits FIELD`, JSON `"payload"`                                               | the surface row at `wfm_surface.h:273-280`                                                                                                                                        | `--data FIELD --data-len LEN`                                        |
 | `--bits-file PATH`                                                             | `wfmgen.c:641`, `bits_from_file` at `wfmgen.c:184` (reads the whole file)                                                                                                         | `--data-from-file PATH`                                              |
 | `--data prbs\|none` (a two-way choice)                                         | `wfmgen.c:645-649`, `DATA_SRC_NAMES` at `wfm_names.h:91-97`                                                                                                                       | `--code-only` for `none`; `prbs` is the default (on `--data`: #1717) |
-| `wfm_source_t.dsss_code_only`                                                  | `wfm_compose.h:377-381`                                                                                                                                                           | kept, as the `--code-only` / `"code_only"` row                       |
-| `wfm_source_t.payload` (a `wfm_seq_t`)                                         | `wfm_compose.h:217-228`; moved off by [#1731](https://github.com/doppler-dsp/doppler/pull/1731)                                                                                   | the source's data source                                             |
+| `dp_wfm_source_t.dsss_code_only`                                                  | `wfm_compose.h:377-381`                                                                                                                                                           | kept, as the `--code-only` / `"code_only"` row                       |
+| `dp_wfm_source_t.payload` (a `dp_wfm_seq_t`)                                         | `wfm_compose.h:217-228`; moved off by [#1731](https://github.com/doppler-dsp/doppler/pull/1731)                                                                                   | the source's data source                                             |
 | Python `Synth(bits=)`, and `pattern=`/`payload=` **silently remapped** onto it | `wfm_compose.pyi:113,198`; `wfm_compose_ext.c:390-430`                                                                                                                            | `Synth(data=)`; the old names refused                                |
 | `_SynthEngine.set_dsss_cont(data="prbs", payload=)`                            | `wfm_ext_wfm_synth_extra.c:129-192`                                                                                                                                               | a data source argument                                               |
 | the refusal of `data:LEN`                                                      | `wfm_frame.c:285-287`, pinned by `test_wfm_frame.c:591-594` and `test_field_bits.py:62,77`                                                                                        | the parser accepts it                                                |
@@ -362,7 +362,7 @@ by `dp_wfm_frame_assemble`, once per chunk.
     exclusive pair, §4.9), `--data-len` and `--fill`
     through `gen_wfm_defaults.py`, the JSON keys, and `Synth(data=)`, with
     the deletions and refusals of §5, which take the payload off
-    `wfm_source_t`.
+    `dp_wfm_source_t`.
 1. **The record and SigMF** (§4.8), and replay: a literal byte for byte, a
     file checked by its hash, `pn:0` by its seed, and stdin refused
     without a file. Built: the record's `"data_sent"`, the SigMF

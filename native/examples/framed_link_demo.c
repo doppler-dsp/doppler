@@ -50,7 +50,7 @@
 static size_t NB, PAY_OFF;
 #define FRAMES 200
 #define SETTLE 12             /* frames the loops may take to settle */
-#define WFM_PULSE_RRC_VALUE 1 /* index into PULSE_NAMES: rect, rrc */
+#define WFM_PULSE_RRC_VALUE 1 /* index into DP_PULSE_NAMES: rect, rrc */
 
 static int failures = 0;
 
@@ -85,7 +85,7 @@ typedef struct
   uint8_t         *bits; /* n * NB sliced bits */
   int             *passed; /* n verdicts */
   uint8_t         *sent;   /* FRAMES * PAYLOAD payload bits that were sent */
-  wfm_frame_desc_t desc;   /* the description, shared by both ends */
+  dp_wfm_frame_desc_t desc;   /* the description, shared by both ends */
 } link_t;
 
 /* A real sync hit repeats at the frame period: the next few frames start
@@ -129,12 +129,12 @@ run_link (link_t *L, int wfm_type, int m, double esn0_db)
   rng_state = 3u;
 
   /* The ONE description: [sync:32 | data:48 | crc16]. */
-  const wfm_seq_t sync
-      = { .kind = WFM_SEQ_LITERAL, .bits = sync_bits, .len = SYNC_BITS };
-  const wfm_seq_t data = { .kind = WFM_SEQ_DATA, .len = PAYLOAD };
+  const dp_wfm_seq_t sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_bits, .len = SYNC_BITS };
+  const dp_wfm_seq_t data = { .kind = DP_WFM_SEQ_DATA, .len = PAYLOAD };
   if (dp_wfm_frame_fixed (&L->desc, NULL, 0, &sync, &data, 1) != 0)
     return -1;
-  wfm_frame_desc_layout_t lay;
+  dp_wfm_frame_desc_layout_t lay;
   if (dp_wfm_frame_desc_layout (&L->desc, &lay) != 0 || lay.n_fields != 3
       || lay.frame_bits > MAX_NB)
     return -1;
@@ -147,7 +147,7 @@ run_link (link_t *L, int wfm_type, int m, double esn0_db)
   for (size_t i = 0; i < FRAMES * PAYLOAD; i++)
     L->sent[i] = (rng () >> 7) & 1u;
 
-  wfm_source_t src  = { 0 };
+  dp_wfm_source_t src  = { 0 };
   src.type          = wfm_type;
   src.sps           = SPS;
   src.freq          = 0.0002; /* a carrier offset the receiver must remove */
@@ -156,15 +156,15 @@ run_link (link_t *L, int wfm_type, int m, double esn0_db)
   src.rrc_span      = 8;
   src.level         = -6.0;
   src.snr           = esn0_db;
-  src.snr_mode      = WFM_SNR_ESNO;
+  src.snr_mode      = DP_WFM_SNR_ESNO;
   src.seed          = LINK_SEED;
   src.pn_length     = 7;
-  src.data          = (wfm_seq_t){ .kind = WFM_SEQ_LITERAL,
+  src.data          = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
                                    .bits = L->sent,
                                    .len  = FRAMES * PAYLOAD };
   src.data_len      = PAYLOAD;
   src.frame         = &L->desc;
-  wfm_segment_t seg = { .sources = &src, .n_sources = 1, .fs = 1.0 };
+  dp_wfm_segment_t seg = { .sources = &src, .n_sources = 1, .fs = 1.0 };
   const char   *why = dp_wfm_scene_error (&seg, 1, 0, 0);
   if (why)
     {
@@ -186,7 +186,7 @@ run_link (link_t *L, int wfm_type, int m, double esn0_db)
       /* bn_carrier 0.02: the 0.0002 cycles/sample offset is 0.0016 a
          symbol, u = df M / bn = 0.32 at QPSK, inside the prompt-lock
          window, so the frequency has settled when lock declares. */
-      m, SPS, SPS /* m_out */, MPSK_RX_PULSE_RRC, 0.35, 8, 0.02, 0.0, 0.01,
+      m, SPS, SPS /* m_out */, DP_MPSK_RX_PULSE_RRC, 0.35, 8, 0.02, 0.0, 0.01,
       0.65, 0.0, 0, 0, 1, 0.0);
   if (!rx)
     return -1;
@@ -279,7 +279,7 @@ main (void)
   {
     const char *name;
     int         type, m;
-  } kinds[] = { { "bpsk", WFM_SYNTH_BPSK, 2 }, { "qpsk", WFM_SYNTH_QPSK, 4 } };
+  } kinds[] = { { "bpsk", DP_WFM_SYNTH_BPSK, 2 }, { "qpsk", DP_WFM_SYNTH_QPSK, 4 } };
 
   for (int t = 0; t < 2; t++)
     {
@@ -331,7 +331,7 @@ main (void)
   /* Low Es/N0: damaged frames fail; none passes with a wrong payload. */
   link_t L;
   printf ("bpsk @ 4 dB Es/N0\n");
-  if (run_link (&L, WFM_SYNTH_BPSK, 2, 4.0) != 0)
+  if (run_link (&L, DP_WFM_SYNTH_BPSK, 2, 4.0) != 0)
     {
       fprintf (stderr, "link setup failed\n");
       return 1;

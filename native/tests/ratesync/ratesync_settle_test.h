@@ -50,23 +50,23 @@ rs_settle_run (int pulse, double sps, size_t m, double bn, double tau,
   c.tau         = tau;
   c.seed        = seed;
   c.nsym        = want + 40u;
-  if (pulse == RATESYNC_PULSE_IANDD)
+  if (pulse == DP_RATESYNC_PULSE_IANDD)
     c.pulse = DP_TX_NRZ;
   double               eye = dp_tx_center (&c, 0);
   size_t               n   = 0;
   float _Complex      *x   = dp_tx_make (&c, NULL, &n);
   dp_ratesync_state_t *s   = dp_ratesync_create (
-      sps, pulse, c.beta, c.span, m, 1024, bn, 0.707, RATESYNC_TED_GARDNER);
+      sps, pulse, c.beta, c.span, m, 1024, bn, 0.707, DP_RATESYNC_TED_GARDNER);
   size_t ne = 0;
   for (size_t i = 0; x && s && i < n && ne < want; i++)
     {
-      const ratesync_loop_t *l    = &s->loop;
+      const dp_ratesync_loop_t *l    = &s->loop;
       const double           next = dp_ratesync_next_read (s);
       /* one output period, and how many outputs ahead the next strobe is */
       const double per = s->decim / (l->term_rate + l->ctrl);
       const size_t k   = (l->m - l->out_count % l->m) % l->m;
       float _Complex y;
-      if (ratesync_step (s, x[i], &y))
+      if (dp_ratesync_step (s, x[i], &y))
         {
           double d = (next + (double)k * per - eye) / sps;
           d -= floor (d + 0.5);
@@ -101,7 +101,7 @@ rs_settle_measure (int pulse, double sps, size_t m, double tau, int seeds,
   memset (sum, 0, sizeof sum);
   memset (sq, 0, sizeof sq);
   dp_ratesync_state_t *s = dp_ratesync_create (
-      sps, pulse, 0.35, 8, m, 1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+      sps, pulse, 0.35, 8, m, 1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   if (!s)
     return 0;
   r->from = (int)ceil (dp_ratesync_get_settle_time (s));

@@ -30,7 +30,7 @@
 
 #include "doppler/dp_interrupt.h"
 #include "doppler/timing/timing_core.h"
-#include "doppler/version.h" /* DOPPLER_VERSION (configure-time stamp) */
+#include "doppler/version.h" /* DP_DOPPLER_VERSION (configure-time stamp) */
 #include "doppler/wfm/wfm_compose.h"
 #include "doppler/wfm/wfm_defaults.h" /* WFM_SOURCE/SEGMENT_DEFAULTS */
 #include "doppler/wfm/wfm_names.h" /* every choice table -- the one C home (#760) */
@@ -44,8 +44,8 @@
 
 /* Every --flag choice table below is the `*_NAMES` array from
    wfm/wfm_names.h, the one C home for them (doppler#760). Twelve were
-   declared here instead until then -- two of them, TYPE_NAMES and
-   MODE_NAMES, verbatim copies of tables that header already carried -- and
+   declared here instead until then -- two of them, DP_TYPE_NAMES and
+   DP_MODE_NAMES, verbatim copies of tables that header already carried -- and
    list order IS the C enum value, so a copy that drifted mapped a flag to
    the wrong waveform rather than failing. `make lint-wfm-enum-tables` now
    holds the header to the manifest's [[enum]] blocks. */
@@ -161,7 +161,7 @@ report_clip (double peak, double frac, int stype, double headroom,
       stderr,
       "wfmgen: warning: %s output clipped — peak is +%.1f dB over full "
       "scale.\n  remedy: --headroom %d, or --sample-type cf32.\n",
-      STYPE_NAMES[stype], dbfs, need);
+      DP_STYPE_NAMES[stype], dbfs, need);
   if (clip_report)
     (void)fprintf (stderr, "  clipped %.2f%% of I/Q components\n",
                    100.0 * frac);
@@ -255,7 +255,7 @@ static const char USAGE[]
       "  wfmgen [OPTIONS] [--output FILE|-|nats://HOST:PORT/SUBJECT]\n"
       "  wfmgen json-template [FILE]\n"
       "\n"
-      "WAVEFORM TYPE\n" WFM_SURFACE_HELP_TYPE
+      "WAVEFORM TYPE\n" DP_WFM_SURFACE_HELP_TYPE
       "                    tone  - pure CW carrier at --freq\n"
       "                    noise - Gaussian white noise\n"
       "                    pn    - pseudo-random MLS sequence\n"
@@ -271,20 +271,20 @@ static const char USAGE[]
       "  (LO:HI on --freq/--f-end/--snr/--level/--count/--off/--doppler/\n"
       "   --doppler-rate draws that field\n"
       "   uniformly each repeat — e.g. --freq 9000:14000 — reproducible per"
-      " seed)\n" WFM_SURFACE_HELP_SIGNAL
+      " seed)\n" DP_WFM_SURFACE_HELP_SIGNAL
       "  --fc HZ         Centre frequency stored in SigMF metadata only\n"
       "\n"
-      "NOISE / SNR\n" WFM_SURFACE_HELP_NOISE
+      "NOISE / SNR\n" DP_WFM_SURFACE_HELP_NOISE
       "                    auto  - Es/No for PSK; full-band for tone/noise\n"
       "                    fs    - relative to full sample-rate band\n"
       "                    ebno  - Eb/No (energy per bit / noise density)\n"
       "                    esno  - Es/No (energy per symbol / noise"
       " density)\n"
       "\n"
-      "PULSE SHAPING\n" WFM_SURFACE_HELP_PULSE "\n"
-      "DATA  (--type bits | bpsk | qpsk | pn | dsss)\n" WFM_SURFACE_HELP_BITS
+      "PULSE SHAPING\n" DP_WFM_SURFACE_HELP_PULSE "\n"
+      "DATA  (--type bits | bpsk | qpsk | pn | dsss)\n" DP_WFM_SURFACE_HELP_BITS
       "\n"
-      "SYMBOLS INPUT  (--type symbols)\n" WFM_SURFACE_HELP_SYMBOLS
+      "SYMBOLS INPUT  (--type symbols)\n" DP_WFM_SURFACE_HELP_SYMBOLS
       "                  F is a raw cf32 file (interleaved float32 I,Q),\n"
       "                  one constellation point per sample.\n"
       "\n"
@@ -304,7 +304,7 @@ static const char USAGE[]
       "  stream (tone, noise, chirp, symbols) cannot be framed.\n"
       "\n"
       "CODED OR CUSTOM FRAMES  (--type bits | bpsk | qpsk | pn | "
-      "dsss)\n" WFM_SURFACE_HELP_CODED
+      "dsss)\n" DP_WFM_SURFACE_HELP_CODED
       "  The only way to add a coding stage; a CCSDS CADU is one such file.\n"
       "  It is the whole frame, so --sync, --crc and an unspread --acq-code\n"
       "  are refused beside it too. FILE holds a scene's \"frame\" object,\n"
@@ -318,7 +318,7 @@ static const char USAGE[]
       "  CHIP; the run is derived (n_chips * sps samples a burst, one burst\n"
       "  with no data source) and --count refused; --snr-mode esno is the\n"
       "  Es/N0 of the outer DATA symbol (code-B chips x sps "
-      "samples).\n" WFM_SURFACE_HELP_DSSS_BURST "\n"
+      "samples).\n" DP_WFM_SURFACE_HELP_DSSS_BURST "\n"
       "FIELDS  (--acq-code / --sync / --data-code / --data / --fill)\n"
       "  Each takes ONE Field -- literal bits or a generated sequence:\n"
       "    10110010                         literal bits (0 and 1 only)\n"
@@ -345,20 +345,20 @@ static const char USAGE[]
       "  so a searcher can integrate the pure code. Rejects the\n"
       "  burst-frame flags (--acq-code/--sync/--crc/--frame) and --code-only\n"
       "  with a data source. --data-code (above) is "
-      "required.\n" WFM_SURFACE_HELP_DSSS_CONT "\n"
+      "required.\n" DP_WFM_SURFACE_HELP_DSSS_CONT "\n"
       "OFDM (--type ofdm)\n"
       "  802.11a/g/p/j PPDUs: the data of each frame (--data, --data-len) is\n"
       "  the PSDU. --wlan N is --constellation and --code-rate for the 20 "
       "MHz\n"
       "  rate N Mb/s. fs must be an integer multiple of "
-      "--bandwidth.\n" WFM_SURFACE_HELP_OFDM "\n"
+      "--bandwidth.\n" DP_WFM_SURFACE_HELP_OFDM "\n"
       "CLOCK DOPPLER\n"
       "  Rescales the whole received time base, so the symbol and chip rates\n"
       "  move with the carrier -- what a real pass does, and what --freq\n"
       "  cannot express (an offset moves the carrier "
-      "alone).\n" WFM_SURFACE_HELP_DOPPLER "\n"
-      "PN SEQUENCE  (--type pn)\n" WFM_SURFACE_HELP_PN "\n"
-      "AMPLITUDE & CLIPPING\n" WFM_SURFACE_HELP_AMPLITUDE
+      "alone).\n" DP_WFM_SURFACE_HELP_DOPPLER "\n"
+      "PN SEQUENCE  (--type pn)\n" DP_WFM_SURFACE_HELP_PN "\n"
+      "AMPLITUDE & CLIPPING\n" DP_WFM_SURFACE_HELP_AMPLITUDE
       "  --headroom DB   Back off composite to prevent clipping (default 0)\n"
       "  --clip-report   Print clipping fraction and peak to stderr\n"
       "  --clip-error    Exit non-zero if output clips after headroom\n"
@@ -436,7 +436,7 @@ static const char USAGE[]
  * the success path only: 28 early returns walked past them, which is the five
  * clang-analyzer unix.Malloc findings this file carried. */
 static void
-source_free (wfm_source_t *s)
+source_free (dp_wfm_source_t *s)
 {
   free (s->symbols);
   free ((void *)s->acq_code.bits);
@@ -453,7 +453,7 @@ source_free (wfm_source_t *s)
   s->data_code.bits  = NULL;
   s->mac_header.bits = NULL;
   /* A --frame description is the CLI's own, read from its file. */
-  dp_wfm_frame_free ((wfm_frame_desc_t *)s->frame);
+  dp_wfm_frame_free ((dp_wfm_frame_desc_t *)s->frame);
   s->frame = NULL;
 }
 
@@ -491,15 +491,15 @@ typedef struct
     double d;
     int    i;
   } discard;
-  wfm_source_t  src;
-  wfm_segment_t seg;
+  dp_wfm_source_t  src;
+  dp_wfm_segment_t seg;
   /* --sync and --crc are sugar for fields of one fixed layout,
      [preamble x reps | sync | data | crc], that build_common_frame() turns
      into a frame DESCRIPTION before anything else sees it (frame-description
      .md R). They live here, not on the source: a source carries no sync word
      and no CRC, only the description. `sync` owns its bits; `crc_set` is
      whether --crc was GIVEN, which --frame refuses even as `none`. */
-  wfm_seq_t   sync;
+  dp_wfm_seq_t   sync;
   int         crc, crc_set;
   double      headroom; /* dB of peak backoff; gain = 10^(-H/20) */
   double      fc;       /* centre frequency, SigMF metadata only */
@@ -507,22 +507,22 @@ typedef struct
   const char *out_path;
   const char *record_path;
   int         repeat, continuous, detached;
-  int         seed_advance; /* wfm_seed_advance_t: none/noise/all */
+  int         seed_advance; /* dp_wfm_seed_advance_t: none/noise/all */
   int         realtime, realtime_resync;
   int         clip_report, clip_error;
   int         headroom_set; /* explicit --headroom overrides a record */
   int         sample_type, file_type, endian;
-  /* Which surface rows were given, indexed WFM_SURFACE_<owner>_<name>.
+  /* Which surface rows were given, indexed DP_WFM_SURFACE_<owner>_<name>.
      Presence matters where a value's default is not "absent": a given
      --symbol-rate is refused at <= 0 where the default 0 means burst. */
-  int surf_seen[WFM_SURFACE_N];
+  int surf_seen[DP_WFM_SURFACE_N];
   /* A BESPOKE row's raw value (--frame FILE), read by this face's own code
      rather than the generic parse switch. */
-  const char *surf_text[WFM_SURFACE_N];
+  const char *surf_text[DP_WFM_SURFACE_N];
 } wfmgen_opts_t;
 
 /* --frame FILE: the source's frame row, a bespoke one. */
-#define FRAME_PATH(o) ((o)->surf_text[WFM_SURFACE_source_frame])
+#define FRAME_PATH(o) ((o)->surf_text[DP_WFM_SURFACE_source_frame])
 
 /* How a flag's value is read. The enum type is used for `opt_t.kind` (rather
    than a plain int) so -Wswitch reports a kind added here with no arm in
@@ -540,7 +540,7 @@ enum opt_kind
   OPT_RANGE_D, /* LO[:HI] -> double at off, hi at aux, bit in src.ranged */
   OPT_RANGE_N, /* LO[:HI] -> size_t at off, hi at aux, bit in seg.ranged */
   OPT_SYMBOLS, /* a raw cf32 file -> float _Complex * at off           */
-  OPT_FIELD,   /* a Field (wfm_frame.h) -> the wfm_seq_t at off; its
+  OPT_FIELD,   /* a Field (wfm_frame.h) -> the dp_wfm_seq_t at off; its
                   *REPS to the size_t at aux, or refused when the row
                   has no repetition count                             */
 };
@@ -558,7 +558,7 @@ typedef struct
   const char        *alias;
   enum opt_kind      kind;
   int                unit_interval; /* OPT_DOUBLE: require 0 < v <= 1 */
-  unsigned           range_bit;     /* OPT_RANGE_*: the WFM_RANGE_* bit */
+  unsigned           range_bit;     /* OPT_RANGE_*: the DP_WFM_RANGE_* bit */
   int                field_reps;    /* OPT_FIELD: aux takes *REPS       */
   size_t             off;
   size_t             aux;
@@ -596,28 +596,28 @@ static const opt_t OPTS[] = {
   { .name = "--sample-type",
     .kind = OPT_CHOICE,
     .off  = OFF (sample_type),
-    CHOICES (STYPE_NAMES) },
+    CHOICES (DP_STYPE_NAMES) },
   { .name = "--file-type",
     .kind = OPT_CHOICE,
     .off  = OFF (file_type),
-    CHOICES (FTYPE_NAMES) },
+    CHOICES (DP_FTYPE_NAMES) },
   { .name = "--endian",
     .kind = OPT_CHOICE,
     .off  = OFF (endian),
-    CHOICES (ENDIAN_NAMES) },
+    CHOICES (DP_ENDIAN_NAMES) },
   { .name = "--sync", .kind = OPT_FIELD, .off = OFF (sync) },
   { .name = "--crc",
     .kind = OPT_CHOICE,
     .off  = OFF (crc),
     .seen = SEEN (crc_set),
-    CHOICES (CRC_NAMES) },
+    CHOICES (DP_CRC_NAMES) },
   { .name = "--fc", .kind = OPT_DOUBLE, .off = OFF (fc) },
   { .name = "--repeat", .kind = OPT_SET, .off = OFF (repeat) },
   { .name = "--continuous", .kind = OPT_SET, .off = OFF (continuous) },
   { .name = "--seed-advance",
     .kind = OPT_CHOICE,
     .off  = OFF (seed_advance),
-    CHOICES (SEED_ADVANCE_NAMES) },
+    CHOICES (DP_SEED_ADVANCE_NAMES) },
   { .name = "--detached", .kind = OPT_SET, .off = OFF (detached) },
   { .name = "--realtime", .kind = OPT_SET, .off = OFF (realtime) },
   { .name = "--headroom",
@@ -714,12 +714,12 @@ find_opt (const char *a, opt_t *out)
         *out = OPTS[k];
         return 1;
       }
-  for (size_t k = 0; k < WFM_SURFACE_N; k++)
+  for (size_t k = 0; k < DP_WFM_SURFACE_N; k++)
     {
-      const wfm_surface_row_t *r = &WFM_SURFACE[k];
+      const dp_wfm_surface_row_t *r = &DP_WFM_SURFACE[k];
       if (!r->cli || strcmp (a, r->cli)) /* a JSON-only row has no flag */
         continue;
-      const size_t base = r->owner == WFM_SURF_SOURCE ? OFF (src) : OFF (seg);
+      const size_t base = r->owner == DP_WFM_SURF_SOURCE ? OFF (src) : OFF (seg);
       memset (out, 0, sizeof *out);
       out->name          = r->cli;
       out->off           = base + r->off;
@@ -732,39 +732,39 @@ find_opt (const char *a, opt_t *out)
         out->aux = base + r->hi_off;
       switch (r->kind)
         {
-        case WFM_SV_DOUBLE:
+        case DP_WFM_SV_DOUBLE:
           /* OPT_RANGE_D ranges a SOURCE field and OPT_RANGE_N a SEGMENT
              one; the generator refuses any other pairing. */
           out->kind = r->range_bit ? OPT_RANGE_D : OPT_DOUBLE;
           break;
-        case WFM_SV_SIZE:
+        case DP_WFM_SV_SIZE:
           out->kind = r->range_bit ? OPT_RANGE_N : OPT_SIZE;
           break;
-        case WFM_SV_INT:
+        case DP_WFM_SV_INT:
           /* A row the scene writes as true/false is a switch on the
              command line too: --code-only, not --code-only 1. */
           out->kind = r->json_bool ? OPT_SET : OPT_INT;
           break;
-        case WFM_SV_U32:
+        case DP_WFM_SV_U32:
           out->kind = OPT_U32;
           break;
-        case WFM_SV_U64:
+        case DP_WFM_SV_U64:
           out->kind = OPT_U64;
           break;
-        case WFM_SV_CHOICE:
+        case DP_WFM_SV_CHOICE:
           out->kind = OPT_CHOICE;
           break;
-        case WFM_SV_SYMBOLS:
+        case DP_WFM_SV_SYMBOLS:
           out->kind = OPT_SYMBOLS;
           out->aux  = base + r->len_off;
           break;
-        case WFM_SV_FIELD:
+        case DP_WFM_SV_FIELD:
           out->kind       = OPT_FIELD;
           out->field_reps = r->reps_off != 0;
           if (out->field_reps)
             out->aux = base + r->reps_off;
           break;
-        case WFM_SV_BESPOKE:
+        case DP_WFM_SV_BESPOKE:
           /* Kept as the raw token; the face reads it (load_frame). */
           out->kind = OPT_STR;
           out->off  = OFF (surf_text) + k * sizeof (const char *);
@@ -777,16 +777,16 @@ find_opt (const char *a, opt_t *out)
 
 /* A Field flag (--acq-code, --sync, --data-code, --data): the text parsed by
  * the ONE reader of the grammar, dp_wfm_field_parse, into the source's
- * wfm_seq_t. A repeated flag replaces -- its literal array is freed, since
+ * dp_wfm_seq_t. A repeated flag replaces -- its literal array is freed, since
  * the source owns it. *REPS goes to the row's repetition count (`aux`) when
  * it has one (--acq-code: acq_reps); anywhere else it is refused, because a
  * sync word or a payload sent twice is not what those fields mean. Returns 0,
  * or 2 with the parser's own reason, prefixed by the flag. */
 static int
 parse_field_into (const opt_t *opt, const char *a, const char *v,
-                  wfm_seq_t *dst, size_t *reps)
+                  dp_wfm_seq_t *dst, size_t *reps)
 {
-  wfm_field_t f;
+  dp_wfm_field_t f;
   uint8_t    *owned = NULL;
   const char *why   = NULL;
   if (dp_wfm_field_parse (v, &f, &owned, &why) != DP_OK)
@@ -798,11 +798,11 @@ parse_field_into (const opt_t *opt, const char *a, const char *v,
     {
       free (owned);
       (void)fprintf (stderr, "error: %s %s: %s\n", a, v,
-                     WFM_SURFACE_REPS_WHY_CLI);
+                     DP_WFM_SURFACE_REPS_WHY_CLI);
       return 2;
     }
-  if (dst->kind == WFM_SEQ_LITERAL)
-    free ((void *)dst->bits); /* owned by the source; see wfm_seq_t */
+  if (dst->kind == DP_WFM_SEQ_LITERAL)
+    free ((void *)dst->bits); /* owned by the source; see dp_wfm_seq_t */
   *dst = f.seq;
   if (opt->field_reps)
     *reps = f.reps;
@@ -929,7 +929,7 @@ parse_args (int argc, char *argv[], wfmgen_opts_t *o)
 
         case OPT_FIELD:
           {
-            int rc = parse_field_into (opt, a, v, (wfm_seq_t *)dst,
+            int rc = parse_field_into (opt, a, v, (dp_wfm_seq_t *)dst,
                                        (size_t *)aux);
             if (rc)
               return rc;
@@ -1004,7 +1004,7 @@ typedef struct
 {
   const wfmgen_opts_t    *o;
   dp_wfm_compose_state_t *comp;
-  const wfm_segment_t    *segs; /* resolved, borrowed from the composer */
+  const dp_wfm_segment_t    *segs; /* resolved, borrowed from the composer */
   size_t                  n_segs;
   double                  fs;      /* the capture sample rate */
   double                  gain;    /* 10^(-headroom/20), the peak backoff */
@@ -1098,10 +1098,10 @@ emit_to_stream (const emit_ctx_t *e)
                "error: --sample-type %s is a real (scalar) format, and the\n"
                "  nats:// stream carries complex samples only.\n"
                "  Write a file, or use a complex sample type.\n",
-               STYPE_NAMES[o->sample_type]);
+               DP_STYPE_NAMES[o->sample_type]);
       return 1;
     }
-  wfm_stream_sink_t *sink
+  dp_wfm_stream_sink_t *sink
       = dp_wfm_stream_sink_open (o->out_path, o->sample_type);
   if (!sink)
     {
@@ -1226,7 +1226,7 @@ emit_detached_blue (const emit_ctx_t *e)
 
   int                    rc    = 0;
   size_t                 total = 0;
-  dp_wfm_writer_state_t *w     = open_writer (e, df, WFM_FT_RAW);
+  dp_wfm_writer_state_t *w     = open_writer (e, df, DP_WFM_FT_RAW);
   if (w)
     {
       /* Unpaced, unlike the stream and file paths, and now unreachable with
@@ -1256,10 +1256,10 @@ static void
 write_sigmf_meta (const emit_ctx_t *e)
 {
   /* Borrowed again rather than from e->segs: borrowing brings each data
-     source's truth up to date (wfm_source_t.data_sent), and this runs at
+     source's truth up to date (dp_wfm_source_t.data_sent), and this runs at
      close, after the run, so the idle count is final (section 4.8). */
   size_t               n = 0;
-  const wfm_segment_t *segs
+  const dp_wfm_segment_t *segs
       = dp_wfm_compose_segments (e->comp, &n, NULL, NULL);
   char *meta = dp_wfm_sigmf_meta_json (e->o->sample_type, e->o->endian, e->fs,
                                        e->o->fc, 0.0, segs, n);
@@ -1319,7 +1319,7 @@ emit_to_file (const emit_ctx_t *e)
        * the same guard. CSV is human-readable text so it is allowed;
        * piping/redirecting stdout (not a tty) is always allowed. */
       int to_stdout = !o->out_path || !strcmp (o->out_path, "-");
-      if (to_stdout && o->file_type != WFM_FT_CSV && isatty (fileno (stdout)))
+      if (to_stdout && o->file_type != DP_WFM_FT_CSV && isatty (fileno (stdout)))
         {
           (void)fprintf (stderr,
                          "error: refusing to write binary IQ to a terminal — "
@@ -1337,7 +1337,7 @@ emit_to_file (const emit_ctx_t *e)
 
   int                    rc = 0;
   dp_wfm_writer_state_t *w
-      = open_writer (e, fp, sigmf ? WFM_FT_RAW : o->file_type);
+      = open_writer (e, fp, sigmf ? DP_WFM_FT_RAW : o->file_type);
   if (!w)
     {
       (void)fprintf (stderr, "error: cannot open writer\n");
@@ -1368,7 +1368,7 @@ static void
 write_record (const emit_ctx_t *e, int repeating)
 {
   size_t               n = 0;
-  const wfm_segment_t *segs
+  const dp_wfm_segment_t *segs
       = dp_wfm_compose_segments (e->comp, &n, NULL, NULL);
   char *json = dp_wfm_spec_to_json (segs, n, repeating, e->endless,
                                     dp_wfm_compose_seed_advance (e->comp),
@@ -1450,7 +1450,7 @@ check_detached (const wfmgen_opts_t *o)
 static int
 check_continuous_dsss (const wfmgen_opts_t *o)
 {
-  if (o->surf_seen[WFM_SURFACE_source_symbol_rate]
+  if (o->surf_seen[DP_WFM_SURFACE_source_symbol_rate]
       && o->src.symbol_rate <= 0.0)
     {
       (void)fprintf (stderr, "error: --symbol-rate must be positive (it is "
@@ -1459,7 +1459,7 @@ check_continuous_dsss (const wfmgen_opts_t *o)
     }
   if (o->src.symbol_rate <= 0.0)
     {
-      if (o->surf_seen[WFM_SURFACE_source_dsss_code_only])
+      if (o->surf_seen[DP_WFM_SURFACE_source_dsss_code_only])
         {
           (void)fprintf (stderr, "error: --code-only sends a continuous-dsss "
                                  "code alone; it needs --symbol-rate\n");
@@ -1467,7 +1467,7 @@ check_continuous_dsss (const wfmgen_opts_t *o)
         }
       return 0;
     }
-  if (o->src.type != WFM_SYNTH_DSSS)
+  if (o->src.type != DP_WFM_SYNTH_DSSS)
     {
       (void)fprintf (stderr, "error: --symbol-rate is only for --type dsss\n");
       return 2;
@@ -1493,24 +1493,24 @@ check_continuous_dsss (const wfmgen_opts_t *o)
 }
 
 /* Two surface rows given together that no face takes together (the
- * manifest's `exclusive`, rendered as WFM_SURFACE_EXCLUSIVE). A row is GIVEN
+ * manifest's `exclusive`, rendered as DP_WFM_SURFACE_EXCLUSIVE). A row is GIVEN
  * when its flag was, or when another flag filled its member. Returns 0, or
  * 2 having said why. */
 static int
 check_exclusive (const wfmgen_opts_t *o)
 {
-  for (size_t k = 0; k < WFM_SURFACE_N_EXCLUSIVE; k++)
+  for (size_t k = 0; k < DP_WFM_SURFACE_N_EXCLUSIVE; k++)
     {
-      const wfm_surface_exclusive_t *e       = &WFM_SURFACE_EXCLUSIVE[k];
+      const dp_wfm_surface_exclusive_t *e       = &DP_WFM_SURFACE_EXCLUSIVE[k];
       const int                      ends[2] = { e->a, e->b };
       int                            given   = 0;
       for (int j = 0; j < 2; j++)
         {
-          const wfm_surface_row_t *r    = &WFM_SURFACE[ends[j]];
-          const void              *base = r->owner == WFM_SURF_SOURCE
+          const dp_wfm_surface_row_t *r    = &DP_WFM_SURFACE[ends[j]];
+          const void              *base = r->owner == DP_WFM_SURF_SOURCE
                                               ? (const void *)&o->src
                                               : (const void *)&o->seg;
-          given += o->surf_seen[ends[j]] || wfm_surface_row_is_set (r, base);
+          given += o->surf_seen[ends[j]] || dp_wfm_surface_row_is_set (r, base);
         }
       if (given == 2 && e->cli_why)
         {
@@ -1600,7 +1600,7 @@ build_common_frame (wfmgen_opts_t *o)
       (void)fprintf (stderr, "error: %s\n", first ? first : no);
       return 2;
     }
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   if (dp_wfm_source_common_frame (&o->src, o->sync.len ? &o->sync : NULL,
                                   o->crc, &d)
       != 0)
@@ -1616,10 +1616,10 @@ build_common_frame (wfmgen_opts_t *o)
       (void)fprintf (stderr, "error: could not copy the frame description\n");
       return 1;
     }
-  if (o->src.type != WFM_SYNTH_DSSS)
+  if (o->src.type != DP_WFM_SYNTH_DSSS)
     {
       free ((void *)o->src.acq_code.bits);
-      o->src.acq_code = (wfm_seq_t){ 0 };
+      o->src.acq_code = (dp_wfm_seq_t){ 0 };
     }
   return 0;
 }
@@ -1649,7 +1649,7 @@ check_source (wfmgen_opts_t *o)
       /* Paced, a pause in a pipe is an idle frame -- and continuous dsss
          has no frame, so it has nothing to send while it waits: the output
          would fall behind the clock it is paced to. */
-      if (o->realtime && o->src.type == WFM_SYNTH_DSSS
+      if (o->realtime && o->src.type == DP_WFM_SYNTH_DSSS
           && o->src.symbol_rate > 0.0
           && dp_wfm_source_data_is_stream (&o->src))
         {
@@ -1694,7 +1694,7 @@ absolute_path (const char *path)
 static char *
 dir_of (const char *path)
 {
-  const size_t n   = wfm_dir_len (path, WFM_PATH_WINDOWS);
+  const size_t n   = dp_wfm_dir_len (path, DP_WFM_PATH_WINDOWS);
   const size_t len = n ? n : 1u;
   char        *d   = dp_xmalloc (len + 1u);
   memcpy (d, n ? path : ".", len);
@@ -1712,7 +1712,7 @@ dir_of (const char *path)
 static char *
 data_path_for_record (const wfmgen_opts_t *o, const char *p)
 {
-  if (!p || !o->record_path || wfm_path_is_rooted (p, WFM_PATH_WINDOWS)
+  if (!p || !o->record_path || dp_wfm_path_is_rooted (p, DP_WFM_PATH_WINDOWS)
       || strcmp (p, "-") == 0)
     return NULL;
   char     *rdir = dir_of (o->record_path);
@@ -1786,7 +1786,7 @@ wfmgen_run (int argc, char *argv[])
         }
       if (!strcmp (argv[i], "--version") || !strcmp (argv[i], "-V"))
         {
-          (void)printf ("wfmgen (doppler) %s\n", DOPPLER_VERSION);
+          (void)printf ("wfmgen (doppler) %s\n", DP_DOPPLER_VERSION);
           return 0;
         }
     }
@@ -1807,7 +1807,7 @@ wfmgen_run (int argc, char *argv[])
      are written against, and which is why the generated macros carry only
      the non-zero ones. */
   wfmgen_opts_t o
-      = { .src = WFM_SOURCE_DEFAULTS, .seg = WFM_SEGMENT_DEFAULTS };
+      = { .src = DP_WFM_SOURCE_DEFAULTS, .seg = DP_WFM_SEGMENT_DEFAULTS };
   /* n_sources is the single-segment SHAPE rather than a user default: the
      manifest does not declare it and should not, because no flag sets it. */
   o.seg.n_sources = 1;
@@ -1861,7 +1861,7 @@ wfmgen_run (int argc, char *argv[])
          against the record's hash, and refuses it for a scene that carries
          its own data. Made absolute when the new record lands elsewhere,
          as for a run built from flags. */
-      const char *df   = o.surf_text[WFM_SURFACE_source_data_from_file];
+      const char *df   = o.surf_text[DP_WFM_SURFACE_source_data_from_file];
       data_abs         = df ? data_path_for_record (&o, df) : NULL;
       const char *why  = NULL;
       char       *sdir = dir_of (o.from_file);
@@ -1886,7 +1886,7 @@ wfmgen_run (int argc, char *argv[])
         goto done;
       /* The surface-only --data-from-file row: its text is the path, read
          by the data source when the synth is built (wfm/wfm_data.h). */
-      o.src.data_from_file = o.surf_text[WFM_SURFACE_source_data_from_file];
+      o.src.data_from_file = o.surf_text[DP_WFM_SURFACE_source_data_from_file];
       data_abs             = data_path_for_record (&o, o.src.data_from_file);
       if (data_abs)
         o.src.data_from_file = data_abs;
@@ -1904,7 +1904,7 @@ wfmgen_run (int argc, char *argv[])
       /* Paced, a data stream with nothing yet sends an idle frame of fill
          so the carrier and the frame timing never break (section 4.5). */
       if (o.realtime)
-        dp_wfm_compose_set_data_pacing (comp, WFM_DATA_PACED);
+        dp_wfm_compose_set_data_pacing (comp, DP_WFM_DATA_PACED);
     }
   if (!comp)
     {
@@ -1916,12 +1916,12 @@ wfmgen_run (int argc, char *argv[])
   /* Borrow the resolved segments (for --record / SigMF) + the capture fs. */
   size_t               n_segs = 0;
   int                  r = 0, c = 0;
-  const wfm_segment_t *segs = dp_wfm_compose_segments (comp, &n_segs, &r, &c);
+  const dp_wfm_segment_t *segs = dp_wfm_compose_segments (comp, &n_segs, &r, &c);
   /* The one answer for the whole stream: the shared fs, or 0.0 -- "not
      stated" -- when segments differ, which SigMF says by omission and a
      BLUE header cannot say at all (doppler#1733). */
   double fs = n_segs ? dp_wfm_scene_fs (segs, n_segs) : o.seg.fs;
-  if (fs == 0.0 && n_segs && o.file_type == WFM_FT_BLUE
+  if (fs == 0.0 && n_segs && o.file_type == DP_WFM_FT_BLUE
       && !(o.out_path && !strncmp (o.out_path, "nats://", 7)))
     {
       size_t k = 1;

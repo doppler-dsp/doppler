@@ -176,9 +176,9 @@ void dp_f32_to_i16u64_steps(
  * Whole-struct POD snapshot (pointer-free); the sticky clip flag resumes exactly into an
  * identically-built instance. */
 /** @brief State-blob magic for F32ToI16U64 (FourCC "FU64"). */
-#define F32_TO_I16U64_STATE_MAGIC DP_FOURCC ('F','U','6','4')
+#define DP_F32_TO_I16U64_STATE_MAGIC DP_FOURCC ('F','U','6','4')
 /** @brief State-blob layout version for F32ToI16U64. */
-#define F32_TO_I16U64_STATE_VERSION 1u
+#define DP_F32_TO_I16U64_STATE_VERSION 1u
 /**
  * @brief Size of the serialized state blob.
  * @param state  Must be non-NULL (its contents do not affect the size).

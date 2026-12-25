@@ -1,5 +1,5 @@
 #include "doppler/despreader/despreader_core.h"
-#include "doppler/mpsk/mpsk_core.h" /* mpsk_bpsk_bit -- the ONE polarity */
+#include "doppler/mpsk/mpsk_core.h" /* dp_mpsk_bpsk_bit -- the ONE polarity */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -201,7 +201,7 @@ dp_despreader_state_bytes (const dp_despreader_state_t *s)
 void
 dp_despreader_get_state (const dp_despreader_state_t *s, void *blob)
 {
-  DP_GET_OPEN (DESPREADER_STATE_MAGIC, DESPREADER_STATE_VERSION,
+  DP_GET_OPEN (DP_DESPREADER_STATE_MAGIC, DP_DESPREADER_STATE_VERSION,
                dp_despreader_state_bytes (s));
   DP_W_CHILD (&_w, dp_costas, &s->car);
   DP_W_CHILD (&_w, dp_dll, &s->code);
@@ -218,7 +218,7 @@ dp_despreader_get_state (const dp_despreader_state_t *s, void *blob)
 int
 dp_despreader_set_state (dp_despreader_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (DESPREADER_STATE_MAGIC, DESPREADER_STATE_VERSION,
+  DP_SET_OPEN (DP_DESPREADER_STATE_MAGIC, DP_DESPREADER_STATE_VERSION,
                dp_despreader_state_bytes (s));
   DP_R_CHILD (&_r, dp_costas, &s->car);
   DP_R_CHILD (&_r, dp_dll, &s->code);
@@ -266,15 +266,15 @@ process_run (dp_despreader_state_t *ch, const float _Complex *x, size_t x_len,
   int wrapped = 0;
   for (size_t i = 0; i < k; i++)
     {
-      dll_lock_accumulate (&ch->code, d[i]);      /* off-peak noise tap */
-      wrapped = dll_accumulate (&ch->code, d[i]); /* E/P/L correlate */
+      dp_dll_lock_accumulate (&ch->code, d[i]);      /* off-peak noise tap */
+      wrapped = dp_dll_accumulate (&ch->code, d[i]); /* E/P/L correlate */
     }
   if (!wrapped)
     return 0;
   /* code-period boundary */
   float _Complex P = ch->code.acc_p;
-  dll_update (&ch->code);      /* code loop on the early/late envelopes */
-  costas_update (&ch->car, P); /* carrier loop on the prompt symbol */
+  dp_dll_update (&ch->code);      /* code loop on the early/late envelopes */
+  dp_costas_update (&ch->car, P); /* carrier loop on the prompt symbol */
   /* Fold this period into the code-lock detector (full-epoch look) and
    * re-draw the noise offset — the same always-on CFAR detector dp_dll_steps
    * runs, so `code.locked` / `code.lock_stat` are live in composition. */
@@ -338,7 +338,7 @@ bit_sync (dp_despreader_state_t *ch, float _Complex P, uint8_t *bit)
   double re = (double)crealf (P);
   if (N <= 1)
     {
-      *bit = mpsk_bpsk_bit (re);
+      *bit = dp_mpsk_bpsk_bit (re);
       ch->epoch_count++;
       return 1;
     }
@@ -363,7 +363,7 @@ bit_sync (dp_despreader_state_t *ch, float _Complex P, uint8_t *bit)
       /* boundary: emit the just-completed bit if it spanned a full period */
       if (ch->epochs_in_bit == N)
         {
-          *bit    = mpsk_bpsk_bit (ch->bit_acc);
+          *bit    = dp_mpsk_bpsk_bit (ch->bit_acc);
           emitted = 1;
         }
       ch->bit_acc       = 0.0;

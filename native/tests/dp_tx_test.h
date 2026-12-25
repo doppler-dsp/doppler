@@ -93,8 +93,8 @@
  *
  *     depends_on = [ ..., "pn" ]
  *
- * The pulse shapes cost nothing: `wfm_rrc_h`, `wfm_rc_h` and
- * `wfm_synth_mls_poly` are all header-inline, so there is no `wfm` edge.
+ * The pulse shapes cost nothing: `dp_wfm_rrc_h`, `dp_wfm_rc_h` and
+ * `dp_wfm_synth_mls_poly` are all header-inline, so there is no `wfm` edge.
  *
  * Because the closure is just `pn`, every harness above `pn` may use this —
  * the single exclusion is `test_pn_core.c` itself, which must not take its
@@ -112,8 +112,8 @@
 #define DP_TX_TEST_H
 
 #include "doppler/pn/pn_core.h"  /* the canonical PRBS               */
-#include "doppler/wfm/wfm_dsp.h" /* wfm_rrc_h / wfm_rc_h — inline    */
-#include "doppler/wfm_synth/wfm_synth_core.h" /* wfm_synth_mls_poly — inline      */
+#include "doppler/wfm/wfm_dsp.h" /* dp_wfm_rrc_h / dp_wfm_rc_h — inline    */
+#include "doppler/wfm_synth/wfm_synth_core.h" /* dp_wfm_synth_mls_poly — inline      */
 
 #include "doppler/dp_complex.h"
 #include <math.h>
@@ -128,9 +128,9 @@
 typedef enum
 {
   DP_TX_RRC = 0, /**< root raised cosine — the transmit half of a
-                      matched-filter pair, `wfm_rrc_h` */
+                      matched-filter pair, `dp_wfm_rrc_h` */
   DP_TX_RC,      /**< full raised cosine — already Nyquist at the receiver,
-                      i.e. TX*RX collapsed, `wfm_rc_h` */
+                      i.e. TX*RX collapsed, `dp_wfm_rc_h` */
   DP_TX_NRZ      /**< rectangular sample-and-hold, one symbol wide */
 } dp_tx_pulse_t;
 
@@ -225,7 +225,7 @@ static inline int
 dp_tx_symbols (int8_t *out, size_t n, uint32_t seed)
 {
   uint8_t       *chips = (uint8_t *)malloc (n ? n : 1);
-  dp_pn_state_t *p     = dp_pn_create (wfm_synth_mls_poly (DP_TX_PN_LENGTH),
+  dp_pn_state_t *p     = dp_pn_create (dp_wfm_synth_mls_poly (DP_TX_PN_LENGTH),
                                        seed ? seed : 1u, DP_TX_PN_LENGTH, 0);
   if (!chips || !p)
     {
@@ -369,8 +369,8 @@ dp_tx_make (const dp_tx_cfg_t *cfg, int8_t *syms, size_t *n_out)
               if (fabs (t) > (double)cfg->span)
                 continue;
               a += sy[k]
-                   * (cfg->pulse == DP_TX_RC ? wfm_rc_h (t, cfg->beta)
-                                             : wfm_rrc_h (t, cfg->beta));
+                   * (cfg->pulse == DP_TX_RC ? dp_wfm_rc_h (t, cfg->beta)
+                                             : dp_wfm_rrc_h (t, cfg->beta));
             }
         }
 

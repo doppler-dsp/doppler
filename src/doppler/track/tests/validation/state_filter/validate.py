@@ -35,7 +35,7 @@ DATA = HERE / "data"
 
 R = Report()
 
-# The rectangle the header advertises (STATE_FILTER_*): the automatic case is
+# The rectangle the header advertises (DP_STATE_FILTER_*): the automatic case is
 # stable at every loop gain K_MIN..K_MAX and detector delay 0..DELAY_MAX, for
 # bn*t up to BNT_MAX.
 K_MIN, K_MAX, DELAY_MAX, BNT_MAX = 0.5, 2.0, 2.0, 0.12

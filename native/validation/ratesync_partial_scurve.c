@@ -72,8 +72,8 @@
 #include <string.h>
 
 #define SPS 8.0      /* the demodulator's samples a symbol */
-#define M_OUT 8u     /* mpsk_rx_derive_m_out(8, 0) */
-#define NPHASE 1024u /* MpskReceiver's MPSK_RX_NUM_PHASES */
+#define M_OUT 8u     /* dp_mpsk_rx_derive_m_out(8, 0) */
+#define NPHASE 1024u /* MpskReceiver's DP_MPSK_RX_NUM_PHASES */
 #define NSYM 20000
 #define SKIP 300  /* symbols of cascade fill discarded */
 #define NTAU 41   /* offsets over one symbol */
@@ -94,9 +94,9 @@ static int
 swap_in_sampled_bank (dp_RateConverter_state_t *rc)
 {
   int last = rc->n_stages - 1;
-  if (last < 0 || rc->stage_types[last] != RC_STAGE_RESAMP)
+  if (last < 0 || rc->stage_types[last] != DP_RC_STAGE_RESAMP)
     return -1;
-  resamp_state_t *old  = (resamp_state_t *)rc->stage_ptrs[last];
+  dp_resamp_state_t *old  = (dp_resamp_state_t *)rc->stage_ptrs[last];
   size_t          nt   = dp_resamp_get_num_taps (old);
   double          rate = dp_resamp_get_rate (old);
   double          sps  = rc->bank_sps;
@@ -115,7 +115,7 @@ swap_in_sampled_bank (dp_RateConverter_state_t *rc)
         double ts        = -(double)t / sps + 0.5 - ((double)p / NPHASE) / sps;
         bank[p * nt + t] = (ts >= -0.5 && ts < 0.5) ? (float)(1.0 / e0) : 0.f;
       }
-  resamp_state_t *nw = dp_resamp_create_custom (NPHASE, nt, bank, rate);
+  dp_resamp_state_t *nw = dp_resamp_create_custom (NPHASE, nt, bank, rate);
   free (bank);
   if (!nw)
     return -1;
@@ -173,8 +173,8 @@ typedef struct
 static void
 park_arm (dp_RateConverter_state_t *rc, double f)
 {
-  resamp_state_t *term = (resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1];
-  term->ctrl_phase     = nco_norm_phase_to_word (f);
+  dp_resamp_state_t *term = (dp_resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1];
+  term->ctrl_phase     = dp_nco_norm_phase_to_word (f);
 }
 
 static point_t
@@ -184,8 +184,8 @@ measure_split (const int8_t *a, double P, double tau, double arm, int bank)
   size_t               n = 0;
   float complex       *x = make_stream (a, P, tau, &n);
   dp_ratesync_state_t *rs
-      = dp_ratesync_create (SPS, RATESYNC_PULSE_IANDD, 0.0, 8, M_OUT, NPHASE,
-                            0.0, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (SPS, DP_RATESYNC_PULSE_IANDD, 0.0, 8, M_OUT, NPHASE,
+                            0.0, 0.707, DP_RATESYNC_TED_GARDNER);
   if (!x || !rs || (bank == BANK_SAMPLED && swap_in_sampled_bank (rs->mf)))
     {
       (void)fprintf (stderr, "setup failed\n");
@@ -197,7 +197,7 @@ measure_split (const int8_t *a, double P, double tau, double arm, int bank)
   for (size_t i = 0; i < n; i++)
     {
       r.pin += (double)(crealf (x[i]) * crealf (x[i]));
-      if (ratesync_step (rs, x[i], &sym) && ++cnt > SKIP)
+      if (dp_ratesync_step (rs, x[i], &sym) && ++cnt > SKIP)
         {
           r.err += rs->loop.last_error; /* already x ted_scale */
           r.eye += cabsf (sym);

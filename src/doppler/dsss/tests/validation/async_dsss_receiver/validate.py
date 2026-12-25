@@ -132,7 +132,7 @@ SIGNAL_DWELLS = 4_000
 CODE_ONLY_SHARE = 275 / 1000
 SIGNAL_RATES = DATA / "signal_rates.txt"
 #: What the fine hand-over is designed to miss of real signals:
-#: 1 - ASYNC_DSSS_RX_FINE_P_HO (async_dsss_receiver_core.h). The harness
+#: 1 - DP_ASYNC_DSSS_RX_FINE_P_HO (async_dsss_receiver_core.h). The harness
 #: holds the run to the header's own constant; this only prints it.
 FINE_MISS = 0.01
 #: What the fine check is designed to pass of noise, and the search to
@@ -731,7 +731,7 @@ def section_hits(rows: Rows) -> None:
         "estimate, and hands it over when its check passes; else the seed "
         "is refused. `validate_async_dsss_receiver_refine --hits` compares "
         "what was handed over with the channel's own offset (#4006). Right "
-        "is within `ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`, the error inside "
+        "is within `DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`, the error inside "
         "which the carrier loop locks in its normal time; a larger one "
         "takes longer and is not lost for it. Until #4006 a refused seed "
         "could still be handed over with `CarrierAcquisition`'s estimate; "
@@ -1440,7 +1440,7 @@ def section_object() -> None:
             ],
             [
                 "a real signal at the design C/N0 is refused no more often "
-                "than 1 - `ASYNC_DSSS_RX_FINE_P_HO`",
+                "than 1 - `DP_ASYNC_DSSS_RX_FINE_P_HO`",
                 "the design: `_test_fine_design`; the receiver: "
                 "`validate_async_dsss_receiver_refine --signal-rates` "
                 "(section 4)",
@@ -1546,7 +1546,7 @@ def section_object() -> None:
             ],
             [
                 "a new receiver's search asks for four threads "
-                "(`ASYNC_DSSS_RX_SEARCH_THREADS`), or the online cores when "
+                "(`DP_ASYNC_DSSS_RX_SEARCH_THREADS`), or the online cores when "
                 "there are fewer, and starts none before its first steps() "
                 "call; the symbols are the same at any count (section 4)",
                 "`_test_search_threads_default`, "
@@ -1846,7 +1846,7 @@ def characterise(
             f"up to {max(kept):.0f} Hz. Where the searching path's pull-in "
             f"ends is #2409's question. The harness keeps one floor: inside "
             f"{pullin:.0f} Hz, the pre-despread loop's reliable pull-in "
-            f"(twice `ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`), the hand-over cannot "
+            f"(twice `DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`), the hand-over cannot "
             f"be why "
             f"a burst did not settle, and none did "
             f"({sum(int(r['unsettled_inside']) for r in ber)})."

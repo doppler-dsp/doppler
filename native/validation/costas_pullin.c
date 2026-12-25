@@ -83,7 +83,7 @@
  *  file exists to have measured. */
 #define TSAMPS 2046u
 
-/** Loop bandwidth, cycles per update. ASYNC_DSSS_RX_BN_CARRIER's value. */
+/** Loop bandwidth, cycles per update. DP_ASYNC_DSSS_RX_BN_CARRIER's value. */
 #define BN_NOMINAL 0.04
 
 /** The discriminator is a squaring (BPSK) one. */
@@ -91,7 +91,7 @@
 
 /** Updates a trial runs for. 5/bn is the loop-filter settling budget (125
  *  updates at the nominal bn), so this is 2x that — enough for the loop to
- *  settle AND for the COSTAS_LOCK_ALPHA=0.1 lock EMA to rise behind it.
+ *  settle AND for the DP_COSTAS_LOCK_ALPHA=0.1 lock EMA to rise behind it.
  *  Halving it from 400 changed no result; measured, not guessed. */
 #define N_UPDATES 250u
 
@@ -116,7 +116,7 @@ design_rho_db (void)
 
 /** The lock threshold a converged trial must pass, derived from the lock
  *  metric's distribution with NO carrier: the metric is an EMA, at
- *  COSTAS_LOCK_ALPHA, of |Re P|/|P| = |cos theta| for a uniform theta, of
+ *  DP_COSTAS_LOCK_ALPHA, of |Re P|/|P| = |cos theta| for a uniform theta, of
  *  mean 2/pi and variance 1/2 - 4/pi^2; the EMA's variance is that times
  *  alpha/(2 - alpha). The threshold sits LOCK_PFA above the mean, through the
  *  library's own Gaussian quantile (dp_det_q_inv): a loop with no carrier
@@ -129,7 +129,7 @@ design_rho_db (void)
 static double
 lock_threshold (void)
 {
-  const double a   = COSTAS_LOCK_ALPHA;
+  const double a   = DP_COSTAS_LOCK_ALPHA;
   const double var = (0.5 - 4.0 / (M_PI * M_PI)) * a / (2.0 - a);
   return 2.0 / M_PI + dp_det_q_inv (LOCK_PFA) * sqrt (var);
 }
@@ -456,7 +456,7 @@ hb_nda_cfgs (hb_nda_t *n)
           n[i].blk = (uint32_t)dp_det_ratio_block_len (
               n[i].gamma_fl,
               bn * (1.0 + 1.0 / (2.0 * n[i].gamma_fl)) / n[i].gamma_fl,
-              HB_NDA_PFA, 0.99, (int)CARRIER_NDA_BLOCK_MAX_LEN);
+              HB_NDA_PFA, 0.99, (int)DP_CARRIER_NDA_BLOCK_MAX_LEN);
         }
 }
 
@@ -500,8 +500,8 @@ typedef struct
 /* One draw: a carrier stepped `frac` B_L off the loop's 0 Hz seed, started
    at a uniform phase, one BPSK symbol an update, at the cell's update SNR.
    carrier_nda runs as a composer would: each sample through
-   carrier_nda_wipeoff(), their sum (the window sum) through
-   carrier_nda_update() once an update, with the true noise power of a sum
+   dp_carrier_nda_wipeoff(), their sum (the window sum) through
+   dp_carrier_nda_update() once an update, with the true noise power of a sum
    for the unit form. Every reading is from the probes
    dp_carrier_nda_set_telemetry() registers, flushed and read back each
    update. The NCO's phase is the sum of the `.nco` probe (the full command,
@@ -569,9 +569,9 @@ hb_draw (const hb_nda_t *n, double frac, uint32_t seed)
           const float complex x = (float complex) (sym * cos (ph))
                                   + (float complex) (sym * sin (ph)) * I
                                   + nz[i];
-          acc += carrier_nda_wipeoff (k, x);
+          acc += dp_carrier_nda_wipeoff (k, x);
         }
-      carrier_nda_update (k, acc, n->den == 2 ? noise_pw : 0.0);
+      dp_carrier_nda_update (k, acc, n->den == 2 ? noise_pw : 0.0);
       dp_carrier_nda_tlm_flush (k);
       double       nco = cmd, frq = 0.0, lkd = 0.0;
       const size_t got = dp_tlm_read (tl, 0, rec, 64);

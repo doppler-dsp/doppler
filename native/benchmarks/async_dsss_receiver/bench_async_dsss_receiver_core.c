@@ -98,8 +98,8 @@ static int
 searching (const dp_async_dsss_receiver_state_t *rx, uint64_t fed,
            uint64_t refused0, const char *when)
 {
-  async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
-  if (st.state == ASYNC_DSSS_RX_SEARCHING && st.state_samples == fed
+  dp_async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
+  if (st.state == DP_ASYNC_DSSS_RX_SEARCHING && st.state_samples == fed
       && st.refused_hits == refused0)
     return 1;
   (void)fprintf (stderr,
@@ -117,10 +117,10 @@ searching (const dp_async_dsss_receiver_state_t *rx, uint64_t fed,
 static int
 tracking (const dp_async_dsss_receiver_state_t *rx, const char *when)
 {
-  async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
+  dp_async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
   int cl = dp_async_dsss_receiver_get_code_locked (rx);
   int sl = dp_async_dsss_receiver_get_symbol_locked (rx);
-  if (st.state == ASYNC_DSSS_RX_TRACKING && cl == 1 && sl == 1)
+  if (st.state == DP_ASYNC_DSSS_RX_TRACKING && cl == 1 && sl == 1)
     return 1;
   (void)fprintf (stderr,
                  "bench_async_dsss_receiver[track]: %s, state=%d "
@@ -145,9 +145,9 @@ static int
 tracking_code_locked (const dp_async_dsss_receiver_state_t *rx,
                       const char                           *when)
 {
-  async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
+  dp_async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
   int cl = dp_async_dsss_receiver_get_code_locked (rx);
-  if (st.state == ASYNC_DSSS_RX_TRACKING && cl == 1)
+  if (st.state == DP_ASYNC_DSSS_RX_TRACKING && cl == 1)
     return 1;
   (void)fprintf (stderr,
                  "bench_async_dsss_receiver[spec track]: %s, state=%d "
@@ -361,8 +361,8 @@ run_spec_refine (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
       if (r >= 0)
         times[r] = jm_bench_elapsed_sec (t0, t1);
     }
-  const async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
-  if (st.state != ASYNC_DSSS_RX_REFINING
+  const dp_async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
+  if (st.state != DP_ASYNC_DSSS_RX_REFINING
       || st.state_samples != (uint64_t)(ITERATIONS + 2) * BLOCK)
     {
       (void)fprintf (stderr,
@@ -416,7 +416,7 @@ run_spec_track (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
     }
   if (b == maxb)
     {
-      async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
+      dp_async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
       (void)fprintf (stderr,
                      "bench_async_dsss_receiver[spec track %s]: no lock "
                      "within %.0f s (state=%d code_locked=%d locked=%d, "
@@ -585,9 +585,9 @@ run_push_life (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
                 lo[p] = 0.0;
               else if (r == 0 || t[p] < lo[p])
                 lo[p] = t[p];
-              if (was == ASYNC_DSSS_RX_SEARCHING && now != was)
+              if (was == DP_ASYNC_DSSS_RX_SEARCHING && now != was)
                 found = p;
-              if (now == ASYNC_DSSS_RX_TRACKING)
+              if (now == DP_ASYNC_DSSS_RX_TRACKING)
                 track = p;
             }
           const double hz = dp_async_dsss_receiver_get_doppler_hz (rx);
@@ -775,7 +775,7 @@ sweep_pass (sweep_pass_t *o, const uint8_t *code, const spec_pt_t *pt,
       if (rx->acq->search->dwells != was && dt > o->end)
         o->end = dt;
       o->left += dp_async_dsss_receiver_status (rx).state
-                 != ASYNC_DSSS_RX_SEARCHING;
+                 != DP_ASYNC_DSSS_RX_SEARCHING;
     }
   o->cpu    = (dp_host_cpu_us () - cpu) * 1e-6;
   o->late   = (unsigned)clk.underruns;
@@ -932,10 +932,10 @@ run_sweep_carrier (const uint8_t *code, spec_pt_t pt, const sweep_n_t *v,
                                               PUSH_N);
           const int state = dp_async_dsss_receiver_status (rx).state;
           if (!pushes
-              && (s ? state != ASYNC_DSSS_RX_SEARCHING
+              && (s ? state != DP_ASYNC_DSSS_RX_SEARCHING
                     : rx->acq->search->dwells == DWELLS))
             pushes = p + 1;
-          if (s ? state == ASYNC_DSSS_RX_TRACKING
+          if (s ? state == DP_ASYNC_DSSS_RX_TRACKING
                 : pushes && (p + 1) * PUSH_N >= dwells * block)
             break;
         }
@@ -1066,8 +1066,8 @@ fresh_round (const uint8_t *code, const spec_pt_t *pt, bool track,
     return 0;
   (void)dp_async_dsss_receiver_set_threads (rx, 1);
   volatile size_t sink = 0;
-  int             now  = ASYNC_DSSS_RX_SEARCHING;
-  for (size_t p = 0; p < maxp && now != ASYNC_DSSS_RX_TRACKING
+  int             now  = DP_ASYNC_DSSS_RX_SEARCHING;
+  for (size_t p = 0; p < maxp && now != DP_ASYNC_DSSS_RX_TRACKING
                      && (track || !rx->acq->search->dwells);
        p++)
     {
@@ -1081,7 +1081,7 @@ fresh_round (const uint8_t *code, const spec_pt_t *pt, bool track,
       now = dp_async_dsss_receiver_status (rx).state;
     }
   (void)sink;
-  return track ? now == ASYNC_DSSS_RX_TRACKING : rx->acq->search->dwells == 1;
+  return track ? now == DP_ASYNC_DSSS_RX_TRACKING : rx->acq->search->dwells == 1;
 }
 
 static int

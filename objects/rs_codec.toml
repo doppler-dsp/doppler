@@ -21,7 +21,7 @@
 #
 # ## No running state, so no serialization
 #
-# `rs_t` is the code plus tables DERIVED from it, and every kernel takes it
+# `dp_rs_t` is the code plus tables DERIVED from it, and every kernel takes it
 # `const`: nothing here advances with the stream, and a blob would carry
 # exactly what the five constructor arguments already carry. Declared in
 # `scripts/.serializable-stateless`.
@@ -45,9 +45,9 @@ create_error_message = "ReedSolomon: not a usable code — need an even nroots i
 depends_on = [{ name = "rs", link = true }]
 fragment = "generated"
 
-# The five numbers that ARE the code (rs_code_t). A struct-pointer
+# The five numbers that ARE the code (dp_rs_code_t). A struct-pointer
 # constructor is not jm-expressible, so the declared form takes them
-# individually and assembles the rs_code_t inside create() -- the shape
+# individually and assembles the dp_rs_code_t inside create() -- the shape
 # `viterbi` and `conv_enc` already use for their polynomials.
 
 # Parity symbols, 2E. Required and undefaulted: it is the code's whole
@@ -136,7 +136,7 @@ arg_type = "void"
 return_type = "size_t"
 params = [{ name = "out", type = "uint8_t[]", out = true }]
 
-# Derived sizes, read from the one rs_t rather than mirrored into the state
+# Derived sizes, read from the one dp_rs_t rather than mirrored into the state
 # struct beside it -- a `field = true` property would need its own copy, and
 # two copies of a derived number is how they come to disagree.
 [[rs_codec.properties]]

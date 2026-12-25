@@ -83,7 +83,7 @@ DP_THREAD_FN (writer_thread, arg)
   /* total_samples = 0: an unbounded run declares no length, so data_size
      starts as a placeholder and close() is what makes it real. */
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, STYPE, 0, FS, 0.0, 0, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, STYPE, 0, FS, 0.0, 0, 0.0);
   if (!w)
     DP_THREAD_RETURN;
   /* Land the 512-byte header immediately. Until it is on disk the file is
@@ -124,7 +124,7 @@ DP_THREAD_FN (reader_thread, arg)
   for (int tries = 0; tries < 500; tries++)
     {
       r = dp_wfm_reader_create (PATH, STYPE, 0);
-      if (r && dp_wfm_reader_get_file_type (r) == WFM_FT_BLUE)
+      if (r && dp_wfm_reader_get_file_type (r) == DP_WFM_FT_BLUE)
         break;
       if (r)
         dp_wfm_reader_destroy (r);
@@ -160,13 +160,13 @@ DP_THREAD_FN (reader_thread, arg)
   const char *why = "?";
   switch (dp_wfm_reader_get_ending (r))
     {
-    case WFM_FOLLOW_EOF:
+    case DP_WFM_FOLLOW_EOF:
       why = "eof (the writer closed and said so)";
       break;
-    case WFM_FOLLOW_TIMEOUT:
+    case DP_WFM_FOLLOW_TIMEOUT:
       why = "timeout";
       break;
-    case WFM_FOLLOW_INTERRUPTED:
+    case DP_WFM_FOLLOW_INTERRUPTED:
       why = "interrupted (tail may be short)";
       break;
     default:

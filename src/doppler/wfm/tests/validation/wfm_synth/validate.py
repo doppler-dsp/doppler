@@ -58,8 +58,8 @@ SEED = 5
 
 # Every waveform type the binding's create() accepts, in enum order. Kept as
 # a list so a new one cannot be added without a deliberate answer in each
-# sweep -- the same reason the C test asserts wfm_synth_bps over the whole
-# enum. The enum's tenth, WFM_SYNTH_FRAMES, is not among them: it renders
+# sweep -- the same reason the C test asserts dp_wfm_synth_bps over the whole
+# enum. The enum's tenth, DP_WFM_SYNTH_FRAMES, is not among them: it renders
 # only with a frame renderer installed, which the ofdm source's bridge does
 # and _SynthEngine cannot, so it is measured through that source (§2.10).
 TYPES = [
@@ -371,7 +371,7 @@ def measure_constellation(d: Data) -> None:
         "order, because a private QPSK copy once put b0 on the I sign and "
         "b1 on the Q sign: the same four points, two labels exchanged, "
         "which scores about half the bits wrong on a working receiver and "
-        "produces no visibly odd waveform. `mpsk_constellation` is not "
+        "produces no visibly odd waveform. `dp_mpsk_constellation` is not "
         "bound in Python, so the identity is certified in C. What Python "
         "can check is the property that makes the map worth having, and it "
         "needs no reference implementation: **adjacent labels differ in "
@@ -874,7 +874,7 @@ def measure_accessors(d: Data) -> None:
             "used by the composer in C."
         ),
         (
-            "`wfm_synth_snr_over_fs` / `wfm_synth_bps` -- header inlines; "
+            "`dp_wfm_synth_snr_over_fs` / `dp_wfm_synth_bps` -- header inlines; "
             "the conversion they perform is measured end-to-end in §2.4."
         ),
     ]
@@ -920,7 +920,7 @@ def measure_ofdm(d: Data) -> None:
     R.md("### 2.10 The frames type, through the ofdm source")
     R.md()
     R.md(
-        "`WFM_SYNTH_FRAMES` plays finished frames from a renderer the "
+        "`DP_WFM_SYNTH_FRAMES` plays finished frames from a renderer the "
         "bridge installs; the wfmgen `ofdm` type is its one renderer, an "
         "802.11 PPDU built by `wlan` per frame, then an idle gap. Its frame "
         "and its state are pinned in C (`test_wfm_synth_frames.c`, "
@@ -1033,8 +1033,8 @@ def review(d: Data) -> None:
         "header_arithmetic_untested",
         "FIXED",
         "**The arithmetic the header calls 'the one place this lives' was "
-        "tested by nothing.** `wfm_synth_snr_over_fs` and "
-        "`wfm_synth_bps` had zero mentions in every C test in the tree, "
+        "tested by nothing.** `dp_wfm_synth_snr_over_fs` and "
+        "`dp_wfm_synth_bps` had zero mentions in every C test in the tree, "
         "and the header's own comment says the failure mode is silent -- "
         "the waveform is still a waveform, at an SNR nobody asked for. "
         "The only thing pinning either was `test_wfm_compose.c`'s "
@@ -1122,7 +1122,7 @@ def review(d: Data) -> None:
         "bits_symbol_map_identity_library",
         "C-ONLY",
         "**The bits->symbol map's identity with the library's is certified "
-        "in C.** `mpsk_constellation` is not bound in Python, so the claim "
+        "in C.** `dp_mpsk_constellation` is not bound in Python, so the claim "
         "that Synth's mapping IS the library's -- the one "
         "`dp_ber_score()` inverts -- cannot be asked from here. It matters "
         "because the failure is invisible: a private QPSK copy put b0 on "
@@ -1159,7 +1159,7 @@ def review(d: Data) -> None:
         "**The header's sample-rate rules for an ofdm source named three "
         "of four.** `dp_wfm_ofdm_fs_error`'s brief and the `bandwidth` "
         "doc said fs is an integer multiple of the bandwidth; the code "
-        "also refuses a multiple above 128 (`WLAN_OVERSAMPLE_MAX`), and "
+        "also refuses a multiple above 128 (`DP_WLAN_OVERSAMPLE_MAX`), and "
         "takes a bandwidth of 0 as 20 MHz, the default. Both docs state "
         "the two. A NaN bandwidth is garbage in, garbage out, and is "
         "neither documented nor pinned (the owner's ruling).",
@@ -1182,7 +1182,7 @@ def review(d: Data) -> None:
     R.find(
         "frames_type_not_on_synth_engine",
         "BY DESIGN",
-        "**`WFM_SYNTH_FRAMES`, the enum's tenth type, is not on "
+        "**`DP_WFM_SYNTH_FRAMES`, the enum's tenth type, is not on "
         "`_SynthEngine`, and the public faces cover it.** The type plays "
         "only with a frame renderer installed, which the bridge does for "
         "an ofdm source and the raw engine cannot; `_SynthEngine` is "

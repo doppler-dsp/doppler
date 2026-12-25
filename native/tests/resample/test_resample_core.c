@@ -142,7 +142,7 @@ main (void)
 
   /* ── ciccompmf: the design flattens a CIC's droop ────────────────────
    * The planner pairs a CIC of order 4 with a 7-tap compensator at every
-   * ratio it can produce: R = 2^n for n = 3..11, capped at CIC_R_MAX = 2048.
+   * ratio it can produce: R = 2^n for n = 3..11, capped at DP_CIC_R_MAX = 2048.
    * The constants here (N_CIC = 4, M_COMP = 7) are copies of the planner's
    * file-private DP_RC_CIC_ORDER and DP_RC_COMP_NTAPS in RateConverter_core.c;
    * the DDC flatness test in test_ddc_core.c runs the object that uses them,

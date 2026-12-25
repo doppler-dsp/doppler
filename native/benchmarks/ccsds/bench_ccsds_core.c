@@ -33,7 +33,7 @@ main (void)
   jm_bench_t    _bench = { 0 };
   uint64_t      t0, t1;
   static double t_face[ITERATIONS], t_raw[ITERATIONS];
-  uint8_t       bits[CCSDS_TM_ASM_BITS];
+  uint8_t       bits[DP_CCSDS_TM_ASM_BITS];
 
   printf ("=== ccsds benchmark ===\n");
   printf ("block = %d expansions,  %d iterations\n\n", BENCH_N, ITERATIONS);

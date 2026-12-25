@@ -8,8 +8,8 @@
  *   - dp_wfm_rrc_taps:     a unit-energy root-raised-cosine FIR (matched-filter
  *                       pulse shape), applied by upsample + FIR.
  */
-#ifndef WFM_DSP_H
-#define WFM_DSP_H
+#ifndef DP_WFM_DSP_H
+#define DP_WFM_DSP_H
 
 #include "doppler/clib_common.h"
 #include "doppler/util/util_core.h"
@@ -31,7 +31,7 @@ extern "C" {
  * @param span  one-sided filter span in symbols (>= 1).
  */
 static inline size_t
-wfm_rrc_ntaps(int sps, int span)
+dp_wfm_rrc_ntaps(int sps, int span)
 {
     return (size_t)(2 * span * sps + 1);
 }
@@ -58,7 +58,7 @@ wfm_rrc_ntaps(int sps, int span)
  * @return      `h(t)`, unnormalised (peak ≈ `1 - β + 4β/π` at `t = 0`).
  */
 static inline double
-wfm_rrc_h(double t, double beta)
+dp_wfm_rrc_h(double t, double beta)
 {
     if (fabs(t) < 1e-9)
         /* limit at t = 0 */
@@ -97,12 +97,12 @@ wfm_rrc_h(double t, double beta)
  * @return      `g(t)`, with `g(0) = 1`.
  *
  * @code
- * printf ("%.4f %.6f\n", wfm_rc_h (0.0, 0.35), wfm_rc_h (1.0, 0.35));
+ * printf ("%.4f %.6f\n", dp_wfm_rc_h (0.0, 0.35), dp_wfm_rc_h (1.0, 0.35));
  * // 1.0000 0.000000
  * @endcode
  */
 static inline double
-wfm_rc_h(double t, double beta)
+dp_wfm_rc_h(double t, double beta)
 {
     if (fabs(t) < 1e-9)
         return 1.0;
@@ -119,7 +119,7 @@ wfm_rc_h(double t, double beta)
 /**
  * @brief Fill `taps` with a unit-energy root-raised-cosine impulse response.
  *
- * Length is `wfm_rrc_ntaps(sps, span)`; the response is symmetric about the
+ * Length is `dp_wfm_rrc_ntaps(sps, span)`; the response is symmetric about the
  * centre tap and normalised so `sum(taps^2) == 1` (so cascading TX·RX gives a
  * Nyquist raised cosine). The `t = 0` and `t = ±1/(4β)` singularities are
  * handled by their closed-form limits.
@@ -127,7 +127,7 @@ wfm_rc_h(double t, double beta)
  * @param beta  roll-off in `[0, 1]`.
  * @param sps   samples per symbol (>= 1).
  * @param span  one-sided span in symbols (>= 1).
- * @param taps  output array of length `wfm_rrc_ntaps(sps, span)`.
+ * @param taps  output array of length `dp_wfm_rrc_ntaps(sps, span)`.
  */
 void dp_wfm_rrc_taps(double beta, int sps, int span, float *taps);
 
@@ -136,7 +136,7 @@ void dp_wfm_rrc_taps(double beta, int sps, int span, float *taps);
  * @param span  one-sided filter span in symbols (>= 1).
  */
 static inline size_t
-wfm_rrc_bank_ntaps(int span)
+dp_wfm_rrc_bank_ntaps(int span)
 {
     return (size_t)(2 * span + 1);
 }
@@ -171,8 +171,8 @@ void dp_wfm_polyphase_bank(const float *proto, size_t proto_len,
  * `sps` samples, the rest hard zeros) then runs the full `dp_wfm_rrc_taps` FIR
  * over it — `(sps-1)/sps` of every tap-multiply hits a structural zero. The
  * *polyphase* form computes the identical convolution from only the nonzero
- * contributions: it splits the length-`wfm_rrc_ntaps(sps, span)` prototype into
- * `sps` phases of `wfm_rrc_bank_ntaps(span)` taps each, so phase `p` selects the
+ * contributions: it splits the length-`dp_wfm_rrc_ntaps(sps, span)` prototype into
+ * `sps` phases of `dp_wfm_rrc_bank_ntaps(span)` taps each, so phase `p` selects the
  * subset of prototype taps that land on output samples of residue `p`.
  *
  * The prototype is `dp_wfm_rrc_taps(beta, sps, span)` scaled by `sqrt(sps)` — the
@@ -181,7 +181,7 @@ void dp_wfm_polyphase_bank(const float *proto, size_t proto_len,
  * row-major layout `bank[p*num_taps + t] = proto[t*sps + p]` (zero-padded past
  * the final partial tap) is exactly the decomposition `resamp`'s own Kaiser
  * bank uses, so the bank drops straight into `dp_resamp_create_custom(sps,
- * wfm_rrc_bank_ntaps(span), bank, sps)` as an interpolate-by-`sps` shaper.
+ * dp_wfm_rrc_bank_ntaps(span), bank, sps)` as an interpolate-by-`sps` shaper.
  *
  * Unlike `resamp`'s Kaiser prototype (which carries a `×num_phases` gain to
  * compensate interpolation energy spreading), the RRC prototype carries no such
@@ -191,7 +191,7 @@ void dp_wfm_polyphase_bank(const float *proto, size_t proto_len,
  * @param beta  roll-off in `[0, 1]`.
  * @param sps   samples per symbol (>= 1); also the number of phases.
  * @param span  one-sided span in symbols (>= 1).
- * @param bank  output bank, row-major, length `sps * wfm_rrc_bank_ntaps(span)`.
+ * @param bank  output bank, row-major, length `sps * dp_wfm_rrc_bank_ntaps(span)`.
  */
 void dp_wfm_rrc_polyphase_bank(double beta, int sps, int span, float *bank);
 
@@ -218,7 +218,7 @@ void dp_wfm_dsss_spread(const float _Complex *syms, size_t n_sym,
  * Chip `n` belongs to data symbol `floor(n / chips_per_symbol)`, so symbol
  * `k` opens at the smallest `n` whose quotient reaches `k`. Every place
  * that needs the clock asks this function -- the synth's per-chip kernel
- * (`wfm_synth_cont_dsss_chip`) for each symbol edge, the run length of a
+ * (`dp_wfm_synth_cont_dsss_chip`) for each symbol edge, the run length of a
  * data source (`dp_wfm_source_data_samples`) for the edge after the last
  * symbol, and `dp_wfm_cont_dsss_chips` -- so a waveform and its length
  * cannot disagree about where a symbol starts.
@@ -262,7 +262,7 @@ uint64_t dp_wfm_dsss_cont_edge(uint64_t k, double chips_per_symbol);
  * their buffer through a named function rather than an open-coded expression.
  */
 static inline size_t
-wfm_cont_dsss_nchips(size_t n_chips)
+dp_wfm_cont_dsss_nchips(size_t n_chips)
 {
     return n_chips;
 }
@@ -309,7 +309,7 @@ size_t dp_wfm_cont_dsss_chips(const uint8_t *code, size_t code_len,
 /** @brief The longest sequence dp_wfm_zadoff_chu() builds: 2^20. 3GPP's
  *  longest is 1151, an NR random-access preamble's L_RA (TS 38.211
  *  V19.5.0 Table 6.3.3.1-2). */
-#define WFM_ZADOFF_CHU_MAX 1048576u
+#define DP_WFM_ZADOFF_CHU_MAX 1048576u
 
 /**
  * @brief A Zadoff-Chu sequence of root @p u and length @p n_zc.
@@ -329,13 +329,13 @@ size_t dp_wfm_cont_dsss_chips(const uint8_t *code, size_t code_len,
  * the caller's too (`out[(n + v) % n_zc]`).
  *
  * @param u        the root, `1 .. n_zc - 1`, coprime to @p n_zc.
- * @param n_zc     the length, `2 .. WFM_ZADOFF_CHU_MAX`.
+ * @param n_zc     the length, `2 .. DP_WFM_ZADOFF_CHU_MAX`.
  * @param out      receives @p n_zc elements; NULL to size only.
  * @param max_out  capacity of @p out in elements; ignored when @p out is
  *                 NULL.
  * @param why      optional; on a refusal, the reason as a static string.
  * @return @p n_zc, or 0 on a refusal: a length under 2 or over
- *         WFM_ZADOFF_CHU_MAX; a root of 0, of at least @p n_zc, or sharing
+ *         DP_WFM_ZADOFF_CHU_MAX; a root of 0, of at least @p n_zc, or sharing
  *         a factor with it; or an output smaller than @p n_zc. Sizing and
  *         rendering refuse the same arguments.
  *
@@ -368,4 +368,4 @@ size_t dp_wfm_zadoff_chu(uint32_t u, uint32_t n_zc, float _Complex *out,
 }
 #endif
 
-#endif /* WFM_DSP_H */
+#endif /* DP_WFM_DSP_H */

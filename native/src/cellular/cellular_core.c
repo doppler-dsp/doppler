@@ -36,8 +36,8 @@ dp_cellular_gold_create (uint32_t c_init)
     return NULL;
   g->seed_b = seed_b;
   g->reg_b  = seed_b;
-  for (uint32_t n = 0; n < CELLULAR_GOLD_NC; n++)
-    (void)gold_step (g);
+  for (uint32_t n = 0; n < DP_CELLULAR_GOLD_NC; n++)
+    (void)dp_gold_step (g);
   g->seed_a = g->reg_a;
   g->seed_b = g->reg_b;
   return g;
@@ -52,8 +52,8 @@ dp_cellular_rs_sequence (uint32_t c_init, float _Complex *out, size_t n)
   const float a = (float)M_SQRT1_2;
   for (size_t m = 0; m < n; m++)
     {
-      const float re = gold_step (g) ? -a : a;
-      const float im = gold_step (g) ? -a : a;
+      const float re = dp_gold_step (g) ? -a : a;
+      const float im = dp_gold_step (g) ? -a : a;
       out[m]         = re + im * I;
     }
   dp_gold_destroy (g);
@@ -115,7 +115,7 @@ static int32_t
 subcarrier (int standard, uint32_t n_occ, uint32_t i)
 {
   const int32_t half = (int32_t)(n_occ / 2u), k = (int32_t)i - half;
-  return (standard == CELLULAR_LTE && k >= 0) ? k + 1 : k;
+  return (standard == DP_CELLULAR_LTE && k >= 0) ? k + 1 : k;
 }
 
 static void
@@ -129,16 +129,16 @@ lte_grid (grid_t *g, uint32_t n_rb, uint32_t cell_id, uint32_t cs)
   for (uint32_t sf = 0; sf < 10u; sf++)
     for (uint32_t l = 0; l < cs; l++)
       for (uint32_t i = 0; i < n_occ; i++)
-        put (g, 14u * sf + l, i, CELLULAR_RE_STANDIN, 0.0f);
+        put (g, 14u * sf + l, i, DP_CELLULAR_RE_STANDIN, 0.0f);
   for (uint32_t l = 7u; l < 11u; l++)
     for (uint32_t i = c - 36u; i < c + 36u; i++)
-      put (g, l, i, CELLULAR_RE_STANDIN, 0.0f);
+      put (g, l, i, DP_CELLULAR_RE_STANDIN, 0.0f);
   const uint32_t sync_sym[2] = { 5u, 75u }; /* SSS; PSS follows each */
   for (uint32_t s = 0; s < 2u; s++)
     for (uint32_t i = c - 36u; i < c + 36u; i++)
       {
         const int edge = i < c - 31u || i >= c + 31u; /* 5 reserved a side */
-        put (g, sync_sym[s], i, edge ? CELLULAR_RE_FIXED : CELLULAR_RE_STANDIN,
+        put (g, sync_sym[s], i, edge ? DP_CELLULAR_RE_FIXED : DP_CELLULAR_RE_STANDIN,
              0.0f);
       }
   /* Reserved zeros, as a subcarrier class: every i with i mod 3 = v_shift
@@ -150,11 +150,11 @@ lte_grid (grid_t *g, uint32_t n_rb, uint32_t cell_id, uint32_t cs)
     if (i % 3u == vshift % 3u)
       {
         for (uint32_t sf = 0; sf < 10u && cs > 0u; sf++)
-          put (g, 14u * sf, i, CELLULAR_RE_FIXED, 0.0f);
+          put (g, 14u * sf, i, DP_CELLULAR_RE_FIXED, 0.0f);
         if (i >= c - 36u && i < c + 36u)
           {
-            put (g, 7u, i, CELLULAR_RE_FIXED, 0.0f);
-            put (g, 8u, i, CELLULAR_RE_FIXED, 0.0f);
+            put (g, 7u, i, DP_CELLULAR_RE_FIXED, 0.0f);
+            put (g, 8u, i, DP_CELLULAR_RE_FIXED, 0.0f);
           }
       }
   /* CRS port 0 (36.211 6.10.1): symbols 0 and 4 of each slot, k = 6m +
@@ -170,7 +170,7 @@ lte_grid (grid_t *g, uint32_t n_rb, uint32_t cell_id, uint32_t cs)
                                 + 2u * cell_id + 1u;
         dp_cellular_rs_sequence ((uint32_t)c_init, r, 220);
         for (uint32_t m = 0; m < 2u * n_rb; m++)
-          put (g, 7u * ns + l, 6u * m + (v + vshift) % 6u, CELLULAR_RE_FIXED,
+          put (g, 7u * ns + l, 6u * m + (v + vshift) % 6u, DP_CELLULAR_RE_FIXED,
                r[m + 110u - n_rb]);
       }
   /* PSS (36.211 6.11.1): Zadoff-Chu of 63 less index 31, root by cell id
@@ -186,7 +186,7 @@ lte_grid (grid_t *g, uint32_t n_rb, uint32_t cell_id, uint32_t cs)
         const int32_t n = (int32_t)i - (int32_t)c + 31;
         const float _Complex v
             = (n < 0 || n > 61) ? 0.0f : zc[n < 31 ? n : n + 1];
-        put (g, pss_sym[s], i, CELLULAR_RE_FIXED, v);
+        put (g, pss_sym[s], i, DP_CELLULAR_RE_FIXED, v);
       }
 }
 
@@ -198,7 +198,7 @@ nr_grid (grid_t *g, uint32_t cell_id, uint32_t cs)
   for (uint32_t ns = 0; ns < 10u; ns++)
     for (uint32_t l = 0; l < cs; l++)
       for (uint32_t i = 0; i < n_occ; i++)
-        put (g, 14u * ns + l, i, CELLULAR_RE_STANDIN, 0.0f);
+        put (g, 14u * ns + l, i, DP_CELLULAR_RE_STANDIN, 0.0f);
   /* DM-RS type 1, CDM group 0 (38.211 7.4.1.1): the even subcarriers of
      symbol l0 = 2 of each slot, value r(k / 2) at its slot's c_init. */
   float _Complex *r = dp_xmallocn (n_dmrs, sizeof *r);
@@ -210,7 +210,7 @@ nr_grid (grid_t *g, uint32_t cell_id, uint32_t cs)
             % (1ull << 31);
       dp_cellular_rs_sequence ((uint32_t)c_init, r, n_dmrs);
       for (uint32_t i = 0; i < n_occ; i += 2u)
-        put (g, 14u * ns + 2u, i, CELLULAR_RE_FIXED, r[i / 2u]);
+        put (g, 14u * ns + 2u, i, DP_CELLULAR_RE_FIXED, r[i / 2u]);
     }
   free (r);
   /* The SS/PBCH block (38.211 Table 7.4.3.1-1), centered, at symbols 2..5
@@ -220,21 +220,21 @@ nr_grid (grid_t *g, uint32_t cell_id, uint32_t cs)
      x(6..0) = 1110110 (7.4.2.2.1): PN's Fibonacci register on that seed. */
   uint8_t        x[127];
   dp_pn_state_t *pn
-      = dp_pn_create ((1u << 6) | (1u << 3), 118u, 7u, PN_FIBONACCI);
+      = dp_pn_create ((1u << 6) | (1u << 3), 118u, 7u, DP_PN_FIBONACCI);
   for (uint32_t n = 0; n < 127u; n++)
-    x[n] = pn_step (pn);
+    x[n] = dp_pn_step (pn);
   dp_pn_destroy (pn);
   const uint32_t i0 = n_occ / 2u - 120u, shift = 43u * (cell_id % 3u);
   for (uint32_t j = 0; j < 240u; j++)
     {
       const uint32_t i   = i0 + j;
       const int      mid = j >= 56u && j <= 182u;
-      put (g, 2u, i, CELLULAR_RE_FIXED,
+      put (g, 2u, i, DP_CELLULAR_RE_FIXED,
            mid ? (x[(j - 56u + shift) % 127u] ? -1.0f : 1.0f) : 0.0f);
-      put (g, 3u, i, CELLULAR_RE_STANDIN, 0.0f);
+      put (g, 3u, i, DP_CELLULAR_RE_STANDIN, 0.0f);
       const int zero = (j >= 48u && j < 56u) || (j > 182u && j <= 191u);
-      put (g, 4u, i, zero ? CELLULAR_RE_FIXED : CELLULAR_RE_STANDIN, 0.0f);
-      put (g, 5u, i, CELLULAR_RE_STANDIN, 0.0f);
+      put (g, 4u, i, zero ? DP_CELLULAR_RE_FIXED : DP_CELLULAR_RE_STANDIN, 0.0f);
+      put (g, 5u, i, DP_CELLULAR_RE_STANDIN, 0.0f);
     }
 }
 
@@ -244,7 +244,7 @@ nr_grid (grid_t *g, uint32_t cell_id, uint32_t cs)
 static uint64_t
 cell_n_fft_need (int standard, uint32_t n_rb)
 {
-  return standard == CELLULAR_LTE ? 12u * (uint64_t)n_rb + 2u
+  return standard == DP_CELLULAR_LTE ? 12u * (uint64_t)n_rb + 2u
                                   : 12u * (uint64_t)n_rb;
 }
 
@@ -268,7 +268,7 @@ static const cell_ctrl_row_t *
 cell_ctrl_row (int standard, uint32_t n_rb)
 {
   const cell_ctrl_row_t *t
-      = standard == CELLULAR_LTE ? CELL_LTE_CTRL : CELL_NR_CTRL;
+      = standard == DP_CELLULAR_LTE ? CELL_LTE_CTRL : CELL_NR_CTRL;
   while (n_rb > t->n_rb_max)
     t++;
   return t;
@@ -289,7 +289,7 @@ cell_ctrl_max (int standard, uint32_t n_rb)
 uint32_t
 dp_cellular_control_symbols_default (int standard)
 {
-  return standard == CELLULAR_LTE ? 2u : 1u;
+  return standard == DP_CELLULAR_LTE ? 2u : 1u;
 }
 
 uint32_t
@@ -329,12 +329,12 @@ dp_cellular_n_rb_for_bandwidth (int standard, double bandwidth)
 {
   const cell_bw_row_t *t;
   size_t               n;
-  if (standard == CELLULAR_LTE)
+  if (standard == DP_CELLULAR_LTE)
     {
       t = CELL_LTE_BW;
       n = sizeof CELL_LTE_BW / sizeof *CELL_LTE_BW;
     }
-  else if (standard == CELLULAR_NR)
+  else if (standard == DP_CELLULAR_NR)
     {
       t = CELL_NR_BW;
       n = sizeof CELL_NR_BW / sizeof *CELL_NR_BW;
@@ -354,8 +354,8 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
                     const char **why)
 {
   const char *bad = NULL;
-  const int   lte = standard == CELLULAR_LTE;
-  if (standard != CELLULAR_LTE && standard != CELLULAR_NR)
+  const int   lte = standard == DP_CELLULAR_LTE;
+  if (standard != DP_CELLULAR_LTE && standard != DP_CELLULAR_NR)
     bad = "standard is lte or nr";
   else if (n_rb == 0u)
     n_rb = lte ? 100u : 106u;
@@ -368,8 +368,8 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
   else if (!bad && cell_id > (lte ? 503u : 1007u))
     bad = lte ? "cell_id is 0 to 503 for lte" : "cell_id is 0 to 1007 for nr";
   else if (!bad
-           && (constellation < CELLULAR_QPSK
-               || constellation > CELLULAR_QAM256))
+           && (constellation < DP_CELLULAR_QPSK
+               || constellation > DP_CELLULAR_QAM256))
     bad = "constellation is qpsk, qam16, qam64 or qam256";
   else if (!bad && control_symbols != 0u
            && (control_symbols < cell_ctrl_min (standard, n_rb)
@@ -381,7 +381,7 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
   if (!bad && n_fft == 0u)
     n_fft = dp_cellular_n_fft_default (standard, n_rb);
   else if (!bad
-           && (n_fft % 128u != 0u || n_fft < need || n_fft > OFDM_N_FFT_MAX))
+           && (n_fft % 128u != 0u || n_fft < need || n_fft > DP_OFDM_N_FFT_MAX))
     bad = "n_fft is a multiple of 128, at most 65536, that holds the "
           "occupied subcarriers";
   if (!bad && window > 9u * n_fft / 128u)
@@ -410,7 +410,7 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
 
   /* The kinds, then the fixed entries in (symbol, subcarrier) order, the
      order the modulator keeps them in. */
-  const size_t n_re = (size_t)CELLULAR_N_SYM * st->n_occ;
+  const size_t n_re = (size_t)DP_CELLULAR_N_SYM * st->n_occ;
   grid_t       g
       = { dp_xcalloc (n_re, 1), dp_xcalloc (n_re, sizeof *g.val), st->n_occ };
   if (lte)
@@ -422,37 +422,37 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
   uint8_t *map = dp_xcalloc (n_fft, 1);
   for (uint32_t i = 0; i < st->n_occ; i++)
     map[(int32_t)(n_fft / 2u) + subcarrier (standard, st->n_occ, i)]
-        = OFDM_DATA;
+        = DP_OFDM_DATA;
   /* 160 and 144 samples at n_fft 2048 (TS 36.211 Table 6.12-1; TS 38.211
      5.3.1 at mu = 0), scaled to n_fft */
   const uint32_t cp_long = 5u * n_fft / 64u, cp_short = 9u * n_fft / 128u;
   st->ofdm = dp_ofdm_create ();
   int rc
       = dp_ofdm_add_class (st->ofdm, n_fft, map, n_fft, 0u, cp_short, window,
-                           1.0 / sqrt ((double)st->n_occ), CELLULAR_N_SYM);
+                           1.0 / sqrt ((double)st->n_occ), DP_CELLULAR_N_SYM);
   free (map);
-  for (uint32_t l = 0; l < CELLULAR_N_SYM && rc >= 0; l++)
+  for (uint32_t l = 0; l < DP_CELLULAR_N_SYM && rc >= 0; l++)
     for (uint32_t i = 0; i < st->n_occ && rc >= 0; i++)
       {
         const size_t at = (size_t)l * st->n_occ + i;
-        if (g.kind[at] == CELLULAR_RE_FIXED)
+        if (g.kind[at] == DP_CELLULAR_RE_FIXED)
           rc = dp_ofdm_add_fixed (st->ofdm, 0u, l,
                                   subcarrier (standard, st->n_occ, i),
                                   (double _Complex)g.val[at]);
         else
           {
             st->n_points++;
-            st->data_bits += g.kind[at] == CELLULAR_RE_STANDIN ? 2u : st->bits;
+            st->data_bits += g.kind[at] == DP_CELLULAR_RE_STANDIN ? 2u : st->bits;
           }
       }
   free (g.val);
   /* The prefix: long on symbols 0 and 7 of each subframe, which at 15 kHz
      is symbol 0 of each 7. */
-  for (uint32_t l = 0; l < CELLULAR_N_SYM && rc >= 0; l += 7u)
+  for (uint32_t l = 0; l < DP_CELLULAR_N_SYM && rc >= 0; l += 7u)
     {
       rc = dp_ofdm_add_run (st->ofdm, 0u, 1u, cp_long, 0u, l);
       if (rc >= 0)
-        rc = dp_ofdm_add_run (st->ofdm, 0u, 6u, OFDM_CP_DEFAULT, 0u, l + 1u);
+        rc = dp_ofdm_add_run (st->ofdm, 0u, 6u, DP_OFDM_CP_DEFAULT, 0u, l + 1u);
     }
   const char *ow = NULL;
   if (rc < 0 || dp_ofdm_check_why (st->ofdm, &ow) < 0)
@@ -463,7 +463,7 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
       dp_cellular_destroy (st);
       return NULL;
     }
-  st->frame_len = (size_t)CELLULAR_N_SYM / 7u
+  st->frame_len = (size_t)DP_CELLULAR_N_SYM / 7u
                   * (cp_long + 6u * cp_short + 7u * (size_t)n_fft);
   st->pts       = dp_xmallocn (st->n_points, sizeof *st->pts);
   return st;
@@ -511,14 +511,14 @@ dp_cellular_points (dp_cellular_state_t *state, const uint8_t *in, size_t n_in,
         *why = bad;
       return -1;
     }
-  const size_t n_re = (size_t)CELLULAR_N_SYM * state->n_occ;
+  const size_t n_re = (size_t)DP_CELLULAR_N_SYM * state->n_occ;
   size_t       p = 0, b = 0;
   for (size_t at = 0; at < n_re; at++)
     {
       const uint8_t k = state->kind[at];
-      if (k == CELLULAR_RE_FIXED)
+      if (k == DP_CELLULAR_RE_FIXED)
         continue;
-      const unsigned q = k == CELLULAR_RE_STANDIN ? 2u : state->bits;
+      const unsigned q = k == DP_CELLULAR_RE_STANDIN ? 2u : state->bits;
       out[p++]         = map_point (in + b, q);
       b += q;
     }

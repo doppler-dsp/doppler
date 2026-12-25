@@ -14,7 +14,7 @@ Why that is worse than ordinary duplication: **list order IS the C enum
 value**. A table that drifts does not fail to compile and does not raise; it
 maps a flag to the WRONG waveform. The rot is not hypothetical --
 `wfm_writer`'s copy of
-`TYPE_NAMES` had already fallen to 8 entries with no "dsss", and `wfm_json.c`'s
+`DP_TYPE_NAMES` had already fallen to 8 entries with no "dsss", and `wfm_json.c`'s
 `DATA_NAMES` listed `{"none","prbs"}` against `wfmgen.c`'s `{"prbs","none"}`,
 which was harmless only because one file compared its index while the other
 assigned it.
@@ -73,9 +73,9 @@ The annotation is a plain `/* ... */` comment -- doxygen reads only `/**` and
 `/*!`, so it is invisible to the C API docs -- placed anywhere between the
 previous declaration and the table it describes::
 
-    /* SSOT: enum=wfm_type, count=N_TYPES */
+    /* SSOT: enum=wfm_type, count=DP_N_TYPES */
     /* SSOT: enum=ftype,
-       cenum=doppler/wfm_writer/wfm_writer_core.h:wfm_filetype_t */
+       cenum=doppler/wfm_writer/wfm_writer_core.h:dp_wfm_filetype_t */
 
 It lives beside the table rather than in a list here on purpose: a mapping kept
 in a second file is a second thing to update, and the table it describes is

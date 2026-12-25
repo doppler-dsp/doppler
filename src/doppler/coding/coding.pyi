@@ -15,12 +15,12 @@ class ConvEncoder:
         Generator polynomials, one per output. The array IS the code;
         `poly_len` gives `n`.
     k : int, default 7
-        Constraint length, 2 to `CONV_K_MAX`.
+        Constraint length, 2 to `DP_CONV_K_MAX`.
     invert : int, default 0
         Bit `j` complements output `j`.
     punct_period : int, default 0
         Input bits per puncturing pattern, 0 for none (default: 0). See
-        conv_code_t for the pattern.
+        dp_conv_code_t for the pattern.
     punct_mask : int, default 0
         Bit `i * n + j` transmits output `j` of input `i` of the period
         (default: 0). Both zero is the unpunctured code; one without the other
@@ -250,7 +250,7 @@ class Viterbi:
         Generator polynomials, one per output. The array IS the code;
         `poly_len` gives `n`.
     k : int, default 7
-        Constraint length, 2 to `CONV_K_MAX` (default: 7); every polynomial
+        Constraint length, 2 to `DP_CONV_K_MAX` (default: 7); every polynomial
         must fit in k bits and be non-zero.
     invert : int, default 0
         Bitmask over outputs: bit j set means output j is transmitted inverted
@@ -262,7 +262,7 @@ class Viterbi:
         encoder's.
     punct_mask : int, default 0
         Bit `i * n + j` marks output `j` of input `i` of the period as
-        transmitted (default: 0). Must be the encoder's; see conv_code_t.
+        transmitted (default: 0). Must be the encoder's; see dp_conv_code_t.
 
     Raises
     ------

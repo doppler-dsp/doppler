@@ -289,9 +289,9 @@ extern "C"
    * Whole-struct POD snapshot (pointer-free); the running accumulator resumes exactly into an
    * identically-built instance. */
 /** @brief State-blob magic ("ACCF"); set_state() rejects any other. */
-#define ACC_F32_STATE_MAGIC DP_FOURCC ('A', 'C', 'C', 'F')
+#define DP_ACC_F32_STATE_MAGIC DP_FOURCC ('A', 'C', 'C', 'F')
 /** @brief State-blob layout version; bumped when the payload changes. */
-#define ACC_F32_STATE_VERSION 1u
+#define DP_ACC_F32_STATE_VERSION 1u
   /**
    * @brief Size of this instance's serialized state blob.
    * @param state  Instance to size (non-NULL).

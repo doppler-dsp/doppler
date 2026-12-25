@@ -55,7 +55,7 @@ cold-start BPSK pull-in leaves a complete record of the whole receiver:
     the panel says so in one line: the timing decision's hysteresis is in its
     verify **counts**, not its levels.
 - **`rx.agc.gain_db` / `rx.agc.level_db`** — the front-end AGC, which by
-    `mpsk_rx_agc_bn()` is the slowest of the receiver's three loops. Here it
+    `dp_mpsk_rx_agc_bn()` is the slowest of the receiver's three loops. Here it
     has nothing to do: the stimulus is unit-magnitude symbols against a 0 dB
     reference, so the loop starts converged and both traces are dither —
     `level_db` holding the reference inside a few tenths of a dB while the

@@ -18,8 +18,8 @@
  * Header-only, like dp_crc16.h: wfm_reader and wfm_writer are separate
  * components and neither should grow a link-line dependency for an offset.
  */
-#ifndef WFM_TIME_H
-#define WFM_TIME_H
+#ifndef DP_WFM_TIME_H
+#define DP_WFM_TIME_H
 
 #include <stdint.h>
 
@@ -29,7 +29,7 @@
  * 20 years, of which 1952/56/60/64/68 were leap: `20*365 + 5 = 7305` days,
  * `7305 * 86400 = 631152000`.
  */
-#define WFM_J1950_UNIX_OFFSET_SEC 631152000.0
+#define DP_WFM_J1950_UNIX_OFFSET_SEC 631152000.0
 
 /**
  * The value a BLUE header carries when nothing set a capture time.
@@ -39,10 +39,10 @@
  * zeroes bytes 54-96), and so do
  * many producers, so converting a zero straight through would date every
  * such capture to 1950 — confidently, and wrongly. Same ambiguity
- * `wfm_fc_source_t` exists to resolve for centre frequency: ask whether it
+ * `dp_wfm_fc_source_t` exists to resolve for centre frequency: ask whether it
  * was set before trusting what it says.
  */
-#define WFM_TIMECODE_UNSET 0.0
+#define DP_WFM_TIMECODE_UNSET 0.0
 
 /**
  * Nonzero if @p timecode carries a real capture time.
@@ -50,25 +50,25 @@
  * @param timecode Raw BLUE header timecode, J1950 seconds.
  */
 static inline int
-wfm_timecode_is_set (double timecode)
+dp_wfm_timecode_is_set (double timecode)
 {
-  return timecode != WFM_TIMECODE_UNSET;
+  return timecode != DP_WFM_TIMECODE_UNSET;
 }
 
 /**
  * Convert a BLUE timecode to seconds since the UNIX epoch.
  *
  * No range check: the result is simply shifted, and a pre-1970 capture is a
- * legitimate negative. Guard with ::wfm_timecode_is_set first if a zero
+ * legitimate negative. Guard with ::dp_wfm_timecode_is_set first if a zero
  * would be meaningless to the caller.
  *
  * @param t_j1950 Seconds since 1950-01-01T00:00:00Z.
  * @return Seconds since 1970-01-01T00:00:00Z.
  */
 static inline double
-wfm_j1950_to_unix_sec (double t_j1950)
+dp_wfm_j1950_to_unix_sec (double t_j1950)
 {
-  return t_j1950 - WFM_J1950_UNIX_OFFSET_SEC;
+  return t_j1950 - DP_WFM_J1950_UNIX_OFFSET_SEC;
 }
 
 /**
@@ -78,9 +78,9 @@ wfm_j1950_to_unix_sec (double t_j1950)
  * @return Seconds since 1950-01-01T00:00:00Z.
  */
 static inline double
-wfm_unix_to_j1950_sec (double t_unix)
+dp_wfm_unix_to_j1950_sec (double t_unix)
 {
-  return t_unix + WFM_J1950_UNIX_OFFSET_SEC;
+  return t_unix + DP_WFM_J1950_UNIX_OFFSET_SEC;
 }
 
 /**
@@ -105,15 +105,15 @@ wfm_unix_to_j1950_sec (double t_unix)
  * @return 0 on success, -1 if the timecode is unset or predates 1970.
  */
 static inline int
-wfm_j1950_to_unix_ns (double t_j1950, uint64_t *out_ns)
+dp_wfm_j1950_to_unix_ns (double t_j1950, uint64_t *out_ns)
 {
-  if (!out_ns || !wfm_timecode_is_set (t_j1950))
+  if (!out_ns || !dp_wfm_timecode_is_set (t_j1950))
     return -1;
-  double secs = wfm_j1950_to_unix_sec (t_j1950);
+  double secs = dp_wfm_j1950_to_unix_sec (t_j1950);
   if (secs < 0.0)
     return -1;
   *out_ns = (uint64_t) (secs * 1e9);
   return 0;
 }
 
-#endif /* WFM_TIME_H */
+#endif /* DP_WFM_TIME_H */

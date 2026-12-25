@@ -53,7 +53,7 @@ HARNESS = exe(
 
 R = Report()
 
-# The header's constants (STATE_FILTER_KALMAN_*): the flavor's own bounds.
+# The header's constants (DP_STATE_FILTER_KALMAN_*): the flavor's own bounds.
 BNT_MIN, BNT_MAX, START_MAX = 1e-6, 0.12, 5.0
 K_MIN, K_MAX = 0.5, 2.0
 

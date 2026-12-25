@@ -24,10 +24,10 @@
    array is a contradiction, not an absence, and is refused. Returns 0, or -1
    on a non-bit element or a length with no array. */
 static int
-literal_fill (wfm_seq_t *s, uint8_t **own, const uint8_t *bits, size_t len)
+literal_fill (dp_wfm_seq_t *s, uint8_t **own, const uint8_t *bits, size_t len)
 {
   memset (s, 0, sizeof *s);
-  s->kind = WFM_SEQ_LITERAL;
+  s->kind = DP_WFM_SEQ_LITERAL;
   if (len == 0)
     return 0;
   if (!bits)
@@ -59,7 +59,7 @@ frame_init (dp_frame_state_t *obj, const uint8_t *preamble,
             size_t preamble_len, const uint8_t *sync, size_t sync_len,
             const uint8_t *payload, size_t payload_len, int crc)
 {
-  wfm_seq_t pre, syn, pay;
+  dp_wfm_seq_t pre, syn, pay;
   uint8_t  *own[3] = { NULL, NULL, NULL };
   if (literal_fill (&pre, &own[0], preamble, preamble_len) != 0
       || literal_fill (&syn, &own[1], sync, sync_len) != 0
@@ -119,7 +119,7 @@ dp_frame_destroy (dp_frame_state_t *state)
 {
   if (!state)
     return;
-  for (unsigned i = 0; i < WFM_FRAME_MAX_FIELDS; i++)
+  for (unsigned i = 0; i < DP_WFM_FRAME_MAX_FIELDS; i++)
     free (state->own[i]);
   free (state->one);
   free (state);
@@ -200,10 +200,10 @@ dp_frame_add_field (dp_frame_state_t *state, const char *name,
                     const uint8_t *bits, size_t bits_len)
 {
   if (!state || state->built || !bits || bits_len == 0
-      || state->d.n_fields >= WFM_FRAME_MAX_FIELDS)
+      || state->d.n_fields >= DP_WFM_FRAME_MAX_FIELDS)
     return -1;
 
-  wfm_seq_t seq;
+  dp_wfm_seq_t seq;
   uint8_t  *own = NULL;
   if (literal_fill (&seq, &own, bits, bits_len) != 0)
     return -1;
@@ -233,7 +233,7 @@ dp_frame_add_stage (dp_frame_state_t *state, int kind, uint32_t first_field,
                                            first_field, n_fields);
   if (i < 0)
     return -1;
-  wfm_stage_t *s = &state->d.stage[i];
+  dp_wfm_stage_t *s = &state->d.stage[i];
   s->depth       = depth;
   s->emit_num    = emit_num;
   s->emit_den    = emit_den;
@@ -270,7 +270,7 @@ dp_frame_build (dp_frame_state_t *state)
      each build starts from the all-zero register. A stream of CADUs sharing
      one register is a transmitter's job, and dp_ccsds_tm_frame_encode is where
      that lives. */
-  wfm_frame_ops_t ops;
+  dp_wfm_frame_ops_t ops;
   dp_ccsds_tm_frame_ops (&ops, NULL);
 
   /* A data field has no bits until a source draws them, so such a
@@ -281,7 +281,7 @@ dp_frame_build (dp_frame_state_t *state)
   int has_data = 0;
   for (unsigned i = 0; i < state->d.n_fields; i++)
     if (!state->d.field[i].derived_by
-        && state->d.field[i].seq.kind == WFM_SEQ_DATA
+        && state->d.field[i].seq.kind == DP_WFM_SEQ_DATA
         && state->dl.field_bits[i])
       has_data = 1;
 
@@ -368,9 +368,9 @@ dp_frame_deframe (dp_frame_state_t *state, const uint8_t *rx_bits,
      frame can be deframed twice and score the same both times. */
   memcpy (out, rx_bits, state->dl.frame_bits);
 
-  wfm_frame_ops_t ops;
+  dp_wfm_frame_ops_t ops;
   dp_ccsds_tm_frame_ops (&ops, NULL);
-  wfm_frame_rx_t rx;
+  dp_wfm_frame_rx_t rx;
   const int      verdict = dp_wfm_frame_check (&state->d, &ops, out, &rx);
 
   state->rx_checked = 0;
@@ -390,11 +390,11 @@ dp_frame_deframe (dp_frame_state_t *state, const uint8_t *rx_bits,
   return state->dl.frame_bits;
 }
 
-frame_check_t
+dp_frame_check_t
 dp_frame_check (dp_frame_state_t *state, const uint8_t *rx_bits,
                 size_t rx_bits_len)
 {
-  frame_check_t out;
+  dp_frame_check_t out;
   memset (&out, 0, sizeof out);
   if (!state || !rx_bits || rx_bits_len < state->dl.frame_bits
       || state->dl.frame_bits == 0)
@@ -407,9 +407,9 @@ dp_frame_check (dp_frame_state_t *state, const uint8_t *rx_bits,
     return out;
   memcpy (work, rx_bits, state->dl.frame_bits);
 
-  wfm_frame_ops_t ops;
+  dp_wfm_frame_ops_t ops;
   dp_ccsds_tm_frame_ops (&ops, NULL);
-  wfm_frame_rx_t rx;
+  dp_wfm_frame_rx_t rx;
   const int      verdict = dp_wfm_frame_check (&state->d, &ops, work, &rx);
   free (work);
   if (verdict < 0)
@@ -455,12 +455,12 @@ dp_frame_name_field (dp_frame_state_t *state, uint32_t index, const char *name)
   const int taken = dp_wfm_frame_field_index (&state->d, name);
   if (taken >= 0 && (uint32_t)taken != index)
     return -1;
-  wfm_seq_t keep = state->d.field[index].seq;
+  dp_wfm_seq_t keep = state->d.field[index].seq;
   (void)keep;
   {
     size_t n = (name && name[0]) ? strlen (name) : 0u;
-    if (n >= WFM_FRAME_NAME_MAX)
-      n = WFM_FRAME_NAME_MAX - 1u;
+    if (n >= DP_WFM_FRAME_NAME_MAX)
+      n = DP_WFM_FRAME_NAME_MAX - 1u;
     if (n)
       memcpy (state->d.field[index].name, name, n);
     state->d.field[index].name[n] = '\0';
@@ -481,12 +481,12 @@ dp_frame_add_data (dp_frame_state_t *state, const char *name, size_t len)
 {
   /* The range the Field grammar accepts for `data:LEN`, so this door
      admits exactly what the text door does. */
-  if (!state || state->built || len == 0 || len > WFM_FIELD_MAX_BITS)
+  if (!state || state->built || len == 0 || len > DP_WFM_FIELD_MAX_BITS)
     return -1;
-  /* The field `data:LEN` parses to: a WFM_SEQ_DATA sequence of that
+  /* The field `data:LEN` parses to: a DP_WFM_SEQ_DATA sequence of that
      length, written once, as the parser writes it. Nothing is owned --
      a data field has no bits of its own to copy. */
-  const wfm_seq_t seq = { .kind = WFM_SEQ_DATA, .len = len };
+  const dp_wfm_seq_t seq = { .kind = DP_WFM_SEQ_DATA, .len = len };
   return dp_wfm_frame_add_field (&state->d, name, &seq, 1u);
 }
 

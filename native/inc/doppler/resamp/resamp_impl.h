@@ -6,9 +6,9 @@
  * and any extra .c files added via 'just-makeit source').  External
  * consumers may include resamp_core.h directly instead.
  */
-#ifndef RESAMP_IMPL_H
-#define RESAMP_IMPL_H
+#ifndef DP_RESAMP_IMPL_H
+#define DP_RESAMP_IMPL_H
 
 #include "doppler/resamp/resamp_core.h"
 
-#endif /* RESAMP_IMPL_H */
+#endif /* DP_RESAMP_IMPL_H */

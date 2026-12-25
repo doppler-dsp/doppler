@@ -1088,7 +1088,7 @@ def measure_min_samples(
 def measure_rec_nfft(n: int, pad: int) -> int:
     """Recommended zero-padded transform length: next_pow_two(n * pad).
 
-    The same rule the measurement objects apply (with pad = ::MEASURE_PAD),
+    The same rule the measurement objects apply (with pad = ::DP_MEASURE_PAD),
     exposed so a caller can plan an FFT size before building an analyser.
 
     Parameters

@@ -4,7 +4,7 @@
  * The flags `--acq-code`, `--sync` and `--crc` spell ONE frame, the common
  * one: `[preamble x reps | sync | payload | crc]`. Anything else — a field
  * of your own, a coding stage, a CCSDS CADU — is a description, and
- * `wfm_source_t.frame` is the way in. A caller builds one — named fields in
+ * `dp_wfm_source_t.frame` is the way in. A caller builds one — named fields in
  * wire order, named stages with the span each covers — points a source at
  * it, and composes. `wfmgen --frame FILE` and a scene's "frame" key reach
  * the same member.
@@ -24,8 +24,8 @@
  *   5. The common frame is a description too: a flag-spelled source and a
  *      second one carrying dp_wfm_frame_fixed() of the same fields compose
  *      BYTE-IDENTICALLY.
- *   6. A stage kind that is YOURS: a kind from WFM_STAGE_USER up, its kernel
- *      supplied through wfm_frame_ops_t, refused when absent and reversed
+ *   6. A stage kind that is YOURS: a kind from DP_WFM_STAGE_USER up, its kernel
+ *      supplied through dp_wfm_frame_ops_t, refused when absent and reversed
  *      through the same open lookup when present.
  *
  * Ownership, which is the one thing easy to get wrong here: a description is
@@ -60,7 +60,7 @@
    number that used to be right. */
 #define HDR_BITS 16u
 #define PAYLOAD_BITS 24u
-#define FRAME_BITS (HDR_BITS + PAYLOAD_BITS + WFM_FRAME_CRC_BITS)
+#define FRAME_BITS (HDR_BITS + PAYLOAD_BITS + DP_WFM_FRAME_CRC_BITS)
 
 /* The data: three chunks, so the description makes three frames, each
    carrying its own chunk (section 4). */
@@ -78,12 +78,12 @@ check (int ok, const char *what)
     failures++;
 }
 
-/** @brief A `wfm_seq_t` over bits the CALLER owns and keeps. */
-static wfm_seq_t
+/** @brief A `dp_wfm_seq_t` over bits the CALLER owns and keeps. */
+static dp_wfm_seq_t
 literal (const uint8_t *bits, size_t len)
 {
-  wfm_seq_t s = { 0 };
-  s.kind      = WFM_SEQ_LITERAL;
+  dp_wfm_seq_t s = { 0 };
+  s.kind      = DP_WFM_SEQ_LITERAL;
   s.bits      = bits;
   s.len       = len;
   return s;
@@ -100,7 +100,7 @@ unpack (uint64_t v, unsigned n, uint8_t *out)
 /**
  * @brief Recover the bits a clean, rectangular BPSK stream carries.
  *
- * Legitimate only because the source is CLEAN (snr >= WFM_SYNTH_SNR_CLEAN, so
+ * Legitimate only because the source is CLEAN (snr >= DP_WFM_SYNTH_SNR_CLEAN, so
  * no AWGN), rectangular (`pulse` left 0, so no filter delay to hunt for) and
  * at zero offset (`freq` left 0, so no carrier rotation): symbol `i` is then
  * literally samples `[i*sps, (i+1)*sps)` and one of them is the whole story.
@@ -120,12 +120,12 @@ demod (const float complex *x, size_t nbits, uint8_t *bits)
  * @return samples written, or 0 if the composer could not be built.
  */
 static size_t
-compose_one (const wfm_source_t *src, float complex *out, size_t n)
+compose_one (const dp_wfm_source_t *src, float complex *out, size_t n)
 {
-  wfm_segment_t seg = { 0 };
+  dp_wfm_segment_t seg = { 0 };
   /* The cast is the API's shape, not a const violation: `sources` is the
      mutable list a caller usually owns, and create() only reads it. */
-  seg.sources     = (wfm_source_t *)src;
+  seg.sources     = (dp_wfm_source_t *)src;
   seg.n_sources   = 1u;
   seg.fs          = FS;
   seg.off_samples = 0u;
@@ -152,19 +152,19 @@ compose_one (const wfm_source_t *src, float complex *out, size_t n)
 }
 
 /** @brief The source every section starts from: clean, rectangular, BPSK. */
-static wfm_source_t
+static dp_wfm_source_t
 bits_source (const uint8_t *payload_bits)
 {
   /* `= { 0 }` then named fields, never a positional initialiser list:
-     wfm_source_t carries 30-odd members and a positional list silently
+     dp_wfm_source_t carries 30-odd members and a positional list silently
      shifts the moment one is inserted. */
-  wfm_source_t src = { 0 };
-  src.type         = WFM_SYNTH_BITS;
+  dp_wfm_source_t src = { 0 };
+  src.type         = DP_WFM_SYNTH_BITS;
   src.data         = literal (payload_bits, FRAMES * PAYLOAD_BITS);
   src.data_len     = PAYLOAD_BITS; /* a frame's data:LEN, one chunk */
   src.modulation   = 1;            /* bpsk */
   src.sps          = SPS;
-  src.snr          = WFM_SYNTH_SNR_CLEAN; /* >= 100 dB: AWGN skipped */
+  src.snr          = DP_WFM_SYNTH_SNR_CLEAN; /* >= 100 dB: AWGN skipped */
   src.snr_mode     = 1;                   /* fs */
   src.seed         = 1u;
   return src;
@@ -172,7 +172,7 @@ bits_source (const uint8_t *payload_bits)
 
 /* ── A stage kind doppler has never heard of ────────────────────────────────
  *
- * `wfm_stage_kind_t` stops at WFM_STAGE_USER = 0x1000, and the header says
+ * `dp_wfm_stage_kind_t` stops at DP_WFM_STAGE_USER = 0x1000, and the header says
  * why: above it the kinds are the CALLER's, so "a mission that is not CCSDS"
  * is a configuration rather than a pull request against wfm_frame.h. Section
  * 6 is that sentence, executed.
@@ -182,14 +182,14 @@ bits_source (const uint8_t *payload_bits)
  * inverse, so `undo` is the same function and the RECEIVE half of the claim
  * costs no extra kernel to show.
  */
-#define MY_WHITEN (WFM_STAGE_USER + 1u)
+#define MY_WHITEN (DP_WFM_STAGE_USER + 1u)
 
 /** @brief The pattern, one bit per byte, repeating over the span. */
 static uint8_t
 whiten_bit (size_t i)
 {
   /* An 8-bit period the eye can check against the printed bits below; a real
-     randomiser uses an LFSR, and `WFM_STAGE_RANDOMISE` is that one. */
+     randomiser uses an LFSR, and `DP_WFM_STAGE_RANDOMISE` is that one. */
   static const uint8_t pattern[8] = { 1, 1, 0, 1, 0, 0, 1, 0 };
   return pattern[i % 8u];
 }
@@ -204,7 +204,7 @@ whiten_bit (size_t i)
  * @param user  the ops table's `user` pointer; NULL here.
  */
 static int
-whiten_in_unit (const wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
+whiten_in_unit (const dp_wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
 {
   (void)st;
   (void)user;
@@ -215,8 +215,8 @@ whiten_in_unit (const wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
 
 /** @brief Undo has the wider signature; the transform is the same one. */
 static int
-whiten_undo (const wfm_stage_t *st, uint8_t *bits, size_t n,
-             wfm_frame_stage_rx_t *rx, void *user)
+whiten_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
+             dp_wfm_frame_stage_rx_t *rx, void *user)
 {
   whiten_in_unit (st, bits, n, user);
   /* A whitener repairs nothing, so it reverses exactly one unit and
@@ -236,16 +236,16 @@ whiten_undo (const wfm_stage_t *st, uint8_t *bits, size_t n,
 /* ONE entry, not three. The table EXTENDS the built-ins rather than
    replacing them, so supplying a new kind does not mean restating the CRC —
    which is what makes an open kind cheap enough to actually use. */
-static const wfm_stage_op_t my_ops_table[] = {
+static const dp_wfm_stage_op_t my_ops_table[] = {
   { MY_WHITEN, whiten_in_unit, NULL, whiten_undo },
 };
 
 /** @brief The caller's kernels, as `dp_wfm_frame_assemble` and `_check` take
  * them. */
-static wfm_frame_ops_t
+static dp_wfm_frame_ops_t
 my_ops (void)
 {
-  wfm_frame_ops_t o = { 0 };
+  dp_wfm_frame_ops_t o = { 0 };
   o.op              = my_ops_table;
   o.n_op            = (unsigned)(sizeof my_ops_table / sizeof *my_ops_table);
   o.user            = NULL;
@@ -268,17 +268,17 @@ main (void)
   printf ("--- 1. The description: named fields, a stage over a named span "
           "---\n");
 
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   memset (&d, 0, sizeof d);
-  wfm_seq_t hdr = literal (hdr_bits, HDR_BITS);
+  dp_wfm_seq_t hdr = literal (hdr_bits, HDR_BITS);
   /* The payload is a data:LEN field: the description says WHERE the data
      goes and how much of it a frame takes, never what it is. */
-  const wfm_seq_t dq = { .kind = WFM_SEQ_DATA, .len = PAYLOAD_BITS };
+  const dp_wfm_seq_t dq = { .kind = DP_WFM_SEQ_DATA, .len = PAYLOAD_BITS };
 
   int ok
       = dp_wfm_frame_add_field (&d, "hdr", &hdr, 0u) == 0
         && dp_wfm_frame_add_field (&d, "payload", &dq, 0u) == 1
-        && dp_wfm_frame_add_derived (&d, "crc", WFM_FRAME_CRC_BITS) == 2
+        && dp_wfm_frame_add_derived (&d, "crc", DP_WFM_FRAME_CRC_BITS) == 2
         /* The cover names its ends, and it REACHES the derived field:
            a code occupies its information and the check symbols it
            derives, so "payload".."crc" is one declaration of both. That
@@ -286,12 +286,12 @@ main (void)
            states it a second, disagreeing way. The header is deliberately
            outside the cover — a receiver finds it before it can check
            anything. */
-        && dp_wfm_frame_add_stage (&d, WFM_STAGE_CRC16, "payload", "crc") == 0;
+        && dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "crc") == 0;
   check (ok, "three named fields and one named cover build a description");
   if (!ok)
     return 1;
 
-  wfm_frame_desc_layout_t lay;
+  dp_wfm_frame_desc_layout_t lay;
   check (dp_wfm_frame_desc_layout (&d, &lay) == 0,
          "dp_wfm_frame_desc_layout accepts it");
   check (lay.frame_bits == FRAME_BITS,
@@ -321,12 +321,12 @@ main (void)
     }
 
   /* The same data, sent as given: no frame, no check. */
-  wfm_source_t plain = bits_source (payload_bits);
+  dp_wfm_source_t plain = bits_source (payload_bits);
   plain.data_len     = 0;
 
   /* The description is the WHOLE frame; the source's data fills its
      data:LEN field, one chunk a frame. */
-  wfm_source_t src = bits_source (payload_bits);
+  dp_wfm_source_t src = bits_source (payload_bits);
   src.frame        = &d;
   check (dp_wfm_source_has_frame (&src),
          "carrying a description IS what makes a source framed");
@@ -393,23 +393,23 @@ main (void)
   /* wfmgen's --sync and --crc are sugar for the fields of one fixed layout,
      [preamble x reps | sync | data | crc]. One function builds it, and the
      flags go through that function, so there is no second layout. */
-  wfm_seq_t        sync  = literal (hdr_bits, HDR_BITS);
-  wfm_source_t     flags = bits_source (payload_bits);
-  wfm_frame_desc_t from_flags;
+  dp_wfm_seq_t        sync  = literal (hdr_bits, HDR_BITS);
+  dp_wfm_source_t     flags = bits_source (payload_bits);
+  dp_wfm_frame_desc_t from_flags;
   check (dp_wfm_source_common_frame (&flags, &sync, 1, &from_flags) == 0,
          "dp_wfm_source_common_frame describes the common frame");
 
   /* ...and underneath it is dp_wfm_frame_fixed(), which you can call
      yourself with the same arguments. */
-  wfm_frame_desc_t direct;
+  dp_wfm_frame_desc_t direct;
   check (dp_wfm_frame_fixed (&direct, NULL, 0, &sync, &dq, 1) == 0,
          "dp_wfm_frame_fixed describes the same frame directly");
   check (memcmp (&from_flags, &direct, sizeof direct) == 0,
          "and the two descriptions are identical");
 
-  wfm_source_t sugared = bits_source (payload_bits);
+  dp_wfm_source_t sugared = bits_source (payload_bits);
   sugared.frame        = &from_flags;
-  wfm_source_t carried = bits_source (payload_bits);
+  dp_wfm_source_t carried = bits_source (payload_bits);
   carried.frame        = &direct;
 
   size_t n_sugar   = compose_one (&sugared, sugar, TOTAL);
@@ -435,21 +435,21 @@ main (void)
      what MY_WHITEN does and does not need to: it names a kind and a span. */
   /* Its payload is chunk 0's bits written into the description: a frame of
      fixed bits, which section 3's `want` is the plain assembly of. */
-  wfm_seq_t        pay = literal (payload_bits, PAYLOAD_BITS);
-  wfm_frame_desc_t mine;
+  dp_wfm_seq_t        pay = literal (payload_bits, PAYLOAD_BITS);
+  dp_wfm_frame_desc_t mine;
   memset (&mine, 0, sizeof mine);
   int built
       = dp_wfm_frame_add_field (&mine, "hdr", &hdr, 0u) == 0
         && dp_wfm_frame_add_field (&mine, "payload", &pay, 0u) == 1
-        && dp_wfm_frame_add_derived (&mine, "crc", WFM_FRAME_CRC_BITS) == 2
-        && dp_wfm_frame_add_stage (&mine, WFM_STAGE_CRC16, "payload", "crc")
+        && dp_wfm_frame_add_derived (&mine, "crc", DP_WFM_FRAME_CRC_BITS) == 2
+        && dp_wfm_frame_add_stage (&mine, DP_WFM_STAGE_CRC16, "payload", "crc")
                == 0
         /* Applied AFTER the CRC and over the WHOLE frame, which is
            where a randomiser belongs: the check symbols are whitened
            too, and the receiver unwhitens before it checks. */
         && dp_wfm_frame_add_stage (&mine, MY_WHITEN, "hdr", "crc") == 1;
   check (built, "a description accepts a kind from the caller's own range");
-  check (MY_WHITEN > WFM_STAGE_INTERLEAVE,
+  check (MY_WHITEN > DP_WFM_STAGE_INTERLEAVE,
          "the kind is above every kind doppler names");
 
   /* Refused, not skipped. This is the half that matters: a stage that
@@ -462,7 +462,7 @@ main (void)
 
   /* Supplied, and it assembles. The table has one entry; the CRC stage
      still runs, because a caller's table extends the built-ins. */
-  wfm_frame_ops_t ops = my_ops ();
+  dp_wfm_frame_ops_t ops = my_ops ();
   uint8_t         theirs[FRAME_BITS];
   size_t n_mine = dp_wfm_frame_assemble (&mine, &ops, theirs, FRAME_BITS);
   check (n_mine == FRAME_BITS,
@@ -481,7 +481,7 @@ main (void)
   /* And it REVERSES through the same open lookup, which is the receive half
      of the claim: one description, both directions, a kind neither end of
      doppler has heard of. */
-  wfm_frame_rx_t rx;
+  dp_wfm_frame_rx_t rx;
   memset (&rx, 0, sizeof rx);
   int good = dp_wfm_frame_check (&mine, &ops, theirs, &rx);
   check (good == 1, "dp_wfm_frame_check reverses it and the CRC passes");

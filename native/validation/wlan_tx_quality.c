@@ -1053,8 +1053,8 @@ static int
 object_renders (const ref_rate_t *R, unsigned m, const cf *x, size_t len,
                 unsigned state)
 {
-  dp_wlan_state_t *w = dp_wlan_create (WLAN_CONSTELLATION_AUTO, WLAN_CODE_AUTO,
-                                       R->mbps, WLAN_WINDOW_STANDARD, m);
+  dp_wlan_state_t *w = dp_wlan_create (DP_WLAN_CONSTELLATION_AUTO, DP_WLAN_CODE_AUTO,
+                                       R->mbps, DP_WLAN_WINDOW_STANDARD, m);
   cf              *y = malloc (len * sizeof *y);
   if (!w || !y || dp_wlan_ppdu_max_out (w, PSDU_LEN) != len
       || dp_wlan_ppdu_why (w, last_psdu, PSDU_LEN, state, y, len, NULL)
@@ -1194,7 +1194,7 @@ training_flatness (int check)
   static const unsigned ms[4]   = { 4, 1, 2, 8 };
   static const int      line[4] = { -26, -17, 17, 26 };
   static const double   edge[4] = { 1.9, 2.1, -3.9, -4.1 };
-  const dp_wlan_rate_t  r       = { 6, WLAN_CODE_3_4 };
+  const dp_wlan_rate_t  r       = { 6, DP_WLAN_CODE_3_4 };
   if (emit_csv)
     printf ("# training_flatness\nm,window_m,worst_db\n");
   for (int im = 0; im < (check ? 1 : 4); im++)
@@ -1316,7 +1316,7 @@ evm (const dp_wlan_rate_t *r, unsigned m, unsigned w, unsigned start,
 static double
 ltf_flatness_db (unsigned m, unsigned w)
 {
-  const dp_wlan_rate_t r = { 6, WLAN_CODE_3_4 };
+  const dp_wlan_rate_t r = { 6, DP_WLAN_CODE_3_4 };
   size_t               len, n_sym;
   cf                  *x  = ppdu (&r, w, m, 3000u, &len, &n_sym);
   const size_t         nt = 64u * m;
@@ -1405,7 +1405,7 @@ main (int argc, char **argv)
       analysis_checks (1);
       DP_TEST_END ("wlan_tx_quality --instrument");
     }
-  const dp_wlan_rate_t r54   = { 6, WLAN_CODE_3_4 };
+  const dp_wlan_rate_t r54   = { 6, DP_WLAN_CODE_3_4 };
   const unsigned       ppdus = check ? 2u : 8u;
 
   /* EVM: the window, at two receiver timings, against the exact checks */
@@ -1507,7 +1507,7 @@ main (int argc, char **argv)
       if (emit_csv)
         printf ("# papr\nrate,m,window,gamma_db,over,symbols,rate_hat,lo,hi,"
                 "model\n");
-      const dp_wlan_rate_t r36 = { 4, WLAN_CODE_3_4 };
+      const dp_wlan_rate_t r36 = { 4, DP_WLAN_CODE_3_4 };
       papr (&r54, 4, 8, 8, "54");
       papr (&r36, 4, 8, 8, "36");
     }

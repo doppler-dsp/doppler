@@ -188,7 +188,7 @@ main (void)
   }
 
   /* ----------------------------------------------------------------
-   * 8. lo_step (inline single-sample) == dp_lo_steps (block), bit-exact
+   * 8. dp_lo_step (inline single-sample) == dp_lo_steps (block), bit-exact
    *
    * The inline composition step must reproduce the block generator
    * sample-for-sample (same LUT, same phase advance) — not merely
@@ -203,7 +203,7 @@ main (void)
     float _Complex ref[257], got[257];
     dp_lo_steps (blk, N, ref, N);
     for (size_t i = 0; i < N; i++)
-      got[i] = lo_step (&stp);
+      got[i] = dp_lo_step (&stp);
 
     int exact = 1;
     for (size_t i = 0; i < N; i++)
@@ -230,7 +230,7 @@ main (void)
     float _Complex a[64], b[64];
     dp_lo_steps (heap, 64, a, 64);
     for (int i = 0; i < 64; i++)
-      b[i] = lo_step (&byval);
+      b[i] = dp_lo_step (&byval);
     int exact = 1;
     for (int i = 0; i < 64; i++)
       if (crealf (a[i]) != crealf (b[i]) || cimagf (a[i]) != cimagf (b[i]))
@@ -258,7 +258,7 @@ main (void)
     for (long k = 0; k < RUN; k++)
       {
         uint32_t prev    = s.phase;
-        float _Complex c = lo_step (&s);
+        float _Complex c = dp_lo_step (&s);
         float re = crealf (c), im = cimagf (c);
         float m2 = re * re + im * im;
         if (!(m2 > 0.98f && m2 < 1.02f)) /* unit magnitude, bounded */
@@ -291,13 +291,13 @@ main (void)
     dp_lo_state_t s;
     dp_lo_init (&s, 0.1);
     for (int i = 0; i < 5; i++)
-      (void)lo_step (&s);
+      (void)dp_lo_step (&s);
     uint32_t ph_before = dp_lo_get_phase (&s);
 
     dp_lo_set_norm_freq (&s, 0.2);                      /* retune */
     DP_CHECK (dp_lo_get_phase (&s) == ph_before);       /* no jump      */
     DP_CHECK (dp_lo_get_phase_inc (&s) == 0x33333333u); /* 0.2 * 2^32   */
-    (void)lo_step (&s);
+    (void)dp_lo_step (&s);
     DP_CHECK (dp_lo_get_phase (&s) == ph_before + 0x33333333u); /* new inc  */
 
     /* exact integer phase nudge (proportional term of a loop) */
@@ -310,7 +310,7 @@ main (void)
    * 12. Edge frequencies — only the fractional part matters.
    *
    * Negative and >1 norm_freq must fold to the same phase_inc as their
-   * fractional part, and lo_step must match dp_lo_steps for them too.
+   * fractional part, and dp_lo_step must match dp_lo_steps for them too.
    * ---------------------------------------------------------------- */
   {
     /* -0.25 folds to 0.75 → inc = 3 * 2^30 = 0xC0000000 */
@@ -326,7 +326,7 @@ main (void)
     float _Complex a[16], b[16];
     dp_lo_steps (ref, 16, a, 16);
     for (int i = 0; i < 16; i++)
-      b[i] = lo_step (&neg);
+      b[i] = dp_lo_step (&neg);
     int exact = 1;
     for (int i = 0; i < 16; i++)
       if (crealf (a[i]) != crealf (b[i]) || cimagf (a[i]) != cimagf (b[i]))
@@ -412,11 +412,11 @@ main (void)
     const double fs      = 21.0e6;
     const double step_hz = fs / 4294967296.0; /* one quantization step */
 
-    /* nco_norm_freq_to_inc truncates toward zero (the natural C99
+    /* dp_nco_norm_freq_to_inc truncates toward zero (the natural C99
      * float->unsigned conversion), NOT round-to-nearest: the increment is then
      * deterministic across hosts (llround's rounding is host-FP-sensitive and
      * could overshoot to 2^32==0, freezing the closed-loop code NCO on arm64
-     * -- see nco_norm_freq_to_inc). Truncation always floors, so the realised
+     * -- see dp_nco_norm_freq_to_inc). Truncation always floors, so the realised
      * frequency is at most one quantization step LOW, never high. */
 
     /* freq=50 Hz: fractional remainder ~0.11, truncates to 10226. */
@@ -479,11 +479,11 @@ main (void)
   }
 
   /* ----------------------------------------------------------------
-   * 16. lo_step_ctrl — the control port.
+   * 16. dp_lo_step_ctrl — the control port.
    *
    * The header documents a full contract for this inline (added on top
    * of phase_inc for this step only, not persisted, any sign, folds
-   * modulo one cycle, bit-identical to lo_step at ctrl == 0) and not
+   * modulo one cycle, bit-identical to dp_lo_step at ctrl == 0) and not
    * one clause of it was exercised anywhere: no test in this file, and
    * no binding, so no Python test either.  Each CHECK below is one
    * sentence of that contract.
@@ -491,15 +491,15 @@ main (void)
   {
     const size_t N = 129;
 
-    /* (a) ctrl == 0 is bit-identical to lo_step(). */
+    /* (a) ctrl == 0 is bit-identical to dp_lo_step(). */
     dp_lo_state_t plain, zeroed;
     dp_lo_init (&plain, 0.0713);
     dp_lo_init (&zeroed, 0.0713);
     int exact = 1;
     for (size_t i = 0; i < N; i++)
       {
-        float _Complex p = lo_step (&plain);
-        float _Complex z = lo_step_ctrl (&zeroed, 0.0);
+        float _Complex p = dp_lo_step (&plain);
+        float _Complex z = dp_lo_step_ctrl (&zeroed, 0.0);
         if (crealf (p) != crealf (z) || cimagf (p) != cimagf (z))
           exact = 0;
       }
@@ -514,7 +514,7 @@ main (void)
     dp_lo_init (&driven, 0.0);
     dp_lo_steps (ref, 64, a, 64);
     for (int i = 0; i < 64; i++)
-      b[i] = lo_step_ctrl (&driven, 0.25);
+      b[i] = dp_lo_step_ctrl (&driven, 0.25);
     exact = 1;
     for (int i = 0; i < 64; i++)
       if (crealf (a[i]) != crealf (b[i]) || cimagf (a[i]) != cimagf (b[i]))
@@ -532,7 +532,7 @@ main (void)
     dp_lo_init (&down, 0.5);
     dp_lo_steps (quarter, 64, a, 64);
     for (int i = 0; i < 64; i++)
-      b[i] = lo_step_ctrl (&down, -0.25);
+      b[i] = dp_lo_step_ctrl (&down, -0.25);
     exact = 1;
     for (int i = 0; i < 64; i++)
       if (crealf (a[i]) != crealf (b[i]) || cimagf (a[i]) != cimagf (b[i]))
@@ -554,9 +554,9 @@ main (void)
      * precondition rather than trusting the count. */
     for (int i = 0; i < 13; i++)
       {
-        (void)lo_step_ctrl (&f0, 0.25);
-        (void)lo_step_ctrl (&f1, 1.25);
-        (void)lo_step_ctrl (&f2, -1.75);
+        (void)dp_lo_step_ctrl (&f0, 0.25);
+        (void)dp_lo_step_ctrl (&f1, 1.25);
+        (void)dp_lo_step_ctrl (&f2, -1.75);
       }
     DP_CHECK (dp_lo_get_phase (&f0) != 0u); /* not the vacuous comparison */
     DP_CHECK (dp_lo_get_phase (&f1) == dp_lo_get_phase (&f0));
@@ -568,11 +568,11 @@ main (void)
     dp_lo_state_t keep;
     dp_lo_init (&keep, 0.1);
     uint32_t inc0 = dp_lo_get_phase_inc (&keep);
-    (void)lo_step_ctrl (&keep, 0.37);
+    (void)dp_lo_step_ctrl (&keep, 0.37);
     DP_CHECK (dp_lo_get_phase_inc (&keep) == inc0);
     DP_CHECK (dp_lo_get_norm_freq (&keep) == 0.1);
     uint32_t ph_after_steer = dp_lo_get_phase (&keep);
-    (void)lo_step_ctrl (&keep, 0.0);
+    (void)dp_lo_step_ctrl (&keep, 0.0);
     DP_CHECK (dp_lo_get_phase (&keep) == ph_after_steer + inc0);
 
     /* (f) Emit BEFORE increment, on the steered path too: seeded at an
@@ -581,14 +581,14 @@ main (void)
     dp_lo_init (&seeded, 0.1);
     dp_lo_set_phase (&seeded, 0x9ABC0000u);
     uint16_t widx     = (uint16_t)(0x9ABC0000u >> 16);
-    float _Complex s0 = lo_step_ctrl (&seeded, 0.42);
+    float _Complex s0 = dp_lo_step_ctrl (&seeded, 0.42);
     DP_CHECK (crealf (s0)
-              == dp_lo_sin_lut[(uint16_t)(widx + (uint16_t)LO_LUT_QTR)]);
+              == dp_lo_sin_lut[(uint16_t)(widx + (uint16_t)DP_LO_LUT_QTR)]);
     DP_CHECK (cimagf (s0) == dp_lo_sin_lut[widx]);
   }
 
   /* ----------------------------------------------------------------
-   * 17. dp_lo_steps_ctrl is exactly a loop over lo_step_ctrl.
+   * 17. dp_lo_steps_ctrl is exactly a loop over dp_lo_step_ctrl.
    *
    * Section 8 pins that equivalence for the free-running pair; the
    * steered pair had no such check, and it is the pair where the two
@@ -610,7 +610,7 @@ main (void)
     dp_lo_init (&ss, 0.077);
     DP_CHECK (dp_lo_steps_ctrl (bs, ctrl, N, blk, N) == N);
     for (size_t i = 0; i < N; i++)
-      one[i] = lo_step_ctrl (&ss, (double)ctrl[i]);
+      one[i] = dp_lo_step_ctrl (&ss, (double)ctrl[i]);
 
     int exact = 1;
     for (size_t i = 0; i < N; i++)
@@ -687,11 +687,11 @@ main (void)
     dp_lo_init (&warm, 0.0);
 
     float worst_sin = 0.0f, worst_cos = 0.0f;
-    for (unsigned i = 0; i < LO_LUT_SIZE; i++)
+    for (unsigned i = 0; i < DP_LO_LUT_SIZE; i++)
       {
-        double th = 2.0 * M_PI * (double)i / (double)LO_LUT_SIZE;
+        double th = 2.0 * M_PI * (double)i / (double)DP_LO_LUT_SIZE;
         float  es = fabsf (dp_lo_sin_lut[i] - (float)sin (th));
-        float  ec = fabsf (dp_lo_sin_lut[(uint16_t)(i + (uint16_t)LO_LUT_QTR)]
+        float  ec = fabsf (dp_lo_sin_lut[(uint16_t)(i + (uint16_t)DP_LO_LUT_QTR)]
                            - (float)cos (th));
         if (es > worst_sin)
           worst_sin = es;
@@ -728,8 +728,8 @@ main (void)
    *
    * Section 15 pins truncation on the CONFIGURE path (dp_lo_create /
    * dp_lo_set_norm_freq).  The control port is the other way into the same
-   * accumulator, and the header comment beside lo_step_ctrl asserts the
-   * opposite -- that nco_norm_freq_to_inc() "rounds, not truncates".
+   * accumulator, and the header comment beside dp_lo_step_ctrl asserts the
+   * opposite -- that dp_nco_norm_freq_to_inc() "rounds, not truncates".
    * nco_core.h documents truncation, and section 15 measures it, so the
    * two faces are pinned against each other here: the SAME requested
    * frequency must produce the SAME phase word whichever way it enters.
@@ -747,7 +747,7 @@ main (void)
 
     dp_lo_state_t steer;
     dp_lo_init (&steer, 0.0);
-    (void)lo_step_ctrl (&steer, f51);
+    (void)dp_lo_step_ctrl (&steer, f51);
     DP_CHECK (dp_lo_get_phase (&steer)
               == 10430u); /* control path, same word */
 
@@ -776,7 +776,7 @@ main (void)
    * (within 1e-15). Over lengths either side of its 128-sample block and
    * a despreader's period, four frequencies and a control on top:
    *
-   *   the phase after the block   lo_step_ctrl()'s, to the word
+   *   the phase after the block   dp_lo_step_ctrl()'s, to the word
    *   |y - x conj(exact)|         <= 2e-6 |x|: a phasor's correction is
    *                                exact to 5e-9 and two complex products
    *                                of rounded floats are left
@@ -815,12 +815,12 @@ main (void)
           dp_lo_set_phase (&a, dp_xs32 (&r));
           b                  = a;
           uint32_t       ph  = a.phase;
-          const uint32_t inc = a.phase_inc + nco_norm_freq_to_inc (ctrl);
+          const uint32_t inc = a.phase_inc + dp_nco_norm_freq_to_inc (ctrl);
           DP_CHECK (dp_lo_mix_down (&a, x, lens[li], ctrl, y, MIX_N)
                     == lens[li]);
           for (size_t i = 0; i < lens[li]; i++)
             {
-              const float _Complex p = x[i] * conjf (lo_step_ctrl (&b, ctrl));
+              const float _Complex p = x[i] * conjf (dp_lo_step_ctrl (&b, ctrl));
               const double t         = 2.0 * M_PI * (double)ph / 4294967296.0;
               const double _Complex e
                   = (double _Complex)x[i] * (cos (t) - I * sin (t));

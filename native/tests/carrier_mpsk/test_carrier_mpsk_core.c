@@ -39,7 +39,7 @@ make_signal (float _Complex *rx, int *labels, size_t nsym, size_t tsamps,
     {
       int g             = (int)(dp_xs32 (&bst) % (uint32_t)m);
       labels[s]         = g;
-      float _Complex pt = mpsk_constellation (g, m);
+      float _Complex pt = dp_mpsk_constellation (g, m);
       for (size_t i = 0; i < tsamps; i++, k++)
         {
           float _Complex c = cexpf ((float)phase * I);
@@ -65,7 +65,7 @@ make_signal (float _Complex *rx, int *labels, size_t nsym, size_t tsamps,
  * This was a private O(M) correlation search until the mpsk certification
  * found it: a SECOND copy of the library's decision rule, which meant this
  * test scored the carrier loop against its own slicer rather than against
- * `mpsk_slice` — the one the receiver actually decides with. The two were
+ * `dp_mpsk_slice` — the one the receiver actually decides with. The two were
  * free to disagree with no gate noticing. It now delegates, and the
  * equivalence it used to assume (nearest in phase == nearest by Euclidean
  * distance on the unit circle) is proven in test_mpsk_core.c §5b instead. */
@@ -73,7 +73,7 @@ static int
 nearest_label (float _Complex y, int m)
 {
   float _Complex ahat;
-  return (int)mpsk_slice (y, m, &ahat);
+  return (int)dp_mpsk_slice (y, m, &ahat);
 }
 
 /* Run the loop; report tracked freq, lock, and the ambiguity-tolerant
@@ -348,11 +348,11 @@ main (void)
                           + offsetof (dp_loop_filter_state_t, kp);
     const double nan_g  = NAN;
     const double big_g  = 1e6;
-    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, CARRIER_MPSK_STATE_MAGIC,
-                         CARRIER_MPSK_STATE_VERSION, kp_off, &nan_g,
+    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, DP_CARRIER_MPSK_STATE_MAGIC,
+                         DP_CARRIER_MPSK_STATE_VERSION, kp_off, &nan_g,
                          sizeof nan_g);
-    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, CARRIER_MPSK_STATE_MAGIC,
-                         CARRIER_MPSK_STATE_VERSION, kp_off, &big_g,
+    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, DP_CARRIER_MPSK_STATE_MAGIC,
+                         DP_CARRIER_MPSK_STATE_VERSION, kp_off, &big_g,
                          sizeof big_g);
 
     /* What create() and the setters refuse, a blob may not carry (#2022):
@@ -365,32 +365,32 @@ main (void)
     const int    m3     = 3;
     const size_t zero_t = 0;
     const double bn2 = 0.02, z2 = 0.5, kf = 1.0;
-    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, CARRIER_MPSK_STATE_MAGIC,
-                         CARRIER_MPSK_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, DP_CARRIER_MPSK_STATE_MAGIC,
+                         DP_CARRIER_MPSK_STATE_VERSION,
                          H + offsetof (dp_carrier_mpsk_state_t, m), &m3,
                          sizeof m3);
-    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, CARRIER_MPSK_STATE_MAGIC,
-                         CARRIER_MPSK_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, DP_CARRIER_MPSK_STATE_MAGIC,
+                         DP_CARRIER_MPSK_STATE_VERSION,
                          H + offsetof (dp_carrier_mpsk_state_t, tsamps),
                          &zero_t, sizeof zero_t);
-    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, CARRIER_MPSK_STATE_MAGIC,
-                         CARRIER_MPSK_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, DP_CARRIER_MPSK_STATE_MAGIC,
+                         DP_CARRIER_MPSK_STATE_VERSION,
                          H + offsetof (dp_carrier_mpsk_state_t, bn), &bn2,
                          sizeof bn2);
-    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, CARRIER_MPSK_STATE_MAGIC,
-                         CARRIER_MPSK_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, DP_CARRIER_MPSK_STATE_MAGIC,
+                         DP_CARRIER_MPSK_STATE_VERSION,
                          H + offsetof (dp_carrier_mpsk_state_t, zeta), &z2,
                          sizeof z2);
     /* A NaN assist would also break k_fll == 4 * bn_fll, so the forge
        keeps the pair consistent ({-0.5, -2.0}, adjacent in the struct):
        only set_bn_fll's own rule refuses a negative bandwidth. */
     const double fll_pair[2] = { -0.5, -2.0 };
-    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, CARRIER_MPSK_STATE_MAGIC,
-                         CARRIER_MPSK_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, DP_CARRIER_MPSK_STATE_MAGIC,
+                         DP_CARRIER_MPSK_STATE_VERSION,
                          H + offsetof (dp_carrier_mpsk_state_t, bn_fll),
                          fll_pair, sizeof fll_pair);
-    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, CARRIER_MPSK_STATE_MAGIC,
-                         CARRIER_MPSK_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_carrier_mpsk, c, DP_CARRIER_MPSK_STATE_MAGIC,
+                         DP_CARRIER_MPSK_STATE_VERSION,
                          H + offsetof (dp_carrier_mpsk_state_t, k_fll), &kf,
                          sizeof kf);
     dp_carrier_mpsk_destroy (c);

@@ -11,8 +11,8 @@
  * reaches async_dsss_receiver_private.h. A public header, and so an
  * inline function in one, must not include it.
  */
-#ifndef RATE_CONVERTER_PRIVATE_H
-#define RATE_CONVERTER_PRIVATE_H
+#ifndef DP_RATE_CONVERTER_PRIVATE_H
+#define DP_RATE_CONVERTER_PRIVATE_H
 
 #include "doppler/RateConverter/RateConverter_core.h"
 
@@ -142,7 +142,7 @@ typedef struct
   const dp_RateConverter_state_t *rc; /**< the converter; NULL when closed */
   uint64_t gen; /**< the converter's reader_gen at open; 0 when closed */
   dp_rc_pre_t p;   /**< the stages ahead of the bank; owns `p.g` */
-  const resamp_state_t *rs; /**< the terminal stage, in the converter */
+  const dp_resamp_state_t *rs; /**< the terminal stage, in the converter */
   const double         *c;  /**< the converter's ml_c */
   double cg;       /**< the stages' response's centroid, input samples */
   double S;        /**< one symbol in input samples */
@@ -282,4 +282,4 @@ dp__RateConverter_pos_to_input (double pos, double decim, double gd)
 }
 #endif
 
-#endif /* RATE_CONVERTER_PRIVATE_H */
+#endif /* DP_RATE_CONVERTER_PRIVATE_H */

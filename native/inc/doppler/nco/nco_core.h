@@ -9,16 +9,16 @@
  *
  * ## 1. The float boundary — the ONLY double->integer conversion
  *
- *   nco_phase_units   double -> uint32 phase word, total and saturating
- *   nco_norm_fold_    fold a normalised quantity into [0, 1), then convert
- *   nco_steer_scale   bound `1 + control` to a band, BEFORE converting
+ *   dp_nco_phase_units   double -> uint32 phase word, total and saturating
+ *   dp_nco_norm_fold_    fold a normalised quantity into [0, 1), then convert
+ *   dp_nco_steer_scale   bound `1 + control` to a band, BEFORE converting
  *
  * The fold is unit-free, so it serves two dimensions, and each call site
  * says which through the face it calls rather than leaving it to be
  * inferred from what the result is assigned to:
  *
- *   nco_norm_freq_to_inc    cycles per sample -> a phase INCREMENT
- *   nco_norm_phase_to_word  cycles, absolute  -> a phase WORD
+ *   dp_nco_norm_freq_to_inc    cycles per sample -> a phase INCREMENT
+ *   dp_nco_norm_phase_to_word  cycles, absolute  -> a phase WORD
  *
  * "norm" is normalised to whatever the context's full scale is -- the
  * sample rate for a frequency, one period for a phase.
@@ -33,7 +33,7 @@
  * no matter how careful this one is, so every double-valued phase quantity
  * does its arithmetic in double and then passes through here.
  *
- * nco_steer_scale() is the companion, and the reason the conversion should
+ * dp_nco_steer_scale() is the companion, and the reason the conversion should
  * almost never be the one making a decision: a conversion can only
  * saturate or floor a request that is already insane, and both are
  * symptoms. Bounding the request is the fix.
@@ -47,7 +47,7 @@
  * A phase register advancing by phase_inc every sample, wrapping naturally
  * at 2^32. Three output mappings, each with a matching per-sample
  * control-port variant (`_ctrl`) and a single-sample primitive
- * (nco_step_u32*):
+ * (dp_nco_step_u32*):
  *
  *   dp_nco_steps_u32        raw accumulator value  [0, 2^32)
  *   dp_nco_steps_u32_scaled (uint64)phase * nmax >> 32  ->  [0, nmax)
@@ -65,19 +65,19 @@
  *
  * ## 3. Reading a phase word on a grid — integer, no division
  *
- *   nco_dwell_center    a sample's dwell-CENTER word: phase + phase_inc/2
- *   nco_word_to_grid    word -> its point on an n-point grid over one
+ *   dp_nco_dwell_center    a sample's dwell-CENTER word: phase + phase_inc/2
+ *   dp_nco_word_to_grid    word -> its point on an n-point grid over one
  *                       period, and the 32-bit fraction to the next point
- *   nco_frac_to_weight  that fraction -> a float weight, truncated
+ *   dp_nco_frac_to_weight  that fraction -> a float weight, truncated
  *
  * A table read at an NCO's phase -- a code replica, a sine LUT, a
  * polyphase bank -- is a word on a grid of n points per period. The grid
  * is the caller's: it picks `n`, and moves the grid's origin or a tap by
- * ADDING a constant word (nco_norm_phase_to_word of the offset as a
+ * ADDING a constant word (dp_nco_norm_phase_to_word of the offset as a
  * fraction of the period, computed once, off the per-sample path). The
  * period's wrap is the word's own overflow, so no tap is folded, and one
  * 32x32->64 multiply gives the point and the weight. The scaled step
- * (nco_step_u32_scaled) is this read with the fraction dropped.
+ * (dp_nco_step_u32_scaled) is this read with the fraction dropped.
  *
  * Lifecycle: dp_nco_create -> (steps / reset)* -> dp_nco_destroy. Owners that
  * want it by value (symsync, dll, resamp) embed the struct and set
@@ -129,7 +129,7 @@ extern "C"
    * increment.
    *
    * `resamp` needs the OTHER answer at that boundary, and it gets it from
-   * @ref nco_phase_units_mod rather than from a private cast. Under the
+   * @ref dp_nco_phase_units_mod rather than from a private cast. Under the
    * interpolating rule, outputs are emitted every tick and the phase word
    * only decides when to LOAD, so a step of one whole period per tick --
    * rate 1 -- is an ordinary operating point whose exact encoding is 0,
@@ -153,7 +153,7 @@ extern "C"
    * which the negated comparison rejects rather than passing to the cast)
    * gives 0; at or above 2^32 saturates to 2^32-1; in between it TRUNCATES
    * toward zero, so the realised value is at most one step low and never
-   * high -- the convention @ref nco_norm_fold_ documents, now enforced in
+   * high -- the convention @ref dp_nco_norm_fold_ documents, now enforced in
    * one place. Saturation is the honest answer at the limit: a phase word
    * cannot express more than one cycle per sample, and clamping says so
    * where a wrap would silently invert the caller's intent.
@@ -163,7 +163,7 @@ extern "C"
    * @return `units` truncated into `[0, 2^32)`.
    */
   JM_FORCEINLINE uint32_t
-  nco_phase_units (double units)
+  dp_nco_phase_units (double units)
   {
     /* Establish 6.3.1.4's precondition rather than assume it. The negated
        form is deliberate: every comparison with NaN is false, so `!(u > 0)`
@@ -178,12 +178,12 @@ extern "C"
   /**
    * @brief Total, MODULAR double -> phase word: one whole period is 0.
    *
-   * The resampling twin of @ref nco_phase_units. Same single float
+   * The resampling twin of @ref dp_nco_phase_units. Same single float
    * boundary, opposite answer at the top of the range, and the choice
    * belongs to the CALLER's dimension rather than to the value:
    *
    *   - A phase ACCUMULATOR cannot express more than one cycle per sample,
-   *     so asking for more is out of range and @ref nco_phase_units clamps
+   *     so asking for more is out of range and @ref dp_nco_phase_units clamps
    *     -- saying so, where a wrap would silently invert the intent.
    *   - A resampling STEP of one whole period per tick is not out of range
    *     at all: it is rate 1, an ordinary operating point, and its exact
@@ -212,7 +212,7 @@ extern "C"
    * @return `units` reduced modulo 2^32 and truncated toward zero.
    */
   JM_FORCEINLINE uint32_t
-  nco_phase_units_mod (double units)
+  dp_nco_phase_units_mod (double units)
   {
     if (!(units > 0.0))
       return 0u;
@@ -240,7 +240,7 @@ extern "C"
    * @return `word / 2^32`, in `[0, 1)`.
    */
   JM_FORCEINLINE double
-  nco_word_to_norm (uint32_t word)
+  dp_nco_word_to_norm (uint32_t word)
   {
     return (double)word / 4294967296.0;
   }
@@ -249,7 +249,7 @@ extern "C"
    * @brief Fold a normalised quantity into `[0, 1)` and scale it to a
    *        32-bit phase word -- the ONE shared body behind both faces.
    *
-   * Call @ref nco_norm_freq_to_inc or @ref nco_norm_phase_to_word
+   * Call @ref dp_nco_norm_freq_to_inc or @ref dp_nco_norm_phase_to_word
    * instead of this: they are this function, and picking one is how a
    * call site states which dimension it holds. The conversion itself is
    * unit-free -- fold modulo one, scale by 2^32 -- so it cannot tell a
@@ -302,7 +302,7 @@ extern "C"
    * A rounding form can also reach exactly 2^32 (verified: `llround` of
    * `nextafter(1,0) * 2^32` is 2^32 on the nose), which as a bare cast is
    * the undefined conversion that once froze this NCO on arm64. That is
-   * no longer an argument against rounding -- @ref nco_phase_units
+   * no longer an argument against rounding -- @ref dp_nco_phase_units
    * saturates, so the value cannot reach a cast at all -- but it is why
    * the guard has to exist regardless of which convention is chosen.
    *
@@ -316,9 +316,9 @@ extern "C"
    * is unaffected. The realised frequency is at most one step LOW,
    * never high.
    *
-   * **Total, and it answers 0 where @ref nco_phase_units saturates.**
+   * **Total, and it answers 0 where @ref dp_nco_phase_units saturates.**
    * That looks like a divergence and is not: the two take different
-   * units. `nco_phase_units` is handed a quantity ALREADY in phase-word
+   * units. `dp_nco_phase_units` is handed a quantity ALREADY in phase-word
    * units, so infinitely many of them saturate, which is the honest
    * answer for a phase word. This function is handed a normalised RATE,
    * and an infinite rate has no fractional part, so no phase word
@@ -326,7 +326,7 @@ extern "C"
    *
    * Infinity is not even a special case. `1.0`, `2^32` and `1e300` all
    * give 0 by the same rule, their fractional part being exactly zero,
-   * and NaN gives 0 because @ref nco_phase_units rejects it. It is
+   * and NaN gives 0 because @ref dp_nco_phase_units rejects it. It is
    * "only the fractional part matters" applied at the top of the range,
    * exactly as a sub-LSB rate is that rule applied at the bottom. Both
    * ends are pinned in `test_nco_core.c` (§C29 and §13), side by side
@@ -339,16 +339,16 @@ extern "C"
    * @return Phase word in `[0, 2^32)`.
    */
   JM_FORCEINLINE uint32_t
-  nco_norm_fold_ (double norm)
+  dp_nco_norm_fold_ (double norm)
   {
     /* The fold is in [0, 1) mathematically but NOT in floating point: for
        any norm in [-2^-53, 0) the subtraction rounds up to exactly 1.0
        (`-1e-20 - (-1) == 1.0`), so the product reaches 2^32 and only
-       nco_phase_units() keeps that out of the cast. The true fraction is
+       dp_nco_phase_units() keeps that out of the cast. The true fraction is
        then in (1 - 2^-53, 1), whose truncation is 2^32-1 -- the same value
        -1e-16, one representable step away, already returns. */
     double d = norm - floor (norm);
-    return nco_phase_units (d * 4294967296.0);
+    return dp_nco_phase_units (d * 4294967296.0);
   }
 
   /**
@@ -356,7 +356,7 @@ extern "C"
    *
    * @p norm_freq is in cycles per SAMPLE, normalised to the sample rate;
    * the result belongs in `phase_inc` (or is added to one, as the `ctrl`
-   * ports do). The conversion is @ref nco_norm_fold_ -- see it for the
+   * ports do). The conversion is @ref dp_nco_norm_fold_ -- see it for the
    * fold, the truncating convention and why this is the only
    * double->integer boundary in the family.
    *
@@ -365,9 +365,9 @@ extern "C"
    * @return Phase increment in `[0, 2^32)`.
    */
   JM_FORCEINLINE uint32_t
-  nco_norm_freq_to_inc (double norm_freq)
+  dp_nco_norm_freq_to_inc (double norm_freq)
   {
-    return nco_norm_fold_ (norm_freq);
+    return dp_nco_norm_fold_ (norm_freq);
   }
 
   /**
@@ -377,28 +377,28 @@ extern "C"
    * carrier loop's `kp*e / 2pi` proportional nudge, a code loop's
    * `seed_chip / sf` starting offset. The result is a position on the
    * accumulator, not a rate: it belongs in `phase`, or is added to one.
-   * The conversion is @ref nco_norm_fold_.
+   * The conversion is @ref dp_nco_norm_fold_.
    *
    * The fold is exact in value but destroys the SIGN (-0.25 and +0.75 are
    * the same word), which is exactly right here -- a phase is modular, so
    * a negative angle IS the positive one that lands in the same place, and
    * adding the word to `phase` retreats by wrapping. A caller needing
    * DIRECTION (carry versus borrow) must form the signed quantity before
-   * this call; see @ref nco_step_u32_ovf_ctrl.
+   * this call; see @ref dp_nco_step_u32_ovf_ctrl.
    *
    * @param norm_phase  Cycles; any sign, any magnitude.
    * @return Phase word in `[0, 2^32)`.
    */
   JM_FORCEINLINE uint32_t
-  nco_norm_phase_to_word (double norm_phase)
+  dp_nco_norm_phase_to_word (double norm_phase)
   {
-    return nco_norm_fold_ (norm_phase);
+    return dp_nco_norm_fold_ (norm_phase);
   }
 
   /**
    * @brief Bound a steered rate to a band about nominal.
    *
-   * The companion to @ref nco_phase_units, and the reason that one should
+   * The companion to @ref dp_nco_phase_units, and the reason that one should
    * almost never be doing real work: a conversion can only ever saturate or
    * floor an already-insane request, which are both symptoms. Bounding the
    * REQUEST is the fix, and every steered oscillator in the library forms it
@@ -406,7 +406,7 @@ extern "C"
    * being open-coded per object.
    *
    * That saturate-or-floor distinction is not academic. Routing symsync's
-   * timing steer through nco_phase_units() correctly killed an undefined
+   * timing steer through dp_nco_phase_units() correctly killed an undefined
    * cast, and turned a negative product into 0 -- a STOPPED timing NCO, which
    * never strobes again and so can never recover. The undefined cast it
    * replaced wrapped to a huge increment, slipping a cycle and recovering.
@@ -426,11 +426,11 @@ extern "C"
    * @return `1 + control` clamped to `[lo, hi]`; NaN gives @p lo.
    */
   JM_FORCEINLINE double
-  nco_steer_scale (double control, double lo, double hi)
+  dp_nco_steer_scale (double control, double lo, double hi)
   {
     double scale = 1.0 + control;
     /* Negated, so NaN lands on lo rather than sailing through -- the same
-       reasoning as nco_phase_units(). */
+       reasoning as dp_nco_phase_units(). */
     if (!(scale > lo))
       return lo;
     if (scale > hi)
@@ -441,23 +441,23 @@ extern "C"
 /**
  * @brief Wrapping add with carry detection.
  *
- * NCO_ADD_OVF(a, b, res) computes *res = a + b and returns 1 if the
+ * DP_NCO_ADD_OVF(a, b, res) computes *res = a + b and returns 1 if the
  * addition wrapped (carry out), 0 otherwise.  Branchless on x86/AArch64.
  */
 #if defined(__GNUC__) || defined(__clang__)
 /** @brief `*res = a + b` (uint32, wrapping); 1 if it carried out, else 0. */
-#define NCO_ADD_OVF(a, b, res)                                                \
+#define DP_NCO_ADD_OVF(a, b, res)                                                \
   ((uint8_t)__builtin_add_overflow ((uint32_t)(a), (uint32_t)(b),             \
                                     (uint32_t *)(res)))
 #else
 static inline uint8_t
-nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
+dp_nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
 {
   *res = a + b;
   return (uint8_t)(*res < a);
 }
 /** @brief `*res = a + b` (uint32, wrapping); 1 if it carried out, else 0. */
-#define NCO_ADD_OVF(a, b, res) nco_add_ovf_ ((a), (b), (res))
+#define DP_NCO_ADD_OVF(a, b, res) dp_nco_add_ovf_ ((a), (b), (res))
 #endif
 
   /**
@@ -499,7 +499,7 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * @return `phase + phase_inc / 2`, wrapping as a phase word.
    */
   JM_FORCEINLINE uint32_t
-  nco_dwell_center (const dp_nco_state_t *state)
+  dp_nco_dwell_center (const dp_nco_state_t *state)
   {
     return state->phase + (state->phase_inc >> 1);
   }
@@ -513,12 +513,12 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * the fraction of a point past it, times 2^32. Exact -- no rounding, no
    * division -- for any word and any `n` up to 2^32. Point `n - 1`'s
    * neighbor is point 0: the caller wraps the NEXT index, since only it
-   * knows what a point holds (nco_dwell_center has the sampling rule; see
+   * knows what a point holds (dp_nco_dwell_center has the sampling rule; see
    * the overview for moving the grid's origin).
    *
    * @code
    * uint32_t frac;
-   * uint32_t i = nco_word_to_grid (0x80000000u, 10, &frac); // half way
+   * uint32_t i = dp_nco_word_to_grid (0x80000000u, 10, &frac); // half way
    * // i == 5, frac == 0: exactly on point 5 of 10
    * @endcode
    *
@@ -529,7 +529,7 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * @return The grid point at or before @p word, in `[0, n)`.
    */
   JM_FORCEINLINE uint32_t
-  nco_word_to_grid (uint32_t word, uint32_t n, uint32_t *frac)
+  dp_nco_word_to_grid (uint32_t word, uint32_t n, uint32_t *frac)
   {
     const uint64_t g = (uint64_t)word * n;
     *frac            = (uint32_t)g;
@@ -537,7 +537,7 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
   }
 
   /**
-   * @brief nco_word_to_grid()'s fraction as a float interpolation weight,
+   * @brief dp_nco_word_to_grid()'s fraction as a float interpolation weight,
    *        TRUNCATED.
    *
    * The fraction's top 24 bits -- a float's whole significand -- scaled by
@@ -553,7 +553,7 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * @return The weight toward the next point, in `[0, 1)`.
    */
   JM_FORCEINLINE float
-  nco_frac_to_weight (uint32_t frac)
+  dp_nco_frac_to_weight (uint32_t frac)
   {
     /* 2^-24, spelled as an exact quotient rather than `0x1p-24f`: a
      * hexadecimal float literal is C99 and C++17, and this header is
@@ -570,14 +570,14 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * call overhead -- the canonical primitive every batch stepper below
    * and every OTHER module embedding an dp_nco_state_t by value should
    * compose, rather than reimplementing this advance inline (see
-   * nco_norm_fold_()'s own doc comment on why duplicated copies of
+   * dp_nco_norm_fold_()'s own doc comment on why duplicated copies of
    * this exact class of arithmetic have already drifted once).
    *
    * @param state  NCO state.  Must be non-NULL.
    * @return Phase value BEFORE the increment.
    */
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32 (dp_nco_state_t *state)
+  dp_nco_step_u32 (dp_nco_state_t *state)
   {
     uint32_t ph = state->phase;
     state->phase = ph + state->phase_inc;
@@ -592,12 +592,12 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * @return Scaled phase value (or raw, if nmax == 0) BEFORE the increment.
    */
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32_scaled (dp_nco_state_t *state)
+  dp_nco_step_u32_scaled (dp_nco_state_t *state)
   {
     uint32_t ph   = state->phase;
     uint32_t nmax = state->nmax, frac;
     state->phase  = ph + state->phase_inc;
-    return nmax == 0 ? ph : nco_word_to_grid (ph, nmax, &frac);
+    return nmax == 0 ? ph : dp_nco_word_to_grid (ph, nmax, &frac);
   }
 
   /**
@@ -609,10 +609,10 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * @return Phase value BEFORE the increment.
    */
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32_ovf (dp_nco_state_t *state, uint8_t *carry)
+  dp_nco_step_u32_ovf (dp_nco_state_t *state, uint8_t *carry)
   {
     uint32_t ph = state->phase;
-    *carry      = NCO_ADD_OVF (ph, state->phase_inc, &state->phase);
+    *carry      = DP_NCO_ADD_OVF (ph, state->phase_inc, &state->phase);
     return ph;
   }
 
@@ -628,10 +628,10 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * @return Phase value BEFORE the increment.
    */
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32_ctrl (dp_nco_state_t *state, double ctrl)
+  dp_nco_step_u32_ctrl (dp_nco_state_t *state, double ctrl)
   {
     uint32_t ph = state->phase;
-    state->phase = ph + state->phase_inc + nco_norm_freq_to_inc (ctrl);
+    state->phase = ph + state->phase_inc + dp_nco_norm_freq_to_inc (ctrl);
     return ph;
   }
 
@@ -644,12 +644,12 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * @return Scaled phase value (or raw, if nmax == 0) BEFORE the increment.
    */
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32_scaled_ctrl (dp_nco_state_t *state, double ctrl)
+  dp_nco_step_u32_scaled_ctrl (dp_nco_state_t *state, double ctrl)
   {
     uint32_t ph   = state->phase;
     uint32_t nmax = state->nmax, frac;
-    state->phase  = ph + state->phase_inc + nco_norm_freq_to_inc (ctrl);
-    return nmax == 0 ? ph : nco_word_to_grid (ph, nmax, &frac);
+    state->phase  = ph + state->phase_inc + dp_nco_norm_freq_to_inc (ctrl);
+    return nmax == 0 ? ph : dp_nco_word_to_grid (ph, nmax, &frac);
   }
 
   /**
@@ -664,7 +664,7 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * consumer knows the sign of its own control, so one boolean carries
    * both senses.
    *
-   * **The sign must be taken before the fold.** nco_norm_fold_() folds
+   * **The sign must be taken before the fold.** dp_nco_norm_fold_() folds
    * bipolar to unipolar by construction (-0.25 -> 3x2^30), which keeps
    * the modulo phase exact but destroys the direction: retreating by
    * 0.25 cycles is indistinguishable, in the accumulator, from
@@ -696,12 +696,12 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * @return Phase value BEFORE the increment.
    */
   JM_FORCEINLINE JM_HOT uint32_t
-  nco_step_u32_ovf_ctrl (dp_nco_state_t *state, double ctrl, uint8_t *carry)
+  dp_nco_step_u32_ovf_ctrl (dp_nco_state_t *state, double ctrl, uint8_t *carry)
   {
     uint32_t ph = state->phase;
     /* Wrapping u32 add: bit-for-bit the modulo advance the 64-bit sum
        used to produce -- only the event derivation below changes. */
-    uint32_t nph   = ph + state->phase_inc + nco_norm_freq_to_inc (ctrl);
+    uint32_t nph   = ph + state->phase_inc + dp_nco_norm_freq_to_inc (ctrl);
     double   delta = state->norm_freq + ctrl; /* signed, pre-fold */
 
     state->phase = nph;
@@ -772,9 +772,9 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * phase].
    */
 /** @brief Magic tag ('NCO_') in the NCO state-blob envelope header. */
-#define NCO_STATE_MAGIC DP_FOURCC ('N', 'C', 'O', '_')
+#define DP_NCO_STATE_MAGIC DP_FOURCC ('N', 'C', 'O', '_')
 /** @brief NCO state-blob layout version; a mismatch is rejected. */
-#define NCO_STATE_VERSION 1u
+#define DP_NCO_STATE_VERSION 1u
 
   /**
    * @brief Serialized-state byte size.
@@ -1037,7 +1037,7 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * by `phase_inc + ctrl_inc` each sample -- so a loop filter can drive the
    * NCO with its full per-sample output (integrator + proportional term)
    * without the caller ever touching the NCO's own configured rate. Mirrors
-   * `lo_step_ctrl`/`dp_lo_steps_ctrl` (native/inc/doppler/lo/lo_core.h), which does
+   * `dp_lo_step_ctrl`/`dp_lo_steps_ctrl` (native/inc/doppler/lo/lo_core.h), which does
    * this for the CF32 phasor output; this is the same control-port pattern
    * for NCO's raw phase output. With every `ctrl[i] == 0` this is
    * bit-identical to dp_nco_steps_u32().
@@ -1166,7 +1166,7 @@ nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * tracker, or a resampler asking "does this input produce an output")
    * that must detect a period boundary while the rate is being actively
    * steered. A forward crossing is a carry (one EXTRA output/load), a
-   * backward one a borrow (one FEWER); see @ref nco_step_u32_ovf_ctrl
+   * backward one a borrow (one FEWER); see @ref dp_nco_step_u32_ovf_ctrl
    * for why the sign cannot be recovered after the fold, nor taken from
    * `ctrl` alone. With every `ctrl[i] == 0` and `norm_freq` in [0, 1)
    * this is bit-identical to dp_nco_steps_u32_ovf().

@@ -999,7 +999,7 @@ dp__nats_recv_raw (struct dp_ctx *ctx, dp_msg_t **out_msg, size_t *out_size)
   msg->link        = link_retain (ctx->nats.link);
   msg->data_offset = 0;
   msg->kind        = DP_KIND_IQ; /* not meaningful for raw recv */
-  msg->format      = CF64;
+  msg->format      = DP_CF64;
   msg->num_samples = 0;
 
   *out_msg  = msg;

@@ -666,7 +666,7 @@ def cases() -> list[tuple[str, list[str]]]:
             ],
         ),
         # ---- generated sequences: the kinds a face could not spell ----
-        # gh-762. `wfm_seq_t` has always had PN/Gold/Dotted and the frame
+        # gh-762. `dp_wfm_seq_t` has always had PN/Gold/Dotted and the frame
         # layer materialised all of them, but every route in flattened the
         # kind to LITERAL, so no command line could ask for one. These three
         # cases exist to pin the RECORD as much as the waveform: a generated
@@ -1273,7 +1273,7 @@ def cases() -> list[tuple[str, list[str]]]:
                 "32",
             ],
         ),
-        # A Field past WFM_FIELD_MAX_BITS is refused at parse, exit 2
+        # A Field past DP_WFM_FIELD_MAX_BITS is refused at parse, exit 2
         # (doppler#1622). Before, it parsed and the source allocated the
         # caller's length with the abort-on-OOM helper: 2^64-1 aborted
         # (exit 134) on every machine, while 4e9 spent 7.8 GB and 40 s and

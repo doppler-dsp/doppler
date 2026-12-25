@@ -28,7 +28,7 @@ The header's claims, each pinned in `native/tests/async_dsss_pool/test_async_dss
 |---|---|---|
 | one search, while any receiver is idle; it stops once all hold and restarts on the period one is free, reset at its first | `_test_search_runs_once`, `_test_search_restarts_and_names_survive` | — |
 | the search's tiles across the workers; the receivers in parallel; one thread and N give the same bytes | `_test_threads_change_nothing`, `_test_create_domain` | 2.4 |
-| a receiver call is exactly one code period (its floor), in groups of ASYNC_DSSS_POOL_PERIODS_PER_JOIN; the carry goes to the next push | `_test_fractional_period_phase`, `_test_reset_clears_the_carry` | — |
+| a receiver call is exactly one code period (its floor), in groups of DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN; the carry goes to the next push | `_test_fractional_period_phase`, `_test_reset_clears_the_carry` | — |
 | any blocking of one stream gives the same receivers, releases and symbols | `_test_chunk_invariance` | 2.4 |
 | a release or a seed comes at most a group's periods less one after the period that called for it | `_test_release_latency` | — |
 | the lost are reset to idle; with `reacquire` a receiver releases itself and is never lost | `_test_lost_is_released`, `_test_reacquire_releases_itself` | — |
@@ -52,7 +52,7 @@ The header's claims, each pinned in `native/tests/async_dsss_pool/test_async_dss
 | receiver(): NULL past the pool; a lock retuned through the borrow lasts until the next seed or hand-over | `_test_borrowed_lock_lasts_one_chain` | — |
 
 
-Two header figures are a measurement rather than a test claim: the group size, ASYNC_DSSS_POOL_PERIODS_PER_JOIN = 16, is one host's `make bench-ab` (the review's finding F7), and the state version is held by `make lint`'s `state-versions-check`.
+Two header figures are a measurement rather than a test claim: the group size, DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN = 16, is one host's `make bench-ab` (the review's finding F7), and the state version is held by `make lint`'s `state-versions-check`.
 
 ## 2. Characterisation
 
@@ -126,7 +126,7 @@ Driven through the binding, each with its control: both carriers build; 17 recei
 
 - **F6 · CONFIRMED** — The near-far range falls short of the specification's 20 dB. On a strong emitter's carrier, a distinct one decodes in 35 of 40 draws at 20 dB below it, 20 of 40 at 24 dB and 0 of 40 at 31 dB (section 2.2), nearly all of them held. The deep search, which the pool shares, takes a weaker emitter only to about 14 dB below (`near-far-alone-9de3b8120`, async-dsss-receiver.md, section 7.2). #3067 carries the search's side and #3263 the pool's.
 
-- **F7 · GAP** — ASYNC_DSSS_POOL_PERIODS_PER_JOIN = 16 is one host's measurement: `make bench-ab A=967275d78`, the push row at K = 9 and 16 threads, 54 to 43.5 ns a sample at 2.2 GHz. Neither the header nor a benchmark derives it, and the wake-up cost it trades against is per host (#2778).
+- **F7 · GAP** — DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN = 16 is one host's measurement: `make bench-ab A=967275d78`, the push row at K = 9 and 16 threads, 54 to 43.5 ns a sample at 2.2 GHz. Neither the header nor a benchmark derives it, and the wake-up cost it trades against is per host (#2778).
 
 - **F8 · FIXED** — Each receiver's symbol row is sized from the receiver's own bound: a push's calls, each of one code period, times the most such a call can produce (the receiver's store, `dp_async_dsss_receiver_steps_max_out()` at a code period), and every call's `consumed` is checked, so a refused period aborts a Debug build rather than going unfed. A pool's row is a lone receiver's stream through a hand-over (`_test_a_pool_row_is_a_lone_receivers_stream`), and the store is read at each push, so a grid changed through the borrow resizes every row (`_test_rows_follow_a_borrowed_grid`).
 

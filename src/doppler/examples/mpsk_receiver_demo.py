@@ -78,7 +78,7 @@ assert rx.locked == 1  # the carrier lock indicator declared
 # `agc_gain_db` is an ABSOLUTE reading -- "the input is this far from the
 # level the cascade was built for" -- and not merely a trend. `lock` cannot
 # see a level error at all: it is the M-th-power carrier statistic and
-# `carrier_nda_disc` divides out its own |z|^M, so it is invariant to
+# `dp_carrier_nda_disc` divides out its own |z|^M, so it is invariant to
 # amplitude by construction. Watching `lock` to find a level problem is
 # watching the one readout that is blind to it.
 levels, gains, locks_by_level = (0.25, 1.0, 4.0), [], []

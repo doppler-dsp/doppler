@@ -23,13 +23,13 @@
  *
  * Lifecycle:
  * @code
- *   hbdecim_state_t *r = dp_hbdecim_create(num_taps, h_fir);
+ *   dp_hbdecim_state_t *r = dp_hbdecim_create(num_taps, h_fir);
  *   size_t n = dp_hbdecim_execute(r, in, num_in, out, max_out);
  *   dp_hbdecim_destroy(r);
  * @endcode
  */
-#ifndef HBDECIM_CORE_H
-#define HBDECIM_CORE_H
+#ifndef DP_HBDECIM_CORE_H
+#define DP_HBDECIM_CORE_H
 
 #include "doppler/clib_common.h"
 #include "doppler/dp_state.h"
@@ -93,7 +93,7 @@ extern "C"
     size_t consumed; /**< Input samples the last execute took; per-call,
                           not in the blob (0 after create, reset and
                           set_state) */
-  } hbdecim_state_t;
+  } dp_hbdecim_state_t;
 
   /**
    * @brief Allocate and initialise a halfband 2:1 decimator.
@@ -114,13 +114,13 @@ extern "C"
    *         pending sample; NULL if num_taps is 0, h is NULL, or
    *         allocation fails.
    */
-  hbdecim_state_t *dp_hbdecim_create (size_t num_taps, const float *h);
+  dp_hbdecim_state_t *dp_hbdecim_create (size_t num_taps, const float *h);
 
   /**
    * @brief Free the coefficient copy, both delay lines and the state.
    * @param r  State from dp_hbdecim_create(); NULL is a no-op.
    */
-  void dp_hbdecim_destroy (hbdecim_state_t *r);
+  void dp_hbdecim_destroy (dp_hbdecim_state_t *r);
 
   /**
    * @brief Zero both delay lines and drop any pending sample.
@@ -130,7 +130,7 @@ extern "C"
    *
    * @param r  State.  Must be non-NULL.
    */
-  void dp_hbdecim_reset (hbdecim_state_t *r);
+  void dp_hbdecim_reset (dp_hbdecim_state_t *r);
 
   /* Serializable state (reusable elastic-resume convention): the even/odd
    * dual-write delay rings, their heads, and the pending even sample.  Coeffs
@@ -138,9 +138,9 @@ extern "C"
 
   /* Standard bytes interface; see dp_state.h. */
 /** Envelope magic ("HBDC") that tags an hbdecim state blob. */
-#define HBDECIM_STATE_MAGIC DP_FOURCC ('H', 'B', 'D', 'C')
+#define DP_HBDECIM_STATE_MAGIC DP_FOURCC ('H', 'B', 'D', 'C')
 /** Payload layout version of an hbdecim state blob. */
-#define HBDECIM_STATE_VERSION 1u
+#define DP_HBDECIM_STATE_VERSION 1u
 
   /**
    * @brief Bytes dp_hbdecim_get_state() writes for @p r (envelope + payload).
@@ -152,14 +152,14 @@ extern "C"
    * @return Blob size in bytes: header, both ring heads, the pending flag
    *         and sample, and both dual-write rings.
    */
-  size_t dp_hbdecim_state_bytes (const hbdecim_state_t *r);
+  size_t dp_hbdecim_state_bytes (const dp_hbdecim_state_t *r);
   /**
    * @brief Serialize @p r's mutable state into @p blob.
    * @param r     State.  Must be non-NULL.  Not modified.
    * @param[out] blob  Caller-owned buffer of at least
    *              dp_hbdecim_state_bytes(r) bytes.
    */
-  void dp_hbdecim_get_state (const hbdecim_state_t *r, void *blob);
+  void dp_hbdecim_get_state (const dp_hbdecim_state_t *r, void *blob);
   /**
    * @brief Restore mutable state from @p blob (same num_taps).
    *
@@ -173,7 +173,7 @@ extern "C"
    * @return DP_OK, or DP_ERR_INVALID if the blob's envelope or payload
    *         check refuses.
    */
-  int dp_hbdecim_set_state (hbdecim_state_t *r, const void *blob);
+  int dp_hbdecim_set_state (dp_hbdecim_state_t *r, const void *blob);
 
   /**
    * @brief Decimate a block of CF32 samples by 2.
@@ -200,7 +200,7 @@ extern "C"
    * @return Number of output samples written:
    *         min((num_in + has_pending) / 2, max_out).
    */
-  size_t dp_hbdecim_execute (hbdecim_state_t *r, const float _Complex *in,
+  size_t dp_hbdecim_execute (dp_hbdecim_state_t *r, const float _Complex *in,
                           size_t num_in, float _Complex *out, size_t max_out);
 
   /**
@@ -212,21 +212,21 @@ extern "C"
    * @param r  Must be non-NULL.
    * @return Input samples taken by the last execute.
    */
-  size_t dp_hbdecim_consumed (const hbdecim_state_t *r);
+  size_t dp_hbdecim_consumed (const dp_hbdecim_state_t *r);
 
   /**
    * @brief Output-to-input sample-rate ratio (fixed by design).
    * @param r  State; ignored.
    * @return Always 0.5.
    */
-  double dp_hbdecim_get_rate (const hbdecim_state_t *r);
+  double dp_hbdecim_get_rate (const dp_hbdecim_state_t *r);
 
   /**
    * @brief FIR branch length N.
    * @param r  State.  Must be non-NULL.
    * @return The num_taps passed to dp_hbdecim_create().
    */
-  size_t dp_hbdecim_get_num_taps (const hbdecim_state_t *r);
+  size_t dp_hbdecim_get_num_taps (const dp_hbdecim_state_t *r);
 
   /**
    * @brief The filter's response to a constant input, from its own taps.
@@ -241,12 +241,12 @@ extern "C"
    * @return The DC gain. 1.0 for a correctly normalised halfband.
    *
    * @code
-   * hbdecim_state_t *d = dp_hbdecim_create (ntaps, h);
+   * dp_hbdecim_state_t *d = dp_hbdecim_create (ntaps, h);
    * printf ("%.4f\n", dp_hbdecim_dc_gain (d));  // 1.0000
    * dp_hbdecim_destroy (d);
    * @endcode
    */
-  double dp_hbdecim_dc_gain (const hbdecim_state_t *r);
+  double dp_hbdecim_dc_gain (const dp_hbdecim_state_t *r);
 
   /**
    * @brief The decimator's group delay, in its INPUT samples: where in the
@@ -266,15 +266,15 @@ extern "C"
    *
    * @code
    * const float h[4] = { -0.06f, 0.3f, 0.3f, -0.06f };
-   * hbdecim_state_t *d = dp_hbdecim_create (4, h);
+   * dp_hbdecim_state_t *d = dp_hbdecim_create (4, h);
    * printf ("%.1f\n", dp_hbdecim_get_group_delay (d));  // 3.0
    * dp_hbdecim_destroy (d);
    * @endcode
    */
-  double dp_hbdecim_get_group_delay (const hbdecim_state_t *r);
+  double dp_hbdecim_get_group_delay (const dp_hbdecim_state_t *r);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* HBDECIM_CORE_H */
+#endif /* DP_HBDECIM_CORE_H */

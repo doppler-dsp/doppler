@@ -24,7 +24,7 @@
 #include "doppler/nco/nco_core.h" /* the phase word, as the resampler makes it */
 #include "doppler/resamp/resamp_core.h"
 #include "doppler/resample/resample_core.h" /* ciccompmf */
-#include "doppler/wfm/wfm_dsp.h" /* wfm_rrc_h — the RRC formula's one home */
+#include "doppler/wfm/wfm_dsp.h" /* dp_wfm_rrc_h — the RRC formula's one home */
 
 #include <limits.h>
 #include <math.h>
@@ -89,7 +89,7 @@ typedef struct
 
 typedef struct
 {
-  rc_stage_t type;
+  dp_rc_stage_t type;
   int        R;           /* CIC: decimation factor */
   double     resamp_rate; /* RESAMP: rate ratio      */
   int        compensate;  /* CIC: droop-comp flag    */
@@ -119,7 +119,7 @@ rc_log2 (double x)
  */
 static int
 rc_plan (double rate, int compensate, int force_terminal,
-         rc_plan_entry_t plan[RC_MAX_STAGES])
+         rc_plan_entry_t plan[DP_RC_MAX_STAGES])
 {
   /* resamp's one rate predicate: NaN fails it, so `(int)round(NaN)` below
      is never reached (doppler#2640). */
@@ -128,7 +128,7 @@ rc_plan (double rate, int compensate, int force_terminal,
 
   if (rate >= 1.0)
     {
-      plan[0].type        = RC_STAGE_RESAMP;
+      plan[0].type        = DP_RC_STAGE_RESAMP;
       plan[0].resamp_rate = rate;
       return 1;
     }
@@ -136,7 +136,7 @@ rc_plan (double rate, int compensate, int force_terminal,
   double D = 1.0 / rate;
   if (D < 2.0)
     {
-      plan[0].type        = RC_STAGE_RESAMP;
+      plan[0].type        = DP_RC_STAGE_RESAMP;
       plan[0].resamp_rate = rate;
       return 1;
     }
@@ -151,20 +151,20 @@ rc_plan (double rate, int compensate, int force_terminal,
       int R  = 0; /* 0 = decimation done by halfband stages */
       if (n == 1)
         {
-          plan[ns++].type = RC_STAGE_HB;
+          plan[ns++].type = DP_RC_STAGE_HB;
         }
       else if (n == 2)
         {
-          plan[ns++].type = RC_STAGE_HB;
-          plan[ns++].type = RC_STAGE_HB;
+          plan[ns++].type = DP_RC_STAGE_HB;
+          plan[ns++].type = DP_RC_STAGE_HB;
         }
       else
         {
-          /* n >= 3: CIC(R), capped at CIC_R_MAX. Past the cap the residual
+          /* n >= 3: CIC(R), capped at DP_CIC_R_MAX. Past the cap the residual
              goes to the resampler stage below, which is what makes a lower
              cap cost a slightly larger residual and nothing else. */
-          R                   = (n <= 11) ? (1 << n) : (int)CIC_R_MAX;
-          plan[ns].type       = RC_STAGE_CIC;
+          R                   = (n <= 11) ? (1 << n) : (int)DP_CIC_R_MAX;
+          plan[ns].type       = DP_RC_STAGE_CIC;
           plan[ns].R          = R;
           plan[ns].compensate = compensate;
           ns++;
@@ -179,12 +179,12 @@ rc_plan (double rate, int compensate, int force_terminal,
            so dp_RateConverter_create(1/8192) delivered 1/4096 — twice the rate
            asked for, with no error and a plausible-looking output. Measured
            at D = 8192 and 16384 against the old 4096 cap, and lowering the
-           cap to CIC_R_MAX would have brought it down to D = 4096 where a
+           cap to DP_CIC_R_MAX would have brought it down to D = 4096 where a
            receiver can actually reach it. */
         int R_done = R ? R : (1 << n);
         if (force_terminal || (double)R_done != D)
           {
-            plan[ns].type        = RC_STAGE_RESAMP;
+            plan[ns].type        = DP_RC_STAGE_RESAMP;
             plan[ns].resamp_rate = (double)R_done / D;
             ns++;
           }
@@ -201,8 +201,8 @@ rc_plan (double rate, int compensate, int force_terminal,
          dp_cic_create() on its own. Capping one and not the other turns a cap
          into a construction failure at exactly the rates it is meant to
          protect. */
-      int    R_lo  = (n_lo <= 11) ? (1 << n_lo) : (int)CIC_R_MAX;
-      int    R_hi  = (n_lo + 1 <= 11) ? (1 << (n_lo + 1)) : (int)CIC_R_MAX;
+      int    R_lo  = (n_lo <= 11) ? (1 << n_lo) : (int)DP_CIC_R_MAX;
+      int    R_hi  = (n_lo + 1 <= 11) ? (1 << (n_lo + 1)) : (int)DP_CIC_R_MAX;
       double co_lo = (double)R_lo / D;
       double co_hi = (double)R_hi / D;
       int    R;
@@ -218,13 +218,13 @@ rc_plan (double rate, int compensate, int force_terminal,
           R    = R_hi;
           corr = co_hi;
         }
-      plan[0].type       = RC_STAGE_CIC;
+      plan[0].type       = DP_RC_STAGE_CIC;
       plan[0].R          = R;
       plan[0].compensate = compensate;
       int ns             = 1;
       if (force_terminal || fabs (corr - 1.0) > 1e-6)
         {
-          plan[ns].type        = RC_STAGE_RESAMP;
+          plan[ns].type        = DP_RC_STAGE_RESAMP;
           plan[ns].resamp_rate = corr;
           ns++;
         }
@@ -232,7 +232,7 @@ rc_plan (double rate, int compensate, int force_terminal,
     }
 
   /* D in [2, 8), non-integer: polyphase resampler handles it cheaply. */
-  plan[0].type        = RC_STAGE_RESAMP;
+  plan[0].type        = DP_RC_STAGE_RESAMP;
   plan[0].resamp_rate = rate;
   return 1;
 }
@@ -254,12 +254,12 @@ rc_plan (double rate, int compensate, int force_terminal,
 static double
 rc_pulse_h (int pulse, double t, double beta)
 {
-  if (pulse == RC_PULSE_IANDD)
+  if (pulse == DP_RC_PULSE_IANDD)
     /* Unit rectangle over one symbol — the matched filter for a rectangular
        symbol, and exactly what an integrate-and-dump computes. Half-open at
        the trailing edge so two adjacent symbols never both claim t = ±0.5. */
     return (t >= -0.5 && t < 0.5) ? 1.0 : 0.0;
-  return wfm_rrc_h (t, beta); /* the canonical RRC, one home */
+  return dp_wfm_rrc_h (t, beta); /* the canonical RRC, one home */
 }
 
 /* What one tap of an arm weighs: the tap sits `ts' symbols from the pulse
@@ -279,7 +279,7 @@ rc_pulse_h (int pulse, double t, double beta)
 static double
 rc_tap_w (int pulse, double ts, double sps, double beta)
 {
-  if (pulse != RC_PULSE_IANDD)
+  if (pulse != DP_RC_PULSE_IANDD)
     return rc_pulse_h (pulse, ts, beta);
   double hi = ts + 1.0 / sps < 0.5 ? ts + 1.0 / sps : 0.5;
   double lo = ts > -0.5 ? ts : -0.5;
@@ -291,7 +291,7 @@ rc_tap_w (int pulse, double ts, double sps, double beta)
 static double
 rc_pulse_support (int pulse, size_t span)
 {
-  return pulse == RC_PULSE_IANDD ? 0.5 : (double)span;
+  return pulse == DP_RC_PULSE_IANDD ? 0.5 : (double)span;
 }
 
 /*
@@ -431,7 +431,7 @@ rc_build_bank (int pulse, double beta, double sps, size_t span,
       /* The arriving symbol is 1 at every sample the window covers, so
          what a rectangle's arm returns for it is the SUM of its weights;
          for a sampled pulse the arriving samples are the taps themselves. */
-      e0 += pulse == RC_PULSE_IANDD ? hp : hp * hp;
+      e0 += pulse == DP_RC_PULSE_IANDD ? hp : hp * hp;
     }
   float g = (float)(e0 > 0.0 ? 1.0 / e0 : 1.0);
   for (size_t i = 0; i < num_phases * nt; i++)
@@ -458,7 +458,7 @@ rc_build_bank (int pulse, double beta, double sps, size_t span,
 static size_t
 rc_phase_arm (double frac, size_t num_phases, double *u)
 {
-  /* nco_norm_phase_to_word() truncates, as the converter's own word does;
+  /* dp_nco_norm_phase_to_word() truncates, as the converter's own word does;
      half a word ahead of it makes that the NEAREST word, so a place a
      double puts just under an exact boundary lands on it */
   const double t = frac + ldexp (0.5, -32);
@@ -467,8 +467,8 @@ rc_phase_arm (double frac, size_t num_phases, double *u)
       *u = 0.0;
       return num_phases;
     }
-  const uint32_t word = nco_norm_phase_to_word (t);
-  *u                  = nco_word_to_norm (word);
+  const uint32_t word = dp_nco_norm_phase_to_word (t);
+  *u                  = dp_nco_word_to_norm (word);
   return (size_t)(((uint64_t)word * (uint64_t)num_phases) >> 32);
 }
 
@@ -545,16 +545,16 @@ rc_bank_delay (const float *bank, size_t num_phases, size_t nt, double rate,
 /* ------------------------------------------------------------------ */
 
 static void
-rc_stage_destroy (rc_stage_t type, void *ptr)
+rc_stage_destroy (dp_rc_stage_t type, void *ptr)
 {
   if (!ptr)
     return;
   switch (type)
     {
-    case RC_STAGE_HB:
-      dp_hbdecim_destroy ((hbdecim_state_t *)ptr);
+    case DP_RC_STAGE_HB:
+      dp_hbdecim_destroy ((dp_hbdecim_state_t *)ptr);
       break;
-    case RC_STAGE_CIC:
+    case DP_RC_STAGE_CIC:
       {
         rc_cic_stage_t *cs = (rc_cic_stage_t *)ptr;
         dp_cic_destroy (cs->cic);
@@ -563,21 +563,21 @@ rc_stage_destroy (rc_stage_t type, void *ptr)
         free (cs);
       }
       break;
-    case RC_STAGE_RESAMP:
-      dp_resamp_destroy ((resamp_state_t *)ptr);
+    case DP_RC_STAGE_RESAMP:
+      dp_resamp_destroy ((dp_resamp_state_t *)ptr);
       break;
     }
 }
 
 static void
-rc_stage_reset (rc_stage_t type, void *ptr)
+rc_stage_reset (dp_rc_stage_t type, void *ptr)
 {
   switch (type)
     {
-    case RC_STAGE_HB:
-      dp_hbdecim_reset ((hbdecim_state_t *)ptr);
+    case DP_RC_STAGE_HB:
+      dp_hbdecim_reset ((dp_hbdecim_state_t *)ptr);
       break;
-    case RC_STAGE_CIC:
+    case DP_RC_STAGE_CIC:
       {
         rc_cic_stage_t *cs = (rc_cic_stage_t *)ptr;
         dp_cic_reset (cs->cic);
@@ -585,8 +585,8 @@ rc_stage_reset (rc_stage_t type, void *ptr)
           dp_fir_reset (cs->fir);
       }
       break;
-    case RC_STAGE_RESAMP:
-      dp_resamp_reset ((resamp_state_t *)ptr);
+    case DP_RC_STAGE_RESAMP:
+      dp_resamp_reset ((dp_resamp_state_t *)ptr);
       break;
     }
 }
@@ -595,13 +595,13 @@ rc_stage_reset (rc_stage_t type, void *ptr)
  */
 
 static size_t
-rc_stage_state_bytes (rc_stage_t type, const void *ptr)
+rc_stage_state_bytes (dp_rc_stage_t type, const void *ptr)
 {
   switch (type)
     {
-    case RC_STAGE_HB:
-      return dp_hbdecim_state_bytes ((const hbdecim_state_t *)ptr);
-    case RC_STAGE_CIC:
+    case DP_RC_STAGE_HB:
+      return dp_hbdecim_state_bytes ((const dp_hbdecim_state_t *)ptr);
+    case DP_RC_STAGE_CIC:
       {
         const rc_cic_stage_t *cs = (const rc_cic_stage_t *)ptr;
         size_t                b  = dp_cic_state_bytes (cs->cic);
@@ -609,22 +609,22 @@ rc_stage_state_bytes (rc_stage_t type, const void *ptr)
           b += dp_fir_state_bytes (cs->fir);
         return b;
       }
-    case RC_STAGE_RESAMP:
-      return dp_resamp_state_bytes ((const resamp_state_t *)ptr);
+    case DP_RC_STAGE_RESAMP:
+      return dp_resamp_state_bytes ((const dp_resamp_state_t *)ptr);
     }
   return 0;
 }
 
 static char *
-rc_stage_get_state (rc_stage_t type, const void *ptr, char *p)
+rc_stage_get_state (dp_rc_stage_t type, const void *ptr, char *p)
 {
   switch (type)
     {
-    case RC_STAGE_HB:
-      dp_hbdecim_get_state ((const hbdecim_state_t *)ptr, p);
-      p += dp_hbdecim_state_bytes ((const hbdecim_state_t *)ptr);
+    case DP_RC_STAGE_HB:
+      dp_hbdecim_get_state ((const dp_hbdecim_state_t *)ptr, p);
+      p += dp_hbdecim_state_bytes ((const dp_hbdecim_state_t *)ptr);
       break;
-    case RC_STAGE_CIC:
+    case DP_RC_STAGE_CIC:
       {
         const rc_cic_stage_t *cs = (const rc_cic_stage_t *)ptr;
         dp_cic_get_state (cs->cic, p);
@@ -636,9 +636,9 @@ rc_stage_get_state (rc_stage_t type, const void *ptr, char *p)
           }
       }
       break;
-    case RC_STAGE_RESAMP:
-      dp_resamp_get_state ((const resamp_state_t *)ptr, p);
-      p += dp_resamp_state_bytes ((const resamp_state_t *)ptr);
+    case DP_RC_STAGE_RESAMP:
+      dp_resamp_get_state ((const dp_resamp_state_t *)ptr, p);
+      p += dp_resamp_state_bytes ((const dp_resamp_state_t *)ptr);
       break;
     }
   return p;
@@ -648,17 +648,17 @@ rc_stage_get_state (rc_stage_t type, const void *ptr, char *p)
    refusal among the stage's children: it used to discard them, so a refused
    stage was reported as a restore (doppler#2104). */
 static int
-rc_stage_set_state (rc_stage_t type, void *ptr, const char **pp)
+rc_stage_set_state (dp_rc_stage_t type, void *ptr, const char **pp)
 {
   const char *p  = *pp;
   int         rc = DP_OK;
   switch (type)
     {
-    case RC_STAGE_HB:
-      rc = dp_hbdecim_set_state ((hbdecim_state_t *)ptr, p);
-      p += dp_hbdecim_state_bytes ((const hbdecim_state_t *)ptr);
+    case DP_RC_STAGE_HB:
+      rc = dp_hbdecim_set_state ((dp_hbdecim_state_t *)ptr, p);
+      p += dp_hbdecim_state_bytes ((const dp_hbdecim_state_t *)ptr);
       break;
-    case RC_STAGE_CIC:
+    case DP_RC_STAGE_CIC:
       {
         rc_cic_stage_t *cs = (rc_cic_stage_t *)ptr;
         rc                 = dp_cic_set_state (cs->cic, p);
@@ -670,9 +670,9 @@ rc_stage_set_state (rc_stage_t type, void *ptr, const char **pp)
           }
       }
       break;
-    case RC_STAGE_RESAMP:
-      rc = dp_resamp_set_state ((resamp_state_t *)ptr, p);
-      p += dp_resamp_state_bytes ((const resamp_state_t *)ptr);
+    case DP_RC_STAGE_RESAMP:
+      rc = dp_resamp_set_state ((dp_resamp_state_t *)ptr, p);
+      p += dp_resamp_state_bytes ((const dp_resamp_state_t *)ptr);
       break;
     }
   *pp = p;
@@ -684,15 +684,15 @@ rc_stage_set_state (rc_stage_t type, void *ptr, const char **pp)
  * Returns the number of output samples produced.
  */
 static size_t
-rc_stage_exec (rc_stage_t type, void *ptr, const float _Complex *in,
+rc_stage_exec (dp_rc_stage_t type, void *ptr, const float _Complex *in,
                size_t n_in, float _Complex *out, size_t max_out)
 {
   switch (type)
     {
-    case RC_STAGE_HB:
-      return dp_hbdecim_execute ((hbdecim_state_t *)ptr, in, n_in, out,
+    case DP_RC_STAGE_HB:
+      return dp_hbdecim_execute ((dp_hbdecim_state_t *)ptr, in, n_in, out,
                                  max_out);
-    case RC_STAGE_CIC:
+    case DP_RC_STAGE_CIC:
       {
         rc_cic_stage_t *cs = (rc_cic_stage_t *)ptr;
         size_t          n  = dp_cic_decimate (cs->cic, in, n_in, out, max_out);
@@ -704,8 +704,8 @@ rc_stage_exec (rc_stage_t type, void *ptr, const float _Complex *in,
           }
         return n;
       }
-    case RC_STAGE_RESAMP:
-      return dp_resamp_execute ((resamp_state_t *)ptr, in, n_in, out, max_out);
+    case DP_RC_STAGE_RESAMP:
+      return dp_resamp_execute ((dp_resamp_state_t *)ptr, in, n_in, out, max_out);
     default:
       return 0;
     }
@@ -739,7 +739,7 @@ rc_destroy_all_stages (dp_RateConverter_state_t *s)
  * Returns 1 on success, 0 on any allocation failure (partially-built
  * stages are cleaned up before returning).
  *
- * When s->pulse != RC_PULSE_NONE the terminal stage gets a pulse-shaped bank
+ * When s->pulse != DP_RC_PULSE_NONE the terminal stage gets a pulse-shaped bank
  * instead of resamp's default Kaiser one, with any CIC droop folded into it.
  */
 /* ------------------------------------------------------------------ */
@@ -779,7 +779,7 @@ rc_pre_compose (rc_pre_t *p, const double *t, size_t nt, int64_t sa,
    is formed as inputs 2m and 2m + 1 arrive, so its newest input is
    2m + 1 and tap j reads input 2m + 1 - j. */
 static int
-rc_pre_hb (rc_pre_t *p, const hbdecim_state_t *r)
+rc_pre_hb (rc_pre_t *p, const dp_hbdecim_state_t *r)
 {
   const size_t N = r->num_taps, half = N / 2u;
   const size_t nt = 2u * N;
@@ -812,19 +812,19 @@ rc_pre_hb (rc_pre_t *p, const hbdecim_state_t *r)
   return ok;
 }
 
-/* The CIC: CIC_N boxcars of R inputs in a row at unit gain, output k
+/* The CIC: DP_CIC_N boxcars of R inputs in a row at unit gain, output k
    formed as input k R + R - 1 arrives. */
 static int
 rc_pre_cic (rc_pre_t *p, const rc_cic_stage_t *cs)
 {
   const size_t R   = (size_t)cs->R;
   size_t       len = 1;
-  const size_t cap = (size_t)CIC_N * (R - 1u) + 1u;
+  const size_t cap = (size_t)DP_CIC_N * (R - 1u) + 1u;
   double      *t   = dp_callocn (cap, 1, sizeof *t);
   if (!t)
     return 0;
   t[0] = 1.0;
-  for (int o = 0; o < CIC_N; o++)
+  for (int o = 0; o < DP_CIC_N; o++)
     {
       /* in place, newest tap first: t <- t * boxcar (R) / R */
       for (size_t j = len + R - 1u; j-- > 0;)
@@ -860,9 +860,9 @@ rc_pre_from (const dp_RateConverter_state_t *s, int n_pre, rc_pre_t *p)
   p->b    = 0;
   int ok  = 1;
   for (int i = 0; ok && i < n_pre; i++)
-    if (s->stage_types[i] == RC_STAGE_HB)
-      ok = rc_pre_hb (p, (const hbdecim_state_t *)s->stage_ptrs[i]);
-    else if (s->stage_types[i] == RC_STAGE_CIC)
+    if (s->stage_types[i] == DP_RC_STAGE_HB)
+      ok = rc_pre_hb (p, (const dp_hbdecim_state_t *)s->stage_ptrs[i]);
+    else if (s->stage_types[i] == DP_RC_STAGE_CIC)
       ok = rc_pre_cic (p, (const rc_cic_stage_t *)s->stage_ptrs[i]);
   if (!ok)
     {
@@ -878,8 +878,8 @@ static int
 rc_pre_build (const dp_RateConverter_state_t *s, rc_pre_t *p)
 {
   const int last = s->n_stages - 1;
-  if (last < 0 || s->pulse == RC_PULSE_NONE
-      || s->stage_types[last] != RC_STAGE_RESAMP)
+  if (last < 0 || s->pulse == DP_RC_PULSE_NONE
+      || s->stage_types[last] != DP_RC_STAGE_RESAMP)
     return 0;
   return rc_pre_from (s, last, p) ? 1 : -1;
 }
@@ -1269,7 +1269,7 @@ rc_ml_bank (dp_RateConverter_state_t *s, int n_pre, double bank_sps,
       /* the arm scaled to return the symbol, or to unit noise gain; c is
          the factor from THIS bank's y to the unit-noise arm, so 1 when the
          bank already is the unit-noise arm */
-      const int    unit_noise = s->arm_scale == RC_ARM_UNIT_NOISE;
+      const int    unit_noise = s->arm_scale == DP_RC_ARM_UNIT_NOISE;
       const double scale      = unit_noise ? sqrt (e) : e;
       c[a]                    = unit_noise ? 1.0 : sqrt (e);
       /* d/dtau in symbols, a lag of one bank sample being 1/bank_sps
@@ -1313,13 +1313,13 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
   for (i = 0; i < n; i++)
     {
       void *obj      = NULL;
-      int   terminal = (i == n - 1) && s->pulse != RC_PULSE_NONE;
+      int   terminal = (i == n - 1) && s->pulse != DP_RC_PULSE_NONE;
 
       if (terminal)
         {
           /* Only a Resampler stage can carry a bank; rc_plan(force_terminal)
              guarantees one, so this is an assertion of that contract. */
-          if (plan[i].type != RC_STAGE_RESAMP)
+          if (plan[i].type != DP_RC_STAGE_RESAMP)
             goto fail;
 
           /* Droop compensation folds into the bank when an upstream CIC
@@ -1328,7 +1328,7 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
           double  comp[DP_RC_COMP_NTAPS];
           double *compp = NULL;
           for (int k = 0; k < i; k++)
-            if (plan[k].type == RC_STAGE_CIC && s->compensate)
+            if (plan[k].type == DP_RC_STAGE_CIC && s->compensate)
               {
                 dp_ciccompmf (comp, DP_RC_CIC_ORDER, (uint32_t)plan[k].R,
                               DP_RC_COMP_NTAPS);
@@ -1349,9 +1349,9 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
              plan as built: the stages ahead of this one are in place, so
              their response is derived here, and it carries the CIC's
              droop, so the optimum compensates it with no fold of its own.
-             RC_ARM_SAMPLED keeps the sampled bank, bit for bit. */
+             DP_RC_ARM_SAMPLED keeps the sampled bank, bit for bit. */
           const int optimum
-              = s->pulse == RC_PULSE_IANDD && s->arm_scale != RC_ARM_SAMPLED;
+              = s->pulse == DP_RC_PULSE_IANDD && s->arm_scale != DP_RC_ARM_SAMPLED;
           double margin = 0.0;
           if (optimum && !rc_ml_bank (s, i, bank_sps, &ntaps, &bank, &margin))
             {
@@ -1360,7 +1360,7 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
             }
           /* The root-raised cosine's bank is its sampled one under every
              kind; an optimum kind puts c and dh beside it. */
-          if (s->pulse == RC_PULSE_RRC && s->arm_scale != RC_ARM_SAMPLED)
+          if (s->pulse == DP_RC_PULSE_RRC && s->arm_scale != DP_RC_ARM_SAMPLED)
             {
               const double support  = rc_pulse_support (s->pulse, s->span);
               const rc_sampled_t sp = { s->pulse,
@@ -1394,9 +1394,9 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
              same arm (ratesync-timing.md §9.1): the terminal stage returns
              (y, dy) from one phase word on the paired call. */
           if (s->ml_dh
-              && dp_resamp_set_dbank ((resamp_state_t *)obj, s->ml_dh) != 0)
+              && dp_resamp_set_dbank ((dp_resamp_state_t *)obj, s->ml_dh) != 0)
             {
-              dp_resamp_destroy ((resamp_state_t *)obj);
+              dp_resamp_destroy ((dp_resamp_state_t *)obj);
               goto fail;
             }
           s->stage_types[i] = plan[i].type;
@@ -1406,11 +1406,11 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
 
       switch (plan[i].type)
         {
-        case RC_STAGE_HB:
+        case DP_RC_STAGE_HB:
           obj = dp_hbdecim_create (DP_HB_NTAPS, DP_HB_FIR);
           break;
 
-        case RC_STAGE_CIC:
+        case DP_RC_STAGE_CIC:
           {
             rc_cic_stage_t *cs = (rc_cic_stage_t *)calloc (1, sizeof (*cs));
             if (!cs)
@@ -1447,7 +1447,7 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
           }
           break;
 
-        case RC_STAGE_RESAMP:
+        case DP_RC_STAGE_RESAMP:
           obj = dp_resamp_create (plan[i].resamp_rate);
           break;
         }
@@ -1508,7 +1508,7 @@ rc_agc_build (dp_RateConverter_state_t *s)
   /* Amortise the transcendentals the way every other AGC here does; the
      detector and the gain-apply still run every sample, so this does not
      decimate the level trajectory. */
-  s->agc->gain_update_period = AGC_DECIM_DEFAULT;
+  s->agc->gain_update_period = DP_AGC_DECIM_DEFAULT;
 
   /* Re-apply the requested telemetry attachment to the NEW child. The AGC
      survives a rate change (see the caller in _reconfigure), so its
@@ -1577,17 +1577,17 @@ dp_RateConverter_create (double rate, int compensate)
   if (!s)
     return NULL;
 
-  /* NOT the calloc default: RC_PULSE_NONE is 2 so that 0/1 line up with the
+  /* NOT the calloc default: DP_RC_PULSE_NONE is 2 so that 0/1 line up with the
      receiver's IANDD/RRC vocabulary. */
-  s->pulse             = RC_PULSE_NONE;
+  s->pulse             = DP_RC_PULSE_NONE;
   s->rate              = rate;
   s->ctrl_rate_max     = INFINITY; /* no bound until an owner sets one */
   s->compensate        = compensate;
-  s->cic_precision     = CIC_PRECISION_DEFAULT;
-  s->cic_headroom_bits = dp_cic_precision_headroom (CIC_PRECISION_DEFAULT);
+  s->cic_precision     = DP_CIC_PRECISION_DEFAULT;
+  s->cic_headroom_bits = dp_cic_precision_headroom (DP_CIC_PRECISION_DEFAULT);
   s->reader_gen        = 1u; /* 0 is a closed reader's */
 
-  rc_plan_entry_t plan[RC_MAX_STAGES];
+  rc_plan_entry_t plan[DP_RC_MAX_STAGES];
   int             n = rc_plan (rate, compensate, 0, plan);
   if (n == 0 || !rc_build_stages (s, plan, n))
     {
@@ -1604,7 +1604,7 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
 {
   return dp_RateConverter_create_matched_scaled (rate, compensate, pulse, beta,
                                                  span, pulse_sps, num_phases,
-                                                 RC_ARM_SAMPLED);
+                                                 DP_RC_ARM_SAMPLED);
 }
 
 dp_RateConverter_state_t *
@@ -1620,10 +1620,10 @@ dp_RateConverter_create_matched_scaled (double rate, int compensate, int pulse,
   if (!dp_resamp_rate_ok (rate) || !(beta >= 0.0) || !(beta <= 1.0) || span < 1
       || !(pulse_sps > 0.0) || num_phases < 2u
       || (num_phases & (num_phases - 1u)) != 0u
-      || (uint64_t)num_phases > RESAMP_MAX_PHASES
-      || (pulse != RC_PULSE_IANDD && pulse != RC_PULSE_RRC)
-      || (arms != RC_ARM_SAMPLED && arms != RC_ARM_SYMBOL
-          && arms != RC_ARM_UNIT_NOISE))
+      || (uint64_t)num_phases > DP_RESAMP_MAX_PHASES
+      || (pulse != DP_RC_PULSE_IANDD && pulse != DP_RC_PULSE_RRC)
+      || (arms != DP_RC_ARM_SAMPLED && arms != DP_RC_ARM_SYMBOL
+          && arms != DP_RC_ARM_UNIT_NOISE))
     return NULL;
 
   dp_RateConverter_state_t *s
@@ -1634,8 +1634,8 @@ dp_RateConverter_create_matched_scaled (double rate, int compensate, int pulse,
   s->rate              = rate;
   s->ctrl_rate_max     = INFINITY; /* no bound until an owner sets one */
   s->compensate        = compensate;
-  s->cic_precision     = CIC_PRECISION_DEFAULT;
-  s->cic_headroom_bits = dp_cic_precision_headroom (CIC_PRECISION_DEFAULT);
+  s->cic_precision     = DP_CIC_PRECISION_DEFAULT;
+  s->cic_headroom_bits = dp_cic_precision_headroom (DP_CIC_PRECISION_DEFAULT);
   s->reader_gen        = 1u; /* 0 is a closed reader's */
   s->arm_scale         = arms;
   s->pulse             = pulse;
@@ -1645,9 +1645,9 @@ dp_RateConverter_create_matched_scaled (double rate, int compensate, int pulse,
   s->num_phases        = num_phases;
   /* The rectangle is exactly one symbol wide, so its matched filter is a
      boxcar of pulse_sps taps — a 2-3 tap sum below four samples per symbol. */
-  s->narrow_pulse = (pulse == RC_PULSE_IANDD && pulse_sps < 4.0);
+  s->narrow_pulse = (pulse == DP_RC_PULSE_IANDD && pulse_sps < 4.0);
 
-  rc_plan_entry_t plan[RC_MAX_STAGES];
+  rc_plan_entry_t plan[DP_RC_MAX_STAGES];
   /* force_terminal: the terminal stage IS the matched filter and the timing
      element, so it exists even when the rate needs no correction. */
   int n = rc_plan (rate, compensate, 1, plan);
@@ -1668,7 +1668,7 @@ dp_RateConverter_enable_agc (dp_RateConverter_state_t *s, double bn_sym,
 {
   /* A plain cascade has no pulse, so `bank_e0 / bank_sps` describes nothing
      and there is no reference to derive. Refused rather than guessed. */
-  if (s->pulse == RC_PULSE_NONE)
+  if (s->pulse == DP_RC_PULSE_NONE)
     return DP_ERR_INVALID;
   /* Written as !(x > y) so a NaN is rejected, not accepted. */
   if (!(bn_sym > 0.0) || !(alpha > 0.0) || !(alpha <= 1.0))
@@ -1738,7 +1738,7 @@ bool
 dp_RateConverter_get_clipped (const dp_RateConverter_state_t *s)
 {
   for (int i = 0; i < s->n_stages; i++)
-    if (s->stage_types[i] == RC_STAGE_CIC
+    if (s->stage_types[i] == DP_RC_STAGE_CIC
         && ((const rc_cic_stage_t *)s->stage_ptrs[i])->cic->clipped)
       return 1;
   return 0;
@@ -1750,7 +1750,7 @@ static const dp_cic_state_t *
 rc_first_cic (const dp_RateConverter_state_t *s)
 {
   for (int i = 0; i < s->n_stages; i++)
-    if (s->stage_types[i] == RC_STAGE_CIC)
+    if (s->stage_types[i] == DP_RC_STAGE_CIC)
       return ((const rc_cic_stage_t *)s->stage_ptrs[i])->cic;
   return NULL;
 }
@@ -1762,7 +1762,7 @@ static void
 rc_apply_cic_word (dp_RateConverter_state_t *s)
 {
   for (int i = 0; i < s->n_stages; i++)
-    if (s->stage_types[i] == RC_STAGE_CIC)
+    if (s->stage_types[i] == DP_RC_STAGE_CIC)
       {
         dp_cic_state_t *c = ((rc_cic_stage_t *)s->stage_ptrs[i])->cic;
         (void)dp_cic_set_precision (c, s->cic_precision);
@@ -1871,7 +1871,7 @@ void
 dp_RateConverter_get_state (const dp_RateConverter_state_t *s, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_RateConverter_state_bytes (s));
-  dp_w_hdr (&w, RC_STATE_MAGIC, RC_STATE_VERSION,
+  dp_w_hdr (&w, DP_RC_STATE_MAGIC, DP_RC_STATE_VERSION,
             dp_RateConverter_state_bytes (s));
   dp_w_f64 (&w, s->rate);
   dp_w_u32 (&w, s->cic_precision);
@@ -1901,7 +1901,7 @@ static int
 rc_set_state (dp_RateConverter_state_t *s, const void *blob)
 {
   int rc = dp_state_validate (blob, dp_RateConverter_state_bytes (s),
-                              RC_STATE_MAGIC, RC_STATE_VERSION);
+                              DP_RC_STATE_MAGIC, DP_RC_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   /* The rate is a reject key: it sizes the stage chain, and two rates whose
@@ -1964,7 +1964,7 @@ dp_RateConverter_execute (dp_RateConverter_state_t *s,
      algorithms, not just different code paths. So a matched cascade always
      runs through the accumulator, at zero deviation. One structure, one bank
      layout. */
-  if (s->pulse != RC_PULSE_NONE)
+  if (s->pulse != DP_RC_PULSE_NONE)
     return dp_RateConverter_execute_ctrl (s, in, n_in, 0.0, out, max_out);
 
   /* Grow ping-pong buffers lazily to n_in on first call. */
@@ -2010,10 +2010,10 @@ dp_RateConverter_execute (dp_RateConverter_state_t *s,
 
 /* The control the terminal stage is handed: the caller's, held so the
  * steered rate stays at or under ctrl_rate_max (the header's derivation).
- * The lower clamp is the stage's own (RESAMP_CTRL_RATE_MIN); a NaN control
+ * The lower clamp is the stage's own (DP_RESAMP_CTRL_RATE_MIN); a NaN control
  * passes through to it. */
 static inline double
-rc_bound_ctrl (const dp_RateConverter_state_t *s, const resamp_state_t *r,
+rc_bound_ctrl (const dp_RateConverter_state_t *s, const dp_resamp_state_t *r,
                double ctrl)
 {
   const double hi = s->ctrl_rate_max - r->rate;
@@ -2023,7 +2023,7 @@ rc_bound_ctrl (const dp_RateConverter_state_t *s, const resamp_state_t *r,
 /* Run a resamp stage with a constant rate deviation on every input — the
  * scalar control-port form, built on the per-input streaming push. */
 static size_t
-rc_resamp_exec_ctrl (dp_RateConverter_state_t *s, resamp_state_t *r,
+rc_resamp_exec_ctrl (dp_RateConverter_state_t *s, dp_resamp_state_t *r,
                      const float _Complex *in, size_t n_in, double ctrl,
                      float _Complex *out, size_t max_out)
 {
@@ -2051,7 +2051,7 @@ dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
   int last = s->n_stages - 1;
   /* Only a terminal Resampler stage has a steerable fractional accumulator; a
      pure integer HB/CIC cascade has nothing to steer → un-steered execute. */
-  if (s->stage_types[last] != RC_STAGE_RESAMP)
+  if (s->stage_types[last] != DP_RC_STAGE_RESAMP)
     return dp_RateConverter_execute (s, x, n_in, out, max_out);
 
   /* Grow ping-pong buffers lazily to n_in (mirrors dp_RateConverter_execute).
@@ -2076,7 +2076,7 @@ dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
     }
 
   if (s->n_stages == 1)
-    return rc_resamp_exec_ctrl (s, (resamp_state_t *)s->stage_ptrs[0], x, n_in,
+    return rc_resamp_exec_ctrl (s, (dp_resamp_state_t *)s->stage_ptrs[0], x, n_in,
                                 ctrl, out, max_out);
 
   /* Upstream integer stages run plain; the terminal Resampler is steered. */
@@ -2091,7 +2091,7 @@ dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
       src = dst;
       ping ^= 1;
     }
-  return rc_resamp_exec_ctrl (s, (resamp_state_t *)s->stage_ptrs[last], src, n,
+  return rc_resamp_exec_ctrl (s, (dp_resamp_state_t *)s->stage_ptrs[last], src, n,
                               ctrl, out, max_out);
 }
 
@@ -2128,7 +2128,7 @@ rc_push_impl (dp_RateConverter_state_t *s, float _Complex x, double ctrl,
       cur = nxt;
     }
 
-  if (s->stage_types[last] != RC_STAGE_RESAMP)
+  if (s->stage_types[last] != DP_RC_STAGE_RESAMP)
     {
       /* No fractional tail: the AGC tap does not apply, so the pre-terminal
          sample is the integer cascade's output as it stands. */
@@ -2157,7 +2157,7 @@ rc_push_impl (dp_RateConverter_state_t *s, float _Complex x, double ctrl,
     *pre_out = cur;
   if (n_pre)
     *n_pre = 1;
-  resamp_state_t *term = (resamp_state_t *)s->stage_ptrs[last];
+  dp_resamp_state_t *term = (dp_resamp_state_t *)s->stage_ptrs[last];
   if (pos) /* the tap form, with each tick's place (doppler#3177) */
     return dp_resamp_execute_ctrl_push_pos (
         term, cur, rc_bound_ctrl (s, term, ctrl), out, pos, max_out);
@@ -2215,10 +2215,10 @@ dp__RateConverter_pre_decim (const dp_RateConverter_state_t *s)
      stage counts too: its outputs are the ticks. */
   double d    = 1.0;
   int    last = s->n_stages - 1;
-  if (last >= 0 && s->stage_types[last] != RC_STAGE_RESAMP)
+  if (last >= 0 && s->stage_types[last] != DP_RC_STAGE_RESAMP)
     last = s->n_stages;
   for (int i = 0; i < last; i++)
-    d *= s->stage_types[i] == RC_STAGE_HB
+    d *= s->stage_types[i] == DP_RC_STAGE_HB
              ? 2.0
              : (double)((const rc_cic_stage_t *)s->stage_ptrs[i])->R;
   return d;
@@ -2228,10 +2228,10 @@ int
 dp_RateConverter_has_derivative (const dp_RateConverter_state_t *s)
 {
   if (!s->ml_dh || !s->ml_c || s->n_stages == 0
-      || s->stage_types[s->n_stages - 1] != RC_STAGE_RESAMP)
+      || s->stage_types[s->n_stages - 1] != DP_RC_STAGE_RESAMP)
     return 0;
   return dp_resamp_has_dbank (
-      (const resamp_state_t *)s->stage_ptrs[s->n_stages - 1]);
+      (const dp_resamp_state_t *)s->stage_ptrs[s->n_stages - 1]);
 }
 
 /* ------------------------------------------------------------------ */
@@ -2311,7 +2311,7 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
                 {
                   const double tt = (vv - (double)k) / e->S;
                   if (e->p.g[k] != 0.0 && fabs (tt) <= e->span + RC_EYE_CUT)
-                    v += e->p.g[k] * wfm_rrc_h (tt, e->beta);
+                    v += e->p.g[k] * dp_wfm_rrc_h (tt, e->beta);
                 }
             }
           else
@@ -2335,7 +2335,7 @@ rc_eye_pulse (const rc_eye_t *e, size_t a, double shift, double *q)
             {
               const double tt = (vv - (double)k) / e->S;
               if (e->p.g[k] != 0.0 && fabs (tt) <= e->span + RC_EYE_CUT)
-                v += e->p.g[k] * wfm_rrc_h (tt, e->beta);
+                v += e->p.g[k] * dp_wfm_rrc_h (tt, e->beta);
             }
         }
       q[t] = v;
@@ -2363,7 +2363,7 @@ rc_eye_table (const rc_pre_t *p, double S, double beta, double span,
         {
           const double t = (v - (double)k) / S;
           if (p->g[k] != 0.0 && fabs (t) <= span + RC_EYE_CUT)
-            acc += p->g[k] * wfm_rrc_h (t, beta);
+            acc += p->g[k] * dp_wfm_rrc_h (t, beta);
         }
       r[i] = acc;
     }
@@ -2421,7 +2421,7 @@ dp_rc_reader_open (const dp_RateConverter_state_t *s, int with_noise,
   if (!s || !r || r->rc)
     return DP_ERR_INVALID;
   memset (r, 0, sizeof *r);
-  if (s->pulse == RC_PULSE_NONE || !dp_RateConverter_has_derivative (s))
+  if (s->pulse == DP_RC_PULSE_NONE || !dp_RateConverter_has_derivative (s))
     return DP_ERR_INVALID;
   rc_eye_t *e    = r;
   rc_pre_t *p    = &e->p;
@@ -2431,7 +2431,7 @@ dp_rc_reader_open (const dp_RateConverter_state_t *s, int with_noise,
       memset (r, 0, sizeof *r);
       return DP_ERR_MEMORY;
     }
-  e->rs       = (const resamp_state_t *)s->stage_ptrs[last];
+  e->rs       = (const dp_resamp_state_t *)s->stage_ptrs[last];
   e->c        = s->ml_c;
   e->cg       = rc_pre_centroid (p);
   e->bank_sps = s->bank_sps;
@@ -2462,10 +2462,10 @@ dp_rc_reader_open (const dp_RateConverter_state_t *s, int with_noise,
      bank and the transmitted pulse's own support, in symbols; the data
      eye counts them, the lone eye and the model none */
   const double span
-      = s->pulse == RC_PULSE_RRC ? rc_pulse_support (s->pulse, s->span) : 0.0;
+      = s->pulse == DP_RC_PULSE_RRC ? rc_pulse_support (s->pulse, s->span) : 0.0;
   const double reach = (double)e->rs->num_taps * (double)p->a + (double)p->len;
   e->nn              = (int)ceil (reach / e->S + span) + 1;
-  if (s->pulse == RC_PULSE_RRC)
+  if (s->pulse == DP_RC_PULSE_RRC)
     {
       e->span = span;
       e->r    = rc_eye_table (p, e->S, s->beta, span, &e->v0, &e->dv, &e->nr);
@@ -2634,7 +2634,7 @@ rc_model (const dp_rc_reader_t *e, size_t n_out, const double *at,
      placement at a small S). */
   if (es)
     {
-      if (s->pulse == RC_PULSE_IANDD)
+      if (s->pulse == DP_RC_PULSE_IANDD)
         *es = e->S;
       else
         {
@@ -2645,7 +2645,7 @@ rc_model (const dp_rc_reader_t *e, size_t n_out, const double *at,
           for (int n = 0; n < nq; n++)
             {
               const double h
-                  = wfm_rrc_h (-span + ((double)n + 0.5) * dt, s->beta);
+                  = dp_wfm_rrc_h (-span + ((double)n + 0.5) * dt, s->beta);
               acc += h * h * dt;
             }
           *es = e->S * acc;
@@ -2740,8 +2740,8 @@ dp_RateConverter_set_rate (dp_RateConverter_state_t *s, double rate)
   if (!dp_resamp_rate_ok (rate))
     return;
 
-  int             matched = s->pulse != RC_PULSE_NONE;
-  rc_plan_entry_t plan[RC_MAX_STAGES];
+  int             matched = s->pulse != DP_RC_PULSE_NONE;
+  rc_plan_entry_t plan[DP_RC_MAX_STAGES];
   int             n = rc_plan (rate, s->compensate, matched, plan);
   if (n == 0)
     return;
@@ -2797,10 +2797,10 @@ dp_RateConverter_gain (const dp_RateConverter_state_t *s)
   for (int i = 0; i < s->n_stages; i++)
     switch (s->stage_types[i])
       {
-      case RC_STAGE_HB:
-        g *= dp_hbdecim_dc_gain ((const hbdecim_state_t *)s->stage_ptrs[i]);
+      case DP_RC_STAGE_HB:
+        g *= dp_hbdecim_dc_gain ((const dp_hbdecim_state_t *)s->stage_ptrs[i]);
         break;
-      case RC_STAGE_CIC:
+      case DP_RC_STAGE_CIC:
         {
           const rc_cic_stage_t *cs = (const rc_cic_stage_t *)s->stage_ptrs[i];
           g *= dp_cic_dc_gain (cs->cic);
@@ -2808,8 +2808,8 @@ dp_RateConverter_gain (const dp_RateConverter_state_t *s)
             g *= dp_fir_dc_gain (cs->fir);
         }
         break;
-      case RC_STAGE_RESAMP:
-        g *= dp_resamp_dc_gain ((const resamp_state_t *)s->stage_ptrs[i]);
+      case DP_RC_STAGE_RESAMP:
+        g *= dp_resamp_dc_gain ((const dp_resamp_state_t *)s->stage_ptrs[i]);
         break;
       }
   return g;
@@ -2825,12 +2825,12 @@ dp_RateConverter_get_count_lag (const dp_RateConverter_state_t *s)
   for (int i = 0; i < s->n_stages; i++)
     switch (s->stage_types[i])
       {
-      case RC_STAGE_HB:
+      case DP_RC_STAGE_HB:
         /* Output m is formed as input 2m + 1 arrives: one input behind. */
         lag += 1.0 / rate_in;
         rate_in *= 0.5;
         break;
-      case RC_STAGE_CIC:
+      case DP_RC_STAGE_CIC:
         {
           /* Output k is formed as input kR + R - 1 arrives: R - 1 behind.
              The droop compensator is an FIR at the output rate, one output
@@ -2841,7 +2841,7 @@ dp_RateConverter_get_count_lag (const dp_RateConverter_state_t *s)
           rate_in /= R;
         }
         break;
-      case RC_STAGE_RESAMP:
+      case DP_RC_STAGE_RESAMP:
         {
           /* dp_resamp_execute() decimating emits each output as its
              interval closes, so the count is floor(m * rate): under one
@@ -2849,8 +2849,8 @@ dp_RateConverter_get_count_lag (const dp_RateConverter_state_t *s)
              cascade's push path at any rate, every output the newest input
              reaches is emitted with it: never behind. */
           const double r
-              = dp_resamp_get_rate ((const resamp_state_t *)s->stage_ptrs[i]);
-          if (r < 1.0 && s->pulse == RC_PULSE_NONE)
+              = dp_resamp_get_rate ((const dp_resamp_state_t *)s->stage_ptrs[i]);
+          if (r < 1.0 && s->pulse == DP_RC_PULSE_NONE)
             lag += 1.0 / (r * rate_in);
           rate_in *= r;
         }
@@ -2870,13 +2870,13 @@ dp_RateConverter_get_group_delay (const dp_RateConverter_state_t *s)
   for (int i = 0; i < s->n_stages; i++)
     switch (s->stage_types[i])
       {
-      case RC_STAGE_HB:
+      case DP_RC_STAGE_HB:
         d += dp_hbdecim_get_group_delay (
-                 (const hbdecim_state_t *)s->stage_ptrs[i])
+                 (const dp_hbdecim_state_t *)s->stage_ptrs[i])
              / rate_in;
         rate_in *= 0.5;
         break;
-      case RC_STAGE_CIC:
+      case DP_RC_STAGE_CIC:
         {
           const rc_cic_stage_t *cs = (const rc_cic_stage_t *)s->stage_ptrs[i];
           const double          R  = (double)cs->R;
@@ -2890,13 +2890,13 @@ dp_RateConverter_get_group_delay (const dp_RateConverter_state_t *s)
           rate_in /= R;
         }
         break;
-      case RC_STAGE_RESAMP:
+      case DP_RC_STAGE_RESAMP:
         {
-          const resamp_state_t *rs = (const resamp_state_t *)s->stage_ptrs[i];
+          const dp_resamp_state_t *rs = (const dp_resamp_state_t *)s->stage_ptrs[i];
           /* A matched plan's terminal stage runs the push path at every
              rate: it emits before it loads, one input, and the bank's own
              content sits bank_delay behind the newest loaded sample. */
-          d += (s->pulse != RC_PULSE_NONE && i == s->n_stages - 1
+          d += (s->pulse != DP_RC_PULSE_NONE && i == s->n_stages - 1
                     ? s->bank_delay + 1.0
                     : dp_resamp_get_execute_delay (rs))
                / rate_in;
@@ -2917,36 +2917,36 @@ dp_RateConverter_get_memory (const dp_RateConverter_state_t *s)
   for (int i = 0; i < s->n_stages; i++)
     switch (s->stage_types[i])
       {
-      case RC_STAGE_HB:
+      case DP_RC_STAGE_HB:
         /* Two lines of N; the FIR reaches input 2m - 2 (N - 1). */
         m += (2.0
                   * (double)dp_hbdecim_get_num_taps (
-                      (const hbdecim_state_t *)s->stage_ptrs[i])
+                      (const dp_hbdecim_state_t *)s->stage_ptrs[i])
               - 1.0)
              / rate_in;
         rate_in *= 0.5;
         break;
-      case RC_STAGE_CIC:
+      case DP_RC_STAGE_CIC:
         {
           const rc_cic_stage_t *cs = (const rc_cic_stage_t *)s->stage_ptrs[i];
           const double          R  = (double)cs->R;
-          /* CIC_N boxcars of R in a row: CIC_N (R - 1) + 1 inputs. */
-          double mc = (double)CIC_N * (R - 1.0) + 1.0;
+          /* DP_CIC_N boxcars of R in a row: DP_CIC_N (R - 1) + 1 inputs. */
+          double mc = (double)DP_CIC_N * (R - 1.0) + 1.0;
           if (cs->fir)
             mc += ((double)dp_fir_get_num_taps (cs->fir) - 1.0) * R;
           m += mc / rate_in;
           rate_in /= R;
         }
         break;
-      case RC_STAGE_RESAMP:
+      case DP_RC_STAGE_RESAMP:
         {
-          const resamp_state_t *rs = (const resamp_state_t *)s->stage_ptrs[i];
+          const dp_resamp_state_t *rs = (const dp_resamp_state_t *)s->stage_ptrs[i];
           const double          r  = dp_resamp_get_rate (rs);
           double                mr = (double)dp_resamp_get_num_taps (rs) + 1.0;
           /* The plain decimator is the transposed form: its registers run
              at the OUTPUT rate. A matched plan's terminal stage runs the
              push path, whose line is at the input rate, at every rate. */
-          if (r < 1.0 && s->pulse == RC_PULSE_NONE)
+          if (r < 1.0 && s->pulse == DP_RC_PULSE_NONE)
             mr /= r;
           m += mr / rate_in;
           rate_in *= r;
@@ -2962,8 +2962,8 @@ dp_RateConverter_response_len (const dp_RateConverter_state_t *s)
   rc_pre_t p;
   if (rc_pre_build (s, &p) != 1)
     return 0;
-  const resamp_state_t *rs
-      = (const resamp_state_t *)s->stage_ptrs[s->n_stages - 1];
+  const dp_resamp_state_t *rs
+      = (const dp_resamp_state_t *)s->stage_ptrs[s->n_stages - 1];
   size_t len = (size_t)p.a * (rs->num_taps - 1u) + p.len;
   free (p.g);
   return len;
@@ -2977,8 +2977,8 @@ dp_RateConverter_response (const dp_RateConverter_state_t *s, uint64_t k0,
   const int built = rc_pre_build (s, &p);
   if (built != 1)
     return built ? DP_ERR_MEMORY : DP_ERR_INVALID;
-  const resamp_state_t *rs
-      = (const resamp_state_t *)s->stage_ptrs[s->n_stages - 1];
+  const dp_resamp_state_t *rs
+      = (const dp_resamp_state_t *)s->stage_ptrs[s->n_stages - 1];
   const size_t len = (size_t)p.a * (rs->num_taps - 1u) + p.len;
 
   /* The terminal stage's accumulator, unsteered, as ctrl_push_impl runs
@@ -2986,7 +2986,7 @@ dp_RateConverter_response (const dp_RateConverter_state_t *s, uint64_t k0,
      the arm the phase word selects, then the word steps by one output
      interval, whose whole inputs are loaded before the next. */
   const double   t_in   = 1.0 / rs->rate;
-  const uint32_t frac   = nco_norm_phase_to_word (t_in);
+  const uint32_t frac   = dp_nco_norm_phase_to_word (t_in);
   const uint64_t whole  = (uint64_t)floor (t_in);
   uint32_t       phase  = 0;
   uint64_t       loaded = 0;
@@ -3042,7 +3042,7 @@ dp_RateConverter_stages_value (const dp_RateConverter_state_t *s, size_t i)
 size_t
 dp_RateConverter_num_bank_shape (const dp_RateConverter_state_t *s)
 {
-  if (s->n_stages == 0 || s->stage_types[s->n_stages - 1] != RC_STAGE_RESAMP)
+  if (s->n_stages == 0 || s->stage_types[s->n_stages - 1] != DP_RC_STAGE_RESAMP)
     return 0;
   return 2;
 }
@@ -3054,8 +3054,8 @@ dp_RateConverter_bank_shape_value (const dp_RateConverter_state_t *s, size_t i)
      with no terminal Resampler there is no bank to read (doppler#2640). */
   if (dp_RateConverter_num_bank_shape (s) == 0)
     return 0;
-  const resamp_state_t *r
-      = (const resamp_state_t *)s->stage_ptrs[s->n_stages - 1];
+  const dp_resamp_state_t *r
+      = (const dp_resamp_state_t *)s->stage_ptrs[s->n_stages - 1];
   return i == 0 ? dp_resamp_get_num_phases (r) : dp_resamp_get_num_taps (r);
 }
 
@@ -3082,10 +3082,10 @@ dp_RateConverter_stage_label (dp_RateConverter_state_t *s, int i, char *buf,
 
   switch (s->stage_types[i])
     {
-    case RC_STAGE_HB:
+    case DP_RC_STAGE_HB:
       snprintf (buf, len, "HalfbandDecimator");
       break;
-    case RC_STAGE_CIC:
+    case DP_RC_STAGE_CIC:
       {
         rc_cic_stage_t *cs = (rc_cic_stage_t *)s->stage_ptrs[i];
         if (cs->compensate)
@@ -3094,15 +3094,15 @@ dp_RateConverter_stage_label (dp_RateConverter_state_t *s, int i, char *buf,
           snprintf (buf, len, "CIC(%d)", cs->R);
       }
       break;
-    case RC_STAGE_RESAMP:
+    case DP_RC_STAGE_RESAMP:
       {
-        double r = dp_resamp_get_rate ((resamp_state_t *)s->stage_ptrs[i]);
+        double r = dp_resamp_get_rate ((dp_resamp_state_t *)s->stage_ptrs[i]);
         /* Only the terminal stage can carry a pulse-shaped bank; naming it
            is how a caller sees that the matched filter is IN the cascade
            rather than a stage someone still has to append. */
-        if (i == s->n_stages - 1 && s->pulse == RC_PULSE_RRC)
+        if (i == s->n_stages - 1 && s->pulse == DP_RC_PULSE_RRC)
           snprintf (buf, len, "Resampler(%g,rrc)", r);
-        else if (i == s->n_stages - 1 && s->pulse == RC_PULSE_IANDD)
+        else if (i == s->n_stages - 1 && s->pulse == DP_RC_PULSE_IANDD)
           snprintf (buf, len, "Resampler(%g,iandd)", r);
         else
           snprintf (buf, len, "Resampler(%g)", r);

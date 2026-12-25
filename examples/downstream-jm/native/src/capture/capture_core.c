@@ -58,7 +58,7 @@ capture_wrap (dp_wfm_reader_state_t *r, double fs, double fc, int meta)
 capture_state_t *
 capture_create (const char *path)
 {
-  wfm_reader_info_t      info;
+  dp_wfm_reader_info_t      info;
   dp_wfm_reader_state_t *r;
   int                    meta;
 
@@ -144,7 +144,7 @@ capture_get_fc (const capture_state_t *state)
 size_t
 capture_get_num_samples (const capture_state_t *state)
 {
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
 
   dp_wfm_reader_info (state->r, &info);
   return info.num_samples;
@@ -161,7 +161,7 @@ capture_summary (const capture_state_t *state)
 {
   /* One call for the three numbers a caller reaches for first — length and
      the resolved tuning — returned by value as a CaptureSummary record. */
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   capture_summary_t s;
 
   dp_wfm_reader_info (state->r, &info);

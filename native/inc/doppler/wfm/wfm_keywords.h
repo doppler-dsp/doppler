@@ -34,7 +34,7 @@
  * double   fc = 1.2345e9;
  * uint8_t  buf[64];
  * size_t   n = dp_wfm_kw_encode(buf, sizeof buf, "F_C", 'D', &fc, 1, 0);
- * wfm_keyword_t kw;
+ * dp_wfm_keyword_t kw;
  * size_t   used;
  * dp_wfm_kw_decode(buf, n, 0, &kw, &used);   // kw.tag = "F_C", kw.count = 1
  * double   got;
@@ -53,18 +53,18 @@ extern "C"
 #endif
 
 /** Longest tag the format can express: `ltag` is a single byte. */
-#define WFM_KW_MAX_TAG 255
+#define DP_WFM_KW_MAX_TAG 255
 
   /** One decoded keyword. `value` is `count * elem_size` bytes in HOST order;
    *  for type `A` it is `count` characters and is NOT NUL-terminated. */
   typedef struct
   {
-    char     tag[WFM_KW_MAX_TAG + 1]; /**< NUL-terminated tag. */
+    char     tag[DP_WFM_KW_MAX_TAG + 1]; /**< NUL-terminated tag. */
     char     type;      /**< element type: B I L X F D A. */
     size_t   elem_size; /**< bytes per element (1 for 'A'). */
     size_t   count;     /**< element count (characters for 'A'). */
     uint8_t *value;     /**< value bytes, host order; owned by the holder. */
-  } wfm_keyword_t;
+  } dp_wfm_keyword_t;
 
   /**
    * @brief Bytes per element for a keyword type code, or 0 if the code cannot
@@ -123,7 +123,7 @@ extern "C"
   /**
    * @brief Total encoded size (`lkey`) of a keyword, including padding.
    *
-   * @param ltag   tag length in characters (1..WFM_KW_MAX_TAG).
+   * @param ltag   tag length in characters (1..DP_WFM_KW_MAX_TAG).
    * @param vbytes value length in bytes.
    * @return the padded entry length, always a multiple of 8.
    */
@@ -134,7 +134,7 @@ extern "C"
    *
    * @param out   destination buffer.
    * @param cap   bytes available at @p out.
-   * @param tag   NUL-terminated tag, 1..WFM_KW_MAX_TAG characters.
+   * @param tag   NUL-terminated tag, 1..DP_WFM_KW_MAX_TAG characters.
    * @param type  element type code (must be KW-legal, see dp_wfm_kw_elem_size).
    * @param value the elements to write, in HOST order (characters for an
    *              ASCII keyword).
@@ -164,7 +164,7 @@ extern "C"
    *            lengths are inconsistent. @p consumed is not meaningful; stop.
    */
   int dp_wfm_kw_decode (const uint8_t *p, size_t avail, int be,
-                     wfm_keyword_t *out, size_t *consumed);
+                     dp_wfm_keyword_t *out, size_t *consumed);
 
 #ifdef __cplusplus
 }

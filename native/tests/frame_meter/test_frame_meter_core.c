@@ -53,9 +53,9 @@ main (void)
     /* The counts feed the two rates, and each rate takes its own denominator:
        FER over every frame attempted, sync-miss over the same -- both are
        error rates over attempts, which is what makes them comparable. */
-    ber_interval_t fer = dp_frame_meter_fer (m);
+    dp_ber_interval_t fer = dp_frame_meter_fer (m);
     DP_REQUIRE_MSG (fer.errors == 3 && fer.symbols == 5, "fer counts");
-    ber_interval_t sm = dp_frame_meter_sync_miss (m);
+    dp_ber_interval_t sm = dp_frame_meter_sync_miss (m);
     DP_REQUIRE_MSG (sm.errors == 2 && sm.symbols == 5, "sync-miss counts");
     DP_REQUIRE_MSG (fer.lo <= fer.p_hat && fer.p_hat <= fer.hi,
                     "the interval brackets its own estimate");

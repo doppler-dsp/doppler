@@ -609,7 +609,7 @@ main (void)
     dp_carrier_acq_steps (ca, x, 5);
     DP_STATE_NESTED_VERSION_TEST (dp_carrier_acq, ca,
                                   dp_carrier_acq_steps (ca, x + 5, 7),
-                                  ACC_TRACE_STATE_MAGIC, 2u, 1, 1);
+                                  DP_ACC_TRACE_STATE_MAGIC, 2u, 1, 1);
     dp_carrier_acq_destroy (ca);
     free (x);
   }

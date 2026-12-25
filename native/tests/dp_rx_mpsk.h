@@ -31,7 +31,7 @@ dp_rx_mpsk_create (const dp_rx_point_t *pt)
      DERIVE them (doppler#644, design/mpsk.md §8.1). The battery states the
      link; it does not re-derive what the receiver already knows. */
   return dp_mpsk_receiver_create (
-      pt->m, pt->sps, pt->m_out, MPSK_RX_PULSE_RRC, pt->beta, pt->span,
+      pt->m, pt->sps, pt->m_out, DP_MPSK_RX_PULSE_RRC, pt->beta, pt->span,
       pt->bn_carrier, 0.0 /* zeta */, pt->bn_timing, 0.0 /* lock_thresh */,
       /* foff is cycles per SYMBOL (so one value
          means one thing at every rate); the ctor
@@ -51,8 +51,8 @@ dp_rx_mpsk_destroy (void *h)
 static int
 dp_rx_mpsk_step (void *h, float _Complex x, float _Complex *y)
 {
-  return mpsk_receiver_step_ted ((dp_mpsk_receiver_state_t *)h, x, y,
-                                 RATESYNC_TED_GARDNER);
+  return dp_mpsk_receiver_step_ted ((dp_mpsk_receiver_state_t *)h, x, y,
+                                 DP_RATESYNC_TED_GARDNER);
 }
 
 static double

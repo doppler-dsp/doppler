@@ -15,7 +15,7 @@
  * reproducible (no double-accumulator drift).
  *
  * The block API (dp_costas_steps) is the Python face; the JM_FORCEINLINE
- * costas_wipeoff()/costas_update() are the C composition API a despreader /
+ * dp_costas_wipeoff()/dp_costas_update() are the C composition API a despreader /
  * tracking channel inlines into its own sample loop.
  *
  * Lifecycle: `dp_costas_create -> (steps / configure / reset)* -> dp_costas_destroy`,
@@ -52,10 +52,10 @@ extern "C" {
 
 /** @brief Numerical guard added to |P| in the discriminator and lock
  *  metric so a zero prompt cannot divide by zero (not tunable). */
-#define COSTAS_EPS 1e-12f
+#define DP_COSTAS_EPS 1e-12f
 /** @brief EMA smoothing factor (per symbol) for the |Re P|/|P| lock
  *  metric, the input to the lock detector. */
-#define COSTAS_LOCK_ALPHA 0.1
+#define DP_COSTAS_LOCK_ALPHA 0.1
 
 /**
  * @brief Telemetry attachment: a borrowed context + this object's probe
@@ -79,7 +79,7 @@ typedef struct {
                             0 at order 2 */
     int32_t id_order;  /**< "<prefix>.order" — publishes the order property
                             (dp_costas_get_order()), 2 or 3 */
-} costas_tlm_t;
+} dp_costas_tlm_t;
 
 /**
  * @brief Costas loop state.
@@ -118,7 +118,7 @@ typedef struct {
     dp_lockdet_state_t lock;    /**< decision rule on lock_metric: thresholds
                                   + verify counters, stepped per symbol.   */
     double last_error;       /**< last PLL discriminator (loop stress).    */
-    costas_tlm_t tlm;        /**< live telemetry attachment; zeroed in blobs */
+    dp_costas_tlm_t tlm;        /**< live telemetry attachment; zeroed in blobs */
     /* The third-order filter and the order sit LAST, after every field the
        per-sample loop touches (nco, tsamps, acc, acc_n): appended here they
        leave each of those at the offset it had before order 3 existed, so
@@ -158,22 +158,22 @@ void dp_costas_init(dp_costas_state_t *s, double bn, double zeta,
 /**
  * @brief Per-sample carrier wipe-off: de-rotate @p x by the NCO, advance it.
  *
- * `x * conj(lo_step(nco))` — strips the (tracked) carrier ahead of the
+ * `x * conj(dp_lo_step(nco))` — strips the (tracked) carrier ahead of the
  * matched-filter integrate-and-dump.  Inline, zero call overhead.
  *
  * @param s  Costas state.  Must be non-NULL.
  * @param x  One input sample.
  * @return The de-rotated sample to feed the integrator.
  *
- * @note C only, with costas_update(): the bodies call lo_step() and the C99
+ * @note C only, with dp_costas_update(): the bodies call dp_lo_step() and the C99
  *   complex library (crealf, cabsf), which C++ does not have (dp_complex.h,
  *   "From C++"). A C++ caller uses dp_costas_steps().
  */
 #ifndef __cplusplus
 JM_FORCEINLINE JM_HOT float _Complex
-costas_wipeoff(dp_costas_state_t *s, float _Complex x)
+dp_costas_wipeoff(dp_costas_state_t *s, float _Complex x)
 {
-    return x * conjf(lo_step(&s->nco));
+    return x * conjf(dp_lo_step(&s->nco));
 }
 
 /**
@@ -188,10 +188,10 @@ costas_wipeoff(dp_costas_state_t *s, float _Complex x)
  * @param P  The dumped integrate-and-dump prompt for this symbol.
  */
 JM_FORCEINLINE JM_HOT void
-costas_update(dp_costas_state_t *s, float _Complex P)
+dp_costas_update(dp_costas_state_t *s, float _Complex P)
 {
     float reP = crealf(P), imP = cimagf(P);
-    float aP = cabsf(P) + COSTAS_EPS;
+    float aP = cabsf(P) + DP_COSTAS_EPS;
     double e = (double)(((reP >= 0.0f) ? imP : -imP) / aP);
     s->last_error = e;
     /* FLL assist: a decision-directed cross-product frequency discriminator
@@ -208,7 +208,7 @@ costas_update(dp_costas_state_t *s, float _Complex P)
         float ic = reP * sc, qc = imP * sc;       /* data-wiped current */
         float ip = rpr * sp, qp = ipr * sp;       /* data-wiped previous */
         float cross = ip * qc - qp * ic;          /* Im(conj(prev)*cur) */
-        float apr = cabsf(s->prev) + COSTAS_EPS;
+        float apr = cabsf(s->prev) + DP_COSTAS_EPS;
         double freq_err = (double)cross / ((double)aP * (double)apr);
         s->lf.integ += s->k_fll * freq_err;
     }
@@ -234,11 +234,11 @@ costas_update(dp_costas_state_t *s, float _Complex P)
     dp_lo_set_norm_freq(&s->nco, car_w / (2.0 * M_PI));
     /* proportional phase nudge: kp*e radians -> cycles -> uint32 phase
      * delta, via the one shared primitive (a bare truncating cast here
-     * is UB on a negative value -- see nco_norm_freq_to_inc()'s own doc). */
-    s->nco.phase += nco_norm_phase_to_word ((kp * e) / (2.0 * M_PI));
+     * is UB on a negative value -- see dp_nco_norm_freq_to_inc()'s own doc). */
+    s->nco.phase += dp_nco_norm_phase_to_word ((kp * e) / (2.0 * M_PI));
     /* lock metric: |Re|/|P| EMA (1 = phase-locked BPSK, ~0 = no carrier) */
     double inst = (double)(fabsf(reP) / aP);
-    s->lock_metric += COSTAS_LOCK_ALPHA * (inst - s->lock_metric);
+    s->lock_metric += DP_COSTAS_LOCK_ALPHA * (inst - s->lock_metric);
     /* verify-counted decision on the smoothed metric (lockdet_core.h):
      * hysteresis keeps a metric grazing the threshold from chattering
      * `locked`. Inline POD step — no call, one branch per symbol. */
@@ -325,10 +325,10 @@ void dp_costas_tlm_flush(const dp_costas_state_t *s);
  * Pointer-free POD struct (embedded NCO + loop filter + I&D accumulators), so
  * a whole-struct snapshot resumes the loop exactly. */
 /** @brief State-blob magic for the Costas loop (FourCC "CSTS"). */
-#define COSTAS_STATE_MAGIC DP_FOURCC('C', 'S', 'T', 'S')
+#define DP_COSTAS_STATE_MAGIC DP_FOURCC('C', 'S', 'T', 'S')
 /** @brief State-blob layout version (v4 added the third-order filter and the
  *  active order; v3 the lockdet decision rule). */
-#define COSTAS_STATE_VERSION 5u /* v5: LockDet's stated rates (#4046); v4: sf + order */
+#define DP_COSTAS_STATE_VERSION 5u /* v5: LockDet's stated rates (#4046); v4: sf + order */
 
 /**
  * @brief Serialized-state byte size.
@@ -491,10 +491,10 @@ double dp_costas_get_nco_freq(const dp_costas_state_t *state);
  * @brief The carrier phase the NCO will apply @p ahead samples from now,
  *        with no loop update in between.
  *
- * The phase costas_wipeoff() de-rotates the next sample by is the NCO's
+ * The phase dp_costas_wipeoff() de-rotates the next sample by is the NCO's
  * accumulator; @p ahead samples later it is that plus @p ahead
  * increments, in the NCO's own 32-bit arithmetic, so the answer is exact
- * for every sample before the next costas_update(). A composition that
+ * for every sample before the next dp_costas_update(). A composition that
  * carries samples not yet wiped asks this for the phase at the newest
  * sample it holds, which is what a caller comparing against the truth at
  * that sample needs.
@@ -520,7 +520,7 @@ double dp_costas_get_nco_phase_ahead(const dp_costas_state_t *state,
  */
 void dp_costas_set_norm_freq(dp_costas_state_t *state, double val);
 /**
- * @brief Lock-metric EMA: |Re P|/|P| smoothed by COSTAS_LOCK_ALPHA.
+ * @brief Lock-metric EMA: |Re P|/|P| smoothed by DP_COSTAS_LOCK_ALPHA.
  * @param state  Must be non-NULL.
  * @return Value from 0 to 1; near 1 when phase-locked, ~2/pi with no
  *         carrier; 0 after create/reset until the first symbol.
@@ -643,7 +643,7 @@ double dp_costas_get_norm_rate(const dp_costas_state_t *state);
  * below @p down_thresh. The defaults derive from the metric's own H0
  * statistics — with no carrier, |Re P|/|P| = |cos(theta)| for a uniform
  * theta, whose mean is 2/pi (~0.637) and per-symbol std ~0.31; the
- * COSTAS_LOCK_ALPHA = 0.1 EMA reduces that to ~0.071, so the default
+ * DP_COSTAS_LOCK_ALPHA = 0.1 EMA reduces that to ~0.071, so the default
  * declare threshold 0.85 sits ~3 sigma above the no-carrier mean, with
  * the drop threshold at 0.78 for level hysteresis and 8-up/32-down verify
  * counts for time hysteresis (declare fast, drop reluctantly — the EMA

@@ -6,8 +6,8 @@
  * Four candidates on one stream, the timing HELD at each one's own eye and
  * no loop (docs/design/ratesync-timing.md, 9.1):
  *
- *   - (s)  the sampled arms, RC_ARM_SAMPLED, at their data eye;
- *   - (o1) the optimum arms, RC_ARM_UNIT_NOISE, at the designed position;
+ *   - (s)  the sampled arms, DP_RC_ARM_SAMPLED, at their data eye;
+ *   - (o1) the optimum arms, DP_RC_ARM_UNIT_NOISE, at the designed position;
  *   - (o2) the same arms at the data eye, where a derivative detector sits;
  *   - (m)  the ISI-aware arm, R + sum_{n != 0} q_n q_n', re-solved, at its
  *     data eye. (m4) is the same with the noise weighted for the Es/N0 the
@@ -17,7 +17,7 @@
  * q_n is neighbor n's pulse in the arm's window. The converter keeps no q,
  * so it is built here from the cascade's measured response by the
  * placement rc_ml_bank() uses, and q_0 is held to the converter's own:
- * q = c R u, u the unit-noise arm and c RC_ARM_SYMBOL's ml_c.
+ * q = c R u, u the unit-noise arm and c DP_RC_ARM_SYMBOL's ml_c.
  *
  *   - **Stimulus.** Random +-1 held rectangles of S input samples, each
  *     sample the waveform's average over its own interval. Symbol j's start
@@ -155,22 +155,22 @@ typedef struct
 typedef struct
 {
   dp_RateConverter_state_t *rc;
-  resamp_state_t           *rs;
+  dp_resamp_state_t           *rs;
   double                   *nv; /* per arm, h'Rh                         */
   double                    gd;
 } bank_t;
 
-static resamp_state_t *
+static dp_resamp_state_t *
 terminal (const dp_RateConverter_state_t *rc)
 {
-  return (resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1];
+  return (dp_resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1];
 }
 
 static dp_RateConverter_state_t *
 build (const plan_t *p, double sps, int arms)
 {
   return dp_RateConverter_create_matched_scaled ((double)p->m / sps, 1,
-                                                 RC_PULSE_IANDD, 0.0, 1,
+                                                 DP_RC_PULSE_IANDD, 0.0, 1,
                                                  (double)p->m, NPHASE, arms);
 }
 
@@ -263,7 +263,7 @@ pulse_at (const place_t *pl, double lag, double n, double *q)
 /* Find the whole-sample margin under which q_0 is the converter's own,
    c R u. Returns the worst difference over the arms, of the pulse's peak. */
 static double
-place_find (place_t *pl, const resamp_state_t *u, const double *c,
+place_find (place_t *pl, const dp_resamp_state_t *u, const double *c,
             const double *r)
 {
   const size_t nt = pl->nt, np = u->num_phases;
@@ -427,7 +427,7 @@ run (run_t *w, const bank_t *b, const plan_t *p, double delta, int iu,
       for (size_t k = from > 0.0 ? (size_t)from : 0u;
            (double)k <= at + half && k < w->n_in; k++)
         w->x[k] += (float)(AMP * w->sym[j]
-                           * wfm_rrc_h (((double)k - at) / sps, rrc_beta));
+                           * dp_wfm_rrc_h (((double)k - at) / sps, rrc_beta));
     }
   for (size_t j = 0; !rrc_span && j < nsym; j++)
     {
@@ -844,7 +844,7 @@ run_plan (const plan_t *p)
   eye_span                          = p->m == 1 ? 7 : 3;
   nsym_eye                          = eye_len * (size_t)eye_lone / 8u;
   int                       clipped = 0;
-  dp_RateConverter_state_t *probe   = build (p, sps, RC_ARM_UNIT_NOISE);
+  dp_RateConverter_state_t *probe   = build (p, sps, DP_RC_ARM_UNIT_NOISE);
   static double             g[GLEN];
   size_t                    first = 0;
   const size_t              d     = probe ? measure_g (probe, g, &first) : 0;
@@ -853,12 +853,12 @@ run_plan (const plan_t *p)
     return 1;
 
   bank_t bs, bo, bm, bm4;
-  if (bank_init (&bs, build (p, sps, RC_ARM_SAMPLED), g, d)
-      || bank_init (&bo, build (p, sps, RC_ARM_UNIT_NOISE), g, d)
-      || bank_init (&bm, build (p, sps, RC_ARM_UNIT_NOISE), g, d)
-      || bank_init (&bm4, build (p, sps, RC_ARM_UNIT_NOISE), g, d))
+  if (bank_init (&bs, build (p, sps, DP_RC_ARM_SAMPLED), g, d)
+      || bank_init (&bo, build (p, sps, DP_RC_ARM_UNIT_NOISE), g, d)
+      || bank_init (&bm, build (p, sps, DP_RC_ARM_UNIT_NOISE), g, d)
+      || bank_init (&bm4, build (p, sps, DP_RC_ARM_UNIT_NOISE), g, d))
     return 1;
-  dp_RateConverter_state_t *sym = build (p, sps, RC_ARM_SYMBOL);
+  dp_RateConverter_state_t *sym = build (p, sps, DP_RC_ARM_SYMBOL);
   if (!sym || !sym->ml_c || bo.rs->num_phases != NPHASE)
     return 1;
 
@@ -1026,8 +1026,8 @@ arms_row (double sps, size_t m, size_t np)
 {
   bank_t b = { 0 };
   b.rc     = dp_RateConverter_create_matched_scaled (
-      (double)m / sps, 1, RC_PULSE_IANDD, 0.0, 1, (double)m, np,
-      RC_ARM_UNIT_NOISE);
+      (double)m / sps, 1, DP_RC_PULSE_IANDD, 0.0, 1, (double)m, np,
+      DP_RC_ARM_UNIT_NOISE);
   if (!b.rc)
     return -1;
   b.rs            = terminal (b.rc);
@@ -1080,8 +1080,8 @@ rrc_row (const rrc_plan_t *p)
 {
   bank_t b = { 0 };
   b.rc     = dp_RateConverter_create_matched_scaled (
-      (double)p->m / p->sps, 1, RC_PULSE_RRC, p->beta, (size_t)p->span,
-      (double)p->m, NPHASE, RC_ARM_UNIT_NOISE);
+      (double)p->m / p->sps, 1, DP_RC_PULSE_RRC, p->beta, (size_t)p->span,
+      (double)p->m, NPHASE, DP_RC_ARM_UNIT_NOISE);
   if (!b.rc)
     return -1;
   b.rs            = terminal (b.rc);
@@ -1126,7 +1126,7 @@ rrc_row (const rrc_plan_t *p)
 #define SEED_MEAN 0.01   /* symbols: the estimate is not offset           */
 
 /* The timing estimate's error, mean and rms in symbols, with the arms of
-   `arms` in front of it at TIMING_EST_MATCHED_SPS outputs a symbol, as the
+   `arms` in front of it at DP_TIMING_EST_MATCHED_SPS outputs a symbol, as the
    matched flavor builds its front end. Each estimate is a fresh noisy record
    at its own place on the grid and its own timing. With `anchor`, one record
    is also given to dp_timing_est_create_matched() and the two eyes are
@@ -1135,22 +1135,22 @@ static int
 seed_row (double sps, int arms, double sigma, double *mean, double *rms,
           double *anchor)
 {
-  const plan_t p = { sps, (size_t)TIMING_EST_MATCHED_SPS, 0, 0, 0, 0 };
+  const plan_t p = { sps, (size_t)DP_TIMING_EST_MATCHED_SPS, 0, 0, 0, 0 };
   bank_t       b = { 0 };
   b.rc           = dp_RateConverter_create_matched_scaled (
-      TIMING_EST_MATCHED_SPS / sps, 1, RC_PULSE_IANDD, 0.0, 1,
-      TIMING_EST_MATCHED_SPS, TIMING_EST_MATCHED_PHASES, arms);
-  dp_timing_est_state_t *te = dp_timing_est_create (TIMING_EST_MATCHED_SPS);
+      DP_TIMING_EST_MATCHED_SPS / sps, 1, DP_RC_PULSE_IANDD, 0.0, 1,
+      DP_TIMING_EST_MATCHED_SPS, DP_TIMING_EST_MATCHED_PHASES, arms);
+  dp_timing_est_state_t *te = dp_timing_est_create (DP_TIMING_EST_MATCHED_SPS);
   if (!b.rc || !te)
     return -1;
   b.rs              = terminal (b.rc);
   b.gd              = dp_RateConverter_get_group_delay (b.rc);
-  const double rate = TIMING_EST_MATCHED_SPS / sps;
+  const double rate = DP_TIMING_EST_MATCHED_SPS / sps;
   const size_t lead
       = (size_t)ceil ((double)dp_RateConverter_get_memory (b.rc) * rate) + 1;
-  const size_t n_est = (size_t)(SEED_L * TIMING_EST_MATCHED_SPS);
+  const size_t n_est = (size_t)(SEED_L * DP_TIMING_EST_MATCHED_SPS);
   const size_t d     = (size_t)llround (sps / b.rc->bank_sps);
-  const size_t n_rec = SEED_L + lead / (size_t)TIMING_EST_MATCHED_SPS + 32;
+  const size_t n_rec = SEED_L + lead / (size_t)DP_TIMING_EST_MATCHED_SPS + 32;
   double       m1 = 0.0, m2 = 0.0;
   for (int i = 0; i < seed_n; i++)
     {
@@ -1176,7 +1176,7 @@ seed_row (double sps, int arms, double sigma, double *mean, double *rms,
       if (anchor && i == 0)
         {
           dp_timing_est_state_t *mt
-              = dp_timing_est_create_matched (sps, RC_PULSE_IANDD, 0.0, 1);
+              = dp_timing_est_create_matched (sps, DP_RC_PULSE_IANDD, 0.0, 1);
           if (!mt)
             return -1;
           dp_RateConverter_reset (b.rc);
@@ -1215,8 +1215,8 @@ seed_table (void)
       const double sps   = sps_l[i];
       const double sigma = AMP * sqrt (sps / (2.0 * esn0));
       double       ms, rs, mo, ro, anchor = 1e30;
-      DP_REQUIRE (!seed_row (sps, RC_ARM_SAMPLED, sigma, &ms, &rs, &anchor));
-      DP_REQUIRE (!seed_row (sps, RC_ARM_UNIT_NOISE, sigma, &mo, &ro, NULL));
+      DP_REQUIRE (!seed_row (sps, DP_RC_ARM_SAMPLED, sigma, &ms, &rs, &anchor));
+      DP_REQUIRE (!seed_row (sps, DP_RC_ARM_UNIT_NOISE, sigma, &mo, &ro, NULL));
       printf ("  %-7.3f     %+.5f %.5f       %+.5f %.5f %9.1e\n", sps, ms, rs,
               mo, ro, anchor);
       DP_CHECK_MSG (anchor <= SEED_ANCHOR,

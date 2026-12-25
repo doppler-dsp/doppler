@@ -15,7 +15,7 @@
  *      byte-identical, which is what makes a capture reproducible.
  *
  * The scene: two segments, the first summing two clean tones, each followed
- * by a gap. Clean sources (snr >= WFM_SYNTH_SNR_CLEAN) carry no AWGN, so the
+ * by a gap. Clean sources (snr >= DP_WFM_SYNTH_SNR_CLEAN) carry no AWGN, so the
  * gaps are exact zeros — which is what lets the checks below be equalities
  * rather than thresholds.
  *
@@ -86,16 +86,16 @@ all_zero (const float complex *x, size_t n)
 }
 
 /** @brief One clean tone at `freq`, offset from the segment's centre. */
-static wfm_source_t
+static dp_wfm_source_t
 clean_tone (double freq)
 {
   /* `= { 0 }` then named fields, never a positional initialiser list:
-     wfm_source_t carries 30-odd members and a positional list silently
+     dp_wfm_source_t carries 30-odd members and a positional list silently
      shifts the moment one is inserted. */
-  wfm_source_t src = { 0 };
-  src.type         = WFM_SYNTH_TONE;
+  dp_wfm_source_t src = { 0 };
+  src.type         = DP_WFM_SYNTH_TONE;
   src.freq         = freq;
-  src.snr          = WFM_SYNTH_SNR_CLEAN; /* >= 100 dB: AWGN skipped */
+  src.snr          = DP_WFM_SYNTH_SNR_CLEAN; /* >= 100 dB: AWGN skipped */
   src.snr_mode     = 1;                   /* fs */
   src.seed         = 1u;
   return src;
@@ -109,10 +109,10 @@ static size_t
 compose_scene (float complex *out, size_t max, size_t *last_read,
                size_t *after_end)
 {
-  wfm_source_t seg0_srcs[2] = { clean_tone (+120e3), clean_tone (-80e3) };
-  wfm_source_t seg1_srcs[1] = { clean_tone (+40e3) };
+  dp_wfm_source_t seg0_srcs[2] = { clean_tone (+120e3), clean_tone (-80e3) };
+  dp_wfm_source_t seg1_srcs[1] = { clean_tone (+40e3) };
 
-  wfm_segment_t segs[2] = { { 0 }, { 0 } };
+  dp_wfm_segment_t segs[2] = { { 0 }, { 0 } };
 
   segs[0].sources     = seg0_srcs;
   segs[0].n_sources   = 2u; /* summed at the same time, one segment */
@@ -154,7 +154,7 @@ compose_scene (float complex *out, size_t max, size_t *last_read,
   /* The borrowed view: valid HERE, dangling after destroy() below. */
   size_t               n_segs = 0;
   int                  repeat = -1, continuous = -1;
-  const wfm_segment_t *view
+  const dp_wfm_segment_t *view
       = dp_wfm_compose_segments (c, &n_segs, &repeat, &continuous);
   check (view != NULL && n_segs == 2u,
          "dp_wfm_compose_segments borrows the 2-segment list back");

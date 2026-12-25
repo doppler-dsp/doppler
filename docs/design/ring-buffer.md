@@ -182,7 +182,7 @@ says why:
 
 ## 7. The element-typed face
 
-The ring stores scalars, two per complex sample. `DECLARE_DP_BUFFER_VIEW`
+The ring stores scalars, two per complex sample. `DP_DECLARE_BUFFER_VIEW`
 stamps the same four calls typed as one **element** per sample —
 `float _Complex`, `double _Complex`, and for 16-bit I/Q the record
 `dp_iq16_t {i, q}`, since C has no complex integer. Each is a cast: every
@@ -210,7 +210,7 @@ caller's bookkeeping.
 
 The loop in §4 — write what fits, peek a frame, consume the hop — is the same
 in every consumer of fixed, possibly overlapping frames, and its order is easy
-to get wrong. `DECLARE_DP_BUFFER_FRAMES` stamps it once, beside the
+to get wrong. `DP_DECLARE_BUFFER_FRAMES` stamps it once, beside the
 element-typed face, as a **framer** that owns the ring:
 
 | call                                 | what it does                                                                                                                                                                                              |

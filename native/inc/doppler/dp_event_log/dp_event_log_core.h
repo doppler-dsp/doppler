@@ -110,7 +110,7 @@ typedef dp_event_log_t dp_event_log_state_t;
  *
  * @param path Flat event file, truncated if it exists.  One JSON object per
  *             line, flushed per event, so it can be tailed live.
- * @param fc   Channel centre frequency (Hz), or ::WFM_FC_NONE (0.0) when the
+ * @param fc   Channel centre frequency (Hz), or ::DP_WFM_FC_NONE (0.0) when the
  *             input does not state one — a NATS stream, typically.  It
  *             decides two things together, which is why it is one argument
  *             and not two: whether an event can carry absolute
@@ -307,7 +307,7 @@ size_t dp_event_log_count (const dp_event_log_t *log);
  * @param fs          Sample rate (Hz), or 0.0 to leave `core:sample_rate`
  *                    unstated.  The dataset and the telemetry file come from
  *                    dp_event_log_set_dataset() / _set_telemetry().
- * @param t0_unix_sec Capture start in UNIX seconds, or ::WFM_TIMECODE_UNSET
+ * @param t0_unix_sec Capture start in UNIX seconds, or ::DP_WFM_TIMECODE_UNSET
  *                    (0.0) → `captures[0]."core:datetime"`, omitted when
  *                    unset.
  * @return ::DP_OK, ::DP_ERR_INVALID on NULL arguments, ::DP_ERR_SEND on a

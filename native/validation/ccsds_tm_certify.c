@@ -106,8 +106,8 @@ static burst_t
 burst_point (unsigned depth, unsigned burst, uint32_t seed)
 {
   burst_t      r      = { 0 };
-  const size_t k_syms = (size_t)CCSDS_TM_RS_K * depth;
-  const size_t n_syms = (size_t)CCSDS_TM_RS_N * depth;
+  const size_t k_syms = (size_t)DP_CCSDS_TM_RS_K * depth;
+  const size_t n_syms = (size_t)DP_CCSDS_TM_RS_N * depth;
 
   uint8_t *info  = malloc (k_syms);
   uint8_t *block = malloc (n_syms);
@@ -135,7 +135,7 @@ burst_point (unsigned depth, unsigned burst, uint32_t seed)
           block[at + i] ^= (uint8_t)(d ? d : 1u);
         }
 
-      ccsds_tm_rs_block_rx_t rx = { 0 };
+      dp_ccsds_tm_rs_block_rx_t rx = { 0 };
       dp_ccsds_tm_rs_decode_block (block, depth, &rx);
 
       r.blocks++;
@@ -185,9 +185,9 @@ fa_point (unsigned max_errors, uint32_t seed)
      stopping at the first one measures the stream length instead. */
   unsigned           hits = 0;
   size_t             from = 0;
-  ccsds_tm_asm_hit_t hit;
+  dp_ccsds_tm_asm_hit_t hit;
   while (
-      from + CCSDS_TM_ASM_BITS <= FA_BITS
+      from + DP_CCSDS_TM_ASM_BITS <= FA_BITS
       && dp_ccsds_tm_asm_find (bits + from, FA_BITS - from, max_errors, &hit))
     {
       hits++;
@@ -215,7 +215,7 @@ pd_point (double ber, unsigned max_errors, int invert, uint32_t seed)
   enum
   {
     PAD = ASM_LEAD_BITS,
-    N   = PAD + CCSDS_TM_ASM_BITS + PAD
+    N   = PAD + DP_CCSDS_TM_ASM_BITS + PAD
   };
   pd_t    r = { 0 };
   uint8_t bits[N];
@@ -236,7 +236,7 @@ pd_point (double ber, unsigned max_errors, int invert, uint32_t seed)
         if (dp_uni (&seed) < ber)
           bits[i] ^= 1u;
 
-      ccsds_tm_asm_hit_t hit;
+      dp_ccsds_tm_asm_hit_t hit;
       r.trials++;
       if (dp_ccsds_tm_asm_find (bits, N, max_errors, &hit))
         {
@@ -276,7 +276,7 @@ typedef struct
 } spec_t;
 
 static spec_t
-rand_spectrum (const ccsds_tm_rand_t *r, size_t nfft, size_t frames)
+rand_spectrum (const dp_ccsds_tm_rand_t *r, size_t nfft, size_t frames)
 {
   spec_t       out = { 0 };
   const size_t n   = nfft * frames;
@@ -299,7 +299,7 @@ rand_spectrum (const ccsds_tm_rand_t *r, size_t nfft, size_t frames)
      would smear one harmonic into its neighbours and report a floor that is
      really the window. */
   dp_psd_state_t *p = dp_psd_create (nfft, 1.0, DP_PSD_WINDOW_BLACKMAN_HARRIS,
-                                     0.0f, 1, 1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                     0.0f, 1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
   if (!p)
     exit (1);
   dp_psd_accumulate_real (p, x, n);
@@ -374,7 +374,7 @@ main (int argc, char **argv)
   for (size_t d = 0; d < N_DEPTHS; d++)
     {
       const unsigned depth = DEPTHS[d];
-      const unsigned edge  = depth * CCSDS_TM_RS_E;
+      const unsigned edge  = depth * DP_CCSDS_TM_RS_E;
       /* Straddle the predicted edge, and take one point well inside it so a
          sweep that failed everywhere is distinguishable from one that found
          the boundary. */

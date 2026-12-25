@@ -35,7 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-struct pocketfft_plan
+struct dp_pocketfft_plan
 {
   int    sign; /* -1 forward (e^-i), +1 inverse; unnormalised. */
   size_t n;
@@ -89,7 +89,7 @@ pffft_cf32_ok (size_t n)
 /* Free any partially-set-up PFFFT state and clear the fields, so execute falls
  * back to the pocketfft path. */
 static void
-pffft_clear (pocketfft_plan *p)
+pffft_clear (dp_pocketfft_plan *p)
 {
   if (p->pf)
     pffft_destroy_setup (p->pf);
@@ -108,7 +108,7 @@ pffft_clear (pocketfft_plan *p)
  * leaves the fields NULL and the executes use the pocketfft promote-to-double
  * path. */
 static void
-pffft_try_setup (pocketfft_plan *p)
+pffft_try_setup (dp_pocketfft_plan *p)
 {
   if (!pffft_cf32_ok (p->n))
     return;
@@ -137,12 +137,12 @@ plan_len_ok (size_t n)
   return dp_size_mul (n, 10 * sizeof (double), &bytes);
 }
 
-pocketfft_plan *
+dp_pocketfft_plan *
 dp_pocketfft_plan_1d (size_t n, int sign)
 {
   if (!plan_len_ok (n))
     return NULL;
-  pocketfft_plan *p = (pocketfft_plan *)calloc (1, sizeof (*p));
+  dp_pocketfft_plan *p = (dp_pocketfft_plan *)calloc (1, sizeof (*p));
   if (!p)
     return NULL;
   p->n       = n;
@@ -165,7 +165,7 @@ dp_pocketfft_plan_1d (size_t n, int sign)
 }
 
 void
-dp_pocketfft_destroy_plan (pocketfft_plan *p)
+dp_pocketfft_destroy_plan (dp_pocketfft_plan *p)
 {
   if (!p)
     return;
@@ -216,7 +216,7 @@ xform (cfft_plan plan, int sign, double *c)
  * 1-D execute
  * -------------------------------------------------------------------- */
 void
-dp_pocketfft_execute_1d (pocketfft_plan *p, const void *in, void *out)
+dp_pocketfft_execute_1d (dp_pocketfft_plan *p, const void *in, void *out)
 {
   /* cf64: copy in -> out, transform out in place. */
   if (in != out)
@@ -225,7 +225,7 @@ dp_pocketfft_execute_1d (pocketfft_plan *p, const void *in, void *out)
 }
 
 void
-dp_pocketfft_execute_1d_cf32 (pocketfft_plan *p, const void *in, void *out)
+dp_pocketfft_execute_1d_cf32 (dp_pocketfft_plan *p, const void *in, void *out)
 {
   size_t n = p->n;
 
@@ -262,20 +262,20 @@ dp_pocketfft_execute_1d_cf32 (pocketfft_plan *p, const void *in, void *out)
 }
 
 int
-dp_pocketfft_has_lanes (const pocketfft_plan *p)
+dp_pocketfft_has_lanes (const dp_pocketfft_plan *p)
 {
   return p->row4 != NULL;
 }
 
 int
-dp_pocketfft_same_paths (const pocketfft_plan *a, const pocketfft_plan *b)
+dp_pocketfft_same_paths (const dp_pocketfft_plan *a, const dp_pocketfft_plan *b)
 {
   return (a->pf != NULL) == (b->pf != NULL)
          && (a->row4 != NULL) == (b->row4 != NULL);
 }
 
 int
-dp_pocketfft_execute_1d_lanes_cf32 (pocketfft_plan *p, float *g)
+dp_pocketfft_execute_1d_lanes_cf32 (dp_pocketfft_plan *p, float *g)
 {
   if (!p->row4)
     return -1;
@@ -284,7 +284,7 @@ dp_pocketfft_execute_1d_lanes_cf32 (pocketfft_plan *p, float *g)
 }
 
 int
-dp_pocketfft_add_lanes_cf64 (pocketfft_plan *p)
+dp_pocketfft_add_lanes_cf64 (dp_pocketfft_plan *p)
 {
   if (!p->row2_asked)
     p->row2 = make_cfft2d_plan (p->row);
@@ -293,13 +293,13 @@ dp_pocketfft_add_lanes_cf64 (pocketfft_plan *p)
 }
 
 int
-dp_pocketfft_asked_lanes_cf64 (const pocketfft_plan *p)
+dp_pocketfft_asked_lanes_cf64 (const dp_pocketfft_plan *p)
 {
   return p->row2_asked;
 }
 
 void
-dp_pocketfft_drop_lanes_cf64 (pocketfft_plan *p)
+dp_pocketfft_drop_lanes_cf64 (dp_pocketfft_plan *p)
 {
   if (p->row2)
     destroy_cfft2d_plan (p->row2);
@@ -308,13 +308,13 @@ dp_pocketfft_drop_lanes_cf64 (pocketfft_plan *p)
 }
 
 int
-dp_pocketfft_has_lanes_cf64 (const pocketfft_plan *p)
+dp_pocketfft_has_lanes_cf64 (const dp_pocketfft_plan *p)
 {
   return p->row2 != NULL;
 }
 
 int
-dp_pocketfft_execute_1d_lanes_cf64 (pocketfft_plan *p, double *g)
+dp_pocketfft_execute_1d_lanes_cf64 (dp_pocketfft_plan *p, double *g)
 {
   if (!p->row2)
     return -1;
@@ -335,15 +335,15 @@ dp_pocketfft_execute_1d_lanes_cf64 (pocketfft_plan *p, double *g)
  * to float exactly, so neither the float nor the double path loses a bit by
  * going through them. */
 static void
-exec_1d_int (pocketfft_plan *p, const void *in, void *out, int is8)
+exec_1d_int (dp_pocketfft_plan *p, const void *in, void *out, int is8)
 {
   size_t               n = p->n, n2 = 2 * n;
   const int8_t        *s8  = (const int8_t *)in;
   const int16_t       *s16 = (const int16_t *)in;
   dp_i8_to_f32_state_t c8
-      = { .iscale = 1.0f / (float)dp_format_full_scale (CI8) };
+      = { .iscale = 1.0f / (float)dp_format_full_scale (DP_CI8) };
   dp_i16_to_f32_state_t c16
-      = { .iscale = 1.0f / (float)dp_format_full_scale (CI16) };
+      = { .iscale = 1.0f / (float)dp_format_full_scale (DP_CI16) };
 
   if (p->pf)
     {
@@ -382,13 +382,13 @@ exec_1d_int (pocketfft_plan *p, const void *in, void *out, int is8)
 }
 
 void
-dp_pocketfft_execute_1d_ci16 (pocketfft_plan *p, const void *in, void *out)
+dp_pocketfft_execute_1d_ci16 (dp_pocketfft_plan *p, const void *in, void *out)
 {
   exec_1d_int (p, in, out, 0);
 }
 
 void
-dp_pocketfft_execute_1d_ci8 (pocketfft_plan *p, const void *in, void *out)
+dp_pocketfft_execute_1d_ci8 (dp_pocketfft_plan *p, const void *in, void *out)
 {
   exec_1d_int (p, in, out, 1);
 }

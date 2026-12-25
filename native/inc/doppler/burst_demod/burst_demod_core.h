@@ -38,9 +38,9 @@
  * @code
  * const uint8_t    sb[3] = { 1, 0, 1 }, dcode[4] = { 1, 0, 1, 1 };
  * const uint8_t    acode[8] = { 1, 1, 1, 0, 1, 0, 0, 1 };
- * const wfm_seq_t  sync  = { .kind = WFM_SEQ_LITERAL, .bits = sb, .len = 3 };
- * const wfm_seq_t  data  = { .kind = WFM_SEQ_DATA, .len = 8 };
- * wfm_frame_desc_t f;
+ * const dp_wfm_seq_t  sync  = { .kind = DP_WFM_SEQ_LITERAL, .bits = sb, .len = 3 };
+ * const dp_wfm_seq_t  data  = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+ * dp_wfm_frame_desc_t f;
  * dp_wfm_frame_fixed (&f, NULL, 0, &sync, &data, 1); // sync|data:8|crc16
  * dp_burst_demod_state_t *d = dp_burst_demod_create_desc (
  *     dcode, 4, &f, 4, 1e6, 0.0, 0.0, 10, NULL);
@@ -193,7 +193,7 @@ extern "C"
    *
    * @param data_code      the data spreading code, 0/1 chips.
    * @param data_code_len  its length (the spreading factor).
-   * @param frame          the description (`const wfm_frame_desc_t *`).
+   * @param frame          the description (`const dp_wfm_frame_desc_t *`).
    * @param spc            samples per chip.
    * @param chip_rate      chips per second.
    * @param carrier_hz     the carrier the baseband is offset by, Hz.
@@ -231,7 +231,7 @@ extern "C"
    */
   dp_burst_demod_state_t *dp_burst_demod_create_frame (
       const uint8_t *data_code, size_t data_code_len,
-      const wfm_frame_desc_t *frame, size_t spc, double chip_rate,
+      const dp_wfm_frame_desc_t *frame, size_t spc, double chip_rate,
       double carrier_hz, double max_rate, size_t est_segments);
 
   /**
@@ -248,7 +248,7 @@ extern "C"
    *
    * @param data_code      the data spreading code, 0/1 chips.
    * @param data_code_len  its length (the spreading factor).
-   * @param frame          the description (`const wfm_frame_desc_t *`).
+   * @param frame          the description (`const dp_wfm_frame_desc_t *`).
    * @param spc            samples per chip.
    * @param chip_rate      chips per second.
    * @param carrier_hz     the carrier the baseband is offset by, Hz.
@@ -263,10 +263,10 @@ extern "C"
    *
    * @code
    * const uint8_t    sb[3] = { 1, 0, 1 }, dcode[4] = { 1, 0, 1, 1 };
-   * const wfm_seq_t  sync  = { .kind = WFM_SEQ_LITERAL, .bits = sb,
+   * const dp_wfm_seq_t  sync  = { .kind = DP_WFM_SEQ_LITERAL, .bits = sb,
    *                            .len = 3 };
-   * const wfm_seq_t  data  = { .kind = WFM_SEQ_DATA, .len = 8 };
-   * wfm_frame_desc_t f;
+   * const dp_wfm_seq_t  data  = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+   * dp_wfm_frame_desc_t f;
    * dp_wfm_frame_fixed (&f, NULL, 0, &sync, &data, 1); // sync|data:8|crc16
    * const char *why = NULL;
    * dp_burst_demod_state_t *d = dp_burst_demod_create_desc (
@@ -278,7 +278,7 @@ extern "C"
    */
   dp_burst_demod_state_t *dp_burst_demod_create_desc (
       const uint8_t *data_code, size_t data_code_len,
-      const wfm_frame_desc_t *frame, size_t spc, double chip_rate,
+      const dp_wfm_frame_desc_t *frame, size_t spc, double chip_rate,
       double carrier_hz, double max_rate, size_t est_segments,
       const char **why);
 

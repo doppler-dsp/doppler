@@ -10,9 +10,9 @@ in it. Every other worked frame example in this tree is a CCSDS CADU, which
 teaches the standard rather than the descriptor -- the descriptor is
 general, and CCSDS is one configuration of it.
 
-**A stage kind that is YOURS.** ``wfm_stage_kind_t`` stops at
+**A stage kind that is YOURS.** ``dp_wfm_stage_kind_t`` stops at
 ``STAGE_USER = 0x1000``; above it the kinds belong to the caller. In C a
-caller allocates one and supplies its kernel through ``wfm_frame_ops_t``
+caller allocates one and supplies its kernel through ``dp_wfm_frame_ops_t``
 (``native/examples/wfmgen_frame_demo.c`` §6). **Python gets no such hook,
 deliberately** -- doppler#1125 closed on the reasoning that a per-stage
 Python callback would make the one surface that must stay fast the one
@@ -66,7 +66,7 @@ PATTERN = np.array([1, 1, 0, 1, 0, 0, 1, 0], np.uint8)
 def whiten(bits: np.ndarray) -> np.ndarray:
     """XOR ``bits`` against the repeating pattern -- its own inverse.
 
-    This is the kernel. In C it would be a ``wfm_stage_op_t.in_unit``
+    This is the kernel. In C it would be a ``dp_wfm_stage_op_t.in_unit``
     handed to the assembler through an ops table; here it is a function
     the caller runs itself, over the bits the description assembled.
 
@@ -113,7 +113,7 @@ def transmit(bits: np.ndarray) -> np.ndarray:
         fs=FS,
         sps=SPS,
         modulation="bpsk",
-        snr=200.0,  # >= WFM_SYNTH_SNR_CLEAN: AWGN is skipped
+        snr=200.0,  # >= DP_WFM_SYNTH_SNR_CLEAN: AWGN is skipped
         snr_mode="fs",
         seed=1,
         data=bits,  # sent once, as given: the frame carries its own check

@@ -58,9 +58,9 @@ extern "C"
 #endif
 
 /** @brief Envelope magic ("FRMM") identifying a FrameMeter state blob. */
-#define FRAME_METER_STATE_MAGIC   DP_FOURCC ('F', 'R', 'M', 'M')
+#define DP_FRAME_METER_STATE_MAGIC   DP_FOURCC ('F', 'R', 'M', 'M')
 /** @brief Layout version of the FrameMeter state blob. */
-#define FRAME_METER_STATE_VERSION 1u
+#define DP_FRAME_METER_STATE_VERSION 1u
 
   /** @brief Frame-outcome accumulator. Allocate with dp_frame_meter_create(). */
   typedef struct
@@ -118,7 +118,7 @@ extern "C"
    *
    * @param state    the meter.
    * @param sync_ok  non-zero when the frame's sync word was detected. Pass the
-   *                 detector's own decision — `ber_align_t::ok`, or
+   *                 detector's own decision — `dp_ber_align_t::ok`, or
    *                 `burst_demod`'s frame_offset validity — never a threshold
    *                 applied afterwards to a statistic.
    * @param crc      `dp_wfm_frame_desc_crc_ok()`'s return, passed straight
@@ -203,7 +203,7 @@ extern "C"
    *
    * @endcode
    */
-  ber_interval_t dp_frame_meter_fer (const dp_frame_meter_state_t *state);
+  dp_ber_interval_t dp_frame_meter_fer (const dp_frame_meter_state_t *state);
 
   /**
    * @brief Sync MISS rate with its exact interval.
@@ -230,7 +230,7 @@ extern "C"
    *
    * @endcode
    */
-  ber_interval_t dp_frame_meter_sync_miss (const dp_frame_meter_state_t *state);
+  dp_ber_interval_t dp_frame_meter_sync_miss (const dp_frame_meter_state_t *state);
 
   /**
    * @brief Serialized-state byte size.

@@ -147,9 +147,9 @@ receive (const uint8_t *code, const dp_ccsds_415_point_t *p,
   const double ratio = p->samples_per_chip / TX_SPC;
   /* The emitter, named in dp_wfm_synth_create()'s order: wfm.Synth's own
      defaults, so the payload is the one the Python twin sends. */
-  const int             type = WFM_SYNTH_DSSS;
+  const int             type = DP_WFM_SYNTH_DSSS;
   const double          freq = 0.0;                 /* the channel adds it */
-  const double          snr  = WFM_SYNTH_SNR_CLEAN; /* noise is added below */
+  const double          snr  = DP_WFM_SYNTH_SNR_CLEAN; /* noise is added below */
   const int             snr_mode  = 0;              /* auto */
   const uint32_t        seed      = SEED_EMITTER;
   const int             sps       = TX_SPC; /* samples per chip */
@@ -172,7 +172,7 @@ receive (const uint8_t *code, const dp_ccsds_415_point_t *p,
   size_t         got   = 0;
   if (syn && rc && ch && awg && tx && conv && noise
       && dp_wfm_synth_set_dsss_cont (syn, code, SF, p->chip_rate / SYM_RATE,
-                                     WFM_DSSS_DATA_PRBS, NULL, 0)
+                                     DP_WFM_DSSS_DATA_PRBS, NULL, 0)
              == 0)
     {
       for (size_t k = n_chunks (p); k > 0; k--)

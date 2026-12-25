@@ -92,9 +92,9 @@ acq_code (void)
   static int     built = 0;
   if (!built)
     {
-      dp_pn_state_t *pn = dp_pn_create (pn_mls_poly (5), 1u, 5u, 0);
+      dp_pn_state_t *pn = dp_pn_create (dp_pn_mls_poly (5), 1u, 5u, 0);
       for (size_t i = 0; i < ACQ_SF; i++)
-        c[i] = pn_step (pn);
+        c[i] = dp_pn_step (pn);
       dp_pn_destroy (pn);
       built = 1;
     }
@@ -131,7 +131,7 @@ payload_bits (void)
  * receiver's sync word and frame length are the transmitter's. (It used to
  * be told a `frame_syms` read back off the burst's own sample count; the
  * description's layout says it directly.) */
-static wfm_frame_desc_t frame;
+static dp_wfm_frame_desc_t frame;
 
 /** @brief One burst: preamble, then the spread frame, at zero carrier. */
 static size_t
@@ -196,7 +196,7 @@ time_push (const float _Complex *x, const char *name, jm_bench_t *bench,
 {
   double          times[ITERATIONS];
   size_t          decoded = 0;
-  dsss_br_event_t ev[8];
+  dp_dsss_br_event_t ev[8];
   uint64_t        t0, t1;
 
   *passed = 0;
@@ -243,11 +243,11 @@ main (void)
 
   fill_noise (idle, BENCH_N, 0.1, 12345u);
   fill_noise (hit, BENCH_N, 0.1, 12345u);
-  const wfm_seq_t sync
-      = { .kind = WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
-  const wfm_seq_t pay
-      = { .kind = WFM_SEQ_LITERAL, .bits = payload_bits (), .len = PAYLOAD };
-  wfm_frame_desc_layout_t lay;
+  const dp_wfm_seq_t sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
+  const dp_wfm_seq_t pay
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload_bits (), .len = PAYLOAD };
+  dp_wfm_frame_desc_layout_t lay;
   if (dp_wfm_frame_fixed (&frame, NULL, 0, &sync, &pay, 1) != 0
       || dp_wfm_frame_desc_layout (&frame, &lay) != 0)
     {

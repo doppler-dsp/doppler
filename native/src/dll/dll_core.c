@@ -48,7 +48,7 @@ xorshift32 (uint32_t *s)
  * draw_offset(), which every path through configure_geometry() (the one
  * writer of sf and spacing) reaches by seed(), and by set_state -- so the
  * per-sample taps add words and never divide (doppler#2397).
- * Each goes through nco_norm_phase_to_word(), the one double-to-word
+ * Each goes through dp_nco_norm_phase_to_word(), the one double-to-word
  * conversion, which folds the period's fraction into [0, 1) first. The
  * inputs are finite here: create's predicate and set_state's checks refuse
  * a non-finite spacing or offset before this runs. */
@@ -56,9 +56,9 @@ static void
 dll_taps_refresh (dp_dll_state_t *s)
 {
   const double sfd = (double)s->sf;
-  s->tap_grid      = nco_norm_phase_to_word (0.25 / sfd);
-  s->tap_spacing   = nco_norm_phase_to_word (s->spacing / sfd);
-  s->tap_off       = nco_norm_phase_to_word (s->off_chips / sfd);
+  s->tap_grid      = dp_nco_norm_phase_to_word (0.25 / sfd);
+  s->tap_spacing   = dp_nco_norm_phase_to_word (s->spacing / sfd);
+  s->tap_off       = dp_nco_norm_phase_to_word (s->off_chips / sfd);
 }
 
 /* Draw the next epoch's offset (noise) tap code phase: a random whole-chip
@@ -97,9 +97,9 @@ lock_clear (dp_dll_state_t *s)
 static void
 seed (dp_dll_state_t *s)
 {
-  s->code_nco.phase = nco_norm_phase_to_word (s->seed_chip / (double)s->sf);
+  s->code_nco.phase = dp_nco_norm_phase_to_word (s->seed_chip / (double)s->sf);
   s->code_nco.phase_inc
-      = nco_norm_freq_to_inc (1.0 / ((double)s->sf * (double)s->sps));
+      = dp_nco_norm_freq_to_inc (1.0 / ((double)s->sf * (double)s->sps));
   s->code_nco.norm_freq = 1.0 / ((double)s->sf * (double)s->sps);
   s->code_nco.nmax      = 0;
   s->inc_resid          = 0.0; /* nothing dropped by a conversion yet */
@@ -185,7 +185,7 @@ lock_look (dp_dll_state_t *s, float _Complex prompt, float _Complex offset)
   s->look_offset_pwr = po;
   if (++s->lock_count >= s->n_looks)
     {
-      double denom = s->noise_ema > DLL_EPS ? s->noise_ema : DLL_EPS;
+      double denom = s->noise_ema > DP_DLL_EPS ? s->noise_ema : DP_DLL_EPS;
       s->lock_stat = sqrt (2.0 * s->lock_sum / denom);
       (void)dp_lockdet_step (&s->lock, s->lock_stat);
       s->lock_sum   = 0.0;
@@ -193,10 +193,10 @@ lock_look (dp_dll_state_t *s, float _Complex prompt, float _Complex offset)
     }
 }
 
-/* The discriminator, its filter and the NCO steer are dll_steer() in the
+/* The discriminator, its filter and the NCO steer are dp_dll_steer() in the
  * header, the one steer both correlation paths call (doppler#1280): the
  * symbol-aided window below and the partial-correlation kernel hand it
- * their powers, dll_update() hands it the full-epoch accumulators'. What
+ * their powers, dp_dll_update() hands it the full-epoch accumulators'. What
  * used to be a private copy here is gone. */
 
 /* Does hypothesis h's window start at partial `start`? h places its n-th
@@ -275,7 +275,7 @@ aid_look (dp_dll_state_t *s, float _Complex part, float _Complex noise,
     }
   lock_look (s, sp, so);
   float me = cabsf (se), ml = cabsf (sl), mp = cabsf (sp);
-  dll_steer (s, (double)me * me, (double)ml * ml, (double)mp * mp);
+  dp_dll_steer (s, (double)me * me, (double)ml * ml, (double)mp * mp);
   if (s->tlm.steer_ctx) /* the per-steer set (dp_dll_set_steer_telemetry) */
     {
       const double pe = s->lf.kp * s->last_error;
@@ -316,7 +316,7 @@ set_segments (dp_dll_state_t *s, size_t segments)
   s->segments  = segments ? segments : 1;
   s->seg_chips = (double)s->sf / (double)s->segments;
   s->seg_norm  = (double)s->sf * s->sps / (double)s->segments;
-  /* The steer's gain table (dll_steer): how the loop filter's output reaches
+  /* The steer's gain table (dp_dll_steer): how the loop filter's output reaches
      the code NCO. The filter's contract (loop_filter_core.h) is a unit-gain
      actuator, so one unit of its output moves the code phase by one chip
      per update, for the integrator as for the proportional term. The
@@ -354,7 +354,7 @@ dll_t_ok (double t, size_t segments)
      A NaN, a subnormal or an overflowing interval is none of these. */
   return t == 1.0
          || (t >= 2.0 / (double)segments
-             && t <= DLL_AID_MAX_PERIOD / (double)segments);
+             && t <= DP_DLL_AID_MAX_PERIOD / (double)segments);
 }
 
 /* The one bandwidth domain every Dll path uses (doppler#2103): bn and zeta
@@ -384,7 +384,7 @@ configure_geometry (dp_dll_state_t *s, size_t code_len, double sps,
   /* sf/sps are create-time invariants (no setter changes them after
      this), so their reciprocals are computed exactly once, here --
      never re-derived (let alone divided) in the tracking loop's
-     per-epoch execution code (dll_update(), dll_steps_impl()'s
+     per-epoch execution code (dp_dll_update(), dll_steps_impl()'s
      segments>1 branch). */
   double tsamps    = (double)s->sf * s->sps;
   s->inv_tsamps    = 1.0 / tsamps;
@@ -425,7 +425,7 @@ dp_dll_init (dp_dll_state_t *s, const uint8_t *code, size_t code_len,
      zeroed free via calloc, but this in-place init of a caller-owned
      (possibly stack) struct MUST zero it explicitly -- otherwise it starts as
      stack garbage and feeds phase_inc =
-     nco_norm_freq_to_inc(inv_tsamps*(1+garbage)
+     dp_nco_norm_freq_to_inc(inv_tsamps*(1+garbage)
      + ctrl) every epoch. Benign when the stack happens to hold 0 (Linux); a
      garbage/NaN value on another host (macOS/arm64) makes the argument
      degenerate and (uint32_t)-casts to 0, freezing the code NCO -- the loop
@@ -519,7 +519,7 @@ static float
 dll_grid_sign (const uint8_t *code, size_t sf, ptrdiff_t i)
 {
   const ptrdiff_t g = (ptrdiff_t)(2u * sf);
-  return dll_chip_sign (code[(size_t)((i + g) % g) >> 1]);
+  return dp_dll_chip_sign (code[(size_t)((i + g) % g) >> 1]);
 }
 
 /* The replica's grid values as a table (dp_dll_state_t::rtab): entry i + 1 is
@@ -688,7 +688,7 @@ dp_dll_tlm_flush (const dp_dll_state_t *s)
   /* What the NCO is commanded: phase_inc is code periods per sample as a
      phase word, so over inv_tsamps it is periods per nominal period. */
   dp_tlm_emit (s->tlm.ctx, s->tlm.id_nco,
-               nco_word_to_norm (s->code_nco.phase_inc) / s->inv_tsamps);
+               dp_nco_word_to_norm (s->code_nco.phase_inc) / s->inv_tsamps);
   dp_tlm_emit (s->tlm.ctx, s->tlm.id_pamp, s->look_prompt_amp);
   dp_tlm_emit (s->tlm.ctx, s->tlm.id_opwr, s->look_offset_pwr);
 }
@@ -719,7 +719,7 @@ dp_dll_state_bytes (const dp_dll_state_t *s)
 void
 dp_dll_get_state (const dp_dll_state_t *s, void *blob)
 {
-  DP_GET_OPEN (DLL_STATE_MAGIC, DLL_STATE_VERSION, dp_dll_state_bytes (s));
+  DP_GET_OPEN (DP_DLL_STATE_MAGIC, DP_DLL_STATE_VERSION, dp_dll_state_bytes (s));
   /* Snapshot the struct but NULL the borrowed `code` pointer + its ownership,
    * and the seven segments>1 buffer pointers (six packed separately below;
    * `sums` is pure epoch-local scratch, never meaningful across calls, so
@@ -764,7 +764,7 @@ dp_dll_get_state (const dp_dll_state_t *s, void *blob)
 int
 dp_dll_set_state (dp_dll_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (DLL_STATE_MAGIC, DLL_STATE_VERSION, dp_dll_state_bytes (s));
+  DP_SET_OPEN (DP_DLL_STATE_MAGIC, DP_DLL_STATE_VERSION, dp_dll_state_bytes (s));
   /* DECODE into a temporary, CHECK it whole, then COMMIT: nothing of `s`,
      pointer or value, is written before the last check that can refuse
      (doppler#2092). It used to read the struct straight into `s` and check
@@ -807,13 +807,13 @@ dp_dll_set_state (dp_dll_state_t *s, const void *blob)
   /* The carried remainder is what one conversion drops: under one phase-word
      step, 2^-32 cycles per sample (it is added to the next steer's frequency,
      so a forged value is a forged rate). */
-  if (!(t.inc_resid >= 0.0 && t.inc_resid <= nco_word_to_norm (1u)))
+  if (!(t.inc_resid >= 0.0 && t.inc_resid <= dp_nco_word_to_norm (1u)))
     return DP_ERR_INVALID;
   /* The output level divides every partial: finite and non-negative (zero
      is a level not yet seen, which the emit takes as 1), its count at most
      the mean's length. */
   if (!(t.out_level >= 0.0 && isfinite (t.out_level))
-      || t.out_level_n > DLL_OUT_LEVEL_PERIODS)
+      || t.out_level_n > DP_DLL_OUT_LEVEL_PERIODS)
     return DP_ERR_INVALID;
   /* The period must be one set_symbol_period would take (the predicate, not
      just finiteness): a subnormal period made inv_upd inf, then NaN, and the
@@ -955,7 +955,7 @@ int
 dp_dll_symbol_period_ok (size_t segments, double partials_per_symbol)
 {
   return segments > 1 && partials_per_symbol >= 2.0 /* NaN fails this */
-         && partials_per_symbol <= DLL_AID_MAX_PERIOD;
+         && partials_per_symbol <= DP_DLL_AID_MAX_PERIOD;
 }
 
 int
@@ -998,7 +998,7 @@ dp_dll_steps_max_out (dp_dll_state_t *state, size_t x_len)
  * call inside the loop — even never-taken — forces the compiler to assume
  * every state field is clobbered per iteration, spilling the register-
  * cached correlator/code-phase hot state; measured ~20% slower detached
- * on the symsync loops). Same mechanism as symsync_step_ted's literal
+ * on the symsync loops). Same mechanism as dp_symsync_step_ted's literal
  * TED. */
 /* ── The correlate ───────────────────────────────────────────────────────
  * dll_taps() is the one correlate dp_dll_steps() has: early, prompt, late
@@ -1012,7 +1012,7 @@ dp_dll_steps_max_out (dp_dll_state_t *state, size_t x_len)
  * The four taps are the four lanes of one vector: each reads the two grid
  * points around its phase and interpolates, and the vector is multiplied by
  * the sample's real part and by its imaginary part. The phase words are the
- * ones dll_accumulate() and dll_lock_accumulate() use, all integer. */
+ * ones dp_dll_accumulate() and dp_dll_lock_accumulate() use, all integer. */
 
 /* Four floats, one a tap: late, prompt, early, noise. */
 typedef float dll_lanes_t __attribute__ ((vector_size (16)));
@@ -1023,7 +1023,7 @@ typedef float dll_lanes_t __attribute__ ((vector_size (16)));
  * so there is no choice to store, restore or let go stale.
  *
  * At this spacing dp_dll_steps() can read early and late up to one phase word
- * away from where dll_accumulate() and dll_lock_accumulate(), the
+ * away from where dp_dll_accumulate() and dp_dll_lock_accumulate(), the
  * Despreader's correlate, read them: the two agree to the bound at
  * dll_taps_run(), not bit for bit. */
 static JM_FORCEINLINE int
@@ -1050,7 +1050,7 @@ dll_taps_run (dp_dll_state_t *s, const float _Complex *x, size_t k,
   const uint32_t grid_n = (uint32_t)(2u * s->sf);
   const uint32_t inc = s->code_nco.phase_inc, sp = s->tap_spacing;
   const uint32_t off = s->tap_off;
-  uint32_t       w   = dll_tap_base (s);
+  uint32_t       w   = dp_dll_tap_base (s);
   dll_lanes_t re = { crealf (s->acc_l), crealf (s->acc_p), crealf (s->acc_e),
                      crealf (s->acc_o) };
   dll_lanes_t im = { cimagf (s->acc_l), cimagf (s->acc_p), cimagf (s->acc_e),
@@ -1061,10 +1061,10 @@ dll_taps_run (dp_dll_state_t *s, const float _Complex *x, size_t k,
     {
       dll_lanes_t     v0, v1, mu;
       uint32_t        fp, fo;
-      const ptrdiff_t p  = nco_word_to_grid (w, grid_n, &fp);
-      const ptrdiff_t o  = nco_word_to_grid (w + off, grid_n, &fo);
-      const float     mp = nco_frac_to_weight (fp);
-      const float     mo = nco_frac_to_weight (fo);
+      const ptrdiff_t p  = dp_nco_word_to_grid (w, grid_n, &fp);
+      const ptrdiff_t o  = dp_nco_word_to_grid (w + off, grid_n, &fo);
+      const float     mp = dp_nco_frac_to_weight (fp);
+      const float     mo = dp_nco_frac_to_weight (fo);
       if (half_chip)
         {
           if (t)
@@ -1086,14 +1086,14 @@ dll_taps_run (dp_dll_state_t *s, const float _Complex *x, size_t k,
       else
         {
           uint32_t        fl, fe;
-          const ptrdiff_t l = nco_word_to_grid (w - sp, grid_n, &fl);
-          const ptrdiff_t e = nco_word_to_grid (w + sp, grid_n, &fe);
+          const ptrdiff_t l = dp_nco_word_to_grid (w - sp, grid_n, &fl);
+          const ptrdiff_t e = dp_nco_word_to_grid (w + sp, grid_n, &fe);
           v0 = (dll_lanes_t){ DLL_GRID (l), DLL_GRID (p), DLL_GRID (e),
                               DLL_GRID (o) };
           v1 = (dll_lanes_t){ DLL_GRID (l + 1), DLL_GRID (p + 1),
                               DLL_GRID (e + 1), DLL_GRID (o + 1) };
-          mu = (dll_lanes_t){ nco_frac_to_weight (fl), mp,
-                              nco_frac_to_weight (fe), mo };
+          mu = (dll_lanes_t){ dp_nco_frac_to_weight (fl), mp,
+                              dp_nco_frac_to_weight (fe), mo };
         }
       const dll_lanes_t r = v0 + mu * (v1 - v0);
       re += r * crealf (x[j]);
@@ -1122,14 +1122,14 @@ dll_taps (dp_dll_state_t *s, const float _Complex *x, size_t k)
 }
 
 /* One sample that may close something: correlate it, advance the code phase,
-   and return 1 if the code wrapped (dll_accumulate()'s return). */
+   and return 1 if the code wrapped (dp_dll_accumulate()'s return). */
 static JM_FORCEINLINE int
 dll_step_one (dp_dll_state_t *s, float _Complex d)
 {
   uint8_t carry;
   dll_taps (s, &d, 1);
-  (void)nco_step_u32_ovf (&s->code_nco, &carry);
-  s->chip_pos = nco_word_to_norm (s->code_nco.phase) * (double)s->sf;
+  (void)dp_nco_step_u32_ovf (&s->code_nco, &carry);
+  s->chip_pos = dp_nco_word_to_norm (s->code_nco.phase) * (double)s->sf;
   return carry;
 }
 
@@ -1150,7 +1150,7 @@ dll_block_len (const dp_dll_state_t *s, size_t left)
     {
       /* The partial's close as a word: rounded to within one, which the
          margin covers. Before the last partial it is inside the period. */
-      const uint64_t t = nco_norm_phase_to_word (
+      const uint64_t t = dp_nco_norm_phase_to_word (
           (double)(s->seg_idx + 1) * s->seg_chips / (double)s->sf);
       limit = t > 4u ? t - 4u : 0u;
     }
@@ -1174,7 +1174,7 @@ dll_block (dp_dll_state_t *s, const float _Complex *x, size_t x_len, size_t *n)
   s->code_nco.phase += (uint32_t)k * s->code_nco.phase_inc;
   /* From the last sample's post-advance phase: the only one anything
      reads. */
-  s->chip_pos = nco_word_to_norm (s->code_nco.phase) * (double)s->sf;
+  s->chip_pos = dp_nco_word_to_norm (s->code_nco.phase) * (double)s->sf;
   *n += k - 1;
   return 1;
 }
@@ -1186,8 +1186,8 @@ dll_block (dp_dll_state_t *s, const float _Complex *x, size_t x_len, size_t *n)
  * capacity is at least the bound AND the rate has stayed within the headroom
  * all call can only mean the bound is wrong: that aborts. The rate is read
  * at entry and after each steer, the only places it changes within a call:
- * the increment's one writer is dll_set_inc(), called only by dll_steer(),
- * and this kernel reaches dll_steer() three ways -- dll_update() at one
+ * the increment's one writer is dp_dll_set_inc(), called only by dp_dll_steer(),
+ * and this kernel reaches dp_dll_steer() three ways -- dp_dll_update() at one
  * segment, the look-back's steer at several, and aid_look()'s window steer
  * once a symbol period is set. A steer site that skipped the re-read would
  * keep a rate the aid had pushed past the headroom reading as inside it,
@@ -1198,7 +1198,7 @@ dll_block (dp_dll_state_t *s, const float _Complex *x, size_t x_len, size_t *n)
 static int
 dll_rate_in_headroom (const dp_dll_state_t *s)
 {
-  return nco_word_to_norm (s->code_nco.phase_inc) <= 2.0 * s->inv_tsamps;
+  return dp_nco_word_to_norm (s->code_nco.phase_inc) <= 2.0 * s->inv_tsamps;
 }
 #define DLL_BOUND_ENTER(state, x_len)                                         \
   const size_t dbg_bound = dp_dll_steps_max_out ((state), (x_len));           \
@@ -1259,7 +1259,7 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
           /* One segment: the whole period is the only window, so the
              look-back's winner is this epoch's own raw prompt sum. */
           state->win_p = state->acc_p;
-          dll_update (state);
+          dp_dll_update (state);
           DLL_BOUND_STEERED (state);
           lock_look (state, prompt, noise);
           if (emitted < max_out)
@@ -1448,10 +1448,10 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
                      comparison, so undo that here rather than mixing a
                      tsamps-scaled pp against a
                      raw ep/lp (that mismatch, off by roughly tsamps^2,
-                     pinned the discriminator at DLL_DISC_CLAMP on
+                     pinned the discriminator at DP_DLL_DISC_CLAMP on
                      essentially every epoch). */
                   double best_mag = best_abs * tsamps;
-                  dll_steer (state, (double)me * me, (double)ml * ml,
+                  dp_dll_steer (state, (double)me * me, (double)ml * ml,
                              best_mag * best_mag);
                   DLL_BOUND_STEERED (state);
                 }
@@ -1459,7 +1459,7 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
               /* Output: this epoch's own natural chunk sums, each over the
                  samples a chunk spans (seg_norm) and over the SLOWLY
                  tracked level of the look-back magnitude found above -- its
-                 plain mean over the first DLL_OUT_LEVEL_PERIODS periods,
+                 plain mean over the first DP_DLL_OUT_LEVEL_PERIODS periods,
                  then an EMA of that length (the header derives the
                  number). The level keeps the output near unit amplitude at
                  any input gain, which every timing detector downstream
@@ -1499,7 +1499,7 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
                     if (p > level)
                       level = p;
                   }
-              if (state->out_level_n < DLL_OUT_LEVEL_PERIODS)
+              if (state->out_level_n < DP_DLL_OUT_LEVEL_PERIODS)
                 state->out_level_n++;
               state->out_level
                   += (level - state->out_level) / (double)state->out_level_n;
@@ -1575,11 +1575,11 @@ dp_dll_hold_here (dp_dll_state_t *state)
 }
 
 /* The rate a held loop reports: the same integrator through the steer's
-   rate table, without the proportional term dll_held_command() leaves out,
+   rate table, without the proportional term dp_dll_held_command() leaves out,
    so code_rate (dp_dll_get_code_rate(), the "<prefix>.rate" probe and
    every status record that carries it) is the rate the held NCO runs at,
-   less the aid. The increment itself is dll_held_command(), converted by
-   dll_steer()'s held branch. */
+   less the aid. The increment itself is dp_dll_held_command(), converted by
+   dp_dll_steer()'s held branch. */
 static double
 held_code_rate (const dp_dll_state_t *s)
 {
@@ -1612,7 +1612,7 @@ dp_dll_set_coast (dp_dll_state_t *state, int coast)
 void
 dp_dll_set_rate_aid (dp_dll_state_t *state, double rate_aid)
 {
-  /* Just stores the bias; the next dll_update()/dp_dll_steps() period boundary
+  /* Just stores the bias; the next dp_dll_update()/dp_dll_steps() period boundary
      folds it into phase_inc (inv_tsamps*(1+rate_aid) + ctrl). Deliberately
      does NOT touch phase_inc here, so this is safe to call every period for
      continuous aiding without clobbering the loop's own steering -- a fresh
@@ -1673,7 +1673,7 @@ dp_dll_set_code_phase (dp_dll_state_t *state, double chips)
       else
         state->wrap_await = 1;
     }
-  state->code_nco.phase = nco_norm_phase_to_word (folded / sfd);
+  state->code_nco.phase = dp_nco_norm_phase_to_word (folded / sfd);
   state->chip_pos       = folded;
 }
 
@@ -1875,7 +1875,7 @@ dp_dll_get_code_phase_ahead (const dp_dll_state_t *state, size_t ahead)
 {
   const uint32_t ph
       = state->code_nco.phase + (uint32_t)ahead * state->code_nco.phase_inc;
-  return nco_word_to_norm (ph) * (double)state->sf;
+  return dp_nco_word_to_norm (ph) * (double)state->sf;
 }
 
 double

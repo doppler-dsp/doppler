@@ -18,10 +18,10 @@
 
 /* ── the exact interval ─────────────────────────────────────────────────── */
 
-ber_interval_t
+dp_ber_interval_t
 dp_ber_confidence (size_t errors, size_t symbols, double conf)
 {
-  ber_interval_t c;
+  dp_ber_interval_t c;
   double         alpha, eta;
   int            r;
 
@@ -73,7 +73,7 @@ dp_ber_meter_create (int m, size_t target_errors, double conf)
     return NULL;
   s                = dp_xcalloc (1, sizeof *s);
   s->m             = m;
-  s->bps           = mpsk_bps (m);
+  s->bps           = dp_mpsk_bps (m);
   s->target_errors = target_errors ? target_errors : DP_BER_TARGET_ERRORS;
   s->conf          = (conf > 0.0) ? conf : DP_BER_CONF;
   return s;
@@ -164,16 +164,16 @@ in_marker (size_t t, size_t t0, size_t n_marker, size_t period, size_t occ)
   return (off % period) < n_marker;
 }
 
-ber_align_t
+dp_ber_align_t
 dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
                      const uint8_t *truth, size_t truth_len, int m, size_t t0,
                      size_t n_marker, size_t period, int lag_span, double pfa)
 {
-  ber_align_t a;
+  dp_ber_align_t a;
   double stat[DP_BER_MAX_LAGS], phre[DP_BER_MAX_LAGS], phim[DP_BER_MAX_LAGS];
   size_t occ[DP_BER_MAX_LAGS];
   long   nl, best = -1;
-  double phi0 = mpsk_phi0 (m);
+  double phi0 = dp_mpsk_phi0 (m);
   size_t cap;
 
   a.lag   = 0;
@@ -325,7 +325,7 @@ dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
   return a;
 }
 
-ber_align_t
+dp_ber_align_t
 dp_ber_meter_detect (const dp_ber_meter_state_t *s, const float _Complex *rx,
                      size_t rx_len, size_t t0, size_t n_marker, size_t period,
                      int lag_span, double pfa)
@@ -352,7 +352,7 @@ size_t
 dp_ber_meter_score (dp_ber_meter_state_t *s, const float _Complex *rx,
                     size_t rx_len, size_t lo, size_t hi)
 {
-  double phi0     = mpsk_phi0 (s->m);
+  double phi0     = dp_mpsk_phi0 (s->m);
   double step     = 2.0 * M_PI / (double)s->m;
   double rot      = s->last.phase + phi0;
   int    lag      = s->last.lag;
@@ -391,8 +391,8 @@ dp_ber_meter_score (dp_ber_meter_state_t *s, const float _Complex *rx,
         s->errors++;
       /* Bit errors on the Gray labels — the mapping the receivers' own
          steps_bits() emits, so the two are directly comparable. */
-      gd = mpsk_gray_encode ((unsigned)d);
-      gt = mpsk_gray_encode ((unsigned)s->truth[(size_t)t]);
+      gd = dp_mpsk_gray_encode ((unsigned)d);
+      gt = dp_mpsk_gray_encode ((unsigned)s->truth[(size_t)t]);
       x  = gd ^ gt;
       for (int q = 0; q < s->bps; q++)
         s->bit_errors += (x >> q) & 1u;
@@ -404,7 +404,7 @@ dp_ber_meter_score (dp_ber_meter_state_t *s, const float _Complex *rx,
 }
 
 void
-dp_ber_meter_set_align (dp_ber_meter_state_t *s, ber_align_t align, size_t t0,
+dp_ber_meter_set_align (dp_ber_meter_state_t *s, dp_ber_align_t align, size_t t0,
                         size_t n_marker, size_t period)
 {
   s->last      = align;
@@ -420,20 +420,20 @@ dp_ber_meter_get_enough (const dp_ber_meter_state_t *s)
   return s->errors >= s->target_errors;
 }
 
-ber_interval_t
+dp_ber_interval_t
 dp_ber_meter_interval (const dp_ber_meter_state_t *s, size_t errors,
                        size_t symbols)
 {
   return dp_ber_confidence (errors, symbols, s->conf);
 }
 
-ber_interval_t
+dp_ber_interval_t
 dp_ber_meter_ser (const dp_ber_meter_state_t *s)
 {
   return dp_ber_confidence (s->errors, s->symbols, s->conf);
 }
 
-ber_interval_t
+dp_ber_interval_t
 dp_ber_meter_ber (const dp_ber_meter_state_t *s)
 {
   return dp_ber_confidence (s->bit_errors, s->bits, s->conf);
@@ -497,7 +497,7 @@ void
 dp_ber_meter_get_state (const dp_ber_meter_state_t *s, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_ber_meter_state_bytes (s));
-  dp_w_hdr (&w, BER_METER_STATE_MAGIC, BER_METER_STATE_VERSION,
+  dp_w_hdr (&w, DP_BER_METER_STATE_MAGIC, DP_BER_METER_STATE_VERSION,
             dp_ber_meter_state_bytes (s));
   dp_w_u64 (&w, (uint64_t)s->errors);
   dp_w_u64 (&w, (uint64_t)s->symbols);
@@ -512,7 +512,7 @@ dp_ber_meter_set_state (dp_ber_meter_state_t *s, const void *blob)
 {
   dp_reader_t r;
   int rc = dp_state_validate (blob, dp_ber_meter_state_bytes (s),
-                              BER_METER_STATE_MAGIC, BER_METER_STATE_VERSION);
+                              DP_BER_METER_STATE_MAGIC, DP_BER_METER_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   r             = dp_reader_init (blob, dp_ber_meter_state_bytes (s));

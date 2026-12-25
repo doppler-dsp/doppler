@@ -8,7 +8,7 @@
  * jitter is a real, measurable quantity rather than a sample-quantization
  * floor. This harness measures sigma_tau^2 (chips^2) DIRECTLY and
  * sub-sample-accurately: it drives the loop one sample at a time via the
- * inline dll_accumulate / dll_update composition API and, at each code-period
+ * inline dp_dll_accumulate / dp_dll_update composition API and, at each code-period
  * dump, compares the loop's unwrapped code phase (chip_pos + dumps*sf, a
  * double) against the exact true phase (sample_index / sps). The dump fires on
  * an integer sample, but the error uses the loop's exact fractional chip_pos
@@ -25,7 +25,7 @@
  * that law. SPAN: sigma_tau^2 rises steeply as gamma falls. NOISE-CROSS-NOISE:
  * sigma_tau^2 * gamma rises at low gamma (pure 1/gamma would keep it flat),
  * the signature of the 1/gamma^2 term -- muted (but not eliminated) versus
- * the old magnitude discriminator by DLL_DISC_CLAMP, which caps exactly the
+ * the old magnitude discriminator by DP_DLL_DISC_CLAMP, which caps exactly the
  * large-error swings from a noise-collapsed prompt power that would
  * otherwise drive this term (confirmed by temporarily lifting the clamp:
  * the rise recovers to ~1.5, so the gate below is tuned for the
@@ -98,8 +98,8 @@ disc_gain (const uint8_t *code, const float complex *sig)
       for (int p = 0; p < 6; p++)
         {
           for (size_t i = 0; i < (size_t)SF * SPS; i++)
-            dll_accumulate (&d, sig[i]);
-          dll_update (&d);
+            dp_dll_accumulate (&d, sig[i]);
+          dp_dll_update (&d);
           d.acc_e = d.acc_p = d.acc_l = 0.0f;
         }
       e[s] = dp_dll_get_last_error (&d);
@@ -130,9 +130,9 @@ disc_var (double gamma, const uint8_t *code, const float complex *sig,
               dp_awgn_generate (g, NBLK, nb, NBLK);
               pos = 0;
             }
-          dll_accumulate (&d, sig[i] + nb[pos++]);
+          dp_dll_accumulate (&d, sig[i] + nb[pos++]);
         }
-      dll_update (&d); /* one discriminator per epoch */
+      dp_dll_update (&d); /* one discriminator per epoch */
       d.acc_e = d.acc_p = d.acc_l = 0.0f;
       double e                    = dp_dll_get_last_error (&d);
       m += e;
@@ -180,10 +180,10 @@ phase_var (double gamma, double bn, const uint8_t *code,
               dp_awgn_generate (g, NBLK, nb, NBLK);
               pos = 0;
             }
-          int wrapped = dll_accumulate (&d, sig[i] + nb[pos++]);
+          int wrapped = dp_dll_accumulate (&d, sig[i] + nb[pos++]);
           if (!wrapped)
             continue;
-          dll_update (&d); /* one loop update per epoch */
+          dp_dll_update (&d); /* one loop update per epoch */
           d.acc_e = d.acc_p = d.acc_l = 0.0f;
           dumps++;
           if (dumps > warm)
@@ -307,7 +307,7 @@ main (int argc, char **argv)
     {
       if (span < 5.0)
         fail = 1; /* jitter rises steeply as SNR drops */
-      /* 1/gamma^2 noise-cross-noise term is present, muted by DLL_DISC_CLAMP
+      /* 1/gamma^2 noise-cross-noise term is present, muted by DP_DLL_DISC_CLAMP
        * (measured ~1.13 clamped vs ~1.5 with the clamp lifted -- see the
        * file doc comment); 1.05 still requires a real rise over the flat-
        * at-1.0 null while giving margin over the measured value. */

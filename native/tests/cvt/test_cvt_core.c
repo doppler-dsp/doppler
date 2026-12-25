@@ -133,20 +133,20 @@ main (void)
      would decode every bit INVERTED while looking perfectly locked, which
      is the one failure a round-trip test cannot see.
 
-     mpsk_constellation is JM_FORCEINLINE, so this costs no link edge. */
+     dp_mpsk_constellation is JM_FORCEINLINE, so this costs no link edge. */
   {
     uint8_t bit01[2] = { 0u, 1u };
     float   sym[2];
     DP_CHECK (dp_bin_to_nrz (bit01, 2u, sym, 2u) == 2u);
     for (unsigned g = 0; g < 2u; g++)
-      DP_CHECK (sym[g] == crealf (mpsk_constellation (g, 2)));
+      DP_CHECK (sym[g] == crealf (dp_mpsk_constellation (g, 2)));
     /* ...and the imaginary part is negligible, which is what makes
        taking the real part lossless in practice. NOT bit-zero: the
        constellation is built from cos/sin, and sin(pi) is ~1.2e-16
        rather than 0, so an exact comparison here fails on a value that
        is entirely correct. */
     for (unsigned g = 0; g < 2u; g++)
-      DP_CHECK (fabsf (cimagf (mpsk_constellation (g, 2))) < 1e-6f);
+      DP_CHECK (fabsf (cimagf (dp_mpsk_constellation (g, 2))) < 1e-6f);
   }
 
   /* Round trip over a pattern, both directions. */

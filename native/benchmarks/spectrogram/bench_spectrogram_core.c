@@ -126,7 +126,7 @@ add (config_t *cfg, int *nc, size_t nfft, size_t hop, size_t chunk, int direct,
      rows are #2094's. */
   c->s = dp_spectrogram_create (nfft, hop, DP_PSD_WINDOW_HANN, 0.0f, mode);
   c->p = direct ? dp_psd_create (nfft, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0,
-                                 0, ACC_TRACE_MEAN, 0.0)
+                                 0, DP_ACC_TRACE_MEAN, 0.0)
                 : NULL;
   if (!c->s || (direct && !c->p))
     return NULL;

@@ -39,7 +39,7 @@ SPS = 4
 BLOCK = 4096
 #: Symbols left out at the start, while the EMA fills from zero.
 SKIP = 200
-#: The carrier lock EMA's coefficient: CARRIER_NDA_LOCK_ALPHA in
+#: The carrier lock EMA's coefficient: DP_CARRIER_NDA_LOCK_ALPHA in
 #: carrier_nda_core.h, which is det_ema_alpha(0.0, 15.9) = 0.0501 rounded.
 #: The constant has no Python binding, so it is restated here; the
 #: spread assert fails if the C value moves.

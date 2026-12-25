@@ -339,7 +339,7 @@ OfdmObj_add_run (OfdmObject *self, PyObject *args, PyObject *kwds)
                              "polarity_offset", "first_phase", NULL };
   long long    class_index_raw     = 0LL;
   long long    count_raw           = 0LL;
-  long long    cyclic_prefix_raw   = OFDM_CP_DEFAULT;
+  long long    cyclic_prefix_raw   = DP_OFDM_CP_DEFAULT;
   long long    polarity_offset_raw = 0;
   long long    first_phase_raw     = 0;
   if (!PyArg_ParseTupleAndKeywords (

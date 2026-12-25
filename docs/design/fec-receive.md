@@ -40,7 +40,7 @@ order §7 gives, and the whole chain is `dp_ccsds_tm_frame_decode`.
 The order is not the encoder's reversed, and the reason is the ASM: it is
 inserted *third* on transmit and covered by the inner code, so a receiver must
 **Viterbi-decode first and look for the marker in the decoded bits.** That one
-fact is what `ccsds_tm_frame_layout_t`'s span-per-stage was built to express, read
+fact is what `dp_ccsds_tm_frame_layout_t`'s span-per-stage was built to express, read
 right to left.
 
 ______________________________________________________________________

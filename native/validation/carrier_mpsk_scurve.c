@@ -15,7 +15,7 @@
  * for every constellation point, so we average over all M to be robust to any
  * asymmetry.
  *
- * The harness drives the real carrier_mpsk_update() discriminator (a fresh,
+ * The harness drives the real dp_carrier_mpsk_update() discriminator (a fresh,
  * frozen loop per phi: norm_freq 0 so the wipe-off is identity, bn_fll 0 so
  * the FLL is inert and skipped on the first symbol) and reads s.last_error =
  * e(phi).
@@ -46,8 +46,8 @@ scurve_e (int m, double phi)
   for (int g = 0; g < m; g++)
     {
       dp_carrier_mpsk_reset (&s); /* clears have_prev so the FLL stays inert */
-      float complex p = mpsk_constellation (g, m) * rot;
-      carrier_mpsk_update (&s, p);
+      float complex p = dp_mpsk_constellation (g, m) * rot;
+      dp_carrier_mpsk_update (&s, p);
       acc += s.last_error;
     }
   return acc / (double)m;

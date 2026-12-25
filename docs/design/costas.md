@@ -7,15 +7,15 @@ description: "the BPSK carrier loop every despreader and DSSS receiver embeds: w
 `Costas` is the BPSK carrier loop the despreaders and the DSSS receivers
 embed by value. It is two inline steps and the state between them:
 
-- **`costas_wipeoff()`**, once a sample, de-rotates the input by the
+- **`dp_costas_wipeoff()`**, once a sample, de-rotates the input by the
     integer-phase `lo` NCO.
-- **`costas_update()`**, once an update (every `tsamps` samples), turns one
+- **`dp_costas_update()`**, once an update (every `tsamps` samples), turns one
     prompt `P` into a phase error, filters it, and steers the NCO.
 
 The block API, `dp_costas_steps()`, runs both over an integrate-and-dump of
 `tsamps` samples. It is the Python face (`doppler.track.Costas`). An
 embedder that forms its own prompt (the asynchronous receiver squares and
-sums partials, then hands `costas_update()` a unit phasor) calls the two
+sums partials, then hands `dp_costas_update()` a unit phasor) calls the two
 inline steps from its own loop.
 
 ## 1. What one update does
@@ -33,7 +33,7 @@ inline steps from its own loop.
 1. **Steer.** The NCO frequency is set to `integ / tsamps` radians per
     sample, and its phase steps by `kp·e`.
 1. **Lock.** `|Re P|/|P|` feeds an exponential average
-    (`COSTAS_LOCK_ALPHA`), and `dp_lockdet` decides `locked` on it.
+    (`DP_COSTAS_LOCK_ALPHA`), and `dp_lockdet` decides `locked` on it.
 
 The loop is the canonical one of loop-filter.md §2 (detector, filter,
 accumulating oscillator). The proportional term is applied as a phase step
@@ -93,7 +93,7 @@ the order-2 loop's memory layout is the one it has without them.
 loop-filter.md §13 anticipates this embedder: acquire on one order, track
 on the other.
 
-- **`costas_update()`** steps the active filter and steers from its
+- **`dp_costas_update()`** steps the active filter and steers from its
     `integ` and `kp`.
 - **The getters read the active filter:** `get_norm_freq`,
     `get_nco_freq`, `get_bn`, and the telemetry's `.freq` and `.nco`.
@@ -182,8 +182,8 @@ child's, not the parent's. `test_despreader_core.c` pins it on the despreader:
 - **Size:** `sf` and `order` are 64 bytes, the 56 of `sf` plus the order
     word padded to 8. The receiver holds three Costas, and the pool holds
     three per receiver.
-- **Time:** `costas_wipeoff()`, once a sample, has no order in it.
-    `costas_update()` has one branch on `order`, once an update, beside a
+- **Time:** `dp_costas_wipeoff()`, once a sample, has no order in it.
+    `dp_costas_update()` has one branch on `order`, once an update, beside a
     discriminator that divides and takes an absolute value. The bench
     rows `costas::steps` and `costas::steps[order=3]` time the two orders.
 
@@ -197,7 +197,7 @@ its C pins.
 
 - every existing `test_costas_core.c` pin, and the embedders' C tests;
 - an **independent order-2 recurrence** in `test_costas_core.c` §10e,
-    written from this page's §1 and not from `costas_update()`, which
+    written from this page's §1 and not from `dp_costas_update()`, which
     matches the library **to rounding**.
     - **How it is held:** the library and its tests build with
         `-ffast-math`, so a second translation unit may compute the float

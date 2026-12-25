@@ -29,7 +29,7 @@ Checks: >-
   -clang-analyzer-optin.performance.Padding,
 
 # optin.performance.Padding wants the fields of dp_f32_t/dp_f64_t/dp_i16_t
-# (buffer.h), dp_tlmr_t and wfm_source_t reordered to shrink padding. Those are
+# (buffer.h), dp_tlmr_t and dp_wfm_source_t reordered to shrink padding. Those are
 # PUBLIC structs: the field order is ABI, a consumer compiled against today's
 # header would be silently wrong against a reordered one, and the payoff is
 # bytes in a handful of long-lived objects rather than anything in a hot loop.

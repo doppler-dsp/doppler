@@ -38,7 +38,7 @@ The header explicitly delegates one of them: *"A caller choosing `n` is choosing
 
 ### Claim coverage — every prose claim in the header
 
-The campaign's order is header first: enumerate what the header asserts, then ask of each whether it is pinned, pinned only at literals, or absent. `NEW` marks a `test_carrier_nda_core.c` section this audit added; each was proved by sabotaging the implementation and watching it go red before it was trusted. **C-ONLY** marks a claim no binding can reach — chiefly everything about `carrier_nda_disc` itself, which is `JM_FORCEINLINE` and has no Python face (**F10**).
+The campaign's order is header first: enumerate what the header asserts, then ask of each whether it is pinned, pinned only at literals, or absent. `NEW` marks a `test_carrier_nda_core.c` section this audit added; each was proved by sabotaging the implementation and watching it go red before it was trusted. **C-ONLY** marks a claim no binding can reach — chiefly everything about `dp_carrier_nda_disc` itself, which is `JM_FORCEINLINE` and has no Python face (**F10**).
 
 | # | claim in `carrier_nda_core.h` | covered by |
 |---|---|---|
@@ -60,11 +60,11 @@ The campaign's order is header first: enumerate what the header asserts, then as
 | C16 | for the half-symbol arm the gain is `1/2 + 1/(M+1)` — 5/6, 7/10, 11/18 — against unity for constant modulus | §2.6 — unity confirmed; the closed form does **not** reproduce, F7 |
 | C17 | `bn` is in cycles per sample and n-invariant: the arm emits every sample, so `n` only sets the window length | C §7 + §2.10 |
 | C18 | the tracked carrier is the NCO centre plus the loop integrator; the instantaneous command is `get_nco_freq` | **C-ONLY** — unreachable from Python, see F9 |
-| C19 | lifecycle: m in {2,4,8}, `sps % n == 0`, `sps/n <= BOXCAR_MAX_LEN`; init == create; destroy may be NULL | C §1 §2 + §2.11 |
+| C19 | lifecycle: m in {2,4,8}, `sps % n == 0`, `sps/n <= DP_BOXCAR_MAX_LEN`; init == create; destroy may be NULL | C §1 §2 + §2.11 |
 | C20 | `reset` re-seeds to the create-time frequency with zero phase and clears arm, integrator, lock EMA and lock decision; config survives | C §6 + §2.11 |
 | C21 | four telemetry probes at the sample rate, `decim` the throttle, and the attach fails WHOLE | C telemetry + §2.11 |
 | C22 | pointer-free POD state: a whole-struct snapshot resumes the loop exactly, and the envelope rejects a clobbered blob | C serializable + §2.11 |
-| C23 | a NaN or degenerate arm sample yields zero, never a NaN into the loop filter | **C-ONLY** — C §9 (`carrier_nda_disc(0)` is exactly zero) |
+| C23 | a NaN or degenerate arm sample yields zero, never a NaN into the loop filter | **C-ONLY** — C §9 (`dp_carrier_nda_disc(0)` is exactly zero) |
 | C24 | the M-fold ambiguity is resolved downstream; the loop resolves to one of m carrier phases | §2.1 §2.3 — and the unstable equilibrium it implies, F11 |
 
 
@@ -93,7 +93,7 @@ The capability the object exists for. Every row starts from `init_norm_freq = 0`
 
 An RRC-shaped stream is the outlier and it is charged twice. Its steady-state accuracy drops by four orders — the M-th power of a pulse-shaped sample carries the pulse's own amplitude excursions into the discriminator — and its lock statistic falls far enough that M = 8 does not declare at all while M = 4 clears the threshold by 5%. Acquisition is unaffected. That the loop can be working while `locked` says otherwise is the subject of §2.2, and it is the single most important thing a caller can take from this report.
 
-The discriminator's own claims — the `{1, 1/2, 1/4}` scaling, the S-curve slope of 2, the `+-1` bound, the exact zero on a degenerate sample — are **C-ONLY** (**F10**). `carrier_nda_disc` is `JM_FORCEINLINE` and no binding reaches it, so measuring the loop and reporting it as the detector would be measuring whatever the binding happens to expose. `test_carrier_nda_core.c` sections 3, 9 and 14 and `native/validation/carrier_nda_scurve.c` carry them instead.
+The discriminator's own claims — the `{1, 1/2, 1/4}` scaling, the S-curve slope of 2, the `+-1` bound, the exact zero on a degenerate sample — are **C-ONLY** (**F10**). `dp_carrier_nda_disc` is `JM_FORCEINLINE` and no binding reaches it, so measuring the loop and reporting it as the detector would be measuring whatever the binding happens to expose. `test_carrier_nda_core.c` sections 3, 9 and 14 and `native/validation/carrier_nda_scurve.c` carry them instead.
 
 ### 2.2 Tracking and declaring are two different envelopes
 
@@ -355,7 +355,7 @@ The instantaneous NCO command — `dp_carrier_nda_get_nco_freq`, which the heade
 
 - **F9 · GAP** — `dp_carrier_nda_get_nco_freq` — the instantaneous NCO command, which the header calls the right readout for observing loop dynamics because its mean rides a ramp with no lag — is reachable from neither the Python face nor telemetry. `car.freq` emits the integrator-only estimate, which is what `norm_freq` already returns, so the two published views of the loop's frequency are the same view. Same shape as resamp's `get_ctrl_acc` before it was bound: the diagnostic that matters is the one the binding skipped. Filed as gh-735.
 
-- **F10 · C-ONLY** — `carrier_nda_disc` is `JM_FORCEINLINE` and has no binding, so every claim about the discriminator itself — the `{1, 1/2, 1/4}` scaling that equalises the S-curve slope, the slope of 2, the `+-1` bound, exact zero on a degenerate sample, and the twenty decades of scale invariance — is unreachable from Python by construction. It is carried by `test_carrier_nda_core.c` sections 3, 9 and 14 and by `native/validation/carrier_nda_scurve.c`; this report measures the LOOP those properties produce and says so wherever it does.
+- **F10 · C-ONLY** — `dp_carrier_nda_disc` is `JM_FORCEINLINE` and has no binding, so every claim about the discriminator itself — the `{1, 1/2, 1/4}` scaling that equalises the S-curve slope, the slope of 2, the `+-1` bound, exact zero on a degenerate sample, and the twenty decades of scale invariance — is unreachable from Python by construction. It is carried by `test_carrier_nda_core.c` sections 3, 9 and 14 and by `native/validation/carrier_nda_scurve.c`; this report measures the LOOP those properties produce and says so wherever it does.
 
 - **F11 · BY DESIGN** — The M-fold ambiguity has a sharp edge worth stating: the loop's stable phases are the 0-grid, so a pi/4-offset QPSK constellation — which is what `mpsk_map` produces, and what a caller will hand it — sits exactly on the detector's UNSTABLE equilibrium. On a noiseless stream seeded with zero frequency error the loop can hang there and report `lock = -1.0000`, a perfect ANTI-lock. Any carrier offset or any noise breaks it and the loop settles on a stable phase with `lock = +1`. Correct behaviour for an M-th-power detector, but it is how a validator or a caller measures -1 and concludes the detector is inverted, so it belongs in the record. `native/validation/carrier_nda_lock.c` documents the same trap from the other side.
 

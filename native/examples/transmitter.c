@@ -106,7 +106,7 @@ int
 main (int argc, char *argv[])
 {
   const char      *endpoint    = "nats://127.0.0.1:4222/iq";
-  dp_sample_type_t sample_type = CF64;
+  dp_sample_type_t sample_type = DP_CF64;
 
   if (argc > 1
       && (strcmp (argv[1], "--help") == 0 || strcmp (argv[1], "-h") == 0))
@@ -119,9 +119,9 @@ main (int argc, char *argv[])
   if (argc > 2)
     {
       if (strcmp (argv[2], "ci32") == 0)
-        sample_type = CI32;
+        sample_type = DP_CI32;
       else if (strcmp (argv[2], "cf64") == 0)
-        sample_type = CF64;
+        sample_type = DP_CF64;
       else
         {
           fprintf (stderr, "Unknown type '%s'. Use: ci32, cf64\n", argv[2]);
@@ -152,7 +152,7 @@ main (int argc, char *argv[])
   dp_thread_sleep_us (1000000);
 
   void *samples = NULL;
-  if (sample_type == CI32)
+  if (sample_type == DP_CI32)
     samples = malloc (BUFFER_SIZE * 2 * sizeof (int32_t));
   else
     samples = malloc (BUFFER_SIZE * sizeof (double _Complex));
@@ -171,7 +171,7 @@ main (int argc, char *argv[])
   while (keep_running)
     {
       int rc;
-      if (sample_type == CI32)
+      if (sample_type == DP_CI32)
         {
           generate_tone_ci32 ((int32_t *)samples, BUFFER_SIZE, SIGNAL_FREQ,
                               SAMPLE_RATE, phase);

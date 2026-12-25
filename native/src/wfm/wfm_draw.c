@@ -10,7 +10,7 @@
 
 #include "doppler/wfm/wfm_compose.h"
 
-#include "doppler/wlan/wlan_core.h" /* WLAN_OVERSAMPLE_MAX */
+#include "doppler/wlan/wlan_core.h" /* DP_WLAN_OVERSAMPLE_MAX */
 
 #include <math.h>
 
@@ -46,72 +46,72 @@ dp__wfm_draw_samples (uint32_t seed, unsigned epoch, size_t inst, size_t seg,
 }
 
 void
-dp_wfm_draw_segment (const wfm_segment_t *g, unsigned epoch, size_t inst,
+dp_wfm_draw_segment (const dp_wfm_segment_t *g, unsigned epoch, size_t inst,
                      size_t seg, wfm_seg_draw_t *out)
 {
   /* The timing draws key off the FIRST source's seed, so every source of an
      instance shares one timeline -- they are one emission, not several. */
   const uint32_t dseed = g->n_sources ? g->sources[0].seed : 1u;
-  out->on  = (g->ranged & WFM_RANGE_NUM_SAMPLES)
+  out->on  = (g->ranged & DP_WFM_RANGE_NUM_SAMPLES)
                  ? dp__wfm_draw_samples (dseed, epoch, inst, seg,
-                                         WFM_RANGE_NUM_SAMPLES, g->num_samples,
+                                         DP_WFM_RANGE_NUM_SAMPLES, g->num_samples,
                                          g->num_samples_hi)
                  : g->num_samples;
-  out->off = (g->ranged & WFM_RANGE_OFF_SAMPLES)
+  out->off = (g->ranged & DP_WFM_RANGE_OFF_SAMPLES)
                  ? dp__wfm_draw_samples (dseed, epoch, inst, seg,
-                                         WFM_RANGE_OFF_SAMPLES, g->off_samples,
+                                         DP_WFM_RANGE_OFF_SAMPLES, g->off_samples,
                                          g->off_samples_hi)
                  : g->off_samples;
-  out->delay = (g->ranged & WFM_RANGE_DELAY_SAMPLES)
+  out->delay = (g->ranged & DP_WFM_RANGE_DELAY_SAMPLES)
                    ? dp__wfm_draw_samples (
-                         dseed, epoch, inst, seg, WFM_RANGE_DELAY_SAMPLES,
+                         dseed, epoch, inst, seg, DP_WFM_RANGE_DELAY_SAMPLES,
                          g->delay_samples, g->delay_samples_hi)
                    : g->delay_samples;
 }
 
 void
-dp_wfm_draw_source (const wfm_source_t *src, unsigned epoch, size_t inst,
+dp_wfm_draw_source (const dp_wfm_source_t *src, unsigned epoch, size_t inst,
                     size_t seg, size_t k, wfm_src_draw_t *out)
 {
-  out->freq = (src->ranged & WFM_RANGE_FREQ)
+  out->freq = (src->ranged & DP_WFM_RANGE_FREQ)
                   ? dp_wfm_draw_range (src->seed, epoch, inst, seg, k,
-                                       WFM_RANGE_FREQ, src->freq, src->freq_hi)
+                                       DP_WFM_RANGE_FREQ, src->freq, src->freq_hi)
                   : src->freq;
-  out->snr  = (src->ranged & WFM_RANGE_SNR)
+  out->snr  = (src->ranged & DP_WFM_RANGE_SNR)
                   ? dp_wfm_draw_range (src->seed, epoch, inst, seg, k,
-                                       WFM_RANGE_SNR, src->snr, src->snr_hi)
+                                       DP_WFM_RANGE_SNR, src->snr, src->snr_hi)
                   : src->snr;
   out->level
-      = (src->ranged & WFM_RANGE_LEVEL)
+      = (src->ranged & DP_WFM_RANGE_LEVEL)
             ? dp_wfm_draw_range (src->seed, epoch, inst, seg, k,
-                                 WFM_RANGE_LEVEL, src->level, src->level_hi)
+                                 DP_WFM_RANGE_LEVEL, src->level, src->level_hi)
             : src->level;
   out->f_end
-      = (src->ranged & WFM_RANGE_FEND)
+      = (src->ranged & DP_WFM_RANGE_FEND)
             ? dp_wfm_draw_range (src->seed, epoch, inst, seg, k,
-                                 WFM_RANGE_FEND, src->f_end, src->f_end_hi)
+                                 DP_WFM_RANGE_FEND, src->f_end, src->f_end_hi)
             : src->f_end;
-  out->doppler = (src->ranged & WFM_RANGE_DOPPLER)
+  out->doppler = (src->ranged & DP_WFM_RANGE_DOPPLER)
                      ? dp_wfm_draw_range (src->seed, epoch, inst, seg, k,
-                                          WFM_RANGE_DOPPLER, src->doppler,
+                                          DP_WFM_RANGE_DOPPLER, src->doppler,
                                           src->doppler_hi)
                      : src->doppler;
   out->doppler_rate
-      = (src->ranged & WFM_RANGE_DOPPLER_RATE)
+      = (src->ranged & DP_WFM_RANGE_DOPPLER_RATE)
             ? dp_wfm_draw_range (src->seed, epoch, inst, seg, k,
-                                 WFM_RANGE_DOPPLER_RATE, src->doppler_rate,
+                                 DP_WFM_RANGE_DOPPLER_RATE, src->doppler_rate,
                                  src->doppler_rate_hi)
             : src->doppler_rate;
 }
 
 size_t
-dp_wfm_compose_spans (const wfm_segment_t *segs, size_t n_segs,
-                      wfm_span_t *out, size_t cap)
+dp_wfm_compose_spans (const dp_wfm_segment_t *segs, size_t n_segs,
+                      dp_wfm_span_t *out, size_t cap)
 {
   size_t total = 0, pos = 0;
   for (size_t i = 0; i < n_segs; i++)
     {
-      const wfm_segment_t *g    = &segs[i];
+      const dp_wfm_segment_t *g    = &segs[i];
       size_t               reps = g->repeats ? g->repeats : 1;
       for (size_t inst = 0; inst < reps; inst++)
         {
@@ -120,7 +120,7 @@ dp_wfm_compose_spans (const wfm_segment_t *segs, size_t n_segs,
           wfm_seg_draw_t d;
           dp_wfm_draw_segment (g, 0, inst, i, &d);
           if (out && total < cap)
-            out[total] = (wfm_span_t){ .seg      = i,
+            out[total] = (dp_wfm_span_t){ .seg      = i,
                                        .instance = inst,
                                        .start    = pos,
                                        .delay    = d.delay,
@@ -134,13 +134,13 @@ dp_wfm_compose_spans (const wfm_segment_t *segs, size_t n_segs,
 }
 
 size_t
-dp_wfm_compose_draws (const wfm_segment_t *segs, size_t n_segs,
-                      wfm_draw_t *out, size_t cap)
+dp_wfm_compose_draws (const dp_wfm_segment_t *segs, size_t n_segs,
+                      dp_wfm_draw_t *out, size_t cap)
 {
   size_t total = 0, pos = 0;
   for (size_t i = 0; i < n_segs; i++)
     {
-      const wfm_segment_t *g    = &segs[i];
+      const dp_wfm_segment_t *g    = &segs[i];
       size_t               reps = g->repeats ? g->repeats : 1;
       for (size_t inst = 0; inst < reps; inst++)
         {
@@ -153,7 +153,7 @@ dp_wfm_compose_draws (const wfm_segment_t *segs, size_t n_segs,
               wfm_src_draw_t v;
               dp_wfm_draw_source (&g->sources[k], 0, inst, i, k, &v);
               if (out && total < cap)
-                out[total] = (wfm_draw_t){ .seg          = i,
+                out[total] = (dp_wfm_draw_t){ .seg          = i,
                                            .instance     = inst,
                                            .src          = k,
                                            .start        = pos,
@@ -179,20 +179,20 @@ dp_wfm_compose_draws (const wfm_segment_t *segs, size_t n_segs,
    refused by name in ofdm_source_error; a NaN compares false and takes the
    default, so it reaches no size or index. */
 double
-dp_wfm_source_bandwidth (const wfm_source_t *src)
+dp_wfm_source_bandwidth (const dp_wfm_source_t *src)
 {
   return src->bandwidth > 0.0 ? src->bandwidth : 20e6;
 }
 
 unsigned
-dp_wfm_source_oversample (const wfm_source_t *src, double fs, const char **why)
+dp_wfm_source_oversample (const dp_wfm_source_t *src, double fs, const char **why)
 {
   const double m  = dp_wfm_whole_multiple (fs, dp_wfm_source_bandwidth (src));
   const char  *no = NULL;
   if (m == 0.0)
     no = "fs must be an integer multiple of bandwidth: the oversampling "
          "is done by a larger transform, not a resampler";
-  else if (m > (double)WLAN_OVERSAMPLE_MAX)
+  else if (m > (double)DP_WLAN_OVERSAMPLE_MAX)
     no = "fs over bandwidth is at most 128";
   if (why)
     *why = no;
@@ -200,13 +200,13 @@ dp_wfm_source_oversample (const wfm_source_t *src, double fs, const char **why)
 }
 
 size_t
-dp_wfm_source_window (const wfm_source_t *src, double fs)
+dp_wfm_source_window (const dp_wfm_source_t *src, double fs)
 {
-  if (src->window != WFM_WINDOW_UNSET)
+  if (src->window != DP_WFM_WINDOW_UNSET)
     return src->window;
   /* Only an ofdm source (type frames) has a window to resolve: any other
      type renders with none, whatever its fs and bandwidth are. */
-  if (src->type != WFM_SYNTH_FRAMES)
+  if (src->type != DP_WFM_SYNTH_FRAMES)
     return 0;
   /* An lte or nr source (standard not auto) has no window unless one is
      given: no 3GPP clause sets one (docs/design/cellular.md, section 9). */
@@ -217,5 +217,5 @@ dp_wfm_source_window (const wfm_source_t *src, double fs)
      a rate with no oversampling has none, and the unset value is left for
      dp_wfm_ofdm_fs_error to refuse. */
   const unsigned m = dp_wfm_source_oversample (src, fs, NULL);
-  return m ? dp_wlan_window_standard (m) : WFM_WINDOW_UNSET;
+  return m ? dp_wlan_window_standard (m) : DP_WFM_WINDOW_UNSET;
 }

@@ -210,7 +210,7 @@ class NCO:
         + ctrl_inc` each sample -- so a loop filter can drive the NCO with its
         full per-sample output (integrator + proportional term) without the
         caller ever touching the NCO's own configured rate. Mirrors
-        `lo_step_ctrl`/`dp_lo_steps_ctrl` (native/inc/doppler/lo/lo_core.h),
+        `dp_lo_step_ctrl`/`dp_lo_steps_ctrl` (native/inc/doppler/lo/lo_core.h),
         which does this for the CF32 phasor output; this is the same
         control-port pattern for NCO's raw phase output. With every `ctrl[i] ==
         0` this is bit-identical to dp_nco_steps_u32().
@@ -350,7 +350,7 @@ class NCO:
         "does this input produce an output") that must detect a period boundary
         while the rate is being actively steered. A forward crossing is a carry
         (one EXTRA output/load), a backward one a borrow (one FEWER); see
-        nco_step_u32_ovf_ctrl for why the sign cannot be recovered after the
+        dp_nco_step_u32_ovf_ctrl for why the sign cannot be recovered after the
         fold, nor taken from `ctrl` alone. With every `ctrl[i] == 0` and
         `norm_freq` in [0, 1) this is bit-identical to dp_nco_steps_u32_ovf().
 

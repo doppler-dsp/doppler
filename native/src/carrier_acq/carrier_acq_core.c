@@ -82,7 +82,7 @@ dp_carrier_acq_create (double sample_rate_hz, double symbol_rate_hz,
 
   s->psd
       = dp_psd_create (n_fft, sample_rate_hz, window, beta, zero_pad,
-                       /*full_scale=*/1.0, /*bits=*/0, /*mode=*/ACC_TRACE_MEAN,
+                       /*full_scale=*/1.0, /*bits=*/0, /*mode=*/DP_ACC_TRACE_MEAN,
                        /*alpha=*/0.1);
   if (!s->psd)
     {
@@ -133,7 +133,7 @@ dp_carrier_acq_create (double sample_rate_hz, double symbol_rate_hz,
    * aggregated over, and a plain mean would be biased upward by it. */
   s->det = dp_correlator_create_detector_1d (
       ref, s->nfft, /*dwell=*/1, /*noise_lo=*/0,
-      /*noise_hi=*/s->nfft - 1, DET_NOISE_MEDIAN,
+      /*noise_hi=*/s->nfft - 1, DP_DET_NOISE_MEDIAN,
       /*threshold=*/0.0f, /*nthreads=*/1);
   free (ref);
   if (!s->det)
@@ -423,7 +423,7 @@ dp_carrier_acq_state_bytes (const dp_carrier_acq_state_t *s)
 void
 dp_carrier_acq_get_state (const dp_carrier_acq_state_t *s, void *blob)
 {
-  DP_GET_OPEN (CARRIER_ACQ_STATE_MAGIC, CARRIER_ACQ_STATE_VERSION,
+  DP_GET_OPEN (DP_CARRIER_ACQ_STATE_MAGIC, DP_CARRIER_ACQ_STATE_VERSION,
                dp_carrier_acq_state_bytes (s));
   carrier_acq_extra_t extra = {
     .nfft         = (uint64_t)s->nfft,
@@ -452,7 +452,7 @@ dp_carrier_acq_get_state (const dp_carrier_acq_state_t *s, void *blob)
 int
 dp_carrier_acq_set_state (dp_carrier_acq_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (CARRIER_ACQ_STATE_MAGIC, CARRIER_ACQ_STATE_VERSION,
+  DP_SET_OPEN (DP_CARRIER_ACQ_STATE_MAGIC, DP_CARRIER_ACQ_STATE_VERSION,
                dp_carrier_acq_state_bytes (s));
   carrier_acq_extra_t extra;
   dp_r_bytes (&_r, &extra, sizeof extra);

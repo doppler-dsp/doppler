@@ -223,9 +223,9 @@ extern "C"
  * ddc + psd children + the pending decimated samples (sized to n*navg);
  * display/rate config restored by create. */
 /** @brief State-blob magic ('SPAN'); set_state() rejects any other. */
-#define SPECAN_STATE_MAGIC DP_FOURCC ('S','P','A','N')
+#define DP_SPECAN_STATE_MAGIC DP_FOURCC ('S','P','A','N')
 /** @brief State-blob layout version; set_state() rejects any other. */
-#define SPECAN_STATE_VERSION 1u
+#define DP_SPECAN_STATE_VERSION 1u
 /**
  * @brief Size in bytes of this analyzer's state blob.
  * @param state  Must be non-NULL.

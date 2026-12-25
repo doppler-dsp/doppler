@@ -10,7 +10,7 @@
 #include "doppler/ccsds_tm/ccsds_tm.h"
 #include "doppler/viterbi/viterbi_core.h"
 
-const conv_code_t dp_CCSDS_TM_CONV = {
+const dp_conv_code_t dp_CCSDS_TM_CONV = {
   .k      = 7u,
   .n      = 2u,
   .poly   = { 0171u, 0133u },

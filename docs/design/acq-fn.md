@@ -54,7 +54,7 @@ alongside** the OO API, never a replacement.
 - **`acq_fn` state** (`dp_correlator_state_bytes` / `dp_correlator_get_state` in
     `native/src/correlator/correlator_core.c`, version 6), in the order it is written:
 
-    1. the envelope, then `search_extra_t`: `n`, `n_noncoh`, `max_peaks`, the
+    1. the envelope, then `dp_search_extra_t`: `n`, `n_noncoh`, `max_peaks`, the
         running sample offset `samples_consumed` (the code-phase anchor,
         carried so a resumed pod keeps a continuous phase reference),
         `nc_count`, `n_twins`, the block epoch and `rate_hyps` (the number of

@@ -35,8 +35,8 @@ main (void)
   DP_CHECK (dp_u8_to_f32_create (-1) == NULL);
   DP_CHECK (dp_u8_to_f32_create (2) == NULL);
 
-  dp_u8_to_f32_state_t *sh = dp_u8_to_f32_create (U8_TO_F32_SHIFT);
-  dp_u8_to_f32_state_t *mp = dp_u8_to_f32_create (U8_TO_F32_MIDPOINT);
+  dp_u8_to_f32_state_t *sh = dp_u8_to_f32_create (DP_U8_TO_F32_SHIFT);
+  dp_u8_to_f32_state_t *mp = dp_u8_to_f32_create (DP_U8_TO_F32_MIDPOINT);
   DP_REQUIRE (sh != NULL && mp != NULL);
 
   /* 2. shift is exact over the whole domain */

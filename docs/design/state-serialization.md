@@ -214,15 +214,15 @@ void
 dp_lo_get_state (const dp_lo_state_t *state, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_lo_state_bytes (state));
-  dp_w_hdr (&w, LO_STATE_MAGIC, LO_STATE_VERSION, dp_lo_state_bytes (state));
+  dp_w_hdr (&w, DP_LO_STATE_MAGIC, DP_LO_STATE_VERSION, dp_lo_state_bytes (state));
   dp_w_u32 (&w, state->phase);     /* pack the module's own fields */
 }
 
 int
 dp_lo_set_state (dp_lo_state_t *state, const void *blob)
 {
-  int rc = dp_state_validate (blob, dp_lo_state_bytes (state), LO_STATE_MAGIC,
-                              LO_STATE_VERSION);
+  int rc = dp_state_validate (blob, dp_lo_state_bytes (state), DP_LO_STATE_MAGIC,
+                              DP_LO_STATE_VERSION);
   if (rc != DP_OK)
     return rc;                      /* wrong object / version / size → reject */
   dp_reader_t r = dp_reader_init (blob, dp_lo_state_bytes (state));
@@ -263,8 +263,8 @@ checked form, with that member's predicate ANDed into its own `OK`.
 ```c
 /* native/src/loop_filter/loop_filter_core.c */
 DP_DEFINE_POD_STATE_CHECKED(dp_loop_filter, dp_loop_filter_state_t,
-                            LOOP_FILTER_STATE_MAGIC,
-                            LOOP_FILTER_STATE_VERSION,
+                            DP_LOOP_FILTER_STATE_MAGIC,
+                            DP_LOOP_FILTER_STATE_VERSION,
                             dp_loop_filter_state_ok)
 ```
 
@@ -318,14 +318,14 @@ size_t dp_delay_state_bytes(const dp_delay_state_t *s)
 
 void dp_delay_get_state(const dp_delay_state_t *s, void *blob)
 {
-  DP_GET_OPEN(DELAY_STATE_MAGIC, DELAY_STATE_VERSION, dp_delay_state_bytes(s));
+  DP_GET_OPEN(DP_DELAY_STATE_MAGIC, DP_DELAY_STATE_VERSION, dp_delay_state_bytes(s));
   dp_w_u64(&_w, s->head);
   dp_w_bytes(&_w, s->buf, 2 * s->capacity * sizeof(double _Complex));
 }
 
 int dp_delay_set_state(dp_delay_state_t *s, const void *blob)
 {
-  DP_SET_OPEN(DELAY_STATE_MAGIC, DELAY_STATE_VERSION, dp_delay_state_bytes(s));
+  DP_SET_OPEN(DP_DELAY_STATE_MAGIC, DP_DELAY_STATE_VERSION, dp_delay_state_bytes(s));
   /* The head indexes the ring, and the envelope never reads it: check it
      with the ring predicate before anything is written. */
   size_t head = (size_t)dp_r_u64(&_r);
@@ -393,15 +393,15 @@ the composition's own fields if it committed them first
 size_t
 dp_ddc_state_bytes (const dp_ddc_state_t *s)
 {
-  return sizeof (dp_state_hdr_t) + sizeof (ddc_extra_t)
+  return sizeof (dp_state_hdr_t) + sizeof (dp_ddc_extra_t)
          + dp_lo_state_bytes (s->lo) + dp_RateConverter_state_bytes (s->rc);
 }
 
 void
 dp_ddc_get_state (const dp_ddc_state_t *s, void *blob)
 {
-  DP_GET_OPEN (DDC_STATE_MAGIC, DDC_STATE_VERSION, dp_ddc_state_bytes (s));
-  dp_w_f64 (&_w, s->rc->rate); /* ddc_extra_t */
+  DP_GET_OPEN (DP_DDC_STATE_MAGIC, DP_DDC_STATE_VERSION, dp_ddc_state_bytes (s));
+  dp_w_f64 (&_w, s->rc->rate); /* dp_ddc_extra_t */
   DP_W_CHILD (&_w, dp_lo, s->lo);
   DP_W_CHILD (&_w, dp_RateConverter, s->rc);
 }
@@ -409,8 +409,8 @@ dp_ddc_get_state (const dp_ddc_state_t *s, void *blob)
 int
 dp_ddc_set_state (dp_ddc_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (DDC_STATE_MAGIC, DDC_STATE_VERSION, dp_ddc_state_bytes (s));
-  if (dp_r_f64 (&_r) != s->rc->rate) /* ddc_extra_t.rate is the layout key */
+  DP_SET_OPEN (DP_DDC_STATE_MAGIC, DP_DDC_STATE_VERSION, dp_ddc_state_bytes (s));
+  if (dp_r_f64 (&_r) != s->rc->rate) /* dp_ddc_extra_t.rate is the layout key */
     return DP_ERR_INVALID;
   DP_R_CHILD (&_r, dp_lo, s->lo);
   DP_R_CHILD (&_r, dp_RateConverter, s->rc);

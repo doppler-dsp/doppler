@@ -109,18 +109,18 @@ _test_arg_validation (void)
          cascade rebuild, not the retired NDA arm's dumps per symbol. So it
          derives to the coherent-bound default, not the old "largest divisor
          of sps in {4,2,1}" (which gave 4 and did not decode). */
-      DP_CHECK (dp_dsss_receiver_get_n (rx) == MPSK_RX_M_OUT_DEFAULT);
+      DP_CHECK (dp_dsss_receiver_get_n (rx) == DP_MPSK_RX_M_OUT_DEFAULT);
       DP_CHECK (dp_dsss_receiver_get_chip_phase (rx) == 0.0);
       DP_CHECK (dp_dsss_receiver_get_code_rate (rx) == 1.0);
       /* settle_time is the demodulator's, at the bandwidths this receiver
          builds it with: the header's 778.5 symbols. Sabotaged by returning
          half of it. */
       DP_CHECK (dp_dsss_receiver_get_settle_time (rx)
-                == dp_loop_filter_settle_time (DSSS_RX_DEMOD_BN_TIMING,
-                                               DSSS_RX_DEMOD_ZETA,
+                == dp_loop_filter_settle_time (DP_DSSS_RX_DEMOD_BN_TIMING,
+                                               DP_DSSS_RX_DEMOD_ZETA,
                                                DP_LOOP_FILTER_SETTLE_EPS)
                        + dp_loop_filter_settle_time (
-                           DSSS_RX_DEMOD_BN_CARRIER, DSSS_RX_DEMOD_ZETA,
+                           DP_DSSS_RX_DEMOD_BN_CARRIER, DP_DSSS_RX_DEMOD_ZETA,
                            DP_LOOP_FILTER_SETTLE_EPS));
       DP_CHECK_NEAR (dp_dsss_receiver_get_settle_time (rx), 778.47, 0.01);
       dp_dsss_receiver_destroy (rx);
@@ -270,7 +270,7 @@ _test_acquire_and_decode (void)
 
 /* ── Isolated proof for the planned pre-despread carrier composition ──────
  * (task #93/#94, ~/.claude/plans/crystalline-knitting-hopper.md): does
- * costas_wipeoff() -> dp_dll_steps(segments=4) -> costas_update(), chunked one
+ * dp_costas_wipeoff() -> dp_dll_steps(segments=4) -> dp_costas_update(), chunked one
  * code period at a time, actually track a Doppler RATE (not just a static
  * residual) when composed from the raw primitives -- before that exact
  * sequence gets wired into dsss_receiver_core.c's own internals (task #95).
@@ -315,7 +315,7 @@ _run_ramp_composition (const uint8_t *code, size_t sf, size_t spc, double fs,
     {
       const float _Complex *chunk = x + p * tsamps;
       for (size_t i = 0; i < tsamps; i++)
-        wiped[i] = costas_wipeoff (&car, chunk[i]);
+        wiped[i] = dp_costas_wipeoff (&car, chunk[i]);
       const size_t n_out = dp_dll_steps (dll, wiped, tsamps, parts, cap);
       most               = n_out > most ? n_out : most;
       if (n_out == 0)
@@ -327,7 +327,7 @@ _run_ramp_composition (const uint8_t *code, size_t sf, size_t spc, double fs,
       float _Complex prompt = 0.0f;
       for (size_t k = 0; k < n_out; k++)
         prompt += parts[k] * (crealf (parts[k]) >= 0.0f ? 1.0f : -1.0f);
-      costas_update (&car, prompt);
+      dp_costas_update (&car, prompt);
     }
   DP_CHECK_MSG (most < cap, "no period's call filled the partials' capacity");
 
@@ -605,7 +605,7 @@ _test_carry_buffer_state_roundtrip (void)
         DP_REQUIRE (cp != NULL);
         memcpy (cp, blob, cb);
         const size_t at = sizeof (dp_state_hdr_t)
-                          + offsetof (dsss_receiver_extra_t, car_carry_len);
+                          + offsetof (dp_dsss_receiver_extra_t, car_carry_len);
         uint64_t     v;
         memcpy (&v, cp + at, sizeof v);
         DP_CHECK (v == rx->car_carry_len);
@@ -666,7 +666,7 @@ _test_accessor_coverage (void)
   DP_CHECK (dp_dsss_receiver_configure_chain_raw (rx, 0, 8, 4) == -1);
   DP_CHECK (dp_dsss_receiver_configure_chain_raw (rx, 4, 8, 3) == -1);
   /* An n outside dp_ratesync_m_ok() that still divides sps: odd, under 2,
-     over RATESYNC_MAX_M. Each passed the old n >= 1 && sps % n == 0 check
+     over DP_RATESYNC_MAX_M. Each passed the old n >= 1 && sps % n == 0 check
      and aborted in the rebuild's MpskReceiver create (doppler#2426). Each
      refusal leaves the receiver on its grid. */
   DP_CHECK (dp_dsss_receiver_configure_chain_raw (rx, 4, 6, 3) == -1);
@@ -688,7 +688,7 @@ _test_accessor_coverage (void)
           4, odd_sps[k], 0);
       DP_REQUIRE (r != NULL);
       const int n = dp_dsss_receiver_get_n (r);
-      DP_CHECK ((size_t)n == mpsk_rx_derive_m_out ((double)odd_sps[k], 0));
+      DP_CHECK ((size_t)n == dp_mpsk_rx_derive_m_out ((double)odd_sps[k], 0));
       DP_CHECK (dp_dsss_receiver_configure_chain_raw (r, 4, odd_sps[k], n)
                 == 0);
       DP_CHECK (dp_dsss_receiver_get_n (r) == n);
@@ -1022,8 +1022,8 @@ _test_no_symbol_is_dropped (void)
       twin_ok &= kc == kt && memcmp (oc, ot, kc * sizeof *oc) == 0;
     }
   DP_CHECK_MSG (twin_ok, "the twin delivers the original's stream");
-  dsss_receiver_extra_t *ex
-      = (dsss_receiver_extra_t *)(blob + sizeof (dp_state_hdr_t));
+  dp_dsss_receiver_extra_t *ex
+      = (dp_dsss_receiver_extra_t *)(blob + sizeof (dp_state_hdr_t));
   ex->hold_len = (uint64_t)t->hold_cap + 1;
   DP_CHECK_MSG (dp_dsss_receiver_set_state (t, blob) == DP_ERR_INVALID,
                 "a held count past the store is refused");
@@ -1074,7 +1074,7 @@ _test_a_grid_change_waits_for_the_store (void)
   const size_t was = r->hold_len, old_cap = r->hold_cap;
   /* sps moves the bound (the converter's ratio is proportional to it;
      segments cancels between the Dll's partials and the ratio) */
-  const int n16 = (int)mpsk_rx_derive_m_out (16.0, 0);
+  const int n16 = (int)dp_mpsk_rx_derive_m_out (16.0, 0);
   DP_CHECK_MSG (dp_dsss_receiver_configure_chain_raw (r, 4, 16, n16) == -1
                     && r->hold_len == was && r->sps == 8,
                 "a grid change is refused while symbols are held");

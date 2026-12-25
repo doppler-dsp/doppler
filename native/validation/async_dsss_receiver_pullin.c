@@ -149,9 +149,9 @@
  * 43 at 2.8 GHz at 4 segments, pinned) and, read off carrier_nda built
  * from the receiver's own loop and closed with one update of transport
  * delay, the false-alarm rate on noise against
- * ASYNC_DSSS_RX_CAR_LOCK_PFA (asserted on one 2,000,000-block noise read
+ * DP_ASYNC_DSSS_RX_CAR_LOCK_PFA (asserted on one 2,000,000-block noise read
  * a carrier, family-wise 95% over the two, `# carrier_lock_pfa`) and the
- * miss rate at the floor against 1 - ASYNC_DSSS_RX_CAR_LOCK_PD, at the
+ * miss rate at the floor against 1 - DP_ASYNC_DSSS_RX_CAR_LOCK_PD, at the
  * count and, printed, at one fewer; `# carrier_lock_segments`: the
  * count at every segment count tried, with its delay.
  *
@@ -219,7 +219,7 @@ static double pi_fs = DP_CCSDS_415_FS;
 #define PI_SUSTAIN PI_BLOCKS (200.0 * PI_PUSH / DP_CCSDS_415_FS)
 /* The pull-in's test (t_pull_s): the carrier's frequency error against the
    truth inside this fraction of the loop's own pull-in bound
-   (ASYNC_DSSS_RX_CARRIER_PULLIN_HZ at its bandwidth), half of it. */
+   (DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ at its bandwidth), half of it. */
 #define PI_PULL_FRAC 0.5
 /* Draws a cell in the sweep: 60, the count the floor brief's paired-seed
    run makes, and the least at which 415.1-B-1 §7.4.1 can be DEMONSTRATED
@@ -273,7 +273,7 @@ typedef struct
      row (dp_correlator_get_doppler_res_hz()) and half a search sample in
      chips; the carrier loop's unambiguous range 1/(4T) (its squared
      detector over one code period) and its pull-in
-     (ASYNC_DSSS_RX_CARRIER_PULLIN_HZ); the code discriminator's half
+     (DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ); the code discriminator's half
      spacing. */
   double base_row_hz, base_half_sample_chip, base_unamb_hz, base_pullin_hz;
   double base_half_spacing_chip;
@@ -461,7 +461,7 @@ typedef struct
 static dp_hist_t pi_hist[PI_CELLS][2][PQ_N];
 static double    pi_cell_key[PI_CELLS][3];
 /* The largest window age the lag instrument read (lag.epoch_T, updates):
-   the first term of ASYNC_DSSS_RX_CAR_LOOP_DELAY, derived under one
+   the first term of DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY, derived under one
    update. */
 static double pi_age_max = 0.0;
 
@@ -593,11 +593,11 @@ win_frac (const uint8_t *ind, const float *e_car, const float *e_cod,
 /* One draw: the receiver on `secs` of the scene. */
 /* The carrier loop's mean discriminator slope at per-update SNR rho, as
    the receiver forms it: carrier_nda at M = 2 with the unit denominator
-   the receiver builds (ASYNC_DSSS_RX_CAR_DEN_ALPHA, the design update SNR
+   the receiver builds (DP_ASYNC_DSSS_RX_CAR_DEN_ALPHA, the design update SNR
    rho, the noise power handed in), each update the window sum on a
    carrier at +/-PI_SLOPE_D rad of unit amplitude plus the shipped awgn at
    rho, and the error the loop filter is handed,
-   carrier_nda_loop_error() of dp_carrier_nda_get_last_error(). Common
+   dp_carrier_nda_loop_error() of dp_carrier_nda_get_last_error(). Common
    noise for both signs, so the difference is the slope and not two noise
    draws. With `limiter` set it is the limiter form instead (the
    denominator the update's own |z|^2), whose gain falls with rho: the
@@ -633,12 +633,12 @@ pi_slope (const dp_carrier_nda_state_t *rxc, double rho, int limiter,
   for (int i = 0; i < PI_SLOPE_N; i++)
     {
       DP_REQUIRE (dp_awgn_generate (g, 1, n, 1) == 1);
-      carrier_nda_update (cp, sp + n[0], npw);
-      carrier_nda_update (cm, sm + n[0], npw);
+      dp_carrier_nda_update (cp, sp + n[0], npw);
+      dp_carrier_nda_update (cm, sm + n[0], npw);
       if (i < 4096) /* the average's boot, then its steady state */
         continue;
-      acc += carrier_nda_loop_error (dp_carrier_nda_get_last_error (cp))
-             - carrier_nda_loop_error (dp_carrier_nda_get_last_error (cm));
+      acc += dp_carrier_nda_loop_error (dp_carrier_nda_get_last_error (cp))
+             - dp_carrier_nda_loop_error (dp_carrier_nda_get_last_error (cm));
       k++;
     }
   dp_carrier_nda_destroy (cp);
@@ -1197,7 +1197,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
         dp_tlm_set_now (itlm, (uint64_t)b * PI_PUSH);
       const size_t got
           = dp_async_dsss_receiver_steps (rx, x, PI_PUSH, tmp, ocap);
-      const int tracking = rx->state == ASYNC_DSSS_RX_TRACKING;
+      const int tracking = rx->state == DP_ASYNC_DSSS_RX_TRACKING;
       /* --bn-carrier: on every entry into tracking (each seed rebuilds the
          chain) the carrier loop is set through carrier_nda's own API
          (set_bn keeps zeta and the integrator, the hand-over's
@@ -1248,7 +1248,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
          the first it is fed, so that sample is the state's entry. A refine
          spans many blocks, so the seed is seen refining before it hands
          over. */
-      if (rx->state == ASYNC_DSSS_RX_REFINING && isnan (d->seed_t_s))
+      if (rx->state == DP_ASYNC_DSSS_RX_REFINING && isnan (d->seed_t_s))
         {
           const uint64_t       i0 = rx->samples_in - rx->state_samples;
           const dp_air_truth_t t  = dp_air_truth (&air, 0, i0);
@@ -1301,7 +1301,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
                 - dp_air_truth (&air, 0, (uint64_t)(b + 1) * PI_PUSH).car_hz;
           f_pull[b] = (uint8_t)(fabs (fe)
                                 < PI_PULL_FRAC
-                                      * ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (
+                                      * DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (
                                           rx->car.lf.bn,
                                           dp_ccsds_415_chip_rate (fc), SF));
         }
@@ -1441,7 +1441,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
               (double)rx->dll->n_looks, rx->dll->lock_alpha,
               dp_dll_get_bn (rx->dll) },
             { "demod", dp_async_dsss_receiver_get_demod_lock_rule (rx), 0.0,
-              CARRIER_NDA_LOCK_ALPHA, rx->rx->l.bn_carrier },
+              DP_CARRIER_NDA_LOCK_ALPHA, rx->rx->l.bn_carrier },
             { "demod_sync",
               dp_async_dsss_receiver_get_demod_sync_lock_rule (rx),
               (double)rx->rx->l.timing.avgs, 0.0, rx->rx->l.timing.lf.bn },
@@ -1531,7 +1531,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
     d->base_unamb_hz = 1.0 / (4.0 * T);
     /* The pull-in at the bandwidth the loop ran at. */
     d->base_pullin_hz
-        = ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (rx->car.lf.bn, chip, SF);
+        = DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (rx->car.lf.bn, chip, SF);
     d->bn_car                 = rx->car.lf.bn;
     d->base_half_spacing_chip = 0.5 * rx->dll->spacing;
     double sc = 0.0, sc2 = 0.0, sk = 0.0, sk2 = 0.0, pk = 0.0, spk = 0.0;
@@ -1717,9 +1717,9 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
                     - dp_air_truth (&air, 0, n_in).car_hz;
   d->end_stale_hz = dp_async_dsss_receiver_get_doppler_hz (rx)
                     - dp_air_truth (&air, 0, n_in).car_hz;
-  d->false_lock   = rx->state == ASYNC_DSSS_RX_TRACKING
+  d->false_lock   = rx->state == DP_ASYNC_DSSS_RX_TRACKING
                     && fabs (d->end_resid_hz) >= 0.25 * DP_CCSDS_415_SYM;
-  d->pulled_in    = rx->state == ASYNC_DSSS_RX_TRACKING
+  d->pulled_in    = rx->state == DP_ASYNC_DSSS_RX_TRACKING
                     && fabs (d->end_resid_hz) < d->base_pullin_hz;
 
   /* The error-rate window (async-dsss-receiver.md, "The error-rate
@@ -1801,7 +1801,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
       = d->scored_from_decl && lock_sym != SIZE_MAX && decl_sym > lock_sym
             ? decl_sym
             : lock_sym;
-  if (lock_sym != SIZE_MAX && rx->state == ASYNC_DSSS_RX_TRACKING
+  if (lock_sym != SIZE_MAX && rx->state == DP_ASYNC_DSSS_RX_TRACKING
       && first_in != SIZE_MAX)
     {
       d->unaligned_lock = 1;
@@ -1971,7 +1971,7 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
                                     : pi_sym_time (s_end, s_gen, gen, n_blk,
                                                    (size_t)end_rx_at, blk_s),
                       end_rx_ok, d->slipped, rx->ref_k,
-                      (double)ASYNC_DSSS_RX_REF_SIGN_FRAC,
+                      (double)DP_ASYNC_DSSS_RX_REF_SIGN_FRAC,
                       sy.phase * 180.0 / M_PI, end_rx_phase * 180.0 / M_PI);
                   /* The code-only windows as the stream carries them:
                      syms[i] is air symbol base + i + lag, code-only when
@@ -2196,9 +2196,9 @@ print_cell (const draw_t *ds, size_t n)
       unal += (size_t)ds[i].unaligned_lock;
       early += (size_t)(ds[i].early_lock == 1);
       slip += (size_t)(ds[i].aligned && ds[i].slipped);
-      n_fine += (size_t)(ds[i].ho_src == ASYNC_DSSS_RX_HO_FINE);
+      n_fine += (size_t)(ds[i].ho_src == DP_ASYNC_DSSS_RX_HO_FINE);
       slip_fine += (size_t)(ds[i].aligned && ds[i].slipped
-                            && ds[i].ho_src == ASYNC_DSSS_RX_HO_FINE);
+                            && ds[i].ho_src == DP_ASYNC_DSSS_RX_HO_FINE);
       unsync += (size_t)(ds[i].aligned && ds[i].end_unsynced);
       if (ds[i].aligned && !ds[i].slipped)
         {
@@ -2361,8 +2361,8 @@ check_cell (const draw_t *ds, size_t n)
    window sum an update (unit noise plus, on signal, a static carrier at
    amplitude sqrt(gamma)). On noise alone the share of blocks whose ratio
    clears the threshold is the false-alarm rate, set for
-   ASYNC_DSSS_RX_CAR_LOCK_PFA; on signal at the floor the share that does
-   not is the miss rate, sized for 1 - ASYNC_DSSS_RX_CAR_LOCK_PD. The loop's
+   DP_ASYNC_DSSS_RX_CAR_LOCK_PFA; on signal at the floor the share that does
+   not is the miss rate, sized for 1 - DP_ASYNC_DSSS_RX_CAR_LOCK_PD. The loop's
    own jitter (correlated term to term, which the model does not assume) is
    measured beside it. The data is left out: I^2 - Q^2 and I^2 + Q^2 are
    unchanged by z -> -z, so a BPSK symbol cannot move either sum. */
@@ -2395,7 +2395,7 @@ pi_car_lock_read (const dp_carrier_nda_state_t *rxc, uint32_t n, uint64_t seed,
      loop create() built, so a change there reaches this instrument. What
      differs is the update: one window sum a call here, so the loop's
      transport delay is one update (the receiver's is 1 to
-     ASYNC_DSSS_RX_CAR_LOOP_DELAY(segments), 1.75 at 4 segments). */
+     DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY(segments), 1.75 at 4 segments). */
   const double gamma = rxc->den_gamma, bn = rxc->bn;
   pi_cl_t      r     = { n, 0.0, n_blocks, 0, 0, NAN };
   const float  amp   = dp_awgn_amplitude_for_snr (0.0f, 1.0f); /* unit noise */
@@ -2423,8 +2423,8 @@ pi_car_lock_read (const dp_carrier_nda_state_t *rxc, uint32_t n, uint64_t seed,
         {
           DP_REQUIRE (dp_awgn_generate (g, 1, w, 1) == 1);
           const float _Complex x = s + w[0];
-          const float _Complex z = carrier_nda_wipeoff (c, x);
-          carrier_nda_update (c, z, 1.0);
+          const float _Complex z = dp_carrier_nda_wipeoff (c, x);
+          dp_carrier_nda_update (c, z, 1.0);
           if (u < (size_t)PI_CL_BOOT * n) /* whole blocks, past the boot */
             continue;
           if (sig)
@@ -2452,11 +2452,11 @@ pi_car_lock_read (const dp_carrier_nda_state_t *rxc, uint32_t n, uint64_t seed,
 }
 
 /* The `# design` section: see the file comment. Delays 0, 1 and
-   ASYNC_DSSS_RX_CAR_LOOP_DELAY(4), 1.75: the derived worst case, the
+   DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY(4), 1.75: the derived worst case, the
    window's age at the update (under one update: lag.epoch_T, which the
    --check run holds under it) plus the look-back's borrow (at most 3 of 4
    chunks, by the Dll's candidate loop). The run's bandwidth row is the built
-   ASYNC_DSSS_RX_BN_CARRIER, or --bn-carrier's. */
+   DP_ASYNC_DSSS_RX_BN_CARRIER, or --bn-carrier's. */
 static void
 pi_design (const double fcs[2], const double esn0s[4])
 {
@@ -2575,7 +2575,7 @@ pi_design (const double fcs[2], const double esn0s[4])
         dp_async_dsss_receiver_destroy (rx);
       }
   /* The receiver's detector delay at its segment count (4):
-     ASYNC_DSSS_RX_CAR_LOOP_DELAY, the bound the carrier lock is sized at;
+     DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY, the bound the carrier lock is sized at;
      0 and 1 beside it. */
   /* The receiver as the floor builds it: its carrier loop's form for the
      slope instrument, and its segment count for the delay. */
@@ -2590,7 +2590,7 @@ pi_design (const double fcs[2], const double esn0s[4])
       return;
     }
   const double delays[3]
-      = { 0.0, 1.0, ASYNC_DSSS_RX_CAR_LOOP_DELAY (prx->segments) };
+      = { 0.0, 1.0, DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY (prx->segments) };
   printf ("# design\nfc_ghz,esn0_db,order,bn_source,bn,"
           "T_us,rho,kw,slope,delay,bn_delivered,lsnr_rule_db,lsnr_sq_db,"
           "lag_r_env_deg\n");
@@ -2706,17 +2706,17 @@ pi_design (const double fcs[2], const double esn0s[4])
           printf ("%.1f,%.1f,%zu,%.2f,%.4f,%.5f,%.6f,%.6f,%u,%.6f,%zu,%.0e,"
                   "%zu,%.3e,%.3e,%.3e,%.2f,%zu,%.3e,%.3e,%.3e\n",
                   fcs[f] / 1e9, DP_CCSDS_415_FLOOR_ESN0_DB, seg,
-                  ASYNC_DSSS_RX_CAR_LOOP_DELAY (seg), g, rx->car.bn, var,
+                  DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY (seg), g, rx->car.bn, var,
                   r.var_rad, r.n, r.thresh, r.blocks, rx->car.blk_pfa,
                   r.exceed, (double)r.exceed / (double)r.blocks, el, eh,
-                  ASYNC_DSSS_RX_CAR_LOCK_PD, r.miss,
+                  DP_ASYNC_DSSS_RX_CAR_LOCK_PD, r.miss,
                   (double)r.miss / (double)r.blocks, ml, mh);
           /* The false-alarm rate is asserted on the long reads below; these
              reads' intervals are printed. */
           pool_exceed += r.exceed;
           pool_blocks += r.blocks;
           if (k == 0)
-            DP_CHECK_MSG (ml <= 1.0 - ASYNC_DSSS_RX_CAR_LOCK_PD,
+            DP_CHECK_MSG (ml <= 1.0 - DP_ASYNC_DSSS_RX_CAR_LOCK_PD,
                           "the carrier lock's miss rate at the floor is "
                           "within 1 - Pd");
         }
@@ -2767,7 +2767,7 @@ pi_design (const double fcs[2], const double esn0s[4])
     }
 
   /* The count at every segment count create() accepts at the floor (1 to
-     PI_SEG_MAX tried), with the delay ASYNC_DSSS_RX_CAR_LOOP_DELAY gives
+     PI_SEG_MAX tried), with the delay DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY gives
      each, so a reader sees where 33 / 34 falls. */
   printf ("# carrier_lock_segments\nfc_ghz,segments,accepted,delay,"
           "phase_var,n_noncoh\n");
@@ -2788,7 +2788,7 @@ pi_design (const double fcs[2], const double esn0s[4])
         const uint32_t n = dp_async_dsss_receiver_carrier_lock_n_noncoh (
             cn0, chip, SF, seg);
         printf ("%.1f,%zu,%d,%.4f,%.6f,%u\n", fcs[f] / 1e9, seg, rx != NULL,
-                ASYNC_DSSS_RX_CAR_LOOP_DELAY (seg),
+                DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY (seg),
                 dp_async_dsss_receiver_carrier_phase_var (cn0, chip, SF, seg),
                 n);
         if (rx)
@@ -3058,7 +3058,7 @@ main (int argc, char **argv)
           "second of on-code tracking after it");
       DP_CHECK_MSG (pi_end_controls_done,
                     "the end verdict's failing cases ran: a draw aligned");
-      /* The carrier lock is sized at ASYNC_DSSS_RX_CAR_LOOP_DELAY, whose
+      /* The carrier lock is sized at DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY, whose
          first term, the window's age at the update, is derived under one
          update: the lag instrument's reading holds under it. The control:
          a derivation half as large would be red (the age reaches past

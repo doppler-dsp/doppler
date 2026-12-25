@@ -74,33 +74,33 @@ extern "C"
 #endif
 
   /** @brief State blob magic ('O','F','D','M'). */
-#define OFDM_STATE_MAGIC DP_FOURCC ('O', 'F', 'D', 'M')
+#define DP_OFDM_STATE_MAGIC DP_FOURCC ('O', 'F', 'D', 'M')
   /** @brief State blob layout version. */
-#define OFDM_STATE_VERSION 1u
+#define DP_OFDM_STATE_VERSION 1u
 
   /** @brief A subcarrier map value: the subcarrier carries a data point. */
-#define OFDM_DATA 1u
+#define DP_OFDM_DATA 1u
   /** @brief A subcarrier map value: the subcarrier carries nothing. */
-#define OFDM_NULL 0u
+#define DP_OFDM_NULL 0u
   /** @brief A fixed entry that applies in every pattern phase. */
-#define OFDM_ALL_PHASES 0xFFFFFFFFu
+#define DP_OFDM_ALL_PHASES 0xFFFFFFFFu
   /** @brief A run's cyclic prefix that keeps its class's. */
-#define OFDM_CP_DEFAULT 0xFFFFFFFFu
+#define DP_OFDM_CP_DEFAULT 0xFFFFFFFFu
 
   /** @brief Largest transform length of a class. */
-#define OFDM_N_FFT_MAX 65536u
+#define DP_OFDM_N_FFT_MAX 65536u
   /** @brief Largest pattern period of a class, in OFDM symbols. */
-#define OFDM_N_PHASE_MAX 4096u
+#define DP_OFDM_N_PHASE_MAX 4096u
   /** @brief Most classes, and most fixed entries per class, a layout holds. */
-#define OFDM_COUNT_MAX 65536u
+#define DP_OFDM_COUNT_MAX 65536u
 
   /** @brief One entry of a class's fixed pattern. */
   typedef struct
   {
-    uint32_t       phase; /**< Pattern phase, or OFDM_ALL_PHASES.          */
+    uint32_t       phase; /**< Pattern phase, or DP_OFDM_ALL_PHASES.          */
     int32_t        k;     /**< Subcarrier, as dp_ofdm_add_fixed() takes it. */
     float _Complex value; /**< A pilot, a training value, a boosted pilot. */
-  } ofdm_fixed_t;
+  } dp_ofdm_fixed_t;
 
   /**
    * @brief One kind of OFDM symbol. The arrays are owned by the modulator,
@@ -113,28 +113,28 @@ extern "C"
     uint32_t cyclic_prefix; /**< Default cyclic prefix, samples.            */
     uint32_t window;        /**< Window transition, samples.                */
     double   scale;         /**< Multiplies the transform output.           */
-    uint8_t *subcarrier_map;        /**< n_fft: OFDM_DATA or OFDM_NULL,
+    uint8_t *subcarrier_map;        /**< n_fft: DP_OFDM_DATA or DP_OFDM_NULL,
                                          index k + n_fft/2.                 */
     float _Complex *subcarrier_gain; /**< n_fft multipliers, or NULL.      */
     uint32_t        n_phase;         /**< Fixed-pattern period, symbols.    */
-    ofdm_fixed_t   *fixed;           /**< Sorted by (phase, k).             */
+    dp_ofdm_fixed_t   *fixed;           /**< Sorted by (phase, k).             */
     uint32_t        n_fixed;  /**< Entries in `fixed`.                  */
     uint32_t        fixed_cap;      /**< Bookkeeping: allocated entries.    */
     float _Complex *polarity;       /**< Per-OFDM-symbol scalar, or NULL.   */
     uint32_t        n_polarity; /**< Length of `polarity`.              */
     uint32_t       *n_data;         /**< Derived at seal: points per phase. */
     float          *rise;           /**< Derived at seal: `window` weights. */
-  } ofdm_class_t;
+  } dp_ofdm_class_t;
 
   /** @brief A run of OFDM symbols of one class. */
   typedef struct
   {
     uint32_t class_index;     /**< Index into the layout's classes.         */
     uint32_t count;           /**< OFDM symbols in the run.                  */
-    uint32_t cyclic_prefix;   /**< Override, or OFDM_CP_DEFAULT.             */
+    uint32_t cyclic_prefix;   /**< Override, or DP_OFDM_CP_DEFAULT.             */
     uint32_t polarity_offset; /**< Polarity element of the first symbol.     */
     uint32_t first_phase;     /**< Pattern phase of the first symbol.        */
-  } ofdm_run_t;
+  } dp_ofdm_run_t;
 
   /**
    * @brief Ofdm state: the layout (configuration) and the position in it
@@ -144,10 +144,10 @@ extern "C"
    */
   typedef struct
   {
-    ofdm_class_t *cls;       /**< Classes, `n_cls` of them.                 */
+    dp_ofdm_class_t *cls;       /**< Classes, `n_cls` of them.                 */
     uint32_t      n_cls;     /**< Classes held.                              */
     uint32_t      cap_cls;   /**< Allocated class slots.                     */
-    ofdm_run_t   *runs;      /**< Runs, `n_runs` of them.                   */
+    dp_ofdm_run_t   *runs;      /**< Runs, `n_runs` of them.                   */
     uint32_t      n_runs;    /**< Runs held.                                 */
     uint32_t      cap_runs;  /**< Allocated run slots.                       */
     uint32_t      max_window; /**< Largest class window; sizes the blob.    */
@@ -256,9 +256,9 @@ extern "C"
    * re-opened.
    *
    * @param state               The modulator.
-   * @param n_fft               Transform length, 2 to OFDM_N_FFT_MAX.
+   * @param n_fft               Transform length, 2 to DP_OFDM_N_FFT_MAX.
    * @param subcarrier_map      `n_fft` entries, index `k + n_fft/2`, each
-   *                            OFDM_DATA or OFDM_NULL.
+   *                            DP_OFDM_DATA or DP_OFDM_NULL.
    * @param subcarrier_map_len  Must equal @p n_fft.
    * @param useful              Body samples read cyclically from the
    *                            transform; 0 reads as @p n_fft.
@@ -353,7 +353,7 @@ extern "C"
    * @param state        The modulator.
    * @param class_index  An existing class.
    * @param phase        The pattern phase it belongs to, below the class's
-   *                     `n_phase`, or OFDM_ALL_PHASES.
+   *                     `n_phase`, or DP_OFDM_ALL_PHASES.
    * @param k            Subcarrier, `-(n_fft/2) .. n_fft - n_fft/2 - 1` in
    *                     integer division: up to `n_fft/2 - 1` at an even
    *                     length, and `n_fft/2` at an odd one.
@@ -385,7 +385,7 @@ extern "C"
    * @param class_index      An existing class.
    * @param count            OFDM symbols, at least 1.
    * @param cyclic_prefix    Override of the class's prefix, or
-   *                         OFDM_CP_DEFAULT; at most the class's `useful`.
+   *                         DP_OFDM_CP_DEFAULT; at most the class's `useful`.
    * @param polarity_offset  Polarity element of the run's first symbol.
    * @param first_phase      Pattern phase of the run's first symbol.
    * @return The run index, or a negative value if refused.

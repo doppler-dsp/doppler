@@ -294,7 +294,7 @@ size_t dp_burst_despreader_bits_max_out (dp_burst_despreader_state_t *state);
  * Same streaming kernel as dp_burst_despreader_steps(), but emits the hard
  * decision instead of the complex symbol.
  *
- * **Polarity is the library's one rule** (mpsk_core.h, mpsk_bpsk_bit()):
+ * **Polarity is the library's one rule** (mpsk_core.h, dp_mpsk_bpsk_bit()):
  * bit b is sent as `1 - 2b`, so a bit is 1 when Re(prompt) is NEGATIVE and 0
  * when it is zero or positive -- the inverse of dp_bin_to_nrz(), and the same
  * decision dp_nrz_to_bin() makes. The decisions are absolute relative to the
@@ -479,9 +479,9 @@ size_t dp_burst_despreader_get_stat_n (const dp_burst_despreader_state_t *state)
  * not the ones its bn derives; and one holding a non-finite number, as an
  * object fed a NaN sample does (#2041). */
 /** @brief Blob magic for a BurstDespreader state blob ("BDSP"). */
-#define BURST_DESPREADER_STATE_MAGIC DP_FOURCC ('B','D','S','P')
+#define DP_BURST_DESPREADER_STATE_MAGIC DP_FOURCC ('B','D','S','P')
 /** @brief Blob layout version for a BurstDespreader state blob. */
-#define BURST_DESPREADER_STATE_VERSION                                       \
+#define DP_BURST_DESPREADER_STATE_VERSION                                       \
   3u /* v3: the acq code travels; sizing keys checked first (#2041) */
 /** @brief Byte size of @p state's blob: envelope + the state struct + the
  *  acq code (acq_sf bytes, 0 when no preamble is set).

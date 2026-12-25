@@ -28,13 +28,13 @@ dp_nprmeas_create (size_t n, double fs, double full_scale, size_t bits,
     return NULL;
 
   /* Auto-window: minimum Kaiser beta meeting the dynamic-range target. */
-  double dr   = measure_resolve_dr (dynamic_range_db, bits);
+  double dr   = dp_measure_resolve_dr (dynamic_range_db, bits);
   double beta = dp_kaiser_beta_for_sidelobe (dr);
 
   /* The PSD core owns the dBFS reference (full_scale / bits); read it back as
    * s->psd->k.full_scale so it is defined exactly once. */
   s->psd = dp_psd_create (n, fs, DP_PSD_WINDOW_KAISER, (float)beta,
-                          MEASURE_PAD, full_scale, bits, ACC_TRACE_MEAN, 0.0);
+                          DP_MEASURE_PAD, full_scale, bits, DP_ACC_TRACE_MEAN, 0.0);
   if (!s->psd)
     {
       dp_nprmeas_destroy (s);
@@ -58,7 +58,7 @@ dp_nprmeas_create (size_t n, double fs, double full_scale, size_t bits,
   double lobe_un = sqrt (1.0 + (beta / M_PI) * (beta / M_PI));
   size_t lobe    = (size_t)ceil (lobe_un * p_eff) + 1;
   s->spur_guard_bins
-      = lobe + (size_t)ceil (MEASURE_SPUR_SIDELOBES * lobe_un * p_eff);
+      = lobe + (size_t)ceil (DP_MEASURE_SPUR_SIDELOBES * lobe_un * p_eff);
   return s;
 }
 
@@ -79,12 +79,12 @@ dp_nprmeas_reset (dp_nprmeas_state_t *state)
   (void)state;
 }
 
-npr_meas_t
+dp_npr_meas_t
 dp_nprmeas_analyze (dp_nprmeas_state_t *s, const float *x, size_t n_in,
                     double active_lo, double active_hi, double notch_lo,
                     double notch_hi, double guard_hz)
 {
-  npr_meas_t r;
+  dp_npr_meas_t r;
   memset (&r, 0, sizeof (r));
   /* average the capture's segments -> one-sided cg^2-normalised power */
   dp_psd_reset (s->psd);

@@ -65,7 +65,7 @@ N_RECT = U / D  # 4.3 samples a symbol at the receiver
 # The root-raised cosine, generated at the receiver's rate.
 N_RRC, BETA, SPAN = 4, 0.35, 8
 
-PULSE = {"rect": 0, "rrc": 1}  # RC_PULSE_IANDD, RC_PULSE_RRC
+PULSE = {"rect": 0, "rrc": 1}  # DP_RC_PULSE_IANDD, DP_RC_PULSE_RRC
 
 
 def block(pulse, esn0_db, seed):

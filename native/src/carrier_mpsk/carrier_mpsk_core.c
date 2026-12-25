@@ -93,8 +93,8 @@ carrier_mpsk_state_ok (const dp_carrier_mpsk_state_t *s)
  * snapshot carrier_mpsk_state_ok() rejects (see DP_DEFINE_POD_STATE_CHECKED
  * in dp_state.h). */
 DP_DEFINE_POD_STATE_CHECKED (dp_carrier_mpsk, dp_carrier_mpsk_state_t,
-                             CARRIER_MPSK_STATE_MAGIC,
-                             CARRIER_MPSK_STATE_VERSION, carrier_mpsk_state_ok)
+                             DP_CARRIER_MPSK_STATE_MAGIC,
+                             DP_CARRIER_MPSK_STATE_VERSION, carrier_mpsk_state_ok)
 
 int
 dp_carrier_mpsk_configure (dp_carrier_mpsk_state_t *state, double bn,
@@ -126,12 +126,12 @@ dp_carrier_mpsk_steps (dp_carrier_mpsk_state_t *state, const float _Complex *x,
   size_t emitted = 0;
   for (size_t n = 0; n < x_len; n++)
     {
-      state->acc += carrier_mpsk_wipeoff (state, x[n]);
+      state->acc += dp_carrier_mpsk_wipeoff (state, x[n]);
       if (++state->acc_n < state->tsamps)
         continue;
       /* symbol boundary: dump, steer the loop, emit the prompt */
       float _Complex prompt = state->acc;
-      carrier_mpsk_update (state, prompt);
+      dp_carrier_mpsk_update (state, prompt);
       if (emitted < max_out)
         out[emitted++] = prompt / (float)state->tsamps;
       state->acc   = 0.0f;

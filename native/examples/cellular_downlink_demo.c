@@ -50,7 +50,7 @@ symbol_error (const dp_cellular_state_t *d, const float _Complex *x,
   for (int i = 0; i < (int)d->n_occ; i++)
     {
       int k = i - half;
-      if (d->standard == CELLULAR_LTE && k >= 0)
+      if (d->standard == DP_CELLULAR_LTE && k >= 0)
         k++; /* LTE's DC is empty */
       double _Complex s = 0.0;
       for (unsigned m = 0; m < n; m++)
@@ -67,7 +67,7 @@ run (int standard, uint32_t n_rb, const char *name)
 {
   const char          *why = NULL;
   dp_cellular_state_t *d   = dp_cellular_create (
-      standard, n_rb, 1u, CELLULAR_QAM64, 0u, 1u, 0u, &why);
+      standard, n_rb, 1u, DP_CELLULAR_QAM64, 0u, 1u, 0u, &why);
   if (!d)
     {
       fprintf (stderr, "%s refused: %s\n", name, why);
@@ -102,7 +102,7 @@ run (int standard, uint32_t n_rb, const char *name)
      count them. */
   size_t first = 0;
   for (size_t i = 0; i < d->n_occ; i++)
-    first += d->kind[i] != CELLULAR_RE_FIXED;
+    first += d->kind[i] != DP_CELLULAR_RE_FIXED;
   const double err = symbol_error (d, x, 1u, pts + first);
   printf ("%-4s %3u RB  n_fft %4u  fs %5.2f MHz  %6zu samples  "
           "%7zu bits  power %.3f  symbol 1 error %.1e\n",
@@ -120,11 +120,11 @@ run (int standard, uint32_t n_rb, const char *name)
 int
 main (void)
 {
-  int bad = run (CELLULAR_LTE, 25u, "LTE") | run (CELLULAR_NR, 24u, "NR");
+  int bad = run (DP_CELLULAR_LTE, 25u, "LTE") | run (DP_CELLULAR_NR, 24u, "NR");
 
   /* A refusal names the argument: NR's SS/PBCH block is 20 RB. */
   const char *why = NULL;
-  if (dp_cellular_create (CELLULAR_NR, 15u, 0u, CELLULAR_QPSK, 0u, 0u, 0u,
+  if (dp_cellular_create (DP_CELLULAR_NR, 15u, 0u, DP_CELLULAR_QPSK, 0u, 0u, 0u,
                           &why)
       == NULL)
     printf ("NR at 15 RB refused: %s\n", why);

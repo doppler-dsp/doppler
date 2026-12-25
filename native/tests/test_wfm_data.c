@@ -78,17 +78,17 @@ temp_file (const uint8_t *o, size_t n, char *path, size_t cap)
 static int
 test_finite_split (void)
 {
-  wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
+  dp_wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
   DP_REQUIRE_MSG (s != NULL, why);
   uint8_t want[16], b[8];
   unpack ((const uint8_t[]){ 0xAB, 0xCD }, 2, want);
-  DP_CHECK (dp_wfm_data_next (s, 1, b, sizeof b, -1) == WFM_DATA_FRAME
+  DP_CHECK (dp_wfm_data_next (s, 1, b, sizeof b, -1) == DP_WFM_DATA_FRAME
             && memcmp (b, want, 8) == 0);
-  DP_CHECK (dp_wfm_data_next (s, 1, b, sizeof b, -1) == WFM_DATA_FRAME
+  DP_CHECK (dp_wfm_data_next (s, 1, b, sizeof b, -1) == DP_WFM_DATA_FRAME
             && memcmp (b, want + 8, 8) == 0);
-  DP_CHECK_MSG (dp_wfm_data_next (s, 1, b, sizeof b, -1) == WFM_DATA_END,
+  DP_CHECK_MSG (dp_wfm_data_next (s, 1, b, sizeof b, -1) == DP_WFM_DATA_END,
                 "a finite source ends after ceil(bits / LEN) frames");
-  wfm_data_stats_t st;
+  dp_wfm_data_stats_t st;
   dp_wfm_data_stats (s, &st);
   DP_CHECK (st.frames == 2 && st.bits == 16 && st.total_bits == 16
             && st.pad_bits == 0 && !st.stream && !st.hashed);
@@ -99,11 +99,11 @@ test_finite_split (void)
   DP_REQUIRE (dp_wfm_field_bits ("pn:20:5", pn, sizeof pn, NULL) == 20);
   s = dp_wfm_data_create ("pn:20:5", NULL, 10, NULL, &why);
   DP_REQUIRE_MSG (s != NULL, why);
-  DP_CHECK (dp_wfm_data_next (s, 1, c, sizeof c, -1) == WFM_DATA_FRAME
+  DP_CHECK (dp_wfm_data_next (s, 1, c, sizeof c, -1) == DP_WFM_DATA_FRAME
             && memcmp (c, pn, 10) == 0);
-  DP_CHECK (dp_wfm_data_next (s, 1, c, sizeof c, -1) == WFM_DATA_FRAME
+  DP_CHECK (dp_wfm_data_next (s, 1, c, sizeof c, -1) == DP_WFM_DATA_FRAME
             && memcmp (c, pn + 10, 10) == 0);
-  DP_CHECK (dp_wfm_data_next (s, 1, c, sizeof c, -1) == WFM_DATA_END);
+  DP_CHECK (dp_wfm_data_next (s, 1, c, sizeof c, -1) == DP_WFM_DATA_END);
   dp_wfm_data_destroy (s);
   return 0;
 }
@@ -112,23 +112,23 @@ test_finite_split (void)
 static int
 test_one_draw_per_frame (void)
 {
-  wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
+  dp_wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
   DP_REQUIRE_MSG (s != NULL, why);
   uint8_t want[16], b[24];
   unpack ((const uint8_t[]){ 0xAB, 0xCD }, 2, want);
-  DP_REQUIRE (dp_wfm_data_next (s, 3, b, sizeof b, -1) == WFM_DATA_FRAME);
+  DP_REQUIRE (dp_wfm_data_next (s, 3, b, sizeof b, -1) == DP_WFM_DATA_FRAME);
   for (size_t r = 0; r < 3; r++)
     DP_CHECK_MSG (memcmp (b + 8 * r, want, 8) == 0,
                   "every repetition is the frame's one chunk");
-  DP_REQUIRE (dp_wfm_data_next (s, 3, b, sizeof b, -1) == WFM_DATA_FRAME);
+  DP_REQUIRE (dp_wfm_data_next (s, 3, b, sizeof b, -1) == DP_WFM_DATA_FRAME);
   for (size_t r = 0; r < 3; r++)
     DP_CHECK_MSG (memcmp (b + 8 * r, want + 8, 8) == 0,
                   "and the next frame draws the NEXT chunk, not the third");
-  wfm_data_stats_t st;
+  dp_wfm_data_stats_t st;
   dp_wfm_data_stats (s, &st);
   DP_CHECK_MSG (st.bits == 16 && st.frames == 2,
                 "the source advances LEN bits per frame, whatever REPS is");
-  DP_CHECK_MSG (dp_wfm_data_next (s, 3, b, 23, -1) == WFM_DATA_ERROR,
+  DP_CHECK_MSG (dp_wfm_data_next (s, 3, b, 23, -1) == DP_WFM_DATA_ERROR,
                 "an output smaller than LEN * REPS is refused");
   dp_wfm_data_destroy (s);
   return 0;
@@ -139,7 +139,7 @@ static int
 test_fill (void)
 {
   why               = NULL;
-  wfm_data_src_t *s = dp_wfm_data_create ("0xABC", NULL, 8, NULL, &why);
+  dp_wfm_data_src_t *s = dp_wfm_data_create ("0xABC", NULL, 8, NULL, &why);
   DP_CHECK_MSG (s == NULL, "12 bits in 8-bit frames with no fill: refused");
   DP_CHECK_MSG (why && strstr (why, "--fill"),
                 "and the reason names what would fix it");
@@ -151,17 +151,17 @@ test_fill (void)
   s = dp_wfm_data_create ("0xABC", NULL, 8, "01", &why);
   DP_REQUIRE_MSG (s != NULL, why);
   uint8_t b[8];
-  DP_REQUIRE (dp_wfm_data_next (s, 1, b, sizeof b, -1) == WFM_DATA_FRAME);
-  DP_REQUIRE (dp_wfm_data_next (s, 1, b, sizeof b, -1) == WFM_DATA_FRAME);
+  DP_REQUIRE (dp_wfm_data_next (s, 1, b, sizeof b, -1) == DP_WFM_DATA_FRAME);
+  DP_REQUIRE (dp_wfm_data_next (s, 1, b, sizeof b, -1) == DP_WFM_DATA_FRAME);
   static const uint8_t last[8]
       = { 1, 1, 0, 0, 0, 1, 0, 1 }; /* C, then 01 01 */
   DP_CHECK_MSG (memcmp (b, last, 8) == 0,
                 "the last frame is the data, then the fill tiled from bit 0");
-  wfm_data_stats_t st;
+  dp_wfm_data_stats_t st;
   dp_wfm_data_stats (s, &st);
   DP_CHECK_MSG (st.pad_bits == 4 && st.frames == 2 && st.bits == 12,
                 "the pad is counted, as truth for scoring");
-  DP_CHECK (dp_wfm_data_next (s, 1, b, sizeof b, -1) == WFM_DATA_END);
+  DP_CHECK (dp_wfm_data_next (s, 1, b, sizeof b, -1) == DP_WFM_DATA_END);
   dp_wfm_data_destroy (s);
   return 0;
 }
@@ -176,13 +176,13 @@ test_pipe_straddle (void)
   DP_REQUIRE (write (p[1], oct, 3) == 3);
   close (p[1]);
 
-  wfm_data_src_t *s = dp_wfm_data_create_fd (p[0], 10, "0", &why);
+  dp_wfm_data_src_t *s = dp_wfm_data_create_fd (p[0], 10, "0", &why);
   DP_REQUIRE_MSG (s != NULL, why);
   uint8_t want[24], got[30], b[10];
   unpack (oct, 3, want);
   for (size_t f = 0; f < 3; f++)
     {
-      DP_REQUIRE (dp_wfm_data_next (s, 1, b, sizeof b, -1) == WFM_DATA_FRAME);
+      DP_REQUIRE (dp_wfm_data_next (s, 1, b, sizeof b, -1) == DP_WFM_DATA_FRAME);
       memcpy (got + 10 * f, b, 10);
     }
   DP_CHECK_MSG (memcmp (got, want, 24) == 0,
@@ -191,9 +191,9 @@ test_pipe_straddle (void)
   static const uint8_t zeros[6] = { 0 };
   DP_CHECK_MSG (memcmp (got + 24, zeros, 6) == 0,
                 "a pipe that ends mid-frame is padded with the fill");
-  DP_CHECK (dp_wfm_data_next (s, 1, b, sizeof b, -1) == WFM_DATA_END);
+  DP_CHECK (dp_wfm_data_next (s, 1, b, sizeof b, -1) == DP_WFM_DATA_END);
 
-  wfm_data_stats_t st;
+  dp_wfm_data_stats_t st;
   dp_wfm_data_stats (s, &st);
   DP_CHECK (st.stream && st.frames == 3 && st.pad_bits == 6 && st.bits == 24
             && st.total_bits == 0);
@@ -226,42 +226,42 @@ test_not_yet (void)
 {
   int p[2];
   DP_REQUIRE (pipe (p) == 0);
-  wfm_data_src_t *s = dp_wfm_data_create_fd (p[0], 16, "10", &why);
+  dp_wfm_data_src_t *s = dp_wfm_data_create_fd (p[0], 16, "10", &why);
   DP_REQUIRE_MSG (s != NULL, why);
   uint8_t b[16], want[16];
 
   DP_REQUIRE (write (p[1], (const uint8_t[]){ 0x12, 0x34 }, 2) == 2);
   unpack ((const uint8_t[]){ 0x12, 0x34 }, 2, want);
-  DP_CHECK (dp_wfm_data_next (s, 1, b, sizeof b, 0) == WFM_DATA_FRAME
+  DP_CHECK (dp_wfm_data_next (s, 1, b, sizeof b, 0) == DP_WFM_DATA_FRAME
             && memcmp (b, want, 16) == 0);
 
-  DP_CHECK_MSG (dp_wfm_data_next (s, 1, b, sizeof b, 0) == WFM_DATA_NOT_YET,
+  DP_CHECK_MSG (dp_wfm_data_next (s, 1, b, sizeof b, 0) == DP_WFM_DATA_NOT_YET,
                 "an empty pipe, asked with no wait, is nothing yet");
-  DP_REQUIRE (dp_wfm_data_idle (s, 1, b, sizeof b) == WFM_DATA_FRAME);
+  DP_REQUIRE (dp_wfm_data_idle (s, 1, b, sizeof b) == DP_WFM_DATA_FRAME);
   for (size_t i = 0; i < 16; i++)
     DP_CHECK_MSG (b[i] == (uint8_t)((i & 1u) ^ 1u),
                   "an idle frame is all fill, tiled from its first bit");
 
   /* Half a frame arrives: still nothing yet, and those bits are KEPT. */
   DP_REQUIRE (write (p[1], (const uint8_t[]){ 0x56 }, 1) == 1);
-  DP_CHECK_MSG (dp_wfm_data_next (s, 1, b, sizeof b, 0) == WFM_DATA_NOT_YET,
+  DP_CHECK_MSG (dp_wfm_data_next (s, 1, b, sizeof b, 0) == DP_WFM_DATA_NOT_YET,
                 "a partial chunk is nothing yet");
-  DP_REQUIRE (dp_wfm_data_idle (s, 1, b, sizeof b) == WFM_DATA_FRAME);
+  DP_REQUIRE (dp_wfm_data_idle (s, 1, b, sizeof b) == DP_WFM_DATA_FRAME);
   for (size_t i = 0; i < 16; i++)
     DP_CHECK_MSG (b[i] == (uint8_t)((i & 1u) ^ 1u),
                   "§4.1: an idle frame is ALL fill, even with 8 bits of the "
                   "next chunk buffered -- it never carries a partial chunk");
   DP_REQUIRE (write (p[1], (const uint8_t[]){ 0x78 }, 1) == 1);
   unpack ((const uint8_t[]){ 0x56, 0x78 }, 2, want);
-  DP_CHECK_MSG (dp_wfm_data_next (s, 1, b, sizeof b, 0) == WFM_DATA_FRAME
+  DP_CHECK_MSG (dp_wfm_data_next (s, 1, b, sizeof b, 0) == DP_WFM_DATA_FRAME
                     && memcmp (b, want, 16) == 0,
                 "the bits read before the idle frame open the next data "
                 "frame; the idle frame consumed none");
 
   close (p[1]);
-  DP_CHECK_MSG (dp_wfm_data_next (s, 1, b, sizeof b, 0) == WFM_DATA_END,
+  DP_CHECK_MSG (dp_wfm_data_next (s, 1, b, sizeof b, 0) == DP_WFM_DATA_END,
                 "a closed pipe with nothing left is the end, not a pause");
-  wfm_data_stats_t st;
+  dp_wfm_data_stats_t st;
   dp_wfm_data_stats (s, &st);
   DP_CHECK (st.frames == 2 && st.idle_frames == 2 && st.bits == 32
             && st.pad_bits == 0);
@@ -283,16 +283,16 @@ test_file (void)
   char path[512];
   DP_REQUIRE (temp_file (oct, sizeof oct, path, sizeof path) == 0);
 
-  wfm_data_src_t *s = dp_wfm_data_create (NULL, path, 96, NULL, &why);
+  dp_wfm_data_src_t *s = dp_wfm_data_create (NULL, path, 96, NULL, &why);
   DP_REQUIRE_MSG (s != NULL, why); /* 2400 bits = 25 frames of 96 */
   uint8_t          b[96], want[2400];
-  wfm_data_stats_t st;
+  dp_wfm_data_stats_t st;
   dp_wfm_data_stats (s, &st);
   DP_CHECK_MSG (st.total_bits == 2400 && !st.stream,
                 "a regular file is finite, its length known up front");
   unpack (oct, sizeof oct, want);
   size_t f = 0;
-  while (dp_wfm_data_next (s, 1, b, sizeof b, -1) == WFM_DATA_FRAME)
+  while (dp_wfm_data_next (s, 1, b, sizeof b, -1) == DP_WFM_DATA_FRAME)
     {
       DP_CHECK (memcmp (b, want + 96 * f, 96) == 0);
       f++;
@@ -332,18 +332,18 @@ test_file (void)
 static int
 test_pn_stream (void)
 {
-  wfm_data_src_t *s = dp_wfm_data_create ("pn:0:9:0x7", NULL, 50, NULL, &why);
+  dp_wfm_data_src_t *s = dp_wfm_data_create ("pn:0:9:0x7", NULL, 50, NULL, &why);
   DP_REQUIRE_MSG (s != NULL, why);
   uint8_t want[150], got[150];
   DP_REQUIRE (dp_wfm_field_bits ("pn:150:9:0x7", want, sizeof want, NULL)
               == 150);
   for (size_t f = 0; f < 3; f++)
     DP_REQUIRE (dp_wfm_data_next (s, 1, got + 50 * f, 50, 0)
-                == WFM_DATA_FRAME);
+                == DP_WFM_DATA_FRAME);
   DP_CHECK_MSG (memcmp (got, want, 150) == 0,
                 "chunk k is bits [kLEN, (k+1)LEN) of the same generator, "
                 "so a receiver regenerates it from the Field");
-  wfm_data_stats_t st;
+  dp_wfm_data_stats_t st;
   dp_wfm_data_stats (s, &st);
   DP_CHECK (st.stream && st.total_bits == 0 && !st.hashed);
   DP_CHECK_MSG (dp_wfm_data_length_bits ("pn:0:9:0x7", NULL) == 0
@@ -383,9 +383,9 @@ test_refusals (void)
   DP_CHECK_MSG (dp_wfm_data_create ("0xAG", NULL, 8, NULL, &why) == NULL,
                 "so is data outside it");
 
-  wfm_data_src_t *s = dp_wfm_data_create ("0xAB", NULL, 8, NULL, &why);
+  dp_wfm_data_src_t *s = dp_wfm_data_create ("0xAB", NULL, 8, NULL, &why);
   uint8_t         b[8];
-  DP_CHECK_MSG (dp_wfm_data_idle (s, 1, b, sizeof b) == WFM_DATA_ERROR,
+  DP_CHECK_MSG (dp_wfm_data_idle (s, 1, b, sizeof b) == DP_WFM_DATA_ERROR,
                 "no fill, no idle frame");
   dp_wfm_data_destroy (s);
   dp_wfm_data_destroy (NULL);
@@ -398,31 +398,31 @@ static int
 test_from_a_sequence (void)
 {
   static const uint8_t bits[12] = { 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0 };
-  const wfm_seq_t data = { .kind = WFM_SEQ_LITERAL, .bits = bits, .len = 12 };
-  const wfm_seq_t fill = { .kind = WFM_SEQ_DOTTED, .len = 2 };
-  wfm_data_src_t *s    = dp_wfm_data_create_seq (&data, NULL, 8, &fill, &why);
+  const dp_wfm_seq_t data = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 12 };
+  const dp_wfm_seq_t fill = { .kind = DP_WFM_SEQ_DOTTED, .len = 2 };
+  dp_wfm_data_src_t *s    = dp_wfm_data_create_seq (&data, NULL, 8, &fill, &why);
   DP_REQUIRE_MSG (s != NULL, why);
   uint8_t b[8];
-  DP_CHECK (dp_wfm_data_next (s, 1, b, 8, -1) == WFM_DATA_FRAME
+  DP_CHECK (dp_wfm_data_next (s, 1, b, 8, -1) == DP_WFM_DATA_FRAME
             && memcmp (b, bits, 8) == 0);
-  DP_CHECK (dp_wfm_data_next (s, 1, b, 8, -1) == WFM_DATA_FRAME);
+  DP_CHECK (dp_wfm_data_next (s, 1, b, 8, -1) == DP_WFM_DATA_FRAME);
   static const uint8_t last[8] = { 1, 1, 0, 0, 1, 0, 1, 0 };
   DP_CHECK_MSG (memcmp (b, last, 8) == 0,
                 "the last frame padded from a GENERATED fill (dotted, 10...)");
   dp_wfm_data_destroy (s);
 
   /* A generated finite Field is the same bits as its text form. */
-  const wfm_seq_t pn = { .kind = WFM_SEQ_PN, .len = 20, .reg_bits = 5 };
+  const dp_wfm_seq_t pn = { .kind = DP_WFM_SEQ_PN, .len = 20, .reg_bits = 5 };
   uint8_t         want[20];
   DP_REQUIRE (dp_wfm_field_bits ("pn:20:5", want, 20, NULL) == 20);
   s = dp_wfm_data_create_seq (&pn, NULL, 20, NULL, &why);
   DP_REQUIRE_MSG (s != NULL, why);
   uint8_t g[20];
-  DP_CHECK (dp_wfm_data_next (s, 1, g, 20, -1) == WFM_DATA_FRAME
+  DP_CHECK (dp_wfm_data_next (s, 1, g, 20, -1) == DP_WFM_DATA_FRAME
             && memcmp (g, want, 20) == 0);
   dp_wfm_data_destroy (s);
 
-  const wfm_seq_t dq = { .kind = WFM_SEQ_DATA, .len = 8 };
+  const dp_wfm_seq_t dq = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
   DP_CHECK_MSG (dp_wfm_data_create_seq (&dq, NULL, 8, NULL, &why) == NULL,
                 "data:LEN is not a source");
   DP_CHECK_MSG (dp_wfm_data_create_seq (&data, "-", 8, &fill, &why) == NULL
@@ -438,7 +438,7 @@ test_from_a_sequence (void)
                 "LEN 0: refused by name");
   /* A 1-bit register has no m-sequence to default to: a fill that cannot
      be built is refused, never rendered as zeros. */
-  const wfm_seq_t nopoly = { .kind = WFM_SEQ_PN, .len = 4, .reg_bits = 1 };
+  const dp_wfm_seq_t nopoly = { .kind = DP_WFM_SEQ_PN, .len = 4, .reg_bits = 1 };
   DP_CHECK_MSG (dp_wfm_data_create_seq (&data, NULL, 8, &nopoly, &why) == NULL
                     && strstr (why, "cannot be built"),
                 "an unbuildable fill: refused by name");
@@ -454,20 +454,20 @@ test_from_a_sequence (void)
    stats; @p b likewise; then compare. The frames are the observable a
    receiver sees, the stats the record's truth. */
 static int
-same_tail (wfm_data_src_t *a, wfm_data_src_t *b, size_t len, size_t cap)
+same_tail (dp_wfm_data_src_t *a, dp_wfm_data_src_t *b, size_t len, size_t cap)
 {
   uint8_t x[256], y[256];
   DP_REQUIRE (len <= sizeof x);
   for (size_t f = 0; f < cap; f++)
     {
-      const wfm_data_status_t sa = dp_wfm_data_next (a, 1, x, len, -1);
-      const wfm_data_status_t sb = dp_wfm_data_next (b, 1, y, len, -1);
+      const dp_wfm_data_status_t sa = dp_wfm_data_next (a, 1, x, len, -1);
+      const dp_wfm_data_status_t sb = dp_wfm_data_next (b, 1, y, len, -1);
       DP_CHECK_MSG (sa == sb, "the same outcome, frame for frame");
-      if (sa != WFM_DATA_FRAME)
+      if (sa != DP_WFM_DATA_FRAME)
         break;
       DP_CHECK_MSG (memcmp (x, y, len) == 0, "the same frame, bit for bit");
     }
-  wfm_data_stats_t s1, s2;
+  dp_wfm_data_stats_t s1, s2;
   dp_wfm_data_stats (a, &s1);
   dp_wfm_data_stats (b, &s2);
   DP_CHECK_MSG (memcmp (&s1, &s2, sizeof s1) == 0,
@@ -484,11 +484,11 @@ test_state_field (void)
   /* 20 bits in 8-bit frames: two full, the third 4 bits + 4 of fill. */
   for (size_t k = 0; k <= 4; k++)
     {
-      wfm_data_src_t *a = dp_wfm_data_create ("0xABCDE", NULL, 8, "10", &why);
-      wfm_data_src_t *b = dp_wfm_data_create ("0xABCDE", NULL, 8, "10", &why);
+      dp_wfm_data_src_t *a = dp_wfm_data_create ("0xABCDE", NULL, 8, "10", &why);
+      dp_wfm_data_src_t *b = dp_wfm_data_create ("0xABCDE", NULL, 8, "10", &why);
       DP_REQUIRE_MSG (a && b, why);
       uint8_t x[8];
-      DP_REQUIRE (dp_wfm_data_idle (a, 1, x, sizeof x) == WFM_DATA_FRAME);
+      DP_REQUIRE (dp_wfm_data_idle (a, 1, x, sizeof x) == DP_WFM_DATA_FRAME);
       for (size_t f = 0; f < k; f++)
         (void)dp_wfm_data_next (a, 1, x, sizeof x, -1);
       DP_CHECK_MSG (dp_wfm_data_state_refusal (a) == NULL,
@@ -502,9 +502,9 @@ test_state_field (void)
 
   /* Another source's blob is refused, not reinterpreted: a Field of
      another length (same LEN, so the same blob size), and pn:0. */
-  wfm_data_src_t *a = dp_wfm_data_create ("0xABCDE", NULL, 8, "10", &why);
-  wfm_data_src_t *o = dp_wfm_data_create ("0xABC", NULL, 8, "10", &why);
-  wfm_data_src_t *p = dp_wfm_data_create ("pn:0:9", NULL, 8, NULL, &why);
+  dp_wfm_data_src_t *a = dp_wfm_data_create ("0xABCDE", NULL, 8, "10", &why);
+  dp_wfm_data_src_t *o = dp_wfm_data_create ("0xABC", NULL, 8, "10", &why);
+  dp_wfm_data_src_t *p = dp_wfm_data_create ("pn:0:9", NULL, 8, NULL, &why);
   DP_REQUIRE_MSG (a && o && p, why);
   uint8_t blob[512];
   DP_REQUIRE (dp_wfm_data_state_bytes (a) <= sizeof blob
@@ -524,8 +524,8 @@ test_state_field (void)
 static int
 test_state_pn (void)
 {
-  wfm_data_src_t *a = dp_wfm_data_create ("pn:0:9:0x7", NULL, 50, NULL, &why);
-  wfm_data_src_t *b = dp_wfm_data_create ("pn:0:9:0x7", NULL, 50, NULL, &why);
+  dp_wfm_data_src_t *a = dp_wfm_data_create ("pn:0:9:0x7", NULL, 50, NULL, &why);
+  dp_wfm_data_src_t *b = dp_wfm_data_create ("pn:0:9:0x7", NULL, 50, NULL, &why);
   DP_REQUIRE_MSG (a && b, why);
   uint8_t x[50];
   for (size_t f = 0; f < 3; f++)
@@ -551,8 +551,8 @@ test_state_file (void)
   DP_REQUIRE (temp_file (oct, sizeof oct, path, sizeof path) == 0);
   for (size_t k = 0; k <= 26; k++) /* 296 bits: 25 frames, the last padded */
     {
-      wfm_data_src_t *a = dp_wfm_data_create (NULL, path, 12, "0", &why);
-      wfm_data_src_t *b = dp_wfm_data_create (NULL, path, 12, "0", &why);
+      dp_wfm_data_src_t *a = dp_wfm_data_create (NULL, path, 12, "0", &why);
+      dp_wfm_data_src_t *b = dp_wfm_data_create (NULL, path, 12, "0", &why);
       DP_REQUIRE_MSG (a && b, why);
       uint8_t x[12];
       for (size_t f = 0; f < k; f++)
@@ -560,7 +560,7 @@ test_state_file (void)
       DP_STATE_ROUNDTRIP_TEST (dp_wfm_data, a, b);
       if (same_tail (a, b, 12, 40))
         return 1;
-      wfm_data_stats_t st;
+      dp_wfm_data_stats_t st;
       dp_wfm_data_stats (b, &st);
       DP_CHECK_MSG (st.frames == 25 && st.pad_bits == 4
                         && st.hash
@@ -572,7 +572,7 @@ test_state_file (void)
     }
 
   /* A checkpoint 10 frames in, then the file changes in its prefix. */
-  wfm_data_src_t *a = dp_wfm_data_create (NULL, path, 12, "0", &why);
+  dp_wfm_data_src_t *a = dp_wfm_data_create (NULL, path, 12, "0", &why);
   DP_REQUIRE_MSG (a != NULL, why);
   uint8_t x[12], blob[512];
   for (size_t f = 0; f < 10; f++)
@@ -583,14 +583,14 @@ test_state_file (void)
   oct[3] ^= 0x10u;
   unlink (path);
   DP_REQUIRE (temp_file (oct, sizeof oct, path, sizeof path) == 0);
-  wfm_data_src_t *c = dp_wfm_data_create (NULL, path, 12, "0", &why);
+  dp_wfm_data_src_t *c = dp_wfm_data_create (NULL, path, 12, "0", &why);
   DP_REQUIRE_MSG (c != NULL, why);
   DP_CHECK_MSG (dp_wfm_data_set_state (c, blob) == DP_ERR_INVALID,
                 "a prefix whose hash differs is refused, never resumed "
                 "into different data");
   uint8_t want[296];
   unpack (oct, sizeof oct, want);
-  DP_REQUIRE (dp_wfm_data_next (c, 1, x, sizeof x, -1) == WFM_DATA_FRAME);
+  DP_REQUIRE (dp_wfm_data_next (c, 1, x, sizeof x, -1) == DP_WFM_DATA_FRAME);
   DP_CHECK_MSG (memcmp (x, want, 12) == 0,
                 "and nothing changed: the source still starts at the top");
   dp_wfm_data_destroy (c);
@@ -605,10 +605,10 @@ test_state_pipe (void)
   int p[2];
   DP_REQUIRE (pipe (p) == 0);
   DP_REQUIRE (write (p[1], (const uint8_t[]){ 0xC3, 0x5A }, 2) == 2);
-  wfm_data_src_t *s = dp_wfm_data_create_fd (p[0], 8, "0", &why);
+  dp_wfm_data_src_t *s = dp_wfm_data_create_fd (p[0], 8, "0", &why);
   DP_REQUIRE_MSG (s != NULL, why);
   uint8_t x[8];
-  DP_REQUIRE (dp_wfm_data_next (s, 1, x, sizeof x, -1) == WFM_DATA_FRAME);
+  DP_REQUIRE (dp_wfm_data_next (s, 1, x, sizeof x, -1) == DP_WFM_DATA_FRAME);
   const char *r = dp_wfm_data_state_refusal (s);
   DP_CHECK_MSG (r && strstr (r, "pipe"), "a pipe says why it refuses");
   DP_CHECK_MSG (dp_wfm_data_state_bytes (s) == 0,
@@ -620,7 +620,7 @@ test_state_pipe (void)
                 "get_state writes nothing");
 
   /* A well-formed blob of the same LEN from a Field is refused too. */
-  wfm_data_src_t *f = dp_wfm_data_create ("0xAB", NULL, 8, NULL, &why);
+  dp_wfm_data_src_t *f = dp_wfm_data_create ("0xAB", NULL, 8, NULL, &why);
   DP_REQUIRE_MSG (f != NULL, why);
   dp_wfm_data_get_state (f, blob);
   DP_CHECK_MSG (dp_wfm_data_set_state (s, blob) == DP_ERR_INVALID,

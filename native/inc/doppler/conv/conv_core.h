@@ -25,7 +25,7 @@
  * output and most codes invert nothing. Omitting that inversion produces a
  * code that decodes its own output perfectly and interoperates with nothing;
  * measured on the CCSDS code, a decoder that omits it gets **39.2 % of bits
- * wrong**. As a field of @ref conv_code_t the mistake is a wrong argument. As
+ * wrong**. As a field of @ref dp_conv_code_t the mistake is a wrong argument. As
  * a constant inside an encoder it is a wrong encoder, and the matching decoder
  * hides it.
  *
@@ -54,8 +54,8 @@
  *
  * @see docs/design/viterbi.md for the decoder's design and its measurements.
  */
-#ifndef CONV_CORE_H
-#define CONV_CORE_H
+#ifndef DP_CONV_CORE_H
+#define DP_CONV_CORE_H
 
 #include "doppler/clib_common.h"
 #include "doppler/dp_state.h"
@@ -69,10 +69,10 @@ extern "C"
 #endif
 
   /** @brief Largest constraint length; 2^(k-1) states, so 256 at k = 9. */
-#define CONV_K_MAX 9
+#define DP_CONV_K_MAX 9
 
   /** @brief Largest number of outputs per input bit (rate 1/n). */
-#define CONV_N_MAX 6
+#define DP_CONV_N_MAX 6
 
   /**
    * @brief A rate-1/n convolutional code.
@@ -98,27 +98,27 @@ extern "C"
    */
   typedef struct
   {
-    unsigned k;                  /**< constraint length, 2..CONV_K_MAX   */
-    unsigned n;                  /**< outputs per input, 1..CONV_N_MAX   */
-    uint32_t poly[CONV_N_MAX];   /**< generator polynomials, k bits each */
+    unsigned k;                  /**< constraint length, 2..DP_CONV_K_MAX   */
+    unsigned n;                  /**< outputs per input, 1..DP_CONV_N_MAX   */
+    uint32_t poly[DP_CONV_N_MAX];   /**< generator polynomials, k bits each */
     uint32_t invert;             /**< bit j: output j is inverted        */
     unsigned punct_period;       /**< input bits per pattern; 0 = none   */
     uint32_t punct_mask;         /**< bit i*n+j: transmit output j of
                                       input i of the period            */
-  } conv_code_t;
+  } dp_conv_code_t;
 
   /**
    * @brief Is @p c a code this file can represent?
    *
    * @param c  The code.
-   * @return   Non-zero if usable: `k` in `[2, CONV_K_MAX]`, `n` in
-   *           `[1, CONV_N_MAX]`, and every polynomial within `k` bits and
+   * @return   Non-zero if usable: `k` in `[2, DP_CONV_K_MAX]`, `n` in
+   *           `[1, DP_CONV_N_MAX]`, and every polynomial within `k` bits and
    *           non-zero. A zero polynomial is an output that carries no
    *           information, which is a typo rather than a code. A puncturing
    *           pattern must be both-zero (none) or satisfy the rules on
-   *           @ref conv_code_t.
+   *           @ref dp_conv_code_t.
    */
-  int dp_conv_code_valid (const conv_code_t *c);
+  int dp_conv_code_valid (const dp_conv_code_t *c);
 
   /**
    * @brief Number of trellis states, `2^(k-1)`.
@@ -128,7 +128,7 @@ extern "C"
    * @return   `1 << (k-1)`.
    */
   JM_FORCEINLINE uint32_t
-  conv_states (const conv_code_t *c)
+  dp_conv_states (const dp_conv_code_t *c)
   {
     return 1u << (c->k - 1u);
   }
@@ -145,7 +145,7 @@ extern "C"
    * @param bit    The new input bit (0 or 1).
    * @return       `n` bits, output @c j in bit @c j, inversion applied.
    */
-  unsigned dp_conv_outputs (const conv_code_t *c, uint32_t state, unsigned bit);
+  unsigned dp_conv_outputs (const dp_conv_code_t *c, uint32_t state, unsigned bit);
 
   /**
    * @brief The state reached from @p state on @p bit.
@@ -159,7 +159,7 @@ extern "C"
    * @return       The next state, in `[0, 2^(k-1))`.
    */
   JM_FORCEINLINE uint32_t
-  conv_next_state (const conv_code_t *c, uint32_t state, unsigned bit)
+  dp_conv_next_state (const dp_conv_code_t *c, uint32_t state, unsigned bit)
   {
     return (((bit & 1u) << (c->k - 1u)) | state) >> 1;
   }
@@ -174,7 +174,7 @@ extern "C"
    *           one symbol out. An all-ones mask is a pattern that punctures
    *           nothing, and is treated as none.
    */
-  int dp_conv_punctured (const conv_code_t *c);
+  int dp_conv_punctured (const dp_conv_code_t *c);
 
   /**
    * @brief Symbols transmitted for the input bit at pattern position
@@ -186,7 +186,7 @@ extern "C"
    * @return       `n` unpunctured, otherwise the mask bits set for that
    *               input.
    */
-  unsigned dp_conv_kept (const conv_code_t *c, unsigned phase);
+  unsigned dp_conv_kept (const dp_conv_code_t *c, unsigned phase);
 
   /**
    * @brief Symbols transmitted for @p n_in input bits starting at @p phase.
@@ -199,7 +199,7 @@ extern "C"
    * @param n_in   Input bits.
    * @return       Symbols transmitted.
    */
-  size_t dp_conv_coded_len (const conv_code_t *c, unsigned phase, size_t n_in);
+  size_t dp_conv_coded_len (const dp_conv_code_t *c, unsigned phase, size_t n_in);
 
   /**
    * @brief How many input bits @p n_syms received symbols hold, from
@@ -215,7 +215,7 @@ extern "C"
    * @return  Non-zero if @p n_syms is exactly a whole number of input bits'
    *          symbols, zero if it ends part way through one.
    */
-  int dp_conv_steps_for (const conv_code_t *c, unsigned phase, size_t n_syms,
+  int dp_conv_steps_for (const dp_conv_code_t *c, unsigned phase, size_t n_syms,
                          size_t *steps);
 
   /**
@@ -226,7 +226,7 @@ extern "C"
    * @param n_in   Input bits consumed.
    * @return       `(phase + n_in) mod punct_period`, or 0 unpunctured.
    */
-  unsigned dp_conv_phase_after (const conv_code_t *c, unsigned phase,
+  unsigned dp_conv_phase_after (const dp_conv_code_t *c, unsigned phase,
                                 size_t n_in);
 
   /* ── the encoder ─────────────────────────────────────────────────────── */
@@ -244,14 +244,14 @@ extern "C"
   {
     uint32_t reg;   /**< the k-1 previous inputs; newest in the high stage */
     uint32_t phase; /**< position in the puncturing pattern; 0 unpunctured  */
-  } conv_enc_t;
+  } dp_conv_enc_t;
 
   /**
    * @brief Reset the encoder to the all-zero state.
    *
    * @param[out] s  Encoder state to clear.  Must be non-NULL.
    */
-  void dp_conv_enc_init (conv_enc_t *s);
+  void dp_conv_enc_init (dp_conv_enc_t *s);
 
   /**
    * @brief Encode @p n_in bits, emitting `n_in * c->n` symbols, fewer when
@@ -271,11 +271,11 @@ extern "C"
    *                is smaller than @ref dp_conv_coded_len — in which case
    *                @p out is untouched.
    */
-  size_t dp_conv_encode (conv_enc_t *s, const conv_code_t *c, const uint8_t *in,
+  size_t dp_conv_encode (dp_conv_enc_t *s, const dp_conv_code_t *c, const uint8_t *in,
                       size_t n_in, uint8_t *out, size_t max_out);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* CONV_CORE_H */
+#endif /* DP_CONV_CORE_H */

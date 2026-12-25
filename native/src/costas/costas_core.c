@@ -7,7 +7,7 @@
 /* Default carrier lock-detector rule (see dp_costas_configure_lock's header
  * doc for the full derivation). Under H0 the |Re P|/|P| metric is
  * |cos(theta)| for uniform theta: mean 2/pi (~0.637), per-symbol std
- * ~0.31, reduced to ~0.071 by the COSTAS_LOCK_ALPHA = 0.1 EMA — so the
+ * ~0.31, reduced to ~0.071 by the DP_COSTAS_LOCK_ALPHA = 0.1 EMA — so the
  * declare threshold sits ~3 sigma above the no-carrier mean and the drop
  * threshold ~2 sigma, with declare-fast / drop-reluctant verify counts
  * (the EMA correlates adjacent looks; the counts guard band-edge dwell). */
@@ -187,7 +187,7 @@ costas_state_ok (const dp_costas_state_t *s)
  * snapshot costas_state_ok() rejects refused untouched (see
  * DP_DEFINE_POD_STATE_TLM_CHECKED in dp_state.h). */
 DP_DEFINE_POD_STATE_TLM_CHECKED (dp_costas, dp_costas_state_t,
-                                 COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION, tlm,
+                                 DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION, tlm,
                                  costas_state_ok)
 
 int
@@ -235,12 +235,12 @@ dp_costas_steps (dp_costas_state_t *state, const float _Complex *x,
     {
       for (size_t n = 0; n < x_len; n++)
         {
-          state->acc += costas_wipeoff (state, x[n]);
+          state->acc += dp_costas_wipeoff (state, x[n]);
           if (++state->acc_n < state->tsamps)
             continue;
           /* symbol boundary: dump, steer the loop, emit the prompt */
           float _Complex prompt = state->acc;
-          costas_update (state, prompt);
+          dp_costas_update (state, prompt);
           if (emitted < max_out)
             out[emitted++] = prompt / (float)state->tsamps;
           state->acc   = 0.0f;
@@ -251,11 +251,11 @@ dp_costas_steps (dp_costas_state_t *state, const float _Complex *x,
     {
       for (size_t n = 0; n < x_len; n++)
         {
-          state->acc += costas_wipeoff (state, x[n]);
+          state->acc += dp_costas_wipeoff (state, x[n]);
           if (++state->acc_n < state->tsamps)
             continue;
           float _Complex prompt = state->acc;
-          costas_update (state, prompt);
+          dp_costas_update (state, prompt);
           if (emitted < max_out)
             out[emitted++] = prompt / (float)state->tsamps;
           state->acc   = 0.0f;
@@ -340,7 +340,7 @@ dp_costas_get_nco_phase_ahead (const dp_costas_state_t *state, size_t ahead)
      2^32 is exactly ahead increments. */
   const uint32_t ph
       = state->nco.phase + (uint32_t)ahead * state->nco.phase_inc;
-  return nco_word_to_norm (ph);
+  return dp_nco_word_to_norm (ph);
 }
 
 double

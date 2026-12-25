@@ -46,7 +46,7 @@ DP_THREAD_FN (producer_thread, arg)
   (void)arg;
   printf ("Producer: starting...\n");
 
-  dp_push_t *ctx = dp_push_create (ENDPOINT, CF64);
+  dp_push_t *ctx = dp_push_create (ENDPOINT, DP_CF64);
   if (!ctx)
     {
       fputs ("Producer: dp_push_create failed\n", stderr);

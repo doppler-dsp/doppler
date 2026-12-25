@@ -197,14 +197,14 @@ CLAIM_MAP: list[tuple[str, str]] = [
     ("phase_inc = floor(frac(norm_freq) x 2^32)", "§7 §12 §15, literals"),
     ("dp_lo_init is dp_lo_create without the allocation", "§9"),
     ("only the fractional part of norm_freq matters", "§12"),
-    ("lo_step is bit-for-bit dp_lo_steps, one sample at a time", "§8 §9 §12"),
-    ("lo_step_ctrl adds ctrl on top of phase_inc for this step", "§16 NEW"),
-    ("lo_step_ctrl does not persist ctrl", "§16 NEW"),
-    ("lo_step_ctrl at ctrl == 0 is bit-identical to lo_step", "§16 NEW"),
-    ("lo_step_ctrl takes the fractional cycle, any sign", "§16 NEW"),
-    ("lo_step_ctrl emits before incrementing", "§16 NEW"),
+    ("dp_lo_step is bit-for-bit dp_lo_steps, one sample at a time", "§8 §9 §12"),
+    ("dp_lo_step_ctrl adds ctrl on top of phase_inc for this step", "§16 NEW"),
+    ("dp_lo_step_ctrl does not persist ctrl", "§16 NEW"),
+    ("dp_lo_step_ctrl at ctrl == 0 is bit-identical to dp_lo_step", "§16 NEW"),
+    ("dp_lo_step_ctrl takes the fractional cycle, any sign", "§16 NEW"),
+    ("dp_lo_step_ctrl emits before incrementing", "§16 NEW"),
     (
-        "nco_norm_freq_to_inc 'rounds, not truncates' (header comment)",
+        "dp_nco_norm_freq_to_inc 'rounds, not truncates' (header comment)",
         "§21 NEW — CONTRADICTED",
     ),
     ("dp_lo_create returns NULL on allocation failure", "unreachable"),
@@ -227,7 +227,7 @@ CLAIM_MAP: list[tuple[str, str]] = [
     ),
     ("steps_ctrl does not modify norm_freq", "§5"),
     ("steps_ctrl does not modify phase_inc", "§17 NEW"),
-    ("steps_ctrl is a loop over lo_step_ctrl", "§17 NEW"),
+    ("steps_ctrl is a loop over dp_lo_step_ctrl", "§17 NEW"),
     ("steps_ctrl output length equals ctrl_len", "§5 §pass_capacity"),
     ("mix_down is within one phase-table step of exact", "§22"),
     ("mix_down ends on the per-sample form's phase word", "§22"),
@@ -247,10 +247,10 @@ def section_summary() -> None:
     R.md(
         "`dp_lo_state_t` is the **NCO's 32-bit phase accumulator plus a "
         "65536-entry float sine LUT**: the top 16 bits of the phase index "
-        "the table, and a quarter-cycle offset (`LO_LUT_QTR = 16384`) maps "
+        "the table, and a quarter-cycle offset (`DP_LO_LUT_QTR = 16384`) maps "
         "`sin` to `cos` without a second table, so one lookup pair is a "
         "CF32 phasor. It is the carrier every mixer in the library turns — "
-        "`ddc` and `ddcr` compose it, and `lo_step`/`lo_step_ctrl` exist so "
+        "`ddc` and `ddcr` compose it, and `dp_lo_step`/`dp_lo_step_ctrl` exist so "
         "a tracking loop can embed one **by value** and wipe carrier off a "
         "sample at a time."
     )
@@ -270,7 +270,7 @@ def section_summary() -> None:
             [
                 "[`native/inc/doppler/nco/nco_core.h`]"
                 "(../../../../../../native/inc/doppler/nco/nco_core.h)",
-                "the conversion: `nco_norm_freq_to_inc` is the one "
+                "the conversion: `dp_nco_norm_freq_to_inc` is the one "
                 "double→integer boundary, and the LO calls it for both its "
                 "configured rate and its control port",
             ],
@@ -391,7 +391,7 @@ def characterise() -> Data:
     R.md(
         "The LO is not a second oscillator — it is `dp_nco_state_t`'s "
         "arithmetic with a LUT on the output, and it calls the same "
-        "`nco_norm_freq_to_inc` for both the configured rate and the "
+        "`dp_nco_norm_freq_to_inc` for both the configured rate and the "
         "control port. That is worth *measuring* rather than reading off "
         "the source, because it is what lets this report inherit the NCO's "
         "conversion characterisation instead of re-deriving it — and what "
@@ -610,7 +610,7 @@ def characterise() -> Data:
     R.md("*(section 15)*")
     R.md()
     R.md(
-        "The LO does not own this conversion — `nco_norm_freq_to_inc` "
+        "The LO does not own this conversion — `dp_nco_norm_freq_to_inc` "
         "does, and 2.2 measured the two to be bit-identical. It is "
         "re-observed here only through the LO's own face, so a caller "
         "reading this page alone is not left inferring it."
@@ -677,7 +677,7 @@ def characterise() -> Data:
         f"are `double` now "
         f"(**{R.ref('lo_ctrl_port_was_float32')}**), which also makes "
         "`dp_lo_steps_ctrl` agree with the "
-        f"inline `lo_step_ctrl` that always took one."
+        f"inline `dp_lo_step_ctrl` that always took one."
     )
     R.md()
 
@@ -959,8 +959,8 @@ def characterise() -> Data:
     R.md(
         "The bindings expose `steps`/`steps_ctrl`/`mix_down` and the "
         "properties, but "
-        "the **entire inline composition API** — `dp_lo_init`, `lo_step`, "
-        "`lo_step_ctrl` and the `dp_lo_sin_lut` extern — has no binding at "
+        "the **entire inline composition API** — `dp_lo_init`, `dp_lo_step`, "
+        "`dp_lo_step_ctrl` and the `dp_lo_sin_lut` extern — has no binding at "
         "all. That is by design (they exist so C can embed an "
         "`dp_lo_state_t` by value with zero call overhead), but it means the "
         "control port a tracking loop actually uses is C-only, and until "
@@ -1037,7 +1037,7 @@ def review(d: Data) -> None:
     R.find(
         "comment_beside_lo_step_ctrl",
         "FIXED",
-        "the comment beside lo_step_ctrl said nco_norm_freq_to_inc "
+        "the comment beside dp_lo_step_ctrl said dp_nco_norm_freq_to_inc "
         "'rounds, not truncates'. It truncates, deliberately, and "
         "nco_core.h spends four paragraphs on why (a rounding form "
         "contracts to an FMA on arm64 and x86-64-v3 but not on the "
@@ -1096,7 +1096,7 @@ def review(d: Data) -> None:
         f"along with the port itself, "
         f"and the LO is the face a carrier loop actually steers. "
         f"dp_lo_steps_ctrl now takes `double`, the width the conversion works "
-        f"in and the one lo_step_ctrl always used, so the block and inline "
+        f"in and the one dp_lo_step_ctrl always used, so the block and inline "
         f"faces of the same control port finally agree. Measured: delta is "
         f"now {advance(0.0, 0.1) - LO(0.1).phase_inc}.",
     )
@@ -1144,11 +1144,11 @@ def review(d: Data) -> None:
     R.find(
         "whole_inline_composition_api",
         "C-ONLY",
-        "the whole inline composition API — dp_lo_init, lo_step, "
-        "lo_step_ctrl, dp_lo_sin_lut — has no binding, and lo_step_ctrl had "
+        "the whole inline composition API — dp_lo_init, dp_lo_step, "
+        "dp_lo_step_ctrl, dp_lo_sin_lut — has no binding, and dp_lo_step_ctrl had "
         "no test either: a documented control port with a five-clause "
         "contract (added on top of phase_inc, not persisted, any sign, "
-        "folds modulo one cycle, bit-identical to lo_step at ctrl == 0) "
+        "folds modulo one cycle, bit-identical to dp_lo_step at ctrl == 0) "
         "and zero coverage on either side. This audit added §16, §17 and "
         "§21 to test_lo_core.c and proved each by sabotage; the LUT "
         "extern needed no binding, since 2.3 reads all 65536 entries "
@@ -1545,8 +1545,8 @@ def build(write: bool = True) -> Report:
             "strobe-driven loop is terminal, because no strobe means no "
             "update.",
             "**The inline composition API is C-only** — `dp_lo_init`, "
-            "`lo_step`, "
-            "`lo_step_ctrl`, `dp_lo_sin_lut` have no binding "
+            "`dp_lo_step`, "
+            "`dp_lo_step_ctrl`, `dp_lo_sin_lut` have no binding "
             f"({R.ref('whole_inline_composition_api')}), so a "
             "Python-side audit cannot see the surface a composing "
             "receiver actually uses.",

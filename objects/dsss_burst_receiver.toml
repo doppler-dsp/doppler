@@ -81,7 +81,7 @@ str_hint = "a bit field takes bits (a uint8 array); build them from text with fi
 
 [[dsss_burst_receiver.init_params]]
 name = "frame"
-type = "const wfm_frame_desc_t *"
+type = "const dp_wfm_frame_desc_t *"
 capsule = "doppler.wfm.frame_desc"
 header = "doppler/wfm/wfm_frame.h"
 required = true
@@ -171,9 +171,9 @@ pass_capacity = true
 name = "events"
 doc = "The event record for each burst the last push() returned. Row i describes the frame at bits[i*frame_syms ...] of that push. Valid until the next push(), reset() or set_state()."
 arg_type = "void"
-return_type = "dsss_br_event_t"
+return_type = "dp_dsss_br_event_t"
 variable_output = true
-record_dtype = "dsss_br_event_t"
+record_dtype = "dp_dsss_br_event_t"
 pass_capacity = true
 result_fields = [
   { name = "preamble_start", type = "uint64_t" },

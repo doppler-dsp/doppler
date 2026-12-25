@@ -104,7 +104,7 @@ fir_q15_avx2 (const int16_t *a, size_t N, const int16_t *coeffs, size_t Kp)
       acc = _mm256_add_epi32 (acc, _mm256_madd_epi16 (left, cv));
       acc = _mm256_add_epi32 (acc, _mm256_madd_epi16 (rrev, cv));
     }
-  return hsum_epi32_i64 (acc);
+  return dp_hsum_epi32_i64 (acc);
 }
 
 #endif /* __AVX2__ */
@@ -342,7 +342,7 @@ dp_hbdecim_q15_state_bytes (const dp_hbdecim_q15_state_t *s)
 void
 dp_hbdecim_q15_get_state (const dp_hbdecim_q15_state_t *s, void *blob)
 {
-  DP_GET_OPEN (HBDECIM_Q15_STATE_MAGIC, HBDECIM_Q15_STATE_VERSION,
+  DP_GET_OPEN (DP_HBDECIM_Q15_STATE_MAGIC, DP_HBDECIM_Q15_STATE_VERSION,
                dp_hbdecim_q15_state_bytes (s));
   dp_w_u64 (&_w, s->even_head);
   dp_w_u64 (&_w, s->odd_head);
@@ -359,7 +359,7 @@ dp_hbdecim_q15_get_state (const dp_hbdecim_q15_state_t *s, void *blob)
 int
 dp_hbdecim_q15_set_state (dp_hbdecim_q15_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (HBDECIM_Q15_STATE_MAGIC, HBDECIM_Q15_STATE_VERSION,
+  DP_SET_OPEN (DP_HBDECIM_Q15_STATE_MAGIC, DP_HBDECIM_Q15_STATE_VERSION,
                dp_hbdecim_q15_state_bytes (s));
   /* Decoded and checked before anything is written: the envelope reads no
      payload field, and a head is a ring index (#2142). */

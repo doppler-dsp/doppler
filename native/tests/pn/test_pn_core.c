@@ -1,6 +1,6 @@
 #include "doppler/dp_complex.h"
 #include "doppler/pn/pn_core.h"
-#include "doppler/wfm_synth/wfm_synth_core.h" /* wfm_synth_mls_poly() — the primitive-poly table */
+#include "doppler/wfm_synth/wfm_synth_core.h" /* dp_wfm_synth_mls_poly() — the primitive-poly table */
 #include "dp_test.h"
 #include <math.h>
 #include <stdio.h>
@@ -21,7 +21,7 @@ pn_period (uint64_t poly, uint32_t n, int lfsr)
   long cap = (n >= 31) ? (1L << 31) : (1L << n) + 2;
   do
     {
-      pn_step (p);
+      dp_pn_step (p);
       per++;
       if (per > cap)
         {
@@ -37,16 +37,16 @@ pn_period (uint64_t poly, uint32_t n, int lfsr)
 int
 main (void)
 {
-  dp_pn_state_t *obj = dp_pn_create (96, 1, 7, PN_GALOIS);
+  dp_pn_state_t *obj = dp_pn_create (96, 1, 7, DP_PN_GALOIS);
   DP_CHECK (obj != NULL);
   if (!obj)
     return 1;
 
   /* ── 64-bit register: length up to 64, mask + no truncation ── */
-  DP_CHECK (dp_pn_create (0, 1, 65, PN_GALOIS)
+  DP_CHECK (dp_pn_create (0, 1, 65, DP_PN_GALOIS)
             == NULL); /* length > 64 rejected */
   dp_pn_state_t *p64
-      = dp_pn_create (wfm_synth_mls_poly (64), 1, 64, PN_GALOIS);
+      = dp_pn_create (dp_wfm_synth_mls_poly (64), 1, 64, DP_PN_GALOIS);
   DP_CHECK (p64 != NULL);
   if (p64)
     {
@@ -55,7 +55,7 @@ main (void)
       int hi = 0;
       for (long i = 0; i < 300000; i++)
         {
-          pn_step (p64);
+          dp_pn_step (p64);
           if (p64->reg > 0xFFFFFFFFu)
             hi = 1;                 /* uses the high half */
           DP_CHECK (p64->reg != 0); /* never collapses to 0 */
@@ -65,28 +65,28 @@ main (void)
     }
 
   /* ── MLS table: maximal period (Galois), incl. the n > 32 path ── */
-  DP_CHECK (pn_period (wfm_synth_mls_poly (7), 7, PN_GALOIS) == (1L << 7) - 1);
-  DP_CHECK (pn_period (wfm_synth_mls_poly (17), 17, PN_GALOIS)
+  DP_CHECK (pn_period (dp_wfm_synth_mls_poly (7), 7, DP_PN_GALOIS) == (1L << 7) - 1);
+  DP_CHECK (pn_period (dp_wfm_synth_mls_poly (17), 17, DP_PN_GALOIS)
             == (1L << 17) - 1);
-  DP_CHECK (pn_period (wfm_synth_mls_poly (20), 20, PN_GALOIS)
+  DP_CHECK (pn_period (dp_wfm_synth_mls_poly (20), 20, DP_PN_GALOIS)
             == (1L << 20) - 1);
 
   /* ── Fibonacci: same primitive poly → same maximal period ── */
-  DP_CHECK (pn_period (wfm_synth_mls_poly (7), 7, PN_FIBONACCI)
+  DP_CHECK (pn_period (dp_wfm_synth_mls_poly (7), 7, DP_PN_FIBONACCI)
             == (1L << 7) - 1);
-  DP_CHECK (pn_period (wfm_synth_mls_poly (17), 17, PN_FIBONACCI)
+  DP_CHECK (pn_period (dp_wfm_synth_mls_poly (17), 17, DP_PN_FIBONACCI)
             == (1L << 17) - 1);
-  DP_CHECK (pn_period (wfm_synth_mls_poly (20), 20, PN_FIBONACCI)
+  DP_CHECK (pn_period (dp_wfm_synth_mls_poly (20), 20, DP_PN_FIBONACCI)
             == (1L << 20) - 1);
 
   /* ── Galois and Fibonacci are distinct realizations (different chips) ── */
   {
-    dp_pn_state_t *g = dp_pn_create (wfm_synth_mls_poly (9), 1, 9, PN_GALOIS);
+    dp_pn_state_t *g = dp_pn_create (dp_wfm_synth_mls_poly (9), 1, 9, DP_PN_GALOIS);
     dp_pn_state_t *f
-        = dp_pn_create (wfm_synth_mls_poly (9), 1, 9, PN_FIBONACCI);
+        = dp_pn_create (dp_wfm_synth_mls_poly (9), 1, 9, DP_PN_FIBONACCI);
     int diff = 0;
     for (int i = 0; i < 511; i++)
-      if (pn_step (g) != pn_step (f))
+      if (dp_pn_step (g) != dp_pn_step (f))
         diff = 1;
     DP_CHECK (diff); /* same period, different sequence/phase */
     dp_pn_destroy (g);
@@ -94,10 +94,10 @@ main (void)
   }
 
   /* ── table coverage: nonzero for 2..64, zero outside ── */
-  DP_CHECK (wfm_synth_mls_poly (1) == 0);
-  DP_CHECK (wfm_synth_mls_poly (65) == 0);
+  DP_CHECK (dp_wfm_synth_mls_poly (1) == 0);
+  DP_CHECK (dp_wfm_synth_mls_poly (65) == 0);
   for (uint32_t n = 2; n <= 64; n++)
-    DP_CHECK (wfm_synth_mls_poly (n) != 0);
+    DP_CHECK (dp_wfm_synth_mls_poly (n) != 0);
 
   /* reset */
   dp_pn_reset (obj);
@@ -107,7 +107,7 @@ main (void)
   /* serializable state — advance the LFSR, serialize, restore into a fresh
    * generator, and the chip stream continues identically; clobber rejects. */
   {
-    dp_pn_state_t *a = dp_pn_create (96, 1, 7, PN_GALOIS);
+    dp_pn_state_t *a = dp_pn_create (96, 1, 7, DP_PN_GALOIS);
     uint8_t        ref[64], got[64];
     dp_pn_generate (a, 9, ref, 9); /* advance */
     size_t sb   = dp_pn_state_bytes (a);
@@ -115,7 +115,7 @@ main (void)
     dp_pn_get_state (a, blob);
     dp_pn_generate (a, 64, ref, 64); /* reference continuation */
 
-    dp_pn_state_t *b = dp_pn_create (96, 1, 7, PN_GALOIS);
+    dp_pn_state_t *b = dp_pn_create (96, 1, 7, DP_PN_GALOIS);
     DP_CHECK (dp_pn_set_state (b, blob) == DP_OK);
     ((char *)blob)[0] ^= (char)0xFF;
     DP_CHECK (dp_pn_set_state (b, blob) == DP_ERR_INVALID);
@@ -158,10 +158,10 @@ main (void)
    * the overlap so the algebra is not trusted on its own word. */
   for (uint32_t n = 2; n <= 24; n++)
     {
-      const uint64_t poly   = pn_mls_poly (n);
+      const uint64_t poly   = dp_pn_mls_poly (n);
       const long     period = (1L << n) - 1;
 
-      for (int kind = PN_GALOIS; kind <= PN_FIBONACCI; kind++)
+      for (int kind = DP_PN_GALOIS; kind <= DP_PN_FIBONACCI; kind++)
         {
           dp_pn_state_t *p = dp_pn_create (poly, 1, n, kind);
           DP_CHECK (p != NULL);
@@ -173,7 +173,7 @@ main (void)
           long ones = 0, back_at = 0;
           for (long i = 0; i < period; i++)
             {
-              ones += pn_step (p);
+              ones += dp_pn_step (p);
               if (p->reg == 1u && back_at == 0)
                 back_at = i + 1;
             }
@@ -205,7 +205,7 @@ main (void)
   for (uint32_t n = 5; n <= 11; n += 2)
     {
       const size_t   period = (size_t)((1L << n) - 1);
-      const uint64_t poly   = pn_mls_poly (n);
+      const uint64_t poly   = dp_pn_mls_poly (n);
       uint8_t       *g = malloc (period), *f = malloc (period);
       DP_CHECK (g && f);
       if (!g || !f)
@@ -214,8 +214,8 @@ main (void)
           free (f);
           continue;
         }
-      dp_pn_state_t *pg = dp_pn_create (poly, 1, n, PN_GALOIS);
-      dp_pn_state_t *pf = dp_pn_create (poly, 1, n, PN_FIBONACCI);
+      dp_pn_state_t *pg = dp_pn_create (poly, 1, n, DP_PN_GALOIS);
+      dp_pn_state_t *pf = dp_pn_create (poly, 1, n, DP_PN_FIBONACCI);
       DP_CHECK (pg && pf);
       dp_pn_generate (pg, period, g, period);
       dp_pn_generate (pf, period, f, period);
@@ -243,7 +243,7 @@ main (void)
    * not, and C is the only face the sanitisers run. Advance first, so the
    * register is provably not already at the seed when reset is called. */
   {
-    dp_pn_state_t *r = dp_pn_create (pn_mls_poly (7), 1, 7, PN_GALOIS);
+    dp_pn_state_t *r = dp_pn_create (dp_pn_mls_poly (7), 1, 7, DP_PN_GALOIS);
     uint8_t        first[32], again[32];
     DP_CHECK (dp_pn_generate (r, 32, first, 32) == 32);
     DP_CHECK (r->reg != r->seed); /* precondition: state really moved */
@@ -258,8 +258,8 @@ main (void)
   /* ── the constructor's documented rejects, and the NULL no-op ──────────
    * "seed must be non-zero (the all-zero state is a fixed point)" and
    * "length 1..64" are contract, and neither was exercised here. */
-  DP_CHECK (dp_pn_create (pn_mls_poly (7), 0, 7, PN_GALOIS) == NULL);
-  DP_CHECK (dp_pn_create (pn_mls_poly (7), 1, 0, PN_GALOIS) == NULL);
+  DP_CHECK (dp_pn_create (dp_pn_mls_poly (7), 0, 7, DP_PN_GALOIS) == NULL);
+  DP_CHECK (dp_pn_create (dp_pn_mls_poly (7), 1, 0, DP_PN_GALOIS) == NULL);
 
   /* The fixed point is the MASKED seed's, not the argument's (doppler#1640).
    * 128 is non-zero and its low seven bits are all zero, so it passed the
@@ -267,14 +267,14 @@ main (void)
    * at exit 0, reachable because a source's seed also seeds its noise.
    * Refused now -- and a wide seed whose masked value is NOT zero stays the
    * documented, working case. */
-  DP_CHECK_MSG (dp_pn_create (pn_mls_poly (7), 128, 7, PN_GALOIS) == NULL,
+  DP_CHECK_MSG (dp_pn_create (dp_pn_mls_poly (7), 128, 7, DP_PN_GALOIS) == NULL,
                 "a seed that masks to the all-zero register is refused");
   DP_CHECK_MSG (
-      dp_pn_create (pn_mls_poly (7), (uint64_t)1 << 40, 7, PN_FIBONACCI)
+      dp_pn_create (dp_pn_mls_poly (7), (uint64_t)1 << 40, 7, DP_PN_FIBONACCI)
           == NULL,
       "...in either realisation, for any multiple of 2^n");
   {
-    dp_pn_state_t *w = dp_pn_create (pn_mls_poly (7), 129, 7, PN_GALOIS);
+    dp_pn_state_t *w = dp_pn_create (dp_pn_mls_poly (7), 129, 7, DP_PN_GALOIS);
     DP_CHECK_MSG (w && w->seed == 1u, "129 on 7 bits masks to 1 and builds");
     dp_pn_destroy (w);
   }
@@ -284,12 +284,12 @@ main (void)
    * The header's own warning: dp_pn_create takes the mask verbatim, so poly=0
    * is a register with no feedback -- it shifts the seed out and then emits
    * zeros forever, giving "a constant field that still looks like a field".
-   * Pinned because it is what every caller's `poly ? poly : pn_mls_poly(n)`
+   * Pinned because it is what every caller's `poly ? poly : dp_pn_mls_poly(n)`
    * resolution exists to avoid; if this ever started auto-selecting, that
    * resolution would be silently dead code. */
   {
     const uint32_t n = 7;
-    dp_pn_state_t *z = dp_pn_create (0, 0x7F, n, PN_GALOIS);
+    dp_pn_state_t *z = dp_pn_create (0, 0x7F, n, DP_PN_GALOIS);
     DP_CHECK (z != NULL);
     if (z)
       {
@@ -310,7 +310,7 @@ main (void)
 
   /* ── dp_pn_create_mls: the resolution, as a constructor ────────────────
    * dp_pn_create stays verbatim (pinned just above); dp_pn_create_mls is
-   * `poly ? poly : pn_mls_poly (length)` in front of it, and is what the PN
+   * `poly ? poly : dp_pn_mls_poly (length)` in front of it, and is what the PN
    * binding calls. */
   {
     /* poly 0 is the m-sequence polynomial, bit-for-bit what the caller
@@ -318,11 +318,11 @@ main (void)
        across widths that straddle 32 (poly > 2^32) and the 64-bit top. */
     const uint32_t widths[] = { 2, 5, 7, 9, 16, 20, 32, 33, 64 };
     for (size_t w = 0; w < sizeof (widths) / sizeof (widths[0]); w++)
-      for (int kind = PN_GALOIS; kind <= PN_FIBONACCI; kind++)
+      for (int kind = DP_PN_GALOIS; kind <= DP_PN_FIBONACCI; kind++)
         {
           const uint32_t n = widths[w];
           dp_pn_state_t *a = dp_pn_create_mls (0, 1, n, kind);
-          dp_pn_state_t *b = dp_pn_create (pn_mls_poly (n), 1, n, kind);
+          dp_pn_state_t *b = dp_pn_create (dp_pn_mls_poly (n), 1, n, kind);
           DP_CHECK (a != NULL && b != NULL);
           if (a && b)
             {
@@ -338,7 +338,7 @@ main (void)
 
     /* A non-zero poly is taken as given, not replaced by the table's. */
     {
-      dp_pn_state_t *p = dp_pn_create_mls (0x30, 1, 7, PN_GALOIS);
+      dp_pn_state_t *p = dp_pn_create_mls (0x30, 1, 7, DP_PN_GALOIS);
       DP_CHECK (p != NULL && p->poly == 0x30u);
       dp_pn_destroy (p);
     }
@@ -347,13 +347,13 @@ main (void)
        builds it -- the width-1 PN() the Python tests pin. 65 has no register
        to build, and a seed that masks to zero is refused, as before. */
     {
-      dp_pn_state_t *one = dp_pn_create_mls (0, 1, 1, PN_GALOIS);
+      dp_pn_state_t *one = dp_pn_create_mls (0, 1, 1, DP_PN_GALOIS);
       DP_CHECK (one != NULL && one->poly == 0u);
       dp_pn_destroy (one);
     }
-    DP_CHECK (dp_pn_create_mls (0, 1, 65, PN_GALOIS) == NULL);
-    DP_CHECK (dp_pn_create_mls (0, 0, 7, PN_GALOIS) == NULL);
-    DP_CHECK (dp_pn_create_mls (0, 1, 0, PN_GALOIS) == NULL);
+    DP_CHECK (dp_pn_create_mls (0, 1, 65, DP_PN_GALOIS) == NULL);
+    DP_CHECK (dp_pn_create_mls (0, 0, 7, DP_PN_GALOIS) == NULL);
+    DP_CHECK (dp_pn_create_mls (0, 1, 0, DP_PN_GALOIS) == NULL);
   }
 
   /* set_state refuses a register create() could never fill (doppler#2641):
@@ -361,7 +361,7 @@ main (void)
      Fibonacci sequence. Both realizations, each forged blob passing the
      envelope, the target's own blob byte-identical afterwards. */
   {
-    const int kinds[] = { PN_GALOIS, PN_FIBONACCI };
+    const int kinds[] = { DP_PN_GALOIS, DP_PN_FIBONACCI };
     for (int ki = 0; ki < 2; ki++)
       {
         dp_pn_state_t *p = dp_pn_create (96, 1, 7, kinds[ki]);
@@ -382,7 +382,7 @@ main (void)
             memcpy (blob, before, sb);
             memcpy (blob + sizeof (dp_state_hdr_t), &bad[k], sizeof bad[k]);
             DP_CHECK (
-                dp_state_validate (blob, sb, PN_STATE_MAGIC, PN_STATE_VERSION)
+                dp_state_validate (blob, sb, DP_PN_STATE_MAGIC, DP_PN_STATE_VERSION)
                 == DP_OK);
             DP_CHECK (dp_pn_set_state (p, blob) == DP_ERR_INVALID);
             dp_pn_get_state (p, after);
@@ -413,7 +413,7 @@ main (void)
           for (uint64_t seed = 1; seed < ((uint64_t)1 << L); seed++)
             {
               dp_pn_state_t *p = dp_pn_create (poly, seed, L,
-                                               ki ? PN_FIBONACCI : PN_GALOIS);
+                                               ki ? DP_PN_FIBONACCI : DP_PN_GALOIS);
               if (!p)
                 {
                   refused++;

@@ -2,7 +2,7 @@
  * Monte-Carlo validation of the two-sample lock statistic for a root-raised
  * cosine (RRC, beta = 0.35) pulse in the MATCHED-FILTER convention, the
  * sizer's own noise model (D9 §11, §12 row 7). The stimulus is the library's
- * pulse, wfm_rrc_h(), the one dp_tx_make() renders.
+ * pulse, dp_wfm_rrc_h(), the one dp_tx_make() renders.
  *
  * Model. Symbols a_k are random BPSK (H1) or absent (H0). The transmit pulse
  * is p (unit energy, sum p^2 = 1 over its taps). The receiver matched-filters
@@ -68,7 +68,7 @@ pulse_init (void)
   double energy = 0.0;
   for (int d = -HALF; d <= HALF; d++)
     {
-      p_tap[d + HALF] = wfm_rrc_h ((double)d / SPS, BETA);
+      p_tap[d + HALF] = dp_wfm_rrc_h ((double)d / SPS, BETA);
       energy += p_tap[d + HALF] * p_tap[d + HALF];
     }
   double s = 1.0 / sqrt (energy);

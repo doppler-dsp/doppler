@@ -74,9 +74,9 @@ extern "C" {
 #endif
 
 /** @brief State-blob magic ('DPCH') and layout version. */
-#define DOPPLER_CHANNEL_STATE_MAGIC DP_FOURCC('D', 'P', 'C', 'H')
+#define DP_DOPPLER_CHANNEL_STATE_MAGIC DP_FOURCC('D', 'P', 'C', 'H')
 /** @brief State-blob layout version (2 added the profile's last d). */
-#define DOPPLER_CHANNEL_STATE_VERSION 2u
+#define DP_DOPPLER_CHANNEL_STATE_VERSION 2u
 
 /**
  * @brief Largest input block one `dp_doppler_channel_execute()` call accepts.
@@ -89,7 +89,7 @@ extern "C" {
  * caller's `max_out` and the remainder is *not* consumed; feed large streams in
  * blocks of at most this many samples.
  */
-#define DOPPLER_CHANNEL_MAX_BLOCK 65536u
+#define DP_DOPPLER_CHANNEL_MAX_BLOCK 65536u
 
 /**
  * @brief DopplerChannel state.
@@ -103,7 +103,7 @@ typedef struct {
     double doppler_ppm;        /**< d0, ppm of nominal (config)            */
     double doppler_rate_ppm_s; /**< d-dot, ppm/s (config)                  */
 
-    resamp_state_t *rs; /**< owned resampler doing the dilation — never
+    dp_resamp_state_t *rs; /**< owned resampler doing the dilation — never
                              hand-rolled here                      */
 
     /* Two separate clocks, on purpose. The resampler's per-sample rate
@@ -117,7 +117,7 @@ typedef struct {
     double *ctrl;         /**< owned per-sample rate deviation scratch
                                (not state)                          */
     size_t ctrl_cap;      /**< length of @c ctrl, samples
-                               (DOPPLER_CHANNEL_MAX_BLOCK)           */
+                               (DP_DOPPLER_CHANNEL_MAX_BLOCK)           */
 
     /* Profile mode (dp_doppler_channel_execute_profile). The carrier needs no
        state of its own there: it is read off the resampler's position (see
@@ -158,7 +158,7 @@ typedef struct {
  * @return Excess delay in seconds (negative for an opening-range geometry).
  */
 static inline double
-doppler_channel_excess(const dp_doppler_channel_state_t *s, double t)
+dp_doppler_channel_excess(const dp_doppler_channel_state_t *s, double t)
 {
     return (s->doppler_ppm * t + 0.5 * s->doppler_rate_ppm_s * t * t) * 1e-6;
 }
@@ -175,7 +175,7 @@ doppler_channel_excess(const dp_doppler_channel_state_t *s, double t)
  * @return `1 + d(t)`, a number very close to 1.
  */
 static inline double
-doppler_channel_scale(const dp_doppler_channel_state_t *s, double t)
+dp_doppler_channel_scale(const dp_doppler_channel_state_t *s, double t)
 {
     return 1.0 + (s->doppler_ppm + s->doppler_rate_ppm_s * t) * 1e-6;
 }
@@ -197,9 +197,9 @@ doppler_channel_scale(const dp_doppler_channel_state_t *s, double t)
  * @return Phase in cycles; multiply by 2*pi for radians.
  */
 static inline double
-doppler_channel_phase(const dp_doppler_channel_state_t *s, double t)
+dp_doppler_channel_phase(const dp_doppler_channel_state_t *s, double t)
 {
-    return s->carrier_hz * doppler_channel_excess(s, t);
+    return s->carrier_hz * dp_doppler_channel_excess(s, t);
 }
 
 /**
@@ -282,13 +282,13 @@ int dp_doppler_channel_set_state(dp_doppler_channel_state_t *state, const void *
 /**
  * @brief Upper bound on the output of one execute() call.
  *
- * Assumes an input of at most `DOPPLER_CHANNEL_MAX_BLOCK` samples — see that
+ * Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples — see that
  * macro for why the bound cannot depend on the actual input length.  The
  * bound uses the smallest time-base scale over the next block, so with a
  * ramp it changes from call to call; re-query it before each call.
  *
  * @param state  Must be non-NULL.
- * @return `DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples.
+ * @return `DP_DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples.
  */
 size_t dp_doppler_channel_execute_max_out(dp_doppler_channel_state_t *state);
 
@@ -298,7 +298,7 @@ size_t dp_doppler_channel_execute_max_out(dp_doppler_channel_state_t *state);
  * Resamples @p x by `1/(1+d(t))` and multiplies the result by the coherent
  * carrier `exp(j*2*pi*fc*excess(t))`. State persists across calls, so feeding
  * a stream in blocks gives the same samples as one large call (subject to
- * `DOPPLER_CHANNEL_MAX_BLOCK`).
+ * `DP_DOPPLER_CHANNEL_MAX_BLOCK`).
  *
  * Output length is approximately `x_len/(1+d)` and varies by a sample from call
  * to call as the fractional resampling accumulator crosses — that variation is
@@ -467,7 +467,7 @@ double dp_doppler_channel_get_offset_hz(const dp_doppler_channel_state_t *state)
  *
  * Constant, and in addition to the dilation: output `k` at receive time
  * `t = k/fs` carries the input at `t + excess(t) - delay/fs`
- * (doppler_channel_excess()). Input and receive samples differ by the ppm of
+ * (dp_doppler_channel_excess()). Input and receive samples differ by the ppm of
  * Doppler, so the unit is either to that precision. dp_resamp_get_delay() for
  * the derivation.
  *

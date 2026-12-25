@@ -48,7 +48,7 @@ build_sig (int kind, int m, double f0, size_t nsym, float complex *rx,
       for (size_t s = 0; s < nsym; s++)
         {
           float complex a
-              = mpsk_constellation ((int)(dp_xs32 (&ds) % (uint32_t)m), m);
+              = dp_mpsk_constellation ((int)(dp_xs32 (&ds) % (uint32_t)m), m);
           for (int i = 0; i < SPS; i++)
             rx[s * (size_t)SPS + (size_t)i] = a;
         }
@@ -56,13 +56,13 @@ build_sig (int kind, int m, double f0, size_t nsym, float complex *rx,
   else
     {
       /* dp_wfm_rrc_taps' span is ONE-sided: RRC_SPAN symbols end to end. */
-      int    ntap = (int)wfm_rrc_ntaps (SPS, RRC_SPAN / 2);
+      int    ntap = (int)dp_wfm_rrc_ntaps (SPS, RRC_SPAN / 2);
       float *h    = malloc ((size_t)ntap * sizeof (*h));
       dp_wfm_rrc_taps (RRC_BETA, SPS, RRC_SPAN / 2, h);
       float complex *up = calloc (N, sizeof (*up));
       for (size_t s = 0; s < nsym; s++)
         up[s * (size_t)SPS]
-            = mpsk_constellation ((int)(dp_xs32 (&ds) % (uint32_t)m), m);
+            = dp_mpsk_constellation ((int)(dp_xs32 (&ds) % (uint32_t)m), m);
       for (size_t k = 0; k < N; k++)
         {
           float complex acc = 0.0f;

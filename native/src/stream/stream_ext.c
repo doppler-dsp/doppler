@@ -91,27 +91,27 @@ build_recv_result (dp_msg_t *msg, const dp_header_t *hdr)
       dims[0] = (npy_intp)dp_msg_num_samples (msg);
       typenum = -1;
     }
-  else if (st == CI32)
+  else if (st == DP_CI32)
     {
       dims[0] = (npy_intp)(dp_msg_num_samples (msg) * 2); /* interleaved I/Q */
       typenum = NPY_INT32;
     }
-  else if (st == CF64)
+  else if (st == DP_CF64)
     {
       dims[0] = (npy_intp)dp_msg_num_samples (msg);
       typenum = NPY_COMPLEX128;
     }
-  else if (st == CI8)
+  else if (st == DP_CI8)
     {
       dims[0] = (npy_intp)(dp_msg_num_samples (msg) * 2); /* interleaved I/Q */
       typenum = NPY_INT8;
     }
-  else if (st == CI16)
+  else if (st == DP_CI16)
     {
       dims[0] = (npy_intp)(dp_msg_num_samples (msg) * 2); /* interleaved I/Q */
       typenum = NPY_INT16;
     }
-  else if (st == CF32)
+  else if (st == DP_CF32)
     {
       dims[0] = (npy_intp)dp_msg_num_samples (msg);
       typenum = NPY_COMPLEX64;
@@ -210,10 +210,10 @@ do_send (void *ctx, int sample_type, send_ci32_fn fn_ci32,
       return NULL;
     }
 
-  int expected = (sample_type == CI32)   ? NPY_INT32
-                 : (sample_type == CF64) ? NPY_COMPLEX128
-                 : (sample_type == CI8)  ? NPY_INT8
-                 : (sample_type == CI16) ? NPY_INT16
+  int expected = (sample_type == DP_CI32)   ? NPY_INT32
+                 : (sample_type == DP_CF64) ? NPY_COMPLEX128
+                 : (sample_type == DP_CI8)  ? NPY_INT8
+                 : (sample_type == DP_CI16) ? NPY_INT16
                                          : NPY_COMPLEX64; /* CF32 */
   if (PyArray_TYPE (arr) != expected)
     {
@@ -222,7 +222,7 @@ do_send (void *ctx, int sample_type, send_ci32_fn fn_ci32,
     }
 
   npy_intp num_samples = PyArray_SIZE (arr);
-  if (sample_type == CI32 || sample_type == CI8 || sample_type == CI16)
+  if (sample_type == DP_CI32 || sample_type == DP_CI8 || sample_type == DP_CI16)
     num_samples /= 2; /* interleaved I/Q pairs */
 
   int   rc;
@@ -230,16 +230,16 @@ do_send (void *ctx, int sample_type, send_ci32_fn fn_ci32,
 
   Py_BEGIN_ALLOW_THREADS
     ;
-    if (sample_type == CI32)
+    if (sample_type == DP_CI32)
       rc = fn_ci32 (ctx, (const int32_t *)data, (size_t)num_samples,
                     sample_rate, center_freq);
-    else if (sample_type == CF64)
+    else if (sample_type == DP_CF64)
       rc = fn_cf64 (ctx, (const double _Complex *)data, (size_t)num_samples,
                     sample_rate, center_freq);
-    else if (sample_type == CI8)
+    else if (sample_type == DP_CI8)
       rc = fn_ci8 (ctx, (const int8_t *)data, (size_t)num_samples, sample_rate,
                    center_freq);
-    else if (sample_type == CI16)
+    else if (sample_type == DP_CI16)
       rc = fn_ci16 (ctx, (const int16_t *)data, (size_t)num_samples,
                     sample_rate, center_freq);
     else /* CF32 */
@@ -362,7 +362,7 @@ static PyObject *
 Publisher_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 {
   const char *endpoint;
-  int         sample_type = CF64;
+  int         sample_type = DP_CF64;
 
   static char *kwlist[] = { "endpoint", "sample_type", NULL };
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "s|i", kwlist, &endpoint,
@@ -878,7 +878,7 @@ static PyObject *
 Push_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 {
   const char *endpoint;
-  int         sample_type = CF64;
+  int         sample_type = DP_CF64;
 
   static char *kwlist[] = { "endpoint", "sample_type", NULL };
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "s|i", kwlist, &endpoint,
@@ -1230,7 +1230,7 @@ static PyObject *
 Requester_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 {
   const char *endpoint;
-  int         sample_type = CF64;
+  int         sample_type = DP_CF64;
 
   static char *kwlist[] = { "endpoint", "sample_type", NULL };
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "s|i", kwlist, &endpoint,
@@ -1348,7 +1348,7 @@ static PyObject *
 Replier_new (PyTypeObject *type, PyObject *args, PyObject *kwds)
 {
   const char *endpoint;
-  int         sample_type = CF64;
+  int         sample_type = DP_CF64;
 
   static char *kwlist[] = { "endpoint", "sample_type", NULL };
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "s|i", kwlist, &endpoint,
@@ -1477,19 +1477,19 @@ py_mean_power (PyObject *self, PyObject *args)
   switch (PyArray_TYPE (arr))
     {
     case NPY_COMPLEX64:
-      fmt = CF32;
+      fmt = DP_CF32;
       break;
     case NPY_COMPLEX128:
-      fmt = CF64;
+      fmt = DP_CF64;
       break;
     case NPY_INT8:
-      fmt = CI8;
+      fmt = DP_CI8;
       break;
     case NPY_INT16:
-      fmt = CI16;
+      fmt = DP_CI16;
       break;
     case NPY_INT32:
-      fmt = CI32;
+      fmt = DP_CI32;
       break;
     default:
       PyErr_SetString (PyExc_TypeError,
@@ -1500,7 +1500,7 @@ py_mean_power (PyObject *self, PyObject *args)
     }
 
   npy_intp n = PyArray_SIZE (arr);
-  if (fmt == CI8 || fmt == CI16 || fmt == CI32)
+  if (fmt == DP_CI8 || fmt == DP_CI16 || fmt == DP_CI32)
     n /= 2; /* interleaved I/Q pairs */
 
   double p;
@@ -1653,11 +1653,11 @@ PyInit_stream (void)
   Py_INCREF (&ReplierType);
   PyModule_AddObject (m, "Replier", (PyObject *)&ReplierType);
 
-  PyModule_AddIntConstant (m, "CI32", CI32);
-  PyModule_AddIntConstant (m, "CF64", CF64);
-  PyModule_AddIntConstant (m, "CI8", CI8);
-  PyModule_AddIntConstant (m, "CI16", CI16);
-  PyModule_AddIntConstant (m, "CF32", CF32);
+  PyModule_AddIntConstant (m, "CI32", DP_CI32);
+  PyModule_AddIntConstant (m, "CF64", DP_CF64);
+  PyModule_AddIntConstant (m, "CI8", DP_CI8);
+  PyModule_AddIntConstant (m, "CI16", DP_CI16);
+  PyModule_AddIntConstant (m, "CF32", DP_CF32);
   PyModule_AddIntConstant (m, "TLM16", DP_KIND_TLM);
   PyModule_AddIntConstant (m, "WORK_QUEUE_MAX_ACK_PENDING",
                            DP_WORK_QUEUE_MAX_ACK_PENDING);

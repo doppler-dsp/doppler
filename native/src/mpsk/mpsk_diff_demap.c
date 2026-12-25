@@ -16,9 +16,9 @@ dp_mpsk_diff_demap (const float _Complex *x, size_t x_len, uint8_t *out, int m)
   unsigned prev_k = 0; /* implicit zero-phase reference */
   for (size_t i = 0; i < x_len; i++)
     {
-      unsigned k = mpsk_gray_decode (mpsk_slice (x[i], m, &ahat));
+      unsigned k = dp_mpsk_gray_decode (dp_mpsk_slice (x[i], m, &ahat));
       unsigned d = (k - prev_k) & mask; /* phase-difference index */
-      out[i]     = (uint8_t)mpsk_gray_encode (d);
+      out[i]     = (uint8_t)dp_mpsk_gray_encode (d);
       prev_k     = k;
     }
 }

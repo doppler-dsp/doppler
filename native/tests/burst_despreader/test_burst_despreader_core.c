@@ -31,7 +31,7 @@ make_burst (const uint8_t *code, size_t sf, size_t sps, size_t nsym, double f0,
       uint8_t bit = (uint8_t)((i * 2654435761u) >> 31) & 1u; /* cheap PRBS */
       tx_bits[i]  = bit;
       /* 1 - 2b, from the polarity's home rather than restated here */
-      float sym = crealf (mpsk_constellation (bit, 2));
+      float sym = crealf (dp_mpsk_constellation (bit, 2));
       for (size_t j = 0; j < sf; j++)
         {
           float chip = sym * ((code[j] & 1u) ? -1.0f : 1.0f);
@@ -164,12 +164,12 @@ preamble_burst_errors (uint32_t seed, double phase, double f0, size_t reps,
   for (size_t r = 0; r < reps; r++) /* the preamble: the known +1 */
     for (size_t j = 0; j < ASF; j++)
       for (size_t q = 0; q < PSPS; q++, k++)
-        x[k] = crealf (mpsk_constellation (acq[j], 2));
+        x[k] = crealf (dp_mpsk_constellation (acq[j], 2));
   for (size_t b = 0; b < NPAY; b++)
     for (size_t j = 0; j < DSF; j++)
       for (size_t q = 0; q < PSPS; q++, k++)
-        x[k] = crealf (mpsk_constellation (tx[b], 2))
-               * crealf (mpsk_constellation (data[j], 2));
+        x[k] = crealf (dp_mpsk_constellation (tx[b], 2))
+               * crealf (dp_mpsk_constellation (data[j], 2));
   for (k = 0; k < n; k++)
     x[k] *= cexp ((phase + 2.0 * M_PI * f0 * (double)k) * I);
 

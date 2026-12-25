@@ -25,58 +25,58 @@ extern "C" {
  * lobe (hence resolution bandwidth) as narrow as the data allows. */
 
 /** @brief Zero-pad factor every measurement object hands its PSD core:
- *  nfft = next_pow_two(n * MEASURE_PAD), so a capture of n samples is
+ *  nfft = next_pow_two(n * DP_MEASURE_PAD), so a capture of n samples is
  *  transformed at no less than twice its own length. */
-#define MEASURE_PAD 2u
+#define DP_MEASURE_PAD 2u
 
 /** @brief Sidelobe headroom (dB) below the ideal converter SNR.
  *
  * A B-bit ADC's spur/noise floor sits at -(6.02*B+1.76) dBc, so
- * measure_dr_from_bits() targets sidelobes this much deeper to be sure
+ * dp_measure_dr_from_bits() targets sidelobes this much deeper to be sure
  * window leakage stays under the floor being measured. */
-#define MEASURE_DR_MARGIN_DB 12.0
+#define DP_MEASURE_DR_MARGIN_DB 12.0
 
 /** @brief Dynamic-range target (dB) when neither `bits` nor an explicit
  *  override is given (general DUT): deep enough for ~19-bit measurements.
- *  The fallback of measure_resolve_dr(). */
-#define MEASURE_DR_DEFAULT_DB 120.0
+ *  The fallback of dp_measure_resolve_dr(). */
+#define DP_MEASURE_DR_DEFAULT_DB 120.0
 
 /** @brief Extra main-lobe widths excluded past the first null when searching
  *  for spurs (or, in IMDMeasure, for the second tone), so a component's
  *  near-in sidelobes are never mistaken for a spur. */
-#define MEASURE_SPUR_SIDELOBES 1.0
+#define DP_MEASURE_SPUR_SIDELOBES 1.0
 
 /**
  * @brief Default dynamic-range target (dB) implied by an ADC bit depth.
  *
- * Ideal quantisation SNR is 6.02*bits + 1.76 dB; add MEASURE_DR_MARGIN_DB of
+ * Ideal quantisation SNR is 6.02*bits + 1.76 dB; add DP_MEASURE_DR_MARGIN_DB of
  * headroom so the window's first sidelobe sits below the converter's own floor.
  *
  * @param bits  ADC depth in bits (> 0).
  * @return Dynamic-range / sidelobe-attenuation target in dB.
  */
 static inline double
-measure_dr_from_bits (size_t bits)
+dp_measure_dr_from_bits (size_t bits)
 {
-  return 6.02 * (double)bits + 1.76 + MEASURE_DR_MARGIN_DB;
+  return 6.02 * (double)bits + 1.76 + DP_MEASURE_DR_MARGIN_DB;
 }
 
 /**
  * @brief Resolve the dynamic-range target from the override/bits/default chain.
  *
  * @param dynamic_range_db  Explicit target (dB); used when > 0.
- * @param bits              ADC depth; used (via measure_dr_from_bits) when the
+ * @param bits              ADC depth; used (via dp_measure_dr_from_bits) when the
  *                          override is unset and bits > 0.
  * @return Dynamic-range / sidelobe-attenuation target in dB.
  */
 static inline double
-measure_resolve_dr (double dynamic_range_db, size_t bits)
+dp_measure_resolve_dr (double dynamic_range_db, size_t bits)
 {
   if (dynamic_range_db > 0.0)
     return dynamic_range_db;
   if (bits > 0)
-    return measure_dr_from_bits (bits);
-  return MEASURE_DR_DEFAULT_DB;
+    return dp_measure_dr_from_bits (bits);
+  return DP_MEASURE_DR_DEFAULT_DB;
 }
 
 /**
@@ -111,7 +111,7 @@ typedef struct {
     double proc_gain_db;      ///< FFT processing gain = 10log10(nfft/2) (dB).
     double amp_uncert_db;     ///< Amplitude-read uncertainty bound (dB).
     double floor_uncert_db;   ///< Noise-floor standard error (dB).
-} tone_meas_t;
+} dp_tone_meas_t;
 
 /**
  * @brief Time-domain capture statistics (AC-coupled crest/PAPR).
@@ -123,7 +123,7 @@ typedef struct {
     double papr_db;      ///< Peak-to-average power ratio (= crest) (dB).
     double dc_offset;    ///< DC offset, mean(x).
     double fs_util_pct;  ///< Full-scale use, 100*max|x|/full_scale (%).
-} time_stats_t;
+} dp_time_stats_t;
 
 /**
  * @brief Two-tone intermodulation result (IMD2/IMD3/TOI).
@@ -141,7 +141,7 @@ typedef struct {
     double toi_dbfs;      ///< Third-order intercept (dBFS).
     double soi_dbfs;      ///< Second-order intercept (dBFS).
     double rbw_hz;        ///< Resolution bandwidth (Hz).
-} imd_meas_t;
+} dp_imd_meas_t;
 
 /**
  * @brief Noise Power Ratio (notched-noise loading) result.
@@ -153,7 +153,7 @@ typedef struct {
     size_t n_inband_bins;     ///< Bins averaged in the active band.
     size_t n_notch_bins;      ///< Bins averaged inside the notch.
     double rbw_hz;            ///< Resolution bandwidth (Hz).
-} npr_meas_t;
+} dp_npr_meas_t;
 
 /* ── capture-planning helpers ──────────────────────────────────────────────
  * Pure functions that answer "how much data, and at what frequency?" for an
@@ -185,7 +185,7 @@ size_t dp_measure_min_samples(double fs, double target_rbw, size_t bits,
  * @brief Recommended zero-padded transform length:
  *        next_pow_two(n * max(pad, 1)).
  *
- * The same rule the measurement objects apply (with pad = ::MEASURE_PAD),
+ * The same rule the measurement objects apply (with pad = ::DP_MEASURE_PAD),
  * exposed so a caller can plan an FFT size before building an analyser.
  *
  * @param n    Capture length (samples).

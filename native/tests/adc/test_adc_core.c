@@ -40,7 +40,7 @@ main (void)
     const size_t rng_off
         = sizeof (dp_state_hdr_t) + offsetof (dp_adc_state_t, rng);
     const uint32_t zero = 0;
-    DP_STATE_FORGE_TEST (dp_adc, a, ADC_STATE_MAGIC, ADC_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_adc, a, DP_ADC_STATE_MAGIC, DP_ADC_STATE_VERSION,
                          rng_off, &zero, sizeof zero);
     dp_adc_destroy (a);
     dp_adc_destroy (b);

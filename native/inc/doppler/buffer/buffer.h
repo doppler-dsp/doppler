@@ -552,7 +552,7 @@ typedef enum
 } dp_wait_status_t;
 
 /* =========================================================================
- * DECLARE_DP_BUFFER(name, type)
+ * DP_DECLARE_BUFFER(name, type)
  *
  * Generates a complete type-specific circular-buffer implementation.
  * The macro itself contains NO #ifdef, keeping it portable by delegating
@@ -560,13 +560,13 @@ typedef enum
  * ====================================================================== */
 
 /**
- * @def DECLARE_DP_BUFFER(name, type)
+ * @def DP_DECLARE_BUFFER(name, type)
  * @brief Generates a type-specific circular buffer implementation.
  *
  * @param name  Suffix for generated names (e.g., f32, i16).
  * @param type  Underlying primitive type for complex I/Q samples.
  */
-#define DECLARE_DP_BUFFER(name, type)                                         \
+#define DP_DECLARE_BUFFER(name, type)                                         \
                                                                               \
   /** @struct dp_##name##_t */                                                \
   typedef struct                                                              \
@@ -899,7 +899,7 @@ typedef enum
    * chunk -- larger than the ring included -- by looping, draining between   \
    * calls. A consumer that wants fixed, possibly overlapping frames does     \
    * not write that loop: it hands the ring to the framed face                \
-   * (#DECLARE_DP_BUFFER_FRAMES), where dp_##name##_framer_feed is the        \
+   * (#DP_DECLARE_BUFFER_FRAMES), where dp_##name##_framer_feed is the        \
    * write and dp_##name##_framer_next is the drain, and the hop, the         \
    * bound on what is left over, and the order of the two are the framer's    \
    * to get right:                                                            \
@@ -1074,7 +1074,7 @@ typedef enum
 #endif
 
 /**
- * @def DECLARE_DP_BUFFER_VIEW(name, type, elem)
+ * @def DP_DECLARE_BUFFER_VIEW(name, type, elem)
  * @brief Declares the element-typed face of the @p name ring.
  *
  * The ring stores SCALARS (`type *data`, two per complex sample); a caller
@@ -1095,7 +1095,7 @@ typedef enum
  * complex element is spelled through the portability header those include,
  * and this file stays free of it.
  *
- * @param name  Ring instance suffix, as passed to #DECLARE_DP_BUFFER.
+ * @param name  Ring instance suffix, as passed to #DP_DECLARE_BUFFER.
  * @param type  Stored scalar type (`float`, `int16_t`, ...).
  * @param elem  Element type spanning exactly two scalars.
  *
@@ -1108,7 +1108,7 @@ typedef enum
  * dp_f32_destroy (ab);
  * @endcode
  */
-#define DECLARE_DP_BUFFER_VIEW(name, type, elem)                              \
+#define DP_DECLARE_BUFFER_VIEW(name, type, elem)                              \
                                                                               \
   DP_ASSERT_2X (name, elem, type);                                            \
                                                                               \
@@ -1174,7 +1174,7 @@ typedef enum
 #endif
 
 /**
- * @def DECLARE_DP_BUFFER_FRAMES(name, type, elem)
+ * @def DP_DECLARE_BUFFER_FRAMES(name, type, elem)
  * @brief Declares the framed face of the @p name ring: any chunk in, fixed
  *        (and optionally overlapping) frames out.
  *
@@ -1187,16 +1187,16 @@ typedef enum
  * triplet makes the carry resumable. The output is a function of the INPUT
  * STREAM and not of how it was split into chunks.
  *
- * It is a sibling of DECLARE_DP_BUFFER_VIEW rather than part of
- * DECLARE_DP_BUFFER, so a ring that does not frame (telemetry's) is unchanged.
+ * It is a sibling of DP_DECLARE_BUFFER_VIEW rather than part of
+ * DP_DECLARE_BUFFER, so a ring that does not frame (telemetry's) is unchanged.
  * Single-threaded: the framer owns its ring exclusively, on both sides.
  *
- * @param name  Ring instance suffix, as passed to #DECLARE_DP_BUFFER.
+ * @param name  Ring instance suffix, as passed to #DP_DECLARE_BUFFER.
  * @param type  Stored scalar type.
  * @param elem  Element type spanning exactly two scalars.
  *
  * @code
- * DECLARE_DP_BUFFER_FRAMES (f32, float, float _Complex)
+ * DP_DECLARE_BUFFER_FRAMES (f32, float, float _Complex)
  *
  * int main (void)
  * {
@@ -1214,7 +1214,7 @@ typedef enum
  * }
  * @endcode
  */
-#define DECLARE_DP_BUFFER_FRAMES(name, type, elem)                            \
+#define DP_DECLARE_BUFFER_FRAMES(name, type, elem)                            \
   DP_ASSERT_2X (name##_frames, elem, type);                                   \
                                                                               \
   /** @brief The framed face of a ring: its stream state. */                  \
@@ -1406,7 +1406,7 @@ typedef enum
    * sample count would overflow is uncapped, and this is then feed().        \
    *                                                                          \
    * @code                                                                    \
-   * DECLARE_DP_BUFFER_FRAMES (f32, float, float _Complex)                    \
+   * DP_DECLARE_BUFFER_FRAMES (f32, float, float _Complex)                    \
    *                                                                          \
    * int main (void)                                                          \
    * {                                                                        \
@@ -1455,7 +1455,7 @@ typedef enum
    * no room takes the PREFIX that completes no frame, which is not this.     \
    *                                                                          \
    * @code                                                                    \
-   * DECLARE_DP_BUFFER_FRAMES (f32, float, float _Complex)                    \
+   * DP_DECLARE_BUFFER_FRAMES (f32, float, float _Complex)                    \
    *                                                                          \
    * int main (void)                                                          \
    * {                                                                        \
@@ -1650,7 +1650,7 @@ typedef enum
    * through one check. Changes nothing, @p frames included, on a refusal.    \
    *                                                                          \
    * @code                                                                    \
-   * DECLARE_DP_BUFFER_FRAMES (f32, float, float _Complex)                    \
+   * DP_DECLARE_BUFFER_FRAMES (f32, float, float _Complex)                    \
    *                                                                          \
    * int main (void)                                                          \
    * {                                                                        \
@@ -1701,7 +1701,7 @@ typedef enum
    * changes nothing, @p pending included, on a refusal.                      \
    *                                                                          \
    * @code                                                                    \
-   * DECLARE_DP_BUFFER_FRAMES (f32, float, float _Complex)                    \
+   * DP_DECLARE_BUFFER_FRAMES (f32, float, float _Complex)                    \
    *                                                                          \
    * int main (void)                                                          \
    * {                                                                        \
@@ -1800,9 +1800,9 @@ typedef enum
 
 /* --- Type instantiations --- */
 
-DECLARE_DP_BUFFER (f32, float)  /**< 32-bit float  complex (8 bytes/sample)  */
-DECLARE_DP_BUFFER (f64, double) /**< 64-bit double _Complex (16 bytes/sample) */
-DECLARE_DP_BUFFER (i16, int16_t) /**< 16-bit int    complex (4 bytes/sample) */
+DP_DECLARE_BUFFER (f32, float)  /**< 32-bit float  complex (8 bytes/sample)  */
+DP_DECLARE_BUFFER (f64, double) /**< 64-bit double _Complex (16 bytes/sample) */
+DP_DECLARE_BUFFER (i16, int16_t) /**< 16-bit int    complex (4 bytes/sample) */
 
 #ifdef __cplusplus
 }

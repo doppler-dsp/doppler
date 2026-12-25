@@ -57,7 +57,7 @@
 #include "doppler/clib_common.h"
 #include "doppler/dp_state.h"
 #include "doppler/jm_perf.h"
-#include "doppler/nco/nco_core.h" /* nco_norm_freq_to_inc() -- the one shared cycles->phase-delta primitive */
+#include "doppler/nco/nco_core.h" /* dp_nco_norm_freq_to_inc() -- the one shared cycles->phase-delta primitive */
 #ifdef __cplusplus
 extern "C"
 {
@@ -83,25 +83,25 @@ extern "C"
 
 /* ---- Inline composition API (C-only; not exposed as Python methods) ----
  *
- * dp_lo_init / lo_step let a tracking loop embed dp_lo_state_t BY VALUE and de-rotate
+ * dp_lo_init / dp_lo_step let a tracking loop embed dp_lo_state_t BY VALUE and de-rotate
  * a sample stream one sample at a time with zero call overhead — the block
  * generators below (dp_lo_steps) stay the fast path for bulk synthesis.  The
  * shared sin LUT is exposed here so the inline step can index it directly.   */
 /** Bits of phase that index the sine LUT (the top 16 of 32). */
-#define LO_LUT_BITS 16u
-/** Number of sine-LUT entries, 2^LO_LUT_BITS = 65536. */
-#define LO_LUT_SIZE (1u << LO_LUT_BITS) /* 65536                    */
-/** Quarter-cycle LUT offset, 16384: index + LO_LUT_QTR reads cos. */
-#define LO_LUT_QTR (LO_LUT_SIZE >> 2u)  /* 16384  (π/2 phase shift) */
+#define DP_LO_LUT_BITS 16u
+/** Number of sine-LUT entries, 2^DP_LO_LUT_BITS = 65536. */
+#define DP_LO_LUT_SIZE (1u << DP_LO_LUT_BITS) /* 65536                    */
+/** Quarter-cycle LUT offset, 16384: index + DP_LO_LUT_QTR reads cos. */
+#define DP_LO_LUT_QTR (DP_LO_LUT_SIZE >> 2u)  /* 16384  (π/2 phase shift) */
 
   /**
    * @brief Shared 2^16-entry sine LUT (read-only after init).
    *
    * Filled by the first dp_lo_create()/dp_lo_init().  Indexed by the top 16 bits of
-   * the phase accumulator; the quarter-cycle offset LO_LUT_QTR maps sin→cos.
-   * Do not write.  Exposed only so lo_step() can be a header inline.
+   * the phase accumulator; the quarter-cycle offset DP_LO_LUT_QTR maps sin→cos.
+   * Do not write.  Exposed only so dp_lo_step() can be a header inline.
    */
-  extern float dp_lo_sin_lut[LO_LUT_SIZE];
+  extern float dp_lo_sin_lut[DP_LO_LUT_SIZE];
 
   /**
    * @brief Initialise an LO in place (no allocation).
@@ -136,20 +136,20 @@ extern "C"
    * @code
    * dp_lo_state_t lo;            // embedded by value, no heap
    * dp_lo_init (&lo, 0.25);
-   * float _Complex s0 = lo_step (&lo);   // 1 + 0j
-   * float _Complex s1 = lo_step (&lo);   // 0 + 1j
+   * float _Complex s0 = dp_lo_step (&lo);   // 1 + 0j
+   * float _Complex s1 = dp_lo_step (&lo);   // 0 + 1j
    * @endcode
    *
-   * @note C only, with lo_step_ctrl(): the bodies build their result with
+   * @note C only, with dp_lo_step_ctrl(): the bodies build their result with
    *   CMPLXF, which C++ does not have (dp_complex.h, "From C++"). A C++
    *   caller uses dp_lo_steps() and dp_lo_steps_ctrl().
    */
 #ifndef __cplusplus
-  JM_FORCEINLINE JM_HOT float _Complex lo_step (dp_lo_state_t *state)
+  JM_FORCEINLINE JM_HOT float _Complex dp_lo_step (dp_lo_state_t *state)
   {
-    uint16_t idx = (uint16_t)(state->phase >> (32u - LO_LUT_BITS));
+    uint16_t idx = (uint16_t)(state->phase >> (32u - DP_LO_LUT_BITS));
     float _Complex out
-        = CMPLXF (dp_lo_sin_lut[(uint16_t)(idx + (uint16_t)LO_LUT_QTR)],
+        = CMPLXF (dp_lo_sin_lut[(uint16_t)(idx + (uint16_t)DP_LO_LUT_QTR)],
                   dp_lo_sin_lut[idx]);
     state->phase += state->phase_inc;
     return out;
@@ -163,8 +163,8 @@ extern "C"
    * increment @c phase_inc for this step only (not persisted — the loop filter
    * holds the integrator and supplies its full output as @p ctrl each sample).
    * The LO owns the cycles→phase scaling, so the loop never touches the integer
-   * phase accumulator. Same emit-before-increment convention as lo_step(); with
-   * @p ctrl == 0 it is bit-identical to lo_step().
+   * phase accumulator. Same emit-before-increment convention as dp_lo_step(); with
+   * @p ctrl == 0 it is bit-identical to dp_lo_step().
    *
    * @param state  LO state.  Must be non-NULL with phase/phase_inc set.
    * @param ctrl   Frequency control, normalized cycles/sample (any sign; the
@@ -173,23 +173,23 @@ extern "C"
    * @code
    * dp_lo_state_t lo;
    * dp_lo_init (&lo, 0.0);                 // centre at DC
-   * float _Complex s = lo_step_ctrl (&lo, 0.01);  // step at +0.01 cyc/sample
+   * float _Complex s = dp_lo_step_ctrl (&lo, 0.01);  // step at +0.01 cyc/sample
    * @endcode
    */
-  JM_FORCEINLINE JM_HOT float _Complex lo_step_ctrl (dp_lo_state_t *state,
+  JM_FORCEINLINE JM_HOT float _Complex dp_lo_step_ctrl (dp_lo_state_t *state,
                                                     double ctrl)
   {
-    uint16_t idx = (uint16_t)(state->phase >> (32u - LO_LUT_BITS));
+    uint16_t idx = (uint16_t)(state->phase >> (32u - DP_LO_LUT_BITS));
     float _Complex out
-        = CMPLXF (dp_lo_sin_lut[(uint16_t)(idx + (uint16_t)LO_LUT_QTR)],
+        = CMPLXF (dp_lo_sin_lut[(uint16_t)(idx + (uint16_t)DP_LO_LUT_QTR)],
                   dp_lo_sin_lut[idx]);
-    /* nco_norm_freq_to_inc() is the ONE shared cycles->phase-delta
+    /* dp_nco_norm_freq_to_inc() is the ONE shared cycles->phase-delta
      * primitive, and it TRUNCATES -- see nco_core.h for why rounding would
      * make the increment differ by host. This comment claimed the opposite
      * ("rounds, not truncates") from the consolidation until an audit
      * caught it; test_lo_core.c section 21 now pins truncation on this
      * path, so the prose cannot drift away from the code again. */
-    state->phase += state->phase_inc + nco_norm_freq_to_inc (ctrl);
+    state->phase += state->phase_inc + dp_nco_norm_freq_to_inc (ctrl);
     return out;
   }
 #endif /* !__cplusplus */
@@ -311,9 +311,9 @@ extern "C"
    * norm_freq) is rebuilt from the descriptor.  Layout is the standard
    * envelope: [dp_state_hdr_t][uint32 phase]. */
 /** State-blob magic: FOURCC 'LO__'. */
-#define LO_STATE_MAGIC DP_FOURCC ('L', 'O', '_', '_')
+#define DP_LO_STATE_MAGIC DP_FOURCC ('L', 'O', '_', '_')
 /** State-blob layout version. */
-#define LO_STATE_VERSION 1u
+#define DP_LO_STATE_VERSION 1u
 
   /**
    * @brief Bytes dp_lo_get_state() writes for @p state (envelope + payload).

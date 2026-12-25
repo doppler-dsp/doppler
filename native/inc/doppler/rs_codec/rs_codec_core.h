@@ -17,7 +17,7 @@
  * ## Why this exists at all
  *
  * `dp_rs_encode`, `dp_rs_syndromes` and `dp_rs_codeword_ok` were reachable from
- * Python only through `wfm_frame_desc_t`'s Reed-Solomon stage, which binds
+ * Python only through `dp_wfm_frame_desc_t`'s Reed-Solomon stage, which binds
  * to `dp_ccsds_tm_frame_ops` and carries an interleaving depth rather than a
  * code. So Python could run exactly ONE Reed-Solomon code — CCSDS's — and
  * only inside a frame (doppler#900).
@@ -65,7 +65,7 @@ extern "C" {
 /**
  * @brief A code and the tables derived from it.
  *
- * One `rs_t` and nothing else. The derived sizes — `n`, `k`, `e` — are read
+ * One `dp_rs_t` and nothing else. The derived sizes — `n`, `k`, `e` — are read
  * back through the accessors below rather than mirrored into fields here,
  * because two copies of a derived number is how they come to disagree.
  *
@@ -73,7 +73,7 @@ extern "C" {
  */
 typedef struct
 {
-  rs_t rs; /**< The code parameters and GF/generator tables, built and
+  dp_rs_t rs; /**< The code parameters and GF/generator tables, built and
                validated by dp_rs_codec_create(); read-only after. */
   /*<<property_struct_fields>>*/
 } dp_rs_codec_state_t;

@@ -12,7 +12,7 @@
 #ifndef WFM_DRAW_H
 #define WFM_DRAW_H
 
-#include "doppler/wfm/wfm_compose.h" /* wfm_segment_t / wfm_source_t */
+#include "doppler/wfm/wfm_compose.h" /* dp_wfm_segment_t / dp_wfm_source_t */
 
 #include <math.h>
 #include <stddef.h>
@@ -51,7 +51,7 @@ dp_wfm_whole_multiple (double x, double step)
  * @param inst   Segment `repeats` instance index.
  * @param seg    Segment index.
  * @param src    Source index within the segment.
- * @param field  Field id (a WFM_RANGE_* bit).
+ * @param field  Field id (a DP_WFM_RANGE_* bit).
  * @param lo     Lower bound of the range.
  * @param hi     Upper bound of the range.
  * @return `lo + (hi - lo) * u` with u uniform in `[0, 1)`, so the result is
@@ -67,7 +67,7 @@ double dp_wfm_draw_range (uint32_t seed, unsigned epoch, size_t inst,
  * @param epoch  Repeat epoch.
  * @param inst   Segment `repeats` instance index.
  * @param seg    Segment index.
- * @param field  Field id (a WFM_RANGE_* bit).
+ * @param field  Field id (a DP_WFM_RANGE_* bit).
  * @param lo     Lower bound, samples.
  * @param hi     Upper bound, samples.
  * @return A sample count in `[lo, hi]`. */
@@ -107,7 +107,7 @@ typedef struct
  *  @param inst   Segment `repeats` instance index.
  *  @param seg    Segment index.
  *  @param[out] out    Resolved on / off / delay sample counts. */
-void dp_wfm_draw_segment (const wfm_segment_t *g, unsigned epoch, size_t inst,
+void dp_wfm_draw_segment (const dp_wfm_segment_t *g, unsigned epoch, size_t inst,
                           size_t seg, wfm_seg_draw_t *out);
 
 /** This instance's ranged SOURCE fields, for source `k` of segment `seg`.
@@ -131,7 +131,7 @@ typedef struct
  *  @param seg    Segment index.
  *  @param k      Source index within the segment.
  *  @param[out] out    Resolved field values. */
-void dp_wfm_draw_source (const wfm_source_t *src, unsigned epoch, size_t inst,
+void dp_wfm_draw_source (const dp_wfm_source_t *src, unsigned epoch, size_t inst,
                          size_t seg, size_t k, wfm_src_draw_t *out);
 
 #endif /* WFM_DRAW_H */

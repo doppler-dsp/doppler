@@ -517,7 +517,7 @@ you accept losing that way, 0.5 dB by default, which takes ten parts. A
 smaller value takes more parts, and the hand-over estimate can cost more.
 
 That estimate runs inside one `steps()` call, so a design whose estimate
-would cover more than `ASYNC_DSSS_RX_FINE_MAX_POINTS` grid points is refused
+would cover more than `DP_ASYNC_DSSS_RX_FINE_MAX_POINTS` grid points is refused
 when the receiver is built, rather than stalling it later:
 
 ```python
@@ -529,7 +529,7 @@ try:
     AsyncDsssReceiver(code, refine_max_error_db=0.02, **point)
     raise AssertionError("0.02 dB was accepted")
 except ValueError as e:
-    print("refused:", "ASYNC_DSSS_RX_FINE_MAX_POINTS" in str(e))
+    print("refused:", "DP_ASYNC_DSSS_RX_FINE_MAX_POINTS" in str(e))
 AsyncDsssReceiver(code, refine_max_error_db=0.5, **point)    # accepted
 ```
 
@@ -671,7 +671,7 @@ finds a burst outside the center channel.
 ## `ASYNC_DSSS_RX_STATE` — naming a receiver's state
 
 `ReceiverStatus.state` and `PoolReceiverStatus.state` are the C
-`async_dsss_rx_state_t` value (`ASYNC_DSSS_RX_SEARCHING` .. `_LOST`), an `int`. `ASYNC_DSSS_RX_STATE` maps each
+`dp_async_dsss_rx_state_t` value (`DP_ASYNC_DSSS_RX_SEARCHING` .. `_LOST`), an `int`. `ASYNC_DSSS_RX_STATE` maps each
 value to its name, so a log line can say where the receiver is without a
 copy of the enum:
 

@@ -344,11 +344,11 @@ lk_settle (dp_air_t *air, dp_awgn_state_t *g,
       run    = up ? run + 1 : 0;
       if (up_ms)
         {
-          const async_dsss_receiver_status_t q
+          const dp_async_dsss_receiver_status_t q
               = dp_async_dsss_receiver_status (rx);
           const int now[5] = { q.code_locked, q.carrier_locked, q.sync_locked,
                                q.symbol_locked, q.locked };
-          if (q.state != ASYNC_DSSS_RX_TRACKING)
+          if (q.state != DP_ASYNC_DSSS_RX_TRACKING)
             t0 = *fed;
           for (int k = 0; k < 5; k++)
             {
@@ -839,7 +839,7 @@ run_ramp_forced (const uint8_t *code, bool refine, double f0, uint32_t seed,
       DP_REQUIRE (dp_air_next (&air, x, RAMP_CHUNK));
       (void)dp_async_dsss_receiver_steps (rx, x, RAMP_CHUNK, out, RAMP_CHUNK);
       fed += RAMP_CHUNK;
-      DP_REQUIRE (rx->state == ASYNC_DSSS_RX_SEARCHING);
+      DP_REQUIRE (rx->state == DP_ASYNC_DSSS_RX_SEARCHING);
       const dp_air_truth_t t = dp_air_truth (&air, 0, air.n_out);
       DP_REQUIRE (!isnan (t.code_chips));
       DP_REQUIRE (dp_async_dsss_receiver_seed (
@@ -856,7 +856,7 @@ run_ramp_forced (const uint8_t *code, bool refine, double f0, uint32_t seed,
       DP_REQUIRE (dp_air_next (&air, x, RAMP_CHUNK));
       (void)dp_async_dsss_receiver_steps (rx, x, RAMP_CHUNK, out, RAMP_CHUNK);
       fed += RAMP_CHUNK;
-      if (isnan (r->ho_err_hz) && rx->state == ASYNC_DSSS_RX_TRACKING)
+      if (isnan (r->ho_err_hz) && rx->state == DP_ASYNC_DSSS_RX_TRACKING)
         r->ho_err_hz
             = dp_async_dsss_receiver_get_doppler_hz (rx)
               - dp_air_truth (&air, 0, rx->samples_in - rx->state_samples)
@@ -869,11 +869,11 @@ run_ramp_forced (const uint8_t *code, bool refine, double f0, uint32_t seed,
                           && dp_async_dsss_receiver_get_symbol_locked (rx);
         }
     }
-  const async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
+  const dp_async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
   r->code_end = dp_async_dsss_receiver_get_code_locked (rx);
   r->lock_end = dp_async_dsss_receiver_get_tracking (rx) && r->code_end
                 && dp_async_dsss_receiver_get_symbol_locked (rx);
-  r->on_end   = st.state == ASYNC_DSSS_RX_TRACKING
+  r->on_end   = st.state == DP_ASYNC_DSSS_RX_TRACKING
                 && fabs (st.doppler_hz - dp_air_truth (&air, 0, fed).car_hz)
                        < RAMP_ON_HZ;
   free (x);
@@ -1013,7 +1013,7 @@ ramp_rows (const uint8_t *code, int check, int emit)
  *           (L rho)^2 with L = look / N_p partials (the Dll normalises
  *           each partial by its N_p samples, seg_norm): rho, the
  *           correlation of the received chips with the Dll's replica
- *           (dll_replica_word(), interpolated between a quarter and three
+ *           (dp_dll_replica_word(), interpolated between a quarter and three
  *           quarters of each chip), is what the column reads;
  *   noise   E|O|^2 with noise less E|O|^2 without (the offset tap's
  *           signal sidelobe), against white noise's look sigma^2 / N_p^2,
@@ -1101,7 +1101,7 @@ run_code_lock (const uint8_t *code, double fc, double esn0, int noisy, int pin,
         }
       (void)dp_async_dsss_receiver_steps (rx, x, PUSH, syms, cap);
       const double t      = (double)(b + 1) * PUSH / DP_CCSDS_415_FS;
-      const int    trk    = rx->state == ASYNC_DSSS_RX_TRACKING;
+      const int    trk    = rx->state == DP_ASYNC_DSSS_RX_TRACKING;
       const int    locked = trk && dp_async_dsss_receiver_get_code_locked (rx);
       if (t_first < 0.0 && locked)
         t_first = t;
@@ -1239,7 +1239,7 @@ run_noise_lock (const uint8_t *code, double fc, double esn0, int pin,
       while (dp_tlm_read (tlm, 4096, recs, 4096) > 0)
         ;
       const double t = (double)(b + 1) * PUSH / DP_CCSDS_415_FS;
-      if (rx->state == ASYNC_DSSS_RX_TRACKING
+      if (rx->state == DP_ASYNC_DSSS_RX_TRACKING
           && dp_async_dsss_receiver_get_code_locked (rx))
         {
           if (t_first < 0.0)
@@ -1666,20 +1666,20 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
             out->e_cut = lk_chip_err (rx, &air, n);
           if (isnan (out->e_ret) && (b + 1) * PUSH > at + fade)
             out->e_ret = lk_chip_err (rx, &air, n);
-          const async_dsss_receiver_status_t s
+          const dp_async_dsss_receiver_status_t s
               = dp_async_dsss_receiver_status (rx);
-          left |= s.state != ASYNC_DSSS_RX_TRACKING;
+          left |= s.state != DP_ASYNC_DSSS_RX_TRACKING;
           if (isnan (out->back_ms) && (b + 1) * PUSH > at + fade
-              && s.state == ASYNC_DSSS_RX_TRACKING && s.symbol_locked
+              && s.state == DP_ASYNC_DSSS_RX_TRACKING && s.symbol_locked
               && s.code_locked)
             out->back_ms = ((double)((b + 1) * PUSH) - (double)(at + fade))
                            / DP_CCSDS_415_FS * 1e3;
         }
-      const async_dsss_receiver_status_t s
+      const dp_async_dsss_receiver_status_t s
           = dp_async_dsss_receiver_status (rx);
       out->e_end   = lk_chip_err (rx, &air, base + post_b * PUSH);
       out->outcome = left ? 1
-                     : (s.state == ASYNC_DSSS_RX_TRACKING && s.symbol_locked
+                     : (s.state == DP_ASYNC_DSSS_RX_TRACKING && s.symbol_locked
                         && s.code_locked && fabs (out->e_end) < 0.5)
                          ? 0
                          : 2;
@@ -1757,7 +1757,7 @@ longdrop_rows (const uint8_t *code, const ld_opt_t *o, int emit,
  * receiver emits, beside its two flags, which are that one test. The replay
  * counts what the flags cannot show: how often a block misses, whether misses
  * come in runs, and the statistic's tail against dp_det_ratio_pd(). It is
- * what ASYNC_DSSS_RX_DEMOD_LOSS_DB and ASYNC_DSSS_RX_SYM_LOCK_RUNS were read
+ * what DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB and DP_ASYNC_DSSS_RX_SYM_LOCK_RUNS were read
  * from. A sweep prints; `--check` holds both constants on one 5 s draw at
  * the floor.
  */
@@ -1859,7 +1859,7 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
     const double gamma
         = pow (10.0, (DP_CCSDS_415_FLOOR_ESN0_DB
                       - dp_s415_capture_loss_db (code, fc, DP_CCSDS_415_FS)
-                      - ASYNC_DSSS_RX_DEMOD_LOSS_DB)
+                      - DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB)
                          / 10.0);
     const double    bn   = rx->rx->l.bn_carrier;
     const double    var  = bn / gamma * (1 + 0.5 / gamma);
@@ -1926,9 +1926,9 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
           {
             const size_t k = dp_async_dsss_receiver_steps (
                 rx, sig + o, OT_PIECE, syms, cap);
-            const async_dsss_receiver_status_t s
+            const dp_async_dsss_receiver_status_t s
                 = dp_async_dsss_receiver_status (rx);
-            const int tr    = s.state == ASYNC_DSSS_RX_TRACKING;
+            const int tr    = s.state == DP_ASYNC_DSSS_RX_TRACKING;
             int       ended = 0;
             n_sym += k;
             for (size_t q = 0; q < k; q++)
@@ -2019,7 +2019,7 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
     if (check)
       {
         /* The level the model puts one block in ten under, with
-           ASYNC_DSSS_RX_DEMOD_LOSS_DB in it. The loss was counted at 0.46 to
+           DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB in it. The loss was counted at 0.46 to
            0.60 dB, which is 8 to 10 blocks in 100. Without the loss 20 are
            under, and this is red. */
         double lo, hi;
@@ -2039,7 +2039,7 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
         DP_CHECK_MSG (lo <= 0.10 && hi >= 0.08,
                       "the strobes carry ASYNC_DSSS_RX_DEMOD_LOSS_DB less");
         DP_CHECK_MSG ((double)twice[0] * (double)blocks
-                          <= ASYNC_DSSS_RX_SYM_LOCK_RUNS * (double)under[0]
+                          <= DP_ASYNC_DSSS_RX_SYM_LOCK_RUNS * (double)under[0]
                                  * (double)under[0],
                       "misses come in runs no oftener than "
                       "ASYNC_DSSS_RX_SYM_LOCK_RUNS");
@@ -2198,11 +2198,11 @@ fades_run (const uint8_t *code, double fc, double esn0_db, double fade_s,
           for (size_t i = 0; i < PUSH; i++)
             sig[i] = (at + i >= cut && at + i < off ? 0.0f : sig[i]) + noi[i];
           (void)dp_async_dsss_receiver_steps (rx, sig, PUSH, syms, cap);
-          const async_dsss_receiver_status_t s
+          const dp_async_dsss_receiver_status_t s
               = dp_async_dsss_receiver_status (rx);
           const uint64_t end   = at + PUSH;
           const int      after = end > off;
-          if (!after && s.state == ASYNC_DSSS_RX_TRACKING && !s.locked)
+          if (!after && s.state == DP_ASYNC_DSSS_RX_TRACKING && !s.locked)
             fell = 1;
           if (end > cut && !s.sync_locked && isnan (sync_fall))
             sync_fall = ((double)end - (double)cut) / DP_CCSDS_415_FS * 1e3;

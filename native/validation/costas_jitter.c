@@ -110,7 +110,7 @@ disc_var (double snr, dp_awgn_state_t *g, float *nb, long n)
         }
       float complex x = 1.0f + nb[pos] + nb[pos + 1] * I;
       pos += 2;
-      costas_update (&s, costas_wipeoff (&s, x));
+      dp_costas_update (&s, dp_costas_wipeoff (&s, x));
       double e = s.last_error;
       m += e;
       m2 += e * e;
@@ -138,7 +138,7 @@ phase_var (double snr, double bn, dp_awgn_state_t *g, float *nb, long n)
         }
       float complex x = 1.0f + nb[pos] + nb[pos + 1] * I;
       pos += 2;
-      costas_update (&s, costas_wipeoff (&s, x));
+      dp_costas_update (&s, dp_costas_wipeoff (&s, x));
       if (k >= warm)
         {
           double p = phi_rad (s.nco.phase);

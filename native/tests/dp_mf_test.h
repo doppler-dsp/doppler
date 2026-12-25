@@ -20,7 +20,7 @@
 #define DP_MF_TEST_H
 
 #include "doppler/dp_complex.h"
-#include "doppler/wfm/wfm_dsp.h" /* wfm_rrc_h — static inline, no link edge */
+#include "doppler/wfm/wfm_dsp.h" /* dp_wfm_rrc_h — static inline, no link edge */
 #include <math.h>
 #include <stdlib.h>
 
@@ -55,7 +55,7 @@ mf_tx (double sps, double phi, double fc, size_t *n_out)
           double t = ((double)i - (k + MF_SPAN) * sps) / sps - phi;
           if (fabs (t) > MF_SPAN)
             continue;
-          a += mf_bit (k) * wfm_rrc_h (t, MF_BETA);
+          a += mf_bit (k) * dp_wfm_rrc_h (t, MF_BETA);
         }
       double ph = 2.0 * M_PI * fc * (double)i;
       x[i]      = (float _Complex) (0.25 * a * (cos (ph) + I * sin (ph)));

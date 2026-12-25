@@ -10,7 +10,7 @@
  * What only this object can be wrong about:
  *
  * 1. **The BINDING of a code to its tables.** create() takes five loose
- *    integers and must assemble the same `rs_code_t` the caller named — and
+ *    integers and must assemble the same `dp_rs_code_t` the caller named — and
  *    must REFUSE the two that produce self-consistent nonsense, since a
  *    round trip cannot.
  * 2. **The placement of a systematic codeword.** `dp_rs_encode` returns parity

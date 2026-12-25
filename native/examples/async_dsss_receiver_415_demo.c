@@ -187,16 +187,16 @@ capture_open (struct capture *c, const uint8_t *code, const uint8_t *payload,
   const int      snr_mode = 0;   /* moot: the synth adds no noise */
   const uint32_t seed_syn = 0;   /* moot: no noise, and the data is ours */
   /* moot: the synth's own PN is unused, the data is the payload */
-  const int      synth_pn_length = 15, lfsr = PN_GALOIS;
+  const int      synth_pn_length = 15, lfsr = DP_PN_GALOIS;
   const uint64_t pn_poly = 0;
   const double   f_end   = 0.0;
-  c->syn = dp_wfm_synth_create (WFM_SYNTH_DSSS, fs2, freq, WFM_SYNTH_SNR_CLEAN,
+  c->syn = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs2, freq, DP_WFM_SYNTH_SNR_CLEAN,
                                 snr_mode, seed_syn, 2, synth_pn_length,
                                 pn_poly, lfsr, f_end);
   CHECK (c->syn, "the emitter opens");
   CHECK (dp_wfm_synth_set_dsss_cont (c->syn, code, SF,
                                      r->s.chip_rate / SYM_RATE,
-                                     WFM_DSSS_DATA_BITS, payload, PAYLOAD_LEN)
+                                     DP_WFM_DSSS_DATA_BITS, payload, PAYLOAD_LEN)
              == 0,
          "the emitter takes the payload");
   c->rc = dp_RateConverter_create (r->s.ratio, 0);
@@ -381,7 +381,7 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
   while (n_push < max_pushes && capture_next (&cap, x))
     {
       size_t n = dp_async_dsss_receiver_steps (rx, x, PUSH, block, syms_cap);
-      async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
+      dp_async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
       CHECK (n_sym + n <= PAYLOAD_LEN, "more symbols than the payload holds");
       for (size_t i = 0; i < n; i++)
         {
@@ -420,11 +420,11 @@ run_draw (const uint8_t *code, const uint8_t *payload, const struct regime *r,
         first_lock++;
       size_t track_start = first_lock;
       while (track_start > 0
-             && state[track_start - 1] == ASYNC_DSSS_RX_TRACKING)
+             && state[track_start - 1] == DP_ASYNC_DSSS_RX_TRACKING)
         track_start--;
       for (size_t i = 1; i <= track_start; i++)
-        if (state[i - 1] == ASYNC_DSSS_RX_TRACKING
-            && state[i] != ASYNC_DSSS_RX_TRACKING)
+        if (state[i - 1] == DP_ASYNC_DSSS_RX_TRACKING
+            && state[i] != DP_ASYNC_DSSS_RX_TRACKING)
           d.released++;
 
       /* The settled window, counted from the first symbol of that track. */
@@ -494,7 +494,7 @@ main (void)
      in): the truth the BER is scored against is exactly what was sent. */
   uint8_t        payload[PAYLOAD_LEN];
   dp_pn_state_t *pn
-      = dp_pn_create_mls (0, PAYLOAD_SEED, PAYLOAD_PN_LENGTH, PN_GALOIS);
+      = dp_pn_create_mls (0, PAYLOAD_SEED, PAYLOAD_PN_LENGTH, DP_PN_GALOIS);
   CHECK (pn != NULL, "the payload PN opens");
   dp_pn_generate (pn, PAYLOAD_LEN, payload, PAYLOAD_LEN);
   dp_pn_destroy (pn);
@@ -538,7 +538,7 @@ main (void)
              "[%s] locked %.2f s after arrival, after the zero crossing at "
              "%.2f s",
              REGIMES[r].name, max_lock, zero_s);
-      ber_interval_t ber = dp_ber_meter_ber (meter);
+      dp_ber_interval_t ber = dp_ber_meter_ber (meter);
       /* Written so a NaN (no symbols scored: no decode) fails. */
       CHECK (ber.p_hat <= MAX_BER, "[%s] BER %.2e over %.0e", REGIMES[r].name,
              ber.p_hat, MAX_BER);

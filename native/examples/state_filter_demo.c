@@ -66,7 +66,7 @@ main (void)
   printf ("--- 2. The domain ---\n");
   dp_state_filter_state_t *too_wide = dp_state_filter_create (0.5, 1.0);
   printf ("  create(bn = 0.5): %s (bn*t is limited to %g)\n\n",
-          too_wide ? "accepted" : "refused", STATE_FILTER_BNT_MAX);
+          too_wide ? "accepted" : "refused", DP_STATE_FILTER_BNT_MAX);
 
   /* 3. What the loop delivers for a detector it cannot see. */
   const double bw_ideal = dp_state_filter_bandwidth (third, 0.0, 1.0);

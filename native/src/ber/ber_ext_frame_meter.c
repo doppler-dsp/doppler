@@ -151,7 +151,7 @@ FrameMeterObj_fer (FrameMeterObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  ber_interval_t _r = dp_frame_meter_fer (self->handle);
+  dp_ber_interval_t _r = dp_frame_meter_fer (self->handle);
   PyObject      *_o = PyStructSequence_New (FrameMeterObj_fer_type);
   if (!_o)
     return NULL;
@@ -205,7 +205,7 @@ FrameMeterObj_sync_miss (FrameMeterObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  ber_interval_t _r = dp_frame_meter_sync_miss (self->handle);
+  dp_ber_interval_t _r = dp_frame_meter_sync_miss (self->handle);
   PyObject      *_o = PyStructSequence_New (FrameMeterObj_sync_miss_type);
   if (!_o)
     return NULL;

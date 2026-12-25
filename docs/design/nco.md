@@ -124,7 +124,7 @@ the accumulator composable in two ways that matter:
     call of length `2N` produces. Block size becomes a performance choice with
     no signal consequence — which is what lets a caller pick buffer sizes
     freely, and what makes the streaming and batch paths the same path.
-- **The single-sample form is a drop-in.** `nco_step_u32()` is exactly one
+- **The single-sample form is a drop-in.** `dp_nco_step_u32()` is exactly one
     iteration of the block loop, so a module embedding an `dp_nco_state_t` by
     value gets bit-identical output to one calling the block API. Every batch
     stepper has a matching single-sample primitive for this reason.
@@ -238,7 +238,7 @@ of §2.5.
 
 ```mermaid
 flowchart TB
-    CONV["nco_core.h — the ONE double to integer conversion<br/>nco_phase_units / nco_norm_fold_ / nco_steer_scale"]
+    CONV["nco_core.h — the ONE double to integer conversion<br/>dp_nco_phase_units / dp_nco_norm_fold_ / dp_nco_steer_scale"]
 
     CONV ==> ACC["dp_nco_state_t<br/>phase += phase_inc + fold(ctrl), mod 2^32"]
 
@@ -315,20 +315,20 @@ integer:
 
 | primitive                            | what it does                                                 |
 | ------------------------------------ | ------------------------------------------------------------ |
-| `nco_phase_units(units)`             | the cast: `<0` or NaN → 0, `≥2^32` → `2^32-1`, else truncate |
-| `nco_phase_units_mod(units)`         | the same cast, **modular** at the top: `2^32` → `0` (§9)     |
-| `nco_norm_fold_(norm)`               | fold to `[0,1)` then convert — the shared body               |
-| `nco_norm_freq_to_inc(norm_freq)`    | its **frequency** face: cycles/sample → a phase increment    |
-| `nco_norm_phase_to_word(norm_phase)` | its **phase** face: cycles → a phase word                    |
-| `nco_steer_scale(control, lo, hi)`   | bound `1 + control` to a band *before* converting            |
+| `dp_nco_phase_units(units)`             | the cast: `<0` or NaN → 0, `≥2^32` → `2^32-1`, else truncate |
+| `dp_nco_phase_units_mod(units)`         | the same cast, **modular** at the top: `2^32` → `0` (§9)     |
+| `dp_nco_norm_fold_(norm)`               | fold to `[0,1)` then convert — the shared body               |
+| `dp_nco_norm_freq_to_inc(norm_freq)`    | its **frequency** face: cycles/sample → a phase increment    |
+| `dp_nco_norm_phase_to_word(norm_phase)` | its **phase** face: cycles → a phase word                    |
+| `dp_nco_steer_scale(control, lo, hi)`   | bound `1 + control` to a band *before* converting            |
 
-`nco_phase_units` is *total*: every input including NaN has a defined answer,
+`dp_nco_phase_units` is *total*: every input including NaN has a defined answer,
 so no caller has to pre-validate. Saturation at the top is the honest answer
 for an accumulator — a phase word cannot express more than one cycle per
 sample, and clamping says so where a wrap would silently invert the caller's
 intent.
 
-`nco_steer_scale` is the companion, and the reason the cast should almost
+`dp_nco_steer_scale` is the companion, and the reason the cast should almost
 never be the thing making a decision: a conversion can only saturate or floor
 a request that is already insane, and both are symptoms. Bounding the request
 is the fix (§8).
@@ -355,8 +355,8 @@ code loop seeds its starting chip the same way. The old single name
 `nco_norm_to_inc` said "inc" for three callers that assign the result straight
 to `.phase`.
 
-Hence two named faces over one shared body — `nco_norm_freq_to_inc` and
-`nco_norm_phase_to_word` — so a call site *states* its dimension instead of
+Hence two named faces over one shared body — `dp_nco_norm_freq_to_inc` and
+`dp_nco_norm_phase_to_word` — so a call site *states* its dimension instead of
 leaving it inferrable from the assignment target. The arithmetic is identical;
 a test pins the two faces to the same answer, because one body's value is lost
 the moment a future edit gives one face its own convention.
@@ -480,7 +480,7 @@ filter free to ask for anything during acquisition.
 
 `symsync` still casts that product to `uint32_t` itself
 (`(uint32_t)((double)s->base_inc * (1.0 + control))` in `symsync_core.h`), and
-routing it straight through `nco_phase_units` instead was measured to be
+routing it straight through `dp_nco_phase_units` instead was measured to be
 worse: it kills the undefined cast but turns a **negative** product into `0`.
 Zero is a *stopped* timing NCO: it never strobes again, never emits a symbol,
 and never locks. The undefined cast wraps to a huge increment, which slips a
@@ -495,11 +495,11 @@ its sane range and applied it only to the number it reported, two lines after
 commanding the NCO with an unbounded one.
 
 That is the general shape: **the band is object policy** — what the object can
-physically mean — and `nco_steer_scale` is the shared mechanism. With a band
+physically mean — and `dp_nco_steer_scale` is the shared mechanism. With a band
 applied, the product cannot floor or saturate, and the conversion goes back to
 being a safety net.
 
-**Not yet adopted, and deliberately so.** `nco_steer_scale` has no production
+**Not yet adopted, and deliberately so.** `dp_nco_steer_scale` has no production
 caller: it is the header inline plus `test_nco_core.c` §16. symsync still
 steers unbounded. The primitive exists because the diagnosis is settled; the
 adoption is not, because of the constraint below.
@@ -523,7 +523,7 @@ would restart it never arrives. Measured directly — a steer railed to
 `lo = 0.05` still emits 249 and `lo = 2/3` emits 3333.
 
 So the lower bound is the load-bearing half of the band, and it must be
-strictly positive. `nco_steer_scale`'s own doc says `lo` "must be > 0 for a
+strictly positive. `dp_nco_steer_scale`'s own doc says `lo` "must be > 0 for a
 rate that cannot run backwards"; the deeper reason is that a positive floor is
 what preserves the slip.
 
@@ -549,7 +549,7 @@ it is a per-object measurement, not a restatement of a reporting clamp.
 
 ### `Dll` — why it is *not* banded
 
-`dll` forms `nco_norm_freq_to_inc(inv_tsamps × (1 + rate_aid) + ctrl)`, with
+`dll` forms `dp_nco_norm_freq_to_inc(inv_tsamps × (1 + rate_aid) + ctrl)`, with
 `ctrl` from a loop filter just like symsync's, so the obvious question is why
 it does not get the same treatment.
 
@@ -588,10 +588,10 @@ step of one whole period per tick — `rate == 1` — is therefore an ordinary
 operating point, not a limit, and its exact encoding is `0`: a full period
 elapsed, which is precisely what the accumulator wrapping to zero says.
 
-`nco_phase_units` clamps that to `2^32-1`. That is the right answer for a
+`dp_nco_phase_units` clamps that to `2^32-1`. That is the right answer for a
 phase **accumulator**, where exceeding one cycle per sample is meaningless,
 and the wrong one for a **period counter**, where the wrap *is* the meaning.
-So the family exposes both faces: `nco_phase_units_mod` is the modular one,
+So the family exposes both faces: `dp_nco_phase_units_mod` is the modular one,
 and `_step_inc` computes the *arithmetic* that is resamp's — which
 reciprocal, which branch — then hands the narrowing to it.
 
@@ -608,7 +608,7 @@ One private exception is what made a second one look ordinary.
 
 What remains in the allowlist is the *arithmetic*, annotated as not a
 conversion at all: the multiply runs in double exactly as `nco_core.h`
-prescribes, and the cast belongs to `nco_phase_units_mod`. The literal
+prescribes, and the cast belongs to `dp_nco_phase_units_mod`. The literal
 `4294967296.0` is left spelled out on purpose — the gate's detector **is**
 that literal, so hiding it behind a named constant would let a future
 `(uint32_t)(x * SCALE)` through.

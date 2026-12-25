@@ -44,9 +44,9 @@ static uint8_t dcode[DATA_SF];
 static void
 build_codes (void)
 {
-  dp_pn_state_t *pn = dp_pn_create (pn_mls_poly (5), 1u, 5u, 0);
+  dp_pn_state_t *pn = dp_pn_create (dp_pn_mls_poly (5), 1u, 5u, 0);
   for (size_t i = 0; i < ACQ_SF; i++)
-    code[i] = pn ? pn_step (pn) : (uint8_t)(i & 1u);
+    code[i] = pn ? dp_pn_step (pn) : (uint8_t)(i & 1u);
   if (pn)
     dp_pn_destroy (pn);
   for (size_t i = 0; i < DATA_SF; i++)

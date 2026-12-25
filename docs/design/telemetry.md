@@ -146,10 +146,10 @@ typedef struct
   dp_tlm_t *ctx;      /* NULL = detached                    */
   int32_t   id_gain;  /* probe ids from a successful attach  */
   int32_t   id_level;
-} agc_tlm_t;
+} dp_agc_tlm_t;
 
 /* ... member of dp_agc_state_t: */
-agc_tlm_t tlm; /* live telemetry attachment; zeroed in blobs */
+dp_agc_tlm_t tlm; /* live telemetry attachment; zeroed in blobs */
 ```
 
 **2. Attach function** — registers the object's probes under a caller prefix
@@ -235,7 +235,7 @@ two ~40-line correlator variants), the same split is expressed as a
 **literal parameter on a forced-inline kernel** — `dll_steps_impl(..., int tlm_on)` called with a literal `0`/`1` from the hoisted branch. The
 `tlm_on == 0` instantiation dead-code-eliminates the flush call site
 entirely, so it compiles to the pre-telemetry loop verbatim; this is the
-same constant-folding mechanism as `symsync_step_ted`'s literal TED
+same constant-folding mechanism as `dp_symsync_step_ted`'s literal TED
 selector.
 
 **4. Serialization** — swap the POD-state macro for the TLM-aware variant and
@@ -244,8 +244,8 @@ bump the object's state version (the struct grew):
 <!-- docs-snippet: skip=usage excerpt (real macro invocation, but not a standalone compilable program) -->
 
 ```c
-DP_DEFINE_POD_STATE_TLM (dp_agc, dp_agc_state_t, AGC_STATE_MAGIC,
-                         AGC_STATE_VERSION, tlm)
+DP_DEFINE_POD_STATE_TLM (dp_agc, dp_agc_state_t, DP_AGC_STATE_MAGIC,
+                         DP_AGC_STATE_VERSION, tlm)
 ```
 
 ### Why `DP_DEFINE_POD_STATE_TLM` exists
@@ -589,7 +589,7 @@ fact that nothing conformant will look for the file anyway:
     also what would make an exact-name probe safe on the read side, where
     `dp_wfm_reader_create` deliberately refuses to sniff `<base>.sigmf-meta`
     beside an arbitrary file (it hijacked two unrelated files the first time
-    that was tried). The derivation lives once, in `wfm_meta_path`.
+    that was tried). The derivation lives once, in `dp_wfm_meta_path`.
 - **For CSV, `core:datatype` names the value domain** the samples were
     quantised to, not a byte layout — a text file has no byte layout, but the
     `ci16` a CSV writer was constructed with really does decide the range its
@@ -717,7 +717,7 @@ searched for and found; the design above is corrected accordingly.
 | time base `(fs, t0)`, `t = t0 + n/fs` | `dp_sample_clock_t` + `dp_sample_clock_stamp_at`, exposed as `wfm.SampleClock`                                                                 | pass a clock by reference         |
 | anchoring a replayed capture          | `dp_sample_clock_track()`                                                                                                                      | one `track()` call                |
 | auto `.sigmf-meta` sidecar            | **`write_sigmf_sidecar()`** (`wfm_writer_core.c`) over the public `dp_wfm_sigmf_meta_json()`; then wired for `sigmf` only, now for raw/CSV too | call it on the raw/CSV close path |
-| `fs_source` / `t0_source`             | `wfm_fc_source_t` + `dp_wfm_reader_get_fc_source()`, both faces                                                                                | follow the sibling                |
+| `fs_source` / `t0_source`             | `dp_wfm_fc_source_t` + `dp_wfm_reader_get_fc_source()`, both faces                                                                                | follow the sibling                |
 | a capture record that round-trips     | `--record` JSON, "one canonical, sample-exact schema", `--record` → `--from-file`                                                              | reuse                             |
 
 Genuinely missing, verified absent by search: **J1950 → Unix** (no

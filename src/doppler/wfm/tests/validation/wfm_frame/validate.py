@@ -305,7 +305,7 @@ def measure_sequences(d: Data) -> None:
     R.md(
         "A field's bits come from a literal or from a generator, and "
         "`field_bits` -- the Field text form's door -- reaches all four "
-        'kinds. `dp_wfm_seq_bits` -- "the one place a `wfm_seq_t` becomes '
+        'kinds. `dp_wfm_seq_bits` -- "the one place a `dp_wfm_seq_t` becomes '
         'bits" -- had no C coverage at all before this certification '
         f"({R.ref('seq_to_bits_untested')}); "
         "these are the same properties, asked through the binding."
@@ -379,9 +379,9 @@ def measure_extension(d: Data) -> None:
     R.md()
     R.md(
         "The claim's mechanism is that a caller allocates a kind from "
-        "`WFM_STAGE_USER` (0x1000) up and supplies the kernel through a "
-        "`wfm_frame_ops_t` table. In C that works and is proven: "
-        "`test_wfm_frame.c` allocates `WFM_STAGE_USER + 1`, assembles with "
+        "`DP_WFM_STAGE_USER` (0x1000) up and supplies the kernel through a "
+        "`dp_wfm_frame_ops_t` table. In C that works and is proven: "
+        "`test_wfm_frame.c` allocates `DP_WFM_STAGE_USER + 1`, assembles with "
         "its own table, and REVERSES through the same open lookup. From "
         "Python there is no ops-table argument anywhere, so a caller kind "
         "can be declared and never built."
@@ -424,7 +424,7 @@ def measure_reach(d: Data) -> None:
     R.md()
     d.unreachable = [
         (
-            "`wfm_frame_ops_t` -- the caller's kernel table, and with it "
+            "`dp_wfm_frame_ops_t` -- the caller's kernel table, and with it "
             "any stage kind doppler does not implement (§2.5, gh-1125)."
         ),
         (
@@ -468,7 +468,7 @@ def review(d: Data) -> None:
     R.find(
         "seq_to_bits_untested",
         "FIXED",
-        '**"The one place a `wfm_seq_t` becomes bits" was tested by '
+        '**"The one place a `dp_wfm_seq_t` becomes bits" was tested by '
         "nothing.** `dp_wfm_seq_bits` had zero mentions in any C test in the "
         "tree, while a descriptor materialises every generated field "
         "through it and the DSSS chip builder expands a sequence through "
@@ -489,10 +489,10 @@ def review(d: Data) -> None:
         "**The openness the design is staked on is C-only** (gh-1125). "
         "The header's argument is that an open `uint32_t` kind makes \"a "
         'mission that is not CCSDS" a configuration rather than a pull '
-        "request. In C it holds and is proven -- a `WFM_STAGE_USER + 1` "
+        "request. In C it holds and is proven -- a `DP_WFM_STAGE_USER + 1` "
         "kind with a caller's ops table assembles and reverses. From "
         "Python `add_stage` accepts the kind and `build()` then refuses "
-        "it, because the kernel must arrive through a `wfm_frame_ops_t` "
+        "it, because the kernel must arrive through a `dp_wfm_frame_ops_t` "
         "table that has no Python parameter (§2.5). The refusal is "
         "correct; the missing half is any way to supply the kernel, which "
         "leaves the five built-in kinds as the whole reachable menu from "
@@ -518,7 +518,7 @@ def review(d: Data) -> None:
         "exercised only where `wfm_synth` builds a burst -- so it was "
         "certified as a side effect of testing something else. Now "
         "checked in `test_wfm_frame.c` against the arithmetic the header "
-        "states, including that a CRC costs exactly `WFM_FRAME_CRC_BITS` "
+        "states, including that a CRC costs exactly `DP_WFM_FRAME_CRC_BITS` "
         "spread symbols and that frame bits with no data code are "
         "unbuildable. Not on the Python face, so it stays C-certified.",
     )
@@ -587,7 +587,7 @@ def limits(d: Data) -> None:
     )
     R.limit(
         d.user_kind_accepted,
-        "a caller's own stage kind from WFM_STAGE_USER up is accepted by "
+        "a caller's own stage kind from DP_WFM_STAGE_USER up is accepted by "
         "the description",
     )
     R.limit(

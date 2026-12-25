@@ -100,7 +100,7 @@ cannot emit a symbol before it tracks. The other bounds are
 windows around this run, and they hold the order of the events.
 
 How near the emitter a hand-over must be is the carrier loop's own pull-in bound,
-`ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`: inside it, the loop pulls in within its normal
+`DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`: inside it, the loop pulls in within its normal
 lock time. It is 15.6 Hz here. In this run the search's own estimate is outside it
 the first time, 350 Hz off, and inside it the second, 6 Hz off; the refine hands
 over about 1 Hz off both times. The bound is in the C API only, so the C twin

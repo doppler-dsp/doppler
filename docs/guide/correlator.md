@@ -221,14 +221,14 @@ int main (void)
   const char *why = NULL;
   dp_correlator_state_t *c = dp_correlator_create (
       ref, 1, 4, DP_CORRELATOR_FRAMING_NONE, 0, 1, 1, 0, 0, -1, 0.0f, 0,
-      SIZE_MAX, DET_NOISE_MEAN, 0.0, 0.0, 0.0, 1, DP_CORRELATOR_CN0_NONE,
+      SIZE_MAX, DP_DET_NOISE_MEAN, 0.0, 0.0, 0.0, 1, DP_CORRELATOR_CN0_NONE,
       0.0, 1e-3, 0.9, 0.0, 1, 1, 1, &why);
   if (!c || dp_correlator_flavor (c) != DP_CORRELATOR_DETECTOR_1D)
     return 1;
   dp_correlator_destroy (c);
   c = dp_correlator_create (
       ref, 1, 4, DP_CORRELATOR_FRAMING_BURST, 0, 0, 1, 0, 0, -1, 0.0f, 0,
-      SIZE_MAX, DET_NOISE_MEAN, 0.0, 0.0, 0.0, 1, DP_CORRELATOR_CN0_NONE,
+      SIZE_MAX, DP_DET_NOISE_MEAN, 0.0, 0.0, 0.0, 1, DP_CORRELATOR_CN0_NONE,
       0.0, 1e-3, 0.9, 0.0, 1, 1, 1, &why);
   printf ("%s\n", why);
   return c == NULL ? 0 : 1;

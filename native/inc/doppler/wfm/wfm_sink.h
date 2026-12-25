@@ -12,7 +12,7 @@
  * dp_wfm_stream_sink_drain -> dp_wfm_stream_sink_close
  *
  * @code
- * wfm_stream_sink_t *s = dp_wfm_stream_sink_open("nats://127.0.0.1:4222/iq", 3); // ci16
+ * dp_wfm_stream_sink_t *s = dp_wfm_stream_sink_open("nats://127.0.0.1:4222/iq", 3); // ci16
  * if (dp_wfm_stream_sink_send(s, iq, 4096, 1e6, 2.4e9) != 0)
  *   fprintf(stderr, "block refused: it never left this process\n");
  * if (dp_wfm_stream_sink_drain(s, 0) != 0)
@@ -20,8 +20,8 @@
  * dp_wfm_stream_sink_close(s);
  * @endcode
  */
-#ifndef WFM_SINK_H
-#define WFM_SINK_H
+#ifndef DP_WFM_SINK_H
+#define DP_WFM_SINK_H
 
 #include "doppler/clib_common.h"
 
@@ -46,7 +46,7 @@ extern "C" {
  * libdoppler_stream — otherwise the linker keeps the core's weak stubs. */
 
 /** Opaque stream sink. */
-typedef struct wfm_stream_sink wfm_stream_sink_t;
+typedef struct dp_wfm_stream_sink dp_wfm_stream_sink_t;
 
 /** @brief 1 if the real stream sink (libdoppler_stream) is linked, else 0
  *  (the pure-C core links only the weak no-op stubs). wfmgen checks this
@@ -62,7 +62,7 @@ int dp_wfm_stream_sink_available(void);
  * @return Sink handle, or NULL on bad type / publisher-create failure.
  * @note Caller must dp_wfm_stream_sink_close() when done.
  */
-wfm_stream_sink_t *dp_wfm_stream_sink_open(const char *endpoint, int sample_type);
+dp_wfm_stream_sink_t *dp_wfm_stream_sink_open(const char *endpoint, int sample_type);
 
 /**
  * @brief Convert a cf32 block to the wire type and publish it.
@@ -80,7 +80,7 @@ wfm_stream_sink_t *dp_wfm_stream_sink_open(const char *endpoint, int sample_type
  * @return 0 on success, non-zero on a refused send or an allocation error.
  */
 DP_NODISCARD
-int dp_wfm_stream_sink_send(wfm_stream_sink_t *sink, const float _Complex *iq,
+int dp_wfm_stream_sink_send(dp_wfm_stream_sink_t *sink, const float _Complex *iq,
                          size_t n, double fs, double fc);
 
 /**
@@ -95,7 +95,7 @@ int dp_wfm_stream_sink_send(wfm_stream_sink_t *sink, const float _Complex *iq,
  * @return DP_OK, or the stream layer's error.
  */
 DP_NODISCARD
-int dp_wfm_stream_sink_send_eos(wfm_stream_sink_t *sink);
+int dp_wfm_stream_sink_send_eos(dp_wfm_stream_sink_t *sink);
 
 /**
  * @brief Let everything already sent reach the server, then stop.
@@ -117,7 +117,7 @@ int dp_wfm_stream_sink_send_eos(wfm_stream_sink_t *sink);
  *         case the sink is still safe to close.
  */
 DP_NODISCARD
-int dp_wfm_stream_sink_drain(wfm_stream_sink_t *sink, int timeout_ms);
+int dp_wfm_stream_sink_drain(dp_wfm_stream_sink_t *sink, int timeout_ms);
 
 /**
  * @brief Close the sink and destroy the publisher.
@@ -129,7 +129,7 @@ int dp_wfm_stream_sink_drain(wfm_stream_sink_t *sink, int timeout_ms);
  *
  * @param sink May be NULL.
  */
-void dp_wfm_stream_sink_close(wfm_stream_sink_t *sink);
+void dp_wfm_stream_sink_close(dp_wfm_stream_sink_t *sink);
 
 /* Clip detection, mirroring wfm_writer (peak always tracked on the integer
  * paths, where saturation can occur; the per-component fraction is opt-in). The
@@ -146,7 +146,7 @@ void dp_wfm_stream_sink_close(wfm_stream_sink_t *sink);
  * @param sink  Sink; NULL is a no-op.
  * @param on    Non-zero to count clips, 0 to stop counting.
  */
-void dp_wfm_stream_sink_track_clipping(wfm_stream_sink_t *sink, int on);
+void dp_wfm_stream_sink_track_clipping(dp_wfm_stream_sink_t *sink, int on);
 
 /**
  * @brief Set the output gain applied to every sample before conversion.
@@ -158,7 +158,7 @@ void dp_wfm_stream_sink_track_clipping(wfm_stream_sink_t *sink, int on);
  * @param sink  Sink; NULL is a no-op.
  * @param gain  Linear amplitude gain (stored as float).
  */
-void dp_wfm_stream_sink_set_gain(wfm_stream_sink_t *sink, double gain);
+void dp_wfm_stream_sink_set_gain(dp_wfm_stream_sink_t *sink, double gain);
 
 /**
  * @brief Largest per-axis magnitude seen on an integer path.
@@ -172,7 +172,7 @@ void dp_wfm_stream_sink_set_gain(wfm_stream_sink_t *sink, double gain);
  * @return The peak, or 0.0 for NULL, before any integer-path send, or in
  *         the stub build.
  */
-double dp_wfm_stream_sink_peak(const wfm_stream_sink_t *sink);
+double dp_wfm_stream_sink_peak(const dp_wfm_stream_sink_t *sink);
 
 /**
  * @brief Fraction (0..1) of integer I/Q components that saturated.
@@ -186,10 +186,10 @@ double dp_wfm_stream_sink_peak(const wfm_stream_sink_t *sink);
  * @return The fraction; 0.0 for NULL, before any integer-path send, when
  *         tracking was never on, or in the stub build.
  */
-double dp_wfm_stream_sink_clip_fraction(const wfm_stream_sink_t *sink);
+double dp_wfm_stream_sink_clip_fraction(const dp_wfm_stream_sink_t *sink);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* WFM_SINK_H */
+#endif /* DP_WFM_SINK_H */

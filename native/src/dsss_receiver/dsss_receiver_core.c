@@ -43,7 +43,7 @@ dsss_rx_chain_ok (double chip_rate, double symbol_rate, size_t code_len,
 }
 
 /* MpskReceiver's terminal outputs per symbol (`m_out`) comes from
- * `mpsk_rx_derive_m_out()` in mpsk_rx_loops.h -- the rule's one home since
+ * `dp_mpsk_rx_derive_m_out()` in mpsk_rx_loops.h -- the rule's one home since
  * gh-644. This file used to carry a second implementation of it, and the
  * two disagreed below sps = 2: the shared rule REFUSES with 0, the local
  * one floored at 2. Neither value builds at sps = 1, so migrating moved
@@ -135,24 +135,24 @@ dsss_rx_build_chain (double chip_rate, double symbol_rate, const uint8_t *code,
      configure_chain_raw() refuses outside it, so this create is never
      refused on `n` (doppler#2426). */
   dp_mpsk_receiver_state_t *rx = dp_xnn (dp_mpsk_receiver_create (
-      m, (double)sps, (size_t)n, MPSK_RX_PULSE_IANDD, 0.35, 8,
-      DSSS_RX_DEMOD_BN_CARRIER, DSSS_RX_DEMOD_ZETA, DSSS_RX_DEMOD_BN_TIMING,
-      0.3, 0.0, differential, MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO));
+      m, (double)sps, (size_t)n, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
+      DP_DSSS_RX_DEMOD_BN_CARRIER, DP_DSSS_RX_DEMOD_ZETA, DP_DSSS_RX_DEMOD_BN_TIMING,
+      0.3, 0.0, differential, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO));
 
   /* Pre-despread carrier loop: seeded in cycles/sample at the FRONT-END
    * rate (chip_rate*spc) -- the stage that actually owns removing the
    * full Doppler (see the comment above MpskReceiver's own seed). One
-   * costas_update() per code PERIOD (code_len*spc samples) -- `bn`/
+   * dp_costas_update() per code PERIOD (code_len*spc samples) -- `bn`/
    * `bn_fll` are normalized to this update rate (dp_loop_filter_init's own
    * per-update convention, costas_core.c), so `tsamps` here must match
    * the actual call cadence in dsss_rx_carrier_update_from_partials, not a
-   * finer per-segment interval: calling costas_update() once per
+   * finer per-segment interval: calling dp_costas_update() once per
    * partial instead would quadruple the loop's real-time bandwidth at
    * a fixed `bn`, weakening tracking rather than speeding it up. */
   double front_end_rate = chip_rate * (double)spc;
-  dp_costas_init (car_out, DSSS_RX_BN_CARRIER, 0.707,
+  dp_costas_init (car_out, DP_DSSS_RX_BN_CARRIER, 0.707,
                   doppler_hz_est / front_end_rate, code_len * spc,
-                  DSSS_RX_BN_FLL);
+                  DP_DSSS_RX_BN_FLL);
 
   *dll_out = dll;
   *rc_out  = rc;
@@ -207,7 +207,7 @@ dsss_rx_rebuild_chain (dp_dsss_receiver_state_t *s, double chip_phase,
  * ~= 1.111) this (docs/design/async-dsss-receiver.md) happens in the large
  * majority of periods, not as a rare edge case, so a bare coherent sum of the
  * raw partials would flip sign across the transition and self-cancel. The fix
- * reuses the SAME technique costas_update()'s own bn_fll cross-product term
+ * reuses the SAME technique dp_costas_update()'s own bn_fll cross-product term
  * already applies between consecutive symbols ("both prompts are data-wiped
  * [by their own Re sign] so a BPSK bit flip ... does not corrupt the cross
  * product", costas_core.h): sign-align each partial by its OWN real-part
@@ -215,7 +215,7 @@ dsss_rx_rebuild_chain (dp_dsss_receiver_state_t *s, double chip_phase,
  * instead of cancelling it. Costas' phase/frequency discriminator only
  * cares about the sum's relative alignment to the carrier, not an
  * absolute data-bit reference, so this data-wiping is exactly as safe
- * here as it already is inside costas_update() itself.
+ * here as it already is inside dp_costas_update() itself.
  *
  * This decision has to live here, in the consumer, not inside
  * dp_dll_steps() itself: `partials` (== `dsss_rx_track_carrier_dll`'s own
@@ -238,7 +238,7 @@ dsss_rx_carrier_update_from_partials (dp_costas_state_t    *car,
       float sign = (crealf (partials[k]) >= 0.0f) ? 1.0f : -1.0f;
       sum += partials[k] * sign;
     }
-  costas_update (car, sum);
+  dp_costas_update (car, sum);
 }
 
 /* Pre-despread carrier stage: wipe raw samples with the carrier loop's
@@ -247,7 +247,7 @@ dsss_rx_carrier_update_from_partials (dp_costas_state_t    *car,
  * lookback fully intact -- dp_dll_steps() may emit up to `segments` partial
  * prompts for that one period, all written straight into `dll_out`, the
  * same shape RateConverter downstream already expects), and
- * costas_update() the carrier from the period's summed partials BEFORE
+ * dp_costas_update() the carrier from the period's summed partials BEFORE
  * wiping the next period -- that ordering is what gives the loop its
  * per-period responsiveness (see the header's own file doc, and
  * ~/.claude/plans/crystalline-knitting-hopper.md). Any samples that don't
@@ -275,7 +275,7 @@ dsss_rx_track_carrier_dll (dp_dsss_receiver_state_t *s,
         return 0; /* still not a full period; stay buffered */
 
       for (size_t i = 0; i < s->tsamps; i++)
-        s->car_wiped_buf[i] = costas_wipeoff (&s->car, s->car_carry_buf[i]);
+        s->car_wiped_buf[i] = dp_costas_wipeoff (&s->car, s->car_carry_buf[i]);
       size_t n_out = dp_dll_steps (s->dll, s->car_wiped_buf, s->tsamps,
                                    dll_out + emitted, max_out - emitted);
       dsss_rx_carrier_update_from_partials (&s->car, dll_out + emitted, n_out);
@@ -287,7 +287,7 @@ dsss_rx_track_carrier_dll (dp_dsss_receiver_state_t *s,
     {
       const float _Complex *chunk = x + pos;
       for (size_t i = 0; i < s->tsamps; i++)
-        s->car_wiped_buf[i] = costas_wipeoff (&s->car, chunk[i]);
+        s->car_wiped_buf[i] = dp_costas_wipeoff (&s->car, chunk[i]);
       size_t n_out = dp_dll_steps (s->dll, s->car_wiped_buf, s->tsamps,
                                    dll_out + emitted, max_out - emitted);
       dsss_rx_carrier_update_from_partials (&s->car, dll_out + emitted, n_out);
@@ -388,7 +388,7 @@ dp_dsss_receiver_create (const uint8_t *code, size_t code_len,
          dp_mpsk_receiver_create(), whose argument-error NULL then went
          through dp_xnn() and ABORTED the interpreter with no exception and
          no message (gh-782). Refusing here is the honest answer, and it is
-         the range mpsk_rx_derive_m_out() already documents. */
+         the range dp_mpsk_rx_derive_m_out() already documents. */
       || sps < 2
       || !dsss_rx_chain_ok (chip_rate, symbol_rate, code_len, segments, sps))
     return NULL;
@@ -433,11 +433,11 @@ dp_dsss_receiver_create (const uint8_t *code, size_t code_len,
    * comment for why). */
   dsss_rx_build_chain (chip_rate, symbol_rate, obj->code, code_len, spc, m,
                        differential, 0.0, 0.0, segments, sps,
-                       mpsk_rx_derive_m_out ((double)sps, 0), &obj->car,
+                       dp_mpsk_rx_derive_m_out ((double)sps, 0), &obj->car,
                        &obj->dll, &obj->rc, &obj->rx);
   obj->segments = segments;
   obj->sps      = sps;
-  obj->n        = mpsk_rx_derive_m_out ((double)sps, 0);
+  obj->n        = dp_mpsk_rx_derive_m_out ((double)sps, 0);
   /* The store holds what one call of a code period can produce, so a call of
      up to a period always consumes, even into one slot (#2469). */
   obj->hold_len  = 0;
@@ -623,7 +623,7 @@ dp_dsss_receiver_configure_chain_raw (dp_dsss_receiver_state_t *state,
      grid change while any are held is refused, so the caller drains first
      and none is dropped (#2469). */
   if (state->hold_len || segments < 1 || sps < 2 || n < 1
-      || !mpsk_rx_m_out_ok ((double)sps, (size_t)n, 0)
+      || !dp_mpsk_rx_m_out_ok ((double)sps, (size_t)n, 0)
       || !dsss_rx_chain_ok (state->chip_rate, state->symbol_rate,
                             state->code_len, segments, sps))
     return -1;
@@ -717,7 +717,7 @@ dp_dsss_receiver_state_bytes (const dp_dsss_receiver_state_t *s)
    * current one. Always pack the full tsamps-capacity region: the first
    * car_carry_len samples, then zeros, since the rest of the buffer is an
    * earlier period's or dp_xmalloc's and not state (#2076's sibling). */
-  return sizeof (dp_state_hdr_t) + sizeof (dsss_receiver_extra_t)
+  return sizeof (dp_state_hdr_t) + sizeof (dp_dsss_receiver_extra_t)
          + dp_correlator_state_bytes (s->acq) + dp_costas_state_bytes (&s->car)
          + dp_dll_state_bytes (s->dll) + dp_RateConverter_state_bytes (s->rc)
          + dp_mpsk_receiver_state_bytes (s->rx)
@@ -728,9 +728,9 @@ dp_dsss_receiver_state_bytes (const dp_dsss_receiver_state_t *s)
 void
 dp_dsss_receiver_get_state (const dp_dsss_receiver_state_t *s, void *blob)
 {
-  DP_GET_OPEN (DSSS_RECEIVER_STATE_MAGIC, DSSS_RECEIVER_STATE_VERSION,
+  DP_GET_OPEN (DP_DSSS_RECEIVER_STATE_MAGIC, DP_DSSS_RECEIVER_STATE_VERSION,
                dp_dsss_receiver_state_bytes (s));
-  dsss_receiver_extra_t extra = {
+  dp_dsss_receiver_extra_t extra = {
     .tracking       = (uint8_t)s->tracking,
     .doppler_hz_est = s->doppler_hz_est,
     .cn0_dbhz_est   = s->cn0_dbhz_est,
@@ -757,9 +757,9 @@ dp_dsss_receiver_get_state (const dp_dsss_receiver_state_t *s, void *blob)
 int
 dp_dsss_receiver_set_state (dp_dsss_receiver_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (DSSS_RECEIVER_STATE_MAGIC, DSSS_RECEIVER_STATE_VERSION,
+  DP_SET_OPEN (DP_DSSS_RECEIVER_STATE_MAGIC, DP_DSSS_RECEIVER_STATE_VERSION,
                dp_dsss_receiver_state_bytes (s));
-  dsss_receiver_extra_t extra;
+  dp_dsss_receiver_extra_t extra;
   dp_r_bytes (&_r, &extra, sizeof extra);
   /* segments/sps/n are the layout key -- the blob's grid must match the
    * live engine's (rebuild via configure_chain_raw() first if not).

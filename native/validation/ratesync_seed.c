@@ -90,7 +90,7 @@ wrap (double v)
 
 typedef struct
 {
-  int    pulse; /* RC_PULSE_* */
+  int    pulse; /* DP_RC_PULSE_* */
   double sps;
   size_t m;
   double tau;
@@ -133,7 +133,7 @@ run_row (const row_t *w)
     return res;
 
   /* the terminal stage's own rate, as the loop reads it */
-  ratesync_loop_t lp;
+  dp_ratesync_loop_t lp;
   memset (&lp, 0, sizeof lp);
   dp_ratesync_loop_bind_cascade (&lp, rd);
   /* the most inputs the seed's symbol can take: half again a symbol */
@@ -144,7 +144,7 @@ run_row (const row_t *w)
   const size_t n_all = n_est + n_ctl + (size_t)(POST_SYM * w->sps);
 
   dp_tx_cfg_t cfg     = dp_tx_defaults ();
-  cfg.pulse           = w->pulse == RC_PULSE_RRC ? DP_TX_RRC : DP_TX_NRZ;
+  cfg.pulse           = w->pulse == DP_RC_PULSE_RRC ? DP_TX_RRC : DP_TX_NRZ;
   cfg.sps             = w->sps;
   cfg.tau             = w->tau;
   cfg.nsym            = (size_t)((double)n_all / w->sps) + 2 * 8 + 4;
@@ -255,38 +255,38 @@ main (int argc, char **argv)
   int                 fail = 0, held = 0, red = 0;
 
   printf ("# pulse sps m tau bank_sps quality r est seed miss eye off\n");
-  for (int pulse = RC_PULSE_IANDD; pulse <= RC_PULSE_RRC; pulse++)
+  for (int pulse = DP_RC_PULSE_IANDD; pulse <= DP_RC_PULSE_RRC; pulse++)
     for (size_t a = 0; a < sizeof sps_l / sizeof *sps_l; a++)
       for (size_t b = 0; b < sizeof m_l / sizeof *m_l; b++)
         for (size_t d = 0; d < sizeof tau_l / sizeof *tau_l; d++)
           {
             row_t w = { pulse, sps_l[a], m_l[b], tau_l[d] };
             /* the held rectangle is written for whole sps */
-            if (pulse == RC_PULSE_IANDD && w.sps != floor (w.sps))
+            if (pulse == DP_RC_PULSE_IANDD && w.sps != floor (w.sps))
               continue;
             res_t r = run_row (&w);
             if (!r.ok)
               {
                 printf ("%s %.3f %zu %+.2f  FAILED TO RUN\n",
-                        pulse == RC_PULSE_RRC ? "rrc" : "rect", w.sps, w.m,
+                        pulse == DP_RC_PULSE_RRC ? "rrc" : "rect", w.sps, w.m,
                         w.tau);
                 fail = 1;
                 continue;
               }
             printf ("%s %.3f %zu %+.2f %.3f %.3f %+.3f %+.5f %+.5f %+.5f "
                     "%.3f %.3f\n",
-                    pulse == RC_PULSE_RRC ? "rrc" : "rect", w.sps, w.m, w.tau,
+                    pulse == DP_RC_PULSE_RRC ? "rrc" : "rect", w.sps, w.m, w.tau,
                     r.bank_sps, r.quality, r.r, r.est, r.seed, r.miss, r.eye,
                     r.off);
             if (r.bank_sps < BANK_SPS_MIN)
               continue;
             held++;
-            double tol = pulse == RC_PULSE_RRC ? SEED_TOL_RRC : SEED_TOL_RECT;
+            double tol = pulse == DP_RC_PULSE_RRC ? SEED_TOL_RRC : SEED_TOL_RECT;
             if (!(fabs (r.seed) <= tol) || !(r.eye >= EYE_MIN))
               {
                 printf ("FAIL %s sps %.3f m %zu tau %+.2f: seed %+.5f of "
                         "%.3f, eye %.3f of %.2f\n",
-                        pulse == RC_PULSE_RRC ? "rrc" : "rect", w.sps, w.m,
+                        pulse == DP_RC_PULSE_RRC ? "rrc" : "rect", w.sps, w.m,
                         w.tau, r.seed, tol, r.eye, EYE_MIN);
                 red++;
               }

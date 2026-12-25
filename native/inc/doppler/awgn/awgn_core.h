@@ -116,9 +116,9 @@ extern "C"
    * v2 (#2084): the seed and amplitude; the unread AVX2 stream words
    * vs[4][8] are gone. */
   /** State-blob magic ("AWGN") checked by dp_awgn_set_state(). */
-#define AWGN_STATE_MAGIC DP_FOURCC ('A', 'W', 'G', 'N')
+#define DP_AWGN_STATE_MAGIC DP_FOURCC ('A', 'W', 'G', 'N')
   /** State-blob layout version (2 since #2084). */
-#define AWGN_STATE_VERSION 2u
+#define DP_AWGN_STATE_VERSION 2u
 
   /** @brief Serialized-state byte size.
    *  @param state Generator state (unused: the size is fixed).

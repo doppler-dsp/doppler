@@ -146,12 +146,12 @@ enumerators = [
 ]
 
 [[enum]]
-# rc_pulse_t (RateConverter_core.h), bound by name: the C enum carries
+# dp_rc_pulse_t (RateConverter_core.h), bound by name: the C enum carries
 # `SSOT: enum=rc_pulse` and scripts/check_wfm_enum_tables.py holds its names
 # to these.
 name = "rc_pulse"
 values = ["iandd", "rrc", "none"]
-enumerators = ["RC_PULSE_IANDD", "RC_PULSE_RRC", "RC_PULSE_NONE"]
+enumerators = ["DP_RC_PULSE_IANDD", "DP_RC_PULSE_RRC", "DP_RC_PULSE_NONE"]
 
 # PSD's window, by name (psd_core.h, `SSOT: enum=psd_window`). The Spectrogram
 # takes the same index, because PSD's kernel (dp_psd_kernel_init) is the one
@@ -189,7 +189,7 @@ enumerators = ["DP_SPECTROGRAM_POWER", "DP_SPECTROGRAM_DB"]
 name = "acc_trace_mode"
 values = ["mean", "exp", "maxhold", "minhold"]
 enumerators = [
-  "ACC_TRACE_MEAN", "ACC_TRACE_EXP", "ACC_TRACE_MAXHOLD", "ACC_TRACE_MINHOLD",
+  "DP_ACC_TRACE_MEAN", "DP_ACC_TRACE_EXP", "DP_ACC_TRACE_MAXHOLD", "DP_ACC_TRACE_MINHOLD",
 ]
 
 [[enum]]
@@ -208,11 +208,11 @@ values = ["auto", "fs", "ebno", "esno"]
 name = "wfm_lfsr"
 values = ["galois", "fibonacci"]
 
-# The stage kinds doppler itself names. Order IS wfm_stage_kind_t
+# The stage kinds doppler itself names. Order IS dp_wfm_stage_kind_t
 # (native/inc/doppler/wfm/wfm_frame.h): crc16 = 0 through interleave = 4.
 #
 # This list is deliberately NOT the whole enum. A stage's kind is an open
-# uint32_t, and WFM_STAGE_USER (0x1000) is the sentinel a caller allocates
+# uint32_t, and DP_WFM_STAGE_USER (0x1000) is the sentinel a caller allocates
 # from -- a boundary, not a name. So the scene JSON writes a NAME for a kind
 # this list holds and the raw INTEGER for anything else, which is the only
 # encoding that can round-trip a kind doppler has never heard of.
@@ -221,7 +221,7 @@ name = "stage_kind"
 values = ["crc16", "rs", "randomise", "conv", "interleave"]
 
 # How long a source's Doppler channel lives (gh-942). Order IS
-# wfm_doppler_lifetime_t (native/inc/doppler/wfm/wfm_compose.h): per_instance = 0 so
+# dp_wfm_doppler_lifetime_t (native/inc/doppler/wfm/wfm_compose.h): per_instance = 0 so
 # an undeclared lifetime is the repeated-trial shape, persist = 1.
 [[enum]]
 name = "doppler_lifetime"
@@ -234,7 +234,7 @@ values = ["per_instance", "persist"]
 # dp_wlan_code_t and dp_wlan_mac_t value for value: _Static_asserts in the
 # bridge hold the enumerators, and test_wfm_ofdm_bridge.c holds each name.
 # `auto`, each table's last value, is the default and means "not given"
-# (WLAN_CONSTELLATION_AUTO, WLAN_CODE_AUTO, WLAN_MAC_AUTO): it is accepted on
+# (DP_WLAN_CONSTELLATION_AUTO, DP_WLAN_CODE_AUTO, DP_WLAN_MAC_AUTO): it is accepted on
 # input and never written, since a record and a read-back hold the resolved
 # value. An index is a position in the list, not a modulation order, so a
 # later constellation is appended after `auto`: qam256 (5) is LTE's and NR's
@@ -248,8 +248,8 @@ values = ["bpsk", "qpsk", "qam16", "qam64", "auto", "qam256"]
 # section 6); `auto` is "not given", the 802.11 PPDU path. auto is FIRST
 # here, unlike the tables above, which gained it after their values: a C
 # source that skipped the defaults reads 0, and 0 must stay the path every
-# such source rendered before. An index less one is CELLULAR_LTE /
-# CELLULAR_NR, held by a _Static_assert in wfm_synth_bridge.c.
+# such source rendered before. An index less one is DP_CELLULAR_LTE /
+# DP_CELLULAR_NR, held by a _Static_assert in wfm_synth_bridge.c.
 [[enum]]
 name = "ofdm_standard"
 values = ["auto", "lte", "nr"]
@@ -269,13 +269,13 @@ values = ["none", "fcs", "data", "auto"]
 # would be an enum with no declaration at all.
 
 # How much of a source's seed advances per repeat. Order IS
-# wfm_seed_advance_t (native/inc/doppler/wfm/wfm_compose.h): none = 0, then the two
+# dp_wfm_seed_advance_t (native/inc/doppler/wfm/wfm_compose.h): none = 0, then the two
 # cumulative levels.
 [[enum]]
 name = "seed_advance"
 values = ["none", "noise", "all"]
 
-# Where a frame field's bits come from. Order IS wfm_seq_kind_t
+# Where a frame field's bits come from. Order IS dp_wfm_seq_kind_t
 # (native/inc/doppler/wfm/wfm_frame.h): literal = 0, the three generated kinds,
 # then data (a payload drawn from the frame's data source, #1619).
 # The C enum stays the SSOT — this names its indices for the Python face.
@@ -283,7 +283,7 @@ values = ["none", "noise", "all"]
 name = "wfm_seq_kind"
 values = ["literal", "pn", "gold", "dotted", "data"]
 
-# What a frame stage does to the fields it covers. Order IS wfm_stage_kind_t
+# What a frame stage does to the fields it covers. Order IS dp_wfm_stage_kind_t
 # (native/inc/doppler/wfm/wfm_frame.h); the C enum stays the SSOT and this names its
 # indices for the Python face.
 [[enum]]
@@ -315,7 +315,7 @@ values = [
 ]
 
 # The Reader's sample_type HINT: the ten wire types plus "auto". Not `stype`
-# with a name added, because "auto" is -1 (WFM_READER_STYPE_AUTO) -- a plain
+# with a name added, because "auto" is -1 (DP_WFM_READER_STYPE_AUTO) -- a plain
 # value list numbers by position, which would make it 0 and slide every other
 # name up by one. `enumerators` binds each name to its C constant instead
 # (gh-1450), so the compiler checks the table. The property `sample_type`
@@ -325,7 +325,7 @@ values = [
 name = "reader_stype"
 values = ["auto", "cf32", "cf64", "ci32", "ci16", "ci8", "f32", "f64", "i32", "i16", "i8"]
 enumerators = [
-  "WFM_READER_STYPE_AUTO", "WFM_READER_STYPE_CF32", "WFM_READER_STYPE_CF64", "WFM_READER_STYPE_CI32", "WFM_READER_STYPE_CI16", "WFM_READER_STYPE_CI8", "WFM_READER_STYPE_F32", "WFM_READER_STYPE_F64", "WFM_READER_STYPE_I32", "WFM_READER_STYPE_I16", "WFM_READER_STYPE_I8",
+  "DP_WFM_READER_STYPE_AUTO", "DP_WFM_READER_STYPE_CF32", "DP_WFM_READER_STYPE_CF64", "DP_WFM_READER_STYPE_CI32", "DP_WFM_READER_STYPE_CI16", "DP_WFM_READER_STYPE_CI8", "DP_WFM_READER_STYPE_F32", "DP_WFM_READER_STYPE_F64", "DP_WFM_READER_STYPE_I32", "DP_WFM_READER_STYPE_I16", "DP_WFM_READER_STYPE_I8",
 ]
 
 [[enum]]
@@ -337,7 +337,7 @@ values = ["le", "be"]
 name = "sample_mode"
 values = ["complex", "scalar"]
 
-# Where Reader.fc was read from. Order IS wfm_fc_source_t
+# Where Reader.fc was read from. Order IS dp_wfm_fc_source_t
 # (wfm_reader_core.h): "none" is index 0, then one entry per tag in the
 # reader's FC_TAGS search order, then the SigMF JSON key.
 [[enum]]
@@ -346,7 +346,7 @@ values = ["none", "FREQ", "RF_FREQ", "CENTER_FREQ", "F_C", "core:frequency"]
 
 # Where `fs` came from. Same shape and same reason as fc_source: index 0 is
 # "none", and the rest name the metadata that carried the rate. Order matches
-# wfm_fs_source_t (wfm_reader_core.h).
+# dp_wfm_fs_source_t (wfm_reader_core.h).
 [[enum]]
 name = "fs_source"
 values = ["none", "xdelta", "core:sample_rate"]
@@ -354,14 +354,14 @@ values = ["none", "xdelta", "core:sample_rate"]
 # Where the capture's start time came from. "none" is the COMMON answer, not
 # an edge case: doppler's own BLUE writer leaves the timecode field zero, so
 # every capture this library writes lands here. Order matches
-# wfm_t0_source_t (wfm_reader_core.h).
+# dp_wfm_t0_source_t (wfm_reader_core.h).
 [[enum]]
 name = "t0_source"
 values = ["none", "timecode", "sigmf"]
 
 # How a following read ended (docs/design/end-of-capture.md). "none" is index
 # 0 and is the state while the capture is still live; the rest name the three
-# ways a wait can stop. Order matches wfm_follow_end_t (wfm_reader_core.h).
+# ways a wait can stop. Order matches dp_wfm_follow_end_t (wfm_reader_core.h).
 [[enum]]
 name = "follow_end"
 values = ["none", "eof", "timeout", "interrupted"]
@@ -370,12 +370,12 @@ values = ["none", "eof", "timeout", "interrupted"]
 name = "interp_method"
 values = ["floor", "nearest", "linear"]
 
-# RateSync's timing-loop states (ratesync_core.h, ratesync_lifecycle_t),
+# RateSync's timing-loop states (ratesync_core.h, dp_ratesync_lifecycle_t),
 # read through its `lifecycle` property as a string.
 [[enum]]
 name = "ratesync_lifecycle"
 values = ["acquiring", "tracking", "coasting"]
-enumerators = ["RATESYNC_ACQUIRING", "RATESYNC_TRACKING", "RATESYNC_COASTING"]
+enumerators = ["DP_RATESYNC_ACQUIRING", "DP_RATESYNC_TRACKING", "DP_RATESYNC_COASTING"]
 
 # The AsyncDsssReceiver's lifecycle states (async_dsss_receiver_core.h,
 # ASYNC_DSSS_RX_*), bound by name so the compiler checks every one. Read
@@ -384,8 +384,8 @@ enumerators = ["RATESYNC_ACQUIRING", "RATESYNC_TRACKING", "RATESYNC_COASTING"]
 name = "async_dsss_rx_state"
 values = ["searching", "refining", "tracking", "idle", "lost"]
 enumerators = [
-  "ASYNC_DSSS_RX_SEARCHING", "ASYNC_DSSS_RX_REFINING",
-  "ASYNC_DSSS_RX_TRACKING", "ASYNC_DSSS_RX_IDLE", "ASYNC_DSSS_RX_LOST",
+  "DP_ASYNC_DSSS_RX_SEARCHING", "DP_ASYNC_DSSS_RX_REFINING",
+  "DP_ASYNC_DSSS_RX_TRACKING", "DP_ASYNC_DSSS_RX_IDLE", "DP_ASYNC_DSSS_RX_LOST",
 ]
 
 [project.applied_enums]

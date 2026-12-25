@@ -36,7 +36,7 @@
 #define NS 4096
 #define MAX_SYM 8192
 
-static const ccsds_tm_frame_cfg_t CFG
+static const dp_ccsds_tm_frame_cfg_t CFG
     = { .rs_depth = 1, .randomise = 1, .attach_asm = 1, .convolutional = 1 };
 
 typedef struct
@@ -47,7 +47,7 @@ typedef struct
   float _Complex rs[NS];
   size_t  nrs;
   double  bank_sum;
-  uint8_t marker[CCSDS_TM_ASM_BITS];
+  uint8_t marker[DP_CCSDS_TM_ASM_BITS];
   uint8_t sym[MAX_SYM];
   size_t  nsym;
   int     ok;
@@ -68,9 +68,9 @@ barrier (void)
 static void
 info_block (uint8_t *frame, uint8_t *bits)
 {
-  for (size_t i = 0; i < CCSDS_TM_RS_K; i++)
+  for (size_t i = 0; i < DP_CCSDS_TM_RS_K; i++)
     frame[i] = (uint8_t)(i * 7u + 1u);
-  for (size_t i = 0; i < CCSDS_TM_RS_K; i++)
+  for (size_t i = 0; i < DP_CCSDS_TM_RS_K; i++)
     for (unsigned b = 0; b < 8u; b++)
       bits[i * 8u + b] = (uint8_t)((frame[i] >> (7u - b)) & 1u);
 }
@@ -81,7 +81,7 @@ first_use (job_t *j)
 {
   dp_awgn_state_t *g = dp_awgn_create (1000u + (uint64_t)j->id, 1.0f);
   dp_lo_state_t   *l = dp_lo_create (0.01 * (double)(j->id + 1));
-  resamp_state_t  *r = dp_resamp_create (0.9);
+  dp_resamp_state_t  *r = dp_resamp_create (0.9);
   j->ok              = g != NULL && l != NULL && r != NULL;
   if (g)
     dp_awgn_generate (g, NS, j->awgn, NS);
@@ -100,14 +100,14 @@ first_use (job_t *j)
   dp_awgn_destroy (g);
   dp_lo_destroy (l);
 
-  uint8_t          frame[CCSDS_TM_RS_K], bits[CCSDS_TM_RS_K * 8u];
-  wfm_frame_desc_t d;
-  conv_enc_t       enc;
+  uint8_t          frame[DP_CCSDS_TM_RS_K], bits[DP_CCSDS_TM_RS_K * 8u];
+  dp_wfm_frame_desc_t d;
+  dp_conv_enc_t       enc;
   info_block (frame, bits);
   dp_conv_enc_init (&enc);
-  j->nsym = dp_ccsds_tm_frame_encode (&CFG, &enc, frame, CCSDS_TM_RS_K, j->sym,
+  j->nsym = dp_ccsds_tm_frame_encode (&CFG, &enc, frame, DP_CCSDS_TM_RS_K, j->sym,
                                       MAX_SYM);
-  if (dp_ccsds_tm_frame_describe (&CFG, CCSDS_TM_RS_K, bits, &d) == 0
+  if (dp_ccsds_tm_frame_describe (&CFG, DP_CCSDS_TM_RS_K, bits, &d) == 0
       && d.field[0].seq.bits)
     memcpy (j->marker, d.field[0].seq.bits, sizeof j->marker);
   else

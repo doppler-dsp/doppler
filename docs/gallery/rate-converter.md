@@ -45,7 +45,7 @@ D >= 8, non-power-of-2      →  CIC(R*) → Resampler(R*/D)
 otherwise (2 ≤ D < 8)       →  Resampler(rate)
 ```
 
-where R\* = nearest power-of-two to D, capped at 2048 (`CIC_R_MAX`).
+where R\* = nearest power-of-two to D, capped at 2048 (`DP_CIC_R_MAX`).
 Halfband stages are the cheapest (one multiply per two input samples); CIC
 has no multiplies at all. The polyphase Resampler handles any rate but is the
 most compute-intensive, so it is used only when a pure-power-of-two topology

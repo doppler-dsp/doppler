@@ -5,7 +5,7 @@
  *
  * Usage:  lo_mix_down [--check]
  *
- * dp_lo_mix_down() and the per-sample form (x conj (lo_step_ctrl())) against
+ * dp_lo_mix_down() and the per-sample form (x conj (dp_lo_step_ctrl())) against
  * x exp (-2 pi i ph / 2^32), ph the integer phase, in double. A row is one
  * block length: the worst error of each form over every phase step tried,
  * as a fraction of the sample's magnitude, and the step it was at. The steps
@@ -75,7 +75,7 @@ main (int argc, char **argv)
             {
               const double t          = 2.0 * M_PI * (double)ph / TURN;
               const double _Complex e = (double _Complex)x[i] * cexp (-I * t);
-              const float _Complex p  = x[i] * conjf (lo_step (&b));
+              const float _Complex p  = x[i] * conjf (dp_lo_step (&b));
               const double m          = cabs ((double _Complex)x[i]);
               const double eb         = cabs ((double _Complex)y[i] - e) / m;
               const double es         = cabs ((double _Complex)p - e) / m;

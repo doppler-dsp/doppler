@@ -9,13 +9,13 @@ backing         = "wfm_plan"
 header          = "doppler/wfm/wfm_plan.h"
 package         = "wfm"
 type_name       = "Plan"
-handle_type     = "wfm_plan_t"
+handle_type     = "dp_wfm_plan_t"
 context_manager = true
 close_fn        = "dp_wfm_plan_destroy"
 create_fn       = "dp_wfm_plan_prepare"
 extra_link_libs = ["wfm_draw_core", "wfm_cjson_core"]
 
-# The Plan cache renders through the composer's wfm_render_* path, which
+# The Plan cache renders through the composer's dp_wfm_render_* path, which
 # reaches the Doppler channel (gh-942) even though Plan itself refuses a
 # PERSIST source — the PER_INSTANCE case is cached like any other.
 [[module.wfm_plan.depends_on]]

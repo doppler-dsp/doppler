@@ -215,7 +215,7 @@ static int
 all_tracking (const struct row *r, size_t lo, size_t hi)
 {
   for (size_t i = lo; i < hi; i++)
-    if (r[i].state != ASYNC_DSSS_RX_TRACKING)
+    if (r[i].state != DP_ASYNC_DSSS_RX_TRACKING)
       return 0;
   return 1;
 }
@@ -265,10 +265,10 @@ emitter_open (const uint8_t *code, size_t n_sym)
   if (!e)
     return NULL;
   e->payload        = malloc (n_sym);
-  dp_pn_state_t *pn = dp_pn_create_mls (0, SEED_PAYLOAD, 15, PN_GALOIS);
-  e->syn = dp_wfm_synth_create (WFM_SYNTH_DSSS, TX_SPC * s.chip_rate, 0.0,
-                                WFM_SYNTH_SNR_CLEAN, 0, 0, TX_SPC, 15, 0,
-                                PN_GALOIS, 0.0);
+  dp_pn_state_t *pn = dp_pn_create_mls (0, SEED_PAYLOAD, 15, DP_PN_GALOIS);
+  e->syn = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, TX_SPC * s.chip_rate, 0.0,
+                                DP_WFM_SYNTH_SNR_CLEAN, 0, 0, TX_SPC, 15, 0,
+                                DP_PN_GALOIS, 0.0);
   e->rc  = dp_RateConverter_create (s.ratio, 0);
   e->ch
       = dp_doppler_channel_create (FS, CARRIER_HZ, s.start_ppm, s.rate_ppm_s);
@@ -281,7 +281,7 @@ emitter_open (const uint8_t *code, size_t n_sym)
           e->payload[i] = 0;
       ok = dp_wfm_synth_set_dsss_cont (e->syn, code, SF,
                                        s.chip_rate / SYM_RATE,
-                                       WFM_DSSS_DATA_BITS, e->payload, n_sym)
+                                       DP_WFM_DSSS_DATA_BITS, e->payload, n_sym)
            == 0;
     }
   dp_pn_destroy (pn);
@@ -424,10 +424,10 @@ main (void)
   const double ms = 1e3 * PUSH / FS; /* one push, ms */
 
   /* §1 and §2: searching first, symbols only once tracking. */
-  size_t first = first_state (rows, 0, n_pushes, ASYNC_DSSS_RX_TRACKING);
+  size_t first = first_state (rows, 0, n_pushes, DP_ASYNC_DSSS_RX_TRACKING);
   CHECK (first < n_pushes, "the receiver never reached tracking");
   for (size_t i = 0; i < on_at; i++)
-    CHECK (rows[i].state == ASYNC_DSSS_RX_SEARCHING,
+    CHECK (rows[i].state == DP_ASYNC_DSSS_RX_SEARCHING,
            "left searching before the signal arrived (push %zu)", i);
   double acquire_ms = (double)(first - on_at) * ms;
   printf ("§1  noise alone for %.0f ms: searching, no symbols\n",
@@ -451,14 +451,14 @@ main (void)
          "left tracking before the departure");
   CHECK (first_locked (rows, fade, depart, 0) == depart,
          "the symbol lock fell before the departure");
-  CHECK (first_state (rows, first, depart, ASYNC_DSSS_RX_LOST) == depart,
+  CHECK (first_state (rows, first, depart, DP_ASYNC_DSSS_RX_LOST) == depart,
          "entered LOST before the departure");
   printf ("§3  a %.0f ms fade: tracking and the symbol lock held\n",
           (double)(seg_at[3] - fade) * ms);
 
   /* §4: the departure releases the emitter. LOST comes only after the confirm
      interval, since both flags must be down for longer than that first. */
-  size_t released = first_state (rows, depart, back, ASYNC_DSSS_RX_LOST);
+  size_t released = first_state (rows, depart, back, DP_ASYNC_DSSS_RX_LOST);
   CHECK (released < back, "the departure never released the emitter");
   double release_ms = (double)(released - depart) * ms;
   CHECK ((double)(released - depart) * PUSH / FS >= LOST_CONFIRM_S,
@@ -472,7 +472,7 @@ main (void)
     CHECK (!rows[i].locked && !rows[i].code_locked,
            "a lock flag was up during the confirm interval (push %zu)", i);
   for (size_t i = released + 1; i < back; i++)
-    CHECK (rows[i].state == ASYNC_DSSS_RX_SEARCHING,
+    CHECK (rows[i].state == DP_ASYNC_DSSS_RX_SEARCHING,
            "left searching during the gap after the reset (push %zu)", i);
   printf ("§4  departure: released %.0f ms later, after the %.0f ms confirm "
           "interval\n",
@@ -480,7 +480,7 @@ main (void)
 
   /* §5: the returning emitter is acquired afresh. It emits no symbols until
      it tracks, and it tracks again within the bound. */
-  size_t reacq = first_state (rows, back, n_pushes, ASYNC_DSSS_RX_TRACKING);
+  size_t reacq = first_state (rows, back, n_pushes, DP_ASYNC_DSSS_RX_TRACKING);
   CHECK (reacq < n_pushes, "the returning emitter was never acquired");
   for (size_t i = released + 1; i < reacq; i++)
     CHECK (rows[i].symbols == 0,
@@ -500,7 +500,7 @@ main (void)
      the loop's bandwidth, which the receiver sizes at the point's floor. The
      search's own seed can be hundreds of Hz out. */
   const dp_ccsds_415_point_t p          = dp_ccsds_415_point (CARRIER_HZ, FS);
-  const double               pull_in_hz = ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (
+  const double               pull_in_hz = DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (
       dp_async_dsss_receiver_carrier_bn (p.cn0_dbhz, p.chip_rate, p.code_len),
       p.chip_rate, p.code_len);
   const size_t handed[2] = { first, reacq };

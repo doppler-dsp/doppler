@@ -59,7 +59,7 @@ from doppler.dsss.benchmarks._async_stimulus import (
 
 ITERS = 10  # timed pushes, as the C rows' AIR_ITERS (see the warm-up below)
 #: The controller steps on whole groups of code periods
-#: (ASYNC_DSSS_POOL_PERIODS_PER_JOIN in the C header): the search is fed a
+#: (DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN in the C header): the search is fed a
 #: group at a time, so a push fed 40 periods searches 32 and holds 8.
 PERIODS_PER_GROUP = 16
 MAX_WARMUP_PUSHES = 80  # the steady state is refused past this

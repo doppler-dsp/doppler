@@ -17,7 +17,7 @@
  *     to keep only until the call returns. Refused, it returns NULL and says
  *     why.
  *   - push() takes any block. The pool feeds its search and its receivers
- *     one code period a call, a group of ASYNC_DSSS_POOL_PERIODS_PER_JOIN
+ *     one code period a call, a group of DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN
  *     periods at a time, runs its controller at the end of each group, and
  *     keeps what is past the last whole group for the next push. This file
  *     pushes one group at a time, the pool's `group` samples, so that every
@@ -186,10 +186,10 @@ source_open (const uint8_t *code, size_t k, size_t push)
   e->n_sym          = n_sym;
   const size_t skip = k * DATA_STEP;
   e->payload        = malloc (skip + n_sym);
-  dp_pn_state_t *pn = dp_pn_create_mls (0, 1, 15, PN_GALOIS);
-  e->syn = dp_wfm_synth_create (WFM_SYNTH_DSSS, TX_SPC * e->s.chip_rate, 0.0,
-                                WFM_SYNTH_SNR_CLEAN, 0, 0, TX_SPC, 15, 0,
-                                PN_GALOIS, 0.0);
+  dp_pn_state_t *pn = dp_pn_create_mls (0, 1, 15, DP_PN_GALOIS);
+  e->syn = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, TX_SPC * e->s.chip_rate, 0.0,
+                                DP_WFM_SYNTH_SNR_CLEAN, 0, 0, TX_SPC, 15, 0,
+                                DP_PN_GALOIS, 0.0);
   e->rc  = dp_RateConverter_create (e->s.ratio, 0);
   e->ch  = dp_doppler_channel_create (FS, CARRIER_HZ, e->s.start_ppm,
                                       e->s.rate_ppm_s);
@@ -207,7 +207,7 @@ source_open (const uint8_t *code, size_t k, size_t push)
                       / FS;
       ok = dp_wfm_synth_set_dsss_cont (e->syn, code, SF,
                                        e->s.chip_rate / SYM_RATE,
-                                       WFM_DSSS_DATA_BITS, e->payload, n_sym)
+                                       DP_WFM_DSSS_DATA_BITS, e->payload, n_sym)
            == 0;
     }
   dp_pn_destroy (pn);
@@ -266,11 +266,11 @@ source_phase (const struct source *e, size_t sample)
  *  pool does (#3401). A receiver still holding an emitter that has left --
  *  until its release fires -- reads that emitter. */
 static int
-holder_of (const async_dsss_receiver_status_t *st, struct source *const *src,
+holder_of (const dp_async_dsss_receiver_status_t *st, struct source *const *src,
            size_t e, size_t push)
 {
-  if (st->state != ASYNC_DSSS_RX_REFINING
-      && st->state != ASYNC_DSSS_RX_TRACKING)
+  if (st->state != DP_ASYNC_DSSS_RX_REFINING
+      && st->state != DP_ASYNC_DSSS_RX_TRACKING)
     return -1;
   int out = -1;
   for (size_t k = 0; k < N_EM; k++)
@@ -303,7 +303,7 @@ holder_of (const async_dsss_receiver_status_t *st, struct source *const *src,
 static const char *
 read_data (const float complex *sym, const size_t *at, size_t n,
            const struct source *em, size_t push, int *sign,
-           ber_interval_t *ber)
+           dp_ber_interval_t *ber)
 {
   const long frame = DP_CCSDS_415_FRAME_SYM;
   const long only  = DP_CCSDS_415_CODE_ONLY_SYM;
@@ -455,7 +455,7 @@ main (void)
         }
       for (size_t i = 0; i < N_RECEIVERS; i++)
         {
-          const async_dsss_receiver_status_t st
+          const dp_async_dsss_receiver_status_t st
               = dp_async_dsss_pool_status (pool, i);
           const int k                 = holder_of (&st, src, e, push);
           held[e * N_RECEIVERS + i]   = k;
@@ -532,7 +532,7 @@ main (void)
      openings gave. It counts from when the receiver is locked:
      symbol lock comes up sooner, while the timing is still settling. */
   int            half_turn[N_EM] = { 0 };
-  ber_interval_t ber[N_EM]       = { 0 };
+  dp_ber_interval_t ber[N_EM]       = { 0 };
   for (size_t k = 0; k < N_EM; k++)
     {
       const char *name = EMITTERS[k].name;

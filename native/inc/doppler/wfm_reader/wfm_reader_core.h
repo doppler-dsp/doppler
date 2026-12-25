@@ -4,7 +4,7 @@
  *
  * Reads back what wfm_writer wrote: raw interleaved I/Q, CSV, BLUE type-1000
  * (attached or detached, `format` mode `S` or `C`), and SigMF. A BLUE file in
- * any other mode is rejected at open — see ::wfm_mode_t.
+ * any other mode is rejected at open — see ::dp_wfm_mode_t.
  *
  * The file type is **auto-detected from the file's CONTENT**, not its name: the
  * BLUE magic at byte 0, a first line that parses as `I,Q` for CSV, a
@@ -26,7 +26,7 @@
  * @code
  * // header-code: no-run=opens a capture file that is not on disk
  * dp_wfm_reader_state_t *r = dp_wfm_reader_create("cap.sigmf-data", 0, 0);
- * wfm_reader_info_t info;
+ * dp_wfm_reader_info_t info;
  * dp_wfm_reader_info(r, &info);                 // info.fs, info.sample_type, ...
  * float _Complex buf[4096];
  * size_t n, total = 0;
@@ -42,8 +42,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "doppler/wfm/wfm_keywords.h" /* wfm_keyword_t */
-#include "doppler/wfm_writer/wfm_writer_core.h"   /* wfm_filetype_t */
+#include "doppler/wfm/wfm_keywords.h" /* dp_wfm_keyword_t */
+#include "doppler/wfm_writer/wfm_writer_core.h"   /* dp_wfm_filetype_t */
 #include "doppler/dp_interrupt_guard/dp_interrupt_guard_core.h"
 
 #ifdef __cplusplus
@@ -52,7 +52,7 @@ extern "C"
 #endif
 
   /** Opaque reader handle; the layout is private to wfm_reader_core.c. */
-  typedef struct wfm_reader_state dp_wfm_reader_state_t;
+  typedef struct dp_wfm_reader_state dp_wfm_reader_state_t;
 
 
   /** Components per sample — the BLUE `format` field's *mode* designator
@@ -61,9 +61,9 @@ extern "C"
    *  misinterpreted as interleaved I/Q. Non-BLUE file types are complex. */
   typedef enum
   {
-    WFM_MODE_COMPLEX = 0, /**< 'C' — interleaved I/Q, two components. */
-    WFM_MODE_SCALAR = 1   /**< 'S' — real, one component (Q read as 0). */
-  } wfm_mode_t;
+    DP_WFM_MODE_COMPLEX = 0, /**< 'C' — interleaved I/Q, two components. */
+    DP_WFM_MODE_SCALAR = 1   /**< 'S' — real, one component (Q read as 0). */
+  } dp_wfm_mode_t;
 
   /** Where a capture's centre frequency came from.
    *
@@ -78,19 +78,19 @@ extern "C"
    *
    *  Reporting the tag matters because 0.0 is a legitimate answer: a genuine
    *  baseband capture and a capture whose frequency this library failed to
-   *  find are otherwise indistinguishable. ::WFM_FC_NONE says "not found",
+   *  find are otherwise indistinguishable. ::DP_WFM_FC_NONE says "not found",
    *  and only then is `fc == 0.0` a guess rather than a reading. */
   typedef enum
   {
-    WFM_FC_NONE = 0,      /**< no source found; `fc` is 0.0 by default. */
-    WFM_FC_FREQ,          /**< `FREQ` keyword — the usual X-Midas tag. */
-    WFM_FC_RF_FREQ,       /**< `RF_FREQ` keyword. */
-    WFM_FC_CENTER_FREQ,   /**< `CENTER_FREQ` keyword. */
-    WFM_FC_F_C,           /**< `F_C` keyword. */
-    WFM_FC_SIGMF          /**< SigMF `captures[0]["core:frequency"]`. */
-  } wfm_fc_source_t;
+    DP_WFM_FC_NONE = 0,      /**< no source found; `fc` is 0.0 by default. */
+    DP_WFM_FC_FREQ,          /**< `FREQ` keyword — the usual X-Midas tag. */
+    DP_WFM_FC_RF_FREQ,       /**< `RF_FREQ` keyword. */
+    DP_WFM_FC_CENTER_FREQ,   /**< `CENTER_FREQ` keyword. */
+    DP_WFM_FC_F_C,           /**< `F_C` keyword. */
+    DP_WFM_FC_SIGMF          /**< SigMF `captures[0]["core:frequency"]`. */
+  } dp_wfm_fc_source_t;
 
-  /** Where `fs` came from, for the same reason ::wfm_fc_source_t exists.
+  /** Where `fs` came from, for the same reason ::dp_wfm_fc_source_t exists.
    *
    *  `fs == 0.0` is not a rate anyone captured at, so it is less ambiguous
    *  than `fc == 0.0` — but "which metadata said so" is still the difference
@@ -99,10 +99,10 @@ extern "C"
    *  which it has. */
   typedef enum
   {
-    WFM_FS_NONE = 0,    /**< nothing carried a rate; `fs` is 0.0. */
-    WFM_FS_BLUE_XDELTA, /**< BLUE type-1000 adjunct `xdelta`, as 1/xdelta. */
-    WFM_FS_SIGMF        /**< SigMF `core:sample_rate`. */
-  } wfm_fs_source_t;
+    DP_WFM_FS_NONE = 0,    /**< nothing carried a rate; `fs` is 0.0. */
+    DP_WFM_FS_BLUE_XDELTA, /**< BLUE type-1000 adjunct `xdelta`, as 1/xdelta. */
+    DP_WFM_FS_SIGMF        /**< SigMF `core:sample_rate`. */
+  } dp_wfm_fs_source_t;
 
   /** Where the capture's absolute start time came from.
    *
@@ -111,43 +111,43 @@ extern "C"
    *  recording rather than with the machine replaying it. Hand it to
    *  `dp_sample_clock_track()`; the sample clock owns the arithmetic.
    *
-   *  ::WFM_T0_NONE is the common case and has to stay visible: doppler's own
+   *  ::DP_WFM_T0_NONE is the common case and has to stay visible: doppler's own
    *  BLUE writer leaves the timecode field zero unless it is given a `t0`,
    *  so a zero there means "unset", never 1950-01-01 (see `wfm/wfm_time.h`).
    *  A caller that cannot tell those apart will confidently date every such
    *  capture to 1950. */
   typedef enum
   {
-    WFM_T0_NONE = 0,      /**< no start time found; `t0_unix_sec` is 0.0. */
-    WFM_T0_BLUE_TIMECODE, /**< BLUE header `timecode`, from J1950. */
-    WFM_T0_SIGMF          /**< SigMF `captures[0]["core:datetime"]`. */
+    DP_WFM_T0_NONE = 0,      /**< no start time found; `t0_unix_sec` is 0.0. */
+    DP_WFM_T0_BLUE_TIMECODE, /**< BLUE header `timecode`, from J1950. */
+    DP_WFM_T0_SIGMF          /**< SigMF `captures[0]["core:datetime"]`. */
     /* The SigMF spelling is an ISO 8601 string, parsed by
        dp_isotime_parse(). A stamp carrying no zone is REFUSED there rather
-       than read as UTC, so such a capture still reports WFM_T0_NONE: being
+       than read as UTC, so such a capture still reports DP_WFM_T0_NONE: being
        wrong by hours looks authoritative in a way that reporting nothing
        does not. */
-  } wfm_t0_source_t;
+  } dp_wfm_t0_source_t;
 
   /** Why a following read came back empty.
    *
    *  Indices, because that is what the `ending` property decodes to a
    *  string. Each corresponds 1:1 to the doppler return code a C caller
-   *  would expect from any other transport -- ::WFM_FOLLOW_EOF is
+   *  would expect from any other transport -- ::DP_WFM_FOLLOW_EOF is
    *  ::DP_ERR_EOF, and so on -- so the two faces name the same four states
    *  even though the property carries the index. */
   typedef enum
   {
-    WFM_FOLLOW_NONE = 0,    /**< DP_OK -- the capture is still live. */
-    WFM_FOLLOW_EOF,         /**< DP_ERR_EOF -- the writer closed and said so. */
-    WFM_FOLLOW_TIMEOUT,     /**< DP_ERR_TIMEOUT -- a bounded wait expired. */
-    WFM_FOLLOW_INTERRUPTED  /**< DP_ERR_INTERRUPTED -- a bounded grace
+    DP_WFM_FOLLOW_NONE = 0,    /**< DP_OK -- the capture is still live. */
+    DP_WFM_FOLLOW_EOF,         /**< DP_ERR_EOF -- the writer closed and said so. */
+    DP_WFM_FOLLOW_TIMEOUT,     /**< DP_ERR_TIMEOUT -- a bounded wait expired. */
+    DP_WFM_FOLLOW_INTERRUPTED  /**< DP_ERR_INTERRUPTED -- a bounded grace
                                  expired, or a second stop ended it. */
-  } wfm_follow_end_t;
+  } dp_wfm_follow_end_t;
 
   /** The `sample_type` hint ::dp_wfm_reader_create takes, by name.
    *
    *  Ten wire types in wavegen order (the same indices as the `stype`
-   *  manifest enum and `STYPE_NAMES[]`) plus ::WFM_READER_STYPE_AUTO, which is
+   *  manifest enum and `DP_STYPE_NAMES[]`) plus ::DP_WFM_READER_STYPE_AUTO, which is
    *  NOT one of them. It is the reason this is an enum rather than the
    *  `stype` table: "auto" is -1, so a binding that numbered the names by
    *  position would make it 0 and slide every other name up by one. */
@@ -160,41 +160,41 @@ extern "C"
      *  cannot if the default IS cf32. -1 was free -- ::dp_wfm_reader_create
      *  returned NULL for it -- so giving it a meaning changed nothing any
      *  existing caller got. */
-    WFM_READER_STYPE_AUTO = -1,
-    WFM_READER_STYPE_CF32 = 0,  /**< interleaved float32 I/Q. */
-    WFM_READER_STYPE_CF64,      /**< interleaved float64 I/Q. */
-    WFM_READER_STYPE_CI32,      /**< interleaved int32 I/Q. */
-    WFM_READER_STYPE_CI16,      /**< interleaved int16 I/Q. */
-    WFM_READER_STYPE_CI8,       /**< interleaved int8 I/Q. */
-    WFM_READER_STYPE_F32,       /**< real float32. */
-    WFM_READER_STYPE_F64,       /**< real float64. */
-    WFM_READER_STYPE_I32,       /**< real int32. */
-    WFM_READER_STYPE_I16,       /**< real int16. */
-    WFM_READER_STYPE_I8         /**< real int8. */
-  } wfm_reader_stype_t;
+    DP_WFM_READER_STYPE_AUTO = -1,
+    DP_WFM_READER_STYPE_CF32 = 0,  /**< interleaved float32 I/Q. */
+    DP_WFM_READER_STYPE_CF64,      /**< interleaved float64 I/Q. */
+    DP_WFM_READER_STYPE_CI32,      /**< interleaved int32 I/Q. */
+    DP_WFM_READER_STYPE_CI16,      /**< interleaved int16 I/Q. */
+    DP_WFM_READER_STYPE_CI8,       /**< interleaved int8 I/Q. */
+    DP_WFM_READER_STYPE_F32,       /**< real float32. */
+    DP_WFM_READER_STYPE_F64,       /**< real float64. */
+    DP_WFM_READER_STYPE_I32,       /**< real int32. */
+    DP_WFM_READER_STYPE_I16,       /**< real int16. */
+    DP_WFM_READER_STYPE_I8         /**< real int8. */
+  } dp_wfm_reader_stype_t;
 
   /** Resolved metadata for an open capture. Fields the file type does not
    *  carry are 0 (`fs`/`fc` for raw/CSV, `num_samples` for a stream). */
   typedef struct
   {
-    int    file_type;   /**< detected wfm_filetype_t. */
-    /** The ::wfm_reader_stype_t index of the wire type, 0..9: element type
+    int    file_type;   /**< detected dp_wfm_filetype_t. */
+    /** The ::dp_wfm_reader_stype_t index of the wire type, 0..9: element type
         plus 5 for a scalar (one-component) capture -- 0 cf32 .. 4 ci8,
         5 f32 .. 9 i8. The same combined index ::dp_wfm_reader_create takes
         as a hint and ::dp_wfm_reader_get_sample_type returns; @c mode
         repeats the component count on its own. */
     int    sample_type;
-    int    mode;        /**< wfm_mode_t: 0 complex, 1 scalar (BLUE 'S'). */
+    int    mode;        /**< dp_wfm_mode_t: 0 complex, 1 scalar (BLUE 'S'). */
     int    endian;      /**< 0 little, 1 big. */
     double fs;          /**< sample rate (Hz); 0 if unknown. */
     double fc;          /**< centre frequency (Hz); 0 if unknown. */
     size_t num_samples; /**< total complex samples; 0 if unknown. */
-    int    fc_source;   /**< wfm_fc_source_t: where `fc` was read from. */
+    int    fc_source;   /**< dp_wfm_fc_source_t: where `fc` was read from. */
     size_t trailing_bytes; /**< payload bytes past the last whole sample. */
-    int    fs_source;   /**< wfm_fs_source_t: where `fs` was read from. */
+    int    fs_source;   /**< dp_wfm_fs_source_t: where `fs` was read from. */
     double t0_unix_sec; /**< capture start, UNIX seconds; 0 if unknown. */
-    int    t0_source;   /**< wfm_t0_source_t: where `t0` was read from. */
-  } wfm_reader_info_t;
+    int    t0_source;   /**< dp_wfm_t0_source_t: where `t0` was read from. */
+  } dp_wfm_reader_info_t;
 
   /**
    * @brief Open a capture exactly as ::dp_wfm_reader_create_interruptible
@@ -210,7 +210,7 @@ extern "C"
    *                     capture, or its `.det`; `.sigmf-data` for SigMF).
    *                     Copied during the call. NULL returns NULL.
    * @param sample_type  wire-type hint for headerless raw/CSV, a
-   *                     ::wfm_reader_stype_t: ::WFM_READER_STYPE_AUTO (-1)
+   *                     ::dp_wfm_reader_stype_t: ::DP_WFM_READER_STYPE_AUTO (-1)
    *                     or 0..9. Anything else returns NULL.
    * @param endian       byte-order hint for headerless raw: 0 little,
    *                     non-zero big.
@@ -263,7 +263,7 @@ dp_wfm_reader_state_t *dp_wfm_reader_create(const char *path, int sample_type, i
    *                       0..9 from C. A real hint is the only way to say
    *                       that a headerless file carries one component per
    *                       sample rather than interleaved I/Q.
-   *                       `"auto"` (::WFM_READER_STYPE_AUTO from C) is the
+   *                       `"auto"` (::DP_WFM_READER_STYPE_AUTO from C) is the
    *                       DEFAULT and says the caller has no opinion: a
    *                       headerless capture takes its type, byte order and
    *                       rate from the `<path>.sigmf-meta` sidecar this
@@ -315,7 +315,7 @@ dp_wfm_reader_state_t *dp_wfm_reader_create_interruptible(const char *path, int 
    * @param r          the reader.
    * @param[out] info  filled field-by-field; must be non-NULL.
    */
-  void dp_wfm_reader_info (const dp_wfm_reader_state_t *r, wfm_reader_info_t *info);
+  void dp_wfm_reader_info (const dp_wfm_reader_state_t *r, dp_wfm_reader_info_t *info);
 
   /**
    * @brief Read up to @p count samples, returning them as `complex64`.
@@ -421,7 +421,7 @@ char *dp_wfm_reader_get_annotations(const dp_wfm_reader_state_t *state);
    * @param i  keyword index, 0 to ::dp_wfm_reader_num_keywords minus one.
    * @return the keyword (tag, type code, count, decoded value), or NULL.
    */
-  const wfm_keyword_t *dp_wfm_reader_keyword (const dp_wfm_reader_state_t *r, size_t i);
+  const dp_wfm_keyword_t *dp_wfm_reader_keyword (const dp_wfm_reader_state_t *r, size_t i);
 
   /**
    * @brief The tag of the @p i'th keyword (key_fn for the `.keywords` dict).
@@ -450,7 +450,7 @@ const char *dp_wfm_reader_keyword_tag(const dp_wfm_reader_state_t *state, size_t
    * @brief The i-th decoded HCB field, or NULL if @p i is out of range.
    *
    * Every field of the 512-byte header control block is carried as a
-   * `wfm_keyword_t`, under the name the format itself uses -- `data_start`,
+   * `dp_wfm_keyword_t`, under the name the format itself uses -- `data_start`,
    * `ext_size`, `xdelta` and so on (Midas BLUE 1.1 3.1.1). Reusing the
    * keyword struct means the header and the keywords share one tag/value
    * codec, so a double or an ASCII field can never be turned into a Python
@@ -461,7 +461,7 @@ const char *dp_wfm_reader_keyword_tag(const dp_wfm_reader_state_t *state, size_t
    *               one.
    * @return the field, owned by the reader, or NULL.
    */
-  const wfm_keyword_t *dp_wfm_reader_header_field(const dp_wfm_reader_state_t *state,
+  const dp_wfm_keyword_t *dp_wfm_reader_header_field(const dp_wfm_reader_state_t *state,
                                                size_t i);
 
   /**
@@ -484,7 +484,7 @@ const char *dp_wfm_reader_keyword_tag(const dp_wfm_reader_state_t *state, size_t
    * @return the field, owned by the reader, or NULL (always NULL for a
    *         non-BLUE file type).
    */
-  const wfm_keyword_t *
+  const dp_wfm_keyword_t *
   dp_wfm_reader_find_header_field(const dp_wfm_reader_state_t *state,
                                const char *name);
 
@@ -497,7 +497,7 @@ const char *dp_wfm_reader_keyword_tag(const dp_wfm_reader_state_t *state, size_t
    * @param tag  the keyword tag; exact, case-sensitive match.
    * @return the keyword, owned by the reader, or NULL.
    */
-  const wfm_keyword_t *dp_wfm_reader_find_keyword (const dp_wfm_reader_state_t *r,
+  const dp_wfm_keyword_t *dp_wfm_reader_find_keyword (const dp_wfm_reader_state_t *r,
                                                 const char        *tag);
 
   /**
@@ -663,7 +663,7 @@ int dp_wfm_reader_seek_time(dp_wfm_reader_state_t *state, double seconds);
    * @p fn returns 0 for "go on", non-zero for "stop": the follow read then
    * drains what is on disk and waits up to the grace for the writer's
    * marker. A return of **2 or more** means "stop now" and ends that grace
-   * at once, with ending WFM_FOLLOW_INTERRUPTED -- which is how a second
+   * at once, with ending DP_WFM_FOLLOW_INTERRUPTED -- which is how a second
    * Ctrl+C escapes a writer that died before the first (#2601).
    * dp_interrupted() returns exactly that count.
    *
@@ -689,23 +689,23 @@ void dp_wfm_reader_destroy(dp_wfm_reader_state_t *state);
   /**
    * @brief Which keyword ::dp_wfm_reader_get_fc read the centre frequency from.
    *
-   * A ::wfm_fc_source_t. ::WFM_FC_NONE means nothing was found, which is the
+   * A ::dp_wfm_fc_source_t. ::DP_WFM_FC_NONE means nothing was found, which is the
    * only way to tell a baseband capture (`fc` genuinely 0 Hz) from one whose
    * frequency this library could not locate — both report `fc == 0.0`.
    *
    * @param state  the reader.
-   * @return a ::wfm_fc_source_t value, fixed at open.
+   * @return a ::dp_wfm_fc_source_t value, fixed at open.
    */
 int dp_wfm_reader_get_fc_source(const dp_wfm_reader_state_t *state);
 
   /**
    * @brief Which metadata ::dp_wfm_reader_get_fs read the sample rate from.
    *
-   * A ::wfm_fs_source_t. ::WFM_FS_NONE means nothing carried a rate — raw
+   * A ::dp_wfm_fs_source_t. ::DP_WFM_FS_NONE means nothing carried a rate — raw
    * and CSV always, and any BLUE header whose `xdelta` is zero.
    *
    * @param state  the reader.
-   * @return a ::wfm_fs_source_t value, fixed at open.
+   * @return a ::dp_wfm_fs_source_t value, fixed at open.
    */
 int dp_wfm_reader_get_fs_source(const dp_wfm_reader_state_t *state);
 
@@ -718,7 +718,7 @@ int dp_wfm_reader_get_fs_source(const dp_wfm_reader_state_t *state);
    * where they were played back.
    *
    * **0.0 does not mean 1970.** Check ::dp_wfm_reader_get_t0_source first:
-   * ::WFM_T0_NONE is "not found", which is the usual answer, including for
+   * ::DP_WFM_T0_NONE is "not found", which is the usual answer, including for
    * every capture doppler itself writes.
    *
    * @param state  the reader.
@@ -730,13 +730,13 @@ double dp_wfm_reader_get_t0(const dp_wfm_reader_state_t *state);
   /**
    * @brief Where ::dp_wfm_reader_get_t0 read the capture start time from.
    *
-   * A ::wfm_t0_source_t. ::WFM_T0_NONE is the common case and the one that
+   * A ::dp_wfm_t0_source_t. ::DP_WFM_T0_NONE is the common case and the one that
    * matters: a zero BLUE timecode means the field was never set, not
    * 1950-01-01, so a caller that skips this check dates every such capture
    * to 1950.
    *
    * @param state  the reader.
-   * @return a ::wfm_t0_source_t value, fixed at open.
+   * @return a ::dp_wfm_t0_source_t value, fixed at open.
    */
 int dp_wfm_reader_get_t0_source(const dp_wfm_reader_state_t *state);
 
@@ -789,7 +789,7 @@ size_t dp_wfm_reader_get_position(const dp_wfm_reader_state_t *state);
   /**
    * @brief The detected file type.
    * @param state  the reader.
-   * @return a wfm_filetype_t value (raw, CSV, BLUE or SigMF), decided from
+   * @return a dp_wfm_filetype_t value (raw, CSV, BLUE or SigMF), decided from
    *         the content at open; raw is also the fallback for a file nothing
    *         else recognised.
    */
@@ -797,17 +797,17 @@ int dp_wfm_reader_get_file_type(const dp_wfm_reader_state_t *state);
   /**
    * @brief The wire sample type being decoded.
    * @param state  the reader.
-   * @return a ::wfm_reader_stype_t index, 0..9 (complex five, then the
+   * @return a ::dp_wfm_reader_stype_t index, 0..9 (complex five, then the
    *         scalar five). Read from the metadata for BLUE/SigMF (or an
    *         adopted sidecar); otherwise the constructor hint echoed back,
-   *         or 0 (cf32) for an ::WFM_READER_STYPE_AUTO hint with no
-   *         sidecar. Never ::WFM_READER_STYPE_AUTO.
+   *         or 0 (cf32) for an ::DP_WFM_READER_STYPE_AUTO hint with no
+   *         sidecar. Never ::DP_WFM_READER_STYPE_AUTO.
    */
 int dp_wfm_reader_get_sample_type(const dp_wfm_reader_state_t *state);
   /**
    * @brief Components per wire sample.
    * @param state  the reader.
-   * @return a ::wfm_mode_t: ::WFM_MODE_COMPLEX or ::WFM_MODE_SCALAR (a
+   * @return a ::dp_wfm_mode_t: ::DP_WFM_MODE_COMPLEX or ::DP_WFM_MODE_SCALAR (a
    *         scalar capture reads back with Q exactly 0).
    */
 int dp_wfm_reader_get_mode(const dp_wfm_reader_state_t *state);
@@ -816,7 +816,7 @@ int dp_wfm_reader_get_mode(const dp_wfm_reader_state_t *state);
    * @param state  the reader.
    * @return 0 little-endian, 1 big-endian; from the metadata for BLUE and
    *         SigMF; for raw, from the sidecar when the type hint was
-   *         ::WFM_READER_STYPE_AUTO and one was adopted, else the
+   *         ::DP_WFM_READER_STYPE_AUTO and one was adopted, else the
    *         constructor hint; meaningless for CSV.
    */
 int dp_wfm_reader_get_endian(const dp_wfm_reader_state_t *state);
@@ -885,7 +885,7 @@ size_t dp_wfm_reader_read_follow_max_out(dp_wfm_reader_state_t *state, size_t n)
  * @param max_out  capacity of @p out; caps @p n.
  * @return samples written (at most min(@p n, @p max_out)), or 0 when the
  *         capture ended -- then ::dp_wfm_reader_get_ending says why. Also 0,
- *         with ending ::WFM_FOLLOW_NONE, if @p n or @p max_out is 0.
+ *         with ending ::DP_WFM_FOLLOW_NONE, if @p n or @p max_out is 0.
  *
  * @code
  * >>> import pathlib, tempfile
@@ -918,7 +918,7 @@ uint32_t dp_wfm_reader_get_follow_timeout_ms(const dp_wfm_reader_state_t *state)
  *
  * A finite budget fires during any ordinary quiet patch, so leave it 0 for
  * a stream with no end. When it expires with no stop requested the read
- * returns 0 with ending ::WFM_FOLLOW_TIMEOUT.
+ * returns 0 with ending ::DP_WFM_FOLLOW_TIMEOUT.
  *
  * @param state  the reader.
  * @param val    budget in ms, per call; 0 waits forever.
@@ -936,7 +936,7 @@ uint32_t dp_wfm_reader_get_follow_grace_ms(const dp_wfm_reader_state_t *state);
  *
  * Once the stop predicate fires, the read keeps waiting up to this long
  * for the writer's marker; expiry returns 0 with ending
- * ::WFM_FOLLOW_INTERRUPTED and may cost the capture's tail. A second stop
+ * ::DP_WFM_FOLLOW_INTERRUPTED and may cost the capture's tail. A second stop
  * (predicate >= 2) ends the wait at once regardless.
  *
  * @param state  the reader.
@@ -946,7 +946,7 @@ void dp_wfm_reader_set_follow_grace_ms(dp_wfm_reader_state_t *state, uint32_t va
 /**
  * @brief Why the last ::dp_wfm_reader_read_follow came back empty.
  * @param state  the reader.
- * @return a ::wfm_follow_end_t; ::WFM_FOLLOW_NONE before the first follow
+ * @return a ::dp_wfm_follow_end_t; ::DP_WFM_FOLLOW_NONE before the first follow
  *         read and after any that returned samples.
  */
 int dp_wfm_reader_get_ending(const dp_wfm_reader_state_t *state);

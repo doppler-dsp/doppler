@@ -94,7 +94,7 @@ main (void)
   /* Unit-power rect BPSK: a +/-1 symbol held SPS samples, turned to the
      offset. Es is SPS samples of unit power, so 20 dB Es/N0 is
      20 - 10 log10(SPS) dB over fs, the conversion wfm_synth makes for a
-     BPSK source (wfm_synth_snr_over_fs, mode 3), and each rail's sigma is
+     BPSK source (dp_wfm_synth_snr_over_fs, mode 3), and each rail's sigma is
      sqrt(1 / (2 * snr)), dp_awgn_amplitude_for_snr's convention. The noise
      is drawn here (xorshift32, Box-Muller) rather than by dp_awgn: a
      test_only dependency would leak onto every dependent's PUBLIC link

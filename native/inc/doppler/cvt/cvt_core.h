@@ -39,7 +39,7 @@ extern "C" {
    * the place a marker would then be expanded two ways.
    */
   static inline size_t
-  cvt_unit_width (size_t done, size_t total)
+  dp_cvt_unit_width (size_t done, size_t total)
   {
     const size_t left = total - done;
     return (left >= 8u) ? 8u : left;
@@ -47,7 +47,7 @@ extern "C" {
 
   /** @brief Where the i-th bit of a unit lands under @p bitorder. */
   static inline size_t
-  cvt_bit_slot (size_t i, size_t width, int bitorder)
+  dp_cvt_bit_slot (size_t i, size_t width, int bitorder)
   {
     return (bitorder == DP_BITORDER_BIG) ? i : (width - 1u - i);
   }

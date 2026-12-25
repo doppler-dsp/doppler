@@ -1,7 +1,7 @@
 """The owned-Field gate, exercised over a seeded tree.
 
 `scripts/check_source_owned_fields.py` holds four hand-written sites to the
-`wfm_seq_t` members of `wfm_source_t`: a new Field must be mentioned at each
+`dp_wfm_seq_t` members of `dp_wfm_source_t`: a new Field must be mentioned at each
 (copied, freed or dropped), so it cannot be missed in a fourth file the way
 `mac_header` was missed by the Plan. The cases seed a fake tree, so the gate
 is tested without breaking the real one, and each asserts the gate goes RED.
@@ -24,11 +24,11 @@ SCRIPT = REPO / "scripts" / "check_source_owned_fields.py"
 _HEADER = """\
 typedef struct {
     int type;
-    wfm_seq_t acq_code; /**< a wfm_seq_t named in a comment is not one */
-    wfm_seq_t data;
-    wfm_seq_t mac_header;
-    wfm_seq_t retired_bits; /* exempt: nothing reads it */
-} wfm_source_t;
+    dp_wfm_seq_t acq_code; /**< a dp_wfm_seq_t named in a comment is not one */
+    dp_wfm_seq_t data;
+    dp_wfm_seq_t mac_header;
+    dp_wfm_seq_t retired_bits; /* exempt: nothing reads it */
+} dp_wfm_source_t;
 """
 _SITES = (
     "native/src/wfm/wfm_compose.c",
@@ -82,7 +82,7 @@ def test_a_field_added_to_the_struct_is_refused_at_every_site(
     h = root / "native/inc/doppler/wfm/wfm_compose.h"
     text = h.read_text(encoding="utf-8")
     h.write_text(
-        text.replace("int type;", "int type;\n wfm_seq_t pad;"),
+        text.replace("int type;", "int type;\n dp_wfm_seq_t pad;"),
         encoding="utf-8",
     )
     r = _run(root)

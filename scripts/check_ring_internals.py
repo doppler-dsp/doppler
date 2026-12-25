@@ -13,7 +13,7 @@ gate holds them there. Outside buffer.h, no code reads or writes a ring's
 **A ring is known by its declaration, not by a field name.** `head` and
 `mask` are common fields elsewhere: an LFSR's mask, a Viterbi traceback's
 head, a delay line's own index. The ring types are read from the macro's
-own instantiations, `DECLARE_DP_BUFFER (name, ...)` -> `dp_<name>_t`:
+own instantiations, `DP_DECLARE_BUFFER (name, ...)` -> `dp_<name>_t`:
 buffer.h's f32, f64 and i16, and any a consumer declares for itself
 (dp_tlm's `tlmr`). A ring is an identifier declared as a pointer to one
 in the file being read, or a struct member declared that way in any
@@ -66,7 +66,7 @@ SCAN_DIRS = (
 )
 
 #: A ring type: one instantiation of buffer.h's macro.
-_INSTANCE = re.compile(r"^\s*DECLARE_DP_BUFFER\s*\(\s*(\w+)\s*,", re.M)
+_INSTANCE = re.compile(r"^\s*DP_DECLARE_BUFFER\s*\(\s*(\w+)\s*,", re.M)
 
 
 def _decl_patterns(types: list[str]) -> tuple[re.Pattern, re.Pattern]:

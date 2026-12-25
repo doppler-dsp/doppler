@@ -1,6 +1,6 @@
 /**
  * @file test_framer_core.c
- * @brief The framed face of the ring (DECLARE_DP_BUFFER_FRAMES).
+ * @brief The framed face of the ring (DP_DECLARE_BUFFER_FRAMES).
  *
  * What the framer promises, and the test that would fail without it:
  *
@@ -28,8 +28,8 @@
 
 /* The typed headers stamp these beside their VIEW; this test builds from
    buffer.h alone (like test_buffer_core), so it stamps the same two. */
-DECLARE_DP_BUFFER_FRAMES (f32, float, float _Complex)
-DECLARE_DP_BUFFER_FRAMES (f64, double, double _Complex)
+DP_DECLARE_BUFFER_FRAMES (f32, float, float _Complex)
+DP_DECLARE_BUFFER_FRAMES (f64, double, double _Complex)
 
 /* The i16 instantiation, stamped here for the same reason: i16_buffer_core.h
    declares the same thing beside its VIEW. */
@@ -37,7 +37,7 @@ typedef struct
 {
   int16_t re, im;
 } iq16_t;
-DECLARE_DP_BUFFER_FRAMES (i16, int16_t, iq16_t)
+DP_DECLARE_BUFFER_FRAMES (i16, int16_t, iq16_t)
 
 typedef struct
 {

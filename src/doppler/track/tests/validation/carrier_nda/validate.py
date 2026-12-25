@@ -29,7 +29,7 @@ This report measures the LAWS those two state in prose — the ones a point
 assertion cannot express — and section 1's claim table says, for every prose
 claim in the header, which of the three carries it.
 
-One surface deliberately does NOT appear here: ``carrier_nda_disc()`` is
+One surface deliberately does NOT appear here: ``dp_carrier_nda_disc()`` is
 ``JM_FORCEINLINE`` with no binding at all, so every claim about the
 discriminator itself is reported **C-ONLY** with the C section that covers it
 (see §2.1's note and finding `disc_forceinline_no_binding`). Measuring the loop
@@ -102,10 +102,10 @@ NSYM = 8000
 ESNO_SEEDS = (7, 11, 13, 17, 19, 23, 29, 31)
 ESNO_DECIM = 64
 
-#: The lock EMA's shipped coefficient (`CARRIER_NDA_LOCK_ALPHA`) and the
+#: The lock EMA's shipped coefficient (`DP_CARRIER_NDA_LOCK_ALPHA`) and the
 #: analytic H0 standard deviation the header derives from it:
 #: ``sqrt(Var_look * alpha/(2-alpha))`` with ``Var_look = 1/2`` exactly, for
-#: every M. `CARRIER_NDA_LOCK_NORM_SD` is that number as a macro; the C test's
+#: every M. `DP_CARRIER_NDA_LOCK_NORM_SD` is that number as a macro; the C test's
 #: section 15 pins the macro against the closed form, so this file re-derives
 #: it rather than copying the digits.
 ALPHA = 0.05
@@ -487,7 +487,7 @@ def residual_carrier(y, m: int) -> float:
     row — the symbol sequence dominates the phase — and duly reported
     8.1e-4 cyc/sample of "residual carrier" on a stream whose tracked
     frequency was correct to 1.2e-7. Limiting the sample and raising it to
-    the Mth power is exactly what `carrier_nda_disc` does, and it strips
+    the Mth power is exactly what `dp_carrier_nda_disc` does, and it strips
     the modulation for the same reason: what is left is M times the
     residual carrier phase, so the slope divided by M is the answer. The
     constant-modulus rows are unaffected by the change, which is the check
@@ -645,7 +645,7 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
     ),
     (
         "C19",
-        "lifecycle: m in {2,4,8}, `sps % n == 0`, `sps/n <= BOXCAR_MAX_LEN`; "
+        "lifecycle: m in {2,4,8}, `sps % n == 0`, `sps/n <= DP_BOXCAR_MAX_LEN`; "
         "init == create; destroy may be NULL",
         "C §1 §2 + §2.11",
     ),
@@ -671,7 +671,7 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         "C23",
         "a NaN or degenerate arm sample yields zero, never a NaN into the "
         "loop filter",
-        "**C-ONLY** — C §9 (`carrier_nda_disc(0)` is exactly zero)",
+        "**C-ONLY** — C §9 (`dp_carrier_nda_disc(0)` is exactly zero)",
     ),
     (
         "C24",
@@ -767,7 +767,7 @@ def section_summary() -> None:
         "section this audit added; each was proved by sabotaging the "
         "implementation and watching it go red before it was trusted. "
         "**C-ONLY** marks a claim no binding can reach — chiefly everything "
-        "about `carrier_nda_disc` itself, which is `JM_FORCEINLINE` and has "
+        "about `dp_carrier_nda_disc` itself, which is `JM_FORCEINLINE` and has "
         f"no Python face (**{R.ref('disc_forceinline_no_binding')}**)."
     )
     R.md()
@@ -909,7 +909,7 @@ def characterise() -> Data:
         "The discriminator's own claims — the `{1, 1/2, 1/4}` scaling, the "
         "S-curve slope of 2, the `+-1` bound, the exact zero on a "
         "degenerate sample — are **C-ONLY** "
-        f"(**{R.ref('disc_forceinline_no_binding')}**). `carrier_nda_disc` "
+        f"(**{R.ref('disc_forceinline_no_binding')}**). `dp_carrier_nda_disc` "
         "is `JM_FORCEINLINE` and no binding reaches it, so measuring the "
         "loop and reporting it as the detector would be measuring whatever "
         "the binding happens to expose. `test_carrier_nda_core.c` sections "
@@ -1978,7 +1978,7 @@ def review(d: Data) -> None:
     R.find(
         "disc_forceinline_no_binding",
         "C-ONLY",
-        "`carrier_nda_disc` is `JM_FORCEINLINE` and has no binding, so "
+        "`dp_carrier_nda_disc` is `JM_FORCEINLINE` and has no binding, so "
         "every claim about the discriminator itself — the `{1, 1/2, 1/4}` "
         "scaling that equalises the S-curve slope, the slope of 2, the "
         "`+-1` bound, exact zero on a degenerate sample, and the twenty "

@@ -12,7 +12,7 @@
  * reproducible.
  *
  * The discriminator slices the prompt to the nearest constellation point
- * `ahat = mpsk_slice(P, m)` and uses `e = Im(P * conj(ahat)) / |P|`
+ * `ahat = dp_mpsk_slice(P, m)` and uses `e = Im(P * conj(ahat)) / |P|`
  * (= sin of the phase error near lock). At @p m = 2 this reduces *exactly* to
  * the BPSK Costas discriminator. An optional decision-directed cross-product
  * **FLL assist** (`bn_fll > 0`) widens the frequency pull-in.
@@ -22,7 +22,7 @@
  * a sync word; this loop only recovers the carrier and emits the prompts.
  *
  * The block API (dp_carrier_mpsk_steps) is the Python face; the JM_FORCEINLINE
- * carrier_mpsk_wipeoff()/carrier_mpsk_update() are the C composition API a
+ * dp_carrier_mpsk_wipeoff()/dp_carrier_mpsk_update() are the C composition API a
  * receiver inlines into its own sample loop.
  *
  * @code
@@ -50,10 +50,10 @@ extern "C" {
 
 /** @brief Guard added to |P| in the discriminator so a zero prompt cannot
  *         divide by zero (not tunable). */
-#define CARRIER_MPSK_EPS 1e-12f
+#define DP_CARRIER_MPSK_EPS 1e-12f
 /** @brief Per-symbol EMA weight of the decision-aligned lock metric
  *         (status diagnostic; ~10-symbol time constant). */
-#define CARRIER_MPSK_LOCK_ALPHA 0.1
+#define DP_CARRIER_MPSK_LOCK_ALPHA 0.1
 
 /**
  * @brief M-PSK carrier loop state.
@@ -109,7 +109,7 @@ void dp_carrier_mpsk_init(dp_carrier_mpsk_state_t *s, double bn, double zeta,
 /**
  * @brief Per-sample carrier wipe-off: de-rotate @p x by the NCO, advance it.
  *
- * `x * conj(lo_step(nco))` — strips the (tracked) carrier ahead of the
+ * `x * conj(dp_lo_step(nco))` — strips the (tracked) carrier ahead of the
  * matched-filter integrate-and-dump.  Inline, zero call overhead.
  *
  * @param s  Carrier loop state.  Must be non-NULL.
@@ -120,9 +120,9 @@ void dp_carrier_mpsk_init(dp_carrier_mpsk_state_t *s, double bn, double zeta,
 /* C only: the body uses the C99 complex library, which C++ does not have
    (dp_complex.h, "From C++"). A C++ caller uses dp_carrier_mpsk_steps(). */
 JM_FORCEINLINE JM_HOT float _Complex
-carrier_mpsk_wipeoff(dp_carrier_mpsk_state_t *s, float _Complex x)
+dp_carrier_mpsk_wipeoff(dp_carrier_mpsk_state_t *s, float _Complex x)
 {
-    return x * conjf(lo_step(&s->nco));
+    return x * conjf(dp_lo_step(&s->nco));
 }
 #endif /* !__cplusplus */
 
@@ -142,12 +142,12 @@ carrier_mpsk_wipeoff(dp_carrier_mpsk_state_t *s, float _Complex x)
 /* C only: the body uses the C99 complex library, which C++ does not have
    (dp_complex.h, "From C++"). A C++ caller uses dp_carrier_mpsk_steps(). */
 JM_FORCEINLINE JM_HOT void
-carrier_mpsk_update(dp_carrier_mpsk_state_t *s, float _Complex P)
+dp_carrier_mpsk_update(dp_carrier_mpsk_state_t *s, float _Complex P)
 {
     float _Complex ahat;
-    mpsk_slice(P, s->m, &ahat);          /* nearest unit constellation point */
+    dp_mpsk_slice(P, s->m, &ahat);          /* nearest unit constellation point */
     float _Complex d = P * conjf(ahat);   /* data-wiped prompt (carrier only) */
-    double aP = (double)cabsf(P) + CARRIER_MPSK_EPS;
+    double aP = (double)cabsf(P) + DP_CARRIER_MPSK_EPS;
     double e = (double)cimagf(d) / aP;   /* sin(phase error) near lock */
     s->last_error = e;
     /* FLL assist: a cross-product frequency discriminator on the data-wiped
@@ -171,11 +171,11 @@ carrier_mpsk_update(dp_carrier_mpsk_state_t *s, float _Complex P)
     dp_lo_set_norm_freq(&s->nco, car_w / (2.0 * M_PI));
     /* proportional phase nudge: kp*e radians -> cycles -> uint32 phase
      * delta, via the one shared primitive (a bare truncating cast here
-     * is UB on a negative value -- see nco_norm_freq_to_inc()'s own doc). */
-    s->nco.phase += nco_norm_phase_to_word ((s->lf.kp * e) / (2.0 * M_PI));
+     * is UB on a negative value -- see dp_nco_norm_freq_to_inc()'s own doc). */
+    s->nco.phase += dp_nco_norm_phase_to_word ((s->lf.kp * e) / (2.0 * M_PI));
     /* lock metric: Re(P conj(ahat))/|P| EMA (1 = phase-locked, ~0 = no carrier) */
     double inst = (double)crealf(d) / aP;
-    s->lock_metric += CARRIER_MPSK_LOCK_ALPHA * (inst - s->lock_metric);
+    s->lock_metric += DP_CARRIER_MPSK_LOCK_ALPHA * (inst - s->lock_metric);
 }
 #endif /* !__cplusplus */
 
@@ -246,9 +246,9 @@ void dp_carrier_mpsk_reset(dp_carrier_mpsk_state_t *state);
  * Pointer-free POD struct, so a whole-struct snapshot resumes the loop exactly.
  */
 /** @brief Envelope magic ("CMPK") identifying a CarrierMpsk state blob. */
-#define CARRIER_MPSK_STATE_MAGIC DP_FOURCC('C', 'M', 'P', 'K')
+#define DP_CARRIER_MPSK_STATE_MAGIC DP_FOURCC('C', 'M', 'P', 'K')
 /** @brief Layout version of the CarrierMpsk state blob. */
-#define CARRIER_MPSK_STATE_VERSION 1u
+#define DP_CARRIER_MPSK_STATE_VERSION 1u
 
 /**
  * @brief Serialized-state byte size.
@@ -404,7 +404,7 @@ void dp_carrier_mpsk_set_norm_freq(dp_carrier_mpsk_state_t *state, double val);
 /**
  * @brief Decision-aligned lock metric.
  *
- * EMA (weight CARRIER_MPSK_LOCK_ALPHA per symbol) of `Re(P conj(ahat))/|P|`:
+ * EMA (weight DP_CARRIER_MPSK_LOCK_ALPHA per symbol) of `Re(P conj(ahat))/|P|`:
  * near 1 when phase-locked, near 0 with no carrier.  A status
  * diagnostic, not a decision.
  *

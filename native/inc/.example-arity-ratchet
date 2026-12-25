@@ -16,5 +16,5 @@
 native/inc/doppler/delay/delay_core.h dp_delay_create
 native/inc/doppler/dsss_receiver/dsss_receiver_core.h dp_dsss_receiver_create
 native/inc/doppler/pn/pn_core.h dp_pn_create
-native/inc/doppler/symsync/symsync_core.h symsync_step
+native/inc/doppler/symsync/symsync_core.h dp_symsync_step
 native/inc/doppler/wfm_synth/wfm_synth_core.h dp_wfm_synth_create

@@ -16,7 +16,7 @@ typedef struct
 {
   const float _Complex *ref;
   size_t                dwell, noise_lo, noise_hi;
-  det_noise_mode_t      noise_mode;
+  dp_det_noise_mode_t      noise_mode;
   float                 threshold;
 } ci_det_cfg_t;
 
@@ -147,7 +147,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-        ref, N, 1, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, N, 1, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     DP_CHECK (det != NULL);
     DP_CHECK (det->n == N);
     DP_CHECK (det->ring_cap >= N);
@@ -168,7 +168,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-        ref, N, 1, 0, (size_t)-1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, N, 1, 0, (size_t)-1, DP_DET_NOISE_MEAN, 0.0f, 1);
     DP_CHECK (det != NULL);
     DP_CHECK (det->noise_lo == 0);
     DP_CHECK (det->noise_hi == N - 1);
@@ -192,7 +192,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-        ref, N, 1, 0, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, N, 1, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
     size_t              ndet = dp_correlator_push (det, ref, N, results, 16);
 
@@ -211,7 +211,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-        ref, N, 1, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, N, 1, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
 
     size_t n1 = dp_correlator_push (det, ref, N / 2, results, 16);
@@ -231,7 +231,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-        ref, N, 1, 1, N - 1, DET_NOISE_MEAN, 1000.0f, 1);
+        ref, N, 1, 1, N - 1, DP_DET_NOISE_MEAN, 1000.0f, 1);
     dp_correlator_hit_t results[16];
     size_t              ndet = dp_correlator_push (det, ref, N, results, 16);
     DP_CHECK (ndet == 0);
@@ -250,7 +250,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-        ref, N, 2, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, N, 2, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
 
     /* Push 1 frame: corr accumulates, no dump. */
@@ -274,7 +274,7 @@ main (void)
     in[1]                 = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-        ref, N, 1, 0, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, N, 1, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
     size_t              ndet = dp_correlator_push (det, in, N, results, 16);
     DP_CHECK (ndet == 1);
@@ -289,7 +289,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-        ref, N, 2, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, N, 2, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
 
     /* Push 1 frame (partial dwell). */
@@ -312,11 +312,11 @@ main (void)
     float _Complex ref[N] = { 0 };
     ref[0]                = 1.0f;
 
-    /* DET_NOISE_MIN: noise_est = min(mag) over full spectrum.
+    /* DP_DET_NOISE_MIN: noise_est = min(mag) over full spectrum.
      * For impulse self-corr, mag = [1, 0, 0, ...], min = 0.
      * Use noise_lo=0, noise_hi=0 (only the peak bin) so noise_est=1. */
     dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-        ref, N, 1, 0, 0, DET_NOISE_MEDIAN, 0.0f, 1);
+        ref, N, 1, 0, 0, DP_DET_NOISE_MEDIAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
     size_t              ndet = dp_correlator_push (det, ref, N, results, 16);
     DP_CHECK (ndet == 1);
@@ -334,7 +334,7 @@ main (void)
       big[i] = ref[i % N];
 
     dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-        ref, N, 1, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, N, 1, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
     size_t ndet = dp_correlator_push (det, big, 3 * N, results, 16);
     DP_CHECK (ndet == 3);
@@ -351,9 +351,9 @@ main (void)
     for (int i = 0; i < 72; i++)
       in[i] = (float)(i % 3) - 1.0f + 0.2f * I;
     dp_correlator_state_t *a = dp_correlator_create_detector_1d (
-        ref, 16, 3, 1, 15, DET_NOISE_MEAN, 0.0f, 1);
+        ref, 16, 3, 1, 15, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_state_t *b = dp_correlator_create_detector_1d (
-        ref, 16, 3, 1, 15, DET_NOISE_MEAN, 0.0f, 1);
+        ref, 16, 3, 1, 15, DP_DET_NOISE_MEAN, 0.0f, 1);
     DP_CHECK (a != NULL && b != NULL);
     (void)dp_correlator_push (a, in, 72, res, 16);
     DP_STATE_ROUNDTRIP_TEST (dp_correlator, a, b);
@@ -384,8 +384,8 @@ main (void)
     ci_det_stream (ref, x);
 
     const ci_det_cfg_t cfgs[] = {
-      { ref, 1, 0, N - 1, DET_NOISE_MEAN, 0.0f },
-      { ref, 4, 2, N - 4, DET_NOISE_MEDIAN, 3.0f },
+      { ref, 1, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f },
+      { ref, 4, 2, N - 4, DP_DET_NOISE_MEDIAN, 3.0f },
     };
     for (size_t c = 0; c < sizeof cfgs / sizeof *cfgs; c++)
       {
@@ -418,7 +418,7 @@ main (void)
     float _Complex ref[N];
     static float _Complex x[CI_LEN];
     ci_det_stream (ref, x);
-    const ci_det_cfg_t  cfg = { ref, 1, 0, N - 1, DET_NOISE_MEAN, 0.0f };
+    const ci_det_cfg_t  cfg = { ref, 1, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f };
     dp_correlator_hit_t want[CI_LEN / N + 1], got[CI_LEN / N + 4];
 
     dp_correlator_state_t *one = ci_det_create ((void *)&cfg);
@@ -487,8 +487,8 @@ main (void)
     static float _Complex x[CI_LEN];
     ci_det_stream (ref, x);
     const ci_det_cfg_t cfgs[] = {
-      { ref, 1, 0, N - 1, DET_NOISE_MEAN, 0.0f },
-      { ref, 4, 2, N - 4, DET_NOISE_MEDIAN, 3.0f },
+      { ref, 1, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f },
+      { ref, 4, 2, N - 4, DP_DET_NOISE_MEDIAN, 3.0f },
     };
     for (size_t c = 0; c < sizeof cfgs / sizeof *cfgs; c++)
       for (size_t cap = 2; cap <= 3; cap++)
@@ -523,9 +523,9 @@ main (void)
     for (size_t i = 0; i < N; i++)
       x[i] = 1.0f;
     dp_correlator_state_t *a = dp_correlator_create_detector_1d (
-        ref, N, 1, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, N, 1, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_state_t *b = dp_correlator_create_detector_1d (
-        ref, N, 1, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, N, 1, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t res[4];
     DP_CHECK (dp_correlator_push (a, x, N, res, 4) == 1);
     DP_CHECK (a->peak_mag != 0.0f);
@@ -559,7 +559,7 @@ main (void)
           x[i] = NAN;
         const float            thr = t ? 2.5f : 0.0f;
         dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-            ref, NN, 1, 0, NN - 1, (det_noise_mode_t)m, thr, 1);
+            ref, NN, 1, 0, NN - 1, (dp_det_noise_mode_t)m, thr, 1);
         DP_REQUIRE (det != NULL);
         dp_correlator_hit_t r[2]  = { { .row       = 9,
                                         .col       = 9,

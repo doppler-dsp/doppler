@@ -45,7 +45,7 @@
  *   G7 = G25 = a^251 = 1110 1011     G16       = a^24  = 0111 0001
  *   G8 = G24 = a^97  = 0110 0001
  */
-static const uint8_t annex_g[CCSDS_TM_RS_2E + 1]
+static const uint8_t annex_g[DP_CCSDS_TM_RS_2E + 1]
     = { 0x01, 0x5B, 0x7F, 0x56, 0x10, 0x1E, 0x0D, 0xEB, 0x61, 0xA5, 0x08,
         0x2A, 0x36, 0x56, 0xAB, 0x20, 0x71, 0x20, 0xAB, 0x56, 0x36, 0x2A,
         0x08, 0xA5, 0x61, 0xEB, 0x0D, 0x1E, 0x10, 0x56, 0x7F, 0x5B, 0x01 };
@@ -96,10 +96,10 @@ row_byte (const char *row)
  * it. That matters for what the dual-basis section claims: it derives a
  * property FROM the shipped field, and a private multiply would let the two
  * drift and the derivation prove nothing. */
-static const rs_t *
+static const dp_rs_t *
 ccsds_field (void)
 {
-  static rs_t rs;
+  static dp_rs_t rs;
   static int  ready = 0;
   if (!ready)
     {
@@ -109,7 +109,7 @@ ccsds_field (void)
 }
 
 static uint8_t
-gf_mul (const rs_t *rs, uint8_t a, uint8_t b)
+gf_mul (const dp_rs_t *rs, uint8_t a, uint8_t b)
 {
   if (a == 0 || b == 0)
     return 0;
@@ -118,7 +118,7 @@ gf_mul (const rs_t *rs, uint8_t a, uint8_t b)
 
 /* Tr(a) = a + a^2 + a^4 + ... + a^128, which lands in {0, 1}. */
 static uint8_t
-gf_trace (const rs_t *rs, uint8_t a)
+gf_trace (const dp_rs_t *rs, uint8_t a)
 {
   uint8_t t = 0, x = a;
   for (int i = 0; i < 8; i++)
@@ -146,9 +146,9 @@ main (void)
     /* Annex G's own structural note, worth asserting because it is a
        property of the root set rather than of any one coefficient. */
     int palindromic = 1;
-    for (size_t i = 0; i <= CCSDS_TM_RS_2E; i++)
+    for (size_t i = 0; i <= DP_CCSDS_TM_RS_2E; i++)
       {
-        if (g[i] != g[CCSDS_TM_RS_2E - i])
+        if (g[i] != g[DP_CCSDS_TM_RS_2E - i])
           palindromic = 0;
       }
     DP_CHECK_MSG (palindromic, "g(x) must be palindromic");
@@ -257,7 +257,7 @@ main (void)
    * it writes down no matrix at all.
    */
   {
-    const rs_t *rs = ccsds_field ();
+    const dp_rs_t *rs = ccsds_field ();
     DP_REQUIRE_MSG (rs != NULL, "the CCSDS field must initialise");
 
     /* Solve for the functional behind each output bit. z0 is the MOST
@@ -339,11 +339,11 @@ main (void)
 
   /* ── 5. the code is systematic, and parity is not trivial ─────────────── */
   {
-    uint8_t info[CCSDS_TM_RS_K], parity[CCSDS_TM_RS_2E];
+    uint8_t info[DP_CCSDS_TM_RS_K], parity[DP_CCSDS_TM_RS_2E];
     for (size_t i = 0; i < sizeof info; i++)
       info[i] = (uint8_t)(i * 7u + 1u);
 
-    uint8_t before[CCSDS_TM_RS_K];
+    uint8_t before[DP_CCSDS_TM_RS_K];
     memcpy (before, info, sizeof info);
     dp_ccsds_tm_rs_encode (info, parity);
 
@@ -361,7 +361,7 @@ main (void)
 
   /* ── 6. an all-zero codeword has zero parity, in EITHER basis ─────────── */
   {
-    uint8_t info[CCSDS_TM_RS_K] = { 0 }, parity[CCSDS_TM_RS_2E];
+    uint8_t info[DP_CCSDS_TM_RS_K] = { 0 }, parity[DP_CCSDS_TM_RS_2E];
     dp_ccsds_tm_rs_encode (info, parity);
     int zero = 1;
     for (size_t i = 0; i < sizeof parity; i++)
@@ -378,8 +378,8 @@ main (void)
 
   /* ── 7. one changed symbol must change the parity ─────────────────────── */
   {
-    uint8_t a[CCSDS_TM_RS_K] = { 0 }, b[CCSDS_TM_RS_K] = { 0 };
-    uint8_t pa[CCSDS_TM_RS_2E], pb[CCSDS_TM_RS_2E];
+    uint8_t a[DP_CCSDS_TM_RS_K] = { 0 }, b[DP_CCSDS_TM_RS_K] = { 0 };
+    uint8_t pa[DP_CCSDS_TM_RS_2E], pb[DP_CCSDS_TM_RS_2E];
     b[100] = 0x01;
     dp_ccsds_tm_rs_encode (a, pa);
     dp_ccsds_tm_rs_encode (b, pb);
@@ -389,10 +389,10 @@ main (void)
 
   /* ── 8. the defining property: a produced codeword has zero syndromes ─── */
   {
-    uint8_t word[CCSDS_TM_RS_N];
-    for (int i = 0; i < CCSDS_TM_RS_K; i++)
+    uint8_t word[DP_CCSDS_TM_RS_N];
+    for (int i = 0; i < DP_CCSDS_TM_RS_K; i++)
       word[i] = (uint8_t)(i * 3u + 5u);
-    dp_ccsds_tm_rs_encode (word, word + CCSDS_TM_RS_K);
+    dp_ccsds_tm_rs_encode (word, word + DP_CCSDS_TM_RS_K);
     DP_CHECK_MSG (dp_ccsds_tm_rs_codeword_ok (word),
                   "an encoded codeword must have all 32 syndromes zero");
 
@@ -404,14 +404,14 @@ main (void)
 
   /* ── 9. 4.3.5.1: depth 1 is the absence of interleaving ───────────────── */
   {
-    uint8_t info[CCSDS_TM_RS_K], blk[CCSDS_TM_RS_N], parity[CCSDS_TM_RS_2E];
+    uint8_t info[DP_CCSDS_TM_RS_K], blk[DP_CCSDS_TM_RS_N], parity[DP_CCSDS_TM_RS_2E];
     for (size_t i = 0; i < sizeof info; i++)
       info[i] = (uint8_t)(i * 11u + 2u);
     const size_t n = dp_ccsds_tm_rs_encode_block (info, 1, blk);
     dp_ccsds_tm_rs_encode (info, parity);
-    DP_CHECK_MSG (n == CCSDS_TM_RS_N,
+    DP_CHECK_MSG (n == DP_CCSDS_TM_RS_N,
                   "depth 1 must emit exactly one codeword");
-    DP_CHECK_MSG (memcmp (blk + CCSDS_TM_RS_K, parity, CCSDS_TM_RS_2E) == 0,
+    DP_CHECK_MSG (memcmp (blk + DP_CCSDS_TM_RS_K, parity, DP_CCSDS_TM_RS_2E) == 0,
                   "depth 1 must equal the un-interleaved encode (4.3.5.1)");
   }
 
@@ -421,13 +421,13 @@ main (void)
     {
       DEPTH = 5
     };
-    static uint8_t info[CCSDS_TM_RS_K * DEPTH];
-    static uint8_t blk[CCSDS_TM_RS_N * DEPTH];
+    static uint8_t info[DP_CCSDS_TM_RS_K * DEPTH];
+    static uint8_t blk[DP_CCSDS_TM_RS_N * DEPTH];
     for (size_t i = 0; i < sizeof info; i++)
       info[i] = (uint8_t)(i * 13u + 7u);
 
     const size_t n = dp_ccsds_tm_rs_encode_block (info, DEPTH, blk);
-    DP_CHECK_MSG (n == (size_t)CCSDS_TM_RS_N * DEPTH,
+    DP_CHECK_MSG (n == (size_t)DP_CCSDS_TM_RS_N * DEPTH,
                   "depth 5 emits 5 codewords");
     DP_CHECK_MSG (memcmp (blk, info, sizeof info) == 0,
                   "the information section must pass through unchanged");
@@ -435,12 +435,12 @@ main (void)
     int all_ok = 1;
     for (unsigned e = 0; e < DEPTH; e++)
       {
-        uint8_t word[CCSDS_TM_RS_N];
-        for (int i = 0; i < CCSDS_TM_RS_K; i++)
+        uint8_t word[DP_CCSDS_TM_RS_N];
+        for (int i = 0; i < DP_CCSDS_TM_RS_K; i++)
           word[i] = blk[(size_t)i * DEPTH + e];
-        for (int p = 0; p < CCSDS_TM_RS_2E; p++)
-          word[CCSDS_TM_RS_K + p]
-              = blk[(size_t)CCSDS_TM_RS_K * DEPTH + (size_t)p * DEPTH + e];
+        for (int p = 0; p < DP_CCSDS_TM_RS_2E; p++)
+          word[DP_CCSDS_TM_RS_K + p]
+              = blk[(size_t)DP_CCSDS_TM_RS_K * DEPTH + (size_t)p * DEPTH + e];
         if (!dp_ccsds_tm_rs_codeword_ok (word))
           all_ok = 0;
       }
@@ -460,16 +460,16 @@ main (void)
 
        rs_core's own test proves the correction arithmetic at this exact
        configuration; what is being tested here is the basis. */
-    uint8_t sent[CCSDS_TM_RS_N], rx[CCSDS_TM_RS_N];
-    for (int i = 0; i < CCSDS_TM_RS_K; i++)
+    uint8_t sent[DP_CCSDS_TM_RS_N], rx[DP_CCSDS_TM_RS_N];
+    for (int i = 0; i < DP_CCSDS_TM_RS_K; i++)
       sent[i] = (uint8_t)(i * 29u + 17u);
-    dp_ccsds_tm_rs_encode (sent, sent + CCSDS_TM_RS_K);
+    dp_ccsds_tm_rs_encode (sent, sent + DP_CCSDS_TM_RS_K);
 
     memcpy (rx, sent, sizeof rx);
-    for (int c = 0; c < CCSDS_TM_RS_E; c++)
-      rx[(c * 13 + 4) % CCSDS_TM_RS_N] ^= (uint8_t)(0x1Fu + c * 7u);
+    for (int c = 0; c < DP_CCSDS_TM_RS_E; c++)
+      rx[(c * 13 + 4) % DP_CCSDS_TM_RS_N] ^= (uint8_t)(0x1Fu + c * 7u);
 
-    DP_CHECK_MSG (dp_ccsds_tm_rs_decode (rx) == CCSDS_TM_RS_E,
+    DP_CHECK_MSG (dp_ccsds_tm_rs_decode (rx) == DP_CCSDS_TM_RS_E,
                   "E symbol errors on the wire must be repaired, all E");
     DP_CHECK_MSG (memcmp (rx, sent, sizeof rx) == 0,
                   "...and the repair must land in the DUAL basis symbols "
@@ -477,9 +477,9 @@ main (void)
 
     /* One past the radius: refused, and the caller's buffer left alone. */
     memcpy (rx, sent, sizeof rx);
-    for (int c = 0; c <= CCSDS_TM_RS_E; c++)
-      rx[(c * 13 + 4) % CCSDS_TM_RS_N] ^= (uint8_t)(0x1Fu + c * 7u);
-    uint8_t before[CCSDS_TM_RS_N];
+    for (int c = 0; c <= DP_CCSDS_TM_RS_E; c++)
+      rx[(c * 13 + 4) % DP_CCSDS_TM_RS_N] ^= (uint8_t)(0x1Fu + c * 7u);
+    uint8_t before[DP_CCSDS_TM_RS_N];
     memcpy (before, rx, sizeof rx);
     DP_CHECK_MSG (dp_ccsds_tm_rs_decode (rx) == -1,
                   "E+1 errors must be refused");
@@ -493,9 +493,9 @@ main (void)
     {
       DEPTH = 5
     };
-    static uint8_t info[CCSDS_TM_RS_K * DEPTH];
-    static uint8_t blk[CCSDS_TM_RS_N * DEPTH];
-    static uint8_t sent[CCSDS_TM_RS_N * DEPTH];
+    static uint8_t info[DP_CCSDS_TM_RS_K * DEPTH];
+    static uint8_t blk[DP_CCSDS_TM_RS_N * DEPTH];
+    static uint8_t sent[DP_CCSDS_TM_RS_N * DEPTH];
 
     /* Structured, because R-S of zeros has zero parity: every interleaved
        column is then identical and a rotated de-interleave is the identity
@@ -507,16 +507,16 @@ main (void)
 
     /* A contiguous burst of DEPTH*E symbols: exactly E in each codeword,
        the boundary of what the interleaving buys. */
-    for (unsigned s = 0; s < DEPTH * CCSDS_TM_RS_E; s++)
+    for (unsigned s = 0; s < DEPTH * DP_CCSDS_TM_RS_E; s++)
       blk[s] ^= (uint8_t)(0x53u + s);
 
-    ccsds_tm_rs_block_rx_t rx;
+    dp_ccsds_tm_rs_block_rx_t rx;
     DP_CHECK_MSG (dp_ccsds_tm_rs_decode_block (blk, DEPTH, &rx)
-                      == (size_t)CCSDS_TM_RS_K * DEPTH,
+                      == (size_t)DP_CCSDS_TM_RS_K * DEPTH,
                   "decode_block must report the information length");
     DP_CHECK_MSG (rx.codewords == DEPTH && rx.uncorrectable == 0u
                       && rx.corrected == DEPTH
-                      && rx.symbols == DEPTH * CCSDS_TM_RS_E,
+                      && rx.symbols == DEPTH * DP_CCSDS_TM_RS_E,
                   "a burst of DEPTH*E must be exactly E in each codeword");
     DP_CHECK_MSG (memcmp (blk, sent, sizeof sent) == 0,
                   "...and the whole block must be restored, check symbols "
@@ -524,10 +524,10 @@ main (void)
 
     /* The same burst one symbol longer puts E+1 into codeword 0 alone. */
     memcpy (blk, sent, sizeof sent);
-    for (unsigned s = 0; s < DEPTH * CCSDS_TM_RS_E + 1u; s++)
+    for (unsigned s = 0; s < DEPTH * DP_CCSDS_TM_RS_E + 1u; s++)
       blk[s] ^= (uint8_t)(0x53u + s);
     DP_CHECK (dp_ccsds_tm_rs_decode_block (blk, DEPTH, &rx)
-              == (size_t)CCSDS_TM_RS_K * DEPTH);
+              == (size_t)DP_CCSDS_TM_RS_K * DEPTH);
     DP_CHECK_MSG (rx.uncorrectable == 1u && rx.corrected == DEPTH - 1u,
                   "one symbol more must cost exactly one codeword");
 
@@ -555,12 +555,12 @@ main (void)
     for (size_t di = 0; di < sizeof DEPTHS / sizeof DEPTHS[0]; di++)
       {
         const unsigned depth = DEPTHS[di];
-        const size_t   ksym  = (size_t)CCSDS_TM_RS_K * depth;
-        const size_t   nsym  = (size_t)CCSDS_TM_RS_N * depth;
+        const size_t   ksym  = (size_t)DP_CCSDS_TM_RS_K * depth;
+        const size_t   nsym  = (size_t)DP_CCSDS_TM_RS_N * depth;
 
-        static uint8_t info[CCSDS_TM_RS_K * CCSDS_TM_RS_MAX_DEPTH];
-        static uint8_t sent[CCSDS_TM_RS_N * CCSDS_TM_RS_MAX_DEPTH];
-        static uint8_t blk[CCSDS_TM_RS_N * CCSDS_TM_RS_MAX_DEPTH];
+        static uint8_t info[DP_CCSDS_TM_RS_K * DP_CCSDS_TM_RS_MAX_DEPTH];
+        static uint8_t sent[DP_CCSDS_TM_RS_N * DP_CCSDS_TM_RS_MAX_DEPTH];
+        static uint8_t blk[DP_CCSDS_TM_RS_N * DP_CCSDS_TM_RS_MAX_DEPTH];
 
         /* Structured, because R-S of zeros has zero parity: every
            interleaved column is then identical and a rotated de-interleave
@@ -575,8 +575,8 @@ main (void)
 
         /* The boundary: depth * E contiguous symbols is exactly E in each
            codeword, which every one of them can repair. */
-        const unsigned         edge = depth * CCSDS_TM_RS_E;
-        ccsds_tm_rs_block_rx_t rx;
+        const unsigned         edge = depth * DP_CCSDS_TM_RS_E;
+        dp_ccsds_tm_rs_block_rx_t rx;
 
         memcpy (blk, sent, nsym);
         for (unsigned b = 0; b < edge; b++)
@@ -607,10 +607,10 @@ main (void)
        loop above is satisfied by an interleaver that simply copies -- each
        depth would meet its own boundary while buying nothing. */
     {
-      const unsigned         burst = 5u * CCSDS_TM_RS_E; /* 80 symbols */
-      static uint8_t         info[CCSDS_TM_RS_K * 5];
-      static uint8_t         blk[CCSDS_TM_RS_N * 5];
-      ccsds_tm_rs_block_rx_t rx;
+      const unsigned         burst = 5u * DP_CCSDS_TM_RS_E; /* 80 symbols */
+      static uint8_t         info[DP_CCSDS_TM_RS_K * 5];
+      static uint8_t         blk[DP_CCSDS_TM_RS_N * 5];
+      dp_ccsds_tm_rs_block_rx_t rx;
 
       for (size_t i = 0; i < sizeof info; i++)
         info[i] = (uint8_t)(i * 17u + 3u);
@@ -633,8 +633,8 @@ main (void)
     }
 
     /* 4.3.5.1 allows six depths and no others, in both directions. */
-    static const unsigned BAD[] = { 0, 6, 7, 9, CCSDS_TM_RS_MAX_DEPTH + 1u };
-    static uint8_t        scratch[CCSDS_TM_RS_N * CCSDS_TM_RS_MAX_DEPTH];
+    static const unsigned BAD[] = { 0, 6, 7, 9, DP_CCSDS_TM_RS_MAX_DEPTH + 1u };
+    static uint8_t        scratch[DP_CCSDS_TM_RS_N * DP_CCSDS_TM_RS_MAX_DEPTH];
     int                   refused = 1;
     for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++)
       {

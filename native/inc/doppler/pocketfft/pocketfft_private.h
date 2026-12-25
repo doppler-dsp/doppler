@@ -28,7 +28,7 @@ extern "C"
    * 0; or -1, with `g` untouched, when the plan has no lane build
    * (dp_pocketfft_has_lanes() is 0).
    */
-  int dp_pocketfft_has_lanes (const pocketfft_plan *p);
+  int dp_pocketfft_has_lanes (const dp_pocketfft_plan *p);
 
   /*
    * Whether two plans of one length run every execute down the same path:
@@ -38,9 +38,9 @@ extern "C"
    * must give another's bytes has to match it here (fft_core.c, a worker's
    * engine).
    */
-  int dp_pocketfft_same_paths (const pocketfft_plan *a,
-                               const pocketfft_plan *b);
-  int dp_pocketfft_execute_1d_lanes_cf32 (pocketfft_plan *p, float *g);
+  int dp_pocketfft_same_paths (const dp_pocketfft_plan *a,
+                               const dp_pocketfft_plan *b);
+  int dp_pocketfft_execute_1d_lanes_cf32 (dp_pocketfft_plan *p, float *g);
 
   /*
    * The same for cf64, two transforms at once (#3768): `g` holds n groups
@@ -51,11 +51,11 @@ extern "C"
    * drop_ frees it and leaves the plan without it for good, for an instance
    * one of whose plans was refused it (fft_core.c, lanes_ready_cf64).
    */
-  int  dp_pocketfft_add_lanes_cf64 (pocketfft_plan *p);
-  int  dp_pocketfft_asked_lanes_cf64 (const pocketfft_plan *p);
-  void dp_pocketfft_drop_lanes_cf64 (pocketfft_plan *p);
-  int dp_pocketfft_has_lanes_cf64 (const pocketfft_plan *p);
-  int dp_pocketfft_execute_1d_lanes_cf64 (pocketfft_plan *p, double *g);
+  int  dp_pocketfft_add_lanes_cf64 (dp_pocketfft_plan *p);
+  int  dp_pocketfft_asked_lanes_cf64 (const dp_pocketfft_plan *p);
+  void dp_pocketfft_drop_lanes_cf64 (dp_pocketfft_plan *p);
+  int dp_pocketfft_has_lanes_cf64 (const dp_pocketfft_plan *p);
+  int dp_pocketfft_execute_1d_lanes_cf64 (dp_pocketfft_plan *p, double *g);
 
 #ifdef __cplusplus
 }

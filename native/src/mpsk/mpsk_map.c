@@ -11,5 +11,5 @@ void
 dp_mpsk_map (const uint8_t *sym, size_t sym_len, float _Complex *out, int m)
 {
   for (size_t i = 0; i < sym_len; i++)
-    out[i] = mpsk_constellation (sym[i], m);
+    out[i] = dp_mpsk_constellation (sym[i], m);
 }

@@ -136,7 +136,7 @@ void
 dp_fir_get_state (const dp_fir_state_t *state, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_fir_state_bytes (state));
-  dp_w_hdr (&w, FIR_STATE_MAGIC, FIR_STATE_VERSION,
+  dp_w_hdr (&w, DP_FIR_STATE_MAGIC, DP_FIR_STATE_VERSION,
             dp_fir_state_bytes (state));
   if (state->num_taps > 1)
     dp_w_cf32 (&w, state->delay, state->num_taps - 1);
@@ -146,7 +146,7 @@ int
 dp_fir_set_state (dp_fir_state_t *state, const void *blob)
 {
   int rc = dp_state_validate (blob, dp_fir_state_bytes (state),
-                              FIR_STATE_MAGIC, FIR_STATE_VERSION);
+                              DP_FIR_STATE_MAGIC, DP_FIR_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, dp_fir_state_bytes (state));

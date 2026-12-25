@@ -172,7 +172,7 @@ endif()
 # Why a digest of float output can be a golden here (#3833): these bytes
 # are exact by construction on every platform.
 # Every sample is a constant, +1.0f, -1.0f or 0.0f on I and 0.0f on Q,
-# chosen by integer XOR of code and data bits (wfm_synth_cont_dsss_chip):
+# chosen by integer XOR of code and data bits (dp_wfm_synth_cont_dsss_chip):
 # no carrier at freq 0, no shaping, no noise, nothing multiplied by an
 # inexact value. Where the data symbols change is the only floating-point
 # decision, and it is one precise division, n / cps, in

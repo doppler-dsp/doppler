@@ -39,7 +39,7 @@ main (void)
     {
       const uint64_t t0 = jm_bench_now_ns ();
       for (int k = 0; k < REPS; k++)
-        sink += dp_wlan_mpdu (WLAN_MAC_FCS, NULL, 0, body, BODY, mpdu,
+        sink += dp_wlan_mpdu (DP_WLAN_MAC_FCS, NULL, 0, body, BODY, mpdu,
                               sizeof mpdu);
       t_mpdu[r] = jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
     }
@@ -48,7 +48,7 @@ main (void)
 
   /* the Data field's bits: assemble, scramble, encode (100 octets, 16-QAM 3/4)
    */
-  const dp_wlan_rate_t rate = { 4, WLAN_CODE_3_4 };
+  const dp_wlan_rate_t rate = { 4, DP_WLAN_CODE_3_4 };
   enum
   {
     PSDU       = 100,
@@ -79,7 +79,7 @@ main (void)
      64-QAM, rate 3/4. */
   {
     const dp_wlan_tables_t *tab = dp_wlan_tables_standard ();
-    const dp_wlan_rate_t    big = { 6, WLAN_CODE_3_4 };
+    const dp_wlan_rate_t    big = { 6, DP_WLAN_CODE_3_4 };
     enum
     {
       OCTETS = 1000,

@@ -25,7 +25,7 @@
    already drifted: `DATA_NAMES` listed {"none","prbs"}, the reverse of
    wfmgen's, which was harmless only because this file compared its index to
    a literal instead of assigning it -- the shared table's order IS
-   wfm_source_t.dsss_code_only, and read_dsss_source now assigns it. */
+   dp_wfm_source_t.dsss_code_only, and read_dsss_source now assigns it. */
 #include "doppler/wfm/wfm_defaults.h" /* DEF_SRC / DEF_SEG */
 #include "doppler/wfm/wfm_names.h"
 #include "doppler/wfm/wfm_path.h"
@@ -36,14 +36,14 @@
  * rather than typed here. Typed here, they drifted: seed/sps/pn_length read
  * 1/8/7 against 0/1/15, and an omitted num_samples made an empty segment
  * (doppler#1596), the same way `fs` once rendered a tone at DC. */
-static const wfm_source_t  DEF_SRC = WFM_SOURCE_DEFAULTS;
-static const wfm_segment_t DEF_SEG = WFM_SEGMENT_DEFAULTS;
+static const dp_wfm_source_t  DEF_SRC = DP_WFM_SOURCE_DEFAULTS;
+static const dp_wfm_segment_t DEF_SEG = DP_WFM_SEGMENT_DEFAULTS;
 
 /* Write @p f as its canonical Field text under @p key (wfm_frame.h). The ONE
    printer of the grammar is dp_wfm_field_format; this only sizes the buffer
    for it. A field with no bits is omitted. */
 static void
-add_field_text (cJSON *o, const char *key, const wfm_field_t *f)
+add_field_text (cJSON *o, const char *key, const dp_wfm_field_t *f)
 {
   if (f->seq.len == 0)
     return;
@@ -57,7 +57,7 @@ add_field_text (cJSON *o, const char *key, const wfm_field_t *f)
 /* Read a Field's text through the ONE reader of the grammar. Returns 0, or
    -1 with the parser's reason in @p why -- a non-string value included. */
 static int
-read_field_text (const cJSON *it, wfm_field_t *f, const char **why)
+read_field_text (const cJSON *it, dp_wfm_field_t *f, const char **why)
 {
   const char *text  = cJSON_GetStringValue (it);
   uint8_t    *owned = NULL;
@@ -82,7 +82,7 @@ name_index (const char *s, const char *const *names, int n)
 /* Free the per-source heap arrays (bits/symbols/dsss codes) of `ns` sources
  * (then the caller frees the array). */
 static void
-free_src_bits (wfm_source_t *srcs, size_t ns)
+free_src_bits (dp_wfm_source_t *srcs, size_t ns)
 {
   if (srcs)
     for (size_t k = 0; k < ns; k++)
@@ -95,12 +95,12 @@ free_src_bits (wfm_source_t *srcs, size_t ns)
         free ((void *)srcs[k].fill.bits);
         free ((void *)srcs[k].data_from_file);
         srcs[k].data_from_file = NULL;
-        /* A CARRIED description, when it came from JSON. `wfm_source_t`
+        /* A CARRIED description, when it came from JSON. `dp_wfm_source_t`
            borrows a frame -- a caller's own outlives the source -- but one
            this file parsed has no other owner, the same asymmetry the const
            bit arrays above already carry. Fields first: their literal bits
            hang off the description being freed. */
-        dp_wfm_frame_free ((wfm_frame_desc_t *)srcs[k].frame);
+        dp_wfm_frame_free ((dp_wfm_frame_desc_t *)srcs[k].frame);
         srcs[k].frame = NULL;
       }
 }
@@ -109,9 +109,9 @@ free_src_bits (wfm_source_t *srcs, size_t ns)
  * [re, im, re, im, …] JSON array (no-op for other types). Doubles represent
  * the float _Complex samples exactly, so the round-trip is lossless. */
 static void
-add_symbols_fields (cJSON *o, const wfm_source_t *src)
+add_symbols_fields (cJSON *o, const dp_wfm_source_t *src)
 {
-  if (src->type != WFM_SYNTH_SYMBOLS || !src->symbols || !src->n_symbols)
+  if (src->type != DP_WFM_SYNTH_SYMBOLS || !src->symbols || !src->n_symbols)
     return;
   cJSON *arr = cJSON_CreateArray ();
   if (!arr)
@@ -173,18 +173,18 @@ add_num_or_range (cJSON *o, const char *key, double lo, double hi, int ranged)
     cJSON_AddNumberToObject (o, key, lo);
 }
 
-/* wfm_names.h's STAGE_KIND_NAMES deliberately carries no `cenum=`: the enum
-   ends in WFM_STAGE_USER, a BOUNDARY a caller allocates above rather than a
+/* wfm_names.h's DP_STAGE_KIND_NAMES deliberately carries no `cenum=`: the enum
+   ends in DP_WFM_STAGE_USER, a BOUNDARY a caller allocates above rather than a
    sixth name, and the gate's cenum check (enumerator count, and each explicit
    value equal to its index) cannot express that. The ordering that table
    relies on is pinned HERE instead, where wfm_frame.h is in scope -- so a
    reordered enum is a compile error rather than a scene file that silently
    names the wrong stage. */
-_Static_assert (WFM_STAGE_CRC16 == 0 && WFM_STAGE_RS == 1
-                    && WFM_STAGE_RANDOMISE == 2 && WFM_STAGE_CONV == 3
-                    && WFM_STAGE_INTERLEAVE == 4 && N_STAGE_KINDS == 5,
+_Static_assert (DP_WFM_STAGE_CRC16 == 0 && DP_WFM_STAGE_RS == 1
+                    && DP_WFM_STAGE_RANDOMISE == 2 && DP_WFM_STAGE_CONV == 3
+                    && DP_WFM_STAGE_INTERLEAVE == 4 && DP_N_STAGE_KINDS == 5,
                 "STAGE_KIND_NAMES is indexed by wfm_stage_kind_t");
-_Static_assert (WFM_STAGE_USER >= N_STAGE_KINDS,
+_Static_assert (DP_WFM_STAGE_USER >= DP_N_STAGE_KINDS,
                 "a named stage kind must not collide with a caller's own");
 
 /* One numeric member of a frame's field or stage, named ONCE for both
@@ -208,7 +208,7 @@ typedef struct
   int         wide; /**< 1 = size_t member, 0 = unsigned   */
 } num_key_t;
 
-#define STAGE_KEY(m) { #m, offsetof (wfm_stage_t, m), 0 }
+#define STAGE_KEY(m) { #m, offsetof (dp_wfm_stage_t, m), 0 }
 static const num_key_t STAGE_KEYS[] = {
   STAGE_KEY (first_field), STAGE_KEY (n_fields), STAGE_KEY (depth),
   STAGE_KEY (unit_bits),   STAGE_KEY (emit_num), STAGE_KEY (emit_den),
@@ -216,8 +216,8 @@ static const num_key_t STAGE_KEYS[] = {
 #define N_STAGE_KEYS (sizeof STAGE_KEYS / sizeof *STAGE_KEYS)
 
 static const num_key_t FIELD_KEYS[] = {
-  { "bits", offsetof (wfm_field_t, bits), 1 },
-  { "derived_by", offsetof (wfm_field_t, derived_by), 0 },
+  { "bits", offsetof (dp_wfm_field_t, bits), 1 },
+  { "derived_by", offsetof (dp_wfm_field_t, derived_by), 0 },
 };
 #define N_FIELD_KEYS (sizeof FIELD_KEYS / sizeof *FIELD_KEYS)
 
@@ -279,7 +279,7 @@ read_num_keys (const cJSON *o, void *base, const num_key_t *keys, size_t n,
  * does not.
  *
  * The kind is an open `uint32_t`. doppler names 0..4 and promises never to
- * allocate at or above WFM_STAGE_USER, which is where a caller's own kinds
+ * allocate at or above DP_WFM_STAGE_USER, which is where a caller's own kinds
  * live. A name-only encoding could not carry those at all -- it would turn
  * "a mission that is not CCSDS" back into a pull request against a header --
  * and a number-only one would spell doppler's own stages as magic constants
@@ -288,8 +288,8 @@ read_num_keys (const cJSON *o, void *base, const num_key_t *keys, size_t n,
 static void
 add_stage_kind (cJSON *o, uint32_t kind)
 {
-  if (kind < N_STAGE_KINDS)
-    cJSON_AddStringToObject (o, "kind", STAGE_KIND_NAMES[kind]);
+  if (kind < DP_N_STAGE_KINDS)
+    cJSON_AddStringToObject (o, "kind", DP_STAGE_KIND_NAMES[kind]);
   else
     cJSON_AddNumberToObject (o, "kind", (double)kind);
 }
@@ -305,7 +305,7 @@ read_stage_kind (const cJSON *o, uint32_t *out)
   if (cJSON_IsString (k))
     {
       const int i
-          = name_index (k->valuestring, STAGE_KIND_NAMES, N_STAGE_KINDS);
+          = name_index (k->valuestring, DP_STAGE_KIND_NAMES, DP_N_STAGE_KINDS);
       if (i < 0)
         return -1;
       *out = (uint32_t)i;
@@ -321,7 +321,7 @@ read_stage_kind (const cJSON *o, uint32_t *out)
 
 /* Emit the frame description a source CARRIES, when it carries one.
  *
- * `wfm_source_t.frame` is a frame the caller BUILT rather than one derived
+ * `dp_wfm_source_t.frame` is a frame the caller BUILT rather than one derived
  * from the flat framing fields, and it says things they cannot: a field of
  * the caller's own bits at a position of their choosing, a stage covering a
  * span they name. Without this key a `--record` of such a source would write
@@ -330,7 +330,7 @@ read_stage_kind (const cJSON *o, uint32_t *out)
  *
  * Written only when a description is carried, so every record from a source
  * without one stays byte-identical to what it was before this existed. */
-static cJSON *frame_desc_obj (const wfm_frame_desc_t *d);
+static cJSON *frame_desc_obj (const dp_wfm_frame_desc_t *d);
 
 /* A dp_hash64 as text: JSON numbers are doubles, which hold 53 bits, so a
    64-bit hash would round. Hex, the form the hash is quoted in everywhere
@@ -343,16 +343,16 @@ hash_text (char out[HASH_TEXT_MAX], uint64_t h)
   (void)snprintf (out, HASH_TEXT_MAX, "0x%016" PRIx64, h);
 }
 
-/* What a data source SENT (wfm_source_t.data_sent), once it has sent
+/* What a data source SENT (dp_wfm_source_t.data_sent), once it has sent
  * anything: the truth for scoring -- frames, the fill bits padding the last,
  * idle frames -- and the source bits read, with a file's or stdin's hash of
  * the octets read. A replay checks a file against `bits` and `hash`
  * (read_data_file); the counts are what the replay will send again. Omitted
  * before a run, so a record written up front is the scene alone. */
 static void
-add_data_sent (cJSON *o, const wfm_source_t *src)
+add_data_sent (cJSON *o, const dp_wfm_source_t *src)
 {
-  const wfm_data_stats_t *st = &src->data_sent;
+  const dp_wfm_data_stats_t *st = &src->data_sent;
   if (!st->frames && !st->idle_frames)
     return;
   cJSON *d = cJSON_AddObjectToObject (o, "data_sent");
@@ -369,7 +369,7 @@ add_data_sent (cJSON *o, const wfm_source_t *src)
 }
 
 static void
-add_frame_desc (cJSON *o, const wfm_source_t *src)
+add_frame_desc (cJSON *o, const dp_wfm_source_t *src)
 {
   if (src->frame)
     cJSON_AddItemToObject (o, "frame", frame_desc_obj (src->frame));
@@ -462,7 +462,7 @@ check_data_identity (const char *path, uint64_t bits, uint64_t want,
  * `-` belongs to `wfmgen --data-from-file -` alone (payload-data-source.md
  * section 4.8). Returns 0, or -1 with the reason in @p why. */
 static int
-read_data_file (const cJSON *so, wfm_source_t *out, const char *base,
+read_data_file (const cJSON *so, dp_wfm_source_t *out, const char *base,
                 replay_t *rp, const char **why)
 {
   const cJSON *it = cJSON_GetObjectItemCaseSensitive (so, "data_from_file");
@@ -507,7 +507,7 @@ read_data_file (const cJSON *so, wfm_source_t *out, const char *base,
      scene was read from (when the reader knows it): a scene is moved and
      replayed as a unit with its data, not from wherever it is run. */
   const int    rel = !stdin_rec && base && *base
-                     && !wfm_path_is_rooted (path, WFM_PATH_WINDOWS);
+                     && !dp_wfm_path_is_rooted (path, DP_WFM_PATH_WINDOWS);
   const size_t nb  = rel ? strlen (base) + 1u : 0u;
   const size_t n   = nb + strlen (path) + 1u;
   char        *p   = dp_xmalloc (n);
@@ -528,13 +528,13 @@ read_data_file (const cJSON *so, wfm_source_t *out, const char *base,
  * read_frame_obj(). The one writer of the form: a scene's "frame" key and
  * dp_wfm_frame_to_json() both come through here. */
 static cJSON *
-frame_desc_obj (const wfm_frame_desc_t *d)
+frame_desc_obj (const dp_wfm_frame_desc_t *d)
 {
   cJSON *fr     = cJSON_CreateObject ();
   cJSON *fields = cJSON_AddArrayToObject (fr, "fields");
   for (unsigned i = 0; i < d->n_fields; i++)
     {
-      const wfm_field_t *f  = &d->field[i];
+      const dp_wfm_field_t *f  = &d->field[i];
       cJSON             *fo = cJSON_CreateObject ();
       if (f->name[0])
         cJSON_AddStringToObject (fo, "name", f->name);
@@ -551,7 +551,7 @@ frame_desc_obj (const wfm_frame_desc_t *d)
   cJSON *stages = cJSON_AddArrayToObject (fr, "stages");
   for (unsigned i = 0; i < d->n_stages; i++)
     {
-      const wfm_stage_t *s  = &d->stage[i];
+      const dp_wfm_stage_t *s  = &d->stage[i];
       cJSON             *so = cJSON_CreateObject ();
       add_stage_kind (so, s->kind);
       add_num_keys (so, s, STAGE_KEYS, N_STAGE_KEYS);
@@ -576,43 +576,43 @@ frame_desc_obj (const wfm_frame_desc_t *d)
  * from WFM_SOURCE/SEGMENT_DEFAULTS at the row's own offset. */
 
 static const void *
-row_defaults (wfm_surf_owner_t owner)
+row_defaults (dp_wfm_surf_owner_t owner)
 {
-  return owner == WFM_SURF_SOURCE ? (const void *)&DEF_SRC
+  return owner == DP_WFM_SURF_SOURCE ? (const void *)&DEF_SRC
                                   : (const void *)&DEF_SEG;
 }
 
 static size_t
-row_ranged_off (wfm_surf_owner_t owner)
+row_ranged_off (dp_wfm_surf_owner_t owner)
 {
-  return owner == WFM_SURF_SOURCE ? offsetof (wfm_source_t, ranged)
-                                  : offsetof (wfm_segment_t, ranged);
+  return owner == DP_WFM_SURF_SOURCE ? offsetof (dp_wfm_source_t, ranged)
+                                  : offsetof (dp_wfm_segment_t, ranged);
 }
 
 /* The value at `off` in `base`, as a double -- the one type cJSON speaks. */
 static double
-row_get (const wfm_surface_row_t *r, const void *base, size_t off)
+row_get (const dp_wfm_surface_row_t *r, const void *base, size_t off)
 {
   const char *p = (const char *)base + off;
   switch (r->kind)
     {
-    case WFM_SV_DOUBLE:
+    case DP_WFM_SV_DOUBLE:
       return *(const double *)p;
-    case WFM_SV_INT:
-    case WFM_SV_CHOICE:
+    case DP_WFM_SV_INT:
+    case DP_WFM_SV_CHOICE:
       return (double)*(const int *)p;
-    case WFM_SV_SIZE:
+    case DP_WFM_SV_SIZE:
       return (double)*(const size_t *)p;
-    case WFM_SV_U32:
+    case DP_WFM_SV_U32:
       return (double)*(const uint32_t *)p;
-    case WFM_SV_U64:
+    case DP_WFM_SV_U64:
       return (double)*(const uint64_t *)p;
     /* A Field is text and its caller owns it; a bespoke row is a pointer each
        face reads with its own code: neither is a double. Named, with no
        `default:`, so -Wswitch flags the next new kind. */
-    case WFM_SV_FIELD:
-    case WFM_SV_BESPOKE:
-    case WFM_SV_SYMBOLS:
+    case DP_WFM_SV_FIELD:
+    case DP_WFM_SV_BESPOKE:
+    case DP_WFM_SV_SYMBOLS:
       break; /* not a JSON row: a symbols stream has its own encoding */
     }
   return 0.0;
@@ -640,7 +640,7 @@ row_get (const wfm_surface_row_t *r, const void *base, size_t off)
  * Returns 0, or -1 with *why naming the key and where it sits; the reason
  * is formatted into a thread-local buffer, as refuse_unknown_keys does. */
 static int
-row_set (const wfm_surface_row_t *r, void *base, size_t off, double v,
+row_set (const dp_wfm_surface_row_t *r, void *base, size_t off, double v,
          const char *where, const char **why)
 {
   static _Thread_local char buf[WFM_JSON_PATH_MAX + 160];
@@ -648,11 +648,11 @@ row_set (const wfm_surface_row_t *r, void *base, size_t off, double v,
   const char               *want = NULL;
   switch (r->kind)
     {
-    case WFM_SV_DOUBLE:
+    case DP_WFM_SV_DOUBLE:
       *(double *)p = v;
       return 0;
-    case WFM_SV_INT:
-    case WFM_SV_CHOICE:
+    case DP_WFM_SV_INT:
+    case DP_WFM_SV_CHOICE:
       if (v > (double)INT_MIN - 1.0 && v < (double)INT_MAX + 1.0)
         {
           *(int *)p = (int)v;
@@ -660,7 +660,7 @@ row_set (const wfm_surface_row_t *r, void *base, size_t off, double v,
         }
       want = "a number that fits an int";
       break;
-    case WFM_SV_SIZE:
+    case DP_WFM_SV_SIZE:
       {
         size_t n;
         if (dp_size_from_double (v, &n) && v == floor (v))
@@ -671,7 +671,7 @@ row_set (const wfm_surface_row_t *r, void *base, size_t off, double v,
         want = "a whole, non-negative count that fits a size_t";
         break;
       }
-    case WFM_SV_U32:
+    case DP_WFM_SV_U32:
       if (v > -1.0 && v < 0x1p32) /* 2^32, exact */
         {
           *(uint32_t *)p = (uint32_t)v;
@@ -679,7 +679,7 @@ row_set (const wfm_surface_row_t *r, void *base, size_t off, double v,
         }
       want = "a number from 0 to 4294967295";
       break;
-    case WFM_SV_U64:
+    case DP_WFM_SV_U64:
       if (v > -1.0 && v < 0x1p64) /* 2^64, exact */
         {
           *(uint64_t *)p = (uint64_t)v;
@@ -688,9 +688,9 @@ row_set (const wfm_surface_row_t *r, void *base, size_t off, double v,
       want = "a number from 0 to 18446744073709551615";
       break;
     /* A Field and a bespoke row have their own owners: not a double. */
-    case WFM_SV_FIELD:
-    case WFM_SV_BESPOKE:
-    case WFM_SV_SYMBOLS:
+    case DP_WFM_SV_FIELD:
+    case DP_WFM_SV_BESPOKE:
+    case DP_WFM_SV_SYMBOLS:
       return 0;
     }
   snprintf (buf, sizeof buf, "%s: \"%s\" takes %s -- not %.17g", where,
@@ -701,7 +701,7 @@ row_set (const wfm_surface_row_t *r, void *base, size_t off, double v,
 
 /* A choice row's index, with an out-of-range value read as the default. */
 static int
-row_choice (const wfm_surface_row_t *r, const void *base)
+row_choice (const dp_wfm_surface_row_t *r, const void *base)
 {
   const int i = (int)row_get (r, base, r->off);
   return (i >= 0 && i < r->n_choices)
@@ -711,25 +711,25 @@ row_choice (const wfm_surface_row_t *r, const void *base)
 
 /* Write every JSON row of `owner` held in `base`, in table order. */
 static void
-add_rows (cJSON *o, wfm_surf_owner_t owner, const void *base)
+add_rows (cJSON *o, dp_wfm_surf_owner_t owner, const void *base)
 {
   const void    *def = row_defaults (owner);
   const unsigned ranged
       = *(const unsigned *)((const char *)base + row_ranged_off (owner));
-  for (size_t k = 0; k < WFM_SURFACE_N; k++)
+  for (size_t k = 0; k < DP_WFM_SURFACE_N; k++)
     {
-      const wfm_surface_row_t *r = &WFM_SURFACE[k];
+      const dp_wfm_surface_row_t *r = &DP_WFM_SURFACE[k];
       /* A bespoke row's key is written by its own code (add_frame_desc). */
-      if (r->owner != owner || !r->json || r->kind == WFM_SV_BESPOKE)
+      if (r->owner != owner || !r->json || r->kind == DP_WFM_SV_BESPOKE)
         continue;
       if (r->has_when
-          && row_choice (&WFM_SURFACE[r->when_row], base) != r->when_value)
+          && row_choice (&DP_WFM_SURFACE[r->when_row], base) != r->when_value)
         continue;
-      if (r->kind == WFM_SV_FIELD)
+      if (r->kind == DP_WFM_SV_FIELD)
         {
           /* Its Field text, *REPS from the row's count when it has one. */
-          wfm_field_t f = { 0 };
-          f.seq         = *(const wfm_seq_t *)((const char *)base + r->off);
+          dp_wfm_field_t f = { 0 };
+          f.seq         = *(const dp_wfm_seq_t *)((const char *)base + r->off);
           f.reps = r->reps_off
                        ? *(const size_t *)((const char *)base + r->reps_off)
                        : 1u;
@@ -737,7 +737,7 @@ add_rows (cJSON *o, wfm_surf_owner_t owner, const void *base)
           continue;
         }
       const int    is_ranged = r->range_bit && (ranged & r->range_bit);
-      const double v = r->kind == WFM_SV_CHOICE ? row_choice (r, base)
+      const double v = r->kind == DP_WFM_SV_CHOICE ? row_choice (r, base)
                                                 : row_get (r, base, r->off);
       /* Omitted at its default, AND at zero: a C caller that zero-fills a
          struct means "unset" by it, and for every omitted row but `repeats`
@@ -750,7 +750,7 @@ add_rows (cJSON *o, wfm_surf_owner_t owner, const void *base)
           && ((v == 0.0 && !r->json_keep_zero)
               || v == row_get (r, def, r->off)))
         continue;
-      if (r->kind == WFM_SV_CHOICE)
+      if (r->kind == DP_WFM_SV_CHOICE)
         cJSON_AddStringToObject (o, r->json, r->choices[(int)v]);
       else if (r->json_bool)
         cJSON_AddBoolToObject (o, r->json, v != 0.0);
@@ -767,17 +767,17 @@ add_rows (cJSON *o, wfm_surf_owner_t owner, const void *base)
    absent or unrecognised (a source's `type`), and for a number its row
    cannot hold (row_set), naming the key at `where`. */
 static int
-read_rows (const cJSON *o, wfm_surf_owner_t owner, void *base,
+read_rows (const cJSON *o, dp_wfm_surf_owner_t owner, void *base,
            const char *where, const char **why)
 {
   const void *def    = row_defaults (owner);
   unsigned   *ranged = (unsigned *)((char *)base + row_ranged_off (owner));
   /* Two keys no face takes together (the manifest's `exclusive`): refused
      before either is read, so neither is silently dropped. */
-  for (size_t k = 0; k < WFM_SURFACE_N_EXCLUSIVE; k++)
+  for (size_t k = 0; k < DP_WFM_SURFACE_N_EXCLUSIVE; k++)
     {
-      const wfm_surface_exclusive_t *e = &WFM_SURFACE_EXCLUSIVE[k];
-      const wfm_surface_row_t *a = &WFM_SURFACE[e->a], *b = &WFM_SURFACE[e->b];
+      const dp_wfm_surface_exclusive_t *e = &DP_WFM_SURFACE_EXCLUSIVE[k];
+      const dp_wfm_surface_row_t *a = &DP_WFM_SURFACE[e->a], *b = &DP_WFM_SURFACE[e->b];
       if (a->owner == owner && e->json_why
           && cJSON_GetObjectItemCaseSensitive (o, a->json)
           && cJSON_GetObjectItemCaseSensitive (o, b->json))
@@ -786,44 +786,44 @@ read_rows (const cJSON *o, wfm_surf_owner_t owner, void *base,
           return -1;
         }
     }
-  for (size_t k = 0; k < WFM_SURFACE_N; k++)
+  for (size_t k = 0; k < DP_WFM_SURFACE_N; k++)
     {
-      const wfm_surface_row_t *r = &WFM_SURFACE[k];
+      const dp_wfm_surface_row_t *r = &DP_WFM_SURFACE[k];
       /* A bespoke row's key is read by its own code (read_frame_desc). */
-      if (r->owner != owner || !r->json || r->kind == WFM_SV_BESPOKE)
+      if (r->owner != owner || !r->json || r->kind == DP_WFM_SV_BESPOKE)
         continue;
       const cJSON *it = cJSON_GetObjectItemCaseSensitive (o, r->json);
-      if (r->kind == WFM_SV_FIELD)
+      if (r->kind == DP_WFM_SV_FIELD)
         {
           if (!it)
             continue; /* absent: no such field (len 0) */
-          wfm_field_t f;
+          dp_wfm_field_t f;
           if (read_field_text (it, &f, why) != 0)
             return -1;
           if (f.reps > 1 && !r->reps_off)
             {
-              if (f.seq.kind == WFM_SEQ_LITERAL)
+              if (f.seq.kind == DP_WFM_SEQ_LITERAL)
                 free ((void *)f.seq.bits);
-              *why = WFM_SURFACE_REPS_WHY_JSON;
+              *why = DP_WFM_SURFACE_REPS_WHY_JSON;
               return -1;
             }
-          *(wfm_seq_t *)((char *)base + r->off) = f.seq;
+          *(dp_wfm_seq_t *)((char *)base + r->off) = f.seq;
           if (r->reps_off)
             *(size_t *)((char *)base + r->reps_off) = f.reps;
           continue;
         }
       /* An absent count, or one that is no number (num() takes its default
          for the same input), is the default's own bits, not its double: a
-         size_t default that names a sentinel (WFM_WINDOW_UNSET, SIZE_MAX) does
+         size_t default that names a sentinel (DP_WFM_WINDOW_UNSET, SIZE_MAX) does
          not survive the trip through a double, and row_set would refuse it. */
-      if (!cJSON_IsNumber (it) && r->kind == WFM_SV_SIZE && !r->range_bit)
+      if (!cJSON_IsNumber (it) && r->kind == DP_WFM_SV_SIZE && !r->range_bit)
         {
           *(size_t *)((char *)base + r->off)
               = *(const size_t *)((const char *)def + r->off);
           continue;
         }
       const double dv = row_get (r, def, r->off);
-      if (r->kind == WFM_SV_CHOICE)
+      if (r->kind == DP_WFM_SV_CHOICE)
         {
           int i = name_index (cJSON_GetStringValue (it), r->choices,
                               r->n_choices);
@@ -867,9 +867,9 @@ read_rows (const cJSON *o, wfm_surf_owner_t owner, void *base,
  * payload keys the table does not own. Both segment forms use it -- the
  * inline 1-source form after the segment's rows, and each "sum" entry. */
 static void
-add_source_obj (cJSON *so, const wfm_source_t *src)
+add_source_obj (cJSON *so, const dp_wfm_source_t *src)
 {
-  add_rows (so, WFM_SURF_SOURCE, src);
+  add_rows (so, DP_WFM_SURF_SOURCE, src);
   add_symbols_fields (so, src);
   /* Last, and only when one is carried: a source without a description
      writes exactly the bytes it wrote before this key existed. */
@@ -884,7 +884,7 @@ add_source_obj (cJSON *so, const wfm_source_t *src)
  * waveform that looks fine and is not the recorded one.
  *
  * The description, and any literal bit arrays hanging off its fields, are
- * OWNED by the source here. `wfm_source_t` borrows a frame — a caller's own
+ * OWNED by the source here. `dp_wfm_source_t` borrows a frame — a caller's own
  * description outlives the source — but one parsed from JSON has no other
  * owner, exactly as the acq_code/data_code/sync arrays above have none.
  * free_src_bits() releases all of it, including on the partial-failure paths
@@ -912,7 +912,7 @@ json_path (char *out, size_t cap, const char *fmt, ...)
 
 /* Refuse a key object @p o's level does not take, naming it and where it
  * sits -- `segments[1].sum[0]: unknown key "nope"`. The level's keys are
- * the schema's own properties (WFM_JSON_KEYS, generated from it), so the
+ * the schema's own properties (DP_WFM_JSON_KEYS, generated from it), so the
  * reader and the schema cannot disagree about what a scene may say.
  *
  * Before this, every level read the keys it knew and dropped the rest in
@@ -925,7 +925,7 @@ json_path (char *out, size_t cap, const char *fmt, ...)
  * can name it. Call it AFTER a level's retired-key check, so a retired key
  * keeps the reason that names its replacement. Returns 0, or -1. */
 static int
-refuse_unknown_keys (const cJSON *o, wfm_json_level_t lvl, const char *where,
+refuse_unknown_keys (const cJSON *o, dp_wfm_json_level_t lvl, const char *where,
                      const char **why)
 {
   static _Thread_local char buf[WFM_JSON_PATH_MAX + 96];
@@ -933,12 +933,12 @@ refuse_unknown_keys (const cJSON *o, wfm_json_level_t lvl, const char *where,
   cJSON_ArrayForEach (it, o)
   {
     int known = 0;
-    for (const char *const *k = WFM_JSON_KEYS[lvl]; *k && !known; k++)
+    for (const char *const *k = DP_WFM_JSON_KEYS[lvl]; *k && !known; k++)
       known = strcmp (*k, it->string) == 0;
     if (known)
       continue;
     /* The one misplaced key worth its own sentence: the one #1153 was. */
-    if (lvl == WFM_JSON_ROOT && strcmp (it->string, "fs") == 0)
+    if (lvl == DP_WFM_JSON_ROOT && strcmp (it->string, "fs") == 0)
       {
         *why = "\"fs\" is per segment: set segments[].fs";
         return -1;
@@ -950,11 +950,11 @@ refuse_unknown_keys (const cJSON *o, wfm_json_level_t lvl, const char *where,
   return 0;
 }
 
-static int read_frame_obj (const cJSON *fr, wfm_frame_desc_t *d,
+static int read_frame_obj (const cJSON *fr, dp_wfm_frame_desc_t *d,
                            const char *where, const char **why);
 
 static int
-read_frame_desc (const cJSON *so, wfm_source_t *out, const char *where,
+read_frame_desc (const cJSON *so, dp_wfm_source_t *out, const char *where,
                  const char **why)
 {
   const cJSON *fr = cJSON_GetObjectItemCaseSensitive (so, "frame");
@@ -966,7 +966,7 @@ read_frame_desc (const cJSON *so, wfm_source_t *out, const char *where,
   /* dp_xcalloc, not calloc: a fixed-size internal struct is the trusted
      allocation the abort-on-OOM helper is for, and it retires an unwind
      branch no test can reach. */
-  wfm_frame_desc_t *d = dp_xcalloc (1, sizeof *d);
+  dp_wfm_frame_desc_t *d = dp_xcalloc (1, sizeof *d);
   out->frame          = d; /* owned from here; free_src_bits releases it */
   char path[WFM_JSON_PATH_MAX];
   json_path (path, sizeof path, "%s.frame", where);
@@ -978,12 +978,12 @@ read_frame_desc (const cJSON *so, wfm_source_t *out, const char *where,
  * outcome. The one reader of the form: a scene's "frame" key and
  * `wfmgen --frame FILE` both come through here. */
 static int
-read_frame_obj (const cJSON *fr, wfm_frame_desc_t *d, const char *where,
+read_frame_obj (const cJSON *fr, dp_wfm_frame_desc_t *d, const char *where,
                 const char **why)
 {
   const cJSON *it;
   char         path[WFM_JSON_PATH_MAX];
-  if (refuse_unknown_keys (fr, WFM_JSON_FRAME, where, why) != 0)
+  if (refuse_unknown_keys (fr, DP_WFM_JSON_FRAME, where, why) != 0)
     return -1;
   const cJSON *fields = cJSON_GetObjectItemCaseSensitive (fr, "fields");
   if (fields)
@@ -992,9 +992,9 @@ read_frame_obj (const cJSON *fr, wfm_frame_desc_t *d, const char *where,
         return -1;
       cJSON_ArrayForEach (it, fields)
       {
-        if (!cJSON_IsObject (it) || d->n_fields >= WFM_FRAME_MAX_FIELDS)
+        if (!cJSON_IsObject (it) || d->n_fields >= DP_WFM_FRAME_MAX_FIELDS)
           return -1;
-        wfm_field_t *f = &d->field[d->n_fields++];
+        dp_wfm_field_t *f = &d->field[d->n_fields++];
 
         const char *nm = cJSON_GetStringValue (
             cJSON_GetObjectItemCaseSensitive (it, "name"));
@@ -1004,7 +1004,7 @@ read_frame_obj (const cJSON *fr, wfm_frame_desc_t *d, const char *where,
                receiver slices a capture by, so a name this build cannot
                hold is a spec it cannot honour. Refuse it rather than store
                a prefix that resolves to something else. */
-            if (strlen (nm) >= WFM_FRAME_NAME_MAX)
+            if (strlen (nm) >= DP_WFM_FRAME_NAME_MAX)
               return -1;
             snprintf (f->name, sizeof f->name, "%s", nm);
           }
@@ -1022,12 +1022,12 @@ read_frame_obj (const cJSON *fr, wfm_frame_desc_t *d, const char *where,
           }
         json_path (path, sizeof path, "%s.fields[%u]", where,
                    d->n_fields - 1u);
-        if (refuse_unknown_keys (it, WFM_JSON_FIELD, path, why) != 0)
+        if (refuse_unknown_keys (it, DP_WFM_JSON_FIELD, path, why) != 0)
           return -1;
         const cJSON *sp = cJSON_GetObjectItemCaseSensitive (it, "spec");
         if (sp)
           {
-            char name[WFM_FRAME_NAME_MAX];
+            char name[DP_WFM_FRAME_NAME_MAX];
             memcpy (name, f->name, sizeof name);
             if (read_field_text (sp, f, why) != 0)
               return -1;
@@ -1045,12 +1045,12 @@ read_frame_obj (const cJSON *fr, wfm_frame_desc_t *d, const char *where,
         return -1;
       cJSON_ArrayForEach (it, stages)
       {
-        if (!cJSON_IsObject (it) || d->n_stages >= WFM_FRAME_MAX_STAGES)
+        if (!cJSON_IsObject (it) || d->n_stages >= DP_WFM_FRAME_MAX_STAGES)
           return -1;
-        wfm_stage_t *s = &d->stage[d->n_stages++];
+        dp_wfm_stage_t *s = &d->stage[d->n_stages++];
         json_path (path, sizeof path, "%s.stages[%u]", where,
                    d->n_stages - 1u);
-        if (refuse_unknown_keys (it, WFM_JSON_STAGE, path, why) != 0)
+        if (refuse_unknown_keys (it, DP_WFM_JSON_STAGE, path, why) != 0)
           return -1;
         if (read_stage_kind (it, &s->kind) != 0)
           return -1;
@@ -1064,8 +1064,8 @@ read_frame_obj (const cJSON *fr, wfm_frame_desc_t *d, const char *where,
 /* Parse a source object (the inline segment, or a "sum" entry) into *out.
  * Returns 0, or -1 on a missing/unknown waveform type. */
 static int
-parse_source_obj (const cJSON *so, wfm_source_t *out, const char *base,
-                  replay_t *rp, wfm_json_level_t lvl, const char *where,
+parse_source_obj (const cJSON *so, dp_wfm_source_t *out, const char *base,
+                  replay_t *rp, dp_wfm_json_level_t lvl, const char *where,
                   const char **why)
 {
   /* Keys a Field replaced, refused by name with what replaced them -- never
@@ -1132,8 +1132,8 @@ parse_source_obj (const cJSON *so, wfm_source_t *out, const char *base,
   /* Every field outside the table starts at zero, except acq_reps, whose
      default is not "absent"; every table row is read -- or defaulted -- by
      read_rows, which refuses a missing or unknown `type`. */
-  *out = (wfm_source_t){ .acq_reps = DEF_SRC.acq_reps };
-  if (read_rows (so, WFM_SURF_SOURCE, out, where, why) != 0)
+  *out = (dp_wfm_source_t){ .acq_reps = DEF_SRC.acq_reps };
+  if (read_rows (so, DP_WFM_SURF_SOURCE, out, where, why) != 0)
     {
       free_src_bits (out, 1); /* a Field parsed before the refused one */
       return -1;
@@ -1154,7 +1154,7 @@ parse_source_obj (const cJSON *so, wfm_source_t *out, const char *base,
       free_src_bits (out, 1); /* drop this source's partials */
       return -1;
     }
-  if (t == WFM_SYNTH_SYMBOLS)
+  if (t == DP_WFM_SYNTH_SYMBOLS)
     {
       const cJSON *sy = cJSON_GetObjectItemCaseSensitive (so, "symbols");
       int          n2 = cJSON_IsArray (sy) ? cJSON_GetArraySize (sy) : 0;
@@ -1180,7 +1180,7 @@ parse_source_obj (const cJSON *so, wfm_source_t *out, const char *base,
 }
 
 char *
-dp_wfm_spec_to_json (const wfm_segment_t *segs, size_t n_segs, int repeat,
+dp_wfm_spec_to_json (const dp_wfm_segment_t *segs, size_t n_segs, int repeat,
                      int continuous, int seed_advance, double headroom)
 {
   cJSON *root = cJSON_CreateObject ();
@@ -1192,22 +1192,22 @@ dp_wfm_spec_to_json (const wfm_segment_t *segs, size_t n_segs, int repeat,
   /* Omitted at NONE, exactly as headroom is omitted at 0 dB: the 1-source
    * inline form's field order is frozen for byte-identity, and a key that is
    * always present would churn every recorded spec for a default. */
-  if (seed_advance > WFM_SEED_ADVANCE_NONE
-      && seed_advance <= WFM_SEED_ADVANCE_ALL)
+  if (seed_advance > DP_WFM_SEED_ADVANCE_NONE
+      && seed_advance <= DP_WFM_SEED_ADVANCE_ALL)
     cJSON_AddStringToObject (root, "seed_advance",
-                             SEED_ADVANCE_NAMES[seed_advance]);
+                             DP_SEED_ADVANCE_NAMES[seed_advance]);
   if (headroom != 0.0) /* omit at 0 dB so pre-headroom specs are unchanged */
     cJSON_AddNumberToObject (root, "headroom", headroom);
   cJSON *arr = cJSON_AddArrayToObject (root, "segments");
   for (size_t i = 0; i < n_segs; i++)
     {
-      const wfm_segment_t *g = &segs[i];
+      const dp_wfm_segment_t *g = &segs[i];
       cJSON               *s = cJSON_CreateObject ();
       /* The segment's own rows, then its source: inline for one (the
          compact form a hand-written scene uses), as a "sum" array for more.
          Both forms are the same rows in the same order, so a key cannot be
          written by one and missed by the other. */
-      add_rows (s, WFM_SURF_SEGMENT, g);
+      add_rows (s, DP_WFM_SURF_SEGMENT, g);
       /* Sources that SET the segment's length -- a finite data source,
          a lone dsss burst -- make num_samples derived, so a record omits
          it exactly as a scene must: a count given beside them is refused,
@@ -1226,7 +1226,7 @@ dp_wfm_spec_to_json (const wfm_segment_t *segs, size_t n_segs, int repeat,
          default. The copy shares the source's pointers and is only read. */
       if (g->n_sources == 1)
         {
-          wfm_source_t one = g->sources[0];
+          dp_wfm_source_t one = g->sources[0];
           one.window       = dp_wfm_source_window (&one, g->fs);
           add_source_obj (s, &one);
         }
@@ -1236,7 +1236,7 @@ dp_wfm_spec_to_json (const wfm_segment_t *segs, size_t n_segs, int repeat,
           for (size_t k = 0; k < g->n_sources; k++)
             {
               cJSON       *so  = cJSON_CreateObject ();
-              wfm_source_t one = g->sources[k];
+              dp_wfm_source_t one = g->sources[k];
               one.window       = dp_wfm_source_window (&one, g->fs);
               add_source_obj (so, &one);
               cJSON_AddItemToArray (sum, so);
@@ -1259,16 +1259,16 @@ dp_wfm_spec_template_json (void)
    * the `sum` segment's first snr-bearing source (bpsk) anchors the floor
    * while the tone is placed above it — neither over-specifies (no snr+level
    * on a non-anchor), so dp_wfm_resolve_noise() accepts it. */
-  wfm_source_t tone = {
-    .type      = WFM_SYNTH_TONE,
+  dp_wfm_source_t tone = {
+    .type      = DP_WFM_SYNTH_TONE,
     .freq      = 1e5,
     .snr       = 20.0,
     .sps       = 8,
     .pn_length = 7,
     .seed      = 1,
   };
-  wfm_source_t bits = {
-    .type       = WFM_SYNTH_BITS,
+  dp_wfm_source_t bits = {
+    .type       = DP_WFM_SYNTH_BITS,
     .snr        = 30.0,
     .sps        = 8,
     .pn_length  = 7,
@@ -1276,13 +1276,13 @@ dp_wfm_spec_template_json (void)
     .modulation = 2, /* qpsk */
     /* A data source as a generated Field, sent as one frame with no check:
        2000 PN bits are 1000 qpsk symbols, the segment's 8000 samples. */
-    .data     = { .kind = WFM_SEQ_PN, .len = 2000, .reg_bits = 11 },
+    .data     = { .kind = DP_WFM_SEQ_PN, .len = 2000, .reg_bits = 11 },
     .pulse    = 1, /* rrc */
     .rrc_beta = 0.35,
     .rrc_span = 8,
   };
-  wfm_source_t mix[2] = {
-    { .type      = WFM_SYNTH_BPSK, /* anchor: sets the noise floor */
+  dp_wfm_source_t mix[2] = {
+    { .type      = DP_WFM_SYNTH_BPSK, /* anchor: sets the noise floor */
       .snr       = 20.0,
       .sps       = 8,
       .pn_length = 7,
@@ -1290,14 +1290,14 @@ dp_wfm_spec_template_json (void)
       .pulse     = 1,
       .rrc_beta  = 0.35,
       .rrc_span  = 8 },
-    { .type      = WFM_SYNTH_TONE, /* placed 10 dB above the floor */
+    { .type      = DP_WFM_SYNTH_TONE, /* placed 10 dB above the floor */
       .freq      = 2e5,
       .snr       = 10.0,
       .sps       = 8,
       .pn_length = 7,
       .seed      = 2 },
   };
-  wfm_segment_t segs[3] = {
+  dp_wfm_segment_t segs[3] = {
     { .sources = &tone, .n_sources = 1, .fs = 1e6, .num_samples = 10000 },
     /* No num_samples: a finite data source sets its own run (8000). */
     { .sources     = &bits,
@@ -1347,7 +1347,7 @@ dp_wfm_compose_from_json_data (const char *json, const char *base,
   cJSON *root = cJSON_Parse (json);
   if (!root)
     return NULL;
-  if (refuse_unknown_keys (root, WFM_JSON_ROOT, "the scene", why) != 0)
+  if (refuse_unknown_keys (root, DP_WFM_JSON_ROOT, "the scene", why) != 0)
     {
       cJSON_Delete (root);
       return NULL;
@@ -1366,11 +1366,11 @@ dp_wfm_compose_from_json_data (const char *json, const char *base,
   int seed_advance
       = name_index (cJSON_GetStringValue (cJSON_GetObjectItemCaseSensitive (
                         root, "seed_advance")),
-                    SEED_ADVANCE_NAMES, 3);
+                    DP_SEED_ADVANCE_NAMES, 3);
   if (seed_advance < 0)
-    seed_advance = WFM_SEED_ADVANCE_NONE;
+    seed_advance = DP_WFM_SEED_ADVANCE_NONE;
   size_t         n    = (size_t)cJSON_GetArraySize (arr);
-  wfm_segment_t *segs = calloc (n, sizeof (*segs));
+  dp_wfm_segment_t *segs = calloc (n, sizeof (*segs));
   if (!segs)
     {
       cJSON_Delete (root);
@@ -1384,7 +1384,7 @@ dp_wfm_compose_from_json_data (const char *json, const char *base,
      * both; a bad type / empty sum / OOM rejects the whole spec. */
     const cJSON  *sum  = cJSON_GetObjectItemCaseSensitive (s, "sum");
     const cJSON  *ty   = cJSON_GetObjectItemCaseSensitive (s, "type");
-    wfm_source_t *srcs = NULL;
+    dp_wfm_source_t *srcs = NULL;
     size_t        ns   = 0;
     char          where[WFM_JSON_PATH_MAX], at[WFM_JSON_PATH_MAX];
     json_path (where, sizeof where, "segments[%zu]", i);
@@ -1392,12 +1392,12 @@ dp_wfm_compose_from_json_data (const char *json, const char *base,
       goto reject;
     if (cJSON_IsArray (sum))
       {
-        if (refuse_unknown_keys (s, WFM_JSON_SUM_SEGMENT, where, why) != 0)
+        if (refuse_unknown_keys (s, DP_WFM_JSON_SUM_SEGMENT, where, why) != 0)
           goto reject;
         ns = (size_t)cJSON_GetArraySize (sum);
         if (ns < 1)
           goto reject;
-        srcs = dp_mallocn (ns, sizeof (wfm_source_t));
+        srcs = dp_mallocn (ns, sizeof (dp_wfm_source_t));
         if (!srcs)
           goto reject;
         size_t       k  = 0;
@@ -1405,7 +1405,7 @@ dp_wfm_compose_from_json_data (const char *json, const char *base,
         cJSON_ArrayForEach (so, sum)
         {
           json_path (at, sizeof at, "%s.sum[%zu]", where, k);
-          if (parse_source_obj (so, &srcs[k], base, &rp, WFM_JSON_SOURCE, at,
+          if (parse_source_obj (so, &srcs[k], base, &rp, DP_WFM_JSON_SOURCE, at,
                                 why)
               != 0)
             {
@@ -1420,10 +1420,10 @@ dp_wfm_compose_from_json_data (const char *json, const char *base,
     else
       {
         ns   = 1;
-        srcs = malloc (sizeof (wfm_source_t));
+        srcs = malloc (sizeof (dp_wfm_source_t));
         if (!srcs)
           goto reject;
-        if (parse_source_obj (s, &srcs[0], base, &rp, WFM_JSON_INLINE_SEGMENT,
+        if (parse_source_obj (s, &srcs[0], base, &rp, DP_WFM_JSON_INLINE_SEGMENT,
                               where, why)
             != 0)
           {
@@ -1431,11 +1431,11 @@ dp_wfm_compose_from_json_data (const char *json, const char *base,
             goto reject;
           }
       }
-    segs[i] = (wfm_segment_t){ .sources = srcs, .n_sources = ns };
+    segs[i] = (dp_wfm_segment_t){ .sources = srcs, .n_sources = ns };
     /* A segment has no required row, but a count it cannot hold -- a
        forged num_samples past what a size_t holds -- is refused here, with
        this segment's sources freed beside the ones before it. */
-    if (read_rows (s, WFM_SURF_SEGMENT, &segs[i], where, why) != 0)
+    if (read_rows (s, DP_WFM_SURF_SEGMENT, &segs[i], where, why) != 0)
       {
         free_src_bits (srcs, ns);
         free (srcs);
@@ -1534,7 +1534,7 @@ dp_wfm_compose_from_file_why (const char *path, const char **why)
      scene's, not the caller's working directory's. A path that names no
      directory is in the working directory, which a NULL base already
      means. */
-  const size_t n   = wfm_dir_len (path, WFM_PATH_WINDOWS);
+  const size_t n   = dp_wfm_dir_len (path, DP_WFM_PATH_WINDOWS);
   char        *dir = NULL;
   if (n)
     {
@@ -1554,17 +1554,17 @@ dp_wfm_compose_from_file_why (const char *path, const char **why)
  * struct: for a ranged field the struct still holds `lo`, and reporting that
  * is exactly the defect doppler#1086 measured at 1224 Hz and 6.0 dB out. */
 char *
-dp_wfm_draws_json (const wfm_segment_t *segs, size_t n_segs)
+dp_wfm_draws_json (const dp_wfm_segment_t *segs, size_t n_segs)
 {
   const size_t n_rows = dp_wfm_compose_draws (segs, n_segs, NULL, 0);
-  wfm_draw_t  *rows   = n_rows ? dp_xmallocn (n_rows, sizeof *rows) : NULL;
+  dp_wfm_draw_t  *rows   = n_rows ? dp_xmallocn (n_rows, sizeof *rows) : NULL;
   if (rows)
     (void)dp_wfm_compose_draws (segs, n_segs, rows, n_rows);
 
   cJSON *arr = dp_xnn (cJSON_CreateArray ());
   for (size_t i = 0; rows && i < n_rows; i++)
     {
-      const wfm_draw_t *d = &rows[i];
+      const dp_wfm_draw_t *d = &rows[i];
       cJSON            *o = dp_xnn (cJSON_CreateObject ());
       /* Where the row sits in the spec and in the stream. */
       cJSON_AddNumberToObject (o, "seg", (double)d->seg);
@@ -1590,7 +1590,7 @@ dp_wfm_draws_json (const wfm_segment_t *segs, size_t n_segs)
 }
 
 void
-dp_wfm_frame_free (wfm_frame_desc_t *d)
+dp_wfm_frame_free (dp_wfm_frame_desc_t *d)
 {
   if (!d)
     return;
@@ -1601,7 +1601,7 @@ dp_wfm_frame_free (wfm_frame_desc_t *d)
   free (d);
 }
 
-wfm_frame_desc_t *
+dp_wfm_frame_desc_t *
 dp_wfm_frame_from_json (const char *json, const char **why)
 {
   static const char *const not_obj
@@ -1622,7 +1622,7 @@ dp_wfm_frame_from_json (const char *json, const char **why)
       *why = not_obj;
       return NULL;
     }
-  wfm_frame_desc_t *d = dp_xcalloc (1, sizeof *d);
+  dp_wfm_frame_desc_t *d = dp_xcalloc (1, sizeof *d);
   if (read_frame_obj (root, d, "the frame", why) != 0)
     {
       if (!*why)
@@ -1635,7 +1635,7 @@ dp_wfm_frame_from_json (const char *json, const char **why)
 }
 
 char *
-dp_wfm_frame_to_json (const wfm_frame_desc_t *d)
+dp_wfm_frame_to_json (const dp_wfm_frame_desc_t *d)
 {
   if (!d)
     return NULL;
@@ -1645,18 +1645,18 @@ dp_wfm_frame_to_json (const wfm_frame_desc_t *d)
   return out;
 }
 
-wfm_frame_desc_t *
-dp_wfm_frame_copy (const wfm_frame_desc_t *src)
+dp_wfm_frame_desc_t *
+dp_wfm_frame_copy (const dp_wfm_frame_desc_t *src)
 {
   if (!src)
     return NULL;
-  wfm_frame_desc_t *d = dp_xmalloc (sizeof *d);
+  dp_wfm_frame_desc_t *d = dp_xmalloc (sizeof *d);
   *d                  = *src;
   /* Each literal field's bits are the caller's; the copy owns its own, so
      dp_wfm_frame_free() on it never reaches a buffer it did not allocate. */
   for (unsigned f = 0; f < d->n_fields; f++)
     {
-      const wfm_seq_t *q   = &src->field[f].seq;
+      const dp_wfm_seq_t *q   = &src->field[f].seq;
       d->field[f].seq.bits = NULL;
       if (q->bits && q->len)
         {

@@ -5,7 +5,7 @@
 samples. The object is not the filter: the power detector sits inside the
 loop and measures in *power*, so a quiet input's dB reading crawls up a
 concave log and the object settles more slowly than its filter predicts —
-by up to 5x at the shipped ``MPSK_RX_AGC_ALPHA`` of 0.01.
+by up to 5x at the shipped ``DP_MPSK_RX_AGC_ALPHA`` of 0.01.
 
 So ``1/(4*loop_bw)`` is a **floor**, not an estimate, and anything derived
 from it alone (a receiver's warm-up budget, say) is optimistic. This script

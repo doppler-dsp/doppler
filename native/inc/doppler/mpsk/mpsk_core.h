@@ -11,7 +11,7 @@
  *   - QPSK (M=4): (+-1 +- j)/sqrt(2)  (phi0 = pi/4, axis-separable I/Q)
  *   - 8PSK (M=8): exp(j*k*pi/4)       (phi0 = 0)
  *
- * The inline helpers (mpsk_constellation, mpsk_slice) are the C composition API
+ * The inline helpers (dp_mpsk_constellation, dp_mpsk_slice) are the C composition API
  * a carrier loop / receiver inlines per symbol; the module free functions
  * (mpsk_map/mpsk_demap and the differential variants) are the array Python face.
  * Memoryless functions are element-wise (one byte <-> one cf32); the differential
@@ -21,7 +21,7 @@
  * @code
  * // C: round-trip one QPSK symbol through the inline slicer
  * float _Complex ahat;
- * unsigned g = mpsk_slice((1.0f + 1.0f*I) * 0.70710678f, 4, &ahat); // -> 0
+ * unsigned g = dp_mpsk_slice((1.0f + 1.0f*I) * 0.70710678f, 4, &ahat); // -> 0
  * @endcode
  */
 #ifndef DP_MPSK_CORE_H
@@ -35,9 +35,9 @@
 extern "C" {
 #endif
 
-#ifndef MPSK_PI
+#ifndef DP_MPSK_PI
 /** @brief pi, in double precision, for the M-PSK phase arithmetic. */
-#define MPSK_PI 3.14159265358979323846
+#define DP_MPSK_PI 3.14159265358979323846
 #endif
 
 /**
@@ -46,7 +46,7 @@ extern "C" {
  * @return 1, 2 or 3 for M = 2, 4, 8; 0 for any other @p m (unsupported).
  */
 JM_FORCEINLINE int
-mpsk_bps (int m)
+dp_mpsk_bps (int m)
 {
   return (m == 2) ? 1 : (m == 4) ? 2 : (m == 8) ? 3 : 0;
 }
@@ -58,9 +58,9 @@ mpsk_bps (int m)
  *         every other @p m.
  */
 JM_FORCEINLINE double
-mpsk_phi0 (int m)
+dp_mpsk_phi0 (int m)
 {
-  return (m == 4) ? (MPSK_PI / 4.0) : 0.0;
+  return (m == 4) ? (DP_MPSK_PI / 4.0) : 0.0;
 }
 
 /**
@@ -69,18 +69,18 @@ mpsk_phi0 (int m)
  * @return Gray code of @p k; adjacent indices differ in one bit.
  */
 JM_FORCEINLINE unsigned
-mpsk_gray_encode (unsigned k)
+dp_mpsk_gray_encode (unsigned k)
 {
   return k ^ (k >> 1);
 }
 
 /**
- * @brief Gray code -> binary index (inverse of mpsk_gray_encode).
+ * @brief Gray code -> binary index (inverse of dp_mpsk_gray_encode).
  * @param g  Gray-coded label.
- * @return Binary index k with mpsk_gray_encode(k) == @p g.
+ * @return Binary index k with dp_mpsk_gray_encode(k) == @p g.
  */
 JM_FORCEINLINE unsigned
-mpsk_gray_decode (unsigned g)
+dp_mpsk_gray_decode (unsigned g)
 {
   unsigned k = g;
   while (g >>= 1)
@@ -93,22 +93,22 @@ mpsk_gray_decode (unsigned g)
  *
  * Maps the Gray-coded label byte (0..M-1) to its complex point
  * `exp(j*(2*pi*k/M + phi0))`, where `k = gray_decode(g)` is the constellation
- * index. Inverse of mpsk_slice()'s returned label.
+ * index. Inverse of dp_mpsk_slice()'s returned label.
  *
  * @param g  Gray label, masked to the low log2(M) bits.
  * @param m  M in {2,4,8}.
  * @return   Unit-amplitude constellation point.
  *
- * @note C only, with mpsk_slice(): both bodies use the C99 complex library,
+ * @note C only, with dp_mpsk_slice(): both bodies use the C99 complex library,
  *   which C++ does not have (dp_complex.h, "From C++"). A C++ caller uses
  *   the array functions, mpsk_map() and mpsk_demap().
  */
 #ifndef __cplusplus
 JM_FORCEINLINE float _Complex
-mpsk_constellation (unsigned g, int m)
+dp_mpsk_constellation (unsigned g, int m)
 {
-  unsigned k    = mpsk_gray_decode (g & (unsigned)(m - 1));
-  double   theta = 2.0 * MPSK_PI * (double)k / (double)m + mpsk_phi0 (m);
+  unsigned k    = dp_mpsk_gray_decode (g & (unsigned)(m - 1));
+  double   theta = 2.0 * DP_MPSK_PI * (double)k / (double)m + dp_mpsk_phi0 (m);
   return (float)cos (theta) + (float)sin (theta) * I;
 }
 
@@ -118,7 +118,7 @@ mpsk_constellation (unsigned g, int m)
  * Picks the constellation index nearest in phase, writes that unit-amplitude
  * point to @p ahat (the decision, for a decision-directed carrier error
  * `Im(y * conj(ahat))`), and returns the Gray-coded label byte. Inverse of
- * mpsk_constellation(). One atan2 per call (symbol-rate, not the sample loop).
+ * dp_mpsk_constellation(). One atan2 per call (symbol-rate, not the sample loop).
  *
  * @param y     Received symbol (any amplitude; only the phase is used).
  * @param m     M in {2,4,8}.
@@ -126,15 +126,15 @@ mpsk_constellation (unsigned g, int m)
  * @return      Gray-coded label (0..M-1).
  */
 JM_FORCEINLINE unsigned
-mpsk_slice (float _Complex y, int m, float _Complex *ahat)
+dp_mpsk_slice (float _Complex y, int m, float _Complex *ahat)
 {
-  double phi0 = mpsk_phi0 (m);
+  double phi0 = dp_mpsk_phi0 (m);
   double th   = atan2 ((double)cimagf (y), (double)crealf (y)) - phi0;
-  long   k    = lround (th * (double)m / (2.0 * MPSK_PI));
+  long   k    = lround (th * (double)m / (2.0 * DP_MPSK_PI));
   unsigned ki = (unsigned)(k & (long)(m - 1)); /* mod M (M power of two) */
-  double   ta = 2.0 * MPSK_PI * (double)ki / (double)m + phi0;
+  double   ta = 2.0 * DP_MPSK_PI * (double)ki / (double)m + phi0;
   *ahat       = (float)cos (ta) + (float)sin (ta) * I;
-  return mpsk_gray_encode (ki);
+  return dp_mpsk_gray_encode (ki);
 }
 #endif /* !__cplusplus */
 
@@ -143,7 +143,7 @@ mpsk_slice (float _Complex y, int m, float _Complex *ahat)
  *
  * The library's ONE bit <-> symbol polarity, stated where every caller can
  * inline it. A bit @c b is sent as `1 - 2*b` -- bit 0 is +1, bit 1 is -1,
- * which is mpsk_constellation() at m = 2 -- so the decision that inverts it
+ * which is dp_mpsk_constellation() at m = 2 -- so the decision that inverts it
  * maps a NEGATIVE value to 1 and zero or positive to 0. Exactly zero decides
  * to 0, so the rule is total and a round trip through dp_bin_to_nrz() is
  * exact.
@@ -160,7 +160,7 @@ mpsk_slice (float _Complex y, int m, float _Complex *ahat)
  * @return    1 if @p re < 0, else 0.
  */
 JM_FORCEINLINE uint8_t
-mpsk_bpsk_bit (double re)
+dp_mpsk_bpsk_bit (double re)
 {
   return (re < 0.0) ? 1u : 0u;
 }
@@ -361,12 +361,12 @@ int dp_mpsk_bits_per_symbol(int m);
  * Each axis carries `b = log2(M)/2` bits. Label bits `0 .. b-1` are the
  * in-phase axis and bits `b .. 2b-1` the quadrature axis, in transmission
  * order. On an axis the FIRST bit is the sign — the same polarity as
- * mpsk_bpsk_bit(): 0 is the positive half-plane, 1 the negative — and the
+ * dp_mpsk_bpsk_bit(): 0 is the positive half-plane, 1 the negative — and the
  * `b` bits, read as a number with the first bit most significant, are the
  * Gray code of the level's index counted from the largest positive level
  * down. So adjacent levels differ in exactly one bit, on both axes at once
  * (a slip to a neighbor is one bit error), and QAM-4 is QPSK point for point:
- * `qam_constellation (g, 4)` equals `mpsk_constellation (g, 4)`. 16-QAM per
+ * `dp_qam_constellation (g, 4)` equals `dp_mpsk_constellation (g, 4)`. 16-QAM per
  * axis reads `00 -> +3, 01 -> +1, 11 -> -1, 10 -> -3`.
  *
  * Levels are the odd integers `-(L-1) .. +(L-1)`, `L = 2^b`, scaled to
@@ -383,7 +383,7 @@ int dp_mpsk_bits_per_symbol(int m);
  */
 
 /** @brief Largest QAM bits per symbol (1024-QAM). */
-#define QAM_BPS_MAX 10
+#define DP_QAM_BPS_MAX 10
 
 /**
  * @brief Bits per QAM symbol = log2(M).
@@ -391,7 +391,7 @@ int dp_mpsk_bits_per_symbol(int m);
  * @return 2, 4, 6, 8 or 10; 0 for any other @p m (unsupported).
  */
 JM_FORCEINLINE int
-qam_bps (int m)
+dp_qam_bps (int m)
 {
   return (m == 4)     ? 2
          : (m == 16)  ? 4
@@ -407,7 +407,7 @@ qam_bps (int m)
  * @return `1 / sqrt (2 (M - 1) / 3)`.
  */
 JM_FORCEINLINE double
-qam_scale (int m)
+dp_qam_scale (int m)
 {
   return 1.0 / sqrt (2.0 * (double)(m - 1) / 3.0);
 }
@@ -419,14 +419,14 @@ qam_scale (int m)
  * The axis's bits sit LSB-first in the label, in transmission order; the
  * Gray code of a level index reads with the first transmitted bit as its
  * top bit. This is the one place that reversal is written, used by both
- * qam_constellation() and qam_slice().
+ * dp_qam_constellation() and dp_qam_slice().
  *
  * @param r  Label bits for one axis (only the low @p b are read).
  * @param b  Bits per axis, log2(M) / 2.
  * @return   The @p b bits reversed, as an integer in `[0, 2^b)`.
  */
 JM_FORCEINLINE unsigned
-qam_axis_gray (unsigned r, int b)
+dp_qam_axis_gray (unsigned r, int b)
 {
   unsigned g = 0;
   for (int t = 0; t < b; t++)
@@ -442,24 +442,24 @@ qam_axis_gray (unsigned r, int b)
  * @param m  M in {4, 16, 64, 256, 1024}.
  * @return   The point; 0 for an unsupported @p m.
  *
- * @note C only, with qam_slice(): both bodies use the C99 complex library,
+ * @note C only, with dp_qam_slice(): both bodies use the C99 complex library,
  *   which C++ does not have (dp_complex.h, "From C++"). A C++ caller uses
  *   the array functions, dp_qam_map() and dp_qam_demap().
  */
 #ifndef __cplusplus
 JM_FORCEINLINE float _Complex
-qam_constellation (unsigned g, int m)
+dp_qam_constellation (unsigned g, int m)
 {
-  const int nb = qam_bps (m);
+  const int nb = dp_qam_bps (m);
   if (nb == 0)
     return 0.0f;
   const int      b    = nb / 2;
   const unsigned mask = (1u << b) - 1u;
   /* index from the largest positive level down: j = gray_decode (g) */
   const int    L  = 1 << b;
-  const int    ji = (int)mpsk_gray_decode (qam_axis_gray (g & mask, b));
-  const int    jq = (int)mpsk_gray_decode (qam_axis_gray ((g >> b) & mask, b));
-  const double s  = qam_scale (m);
+  const int    ji = (int)dp_mpsk_gray_decode (dp_qam_axis_gray (g & mask, b));
+  const int    jq = (int)dp_mpsk_gray_decode (dp_qam_axis_gray ((g >> b) & mask, b));
+  const double s  = dp_qam_scale (m);
   return (float)(s * (double)(L - 1 - 2 * ji))
          + (float)(s * (double)(L - 1 - 2 * jq)) * I;
 }
@@ -469,7 +469,7 @@ qam_constellation (unsigned g, int m)
  *
  * The axes decide independently: each is quantized to the nearest level and
  * clamped to the outermost, which for a square constellation IS the nearest
- * point. Writes that point to @p ahat. Inverse of qam_constellation().
+ * point. Writes that point to @p ahat. Inverse of dp_qam_constellation().
  *
  * @param y     Received symbol; amplitude matters (unlike M-PSK).
  * @param m     M in {4, 16, 64, 256, 1024}.
@@ -477,9 +477,9 @@ qam_constellation (unsigned g, int m)
  * @return      The label (0 .. M-1); 0 for an unsupported @p m.
  */
 JM_FORCEINLINE unsigned
-qam_slice (float _Complex y, int m, float _Complex *ahat)
+dp_qam_slice (float _Complex y, int m, float _Complex *ahat)
 {
-  const int nb = qam_bps (m);
+  const int nb = dp_qam_bps (m);
   if (nb == 0)
     {
       *ahat = 0.0f;
@@ -487,7 +487,7 @@ qam_slice (float _Complex y, int m, float _Complex *ahat)
     }
   const int    b  = nb / 2;
   const int    L  = 1 << b;
-  const double s  = qam_scale (m);
+  const double s  = dp_qam_scale (m);
   double       ax[2] = { (double)crealf (y), (double)cimagf (y) };
   unsigned     lab[2];
   double       pt[2];
@@ -499,7 +499,7 @@ qam_slice (float _Complex y, int m, float _Complex *ahat)
         j = 0;
       if (j > L - 1)
         j = L - 1;
-      lab[a] = qam_axis_gray (mpsk_gray_encode ((unsigned)j), b);
+      lab[a] = dp_qam_axis_gray (dp_mpsk_gray_encode ((unsigned)j), b);
       pt[a]  = s * (double)(L - 1 - 2 * (int)j);
     }
   *ahat = (float)pt[0] + (float)pt[1] * I;

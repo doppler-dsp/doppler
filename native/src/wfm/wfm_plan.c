@@ -13,7 +13,7 @@
  *
  * Two noise reconstruction modes, matching the composer's own "1-source
  * vs N-source" split (see wfm_compose.c's top-of-file comment):
- *   - SHARED: a multi-source segment's resolve-appended WFM_SYNTH_NOISE
+ *   - SHARED: a multi-source segment's resolve-appended DP_WFM_SYNTH_NOISE
  *     source. Its amplitude is a pure external multiply (segment_noise_gain,
  *     the anchor/floor math), independent of any per-signal-source gain
  *     override.
@@ -29,7 +29,7 @@
 #include "doppler/clib_common.h"
 #include "doppler/jm_perf.h"
 #include "doppler/wfm/wfm_compose.h"
-#include "doppler/wfm/wfm_plan_dsp_hash.h" /* WFM_PLAN_DSP_HASH_U64 (configure-time) */
+#include "doppler/wfm/wfm_plan_dsp_hash.h" /* DP_WFM_PLAN_DSP_HASH_U64 (configure-time) */
 #include "doppler/wfm/wfm_private.h"
 #include "doppler/wfm_synth/wfm_synth_core.h"
 
@@ -61,7 +61,7 @@ typedef struct
   size_t   sig_off; /* offset into the plan's flat cache_sig[]/base_gain[]  */
   size_t   num_samples; /* on-time, fixed across every repeat instance      */
   size_t   repeats;     /* resolved: 0/1 both normalize to 1                */
-  unsigned ranged;      /* subset of WFM_RANGE_OFF_SAMPLES|DELAY_SAMPLES    */
+  unsigned ranged;      /* subset of DP_WFM_RANGE_OFF_SAMPLES|DELAY_SAMPLES    */
   size_t   off_lo, off_hi;
   size_t   delay_lo, delay_hi;
   int      gap_noise; /* 0 auto (gaps carry the floor), 1 off (hard zero) */
@@ -72,7 +72,7 @@ typedef struct
 
   int          has_noise; /* 1 -> a gap-spanning noise synth is built     */
   int          bundled;   /* 1 -> noise_src is the lone real-snr source   */
-  wfm_source_t noise_src; /* deep-copied owned arrays (freed at destroy)  */
+  dp_wfm_source_t noise_src; /* deep-copied owned arrays (freed at destroy)  */
   /* SHARED-only anchor bookkeeping (segment_noise_gain); unused when
    * bundled, since a bundled source's amplitude is baked into creation. */
   int    explicit_floor;
@@ -88,14 +88,14 @@ typedef struct
    * common case: the render then never leaves the cache), else the source's
    * index in the segment, which is half of the draw key. NULL arrays when no
    * slot of the segment has one. */
-  wfm_source_t *dop;
+  dp_wfm_source_t *dop;
   size_t       *dop_k;
   int           chain; /* a PERSIST channel ties this segment's instances */
 } wfm_plan_segment_t;
 
 #define DOP_NONE ((size_t)-1)
 
-struct wfm_plan
+struct dp_wfm_plan
 {
   size_t              n_segs;
   wfm_plan_segment_t *segs;
@@ -111,7 +111,7 @@ struct wfm_plan
 /* Free one source's owned arrays (mirrors wfm_compose.c's
  * free_segment_sources, but for a single embedded struct). */
 static void
-free_source_arrays (wfm_source_t *s)
+free_source_arrays (dp_wfm_source_t *s)
 {
   free (s->symbols);
   free ((void *)s->acq_code.bits);
@@ -134,7 +134,7 @@ dup_u8 (const uint8_t *src, size_t n)
  * fields are assumed already struct-copied by the caller). Returns 0, or
  * -1 on allocation failure (dst is left safe to free either way). */
 static int
-copy_source_arrays (wfm_source_t *dst, const wfm_source_t *src)
+copy_source_arrays (dp_wfm_source_t *dst, const dp_wfm_source_t *src)
 {
   dst->symbols        = NULL;
   dst->acq_code.bits  = NULL;
@@ -182,7 +182,7 @@ scale_into (float _Complex *restrict out, size_t len, float g, double phase,
         for (size_t i = 0; i < len; i++)
           out[i] = g * cache[i];
       else
-        wfm_add_scaled (out, cache, len, g);
+        dp_wfm_add_scaled (out, cache, len, g);
     }
   else
     {
@@ -247,14 +247,14 @@ build_gap_synth (const wfm_plan_segment_t *ps, double fs, double snr,
 {
   if (!ps->has_noise)
     return NULL;
-  wfm_source_t ns = ps->noise_src;
+  dp_wfm_source_t ns = ps->noise_src;
   ns.seed         = seed;
   double use_snr  = ns.snr;
   if (ps->bundled && snr_given)
     use_snr = snr;
   return dp_wfm_compose_build_synth (&ns, fs, ps->num_samples, ns.freq,
                                      use_snr, ns.f_end, 0,
-                                     WFM_SEED_ADVANCE_NONE, instance);
+                                     DP_WFM_SEED_ADVANCE_NONE, instance);
 }
 
 /* Draw noise_steps(n) from syn and add gain*sample into out (used for both
@@ -269,7 +269,7 @@ add_noise (dp_wfm_synth_state_t *syn, float _Complex *out, size_t n,
   if (!tmp)
     return;
   dp_wfm_synth_noise_steps (syn, tmp, n);
-  wfm_add_scaled (out, tmp, n, gain); /* the one accumulate (wfm_private.h) */
+  dp_wfm_add_scaled (out, tmp, n, gain); /* the one accumulate (wfm_private.h) */
   free (tmp);
 }
 
@@ -320,7 +320,7 @@ plan_feed (void *ctx, float _Complex *dst, size_t n, int signal)
           f->tmp_cap = n;
         }
       dp_wfm_synth_noise_steps (f->noise, f->tmp, n);
-      wfm_add_scaled (dst, f->tmp, n, 1.0f);
+      dp_wfm_add_scaled (dst, f->tmp, n, 1.0f);
     }
 }
 
@@ -332,7 +332,7 @@ plan_feed (void *ctx, float _Complex *dst, size_t n, int signal)
  * @p gap_off: the segment's gaps are hard zeros and are never pulled, so the
  * channel's input starts at ON, the same rule start_segment applies. */
 static float _Complex *
-render_doppler_source (const wfm_source_t *d, double fs, double doppler,
+render_doppler_source (const dp_wfm_source_t *d, double fs, double doppler,
                        double doppler_rate, dp_doppler_channel_state_t *borrow,
                        const float _Complex *cache, size_t dly, size_t on,
                        size_t out_len, int gap_off, double phase,
@@ -344,7 +344,7 @@ render_doppler_source (const wfm_source_t *d, double fs, double doppler,
       f.rotate = 1;
       f.rot    = cexpf ((float _Complex) (I * phase));
     }
-  wfm_render_t *r
+  dp_wfm_render_t *r
       = dp_wfm_render_from_feed (d, fs, doppler, doppler_rate, borrow,
                                  gap_off ? 0u : dly, on, plan_feed, &f);
   float _Complex *y = NULL;
@@ -361,7 +361,7 @@ render_doppler_source (const wfm_source_t *d, double fs, double doppler,
 /* Everything one render needs besides which instance it is rendering. */
 typedef struct
 {
-  const wfm_plan_t            *p;
+  const dp_wfm_plan_t            *p;
   const double                *gains_db, *phases;
   const int                   *enable;
   double                       snr;
@@ -388,14 +388,14 @@ instance_gaps (const mat_ctx_t *m, const wfm_plan_segment_t *ps, size_t si,
                size_t inst, size_t *dly, size_t *off)
 {
   uint32_t draw_seed = m->seed_given ? (uint32_t)m->seed : ps->dseed;
-  *dly = (ps->ranged & WFM_RANGE_DELAY_SAMPLES)
+  *dly = (ps->ranged & DP_WFM_RANGE_DELAY_SAMPLES)
              ? dp__wfm_draw_samples (draw_seed, 0, inst, si,
-                                     WFM_RANGE_DELAY_SAMPLES, ps->delay_lo,
+                                     DP_WFM_RANGE_DELAY_SAMPLES, ps->delay_lo,
                                      ps->delay_hi)
              : ps->delay_lo;
-  *off = (ps->ranged & WFM_RANGE_OFF_SAMPLES)
+  *off = (ps->ranged & DP_WFM_RANGE_OFF_SAMPLES)
              ? dp__wfm_draw_samples (draw_seed, 0, inst, si,
-                                     WFM_RANGE_OFF_SAMPLES, ps->off_lo,
+                                     DP_WFM_RANGE_OFF_SAMPLES, ps->off_lo,
                                      ps->off_hi)
              : ps->off_lo;
 }
@@ -427,7 +427,7 @@ instance_failed (const mat_ctx_t *m, const wfm_plan_segment_t *ps, size_t si,
       size_t gi = ps->sig_off + kk;
       if (m->enable && !m->enable[gi])
         continue;
-      wfm_source_t d = ps->dop[kk];
+      dp_wfm_source_t d = ps->dop[kk];
       if (m->seed_given)
         d.seed = (uint32_t)m->seed;
       wfm_src_draw_t v;
@@ -466,7 +466,7 @@ y_one (size_t w, void *ctx)
   const mat_ctx_t *m  = j->m;
   size_t           kk = j->kks[w];
   size_t           gi = j->ps->sig_off + kk;
-  wfm_source_t     d  = j->ps->dop[kk];
+  dp_wfm_source_t     d  = j->ps->dop[kk];
   if (m->seed_given)
     d.seed = (uint32_t)m->seed;
   wfm_src_draw_t v;
@@ -488,7 +488,7 @@ static size_t
 materialize_instance (const mat_ctx_t *m, size_t si, size_t inst, size_t pos,
                       int par_src)
 {
-  const wfm_plan_t         *p        = m->p;
+  const dp_wfm_plan_t         *p        = m->p;
   const wfm_plan_segment_t *ps       = &p->segs[si];
   const double             *gains_db = m->gains_db;
   const double             *phases   = m->phases;
@@ -666,7 +666,7 @@ inst_one (size_t inst, void *ctx)
  * them in order, as compose() does, and fans out across its sources instead.
  * Either way every sample is the same number the serial render gives. */
 static size_t
-materialize (const wfm_plan_t *p, const double *gains_db, const double *phases,
+materialize (const dp_wfm_plan_t *p, const double *gains_db, const double *phases,
              const int *enable, double snr, int snr_given, uint64_t seed,
              int seed_given, float _Complex *out)
 {
@@ -718,10 +718,10 @@ materialize (const wfm_plan_t *p, const double *gains_db, const double *phases,
  * so its AWGN is baked into synth creation rather than being a separable
  * external multiply (see the top-of-file note). */
 static int
-is_bundled (const wfm_segment_t *g)
+is_bundled (const dp_wfm_segment_t *g)
 {
-  return g->n_sources == 1 && g->sources[0].type != WFM_SYNTH_NOISE
-         && g->sources[0].snr < WFM_SYNTH_SNR_CLEAN;
+  return g->n_sources == 1 && g->sources[0].type != DP_WFM_SYNTH_NOISE
+         && g->sources[0].snr < DP_WFM_SYNTH_SNR_CLEAN;
 }
 
 /* Cache-slot geometry for one segment: how many flat slots it needs
@@ -740,14 +740,14 @@ is_bundled (const wfm_segment_t *g)
  * with) whose baked-in noise amplitude rides on base_gain, which the fold
  * would overwrite with 1.0. */
 static int
-segment_slots (const wfm_segment_t *g, size_t *n_sig, size_t *n_bg)
+segment_slots (const dp_wfm_segment_t *g, size_t *n_sig, size_t *n_bg)
 {
   size_t n_src = 0, bg = 0;
   int    fg = 0;
   for (size_t k = 0; k < g->n_sources; k++)
     {
-      const wfm_source_t *s = &g->sources[k];
-      if (s->type == WFM_SYNTH_NOISE)
+      const dp_wfm_source_t *s = &g->sources[k];
+      if (s->type == DP_WFM_SYNTH_NOISE)
         continue;
       n_src++;
       if (!s->background)
@@ -768,7 +768,7 @@ segment_slots (const wfm_segment_t *g, size_t *n_sig, size_t *n_bg)
  * *ps. Returns 0 on success, -1 on an out-of-scope condition.
  *
  * Both noise-source copies below drop `frame`, which is a lifetime statement
- * rather than an optimisation (doppler#1158). `wfm_source_t.frame` is
+ * rather than an optimisation (doppler#1158). `dp_wfm_source_t.frame` is
  * BORROWED — it points at a description the caller owns. copy_source_arrays()
  * deep-copies every other array precisely so a Plan outlives the segments it
  * was built from, and plan_build() then destroys the composer that parsed
@@ -786,25 +786,25 @@ segment_slots (const wfm_segment_t *g, size_t *n_sig, size_t *n_bg)
  * composer plan_build() destroys, and the noise copy only draws AWGN: the
  * signal its frames carry is what cache_sig already holds. */
 static void
-drop_borrowed (wfm_source_t *s)
+drop_borrowed (dp_wfm_source_t *s)
 {
   s->frame          = NULL;
-  s->data           = (wfm_seq_t){ 0 };
-  s->fill           = (wfm_seq_t){ 0 };
+  s->data           = (dp_wfm_seq_t){ 0 };
+  s->fill           = (dp_wfm_seq_t){ 0 };
   s->data_from_file = NULL;
   /* An ofdm source's MAC header is part of the PSDU the signal carries, which
      cache_sig holds; the noise copy renders no PPDU, so it keeps no header
      (a struct-copied pointer to the composer's bits would dangle). */
-  s->mac_header = (wfm_seq_t){ 0 };
+  s->mac_header = (dp_wfm_seq_t){ 0 };
 }
 
 static int
-resolve_segment_noise (wfm_plan_segment_t *ps, const wfm_segment_t *g)
+resolve_segment_noise (wfm_plan_segment_t *ps, const dp_wfm_segment_t *g)
 {
   size_t n_noise   = 0;
   int    noise_idx = -1;
   for (size_t k = 0; k < g->n_sources; k++)
-    if (g->sources[k].type == WFM_SYNTH_NOISE)
+    if (g->sources[k].type == DP_WFM_SYNTH_NOISE)
       {
         n_noise++;
         noise_idx = (int)k;
@@ -813,12 +813,12 @@ resolve_segment_noise (wfm_plan_segment_t *ps, const wfm_segment_t *g)
     return -1; /* at most one noise source, and it must be trailing */
 
   ps->bundled   = (g->n_sources == 1 && n_noise == 0
-                   && g->sources[0].snr < WFM_SYNTH_SNR_CLEAN);
+                   && g->sources[0].snr < DP_WFM_SYNTH_SNR_CLEAN);
   ps->has_noise = (n_noise > 0) || ps->bundled;
 
   if (n_noise > 0)
     {
-      const wfm_source_t *nsrc = &g->sources[noise_idx];
+      const dp_wfm_source_t *nsrc = &g->sources[noise_idx];
       ps->noise_src            = *nsrc;
       /* Borrowed, and not ours to keep — see the note above. */
       drop_borrowed (&ps->noise_src);
@@ -827,7 +827,7 @@ resolve_segment_noise (wfm_plan_segment_t *ps, const wfm_segment_t *g)
       ps->explicit_floor = 1;
       ps->floor_db       = nsrc->level;
       for (size_t j = 0; j < g->n_sources; j++)
-        if (g->sources[j].type != WFM_SYNTH_NOISE
+        if (g->sources[j].type != DP_WFM_SYNTH_NOISE
             && g->sources[j].seed == nsrc->seed)
           {
             ps->explicit_floor = 0;
@@ -837,7 +837,7 @@ resolve_segment_noise (wfm_plan_segment_t *ps, const wfm_segment_t *g)
             ps->anchor_sps     = g->sources[j].sps;
             ps->anchor_sf      = g->sources[j].data_code.len;
             ps->anchor_sym_span
-                = (g->sources[j].type == WFM_SYNTH_DSSS
+                = (g->sources[j].type == DP_WFM_SYNTH_DSSS
                    && g->sources[j].symbol_rate > 0.0 && g->fs > 0.0)
                       ? g->fs / g->sources[j].symbol_rate
                       : 0.0;
@@ -864,8 +864,8 @@ resolve_segment_noise (wfm_plan_segment_t *ps, const wfm_segment_t *g)
  * own — a member of the background fold, whose slot holds the composite.
  * Returns 0, or -1 if the synth could not be built. */
 static int
-render_source_into (const wfm_segment_t *g, const wfm_plan_segment_t *ps,
-                    const wfm_source_t *src, const plan_loaded_t *loaded,
+render_source_into (const dp_wfm_segment_t *g, const wfm_plan_segment_t *ps,
+                    const dp_wfm_source_t *src, const plan_loaded_t *loaded,
                     size_t slot, float _Complex *buf)
 {
   size_t n = g->num_samples;
@@ -876,14 +876,14 @@ render_source_into (const wfm_segment_t *g, const wfm_plan_segment_t *ps,
       return 0;
     }
 
-  double cache_snr = ps->bundled ? WFM_SYNTH_SNR_CLEAN : src->snr;
+  double cache_snr = ps->bundled ? DP_WFM_SYNTH_SNR_CLEAN : src->snr;
   /* Doppler 0/0: what is cached is the signal BEFORE the channel. The channel
      is stateful and runs through the gaps, so it cannot live in a per-source
      on-time cache; it is applied at render time, over the cached signal,
      through the composer's own renderer (see render_doppler_source). */
-  wfm_render_t *r = dp_wfm_compose_build_render (
+  dp_wfm_render_t *r = dp_wfm_compose_build_render (
       src, g->fs, n, src->freq, cache_snr, src->f_end, 0.0, 0.0, 0,
-      WFM_SEED_ADVANCE_NONE, 0, NULL);
+      DP_WFM_SEED_ADVANCE_NONE, 0, NULL);
   if (!r)
     return -1;
   dp_wfm_render_steps (r, buf, n);
@@ -901,8 +901,8 @@ render_source_into (const wfm_segment_t *g, const wfm_plan_segment_t *ps,
  * stay NULL from calloc). */
 typedef struct
 {
-  wfm_plan_t               *p;
-  const wfm_segment_t      *g;
+  dp_wfm_plan_t               *p;
+  const dp_wfm_segment_t      *g;
   const wfm_plan_segment_t *ps;
   const size_t             *src_idx; /* g->sources index for work item w    */
   const size_t             *slot;    /* flat cache_sig/base_gain index for w */
@@ -914,7 +914,7 @@ static void
 cache_build_one (size_t w, void *ctx)
 {
   cache_work_t       *cw   = (cache_work_t *)ctx;
-  const wfm_source_t *src  = &cw->g->sources[cw->src_idx[w]];
+  const dp_wfm_source_t *src  = &cw->g->sources[cw->src_idx[w]];
   size_t              slot = cw->slot[w];
 
   /* base_gain is a pure function of the source level — always cheap. */
@@ -954,7 +954,7 @@ cache_build_one (size_t w, void *ctx)
  * cache_build_one, so a group fans out across cores. */
 typedef struct
 {
-  const wfm_segment_t      *g;
+  const dp_wfm_segment_t      *g;
   const wfm_plan_segment_t *ps;
   const size_t             *bg_idx; /* g->sources index for work item w   */
   float _Complex          **tmp;    /* [group] caller-owned scratch bufs  */
@@ -1011,8 +1011,8 @@ fold_combine_chunk (size_t c, void *ctx)
  * the prefix; see the note there). Returns 0, or -1 on allocation/synth
  * failure. */
 static int
-fold_background (wfm_plan_t *p, const wfm_plan_segment_t *ps,
-                 const wfm_segment_t *g, const plan_loaded_t *loaded,
+fold_background (dp_wfm_plan_t *p, const wfm_plan_segment_t *ps,
+                 const dp_wfm_segment_t *g, const plan_loaded_t *loaded,
                  size_t n_bg)
 {
   size_t n    = g->num_samples;
@@ -1057,8 +1057,8 @@ fold_background (wfm_plan_t *p, const wfm_plan_segment_t *ps,
       size_t m = 0;
       for (size_t k = 0; k < g->n_sources && m < n_bg; k++)
         {
-          const wfm_source_t *s = &g->sources[k];
-          if (s->type == WFM_SYNTH_NOISE || !s->background)
+          const dp_wfm_source_t *s = &g->sources[k];
+          if (s->type == DP_WFM_SYNTH_NOISE || !s->background)
             continue;
           bg_idx[m] = k;
           gain[m]   = (float)pow (10.0, s->level / 20.0);
@@ -1115,15 +1115,15 @@ fold_background (wfm_plan_t *p, const wfm_plan_segment_t *ps,
  * non-zero value AND for a ranged one: a ranged Doppler's `lo` may be zero
  * while its draw is not, so the decision cannot be made from the scalar. */
 static int
-source_has_doppler (const wfm_source_t *s)
+source_has_doppler (const dp_wfm_source_t *s)
 {
   return s->doppler != 0.0 || s->doppler_rate != 0.0
-         || (s->ranged & (WFM_RANGE_DOPPLER | WFM_RANGE_DOPPLER_RATE));
+         || (s->ranged & (DP_WFM_RANGE_DOPPLER | DP_WFM_RANGE_DOPPLER_RATE));
 }
 
 static int
-cache_segment_signals (wfm_plan_t *p, wfm_plan_segment_t *ps,
-                       const wfm_segment_t *g, const plan_loaded_t *loaded,
+cache_segment_signals (dp_wfm_plan_t *p, wfm_plan_segment_t *ps,
+                       const dp_wfm_segment_t *g, const plan_loaded_t *loaded,
                        size_t n_bg)
 {
   /* Flatten the foreground sources to work items with their distinct cache
@@ -1140,7 +1140,7 @@ cache_segment_signals (wfm_plan_t *p, wfm_plan_segment_t *ps,
   size_t si = ps->sig_off + (n_bg > 0 ? 1 : 0);
   for (size_t k = 0; k < g->n_sources; k++)
     {
-      if (g->sources[k].type == WFM_SYNTH_NOISE)
+      if (g->sources[k].type == DP_WFM_SYNTH_NOISE)
         continue;
       if (n_bg > 0 && g->sources[k].background)
         continue;
@@ -1158,14 +1158,14 @@ cache_segment_signals (wfm_plan_t *p, wfm_plan_segment_t *ps,
           /* Scalars only: the draw reads seed, ranges and the Doppler pair,
              and the owned arrays are neither needed nor ours once the
              composer this was parsed into is destroyed. */
-          wfm_source_t *d = &ps->dop[si - ps->sig_off];
+          dp_wfm_source_t *d = &ps->dop[si - ps->sig_off];
           *d              = g->sources[k];
           drop_borrowed (d);
           d->symbols                  = NULL;
           d->acq_code.bits            = NULL;
           d->data_code.bits           = NULL;
           ps->dop_k[si - ps->sig_off] = k;
-          if (g->sources[k].doppler_lifetime == WFM_DOPPLER_PERSIST)
+          if (g->sources[k].doppler_lifetime == DP_WFM_DOPPLER_PERSIST)
             ps->chain = p->persists = 1;
         }
       nw++;
@@ -1190,7 +1190,7 @@ cache_segment_signals (wfm_plan_t *p, wfm_plan_segment_t *ps,
  * build every segment descriptor, and fill each source's cache — from @p
  * loaded (the restore fast-path) where the fingerprint and length match, else
  * via the DSP. `loaded == NULL` is a plain prepare(). */
-static wfm_plan_t *
+static dp_wfm_plan_t *
 plan_build (const char *spec_json, const plan_loaded_t *loaded)
 {
   if (!spec_json)
@@ -1201,10 +1201,10 @@ plan_build (const char *spec_json, const plan_loaded_t *loaded)
 
   size_t               n_segs;
   int                  repeat, cont;
-  const wfm_segment_t *segs
+  const dp_wfm_segment_t *segs
       = dp_wfm_compose_segments (cs, &n_segs, &repeat, &cont);
 
-  wfm_plan_t *p = NULL;
+  dp_wfm_plan_t *p = NULL;
   if (!segs || n_segs == 0 || repeat || cont)
     goto done; /* unbounded repeat/continuous: no fixed capacity (gh-410) */
 
@@ -1212,22 +1212,22 @@ plan_build (const char *spec_json, const plan_loaded_t *loaded)
   size_t total_sig = 0;
   for (size_t i = 0; i < n_segs; i++)
     {
-      const wfm_segment_t *g = &segs[i];
+      const dp_wfm_segment_t *g = &segs[i];
       if (g->num_samples == 0 || g->n_sources == 0)
         goto done;
-      if (g->ranged & WFM_RANGE_NUM_SAMPLES)
+      if (g->ranged & DP_WFM_RANGE_NUM_SAMPLES)
         goto done; /* a ranged on-time would invalidate the fixed cache */
       if (g->fs != segs[0].fs)
         goto done; /* one global sample rate across the whole scene */
       for (size_t k = 0; k < g->n_sources; k++)
         {
-          const wfm_source_t *src = &g->sources[k];
+          const dp_wfm_source_t *src = &g->sources[k];
           /* Any ranged field but the two Doppler ones is ambiguous for a
              static cache: redrawing it would change the cached signal. A
              ranged Doppler does not -- the cache is the signal BEFORE the
              channel, so the draw only changes what the channel does to it. */
           if (src->ranged
-              & ~(unsigned)(WFM_RANGE_DOPPLER | WFM_RANGE_DOPPLER_RATE))
+              & ~(unsigned)(DP_WFM_RANGE_DOPPLER | DP_WFM_RANGE_DOPPLER_RATE))
             goto done;
           /* A Doppler channel is applied at RENDER time over the cached
              signal, through the composer's own renderer, so everything the
@@ -1277,7 +1277,7 @@ plan_build (const char *spec_json, const plan_loaded_t *loaded)
   size_t worst_len = 0;
   for (size_t i = 0; i < n_segs; i++)
     {
-      const wfm_segment_t *g  = &segs[i];
+      const dp_wfm_segment_t *g  = &segs[i];
       wfm_plan_segment_t  *ps = &p->segs[i];
 
       size_t seg_sig, seg_bg;
@@ -1292,7 +1292,7 @@ plan_build (const char *spec_json, const plan_loaded_t *loaded)
       ps->repeats     = g->repeats ? g->repeats : 1;
       ps->dseed       = g->n_sources ? g->sources[0].seed : 1u;
       ps->ranged
-          = g->ranged & (WFM_RANGE_OFF_SAMPLES | WFM_RANGE_DELAY_SAMPLES);
+          = g->ranged & (DP_WFM_RANGE_OFF_SAMPLES | DP_WFM_RANGE_DELAY_SAMPLES);
       ps->off_lo    = g->off_samples;
       ps->off_hi    = g->off_samples_hi;
       ps->delay_lo  = g->delay_samples;
@@ -1312,8 +1312,8 @@ plan_build (const char *spec_json, const plan_loaded_t *loaded)
       sig_off += ps->n_sig;
 
       size_t off_worst
-          = (ps->ranged & WFM_RANGE_OFF_SAMPLES) ? ps->off_hi : ps->off_lo;
-      size_t delay_worst = (ps->ranged & WFM_RANGE_DELAY_SAMPLES)
+          = (ps->ranged & DP_WFM_RANGE_OFF_SAMPLES) ? ps->off_hi : ps->off_lo;
+      size_t delay_worst = (ps->ranged & DP_WFM_RANGE_DELAY_SAMPLES)
                                ? ps->delay_hi
                                : ps->delay_lo;
       worst_len += ps->repeats * (delay_worst + ps->num_samples + off_worst);
@@ -1325,26 +1325,26 @@ done:
   return p;
 }
 
-wfm_plan_t *
+dp_wfm_plan_t *
 dp_wfm_plan_prepare (const char *spec_json)
 {
   return plan_build (spec_json, NULL);
 }
 
 size_t
-dp_wfm_plan_len (const wfm_plan_t *p)
+dp_wfm_plan_len (const dp_wfm_plan_t *p)
 {
   return p ? p->len : 0;
 }
 
 size_t
-dp_wfm_plan_n_sources (const wfm_plan_t *p)
+dp_wfm_plan_n_sources (const dp_wfm_plan_t *p)
 {
   return p ? p->n_sig : 0;
 }
 
 uint64_t
-dp_wfm_plan_anchor_seed (const wfm_plan_t *p)
+dp_wfm_plan_anchor_seed (const dp_wfm_plan_t *p)
 {
   if (!p)
     return 0;
@@ -1375,7 +1375,7 @@ read_dbl_array (const cJSON *root, const char *key, double *dst, size_t n)
 }
 
 int
-dp_wfm_plan_check_snr (const wfm_plan_t *p)
+dp_wfm_plan_check_snr (const dp_wfm_plan_t *p)
 {
   if (p)
     for (size_t i = 0; i < p->n_segs; i++)
@@ -1425,7 +1425,7 @@ is_enable_entry (const cJSON *e)
  * checked; a key the Plan does not know is refused, so a typo (`"gain"`)
  * cannot read as the baseline. */
 static const char *
-overrides_why (const wfm_plan_t *p, const cJSON *root)
+overrides_why (const dp_wfm_plan_t *p, const cJSON *root)
 {
   if (!cJSON_IsObject (root))
     return DP_WFM_PLAN_WHY_NOT_OBJECT;
@@ -1470,7 +1470,7 @@ overrides_why (const wfm_plan_t *p, const cJSON *root)
 }
 
 int
-dp_wfm_plan_check_overrides_why (const wfm_plan_t *p,
+dp_wfm_plan_check_overrides_why (const dp_wfm_plan_t *p,
                                  const char *overrides_json, const char **why)
 {
   const char *r = NULL;
@@ -1488,13 +1488,13 @@ dp_wfm_plan_check_overrides_why (const wfm_plan_t *p,
 }
 
 int
-dp_wfm_plan_check_overrides (const wfm_plan_t *p, const char *overrides_json)
+dp_wfm_plan_check_overrides (const dp_wfm_plan_t *p, const char *overrides_json)
 {
   return dp_wfm_plan_check_overrides_why (p, overrides_json, NULL);
 }
 
 size_t
-dp_wfm_plan_render (const wfm_plan_t *p, const char *overrides_json,
+dp_wfm_plan_render (const dp_wfm_plan_t *p, const char *overrides_json,
                     float _Complex *out)
 {
   if (!p)
@@ -1565,7 +1565,7 @@ dp_wfm_plan_render (const wfm_plan_t *p, const char *overrides_json,
 }
 
 size_t
-dp_wfm_plan_at (const wfm_plan_t *p, double snr, uint64_t seed,
+dp_wfm_plan_at (const dp_wfm_plan_t *p, double snr, uint64_t seed,
                 float _Complex *out)
 {
   if (dp_wfm_plan_check_snr (p) != DP_OK)
@@ -1576,7 +1576,7 @@ dp_wfm_plan_at (const wfm_plan_t *p, double snr, uint64_t seed,
 }
 
 void
-dp_wfm_plan_destroy (wfm_plan_t *p)
+dp_wfm_plan_destroy (dp_wfm_plan_t *p)
 {
   if (!p)
     return;
@@ -1606,7 +1606,7 @@ dp_wfm_plan_destroy (wfm_plan_t *p)
  *   [4]  u16 version   = WFM_PLAN_BLOB_VERSION
  *   [6]  u8  endian    = 1 little / 0 big (host, checked on restore)
  *   [7]  u8  reserved  = 0
- *   [8]  u64 dsp_hash  = WFM_PLAN_DSP_HASH_U64 at save time
+ *   [8]  u64 dsp_hash  = DP_WFM_PLAN_DSP_HASH_U64 at save time
  *   [16] u64 spec_len  = strlen(spec_json)         (no NUL stored)
  *   [24] spec bytes    [spec_len]
  *        u64 n_sig
@@ -1630,7 +1630,7 @@ host_is_little (void)
 }
 
 size_t
-dp_wfm_plan_save_bytes (const wfm_plan_t *p)
+dp_wfm_plan_save_bytes (const dp_wfm_plan_t *p)
 {
   if (!p)
     return 0;
@@ -1656,7 +1656,7 @@ dp_wfm_plan_save_bytes (const wfm_plan_t *p)
 /* Length of the cache buffer at flat source index k (its segment's on-time).
  */
 static size_t
-sig_len (const wfm_plan_t *p, size_t k)
+sig_len (const dp_wfm_plan_t *p, size_t k)
 {
   for (size_t s = 0; s < p->n_segs; s++)
     if (k >= p->segs[s].sig_off && k < p->segs[s].sig_off + p->segs[s].n_sig)
@@ -1665,14 +1665,14 @@ sig_len (const wfm_plan_t *p, size_t k)
 }
 
 size_t
-dp_wfm_plan_save (const wfm_plan_t *p, void *blob)
+dp_wfm_plan_save (const dp_wfm_plan_t *p, void *blob)
 {
   if (!p || !blob)
     return 0;
   uint8_t *const start   = (uint8_t *)blob;
   uint8_t       *q       = start;
   size_t         splen   = strlen (p->spec_json);
-  uint64_t       hash    = (uint64_t)WFM_PLAN_DSP_HASH_U64;
+  uint64_t       hash    = (uint64_t)DP_WFM_PLAN_DSP_HASH_U64;
   uint64_t       n_sig   = (uint64_t)p->n_sig;
   uint64_t       splen64 = (uint64_t)splen;
 
@@ -1702,7 +1702,7 @@ dp_wfm_plan_save (const wfm_plan_t *p, void *blob)
   return (size_t)(q - start);
 }
 
-wfm_plan_t *
+dp_wfm_plan_t *
 dp_wfm_plan_restore (const void *blob, size_t n)
 {
   if (!blob || n < 24)
@@ -1748,7 +1748,7 @@ dp_wfm_plan_restore (const void *blob, size_t n)
   plan_loaded_t         *use       = NULL;
   size_t                *lens      = NULL;
   const float _Complex **bufs      = NULL;
-  int                    fp_ok     = (hash == (uint64_t)WFM_PLAN_DSP_HASH_U64);
+  int                    fp_ok     = (hash == (uint64_t)DP_WFM_PLAN_DSP_HASH_U64);
   int                    layout_ok = 1;
   /* The table's two arrays are sized from a count the blob claims. Every
    * entry takes at least its 8-byte length in the blob, so a count above
@@ -1808,7 +1808,7 @@ dp_wfm_plan_restore (const void *blob, size_t n)
       use         = &loaded;
     }
 
-  wfm_plan_t *p = plan_build (spec, use);
+  dp_wfm_plan_t *p = plan_build (spec, use);
   free (lens);
   free (bufs);
   free (spec);
@@ -1816,7 +1816,7 @@ dp_wfm_plan_restore (const void *blob, size_t n)
 }
 
 int
-dp_wfm_plan_dump (const wfm_plan_t *p, const char *path)
+dp_wfm_plan_dump (const dp_wfm_plan_t *p, const char *path)
 {
   if (!p || !path)
     return -1;
@@ -1838,7 +1838,7 @@ dp_wfm_plan_dump (const wfm_plan_t *p, const char *path)
   return (fclose (f) == 0 && wrote == n) ? 0 : -1;
 }
 
-wfm_plan_t *
+dp_wfm_plan_t *
 dp_wfm_plan_load (const char *path)
 {
   if (!path)
@@ -1865,7 +1865,7 @@ dp_wfm_plan_load (const char *path)
     }
   size_t got = fread (blob, 1, (size_t)sz, f);
   fclose (f);
-  wfm_plan_t *p = (got == (size_t)sz) ? dp_wfm_plan_restore (blob, got) : NULL;
+  dp_wfm_plan_t *p = (got == (size_t)sz) ? dp_wfm_plan_restore (blob, got) : NULL;
   free (blob);
   return p;
 }

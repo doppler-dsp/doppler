@@ -26,7 +26,7 @@ dp_Resampler_reset (dp_Resampler_state_t *state)
 }
 
 /* Serializable state — forwarded to the resamp leaf (this type is a typedef
- * alias for resamp_state_t), so the blob carries the leaf's RSMP envelope. */
+ * alias for dp_resamp_state_t), so the blob carries the leaf's RSMP envelope. */
 
 size_t
 dp_Resampler_state_bytes (const dp_Resampler_state_t *state)
@@ -50,7 +50,7 @@ size_t
 dp_Resampler_execute_max_out (dp_Resampler_state_t *state)
 {
   (void)state;
-  return RESAMPLER_MAX_OUT;
+  return DP_RESAMPLER_MAX_OUT;
 }
 
 size_t
@@ -66,7 +66,7 @@ size_t
 dp_Resampler_execute_ctrl_max_out (dp_Resampler_state_t *state)
 {
   (void)state;
-  return RESAMPLER_MAX_OUT;
+  return DP_RESAMPLER_MAX_OUT;
 }
 
 int64_t
@@ -108,7 +108,7 @@ size_t
 dp_Resampler_execute_ctrl_pair_max_out (dp_Resampler_state_t *state)
 {
   (void)state;
-  return RESAMPLER_MAX_OUT;
+  return DP_RESAMPLER_MAX_OUT;
 }
 
 int64_t

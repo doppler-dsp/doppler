@@ -45,7 +45,7 @@ target_include_directories(validate_dll_jitter
                                    ${CMAKE_SOURCE_DIR}/native/tests)
 target_link_libraries(validate_dll_jitter PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
 # -ffp-contract=off: the closed-loop integrator (`integ += ki*x` in
-# dp_loop_filter_step, `integ*inv_tsamps + kp*e*inv_tsamps_sf` in dll_update)
+# dp_loop_filter_step, `integ*inv_tsamps + kp*e*inv_tsamps_sf` in dp_dll_update)
 # fuses into a single fmadd under the default -ffp-contract=fast on hosts with
 # baseline FMA (arm64/AArch64 NEON), but stays separately-rounded on x86-64
 # without -mfma. That per-epoch LSB difference compounds over the 5000-8000

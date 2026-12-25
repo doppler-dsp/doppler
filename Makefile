@@ -1117,7 +1117,7 @@ LINT_doc-claims = $(PY3) scripts/check_doc_claims.py
 # Design: docs/design/waveform-enum-ssot.md
 LINT_wfm-enum-tables = $(UV) run python scripts/check_wfm_enum_tables.py
 
-# Every owned Field of wfm_source_t (a wfm_seq_t member) is mentioned at each
+# Every owned Field of dp_wfm_source_t (a dp_wfm_seq_t member) is mentioned at each
 # of the four hand-written sites that own a source's arrays, so a new one
 # cannot be missed in a fourth file (mac_header was missed by the Plan).
 # Why not one shared list: the sites own different subsets on purpose.
@@ -2377,7 +2377,7 @@ set +e; \
 # written, the numbers collapse and `coverage-gate`'s threshold fails, which
 # is the gate that exists for exactly that.
 # The test executables are objects too, not only the libraries. A `static`
-# function in a header (correlator_private.h's det_peak_list, dp_state.h's
+# function in a header (correlator_private.h's dp_det_peak_list, dp_state.h's
 # cursors) is instantiated per translation unit and carries that unit's name
 # in the profile, so the copy a C test calls DIRECTLY never merges into the
 # library's copies -- and an export over the libraries alone reports the

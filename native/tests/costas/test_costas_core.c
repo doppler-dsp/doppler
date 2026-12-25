@@ -104,7 +104,7 @@ main (void)
       DP_CHECK (dp_costas_get_nco_phase_ahead (c, 0)
                 == (double)c->nco.phase / 4294967296.0);
       for (int i = 0; i < 11; i++)
-        (void)costas_wipeoff (c, 1.0f);
+        (void)dp_costas_wipeoff (c, 1.0f);
       DP_CHECK (dp_costas_get_nco_phase_ahead (c, 0) == ahead);
       DP_CHECK (ahead != (double)0.0);
     }
@@ -632,8 +632,8 @@ main (void)
                          + offsetof (dp_costas_state_t, lock)
                          + offsetof (dp_lockdet_state_t, locked);
     const int    seven = 7;
-    DP_STATE_FORGE_TEST (dp_costas, c, COSTAS_STATE_MAGIC,
-                         COSTAS_STATE_VERSION, lk, &seven, sizeof seven);
+    DP_STATE_FORGE_TEST (dp_costas, c, DP_COSTAS_STATE_MAGIC,
+                         DP_COSTAS_STATE_VERSION, lk, &seven, sizeof seven);
 
     /* The embedded loop filter's gains are the ones its bn, zeta and t give
        (#2641): a forged NaN gain is refused, as LoopFilter's restore does. */
@@ -641,8 +641,8 @@ main (void)
                           + offsetof (dp_costas_state_t, lf)
                           + offsetof (dp_loop_filter_state_t, kp);
     const double nan_g  = NAN;
-    DP_STATE_FORGE_TEST (dp_costas, c, COSTAS_STATE_MAGIC,
-                         COSTAS_STATE_VERSION, kp_off, &nan_g, sizeof nan_g);
+    DP_STATE_FORGE_TEST (dp_costas, c, DP_COSTAS_STATE_MAGIC,
+                         DP_COSTAS_STATE_VERSION, kp_off, &nan_g, sizeof nan_g);
 
     /* What create() and the setters refuse, a blob may not carry (#2022):
        a live loop with no samples per symbol, retained bn/zeta that are
@@ -653,23 +653,23 @@ main (void)
       const size_t zero_t = 0;
       const double bn2 = 0.02, z2 = 0.5, kf = 1.0;
       DP_STATE_FORGE_TEST (
-          dp_costas, c, COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION,
+          dp_costas, c, DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION,
           H + offsetof (dp_costas_state_t, tsamps), &zero_t, sizeof zero_t);
       DP_STATE_FORGE_TEST (
-          dp_costas, c, COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION,
+          dp_costas, c, DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION,
           H + offsetof (dp_costas_state_t, bn), &bn2, sizeof bn2);
       DP_STATE_FORGE_TEST (
-          dp_costas, c, COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION,
+          dp_costas, c, DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION,
           H + offsetof (dp_costas_state_t, zeta), &z2, sizeof z2);
       /* A NaN assist would also break k_fll == 4 * bn_fll, so the forge
          keeps the pair consistent ({-0.5, -2.0}, adjacent in the struct):
          only set_bn_fll's own rule refuses a negative bandwidth. */
       const double fll_pair[2] = { -0.5, -2.0 };
       DP_STATE_FORGE_TEST (
-          dp_costas, c, COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION,
+          dp_costas, c, DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION,
           H + offsetof (dp_costas_state_t, bn_fll), fll_pair, sizeof fll_pair);
       DP_STATE_FORGE_TEST (
-          dp_costas, c, COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION,
+          dp_costas, c, DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION,
           H + offsetof (dp_costas_state_t, k_fll), &kf, sizeof kf);
     }
 
@@ -782,7 +782,7 @@ main (void)
   /* 10e. Order 2 is the loop it always was, to rounding. An independent
      order-2 recurrence, written here from the loop's definition (the
      header's section 1 and docs/design/costas.md section 1), not from
-     costas_update(): the wipe-off and integrate-and-dump into its own
+     dp_costas_update(): the wipe-off and integrate-and-dump into its own
      prompt, lf's two lines (integ += ki e; the control is integ + kp e) and
      the steer (the NCO frequency from integ, a kp e phase step).
 
@@ -826,7 +826,7 @@ main (void)
     const size_t n_got = dp_costas_steps (c, rx, ns, got, nsym);
     for (size_t i = 0; i < ns; i++)
       {
-        acc += rx[i] * conjf (lo_step (&nco));
+        acc += rx[i] * conjf (dp_lo_step (&nco));
         if ((i + 1) % tsamps)
           continue;
         DP_REQUIRE (k < n_got);
@@ -839,11 +839,11 @@ main (void)
           dprompt = d;
         const float _Complex P = got[k] * (float)tsamps;
         const float  re = crealf (P), im = cimagf (P);
-        const float  a = cabsf (P) + COSTAS_EPS;
+        const float  a = cabsf (P) + DP_COSTAS_EPS;
         const double e = (double)(((re >= 0.0f) ? im : -im) / a);
         integ += ki * e;
         dp_lo_set_norm_freq (&nco, integ / (double)tsamps / (2.0 * M_PI));
-        nco.phase += nco_norm_phase_to_word ((kp * e) / (2.0 * M_PI));
+        nco.phase += dp_nco_norm_phase_to_word ((kp * e) / (2.0 * M_PI));
         k++;
         acc = 0.0f;
       }
@@ -892,7 +892,7 @@ main (void)
     DP_REQUIRE (c != NULL && rx && bits && got);
     DP_REQUIRE (dp_costas_set_order (c, 3, bn) == DP_OK);
     /* The reference's gains: the scale whose loop has noise bandwidth bn. */
-    const double sa = STATE_FILTER_SHAPE_A, sb = STATE_FILTER_SHAPE_B;
+    const double sa = DP_STATE_FILTER_SHAPE_A, sb = DP_STATE_FILTER_SHAPE_B;
     double       lo = 0.0, hi = 0.5;
     for (int it = 0; it < 200; it++)
       {
@@ -922,7 +922,7 @@ main (void)
     const size_t n_got = dp_costas_steps (c, rx, ns, got, nsym);
     for (size_t i = 0; i < ns; i++)
       {
-        acc += rx[i] * conjf (lo_step (&nco));
+        acc += rx[i] * conjf (dp_lo_step (&nco));
         if ((i + 1) % tsamps)
           continue;
         DP_REQUIRE (k < n_got);
@@ -933,12 +933,12 @@ main (void)
           dprompt = d;
         const float _Complex P = got[k] * (float)tsamps;
         const float  re = crealf (P), im = cimagf (P);
-        const float  a = cabsf (P) + COSTAS_EPS;
+        const float  a = cabsf (P) + DP_COSTAS_EPS;
         const double e = (double)(((re >= 0.0f) ? im : -im) / a);
         rate += kr * e;
         integ += rate + ki * e;
         dp_lo_set_norm_freq (&nco, integ / (double)tsamps / (2.0 * M_PI));
-        nco.phase += nco_norm_phase_to_word ((kp * e) / (2.0 * M_PI));
+        nco.phase += dp_nco_norm_phase_to_word ((kp * e) / (2.0 * M_PI));
         k++;
         acc = 0.0f;
       }
@@ -1164,17 +1164,17 @@ main (void)
     const int32_t four   = 4;
     const double  bn_off = 0.03, fll[2] = { 0.01, 0.04 };
     DP_STATE_FORGE_TEST (
-        dp_costas, a, COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION,
+        dp_costas, a, DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION,
         H + offsetof (dp_costas_state_t, order), &four, sizeof four);
     /* the active filter's bn is not the retained one */
-    DP_STATE_FORGE_TEST (dp_costas, a, COSTAS_STATE_MAGIC,
-                         COSTAS_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_costas, a, DP_COSTAS_STATE_MAGIC,
+                         DP_COSTAS_STATE_VERSION,
                          H + offsetof (dp_costas_state_t, sf)
                              + offsetof (dp_state_filter_state_t, bn),
                          &bn_off, sizeof bn_off);
     /* an FLL assist at order 3 (bn_fll, k_fll kept consistent) */
     DP_STATE_FORGE_TEST (
-        dp_costas, a, COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION,
+        dp_costas, a, DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION,
         H + offsetof (dp_costas_state_t, bn_fll), fll, sizeof fll);
     /* Every branch of costas_state_ok, each a finite wrong blob: order 0
        on a seeded loop (only the all-zero Costas is order 0); order 3 with
@@ -1184,12 +1184,12 @@ main (void)
       const int                            zero_order = 0, one = 1;
       const double                         t2 = 2.0;
       static const dp_state_filter_state_t zsf;
-      DP_STATE_FORGE_TEST (dp_costas, a, COSTAS_STATE_MAGIC,
-                           COSTAS_STATE_VERSION,
+      DP_STATE_FORGE_TEST (dp_costas, a, DP_COSTAS_STATE_MAGIC,
+                           DP_COSTAS_STATE_VERSION,
                            H + offsetof (dp_costas_state_t, order),
                            &zero_order, sizeof zero_order);
       DP_STATE_FORGE_TEST (
-          dp_costas, a, COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION,
+          dp_costas, a, DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION,
           H + offsetof (dp_costas_state_t, sf), &zsf, sizeof zsf);
       /* a filter valid on its own at t = 2 (gains, bn consistent), so only
          Costas's one-update rule refuses it */
@@ -1198,11 +1198,11 @@ main (void)
         dp_state_filter_init (&sf2, a->bn, t2);
         DP_REQUIRE (dp_state_filter_state_ok (&sf2) && sf2.bn == a->bn);
         DP_STATE_FORGE_TEST (
-            dp_costas, a, COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION,
+            dp_costas, a, DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION,
             H + offsetof (dp_costas_state_t, sf), &sf2, sizeof sf2);
       }
       DP_STATE_FORGE_TEST (
-          dp_costas, a, COSTAS_STATE_MAGIC, COSTAS_STATE_VERSION,
+          dp_costas, a, DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION,
           H + offsetof (dp_costas_state_t, _pad_order), &one, sizeof one);
       /* At order 2 the inactive filter is the all-zero one or a valid
          one: a filter whose bn its gains do not match is neither. */
@@ -1211,8 +1211,8 @@ main (void)
       const double bad_bn = 0.07;
       DP_REQUIRE (dp_costas_set_order (o2, 3, 0.04) == DP_OK);
       DP_REQUIRE (dp_costas_set_order (o2, 2, 0.04) == DP_OK);
-      DP_STATE_FORGE_TEST (dp_costas, o2, COSTAS_STATE_MAGIC,
-                           COSTAS_STATE_VERSION,
+      DP_STATE_FORGE_TEST (dp_costas, o2, DP_COSTAS_STATE_MAGIC,
+                           DP_COSTAS_STATE_VERSION,
                            H + offsetof (dp_costas_state_t, sf)
                                + offsetof (dp_state_filter_state_t, bn),
                            &bad_bn, sizeof bad_bn);

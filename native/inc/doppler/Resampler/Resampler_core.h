@@ -2,7 +2,7 @@
  * @file Resampler_core.h
  * @brief Continuously-variable polyphase resampler, CF32 IQ.
  *
- * Thin adapter over resamp_core (resamp_state_t).  Exposes a
+ * Thin adapter over resamp_core (dp_resamp_state_t).  Exposes a
  * Resampler-prefixed API so the generated ext.c compiles without changes.
  *
  * Lifecycle:
@@ -28,13 +28,13 @@ extern "C"
 {
 #endif
 
-  /** Resampler state: an alias of the resamp leaf's resamp_state_t, so
+  /** Resampler state: an alias of the resamp leaf's dp_resamp_state_t, so
    *  every dp_Resampler_* call forwards to the matching dp_resamp_* one. */
-  typedef resamp_state_t dp_Resampler_state_t;
+  typedef dp_resamp_state_t dp_Resampler_state_t;
 
 /** Output capacity, in samples, the binding pre-allocates for one call
  *  (returned by both *_max_out() hints). */
-#define RESAMPLER_MAX_OUT 65536
+#define DP_RESAMPLER_MAX_OUT 65536
 
   /* ------------------------------------------------------------------ */
   /* Lifecycle                                                           */
@@ -195,7 +195,7 @@ extern "C"
    * @brief Output-capacity hint for dp_Resampler_execute().
    *
    * @param state  Unused.
-   * @return Always RESAMPLER_MAX_OUT.
+   * @return Always DP_RESAMPLER_MAX_OUT.
    */
   size_t dp_Resampler_execute_max_out (dp_Resampler_state_t *state);
 
@@ -209,7 +209,7 @@ extern "C"
    * @param state  Pointer to a valid dp_Resampler_state_t.
    * @param x      CF32 input samples.
    * @param x_len  Number of input samples.
-   * @param out    Output buffer; must hold at least RESAMPLER_MAX_OUT samples.
+   * @param out    Output buffer; must hold at least DP_RESAMPLER_MAX_OUT samples.
    * @param max_out Capacity of @p out in elements. Emission stops there, so
    *                the return value is the number actually written.
    * @return       CF32 output array; length is approximately x_len * rate,
@@ -235,7 +235,7 @@ extern "C"
    * @brief Output-capacity hint for dp_Resampler_execute_ctrl().
    *
    * @param state  Unused.
-   * @return Always RESAMPLER_MAX_OUT.
+   * @return Always DP_RESAMPLER_MAX_OUT.
    */
   size_t dp_Resampler_execute_ctrl_max_out (dp_Resampler_state_t *state);
 
@@ -255,7 +255,7 @@ extern "C"
    *                  float64 is accepted (float32, a plain list); a
    *                  complex array is refused rather than truncated.
    * @param ctrl_len  Number of control samples; at least x_len.
-   * @param out       Output buffer; must hold at least RESAMPLER_MAX_OUT samples.
+   * @param out       Output buffer; must hold at least DP_RESAMPLER_MAX_OUT samples.
    * @param max_out Capacity of @p out in elements. Emission stops there, so
    *                the return value is the number actually written.
    * @return          CF32 output array; length depends on accumulated
@@ -288,7 +288,7 @@ extern "C"
    * @brief Output-capacity hint for dp_Resampler_execute_ctrl_pair().
    *
    * @param state  Unused.
-   * @return Always RESAMPLER_MAX_OUT.
+   * @return Always DP_RESAMPLER_MAX_OUT.
    */
   size_t dp_Resampler_execute_ctrl_pair_max_out (dp_Resampler_state_t *state);
 
@@ -404,7 +404,7 @@ extern "C"
    *
    * Both calls stop when @p out is full and leave the rest of the input
    * unread rather than dropping it. Python's default buffer is
-   * RESAMPLER_MAX_OUT, or len(x) if larger, so at a rate above 1 a long
+   * DP_RESAMPLER_MAX_OUT, or len(x) if larger, so at a rate above 1 a long
    * block -- or any block a steered rate stretches -- fills it before the
    * input runs out. Equal to the input length when everything fit;
    * otherwise offer `x[consumed:]` (and `ctrl[consumed:]`) to the next

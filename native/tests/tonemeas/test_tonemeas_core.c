@@ -28,7 +28,7 @@ urand (void)
 int
 main (void)
 {
-  tone_meas_t r;
+  dp_tone_meas_t r;
   float      *x = (float *)malloc (NCAP * sizeof (float));
 
   /* ── 1. lobe-integration invariance: a full-scale tone reads ~0 dBFS at
@@ -115,7 +115,7 @@ main (void)
     for (size_t i = 0; i < NCAP; i++)
       x[i] = 0.0f;
     add_cos (x, NCAP, 50.0, 0.8);
-    time_stats_t ts;
+    dp_time_stats_t ts;
     ts = dp_tonemeas_time_stats (m, x, NCAP);
     DP_CHECK (fabs (ts.crest_db - 3.01) < 0.1);
     DP_CHECK (fabs (ts.fs_util_pct - 80.0) < 1.0);
@@ -133,11 +133,11 @@ main (void)
     for (size_t i = 0; i < NCAP; i++)
       x[i] = 0.0f;
     add_cos (x, NCAP, 211.0, 0.5);
-    tone_meas_t r1 = dp_tonemeas_analyze (m, x, NCAP);
+    dp_tone_meas_t r1 = dp_tonemeas_analyze (m, x, NCAP);
     for (size_t f = 0; f < K; f++)
       for (size_t i = 0; i < NCAP; i++)
         xk[f * NCAP + i] = x[i];
-    tone_meas_t rk = dp_tonemeas_analyze (m, xk, K * NCAP);
+    dp_tone_meas_t rk = dp_tonemeas_analyze (m, xk, K * NCAP);
     DP_CHECK (fabs (rk.fund_dbfs - r1.fund_dbfs) < 1e-4);
     DP_CHECK (fabs (rk.fund_freq - r1.fund_freq) < 1e-9);
 
@@ -151,7 +151,7 @@ main (void)
         for (size_t i = 0; i < NCAP; i++)
           xk[f * NCAP + i] += (float)(a * urand ());
       }
-    tone_meas_t rn         = dp_tonemeas_analyze (m, xk, K * NCAP);
+    dp_tone_meas_t rn         = dp_tonemeas_analyze (m, xk, K * NCAP);
     double      snr_expect = 10.0 * log10 ((A * A / 2.0) / (sigma * sigma));
     DP_CHECK (fabs (rn.snr - snr_expect) < 1.5);
     DP_CHECK (fabs (rn.fund_freq - 211.0 / NCAP) < 2e-3);
@@ -172,7 +172,7 @@ main (void)
     dp_tonemeas_state_t *mb
         = dp_tonemeas_create (NCAP, 1.0, 8, 1.0, 12, 0.0, 0);
     DP_CHECK (mb != NULL);
-    double dr_expect   = measure_dr_from_bits (12);
+    double dr_expect   = dp_measure_dr_from_bits (12);
     double beta_expect = dp_kaiser_beta_for_sidelobe (dr_expect);
     DP_CHECK (fabs (mb->beta - beta_expect) < 1e-9);
     DP_CHECK (mb->spur_guard_bins > mb->lobe_bins);
@@ -194,7 +194,7 @@ main (void)
     for (size_t i = 0; i < NCAP; i++)
       x[i] = 0.0f;
     add_cos (x, NCAP, 300.0, 1.0); /* clean full-scale tone, no spur */
-    tone_meas_t rc = dp_tonemeas_analyze (ms, x, NCAP);
+    dp_tone_meas_t rc = dp_tonemeas_analyze (ms, x, NCAP);
     /* worst "spur" must be the residual below the DR target, not the first
      * sidelobe sitting just past the main lobe. */
     DP_CHECK (rc.sfdr_dbc > DR);
@@ -220,7 +220,7 @@ main (void)
     dp_tonemeas_state_t *m8
         = dp_tonemeas_create (NCAP, 1.0, 8, 1.0, 0, 90.0, 0);
     DP_REQUIRE (m8 != NULL);
-    tone_meas_t r8 = dp_tonemeas_analyze (m8, x, NCAP);
+    dp_tone_meas_t r8 = dp_tonemeas_analyze (m8, x, NCAP);
     DP_CHECK (fabs (r8.thd - (-40.0)) < 0.5);
     dp_tonemeas_destroy (m8);
 

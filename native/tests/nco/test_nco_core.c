@@ -15,14 +15,14 @@
  *   9. steps_u32_scaled_ctrl — nmax scaling + ctrl port combined
  *  10. steps_u32_ovf_ctrl — carry detection + ctrl port combined,
  *      including a ctrl large enough to force >1 wrap in one sample
- *  11. Single-sample primitives (nco_step_u32*) — every batch stepper
+ *  11. Single-sample primitives (dp_nco_step_u32*) — every batch stepper
  *      is exactly a loop over its single-sample counterpart
  *
  * The float boundary (see nco_core.h's own header for why confining it
  * is structural rather than stylistic):
  *
- *  12. nco_phase_units — the one conversion's total contract
- *  13. nco_norm_fold_ — the fold must never hand the cast a 1.0
+ *  12. dp_nco_phase_units — the one conversion's total contract
+ *  13. dp_nco_norm_fold_ — the fold must never hand the cast a 1.0
  *
  * Claim-tagged sections, added from an audit of nco_core.h's own prose
  * against what this file actually pins. Tagged by claim rather than
@@ -34,7 +34,7 @@
  *       swept against a long double oracle rather than pinned at four
  *       literals
  *  C16. the carry is WRONG under a negative control — the defect
- *       nco_step_u32_ovf_ctrl's own @warning describes, recorded as
+ *       dp_nco_step_u32_ovf_ctrl's own @warning describes, recorded as
  *       current behaviour so its fix arrives as a visible change
  */
 #include "doppler/nco/nco_core.h"
@@ -91,7 +91,7 @@ events_u32 (double base, const double *ctrl, size_t n)
   for (size_t i = 0; i < n; i++)
     {
       uint8_t e;
-      nco_step_u32_ovf_ctrl (s, ctrl[i], &e);
+      dp_nco_step_u32_ovf_ctrl (s, ctrl[i], &e);
       double d = base + ctrl[i];
       if (e)
         c += (d > 0.0) ? 1 : ((d < 0.0) ? -1 : 0);
@@ -435,7 +435,7 @@ main (void)
   /* ----------------------------------------------------------------
    * 11. Single-sample primitives == a loop over the batch steppers
    *
-   * Every nco_step_u32* primitive must produce, sample-for-sample,
+   * Every dp_nco_step_u32* primitive must produce, sample-for-sample,
    * the exact same phase (and carry, where applicable) as its batch
    * counterpart -- the batch functions are defined as nothing more
    * than a loop over these, so this is really testing that the
@@ -447,7 +447,7 @@ main (void)
     uint32_t        bout[8];
     dp_nco_steps_u32 (batch, 8, bout, 8);
     for (int i = 0; i < 8; i++)
-      DP_CHECK (nco_step_u32 (single) == bout[i]);
+      DP_CHECK (dp_nco_step_u32 (single) == bout[i]);
     dp_nco_destroy (batch);
     dp_nco_destroy (single);
   }
@@ -457,7 +457,7 @@ main (void)
     uint32_t        bout[8];
     dp_nco_steps_u32_scaled (batch, 8, bout, 8);
     for (int i = 0; i < 8; i++)
-      DP_CHECK (nco_step_u32_scaled (single) == bout[i]);
+      DP_CHECK (dp_nco_step_u32_scaled (single) == bout[i]);
     dp_nco_destroy (batch);
     dp_nco_destroy (single);
   }
@@ -470,7 +470,7 @@ main (void)
     for (int i = 0; i < 8; i++)
       {
         uint8_t carry;
-        DP_CHECK (nco_step_u32_ovf (single, &carry) == bout[i]);
+        DP_CHECK (dp_nco_step_u32_ovf (single, &carry) == bout[i]);
         DP_CHECK (carry == bov[i]);
       }
     dp_nco_destroy (batch);
@@ -486,7 +486,7 @@ main (void)
     DP_CHECK (dp_nco_steps_u32_ctrl_max_out (batch) >= 8);
     dp_nco_steps_u32_ctrl (batch, ctrl, 8, bout, 8);
     for (int i = 0; i < 8; i++)
-      DP_CHECK (nco_step_u32_ctrl (single, (double)ctrl[i]) == bout[i]);
+      DP_CHECK (dp_nco_step_u32_ctrl (single, (double)ctrl[i]) == bout[i]);
     dp_nco_destroy (batch);
     dp_nco_destroy (single);
   }
@@ -500,7 +500,7 @@ main (void)
     DP_CHECK (dp_nco_steps_u32_scaled_ctrl_max_out (batch) >= 8);
     dp_nco_steps_u32_scaled_ctrl (batch, ctrl, 8, bout, 8);
     for (int i = 0; i < 8; i++)
-      DP_CHECK (nco_step_u32_scaled_ctrl (single, (double)ctrl[i]) == bout[i]);
+      DP_CHECK (dp_nco_step_u32_scaled_ctrl (single, (double)ctrl[i]) == bout[i]);
     dp_nco_destroy (batch);
     dp_nco_destroy (single);
   }
@@ -517,7 +517,7 @@ main (void)
     for (int i = 0; i < 8; i++)
       {
         uint8_t carry;
-        DP_CHECK (nco_step_u32_ovf_ctrl (single, (double)ctrl[i], &carry)
+        DP_CHECK (dp_nco_step_u32_ovf_ctrl (single, (double)ctrl[i], &carry)
                   == bout[i]);
         DP_CHECK (carry == bov[i]);
       }
@@ -563,7 +563,7 @@ main (void)
   }
 
   /* ----------------------------------------------------------------
-   * 13. nco_norm_fold_ — the fold must never hand the cast a 1.0
+   * 13. dp_nco_norm_fold_ — the fold must never hand the cast a 1.0
    *
    * The documented contract is a truncated fraction in [0, 2^32), and
    * the stated reason for truncating rather than rounding is
@@ -584,7 +584,7 @@ main (void)
    * timing loop's ctrl passes through this band routinely.
    * ---------------------------------------------------------------- */
   /* ----------------------------------------------------------------
-   * 12. nco_phase_units — the one conversion's total contract
+   * 12. dp_nco_phase_units — the one conversion's total contract
    *
    * Pinned here because every other conversion site in the library now
    * inherits it. `volatile` throughout for the constant-folding reason
@@ -594,38 +594,38 @@ main (void)
     volatile double u;
 
     u = -1.0;
-    DP_CHECK (nco_phase_units (u) == 0u);
+    DP_CHECK (dp_nco_phase_units (u) == 0u);
     u = -1e-300;
-    DP_CHECK (nco_phase_units (u) == 0u);
+    DP_CHECK (dp_nco_phase_units (u) == 0u);
     u = 0.0;
-    DP_CHECK (nco_phase_units (u) == 0u);
+    DP_CHECK (dp_nco_phase_units (u) == 0u);
     u = -0.0;
-    DP_CHECK (nco_phase_units (u) == 0u);
+    DP_CHECK (dp_nco_phase_units (u) == 0u);
     u = 0.0 / 0.0;
-    DP_CHECK (nco_phase_units (u) == 0u); /* NaN, not a wrap */
+    DP_CHECK (dp_nco_phase_units (u) == 0u); /* NaN, not a wrap */
     u = 1.0 / 0.0;
-    DP_CHECK (nco_phase_units (u) == 4294967295u); /* +inf  */
+    DP_CHECK (dp_nco_phase_units (u) == 4294967295u); /* +inf  */
     u = -1.0 / 0.0;
-    DP_CHECK (nco_phase_units (u) == 0u); /* -inf  */
+    DP_CHECK (dp_nco_phase_units (u) == 0u); /* -inf  */
 
     /* Saturation at and above one full cycle per sample. */
     u = 4294967296.0;
-    DP_CHECK (nco_phase_units (u) == 4294967295u);
+    DP_CHECK (dp_nco_phase_units (u) == 4294967295u);
     u = 8589934592.0;
-    DP_CHECK (nco_phase_units (u) == 4294967295u);
+    DP_CHECK (dp_nco_phase_units (u) == 4294967295u);
     u = 4294967295.5;
-    DP_CHECK (nco_phase_units (u) == 4294967295u);
+    DP_CHECK (dp_nco_phase_units (u) == 4294967295u);
 
     /* In range: truncate toward zero, so the value is at most one step low
        and never high -- the convention the whole family relies on. */
     u = 0.9;
-    DP_CHECK (nco_phase_units (u) == 0u);
+    DP_CHECK (dp_nco_phase_units (u) == 0u);
     u = 1.9;
-    DP_CHECK (nco_phase_units (u) == 1u);
+    DP_CHECK (dp_nco_phase_units (u) == 1u);
     u = 2147483648.0;
-    DP_CHECK (nco_phase_units (u) == 2147483648u);
+    DP_CHECK (dp_nco_phase_units (u) == 2147483648u);
     u = 4294967294.7;
-    DP_CHECK (nco_phase_units (u) == 4294967294u);
+    DP_CHECK (dp_nco_phase_units (u) == 4294967294u);
   }
 
   {
@@ -640,30 +640,30 @@ main (void)
     /* Just outside the band: already correct, and the value every case
        below must agree with. */
     v = -1e-16;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 4294967295u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 4294967295u);
     v = -1e-15;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 4294967295u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 4294967295u);
 
     /* Inside the band, where the fold rounds up to 1.0. */
     v = -5e-17;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 4294967295u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 4294967295u);
     v = -1e-20;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 4294967295u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 4294967295u);
     v = -1e-30;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 4294967295u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 4294967295u);
 
     /* Exact zero is genuinely zero advance -- not the same case. */
     v = 0.0;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 0u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 0u);
     v = -0.0;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 0u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 0u);
 
     /* A control that small is a stopped NCO, not a frozen one: the
        phase must still retreat one unit per step, not stick. */
     dp_nco_state_t *tiny = dp_nco_create (0.0, 0);
     uint8_t         tc;
     v = -1e-20;
-    nco_step_u32_ovf_ctrl (tiny, v, &tc);
+    dp_nco_step_u32_ovf_ctrl (tiny, v, &tc);
     DP_CHECK (dp_nco_get_phase (tiny) == 4294967295u);
     dp_nco_destroy (tiny);
 
@@ -674,13 +674,13 @@ main (void)
        truncate and round-to-nearest differ, so re-rounding one face
        breaks this rather than passing vacuously. */
     v = 0.1;
-    DP_CHECK (nco_norm_freq_to_inc (v) == nco_norm_phase_to_word (v));
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == dp_nco_norm_phase_to_word (v));
     v = 51.0 / 21.0e6;
-    DP_CHECK (nco_norm_freq_to_inc (v) == nco_norm_phase_to_word (v));
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == dp_nco_norm_phase_to_word (v));
     v = -0.3;
-    DP_CHECK (nco_norm_freq_to_inc (v) == nco_norm_phase_to_word (v));
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == dp_nco_norm_phase_to_word (v));
     v = -1e-20;
-    DP_CHECK (nco_norm_freq_to_inc (v) == nco_norm_phase_to_word (v));
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == dp_nco_norm_phase_to_word (v));
   }
 
   /* ----------------------------------------------------------------
@@ -745,7 +745,7 @@ main (void)
   /* ----------------------------------------------------------------
    * C3. The realised increment is at most one step LOW, and NEVER high.
    *
-   * Section 12 pins nco_phase_units at four literals. nco_core.h states
+   * Section 12 pins dp_nco_phase_units at four literals. nco_core.h states
    * this as a LAW over the whole range -- "the realised frequency is at
    * most one step LOW, never high" -- and the whole family relies on the
    * error being one-sided. Sweep it against an independent oracle:
@@ -766,7 +766,7 @@ main (void)
            note -- the same trap applies here). */
         volatile double f
             = lo_f * pow (hi_f / lo_f, (double)k / (double)(N - 1));
-        uint32_t inc = nco_norm_freq_to_inc (f);
+        uint32_t inc = dp_nco_norm_freq_to_inc (f);
         if (inc == 0u)
           continue;
         n_live++;
@@ -844,7 +844,7 @@ main (void)
       for (int i = 0; i < 64; i++)
         {
           uint8_t e32;
-          nco_step_u32_ovf_ctrl (s, -0.25, &e32);
+          dp_nco_step_u32_ovf_ctrl (s, -0.25, &e32);
           DP_CHECK (e32 == 0);
         }
       /* and the phase must not have moved */
@@ -861,7 +861,7 @@ main (void)
       for (int i = 0; i < 64; i++)
         {
           uint8_t e32;
-          nco_step_u32_ovf_ctrl (s, 0.0, &e32);
+          dp_nco_step_u32_ovf_ctrl (s, 0.0, &e32);
           DP_CHECK (e32 == 1);
         }
       dp_nco_destroy (s);
@@ -877,7 +877,7 @@ main (void)
           for (int j = 0; j < 16; j++)
             {
               uint8_t e32;
-              nco_step_u32_ovf_ctrl (s, 0.0, &e32);
+              dp_nco_step_u32_ovf_ctrl (s, 0.0, &e32);
               DP_CHECK (e32 == 1);
             }
           dp_nco_destroy (s);
@@ -928,7 +928,7 @@ main (void)
   }
 
   /* ----------------------------------------------------------------
-   * 16. nco_steer_scale — bound the request, so the conversion never
+   * 16. dp_nco_steer_scale — bound the request, so the conversion never
    *     has to be the one making the decision.
    * ---------------------------------------------------------------- */
   {
@@ -937,33 +937,33 @@ main (void)
 
     /* Inside the band, it is exactly 1 + control. */
     c = 0.0;
-    DP_CHECK (nco_steer_scale (c, lo, hi) == 1.0);
+    DP_CHECK (dp_nco_steer_scale (c, lo, hi) == 1.0);
     c = 0.5;
-    DP_CHECK (nco_steer_scale (c, lo, hi) == 1.5);
+    DP_CHECK (dp_nco_steer_scale (c, lo, hi) == 1.5);
     c = -0.25;
-    DP_CHECK (nco_steer_scale (c, lo, hi) == 0.75);
+    DP_CHECK (dp_nco_steer_scale (c, lo, hi) == 0.75);
 
     /* Outside, clamped to the band -- both ends. */
     c = 5.0;
-    DP_CHECK (nco_steer_scale (c, lo, hi) == hi);
+    DP_CHECK (dp_nco_steer_scale (c, lo, hi) == hi);
     c = -0.9;
-    DP_CHECK (nco_steer_scale (c, lo, hi) == lo);
+    DP_CHECK (dp_nco_steer_scale (c, lo, hi) == lo);
 
     /* The case that motivated the whole thing: a control below -1 makes
        the raw scale NEGATIVE, which floors an honest conversion to 0 --
        a stopped NCO that never strobes again. It must land on lo, which
        is a slow clock, not a dead one. */
     c = -1.0;
-    DP_CHECK (nco_steer_scale (c, lo, hi) == lo);
+    DP_CHECK (dp_nco_steer_scale (c, lo, hi) == lo);
     c = -2.0;
-    DP_CHECK (nco_steer_scale (c, lo, hi) == lo);
+    DP_CHECK (dp_nco_steer_scale (c, lo, hi) == lo);
     c = -1e9;
-    DP_CHECK (nco_steer_scale (c, lo, hi) == lo);
-    DP_CHECK (nco_steer_scale (c, lo, hi) > 0.0); /* never a dead clock */
+    DP_CHECK (dp_nco_steer_scale (c, lo, hi) == lo);
+    DP_CHECK (dp_nco_steer_scale (c, lo, hi) > 0.0); /* never a dead clock */
 
     /* NaN lands on lo rather than sailing through to the cast. */
     c = 0.0 / 0.0;
-    DP_CHECK (nco_steer_scale (c, lo, hi) == lo);
+    DP_CHECK (dp_nco_steer_scale (c, lo, hi) == lo);
 
     /* Composed with the conversion, the product can neither floor nor
        saturate for any control at all -- which is the whole point: the
@@ -971,9 +971,9 @@ main (void)
     for (int i = -400; i <= 400; i += 7)
       {
         volatile double ctl  = (double)i * 0.05;
-        double          sc   = nco_steer_scale (ctl, lo, hi);
+        double          sc   = dp_nco_steer_scale (ctl, lo, hi);
         uint32_t        base = 1073741824u; /* sps = 4 -> 2^32/4 */
-        uint32_t        inc  = nco_phase_units ((double)base * sc);
+        uint32_t        inc  = dp_nco_phase_units ((double)base * sc);
         DP_CHECK (inc > 0u);          /* never stopped   */
         DP_CHECK (inc < 4294967295u); /* never saturated */
       }
@@ -1032,12 +1032,12 @@ main (void)
    * C29. The FOLD is total too, and it answers 0 where the raw cast
    *      saturates -- because they are asked different questions.
    *
-   * Section 12 pins nco_phase_units across its whole domain, including
-   * saturation at and above 2^32. Nothing pinned nco_norm_fold_ there,
+   * Section 12 pins dp_nco_phase_units across its whole domain, including
+   * saturation at and above 2^32. Nothing pinned dp_nco_norm_fold_ there,
    * and the difference between the two looks like a divergence until you
-   * notice the units: nco_phase_units takes a quantity ALREADY scaled to
+   * notice the units: dp_nco_phase_units takes a quantity ALREADY scaled to
    * phase-word units, so "infinitely many phase units" saturates and
-   * that is the honest answer. nco_norm_fold_ takes a NORMALISED rate,
+   * that is the honest answer. dp_nco_norm_fold_ takes a NORMALISED rate,
    * and an infinite rate has no fractional part at all, so there is no
    * phase word that represents it -- 0, a stopped oscillator, is the
    * honest answer there.
@@ -1060,33 +1060,33 @@ main (void)
 
     /* Non-finite: no representable rate, so the oscillator stops. */
     v = INFINITY;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 0u);
-    DP_CHECK (nco_phase_units (v) == 4294967295u); /* different question */
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 0u);
+    DP_CHECK (dp_nco_phase_units (v) == 4294967295u); /* different question */
     v = -INFINITY;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 0u);
-    DP_CHECK (nco_phase_units (v) == 0u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 0u);
+    DP_CHECK (dp_nco_phase_units (v) == 0u);
     v = NAN;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 0u);
-    DP_CHECK (nco_phase_units (v) == 0u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 0u);
+    DP_CHECK (dp_nco_phase_units (v) == 0u);
 
     /* Huge but finite: the fractional part is exactly 0 well before
        infinity, so these stop for the ordinary reason, not a special
        case. */
     v = 1e300;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 0u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 0u);
     v = -1e300;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 0u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 0u);
     v = 4294967296.0;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 0u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 0u);
 
     /* Whole cycles per sample alias to DC, which is the same rule again
        and the case a caller is most likely to hit by accident. */
     v = 1.0;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 0u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 0u);
     v = -1.0;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 0u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 0u);
     v = 2.0;
-    DP_CHECK (nco_norm_freq_to_inc (v) == 0u);
+    DP_CHECK (dp_nco_norm_freq_to_inc (v) == 0u);
 
     /* The two named faces are one body: they must agree on every one of
        these, or the fold has grown a per-face convention. */
@@ -1095,19 +1095,19 @@ main (void)
     for (unsigned i = 0; i < sizeof xs / sizeof *xs; i++)
       {
         v = xs[i];
-        DP_CHECK (nco_norm_freq_to_inc (v) == nco_norm_phase_to_word (v));
+        DP_CHECK (dp_nco_norm_freq_to_inc (v) == dp_nco_norm_phase_to_word (v));
       }
 
     /* And the steer companion, which bounds the request before any of
        the above can be reached: an insane control lands on the band, not
        on a stopped oscillator. */
-    DP_CHECK (nco_steer_scale (INFINITY, 2.0 / 3.0, 2.0) == 2.0);
-    DP_CHECK (nco_steer_scale (NAN, 2.0 / 3.0, 2.0) == 2.0 / 3.0);
+    DP_CHECK (dp_nco_steer_scale (INFINITY, 2.0 / 3.0, 2.0) == 2.0);
+    DP_CHECK (dp_nco_steer_scale (NAN, 2.0 / 3.0, 2.0) == 2.0 / 3.0);
   }
 
   /* ----------------------------------------------------------------
-   * 18. Reading a word on a grid (doppler#2397): nco_word_to_grid,
-   *     nco_dwell_center, nco_frac_to_weight
+   * 18. Reading a word on a grid (doppler#2397): dp_nco_word_to_grid,
+   *     dp_nco_dwell_center, dp_nco_frac_to_weight
    * ---------------------------------------------------------------- */
   {
     /* Any n: the point and the fraction ARE the 64-bit product word * n,
@@ -1126,7 +1126,7 @@ main (void)
           else
             w = dp_xs32 (&st);
           uint32_t       frac;
-          const uint32_t i = nco_word_to_grid (w, ns[k], &frac);
+          const uint32_t i = dp_nco_word_to_grid (w, ns[k], &frac);
           bad += i >= ns[k];
           bad += (((uint64_t)i << 32) | frac) != (uint64_t)w * ns[k];
         }
@@ -1142,7 +1142,7 @@ main (void)
         {
           dp_xs32 (&st);
           uint32_t frac;
-          bad += nco_word_to_grid (st, 1u << b, &frac) != st >> (32 - b);
+          bad += dp_nco_word_to_grid (st, 1u << b, &frac) != st >> (32 - b);
           bad += frac != st << b;
         }
     DP_CHECK (bad == 0);
@@ -1153,10 +1153,10 @@ main (void)
        hair short of the next. */
     {
       uint32_t frac;
-      DP_CHECK (nco_word_to_grid (0x80000000u, 10u, &frac) == 5u
+      DP_CHECK (dp_nco_word_to_grid (0x80000000u, 10u, &frac) == 5u
                 && frac == 0u);
-      DP_CHECK (nco_word_to_grid (0x40000000u, 8u, &frac) == 2u && frac == 0u);
-      DP_CHECK (nco_word_to_grid (0x3FFFFFFFu, 8u, &frac) == 1u
+      DP_CHECK (dp_nco_word_to_grid (0x40000000u, 8u, &frac) == 2u && frac == 0u);
+      DP_CHECK (dp_nco_word_to_grid (0x3FFFFFFFu, 8u, &frac) == 1u
                 && frac == 0xFFFFFFF8u);
     }
 
@@ -1165,10 +1165,10 @@ main (void)
       dp_nco_state_t c = { 0 };
       c.phase          = 0xFFFFFF00u;
       c.phase_inc      = 0x200u;
-      DP_CHECK (nco_dwell_center (&c) == 0u); /* 0xFFFFFF00 + 0x100 */
+      DP_CHECK (dp_nco_dwell_center (&c) == 0u); /* 0xFFFFFF00 + 0x100 */
       c.phase     = 1000u;
       c.phase_inc = 7u; /* an odd increment: the half step floors */
-      DP_CHECK (nco_dwell_center (&c) == 1003u);
+      DP_CHECK (dp_nco_dwell_center (&c) == 1003u);
     }
 
     /* The weight is the fraction of a point TRUNCATED to float's 24 bits:
@@ -1176,14 +1176,14 @@ main (void)
        stays a step short of 1 -- (float)0xFFFFFFFF alone would round to
        2^32 and make it exactly 1.0f -- and a fraction under one step is
        zero. Monotone across the top, where rounding would collapse it. */
-    DP_CHECK (nco_frac_to_weight (0u) == 0.0f);
-    DP_CHECK (nco_frac_to_weight (0x80000000u) == 0.5f);
-    DP_CHECK (nco_frac_to_weight (0xFFu) == 0.0f);
-    DP_CHECK (nco_frac_to_weight (0x100u) == 0x1p-24f);
-    DP_CHECK (nco_frac_to_weight (0xFFFFFFFFu) == 1.0f - 0x1p-24f);
-    DP_CHECK (nco_frac_to_weight (0xFFFFFFFFu) < 1.0f);
-    DP_CHECK (nco_frac_to_weight (0xFFFFFE00u)
-              < nco_frac_to_weight (0xFFFFFF00u));
+    DP_CHECK (dp_nco_frac_to_weight (0u) == 0.0f);
+    DP_CHECK (dp_nco_frac_to_weight (0x80000000u) == 0.5f);
+    DP_CHECK (dp_nco_frac_to_weight (0xFFu) == 0.0f);
+    DP_CHECK (dp_nco_frac_to_weight (0x100u) == 0x1p-24f);
+    DP_CHECK (dp_nco_frac_to_weight (0xFFFFFFFFu) == 1.0f - 0x1p-24f);
+    DP_CHECK (dp_nco_frac_to_weight (0xFFFFFFFFu) < 1.0f);
+    DP_CHECK (dp_nco_frac_to_weight (0xFFFFFE00u)
+              < dp_nco_frac_to_weight (0xFFFFFF00u));
   }
 
   DP_TEST_END ("test_nco_core");

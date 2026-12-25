@@ -16,14 +16,14 @@ dp_timing_mcrb (int pulse, double beta, double sps, double esn0_db,
     return NAN;
   const double pi = 3.14159265358979323846;
   double       xi = 0.0;
-  if (pulse == RC_PULSE_RRC)
+  if (pulse == DP_RC_PULSE_RRC)
     {
       if (!(beta >= 0.0 && beta <= 1.0))
         return NAN;
       /* |G|^2 is a raised cosine: its second moment over its area */
       xi = 1.0 / 12.0 + beta * beta * (0.25 - 2.0 / (pi * pi));
     }
-  else if (pulse == RC_PULSE_IANDD)
+  else if (pulse == DP_RC_PULSE_IANDD)
     {
       if (!(sps > 0.0) || !isfinite (sps))
         return NAN;

@@ -270,7 +270,7 @@ Ccsds415PoolObj_status (Ccsds415PoolObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  async_dsss_receiver_status_t _r
+  dp_async_dsss_receiver_status_t _r
       = dp_async_dsss_pool_status (self->handle, receiver);
   PyObject *_o = PyStructSequence_New (Ccsds415PoolObj_status_type);
   if (!_o)

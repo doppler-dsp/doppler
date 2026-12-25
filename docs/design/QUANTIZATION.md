@@ -316,7 +316,7 @@ x = -1.0  →  uint64  0x0000000000008000
 The CIC decimator (`resample.CIC`) does **not** consume this format: it
 takes complex64 and encodes each component to its own word internally, held
 modulo 2⁶⁴ (§2.4, §8), with the register's other bits absorbing the `N · log₂(R)` bits of
-bit-growth — 44 at the cap `R = CIC_R_MAX = 2048`.
+bit-growth — 44 at the cap `R = DP_CIC_R_MAX = 2048`.
 
 ______________________________________________________________________
 

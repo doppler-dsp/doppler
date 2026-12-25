@@ -5,8 +5,8 @@
  * Not part of the public API: nothing here is exported, and nothing here is
  * promised to a caller (the correlator_private.h / correlator_private.h pattern).
  */
-#ifndef WFM_PRIVATE_H
-#define WFM_PRIVATE_H
+#ifndef DP_WFM_PRIVATE_H
+#define DP_WFM_PRIVATE_H
 
 #include <stddef.h>
 
@@ -14,13 +14,13 @@
 
 #if defined(__GNUC__) || defined(__clang__)
 /** @brief Keep a function out of line: a loop of its own no caller can fuse. */
-#define WFM_NOINLINE __attribute__((noinline))
+#define DP_WFM_NOINLINE __attribute__((noinline))
 #elif defined(_MSC_VER)
 /** @brief Keep a function out of line: a loop of its own no caller can fuse. */
-#define WFM_NOINLINE __declspec(noinline)
+#define DP_WFM_NOINLINE __declspec(noinline)
 #else
 /** @brief Keep a function out of line: a loop of its own no caller can fuse. */
-#define WFM_NOINLINE
+#define DP_WFM_NOINLINE
 #endif
 
 /**
@@ -48,8 +48,8 @@
  * @param gain  Multiplier on @p in (1.0f for a stream already at its
  *              amplitude).
  */
-static WFM_NOINLINE void
-wfm_add_scaled (float _Complex *restrict out, const float _Complex *restrict in,
+static DP_WFM_NOINLINE void
+dp_wfm_add_scaled (float _Complex *restrict out, const float _Complex *restrict in,
                 size_t n, float gain)
 {
   for (size_t i = 0; i < n; i++)
@@ -70,10 +70,10 @@ wfm_add_scaled (float _Complex *restrict out, const float _Complex *restrict in,
  * @param n        Samples.
  */
 static inline void
-wfm_mix_carrier (float _Complex *restrict out,
+dp_wfm_mix_carrier (float _Complex *restrict out,
                  const float _Complex *restrict carrier, size_t n)
 {
   dp_cmul_cf32 (out, n, carrier, n, out);
 }
 
-#endif /* WFM_PRIVATE_H */
+#endif /* DP_WFM_PRIVATE_H */

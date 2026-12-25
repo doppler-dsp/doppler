@@ -48,7 +48,7 @@ from ._mpsk_rx_harness import (
 # variance 1/2 for EVERY M (the phase is uniform under H0), so after an EMA of
 # coefficient alpha the noise-only sd is a single analytic number -- which is
 # the whole reason a threshold maps to a Pfa. Mirrors
-# CARRIER_NDA_LOCK_ALPHA / CARRIER_NDA_LOCK_NORM_SD in carrier_nda_core.h.
+# DP_CARRIER_NDA_LOCK_ALPHA / DP_CARRIER_NDA_LOCK_NORM_SD in carrier_nda_core.h.
 LOCK_ALPHA = 0.05
 LOCK_H0_SD = math.sqrt(0.5 * LOCK_ALPHA / (2.0 - LOCK_ALPHA))  # 0.1132
 

@@ -36,7 +36,7 @@
 #define DEPTH_SHORT 35
 #define DEPTH_LONG 96
 
-static const conv_code_t CODE
+static const dp_conv_code_t CODE
     = { .k = 7, .n = 2, .poly = { 0171u, 0133u }, .invert = 0u };
 
 static double
@@ -83,7 +83,7 @@ main (void)
       in[i] = (uint8_t)(lfsr & 1u);
     }
 
-  conv_enc_t enc;
+  dp_conv_enc_t enc;
   dp_conv_enc_init (&enc);
   dp_conv_encode (&enc, &CODE, in, n_in, cod, n_cod);
 

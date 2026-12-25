@@ -147,7 +147,7 @@ Silent in 9 of 9. It can only fire when the byte count fails to divide by the as
 ### 2.8 What the Python face does not reach
 
 - `dp_wfm_reader_info` -- the bulk metadata struct. Python reads the same state through the individual properties, which is why §2.2 exists: those accessors have no other caller.
-- `dp_wfm_reader_keyword` / `dp_wfm_reader_header_field` -- the record accessors. Python gets decoded values in a dict instead, so the `wfm_keyword_t` never crosses the boundary.
+- `dp_wfm_reader_keyword` / `dp_wfm_reader_header_field` -- the record accessors. Python gets decoded values in a dict instead, so the `dp_wfm_keyword_t` never crosses the boundary.
 - `dp_wfm_reader_find_keyword` / `dp_wfm_reader_find_header_field` -- lookup by tag, which a Python dict does for free.
 - `dp_wfm_reader_set_stop_fn` -- the follow-loop interrupt hook, a C function pointer with no Python equivalent.
 

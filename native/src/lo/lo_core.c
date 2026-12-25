@@ -24,16 +24,16 @@
  * LUT index is the top 16 bits of the 32-bit phase accumulator:
  *   idx    = (uint16_t)(phase >> 16)
  *   sin(θ) = dp_lo_sin_lut[idx]
- *   cos(θ) = dp_lo_sin_lut[(uint16_t)(idx + LO_LUT_QTR)]
+ *   cos(θ) = dp_lo_sin_lut[(uint16_t)(idx + DP_LO_LUT_QTR)]
  *
- * LO_LUT_QTR = N/4 = 16384 shifts by π/2, mapping sin → cos without
+ * DP_LO_LUT_QTR = N/4 = 16384 shifts by π/2, mapping sin → cos without
  * extra storage.  The uint16_t cast wraps at 65536 branchlessly.
  *
  * 65536 floats × 4 bytes = 256 KB — fits in L2 on all modern CPUs.
  * SFDR: ~96 dBc from 16-bit phase truncation.
  * ------------------------------------------------------------------ */
-/* LO_LUT_BITS / LO_LUT_SIZE / LO_LUT_QTR are defined in lo_core.h so the
- * inline lo_step() in the header can share them. */
+/* DP_LO_LUT_BITS / DP_LO_LUT_SIZE / DP_LO_LUT_QTR are defined in lo_core.h so the
+ * inline dp_lo_step() in the header can share them. */
 
 /* Definition of the LUT declared `extern` in lo_core.h.  Filled lazily by
  * lut_init() on the first dp_lo_create()/dp_lo_init(); read-only afterwards.
@@ -41,15 +41,15 @@
  * several threads at once (Plan.prepare's parallel builds, any GIL-free
  * caller), and a flag let one read a half-written table (doppler#2328).
  */
-float            dp_lo_sin_lut[LO_LUT_SIZE];
+float            dp_lo_sin_lut[DP_LO_LUT_SIZE];
 static dp_once_t lut_once = DP_ONCE_INIT;
 
 static void
 lut_build (void)
 {
-  for (unsigned i = 0; i < LO_LUT_SIZE; i++)
+  for (unsigned i = 0; i < DP_LO_LUT_SIZE; i++)
     dp_lo_sin_lut[i]
-        = sinf (2.0f * (float)M_PI * (float)i / (float)LO_LUT_SIZE);
+        = sinf (2.0f * (float)M_PI * (float)i / (float)DP_LO_LUT_SIZE);
 }
 
 static void
@@ -67,7 +67,7 @@ dp_lo_init (dp_lo_state_t *state, double norm_freq)
 {
   lut_init ();
   state->phase     = 0;
-  state->phase_inc = nco_norm_freq_to_inc (norm_freq);
+  state->phase_inc = dp_nco_norm_freq_to_inc (norm_freq);
   state->norm_freq = norm_freq;
 }
 
@@ -106,7 +106,7 @@ dp_lo_get_norm_freq (const dp_lo_state_t *state)
 void
 dp_lo_set_norm_freq (dp_lo_state_t *state, double norm_freq)
 {
-  state->phase_inc = nco_norm_freq_to_inc (norm_freq);
+  state->phase_inc = dp_nco_norm_freq_to_inc (norm_freq);
   state->norm_freq = norm_freq;
 }
 
@@ -136,15 +136,15 @@ void
 dp_lo_get_state (const dp_lo_state_t *state, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_lo_state_bytes (state));
-  dp_w_hdr (&w, LO_STATE_MAGIC, LO_STATE_VERSION, dp_lo_state_bytes (state));
+  dp_w_hdr (&w, DP_LO_STATE_MAGIC, DP_LO_STATE_VERSION, dp_lo_state_bytes (state));
   dp_w_u32 (&w, state->phase);
 }
 
 int
 dp_lo_set_state (dp_lo_state_t *state, const void *blob)
 {
-  int rc = dp_state_validate (blob, dp_lo_state_bytes (state), LO_STATE_MAGIC,
-                              LO_STATE_VERSION);
+  int rc = dp_state_validate (blob, dp_lo_state_bytes (state), DP_LO_STATE_MAGIC,
+                              DP_LO_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, dp_lo_state_bytes (state));
@@ -209,8 +209,8 @@ dp_lo_steps (dp_lo_state_t *state, size_t n, float _Complex *out,
   uint32_t inc = state->phase_inc;
   for (size_t i = 0; i < n; i++)
     {
-      uint16_t idx = (uint16_t)(ph >> (32u - LO_LUT_BITS));
-      out[i] = CMPLXF (dp_lo_sin_lut[(uint16_t)(idx + (uint16_t)LO_LUT_QTR)],
+      uint16_t idx = (uint16_t)(ph >> (32u - DP_LO_LUT_BITS));
+      out[i] = CMPLXF (dp_lo_sin_lut[(uint16_t)(idx + (uint16_t)DP_LO_LUT_QTR)],
                        dp_lo_sin_lut[idx]);
       ph += inc;
     }
@@ -233,9 +233,9 @@ dp_lo_steps_ctrl (dp_lo_state_t *state, const double *ctrl, size_t ctrl_len,
   uint32_t inc = state->phase_inc;
   for (size_t i = 0; i < ctrl_len; i++)
     {
-      uint32_t ctrl_inc = nco_norm_freq_to_inc (ctrl[i]);
-      uint16_t idx      = (uint16_t)(ph >> (32u - LO_LUT_BITS));
-      out[i] = CMPLXF (dp_lo_sin_lut[(uint16_t)(idx + (uint16_t)LO_LUT_QTR)],
+      uint32_t ctrl_inc = dp_nco_norm_freq_to_inc (ctrl[i]);
+      uint16_t idx      = (uint16_t)(ph >> (32u - DP_LO_LUT_BITS));
+      out[i] = CMPLXF (dp_lo_sin_lut[(uint16_t)(idx + (uint16_t)DP_LO_LUT_QTR)],
                        dp_lo_sin_lut[idx]);
       ph += inc + ctrl_inc;
     }
@@ -257,11 +257,11 @@ dp_lo_steps_ctrl (dp_lo_state_t *state, const double *ctrl, size_t ctrl_len,
 static JM_FORCEINLINE void
 lo_phasor (uint32_t ph, float *c, float *s)
 {
-  const uint16_t idx = (uint16_t)(ph >> (32u - LO_LUT_BITS));
-  const float    c0  = dp_lo_sin_lut[(uint16_t)(idx + (uint16_t)LO_LUT_QTR)];
+  const uint16_t idx = (uint16_t)(ph >> (32u - DP_LO_LUT_BITS));
+  const float    c0  = dp_lo_sin_lut[(uint16_t)(idx + (uint16_t)DP_LO_LUT_QTR)];
   const float    s0  = dp_lo_sin_lut[idx];
   const float    d   = (float)(2.0 * 3.14159265358979323846
-                               * nco_word_to_norm (ph & (LO_LUT_SIZE - 1u)));
+                               * dp_nco_word_to_norm (ph & (DP_LO_LUT_SIZE - 1u)));
   *c                 = c0 - d * s0;
   *s                 = s0 + d * c0;
 }
@@ -273,7 +273,7 @@ dp_lo_mix_down (dp_lo_state_t *state, const float _Complex *x, size_t x_len,
   /* Emission stops at the caller's capacity (jm gh-138). */
   const size_t   len = x_len < max_out ? x_len : max_out;
   size_t         n   = len;
-  const uint32_t inc = state->phase_inc + nco_norm_freq_to_inc (ctrl);
+  const uint32_t inc = state->phase_inc + dp_nco_norm_freq_to_inc (ctrl);
   uint32_t       ph  = state->phase;
   /* The phasor m samples on from any phase, m below a block. */
   float        uc[LO_MIX_BLOCK], us[LO_MIX_BLOCK];

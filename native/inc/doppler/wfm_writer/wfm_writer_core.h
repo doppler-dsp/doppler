@@ -21,7 +21,7 @@
  * author could interpret afterwards. A path-opened raw/CSV writer therefore
  * gets a `<path>.sigmf-meta` sidecar too (`sidecar=false` opts out). It is
  * SigMF-SHAPED, not a SigMF capture: the name is appended rather than swapped
- * so it cannot collide with a real pair's metadata (see wfm_meta_path), and
+ * so it cannot collide with a real pair's metadata (see dp_wfm_meta_path), and
  * for CSV `core:datatype` names the value domain the samples were quantised
  * to rather than a byte layout. BLUE gets none — its header already carries
  * all three, and a second copy is only somewhere for them to drift.
@@ -36,19 +36,19 @@
  * // which leaves the BLUE timecode field unset rather than dating the
  * // capture to 1970.
  * dp_wfm_writer_state_t *w =
- *     dp_wfm_writer_open(fp, WFM_FT_BLUE, 3, 0, 1e6, 2.4e9, 4096, 0.0);
+ *     dp_wfm_writer_open(fp, DP_WFM_FT_BLUE, 3, 0, 1e6, 2.4e9, 4096, 0.0);
  * dp_wfm_writer_write(w, iq, 4096);
  * dp_wfm_writer_close(w);   // patches the BLUE data_size from the actual count
  * @endcode
  */
-#ifndef WFM_WRITER_H
-#define WFM_WRITER_H
+#ifndef DP_WFM_WRITER_H
+#define DP_WFM_WRITER_H
 
 #include <stdbool.h>
 #include <stdio.h>
 
 #include "doppler/clib_common.h"
-#include "doppler/wfm/wfm_compose.h" /* wfm_segment_t for SigMF annotations */
+#include "doppler/wfm/wfm_compose.h" /* dp_wfm_segment_t for SigMF annotations */
 
 #ifdef __cplusplus
 extern "C" {
@@ -56,14 +56,14 @@ extern "C" {
 
 /** @brief Output file type. */
 typedef enum {
-    WFM_FT_RAW = 0,  /**< interleaved I/Q, no header. */
-    WFM_FT_CSV = 1,  /**< text, one complex sample per line. */
-    WFM_FT_BLUE = 2, /**< X-Midas/REDHAWK BLUE type-1000 (512-byte header). */
-    WFM_FT_SIGMF = 3 /**< samples as raw; metadata via dp_wfm_sigmf_meta_json(). */
-} wfm_filetype_t;
+    DP_WFM_FT_RAW = 0,  /**< interleaved I/Q, no header. */
+    DP_WFM_FT_CSV = 1,  /**< text, one complex sample per line. */
+    DP_WFM_FT_BLUE = 2, /**< X-Midas/REDHAWK BLUE type-1000 (512-byte header). */
+    DP_WFM_FT_SIGMF = 3 /**< samples as raw; metadata via dp_wfm_sigmf_meta_json(). */
+} dp_wfm_filetype_t;
 
 /** @brief Opaque writer handle (struct defined in wfm_writer_core.c). */
-typedef struct wfm_writer_state dp_wfm_writer_state_t;
+typedef struct dp_wfm_writer_state dp_wfm_writer_state_t;
 
 
 /**
@@ -82,14 +82,14 @@ typedef struct wfm_writer_state dp_wfm_writer_state_t;
  *                      (0 if unknown; close() patches the actual count when fp
  *                      is seekable).
  * @param t0_unix_sec   capture start, seconds since the UNIX epoch, or
- *                      ::WFM_TIMECODE_UNSET (0.0) if unknown. BLUE stores it
+ *                      ::DP_WFM_TIMECODE_UNSET (0.0) if unknown. BLUE stores it
  *                      as a J1950 timecode, SigMF as `core:datetime`; raw and
  *                      CSV have nowhere to put it and drop it. A zero stays
  *                      an unset field — it is never written as 1970.
  * @return Writer handle, or NULL on bad args / allocation. BLUE writes its
  *         512-byte header here.
  */
-dp_wfm_writer_state_t *dp_wfm_writer_open(FILE *fp, wfm_filetype_t ft, int sample_type,
+dp_wfm_writer_state_t *dp_wfm_writer_open(FILE *fp, dp_wfm_filetype_t ft, int sample_type,
                              int endian, double fs, double fc,
                              size_t total_samples, double t0_unix_sec);
 
@@ -390,7 +390,7 @@ dp_wfm_writer_state_t *dp_wfm_writer_create(const char *path, double fs, int fil
  * @param detached      non-zero sets the HCB `detached` flag.
  * @param t0_unix_sec   capture start in UNIX seconds → the `timecode` field
  *                      at byte 56, converted to the J1950 epoch BLUE counts
- *                      from. ::WFM_TIMECODE_UNSET (0.0) leaves the field
+ *                      from. ::DP_WFM_TIMECODE_UNSET (0.0) leaves the field
  *                      zero, which is what a reader tests for; it does not
  *                      write 1970 (nor 1950).
  * @return 0 on success, non-zero on a write error.
@@ -428,7 +428,7 @@ int dp_wfm_blue_write_hcb(FILE *fp, int sample_type, int endian, double fs,
  *                    a NULL @p segs. A non-zero @p fs always wins: a caller
  *                    rendering at a resampled rate is describing the FILE.
  * @param fc          centre frequency (Hz) → `captures[0]["core:frequency"]`.
- * @param t0_unix_sec capture start in UNIX seconds, or ::WFM_TIMECODE_UNSET.
+ * @param t0_unix_sec capture start in UNIX seconds, or ::DP_WFM_TIMECODE_UNSET.
  *                    Rendered as extended ISO 8601 (`core:datetime` requires
  *                    the separators; doppler's filename stamps do not).
  * @param segs        composer segments to annotate, or NULL for none.
@@ -436,7 +436,7 @@ int dp_wfm_blue_write_hcb(FILE *fp, int sample_type, int endian, double fs,
  * @return malloc'd JSON string (caller frees), or NULL on allocation failure.
  */
 char *dp_wfm_sigmf_meta_json(int sample_type, int endian, double fs, double fc,
-                          double t0_unix_sec, const wfm_segment_t *segs,
+                          double t0_unix_sec, const dp_wfm_segment_t *segs,
                           size_t n_segs);
 
 /**
@@ -453,7 +453,7 @@ char *dp_wfm_sigmf_meta_json(int sample_type, int endian, double fs, double fc,
  * @param fs                sample rate (Hz); 0.0 derives from @p segs or is
  *                          omitted -- see dp_wfm_sigmf_meta_json().
  * @param fc                centre frequency (Hz) -> `captures[0]`.
- * @param t0_unix_sec       capture start, or ::WFM_TIMECODE_UNSET.
+ * @param t0_unix_sec       capture start, or ::DP_WFM_TIMECODE_UNSET.
  * @param segs              composer segments to annotate, or NULL for none.
  * @param n_segs            number of entries in @p segs.
  * @param extra_global_json a JSON OBJECT whose members are merged into
@@ -467,7 +467,7 @@ char *dp_wfm_sigmf_meta_json(int sample_type, int endian, double fs, double fc,
  * @return malloc'd JSON string (caller frees), or NULL on allocation failure.
  */
 char *dp_wfm_sigmf_meta_json_ex(int sample_type, int endian, double fs, double fc,
-                             double t0_unix_sec, const wfm_segment_t *segs,
+                             double t0_unix_sec, const dp_wfm_segment_t *segs,
                              size_t n_segs, const char *extra_global_json,
                              const char *const *annotations, size_t n_ann);
 
@@ -526,7 +526,7 @@ bool dp_wfm_writer_get_clipped(const dp_wfm_writer_state_t *state);
  * @param total        Complex-sample count -> `data_size`.
  * @param detached     Non-zero sets the HCB `detached` flag.
  * @param t0           Capture start in UNIX seconds, or
- *                     ::WFM_TIMECODE_UNSET (0.0) to leave the timecode unset.
+ *                     ::DP_WFM_TIMECODE_UNSET (0.0) to leave the timecode unset.
  * @return 0 on success, -1 if the file cannot be opened, a write fails or
  *         the close fails.
  */
@@ -563,4 +563,4 @@ int dp_wfm_writer_flush(dp_wfm_writer_state_t *state);
 }
 #endif
 
-#endif /* WFM_WRITER_H */
+#endif /* DP_WFM_WRITER_H */

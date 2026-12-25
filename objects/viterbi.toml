@@ -8,7 +8,7 @@
 # and `ccsds_tm` already have.
 #
 # Opaque heap state sized from the code and the depth, so no_state/no_step;
-# the state triplet already exists (VITERBI_STATE_MAGIC), so serializable.
+# the state triplet already exists (DP_VITERBI_STATE_MAGIC), so serializable.
 [viterbi]
 arg_type = "float"
 return_type = "uint8_t"
@@ -29,7 +29,7 @@ fragment = "generated"
 # The generator polynomials, one per output — the array IS the code, and its
 # length gives n. Same shape as fir's `taps`: a struct-pointer constructor is
 # not jm-expressible, so the declared form takes the polynomials directly and
-# the conv_code_t is assembled inside create().
+# the dp_conv_code_t is assembled inside create().
 [[viterbi.init_params]]
 name = "poly"
 type = "uint32_t[]"
@@ -51,7 +51,7 @@ name = "depth"
 type = "size_t"
 default = "35"
 
-# The puncturing pattern (see conv_code_t): the encoder's, or the decoder
+# The puncturing pattern (see dp_conv_code_t): the encoder's, or the decoder
 # reads a stream it was never sent. After `depth` so a positional caller of
 # the older signature is unchanged. Constructor arguments, not setters: the
 # pattern is a reject key in the state blob.

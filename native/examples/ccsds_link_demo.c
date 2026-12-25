@@ -20,7 +20,7 @@
  * ## Three things this demonstrates that a round trip would not
  *
  * **The inner code is continuous.** 3.3.2 fixes the output as one
- * uninterrupted symbol sequence, so one `conv_enc_t` is carried across all
+ * uninterrupted symbol sequence, so one `dp_conv_enc_t` is carried across all
  * the frames rather than restarted per frame — restarting costs the K-1 bits
  * of register memory at the head of every frame, landing on the ASM, and a
  * matched decoder absorbs it invisibly.
@@ -64,10 +64,10 @@
    the de-interleave observable: at depth 1 a wrong rotation is the identity.
  */
 #define RS_DEPTH 5
-#define FRAME_LEN (CCSDS_TM_RS_K * RS_DEPTH)
+#define FRAME_LEN (DP_CCSDS_TM_RS_K * RS_DEPTH)
 #define NFRAMES 4
 
-#define CADU_BITS (CCSDS_TM_ASM_BITS + CCSDS_TM_RS_N * RS_DEPTH * 8)
+#define CADU_BITS (DP_CCSDS_TM_ASM_BITS + DP_CCSDS_TM_RS_N * RS_DEPTH * 8)
 #define SYM_PER_FRAME (2 * CADU_BITS)
 #define TOTAL_SYM (NFRAMES * SYM_PER_FRAME)
 #define TOTAL_CADU_BITS (NFRAMES * CADU_BITS)
@@ -88,7 +88,7 @@
 #define RX_SYM (TOTAL_SYM - SKIP_SYM)
 #define RX_BITS (RX_SYM / 2 - (TRACEBACK - 1))
 
-static const ccsds_tm_frame_cfg_t CODED = {
+static const dp_ccsds_tm_frame_cfg_t CODED = {
   .rs_depth = RS_DEPTH, .randomise = 1, .attach_asm = 1, .convolutional = 1
 };
 
@@ -96,7 +96,7 @@ static const ccsds_tm_frame_cfg_t CODED = {
    output the CADU itself — the reference the receiver is scored against. The
    CADU does not depend on the inner code, so this is the transmitted truth and
    not a second encoding of it. */
-static const ccsds_tm_frame_cfg_t CADU_ONLY = {
+static const dp_ccsds_tm_frame_cfg_t CADU_ONLY = {
   .rs_depth = RS_DEPTH, .randomise = 1, .attach_asm = 1, .convolutional = 0
 };
 
@@ -137,7 +137,7 @@ build_frames (void)
 static void
 transmit (void)
 {
-  conv_enc_t conv;
+  dp_conv_enc_t conv;
   dp_conv_enc_init (&conv);
   for (unsigned f = 0; f < NFRAMES; f++)
     {
@@ -204,8 +204,8 @@ receive (float esn0_db, uint64_t seed, size_t *chan_errs, size_t *bit_errs,
      a random 32-bit window matches with probability 1058/2^32, which is 0.25%
      over this window and would be several percent over the whole stream.
      test_ccsds_tm_asm.c carries the arithmetic. */
-  const size_t       win = CADU_BITS + CCSDS_TM_ASM_BITS;
-  ccsds_tm_asm_hit_t hit;
+  const size_t       win = CADU_BITS + DP_CCSDS_TM_ASM_BITS;
+  dp_ccsds_tm_asm_hit_t hit;
   if (!dp_ccsds_tm_asm_find (g_rx_bits, n_rx < win ? n_rx : win, 2u, &hit))
     {
       *rs_words = 0;
@@ -223,7 +223,7 @@ receive (float esn0_db, uint64_t seed, size_t *chan_errs, size_t *bit_errs,
   unsigned frames = 0;
   for (size_t at = hit.offset; at + CADU_BITS <= n_rx; at += CADU_BITS)
     {
-      ccsds_tm_frame_rx_t rx;
+      dp_ccsds_tm_frame_rx_t rx;
       if (dp_ccsds_tm_frame_decode (&CODED, g_rx_bits + at, CADU_BITS, g_back,
                                     sizeof g_back, &rx)
           == 0)
@@ -261,7 +261,7 @@ main (void)
   build_frames ();
   transmit ();
 
-  ccsds_tm_frame_layout_t lay;
+  dp_ccsds_tm_frame_layout_t lay;
   dp_ccsds_tm_frame_layout (&CODED, FRAME_LEN, &lay);
   printf ("transfer frame   %d octets\n", FRAME_LEN);
   printf ("codeblock        %zu bits (R-S 255/223, I=%d)\n", lay.block_bits,

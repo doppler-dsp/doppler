@@ -609,7 +609,7 @@ bench_detector_small (jm_bench_t *bench)
       for (size_t i = 0; i < DET1_REPS * n; i++)
         in[i] = ref[(i % n + n - DET1_PLANT) % n];
       dp_correlator_state_t *d = dp_correlator_create_detector_1d (
-          ref, n, 1, 1, n - 1, DET_NOISE_MEAN, DET1_GATE, 1);
+          ref, n, 1, 1, n - 1, DP_DET_NOISE_MEAN, DET1_GATE, 1);
       if (!d)
         return 1;
       for (int r = 0; r < DET1_ITERATIONS; r++)
@@ -673,7 +673,7 @@ bench_detector_1d (jm_bench_t *bench)
   for (int c = 0; c < DET1_N_CFG; c++)
     {
       det[c] = dp_correlator_create_detector_1d (
-          ref, DET1_FRAME, DET1_DWELL, 1, DET1_FRAME - 1, DET_NOISE_MEAN,
+          ref, DET1_FRAME, DET1_DWELL, 1, DET1_FRAME - 1, DP_DET_NOISE_MEAN,
           det1_thresh[c], 1);
       if (!det[c])
         return 1;
@@ -805,7 +805,7 @@ bench_detector_2d (jm_bench_t *bench)
     {
       det[c] = dp_correlator_create_detector_2d (
           ref, det2_ny[c], det2_nx[c], DET2_DWELL, 1, DET2_BINS - 1,
-          DET_NOISE_MEAN, det2_thresh[c], 1);
+          DP_DET_NOISE_MEAN, det2_thresh[c], 1);
       if (!det[c])
         return 1;
     }
@@ -1242,7 +1242,7 @@ bench_search (jm_bench_t *bench)
           const int sch = dp__dd_map_pick (
               a->dd_map,
               a->search->window_bins > 1 ? a->search->window_bins : 1,
-              search_rate_count_at (a->search->rate_hyps,
+              dp_search_rate_count_at (a->search->rate_hyps,
                                     a->search->coherent_bins),
               0);
           printf ("n_noncoh=%3zu D=%zu threads=%d pd_predicted=%.4f  "

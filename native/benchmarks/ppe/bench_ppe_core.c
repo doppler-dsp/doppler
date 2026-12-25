@@ -31,7 +31,7 @@ bench_one (jm_bench_t *b, const char *name, size_t L, double max_rate)
   if (!p || !y)
     return;
   synth (y, L, 0.05, max_rate > 0.0 ? 1e-5 : 0.0);
-  ppe_result_t e = dp_ppe_estimate (p, y, L); /* warm */
+  dp_ppe_result_t e = dp_ppe_estimate (p, y, L); /* warm */
 
   uint64_t t0, t1;
   double   times[ITERATIONS];

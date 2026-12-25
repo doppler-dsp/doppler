@@ -60,7 +60,7 @@ ROWS = [
     # A bespoke row (the frame) is read by each face's own code, and its
     # value is a whole object rather than one flag's text: pinned by
     # test_frame_source.py, not driven here.
-    if r["cli"] and r["json"] and r["kind"] != "WFM_SV_BESPOKE"
+    if r["cli"] and r["json"] and r["kind"] != "DP_WFM_SV_BESPOKE"
 ]
 
 #: A non-default value per row where the kind's generic one will not do.
@@ -208,7 +208,7 @@ def _value(r: dict[str, Any]) -> str:
         return str(VALUE[r["name"]])
     if r["values"]:
         return next(v for v in r["values"] if v != r["default"])
-    if r["kind"] == "WFM_SV_DOUBLE":
+    if r["kind"] == "DP_WFM_SV_DOUBLE":
         return "0.125"
     return "3"
 
@@ -289,7 +289,7 @@ def test_row_reaches_the_record_and_back(row: dict, tmp_path: Path) -> None:
 
     got = _key(first, row)
     assert got is not None, f"{row['cli']} {value} wrote no `{row['json']}`"
-    if row["values"] or row["kind"] == "WFM_SV_FIELD":
+    if row["values"] or row["kind"] == "DP_WFM_SV_FIELD":
         assert got == value
     else:
         assert float(got) == float(value)

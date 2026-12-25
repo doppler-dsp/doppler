@@ -110,7 +110,7 @@ settle_idx (int n, double bn, double f0, const float _Complex *rx, size_t N)
  * the value the option ignored would give, so it can fail. ───────────── */
 
 /* One update of a composer's drive: T samples of x through the wipe-off,
-   summed (the integrate-and-dump), then carrier_nda_update(). */
+   summed (the integrate-and-dump), then dp_carrier_nda_update(). */
 static float _Complex nda_window (dp_carrier_nda_state_t *c, double df,
                                   double data, uint64_t *n0, size_t T)
 {
@@ -118,7 +118,7 @@ static float _Complex nda_window (dp_carrier_nda_state_t *c, double df,
   for (size_t k = 0; k < T; k++, (*n0)++)
     {
       const double ph = TWOPI * df * (double)*n0;
-      acc += carrier_nda_wipeoff (c, (float _Complex) (data * cos (ph))
+      acc += dp_carrier_nda_wipeoff (c, (float _Complex) (data * cos (ph))
                                          + I * (float)(data * sin (ph)));
     }
   return acc;
@@ -132,7 +132,7 @@ nda_drive (dp_carrier_nda_state_t *c, double df, size_t T, size_t n_upd)
   uint32_t st = 17u;
   uint64_t n0 = 0;
   for (size_t u = 0; u < n_upd; u++)
-    carrier_nda_update (
+    dp_carrier_nda_update (
         c, nda_window (c, df, dp_bit (&st) ? 1.0 : -1.0, &n0, T), 0.0);
   return dp_carrier_nda_get_norm_freq (c);
 }
@@ -158,12 +158,12 @@ test_composer_options (void)
     /* init leaves integ alone: zeroed here, as a fresh object's is */
     dp_loop_filter_state_t ref = { 0 };
     dp_loop_filter_init (&ref, 0.02, 0.707, 1.0);
-    ref.kp *= CARRIER_NDA_INV_2PI;
-    ref.ki *= CARRIER_NDA_INV_2PI;
+    ref.kp *= DP_CARRIER_NDA_INV_2PI;
+    ref.ki *= DP_CARRIER_NDA_INV_2PI;
     /* The filter takes the error over the discriminator's slope (#3224). */
     const double out
-        = dp_loop_filter_step (&ref, 0.25 / CARRIER_NDA_DISC_SLOPE);
-    carrier_nda_steer (c, 0.25);
+        = dp_loop_filter_step (&ref, 0.25 / DP_CARRIER_NDA_DISC_SLOPE);
+    dp_carrier_nda_steer (c, 0.25);
     DP_CHECK (c->ctl_cyc == out / 100.0);
     DP_CHECK (c->ctl_cyc != out); /* the period ignored */
     DP_CHECK (dp_carrier_nda_get_norm_freq (c)
@@ -210,7 +210,7 @@ test_composer_options (void)
      form divides 10^4 by the running average, which has taken the burst
      at weight 1/256 before it is read: 1 + 9999/256 = 40.1, so the error
      is about 250; with it
-     the error is CARRIER_NDA_DEN_STEP exactly, the floor's ratio, and the
+     the error is DP_CARRIER_NDA_DEN_STEP exactly, the floor's ratio, and the
      samples before it are unchanged by the floor (their error matches
      2IQ over the average). */
   {
@@ -219,17 +219,17 @@ test_composer_options (void)
     DP_REQUIRE (c != NULL);
     DP_REQUIRE (dp_carrier_nda_set_denominator (c, 1.0 / 256.0, 10.0)
                 == DP_OK);
-    DP_REQUIRE (c->den == CARRIER_NDA_DEN_UNIT);
+    DP_REQUIRE (c->den == DP_CARRIER_NDA_DEN_UNIT);
     for (int k = 0; k < 1000; k++)
-      carrier_nda_update (c, 1.0f, 0.0);
+      dp_carrier_nda_update (c, 1.0f, 0.0);
     DP_CHECK (dp_carrier_nda_get_last_error (c) == 0.0);
     const float _Complex burst = 100.0f * cexpf (I * (float)(M_PI / 4.0));
-    carrier_nda_update (c, burst, 0.0);
+    dp_carrier_nda_update (c, burst, 0.0);
     const double e = dp_carrier_nda_get_last_error (c);
     printf ("  a 40 dB step: the unit denominator's error %.4f (floor "
             "%.4f)\n",
-            e, CARRIER_NDA_DEN_STEP);
-    DP_CHECK (fabs (e - CARRIER_NDA_DEN_STEP) < 1e-3 * CARRIER_NDA_DEN_STEP);
+            e, DP_CARRIER_NDA_DEN_STEP);
+    DP_CHECK (fabs (e - DP_CARRIER_NDA_DEN_STEP) < 1e-3 * DP_CARRIER_NDA_DEN_STEP);
     dp_carrier_nda_destroy (c);
     /* How often the floor engages without a step: on noise alone e^-x, the
        chosen 1e-6; with a signal at update SNR gamma, |z|^2 over the unit
@@ -237,7 +237,7 @@ test_composer_options (void)
        gamma), sqrt(2 x gamma)), and over the averaged form's A^2 + N,
        Q_1(sqrt(2 gamma), sqrt(2 x (gamma + 1))). At the 415.1-B-1 floor's
        window sums, both under the noise-only rate. */
-    const double x = CARRIER_NDA_DEN_STEP;
+    const double x = DP_CARRIER_NDA_DEN_STEP;
     DP_CHECK (fabs (dp_marcum_q (1, 0.0, sqrt (2.0 * x)) - 1e-6) < 1e-12);
     static const double gs[2] = { 2.397, 1.884 };
     for (int k = 0; k < 2; k++)
@@ -272,8 +272,8 @@ test_composer_options (void)
     DP_CHECK (dp_carrier_nda_set_denominator (q, 1.0 / 256.0, 0.0)
               == DP_ERR_INVALID);
     DP_CHECK (dp_carrier_nda_set_denominator (q, 1.0, 0.0) == DP_OK);
-    DP_CHECK (c->den == CARRIER_NDA_DEN_LIMITER
-              && q->den == CARRIER_NDA_DEN_LIMITER);
+    DP_CHECK (c->den == DP_CARRIER_NDA_DEN_LIMITER
+              && q->den == DP_CARRIER_NDA_DEN_LIMITER);
 
     /* Averaged: ten updates of |z|^2 = 4 boot the cumulative mean to 4
        exactly; the eleventh, |z| = 1 at pi/8, takes it to 4 - 3/11 (weight
@@ -281,20 +281,20 @@ test_composer_options (void)
        input's rounding. */
     const float _Complex u = cexpf (I * (float)(M_PI / 8.0));
     DP_REQUIRE (dp_carrier_nda_set_denominator (c, 1.0 / 256.0, 0.0) == DP_OK);
-    DP_CHECK (c->den == CARRIER_NDA_DEN_AVERAGED);
-    carrier_nda_update (c, 2.0f, 0.0);
+    DP_CHECK (c->den == DP_CARRIER_NDA_DEN_AVERAGED);
+    dp_carrier_nda_update (c, 2.0f, 0.0);
     double pe1 = c->last_error; /* boot: the first average is |z|^2 */
     DP_CHECK (pe1 == 0.0);
     for (int k = 1; k < 10; k++)
-      carrier_nda_update (c, 2.0f, 0.0);
+      dp_carrier_nda_update (c, 2.0f, 0.0);
     DP_CHECK (c->pow_avg == 4.0);
-    carrier_nda_update (c, u, 0.0);
+    dp_carrier_nda_update (c, u, 0.0);
     const double im2 = 2.0 * (double)crealf (u) * (double)cimagf (u);
     const double avg = 4.0 - 3.0 / 11.0;
     DP_CHECK_NEAR (c->pow_avg, avg, 1e-7 * avg);
     DP_CHECK_NEAR (c->last_error, im2 / avg, 1e-6 * im2 / avg);
     double lim, lk;
-    carrier_nda_disc (u, 2, &lim, &lk);
+    dp_carrier_nda_disc (u, 2, &lim, &lk);
     DP_CHECK (fabs (lim - im2 / avg) > 0.5 * lim); /* the limiter's value */
 
     /* The gain against level: the same sequence 1e-3 and 1e3 times as
@@ -308,8 +308,8 @@ test_composer_options (void)
                     == DP_OK);
         const float g = powf (10.0f, (float)e);
         for (int k = 0; k < 10; k++)
-          carrier_nda_update (s, 2.0f * g, 0.0);
-        carrier_nda_update (s, u * g, 0.0);
+          dp_carrier_nda_update (s, 2.0f * g, 0.0);
+        dp_carrier_nda_update (s, u * g, 0.0);
         DP_CHECK_NEAR (s->last_error, im2 / avg, 1e-6 * im2 / avg);
         dp_carrier_nda_destroy (s);
       }
@@ -321,33 +321,33 @@ test_composer_options (void)
         = dp_carrier_nda_create (0.02, 0.707, 0.0, 8, 1, 2);
     DP_REQUIRE (v != NULL);
     DP_REQUIRE (dp_carrier_nda_set_denominator (v, 1.0 / 256.0, 2.4) == DP_OK);
-    DP_CHECK (v->den == CARRIER_NDA_DEN_UNIT);
+    DP_CHECK (v->den == DP_CARRIER_NDA_DEN_UNIT);
     for (int k = 0; k < 10; k++)
-      carrier_nda_update (v, 2.0f, 0.0);
+      dp_carrier_nda_update (v, 2.0f, 0.0);
     const float _Complex z2 = 2.0f * u;
     const double n4         = 2.0 * (double)crealf (z2) * (double)cimagf (z2);
     const double lo         = 4.0 * 2.4 / 3.4;
     /* inside the clamp: noise 1, so 4 - 1 */
-    carrier_nda_update (v, z2, 1.0);
+    dp_carrier_nda_update (v, z2, 1.0);
     DP_CHECK_NEAR (v->last_error, n4 / 3.0, 1e-6);
     DP_CHECK (fabs (v->last_error - n4 / 4.0) > 0.1); /* the averaged form */
     /* below it: noise 3.9 leaves 0.1, held at the design point's share */
-    carrier_nda_update (v, z2, 3.9);
+    dp_carrier_nda_update (v, z2, 3.9);
     DP_CHECK_NEAR (v->last_error, n4 / lo, 1e-6);
     DP_CHECK (n4 / 0.1 > 10.0 * v->last_error); /* unclamped */
     /* a noise past the power (boot, or a bad estimate) keeps the sign */
-    carrier_nda_update (v, z2, 10.0);
+    dp_carrier_nda_update (v, z2, 10.0);
     DP_CHECK_NEAR (v->last_error, n4 / lo, 1e-6);
     DP_CHECK (n4 / (4.0 - 10.0) < 0.0); /* unclamped: the sign turns */
     /* above it: a negative noise is held at the averaged form */
-    carrier_nda_update (v, z2, -1.0);
+    dp_carrier_nda_update (v, z2, -1.0);
     DP_CHECK_NEAR (v->last_error, n4 / 4.0, 1e-6);
     dp_carrier_nda_destroy (v);
-    /* Back to the limiter: the error is carrier_nda_disc()'s again. */
+    /* Back to the limiter: the error is dp_carrier_nda_disc()'s again. */
     DP_REQUIRE (dp_carrier_nda_set_denominator (c, 1.0, 0.0) == DP_OK);
-    DP_CHECK (c->den == CARRIER_NDA_DEN_LIMITER);
-    carrier_nda_update (c, z2, 0.0);
-    carrier_nda_disc (z2, 2, &lim, &lk);
+    DP_CHECK (c->den == DP_CARRIER_NDA_DEN_LIMITER);
+    dp_carrier_nda_update (c, z2, 0.0);
+    dp_carrier_nda_disc (z2, 2, &lim, &lk);
     DP_CHECK (c->last_error == lim);
     dp_carrier_nda_destroy (c);
     dp_carrier_nda_destroy (q);
@@ -388,7 +388,7 @@ test_composer_options (void)
     for (size_t b = 0; b < nb; b++)
       {
         for (int k = 0; k < 31; k++)
-          carrier_nda_update (c, dp_cgauss (&st), 0.0);
+          dp_carrier_nda_update (c, dp_cgauss (&st), 0.0);
         over += c->lock > thr;
         over_lo += c->lock > thr - 0.1;
       }
@@ -406,19 +406,19 @@ test_composer_options (void)
     DP_CHECK (!dp_carrier_nda_get_locked (c));
     DP_CHECK (dp_carrier_nda_get_block_thresh (c) < 0.99);
     for (int k = 0; k < 4; k++)
-      carrier_nda_update (c, 1.0f + 0.05f * I, 0.0);
+      dp_carrier_nda_update (c, 1.0f + 0.05f * I, 0.0);
     DP_CHECK_NEAR (c->lock, (1.0 - 0.0025) / 1.0025, 1e-7);
     DP_CHECK (!dp_carrier_nda_get_locked (c)); /* one block: not yet */
     for (int k = 0; k < 4; k++)
-      carrier_nda_update (c, 1.0f + 0.05f * I, 0.0);
+      dp_carrier_nda_update (c, 1.0f + 0.05f * I, 0.0);
     DP_CHECK (dp_carrier_nda_get_locked (c));
     for (int b = 0; b < 2; b++)
       for (int k = 0; k < 4; k++)
-        carrier_nda_update (c, 0.05f + 1.0f * I, 0.0);
+        dp_carrier_nda_update (c, 0.05f + 1.0f * I, 0.0);
     DP_CHECK_NEAR (c->lock, -(1.0 - 0.0025) / 1.0025, 1e-7);
     DP_CHECK (dp_carrier_nda_get_locked (c)); /* two below: still */
     for (int k = 0; k < 4; k++)
-      carrier_nda_update (c, 0.05f + 1.0f * I, 0.0);
+      dp_carrier_nda_update (c, 0.05f + 1.0f * I, 0.0);
     DP_CHECK (!dp_carrier_nda_get_locked (c));
     /* The step MpskReceiver shares leaves this loop's lock as its own
        arithmetic gives it, to rounding, over 200 blocks of noise. Not bit
@@ -441,7 +441,7 @@ test_composer_options (void)
               const double i = (double)crealf (z), q2 = (double)cimagf (z);
               num += i * i - q2 * q2;
               den += i * i + q2 * q2;
-              carrier_nda_update (c, z, 0.0);
+              dp_carrier_nda_update (c, z, 0.0);
             }
           off += !(fabs (c->lock - num / den) <= bound);
         }
@@ -492,11 +492,11 @@ test_composer_options (void)
     DP_REQUIRE (c != NULL);
     DP_REQUIRE (dp_carrier_nda_set_denominator (c, 1.0 / 256.0, 0.0) == DP_OK);
     for (int k = 0; k < 300; k++)
-      carrier_nda_update (c, 2.0f, 0.0);
+      dp_carrier_nda_update (c, 2.0f, 0.0);
     const float _Complex u = cexpf (I * (float)(M_PI / 8.0));
     const double p         = (double)crealf (u) * (double)crealf (u)
                              + (double)cimagf (u) * (double)cimagf (u);
-    carrier_nda_update (c, u, 0.0);
+    dp_carrier_nda_update (c, u, 0.0);
     DP_CHECK_NEAR (c->pow_avg, 4.0 + (p - 4.0) / 256.0, 1e-12);
     DP_CHECK (fabs (4.0 + (p - 4.0) / 301.0 - c->pow_avg) > 1e-3);
     dp_carrier_nda_destroy (c);
@@ -516,7 +516,7 @@ test_composer_options (void)
     DP_REQUIRE (c->pow_n == 45.0 && c->pow_avg > 0.0 && c->blk_n == 14
                 && c->blk_den > 0.0);
     dp_carrier_nda_reset (c);
-    DP_CHECK (c->t_upd == 64.0 && c->den == CARRIER_NDA_DEN_UNIT
+    DP_CHECK (c->t_upd == 64.0 && c->den == DP_CARRIER_NDA_DEN_UNIT
               && c->den_alpha == 1.0 / 256.0 && c->den_gamma == 2.4
               && c->blk_len == 31 && c->blk_thr == thr);
     DP_CHECK (c->pow_avg == 0.0 && c->pow_n == 0.0 && c->blk_n == 0
@@ -548,13 +548,13 @@ test_composer_options (void)
     /* init leaves integ alone: zeroed here, as a fresh object's is */
     dp_loop_filter_state_t ref = { 0 };
     dp_loop_filter_init (&ref, 0.02, 0.707, 1.0);
-    ref.kp *= CARRIER_NDA_INV_2PI;
-    ref.ki *= CARRIER_NDA_INV_2PI;
+    ref.kp *= DP_CARRIER_NDA_INV_2PI;
+    ref.ki *= DP_CARRIER_NDA_INV_2PI;
     const float _Complex z = cexpf (I * 0.3f);
     double pe, lk;
-    carrier_nda_disc (z, 2, &pe, &lk);
-    const double out = dp_loop_filter_step (&ref, pe / CARRIER_NDA_DISC_SLOPE);
-    carrier_nda_update (c, z, 0.0);
+    dp_carrier_nda_disc (z, 2, &pe, &lk);
+    const double out = dp_loop_filter_step (&ref, pe / DP_CARRIER_NDA_DISC_SLOPE);
+    dp_carrier_nda_update (c, z, 0.0);
     dp_carrier_nda_tlm_flush (c);
     const double ctr = c->nco.norm_freq; /* the NCO's centre, as it holds it */
     DP_CHECK (dp_carrier_nda_get_nco_freq (c) == ctr + out / 64.0);
@@ -591,7 +591,7 @@ test_composer_options (void)
             const float _Complex z = (float)(A * cos (ph))
                                      + I * (float)(A * sin (ph))
                                      + dp_cgauss (&st);
-            carrier_nda_update (c, z, 1.0);
+            dp_carrier_nda_update (c, z, 1.0);
             sum += c->last_error;
           }
         g[f] = sum / (double)nu / sin (2.0 * ph);
@@ -625,16 +625,16 @@ test_composer_options (void)
     dp_carrier_nda_state_t *c
         = dp_carrier_nda_create (0.02, 0.707, 0.0, 8, 1, 2);
     DP_REQUIRE (c != NULL);
-    DP_CHECK (dp_carrier_nda_set_block_lock (c, CARRIER_NDA_BLOCK_MAX_LEN,
+    DP_CHECK (dp_carrier_nda_set_block_lock (c, DP_CARRIER_NDA_BLOCK_MAX_LEN,
                                              1e-3, 2, 3)
               == DP_OK);
     DP_CHECK (dp_carrier_nda_get_block_thresh (c) > 0.0);
-    DP_CHECK (dp_carrier_nda_set_block_lock (c, CARRIER_NDA_BLOCK_MAX_LEN + 1u,
+    DP_CHECK (dp_carrier_nda_set_block_lock (c, DP_CARRIER_NDA_BLOCK_MAX_LEN + 1u,
                                              1e-3, 2, 3)
               == DP_ERR_INVALID);
     DP_CHECK (dp_carrier_nda_set_block_lock (c, 0x80000000u, 1e-3, 2, 3)
               == DP_ERR_INVALID);
-    DP_CHECK (c->blk_len == CARRIER_NDA_BLOCK_MAX_LEN); /* unchanged */
+    DP_CHECK (c->blk_len == DP_CARRIER_NDA_BLOCK_MAX_LEN); /* unchanged */
     dp_carrier_nda_destroy (c);
   }
 
@@ -667,16 +667,16 @@ test_composer_options (void)
     const uint32_t full = 31;
     const size_t   h    = sizeof (dp_state_hdr_t);
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         h + offsetof (dp_carrier_nda_state_t, t_upd), &half, sizeof half);
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         h + offsetof (dp_carrier_nda_state_t, den), &den7, sizeof den7);
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         h + offsetof (dp_carrier_nda_state_t, blk_n), &full, sizeof full);
-    DP_STATE_FORGE_TEST (dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC,
-                         CARRIER_NDA_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
                          h + offsetof (dp_carrier_nda_state_t, blk_thr),
                          &bad_thr, sizeof bad_thr);
     /* What the setters and an update could not leave: a weight out of
@@ -687,31 +687,31 @@ test_composer_options (void)
     const double   bad_alpha = 2.0, neg = -1.0, big = 1e9;
     const uint32_t one = 1, opt = 1;
     const int      m4 = 4;
-    DP_STATE_FORGE_TEST (dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC,
-                         CARRIER_NDA_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
                          h + offsetof (dp_carrier_nda_state_t, den_alpha),
                          &bad_alpha, sizeof bad_alpha);
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         h + offsetof (dp_carrier_nda_state_t, m), &m4, sizeof m4);
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         h + offsetof (dp_carrier_nda_state_t, blk_len), &one, sizeof one);
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         h + offsetof (dp_carrier_nda_state_t, pow_avg), &neg, sizeof neg);
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         h + offsetof (dp_carrier_nda_state_t, blk_num), &big, sizeof big);
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         h + offsetof (dp_carrier_nda_state_t, blk_den), &neg, sizeof neg);
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         h + offsetof (dp_carrier_nda_state_t, opt_zero), &opt, sizeof opt);
     const double up9 = 0.9; /* the lock rule apart from the block's */
-    DP_STATE_FORGE_TEST (dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC,
-                         CARRIER_NDA_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
                          h + offsetof (dp_carrier_nda_state_t, lockdet)
                              + offsetof (dp_lockdet_state_t, up_thresh),
                          &up9, sizeof up9);
@@ -719,13 +719,13 @@ test_composer_options (void)
        threshold is 0, deciding on noise as often as not): refused on
        restore too. */
     const double pfa_half = 0.5;
-    DP_STATE_FORGE_TEST (dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC,
-                         CARRIER_NDA_STATE_VERSION,
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
                          h + offsetof (dp_carrier_nda_state_t, blk_pfa),
                          &pfa_half, sizeof pfa_half);
     const double off = b->blk_thr * (1.0 + 1e-8);
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         h + offsetof (dp_carrier_nda_state_t, blk_thr), &off, sizeof off);
     /* A threshold an ulp from its (len, pfa), with the lock detector's rule
        moved with it, is what another libm writes: restored. */
@@ -753,12 +753,12 @@ test_composer_options (void)
           = dp_carrier_nda_create (0.02, 0.707, 0.0, 8, 1, 2);
       DP_REQUIRE (o != NULL);
       const double tiny = 1.0;
-      DP_STATE_FORGE_TEST (dp_carrier_nda, o, CARRIER_NDA_STATE_MAGIC,
-                           CARRIER_NDA_STATE_VERSION,
+      DP_STATE_FORGE_TEST (dp_carrier_nda, o, DP_CARRIER_NDA_STATE_MAGIC,
+                           DP_CARRIER_NDA_STATE_VERSION,
                            h + offsetof (dp_carrier_nda_state_t, blk_den),
                            &tiny, sizeof tiny);
-      DP_STATE_FORGE_TEST (dp_carrier_nda, o, CARRIER_NDA_STATE_MAGIC,
-                           CARRIER_NDA_STATE_VERSION,
+      DP_STATE_FORGE_TEST (dp_carrier_nda, o, DP_CARRIER_NDA_STATE_MAGIC,
+                           DP_CARRIER_NDA_STATE_VERSION,
                            h + offsetof (dp_carrier_nda_state_t, pow_avg),
                            &tiny, sizeof tiny);
       dp_carrier_nda_destroy (o);
@@ -803,8 +803,8 @@ test_bn_is_the_loops (void)
           {
             const double ph = s * dp_gauss (&st);
             const float _Complex z
-                = carrier_nda_wipeoff (c, cexpf (I * (float)ph));
-            carrier_nda_update (c, z, 0.0);
+                = dp_carrier_nda_wipeoff (c, cexpf (I * (float)ph));
+            dp_carrier_nda_update (c, z, 0.0);
             if (k >= nwarm)
               {
                 /* The NCO's phase, radians, folded about 0. */
@@ -847,8 +847,8 @@ test_phase_ahead_and_rule (void)
   DP_REQUIRE (dp_carrier_nda_set_block_lock (c, 31, 1e-3, 2, 3) == DP_OK);
   /* One update off the seed, so the control is not zero. */
   for (int k = 0; k < 64; k++)
-    (void)carrier_nda_wipeoff (c, 1.0f);
-  carrier_nda_update (c, cexpf (I * 0.3f), 0.0);
+    (void)dp_carrier_nda_wipeoff (c, 1.0f);
+  dp_carrier_nda_update (c, cexpf (I * 0.3f), 0.0);
   DP_CHECK (c->ctl_cyc != 0.0);
   const size_t ks[4] = { 0, 1, 777, 3000 };
   for (int i = 0; i < 4; i++)
@@ -856,7 +856,7 @@ test_phase_ahead_and_rule (void)
       dp_carrier_nda_state_t t = *c;
       const double ans = dp_carrier_nda_get_nco_phase_ahead (&t, ks[i]);
       for (size_t k = 0; k < ks[i]; k++)
-        (void)carrier_nda_wipeoff (&t, 1.0f);
+        (void)dp_carrier_nda_wipeoff (&t, 1.0f);
       DP_CHECK (ans == (double)t.nco.phase / 4294967296.0);
     }
   const dp_lockdet_rule_t rl = dp_carrier_nda_get_lock_rule (c);
@@ -880,8 +880,8 @@ test_hold_runs_on_the_integrator (void)
   DP_REQUIRE (c != NULL);
   DP_REQUIRE (dp_carrier_nda_set_update_period (c, 64.0) == DP_OK);
   for (int k = 0; k < 64; k++)
-    (void)carrier_nda_wipeoff (c, 1.0f);
-  carrier_nda_update (c, cexpf (I * 0.6f), 0.0);
+    (void)dp_carrier_nda_wipeoff (c, 1.0f);
+  dp_carrier_nda_update (c, cexpf (I * 0.6f), 0.0);
   const double kick = c->ctl_cyc - c->lf.integ / c->t_upd;
   DP_CHECK (fabs (kick) > 1e-6); /* the update did leave a proportional term */
   dp_carrier_nda_hold (c);
@@ -890,9 +890,9 @@ test_hold_runs_on_the_integrator (void)
             == c->nco.norm_freq + c->lf.integ / c->t_upd);
   const uint32_t ph0 = c->nco.phase;
   const uint32_t inc
-      = c->nco.phase_inc + nco_norm_freq_to_inc (c->lf.integ / c->t_upd);
+      = c->nco.phase_inc + dp_nco_norm_freq_to_inc (c->lf.integ / c->t_upd);
   for (int k = 0; k < 3 * 64; k++)
-    (void)carrier_nda_wipeoff (c, 1.0f);
+    (void)dp_carrier_nda_wipeoff (c, 1.0f);
   DP_CHECK (c->nco.phase == (uint32_t)(ph0 + (uint32_t)(3 * 64) * inc));
   dp_carrier_nda_destroy (c);
   return 0;
@@ -956,7 +956,7 @@ main (void)
     for (int i = 0; i < sps; i++) /* ramp 1..8 through the boxcar */
       {
         double pe, lk;
-        if (carrier_nda_arm_step (c, (float)(i + 1) + 0.0f * I, &pe, &lk))
+        if (dp_carrier_nda_arm_step (c, (float)(i + 1) + 0.0f * I, &pe, &lk))
           outs++;
       }
     DP_CHECK (outs == sps); /* one output per input sample (no decimation) */
@@ -965,11 +965,11 @@ main (void)
     DP_CHECK (fabs (cimagf (c->arm.acc)) < 1e-6);
     dp_carrier_nda_destroy (c);
 
-    /* arm_len > BOXCAR_MAX_LEN is rejected (fixed in-struct ring) */
+    /* arm_len > DP_BOXCAR_MAX_LEN is rejected (fixed in-struct ring) */
     DP_CHECK (dp_carrier_nda_create (0.01, 0.707, 0.0, 128, 1, 4) == NULL);
     dp_carrier_nda_state_t *cmax
-        = dp_carrier_nda_create (0.01, 0.707, 0.0, BOXCAR_MAX_LEN, 1, 4);
-    DP_CHECK (cmax != NULL); /* arm_len == BOXCAR_MAX_LEN is allowed */
+        = dp_carrier_nda_create (0.01, 0.707, 0.0, DP_BOXCAR_MAX_LEN, 1, 4);
+    DP_CHECK (cmax != NULL); /* arm_len == DP_BOXCAR_MAX_LEN is allowed */
     dp_carrier_nda_destroy (cmax);
   }
 
@@ -982,19 +982,19 @@ main (void)
         int    m   = (mi == 0) ? 2 : (mi == 1) ? 4 : 8;
         double seg = TWOPI / m;
         double pe0, lk0;
-        carrier_nda_disc (1.0f + 0.0f * I, m, &pe0, &lk0);
+        dp_carrier_nda_disc (1.0f + 0.0f * I, m, &pe0, &lk0);
         DP_CHECK (fabs (pe0) < 1e-9); /* e(0) = 0          */
         DP_CHECK (lk0 > 0.0);         /* lock peaks at 0   */
         /* constant-gain property: phase_error slope at 0 is ~2 for all M */
         double h = 1e-3 / m, peh, pemh, lk;
-        carrier_nda_disc ((float _Complex)cexp (I * h), m, &peh, &lk);
-        carrier_nda_disc ((float _Complex)cexp (-I * h), m, &pemh, &lk);
+        dp_carrier_nda_disc ((float _Complex)cexp (I * h), m, &peh, &lk);
+        dp_carrier_nda_disc ((float _Complex)cexp (-I * h), m, &pemh, &lk);
         double slope = (peh - pemh) / (2.0 * h);
         DP_CHECK (fabs (slope - 2.0) < 2e-2);
         /* sawtooth period 2pi/M: e(phi) == e(phi + 2pi/M) */
         double pa, pb;
-        carrier_nda_disc ((float _Complex)cexp (I * 0.05), m, &pa, &lk);
-        carrier_nda_disc ((float _Complex)cexp (I * (0.05 + seg)), m, &pb,
+        dp_carrier_nda_disc ((float _Complex)cexp (I * 0.05), m, &pa, &lk);
+        dp_carrier_nda_disc ((float _Complex)cexp (I * (0.05 + seg)), m, &pb,
                           &lk);
         DP_CHECK (fabs (pa - pb) < 1e-6);
       }
@@ -1048,7 +1048,7 @@ main (void)
         for (size_t s = 0; s < nsym; s++)
           {
             float _Complex a
-                = mpsk_constellation ((int)(dp_xs32 (&ds) % (uint32_t)m), m);
+                = dp_mpsk_constellation ((int)(dp_xs32 (&ds) % (uint32_t)m), m);
             for (int i = 0; i < sps; i++)
               {
                 size_t k    = s * (size_t)sps + (size_t)i;
@@ -1183,7 +1183,7 @@ main (void)
   /* ---------------------------------------------------------------- *
    * 9. Amplitude invariance, at ANY scale and at every M.             *
    *                                                                    *
-   *    There is no AGC in this loop; carrier_nda_disc divides out its   *
+   *    There is no AGC in this loop; dp_carrier_nda_disc divides out its   *
    *    own |z|^M, so input scale must not reach the loop at all. This   *
    *    is a range gate as much as a gain gate: forming |z|^M explicitly *
    *    (which the pre-gh-657 form did, because an arm AGC pinned |z|=1  *
@@ -1201,7 +1201,7 @@ main (void)
       {
         double ref_pe, ref_lk;
         float _Complex z1 = (float)cos (th) + (float)sin (th) * I;
-        carrier_nda_disc (z1, ms[mi], &ref_pe, &ref_lk);
+        dp_carrier_nda_disc (z1, ms[mi], &ref_pe, &ref_lk);
         DP_CHECK (fabs (ref_pe) > 0.1 && fabs (ref_lk) > 0.1);
         const double amps[] = { 1e-5, 1e-3, 3.2e-2, 1.0, 1e3, 1e5, 1e8 };
         for (size_t ai = 0; ai < sizeof amps / sizeof *amps; ai++)
@@ -1210,13 +1210,13 @@ main (void)
             float _Complex z
                 = (float)(A * cos (th)) + (float)(A * sin (th)) * I;
             double pe, lk;
-            carrier_nda_disc (z, ms[mi], &pe, &lk);
+            dp_carrier_nda_disc (z, ms[mi], &pe, &lk);
             DP_CHECK (fabs (pe - ref_pe) <= 1e-5 * fabs (ref_pe));
             DP_CHECK (fabs (lk - ref_lk) <= 1e-5 * fabs (ref_lk));
           }
         /* Degenerate input yields zero, never a NaN into the loop filter. */
         double pe0, lk0;
-        carrier_nda_disc (0.0f + 0.0f * I, ms[mi], &pe0, &lk0);
+        dp_carrier_nda_disc (0.0f + 0.0f * I, ms[mi], &pe0, &lk0);
         DP_CHECK (pe0 == 0.0 && lk0 == 0.0);
       }
   }
@@ -1258,12 +1258,12 @@ main (void)
              relative comparison means something. */
           float _Complex z0 = (float)cos (0.3) + (float)sin (0.3) * I;
           double pe0, lk0;
-          carrier_nda_disc (z0, ms[mi], &pe0, &lk0);
+          dp_carrier_nda_disc (z0, ms[mi], &pe0, &lk0);
           DP_CHECK (fabs (pe0) > 1e-3 && fabs (lk0) > 1e-3);
           for (size_t si = 0; si < sizeof sc / sizeof *sc; si++)
             {
               double pe, lk;
-              carrier_nda_disc ((float _Complex) ((float)sc[si]) * z0, ms[mi],
+              dp_carrier_nda_disc ((float _Complex) ((float)sc[si]) * z0, ms[mi],
                                 &pe, &lk);
               DP_CHECK (isfinite (pe) && isfinite (lk));
               DP_CHECK (fabs (pe - pe0) <= 1e-6 * fabs (pe0));
@@ -1419,7 +1419,7 @@ main (void)
                 float _Complex z
                     = (float)(A * cos (th)) + (float)(A * sin (th)) * I;
                 double pe, lk;
-                carrier_nda_disc (z, ms[mi], &pe, &lk);
+                dp_carrier_nda_disc (z, ms[mi], &pe, &lk);
                 DP_CHECK (isfinite (lk) && isfinite (pe));
                 DP_CHECK (fabs (lk) <= 1.0 + 1e-6);
                 if (fabs (lk) > worst)
@@ -1447,11 +1447,11 @@ main (void)
    *    This is pure arithmetic -- no Monte-Carlo, no seeds -- so it    *
    *    belongs here rather than in a sweep, and it is exactly the      *
    *    class of claim that rots silently when a constant is retuned:   *
-   *    change CARRIER_NDA_LOCK_ALPHA alone and the sd macro beside it  *
+   *    change DP_CARRIER_NDA_LOCK_ALPHA alone and the sd macro beside it  *
    *    becomes a number with no derivation behind it.                  *
    * ---------------------------------------------------------------- */
   {
-    const double a = CARRIER_NDA_LOCK_ALPHA;
+    const double a = DP_CARRIER_NDA_LOCK_ALPHA;
     /* N_eff = (2-a)/a, the effective look count the alpha was chosen for
        (>= the 30-look floor the header cites). */
     const double n_eff = (2.0 - a) / a;
@@ -1460,7 +1460,7 @@ main (void)
     /* Var per look is 1/2 EXACTLY at every M (H0, theta uniform), so the
        post-EMA sd follows in closed form. The macro must BE this. */
     const double sd = sqrt (0.5 * a / (2.0 - a));
-    DP_CHECK (fabs (sd - CARRIER_NDA_LOCK_NORM_SD) < 1e-12);
+    DP_CHECK (fabs (sd - DP_CARRIER_NDA_LOCK_NORM_SD) < 1e-12);
 
     /* The shipped up-threshold, read back as its Pfa multiplier. 0.5 was
        a long-standing default that turned out to BE the Pfa-derived value
@@ -1476,7 +1476,7 @@ main (void)
     dp_carrier_nda_state_t *cd
         = dp_carrier_nda_create (0.01, 0.707, 0.0, 8, 4, 4);
     DP_CHECK (cd != NULL);
-    const double eta = cd->lockdet.up_thresh / CARRIER_NDA_LOCK_NORM_SD;
+    const double eta = cd->lockdet.up_thresh / DP_CARRIER_NDA_LOCK_NORM_SD;
     DP_CHECK (fabs (eta - 4.416) < 5e-3);
     dp_carrier_nda_destroy (cd);
   }
@@ -1618,13 +1618,13 @@ main (void)
     const size_t lock_off = sizeof (dp_state_hdr_t)
                             + offsetof (dp_carrier_nda_state_t, lockdet)
                             + offsetof (dp_lockdet_state_t, locked);
-    const size_t past     = BOXCAR_MAX_LEN;
+    const size_t past     = DP_BOXCAR_MAX_LEN;
     const int    seven    = 7;
-    DP_STATE_FORGE_TEST (dp_carrier_nda, s, CARRIER_NDA_STATE_MAGIC,
-                         CARRIER_NDA_STATE_VERSION, pos_off, &past,
+    DP_STATE_FORGE_TEST (dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION, pos_off, &past,
                          sizeof past);
-    DP_STATE_FORGE_TEST (dp_carrier_nda, s, CARRIER_NDA_STATE_MAGIC,
-                         CARRIER_NDA_STATE_VERSION, lock_off, &seven,
+    DP_STATE_FORGE_TEST (dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION, lock_off, &seven,
                          sizeof seven);
     /* The embedded loop filter's gains are the ones its bn, zeta and t give
        (folded by 1/2pi): a forged NaN or absurd gain is refused, as
@@ -1634,11 +1634,11 @@ main (void)
                           + offsetof (dp_loop_filter_state_t, kp);
     const double nan_g  = NAN;
     const double big_g  = 1e6;
-    DP_STATE_FORGE_TEST (dp_carrier_nda, s, CARRIER_NDA_STATE_MAGIC,
-                         CARRIER_NDA_STATE_VERSION, kp_off, &nan_g,
+    DP_STATE_FORGE_TEST (dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION, kp_off, &nan_g,
                          sizeof nan_g);
-    DP_STATE_FORGE_TEST (dp_carrier_nda, s, CARRIER_NDA_STATE_MAGIC,
-                         CARRIER_NDA_STATE_VERSION, kp_off, &big_g,
+    DP_STATE_FORGE_TEST (dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION, kp_off, &big_g,
                          sizeof big_g);
     /* A zeroed filter (t = 0 too) is no state an NDA can hold: nothing
        embeds one, and create and set_bn always configure it. A zeroed
@@ -1659,24 +1659,24 @@ main (void)
       memset (run, 0, sizeof (dp_loop_filter_state_t));
       memset (run + offsetof (dp_carrier_nda_state_t, bn) - a, 0,
               2 * sizeof (double));
-      DP_STATE_FORGE_TEST (dp_carrier_nda, s, CARRIER_NDA_STATE_MAGIC,
-                           CARRIER_NDA_STATE_VERSION, H + a, run, e - a);
+      DP_STATE_FORGE_TEST (dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC,
+                           DP_CARRIER_NDA_STATE_VERSION, H + a, run, e - a);
       free (blob);
     }
     /* The retained bn and zeta the getters report are the loop's own. */
     const double bn2 = 0.02, z2 = 0.5;
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, s, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         sizeof (dp_state_hdr_t) + offsetof (dp_carrier_nda_state_t, zeta), &z2,
         sizeof z2);
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, s, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         sizeof (dp_state_hdr_t) + offsetof (dp_carrier_nda_state_t, bn), &bn2,
         sizeof bn2);
     /* The order is one create() takes (#2022). */
     const int m3 = 3;
     DP_STATE_FORGE_TEST (
-        dp_carrier_nda, s, CARRIER_NDA_STATE_MAGIC, CARRIER_NDA_STATE_VERSION,
+        dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
         sizeof (dp_state_hdr_t) + offsetof (dp_carrier_nda_state_t, m), &m3,
         sizeof m3);
     dp_carrier_nda_destroy (s);

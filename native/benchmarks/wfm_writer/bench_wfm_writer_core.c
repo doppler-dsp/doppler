@@ -67,11 +67,11 @@ main (void)
   printf ("block = %d samples, %d iterations (in-memory stream)\n\n", BENCH_N,
           ITERATIONS);
 
-  bench_cfg ("raw cf32 (memcpy)", WFM_FT_RAW, 0, x, &bench);
-  bench_cfg ("raw ci16 (quantise)", WFM_FT_RAW, 3, x, &bench);
-  bench_cfg ("raw ci8 (quantise)", WFM_FT_RAW, 4, x, &bench);
-  bench_cfg ("blue cf32", WFM_FT_BLUE, 0, x, &bench);
-  bench_cfg ("csv cf32 (text)", WFM_FT_CSV, 0, x, &bench);
+  bench_cfg ("raw cf32 (memcpy)", DP_WFM_FT_RAW, 0, x, &bench);
+  bench_cfg ("raw ci16 (quantise)", DP_WFM_FT_RAW, 3, x, &bench);
+  bench_cfg ("raw ci8 (quantise)", DP_WFM_FT_RAW, 4, x, &bench);
+  bench_cfg ("blue cf32", DP_WFM_FT_BLUE, 0, x, &bench);
+  bench_cfg ("csv cf32 (text)", DP_WFM_FT_CSV, 0, x, &bench);
 
   jm_bench_write_json (&bench, "wfm_writer");
   free (x);

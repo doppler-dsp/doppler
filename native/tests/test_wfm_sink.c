@@ -22,7 +22,7 @@
 /* One sink per case, on a subject unique to this run: a PUB with no
  * subscriber still reports success, so the assertions below are about the
  * convert/track path and stay deterministic. */
-static wfm_stream_sink_t *
+static dp_wfm_stream_sink_t *
 open_sink (int sample_type)
 {
   static int seq = 0;
@@ -52,7 +52,7 @@ main (void)
       char ep[160];
       snprintf (ep, sizeof ep, DP_NATS_URL "/wfm-sink-test-%d-%llu", t,
                 (unsigned long long)dp_mono_ns ());
-      wfm_stream_sink_t *s = dp_wfm_stream_sink_open (ep, t);
+      dp_wfm_stream_sink_t *s = dp_wfm_stream_sink_open (ep, t);
       DP_REQUIRE_MSG (s, "sink open");
       DP_REQUIRE_MSG (dp_wfm_stream_sink_send (s, blk, 256, 1e6, 2.4e9) == 0,
                       "send 1");
@@ -77,7 +77,7 @@ main (void)
    *
    * Zero mentions anywhere in the tree, and wfmgen gates its entire
    * `--output nats://` path on it: the pure-C core ships WEAK no-op stubs of
-   * every wfm_stream_sink_* symbol so it links on Mach-O, and linking
+   * every dp_wfm_stream_sink_* symbol so it links on Mach-O, and linking
    * libdoppler_stream replaces them with the real ones. A stub that reported
    * 1 would send every block into a no-op and report success.
    *
@@ -106,7 +106,7 @@ main (void)
         a[i] = 0.25f + 0.10f * I;
         b[i] = 0.75f - 0.30f * I;
       }
-    wfm_stream_sink_t *s = open_sink (3); /* ci16 */
+    dp_wfm_stream_sink_t *s = open_sink (3); /* ci16 */
     DP_REQUIRE_MSG (s, "peak: open");
     DP_CHECK_NEAR (dp_wfm_stream_sink_peak (s), 0.0, 1e-12); /* nothing sent */
     DP_CHECK (dp_wfm_stream_sink_send (s, a, 64, 1e6, 2.4e9) == 0);
@@ -143,7 +143,7 @@ main (void)
     };
     for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++)
       {
-        wfm_stream_sink_t *s = open_sink (3); /* ci16 */
+        dp_wfm_stream_sink_t *s = open_sink (3); /* ci16 */
         DP_REQUIRE_MSG (s, "gain: open");
         dp_wfm_stream_sink_set_gain (s, cases[k][0]);
         DP_CHECK (dp_wfm_stream_sink_send (s, x, 32, 1e6, 2.4e9) == 0);
@@ -176,7 +176,7 @@ main (void)
         none[i] = 0.5f + 0.25f * I;
       }
     /* off by default: everything below saturates and the fraction stays 0 */
-    wfm_stream_sink_t *s = open_sink (3);
+    dp_wfm_stream_sink_t *s = open_sink (3);
     DP_REQUIRE_MSG (s, "clip: open");
     DP_CHECK (dp_wfm_stream_sink_send (s, all, 40, 1e6, 2.4e9) == 0);
     DP_CHECK_NEAR (dp_wfm_stream_sink_clip_fraction (s), 0.0, 1e-12);
@@ -195,7 +195,7 @@ main (void)
     };
     for (size_t k = 0; k < sizeof cases / sizeof cases[0]; k++)
       {
-        wfm_stream_sink_t *t = open_sink (3);
+        dp_wfm_stream_sink_t *t = open_sink (3);
         DP_REQUIRE_MSG (t, "clip: open tracked");
         dp_wfm_stream_sink_track_clipping (t, 1);
         DP_CHECK (dp_wfm_stream_sink_send (t, cases[k].blk, 40, 1e6, 2.4e9)
@@ -206,7 +206,7 @@ main (void)
       }
     /* mixed across sends: 40 clean samples then 40 fully-clipped ones is a
        quarter of all components, which no per-block reading would give */
-    wfm_stream_sink_t *m = open_sink (3);
+    dp_wfm_stream_sink_t *m = open_sink (3);
     DP_REQUIRE_MSG (m, "clip: open mixed");
     dp_wfm_stream_sink_track_clipping (m, 1);
     DP_CHECK (dp_wfm_stream_sink_send (m, none, 40, 1e6, 2.4e9) == 0);
@@ -222,7 +222,7 @@ main (void)
     /* #2651: enabled mid-stream, it measures only what follows. Clean
        samples sent before tracking used to sit in the denominator, so this
        read 0.5 instead of 1. */
-    wfm_stream_sink_t *late = open_sink (3);
+    dp_wfm_stream_sink_t *late = open_sink (3);
     DP_REQUIRE_MSG (late, "clip: open late");
     DP_CHECK (dp_wfm_stream_sink_send (late, none, 40, 1e6, 2.4e9) == 0);
     dp_wfm_stream_sink_track_clipping (late, 1);
@@ -246,7 +246,7 @@ main (void)
       x[i] = 3.0f + 3.0f * I;    /* far past full scale, if anything tracked */
     for (int t = 0; t <= 1; t++) /* 0 cf32, 1 cf64 -- both float paths */
       {
-        wfm_stream_sink_t *s = open_sink (t);
+        dp_wfm_stream_sink_t *s = open_sink (t);
         DP_REQUIRE_MSG (s, "cf32: open");
         dp_wfm_stream_sink_track_clipping (s, 1);
         DP_CHECK (dp_wfm_stream_sink_send (s, x, 32, 1e6, 2.4e9) == 0);
@@ -264,7 +264,7 @@ main (void)
    * publish-flushing phase." Zero mentions -- neither the call nor the rule.
    */
   {
-    wfm_stream_sink_t *s = open_sink (3);
+    dp_wfm_stream_sink_t *s = open_sink (3);
     DP_REQUIRE_MSG (s, "eos: open");
     float _Complex x[16];
     for (int i = 0; i < 16; i++)

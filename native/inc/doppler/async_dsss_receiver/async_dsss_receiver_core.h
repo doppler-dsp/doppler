@@ -59,7 +59,7 @@
  *     `Dll` drifts on noise. The ring is held for the receiver's lifetime,
  *     and carried in every blob, a pool member's included.
  *   - **tracking**: the pre-despread carrier loop (`dp_lo_mix_down`/
- *     `carrier_nda_update`) -> `Dll` -> `RateConverter` -> `MpskReceiver`.
+ *     `dp_carrier_nda_update`) -> `Dll` -> `RateConverter` -> `MpskReceiver`.
  *     The carrier loop is carrier_nda at M = 2. It updates once a code
  *     period on the Dll's despread window sum (`adr_track_period()`): the
  *     look-back's window does not span a data transition, and its M = 2
@@ -212,24 +212,24 @@ extern "C"
    * bound, which sizes the search engine's coherent depth, not this loop.
    * bn is the closed loop's noise bandwidth (carrier_nda divides out its
    * detector's slope, #3224). No FLL. */
-#define ASYNC_DSSS_RX_BN_CARRIER 0.04
+#define DP_ASYNC_DSSS_RX_BN_CARRIER 0.04
 /** The pre-despread carrier loop's least loop SNR at the design C/N0, dB
  *  (async-dsss-receiver.md §1.3): `rho S_L / (2 bn)` with `rho = C/N0 T`
  *  the update's SNR and `S_L = 1 / (1 + 1/(2 rho))` the M = 2 detector's
  *  squaring loss, which the 20 dB counts, so `bn <= rho S_L / 200`. */
-#define ASYNC_DSSS_RX_CARRIER_LOOP_SNR_DB 20.0
+#define DP_ASYNC_DSSS_RX_CARRIER_LOOP_SNR_DB 20.0
 /** The pre-despread carrier loop's unit denominator: the EMA weight an
  *  update of the window sum's power (docs/design/async-dsss-receiver.md,
  *  "The averaging length": 81 / 64 ms at the floor, 10 to 12 times the
  *  loop's memory). */
-#define ASYNC_DSSS_RX_CAR_DEN_ALPHA (1.0 / 256.0)
+#define DP_ASYNC_DSSS_RX_CAR_DEN_ALPHA (1.0 / 256.0)
 /** The carrier block lock's false-alarm rate a block, the code lock's. */
-#define ASYNC_DSSS_RX_CAR_LOCK_PFA 1e-3
+#define DP_ASYNC_DSSS_RX_CAR_LOCK_PFA 1e-3
 /** The carrier block lock's detection probability a block at the design
  *  C/N0, the code lock's. */
-#define ASYNC_DSSS_RX_CAR_LOCK_PD 0.99
+#define DP_ASYNC_DSSS_RX_CAR_LOCK_PD 0.99
 /** The code lock's false-alarm rate a decision. */
-#define ASYNC_DSSS_RX_CODE_LOCK_PFA 1e-3
+#define DP_ASYNC_DSSS_RX_CODE_LOCK_PFA 1e-3
 /** How often one decision of each loop's lock misses on a good signal at 4 dB
  *  (docs/design/async-dsss-receiver.md, "The loops' locks"): counted by
  *  `validate_async_dsss_receiver_lock --one-test` at both 415.1 carriers, the
@@ -237,11 +237,11 @@ extern "C"
  *  miss more often. The verify counts are sized from these, as if one miss
  *  said nothing of the next; the same run counts the misses that follow a
  *  miss. */
-#define ASYNC_DSSS_RX_CODE_LOCK_MISS 0.02
-/** See ASYNC_DSSS_RX_CODE_LOCK_MISS: the pre-despread carrier lock. */
-#define ASYNC_DSSS_RX_CAR_LOCK_MISS 0.06
-/** See ASYNC_DSSS_RX_CODE_LOCK_MISS: the demodulator's timing lock. */
-#define ASYNC_DSSS_RX_SYNC_LOCK_MISS 0.05
+#define DP_ASYNC_DSSS_RX_CODE_LOCK_MISS 0.02
+/** See DP_ASYNC_DSSS_RX_CODE_LOCK_MISS: the pre-despread carrier lock. */
+#define DP_ASYNC_DSSS_RX_CAR_LOCK_MISS 0.06
+/** See DP_ASYNC_DSSS_RX_CODE_LOCK_MISS: the demodulator's timing lock. */
+#define DP_ASYNC_DSSS_RX_SYNC_LOCK_MISS 0.05
 /** The pre-despread carrier loop's detector delay, updates, at @p segments
  *  Dll segments a code period: `2 - 1/segments`, a worst case and not a
  *  typical value. It is the delay of dp_state_filter_loop_bandwidth()'s
@@ -260,7 +260,7 @@ extern "C"
  *  1.75 at the receiver's 4. The carrier lock is sized at the loop's
  *  delivered bandwidth at this delay (the delay widens it).
  *  dp_async_dsss_receiver_carrier_lock_n_noncoh(). */
-#define ASYNC_DSSS_RX_CAR_LOOP_DELAY(segments)                                \
+#define DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY(segments)                                \
   (2.0 - 1.0 / (double)(segments))
 /** The pre-despread carrier loop's acquisition bound, Hz, at @p bn: half
  *  its noise bandwidth, `B_L / 2 = bn / (2 T)` (0.5 bn an update), T a
@@ -272,33 +272,33 @@ extern "C"
  *  measures lower, 0.25 `B_L` at the 4 dB floor (unit form): a step at
  *  this bound may slip while it pulls in, and slips during pull-in are
  *  allowed. */
-#define ASYNC_DSSS_RX_CARRIER_PULLIN_HZ(bn, chip_rate, code_len)              \
+#define DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ(bn, chip_rate, code_len)              \
   ((bn) * (chip_rate) / (2.0 * (double)(code_len)))
 /** The least search depth, `coherent_bins`, a receiver built with `refine`
  *  false takes at carrier bandwidth @p bn: half the search's Doppler row,
  *  `chip_rate / (2 * code_len * coherent_bins)`, is then inside
- *  ASYNC_DSSS_RX_CARRIER_PULLIN_HZ, which is `coherent_bins >= 1 / bn` at
+ *  DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ, which is `coherent_bins >= 1 / bn` at
  *  any chip rate (async-dsss-receiver.md §4.4): the ceiling of `1 / bn`,
  *  a reciprocal within 1e-9 of a whole number taken as that number (so
  *  bn 0.04 asks 25, and 1/25.4 asks 26). */
-#define ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)                                  \
+#define DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)                                  \
   ((size_t)ceil (1.0 / (bn) - 1e-9))
 
   /**
    * @brief The pre-despread carrier loop's bandwidth at a design C/N0: the
    *        loop-SNR rule (async-dsss-receiver.md §1.3), no wider than
-   *        ASYNC_DSSS_RX_BN_CARRIER.
+   *        DP_ASYNC_DSSS_RX_BN_CARRIER.
    *
    * The loop updates once a code period, `T = code_len / chip_rate`, on a
    * coherent sum whose SNR is `rho = C/N0 T`. Its loop SNR, counting the
    * M = 2 detector's squaring loss `S_L = 1 / (1 + 1/(2 rho))`, is `rho S_L
-   * / (2 bn)`, so ASYNC_DSSS_RX_CARRIER_LOOP_SNR_DB of it asks `bn <= rho
-   * S_L / 200`. The bandwidth is that, or ASYNC_DSSS_RX_BN_CARRIER where
+   * / (2 bn)`, so DP_ASYNC_DSSS_RX_CARRIER_LOOP_SNR_DB of it asks `bn <= rho
+   * S_L / 200`. The bandwidth is that, or DP_ASYNC_DSSS_RX_BN_CARRIER where
    * the rule allows more: the rule is a ceiling, and the release's 0.04 is
    * the widest the loop has been designed at. At the 415.1-B-1 floor (C/N0
    * 38.77 dB-Hz) it is 0.00993 at 2.2 GHz and 0.00744 at 2.8 GHz: 31.2 /
    * 29.8 Hz of loop noise bandwidth (`bn / T`) and an acquisition bound of
-   * 15.6 / 14.9 Hz (ASYNC_DSSS_RX_CARRIER_PULLIN_HZ), the two carriers
+   * 15.6 / 14.9 Hz (DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ), the two carriers
    * differing only through the squaring loss.
    * create() sizes the receiver's carrier loop with it, at `cn0_dbhz`.
    *
@@ -328,7 +328,7 @@ extern "C"
    * `B_d (1 + 1/(2 gamma)) / gamma` rad^2, `gamma = C/N0 T` the update's
    * SNR and `B_d` the bandwidth the loop delivers: the rule's bandwidth
    * (dp_async_dsss_receiver_carrier_bn()) through dp_loop_filter_init()'s
-   * gains at the detector delay ASYNC_DSSS_RX_CAR_LOOP_DELAY(segments) and
+   * gains at the detector delay DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY(segments) and
    * unit slope (dp_state_filter_loop_bandwidth()). The unit denominator's
    * error, divided by its slope, has variance `(1 + 1/(2 gamma)) /
    * (2 gamma)` an update, and the closed loop passes `2 B_d` of it. At the
@@ -357,13 +357,13 @@ extern "C"
    *
    * The lock is the ratio of sums of `I^2 - Q^2` over `I^2 + Q^2` over a
    * run of updates (one a code period), decided against its exact
-   * threshold at Pfa ASYNC_DSSS_RX_CAR_LOCK_PFA. The count is the least
-   * whose decision detects at Pd ASYNC_DSSS_RX_CAR_LOCK_PD
+   * threshold at Pfa DP_ASYNC_DSSS_RX_CAR_LOCK_PFA. The count is the least
+   * whose decision detects at Pd DP_ASYNC_DSSS_RX_CAR_LOCK_PD
    * (dp_det_ratio_block_len()) at the update SNR `gamma = C/N0 T` and the
    * loop's phase variance, dp_async_dsss_receiver_carrier_phase_var(): at
    * the bandwidth the loop delivers at its detector delay, wider than the
    * rule's by that delay. It is never so short that the threshold passes
-   * ASYNC_DSSS_RX_LOCK_UP (0.5, the symbol lock's level): 34 updates. A
+   * DP_ASYNC_DSSS_RX_LOCK_UP (0.5, the symbol lock's level): 34 updates. A
    * strong signal needs only a few to detect, but the threshold on a few is
    * near 1, and the small steady phase lag of a Doppler ramp then held the
    * flag down on a signal that decodes. At the 415.1-B-1 floor (C/N0 38.77
@@ -371,7 +371,7 @@ extern "C"
    * it is 34 at 2.2 GHz and 43 at 2.8 GHz. It grows fast as C/N0 falls:
    * 712 at 30 dB-Hz at 2.8 GHz. 0 when the design's update SNR, C/N0 x T,
    * is too low for any
-   * count up to CARRIER_NDA_BLOCK_MAX_LEN to reach Pd, and
+   * count up to DP_CARRIER_NDA_BLOCK_MAX_LEN to reach Pd, and
    * dp_async_dsss_receiver_create() refuses that design: raise cn0_dbhz.
    *
    * @param cn0_dbhz   Design C/N0, dB-Hz.
@@ -398,7 +398,7 @@ extern "C"
    *  As time: about 20 ns a point on one x86 desktop core (14 to 28 ns over
    *  transforms of 4,096 to 2^20 points), so about 2 s at the limit; a
    *  four-core ARM board took 130 to 475 ns. */
-#define ASYNC_DSSS_RX_FINE_MAX_POINTS 100000000u
+#define DP_ASYNC_DSSS_RX_FINE_MAX_POINTS 100000000u
 
   /** The fine hand-over's design: the refine's squared pair sums, located by
    *  PolynomialPhaseEstimator, and the dwell that hands over inside the
@@ -427,8 +427,8 @@ extern "C"
     size_t n_rate;   /**< the estimator's rate rows (1 when off).       */
     int too_costly;  /**< 1 when the design was refused because its estimate
                           would cover more than
-                          #ASYNC_DSSS_RX_FINE_MAX_POINTS, else 0. */
-  } async_dsss_receiver_fine_t;
+                          #DP_ASYNC_DSSS_RX_FINE_MAX_POINTS, else 0. */
+  } dp_async_dsss_receiver_fine_t;
 
   /**
    * @brief Design the fine hand-over at a design point: K, the dwell and
@@ -471,7 +471,7 @@ extern "C"
    * **What it may cost.** One estimate is `n_rate` transforms of `nfft`
    * points (dp_ppe_grid()) at the length the receiver buffers, run inside
    * one call. A design whose estimate covers more than
-   * #ASYNC_DSSS_RX_FINE_MAX_POINTS points would stall its caller at every
+   * #DP_ASYNC_DSSS_RX_FINE_MAX_POINTS points would stall its caller at every
    * hand-over, so it is refused with `too_costly` set. The points are counted before
    * anything is allocated.
    *
@@ -508,22 +508,22 @@ extern "C"
       double cn0_dbhz, double chip_rate, size_t code_len, double p_flip,
       double symbol_rate, int m, size_t refine_segments, double e_hz,
       double rate_hz_s, double eps_chip, double block_s, double pfa,
-      double p_ho, size_t max_blocks, async_dsss_receiver_fine_t *out);
+      double p_ho, size_t max_blocks, dp_async_dsss_receiver_fine_t *out);
   /** The Dll's bn, per epoch whatever the steer rate (the symbol-period aid
    * steers once per symbol and keeps bn per epoch): DsssReceiver's value,
    * narrower than dp_dll_create()'s default 0.01 for noise immunity at the
    * low-Es/N0 floor. */
-#define ASYNC_DSSS_RX_DLL_BN 0.002
+#define DP_ASYNC_DSSS_RX_DLL_BN 0.002
   /** The tracking Dll's early-late spacing, chips. */
-#define ASYNC_DSSS_RX_DLL_SPACING 0.5
+#define DP_ASYNC_DSSS_RX_DLL_SPACING 0.5
   /* The damping of both Dlls this receiver builds, the tracker and the
    * refine collector, and the collector's early-late spacing, chips. Named
    * once because create() checks the very arguments each build site passes
    * (dp_dll_params_ok(), doppler#2103). */
   /** Damping factor of both Dlls (the tracker and the refine collector). */
-#define ASYNC_DSSS_RX_DLL_ZETA 0.707
+#define DP_ASYNC_DSSS_RX_DLL_ZETA 0.707
   /** The refine-stage collection Dll's early-late spacing, chips. */
-#define ASYNC_DSSS_RX_REFINE_DLL_SPACING 0.5
+#define DP_ASYNC_DSSS_RX_REFINE_DLL_SPACING 0.5
   /* The demodulator, MpskReceiver, as the track chain builds it: its
    * carrier loop's bn (symbol-rate normalised) and damping, its timing
    * loop's bn (see the build site in async_dsss_receiver_core.c), its lock
@@ -532,17 +532,17 @@ extern "C"
    * read. Named once so a harness that builds the same demodulator alone
    * (native/validation/async_dsss_receiver_loss.c) cannot drift from it. */
   /** MpskReceiver's RRC roll-off argument (unused by its I&D pulse). */
-#define ASYNC_DSSS_RX_DEMOD_RRC_BETA 0.35
+#define DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA 0.35
   /** MpskReceiver's RRC span argument, symbols (unused by its I&D pulse). */
-#define ASYNC_DSSS_RX_DEMOD_RRC_SPAN 8
+#define DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN 8
   /** MpskReceiver's carrier-loop bn, normalised to the symbol rate. */
-#define ASYNC_DSSS_RX_DEMOD_BN_CARRIER 0.01
+#define DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER 0.01
   /** MpskReceiver's carrier-loop damping factor. */
-#define ASYNC_DSSS_RX_DEMOD_ZETA 0.707
+#define DP_ASYNC_DSSS_RX_DEMOD_ZETA 0.707
   /** MpskReceiver's timing-loop bn, normalised to the symbol rate. */
-#define ASYNC_DSSS_RX_DEMOD_BN_TIMING 0.005
+#define DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING 0.005
   /** MpskReceiver's carrier lock threshold. */
-#define ASYNC_DSSS_RX_DEMOD_LOCK_THRESH 0.3
+#define DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH 0.3
 
 /** Longest transition-free window the code-only reference detector scans,
  *  in decisions. configure_reference() scans min(window_len, this).
@@ -556,7 +556,7 @@ extern "C"
  *  126 symbols into the gap, a ring that is all gap. A longer span would
  *  detect no earlier at the design point and no more reliably; the threshold
  *  above sets the reliability. */
-#define ASYNC_DSSS_RX_REF_SPAN 126u
+#define DP_ASYNC_DSSS_RX_REF_SPAN 126u
 /** Decision error probability the reference threshold is sized at.
  *
  *  Derived from the committed floor: BPSK decision error at the 415 floor
@@ -569,13 +569,13 @@ extern "C"
  *  `dp_det_transition_tail(126, 0.019, 17, 0)` (false update) and
  *  `dp_det_transition_tail(126, 0.019, 17, 1)` (miss). Their values at the
  *  upper end, 0.024, are owed to the design page, which is not yet written. */
-#define ASYNC_DSSS_RX_REF_PE 0.019
+#define DP_ASYNC_DSSS_RX_REF_PE 0.019
 /** Target false-update and miss probability of the reference threshold.
  *
  *  Declared, not derived: a per-window budget of 5e-4 on each side. At
  *  span 126 and Pe 0.019 it gives the threshold 17; the two error rates it
  *  is held to are printed by the two dp_det_transition_tail() calls above. */
-#define ASYNC_DSSS_RX_REF_TARGET 5e-4
+#define DP_ASYNC_DSSS_RX_REF_TARGET 5e-4
 /** The fraction of a window's total magnitude its summed real parts must
  *  reach before a window is declared: |sum| >= 0.5 * sum |re|.
  *
@@ -589,13 +589,13 @@ extern "C"
  *  refuses 98% of the rings the transition count alone would declare; the
  *  false declaration rate per ring is 3.8e-20. A silent or balanced ring
  *  therefore never declares, whatever its transition count. */
-#define ASYNC_DSSS_RX_REF_SIGN_FRAC 0.5
+#define DP_ASYNC_DSSS_RX_REF_SIGN_FRAC 0.5
 
 /** Default floor on the refine's dwell, blocks: the floor dwell of
  *  docs/design/async-dsss-receiver-measurements.md §12.10 (77 Hz of
  *  CarrierAcquisition's estimate noise at 45 dB-Hz); see
  *  dp_async_dsss_receiver_set_refine_min_blocks(). */
-#define ASYNC_DSSS_RX_REFINE_MIN_BLOCKS 7u
+#define DP_ASYNC_DSSS_RX_REFINE_MIN_BLOCKS 7u
 
 /** Most threads a new receiver's search asks for, the calling one included;
  *  it asks for the online cores when there are fewer. A chosen number, not a
@@ -603,16 +603,16 @@ extern "C"
  *  of every code period, thousands of times a second, and a wide default
  *  takes cores from whatever runs beside the receiver.
  *  dp_async_dsss_receiver_set_threads() asks for any other count. */
-#define ASYNC_DSSS_RX_SEARCH_THREADS 4
+#define DP_ASYNC_DSSS_RX_SEARCH_THREADS 4
 
 /** Peaks the searcher reports per dwell (dp_correlator_set_max_peaks()): the list
  *  the receiver filters by exclusion, de-duplicates and ranks
  *  (dp_async_dsss_receiver_set_rank()). A rank is below this. */
-#define ASYNC_DSSS_RX_MAX_PEAKS 16u
+#define DP_ASYNC_DSSS_RX_MAX_PEAKS 16u
 
 /** Most code phases dp_async_dsss_receiver_set_exclusions() holds: one per
  *  signal another receiver tracks. */
-#define ASYNC_DSSS_RX_MAX_EXCLUSIONS 64u
+#define DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS 64u
 
 /* The symbol lock: the ratio of sums of I^2 - Q^2 over I^2 + Q^2 on disjoint
  * blocks of emitted symbols, cos(2*phi) weighted by power (locked -> near
@@ -621,30 +621,30 @@ extern "C"
  * block whose misses, two in a row, keep false drops to the budget
  * (docs/design/async-dsss-receiver.md, "The symbol lock"). */
 /** The false-alarm rate a block of the symbol lock. */
-#define ASYNC_DSSS_RX_SYM_LOCK_PFA 3e-2
+#define DP_ASYNC_DSSS_RX_SYM_LOCK_PFA 3e-2
 /** What the strobes carry under the signal's in-band Es/N0, dB: the
  *  demodulator's loss, read off the symbol lock's own miss counts at 4 dB
  *  (0.46 to 0.60 over blocks of 34 to 38, both 415.1 carriers). Measured, its
  *  cause not known. `validate_async_dsss_receiver_lock --one-test` counts it
  *  and `--check` holds it. */
-#define ASYNC_DSSS_RX_DEMOD_LOSS_DB 0.6
+#define DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB 0.6
 /** How much oftener misses come in a run than one at a time would give: 1.75
  *  counted (43 pairs, 24.5 expected), taken as 2. The same two hold it. */
-#define ASYNC_DSSS_RX_SYM_LOCK_RUNS 2.0
+#define DP_ASYNC_DSSS_RX_SYM_LOCK_RUNS 2.0
 /** The highest level a block lock may ask of its ratio: a shorter block
  *  detects a strong signal, but asks for more than a Doppler ramp's steady
  *  phase lag leaves. */
-#define ASYNC_DSSS_RX_LOCK_UP 0.5
-/** False drops of `locked` on a good signal over ASYNC_DSSS_RX_LOCK_SPAN_S,
- *  shared by its ASYNC_DSSS_RX_LOCK_TESTS tests. */
-#define ASYNC_DSSS_RX_LOCK_DROP 1e-3
-/** False declares of one flag on noise over ASYNC_DSSS_RX_LOCK_SPAN_S. */
-#define ASYNC_DSSS_RX_LOCK_DECLARE 1e-2
+#define DP_ASYNC_DSSS_RX_LOCK_UP 0.5
+/** False drops of `locked` on a good signal over DP_ASYNC_DSSS_RX_LOCK_SPAN_S,
+ *  shared by its DP_ASYNC_DSSS_RX_LOCK_TESTS tests. */
+#define DP_ASYNC_DSSS_RX_LOCK_DROP 1e-3
+/** False declares of one flag on noise over DP_ASYNC_DSSS_RX_LOCK_SPAN_S. */
+#define DP_ASYNC_DSSS_RX_LOCK_DECLARE 1e-2
 /** The span the two are stated over, seconds. */
-#define ASYNC_DSSS_RX_LOCK_SPAN_S 600.0
+#define DP_ASYNC_DSSS_RX_LOCK_SPAN_S 600.0
 /** Independent tests behind the five flags: symbol_locked and
  *  demod_carrier_locked are one. */
-#define ASYNC_DSSS_RX_LOCK_TESTS 4.0
+#define DP_ASYNC_DSSS_RX_LOCK_TESTS 4.0
 
 /** @brief Where the last hand-over's Doppler came from (".ho_src" and
  *  dp_async_dsss_receiver_get_handover_source()): none since the last
@@ -653,19 +653,19 @@ extern "C"
  *  where CarrierAcquisition gave up), CarrierAcquisition's (§4.7), or the
  *  fine estimate's. A receiver with the fine estimate hands over from it or
  *  refuses the seed, and then reads none: it never reads
- *  ASYNC_DSSS_RX_HO_DATA, nor ASYNC_DSSS_RX_HO_SEED unless refine is
+ *  DP_ASYNC_DSSS_RX_HO_DATA, nor DP_ASYNC_DSSS_RX_HO_SEED unless refine is
  *  false. */
-#define ASYNC_DSSS_RX_HO_NONE 0
+#define DP_ASYNC_DSSS_RX_HO_NONE 0
 /** @brief The hand-over took the seed's own Doppler. */
-#define ASYNC_DSSS_RX_HO_SEED 1
+#define DP_ASYNC_DSSS_RX_HO_SEED 1
 /** @brief The hand-over took CarrierAcquisition's: the fine estimate off. */
-#define ASYNC_DSSS_RX_HO_DATA 2
+#define DP_ASYNC_DSSS_RX_HO_DATA 2
 /** @brief The hand-over took the fine estimate: the refine's squared pair
  *  sums located by PolynomialPhaseEstimator, divided by M. */
-#define ASYNC_DSSS_RX_HO_FINE 3
+#define DP_ASYNC_DSSS_RX_HO_FINE 3
 /** The fine hand-over's probability, the dwell's target: a design choice,
  *  0.99 (docs/design/async-dsss-receiver.md, "The dwell, derived"). */
-#define ASYNC_DSSS_RX_FINE_P_HO 0.99
+#define DP_ASYNC_DSSS_RX_FINE_P_HO 0.99
 
 /** The state machine's values (`state` below, also the first byte of a
  * serialized blob's extra record). Searching -> refining -> tracking, and
@@ -675,17 +675,17 @@ extern "C"
 /* SSOT: enum=async_dsss_rx_state */
 typedef enum
 {
-  ASYNC_DSSS_RX_SEARCHING = 0, /**< the embedded search is running.        */
-  ASYNC_DSSS_RX_REFINING  = 1, /**< the refine stage.                      */
-  ASYNC_DSSS_RX_TRACKING  = 2, /**< the live chain holds the signal.       */
-  ASYNC_DSSS_RX_IDLE = 3, /**< a pooled receiver waiting for a seed: it
+  DP_ASYNC_DSSS_RX_SEARCHING = 0, /**< the embedded search is running.        */
+  DP_ASYNC_DSSS_RX_REFINING  = 1, /**< the refine stage.                      */
+  DP_ASYNC_DSSS_RX_TRACKING  = 2, /**< the live chain holds the signal.       */
+  DP_ASYNC_DSSS_RX_IDLE = 3, /**< a pooled receiver waiting for a seed: it
                                consumes samples and does not search
                                (set_pooled(); docs/design/
                                async-dsss-receiver.md §6). A blob that
                                names it on a receiver that is not
                                pooled is refused.                     */
-  ASYNC_DSSS_RX_LOST     = 4, /**< released, waiting for reset().         */
-} async_dsss_rx_state_t;
+  DP_ASYNC_DSSS_RX_LOST     = 4, /**< released, waiting for reset().         */
+} dp_async_dsss_rx_state_t;
 
   /**
    * @brief Composed receiver state.
@@ -882,7 +882,7 @@ typedef enum
                                  carrier->code rate aiding, 0 = off (config,
                                  not running state -- restored by create). */
 
-    int state; /**< One of the ASYNC_DSSS_RX_SEARCHING .. _LOST values.  */
+    int state; /**< One of the DP_ASYNC_DSSS_RX_SEARCHING .. _LOST values.  */
     double   lost_confirm_s;       /**< Config: both flags down for longer
                                         than this is "gone"; 0 = never.  */
     uint64_t lost_confirm_samples; /**< lost_confirm_s at the input rate. */
@@ -916,7 +916,7 @@ typedef enum
      * since the resampler last restarted carries input index
      * `srch_origin + j / srch_ratio - dp_resamp_get_execute_delay()` (resamp's own
      * contract), which is how a hit's position is mapped back. */
-    resamp_state_t *srch_rs;     /**< Owned search-path resampler, or
+    dp_resamp_state_t *srch_rs;     /**< Owned search-path resampler, or
                                       NULL at the search rate already.  */
     double          srch_ratio;  /**< Search rate over input rate.      */
     float _Complex *srch_buf;    /**< Owned scratch: one call's input,
@@ -943,7 +943,7 @@ typedef enum
     size_t   rank;   /**< set_rank(): which surviving peak of a dwell the
                           search takes, 0 = the strongest.               */
     size_t   n_excl; /**< set_exclusions(): code phases held.            */
-    double   excl[ASYNC_DSSS_RX_MAX_EXCLUSIONS]; /**< those phases, chips,
+    double   excl[DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS]; /**< those phases, chips,
                           in [0, code_len), the status() convention.     */
     uint64_t excl_at; /**< samples_in when they were set: the sample they
                           name, which a dwell decided later carries them
@@ -954,13 +954,13 @@ typedef enum
                               instead of seeding itself; 0 = a normal
                               receiver.                                  */
     size_t   n_picks;    /**< Picks waiting for take_picks().           */
-    double   pick_phase[ASYNC_DSSS_RX_MAX_PEAKS]; /**< each pick's code
+    double   pick_phase[DP_ASYNC_DSSS_RX_MAX_PEAKS]; /**< each pick's code
                               phase, chips, at the sample after the call
                               that found it -- seed()'s convention for
                               a receiver fed the same samples.          */
-    double   pick_doppler[ASYNC_DSSS_RX_MAX_PEAKS]; /**< its Doppler, Hz. */
-    double   pick_cn0[ASYNC_DSSS_RX_MAX_PEAKS];     /**< its C/N0, dB-Hz. */
-    uint64_t pick_at[ASYNC_DSSS_RX_MAX_PEAKS]; /**< its phase's sample,
+    double   pick_doppler[DP_ASYNC_DSSS_RX_MAX_PEAKS]; /**< its Doppler, Hz. */
+    double   pick_cn0[DP_ASYNC_DSSS_RX_MAX_PEAKS];     /**< its C/N0, dB-Hz. */
+    uint64_t pick_at[DP_ASYNC_DSSS_RX_MAX_PEAKS]; /**< its phase's sample,
                               samples_in at the end of that call:
                               take_picks() carries the phase from there. */
     uint64_t refused_hits;         /**< Hits refused as seeds, and seeds
@@ -969,7 +969,7 @@ typedef enum
                                         the blob with state_samples, so a
                                         resumed receiver's status matches an
                                         unbroken run's.                  */
-    int      ho_src;               /**< ASYNC_DSSS_RX_HO_*: which estimate
+    int      ho_src;               /**< DP_ASYNC_DSSS_RX_HO_*: which estimate
                                         the live chain was built from,
                                         NONE again at every seed. In the
                                         blob, so a resumed receiver reports
@@ -1007,7 +1007,7 @@ typedef enum
                                         hit's, or an outside seed's);
                                         nothing refreshes it.             */
 
-    /* The symbol lock's size (the ASYNC_DSSS_RX_SYM_LOCK_PFA note), which
+    /* The symbol lock's size (the DP_ASYNC_DSSS_RX_SYM_LOCK_PFA note), which
      * every demodulator built takes. */
     uint32_t sym_blk;  /**< Config: symbols a block.                      */
     uint32_t sym_up;   /**< Config: blocks in a row to declare.           */
@@ -1039,7 +1039,7 @@ typedef enum
        set and restored by create(): fine_on, fine, fine_cap, fine_ppe.
        Running, in the blob: fine_n and fine_buf. */
     int                        fine_on;  /**< 0 where the design refuses.  */
-    async_dsss_receiver_fine_t fine;     /**< the design at create.        */
+    dp_async_dsss_receiver_fine_t fine;     /**< the design at create.        */
     dp_ppe_state_t            *fine_ppe; /**< Owned, sized fine_cap.       */
     float _Complex            *fine_buf; /**< Owned: the squared sums.     */
     size_t                     fine_cap; /**< sums the dwell can produce.  */
@@ -1362,8 +1362,8 @@ typedef enum
    *                while half the search's Doppler row, `chip_rate /
    *                (2 * code_len * coherent_bins)`, is inside the carrier
    *                loop's acquisition bound,
-   *                ASYNC_DSSS_RX_CARRIER_PULLIN_HZ: that is
-   *                `coherent_bins >= ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)`,
+   *                DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ: that is
+   *                `coherent_bins >= DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)`,
    *                with `bn` the receiver's carrier bandwidth
    *                (dp_async_dsss_receiver_carrier_bn()): 25 at 0.04, at any
    *                chip rate. A receiver configured outside it (a one-epoch
@@ -1374,7 +1374,7 @@ typedef enum
    *         including reacquire with a lost_confirm_s under one sample,
    *         refine false with coherent_bins under 25, with refine a fine
    *         hand-over whose estimate would cover more than
-   *         #ASYNC_DSSS_RX_FINE_MAX_POINTS points
+   *         #DP_ASYNC_DSSS_RX_FINE_MAX_POINTS points
    *         (dp_async_dsss_receiver_fine_design()'s `too_costly`), and a
    *         symbol shorter than a code period (`symbol_rate * code_len >
    *         chip_rate`): the pre-despread carrier loop forms its error,
@@ -1394,7 +1394,7 @@ typedef enum
    *
    * With `refine` false a seed goes straight to tracking; that needs a
    * search at least 1 / bn code periods deep (bn the carrier loop's;
-   * ASYNC_DSSS_RX_NO_REFINE_MIN_BINS), here a 0.1 s code-only window:
+   * DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS), here a 0.1 s code-only window:
    *
    * >>> fast = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
    * ...                          sample_rate=6.138e6, doppler_uncertainty=500.0,
@@ -1538,7 +1538,7 @@ typedef enum
    * - "<prefix>.refused" -- the hits refused as seeds and the seeds the
    *   refine declined, so far (status().refused_hits);
    * - "<prefix>.ho_src" -- which estimate the live chain was built from,
-   *   an ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's,
+   *   an DP_ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's,
    *   2 CarrierAcquisition's, 3 the fine estimate's);
    * - "<prefix>.ref_fine.hz", ".snr_db", ".thr_db", ".n" -- the fine
    *   hand-over's estimate (Hz, against the seed), its peak-to-mean, the
@@ -1561,7 +1561,7 @@ typedef enum
    *   within a code-loop update inside the carried samples. It is the
    *   code NCO's word, the START of a sample's dwell; the Dll takes its
    *   prompt at the dwell's CENTRE, half an increment later
-   *   (dll_tap_base(), nco_dwell_center(): the zero-order-hold rule). So
+   *   (dp_dll_tap_base(), dp_nco_dwell_center(): the zero-order-hold rule). So
    *   a prompt on the continuous code phase reads here half a sample
    *   BEFORE it (0.5 chip_rate / fs chips), with no correlation lost --
    *   measured in the pull-in captures, -0.186 chip at 2.69 samples a
@@ -1609,7 +1609,7 @@ typedef enum
    * - "<prefix>.ref_fine.i" and ".ref_fine.q" -- the despread sums the fine
    *   estimate is made from, before they are squared, in units of the refine
    *   Dll's running output level. An epoch has as many as the fine design
-   *   chose (async_dsss_receiver_fine_t::k), each the mean of an equal
+   *   chose (dp_async_dsss_receiver_fine_t::k), each the mean of an equal
    *   share of the refine Dll's segments, and the k-th record in the epoch's
    *   group is sum k: Ccsds415Receiver has 5, each the mean of 2 of its 10
    *   segments. A dwell longer than the estimate keeps
@@ -1673,9 +1673,9 @@ typedef enum
    *   receiver whose refine runs it, the fine estimate off.
    * - "<prefix>.state", "<prefix>.handover_hz", "<prefix>.refused",
    *   "<prefix>.ho_src", "<prefix>.cn0", "<prefix>.phase.car" and
-   *   "<prefix>.phase.code" -- the lifecycle (an async_dsss_rx_state_t),
+   *   "<prefix>.phase.code" -- the lifecycle (an dp_async_dsss_rx_state_t),
    *   the Doppler the chain was built from (Hz), the refused hits, the
-   *   hand-over's source (ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz)
+   *   hand-over's source (DP_ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz)
    *   and the loops' NCO phases (cycles, chips) at the call's first
    *   sample, once per steps() call;
    * - "<prefix>.had_lock", "<prefix>.coast" and "<prefix>.hold" -- the
@@ -1967,7 +1967,7 @@ typedef enum
    * to searching (idle, in a pool), where seed() is accepted again. A
    * false alarm ends that way, and so does a signal that has gone. A real
    * signal can too: the fine hand-over is designed to miss at most
-   * 1 - ASYNC_DSSS_RX_FINE_P_HO of them at the design C/N0, and misses more
+   * 1 - DP_ASYNC_DSSS_RX_FINE_P_HO of them at the design C/N0, and misses more
    * below it. The search restarts at the sample tracking would have
    * started from, and its first dwell at the next block boundary
    * (dp_async_dsss_receiver_get_coherent_bins()); from there it is the
@@ -2077,7 +2077,7 @@ typedef enum
    */
   typedef struct
   {
-    int state; /**< ASYNC_DSSS_RX_SEARCHING .. _LOST -- where it is.      */
+    int state; /**< DP_ASYNC_DSSS_RX_SEARCHING .. _LOST -- where it is.      */
     double doppler_hz; /**< Where the emitter is NOW: the whole carrier
                             estimate, Hz -- loop 1's plus what loop 2 has
                             taken up beyond it (the seed while refining,
@@ -2163,7 +2163,7 @@ typedef enum
                                      count, the updates one decision sums
                                      (dp_async_dsss_receiver_get_carrier_lock_n_noncoh()):
                                      fixed at create.                     */
-  } async_dsss_receiver_status_t;
+  } dp_async_dsss_receiver_status_t;
 
   /**
    * @brief Read the status record, by value: the state; where the emitter
@@ -2203,7 +2203,7 @@ typedef enum
    *
    * @endcode
    */
-  async_dsss_receiver_status_t dp_async_dsss_receiver_status (
+  dp_async_dsss_receiver_status_t dp_async_dsss_receiver_status (
       const dp_async_dsss_receiver_state_t *state);
 
   /** @brief 1 once the release rule has fired: both lock flags were down,
@@ -2306,7 +2306,7 @@ typedef enum
    * search is bit-identical at every count, so this changes the cost of a
    * steps() call and nothing about its output.
    *
-   * A new receiver asks for four threads (ASYNC_DSSS_RX_SEARCH_THREADS), or
+   * A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS), or
    * the online cores when there are fewer, so a searching receiver may keep
    * up to four cores awake. Its workers start at its first steps() call, so
    * one set to 1 before that never starts any. 0 asks for every online
@@ -2345,7 +2345,7 @@ typedef enum
   /**
    * @brief Take the @p rank-th surviving peak of a dwell, not the strongest.
    *
-   * The searcher reports up to @ref ASYNC_DSSS_RX_MAX_PEAKS peaks per dwell,
+   * The searcher reports up to @ref DP_ASYNC_DSSS_RX_MAX_PEAKS peaks per dwell,
    * strongest first. The receiver drops every peak within one chip
    * (circularly) of a stronger one, so one signal's neighbouring cells hold
    * one place; then every peak a stronger signal's own sidelobes could
@@ -2389,7 +2389,7 @@ typedef enum
    *
    * @param state Must be non-NULL.
    * @param rank  0 (the strongest, the default) to
-   *              @ref ASYNC_DSSS_RX_MAX_PEAKS - 1.
+   *              @ref DP_ASYNC_DSSS_RX_MAX_PEAKS - 1.
    * @return `DP_OK`; `DP_ERR_INVALID` (rank unchanged) past the list.
    * @code
    * >>> from doppler.dsss import AsyncDsssReceiver
@@ -2407,7 +2407,7 @@ typedef enum
   /** @brief Which surviving peak of a dwell the search takes; 0 = the
    *  strongest. Set with dp_async_dsss_receiver_set_rank().
    *  @param state  Must be non-NULL.
-   *  @return The rank, 0 to ASYNC_DSSS_RX_MAX_PEAKS - 1. */
+   *  @return The rank, 0 to DP_ASYNC_DSSS_RX_MAX_PEAKS - 1. */
   size_t dp_async_dsss_receiver_get_rank (
       const dp_async_dsss_receiver_state_t *state);
 
@@ -2428,7 +2428,7 @@ typedef enum
    * @param state       Must be non-NULL.
    * @param phases      Code phases, chips; finite. May be NULL when
    *                    @p phases_len is 0.
-   * @param phases_len  At most @ref ASYNC_DSSS_RX_MAX_EXCLUSIONS.
+   * @param phases_len  At most @ref DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS.
    * @return `DP_OK`; `DP_ERR_INVALID` (list unchanged) on a non-finite
    *         phase or too many.
    * @code
@@ -2448,7 +2448,7 @@ typedef enum
 
   /** @brief Code phases set_exclusions() holds.
    *  @param state  Must be non-NULL.
-   *  @return Count, 0 to ASYNC_DSSS_RX_MAX_EXCLUSIONS. */
+   *  @return Count, 0 to DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS. */
   size_t dp_async_dsss_receiver_get_n_exclusions (
       const dp_async_dsss_receiver_state_t *state);
 
@@ -2500,7 +2500,7 @@ typedef enum
    *        `cn0_dbhz`.
    *
    * A decision sums that many updates, one a code period, and the flag
-   * declares after dp_det_verify_count(ASYNC_DSSS_RX_CAR_LOCK_PFA, 1e-6)
+   * declares after dp_det_verify_count(DP_ASYNC_DSSS_RX_CAR_LOCK_PFA, 1e-6)
    * decisions in a row: so the carrier flag's least time to declare is
    * the count times the code period times that declare count, which the
    * application holds against its own lock-time allocation.
@@ -2649,7 +2649,7 @@ typedef enum
    *                  >= 2.
    * @param n         MpskReceiver's terminal outputs per symbol (`m_out`):
    *                  inside dp_ratesync_m_ok() (even, 2..8) and at most
-   *                  @p sps -- mpsk_rx_m_out_ok(), the rule create()'s own
+   *                  @p sps -- dp_mpsk_rx_m_out_ok(), the rule create()'s own
    *                  derived `n` satisfies, so get_n() always re-applies
    *                  (doppler#2650). It need not divide @p sps.
    * @return 0 on success, -1 on a grid refused as above.
@@ -2834,7 +2834,7 @@ typedef enum
    *
    *  At `m = 4` both names read the demodulator's running average instead (the
    *  block test is BPSK's), and the budget the blocks are sized for
-   *  (ASYNC_DSSS_RX_LOCK_DROP, _DECLARE) does not cover them.
+   *  (DP_ASYNC_DSSS_RX_LOCK_DROP, _DECLARE) does not cover them.
    *  @param state  Must be non-NULL.
    *  @return 1 while symbol lock is declared, else 0. */
   int dp_async_dsss_receiver_get_symbol_locked (
@@ -2861,8 +2861,8 @@ typedef enum
    *
    * The demodulator's own figure, dp_mpsk_receiver_get_settle_time(), at
    * the bandwidths this receiver builds it with
-   * (ASYNC_DSSS_RX_DEMOD_BN_TIMING, ASYNC_DSSS_RX_DEMOD_BN_CARRIER and
-   * ASYNC_DSSS_RX_DEMOD_ZETA): 778.5 symbols. Counted from the first symbol
+   * (DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER and
+   * DP_ASYNC_DSSS_RX_DEMOD_ZETA): 778.5 symbols. Counted from the first symbol
    * a track emits, which is the hand-over, since nothing is emitted while
    * the receiver searches and refines; a track taken up after a release
    * starts the count again. The symbol lock (`symbol_locked`) declares inside
@@ -2875,7 +2875,7 @@ typedef enum
   /** @brief The pre-despread carrier loop's last phase error (rad): the
    * residual carrier phase LOOP 1 (which de-rotates before the Dll) is not
    * nulling, as its loop filter takes it -- carrier_nda's discriminator
-   * divided by its slope (carrier_nda_loop_error()), so radians near lock.
+   * divided by its slope (dp_carrier_nda_loop_error()), so radians near lock.
    * The ".car.e" probe is the raw discriminator, twice this.
    * @param state  Must be non-NULL.
    * @return Phase error, radians. */
@@ -2902,7 +2902,7 @@ typedef enum
       const dp_async_dsss_receiver_state_t *state);
   /** @brief The lock-metric threshold `symbol_locked` is declared strictly above
    * and dropped under: the ratio noise passes once in 1 /
-   * ASYNC_DSSS_RX_SYM_LOCK_PFA blocks, never over ASYNC_DSSS_RX_LOCK_UP.
+   * DP_ASYNC_DSSS_RX_SYM_LOCK_PFA blocks, never over DP_ASYNC_DSSS_RX_LOCK_UP.
    * @param state  Must be non-NULL.
    * @return The threshold. */
   double dp_async_dsss_receiver_get_lock_threshold (
@@ -2956,11 +2956,11 @@ typedef enum
       const dp_async_dsss_receiver_state_t *state);
 
   /** @brief Which estimate the live chain's Doppler came from:
-   *         ASYNC_DSSS_RX_HO_NONE until a hand-over, then _SEED, _DATA or
+   *         DP_ASYNC_DSSS_RX_HO_NONE until a hand-over, then _SEED, _DATA or
    *         _FINE (the refine's choice), or _SEED at the seed itself with
    *         refine false; NONE again at the next seed that refines.
    * @param state  Must be non-NULL.
-   * @return One of the ASYNC_DSSS_RX_HO_* values. */
+   * @return One of the DP_ASYNC_DSSS_RX_HO_* values. */
   int dp_async_dsss_receiver_get_handover_source (
       const dp_async_dsss_receiver_state_t *state);
 
@@ -2979,7 +2979,7 @@ typedef enum
    */
   typedef struct
   {
-    uint8_t  state;        /**< async_dsss_rx_state_t value.             */
+    uint8_t  state;        /**< dp_async_dsss_rx_state_t value.             */
     uint8_t  had_lock;     /**< v4: both flags have been up; the loops
                                 coast. */
     uint8_t  car_coasting; /**< v4: the carrier loop is held.            */
@@ -3007,7 +3007,7 @@ typedef enum
     uint64_t align_pending; /**< v12: 0 or 1, a dwell alignment owed.    */
     uint64_t rank;          /**< v13: set_rank()'s value (#2022).        */
     uint64_t n_excl;        /**< v13: set_exclusions()'s count ...       */
-    double   excl[ASYNC_DSSS_RX_MAX_EXCLUSIONS]; /**< ... and phases, the
+    double   excl[DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS]; /**< ... and phases, the
                                  unused tail zeroed.                     */
     uint64_t srch_origin;   /**< v14: the search resampler's origin, an
                                  input index.                            */
@@ -3016,9 +3016,9 @@ typedef enum
     uint64_t pooled;        /**< v15: set_pooled()'s value (#2022).      */
     uint64_t pick_want;     /**< v15: set_search_only()'s value.         */
     uint64_t n_picks;       /**< v15: picks not yet taken ...            */
-    double   pick_phase[ASYNC_DSSS_RX_MAX_PEAKS];   /**< ... their phases, */
-    double   pick_doppler[ASYNC_DSSS_RX_MAX_PEAKS]; /**< Dopplers and    */
-    double   pick_cn0[ASYNC_DSSS_RX_MAX_PEAKS];     /**< C/N0s, the unused
+    double   pick_phase[DP_ASYNC_DSSS_RX_MAX_PEAKS];   /**< ... their phases, */
+    double   pick_doppler[DP_ASYNC_DSSS_RX_MAX_PEAKS]; /**< Dopplers and    */
+    double   pick_cn0[DP_ASYNC_DSSS_RX_MAX_PEAKS];     /**< C/N0s, the unused
                                  tails zeroed.                           */
     uint64_t refine_hist_cap; /**< v17: layout key, the hand-over ring's
                                    size; must match the receiver.       */
@@ -3026,9 +3026,9 @@ typedef enum
                                    min(refine_samples_fed, cap); packed
                                    oldest first after the carry.        */
     uint64_t excl_at; /**< v18: the sample the exclusions name.          */
-    uint64_t pick_at[ASYNC_DSSS_RX_MAX_PEAKS]; /**< v18: each pick's
+    uint64_t pick_at[DP_ASYNC_DSSS_RX_MAX_PEAKS]; /**< v18: each pick's
                                    sample, the unused tail zeroed.      */
-    uint64_t ho_src; /**< v19: ASYNC_DSSS_RX_HO_*, refused past 3 (v23). */
+    uint64_t ho_src; /**< v19: DP_ASYNC_DSSS_RX_HO_*, refused past 3 (v23). */
     uint64_t fine_n; /**< v23: the fine hand-over's sums so far, at most
                           fine_cap; the buffer follows the refine ring. */
     uint64_t hold_cap; /**< v24: layout key, the store's capacity
@@ -3050,18 +3050,18 @@ typedef enum
     uint64_t settle_run;  /**< v33: transitions the rate has held for.     */
     int64_t  settle_sign; /**< v33: the last symbol's sign, -1, 0 or +1.   */
     uint64_t settled;     /**< v33: 1 once the rate has settled.           */
-  } async_dsss_receiver_extra_t;
+  } dp_async_dsss_receiver_extra_t;
 
 /** @brief Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob. */
-#define ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
+#define DP_ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
 /** @brief Layout version of the AsyncDsssReceiver blob (history below). */
-#define ASYNC_DSSS_RECEIVER_STATE_VERSION 34u /* v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 34u /* v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   /**
    * @brief Size in bytes of the blob dp_async_dsss_receiver_get_state()
    *        writes.
    *
-   * Envelope + async_dsss_receiver_extra_t + every child's blob + a fixed
+   * Envelope + dp_async_dsss_receiver_extra_t + every child's blob + a fixed
    * tsamps-sample carry region + the hand-over ring (refine_hist_cap
    * samples); fixed for a given configuration.
    *

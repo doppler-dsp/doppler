@@ -157,10 +157,10 @@ row_peak (dp_ppe_state_t *s, const float _Complex *y, size_t len, double r,
   *ptm      = peak_db - sum / (double)nfft; /* prominence (confidence)      */
 }
 
-ppe_result_t
+dp_ppe_result_t
 dp_ppe_estimate (dp_ppe_state_t *s, const float _Complex *y, size_t L)
 {
-  ppe_result_t r = { 0.0, 0.0, 0.0 };
+  dp_ppe_result_t r = { 0.0, 0.0, 0.0 };
   if (L < 4 || L > s->max_len)
     return r;
 

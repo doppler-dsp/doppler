@@ -13,11 +13,11 @@
  * The source list lives in native/src/wfmcompose/CMakeLists.txt; add any file
  * whose change can alter build_synth's sample output.
  */
-#ifndef WFM_PLAN_DSP_HASH_H
-#define WFM_PLAN_DSP_HASH_H
+#ifndef DP_WFM_PLAN_DSP_HASH_H
+#define DP_WFM_PLAN_DSP_HASH_H
 
 /* clang-format off */
-#define WFM_PLAN_DSP_HASH_U64 0x@WFM_PLAN_DSP_HASH_U64@ULL
+#define DP_WFM_PLAN_DSP_HASH_U64 0x@DP_WFM_PLAN_DSP_HASH_U64@ULL
 /* clang-format on */
 
-#endif /* WFM_PLAN_DSP_HASH_H */
+#endif /* DP_WFM_PLAN_DSP_HASH_H */

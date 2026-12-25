@@ -2,7 +2,7 @@
  * wfm_plan_ext.c — handle extension: typed `Plan` over `wfm_plan` (jm;
  * gh-306).
  *
- * `Plan` wraps an opaque wfm_plan_t *; the resource logic
+ * `Plan` wraps an opaque dp_wfm_plan_t *; the resource logic
  * lives hand-written in the backing _core.c. This file is pure generated glue
  * — lifecycle, arg coercion, numpy marshaling, decoded-getter properties,
  * RAII.
@@ -198,7 +198,7 @@ jm_capsule_lend (void *ptr, const char *name, PyObject *owner)
 /* String-enum tables — order is the C int (the [[enum]] SSOT). */
 typedef struct
 {
-  PyObject_HEAD wfm_plan_t *h;
+  PyObject_HEAD dp_wfm_plan_t *h;
   int                       closed;
   jm_inflight_t             _jm_inflight; /* gh-2272: GIL-free calls running */
 } PlanObject;
@@ -776,7 +776,7 @@ wfm_plan_PlanFromBlob (PyObject *_mod, PyObject *args)
   Py_ssize_t  blob_len = 0;
   if (!PyArg_ParseTuple (args, "y#", &blob, &blob_len))
     return NULL;
-  wfm_plan_t *_h = dp_wfm_plan_restore ((const void *)blob, (size_t)blob_len);
+  dp_wfm_plan_t *_h = dp_wfm_plan_restore ((const void *)blob, (size_t)blob_len);
   if (!_h)
     {
       PyErr_SetString (PyExc_ValueError, "PlanFromBlob failed");
@@ -800,7 +800,7 @@ wfm_plan_PlanFromFile (PyObject *_mod, PyObject *args)
   PyObject *path = NULL; /* fspath -> bytes */
   if (!PyArg_ParseTuple (args, "O&", PyUnicode_FSConverter, &path))
     return NULL;
-  wfm_plan_t *_h = dp_wfm_plan_load (PyBytes_AS_STRING (path));
+  dp_wfm_plan_t *_h = dp_wfm_plan_load (PyBytes_AS_STRING (path));
   Py_XDECREF (path);
   if (!_h)
     {

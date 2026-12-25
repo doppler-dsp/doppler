@@ -366,7 +366,7 @@ BerMeterObj_ser (BerMeterObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  ber_interval_t _r = dp_ber_meter_ser (self->handle);
+  dp_ber_interval_t _r = dp_ber_meter_ser (self->handle);
   PyObject      *_o = PyStructSequence_New (BerMeterObj_ser_type);
   if (!_o)
     return NULL;
@@ -419,7 +419,7 @@ BerMeterObj_ber (BerMeterObject *self, PyObject *Py_UNUSED (ignored))
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  ber_interval_t _r = dp_ber_meter_ber (self->handle);
+  dp_ber_interval_t _r = dp_ber_meter_ber (self->handle);
   PyObject      *_o = PyStructSequence_New (BerMeterObj_ber_type);
   if (!_o)
     return NULL;
@@ -523,7 +523,7 @@ BerMeterObj_interval (BerMeterObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  ber_interval_t _r = dp_ber_meter_interval (self->handle, errors, symbols);
+  dp_ber_interval_t _r = dp_ber_meter_interval (self->handle, errors, symbols);
   PyObject      *_o = PyStructSequence_New (BerMeterObj_interval_type);
   if (!_o)
     return NULL;

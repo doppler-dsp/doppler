@@ -204,7 +204,7 @@ demo_detector (void)
   /* threshold=0 → always fire; noise_lo=1 excludes the peak bin (lag=0)
    * from the noise estimate so noise_est reflects the sidelobe floor.     */
   dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-      ref, N, 1, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+      ref, N, 1, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
 
   /* One hit record for both detector flavors: at one row, col is the lag. */
   dp_correlator_hit_t results[4];

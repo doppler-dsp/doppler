@@ -18,13 +18,13 @@ extern "C" {
 /* Saturation helpers — two's complement, matching project convention. */
 
 /* Clamp a 32-bit intermediate to the signed 16-bit (Q15) range. */
-static inline int16_t sat16(int32_t x)
+static inline int16_t dp_sat16(int32_t x)
 {
     return x > 32767 ? 32767 : x < -32768 ? -32768 : (int16_t)x;
 }
 
 /* Clamp a 16-bit intermediate to the signed 8-bit (Q8) range. */
-static inline int8_t sat8(int16_t x)
+static inline int8_t dp_sat8(int16_t x)
 {
     return x > 127 ? 127 : x < -128 ? -128 : (int8_t)x;
 }
@@ -55,7 +55,7 @@ void dp_add_q15(const int16_t *a, size_t a_len, const int16_t *b, size_t b_len, 
 
 /**
  * @brief Elementwise saturating subtract of two Q15 arrays.
- * Computes `out[i]` = sat16(`a[i]` - `b[i]`) for i in `[0, min(len(a), len(b)))`.
+ * Computes `out[i]` = dp_sat16(`a[i]` - `b[i]`) for i in `[0, min(len(a), len(b)))`.
  * The intermediate difference is computed as int32_t to detect overflow
  * before clamping, preserving the correct sign at the saturation boundary.
  *
@@ -79,7 +79,7 @@ void dp_sub_q15(const int16_t *a, size_t a_len, const int16_t *b, size_t b_len, 
 
 /**
  * @brief Elementwise Q15 multiply with round-half-up and saturation.
- * Computes `out[i]` = sat16((`a[i]` * `b[i]` + 16384) >> 15). The bias 16384
+ * Computes `out[i]` = dp_sat16((`a[i]` * `b[i]` + 16384) >> 15). The bias 16384
  * (= 1 << 14) implements round-half-up before the 15-bit right shift, so
  * 0.5 * 0.5 = 0.25 in Q15 arithmetic (16384 * 16384 -> 8192) rather than
  * truncating toward zero.
@@ -128,7 +128,7 @@ int64_t dp_dot_q15(const int16_t *a, size_t a_len, const int16_t *b, size_t b_le
 
 /**
  * @brief Elementwise arithmetic left shift of a Q15 array with saturation.
- * Computes `out[i]` = sat16(`a[i]` << n), equivalent to multiplying by 2^n in
+ * Computes `out[i]` = dp_sat16(`a[i]` << n), equivalent to multiplying by 2^n in
  * fixed-point. Any shifted value that exceeds the int16_t range is clamped,
  * preventing silent wraparound.
  *
@@ -195,7 +195,7 @@ void dp_add_q8(const int8_t *a, size_t a_len, const int8_t *b, size_t b_len, int
 
 /**
  * @brief Elementwise saturating subtract of two Q8 arrays.
- * Computes `out[i]` = sat8(`a[i]` - `b[i]`) for i in `[0, min(len(a), len(b)))`.
+ * Computes `out[i]` = dp_sat8(`a[i]` - `b[i]`) for i in `[0, min(len(a), len(b)))`.
  * The intermediate difference is computed as int16_t so overflow is
  * detected before clamping.
  *
@@ -219,7 +219,7 @@ void dp_sub_q8(const int8_t *a, size_t a_len, const int8_t *b, size_t b_len, int
 
 /**
  * @brief Elementwise Q8 multiply with round-half-up and saturation.
- * Computes `out[i]` = sat8((`a[i]` * `b[i]` + 64) >> 7). The bias 64 (= 1 << 6)
+ * Computes `out[i]` = dp_sat8((`a[i]` * `b[i]` + 64) >> 7). The bias 64 (= 1 << 6)
  * rounds at the half-LSB position before the 7-bit shift, mirroring the
  * rounding convention of mul_q15 but for 8-bit fixed-point. In Q8 terms,
  * 0.5 * 0.5 = 0.25 (64 * 64 -> 32).
@@ -268,7 +268,7 @@ int32_t dp_dot_q8(const int8_t *a, size_t a_len, const int8_t *b, size_t b_len);
 
 /**
  * @brief Elementwise arithmetic left shift of a Q8 array with saturation.
- * Computes `out[i]` = sat8(`a[i]` << n). Shifts that would exceed the int8_t
+ * Computes `out[i]` = dp_sat8(`a[i]` << n). Shifts that would exceed the int8_t
  * range are clamped, preventing silent wraparound into wrong-sign results.
  *
  * @param a      Input array (int8_t).

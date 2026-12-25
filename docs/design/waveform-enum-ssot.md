@@ -45,7 +45,7 @@ Adding or reordering a waveform type meant editing three places, and getting
 one wrong was silent. Two instances had already landed before the consolidation
 went looking for them:
 
-- **`wfm_writer`'s copy of `TYPE_NAMES` fell to 8 entries** with no `"dsss"`,
+- **`wfm_writer`'s copy of `DP_TYPE_NAMES` fell to 8 entries** with no `"dsss"`,
     behind a `< 7` label guard that also dropped `"symbols"`. That is what
     caused `wfm_names.h` to be created in the first place — for three tables,
     leaving nineteen elsewhere.
@@ -109,14 +109,14 @@ rule is about hand-written C either way.
 Each table in the header carries a machine-read annotation naming what owns it:
 
 ```text
-/* SSOT: enum=wfm_type, count=N_TYPES */
-static const char *const TYPE_NAMES[]
+/* SSOT: enum=wfm_type, count=DP_N_TYPES */
+static const char *const DP_TYPE_NAMES[]
     = { "tone",  "noise", "pn",      "bpsk", "qpsk",
         "chirp", "bits",  "symbols", "dsss" };
-#define N_TYPES 9
+#define DP_N_TYPES 9
 
-/* SSOT: enum=ftype, cenum=doppler/wfm_writer/wfm_writer_core.h:wfm_filetype_t */
-static const char *const FTYPE_NAMES[] = { "raw", "csv", "blue", "sigmf" };
+/* SSOT: enum=ftype, cenum=doppler/wfm_writer/wfm_writer_core.h:dp_wfm_filetype_t */
+static const char *const DP_FTYPE_NAMES[] = { "raw", "csv", "blue", "sigmf" };
 ```
 
 `enum=` names the `[[enum]]` block, `count=` an `N_*` macro that must equal the
@@ -171,7 +171,7 @@ nowhere the gate can reach — an enum with no declaration at all. Other
 file's existing convention rather than a new one.
 
 **`ELEMNAME[]` in `wfm_writer_core.c` is left alone.** Its five strings equal
-the scalar half of `STYPE_NAMES`, but it is indexed by the *element-kind* enum
+the scalar half of `DP_STYPE_NAMES`, but it is indexed by the *element-kind* enum
 (`KIND[stype]`), not by `stype`, and it spells SigMF's vocabulary rather than
 doppler's `--sample-type` names — the comment above it says so, and warns that
 writing doppler's names into a SigMF sidecar would be a sidecar that lies about

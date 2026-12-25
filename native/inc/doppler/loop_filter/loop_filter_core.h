@@ -384,9 +384,9 @@ extern "C"
    * into an identically-built instance, the integrator memory resumes exactly.
    */
   /** State-blob magic ("LPFL") checked by dp_loop_filter_set_state(). */
-#define LOOP_FILTER_STATE_MAGIC DP_FOURCC('L', 'P', 'F', 'L')
+#define DP_LOOP_FILTER_STATE_MAGIC DP_FOURCC('L', 'P', 'F', 'L')
   /** State-blob layout version; bumped whenever the struct layout changes. */
-#define LOOP_FILTER_STATE_VERSION 1u
+#define DP_LOOP_FILTER_STATE_VERSION 1u
 
   /** @brief Serialized-state byte size.
    *  @param state Filter state (unused: the size is fixed).

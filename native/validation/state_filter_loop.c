@@ -344,22 +344,22 @@ main (int argc, char **argv)
         else if (!check)
           printf ("%9.4g %5.2f %9.4f %9.2f %7d\n", bnts[i], dels[j], lo, hi,
                   ch);
-        if (check && dels[j] <= STATE_FILTER_DELAY_MAX)
+        if (check && dels[j] <= DP_STATE_FILTER_DELAY_MAX)
           DP_CHECK (ch <= 2); /* one stable interval, or none */
       }
 
   if (check)
     {
       /* The rectangle at the bound, on a fine grid. */
-      fresh (&sf, STATE_FILTER_BNT_MAX);
+      fresh (&sf, DP_STATE_FILTER_BNT_MAX);
       int unstable = 0;
       for (int di = 0; di <= 80; di++)
         {
-          const double d = STATE_FILTER_DELAY_MAX * di / 80.0;
+          const double d = DP_STATE_FILTER_DELAY_MAX * di / 80.0;
           for (int gi = 0; gi <= 30; gi++)
             {
-              const double K = STATE_FILTER_K_MIN
-                               * pow (STATE_FILTER_K_MAX / STATE_FILTER_K_MIN,
+              const double K = DP_STATE_FILTER_K_MIN
+                               * pow (DP_STATE_FILTER_K_MAX / DP_STATE_FILTER_K_MIN,
                                       (double)gi / 30.0);
               unstable += !dp_state_filter_loop_stable (3, sf.kp, sf.ki, sf.kr,
                                                         d, K);
@@ -367,9 +367,9 @@ main (int argc, char **argv)
         }
       DP_CHECK (unstable == 0);
       /* The bound is tight: a loop 10% wider loses the upper corner. */
-      fresh (&sf, 1.1 * STATE_FILTER_BNT_MAX / 0.95);
+      fresh (&sf, 1.1 * DP_STATE_FILTER_BNT_MAX / 0.95);
       DP_CHECK (!dp_state_filter_loop_stable (
-          3, sf.kp, sf.ki, sf.kr, STATE_FILTER_DELAY_MAX, STATE_FILTER_K_MAX));
+          3, sf.kp, sf.ki, sf.kr, DP_STATE_FILTER_DELAY_MAX, DP_STATE_FILTER_K_MAX));
     }
 
   /* 3 ── Transients ─────────────────────────────────────────────────────── */

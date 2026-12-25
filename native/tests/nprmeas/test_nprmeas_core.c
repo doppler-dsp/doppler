@@ -58,7 +58,7 @@ main (void)
   for (int depth = 40; depth <= 60; depth += 20)
     {
       notched_noise (x, NCAP, -(double)depth);
-      npr_meas_t r;
+      dp_npr_meas_t r;
       r = dp_nprmeas_analyze (m, x, NCAP, alo, ahi, nlo, nhi, guard);
       /* measured NPR should track the synthesised notch depth (loose: the
        * window skirts and finite bins blur it). */

@@ -8,7 +8,7 @@ description: "SymbolSync and the timing loop it shares with RateSync: who uses i
 error detector (TED) measures how far the sampling instant is from the
 symbol's centre, a loop filter turns that into a rate correction, and an
 NCO moves the sampling instant. The same loop, with the same detectors
-and the same lock quantity, is `ratesync_loop_t`, which `RateSync` and the
+and the same lock quantity, is `dp_ratesync_loop_t`, which `RateSync` and the
 receivers' demodulators run. This page is the design of that loop. It
 derives what the loop's timing error must be from the signal, and sizes
 the loop from it.
@@ -58,7 +58,7 @@ transitions (the 415.1-B-1 period's 275-symbol gap).
 
 | object               | what it guarantees                                    | what it leaves to this loop                                                            |
 | -------------------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `NCO`                | the phase word and its control port, exact to one LSB | "`nco_steer_scale` has no production caller"; steering is unbounded                    |
+| `NCO`                | the phase word and its control port, exact to one LSB | "`dp_nco_steer_scale` has no production caller"; steering is unbounded                    |
 | `LoopFilter`         | `bn` is the loop's noise bandwidth, to a closed form  | "no anti-windup and no output bound"                                                   |
 | Farrow / `Resampler` | the interpolant; `mu`, the sampling instant           | "a wrapping `mu` is a residual rate error, and one wrap is one input interval of slip" |
 | `LockDet`            | the verify counts compound as documented              | which quantity it is stepped on, and its thresholds                                    |

@@ -159,7 +159,7 @@ filter at all, so it has no `mf` to be the input of. It is the AGC's tap.
 - **Two control ports, one per loop, and they are duals:** the timing loop
     steers the terminal accumulator (`rate_ctrl`), the carrier loop steers the
     LO phase accumulator (`freq_ctrl`).
-- **The timing loop is `ratesync_loop_t` — literally
+- **The timing loop is `dp_ratesync_loop_t` — literally
     [RateSync](../gallery/ratesync.md)'s loop**, factored out for reuse, not a
     copy of it. Timing is carrier-blind (Gardner `|·|²`), so it settles in
     parallel with carrier acquisition and can lead it.
@@ -183,15 +183,15 @@ flowchart TB
     FE["front end<br/>dp_ddc_execute_ctrl_push_tap2()<br/>LO · MIX · DEC · AGC · MFR"]
     X --> FE
 
-    FE -->|"ys 0..n"| TO["mpsk_rx_take_output()"]
+    FE -->|"ys 0..n"| TO["dp_mpsk_rx_take_output()"]
 
-    TO --> RL["ratesync_loop_take_output()<br/>gates to the on-time sample `on`"]
+    TO --> RL["dp_ratesync_loop_take_output()<br/>gates to the on-time sample `on`"]
     RL -->|"on"| DISC
 
-    subgraph D["mpsk_rx_disc() — every strobe, from the first"]
+    subgraph D["dp_mpsk_rx_disc() — every strobe, from the first"]
         direction TB
-        DISC["carrier_nda_disc(z, m) → pe, lk"]
-        LKE["lock += CARRIER_NDA_LOCK_ALPHA · (lk − lock)"]
+        DISC["dp_carrier_nda_disc(z, m) → pe, lk"]
+        LKE["lock += DP_CARRIER_NDA_LOCK_ALPHA · (lk − lock)"]
         CLD["dp_lockdet_step(&amp;car_lock, lock)"]
         DISC --> LKE --> CLD
     end
@@ -199,7 +199,7 @@ flowchart TB
     RL --> ROT["y_rot = on · sym_rot"]
     DISC -->|"pe, unconditionally"| STEER
 
-    STEER["mpsk_rx_steer(pe)<br/>car_error = pe<br/>freq_ctrl = −dp_loop_filter_step(car_lf, pe) · freq_scale"]
+    STEER["dp_mpsk_rx_steer(pe)<br/>car_error = pe<br/>freq_ctrl = −dp_loop_filter_step(car_lf, pe) · freq_scale"]
 
     ROT --> CNT["sym_count++"]
     LKE -.->|"lock"| CLD
@@ -213,7 +213,7 @@ flowchart TB
 before being left alone.** They are the reason this diagram is worth having:
 in every case the gate a reader would expect is deliberately absent.
 
-- **Nothing gates the steer.** `mpsk_rx_disc()` runs on every strobe it is
+- **Nothing gates the steer.** `dp_mpsk_rx_disc()` runs on every strobe it is
     handed and steers on every one, from the first symbol to the last. The
     lock EMA and its verify-counted decision (`car_lock`) are computed beside
     it and read by nobody inside the receiver. Measured where that could still
@@ -298,7 +298,7 @@ callable through a different symbol). The type/flavor test stands; what
 changed is that the answer became expressible.
 
 Everything behind the front end was already shared rather than duplicated:
-`mpsk_rx_loops_t` (both loops, the discriminator, the demapper) is one
+`dp_mpsk_rx_loops_t` (both loops, the discriminator, the demapper) is one
 implementation. What the collapse added is that it now has ONE test home —
 while there were two types, the shared header's claims were pinned only where
 one of the two tests happened to reach them, and "the LO runs at half the
@@ -417,7 +417,7 @@ Rebuilding on the matched DDC replaced all four pieces with one cascade:
 | per-sample integer-NCO wipe-off   | the DDC's LO, driven by `freq_ctrl`                         |
 | separate boxcar arm + its own AGC | the cascade's own stream, and no AGC on the detector at all |
 | dense matched-filter FIR          | the terminal polyphase stage's bank                         |
-| `symsync` Gardner + Farrow        | `ratesync_loop_t` on `rate_ctrl`, bank arms                 |
+| `symsync` Gardner + Farrow        | `dp_ratesync_loop_t` on `rate_ctrl`, bank arms                 |
 
 The payoff is that the sample-to-symbol ratio becomes a **double** and the
 front end plans itself: at 8 samples/symbol the plan is a halfband or two plus
@@ -465,7 +465,7 @@ is allowed to act.
 
 |                               | Mode 1                                                                      |
 | ----------------------------- | --------------------------------------------------------------------------- |
-| steers from                   | NDA M-th-power error, `carrier_nda_disc`                                    |
+| steers from                   | NDA M-th-power error, `dp_carrier_nda_disc`                                    |
 | reads                         | the on-time strobe (§3.3)                                                   |
 | clock                         | the symbol strobe — one update per symbol, at every rate ratio              |
 | needs                         | no data, no symbol timing, no lock                                          |
@@ -545,7 +545,7 @@ the signal path puts it, not something the receiver has to remember to do.
 
 !!! danger "The sign convention differs between the two sides"
 
-    The DDC mixes `x · lo_step_ctrl(...)` while `carrier_nda_disc` consumes
+    The DDC mixes `x · dp_lo_step_ctrl(...)` while `dp_carrier_nda_disc` consumes
     `x · conj(...)`. The loop therefore **negates** the filtered error before
     it reaches `freq_ctrl`. Get this wrong and the failure does not look like a
     sign error: timing, rate and symbol count all stay perfect, and the lock
@@ -829,7 +829,7 @@ strictest about.
 
 With `mf_in` gone (#832) the question no longer arises: the discriminator
 reads the strobe, so its clock is `Rs` at every rate ratio and
-`mpsk_rx_updates_per_symbol()` returns 1. The decimation trade reopens only if
+`dp_mpsk_rx_updates_per_symbol()` returns 1. The decimation trade reopens only if
 a pre-terminal tap ever returns.
 
 ### 3.4 Pull-in is a loop-bandwidth property, not a tap property
@@ -965,7 +965,7 @@ The equations already exist; this is composition, not derivation:
     against confusing the two.
 
     **The receiver does not call it yet.** gh-644 derived the threshold and
-    carried `η = 4.4159` as a literal in `MPSK_RX_LOCK_THRESH_DEFAULT`'s
+    carried `η = 4.4159` as a literal in `DP_MPSK_RX_LOCK_THRESH_DEFAULT`'s
     comment, with the product pre-multiplied into `0.4999` — so the derivation
     is written down (here and in that comment) but not computed. Computing it
     from `dp_det_q_inv()` is the difference between a derived default and a
@@ -1004,7 +1004,7 @@ shipped threshold is 4.42 σ — a per-look Pfa of 5e-6. Measured end to end, 10
 noise-only runs × 20 000 symbols: **0/100 false declares at every M**.
 
 That threshold is now **derived rather than picked**: gh-644 made `0` request
-`MPSK_RX_LOCK_THRESH_DEFAULT = σ_H0·η = 0.1132 · 4.4159 = 0.4999`, which is
+`DP_MPSK_RX_LOCK_THRESH_DEFAULT = σ_H0·η = 0.1132 · 4.4159 = 0.4999`, which is
 the `0.5` that shipped. The measurements above therefore stand unchanged — the
 two values differ by 1e-4 — and that is the point of recording it here rather
 than silently substituting the new number: a value that was picked and a value
@@ -1094,7 +1094,7 @@ ______________________________________________________________________
 
 ## 6. Symbol timing
 
-The receiver embeds **`ratesync_loop_t` — [RateSync](../gallery/ratesync.md)'s
+The receiver embeds **`dp_ratesync_loop_t` — [RateSync](../gallery/ratesync.md)'s
 timing loop itself**, factored out of `dp_ratesync_state_t` so the cascade and
 the loop are separable. That split was made bit-exact deliberately, and it is
 what keeps a single implementation of Gardner + the PI filter + the lock
@@ -1108,7 +1108,7 @@ no second timing mechanism** — the terminal accumulator alone controls timing,
 and the polyphase arm is that phase's fractional read-out.
 
 `SymbolSync`'s second selectable TED (`ted="dttl"`) is reachable here
-(`RATESYNC_TED_DTTL`, and for BPSK `RATESYNC_TED_DTTL_INPHASE`), but the
+(`DP_RATESYNC_TED_DTTL`, and for BPSK `DP_RATESYNC_TED_DTTL_INPHASE`), but the
 public creates stay hardcoded to Gardner: DTTL's
 hard-decision device is only valid for constellations with independent,
 rectangular I/Q boundaries (BPSK/QPSK), not the 8PSK this receiver also
@@ -1127,7 +1127,7 @@ the detector did not choose:
 
 Only the third belongs inside the TED, and it is the only one that can be
 *computed* rather than estimated. The matched pair's composite is a raised
-cosine in closed form (`wfm_rc_h()`), so for i.i.d. symbols the mean detector
+cosine in closed form (`dp_wfm_rc_h()`), so for i.i.d. symbols the mean detector
 output is a construct-time expression:
 
 ```text
@@ -1214,7 +1214,7 @@ Both rates are **required**; there is no sane default sample rate, so the
     property this architecture advertises stops being silently lost on every
     DSSS-composed receiver.
 
-    The `m_out` rule itself has one home: `mpsk_rx_derive_m_out(cap, strict)` in `mpsk_rx_loops.h` (gh-644), which both receivers and
+    The `m_out` rule itself has one home: `dp_mpsk_rx_derive_m_out(cap, strict)` in `mpsk_rx_loops.h` (gh-644), which both receivers and
     `dsss_receiver_core.c` call, and `dp_dsss_receiver_create()` refuses
     `sps < 2` itself rather than handing an argument-error NULL to the
     abort-on-OOM `dp_xnn()`
@@ -1252,7 +1252,7 @@ main (void)
   dp_mpsk_receiver_state_t *rx = dp_mpsk_receiver_create (
       4, 8.0,                  /* m, sps — the signal                      */
       0,                       /* m_out       -> derived                   */
-      MPSK_RX_PULSE_IANDD, 0.35, 8,
+      DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
       0.01,                    /* bn_carrier — a design axis               */
       0.0,                     /* zeta        -> derived                   */
       0.01,                    /* bn_timing  — a design axis               */
@@ -1359,7 +1359,7 @@ it. `get_m_out`, `get_zeta`, `get_num_phases`, `get_lock_thresh` and
 
     A derivation whose answer cannot be built is worse than a default, so the
     rule is now stated against the **constraint** rather than the rate:
-    `mpsk_rx_derive_m_out(cap, strict)` takes `sps` inclusively for the
+    `dp_mpsk_rx_derive_m_out(cap, strict)` takes `sps` inclusively for the
     complex twin and `sps/2` strictly for the real one, and both twins call
     the one function. Measured after the fix, every derived value constructs
     at `sps` 6…256, and `sps = 4` on the real twin refuses — correctly, since
@@ -1494,7 +1494,7 @@ lists it as reused-as-is for exactly that reason.
 
 ### 9.1 One rule, inlined — not a table lookup
 
-`mpsk_slice` is the whole decision: one `atan2`, a `lround` to the nearest
+`dp_mpsk_slice` is the whole decision: one `atan2`, a `lround` to the nearest
 constellation index, and a Gray encode. It is `JM_FORCEINLINE` in the header
 rather than a call, because the receiver runs it once per **symbol** — not
 per sample — and the header is what every C caller compiles against.
@@ -1526,7 +1526,7 @@ axes and every decision would couple the components.
 ### 9.3 Gray labelling — the byte IS the label
 
 The byte a caller passes is not a constellation index that gets Gray-coded
-on the way out; **it is already the Gray label**, and `mpsk_constellation`
+on the way out; **it is already the Gray label**, and `dp_mpsk_constellation`
 decodes it to an index internally. That choice is what lets a caller treat
 the byte as bits: `log2(M)` bits, LSB-first, and a slip to an adjacent point
 flips exactly one of them.
@@ -1542,7 +1542,7 @@ what makes `BER ≈ SER / log2(M)` rather than something worse.
 
 ### 9.4 `ahat` is the decision, and the carrier loop's error signal
 
-`mpsk_slice` returns the label *and* writes the unit-amplitude point back
+`dp_mpsk_slice` returns the label *and* writes the unit-amplitude point back
 through `ahat`. The second output is not a convenience: `Im(y · conj(ahat))`
 is the decision-directed carrier phase error, and it is only a valid error
 signal because `ahat` is on the unit circle regardless of `|y|`. A decision
@@ -1676,7 +1676,7 @@ no preamble, sync word or unique word to resolve against.
 - **A second copy of the decision rule in the test suite** — *resolved.*
     `native/tests/carrier_mpsk/test_carrier_mpsk_core.c` carried a private
     `nearest_label()` — an O(M) correlation search — instead of calling
-    `mpsk_slice`, so the carrier-loop test scored against its own slicer
+    `dp_mpsk_slice`, so the carrier-loop test scored against its own slicer
     rather than the library's, with no gate able to notice a disagreement.
     It now delegates, and the equivalence it silently assumed is proven in
     `test_mpsk_core.c` §5b.
@@ -1794,7 +1794,7 @@ byte, because 1024-QAM is ten bits.
 The mapping is the one in section 9.3 extended to two axes. Label bits
 `0 .. b-1` are the in-phase axis and bits `b .. 2b-1` the quadrature axis,
 `b = log2(M) / 2`, in the order the bits are transmitted. On an axis the first
-bit is the sign, in `mpsk_bpsk_bit`'s polarity (0 positive, 1 negative), and
+bit is the sign, in `dp_mpsk_bpsk_bit`'s polarity (0 positive, 1 negative), and
 the axis's bits, read with the first bit most significant, are the Gray code of
 the level's index counted from the largest positive level down. The levels are
 the odd integers scaled to unit average energy, `1 / sqrt(2 (M - 1) / 3)`.
@@ -1824,13 +1824,13 @@ Everything here is reused, not reimplemented:
 | `MatchedDDC` / `MatchedDdcr`                                        | the whole front end — mix, decimate, match           |
 | `RateConverter` terminal polyphase stage                            | matched filter **and** fractional delay, fused       |
 | `RateConverter` pre-terminal tap                                    | the fixed-rate domain — the AGC's tap                |
-| `ratesync_loop_t`                                                   | timing loop — RateSync's own, factored out for reuse |
-| `carrier_nda_disc`                                                  | NDA math — shared with the standalone `CarrierNda`   |
+| `dp_ratesync_loop_t`                                                   | timing loop — RateSync's own, factored out for reuse |
+| `dp_carrier_nda_disc`                                                  | NDA math — shared with the standalone `CarrierNda`   |
 | `loop_filter` PI                                                    | every loop embeds it by value — as-is                |
 | `lockdet`                                                           | the hysteretic lock indicator (§4)                   |
 | `detection`                                                         | the Pd/Pfa/verify-count chain (§4.1)                 |
-| `mpsk` slicer/demap (`mpsk_slice`, `mpsk_demap`, `mpsk_diff_demap`) | decision + bits + differential — as-is (§9)          |
-| `mpsk_rx_loops_t`                                                   | **shared verbatim** by both receiver types (§1.2)    |
+| `mpsk` slicer/demap (`dp_mpsk_slice`, `mpsk_demap`, `mpsk_diff_demap`) | decision + bits + differential — as-is (§9)          |
+| `dp_mpsk_rx_loops_t`                                                   | **shared verbatim** by both receiver types (§1.2)    |
 | `Dll(segments)`                                                     | optional DSSS front-end — pipeline, not fused        |
 
 Retired from this receiver by the cascade rebuild (all still first-class
@@ -1936,7 +1936,7 @@ section rather than a peer.
 
 ### 12.1 What the split cost, measured
 
-`mpsk_rx_loops_t` — both loops, the demapper, the telemetry attachment and all
+`dp_mpsk_rx_loops_t` — both loops, the demapper, the telemetry attachment and all
 five §8.1 derivations — was already one struct in one header, embedded in both
 twins by value. The twins differed in exactly two places:
 
@@ -1974,7 +1974,7 @@ The core carries `union { dp_ddc_state_t *c; dp_ddcr_state_t *r; } fe` plus an
 `int real`, and the tag is read on **cold paths only** — create, destroy,
 reset, telemetry, the frequency accessors and the state triplet. The hot path
 has two `step` entry points, each force-inlined onto one shared
-`mpsk_rx_fold()`, so the front end is a compile-time fact inside the sample
+`dp_mpsk_rx_fold()`, so the front end is a compile-time fact inside the sample
 loop and the tag costs nothing there.
 
 Two things worth knowing before the next view of this kind:
@@ -2049,7 +2049,7 @@ run the same vector through both and compare.
     the node already matched to the signal for free.
 - **The TED is not cosmetic.** On a rectangular pulse, Gardner deepens the
     data-onset lock dip from 0.075 to 0.306 — four times, from the detector
-    choice alone. The receiver nonetheless runs Gardner (`RATESYNC_TED_GARDNER`,
+    choice alone. The receiver nonetheless runs Gardner (`DP_RATESYNC_TED_GARDNER`,
     hard-coded): DTTL's decision device does not hold for 8PSK (§6), so DTTL
     with I&D is a choice for a `SymbolSync` caller, not one this receiver
     offers.

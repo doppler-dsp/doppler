@@ -65,13 +65,13 @@ main (void)
   for (int i = 0; i < 100; i++)
     body[i] = (uint8_t)(i * 7 + 3);
   const size_t len
-      = dp_wlan_mpdu (WLAN_MAC_DATA, header, 24, body, 100, psdu, sizeof psdu);
+      = dp_wlan_mpdu (DP_WLAN_MAC_DATA, header, 24, body, 100, psdu, sizeof psdu);
   ok &= (len == 128);
 
   /* 2-3. 16-QAM at code rate 3/4 (36 Mb/s): how many Data symbols, how many
      samples. The buffer is the caller's; the library never allocates it. */
   const dp_wlan_tables_t *tables = dp_wlan_tables_standard ();
-  const dp_wlan_rate_t    rate   = { 4, WLAN_CODE_3_4 };
+  const dp_wlan_rate_t    rate   = { 4, DP_WLAN_CODE_3_4 };
   const size_t            n_sym  = dp_wlan_rate_n_sym (&rate, len);
   const size_t            n      = dp_wlan_ppdu_len (n_sym, 0u, 1u);
   printf (

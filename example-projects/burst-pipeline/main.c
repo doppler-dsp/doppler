@@ -5,7 +5,7 @@
  * realistic burst traffic and then does something with it. Five steps, each
  * checked, each exiting non-zero if the check fails:
  *
- *   1. THE FRAME. A `wfm_frame_desc_t` the caller builds — fields in wire
+ *   1. THE FRAME. A `dp_wfm_frame_desc_t` the caller builds — fields in wire
  *      order, a stage covering a span it names — put on a source. No wfmgen
  *      flag spells this layout.
  *
@@ -87,7 +87,7 @@
    `dp_syncword_max_errors_for` puts a number on it — see section 7. */
 #define SYNC_BITS 63u
 #define SYNC_REG_BITS 6u
-#define FRAME_BITS (SYNC_BITS + HDR_BITS + PAY_BITS + WFM_FRAME_CRC_BITS)
+#define FRAME_BITS (SYNC_BITS + HDR_BITS + PAY_BITS + DP_WFM_FRAME_CRC_BITS)
 #define N_SYMS FRAME_BITS /* one BPSK symbol per bit */
 #define TOTAL_BITS (TOTAL / (size_t)SPS)
 
@@ -149,16 +149,16 @@ main (void)
   /* ── 1. the frame ───────────────────────────────────────────────────── */
   printf ("--- 1. The frame this waveform carries ---\n");
 
-  wfm_seq_t sy = { 0 };
-  sy.kind      = WFM_SEQ_PN;
+  dp_wfm_seq_t sy = { 0 };
+  sy.kind      = DP_WFM_SEQ_PN;
   sy.len       = SYNC_BITS;
   sy.reg_bits  = SYNC_REG_BITS;
   sy.seed      = 1u; /* 0 would select 1 anyway; said out loud */
   sy.poly      = 0u; /* 0 selects the maximal-length polynomial for reg_bits */
 
-  wfm_frame_desc_t d;
-  wfm_seq_t h = { .kind = WFM_SEQ_LITERAL, .bits = hdr, .len = HDR_BITS };
-  wfm_seq_t p = { .kind = WFM_SEQ_LITERAL, .bits = pay, .len = PAY_BITS };
+  dp_wfm_frame_desc_t d;
+  dp_wfm_seq_t h = { .kind = DP_WFM_SEQ_LITERAL, .bits = hdr, .len = HDR_BITS };
+  dp_wfm_seq_t p = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = PAY_BITS };
   memset (&d, 0, sizeof d);
   /* The cover names its ends and REACHES the derived field, which is what
      wires that field's producer — so the CRC's position and the fact that a
@@ -171,14 +171,14 @@ main (void)
       = dp_wfm_frame_add_field (&d, "sync", &sy, 0u) == 0
         && dp_wfm_frame_add_field (&d, "hdr", &h, 0u) == 1
         && dp_wfm_frame_add_field (&d, "payload", &p, 0u) == 2
-        && dp_wfm_frame_add_derived (&d, "crc", WFM_FRAME_CRC_BITS) == 3
-        && dp_wfm_frame_add_stage (&d, WFM_STAGE_CRC16, "payload", "crc") == 0;
+        && dp_wfm_frame_add_derived (&d, "crc", DP_WFM_FRAME_CRC_BITS) == 3
+        && dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "crc") == 0;
   check (built, "a generated sync marker, a header, a payload and a derived "
                 "CRC-16 over a named span");
   if (!built)
     return 1;
 
-  wfm_frame_desc_layout_t lay;
+  dp_wfm_frame_desc_layout_t lay;
   check (dp_wfm_frame_desc_layout (&d, &lay) == 0
              && lay.frame_bits == FRAME_BITS,
          "the description lays out at the length the burst is sized from");
@@ -201,17 +201,17 @@ main (void)
 
   /* THE SOURCE, spelled out: these are the fields a framed BPSK burst needs
      and there is no shorter honest way to say it. `= { 0 }` then named
-     members, never a positional initialiser list — wfm_source_t carries
+     members, never a positional initialiser list — dp_wfm_source_t carries
      30-odd members and a positional list shifts silently the moment one is
      inserted. The payload's bits are the description's `payload` field, so
      the source carries no payload of its own: the frame is the whole frame,
      and a source with both is refused (doppler#1683). */
-  wfm_source_t src = { 0 };
-  src.type         = WFM_SYNTH_BITS;
-  src.modulation   = WFM_BITMOD_BPSK;
+  dp_wfm_source_t src = { 0 };
+  src.type         = DP_WFM_SYNTH_BITS;
+  src.modulation   = DP_WFM_BITMOD_BPSK;
   src.sps          = SPS;
   src.snr          = SNR_DB;
-  src.snr_mode     = WFM_SNR_ESNO;
+  src.snr_mode     = DP_WFM_SNR_ESNO;
   src.seed         = SEED;
   src.frame        = &d; /* borrowed; the description outlives compose */
   /* No on-time on the segments below: a carried frame of fixed bits sets
@@ -220,7 +220,7 @@ main (void)
 
   /* The naive shape: one segment per burst. It works, and it is sixty copies
      of one fact — change the gap and you change it sixty times. */
-  wfm_segment_t *many = calloc (N_BURSTS, sizeof *many);
+  dp_wfm_segment_t *many = calloc (N_BURSTS, sizeof *many);
   if (!many)
     {
       fprintf (stderr, "out of memory\n");
@@ -244,7 +244,7 @@ main (void)
   /* The declared shape: ONE segment that plays `repeats` times. Each
      instance is delay + on-time + gap, the signal is fixed across them and
      the AWGN is fresh per instance — a burst train from one declaration. */
-  wfm_segment_t one = { 0 };
+  dp_wfm_segment_t one = { 0 };
   one.sources       = &src;
   one.n_sources     = 1u;
   one.fs            = FS;
@@ -329,7 +329,7 @@ main (void)
           N_SWEEP);
 
   char *spec
-      = dp_wfm_spec_to_json (&one, 1u, 0, 0, WFM_SEED_ADVANCE_NONE, 0.0);
+      = dp_wfm_spec_to_json (&one, 1u, 0, 0, DP_WFM_SEED_ADVANCE_NONE, 0.0);
   if (!spec)
     {
       fprintf (stderr, "dp_wfm_spec_to_json failed\n");
@@ -341,9 +341,9 @@ main (void)
   t0 = now_s ();
   for (unsigned k = 0; k < N_SWEEP; k++)
     {
-      wfm_source_t s2            = src;
+      dp_wfm_source_t s2            = src;
       s2.snr                     = 4.0 + (double)k;
-      wfm_segment_t g            = one;
+      dp_wfm_segment_t g            = one;
       g.sources                  = &s2;
       dp_wfm_compose_state_t *cc = dp_wfm_compose_create (&g, 1u, 0, 0);
       if (cc)
@@ -355,7 +355,7 @@ main (void)
   /* Cached: prepare renders and keeps each source's clean ON-time once; a
      point is then a re-weighted sum plus fresh noise. */
   t0                     = now_s ();
-  wfm_plan_t  *plan      = dp_wfm_plan_prepare (spec);
+  dp_wfm_plan_t  *plan      = dp_wfm_plan_prepare (spec);
   const double t_prepare = now_s () - t0;
   check (plan != NULL, "the scene is in scope for a Plan");
 
@@ -426,7 +426,7 @@ main (void)
      lossless copy and the readback below can be compared exactly. `total`
      lets the 512-byte header carry the length up front. */
   dp_wfm_writer_state_t *w = dp_wfm_writer_create (
-      path, FS, WFM_FT_BLUE, 0, 0, 0.0, TOTAL, 0.0, 0.0, false);
+      path, FS, DP_WFM_FT_BLUE, 0, 0, 0.0, TOTAL, 0.0, 0.0, false);
   size_t wrote = w ? dp_wfm_writer_write (w, declared, TOTAL) : 0;
   /* close() FINALISES AND FREES, and `dp_wfm_writer_destroy` is the same
      function under a second name -- "C callers may use either". Calling both,
@@ -541,7 +541,7 @@ main (void)
 
   for (unsigned k = 0; k < N_BURSTS && pos < TOTAL_BITS; k++)
     {
-      const syncword_hit_t hit = dp_syncword_find (
+      const dp_syncword_result_t hit = dp_syncword_find (
           sw, rx_bits + pos, TOTAL_BITS - pos, (uint32_t)max_err);
       if (!hit.found)
         break;

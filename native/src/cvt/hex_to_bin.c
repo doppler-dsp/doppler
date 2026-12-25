@@ -50,7 +50,7 @@ dp_hex_to_bin (const char *hex, uint8_t *out, size_t out_len, int bitorder)
       for (size_t i = 0; i < width; i++)
         {
           const unsigned bit = (v >> (width - 1u - i)) & 1u;
-          out[4u * d + cvt_bit_slot (i, width, bitorder)] = (uint8_t)bit;
+          out[4u * d + dp_cvt_bit_slot (i, width, bitorder)] = (uint8_t)bit;
         }
     }
   return 4u * n_digits;

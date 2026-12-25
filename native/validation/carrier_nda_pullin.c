@@ -42,11 +42,11 @@ acq_unmod (int m, double f0, double bn, size_t n, float sigma, uint32_t seed)
       float complex x    = (float complex)cexp (I * TWOPI * f0 * (double)k)
                            + sigma * n_re + sigma * n_im * I;
       double        pe, lk;
-      d = carrier_nda_wipeoff (c, x);
-      if (carrier_nda_arm_step (c, d, &pe, &lk))
+      d = dp_carrier_nda_wipeoff (c, x);
+      if (dp_carrier_nda_arm_step (c, d, &pe, &lk))
         {
-          c->lock += CARRIER_NDA_LOCK_ALPHA * (lk - c->lock);
-          carrier_nda_steer (c, pe);
+          c->lock += DP_CARRIER_NDA_LOCK_ALPHA * (lk - c->lock);
+          dp_carrier_nda_steer (c, pe);
         }
     }
   int ok = fabs (dp_carrier_nda_get_norm_freq (c) - f0) < 5e-4
@@ -83,7 +83,7 @@ acq_moddata (int m, double f0, float sigma, double *out_lock)
   for (size_t s = 0; s < nsym; s++)
     {
       float complex a
-          = mpsk_constellation ((int)(dp_xs32 (&ds) % (uint32_t)m), m);
+          = dp_mpsk_constellation ((int)(dp_xs32 (&ds) % (uint32_t)m), m);
       for (int i = 0; i < sps; i++)
         {
           size_t        k    = s * (size_t)sps + (size_t)i;
@@ -93,11 +93,11 @@ acq_moddata (int m, double f0, float sigma, double *out_lock)
               = a * (float complex)cexp (I * TWOPI * f0 * (double)k)
                 + sigma * n_re + sigma * n_im * I;
           double        pe, lk;
-          float complex d = carrier_nda_wipeoff (c, x);
-          if (carrier_nda_arm_step (c, d, &pe, &lk))
+          float complex d = dp_carrier_nda_wipeoff (c, x);
+          if (dp_carrier_nda_arm_step (c, d, &pe, &lk))
             {
-              c->lock += CARRIER_NDA_LOCK_ALPHA * (lk - c->lock);
-              carrier_nda_steer (c, pe);
+              c->lock += DP_CARRIER_NDA_LOCK_ALPHA * (lk - c->lock);
+              dp_carrier_nda_steer (c, pe);
             }
         }
     }
@@ -124,9 +124,9 @@ freq_var (int m, double bn, float sigma, size_t n)
       float complex x    = (float complex)cexp (I * TWOPI * 0.002 * (double)k)
                            + sigma * n_re + sigma * n_im * I;
       double        pe, lk;
-      float complex d = carrier_nda_wipeoff (c, x);
-      if (carrier_nda_arm_step (c, d, &pe, &lk))
-        carrier_nda_steer (c, pe);
+      float complex d = dp_carrier_nda_wipeoff (c, x);
+      if (dp_carrier_nda_arm_step (c, d, &pe, &lk))
+        dp_carrier_nda_steer (c, pe);
       if (k >= warm)
         {
           double f = dp_carrier_nda_get_norm_freq (c);

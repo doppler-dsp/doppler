@@ -221,7 +221,7 @@ void
 dp_awgn_get_state (const dp_awgn_state_t *state, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_awgn_state_bytes (state));
-  dp_w_hdr (&w, AWGN_STATE_MAGIC, AWGN_STATE_VERSION,
+  dp_w_hdr (&w, DP_AWGN_STATE_MAGIC, DP_AWGN_STATE_VERSION,
             dp_awgn_state_bytes (state));
   dp_w_bytes (&w, state->s, sizeof state->s);
   dp_w_u64 (&w, state->seed);
@@ -232,7 +232,7 @@ int
 dp_awgn_set_state (dp_awgn_state_t *state, const void *blob)
 {
   int rc = dp_state_validate (blob, dp_awgn_state_bytes (state),
-                              AWGN_STATE_MAGIC, AWGN_STATE_VERSION);
+                              DP_AWGN_STATE_MAGIC, DP_AWGN_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, dp_awgn_state_bytes (state));

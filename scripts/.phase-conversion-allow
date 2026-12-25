@@ -19,7 +19,7 @@ native/inc/doppler/dll/dll_core.h::s->chip_pos = ((double)s->code_nco.phase / 42
 
 # ── SAFE: deliberate, guarded, and documented ─────────────────────────
 
-native/src/resamp/resamp_core.c::double q = upsample ? 4294967296.0 / rate : rate * 4294967296.0; | NOT a conversion: the arithmetic is resamp's (which reciprocal, which branch) and runs in double, exactly as nco_core.h prescribes; the cast is nco_phase_units_mod's. The literal is deliberately left spelled out rather than hidden behind a named constant -- this gate's detector IS that literal, so a macro would let a future `(uint32_t)(x * SCALE)` past it.
+native/src/resamp/resamp_core.c::double q = upsample ? 4294967296.0 / rate : rate * 4294967296.0; | NOT a conversion: the arithmetic is resamp's (which reciprocal, which branch) and runs in double, exactly as nco_core.h prescribes; the cast is dp_nco_phase_units_mod's. The literal is deliberately left spelled out rather than hidden behind a named constant -- this gate's detector IS that literal, so a macro would let a future `(uint32_t)(x * SCALE)` past it.
 
 # ── KNOWN VIOLATIONS: recorded as debt, NOT endorsed ──────────────────
 # Each of these is a private copy of the conversion. They are listed so
@@ -27,4 +27,4 @@ native/src/resamp/resamp_core.c::double q = upsample ? 4294967296.0 / rate : rat
 # ratchet's whole purpose is that removing them is the only permitted
 # direction. Do not add to this section.
 
-native/src/symsync/symsync_core.c::return (uint32_t)(4294967296.0 / s); | VIOLATION. Bare cast: at sps == 1 this is (uint32_t)4294967296.0, a value uint32_t cannot represent -- undefined per C99 6.3.1.4. nco_core.h cites this exact site as one of the three that motivated confining the conversion ("symsync at sps == 1 produced 0 on x86 ... where arm64 saturates"), but the cast was never routed through nco_phase_units(). The `sps ? sps : 1` guard against zero substitutes precisely the triggering value.
+native/src/symsync/symsync_core.c::return (uint32_t)(4294967296.0 / s); | VIOLATION. Bare cast: at sps == 1 this is (uint32_t)4294967296.0, a value uint32_t cannot represent -- undefined per C99 6.3.1.4. nco_core.h cites this exact site as one of the three that motivated confining the conversion ("symsync at sps == 1 produced 0 on x86 ... where arm64 saturates"), but the cast was never routed through dp_nco_phase_units(). The `sps ? sps : 1` guard against zero substitutes precisely the triggering value.

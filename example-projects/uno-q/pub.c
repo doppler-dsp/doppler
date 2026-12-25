@@ -89,8 +89,8 @@ main (int argc, char **argv)
 
   /* PUSH and PUB are the same send-capable context underneath; only the
      constructor differs. */
-  dp_pub_t *pub = push ? (dp_pub_t *)dp_push_create (url, CI8)
-                       : dp_pub_create (url, CI8);
+  dp_pub_t *pub = push ? (dp_pub_t *)dp_push_create (url, DP_CI8)
+                       : dp_pub_create (url, DP_CI8);
   if (!pub)
     {
       (void)fprintf (stderr, "cannot connect to %s\n", url);

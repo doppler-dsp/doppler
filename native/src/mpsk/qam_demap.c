@@ -11,5 +11,5 @@ dp_qam_demap (const float _Complex *x, size_t x_len, uint16_t *out, int m)
 {
   float _Complex ahat;
   for (size_t i = 0; i < x_len; i++)
-    out[i] = (uint16_t)qam_slice (x[i], m, &ahat);
+    out[i] = (uint16_t)dp_qam_slice (x[i], m, &ahat);
 }

@@ -774,7 +774,7 @@ def measure_reach(d: Data) -> None:
         (
             "`dp_wfm_reader_keyword` / `dp_wfm_reader_header_field` -- the "
             "record accessors. Python gets decoded values in a dict "
-            "instead, so the `wfm_keyword_t` never crosses the boundary."
+            "instead, so the `dp_wfm_keyword_t` never crosses the boundary."
         ),
         (
             "`dp_wfm_reader_find_keyword` / "

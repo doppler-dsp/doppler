@@ -58,7 +58,7 @@ dp_delay_state_bytes (const dp_delay_state_t *s)
 void
 dp_delay_get_state (const dp_delay_state_t *s, void *blob)
 {
-  DP_GET_OPEN (DELAY_STATE_MAGIC, DELAY_STATE_VERSION,
+  DP_GET_OPEN (DP_DELAY_STATE_MAGIC, DP_DELAY_STATE_VERSION,
                dp_delay_state_bytes (s));
   dp_w_u64 (&_w, s->head);
   dp_w_bytes (&_w, s->buf, 2 * s->capacity * sizeof (double _Complex));
@@ -67,7 +67,7 @@ dp_delay_get_state (const dp_delay_state_t *s, void *blob)
 int
 dp_delay_set_state (dp_delay_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (DELAY_STATE_MAGIC, DELAY_STATE_VERSION,
+  DP_SET_OPEN (DP_DELAY_STATE_MAGIC, DP_DELAY_STATE_VERSION,
                dp_delay_state_bytes (s));
   /* The head indexes the ring (dp_delay_ptr reads the window at
      &buf[head] with no push first), and the envelope never reads it: a

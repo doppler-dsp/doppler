@@ -3,7 +3,7 @@
  * @brief Validation: BPSK symbol timing with the DTTL on both rails and on
  *        the in-phase rail alone, from every starting carrier phase.
  *
- * MpskReceiver builds the in-phase DTTL for BPSK (RATESYNC_TED_DTTL_INPHASE,
+ * MpskReceiver builds the in-phase DTTL for BPSK (DP_RATESYNC_TED_DTTL_INPHASE,
  * doppler#3598): once the carrier is removed the other rail holds only
  * noise. Before that the signal can sit on the other rail, where the
  * in-phase detector reads none of it, and the carrier loop needs strobes
@@ -46,7 +46,7 @@
  * frames a row, in runs of RUN_FRAMES from a random phase and strobe; every
  * row takes the same runs, sample for sample. Each row is one timing loop:
  *
- *   both       the DTTL on both rails, bn ASYNC_DSSS_RX_DEMOD_BN_TIMING
+ *   both       the DTTL on both rails, bn DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING
  *   inphase    the DTTL on the in-phase rail, the same bn: what
  *              MpskReceiver builds for BPSK
  *
@@ -85,7 +85,7 @@
  * ## The settle rule (`--settle N`)
  *
  * The four measured numbers of dp_async_dsss_receiver_settle_rule(), the
- * ADR_SETTLE_* of async_dsss_receiver_private.h, at 4, 5.5, 7 and 10 dB and
+ * DP_ADR_SETTLE_* of async_dsss_receiver_private.h, at 4, 5.5, 7 and 10 dB and
  * timing bandwidths of 0.0025, 0.005 and 0.01. N trials a cell, random data:
  *
  *   jitter, shift  settle, move the strobe D symbols off and set the loop's
@@ -104,10 +104,10 @@
  * ## The timing lock on noise (`--noise N`)
  *
  * N decisions of the BPSK timing lock with no signal, for each pulse: how
- * many pass RATESYNC_LOCK_TRANS_THRESH. Its looks are the symbols whose sign
+ * many pass DP_RATESYNC_LOCK_TRANS_THRESH. Its looks are the symbols whose sign
  * changed, and a sign change picked out of noise reads above 0, so the count
  * is on the receiver's own looks. `--check` holds the rate to
- * RATESYNC_LOCK_PFA; its failing case is the level of the lock that looks at
+ * DP_RATESYNC_LOCK_PFA; its failing case is the level of the lock that looks at
  * every symbol, 0.311.
  *
  * Usage:  mpsk_receiver_dttl [--check] [--emit] [--trials N] [--esn0 DB]
@@ -194,10 +194,10 @@ static trial_t
 run (double tau, int ted, double bn_carrier)
 {
   dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
-      2, SPS, 0, MPSK_RX_PULSE_IANDD, ASYNC_DSSS_RX_DEMOD_RRC_BETA,
-      ASYNC_DSSS_RX_DEMOD_RRC_SPAN, bn_carrier, ASYNC_DSSS_RX_DEMOD_ZETA,
-      ASYNC_DSSS_RX_DEMOD_BN_TIMING, ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0,
-      MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO, RATESYNC_TED_DTTL);
+      2, SPS, 0, DP_MPSK_RX_PULSE_IANDD, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
+      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, bn_carrier, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
+      DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0,
+      DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO, DP_RATESYNC_TED_DTTL);
   if (!rx)
     abort ();
   rx->l.timing.ted = ted;
@@ -241,8 +241,8 @@ typedef struct
   int         ted;
 } loop_t;
 static const loop_t loops[] = {
-  { "both", RATESYNC_TED_DTTL },
-  { "inphase", RATESYNC_TED_DTTL_INPHASE },
+  { "both", DP_RATESYNC_TED_DTTL },
+  { "inphase", DP_RATESYNC_TED_DTTL_INPHASE },
 };
 #define N_LOOPS (sizeof loops / sizeof loops[0])
 _Static_assert (N_LOOPS == 2, "the _only columns pair two loops");
@@ -306,15 +306,15 @@ run_frames (const float _Complex *x, double tau, uint32_t seed, long first,
             const loop_t *lp, tally_t *t, long run)
 {
   dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
-      2, SPS, 0, MPSK_RX_PULSE_IANDD, ASYNC_DSSS_RX_DEMOD_RRC_BETA,
-      ASYNC_DSSS_RX_DEMOD_RRC_SPAN, ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
-      ASYNC_DSSS_RX_DEMOD_ZETA, ASYNC_DSSS_RX_DEMOD_BN_TIMING,
-      ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, MPSK_RX_NUM_PHASES, 1,
-      MPSK_RX_AGC_BW_RATIO, RATESYNC_TED_DTTL);
+      2, SPS, 0, DP_MPSK_RX_PULSE_IANDD, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
+      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
+      DP_ASYNC_DSSS_RX_DEMOD_ZETA, DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING,
+      DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, DP_MPSK_RX_NUM_PHASES, 1,
+      DP_MPSK_RX_AGC_BW_RATIO, DP_RATESYNC_TED_DTTL);
   if (!rx)
     abort ();
   rx->l.timing.ted = lp->ted;
-  if (lp->ted == RATESYNC_TED_DTTL) /* with the lock that goes with it */
+  if (lp->ted == DP_RATESYNC_TED_DTTL) /* with the lock that goes with it */
     dp_ratesync_loop_configure_lock_raw (&rx->l.timing, 133, 0.311, 0.311, 2,
                                          6);
   const double settle = dp_mpsk_receiver_get_settle_time (rx);
@@ -560,13 +560,13 @@ static dp_mpsk_receiver_state_t *
 settle_rx (double bn)
 {
   dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
-      2, SPS, 0, MPSK_RX_PULSE_IANDD, ASYNC_DSSS_RX_DEMOD_RRC_BETA,
-      ASYNC_DSSS_RX_DEMOD_RRC_SPAN, ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
-      ASYNC_DSSS_RX_DEMOD_ZETA, bn, ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0,
-      MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO, RATESYNC_TED_DTTL);
+      2, SPS, 0, DP_MPSK_RX_PULSE_IANDD, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
+      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
+      DP_ASYNC_DSSS_RX_DEMOD_ZETA, bn, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0,
+      DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO, DP_RATESYNC_TED_DTTL);
   if (!rx)
     abort ();
-  rx->l.timing.ted = RATESYNC_TED_DTTL_INPHASE;
+  rx->l.timing.ted = DP_RATESYNC_TED_DTTL_INPHASE;
   return rx;
 }
 
@@ -670,11 +670,11 @@ static long
 noise_passes (int pulse, uint32_t seed, long want, long *old)
 {
   dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
-      2, SPS, 0, pulse, ASYNC_DSSS_RX_DEMOD_RRC_BETA,
-      ASYNC_DSSS_RX_DEMOD_RRC_SPAN, ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
-      ASYNC_DSSS_RX_DEMOD_ZETA, ASYNC_DSSS_RX_DEMOD_BN_TIMING,
-      ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, MPSK_RX_NUM_PHASES, 1,
-      MPSK_RX_AGC_BW_RATIO, RATESYNC_TED_DTTL);
+      2, SPS, 0, pulse, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
+      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
+      DP_ASYNC_DSSS_RX_DEMOD_ZETA, DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING,
+      DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, DP_MPSK_RX_NUM_PHASES, 1,
+      DP_MPSK_RX_AGC_BW_RATIO, DP_RATESYNC_TED_DTTL);
   if (!rx)
     abort ();
   uint64_t st  = run_state (seed);
@@ -704,7 +704,7 @@ noise_passes (int pulse, uint32_t seed, long want, long *old)
 static int
 noise_mode (long want, uint32_t seed, int check, int emit)
 {
-  static const int   pulse[2] = { MPSK_RX_PULSE_IANDD, MPSK_RX_PULSE_RRC };
+  static const int   pulse[2] = { DP_MPSK_RX_PULSE_IANDD, DP_MPSK_RX_PULSE_RRC };
   static const char *name[2]  = { "rectangular", "rrc" };
   if (emit)
     printf ("# noise\npulse,seed0,decisions,passes,lo,hi,passes_0p311\n");
@@ -721,12 +721,12 @@ noise_mode (long want, uint32_t seed, int check, int emit)
               name[p], seed, want, k, lo, hi, old);
       if (check)
         {
-          DP_CHECK_MSG (lo <= RATESYNC_LOCK_PFA,
+          DP_CHECK_MSG (lo <= DP_RATESYNC_LOCK_PFA,
                         "noise passes the BPSK timing lock's level no oftener "
                         "than RATESYNC_LOCK_PFA");
           dp_wilson ((double)old, (double)want, &lo, &hi);
           DP_CHECK_MSG (
-              lo > RATESYNC_LOCK_PFA,
+              lo > DP_RATESYNC_LOCK_PFA,
               "control: at the every-symbol level it passes oftener");
         }
     }
@@ -746,7 +746,7 @@ static int
 settle_mode (int trials, uint32_t seed0, int check, int emit)
 {
   static const double ess[] = { 4.0, 5.5, 7.0, 10.0 };
-  static const double bns[] = { ASYNC_DSSS_RX_DEMOD_BN_TIMING, 0.0025, 0.01 };
+  static const double bns[] = { DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, 0.0025, 0.01 };
   if (emit)
     printf ("# settle\nesn0_db,bn,seed0,trials,used0,slips0,used1,slips1,"
             "jitter,shift,windows,open,scatter,rule_ppm,meas_ppm\n");
@@ -754,9 +754,9 @@ settle_mode (int trials, uint32_t seed0, int check, int emit)
     for (size_t b = 0; b < (check ? 1u : 3u); b++)
       {
         const double es = ess[a], bn = bns[b];
-        const double sd = sqrt (ADR_SETTLE_JITTER * bn);
+        const double sd = sqrt (DP_ADR_SETTLE_JITTER * bn);
         /* One and a half deviations inside the edge, and the edge itself. */
-        const double d[2] = { 0.5 - 1.5 * sd, 0.5 - ADR_SETTLE_SHIFT * MAP_X };
+        const double d[2] = { 0.5 - 1.5 * sd, 0.5 - DP_ADR_SETTLE_SHIFT * MAP_X };
         long         used[2] = { 0, 0 }, slip[2] = { 0, 0 };
         double       z[2], sum[4]                = { 0.0 };
         for (int q = 0; q < 2; q++)
@@ -781,7 +781,7 @@ settle_mode (int trials, uint32_t seed0, int check, int emit)
         double       rule  = 0.0;
         uint32_t     trans;
         DP_REQUIRE (dp_async_dsss_receiver_settle_rule (
-                        bn, ASYNC_DSSS_RX_DEMOD_ZETA,
+                        bn, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
                         DP_CCSDS_415_CODE_ONLY_SYM, &rule, &trans)
                     == DP_OK);
         const double meas
@@ -799,17 +799,17 @@ settle_mode (int trials, uint32_t seed0, int check, int emit)
           {
             double lo, hi;
             dp_wilson ((double)slip[q], (double)used[q], &lo, &hi);
-            DP_CHECK_MSG (lo <= settle_tail (ADR_SETTLE_JITTER,
-                                             ADR_SETTLE_SHIFT, bn, d[q],
+            DP_CHECK_MSG (lo <= settle_tail (DP_ADR_SETTLE_JITTER,
+                                             DP_ADR_SETTLE_SHIFT, bn, d[q],
                                              q ? MAP_X : 0.0),
                           "the strobe slips no oftener than the settle rule "
                           "allows for");
           }
         if (check)
           {
-            DP_CHECK_MSG (open <= ADR_SETTLE_OPEN,
+            DP_CHECK_MSG (open <= DP_ADR_SETTLE_OPEN,
                           "the opening error a rate leaves");
-            DP_CHECK_MSG (scat <= ADR_SETTLE_SCATTER, "and its scatter");
+            DP_CHECK_MSG (scat <= DP_ADR_SETTLE_SCATTER, "and its scatter");
           }
       }
   return 0;
@@ -869,7 +869,7 @@ main (int argc, char **argv)
   if (frames > 0)
     return frames_mode (frames, seed0, es, emit);
   DP_SAY_TO (emit ? stderr : stdout);
-  static const int teds[2] = { RATESYNC_TED_DTTL, RATESYNC_TED_DTTL_INPHASE };
+  static const int teds[2] = { DP_RATESYNC_TED_DTTL, DP_RATESYNC_TED_DTTL_INPHASE };
   static const char *name[2] = { "both", "inphase" };
   int               *s[2];
   for (int d = 0; d < 2; d++)
@@ -889,7 +889,7 @@ main (int argc, char **argv)
           for (int d = 0; d < 2; d++)
             {
               const trial_t t
-                  = run (tau, teds[d], ASYNC_DSSS_RX_DEMOD_BN_CARRIER);
+                  = run (tau, teds[d], DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER);
               never[d] += t.settled < 0;
               s[d][i] = t.settled < 0 ? NSYM : t.settled;
               slips[d] += t.slips;
@@ -929,7 +929,7 @@ main (int argc, char **argv)
       for (int i = 0; i < 50; i++)
         {
           const trial_t t = run (render ((uint32_t)(i + 1), 90.0, es),
-                                 RATESYNC_TED_DTTL_INPHASE, 0.0);
+                                 DP_RATESYNC_TED_DTTL_INPHASE, 0.0);
           lost += t.settled < 0 || t.slips > 0;
         }
       printf ("  carrier loop opened at 90: %d of 50 never settle or slip\n",

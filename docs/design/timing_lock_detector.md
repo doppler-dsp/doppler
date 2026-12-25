@@ -85,7 +85,7 @@ shared chain is documented in [Lock Detection](lock-detect.md). No
 down-threshold is implied by the source formula, so the drop threshold equals
 the declare threshold (no level hysteresis). The verify counts are derived
 from the same `(pfa, pd)` the threshold is sized at and one per-decision
-false-transition budget, `SYMSYNC_LOCK_BUDGET` = 1e-6:
+false-transition budget, `DP_SYMSYNC_LOCK_BUDGET` = 1e-6:
 `n_up = dp_det_verify_count(pfa, budget)` and
 `n_down = dp_det_verify_count(1 - pd, budget)`, 2 and 6 at the defaults
 ([#3133](https://github.com/doppler-dsp/doppler/issues/3133)).
@@ -93,7 +93,7 @@ false-transition budget, `SYMSYNC_LOCK_BUDGET` = 1e-6:
 **RateSync derives its verify counts.** RateSync's timing loop uses the
 same statistic and the same sizing, `avgs = 133` and a threshold of 0.311
 at a per-decision pfa of 1e-3 and pd of 0.9. Its counts come from one
-per-decision false-transition budget, `RATESYNC_LOCK_BUDGET` = 1e-6, through
+per-decision false-transition budget, `DP_RATESYNC_LOCK_BUDGET` = 1e-6, through
 `dp_det_verify_count()`: it declares after `verify_count(1e-3, 1e-6)` = 2
 consecutive decisions above the threshold and drops after
 `verify_count(0.1, 1e-6)` = 6 below it. The rates are the sizing point's,
@@ -107,7 +107,7 @@ and holds a single passing decision short of a declare
 equal symbols the eye is as large at the middle as at the center, so a run of
 them reads as a shut eye. With the in-phase timing detector the lock skips
 those symbols and holds its last answer. It averages
-`RATESYNC_LOCK_TRANS_AVGS` = 66 looks against `RATESYNC_LOCK_TRANS_THRESH` =
+`DP_RATESYNC_LOCK_TRANS_AVGS` = 66 looks against `DP_RATESYNC_LOCK_TRANS_THRESH` =
 0.88. The choice of looks favors an open eye, so noise alone reads high: the
 level is where fewer than 1 in 1,000 decisions on noise pass, 0.4 on average
 and 0.9 in the worst of 11 runs of 300,000, counted by

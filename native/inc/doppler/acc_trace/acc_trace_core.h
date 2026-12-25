@@ -36,11 +36,11 @@ extern "C" {
  */
 /* SSOT: enum=acc_trace_mode */
 typedef enum {
-    ACC_TRACE_MEAN = 0,    /**< Linear running mean of all frames.   */
-    ACC_TRACE_EXP = 1,     /**< Exponential moving average (alpha).   */
-    ACC_TRACE_MAXHOLD = 2, /**< Per-bin running maximum.              */
-    ACC_TRACE_MINHOLD = 3, /**< Per-bin running minimum.              */
-} acc_trace_mode_t;
+    DP_ACC_TRACE_MEAN = 0,    /**< Linear running mean of all frames.   */
+    DP_ACC_TRACE_EXP = 1,     /**< Exponential moving average (alpha).   */
+    DP_ACC_TRACE_MAXHOLD = 2, /**< Per-bin running maximum.              */
+    DP_ACC_TRACE_MINHOLD = 3, /**< Per-bin running minimum.              */
+} dp_acc_trace_mode_t;
 
 /**
  * @brief AccTrace state.  Allocate with dp_acc_trace_create().
@@ -49,7 +49,7 @@ typedef struct {
     double *acc;            /**< Running trace, length n (double); in
                                  mean mode the per-bin SUM, not the mean. */
     size_t n;               /**< Trace length (bins).             */
-    acc_trace_mode_t mode;  /**< Reduction mode.                  */
+    dp_acc_trace_mode_t mode;  /**< Reduction mode.                  */
     double alpha;           /**< EMA smoothing factor (exp mode). */
     uint64_t count;         /**< Frames folded in so far.         */
 } dp_acc_trace_state_t;
@@ -194,9 +194,9 @@ size_t dp_acc_trace_value(dp_acc_trace_state_t *state, size_t n, float *out,
  * refused: a non-finite frame makes a non-finite trace, which a blob
  * carries and restores. */
 /** @brief State-blob magic ('ATRC'); set_state() rejects any other. */
-#define ACC_TRACE_STATE_MAGIC DP_FOURCC ('A','T','R','C')
+#define DP_ACC_TRACE_STATE_MAGIC DP_FOURCC ('A','T','R','C')
 /** @brief State-blob layout version (3: a mean trace holds the per-bin sum). */
-#define ACC_TRACE_STATE_VERSION 3u
+#define DP_ACC_TRACE_STATE_VERSION 3u
 /**
  * @brief Size in bytes of this trace's state blob.
  * @param state  Must be non-NULL.

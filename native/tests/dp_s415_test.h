@@ -72,8 +72,8 @@ static inline void
 dp_s415_lock_flags (const dp_async_dsss_receiver_state_t *rx,
                     unsigned char                         f[DP_S415_N_FLAGS])
 {
-  const async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
-  const int                          tr = st.state == ASYNC_DSSS_RX_TRACKING;
+  const dp_async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
+  const int                          tr = st.state == DP_ASYNC_DSSS_RX_TRACKING;
   f[DP_S415_FLAG_SYM]   = (unsigned char)(tr && st.symbol_locked);
   f[DP_S415_FLAG_CODE]  = (unsigned char)(tr && st.code_locked);
   f[DP_S415_FLAG_CAR]   = (unsigned char)(tr && st.carrier_locked);

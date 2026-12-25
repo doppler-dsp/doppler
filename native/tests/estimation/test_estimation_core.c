@@ -33,7 +33,7 @@ xi_of (int pulse, double beta, double sps)
    carries is (2 / sigma^2) sum_i (ds_i / dt)^2, with sigma^2 = sps / gamma
    the complex noise a sample when Es/N0 is referenced to the transmitted
    symbol's unit energy: the convention timing_est_noise's generator uses
-   (wfm_synth_snr_over_fs). Averaged over where the symbol falls on the
+   (dp_wfm_synth_snr_over_fs). Averaged over where the symbol falls on the
    sample grid, and returned as the xi with MCRB = 1 / (8 pi^2 xi L gamma),
    that is xi = sum / (4 pi^2 sps). */
 static double
@@ -91,7 +91,7 @@ main (void)
   static const double sps[] = { 2.0, 3.7, 4.0, 8.0, 16.0 };
   for (size_t i = 0; i < sizeof sps / sizeof *sps; i++)
     {
-      const double c = xi_of (RC_PULSE_IANDD, 0.0, sps[i]);
+      const double c = xi_of (DP_RC_PULSE_IANDD, 0.0, sps[i]);
       const double n = rect_xi_numeric (sps[i]);
       printf ("  rectangle, sps %4.1f: xi %.5f, numeric %.5f\n", sps[i], c, n);
       DP_CHECK (fabs (c - n) / n < 1e-4);
@@ -99,7 +99,7 @@ main (void)
   static const double beta[] = { 0.2, 0.35, 0.5, 1.0 };
   for (size_t i = 0; i < sizeof beta / sizeof *beta; i++)
     {
-      const double c = xi_of (RC_PULSE_RRC, beta[i], 0.0);
+      const double c = xi_of (DP_RC_PULSE_RRC, beta[i], 0.0);
       const double n = rrc_xi_numeric (beta[i]);
       printf ("  root-raised cosine, beta %.2f: xi %.5f, numeric %.5f\n",
               beta[i], c, n);
@@ -107,17 +107,17 @@ main (void)
     }
   /* the bound scales as 1 / (L gamma): 128 symbols at 4 dB, the
      estimator's design point (timing-estimator.md 4.1) */
-  const double b = dp_timing_mcrb (RC_PULSE_IANDD, 0.0, 4.0, 4.0, 128.0);
+  const double b = dp_timing_mcrb (DP_RC_PULSE_IANDD, 0.0, 4.0, 4.0, 128.0);
   printf ("  rectangle, sps 4, 128 symbols, 4 dB: %.4f symbols rms\n",
           sqrt (b));
   DP_CHECK (fabs (b * 128.0 * pow (10.0, 0.4)
-                  - 1.0 / (8.0 * PI * PI * xi_of (RC_PULSE_IANDD, 0.0, 4.0)))
+                  - 1.0 / (8.0 * PI * PI * xi_of (DP_RC_PULSE_IANDD, 0.0, 4.0)))
             < 1e-12);
   /* every bad argument is refused */
-  DP_CHECK (isnan (dp_timing_mcrb (RC_PULSE_NONE, 0.35, 4.0, 4.0, 128.0)));
-  DP_CHECK (isnan (dp_timing_mcrb (RC_PULSE_RRC, 1.5, 4.0, 4.0, 128.0)));
-  DP_CHECK (isnan (dp_timing_mcrb (RC_PULSE_IANDD, 0.0, 0.0, 4.0, 128.0)));
-  DP_CHECK (isnan (dp_timing_mcrb (RC_PULSE_IANDD, 0.0, 4.0, NAN, 128.0)));
-  DP_CHECK (isnan (dp_timing_mcrb (RC_PULSE_IANDD, 0.0, 4.0, 4.0, 0.0)));
+  DP_CHECK (isnan (dp_timing_mcrb (DP_RC_PULSE_NONE, 0.35, 4.0, 4.0, 128.0)));
+  DP_CHECK (isnan (dp_timing_mcrb (DP_RC_PULSE_RRC, 1.5, 4.0, 4.0, 128.0)));
+  DP_CHECK (isnan (dp_timing_mcrb (DP_RC_PULSE_IANDD, 0.0, 0.0, 4.0, 128.0)));
+  DP_CHECK (isnan (dp_timing_mcrb (DP_RC_PULSE_IANDD, 0.0, 4.0, NAN, 128.0)));
+  DP_CHECK (isnan (dp_timing_mcrb (DP_RC_PULSE_IANDD, 0.0, 4.0, 4.0, 0.0)));
   DP_TEST_END ("test_estimation_core");
 }

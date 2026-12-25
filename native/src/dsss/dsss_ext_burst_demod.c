@@ -62,7 +62,7 @@ BurstDemodObj_init (BurstDemodObject *self, PyObject *args, PyObject *kwds)
           args, kwds, "OO|OdddO", kwlist, &data_code_obj, &frame_obj, &spc_obj,
           &chip_rate, &carrier_hz, &max_rate, &est_segments_obj))
     return -1;
-  const wfm_frame_desc_t *frame = NULL;
+  const dp_wfm_frame_desc_t *frame = NULL;
   if (frame_obj == Py_None || frame_obj == NULL)
     {
       PyErr_SetString (PyExc_TypeError,
@@ -90,7 +90,7 @@ BurstDemodObj_init (BurstDemodObject *self, PyObject *args, PyObject *kwds)
           return -1;
         }
     }
-  frame = (const wfm_frame_desc_t *)PyCapsule_GetPointer (
+  frame = (const dp_wfm_frame_desc_t *)PyCapsule_GetPointer (
       frame_cap, "doppler.wfm.frame_desc");
   Py_DECREF (frame_cap);
   if (!frame)

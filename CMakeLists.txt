@@ -982,7 +982,7 @@ target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:conv_core>)
 # rs_core, the outer code, on the same argument as conv_core: native/inc/doppler/rs
 # is an installed header whose every function is out-of-line, and `ccsds_tm`
 # holds only the CCSDS configuration of it -- so without this line
-# ccsds_tm_rs_* resolve inside the archive and the field operations do not.
+# dp_ccsds_tm_rs_* resolve inside the archive and the field operations do not.
 target_sources(doppler_lib PRIVATE $<TARGET_OBJECTS:rs_core>)
 target_sources(doppler_lib_static PRIVATE $<TARGET_OBJECTS:rs_core>)
 
@@ -1039,7 +1039,7 @@ add_test(NAME test_util_core COMMAND test_util_core)
 
 # mpsk is function-only in the same sense: the constellation map/demap pair
 # and the differential variants are module-level TUs, and the decision rule
-# itself (mpsk_slice, mpsk_phi0, the Gray helpers) is inline in the header
+# itself (dp_mpsk_slice, dp_mpsk_phi0, the Gray helpers) is inline in the header
 # with no TU at all. jm emits no C test target, so it is registered here.
 # Links mpsk_core for the out-of-line array functions; the slicer assertions
 # compile the header copy, which is what mpsk_receiver and mpsk_rx_loops.h
@@ -1561,7 +1561,7 @@ target_include_directories(test_dp_thread
 add_test(NAME test_dp_thread COMMAND test_dp_thread)
 
 # native/inc/doppler/dp_interleave.h is the block-interleaving permutation, shared by
-# the WFM_STAGE_INTERLEAVE frame-stage kernel and the Interleaver object --
+# the DP_WFM_STAGE_INTERLEAVE frame-stage kernel and the Interleaver object --
 # header-only for the reason dp_crc16.h gives, so neither grows a link-line
 # dependency for arithmetic. Owned by no object, so registered here. Links
 # nothing.

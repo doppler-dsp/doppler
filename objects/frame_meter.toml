@@ -42,7 +42,7 @@ default = "0.99"
 
 [[frame_meter.methods]]
 name = "add"
-doc = "Record one frame's outcome. `sync_ok` is the DETECTOR's own decision (ber_align_t.ok, or burst_demod's frame offset validity) -- never a threshold applied afterwards to a statistic. `crc` is dp_wfm_frame_desc_crc_ok()'s return passed straight through: 1 pass, 0 fail, -1 the frame carries no CRC. A frame is an error when its sync was not detected, or when it was and the CRC failed; with no CRC carried, a detected frame counts as delivered, because counting it as an error would measure the frame format rather than the receiver."
+doc = "Record one frame's outcome. `sync_ok` is the DETECTOR's own decision (dp_ber_align_t.ok, or burst_demod's frame offset validity) -- never a threshold applied afterwards to a statistic. `crc` is dp_wfm_frame_desc_crc_ok()'s return passed straight through: 1 pass, 0 fail, -1 the frame carries no CRC. A frame is an error when its sync was not detected, or when it was and the CRC failed; with no CRC carried, a detected frame counts as delivered, because counting it as an error would measure the frame format rather than the receiver."
 arg_type = "void"
 return_type = "void"
 params = [{ name = "sync_ok", type = "int" }, { name = "crc", type = "int" }]
@@ -51,7 +51,7 @@ params = [{ name = "sync_ok", type = "int" }, { name = "crc", type = "int" }]
 name = "fer"
 doc = "Frame error rate with its exact interval, as a BerInterval. Assert on `lo`, never on `p_hat`: comparing the lower limit against a spec is the form that cannot flake on counting noise. A frame that was never detected counts as an error -- a frame you did not detect is a frame you did not deliver."
 arg_type = "void"
-return_type = "ber_interval_t"
+return_type = "dp_ber_interval_t"
 result_fields = [
     {name = "p_hat", type = "double"},
     {name = "lo", type = "double"},
@@ -70,7 +70,7 @@ record_module = "doppler.ber"
 name = "sync_miss"
 doc = "Sync MISS rate with its exact interval, as a BerInterval. Reported as a miss rather than a detection rate so it is an ERROR rate like every other number in this module and the same interval applies unchanged. This is what turns 'is this sync word long enough at this Es/N0' into a measurement rather than a judgement."
 arg_type = "void"
-return_type = "ber_interval_t"
+return_type = "dp_ber_interval_t"
 result_fields = [
     {name = "p_hat", type = "double"},
     {name = "lo", type = "double"},

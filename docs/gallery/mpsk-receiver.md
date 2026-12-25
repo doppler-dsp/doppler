@@ -96,7 +96,7 @@ constant to under 0.01 dB across 32× in the
 the level the cascade was built for.*
 
 `lock` cannot see a level error **at all**. It is the M-th-power carrier
-statistic, and `carrier_nda_disc` divides out its own `|z|^M`, so it is
+statistic, and `dp_carrier_nda_disc` divides out its own `|z|^M`, so it is
 invariant to amplitude by construction — 0.946 / 0.955 / 0.979 across the same
 16× span below, which the example asserts stays within 0.05. That invariance is a feature of the carrier loop (it needs no
 AGC in front of it) and a trap for a caller using `lock` as a general health

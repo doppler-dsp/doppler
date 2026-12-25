@@ -360,22 +360,22 @@ main (void)
     DP_CHECK (dp_state_filter_create (0.01, NAN) == NULL);
     DP_CHECK (dp_state_filter_create (INFINITY, 1.0) == NULL);
     DP_CHECK (dp_state_filter_create (0.01, INFINITY) == NULL);
-    DP_CHECK (dp_state_filter_create (STATE_FILTER_BNT_MAX * 1.01, 1.0)
+    DP_CHECK (dp_state_filter_create (DP_STATE_FILTER_BNT_MAX * 1.01, 1.0)
               == NULL); /* past the bound */
-    DP_CHECK (dp_state_filter_create (0.01, STATE_FILTER_BNT_MAX * 110.0)
+    DP_CHECK (dp_state_filter_create (0.01, DP_STATE_FILTER_BNT_MAX * 110.0)
               == NULL); /* the product is what is bounded */
-    DP_CHECK (dp_state_filter_create (STATE_FILTER_BNT_MIN * 0.5, 1.0)
+    DP_CHECK (dp_state_filter_create (DP_STATE_FILTER_BNT_MIN * 0.5, 1.0)
               == NULL); /* below the floor, and not zero */
     {
       dp_state_filter_state_t *floor_edge
-          = dp_state_filter_create (STATE_FILTER_BNT_MIN, 1.0);
+          = dp_state_filter_create (DP_STATE_FILTER_BNT_MIN, 1.0);
       DP_CHECK (floor_edge != NULL); /* the floor itself is inside */
       if (floor_edge)
         DP_CHECK (dp_state_filter_state_ok (floor_edge));
       dp_state_filter_destroy (floor_edge);
     }
     dp_state_filter_state_t *edge
-        = dp_state_filter_create (STATE_FILTER_BNT_MAX, 1.0);
+        = dp_state_filter_create (DP_STATE_FILTER_BNT_MAX, 1.0);
     DP_CHECK (edge != NULL); /* the bound itself is inside */
     dp_state_filter_destroy (edge);
     dp_state_filter_state_t *frozen = dp_state_filter_create (0.0, 1.0);
@@ -432,7 +432,7 @@ main (void)
      * identify the constants without restating the scale. */
     dp_state_filter_state_t s;
     fresh (&s, 0.03, 1.0);
-    const double a = STATE_FILTER_SHAPE_A, b = STATE_FILTER_SHAPE_B;
+    const double a = DP_STATE_FILTER_SHAPE_A, b = DP_STATE_FILTER_SHAPE_B;
     DP_CHECK_NEAR (s.kp * s.kp / s.ki, b * b / a, 1e-12);
     DP_CHECK_NEAR (s.kp * s.kp * s.kp / s.kr, b * b * b, 1e-9);
 
@@ -466,7 +466,7 @@ main (void)
    * delivered bandwidth asked for. kr = th^3 gives th back, and
    * the starting scale is bn*t over the prototype's Bn/w0. */
   {
-    const double        a = STATE_FILTER_SHAPE_A, b = STATE_FILTER_SHAPE_B;
+    const double        a = DP_STATE_FILTER_SHAPE_A, b = DP_STATE_FILTER_SHAPE_B;
     const double        c    = (a * b * b + a * a - b) / (4.0 * (a * b - 1.0));
     static const double ts[] = { 0.25, 1.0, 7.0 };
     int                 n_cells  = 0;
@@ -477,8 +477,8 @@ main (void)
         {
           /* from just inside the floor to just inside the bound: bn = B/t
            * times t does not return B exactly, so the ends are nudged in */
-          const double lo_b = STATE_FILTER_BNT_MIN * 1.001;
-          const double hi_b = STATE_FILTER_BNT_MAX * 0.999;
+          const double lo_b = DP_STATE_FILTER_BNT_MIN * 1.001;
+          const double hi_b = DP_STATE_FILTER_BNT_MAX * 0.999;
           const double B    = lo_b * pow (hi_b / lo_b, (double)i / 400.0);
           dp_state_filter_state_t sf;
           memset (&sf, 0, sizeof sf);
@@ -783,7 +783,7 @@ main (void)
     DP_CHECK (!dp_state_filter_loop_stable (4, 0.1, 0.01, 0.001, 0.0, 1.0));
     DP_CHECK (!dp_state_filter_loop_stable (3, 0.1, 0.01, 0.001, -1.0, 1.0));
     DP_CHECK (!dp_state_filter_loop_stable (
-        3, 0.1, 0.01, 0.001, STATE_FILTER_DELAY_LIMIT + 0.5, 1.0));
+        3, 0.1, 0.01, 0.001, DP_STATE_FILTER_DELAY_LIMIT + 0.5, 1.0));
     DP_CHECK (!dp_state_filter_loop_stable (3, 0.1, 0.01, 0.001, 0.0, 0.0));
     DP_CHECK (!dp_state_filter_loop_stable (3, NAN, 0.01, 0.001, 0.0, 1.0));
     DP_CHECK (isnan (
@@ -793,7 +793,7 @@ main (void)
   /* 7 ── The stability rectangle ────────────────────────────────────────── */
   {
     /* The bound, DERIVED from the exact function: the largest bn*t whose
-     * loop is stable at the upper corner. STATE_FILTER_BNT_MAX is that,
+     * loop is stable at the upper corner. DP_STATE_FILTER_BNT_MAX is that,
      * rounded down, and tight (within 5%). */
     double lo = 0.01, hi = 0.5;
     for (int i = 0; i < 60; i++)
@@ -801,34 +801,34 @@ main (void)
         const double            mid = 0.5 * (lo + hi);
         dp_state_filter_state_t s;
         fresh (&s, mid, 1.0);
-        if (dp_state_filter_stable (&s, STATE_FILTER_DELAY_MAX,
-                                    STATE_FILTER_K_MAX))
+        if (dp_state_filter_stable (&s, DP_STATE_FILTER_DELAY_MAX,
+                                    DP_STATE_FILTER_K_MAX))
           lo = mid;
         else
           hi = mid;
       }
     const double derived = lo;
-    DP_CHECK (STATE_FILTER_BNT_MAX <= derived);
-    DP_CHECK (STATE_FILTER_BNT_MAX >= 0.95 * derived);
+    DP_CHECK (DP_STATE_FILTER_BNT_MAX <= derived);
+    DP_CHECK (DP_STATE_FILTER_BNT_MAX >= 0.95 * derived);
     {
       /* ...and a loop past it is NOT stable at the corner. */
       dp_state_filter_state_t s;
       fresh (&s, 1.1 * derived, 1.0);
-      DP_CHECK (!dp_state_filter_stable (&s, STATE_FILTER_DELAY_MAX,
-                                         STATE_FILTER_K_MAX));
+      DP_CHECK (!dp_state_filter_stable (&s, DP_STATE_FILTER_DELAY_MAX,
+                                         DP_STATE_FILTER_K_MAX));
     }
 
     /* The grid at the bound: every delay in [0, DELAY_MAX] in steps of
      * 0.05 and the gains the rectangle names are stable, and along K the
      * stable set is ONE interval at each delay (counted, not assumed). */
     dp_state_filter_state_t s;
-    fresh (&s, STATE_FILTER_BNT_MAX, 1.0);
+    fresh (&s, DP_STATE_FILTER_BNT_MAX, 1.0);
     int unstable_in_rect = 0, max_changes = 0;
     for (int di = 0; di <= 40; di++)
       {
-        const double        d = STATE_FILTER_DELAY_MAX * di / 40.0;
+        const double        d = DP_STATE_FILTER_DELAY_MAX * di / 40.0;
         static const double ks[]
-            = { STATE_FILTER_K_MIN, 0.75, 1.0, 1.5, STATE_FILTER_K_MAX };
+            = { DP_STATE_FILTER_K_MIN, 0.75, 1.0, 1.5, DP_STATE_FILTER_K_MAX };
         for (size_t ki = 0; ki < 5; ki++)
           unstable_in_rect += !dp_state_filter_stable (&s, d, ks[ki]);
         int prev = -1, changes = 0;
@@ -849,11 +849,11 @@ main (void)
     /* The claim K_MIN makes: at the bound, at every delay up to DELAY_MAX,
      * the measured lower edge is under K_MIN. The margin is printed. */
     {
-      fresh (&s, STATE_FILTER_BNT_MAX, 1.0);
+      fresh (&s, DP_STATE_FILTER_BNT_MAX, 1.0);
       double worst_low = 0.0;
       for (int di = 0; di <= 8; di++)
         {
-          const double d  = STATE_FILTER_DELAY_MAX * di / 8.0;
+          const double d  = DP_STATE_FILTER_DELAY_MAX * di / 8.0;
           double       lo = 0.001, hi = 1.0;
           DP_REQUIRE (dp_state_filter_stable (&s, d, 1.0));
           for (int i = 0; i < 50; i++)
@@ -867,11 +867,11 @@ main (void)
           if (hi > worst_low)
             worst_low = hi;
         }
-      DP_CHECK (worst_low < STATE_FILTER_K_MIN);
+      DP_CHECK (worst_low < DP_STATE_FILTER_K_MIN);
       printf ("  K_low at the bound: worst %.3f over delay 0..%g, K_MIN %.2f, "
               "margin %.1f dB\n",
-              worst_low, STATE_FILTER_DELAY_MAX, STATE_FILTER_K_MIN,
-              20.0 * log10 (STATE_FILTER_K_MIN / worst_low));
+              worst_low, DP_STATE_FILTER_DELAY_MAX, DP_STATE_FILTER_K_MIN,
+              20.0 * log10 (DP_STATE_FILTER_K_MIN / worst_low));
     }
 
     /* The lower edge against the analytic one: for a slow loop the Routh
@@ -887,7 +887,7 @@ main (void)
         else
           klo = mid;
       }
-    DP_CHECK_NEAR (khi * STATE_FILTER_SHAPE_A * STATE_FILTER_SHAPE_B, 1.0,
+    DP_CHECK_NEAR (khi * DP_STATE_FILTER_SHAPE_A * DP_STATE_FILTER_SHAPE_B, 1.0,
                    0.03);
     /* A loop with a detector slope below that edge is unstable, and the
      * object cannot tell: it still steps. */
@@ -1066,15 +1066,15 @@ main (void)
        * corner (K_MAX, DELAY_MAX) is unstable, and just past the constant
        * (0.121, under the exact bound 0.1248) it is still stable, which is
        * why the header makes no claim there */
-      DP_CHECK (!dp_state_filter_stable (&wide, STATE_FILTER_DELAY_MAX,
-                                         STATE_FILTER_K_MAX));
+      DP_CHECK (!dp_state_filter_stable (&wide, DP_STATE_FILTER_DELAY_MAX,
+                                         DP_STATE_FILTER_K_MAX));
       {
         dp_state_filter_state_t just;
         memset (&just, 0, sizeof just);
         dp_state_filter_init (&just, 0.121, 1.0);
         DP_CHECK (!dp_state_filter_params_ok (just.bn, just.t));
-        DP_CHECK (dp_state_filter_stable (&just, STATE_FILTER_DELAY_MAX,
-                                          STATE_FILTER_K_MAX));
+        DP_CHECK (dp_state_filter_stable (&just, DP_STATE_FILTER_DELAY_MAX,
+                                          DP_STATE_FILTER_K_MAX));
       }
       DP_CHECK (!dp_state_filter_params_ok (wide.bn, wide.t));
       void *wblob = malloc (dp_state_filter_state_bytes (&wide));
@@ -1280,7 +1280,7 @@ main (void)
       { INFINITY, 1.0, "bn must be finite" },
       { -0.01, 1.0, "bn must be >= 0" },
       { 1e-31, 1.0, "bn*t is below" },
-      { STATE_FILTER_BNT_MAX * 1.01, 1.0, "bn*t is above" },
+      { DP_STATE_FILTER_BNT_MAX * 1.01, 1.0, "bn*t is above" },
     };
     for (size_t i = 0; i < sizeof refuse / sizeof *refuse; i++)
       {
@@ -1295,7 +1295,7 @@ main (void)
     /* the minimal pairs: each argument made good, the pair is accepted and
      * has no reason, and create_why builds and sets why to NULL */
     static const double good[][2]
-        = { { 0.01, 1.0 }, { 0.0, 1.0 }, { STATE_FILTER_BNT_MAX, 1.0 } };
+        = { { 0.01, 1.0 }, { 0.0, 1.0 }, { DP_STATE_FILTER_BNT_MAX, 1.0 } };
     for (size_t i = 0; i < sizeof good / sizeof *good; i++)
       {
         DP_CHECK (dp_state_filter_params_why (good[i][0], good[i][1]) == NULL);

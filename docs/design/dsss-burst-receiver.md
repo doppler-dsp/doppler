@@ -180,7 +180,7 @@ So the residual is searched, not tolerated: acquisition settles the Doppler
 to its own bin, `1/(D·P)`, and combining `REPS` periods coherently needs
 `1/(REPS·P)`. Refine therefore evaluates the depth-`REPS` Doppler grid inside
 the detecting engine's bin, 4 cells a native bin
-(`BURST_CAPTURE_REFINE_INTERP`), and mixes **within** each period as well as
+(`DP_BURST_CAPTURE_REFINE_INTERP`), and mixes **within** each period as well as
 across them, so a half-bin residual costs no intra-period rotation either.
 Summing magnitudes was the original answer and shed the combining loss as the
 preamble deepened (doppler#1312). A slow-time transform across per-period
@@ -684,7 +684,7 @@ power of two. (As built, the capture reaches further in both directions —
 `native/inc/doppler/buffer/buffer.h` generates a double-mapped SPSC ring
 (`dp_f32_t` for cf32), and `correlator_core.h` includes it — `dp_correlator_state_t` holds
 `dp_f32_t *ring`, the storage its framer carries the stream in. So this is not a new dependency for a DSP
-core, and **no new type is needed**: `DECLARE_DP_BUFFER` already covers the
+core, and **no new type is needed**: `DP_DECLARE_BUFFER` already covers the
 dtype. The double mapping is the property that matters here — a window
 spanning the wrap comes back as one contiguous `float complex *`, so the
 burst can be handed to `demod()` with no copy and no seam.
@@ -758,7 +758,7 @@ by measurement rather than by taste.
 dp_dsss_burst_receiver_state_t *dp_dsss_burst_receiver_create_desc (
     const uint8_t *acq_code, size_t acq_code_len,
     const uint8_t *data_code, size_t data_code_len,
-    const wfm_frame_desc_t *frame,   /* sync word and frame length */
+    const dp_wfm_frame_desc_t *frame,   /* sync word and frame length */
     size_t reps, size_t spc, double chip_rate,
     double cn0_dbhz, double doppler_uncertainty, double pfa, double pd,
     double carrier_hz, double max_rate, size_t est_segments,
@@ -776,7 +776,7 @@ size_t dp_dsss_burst_receiver_push (dp_dsss_burst_receiver_state_t *,
 /* One event per burst that push() just returned */
 size_t dp_dsss_burst_receiver_events_max_out (dp_dsss_burst_receiver_state_t *);
 size_t dp_dsss_burst_receiver_events (dp_dsss_burst_receiver_state_t *, size_t n,
-                                   dsss_br_event_t *out, size_t max_out);
+                                   dp_dsss_br_event_t *out, size_t max_out);
 
 /* Escape hatch, read-backs, state */
 int    dp_dsss_burst_receiver_configure_search_raw (dp_dsss_burst_receiver_state_t *,
@@ -902,7 +902,7 @@ reported *invalid*, and `wfmgen --type dsss --conv` produced a waveform
 byte-identical to no `--conv` at all.
 
 The first fix ([#1017](https://github.com/doppler-dsp/doppler/issues/1017))
-gave both ends one `wfm_frame_desc_t`. It fixed the assumption and put the
+gave both ends one `dp_wfm_frame_desc_t`. It fixed the assumption and put the
 frame in the wrong object: a receiver then held `crc`/`rs_depth`/
 `randomise`/`attach_asm`, ran `dp_wfm_frame_check()` and published
 `frame_valid` — none of which is a physical-layer fact — and a CCSDS

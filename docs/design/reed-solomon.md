@@ -33,7 +33,7 @@ ______________________________________________________________________
 
 ## 1. The description
 
-A Reed-Solomon code is five numbers, and `rs_code_t` holds them:
+A Reed-Solomon code is five numbers, and `dp_rs_code_t` holds them:
 
 | field         |                                      | CCSDS 4.3 | textbook |
 | ------------- | ------------------------------------ | --------- | -------- |
@@ -72,7 +72,7 @@ table rather than leaving it to be inferred:
 
 | thing                        | whose          | where                    |
 | ---------------------------- | -------------- | ------------------------ |
-| field, roots, stride         | the code's     | `rs_code_t`              |
+| field, roots, stride         | the code's     | `dp_rs_code_t`              |
 | encode / syndromes / correct | the code's     | `rs_core.c`              |
 | the **dual basis** (4.3.9)   | the standard's | `ccsds_tm/ccsds_tm_rs.h` |
 | the **interleaver** (4.4.1)  | the standard's | `ccsds_tm/ccsds_tm_rs.h` |
@@ -162,7 +162,7 @@ It does **not** mean "more than `E` errors", and the converse does not hold
 either: beyond `E` errors a bounded-distance decoder can land inside another
 codeword's sphere and *miscorrect*, silently and correctly-by-its-own-lights.
 That is a property of the code, not of this implementation, and the protection
-against it is frame accounting — which is why `ccsds_tm_frame_rx_t` reports counts
+against it is frame accounting — which is why `dp_ccsds_tm_frame_rx_t` reports counts
 rather than folding them into a single verdict.
 
 **How often, exactly.** The decoding spheres are disjoint, so a word past the

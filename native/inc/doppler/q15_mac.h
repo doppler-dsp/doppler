@@ -4,8 +4,8 @@
  *
  * Provides two functions:
  *
- *   int64_t dot_q15_scalar(a, b, n)
- *   int64_t dot_q15_avx2 (a, b, n)  — only when __AVX2__ is defined
+ *   int64_t dp_dot_q15_scalar(a, b, n)
+ *   int64_t dp_dot_q15_avx2 (a, b, n)  — only when __AVX2__ is defined
  *
  * Both compute the exact integer inner product sum(`a[i]` * `b[i]`) for i in
  * `[0, n)`, accumulating into int64_t without saturation.  The caller decides
@@ -14,7 +14,7 @@
  * Result format: Q30 (each Q15 × Q15 product is Q30; n products accumulate
  * in int64_t, which has sufficient headroom for n ≤ 2^33 before overflow).
  *
- * The hsum_epi32_i64 helper is also exposed so callers that maintain their
+ * The dp_hsum_epi32_i64 helper is also exposed so callers that maintain their
  * own AVX2 accumulator can reduce it to a scalar at the end.
  *
  * Usage:
@@ -23,15 +23,15 @@
  *
  *   int64_t acc;
  *   #if defined(__AVX2__)
- *       acc = dot_q15_avx2(a, b, n);
+ *       acc = dp_dot_q15_avx2(a, b, n);
  *   #else
- *       acc = dot_q15_scalar(a, b, n);
+ *       acc = dp_dot_q15_scalar(a, b, n);
  *   #endif
  *   // shift to Q15: int32_t out = (int32_t)((acc + (1 << 14)) >> 15);
  * @endcode
  */
-#ifndef Q15_MAC_H
-#define Q15_MAC_H
+#ifndef DP_Q15_MAC_H
+#define DP_Q15_MAC_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -55,7 +55,7 @@
  * — adding two such lanes with int32 arithmetic would overflow.
  */
 static inline int64_t
-hsum_epi32_i64(__m256i v)
+dp_hsum_epi32_i64(__m256i v)
 {
     __m128i lo128  = _mm256_extracti128_si256(v, 0);
     __m128i hi128  = _mm256_extracti128_si256(v, 1);
@@ -86,7 +86,7 @@ hsum_epi32_i64(__m256i v)
  * @return   Exact inner product in Q30 as int64_t.
  */
 static int64_t
-dot_q15_avx2(const int16_t *a, const int16_t *b, size_t n)
+dp_dot_q15_avx2(const int16_t *a, const int16_t *b, size_t n)
 {
     int64_t result = 0;
     size_t  k      = 0;
@@ -101,7 +101,7 @@ dot_q15_avx2(const int16_t *a, const int16_t *b, size_t n)
     for (; k + 16 <= n; k += 16) {
         __m256i va   = _mm256_loadu_si256((const __m256i *)(a + k));
         __m256i vb   = _mm256_loadu_si256((const __m256i *)(b + k));
-        result      += hsum_epi32_i64(_mm256_madd_epi16(va, vb));
+        result      += dp_hsum_epi32_i64(_mm256_madd_epi16(va, vb));
     }
 
     for (; k < n; k++)
@@ -123,7 +123,7 @@ dot_q15_avx2(const int16_t *a, const int16_t *b, size_t n)
  * avoid overflow.  Correct for all Q15 inputs and any n ≤ 2^33.
  */
 static inline int64_t
-dot_q15_scalar(const int16_t *a, const int16_t *b, size_t n)
+dp_dot_q15_scalar(const int16_t *a, const int16_t *b, size_t n)
 {
     int64_t acc = 0;
     for (size_t k = 0; k < n; k++)
@@ -131,4 +131,4 @@ dot_q15_scalar(const int16_t *a, const int16_t *b, size_t n)
     return acc;
 }
 
-#endif /* Q15_MAC_H */
+#endif /* DP_Q15_MAC_H */

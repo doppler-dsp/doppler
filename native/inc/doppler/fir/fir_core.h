@@ -51,7 +51,7 @@ extern "C"
      *  set by dp_fir_create_real(). */
     float *rtaps;
     /** Delay line: the last num_taps - 1 inputs, oldest first. Running
-     *  state, written by every execute/fir_step call and zeroed by
+     *  state, written by every execute/dp_fir_step call and zeroed by
      *  dp_fir_reset(); NULL when num_taps == 1. */
     float _Complex *delay;
     /** Workspace laid out `[delay | input | zero pad]`; allocated on the
@@ -73,7 +73,7 @@ extern "C"
    * to dp_fir_execute() — a tracking receiver inlines it into its own sample loop
    * (e.g. a matched filter feeding a symbol-timing loop) where dp_fir_execute()'s
    * block interface cannot. It mirrors dp_fir_execute()'s real-tap scalar
-   * accumulation term for term, so a fir_step() stream matches dp_fir_execute() to
+   * accumulation term for term, so a dp_fir_step() stream matches dp_fir_execute() to
    * within floating-point rounding: equal in exact arithmetic; a contracted FMA
    * can differ by ~1 ULP across translation units, and dp_fir_execute() on a
    * multi-sample block can differ a little more from SIMD reassociation. Cost is
@@ -93,7 +93,7 @@ extern "C"
    */
 #ifndef __cplusplus
   JM_FORCEINLINE JM_HOT float _Complex
-  fir_step (dp_fir_state_t *s, float _Complex x)
+  dp_fir_step (dp_fir_state_t *s, float _Complex x)
   {
     size_t               M = s->num_taps;
     const float _Complex *d = s->delay;  /* length M-1 (NULL when M == 1) */
@@ -175,9 +175,9 @@ extern "C"
   /* Serializable state (standard bytes interface; see dp_state.h): the delay
    * line (num_taps-1 samples) after the envelope; taps/scratch are config. */
   /** State-blob magic ("FIR_") checked by dp_fir_set_state(). */
-#define FIR_STATE_MAGIC DP_FOURCC ('F', 'I', 'R', '_')
+#define DP_FIR_STATE_MAGIC DP_FOURCC ('F', 'I', 'R', '_')
   /** State-blob layout version; bumped whenever the payload changes. */
-#define FIR_STATE_VERSION 1u
+#define DP_FIR_STATE_VERSION 1u
 
   /** @brief Bytes dp_fir_get_state() writes for @p state (envelope + payload).
    *  @param state Filter state. Must be non-NULL.

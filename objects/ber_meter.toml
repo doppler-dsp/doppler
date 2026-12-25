@@ -123,7 +123,7 @@ params = [{ name = "rx", type = "float _Complex[]" }, { name = "lo", type = "siz
 name = "ser"
 doc = "Symbol error rate with its EXACT confidence interval, as a BerInterval. Assert on `lo`, never on `p_hat`: comparing the lower limit against a spec is the form that cannot flake on counting noise. The interval is the Gamma/chi-square one for inverse binomial sampling -- no normal approximation anywhere, so it stays honest at the small error counts where a Wald interval is worst -- and its quantiles come from doppler's own detection primitives rather than a second copy of an incomplete-gamma kernel."
 arg_type = "void"
-return_type = "ber_interval_t"
+return_type = "dp_ber_interval_t"
 result_fields = [
     {name = "p_hat", type = "double"},
     {name = "lo", type = "double"},
@@ -142,7 +142,7 @@ record_module = "doppler.ber"
 name = "ber"
 doc = "Gray-coded bit error rate with its EXACT confidence interval, as a BerInterval. Same statistics as ser(), counted over bits."
 arg_type = "void"
-return_type = "ber_interval_t"
+return_type = "dp_ber_interval_t"
 result_fields = [
     {name = "p_hat", type = "double"},
     {name = "lo", type = "double"},
@@ -206,7 +206,7 @@ doc = "True when the last align() was detected, unambiguous and unsaturated. sco
 name = "interval"
 doc = "The exact confidence interval for error/trial counts gathered elsewhere, at this meter's confidence level. Same statistics as ser(): the Gamma/chi-square interval for inverse binomial sampling, with quantiles from doppler's own inverse regularized incomplete gamma rather than a normal approximation, so it stays honest at the small error counts where a Wald interval is worst. Assert on `lo`, never on `p_hat`."
 arg_type = "void"
-return_type = "ber_interval_t"
+return_type = "dp_ber_interval_t"
 params = [{ name = "errors", type = "size_t" }, { name = "symbols", type = "size_t" }]
 result_fields = [
     {name = "p_hat", type = "double"},

@@ -46,7 +46,7 @@ x = np.exp(2j * np.pi * 0.05 * np.arange(256)).astype(np.complex64)
 f = Farrow(order="cubic")          # "linear" | "parabolic" | "cubic"
 y = f.delay(x, mu=0.3)             # constant fractional delay mu of a block
 # or drive it sample-by-sample for a timing loop:
-#   farrow_push(x[n]) every sample; farrow_eval(mu) on a symbol strobe
+#   dp_farrow_push(x[n]) every sample; dp_farrow_eval(mu) on a symbol strobe
 ```
 
 This is the interpolation half of a symbol synchronizer: the integer NCO gives

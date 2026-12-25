@@ -63,7 +63,7 @@
  * C/N0 (the 4 dB floor) is refused. The hand-over dwells above, static and on
  * the ramp, N of them a cell (--dwells, a multiple of RF_OFFSETS), each cell's
  * counts emitted. Asserted: no cell's refusals are shown to exceed
- * 1 - ASYNC_DSSS_RX_FINE_P_HO, the miss the fine hand-over is designed for
+ * 1 - DP_ASYNC_DSSS_RX_FINE_P_HO, the miss the fine hand-over is designed for
  * (the interval starts at or under it), and only the fine estimate is tracked.
  *
  * `--search-noise` is the same question asked end to end: the receiver's
@@ -90,7 +90,7 @@
  *     (3,000 Hz: a signal at one end taken at the other);
  *   - `past`: beyond the bound, on either side, up to K / (M T), one alias
  *     of the fine estimate.
- * The estimate is RIGHT within ASYNC_DSSS_RX_CARRIER_PULLIN_HZ, at the
+ * The estimate is RIGHT within DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ, at the
  * receiver's own loop bandwidth, of the channel's offset at the hand-over
  * sample: the error the carrier loop is designed to pull in. Counted per
  * cell, a partition of its dwells: right (handed over, and right), wrong
@@ -150,13 +150,13 @@ rf_until_decided (dp_async_dsss_receiver_state_t *rx, dp_air_t *air,
 {
   const uint64_t max = (uint64_t)(RF_MAX_S * DP_CCSDS_415_FS);
   uint64_t       fed = 0;
-  while (rx->state == ASYNC_DSSS_RX_REFINING && fed < max)
+  while (rx->state == DP_ASYNC_DSSS_RX_REFINING && fed < max)
     {
       DP_REQUIRE (dp_air_next (air, x, RF_PUSH));
       (void)dp_async_dsss_receiver_steps (rx, x, RF_PUSH, out, ocap);
       fed += RF_PUSH;
     }
-  return rx->state == ASYNC_DSSS_RX_REFINING ? 0 : fed;
+  return rx->state == DP_ASYNC_DSSS_RX_REFINING ? 0 : fed;
 }
 
 static void
@@ -204,25 +204,25 @@ noise_rows (const uint8_t *code, double fc, size_t n, int emit, int rates)
       const int hs = dp_async_dsss_receiver_get_handover_source (rx);
       if (hs >= 0 && hs < 4)
         src[hs]++;
-      refused += rx->refused_hits == 1 && hs == ASYNC_DSSS_RX_HO_NONE
-                 && rx->state != ASYNC_DSSS_RX_TRACKING;
+      refused += rx->refused_hits == 1 && hs == DP_ASYNC_DSSS_RX_HO_NONE
+                 && rx->state != DP_ASYNC_DSSS_RX_TRACKING;
       fed_sum += fed;
       if (emit && !rates)
         printf ("%.1f,%zu,%d,%llu\n", fc / 1e9, d, hs,
                 (unsigned long long)fed);
     }
   DP_CHECK_MSG (stuck == 0, "every noise dwell leaves refining");
-  DP_CHECK_MSG (refused == n - src[ASYNC_DSSS_RX_HO_FINE],
+  DP_CHECK_MSG (refused == n - src[DP_ASYNC_DSSS_RX_HO_FINE],
                 "every noise dwell the fine check does not pass is refused");
   if (emit && rates)
     printf ("%.1f,%zu,%zu,%zu,%.4f\n", fc / 1e9, n, refused,
-            src[ASYNC_DSSS_RX_HO_FINE],
+            src[DP_ASYNC_DSSS_RX_HO_FINE],
             (double)fed_sum / (double)n / DP_CCSDS_415_FS);
   if (!emit)
     printf ("  noise at %.1f GHz: %zu dwells (seed refused %zu, handed over "
             "%zu)\n",
-            fc / 1e9, n, refused, src[ASYNC_DSSS_RX_HO_FINE]);
-  rate_row ("fine estimate passes its check", src[ASYNC_DSSS_RX_HO_FINE], n,
+            fc / 1e9, n, refused, src[DP_ASYNC_DSSS_RX_HO_FINE]);
+  rate_row ("fine estimate passes its check", src[DP_ASYNC_DSSS_RX_HO_FINE], n,
             pfa, emit);
   free (x);
   free (out);
@@ -273,18 +273,18 @@ search_noise (const uint8_t *code, unsigned streams, double secs, int emit)
                count restarts with the search, so a detection, the end of
                its own dwell, is counted by the state it leaves. */
             made += (d1 != d0 && d1 != 0)
-                    || (was == ASYNC_DSSS_RX_SEARCHING && now != was);
-            n += was == ASYNC_DSSS_RX_SEARCHING && now != was;
-            no += was == ASYNC_DSSS_RX_REFINING
-                  && now == ASYNC_DSSS_RX_SEARCHING;
-            if (now == ASYNC_DSSS_RX_TRACKING)
+                    || (was == DP_ASYNC_DSSS_RX_SEARCHING && now != was);
+            n += was == DP_ASYNC_DSSS_RX_SEARCHING && now != was;
+            no += was == DP_ASYNC_DSSS_RX_REFINING
+                  && now == DP_ASYNC_DSSS_RX_SEARCHING;
+            if (now == DP_ASYNC_DSSS_RX_TRACKING)
               {
                 fine += dp_async_dsss_receiver_get_handover_source (rx)
-                        == ASYNC_DSSS_RX_HO_FINE;
+                        == DP_ASYNC_DSSS_RX_HO_FINE;
                 dp_async_dsss_receiver_reset (rx);
               }
           }
-        const size_t open = rx->state == ASYNC_DSSS_RX_REFINING;
+        const size_t open = rx->state == DP_ASYNC_DSSS_RX_REFINING;
         DP_CHECK_MSG (n == no + fine + open,
                       "every false seed is refused or handed over by the "
                       "fine estimate");
@@ -374,12 +374,12 @@ rf_search_hit (dp_async_dsss_receiver_state_t *rx, dp_air_t *air, double chip,
   const uint64_t max = air->n_out + (uint64_t)(20.0 * DP_CCSDS_415_FS);
   while (air->n_out < max)
     {
-      while (rx->state == ASYNC_DSSS_RX_SEARCHING && air->n_out < max)
+      while (rx->state == DP_ASYNC_DSSS_RX_SEARCHING && air->n_out < max)
         {
           DP_REQUIRE (dp_air_next (air, x, RF_PUSH));
           (void)dp_async_dsss_receiver_steps (rx, x, RF_PUSH, out, ocap);
         }
-      if (rx->state != ASYNC_DSSS_RX_REFINING)
+      if (rx->state != DP_ASYNC_DSSS_RX_REFINING)
         break;
       /* The seed names the sample its refine started at. */
       const double truth
@@ -467,7 +467,7 @@ one_handover (const uint8_t *code, double fc, double cn0, double rate,
   const int      turns = b0 != b1 && edge_at > 0.25 && edge_at < 0.75;
   const uint64_t fed   = rf_until_decided (rx, &air, x, out, ocap);
   const uint64_t at    = at0 + (rx->samples_in - rx->state_samples);
-  const int      kept  = fed && rx->state == ASYNC_DSSS_RX_TRACKING;
+  const int      kept  = fed && rx->state == DP_ASYNC_DSSS_RX_TRACKING;
   *err                 = kept ? dp_async_dsss_receiver_get_doppler_hz (rx)
                                     - dp_air_truth (&air, 0, at).car_hz
                               : NAN;
@@ -481,7 +481,7 @@ one_handover (const uint8_t *code, double fc, double cn0, double rate,
       hit->edge_code = edge_code;
       hit->turns     = turns;
       hit->in_window = dp_air_frame_class (&air, 0, ts.symbol);
-      hit->reach = ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (rx->bn_carrier, chip, SF);
+      hit->reach = DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (rx->bn_carrier, chip, SF);
     }
   dp_air_free (&air);
   dp_async_dsss_receiver_destroy (rx);
@@ -522,7 +522,7 @@ handover_rows (const uint8_t *code, double fc, double esn0, double rate,
                   hb);
       }
   DP_CHECK_MSG (stuck == 0, "every hand-over dwell leaves refining");
-  DP_CHECK_MSG (sb[ASYNC_DSSS_RX_HO_FINE] + sb[ASYNC_DSSS_RX_HO_NONE] + stuck
+  DP_CHECK_MSG (sb[DP_ASYNC_DSSS_RX_HO_FINE] + sb[DP_ASYNC_DSSS_RX_HO_NONE] + stuck
                     == n,
                 "a hand-over is the fine estimate");
   /* Without these a count of no refusals shows nothing (doppler#4044). */
@@ -530,12 +530,12 @@ handover_rows (const uint8_t *code, double fc, double esn0, double rate,
     DP_CHECK_MSG (mid > 0, "some dwells turn sign in mid first period");
   if (emit && rates)
     printf ("%.1f,%.1f,%.0f,%zu,%zu,%zu,%zu\n", fc / 1e9, esn0, rate, n,
-            sb[ASYNC_DSSS_RX_HO_NONE], sb[ASYNC_DSSS_RX_HO_FINE], mid);
+            sb[DP_ASYNC_DSSS_RX_HO_NONE], sb[DP_ASYNC_DSSS_RX_HO_FINE], mid);
   if (rates)
     {
       double lo, hi;
-      dp_wilson ((double)sb[ASYNC_DSSS_RX_HO_NONE], (double)n, &lo, &hi);
-      DP_CHECK_MSG (lo <= 1.0 - ASYNC_DSSS_RX_FINE_P_HO,
+      dp_wilson ((double)sb[DP_ASYNC_DSSS_RX_HO_NONE], (double)n, &lo, &hi);
+      DP_CHECK_MSG (lo <= 1.0 - DP_ASYNC_DSSS_RX_FINE_P_HO,
                     "a signal at the design C/N0 is not shown to be refused "
                     "more often than the hand-over is designed to miss");
     }
@@ -544,7 +544,7 @@ handover_rows (const uint8_t *code, double fc, double esn0, double rate,
       printf ("    %.1f GHz %4.1f dB %s: %zu dwells (handed over %zu, "
               "refused %zu)\n",
               fc / 1e9, esn0, rate == 0.0 ? "static" : "+/-R_env", n,
-              sb[ASYNC_DSSS_RX_HO_FINE], sb[ASYNC_DSSS_RX_HO_NONE]);
+              sb[DP_ASYNC_DSSS_RX_HO_FINE], sb[DP_ASYNC_DSSS_RX_HO_NONE]);
       err_col ("handed over", eb, n);
     }
   free (eb);
@@ -611,10 +611,10 @@ hits_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
       ebins[(size_t)(b.edge_code * RF_PHASES) % RF_PHASES]++;
       if (fabs (b.seed_err) > worst)
         worst = fabs (b.seed_err);
-      const int fine = src == ASYNC_DSSS_RX_HO_FINE;
+      const int fine = src == DP_ASYNC_DSSS_RX_HO_FINE;
       right += (size_t)(fine && fabs (err) <= b.reach);
       wrong += (size_t)(fine && !(fabs (err) <= b.reach));
-      refused += (size_t)(src == ASYNC_DSSS_RX_HO_NONE);
+      refused += (size_t)(src == DP_ASYNC_DSSS_RX_HO_NONE);
     }
   DP_CHECK_MSG (right + wrong + refused == n,
                 "every dwell is handed over by the fine estimate or refused");
@@ -731,7 +731,7 @@ fallback_sweep (int m)
                is the same at any chunking, and a refused receiver's search
                is then read before it can restart again. */
             for (size_t at = 0;
-                 rx->state == ASYNC_DSSS_RX_REFINING && at + 32 <= n; at += 32)
+                 rx->state == DP_ASYNC_DSSS_RX_REFINING && at + 32 <= n; at += 32)
               (void)dp_async_dsss_receiver_steps (rx, x + at, 32, out, n);
             const int kept = dp_async_dsss_receiver_get_tracking (rx) == 1;
             if (!kept && rx->refused_hits != 1)

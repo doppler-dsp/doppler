@@ -97,10 +97,10 @@
 
 /** @brief Transfer Frame octets: a whole codeblock, since virtual fill
  *  (4.4.2) is not implemented and a frame off the grid is refused. */
-#define FRAME_OCTETS (CCSDS_TM_RS_K * RS_DEPTH)
+#define FRAME_OCTETS (DP_CCSDS_TM_RS_K * RS_DEPTH)
 
 /** @brief One CADU: the marker plus the codeblock. */
-#define CADU_BITS (CCSDS_TM_ASM_BITS + CCSDS_TM_RS_N * RS_DEPTH * 8)
+#define CADU_BITS (DP_CCSDS_TM_ASM_BITS + DP_CCSDS_TM_RS_N * RS_DEPTH * 8)
 
 /** @brief Channel symbols per CADU, at rate 1/2. */
 #define SYM_PER_CADU (2 * CADU_BITS)
@@ -124,7 +124,7 @@
 #define ASM_TOL 3u
 
 /** @brief Overall code rate: the inner rate times the outer rate. */
-#define CODE_RATE (0.5 * (double)CCSDS_TM_RS_K / (double)CCSDS_TM_RS_N)
+#define CODE_RATE (0.5 * (double)DP_CCSDS_TM_RS_K / (double)DP_CCSDS_TM_RS_N)
 
 /** @brief Half-width of the per-CADU marker CONFIRMATION window, in decoded
  *  bits. Narrow on purpose: a tracking receiver does not re-acquire every
@@ -156,14 +156,14 @@
  *  it and the printed distance says which side any run landed on. */
 #define ID_MAX_FRAC 0.25
 
-static const ccsds_tm_frame_cfg_t CODED
+static const dp_ccsds_tm_frame_cfg_t CODED
     = { RS_DEPTH, 1 /* randomise */, 1 /* ASM */, 1 /* convolutional */ };
 
 /* The same coding minus the inner code, which makes the encoder's output the
    CADU itself — the bits the Viterbi is scored against. The CADU does not
    depend on the inner code, so this is the transmitted truth rather than a
    second encoding of it. */
-static const ccsds_tm_frame_cfg_t CADU_ONLY
+static const dp_ccsds_tm_frame_cfg_t CADU_ONLY
     = { RS_DEPTH, 1 /* randomise */, 1 /* ASM */, 0 /* convolutional */ };
 
 /* ── What one point produced ───────────────────────────────────────────────
@@ -220,7 +220,7 @@ build_frames (uint8_t *frames)
 {
   const size_t   nchip = (size_t)NCADU * FRAME_OCTETS * 8u;
   uint8_t       *chips = (uint8_t *)malloc (nchip);
-  dp_pn_state_t *p     = dp_pn_create (wfm_synth_mls_poly (15), 1u, 15, 0);
+  dp_pn_state_t *p     = dp_pn_create (dp_wfm_synth_mls_poly (15), 1u, 15, 0);
 
   if (!chips || !p)
     {
@@ -287,9 +287,9 @@ identify (const uint8_t *got, const uint8_t *frames, size_t *dist_out)
    polarity. */
 static size_t
 decode_segment (dp_viterbi_state_t *v, const float complex *sym, size_t nsym,
-                float *llr, uint8_t *bits, size_t cap, node_sync_t *ns_out)
+                float *llr, uint8_t *bits, size_t cap, dp_node_sync_t *ns_out)
 {
-  node_sync_t ns;
+  dp_node_sync_t ns;
 
   if (nsym < (size_t)2 * CADU_BITS)
     return 0;
@@ -414,7 +414,7 @@ run_point (double esn0_db, const uint8_t *frames, const uint8_t *tx_cadu,
   size_t seg_sym = settle;
   for (unsigned seg = 0; seg < MAX_SEGMENTS; seg++)
     {
-      node_sync_t ns   = { 0u, 0u, 0u, 0u, 0u };
+      dp_node_sync_t ns   = { 0u, 0u, 0u, 0u, 0u };
       size_t      nsym = nout - seg_sym;
       if (nsym < (size_t)2 * CADU_BITS)
         break;
@@ -435,7 +435,7 @@ run_point (double esn0_db, const uint8_t *frames, const uint8_t *tx_cadu,
       if (nbits == 0)
         break;
 
-      ccsds_tm_asm_hit_t hit;
+      dp_ccsds_tm_asm_hit_t hit;
       size_t             win
           = nbits < (size_t)2 * CADU_BITS ? nbits : (size_t)2 * CADU_BITS;
       if (!dp_ccsds_tm_asm_find (bits, win, ASM_TOL, &hit))
@@ -467,7 +467,7 @@ run_point (double esn0_db, const uint8_t *frames, const uint8_t *tx_cadu,
           for (size_t i = 0; i < CADU_BITS; i++)
             cadu[i] = (uint8_t)((bits[pos + i] ^ (unsigned)inv) & 1u);
 
-          ccsds_tm_frame_rx_t rx;
+          dp_ccsds_tm_frame_rx_t rx;
           if (dp_ccsds_tm_frame_decode (&CODED, cadu, CADU_BITS, frame,
                                         FRAME_OCTETS, &rx)
               != 0)
@@ -527,7 +527,7 @@ run_point (double esn0_db, const uint8_t *frames, const uint8_t *tx_cadu,
             }
 
           const size_t due = pos + (size_t)CADU_BITS;
-          if (due + CCSDS_TM_ASM_BITS > nbits)
+          if (due + DP_CCSDS_TM_ASM_BITS > nbits)
             {
               pos = due;
               break;
@@ -535,10 +535,10 @@ run_point (double esn0_db, const uint8_t *frames, const uint8_t *tx_cadu,
 
           const size_t lo  = due > SYNC_SPAN ? due - SYNC_SPAN : 0;
           size_t       wid = nbits - lo;
-          if (wid > (size_t)2 * SYNC_SPAN + CCSDS_TM_ASM_BITS)
-            wid = (size_t)2 * SYNC_SPAN + CCSDS_TM_ASM_BITS;
+          if (wid > (size_t)2 * SYNC_SPAN + DP_CCSDS_TM_ASM_BITS)
+            wid = (size_t)2 * SYNC_SPAN + DP_CCSDS_TM_ASM_BITS;
 
-          ccsds_tm_asm_hit_t nxt;
+          dp_ccsds_tm_asm_hit_t nxt;
           if (dp_ccsds_tm_asm_find (bits + lo, wid, ASM_TOL, &nxt)
               && nxt.inverted == inv)
             {
@@ -573,7 +573,7 @@ run_point (double esn0_db, const uint8_t *frames, const uint8_t *tx_cadu,
      test would read them. */
   if (res.payload_bits > 0)
     {
-      ber_interval_t ci
+      dp_ber_interval_t ci
           = dp_ber_confidence (res.payload_errs, res.payload_bits, CONF);
       double p    = ci.hi > 0.0 ? ci.hi : 1.0;
       res.gain_db = dp_ber_esn0_db_for_ser (2, p) - res.ebn0_db;
@@ -646,7 +646,7 @@ main (int argc, char **argv)
   uint8_t     *tx_cadu = malloc ((size_t)NCADU * CADU_BITS);
   uint8_t     *tx_sym  = malloc (TOTAL_SYM);
   cg_result_t *res     = malloc (NPTS * sizeof *res);
-  conv_enc_t   conv;
+  dp_conv_enc_t   conv;
   int          fail = 0;
 
   if (!frames || !tx_cadu || !tx_sym || !res || build_frames (frames) != 0)

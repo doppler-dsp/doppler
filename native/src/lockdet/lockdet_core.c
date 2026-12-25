@@ -86,7 +86,7 @@ dp_lockdet_reset (dp_lockdet_state_t *state)
  * snapshot dp_lockdet_state_ok() rejects (see DP_DEFINE_POD_STATE_CHECKED in
  * dp_state.h). */
 DP_DEFINE_POD_STATE_CHECKED (dp_lockdet, dp_lockdet_state_t,
-                             LOCKDET_STATE_MAGIC, LOCKDET_STATE_VERSION,
+                             DP_LOCKDET_STATE_MAGIC, DP_LOCKDET_STATE_VERSION,
                              dp_lockdet_state_ok)
 
 void

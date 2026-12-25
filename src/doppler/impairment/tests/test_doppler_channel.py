@@ -239,7 +239,7 @@ def test_profile_is_independent_of_how_the_stream_was_chunked(
     be the same samples -- bit for bit, because nothing here maps a profile
     index to an output index any more: the carrier is read off the
     resampler's own position. The length is > one internal block
-    (DOPPLER_CHANNEL_MAX_BLOCK) so the old chord would have been re-cut, and
+    (DP_DOPPLER_CHANNEL_MAX_BLOCK) so the old chord would have been re-cut, and
     the block sizes are not divisors of each other. A test that only varied
     the SPLIT POINT passed against the broken version, because both halves
     fit one internal block.

@@ -36,7 +36,7 @@ main (void)
   for (int i = 0; i < 100; i++)
     body[i] = (uint8_t)(i * 7 + 3);
   const size_t n
-      = dp_wlan_mpdu (WLAN_MAC_DATA, header, 24, body, 100, psdu, sizeof psdu);
+      = dp_wlan_mpdu (DP_WLAN_MAC_DATA, header, 24, body, 100, psdu, sizeof psdu);
   printf ("--- 1. %zu octets in, a %zu-octet PSDU out ---\n", (size_t)124, n);
   ok &= (n == 128);
   ok &= (memcmp (psdu, header, 24) == 0);
@@ -57,7 +57,7 @@ main (void)
   const uint8_t digits[9] = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
   uint8_t       check[16];
   const size_t  nc
-      = dp_wlan_mpdu (WLAN_MAC_FCS, NULL, 0, digits, 9, check, sizeof check);
+      = dp_wlan_mpdu (DP_WLAN_MAC_FCS, NULL, 0, digits, 9, check, sizeof check);
   printf ("--- 2. The FCS ---\n    123456789 -> %02X %02X %02X %02X "
           "(the check value CBF43926, least significant octet first)\n\n",
           check[9], check[10], check[11], check[12]);
@@ -70,7 +70,7 @@ main (void)
   uint8_t        other[128];
   for (int i = 0; i < 100; i++)
     body[i] = (uint8_t)(i * 11 + 9);
-  dp_wlan_mpdu (WLAN_MAC_DATA, header, 24, body, 100, other, sizeof other);
+  dp_wlan_mpdu (DP_WLAN_MAC_DATA, header, 24, body, 100, other, sizeof other);
   const uint64_t b = dp_crc_bytes (&model, other, 128);
   printf ("--- 3. The CRC over a whole frame ---\n    %08llX and %08llX: ",
           (unsigned long long)a, (unsigned long long)b);

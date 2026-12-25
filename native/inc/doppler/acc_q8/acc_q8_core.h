@@ -240,9 +240,9 @@ void dp_acc_q8_madd(dp_acc_q8_state_t *state, const int8_t *a, size_t a_len, con
  * Whole-struct POD snapshot (pointer-free); the running 32-bit accumulator resumes exactly into an
  * identically-built instance. */
 /** @brief State-blob magic ('ACC8'); set_state() rejects any other. */
-#define ACC_Q8_STATE_MAGIC DP_FOURCC ('A', 'C', 'C', '8')
+#define DP_ACC_Q8_STATE_MAGIC DP_FOURCC ('A', 'C', 'C', '8')
 /** @brief State-blob layout version; set_state() rejects any other. */
-#define ACC_Q8_STATE_VERSION 1u
+#define DP_ACC_Q8_STATE_VERSION 1u
 /**
  * @brief Size in bytes of this object's state blob.
  * @param state  Must be non-NULL.

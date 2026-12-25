@@ -15,7 +15,7 @@
 /* ================================================================== */
 
 static inline void
-dl_push_even (hbdecim_state_t *r, float _Complex x)
+dl_push_even (dp_hbdecim_state_t *r, float _Complex x)
 {
   r->even_head                            = (r->even_head - 1) & r->even_mask;
   r->even_buf[r->even_head]               = x;
@@ -23,7 +23,7 @@ dl_push_even (hbdecim_state_t *r, float _Complex x)
 }
 
 static inline void
-dl_push_odd (hbdecim_state_t *r, float _Complex x)
+dl_push_odd (dp_hbdecim_state_t *r, float _Complex x)
 {
   r->odd_head                           = (r->odd_head - 1) & r->even_mask;
   r->odd_buf[r->odd_head]               = x;
@@ -34,7 +34,7 @@ dl_push_odd (hbdecim_state_t *r, float _Complex x)
 /* Per-output sample: symmetric FIR + pure-delay branch               */
 /* ================================================================== */
 
-static inline float _Complex compute_output (const hbdecim_state_t *r)
+static inline float _Complex compute_output (const dp_hbdecim_state_t *r)
 {
   const float *h    = r->h;
   size_t       N    = r->num_taps;
@@ -82,13 +82,13 @@ static inline float _Complex compute_output (const hbdecim_state_t *r)
 /* Lifecycle                                                           */
 /* ================================================================== */
 
-hbdecim_state_t *
+dp_hbdecim_state_t *
 dp_hbdecim_create (size_t num_taps, const float *h)
 {
   if (!num_taps || !h)
     return NULL;
 
-  hbdecim_state_t *r = calloc (1, sizeof (*r));
+  dp_hbdecim_state_t *r = calloc (1, sizeof (*r));
   if (!r)
     return NULL;
 
@@ -128,7 +128,7 @@ fail:
 }
 
 void
-dp_hbdecim_destroy (hbdecim_state_t *r)
+dp_hbdecim_destroy (dp_hbdecim_state_t *r)
 {
   if (!r)
     return;
@@ -139,7 +139,7 @@ dp_hbdecim_destroy (hbdecim_state_t *r)
 }
 
 void
-dp_hbdecim_reset (hbdecim_state_t *r)
+dp_hbdecim_reset (dp_hbdecim_state_t *r)
 {
   r->even_head   = 0;
   r->odd_head    = 0;
@@ -155,7 +155,7 @@ dp_hbdecim_reset (hbdecim_state_t *r)
  * delay rings (2*even_cap cf32 each). */
 
 size_t
-dp_hbdecim_state_bytes (const hbdecim_state_t *r)
+dp_hbdecim_state_bytes (const dp_hbdecim_state_t *r)
 {
   return sizeof (dp_state_hdr_t) + 2 * sizeof (size_t) + sizeof (int)
          + sizeof (float _Complex)
@@ -163,10 +163,10 @@ dp_hbdecim_state_bytes (const hbdecim_state_t *r)
 }
 
 void
-dp_hbdecim_get_state (const hbdecim_state_t *r, void *blob)
+dp_hbdecim_get_state (const dp_hbdecim_state_t *r, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_hbdecim_state_bytes (r));
-  dp_w_hdr (&w, HBDECIM_STATE_MAGIC, HBDECIM_STATE_VERSION,
+  dp_w_hdr (&w, DP_HBDECIM_STATE_MAGIC, DP_HBDECIM_STATE_VERSION,
             dp_hbdecim_state_bytes (r));
   dp_w_bytes (&w, &r->even_head, sizeof (size_t));
   dp_w_bytes (&w, &r->odd_head, sizeof (size_t));
@@ -177,10 +177,10 @@ dp_hbdecim_get_state (const hbdecim_state_t *r, void *blob)
 }
 
 int
-dp_hbdecim_set_state (hbdecim_state_t *r, const void *blob)
+dp_hbdecim_set_state (dp_hbdecim_state_t *r, const void *blob)
 {
   int rc = dp_state_validate (blob, dp_hbdecim_state_bytes (r),
-                              HBDECIM_STATE_MAGIC, HBDECIM_STATE_VERSION);
+                              DP_HBDECIM_STATE_MAGIC, DP_HBDECIM_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t rd = dp_reader_init (blob, dp_hbdecim_state_bytes (r));
@@ -211,14 +211,14 @@ dp_hbdecim_set_state (hbdecim_state_t *r, const void *blob)
 /* ================================================================== */
 
 double
-dp_hbdecim_get_rate (const hbdecim_state_t *r)
+dp_hbdecim_get_rate (const dp_hbdecim_state_t *r)
 {
   (void)r;
   return 0.5;
 }
 
 double
-dp_hbdecim_dc_gain (const hbdecim_state_t *r)
+dp_hbdecim_dc_gain (const dp_hbdecim_state_t *r)
 {
   /* Mirrors compute_output() with every input sample equal to 1: each of the
      num_taps/2 stored coefficients is applied to a symmetric PAIR, and the
@@ -230,7 +230,7 @@ dp_hbdecim_dc_gain (const hbdecim_state_t *r)
 }
 
 size_t
-dp_hbdecim_get_num_taps (const hbdecim_state_t *r)
+dp_hbdecim_get_num_taps (const dp_hbdecim_state_t *r)
 {
   return r->num_taps;
 }
@@ -240,13 +240,13 @@ dp_hbdecim_get_num_taps (const hbdecim_state_t *r)
 /* ================================================================== */
 
 size_t
-dp_hbdecim_consumed (const hbdecim_state_t *r)
+dp_hbdecim_consumed (const dp_hbdecim_state_t *r)
 {
   return r->consumed;
 }
 
 size_t
-dp_hbdecim_execute (hbdecim_state_t *r, const float _Complex *in,
+dp_hbdecim_execute (dp_hbdecim_state_t *r, const float _Complex *in,
                     size_t num_in, float _Complex *out, size_t max_out)
 {
   r->consumed = 0;
@@ -293,7 +293,7 @@ dp_hbdecim_execute (hbdecim_state_t *r, const float _Complex *in,
 }
 
 double
-dp_hbdecim_get_group_delay (const hbdecim_state_t *r)
+dp_hbdecim_get_group_delay (const dp_hbdecim_state_t *r)
 {
   /* The delay branch is the center tap: odd_dl[N/2] = x[2m + 1 - N] for N
      even, even_dl[N/2] = x[2m - (N - 1)] for N odd. Either way N - 1 inputs

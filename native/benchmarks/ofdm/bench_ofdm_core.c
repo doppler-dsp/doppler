@@ -39,8 +39,8 @@ layout (uint32_t n, uint32_t window, uint32_t count)
   if (!o || !map)
     exit (1);
   for (uint32_t i = 0; i < n; i++)
-    map[i] = (i >= n / 16 && i < n - n / 16 && i != n / 2) ? OFDM_DATA
-                                                           : OFDM_NULL;
+    map[i] = (i >= n / 16 && i < n - n / 16 && i != n / 2) ? DP_OFDM_DATA
+                                                           : DP_OFDM_NULL;
   const float _Complex pol[2] = { 1.0f, -1.0f };
   if (dp_ofdm_add_class (o, n, map, n, 0u, n / 4, window, 1.0, 1u) != 0
       || dp_ofdm_add_polarity (o, 0u, pol, 2u) != 0)
@@ -48,9 +48,9 @@ layout (uint32_t n, uint32_t window, uint32_t count)
   const int32_t pk[4] = { -(int32_t)(n / 4), -(int32_t)(n / 8),
                           (int32_t)(n / 8), (int32_t)(n / 4) };
   for (int i = 0; i < 4; i++)
-    if (dp_ofdm_add_fixed (o, 0u, OFDM_ALL_PHASES, pk[i], 1.0) != 0)
+    if (dp_ofdm_add_fixed (o, 0u, DP_OFDM_ALL_PHASES, pk[i], 1.0) != 0)
       exit (1);
-  if (dp_ofdm_add_run (o, 0u, count, OFDM_CP_DEFAULT, 0u, 0u) != 0)
+  if (dp_ofdm_add_run (o, 0u, count, DP_OFDM_CP_DEFAULT, 0u, 0u) != 0)
     exit (1);
   free (map);
   return o;

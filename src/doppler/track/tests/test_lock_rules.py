@@ -68,8 +68,8 @@ LITERAL_BUT_STATED = {
         "header": f"{INC}/ratesync/ratesync_core.h",
         "names": [
             "dp_det_verify_count",
-            "RATESYNC_LOCK_PFA",
-            "RATESYNC_LOCK_PD",
+            "DP_RATESYNC_LOCK_PFA",
+            "DP_RATESYNC_LOCK_PD",
         ],
         "recomputed_by": "native/tests/ratesync/test_ratesync_core.c",
     },

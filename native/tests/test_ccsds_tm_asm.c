@@ -24,7 +24,7 @@
 int
 main (void)
 {
-  uint8_t marker[CCSDS_TM_ASM_BITS];
+  uint8_t marker[DP_CCSDS_TM_ASM_BITS];
   dp_ccsds_tm_asm_bits (marker);
 
   /* ── 1. the marker is the published constant, MSB-first ───────────────── */
@@ -32,7 +32,7 @@ main (void)
     /* 0x1ACFFC1D, figure 9-1: the first transmitted bit is the top of 0x1A.
        Spelled out rather than shifted, so this is a transcription of the
        standard and not a second copy of the code under test. */
-    static const uint8_t published[CCSDS_TM_ASM_BITS] = {
+    static const uint8_t published[DP_CCSDS_TM_ASM_BITS] = {
       0, 0, 0, 1, 1, 0, 1, 0, /* 1A */
       1, 1, 0, 0, 1, 1, 1, 1, /* CF */
       1, 1, 1, 1, 1, 1, 0, 0, /* FC */
@@ -48,12 +48,12 @@ main (void)
     {
       N = 400
     };
-    for (size_t at = 0; at + CCSDS_TM_ASM_BITS <= N; at += 37)
+    for (size_t at = 0; at + DP_CCSDS_TM_ASM_BITS <= N; at += 37)
       {
         /* Zeros around it: the marker is the only thing to find, so a hit
            anywhere else is the search inventing one. */
         uint8_t            bits[N] = { 0 };
-        ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
+        dp_ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
         memcpy (bits + at, marker, sizeof marker);
         DP_REQUIRE (dp_ccsds_tm_asm_find (bits, N, 0u, &hit));
         DP_CHECK_MSG (hit.offset == at,
@@ -66,11 +66,11 @@ main (void)
        `<=` passes every case above while losing exactly this one -- a frame
        flush against the end of a capture. */
     uint8_t            bits[N] = { 0 };
-    ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
-    memcpy (bits + (N - CCSDS_TM_ASM_BITS), marker, sizeof marker);
+    dp_ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
+    memcpy (bits + (N - DP_CCSDS_TM_ASM_BITS), marker, sizeof marker);
     DP_REQUIRE_MSG (dp_ccsds_tm_asm_find (bits, N, 0u, &hit),
                     "a marker at the last possible offset must be found");
-    DP_CHECK (hit.offset == N - CCSDS_TM_ASM_BITS);
+    DP_CHECK (hit.offset == N - DP_CCSDS_TM_ASM_BITS);
   }
 
   /* ── 3. a complemented stream is found, and SAID to be complemented ────────
@@ -87,10 +87,10 @@ main (void)
       N = 200
     };
     uint8_t            bits[N];
-    ccsds_tm_asm_hit_t hit = { 999u, -1, 999u };
+    dp_ccsds_tm_asm_hit_t hit = { 999u, -1, 999u };
     for (size_t i = 0; i < N; i++)
       bits[i] = 1u; /* the complement of the zero background */
-    for (unsigned i = 0; i < CCSDS_TM_ASM_BITS; i++)
+    for (unsigned i = 0; i < DP_CCSDS_TM_ASM_BITS; i++)
       bits[64 + i] = (uint8_t)(marker[i] ^ 1u);
     DP_REQUIRE (dp_ccsds_tm_asm_find (bits, N, 0u, &hit));
     DP_CHECK (hit.offset == 64u && hit.errors == 0u);
@@ -115,7 +115,7 @@ main (void)
     bits[32 + 11] ^= 1u;
     bits[32 + 29] ^= 1u;
 
-    ccsds_tm_asm_hit_t hit = { 999u, -1, 999u };
+    dp_ccsds_tm_asm_hit_t hit = { 999u, -1, 999u };
     DP_CHECK_MSG (!dp_ccsds_tm_asm_find (bits, N, 2u, &hit),
                   "three errors must not be found at a tolerance of two");
     DP_REQUIRE (dp_ccsds_tm_asm_find (bits, N, 3u, &hit));
@@ -151,7 +151,7 @@ main (void)
     for (size_t i = 0; i < N; i++)
       bits[i] = (uint8_t)(dp_xs32 (&st) & 1u);
 
-    ccsds_tm_asm_hit_t hit = { 999u, -1, 999u };
+    dp_ccsds_tm_asm_hit_t hit = { 999u, -1, 999u };
     DP_CHECK_MSG (!dp_ccsds_tm_asm_find (bits, N, 2u, &hit),
                   "random data must not produce a sync hit");
   }
@@ -178,7 +178,7 @@ main (void)
       BEST  = 180 /* clean */
     };
     uint8_t            bits[N] = { 0 };
-    ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
+    dp_ccsds_tm_asm_hit_t hit     = { 999u, -1, 999u };
 
     memcpy (bits + FIRST, marker, sizeof marker);
     bits[FIRST + 2] ^= 1u;
@@ -206,8 +206,8 @@ main (void)
 
   /* ── 7. the refusals ──────────────────────────────────────────────────── */
   {
-    uint8_t            bits[CCSDS_TM_ASM_BITS - 1] = { 0 };
-    ccsds_tm_asm_hit_t hit                         = { 999u, -1, 999u };
+    uint8_t            bits[DP_CCSDS_TM_ASM_BITS - 1] = { 0 };
+    dp_ccsds_tm_asm_hit_t hit                         = { 999u, -1, 999u };
     DP_CHECK_MSG (!dp_ccsds_tm_asm_find (bits, sizeof bits, 32u, &hit),
                   "a run shorter than the marker cannot contain one");
     DP_CHECK_MSG (hit.offset == 999u,

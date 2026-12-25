@@ -88,7 +88,7 @@ proven.
 
 1. **The primitive is general.** The modulator knows nothing of any
     standard. A preset is a configuration of it, the way `dp_CCSDS_TM_CONV`
-    configures `conv_code_t`; and no field of the layout exists for one
+    configures `dp_conv_code_t`; and no field of the layout exists for one
     standard alone.
 1. **One shape, from the first slice.** The public API is the layout; no
     narrower API is shipped first and widened later. The shape was checked
@@ -116,7 +116,7 @@ proven.
 | ----------------------------------- | ---------------------------------------------- | ---------------------------------------------- |
 | inverse transform, any length       | exists                                         | `fft`: `dp_fft_create`, `dp_fft_execute_cf32`  |
 | scrambler sequence                  | exists                                         | `pn`                                           |
-| convolutional code, with puncturing | built (#3113); the pattern is in `conv_code_t` | `conv`, `conv_enc`, `viterbi`                  |
+| convolutional code, with puncturing | built (#3113); the pattern is in `dp_conv_code_t` | `conv`, `conv_enc`, `viterbi`                  |
 | interleaver, first permutation      | exists                                         | `dp_interleave_index`                          |
 | BPSK and QPSK map                   | exists                                         | `mpsk`: `dp_mpsk_map`                          |
 | 16- to 1024-point QAM map           | built (#3115)                                  | `mpsk` module: `qam_map`, `qam_demap`          |
@@ -127,7 +127,7 @@ proven.
 
 What the built pieces are, as this page uses them:
 
-- **Puncturing** is a pair of fields of `conv_code_t`, `punct_period` and
+- **Puncturing** is a pair of fields of `dp_conv_code_t`, `punct_period` and
     `punct_mask`, so the encoder and the decoder read one description. It is
     a constructor argument of `ConvEncoder` and `Viterbi` and a reject key of
     their state blobs, not a setter. The decoder inserts a 0.0 log-likelihood
@@ -152,10 +152,10 @@ are the proposed C declaration.
 
 ```c
 typedef struct {            /* one entry of a class's fixed pattern       */
-  uint32_t phase;           /* pattern phase, or OFDM_ALL_PHASES          */
+  uint32_t phase;           /* pattern phase, or DP_OFDM_ALL_PHASES          */
   int32_t  k;               /* subcarrier, -(n_fft/2) and up              */
   float _Complex value;     /* a pilot, a training value, a boosted pilot */
-} ofdm_fixed_t;
+} dp_ofdm_fixed_t;
 
 typedef struct {            /* one kind of OFDM symbol                    */
   uint32_t n_fft;           /* transform length OF THIS CLASS             */
@@ -164,24 +164,24 @@ typedef struct {            /* one kind of OFDM symbol                    */
   uint32_t cyclic_prefix;   /* default cyclic prefix, samples             */
   uint32_t window;          /* window transition, samples                 */
   double   scale;           /* multiplies the transform output            */
-  const uint8_t *subcarrier_map;       /* n_fft entries, OFDM_DATA or     */
-                                       /* OFDM_NULL, index k + n_fft/2    */
+  const uint8_t *subcarrier_map;       /* n_fft entries, DP_OFDM_DATA or     */
+                                       /* DP_OFDM_NULL, index k + n_fft/2    */
   const float _Complex *subcarrier_gain; /* n_fft complex multipliers on  */
                                        /* the grid, or NULL for all ones  */
   uint32_t n_phase;         /* period of the fixed pattern, in OFDM symbols */
-  const ofdm_fixed_t *fixed;           /* sorted by (phase, k)            */
+  const dp_ofdm_fixed_t *fixed;           /* sorted by (phase, k)            */
   uint32_t n_fixed;
   const float _Complex *polarity;      /* per-OFDM-symbol scalar on the   */
   uint32_t n_polarity;                 /* fixed entries; NULL for none    */
-} ofdm_class_t;
+} dp_ofdm_class_t;
 
 typedef struct {            /* a run of OFDM symbols of one class         */
   uint32_t class_index;     /* index into the layout's classes            */
   uint32_t count;
-  uint32_t cyclic_prefix;   /* per-run override, or OFDM_CP_DEFAULT       */
+  uint32_t cyclic_prefix;   /* per-run override, or DP_OFDM_CP_DEFAULT       */
   uint32_t polarity_offset; /* offset into `polarity` for the run's first */
   uint32_t first_phase;     /* pattern phase of the run's first OFDM sym  */
-} ofdm_run_t;
+} dp_ofdm_run_t;
 ```
 
 `scale` multiplies the transform output. A signal whose standard normalizes

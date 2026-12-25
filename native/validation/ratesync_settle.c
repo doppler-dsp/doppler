@@ -47,7 +47,7 @@ chord (int pulse, double sps, size_t m, double tau)
       st += ted[i];
     }
   printf ("open loop %-5s sps %g offset %+.4f symbol: detector slope %.3f\n",
-          pulse == RATESYNC_PULSE_RRC ? "rrc" : "iandd", sps, se / 1950.0,
+          pulse == DP_RATESYNC_PULSE_RRC ? "rrc" : "iandd", sps, se / 1950.0,
           st / se);
   return st / se;
 }
@@ -65,22 +65,22 @@ rows (int check)
     int    expect; /* 1 settled by the figure, -1 not, 0 printed only */
     int    in_check;
   } row[] = {
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.25, 1, 0 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.375, 1, 0 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.4375, 1, 0 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.625, 1, 0 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.6875, 1, 0 },
+    { DP_RATESYNC_PULSE_RRC, 4.0, 2, 0.25, 1, 0 },
+    { DP_RATESYNC_PULSE_RRC, 4.0, 2, 0.375, 1, 0 },
+    { DP_RATESYNC_PULSE_RRC, 4.0, 2, 0.4375, 1, 0 },
+    { DP_RATESYNC_PULSE_RRC, 4.0, 2, 0.625, 1, 0 },
+    { DP_RATESYNC_PULSE_RRC, 4.0, 2, 0.6875, 1, 0 },
     /* starts of 0.31, 0.37 and 0.44 symbol */
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.8125, 0, 0 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.125, -1, 0 },
-    { RATESYNC_PULSE_RRC, 4.0, 2, 0.0625, -1, 1 },
+    { DP_RATESYNC_PULSE_RRC, 4.0, 2, 0.8125, 0, 0 },
+    { DP_RATESYNC_PULSE_RRC, 4.0, 2, 0.125, -1, 0 },
+    { DP_RATESYNC_PULSE_RRC, 4.0, 2, 0.0625, -1, 1 },
     /* the rectangle */
-    { RATESYNC_PULSE_IANDD, 4.0, 4, 0.25, -1, 0 },
-    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.125, -1, 0 },
-    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.25, -1, 1 },
-    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.375, -1, 0 },
-    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.5, -1, 0 },
-    { RATESYNC_PULSE_IANDD, 8.0, 4, 0.625, -1, 0 },
+    { DP_RATESYNC_PULSE_IANDD, 4.0, 4, 0.25, -1, 0 },
+    { DP_RATESYNC_PULSE_IANDD, 8.0, 4, 0.125, -1, 0 },
+    { DP_RATESYNC_PULSE_IANDD, 8.0, 4, 0.25, -1, 1 },
+    { DP_RATESYNC_PULSE_IANDD, 8.0, 4, 0.375, -1, 0 },
+    { DP_RATESYNC_PULSE_IANDD, 8.0, 4, 0.5, -1, 0 },
+    { DP_RATESYNC_PULSE_IANDD, 8.0, 4, 0.625, -1, 0 },
   };
   for (size_t i = 0; i < sizeof row / sizeof *row; i++)
     {
@@ -94,7 +94,7 @@ rows (int check)
         continue;
       printf ("%-5s sps %g start %+.4f symbol, worst residual from symbol %d "
               "%.5f = %.1f%% of it, %d symbols over the bound\n",
-              row[i].pulse == RATESYNC_PULSE_RRC ? "rrc" : "iandd", row[i].sps,
+              row[i].pulse == DP_RATESYNC_PULSE_RRC ? "rrc" : "iandd", row[i].sps,
               r.start, r.from, r.worst, 100.0 * r.worst / fabs (r.start),
               r.over);
       if (row[i].expect > 0)
@@ -108,9 +108,9 @@ int
 main (int argc, char **argv)
 {
   const int check = argc > 1 && strcmp (argv[1], "--check") == 0;
-  DP_CHECK (chord (RATESYNC_PULSE_RRC, 4.0, 2, 0.4375) > 0.9);
-  DP_CHECK (chord (RATESYNC_PULSE_IANDD, 8.0, 4, 0.125) < 0.9);
-  DP_CHECK (chord (RATESYNC_PULSE_IANDD, 64.0, 4, 0.875) < 0.9);
+  DP_CHECK (chord (DP_RATESYNC_PULSE_RRC, 4.0, 2, 0.4375) > 0.9);
+  DP_CHECK (chord (DP_RATESYNC_PULSE_IANDD, 8.0, 4, 0.125) < 0.9);
+  DP_CHECK (chord (DP_RATESYNC_PULSE_IANDD, 64.0, 4, 0.875) < 0.9);
   rows (check);
   DP_TEST_END ("validate_ratesync_settle");
 }

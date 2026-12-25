@@ -34,9 +34,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* CCSDS 131.0-B-3 section 3.3, as a conv_code_t: G1 = 171, G2 = 133 octal,
+/* CCSDS 131.0-B-3 section 3.3, as a dp_conv_code_t: G1 = 171, G2 = 133 octal,
    with the inversion on the SECOND output and nothing else. */
-static const conv_code_t CCSDS
+static const dp_conv_code_t CCSDS
     = { .k = 7u, .n = 2u, .poly = { 0171u, 0133u }, .invert = 0x2u };
 
 /* The same code as the OBJECT takes it: the array is the code, and its
@@ -61,7 +61,7 @@ main (void)
     DP_CHECK_MSG (dp_viterbi_create (POLY, 0, 7u, 0u, 35u, 0u, 0u) == NULL,
                   "zero polynomials is not a code");
     DP_CHECK_MSG (
-        dp_viterbi_create (POLY, CONV_N_MAX + 1u, 7u, 0u, 35u, 0u, 0u) == NULL,
+        dp_viterbi_create (POLY, DP_CONV_N_MAX + 1u, 7u, 0u, 35u, 0u, 0u) == NULL,
         "more polynomials than the code family admits");
 
     dp_viterbi_state_t *v = dp_viterbi_create (POLY, 2, 7u, 0u, 35u, 0u, 0u);
@@ -77,13 +77,13 @@ main (void)
 
   /* ── 2. the declared constructor agrees with the struct one ────────────
    *
-   * Two ways in, one decoder: the manifest cannot express a conv_code_t, so
+   * Two ways in, one decoder: the manifest cannot express a dp_conv_code_t, so
    * the object takes the polynomials and assembles it. If the two disagreed,
    * the Python face would be decoding with a different code than the C
    * callers, which is the kind of divergence nobody would look for.
    */
   {
-    const conv_code_t c
+    const dp_conv_code_t c
         = { .k = 7u, .n = 2u, .poly = { 0171u, 0133u }, .invert = 0u };
     dp_viterbi_state_t *a = dp_viterbi_create (POLY, 2, 7u, 0u, 60u, 0u, 0u);
     dp_viterbi_state_t *b = dp_viterbi_create_code (&c, 60u);
@@ -113,9 +113,9 @@ main (void)
     for (int i = 0; i < N; i++)
       in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
 
-    conv_enc_t e;
+    dp_conv_enc_t e;
     dp_conv_enc_init (&e);
-    const conv_code_t c
+    const dp_conv_code_t c
         = { .k = 7u, .n = 2u, .poly = { 0171u, 0133u }, .invert = 0u };
     const size_t ns = dp_conv_encode (&e, &c, in, N, sym, sizeof sym);
     DP_REQUIRE (ns == (size_t)N * 2u);
@@ -144,7 +144,7 @@ main (void)
    * metric table and the traceback all have k or n in them.
    */
   {
-    static const conv_code_t CODES[] = {
+    static const dp_conv_code_t CODES[] = {
       { .k      = 3u,
         .n      = 2u,
         .poly   = { 07u, 05u },
@@ -176,19 +176,19 @@ main (void)
       N = 400
     };
     uint8_t in[N];
-    uint8_t sym[N * CONV_N_MAX];
-    float   llr[N * CONV_N_MAX];
+    uint8_t sym[N * DP_CONV_N_MAX];
+    float   llr[N * DP_CONV_N_MAX];
     uint8_t dec[N];
 
     for (size_t ci = 0; ci < sizeof CODES / sizeof CODES[0]; ci++)
       {
-        const conv_code_t *c     = &CODES[ci];
+        const dp_conv_code_t *c     = &CODES[ci];
         const size_t       depth = 5u * c->k + 25u;
         uint32_t           st    = 1000u + (uint32_t)ci;
         for (int i = 0; i < N; i++)
           in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
 
-        conv_enc_t e;
+        dp_conv_enc_t e;
         dp_conv_enc_init (&e);
         const size_t ns = dp_conv_encode (&e, c, in, N, sym, sizeof sym);
         DP_REQUIRE (ns == (size_t)N * c->n);
@@ -235,7 +235,7 @@ main (void)
     uint32_t st = 31337u;
     for (int i = 0; i < N; i++)
       in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
-    conv_enc_t e;
+    dp_conv_enc_t e;
     dp_conv_enc_init (&e);
     dp_conv_encode (&e, &CCSDS, in, N, sym, sizeof sym);
 
@@ -283,7 +283,7 @@ main (void)
       N     = 500,
       DEPTH = 8
     };
-    const conv_code_t ident
+    const dp_conv_code_t ident
         = { .k = 2u, .n = 1u, .poly = { 2u }, .invert = 0u };
     DP_REQUIRE (dp_conv_code_valid (&ident));
 
@@ -348,7 +348,7 @@ main (void)
     uint32_t st = 5150u;
     for (int i = 0; i < N; i++)
       in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
-    conv_enc_t e;
+    dp_conv_enc_t e;
     dp_conv_enc_init (&e);
     dp_conv_encode (&e, &CCSDS, in, N, sym, sizeof sym);
     to_llr (sym, 2u * N, llr, 4.0f);
@@ -406,19 +406,19 @@ main (void)
 
     /* Three codes: CCSDS, an uninverted rate 1/2, and a rate 1/3 -- the last
        is what makes "n hypotheses" a test rather than a spelling. */
-    const conv_code_t codes[3]
+    const dp_conv_code_t codes[3]
         = { CCSDS,
             { .k = 7u, .n = 2u, .poly = { 0171u, 0133u }, .invert = 0u },
             { .k = 5u, .n = 3u, .poly = { 025u, 033u, 037u }, .invert = 0u } };
 
     for (size_t ci = 0; ci < 3u; ci++)
       {
-        const conv_code_t *c  = &codes[ci];
+        const dp_conv_code_t *c  = &codes[ci];
         uint32_t           st = 24601u + (uint32_t)ci;
         for (int i = 0; i < N; i++)
           in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
 
-        conv_enc_t e;
+        dp_conv_enc_t e;
         dp_conv_enc_init (&e);
         const size_t ns = dp_conv_encode (&e, c, in, N, sym, sizeof sym);
         to_llr (sym, ns, llr, 4.0f);
@@ -434,7 +434,7 @@ main (void)
 
         /* Every OTHER alignment must be far away — see the note above on
            why the floor is a tenth and not a half. */
-        node_sync_t ns_res;
+        dp_node_sync_t ns_res;
         DP_REQUIRE (dp_node_sync_scan (v, llr, ns, &ns_res));
         DP_CHECK_MSG (ns_res.phase == 0u,
                       "the scan must pick the alignment the stream is on");
@@ -447,7 +447,7 @@ main (void)
         /* Shift the stream by one symbol and the answer must move by one,
            for every rate -- this is the slip case, and it is why the scan
            takes its window rather than holding state. */
-        node_sync_t shifted;
+        dp_node_sync_t shifted;
         DP_REQUIRE (dp_node_sync_scan (v, llr + 1, ns - 1u, &shifted));
         DP_CHECK_MSG (shifted.phase == c->n - 1u,
                       "a one-symbol slip must move the winning phase by one");
@@ -506,7 +506,7 @@ main (void)
     for (int i = 0; i < N; i++)
       in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
 
-    conv_enc_t e;
+    dp_conv_enc_t e;
     dp_conv_enc_init (&e);
     dp_conv_encode (&e, &CCSDS, in, N, sym, sizeof sym);
     to_llr (sym, 2u * N, llr, 4.0f);
@@ -537,7 +537,7 @@ main (void)
    * `d_free` is the minimum Hamming weight of a nonzero codeword, which for a
    * convolutional code is the lightest path that leaves the all-zero state
    * and returns to it. Computed here by relaxation over the trellis the
-   * DESCRIPTION defines — `dp_conv_outputs` and `conv_next_state`, the same
+   * DESCRIPTION defines — `dp_conv_outputs` and `dp_conv_next_state`, the same
    * two a decoder builds from — and compared against values the literature
    * publishes for these codes. Nothing in doppler can choose them.
    *
@@ -550,7 +550,7 @@ main (void)
   {
     const struct
     {
-      conv_code_t code;
+      dp_conv_code_t code;
       unsigned    d_free;
       const char *who;
     } known[3] = {
@@ -569,9 +569,9 @@ main (void)
 
     for (size_t ki = 0; ki < 3u; ki++)
       {
-        const conv_code_t *c = &known[ki].code;
-        const uint32_t     S = conv_states (c);
-        unsigned           w[1u << (CONV_K_MAX - 1)];
+        const dp_conv_code_t *c = &known[ki].code;
+        const uint32_t     S = dp_conv_states (c);
+        unsigned           w[1u << (DP_CONV_K_MAX - 1)];
 
         /* Weight of a branch, with the inversion taken back out. */
 #define BRANCH_W(st, b)                                                       \
@@ -584,7 +584,7 @@ main (void)
 
         /* Leave the all-zero state on a 1 — every nonzero codeword starts
            that way — and relax until nothing moves. */
-        w[conv_next_state (c, 0u, 1u)] = BRANCH_W (0u, 1u);
+        w[dp_conv_next_state (c, 0u, 1u)] = BRANCH_W (0u, 1u);
         for (uint32_t pass = 0; pass < S + 2u; pass++)
           {
             int moved = 0;
@@ -594,7 +594,7 @@ main (void)
                   continue;
                 for (unsigned b = 0; b < 2u; b++)
                   {
-                    const uint32_t ns = conv_next_state (c, st, b);
+                    const uint32_t ns = dp_conv_next_state (c, st, b);
                     if (ns == 0u && b == 0u)
                       continue; /* the merge itself is scored below */
                     const unsigned cand = w[st] + BRANCH_W (st, b);
@@ -613,7 +613,7 @@ main (void)
         unsigned d = INF;
         for (uint32_t st = 0; st < S; st++)
           {
-            if (w[st] == INF || conv_next_state (c, st, 0u) != 0u)
+            if (w[st] == INF || dp_conv_next_state (c, st, 0u) != 0u)
               continue;
             const unsigned cand = w[st] + BRANCH_W (st, 0u);
             if (cand < d)
@@ -629,7 +629,7 @@ main (void)
   {
     uint8_t     out[16];
     float       llr[16];
-    conv_code_t bad = CCSDS;
+    dp_conv_code_t bad = CCSDS;
     bad.poly[0]     = 0u;
 
     DP_CHECK (dp_viterbi_create_code (&bad, 60u) == NULL);
@@ -681,7 +681,7 @@ main (void)
     uint32_t     st = 90210u;
     for (int i = 0; i < N; i++)
       in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
-    conv_enc_t e;
+    dp_conv_enc_t e;
     dp_conv_enc_init (&e);
     dp_conv_encode (&e, &CCSDS, in, N, sym, sizeof sym);
     to_llr (sym, 2u * N, llr, 3.0f);
@@ -736,16 +736,16 @@ main (void)
     DP_REQUIRE (cb != NULL);
     dp_viterbi_get_state (a, cb);
 
-    conv_code_t uninverted = CCSDS;
+    dp_conv_code_t uninverted = CCSDS;
     uninverted.invert      = 0u;
-    conv_code_t otherpoly  = CCSDS;
+    dp_conv_code_t otherpoly  = CCSDS;
     otherpoly.poly[0]      = 0155u; /* still k bits, still non-zero */
-    const conv_code_t K9
+    const dp_conv_code_t K9
         = { .k = 9u, .n = 2u, .poly = { 0753u, 0561u }, .invert = 0u };
 
     const struct
     {
-      const conv_code_t *code;
+      const dp_conv_code_t *code;
       size_t             depth;
       const char        *why;
     } rejects[] = {
@@ -842,7 +842,7 @@ main (void)
     };
     for (size_t q = 0; q < sizeof pat / sizeof pat[0]; q++)
       {
-        conv_code_t c  = CCSDS;
+        dp_conv_code_t c  = CCSDS;
         c.punct_period = pat[q].period;
         c.punct_mask   = pat[q].mask;
         DP_REQUIRE (dp_conv_code_valid (&c));
@@ -851,7 +851,7 @@ main (void)
         uint32_t st = 31337u + (uint32_t)q;
         for (int i = 0; i < NB; i++)
           in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
-        conv_enc_t e;
+        dp_conv_enc_t e;
         dp_conv_enc_init (&e);
         dp_conv_encode (&e, &CCSDS, in, NB, mother, sizeof mother);
         dp_conv_enc_init (&e);
@@ -928,7 +928,7 @@ main (void)
   /* ── 9b. clean round trip, and the refusal of a length that ends
    *        mid-input ───────────────────────────────────────────────────── */
   {
-    conv_code_t c  = CCSDS;
+    dp_conv_code_t c  = CCSDS;
     c.punct_period = 3u;
     c.punct_mask   = 0x27u;
     enum
@@ -940,7 +940,7 @@ main (void)
     uint32_t st = 9u;
     for (int i = 0; i < NB; i++)
       in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
-    conv_enc_t e;
+    dp_conv_enc_t e;
     dp_conv_enc_init (&e);
     const size_t ntx = dp_conv_encode (&e, &c, in, NB, tx, sizeof tx);
     to_llr (tx, ntx, llr, 4.0f);
@@ -966,7 +966,7 @@ main (void)
                   "a refusal leaves the decoder untouched");
 
     /* node synchronization is not defined for a punctured code */
-    node_sync_t ns;
+    dp_node_sync_t ns;
     DP_CHECK_MSG (dp_node_sync_scan (v, llr, ntx, &ns) == 0
                       && dp_node_sync_score (v, llr, ntx) == 0u,
                   "node sync declines a punctured code");
@@ -975,7 +975,7 @@ main (void)
 
   /* ── 9c. the state blob: phase is running state, pattern a reject key ──*/
   {
-    conv_code_t c  = CCSDS;
+    dp_conv_code_t c  = CCSDS;
     c.punct_period = 3u;
     c.punct_mask   = 0x27u;
     enum
@@ -987,7 +987,7 @@ main (void)
     uint32_t st = 777u;
     for (int i = 0; i < NB; i++)
       in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
-    conv_enc_t e;
+    dp_conv_enc_t e;
     dp_conv_enc_init (&e);
     const size_t ntx = dp_conv_encode (&e, &c, in, NB, tx, sizeof tx);
     for (size_t i = 0; i < ntx; i++)
@@ -1031,7 +1031,7 @@ main (void)
     dp_viterbi_destroy (cold);
 
     /* the pattern is a reject key; the sizes are equal */
-    conv_code_t d         = CCSDS;
+    dp_conv_code_t d         = CCSDS;
     d.punct_period        = 3u;
     d.punct_mask          = 0x2Fu;
     dp_viterbi_state_t *o = dp_viterbi_create_code (&d, 40u);

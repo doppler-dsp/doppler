@@ -1,6 +1,6 @@
 # frame — a frame's bit layout, describable from Python.
 #
-# The RECEIVE half of the frame story. A description (`wfm_frame_desc_t`,
+# The RECEIVE half of the frame story. A description (`dp_wfm_frame_desc_t`,
 # native/inc/doppler/wfm/wfm_frame.h) is what the generator builds a frame from
 # and what `dp_wfm_frame_desc_crc_ok()` scores one against; until now only C
 # could hold one, so `doppler.ber.FrameMeter` --
@@ -201,7 +201,7 @@ arg_type = "void"
 return_type = "int"
 error_negative = true
 error = "ValueError"
-error_message = "cannot append a data field: len is 0 or past the Field grammar's bound (WFM_FIELD_MAX_BITS), or the description is full, already built, or already carries the name"
+error_message = "cannot append a data field: len is 0 or past the Field grammar's bound (DP_WFM_FIELD_MAX_BITS), or the description is full, already built, or already carries the name"
 params = [
     { name = "name", type = "const char *" },
     { name = "len", type = "size_t" },
@@ -303,7 +303,7 @@ doc = "Symbol errors the last deframe() repaired. Margin being spent, visible be
 name = "check"
 doc = "Undo the description's stages over a received frame and report what was found -- the receive mirror of `bits()`, reading the same description, so a transmitter and a receiver holding the same `Frame` cannot disagree about which stage covered what. This is the truth-free frame error rate on a CODED link: it needs no payload truth, so it works on a real capture, and an outer code is a strictly better detector than a CRC because it reports how much repair it took rather than one bit of right-or-wrong. `checked` is smaller than `stages` when the description names a stage the receiver does not reverse here -- the inner code is the case, being undone before frame synchronisation -- and such a stage is reported as not checked, never as passed."
 arg_type = "void"
-return_type = "frame_check_t"
+return_type = "dp_frame_check_t"
 single = true
 record_name = "FrameCheck"
 record_doc = "What checking one received frame found. `ok == units` is the verdict; `symbols` is what it cost, which is margin being spent and is visible before it is lost."
@@ -375,5 +375,5 @@ name = "_capsule"
 type = "capsule"
 capsule = "doppler.wfm.frame_desc"
 expr = "&self->handle->d"
-capsule_type = "wfm_frame_desc_t *"
-doc = "The description as a `doppler.wfm.frame_desc` capsule (a borrowed `wfm_frame_desc_t *`), the handle a composer source's `frame=` copies from. Valid while this object lives."
+capsule_type = "dp_wfm_frame_desc_t *"
+doc = "The description as a `doppler.wfm.frame_desc` capsule (a borrowed `dp_wfm_frame_desc_t *`), the handle a composer source's `frame=` copies from. Valid while this object lives."

@@ -341,10 +341,10 @@ main (void)
     DP_CHECK (dp_wfm_zadoff_chu (21, 63, NULL, 0, &why) == 0 && why
               && strstr (why, "factor"));
     DP_CHECK (dp_wfm_zadoff_chu (1, 1, NULL, 0, NULL) == 0);
-    DP_CHECK (dp_wfm_zadoff_chu (1, WFM_ZADOFF_CHU_MAX + 1u, NULL, 0, NULL)
+    DP_CHECK (dp_wfm_zadoff_chu (1, DP_WFM_ZADOFF_CHU_MAX + 1u, NULL, 0, NULL)
               == 0);
-    DP_CHECK (dp_wfm_zadoff_chu (1, WFM_ZADOFF_CHU_MAX, NULL, 0, NULL)
-              == WFM_ZADOFF_CHU_MAX);
+    DP_CHECK (dp_wfm_zadoff_chu (1, DP_WFM_ZADOFF_CHU_MAX, NULL, 0, NULL)
+              == DP_WFM_ZADOFF_CHU_MAX);
     why = NULL;
     DP_CHECK (dp_wfm_zadoff_chu (25, 63, zc, 62, &why) == 0 && why
               && strstr (why, "output"));

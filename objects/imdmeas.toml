@@ -43,7 +43,7 @@ default = "0.0"
 name = "analyze"
 doc = "Two-tone IMD/TOI of a real capture (finds the two strongest tones)."
 arg_type = "float"
-return_type = "imd_meas_t"
+return_type = "dp_imd_meas_t"
 nogil = true
 result_fields = [
     {name = "f1", type = "double"},

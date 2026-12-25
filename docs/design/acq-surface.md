@@ -345,7 +345,7 @@ Each listed cell is then reported (`acq_report_peaks()`):
 - **Its tile**: near a tile edge both neighboring tiles read an emitter at
     the same row, so the block's raw epochs are correlated at the row's
     frequency and one epoch rate either side, and the strongest of the three
-    names the tile (`search_resolve_tile_alias()`).
+    names the tile (`dp_search_resolve_tile_alias()`).
 - **The twin rule**: a pick within the zone of an already-listed pick's lag,
     at any row, is held for one dwell and listed only if, on the previous
     dwell, a pick stood at the same native row and within the zone of its

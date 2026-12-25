@@ -214,7 +214,7 @@ static dp_wfm_synth_state_t *
 make_emitter (const uint8_t *code, uint32_t seed)
 {
   return dp_dsss_cont_emitter (code, SF, SPC, FS, 0.0, CHIP_RATE / SYM_RATE,
-                               seed, WFM_DSSS_DATA_PRBS, NULL, 0);
+                               seed, DP_WFM_DSSS_DATA_PRBS, NULL, 0);
 }
 
 /* carrier_hz 0: the receiver is not told its carrier. */
@@ -297,7 +297,7 @@ run_trial (const uint8_t *code, int ev, double cn0_dbhz, uint32_t seed,
         bitsb[i] = dp_bit (&draw) > 0;
       synb = dp_dsss_cont_emitter (code, SF, SPC, FS, 0.0,
                                    CHIP_RATE / SYM_RATE, seed + 1000u,
-                                   WFM_DSSS_DATA_BITS, bitsb, NB_BITS);
+                                   DP_WFM_DSSS_DATA_BITS, bitsb, NB_BITS);
       chb  = dp_doppler_channel_create (FS, CARRIER_HZ, xppm, 0.0);
       if (!synb || !chb)
         return 1;

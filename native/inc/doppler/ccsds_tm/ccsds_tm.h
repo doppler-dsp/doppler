@@ -49,7 +49,7 @@
  * ```
  *
  * The ASM is the reason the assembler reports a span per stage
- * (@ref ccsds_tm_frame_layout_t, in ccsds_tm_frame.h) rather than a stage
+ * (@ref dp_ccsds_tm_frame_layout_t, in ccsds_tm_frame.h) rather than a stage
  * order. The
  * randomiser is scoped to "the codeblock, codeword, or Transfer Frame"
  * (10.4.2) and the ASM merely *precedes* the codeblock (9.4.1), so it falls
@@ -79,8 +79,8 @@
  * @see ccsds_tm_frame.h for the assembler, which is where the four stages meet
  * and where the packed/unpacked boundary is crossed.
  */
-#ifndef CCSDS_TM_H
-#define CCSDS_TM_H
+#ifndef DP_CCSDS_TM_H
+#define DP_CCSDS_TM_H
 
 #include "doppler/clib_common.h"
 #include "doppler/conv/conv_core.h"
@@ -102,10 +102,10 @@ extern "C"
    * correlates against it to find the frame, which is precisely why it must
    * not be randomised — it has to look the same in every frame.
    */
-#define CCSDS_TM_ASM 0x1ACFFC1DuL
+#define DP_CCSDS_TM_ASM 0x1ACFFC1DuL
 
-  /** @brief Length of @ref CCSDS_TM_ASM in bits. */
-#define CCSDS_TM_ASM_BITS 32
+  /** @brief Length of @ref DP_CCSDS_TM_ASM in bits. */
+#define DP_CCSDS_TM_ASM_BITS 32
 
   /**
    * @brief A pseudo-randomiser: a maximal-length generator and its preset.
@@ -128,7 +128,7 @@ extern "C"
     uint32_t seed;   /**< preset, loaded at the start of every run    */
     unsigned stages; /**< register width                              */
     size_t   period; /**< `2^stages - 1`, since both are maximal      */
-  } ccsds_tm_rand_t;
+  } dp_ccsds_tm_rand_t;
 
   /**
    * @brief The randomiser 131.0-B-6 10.4.1 requires: 131071 bits, degree 17.
@@ -143,7 +143,7 @@ extern "C"
    * published 40-bit prefix is what settles it, and is what
    * `test_ccsds_tm_rand.c` holds it to.
    */
-  extern const ccsds_tm_rand_t dp_CCSDS_TM_RAND;
+  extern const dp_ccsds_tm_rand_t dp_CCSDS_TM_RAND;
 
   /**
    * @brief The randomiser 10.4.2 keeps: 255 bits, degree 8.
@@ -158,10 +158,10 @@ extern "C"
    * full compliance with ITU power flux density limits"*. Reach for it to
    * talk to something old, not to build something new.
    */
-  extern const ccsds_tm_rand_t dp_CCSDS_TM_RAND_LEGACY;
+  extern const dp_ccsds_tm_rand_t dp_CCSDS_TM_RAND_LEGACY;
 
   /** @brief Period of the DEFAULT sequence, in bits (10.4.1). */
-#define CCSDS_TM_RAND_PERIOD 131071
+#define DP_CCSDS_TM_RAND_PERIOD 131071
 
   /**
    * @brief A generator part-way through a run.
@@ -180,7 +180,7 @@ extern "C"
                           stage is the next bit emitted. Running state */
     uint32_t taps;   /**< feedback mask, copied from the randomiser   */
     unsigned stages; /**< register width in bits, copied likewise     */
-  } ccsds_tm_rand_state_t;
+  } dp_ccsds_tm_rand_state_t;
 
   /**
    * @brief Load @p r's preset, ready to emit its first bit.
@@ -192,8 +192,8 @@ extern "C"
    *           not define.
    * @return   DP_OK, or DP_ERR_INVALID for `NULL` (@p s is not written).
    */
-  int dp_ccsds_tm_rand_init (ccsds_tm_rand_state_t *s,
-                             const ccsds_tm_rand_t *r);
+  int dp_ccsds_tm_rand_init (dp_ccsds_tm_rand_state_t *s,
+                             const dp_ccsds_tm_rand_t *r);
 
   /**
    * @brief Emit one bit and advance.
@@ -201,7 +201,7 @@ extern "C"
    * @param s  A state from @ref dp_ccsds_tm_rand_init.
    * @return   The next sequence bit, 0 or 1.
    */
-  uint8_t dp_ccsds_tm_rand_step (ccsds_tm_rand_state_t *s);
+  uint8_t dp_ccsds_tm_rand_step (dp_ccsds_tm_rand_state_t *s);
 
   /**
    * @brief Constraint length of the inner code (3.3.1): 7.
@@ -211,10 +211,10 @@ extern "C"
    * still be wrong, and how much of a stream a decoder needs before its state
    * is determined by the data rather than by where it started.
    */
-#define CCSDS_TM_CONV_K 7
+#define DP_CCSDS_TM_CONV_K 7
 
   /**
-   * @brief Write the ASM as @ref CCSDS_TM_ASM_BITS unpacked bits.
+   * @brief Write the ASM as @ref DP_CCSDS_TM_ASM_BITS unpacked bits.
    *
    * Figure 9-1 numbers the first transmitted bit of the marker as the most
    * significant bit of `0x1A`, so `out[0]` is that bit and `out[31]` is the
@@ -225,7 +225,7 @@ extern "C"
    * an MSB-first expansion written out twice is a transcription that can
    * disagree with itself. One expression, one direction.
    *
-   * @param out  Receives @ref CCSDS_TM_ASM_BITS bits, one per byte.
+   * @param out  Receives @ref DP_CCSDS_TM_ASM_BITS bits, one per byte.
    */
   void dp_ccsds_tm_asm_bits (uint8_t *out);
 
@@ -243,12 +243,12 @@ extern "C"
    * not cover it, so it looks the same in every frame and in exactly one
    * polarity.
    */
-  typedef dp_syncword_hit_t ccsds_tm_asm_hit_t;
+  typedef dp_syncword_hit_t dp_ccsds_tm_asm_hit_t;
 
   /**
    * @brief Find the first ASM in a run of unpacked bits, either polarity.
    *
-   * `dp_syncword_search` configured with @ref CCSDS_TM_ASM — the standard
+   * `dp_syncword_search` configured with @ref DP_CCSDS_TM_ASM — the standard
    * picks the pattern, and the search is not the standard's. Everything
    * about the search itself, including why it reports the FIRST offset under
    * threshold rather than the best one, is documented there.
@@ -269,14 +269,14 @@ extern "C"
    *
    * @code
    * uint8_t       cadu[32 + 64] = { 0 };
-   * ccsds_tm_asm_hit_t hit;
+   * dp_ccsds_tm_asm_hit_t hit;
    * dp_ccsds_tm_asm_bits (cadu);
    * if (dp_ccsds_tm_asm_find (cadu, sizeof cadu, 4u, &hit))
    *   printf ("marker at bit %zu\n", hit.offset);   // marker at bit 0
    * @endcode
    */
   int dp_ccsds_tm_asm_find (const uint8_t *bits, size_t n_bits,
-                          unsigned max_errors, ccsds_tm_asm_hit_t *hit);
+                          unsigned max_errors, dp_ccsds_tm_asm_hit_t *hit);
 
   /**
    * @brief Apply the CCSDS pseudo-randomiser to a bit run, in place.
@@ -329,7 +329,7 @@ extern "C"
    * @param n     Number of bits.
    * @return      DP_OK, or DP_ERR_INVALID for `NULL` (@p bits untouched).
    */
-  int dp_ccsds_tm_randomise_with (const ccsds_tm_rand_t *r, uint8_t *bits,
+  int dp_ccsds_tm_randomise_with (const dp_ccsds_tm_rand_t *r, uint8_t *bits,
                                   size_t n);
 
   /**
@@ -337,7 +337,7 @@ extern "C"
    *
    * B-6 specifies two generators, so every place that carries the choice as
    * a number -- a frame description's randomise stage (`depth`) and
-   * `ccsds_tm_frame_cfg_t.randomise` -- reads it here, and one value cannot
+   * `dp_ccsds_tm_frame_cfg_t.randomise` -- reads it here, and one value cannot
    * mean two sequences (doppler#1609):
    *
    * | which | generator |
@@ -365,10 +365,10 @@ extern "C"
    * // bits == 1 1 1 1 1 1 1 1: the legacy sequence's first octet, FF
    * @endcode
    */
-  const ccsds_tm_rand_t *dp_ccsds_tm_rand_select (unsigned which);
+  const dp_ccsds_tm_rand_t *dp_ccsds_tm_rand_select (unsigned which);
 
   /**
-   * @brief The CCSDS inner code, as a @ref conv_code_t.
+   * @brief The CCSDS inner code, as a @ref dp_conv_code_t.
    *
    * 131.0-B-3 section 3.3.1: the non-systematic rate-1/2 K = 7 code with
    * `G1 = 1111001` (171 octal), `G2 = 1011011` (133 octal), and — the part
@@ -386,16 +386,16 @@ extern "C"
    * response: C1 must trace `G1`, and C2 the **complement** of `G2`.
    *
    * @code
-   * conv_enc_t s;
+   * dp_conv_enc_t s;
    * dp_conv_enc_init (&s);
    * dp_conv_encode (&s, &dp_CCSDS_TM_CONV, bits, n, sym, sizeof sym);
    * @endcode
    */
-  extern const conv_code_t dp_CCSDS_TM_CONV;
+  extern const dp_conv_code_t dp_CCSDS_TM_CONV;
 
   /** @brief Symbols the CCSDS inner code writes for @p n input bits. */
   static inline size_t
-  ccsds_tm_conv_max_out (size_t n)
+  dp_ccsds_tm_conv_max_out (size_t n)
   {
     return 2u * n;
   }
@@ -421,11 +421,11 @@ extern "C"
    * @param n    Number of bits to generate.
    * @return     DP_OK, or DP_ERR_INVALID for `NULL` (@p out untouched).
    */
-  int dp_ccsds_tm_rand_seq_with (const ccsds_tm_rand_t *r, uint8_t *out,
+  int dp_ccsds_tm_rand_seq_with (const dp_ccsds_tm_rand_t *r, uint8_t *out,
                                  size_t n);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* CCSDS_TM_H */
+#endif /* DP_CCSDS_TM_H */

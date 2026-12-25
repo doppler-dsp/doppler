@@ -15,7 +15,7 @@
  * | field      | bits           | content                                      |
  * | ---------- | -------------- | -------------------------------------------- |
  * | `gap`      | `gap_sym`      | zeros: the code alone (415.1-B-1 §6.1)       |
- * | `acq`      | 128            | 1010...: the acquisition sequence (231.0-B-4 §7.2.2), WFM_SEQ_DOTTED |
+ * | `acq`      | 128            | 1010...: the acquisition sequence (231.0-B-4 §7.2.2), DP_WFM_SEQ_DOTTED |
  * | `start`    | 16             | EB90, bit 0 first (231.0-B-4 §5.2.2.2)       |
  * | `version`  | 2              | `00` (232.0-B-4 §4.1.2.2.2)                  |
  * | `bypass`   | 1              | `1`, Type-B (§4.1.2.3.1)                     |
@@ -25,10 +25,10 @@
  * | `vcid`     | 6              | the virtual channel identifier (§4.1.2.6)    |
  * | `length`   | 10             | the frame's octets minus one (§4.1.2.7.2)    |
  * | `seq`      | 8              | the frame sequence number (§4.1.2.8)         |
- * | `data`     | 8 x octets     | the frame's data source (WFM_SEQ_DATA)       |
+ * | `data`     | 8 x octets     | the frame's data source (DP_WFM_SEQ_DATA)       |
  * | `fecf`     | 16             | CRC-16 over `version` .. `data` (§4.1.4)     |
  *
- * The FECF is the description's own CRC stage, WFM_STAGE_CRC16: CRC-16 with
+ * The FECF is the description's own CRC stage, DP_WFM_STAGE_CRC16: CRC-16 with
  * G(X) = X^16 + X^12 + X^5 + 1, preset to all ones, no final inversion
  * (dp_crc16_ccitt(), DP_CRC_16_IBM_3740), which is 232.0-B-4 §4.1.4.2's.
  *
@@ -46,7 +46,7 @@
  *
  * dp_ccsds_415_frame_t        f;
  * dp_ccsds_415_frame_cfg_t    cfg = DP_CCSDS_415_FRAME_CFG_DEFAULTS;
- * wfm_frame_desc_layout_t     lay;
+ * dp_wfm_frame_desc_layout_t     lay;
  * if (dp_ccsds_415_frame_desc (&f, &cfg, 17, NULL) != 0
  *     || dp_wfm_frame_desc_layout (&f.desc, &lay) != 0)
  *   return 1;
@@ -94,7 +94,7 @@ typedef struct
    *  Type-B frame). */
   unsigned seq;
   /** Gap symbols ahead of the acquisition sequence: the code alone. 1 to
-   *  #WFM_FIELD_MAX_BITS, since the gap is one field of that many bits. */
+   *  #DP_WFM_FIELD_MAX_BITS, since the gap is one field of that many bits. */
   size_t gap_sym;
 } dp_ccsds_415_frame_cfg_t;
 
@@ -107,7 +107,7 @@ typedef struct
 typedef struct
 {
   /** The description; its literal fields point into the arrays below. */
-  wfm_frame_desc_t desc;
+  dp_wfm_frame_desc_t desc;
   /** The gap's one bit, a zero, repeated `gap_sym` times. */
   uint8_t zero;
   /** The start sequence, one bit a byte, MSB-first. */
@@ -121,7 +121,7 @@ typedef struct
  *        @p data_octets data octets.
  *
  * Fills @p f in place (see the file comment for the fields). The data field
- * is a WFM_SEQ_DATA field: its bits come from the caller at assembly
+ * is a DP_WFM_SEQ_DATA field: its bits come from the caller at assembly
  * (dp_wfm_frame_assemble_data()). The header's `length` is written here,
  * `5 + data_octets + 2 - 1`, since a description is one frame of one known
  * length.
@@ -135,7 +135,7 @@ typedef struct
  *                     fix; may be NULL.
  * @return 0, or -1 with @p why set: data octets out of range, a value that
  *         does not fit its field, a gap of zero or more than
- *         #WFM_FIELD_MAX_BITS symbols, or NULL @p f.
+ *         #DP_WFM_FIELD_MAX_BITS symbols, or NULL @p f.
  *
  * @code
  * dp_ccsds_415_frame_t f;

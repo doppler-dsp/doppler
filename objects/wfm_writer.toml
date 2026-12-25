@@ -105,7 +105,7 @@ default = "0.0"
 # formats disagree about it: BLUE's `timecode` and SigMF's `core:datetime`
 # are both legitimately absent, and a capture with no wall-clock anchor is
 # still a readable capture — one with no rate is not. 0.0 is
-# WFM_TIMECODE_UNSET and stays unset all the way to disk; it is never written
+# DP_WFM_TIMECODE_UNSET and stays unset all the way to disk; it is never written
 # as 1970. Reader.t0 / Reader.t0_source are the read half.
 [[wfm_writer.init_params]]
 name = "t0"

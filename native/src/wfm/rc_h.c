@@ -3,7 +3,7 @@
  *
  * Public alias exposing the ANALYTIC full raised-cosine pulse under the wfm
  * module namespace, evaluated at arbitrary (non-grid) times. The kernel lives
- * once in wfm_dsp.h as the header-inline `wfm_rc_h`; this is the thin glue
+ * once in wfm_dsp.h as the header-inline `dp_wfm_rc_h`; this is the thin glue
  * that gives it a stable wfm public name and a vectorised Python binding.
  *
  * The ROOT raised cosine (`rrc_h`) is the transmit half of a matched-filter
@@ -15,7 +15,7 @@
  * private copy of exactly this function.
  */
 #include "doppler/wfm/wfm_core.h"
-#include "doppler/wfm/wfm_dsp.h" /* wfm_rc_h — header-inline, no link edge */
+#include "doppler/wfm/wfm_dsp.h" /* dp_wfm_rc_h — header-inline, no link edge */
 
 void
 dp_rc_h (const double *t, size_t t_len, double *out, double beta)
@@ -29,5 +29,5 @@ dp_rc_h (const double *t, size_t t_len, double *out, double beta)
       return;
     }
   for (size_t i = 0; i < t_len; i++)
-    out[i] = wfm_rc_h (t[i], beta);
+    out[i] = dp_wfm_rc_h (t[i], beta);
 }

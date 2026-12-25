@@ -438,7 +438,7 @@ Two things specific to a tool, both learned from wfmgen:
     what stood in for the third was a test that composed one scene twice in
     one process — determinism, not agreement.
 - **Compare through the API being certified, never through a shared
-    serializer.** wfmgen's C leg builds a `wfm_source_t` struct rather than
+    serializer.** wfmgen's C leg builds a `dp_wfm_source_t` struct rather than
     calling `dp_wfm_compose_from_json`, because routing it through JSON would
     put all three legs behind one parser, and step 2's rule applies: a
     consistency test is blind to any defect its paths share.

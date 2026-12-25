@@ -3276,12 +3276,12 @@ class AsyncDsssReceiver:
           control the receiver decides once a code period from the code and
           symbol flags, each 0 or 1: whether both have been up together since
           the seed (from then on the loops coast rather than run free), whether
-          this period coasts (both down: the carrier restored to its hold point
-          and frozen, the code loop dead-reckoning -- one decision drives both
-          loops), and whether this period re-marked the code loop's hold point
-          (both up; always 0 with carrier_freq_hz set, where the seed's stays;
-          the carrier's moves whenever both are up); once per code period while
-          tracking;
+          this period coasts (both down: the carrier restored to its hold
+          point's frequency, running on from the phase it has, the code loop
+          dead-reckoning -- one decision drives both loops), and whether this
+          period re-marked the code loop's hold point (both up; always 0 with
+          carrier_freq_hz set, where the seed's stays; the carrier's moves
+          whenever both are up); once per code period while tracking;
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
           the confirm interval, so the receiver is released once it passes 1; 0
@@ -4615,12 +4615,12 @@ class Ccsds415Receiver:
           control the receiver decides once a code period from the code and
           symbol flags, each 0 or 1: whether both have been up together since
           the seed (from then on the loops coast rather than run free), whether
-          this period coasts (both down: the carrier restored to its hold point
-          and frozen, the code loop dead-reckoning -- one decision drives both
-          loops), and whether this period re-marked the code loop's hold point
-          (both up; always 0 with carrier_freq_hz set, where the seed's stays;
-          the carrier's moves whenever both are up); once per code period while
-          tracking;
+          this period coasts (both down: the carrier restored to its hold
+          point's frequency, running on from the phase it has, the code loop
+          dead-reckoning -- one decision drives both loops), and whether this
+          period re-marked the code loop's hold point (both up; always 0 with
+          carrier_freq_hz set, where the seed's stays; the carrier's moves
+          whenever both are up); once per code period while tracking;
         - "<prefix>.release" -- the release clock: how long both flags have
           been down (the symbol flag alone with reacquire), as a fraction of
           the confirm interval, so the receiver is released once it passes 1; 0

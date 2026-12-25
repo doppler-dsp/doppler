@@ -6259,6 +6259,33 @@ is shipped:
     0.8 s: 118 of 126 back, against 95 of 126 now. Beyond 300 Hz it was 13 of
     329, against 175 now.
 
+**The carrier's phase through a dropout
+([#4091](https://github.com/doppler-dsp/doppler/issues/4091)).** Entering a
+coast, the receiver went back to the carrier loop's state of the last period
+with both flags up, its oscillator's phase included. That phase is tens of
+milliseconds old by then, so the carrier jumped by whatever it had turned in
+between. Two ways not to, on the same 60 draws a cell, all with the carrier's
+aid: the oscillator runs on from the phase it has (shipped), or from the held
+phase carried forward at the held frequency, which uses no noise. The median
+return to both flags, ms, as it was → present phase / carried phase:
+
+| dropout | 2.2 GHz 4 dB    | 2.8 GHz 4 dB    | 2.2 GHz 10 dB | 2.8 GHz 10 dB |
+| ------- | --------------- | --------------- | ------------- | ------------- |
+| 50 ms   | 103 → 65 / 65   | 107 → 68 / 68   | 77 → 65 / 65  | 68 → 55 / 55  |
+| 200 ms  | 92 → 92 / 91    | 139 → 100 / 100 | 79 → 67 / 67  | 74 → 74 / 74  |
+| 1 s     | 115 → 127 / 117 | 120 → 106 / 107 | 78 → 77 / 77  | 80 → 81 / 81  |
+
+All 2,160 came back. The phase error going into the coast was 48 to 54 degrees
+rms, which is a phase drawn at random on a loop that squares; it is 7 to 19
+with the present phase and 6 to 17 with the carried one. The two tie, so the
+receiver takes the simpler. A 50 ms dropout gains 13 to 39 ms. At 1 s nothing
+is gained: the frequency the loop held is a few tenths of a hertz off, and by
+then the phase is anywhere. On the report's 500 one-second draws a carrier,
+paired, the return is 1.2 ± 3.7 ms later at 2.2 GHz and 6.2 ± 4.3 ms sooner at
+2.8 (one standard error). The comparison was a throwaway build, so no command
+reprints the first and last column of a cell; the present phase is
+`--longdrop --esn0 E --after 1 --drop S --trials 60`.
+
 **What counts as run.** This is the settling rule's record; the rule went with
 #4090. Its first form counted every code period
 the loops had run, with or without a signal. With 1.4 to 3.8 s of noise after

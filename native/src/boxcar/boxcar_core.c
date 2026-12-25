@@ -56,5 +56,6 @@ dp_boxcar_steps (dp_boxcar_state_t *s, const float _Complex *x,
 /* Serializable state — pointer-free POD whole-struct snapshot, refusing a
  * snapshot dp_boxcar_state_ok() rejects (see DP_DEFINE_POD_STATE_CHECKED in
  * dp_state.h). */
-DP_DEFINE_POD_STATE_CHECKED (dp_boxcar, dp_boxcar_state_t, DP_BOXCAR_STATE_MAGIC,
-                             DP_BOXCAR_STATE_VERSION, dp_boxcar_state_ok)
+DP_DEFINE_POD_STATE_CHECKED (dp_boxcar, dp_boxcar_state_t,
+                             DP_BOXCAR_STATE_MAGIC, DP_BOXCAR_STATE_VERSION,
+                             dp_boxcar_state_ok)

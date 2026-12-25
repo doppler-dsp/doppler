@@ -93,7 +93,8 @@ burst_capture_rate_cells (const dp_correlator_state_t *eng, size_t reps)
                       * (double)DP_BURST_CAPTURE_REFINE_INTERP * (double)reps
                       * (double)(reps + eng->search->coherent_bins) * per
                       * per;
-  const double cap  = 0.5 * (double)reps * (double)DP_BURST_CAPTURE_REFINE_INTERP;
+  const double cap
+      = 0.5 * (double)reps * (double)DP_BURST_CAPTURE_REFINE_INTERP;
   return (size_t)ceil (want < cap ? want : cap);
 }
 
@@ -106,8 +107,8 @@ burst_capture_size_cells (dp_burst_capture_state_t *s)
 {
   /* + DP_BURST_CAPTURE_EDGE_TWINS: the cells at the native span's edge are
      scored at BOTH aliases (see burst_capture_refine). */
-  s->max_cells = 2u * ((s->reps * DP_BURST_CAPTURE_REFINE_INTERP + 1u) / 2u) + 3u
-                 + 2u * burst_capture_rate_cells (s->acq, s->reps)
+  s->max_cells = 2u * ((s->reps * DP_BURST_CAPTURE_REFINE_INTERP + 1u) / 2u)
+                 + 3u + 2u * burst_capture_rate_cells (s->acq, s->reps)
                  + DP_BURST_CAPTURE_EDGE_TWINS;
   s->cell_buf  = dp_xmallocn (dp_size_mul_sat (s->corr_len, s->max_cells),
                               sizeof *s->cell_buf);
@@ -653,7 +654,7 @@ burst_capture_note_phase (const dp_burst_capture_state_t *s,
  * bits. The position stays unsigned, so the result is defined for every
  * anchor a queue can hold, a restored one included. */
 static int
-burst_capture_phase_anchor (const dp_burst_capture_state_t *s,
+burst_capture_phase_anchor (const dp_burst_capture_state_t   *s,
                             const dp_burst_capture_pending_t *e, uint32_t i,
                             uint64_t *a)
 {
@@ -680,8 +681,8 @@ burst_capture_phase_anchor (const dp_burst_capture_state_t *s,
  * @return Non-zero once refined; 0 to retry after more samples arrive.
  */
 static int
-burst_capture_refine_phases (dp_burst_capture_state_t *s,
-                             dp_burst_capture_pending_t  *e)
+burst_capture_refine_phases (dp_burst_capture_state_t   *s,
+                             dp_burst_capture_pending_t *e)
 {
   double         best = -1.0, pick_rate = 0.0;
   uint64_t       pick = 0;
@@ -736,8 +737,8 @@ burst_capture_refine_phases (dp_burst_capture_state_t *s,
  * one -- is swept, never left to pin the ring.
  */
 static uint64_t
-burst_capture_need (const dp_burst_capture_state_t *s,
-                    const dp_burst_capture_pending_t  *o)
+burst_capture_need (const dp_burst_capture_state_t   *s,
+                    const dp_burst_capture_pending_t *o)
 {
   const uint64_t back = (uint64_t)((s->k_lo + 1u) * s->code_period);
   const uint64_t base = o->refined ? o->start : o->anchor;
@@ -756,7 +757,7 @@ burst_capture_need (const dp_burst_capture_state_t *s,
  * an entry dead; `need` is trim's margin and sits below the reach.
  */
 static void
-burst_capture_span (const dp_burst_capture_state_t *s,
+burst_capture_span (const dp_burst_capture_state_t   *s,
                     const dp_burst_capture_pending_t *o, uint64_t *lo,
                     uint64_t *hi)
 {
@@ -824,7 +825,7 @@ burst_capture_sweep (dp_burst_capture_state_t *s)
   for (size_t j = 0; j < s->pending; j++)
     {
       dp_burst_capture_pending_t *o = &s->q[(s->q_head + j) % s->q_cap];
-      uint64_t                 lo, hi;
+      uint64_t                    lo, hi;
       burst_capture_span (s, o, &lo, &hi);
       if (lo < tail)
         {
@@ -995,11 +996,11 @@ burst_capture_emit (dp_burst_capture_state_t *s)
      a caller needs the record that belongs to each window it was handed. */
   {
     dp_burst_capture_event_t *r = &s->ev[s->ev_len++];
-    r->preamble_start        = s->preamble_start;
-    r->doppler_hz_est        = s->doppler_hz_est;
-    r->doppler_res_hz        = s->doppler_res_hz;
-    r->cn0_dbhz_est          = s->cn0_dbhz_est;
-    r->doppler_rate_hz_s     = s->doppler_rate_hz_s;
+    r->preamble_start           = s->preamble_start;
+    r->doppler_hz_est           = s->doppler_hz_est;
+    r->doppler_res_hz           = s->doppler_res_hz;
+    r->cn0_dbhz_est             = s->cn0_dbhz_est;
+    r->doppler_rate_hz_s        = s->doppler_rate_hz_s;
   }
 
   const uint64_t start = e->start;
@@ -1183,8 +1184,9 @@ dp_burst_capture_push (dp_burst_capture_state_t *state,
                   state->det_cap = cap;
                 }
               {
-                dp_burst_capture_detection_t *d = &state->det[state->det_len++];
-                d->epoch                     = epoch;
+                dp_burst_capture_detection_t *d
+                    = &state->det[state->det_len++];
+                d->epoch      = epoch;
                 d->doppler_hz = dp_correlator_bin_doppler_hz (e, hits[i].row);
                 d->cn0_dbhz   = hits[i].cn0_dbhz_est;
                 d->test_stat  = (double)hits[i].test_stat;
@@ -1254,8 +1256,8 @@ dp_burst_capture_push (dp_burst_capture_state_t *state,
                           if (b->anchor >= a->anchor)
                             break;
                           dp_burst_capture_pending_t t = *a;
-                          *a                        = *b;
-                          *b                        = t;
+                          *a                           = *b;
+                          *b                           = t;
                         }
                     }
                   break;
@@ -1292,8 +1294,8 @@ dp_burst_capture_push (dp_burst_capture_state_t *state,
                   if (a->anchor <= b->anchor)
                     break;
                   dp_burst_capture_pending_t t = *a;
-                  *a                        = *b;
-                  *b                        = t;
+                  *a                           = *b;
+                  *b                           = t;
                 }
             }
 
@@ -1792,7 +1794,7 @@ dp_burst_capture_set_state (dp_burst_capture_state_t *s, const void *blob)
       if (o.refined)
         {
           dp_burst_capture_pending_t u = o;
-          uint64_t                lo, hi;
+          uint64_t                   lo, hi;
           u.refined = 0;
           burst_capture_span (s, &u, &lo, &hi);
           const uint64_t rp   = (uint64_t)(s->reps * s->code_period);

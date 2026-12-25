@@ -103,11 +103,12 @@ min_sec (const double *t, int n)
 static int
 cadu_frame (dp_wfm_frame_desc_t *d)
 {
-  static uint8_t  marker[DP_CCSDS_TM_ASM_BITS];
-  const dp_wfm_seq_t m
-      = { .kind = DP_WFM_SEQ_LITERAL, .bits = marker, .len = DP_CCSDS_TM_ASM_BITS };
+  static uint8_t     marker[DP_CCSDS_TM_ASM_BITS];
+  const dp_wfm_seq_t m = { .kind = DP_WFM_SEQ_LITERAL,
+                           .bits = marker,
+                           .len  = DP_CCSDS_TM_ASM_BITS };
   const dp_wfm_seq_t q = { .kind = DP_WFM_SEQ_DATA, .len = LEN };
-  int             st;
+  int                st;
   dp_ccsds_tm_asm_bits (marker);
   memset (d, 0, sizeof *d);
   if (dp_wfm_frame_add_field (d, "asm", &m, 0u) < 0
@@ -118,7 +119,8 @@ cadu_frame (dp_wfm_frame_desc_t *d)
   if (st < 0)
     return -1;
   d->stage[st].depth = 1u;
-  st = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_RANDOMISE, "payload", "rs_parity");
+  st = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_RANDOMISE, "payload",
+                               "rs_parity");
   if (st < 0)
     return -1;
   d->stage[st].depth = 1u; /* 10.4.1 */
@@ -151,8 +153,8 @@ report (const char *name, const double *t)
    refilled before each round, outside the clock. Returns 0, or 1 when a
    frame was not built -- a frame that is not built is not a measurement. */
 static int
-time_rows (jm_bench_t *b, const char *name, dp_wfm_data_src_t *src, int pipe_wr,
-           const uint8_t *oct, const dp_wfm_frame_desc_t *d,
+time_rows (jm_bench_t *b, const char *name, dp_wfm_data_src_t *src,
+           int pipe_wr, const uint8_t *oct, const dp_wfm_frame_desc_t *d,
            const dp_wfm_frame_ops_t *ops, uint8_t *chunk, uint8_t *fr,
            size_t fr_bits)
 {
@@ -184,16 +186,17 @@ time_rows (jm_bench_t *b, const char *name, dp_wfm_data_src_t *src, int pipe_wr,
 static int
 bench_data_source (jm_bench_t *b)
 {
-  static uint8_t   chunk[LEN], oct[(size_t)FRAMES * LEN_OCT];
-  static uint8_t   marker[DP_CCSDS_TM_ASM_BITS];
-  dp_wfm_frame_desc_t plain, cadu;
-  dp_wfm_frame_ops_t  ops;
-  const char      *why = NULL;
-  const dp_wfm_seq_t  sync
-      = { .kind = DP_WFM_SEQ_LITERAL, .bits = marker, .len = DP_CCSDS_TM_ASM_BITS };
-  const dp_wfm_seq_t         q = { .kind = DP_WFM_SEQ_DATA, .len = LEN };
+  static uint8_t             chunk[LEN], oct[(size_t)FRAMES * LEN_OCT];
+  static uint8_t             marker[DP_CCSDS_TM_ASM_BITS];
+  dp_wfm_frame_desc_t        plain, cadu;
+  dp_wfm_frame_ops_t         ops;
+  const char                *why  = NULL;
+  const dp_wfm_seq_t         sync = { .kind = DP_WFM_SEQ_LITERAL,
+                                      .bits = marker,
+                                      .len  = DP_CCSDS_TM_ASM_BITS };
+  const dp_wfm_seq_t         q    = { .kind = DP_WFM_SEQ_DATA, .len = LEN };
   dp_wfm_frame_desc_layout_t lp, lc;
-  int                     p[2], bad = 0;
+  int                        p[2], bad = 0;
 
   dp_ccsds_tm_asm_bits (marker);
   dp_ccsds_tm_frame_ops (&ops, NULL);
@@ -214,7 +217,8 @@ bench_data_source (jm_bench_t *b)
           "%d frames x %d rounds\n\n",
           LEN, lp.out_bits, lc.out_bits, FRAMES, ITERATIONS);
 
-  dp_wfm_data_src_t *pn = dp_wfm_data_create ("pn:0:15", NULL, LEN, NULL, &why);
+  dp_wfm_data_src_t *pn
+      = dp_wfm_data_create ("pn:0:15", NULL, LEN, NULL, &why);
   if (!pn || pipe (p) != 0)
     return dp_wfm_data_destroy (pn), free (fr), 1;
   /* Every pull from the pipe finds its chunk already waiting, so each is

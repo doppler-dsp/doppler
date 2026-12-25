@@ -99,8 +99,8 @@ _Signed two's-complement ADC model._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**ADC\_STATE\_MAGIC**](adc__core_8h.md#define-adc_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A','D','C',' ')`<br> |
-| define  | [**ADC\_STATE\_VERSION**](adc__core_8h.md#define-adc_state_version)  `1u`<br> |
+| define  | [**DP\_ADC\_STATE\_MAGIC**](adc__core_8h.md#define-dp_adc_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A','D','C',' ')`<br> |
+| define  | [**DP\_ADC\_STATE\_VERSION**](adc__core_8h.md#define-dp_adc_state_version)  `1u`<br> |
 
 ## Detailed Description
 
@@ -483,10 +483,10 @@ The C function writes into `output` and never allocates; the Python binding allo
 
 
 
-### define ADC\_STATE\_MAGIC 
+### define DP\_ADC\_STATE\_MAGIC 
 
 ```C++
-#define ADC_STATE_MAGIC `DP_FOURCC ('A','D','C',' ')`
+#define DP_ADC_STATE_MAGIC `DP_FOURCC ('A','D','C',' ')`
 ```
 
 
@@ -500,10 +500,10 @@ FourCC type tag ("ADC ") stamped in every ADC state blob's envelope.
 
 
 
-### define ADC\_STATE\_VERSION 
+### define DP\_ADC\_STATE\_VERSION 
 
 ```C++
-#define ADC_STATE_VERSION `1u`
+#define DP_ADC_STATE_VERSION `1u`
 ```
 
 

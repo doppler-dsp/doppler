@@ -81,8 +81,8 @@ dp_i16_buffer_get_closed (const dp_i16_buffer_state_t *state)
   return dp_i16_closed (state);
 }
 
-DECLARE_DP_BUFFER_VIEW (i16, int16_t, dp_iq16_t)
-DECLARE_DP_BUFFER_FRAMES (i16, int16_t, dp_iq16_t)
+DP_DECLARE_BUFFER_VIEW (i16, int16_t, dp_iq16_t)
+DP_DECLARE_BUFFER_FRAMES (i16, int16_t, dp_iq16_t)
 
 #ifdef __cplusplus
 }

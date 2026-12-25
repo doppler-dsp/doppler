@@ -39,7 +39,7 @@ _AccTrace state. Allocate with_ [_**dp\_acc\_trace\_create()**_](acc__trace__cor
 |  double \* | [**acc**](#variable-acc)  <br> |
 |  double | [**alpha**](#variable-alpha)  <br> |
 |  uint64\_t | [**count**](#variable-count)  <br> |
-|  [**acc\_trace\_mode\_t**](acc__trace__core_8h.md#enum-acc_trace_mode_t) | [**mode**](#variable-mode)  <br> |
+|  [**dp\_acc\_trace\_mode\_t**](acc__trace__core_8h.md#enum-dp_acc_trace_mode_t) | [**mode**](#variable-mode)  <br> |
 |  size\_t | [**n**](#variable-n)  <br> |
 
 
@@ -145,7 +145,7 @@ Frames folded in so far.
 ### variable mode 
 
 ```C++
-acc_trace_mode_t dp_acc_trace_state_t::mode;
+dp_acc_trace_mode_t dp_acc_trace_state_t::mode;
 ```
 
 

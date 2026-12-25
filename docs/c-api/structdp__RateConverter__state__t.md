@@ -66,7 +66,7 @@ _Cascade state_  _owns all sub-stage C objects._[More...](#detailed-description)
 |  uint64\_t | [**reader\_gen**](#variable-reader_gen)  <br> |
 |  size\_t | [**span**](#variable-span)  <br> |
 |  void \* | [**stage\_ptrs**](#variable-stage_ptrs)  <br> |
-|  [**rc\_stage\_t**](RateConverter__core_8h.md#enum-rc_stage_t) | [**stage\_types**](#variable-stage_types)  <br> |
+|  [**dp\_rc\_stage\_t**](RateConverter__core_8h.md#enum-dp_rc_stage_t) | [**stage\_types**](#variable-stage_types)  <br> |
 
 
 
@@ -220,7 +220,7 @@ int dp_RateConverter_state_t::arm_scale;
 
 
 
-RC\_ARM\_SAMPLED, RC\_ARM\_SYMBOL or RC\_ARM\_UNIT\_NOISE, set at create; config, never in a blob 
+DP\_RC\_ARM\_SAMPLED, DP\_RC\_ARM\_SYMBOL or DP\_RC\_ARM\_UNIT\_NOISE, set at create; config, never in a blob 
  
 
 
@@ -361,7 +361,7 @@ uint32_t dp_RateConverter_state_t::cic_precision;
 
 
 
-CIC\_PRECISION\_16, \_32 or \_64 
+DP\_CIC\_PRECISION\_16, \_32 or \_64 
  
 
 
@@ -397,7 +397,7 @@ double dp_RateConverter_state_t::ctrl_rate_max;
 
 
 
-Config: the most the terminal stage's steered rate, its rate plus the control, may reach on the control path: the mirror of the lower clamp (RESAMP\_CTRL\_RATE\_MIN). +INFINITY, the default, is no bound, so a converter nobody bounds runs as before. A timing loop's owner sets it once, after create, to its outputs per symbol `m`: one input then yields at most `m` outputs (`ceil(rate + ctrl)`), and two on-time strobes need `m + 1`, so `rate + ctrl <= m` keeps one strobe per input (doppler#3289). The bound is exact only where 2^32 / ctrl\_rate\_max is an integer (a power of two): the terminal stage steps by floor(2^32 / delta), so at another value a steer at the bound can yield one output more. ratesync\_rate\_bound() gives the value a loop owner sets. Never set by a setter, so it is not in the blob. 
+Config: the most the terminal stage's steered rate, its rate plus the control, may reach on the control path: the mirror of the lower clamp (DP\_RESAMP\_CTRL\_RATE\_MIN). +INFINITY, the default, is no bound, so a converter nobody bounds runs as before. A timing loop's owner sets it once, after create, to its outputs per symbol `m`: one input then yields at most `m` outputs (`ceil(rate + ctrl)`), and two on-time strobes need `m + 1`, so `rate + ctrl <= m` keeps one strobe per input (doppler#3289). The bound is exact only where 2^32 / ctrl\_rate\_max is an integer (a power of two): the terminal stage steps by floor(2^32 / delta), so at another value a steer at the bound can yield one output more. dp\_ratesync\_rate\_bound() gives the value a loop owner sets. Never set by a setter, so it is not in the blob. 
 
 
         
@@ -450,7 +450,7 @@ double* dp_RateConverter_state_t::ml_c;
 
 
 
-per arm, the factor from THIS bank's y to the unit-noise arm the detector reads. The rectangle's: sqrt(q'R^-1 q) on RC\_ARM\_SYMBOL, 1 on RC\_ARM\_UNIT\_NOISE. The root-raised cosine's, whose bank b is the sampled one: 1 / sqrt(b' R b) 
+per arm, the factor from THIS bank's y to the unit-noise arm the detector reads. The rectangle's: sqrt(q'R^-1 q) on DP\_RC\_ARM\_SYMBOL, 1 on DP\_RC\_ARM\_UNIT\_NOISE. The root-raised cosine's, whose bank b is the sampled one: 1 / sqrt(b' R b) 
  
 
 
@@ -556,7 +556,7 @@ int dp_RateConverter_state_t::pulse;
 
 
 
-rc\_pulse\_t; RC\_PULSE\_NONE when not matched 
+dp\_rc\_pulse\_t; DP\_RC\_PULSE\_NONE when not matched 
  
 
 
@@ -640,7 +640,7 @@ one-sided RRC span, symbols
 ### variable stage\_ptrs 
 
 ```C++
-void* dp_RateConverter_state_t::stage_ptrs[RC_MAX_STAGES];
+void* dp_RateConverter_state_t::stage_ptrs[DP_RC_MAX_STAGES];
 ```
 
 
@@ -658,13 +658,12 @@ sub-object per slot
 ### variable stage\_types 
 
 ```C++
-rc_stage_t dp_RateConverter_state_t::stage_types[RC_MAX_STAGES];
+dp_rc_stage_t dp_RateConverter_state_t::stage_types[DP_RC_MAX_STAGES];
 ```
 
 
 
 stage type per slot 
- 
 
 
         

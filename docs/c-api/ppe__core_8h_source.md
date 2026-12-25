@@ -27,7 +27,7 @@ extern "C"
     double freq_norm; 
     double rate_norm; 
     double snr_db;    
-  } ppe_result_t;
+  } dp_ppe_result_t;
 
   typedef struct
   {
@@ -59,8 +59,8 @@ extern "C"
 
   void dp_ppe_reset (dp_ppe_state_t *state);
 
-  ppe_result_t dp_ppe_estimate (dp_ppe_state_t *state, const float _Complex *x,
-                             size_t n_in);
+  dp_ppe_result_t dp_ppe_estimate (dp_ppe_state_t       *state,
+                                   const float _Complex *x, size_t n_in);
 
   double dp_ppe_noise_threshold_db (const dp_ppe_state_t *state, size_t n,
                                     double pfa);

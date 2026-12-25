@@ -58,24 +58,24 @@ _Arith module — public C API for fixed-point arithmetic on Q15 (int16\_t) and 
 |  void | [**dp\_cmul\_cf64**](#function-dp_cmul_cf64) (const double \_Complex \* a, size\_t a\_len, const double \_Complex \* b, size\_t b\_len, double \_Complex \* out) <br>_Elementwise complex multiply at double precision,_ `out[i] = a[i] * b[i]` _:_[_**dp\_cmul\_cf32()**_](arith__core_8h.md#function-dp_cmul_cf32) _for complex double._ |
 |  int64\_t | [**dp\_dot\_q15**](#function-dp_dot_q15) (const int16\_t \* a, size\_t a\_len, const int16\_t \* b, size\_t b\_len) <br>_Inner product of two Q15 arrays, returning the raw Q30 sum. Accumulates products as int64\_t — no scaling or saturation is applied here. The caller shifts the result right 15 bits (e.g. via shr\_i64) to recover a Q15 scalar, or keeps the Q30 value for further arithmetic._  |
 |  int32\_t | [**dp\_dot\_q8**](#function-dp_dot_q8) (const int8\_t \* a, size\_t a\_len, const int8\_t \* b, size\_t b\_len) <br>_Inner product of two Q8 arrays, returning the raw Q14 sum. Accumulates products as int32\_t — no scaling or saturation is applied. The result lives in Q14 space (each product is Q7\*Q7 = Q14); the caller shifts right 7 to recover a Q7 scalar if needed._  |
-|  void | [**dp\_mul\_q15**](#function-dp_mul_q15) (const int16\_t \* a, size\_t a\_len, const int16\_t \* b, size\_t b\_len, int16\_t \* out) <br>_Elementwise Q15 multiply with round-half-up and saturation. Computes_ `out[i]` _= sat16((_`a[i]` _\*_`b[i]` _+ 16384) &gt;&gt; 15). The bias 16384 (= 1 &lt;&lt; 14) implements round-half-up before the 15-bit right shift, so 0.5 \* 0.5 = 0.25 in Q15 arithmetic (16384 \* 16384 -&gt; 8192) rather than truncating toward zero._ |
-|  void | [**dp\_mul\_q8**](#function-dp_mul_q8) (const int8\_t \* a, size\_t a\_len, const int8\_t \* b, size\_t b\_len, int8\_t \* out) <br>_Elementwise Q8 multiply with round-half-up and saturation. Computes_ `out[i]` _= sat8((_`a[i]` _\*_`b[i]` _+ 64) &gt;&gt; 7). The bias 64 (= 1 &lt;&lt; 6) rounds at the half-LSB position before the 7-bit shift, mirroring the rounding convention of mul\_q15 but for 8-bit fixed-point. In Q8 terms, 0.5 \* 0.5 = 0.25 (64 \* 64 -&gt; 32)._ |
+|  void | [**dp\_mul\_q15**](#function-dp_mul_q15) (const int16\_t \* a, size\_t a\_len, const int16\_t \* b, size\_t b\_len, int16\_t \* out) <br>_Elementwise Q15 multiply with round-half-up and saturation. Computes_ `out[i]` _= dp\_sat16((_`a[i]` _\*_`b[i]` _+ 16384) &gt;&gt; 15). The bias 16384 (= 1 &lt;&lt; 14) implements round-half-up before the 15-bit right shift, so 0.5 \* 0.5 = 0.25 in Q15 arithmetic (16384 \* 16384 -&gt; 8192) rather than truncating toward zero._ |
+|  void | [**dp\_mul\_q8**](#function-dp_mul_q8) (const int8\_t \* a, size\_t a\_len, const int8\_t \* b, size\_t b\_len, int8\_t \* out) <br>_Elementwise Q8 multiply with round-half-up and saturation. Computes_ `out[i]` _= dp\_sat8((_`a[i]` _\*_`b[i]` _+ 64) &gt;&gt; 7). The bias 64 (= 1 &lt;&lt; 6) rounds at the half-LSB position before the 7-bit shift, mirroring the rounding convention of mul\_q15 but for 8-bit fixed-point. In Q8 terms, 0.5 \* 0.5 = 0.25 (64 \* 64 -&gt; 32)._ |
 |  void | [**dp\_shl\_i64**](#function-dp_shl_i64) (const int64\_t \* a, size\_t a\_len, int64\_t \* out, int n) <br>_Elementwise logical left shift of an int64\_t array. No saturation is applied — the caller is responsible for ensuring that no element will overflow 64 bits. Shifts &gt;= 63 produce zero. Designed to scale int64\_t accumulators (e.g. after a chain of multiply-accumulate operations) before final truncation._  |
-|  void | [**dp\_shl\_q15**](#function-dp_shl_q15) (const int16\_t \* a, size\_t a\_len, int16\_t \* out, int n) <br>_Elementwise arithmetic left shift of a Q15 array with saturation. Computes_ `out[i]` _= sat16(_`a[i]` _&lt;&lt; n), equivalent to multiplying by 2^n in fixed-point. Any shifted value that exceeds the int16\_t range is clamped, preventing silent wraparound._ |
-|  void | [**dp\_shl\_q8**](#function-dp_shl_q8) (const int8\_t \* a, size\_t a\_len, int8\_t \* out, int n) <br>_Elementwise arithmetic left shift of a Q8 array with saturation. Computes_ `out[i]` _= sat8(_`a[i]` _&lt;&lt; n). Shifts that would exceed the int8\_t range are clamped, preventing silent wraparound into wrong-sign results._ |
+|  void | [**dp\_shl\_q15**](#function-dp_shl_q15) (const int16\_t \* a, size\_t a\_len, int16\_t \* out, int n) <br>_Elementwise arithmetic left shift of a Q15 array with saturation. Computes_ `out[i]` _= dp\_sat16(_`a[i]` _&lt;&lt; n), equivalent to multiplying by 2^n in fixed-point. Any shifted value that exceeds the int16\_t range is clamped, preventing silent wraparound._ |
+|  void | [**dp\_shl\_q8**](#function-dp_shl_q8) (const int8\_t \* a, size\_t a\_len, int8\_t \* out, int n) <br>_Elementwise arithmetic left shift of a Q8 array with saturation. Computes_ `out[i]` _= dp\_sat8(_`a[i]` _&lt;&lt; n). Shifts that would exceed the int8\_t range are clamped, preventing silent wraparound into wrong-sign results._ |
 |  void | [**dp\_shr\_i64**](#function-dp_shr_i64) (const int64\_t \* a, size\_t a\_len, int64\_t \* out, int n) <br>_Elementwise arithmetic right shift of an int64\_t array with round-half-up. Adds 1 &lt;&lt; (n-1) as a bias before shifting, so values at the half-LSB boundary round up. Primarily used to normalise the raw Q30 output of dot\_q15 back to Q15 by shifting right 15 bits._  |
 |  void | [**dp\_shr\_q15**](#function-dp_shr_q15) (const int16\_t \* a, size\_t a\_len, int16\_t \* out, int n) <br>_Elementwise arithmetic right shift of a Q15 array with round-half-up. Adds 1 &lt;&lt; (n-1) as a rounding bias before shifting, so values exactly at the half-LSB boundary round up rather than truncating. Equivalent to dividing by 2^n in Q15 fixed-point with correct rounding._  |
 |  void | [**dp\_shr\_q8**](#function-dp_shr_q8) (const int8\_t \* a, size\_t a\_len, int8\_t \* out, int n) <br>_Elementwise arithmetic right shift of a Q8 array with round-half-up. Adds 1 &lt;&lt; (n-1) as a rounding bias before shifting, matching the rounding convention of shr\_q15 at 8-bit precision._  |
-|  void | [**dp\_sub\_q15**](#function-dp_sub_q15) (const int16\_t \* a, size\_t a\_len, const int16\_t \* b, size\_t b\_len, int16\_t \* out) <br>_Elementwise saturating subtract of two Q15 arrays. Computes_ `out[i]` _= sat16(_`a[i]` _-_`b[i]` _) for i in_`[0, min(len(a), len(b)))` _. The intermediate difference is computed as int32\_t to detect overflow before clamping, preserving the correct sign at the saturation boundary._ |
-|  void | [**dp\_sub\_q8**](#function-dp_sub_q8) (const int8\_t \* a, size\_t a\_len, const int8\_t \* b, size\_t b\_len, int8\_t \* out) <br>_Elementwise saturating subtract of two Q8 arrays. Computes_ `out[i]` _= sat8(_`a[i]` _-_`b[i]` _) for i in_`[0, min(len(a), len(b)))` _. The intermediate difference is computed as int16\_t so overflow is detected before clamping._ |
+|  void | [**dp\_sub\_q15**](#function-dp_sub_q15) (const int16\_t \* a, size\_t a\_len, const int16\_t \* b, size\_t b\_len, int16\_t \* out) <br>_Elementwise saturating subtract of two Q15 arrays. Computes_ `out[i]` _= dp\_sat16(_`a[i]` _-_`b[i]` _) for i in_`[0, min(len(a), len(b)))` _. The intermediate difference is computed as int32\_t to detect overflow before clamping, preserving the correct sign at the saturation boundary._ |
+|  void | [**dp\_sub\_q8**](#function-dp_sub_q8) (const int8\_t \* a, size\_t a\_len, const int8\_t \* b, size\_t b\_len, int8\_t \* out) <br>_Elementwise saturating subtract of two Q8 arrays. Computes_ `out[i]` _= dp\_sat8(_`a[i]` _-_`b[i]` _) for i in_`[0, min(len(a), len(b)))` _. The intermediate difference is computed as int16\_t so overflow is detected before clamping._ |
 
 
 ## Public Static Functions
 
 | Type | Name |
 | ---: | :--- |
-|  int16\_t | [**sat16**](#function-sat16) (int32\_t x) <br> |
-|  int8\_t | [**sat8**](#function-sat8) (int16\_t x) <br> |
+|  int16\_t | [**dp\_sat16**](#function-dp_sat16) (int32\_t x) <br> |
+|  int8\_t | [**dp\_sat8**](#function-dp_sat8) (int16\_t x) <br> |
 
 
 
@@ -406,7 +406,7 @@ Raw Q14 accumulation (int32\_t).
 
 ### function dp\_mul\_q15 
 
-_Elementwise Q15 multiply with round-half-up and saturation. Computes_ `out[i]` _= sat16((_`a[i]` _\*_`b[i]` _+ 16384) &gt;&gt; 15). The bias 16384 (= 1 &lt;&lt; 14) implements round-half-up before the 15-bit right shift, so 0.5 \* 0.5 = 0.25 in Q15 arithmetic (16384 \* 16384 -&gt; 8192) rather than truncating toward zero._
+_Elementwise Q15 multiply with round-half-up and saturation. Computes_ `out[i]` _= dp\_sat16((_`a[i]` _\*_`b[i]` _+ 16384) &gt;&gt; 15). The bias 16384 (= 1 &lt;&lt; 14) implements round-half-up before the 15-bit right shift, so 0.5 \* 0.5 = 0.25 in Q15 arithmetic (16384 \* 16384 -&gt; 8192) rather than truncating toward zero._
 ```C++
 void dp_mul_q15 (
     const int16_t * a,
@@ -450,7 +450,7 @@ void dp_mul_q15 (
 
 ### function dp\_mul\_q8 
 
-_Elementwise Q8 multiply with round-half-up and saturation. Computes_ `out[i]` _= sat8((_`a[i]` _\*_`b[i]` _+ 64) &gt;&gt; 7). The bias 64 (= 1 &lt;&lt; 6) rounds at the half-LSB position before the 7-bit shift, mirroring the rounding convention of mul\_q15 but for 8-bit fixed-point. In Q8 terms, 0.5 \* 0.5 = 0.25 (64 \* 64 -&gt; 32)._
+_Elementwise Q8 multiply with round-half-up and saturation. Computes_ `out[i]` _= dp\_sat8((_`a[i]` _\*_`b[i]` _+ 64) &gt;&gt; 7). The bias 64 (= 1 &lt;&lt; 6) rounds at the half-LSB position before the 7-bit shift, mirroring the rounding convention of mul\_q15 but for 8-bit fixed-point. In Q8 terms, 0.5 \* 0.5 = 0.25 (64 \* 64 -&gt; 32)._
 ```C++
 void dp_mul_q8 (
     const int8_t * a,
@@ -535,7 +535,7 @@ void dp_shl_i64 (
 
 ### function dp\_shl\_q15 
 
-_Elementwise arithmetic left shift of a Q15 array with saturation. Computes_ `out[i]` _= sat16(_`a[i]` _&lt;&lt; n), equivalent to multiplying by 2^n in fixed-point. Any shifted value that exceeds the int16\_t range is clamped, preventing silent wraparound._
+_Elementwise arithmetic left shift of a Q15 array with saturation. Computes_ `out[i]` _= dp\_sat16(_`a[i]` _&lt;&lt; n), equivalent to multiplying by 2^n in fixed-point. Any shifted value that exceeds the int16\_t range is clamped, preventing silent wraparound._
 ```C++
 void dp_shl_q15 (
     const int16_t * a,
@@ -576,7 +576,7 @@ void dp_shl_q15 (
 
 ### function dp\_shl\_q8 
 
-_Elementwise arithmetic left shift of a Q8 array with saturation. Computes_ `out[i]` _= sat8(_`a[i]` _&lt;&lt; n). Shifts that would exceed the int8\_t range are clamped, preventing silent wraparound into wrong-sign results._
+_Elementwise arithmetic left shift of a Q8 array with saturation. Computes_ `out[i]` _= dp\_sat8(_`a[i]` _&lt;&lt; n). Shifts that would exceed the int8\_t range are clamped, preventing silent wraparound into wrong-sign results._
 ```C++
 void dp_shl_q8 (
     const int8_t * a,
@@ -743,7 +743,7 @@ void dp_shr_q8 (
 
 ### function dp\_sub\_q15 
 
-_Elementwise saturating subtract of two Q15 arrays. Computes_ `out[i]` _= sat16(_`a[i]` _-_`b[i]` _) for i in_`[0, min(len(a), len(b)))` _. The intermediate difference is computed as int32\_t to detect overflow before clamping, preserving the correct sign at the saturation boundary._
+_Elementwise saturating subtract of two Q15 arrays. Computes_ `out[i]` _= dp\_sat16(_`a[i]` _-_`b[i]` _) for i in_`[0, min(len(a), len(b)))` _. The intermediate difference is computed as int32\_t to detect overflow before clamping, preserving the correct sign at the saturation boundary._
 ```C++
 void dp_sub_q15 (
     const int16_t * a,
@@ -787,7 +787,7 @@ void dp_sub_q15 (
 
 ### function dp\_sub\_q8 
 
-_Elementwise saturating subtract of two Q8 arrays. Computes_ `out[i]` _= sat8(_`a[i]` _-_`b[i]` _) for i in_`[0, min(len(a), len(b)))` _. The intermediate difference is computed as int16\_t so overflow is detected before clamping._
+_Elementwise saturating subtract of two Q8 arrays. Computes_ `out[i]` _= dp\_sat8(_`a[i]` _-_`b[i]` _) for i in_`[0, min(len(a), len(b)))` _. The intermediate difference is computed as int16\_t so overflow is detected before clamping._
 ```C++
 void dp_sub_q8 (
     const int8_t * a,
@@ -831,10 +831,10 @@ void dp_sub_q8 (
 
 
 
-### function sat16 
+### function dp\_sat16 
 
 ```C++
-static inline int16_t sat16 (
+static inline int16_t dp_sat16 (
     int32_t x
 ) 
 ```
@@ -846,10 +846,10 @@ static inline int16_t sat16 (
 
 
 
-### function sat8 
+### function dp\_sat8 
 
 ```C++
-static inline int8_t sat8 (
+static inline int8_t dp_sat8 (
     int16_t x
 ) 
 ```

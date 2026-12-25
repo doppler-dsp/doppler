@@ -442,7 +442,9 @@ def _synth_fs_default() -> float:
         (ROOT / "objects/wfm_synth.toml").read_text(encoding="utf-8")
     )
     fs = next(p for p in man["wfm_synth"]["init_params"] if p["name"] == "fs")
-    assert fs["default_raw"] == "DP_WFM_SYNTH_FS_DEFAULT" and "default" not in fs
+    assert (
+        fs["default_raw"] == "DP_WFM_SYNTH_FS_DEFAULT" and "default" not in fs
+    )
     return named
 
 

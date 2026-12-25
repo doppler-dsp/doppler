@@ -39,7 +39,7 @@ _AccTrace — per-bin vector trace accumulator._ [More...](#detailed-description
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**acc\_trace\_mode\_t**](#enum-acc_trace_mode_t)  <br>_Trace reduction mode. The Python faces (AccTrace, PSD) name these "mean", "exp", "maxhold" and "minhold", bound to the constants by name (just-makeit.toml,_ `[[enum]] acc_trace_mode` _)._ |
+| enum  | [**dp\_acc\_trace\_mode\_t**](#enum-dp_acc_trace_mode_t)  <br>_Trace reduction mode. The Python faces (AccTrace, PSD) name these "mean", "exp", "maxhold" and "minhold", bound to the constants by name (just-makeit.toml,_ `[[enum]] acc_trace_mode` _)._ |
 
 
 
@@ -105,8 +105,8 @@ _AccTrace — per-bin vector trace accumulator._ [More...](#detailed-description
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**ACC\_TRACE\_STATE\_MAGIC**](acc__trace__core_8h.md#define-acc_trace_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A','T','R','C')`<br>_State-blob magic ('ATRC'); set\_state() rejects any other._  |
-| define  | [**ACC\_TRACE\_STATE\_VERSION**](acc__trace__core_8h.md#define-acc_trace_state_version)  `3u`<br>_State-blob layout version (3: a mean trace holds the per-bin sum)._  |
+| define  | [**DP\_ACC\_TRACE\_STATE\_MAGIC**](acc__trace__core_8h.md#define-dp_acc_trace_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A','T','R','C')`<br>_State-blob magic ('ATRC'); set\_state() rejects any other._  |
+| define  | [**DP\_ACC\_TRACE\_STATE\_VERSION**](acc__trace__core_8h.md#define-dp_acc_trace_state_version)  `3u`<br>_State-blob layout version (3: a mean trace holds the per-bin sum)._  |
 
 ## Detailed Description
 
@@ -132,15 +132,15 @@ Lifecycle: create -&gt; (accumulate / reset)\* -&gt; value -&gt; destroy
 
 
 
-### enum acc\_trace\_mode\_t 
+### enum dp\_acc\_trace\_mode\_t 
 
 _Trace reduction mode. The Python faces (AccTrace, PSD) name these "mean", "exp", "maxhold" and "minhold", bound to the constants by name (just-makeit.toml,_ `[[enum]] acc_trace_mode` _)._
 ```C++
-enum acc_trace_mode_t {
-    ACC_TRACE_MEAN = 0,
-    ACC_TRACE_EXP = 1,
-    ACC_TRACE_MAXHOLD = 2,
-    ACC_TRACE_MINHOLD = 3
+enum dp_acc_trace_mode_t {
+    DP_ACC_TRACE_MEAN = 0,
+    DP_ACC_TRACE_EXP = 1,
+    DP_ACC_TRACE_MAXHOLD = 2,
+    DP_ACC_TRACE_MINHOLD = 3
 };
 ```
 
@@ -537,11 +537,11 @@ The trace length n (bins) given to create(); constant.
 
 
 
-### define ACC\_TRACE\_STATE\_MAGIC 
+### define DP\_ACC\_TRACE\_STATE\_MAGIC 
 
 _State-blob magic ('ATRC'); set\_state() rejects any other._ 
 ```C++
-#define ACC_TRACE_STATE_MAGIC `DP_FOURCC ('A','T','R','C')`
+#define DP_ACC_TRACE_STATE_MAGIC `DP_FOURCC ('A','T','R','C')`
 ```
 
 
@@ -551,11 +551,11 @@ _State-blob magic ('ATRC'); set\_state() rejects any other._
 
 
 
-### define ACC\_TRACE\_STATE\_VERSION 
+### define DP\_ACC\_TRACE\_STATE\_VERSION 
 
 _State-blob layout version (3: a mean trace holds the per-bin sum)._ 
 ```C++
-#define ACC_TRACE_STATE_VERSION `3u`
+#define DP_ACC_TRACE_STATE_VERSION `3u`
 ```
 
 

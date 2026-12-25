@@ -107,7 +107,8 @@ dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,
         && dp_wfm_frame_add_field (d, "data", &data, 1) >= 0
         && dp_wfm_frame_add_derived (d, "fecf", 16) >= 0
         /* the FECF covers the header and the data field (§4.1.4.1.2) */
-        && dp_wfm_frame_add_stage (d, DP_WFM_STAGE_CRC16, "version", "fecf") >= 0;
+        && dp_wfm_frame_add_stage (d, DP_WFM_STAGE_CRC16, "version", "fecf")
+               >= 0;
   if (!ok)
     {
       /* every field fits DP_WFM_FRAME_MAX_FIELDS and every name is new, so
@@ -125,7 +126,7 @@ dp_ccsds_415_period (const dp_ccsds_415_frame_cfg_t *cfg, const uint8_t *data,
                      size_t data_octets, uint8_t *out, size_t max_out,
                      size_t *data_off, const char **why)
 {
-  dp_ccsds_415_frame_t    f;
+  dp_ccsds_415_frame_t       f;
   dp_wfm_frame_desc_layout_t lay;
   /* A description dp_ccsds_415_frame_desc() built always lays out (its
      fields are literal, one data field, one CRC stage over a cover inside

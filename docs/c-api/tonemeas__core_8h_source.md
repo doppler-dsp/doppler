@@ -49,14 +49,14 @@ void dp_tonemeas_destroy(dp_tonemeas_state_t *state);
 
 void dp_tonemeas_reset(dp_tonemeas_state_t *state);
 
-tone_meas_t dp_tonemeas_analyze(dp_tonemeas_state_t *state, const float *x,
+dp_tone_meas_t dp_tonemeas_analyze(dp_tonemeas_state_t *state, const float *x,
                              size_t n_in);
 
-tone_meas_t dp_tonemeas_analyze_complex(dp_tonemeas_state_t *state,
+dp_tone_meas_t dp_tonemeas_analyze_complex(dp_tonemeas_state_t *state,
                                      const float _Complex *x, size_t n_in);
 
-time_stats_t dp_tonemeas_time_stats(dp_tonemeas_state_t *state, const float *x,
-                                 size_t n_in);
+dp_time_stats_t dp_tonemeas_time_stats (dp_tonemeas_state_t *state,
+                                        const float *x, size_t n_in);
 
 size_t dp_tonemeas_spectrum_dbfs_max_out(dp_tonemeas_state_t *state);
 

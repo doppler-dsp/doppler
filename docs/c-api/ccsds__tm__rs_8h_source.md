@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef CCSDS_TM_RS_H
-#define CCSDS_TM_RS_H
+#ifndef DP_CCSDS_TM_RS_H
+#define DP_CCSDS_TM_RS_H
 
 #include "doppler/rs/rs_core.h"
 
@@ -22,13 +22,13 @@ extern "C"
 {
 #endif
 
-#define CCSDS_TM_RS_N 255
-#define CCSDS_TM_RS_K 223
-#define CCSDS_TM_RS_E 16
-#define CCSDS_TM_RS_2E 32
-#define CCSDS_TM_RS_MAX_DEPTH 8
+#define DP_CCSDS_TM_RS_N 255
+#define DP_CCSDS_TM_RS_K 223
+#define DP_CCSDS_TM_RS_E 16
+#define DP_CCSDS_TM_RS_2E 32
+#define DP_CCSDS_TM_RS_MAX_DEPTH 8
 
-  extern const rs_code_t dp_CCSDS_TM_RS;
+  extern const dp_rs_code_t dp_CCSDS_TM_RS;
 
   uint8_t dp_ccsds_tm_rs_conv_to_dual (uint8_t u);
 
@@ -46,10 +46,10 @@ extern "C"
     unsigned corrected;     
     unsigned uncorrectable; 
     unsigned symbols;       
-  } ccsds_tm_rs_block_rx_t;
+  } dp_ccsds_tm_rs_block_rx_t;
 
   size_t dp_ccsds_tm_rs_decode_block (uint8_t *block, unsigned depth,
-                              ccsds_tm_rs_block_rx_t *rx);
+                              dp_ccsds_tm_rs_block_rx_t *rx);
 
   size_t dp_ccsds_tm_rs_encode_block (const uint8_t *info, unsigned depth,
                               uint8_t *out);
@@ -60,7 +60,7 @@ extern "C"
 }
 #endif
 
-#endif /* CCSDS_TM_RS_H */
+#endif /* DP_CCSDS_TM_RS_H */
 ```
 
 

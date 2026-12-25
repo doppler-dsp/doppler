@@ -56,26 +56,26 @@ _M-PSK constellation: Gray-coded map / demap for BPSK, QPSK, 8PSK._ [More...](#d
 | Type | Name |
 | ---: | :--- |
 |  int | [**dp\_mpsk\_bits\_per\_symbol**](#function-dp_mpsk_bits_per_symbol) (int m) <br>_Bits per M-PSK symbol = log2(M)._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_mpsk\_bps**](#function-dp_mpsk_bps) (int m) <br>_Bits per M-PSK symbol = log2(M)._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) uint8\_t | [**dp\_mpsk\_bpsk\_bit**](#function-dp_mpsk_bpsk_bit) (double re) <br>_BPSK hard decision on a real value: negative is bit 1._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) float \_Complex | [**dp\_mpsk\_constellation**](#function-dp_mpsk_constellation) (unsigned g, int m) <br>_Constellation point for Gray label_ `g` _(M-PSK), unit amplitude._ |
 |  void | [**dp\_mpsk\_demap**](#function-dp_mpsk_demap) (const float \_Complex \* x, size\_t x\_len, uint8\_t \* out, int m) <br>_Hard-decide M-PSK symbols to their Gray-coded label bytes._  |
 |  void | [**dp\_mpsk\_diff\_demap**](#function-dp_mpsk_diff_demap) (const float \_Complex \* x, size\_t x\_len, uint8\_t \* out, int m) <br>_Differential M-PSK demap: decide from the phase DIFFERENCE._  |
 |  void | [**dp\_mpsk\_diff\_map**](#function-dp_mpsk_diff_map) (const uint8\_t \* sym, size\_t sym\_len, float \_Complex \* out, int m) <br>_Differential M-PSK map: the label selects a phase INCREMENT._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) unsigned | [**dp\_mpsk\_gray\_decode**](#function-dp_mpsk_gray_decode) (unsigned g) <br>_Gray code -&gt; binary index (inverse of dp\_mpsk\_gray\_encode)._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) unsigned | [**dp\_mpsk\_gray\_encode**](#function-dp_mpsk_gray_encode) (unsigned k) <br>_Binary index -&gt; Gray code (k ^ k&gt;&gt;1)._  |
 |  void | [**dp\_mpsk\_map**](#function-dp_mpsk_map) (const uint8\_t \* sym, size\_t sym\_len, float \_Complex \* out, int m) <br>_Map Gray-coded M-PSK labels to unit-amplitude constellation points._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dp\_mpsk\_phi0**](#function-dp_mpsk_phi0) (int m) <br>_Constellation phase offset of the M-PSK alphabet._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) unsigned | [**dp\_mpsk\_slice**](#function-dp_mpsk_slice) (float \_Complex y, int m, float \_Complex \* ahat) <br>_Hard-decide_ `y` _to the nearest M-PSK point; return its Gray label._ |
 |  void | [**dp\_mpsk\_soft\_demap**](#function-dp_mpsk_soft_demap) (const float \_Complex \* x, size\_t x\_len, float \* llr, size\_t llr\_len, int m, float n0) <br>_Soft-demap M-PSK symbols to per-bit log-likelihood ratios._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) unsigned | [**dp\_qam\_axis\_gray**](#function-dp_qam_axis_gray) (unsigned r, int b) <br>_The first_ `b` _bits of_`r` _as a number, first bit most significant (the reverse of how the label packs them)._ |
 |  int | [**dp\_qam\_bits\_per\_symbol**](#function-dp_qam_bits_per_symbol) (int m) <br>_Bits per QAM symbol = log2(M)._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_qam\_bps**](#function-dp_qam_bps) (int m) <br>_Bits per QAM symbol = log2(M)._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) float \_Complex | [**dp\_qam\_constellation**](#function-dp_qam_constellation) (unsigned g, int m) <br>_Constellation point for label_ `g` _(square QAM), unit average energy._ |
 |  void | [**dp\_qam\_demap**](#function-dp_qam_demap) (const float \_Complex \* x, size\_t x\_len, uint16\_t \* out, int m) <br>_Hard-decide QAM symbols to their labels._  |
 |  void | [**dp\_qam\_map**](#function-dp_qam_map) (const uint16\_t \* sym, size\_t sym\_len, float \_Complex \* out, int m) <br>_Map QAM labels to unit-average-energy constellation points._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**mpsk\_bps**](#function-mpsk_bps) (int m) <br>_Bits per M-PSK symbol = log2(M)._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) uint8\_t | [**mpsk\_bpsk\_bit**](#function-mpsk_bpsk_bit) (double re) <br>_BPSK hard decision on a real value: negative is bit 1._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) float \_Complex | [**mpsk\_constellation**](#function-mpsk_constellation) (unsigned g, int m) <br>_Constellation point for Gray label_ `g` _(M-PSK), unit amplitude._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) unsigned | [**mpsk\_gray\_decode**](#function-mpsk_gray_decode) (unsigned g) <br>_Gray code -&gt; binary index (inverse of mpsk\_gray\_encode)._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) unsigned | [**mpsk\_gray\_encode**](#function-mpsk_gray_encode) (unsigned k) <br>_Binary index -&gt; Gray code (k ^ k&gt;&gt;1)._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**mpsk\_phi0**](#function-mpsk_phi0) (int m) <br>_Constellation phase offset of the M-PSK alphabet._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) unsigned | [**mpsk\_slice**](#function-mpsk_slice) (float \_Complex y, int m, float \_Complex \* ahat) <br>_Hard-decide_ `y` _to the nearest M-PSK point; return its Gray label._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) unsigned | [**qam\_axis\_gray**](#function-qam_axis_gray) (unsigned r, int b) <br>_The first_ `b` _bits of_`r` _as a number, first bit most significant (the reverse of how the label packs them)._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**qam\_bps**](#function-qam_bps) (int m) <br>_Bits per QAM symbol = log2(M)._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) float \_Complex | [**qam\_constellation**](#function-qam_constellation) (unsigned g, int m) <br>_Constellation point for label_ `g` _(square QAM), unit average energy._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**qam\_scale**](#function-qam_scale) (int m) <br>_The factor that gives a square M-QAM unit average energy._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) unsigned | [**qam\_slice**](#function-qam_slice) (float \_Complex y, int m, float \_Complex \* ahat) <br>_Hard-decide_ `y` _to the nearest QAM point; return its label._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dp\_qam\_scale**](#function-dp_qam_scale) (int m) <br>_The factor that gives a square M-QAM unit average energy._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) unsigned | [**dp\_qam\_slice**](#function-dp_qam_slice) (float \_Complex y, int m, float \_Complex \* ahat) <br>_Hard-decide_ `y` _to the nearest QAM point; return its label._ |
 
 
 
@@ -107,8 +107,8 @@ _M-PSK constellation: Gray-coded map / demap for BPSK, QPSK, 8PSK._ [More...](#d
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**MPSK\_PI**](mpsk__core_8h.md#define-mpsk_pi)  `3.14159265358979323846`<br>_pi, in double precision, for the M-PSK phase arithmetic._  |
-| define  | [**QAM\_BPS\_MAX**](mpsk__core_8h.md#define-qam_bps_max)  `10`<br>_Largest QAM bits per symbol (1024-QAM)._  |
+| define  | [**DP\_MPSK\_PI**](mpsk__core_8h.md#define-dp_mpsk_pi)  `3.14159265358979323846`<br>_pi, in double precision, for the M-PSK phase arithmetic._  |
+| define  | [**DP\_QAM\_BPS\_MAX**](mpsk__core_8h.md#define-dp_qam_bps_max)  `10`<br>_Largest QAM bits per symbol (1024-QAM)._  |
 
 ## Detailed Description
 
@@ -124,14 +124,14 @@ The receive-side decision primitive (and its transmit inverse) for M-ary phase-s
 
 
 
-The inline helpers (mpsk\_constellation, mpsk\_slice) are the C composition API a carrier loop / receiver inlines per symbol; the module free functions (mpsk\_map/mpsk\_demap and the differential variants) are the array Python face. Memoryless functions are element-wise (one byte &lt;-&gt; one cf32); the differential variants carry phase state across the array (info on phase _differences_, which removes the M-fold carrier ambiguity).
+The inline helpers (dp\_mpsk\_constellation, dp\_mpsk\_slice) are the C composition API a carrier loop / receiver inlines per symbol; the module free functions (mpsk\_map/mpsk\_demap and the differential variants) are the array Python face. Memoryless functions are element-wise (one byte &lt;-&gt; one cf32); the differential variants carry phase state across the array (info on phase _differences_, which removes the M-fold carrier ambiguity).
 
 
 
 ```C++
 // C: round-trip one QPSK symbol through the inline slicer
 float _Complex ahat;
-unsigned g = mpsk_slice((1.0f + 1.0f*I) * 0.70710678f, 4, &ahat); // -> 0
+unsigned g = dp_mpsk_slice((1.0f + 1.0f*I) * 0.70710678f, 4, &ahat); // -> 0
 ```
  
 
@@ -174,6 +174,126 @@ int dp_mpsk_bits_per_symbol (
 [1, 2, 3]
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_bps 
+
+_Bits per M-PSK symbol = log2(M)._ 
+```C++
+JM_FORCEINLINE int dp_mpsk_bps (
+    int m
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `m` Modulation order M; 2, 4 or 8. 
+
+
+
+**Returns:**
+
+1, 2 or 3 for M = 2, 4, 8; 0 for any other `m` (unsupported). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_bpsk\_bit 
+
+_BPSK hard decision on a real value: negative is bit 1._ 
+```C++
+JM_FORCEINLINE uint8_t dp_mpsk_bpsk_bit (
+    double re
+) 
+```
+
+
+
+The library's ONE bit &lt;-&gt; symbol polarity, stated where every caller can inline it. A bit `b` is sent as `1 - 2*b`  bit 0 is +1, bit 1 is -1, which is [**dp\_mpsk\_constellation()**](mpsk__core_8h.md#function-dp_mpsk_constellation) at m = 2  so the decision that inverts it maps a NEGATIVE value to 1 and zero or positive to 0. Exactly zero decides to 0, so the rule is total and a round trip through [**dp\_bin\_to\_nrz()**](cvt__core_8h.md#function-dp_bin_to_nrz) is exact.
+
+
+Every object that turns a real correlation into a bit calls this rather than writing its own comparison: [**dp\_nrz\_to\_bin()**](cvt__core_8h.md#function-dp_nrz_to_bin), and the despreaders' bits(). Two copies of a one-line comparison are how two objects came to emit opposite bits for the same signal (doppler#2654), and test\_bit\_polarity.py runs one known-phase BPSK stream through every bit emitter and requires they agree.
+
+
+
+
+**Parameters:**
+
+
+* `re` The real part of a carrier-wiped prompt, an NRZ symbol, or any sum of them. 
+
+
+
+**Returns:**
+
+1 if `re` &lt; 0, else 0. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_constellation 
+
+_Constellation point for Gray label_ `g` _(M-PSK), unit amplitude._
+```C++
+JM_FORCEINLINE float _Complex dp_mpsk_constellation (
+    unsigned g,
+    int m
+) 
+```
+
+
+
+Maps the Gray-coded label byte (0..M-1) to its complex point `exp(j*(2*pi*k/M + phi0))`, where `k = gray_decode(g)` is the constellation index. Inverse of [**dp\_mpsk\_slice()**](mpsk__core_8h.md#function-dp_mpsk_slice)'s returned label.
+
+
+
+
+**Parameters:**
+
+
+* `g` Gray label, masked to the low log2(M) bits. 
+* `m` M in {2,4,8}. 
+
+
+
+**Returns:**
+
+Unit-amplitude constellation point.
+
+
+
+
+**Note:**
+
+C only, with [**dp\_mpsk\_slice()**](mpsk__core_8h.md#function-dp_mpsk_slice): both bodies use the C99 complex library, which C++ does not have ([**dp\_complex.h**](dp__complex_8h.md), "From C++"). A C++ caller uses the array functions, mpsk\_map() and mpsk\_demap(). 
+
+
+
 
 
         
@@ -321,6 +441,74 @@ True
 
 
 
+### function dp\_mpsk\_gray\_decode 
+
+_Gray code -&gt; binary index (inverse of dp\_mpsk\_gray\_encode)._ 
+```C++
+JM_FORCEINLINE unsigned dp_mpsk_gray_decode (
+    unsigned g
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `g` Gray-coded label. 
+
+
+
+**Returns:**
+
+Binary index k with dp\_mpsk\_gray\_encode(k) == `g`. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_gray\_encode 
+
+_Binary index -&gt; Gray code (k ^ k&gt;&gt;1)._ 
+```C++
+JM_FORCEINLINE unsigned dp_mpsk_gray_encode (
+    unsigned k
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `k` Binary constellation index. 
+
+
+
+**Returns:**
+
+Gray code of `k`; adjacent indices differ in one bit. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_mpsk\_map 
 
 _Map Gray-coded M-PSK labels to unit-amplitude constellation points._ 
@@ -360,6 +548,81 @@ array([1., 1., 1., 1.], dtype=float32)
 True
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_phi0 
+
+_Constellation phase offset of the M-PSK alphabet._ 
+```C++
+JM_FORCEINLINE double dp_mpsk_phi0 (
+    int m
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `m` Modulation order M. 
+
+
+
+**Returns:**
+
+pi/4 rad for M = 4 (QPSK points on the diagonals); 0 rad for every other `m`. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_slice 
+
+_Hard-decide_ `y` _to the nearest M-PSK point; return its Gray label._
+```C++
+JM_FORCEINLINE unsigned dp_mpsk_slice (
+    float _Complex y,
+    int m,
+    float _Complex * ahat
+) 
+```
+
+
+
+Picks the constellation index nearest in phase, writes that unit-amplitude point to `ahat` (the decision, for a decision-directed carrier error `Im(y * conj(ahat))`), and returns the Gray-coded label byte. Inverse of [**dp\_mpsk\_constellation()**](mpsk__core_8h.md#function-dp_mpsk_constellation). One atan2 per call (symbol-rate, not the sample loop).
+
+
+
+
+**Parameters:**
+
+
+* `y` Received symbol (any amplitude; only the phase is used). 
+* `m` M in {2,4,8}. 
+* `ahat` Out: the nearest unit-amplitude constellation point. 
+
+
+
+**Returns:**
+
+Gray-coded label (0..M-1). 
+
+
+
 
 
         
@@ -432,6 +695,45 @@ True
 
 
 
+### function dp\_qam\_axis\_gray 
+
+_The first_ `b` _bits of_`r` _as a number, first bit most significant (the reverse of how the label packs them)._
+```C++
+JM_FORCEINLINE unsigned dp_qam_axis_gray (
+    unsigned r,
+    int b
+) 
+```
+
+
+
+The axis's bits sit LSB-first in the label, in transmission order; the Gray code of a level index reads with the first transmitted bit as its top bit. This is the one place that reversal is written, used by both [**dp\_qam\_constellation()**](mpsk__core_8h.md#function-dp_qam_constellation) and [**dp\_qam\_slice()**](mpsk__core_8h.md#function-dp_qam_slice).
+
+
+
+
+**Parameters:**
+
+
+* `r` Label bits for one axis (only the low `b` are read). 
+* `b` Bits per axis, log2(M) / 2. 
+
+
+
+**Returns:**
+
+The `b` bits reversed, as an integer in `[0, 2^b)`. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_qam\_bits\_per\_symbol 
 
 _Bits per QAM symbol = log2(M)._ 
@@ -464,6 +766,83 @@ int dp_qam_bits_per_symbol (
 [2, 4, 6, 8, 10]
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_qam\_bps 
+
+_Bits per QAM symbol = log2(M)._ 
+```C++
+JM_FORCEINLINE int dp_qam_bps (
+    int m
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `m` Constellation size: 4, 16, 64, 256 or 1024. 
+
+
+
+**Returns:**
+
+2, 4, 6, 8 or 10; 0 for any other `m` (unsupported). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_qam\_constellation 
+
+_Constellation point for label_ `g` _(square QAM), unit average energy._
+```C++
+JM_FORCEINLINE float _Complex dp_qam_constellation (
+    unsigned g,
+    int m
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `g` Label, masked to the low log2(M) bits. 
+* `m` M in {4, 16, 64, 256, 1024}. 
+
+
+
+**Returns:**
+
+The point; 0 for an unsupported `m`.
+
+
+
+
+**Note:**
+
+C only, with [**dp\_qam\_slice()**](mpsk__core_8h.md#function-dp_qam_slice): both bodies use the C99 complex library, which C++ does not have ([**dp\_complex.h**](dp__complex_8h.md), "From C++"). A C++ caller uses the array functions, [**dp\_qam\_map()**](mpsk__core_8h.md#function-dp_qam_map) and [**dp\_qam\_demap()**](mpsk__core_8h.md#function-dp_qam_demap). 
+
+
+
 
 
         
@@ -563,390 +942,11 @@ True
 
 
 
-### function mpsk\_bps 
-
-_Bits per M-PSK symbol = log2(M)._ 
-```C++
-JM_FORCEINLINE int mpsk_bps (
-    int m
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `m` Modulation order M; 2, 4 or 8. 
-
-
-
-**Returns:**
-
-1, 2 or 3 for M = 2, 4, 8; 0 for any other `m` (unsupported). 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function mpsk\_bpsk\_bit 
-
-_BPSK hard decision on a real value: negative is bit 1._ 
-```C++
-JM_FORCEINLINE uint8_t mpsk_bpsk_bit (
-    double re
-) 
-```
-
-
-
-The library's ONE bit &lt;-&gt; symbol polarity, stated where every caller can inline it. A bit `b` is sent as `1 - 2*b`  bit 0 is +1, bit 1 is -1, which is [**mpsk\_constellation()**](mpsk__core_8h.md#function-mpsk_constellation) at m = 2  so the decision that inverts it maps a NEGATIVE value to 1 and zero or positive to 0. Exactly zero decides to 0, so the rule is total and a round trip through [**dp\_bin\_to\_nrz()**](cvt__core_8h.md#function-dp_bin_to_nrz) is exact.
-
-
-Every object that turns a real correlation into a bit calls this rather than writing its own comparison: [**dp\_nrz\_to\_bin()**](cvt__core_8h.md#function-dp_nrz_to_bin), and the despreaders' bits(). Two copies of a one-line comparison are how two objects came to emit opposite bits for the same signal (doppler#2654), and test\_bit\_polarity.py runs one known-phase BPSK stream through every bit emitter and requires they agree.
-
-
-
-
-**Parameters:**
-
-
-* `re` The real part of a carrier-wiped prompt, an NRZ symbol, or any sum of them. 
-
-
-
-**Returns:**
-
-1 if `re` &lt; 0, else 0. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function mpsk\_constellation 
-
-_Constellation point for Gray label_ `g` _(M-PSK), unit amplitude._
-```C++
-JM_FORCEINLINE float _Complex mpsk_constellation (
-    unsigned g,
-    int m
-) 
-```
-
-
-
-Maps the Gray-coded label byte (0..M-1) to its complex point `exp(j*(2*pi*k/M + phi0))`, where `k = gray_decode(g)` is the constellation index. Inverse of [**mpsk\_slice()**](mpsk__core_8h.md#function-mpsk_slice)'s returned label.
-
-
-
-
-**Parameters:**
-
-
-* `g` Gray label, masked to the low log2(M) bits. 
-* `m` M in {2,4,8}. 
-
-
-
-**Returns:**
-
-Unit-amplitude constellation point.
-
-
-
-
-**Note:**
-
-C only, with [**mpsk\_slice()**](mpsk__core_8h.md#function-mpsk_slice): both bodies use the C99 complex library, which C++ does not have ([**dp\_complex.h**](dp__complex_8h.md), "From C++"). A C++ caller uses the array functions, mpsk\_map() and mpsk\_demap(). 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function mpsk\_gray\_decode 
-
-_Gray code -&gt; binary index (inverse of mpsk\_gray\_encode)._ 
-```C++
-JM_FORCEINLINE unsigned mpsk_gray_decode (
-    unsigned g
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `g` Gray-coded label. 
-
-
-
-**Returns:**
-
-Binary index k with mpsk\_gray\_encode(k) == `g`. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function mpsk\_gray\_encode 
-
-_Binary index -&gt; Gray code (k ^ k&gt;&gt;1)._ 
-```C++
-JM_FORCEINLINE unsigned mpsk_gray_encode (
-    unsigned k
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `k` Binary constellation index. 
-
-
-
-**Returns:**
-
-Gray code of `k`; adjacent indices differ in one bit. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function mpsk\_phi0 
-
-_Constellation phase offset of the M-PSK alphabet._ 
-```C++
-JM_FORCEINLINE double mpsk_phi0 (
-    int m
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `m` Modulation order M. 
-
-
-
-**Returns:**
-
-pi/4 rad for M = 4 (QPSK points on the diagonals); 0 rad for every other `m`. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function mpsk\_slice 
-
-_Hard-decide_ `y` _to the nearest M-PSK point; return its Gray label._
-```C++
-JM_FORCEINLINE unsigned mpsk_slice (
-    float _Complex y,
-    int m,
-    float _Complex * ahat
-) 
-```
-
-
-
-Picks the constellation index nearest in phase, writes that unit-amplitude point to `ahat` (the decision, for a decision-directed carrier error `Im(y * conj(ahat))`), and returns the Gray-coded label byte. Inverse of [**mpsk\_constellation()**](mpsk__core_8h.md#function-mpsk_constellation). One atan2 per call (symbol-rate, not the sample loop).
-
-
-
-
-**Parameters:**
-
-
-* `y` Received symbol (any amplitude; only the phase is used). 
-* `m` M in {2,4,8}. 
-* `ahat` Out: the nearest unit-amplitude constellation point. 
-
-
-
-**Returns:**
-
-Gray-coded label (0..M-1). 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function qam\_axis\_gray 
-
-_The first_ `b` _bits of_`r` _as a number, first bit most significant (the reverse of how the label packs them)._
-```C++
-JM_FORCEINLINE unsigned qam_axis_gray (
-    unsigned r,
-    int b
-) 
-```
-
-
-
-The axis's bits sit LSB-first in the label, in transmission order; the Gray code of a level index reads with the first transmitted bit as its top bit. This is the one place that reversal is written, used by both [**qam\_constellation()**](mpsk__core_8h.md#function-qam_constellation) and [**qam\_slice()**](mpsk__core_8h.md#function-qam_slice).
-
-
-
-
-**Parameters:**
-
-
-* `r` Label bits for one axis (only the low `b` are read). 
-* `b` Bits per axis, log2(M) / 2. 
-
-
-
-**Returns:**
-
-The `b` bits reversed, as an integer in `[0, 2^b)`. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function qam\_bps 
-
-_Bits per QAM symbol = log2(M)._ 
-```C++
-JM_FORCEINLINE int qam_bps (
-    int m
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `m` Constellation size: 4, 16, 64, 256 or 1024. 
-
-
-
-**Returns:**
-
-2, 4, 6, 8 or 10; 0 for any other `m` (unsupported). 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function qam\_constellation 
-
-_Constellation point for label_ `g` _(square QAM), unit average energy._
-```C++
-JM_FORCEINLINE float _Complex qam_constellation (
-    unsigned g,
-    int m
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `g` Label, masked to the low log2(M) bits. 
-* `m` M in {4, 16, 64, 256, 1024}. 
-
-
-
-**Returns:**
-
-The point; 0 for an unsupported `m`.
-
-
-
-
-**Note:**
-
-C only, with [**qam\_slice()**](mpsk__core_8h.md#function-qam_slice): both bodies use the C99 complex library, which C++ does not have ([**dp\_complex.h**](dp__complex_8h.md), "From C++"). A C++ caller uses the array functions, [**dp\_qam\_map()**](mpsk__core_8h.md#function-dp_qam_map) and [**dp\_qam\_demap()**](mpsk__core_8h.md#function-dp_qam_demap). 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function qam\_scale 
+### function dp\_qam\_scale 
 
 _The factor that gives a square M-QAM unit average energy._ 
 ```C++
-JM_FORCEINLINE double qam_scale (
+JM_FORCEINLINE double dp_qam_scale (
     int m
 ) 
 ```
@@ -976,11 +976,11 @@ JM_FORCEINLINE double qam_scale (
 
 
 
-### function qam\_slice 
+### function dp\_qam\_slice 
 
 _Hard-decide_ `y` _to the nearest QAM point; return its label._
 ```C++
-JM_FORCEINLINE unsigned qam_slice (
+JM_FORCEINLINE unsigned dp_qam_slice (
     float _Complex y,
     int m,
     float _Complex * ahat
@@ -989,7 +989,7 @@ JM_FORCEINLINE unsigned qam_slice (
 
 
 
-The axes decide independently: each is quantized to the nearest level and clamped to the outermost, which for a square constellation IS the nearest point. Writes that point to `ahat`. Inverse of [**qam\_constellation()**](mpsk__core_8h.md#function-qam_constellation).
+The axes decide independently: each is quantized to the nearest level and clamped to the outermost, which for a square constellation IS the nearest point. Writes that point to `ahat`. Inverse of [**dp\_qam\_constellation()**](mpsk__core_8h.md#function-dp_qam_constellation).
 
 
 
@@ -1020,11 +1020,11 @@ The label (0 .. M-1); 0 for an unsupported `m`.
 
 
 
-### define MPSK\_PI 
+### define DP\_MPSK\_PI 
 
 _pi, in double precision, for the M-PSK phase arithmetic._ 
 ```C++
-#define MPSK_PI `3.14159265358979323846`
+#define DP_MPSK_PI `3.14159265358979323846`
 ```
 
 
@@ -1034,11 +1034,11 @@ _pi, in double precision, for the M-PSK phase arithmetic._
 
 
 
-### define QAM\_BPS\_MAX 
+### define DP\_QAM\_BPS\_MAX 
 
 _Largest QAM bits per symbol (1024-QAM)._ 
 ```C++
-#define QAM_BPS_MAX `10`
+#define DP_QAM_BPS_MAX `10`
 ```
 
 

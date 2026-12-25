@@ -202,7 +202,8 @@ void
 dp_burst_despreader_get_state (const dp_burst_despreader_state_t *s,
                                void                              *blob)
 {
-  DP_GET_OPEN (DP_BURST_DESPREADER_STATE_MAGIC, DP_BURST_DESPREADER_STATE_VERSION,
+  DP_GET_OPEN (DP_BURST_DESPREADER_STATE_MAGIC,
+               DP_BURST_DESPREADER_STATE_VERSION,
                dp_burst_despreader_state_bytes (s));
   /* memcpy, not assignment: the padding is copied too, so the blob is a
      function of the object. */
@@ -237,7 +238,8 @@ int
 dp_burst_despreader_set_state (dp_burst_despreader_state_t *s,
                                const void                  *blob)
 {
-  DP_SET_OPEN (DP_BURST_DESPREADER_STATE_MAGIC, DP_BURST_DESPREADER_STATE_VERSION,
+  DP_SET_OPEN (DP_BURST_DESPREADER_STATE_MAGIC,
+               DP_BURST_DESPREADER_STATE_VERSION,
                dp_burst_despreader_state_bytes (s));
   /* Decoded into a temporary and checked whole before anything is written:
      a refused blob leaves this object exactly as it was. It used to be read

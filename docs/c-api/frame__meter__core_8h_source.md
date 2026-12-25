@@ -25,8 +25,8 @@ extern "C"
 {
 #endif
 
-#define FRAME_METER_STATE_MAGIC   DP_FOURCC ('F', 'R', 'M', 'M')
-#define FRAME_METER_STATE_VERSION 1u
+#define DP_FRAME_METER_STATE_MAGIC   DP_FOURCC ('F', 'R', 'M', 'M')
+#define DP_FRAME_METER_STATE_VERSION 1u
 
   typedef struct
   {
@@ -53,9 +53,9 @@ extern "C"
 
   int dp_frame_meter_get_enough (const dp_frame_meter_state_t *state);
 
-  ber_interval_t dp_frame_meter_fer (const dp_frame_meter_state_t *state);
+  dp_ber_interval_t dp_frame_meter_fer (const dp_frame_meter_state_t *state);
 
-  ber_interval_t dp_frame_meter_sync_miss (const dp_frame_meter_state_t *state);
+  dp_ber_interval_t dp_frame_meter_sync_miss (const dp_frame_meter_state_t *state);
 
   size_t dp_frame_meter_state_bytes (const dp_frame_meter_state_t *state);
   void dp_frame_meter_get_state (const dp_frame_meter_state_t *state, void *blob);

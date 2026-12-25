@@ -282,8 +282,8 @@ static const char USAGE[]
       " density)\n"
       "\n"
       "PULSE SHAPING\n" DP_WFM_SURFACE_HELP_PULSE "\n"
-      "DATA  (--type bits | bpsk | qpsk | pn | dsss)\n" DP_WFM_SURFACE_HELP_BITS
-      "\n"
+      "DATA  (--type bits | bpsk | qpsk | pn | "
+      "dsss)\n" DP_WFM_SURFACE_HELP_BITS "\n"
       "SYMBOLS INPUT  (--type symbols)\n" DP_WFM_SURFACE_HELP_SYMBOLS
       "                  F is a raw cf32 file (interleaved float32 I,Q),\n"
       "                  one constellation point per sample.\n"
@@ -499,19 +499,19 @@ typedef struct
      .md R). They live here, not on the source: a source carries no sync word
      and no CRC, only the description. `sync` owns its bits; `crc_set` is
      whether --crc was GIVEN, which --frame refuses even as `none`. */
-  dp_wfm_seq_t   sync;
-  int         crc, crc_set;
-  double      headroom; /* dB of peak backoff; gain = 10^(-H/20) */
-  double      fc;       /* centre frequency, SigMF metadata only */
-  const char *from_file;
-  const char *out_path;
-  const char *record_path;
-  int         repeat, continuous, detached;
-  int         seed_advance; /* dp_wfm_seed_advance_t: none/noise/all */
-  int         realtime, realtime_resync;
-  int         clip_report, clip_error;
-  int         headroom_set; /* explicit --headroom overrides a record */
-  int         sample_type, file_type, endian;
+  dp_wfm_seq_t sync;
+  int          crc, crc_set;
+  double       headroom; /* dB of peak backoff; gain = 10^(-H/20) */
+  double       fc;       /* centre frequency, SigMF metadata only */
+  const char  *from_file;
+  const char  *out_path;
+  const char  *record_path;
+  int          repeat, continuous, detached;
+  int          seed_advance; /* dp_wfm_seed_advance_t: none/noise/all */
+  int          realtime, realtime_resync;
+  int          clip_report, clip_error;
+  int          headroom_set; /* explicit --headroom overrides a record */
+  int          sample_type, file_type, endian;
   /* Which surface rows were given, indexed DP_WFM_SURFACE_<owner>_<name>.
      Presence matters where a value's default is not "absent": a given
      --symbol-rate is refused at <= 0 where the default 0 means burst. */
@@ -719,7 +719,8 @@ find_opt (const char *a, opt_t *out)
       const dp_wfm_surface_row_t *r = &DP_WFM_SURFACE[k];
       if (!r->cli || strcmp (a, r->cli)) /* a JSON-only row has no flag */
         continue;
-      const size_t base = r->owner == DP_WFM_SURF_SOURCE ? OFF (src) : OFF (seg);
+      const size_t base
+          = r->owner == DP_WFM_SURF_SOURCE ? OFF (src) : OFF (seg);
       memset (out, 0, sizeof *out);
       out->name          = r->cli;
       out->off           = base + r->off;
@@ -787,8 +788,8 @@ parse_field_into (const opt_t *opt, const char *a, const char *v,
                   dp_wfm_seq_t *dst, size_t *reps)
 {
   dp_wfm_field_t f;
-  uint8_t    *owned = NULL;
-  const char *why   = NULL;
+  uint8_t       *owned = NULL;
+  const char    *why   = NULL;
   if (dp_wfm_field_parse (v, &f, &owned, &why) != DP_OK)
     {
       (void)fprintf (stderr, "error: %s %s: %s\n", a, v, why);
@@ -1004,7 +1005,7 @@ typedef struct
 {
   const wfmgen_opts_t    *o;
   dp_wfm_compose_state_t *comp;
-  const dp_wfm_segment_t    *segs; /* resolved, borrowed from the composer */
+  const dp_wfm_segment_t *segs; /* resolved, borrowed from the composer */
   size_t                  n_segs;
   double                  fs;      /* the capture sample rate */
   double                  gain;    /* 10^(-headroom/20), the peak backoff */
@@ -1258,7 +1259,7 @@ write_sigmf_meta (const emit_ctx_t *e)
   /* Borrowed again rather than from e->segs: borrowing brings each data
      source's truth up to date (dp_wfm_source_t.data_sent), and this runs at
      close, after the run, so the idle count is final (section 4.8). */
-  size_t               n = 0;
+  size_t                  n = 0;
   const dp_wfm_segment_t *segs
       = dp_wfm_compose_segments (e->comp, &n, NULL, NULL);
   char *meta = dp_wfm_sigmf_meta_json (e->o->sample_type, e->o->endian, e->fs,
@@ -1319,7 +1320,8 @@ emit_to_file (const emit_ctx_t *e)
        * the same guard. CSV is human-readable text so it is allowed;
        * piping/redirecting stdout (not a tty) is always allowed. */
       int to_stdout = !o->out_path || !strcmp (o->out_path, "-");
-      if (to_stdout && o->file_type != DP_WFM_FT_CSV && isatty (fileno (stdout)))
+      if (to_stdout && o->file_type != DP_WFM_FT_CSV
+          && isatty (fileno (stdout)))
         {
           (void)fprintf (stderr,
                          "error: refusing to write binary IQ to a terminal — "
@@ -1367,7 +1369,7 @@ emit_to_file (const emit_ctx_t *e)
 static void
 write_record (const emit_ctx_t *e, int repeating)
 {
-  size_t               n = 0;
+  size_t                  n = 0;
   const dp_wfm_segment_t *segs
       = dp_wfm_compose_segments (e->comp, &n, NULL, NULL);
   char *json = dp_wfm_spec_to_json (segs, n, repeating, e->endless,
@@ -1493,24 +1495,25 @@ check_continuous_dsss (const wfmgen_opts_t *o)
 }
 
 /* Two surface rows given together that no face takes together (the
- * manifest's `exclusive`, rendered as DP_WFM_SURFACE_EXCLUSIVE). A row is GIVEN
- * when its flag was, or when another flag filled its member. Returns 0, or
- * 2 having said why. */
+ * manifest's `exclusive`, rendered as DP_WFM_SURFACE_EXCLUSIVE). A row is
+ * GIVEN when its flag was, or when another flag filled its member. Returns 0,
+ * or 2 having said why. */
 static int
 check_exclusive (const wfmgen_opts_t *o)
 {
   for (size_t k = 0; k < DP_WFM_SURFACE_N_EXCLUSIVE; k++)
     {
       const dp_wfm_surface_exclusive_t *e       = &DP_WFM_SURFACE_EXCLUSIVE[k];
-      const int                      ends[2] = { e->a, e->b };
-      int                            given   = 0;
+      const int                         ends[2] = { e->a, e->b };
+      int                               given   = 0;
       for (int j = 0; j < 2; j++)
         {
           const dp_wfm_surface_row_t *r    = &DP_WFM_SURFACE[ends[j]];
-          const void              *base = r->owner == DP_WFM_SURF_SOURCE
-                                              ? (const void *)&o->src
-                                              : (const void *)&o->seg;
-          given += o->surf_seen[ends[j]] || dp_wfm_surface_row_is_set (r, base);
+          const void                 *base = r->owner == DP_WFM_SURF_SOURCE
+                                                 ? (const void *)&o->src
+                                                 : (const void *)&o->seg;
+          given
+              += o->surf_seen[ends[j]] || dp_wfm_surface_row_is_set (r, base);
         }
       if (given == 2 && e->cli_why)
         {
@@ -1914,9 +1917,10 @@ wfmgen_run (int argc, char *argv[])
     }
 
   /* Borrow the resolved segments (for --record / SigMF) + the capture fs. */
-  size_t               n_segs = 0;
-  int                  r = 0, c = 0;
-  const dp_wfm_segment_t *segs = dp_wfm_compose_segments (comp, &n_segs, &r, &c);
+  size_t                  n_segs = 0;
+  int                     r = 0, c = 0;
+  const dp_wfm_segment_t *segs
+      = dp_wfm_compose_segments (comp, &n_segs, &r, &c);
   /* The one answer for the whole stream: the shared fs, or 0.0 -- "not
      stated" -- when segments differ, which SigMF says by omission and a
      BLUE header cannot say at all (doppler#1733). */

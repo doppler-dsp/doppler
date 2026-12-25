@@ -47,7 +47,7 @@ _AGC state._ [More...](#detailed-description)
 |  double | [**loop\_bw**](#variable-loop_bw)  <br> |
 |  double | [**p\_avg**](#variable-p_avg)  <br> |
 |  double | [**ref\_db**](#variable-ref_db)  <br> |
-|  [**agc\_tlm\_t**](structagc__tlm__t.md) | [**tlm**](#variable-tlm)  <br> |
+|  [**dp\_agc\_tlm\_t**](structdp__agc__tlm__t.md) | [**tlm**](#variable-tlm)  <br> |
 
 
 
@@ -130,7 +130,7 @@ double dp_agc_state_t::clip_db;
 
 
 
-Output square-clip level, dB: each of I and Q is limited to +/- 10^(clip\_db/20) (config, writable; default AGC\_CLIP\_DB\_DEFAULT). 
+Output square-clip level, dB: each of I and Q is limited to +/- 10^(clip\_db/20) (config, writable; default DP\_AGC\_CLIP\_DB\_DEFAULT). 
  
 
 
@@ -302,7 +302,7 @@ Target output power, dB (config, writable).
 ### variable tlm 
 
 ```C++
-agc_tlm_t dp_agc_state_t::tlm;
+dp_agc_tlm_t dp_agc_state_t::tlm;
 ```
 
 

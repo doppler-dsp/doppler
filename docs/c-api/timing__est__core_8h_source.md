@@ -26,11 +26,11 @@
 extern "C" {
 #endif
 
-#define TIMING_EST_STATE_MAGIC DP_FOURCC ('T', 'M', 'G', 'E')
-#define TIMING_EST_STATE_VERSION 2u /* v2: the lead-in left, and a matched
+#define DP_TIMING_EST_STATE_MAGIC DP_FOURCC ('T', 'M', 'G', 'E')
+#define DP_TIMING_EST_STATE_VERSION 2u /* v2: the lead-in left, and a matched
                                       instance's converter */
-#define TIMING_EST_MATCHED_SPS 4.0
-#define TIMING_EST_MATCHED_PHASES 1024u
+#define DP_TIMING_EST_MATCHED_SPS 4.0
+#define DP_TIMING_EST_MATCHED_PHASES 1024u
 
 typedef struct {
     double tau;     
@@ -78,7 +78,7 @@ dp_timing_est_accumulate (dp_timing_est_state_t *state, double power)
 {
   if (state->blk_n == 0)
     state->blk_first = state->count;
-  double th = 6.283185307179586476925 * nco_word_to_norm (state->phase);
+  double th = 6.283185307179586476925 * dp_nco_word_to_norm (state->phase);
   state->c_re += power * cos (th);
   state->c_im -= power * sin (th);
   state->pwr += power;

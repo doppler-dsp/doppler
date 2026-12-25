@@ -97,15 +97,16 @@ test_flavors_and_invalid_params (void)
   DP_CHECK (
       dp_ddc_create_matched (0.0, -0.25, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024)
       == NULL);
-  DP_CHECK (dp_ddc_create_matched (0.0, 0.25, DP_RC_PULSE_RRC, 2.0, 8, 2.0, 1024)
-            == NULL); /* beta out of range — rejected by the cascade */
+  DP_CHECK (
+      dp_ddc_create_matched (0.0, 0.25, DP_RC_PULSE_RRC, 2.0, 8, 2.0, 1024)
+      == NULL); /* beta out of range — rejected by the cascade */
 
-  dp_ddc_state_t *m
-      = dp_ddc_create_matched (0.0, 0.125, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+  dp_ddc_state_t *m = dp_ddc_create_matched (0.0, 0.125, DP_RC_PULSE_RRC, 0.35,
+                                             8, 2.0, 1024);
   DP_CHECK (m != NULL);
   dp_ddc_destroy (m);
-  dp_ddc_state_t *r
-      = dp_ddc_create_matched (0.0, 0.125, DP_RC_PULSE_IANDD, 0.35, 4, 4.0, 256);
+  dp_ddc_state_t *r = dp_ddc_create_matched (0.0, 0.125, DP_RC_PULSE_IANDD,
+                                             0.35, 4, 4.0, 256);
   DP_CHECK (r != NULL);
   dp_ddc_destroy (r);
 }
@@ -181,12 +182,12 @@ test_push_equals_block (void)
     in[i] = (float)(0.25 * cos (0.11 * (double)i))
             + I * (float)(0.25 * sin (0.029 * (double)i));
 
-  dp_ddc_state_t *a
-      = dp_ddc_create_matched (-0.1, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
-  dp_ddc_state_t *b
-      = dp_ddc_create_matched (-0.1, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
-  size_t nA = dp_ddc_execute_ctrl (a, in, L, rctrl, fctrl, outA, CAP);
-  size_t nB = 0;
+  dp_ddc_state_t *a = dp_ddc_create_matched (-0.1, rate, DP_RC_PULSE_RRC, 0.35,
+                                             8, 2.0, 1024);
+  dp_ddc_state_t *b = dp_ddc_create_matched (-0.1, rate, DP_RC_PULSE_RRC, 0.35,
+                                             8, 2.0, 1024);
+  size_t          nA = dp_ddc_execute_ctrl (a, in, L, rctrl, fctrl, outA, CAP);
+  size_t          nB = 0;
   for (size_t i = 0; i < L; i++)
     nB += dp_ddc_execute_ctrl_push (b, in[i], rctrl, fctrl, outB + nB,
                                     CAP - nB);
@@ -267,8 +268,8 @@ test_carrier_loop_pulls_in (void)
   const size_t L = 8192;
   float _Complex o[8];
 
-  dp_ddc_state_t *s
-      = dp_ddc_create_matched (tuned, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+  dp_ddc_state_t *s = dp_ddc_create_matched (tuned, rate, DP_RC_PULSE_RRC,
+                                             0.35, 8, 2.0, 1024);
   DP_CHECK (s != NULL);
 
   double freq_ctrl = 0.0, e_last = 0.0;
@@ -299,11 +300,11 @@ test_carrier_loop_pulls_in (void)
 
   /* Teeth: hold the port at zero and the same stream keeps spinning at
      0.01/rate cycles per output sample. */
-  dp_ddc_state_t *t
-      = dp_ddc_create_matched (tuned, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
-  double open_e = 0.0;
-  prev          = 0.0f;
-  have_prev     = 0;
+  dp_ddc_state_t *t      = dp_ddc_create_matched (tuned, rate, DP_RC_PULSE_RRC,
+                                                  0.35, 8, 2.0, 1024);
+  double          open_e = 0.0;
+  prev                   = 0.0f;
+  have_prev              = 0;
   for (size_t i = 0; i < L; i++)
     {
       double ph        = 2.0 * M_PI * f0 * (double)i;
@@ -554,7 +555,8 @@ test_pair_is_the_converters_pair (void)
         DP_CHECK_MSG (total > 100, "the plan emits outputs");
         /* the bound, per output, from the terminal bank's own taps */
         const dp_resamp_state_t *bank
-            = (const dp_resamp_state_t *)dp->rc->stage_ptrs[dp->rc->n_stages - 1];
+            = (const dp_resamp_state_t *)
+                  dp->rc->stage_ptrs[dp->rc->n_stages - 1];
         DP_CHECK_MSG (nd == total, "every output is compared");
         const double worst
             = dp_round_worst_ratio (po, pto, darm, nd, bank->bank,
@@ -638,10 +640,10 @@ test_group_delay_places_a_pulse (void)
   for (size_t c = 0; c < sizeof cs / sizeof *cs; c++)
     {
       const double    rate = cs[c].rate, fc = cs[c].fc;
-      dp_ddc_state_t *d = cs[c].matched
-                              ? dp_ddc_create_matched (-fc, rate, DP_RC_PULSE_RRC,
-                                                       0.35, 8, 2.0, 1024)
-                              : dp_ddc_create (-fc, rate, cs[c].compensate);
+      dp_ddc_state_t *d
+          = cs[c].matched ? dp_ddc_create_matched (-fc, rate, DP_RC_PULSE_RRC,
+                                                   0.35, 8, 2.0, 1024)
+                          : dp_ddc_create (-fc, rate, cs[c].compensate);
       DP_REQUIRE (d != NULL);
       const double    gd  = dp_ddc_get_group_delay (d);
       const double    sig = 12.0 / (rate < 1.0 ? rate : 1.0);

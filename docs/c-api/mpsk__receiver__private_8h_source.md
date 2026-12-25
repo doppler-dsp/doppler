@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef MPSK_RECEIVER_PRIVATE_H
-#define MPSK_RECEIVER_PRIVATE_H
+#ifndef DP_MPSK_RECEIVER_PRIVATE_H
+#define DP_MPSK_RECEIVER_PRIVATE_H
 
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 
@@ -40,7 +40,7 @@ int dp__mpsk_receiver_set_block_lock (dp_mpsk_receiver_state_t *state,
 }
 #endif
 
-#endif /* MPSK_RECEIVER_PRIVATE_H */
+#endif /* DP_MPSK_RECEIVER_PRIVATE_H */
 ```
 
 

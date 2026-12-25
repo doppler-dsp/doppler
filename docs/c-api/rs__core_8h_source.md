@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef RS_CORE_H
-#define RS_CORE_H
+#ifndef DP_RS_CORE_H
+#define DP_RS_CORE_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -20,11 +20,11 @@ extern "C"
 {
 #endif
 
-#define RS_SYMBOL_BITS_MAX 8
+#define DP_RS_SYMBOL_BITS_MAX 8
 
-#define RS_NROOTS_MAX 64
+#define DP_RS_NROOTS_MAX 64
 
-#define RS_N_MAX 255
+#define DP_RS_N_MAX 255
 
   typedef struct
   {
@@ -33,38 +33,39 @@ extern "C"
     unsigned nroots;      
     unsigned first_root;  
     unsigned root_stride; 
-  } rs_code_t;
+  } dp_rs_code_t;
 
   typedef struct
   {
-    rs_code_t code;               
+    dp_rs_code_t code; 
     unsigned  n;                  
     unsigned  k;                  
     unsigned  e;                  
-    uint8_t   exp[2 * RS_N_MAX];  
-    uint8_t   log[RS_N_MAX + 1];  
-    uint8_t   gen[RS_NROOTS_MAX + 1]; 
-  } rs_t;
+    uint8_t   exp[2 * DP_RS_N_MAX];  
+    uint8_t   log[DP_RS_N_MAX + 1];  
+    uint8_t   gen[DP_RS_NROOTS_MAX + 1]; 
+  } dp_rs_t;
 
-  int dp_rs_code_valid (const rs_code_t *c);
+  int dp_rs_code_valid (const dp_rs_code_t *c);
 
-  int dp_rs_init (rs_t *rs, const rs_code_t *c);
+  int dp_rs_init (dp_rs_t *rs, const dp_rs_code_t *c);
 
-  const uint8_t *dp_rs_generator (const rs_t *rs);
+  const uint8_t *dp_rs_generator (const dp_rs_t *rs);
 
-  void dp_rs_encode (const rs_t *rs, const uint8_t *info, uint8_t *parity);
+  void dp_rs_encode (const dp_rs_t *rs, const uint8_t *info, uint8_t *parity);
 
-  void dp_rs_syndromes (const rs_t *rs, const uint8_t *codeword, uint8_t *syn);
+  void dp_rs_syndromes (const dp_rs_t *rs, const uint8_t *codeword,
+                        uint8_t *syn);
 
-  int dp_rs_codeword_ok (const rs_t *rs, const uint8_t *codeword);
+  int dp_rs_codeword_ok (const dp_rs_t *rs, const uint8_t *codeword);
 
-  int dp_rs_decode (const rs_t *rs, uint8_t *codeword);
+  int dp_rs_decode (const dp_rs_t *rs, uint8_t *codeword);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* RS_CORE_H */
+#endif /* DP_RS_CORE_H */
 ```
 
 

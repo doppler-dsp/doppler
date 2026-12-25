@@ -20,8 +20,8 @@ class Synth:
     `10^(level/20)`.
 
     Any of `freq`/`snr`/`level`/`f_end` may be a per-repeat uniform draw: set
-    the matching `DP_WFM_RANGE_*` bit in `ranged`, leave the scalar as `lo`, and
-    put `hi` in the `*_hi` companion (see the `ranged` enum).
+    the matching `DP_WFM_RANGE_*` bit in `ranged`, leave the scalar as `lo`,
+    and put `hi` in the `*_hi` companion (see the `ranged` enum).
 
     Parameters
     ----------
@@ -189,16 +189,16 @@ class Synth:
         frame, `[preamble x reps | data]`, which `dp_wfm_frame_fixed()` builds
         from acq_code and the data source; a sync word or a CRC is a field or a
         stage of a description, never a flat field. A C caller's description is
-        borrowed, exactly as `dp_wfm_seq_t` is borrowed elsewhere here, so it must
-        outlive the source. The composer and a Python source hold their own
-        copy (`dp_wfm_frame_copy()`), so a later change to the FrameDesc does
-        not reach them. On the Python face `frame=` is an input: read it back
-        from the composer's JSON (its getter is jm's, pending removal:
+        borrowed, exactly as `dp_wfm_seq_t` is borrowed elsewhere here, so it
+        must outlive the source. The composer and a Python source hold their
+        own copy (`dp_wfm_frame_copy()`), so a later change to the FrameDesc
+        does not reach them. On the Python face `frame=` is an input: read it
+        back from the composer's JSON (its getter is jm's, pending removal:
         doppler#1694). KERNELS stay in C by design. A description names a
-        stage's KIND; the code that runs it is a `dp_wfm_frame_ops_t` entry, and a
-        caller adding a genuinely new transform (convolutional interleaving,
-        say) writes that kernel in C and hands it to `dp_wfm_frame_assemble`
-        directly.
+        stage's KIND; the code that runs it is a `dp_wfm_frame_ops_t` entry,
+        and a caller adding a genuinely new transform (convolutional
+        interleaving, say) writes that kernel in C and hands it to
+        `dp_wfm_frame_assemble` directly.
     bits : bytes | None, default None
         RETIRED (doppler#1718): nothing reads it but the refusal. A payload is
         drawn from a data source, so bits=, and its aliases payload= and
@@ -282,9 +282,9 @@ class Synth:
         a record written from the source holds the count. A Synth reads that
         count at its fs: an unset 802.11 window reads 2, 4 or 8 at 1, 2 or 4
         times the bandwidth, and at an fs with no oversampling
-        DP_WFM_WINDOW_UNSET, 2**64 - 1, which the scene is refused for; an unset
-        lte or nr window reads 0. What is stored, set and written is what was
-        given.
+        DP_WFM_WINDOW_UNSET, 2**64 - 1, which the scene is refused for; an
+        unset lte or nr window reads 0. What is stored, set and written is what
+        was given.
     mac : str, default ``"auto"``
         For type=ofdm: how the caller's octets become the PSDU. none: as given.
         fcs: an MPDU without its FCS, which the PHY appends. data: a header
@@ -747,16 +747,16 @@ class Segment:
         frame, `[preamble x reps | data]`, which `dp_wfm_frame_fixed()` builds
         from acq_code and the data source; a sync word or a CRC is a field or a
         stage of a description, never a flat field. A C caller's description is
-        borrowed, exactly as `dp_wfm_seq_t` is borrowed elsewhere here, so it must
-        outlive the source. The composer and a Python source hold their own
-        copy (`dp_wfm_frame_copy()`), so a later change to the FrameDesc does
-        not reach them. On the Python face `frame=` is an input: read it back
-        from the composer's JSON (its getter is jm's, pending removal:
+        borrowed, exactly as `dp_wfm_seq_t` is borrowed elsewhere here, so it
+        must outlive the source. The composer and a Python source hold their
+        own copy (`dp_wfm_frame_copy()`), so a later change to the FrameDesc
+        does not reach them. On the Python face `frame=` is an input: read it
+        back from the composer's JSON (its getter is jm's, pending removal:
         doppler#1694). KERNELS stay in C by design. A description names a
-        stage's KIND; the code that runs it is a `dp_wfm_frame_ops_t` entry, and a
-        caller adding a genuinely new transform (convolutional interleaving,
-        say) writes that kernel in C and hands it to `dp_wfm_frame_assemble`
-        directly.
+        stage's KIND; the code that runs it is a `dp_wfm_frame_ops_t` entry,
+        and a caller adding a genuinely new transform (convolutional
+        interleaving, say) writes that kernel in C and hands it to
+        `dp_wfm_frame_assemble` directly.
     bits : bytes | None, default None
         RETIRED (doppler#1718): nothing reads it but the refusal. A payload is
         drawn from a data source, so bits=, and its aliases payload= and
@@ -840,9 +840,9 @@ class Segment:
         a record written from the source holds the count. A Synth reads that
         count at its fs: an unset 802.11 window reads 2, 4 or 8 at 1, 2 or 4
         times the bandwidth, and at an fs with no oversampling
-        DP_WFM_WINDOW_UNSET, 2**64 - 1, which the scene is refused for; an unset
-        lte or nr window reads 0. What is stored, set and written is what was
-        given.
+        DP_WFM_WINDOW_UNSET, 2**64 - 1, which the scene is refused for; an
+        unset lte or nr window reads 0. What is stored, set and written is what
+        was given.
     mac : str, default ``"auto"``
         For type=ofdm: how the caller's octets become the PSDU. none: as given.
         fcs: an MPDU without its FCS, which the PHY appends. data: a header

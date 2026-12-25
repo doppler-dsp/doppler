@@ -24,16 +24,16 @@ extern "C"
 {
 #endif
 
-#define AGC_POWER_FLOOR 1e-30
+#define DP_AGC_POWER_FLOOR 1e-30
 
-#define AGC_POWER_CEIL 2.3158417847463238e77
+#define DP_AGC_POWER_CEIL 2.3158417847463238e77
 
-#define AGC_DECIM_DEFAULT 8
+#define DP_AGC_DECIM_DEFAULT 8
 
-#define AGC_CLIP_DB_DEFAULT 120.0
+#define DP_AGC_CLIP_DB_DEFAULT 120.0
 
   JM_FORCEINLINE double
-  agc_exp10_ (double v)
+  dp_agc_exp10_ (double v)
   {
     /* Bound BEFORE floor(): (int64_t) of a huge double is itself undefined,
        so the saturation cannot wait until the cast. */
@@ -58,13 +58,14 @@ extern "C"
   }
 
   JM_FORCEINLINE double
-  agc_log10_ (double p)
+  dp_agc_log10_ (double p)
   {
     /* NaN to the CEILING: for a measured LEVEL, unknown must read loud, so
-       the loop it feeds turns the gain down.  Same rule as AGC_POWER_CEIL,
-       stated the other way round from agc_exp10_'s because this is a level
+       the loop it feeds turns the gain down.  Same rule as DP_AGC_POWER_CEIL,
+       stated the other way round from dp_agc_exp10_'s because this is a level
        and that is a gain. */
-    p = dp_saturate (p, AGC_POWER_FLOOR, AGC_POWER_CEIL, AGC_POWER_CEIL);
+    p = dp_saturate (p, DP_AGC_POWER_FLOOR, DP_AGC_POWER_CEIL,
+                     DP_AGC_POWER_CEIL);
     uint64_t bits;
     memcpy (&bits, &p, sizeof bits);
     int e = (int)((bits >> 52) & 0x7FF) - 1023; /* p = m * 2^e       */
@@ -82,7 +83,7 @@ extern "C"
      which C++ does not have (dp_complex.h, "From C++"). A C++ caller
      uses dp_agc_steps(). */
   JM_FORCEINLINE double
-  agc_power_ (float _Complex y)
+  dp_agc_power_ (float _Complex y)
   {
     double yr = (double)crealf (y), yi = (double)cimagf (y);
     return yr * yr + yi * yi;
@@ -94,7 +95,7 @@ extern "C"
     dp_tlm_t *ctx;      
     int32_t   id_gain;  
     int32_t   id_level; 
-  } agc_tlm_t;
+  } dp_agc_tlm_t;
 
   typedef struct
   {
@@ -109,7 +110,7 @@ extern "C"
     double g_last;  
     size_t gain_phase; 
     float  clip_lin;   
-    agc_tlm_t tlm; 
+    dp_agc_tlm_t tlm; 
   } dp_agc_state_t;
 
 dp_agc_state_t *dp_agc_create(double ref_db, double loop_bw, double alpha);
@@ -132,16 +133,17 @@ void dp_agc_reset(dp_agc_state_t *state);
      * following dp_agc_steps() ramp and backs applied_gain_db. */
     size_t period = state->gain_update_period ? state->gain_update_period : 1;
     if (state->gain_phase == 0)
-      state->g_last = agc_exp10_ (state->gain_db * 0.05);
+      state->g_last = dp_agc_exp10_ (state->gain_db * 0.05);
     float _Complex y = x * (float)state->g_last;
 
     /* Stage 2: power detector — runs every sample (cheap, no transcendental).
      * Instantaneous output power folded into the EMA p_avg += alpha*(p-p_avg)
      * exactly as the per-sample loop, so the detector trajectory is unchanged
      * by the period; only the loop-filter command below is decimated. */
-    double p     = agc_power_ (y);
+    double p     = dp_agc_power_ (y);
     state->p_avg = dp_ema_step (
-        state->p_avg, dp_saturate (p, 0.0, AGC_POWER_CEIL, AGC_POWER_CEIL),
+        state->p_avg,
+        dp_saturate (p, 0.0, DP_AGC_POWER_CEIL, DP_AGC_POWER_CEIL),
         state->alpha);
 
     /* Stage 3: 1st-order loop filter — once per period.  Integrate the dB
@@ -151,11 +153,12 @@ void dp_agc_reset(dp_agc_state_t *state);
      * clip-level exp10 are amortised across the period). */
     if (++state->gain_phase >= period)
       {
-        double meas_db = 10.0 * agc_log10_ (state->p_avg + AGC_POWER_FLOOR);
+        double meas_db
+            = 10.0 * dp_agc_log10_ (state->p_avg + DP_AGC_POWER_FLOOR);
         state->gain_db
             += (double)period * 4.0 * state->loop_bw
                * (state->ref_db - meas_db);
-        state->clip_lin = (float)agc_exp10_ (state->clip_db * 0.05);
+        state->clip_lin = (float)dp_agc_exp10_ (state->clip_db * 0.05);
         state->gain_phase = 0;
         /* Telemetry tap — per gain-update event (already amortised by the
          * period), one branch when detached.  `meas_db` is the level the
@@ -170,7 +173,7 @@ void dp_agc_reset(dp_agc_state_t *state);
      * the detector above used the unclipped y, so the loop is unaffected. */
     return dp_square_clip (y, state->clip_lin);
   }
-  /* dp_agc_step() above is C only: see agc_power_(). A plain comment, and
+  /* dp_agc_step() above is C only: see dp_agc_power_(). A plain comment, and
      here rather than above it, because its Doxygen is also the Python
      docstring. */
 #endif /* !__cplusplus */
@@ -189,8 +192,8 @@ int dp_agc_set_telemetry(dp_agc_state_t *state, dp_tlm_t * tlm, const char * pre
    * Whole-struct POD snapshot (pointer-free); the loop integrator, detector EMA, and ramp memory resume exactly into an
    * identically-built instance.  The telemetry attachment is zeroed in
    * blobs and preserved across restore (DP_DEFINE_POD_STATE_TLM). */
-#define AGC_STATE_MAGIC DP_FOURCC ('A', 'G', 'C', ' ')
-#define AGC_STATE_VERSION 3u /* v3: telemetry attachment (zeroed in blob) */
+#define DP_AGC_STATE_MAGIC DP_FOURCC ('A', 'G', 'C', ' ')
+#define DP_AGC_STATE_VERSION 3u /* v3: telemetry attachment (zeroed in blob) */
   size_t dp_agc_state_bytes (const dp_agc_state_t *state);
   void    dp_agc_get_state (const dp_agc_state_t *state, void *blob);
   int     dp_agc_set_state (dp_agc_state_t *state, const void *blob);

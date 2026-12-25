@@ -23,8 +23,8 @@ extern "C"
 
   typedef struct dp_fft_state
   {
-    pocketfft_plan *plan_f64; 
-    pocketfft_plan *plan_f32; 
+    dp_pocketfft_plan *plan_f64; 
+    dp_pocketfft_plan *plan_f32; 
     size_t n;                 
     int sign;                 
     unsigned many_alone;

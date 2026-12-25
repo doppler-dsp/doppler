@@ -77,8 +77,8 @@ void dp_adc_steps(
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Whole-struct POD snapshot (pointer-free); the dither RNG + sticky clip flag resume exactly into an
  * identically-built instance. */
-#define ADC_STATE_MAGIC DP_FOURCC ('A','D','C',' ')
-#define ADC_STATE_VERSION 1u
+#define DP_ADC_STATE_MAGIC DP_FOURCC ('A','D','C',' ')
+#define DP_ADC_STATE_VERSION 1u
 size_t dp_adc_state_bytes (const dp_adc_state_t *state);
 void dp_adc_get_state (const dp_adc_state_t *state, void *blob);
 int dp_adc_set_state (dp_adc_state_t *state, const void *blob);

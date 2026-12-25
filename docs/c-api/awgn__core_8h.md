@@ -104,8 +104,8 @@ _Additive White Gaussian Noise generator._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**AWGN\_STATE\_MAGIC**](awgn__core_8h.md#define-awgn_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A', 'W', 'G', 'N')`<br> |
-| define  | [**AWGN\_STATE\_VERSION**](awgn__core_8h.md#define-awgn_state_version)  `2u`<br> |
+| define  | [**DP\_AWGN\_STATE\_MAGIC**](awgn__core_8h.md#define-dp_awgn_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A', 'W', 'G', 'N')`<br> |
+| define  | [**DP\_AWGN\_STATE\_VERSION**](awgn__core_8h.md#define-dp_awgn_state_version)  `2u`<br> |
 
 ## Detailed Description
 
@@ -709,10 +709,10 @@ sizeof(dp\_state\_hdr\_t) + 44 bytes (five u64 words and one f32), the same for 
 
 
 
-### define AWGN\_STATE\_MAGIC 
+### define DP\_AWGN\_STATE\_MAGIC 
 
 ```C++
-#define AWGN_STATE_MAGIC `DP_FOURCC ('A', 'W', 'G', 'N')`
+#define DP_AWGN_STATE_MAGIC `DP_FOURCC ('A', 'W', 'G', 'N')`
 ```
 
 
@@ -726,10 +726,10 @@ State-blob magic ("AWGN") checked by [**dp\_awgn\_set\_state()**](awgn__core_8h.
 
 
 
-### define AWGN\_STATE\_VERSION 
+### define DP\_AWGN\_STATE\_VERSION 
 
 ```C++
-#define AWGN_STATE_VERSION `2u`
+#define DP_AWGN_STATE_VERSION `2u`
 ```
 
 

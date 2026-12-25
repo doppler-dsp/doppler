@@ -82,7 +82,8 @@ class Ofdm:
         n_fft : int
             Transform length, 2 to DP_OFDM_N_FFT_MAX.
         subcarrier_map : npt.NDArray[np.uint8] | bytes | bytearray | memoryview
-            `n_fft` entries, index `k + n_fft/2`, each DP_OFDM_DATA or DP_OFDM_NULL.
+            `n_fft` entries, index `k + n_fft/2`, each DP_OFDM_DATA or
+            DP_OFDM_NULL.
         useful : int, default 0
             Body samples read cyclically from the transform; 0 reads as n_fft.
         cyclic_prefix : int, default 0
@@ -225,8 +226,8 @@ class Ofdm:
     ) -> None:
         """Append one fixed entry to a class: a pilot, a training value, a
         boosted pilot. `phase` is the pattern phase it belongs to, or 2**32 - 1
-        (`DP_OFDM_ALL_PHASES` in C) for every phase. `k` is the subcarrier, from
-        `-(n_fft/2)` to `n_fft - n_fft/2 - 1` in integer division: up to
+        (`DP_OFDM_ALL_PHASES` in C) for every phase. `k` is the subcarrier,
+        from `-(n_fft/2)` to `n_fft - n_fft/2 - 1` in integer division: up to
         `n_fft/2 - 1` at an even length, and `n_fft/2` at an odd one. A fixed
         entry displaces data on its subcarrier in its phase, and is multiplied
         by the class's polarity element for the OFDM symbol.

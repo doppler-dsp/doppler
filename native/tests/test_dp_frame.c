@@ -48,11 +48,11 @@ main (void)
   /* ── the table: every name's geometry is what the header says ─────────── */
   for (int i = 0; i < DP_FRAME_COUNT; i++)
     {
-      dp_frame_name_t         nm = (dp_frame_name_t)i;
+      dp_frame_name_t            nm = (dp_frame_name_t)i;
       dp_wfm_frame_desc_t        f  = dp_frame_named (nm);
-      dp_frame_geo_t          l  = dp_frame_geo (&f);
+      dp_frame_geo_t             l  = dp_frame_geo (&f);
       dp_wfm_frame_desc_layout_t dl;
-      size_t                  n;
+      size_t                     n;
 
       DP_REQUIRE_MSG (dp_wfm_frame_desc_layout (&f, &dl) == 0,
                       "every named description lays out");
@@ -123,7 +123,7 @@ main (void)
 
     /* And it lands verbatim where the layout says it does. */
     dp_wfm_frame_desc_t f = dp_frame_named (RX_FRAME_BURST);
-    dp_frame_geo_t   l = dp_frame_geo (&f);
+    dp_frame_geo_t      l = dp_frame_geo (&f);
     DP_REQUIRE_MSG (bits (&f, buf) == l.total, "build");
     DP_REQUIRE_MSG (l.sync == 13, "the burst sync is 13 symbols");
     DP_REQUIRE_MSG (memcmp (buf + l.sync_off, dp_frame_barker13, 13) == 0,
@@ -136,7 +136,7 @@ main (void)
   {
     dp_wfm_frame_desc_t none = dp_frame_named (RX_FRAME_NONE);
     dp_wfm_frame_desc_t cont = dp_frame_named (RX_FRAME_CONT);
-    dp_frame_geo_t   ln = dp_frame_geo (&none), lc = dp_frame_geo (&cont);
+    dp_frame_geo_t      ln = dp_frame_geo (&none), lc = dp_frame_geo (&cont);
 
     DP_REQUIRE_MSG (ln.pay == lc.pay, "same payload length");
 
@@ -155,15 +155,16 @@ main (void)
   {
     dp_wfm_frame_desc_t cont = dp_frame_named (RX_FRAME_CONT);
     dp_wfm_frame_desc_t gold = dp_frame_named (RX_FRAME_GOLD);
-    dp_frame_geo_t   lc = dp_frame_geo (&cont), lg = dp_frame_geo (&gold);
-    size_t           diff = 0;
-    const int        cs   = dp_wfm_frame_field_index (&cont, "sync");
-    const int        gs   = dp_wfm_frame_field_index (&gold, "sync");
+    dp_frame_geo_t      lc = dp_frame_geo (&cont), lg = dp_frame_geo (&gold);
+    size_t              diff = 0;
+    const int           cs   = dp_wfm_frame_field_index (&cont, "sync");
+    const int           gs   = dp_wfm_frame_field_index (&gold, "sync");
 
     DP_REQUIRE_MSG (memcmp (&lc, &lg, sizeof lc) == 0,
                     "identical geometry: same offsets, same widths, same "
                     "total -- only the sequence family differs");
-    DP_REQUIRE_MSG (cs >= 0 && gs >= 0 && cont.field[cs].seq.kind == DP_WFM_SEQ_PN
+    DP_REQUIRE_MSG (cs >= 0 && gs >= 0
+                        && cont.field[cs].seq.kind == DP_WFM_SEQ_PN
                         && gold.field[gs].seq.kind == DP_WFM_SEQ_GOLD,
                     "and the family is what differs");
 
@@ -185,8 +186,8 @@ main (void)
     for (int i = 0; i < 2; i++)
       {
         dp_wfm_frame_desc_t f     = dp_frame_named (named[i]);
-        dp_frame_geo_t   l     = dp_frame_geo (&f);
-        int              found = 0;
+        dp_frame_geo_t      l     = dp_frame_geo (&f);
+        int                 found = 0;
 
         bits (&f, buf);
         /* The marker a receiver hunts for is the sync word. If the same run

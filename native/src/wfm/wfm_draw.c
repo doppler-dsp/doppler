@@ -52,16 +52,16 @@ dp_wfm_draw_segment (const dp_wfm_segment_t *g, unsigned epoch, size_t inst,
   /* The timing draws key off the FIRST source's seed, so every source of an
      instance shares one timeline -- they are one emission, not several. */
   const uint32_t dseed = g->n_sources ? g->sources[0].seed : 1u;
-  out->on  = (g->ranged & DP_WFM_RANGE_NUM_SAMPLES)
-                 ? dp__wfm_draw_samples (dseed, epoch, inst, seg,
-                                         DP_WFM_RANGE_NUM_SAMPLES, g->num_samples,
-                                         g->num_samples_hi)
-                 : g->num_samples;
-  out->off = (g->ranged & DP_WFM_RANGE_OFF_SAMPLES)
-                 ? dp__wfm_draw_samples (dseed, epoch, inst, seg,
-                                         DP_WFM_RANGE_OFF_SAMPLES, g->off_samples,
-                                         g->off_samples_hi)
-                 : g->off_samples;
+  out->on    = (g->ranged & DP_WFM_RANGE_NUM_SAMPLES)
+                   ? dp__wfm_draw_samples (dseed, epoch, inst, seg,
+                                           DP_WFM_RANGE_NUM_SAMPLES,
+                                           g->num_samples, g->num_samples_hi)
+                   : g->num_samples;
+  out->off   = (g->ranged & DP_WFM_RANGE_OFF_SAMPLES)
+                   ? dp__wfm_draw_samples (dseed, epoch, inst, seg,
+                                           DP_WFM_RANGE_OFF_SAMPLES,
+                                           g->off_samples, g->off_samples_hi)
+                   : g->off_samples;
   out->delay = (g->ranged & DP_WFM_RANGE_DELAY_SAMPLES)
                    ? dp__wfm_draw_samples (
                          dseed, epoch, inst, seg, DP_WFM_RANGE_DELAY_SAMPLES,
@@ -73,14 +73,15 @@ void
 dp_wfm_draw_source (const dp_wfm_source_t *src, unsigned epoch, size_t inst,
                     size_t seg, size_t k, wfm_src_draw_t *out)
 {
-  out->freq = (src->ranged & DP_WFM_RANGE_FREQ)
-                  ? dp_wfm_draw_range (src->seed, epoch, inst, seg, k,
-                                       DP_WFM_RANGE_FREQ, src->freq, src->freq_hi)
-                  : src->freq;
-  out->snr  = (src->ranged & DP_WFM_RANGE_SNR)
-                  ? dp_wfm_draw_range (src->seed, epoch, inst, seg, k,
-                                       DP_WFM_RANGE_SNR, src->snr, src->snr_hi)
-                  : src->snr;
+  out->freq
+      = (src->ranged & DP_WFM_RANGE_FREQ)
+            ? dp_wfm_draw_range (src->seed, epoch, inst, seg, k,
+                                 DP_WFM_RANGE_FREQ, src->freq, src->freq_hi)
+            : src->freq;
+  out->snr = (src->ranged & DP_WFM_RANGE_SNR)
+                 ? dp_wfm_draw_range (src->seed, epoch, inst, seg, k,
+                                      DP_WFM_RANGE_SNR, src->snr, src->snr_hi)
+                 : src->snr;
   out->level
       = (src->ranged & DP_WFM_RANGE_LEVEL)
             ? dp_wfm_draw_range (src->seed, epoch, inst, seg, k,
@@ -112,7 +113,7 @@ dp_wfm_compose_spans (const dp_wfm_segment_t *segs, size_t n_segs,
   for (size_t i = 0; i < n_segs; i++)
     {
       const dp_wfm_segment_t *g    = &segs[i];
-      size_t               reps = g->repeats ? g->repeats : 1;
+      size_t                  reps = g->repeats ? g->repeats : 1;
       for (size_t inst = 0; inst < reps; inst++)
         {
           /* Identical draw keys to the streaming composer (epoch 0): the
@@ -121,11 +122,11 @@ dp_wfm_compose_spans (const dp_wfm_segment_t *segs, size_t n_segs,
           dp_wfm_draw_segment (g, 0, inst, i, &d);
           if (out && total < cap)
             out[total] = (dp_wfm_span_t){ .seg      = i,
-                                       .instance = inst,
-                                       .start    = pos,
-                                       .delay    = d.delay,
-                                       .on       = d.on,
-                                       .off      = d.off };
+                                          .instance = inst,
+                                          .start    = pos,
+                                          .delay    = d.delay,
+                                          .on       = d.on,
+                                          .off      = d.off };
           total++;
           pos += d.delay + d.on + d.off;
         }
@@ -141,7 +142,7 @@ dp_wfm_compose_draws (const dp_wfm_segment_t *segs, size_t n_segs,
   for (size_t i = 0; i < n_segs; i++)
     {
       const dp_wfm_segment_t *g    = &segs[i];
-      size_t               reps = g->repeats ? g->repeats : 1;
+      size_t                  reps = g->repeats ? g->repeats : 1;
       for (size_t inst = 0; inst < reps; inst++)
         {
           wfm_seg_draw_t d;
@@ -154,18 +155,18 @@ dp_wfm_compose_draws (const dp_wfm_segment_t *segs, size_t n_segs,
               dp_wfm_draw_source (&g->sources[k], 0, inst, i, k, &v);
               if (out && total < cap)
                 out[total] = (dp_wfm_draw_t){ .seg          = i,
-                                           .instance     = inst,
-                                           .src          = k,
-                                           .start        = pos,
-                                           .delay        = d.delay,
-                                           .on           = d.on,
-                                           .off          = d.off,
-                                           .freq         = v.freq,
-                                           .f_end        = v.f_end,
-                                           .snr          = v.snr,
-                                           .level        = v.level,
-                                           .doppler      = v.doppler,
-                                           .doppler_rate = v.doppler_rate };
+                                              .instance     = inst,
+                                              .src          = k,
+                                              .start        = pos,
+                                              .delay        = d.delay,
+                                              .on           = d.on,
+                                              .off          = d.off,
+                                              .freq         = v.freq,
+                                              .f_end        = v.f_end,
+                                              .snr          = v.snr,
+                                              .level        = v.level,
+                                              .doppler      = v.doppler,
+                                              .doppler_rate = v.doppler_rate };
               total++;
             }
           pos += d.delay + d.on + d.off;
@@ -185,7 +186,8 @@ dp_wfm_source_bandwidth (const dp_wfm_source_t *src)
 }
 
 unsigned
-dp_wfm_source_oversample (const dp_wfm_source_t *src, double fs, const char **why)
+dp_wfm_source_oversample (const dp_wfm_source_t *src, double fs,
+                          const char **why)
 {
   const double m  = dp_wfm_whole_multiple (fs, dp_wfm_source_bandwidth (src));
   const char  *no = NULL;

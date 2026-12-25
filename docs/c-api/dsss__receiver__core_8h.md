@@ -41,8 +41,8 @@ _Composed continuous DSSS receiver: Acquisition -&gt; Costas(bn\_fll) pre-despre
 
 | Type | Name |
 | ---: | :--- |
+| struct | [**dp\_dsss\_receiver\_extra\_t**](structdp__dsss__receiver__extra__t.md) <br>_Receiver-level payload that follows the state envelope: the routing flag, cached hit estimates, the grid (layout key) and the carrier-carry depth._  |
 | struct | [**dp\_dsss\_receiver\_state\_t**](structdp__dsss__receiver__state__t.md) <br>_Composed receiver state._  |
-| struct | [**dsss\_receiver\_extra\_t**](structdsss__receiver__extra__t.md) <br>_Receiver-level payload that follows the state envelope: the routing flag, cached hit estimates, the grid (layout key) and the carrier-carry depth._  |
 
 
 
@@ -123,13 +123,13 @@ _Composed continuous DSSS receiver: Acquisition -&gt; Costas(bn\_fll) pre-despre
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**DSSS\_RECEIVER\_STATE\_MAGIC**](dsss__receiver__core_8h.md#define-dsss_receiver_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('D', 'S', 'R', 'X')`<br>_Magic tag ("DSRX") stamped in a receiver state blob._  |
-| define  | [**DSSS\_RECEIVER\_STATE\_VERSION**](dsss__receiver__core_8h.md#define-dsss_receiver_state_version)  `/* multi line expression */`<br>_Layout version of the receiver state blob._  |
-| define  | [**DSSS\_RX\_BN\_CARRIER**](dsss__receiver__core_8h.md#define-dsss_rx_bn_carrier)  `0.01`<br>_Pre-despread carrier loop's PLL noise bandwidth, normalized to its once-per-code-period update rate._  |
-| define  | [**DSSS\_RX\_BN\_FLL**](dsss__receiver__core_8h.md#define-dsss_rx_bn_fll)  `0.03`<br>_Pre-despread carrier loop's FLL-assist bandwidth, normalized to its once-per-code-period update rate._  |
-| define  | [**DSSS\_RX\_DEMOD\_BN\_CARRIER**](dsss__receiver__core_8h.md#define-dsss_rx_demod_bn_carrier)  `0.01`<br>_The demodulator's carrier loop noise bandwidth, cycles per symbol, as this receiver builds its MpskReceiver._  |
-| define  | [**DSSS\_RX\_DEMOD\_BN\_TIMING**](dsss__receiver__core_8h.md#define-dsss_rx_demod_bn_timing)  `0.005`<br>_The demodulator's timing loop noise bandwidth, cycles per symbol, as this receiver builds its MpskReceiver._  |
-| define  | [**DSSS\_RX\_DEMOD\_ZETA**](dsss__receiver__core_8h.md#define-dsss_rx_demod_zeta)  `0.707`<br>_The damping of both the demodulator's loops._  |
+| define  | [**DP\_DSSS\_RECEIVER\_STATE\_MAGIC**](dsss__receiver__core_8h.md#define-dp_dsss_receiver_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('D', 'S', 'R', 'X')`<br>_Magic tag ("DSRX") stamped in a receiver state blob._  |
+| define  | [**DP\_DSSS\_RECEIVER\_STATE\_VERSION**](dsss__receiver__core_8h.md#define-dp_dsss_receiver_state_version)  `/* multi line expression */`<br>_Layout version of the receiver state blob._  |
+| define  | [**DP\_DSSS\_RX\_BN\_CARRIER**](dsss__receiver__core_8h.md#define-dp_dsss_rx_bn_carrier)  `0.01`<br>_Pre-despread carrier loop's PLL noise bandwidth, normalized to its once-per-code-period update rate._  |
+| define  | [**DP\_DSSS\_RX\_BN\_FLL**](dsss__receiver__core_8h.md#define-dp_dsss_rx_bn_fll)  `0.03`<br>_Pre-despread carrier loop's FLL-assist bandwidth, normalized to its once-per-code-period update rate._  |
+| define  | [**DP\_DSSS\_RX\_DEMOD\_BN\_CARRIER**](dsss__receiver__core_8h.md#define-dp_dsss_rx_demod_bn_carrier)  `0.01`<br>_The demodulator's carrier loop noise bandwidth, cycles per symbol, as this receiver builds its MpskReceiver._  |
+| define  | [**DP\_DSSS\_RX\_DEMOD\_BN\_TIMING**](dsss__receiver__core_8h.md#define-dp_dsss_rx_demod_bn_timing)  `0.005`<br>_The demodulator's timing loop noise bandwidth, cycles per symbol, as this receiver builds its MpskReceiver._  |
+| define  | [**DP\_DSSS\_RX\_DEMOD\_ZETA**](dsss__receiver__core_8h.md#define-dp_dsss_rx_demod_zeta)  `0.707`<br>_The damping of both the demodulator's loops._  |
 
 ## Detailed Description
 
@@ -139,7 +139,7 @@ The single-object form of the chain validated across this repo's "continuous asy
 
 
 * **searching** (`tracking() == 0`): samples feed the embedded continuous search (the `Correlator` flavor). Nothing is emitted. On a hit, the carrier loop/ `Dll`/`RateConverter`/`MpskReceiver` are built from the hit's code phase and Doppler estimate (the exact `dp_correlator_hit_t::chip_phase` hand-off phase and `RateConverter`-bridged sample-rate hand-off this repo's gallery pages validated by hand), and the **unconsumed tail** of the same `steps()` call is handed straight to them — no samples are dropped at the transition.
-* **tracking** (`tracking() == 1`): samples are first derotated by a pre-despread carrier loop (`costas_wipeoff`/`costas_update`, one update per code period, `bn_fll`-assisted  removes BULK Doppler and its RATE OF CHANGE before the code loop ever sees it; a fixed/ bounded residual alone is fine downstream-only, per `docs/design/async-dsss-receiver.md` §3.4, but an unbounded Doppler RATE is not), one code period at a time (a small internal carry buffer holds any leftover partial-period tail across calls  `steps()` still accepts any block size), then feed `Dll -> RateConverter -> MpskReceiver` in sequence  the C-level equivalent of hand-composing those four objects (plus the new carrier stage)  and demodulated symbols are emitted. This is a NEW composition living entirely in this object  deliberately NOT a swap to the existing `Despreader` object (which fuses Costas+Dll per-sample), because `Despreader` embeds `Dll` via `dp_dll_init()`, hardcoded to `segments==1`; it cannot carry this object's own `segments>1` async-lookback tracking. `dp_dll_steps()` itself is called completely unmodified.
+* **tracking** (`tracking() == 1`): samples are first derotated by a pre-despread carrier loop (`dp_costas_wipeoff`/`dp_costas_update`, one update per code period, `bn_fll`-assisted  removes BULK Doppler and its RATE OF CHANGE before the code loop ever sees it; a fixed/ bounded residual alone is fine downstream-only, per `docs/design/async-dsss-receiver.md` §3.4, but an unbounded Doppler RATE is not), one code period at a time (a small internal carry buffer holds any leftover partial-period tail across calls  `steps()` still accepts any block size), then feed `Dll -> RateConverter -> MpskReceiver` in sequence  the C-level equivalent of hand-composing those four objects (plus the new carrier stage)  and demodulated symbols are emitted. This is a NEW composition living entirely in this object  deliberately NOT a swap to the existing `Despreader` object (which fuses Costas+Dll per-sample), because `Despreader` embeds `Dll` via `dp_dll_init()`, hardcoded to `segments==1`; it cannot carry this object's own `segments>1` async-lookback tracking. `dp_dll_steps()` itself is called completely unmodified.
 
 
 
@@ -198,7 +198,7 @@ The new grid is checked before anything is rebuilt, and refused with the receive
 * `state` The receiver. 
 * `segments` Dll tracking segments per code period, &gt;= 1. 
 * `sps` MpskReceiver samples per symbol (the resample target), &gt;= 2. 
-* `n` MpskReceiver's terminal outputs per symbol (`m_out`): inside [**dp\_ratesync\_m\_ok()**](ratesync__core_8h.md#function-dp_ratesync_m_ok) (even, 2..8) and at most `sps`  [**mpsk\_rx\_m\_out\_ok()**](mpsk__rx__loops_8h.md#function-mpsk_rx_m_out_ok), the rule create()'s own derived `n` satisfies, so get\_n() always re-applies (doppler#2650). It need not divide `sps`. 
+* `n` MpskReceiver's terminal outputs per symbol (`m_out`): inside [**dp\_ratesync\_m\_ok()**](ratesync__core_8h.md#function-dp_ratesync_m_ok) (even, 2..8) and at most `sps`  [**dp\_mpsk\_rx\_m\_out\_ok()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_m_out_ok), the rule create()'s own derived `n` satisfies, so get\_n() always re-applies (doppler#2650). It need not divide `sps`. 
 
 
 
@@ -353,7 +353,7 @@ dp_dsss_receiver_state_t * dp_dsss_receiver_create (
 
 
 
-Only `code`/`chip_rate`/`symbol_rate` describe the signal itself — everything else is a physically-motivated default a caller can override, not a requirement. Internally: the embedded continuous search is built via `dp_correlator_create_continuous()` (this receiver is inherently continuous/streaming)  always window-tiles, never coherently combines across epochs, sensitivity purely from an internally auto-sized non-coherent look count (see `correlator_core.h`'s file doc comment); `Dll` always uses `bn=0.002` (this story's own validated stable loop bandwidth for a one-update-per-code-epoch geometry, not `dp_dll_create()`'s own default of 0.01, which this story found unstable here) and `zeta=0.707`, `spacing=0.5`; `MpskReceiver` always uses `pulse=iandd`, DSSS\_RX\_DEMOD\_BN\_CARRIER, DSSS\_RX\_DEMOD\_BN\_TIMING, DSSS\_RX\_DEMOD\_ZETA and `lock_thresh=0.3` — this story's own validated values throughout. It also passed `acq_to_track=1` and `warmup_syms=30` until those were deleted (doppler#877, `1f417e97`); the composed receiver now runs its one NDA discriminator here as everywhere else. `lock_thresh=0.3` predates the lock statistic becoming a calibrated detector and is retained because it is validated here, but it now has a derivable reading: the carrier lock EMA's noise-only sd is 0.1132 at every M, so 0.3 is **2.65 noise sigmas**, a per-look Pfa of ~4e-3 — looser than `MpskReceiver`'s own 0.5 default (4.42 sigma, 5e-6) and still ~6 sigma clear of the +0.99 a locked BPSK constellation reads, which is why it holds. See `carrier_nda_core.h`. `n` (MpskReceiver's terminal outputs per symbol, `m_out`) is derived from `sps` by [**mpsk\_rx\_derive\_m\_out()**](mpsk__rx__loops_8h.md#function-mpsk_rx_derive_m_out): the even count `2*floor(sps/2)`, capped at 8.
+Only `code`/`chip_rate`/`symbol_rate` describe the signal itself — everything else is a physically-motivated default a caller can override, not a requirement. Internally: the embedded continuous search is built via `dp_correlator_create_continuous()` (this receiver is inherently continuous/streaming)  always window-tiles, never coherently combines across epochs, sensitivity purely from an internally auto-sized non-coherent look count (see `correlator_core.h`'s file doc comment); `Dll` always uses `bn=0.002` (this story's own validated stable loop bandwidth for a one-update-per-code-epoch geometry, not `dp_dll_create()`'s own default of 0.01, which this story found unstable here) and `zeta=0.707`, `spacing=0.5`; `MpskReceiver` always uses `pulse=iandd`, DP\_DSSS\_RX\_DEMOD\_BN\_CARRIER, DP\_DSSS\_RX\_DEMOD\_BN\_TIMING, DP\_DSSS\_RX\_DEMOD\_ZETA and `lock_thresh=0.3` — this story's own validated values throughout. It also passed `acq_to_track=1` and `warmup_syms=30` until those were deleted (doppler#877, `1f417e97`); the composed receiver now runs its one NDA discriminator here as everywhere else. `lock_thresh=0.3` predates the lock statistic becoming a calibrated detector and is retained because it is validated here, but it now has a derivable reading: the carrier lock EMA's noise-only sd is 0.1132 at every M, so 0.3 is **2.65 noise sigmas**, a per-look Pfa of ~4e-3 — looser than `MpskReceiver`'s own 0.5 default (4.42 sigma, 5e-6) and still ~6 sigma clear of the +0.99 a locked BPSK constellation reads, which is why it holds. See `carrier_nda_core.h`. `n` (MpskReceiver's terminal outputs per symbol, `m_out`) is derived from `sps` by [**dp\_mpsk\_rx\_derive\_m\_out()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_derive_m_out): the even count `2*floor(sps/2)`, capped at 8.
 
 
 
@@ -774,7 +774,7 @@ double dp_dsss_receiver_get_settle_time (
 
 
 
-The demodulator's own figure, [**dp\_mpsk\_receiver\_get\_settle\_time()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_settle_time), at the bandwidths this receiver builds it with (DSSS\_RX\_DEMOD\_BN\_TIMING, DSSS\_RX\_DEMOD\_BN\_CARRIER and DSSS\_RX\_DEMOD\_ZETA): 778.5 symbols. Counted from the first symbol a track emits, since nothing is emitted while the receiver searches; reset() starts the search, and so the count, again. It is a design figure of the demodulator's two linear loops: the code loop and the pre-despread carrier loop, which run ahead of it and pull in over the same span, are not counted.
+The demodulator's own figure, [**dp\_mpsk\_receiver\_get\_settle\_time()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_settle_time), at the bandwidths this receiver builds it with (DP\_DSSS\_RX\_DEMOD\_BN\_TIMING, DP\_DSSS\_RX\_DEMOD\_BN\_CARRIER and DP\_DSSS\_RX\_DEMOD\_ZETA): 778.5 symbols. Counted from the first symbol a track emits, since nothing is emitted while the receiver searches; reset() starts the search, and so the count, again. It is a design figure of the demodulator's two linear loops: the code loop and the pre-despread carrier loop, which run ahead of it and pull in over the same span, are not counted.
 
 
 
@@ -1146,11 +1146,11 @@ Held symbols plus `P(x_len)`; SIZE\_MAX if that overflows.
 
 
 
-### define DSSS\_RECEIVER\_STATE\_MAGIC 
+### define DP\_DSSS\_RECEIVER\_STATE\_MAGIC 
 
 _Magic tag ("DSRX") stamped in a receiver state blob._ 
 ```C++
-#define DSSS_RECEIVER_STATE_MAGIC `DP_FOURCC ('D', 'S', 'R', 'X')`
+#define DP_DSSS_RECEIVER_STATE_MAGIC `DP_FOURCC ('D', 'S', 'R', 'X')`
 ```
 
 
@@ -1160,11 +1160,11 @@ _Magic tag ("DSRX") stamped in a receiver state blob._
 
 
 
-### define DSSS\_RECEIVER\_STATE\_VERSION 
+### define DP\_DSSS\_RECEIVER\_STATE\_VERSION 
 
 _Layout version of the receiver state blob._ 
 ```C++
-#define DSSS_RECEIVER_STATE_VERSION `/* multi line expression */`
+#define DP_DSSS_RECEIVER_STATE_VERSION `/* multi line expression */`
 ```
 
 
@@ -1174,11 +1174,11 @@ _Layout version of the receiver state blob._
 
 
 
-### define DSSS\_RX\_BN\_CARRIER 
+### define DP\_DSSS\_RX\_BN\_CARRIER 
 
 _Pre-despread carrier loop's PLL noise bandwidth, normalized to its once-per-code-period update rate._ 
 ```C++
-#define DSSS_RX_BN_CARRIER `0.01`
+#define DP_DSSS_RX_BN_CARRIER `0.01`
 ```
 
 
@@ -1188,11 +1188,11 @@ _Pre-despread carrier loop's PLL noise bandwidth, normalized to its once-per-cod
 
 
 
-### define DSSS\_RX\_BN\_FLL 
+### define DP\_DSSS\_RX\_BN\_FLL 
 
 _Pre-despread carrier loop's FLL-assist bandwidth, normalized to its once-per-code-period update rate._ 
 ```C++
-#define DSSS_RX_BN_FLL `0.03`
+#define DP_DSSS_RX_BN_FLL `0.03`
 ```
 
 
@@ -1202,11 +1202,11 @@ _Pre-despread carrier loop's FLL-assist bandwidth, normalized to its once-per-co
 
 
 
-### define DSSS\_RX\_DEMOD\_BN\_CARRIER 
+### define DP\_DSSS\_RX\_DEMOD\_BN\_CARRIER 
 
 _The demodulator's carrier loop noise bandwidth, cycles per symbol, as this receiver builds its MpskReceiver._ 
 ```C++
-#define DSSS_RX_DEMOD_BN_CARRIER `0.01`
+#define DP_DSSS_RX_DEMOD_BN_CARRIER `0.01`
 ```
 
 
@@ -1216,11 +1216,11 @@ _The demodulator's carrier loop noise bandwidth, cycles per symbol, as this rece
 
 
 
-### define DSSS\_RX\_DEMOD\_BN\_TIMING 
+### define DP\_DSSS\_RX\_DEMOD\_BN\_TIMING 
 
 _The demodulator's timing loop noise bandwidth, cycles per symbol, as this receiver builds its MpskReceiver._ 
 ```C++
-#define DSSS_RX_DEMOD_BN_TIMING `0.005`
+#define DP_DSSS_RX_DEMOD_BN_TIMING `0.005`
 ```
 
 
@@ -1230,11 +1230,11 @@ _The demodulator's timing loop noise bandwidth, cycles per symbol, as this recei
 
 
 
-### define DSSS\_RX\_DEMOD\_ZETA 
+### define DP\_DSSS\_RX\_DEMOD\_ZETA 
 
 _The damping of both the demodulator's loops._ 
 ```C++
-#define DSSS_RX_DEMOD_ZETA `0.707`
+#define DP_DSSS_RX_DEMOD_ZETA `0.707`
 ```
 
 

@@ -4,8 +4,9 @@
  * pipeline.
  *
  * Input amplitude is bounded: |Re| and |Im| under 2^headroom_bits
- * (DP_CIC_PAPR_WIDE as built), clipped at and beyond that (see cic_core.h — that
- * constraint is the caller-facing contract; what follows is how it arises).
+ * (DP_CIC_PAPR_WIDE as built), clipped at and beyond that (see cic_core.h —
+ * that constraint is the caller-facing contract; what follows is how it
+ * arises).
  *
  * Input samples (CF32) are scaled to a signed integer word, saturated, and
  * held modulo 2^DP_CIC_REG_BITS in a register: the word is what the precision
@@ -81,7 +82,7 @@ uint32_t
 dp_cic_precision_headroom (uint32_t precision)
 {
   return precision == DP_CIC_PRECISION_16 ? DP_CIC_HEADROOM_BITS_16
-                                       : DP_CIC_HEADROOM_BITS_WIDE;
+                                          : DP_CIC_HEADROOM_BITS_WIDE;
 }
 
 /* Everything R, the precision and the headroom decide, from the three. */
@@ -137,9 +138,9 @@ dp_cic_reset (dp_cic_state_t *state)
 
 /* ── Serializable state — standard envelope (see dp_state.h) ─────────────────
  * Order: R, precision, headroom_bits, integ_re, integ_im, comb_re, comb_im
- * (each DP_CIC_N u64), phase, clipped. R, the precision and the headroom travel
- * because reconfigure(), set_precision() and set_headroom_bits() change them
- * (doppler#2642); the rest of the config is derived from the three. */
+ * (each DP_CIC_N u64), phase, clipped. R, the precision and the headroom
+ * travel because reconfigure(), set_precision() and set_headroom_bits() change
+ * them (doppler#2642); the rest of the config is derived from the three. */
 
 size_t
 dp_cic_state_bytes (const dp_cic_state_t *state)
@@ -211,8 +212,9 @@ dp_cic_dc_gain (const dp_cic_state_t *state)
 double
 dp_cic_get_group_delay (const dp_cic_state_t *state)
 {
-  /* DP_CIC_N boxcars of R: the response's center is DP_CIC_N * (R - 1) / 2 behind
-     the newest input, and output k is formed R - 1 inputs after k * R. */
+  /* DP_CIC_N boxcars of R: the response's center is DP_CIC_N * (R - 1) / 2
+     behind the newest input, and output k is formed R - 1 inputs after k * R.
+   */
   return (double)(state->R - 1u) * (double)(DP_CIC_N - 2) / 2.0;
 }
 

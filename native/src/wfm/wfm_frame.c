@@ -174,8 +174,8 @@ static const char FIELD_TOO_LONG[]
 /* The bound on one field's bits, LEN * max(REPS, 1), read by the Field
    grammar and by dp_wfm_frame_add_field alike, so the two cannot disagree.
    Each factor is compared with the bound BEFORE the product is formed, so the
-   product of two values at most DP_WFM_FIELD_MAX_BITS (2^18) is at most 2^36 and
-   cannot wrap, whatever size_t is. A zero REPS is one repetition. */
+   product of two values at most DP_WFM_FIELD_MAX_BITS (2^18) is at most 2^36
+   and cannot wrap, whatever size_t is. A zero REPS is one repetition. */
 static int
 field_bits_fit (size_t len, size_t reps)
 {
@@ -336,8 +336,8 @@ parse_generated (const char *p, size_t n, dp_wfm_seq_t *q, const char **why)
                               "continuous dsss's default, so omit --data "
                               "(a seeded stream on --data is doppler#1717)");
   int kind = -1;
-  for (int i = 0; i < (int)(sizeof DP_SEQ_KIND_NAMES / sizeof *DP_SEQ_KIND_NAMES);
-       i++)
+  for (int i = 0;
+       i < (int)(sizeof DP_SEQ_KIND_NAMES / sizeof *DP_SEQ_KIND_NAMES); i++)
     if (tok_is (t[0], DP_SEQ_KIND_NAMES[i]))
       kind = i;
   if (kind == DP_WFM_SEQ_LITERAL)
@@ -463,8 +463,8 @@ dp_wfm_field_parse (const char *spec, dp_wfm_field_t *field, uint8_t **owned,
     }
 
   dp_wfm_seq_t q;
-  uint8_t  *mine = NULL;
-  int       rc;
+  uint8_t     *mine = NULL;
+  int          rc;
   if (spec[0] == '0' || spec[0] == '1')
     rc = parse_literal (spec, n, &q, &mine, why);
   else
@@ -514,8 +514,8 @@ static size_t
 field_emit (const dp_wfm_field_t *f, char *dst)
 {
   const dp_wfm_seq_t *s  = &f->seq;
-  size_t           at = 0;
-  char             b[48];
+  size_t              at = 0;
+  char                b[48];
 
   switch (s->kind)
     {
@@ -609,7 +609,7 @@ dp_wfm_field_bits (const char *spec, uint8_t *out, size_t max_out,
                    const char **why)
 {
   dp_wfm_field_t f;
-  uint8_t    *owned = NULL;
+  uint8_t       *owned = NULL;
   if (dp_wfm_field_parse (spec, &f, &owned, why) != DP_OK)
     return 0;
   if (f.seq.kind == DP_WFM_SEQ_DATA)
@@ -642,7 +642,8 @@ dp_wfm_frame_desc_layout (const dp_wfm_frame_desc_t  *d,
 {
   if (!d || !out)
     return -1;
-  if (d->n_fields > DP_WFM_FRAME_MAX_FIELDS || d->n_stages > DP_WFM_FRAME_MAX_STAGES)
+  if (d->n_fields > DP_WFM_FRAME_MAX_FIELDS
+      || d->n_stages > DP_WFM_FRAME_MAX_STAGES)
     return -1;
   memset (out, 0, sizeof *out);
   out->n_fields = d->n_fields;
@@ -740,7 +741,7 @@ dp_wfm_frame_desc_layout (const dp_wfm_frame_desc_t  *d,
   for (unsigned s = 0; s < d->n_stages; s++)
     {
       const dp_wfm_stage_t *st = &d->stage[s];
-      size_t             n  = 0;
+      size_t                n  = 0;
       for (unsigned c = 0; c < st->n_fields; c++)
         if (!dp_size_add (n, out->field_bits[st->first_field + c], &n))
           return -1; /* the span wraps */
@@ -976,8 +977,9 @@ find_op (const dp_wfm_frame_ops_t *ops, uint32_t kind)
 }
 
 size_t
-dp_wfm_frame_assemble (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
-                       uint8_t *out, size_t max_out)
+dp_wfm_frame_assemble (const dp_wfm_frame_desc_t *d,
+                       const dp_wfm_frame_ops_t *ops, uint8_t *out,
+                       size_t max_out)
 {
   return dp_wfm_frame_assemble_data (d, ops, NULL, out, max_out);
 }
@@ -1025,7 +1027,7 @@ dp_wfm_frame_assemble_data (const dp_wfm_frame_desc_t *d,
   for (unsigned i = 0; i < d->n_fields; i++)
     {
       const dp_wfm_field_t *f = &d->field[i];
-      const size_t       n = l.field_bits[i];
+      const size_t          n = l.field_bits[i];
       if (n == 0 || f->derived_by)
         continue; /* absent, or written by the stage that derives it */
 
@@ -1040,7 +1042,7 @@ dp_wfm_frame_assemble_data (const dp_wfm_frame_desc_t *d,
       if (l.stage[s].n == 0)
         continue;
       const dp_wfm_stage_op_t *op = find_op (ops, d->stage[s].kind);
-      void                 *u  = ops ? ops->user : NULL;
+      void                    *u  = ops ? ops->user : NULL;
       if (op->in_unit)
         {
           if (op->in_unit (&d->stage[s], frame + l.stage[s].first,
@@ -1056,8 +1058,9 @@ dp_wfm_frame_assemble_data (const dp_wfm_frame_desc_t *d,
 }
 
 int
-dp_wfm_frame_check (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
-                    uint8_t *bits, dp_wfm_frame_rx_t *rx)
+dp_wfm_frame_check (const dp_wfm_frame_desc_t *d,
+                    const dp_wfm_frame_ops_t *ops, uint8_t *bits,
+                    dp_wfm_frame_rx_t *rx)
 {
   dp_wfm_frame_desc_layout_t l;
   dp_wfm_frame_rx_t          out;
@@ -1136,8 +1139,8 @@ dp_wfm_frame_desc_crc_ok (const dp_wfm_frame_desc_t *d, const uint8_t *rx_bits)
    length, or a refusal. The one place both reads locate a field, so they
    refuse the same frames for the same reasons. */
 static const char *
-field_span (const dp_wfm_frame_desc_t *d, const uint8_t *rx_bits, size_t rx_len,
-            const char *name, size_t *off, size_t *bits)
+field_span (const dp_wfm_frame_desc_t *d, const uint8_t *rx_bits,
+            size_t rx_len, const char *name, size_t *off, size_t *bits)
 {
   dp_wfm_frame_desc_layout_t l;
   if (!d || !rx_bits || !name)
@@ -1229,7 +1232,7 @@ dp_wfm_frame_desc_rx (const dp_wfm_frame_desc_t *d, uint8_t *sync,
   static const char *const TOO_BIG
       = "the sync word is longer than the buffer for it";
 
-  const char             *r = NULL;
+  const char                *r = NULL;
   dp_wfm_frame_desc_layout_t l;
   if (!d || !sync_len || !frame_syms || dp_wfm_frame_desc_layout (d, &l) != 0
       || l.n_fields == 0)
@@ -1294,10 +1297,11 @@ dp_wfm_dsss_desc_nchips (const dp_wfm_frame_desc_t *d, size_t acq_len,
 }
 
 size_t
-dp_wfm_dsss_desc_chips (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
-                        const uint8_t *acq_code, size_t acq_len,
-                        size_t acq_reps, const uint8_t *data_code,
-                        size_t data_len, uint8_t *out, size_t max_out)
+dp_wfm_dsss_desc_chips (const dp_wfm_frame_desc_t *d,
+                        const dp_wfm_frame_ops_t *ops, const uint8_t *acq_code,
+                        size_t acq_len, size_t acq_reps,
+                        const uint8_t *data_code, size_t data_len,
+                        uint8_t *out, size_t max_out)
 {
   return dp_wfm_dsss_desc_chips_data (d, ops, NULL, acq_code, acq_len,
                                       acq_reps, data_code, data_len, out,
@@ -1306,10 +1310,11 @@ dp_wfm_dsss_desc_chips (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *
 
 size_t
 dp_wfm_dsss_desc_chips_data (const dp_wfm_frame_desc_t *d,
-                             const dp_wfm_frame_ops_t *ops, const uint8_t *data,
-                             const uint8_t *acq_code, size_t acq_len,
-                             size_t acq_reps, const uint8_t *data_code,
-                             size_t data_len, uint8_t *out, size_t max_out)
+                             const dp_wfm_frame_ops_t  *ops,
+                             const uint8_t *data, const uint8_t *acq_code,
+                             size_t acq_len, size_t acq_reps,
+                             const uint8_t *data_code, size_t data_len,
+                             uint8_t *out, size_t max_out)
 {
   const size_t total
       = dp_wfm_dsss_desc_nchips (d, acq_len, acq_reps, data_len);
@@ -1436,7 +1441,8 @@ dp_wfm_frame_add_field (dp_wfm_frame_desc_t *d, const char *name,
 }
 
 int
-dp_wfm_frame_add_derived (dp_wfm_frame_desc_t *d, const char *name, size_t bits)
+dp_wfm_frame_add_derived (dp_wfm_frame_desc_t *d, const char *name,
+                          size_t bits)
 {
   if (!d || bits == 0u || d->n_fields >= DP_WFM_FRAME_MAX_FIELDS
       || name_taken (d, name))
@@ -1453,8 +1459,8 @@ dp_wfm_frame_add_derived (dp_wfm_frame_desc_t *d, const char *name, size_t bits)
 }
 
 int
-dp_wfm_frame_add_stage_at (dp_wfm_frame_desc_t *d, uint32_t kind, unsigned first,
-                           unsigned n_fields)
+dp_wfm_frame_add_stage_at (dp_wfm_frame_desc_t *d, uint32_t kind,
+                           unsigned first, unsigned n_fields)
 {
   if (!d || d->n_stages >= DP_WFM_FRAME_MAX_STAGES)
     return -1;
@@ -1484,8 +1490,8 @@ dp_wfm_frame_add_stage_at (dp_wfm_frame_desc_t *d, uint32_t kind, unsigned first
 }
 
 int
-dp_wfm_frame_add_stage (dp_wfm_frame_desc_t *d, uint32_t kind, const char *first,
-                        const char *last)
+dp_wfm_frame_add_stage (dp_wfm_frame_desc_t *d, uint32_t kind,
+                        const char *first, const char *last)
 {
   if (!d)
     return -1;

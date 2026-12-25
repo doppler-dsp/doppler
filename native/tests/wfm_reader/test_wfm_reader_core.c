@@ -565,7 +565,7 @@ test_keyword_roundtrip (void)
       DP_REQUIRE_MSG (dp_wfm_reader_num_keywords (r) == 2,
                       "detached keywords come from the HEADER file");
       const dp_wfm_keyword_t *k = dp_wfm_reader_find_keyword (r, "F_C");
-      double               d;
+      double                  d;
       DP_REQUIRE_MSG (k != NULL, "F_C present");
       memcpy (&d, k->value, 8);
       DP_REQUIRE_MSG (d == KW_D, "detached keyword value");
@@ -973,8 +973,10 @@ test_ext_header_at_end_of_attached_file (void)
   /* The extended header must sit AFTER the data, on a 512-byte boundary. */
   dp_wfm_reader_state_t *r = dp_wfm_reader_create ("dp_extend.blue", 0, 0);
   DP_REQUIRE_MSG (r, "reader open");
-  const dp_wfm_keyword_t *es = dp_wfm_reader_find_header_field (r, "ext_start");
-  const dp_wfm_keyword_t *ds = dp_wfm_reader_find_header_field (r, "data_start");
+  const dp_wfm_keyword_t *es
+      = dp_wfm_reader_find_header_field (r, "ext_start");
+  const dp_wfm_keyword_t *ds
+      = dp_wfm_reader_find_header_field (r, "data_start");
   DP_REQUIRE_MSG (es && ds, "ext_start/data_start present in the header dict");
   if (es && ds)
     {
@@ -1035,8 +1037,9 @@ test_hcb_keyword_area (void)
   DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "close");
   fclose (fp);
 
-  dp_wfm_reader_state_t *r  = dp_wfm_reader_create ("dp_hcbkw.blue", 0, 0);
-  const dp_wfm_keyword_t   *kl = dp_wfm_reader_find_header_field (r, "keylength");
+  dp_wfm_reader_state_t  *r = dp_wfm_reader_create ("dp_hcbkw.blue", 0, 0);
+  const dp_wfm_keyword_t *kl
+      = dp_wfm_reader_find_header_field (r, "keylength");
   DP_REQUIRE_MSG (r && kl, "reader open, keylength present");
   if (kl)
     {
@@ -1215,7 +1218,8 @@ test_fs_and_t0_provenance (void)
   DP_REQUIRE_MSG (rr, "raw reader open");
   dp_wfm_reader_info (rr, &info);
   DP_REQUIRE_MSG (info.fs_source == DP_WFM_FS_NONE, "raw declares no rate");
-  DP_REQUIRE_MSG (info.t0_source == DP_WFM_T0_NONE, "raw declares no start time");
+  DP_REQUIRE_MSG (info.t0_source == DP_WFM_T0_NONE,
+                  "raw declares no start time");
   dp_wfm_reader_destroy (rr);
   remove (path);
   remove (rawp);
@@ -1410,8 +1414,8 @@ test_sigmf_pair_from_create (void)
   DP_REQUIRE_MSG (ok != NULL, "the same path is writable as raw");
   DP_REQUIRE_MSG (dp_wfm_writer_close (ok) == 0, "control close");
   DP_REQUIRE_MSG (dp_wfm_writer_create ("dp_reader_pair.bin", 2e6,
-                                        DP_WFM_FT_SIGMF, 3, 0, 0.0, 4, 0.0, 0.0,
-                                        true)
+                                        DP_WFM_FT_SIGMF, 3, 0, 0.0, 4, 0.0,
+                                        0.0, true)
                       == NULL,
                   "a SigMF path must end in .sigmf-data");
   return 0;
@@ -1422,8 +1426,8 @@ test_sigmf_pair_from_create (void)
  * The pair above proves the datatype/fs/fc path. This proves the one that
  * used to be missing: `core:datetime` is an ISO 8601 string, the reader had
  * no parser for one, and every SigMF capture therefore reported
- * DP_WFM_T0_NONE -- a BLUE replay landed on its own timeline and a SigMF replay
- * landed on the machine replaying it.
+ * DP_WFM_T0_NONE -- a BLUE replay landed on its own timeline and a SigMF
+ * replay landed on the machine replaying it.
  *
  * Written by the writer rather than by hand, so the check is against the
  * spelling this library actually emits, and it goes red if either face
@@ -1437,8 +1441,8 @@ test_sigmf_datetime_round_trips (void)
   float _Complex xs[4] = { 0 };
   /* 2026-08-05T04:15:30Z, the same instant test_dp_isotime.c pins. */
   const double           t0 = 1785903330.0;
-  dp_wfm_writer_state_t *w = dp_wfm_writer_create (path, 2e6, DP_WFM_FT_SIGMF, 0,
-                                                   0, 1.2e9, 4, 0.0, t0, true);
+  dp_wfm_writer_state_t *w  = dp_wfm_writer_create (
+      path, 2e6, DP_WFM_FT_SIGMF, 0, 0, 1.2e9, 4, 0.0, t0, true);
   DP_REQUIRE_MSG (w, "writer create");
   DP_REQUIRE_MSG (dp_wfm_writer_write (w, xs, 4) == 4, "write");
   DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "close");
@@ -2111,8 +2115,8 @@ test_scalar_round_trips_through_our_own_writer (void)
       snprintf (path, sizeof path, "dp_scalar_%d.blue", stype);
       FILE *fp = fopen (path, "wb");
       DP_REQUIRE_MSG (fp, "open for write");
-      dp_wfm_writer_state_t *w
-          = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, stype, 0, 1e6, 0.0, N, 0.0);
+      dp_wfm_writer_state_t *w = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, stype,
+                                                     0, 1e6, 0.0, N, 0.0);
       DP_REQUIRE_MSG (w, "writer open");
       DP_REQUIRE_MSG (dp_wfm_writer_write (w, x, N) == N, "wrote N");
       dp_wfm_writer_close (w);
@@ -2328,8 +2332,8 @@ test_the_enumerators (void)
   make_signal (x, N);
   remove (path);
 
-  dp_wfm_writer_state_t *w = dp_wfm_writer_create (path, 1e6, DP_WFM_FT_BLUE, 3,
-                                                   0, 0.0, 0, 0.0, 0.0, false);
+  dp_wfm_writer_state_t *w = dp_wfm_writer_create (
+      path, 1e6, DP_WFM_FT_BLUE, 3, 0, 0.0, 0, 0.0, 0.0, false);
   DP_REQUIRE_MSG (w, "enum: writer");
   DP_REQUIRE_MSG (dp_wfm_writer_write (w, x, N) == N, "enum: write");
   if (attach_keywords (w))
@@ -2374,7 +2378,8 @@ test_the_enumerators (void)
       const char *tag = dp_wfm_reader_header_tag (r, i);
       DP_REQUIRE_MSG (tag && *tag, "header_tag is a non-empty tag");
       const dp_wfm_keyword_t *by_index = dp_wfm_reader_header_field (r, i);
-      const dp_wfm_keyword_t *by_tag   = dp_wfm_reader_find_header_field (r, tag);
+      const dp_wfm_keyword_t *by_tag
+          = dp_wfm_reader_find_header_field (r, tag);
       DP_REQUIRE_MSG (by_index && by_tag,
                       "both the index and the tag resolve");
       DP_REQUIRE_MSG (by_index == by_tag,
@@ -2407,8 +2412,8 @@ test_the_follow_knobs (void)
   float _Complex x[N];
   make_signal (x, N);
   remove (path);
-  dp_wfm_writer_state_t *w = dp_wfm_writer_create (path, 1e6, DP_WFM_FT_BLUE, 3,
-                                                   0, 0.0, 0, 0.0, 0.0, false);
+  dp_wfm_writer_state_t *w = dp_wfm_writer_create (
+      path, 1e6, DP_WFM_FT_BLUE, 3, 0, 0.0, 0, 0.0, 0.0, false);
   DP_REQUIRE_MSG (w, "follow: writer");
   DP_REQUIRE_MSG (dp_wfm_writer_write (w, x, N) == N, "follow: write");
   DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "follow: close");

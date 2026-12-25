@@ -28,7 +28,7 @@ the same two concepts had been restated many times.
 
 | #   | representation                                                                    | where                                                                                                           |
 | --- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 1   | `dp_wfm_seq_t` — the canonical one                                                   | `wfm_frame.h`                                                                                                   |
+| 1   | `dp_wfm_seq_t` — the canonical one                                                | `wfm_frame.h`                                                                                                   |
 | 2   | a `(uint8_t *, len)` pair                                                         | `ccsds_tm_frame_spec_t`, `dp_wfm_synth_set_dsss`, the four-field DSSS helpers, every receiver's init parameters |
 | 3   | twelve flattened arguments per field                                              | `dp_frame_create`, `dp_frame_create_desc`, `add_field`                                                          |
 | 4   | the loose PN parameters of a source, borrowed by `--payload-len`                  | `wfm_compose.h`, `wfmgen.c`                                                                                     |

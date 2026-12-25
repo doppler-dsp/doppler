@@ -41,18 +41,18 @@ typedef enum
 
 typedef enum
 {
-  DET_NOISE_MEAN   = 0, 
-  DET_NOISE_MEDIAN = 1, 
-  DET_NOISE_MIN    = 2, 
-  DET_NOISE_MAX    = 3, 
-} det_noise_mode_t;
+  DP_DET_NOISE_MEAN   = 0, 
+  DP_DET_NOISE_MEDIAN = 1, 
+  DP_DET_NOISE_MIN    = 2, 
+  DP_DET_NOISE_MAX    = 3, 
+} dp_det_noise_mode_t;
 
 typedef struct
 {
   size_t row;   
   size_t col;   
   float  value; 
-} det_peak_t;
+} dp_det_peak_t;
 
 typedef struct
 {
@@ -299,10 +299,10 @@ typedef struct {
   float          *noise_scratch; 
   size_t          noise_lo;      
   size_t          noise_hi;      
-  det_noise_mode_t noise_mode;   
+  dp_det_noise_mode_t noise_mode;   
   /* The search flavors' (#2752 3.4b): NULL / 0 in every other flavor. */
   size_t      max_peaks; 
-  det_peak_t *peaks;     
+  dp_det_peak_t *peaks;     
   int    zone_all_doppler; 
   double zone_half_chips;  
   uint8_t    *band_mask; 
@@ -498,7 +498,7 @@ size_t dp_correlator_bank_detect (const dp_correlator_state_t *state,
  * @code
  * // header-code: skip=a stream-loop fragment: recv() and ref are the caller's
  * dp_correlator_state_t *det = dp_correlator_create_detector_1d (
- *     ref, N, 1, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+ *     ref, N, 1, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
  * dp_correlator_hit_t hits[64];
  * // a full hits[] stops a push, and the input it did not take is offered
  * // again: dp_correlator_consumed(det) says where it stopped
@@ -516,12 +516,12 @@ size_t dp_correlator_bank_detect (const dp_correlator_state_t *state,
 
 dp_correlator_state_t *dp_correlator_create_detector_2d (
     const float _Complex *ref, size_t ny, size_t nx, size_t dwell,
-    size_t noise_lo, size_t noise_hi, det_noise_mode_t noise_mode,
+    size_t noise_lo, size_t noise_hi, dp_det_noise_mode_t noise_mode,
     float threshold, int nthreads);
 
 dp_correlator_state_t *dp_correlator_create_detector_1d (
     const float _Complex *ref, size_t ref_len, size_t dwell,
-    size_t noise_lo, size_t noise_hi, det_noise_mode_t noise_mode,
+    size_t noise_lo, size_t noise_hi, dp_det_noise_mode_t noise_mode,
     float threshold, int nthreads);
 
 size_t dp_correlator_push (dp_correlator_state_t *state,
@@ -564,8 +564,8 @@ int dp_correlator_set_threshold (dp_correlator_state_t *state,
  * again at its next push, to the same bits.  The carry, the position, the block's epoch and the look
  * count must name one stream point, or the blob is refused.  acq's
  * retired magic 'ACQR' is not reused. */
-#define CORRELATOR_STATE_MAGIC DP_FOURCC ('C','O','R','L')
-#define CORRELATOR_STATE_VERSION 4u
+#define DP_CORRELATOR_STATE_MAGIC DP_FOURCC ('C','O','R','L')
+#define DP_CORRELATOR_STATE_VERSION 4u
 size_t dp_correlator_state_bytes (const dp_correlator_state_t *state);
 void dp_correlator_get_state (const dp_correlator_state_t *state, void *blob);
 int dp_correlator_set_state (dp_correlator_state_t *state, const void *blob);

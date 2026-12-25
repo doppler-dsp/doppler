@@ -58,10 +58,10 @@ _Synth state: one streaming waveform source._ [More...](#detailed-description)
 |  int | [**data\_mode**](#variable-data_mode)  <br> |
 |  [**dp\_fir\_state\_t**](structdp__fir__state__t.md) \* | [**fir**](#variable-fir)  <br> |
 |  size\_t | [**frame\_symbols**](#variable-frame_symbols)  <br> |
-|  [**wfm\_synth\_frame\_fn**](wfm__synth__core_8h.md#typedef-wfm_synth_frame_fn) | [**frames**](#variable-frames)  <br> |
+|  [**dp\_wfm\_synth\_frame\_fn**](wfm__synth__core_8h.md#typedef-dp_wfm_synth_frame_fn) | [**frames**](#variable-frames)  <br> |
 |  uint64\_t | [**frames\_done**](#variable-frames_done)  <br> |
 |  void(\* | [**frames\_free**](#variable-frames_free)  <br> |
-|  const [**wfm\_synth\_refill\_state\_t**](structwfm__synth__refill__state__t.md) \* | [**frames\_state**](#variable-frames_state)  <br> |
+|  const [**dp\_wfm\_synth\_refill\_state\_t**](structdp__wfm__synth__refill__state__t.md) \* | [**frames\_state**](#variable-frames_state)  <br> |
 |  void \* | [**frames\_user**](#variable-frames_user)  <br> |
 |  [**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* | [**lo**](#variable-lo)  <br> |
 |  size\_t | [**n\_bits**](#variable-n_bits)  <br> |
@@ -72,12 +72,12 @@ _Synth state: one streaming waveform source._ [More...](#detailed-description)
 |  int | [**nsps**](#variable-nsps)  <br> |
 |  [**dp\_pn\_state\_t**](structdp__pn__state__t.md) \* | [**pn**](#variable-pn)  <br> |
 |  uint8\_t | [**primed**](#variable-primed)  <br> |
-|  [**wfm\_synth\_refill\_fn**](wfm__synth__core_8h.md#typedef-wfm_synth_refill_fn) | [**refill**](#variable-refill)  <br> |
+|  [**dp\_wfm\_synth\_refill\_fn**](wfm__synth__core_8h.md#typedef-dp_wfm_synth_refill_fn) | [**refill**](#variable-refill)  <br> |
 |  void(\* | [**refill\_free**](#variable-refill_free)  <br> |
-|  const [**wfm\_synth\_refill\_state\_t**](structwfm__synth__refill__state__t.md) \* | [**refill\_state**](#variable-refill_state)  <br> |
+|  const [**dp\_wfm\_synth\_refill\_state\_t**](structdp__wfm__synth__refill__state__t.md) \* | [**refill\_state**](#variable-refill_state)  <br> |
 |  void \* | [**refill\_user**](#variable-refill_user)  <br> |
 |  uint8\_t | [**refused**](#variable-refused)  <br> |
-|  [**resamp\_state\_t**](structresamp__state__t.md) \* | [**shaper**](#variable-shaper)  <br> |
+|  [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* | [**shaper**](#variable-shaper)  <br> |
 |  uint64\_t | [**sym\_idx**](#variable-sym_idx)  <br> |
 |  int | [**sym\_pos**](#variable-sym_pos)  <br> |
 |  size\_t | [**sym\_read\_idx**](#variable-sym_read_idx)  <br> |
@@ -147,7 +147,7 @@ dp_awgn_state_t* dp_wfm_synth_state_t::awgn;
 
 
 
-noise generator, owned; NULL for a clean synth (snr &gt;= WFM\_SYNTH\_SNR\_CLEAN) 
+noise generator, owned; NULL for a clean synth (snr &gt;= DP\_WFM\_SYNTH\_SNR\_CLEAN) 
 
 
         
@@ -402,7 +402,7 @@ uint8_t dp_wfm_synth_state_t::cur_data;
 
 
 
-running: data bit latched for this symbol (0/1), or WFM\_DSSS\_ENDED 
+running: data bit latched for this symbol (0/1), or DP\_WFM\_DSSS\_ENDED 
 
 
         
@@ -470,7 +470,7 @@ int dp_wfm_synth_state_t::data_mode;
 
 
 
-config: WFM\_DSSS\_DATA\_{NONE,BITS,PRBS} 
+config: DP\_WFM\_DSSS\_DATA\_{NONE,BITS,PRBS} 
 
 
         
@@ -516,7 +516,7 @@ config: frame length in symbols; 0 = no window
 ### variable frames 
 
 ```C++
-wfm_synth_frame_fn dp_wfm_synth_state_t::frames;
+dp_wfm_synth_frame_fn dp_wfm_synth_state_t::frames;
 ```
 
 
@@ -567,7 +567,7 @@ frees `frames_user`, or NULL
 ### variable frames\_state 
 
 ```C++
-const wfm_synth_refill_state_t* dp_wfm_synth_state_t::frames_state;
+const dp_wfm_synth_refill_state_t* dp_wfm_synth_state_t::frames_state;
 ```
 
 
@@ -754,7 +754,7 @@ running: shaper's sps-sample latency primed
 ### variable refill 
 
 ```C++
-wfm_synth_refill_fn dp_wfm_synth_state_t::refill;
+dp_wfm_synth_refill_fn dp_wfm_synth_state_t::refill;
 ```
 
 
@@ -788,7 +788,7 @@ frees `refill_user` on detach or destroy, or NULL
 ### variable refill\_state 
 
 ```C++
-const wfm_synth_refill_state_t* dp_wfm_synth_state_t::refill_state;
+const dp_wfm_synth_refill_state_t* dp_wfm_synth_state_t::refill_state;
 ```
 
 
@@ -839,7 +839,7 @@ running: 1 when the data ended by the renderer refusing a frame (data\_ended is 
 ### variable shaper 
 
 ```C++
-resamp_state_t* dp_wfm_synth_state_t::shaper;
+dp_resamp_state_t* dp_wfm_synth_state_t::shaper;
 ```
 
 
@@ -929,7 +929,7 @@ int dp_wfm_synth_state_t::wtype;
 
 
 
-config: waveform type, a WFM\_SYNTH\_\* value 
+config: waveform type, a DP\_WFM\_SYNTH\_\* value 
 
 
         

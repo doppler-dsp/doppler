@@ -128,8 +128,8 @@ _PSD — averaging power-spectral-density estimator (Welch's method), its per-fr
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**PSD\_STATE\_MAGIC**](psd__core_8h.md#define-psd_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('P','S','D',' ')`<br>_Envelope magic ("PSD ") identifying a PSD state blob._  |
-| define  | [**PSD\_STATE\_VERSION**](psd__core_8h.md#define-psd_state_version)  `3u`<br>_Layout version of the PSD state blob. v3: the averaged power was windowed with the periodic form (#2053); a v2 blob's average was taken under the symmetric one, so it is refused rather than folded into a different estimate. The layout is unchanged._  |
+| define  | [**DP\_PSD\_STATE\_MAGIC**](psd__core_8h.md#define-dp_psd_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('P','S','D',' ')`<br>_Envelope magic ("PSD ") identifying a PSD state blob._  |
+| define  | [**DP\_PSD\_STATE\_VERSION**](psd__core_8h.md#define-dp_psd_state_version)  `3u`<br>_Layout version of the PSD state blob. v3: the averaged power was windowed with the periodic form (#2053); a v2 blob's average was taken under the symmetric one, so it is refused rather than folded into a different estimate. The layout is unchanged._  |
 
 ## Detailed Description
 
@@ -1367,11 +1367,11 @@ Total band power in dB (dB floor if empty).
 
 
 
-### define PSD\_STATE\_MAGIC 
+### define DP\_PSD\_STATE\_MAGIC 
 
 _Envelope magic ("PSD ") identifying a PSD state blob._ 
 ```C++
-#define PSD_STATE_MAGIC `DP_FOURCC ('P','S','D',' ')`
+#define DP_PSD_STATE_MAGIC `DP_FOURCC ('P','S','D',' ')`
 ```
 
 
@@ -1381,11 +1381,11 @@ _Envelope magic ("PSD ") identifying a PSD state blob._
 
 
 
-### define PSD\_STATE\_VERSION 
+### define DP\_PSD\_STATE\_VERSION 
 
 _Layout version of the PSD state blob. v3: the averaged power was windowed with the periodic form (#2053); a v2 blob's average was taken under the symmetric one, so it is refused rather than folded into a different estimate. The layout is unchanged._ 
 ```C++
-#define PSD_STATE_VERSION `3u`
+#define DP_PSD_STATE_VERSION `3u`
 ```
 
 

@@ -78,11 +78,11 @@ extern "C"
    * params, matching how Dll's own bn=0.002/zeta/spacing are already
    * hardcoded (this object's "just works" philosophy: only the signal's
    * physical parameters are required). */
-#define DSSS_RX_BN_CARRIER 0.01
-#define DSSS_RX_BN_FLL 0.03
-#define DSSS_RX_DEMOD_BN_CARRIER 0.01
-#define DSSS_RX_DEMOD_BN_TIMING 0.005
-#define DSSS_RX_DEMOD_ZETA 0.707
+#define DP_DSSS_RX_BN_CARRIER 0.01
+#define DP_DSSS_RX_BN_FLL 0.03
+#define DP_DSSS_RX_DEMOD_BN_CARRIER 0.01
+#define DP_DSSS_RX_DEMOD_BN_TIMING 0.005
+#define DP_DSSS_RX_DEMOD_ZETA 0.707
 
   dp_dsss_receiver_state_t *
   dp_dsss_receiver_create (const uint8_t *code, size_t code_len, double chip_rate,
@@ -134,7 +134,7 @@ extern "C"
    * shape -- see the state struct's own doc comment for why `tracking`
    * doesn't gate child presence here). `segments`/`sps`/`n` are the
    * layout key: set_state rejects a blob whose grid disagrees with the
-   * live engine's, the same way ddc_extra_t's `rate` is checked before
+   * live engine's, the same way dp_ddc_extra_t's `rate` is checked before
    * touching any child. `car_carry_len` counts the live samples of the
    * carrier carry, 0..tsamps-1 (steps processes a full period at once, so
    * set_state refuses tsamps) -- losing it on resume would desync the
@@ -153,10 +153,10 @@ extern "C"
     uint64_t car_carry_len;  
     uint64_t hold_cap; 
     uint64_t hold_len; 
-  } dsss_receiver_extra_t;
+  } dp_dsss_receiver_extra_t;
 
-#define DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('D', 'S', 'R', 'X')
-#define DSSS_RECEIVER_STATE_VERSION 7u /* v7: LockDet's stated rates (#4046); v6: the held symbols' store (#2469); v5: the dll child grew (DLL v16 to
+#define DP_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('D', 'S', 'R', 'X')
+#define DP_DSSS_RECEIVER_STATE_VERSION 7u /* v7: LockDet's stated rates (#4046); v6: the held symbols' store (#2469); v5: the dll child grew (DLL v16 to
                                            v18: the window sum, the rate
                                            table, the last look's terms); v4:
                                            the search child is the

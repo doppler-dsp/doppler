@@ -39,8 +39,8 @@ _CarrierAcquisition — PSDMF residual-carrier frequency refinement._ [More...](
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**carrier\_acq\_tlm\_t**](structcarrier__acq__tlm__t.md) <br>_Telemetry attachment: a borrowed context and this object's probe ids. NULL ctx (the default) means detached: every probe site is one predicted-not-taken branch per tested block. Not part of the state blob, and kept across reset() and set\_state()._  |
 | struct | [**dp\_carrier\_acq\_state\_t**](structdp__carrier__acq__state__t.md) <br>_CarrierAcquisition state: owned PSD and detector children, scratch, config and the running detection result._  |
+| struct | [**dp\_carrier\_acq\_tlm\_t**](structdp__carrier__acq__tlm__t.md) <br>_Telemetry attachment: a borrowed context and this object's probe ids. NULL ctx (the default) means detached: every probe site is one predicted-not-taken branch per tested block. Not part of the state blob, and kept across reset() and set\_state()._  |
 
 
 
@@ -106,8 +106,8 @@ _CarrierAcquisition — PSDMF residual-carrier frequency refinement._ [More...](
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**CARRIER\_ACQ\_STATE\_MAGIC**](carrier__acq__core_8h.md#define-carrier_acq_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('C', 'A', 'Q', 'R')`<br>_State-blob magic ("CAQR"); set\_state() rejects any other._  |
-| define  | [**CARRIER\_ACQ\_STATE\_VERSION**](carrier__acq__core_8h.md#define-carrier_acq_state_version)  `2u`<br>_State-blob layout version; bumped when the payload changes. Version 2: the nested detector blob is the one correlator's 'CORL', in its 1-D detector flavor (#2752 steps 3.2 and 3.3, between which no release was cut, so 3.3's change rides the same unreleased version)._  |
+| define  | [**DP\_CARRIER\_ACQ\_STATE\_MAGIC**](carrier__acq__core_8h.md#define-dp_carrier_acq_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('C', 'A', 'Q', 'R')`<br>_State-blob magic ("CAQR"); set\_state() rejects any other._  |
+| define  | [**DP\_CARRIER\_ACQ\_STATE\_VERSION**](carrier__acq__core_8h.md#define-dp_carrier_acq_state_version)  `2u`<br>_State-blob layout version; bumped when the payload changes. Version 2: the nested detector blob is the one correlator's 'CORL', in its 1-D detector flavor (#2752 steps 3.2 and 3.3, between which no release was cut, so 3.3's change rides the same unreleased version)._  |
 
 ## Detailed Description
 
@@ -547,11 +547,11 @@ True
 
 
 
-### define CARRIER\_ACQ\_STATE\_MAGIC 
+### define DP\_CARRIER\_ACQ\_STATE\_MAGIC 
 
 _State-blob magic ("CAQR"); set\_state() rejects any other._ 
 ```C++
-#define CARRIER_ACQ_STATE_MAGIC `DP_FOURCC ('C', 'A', 'Q', 'R')`
+#define DP_CARRIER_ACQ_STATE_MAGIC `DP_FOURCC ('C', 'A', 'Q', 'R')`
 ```
 
 
@@ -561,11 +561,11 @@ _State-blob magic ("CAQR"); set\_state() rejects any other._
 
 
 
-### define CARRIER\_ACQ\_STATE\_VERSION 
+### define DP\_CARRIER\_ACQ\_STATE\_VERSION 
 
 _State-blob layout version; bumped when the payload changes. Version 2: the nested detector blob is the one correlator's 'CORL', in its 1-D detector flavor (#2752 steps 3.2 and 3.3, between which no release was cut, so 3.3's change rides the same unreleased version)._ 
 ```C++
-#define CARRIER_ACQ_STATE_VERSION `2u`
+#define DP_CARRIER_ACQ_STATE_VERSION `2u`
 ```
 
 

@@ -91,11 +91,11 @@ _AsyncDsssPool_  _N AsyncDsssReceivers on one stream under a controller (docs/de
 |  size\_t | [**dp\_async\_dsss\_pool\_push**](#function-dp_async_dsss_pool_push) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len) <br>_Step every receiver on one block, running the controller at every group of code periods it completes._  |
 |  [**dp\_async\_dsss\_receiver\_state\_t**](structdp__async__dsss__receiver__state__t.md) \* | [**dp\_async\_dsss\_pool\_receiver**](#function-dp_async_dsss_pool_receiver) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_Borrow receiver_ `receiver` _, for C-only configuration: its chain settings (_[_**dp\_async\_dsss\_receiver\_configure\_chain\_raw()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_configure_chain_raw) _), which every chain it builds keeps._ |
 |  void | [**dp\_async\_dsss\_pool\_reset**](#function-dp_async_dsss_pool_reset) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Every receiver back to idle and the search to no exclusions; the clock, the release counts, the search's period count and the ghost history back to 0._  |
-|  int | [**dp\_async\_dsss\_pool\_set\_state**](#function-dp_async_dsss_pool_set_state) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, const void \* blob) <br>_Restore the state, whole or not at all._ `DP_ERR_INVALID` _on a blob of another object or version, another receiver count, a carry of a group (ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN periods) or more, a ghost history control() cannot leave (a length past the window, a flag other than 0 or 1, a nonzero entry outside a ring's span, or a history on a receiver not tracking), or a receiver blob its receiver refuses; a refusal leaves the pool and every receiver as they were._ |
+|  int | [**dp\_async\_dsss\_pool\_set\_state**](#function-dp_async_dsss_pool_set_state) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, const void \* blob) <br>_Restore the state, whole or not at all._ `DP_ERR_INVALID` _on a blob of another object or version, another receiver count, a carry of a group (DP\_ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN periods) or more, a ghost history control() cannot leave (a length past the window, a flag other than 0 or 1, a nonzero entry outside a ring's span, or a history on a receiver not tracking), or a receiver blob its receiver refuses; a refusal leaves the pool and every receiver as they were._ |
 |  int | [**dp\_async\_dsss\_pool\_set\_telemetry**](#function-dp_async_dsss_pool_set_telemetry) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context across every receiver._  |
 |  int | [**dp\_async\_dsss\_pool\_set\_threads**](#function-dp_async_dsss_pool_set_threads) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, int n) <br>_Set the workers push() steps the receivers on._  |
 |  size\_t | [**dp\_async\_dsss\_pool\_state\_bytes**](#function-dp_async_dsss_pool_state_bytes) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Bytes in the blob_ [_**dp\_async\_dsss\_pool\_get\_state()**_](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_get_state) _writes: the envelope, the pool's own fields, and every receiver's own blob._ |
-|  [**async\_dsss\_receiver\_status\_t**](structasync__dsss__receiver__status__t.md) | [**dp\_async\_dsss\_pool\_status**](#function-dp_async_dsss_pool_status) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_Receiver_ `receiver's` _status, now._ |
+|  [**dp\_async\_dsss\_receiver\_status\_t**](structdp__async__dsss__receiver__status__t.md) | [**dp\_async\_dsss\_pool\_status**](#function-dp_async_dsss_pool_status) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver) <br>_Receiver_ `receiver's` _status, now._ |
 |  size\_t | [**dp\_async\_dsss\_pool\_symbols**](#function-dp_async_dsss_pool_symbols) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, size\_t receiver, float \_Complex \* out, size\_t max\_out) <br>_The symbols receiver_ `receiver` _emitted during the last push()._ |
 |  size\_t | [**dp\_async\_dsss\_pool\_symbols\_max\_out**](#function-dp_async_dsss_pool_symbols_max_out) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_The most symbols symbols() can return: the largest count any receiver emitted during the last push()._  |
 
@@ -129,31 +129,31 @@ _AsyncDsssPool_  _N AsyncDsssReceivers on one stream under a controller (docs/de
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**ASYNC\_DSSS\_POOL\_GHOST\_EPS\_HZ**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_eps_hz)  `10.0`<br> |
-| define  | [**ASYNC\_DSSS\_POOL\_GHOST\_LOCK\_FRAC**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_lock_frac)  `0.2`<br> |
-| define  | [**ASYNC\_DSSS\_POOL\_GHOST\_STILL\_HZ**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_still_hz)  `10.0`<br> |
-| define  | [**ASYNC\_DSSS\_POOL\_GHOST\_WINDOW\_S**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_window_s)  `0.2`<br> |
-| define  | [**ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-async_dsss_pool_max_receivers)  `[**ASYNC\_DSSS\_RX\_MAX\_PEAKS**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_max_peaks)`<br> |
-| define  | [**ASYNC\_DSSS\_POOL\_NO\_RECEIVER**](async__dsss__pool__core_8h.md#define-async_dsss_pool_no_receiver)  `(-1)`<br> |
-| define  | [**ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN**](async__dsss__pool__core_8h.md#define-async_dsss_pool_periods_per_join)  `16u`<br> |
-| define  | [**ASYNC\_DSSS\_POOL\_STATE\_MAGIC**](async__dsss__pool__core_8h.md#define-async_dsss_pool_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A', 'D', 'P', 'L')`<br> |
-| define  | [**ASYNC\_DSSS\_POOL\_STATE\_VERSION**](async__dsss__pool__core_8h.md#define-async_dsss_pool_state_version)  `/* multi line expression */`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_EPS\_HZ**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_eps_hz)  `10.0`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_LOCK\_FRAC**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_lock_frac)  `0.2`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_STILL\_HZ**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_still_hz)  `10.0`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_WINDOW\_S**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_window_s)  `0.2`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_max_receivers)  `[**DP\_ASYNC\_DSSS\_RX\_MAX\_PEAKS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_max_peaks)`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_POOL\_NO\_RECEIVER**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_no_receiver)  `(-1)`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_periods_per_join)  `16u`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_POOL\_STATE\_MAGIC**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A', 'D', 'P', 'L')`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_POOL\_STATE\_VERSION**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_state_version)  `/* multi line expression */`<br> |
 
 ## Detailed Description
 
 
-The pool owns one search and N receivers that each hold one signal (docs/design/async-dsss-receiver.md §5). A pooled receiver has no search of its own: holding nothing, it is idle (ASYNC\_DSSS\_RX\_IDLE) and costs nothing until the controller seeds it. The search is a receiver in search-only mode ([**dp\_async\_dsss\_receiver\_set\_search\_only()**](async__dsss__receiver__private_8h.md#function-dp_async_dsss_receiver_set_search_only)): it runs the receivers' own pick on each dwell and reports the survivors instead of seeding itself. N idle receivers therefore cost one search, not N.
+The pool owns one search and N receivers that each hold one signal (docs/design/async-dsss-receiver.md §5). A pooled receiver has no search of its own: holding nothing, it is idle (DP\_ASYNC\_DSSS\_RX\_IDLE) and costs nothing until the controller seeds it. The search is a receiver in search-only mode ([**dp\_async\_dsss\_receiver\_set\_search\_only()**](async__dsss__receiver__private_8h.md#function-dp_async_dsss_receiver_set_search_only)): it runs the receivers' own pick on each dwell and reports the survivors instead of seeding itself. N idle receivers therefore cost one search, not N.
 
 
 
 * **One search, while any receiver is idle.** push() feeds each whole code period to the search first, its tiles across the workers, and only while some receiver is idle: with every receiver holding there is nobody to hand a detection to, so it stops, and a fresh search starts on the period one is free.
 * **Then the receivers, in parallel.** The same periods go to every receiver, one per task on the `dp_parallel` workers when at least two hold a signal (idle ones cost nothing, so they run inline). A receiver touches only its own state, so the result does not depend on the thread count: one thread and N give the same bytes.
-* **Then the controller, serially, once a group of ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN code periods.** A receiver is fed exactly one code period (`code_len * sample_rate / chip_rate` samples, its floor when that is not whole) per call, the search and the receivers a group of those periods at a time, the workers joined once a group, on the grid of the pool's sample count from create or reset; push() keeps what is left past the last whole group and feeds it with the next push. Every call and every controller step is then a position in the stream, not a call boundary, so any blocking of one stream gives the same receivers, the same releases and the same symbols. The cost is latency: up to one group of a push waits for the next, and a release or a seed comes up to a group's periods less one after the period that called for it. It reads every receiver's status() and:
+* **Then the controller, serially, once a group of DP\_ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN code periods.** A receiver is fed exactly one code period (`code_len * sample_rate / chip_rate` samples, its floor when that is not whole) per call, the search and the receivers a group of those periods at a time, the workers joined once a group, on the grid of the pool's sample count from create or reset; push() keeps what is left past the last whole group and feeds it with the next push. Every call and every controller step is then a position in the stream, not a call boundary, so any blocking of one stream gives the same receivers, the same releases and the same symbols. The cost is latency: up to one group of a push waits for the next, and a release or a seed comes up to a group's periods less one after the period that called for it. It reads every receiver's status() and:
   * **releases the lost.** A receiver in the lost state (its release rule fired: the emitter left, or the seed never locked) is reset to idle. With `reacquire` the receiver does this itself and is never lost.
   * **resolves duplicates.** Two receivers that hold a signal (refining or tracking) within one chip of each other's code phase, circularly, hold the same signal. The one that keeps it is the one tracking over the one refining, then the one in its state longer (status().state\_samples: the first to lock), then the higher status().cn0\_dbhz\_est  the C/N0 the search estimated at its seed, not a live one: the receiver keeps none while tracking  then the lower index. The other is reset to idle.
-  * **releases ghosts.** A receiver can take a strong emitter's Doppler-offset sidelobe, hundreds of chips from the emitter's own phase, where the duplicate key cannot see it: it despreads the emitter's own data. Two of its traits give it away together (doppler#2529), each over the same trailing window of [**ASYNC\_DSSS\_POOL\_GHOST\_WINDOW\_S**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_window_s) of whole code periods, both receivers tracking throughout:
-    * its carrier moves in lockstep with a stronger holder's (a higher status().cn0\_dbhz\_est: stronger at its seed, as the search estimated it, since no receiver keeps a running estimate), a whole nonzero number k of lattice steps away: the carrier delta's mean is within [**ASYNC\_DSSS\_POOL\_GHOST\_EPS\_HZ**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_eps_hz) of k times chip\_rate / (2 code\_len), and its standard deviation below [**ASYNC\_DSSS\_POOL\_GHOST\_STILL\_HZ**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_still_hz). A sidelobe sits on its parent's carrier a tile away, and the carrier loop, updating once a code period from a squaring combine, reads that modulo half the epoch rate. Two emitters' carriers move apart.
-    * its Dll holds code lock in fewer than [**ASYNC\_DSSS\_POOL\_GHOST\_LOCK\_FRAC**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_lock_frac) of the window's periods: a sidelobe is not the code's triangle. Neither alone will do: a distinct emitter can co-move with another on the lattice (but holds code lock), and a true track near the floor loses code lock (but its carrier is its own). A ghost on its parent's own carrier (k = 0) is not this rule's: a true emitter sharing a stronger one's carrier looks the same (docs/design/async-dsss-receiver.md §8). It leaves by the loss release when both its lock flags are down, and is held while it decodes its parent's data (its symbol lock up). [**dp\_async\_dsss\_pool\_ghost\_of()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_ghost_of) is the test. The ghost is reset to idle, its ring emptied. Whether the search seeds that cell again is the search's sidelobe rule ([**dp\_async\_dsss\_receiver\_set\_rank()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_rank)): it models one clean code period, and a data transition in the parent's epoch can read its sidelobes far above that, where only the gate stands, so a re-seed is a rate, not excluded (doppler#3263 measures it).
+  * **releases ghosts.** A receiver can take a strong emitter's Doppler-offset sidelobe, hundreds of chips from the emitter's own phase, where the duplicate key cannot see it: it despreads the emitter's own data. Two of its traits give it away together (doppler#2529), each over the same trailing window of [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_WINDOW\_S**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_window_s) of whole code periods, both receivers tracking throughout:
+    * its carrier moves in lockstep with a stronger holder's (a higher status().cn0\_dbhz\_est: stronger at its seed, as the search estimated it, since no receiver keeps a running estimate), a whole nonzero number k of lattice steps away: the carrier delta's mean is within [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_EPS\_HZ**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_eps_hz) of k times chip\_rate / (2 code\_len), and its standard deviation below [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_STILL\_HZ**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_still_hz). A sidelobe sits on its parent's carrier a tile away, and the carrier loop, updating once a code period from a squaring combine, reads that modulo half the epoch rate. Two emitters' carriers move apart.
+    * its Dll holds code lock in fewer than [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_LOCK\_FRAC**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_lock_frac) of the window's periods: a sidelobe is not the code's triangle. Neither alone will do: a distinct emitter can co-move with another on the lattice (but holds code lock), and a true track near the floor loses code lock (but its carrier is its own). A ghost on its parent's own carrier (k = 0) is not this rule's: a true emitter sharing a stronger one's carrier looks the same (docs/design/async-dsss-receiver.md §8). It leaves by the loss release when both its lock flags are down, and is held while it decodes its parent's data (its symbol lock up). [**dp\_async\_dsss\_pool\_ghost\_of()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_ghost_of) is the test. The ghost is reset to idle, its ring emptied. Whether the search seeds that cell again is the search's sidelobe rule ([**dp\_async\_dsss\_receiver\_set\_rank()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_set_rank)): it models one clean code period, and a data transition in the parent's epoch can read its sidelobes far above that, where only the gate stands, so a re-seed is a rate, not excluded (doppler#3263 measures it).
 
 
   * **seeds the idle receivers.** The search's picks of the period just fed, strongest first, go to the idle receivers in index order ([**dp\_async\_dsss\_receiver\_seed()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_seed)), each with its code phase at the receivers' next sample. A receiver whose refine declines its seed is idle again by itself. That seed's phase was excluded from the search until then, so it comes back only if a later dwell finds it.
@@ -244,7 +244,7 @@ Every parameter after `n_receivers` and before `threads` is [**dp\_async\_dsss\_
 
 * `code` Spreading code, 0/1 chips. 
 * `code_len` Chips in `code`. 
-* `n_receivers` Receivers, 1 to [**ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-async_dsss_pool_max_receivers); the most signals the pool holds at once (default 3). 
+* `n_receivers` Receivers, 1 to [**DP\_ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_max_receivers); the most signals the pool holds at once (default 3). 
 * `chip_rate` Chip rate, Hz. 
 * `symbol_rate` Symbol rate, Hz. 
 * `sample_rate` The rate of the samples pushed, Hz: any ratio to chip\_rate of at least one, or 0 for two samples a chip (AsyncDsssReceiver's). 
@@ -339,7 +339,7 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create_ccsds415 (
 
 * `code` The mission's spreading code, one chip a byte (0/1): 1,023 chips. Any other length is refused. 
 * `code_len` Its length; must be [**DP\_CCSDS\_415\_SF**](ccsds__415_8h.md#define-dp_ccsds_415_sf). 
-* `n_receivers` Receivers in the pool, 1 to [**ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-async_dsss_pool_max_receivers). 
+* `n_receivers` Receivers in the pool, 1 to [**DP\_ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_max_receivers). 
 * `carrier_freq_hz` The carrier, F\_fwd: 2.2 to 2.8 GHz at the point; built from [**DP\_CCSDS\_415\_RX\_FC\_MIN**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_min) to [**DP\_CCSDS\_415\_RX\_FC\_MAX**](ccsds__415_8h.md#define-dp_ccsds_415_rx_fc_max) at `sample_rate`. 
 * `lost_confirm_s` A receiver whose flags are down longer than this is released, as on the full create. 
 * `threads` Worker threads; 0 is the pool's own choice. 
@@ -510,7 +510,7 @@ int dp_async_dsss_pool_ghost_of (
 
 
 
-Both tests over the last [**ASYNC\_DSSS\_POOL\_GHOST\_WINDOW\_S**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_window_s) of controller steps: `j's` carrier minus `i's` has a mean within [**ASYNC\_DSSS\_POOL\_GHOST\_EPS\_HZ**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_eps_hz) of a nonzero multiple of `lattice_hz` and a standard deviation below [**ASYNC\_DSSS\_POOL\_GHOST\_STILL\_HZ**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_still_hz), and `j` held code lock in fewer than [**ASYNC\_DSSS\_POOL\_GHOST\_LOCK\_FRAC**](async__dsss__pool__core_8h.md#define-async_dsss_pool_ghost_lock_frac) of those steps. Both must have tracked the whole window. Which of the two is stronger is the controller's question, not this one's.
+Both tests over the last [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_WINDOW\_S**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_window_s) of controller steps: `j's` carrier minus `i's` has a mean within [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_EPS\_HZ**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_eps_hz) of a nonzero multiple of `lattice_hz` and a standard deviation below [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_STILL\_HZ**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_still_hz), and `j` held code lock in fewer than [**DP\_ASYNC\_DSSS\_POOL\_GHOST\_LOCK\_FRAC**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_ghost_lock_frac) of those steps. Both must have tracked the whole window. Which of the two is stronger is the controller's question, not this one's.
 
 
 
@@ -551,7 +551,7 @@ size_t dp_async_dsss_pool_push (
 
 
 
-Hands every whole group of ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN code periods it completes to the search and every receiver, one period a call (header steps 1 and 2), keeps each one's symbols for symbols(), and after each group releases the lost, resolves duplicates, releases ghosts, seeds the idle receivers and sets the search's levers (step 3). The samples past the last whole group are kept for the next push. Accepts any block size, and state carries across calls: the result is a function of the stream, not of its blocking.
+Hands every whole group of DP\_ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN code periods it completes to the search and every receiver, one period a call (header steps 1 and 2), keeps each one's symbols for symbols(), and after each group releases the lost, resolves duplicates, releases ghosts, seeds the idle receivers and sets the search's levers (step 3). The samples past the last whole group are kept for the next push. Accepts any block size, and state carries across calls: the result is a function of the stream, not of its blocking.
 
 
 
@@ -677,7 +677,7 @@ void dp_async_dsss_pool_reset (
 
 ### function dp\_async\_dsss\_pool\_set\_state 
 
-_Restore the state, whole or not at all._ `DP_ERR_INVALID` _on a blob of another object or version, another receiver count, a carry of a group (ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN periods) or more, a ghost history control() cannot leave (a length past the window, a flag other than 0 or 1, a nonzero entry outside a ring's span, or a history on a receiver not tracking), or a receiver blob its receiver refuses; a refusal leaves the pool and every receiver as they were._
+_Restore the state, whole or not at all._ `DP_ERR_INVALID` _on a blob of another object or version, another receiver count, a carry of a group (DP\_ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN periods) or more, a ghost history control() cannot leave (a length past the window, a flag other than 0 or 1, a nonzero entry outside a ring's span, or a history on a receiver not tracking), or a receiver blob its receiver refuses; a refusal leaves the pool and every receiver as they were._
 ```C++
 int dp_async_dsss_pool_set_state (
     dp_async_dsss_pool_state_t * state,
@@ -862,7 +862,7 @@ The blob size in bytes; it depends on the receiver count, the code period and ea
 
 _Receiver_ `receiver's` _status, now._
 ```C++
-async_dsss_receiver_status_t dp_async_dsss_pool_status (
+dp_async_dsss_receiver_status_t dp_async_dsss_pool_status (
     const dp_async_dsss_pool_state_t * state,
     size_t receiver
 ) 
@@ -870,7 +870,7 @@ async_dsss_receiver_status_t dp_async_dsss_pool_status (
 
 
 
-[**dp\_async\_dsss\_receiver\_status()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_status) of that receiver, as of the last whole code period fed, after the controller's step on it: a receiver the controller released reads idle. A `receiver` past the pool returns a zeroed record with `state` [**ASYNC\_DSSS\_POOL\_NO\_RECEIVER**](async__dsss__pool__core_8h.md#define-async_dsss_pool_no_receiver).
+[**dp\_async\_dsss\_receiver\_status()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_status) of that receiver, as of the last whole code period fed, after the controller's step on it: a receiver the controller released reads idle. A `receiver` past the pool returns a zeroed record with `state` [**DP\_ASYNC\_DSSS\_POOL\_NO\_RECEIVER**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_no_receiver).
 
 
 
@@ -1002,10 +1002,10 @@ The largest per-receiver symbol count from the last push(); 0 before the first p
 
 
 
-### define ASYNC\_DSSS\_POOL\_GHOST\_EPS\_HZ 
+### define DP\_ASYNC\_DSSS\_POOL\_GHOST\_EPS\_HZ 
 
 ```C++
-#define ASYNC_DSSS_POOL_GHOST_EPS_HZ `10.0`
+#define DP_ASYNC_DSSS_POOL_GHOST_EPS_HZ `10.0`
 ```
 
 
@@ -1019,10 +1019,10 @@ How near the lattice the mean carrier delta must sit, Hz.
 
 
 
-### define ASYNC\_DSSS\_POOL\_GHOST\_LOCK\_FRAC 
+### define DP\_ASYNC\_DSSS\_POOL\_GHOST\_LOCK\_FRAC 
 
 ```C++
-#define ASYNC_DSSS_POOL_GHOST_LOCK_FRAC `0.2`
+#define DP_ASYNC_DSSS_POOL_GHOST_LOCK_FRAC `0.2`
 ```
 
 
@@ -1036,10 +1036,10 @@ The code-lock fraction a ghost holds below: of the window's steps, the share wit
 
 
 
-### define ASYNC\_DSSS\_POOL\_GHOST\_STILL\_HZ 
+### define DP\_ASYNC\_DSSS\_POOL\_GHOST\_STILL\_HZ 
 
 ```C++
-#define ASYNC_DSSS_POOL_GHOST_STILL_HZ `10.0`
+#define DP_ASYNC_DSSS_POOL_GHOST_STILL_HZ `10.0`
 ```
 
 
@@ -1053,10 +1053,10 @@ The stillness limit: the carrier delta's standard deviation over the window must
 
 
 
-### define ASYNC\_DSSS\_POOL\_GHOST\_WINDOW\_S 
+### define DP\_ASYNC\_DSSS\_POOL\_GHOST\_WINDOW\_S 
 
 ```C++
-#define ASYNC_DSSS_POOL_GHOST_WINDOW_S `0.2`
+#define DP_ASYNC_DSSS_POOL_GHOST_WINDOW_S `0.2`
 ```
 
 
@@ -1070,15 +1070,15 @@ The ghost rule's window, s: the trailing span both its tests read (doppler#2529)
 
 
 
-### define ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS 
+### define DP\_ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS 
 
 ```C++
-#define ASYNC_DSSS_POOL_MAX_RECEIVERS `ASYNC_DSSS_RX_MAX_PEAKS`
+#define DP_ASYNC_DSSS_POOL_MAX_RECEIVERS `DP_ASYNC_DSSS_RX_MAX_PEAKS`
 ```
 
 
 
-Most receivers a pool runs: one pick per peak a dwell reports ([**ASYNC\_DSSS\_RX\_MAX\_PEAKS**](async__dsss__receiver__core_8h.md#define-async_dsss_rx_max_peaks)), so every idle receiver can be seeded from one dwell. 
+Most receivers a pool runs: one pick per peak a dwell reports ([**DP\_ASYNC\_DSSS\_RX\_MAX\_PEAKS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_max_peaks)), so every idle receiver can be seeded from one dwell. 
 
 
         
@@ -1087,10 +1087,10 @@ Most receivers a pool runs: one pick per peak a dwell reports ([**ASYNC\_DSSS\_R
 
 
 
-### define ASYNC\_DSSS\_POOL\_NO\_RECEIVER 
+### define DP\_ASYNC\_DSSS\_POOL\_NO\_RECEIVER 
 
 ```C++
-#define ASYNC_DSSS_POOL_NO_RECEIVER `(-1)`
+#define DP_ASYNC_DSSS_POOL_NO_RECEIVER `(-1)`
 ```
 
 
@@ -1104,10 +1104,10 @@ Most receivers a pool runs: one pick per peak a dwell reports ([**ASYNC\_DSSS\_R
 
 
 
-### define ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN 
+### define DP\_ASYNC\_DSSS\_POOL\_PERIODS\_PER\_JOIN 
 
 ```C++
-#define ASYNC_DSSS_POOL_PERIODS_PER_JOIN `16u`
+#define DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN `16u`
 ```
 
 
@@ -1121,10 +1121,10 @@ Code periods the receivers step between joins: push() feeds the search and every
 
 
 
-### define ASYNC\_DSSS\_POOL\_STATE\_MAGIC 
+### define DP\_ASYNC\_DSSS\_POOL\_STATE\_MAGIC 
 
 ```C++
-#define ASYNC_DSSS_POOL_STATE_MAGIC `DP_FOURCC ('A', 'D', 'P', 'L')`
+#define DP_ASYNC_DSSS_POOL_STATE_MAGIC `DP_FOURCC ('A', 'D', 'P', 'L')`
 ```
 
 
@@ -1138,10 +1138,10 @@ FourCC type tag ("ADPL") stamped in a pool state blob's header.
 
 
 
-### define ASYNC\_DSSS\_POOL\_STATE\_VERSION 
+### define DP\_ASYNC\_DSSS\_POOL\_STATE\_VERSION 
 
 ```C++
-#define ASYNC_DSSS_POOL_STATE_VERSION `/* multi line expression */`
+#define DP_ASYNC_DSSS_POOL_STATE_VERSION `/* multi line expression */`
 ```
 
 

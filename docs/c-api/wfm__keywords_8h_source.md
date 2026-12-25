@@ -20,16 +20,16 @@ extern "C"
 {
 #endif
 
-#define WFM_KW_MAX_TAG 255
+#define DP_WFM_KW_MAX_TAG 255
 
   typedef struct
   {
-    char     tag[WFM_KW_MAX_TAG + 1]; 
+    char     tag[DP_WFM_KW_MAX_TAG + 1]; 
     char     type;      
     size_t   elem_size; 
     size_t   count;     
     uint8_t *value;     
-  } wfm_keyword_t;
+  } dp_wfm_keyword_t;
 
   size_t dp_wfm_kw_elem_size (char type);
 
@@ -43,7 +43,7 @@ extern "C"
                         const void *value, size_t count, int be);
 
   int dp_wfm_kw_decode (const uint8_t *p, size_t avail, int be,
-                     wfm_keyword_t *out, size_t *consumed);
+                     dp_wfm_keyword_t *out, size_t *consumed);
 
 #ifdef __cplusplus
 }

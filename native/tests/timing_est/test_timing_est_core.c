@@ -512,13 +512,17 @@ test_matched (void)
 {
   /* refusals: the terminal stage does not interpolate, and the converter's
      own domain */
-  DP_CHECK (dp_timing_est_create_matched (3.9, DP_RC_PULSE_RRC, 0.35, 8) == NULL);
-  DP_CHECK (dp_timing_est_create_matched (NAN, DP_RC_PULSE_RRC, 0.35, 8) == NULL);
+  DP_CHECK (dp_timing_est_create_matched (3.9, DP_RC_PULSE_RRC, 0.35, 8)
+            == NULL);
+  DP_CHECK (dp_timing_est_create_matched (NAN, DP_RC_PULSE_RRC, 0.35, 8)
+            == NULL);
   DP_CHECK (dp_timing_est_create_matched (INFINITY, DP_RC_PULSE_RRC, 0.35, 8)
             == NULL);
   DP_CHECK (dp_timing_est_create_matched (8.0, 7, 0.35, 8) == NULL);
-  DP_CHECK (dp_timing_est_create_matched (8.0, DP_RC_PULSE_RRC, 1.5, 8) == NULL);
-  DP_CHECK (dp_timing_est_create_matched (8.0, DP_RC_PULSE_RRC, 0.35, 0) == NULL);
+  DP_CHECK (dp_timing_est_create_matched (8.0, DP_RC_PULSE_RRC, 1.5, 8)
+            == NULL);
+  DP_CHECK (dp_timing_est_create_matched (8.0, DP_RC_PULSE_RRC, 0.35, 0)
+            == NULL);
 
   /* The eye, on the input's timeline, at whole and fractional sps, behind
      every kind of plan (one stage, halfbands, a CIC with its compensator

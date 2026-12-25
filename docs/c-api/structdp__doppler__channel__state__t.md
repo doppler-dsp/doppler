@@ -49,7 +49,7 @@ _DopplerChannel state._ [More...](#detailed-description)
 |  size\_t | [**pos\_cap**](#variable-pos_cap)  <br> |
 |  double | [**prof\_d**](#variable-prof_d)  <br> |
 |  uint8\_t | [**profiled**](#variable-profiled)  <br> |
-|  [**resamp\_state\_t**](structresamp__state__t.md) \* | [**rs**](#variable-rs)  <br> |
+|  [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* | [**rs**](#variable-rs)  <br> |
 
 
 
@@ -168,7 +168,7 @@ size_t dp_doppler_channel_state_t::ctrl_cap;
 
 
 
-length of `ctrl`, samples (DOPPLER\_CHANNEL\_MAX\_BLOCK) 
+length of `ctrl`, samples (DP\_DOPPLER\_CHANNEL\_MAX\_BLOCK) 
  
 
 
@@ -342,7 +342,7 @@ running: set by an execute\_profile() call that consumes input; cleared by an ex
 ### variable rs 
 
 ```C++
-resamp_state_t* dp_doppler_channel_state_t::rs;
+dp_resamp_state_t* dp_doppler_channel_state_t::rs;
 ```
 
 

@@ -86,7 +86,7 @@ static size_t
 frame_syms (void)
 {
   static const uint8_t zero[PAYLOAD] = { 0 };
-  dp_wfm_frame_desc_t     f;
+  dp_wfm_frame_desc_t  f;
   frame_desc (&f, zero, 1);
   return desc_syms (&f);
 }
@@ -101,7 +101,7 @@ frame_syms (void)
 static int
 frame_ok (const uint8_t *frame, size_t n)
 {
-  static const uint8_t    zero[PAYLOAD] = { 0 };
+  static const uint8_t       zero[PAYLOAD] = { 0 };
   dp_wfm_frame_desc_t        f;
   dp_wfm_frame_desc_layout_t l;
   frame_desc (&f, zero, 1);
@@ -135,7 +135,7 @@ static dp_burst_demod_state_t *
 make_demod (const uint8_t *dcode, double max_rate, size_t segs)
 {
   static const uint8_t zero[PAYLOAD] = { 0 };
-  dp_wfm_frame_desc_t     rx;
+  dp_wfm_frame_desc_t  rx;
   frame_desc (&rx, zero, 1);
   return make_demod_for (dcode, &rx, max_rate, segs);
 }
@@ -218,7 +218,7 @@ build_burst_ex (float _Complex *y, const uint8_t *acode, const uint8_t *dcode,
          transmitted in front of it. */
       dp_wfm_frame_desc_t        clean;
       dp_wfm_frame_desc_layout_t l;
-      uint8_t                 bits[MAX_FRAME];
+      uint8_t                    bits[MAX_FRAME];
       frame_desc (&clean, payload, 1);
       layout_of (&clean, &l);
       MUST (dp_wfm_frame_assemble (&clean, NULL, bits, sizeof bits)
@@ -230,8 +230,8 @@ build_burst_ex (float _Complex *y, const uint8_t *acode, const uint8_t *dcode,
       const dp_wfm_seq_t pay
           = { .kind = DP_WFM_SEQ_LITERAL, .bits = wrong, .len = PAYLOAD };
       const dp_wfm_seq_t crc = { .kind = DP_WFM_SEQ_LITERAL,
-                              .bits = bits + l.field_off[2],
-                              .len  = l.field_bits[2] };
+                                 .bits = bits + l.field_off[2],
+                                 .len  = l.field_bits[2] };
       if (filler)
         MUST (dp_wfm_frame_add_field (&tx, "filler", &fseq, 1) >= 0);
       MUST (dp_wfm_frame_add_field (&tx, "sync", &sync, 1) >= 0);
@@ -326,8 +326,8 @@ run_desc_refusals (void)
 
   struct
   {
-    const char      *what;
-    const char      *needle;
+    const char         *what;
+    const char         *needle;
     dp_wfm_frame_desc_t d;
   } bad[6];
   size_t nb = 0;
@@ -346,7 +346,8 @@ run_desc_refusals (void)
   DP_REQUIRE (dp_wfm_frame_add_derived (&bad[nb].d, "crc", 16) == 0);
   DP_REQUIRE (dp_wfm_frame_add_field (&bad[nb].d, "payload", &sync, 1) == 1);
   DP_REQUIRE (
-      dp_wfm_frame_add_stage (&bad[nb].d, DP_WFM_STAGE_CRC16, "crc", "crc") >= 0);
+      dp_wfm_frame_add_stage (&bad[nb].d, DP_WFM_STAGE_CRC16, "crc", "crc")
+      >= 0);
   nb++;
 
   bad[nb].what   = "a field 0 named preamble";

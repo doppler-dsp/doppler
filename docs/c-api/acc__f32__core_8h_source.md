@@ -59,8 +59,8 @@ extern "C"
   /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
    * Whole-struct POD snapshot (pointer-free); the running accumulator resumes exactly into an
    * identically-built instance. */
-#define ACC_F32_STATE_MAGIC DP_FOURCC ('A', 'C', 'C', 'F')
-#define ACC_F32_STATE_VERSION 1u
+#define DP_ACC_F32_STATE_MAGIC DP_FOURCC ('A', 'C', 'C', 'F')
+#define DP_ACC_F32_STATE_VERSION 1u
   size_t dp_acc_f32_state_bytes (const dp_acc_f32_state_t *state);
   void    dp_acc_f32_get_state (const dp_acc_f32_state_t *state, void *blob);
   int     dp_acc_f32_set_state (dp_acc_f32_state_t *state, const void *blob);

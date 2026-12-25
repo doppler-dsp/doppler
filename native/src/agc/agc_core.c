@@ -117,14 +117,15 @@ DP_DEFINE_POD_STATE_TLM (dp_agc, dp_agc_state_t, DP_AGC_STATE_MAGIC,
 double
 dp_agc_get_applied_gain_db (const dp_agc_state_t *state)
 {
-  /* Total, for the same reason the detector's input is (see DP_AGC_POWER_CEIL).
-     g_last underflows to 0 for an extreme commanded gain -- dp_agc_exp10_
-     saturates low rather than returning a denormal -- and 20*log10(0) is
-     -INF, which is a non-finite value escaping through a PUBLIC accessor
-     even though the state behind it is perfectly well-formed. Saturating to
-     the smallest normal double keeps the reading finite while leaving it
-     unmistakably "off" (about -6151 dB); NaN takes the same low rail, on the
-     rule this object uses everywhere: when the input is unknown, attenuate. */
+  /* Total, for the same reason the detector's input is (see
+     DP_AGC_POWER_CEIL). g_last underflows to 0 for an extreme commanded gain
+     -- dp_agc_exp10_ saturates low rather than returning a denormal -- and
+     20*log10(0) is -INF, which is a non-finite value escaping through a PUBLIC
+     accessor even though the state behind it is perfectly well-formed.
+     Saturating to the smallest normal double keeps the reading finite while
+     leaving it unmistakably "off" (about -6151 dB); NaN takes the same low
+     rail, on the rule this object uses everywhere: when the input is unknown,
+     attenuate. */
   return 20.0 * log10 (dp_saturate (state->g_last, DBL_MIN, DBL_MAX, DBL_MIN));
 }
 
@@ -211,10 +212,11 @@ dp_agc_steps (dp_agc_state_t *state, const float _Complex *input,
          DP_AGC_POWER_CEIL.  psum is a float reduction, so an overflowing chunk
          arrives here as an infinity; saturate() sends that, and any NaN, to
          the ceiling rather than into p_avg. */
-      double p_mean  = dp_saturate ((double)psum * inv_c, 0.0, DP_AGC_POWER_CEIL,
-                                    DP_AGC_POWER_CEIL);
-      state->p_avg   = dp_ema_step (state->p_avg, p_mean, alpha_c);
-      double meas_db = 10.0 * dp_agc_log10_ (state->p_avg + DP_AGC_POWER_FLOOR);
+      double p_mean = dp_saturate ((double)psum * inv_c, 0.0,
+                                   DP_AGC_POWER_CEIL, DP_AGC_POWER_CEIL);
+      state->p_avg  = dp_ema_step (state->p_avg, p_mean, alpha_c);
+      double meas_db
+          = 10.0 * dp_agc_log10_ (state->p_avg + DP_AGC_POWER_FLOOR);
       state->gain_db += k_c * (state->ref_db - meas_db);
       /* Telemetry tap — per chunk update (event rate, not sample rate).
          Same pairing as dp_agc_step(): the command, then the measured level

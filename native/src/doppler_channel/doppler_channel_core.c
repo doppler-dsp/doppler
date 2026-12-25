@@ -47,7 +47,7 @@ dp_doppler_channel_create (double fs, double carrier_hz, double doppler_ppm,
       free (obj);
       return NULL;
     }
-  obj->ctrl     = dp_xmallocn (DP_DOPPLER_CHANNEL_MAX_BLOCK, sizeof (*obj->ctrl));
+  obj->ctrl = dp_xmallocn (DP_DOPPLER_CHANNEL_MAX_BLOCK, sizeof (*obj->ctrl));
   obj->ctrl_cap = DP_DOPPLER_CHANNEL_MAX_BLOCK;
   return obj;
 }
@@ -80,8 +80,8 @@ size_t
 dp_doppler_channel_execute_max_out (dp_doppler_channel_state_t *state)
 {
   /* The binding sizes its buffer from this alone — it never sees the input
-     length — so the bound assumes a full DP_DOPPLER_CHANNEL_MAX_BLOCK input, the
-     same convention dp_RateConverter_execute_max_out uses.
+     length — so the bound assumes a full DP_DOPPLER_CHANNEL_MAX_BLOCK input,
+     the same convention dp_RateConverter_execute_max_out uses.
 
      Output count is input/(1+d), maximised where d is smallest, so evaluate
      the scale at both ends of the block the next call could span and take the
@@ -371,8 +371,8 @@ dp_doppler_channel_get_state (const dp_doppler_channel_state_t *state,
 {
   size_t      total = dp_doppler_channel_state_bytes (state);
   dp_writer_t w     = dp_writer_init (blob, total);
-  dp_w_hdr (&w, DP_DOPPLER_CHANNEL_STATE_MAGIC, DP_DOPPLER_CHANNEL_STATE_VERSION,
-            total);
+  dp_w_hdr (&w, DP_DOPPLER_CHANNEL_STATE_MAGIC,
+            DP_DOPPLER_CHANNEL_STATE_VERSION, total);
   dp_w_u64 (&w, state->n_in);
   dp_w_u64 (&w, state->n_out);
   dp_w_f64 (&w, state->prof_d);
@@ -387,8 +387,8 @@ dp_doppler_channel_set_state (dp_doppler_channel_state_t *state,
                               const void                 *blob)
 {
   size_t total = dp_doppler_channel_state_bytes (state);
-  int    rc    = dp_state_validate (blob, total, DP_DOPPLER_CHANNEL_STATE_MAGIC,
-                                    DP_DOPPLER_CHANNEL_STATE_VERSION);
+  int    rc = dp_state_validate (blob, total, DP_DOPPLER_CHANNEL_STATE_MAGIC,
+                                 DP_DOPPLER_CHANNEL_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   /* DECODE the channel's own fields, restore the CHILD, then COMMIT: the

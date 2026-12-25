@@ -26,7 +26,7 @@ typedef struct
   size_t   offset;   
   int      inverted; 
   uint32_t errors;   
-} syncword_hit_t;
+} dp_syncword_result_t;
 
 typedef struct
 {
@@ -39,7 +39,7 @@ dp_syncword_state_t *dp_syncword_create (const uint8_t *marker, size_t marker_le
 
 void dp_syncword_destroy (dp_syncword_state_t *state);
 
-syncword_hit_t dp_syncword_find (dp_syncword_state_t *state, const uint8_t *bits,
+dp_syncword_result_t dp_syncword_find (dp_syncword_state_t *state, const uint8_t *bits,
                               size_t bits_len, uint32_t max_errors);
 
 double dp_syncword_pfa (dp_syncword_state_t *state, uint32_t max_errors);

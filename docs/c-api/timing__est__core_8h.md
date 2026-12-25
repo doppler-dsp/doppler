@@ -109,10 +109,10 @@ _Feedforward symbol-timing estimator: a block of matched-filtered samples in, on
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**TIMING\_EST\_MATCHED\_PHASES**](timing__est__core_8h.md#define-timing_est_matched_phases)  `1024u`<br>_Arms in the matched flavor's terminal bank: the fixed-rate stage's timing resolution, 1 / 1024 of an output._  |
-| define  | [**TIMING\_EST\_MATCHED\_SPS**](timing__est__core_8h.md#define-timing_est_matched_sps)  `4.0`<br>_Samples a symbol the matched flavor's converter delivers, and its symbol clock runs at._  |
-| define  | [**TIMING\_EST\_STATE\_MAGIC**](timing__est__core_8h.md#define-timing_est_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('T', 'M', 'G', 'E')`<br>_State-blob identity (see_ [_**dp\_state.h**_](dp__state_8h.md) _)._ |
-| define  | [**TIMING\_EST\_STATE\_VERSION**](timing__est__core_8h.md#define-timing_est_state_version)  `/* multi line expression */`<br>_State-blob layout version._  |
+| define  | [**DP\_TIMING\_EST\_MATCHED\_PHASES**](timing__est__core_8h.md#define-dp_timing_est_matched_phases)  `1024u`<br>_Arms in the matched flavor's terminal bank: the fixed-rate stage's timing resolution, 1 / 1024 of an output._  |
+| define  | [**DP\_TIMING\_EST\_MATCHED\_SPS**](timing__est__core_8h.md#define-dp_timing_est_matched_sps)  `4.0`<br>_Samples a symbol the matched flavor's converter delivers, and its symbol clock runs at._  |
+| define  | [**DP\_TIMING\_EST\_STATE\_MAGIC**](timing__est__core_8h.md#define-dp_timing_est_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('T', 'M', 'G', 'E')`<br>_State-blob identity (see_ [_**dp\_state.h**_](dp__state_8h.md) _)._ |
+| define  | [**DP\_TIMING\_EST\_STATE\_VERSION**](timing__est__core_8h.md#define-dp_timing_est_state_version)  `/* multi line expression */`<br>_State-blob layout version._  |
 
 ## Detailed Description
 
@@ -255,7 +255,7 @@ dp_timing_est_state_t * dp_timing_est_create_matched (
 
 
 
-Builds one matched `RateConverter` for the rate `TIMING_EST_MATCHED_SPS / sps`, droop compensation on, and runs the symbol clock on its output at TIMING\_EST\_MATCHED\_SPS samples a symbol. The converter's terminal stage is the matched filter and runs at that fixed rate: nothing steers it. [**dp\_timing\_est\_estimate()**](timing__est__core_8h.md#function-dp_timing_est_estimate) then takes the unfiltered samples, and its record's `symbols` counts the converter outputs the block gave, so a block that ends inside the lead-in reports fewer symbols than it was handed (none, while the lead-in lasts).
+Builds one matched `RateConverter` for the rate `DP_TIMING_EST_MATCHED_SPS / sps`, droop compensation on, and runs the symbol clock on its output at DP\_TIMING\_EST\_MATCHED\_SPS samples a symbol. The converter's terminal stage is the matched filter and runs at that fixed rate: nothing steers it. [**dp\_timing\_est\_estimate()**](timing__est__core_8h.md#function-dp_timing_est_estimate) then takes the unfiltered samples, and its record's `symbols` counts the converter outputs the block gave, so a block that ends inside the lead-in reports fewer symbols than it was handed (none, while the lead-in lasts).
 
 
 
@@ -263,8 +263,8 @@ Builds one matched `RateConverter` for the rate `TIMING_EST_MATCHED_SPS / sps`, 
 **Parameters:**
 
 
-* `sps` Samples per symbol of the input; finite, and TIMING\_EST\_MATCHED\_SPS or more (the terminal stage does not interpolate). 
-* `pulse` RC\_PULSE\_IANDD (rectangle) or RC\_PULSE\_RRC. 
+* `sps` Samples per symbol of the input; finite, and DP\_TIMING\_EST\_MATCHED\_SPS or more (the terminal stage does not interpolate). 
+* `pulse` DP\_RC\_PULSE\_IANDD (rectangle) or DP\_RC\_PULSE\_RRC. 
 * `beta` Root-raised-cosine roll-off, 0 to 1; ignored for the rectangle. 
 * `span` One-sided root-raised-cosine span in symbols, 1 or more; ignored for the rectangle. 
 
@@ -272,7 +272,7 @@ Builds one matched `RateConverter` for the rate `TIMING_EST_MATCHED_SPS / sps`, 
 
 **Returns:**
 
-Heap-allocated state, or NULL when `sps` is not finite or is below TIMING\_EST\_MATCHED\_SPS, the pulse is neither, `beta` or `span` is out of range, or allocation fails. 
+Heap-allocated state, or NULL when `sps` is not finite or is below DP\_TIMING\_EST\_MATCHED\_SPS, the pulse is neither, `beta` or `span` is out of range, or allocation fails. 
 
 
 
@@ -463,7 +463,7 @@ void dp_timing_est_push (
 
 
 
-The streaming half of [**dp\_timing\_est\_estimate()**](timing__est__core_8h.md#function-dp_timing_est_estimate), which is this followed by [**dp\_timing\_est\_finish()**](timing__est__core_8h.md#function-dp_timing_est_finish). A composing object that takes its input a sample or a chunk at a time pushes here and closes the block when it has the length it wants: `blk_n` counts the clock's samples in the block, `sps` a symbol on a plain instance and TIMING\_EST\_MATCHED\_SPS on a matched one. On a matched instance the samples go through the converter and its lead-in is skipped, as in [**dp\_timing\_est\_estimate()**](timing__est__core_8h.md#function-dp_timing_est_estimate).
+The streaming half of [**dp\_timing\_est\_estimate()**](timing__est__core_8h.md#function-dp_timing_est_estimate), which is this followed by [**dp\_timing\_est\_finish()**](timing__est__core_8h.md#function-dp_timing_est_finish). A composing object that takes its input a sample or a chunk at a time pushes here and closes the block when it has the length it wants: `blk_n` counts the clock's samples in the block, `sps` a symbol on a plain instance and DP\_TIMING\_EST\_MATCHED\_SPS on a matched one. On a matched instance the samples go through the converter and its lead-in is skipped, as in [**dp\_timing\_est\_estimate()**](timing__est__core_8h.md#function-dp_timing_est_estimate).
 
 
 
@@ -600,11 +600,11 @@ The blob's size: the envelope and the running fields.
 
 
 
-### define TIMING\_EST\_MATCHED\_PHASES 
+### define DP\_TIMING\_EST\_MATCHED\_PHASES 
 
 _Arms in the matched flavor's terminal bank: the fixed-rate stage's timing resolution, 1 / 1024 of an output._ 
 ```C++
-#define TIMING_EST_MATCHED_PHASES `1024u`
+#define DP_TIMING_EST_MATCHED_PHASES `1024u`
 ```
 
 
@@ -614,11 +614,11 @@ _Arms in the matched flavor's terminal bank: the fixed-rate stage's timing resol
 
 
 
-### define TIMING\_EST\_MATCHED\_SPS 
+### define DP\_TIMING\_EST\_MATCHED\_SPS 
 
 _Samples a symbol the matched flavor's converter delivers, and its symbol clock runs at._ 
 ```C++
-#define TIMING_EST_MATCHED_SPS `4.0`
+#define DP_TIMING_EST_MATCHED_SPS `4.0`
 ```
 
 
@@ -628,11 +628,11 @@ _Samples a symbol the matched flavor's converter delivers, and its symbol clock 
 
 
 
-### define TIMING\_EST\_STATE\_MAGIC 
+### define DP\_TIMING\_EST\_STATE\_MAGIC 
 
 _State-blob identity (see_ [_**dp\_state.h**_](dp__state_8h.md) _)._
 ```C++
-#define TIMING_EST_STATE_MAGIC `DP_FOURCC ('T', 'M', 'G', 'E')`
+#define DP_TIMING_EST_STATE_MAGIC `DP_FOURCC ('T', 'M', 'G', 'E')`
 ```
 
 
@@ -642,11 +642,11 @@ _State-blob identity (see_ [_**dp\_state.h**_](dp__state_8h.md) _)._
 
 
 
-### define TIMING\_EST\_STATE\_VERSION 
+### define DP\_TIMING\_EST\_STATE\_VERSION 
 
 _State-blob layout version._ 
 ```C++
-#define TIMING_EST_STATE_VERSION `/* multi line expression */`
+#define DP_TIMING_EST_STATE_VERSION `/* multi line expression */`
 ```
 
 

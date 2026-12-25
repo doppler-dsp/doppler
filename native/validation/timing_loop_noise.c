@@ -270,8 +270,8 @@ static int
 run_symsync (const run_cfg_t *c, run_out_t *o, float _Complex *x, size_t n)
 {
   dp_RateConverter_state_t *mf = dp_RateConverter_create_matched (
-      1.0, 1, c->rrc ? DP_RC_PULSE_RRC : DP_RC_PULSE_IANDD, BETA, SPAN, (double)M,
-      1024);
+      1.0, 1, c->rrc ? DP_RC_PULSE_RRC : DP_RC_PULSE_IANDD, BETA, SPAN,
+      (double)M, 1024);
   dp_symsync_state_t *ss = dp_symsync_create (
       (size_t)SPS, c->bn, ZETA, DP_FARROW_CUBIC, DP_SYMSYNC_TED_GARDNER);
   size_t  cap = c->nsym + 8;
@@ -306,7 +306,8 @@ run_symsync (const run_cfg_t *c, run_out_t *o, float _Complex *x, size_t n)
       for (size_t j = 0; j < ny; j++, q++)
         {
           double inc0 = (double)ss->timing.phase_inc;
-          int    got = dp_symsync_step_ted (ss, ys[j], &sym, DP_SYMSYNC_TED_GARDNER);
+          int    got
+              = dp_symsync_step_ted (ss, ys[j], &sym, DP_SYMSYNC_TED_GARDNER);
           if (!got || ++cnt <= (long)c->skip || (size_t)k >= cap)
             continue;
           double pos = (double)q - (double)ss->timing.phase / inc0;
@@ -360,8 +361,8 @@ run_one (const run_cfg_t *c, run_out_t *o)
   if (g_obj == OBJ_SYMSYNC)
     return run_symsync (c, o, x, n);
   dp_ratesync_state_t *rs = dp_ratesync_create (
-      SPS, c->rrc ? DP_RATESYNC_PULSE_RRC : DP_RATESYNC_PULSE_IANDD, BETA, SPAN, M,
-      1024, c->bn, ZETA, DP_RATESYNC_TED_GARDNER);
+      SPS, c->rrc ? DP_RATESYNC_PULSE_RRC : DP_RATESYNC_PULSE_IANDD, BETA,
+      SPAN, M, 1024, c->bn, ZETA, DP_RATESYNC_TED_GARDNER);
   size_t  cap = c->nsym + 8;
   double *e   = (double *)malloc (cap * sizeof *e);
   double *t   = (double *)malloc (cap * sizeof *t);
@@ -607,8 +608,8 @@ measure (int check)
       if (run_one (&c, &r) != 0)
         return -1;
       kd[p] = dp_symsync_ted_slope (
-          DP_SYMSYNC_TED_GARDNER, p ? DP_SYMSYNC_PULSE_RRC : DP_SYMSYNC_PULSE_IANDD,
-          BETA, SPAN);
+          DP_SYMSYNC_TED_GARDNER,
+          p ? DP_SYMSYNC_PULSE_RRC : DP_SYMSYNC_PULSE_IANDD, BETA, SPAN);
       say ("%s(sps %.0f, %s, gardner): dp_symsync_ted_slope %.6f\n"
            "  eye center at transmit tau %.5f symbols, mean |symbol| "
            "%.6f, mean detector output %+.2e\n",

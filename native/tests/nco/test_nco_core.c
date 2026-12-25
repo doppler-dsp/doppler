@@ -500,7 +500,8 @@ main (void)
     DP_CHECK (dp_nco_steps_u32_scaled_ctrl_max_out (batch) >= 8);
     dp_nco_steps_u32_scaled_ctrl (batch, ctrl, 8, bout, 8);
     for (int i = 0; i < 8; i++)
-      DP_CHECK (dp_nco_step_u32_scaled_ctrl (single, (double)ctrl[i]) == bout[i]);
+      DP_CHECK (dp_nco_step_u32_scaled_ctrl (single, (double)ctrl[i])
+                == bout[i]);
     dp_nco_destroy (batch);
     dp_nco_destroy (single);
   }
@@ -1095,7 +1096,8 @@ main (void)
     for (unsigned i = 0; i < sizeof xs / sizeof *xs; i++)
       {
         v = xs[i];
-        DP_CHECK (dp_nco_norm_freq_to_inc (v) == dp_nco_norm_phase_to_word (v));
+        DP_CHECK (dp_nco_norm_freq_to_inc (v)
+                  == dp_nco_norm_phase_to_word (v));
       }
 
     /* And the steer companion, which bounds the request before any of
@@ -1155,7 +1157,8 @@ main (void)
       uint32_t frac;
       DP_CHECK (dp_nco_word_to_grid (0x80000000u, 10u, &frac) == 5u
                 && frac == 0u);
-      DP_CHECK (dp_nco_word_to_grid (0x40000000u, 8u, &frac) == 2u && frac == 0u);
+      DP_CHECK (dp_nco_word_to_grid (0x40000000u, 8u, &frac) == 2u
+                && frac == 0u);
       DP_CHECK (dp_nco_word_to_grid (0x3FFFFFFFu, 8u, &frac) == 1u
                 && frac == 0xFFFFFFF8u);
     }

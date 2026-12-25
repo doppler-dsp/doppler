@@ -1657,7 +1657,7 @@ static PyMethodDef WlanObj_methods[] = {
     "Parameters\n"
     "----------\n"
     "n_in : int\n"
-    "    PSDU octets, 1 to WLAN_PSDU_MAX.\n"
+    "    PSDU octets, 1 to DP_WLAN_PSDU_MAX.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -1677,7 +1677,7 @@ static PyMethodDef WlanObj_methods[] = {
     "Parameters\n"
     "----------\n"
     "psdu_len : int\n"
-    "    PSDU octets, 1 to WLAN_PSDU_MAX.\n"
+    "    PSDU octets, 1 to DP_WLAN_PSDU_MAX.\n"
     "out : npt.NDArray[np.uint8] | None\n"
     "    Optional pre-allocated output buffer. When given, the result is\n"
     "    written into it and the returned array is a view of exactly the\n"
@@ -1712,12 +1712,12 @@ static PyMethodDef WlanObj_methods[] = {
     METH_NOARGS,
     "signal_bits_max_out() -> int\n"
     "\n"
-    "The capacity dp_wlan_signal_bits_why() needs: WLAN_SIG_BITS.\n"
+    "The capacity dp_wlan_signal_bits_why() needs: DP_WLAN_SIG_BITS.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    WLAN_SIG_BITS.\n" },
+    "    DP_WLAN_SIG_BITS.\n" },
   { "data_bits", (PyCFunction)(void *)WlanObj_data_bits,
     METH_VARARGS | METH_KEYWORDS,
     "data_bits(x, scrambler_state, out) -> ndarray\n"
@@ -1776,7 +1776,7 @@ static PyMethodDef WlanObj_methods[] = {
     "Returns\n"
     "-------\n"
     "int\n"
-    "    Bits, or 0 for a length outside 1 to WLAN_PSDU_MAX.\n" },
+    "    Bits, or 0 for a length outside 1 to DP_WLAN_PSDU_MAX.\n" },
   { "map", (PyCFunction)(void *)WlanObj_map, METH_VARARGS | METH_KEYWORDS,
     "map(x, out) -> ndarray\n"
     "\n"
@@ -1893,7 +1893,7 @@ static PyMethodDef WlanObj_methods[] = {
     "Returns\n"
     "-------\n"
     "int\n"
-    "    Points, or 0 for a length outside 1 to WLAN_PSDU_MAX.\n" },
+    "    Points, or 0 for a length outside 1 to DP_WLAN_PSDU_MAX.\n" },
   { "mpdu", (PyCFunction)(void *)WlanObj_mpdu, METH_VARARGS | METH_KEYWORDS,
     "mpdu(x, header, out) -> ndarray\n"
     "\n"
@@ -1908,8 +1908,8 @@ static PyMethodDef WlanObj_methods[] = {
     "With no header the body is taken as an MPDU that lacks its FCS and the\n"
     "result is the body and its FCS, which is also what an empty header\n"
     "gives in data mode, so \"no header\" and \"an empty header\" are one\n"
-    "result. There is no way to ask for the body unchanged: WLAN_MAC_NONE is\n"
-    "the body itself. The MPDU does not depend on the rate; it is on the\n"
+    "result. There is no way to ask for the body unchanged: DP_WLAN_MAC_NONE\n"
+    "is the body itself. The MPDU does not depend on the rate; it is on the\n"
     "object so a caller builds a frame and renders it with one handle.\n"
     "\n"
     "Parameters\n"
@@ -1926,8 +1926,8 @@ static PyMethodDef WlanObj_methods[] = {
     "Returns\n"
     "-------\n"
     "NDArray[np.uint8]\n"
-    "    The octets written, or -1 if the MPDU is 0 or above WLAN_PSDU_MAX\n"
-    "    octets or max_out is short.\n"
+    "    The octets written, or -1 if the MPDU is 0 or above\n"
+    "    DP_WLAN_PSDU_MAX octets or max_out is short.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -1953,7 +1953,7 @@ static PyMethodDef WlanObj_methods[] = {
   { "mpdu_max_out", (PyCFunction)WlanObj_mpdu_max_out, METH_VARARGS,
     "mpdu_max_out(n_in) -> int\n"
     "\n"
-    "The capacity dp_wlan_mpdu_why() needs: WLAN_PSDU_MAX, the longest\n"
+    "The capacity dp_wlan_mpdu_why() needs: DP_WLAN_PSDU_MAX, the longest\n"
     "PSDU.\n"
     "\n"
     "Parameters\n"
@@ -1964,7 +1964,7 @@ static PyMethodDef WlanObj_methods[] = {
     "Returns\n"
     "-------\n"
     "int\n"
-    "    WLAN_PSDU_MAX.\n" },
+    "    DP_WLAN_PSDU_MAX.\n" },
   { "n_sym", (PyCFunction)(void *)WlanObj_n_sym, METH_VARARGS | METH_KEYWORDS,
     "n_sym(psdu_len) -> int\n"
     "\n"
@@ -1975,12 +1975,12 @@ static PyMethodDef WlanObj_methods[] = {
     "Parameters\n"
     "----------\n"
     "psdu_len : int\n"
-    "    Octets, 1 to WLAN_PSDU_MAX.\n"
+    "    Octets, 1 to DP_WLAN_PSDU_MAX.\n"
     "\n"
     "Returns\n"
     "-------\n"
     "int\n"
-    "    The symbol count, or 0 for a length of 0 or above WLAN_PSDU_MAX.\n"
+    "    The symbol count, or 0 for a length of 0 or above DP_WLAN_PSDU_MAX.\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -2067,7 +2067,7 @@ static PyTypeObject WlanObjType = {
     "    pair either the rate is 36 Mb/s. The object holds no clocking: the "
     "same\n"
     "    PPDU played at 10 or 5 MHz carries the rate halved or quartered.\n"
-    "window : int, default WLAN_WINDOW_STANDARD\n"
+    "window : int, default DP_WLAN_WINDOW_STANDARD\n"
     "    The default is 100 ns, `2 * oversample` samples; 0 is no window.\n"
     "    Otherwise the window length in samples at the OUTPUT rate, 0 to 80\n"
     "    times `oversample`: the cross-fade at each OFDM symbol boundary of "

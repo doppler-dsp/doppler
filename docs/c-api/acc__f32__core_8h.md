@@ -105,8 +105,8 @@ _AccF32: single-precision scalar running-sum accumulator._ [More...](#detailed-d
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**ACC\_F32\_STATE\_MAGIC**](acc__f32__core_8h.md#define-acc_f32_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A', 'C', 'C', 'F')`<br>_State-blob magic ("ACCF"); set\_state() rejects any other._  |
-| define  | [**ACC\_F32\_STATE\_VERSION**](acc__f32__core_8h.md#define-acc_f32_state_version)  `1u`<br>_State-blob layout version; bumped when the payload changes._  |
+| define  | [**DP\_ACC\_F32\_STATE\_MAGIC**](acc__f32__core_8h.md#define-dp_acc_f32_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('A', 'C', 'C', 'F')`<br>_State-blob magic ("ACCF"); set\_state() rejects any other._  |
+| define  | [**DP\_ACC\_F32\_STATE\_VERSION**](acc__f32__core_8h.md#define-dp_acc_f32_state_version)  `1u`<br>_State-blob layout version; bumped when the payload changes._  |
 
 ## Detailed Description
 
@@ -729,11 +729,11 @@ void dp_acc_f32_steps (
 
 
 
-### define ACC\_F32\_STATE\_MAGIC 
+### define DP\_ACC\_F32\_STATE\_MAGIC 
 
 _State-blob magic ("ACCF"); set\_state() rejects any other._ 
 ```C++
-#define ACC_F32_STATE_MAGIC `DP_FOURCC ('A', 'C', 'C', 'F')`
+#define DP_ACC_F32_STATE_MAGIC `DP_FOURCC ('A', 'C', 'C', 'F')`
 ```
 
 
@@ -743,11 +743,11 @@ _State-blob magic ("ACCF"); set\_state() rejects any other._
 
 
 
-### define ACC\_F32\_STATE\_VERSION 
+### define DP\_ACC\_F32\_STATE\_VERSION 
 
 _State-blob layout version; bumped when the payload changes._ 
 ```C++
-#define ACC_F32_STATE_VERSION `1u`
+#define DP_ACC_F32_STATE_VERSION `1u`
 ```
 
 

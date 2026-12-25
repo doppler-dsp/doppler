@@ -855,22 +855,23 @@ class HalfbandDecimatorR2C:
 
 @final
 class CIC:
-    """Create a CIC decimation filter of CIC_N stages. Allocates the state
-    struct on the heap and pre-computes the normalisation right-shift (CIC_N *
-    log2(R) bits). All integrator and comb accumulators are zeroed; the first
+    """Create a CIC decimation filter of DP_CIC_N stages. Allocates the state
+    struct on the heap and pre-computes the normalisation right-shift (DP_CIC_N
+    * log2(R) bits). All integrator and comb accumulators are zeroed; the first
     output arrives after R input samples. Returns NULL for invalid R or OOM.
     The filter is built at DP_CIC_PRECISION_DEFAULT with that precision's
-    headroom, so its input is bounded at DP_CIC_PAPR_WIDE (dp_cic_set_precision(),
-    dp_cic_set_headroom_bits()). A component at or beyond it is clipped at the
-    boundary before any filtering; the sample stream gives no sign of it, so
-    check the sticky clipped flag. Unlike doppler's floating-point blocks this
-    one is not scale-free -- scale the input into range first.
+    headroom, so its input is bounded at DP_CIC_PAPR_WIDE
+    (dp_cic_set_precision(), dp_cic_set_headroom_bits()). A component at or
+    beyond it is clipped at the boundary before any filtering; the sample
+    stream gives no sign of it, so check the sticky clipped flag. Unlike
+    doppler's floating-point blocks this one is not scale-free -- scale the
+    input into range first.
 
     Parameters
     ----------
     R : int, default 16
-        Decimation ratio. Must be a power of two from 2 to DP_CIC_R_MAX. Returns
-        NULL for R=0, non-power-of-two, or a ratio above that cap.
+        Decimation ratio. Must be a power of two from 2 to DP_CIC_R_MAX.
+        Returns NULL for R=0, non-power-of-two, or a ratio above that cap.
 
     Examples
     --------
@@ -901,7 +902,7 @@ class CIC:
 
     def reconfigure(self, R: int) -> None:
         """Change the decimation ratio in place and reset all filter state.
-        Recomputes the normalisation shift (CIC_N * log2(R)) and zeros all
+        Recomputes the normalisation shift (DP_CIC_N * log2(R)) and zeros all
         accumulators so the filter behaves exactly like a freshly created one
         with the new R. Silently ignores R values that are not a power-of-two
         in `[2, 2048]` (`DP_CIC_R_MAX`) — the state is left unchanged in that
@@ -929,11 +930,11 @@ class CIC:
     ) -> NDArray[np.complex64]:
         """Decimate a block of CF32 samples through the CIC pipeline. Each
         sample is converted to the filter's integer word (dp_cic_get_bits()),
-        pushed through CIC_N integrators (unsigned wrapping), and when the
-        phase counter reaches R the integrated value is passed through CIC_N
+        pushed through DP_CIC_N integrators (unsigned wrapping), and when the
+        phase counter reaches R the integrated value is passed through DP_CIC_N
         one-sample combs and converted back to CF32. State persists between
-        calls. A fresh or reset filter starts from silence: its first CIC_N - 1
-        outputs are the filter filling with the input, and silence in gives
+        calls. A fresh or reset filter starts from silence: its first DP_CIC_N
+        - 1 outputs are the filter filling with the input, and silence in gives
         exact zeros out from the first one. Feeding blocks that are multiples
         of R gives predictable output counts (exactly n_in/R samples per
         block).
@@ -1047,13 +1048,13 @@ class CIC:
 
     @property
     def R(self) -> int:
-        """Decimation ratio, a power of two in `[2, DP_CIC_R_MAX]`; config, set by
-        create and dp_cic_reconfigure().
+        """Decimation ratio, a power of two in `[2, DP_CIC_R_MAX]`; config, set
+        by create and dp_cic_reconfigure().
         """
 
     @property
     def shift(self) -> int:
-        """Normalizing right-shift in bits, `CIC_N * log2(R)`; derived from
+        """Normalizing right-shift in bits, `DP_CIC_N * log2(R)`; derived from
         R.
         """
 
@@ -1524,8 +1525,8 @@ class RateConverter:
             On assignment, if ``dp_RateConverter_set_cic_headroom_bits``
             refuses the value by returning non-zero. The exception message is
             ``RateConverter: cic_headroom_bits is outside what
-            dp_cic_headroom_bits_ok() accepts (0 to DP_CIC_HEADROOM_BITS_MAX)``,
-            with the return code appended.
+            dp_cic_headroom_bits_ok() accepts (0 to
+            DP_CIC_HEADROOM_BITS_MAX)``, with the return code appended.
         """
     @cic_headroom_bits.setter
     def cic_headroom_bits(self, value: int) -> None: ...
@@ -1647,9 +1648,10 @@ class MatchedRateConverter:
         matched filter has a symbol duration, and the planner still knows
         nothing of symbols.
     num_phases : int, default 1024
-        Terminal-stage arms; a power of two from 2 to DP_RESAMP_MAX_PHASES (2^32),
-        the most the terminal resampler's 32-bit phase word can address. Sets
-        the fractional timing resolution to `1/num_phases` of an output period.
+        Terminal-stage arms; a power of two from 2 to DP_RESAMP_MAX_PHASES
+        (2^32), the most the terminal resampler's 32-bit phase word can
+        address. Sets the fractional timing resolution to `1/num_phases` of an
+        output period.
     arms : Literal["sampled", "symbol", "unit_noise"], default "sampled"
         Which arms the bank is built from. "sampled" samples the pulse at each
         arm's lag, which is what Gardner and the DTTL read. "symbol" and
@@ -2018,8 +2020,8 @@ class MatchedRateConverter:
             On assignment, if ``dp_RateConverter_set_cic_headroom_bits``
             refuses the value by returning non-zero. The exception message is
             ``RateConverter: cic_headroom_bits is outside what
-            dp_cic_headroom_bits_ok() accepts (0 to DP_CIC_HEADROOM_BITS_MAX)``,
-            with the return code appended.
+            dp_cic_headroom_bits_ok() accepts (0 to
+            DP_CIC_HEADROOM_BITS_MAX)``, with the return code appended.
         """
     @cic_headroom_bits.setter
     def cic_headroom_bits(self, value: int) -> None: ...

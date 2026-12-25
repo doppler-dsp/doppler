@@ -186,7 +186,8 @@ dp_wfm_resolve_noise (dp_wfm_segment_t *segs, size_t n)
       for (size_t k = 0; k < g->n_sources; k++)
         {
           dp_wfm_source_t *s = &g->sources[k];
-          if (s->type == DP_WFM_SYNTH_NOISE || s->snr >= DP_WFM_SYNTH_SNR_CLEAN)
+          if (s->type == DP_WFM_SYNTH_NOISE
+              || s->snr >= DP_WFM_SYNTH_SNR_CLEAN)
             continue;
           if ((int)k != anchor)
             s->level
@@ -195,11 +196,12 @@ dp_wfm_resolve_noise (dp_wfm_segment_t *segs, size_t n)
               DP_WFM_SYNTH_SNR_CLEAN; /* its synth makes no bundled AWGN */
         }
 
-      /* append a DP_WFM_SYNTH_NOISE source at the floor when none was explicit.
+      /* append a DP_WFM_SYNTH_NOISE source at the floor when none was
+       * explicit.
        */
       if (noise_idx < 0)
         {
-          size_t        nn   = g->n_sources + 1;
+          size_t           nn   = g->n_sources + 1;
           dp_wfm_source_t *more = dp_reallocn (g->sources, nn, sizeof *more);
           if (!more)
             return -1;

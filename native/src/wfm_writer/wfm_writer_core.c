@@ -58,7 +58,8 @@ static const size_t ELEM[5]  = { 4, 8, 4, 2, 1 }; /* bytes per component */
    stream enum, and wfm_sink.c's WT_* -- with hand-written translation
    between them. */
 static const dp_sample_type_t STYPE_FMT[10]
-    = { DP_CF32, DP_CF64, DP_CI32, DP_CI16, DP_CI8, DP_SF32, DP_SF64, DP_SI32, DP_SI16, DP_SI8 };
+    = { DP_CF32, DP_CF64, DP_CI32, DP_CI16, DP_CI8,
+        DP_SF32, DP_SF64, DP_SI32, DP_SI16, DP_SI8 };
 
 /* Bytes per SAMPLE for a wavegen-order stype -- one component in scalar
    mode, two in complex. Was a second literal table (BPS[]); now the same
@@ -128,15 +129,16 @@ struct dp_wfm_writer_state
   /* Kept for the metadata sidecar, which cannot be written until close()
      knows the capture completed. */
   double fs, fc;
-  /* Capture start in UNIX seconds, or DP_WFM_TIMECODE_UNSET (0.0). Kept for the
-     same reason as fs/fc: the sidecar is written at close, long after the
+  /* Capture start in UNIX seconds, or DP_WFM_TIMECODE_UNSET (0.0). Kept for
+     the same reason as fs/fc: the sidecar is written at close, long after the
      ctor argument that carried it. */
   double t0;
   /* The capture's own path, and the ONLY signal that this writer owes a
      sidecar: it is stored exactly when one is wanted, and the sidecar's name
-     is derived from it (dp_wfm_meta_path). An fp-only writer (dp_wfm_writer_open)
-     has no name to derive from, so it never has one and leaves the metadata
-     to its caller -- which is why the sidecar is a create()-only guarantee. */
+     is derived from it (dp_wfm_meta_path). An fp-only writer
+     (dp_wfm_writer_open) has no name to derive from, so it never has one and
+     leaves the metadata to its caller -- which is why the sidecar is a
+     create()-only guarantee. */
   char *path;
   /* The scene this capture renders, if the caller named one
      (dp_wfm_writer_annotate): borrowed, and read at close -- not at the call
@@ -406,8 +408,8 @@ emit_fc_keyword (dp_wfm_writer_state_t *w, double fc)
 }
 
 dp_wfm_writer_state_t *
-dp_wfm_writer_open (FILE *fp, dp_wfm_filetype_t ft, int sample_type, int endian,
-                    double fs, double fc, size_t total_samples,
+dp_wfm_writer_open (FILE *fp, dp_wfm_filetype_t ft, int sample_type,
+                    int endian, double fs, double fc, size_t total_samples,
                     double t0_unix_sec)
 {
   if (!fp || sample_type < 0 || sample_type >= (int)DP_N_STYPES || ft < 0
@@ -555,8 +557,8 @@ dp_wfm_writer_write (dp_wfm_writer_state_t *w, const float _Complex *iq,
 {
   if (!w || (n && !iq))
     return 0;
-  size_t done
-      = (w->ft == DP_WFM_FT_CSV) ? write_csv (w, iq, n) : write_binary (w, iq, n);
+  size_t done = (w->ft == DP_WFM_FT_CSV) ? write_csv (w, iq, n)
+                                         : write_binary (w, iq, n);
   w->written += done;
   return done;
 }
@@ -722,7 +724,7 @@ write_sigmf_sidecar (dp_wfm_writer_state_t *w)
 {
   char meta_path[1024];
   dp_wfm_meta_path (w->path, meta_path, sizeof meta_path);
-  size_t               n_segs = 0;
+  size_t                  n_segs = 0;
   const dp_wfm_segment_t *segs
       = w->scene ? dp_wfm_scene_segments (w->scene, &n_segs) : NULL;
   char *json = dp_wfm_sigmf_meta_json (w->stype, w->be, w->fs, w->fc, w->t0,
@@ -867,8 +869,9 @@ dp_wfm_writer_create (const char *path, double fs, int file_type,
   FILE *fp = fopen (path, "wb");
   if (!fp)
     return NULL;
-  dp_wfm_writer_state_t *w = dp_wfm_writer_open (
-      fp, (dp_wfm_filetype_t)file_type, sample_type, endian, fs, fc, total, t0);
+  dp_wfm_writer_state_t *w
+      = dp_wfm_writer_open (fp, (dp_wfm_filetype_t)file_type, sample_type,
+                            endian, fs, fc, total, t0);
   if (!w)
     {
       fclose (fp);
@@ -1077,7 +1080,7 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
    * 8 dB on EVERY annotation, beside a sample-accurate start. Measured
    * against the capture, up to 1224 Hz and 6.0 dB out (doppler#1086). The
    * exact half is what stopped anyone looking at the other. */
-  size_t      n_rows = dp_wfm_compose_draws (segs, n_segs, NULL, 0);
+  size_t         n_rows = dp_wfm_compose_draws (segs, n_segs, NULL, 0);
   dp_wfm_draw_t *rows   = n_rows ? dp_mallocn (n_rows, sizeof *rows) : NULL;
   if (rows)
     (void)dp_wfm_compose_draws (segs, n_segs, rows, n_rows);
@@ -1085,10 +1088,10 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
     {
       const dp_wfm_draw_t    *d     = &rows[r];
       const dp_wfm_segment_t *s     = &segs[d->seg];
-      size_t               start = d->start + d->delay;
+      size_t                  start = d->start + d->delay;
       {
         const dp_wfm_source_t *src = &s->sources[d->src];
-        cJSON              *a   = cJSON_CreateObject ();
+        cJSON                 *a   = cJSON_CreateObject ();
         cJSON_AddNumberToObject (a, "core:sample_start", (double)start);
         cJSON_AddNumberToObject (a, "core:sample_count", (double)d->on);
         /* Occupied band: a chirp spans f_start..f_end; a modulated source
@@ -1173,8 +1176,9 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
                 = src->standard > 0 && src->standard < DP_N_OFDM_STANDARDS;
             if (cell)
               {
-                cJSON_AddStringToObject (a, "wfmgen:standard",
-                                         DP_OFDM_STANDARD_NAMES[src->standard]);
+                cJSON_AddStringToObject (
+                    a, "wfmgen:standard",
+                    DP_OFDM_STANDARD_NAMES[src->standard]);
                 cJSON_AddNumberToObject (a, "wfmgen:cell_id",
                                          (double)src->cell_id);
                 cJSON_AddNumberToObject (a, "wfmgen:control_symbols",
@@ -1270,9 +1274,9 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
             cJSON_AddStringToObject (
                 a, "wfmgen:doppler_lifetime",
                 DP_DOPPLER_LIFETIME_NAMES[(src->doppler_lifetime
-                                        == DP_WFM_DOPPLER_PERSIST)
-                                           ? DP_WFM_DOPPLER_PERSIST
-                                           : DP_WFM_DOPPLER_PER_INSTANCE]);
+                                           == DP_WFM_DOPPLER_PERSIST)
+                                              ? DP_WFM_DOPPLER_PERSIST
+                                              : DP_WFM_DOPPLER_PER_INSTANCE]);
           }
         cJSON_AddItemToArray (anns, a);
       }

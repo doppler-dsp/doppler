@@ -168,7 +168,7 @@ static const char *g_tlm_path = NULL;
    failure, and fails. Past it a burst may settle or not (#2409). */
 #define PULLIN_RELIABLE_HZ(fc)                                                \
   (2.0                                                                        \
-   * DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (                                        \
+   * DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (                                     \
        dp_async_dsss_receiver_carrier_bn (                                    \
            dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB),                     \
            dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SF),                     \
@@ -1082,7 +1082,8 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
       for (int i = 0; i < SPEC_NRX; i++)
         {
           const size_t got = dp_async_dsss_pool_symbols (p, i, tmp, ocap);
-          if (dp_async_dsss_pool_status (p, i).state != DP_ASYNC_DSSS_RX_TRACKING)
+          if (dp_async_dsss_pool_status (p, i).state
+              != DP_ASYNC_DSSS_RX_TRACKING)
             { /* only the CURRENT track's symbols */
               ns[i]       = 0;
               first_in[i] = SIZE_MAX;
@@ -1127,7 +1128,8 @@ spec_draw (const uint8_t *code, double fc, double esn0, uint32_t seed,
   int taken[SPEC_K] = { 0 };
   for (int i = 0; i < SPEC_NRX; i++)
     {
-      const dp_async_dsss_receiver_status_t s = dp_async_dsss_pool_status (p, i);
+      const dp_async_dsss_receiver_status_t s
+          = dp_async_dsss_pool_status (p, i);
       if (s.state != DP_ASYNC_DSSS_RX_TRACKING || ns[i] < 2000)
         continue;
       int k = -1;

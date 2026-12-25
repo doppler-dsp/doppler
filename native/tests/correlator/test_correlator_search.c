@@ -902,14 +902,14 @@ _acq_tiled_burst_offcentre_check (void)
 
 /* The tile-edge alias's hop, pinned directly (#2275).
  *
- * dp_search_resolve_tile_alias() decides which of two neighbouring tiles an edge
- * tone belongs to by asking the block, at the row's frequency and one span
- * down and up. A sweep of tones through the engine goes red under a flipped
- * hop only for the tones whose RAW pick is the alias; nothing asserted that
- * any tone still needs the hop, so an engine change that made every raw pick
- * right would have left the sweep green with the hop sign flipped. Here the
- * raw pick is taken out of the question: the engine reads a tone on a bin of
- * the combined grid, and the resolver is HANDED the row of the wrong
+ * dp_search_resolve_tile_alias() decides which of two neighbouring tiles an
+ * edge tone belongs to by asking the block, at the row's frequency and one
+ * span down and up. A sweep of tones through the engine goes red under a
+ * flipped hop only for the tones whose RAW pick is the alias; nothing asserted
+ * that any tone still needs the hop, so an engine change that made every raw
+ * pick right would have left the sweep green with the hop sign flipped. Here
+ * the raw pick is taken out of the question: the engine reads a tone on a bin
+ * of the combined grid, and the resolver is HANDED the row of the wrong
  * neighbouring tile -- the same fold index one tile down, then one tile up --
  * and must return the true one. A row that is already right must come back
  * unchanged, and an engine that is not block-coherent and tiled (D = 1:
@@ -1013,12 +1013,12 @@ _list_is_rescanned (const dp_correlator_state_t *st)
   const float                   gate
       = st->noise_est > 0.0f ? st->threshold * st->noise_est : HUGE_VALF;
   dp_det_peak_t want[DP_CORRELATOR_MAX_PEAKS];
-  uint8_t   *mask = dp_xmalloc (n);
+  uint8_t      *mask = dp_xmalloc (n);
   memcpy (mask, st->band_mask, n);
-  const size_t nw
-      = dp_det_peak_list (st->mag_buf, n / nx, nx, gate,
-                       st->zone_all_doppler ? n / nx / 2 : srch->interp,
-                       dp_search_list_zone_cols (st), mask, want, st->max_peaks);
+  const size_t nw = dp_det_peak_list (
+      st->mag_buf, n / nx, nx, gate,
+      st->zone_all_doppler ? n / nx / 2 : srch->interp,
+      dp_search_list_zone_cols (st), mask, want, st->max_peaks);
   free (mask);
   int same = srch->n_noncoh <= 1 && nw == st->n_peaks;
   for (size_t i = 0; same && i < nw; i++)
@@ -1096,8 +1096,8 @@ _acq_tile_alias_fanned_check (void)
                   p++;
                 DP_REQUIRE_MSG (p < four->n_peaks, "every hit is a pick");
                 const size_t col = four->peaks[p].col;
-                const size_t nat = dp_search_native_row (four, four->mag_buf,
-                                                      four->peaks[p].row, col);
+                const size_t nat = dp_search_native_row (
+                    four, four->mag_buf, four->peaks[p].row, col);
                 DP_CHECK_MSG (
                     h4[k].row == dp_search_resolve_tile_alias (four, nat, col),
                     "a fanned row is the serial resolve's");
@@ -4091,8 +4091,8 @@ _acq_resume_check (void)
           {
             const int64_t step = dk < 2 ? (int64_t)frame_n : 1;
             uint64_t      sc;
-            const size_t  at = DP_CORRELATOR_SEARCH_EXTRA_OFF
-                               + offsetof (dp_search_extra_t, samples_consumed);
+            const size_t at = DP_CORRELATOR_SEARCH_EXTRA_OFF
+                              + offsetof (dp_search_extra_t, samples_consumed);
             memcpy (bad, blob, sb);
             memcpy (&sc, bad + at, sizeof sc);
             sc += (uint64_t)(deltas[dk % 2] * step);
@@ -4105,8 +4105,9 @@ _acq_resume_check (void)
         /* ...and the block's epoch and the dwell's looks, which follow
            from the same frame count: each one off, either way, refused.
          */
-        static const size_t fields[] = { offsetof (dp_search_extra_t, blk_epoch),
-                                         offsetof (dp_search_extra_t, nc_count) };
+        static const size_t fields[]
+            = { offsetof (dp_search_extra_t, blk_epoch),
+                offsetof (dp_search_extra_t, nc_count) };
         for (size_t fk = 0; fk < 2; fk++)
           for (int sgn = -1; sgn <= 1; sgn += 2)
             {
@@ -5999,9 +6000,9 @@ main (void)
         DP_CHECK (dp_correlator_set_state (t, blob) == DP_OK);
         DP_CHECK_MSG (t->search->threads_req == 3 && t->search->threads == 3,
                       "the thread request travels in the blob");
-        const size_t at_pad
-            = DP_CORRELATOR_SEARCH_EXTRA_OFF + offsetof (dp_search_extra_t, _pad);
-        const uint32_t one = 1;
+        const size_t   at_pad = DP_CORRELATOR_SEARCH_EXTRA_OFF
+                                + offsetof (dp_search_extra_t, _pad);
+        const uint32_t one    = 1;
         DP_REQUIRE (dp_correlator_set_threads (t, 1) == DP_OK);
         memcpy (bad, blob, sb);
         memcpy (bad + at_pad, &one, sizeof one);

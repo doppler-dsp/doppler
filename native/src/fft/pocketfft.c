@@ -268,7 +268,8 @@ dp_pocketfft_has_lanes (const dp_pocketfft_plan *p)
 }
 
 int
-dp_pocketfft_same_paths (const dp_pocketfft_plan *a, const dp_pocketfft_plan *b)
+dp_pocketfft_same_paths (const dp_pocketfft_plan *a,
+                         const dp_pocketfft_plan *b)
 {
   return (a->pf != NULL) == (b->pf != NULL)
          && (a->row4 != NULL) == (b->row4 != NULL);

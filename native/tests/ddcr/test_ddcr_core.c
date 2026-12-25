@@ -146,15 +146,16 @@ test_flavors_and_invalid_params (void)
   DP_CHECK (
       dp_ddcr_create_matched (0.0, 0.25, DP_RC_PULSE_NONE, 0.35, 8, 2.0, 1024)
       == NULL);
-  DP_CHECK (dp_ddcr_create_matched (0.0, 0.6, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024)
-            == NULL);
+  DP_CHECK (
+      dp_ddcr_create_matched (0.0, 0.6, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024)
+      == NULL);
 
-  dp_ddcr_state_t *m
-      = dp_ddcr_create_matched (0.0, 0.125, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+  dp_ddcr_state_t *m = dp_ddcr_create_matched (0.0, 0.125, DP_RC_PULSE_RRC,
+                                               0.35, 8, 2.0, 1024);
   DP_CHECK (m != NULL);
   dp_ddcr_destroy (m);
-  dp_ddcr_state_t *r
-      = dp_ddcr_create_matched (0.0, 0.125, DP_RC_PULSE_IANDD, 0.35, 4, 4.0, 256);
+  dp_ddcr_state_t *r = dp_ddcr_create_matched (0.0, 0.125, DP_RC_PULSE_IANDD,
+                                               0.35, 4, 4.0, 256);
   DP_CHECK (r != NULL);
   dp_ddcr_destroy (r);
 }
@@ -172,8 +173,8 @@ test_freq_port_is_the_lo_axis (void)
   for (size_t i = 0; i < L; i++)
     in[i] = (float)(0.25 * cos (0.11 * (double)i));
 
-  dp_ddcr_state_t *a
-      = dp_ddcr_create_matched (0.0, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+  dp_ddcr_state_t *a = dp_ddcr_create_matched (0.0, rate, DP_RC_PULSE_RRC,
+                                               0.35, 8, 2.0, 1024);
   dp_ddcr_state_t *b
       = dp_ddcr_create_matched (f, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   size_t nA = dp_ddcr_execute_ctrl (a, in, L, 0.0, f, outA, CAP);
@@ -225,10 +226,10 @@ test_push_equals_block (void)
   for (size_t i = 0; i < L; i++)
     in[i] = (float)(0.25 * cos (0.11 * (double)i));
 
-  dp_ddcr_state_t *a
-      = dp_ddcr_create_matched (-0.7, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
-  dp_ddcr_state_t *b
-      = dp_ddcr_create_matched (-0.7, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+  dp_ddcr_state_t *a = dp_ddcr_create_matched (-0.7, rate, DP_RC_PULSE_RRC,
+                                               0.35, 8, 2.0, 1024);
+  dp_ddcr_state_t *b = dp_ddcr_create_matched (-0.7, rate, DP_RC_PULSE_RRC,
+                                               0.35, 8, 2.0, 1024);
   size_t nA = dp_ddcr_execute_ctrl (a, in, L, rctrl, fctrl, outA, CAP);
   size_t nB = 0;
   for (size_t i = 0; i < L; i++)
@@ -275,8 +276,9 @@ test_matched_recovers_symbols (void)
         xr[i] = crealf (x[i]); /* the same signal, real-sampled */
 
       /* Tuning is at the intermediate rate: -(2*fc + 0.5). */
-      dp_ddcr_state_t *r = dp_ddcr_create_matched (
-          -(2.0 * fc + 0.5), rate, DP_RC_PULSE_RRC, MF_BETA, MF_SPAN, 2.0, 1024);
+      dp_ddcr_state_t *r
+          = dp_ddcr_create_matched (-(2.0 * fc + 0.5), rate, DP_RC_PULSE_RRC,
+                                    MF_BETA, MF_SPAN, 2.0, 1024);
       size_t ny = dp_ddcr_execute (r, xr, n, y, n);
       double e  = mf_evm_db (y, ny);
       if (e < best)
@@ -303,8 +305,8 @@ test_clipped_forwards (void)
     /* Past the CIC's full scale as built, DP_CIC_PAPR_WIDE. */
     in[i] = (float)(2.0 * DP_CIC_PAPR_WIDE * cos (0.11 * (double)i));
 
-  dp_ddcr_state_t *r = dp_ddcr_create_matched (0.0, 2.0 / 64.0, DP_RC_PULSE_RRC,
-                                               0.35, 8, 2.0, 1024);
+  dp_ddcr_state_t *r = dp_ddcr_create_matched (
+      0.0, 2.0 / 64.0, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   DP_CHECK (dp_ddcr_get_clipped (r) == false);
   dp_ddcr_execute (r, in, L, out, L);
   DP_CHECK (dp_ddcr_get_clipped (r) == true);
@@ -464,7 +466,8 @@ test_pair_is_the_converters_pair (void)
         DP_CHECK_MSG (total > 100, "the plan emits outputs");
         /* the bound, per output, from the terminal bank's own taps */
         const dp_resamp_state_t *bank
-            = (const dp_resamp_state_t *)dp->rc->stage_ptrs[dp->rc->n_stages - 1];
+            = (const dp_resamp_state_t *)
+                  dp->rc->stage_ptrs[dp->rc->n_stages - 1];
         DP_CHECK_MSG (nd == total, "every output is compared");
         const double worst
             = dp_round_worst_ratio (po, pto, darm, nd, bank->bank,

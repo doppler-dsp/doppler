@@ -234,8 +234,9 @@ silence_leaves_the_loop_recoverable (int use_block)
  * It assembles an IEEE-754 exponent field directly.  Unguarded, past
  * |v| ~ 308 that assembly overflowed into the SIGN bit and the function
  * returned a negative number where the true answer is +inf or 0 — measured,
- * dp_agc_exp10_(309) = -3.09e-308 and dp_agc_exp10_(-320) = -3.23e+296.  A gain
- * that comes back negative does not lose precision, it inverts the signal.
+ * dp_agc_exp10_(309) = -3.09e-308 and dp_agc_exp10_(-320) = -3.23e+296.  A
+ * gain that comes back negative does not lose precision, it inverts the
+ * signal.
  *
  * `>= 0.0` is also the NaN test: every comparison against NaN is false. */
 static int
@@ -1322,7 +1323,8 @@ main (void)
           output only — it does not feed the detector ---- */
   {
     dp_agc_state_t *s = dp_agc_create (0.0, 0.0025, 0.05);
-    DP_CHECK (dp_nearf (s->clip_db, DP_AGC_CLIP_DB_DEFAULT, 1e-6)); /* default */
+    DP_CHECK (
+        dp_nearf (s->clip_db, DP_AGC_CLIP_DB_DEFAULT, 1e-6)); /* default */
     s->clip_db = 6.0; /* L = 10^(6/20) ~ 1.995 */
     double L   = pow (10.0, 6.0 / 20.0);
     /* first step: gain is exactly unity, so output = clip(x).  re (5)
@@ -1409,8 +1411,9 @@ main (void)
     DP_CHECK (recs[n - 2].probe == a->tlm.id_gain);
     DP_CHECK (recs[n - 2].value == (float)a->gain_db);
     DP_CHECK (recs[n - 1].probe == a->tlm.id_level);
-    DP_CHECK (recs[n - 1].value
-              == (float)(10.0 * dp_agc_log10_ (a->p_avg + DP_AGC_POWER_FLOOR)));
+    DP_CHECK (
+        recs[n - 1].value
+        == (float)(10.0 * dp_agc_log10_ (a->p_avg + DP_AGC_POWER_FLOOR)));
 
     /* level_db is the loop's INPUT and is zero-referenced against ref_db:
      * driving a -6 dB signal (0.5 amplitude) toward a 0 dB reference, the

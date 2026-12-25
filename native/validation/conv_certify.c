@@ -325,9 +325,9 @@ main (int argc, char **argv)
 
   for (size_t r = 0; r < sizeof PUNCT / sizeof PUNCT[0]; r++)
     {
-      dp_conv_code_t c  = CCSDS;
-      c.punct_period = PUNCT[r].period;
-      c.punct_mask   = PUNCT[r].mask;
+      dp_conv_code_t c = CCSDS;
+      c.punct_period   = PUNCT[r].period;
+      c.punct_mask     = PUNCT[r].mask;
       for (size_t b = 0; b < sizeof PEBN0 / sizeof PEBN0[0]; b++)
         {
           const double esn0 = PEBN0[b] + 10.0 * log10 (PUNCT[r].rate);

@@ -279,9 +279,9 @@ emitter_open (const uint8_t *code, size_t n_sym)
       for (size_t i = 0; i < n_sym; i++)
         if (i % DP_CCSDS_415_FRAME_SYM < DP_CCSDS_415_CODE_ONLY_SYM)
           e->payload[i] = 0;
-      ok = dp_wfm_synth_set_dsss_cont (e->syn, code, SF,
-                                       s.chip_rate / SYM_RATE,
-                                       DP_WFM_DSSS_DATA_BITS, e->payload, n_sym)
+      ok = dp_wfm_synth_set_dsss_cont (
+               e->syn, code, SF, s.chip_rate / SYM_RATE, DP_WFM_DSSS_DATA_BITS,
+               e->payload, n_sym)
            == 0;
     }
   dp_pn_destroy (pn);

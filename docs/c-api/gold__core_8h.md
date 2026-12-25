@@ -67,7 +67,7 @@ _Gold code component API._ [More...](#detailed-description)
 |  void | [**dp\_gold\_reset**](#function-dp_gold_reset) ([**dp\_gold\_state\_t**](structdp__gold__state__t.md) \* state) <br>_Reset Gold to its post-create state. Reloads both LFSR registers from their original seeds so the sequence restarts from chip 0. Useful for reproducible captures without re-allocating._  |
 |  int | [**dp\_gold\_set\_state**](#function-dp_gold_set_state) ([**dp\_gold\_state\_t**](structdp__gold__state__t.md) \* state, const void \* blob) <br>_Restore both registers; DP\_OK, or DP\_ERR\_INVALID if rejected._  |
 |  size\_t | [**dp\_gold\_state\_bytes**](#function-dp_gold_state_bytes) (const [**dp\_gold\_state\_t**](structdp__gold__state__t.md) \* state) <br>_Serialized-state byte size._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) uint8\_t | [**gold\_step**](#function-gold_step) ([**dp\_gold\_state\_t**](structdp__gold__state__t.md) \* state) <br>_Advance both LFSRs one chip and return the XOR-combined output chip (0 or 1). Each register outputs its current stage-_ `length` _bit (the top bit), computes its own feedback (parity of the tapped stages), and shifts left with the feedback bit entering at stage 1. Inlined so composing objects (e.g. a DSSS spreader) can pull chips in a tight hot loop without call overhead — mirrors_[_**pn\_core.h**_](pn__core_8h.md) _'s_[_**pn\_step()**_](pn__core_8h.md#function-pn_step) _._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) uint8\_t | [**dp\_gold\_step**](#function-dp_gold_step) ([**dp\_gold\_state\_t**](structdp__gold__state__t.md) \* state) <br>_Advance both LFSRs one chip and return the XOR-combined output chip (0 or 1). Each register outputs its current stage-_ `length` _bit (the top bit), computes its own feedback (parity of the tapped stages), and shifts left with the feedback bit entering at stage 1. Inlined so composing objects (e.g. a DSSS spreader) can pull chips in a tight hot loop without call overhead — mirrors_[_**pn\_core.h**_](pn__core_8h.md) _'s_[_**dp\_pn\_step()**_](pn__core_8h.md#function-dp_pn_step) _._ |
 
 
 
@@ -99,8 +99,8 @@ _Gold code component API._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**GOLD\_STATE\_MAGIC**](gold__core_8h.md#define-gold_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('G', 'O', 'L', 'D')`<br>_State-blob magic tag for a Gold generator ("GOLD")._  |
-| define  | [**GOLD\_STATE\_VERSION**](gold__core_8h.md#define-gold_state_version)  `1u`<br>_State-blob layout version for a Gold generator._  |
+| define  | [**DP\_GOLD\_STATE\_MAGIC**](gold__core_8h.md#define-dp_gold_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('G', 'O', 'L', 'D')`<br>_State-blob magic tag for a Gold generator ("GOLD")._  |
+| define  | [**DP\_GOLD\_STATE\_VERSION**](gold__core_8h.md#define-dp_gold_state_version)  `1u`<br>_State-blob layout version for a Gold generator._  |
 
 ## Detailed Description
 
@@ -148,7 +148,7 @@ dp_gold_state_t * dp_gold_create (
 
 
 * `taps_a` Register A feedback-tap mask; bit k set means stage k+1 is XORed into the feedback. Default 934 (stages 2,3,6,8,9,10 — the CCSDS-fixed Register A polynomial x^10+x^9+x^8+x^6+x^3+x^2+1). 
-* `seed_a` Register A initial value; must be non-zero within the register (`seed_a & pn_register_mask (length)`: a multiple of 2^length is refused like 0). Per CCSDS this is "User dependent" — each of the 2^length-1 nonzero values selects a different member of the family (1023 distinct codes at length=10, verified in test\_gold\_core.c). Default 350 is the worked example from CCSDS 415.0-G-1 Figure 5-2 (PN Code Library Table 1, Code Number 365). 
+* `seed_a` Register A initial value; must be non-zero within the register (`seed_a & dp_pn_register_mask (length)`: a multiple of 2^length is refused like 0). Per CCSDS this is "User dependent" — each of the 2^length-1 nonzero values selects a different member of the family (1023 distinct codes at length=10, verified in test\_gold\_core.c). Default 350 is the worked example from CCSDS 415.0-G-1 Figure 5-2 (PN Code Library Table 1, Code Number 365). 
 * `taps_b` Register B feedback-tap mask, same bit convention as `taps_a`. Default 567 (stages 1,2,3,5,6,10 — the CCSDS-fixed Register B polynomial). 
 * `seed_b` Register B initial value; must be non-zero within the register, as `seed_a`. Default 73 (stages 1,4,7 — CCSDS's fixed Register B initial value 1001001000, unique per the standard, not user-selectable). 
 * `length` Register width in bits, 1..64. CCSDS command link uses 10 (period 1023). Default 10. 
@@ -447,11 +447,11 @@ Envelope header plus two uint64 registers, in bytes.
 
 
 
-### function gold\_step 
+### function dp\_gold\_step 
 
-_Advance both LFSRs one chip and return the XOR-combined output chip (0 or 1). Each register outputs its current stage-_ `length` _bit (the top bit), computes its own feedback (parity of the tapped stages), and shifts left with the feedback bit entering at stage 1. Inlined so composing objects (e.g. a DSSS spreader) can pull chips in a tight hot loop without call overhead — mirrors_[_**pn\_core.h**_](pn__core_8h.md) _'s_[_**pn\_step()**_](pn__core_8h.md#function-pn_step) _._
+_Advance both LFSRs one chip and return the XOR-combined output chip (0 or 1). Each register outputs its current stage-_ `length` _bit (the top bit), computes its own feedback (parity of the tapped stages), and shifts left with the feedback bit entering at stage 1. Inlined so composing objects (e.g. a DSSS spreader) can pull chips in a tight hot loop without call overhead — mirrors_[_**pn\_core.h**_](pn__core_8h.md) _'s_[_**dp\_pn\_step()**_](pn__core_8h.md#function-dp_pn_step) _._
 ```C++
-JM_FORCEINLINE uint8_t gold_step (
+JM_FORCEINLINE uint8_t dp_gold_step (
     dp_gold_state_t * state
 ) 
 ```
@@ -484,11 +484,11 @@ Output chip: 0 or 1.
 
 
 
-### define GOLD\_STATE\_MAGIC 
+### define DP\_GOLD\_STATE\_MAGIC 
 
 _State-blob magic tag for a Gold generator ("GOLD")._ 
 ```C++
-#define GOLD_STATE_MAGIC `DP_FOURCC ('G', 'O', 'L', 'D')`
+#define DP_GOLD_STATE_MAGIC `DP_FOURCC ('G', 'O', 'L', 'D')`
 ```
 
 
@@ -498,11 +498,11 @@ _State-blob magic tag for a Gold generator ("GOLD")._
 
 
 
-### define GOLD\_STATE\_VERSION 
+### define DP\_GOLD\_STATE\_VERSION 
 
 _State-blob layout version for a Gold generator._ 
 ```C++
-#define GOLD_STATE_VERSION `1u`
+#define DP_GOLD_STATE_VERSION `1u`
 ```
 
 

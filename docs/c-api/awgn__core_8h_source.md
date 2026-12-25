@@ -43,8 +43,8 @@ extern "C"
    * Envelope: [dp_state_hdr_t][u64 s[4]][u64 seed][f32 amplitude].
    * v2 (#2084): the seed and amplitude; the unread AVX2 stream words
    * vs[4][8] are gone. */
-#define AWGN_STATE_MAGIC DP_FOURCC ('A', 'W', 'G', 'N')
-#define AWGN_STATE_VERSION 2u
+#define DP_AWGN_STATE_MAGIC DP_FOURCC ('A', 'W', 'G', 'N')
+#define DP_AWGN_STATE_VERSION 2u
 
   size_t dp_awgn_state_bytes (const dp_awgn_state_t *state);
   void dp_awgn_get_state (const dp_awgn_state_t *state, void *blob);

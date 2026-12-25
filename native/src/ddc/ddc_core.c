@@ -12,11 +12,11 @@
  * RateConverter selects the cheapest cascade (CIC + optional HB +
  * polyphase) at create time, matching the rate automatically.
  *
- * The control-port variants replace dp_lo_steps with a per-sample dp_lo_step_ctrl
- * and dp_RateConverter_execute with dp_RateConverter_execute_ctrl; the push
- * forms do the same one sample at a time.  Nothing else differs — the two
- * ports are the LO's and the terminal stage's own accumulators, steered in
- * place.
+ * The control-port variants replace dp_lo_steps with a per-sample
+ * dp_lo_step_ctrl and dp_RateConverter_execute with
+ * dp_RateConverter_execute_ctrl; the push forms do the same one sample at a
+ * time.  Nothing else differs — the two ports are the LO's and the terminal
+ * stage's own accumulators, steered in place.
  */
 #include "doppler/ddc/ddc_core.h"
 #include "doppler/RateConverter/RateConverter_core.h"
@@ -73,8 +73,8 @@ ddc_ddc_new (double norm_freq, double rate, int compensate, int pulse,
 dp_ddc_state_t *
 dp_ddc_create (double norm_freq, double rate, int compensate)
 {
-  return ddc_ddc_new (norm_freq, rate, compensate, DP_RC_PULSE_NONE, 0.0, 0, 0.0,
-                      0, DP_RC_ARM_SAMPLED);
+  return ddc_ddc_new (norm_freq, rate, compensate, DP_RC_PULSE_NONE, 0.0, 0,
+                      0.0, 0, DP_RC_ARM_SAMPLED);
 }
 
 dp_ddc_state_t *
@@ -82,7 +82,8 @@ dp_ddc_create_matched (double norm_freq, double rate, int pulse, double beta,
                        size_t span, double pulse_sps, size_t num_phases)
 {
   return dp_ddc_create_matched_scaled (norm_freq, rate, pulse, beta, span,
-                                       pulse_sps, num_phases, DP_RC_ARM_SAMPLED);
+                                       pulse_sps, num_phases,
+                                       DP_RC_ARM_SAMPLED);
 }
 
 dp_ddc_state_t *
@@ -90,7 +91,8 @@ dp_ddc_create_matched_scaled (double norm_freq, double rate, int pulse,
                               double beta, size_t span, double pulse_sps,
                               size_t num_phases, int arms)
 {
-  if (pulse == DP_RC_PULSE_NONE) /* use dp_ddc_create() for a plain conversion */
+  if (pulse
+      == DP_RC_PULSE_NONE) /* use dp_ddc_create() for a plain conversion */
     return NULL;
   return ddc_ddc_new (norm_freq, rate, 1, pulse, beta, span, pulse_sps,
                       num_phases, arms);
@@ -227,8 +229,8 @@ dp_ddc_execute_ctrl (dp_ddc_state_t *s, const float _Complex *in, size_t n_in,
   if (!mix)
     return 0;
 
-  /* One LO step per input, carrying the frequency control.  dp_lo_step_ctrl with
-     ctrl == 0 is bit-identical to the vectorised dp_lo_steps() path (both
+  /* One LO step per input, carrying the frequency control.  dp_lo_step_ctrl
+     with ctrl == 0 is bit-identical to the vectorised dp_lo_steps() path (both
      index the same LUT off the same integer accumulator), so no fast path is
      worth the branch here. */
   DDC_SCALAR_MIX
@@ -362,7 +364,8 @@ dp_ddc_state_bytes (const dp_ddc_state_t *s)
 void
 dp_ddc_get_state (const dp_ddc_state_t *s, void *blob)
 {
-  DP_GET_OPEN (DP_DDC_STATE_MAGIC, DP_DDC_STATE_VERSION, dp_ddc_state_bytes (s));
+  DP_GET_OPEN (DP_DDC_STATE_MAGIC, DP_DDC_STATE_VERSION,
+               dp_ddc_state_bytes (s));
   dp_w_f64 (&_w, s->rc->rate); /* dp_ddc_extra_t */
   DP_W_CHILD (&_w, dp_lo, s->lo);
   DP_W_CHILD (&_w, dp_RateConverter, s->rc);
@@ -371,8 +374,10 @@ dp_ddc_get_state (const dp_ddc_state_t *s, void *blob)
 int
 dp_ddc_set_state (dp_ddc_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (DP_DDC_STATE_MAGIC, DP_DDC_STATE_VERSION, dp_ddc_state_bytes (s));
-  if (dp_r_f64 (&_r) != s->rc->rate) /* dp_ddc_extra_t.rate is the layout key */
+  DP_SET_OPEN (DP_DDC_STATE_MAGIC, DP_DDC_STATE_VERSION,
+               dp_ddc_state_bytes (s));
+  if (dp_r_f64 (&_r)
+      != s->rc->rate) /* dp_ddc_extra_t.rate is the layout key */
     return DP_ERR_INVALID;
   DP_R_CHILD (&_r, dp_lo, s->lo);
   DP_R_CHILD (&_r, dp_RateConverter, s->rc);

@@ -176,9 +176,9 @@ IMDMeasureObj_analyze (IMDMeasureObject *self, PyObject *args)
   /* nogil: GIL released across the pure-C kernel. Two calls on
    * one object may run at once only if its kernel allows it; a
    * teardown waits for a running call (gh-2272). */
-  const float *_ng0 = (const float *)PyArray_DATA (in_arr);
-  dp_imd_meas_t   _r;
-  void        *_jm_h = self->handle;
+  const float  *_ng0 = (const float *)PyArray_DATA (in_arr);
+  dp_imd_meas_t _r;
+  void         *_jm_h = self->handle;
   jm_inflight_enter (&self->_jm_inflight);
   Py_BEGIN_ALLOW_THREADS
     _r = dp_imdmeas_analyze (_jm_h, _ng0, n_in);

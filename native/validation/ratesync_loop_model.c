@@ -83,9 +83,9 @@ typedef struct
   long   reach;
   /* the bank */
   const dp_resamp_state_t *rs;
-  size_t                nt;
-  double                rinv[MAXT * MAXT];
-  double                s; /* input samples a symbol, nominal */
+  size_t                   nt;
+  double                   rinv[MAXT * MAXT];
+  double                   s; /* input samples a symbol, nominal */
   /* where the arms sit for a symbol starting at I0 */
   long   j_opt, j_blt;
   size_t p_blt;

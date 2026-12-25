@@ -40,7 +40,7 @@ void dp_nprmeas_destroy(dp_nprmeas_state_t *state);
 
 void dp_nprmeas_reset(dp_nprmeas_state_t *state);
 
-npr_meas_t dp_nprmeas_analyze(dp_nprmeas_state_t *state, const float *x, size_t n_in,
+dp_npr_meas_t dp_nprmeas_analyze(dp_nprmeas_state_t *state, const float *x, size_t n_in,
                            double active_lo, double active_hi, double notch_lo,
                            double notch_hi, double guard_hz);
 

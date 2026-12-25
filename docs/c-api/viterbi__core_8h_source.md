@@ -21,7 +21,7 @@ extern "C" {
 
 typedef struct
 {
-  conv_code_t code;   
+  dp_conv_code_t code;   
   size_t      depth;  
   uint32_t    nstate; 
   float   *pm;   
@@ -54,15 +54,15 @@ size_t dp_viterbi_decode(dp_viterbi_state_t *state, const float *in, size_t n_in
 /* ── hand-owned: the surface jm does not declare ───────────────────────────
  *
  * jm declares the lifecycle and `decode` from objects/viterbi.toml. What
- * follows is this component's own C API — the conv_code_t constructor its
+ * follows is this component's own C API — the dp_conv_code_t constructor its
  * internal callers use, node synchronization, and the state triplet (which
  * is hand-written per docs/design/state-serialization.md; the manifest's
  * `serializable` flag generates the PYTHON side over it).
  */
 
-dp_viterbi_state_t *dp_viterbi_create_code (const conv_code_t *c, size_t depth);
+dp_viterbi_state_t *dp_viterbi_create_code (const dp_conv_code_t *c, size_t depth);
 
-const conv_code_t *dp_viterbi_code (const dp_viterbi_state_t *s);
+const dp_conv_code_t *dp_viterbi_code (const dp_viterbi_state_t *s);
 
 size_t dp_viterbi_depth (const dp_viterbi_state_t *s);
 
@@ -75,14 +75,14 @@ typedef struct
   size_t   next;    
   size_t   symbols; 
   size_t   margin;  
-} node_sync_t;
+} dp_node_sync_t;
 
 size_t dp_node_sync_score (dp_viterbi_state_t *v, const float *llr, size_t n_llr);
 
 size_t dp_node_sync_scored_symbols (const dp_viterbi_state_t *v, size_t n_llr);
 
 int dp_node_sync_scan (dp_viterbi_state_t *v, const float *llr, size_t n_llr,
-                    node_sync_t *out);
+                    dp_node_sync_t *out);
 
 /* ── the state bytes interface ───────────────────────────────────────────
  *
@@ -94,8 +94,8 @@ int dp_node_sync_scan (dp_viterbi_state_t *v, const float *llr, size_t n_llr,
  * un-resumable. See docs/design/state-serialization.md.
  */
 
-#define VITERBI_STATE_MAGIC DP_FOURCC ('V', 'T', 'R', 'B')
-#define VITERBI_STATE_VERSION 2u
+#define DP_VITERBI_STATE_MAGIC DP_FOURCC ('V', 'T', 'R', 'B')
+#define DP_VITERBI_STATE_VERSION 2u
 
 size_t dp_viterbi_state_bytes (const dp_viterbi_state_t *s);
 

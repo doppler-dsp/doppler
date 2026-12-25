@@ -197,7 +197,10 @@ CLAIM_MAP: list[tuple[str, str]] = [
     ("phase_inc = floor(frac(norm_freq) x 2^32)", "§7 §12 §15, literals"),
     ("dp_lo_init is dp_lo_create without the allocation", "§9"),
     ("only the fractional part of norm_freq matters", "§12"),
-    ("dp_lo_step is bit-for-bit dp_lo_steps, one sample at a time", "§8 §9 §12"),
+    (
+        "dp_lo_step is bit-for-bit dp_lo_steps, one sample at a time",
+        "§8 §9 §12",
+    ),
     ("dp_lo_step_ctrl adds ctrl on top of phase_inc for this step", "§16 NEW"),
     ("dp_lo_step_ctrl does not persist ctrl", "§16 NEW"),
     ("dp_lo_step_ctrl at ctrl == 0 is bit-identical to dp_lo_step", "§16 NEW"),

@@ -315,8 +315,9 @@ symsync_state_ok (const dp_symsync_state_t *s)
 }
 
 DP_DEFINE_POD_STATE_TLM_CHECKED (dp_symsync, dp_symsync_state_t,
-                                 DP_SYMSYNC_STATE_MAGIC, DP_SYMSYNC_STATE_VERSION,
-                                 tlm, symsync_state_ok)
+                                 DP_SYMSYNC_STATE_MAGIC,
+                                 DP_SYMSYNC_STATE_VERSION, tlm,
+                                 symsync_state_ok)
 
 int
 dp_symsync_configure (dp_symsync_state_t *state, double bn, double zeta)

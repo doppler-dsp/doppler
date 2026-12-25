@@ -20,7 +20,7 @@ extern "C"
 {
 #endif
 
-#define BOXCAR_MAX_LEN 64
+#define DP_BOXCAR_MAX_LEN 64
 
   typedef struct
   {
@@ -30,7 +30,7 @@ extern "C"
     double gain;       
     float  scale;      
     float _Complex acc; 
-    float _Complex ring[BOXCAR_MAX_LEN]; 
+    float _Complex ring[DP_BOXCAR_MAX_LEN]; 
   } dp_boxcar_state_t;
 
   JM_FORCEINLINE JM_HOT float _Complex
@@ -46,7 +46,7 @@ extern "C"
   JM_FORCEINLINE int
   dp_boxcar_state_ok (const dp_boxcar_state_t *s)
   {
-    return s->len <= BOXCAR_MAX_LEN && s->pos < (s->len ? s->len : 1);
+    return s->len <= DP_BOXCAR_MAX_LEN && s->pos < (s->len ? s->len : 1);
   }
 
   JM_FORCEINLINE void
@@ -76,8 +76,8 @@ extern "C"
   /* ── Serializable state (standard bytes interface; see dp_state.h)
    * ────────── Pointer-free POD struct, so a whole-struct snapshot resumes
    * exactly. */
-#define BOXCAR_STATE_MAGIC DP_FOURCC ('B', 'O', 'X', 'C')
-#define BOXCAR_STATE_VERSION 1u
+#define DP_BOXCAR_STATE_MAGIC DP_FOURCC ('B', 'O', 'X', 'C')
+#define DP_BOXCAR_STATE_VERSION 1u
 
   size_t dp_boxcar_state_bytes (const dp_boxcar_state_t *s);
   void dp_boxcar_get_state (const dp_boxcar_state_t *s, void *blob);

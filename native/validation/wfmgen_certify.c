@@ -68,14 +68,14 @@ static size_t
 render (const scene_t *sc, float complex *out)
 {
   dp_wfm_source_t src = DP_WFM_SOURCE_DEFAULTS;
-  src.type         = sc->type;
-  src.freq         = SCENE_FREQ;
+  src.type            = sc->type;
+  src.freq            = SCENE_FREQ;
 
   dp_wfm_segment_t seg = { 0 };
-  seg.sources       = &src;
-  seg.n_sources     = 1;
-  seg.fs            = SCENE_FS;
-  seg.num_samples   = SCENE_N;
+  seg.sources          = &src;
+  seg.n_sources        = 1;
+  seg.fs               = SCENE_FS;
+  seg.num_samples      = SCENE_N;
 
   dp_wfm_compose_state_t *c = dp_wfm_compose_create (&seg, 1, 0, 0);
   if (!c)

@@ -102,8 +102,8 @@ _Complex-double (cf64) delay line on a mirrored power-of-two ring._ [More...](#d
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**DELAY\_STATE\_MAGIC**](delay__core_8h.md#define-delay_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('D','L','A','Y')`<br>_State-blob magic ("DLAY"); set\_state() rejects any other._  |
-| define  | [**DELAY\_STATE\_VERSION**](delay__core_8h.md#define-delay_state_version)  `1u`<br>_State-blob layout version; bumped when the payload changes._  |
+| define  | [**DP\_DELAY\_STATE\_MAGIC**](delay__core_8h.md#define-dp_delay_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('D','L','A','Y')`<br>_State-blob magic ("DLAY"); set\_state() rejects any other._  |
+| define  | [**DP\_DELAY\_STATE\_VERSION**](delay__core_8h.md#define-dp_delay_state_version)  `1u`<br>_State-blob layout version; bumped when the payload changes._  |
 
 ## Detailed Description
 
@@ -600,11 +600,11 @@ void dp_delay_write (
 
 
 
-### define DELAY\_STATE\_MAGIC 
+### define DP\_DELAY\_STATE\_MAGIC 
 
 _State-blob magic ("DLAY"); set\_state() rejects any other._ 
 ```C++
-#define DELAY_STATE_MAGIC `DP_FOURCC ('D','L','A','Y')`
+#define DP_DELAY_STATE_MAGIC `DP_FOURCC ('D','L','A','Y')`
 ```
 
 
@@ -614,11 +614,11 @@ _State-blob magic ("DLAY"); set\_state() rejects any other._
 
 
 
-### define DELAY\_STATE\_VERSION 
+### define DP\_DELAY\_STATE\_VERSION 
 
 _State-blob layout version; bumped when the payload changes._ 
 ```C++
-#define DELAY_STATE_VERSION `1u`
+#define DP_DELAY_STATE_VERSION `1u`
 ```
 
 

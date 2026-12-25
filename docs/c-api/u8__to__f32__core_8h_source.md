@@ -18,10 +18,11 @@
 extern "C" {
 #endif
 
-typedef enum {
-    U8_TO_F32_SHIFT    = 0, 
-    U8_TO_F32_MIDPOINT = 1  
-} u8_to_f32_mode_t;
+typedef enum
+{
+  DP_U8_TO_F32_SHIFT    = 0, 
+  DP_U8_TO_F32_MIDPOINT = 1  
+} dp_u8_to_f32_mode_t;
 
 typedef struct {
     int   mode;   
@@ -35,7 +36,7 @@ void dp_u8_to_f32_destroy(dp_u8_to_f32_state_t *state);
 void dp_u8_to_f32_reset(dp_u8_to_f32_state_t *state);
 
 JM_FORCEINLINE float
-u8_to_f32_shift(uint8_t x)
+dp_u8_to_f32_shift(uint8_t x)
 {
     /* 2^-7, spelled as an exact quotient rather than `0x1p-7f`: a
      * hexadecimal float literal is C99 and C++17, and this header is
@@ -45,7 +46,7 @@ u8_to_f32_shift(uint8_t x)
 }
 
 JM_FORCEINLINE float
-u8_to_f32_midpoint(const dp_u8_to_f32_state_t *state, uint8_t x)
+dp_u8_to_f32_midpoint(const dp_u8_to_f32_state_t *state, uint8_t x)
 {
     return ((float)x - 127.5f) * state->iscale;
 }
@@ -53,8 +54,9 @@ u8_to_f32_midpoint(const dp_u8_to_f32_state_t *state, uint8_t x)
 JM_FORCEINLINE JM_HOT float
 dp_u8_to_f32_step(const dp_u8_to_f32_state_t *state, uint8_t x)
 {
-    return state->mode == U8_TO_F32_MIDPOINT ? u8_to_f32_midpoint(state, x)
-                                             : u8_to_f32_shift(x);
+  return state->mode == DP_U8_TO_F32_MIDPOINT
+             ? dp_u8_to_f32_midpoint (state, x)
+             : dp_u8_to_f32_shift (x);
 }
 
 void dp_u8_to_f32_steps(

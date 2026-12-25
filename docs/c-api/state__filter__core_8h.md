@@ -69,7 +69,7 @@ _A filter over an explicit state vector (the frequency estimate and its rate): t
 |  void | [**dp\_state\_filter\_init**](#function-dp_state_filter_init) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double bn, double t) <br>_Initialise a filter in place (no allocation)._  |
 |  double | [**dp\_state\_filter\_loop\_bandwidth**](#function-dp_state_filter_loop_bandwidth) (int order, double kp, double ki, double kr, double delay, double gain) <br>_The exact delivered noise bandwidth of that loop, in cycles per update:_ `Bn = (1/2) * sum h[n]^2` _of its impulse response. The phase is the oscillator's at the detector instant, the phase the error is formed from; the phase just after the proportional step of the same update has a smaller sum of squares (design page section 11.1, which gives the ratio)._ |
 |  int | [**dp\_state\_filter\_loop\_stable**](#function-dp_state_filter_loop_stable) (int order, double kp, double ki, double kr, double delay, double gain) <br>_Whether a loop of this order with these gains is stable._  |
-|  int | [**dp\_state\_filter\_params\_ok**](#function-dp_state_filter_params_ok) (double bn, double t) <br>_The domain the loop is defined on:_ `bn >= 0` _,_`t > 0` _, both finite, and_`bn*t` _zero or between STATE\_FILTER\_BNT\_MIN and STATE\_FILTER\_BNT\_MAX._ |
+|  int | [**dp\_state\_filter\_params\_ok**](#function-dp_state_filter_params_ok) (double bn, double t) <br>_The domain the loop is defined on:_ `bn >= 0` _,_`t > 0` _, both finite, and_`bn*t` _zero or between DP\_STATE\_FILTER\_BNT\_MIN and DP\_STATE\_FILTER\_BNT\_MAX._ |
 |  const char \* | [**dp\_state\_filter\_params\_why**](#function-dp_state_filter_params_why) (double bn, double t) <br>_The reason (_ `bn` _,_`t` _) is outside the domain, naming the argument, or NULL when it is inside._ |
 |  void | [**dp\_state\_filter\_reset**](#function-dp_state_filter_reset) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state) <br>_Zero the frequency and rate estimates, keeping the gains._  |
 |  int | [**dp\_state\_filter\_set\_state**](#function-dp_state_filter_set_state) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, const void \* blob) <br>_Restore state; DP\_OK, or DP\_ERR\_INVALID if the blob is refused. The envelope is checked, the flavor word must be 0, and the payload is decoded into a temporary and accepted only when_ [_**dp\_state\_filter\_state\_ok()**_](state__filter__core_8h.md#function-dp_state_filter_state_ok) _accepts it. The estimates are not checked: a NaN in them is garbage in. A refused blob leaves_`state` _unchanged._ |
@@ -110,16 +110,16 @@ _A filter over an explicit state vector (the frequency estimate and its rate): t
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**STATE\_FILTER\_BNT\_MAX**](state__filter__core_8h.md#define-state_filter_bnt_max)  `0.12`<br>_See STATE\_FILTER\_K\_MIN._  |
-| define  | [**STATE\_FILTER\_BNT\_MIN**](state__filter__core_8h.md#define-state_filter_bnt_min)  `1e-30`<br>_The smallest nonzero_ `bn*t` _the filter accepts._ |
-| define  | [**STATE\_FILTER\_DELAY\_LIMIT**](state__filter__core_8h.md#define-state_filter_delay_limit)  `4.0`<br>_The largest detector delay, in updates, the exact functions take._  |
-| define  | [**STATE\_FILTER\_DELAY\_MAX**](state__filter__core_8h.md#define-state_filter_delay_max)  `2.0`<br>_See STATE\_FILTER\_K\_MIN._  |
-| define  | [**STATE\_FILTER\_K\_MAX**](state__filter__core_8h.md#define-state_filter_k_max)  `2.0`<br>_See STATE\_FILTER\_K\_MIN._  |
-| define  | [**STATE\_FILTER\_K\_MIN**](state__filter__core_8h.md#define-state_filter_k_min)  `0.5`<br>_The stability rectangle the automatic case is good for._  |
-| define  | [**STATE\_FILTER\_SHAPE\_A**](state__filter__core_8h.md#define-state_filter_shape_a)  `2.0`<br>_The shape of the loop: the analog prototype is_ `s^3 + B*w0*s^2 + A*w0^2*s + w0^3` _._ |
-| define  | [**STATE\_FILTER\_SHAPE\_B**](state__filter__core_8h.md#define-state_filter_shape_b)  `2.0`<br>_See STATE\_FILTER\_SHAPE\_A._  |
-| define  | [**STATE\_FILTER\_STATE\_MAGIC**](state__filter__core_8h.md#define-state_filter_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('S', 'F', 'L', 'T')`<br> |
-| define  | [**STATE\_FILTER\_STATE\_VERSION**](state__filter__core_8h.md#define-state_filter_state_version)  `1u`<br> |
+| define  | [**DP\_STATE\_FILTER\_BNT\_MAX**](state__filter__core_8h.md#define-dp_state_filter_bnt_max)  `0.12`<br>_See DP\_STATE\_FILTER\_K\_MIN._  |
+| define  | [**DP\_STATE\_FILTER\_BNT\_MIN**](state__filter__core_8h.md#define-dp_state_filter_bnt_min)  `1e-30`<br>_The smallest nonzero_ `bn*t` _the filter accepts._ |
+| define  | [**DP\_STATE\_FILTER\_DELAY\_LIMIT**](state__filter__core_8h.md#define-dp_state_filter_delay_limit)  `4.0`<br>_The largest detector delay, in updates, the exact functions take._  |
+| define  | [**DP\_STATE\_FILTER\_DELAY\_MAX**](state__filter__core_8h.md#define-dp_state_filter_delay_max)  `2.0`<br>_See DP\_STATE\_FILTER\_K\_MIN._  |
+| define  | [**DP\_STATE\_FILTER\_K\_MAX**](state__filter__core_8h.md#define-dp_state_filter_k_max)  `2.0`<br>_See DP\_STATE\_FILTER\_K\_MIN._  |
+| define  | [**DP\_STATE\_FILTER\_K\_MIN**](state__filter__core_8h.md#define-dp_state_filter_k_min)  `0.5`<br>_The stability rectangle the automatic case is good for._  |
+| define  | [**DP\_STATE\_FILTER\_SHAPE\_A**](state__filter__core_8h.md#define-dp_state_filter_shape_a)  `2.0`<br>_The shape of the loop: the analog prototype is_ `s^3 + B*w0*s^2 + A*w0^2*s + w0^3` _._ |
+| define  | [**DP\_STATE\_FILTER\_SHAPE\_B**](state__filter__core_8h.md#define-dp_state_filter_shape_b)  `2.0`<br>_See DP\_STATE\_FILTER\_SHAPE\_A._  |
+| define  | [**DP\_STATE\_FILTER\_STATE\_MAGIC**](state__filter__core_8h.md#define-dp_state_filter_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('S', 'F', 'L', 'T')`<br> |
+| define  | [**DP\_STATE\_FILTER\_STATE\_VERSION**](state__filter__core_8h.md#define-dp_state_filter_state_version)  `1u`<br> |
 
 ## Detailed Description
 
@@ -131,7 +131,7 @@ An error `e` in, a control value out, with two accumulators in cascade:  so `F(z
 
 
 
-The three gains come from a loop noise bandwidth `bn` (cycles per sample) and an update period `t` (samples), with no other coefficient to pick. The loop's shape is fixed: the analog prototype `s^3 + b*w0*s^2 + a*w0^2*s + w0^3` with `STATE_FILTER_SHAPE_A` and `STATE_FILTER_SHAPE_B` (a Butterworth placement) has the gains `kp = b*th`, `ki = a*th^2`, `kr = th^3`. The scale `th` is SOLVED so that the exact noise bandwidth of the discrete loop equals `bn*t`: the delivered bandwidth is the one asked for at a detector delay of zero, with no excess to correct for. The derivation is docs/design/loop-filter.md section 11.1.
+The three gains come from a loop noise bandwidth `bn` (cycles per sample) and an update period `t` (samples), with no other coefficient to pick. The loop's shape is fixed: the analog prototype `s^3 + b*w0*s^2 + a*w0^2*s + w0^3` with `DP_STATE_FILTER_SHAPE_A` and `DP_STATE_FILTER_SHAPE_B` (a Butterworth placement) has the gains `kp = b*th`, `ki = a*th^2`, `kr = th^3`. The scale `th` is SOLVED so that the exact noise bandwidth of the discrete loop equals `bn*t`: the delivered bandwidth is the one asked for at a detector delay of zero, with no excess to correct for. The derivation is docs/design/loop-filter.md section 11.1.
 
 
 
@@ -139,7 +139,7 @@ The three gains come from a loop noise bandwidth `bn` (cycles per sample) and an
 
 
 
-Like the second-order filter, the promise assumes a unit-gain loop: the contract is stated on [**dp\_state\_filter\_create\_why()**](state__filter__core_8h.md#function-dp_state_filter_create_why) (and so on the Python class's docstring) and in docs/design/loop-filter.md section 3. A third-order loop is CONDITIONALLY stable in the loop gain `K` (the discriminator slope times the oscillator gain): it needs `K` above a lower edge near `1/(a*b)` of nominal, and the sampled loop has an upper edge that falls with the detector's delay. [**dp\_state\_filter\_create()**](state__filter__core_8h.md#function-dp_state_filter_create) accepts a `bn*t` up to STATE\_FILTER\_BNT\_MAX, the largest for which the loop is stable at every gain from STATE\_FILTER\_K\_MIN to STATE\_FILTER\_K\_MAX and every detector delay up to STATE\_FILTER\_DELAY\_MAX updates. The object cannot see the gain or the delay: a discriminator whose slope is below the lower edge breaks the loop with no error reported. [**dp\_state\_filter\_stable()**](state__filter__core_8h.md#function-dp_state_filter_stable) and [**dp\_state\_filter\_bandwidth()**](state__filter__core_8h.md#function-dp_state_filter_bandwidth) answer for a gain and delay you know.
+Like the second-order filter, the promise assumes a unit-gain loop: the contract is stated on [**dp\_state\_filter\_create\_why()**](state__filter__core_8h.md#function-dp_state_filter_create_why) (and so on the Python class's docstring) and in docs/design/loop-filter.md section 3. A third-order loop is CONDITIONALLY stable in the loop gain `K` (the discriminator slope times the oscillator gain): it needs `K` above a lower edge near `1/(a*b)` of nominal, and the sampled loop has an upper edge that falls with the detector's delay. [**dp\_state\_filter\_create()**](state__filter__core_8h.md#function-dp_state_filter_create) accepts a `bn*t` up to DP\_STATE\_FILTER\_BNT\_MAX, the largest for which the loop is stable at every gain from DP\_STATE\_FILTER\_K\_MIN to DP\_STATE\_FILTER\_K\_MAX and every detector delay up to DP\_STATE\_FILTER\_DELAY\_MAX updates. The object cannot see the gain or the delay: a discriminator whose slope is below the lower edge breaks the loop with no error reported. [**dp\_state\_filter\_stable()**](state__filter__core_8h.md#function-dp_state_filter_stable) and [**dp\_state\_filter\_bandwidth()**](state__filter__core_8h.md#function-dp_state_filter_bandwidth) answer for a gain and delay you know.
 
 
 The state struct is public so a tracker can embed it by value, as with [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md), and drive it with [**dp\_state\_filter\_init()**](state__filter__core_8h.md#function-dp_state_filter_init) and the inline [**dp\_state\_filter\_step()**](state__filter__core_8h.md#function-dp_state_filter_step).
@@ -467,7 +467,7 @@ void dp_state_filter_init (
 
 
 
-Computes the gains for `bn` and `t` and stores both. Does **not** touch `integ` or `rate`, so it doubles as a reconfigure that preserves lock. Arguments are NOT validated here, on purpose, as in [**dp\_loop\_filter\_init()**](loop__filter__core_8h.md#function-dp_loop_filter_init): the embedder checks [**dp\_state\_filter\_params\_ok()**](state__filter__core_8h.md#function-dp_state_filter_params_ok) first. An argument outside it gives gains no stability claim is made for (past STATE\_FILTER\_BNT\_MAX the corner of the rectangle goes unstable, but only well past it: the exact bound is about 0.1248).
+Computes the gains for `bn` and `t` and stores both. Does **not** touch `integ` or `rate`, so it doubles as a reconfigure that preserves lock. Arguments are NOT validated here, on purpose, as in [**dp\_loop\_filter\_init()**](loop__filter__core_8h.md#function-dp_loop_filter_init): the embedder checks [**dp\_state\_filter\_params\_ok()**](state__filter__core_8h.md#function-dp_state_filter_params_ok) first. An argument outside it gives gains no stability claim is made for (past DP\_STATE\_FILTER\_BNT\_MAX the corner of the rectangle goes unstable, but only well past it: the exact bound is about 0.1248).
 
 
 
@@ -516,7 +516,7 @@ Solved exactly (a discrete Lyapunov equation), not summed. For order 2 at `delay
 * `kp` Proportional gain. 
 * `ki` Frequency-path gain. 
 * `kr` Rate-path gain (order 3). 
-* `delay` Detector delay in updates, from 0 to STATE\_FILTER\_DELAY\_LIMIT. 
+* `delay` Detector delay in updates, from 0 to DP\_STATE\_FILTER\_DELAY\_LIMIT. 
 * `gain` Loop gain as a multiple of nominal, &gt; 0. 
 
 
@@ -566,7 +566,7 @@ Both answers come from one computation in `double` on every platform: the loop's
 The decision rule is exact: after each pass the largest absolute entry of the balanced `A^(2^j)` is read. Below 1e-12 the loop is stable and the sum is complete (every later term is under 1e-24 of the last). Non-finite or above 1e150 the loop is not stable, and the function returns 0 there, before overflow can make any entry NaN. After 64 passes without either, the loop is not stable (a pole at radius `1 - delta` is decided in about `log2 (40/delta)` passes, so the cap reaches `delta` near 1e-17). A pole within about 1e-12 of the unit circle is within rounding of it, and the answer there is not guaranteed either way; a marginal loop (a gain at zero, a pole at `z = 1`) never goes to zero and reads as not stable.
 
 
-What the tests run, and what they do not: the exact bandwidth at delay 0 and loop gain 1 against the bandwidth asked for, from `bn*t` 1e-6 to STATE\_FILTER\_BNT\_MAX (1203 cells, within 1e-9; not claimed below 1e-6, which is above STATE\_FILTER\_BNT\_MIN); the verdict and the bandwidth against a simulation of the real step at one design loop (`bn*t` 0.03) for delays 0, 0.5, 1, 1.25, 2 and 3 and loop gains 1, 0.7 and 1.6; loops built at a known radius either side of 1 (1e-6 and 1e-9); and gains off the design manifold (a Kalman filter's gains while its covariance converges, `bn*t` 1e-3 to 0.08) against a simulation of the loop's own state recursion. The full sweep (every `bn*t` from the floor to the bound, delays 0 to 4, loop gains 0.5 to 2) is not run.
+What the tests run, and what they do not: the exact bandwidth at delay 0 and loop gain 1 against the bandwidth asked for, from `bn*t` 1e-6 to DP\_STATE\_FILTER\_BNT\_MAX (1203 cells, within 1e-9; not claimed below 1e-6, which is above DP\_STATE\_FILTER\_BNT\_MIN); the verdict and the bandwidth against a simulation of the real step at one design loop (`bn*t` 0.03) for delays 0, 0.5, 1, 1.25, 2 and 3 and loop gains 1, 0.7 and 1.6; loops built at a known radius either side of 1 (1e-6 and 1e-9); and gains off the design manifold (a Kalman filter's gains while its covariance converges, `bn*t` 1e-3 to 0.08) against a simulation of the loop's own state recursion. The full sweep (every `bn*t` from the floor to the bound, delays 0 to 4, loop gains 0.5 to 2) is not run.
 
 
 
@@ -578,7 +578,7 @@ What the tests run, and what they do not: the exact bandwidth at delay 0 and loo
 * `kp` Proportional gain. 
 * `ki` Frequency-path gain. 
 * `kr` Rate-path gain (order 3). 
-* `delay` Detector delay in updates, from 0 to STATE\_FILTER\_DELAY\_LIMIT. 
+* `delay` Detector delay in updates, from 0 to DP\_STATE\_FILTER\_DELAY\_LIMIT. 
 * `gain` Loop gain as a multiple of nominal, &gt; 0. 
 
 
@@ -599,7 +599,7 @@ What the tests run, and what they do not: the exact bandwidth at delay 0 and loo
 
 ### function dp\_state\_filter\_params\_ok 
 
-_The domain the loop is defined on:_ `bn >= 0` _,_`t > 0` _, both finite, and_`bn*t` _zero or between STATE\_FILTER\_BNT\_MIN and STATE\_FILTER\_BNT\_MAX._
+_The domain the loop is defined on:_ `bn >= 0` _,_`t > 0` _, both finite, and_`bn*t` _zero or between DP\_STATE\_FILTER\_BNT\_MIN and DP\_STATE\_FILTER\_BNT\_MAX._
 ```C++
 int dp_state_filter_params_ok (
     double bn,
@@ -1019,11 +1019,11 @@ Equivalent to [**dp\_state\_filter\_step()**](state__filter__core_8h.md#function
 
 
 
-### define STATE\_FILTER\_BNT\_MAX 
+### define DP\_STATE\_FILTER\_BNT\_MAX 
 
-_See STATE\_FILTER\_K\_MIN._ 
+_See DP\_STATE\_FILTER\_K\_MIN._ 
 ```C++
-#define STATE_FILTER_BNT_MAX `0.12`
+#define DP_STATE_FILTER_BNT_MAX `0.12`
 ```
 
 
@@ -1033,11 +1033,11 @@ _See STATE\_FILTER\_K\_MIN._
 
 
 
-### define STATE\_FILTER\_BNT\_MIN 
+### define DP\_STATE\_FILTER\_BNT\_MIN 
 
 _The smallest nonzero_ `bn*t` _the filter accepts._
 ```C++
-#define STATE_FILTER_BNT_MIN `1e-30`
+#define DP_STATE_FILTER_BNT_MIN `1e-30`
 ```
 
 
@@ -1051,11 +1051,11 @@ Below it the gains `th`, `a*th^2` and `th^3` approach the underflow of a double 
 
 
 
-### define STATE\_FILTER\_DELAY\_LIMIT 
+### define DP\_STATE\_FILTER\_DELAY\_LIMIT 
 
 _The largest detector delay, in updates, the exact functions take._ 
 ```C++
-#define STATE_FILTER_DELAY_LIMIT `4.0`
+#define DP_STATE_FILTER_DELAY_LIMIT `4.0`
 ```
 
 
@@ -1065,11 +1065,11 @@ _The largest detector delay, in updates, the exact functions take._
 
 
 
-### define STATE\_FILTER\_DELAY\_MAX 
+### define DP\_STATE\_FILTER\_DELAY\_MAX 
 
-_See STATE\_FILTER\_K\_MIN._ 
+_See DP\_STATE\_FILTER\_K\_MIN._ 
 ```C++
-#define STATE_FILTER_DELAY_MAX `2.0`
+#define DP_STATE_FILTER_DELAY_MAX `2.0`
 ```
 
 
@@ -1079,11 +1079,11 @@ _See STATE\_FILTER\_K\_MIN._
 
 
 
-### define STATE\_FILTER\_K\_MAX 
+### define DP\_STATE\_FILTER\_K\_MAX 
 
-_See STATE\_FILTER\_K\_MIN._ 
+_See DP\_STATE\_FILTER\_K\_MIN._ 
 ```C++
-#define STATE_FILTER_K_MAX `2.0`
+#define DP_STATE_FILTER_K_MAX `2.0`
 ```
 
 
@@ -1093,16 +1093,16 @@ _See STATE\_FILTER\_K\_MIN._
 
 
 
-### define STATE\_FILTER\_K\_MIN 
+### define DP\_STATE\_FILTER\_K\_MIN 
 
 _The stability rectangle the automatic case is good for._ 
 ```C++
-#define STATE_FILTER_K_MIN `0.5`
+#define DP_STATE_FILTER_K_MIN `0.5`
 ```
 
 
 
-The loop is stable at every loop gain from STATE\_FILTER\_K\_MIN to STATE\_FILTER\_K\_MAX times nominal and every detector delay from 0 to STATE\_FILTER\_DELAY\_MAX updates (exactly at an integer delay; between integers under the interpolation model of [**dp\_state\_filter\_loop\_stable()**](state__filter__core_8h.md#function-dp_state_filter_loop_stable)), for `bn*t` up to STATE\_FILTER\_BNT\_MAX. `K_MIN` is the floor the automatic case covers for a detector whose slope falls with signal-to-noise ratio: a requirement, with no measured source of that slope on main yet (the async receiver's pull-in validator will print one, #3135); `DELAY_MAX` covers the delay a detector that updates on a sample grid sweeps through. The bound is the largest `bn*t` for which the exact stability test passes at the upper corner (`K_MAX`, `DELAY_MAX`), rounded down; the C test derives it from [**dp\_state\_filter\_loop\_stable()**](state__filter__core_8h.md#function-dp_state_filter_loop_stable) rather than restating it.
+The loop is stable at every loop gain from DP\_STATE\_FILTER\_K\_MIN to DP\_STATE\_FILTER\_K\_MAX times nominal and every detector delay from 0 to DP\_STATE\_FILTER\_DELAY\_MAX updates (exactly at an integer delay; between integers under the interpolation model of [**dp\_state\_filter\_loop\_stable()**](state__filter__core_8h.md#function-dp_state_filter_loop_stable)), for `bn*t` up to DP\_STATE\_FILTER\_BNT\_MAX. `K_MIN` is the floor the automatic case covers for a detector whose slope falls with signal-to-noise ratio: a requirement, with no measured source of that slope on main yet (the async receiver's pull-in validator will print one, #3135); `DELAY_MAX` covers the delay a detector that updates on a sample grid sweeps through. The bound is the largest `bn*t` for which the exact stability test passes at the upper corner (`K_MAX`, `DELAY_MAX`), rounded down; the C test derives it from [**dp\_state\_filter\_loop\_stable()**](state__filter__core_8h.md#function-dp_state_filter_loop_stable) rather than restating it.
 
 
 What `K_MIN` constrains is the claim, not the predicate: the lower gain edge is set by the shape (about `1/(A*B)` of nominal, a little higher with delay), so no `bn*t` bound can move it, and the predicate bounds `bn*t` from the upper corner alone. The C test asserts that the measured lower edge at the bound, at every delay up to `DELAY_MAX`, is below `K_MIN`, and prints the margin. At the bound that edge is 0.236 of nominal at a delay of zero and 0.310 at `DELAY_MAX`, 4.1 dB under `K_MIN`. 
@@ -1114,11 +1114,11 @@ What `K_MIN` constrains is the claim, not the predicate: the lower gain edge is 
 
 
 
-### define STATE\_FILTER\_SHAPE\_A 
+### define DP\_STATE\_FILTER\_SHAPE\_A 
 
 _The shape of the loop: the analog prototype is_ `s^3 + B*w0*s^2 + A*w0^2*s + w0^3` _._
 ```C++
-#define STATE_FILTER_SHAPE_A `2.0`
+#define DP_STATE_FILTER_SHAPE_A `2.0`
 ```
 
 
@@ -1132,11 +1132,11 @@ Both constants live here and nowhere else; a different placement is a change of 
 
 
 
-### define STATE\_FILTER\_SHAPE\_B 
+### define DP\_STATE\_FILTER\_SHAPE\_B 
 
-_See STATE\_FILTER\_SHAPE\_A._ 
+_See DP\_STATE\_FILTER\_SHAPE\_A._ 
 ```C++
-#define STATE_FILTER_SHAPE_B `2.0`
+#define DP_STATE_FILTER_SHAPE_B `2.0`
 ```
 
 
@@ -1146,10 +1146,10 @@ _See STATE\_FILTER\_SHAPE\_A._
 
 
 
-### define STATE\_FILTER\_STATE\_MAGIC 
+### define DP\_STATE\_FILTER\_STATE\_MAGIC 
 
 ```C++
-#define STATE_FILTER_STATE_MAGIC `DP_FOURCC ('S', 'F', 'L', 'T')`
+#define DP_STATE_FILTER_STATE_MAGIC `DP_FOURCC ('S', 'F', 'L', 'T')`
 ```
 
 
@@ -1163,10 +1163,10 @@ State-blob magic ("SFLT") checked by [**dp\_state\_filter\_set\_state()**](state
 
 
 
-### define STATE\_FILTER\_STATE\_VERSION 
+### define DP\_STATE\_FILTER\_STATE\_VERSION 
 
 ```C++
-#define STATE_FILTER_STATE_VERSION `1u`
+#define DP_STATE_FILTER_STATE_VERSION `1u`
 ```
 
 

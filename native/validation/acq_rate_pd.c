@@ -116,8 +116,8 @@ static void
 lfm_preamble (void)
 {
   dp_wfm_synth_state_t *g = dp_xnn (
-      dp_wfm_synth_create (DP_WFM_SYNTH_CHIRP, 1.0, -0.25, DP_WFM_SYNTH_SNR_CLEAN, 0,
-                           1, 8, 7, 0, 0, 0.25));
+      dp_wfm_synth_create (DP_WFM_SYNTH_CHIRP, 1.0, -0.25,
+                           DP_WFM_SYNTH_SNR_CLEAN, 0, 1, 8, 7, 0, 0, 0.25));
   dp_wfm_synth_set_chirp_span (g, N);
   dp_wfm_synth_steps (g, ZC, N);
   dp_wfm_synth_destroy (g);
@@ -135,8 +135,8 @@ static int
 pn_preamble (void)
 {
   dp_wfm_synth_state_t *g = dp_xnn (
-      dp_wfm_synth_create (DP_WFM_SYNTH_PN, 1.0, 0.0, DP_WFM_SYNTH_SNR_CLEAN, 0, 1,
-                           1, 7, dp_mls_poly (7), 0, 0.0));
+      dp_wfm_synth_create (DP_WFM_SYNTH_PN, 1.0, 0.0, DP_WFM_SYNTH_SNR_CLEAN,
+                           0, 1, 1, 7, dp_mls_poly (7), 0, 0.0));
   dp_wfm_synth_steps (g, ZC, N);
   dp_wfm_synth_destroy (g);
   for (size_t lag = 0; lag < N; lag++)
@@ -265,7 +265,8 @@ measure_pd (size_t rh, int midpoint, double cn0, int trials, uint32_t seed)
       int hit = 0;
       for (size_t k = 0; k < dp_burst_capture_ready (s); k++)
         {
-          const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (s, k);
+          const dp_burst_capture_event_t *ev
+              = dp_burst_capture_event_at (s, k);
           if (ev
               && fabs ((double)ev->preamble_start - ((double)at + frac))
                      <= TOL)
@@ -652,7 +653,8 @@ measure_event_rate (size_t rh, double design, double sig, double base,
       (void)dp_burst_capture_push (s, x, len, out, cap);
       for (size_t k = 0; k < dp_burst_capture_ready (s); k++)
         {
-          const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (s, k);
+          const dp_burst_capture_event_t *ev
+              = dp_burst_capture_event_at (s, k);
           if (!ev
               || fabs ((double)ev->preamble_start - ((double)at + frac)) > TOL)
             continue;

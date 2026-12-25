@@ -481,7 +481,8 @@ one_handover (const uint8_t *code, double fc, double cn0, double rate,
       hit->edge_code = edge_code;
       hit->turns     = turns;
       hit->in_window = dp_air_frame_class (&air, 0, ts.symbol);
-      hit->reach = DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (rx->bn_carrier, chip, SF);
+      hit->reach
+          = DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ (rx->bn_carrier, chip, SF);
     }
   dp_air_free (&air);
   dp_async_dsss_receiver_destroy (rx);
@@ -522,9 +523,9 @@ handover_rows (const uint8_t *code, double fc, double esn0, double rate,
                   hb);
       }
   DP_CHECK_MSG (stuck == 0, "every hand-over dwell leaves refining");
-  DP_CHECK_MSG (sb[DP_ASYNC_DSSS_RX_HO_FINE] + sb[DP_ASYNC_DSSS_RX_HO_NONE] + stuck
-                    == n,
-                "a hand-over is the fine estimate");
+  DP_CHECK_MSG (
+      sb[DP_ASYNC_DSSS_RX_HO_FINE] + sb[DP_ASYNC_DSSS_RX_HO_NONE] + stuck == n,
+      "a hand-over is the fine estimate");
   /* Without these a count of no refusals shows nothing (doppler#4044). */
   if (n >= 200)
     DP_CHECK_MSG (mid > 0, "some dwells turn sign in mid first period");
@@ -731,7 +732,8 @@ fallback_sweep (int m)
                is the same at any chunking, and a refused receiver's search
                is then read before it can restart again. */
             for (size_t at = 0;
-                 rx->state == DP_ASYNC_DSSS_RX_REFINING && at + 32 <= n; at += 32)
+                 rx->state == DP_ASYNC_DSSS_RX_REFINING && at + 32 <= n;
+                 at += 32)
               (void)dp_async_dsss_receiver_steps (rx, x + at, 32, out, n);
             const int kept = dp_async_dsss_receiver_get_tracking (rx) == 1;
             if (!kept && rx->refused_hits != 1)

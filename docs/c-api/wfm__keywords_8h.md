@@ -31,7 +31,7 @@ _BLUE extended-header keywords — the X-Midas binary tag/value codec._ [More...
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**wfm\_keyword\_t**](structwfm__keyword__t.md) <br> |
+| struct | [**dp\_wfm\_keyword\_t**](structdp__wfm__keyword__t.md) <br> |
 
 
 
@@ -59,7 +59,7 @@ _BLUE extended-header keywords — the X-Midas binary tag/value codec._ [More...
 | Type | Name |
 | ---: | :--- |
 |  int | [**dp\_wfm\_kw\_check\_standard**](#function-dp_wfm_kw_check_standard) (const char \* tag, char type, const void \* value, size\_t count) <br>_Advisory conformance check for the standard BLUE keywords._  |
-|  int | [**dp\_wfm\_kw\_decode**](#function-dp_wfm_kw_decode) (const uint8\_t \* p, size\_t avail, int be, [**wfm\_keyword\_t**](structwfm__keyword__t.md) \* out, size\_t \* consumed) <br>_Decode the keyword at_ `p` _, allocating its value._ |
+|  int | [**dp\_wfm\_kw\_decode**](#function-dp_wfm_kw_decode) (const uint8\_t \* p, size\_t avail, int be, [**dp\_wfm\_keyword\_t**](structdp__wfm__keyword__t.md) \* out, size\_t \* consumed) <br>_Decode the keyword at_ `p` _, allocating its value._ |
 |  size\_t | [**dp\_wfm\_kw\_elem\_size**](#function-dp_wfm_kw_elem_size) (char type) <br>_Bytes per element for a keyword type code, or 0 if the code cannot appear in a keyword._  |
 |  size\_t | [**dp\_wfm\_kw\_encode**](#function-dp_wfm_kw_encode) (uint8\_t \* out, size\_t cap, const char \* tag, char type, const void \* value, size\_t count, int be) <br>_Encode one keyword into_ `out` _._ |
 |  size\_t | [**dp\_wfm\_kw\_entry\_size**](#function-dp_wfm_kw_entry_size) (size\_t ltag, size\_t vbytes) <br>_Total encoded size (_ `lkey` _) of a keyword, including padding._ |
@@ -94,7 +94,7 @@ _BLUE extended-header keywords — the X-Midas binary tag/value codec._ [More...
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**WFM\_KW\_MAX\_TAG**](wfm__keywords_8h.md#define-wfm_kw_max_tag)  `255`<br> |
+| define  | [**DP\_WFM\_KW\_MAX\_TAG**](wfm__keywords_8h.md#define-dp_wfm_kw_max_tag)  `255`<br> |
 
 ## Detailed Description
 
@@ -131,7 +131,7 @@ Values are stored in the byte order the HCB declares (`head_rep`), so the decode
 double   fc = 1.2345e9;
 uint8_t  buf[64];
 size_t   n = dp_wfm_kw_encode(buf, sizeof buf, "F_C", 'D', &fc, 1, 0);
-wfm_keyword_t kw;
+dp_wfm_keyword_t kw;
 size_t   used;
 dp_wfm_kw_decode(buf, n, 0, &kw, &used);   // kw.tag = "F_C", kw.count = 1
 double   got;
@@ -209,7 +209,7 @@ int dp_wfm_kw_decode (
     const uint8_t * p,
     size_t avail,
     int be,
-    wfm_keyword_t * out,
+    dp_wfm_keyword_t * out,
     size_t * consumed
 ) 
 ```
@@ -306,7 +306,7 @@ size_t dp_wfm_kw_encode (
 
 * `out` destination buffer. 
 * `cap` bytes available at `out`. 
-* `tag` NUL-terminated tag, 1..WFM\_KW\_MAX\_TAG characters. 
+* `tag` NUL-terminated tag, 1..DP\_WFM\_KW\_MAX\_TAG characters. 
 * `type` element type code (must be KW-legal, see dp\_wfm\_kw\_elem\_size). 
 * `value` the elements to write, in HOST order (characters for an ASCII keyword). 
 * `count` element count; must be non-zero. 
@@ -345,7 +345,7 @@ size_t dp_wfm_kw_entry_size (
 **Parameters:**
 
 
-* `ltag` tag length in characters (1..WFM\_KW\_MAX\_TAG). 
+* `ltag` tag length in characters (1..DP\_WFM\_KW\_MAX\_TAG). 
 * `vbytes` value length in bytes. 
 
 
@@ -367,10 +367,10 @@ the padded entry length, always a multiple of 8.
 
 
 
-### define WFM\_KW\_MAX\_TAG 
+### define DP\_WFM\_KW\_MAX\_TAG 
 
 ```C++
-#define WFM_KW_MAX_TAG `255`
+#define DP_WFM_KW_MAX_TAG `255`
 ```
 
 

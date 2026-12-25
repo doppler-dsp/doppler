@@ -21,17 +21,17 @@ extern "C"
 {
 #endif
 
-#define STATE_FILTER_SHAPE_A 2.0
-#define STATE_FILTER_SHAPE_B 2.0
+#define DP_STATE_FILTER_SHAPE_A 2.0
+#define DP_STATE_FILTER_SHAPE_B 2.0
 
-#define STATE_FILTER_K_MIN 0.5
-#define STATE_FILTER_K_MAX 2.0
-#define STATE_FILTER_DELAY_MAX 2.0
-#define STATE_FILTER_BNT_MAX 0.12
+#define DP_STATE_FILTER_K_MIN 0.5
+#define DP_STATE_FILTER_K_MAX 2.0
+#define DP_STATE_FILTER_DELAY_MAX 2.0
+#define DP_STATE_FILTER_BNT_MAX 0.12
 
-#define STATE_FILTER_BNT_MIN 1e-30
+#define DP_STATE_FILTER_BNT_MIN 1e-30
 
-#define STATE_FILTER_DELAY_LIMIT 4.0
+#define DP_STATE_FILTER_DELAY_LIMIT 4.0
 
 typedef struct
 {
@@ -88,8 +88,8 @@ double dp_state_filter_bandwidth (const dp_state_filter_state_t *state,
  * flavor is refused, so a second flavor can add its own payload under the
  * same version.
  */
-#define STATE_FILTER_STATE_MAGIC DP_FOURCC ('S', 'F', 'L', 'T')
-#define STATE_FILTER_STATE_VERSION 1u
+#define DP_STATE_FILTER_STATE_MAGIC DP_FOURCC ('S', 'F', 'L', 'T')
+#define DP_STATE_FILTER_STATE_VERSION 1u
 
 size_t dp_state_filter_state_bytes (const dp_state_filter_state_t *state);
 void dp_state_filter_get_state (const dp_state_filter_state_t *state,

@@ -54,10 +54,10 @@ _The one BLUE timecode &lt;-&gt; UNIX epoch conversion._ [More...](#detailed-des
 
 | Type | Name |
 | ---: | :--- |
-|  int | [**wfm\_j1950\_to\_unix\_ns**](#function-wfm_j1950_to_unix_ns) (double t\_j1950, uint64\_t \* out\_ns) <br> |
-|  double | [**wfm\_j1950\_to\_unix\_sec**](#function-wfm_j1950_to_unix_sec) (double t\_j1950) <br> |
-|  int | [**wfm\_timecode\_is\_set**](#function-wfm_timecode_is_set) (double timecode) <br> |
-|  double | [**wfm\_unix\_to\_j1950\_sec**](#function-wfm_unix_to_j1950_sec) (double t\_unix) <br> |
+|  int | [**dp\_wfm\_j1950\_to\_unix\_ns**](#function-dp_wfm_j1950_to_unix_ns) (double t\_j1950, uint64\_t \* out\_ns) <br> |
+|  double | [**dp\_wfm\_j1950\_to\_unix\_sec**](#function-dp_wfm_j1950_to_unix_sec) (double t\_j1950) <br> |
+|  int | [**dp\_wfm\_timecode\_is\_set**](#function-dp_wfm_timecode_is_set) (double timecode) <br> |
+|  double | [**dp\_wfm\_unix\_to\_j1950\_sec**](#function-dp_wfm_unix_to_j1950_sec) (double t\_unix) <br> |
 
 
 
@@ -87,8 +87,8 @@ _The one BLUE timecode &lt;-&gt; UNIX epoch conversion._ [More...](#detailed-des
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**WFM\_J1950\_UNIX\_OFFSET\_SEC**](wfm__time_8h.md#define-wfm_j1950_unix_offset_sec)  `631152000.0`<br> |
-| define  | [**WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-wfm_timecode_unset)  `0.0`<br> |
+| define  | [**DP\_WFM\_J1950\_UNIX\_OFFSET\_SEC**](wfm__time_8h.md#define-dp_wfm_j1950_unix_offset_sec)  `631152000.0`<br> |
+| define  | [**DP\_WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-dp_wfm_timecode_unset)  `0.0`<br> |
 
 ## Detailed Description
 
@@ -108,10 +108,10 @@ Header-only, like [**dp\_crc16.h**](dp__crc16_8h.md): wfm\_reader and wfm\_write
 
 
 
-### function wfm\_j1950\_to\_unix\_ns 
+### function dp\_wfm\_j1950\_to\_unix\_ns 
 
 ```C++
-static inline int wfm_j1950_to_unix_ns (
+static inline int dp_wfm_j1950_to_unix_ns (
     double t_j1950,
     uint64_t * out_ns
 ) 
@@ -156,10 +156,10 @@ Fails rather than wrapping for the two cases a `uint64_t` cannot express: an uns
 
 
 
-### function wfm\_j1950\_to\_unix\_sec 
+### function dp\_wfm\_j1950\_to\_unix\_sec 
 
 ```C++
-static inline double wfm_j1950_to_unix_sec (
+static inline double dp_wfm_j1950_to_unix_sec (
     double t_j1950
 ) 
 ```
@@ -169,7 +169,7 @@ static inline double wfm_j1950_to_unix_sec (
 Convert a BLUE timecode to seconds since the UNIX epoch.
 
 
-No range check: the result is simply shifted, and a pre-1970 capture is a legitimate negative. Guard with wfm\_timecode\_is\_set first if a zero would be meaningless to the caller.
+No range check: the result is simply shifted, and a pre-1970 capture is a legitimate negative. Guard with dp\_wfm\_timecode\_is\_set first if a zero would be meaningless to the caller.
 
 
 
@@ -195,10 +195,10 @@ Seconds since 1970-01-01T00:00:00Z.
 
 
 
-### function wfm\_timecode\_is\_set 
+### function dp\_wfm\_timecode\_is\_set 
 
 ```C++
-static inline int wfm_timecode_is_set (
+static inline int dp_wfm_timecode_is_set (
     double timecode
 ) 
 ```
@@ -224,10 +224,10 @@ Nonzero if `timecode` carries a real capture time.
 
 
 
-### function wfm\_unix\_to\_j1950\_sec 
+### function dp\_wfm\_unix\_to\_j1950\_sec 
 
 ```C++
-static inline double wfm_unix_to_j1950_sec (
+static inline double dp_wfm_unix_to_j1950_sec (
     double t_unix
 ) 
 ```
@@ -263,10 +263,10 @@ Seconds since 1950-01-01T00:00:00Z.
 
 
 
-### define WFM\_J1950\_UNIX\_OFFSET\_SEC 
+### define DP\_WFM\_J1950\_UNIX\_OFFSET\_SEC 
 
 ```C++
-#define WFM_J1950_UNIX_OFFSET_SEC `631152000.0`
+#define DP_WFM_J1950_UNIX_OFFSET_SEC `631152000.0`
 ```
 
 
@@ -283,10 +283,10 @@ Seconds from the J1950 epoch to the UNIX epoch.
 
 
 
-### define WFM\_TIMECODE\_UNSET 
+### define DP\_WFM\_TIMECODE\_UNSET 
 
 ```C++
-#define WFM_TIMECODE_UNSET `0.0`
+#define DP_WFM_TIMECODE_UNSET `0.0`
 ```
 
 
@@ -294,7 +294,7 @@ Seconds from the J1950 epoch to the UNIX epoch.
 The value a BLUE header carries when nothing set a capture time.
 
 
-**A zero timecode is "unset", not 1950-01-01.** doppler's own writer leaves the field zero unless it is given a `t0` (`wfm_writer_core.c` zeroes bytes 54-96), and so do many producers, so converting a zero straight through would date every such capture to 1950 — confidently, and wrongly. Same ambiguity `wfm_fc_source_t` exists to resolve for centre frequency: ask whether it was set before trusting what it says. 
+**A zero timecode is "unset", not 1950-01-01.** doppler's own writer leaves the field zero unless it is given a `t0` (`wfm_writer_core.c` zeroes bytes 54-96), and so do many producers, so converting a zero straight through would date every such capture to 1950 — confidently, and wrongly. Same ambiguity `dp_wfm_fc_source_t` exists to resolve for centre frequency: ask whether it was set before trusting what it says. 
 
 
         

@@ -417,7 +417,7 @@ Rebuilding on the matched DDC replaced all four pieces with one cascade:
 | per-sample integer-NCO wipe-off   | the DDC's LO, driven by `freq_ctrl`                         |
 | separate boxcar arm + its own AGC | the cascade's own stream, and no AGC on the detector at all |
 | dense matched-filter FIR          | the terminal polyphase stage's bank                         |
-| `symsync` Gardner + Farrow        | `dp_ratesync_loop_t` on `rate_ctrl`, bank arms                 |
+| `symsync` Gardner + Farrow        | `dp_ratesync_loop_t` on `rate_ctrl`, bank arms              |
 
 The payoff is that the sample-to-symbol ratio becomes a **double** and the
 front end plans itself: at 8 samples/symbol the plan is a halfband or two plus
@@ -465,7 +465,7 @@ is allowed to act.
 
 |                               | Mode 1                                                                      |
 | ----------------------------- | --------------------------------------------------------------------------- |
-| steers from                   | NDA M-th-power error, `dp_carrier_nda_disc`                                    |
+| steers from                   | NDA M-th-power error, `dp_carrier_nda_disc`                                 |
 | reads                         | the on-time strobe (§3.3)                                                   |
 | clock                         | the symbol strobe — one update per symbol, at every rate ratio              |
 | needs                         | no data, no symbol timing, no lock                                          |
@@ -1819,19 +1819,19 @@ ______________________________________________________________________
 
 Everything here is reused, not reimplemented:
 
-| Piece                                                               | Verdict                                              |
-| ------------------------------------------------------------------- | ---------------------------------------------------- |
-| `MatchedDDC` / `MatchedDdcr`                                        | the whole front end — mix, decimate, match           |
-| `RateConverter` terminal polyphase stage                            | matched filter **and** fractional delay, fused       |
-| `RateConverter` pre-terminal tap                                    | the fixed-rate domain — the AGC's tap                |
+| Piece                                                                  | Verdict                                              |
+| ---------------------------------------------------------------------- | ---------------------------------------------------- |
+| `MatchedDDC` / `MatchedDdcr`                                           | the whole front end — mix, decimate, match           |
+| `RateConverter` terminal polyphase stage                               | matched filter **and** fractional delay, fused       |
+| `RateConverter` pre-terminal tap                                       | the fixed-rate domain — the AGC's tap                |
 | `dp_ratesync_loop_t`                                                   | timing loop — RateSync's own, factored out for reuse |
 | `dp_carrier_nda_disc`                                                  | NDA math — shared with the standalone `CarrierNda`   |
-| `loop_filter` PI                                                    | every loop embeds it by value — as-is                |
-| `lockdet`                                                           | the hysteretic lock indicator (§4)                   |
-| `detection`                                                         | the Pd/Pfa/verify-count chain (§4.1)                 |
+| `loop_filter` PI                                                       | every loop embeds it by value — as-is                |
+| `lockdet`                                                              | the hysteretic lock indicator (§4)                   |
+| `detection`                                                            | the Pd/Pfa/verify-count chain (§4.1)                 |
 | `mpsk` slicer/demap (`dp_mpsk_slice`, `mpsk_demap`, `mpsk_diff_demap`) | decision + bits + differential — as-is (§9)          |
 | `dp_mpsk_rx_loops_t`                                                   | **shared verbatim** by both receiver types (§1.2)    |
-| `Dll(segments)`                                                     | optional DSSS front-end — pipeline, not fused        |
+| `Dll(segments)`                                                        | optional DSSS front-end — pipeline, not fused        |
 
 Retired from this receiver by the cascade rebuild (all still first-class
 objects in their own right): `lo` driven directly, `boxcar` as an NDA arm,

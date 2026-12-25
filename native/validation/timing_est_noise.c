@@ -344,8 +344,8 @@ rig_open (rig_t *r, const chain_t *c)
   r->c  = *c;
   r->n  = (double)c->u / (double)c->d;
   r->mf = dp_RateConverter_create_matched (
-      (double)c->din / (double)c->d, 1, c->rrc ? DP_RC_PULSE_RRC : DP_RC_PULSE_IANDD,
-      BETA, SPAN, r->n, 1024);
+      (double)c->din / (double)c->d, 1,
+      c->rrc ? DP_RC_PULSE_RRC : DP_RC_PULSE_IANDD, BETA, SPAN, r->n, 1024);
   r->nz = dp_awgn_create (1u, 0.0f);
   r->te = dp_timing_est_create (r->n);
   if (c->chan)
@@ -1213,10 +1213,10 @@ row_run (const rowcfg_t *cf, row_t *o)
   rig_t r;
   if (rig_open (&r, &c) != 0)
     return -1;
-  dp_pn_state_t *pn = dp_xnn (
-      dp_pn_create (dp_wfm_synth_mls_poly (31), seed_mix (cf->seed, 2u), 31, 0));
-  double dmax = fabs (c.ppm) * 1e-6
-                + fabs (c.ppm_s) * 1e-6 * (2.0 * LEAD + 2.0 * cf->l + 8);
+  dp_pn_state_t *pn = dp_xnn (dp_pn_create (dp_wfm_synth_mls_poly (31),
+                                            seed_mix (cf->seed, 2u), 31, 0));
+  double dmax       = fabs (c.ppm) * 1e-6
+                      + fabs (c.ppm_s) * 1e-6 * (2.0 * LEAD + 2.0 * cf->l + 8);
   size_t nsym
       = (size_t)ceil ((2.0 * LEAD + (double)cf->nblk * o->lc) * (1.0 + dmax))
         + 4;
@@ -1351,8 +1351,9 @@ noise_row (int rrc, int u, int d, int l, double esn0_db, long trials,
      a measurement defect, so it is held, with three standard errors for
      the trials. A cascade row adds its noise ahead of the converter, at
      another bandwidth, and prints the bound only. */
-  const double mcrb = dp_timing_mcrb (rrc ? DP_RC_PULSE_RRC : DP_RC_PULSE_IANDD,
-                                      BETA, r.n, esn0_db, (double)l);
+  const double mcrb
+      = dp_timing_mcrb (rrc ? DP_RC_PULSE_RRC : DP_RC_PULSE_IANDD, BETA, r.n,
+                        esn0_db, (double)l);
   say ("  %-4s %6.3f %4d %5.1f %+7.4f %2d | %+8.5f +- %7.5f (%+8.5f) | "
        "%8.6f +- %8.6f  %8.6f %8.6f %5.2f%s | %6.4f | %6.4f | MCRB %8.6f "
        "(x%.2f)\n",

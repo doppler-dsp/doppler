@@ -28,33 +28,33 @@ extern "C"
 
 /* ── The numbers the design page marks checked (section 9) ─────────────── */
 
-#define WLAN_N_FFT 64u
-#define WLAN_N_SD 48u
-#define WLAN_N_SP 4u
-#define WLAN_GI 16u
-#define WLAN_SYM_LEN 80u
-#define WLAN_OVERSAMPLE_MAX 128u
-#define WLAN_WINDOW_STANDARD UINT32_MAX
-#define WLAN_CONSTELLATION_AUTO 4
-#define WLAN_CODE_AUTO 4
-#define WLAN_MBPS_DEFAULT 36u
-#define WLAN_STF_LEN 160u
-#define WLAN_LTF_LEN 160u
-#define WLAN_SIG_BITS 24u
-#define WLAN_SERVICE_BITS 16u
-#define WLAN_TAIL_BITS 6u
-#define WLAN_PSDU_MAX 4095u
-#define WLAN_N_SYM_MAX 1366u
-#define WLAN_PILOT_K { -21, -7, 7, 21 }
-#define WLAN_PILOT_V { 1.0, 1.0, 1.0, -1.0 }
-#define WLAN_POLARITY_LEN 127u
+#define DP_WLAN_N_FFT 64u
+#define DP_WLAN_N_SD 48u
+#define DP_WLAN_N_SP 4u
+#define DP_WLAN_GI 16u
+#define DP_WLAN_SYM_LEN 80u
+#define DP_WLAN_OVERSAMPLE_MAX 128u
+#define DP_WLAN_WINDOW_STANDARD UINT32_MAX
+#define DP_WLAN_CONSTELLATION_AUTO 4
+#define DP_WLAN_CODE_AUTO 4
+#define DP_WLAN_MBPS_DEFAULT 36u
+#define DP_WLAN_STF_LEN 160u
+#define DP_WLAN_LTF_LEN 160u
+#define DP_WLAN_SIG_BITS 24u
+#define DP_WLAN_SERVICE_BITS 16u
+#define DP_WLAN_TAIL_BITS 6u
+#define DP_WLAN_PSDU_MAX 4095u
+#define DP_WLAN_N_SYM_MAX 1366u
+#define DP_WLAN_PILOT_K { -21, -7, 7, 21 }
+#define DP_WLAN_PILOT_V { 1.0, 1.0, 1.0, -1.0 }
+#define DP_WLAN_POLARITY_LEN 127u
 
 typedef enum
 {
-  WLAN_CODE_1_2 = 0, 
-  WLAN_CODE_2_3 = 1, 
-  WLAN_CODE_3_4 = 2, 
-  WLAN_CODE_5_6 = 3  
+  DP_WLAN_CODE_1_2 = 0, 
+  DP_WLAN_CODE_2_3 = 1, 
+  DP_WLAN_CODE_3_4 = 2, 
+  DP_WLAN_CODE_5_6 = 3  
 } dp_wlan_code_t;
 
 typedef struct
@@ -162,7 +162,7 @@ int64_t dp_wlan_ppdu_why(dp_wlan_state_t *state, const uint8_t *in, size_t n_in,
 size_t dp_wlan_ppdu_len (size_t n_sym, unsigned window,
                          unsigned oversample);
 
-int dp_wlan_bcc (dp_wlan_code_t code, conv_code_t *c);
+int dp_wlan_bcc (dp_wlan_code_t code, dp_conv_code_t *c);
 
 /* ── The scrambler ───────────────────────────────────────────────────────── */
 
@@ -174,16 +174,16 @@ size_t dp_wlan_scrambler_sequence (uint8_t state, size_t n, uint8_t *out);
 
 typedef enum
 {
-  WLAN_MAC_NONE = 0, 
-  WLAN_MAC_FCS  = 1, 
-  WLAN_MAC_DATA = 2, 
-  WLAN_MAC_AUTO = 3  
+  DP_WLAN_MAC_NONE = 0, 
+  DP_WLAN_MAC_FCS  = 1, 
+  DP_WLAN_MAC_DATA = 2, 
+  DP_WLAN_MAC_AUTO = 3  
 } dp_wlan_mac_t;
 
 static inline dp_wlan_mac_t
 dp_wlan_mac_resolve (int mac)
 {
-  return mac == WLAN_MAC_AUTO ? WLAN_MAC_FCS : (dp_wlan_mac_t)mac;
+  return mac == DP_WLAN_MAC_AUTO ? DP_WLAN_MAC_FCS : (dp_wlan_mac_t)mac;
 }
 
 size_t dp_wlan_mpdu_len (dp_wlan_mac_t mode, size_t header_len,

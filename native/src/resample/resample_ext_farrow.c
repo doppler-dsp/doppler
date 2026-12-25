@@ -413,7 +413,7 @@ static PyMethodDef FarrowObj_methods[] = {
     "delay-line filling transient and should be discarded. Because the\n"
     "offset is held constant this is the open-loop use of the interpolator —\n"
     "a timing loop instead steers mu per sample via\n"
-    "farrow_push()/farrow_eval().\n"
+    "dp_farrow_push()/dp_farrow_eval().\n"
     "\n"
     "Parameters\n"
     "----------\n"

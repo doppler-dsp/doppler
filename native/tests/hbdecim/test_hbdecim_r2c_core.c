@@ -51,13 +51,13 @@ main (void)
       in[i] = (float)cos (0.05 * (double)i);
 
     dp_hbdecim_r2c_state_t *ra = dp_hbdecim_r2c_create (4, H4);
-    size_t               nA = dp_hbdecim_r2c_execute (ra, in, L, outA, CAP);
+    size_t                  nA = dp_hbdecim_r2c_execute (ra, in, L, outA, CAP);
     dp_hbdecim_r2c_destroy (ra);
 
     dp_hbdecim_r2c_state_t *r1 = dp_hbdecim_r2c_create (4, H4);
-    size_t               nB = dp_hbdecim_r2c_execute (r1, in, cut, outB, CAP);
-    size_t               sb = dp_hbdecim_r2c_state_bytes (r1);
-    void                *blob = malloc (sb);
+    size_t nB   = dp_hbdecim_r2c_execute (r1, in, cut, outB, CAP);
+    size_t sb   = dp_hbdecim_r2c_state_bytes (r1);
+    void  *blob = malloc (sb);
     dp_hbdecim_r2c_get_state (r1, blob);
     dp_hbdecim_r2c_destroy (r1);
 
@@ -124,10 +124,10 @@ main (void)
     for (size_t i = 0; i < L; i++)
       in[i] = (float)cos (0.37 * (double)i);
     dp_hbdecim_r2c_state_t *a    = dp_hbdecim_r2c_create (4, H4);
-    size_t               nref = dp_hbdecim_r2c_execute (a, in, L, ref, L);
+    size_t                  nref = dp_hbdecim_r2c_execute (a, in, L, ref, L);
     DP_CHECK (dp_hbdecim_r2c_consumed (a) == L);
     dp_hbdecim_r2c_state_t *b   = dp_hbdecim_r2c_create (4, H4);
-    size_t               off = 0, ngot = 0, k = 0, calls = 0;
+    size_t                  off = 0, ngot = 0, k = 0, calls = 0;
     while (off < L && calls++ < 4 * L)
       {
         size_t cap = (k++) % 4;

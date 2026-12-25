@@ -32,7 +32,7 @@ _NATS PUB sink for generated IQ (Phase B)._ [More...](#detailed-description)
 
 | Type | Name |
 | ---: | :--- |
-| typedef struct wfm\_stream\_sink | [**wfm\_stream\_sink\_t**](#typedef-wfm_stream_sink_t)  <br> |
+| typedef struct dp\_wfm\_stream\_sink | [**dp\_wfm\_stream\_sink\_t**](#typedef-dp_wfm_stream_sink_t)  <br> |
 
 
 
@@ -58,15 +58,15 @@ _NATS PUB sink for generated IQ (Phase B)._ [More...](#detailed-description)
 | Type | Name |
 | ---: | :--- |
 |  int | [**dp\_wfm\_stream\_sink\_available**](#function-dp_wfm_stream_sink_available) (void) <br>_1 if the real stream sink (libdoppler\_stream) is linked, else 0 (the pure-C core links only the weak no-op stubs). wfmgen checks this before the_ `--output nats://` _path._ |
-|  double | [**dp\_wfm\_stream\_sink\_clip\_fraction**](#function-dp_wfm_stream_sink_clip_fraction) (const [**wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-wfm_stream_sink_t) \* sink) <br>_Fraction (0..1) of integer I/Q components that saturated._  |
-|  void | [**dp\_wfm\_stream\_sink\_close**](#function-dp_wfm_stream_sink_close) ([**wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-wfm_stream_sink_t) \* sink) <br>_Close the sink and destroy the publisher._  |
-|  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_wfm\_stream\_sink\_drain**](#function-dp_wfm_stream_sink_drain) ([**wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-wfm_stream_sink_t) \* sink, int timeout\_ms) <br>_Let everything already sent reach the server, then stop._  |
-|  [**wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-wfm_stream_sink_t) \* | [**dp\_wfm\_stream\_sink\_open**](#function-dp_wfm_stream_sink_open) (const char \* endpoint, int sample\_type) <br>_Open a stream sink (PUB) bound to a NATS subject._  |
-|  double | [**dp\_wfm\_stream\_sink\_peak**](#function-dp_wfm_stream_sink_peak) (const [**wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-wfm_stream_sink_t) \* sink) <br>_Largest per-axis magnitude seen on an integer path._  |
-|  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_wfm\_stream\_sink\_send**](#function-dp_wfm_stream_sink_send) ([**wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-wfm_stream_sink_t) \* sink, const float \_Complex \* iq, size\_t n, double fs, double fc) <br>_Convert a cf32 block to the wire type and publish it._  |
-|  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_wfm\_stream\_sink\_send\_eos**](#function-dp_wfm_stream_sink_send_eos) ([**wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-wfm_stream_sink_t) \* sink) <br>_Tell subscribers this stream has ended._  |
-|  void | [**dp\_wfm\_stream\_sink\_set\_gain**](#function-dp_wfm_stream_sink_set_gain) ([**wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-wfm_stream_sink_t) \* sink, double gain) <br>_Set the output gain applied to every sample before conversion._  |
-|  void | [**dp\_wfm\_stream\_sink\_track\_clipping**](#function-dp_wfm_stream_sink_track_clipping) ([**wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-wfm_stream_sink_t) \* sink, int on) <br>_Enable or disable the per-component clip counter._  |
+|  double | [**dp\_wfm\_stream\_sink\_clip\_fraction**](#function-dp_wfm_stream_sink_clip_fraction) (const [**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink) <br>_Fraction (0..1) of integer I/Q components that saturated._  |
+|  void | [**dp\_wfm\_stream\_sink\_close**](#function-dp_wfm_stream_sink_close) ([**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink) <br>_Close the sink and destroy the publisher._  |
+|  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_wfm\_stream\_sink\_drain**](#function-dp_wfm_stream_sink_drain) ([**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink, int timeout\_ms) <br>_Let everything already sent reach the server, then stop._  |
+|  [**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* | [**dp\_wfm\_stream\_sink\_open**](#function-dp_wfm_stream_sink_open) (const char \* endpoint, int sample\_type) <br>_Open a stream sink (PUB) bound to a NATS subject._  |
+|  double | [**dp\_wfm\_stream\_sink\_peak**](#function-dp_wfm_stream_sink_peak) (const [**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink) <br>_Largest per-axis magnitude seen on an integer path._  |
+|  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_wfm\_stream\_sink\_send**](#function-dp_wfm_stream_sink_send) ([**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink, const float \_Complex \* iq, size\_t n, double fs, double fc) <br>_Convert a cf32 block to the wire type and publish it._  |
+|  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_wfm\_stream\_sink\_send\_eos**](#function-dp_wfm_stream_sink_send_eos) ([**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink) <br>_Tell subscribers this stream has ended._  |
+|  void | [**dp\_wfm\_stream\_sink\_set\_gain**](#function-dp_wfm_stream_sink_set_gain) ([**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink, double gain) <br>_Set the output gain applied to every sample before conversion._  |
+|  void | [**dp\_wfm\_stream\_sink\_track\_clipping**](#function-dp_wfm_stream_sink_track_clipping) ([**dp\_wfm\_stream\_sink\_t**](wfm__sink_8h.md#typedef-dp_wfm_stream_sink_t) \* sink, int on) <br>_Enable or disable the per-component clip counter._  |
 
 
 
@@ -106,7 +106,7 @@ Lifecycle: dp\_wfm\_stream\_sink\_open -&gt; dp\_wfm\_stream\_sink\_send\* -&gt;
 
 
 ```C++
-wfm_stream_sink_t *s = dp_wfm_stream_sink_open("nats://127.0.0.1:4222/iq", 3); // ci16
+dp_wfm_stream_sink_t *s = dp_wfm_stream_sink_open("nats://127.0.0.1:4222/iq", 3); // ci16
 if (dp_wfm_stream_sink_send(s, iq, 4096, 1e6, 2.4e9) != 0)
   fprintf(stderr, "block refused: it never left this process\n");
 if (dp_wfm_stream_sink_drain(s, 0) != 0)
@@ -122,10 +122,10 @@ dp_wfm_stream_sink_close(s);
 
 
 
-### typedef wfm\_stream\_sink\_t 
+### typedef dp\_wfm\_stream\_sink\_t 
 
 ```C++
-typedef struct wfm_stream_sink wfm_stream_sink_t;
+typedef struct dp_wfm_stream_sink dp_wfm_stream_sink_t;
 ```
 
 
@@ -173,7 +173,7 @@ int dp_wfm_stream_sink_available (
 _Fraction (0..1) of integer I/Q components that saturated._ 
 ```C++
 double dp_wfm_stream_sink_clip_fraction (
-    const wfm_stream_sink_t * sink
+    const dp_wfm_stream_sink_t * sink
 ) 
 ```
 
@@ -210,7 +210,7 @@ The fraction; 0.0 for NULL, before any integer-path send, when tracking was neve
 _Close the sink and destroy the publisher._ 
 ```C++
 void dp_wfm_stream_sink_close (
-    wfm_stream_sink_t * sink
+    dp_wfm_stream_sink_t * sink
 ) 
 ```
 
@@ -240,7 +240,7 @@ Best-effort on its own: the client flushes what is still buffered for at most 50
 _Let everything already sent reach the server, then stop._ 
 ```C++
 DP_NODISCARD int dp_wfm_stream_sink_drain (
-    wfm_stream_sink_t * sink,
+    dp_wfm_stream_sink_t * sink,
     int timeout_ms
 ) 
 ```
@@ -282,7 +282,7 @@ DP\_OK once drained, or the stream layer's error  DP\_ERR\_TIMEOUT if the budget
 
 _Open a stream sink (PUB) bound to a NATS subject._ 
 ```C++
-wfm_stream_sink_t * dp_wfm_stream_sink_open (
+dp_wfm_stream_sink_t * dp_wfm_stream_sink_open (
     const char * endpoint,
     int sample_type
 ) 
@@ -326,7 +326,7 @@ Caller must [**dp\_wfm\_stream\_sink\_close()**](wfm__sink_8h.md#function-dp_wfm
 _Largest per-axis magnitude seen on an integer path._ 
 ```C++
 double dp_wfm_stream_sink_peak (
-    const wfm_stream_sink_t * sink
+    const dp_wfm_stream_sink_t * sink
 ) 
 ```
 
@@ -363,7 +363,7 @@ The peak, or 0.0 for NULL, before any integer-path send, or in the stub build.
 _Convert a cf32 block to the wire type and publish it._ 
 ```C++
 DP_NODISCARD int dp_wfm_stream_sink_send (
-    wfm_stream_sink_t * sink,
+    dp_wfm_stream_sink_t * sink,
     const float _Complex * iq,
     size_t n,
     double fs,
@@ -408,7 +408,7 @@ A refused block never left this process: the client refuses publishes while a re
 _Tell subscribers this stream has ended._ 
 ```C++
 DP_NODISCARD int dp_wfm_stream_sink_send_eos (
-    wfm_stream_sink_t * sink
+    dp_wfm_stream_sink_t * sink
 ) 
 ```
 
@@ -445,7 +445,7 @@ DP\_OK, or the stream layer's error.
 _Set the output gain applied to every sample before conversion._ 
 ```C++
 void dp_wfm_stream_sink_set_gain (
-    wfm_stream_sink_t * sink,
+    dp_wfm_stream_sink_t * sink,
     double gain
 ) 
 ```
@@ -477,7 +477,7 @@ Linear; default 1.0. For headroom H dB pass 10^(-H/20). The gain scales all wire
 _Enable or disable the per-component clip counter._ 
 ```C++
 void dp_wfm_stream_sink_track_clipping (
-    wfm_stream_sink_t * sink,
+    dp_wfm_stream_sink_t * sink,
     int on
 ) 
 ```

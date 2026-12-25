@@ -1243,7 +1243,7 @@ bench_search (jm_bench_t *bench)
               a->dd_map,
               a->search->window_bins > 1 ? a->search->window_bins : 1,
               dp_search_rate_count_at (a->search->rate_hyps,
-                                    a->search->coherent_bins),
+                                       a->search->coherent_bins),
               0);
           printf ("n_noncoh=%3zu D=%zu threads=%d pd_predicted=%.4f  "
                   "detect=%s  doppler_bin=%zu code_phase=%zu "

@@ -433,8 +433,8 @@ _clean_replay_aligns (const uint8_t *truth, size_t n_truth, int m, size_t t)
   if (t + n > n_truth)
     return 0;
   for (size_t i = 0; i < b - a; i++)
-    rep[i]
-        = cexpf (I * (float)(2.0 * M_PI * truth[a + i] / m + dp_mpsk_phi0 (m)));
+    rep[i] = cexpf (
+        I * (float)(2.0 * M_PI * truth[a + i] / m + dp_mpsk_phi0 (m)));
   const dp_ber_align_t al
       = dp_ber_align_detect (rep, b - a, truth + a, b - a, m, t - a, n, 0,
                              (int)DP_BER_LAG_SPAN, DP_BER_SYNC_PFA);
@@ -731,11 +731,12 @@ test_score_counts_exactly (void)
      Gray mapping makes it exactly one bit error too. */
   for (int k = 0; k < 37; k++)
     {
-      size_t i  = 1200 + (size_t)k * 13;
-      long   t  = (long)i + 5;
-      double th = 0.4 + dp_mpsk_phi0 (m)
-                  + 2.0 * DP_MPSK_PI * (double)((truth[t] + 1) % m) / (double)m;
-      rx[i]     = (float)cos (th) + (float)sin (th) * I;
+      size_t i = 1200 + (size_t)k * 13;
+      long   t = (long)i + 5;
+      double th
+          = 0.4 + dp_mpsk_phi0 (m)
+            + 2.0 * DP_MPSK_PI * (double)((truth[t] + 1) % m) / (double)m;
+      rx[i] = (float)cos (th) + (float)sin (th) * I;
     }
 
   sy = dp_ber_sync (rx, NSYM, truth, NSYM, &mk, m, DP_BER_LAG_SPAN,

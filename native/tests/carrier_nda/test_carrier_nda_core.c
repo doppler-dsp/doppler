@@ -119,7 +119,7 @@ static float _Complex nda_window (dp_carrier_nda_state_t *c, double df,
     {
       const double ph = TWOPI * df * (double)*n0;
       acc += dp_carrier_nda_wipeoff (c, (float _Complex) (data * cos (ph))
-                                         + I * (float)(data * sin (ph)));
+                                            + I * (float)(data * sin (ph)));
     }
   return acc;
 }
@@ -229,7 +229,8 @@ test_composer_options (void)
     printf ("  a 40 dB step: the unit denominator's error %.4f (floor "
             "%.4f)\n",
             e, DP_CARRIER_NDA_DEN_STEP);
-    DP_CHECK (fabs (e - DP_CARRIER_NDA_DEN_STEP) < 1e-3 * DP_CARRIER_NDA_DEN_STEP);
+    DP_CHECK (fabs (e - DP_CARRIER_NDA_DEN_STEP)
+              < 1e-3 * DP_CARRIER_NDA_DEN_STEP);
     dp_carrier_nda_destroy (c);
     /* How often the floor engages without a step: on noise alone e^-x, the
        chosen 1e-6; with a signal at update SNR gamma, |z|^2 over the unit
@@ -553,7 +554,8 @@ test_composer_options (void)
     const float _Complex z = cexpf (I * 0.3f);
     double pe, lk;
     dp_carrier_nda_disc (z, 2, &pe, &lk);
-    const double out = dp_loop_filter_step (&ref, pe / DP_CARRIER_NDA_DISC_SLOPE);
+    const double out
+        = dp_loop_filter_step (&ref, pe / DP_CARRIER_NDA_DISC_SLOPE);
     dp_carrier_nda_update (c, z, 0.0);
     dp_carrier_nda_tlm_flush (c);
     const double ctr = c->nco.norm_freq; /* the NCO's centre, as it holds it */
@@ -629,8 +631,8 @@ test_composer_options (void)
                                              1e-3, 2, 3)
               == DP_OK);
     DP_CHECK (dp_carrier_nda_get_block_thresh (c) > 0.0);
-    DP_CHECK (dp_carrier_nda_set_block_lock (c, DP_CARRIER_NDA_BLOCK_MAX_LEN + 1u,
-                                             1e-3, 2, 3)
+    DP_CHECK (dp_carrier_nda_set_block_lock (
+                  c, DP_CARRIER_NDA_BLOCK_MAX_LEN + 1u, 1e-3, 2, 3)
               == DP_ERR_INVALID);
     DP_CHECK (dp_carrier_nda_set_block_lock (c, 0x80000000u, 1e-3, 2, 3)
               == DP_ERR_INVALID);
@@ -666,15 +668,18 @@ test_composer_options (void)
     const int      den7 = 7;
     const uint32_t full = 31;
     const size_t   h    = sizeof (dp_state_hdr_t);
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        h + offsetof (dp_carrier_nda_state_t, t_upd), &half, sizeof half);
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        h + offsetof (dp_carrier_nda_state_t, den), &den7, sizeof den7);
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        h + offsetof (dp_carrier_nda_state_t, blk_n), &full, sizeof full);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         h + offsetof (dp_carrier_nda_state_t, t_upd), &half,
+                         sizeof half);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         h + offsetof (dp_carrier_nda_state_t, den), &den7,
+                         sizeof den7);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         h + offsetof (dp_carrier_nda_state_t, blk_n), &full,
+                         sizeof full);
     DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
                          DP_CARRIER_NDA_STATE_VERSION,
                          h + offsetof (dp_carrier_nda_state_t, blk_thr),
@@ -691,24 +696,30 @@ test_composer_options (void)
                          DP_CARRIER_NDA_STATE_VERSION,
                          h + offsetof (dp_carrier_nda_state_t, den_alpha),
                          &bad_alpha, sizeof bad_alpha);
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        h + offsetof (dp_carrier_nda_state_t, m), &m4, sizeof m4);
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        h + offsetof (dp_carrier_nda_state_t, blk_len), &one, sizeof one);
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        h + offsetof (dp_carrier_nda_state_t, pow_avg), &neg, sizeof neg);
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        h + offsetof (dp_carrier_nda_state_t, blk_num), &big, sizeof big);
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        h + offsetof (dp_carrier_nda_state_t, blk_den), &neg, sizeof neg);
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        h + offsetof (dp_carrier_nda_state_t, opt_zero), &opt, sizeof opt);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         h + offsetof (dp_carrier_nda_state_t, m), &m4,
+                         sizeof m4);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         h + offsetof (dp_carrier_nda_state_t, blk_len), &one,
+                         sizeof one);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         h + offsetof (dp_carrier_nda_state_t, pow_avg), &neg,
+                         sizeof neg);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         h + offsetof (dp_carrier_nda_state_t, blk_num), &big,
+                         sizeof big);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         h + offsetof (dp_carrier_nda_state_t, blk_den), &neg,
+                         sizeof neg);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         h + offsetof (dp_carrier_nda_state_t, opt_zero), &opt,
+                         sizeof opt);
     const double up9 = 0.9; /* the lock rule apart from the block's */
     DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
                          DP_CARRIER_NDA_STATE_VERSION,
@@ -724,9 +735,10 @@ test_composer_options (void)
                          h + offsetof (dp_carrier_nda_state_t, blk_pfa),
                          &pfa_half, sizeof pfa_half);
     const double off = b->blk_thr * (1.0 + 1e-8);
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        h + offsetof (dp_carrier_nda_state_t, blk_thr), &off, sizeof off);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         h + offsetof (dp_carrier_nda_state_t, blk_thr), &off,
+                         sizeof off);
     /* A threshold an ulp from its (len, pfa), with the lock detector's rule
        moved with it, is what another libm writes: restored. */
     {
@@ -995,7 +1007,7 @@ main (void)
         double pa, pb;
         dp_carrier_nda_disc ((float _Complex)cexp (I * 0.05), m, &pa, &lk);
         dp_carrier_nda_disc ((float _Complex)cexp (I * (0.05 + seg)), m, &pb,
-                          &lk);
+                             &lk);
         DP_CHECK (fabs (pa - pb) < 1e-6);
       }
   }
@@ -1047,8 +1059,8 @@ main (void)
         uint32_t ds = 99u, ns = 7u;
         for (size_t s = 0; s < nsym; s++)
           {
-            float _Complex a
-                = dp_mpsk_constellation ((int)(dp_xs32 (&ds) % (uint32_t)m), m);
+            float _Complex a = dp_mpsk_constellation (
+                (int)(dp_xs32 (&ds) % (uint32_t)m), m);
             for (int i = 0; i < sps; i++)
               {
                 size_t k    = s * (size_t)sps + (size_t)i;
@@ -1263,8 +1275,8 @@ main (void)
           for (size_t si = 0; si < sizeof sc / sizeof *sc; si++)
             {
               double pe, lk;
-              dp_carrier_nda_disc ((float _Complex) ((float)sc[si]) * z0, ms[mi],
-                                &pe, &lk);
+              dp_carrier_nda_disc ((float _Complex) ((float)sc[si]) * z0,
+                                   ms[mi], &pe, &lk);
               DP_CHECK (isfinite (pe) && isfinite (lk));
               DP_CHECK (fabs (pe - pe0) <= 1e-6 * fabs (pe0));
               DP_CHECK (fabs (lk - lk0) <= 1e-6 * fabs (lk0));
@@ -1665,20 +1677,23 @@ main (void)
     }
     /* The retained bn and zeta the getters report are the loop's own. */
     const double bn2 = 0.02, z2 = 0.5;
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        sizeof (dp_state_hdr_t) + offsetof (dp_carrier_nda_state_t, zeta), &z2,
-        sizeof z2);
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        sizeof (dp_state_hdr_t) + offsetof (dp_carrier_nda_state_t, bn), &bn2,
-        sizeof bn2);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         sizeof (dp_state_hdr_t)
+                             + offsetof (dp_carrier_nda_state_t, zeta),
+                         &z2, sizeof z2);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         sizeof (dp_state_hdr_t)
+                             + offsetof (dp_carrier_nda_state_t, bn),
+                         &bn2, sizeof bn2);
     /* The order is one create() takes (#2022). */
     const int m3 = 3;
-    DP_STATE_FORGE_TEST (
-        dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC, DP_CARRIER_NDA_STATE_VERSION,
-        sizeof (dp_state_hdr_t) + offsetof (dp_carrier_nda_state_t, m), &m3,
-        sizeof m3);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, s, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         sizeof (dp_state_hdr_t)
+                             + offsetof (dp_carrier_nda_state_t, m),
+                         &m3, sizeof m3);
     dp_carrier_nda_destroy (s);
   }
 

@@ -26,8 +26,8 @@ extern "C"
 {
 #endif
 
-#define BER_METER_STATE_MAGIC DP_FOURCC ('B', 'E', 'R', 'M')
-#define BER_METER_STATE_VERSION 1u
+#define DP_BER_METER_STATE_MAGIC DP_FOURCC ('B', 'E', 'R', 'M')
+#define DP_BER_METER_STATE_VERSION 1u
 
   typedef struct
   {
@@ -48,14 +48,14 @@ extern "C"
        score() uses these rather than taking them from the caller, so a
        measurement cannot be handed an alignment that belongs to a different
        burst or a different marker */
-    ber_align_t last;      
+    dp_ber_align_t last;      
     size_t      mk_t0;     
     size_t      mk_n;      
     size_t      mk_period; 
     int armed; 
   } dp_ber_meter_state_t;
 
-  ber_align_t dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
+  dp_ber_align_t dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
                                 const uint8_t *truth, size_t truth_len, int m,
                                 size_t t0, size_t n_marker, size_t period,
                                 int lag_span, double pfa);
@@ -73,7 +73,7 @@ extern "C"
   int dp_ber_meter_set_truth (dp_ber_meter_state_t *state, const uint8_t *truth,
                            size_t truth_len);
 
-  ber_align_t dp_ber_meter_detect (const dp_ber_meter_state_t *state,
+  dp_ber_align_t dp_ber_meter_detect (const dp_ber_meter_state_t *state,
                                 const float _Complex *rx, size_t rx_len,
                                 size_t t0, size_t n_marker, size_t period,
                                 int lag_span, double pfa);
@@ -85,17 +85,18 @@ extern "C"
   size_t dp_ber_meter_score (dp_ber_meter_state_t *state, const float _Complex *rx,
                           size_t rx_len, size_t lo, size_t hi);
 
-  void dp_ber_meter_set_align (dp_ber_meter_state_t *state, ber_align_t align,
-                            size_t t0, size_t n_marker, size_t period);
+  void dp_ber_meter_set_align (dp_ber_meter_state_t *state,
+                               dp_ber_align_t align, size_t t0,
+                               size_t n_marker, size_t period);
 
   int dp_ber_meter_get_enough (const dp_ber_meter_state_t *state);
 
-  ber_interval_t dp_ber_meter_interval (const dp_ber_meter_state_t *state,
+  dp_ber_interval_t dp_ber_meter_interval (const dp_ber_meter_state_t *state,
                                      size_t errors, size_t symbols);
 
-  ber_interval_t dp_ber_meter_ser (const dp_ber_meter_state_t *state);
+  dp_ber_interval_t dp_ber_meter_ser (const dp_ber_meter_state_t *state);
 
-  ber_interval_t dp_ber_meter_ber (const dp_ber_meter_state_t *state);
+  dp_ber_interval_t dp_ber_meter_ber (const dp_ber_meter_state_t *state);
 
   size_t dp_ber_meter_get_errors (const dp_ber_meter_state_t *state);
   size_t dp_ber_meter_get_symbols (const dp_ber_meter_state_t *state);

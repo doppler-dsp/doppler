@@ -75,8 +75,8 @@ dp_f64_buffer_get_closed (const dp_f64_buffer_state_t *state)
   return dp_f64_closed (state);
 }
 
-DECLARE_DP_BUFFER_VIEW (f64, double, double _Complex)
-DECLARE_DP_BUFFER_FRAMES (f64, double, double _Complex)
+DP_DECLARE_BUFFER_VIEW (f64, double, double _Complex)
+DP_DECLARE_BUFFER_FRAMES (f64, double, double _Complex)
 
 #ifdef __cplusplus
 }

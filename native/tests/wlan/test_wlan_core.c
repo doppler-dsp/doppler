@@ -491,23 +491,26 @@ pre_oversample_layout (dp_ofdm_state_t *o, const dp_wlan_tables_t *t,
   /* L-STF: ten short periods read as 160 samples of the 64-point transform,
    * no prefix; L-LTF: 128 samples (two long periods) behind a 32-sample
    * prefix; SIGNAL and Data share one class so the pilot polarity runs on. */
-  const int stf = dp_ofdm_add_class (o, DP_WLAN_N_FFT, null_map, DP_WLAN_N_FFT,
-                                     DP_WLAN_STF_LEN, 0, window, t->scale_stf, 1);
-  const int ltf = dp_ofdm_add_class (o, DP_WLAN_N_FFT, null_map, DP_WLAN_N_FFT, 128,
-                                     32, window, t->scale_ltf, 1);
-  const int sym
-      = dp_ofdm_add_class (o, DP_WLAN_N_FFT, data_map, DP_WLAN_N_FFT, DP_WLAN_N_FFT,
-                           DP_WLAN_GI, window, t->scale_data, 1);
+  const int stf
+      = dp_ofdm_add_class (o, DP_WLAN_N_FFT, null_map, DP_WLAN_N_FFT,
+                           DP_WLAN_STF_LEN, 0, window, t->scale_stf, 1);
+  const int ltf = dp_ofdm_add_class (o, DP_WLAN_N_FFT, null_map, DP_WLAN_N_FFT,
+                                     128, 32, window, t->scale_ltf, 1);
+  const int sym = dp_ofdm_add_class (o, DP_WLAN_N_FFT, data_map, DP_WLAN_N_FFT,
+                                     DP_WLAN_N_FFT, DP_WLAN_GI, window,
+                                     t->scale_data, 1);
   if (stf < 0 || ltf < 0 || sym < 0)
     return -1;
   for (int32_t k = -26; k <= 26; k++)
     {
       const float _Complex vs = t->stf[k + 26], vl = t->ltf[k + 26];
       if (vs != 0.0f
-          && dp_ofdm_add_fixed (o, (uint32_t)stf, DP_OFDM_ALL_PHASES, k, vs) != 0)
+          && dp_ofdm_add_fixed (o, (uint32_t)stf, DP_OFDM_ALL_PHASES, k, vs)
+                 != 0)
         return -1;
       if (vl != 0.0f
-          && dp_ofdm_add_fixed (o, (uint32_t)ltf, DP_OFDM_ALL_PHASES, k, vl) != 0)
+          && dp_ofdm_add_fixed (o, (uint32_t)ltf, DP_OFDM_ALL_PHASES, k, vl)
+                 != 0)
         return -1;
     }
   static const double pv[4] = DP_WLAN_PILOT_V;
@@ -527,8 +530,8 @@ pre_oversample_layout (dp_ofdm_state_t *o, const dp_wlan_tables_t *t,
   if (dp_ofdm_add_run (o, (uint32_t)stf, 1, DP_OFDM_CP_DEFAULT, 0, 0) < 0
       || dp_ofdm_add_run (o, (uint32_t)ltf, 1, DP_OFDM_CP_DEFAULT, 0, 0) < 0
       || dp_ofdm_add_run (o, (uint32_t)sym, 1, DP_OFDM_CP_DEFAULT, 0, 0) < 0
-      || dp_ofdm_add_run (o, (uint32_t)sym, (uint32_t)n_sym, DP_OFDM_CP_DEFAULT,
-                          1, 0)
+      || dp_ofdm_add_run (o, (uint32_t)sym, (uint32_t)n_sym,
+                          DP_OFDM_CP_DEFAULT, 1, 0)
              < 0)
     return -1;
   return dp_ofdm_check (o);
@@ -615,12 +618,13 @@ main (void)
      * refuses one more. */
     {
       const dp_wlan_rate_t slow = { 1, DP_WLAN_CODE_1_2 };
-      DP_CHECK (dp_wlan_rate_n_sym (&slow, DP_WLAN_PSDU_MAX) == DP_WLAN_N_SYM_MAX);
+      DP_CHECK (dp_wlan_rate_n_sym (&slow, DP_WLAN_PSDU_MAX)
+                == DP_WLAN_N_SYM_MAX);
       DP_CHECK (DP_WLAN_N_SYM_MAX == (16u + 8u * 4095u + 6u + 23u) / 24u);
       dp_ofdm_state_t *lo = dp_ofdm_create (), *hi = dp_ofdm_create ();
-      DP_CHECK (
-          dp_wlan_layout (lo, dp_wlan_tables_standard (), DP_WLAN_N_SYM_MAX, 0, 1)
-          == 0);
+      DP_CHECK (dp_wlan_layout (lo, dp_wlan_tables_standard (),
+                                DP_WLAN_N_SYM_MAX, 0, 1)
+                == 0);
       DP_CHECK (dp_wlan_layout (hi, dp_wlan_tables_standard (),
                                 DP_WLAN_N_SYM_MAX + 1, 0, 1)
                 == -1);
@@ -788,7 +792,8 @@ main (void)
      * order, here interleaved A B: (1,1)(0,1)(1,1)(1,1)(0,0)(1,0)(1,1) */
     uint8_t       in[16]   = { 1 }, out[64];
     const uint8_t want[14] = { 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 1 };
-    DP_CHECK (dp_wlan_encode (DP_WLAN_CODE_1_2, in, 16, out, sizeof out) == 32);
+    DP_CHECK (dp_wlan_encode (DP_WLAN_CODE_1_2, in, 16, out, sizeof out)
+              == 32);
     DP_CHECK (memcmp (out, want, sizeof want) == 0);
     for (int i = 14; i < 32; i++)
       DP_CHECK (out[i] == 0); /* then the register is empty */
@@ -839,7 +844,7 @@ main (void)
     static const char *const sent23[]  = { "A0", "B0", "A1" };
     static const char *const sent34[]  = { "A0", "B0", "A1", "B2" };
     static const char *const wrong34[] = { "A0", "B0", "A1", "B1" };
-    dp_conv_code_t              c23, c34;
+    dp_conv_code_t           c23, c34;
     DP_CHECK (dp_wlan_bcc (DP_WLAN_CODE_2_3, &c23) == 1);
     DP_CHECK (dp_wlan_bcc (DP_WLAN_CODE_3_4, &c34) == 1);
     DP_CHECK (c23.punct_period == 2 && c34.punct_period == 3);
@@ -971,7 +976,8 @@ main (void)
     DP_CHECK (dp_wlan_mpdu_len (DP_WLAN_MAC_FCS, 0, 100) == 104);
     DP_CHECK (dp_wlan_mpdu_len (DP_WLAN_MAC_DATA, 24, 100) == 128);
     DP_CHECK (dp_wlan_mpdu_len (DP_WLAN_MAC_NONE, 0, 0) == 0);
-    DP_CHECK (dp_wlan_mpdu_len (DP_WLAN_MAC_FCS, 0, DP_WLAN_PSDU_MAX - 3) == 0);
+    DP_CHECK (dp_wlan_mpdu_len (DP_WLAN_MAC_FCS, 0, DP_WLAN_PSDU_MAX - 3)
+              == 0);
     DP_CHECK (dp_wlan_mpdu_len (DP_WLAN_MAC_FCS, 0, DP_WLAN_PSDU_MAX - 4)
               == DP_WLAN_PSDU_MAX);
     DP_CHECK (dp_wlan_mpdu_len ((dp_wlan_mac_t)7, 0, 10) == 0);
@@ -980,8 +986,9 @@ main (void)
      * ASCII digits is CBF43926, least significant octet first */
     const uint8_t digits[9] = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
     uint8_t       out[64];
-    DP_CHECK (dp_wlan_mpdu (DP_WLAN_MAC_FCS, NULL, 0, digits, 9, out, sizeof out)
-              == 13);
+    DP_CHECK (
+        dp_wlan_mpdu (DP_WLAN_MAC_FCS, NULL, 0, digits, 9, out, sizeof out)
+        == 13);
     DP_CHECK (memcmp (out, digits, 9) == 0);
     DP_CHECK (out[9] == 0x26 && out[10] == 0x39 && out[11] == 0xF4
               && out[12] == 0xCB);
@@ -1375,7 +1382,8 @@ main (void)
       }
     /* A pair Clause 17 has no RATE for is refused, not guessed. */
     {
-      dp_wlan_rate_t r56 = { 6, DP_WLAN_CODE_5_6 }, odd = { 1, DP_WLAN_CODE_2_3 };
+      dp_wlan_rate_t r56 = { 6, DP_WLAN_CODE_5_6 },
+                     odd = { 1, DP_WLAN_CODE_2_3 };
       uint8_t        sig[DP_WLAN_SIG_BITS];
       DP_CHECK (dp_wlan_signal_bits (T, &r56, 100, sig) == 0);
       DP_CHECK (dp_wlan_signal_bits (T, &odd, 100, sig) == 0);
@@ -1569,7 +1577,8 @@ main (void)
 
   /* ── 10c. Oversampling: fs = M x 20 MHz by a larger transform ─────────── */
   {
-    const dp_wlan_rate_t r36 = { 4, DP_WLAN_CODE_3_4 }, r6 = { 1, DP_WLAN_CODE_1_2 };
+    const dp_wlan_rate_t r36 = { 4, DP_WLAN_CODE_3_4 },
+                         r6  = { 1, DP_WLAN_CODE_1_2 };
     size_t               n1;
 
     /* M = 1 is bit-identical to the construction before the argument
@@ -1862,7 +1871,8 @@ main (void)
           uint8_t        *oct   = calloc (edges[i], 1);
           float _Complex *out   = malloc (cap * sizeof *out);
           DP_REQUIRE (oct && out);
-          DP_CHECK (n_sym == (i ? DP_WLAN_N_SYM_MAX : 2)); /* 30 bits over 24 */
+          DP_CHECK (n_sym
+                    == (i ? DP_WLAN_N_SYM_MAX : 2)); /* 30 bits over 24 */
           DP_CHECK (cap == 160 + 160 + 80 + 80 * n_sym);
           DP_CHECK (dp_wlan_ppdu_why (x, oct, edges[i], 93, out, cap, NULL)
                     == (int64_t)cap);
@@ -1992,7 +2002,8 @@ main (void)
     for (size_t i = 0; i < sizeof ms / sizeof *ms; i++)
       {
         const uint32_t m = ms[i];
-        DP_CHECK (dp_wlan_window_resolve (DP_WLAN_WINDOW_STANDARD, m) == 2u * m);
+        DP_CHECK (dp_wlan_window_resolve (DP_WLAN_WINDOW_STANDARD, m)
+                  == 2u * m);
         DP_CHECK (dp_wlan_window_resolve (0, m) == 0);
         DP_CHECK (dp_wlan_window_resolve (3, m) == 3);
         dp_wlan_state_t *d
@@ -2009,10 +2020,12 @@ main (void)
       }
     /* the oversampling is still named first, and a refusal about the window
        never quotes the sentinel */
-    DP_CHECK (strstr (dp_wlan_params_why (0, 0, 0u, DP_WLAN_WINDOW_STANDARD, 0),
-                      "oversample")
-              != NULL);
-    DP_CHECK (dp_wlan_params_why (0, 0, 0u, DP_WLAN_WINDOW_STANDARD, 4) == NULL);
+    DP_CHECK (
+        strstr (dp_wlan_params_why (0, 0, 0u, DP_WLAN_WINDOW_STANDARD, 0),
+                "oversample")
+        != NULL);
+    DP_CHECK (dp_wlan_params_why (0, 0, 0u, DP_WLAN_WINDOW_STANDARD, 4)
+              == NULL);
     DP_CHECK (strstr (dp_wlan_params_why (0, 0, 0u, 81, 1), "0 to 80")
               != NULL);
     /* the free functions refuse the sentinel, leaving the modulator alone */
@@ -2278,19 +2291,21 @@ main (void)
     /* mpdu: a header is the data wrap, none is the FCS wrap, an empty one
        is the same octets as none */
     DP_CHECK (dp_wlan_mpdu_max_out (w, 24) == DP_WLAN_PSDU_MAX);
-    DP_CHECK (
-        dp_wlan_mpdu_why (w, psdu + 24, 10, psdu, 24, a, DP_WLAN_PSDU_MAX, &why)
-        == 38);
+    DP_CHECK (dp_wlan_mpdu_why (w, psdu + 24, 10, psdu, 24, a,
+                                DP_WLAN_PSDU_MAX, &why)
+              == 38);
     DP_CHECK (dp_wlan_mpdu (DP_WLAN_MAC_DATA, psdu, 24, psdu + 24, 10, b, 38)
               == 38);
     DP_CHECK (memcmp (a, b, 38) == 0);
-    DP_CHECK (dp_wlan_mpdu_why (w, psdu, 34, NULL, 0, a, DP_WLAN_PSDU_MAX, &why)
-              == 38);
+    DP_CHECK (
+        dp_wlan_mpdu_why (w, psdu, 34, NULL, 0, a, DP_WLAN_PSDU_MAX, &why)
+        == 38);
     DP_CHECK (dp_wlan_mpdu (DP_WLAN_MAC_FCS, NULL, 0, psdu, 34, b, 38) == 38);
     DP_CHECK (memcmp (a, b, 38) == 0);
     uint8_t c[DP_WLAN_PSDU_MAX];
-    DP_CHECK (dp_wlan_mpdu_why (w, psdu, 34, psdu, 0, c, DP_WLAN_PSDU_MAX, &why)
-              == 38);
+    DP_CHECK (
+        dp_wlan_mpdu_why (w, psdu, 34, psdu, 0, c, DP_WLAN_PSDU_MAX, &why)
+        == 38);
     DP_CHECK (memcmp (a, c, 38) == 0); /* an empty header is no header */
     DP_CHECK (dp_wlan_mpdu_why (w, psdu + 24, 10, psdu, 24, a, 37, &why)
               == -1);
@@ -2456,7 +2471,8 @@ main (void)
        * register. CONTROLS: one symbol fewer doesn't hold the field, another
        * state's bits differ, and so do those of a PSDU with its last octet
        * changed. */
-      const size_t lens[5] = { 1, R->len2, R->len2 + 1, at_hi, DP_WLAN_PSDU_MAX };
+      const size_t lens[5]
+          = { 1, R->len2, R->len2 + 1, at_hi, DP_WLAN_PSDU_MAX };
       for (int e = 0; e < 5; e++)
         {
           const size_t len = lens[e], ns = ref_n_sym (R, len);

@@ -73,7 +73,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  double | [**ep\_t**](#variable-ep_t)  <br> |
 |  double | [**excl**](#variable-excl)  <br> |
 |  uint64\_t | [**excl\_at**](#variable-excl_at)  <br> |
-|  [**async\_dsss\_receiver\_fine\_t**](structasync__dsss__receiver__fine__t.md) | [**fine**](#variable-fine)  <br> |
+|  [**dp\_async\_dsss\_receiver\_fine\_t**](structdp__async__dsss__receiver__fine__t.md) | [**fine**](#variable-fine)  <br> |
 |  float \_Complex \* | [**fine\_buf**](#variable-fine_buf)  <br> |
 |  size\_t | [**fine\_cap**](#variable-fine_cap)  <br> |
 |  double | [**fine\_hz**](#variable-fine_hz)  <br> |
@@ -165,7 +165,7 @@ _Composed receiver state._ [More...](#detailed-description)
 |  uint64\_t | [**srch\_n**](#variable-srch_n)  <br> |
 |  uint64\_t | [**srch\_origin**](#variable-srch_origin)  <br> |
 |  double | [**srch\_ratio**](#variable-srch_ratio)  <br> |
-|  [**resamp\_state\_t**](structresamp__state__t.md) \* | [**srch\_rs**](#variable-srch_rs)  <br> |
+|  [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* | [**srch\_rs**](#variable-srch_rs)  <br> |
 |  size\_t | [**srch\_warm**](#variable-srch_warm)  <br> |
 |  int | [**state**](#variable-state)  <br> |
 |  uint64\_t | [**state\_samples**](#variable-state_samples)  <br> |
@@ -890,7 +890,7 @@ Where that placed epoch closed, an input-sample time.
 ### variable excl 
 
 ```C++
-double dp_async_dsss_receiver_state_t::excl[ASYNC_DSSS_RX_MAX_EXCLUSIONS];
+double dp_async_dsss_receiver_state_t::excl[DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS];
 ```
 
 
@@ -926,7 +926,7 @@ samples\_in when they were set: the sample they name, which a dwell decided late
 ### variable fine 
 
 ```C++
-async_dsss_receiver_fine_t dp_async_dsss_receiver_state_t::fine;
+dp_async_dsss_receiver_fine_t dp_async_dsss_receiver_state_t::fine;
 ```
 
 
@@ -1093,7 +1093,7 @@ int dp_async_dsss_receiver_state_t::ho_src;
 
 
 
-ASYNC\_DSSS\_RX\_HO\_\*: which estimate the live chain was built from, NONE again at every seed. In the blob, so a resumed receiver reports the hand-over it made. 
+DP\_ASYNC\_DSSS\_RX\_HO\_\*: which estimate the live chain was built from, NONE again at every seed. In the blob, so a resumed receiver reports the hand-over it made. 
  
 
 
@@ -1302,7 +1302,7 @@ Also CarrierAcquisition's own pfa.
 ### variable pick\_at 
 
 ```C++
-uint64_t dp_async_dsss_receiver_state_t::pick_at[ASYNC_DSSS_RX_MAX_PEAKS];
+uint64_t dp_async_dsss_receiver_state_t::pick_at[DP_ASYNC_DSSS_RX_MAX_PEAKS];
 ```
 
 
@@ -1319,7 +1319,7 @@ its phase's sample, samples\_in at the end of that call: take\_picks() carries t
 ### variable pick\_cn0 
 
 ```C++
-double dp_async_dsss_receiver_state_t::pick_cn0[ASYNC_DSSS_RX_MAX_PEAKS];
+double dp_async_dsss_receiver_state_t::pick_cn0[DP_ASYNC_DSSS_RX_MAX_PEAKS];
 ```
 
 
@@ -1336,7 +1336,7 @@ its C/N0, dB-Hz.
 ### variable pick\_doppler 
 
 ```C++
-double dp_async_dsss_receiver_state_t::pick_doppler[ASYNC_DSSS_RX_MAX_PEAKS];
+double dp_async_dsss_receiver_state_t::pick_doppler[DP_ASYNC_DSSS_RX_MAX_PEAKS];
 ```
 
 
@@ -1353,7 +1353,7 @@ its Doppler, Hz.
 ### variable pick\_phase 
 
 ```C++
-double dp_async_dsss_receiver_state_t::pick_phase[ASYNC_DSSS_RX_MAX_PEAKS];
+double dp_async_dsss_receiver_state_t::pick_phase[DP_ASYNC_DSSS_RX_MAX_PEAKS];
 ```
 
 
@@ -2559,7 +2559,7 @@ Search rate over input rate.
 ### variable srch\_rs 
 
 ```C++
-resamp_state_t* dp_async_dsss_receiver_state_t::srch_rs;
+dp_resamp_state_t* dp_async_dsss_receiver_state_t::srch_rs;
 ```
 
 
@@ -2600,7 +2600,7 @@ int dp_async_dsss_receiver_state_t::state;
 
 
 
-One of the ASYNC\_DSSS\_RX\_SEARCHING .. \_LOST values. 
+One of the DP\_ASYNC\_DSSS\_RX\_SEARCHING .. \_LOST values. 
  
 
 

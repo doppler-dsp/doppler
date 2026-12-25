@@ -31,15 +31,15 @@ extern "C" {
 /* Whether a source struct is whole: NULL, or a static sentence raised as
  * ValueError by every face that writes it without a field's set_fn
  * (check_fn, gh-2856). */
-const char *dp_wfm_source_rate_why(const wfm_source_t *);
+const char *dp_wfm_source_rate_why(const dp_wfm_source_t *);
 
 /* Build the composed generator from a source config (source -> generator). */
-dp_wfm_synth_state_t *dp_wfm_source_to_synth(const wfm_source_t *, double);
+dp_wfm_synth_state_t *dp_wfm_source_to_synth(const dp_wfm_source_t *, double);
 
 /* Why dp_wfm_source_to_synth() refused: a reason raised as ValueError, or NULL
  * for none (RuntimeError). Same arguments; called only after it returned
  * NULL (gh-1307). */
-const char *dp_wfm_source_to_synth_error(const wfm_source_t *, double);
+const char *dp_wfm_source_to_synth_error(const dp_wfm_source_t *, double);
 
 /* Read a str as the bits of `acq_code`, `data_code`, `bits`, `data`,
  * `fill`, `mac_header` (coerce_str_fn, gh-1709): out NULL sizes; returns
@@ -55,87 +55,87 @@ size_t dp_wfm_source_sync_refuse_text(const char *, uint8_t *, size_t, const cha
 size_t dp_wfm_source_crc_refuse_text(const char *, uint8_t *, size_t, const char **);
 
 /* Owned pointer `frame` (gh-1711): copy. */
-wfm_frame_desc_t *dp_wfm_frame_copy(const wfm_frame_desc_t *);
+dp_wfm_frame_desc_t *dp_wfm_frame_copy(const dp_wfm_frame_desc_t *);
 
 /* Owned pointer `frame` (gh-1711): free. */
-void dp_wfm_frame_free(wfm_frame_desc_t *);
+void dp_wfm_frame_free(dp_wfm_frame_desc_t *);
 
 /* Owned pointer `frame` (gh-1711): parse, naming a refusal in *why. */
-wfm_frame_desc_t *dp_wfm_frame_refuse_text(const char *, const char **why);
+dp_wfm_frame_desc_t *dp_wfm_frame_refuse_text(const char *, const char **why);
 
 /* Owned pointer `frame` (gh-1711): format. */
-char *dp_wfm_frame_to_json(const wfm_frame_desc_t *);
+char *dp_wfm_frame_to_json(const dp_wfm_frame_desc_t *);
 
 /* Write source field `acq_code` at rate fs: at most max elements, returning
  * the count (out NULL, max 0 sizes; get_fn, gh-2718). */
-size_t dp_wfm_source_acq_code_bits(const wfm_source_t *, double, uint8_t *, size_t);
+size_t dp_wfm_source_acq_code_bits(const dp_wfm_source_t *, double, uint8_t *, size_t);
 
 /* Write source field `data_code` at rate fs: at most max elements,
  * returning the count (out NULL, max 0 sizes; get_fn, gh-2718). */
-size_t dp_wfm_source_data_code_bits(const wfm_source_t *, double, uint8_t *, size_t);
+size_t dp_wfm_source_data_code_bits(const dp_wfm_source_t *, double, uint8_t *, size_t);
 
 /* Write source field `data` at rate fs: at most max elements, returning the
  * count (out NULL, max 0 sizes; get_fn, gh-2718). */
-size_t dp_wfm_source_data_bits(const wfm_source_t *, double, uint8_t *, size_t);
+size_t dp_wfm_source_data_bits(const dp_wfm_source_t *, double, uint8_t *, size_t);
 
 /* Write source field `fill` at rate fs: at most max elements, returning the
  * count (out NULL, max 0 sizes; get_fn, gh-2718). */
-size_t dp_wfm_source_fill_bits(const wfm_source_t *, double, uint8_t *, size_t);
+size_t dp_wfm_source_fill_bits(const dp_wfm_source_t *, double, uint8_t *, size_t);
 
 /* Read source field `constellation` at rate fs (get_fn, gh-2710). */
-int dp_wfm_source_constellation(const wfm_source_t *, double);
+int dp_wfm_source_constellation(const dp_wfm_source_t *, double);
 
 /* Read source field `code_rate` at rate fs (get_fn, gh-2710). */
-int dp_wfm_source_code_rate(const wfm_source_t *, double);
+int dp_wfm_source_code_rate(const dp_wfm_source_t *, double);
 
 /* Read source field `window` at rate fs (get_fn, gh-2710). */
-size_t dp_wfm_source_window(const wfm_source_t *, double);
+size_t dp_wfm_source_window(const dp_wfm_source_t *, double);
 
 /* Read source field `mac` at rate fs (get_fn, gh-2710). */
-int dp_wfm_source_mac(const wfm_source_t *, double);
+int dp_wfm_source_mac(const dp_wfm_source_t *, double);
 
 /* Read source field `control_symbols` at rate fs (get_fn, gh-2710). */
-int dp_wfm_source_control_symbols(const wfm_source_t *, double);
+int dp_wfm_source_control_symbols(const dp_wfm_source_t *, double);
 
 /* Write source field `mac_header` at rate fs: at most max elements,
  * returning the count (out NULL, max 0 sizes; get_fn, gh-2718). */
-size_t dp_wfm_source_mac_header_bits(const wfm_source_t *, double, uint8_t *, size_t);
+size_t dp_wfm_source_mac_header_bits(const dp_wfm_source_t *, double, uint8_t *, size_t);
 
 /* Read the source's fs from its stored rate (fs_get_fn, gh-2747). */
-double dp_wfm_source_fs(const wfm_source_t *, double);
+double dp_wfm_source_fs(const dp_wfm_source_t *, double);
 
 /* Read segment field `fs` at rate fs (get_fn, gh-2710). */
-double dp_wfm_segment_fs(const wfm_segment_t *, double);
+double dp_wfm_segment_fs(const dp_wfm_segment_t *, double);
 
 /* Write source field `type` and any sibling it fixes: NULL after writing,
  * or a static sentence raised as ValueError with the struct untouched
  * (set_fn, gh-2753). */
-const char *dp_wfm_source_set_type(wfm_source_t *, int);
+const char *dp_wfm_source_set_type(dp_wfm_source_t *, int);
 
 /* Write source field `wlan` and any sibling it fixes: NULL after writing,
  * or a static sentence raised as ValueError with the struct untouched
  * (set_fn, gh-2753). */
-const char *dp_wfm_source_set_wlan(wfm_source_t *, int);
+const char *dp_wfm_source_set_wlan(dp_wfm_source_t *, int);
 
 /* Write source field `constellation` and any sibling it fixes: NULL after
  * writing, or a static sentence raised as ValueError with the struct
  * untouched (set_fn, gh-2753). */
-const char *dp_wfm_source_set_constellation(wfm_source_t *, int);
+const char *dp_wfm_source_set_constellation(dp_wfm_source_t *, int);
 
 /* Write source field `code_rate` and any sibling it fixes: NULL after
  * writing, or a static sentence raised as ValueError with the struct
  * untouched (set_fn, gh-2753). */
-const char *dp_wfm_source_set_code_rate(wfm_source_t *, int);
+const char *dp_wfm_source_set_code_rate(dp_wfm_source_t *, int);
 
 /* Write source field `bandwidth` and any sibling it fixes: NULL after
  * writing, or a static sentence raised as ValueError with the struct
  * untouched (set_fn, gh-2753). */
-const char *dp_wfm_source_set_bandwidth(wfm_source_t *, double);
+const char *dp_wfm_source_set_bandwidth(dp_wfm_source_t *, double);
 
 /* Write source field `standard` and any sibling it fixes: NULL after
  * writing, or a static sentence raised as ValueError with the struct
  * untouched (set_fn, gh-2753). */
-const char *dp_wfm_source_set_standard(wfm_source_t *, int);
+const char *dp_wfm_source_set_standard(dp_wfm_source_t *, int);
 
 #ifdef __cplusplus
 }

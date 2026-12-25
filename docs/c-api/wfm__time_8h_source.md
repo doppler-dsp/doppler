@@ -9,46 +9,46 @@
 
 ```C++
 
-#ifndef WFM_TIME_H
-#define WFM_TIME_H
+#ifndef DP_WFM_TIME_H
+#define DP_WFM_TIME_H
 
 #include <stdint.h>
 
-#define WFM_J1950_UNIX_OFFSET_SEC 631152000.0
+#define DP_WFM_J1950_UNIX_OFFSET_SEC 631152000.0
 
-#define WFM_TIMECODE_UNSET 0.0
+#define DP_WFM_TIMECODE_UNSET 0.0
 
 static inline int
-wfm_timecode_is_set (double timecode)
+dp_wfm_timecode_is_set (double timecode)
 {
-  return timecode != WFM_TIMECODE_UNSET;
+  return timecode != DP_WFM_TIMECODE_UNSET;
 }
 
 static inline double
-wfm_j1950_to_unix_sec (double t_j1950)
+dp_wfm_j1950_to_unix_sec (double t_j1950)
 {
-  return t_j1950 - WFM_J1950_UNIX_OFFSET_SEC;
+  return t_j1950 - DP_WFM_J1950_UNIX_OFFSET_SEC;
 }
 
 static inline double
-wfm_unix_to_j1950_sec (double t_unix)
+dp_wfm_unix_to_j1950_sec (double t_unix)
 {
-  return t_unix + WFM_J1950_UNIX_OFFSET_SEC;
+  return t_unix + DP_WFM_J1950_UNIX_OFFSET_SEC;
 }
 
 static inline int
-wfm_j1950_to_unix_ns (double t_j1950, uint64_t *out_ns)
+dp_wfm_j1950_to_unix_ns (double t_j1950, uint64_t *out_ns)
 {
-  if (!out_ns || !wfm_timecode_is_set (t_j1950))
+  if (!out_ns || !dp_wfm_timecode_is_set (t_j1950))
     return -1;
-  double secs = wfm_j1950_to_unix_sec (t_j1950);
+  double secs = dp_wfm_j1950_to_unix_sec (t_j1950);
   if (secs < 0.0)
     return -1;
   *out_ns = (uint64_t) (secs * 1e9);
   return 0;
 }
 
-#endif /* WFM_TIME_H */
+#endif /* DP_WFM_TIME_H */
 ```
 
 

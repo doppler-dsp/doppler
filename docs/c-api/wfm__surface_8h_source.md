@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef WFM_SURFACE_H
-#define WFM_SURFACE_H
+#ifndef DP_WFM_SURFACE_H
+#define DP_WFM_SURFACE_H
 
 #include <stddef.h>
 
@@ -19,29 +19,29 @@
 
 typedef enum
 {
-  WFM_SURF_SOURCE,  
-  WFM_SURF_SEGMENT, 
-} wfm_surf_owner_t;
+  DP_WFM_SURF_SOURCE,  
+  DP_WFM_SURF_SEGMENT, 
+} dp_wfm_surf_owner_t;
 
 typedef enum
 {
-  WFM_SV_DOUBLE,  
-  WFM_SV_INT,     
-  WFM_SV_SIZE,    
-  WFM_SV_U32,     
-  WFM_SV_U64,     
-  WFM_SV_CHOICE,  
-  WFM_SV_SYMBOLS, 
-  WFM_SV_FIELD,   
-  WFM_SV_BESPOKE, 
-} wfm_sv_kind_t;
+  DP_WFM_SV_DOUBLE,  
+  DP_WFM_SV_INT,     
+  DP_WFM_SV_SIZE,    
+  DP_WFM_SV_U32,     
+  DP_WFM_SV_U64,     
+  DP_WFM_SV_CHOICE,  
+  DP_WFM_SV_SYMBOLS, 
+  DP_WFM_SV_FIELD,   
+  DP_WFM_SV_BESPOKE, 
+} dp_wfm_sv_kind_t;
 
 typedef struct
 {
   const char        *name;  
   const char        *cli;   
-  wfm_surf_owner_t   owner; 
-  wfm_sv_kind_t      kind;  
+  dp_wfm_surf_owner_t   owner; 
+  dp_wfm_sv_kind_t      kind;  
   size_t             off;       
   unsigned           range_bit; 
   size_t             hi_off;    
@@ -58,605 +58,605 @@ typedef struct
   int                has_when;      
   int                when_row;    
   int                when_value;    
-} wfm_surface_row_t;
+} dp_wfm_surface_row_t;
 
-/* A row's index: WFM_SURFACE_<owner>_<name>. */
+/* A row's index: DP_WFM_SURFACE_<owner>_<name>. */
 enum
 {
-  WFM_SURFACE_source_type,
-  WFM_SURFACE_source_freq,
-  WFM_SURFACE_source_snr,
-  WFM_SURFACE_source_snr_mode,
-  WFM_SURFACE_source_seed,
-  WFM_SURFACE_source_sps,
-  WFM_SURFACE_source_pn_length,
-  WFM_SURFACE_source_pn_poly,
-  WFM_SURFACE_source_lfsr,
-  WFM_SURFACE_source_level,
-  WFM_SURFACE_source_background,
-  WFM_SURFACE_source_f_end,
-  WFM_SURFACE_source_span,
-  WFM_SURFACE_source_doppler,
-  WFM_SURFACE_source_doppler_rate,
-  WFM_SURFACE_source_carrier_hz,
-  WFM_SURFACE_source_doppler_lifetime,
-  WFM_SURFACE_source_modulation,
-  WFM_SURFACE_source_pulse,
-  WFM_SURFACE_source_rrc_beta,
-  WFM_SURFACE_source_rrc_span,
-  WFM_SURFACE_source_symbols,
-  WFM_SURFACE_source_acq_code,
-  WFM_SURFACE_source_data_code,
-  WFM_SURFACE_source_symbol_rate,
-  WFM_SURFACE_source_dsss_code_only,
-  WFM_SURFACE_source_frame,
-  WFM_SURFACE_source_data_from_file,
-  WFM_SURFACE_source_data,
-  WFM_SURFACE_source_data_len,
-  WFM_SURFACE_source_fill,
-  WFM_SURFACE_source_code_only_symbols,
-  WFM_SURFACE_source_frame_symbols,
-  WFM_SURFACE_source_wlan,
-  WFM_SURFACE_source_constellation,
-  WFM_SURFACE_source_code_rate,
-  WFM_SURFACE_source_scrambler_init,
-  WFM_SURFACE_source_window,
-  WFM_SURFACE_source_mac,
-  WFM_SURFACE_source_gap,
-  WFM_SURFACE_source_bandwidth,
-  WFM_SURFACE_source_standard,
-  WFM_SURFACE_source_cell_id,
-  WFM_SURFACE_source_control_symbols,
-  WFM_SURFACE_source_mac_header,
-  WFM_SURFACE_segment_fs,
-  WFM_SURFACE_segment_num_samples,
-  WFM_SURFACE_segment_off_samples,
-  WFM_SURFACE_segment_repeats,
-  WFM_SURFACE_segment_delay_samples,
-  WFM_SURFACE_segment_gap_noise,
-  WFM_SURFACE_N
+  DP_WFM_SURFACE_source_type,
+  DP_WFM_SURFACE_source_freq,
+  DP_WFM_SURFACE_source_snr,
+  DP_WFM_SURFACE_source_snr_mode,
+  DP_WFM_SURFACE_source_seed,
+  DP_WFM_SURFACE_source_sps,
+  DP_WFM_SURFACE_source_pn_length,
+  DP_WFM_SURFACE_source_pn_poly,
+  DP_WFM_SURFACE_source_lfsr,
+  DP_WFM_SURFACE_source_level,
+  DP_WFM_SURFACE_source_background,
+  DP_WFM_SURFACE_source_f_end,
+  DP_WFM_SURFACE_source_span,
+  DP_WFM_SURFACE_source_doppler,
+  DP_WFM_SURFACE_source_doppler_rate,
+  DP_WFM_SURFACE_source_carrier_hz,
+  DP_WFM_SURFACE_source_doppler_lifetime,
+  DP_WFM_SURFACE_source_modulation,
+  DP_WFM_SURFACE_source_pulse,
+  DP_WFM_SURFACE_source_rrc_beta,
+  DP_WFM_SURFACE_source_rrc_span,
+  DP_WFM_SURFACE_source_symbols,
+  DP_WFM_SURFACE_source_acq_code,
+  DP_WFM_SURFACE_source_data_code,
+  DP_WFM_SURFACE_source_symbol_rate,
+  DP_WFM_SURFACE_source_dsss_code_only,
+  DP_WFM_SURFACE_source_frame,
+  DP_WFM_SURFACE_source_data_from_file,
+  DP_WFM_SURFACE_source_data,
+  DP_WFM_SURFACE_source_data_len,
+  DP_WFM_SURFACE_source_fill,
+  DP_WFM_SURFACE_source_code_only_symbols,
+  DP_WFM_SURFACE_source_frame_symbols,
+  DP_WFM_SURFACE_source_wlan,
+  DP_WFM_SURFACE_source_constellation,
+  DP_WFM_SURFACE_source_code_rate,
+  DP_WFM_SURFACE_source_scrambler_init,
+  DP_WFM_SURFACE_source_window,
+  DP_WFM_SURFACE_source_mac,
+  DP_WFM_SURFACE_source_gap,
+  DP_WFM_SURFACE_source_bandwidth,
+  DP_WFM_SURFACE_source_standard,
+  DP_WFM_SURFACE_source_cell_id,
+  DP_WFM_SURFACE_source_control_symbols,
+  DP_WFM_SURFACE_source_mac_header,
+  DP_WFM_SURFACE_segment_fs,
+  DP_WFM_SURFACE_segment_num_samples,
+  DP_WFM_SURFACE_segment_off_samples,
+  DP_WFM_SURFACE_segment_repeats,
+  DP_WFM_SURFACE_segment_delay_samples,
+  DP_WFM_SURFACE_segment_gap_noise,
+  DP_WFM_SURFACE_N
 };
 
-static const wfm_surface_row_t WFM_SURFACE[WFM_SURFACE_N] = {
-  [WFM_SURFACE_source_type] = {
+static const dp_wfm_surface_row_t DP_WFM_SURFACE[DP_WFM_SURFACE_N] = {
+  [DP_WFM_SURFACE_source_type] = {
     .name = "type",
     .cli = "--type",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_CHOICE,
-    .off = offsetof (wfm_source_t, type),
-    .choices = TYPE_NAMES,
-    .n_choices = (int)(sizeof TYPE_NAMES / sizeof *TYPE_NAMES),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_CHOICE,
+    .off = offsetof (dp_wfm_source_t, type),
+    .choices = DP_TYPE_NAMES,
+    .n_choices = (int)(sizeof DP_TYPE_NAMES / sizeof *DP_TYPE_NAMES),
     .json = "type",
     .json_required = 1,
   },
-  [WFM_SURFACE_source_freq] = {
+  [DP_WFM_SURFACE_source_freq] = {
     .name = "freq",
     .cli = "--freq",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_DOUBLE,
-    .off = offsetof (wfm_source_t, freq),
-    .range_bit = WFM_RANGE_FREQ,
-    .hi_off = offsetof (wfm_source_t, freq_hi),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_DOUBLE,
+    .off = offsetof (dp_wfm_source_t, freq),
+    .range_bit = DP_WFM_RANGE_FREQ,
+    .hi_off = offsetof (dp_wfm_source_t, freq_hi),
     .json = "freq",
   },
-  [WFM_SURFACE_source_snr] = {
+  [DP_WFM_SURFACE_source_snr] = {
     .name = "snr",
     .cli = "--snr",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_DOUBLE,
-    .off = offsetof (wfm_source_t, snr),
-    .range_bit = WFM_RANGE_SNR,
-    .hi_off = offsetof (wfm_source_t, snr_hi),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_DOUBLE,
+    .off = offsetof (dp_wfm_source_t, snr),
+    .range_bit = DP_WFM_RANGE_SNR,
+    .hi_off = offsetof (dp_wfm_source_t, snr_hi),
     .json = "snr",
   },
-  [WFM_SURFACE_source_snr_mode] = {
+  [DP_WFM_SURFACE_source_snr_mode] = {
     .name = "snr_mode",
     .cli = "--snr-mode",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_CHOICE,
-    .off = offsetof (wfm_source_t, snr_mode),
-    .choices = MODE_NAMES,
-    .n_choices = (int)(sizeof MODE_NAMES / sizeof *MODE_NAMES),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_CHOICE,
+    .off = offsetof (dp_wfm_source_t, snr_mode),
+    .choices = DP_MODE_NAMES,
+    .n_choices = (int)(sizeof DP_MODE_NAMES / sizeof *DP_MODE_NAMES),
     .json = "snr_mode",
   },
-  [WFM_SURFACE_source_seed] = {
+  [DP_WFM_SURFACE_source_seed] = {
     .name = "seed",
     .cli = "--seed",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_U32,
-    .off = offsetof (wfm_source_t, seed),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_U32,
+    .off = offsetof (dp_wfm_source_t, seed),
     .json = "seed",
   },
-  [WFM_SURFACE_source_sps] = {
+  [DP_WFM_SURFACE_source_sps] = {
     .name = "sps",
     .cli = "--sps",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_INT,
-    .off = offsetof (wfm_source_t, sps),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_INT,
+    .off = offsetof (dp_wfm_source_t, sps),
     .json = "sps",
   },
-  [WFM_SURFACE_source_pn_length] = {
+  [DP_WFM_SURFACE_source_pn_length] = {
     .name = "pn_length",
     .cli = "--pn-length",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_INT,
-    .off = offsetof (wfm_source_t, pn_length),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_INT,
+    .off = offsetof (dp_wfm_source_t, pn_length),
     .json = "pn_length",
   },
-  [WFM_SURFACE_source_pn_poly] = {
+  [DP_WFM_SURFACE_source_pn_poly] = {
     .name = "pn_poly",
     .cli = "--pn-poly",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_U64,
-    .off = offsetof (wfm_source_t, pn_poly),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_U64,
+    .off = offsetof (dp_wfm_source_t, pn_poly),
     .json = "pn_poly",
   },
-  [WFM_SURFACE_source_lfsr] = {
+  [DP_WFM_SURFACE_source_lfsr] = {
     .name = "lfsr",
     .cli = "--lfsr",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_CHOICE,
-    .off = offsetof (wfm_source_t, lfsr),
-    .choices = LFSR_NAMES,
-    .n_choices = (int)(sizeof LFSR_NAMES / sizeof *LFSR_NAMES),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_CHOICE,
+    .off = offsetof (dp_wfm_source_t, lfsr),
+    .choices = DP_LFSR_NAMES,
+    .n_choices = (int)(sizeof DP_LFSR_NAMES / sizeof *DP_LFSR_NAMES),
     .json = "lfsr",
   },
-  [WFM_SURFACE_source_level] = {
+  [DP_WFM_SURFACE_source_level] = {
     .name = "level",
     .cli = "--level",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_DOUBLE,
-    .off = offsetof (wfm_source_t, level),
-    .range_bit = WFM_RANGE_LEVEL,
-    .hi_off = offsetof (wfm_source_t, level_hi),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_DOUBLE,
+    .off = offsetof (dp_wfm_source_t, level),
+    .range_bit = DP_WFM_RANGE_LEVEL,
+    .hi_off = offsetof (dp_wfm_source_t, level_hi),
     .json = "level",
     .json_omit = 1,
   },
-  [WFM_SURFACE_source_background] = {
+  [DP_WFM_SURFACE_source_background] = {
     .name = "background",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_INT,
-    .off = offsetof (wfm_source_t, background),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_INT,
+    .off = offsetof (dp_wfm_source_t, background),
     .json = "background",
     .json_omit = 1,
     .json_bool = 1,
   },
-  [WFM_SURFACE_source_f_end] = {
+  [DP_WFM_SURFACE_source_f_end] = {
     .name = "f_end",
     .cli = "--f-end",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_DOUBLE,
-    .off = offsetof (wfm_source_t, f_end),
-    .range_bit = WFM_RANGE_FEND,
-    .hi_off = offsetof (wfm_source_t, f_end_hi),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_DOUBLE,
+    .off = offsetof (dp_wfm_source_t, f_end),
+    .range_bit = DP_WFM_RANGE_FEND,
+    .hi_off = offsetof (dp_wfm_source_t, f_end_hi),
     .json = "f_end",
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 5,
   },
-  [WFM_SURFACE_source_span] = {
+  [DP_WFM_SURFACE_source_span] = {
     .name = "span",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_SIZE,
-    .off = offsetof (wfm_source_t, span),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_SIZE,
+    .off = offsetof (dp_wfm_source_t, span),
     .json = "span",
     .json_omit = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 5,
   },
-  [WFM_SURFACE_source_doppler] = {
+  [DP_WFM_SURFACE_source_doppler] = {
     .name = "doppler",
     .cli = "--doppler",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_DOUBLE,
-    .off = offsetof (wfm_source_t, doppler),
-    .range_bit = WFM_RANGE_DOPPLER,
-    .hi_off = offsetof (wfm_source_t, doppler_hi),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_DOUBLE,
+    .off = offsetof (dp_wfm_source_t, doppler),
+    .range_bit = DP_WFM_RANGE_DOPPLER,
+    .hi_off = offsetof (dp_wfm_source_t, doppler_hi),
     .json = "doppler",
     .json_omit = 1,
   },
-  [WFM_SURFACE_source_doppler_rate] = {
+  [DP_WFM_SURFACE_source_doppler_rate] = {
     .name = "doppler_rate",
     .cli = "--doppler-rate",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_DOUBLE,
-    .off = offsetof (wfm_source_t, doppler_rate),
-    .range_bit = WFM_RANGE_DOPPLER_RATE,
-    .hi_off = offsetof (wfm_source_t, doppler_rate_hi),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_DOUBLE,
+    .off = offsetof (dp_wfm_source_t, doppler_rate),
+    .range_bit = DP_WFM_RANGE_DOPPLER_RATE,
+    .hi_off = offsetof (dp_wfm_source_t, doppler_rate_hi),
     .json = "doppler_rate",
     .json_omit = 1,
   },
-  [WFM_SURFACE_source_carrier_hz] = {
+  [DP_WFM_SURFACE_source_carrier_hz] = {
     .name = "carrier_hz",
     .cli = "--carrier-hz",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_DOUBLE,
-    .off = offsetof (wfm_source_t, carrier_hz),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_DOUBLE,
+    .off = offsetof (dp_wfm_source_t, carrier_hz),
     .json = "carrier_hz",
     .json_omit = 1,
   },
-  [WFM_SURFACE_source_doppler_lifetime] = {
+  [DP_WFM_SURFACE_source_doppler_lifetime] = {
     .name = "doppler_lifetime",
     .cli = "--doppler-lifetime",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_CHOICE,
-    .off = offsetof (wfm_source_t, doppler_lifetime),
-    .choices = DOPPLER_LIFETIME_NAMES,
-    .n_choices = (int)(sizeof DOPPLER_LIFETIME_NAMES / sizeof *DOPPLER_LIFETIME_NAMES),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_CHOICE,
+    .off = offsetof (dp_wfm_source_t, doppler_lifetime),
+    .choices = DP_DOPPLER_LIFETIME_NAMES,
+    .n_choices = (int)(sizeof DP_DOPPLER_LIFETIME_NAMES / sizeof *DP_DOPPLER_LIFETIME_NAMES),
     .json = "doppler_lifetime",
     .json_omit = 1,
   },
-  [WFM_SURFACE_source_modulation] = {
+  [DP_WFM_SURFACE_source_modulation] = {
     .name = "modulation",
     .cli = "--modulation",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_CHOICE,
-    .off = offsetof (wfm_source_t, modulation),
-    .choices = BITMOD_NAMES,
-    .n_choices = (int)(sizeof BITMOD_NAMES / sizeof *BITMOD_NAMES),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_CHOICE,
+    .off = offsetof (dp_wfm_source_t, modulation),
+    .choices = DP_BITMOD_NAMES,
+    .n_choices = (int)(sizeof DP_BITMOD_NAMES / sizeof *DP_BITMOD_NAMES),
     .json = "modulation",
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 6,
   },
-  [WFM_SURFACE_source_pulse] = {
+  [DP_WFM_SURFACE_source_pulse] = {
     .name = "pulse",
     .cli = "--pulse",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_CHOICE,
-    .off = offsetof (wfm_source_t, pulse),
-    .choices = PULSE_NAMES,
-    .n_choices = (int)(sizeof PULSE_NAMES / sizeof *PULSE_NAMES),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_CHOICE,
+    .off = offsetof (dp_wfm_source_t, pulse),
+    .choices = DP_PULSE_NAMES,
+    .n_choices = (int)(sizeof DP_PULSE_NAMES / sizeof *DP_PULSE_NAMES),
     .json = "pulse",
     .json_omit = 1,
   },
-  [WFM_SURFACE_source_rrc_beta] = {
+  [DP_WFM_SURFACE_source_rrc_beta] = {
     .name = "rrc_beta",
     .cli = "--rrc-beta",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_DOUBLE,
-    .off = offsetof (wfm_source_t, rrc_beta),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_DOUBLE,
+    .off = offsetof (dp_wfm_source_t, rrc_beta),
     .unit_interval = 1,
     .json = "rrc_beta",
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_pulse,
+    .when_row = DP_WFM_SURFACE_source_pulse,
     .when_value = 1,
   },
-  [WFM_SURFACE_source_rrc_span] = {
+  [DP_WFM_SURFACE_source_rrc_span] = {
     .name = "rrc_span",
     .cli = "--rrc-span",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_INT,
-    .off = offsetof (wfm_source_t, rrc_span),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_INT,
+    .off = offsetof (dp_wfm_source_t, rrc_span),
     .json = "rrc_span",
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_pulse,
+    .when_row = DP_WFM_SURFACE_source_pulse,
     .when_value = 1,
   },
-  [WFM_SURFACE_source_symbols] = {
+  [DP_WFM_SURFACE_source_symbols] = {
     .name = "symbols",
     .cli = "--symbols-file",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_SYMBOLS,
-    .off = offsetof (wfm_source_t, symbols),
-    .len_off = offsetof (wfm_source_t, n_symbols),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_SYMBOLS,
+    .off = offsetof (dp_wfm_source_t, symbols),
+    .len_off = offsetof (dp_wfm_source_t, n_symbols),
   },
-  [WFM_SURFACE_source_acq_code] = {
+  [DP_WFM_SURFACE_source_acq_code] = {
     .name = "acq_code",
     .cli = "--acq-code",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_FIELD,
-    .off = offsetof (wfm_source_t, acq_code),
-    .reps_off = offsetof (wfm_source_t, acq_reps),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_FIELD,
+    .off = offsetof (dp_wfm_source_t, acq_code),
+    .reps_off = offsetof (dp_wfm_source_t, acq_reps),
     .json = "acq_code",
   },
-  [WFM_SURFACE_source_data_code] = {
+  [DP_WFM_SURFACE_source_data_code] = {
     .name = "data_code",
     .cli = "--data-code",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_FIELD,
-    .off = offsetof (wfm_source_t, data_code),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_FIELD,
+    .off = offsetof (dp_wfm_source_t, data_code),
     .json = "data_code",
   },
-  [WFM_SURFACE_source_symbol_rate] = {
+  [DP_WFM_SURFACE_source_symbol_rate] = {
     .name = "symbol_rate",
     .cli = "--symbol-rate",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_DOUBLE,
-    .off = offsetof (wfm_source_t, symbol_rate),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_DOUBLE,
+    .off = offsetof (dp_wfm_source_t, symbol_rate),
     .json = "symbol_rate",
     .json_omit = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 8,
   },
-  [WFM_SURFACE_source_dsss_code_only] = {
+  [DP_WFM_SURFACE_source_dsss_code_only] = {
     .name = "dsss_code_only",
     .cli = "--code-only",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_INT,
-    .off = offsetof (wfm_source_t, dsss_code_only),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_INT,
+    .off = offsetof (dp_wfm_source_t, dsss_code_only),
     .json = "code_only",
     .json_omit = 1,
     .json_bool = 1,
   },
-  [WFM_SURFACE_source_frame] = {
+  [DP_WFM_SURFACE_source_frame] = {
     .name = "frame",
     .cli = "--frame",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_BESPOKE,
-    .off = offsetof (wfm_source_t, frame),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_BESPOKE,
+    .off = offsetof (dp_wfm_source_t, frame),
     .json = "frame",
   },
-  [WFM_SURFACE_source_data_from_file] = {
+  [DP_WFM_SURFACE_source_data_from_file] = {
     .name = "data_from_file",
     .cli = "--data-from-file",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_BESPOKE,
-    .off = offsetof (wfm_source_t, data_from_file),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_BESPOKE,
+    .off = offsetof (dp_wfm_source_t, data_from_file),
     .json = "data_from_file",
   },
-  [WFM_SURFACE_source_data] = {
+  [DP_WFM_SURFACE_source_data] = {
     .name = "data",
     .cli = "--data",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_FIELD,
-    .off = offsetof (wfm_source_t, data),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_FIELD,
+    .off = offsetof (dp_wfm_source_t, data),
     .json = "data",
   },
-  [WFM_SURFACE_source_data_len] = {
+  [DP_WFM_SURFACE_source_data_len] = {
     .name = "data_len",
     .cli = "--data-len",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_SIZE,
-    .off = offsetof (wfm_source_t, data_len),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_SIZE,
+    .off = offsetof (dp_wfm_source_t, data_len),
     .json = "data_len",
     .json_omit = 1,
   },
-  [WFM_SURFACE_source_fill] = {
+  [DP_WFM_SURFACE_source_fill] = {
     .name = "fill",
     .cli = "--fill",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_FIELD,
-    .off = offsetof (wfm_source_t, fill),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_FIELD,
+    .off = offsetof (dp_wfm_source_t, fill),
     .json = "fill",
   },
-  [WFM_SURFACE_source_code_only_symbols] = {
+  [DP_WFM_SURFACE_source_code_only_symbols] = {
     .name = "code_only_symbols",
     .cli = "--code-only-symbols",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_SIZE,
-    .off = offsetof (wfm_source_t, code_only_symbols),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_SIZE,
+    .off = offsetof (dp_wfm_source_t, code_only_symbols),
     .json = "code_only_symbols",
     .json_omit = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 8,
   },
-  [WFM_SURFACE_source_frame_symbols] = {
+  [DP_WFM_SURFACE_source_frame_symbols] = {
     .name = "frame_symbols",
     .cli = "--frame-symbols",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_SIZE,
-    .off = offsetof (wfm_source_t, frame_symbols),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_SIZE,
+    .off = offsetof (dp_wfm_source_t, frame_symbols),
     .json = "frame_symbols",
     .json_omit = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 8,
   },
-  [WFM_SURFACE_source_wlan] = {
+  [DP_WFM_SURFACE_source_wlan] = {
     .name = "wlan",
     .cli = "--wlan",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_INT,
-    .off = offsetof (wfm_source_t, wlan),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_INT,
+    .off = offsetof (dp_wfm_source_t, wlan),
     .json = "wlan",
     .json_omit = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_source_constellation] = {
+  [DP_WFM_SURFACE_source_constellation] = {
     .name = "constellation",
     .cli = "--constellation",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_CHOICE,
-    .off = offsetof (wfm_source_t, constellation),
-    .choices = OFDM_CONSTELLATION_NAMES,
-    .n_choices = (int)(sizeof OFDM_CONSTELLATION_NAMES / sizeof *OFDM_CONSTELLATION_NAMES),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_CHOICE,
+    .off = offsetof (dp_wfm_source_t, constellation),
+    .choices = DP_OFDM_CONSTELLATION_NAMES,
+    .n_choices = (int)(sizeof DP_OFDM_CONSTELLATION_NAMES / sizeof *DP_OFDM_CONSTELLATION_NAMES),
     .json = "constellation",
     .json_omit = 1,
     .json_keep_zero = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_source_code_rate] = {
+  [DP_WFM_SURFACE_source_code_rate] = {
     .name = "code_rate",
     .cli = "--code-rate",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_CHOICE,
-    .off = offsetof (wfm_source_t, code_rate),
-    .choices = OFDM_CODE_RATE_NAMES,
-    .n_choices = (int)(sizeof OFDM_CODE_RATE_NAMES / sizeof *OFDM_CODE_RATE_NAMES),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_CHOICE,
+    .off = offsetof (dp_wfm_source_t, code_rate),
+    .choices = DP_OFDM_CODE_RATE_NAMES,
+    .n_choices = (int)(sizeof DP_OFDM_CODE_RATE_NAMES / sizeof *DP_OFDM_CODE_RATE_NAMES),
     .json = "code_rate",
     .json_omit = 1,
     .json_keep_zero = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_source_scrambler_init] = {
+  [DP_WFM_SURFACE_source_scrambler_init] = {
     .name = "scrambler_init",
     .cli = "--scrambler-init",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_INT,
-    .off = offsetof (wfm_source_t, scrambler_init),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_INT,
+    .off = offsetof (dp_wfm_source_t, scrambler_init),
     .json = "scrambler_init",
     .json_omit = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_source_window] = {
+  [DP_WFM_SURFACE_source_window] = {
     .name = "window",
     .cli = "--window",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_SIZE,
-    .off = offsetof (wfm_source_t, window),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_SIZE,
+    .off = offsetof (dp_wfm_source_t, window),
     .json = "window",
     .json_omit = 1,
     .json_keep_zero = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_source_mac] = {
+  [DP_WFM_SURFACE_source_mac] = {
     .name = "mac",
     .cli = "--mac",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_CHOICE,
-    .off = offsetof (wfm_source_t, mac),
-    .choices = OFDM_MAC_NAMES,
-    .n_choices = (int)(sizeof OFDM_MAC_NAMES / sizeof *OFDM_MAC_NAMES),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_CHOICE,
+    .off = offsetof (dp_wfm_source_t, mac),
+    .choices = DP_OFDM_MAC_NAMES,
+    .n_choices = (int)(sizeof DP_OFDM_MAC_NAMES / sizeof *DP_OFDM_MAC_NAMES),
     .json = "mac",
     .json_omit = 1,
     .json_keep_zero = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_source_gap] = {
+  [DP_WFM_SURFACE_source_gap] = {
     .name = "gap",
     .cli = "--gap",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_SIZE,
-    .off = offsetof (wfm_source_t, gap),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_SIZE,
+    .off = offsetof (dp_wfm_source_t, gap),
     .json = "gap",
     .json_omit = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_source_bandwidth] = {
+  [DP_WFM_SURFACE_source_bandwidth] = {
     .name = "bandwidth",
     .cli = "--bandwidth",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_DOUBLE,
-    .off = offsetof (wfm_source_t, bandwidth),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_DOUBLE,
+    .off = offsetof (dp_wfm_source_t, bandwidth),
     .json = "bandwidth",
     .json_omit = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_source_standard] = {
+  [DP_WFM_SURFACE_source_standard] = {
     .name = "standard",
     .cli = "--standard",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_CHOICE,
-    .off = offsetof (wfm_source_t, standard),
-    .choices = OFDM_STANDARD_NAMES,
-    .n_choices = (int)(sizeof OFDM_STANDARD_NAMES / sizeof *OFDM_STANDARD_NAMES),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_CHOICE,
+    .off = offsetof (dp_wfm_source_t, standard),
+    .choices = DP_OFDM_STANDARD_NAMES,
+    .n_choices = (int)(sizeof DP_OFDM_STANDARD_NAMES / sizeof *DP_OFDM_STANDARD_NAMES),
     .json = "standard",
     .json_omit = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_source_cell_id] = {
+  [DP_WFM_SURFACE_source_cell_id] = {
     .name = "cell_id",
     .cli = "--cell-id",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_INT,
-    .off = offsetof (wfm_source_t, cell_id),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_INT,
+    .off = offsetof (dp_wfm_source_t, cell_id),
     .json = "cell_id",
     .json_omit = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_source_control_symbols] = {
+  [DP_WFM_SURFACE_source_control_symbols] = {
     .name = "control_symbols",
     .cli = "--control-symbols",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_INT,
-    .off = offsetof (wfm_source_t, control_symbols),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_INT,
+    .off = offsetof (dp_wfm_source_t, control_symbols),
     .json = "control_symbols",
     .json_omit = 1,
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_source_mac_header] = {
+  [DP_WFM_SURFACE_source_mac_header] = {
     .name = "mac_header",
     .cli = "--mac-header",
-    .owner = WFM_SURF_SOURCE,
-    .kind = WFM_SV_FIELD,
-    .off = offsetof (wfm_source_t, mac_header),
+    .owner = DP_WFM_SURF_SOURCE,
+    .kind = DP_WFM_SV_FIELD,
+    .off = offsetof (dp_wfm_source_t, mac_header),
     .json = "mac_header",
     .has_when = 1,
-    .when_row = WFM_SURFACE_source_type,
+    .when_row = DP_WFM_SURFACE_source_type,
     .when_value = 9,
   },
-  [WFM_SURFACE_segment_fs] = {
+  [DP_WFM_SURFACE_segment_fs] = {
     .name = "fs",
     .cli = "--fs",
-    .owner = WFM_SURF_SEGMENT,
-    .kind = WFM_SV_DOUBLE,
-    .off = offsetof (wfm_segment_t, fs),
+    .owner = DP_WFM_SURF_SEGMENT,
+    .kind = DP_WFM_SV_DOUBLE,
+    .off = offsetof (dp_wfm_segment_t, fs),
     .json = "fs",
   },
-  [WFM_SURFACE_segment_num_samples] = {
+  [DP_WFM_SURFACE_segment_num_samples] = {
     .name = "num_samples",
     .cli = "--count",
-    .owner = WFM_SURF_SEGMENT,
-    .kind = WFM_SV_SIZE,
-    .off = offsetof (wfm_segment_t, num_samples),
-    .range_bit = WFM_RANGE_NUM_SAMPLES,
-    .hi_off = offsetof (wfm_segment_t, num_samples_hi),
+    .owner = DP_WFM_SURF_SEGMENT,
+    .kind = DP_WFM_SV_SIZE,
+    .off = offsetof (dp_wfm_segment_t, num_samples),
+    .range_bit = DP_WFM_RANGE_NUM_SAMPLES,
+    .hi_off = offsetof (dp_wfm_segment_t, num_samples_hi),
     .json = "num_samples",
   },
-  [WFM_SURFACE_segment_off_samples] = {
+  [DP_WFM_SURFACE_segment_off_samples] = {
     .name = "off_samples",
     .cli = "--off",
-    .owner = WFM_SURF_SEGMENT,
-    .kind = WFM_SV_SIZE,
-    .off = offsetof (wfm_segment_t, off_samples),
-    .range_bit = WFM_RANGE_OFF_SAMPLES,
-    .hi_off = offsetof (wfm_segment_t, off_samples_hi),
+    .owner = DP_WFM_SURF_SEGMENT,
+    .kind = DP_WFM_SV_SIZE,
+    .off = offsetof (dp_wfm_segment_t, off_samples),
+    .range_bit = DP_WFM_RANGE_OFF_SAMPLES,
+    .hi_off = offsetof (dp_wfm_segment_t, off_samples_hi),
     .json = "off_samples",
   },
-  [WFM_SURFACE_segment_repeats] = {
+  [DP_WFM_SURFACE_segment_repeats] = {
     .name = "repeats",
     .cli = "--repeats",
-    .owner = WFM_SURF_SEGMENT,
-    .kind = WFM_SV_SIZE,
-    .off = offsetof (wfm_segment_t, repeats),
+    .owner = DP_WFM_SURF_SEGMENT,
+    .kind = DP_WFM_SV_SIZE,
+    .off = offsetof (dp_wfm_segment_t, repeats),
     .json = "repeats",
     .json_omit = 1,
   },
-  [WFM_SURFACE_segment_delay_samples] = {
+  [DP_WFM_SURFACE_segment_delay_samples] = {
     .name = "delay_samples",
     .cli = "--delay",
-    .owner = WFM_SURF_SEGMENT,
-    .kind = WFM_SV_SIZE,
-    .off = offsetof (wfm_segment_t, delay_samples),
-    .range_bit = WFM_RANGE_DELAY_SAMPLES,
-    .hi_off = offsetof (wfm_segment_t, delay_samples_hi),
+    .owner = DP_WFM_SURF_SEGMENT,
+    .kind = DP_WFM_SV_SIZE,
+    .off = offsetof (dp_wfm_segment_t, delay_samples),
+    .range_bit = DP_WFM_RANGE_DELAY_SAMPLES,
+    .hi_off = offsetof (dp_wfm_segment_t, delay_samples_hi),
     .json = "delay_samples",
     .json_omit = 1,
   },
-  [WFM_SURFACE_segment_gap_noise] = {
+  [DP_WFM_SURFACE_segment_gap_noise] = {
     .name = "gap_noise",
     .cli = "--gap-noise",
-    .owner = WFM_SURF_SEGMENT,
-    .kind = WFM_SV_CHOICE,
-    .off = offsetof (wfm_segment_t, gap_noise),
-    .choices = GAP_NOISE_NAMES,
-    .n_choices = (int)(sizeof GAP_NOISE_NAMES / sizeof *GAP_NOISE_NAMES),
+    .owner = DP_WFM_SURF_SEGMENT,
+    .kind = DP_WFM_SV_CHOICE,
+    .off = offsetof (dp_wfm_segment_t, gap_noise),
+    .choices = DP_GAP_NOISE_NAMES,
+    .n_choices = (int)(sizeof DP_GAP_NOISE_NAMES / sizeof *DP_GAP_NOISE_NAMES),
     .json = "gap_noise",
     .json_omit = 1,
   },
@@ -672,13 +672,13 @@ typedef struct
   const char *cli_why;  
   const char *json_why; 
   const char *obj_why;  
-} wfm_surface_exclusive_t;
-#define WFM_SURFACE_N_EXCLUSIVE 1
-static const wfm_surface_exclusive_t
-    WFM_SURFACE_EXCLUSIVE[1] = {
+} dp_wfm_surface_exclusive_t;
+#define DP_WFM_SURFACE_N_EXCLUSIVE 1
+static const dp_wfm_surface_exclusive_t
+    DP_WFM_SURFACE_EXCLUSIVE[1] = {
   {
-    .a = WFM_SURFACE_source_data,
-    .b = WFM_SURFACE_source_data_from_file,
+    .a = DP_WFM_SURFACE_source_data,
+    .b = DP_WFM_SURFACE_source_data_from_file,
     .cli_why = "--data and --data-from-file cannot both be given: a "
         "payload has one data source",
     .json_why = "\"data\" and \"data_from_file\" cannot both be given: a "
@@ -692,17 +692,17 @@ static const wfm_surface_exclusive_t
    "given". Only the kinds an exclusion may name (the generator
    refuses any other) have an unset value to test for. */
 static inline int
-wfm_surface_row_is_set (const wfm_surface_row_t *r,
+dp_wfm_surface_row_is_set (const dp_wfm_surface_row_t *r,
                         const void              *base)
 {
   const char *m = (const char *)base + r->off;
   switch (r->kind)
     {
-    case WFM_SV_FIELD:
-      return ((const wfm_seq_t *)m)->len != 0;
-    case WFM_SV_BESPOKE:
+    case DP_WFM_SV_FIELD:
+      return ((const dp_wfm_seq_t *)m)->len != 0;
+    case DP_WFM_SV_BESPOKE:
       return *(const void *const *)m != NULL;
-    case WFM_SV_SYMBOLS:
+    case DP_WFM_SV_SYMBOLS:
       return *(const size_t *)((const char *)base + r->len_off)
              != 0;
     default:
@@ -713,13 +713,13 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
 /* A Field row with no repetition count refuses *REPS: only the
    rows with `field_reps` repeat (a preamble). One reason per face.
 */
-#define WFM_SURFACE_REPS_WHY_CLI \
+#define DP_WFM_SURFACE_REPS_WHY_CLI \
   "only --acq-code repeats (a preamble): drop the *REPS"
-#define WFM_SURFACE_REPS_WHY_JSON \
+#define DP_WFM_SURFACE_REPS_WHY_JSON \
   "only \"acq_code\" repeats (a preamble): drop the *REPS"
 
 /* --help option lines, one string per USAGE section. */
-#define WFM_SURFACE_HELP_SIGNAL \
+#define DP_WFM_SURFACE_HELP_SIGNAL \
   "  --fs HZ         Sample rate in Hz, one per segment and shared by all its\n" \
   "                  sources. (default 1.0)\n" \
   "  --count N[:N]   Segment on-time in samples, before the trailing gap: 0\n" \
@@ -742,17 +742,17 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "  --f-end HZ[:HZ] Chirp end frequency in Hz; ignored by other types.\n" \
   "                  (default 0.0)\n"
 
-#define WFM_SURFACE_HELP_TYPE \
+#define DP_WFM_SURFACE_HELP_TYPE \
   "  --type TYPE     Waveform type. One of: tone | noise | pn | bpsk | qpsk |\n" \
   "                  chirp | bits | symbols | dsss | ofdm. (default tone)\n"
 
-#define WFM_SURFACE_HELP_NOISE \
+#define DP_WFM_SURFACE_HELP_NOISE \
   "  --snr DB[:DB]   Signal-to-noise ratio in dB, interpreted per snr_mode.\n" \
   "                  (default 100.0)\n" \
   "  --snr-mode MODE How snr is interpreted. One of: auto | fs | ebno | esno.\n" \
   "                  (default auto)\n"
 
-#define WFM_SURFACE_HELP_PN \
+#define DP_WFM_SURFACE_HELP_PN \
   "  --pn-length N   PN LFSR register length in bits, 2 to 64 for the PN-bearing\n" \
   "                  types; the sequence period is 2^pn_length - 1. (default 15)\n" \
   "  --pn-poly N     PN generator polynomial, in the Galois bit-vector convention;\n" \
@@ -761,10 +761,10 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "  --lfsr TYPE     PN LFSR realisation. One of: galois | fibonacci.\n" \
   "                  (default galois)\n"
 
-#define WFM_SURFACE_HELP_AMPLITUDE \
+#define DP_WFM_SURFACE_HELP_AMPLITUDE \
   "  --level DB[:DB] Source power in dBFS (<= 0; 0 is unit power). (default 0.0)\n"
 
-#define WFM_SURFACE_HELP_DOPPLER \
+#define DP_WFM_SURFACE_HELP_DOPPLER \
   "  --doppler PPM[:PPM]\n" \
   "                  Clock Doppler in ppm: the received time base is rescaled by 1\n" \
   "                  + doppler*1e-6, so the symbol and chip rates move with the\n" \
@@ -779,7 +779,7 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "                  How long this source's Doppler channel lives. One of:\n" \
   "                  per_instance | persist. (default per_instance)\n"
 
-#define WFM_SURFACE_HELP_BITS \
+#define DP_WFM_SURFACE_HELP_BITS \
   "  --modulation M  Symbol mapping of a bits pattern. One of: none | bpsk | qpsk.\n" \
   "                  (default bpsk)\n" \
   "  --data-from-file PATH\n" \
@@ -795,7 +795,7 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "                  divide into data_len-bit frames, tiled from their first bit;\n" \
   "                  stdin on a framed source always needs them.\n"
 
-#define WFM_SURFACE_HELP_PULSE \
+#define DP_WFM_SURFACE_HELP_PULSE \
   "  --pulse SHAPE   Pulse shape per symbol or chip, for\n" \
   "                  pn/bpsk/qpsk/bits/symbols/dsss. One of: rect | rrc.\n" \
   "                  (default rect)\n" \
@@ -805,11 +805,11 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "                  filter has 2*rrc_span*sps + 1 taps, unit energy (sum of h^2 =\n" \
   "                  1). (default 8)\n"
 
-#define WFM_SURFACE_HELP_SYMBOLS \
+#define DP_WFM_SURFACE_HELP_SYMBOLS \
   "  --symbols-file F\n" \
   "                  For type=symbols: a complex constellation stream.\n"
 
-#define WFM_SURFACE_HELP_DSSS_BURST \
+#define DP_WFM_SURFACE_HELP_DSSS_BURST \
   "  --acq-code FIELD\n" \
   "                  The preamble code, sent acq_reps times at the head of the\n" \
   "                  frame (a Field's *REPS on the command line and in a scene) --\n" \
@@ -819,7 +819,7 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "                  For type=dsss: the payload spreading code, a second code\n" \
   "                  distinct from acq_code.\n"
 
-#define WFM_SURFACE_HELP_DSSS_CONT \
+#define DP_WFM_SURFACE_HELP_DSSS_CONT \
   "  --symbol-rate HZ\n" \
   "                  For type=dsss: > 0 selects CONTINUOUS asynchronous mode.\n" \
   "                  (default 0.0)\n" \
@@ -834,12 +834,12 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
   "                  code_only_symbols opens; give it with code_only_symbols, or\n" \
   "                  both 0 for no window. (default 0)\n"
 
-#define WFM_SURFACE_HELP_CODED \
+#define DP_WFM_SURFACE_HELP_CODED \
   "  --frame FILE    A frame DESCRIPTION, the whole frame: fields in wire order,\n" \
   "                  and stages that each name the span they cover (crc16, rs,\n" \
   "                  randomise, interleave, conv, or a kind of your own).\n"
 
-#define WFM_SURFACE_HELP_OFDM \
+#define DP_WFM_SURFACE_HELP_OFDM \
   "  --wlan N        For type=ofdm: the data rate at 20 MHz in Mb/s, as Table 17-6\n" \
   "                  prints it, one of 6, 9, 12, 18, 24, 36, 48, 54: a second\n" \
   "                  spelling of constellation and code_rate (--wlan 36 is\n" \
@@ -879,17 +879,17 @@ wfm_surface_row_is_set (const wfm_surface_row_t *r,
 
 typedef enum
 {
-  WFM_JSON_ROOT, 
-  WFM_JSON_INLINE_SEGMENT, 
-  WFM_JSON_SUM_SEGMENT, 
-  WFM_JSON_SOURCE, 
-  WFM_JSON_FRAME, 
-  WFM_JSON_FIELD, 
-  WFM_JSON_STAGE, 
-  WFM_JSON_N_LEVELS 
-} wfm_json_level_t;
+  DP_WFM_JSON_ROOT, 
+  DP_WFM_JSON_INLINE_SEGMENT, 
+  DP_WFM_JSON_SUM_SEGMENT, 
+  DP_WFM_JSON_SOURCE, 
+  DP_WFM_JSON_FRAME, 
+  DP_WFM_JSON_FIELD, 
+  DP_WFM_JSON_STAGE, 
+  DP_WFM_JSON_N_LEVELS 
+} dp_wfm_json_level_t;
 
-static const char *const WFM_JSON_KEYS_ROOT[] = {
+static const char *const DP_WFM_JSON_KEYS_ROOT[] = {
   "continuous",
   "headroom",
   "repeat",
@@ -899,7 +899,7 @@ static const char *const WFM_JSON_KEYS_ROOT[] = {
   NULL
 };
 
-static const char *const WFM_JSON_KEYS_INLINE_SEGMENT[] = {
+static const char *const DP_WFM_JSON_KEYS_INLINE_SEGMENT[] = {
   "acq_code",
   "background",
   "bandwidth",
@@ -955,7 +955,7 @@ static const char *const WFM_JSON_KEYS_INLINE_SEGMENT[] = {
   NULL
 };
 
-static const char *const WFM_JSON_KEYS_SUM_SEGMENT[] = {
+static const char *const DP_WFM_JSON_KEYS_SUM_SEGMENT[] = {
   "delay_samples",
   "fs",
   "gap_noise",
@@ -966,7 +966,7 @@ static const char *const WFM_JSON_KEYS_SUM_SEGMENT[] = {
   NULL
 };
 
-static const char *const WFM_JSON_KEYS_SOURCE[] = {
+static const char *const DP_WFM_JSON_KEYS_SOURCE[] = {
   "acq_code",
   "background",
   "bandwidth",
@@ -1016,13 +1016,13 @@ static const char *const WFM_JSON_KEYS_SOURCE[] = {
   NULL
 };
 
-static const char *const WFM_JSON_KEYS_FRAME[] = {
+static const char *const DP_WFM_JSON_KEYS_FRAME[] = {
   "fields",
   "stages",
   NULL
 };
 
-static const char *const WFM_JSON_KEYS_FIELD[] = {
+static const char *const DP_WFM_JSON_KEYS_FIELD[] = {
   "bits",
   "derived_by",
   "name",
@@ -1030,7 +1030,7 @@ static const char *const WFM_JSON_KEYS_FIELD[] = {
   NULL
 };
 
-static const char *const WFM_JSON_KEYS_STAGE[] = {
+static const char *const DP_WFM_JSON_KEYS_STAGE[] = {
   "depth",
   "emit_den",
   "emit_num",
@@ -1041,17 +1041,17 @@ static const char *const WFM_JSON_KEYS_STAGE[] = {
   NULL
 };
 
-static const char *const *const WFM_JSON_KEYS[WFM_JSON_N_LEVELS] = {
-  WFM_JSON_KEYS_ROOT,
-  WFM_JSON_KEYS_INLINE_SEGMENT,
-  WFM_JSON_KEYS_SUM_SEGMENT,
-  WFM_JSON_KEYS_SOURCE,
-  WFM_JSON_KEYS_FRAME,
-  WFM_JSON_KEYS_FIELD,
-  WFM_JSON_KEYS_STAGE,
+static const char *const *const DP_WFM_JSON_KEYS[DP_WFM_JSON_N_LEVELS] = {
+  DP_WFM_JSON_KEYS_ROOT,
+  DP_WFM_JSON_KEYS_INLINE_SEGMENT,
+  DP_WFM_JSON_KEYS_SUM_SEGMENT,
+  DP_WFM_JSON_KEYS_SOURCE,
+  DP_WFM_JSON_KEYS_FRAME,
+  DP_WFM_JSON_KEYS_FIELD,
+  DP_WFM_JSON_KEYS_STAGE,
 };
 
-#endif /* WFM_SURFACE_H */
+#endif /* DP_WFM_SURFACE_H */
 ```
 
 

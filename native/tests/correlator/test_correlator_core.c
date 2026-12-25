@@ -430,7 +430,8 @@ _test_delay_doppler (void)
       const size_t   at   = sizeof (dp_state_hdr_t) + 6 * sizeof (uint64_t);
       const uint64_t past = 3; /* this Corr2D's dwell */
       DP_STATE_FORGE_TEST (dp_correlator, c, DP_CORRELATOR_STATE_MAGIC,
-                           DP_CORRELATOR_STATE_VERSION, at, &past, sizeof past);
+                           DP_CORRELATOR_STATE_VERSION, at, &past,
+                           sizeof past);
       /* ...and dwell - 1, one look short of a dump, is a state. */
       const uint64_t edge = past - 1;
       DP_STATE_ACCEPT_TEST (dp_correlator, c, at, &edge, sizeof edge);
@@ -2081,16 +2082,16 @@ _test_empty_axis (void)
      empty one has no code period. The control builds from 31 chips. */
   uint8_t chips[31] = { 0, 1, 1, 0, 1 };
   DP_CHECK (dp_correlator_create_continuous (NULL, 31, 4.0e6, 1.0e6, 0.0, 55.0,
-                                             5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN,
-                                             1, 0.0)
+                                             5.0e3, 1e-3, 0.9,
+                                             DP_DET_NOISE_MEAN, 1, 0.0)
             == NULL);
   DP_CHECK (dp_correlator_create_continuous (chips, 0, 4.0e6, 1.0e6, 0.0, 55.0,
-                                             5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN,
-                                             1, 0.0)
+                                             5.0e3, 1e-3, 0.9,
+                                             DP_DET_NOISE_MEAN, 1, 0.0)
             == NULL);
   dp_correlator_state_t *cs = dp_correlator_create_continuous (
-      chips, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
-      0.0);
+      chips, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN,
+      1, 0.0);
   DP_CHECK (cs != NULL);
   dp_correlator_destroy (cs);
   /* The positive control: the same calls with a non-empty axis build. */

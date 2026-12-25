@@ -39,8 +39,8 @@ _Costas carrier-tracking loop (integer-NCO de-rotation + PI loop)._ [More...](#d
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**costas\_tlm\_t**](structcostas__tlm__t.md) <br>_Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (the default) means detached — every probe site is then a single predicted-not-taken branch per symbol. Zeroed in state blobs and preserved across set\_state (DP\_DEFINE\_POD\_STATE\_TLM)._  |
 | struct | [**dp\_costas\_state\_t**](structdp__costas__state__t.md) <br>_Costas loop state._  |
+| struct | [**dp\_costas\_tlm\_t**](structdp__costas__tlm__t.md) <br>_Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (the default) means detached — every probe site is then a single predicted-not-taken branch per symbol. Zeroed in state blobs and preserved across set\_state (DP\_DEFINE\_POD\_STATE\_TLM)._  |
 
 
 
@@ -67,8 +67,6 @@ _Costas carrier-tracking loop (integer-NCO de-rotation + PI loop)._ [More...](#d
 
 | Type | Name |
 | ---: | :--- |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**costas\_update**](#function-costas_update) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* s, float \_Complex P) <br>_Per-symbol carrier update: discriminator -&gt; loop filter -&gt; steer NCO._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**costas\_wipeoff**](#function-costas_wipeoff) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* s, float \_Complex x) <br>_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._ |
 |  int | [**dp\_costas\_configure**](#function-dp_costas_configure) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state, double bn, double zeta) <br>_Recompute the loop-filter gains for a new (_ `bn` _,_`zeta` _) without disturbing the frequency/phase estimate._ |
 |  void | [**dp\_costas\_configure\_lock**](#function-dp_costas_configure_lock) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state, double up\_thresh, double down\_thresh, uint32\_t n\_up, uint32\_t n\_down) <br>_Re-tune the carrier lock detector's thresholds and verify counts._  |
 |  [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* | [**dp\_costas\_create**](#function-dp_costas_create) (double bn, double zeta, double init\_norm\_freq, size\_t tsamps, double bn\_fll) <br>_Create a Costas instance._  |
@@ -76,7 +74,7 @@ _Costas carrier-tracking loop (integer-NCO de-rotation + PI loop)._ [More...](#d
 |  double | [**dp\_costas\_get\_bn**](#function-dp_costas_get_bn) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state) <br>_PLL loop noise bandwidth currently in use._  |
 |  double | [**dp\_costas\_get\_bn\_fll**](#function-dp_costas_get_bn_fll) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state) <br>_FLL-assist bandwidth._  |
 |  double | [**dp\_costas\_get\_last\_error**](#function-dp_costas_get_last_error) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state) <br>_Last PLL discriminator output, the loop stress._  |
-|  double | [**dp\_costas\_get\_lock\_metric**](#function-dp_costas_get_lock_metric) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state) <br>_Lock-metric EMA: \|Re P\|/\|P\| smoothed by COSTAS\_LOCK\_ALPHA._  |
+|  double | [**dp\_costas\_get\_lock\_metric**](#function-dp_costas_get_lock_metric) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state) <br>_Lock-metric EMA: \|Re P\|/\|P\| smoothed by DP\_COSTAS\_LOCK\_ALPHA._  |
 |  [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) | [**dp\_costas\_get\_lock\_rule**](#function-dp_costas_get_lock_rule) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state) <br>_The rule the carrier lock decision is made by: the lock metric's declare and drop levels and their verify counts, as_ [_**dp\_costas\_configure\_lock()**_](costas__core_8h.md#function-dp_costas_configure_lock) _last set them._ |
 |  int | [**dp\_costas\_get\_locked**](#function-dp_costas_get_locked) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state) <br>_Current carrier lock decision (1 = locked, 0 = not), from the verify-counted detector on the lock-metric EMA (see dp\_costas\_configure\_lock)._  |
 |  double | [**dp\_costas\_get\_nco\_freq**](#function-dp_costas_get_nco_freq) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state) <br>_Effective NCO frequency command (loop-filter output = integrator + proportional), cycles/sample. Mean rides a ramp with no lag, unlike the integrator-only get\_norm\_freq._  |
@@ -98,6 +96,8 @@ _Costas carrier-tracking loop (integer-NCO de-rotation + PI loop)._ [More...](#d
 |  size\_t | [**dp\_costas\_steps**](#function-dp_costas_steps) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_De-rotate a cf32 block with the carrier NCO, integrate-and-dump each symbol, and emit one decision-directed Costas prompt per symbol._  |
 |  size\_t | [**dp\_costas\_steps\_max\_out**](#function-dp_costas_steps_max_out) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* state) <br>_Output capacity hint for_ [_**dp\_costas\_steps()**_](costas__core_8h.md#function-dp_costas_steps) _: always 0._ |
 |  void | [**dp\_costas\_tlm\_flush**](#function-dp_costas_tlm_flush) (const [**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* s) <br>_Emit the carrier loop's telemetry records for the symbol just dumped._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_costas\_update**](#function-dp_costas_update) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* s, float \_Complex P) <br>_Per-symbol carrier update: discriminator -&gt; loop filter -&gt; steer NCO._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**dp\_costas\_wipeoff**](#function-dp_costas_wipeoff) ([**dp\_costas\_state\_t**](structdp__costas__state__t.md) \* s, float \_Complex x) <br>_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._ |
 
 
 
@@ -129,10 +129,10 @@ _Costas carrier-tracking loop (integer-NCO de-rotation + PI loop)._ [More...](#d
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**COSTAS\_EPS**](costas__core_8h.md#define-costas_eps)  `1e-12f`<br>_Numerical guard added to \|P\| in the discriminator and lock metric so a zero prompt cannot divide by zero (not tunable)._  |
-| define  | [**COSTAS\_LOCK\_ALPHA**](costas__core_8h.md#define-costas_lock_alpha)  `0.1`<br>_EMA smoothing factor (per symbol) for the \|Re P\|/\|P\| lock metric, the input to the lock detector._  |
-| define  | [**COSTAS\_STATE\_MAGIC**](costas__core_8h.md#define-costas_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('C', 'S', 'T', 'S')`<br>_State-blob magic for the Costas loop (FourCC "CSTS")._  |
-| define  | [**COSTAS\_STATE\_VERSION**](costas__core_8h.md#define-costas_state_version)  `5u /\* v5: LockDet's stated rates (#4046); v4: sf + order \*/`<br>_State-blob layout version (v4 added the third-order filter and the active order; v3 the lockdet decision rule)._  |
+| define  | [**DP\_COSTAS\_EPS**](costas__core_8h.md#define-dp_costas_eps)  `1e-12f`<br>_Numerical guard added to \|P\| in the discriminator and lock metric so a zero prompt cannot divide by zero (not tunable)._  |
+| define  | [**DP\_COSTAS\_LOCK\_ALPHA**](costas__core_8h.md#define-dp_costas_lock_alpha)  `0.1`<br>_EMA smoothing factor (per symbol) for the \|Re P\|/\|P\| lock metric, the input to the lock detector._  |
+| define  | [**DP\_COSTAS\_STATE\_MAGIC**](costas__core_8h.md#define-dp_costas_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('C', 'S', 'T', 'S')`<br>_State-blob magic for the Costas loop (FourCC "CSTS")._  |
+| define  | [**DP\_COSTAS\_STATE\_VERSION**](costas__core_8h.md#define-dp_costas_state_version)  `5u /\* v5: LockDet's stated rates (#4046); v4: sf + order \*/`<br>_State-blob layout version (v4 added the third-order filter and the active order; v3 the lockdet decision rule)._  |
 
 ## Detailed Description
 
@@ -140,7 +140,7 @@ _Costas carrier-tracking loop (integer-NCO de-rotation + PI loop)._ [More...](#d
 A continuous BPSK carrier-recovery loop: per sample it de-rotates the input with the integer-phase `lo` NCO (carrier wipe-off); every `tsamps` samples it dumps the coherent integrate-and-dump accumulator, runs a decision-directed Costas phase discriminator, filters the error through the active loop filter  the embedded 2nd-order [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) every loop starts on, or, after [**dp\_costas\_set\_order()**](costas__core_8h.md#function-dp_costas_set_order), the 3rd-order StateFilter, which also tracks the carrier's rate and holds a frequency ramp with no steady phase error  and steers the NCO frequency + phase. It tracks a small _residual_ carrier offset (the bulk Doppler is removed upstream by FFT acquisition); the steering NCO is `lo`, so the phase is bounded and exactly reproducible (no double-accumulator drift).
 
 
-The block API (dp\_costas\_steps) is the Python face; the JM\_FORCEINLINE [**costas\_wipeoff()**](costas__core_8h.md#function-costas_wipeoff)/costas\_update() are the C composition API a despreader / tracking channel inlines into its own sample loop.
+The block API (dp\_costas\_steps) is the Python face; the JM\_FORCEINLINE [**dp\_costas\_wipeoff()**](costas__core_8h.md#function-dp_costas_wipeoff)/dp\_costas\_update() are the C composition API a despreader / tracking channel inlines into its own sample loop.
 
 
 Lifecycle: `dp_costas_create -> (steps / configure / reset)* -> dp_costas_destroy`, or embed by value with [**dp\_costas\_init()**](costas__core_8h.md#function-dp_costas_init).
@@ -163,84 +163,6 @@ dp_costas_destroy(c);
     
 ## Public Functions Documentation
 
-
-
-
-### function costas\_update 
-
-_Per-symbol carrier update: discriminator -&gt; loop filter -&gt; steer NCO._ 
-```C++
-JM_FORCEINLINE  JM_HOT void costas_update (
-    dp_costas_state_t * s,
-    float _Complex P
-) 
-```
-
-
-
-Runs the decision-directed BPSK Costas discriminator on the prompt `P`, filters it, and writes the new frequency (dp\_lo\_set\_norm\_freq) plus a proportional phase nudge into the NCO. Updates the lock metric and last\_error (the instantaneous loop stress). Inline for composition.
-
-
-
-
-**Parameters:**
-
-
-* `s` Costas state. Must be non-NULL. 
-* `P` The dumped integrate-and-dump prompt for this symbol. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function costas\_wipeoff 
-
-_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._
-```C++
-JM_FORCEINLINE  JM_HOT float _Complex costas_wipeoff (
-    dp_costas_state_t * s,
-    float _Complex x
-) 
-```
-
-
-
-`x * conj(lo_step(nco))` — strips the (tracked) carrier ahead of the matched-filter integrate-and-dump. Inline, zero call overhead.
-
-
-
-
-**Parameters:**
-
-
-* `s` Costas state. Must be non-NULL. 
-* `x` One input sample. 
-
-
-
-**Returns:**
-
-The de-rotated sample to feed the integrator.
-
-
-
-
-**Note:**
-
-C only, with [**costas\_update()**](costas__core_8h.md#function-costas_update): the bodies call [**lo\_step()**](lo__core_8h.md#function-lo_step) and the C99 complex library (crealf, cabsf), which C++ does not have ([**dp\_complex.h**](dp__complex_8h.md), "From C++"). A C++ caller uses [**dp\_costas\_steps()**](costas__core_8h.md#function-dp_costas_steps). 
-
-
-
-
-
-        
-
-<hr>
 
 
 
@@ -308,7 +230,7 @@ void dp_costas_configure_lock (
 
 
 
-The always-on lock decision steps a verify-counted detector ([**lockdet\_core.h**](lockdet__core_8h.md)) on the \|Re P\|/\|P\| lock-metric EMA once per dumped symbol: `locked` flips up after `n_up` consecutive symbols with the metric above `up_thresh` and drops after `n_down` consecutive symbols below `down_thresh`. The defaults derive from the metric's own H0 statistics — with no carrier, \|Re P\|/\|P\| = \|cos(theta)\| for a uniform theta, whose mean is 2/pi (~0.637) and per-symbol std ~0.31; the COSTAS\_LOCK\_ALPHA = 0.1 EMA reduces that to ~0.071, so the default declare threshold 0.85 sits ~3 sigma above the no-carrier mean, with the drop threshold at 0.78 for level hysteresis and 8-up/32-down verify counts for time hysteresis (declare fast, drop reluctantly — the EMA already correlates adjacent looks, so the counts guard against band-edge dwell rather than compounding i.i.d. probabilities). A live lock survives the re-tune; the in-flight verify run restarts.
+The always-on lock decision steps a verify-counted detector ([**lockdet\_core.h**](lockdet__core_8h.md)) on the \|Re P\|/\|P\| lock-metric EMA once per dumped symbol: `locked` flips up after `n_up` consecutive symbols with the metric above `up_thresh` and drops after `n_down` consecutive symbols below `down_thresh`. The defaults derive from the metric's own H0 statistics — with no carrier, \|Re P\|/\|P\| = \|cos(theta)\| for a uniform theta, whose mean is 2/pi (~0.637) and per-symbol std ~0.31; the DP\_COSTAS\_LOCK\_ALPHA = 0.1 EMA reduces that to ~0.071, so the default declare threshold 0.85 sits ~3 sigma above the no-carrier mean, with the drop threshold at 0.78 for level hysteresis and 8-up/32-down verify counts for time hysteresis (declare fast, drop reluctantly — the EMA already correlates adjacent looks, so the counts guard against band-edge dwell rather than compounding i.i.d. probabilities). A live lock survives the re-tune; the in-flight verify run restarts.
 
 
 
@@ -519,7 +441,7 @@ sign(Re P) \* Im P / \|P\|, about the phase error in radians when small, between
 
 ### function dp\_costas\_get\_lock\_metric 
 
-_Lock-metric EMA: \|Re P\|/\|P\| smoothed by COSTAS\_LOCK\_ALPHA._ 
+_Lock-metric EMA: \|Re P\|/\|P\| smoothed by DP\_COSTAS\_LOCK\_ALPHA._ 
 ```C++
 double dp_costas_get_lock_metric (
     const dp_costas_state_t * state
@@ -665,7 +587,7 @@ double dp_costas_get_nco_phase_ahead (
 
 
 
-The phase [**costas\_wipeoff()**](costas__core_8h.md#function-costas_wipeoff) de-rotates the next sample by is the NCO's accumulator; `ahead` samples later it is that plus `ahead` increments, in the NCO's own 32-bit arithmetic, so the answer is exact for every sample before the next [**costas\_update()**](costas__core_8h.md#function-costas_update). A composition that carries samples not yet wiped asks this for the phase at the newest sample it holds, which is what a caller comparing against the truth at that sample needs.
+The phase [**dp\_costas\_wipeoff()**](costas__core_8h.md#function-dp_costas_wipeoff) de-rotates the next sample by is the NCO's accumulator; `ahead` samples later it is that plus `ahead` increments, in the NCO's own 32-bit arithmetic, so the answer is exact for every sample before the next [**dp\_costas\_update()**](costas__core_8h.md#function-dp_costas_update). A composition that carries samples not yet wiped asks this for the phase at the newest sample it holds, which is what a caller comparing against the truth at that sample needs.
 
 
 
@@ -1385,17 +1307,95 @@ Out-of-line on purpose: the emit machinery must not inline into a per-sample hot
         
 
 <hr>
+
+
+
+### function dp\_costas\_update 
+
+_Per-symbol carrier update: discriminator -&gt; loop filter -&gt; steer NCO._ 
+```C++
+JM_FORCEINLINE  JM_HOT void dp_costas_update (
+    dp_costas_state_t * s,
+    float _Complex P
+) 
+```
+
+
+
+Runs the decision-directed BPSK Costas discriminator on the prompt `P`, filters it, and writes the new frequency (dp\_lo\_set\_norm\_freq) plus a proportional phase nudge into the NCO. Updates the lock metric and last\_error (the instantaneous loop stress). Inline for composition.
+
+
+
+
+**Parameters:**
+
+
+* `s` Costas state. Must be non-NULL. 
+* `P` The dumped integrate-and-dump prompt for this symbol. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_costas\_wipeoff 
+
+_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._
+```C++
+JM_FORCEINLINE  JM_HOT float _Complex dp_costas_wipeoff (
+    dp_costas_state_t * s,
+    float _Complex x
+) 
+```
+
+
+
+`x * conj(dp_lo_step(nco))` — strips the (tracked) carrier ahead of the matched-filter integrate-and-dump. Inline, zero call overhead.
+
+
+
+
+**Parameters:**
+
+
+* `s` Costas state. Must be non-NULL. 
+* `x` One input sample. 
+
+
+
+**Returns:**
+
+The de-rotated sample to feed the integrator.
+
+
+
+
+**Note:**
+
+C only, with [**dp\_costas\_update()**](costas__core_8h.md#function-dp_costas_update): the bodies call [**dp\_lo\_step()**](lo__core_8h.md#function-dp_lo_step) and the C99 complex library (crealf, cabsf), which C++ does not have ([**dp\_complex.h**](dp__complex_8h.md), "From C++"). A C++ caller uses [**dp\_costas\_steps()**](costas__core_8h.md#function-dp_costas_steps). 
+
+
+
+
+
+        
+
+<hr>
 ## Macro Definition Documentation
 
 
 
 
 
-### define COSTAS\_EPS 
+### define DP\_COSTAS\_EPS 
 
 _Numerical guard added to \|P\| in the discriminator and lock metric so a zero prompt cannot divide by zero (not tunable)._ 
 ```C++
-#define COSTAS_EPS `1e-12f`
+#define DP_COSTAS_EPS `1e-12f`
 ```
 
 
@@ -1405,11 +1405,11 @@ _Numerical guard added to \|P\| in the discriminator and lock metric so a zero p
 
 
 
-### define COSTAS\_LOCK\_ALPHA 
+### define DP\_COSTAS\_LOCK\_ALPHA 
 
 _EMA smoothing factor (per symbol) for the \|Re P\|/\|P\| lock metric, the input to the lock detector._ 
 ```C++
-#define COSTAS_LOCK_ALPHA `0.1`
+#define DP_COSTAS_LOCK_ALPHA `0.1`
 ```
 
 
@@ -1419,11 +1419,11 @@ _EMA smoothing factor (per symbol) for the \|Re P\|/\|P\| lock metric, the input
 
 
 
-### define COSTAS\_STATE\_MAGIC 
+### define DP\_COSTAS\_STATE\_MAGIC 
 
 _State-blob magic for the Costas loop (FourCC "CSTS")._ 
 ```C++
-#define COSTAS_STATE_MAGIC `DP_FOURCC ('C', 'S', 'T', 'S')`
+#define DP_COSTAS_STATE_MAGIC `DP_FOURCC ('C', 'S', 'T', 'S')`
 ```
 
 
@@ -1433,11 +1433,11 @@ _State-blob magic for the Costas loop (FourCC "CSTS")._
 
 
 
-### define COSTAS\_STATE\_VERSION 
+### define DP\_COSTAS\_STATE\_VERSION 
 
 _State-blob layout version (v4 added the third-order filter and the active order; v3 the lockdet decision rule)._ 
 ```C++
-#define COSTAS_STATE_VERSION `5u /* v5: LockDet's stated rates (#4046); v4: sf + order */`
+#define DP_COSTAS_STATE_VERSION `5u /* v5: LockDet's stated rates (#4046); v4: sf + order */`
 ```
 
 

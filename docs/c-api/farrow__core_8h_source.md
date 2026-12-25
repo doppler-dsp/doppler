@@ -21,12 +21,12 @@ extern "C" {
 #endif
 
 enum {
-    FARROW_LINEAR = 0,    
-    FARROW_PARABOLIC = 1, 
-    FARROW_CUBIC = 2,     
+    DP_FARROW_LINEAR = 0,    
+    DP_FARROW_PARABOLIC = 1, 
+    DP_FARROW_CUBIC = 2,     
 };
 
-#define FARROW_GROUP_DELAY 2u
+#define DP_FARROW_GROUP_DELAY 2u
 
 typedef struct {
     float _Complex d[4]; 
@@ -34,22 +34,22 @@ typedef struct {
 } dp_farrow_state_t;
 
 JM_FORCEINLINE void
-farrow_init (dp_farrow_state_t *s, int order)
+dp_farrow_init (dp_farrow_state_t *s, int order)
 {
     s->d[0] = s->d[1] = s->d[2] = s->d[3] = 0.0f;
-    s->order = (order == FARROW_LINEAR || order == FARROW_PARABOLIC)
+    s->order = (order == DP_FARROW_LINEAR || order == DP_FARROW_PARABOLIC)
                    ? order
-                   : FARROW_CUBIC;
+                   : DP_FARROW_CUBIC;
 }
 
 JM_FORCEINLINE int
 dp_farrow_state_ok (const dp_farrow_state_t *s)
 {
-    return s->order >= FARROW_LINEAR && s->order <= FARROW_CUBIC;
+    return s->order >= DP_FARROW_LINEAR && s->order <= DP_FARROW_CUBIC;
 }
 
 JM_FORCEINLINE JM_HOT void
-farrow_push (dp_farrow_state_t *s, float _Complex x)
+dp_farrow_push (dp_farrow_state_t *s, float _Complex x)
 {
     s->d[0] = s->d[1];
     s->d[1] = s->d[2];
@@ -58,12 +58,12 @@ farrow_push (dp_farrow_state_t *s, float _Complex x)
 }
 
 JM_FORCEINLINE JM_HOT float _Complex
-farrow_eval (const dp_farrow_state_t *s, float mu)
+dp_farrow_eval (const dp_farrow_state_t *s, float mu)
 {
     float _Complex d0 = s->d[0], d1 = s->d[1], d2 = s->d[2], d3 = s->d[3];
-    if (s->order == FARROW_LINEAR)
+    if (s->order == DP_FARROW_LINEAR)
         return d1 + mu * (d2 - d1);
-    if (s->order == FARROW_PARABOLIC)
+    if (s->order == DP_FARROW_PARABOLIC)
         {
             /* symmetric piecewise-parabolic (Farrow, α = 0.5): linear plus a
              * symmetric μ(μ-1) parabolic correction → no delay bias. */
@@ -92,8 +92,8 @@ size_t dp_farrow_get_group_delay(const dp_farrow_state_t *state);
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Whole-struct POD snapshot (pointer-free); the 4-tap delay line + order resume exactly into an
  * identically-built instance. */
-#define FARROW_STATE_MAGIC DP_FOURCC ('F', 'R', 'R', 'W')
-#define FARROW_STATE_VERSION 1u
+#define DP_FARROW_STATE_MAGIC DP_FOURCC ('F', 'R', 'R', 'W')
+#define DP_FARROW_STATE_VERSION 1u
 size_t dp_farrow_state_bytes (const dp_farrow_state_t *state);
 void   dp_farrow_get_state (const dp_farrow_state_t *state, void *blob);
 int    dp_farrow_set_state (dp_farrow_state_t *state, const void *blob);

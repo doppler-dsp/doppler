@@ -35,8 +35,8 @@ _Output file types for generated IQ: raw / csv / BLUE-1000 + SigMF meta._ [More.
 
 | Type | Name |
 | ---: | :--- |
-| typedef struct wfm\_writer\_state | [**dp\_wfm\_writer\_state\_t**](#typedef-dp_wfm_writer_state_t)  <br>_Opaque writer handle (struct defined in wfm\_writer\_core.c)._  |
-| enum  | [**wfm\_filetype\_t**](#enum-wfm_filetype_t)  <br>_Output file type._  |
+| enum  | [**dp\_wfm\_filetype\_t**](#enum-dp_wfm_filetype_t)  <br>_Output file type._  |
+| typedef struct dp\_wfm\_writer\_state | [**dp\_wfm\_writer\_state\_t**](#typedef-dp_wfm_writer_state_t)  <br>_Opaque writer handle (struct defined in wfm\_writer\_core.c)._  |
 
 
 
@@ -62,8 +62,8 @@ _Output file types for generated IQ: raw / csv / BLUE-1000 + SigMF meta._ [More.
 | Type | Name |
 | ---: | :--- |
 |  int | [**dp\_wfm\_blue\_write\_hcb**](#function-dp_wfm_blue_write_hcb) (FILE \* fp, int sample\_type, int endian, double fs, double fc, double data\_start, size\_t total\_samples, int detached, double t0\_unix\_sec) <br>_Write a complete 512-byte BLUE/Platinum type-1000 Header Control Block._  |
-|  char \* | [**dp\_wfm\_sigmf\_meta\_json**](#function-dp_wfm_sigmf_meta_json) (int sample\_type, int endian, double fs, double fc, double t0\_unix\_sec, const [**wfm\_segment\_t**](structwfm__segment__t.md) \* segs, size\_t n\_segs) <br>_Build a SigMF_ `.sigmf-meta` _JSON document for a generated capture._ |
-|  char \* | [**dp\_wfm\_sigmf\_meta\_json\_ex**](#function-dp_wfm_sigmf_meta_json_ex) (int sample\_type, int endian, double fs, double fc, double t0\_unix\_sec, const [**wfm\_segment\_t**](structwfm__segment__t.md) \* segs, size\_t n\_segs, const char \* extra\_global\_json, const char \*const \* annotations, size\_t n\_ann) <br>[_**dp\_wfm\_sigmf\_meta\_json()**_](wfm__writer__core_8h.md#function-dp_wfm_sigmf_meta_json) _plus the two things a caller can add to it._ |
+|  char \* | [**dp\_wfm\_sigmf\_meta\_json**](#function-dp_wfm_sigmf_meta_json) (int sample\_type, int endian, double fs, double fc, double t0\_unix\_sec, const [**dp\_wfm\_segment\_t**](structdp__wfm__segment__t.md) \* segs, size\_t n\_segs) <br>_Build a SigMF_ `.sigmf-meta` _JSON document for a generated capture._ |
+|  char \* | [**dp\_wfm\_sigmf\_meta\_json\_ex**](#function-dp_wfm_sigmf_meta_json_ex) (int sample\_type, int endian, double fs, double fc, double t0\_unix\_sec, const [**dp\_wfm\_segment\_t**](structdp__wfm__segment__t.md) \* segs, size\_t n\_segs, const char \* extra\_global\_json, const char \*const \* annotations, size\_t n\_ann) <br>[_**dp\_wfm\_sigmf\_meta\_json()**_](wfm__writer__core_8h.md#function-dp_wfm_sigmf_meta_json) _plus the two things a caller can add to it._ |
 |  int | [**dp\_wfm\_writer\_add\_keyword**](#function-dp_wfm_writer_add_keyword) ([**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* w, const char \* tag, char type, const void \* value, size\_t count) <br>_Attach a BLUE extended-header keyword (a tag/value pair)._  |
 |  int | [**dp\_wfm\_writer\_annotate**](#function-dp_wfm_writer_annotate) ([**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* state, const [**dp\_wfm\_compose\_state\_t**](wfm__compose_8h.md#typedef-dp_wfm_compose_state_t) \* scene) <br>_Annotate the capture with a scene's sources: the SigMF sidecar close() writes gets one annotation per source per instance._  |
 |  double | [**dp\_wfm\_writer\_clip\_fraction**](#function-dp_wfm_writer_clip_fraction) (const [**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* w) <br>_Fraction (0..1) of I/Q components the integer quantizer saturated. Always 0 unless_ [_**dp\_wfm\_writer\_track\_clipping()**_](wfm__writer__core_8h.md#function-dp_wfm_writer_track_clipping) _was enabled._ |
@@ -74,7 +74,7 @@ _Output file types for generated IQ: raw / csv / BLUE-1000 + SigMF meta._ [More.
 |  double | [**dp\_wfm\_writer\_get\_clip\_fraction**](#function-dp_wfm_writer_get_clip_fraction) (const [**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* state) <br>_Fraction (0..1) of I/Q components that saturated: the_ `clip_fraction` _property, identical to_[_**dp\_wfm\_writer\_clip\_fraction()**_](wfm__writer__core_8h.md#function-dp_wfm_writer_clip_fraction) _._ |
 |  bool | [**dp\_wfm\_writer\_get\_clipped**](#function-dp_wfm_writer_get_clipped) (const [**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* state) <br>_Whether the integer quantizer saturated any component: the_ `clipped` _property._ |
 |  double | [**dp\_wfm\_writer\_get\_peak\_dbfs**](#function-dp_wfm_writer_get_peak_dbfs) (const [**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* state) <br>_Largest per-axis magnitude written so far, in dBFS: the_ `peak_dbfs` _property._ |
-|  [**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* | [**dp\_wfm\_writer\_open**](#function-dp_wfm_writer_open) (FILE \* fp, [**wfm\_filetype\_t**](wfm__writer__core_8h.md#enum-wfm_filetype_t) ft, int sample\_type, int endian, double fs, double fc, size\_t total\_samples, double t0\_unix\_sec) <br>_Open a writer on an already-open stream._  |
+|  [**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* | [**dp\_wfm\_writer\_open**](#function-dp_wfm_writer_open) (FILE \* fp, [**dp\_wfm\_filetype\_t**](wfm__writer__core_8h.md#enum-dp_wfm_filetype_t) ft, int sample\_type, int endian, double fs, double fc, size\_t total\_samples, double t0\_unix\_sec) <br>_Open a writer on an already-open stream._  |
 |  double | [**dp\_wfm\_writer\_peak**](#function-dp_wfm_writer_peak) (const [**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* w) <br>_Largest per-axis magnitude max(\|I\|,\|Q\|) written so far (pre-clip, after gain; full-scale 1.0). &gt; 1.0 ⇒ integer output clipped; peak\_dBFS = 20\*log10(peak)._  |
 |  void | [**dp\_wfm\_writer\_set\_gain**](#function-dp_wfm_writer_set_gain) ([**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* w, double gain) <br>_Set the output gain (linear; default 1.0). For headroom H dB pass 10^(−H/20). Stored as float; applies to later writes only._  |
 |  void | [**dp\_wfm\_writer\_track\_clipping**](#function-dp_wfm_writer_track_clipping) ([**dp\_wfm\_writer\_state\_t**](wfm__writer__core_8h.md#typedef-dp_wfm_writer_state_t) \* state, int on) <br>_Enable the per-component clip_ _counter_ _(off by default; peak is always on). Only writes made after enabling are counted._ |
@@ -117,7 +117,7 @@ A streaming writer over a FILE\* that serialises cf32 blocks into one of three o
 A writer opened by PATH (dp\_wfm\_writer\_create) emits that sidecar itself, at close, so `sigmf` produces a readable pair with no further work — and for that reason it REQUIRES a path ending in `.sigmf-data`, since both halves of a SigMF capture are found by name. A writer opened on a FILE\* (dp\_wfm\_writer\_open) has no name to derive the sidecar's from, so the caller owns it — that is the path wfmgen and Composer take, and it is also how they attach their per-segment annotations.
 
 
-The same mechanism keeps `raw` and `csv` interpretable. Both containers take `fs`, `fc` and `t0` at construction and have nowhere to store them, and until now simply discarded them — handing back a file that not even its author could interpret afterwards. A path-opened raw/CSV writer therefore gets a `<path>.sigmf-meta` sidecar too (`sidecar=false` opts out). It is SigMF-SHAPED, not a SigMF capture: the name is appended rather than swapped so it cannot collide with a real pair's metadata (see wfm\_meta\_path), and for CSV `core:datatype` names the value domain the samples were quantised to rather than a byte layout. BLUE gets none — its header already carries all three, and a second copy is only somewhere for them to drift.
+The same mechanism keeps `raw` and `csv` interpretable. Both containers take `fs`, `fc` and `t0` at construction and have nowhere to store them, and until now simply discarded them — handing back a file that not even its author could interpret afterwards. A path-opened raw/CSV writer therefore gets a `<path>.sigmf-meta` sidecar too (`sidecar=false` opts out). It is SigMF-SHAPED, not a SigMF capture: the name is appended rather than swapped so it cannot collide with a real pair's metadata (see dp\_wfm\_meta\_path), and for CSV `core:datatype` names the value domain the samples were quantised to rather than a byte layout. BLUE gets none — its header already carries all three, and a second copy is only somewhere for them to drift.
 
 
 Axes (orthogonal to the file type):
@@ -133,7 +133,7 @@ Axes (orthogonal to the file type):
 // which leaves the BLUE timecode field unset rather than dating the
 // capture to 1970.
 dp_wfm_writer_state_t *w =
-    dp_wfm_writer_open(fp, WFM_FT_BLUE, 3, 0, 1e6, 2.4e9, 4096, 0.0);
+    dp_wfm_writer_open(fp, DP_WFM_FT_BLUE, 3, 0, 1e6, 2.4e9, 4096, 0.0);
 dp_wfm_writer_write(w, iq, 4096);
 dp_wfm_writer_close(w);   // patches the BLUE data_size from the actual count
 ```
@@ -146,11 +146,16 @@ dp_wfm_writer_close(w);   // patches the BLUE data_size from the actual count
 
 
 
-### typedef dp\_wfm\_writer\_state\_t 
+### enum dp\_wfm\_filetype\_t 
 
-_Opaque writer handle (struct defined in wfm\_writer\_core.c)._ 
+_Output file type._ 
 ```C++
-typedef struct wfm_writer_state dp_wfm_writer_state_t;
+enum dp_wfm_filetype_t {
+    DP_WFM_FT_RAW = 0,
+    DP_WFM_FT_CSV = 1,
+    DP_WFM_FT_BLUE = 2,
+    DP_WFM_FT_SIGMF = 3
+};
 ```
 
 
@@ -160,16 +165,11 @@ typedef struct wfm_writer_state dp_wfm_writer_state_t;
 
 
 
-### enum wfm\_filetype\_t 
+### typedef dp\_wfm\_writer\_state\_t 
 
-_Output file type._ 
+_Opaque writer handle (struct defined in wfm\_writer\_core.c)._ 
 ```C++
-enum wfm_filetype_t {
-    WFM_FT_RAW = 0,
-    WFM_FT_CSV = 1,
-    WFM_FT_BLUE = 2,
-    WFM_FT_SIGMF = 3
-};
+typedef struct dp_wfm_writer_state dp_wfm_writer_state_t;
 ```
 
 
@@ -216,7 +216,7 @@ Used for the `blue` file type — both attached (the writer calls this with `dat
 * `data_start` `data_start` field: 512 attached, 0 detached. 
 * `total_samples` complex-sample count → `data_size`. 
 * `detached` non-zero sets the HCB `detached` flag. 
-* `t0_unix_sec` capture start in UNIX seconds → the `timecode` field at byte 56, converted to the J1950 epoch BLUE counts from. [**WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-wfm_timecode_unset) (0.0) leaves the field zero, which is what a reader tests for; it does not write 1970 (nor 1950). 
+* `t0_unix_sec` capture start in UNIX seconds → the `timecode` field at byte 56, converted to the J1950 epoch BLUE counts from. [**DP\_WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-dp_wfm_timecode_unset) (0.0) leaves the field zero, which is what a reader tests for; it does not write 1970 (nor 1950). 
 
 
 
@@ -244,7 +244,7 @@ char * dp_wfm_sigmf_meta_json (
     double fs,
     double fc,
     double t0_unix_sec,
-    const wfm_segment_t * segs,
+    const dp_wfm_segment_t * segs,
     size_t n_segs
 ) 
 ```
@@ -266,7 +266,7 @@ Both optional keys are OMITTED rather than defaulted when their input is unset. 
 * `endian` 0 little, 1 big. 
 * `fs` sample rate (Hz). 0.0 means "not stated by the caller", and is then DERIVED from `segs` when they carry one and agree on it — the annotations below are already computed from each segment's own `fs`, so omitting `core:sample_rate` would withhold a rate this document demonstrably knows. Segments that disagree leave it unstated (no single rate is true of the stream), as does a NULL `segs`. A non-zero `fs` always wins: a caller rendering at a resampled rate is describing the FILE. 
 * `fc` centre frequency (Hz) → `captures[0]["core:frequency"]`. 
-* `t0_unix_sec` capture start in UNIX seconds, or [**WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-wfm_timecode_unset). Rendered as extended ISO 8601 (`core:datetime` requires the separators; doppler's filename stamps do not). 
+* `t0_unix_sec` capture start in UNIX seconds, or [**DP\_WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-dp_wfm_timecode_unset). Rendered as extended ISO 8601 (`core:datetime` requires the separators; doppler's filename stamps do not). 
 * `segs` composer segments to annotate, or NULL for none. 
 * `n_segs` number of entries in `segs`. 
 
@@ -296,7 +296,7 @@ char * dp_wfm_sigmf_meta_json_ex (
     double fs,
     double fc,
     double t0_unix_sec,
-    const wfm_segment_t * segs,
+    const dp_wfm_segment_t * segs,
     size_t n_segs,
     const char * extra_global_json,
     const char *const * annotations,
@@ -318,7 +318,7 @@ The same document, from the same code — this IS the implementation and [**dp\_
 * `endian` 0 little, 1 big. 
 * `fs` sample rate (Hz); 0.0 derives from `segs` or is omitted  see [**dp\_wfm\_sigmf\_meta\_json()**](wfm__writer__core_8h.md#function-dp_wfm_sigmf_meta_json). 
 * `fc` centre frequency (Hz) -&gt; `captures[0]`. 
-* `t0_unix_sec` capture start, or [**WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-wfm_timecode_unset). 
+* `t0_unix_sec` capture start, or [**DP\_WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-dp_wfm_timecode_unset). 
 * `segs` composer segments to annotate, or NULL for none. 
 * `n_segs` number of entries in `segs`. 
 * `extra_global_json` a JSON OBJECT whose members are merged into `global`, or NULL. A member replaces a key already there rather than duplicating it. Text that is not a JSON object is ignored. 
@@ -794,7 +794,7 @@ _Open a writer on an already-open stream._
 ```C++
 dp_wfm_writer_state_t * dp_wfm_writer_open (
     FILE * fp,
-    wfm_filetype_t ft,
+    dp_wfm_filetype_t ft,
     int sample_type,
     int endian,
     double fs,
@@ -818,7 +818,7 @@ dp_wfm_writer_state_t * dp_wfm_writer_open (
 * `fs` sample rate (Hz) — BLUE xdelta = 1/fs. Pass 0.0 for "not known", which writes xdelta 0 and omits SigMF's core:sample\_rate rather than claiming a rate. 
 * `fc` centre frequency (Hz). BLUE records it as a `FREQ` keyword — see dp\_wfm\_writer\_create; raw and CSV have nowhere to put it and drop it. 
 * `total_samples` expected complex-sample count for the BLUE header (0 if unknown; close() patches the actual count when fp is seekable). 
-* `t0_unix_sec` capture start, seconds since the UNIX epoch, or [**WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-wfm_timecode_unset) (0.0) if unknown. BLUE stores it as a J1950 timecode, SigMF as `core:datetime`; raw and CSV have nowhere to put it and drop it. A zero stays an unset field — it is never written as 1970. 
+* `t0_unix_sec` capture start, seconds since the UNIX epoch, or [**DP\_WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-dp_wfm_timecode_unset) (0.0) if unknown. BLUE stores it as a J1950 timecode, SigMF as `core:datetime`; raw and CSV have nowhere to put it and drop it. A zero stays an unset field — it is never written as 1970. 
 
 
 
@@ -1021,7 +1021,7 @@ Opens `path` for writing (truncating it), writes the HCB through [**dp\_wfm\_blu
 * `data_start` `data_start` field: 512 attached, 0 detached. 
 * `total` Complex-sample count -&gt; `data_size`. 
 * `detached` Non-zero sets the HCB `detached` flag. 
-* `t0` Capture start in UNIX seconds, or [**WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-wfm_timecode_unset) (0.0) to leave the timecode unset. 
+* `t0` Capture start in UNIX seconds, or [**DP\_WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-dp_wfm_timecode_unset) (0.0) to leave the timecode unset. 
 
 
 

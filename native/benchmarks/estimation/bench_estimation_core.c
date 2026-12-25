@@ -36,8 +36,8 @@ main (void)
       t0         = jm_bench_now_ns ();
       double acc = 0.0;
       for (int i = 0; i < BENCH_N; i++)
-        acc += dp_timing_mcrb ((i & 1) ? DP_RC_PULSE_RRC : DP_RC_PULSE_IANDD, 0.35,
-                               4.3, 0.001 * (double)(i % 4096), 128.0);
+        acc += dp_timing_mcrb ((i & 1) ? DP_RC_PULSE_RRC : DP_RC_PULSE_IANDD,
+                               0.35, 4.3, 0.001 * (double)(i % 4096), 128.0);
       sink     = acc;
       t1       = jm_bench_now_ns ();
       times[r] = jm_bench_elapsed_sec (t0, t1);

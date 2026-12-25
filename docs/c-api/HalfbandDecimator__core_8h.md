@@ -32,7 +32,7 @@ _Halfband 2:1 decimator for CF32 IQ (adapter over hbdecim\_core)._ [More...](#de
 
 | Type | Name |
 | ---: | :--- |
-| typedef [**hbdecim\_state\_t**](structhbdecim__state__t.md) | [**dp\_HalfbandDecimator\_state\_t**](#typedef-dp_halfbanddecimator_state_t)  <br> |
+| typedef [**dp\_hbdecim\_state\_t**](structdp__hbdecim__state__t.md) | [**dp\_HalfbandDecimator\_state\_t**](#typedef-dp_halfbanddecimator_state_t)  <br> |
 
 
 
@@ -98,7 +98,7 @@ _Halfband 2:1 decimator for CF32 IQ (adapter over hbdecim\_core)._ [More...](#de
 ## Detailed Description
 
 
-Thin adapter over [**hbdecim\_state\_t**](structhbdecim__state__t.md). The caller supplies a FIR coefficient array at construction; use resample.build\_bank(2, ...) from Python to generate a suitable halfband prototype.
+Thin adapter over [**dp\_hbdecim\_state\_t**](structdp__hbdecim__state__t.md). The caller supplies a FIR coefficient array at construction; use resample.build\_bank(2, ...) from Python to generate a suitable halfband prototype.
 
 
 Lifecycle: 
@@ -122,12 +122,12 @@ dp_HalfbandDecimator_destroy(r);
 ### typedef dp\_HalfbandDecimator\_state\_t 
 
 ```C++
-typedef hbdecim_state_t dp_HalfbandDecimator_state_t;
+typedef dp_hbdecim_state_t dp_HalfbandDecimator_state_t;
 ```
 
 
 
-HalfbandDecimator state: an alias of [**hbdecim\_state\_t**](structhbdecim__state__t.md), so every function here forwards to the dp\_hbdecim\_\* leaf unchanged. 
+HalfbandDecimator state: an alias of [**dp\_hbdecim\_state\_t**](structdp__hbdecim__state__t.md), so every function here forwards to the dp\_hbdecim\_\* leaf unchanged. 
 
 
         
@@ -401,7 +401,7 @@ void dp_HalfbandDecimator_get_state (
 
 
 
-The blob is the hbdecim leaf's (HBDECIM\_STATE\_MAGIC envelope): both delay rings, their heads and any held trailing sample.
+The blob is the hbdecim leaf's (DP\_HBDECIM\_STATE\_MAGIC envelope): both delay rings, their heads and any held trailing sample.
 
 
 

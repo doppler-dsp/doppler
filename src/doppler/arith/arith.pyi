@@ -652,8 +652,8 @@ def mul_q15(
     a: npt.NDArray[np.int16],
     b: npt.NDArray[np.int16],
 ) -> NDArray[np.int16]:
-    """Elementwise Q15 multiply with round-half-up: out[i] = dp_sat16((a[i]*b[i] +
-    16384) >> 15).
+    """Elementwise Q15 multiply with round-half-up: out[i] =
+    dp_sat16((a[i]*b[i] + 16384) >> 15).
 
     Parameters
     ----------
@@ -819,8 +819,8 @@ def mul_q8(
     a: npt.NDArray[np.int8] | bytes | bytearray | memoryview,
     b: npt.NDArray[np.int8] | bytes | bytearray | memoryview,
 ) -> NDArray[np.int8]:
-    """Elementwise Q8 multiply with round-half-up: out[i] = dp_sat8((a[i]*b[i] +
-    64) >> 7).
+    """Elementwise Q8 multiply with round-half-up: out[i] = dp_sat8((a[i]*b[i]
+    + 64) >> 7).
 
     Parameters
     ----------

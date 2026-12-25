@@ -106,17 +106,17 @@ _LTE and NR downlink carriers as layouts over the OFDM modulator, and 3GPP's pse
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**CELLULAR\_GOLD\_NC**](cellular__core_8h.md#define-cellular_gold_nc)  `1600u`<br>_The outputs 3GPP's pseudo-random sequence discards:_ `Nc = 1600` _(TS 36.211 7.2, TS 38.211 5.2.1)._ |
-| define  | [**CELLULAR\_LTE**](cellular__core_8h.md#define-cellular_lte)  `0`<br>`standard` _: LTE, TS 36.211._ |
-| define  | [**CELLULAR\_NR**](cellular__core_8h.md#define-cellular_nr)  `1`<br>`standard` _: NR at 15 kHz, normal prefix, TS 38.211._ |
-| define  | [**CELLULAR\_N\_SYM**](cellular__core_8h.md#define-cellular_n_sym)  `140u`<br>_OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix. 14 a 1 ms subframe: LTE's 7 a slot (TS 36.211 Table 6.2.3-1, at its 15 kHz), NR's 14 a slot of 1 ms at mu = 0 (TS 38.211 Tables 4.2-1 and 4.3.2-1)._  |
-| define  | [**CELLULAR\_QAM16**](cellular__core_8h.md#define-cellular_qam16)  `1`<br>`constellation` _: 16-QAM, 4 bits an element._ |
-| define  | [**CELLULAR\_QAM256**](cellular__core_8h.md#define-cellular_qam256)  `3`<br>`constellation` _: 256-QAM, 8 bits an element._ |
-| define  | [**CELLULAR\_QAM64**](cellular__core_8h.md#define-cellular_qam64)  `2`<br>`constellation` _: 64-QAM, 6 bits an element._ |
-| define  | [**CELLULAR\_QPSK**](cellular__core_8h.md#define-cellular_qpsk)  `0`<br>`constellation` _: QPSK, 2 bits an element._ |
-| define  | [**CELLULAR\_RE\_DATA**](cellular__core_8h.md#define-cellular_re_data)  `0u`<br>_A resource element that takes payload at_ `constellation` _._ |
-| define  | [**CELLULAR\_RE\_FIXED**](cellular__core_8h.md#define-cellular_re_fixed)  `2u`<br>_A resource element the modulator fixes: a pilot, a sync value, or a reserved zero._  |
-| define  | [**CELLULAR\_RE\_STANDIN**](cellular__core_8h.md#define-cellular_re_standin)  `1u`<br>_A resource element of a stand-in channel: payload as QPSK._  |
+| define  | [**DP\_CELLULAR\_GOLD\_NC**](cellular__core_8h.md#define-dp_cellular_gold_nc)  `1600u`<br>_The outputs 3GPP's pseudo-random sequence discards:_ `Nc = 1600` _(TS 36.211 7.2, TS 38.211 5.2.1)._ |
+| define  | [**DP\_CELLULAR\_LTE**](cellular__core_8h.md#define-dp_cellular_lte)  `0`<br>`standard` _: LTE, TS 36.211._ |
+| define  | [**DP\_CELLULAR\_NR**](cellular__core_8h.md#define-dp_cellular_nr)  `1`<br>`standard` _: NR at 15 kHz, normal prefix, TS 38.211._ |
+| define  | [**DP\_CELLULAR\_N\_SYM**](cellular__core_8h.md#define-dp_cellular_n_sym)  `140u`<br>_OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix. 14 a 1 ms subframe: LTE's 7 a slot (TS 36.211 Table 6.2.3-1, at its 15 kHz), NR's 14 a slot of 1 ms at mu = 0 (TS 38.211 Tables 4.2-1 and 4.3.2-1)._  |
+| define  | [**DP\_CELLULAR\_QAM16**](cellular__core_8h.md#define-dp_cellular_qam16)  `1`<br>`constellation` _: 16-QAM, 4 bits an element._ |
+| define  | [**DP\_CELLULAR\_QAM256**](cellular__core_8h.md#define-dp_cellular_qam256)  `3`<br>`constellation` _: 256-QAM, 8 bits an element._ |
+| define  | [**DP\_CELLULAR\_QAM64**](cellular__core_8h.md#define-dp_cellular_qam64)  `2`<br>`constellation` _: 64-QAM, 6 bits an element._ |
+| define  | [**DP\_CELLULAR\_QPSK**](cellular__core_8h.md#define-dp_cellular_qpsk)  `0`<br>`constellation` _: QPSK, 2 bits an element._ |
+| define  | [**DP\_CELLULAR\_RE\_DATA**](cellular__core_8h.md#define-dp_cellular_re_data)  `0u`<br>_A resource element that takes payload at_ `constellation` _._ |
+| define  | [**DP\_CELLULAR\_RE\_FIXED**](cellular__core_8h.md#define-dp_cellular_re_fixed)  `2u`<br>_A resource element the modulator fixes: a pilot, a sync value, or a reserved zero._  |
+| define  | [**DP\_CELLULAR\_RE\_STANDIN**](cellular__core_8h.md#define-dp_cellular_re_standin)  `1u`<br>_A resource element of a stand-in channel: payload as QPSK._  |
 
 ## Detailed Description
 
@@ -178,7 +178,7 @@ main (void)
 {
   // a 1.4 MHz LTE carrier at 1.92 MHz, cell 7
   dp_cellular_state_t *d
-      = dp_cellular_create (CELLULAR_LTE, 6u, 7u, CELLULAR_QAM16, 0u, 0u,
+      = dp_cellular_create (DP_CELLULAR_LTE, 6u, 7u, DP_CELLULAR_QAM16, 0u, 0u,
                             0u, NULL);
   if (!d)
     return 1;
@@ -220,7 +220,7 @@ uint32_t dp_cellular_control_symbols_default (
 **Parameters:**
 
 
-* `standard` CELLULAR\_LTE or CELLULAR\_NR; another is read as NR. 
+* `standard` DP\_CELLULAR\_LTE or DP\_CELLULAR\_NR; another is read as NR. 
 
 
 
@@ -256,7 +256,7 @@ dp_cellular_state_t * dp_cellular_create (
 
 
 
-Every argument has a standard default: `standard = CELLULAR_LTE` and the zeros alone give LTE's 20 MHz carrier at 30.72 MHz.
+Every argument has a standard default: `standard = DP_CELLULAR_LTE` and the zeros alone give LTE's 20 MHz carrier at 30.72 MHz.
 
 
 
@@ -264,10 +264,10 @@ Every argument has a standard default: `standard = CELLULAR_LTE` and the zeros a
 **Parameters:**
 
 
-* `standard` CELLULAR\_LTE or CELLULAR\_NR. 
+* `standard` DP\_CELLULAR\_LTE or DP\_CELLULAR\_NR. 
 * `n_rb` Resource blocks: LTE 6 to 110 (36.211 6.2.1); NR 20 to 270, the 15 kHz row of 38.101-1 Table 5.3.2-1 from the first carrier its 20-block SS/PBCH block fits. 0 is the standard's 20 MHz carrier: LTE 100, NR 106. 
 * `cell_id` N\_ID^cell: LTE 0 to 503, NR 0 to 1007. 
-* `constellation` CELLULAR\_QPSK, CELLULAR\_QAM16, CELLULAR\_QAM64 or CELLULAR\_QAM256: the payload's, on every resource block. 
+* `constellation` DP\_CELLULAR\_QPSK, DP\_CELLULAR\_QAM16, DP\_CELLULAR\_QAM64 or DP\_CELLULAR\_QAM256: the payload's, on every resource block. 
 * `n_fft` The transform length, a multiple of 128 up to 65536 that holds the occupied subcarriers (above `12 n_rb` for LTE, whose DC is empty; at least it for NR). 0 is the smallest power of two that does, at least 128: 2048 (30.72 MHz) at 100 or 106. 
 * `control_symbols` OFDM symbols of control region, 1 to 3, or 2 to 4 for LTE at 10 resource blocks or fewer (TS 36.211 Table 6.7-1; NR's CORESET, TS 38.211 7.3.2.2); 0 is LTE's 2 or NR's 1, legal at every n\_rb. A choice, not the standard's. 
 * `window` The raised-cosine cross-fade between OFDM symbols in samples, no longer than the shorter prefix, `144 n_fft / 2048`. 0 is none. 
@@ -479,7 +479,7 @@ main (void)
 {
   // 1.4 MHz LTE with a 4-sample window
   dp_cellular_state_t *d = dp_cellular_create (
-      CELLULAR_LTE, 6u, 0u, CELLULAR_QPSK, 0u, 0u, 4u, NULL);
+      DP_CELLULAR_LTE, 6u, 0u, DP_CELLULAR_QPSK, 0u, 0u, 4u, NULL);
   if (!d)
     return 1;
   uint8_t        *bits = dp_xcalloc (d->data_bits, 1);
@@ -577,7 +577,7 @@ uint32_t dp_cellular_n_fft_default (
 **Parameters:**
 
 
-* `standard` CELLULAR\_LTE or CELLULAR\_NR; another is read as NR. 
+* `standard` DP\_CELLULAR\_LTE or DP\_CELLULAR\_NR; another is read as NR. 
 * `n_rb` Resource blocks, already resolved (not 0). 
 
 
@@ -616,7 +616,7 @@ LTE is TS 36.101 Table 5.6-1: 1.4, 3, 5, 10, 15 and 20 MHz are 6, 15, 25, 50, 75
 **Parameters:**
 
 
-* `standard` CELLULAR\_LTE or CELLULAR\_NR. 
+* `standard` DP\_CELLULAR\_LTE or DP\_CELLULAR\_NR. 
 * `bandwidth` The channel bandwidth in Hz, exactly a table's value. 
 
 
@@ -633,9 +633,9 @@ The resource blocks, or 0 when the table has no such bandwidth or `standard` is 
 int
 main (void)
 {
-  return dp_cellular_n_rb_for_bandwidth (CELLULAR_LTE, 1.4e6) != 6u
-         || dp_cellular_n_rb_for_bandwidth (CELLULAR_NR, 20e6) != 106u
-         || dp_cellular_n_rb_for_bandwidth (CELLULAR_NR, 3e6) != 0u;
+  return dp_cellular_n_rb_for_bandwidth (DP_CELLULAR_LTE, 1.4e6) != 6u
+         || dp_cellular_n_rb_for_bandwidth (DP_CELLULAR_NR, 20e6) != 106u
+         || dp_cellular_n_rb_for_bandwidth (DP_CELLULAR_NR, 3e6) != 0u;
 }
 ```
  
@@ -828,11 +828,11 @@ main (void)
 
 
 
-### define CELLULAR\_GOLD\_NC 
+### define DP\_CELLULAR\_GOLD\_NC 
 
 _The outputs 3GPP's pseudo-random sequence discards:_ `Nc = 1600` _(TS 36.211 7.2, TS 38.211 5.2.1)._
 ```C++
-#define CELLULAR_GOLD_NC `1600u`
+#define DP_CELLULAR_GOLD_NC `1600u`
 ```
 
 
@@ -842,11 +842,11 @@ _The outputs 3GPP's pseudo-random sequence discards:_ `Nc = 1600` _(TS 36.211 7.
 
 
 
-### define CELLULAR\_LTE 
+### define DP\_CELLULAR\_LTE 
 
 `standard` _: LTE, TS 36.211._
 ```C++
-#define CELLULAR_LTE `0`
+#define DP_CELLULAR_LTE `0`
 ```
 
 
@@ -856,11 +856,11 @@ _The outputs 3GPP's pseudo-random sequence discards:_ `Nc = 1600` _(TS 36.211 7.
 
 
 
-### define CELLULAR\_NR 
+### define DP\_CELLULAR\_NR 
 
 `standard` _: NR at 15 kHz, normal prefix, TS 38.211._
 ```C++
-#define CELLULAR_NR `1`
+#define DP_CELLULAR_NR `1`
 ```
 
 
@@ -870,11 +870,11 @@ _The outputs 3GPP's pseudo-random sequence discards:_ `Nc = 1600` _(TS 36.211 7.
 
 
 
-### define CELLULAR\_N\_SYM 
+### define DP\_CELLULAR\_N\_SYM 
 
 _OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix. 14 a 1 ms subframe: LTE's 7 a slot (TS 36.211 Table 6.2.3-1, at its 15 kHz), NR's 14 a slot of 1 ms at mu = 0 (TS 38.211 Tables 4.2-1 and 4.3.2-1)._ 
 ```C++
-#define CELLULAR_N_SYM `140u`
+#define DP_CELLULAR_N_SYM `140u`
 ```
 
 
@@ -884,11 +884,11 @@ _OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix. 14 a 1 ms subfra
 
 
 
-### define CELLULAR\_QAM16 
+### define DP\_CELLULAR\_QAM16 
 
 `constellation` _: 16-QAM, 4 bits an element._
 ```C++
-#define CELLULAR_QAM16 `1`
+#define DP_CELLULAR_QAM16 `1`
 ```
 
 
@@ -898,11 +898,11 @@ _OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix. 14 a 1 ms subfra
 
 
 
-### define CELLULAR\_QAM256 
+### define DP\_CELLULAR\_QAM256 
 
 `constellation` _: 256-QAM, 8 bits an element._
 ```C++
-#define CELLULAR_QAM256 `3`
+#define DP_CELLULAR_QAM256 `3`
 ```
 
 
@@ -912,11 +912,11 @@ _OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix. 14 a 1 ms subfra
 
 
 
-### define CELLULAR\_QAM64 
+### define DP\_CELLULAR\_QAM64 
 
 `constellation` _: 64-QAM, 6 bits an element._
 ```C++
-#define CELLULAR_QAM64 `2`
+#define DP_CELLULAR_QAM64 `2`
 ```
 
 
@@ -926,11 +926,11 @@ _OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix. 14 a 1 ms subfra
 
 
 
-### define CELLULAR\_QPSK 
+### define DP\_CELLULAR\_QPSK 
 
 `constellation` _: QPSK, 2 bits an element._
 ```C++
-#define CELLULAR_QPSK `0`
+#define DP_CELLULAR_QPSK `0`
 ```
 
 
@@ -940,11 +940,11 @@ _OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix. 14 a 1 ms subfra
 
 
 
-### define CELLULAR\_RE\_DATA 
+### define DP\_CELLULAR\_RE\_DATA 
 
 _A resource element that takes payload at_ `constellation` _._
 ```C++
-#define CELLULAR_RE_DATA `0u`
+#define DP_CELLULAR_RE_DATA `0u`
 ```
 
 
@@ -954,11 +954,11 @@ _A resource element that takes payload at_ `constellation` _._
 
 
 
-### define CELLULAR\_RE\_FIXED 
+### define DP\_CELLULAR\_RE\_FIXED 
 
 _A resource element the modulator fixes: a pilot, a sync value, or a reserved zero._ 
 ```C++
-#define CELLULAR_RE_FIXED `2u`
+#define DP_CELLULAR_RE_FIXED `2u`
 ```
 
 
@@ -968,11 +968,11 @@ _A resource element the modulator fixes: a pilot, a sync value, or a reserved ze
 
 
 
-### define CELLULAR\_RE\_STANDIN 
+### define DP\_CELLULAR\_RE\_STANDIN 
 
 _A resource element of a stand-in channel: payload as QPSK._ 
 ```C++
-#define CELLULAR_RE_STANDIN `1u`
+#define DP_CELLULAR_RE_STANDIN `1u`
 ```
 
 

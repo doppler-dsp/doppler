@@ -67,11 +67,11 @@ _DSSS spreading + root-raised-cosine pulse shaping (Phase B)._ [More...](#detail
 
 | Type | Name |
 | ---: | :--- |
-|  size\_t | [**wfm\_cont\_dsss\_nchips**](#function-wfm_cont_dsss_nchips) (size\_t n\_chips) <br>_Chip count for_ `dp_wfm_cont_dsss_chips` _: exactly_`n_chips` _._ |
-|  double | [**wfm\_rc\_h**](#function-wfm_rc_h) (double t, double beta) <br>_The MATCHED pair's composite pulse:_ `rrc * rrc` _, in closed form._ |
-|  size\_t | [**wfm\_rrc\_bank\_ntaps**](#function-wfm_rrc_bank_ntaps) (int span) <br>_Number of taps per phase in a_ `dp_wfm_rrc_polyphase_bank` _:_`2*span + 1` _._ |
-|  double | [**wfm\_rrc\_h**](#function-wfm_rrc_h) (double t, double beta) <br>_Analytic root-raised-cosine impulse response at one instant._  |
-|  size\_t | [**wfm\_rrc\_ntaps**](#function-wfm_rrc_ntaps) (int sps, int span) <br>_Number of taps a_ `dp_wfm_rrc_taps` _call produces:_`2*span*sps + 1` _._ |
+|  size\_t | [**dp\_wfm\_cont\_dsss\_nchips**](#function-dp_wfm_cont_dsss_nchips) (size\_t n\_chips) <br>_Chip count for_ `dp_wfm_cont_dsss_chips` _: exactly_`n_chips` _._ |
+|  double | [**dp\_wfm\_rc\_h**](#function-dp_wfm_rc_h) (double t, double beta) <br>_The MATCHED pair's composite pulse:_ `rrc * rrc` _, in closed form._ |
+|  size\_t | [**dp\_wfm\_rrc\_bank\_ntaps**](#function-dp_wfm_rrc_bank_ntaps) (int span) <br>_Number of taps per phase in a_ `dp_wfm_rrc_polyphase_bank` _:_`2*span + 1` _._ |
+|  double | [**dp\_wfm\_rrc\_h**](#function-dp_wfm_rrc_h) (double t, double beta) <br>_Analytic root-raised-cosine impulse response at one instant._  |
+|  size\_t | [**dp\_wfm\_rrc\_ntaps**](#function-dp_wfm_rrc_ntaps) (int sps, int span) <br>_Number of taps a_ `dp_wfm_rrc_taps` _call produces:_`2*span*sps + 1` _._ |
 
 
 
@@ -101,8 +101,8 @@ _DSSS spreading + root-raised-cosine pulse shaping (Phase B)._ [More...](#detail
 
 | Type | Name |
 | ---: | :--- |
+| define  | [**DP\_WFM\_ZADOFF\_CHU\_MAX**](wfm__dsp_8h.md#define-dp_wfm_zadoff_chu_max)  `1048576u`<br>_The longest sequence_ [_**dp\_wfm\_zadoff\_chu()**_](wfm__dsp_8h.md#function-dp_wfm_zadoff_chu) _builds: 2^20. 3GPP's longest is 1151, an NR random-access preamble's L\_RA (TS 38.211 V19.5.0 Table 6.3.3.1-2)._ |
 | define  | [**M\_PI**](wfm__dsp_8h.md#define-m_pi)  `3.14159265358979323846`<br>_pi, defined here only when &lt;math.h&gt; does not provide it._  |
-| define  | [**WFM\_ZADOFF\_CHU\_MAX**](wfm__dsp_8h.md#define-wfm_zadoff_chu_max)  `1048576u`<br>_The longest sequence_ [_**dp\_wfm\_zadoff\_chu()**_](wfm__dsp_8h.md#function-dp_wfm_zadoff_chu) _builds: 2^20. 3GPP's longest is 1151, an NR random-access preamble's L\_RA (TS 38.211 V19.5.0 Table 6.3.3.1-2)._ |
 
 ## Detailed Description
 
@@ -194,7 +194,7 @@ uint64_t dp_wfm_dsss_cont_edge (
 
 
 
-Chip `n` belongs to data symbol `floor(n / chips_per_symbol)`, so symbol `k` opens at the smallest `n` whose quotient reaches `k`. Every place that needs the clock asks this function  the synth's per-chip kernel (`wfm_synth_cont_dsss_chip`) for each symbol edge, the run length of a data source (`dp_wfm_source_data_samples`) for the edge after the last symbol, and `dp_wfm_cont_dsss_chips`  so a waveform and its length cannot disagree about where a symbol starts.
+Chip `n` belongs to data symbol `floor(n / chips_per_symbol)`, so symbol `k` opens at the smallest `n` whose quotient reaches `k`. Every place that needs the clock asks this function  the synth's per-chip kernel (`dp_wfm_synth_cont_dsss_chip`) for each symbol edge, the run length of a data source (`dp_wfm_source_data_samples`) for the edge after the last symbol, and `dp_wfm_cont_dsss_chips`  so a waveform and its length cannot disagree about where a symbol starts.
 
 
 **Exact under -ffast-math, by construction.** The quotient is an IEEE division, never a multiply by the reciprocal: this tree builds with `-ffast-math`, whose reciprocal rewrite of a division by an invariant moved a symbol edge by a chip (at 6138000 / 2 / 2700 chips a symbol, symbol 51 opens on chip 57970; the reciprocal said 57971). The function turns that rewrite off for itself and is out of line, so no caller's loop can reshape it (doppler#1725).
@@ -329,11 +329,11 @@ void dp_wfm_rrc_polyphase_bank (
 
 
 
-The dense pulse shaper upsamples a symbol stream by `sps` (one impulse per `sps` samples, the rest hard zeros) then runs the full `dp_wfm_rrc_taps` FIR over it — `(sps-1)/sps` of every tap-multiply hits a structural zero. The _polyphase_ form computes the identical convolution from only the nonzero contributions: it splits the length-`wfm_rrc_ntaps(sps, span)` prototype into `sps` phases of `wfm_rrc_bank_ntaps(span)` taps each, so phase `p` selects the subset of prototype taps that land on output samples of residue `p`.
+The dense pulse shaper upsamples a symbol stream by `sps` (one impulse per `sps` samples, the rest hard zeros) then runs the full `dp_wfm_rrc_taps` FIR over it — `(sps-1)/sps` of every tap-multiply hits a structural zero. The _polyphase_ form computes the identical convolution from only the nonzero contributions: it splits the length-`dp_wfm_rrc_ntaps(sps, span)` prototype into `sps` phases of `dp_wfm_rrc_bank_ntaps(span)` taps each, so phase `p` selects the subset of prototype taps that land on output samples of residue `p`.
 
 
 The prototype is `dp_wfm_rrc_taps(beta, sps, span)` scaled by `sqrt(sps)` — the same unit-average-power scaling `dp_wfm_synth_set_rrc` applies to the dense taps, folded in here so the two paths shape at byte-comparable amplitude. The row-major layout `bank[p*num_taps + t] = proto[t*sps + p]` (zero-padded past the final partial tap) is exactly the decomposition `resamp`'s own Kaiser bank uses, so the bank drops straight into `dp_resamp_create_custom(sps,
-wfm_rrc_bank_ntaps(span), bank, sps)` as an interpolate-by-`sps` shaper.
+dp_wfm_rrc_bank_ntaps(span), bank, sps)` as an interpolate-by-`sps` shaper.
 
 
 Unlike `resamp`'s Kaiser prototype (which carries a `×num_phases` gain to compensate interpolation energy spreading), the RRC prototype carries no such gain: the interpolate path reproduces the dense FIR output to float precision with the raw scaled taps.
@@ -347,7 +347,7 @@ Unlike `resamp`'s Kaiser prototype (which carries a `×num_phases` gain to compe
 * `beta` roll-off in `[0, 1]`. 
 * `sps` samples per symbol (&gt;= 1); also the number of phases. 
 * `span` one-sided span in symbols (&gt;= 1). 
-* `bank` output bank, row-major, length `sps * wfm_rrc_bank_ntaps(span)`. 
+* `bank` output bank, row-major, length `sps * dp_wfm_rrc_bank_ntaps(span)`. 
 
 
 
@@ -372,7 +372,7 @@ void dp_wfm_rrc_taps (
 
 
 
-Length is `wfm_rrc_ntaps(sps, span)`; the response is symmetric about the centre tap and normalised so `sum(taps^2) == 1` (so cascading TX·RX gives a Nyquist raised cosine). The `t = 0` and `t = ±1/(4β)` singularities are handled by their closed-form limits.
+Length is `dp_wfm_rrc_ntaps(sps, span)`; the response is symmetric about the centre tap and normalised so `sum(taps^2) == 1` (so cascading TX·RX gives a Nyquist raised cosine). The `t = 0` and `t = ±1/(4β)` singularities are handled by their closed-form limits.
 
 
 
@@ -383,7 +383,7 @@ Length is `wfm_rrc_ntaps(sps, span)`; the response is symmetric about the centre
 * `beta` roll-off in `[0, 1]`. 
 * `sps` samples per symbol (&gt;= 1). 
 * `span` one-sided span in symbols (&gt;= 1). 
-* `taps` output array of length `wfm_rrc_ntaps(sps, span)`. 
+* `taps` output array of length `dp_wfm_rrc_ntaps(sps, span)`. 
 
 
 
@@ -421,7 +421,7 @@ The LTE PSS is this sequence at length 63 with the middle element (index 31, whi
 
 
 * `u` the root, `1 .. n_zc - 1`, coprime to `n_zc`. 
-* `n_zc` the length, `2 .. WFM_ZADOFF_CHU_MAX`. 
+* `n_zc` the length, `2 .. DP_WFM_ZADOFF_CHU_MAX`. 
 * `out` receives `n_zc` elements; NULL to size only. 
 * `max_out` capacity of `out` in elements; ignored when `out` is NULL. 
 * `why` optional; on a refusal, the reason as a static string. 
@@ -430,7 +430,7 @@ The LTE PSS is this sequence at length 63 with the middle element (index 31, whi
 
 **Returns:**
 
-`n_zc`, or 0 on a refusal: a length under 2 or over WFM\_ZADOFF\_CHU\_MAX; a root of 0, of at least `n_zc`, or sharing a factor with it; or an output smaller than `n_zc`. Sizing and rendering refuse the same arguments.
+`n_zc`, or 0 on a refusal: a length under 2 or over DP\_WFM\_ZADOFF\_CHU\_MAX; a root of 0, of at least `n_zc`, or sharing a factor with it; or an output smaller than `n_zc`. Sizing and rendering refuse the same arguments.
 
 
 
@@ -466,11 +466,11 @@ main (void)
 
 
 
-### function wfm\_cont\_dsss\_nchips 
+### function dp\_wfm\_cont\_dsss\_nchips 
 
 _Chip count for_ `dp_wfm_cont_dsss_chips` _: exactly_`n_chips` _._
 ```C++
-static inline size_t wfm_cont_dsss_nchips (
+static inline size_t dp_wfm_cont_dsss_nchips (
     size_t n_chips
 ) 
 ```
@@ -486,11 +486,11 @@ Trivial, but present so the two continuous entry points mirror the burst pair (`
 
 
 
-### function wfm\_rc\_h 
+### function dp\_wfm\_rc\_h 
 
 _The MATCHED pair's composite pulse:_ `rrc * rrc` _, in closed form._
 ```C++
-static inline double wfm_rc_h (
+static inline double dp_wfm_rc_h (
     double t,
     double beta
 ) 
@@ -524,7 +524,7 @@ The removable singularity at `t = ±1/(2β)` is handled by its closed-form limit
 
 
 ```C++
-printf ("%.4f %.6f\n", wfm_rc_h (0.0, 0.35), wfm_rc_h (1.0, 0.35));
+printf ("%.4f %.6f\n", dp_wfm_rc_h (0.0, 0.35), dp_wfm_rc_h (1.0, 0.35));
 // 1.0000 0.000000
 ```
  
@@ -536,11 +536,11 @@ printf ("%.4f %.6f\n", wfm_rc_h (0.0, 0.35), wfm_rc_h (1.0, 0.35));
 
 
 
-### function wfm\_rrc\_bank\_ntaps 
+### function dp\_wfm\_rrc\_bank\_ntaps 
 
 _Number of taps per phase in a_ `dp_wfm_rrc_polyphase_bank` _:_`2*span + 1` _._
 ```C++
-static inline size_t wfm_rrc_bank_ntaps (
+static inline size_t dp_wfm_rrc_bank_ntaps (
     int span
 ) 
 ```
@@ -563,11 +563,11 @@ static inline size_t wfm_rrc_bank_ntaps (
 
 
 
-### function wfm\_rrc\_h 
+### function dp\_wfm\_rrc\_h 
 
 _Analytic root-raised-cosine impulse response at one instant._ 
 ```C++
-static inline double wfm_rrc_h (
+static inline double dp_wfm_rrc_h (
     double t,
     double beta
 ) 
@@ -605,11 +605,11 @@ Both removable singularities are handled by their closed-form limits: the `0/0` 
 
 
 
-### function wfm\_rrc\_ntaps 
+### function dp\_wfm\_rrc\_ntaps 
 
 _Number of taps a_ `dp_wfm_rrc_taps` _call produces:_`2*span*sps + 1` _._
 ```C++
-static inline size_t wfm_rrc_ntaps (
+static inline size_t dp_wfm_rrc_ntaps (
     int sps,
     int span
 ) 
@@ -637,11 +637,11 @@ static inline size_t wfm_rrc_ntaps (
 
 
 
-### define M\_PI 
+### define DP\_WFM\_ZADOFF\_CHU\_MAX 
 
-_pi, defined here only when &lt;math.h&gt; does not provide it._ 
+_The longest sequence_ [_**dp\_wfm\_zadoff\_chu()**_](wfm__dsp_8h.md#function-dp_wfm_zadoff_chu) _builds: 2^20. 3GPP's longest is 1151, an NR random-access preamble's L\_RA (TS 38.211 V19.5.0 Table 6.3.3.1-2)._
 ```C++
-#define M_PI `3.14159265358979323846`
+#define DP_WFM_ZADOFF_CHU_MAX `1048576u`
 ```
 
 
@@ -651,11 +651,11 @@ _pi, defined here only when &lt;math.h&gt; does not provide it._
 
 
 
-### define WFM\_ZADOFF\_CHU\_MAX 
+### define M\_PI 
 
-_The longest sequence_ [_**dp\_wfm\_zadoff\_chu()**_](wfm__dsp_8h.md#function-dp_wfm_zadoff_chu) _builds: 2^20. 3GPP's longest is 1151, an NR random-access preamble's L\_RA (TS 38.211 V19.5.0 Table 6.3.3.1-2)._
+_pi, defined here only when &lt;math.h&gt; does not provide it._ 
 ```C++
-#define WFM_ZADOFF_CHU_MAX `1048576u`
+#define M_PI `3.14159265358979323846`
 ```
 
 

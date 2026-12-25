@@ -22,19 +22,19 @@
 extern "C" {
 #endif
 
-#define CELLULAR_LTE 0
-#define CELLULAR_NR 1
+#define DP_CELLULAR_LTE 0
+#define DP_CELLULAR_NR 1
 
-#define CELLULAR_QPSK 0
-#define CELLULAR_QAM16 1
-#define CELLULAR_QAM64 2
-#define CELLULAR_QAM256 3
+#define DP_CELLULAR_QPSK 0
+#define DP_CELLULAR_QAM16 1
+#define DP_CELLULAR_QAM64 2
+#define DP_CELLULAR_QAM256 3
 
-#define CELLULAR_N_SYM 140u
+#define DP_CELLULAR_N_SYM 140u
 
-#define CELLULAR_RE_DATA 0u
-#define CELLULAR_RE_STANDIN 1u
-#define CELLULAR_RE_FIXED 2u
+#define DP_CELLULAR_RE_DATA 0u
+#define DP_CELLULAR_RE_STANDIN 1u
+#define DP_CELLULAR_RE_FIXED 2u
 
 typedef struct {
     int      standard;        
@@ -81,7 +81,7 @@ int64_t dp_cellular_frame_tail(dp_cellular_state_t *state, const uint8_t *in,
 
 size_t dp_cellular_rs_sequence(uint32_t c_init, float _Complex *out, size_t n);
 
-#define CELLULAR_GOLD_NC 1600u
+#define DP_CELLULAR_GOLD_NC 1600u
 
 dp_gold_state_t *dp_cellular_gold_create(uint32_t c_init);
 #ifdef __cplusplus

@@ -61,7 +61,7 @@ rs_settle_run (int pulse, double sps, size_t m, double bn, double tau,
   for (size_t i = 0; x && s && i < n && ne < want; i++)
     {
       const dp_ratesync_loop_t *l    = &s->loop;
-      const double           next = dp_ratesync_next_read (s);
+      const double              next = dp_ratesync_next_read (s);
       /* one output period, and how many outputs ahead the next strobe is */
       const double per = s->decim / (l->term_rate + l->ctrl);
       const size_t k   = (l->m - l->out_count % l->m) % l->m;

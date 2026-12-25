@@ -23,7 +23,8 @@ dp_HalfbandDecimator_reset (dp_HalfbandDecimator_state_t *state)
 }
 
 /* Serializable state — forwarded to the hbdecim leaf (this type is a typedef
- * alias for dp_hbdecim_state_t), so the blob carries the leaf's HBDC envelope. */
+ * alias for dp_hbdecim_state_t), so the blob carries the leaf's HBDC envelope.
+ */
 
 size_t
 dp_HalfbandDecimator_state_bytes (const dp_HalfbandDecimator_state_t *state)

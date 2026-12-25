@@ -1053,9 +1053,10 @@ static int
 object_renders (const ref_rate_t *R, unsigned m, const cf *x, size_t len,
                 unsigned state)
 {
-  dp_wlan_state_t *w = dp_wlan_create (DP_WLAN_CONSTELLATION_AUTO, DP_WLAN_CODE_AUTO,
-                                       R->mbps, DP_WLAN_WINDOW_STANDARD, m);
-  cf              *y = malloc (len * sizeof *y);
+  dp_wlan_state_t *w
+      = dp_wlan_create (DP_WLAN_CONSTELLATION_AUTO, DP_WLAN_CODE_AUTO, R->mbps,
+                        DP_WLAN_WINDOW_STANDARD, m);
+  cf *y = malloc (len * sizeof *y);
   if (!w || !y || dp_wlan_ppdu_max_out (w, PSDU_LEN) != len
       || dp_wlan_ppdu_why (w, last_psdu, PSDU_LEN, state, y, len, NULL)
              != (int64_t)len)

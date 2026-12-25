@@ -105,8 +105,8 @@ main (void)
     dp_syncword_state_t *f    = dp_syncword_create (m, sizeof m);
     DP_REQUIRE (f != NULL);
 
-    uint8_t        bits[40] = { 0 };
-    dp_syncword_result_t h        = dp_syncword_find (f, bits, sizeof bits, 0u);
+    uint8_t              bits[40] = { 0 };
+    dp_syncword_result_t h = dp_syncword_find (f, bits, sizeof bits, 0u);
     DP_CHECK_MSG (!h.found, "a marker that is not there must not be found");
     DP_CHECK_MSG (h.offset == 0u && h.inverted == 0 && h.errors == 0u,
                   "a miss must return the record zeroed, not partly filled");

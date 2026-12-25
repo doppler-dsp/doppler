@@ -35,15 +35,15 @@ _CCSDS TM channel coding — the transforms a transfer frame passes through on i
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**ccsds\_tm\_rand\_state\_t**](structccsds__tm__rand__state__t.md) <br>_A generator part-way through a run._  |
-| struct | [**ccsds\_tm\_rand\_t**](structccsds__tm__rand__t.md) <br>_A pseudo-randomiser: a maximal-length generator and its preset._  |
+| struct | [**dp\_ccsds\_tm\_rand\_state\_t**](structdp__ccsds__tm__rand__state__t.md) <br>_A generator part-way through a run._  |
+| struct | [**dp\_ccsds\_tm\_rand\_t**](structdp__ccsds__tm__rand__t.md) <br>_A pseudo-randomiser: a maximal-length generator and its preset._  |
 
 
 ## Public Types
 
 | Type | Name |
 | ---: | :--- |
-| typedef [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) | [**ccsds\_tm\_asm\_hit\_t**](#typedef-ccsds_tm_asm_hit_t)  <br>_Where an ASM was found, and in which polarity._  |
+| typedef [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) | [**dp\_ccsds\_tm\_asm\_hit\_t**](#typedef-dp_ccsds_tm_asm_hit_t)  <br>_Where an ASM was found, and in which polarity._  |
 
 
 
@@ -52,9 +52,9 @@ _CCSDS TM channel coding — the transforms a transfer frame passes through on i
 
 | Type | Name |
 | ---: | :--- |
-|  const [**conv\_code\_t**](structconv__code__t.md) | [**dp\_CCSDS\_TM\_CONV**](#variable-dp_ccsds_tm_conv)  <br>_The CCSDS inner code, as a_ [_**conv\_code\_t**_](structconv__code__t.md) _._ |
-|  const [**ccsds\_tm\_rand\_t**](structccsds__tm__rand__t.md) | [**dp\_CCSDS\_TM\_RAND**](#variable-dp_ccsds_tm_rand)  <br>_The randomiser 131.0-B-6 10.4.1 requires: 131071 bits, degree 17._  |
-|  const [**ccsds\_tm\_rand\_t**](structccsds__tm__rand__t.md) | [**dp\_CCSDS\_TM\_RAND\_LEGACY**](#variable-dp_ccsds_tm_rand_legacy)  <br>_The randomiser 10.4.2 keeps: 255 bits, degree 8._  |
+|  const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) | [**dp\_CCSDS\_TM\_CONV**](#variable-dp_ccsds_tm_conv)  <br>_The CCSDS inner code, as a_ [_**dp\_conv\_code\_t**_](structdp__conv__code__t.md) _._ |
+|  const [**dp\_ccsds\_tm\_rand\_t**](structdp__ccsds__tm__rand__t.md) | [**dp\_CCSDS\_TM\_RAND**](#variable-dp_ccsds_tm_rand)  <br>_The randomiser 131.0-B-6 10.4.1 requires: 131071 bits, degree 17._  |
+|  const [**dp\_ccsds\_tm\_rand\_t**](structdp__ccsds__tm__rand__t.md) | [**dp\_CCSDS\_TM\_RAND\_LEGACY**](#variable-dp_ccsds_tm_rand_legacy)  <br>_The randomiser 10.4.2 keeps: 255 bits, degree 8._  |
 
 
 
@@ -75,22 +75,22 @@ _CCSDS TM channel coding — the transforms a transfer frame passes through on i
 
 | Type | Name |
 | ---: | :--- |
-|  void | [**dp\_ccsds\_tm\_asm\_bits**](#function-dp_ccsds_tm_asm_bits) (uint8\_t \* out) <br>_Write the ASM as_ [_**CCSDS\_TM\_ASM\_BITS**_](ccsds__tm_8h.md#define-ccsds_tm_asm_bits) _unpacked bits._ |
-|  int | [**dp\_ccsds\_tm\_asm\_find**](#function-dp_ccsds_tm_asm_find) (const uint8\_t \* bits, size\_t n\_bits, unsigned max\_errors, [**ccsds\_tm\_asm\_hit\_t**](ccsds__tm_8h.md#typedef-ccsds_tm_asm_hit_t) \* hit) <br>_Find the first ASM in a run of unpacked bits, either polarity._  |
-|  int | [**dp\_ccsds\_tm\_rand\_init**](#function-dp_ccsds_tm_rand_init) ([**ccsds\_tm\_rand\_state\_t**](structccsds__tm__rand__state__t.md) \* s, const [**ccsds\_tm\_rand\_t**](structccsds__tm__rand__t.md) \* r) <br>_Load_ `r's` _preset, ready to emit its first bit._ |
-|  const [**ccsds\_tm\_rand\_t**](structccsds__tm__rand__t.md) \* | [**dp\_ccsds\_tm\_rand\_select**](#function-dp_ccsds_tm_rand_select) (unsigned which) <br>_The randomiser a numeric choice names: 2 is 10.4.2's legacy one._  |
+|  void | [**dp\_ccsds\_tm\_asm\_bits**](#function-dp_ccsds_tm_asm_bits) (uint8\_t \* out) <br>_Write the ASM as_ [_**DP\_CCSDS\_TM\_ASM\_BITS**_](ccsds__tm_8h.md#define-dp_ccsds_tm_asm_bits) _unpacked bits._ |
+|  int | [**dp\_ccsds\_tm\_asm\_find**](#function-dp_ccsds_tm_asm_find) (const uint8\_t \* bits, size\_t n\_bits, unsigned max\_errors, [**dp\_ccsds\_tm\_asm\_hit\_t**](ccsds__tm_8h.md#typedef-dp_ccsds_tm_asm_hit_t) \* hit) <br>_Find the first ASM in a run of unpacked bits, either polarity._  |
+|  int | [**dp\_ccsds\_tm\_rand\_init**](#function-dp_ccsds_tm_rand_init) ([**dp\_ccsds\_tm\_rand\_state\_t**](structdp__ccsds__tm__rand__state__t.md) \* s, const [**dp\_ccsds\_tm\_rand\_t**](structdp__ccsds__tm__rand__t.md) \* r) <br>_Load_ `r's` _preset, ready to emit its first bit._ |
+|  const [**dp\_ccsds\_tm\_rand\_t**](structdp__ccsds__tm__rand__t.md) \* | [**dp\_ccsds\_tm\_rand\_select**](#function-dp_ccsds_tm_rand_select) (unsigned which) <br>_The randomiser a numeric choice names: 2 is 10.4.2's legacy one._  |
 |  void | [**dp\_ccsds\_tm\_rand\_seq**](#function-dp_ccsds_tm_rand_seq) (uint8\_t \* out, size\_t n) <br>_Generate the first_ `n` _bits of the randomiser sequence._ |
-|  int | [**dp\_ccsds\_tm\_rand\_seq\_with**](#function-dp_ccsds_tm_rand_seq_with) (const [**ccsds\_tm\_rand\_t**](structccsds__tm__rand__t.md) \* r, uint8\_t \* out, size\_t n) <br>[_**dp\_ccsds\_tm\_rand\_seq**_](ccsds__tm_8h.md#function-dp_ccsds_tm_rand_seq) _with a chosen randomiser._ |
-|  uint8\_t | [**dp\_ccsds\_tm\_rand\_step**](#function-dp_ccsds_tm_rand_step) ([**ccsds\_tm\_rand\_state\_t**](structccsds__tm__rand__state__t.md) \* s) <br>_Emit one bit and advance._  |
+|  int | [**dp\_ccsds\_tm\_rand\_seq\_with**](#function-dp_ccsds_tm_rand_seq_with) (const [**dp\_ccsds\_tm\_rand\_t**](structdp__ccsds__tm__rand__t.md) \* r, uint8\_t \* out, size\_t n) <br>[_**dp\_ccsds\_tm\_rand\_seq**_](ccsds__tm_8h.md#function-dp_ccsds_tm_rand_seq) _with a chosen randomiser._ |
+|  uint8\_t | [**dp\_ccsds\_tm\_rand\_step**](#function-dp_ccsds_tm_rand_step) ([**dp\_ccsds\_tm\_rand\_state\_t**](structdp__ccsds__tm__rand__state__t.md) \* s) <br>_Emit one bit and advance._  |
 |  void | [**dp\_ccsds\_tm\_randomise**](#function-dp_ccsds_tm_randomise) (uint8\_t \* bits, size\_t n) <br>_Apply the CCSDS pseudo-randomiser to a bit run, in place._  |
-|  int | [**dp\_ccsds\_tm\_randomise\_with**](#function-dp_ccsds_tm_randomise_with) (const [**ccsds\_tm\_rand\_t**](structccsds__tm__rand__t.md) \* r, uint8\_t \* bits, size\_t n) <br>[_**dp\_ccsds\_tm\_randomise**_](ccsds__tm_8h.md#function-dp_ccsds_tm_randomise) _with a chosen randomiser._ |
+|  int | [**dp\_ccsds\_tm\_randomise\_with**](#function-dp_ccsds_tm_randomise_with) (const [**dp\_ccsds\_tm\_rand\_t**](structdp__ccsds__tm__rand__t.md) \* r, uint8\_t \* bits, size\_t n) <br>[_**dp\_ccsds\_tm\_randomise**_](ccsds__tm_8h.md#function-dp_ccsds_tm_randomise) _with a chosen randomiser._ |
 
 
 ## Public Static Functions
 
 | Type | Name |
 | ---: | :--- |
-|  size\_t | [**ccsds\_tm\_conv\_max\_out**](#function-ccsds_tm_conv_max_out) (size\_t n) <br>_Symbols the CCSDS inner code writes for_ `n` _input bits._ |
+|  size\_t | [**dp\_ccsds\_tm\_conv\_max\_out**](#function-dp_ccsds_tm_conv_max_out) (size\_t n) <br>_Symbols the CCSDS inner code writes for_ `n` _input bits._ |
 
 
 
@@ -120,10 +120,10 @@ _CCSDS TM channel coding — the transforms a transfer frame passes through on i
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**CCSDS\_TM\_ASM**](ccsds__tm_8h.md#define-ccsds_tm_asm)  `0x1ACFFC1DuL`<br>_The CCSDS Attached Sync Marker,_ `0x1ACFFC1D` _._ |
-| define  | [**CCSDS\_TM\_ASM\_BITS**](ccsds__tm_8h.md#define-ccsds_tm_asm_bits)  `32`<br>_Length of_ [_**CCSDS\_TM\_ASM**_](ccsds__tm_8h.md#define-ccsds_tm_asm) _in bits._ |
-| define  | [**CCSDS\_TM\_CONV\_K**](ccsds__tm_8h.md#define-ccsds_tm_conv_k)  `7`<br>_Constraint length of the inner code (3.3.1): 7._  |
-| define  | [**CCSDS\_TM\_RAND\_PERIOD**](ccsds__tm_8h.md#define-ccsds_tm_rand_period)  `131071`<br>_Period of the DEFAULT sequence, in bits (10.4.1)._  |
+| define  | [**DP\_CCSDS\_TM\_ASM**](ccsds__tm_8h.md#define-dp_ccsds_tm_asm)  `0x1ACFFC1DuL`<br>_The CCSDS Attached Sync Marker,_ `0x1ACFFC1D` _._ |
+| define  | [**DP\_CCSDS\_TM\_ASM\_BITS**](ccsds__tm_8h.md#define-dp_ccsds_tm_asm_bits)  `32`<br>_Length of_ [_**DP\_CCSDS\_TM\_ASM**_](ccsds__tm_8h.md#define-dp_ccsds_tm_asm) _in bits._ |
+| define  | [**DP\_CCSDS\_TM\_CONV\_K**](ccsds__tm_8h.md#define-dp_ccsds_tm_conv_k)  `7`<br>_Constraint length of the inner code (3.3.1): 7._  |
+| define  | [**DP\_CCSDS\_TM\_RAND\_PERIOD**](ccsds__tm_8h.md#define-dp_ccsds_tm_rand_period)  `131071`<br>_Period of the DEFAULT sequence, in bits (10.4.1)._  |
 
 ## Detailed Description
 
@@ -173,7 +173,7 @@ transfer frame
 
 
 
-The ASM is the reason the assembler reports a span per stage ([**ccsds\_tm\_frame\_layout\_t**](structccsds__tm__frame__layout__t.md), in [**ccsds\_tm\_frame.h**](ccsds__tm__frame_8h.md)) rather than a stage order. The randomiser is scoped to "the codeblock, codeword, or Transfer Frame" (10.4.2) and the ASM merely _precedes_ the codeblock (9.4.1), so it falls outside — stated outright in a NOTE: \*"The ASM was not randomized and is
+The ASM is the reason the assembler reports a span per stage ([**dp\_ccsds\_tm\_frame\_layout\_t**](structdp__ccsds__tm__frame__layout__t.md), in [**ccsds\_tm\_frame.h**](ccsds__tm__frame_8h.md)) rather than a stage order. The randomiser is scoped to "the codeblock, codeword, or Transfer Frame" (10.4.2) and the ASM merely _precedes_ the codeblock (9.4.1), so it falls outside — stated outright in a NOTE: \*"The ASM was not randomized and is
 not derandomized."\* A chain of optional stages applied to "the frame" is therefore wrong at exactly one stage boundary and right everywhere else.
 
 
@@ -199,11 +199,11 @@ Bit convention: every function here takes and returns **unpacked** bits, one per
 
 
 
-### typedef ccsds\_tm\_asm\_hit\_t 
+### typedef dp\_ccsds\_tm\_asm\_hit\_t 
 
 _Where an ASM was found, and in which polarity._ 
 ```C++
-typedef dp_syncword_hit_t ccsds_tm_asm_hit_t;
+typedef dp_syncword_hit_t dp_ccsds_tm_asm_hit_t;
 ```
 
 
@@ -224,9 +224,9 @@ An alias for [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) rather th
 
 ### variable dp\_CCSDS\_TM\_CONV 
 
-_The CCSDS inner code, as a_ [_**conv\_code\_t**_](structconv__code__t.md) _._
+_The CCSDS inner code, as a_ [_**dp\_conv\_code\_t**_](structdp__conv__code__t.md) _._
 ```C++
-const conv_code_t dp_CCSDS_TM_CONV;
+const dp_conv_code_t dp_CCSDS_TM_CONV;
 ```
 
 
@@ -242,7 +242,7 @@ This is a **configuration, not an implementation**: `dp_conv_encode` and `dp_vit
 
 
 ```C++
-conv_enc_t s;
+dp_conv_enc_t s;
 dp_conv_enc_init (&s);
 dp_conv_encode (&s, &dp_CCSDS_TM_CONV, bits, n, sym, sizeof sym);
 ```
@@ -259,7 +259,7 @@ dp_conv_encode (&s, &dp_CCSDS_TM_CONV, bits, n, sym, sizeof sym);
 
 _The randomiser 131.0-B-6 10.4.1 requires: 131071 bits, degree 17._ 
 ```C++
-const ccsds_tm_rand_t dp_CCSDS_TM_RAND;
+const dp_ccsds_tm_rand_t dp_CCSDS_TM_RAND;
 ```
 
 
@@ -280,7 +280,7 @@ The preset is loaded so the LAST bit of that printed string is emitted FIRST —
 
 _The randomiser 10.4.2 keeps: 255 bits, degree 8._ 
 ```C++
-const ccsds_tm_rand_t dp_CCSDS_TM_RAND_LEGACY;
+const dp_ccsds_tm_rand_t dp_CCSDS_TM_RAND_LEGACY;
 ```
 
 
@@ -304,7 +304,7 @@ full compliance with ITU power flux density limits"\*. Reach for it to talk to s
 
 ### function dp\_ccsds\_tm\_asm\_bits 
 
-_Write the ASM as_ [_**CCSDS\_TM\_ASM\_BITS**_](ccsds__tm_8h.md#define-ccsds_tm_asm_bits) _unpacked bits._
+_Write the ASM as_ [_**DP\_CCSDS\_TM\_ASM\_BITS**_](ccsds__tm_8h.md#define-dp_ccsds_tm_asm_bits) _unpacked bits._
 ```C++
 void dp_ccsds_tm_asm_bits (
     uint8_t * out
@@ -324,7 +324,7 @@ It is a function rather than a table because the marker is wanted at both ends �
 **Parameters:**
 
 
-* `out` Receives [**CCSDS\_TM\_ASM\_BITS**](ccsds__tm_8h.md#define-ccsds_tm_asm_bits) bits, one per byte. 
+* `out` Receives [**DP\_CCSDS\_TM\_ASM\_BITS**](ccsds__tm_8h.md#define-dp_ccsds_tm_asm_bits) bits, one per byte. 
 
 
 
@@ -343,13 +343,13 @@ int dp_ccsds_tm_asm_find (
     const uint8_t * bits,
     size_t n_bits,
     unsigned max_errors,
-    ccsds_tm_asm_hit_t * hit
+    dp_ccsds_tm_asm_hit_t * hit
 ) 
 ```
 
 
 
-`dp_syncword_search` configured with [**CCSDS\_TM\_ASM**](ccsds__tm_8h.md#define-ccsds_tm_asm) — the standard picks the pattern, and the search is not the standard's. Everything about the search itself, including why it reports the FIRST offset under threshold rather than the best one, is documented there.
+`dp_syncword_search` configured with [**DP\_CCSDS\_TM\_ASM**](ccsds__tm_8h.md#define-dp_ccsds_tm_asm) — the standard picks the pattern, and the search is not the standard's. Everything about the search itself, including why it reports the FIRST offset under threshold rather than the best one, is documented there.
 
 
 \*\*Choose `max_errors` against the search window, not the marker length.\*\* Half of 32 is 16, so 8 sounds safe, and 8 finds the marker at its true offset only 58 % of the time on a stream with no channel errors at all (doppler#897). Call `dp_syncword_max_errors` with the window the synchroniser actually reads, or reach for the numbers the certification measured for this marker: \*\*`t = 4` survives both tails, and `t = 6` if the link is bad\*\* — over the 96-bit lead-in §2.3 used.
@@ -375,7 +375,7 @@ Non-zero if a marker was found.
 
 ```C++
 uint8_t       cadu[32 + 64] = { 0 };
-ccsds_tm_asm_hit_t hit;
+dp_ccsds_tm_asm_hit_t hit;
 dp_ccsds_tm_asm_bits (cadu);
 if (dp_ccsds_tm_asm_find (cadu, sizeof cadu, 4u, &hit))
   printf ("marker at bit %zu\n", hit.offset);   // marker at bit 0
@@ -394,8 +394,8 @@ if (dp_ccsds_tm_asm_find (cadu, sizeof cadu, 4u, &hit))
 _Load_ `r's` _preset, ready to emit its first bit._
 ```C++
 int dp_ccsds_tm_rand_init (
-    ccsds_tm_rand_state_t * s,
-    const ccsds_tm_rand_t * r
+    dp_ccsds_tm_rand_state_t * s,
+    const dp_ccsds_tm_rand_t * r
 ) 
 ```
 
@@ -429,14 +429,14 @@ DP\_OK, or DP\_ERR\_INVALID for `NULL` (`s` is not written).
 
 _The randomiser a numeric choice names: 2 is 10.4.2's legacy one._ 
 ```C++
-const ccsds_tm_rand_t * dp_ccsds_tm_rand_select (
+const dp_ccsds_tm_rand_t * dp_ccsds_tm_rand_select (
     unsigned which
 ) 
 ```
 
 
 
-B-6 specifies two generators, so every place that carries the choice as a number  a frame description's randomise stage (`depth`) and `ccsds_tm_frame_cfg_t.randomise`  reads it here, and one value cannot mean two sequences (doppler#1609):
+B-6 specifies two generators, so every place that carries the choice as a number  a frame description's randomise stage (`depth`) and `dp_ccsds_tm_frame_cfg_t.randomise`  reads it here, and one value cannot mean two sequences (doppler#1609):
 
 
 
@@ -521,7 +521,7 @@ Exposed separately because the sequence itself is what CCSDS 131.0-B publishes (
 [_**dp\_ccsds\_tm\_rand\_seq**_](ccsds__tm_8h.md#function-dp_ccsds_tm_rand_seq) _with a chosen randomiser._
 ```C++
 int dp_ccsds_tm_rand_seq_with (
-    const ccsds_tm_rand_t * r,
+    const dp_ccsds_tm_rand_t * r,
     uint8_t * out,
     size_t n
 ) 
@@ -559,7 +559,7 @@ DP\_OK, or DP\_ERR\_INVALID for `NULL` (`out` untouched).
 _Emit one bit and advance._ 
 ```C++
 uint8_t dp_ccsds_tm_rand_step (
-    ccsds_tm_rand_state_t * s
+    dp_ccsds_tm_rand_state_t * s
 ) 
 ```
 
@@ -640,7 +640,7 @@ dp_ccsds_tm_randomise (frame, sizeof frame);   // ...and back to zeros
 [_**dp\_ccsds\_tm\_randomise**_](ccsds__tm_8h.md#function-dp_ccsds_tm_randomise) _with a chosen randomiser._
 ```C++
 int dp_ccsds_tm_randomise_with (
-    const ccsds_tm_rand_t * r,
+    const dp_ccsds_tm_rand_t * r,
     uint8_t * bits,
     size_t n
 ) 
@@ -675,11 +675,11 @@ DP\_OK, or DP\_ERR\_INVALID for `NULL` (`bits` untouched).
 
 
 
-### function ccsds\_tm\_conv\_max\_out 
+### function dp\_ccsds\_tm\_conv\_max\_out 
 
 _Symbols the CCSDS inner code writes for_ `n` _input bits._
 ```C++
-static inline size_t ccsds_tm_conv_max_out (
+static inline size_t dp_ccsds_tm_conv_max_out (
     size_t n
 ) 
 ```
@@ -694,11 +694,11 @@ static inline size_t ccsds_tm_conv_max_out (
 
 
 
-### define CCSDS\_TM\_ASM 
+### define DP\_CCSDS\_TM\_ASM 
 
 _The CCSDS Attached Sync Marker,_ `0x1ACFFC1D` _._
 ```C++
-#define CCSDS_TM_ASM `0x1ACFFC1DuL`
+#define DP_CCSDS_TM_ASM `0x1ACFFC1DuL`
 ```
 
 
@@ -712,11 +712,11 @@ _The CCSDS Attached Sync Marker,_ `0x1ACFFC1D` _._
 
 
 
-### define CCSDS\_TM\_ASM\_BITS 
+### define DP\_CCSDS\_TM\_ASM\_BITS 
 
-_Length of_ [_**CCSDS\_TM\_ASM**_](ccsds__tm_8h.md#define-ccsds_tm_asm) _in bits._
+_Length of_ [_**DP\_CCSDS\_TM\_ASM**_](ccsds__tm_8h.md#define-dp_ccsds_tm_asm) _in bits._
 ```C++
-#define CCSDS_TM_ASM_BITS `32`
+#define DP_CCSDS_TM_ASM_BITS `32`
 ```
 
 
@@ -726,11 +726,11 @@ _Length of_ [_**CCSDS\_TM\_ASM**_](ccsds__tm_8h.md#define-ccsds_tm_asm) _in bits
 
 
 
-### define CCSDS\_TM\_CONV\_K 
+### define DP\_CCSDS\_TM\_CONV\_K 
 
 _Constraint length of the inner code (3.3.1): 7._ 
 ```C++
-#define CCSDS_TM_CONV_K `7`
+#define DP_CCSDS_TM_CONV_K `7`
 ```
 
 
@@ -744,11 +744,11 @@ _Constraint length of the inner code (3.3.1): 7._
 
 
 
-### define CCSDS\_TM\_RAND\_PERIOD 
+### define DP\_CCSDS\_TM\_RAND\_PERIOD 
 
 _Period of the DEFAULT sequence, in bits (10.4.1)._ 
 ```C++
-#define CCSDS_TM_RAND_PERIOD `131071`
+#define DP_CCSDS_TM_RAND_PERIOD `131071`
 ```
 
 

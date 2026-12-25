@@ -176,7 +176,7 @@ ref_points (unsigned bpsc, dp_wlan_code_t code, const uint8_t *in, size_t n,
   /* which of A0 B0 A1 B1 A2 B2 is sent, and how many source bits repeat */
   const char  *sent = code == DP_WLAN_CODE_1_2   ? "11"
                       : code == DP_WLAN_CODE_2_3 ? "1110"
-                                              : "111001";
+                                                 : "111001";
   const size_t per = strlen (sent), cbps = 48u * bpsc;
   uint8_t      sym[288], d[7]            = { 0 };
   size_t       at = 0, got = 0;

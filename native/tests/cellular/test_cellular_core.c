@@ -388,7 +388,8 @@ counts (const dp_cellular_state_t *d, size_t want_fixed, size_t want_standin)
   DP_CHECK (n[DP_CELLULAR_RE_STANDIN] == want_standin);
   DP_CHECK (d->n_points == n[DP_CELLULAR_RE_DATA] + n[DP_CELLULAR_RE_STANDIN]);
   DP_CHECK (d->data_bits
-            == d->bits * n[DP_CELLULAR_RE_DATA] + 2u * n[DP_CELLULAR_RE_STANDIN]);
+            == d->bits * n[DP_CELLULAR_RE_DATA]
+                   + 2u * n[DP_CELLULAR_RE_STANDIN]);
   /* The modulator agrees: it takes exactly n_points. */
   dp_ofdm_reset (d->ofdm);
   DP_CHECK (dp_ofdm_points_remaining (d->ofdm) == d->n_points);
@@ -479,8 +480,8 @@ test_frame (int standard)
   /* LTE cell 7: v_shift 1, PSS root 29; NR cell 500: N_ID2 2. */
   const uint32_t       cell = lte ? 7u : 500u, n_rb = lte ? 6u : 24u;
   dp_cellular_state_t *d = dp_cellular_create (
-      standard, n_rb, cell, lte ? DP_CELLULAR_QAM16 : DP_CELLULAR_QAM64, 0, 0, 0,
-      NULL);
+      standard, n_rb, cell, lte ? DP_CELLULAR_QAM16 : DP_CELLULAR_QAM64, 0, 0,
+      0, NULL);
   DP_REQUIRE (d != NULL);
   uint8_t         *bits = malloc (d->data_bits);
   float _Complex  *pts  = malloc (d->n_points * sizeof *pts);
@@ -734,14 +735,22 @@ test_the_bandwidth_tables (void)
     double   bw;
     uint32_t n_rb, n_fft;
   } row[] = {
-    { DP_CELLULAR_LTE, 1.4e6, 6u, 128u },  { DP_CELLULAR_LTE, 3e6, 15u, 256u },
-    { DP_CELLULAR_LTE, 5e6, 25u, 512u },   { DP_CELLULAR_LTE, 10e6, 50u, 1024u },
-    { DP_CELLULAR_LTE, 15e6, 75u, 1024u }, { DP_CELLULAR_LTE, 20e6, 100u, 2048u },
-    { DP_CELLULAR_NR, 5e6, 25u, 512u },    { DP_CELLULAR_NR, 7e6, 35u, 512u },
-    { DP_CELLULAR_NR, 10e6, 52u, 1024u },  { DP_CELLULAR_NR, 15e6, 79u, 1024u },
-    { DP_CELLULAR_NR, 20e6, 106u, 2048u }, { DP_CELLULAR_NR, 25e6, 133u, 2048u },
-    { DP_CELLULAR_NR, 30e6, 160u, 2048u }, { DP_CELLULAR_NR, 35e6, 188u, 4096u },
-    { DP_CELLULAR_NR, 40e6, 216u, 4096u }, { DP_CELLULAR_NR, 45e6, 242u, 4096u },
+    { DP_CELLULAR_LTE, 1.4e6, 6u, 128u },
+    { DP_CELLULAR_LTE, 3e6, 15u, 256u },
+    { DP_CELLULAR_LTE, 5e6, 25u, 512u },
+    { DP_CELLULAR_LTE, 10e6, 50u, 1024u },
+    { DP_CELLULAR_LTE, 15e6, 75u, 1024u },
+    { DP_CELLULAR_LTE, 20e6, 100u, 2048u },
+    { DP_CELLULAR_NR, 5e6, 25u, 512u },
+    { DP_CELLULAR_NR, 7e6, 35u, 512u },
+    { DP_CELLULAR_NR, 10e6, 52u, 1024u },
+    { DP_CELLULAR_NR, 15e6, 79u, 1024u },
+    { DP_CELLULAR_NR, 20e6, 106u, 2048u },
+    { DP_CELLULAR_NR, 25e6, 133u, 2048u },
+    { DP_CELLULAR_NR, 30e6, 160u, 2048u },
+    { DP_CELLULAR_NR, 35e6, 188u, 4096u },
+    { DP_CELLULAR_NR, 40e6, 216u, 4096u },
+    { DP_CELLULAR_NR, 45e6, 242u, 4096u },
     { DP_CELLULAR_NR, 50e6, 270u, 4096u },
   };
   for (size_t k = 0; k < sizeof row / sizeof *row; k++)
@@ -826,8 +835,9 @@ test_the_control_region_follows_table_6_7_1 (void)
   for (size_t k = 0; k < sizeof row / sizeof row[0]; k++)
     {
       const char          *why = NULL;
-      dp_cellular_state_t *c   = dp_cellular_create (
-          row[k].std, row[k].n_rb, 1u, DP_CELLULAR_QPSK, 0u, row[k].cs, 0u, &why);
+      dp_cellular_state_t *c
+          = dp_cellular_create (row[k].std, row[k].n_rb, 1u, DP_CELLULAR_QPSK,
+                                0u, row[k].cs, 0u, &why);
       if ((c != NULL) != row[k].ok)
         DP_TEST_ERR ("std %d n_rb %u control_symbols %u: %s", row[k].std,
                      row[k].n_rb, row[k].cs, c ? "accepted" : why);
@@ -943,8 +953,8 @@ test_reserved_zeros_and_stand_ins (void)
 static int
 test_points_capacity_and_tail_at_window_0 (void)
 {
-  dp_cellular_state_t *d = dp_cellular_create (DP_CELLULAR_NR, 24u, 3u,
-                                               DP_CELLULAR_QPSK, 0, 0, 0, NULL);
+  dp_cellular_state_t *d = dp_cellular_create (
+      DP_CELLULAR_NR, 24u, 3u, DP_CELLULAR_QPSK, 0, 0, 0, NULL);
   DP_REQUIRE (d != NULL);
   uint8_t        *bits = calloc (d->data_bits, 1);
   float _Complex *pts  = malloc (d->n_points * sizeof *pts);

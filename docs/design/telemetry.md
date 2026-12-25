@@ -717,7 +717,7 @@ searched for and found; the design above is corrected accordingly.
 | time base `(fs, t0)`, `t = t0 + n/fs` | `dp_sample_clock_t` + `dp_sample_clock_stamp_at`, exposed as `wfm.SampleClock`                                                                 | pass a clock by reference         |
 | anchoring a replayed capture          | `dp_sample_clock_track()`                                                                                                                      | one `track()` call                |
 | auto `.sigmf-meta` sidecar            | **`write_sigmf_sidecar()`** (`wfm_writer_core.c`) over the public `dp_wfm_sigmf_meta_json()`; then wired for `sigmf` only, now for raw/CSV too | call it on the raw/CSV close path |
-| `fs_source` / `t0_source`             | `dp_wfm_fc_source_t` + `dp_wfm_reader_get_fc_source()`, both faces                                                                                | follow the sibling                |
+| `fs_source` / `t0_source`             | `dp_wfm_fc_source_t` + `dp_wfm_reader_get_fc_source()`, both faces                                                                             | follow the sibling                |
 | a capture record that round-trips     | `--record` JSON, "one canonical, sample-exact schema", `--record` → `--from-file`                                                              | reuse                             |
 
 Genuinely missing, verified absent by search: **J1950 → Unix** (no

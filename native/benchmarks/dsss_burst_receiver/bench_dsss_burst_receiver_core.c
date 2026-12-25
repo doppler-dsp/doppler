@@ -194,10 +194,10 @@ static size_t
 time_push (const float _Complex *x, const char *name, jm_bench_t *bench,
            size_t *passed)
 {
-  double          times[ITERATIONS];
-  size_t          decoded = 0;
+  double             times[ITERATIONS];
+  size_t             decoded = 0;
   dp_dsss_br_event_t ev[8];
-  uint64_t        t0, t1;
+  uint64_t           t0, t1;
 
   *passed = 0;
 
@@ -245,8 +245,9 @@ main (void)
   fill_noise (hit, BENCH_N, 0.1, 12345u);
   const dp_wfm_seq_t sync
       = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
-  const dp_wfm_seq_t pay
-      = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload_bits (), .len = PAYLOAD };
+  const dp_wfm_seq_t         pay = { .kind = DP_WFM_SEQ_LITERAL,
+                                     .bits = payload_bits (),
+                                     .len  = PAYLOAD };
   dp_wfm_frame_desc_layout_t lay;
   if (dp_wfm_frame_fixed (&frame, NULL, 0, &sync, &pay, 1) != 0
       || dp_wfm_frame_desc_layout (&frame, &lay) != 0)

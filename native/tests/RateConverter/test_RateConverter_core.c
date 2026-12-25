@@ -74,8 +74,8 @@ test_invalid_rate (void)
      (doppler#2640); an infinite rate is no ratio either. */
   DP_CHECK (dp_RateConverter_create (NAN, 0) == NULL);
   DP_CHECK (dp_RateConverter_create (INFINITY, 0) == NULL);
-  DP_CHECK (dp_RateConverter_create_matched (INFINITY, 0, DP_RC_PULSE_RRC, 0.35,
-                                             8, 2.0, 1024)
+  DP_CHECK (dp_RateConverter_create_matched (INFINITY, 0, DP_RC_PULSE_RRC,
+                                             0.35, 8, 2.0, 1024)
             == NULL);
 }
 
@@ -874,7 +874,8 @@ _mf_best_evm_db (double sps, int compensate)
           return 0.0;
         }
       dp_RateConverter_state_t *rc = dp_RateConverter_create_matched (
-          2.0 / sps, compensate, DP_RC_PULSE_RRC, _MF_BETA, _MF_SPAN, 2.0, 1024);
+          2.0 / sps, compensate, DP_RC_PULSE_RRC, _MF_BETA, _MF_SPAN, 2.0,
+          1024);
       DP_CHECK (rc != NULL);
       if (rc)
         {
@@ -905,9 +906,9 @@ test_matched_invalid_params (void)
   DP_CHECK (dp_RateConverter_create_matched (0.0, 0, DP_RC_PULSE_RRC, 0.35, 8,
                                              2.0, 1024)
             == NULL);
-  DP_CHECK (
-      dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, 1.5, 8, 2.0, 1024)
-      == NULL);
+  DP_CHECK (dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, 1.5, 8,
+                                             2.0, 1024)
+            == NULL);
   DP_CHECK (dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, -0.1, 8,
                                              2.0, 1024)
             == NULL);
@@ -921,17 +922,18 @@ test_matched_invalid_params (void)
   DP_CHECK (dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, 0.35, 8,
                                              2.0, 1000)
             == NULL);
-  DP_CHECK (
-      dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1)
-      == NULL);
-  /* DP_RC_PULSE_NONE is not a matched filter — use dp_RateConverter_create(). */
+  DP_CHECK (dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, 0.35, 8,
+                                             2.0, 1)
+            == NULL);
+  /* DP_RC_PULSE_NONE is not a matched filter — use dp_RateConverter_create().
+   */
   DP_CHECK (dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_NONE, 0.35, 8,
                                              2.0, 1024)
             == NULL);
   /* NaN must be rejected, not accepted by a comparison that is false. */
-  DP_CHECK (
-      dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, NAN, 8, 2.0, 1024)
-      == NULL);
+  DP_CHECK (dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, NAN, 8,
+                                             2.0, 1024)
+            == NULL);
 }
 
 /* num_phases past DP_RESAMP_MAX_PHASES (2^32) is refused at the top of
@@ -993,8 +995,9 @@ test_matched_always_has_terminal_stage (void)
     {
       DP_CHECK (p->n_stages == 1 && p->stage_types[0] == DP_RC_STAGE_CIC);
       DP_CHECK (m->n_stages == 2 && m->stage_types[1] == DP_RC_STAGE_RESAMP);
-      DP_CHECK (_near (dp_resamp_get_rate ((dp_resamp_state_t *)m->stage_ptrs[1]),
-                       1.0, 1e-12));
+      DP_CHECK (
+          _near (dp_resamp_get_rate ((dp_resamp_state_t *)m->stage_ptrs[1]),
+                 1.0, 1e-12));
     }
   dp_RateConverter_destroy (p);
   dp_RateConverter_destroy (m);
@@ -1227,7 +1230,8 @@ _mf_recovered_amp (double sps, double beta, int compensate)
       if (x && y)
         {
           dp_RateConverter_state_t *rc = dp_RateConverter_create_matched (
-              2.0 / sps, compensate, DP_RC_PULSE_RRC, beta, _MF_SPAN, 2.0, 1024);
+              2.0 / sps, compensate, DP_RC_PULSE_RRC, beta, _MF_SPAN, 2.0,
+              1024);
           if (rc)
             {
               size_t ny = dp_RateConverter_execute (rc, x, n, y, n);
@@ -1600,8 +1604,8 @@ test_rectangle_arms_follow_the_fraction (void)
   /* 2. bank grid = 3.663 / 0.99 = 3.7 samples a symbol. */
   for (size_t i = 0; i < N; i++)
     in[i] = 1.0f;
-  rc = dp_RateConverter_create_matched (0.99, 0, DP_RC_PULSE_IANDD, 0.0, 1, 3.663,
-                                        1024);
+  rc = dp_RateConverter_create_matched (0.99, 0, DP_RC_PULSE_IANDD, 0.0, 1,
+                                        3.663, 1024);
   DP_REQUIRE (rc != NULL);
   DP_CHECK (rc->ml_c == NULL && rc->ml_dh == NULL);
   n = dp_RateConverter_execute (rc, in, N, out, N);
@@ -1665,8 +1669,8 @@ test_rectangle_arms_follow_the_fraction (void)
      power to 1% (3 standard errors of a mean of exponentials averaged over
      the arms' correlated outputs: under 0.5%). */
   {
-    DP_CHECK (dp_RateConverter_create_matched_scaled (0.99, 0, DP_RC_PULSE_IANDD,
-                                                      0.0, 1, 3.663, 1024, 3)
+    DP_CHECK (dp_RateConverter_create_matched_scaled (
+                  0.99, 0, DP_RC_PULSE_IANDD, 0.0, 1, 3.663, 1024, 3)
               == NULL);
     const size_t    M  = (size_t)1 << 17;
     float _Complex *nz = malloc (M * sizeof *nz);
@@ -1882,14 +1886,14 @@ om_case_beta (double S, double m, int pulse, double c0f, size_t np,
       rate, 1, pulse, beta, 8, m, np, DP_RC_ARM_SYMBOL);
   DP_REQUIRE (rc != NULL);
   const dp_resamp_state_t *rs  = rc->stage_ptrs[rc->n_stages - 1];
-  const double          gd  = dp_RateConverter_get_group_delay (rc);
-  const size_t          nsy = (size_t)((double)N / S) + 4u;
-  const size_t          ny  = (size_t)((double)N * rate) + 64u;
-  double               *a   = malloc (nsy * sizeof *a);
-  float _Complex       *x   = calloc (N, sizeof *x);
-  double               *yo  = malloc (ny * sizeof *yo);
-  double               *dyo = malloc (ny * sizeof *dyo);
-  double               *uo  = malloc (ny * sizeof *uo);
+  const double             gd  = dp_RateConverter_get_group_delay (rc);
+  const size_t             nsy = (size_t)((double)N / S) + 4u;
+  const size_t             ny  = (size_t)((double)N * rate) + 64u;
+  double                  *a   = malloc (nsy * sizeof *a);
+  float _Complex          *x   = calloc (N, sizeof *x);
+  double                  *yo  = malloc (ny * sizeof *yo);
+  double                  *dyo = malloc (ny * sizeof *dyo);
+  double                  *uo  = malloc (ny * sizeof *uo);
   double *resp = malloc ((size_t)OM_RUN * 2u * OM_NS * sizeof *resp);
   double *cov  = malloc ((size_t)OM_RUN * 2u * OM_RUN * 2u * sizeof *cov);
   DP_REQUIRE (a && x && yo && dyo && uo && resp && cov);
@@ -2078,10 +2082,10 @@ om_noise_case (double S, double m, int pulse)
       rate, 1, pulse, 0.35, 8, m, 1024, DP_RC_ARM_SYMBOL);
   DP_REQUIRE (rc != NULL);
   const dp_resamp_state_t *rs  = rc->stage_ptrs[rc->n_stages - 1];
-  const size_t          ny  = (size_t)((double)N * rate) + 64u;
-  float _Complex       *yo  = malloc (ny * sizeof *yo);
-  float _Complex       *dyo = malloc (ny * sizeof *dyo);
-  double               *uo  = malloc (ny * sizeof *uo);
+  const size_t             ny  = (size_t)((double)N * rate) + 64u;
+  float _Complex          *yo  = malloc (ny * sizeof *yo);
+  float _Complex          *dyo = malloc (ny * sizeof *dyo);
+  double                  *uo  = malloc (ny * sizeof *uo);
   DP_REQUIRE (yo && dyo && uo);
   uint32_t st = 0x5eedu;
   size_t   k  = 0;
@@ -2616,7 +2620,8 @@ test_rectangle_optimum_arms_behind_the_stages (void)
         {
           dp_RateConverter_state_t *rc
               = dp_RateConverter_create_matched_scaled (
-                  rate, 1, DP_RC_PULSE_IANDD, 0.0, 1, 2.0, 1024, DP_RC_ARM_SYMBOL);
+                  rate, 1, DP_RC_PULSE_IANDD, 0.0, 1, 2.0, 1024,
+                  DP_RC_ARM_SYMBOL);
           DP_REQUIRE (rc != NULL);
           bound = 1e-5 + (r < 4 ? 0.0 : 1.0 / (1024.0 * rc->bank_sps));
           const double c
@@ -2680,9 +2685,10 @@ lone_eye_through (double S, size_t m, size_t np, int places, uint32_t seed,
       (double)m / S, 1, DP_RC_PULSE_IANDD, 0.0, 1, (double)m, np,
       DP_RC_ARM_UNIT_NOISE);
   DP_REQUIRE (rc != NULL);
-  dp_resamp_state_t *rs = (dp_resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1];
-  const double    gd = dp_RateConverter_get_group_delay (rc);
-  const double    D = (double)llround (S / dp_RateConverter_get_bank_sps (rc));
+  dp_resamp_state_t *rs
+      = (dp_resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1];
+  const double gd = dp_RateConverter_get_group_delay (rc);
+  const double D  = (double)llround (S / dp_RateConverter_get_bank_sps (rc));
   /* far enough apart that one symbol's response is over before the next */
   const size_t lone = m == 1 ? 16 : 8;
   const size_t nsym = lone * (EYE_REPS + 2);
@@ -2841,7 +2847,8 @@ test_eyes_from_the_tables (void)
           dp_RateConverter_state_t *rc
               = dp_RateConverter_create_matched_scaled (
                   rows[i].m / rows[i].sps, 1, DP_RC_PULSE_IANDD, 0.0, 1,
-                  rows[i].m, 1024, k ? DP_RC_ARM_SYMBOL : DP_RC_ARM_UNIT_NOISE);
+                  rows[i].m, 1024,
+                  k ? DP_RC_ARM_SYMBOL : DP_RC_ARM_UNIT_NOISE);
           DP_REQUIRE (rc != NULL);
           got[k] = dp_RateConverter_get_data_eye (rc);
           DP_CHECK_NEAR (got[k], rows[i].data, 5e-4);
@@ -2858,7 +2865,8 @@ test_eyes_from_the_tables (void)
      and the eye each depend on the build's rounding (#3480), and the eye's
      instant does not. Four points an arm put it 0.0095 input samples later. */
   dp_RateConverter_state_t *few = dp_RateConverter_create_matched_scaled (
-      1.0 / 33.65, 1, DP_RC_PULSE_IANDD, 0.0, 1, 1.0, 64, DP_RC_ARM_UNIT_NOISE);
+      1.0 / 33.65, 1, DP_RC_PULSE_IANDD, 0.0, 1, 1.0, 64,
+      DP_RC_ARM_UNIT_NOISE);
   DP_REQUIRE (few != NULL);
   DP_CHECK_NEAR (dp_RateConverter_get_group_delay (few)
                      + dp_RateConverter_get_data_eye (few) * 33.65,
@@ -3288,9 +3296,10 @@ test_capped_cic_still_delivers_the_requested_rate (void)
     }
 }
 
-/* The cap itself: dp_cic_create refuses past DP_CIC_R_MAX, and the planner never
- * asks. Both halves matter -- a cap the planner honours while the constructor
- * does not is one bad call site away from the accumulator it protects. */
+/* The cap itself: dp_cic_create refuses past DP_CIC_R_MAX, and the planner
+ * never asks. Both halves matter -- a cap the planner honours while the
+ * constructor does not is one bad call site away from the accumulator it
+ * protects. */
 static void
 test_cic_ratio_is_capped_at_both_layers (void)
 {
@@ -3359,8 +3368,8 @@ count_lag_measured (double rate, int compensate, int matched, size_t n,
                     uint32_t *rng)
 {
   dp_RateConverter_state_t *rc
-      = matched ? dp_RateConverter_create_matched (rate, 0, DP_RC_PULSE_RRC, 0.35,
-                                                   4, 4.0, 32)
+      = matched ? dp_RateConverter_create_matched (rate, 0, DP_RC_PULSE_RRC,
+                                                   0.35, 4, 4.0, 32)
                 : dp_RateConverter_create (rate, compensate);
   if (!rc)
     return 1e9;
@@ -3620,8 +3629,8 @@ test_count_lag_matches_the_count (void)
       const size_t n    = (size_t)(400.0 / (rate < 1.0 ? rate : 1.0));
       dp_RateConverter_state_t *rc
           = rows[r].matched
-                ? dp_RateConverter_create_matched (rate, 0, DP_RC_PULSE_RRC, 0.35,
-                                                   4, 4.0, 32)
+                ? dp_RateConverter_create_matched (rate, 0, DP_RC_PULSE_RRC,
+                                                   0.35, 4, 4.0, 32)
                 : dp_RateConverter_create (rate, rows[r].compensate);
       DP_REQUIRE (rc != NULL);
       const double computed = dp_RateConverter_get_count_lag (rc) * rate;
@@ -3993,7 +4002,8 @@ test_cic_word (void)
                 == DP_CIC_PRECISION_DEFAULT);
       DP_CHECK (dp_RateConverter_get_cic_headroom_bits (rc)
                 == DP_CIC_HEADROOM_BITS_WIDE);
-      DP_CHECK (dp_RateConverter_get_full_scale (rc) == (double)DP_CIC_PAPR_WIDE);
+      DP_CHECK (dp_RateConverter_get_full_scale (rc)
+                == (double)DP_CIC_PAPR_WIDE);
       DP_CHECK (dp_RateConverter_get_step (rc) > 0.0
                 && dp_RateConverter_get_step (rc) < 1e-9);
       /* no CIC: no bound and no step, and that is the answer */
@@ -4005,12 +4015,14 @@ test_cic_word (void)
       {
         dp_cic_state_t *c = dp_cic_create (64);
         DP_CHECK (c != NULL);
-        DP_CHECK (dp_RateConverter_get_cic_headroom_bits (rc)
-                      == dp_cic_get_headroom_bits (c)
-                  && dp_cic_get_headroom_bits (c)
-                         == dp_cic_precision_headroom (DP_CIC_PRECISION_DEFAULT));
+        DP_CHECK (
+            dp_RateConverter_get_cic_headroom_bits (rc)
+                == dp_cic_get_headroom_bits (c)
+            && dp_cic_get_headroom_bits (c)
+                   == dp_cic_precision_headroom (DP_CIC_PRECISION_DEFAULT));
         static const uint32_t ps[]
-            = { DP_CIC_PRECISION_16, DP_CIC_PRECISION_32, DP_CIC_PRECISION_64 };
+            = { DP_CIC_PRECISION_16, DP_CIC_PRECISION_32,
+                DP_CIC_PRECISION_64 };
         for (size_t k = 0; c && k < 3; k++)
           {
             DP_CHECK (dp_RateConverter_set_cic_precision (rc, ps[k]) == DP_OK);
@@ -4048,7 +4060,8 @@ test_cic_word (void)
                 == DP_OK);
       DP_CHECK (dp_RateConverter_get_cic_headroom_bits (rc)
                 == DP_CIC_HEADROOM_BITS_16);
-      DP_CHECK (dp_RateConverter_get_full_scale (rc) == (double)DP_CIC_PAPR_16);
+      DP_CHECK (dp_RateConverter_get_full_scale (rc)
+                == (double)DP_CIC_PAPR_16);
       DP_CHECK (dp_RateConverter_get_step (rc)
                 == (double)DP_CIC_PAPR_16
                        / ldexp (1.0, (int)DP_CIC_PRECISION_16 - 1));
@@ -4068,7 +4081,8 @@ test_cic_word (void)
       DP_CHECK (isinf (dp_RateConverter_get_full_scale (hb)));
       dp_RateConverter_set_rate (hb, 0.01);
       DP_CHECK (dp_RateConverter_get_rate (hb) == 0.01);
-      DP_CHECK (dp_RateConverter_get_full_scale (hb) == (double)DP_CIC_PAPR_16);
+      DP_CHECK (dp_RateConverter_get_full_scale (hb)
+                == (double)DP_CIC_PAPR_16);
 
       /* a setting starts the converter over */
       enum
@@ -4084,8 +4098,9 @@ test_cic_word (void)
             x[i] = CMPLXF (3.0f * (float)cos (0.01 * (double)i), 0.5f);
           (void)dp_RateConverter_execute (rc, x, N, y, N);
           DP_CHECK (dp_RateConverter_get_clipped (rc)); /* 3 of 2 */
-          DP_CHECK (dp_RateConverter_set_cic_precision (rc, DP_CIC_PRECISION_64)
-                    == DP_OK);
+          DP_CHECK (
+              dp_RateConverter_set_cic_precision (rc, DP_CIC_PRECISION_64)
+              == DP_OK);
           DP_CHECK (!dp_RateConverter_get_clipped (rc));
           /* every stage, not only the CIC: from here it is a converter
              that was built this way and has seen nothing */
@@ -4147,8 +4162,9 @@ test_cic_word (void)
                     const uint32_t hb
                         = dp_RateConverter_get_cic_headroom_bits (rc);
                     const uint32_t other[2][2]
-                        = { { prec == DP_CIC_PRECISION_32 ? DP_CIC_PRECISION_64
-                                                       : DP_CIC_PRECISION_32,
+                        = { { prec == DP_CIC_PRECISION_32
+                                  ? DP_CIC_PRECISION_64
+                                  : DP_CIC_PRECISION_32,
                               hb },
                             { prec, hb == 0u ? 1u : hb - 1u } };
                     for (int k = 0; k < 2; k++)
@@ -4203,8 +4219,8 @@ test_cic_word (void)
  *      steering the terminal stage differently);
  *   R2 `cu` is the factor from THIS bank's y to the unit-noise arm, held to
  *      an oracle that is not `ml_c`: 1 exactly on a converter built
- *      DP_RC_ARM_UNIT_NOISE, and on one built DP_RC_ARM_SYMBOL the projection of
- *      the unit-noise bank's arm onto the symbol bank's, from the two built
+ *      DP_RC_ARM_UNIT_NOISE, and on one built DP_RC_ARM_SYMBOL the projection
+ * of the unit-noise bank's arm onto the symbol bank's, from the two built
  *      banks of one plan (Rejects: an arm off by one; `ml_c` stored as
  *      sqrt(q'R^-1 q) under unit noise too, which `cu == ml_c[arm]` would
  *      call right);
@@ -4263,7 +4279,7 @@ test_paired_output (void)
   for (int k = 0; k < 2; k++)
     for (int sc = 0; sc < 2; sc++)
       {
-        const int arm_scale         = sc ? DP_RC_ARM_UNIT_NOISE : DP_RC_ARM_SYMBOL;
+        const int arm_scale = sc ? DP_RC_ARM_UNIT_NOISE : DP_RC_ARM_SYMBOL;
         dp_RateConverter_state_t *t = dp_RateConverter_create_matched_scaled (
             rates[k], 1, DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arm_scale);
         dp_RateConverter_state_t *p = dp_RateConverter_create_matched_scaled (
@@ -4278,7 +4294,8 @@ test_paired_output (void)
            c_u at arm a is the projection (u . s) / (s . s) of the
            unit-noise converter's terminal arm onto the symbol one's. */
         dp_RateConverter_state_t *os = dp_RateConverter_create_matched_scaled (
-            rates[k], 1, DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, DP_RC_ARM_SYMBOL);
+            rates[k], 1, DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024,
+            DP_RC_ARM_SYMBOL);
         dp_RateConverter_state_t *ou = dp_RateConverter_create_matched_scaled (
             rates[k], 1, DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024,
             DP_RC_ARM_UNIT_NOISE);
@@ -4332,7 +4349,7 @@ test_paired_output (void)
      read through a freed bank is a report, not a number. */
   for (int sc = 0; sc < 2; sc++)
     {
-      const int arm_scale          = sc ? DP_RC_ARM_UNIT_NOISE : DP_RC_ARM_SYMBOL;
+      const int arm_scale = sc ? DP_RC_ARM_UNIT_NOISE : DP_RC_ARM_SYMBOL;
       dp_RateConverter_state_t *mv = dp_RateConverter_create_matched_scaled (
           rates[0], 1, DP_RC_PULSE_IANDD, 0.0, 1, psps[1], 1024, arm_scale);
       dp_RateConverter_state_t *fr = dp_RateConverter_create_matched_scaled (
@@ -4385,12 +4402,12 @@ test_paired_output (void)
     {
       dp_RateConverter_state_t *t
           = k ? dp_RateConverter_create (0.37, 0)
-              : dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, 0.35, 8,
-                                                 2.0, 1024);
+              : dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, 0.35,
+                                                 8, 2.0, 1024);
       dp_RateConverter_state_t *p
           = k ? dp_RateConverter_create (0.37, 0)
-              : dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, 0.35, 8,
-                                                 2.0, 1024);
+              : dp_RateConverter_create_matched (0.5, 0, DP_RC_PULSE_RRC, 0.35,
+                                                 8, 2.0, 1024);
       DP_REQUIRE (t && p);
       DP_CHECK (dp_RateConverter_has_derivative (p) == 0);
       const size_t n0 = pair_run (t, 0, o0, NULL, NULL, NULL, CAP);
@@ -4529,8 +4546,10 @@ main (void)
   DP_CHECK (test_memory_is_when_the_start_has_left () == 0);
   test_set_rate_refusal_changes_nothing ();
   /* the rectangle's optimum arms too: they allocate on the rebuild's path */
-  test_set_rate_rollback_on_a_failed_build (DP_RC_PULSE_RRC, DP_RC_ARM_SAMPLED);
-  test_set_rate_rollback_on_a_failed_build (DP_RC_PULSE_IANDD, DP_RC_ARM_SYMBOL);
+  test_set_rate_rollback_on_a_failed_build (DP_RC_PULSE_RRC,
+                                            DP_RC_ARM_SAMPLED);
+  test_set_rate_rollback_on_a_failed_build (DP_RC_PULSE_IANDD,
+                                            DP_RC_ARM_SYMBOL);
   /* the root-raised cosine's tables allocate there too */
   test_set_rate_rollback_on_a_failed_build (DP_RC_PULSE_RRC, DP_RC_ARM_SYMBOL);
   test_bank_shape_value_without_a_bank ();

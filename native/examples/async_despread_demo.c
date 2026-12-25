@@ -147,16 +147,16 @@ receive (const uint8_t *code, const dp_ccsds_415_point_t *p,
   const double ratio = p->samples_per_chip / TX_SPC;
   /* The emitter, named in dp_wfm_synth_create()'s order: wfm.Synth's own
      defaults, so the payload is the one the Python twin sends. */
-  const int             type = DP_WFM_SYNTH_DSSS;
-  const double          freq = 0.0;                 /* the channel adds it */
-  const double          snr  = DP_WFM_SYNTH_SNR_CLEAN; /* noise is added below */
-  const int             snr_mode  = 0;              /* auto */
-  const uint32_t        seed      = SEED_EMITTER;
-  const int             sps       = TX_SPC; /* samples per chip */
-  const int             pn_length = 15;     /* the PRBS register */
-  const uint64_t        pn_poly   = 0;      /* its maximal-length default */
-  const int             lfsr      = 0;      /* Galois */
-  const double          f_end     = 0.0;
+  const int      type      = DP_WFM_SYNTH_DSSS;
+  const double   freq      = 0.0;                    /* the channel adds it */
+  const double   snr       = DP_WFM_SYNTH_SNR_CLEAN; /* noise is added below */
+  const int      snr_mode  = 0;                      /* auto */
+  const uint32_t seed      = SEED_EMITTER;
+  const int      sps       = TX_SPC; /* samples per chip */
+  const int      pn_length = 15;     /* the PRBS register */
+  const uint64_t pn_poly   = 0;      /* its maximal-length default */
+  const int      lfsr      = 0;      /* Galois */
+  const double   f_end     = 0.0;
   dp_wfm_synth_state_t *syn
       = dp_wfm_synth_create (type, p->chip_rate * TX_SPC, freq, snr, snr_mode,
                              seed, sps, pn_length, pn_poly, lfsr, f_end);

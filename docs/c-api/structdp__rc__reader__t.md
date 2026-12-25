@@ -53,7 +53,7 @@ _What the output model and the eyes read from a matched converter, built once fo
 |  double \* | [**r**](#variable-r)  <br> |
 |  double \* | [**rb**](#variable-rb)  <br> |
 |  const [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**rc**](#variable-rc)  <br> |
-|  const [**resamp\_state\_t**](structresamp__state__t.md) \* | [**rs**](#variable-rs)  <br> |
+|  const [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) \* | [**rs**](#variable-rs)  <br> |
 |  double | [**span**](#variable-span)  <br> |
 |  double | [**v0**](#variable-v0)  <br> |
 
@@ -416,7 +416,7 @@ the converter; NULL when closed
 ### variable rs 
 
 ```C++
-const resamp_state_t* dp_rc_reader_t::rs;
+const dp_resamp_state_t* dp_rc_reader_t::rs;
 ```
 
 

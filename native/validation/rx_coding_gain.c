@@ -415,7 +415,7 @@ run_point (double esn0_db, const uint8_t *frames, const uint8_t *tx_cadu,
   for (unsigned seg = 0; seg < MAX_SEGMENTS; seg++)
     {
       dp_node_sync_t ns   = { 0u, 0u, 0u, 0u, 0u };
-      size_t      nsym = nout - seg_sym;
+      size_t         nsym = nout - seg_sym;
       if (nsym < (size_t)2 * CADU_BITS)
         break;
 
@@ -436,7 +436,7 @@ run_point (double esn0_db, const uint8_t *frames, const uint8_t *tx_cadu,
         break;
 
       dp_ccsds_tm_asm_hit_t hit;
-      size_t             win
+      size_t                win
           = nbits < (size_t)2 * CADU_BITS ? nbits : (size_t)2 * CADU_BITS;
       if (!dp_ccsds_tm_asm_find (bits, win, ASM_TOL, &hit))
         break;
@@ -642,12 +642,12 @@ main (int argc, char **argv)
   static const double ESN0[] = { -3.0, -2.0, -1.0, 0.0, 1.0, 2.0 };
   const size_t        NPTS   = sizeof ESN0 / sizeof ESN0[0];
 
-  uint8_t     *frames  = malloc ((size_t)NCADU * FRAME_OCTETS);
-  uint8_t     *tx_cadu = malloc ((size_t)NCADU * CADU_BITS);
-  uint8_t     *tx_sym  = malloc (TOTAL_SYM);
-  cg_result_t *res     = malloc (NPTS * sizeof *res);
-  dp_conv_enc_t   conv;
-  int          fail = 0;
+  uint8_t      *frames  = malloc ((size_t)NCADU * FRAME_OCTETS);
+  uint8_t      *tx_cadu = malloc ((size_t)NCADU * CADU_BITS);
+  uint8_t      *tx_sym  = malloc (TOTAL_SYM);
+  cg_result_t  *res     = malloc (NPTS * sizeof *res);
+  dp_conv_enc_t conv;
+  int           fail = 0;
 
   if (!frames || !tx_cadu || !tx_sym || !res || build_frames (frames) != 0)
     {

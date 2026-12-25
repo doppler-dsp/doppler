@@ -166,8 +166,8 @@ rand_in_unit (const dp_wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
  * caller and arrives as `user`. A NULL says "this frame stands alone" rather
  * than "I forgot", exactly as it does for dp_ccsds_tm_frame_encode. */
 static size_t
-inner_emit (const dp_wfm_stage_t *st, const uint8_t *in, size_t n, uint8_t *out,
-            size_t max_out, void *user)
+inner_emit (const dp_wfm_stage_t *st, const uint8_t *in, size_t n,
+            uint8_t *out, size_t max_out, void *user)
 {
   (void)st;
   dp_conv_enc_t  own;
@@ -257,8 +257,9 @@ dp_ccsds_tm_frame_ops (dp_wfm_frame_ops_t *out, dp_conv_enc_t *conv)
 }
 
 int
-dp_ccsds_tm_frame_describe (const dp_ccsds_tm_frame_cfg_t *cfg, size_t frame_len,
-                            const uint8_t *frame_bits, dp_wfm_frame_desc_t *out)
+dp_ccsds_tm_frame_describe (const dp_ccsds_tm_frame_cfg_t *cfg,
+                            size_t frame_len, const uint8_t *frame_bits,
+                            dp_wfm_frame_desc_t *out)
 {
   /* The refusals are dp_ccsds_tm_frame_layout's, asked of it rather than
      restated: an unallowed depth, an empty frame, or a frame off the

@@ -45,7 +45,7 @@ _RateSync state: a matched-filter cascade and the timing loop._ [More...](#detai
 |  double | [**delay**](#variable-delay)  <br> |
 |  [**dp\_timing\_est\_state\_t**](structdp__timing__est__state__t.md) \* | [**est**](#variable-est)  <br> |
 |  uint64\_t | [**in\_count**](#variable-in_count)  <br> |
-|  [**ratesync\_loop\_t**](structratesync__loop__t.md) | [**loop**](#variable-loop)  <br> |
+|  [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) | [**loop**](#variable-loop)  <br> |
 |  [**dp\_RateConverter\_state\_t**](structdp__RateConverter__state__t.md) \* | [**mf**](#variable-mf)  <br> |
 |  size\_t | [**num\_phases**](#variable-num_phases)  <br> |
 |  int | [**pulse**](#variable-pulse)  <br> |
@@ -240,7 +240,7 @@ dp_timing_est_state_t* dp_ratesync_state_t::est;
 
 
 
-the feedforward estimator, matched, owned; NULL when `sps` is under TIMING\_EST\_MATCHED\_SPS, where there is no built-in acquisition. 
+the feedforward estimator, matched, owned; NULL when `sps` is under DP\_TIMING\_EST\_MATCHED\_SPS, where there is no built-in acquisition. 
  
 
 
@@ -271,7 +271,7 @@ inputs taken since create or reset.
 ### variable loop 
 
 ```C++
-ratesync_loop_t dp_ratesync_state_t::loop;
+dp_ratesync_loop_t dp_ratesync_state_t::loop;
 ```
 
 
@@ -330,7 +330,7 @@ int dp_ratesync_state_t::pulse;
 
 
 
-RATESYNC\_PULSE\_IANDD / \_RRC. 
+DP\_RATESYNC\_PULSE\_IANDD / \_RRC. 
  
 
 

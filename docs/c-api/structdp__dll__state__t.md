@@ -112,7 +112,7 @@ _DLL state._ [More...](#detailed-description)
 |  uint32\_t | [**tap\_grid**](#variable-tap_grid)  <br> |
 |  uint32\_t | [**tap\_off**](#variable-tap_off)  <br> |
 |  uint32\_t | [**tap\_spacing**](#variable-tap_spacing)  <br> |
-|  [**dll\_tlm\_t**](structdll__tlm__t.md) | [**tlm**](#variable-tlm)  <br> |
+|  [**dp\_dll\_tlm\_t**](structdp__dll__tlm__t.md) | [**tlm**](#variable-tlm)  <br> |
 |  float \_Complex | [**win\_p**](#variable-win_p)  <br> |
 |  int | [**wrap\_await**](#variable-wrap_await)  <br> |
 |  int | [**wrap\_pending**](#variable-wrap_pending)  <br> |
@@ -485,7 +485,7 @@ double dp_dll_state_t::chip_pos;
 
 
 
-current prompt code phase, chips; DERIVED from code\_nco.phase on every dll\_accumulate, never independently accumulated. 
+current prompt code phase, chips; DERIVED from code\_nco.phase on every dp\_dll\_accumulate, never independently accumulated. 
  
 
 
@@ -752,7 +752,7 @@ double dp_dll_state_t::inc_resid;
 
 
 
-the fraction of a phase-word step the last steer's conversion to `phase_inc` dropped, cycles per sample, from 0 to 2^-32 inclusive (see [**dll\_set\_inc()**](dll__core_8h.md#function-dll_set_inc)): carried into the next steer, so a command under one step still moves the mean increment (the conversion truncates). 
+the fraction of a phase-word step the last steer's conversion to `phase_inc` dropped, cycles per sample, from 0 to 2^-32 inclusive (see [**dp\_dll\_set\_inc()**](dll__core_8h.md#function-dp_dll_set_inc)): carried into the next steer, so a command under one step still moves the mean increment (the conversion truncates). 
  
 
 
@@ -1159,7 +1159,7 @@ double dp_dll_state_t::out_level;
 
 
 
-Running: the slowly tracked level the output is divided by, a mean of the look-back magnitude over DLL\_OUT\_LEVEL\_PERIODS periods (#2495). 
+Running: the slowly tracked level the output is divided by, a mean of the look-back magnitude over DP\_DLL\_OUT\_LEVEL\_PERIODS periods (#2495). 
 
 
         
@@ -1176,7 +1176,7 @@ uint32_t dp_dll_state_t::out_level_n;
 
 
 
-Running: periods in out\_level, saturating at DLL\_OUT\_LEVEL\_PERIODS (its plain-mean start). Beside the int above, so the double below needs no padding. 
+Running: periods in out\_level, saturating at DP\_DLL\_OUT\_LEVEL\_PERIODS (its plain-mean start). Beside the int above, so the double below needs no padding. 
  
 
 
@@ -1282,7 +1282,7 @@ float* dp_dll_state_t::rtab;
 
 
 
-The replica's +-1 values on its half-chip grid, laid out for the correlate (dll\_core.c), so a tap reads its grid points without the wrap test or the chip-to-sign step [**dll\_replica\_word()**](dll__core_8h.md#function-dll_replica_word) takes. Owned: [**dp\_dll\_create()**](dll__core_8h.md#function-dp_dll_create) builds it from the code when it can (a failed allocation leaves NULL), and [**dp\_dll\_destroy()**](dll__core_8h.md#function-dp_dll_destroy) frees it. NULL means none: [**dp\_dll\_init()**](dll__core_8h.md#function-dp_dll_init) allocates nothing, and [**dp\_dll\_steps()**](dll__core_8h.md#function-dp_dll_steps) reads the code instead, to the same values. Derived from `code`, so zeroed in blobs and kept across set\_state like it. 
+The replica's +-1 values on its half-chip grid, laid out for the correlate (dll\_core.c), so a tap reads its grid points without the wrap test or the chip-to-sign step [**dp\_dll\_replica\_word()**](dll__core_8h.md#function-dp_dll_replica_word) takes. Owned: [**dp\_dll\_create()**](dll__core_8h.md#function-dp_dll_create) builds it from the code when it can (a failed allocation leaves NULL), and [**dp\_dll\_destroy()**](dll__core_8h.md#function-dp_dll_destroy) frees it. NULL means none: [**dp\_dll\_init()**](dll__core_8h.md#function-dp_dll_init) allocates nothing, and [**dp\_dll\_steps()**](dll__core_8h.md#function-dp_dll_steps) reads the code instead, to the same values. Derived from `code`, so zeroed in blobs and kept across set\_state like it. 
 
 
         
@@ -1524,7 +1524,7 @@ uint32_t dp_dll_state_t::tap_spacing;
 ### variable tlm 
 
 ```C++
-dll_tlm_t dp_dll_state_t::tlm;
+dp_dll_tlm_t dp_dll_state_t::tlm;
 ```
 
 

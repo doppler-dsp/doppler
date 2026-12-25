@@ -101,8 +101,8 @@ _Fixed-point halfband 2:1 decimator for interleaved IQ int16 samples._ [More...]
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**HBDECIM\_Q15\_STATE\_MAGIC**](hbdecim__q15__core_8h.md#define-hbdecim_q15_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('H','B','1','5')`<br>_State-blob magic ("HB15"); set\_state() rejects any other._  |
-| define  | [**HBDECIM\_Q15\_STATE\_VERSION**](hbdecim__q15__core_8h.md#define-hbdecim_q15_state_version)  `1u`<br>_State-blob layout version; bumped when the payload changes._  |
+| define  | [**DP\_HBDECIM\_Q15\_STATE\_MAGIC**](hbdecim__q15__core_8h.md#define-dp_hbdecim_q15_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('H','B','1','5')`<br>_State-blob magic ("HB15"); set\_state() rejects any other._  |
+| define  | [**DP\_HBDECIM\_Q15\_STATE\_VERSION**](hbdecim__q15__core_8h.md#define-dp_hbdecim_q15_state_version)  `1u`<br>_State-blob layout version; bumped when the payload changes._  |
 
 ## Detailed Description
 
@@ -600,11 +600,11 @@ Bytes: envelope + two heads + pending flag and pair + the four 2\*cap rings.
 
 
 
-### define HBDECIM\_Q15\_STATE\_MAGIC 
+### define DP\_HBDECIM\_Q15\_STATE\_MAGIC 
 
 _State-blob magic ("HB15"); set\_state() rejects any other._ 
 ```C++
-#define HBDECIM_Q15_STATE_MAGIC `DP_FOURCC ('H','B','1','5')`
+#define DP_HBDECIM_Q15_STATE_MAGIC `DP_FOURCC ('H','B','1','5')`
 ```
 
 
@@ -614,11 +614,11 @@ _State-blob magic ("HB15"); set\_state() rejects any other._
 
 
 
-### define HBDECIM\_Q15\_STATE\_VERSION 
+### define DP\_HBDECIM\_Q15\_STATE\_VERSION 
 
 _State-blob layout version; bumped when the payload changes._ 
 ```C++
-#define HBDECIM_Q15_STATE_VERSION `1u`
+#define DP_HBDECIM_Q15_STATE_VERSION `1u`
 ```
 
 

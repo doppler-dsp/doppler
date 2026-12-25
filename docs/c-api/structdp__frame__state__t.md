@@ -37,8 +37,8 @@ _Frame state._ [More...](#detailed-description)
 | Type | Name |
 | ---: | :--- |
 |  int | [**built**](#variable-built)  <br> |
-|  [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) | [**d**](#variable-d)  <br> |
-|  [**wfm\_frame\_desc\_layout\_t**](structwfm__frame__desc__layout__t.md) | [**dl**](#variable-dl)  <br> |
+|  [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) | [**d**](#variable-d)  <br> |
+|  [**dp\_wfm\_frame\_desc\_layout\_t**](structdp__wfm__frame__desc__layout__t.md) | [**dl**](#variable-dl)  <br> |
 |  size\_t | [**nbits**](#variable-nbits)  <br> |
 |  uint8\_t \* | [**one**](#variable-one)  <br> |
 |  uint8\_t \* | [**own**](#variable-own)  <br> |
@@ -122,7 +122,7 @@ Non-zero once the description is fixed: set by [**dp\_frame\_create**](frame__co
 ### variable d 
 
 ```C++
-wfm_frame_desc_t dp_frame_state_t::d;
+dp_wfm_frame_desc_t dp_frame_state_t::d;
 ```
 
 
@@ -139,7 +139,7 @@ The DESCRIPTION — fields and stages — which is what everything here delegate
 ### variable dl 
 
 ```C++
-wfm_frame_desc_layout_t dp_frame_state_t::dl;
+dp_wfm_frame_desc_layout_t dp_frame_state_t::dl;
 ```
 
 
@@ -190,7 +190,7 @@ One materialised frame, built at create (configured) or at `build()` (described)
 ### variable own 
 
 ```C++
-uint8_t* dp_frame_state_t::own[WFM_FRAME_MAX_FIELDS];
+uint8_t* dp_frame_state_t::own[DP_WFM_FRAME_MAX_FIELDS];
 ```
 
 

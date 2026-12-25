@@ -740,7 +740,8 @@ main (void)
         DP_REQUIRE (add_cls (q, 4u, map4, 4u, 0u, 0u, pass ? 0u : 3u, 1.0,
                              NULL, 0u, 1u, NULL, 0u)
                     == 0);
-        DP_REQUIRE (dp_ofdm_add_run (q, 0u, 5u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
+        DP_REQUIRE (dp_ofdm_add_run (q, 0u, 5u, DP_OFDM_CP_DEFAULT, 0u, 0u)
+                    == 0);
       }
     const cf same[5] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
     cf       ow[20], on[20];
@@ -1355,18 +1356,19 @@ main (void)
     DP_CHECK_MSG (dp_ofdm_add_class (o, 2u, map2, 2u, 0u, 0u, 0u, 1.0, 1u)
                       == 0,
                   "a two-point transform is the smallest class");
-    DP_CHECK_MSG (dp_ofdm_add_class (o, DP_OFDM_N_FFT_MAX, big, DP_OFDM_N_FFT_MAX,
-                                     0u, 0u, 0u, 1.0, 1u)
+    DP_CHECK_MSG (dp_ofdm_add_class (o, DP_OFDM_N_FFT_MAX, big,
+                                     DP_OFDM_N_FFT_MAX, 0u, 0u, 0u, 1.0, 1u)
                       == 1,
                   "n_fft = DP_OFDM_N_FFT_MAX is accepted");
     DP_CHECK_MSG (dp_ofdm_add_class (o, DP_OFDM_N_FFT_MAX + 1u, big,
-                                     DP_OFDM_N_FFT_MAX + 1u, 0u, 0u, 0u, 1.0, 1u)
+                                     DP_OFDM_N_FFT_MAX + 1u, 0u, 0u, 0u, 1.0,
+                                     1u)
                       < 0,
                   "and one more is refused");
-    DP_CHECK_MSG (
-        dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0, DP_OFDM_N_PHASE_MAX)
-            == 2,
-        "n_phase = DP_OFDM_N_PHASE_MAX is accepted");
+    DP_CHECK_MSG (dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0,
+                                     DP_OFDM_N_PHASE_MAX)
+                      == 2,
+                  "n_phase = DP_OFDM_N_PHASE_MAX is accepted");
     DP_CHECK_MSG (dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0,
                                      DP_OFDM_N_PHASE_MAX + 1u)
                       < 0,
@@ -1383,7 +1385,8 @@ main (void)
     DP_CHECK (dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 8u, 17u, 1.0, 1u) < 0);
     dp_ofdm_destroy (o);
 
-    /* DP_OFDM_COUNT_MAX: runs, fixed entries, classes and the polarity length */
+    /* DP_OFDM_COUNT_MAX: runs, fixed entries, classes and the polarity length
+     */
     o = dp_ofdm_create ();
     DP_REQUIRE (dp_ofdm_add_class (o, 2u, map2, 2u, 0u, 0u, 0u, 1.0, 1u) == 0);
     int ok = 1;
@@ -1406,7 +1409,8 @@ main (void)
                   "and one more is refused");
     cf *pol = calloc (DP_OFDM_COUNT_MAX + 1u, sizeof *pol);
     DP_REQUIRE (pol != NULL);
-    DP_CHECK_MSG (dp_ofdm_add_polarity (o, 1u, pol, DP_OFDM_COUNT_MAX + 1u) < 0,
+    DP_CHECK_MSG (dp_ofdm_add_polarity (o, 1u, pol, DP_OFDM_COUNT_MAX + 1u)
+                      < 0,
                   "a polarity sequence one longer than the cap is refused");
     DP_CHECK_MSG (dp_ofdm_add_polarity (o, 1u, pol, DP_OFDM_COUNT_MAX) == 0,
                   "and one of the cap is accepted");
@@ -1707,7 +1711,8 @@ main (void)
             add_cls (o, 8u, none8, 8u, 0u, 0u, 0u, 1.0, NULL, 0u, 1u, pol, 3u)
             == 0);
         MUST (dp_ofdm_add_fixed (o, 0u, DP_OFDM_ALL_PHASES, 1, 1.0) == 0);
-        MUST (dp_ofdm_add_run (o, 0u, 4u, DP_OFDM_CP_DEFAULT, off[q], 0u) == 0);
+        MUST (dp_ofdm_add_run (o, 0u, 4u, DP_OFDM_CP_DEFAULT, off[q], 0u)
+              == 0);
         MUST (dp_ofdm_modulate (o, none, 0, out[q], 32) == 32);
         dp_ofdm_destroy (o);
       }

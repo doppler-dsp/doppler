@@ -252,7 +252,8 @@ dp_psd_state_bytes (const dp_psd_state_t *s)
 void
 dp_psd_get_state (const dp_psd_state_t *s, void *blob)
 {
-  DP_GET_OPEN (DP_PSD_STATE_MAGIC, DP_PSD_STATE_VERSION, dp_psd_state_bytes (s));
+  DP_GET_OPEN (DP_PSD_STATE_MAGIC, DP_PSD_STATE_VERSION,
+               dp_psd_state_bytes (s));
   DP_W_CHILD (&_w, dp_acc_trace, s->avg);
   DP_W_CHILD (&_w, dp_f32_framer, &s->fr);
 }
@@ -260,7 +261,8 @@ dp_psd_get_state (const dp_psd_state_t *s, void *blob)
 int
 dp_psd_set_state (dp_psd_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (DP_PSD_STATE_MAGIC, DP_PSD_STATE_VERSION, dp_psd_state_bytes (s));
+  DP_SET_OPEN (DP_PSD_STATE_MAGIC, DP_PSD_STATE_VERSION,
+               dp_psd_state_bytes (s));
   /* The carried frame is checked before the average is written, so a refused
    * framer snapshot changes nothing: the framer's own check reads the blob
    * and writes nothing, and it refuses a hop that is not this object's. */

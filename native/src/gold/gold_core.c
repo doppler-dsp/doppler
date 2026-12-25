@@ -24,7 +24,8 @@ dp_gold_create (uint64_t taps_a, uint64_t seed_a, uint64_t taps_b,
      MASKED seed is what fills its register: a non-zero multiple of 2^length
      empties it, and the code is then the other register alone
      (doppler#1640). */
-  if (length == 0 || length > 64 || (seed_a & dp_pn_register_mask (length)) == 0
+  if (length == 0 || length > 64
+      || (seed_a & dp_pn_register_mask (length)) == 0
       || (seed_b & dp_pn_register_mask (length)) == 0)
     return NULL;
   dp_gold_state_t *obj = calloc (1, sizeof (*obj));

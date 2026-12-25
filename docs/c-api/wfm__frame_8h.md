@@ -32,24 +32,24 @@ _A frame's BIT layout, described once and read from both ends._ [More...](#detai
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**wfm\_field\_t**](structwfm__field__t.md) <br>_One field of a frame — a run of bits that appears on the wire._  |
-| struct | [**wfm\_frame\_desc\_layout\_t**](structwfm__frame__desc__layout__t.md) <br>_Where every field and every stage landed._  |
-| struct | [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) <br>_A frame as a description: what is on the wire, and what covers it._  |
-| struct | [**wfm\_frame\_ops\_t**](structwfm__frame__ops__t.md) <br>_The kernels an assembly runs, and whatever state they carry._  |
-| struct | [**wfm\_frame\_rx\_t**](structwfm__frame__rx__t.md) <br>_What_ [_**dp\_wfm\_frame\_check**_](wfm__frame_8h.md#function-dp_wfm_frame_check) _found, stage by stage._ |
-| struct | [**wfm\_frame\_span\_t**](structwfm__frame__span__t.md) <br>_A run of bits inside the assembled frame,_ `[first, first + n)` _._ |
-| struct | [**wfm\_frame\_stage\_rx\_t**](structwfm__frame__stage__rx__t.md) <br>_What undoing one stage found._  |
-| struct | [**wfm\_seq\_t**](structwfm__seq__t.md) <br>_A run of bits, however it is produced._  |
-| struct | [**wfm\_stage\_op\_t**](structwfm__stage__op__t.md) <br>_How one kind of stage actually transforms bits._  |
-| struct | [**wfm\_stage\_t**](structwfm__stage__t.md) <br>_One transform, and — the whole point — the fields it covers._  |
+| struct | [**dp\_wfm\_field\_t**](structdp__wfm__field__t.md) <br>_One field of a frame — a run of bits that appears on the wire._  |
+| struct | [**dp\_wfm\_frame\_desc\_layout\_t**](structdp__wfm__frame__desc__layout__t.md) <br>_Where every field and every stage landed._  |
+| struct | [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) <br>_A frame as a description: what is on the wire, and what covers it._  |
+| struct | [**dp\_wfm\_frame\_ops\_t**](structdp__wfm__frame__ops__t.md) <br>_The kernels an assembly runs, and whatever state they carry._  |
+| struct | [**dp\_wfm\_frame\_rx\_t**](structdp__wfm__frame__rx__t.md) <br>_What_ [_**dp\_wfm\_frame\_check**_](wfm__frame_8h.md#function-dp_wfm_frame_check) _found, stage by stage._ |
+| struct | [**dp\_wfm\_frame\_span\_t**](structdp__wfm__frame__span__t.md) <br>_A run of bits inside the assembled frame,_ `[first, first + n)` _._ |
+| struct | [**dp\_wfm\_frame\_stage\_rx\_t**](structdp__wfm__frame__stage__rx__t.md) <br>_What undoing one stage found._  |
+| struct | [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) <br>_A run of bits, however it is produced._  |
+| struct | [**dp\_wfm\_stage\_op\_t**](structdp__wfm__stage__op__t.md) <br>_How one kind of stage actually transforms bits._  |
+| struct | [**dp\_wfm\_stage\_t**](structdp__wfm__stage__t.md) <br>_One transform, and — the whole point — the fields it covers._  |
 
 
 ## Public Types
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**wfm\_seq\_kind\_t**](#enum-wfm_seq_kind_t)  <br>_Where a run of bits comes from._  |
-| enum  | [**wfm\_stage\_kind\_t**](#enum-wfm_stage_kind_t)  <br>_Stage kinds doppler itself names._  |
+| enum  | [**dp\_wfm\_seq\_kind\_t**](#enum-dp_wfm_seq_kind_t)  <br>_Where a run of bits comes from._  |
+| enum  | [**dp\_wfm\_stage\_kind\_t**](#enum-dp_wfm_stage_kind_t)  <br>_Stage kinds doppler itself names._  |
 
 
 
@@ -74,30 +74,30 @@ _A frame's BIT layout, described once and read from both ends._ [More...](#detai
 
 | Type | Name |
 | ---: | :--- |
-|  size\_t | [**dp\_wfm\_dsss\_desc\_chips**](#function-dp_wfm_dsss_desc_chips) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const [**wfm\_frame\_ops\_t**](structwfm__frame__ops__t.md) \* ops, const uint8\_t \* acq\_code, size\_t acq\_len, size\_t acq\_reps, const uint8\_t \* data\_code, size\_t data\_len, uint8\_t \* out, size\_t max\_out) <br>_Build a two-code DSSS burst from a description: assemble, spread._  |
-|  size\_t | [**dp\_wfm\_dsss\_desc\_chips\_data**](#function-dp_wfm_dsss_desc_chips_data) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const [**wfm\_frame\_ops\_t**](structwfm__frame__ops__t.md) \* ops, const uint8\_t \* data, const uint8\_t \* acq\_code, size\_t acq\_len, size\_t acq\_reps, const uint8\_t \* data\_code, size\_t data\_len, uint8\_t \* out, size\_t max\_out) <br>_A DSSS burst over a data chunk: assemble, spread._  |
-|  size\_t | [**dp\_wfm\_dsss\_desc\_nchips**](#function-dp_wfm_dsss_desc_nchips) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, size\_t acq\_len, size\_t acq\_reps, size\_t data\_len) <br>_Chip count of a DSSS burst built from a description._  |
+|  size\_t | [**dp\_wfm\_dsss\_desc\_chips**](#function-dp_wfm_dsss_desc_chips) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const [**dp\_wfm\_frame\_ops\_t**](structdp__wfm__frame__ops__t.md) \* ops, const uint8\_t \* acq\_code, size\_t acq\_len, size\_t acq\_reps, const uint8\_t \* data\_code, size\_t data\_len, uint8\_t \* out, size\_t max\_out) <br>_Build a two-code DSSS burst from a description: assemble, spread._  |
+|  size\_t | [**dp\_wfm\_dsss\_desc\_chips\_data**](#function-dp_wfm_dsss_desc_chips_data) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const [**dp\_wfm\_frame\_ops\_t**](structdp__wfm__frame__ops__t.md) \* ops, const uint8\_t \* data, const uint8\_t \* acq\_code, size\_t acq\_len, size\_t acq\_reps, const uint8\_t \* data\_code, size\_t data\_len, uint8\_t \* out, size\_t max\_out) <br>_A DSSS burst over a data chunk: assemble, spread._  |
+|  size\_t | [**dp\_wfm\_dsss\_desc\_nchips**](#function-dp_wfm_dsss_desc_nchips) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, size\_t acq\_len, size\_t acq\_reps, size\_t data\_len) <br>_Chip count of a DSSS burst built from a description._  |
 |  size\_t | [**dp\_wfm\_field\_bits**](#function-dp_wfm_field_bits) (const char \* spec, uint8\_t \* out, size\_t max\_out, const char \*\* why) <br>_A Field's bits, straight from its text form. Returns the count._  |
-|  size\_t | [**dp\_wfm\_field\_format**](#function-dp_wfm_field_format) (const [**wfm\_field\_t**](structwfm__field__t.md) \* field, char \* buf, size\_t cap) <br>_Write a field's canonical text form. Returns its length._  |
-|  int | [**dp\_wfm\_field\_parse**](#function-dp_wfm_field_parse) (const char \* spec, [**wfm\_field\_t**](structwfm__field__t.md) \* field, uint8\_t \*\* owned, const char \*\* why) <br>_Read one Field from its text form._  |
-|  size\_t | [**dp\_wfm\_field\_render**](#function-dp_wfm_field_render) (const [**wfm\_field\_t**](structwfm__field__t.md) \* f, uint8\_t \* out, size\_t max\_out) <br>_Write a field's bits: its sequence once, then repeated. Returns the count._  |
-|  int | [**dp\_wfm\_frame\_add\_derived**](#function-dp_wfm_frame_add_derived) ([**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const char \* name, size\_t bits) <br>_Append a named DERIVED field — one a stage will fill. Returns its index, or -1._  |
-|  int | [**dp\_wfm\_frame\_add\_field**](#function-dp_wfm_frame_add_field) ([**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const char \* name, const [**wfm\_seq\_t**](structwfm__seq__t.md) \* seq, size\_t reps) <br>_Append a named field. Returns its index, or -1._  |
-|  int | [**dp\_wfm\_frame\_add\_stage**](#function-dp_wfm_frame_add_stage) ([**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, uint32\_t kind, const char \* first, const char \* last) <br>_Append a stage covering_ `[first .. last]` _BY NAME. Returns its index, or -1._ |
-|  int | [**dp\_wfm\_frame\_add\_stage\_at**](#function-dp_wfm_frame_add_stage_at) ([**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, uint32\_t kind, unsigned first, unsigned n\_fields) <br>_Append a stage covering_ `n_fields` _fields from index_`first` _. Returns its index, or -1._ |
-|  size\_t | [**dp\_wfm\_frame\_assemble**](#function-dp_wfm_frame_assemble) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const [**wfm\_frame\_ops\_t**](structwfm__frame__ops__t.md) \* ops, uint8\_t \* out, size\_t max\_out) <br>_Materialise a description: run every field, then every stage._  |
-|  size\_t | [**dp\_wfm\_frame\_assemble\_data**](#function-dp_wfm_frame_assemble_data) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const [**wfm\_frame\_ops\_t**](structwfm__frame__ops__t.md) \* ops, const uint8\_t \* data, uint8\_t \* out, size\_t max\_out) <br>[_**dp\_wfm\_frame\_assemble**_](wfm__frame_8h.md#function-dp_wfm_frame_assemble) _, with a data field's bits supplied._ |
-|  int | [**dp\_wfm\_frame\_check**](#function-dp_wfm_frame_check) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const [**wfm\_frame\_ops\_t**](structwfm__frame__ops__t.md) \* ops, uint8\_t \* bits, [**wfm\_frame\_rx\_t**](structwfm__frame__rx__t.md) \* rx) <br>_Undo a description's stages over a received frame, and report._  |
-|  int | [**dp\_wfm\_frame\_desc\_crc\_ok**](#function-dp_wfm_frame_desc_crc_ok) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const uint8\_t \* rx\_bits) <br>_Check a received frame's CRC against any description that has one._  |
-|  int | [**dp\_wfm\_frame\_desc\_field**](#function-dp_wfm_frame_desc_field) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const uint8\_t \* rx\_bits, size\_t rx\_len, const char \* name, uint64\_t \* value, const char \*\* why) <br>_A named field's RECEIVED value: the receive mirror of_ [_**dp\_wfm\_frame\_add\_field**_](wfm__frame_8h.md#function-dp_wfm_frame_add_field) _, beside the check._ |
-|  size\_t | [**dp\_wfm\_frame\_desc\_field\_bits**](#function-dp_wfm_frame_desc_field_bits) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const uint8\_t \* rx\_bits, size\_t rx\_len, const char \* name, uint8\_t \* out, size\_t max, const char \*\* why) <br>_A named field's received bits, for a field of any length._  |
-|  int | [**dp\_wfm\_frame\_desc\_layout**](#function-dp_wfm_frame_desc_layout) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, [**wfm\_frame\_desc\_layout\_t**](structwfm__frame__desc__layout__t.md) \* out) <br>_Derive every field offset, every stage span and both lengths._  |
-|  int | [**dp\_wfm\_frame\_desc\_rx**](#function-dp_wfm_frame_desc_rx) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, uint8\_t \* sync, size\_t sync\_max, size\_t \* sync\_len, size\_t \* frame\_syms, const char \*\* why) <br>_What a receiver is told by a frame description: its sync word and its length._  |
-|  int | [**dp\_wfm\_frame\_field\_index**](#function-dp_wfm_frame_field_index) (const [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const char \* name) <br>_Index of the field called_ `name` _, or -1._ |
-|  int | [**dp\_wfm\_frame\_fixed**](#function-dp_wfm_frame_fixed) ([**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* d, const [**wfm\_seq\_t**](structwfm__seq__t.md) \* preamble, size\_t reps, const [**wfm\_seq\_t**](structwfm__seq__t.md) \* sync, const [**wfm\_seq\_t**](structwfm__seq__t.md) \* payload, int crc) <br>_Describe the common frame:_ `[preamble x reps | sync | payload | crc]` _._ |
+|  size\_t | [**dp\_wfm\_field\_format**](#function-dp_wfm_field_format) (const [**dp\_wfm\_field\_t**](structdp__wfm__field__t.md) \* field, char \* buf, size\_t cap) <br>_Write a field's canonical text form. Returns its length._  |
+|  int | [**dp\_wfm\_field\_parse**](#function-dp_wfm_field_parse) (const char \* spec, [**dp\_wfm\_field\_t**](structdp__wfm__field__t.md) \* field, uint8\_t \*\* owned, const char \*\* why) <br>_Read one Field from its text form._  |
+|  size\_t | [**dp\_wfm\_field\_render**](#function-dp_wfm_field_render) (const [**dp\_wfm\_field\_t**](structdp__wfm__field__t.md) \* f, uint8\_t \* out, size\_t max\_out) <br>_Write a field's bits: its sequence once, then repeated. Returns the count._  |
+|  int | [**dp\_wfm\_frame\_add\_derived**](#function-dp_wfm_frame_add_derived) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name, size\_t bits) <br>_Append a named DERIVED field — one a stage will fill. Returns its index, or -1._  |
+|  int | [**dp\_wfm\_frame\_add\_field**](#function-dp_wfm_frame_add_field) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* seq, size\_t reps) <br>_Append a named field. Returns its index, or -1._  |
+|  int | [**dp\_wfm\_frame\_add\_stage**](#function-dp_wfm_frame_add_stage) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, uint32\_t kind, const char \* first, const char \* last) <br>_Append a stage covering_ `[first .. last]` _BY NAME. Returns its index, or -1._ |
+|  int | [**dp\_wfm\_frame\_add\_stage\_at**](#function-dp_wfm_frame_add_stage_at) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, uint32\_t kind, unsigned first, unsigned n\_fields) <br>_Append a stage covering_ `n_fields` _fields from index_`first` _. Returns its index, or -1._ |
+|  size\_t | [**dp\_wfm\_frame\_assemble**](#function-dp_wfm_frame_assemble) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const [**dp\_wfm\_frame\_ops\_t**](structdp__wfm__frame__ops__t.md) \* ops, uint8\_t \* out, size\_t max\_out) <br>_Materialise a description: run every field, then every stage._  |
+|  size\_t | [**dp\_wfm\_frame\_assemble\_data**](#function-dp_wfm_frame_assemble_data) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const [**dp\_wfm\_frame\_ops\_t**](structdp__wfm__frame__ops__t.md) \* ops, const uint8\_t \* data, uint8\_t \* out, size\_t max\_out) <br>[_**dp\_wfm\_frame\_assemble**_](wfm__frame_8h.md#function-dp_wfm_frame_assemble) _, with a data field's bits supplied._ |
+|  int | [**dp\_wfm\_frame\_check**](#function-dp_wfm_frame_check) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const [**dp\_wfm\_frame\_ops\_t**](structdp__wfm__frame__ops__t.md) \* ops, uint8\_t \* bits, [**dp\_wfm\_frame\_rx\_t**](structdp__wfm__frame__rx__t.md) \* rx) <br>_Undo a description's stages over a received frame, and report._  |
+|  int | [**dp\_wfm\_frame\_desc\_crc\_ok**](#function-dp_wfm_frame_desc_crc_ok) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const uint8\_t \* rx\_bits) <br>_Check a received frame's CRC against any description that has one._  |
+|  int | [**dp\_wfm\_frame\_desc\_field**](#function-dp_wfm_frame_desc_field) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const uint8\_t \* rx\_bits, size\_t rx\_len, const char \* name, uint64\_t \* value, const char \*\* why) <br>_A named field's RECEIVED value: the receive mirror of_ [_**dp\_wfm\_frame\_add\_field**_](wfm__frame_8h.md#function-dp_wfm_frame_add_field) _, beside the check._ |
+|  size\_t | [**dp\_wfm\_frame\_desc\_field\_bits**](#function-dp_wfm_frame_desc_field_bits) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const uint8\_t \* rx\_bits, size\_t rx\_len, const char \* name, uint8\_t \* out, size\_t max, const char \*\* why) <br>_A named field's received bits, for a field of any length._  |
+|  int | [**dp\_wfm\_frame\_desc\_layout**](#function-dp_wfm_frame_desc_layout) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, [**dp\_wfm\_frame\_desc\_layout\_t**](structdp__wfm__frame__desc__layout__t.md) \* out) <br>_Derive every field offset, every stage span and both lengths._  |
+|  int | [**dp\_wfm\_frame\_desc\_rx**](#function-dp_wfm_frame_desc_rx) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, uint8\_t \* sync, size\_t sync\_max, size\_t \* sync\_len, size\_t \* frame\_syms, const char \*\* why) <br>_What a receiver is told by a frame description: its sync word and its length._  |
+|  int | [**dp\_wfm\_frame\_field\_index**](#function-dp_wfm_frame_field_index) (const [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const char \* name) <br>_Index of the field called_ `name` _, or -1._ |
+|  int | [**dp\_wfm\_frame\_fixed**](#function-dp_wfm_frame_fixed) ([**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* d, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* preamble, size\_t reps, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* sync, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* payload, int crc) <br>_Describe the common frame:_ `[preamble x reps | sync | payload | crc]` _._ |
 |  int | [**dp\_wfm\_parse\_u64**](#function-dp_wfm_parse_u64) (const char \* p, size\_t n, uint64\_t \* v) <br>_Read an unsigned integer the way a Field's numbers are read._  |
-|  size\_t | [**dp\_wfm\_seq\_bits**](#function-dp_wfm_seq_bits) (const [**wfm\_seq\_t**](structwfm__seq__t.md) \* s, uint8\_t \* out, size\_t max\_out) <br>_Write_ `s's` _bits, whatever produces them. Returns the count._ |
-|  [**dp\_pn\_state\_t**](structdp__pn__state__t.md) \* | [**dp\_wfm\_seq\_pn\_create**](#function-dp_wfm_seq_pn_create) (const [**wfm\_seq\_t**](structwfm__seq__t.md) \* s) <br>_The PN generator a_ WFM\_SEQ\_PN _sequence names, at its first bit. NULL if it names none._ |
+|  size\_t | [**dp\_wfm\_seq\_bits**](#function-dp_wfm_seq_bits) (const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* s, uint8\_t \* out, size\_t max\_out) <br>_Write_ `s's` _bits, whatever produces them. Returns the count._ |
+|  [**dp\_pn\_state\_t**](structdp__pn__state__t.md) \* | [**dp\_wfm\_seq\_pn\_create**](#function-dp_wfm_seq_pn_create) (const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* s) <br>_The PN generator a_ DP\_WFM\_SEQ\_PN _sequence names, at its first bit. NULL if it names none._ |
 
 
 
@@ -129,11 +129,11 @@ _A frame's BIT layout, described once and read from both ends._ [More...](#detai
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-wfm_field_max_bits)  `261120`<br>_Bits one Field may hold,_ `LEN * REPS` _; the grammar refuses more._ |
-| define  | [**WFM\_FRAME\_CRC\_BITS**](wfm__frame_8h.md#define-wfm_frame_crc_bits)  `16u`<br>_Bits of CRC-16-CCITT, when a frame carries one._  |
-| define  | [**WFM\_FRAME\_MAX\_FIELDS**](wfm__frame_8h.md#define-wfm_frame_max_fields)  `16`<br>_Fields one description may carry._  |
-| define  | [**WFM\_FRAME\_MAX\_STAGES**](wfm__frame_8h.md#define-wfm_frame_max_stages)  `8`<br>_Stages one description may carry._  |
-| define  | [**WFM\_FRAME\_NAME\_MAX**](wfm__frame_8h.md#define-wfm_frame_name_max)  `16`<br>_Bytes a field's name may use, NUL included._  |
+| define  | [**DP\_WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-dp_wfm_field_max_bits)  `261120`<br>_Bits one Field may hold,_ `LEN * REPS` _; the grammar refuses more._ |
+| define  | [**DP\_WFM\_FRAME\_CRC\_BITS**](wfm__frame_8h.md#define-dp_wfm_frame_crc_bits)  `16u`<br>_Bits of CRC-16-CCITT, when a frame carries one._  |
+| define  | [**DP\_WFM\_FRAME\_MAX\_FIELDS**](wfm__frame_8h.md#define-dp_wfm_frame_max_fields)  `16`<br>_Fields one description may carry._  |
+| define  | [**DP\_WFM\_FRAME\_MAX\_STAGES**](wfm__frame_8h.md#define-dp_wfm_frame_max_stages)  `8`<br>_Stages one description may carry._  |
+| define  | [**DP\_WFM\_FRAME\_NAME\_MAX**](wfm__frame_8h.md#define-dp_wfm_frame_name_max)  `16`<br>_Bytes a field's name may use, NUL included._  |
 
 ## Detailed Description
 
@@ -154,8 +154,8 @@ Not chips, not samples, not levels. Spreading, pulse shaping, oversampling, carr
 
 
 
-The preamble, the sync word and the payload are all `wfm_seq_t`, so "a Gold
-sync" is a configuration rather than a feature, and `dp_pn_create()` / `dp_gold_create()` stay the only implementations of those sequences.
+The preamble, the sync word and the payload are all `dp_wfm_seq_t`, so "a
+Gold sync" is a configuration rather than a feature, and `dp_pn_create()` / `dp_gold_create()` stay the only implementations of those sequences.
 
 
 **The generated kinds are the ones that matter.** A literal array is what a caller with real data has; a PN or Gold descriptor is a handful of numbers a receiver can REGENERATE, which is what makes a long-record BER practical — truth for a million-symbol run without a million-symbol array, and a capture reproducible from its metadata alone.
@@ -166,7 +166,7 @@ sync" is a configuration rather than a feature, and `dp_pn_create()` / `dp_gold_
 
 
 
-`dp_crc16_ccitt()`, over the payload only, MSB-first — the `WFM_STAGE_CRC16` stage, and the `crc` flag of `dp_wfm_frame_fixed()`. A second CRC would be a wire-format decision and nothing is asking for one.
+`dp_crc16_ccitt()`, over the payload only, MSB-first — the `DP_WFM_STAGE_CRC16` stage, and the `crc` flag of `dp_wfm_frame_fixed()`. A second CRC would be a wire-format decision and nothing is asking for one.
 
 
 
@@ -182,16 +182,16 @@ sync" is a configuration rather than a feature, and `dp_pn_create()` / `dp_gold_
 
 
 
-### enum wfm\_seq\_kind\_t 
+### enum dp\_wfm\_seq\_kind\_t 
 
 _Where a run of bits comes from._ 
 ```C++
-enum wfm_seq_kind_t {
-    WFM_SEQ_LITERAL = 0,
-    WFM_SEQ_PN = 1,
-    WFM_SEQ_GOLD = 2,
-    WFM_SEQ_DOTTED = 3,
-    WFM_SEQ_DATA = 4
+enum dp_wfm_seq_kind_t {
+    DP_WFM_SEQ_LITERAL = 0,
+    DP_WFM_SEQ_PN = 1,
+    DP_WFM_SEQ_GOLD = 2,
+    DP_WFM_SEQ_DOTTED = 3,
+    DP_WFM_SEQ_DATA = 4
 };
 ```
 
@@ -202,23 +202,23 @@ enum wfm_seq_kind_t {
 
 
 
-### enum wfm\_stage\_kind\_t 
+### enum dp\_wfm\_stage\_kind\_t 
 
 _Stage kinds doppler itself names._ 
 ```C++
-enum wfm_stage_kind_t {
-    WFM_STAGE_CRC16 = 0,
-    WFM_STAGE_RS = 1,
-    WFM_STAGE_RANDOMISE = 2,
-    WFM_STAGE_CONV = 3,
-    WFM_STAGE_INTERLEAVE = 4,
-    WFM_STAGE_USER = 0x1000u
+enum dp_wfm_stage_kind_t {
+    DP_WFM_STAGE_CRC16 = 0,
+    DP_WFM_STAGE_RS = 1,
+    DP_WFM_STAGE_RANDOMISE = 2,
+    DP_WFM_STAGE_CONV = 3,
+    DP_WFM_STAGE_INTERLEAVE = 4,
+    DP_WFM_STAGE_USER = 0x1000u
 };
 ```
 
 
 
-**A stage's kind is an open `uint32_t`, not this enumeration.** These are the values doppler has allocated; a caller allocates its own from WFM\_STAGE\_USER upward and supplies the kernel through [**wfm\_frame\_ops\_t**](structwfm__frame__ops__t.md). That is the difference between a description a caller can extend and a fixed menu — and a closed enum here would make "a mission that is not CCSDS" a pull request against this header rather than a configuration, which is the opposite of the point.
+**A stage's kind is an open `uint32_t`, not this enumeration.** These are the values doppler has allocated; a caller allocates its own from DP\_WFM\_STAGE\_USER upward and supplies the kernel through [**dp\_wfm\_frame\_ops\_t**](structdp__wfm__frame__ops__t.md). That is the difference between a description a caller can extend and a fixed menu — and a closed enum here would make "a mission that is not CCSDS" a pull request against this header rather than a configuration, which is the opposite of the point.
 
 
 The value is only ever a lookup key. Nothing in this component switches on it exhaustively, so an unrecognised kind is not undefined behaviour: it finds no kernel and the assembly is REFUSED, which is the honest answer and is the same one a declared-but-unsupplied stage already gets. 
@@ -237,8 +237,8 @@ The value is only ever a lookup key. Nothing in this component switches on it ex
 _Build a two-code DSSS burst from a description: assemble, spread._ 
 ```C++
 size_t dp_wfm_dsss_desc_chips (
-    const wfm_frame_desc_t * d,
-    const wfm_frame_ops_t * ops,
+    const dp_wfm_frame_desc_t * d,
+    const dp_wfm_frame_ops_t * ops,
     const uint8_t * acq_code,
     size_t acq_len,
     size_t acq_reps,
@@ -297,8 +297,8 @@ chips written, or 0 if the geometry is refused, a stage has no kernel, or `max_o
 _A DSSS burst over a data chunk: assemble, spread._ 
 ```C++
 size_t dp_wfm_dsss_desc_chips_data (
-    const wfm_frame_desc_t * d,
-    const wfm_frame_ops_t * ops,
+    const dp_wfm_frame_desc_t * d,
+    const dp_wfm_frame_ops_t * ops,
     const uint8_t * data,
     const uint8_t * acq_code,
     size_t acq_len,
@@ -345,8 +345,8 @@ chips written, or 0 if the geometry is refused, a stage has no kernel, a data fi
 int
 main (void)
 {
-  wfm_frame_desc_t d;
-  const wfm_seq_t  data = { .kind = WFM_SEQ_DATA, .len = 2 };
+  dp_wfm_frame_desc_t d;
+  const dp_wfm_seq_t  data = { .kind = DP_WFM_SEQ_DATA, .len = 2 };
   dp_wfm_frame_fixed (&d, NULL, 0, NULL, &data, 0); // [data:2]
   const uint8_t chunk[2] = { 0, 1 }, code[3] = { 1, 1, 0 };
   uint8_t       out[6];
@@ -376,7 +376,7 @@ main (void)
 _Chip count of a DSSS burst built from a description._ 
 ```C++
 size_t dp_wfm_dsss_desc_nchips (
-    const wfm_frame_desc_t * d,
+    const dp_wfm_frame_desc_t * d,
     size_t acq_len,
     size_t acq_reps,
     size_t data_len
@@ -469,7 +469,7 @@ dp_wfm_field_bits ("pn:31:5*4", b, n, NULL);
 _Write a field's canonical text form. Returns its length._ 
 ```C++
 size_t dp_wfm_field_format (
-    const wfm_field_t * field,
+    const dp_wfm_field_t * field,
     char * buf,
     size_t cap
 ) 
@@ -524,7 +524,7 @@ _Read one Field from its text form._
 ```C++
 int dp_wfm_field_parse (
     const char * spec,
-    wfm_field_t * field,
+    dp_wfm_field_t * field,
     uint8_t ** owned,
     const char ** why
 ) 
@@ -549,10 +549,10 @@ LFSR   := "galois" | "fibonacci"                  default galois
 
 
 
-A number is decimal, or hex after `0x`, and must be consumed WHOLE: `12abc`, `-1`, `5` and an empty field (`pn::10`) are refused, not read as far as they go. A leading `0` is decimal, never octal. `LEN` is the output length and must be &gt; 0; `REG` is the register width, 1..64. A `pn` with no `POLY` means the maximal-length polynomial for its register, so a register that has none (width 1) is refused unless a `POLY` is given. `LEN * REPS` is at most [**WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-wfm_field_max_bits), and the refusal names that number: a longer run is a stream, not a Field. A `0`/`1` string with any other character in it is refused rather than filtered, because a typo that quietly shortens a sync word syncs to nothing and fails nowhere.
+A number is decimal, or hex after `0x`, and must be consumed WHOLE: `12abc`, `-1`, `5` and an empty field (`pn::10`) are refused, not read as far as they go. A leading `0` is decimal, never octal. `LEN` is the output length and must be &gt; 0; `REG` is the register width, 1..64. A `pn` with no `POLY` means the maximal-length polynomial for its register, so a register that has none (width 1) is refused unless a `POLY` is given. `LEN * REPS` is at most [**DP\_WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-dp_wfm_field_max_bits), and the refusal names that number: a longer run is a stream, not a Field. A `0`/`1` string with any other character in it is refused rather than filtered, because a typo that quietly shortens a sync word syncs to nothing and fails nowhere.
 
 
-`data:LEN` parses to a WFM\_SEQ\_DATA field: LEN bits per frame, drawn from the frame's data source, so the description knows its length and never its bits. `LEN` must be &gt; 0 and nothing may follow it (docs/design/payload-data-source.md).
+`data:LEN` parses to a DP\_WFM\_SEQ\_DATA field: LEN bits per frame, drawn from the frame's data source, so the description knows its length and never its bits. `LEN` must be &gt; 0 and nothing may follow it (docs/design/payload-data-source.md).
 
 
 
@@ -574,12 +574,12 @@ A number is decimal, or hex after `0x`, and must be consumed WHOLE: `12abc`, `-1
 
 
 ```C++
-wfm_field_t f;
+dp_wfm_field_t f;
 uint8_t    *owned;
 const char *why;
 if (dp_wfm_field_parse ("pn:31:5*4", &f, &owned, &why) != DP_OK)
   fprintf (stderr, "error: %s\n", why);
-// f.seq.kind == WFM_SEQ_PN, f.seq.len == 31, f.seq.reg_bits == 5,
+// f.seq.kind == DP_WFM_SEQ_PN, f.seq.len == 31, f.seq.reg_bits == 5,
 // f.reps == 4, owned == NULL
 ```
  
@@ -596,7 +596,7 @@ if (dp_wfm_field_parse ("pn:31:5*4", &f, &owned, &why) != DP_OK)
 _Write a field's bits: its sequence once, then repeated. Returns the count._ 
 ```C++
 size_t dp_wfm_field_render (
-    const wfm_field_t * f,
+    const dp_wfm_field_t * f,
     uint8_t * out,
     size_t max_out
 ) 
@@ -625,7 +625,7 @@ bits written, or 0 if the field is derived, empty, larger than `max_out`, a data
 
 
 ```C++
-wfm_field_t f;
+dp_wfm_field_t f;
 uint8_t    *owned;
 uint8_t     b[124];
 dp_wfm_field_parse ("pn:31:5*4", &f, &owned, NULL);
@@ -646,7 +646,7 @@ free (owned);   // NULL for a generated field; a literal's bits otherwise
 _Append a named DERIVED field — one a stage will fill. Returns its index, or -1._ 
 ```C++
 int dp_wfm_frame_add_derived (
-    wfm_frame_desc_t * d,
+    dp_wfm_frame_desc_t * d,
     const char * name,
     size_t bits
 ) 
@@ -687,9 +687,9 @@ the new field's index, or -1 on NULL, a full description, a zero `bits`, or a na
 _Append a named field. Returns its index, or -1._ 
 ```C++
 int dp_wfm_frame_add_field (
-    wfm_frame_desc_t * d,
+    dp_wfm_frame_desc_t * d,
     const char * name,
-    const wfm_seq_t * seq,
+    const dp_wfm_seq_t * seq,
     size_t reps
 ) 
 ```
@@ -713,7 +713,7 @@ The building half of the description, and the reason a name is worth carrying: a
 
 **Returns:**
 
-the new field's index, or -1 if `d` or `seq` is NULL, the description is full, or `name` is already taken. It also refuses a field whose bits, `seq->len * max(reps, 1)`, do not fit a size\_t: such a value has no size to hold it (#3321). Nothing tighter is applied here. The Field TEXT grammar's bound ([**WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-wfm_field_max_bits)) is for text; a frame is as long as the layout can sum, and the layout refuses a wrap. 
+the new field's index, or -1 if `d` or `seq` is NULL, the description is full, or `name` is already taken. It also refuses a field whose bits, `seq->len * max(reps, 1)`, do not fit a size\_t: such a value has no size to hold it (#3321). Nothing tighter is applied here. The Field TEXT grammar's bound ([**DP\_WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-dp_wfm_field_max_bits)) is for text; a frame is as long as the layout can sum, and the layout refuses a wrap. 
 
 
 
@@ -730,7 +730,7 @@ the new field's index, or -1 if `d` or `seq` is NULL, the description is full, o
 _Append a stage covering_ `[first .. last]` _BY NAME. Returns its index, or -1._
 ```C++
 int dp_wfm_frame_add_stage (
-    wfm_frame_desc_t * d,
+    dp_wfm_frame_desc_t * d,
     uint32_t kind,
     const char * first,
     const char * last
@@ -739,7 +739,7 @@ int dp_wfm_frame_add_stage (
 
 
 
-The cover is the whole point of the representation and this is the form that reads: `add_stage(d, WFM_STAGE_CRC16, "payload", "crc")` says what three integers used to.
+The cover is the whole point of the representation and this is the form that reads: `add_stage(d, DP_WFM_STAGE_CRC16, "payload", "crc")` says what three integers used to.
 
 
 **It wires a derived field's producer for you**, and that is applying an invariant rather than adding one: [**dp\_wfm\_frame\_desc\_layout**](wfm__frame_8h.md#function-dp_wfm_frame_desc_layout) already refuses a description whose derived field is not the LAST of its producing stage's cover, so a field with a declared length and no source sitting at the end of this cover has exactly one possible producer. It is wired here so a caller cannot state it a second, different way.
@@ -751,7 +751,7 @@ The cover is the whole point of the representation and this is the form that rea
 
 
 * `d` the description. 
-* `kind` a [**wfm\_stage\_kind\_t**](wfm__frame_8h.md#enum-wfm_stage_kind_t) value, or a caller's own from WFM\_STAGE\_USER up. 
+* `kind` a [**dp\_wfm\_stage\_kind\_t**](wfm__frame_8h.md#enum-dp_wfm_stage_kind_t) value, or a caller's own from DP\_WFM\_STAGE\_USER up. 
 * `first` name of the first field covered. 
 * `last` name of the last field covered; may equal `first`. 
 
@@ -776,7 +776,7 @@ the new stage's index, or -1 on NULL, a full description, a name neither field c
 _Append a stage covering_ `n_fields` _fields from index_`first` _. Returns its index, or -1._
 ```C++
 int dp_wfm_frame_add_stage_at (
-    wfm_frame_desc_t * d,
+    dp_wfm_frame_desc_t * d,
     uint32_t kind,
     unsigned first,
     unsigned n_fields
@@ -794,7 +794,7 @@ The index form of [**dp\_wfm\_frame\_add\_stage**](wfm__frame_8h.md#function-dp_
 
 
 * `d` the description. 
-* `kind` a [**wfm\_stage\_kind\_t**](wfm__frame_8h.md#enum-wfm_stage_kind_t) value, or a caller's own. 
+* `kind` a [**dp\_wfm\_stage\_kind\_t**](wfm__frame_8h.md#enum-dp_wfm_stage_kind_t) value, or a caller's own. 
 * `first` index of the first field covered. 
 * `n_fields` fields covered; 0 means the stage does not run. 
 
@@ -819,8 +819,8 @@ the new stage's index, or -1 on NULL or a full description. A cover past the fie
 _Materialise a description: run every field, then every stage._ 
 ```C++
 size_t dp_wfm_frame_assemble (
-    const wfm_frame_desc_t * d,
-    const wfm_frame_ops_t * ops,
+    const dp_wfm_frame_desc_t * d,
+    const dp_wfm_frame_ops_t * ops,
     uint8_t * out,
     size_t max_out
 ) 
@@ -862,8 +862,8 @@ The bits written, or 0 if the description is refused, a stage has no kernel, a f
 [_**dp\_wfm\_frame\_assemble**_](wfm__frame_8h.md#function-dp_wfm_frame_assemble) _, with a data field's bits supplied._
 ```C++
 size_t dp_wfm_frame_assemble_data (
-    const wfm_frame_desc_t * d,
-    const wfm_frame_ops_t * ops,
+    const dp_wfm_frame_desc_t * d,
+    const dp_wfm_frame_ops_t * ops,
     const uint8_t * data,
     uint8_t * out,
     size_t max_out
@@ -872,7 +872,7 @@ size_t dp_wfm_frame_assemble_data (
 
 
 
-A WFM\_SEQ\_DATA field has no bits of its own: they are one chunk of the frame's data source, drawn per frame ([**wfm/wfm\_data.h**](wfm__data_8h.md)). This writes `data` at the data field's offset and then runs every stage, so a stage covering the payload  a CRC, an outer code  covers THIS frame's chunk. [**dp\_wfm\_frame\_assemble**](wfm__frame_8h.md#function-dp_wfm_frame_assemble) is this with `data` NULL.
+A DP\_WFM\_SEQ\_DATA field has no bits of its own: they are one chunk of the frame's data source, drawn per frame ([**wfm/wfm\_data.h**](wfm__data_8h.md)). This writes `data` at the data field's offset and then runs every stage, so a stage covering the payload  a CRC, an outer code  covers THIS frame's chunk. [**dp\_wfm\_frame\_assemble**](wfm__frame_8h.md#function-dp_wfm_frame_assemble) is this with `data` NULL.
 
 
 
@@ -895,8 +895,8 @@ the bits written, or 0 as [**dp\_wfm\_frame\_assemble**](wfm__frame_8h.md#functi
 
 
 ```C++
-const wfm_seq_t  data = { .kind = WFM_SEQ_DATA, .len = 24 };
-wfm_frame_desc_t d;
+const dp_wfm_seq_t  data = { .kind = DP_WFM_SEQ_DATA, .len = 24 };
+dp_wfm_frame_desc_t d;
 dp_wfm_frame_fixed (&d, NULL, 0, NULL, &data, 1); // [data:24 | crc16]
 uint8_t chunk[24] = { 1, 0, 1, 1 }, frame[40];
 // the chunk at the data field's offset, then a CRC-16 over it
@@ -922,10 +922,10 @@ if (dp_wfm_frame_assemble_data (&d, NULL, NULL, frame, sizeof frame) != 0)
 _Undo a description's stages over a received frame, and report._ 
 ```C++
 int dp_wfm_frame_check (
-    const wfm_frame_desc_t * d,
-    const wfm_frame_ops_t * ops,
+    const dp_wfm_frame_desc_t * d,
+    const dp_wfm_frame_ops_t * ops,
     uint8_t * bits,
-    wfm_frame_rx_t * rx
+    dp_wfm_frame_rx_t * rx
 ) 
 ```
 
@@ -971,7 +971,7 @@ It begins AFTER the inner code and after frame synchronisation, for the reason `
 _Check a received frame's CRC against any description that has one._ 
 ```C++
 int dp_wfm_frame_desc_crc_ok (
-    const wfm_frame_desc_t * d,
+    const dp_wfm_frame_desc_t * d,
     const uint8_t * rx_bits
 ) 
 ```
@@ -1010,7 +1010,7 @@ int dp_wfm_frame_desc_crc_ok (
 _A named field's RECEIVED value: the receive mirror of_ [_**dp\_wfm\_frame\_add\_field**_](wfm__frame_8h.md#function-dp_wfm_frame_add_field) _, beside the check._
 ```C++
 int dp_wfm_frame_desc_field (
-    const wfm_frame_desc_t * d,
+    const dp_wfm_frame_desc_t * d,
     const uint8_t * rx_bits,
     size_t rx_len,
     const char * name,
@@ -1049,10 +1049,10 @@ A DERIVED field (a CRC trailer) reads as received, not recomputed: the verdict o
 
 ```C++
 const uint8_t    sync_bits[3] = { 1, 0, 1 };
-const wfm_seq_t  sync = { .kind = WFM_SEQ_LITERAL, .bits = sync_bits,
+const dp_wfm_seq_t  sync = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_bits,
                           .len = 3 };
-const wfm_seq_t  data = { .kind = WFM_SEQ_DATA, .len = 8 };
-wfm_frame_desc_t d;
+const dp_wfm_seq_t  data = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+dp_wfm_frame_desc_t d;
 dp_wfm_frame_fixed (&d, NULL, 0, &sync, &data, 1); // sync|payload|crc
 uint8_t          payload[8] = { 1, 0, 1, 0, 0, 1, 0, 1 }, rx[27];
 dp_wfm_frame_assemble_data (&d, NULL, payload, rx, sizeof rx);
@@ -1074,7 +1074,7 @@ dp_wfm_frame_desc_field (&d, rx, sizeof rx, "payload", &v, NULL);
 _A named field's received bits, for a field of any length._ 
 ```C++
 size_t dp_wfm_frame_desc_field_bits (
-    const wfm_frame_desc_t * d,
+    const dp_wfm_frame_desc_t * d,
     const uint8_t * rx_bits,
     size_t rx_len,
     const char * name,
@@ -1112,10 +1112,10 @@ the field's length in bits (which may exceed `max:` a larger buffer reads it who
 
 ```C++
 const uint8_t    sync_bits[3] = { 1, 0, 1 };
-const wfm_seq_t  sync = { .kind = WFM_SEQ_LITERAL, .bits = sync_bits,
+const dp_wfm_seq_t  sync = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_bits,
                           .len = 3 };
-const wfm_seq_t  data = { .kind = WFM_SEQ_DATA, .len = 8 };
-wfm_frame_desc_t d;
+const dp_wfm_seq_t  data = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+dp_wfm_frame_desc_t d;
 dp_wfm_frame_fixed (&d, NULL, 0, &sync, &data, 1); // sync|payload|crc
 uint8_t          payload[8] = { 1, 0, 1, 0, 0, 1, 0, 1 }, rx[27];
 dp_wfm_frame_assemble_data (&d, NULL, payload, rx, sizeof rx);
@@ -1138,8 +1138,8 @@ size_t  n = dp_wfm_frame_desc_field_bits (&d, rx, sizeof rx, "crc",
 _Derive every field offset, every stage span and both lengths._ 
 ```C++
 int dp_wfm_frame_desc_layout (
-    const wfm_frame_desc_t * d,
-    wfm_frame_desc_layout_t * out
+    const dp_wfm_frame_desc_t * d,
+    dp_wfm_frame_desc_layout_t * out
 ) 
 ```
 
@@ -1157,7 +1157,7 @@ An EMITTING stage (`emit_num` set) is refused unless it covers the whole frame, 
 A field that declares `bits` but supplies no sequence is DERIVED, and one that names no producing stage (`derived_by` zero) is refused for the same reason. It used to lay out at zero length: the frame came out short, the stage that should have filled the field ran over a cover whose tail no longer existed, and the caller got a record rather than an error. Every reader funnels through here, so refusing at this one point covers the scene JSON and the CLI as well as the builder — which cannot reach the state at all, since [**dp\_wfm\_frame\_add\_stage**](wfm__frame_8h.md#function-dp_wfm_frame_add_stage) wires the producer from the cover it is given.
 
 
-A frame draws from ONE data source, so it carries at most one WFM\_SEQ\_DATA field; a second is refused. The data field's length counts like any other, so a frame's geometry is known before its data is.
+A frame draws from ONE data source, so it carries at most one DP\_WFM\_SEQ\_DATA field; a second is refused. The data field's length counts like any other, so a frame's geometry is known before its data is.
 
 
 
@@ -1189,7 +1189,7 @@ A frame draws from ONE data source, so it carries at most one WFM\_SEQ\_DATA fie
 _What a receiver is told by a frame description: its sync word and its length._ 
 ```C++
 int dp_wfm_frame_desc_rx (
-    const wfm_frame_desc_t * d,
+    const dp_wfm_frame_desc_t * d,
     uint8_t * sync,
     size_t sync_max,
     size_t * sync_len,
@@ -1231,10 +1231,10 @@ A receiver that demodulates a frame must know the bits to correlate for (the syn
 
 ```C++
 const uint8_t    bits[3] = { 1, 0, 1 };
-const wfm_seq_t  sync    = { .kind = WFM_SEQ_LITERAL, .bits = bits,
+const dp_wfm_seq_t  sync    = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits,
                              .len = 3 };
-const wfm_seq_t  data    = { .kind = WFM_SEQ_DATA, .len = 8 };
-wfm_frame_desc_t d;
+const dp_wfm_seq_t  data    = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+dp_wfm_frame_desc_t d;
 dp_wfm_frame_fixed (&d, NULL, 0, &sync, &data, 1); // sync|data:8|crc16
 uint8_t      w[3];
 size_t       n = 0, frame = 0;
@@ -1257,7 +1257,7 @@ if (dp_wfm_frame_desc_rx (&d, w, sizeof w, &n, &frame, &why) != 0
 _Index of the field called_ `name` _, or -1._
 ```C++
 int dp_wfm_frame_field_index (
-    const wfm_frame_desc_t * d,
+    const dp_wfm_frame_desc_t * d,
     const char * name
 ) 
 ```
@@ -1299,11 +1299,11 @@ the field's index, or -1 if `d` or `name` is NULL, `name` is empty, or no field 
 _Describe the common frame:_ `[preamble x reps | sync | payload | crc]` _._
 ```C++
 int dp_wfm_frame_fixed (
-    wfm_frame_desc_t * d,
-    const wfm_seq_t * preamble,
+    dp_wfm_frame_desc_t * d,
+    const dp_wfm_seq_t * preamble,
     size_t reps,
-    const wfm_seq_t * sync,
-    const wfm_seq_t * payload,
+    const dp_wfm_seq_t * sync,
+    const dp_wfm_seq_t * payload,
     int crc
 ) 
 ```
@@ -1343,10 +1343,10 @@ The sequences are BORROWED, as everywhere in a description: they must outlive `d
 // Barker-13 sync over a 16-bit payload, with a CRC-16 trailer.
 static const uint8_t b13[13] = {1,1,1,1,1,0,0,1,1,0,1,0,1};
 static const uint8_t pay[16] = {0,1,1,0,1,0,0,1,1,1,0,0,0,1,0,1};
-wfm_seq_t sync = { .kind = WFM_SEQ_LITERAL, .bits = b13, .len = 13 };
-wfm_seq_t data = { .kind = WFM_SEQ_LITERAL, .bits = pay, .len = 16 };
-wfm_frame_desc_t d;
-wfm_frame_desc_layout_t l;
+dp_wfm_seq_t sync = { .kind = DP_WFM_SEQ_LITERAL, .bits = b13, .len = 13 };
+dp_wfm_seq_t data = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = 16 };
+dp_wfm_frame_desc_t d;
+dp_wfm_frame_desc_layout_t l;
 dp_wfm_frame_fixed (&d, NULL, 0, &sync, &data, 1);
 dp_wfm_frame_desc_layout (&d, &l);   // l.frame_bits == 13 + 16 + 16
 ```
@@ -1412,7 +1412,7 @@ int bad = dp_wfm_parse_u64 ("4x", 2, &v);   // -1, v unchanged
 _Write_ `s's` _bits, whatever produces them. Returns the count._
 ```C++
 size_t dp_wfm_seq_bits (
-    const wfm_seq_t * s,
+    const dp_wfm_seq_t * s,
     uint8_t * out,
     size_t max_out
 ) 
@@ -1420,7 +1420,7 @@ size_t dp_wfm_seq_bits (
 
 
 
-The one place a `wfm_seq_t` becomes bits. A descriptor materialises its own fields through this, and a consumer that takes a RAW ARRAY rather than a description  the DSSS chip builder is the one in this tree  calls it to expand a generated sequence into a buffer first. Without that, `bits` is NULL for every generated kind and the array consumer reads through it.
+The one place a `dp_wfm_seq_t` becomes bits. A descriptor materialises its own fields through this, and a consumer that takes a RAW ARRAY rather than a description  the DSSS chip builder is the one in this tree  calls it to expand a generated sequence into a buffer first. Without that, `bits` is NULL for every generated kind and the array consumer reads through it.
 
 
 
@@ -1436,7 +1436,7 @@ The one place a `wfm_seq_t` becomes bits. A descriptor materialises its own fiel
 
 **Returns:**
 
-bits written, or 0 if the sequence is unbuildable (a LITERAL with no array, a length past `max_out`, a generator that refused its own parameters) or has no bits of its own (WFM\_SEQ\_DATA, whose bits are its data source's). 
+bits written, or 0 if the sequence is unbuildable (a LITERAL with no array, a length past `max_out`, a generator that refused its own parameters) or has no bits of its own (DP\_WFM\_SEQ\_DATA, whose bits are its data source's). 
 
 
 
@@ -1450,10 +1450,10 @@ bits written, or 0 if the sequence is unbuildable (a LITERAL with no array, a le
 
 ### function dp\_wfm\_seq\_pn\_create 
 
-_The PN generator a_ WFM\_SEQ\_PN _sequence names, at its first bit. NULL if it names none._
+_The PN generator a_ DP\_WFM\_SEQ\_PN _sequence names, at its first bit. NULL if it names none._
 ```C++
 dp_pn_state_t * dp_wfm_seq_pn_create (
-    const wfm_seq_t * s
+    const dp_wfm_seq_t * s
 ) 
 ```
 
@@ -1467,7 +1467,7 @@ The ONE resolution of a PN sequence's defaults: a zero `poly` is the maximal-len
 **Parameters:**
 
 
-* `s` a sequence of kind WFM\_SEQ\_PN; any other kind is NULL. 
+* `s` a sequence of kind DP\_WFM\_SEQ\_PN; any other kind is NULL. 
 
 
 
@@ -1478,7 +1478,7 @@ a generator the caller frees with `dp_pn_destroy()`, or NULL.
 
 
 ```C++
-wfm_seq_t      q = { .kind = WFM_SEQ_PN, .len = 31, .reg_bits = 5 };
+dp_wfm_seq_t      q = { .kind = DP_WFM_SEQ_PN, .len = 31, .reg_bits = 5 };
 dp_pn_state_t *p = dp_wfm_seq_pn_create (&q);
 uint8_t        b[31];
 dp_pn_generate (p, 31, b, 31);   // one period of the 5-bit m-sequence
@@ -1496,11 +1496,11 @@ dp_pn_destroy (p);
 
 
 
-### define WFM\_FIELD\_MAX\_BITS 
+### define DP\_WFM\_FIELD\_MAX\_BITS 
 
 _Bits one Field may hold,_ `LEN * REPS` _; the grammar refuses more._
 ```C++
-#define WFM_FIELD_MAX_BITS `261120`
+#define DP_WFM_FIELD_MAX_BITS `261120`
 ```
 
 
@@ -1514,11 +1514,11 @@ Derived, not picked. The longest frame a shipped stage accepts is the CCSDS Reed
 
 
 
-### define WFM\_FRAME\_CRC\_BITS 
+### define DP\_WFM\_FRAME\_CRC\_BITS 
 
 _Bits of CRC-16-CCITT, when a frame carries one._ 
 ```C++
-#define WFM_FRAME_CRC_BITS `16u`
+#define DP_WFM_FRAME_CRC_BITS `16u`
 ```
 
 
@@ -1528,11 +1528,11 @@ _Bits of CRC-16-CCITT, when a frame carries one._
 
 
 
-### define WFM\_FRAME\_MAX\_FIELDS 
+### define DP\_WFM\_FRAME\_MAX\_FIELDS 
 
 _Fields one description may carry._ 
 ```C++
-#define WFM_FRAME_MAX_FIELDS `16`
+#define DP_WFM_FRAME_MAX_FIELDS `16`
 ```
 
 
@@ -1546,11 +1546,11 @@ Raised from 8 against a measurement rather than a feeling: the deepest descripti
 
 
 
-### define WFM\_FRAME\_MAX\_STAGES 
+### define DP\_WFM\_FRAME\_MAX\_STAGES 
 
 _Stages one description may carry._ 
 ```C++
-#define WFM_FRAME_MAX_STAGES `8`
+#define DP_WFM_FRAME_MAX_STAGES `8`
 ```
 
 
@@ -1560,11 +1560,11 @@ _Stages one description may carry._
 
 
 
-### define WFM\_FRAME\_NAME\_MAX 
+### define DP\_WFM\_FRAME\_NAME\_MAX 
 
 _Bytes a field's name may use, NUL included._ 
 ```C++
-#define WFM_FRAME_NAME_MAX `16`
+#define DP_WFM_FRAME_NAME_MAX `16`
 ```
 
 

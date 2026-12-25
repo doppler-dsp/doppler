@@ -399,8 +399,9 @@ static PyMethodDef measure_module_methods[] = {
     METH_VARARGS | METH_KEYWORDS,
     "Recommended zero-padded transform length: next_pow_two(n * pad).\n"
     "\n"
-    "The same rule the measurement objects apply (with pad = ::MEASURE_PAD),\n"
-    "exposed so a caller can plan an FFT size before building an analyser.\n"
+    "The same rule the measurement objects apply (with pad =\n"
+    "::DP_MEASURE_PAD), exposed so a caller can plan an FFT size before\n"
+    "building an analyser.\n"
     "\n"
     "Parameters\n"
     "----------\n"

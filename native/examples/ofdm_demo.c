@@ -85,7 +85,8 @@ main (void)
   ok &= (cls == 0);
   ok &= (dp_ofdm_add_polarity (o, 0u, polarity, 4u) == 0);
   for (int i = 0; i < 4; i++)
-    ok &= (dp_ofdm_add_fixed (o, 0u, DP_OFDM_ALL_PHASES, pilot_k[i], 1.0) == 0);
+    ok &= (dp_ofdm_add_fixed (o, 0u, DP_OFDM_ALL_PHASES, pilot_k[i], 1.0)
+           == 0);
   ok &= (dp_ofdm_add_run (o, 0u, N_SYM, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
 
   /* 3. An unusable layout says why. A second modulator with a class and no

@@ -8,12 +8,12 @@
  * jitter is a real, measurable quantity rather than a sample-quantization
  * floor. This harness measures sigma_tau^2 (chips^2) DIRECTLY and
  * sub-sample-accurately: it drives the loop one sample at a time via the
- * inline dp_dll_accumulate / dp_dll_update composition API and, at each code-period
- * dump, compares the loop's unwrapped code phase (chip_pos + dumps*sf, a
- * double) against the exact true phase (sample_index / sps). The dump fires on
- * an integer sample, but the error uses the loop's exact fractional chip_pos
- * and the exact sample count, so it is NOT floored by the (1/sps)^2/12
- * dump-timing quantum.
+ * inline dp_dll_accumulate / dp_dll_update composition API and, at each
+ * code-period dump, compares the loop's unwrapped code phase (chip_pos +
+ * dumps*sf, a double) against the exact true phase (sample_index / sps). The
+ * dump fires on an integer sample, but the error uses the loop's exact
+ * fractional chip_pos and the exact sample count, so it is NOT floored by the
+ * (1/sps)^2/12 dump-timing quantum.
  *
  * The non-coherent early-late code-jitter law (Kaplan), in chips^2, is
  *   sigma_tau^2 ~= (Bn d / (2 C/N0)) (1 + 2 / ((2-d) C/N0 T)),
@@ -307,10 +307,11 @@ main (int argc, char **argv)
     {
       if (span < 5.0)
         fail = 1; /* jitter rises steeply as SNR drops */
-      /* 1/gamma^2 noise-cross-noise term is present, muted by DP_DLL_DISC_CLAMP
-       * (measured ~1.13 clamped vs ~1.5 with the clamp lifted -- see the
-       * file doc comment); 1.05 still requires a real rise over the flat-
-       * at-1.0 null while giving margin over the measured value. */
+      /* 1/gamma^2 noise-cross-noise term is present, muted by
+       * DP_DLL_DISC_CLAMP (measured ~1.13 clamped vs ~1.5 with the clamp
+       * lifted -- see the file doc comment); 1.05 still requires a real rise
+       * over the flat- at-1.0 null while giving margin over the measured
+       * value. */
       if (nxn < 1.05)
         fail = 1;
       if (!mono)

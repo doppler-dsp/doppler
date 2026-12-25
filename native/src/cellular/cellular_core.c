@@ -138,8 +138,8 @@ lte_grid (grid_t *g, uint32_t n_rb, uint32_t cell_id, uint32_t cs)
     for (uint32_t i = c - 36u; i < c + 36u; i++)
       {
         const int edge = i < c - 31u || i >= c + 31u; /* 5 reserved a side */
-        put (g, sync_sym[s], i, edge ? DP_CELLULAR_RE_FIXED : DP_CELLULAR_RE_STANDIN,
-             0.0f);
+        put (g, sync_sym[s], i,
+             edge ? DP_CELLULAR_RE_FIXED : DP_CELLULAR_RE_STANDIN, 0.0f);
       }
   /* Reserved zeros, as a subcarrier class: every i with i mod 3 = v_shift
      mod 3 on a subframe's first control symbol, and on PBCH's symbols 0
@@ -170,8 +170,8 @@ lte_grid (grid_t *g, uint32_t n_rb, uint32_t cell_id, uint32_t cs)
                                 + 2u * cell_id + 1u;
         dp_cellular_rs_sequence ((uint32_t)c_init, r, 220);
         for (uint32_t m = 0; m < 2u * n_rb; m++)
-          put (g, 7u * ns + l, 6u * m + (v + vshift) % 6u, DP_CELLULAR_RE_FIXED,
-               r[m + 110u - n_rb]);
+          put (g, 7u * ns + l, 6u * m + (v + vshift) % 6u,
+               DP_CELLULAR_RE_FIXED, r[m + 110u - n_rb]);
       }
   /* PSS (36.211 6.11.1): Zadoff-Chu of 63 less index 31, root by cell id
      mod 3, on the central 62 of symbol 6 of slots 0 and 10, 5 zeros a
@@ -233,7 +233,8 @@ nr_grid (grid_t *g, uint32_t cell_id, uint32_t cs)
            mid ? (x[(j - 56u + shift) % 127u] ? -1.0f : 1.0f) : 0.0f);
       put (g, 3u, i, DP_CELLULAR_RE_STANDIN, 0.0f);
       const int zero = (j >= 48u && j < 56u) || (j > 182u && j <= 191u);
-      put (g, 4u, i, zero ? DP_CELLULAR_RE_FIXED : DP_CELLULAR_RE_STANDIN, 0.0f);
+      put (g, 4u, i, zero ? DP_CELLULAR_RE_FIXED : DP_CELLULAR_RE_STANDIN,
+           0.0f);
       put (g, 5u, i, DP_CELLULAR_RE_STANDIN, 0.0f);
     }
 }
@@ -245,7 +246,7 @@ static uint64_t
 cell_n_fft_need (int standard, uint32_t n_rb)
 {
   return standard == DP_CELLULAR_LTE ? 12u * (uint64_t)n_rb + 2u
-                                  : 12u * (uint64_t)n_rb;
+                                     : 12u * (uint64_t)n_rb;
 }
 
 /* The control region's range, in OFDM symbols, as table rows:
@@ -381,7 +382,8 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
   if (!bad && n_fft == 0u)
     n_fft = dp_cellular_n_fft_default (standard, n_rb);
   else if (!bad
-           && (n_fft % 128u != 0u || n_fft < need || n_fft > DP_OFDM_N_FFT_MAX))
+           && (n_fft % 128u != 0u || n_fft < need
+               || n_fft > DP_OFDM_N_FFT_MAX))
     bad = "n_fft is a multiple of 128, at most 65536, that holds the "
           "occupied subcarriers";
   if (!bad && window > 9u * n_fft / 128u)
@@ -442,7 +444,8 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
         else
           {
             st->n_points++;
-            st->data_bits += g.kind[at] == DP_CELLULAR_RE_STANDIN ? 2u : st->bits;
+            st->data_bits
+                += g.kind[at] == DP_CELLULAR_RE_STANDIN ? 2u : st->bits;
           }
       }
   free (g.val);
@@ -452,7 +455,8 @@ dp_cellular_create (int standard, uint32_t n_rb, uint32_t cell_id,
     {
       rc = dp_ofdm_add_run (st->ofdm, 0u, 1u, cp_long, 0u, l);
       if (rc >= 0)
-        rc = dp_ofdm_add_run (st->ofdm, 0u, 6u, DP_OFDM_CP_DEFAULT, 0u, l + 1u);
+        rc = dp_ofdm_add_run (st->ofdm, 0u, 6u, DP_OFDM_CP_DEFAULT, 0u,
+                              l + 1u);
     }
   const char *ow = NULL;
   if (rc < 0 || dp_ofdm_check_why (st->ofdm, &ow) < 0)

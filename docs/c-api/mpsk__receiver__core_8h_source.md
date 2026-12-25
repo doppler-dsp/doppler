@@ -46,7 +46,7 @@ extern "C"
       dp_ddc_state_t  *c; 
       dp_ddcr_state_t *r; 
     } fe; 
-    mpsk_rx_loops_t l; 
+    dp_mpsk_rx_loops_t l; 
     /* ── config (restored by create(), never packed in a state blob) ── */
     /* The pulse geometry lives in the front end, which is the only thing
        that uses it; keeping a second copy here would be a shadow of the
@@ -83,25 +83,25 @@ extern "C"
 
 #ifndef __cplusplus
   JM_FORCEINLINE JM_HOT int
-  mpsk_receiver_step_ted (dp_mpsk_receiver_state_t *s, float _Complex x,
+  dp_mpsk_receiver_step_ted (dp_mpsk_receiver_state_t *s, float _Complex x,
                           float _Complex *y_out, int ted)
   {
-    float _Complex ys[RATESYNC_FOLD_MAX];
+    float _Complex ys[DP_RATESYNC_FOLD_MAX];
     size_t        n     = dp_ddc_execute_ctrl_push_tap2 (
         s->fe.c, x, s->l.timing.ctrl, s->l.freq_ctrl, ys,
         sizeof (ys) / sizeof (ys[0]), NULL, NULL, NULL, NULL);
-    return mpsk_rx_fold (&s->l, ys, n, y_out, ted, NULL, NULL);
+    return dp_mpsk_rx_fold (&s->l, ys, n, y_out, ted, NULL, NULL);
   }
 
   JM_FORCEINLINE JM_HOT int
-  mpsk_receiver_step_real_ted (dp_mpsk_receiver_state_t *s, float x,
+  dp_mpsk_receiver_step_real_ted (dp_mpsk_receiver_state_t *s, float x,
                                float _Complex *y_out, int ted)
   {
-    float _Complex ys[RATESYNC_FOLD_MAX];
+    float _Complex ys[DP_RATESYNC_FOLD_MAX];
     size_t        n     = dp_ddcr_execute_ctrl_push_tap2 (
         s->fe.r, x, s->l.timing.ctrl, s->l.freq_ctrl, ys,
         sizeof (ys) / sizeof (ys[0]), NULL, NULL, NULL, NULL);
-    return mpsk_rx_fold (&s->l, ys, n, y_out, ted, NULL, NULL);
+    return dp_mpsk_rx_fold (&s->l, ys, n, y_out, ted, NULL, NULL);
   }
 #endif /* !__cplusplus */
 
@@ -182,11 +182,11 @@ extern "C"
  * refused at the envelope by name rather than three levels down in a child.
  * The layouts are otherwise identical, which is why one triplet serves both.
  */
-#define MPSK_RECEIVER_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'K')
-#define MPSK_RECEIVER_STATE_VERSION 10u /* v10: the loops' block lock (#4040); v9: LockDet's stated rates (#4046); v8: the timing loop's child packs its detector as a reject key; v5: rebuilt on the matched DDC;
+#define DP_MPSK_RECEIVER_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'K')
+#define DP_MPSK_RECEIVER_STATE_VERSION 10u /* v10: the loops' block lock (#4040); v9: LockDet's stated rates (#4046); v8: the timing loop's child packs its detector as a reject key; v5: rebuilt on the matched DDC;
                                           v7: packs the carrier centre */
-#define MPSK_RECEIVER_R_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'R')
-#define MPSK_RECEIVER_R_STATE_VERSION 6u /* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */
+#define DP_MPSK_RECEIVER_R_STATE_MAGIC DP_FOURCC ('M', 'P', 'S', 'R')
+#define DP_MPSK_RECEIVER_R_STATE_VERSION 6u /* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */
   size_t dp_mpsk_receiver_state_bytes (const dp_mpsk_receiver_state_t *state);
   void   dp_mpsk_receiver_get_state (const dp_mpsk_receiver_state_t *state,
                                   void                        *blob);

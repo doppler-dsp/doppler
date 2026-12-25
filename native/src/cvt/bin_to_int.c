@@ -21,7 +21,8 @@ dp_bin_to_int (const uint8_t *bits, size_t bits_len, int bitorder)
     {
       const size_t w = dp_cvt_unit_width (done, bits_len);
       for (size_t i = 0; i < w; i++)
-        v = (v << 1) | (bits[done + dp_cvt_bit_slot (i, w, bitorder)] ? 1u : 0u);
+        v = (v << 1)
+            | (bits[done + dp_cvt_bit_slot (i, w, bitorder)] ? 1u : 0u);
       done += w;
     }
   return v;

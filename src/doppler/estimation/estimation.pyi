@@ -740,8 +740,8 @@ def timing_mcrb(
 
     - DP_RC_PULSE_RRC, roll-off beta: `1/12 + beta^2 (1/4 - 2/pi^2)`, the
       raised-cosine spectrum's second moment; sps is not read.
-    - DP_RC_PULSE_IANDD, the rectangle averaged over each sample's interval at
-      sps samples a symbol: only the two samples a symbol edge falls in
+    - DP_RC_PULSE_IANDD, the rectangle averaged over each sample's interval
+      at sps samples a symbol: only the two samples a symbol edge falls in
       move with the timing, sps each per symbol, so `2 sps / (4 pi^2)`,
       against the transmitted symbol's unit energy that Es/N0 is referenced
       to; beta is not read.

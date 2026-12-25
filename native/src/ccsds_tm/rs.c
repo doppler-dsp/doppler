@@ -16,10 +16,10 @@
  * term being implicit in the reduction. 4.3.4: the roots are a^(11j) with j
  * running 128-E .. 127+E. 11 rather than 1 is the whole point. */
 const dp_rs_code_t dp_CCSDS_TM_RS = { .symbol_bits = 8,
-                                   .field_poly  = 0x87u,
-                                   .nroots      = DP_CCSDS_TM_RS_2E,
-                                   .first_root  = 128u - DP_CCSDS_TM_RS_E,
-                                   .root_stride = 11u };
+                                      .field_poly  = 0x87u,
+                                      .nroots      = DP_CCSDS_TM_RS_2E,
+                                      .first_root  = 128u - DP_CCSDS_TM_RS_E,
+                                      .root_stride = 11u };
 
 /* 4.3.9.3, first equation, one row per u bit from u7 down to u0. Each row is
  * packed with z0 in bit 7, matching 4.3.9.2's transmission order. */
@@ -205,7 +205,7 @@ dp_ccsds_tm_rs_decode_block (uint8_t *block, unsigned depth,
   if (!depth_ok (depth))
     return 0;
 
-  const size_t           k_syms = (size_t)DP_CCSDS_TM_RS_K * depth;
+  const size_t              k_syms = (size_t)DP_CCSDS_TM_RS_K * depth;
   dp_ccsds_tm_rs_block_rx_t out    = { depth, 0u, 0u, 0u };
 
   for (unsigned e = 0; e < depth; e++)

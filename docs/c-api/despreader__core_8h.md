@@ -125,13 +125,13 @@ _Continuous DSSS despreader — Costas carrier loop + DLL code loop._ [More...](
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**DESPREADER\_STATE\_MAGIC**](despreader__core_8h.md#define-despreader_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('D', 'S', 'P', 'R')`<br> |
-| define  | [**DESPREADER\_STATE\_VERSION**](despreader__core_8h.md#define-despreader_state_version)  `/* multi line expression */`<br> |
+| define  | [**DP\_DESPREADER\_STATE\_MAGIC**](despreader__core_8h.md#define-dp_despreader_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('D', 'S', 'P', 'R')`<br> |
+| define  | [**DP\_DESPREADER\_STATE\_VERSION**](despreader__core_8h.md#define-dp_despreader_state_version)  `/* multi line expression */`<br> |
 
 ## Detailed Description
 
 
-A complete continuous despreader for a DSSS-BPSK signal: it composes a [**dp\_costas\_state\_t**](structdp__costas__state__t.md) carrier loop and a [**dp\_dll\_state\_t**](structdp__dll__state__t.md) code loop on a single shared integrate-and-dump. It wipes the carrier a run at a time, up to the sample that closes the code period (dp\_lo\_mix\_down, the Costas NCO), and feeds each de-rotated sample to the DLL's early/prompt/late correlators (dll\_accumulate); per code period it dumps the prompt and updates both loops — the code loop on the early/late envelopes, the carrier loop on the same prompt symbol. `steps()` emits one prompt per period; `bits()` bit-syncs the prompts into hard data bits (a data bit spans `periods_per_bit` code periods).
+A complete continuous despreader for a DSSS-BPSK signal: it composes a [**dp\_costas\_state\_t**](structdp__costas__state__t.md) carrier loop and a [**dp\_dll\_state\_t**](structdp__dll__state__t.md) code loop on a single shared integrate-and-dump. It wipes the carrier a run at a time, up to the sample that closes the code period (dp\_lo\_mix\_down, the Costas NCO), and feeds each de-rotated sample to the DLL's early/prompt/late correlators (dp\_dll\_accumulate); per code period it dumps the prompt and updates both loops — the code loop on the early/late envelopes, the carrier loop on the same prompt symbol. `steps()` emits one prompt per period; `bits()` bit-syncs the prompts into hard data bits (a data bit spans `periods_per_bit` code periods).
 
 
 It is seeded by acquisition (the FFT search supplies the coarse carrier frequency + code phase); the loops then track the residual. Set `bn_fll > 0` for FLL-assisted carrier pull-in.
@@ -179,7 +179,7 @@ size_t dp_despreader_bits (
 The same tracking kernel as [**dp\_despreader\_steps()**](despreader__core_8h.md#function-dp_despreader_steps), followed by bit synchronisation: the per-period prompts are coherently summed across each detected bit boundary (a data bit spans `periods_per_bit` code periods) and one hard 0/1 bit is emitted per data bit. The bit boundary is estimated on-line from the prompt sign-flip histogram. The first (partial) bit after create or reset is not emitted; with periods\_per\_bit == 1 every prompt yields one bit.
 
 
-**Polarity is the library's one rule** ([**mpsk\_core.h**](mpsk__core_8h.md), [**mpsk\_bpsk\_bit()**](mpsk__core_8h.md#function-mpsk_bpsk_bit)): bit b is sent as `1 - 2b`, so a bit is 1 when its summed Re(prompt) is NEGATIVE and 0 when it is zero or positive  the inverse of [**dp\_bin\_to\_nrz()**](cvt__core_8h.md#function-dp_bin_to_nrz), and the same decision [**dp\_nrz\_to\_bin()**](cvt__core_8h.md#function-dp_nrz_to_bin) makes. The carrier loop is a Costas loop, so the decisions are absolute relative to the phase it locks at: a carrier that arrives at phase 0 decodes as sent, one at pi decodes complemented, and a loop pulling in from an unseeded offset may land on either. Resolving that is a sync word's job (see doppler.detection.SyncFinder's `inverted`), not this object's.
+**Polarity is the library's one rule** ([**mpsk\_core.h**](mpsk__core_8h.md), [**dp\_mpsk\_bpsk\_bit()**](mpsk__core_8h.md#function-dp_mpsk_bpsk_bit)): bit b is sent as `1 - 2b`, so a bit is 1 when its summed Re(prompt) is NEGATIVE and 0 when it is zero or positive  the inverse of [**dp\_bin\_to\_nrz()**](cvt__core_8h.md#function-dp_bin_to_nrz), and the same decision [**dp\_nrz\_to\_bin()**](cvt__core_8h.md#function-dp_nrz_to_bin) makes. The carrier loop is a Costas loop, so the decisions are absolute relative to the phase it locks at: a carrier that arrives at phase 0 decodes as sent, one at pi decodes complemented, and a loop pulling in from an unseeded offset may land on either. Resolving that is a sync word's job (see doppler.detection.SyncFinder's `inverted`), not this object's.
 
 
 
@@ -1254,10 +1254,10 @@ Always 0, meaning "no fixed capacity": size the output to the input length.
 
 
 
-### define DESPREADER\_STATE\_MAGIC 
+### define DP\_DESPREADER\_STATE\_MAGIC 
 
 ```C++
-#define DESPREADER_STATE_MAGIC `DP_FOURCC ('D', 'S', 'P', 'R')`
+#define DP_DESPREADER_STATE_MAGIC `DP_FOURCC ('D', 'S', 'P', 'R')`
 ```
 
 
@@ -1271,10 +1271,10 @@ FourCC type tag ("DSPR") stamped in a despreader state blob.
 
 
 
-### define DESPREADER\_STATE\_VERSION 
+### define DP\_DESPREADER\_STATE\_VERSION 
 
 ```C++
-#define DESPREADER_STATE_VERSION `/* multi line expression */`
+#define DP_DESPREADER_STATE_VERSION `/* multi line expression */`
 ```
 
 

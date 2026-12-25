@@ -99,8 +99,8 @@ _Scale-and-saturate float to Q15-in-uint32 converter._ [More...](#detailed-descr
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**F32\_TO\_I16U32\_STATE\_MAGIC**](f32__to__i16u32__core_8h.md#define-f32_to_i16u32_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F','U','3','2')`<br> |
-| define  | [**F32\_TO\_I16U32\_STATE\_VERSION**](f32__to__i16u32__core_8h.md#define-f32_to_i16u32_state_version)  `1u`<br> |
+| define  | [**DP\_F32\_TO\_I16U32\_STATE\_MAGIC**](f32__to__i16u32__core_8h.md#define-dp_f32_to_i16u32_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F','U','3','2')`<br> |
+| define  | [**DP\_F32\_TO\_I16U32\_STATE\_VERSION**](f32__to__i16u32__core_8h.md#define-dp_f32_to_i16u32_state_version)  `1u`<br> |
 
 ## Detailed Description
 
@@ -452,10 +452,10 @@ Applies step() to every element. The `clipped` flag is updated cumulatively acro
 
 
 
-### define F32\_TO\_I16U32\_STATE\_MAGIC 
+### define DP\_F32\_TO\_I16U32\_STATE\_MAGIC 
 
 ```C++
-#define F32_TO_I16U32_STATE_MAGIC `DP_FOURCC ('F','U','3','2')`
+#define DP_F32_TO_I16U32_STATE_MAGIC `DP_FOURCC ('F','U','3','2')`
 ```
 
 
@@ -469,10 +469,10 @@ Envelope magic ("FU32") that tags an f32\_to\_i16u32 state blob.
 
 
 
-### define F32\_TO\_I16U32\_STATE\_VERSION 
+### define DP\_F32\_TO\_I16U32\_STATE\_VERSION 
 
 ```C++
-#define F32_TO_I16U32_STATE_VERSION `1u`
+#define DP_F32_TO_I16U32_STATE_VERSION `1u`
 ```
 
 

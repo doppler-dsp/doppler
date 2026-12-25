@@ -935,7 +935,7 @@ static PyMethodDef ResamplerObj_methods[] = {
     "x : npt.NDArray[np.complex64]\n"
     "    CF32 input samples.\n"
     "out : npt.NDArray[np.complex64] | None\n"
-    "    Output buffer; must hold at least RESAMPLER_MAX_OUT samples.\n"
+    "    Output buffer; must hold at least DP_RESAMPLER_MAX_OUT samples.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -961,7 +961,7 @@ static PyMethodDef ResamplerObj_methods[] = {
     "Returns\n"
     "-------\n"
     "int\n"
-    "    Always RESAMPLER_MAX_OUT.\n" },
+    "    Always DP_RESAMPLER_MAX_OUT.\n" },
   { "execute_ctrl", (PyCFunction)(void *)ResamplerObj_execute_ctrl,
     METH_VARARGS | METH_KEYWORDS,
     "execute_ctrl(x, ctrl, out) -> ndarray\n"
@@ -981,7 +981,7 @@ static PyMethodDef ResamplerObj_methods[] = {
     "    Anything numpy can safely widen to float64 is accepted (float32, a\n"
     "    plain list); a complex array is refused rather than truncated.\n"
     "out : npt.NDArray[np.complex64] | None\n"
-    "    Output buffer; must hold at least RESAMPLER_MAX_OUT samples.\n"
+    "    Output buffer; must hold at least DP_RESAMPLER_MAX_OUT samples.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -1020,7 +1020,7 @@ static PyMethodDef ResamplerObj_methods[] = {
     "Returns\n"
     "-------\n"
     "int\n"
-    "    Always RESAMPLER_MAX_OUT.\n" },
+    "    Always DP_RESAMPLER_MAX_OUT.\n" },
   { "execute_ctrl_pair", (PyCFunction)(void *)ResamplerObj_execute_ctrl_pair,
     METH_VARARGS | METH_KEYWORDS,
     "execute_ctrl_pair(x, ctrl) -> tuple[ndarray, ndarray, ndarray]\n"

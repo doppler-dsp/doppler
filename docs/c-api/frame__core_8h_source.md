@@ -25,13 +25,13 @@ extern "C" {
 #endif
 
 typedef struct {
-    wfm_frame_desc_t d;
-    wfm_frame_desc_layout_t dl;
+    dp_wfm_frame_desc_t d;
+    dp_wfm_frame_desc_layout_t dl;
     int rx_checked;
     int rx_units;
     int rx_ok;
     int rx_symbols;
-    uint8_t *own[WFM_FRAME_MAX_FIELDS];
+    uint8_t *own[DP_WFM_FRAME_MAX_FIELDS];
     uint8_t *one;
     int built;
 /*<<property_struct_fields>>*/
@@ -79,9 +79,9 @@ typedef struct {
     uint32_t ok;        
     uint32_t corrected; 
     uint32_t symbols;   
-} frame_check_t;
+} dp_frame_check_t;
 
-frame_check_t dp_frame_check(dp_frame_state_t *state, const uint8_t *rx_bits, size_t rx_bits_len);
+dp_frame_check_t dp_frame_check(dp_frame_state_t *state, const uint8_t *rx_bits, size_t rx_bits_len);
 
 size_t dp_frame_deframe(dp_frame_state_t *state, const uint8_t *rx_bits, size_t rx_bits_len, uint8_t *out, size_t max_out);
 

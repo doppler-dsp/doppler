@@ -180,7 +180,7 @@ NPRMeasureObj_analyze (NPRMeasureObject *self, PyObject *args, PyObject *kwds)
    * one object may run at once only if its kernel allows it; a
    * teardown waits for a running call (gh-2272). */
   dp_npr_meas_t _r;
-  void      *_jm_h = self->handle;
+  void         *_jm_h = self->handle;
   jm_inflight_enter (&self->_jm_inflight);
   Py_BEGIN_ALLOW_THREADS
     _r = dp_nprmeas_analyze (_jm_h, x, x_len, active_lo, active_hi, notch_lo,

@@ -361,7 +361,8 @@ run_spec_refine (jm_bench_t *bench, const uint8_t *code, const spec_pt_t *pt)
       if (r >= 0)
         times[r] = jm_bench_elapsed_sec (t0, t1);
     }
-  const dp_async_dsss_receiver_status_t st = dp_async_dsss_receiver_status (rx);
+  const dp_async_dsss_receiver_status_t st
+      = dp_async_dsss_receiver_status (rx);
   if (st.state != DP_ASYNC_DSSS_RX_REFINING
       || st.state_samples != (uint64_t)(ITERATIONS + 2) * BLOCK)
     {
@@ -1081,7 +1082,8 @@ fresh_round (const uint8_t *code, const spec_pt_t *pt, bool track,
       now = dp_async_dsss_receiver_status (rx).state;
     }
   (void)sink;
-  return track ? now == DP_ASYNC_DSSS_RX_TRACKING : rx->acq->search->dwells == 1;
+  return track ? now == DP_ASYNC_DSSS_RX_TRACKING
+               : rx->acq->search->dwells == 1;
 }
 
 static int

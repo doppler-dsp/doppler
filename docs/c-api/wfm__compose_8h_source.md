@@ -9,12 +9,12 @@
 
 ```C++
 
-#ifndef WFM_COMPOSE_H
-#define WFM_COMPOSE_H
+#ifndef DP_WFM_COMPOSE_H
+#define DP_WFM_COMPOSE_H
 
 #include "doppler/clib_common.h"
 #include "doppler/wfm_synth/wfm_synth_core.h"
-#include "doppler/wfm/wfm_frame.h" /* wfm_frame_desc_t — a source's frame, described */
+#include "doppler/wfm/wfm_frame.h" /* dp_wfm_frame_desc_t — a source's frame, described */
 #include "doppler/wfm/wfm_data.h" /* a data:LEN payload's source */
 #include "doppler/doppler_channel/doppler_channel_core.h" /* a source's clock Doppler */
 
@@ -24,44 +24,44 @@ extern "C" {
 
 enum
 {
-  WFM_RANGE_FREQ          = 1u << 0, 
-  WFM_RANGE_SNR           = 1u << 1, 
-  WFM_RANGE_LEVEL         = 1u << 2, 
-  WFM_RANGE_FEND          = 1u << 3, 
-  WFM_RANGE_NUM_SAMPLES   = 1u << 4, 
-  WFM_RANGE_OFF_SAMPLES   = 1u << 5, 
-  WFM_RANGE_DELAY_SAMPLES = 1u << 6, 
+  DP_WFM_RANGE_FREQ  = 1u << 0, 
+  DP_WFM_RANGE_SNR   = 1u << 1, 
+  DP_WFM_RANGE_LEVEL = 1u << 2, 
+  DP_WFM_RANGE_FEND  = 1u << 3, 
+  DP_WFM_RANGE_NUM_SAMPLES = 1u << 4, 
+  DP_WFM_RANGE_OFF_SAMPLES = 1u << 5, 
+  DP_WFM_RANGE_DELAY_SAMPLES = 1u << 6, 
   /* Source again, continuing after the segment bits rather than renumbering
      them: the bit index is the draw's stream selector (dp_wfm_draw_range), so
      moving one would change every drawn value in every existing scene. */
-  WFM_RANGE_DOPPLER      = 1u << 7, 
-  WFM_RANGE_DOPPLER_RATE = 1u << 8, 
+  DP_WFM_RANGE_DOPPLER = 1u << 7, 
+  DP_WFM_RANGE_DOPPLER_RATE = 1u << 8, 
 };
 
 typedef enum
 {
-  WFM_DOPPLER_PER_INSTANCE = 0, 
-  WFM_DOPPLER_PERSIST      = 1, 
-} wfm_doppler_lifetime_t;
+  DP_WFM_DOPPLER_PER_INSTANCE = 0, 
+  DP_WFM_DOPPLER_PERSIST = 1, 
+} dp_wfm_doppler_lifetime_t;
 
 typedef enum
 {
-  WFM_SNR_AUTO = 0, 
-  WFM_SNR_FS   = 1, 
-  WFM_SNR_EBNO = 2, 
-  WFM_SNR_ESNO = 3, 
-} wfm_snr_mode_t;
+  DP_WFM_SNR_AUTO = 0, 
+  DP_WFM_SNR_FS   = 1, 
+  DP_WFM_SNR_EBNO = 2, 
+  DP_WFM_SNR_ESNO = 3, 
+} dp_wfm_snr_mode_t;
 
 typedef enum
 {
-  WFM_BITMOD_NONE = 0, 
-  WFM_BITMOD_BPSK = 1, 
-  WFM_BITMOD_QPSK = 2, 
-} wfm_bitmod_t;
+  DP_WFM_BITMOD_NONE = 0, 
+  DP_WFM_BITMOD_BPSK = 1, 
+  DP_WFM_BITMOD_QPSK = 2, 
+} dp_wfm_bitmod_t;
 
-#define WFM_WINDOW_UNSET SIZE_MAX
+#define DP_WFM_WINDOW_UNSET SIZE_MAX
 
-#define WFM_SEGMENT_FS_DEFAULT 1.0
+#define DP_WFM_SEGMENT_FS_DEFAULT 1.0
 
 typedef struct {
     int type;        
@@ -83,7 +83,8 @@ typedef struct {
     int pulse;       
     double rrc_beta; 
     int rrc_span;    
-    unsigned ranged; 
+    unsigned
+           ranged; 
     double freq_hi;  
     double snr_hi;   
     double level_hi; 
@@ -104,23 +105,23 @@ typedef struct {
     double doppler_hi;    
     double doppler_rate_hi; 
     int doppler_lifetime; 
-    const wfm_frame_desc_t *frame;
+    const dp_wfm_frame_desc_t *frame;
 
     /* type=dsss: the two-code burst geometry (dp_wfm_dsss_desc_chips). The
        payload is a data source (`data` / `data_from_file`, below). */
-    /* The three sequences a framed source carries. `wfm_seq_t` already names
-       "a run of bits, however produced" -- LITERAL plus the generated PN /
-       GOLD / DOTTED kinds and their parameters -- so carrying it here is
+    /* The three sequences a framed source carries. `dp_wfm_seq_t` already
+       names "a run of bits, however produced" -- LITERAL plus the generated PN
+       / GOLD / DOTTED kinds and their parameters -- so carrying it here is
        what lets a face spell a generated one (gh-762). The literal case is
-       `kind = WFM_SEQ_LITERAL`, which is what every one of these was before,
-       so today's callers describe exactly what they described.
+       `kind = DP_WFM_SEQ_LITERAL`, which is what every one of these was
+       before, so today's callers describe exactly what they described.
 
-       OWNERSHIP: a source OWNS its `.bits`. `wfm_seq_t` declares them
+       OWNERSHIP: a source OWNS its `.bits`. `dp_wfm_seq_t` declares them
        `const uint8_t *` because a frame DESCRIPTOR borrows them, and the
        borrowing consumer is the common one; the owner casts to free. */
-    wfm_seq_t acq_code;  
+    dp_wfm_seq_t acq_code;  
     size_t acq_reps;   
-    wfm_seq_t data_code; 
+    dp_wfm_seq_t data_code; 
     /* type=dsss, CONTINUOUS mode: a data-symbol rate independent of the code
        epoch rate selects the continuous form (dp_wfm_synth_set_dsss_cont) over
        the burst form above -- one waveform type, one discriminator, rather
@@ -134,14 +135,14 @@ typedef struct {
        table of what a source is). It is EITHER `data` (a Field, or a bit
        array in Python) OR `data_from_file` (a file, or `-` for stdin):
        one declaration makes the pair exclusive on every face. */
-    wfm_seq_t data;  
+    dp_wfm_seq_t data;  
     size_t data_len;   
-    wfm_seq_t fill;  
+    dp_wfm_seq_t fill;  
     const char *data_from_file; 
-    wfm_seq_t retired_bits; 
-    wfm_seq_t retired_sync; 
-    wfm_seq_t retired_crc; 
-    wfm_data_stats_t data_sent; 
+    dp_wfm_seq_t retired_bits; 
+    dp_wfm_seq_t retired_sync; 
+    dp_wfm_seq_t retired_crc; 
+    dp_wfm_data_stats_t data_sent; 
     size_t code_only_symbols; 
     size_t frame_symbols; 
     int wlan; 
@@ -155,11 +156,11 @@ typedef struct {
     int standard; 
     int cell_id; 
     int control_symbols; 
-    wfm_seq_t mac_header; 
-} wfm_source_t;
+    dp_wfm_seq_t mac_header; 
+} dp_wfm_source_t;
 
 typedef struct {
-    wfm_source_t *sources; 
+    dp_wfm_source_t *sources; 
     size_t n_sources;      
     double fs;           
     size_t num_samples;  
@@ -169,9 +170,10 @@ typedef struct {
     size_t off_samples_hi; 
     size_t repeats;
     size_t delay_samples;
-    size_t delay_samples_hi; 
+    size_t
+        delay_samples_hi; 
     int gap_noise;
-} wfm_segment_t;
+} dp_wfm_segment_t;
 
 typedef struct {
     size_t seg;      
@@ -180,10 +182,10 @@ typedef struct {
     size_t delay;    
     size_t on;       
     size_t off;      
-} wfm_span_t;
+} dp_wfm_span_t;
 
-size_t dp_wfm_compose_spans(const wfm_segment_t *segs, size_t n_segs,
-                         wfm_span_t *out, size_t cap);
+size_t dp_wfm_compose_spans(const dp_wfm_segment_t *segs, size_t n_segs,
+                         dp_wfm_span_t *out, size_t cap);
 
 typedef struct {
     size_t seg;      
@@ -202,35 +204,35 @@ typedef struct {
        instance actually flew is only ever knowable here. */
     double doppler;      
     double doppler_rate; 
-} wfm_draw_t;
+} dp_wfm_draw_t;
 
-size_t dp_wfm_compose_draws(const wfm_segment_t *segs, size_t n_segs,
-                         wfm_draw_t *out, size_t cap);
+size_t dp_wfm_compose_draws(const dp_wfm_segment_t *segs, size_t n_segs,
+                         dp_wfm_draw_t *out, size_t cap);
 
-char *dp_wfm_draws_json(const wfm_segment_t *segs, size_t n_segs);
+char *dp_wfm_draws_json(const dp_wfm_segment_t *segs, size_t n_segs);
 
-int dp_wfm_resolve_noise(wfm_segment_t *segs, size_t n);
+int dp_wfm_resolve_noise(dp_wfm_segment_t *segs, size_t n);
 
-int dp_wfm_segment_snr_and_level(const wfm_segment_t *g);
+int dp_wfm_segment_snr_and_level(const dp_wfm_segment_t *g);
 
 double dp_wfm_snr_over_fs(int snr_mode, int type, int sps, size_t sf,
                        double sym_span, double snr);
 
-double dp_wfm_source_create_snr(const wfm_source_t *src, double fs, double snr,
-                             int *snr_mode);
+double dp_wfm_source_create_snr (const dp_wfm_source_t *src, double fs,
+                                 double snr, int *snr_mode);
 
-int dp_wfm_source_attach_dsss(dp_wfm_synth_state_t *syn, const wfm_source_t *src,
+int dp_wfm_source_attach_dsss(dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src,
                            double fs);
 
-int dp_wfm_source_has_frame(const wfm_source_t *src);
+int dp_wfm_source_has_frame(const dp_wfm_source_t *src);
 
-size_t dp_wfm_source_dsss_nchips(const wfm_source_t *src);
+size_t dp_wfm_source_dsss_nchips(const dp_wfm_source_t *src);
 
-double dp_wfm_source_dsss_cps(const wfm_source_t *src, double fs);
+double dp_wfm_source_dsss_cps(const dp_wfm_source_t *src, double fs);
 
-const char *dp_wfm_source_frame_error(const wfm_source_t *src);
+const char *dp_wfm_source_frame_error(const dp_wfm_source_t *src);
 
-const char *dp_wfm_source_error(const wfm_source_t *src);
+const char *dp_wfm_source_error(const dp_wfm_source_t *src);
 
 extern const char dp_wfm_why_pn_poly[];
 
@@ -243,145 +245,150 @@ extern const char dp_wfm_why_retired_bits[];
 extern const char dp_wfm_why_retired_sync[];
 extern const char dp_wfm_why_retired_crc[];
 
-const char *dp_wfm_source_to_synth_error(const wfm_source_t *src, double fs);
+const char *dp_wfm_source_to_synth_error (const dp_wfm_source_t *src,
+                                          double                 fs);
 
-const char *dp_wfm_ofdm_fs_error(const wfm_source_t *src, double fs);
+const char *dp_wfm_ofdm_fs_error(const dp_wfm_source_t *src, double fs);
 
-size_t dp_wfm_source_window(const wfm_source_t *src, double fs);
+size_t dp_wfm_source_window(const dp_wfm_source_t *src, double fs);
 
-const char *dp_wfm_source_ofdm_defaults(const wfm_source_t *src, double fs,
-                                        wfm_source_t *out, double *fs_out);
+const char *dp_wfm_source_ofdm_defaults(const dp_wfm_source_t *src, double fs,
+                                        dp_wfm_source_t *out, double *fs_out);
 
-int dp_wfm_source_constellation(const wfm_source_t *src, double fs);
+int dp_wfm_source_constellation(const dp_wfm_source_t *src, double fs);
 
-int dp_wfm_source_control_symbols(const wfm_source_t *src, double fs);
+int dp_wfm_source_control_symbols(const dp_wfm_source_t *src, double fs);
 
-int dp_wfm_source_code_rate(const wfm_source_t *src, double fs);
+int dp_wfm_source_code_rate(const dp_wfm_source_t *src, double fs);
 
-const char *dp_wfm_source_set_constellation(wfm_source_t *src,
+const char *dp_wfm_source_set_constellation(dp_wfm_source_t *src,
                                             int           constellation);
 
-const char *dp_wfm_source_set_code_rate(wfm_source_t *src, int code_rate);
+const char *dp_wfm_source_set_code_rate(dp_wfm_source_t *src, int code_rate);
 
-const char *dp_wfm_source_set_wlan(wfm_source_t *src, int wlan);
+const char *dp_wfm_source_set_wlan(dp_wfm_source_t *src, int wlan);
 
-const char *dp_wfm_source_set_type(wfm_source_t *src, int type);
+const char *dp_wfm_source_set_type(dp_wfm_source_t *src, int type);
 
-const char *dp_wfm_source_set_bandwidth(wfm_source_t *src, double bandwidth);
+const char *dp_wfm_source_set_bandwidth (dp_wfm_source_t *src,
+                                         double           bandwidth);
 
-const char *dp_wfm_source_set_standard(wfm_source_t *src, int standard);
+const char *dp_wfm_source_set_standard(dp_wfm_source_t *src, int standard);
 
-const char *dp_wfm_source_rate_why(const wfm_source_t *src);
+const char *dp_wfm_source_rate_why(const dp_wfm_source_t *src);
 
-int dp_wfm_source_mac(const wfm_source_t *src, double fs);
+int dp_wfm_source_mac(const dp_wfm_source_t *src, double fs);
 
-double dp_wfm_source_fs(const wfm_source_t *src, double fs);
+double dp_wfm_source_fs(const dp_wfm_source_t *src, double fs);
 
-double dp_wfm_segment_fs(const wfm_segment_t *seg, double fs);
+double dp_wfm_segment_fs(const dp_wfm_segment_t *seg, double fs);
 
-size_t dp_wfm_source_acq_code_bits(const wfm_source_t *src, double fs,
+size_t dp_wfm_source_acq_code_bits(const dp_wfm_source_t *src, double fs,
                                    uint8_t *out, size_t max);
-size_t dp_wfm_source_data_code_bits(const wfm_source_t *src, double fs,
+size_t dp_wfm_source_data_code_bits(const dp_wfm_source_t *src, double fs,
                                     uint8_t *out, size_t max);
-size_t dp_wfm_source_data_bits(const wfm_source_t *src, double fs,
+size_t dp_wfm_source_data_bits(const dp_wfm_source_t *src, double fs,
                                uint8_t *out, size_t max);
-size_t dp_wfm_source_fill_bits(const wfm_source_t *src, double fs,
+size_t dp_wfm_source_fill_bits(const dp_wfm_source_t *src, double fs,
                                uint8_t *out, size_t max);
-size_t dp_wfm_source_mac_header_bits(const wfm_source_t *src, double fs,
+size_t dp_wfm_source_mac_header_bits(const dp_wfm_source_t *src, double fs,
                                      uint8_t *out, size_t max);
 
-double dp_wfm_source_bandwidth(const wfm_source_t *src);
+double dp_wfm_source_bandwidth(const dp_wfm_source_t *src);
 
-unsigned dp_wfm_source_oversample(const wfm_source_t *src, double fs,
+unsigned dp_wfm_source_oversample(const dp_wfm_source_t *src, double fs,
                                   const char **why);
 
 int dp_wfm_source_attach_ofdm(dp_wfm_synth_state_t *syn,
-                              const wfm_source_t *src, double fs,
+                              const dp_wfm_source_t *src, double fs,
                               uint32_t seed);
 
-int dp_wfm_source_attach_frame(dp_wfm_synth_state_t *syn, const wfm_source_t *src);
+int dp_wfm_source_attach_frame(dp_wfm_synth_state_t *syn, const dp_wfm_source_t *src);
 
-int dp_wfm_synth_attach_data(dp_wfm_synth_state_t *syn, const wfm_frame_desc_t *d,
-                             const wfm_frame_ops_t *ops, wfm_data_src_t *src,
-                             wfm_data_pacing_t pacing, int modulation);
+int dp_wfm_synth_attach_data (dp_wfm_synth_state_t      *syn,
+                              const dp_wfm_frame_desc_t *d,
+                              const dp_wfm_frame_ops_t  *ops,
+                              dp_wfm_data_src_t         *src,
+                              dp_wfm_data_pacing_t pacing, int modulation);
 
 void dp_wfm_synth_set_data_pacing(dp_wfm_synth_state_t *syn,
-                                  wfm_data_pacing_t pacing);
+                                  dp_wfm_data_pacing_t pacing);
 
-const char *dp_wfm_scene_error(const wfm_segment_t *segs, size_t n_segs,
+const char *dp_wfm_scene_error(const dp_wfm_segment_t *segs, size_t n_segs,
                                int repeat, int continuous);
 
 extern const char dp_wfm_why_dsss_cont_rate[];
 
 extern const char dp_wfm_why_snr_and_level[];
 
-#define WFM_NUM_SAMPLES_PLAIN ((size_t)1024)
+#define DP_WFM_NUM_SAMPLES_PLAIN ((size_t)1024)
 
-int dp_wfm_segment_sets_length(const wfm_segment_t *seg);
+int dp_wfm_segment_sets_length(const dp_wfm_segment_t *seg);
 
 extern const char dp_wfm_why_count_derived[];
 
 
-int dp_wfm_source_data_is_stream(const wfm_source_t *src);
+int dp_wfm_source_data_is_stream(const dp_wfm_source_t *src);
 
-uint64_t dp_wfm_source_data_samples(const wfm_source_t *src, double fs,
+uint64_t dp_wfm_source_data_samples(const dp_wfm_source_t *src, double fs,
                                     uint64_t frames);
 
-uint64_t dp_wfm_source_data_frames(const wfm_source_t *src);
+uint64_t dp_wfm_source_data_frames(const dp_wfm_source_t *src);
 
-const wfm_data_src_t *dp_wfm_synth_data_source(const dp_wfm_synth_state_t *syn);
+const dp_wfm_data_src_t *dp_wfm_synth_data_source(const dp_wfm_synth_state_t *syn);
 
-int dp_wfm_source_synth_type(const wfm_source_t *src);
+int dp_wfm_source_synth_type(const dp_wfm_source_t *src);
 
-dp_wfm_synth_state_t *dp_wfm_compose_build_synth(const wfm_source_t *src, double fs,
+dp_wfm_synth_state_t *dp_wfm_compose_build_synth(const dp_wfm_source_t *src, double fs,
                                            size_t on_len, double freq,
                                            double snr, double f_end,
                                            unsigned epoch, int seed_advance,
                                            size_t instance);
 
-typedef struct wfm_render wfm_render_t;
+typedef struct dp_wfm_render dp_wfm_render_t;
 
-wfm_render_t *dp_wfm_compose_build_render(const wfm_source_t *src, double fs,
-                                       size_t on_len, double freq, double snr,
-                                       double f_end, double doppler,
-                                       double doppler_rate, unsigned epoch,
-                                       int seed_advance, size_t instance,
-                                       dp_doppler_channel_state_t *borrow);
+dp_wfm_render_t *
+dp_wfm_compose_build_render (const dp_wfm_source_t *src, double fs,
+                             size_t on_len, double freq, double snr,
+                             double f_end, double doppler, double doppler_rate,
+                             unsigned epoch, int seed_advance, size_t instance,
+                             dp_doppler_channel_state_t *borrow);
 
-void dp_wfm_render_steps(wfm_render_t *r, float _Complex *dst, size_t n);
+void dp_wfm_render_steps(dp_wfm_render_t *r, float _Complex *dst, size_t n);
 
-void dp_wfm_render_noise_steps(wfm_render_t *r, float _Complex *dst, size_t n);
+void dp_wfm_render_noise_steps (dp_wfm_render_t *r, float _Complex *dst,
+                                size_t n);
 
-typedef void (*wfm_feed_fn)(void *ctx, float _Complex *dst, size_t n,
+typedef void (*dp_wfm_feed_fn)(void *ctx, float _Complex *dst, size_t n,
                             int signal);
 
-wfm_render_t *dp_wfm_render_from_feed(
-    const wfm_source_t *src, double fs, double doppler, double doppler_rate,
+dp_wfm_render_t *dp_wfm_render_from_feed(
+    const dp_wfm_source_t *src, double fs, double doppler, double doppler_rate,
     dp_doppler_channel_state_t *borrow, size_t delay, size_t on,
-    wfm_feed_fn feed, void *feed_ctx);
+    dp_wfm_feed_fn feed, void *feed_ctx);
 
 dp_doppler_channel_state_t *dp_wfm_compose_persist_channel(
-    const wfm_source_t *src, double fs, double doppler, double doppler_rate,
+    const dp_wfm_source_t *src, double fs, double doppler, double doppler_rate,
     dp_doppler_channel_state_t **slot);
 
-void dp_wfm_render_set_input_timeline(wfm_render_t *r, size_t delay,
+void dp_wfm_render_set_input_timeline(dp_wfm_render_t *r, size_t delay,
                                       size_t on);
 
-void dp_wfm_render_destroy(wfm_render_t *r);
+void dp_wfm_render_destroy(dp_wfm_render_t *r);
 
 typedef enum
 {
-  WFM_SEED_ADVANCE_NONE  = 0, 
-  WFM_SEED_ADVANCE_NOISE = 1, 
-  WFM_SEED_ADVANCE_ALL   = 2, 
-} wfm_seed_advance_t;
+  DP_WFM_SEED_ADVANCE_NONE  = 0, 
+  DP_WFM_SEED_ADVANCE_NOISE = 1, 
+  DP_WFM_SEED_ADVANCE_ALL   = 2, 
+} dp_wfm_seed_advance_t;
 
-typedef struct wfm_compose_state dp_wfm_compose_state_t;
+typedef struct dp_wfm_compose_state dp_wfm_compose_state_t;
 
 dp_wfm_compose_state_t *dp_wfm_compose_create(
-    const wfm_segment_t *segs, size_t n_segs, int repeat, int continuous);
+    const dp_wfm_segment_t *segs, size_t n_segs, int repeat, int continuous);
 
-dp_wfm_compose_state_t *dp_wfm_compose_create_why(const wfm_segment_t *segs,
+dp_wfm_compose_state_t *dp_wfm_compose_create_why(const dp_wfm_segment_t *segs,
                                                   size_t n_segs, int repeat,
                                                   int continuous,
                                                   const char **why);
@@ -389,7 +396,7 @@ dp_wfm_compose_state_t *dp_wfm_compose_create_why(const wfm_segment_t *segs,
 void dp_wfm_compose_set_seed_advance(dp_wfm_compose_state_t *state, int mode);
 
 void dp_wfm_compose_set_data_pacing(dp_wfm_compose_state_t *state,
-                                    wfm_data_pacing_t pacing);
+                                    dp_wfm_data_pacing_t pacing);
 
 int dp_wfm_compose_seed_advance(const dp_wfm_compose_state_t *state);
 
@@ -400,7 +407,7 @@ size_t dp_wfm_compose_execute_rate(dp_wfm_compose_state_t *state,
                                    float _Complex *out, size_t max,
                                    double *fs);
 
-static inline double dp_wfm_scene_fs(const wfm_segment_t *segs,
+static inline double dp_wfm_scene_fs(const dp_wfm_segment_t *segs,
                                      size_t n_segs)
 {
     if (!segs || n_segs == 0)
@@ -413,22 +420,22 @@ static inline double dp_wfm_scene_fs(const wfm_segment_t *segs,
 
 void dp_wfm_compose_destroy(dp_wfm_compose_state_t *state);
 
-const wfm_segment_t *dp_wfm_compose_segments(const dp_wfm_compose_state_t *state,
+const dp_wfm_segment_t *dp_wfm_compose_segments(const dp_wfm_compose_state_t *state,
                                           size_t *n_out, int *repeat,
                                           int *continuous);
 
-typedef struct wfm_scene_ops
+typedef struct dp_wfm_scene_ops
 {
-  const wfm_segment_t *(*segments)(const dp_wfm_compose_state_t *state,
+  const dp_wfm_segment_t *(*segments)(const dp_wfm_compose_state_t *state,
                                    size_t *n_out, int *repeat,
                                    int *continuous);
-} wfm_scene_ops_t;
+} dp_wfm_scene_ops_t;
 
-static inline const wfm_segment_t *
+static inline const dp_wfm_segment_t *
 dp_wfm_scene_segments(const dp_wfm_compose_state_t *scene, size_t *n_out)
 {
-  const wfm_scene_ops_t *ops
-      = *(const wfm_scene_ops_t *const *)(const void *)scene;
+  const dp_wfm_scene_ops_t *ops
+      = *(const dp_wfm_scene_ops_t *const *)(const void *)scene;
   return ops->segments(scene, n_out, NULL, NULL);
 }
 
@@ -439,16 +446,18 @@ dp_wfm_scene_segments(const dp_wfm_compose_state_t *scene, size_t *n_out)
  * Use `wfmgen json-template` for a ready-to-edit example covering all fields.
  */
 
-char *dp_wfm_spec_to_json(const wfm_segment_t *segs, size_t n_segs, int repeat,
-                       int continuous, int seed_advance, double headroom);
+char *dp_wfm_spec_to_json (const dp_wfm_segment_t *segs, size_t n_segs,
+                           int repeat, int continuous, int seed_advance,
+                           double headroom);
 
 double dp_wfm_spec_headroom(const char *json);
 
 char *dp_wfm_spec_template_json(void);
 
-wfm_frame_desc_t *dp_wfm_frame_from_json(const char *json, const char **why);
+dp_wfm_frame_desc_t *dp_wfm_frame_from_json (const char  *json,
+                                             const char **why);
 
-void dp_wfm_frame_free(wfm_frame_desc_t *d);
+void dp_wfm_frame_free(dp_wfm_frame_desc_t *d);
 
 size_t dp_wfm_source_sync_refuse_text(const char *text, uint8_t *out,
                                       size_t max_out, const char **why);
@@ -456,19 +465,21 @@ size_t dp_wfm_source_sync_refuse_text(const char *text, uint8_t *out,
 size_t dp_wfm_source_crc_refuse_text(const char *text, uint8_t *out,
                                      size_t max_out, const char **why);
 
-const char *dp_wfm_framing_flags_error(const wfm_source_t *src);
+const char *dp_wfm_framing_flags_error(const dp_wfm_source_t *src);
 
-int dp_wfm_source_common_frame(const wfm_source_t *src, const wfm_seq_t *sync,
-                               int crc, wfm_frame_desc_t *d);
+int dp_wfm_source_common_frame (const dp_wfm_source_t *src,
+                                const dp_wfm_seq_t *sync, int crc,
+                                dp_wfm_frame_desc_t *d);
 
 size_t dp_wfm_source_bits_refuse_text(const char *text, uint8_t *out,
                                       size_t max_out, const char **why);
 
-wfm_frame_desc_t *dp_wfm_frame_refuse_text(const char *text, const char **why);
+dp_wfm_frame_desc_t *dp_wfm_frame_refuse_text (const char  *text,
+                                               const char **why);
 
-char *dp_wfm_frame_to_json(const wfm_frame_desc_t *d);
+char *dp_wfm_frame_to_json(const dp_wfm_frame_desc_t *d);
 
-wfm_frame_desc_t *dp_wfm_frame_copy(const wfm_frame_desc_t *d);
+dp_wfm_frame_desc_t *dp_wfm_frame_copy(const dp_wfm_frame_desc_t *d);
 
 dp_wfm_compose_state_t *dp_wfm_compose_from_json(const char *json);
 
@@ -493,7 +504,7 @@ dp_wfm_compose_state_t *dp_wfm_compose_from_file_why(const char *path,
 }
 #endif
 
-#endif /* WFM_COMPOSE_H */
+#endif /* DP_WFM_COMPOSE_H */
 ```
 
 

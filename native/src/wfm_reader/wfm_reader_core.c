@@ -46,19 +46,20 @@ static const char   FMTCH[5]
    SCALE[] here; it and the writer's copy and wfm_sink's literals were three
    statements of one constant, which is how they came to disagree with the
    cvt converters (doppler#1117). */
-static const dp_sample_type_t STYPE_FMT[5] = { DP_CF32, DP_CF64, DP_CI32, DP_CI16, DP_CI8 };
+static const dp_sample_type_t STYPE_FMT[5]
+    = { DP_CF32, DP_CF64, DP_CI32, DP_CI16, DP_CI8 };
 
 struct dp_wfm_reader_state
 {
-  FILE          *fp;
-  int            file_type;   /* dp_wfm_filetype_t */
-  int            sample_type; /* 0..4 */
-  int            mode;        /* dp_wfm_mode_t: 0 complex, 1 scalar */
-  int            endian;      /* 0 le, 1 be */
-  double         fs, fc;      /* Hz; 0 if unknown */
-  size_t         num_samples; /* total complex samples; 0 if unknown */
-  uint8_t       *scratch;     /* read buffer for binary file types */
-  size_t         scratch_cap;
+  FILE             *fp;
+  int               file_type;   /* dp_wfm_filetype_t */
+  int               sample_type; /* 0..4 */
+  int               mode;        /* dp_wfm_mode_t: 0 complex, 1 scalar */
+  int               endian;      /* 0 le, 1 be */
+  double            fs, fc;      /* Hz; 0 if unknown */
+  size_t            num_samples; /* total complex samples; 0 if unknown */
+  uint8_t          *scratch;     /* read buffer for binary file types */
+  size_t            scratch_cap;
   dp_wfm_keyword_t *kw; /* decoded extended-header keywords (BLUE only) */
   /* The sidecar's `annotations` array as JSON text, re-printed by cJSON
      (numbers at 15 significant digits when within one ulp), or NULL when there
@@ -71,7 +72,7 @@ struct dp_wfm_reader_state
      marshaller, and `header` and `keywords` can never disagree about how a
      double or an ASCII field is turned into a Python object. */
   dp_wfm_keyword_t *hdr;
-  size_t         nhdr;
+  size_t            nhdr;
   /* BLUE declares its payload length, and anything after it (an extended
      header, X-Midas slack) is NOT samples. `bounded` says the limit is known;
      `remaining` counts down the samples still owed. Raw/CSV/SigMF run to EOF,
@@ -284,9 +285,9 @@ kw_append (dp_wfm_reader_state_t *r, const char *tag, char type, size_t count,
   dp_wfm_keyword_t *p = dp_reallocn (r->kw, r->nkw + 1u, sizeof *p);
   if (!p)
     return;
-  r->kw            = p;
+  r->kw               = p;
   dp_wfm_keyword_t *k = &r->kw[r->nkw];
-  k->value         = (uint8_t *)dp_mallocn (count, esz);
+  k->value            = (uint8_t *)dp_mallocn (count, esz);
   if (!k->value)
     return;
   snprintf (k->tag, sizeof k->tag, "%s", tag);
@@ -310,9 +311,9 @@ hdr_add (dp_wfm_reader_state_t *r, const char *tag, char type, size_t count,
   dp_wfm_keyword_t *p = dp_reallocn (r->hdr, r->nhdr + 1u, sizeof *p);
   if (!p)
     return;
-  r->hdr           = p;
+  r->hdr              = p;
   dp_wfm_keyword_t *k = &r->hdr[r->nhdr];
-  k->value         = (uint8_t *)dp_mallocn (count, esz);
+  k->value            = (uint8_t *)dp_mallocn (count, esz);
   if (!k->value)
     return;
   snprintf (k->tag, sizeof k->tag, "%s", tag);
@@ -437,7 +438,7 @@ load_keywords (dp_wfm_reader_state_t *r, FILE *hf, long ext_off,
   while (off + 8 <= got)
     {
       dp_wfm_keyword_t kw;
-      size_t        used = 0;
+      size_t           used = 0;
       int rc = dp_wfm_kw_decode (blob + off, got - off, r->endian, &kw, &used);
       if (rc < 0 || used == 0)
         break; /* malformed: keep what we have, stop walking */
@@ -1587,7 +1588,8 @@ dp_wfm_reader_read_follow (dp_wfm_reader_state_t *r, size_t n,
               return ncsv;
             }
         }
-      size_t avail = (r->file_type == DP_WFM_FT_CSV) ? 0 : follow_available (r);
+      size_t avail
+          = (r->file_type == DP_WFM_FT_CSV) ? 0 : follow_available (r);
       if (avail > 0)
         {
           /* Drain outranks the stop: data already in the file is returned
@@ -1630,7 +1632,8 @@ dp_wfm_reader_read_follow (dp_wfm_reader_state_t *r, size_t n,
       budget         = (slept >= budget) ? 0 : budget - slept;
       if (budget == 0)
         {
-          r->ending = stopping ? DP_WFM_FOLLOW_INTERRUPTED : DP_WFM_FOLLOW_TIMEOUT;
+          r->ending
+              = stopping ? DP_WFM_FOLLOW_INTERRUPTED : DP_WFM_FOLLOW_TIMEOUT;
           return 0;
         }
     }

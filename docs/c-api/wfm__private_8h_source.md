@@ -9,23 +9,23 @@
 
 ```C++
 
-#ifndef WFM_PRIVATE_H
-#define WFM_PRIVATE_H
+#ifndef DP_WFM_PRIVATE_H
+#define DP_WFM_PRIVATE_H
 
 #include <stddef.h>
 
 #include "doppler/arith/arith_core.h"
 
 #if defined(__GNUC__) || defined(__clang__)
-#define WFM_NOINLINE __attribute__((noinline))
+#define DP_WFM_NOINLINE __attribute__((noinline))
 #elif defined(_MSC_VER)
-#define WFM_NOINLINE __declspec(noinline)
+#define DP_WFM_NOINLINE __declspec(noinline)
 #else
-#define WFM_NOINLINE
+#define DP_WFM_NOINLINE
 #endif
 
-static WFM_NOINLINE void
-wfm_add_scaled (float _Complex *restrict out, const float _Complex *restrict in,
+static DP_WFM_NOINLINE void
+dp_wfm_add_scaled (float _Complex *restrict out, const float _Complex *restrict in,
                 size_t n, float gain)
 {
   for (size_t i = 0; i < n; i++)
@@ -33,13 +33,13 @@ wfm_add_scaled (float _Complex *restrict out, const float _Complex *restrict in,
 }
 
 static inline void
-wfm_mix_carrier (float _Complex *restrict out,
+dp_wfm_mix_carrier (float _Complex *restrict out,
                  const float _Complex *restrict carrier, size_t n)
 {
   dp_cmul_cf32 (out, n, carrier, n, out);
 }
 
-#endif /* WFM_PRIVATE_H */
+#endif /* DP_WFM_PRIVATE_H */
 ```
 
 

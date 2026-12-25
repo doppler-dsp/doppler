@@ -30,10 +30,10 @@ _Measure module — shared result structs and module-level helpers._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**imd\_meas\_t**](structimd__meas__t.md) <br>_Two-tone intermodulation result (IMD2/IMD3/TOI)._  |
-| struct | [**npr\_meas\_t**](structnpr__meas__t.md) <br>_Noise Power Ratio (notched-noise loading) result._  |
-| struct | [**time\_stats\_t**](structtime__stats__t.md) <br>_Time-domain capture statistics (AC-coupled crest/PAPR)._  |
-| struct | [**tone\_meas\_t**](structtone__meas__t.md) <br>_Single-tone dynamic-measurement bag._  |
+| struct | [**dp\_imd\_meas\_t**](structdp__imd__meas__t.md) <br>_Two-tone intermodulation result (IMD2/IMD3/TOI)._  |
+| struct | [**dp\_npr\_meas\_t**](structdp__npr__meas__t.md) <br>_Noise Power Ratio (notched-noise loading) result._  |
+| struct | [**dp\_time\_stats\_t**](structdp__time__stats__t.md) <br>_Time-domain capture statistics (AC-coupled crest/PAPR)._  |
+| struct | [**dp\_tone\_meas\_t**](structdp__tone__meas__t.md) <br>_Single-tone dynamic-measurement bag._  |
 
 
 
@@ -70,8 +70,8 @@ _Measure module — shared result structs and module-level helpers._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
-|  double | [**measure\_dr\_from\_bits**](#function-measure_dr_from_bits) (size\_t bits) <br>_Default dynamic-range target (dB) implied by an ADC bit depth._  |
-|  double | [**measure\_resolve\_dr**](#function-measure_resolve_dr) (double dynamic\_range\_db, size\_t bits) <br>_Resolve the dynamic-range target from the override/bits/default chain._  |
+|  double | [**dp\_measure\_dr\_from\_bits**](#function-dp_measure_dr_from_bits) (size\_t bits) <br>_Default dynamic-range target (dB) implied by an ADC bit depth._  |
+|  double | [**dp\_measure\_resolve\_dr**](#function-dp_measure_resolve_dr) (double dynamic\_range\_db, size\_t bits) <br>_Resolve the dynamic-range target from the override/bits/default chain._  |
 
 
 
@@ -101,10 +101,10 @@ _Measure module — shared result structs and module-level helpers._ [More...](#
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**MEASURE\_DR\_DEFAULT\_DB**](measure__core_8h.md#define-measure_dr_default_db)  `120.0`<br>_Dynamic-range target (dB) when neither_ `bits` _nor an explicit override is given (general DUT): deep enough for ~19-bit measurements. The fallback of measure\_resolve\_dr()._ |
-| define  | [**MEASURE\_DR\_MARGIN\_DB**](measure__core_8h.md#define-measure_dr_margin_db)  `12.0`<br>_Sidelobe headroom (dB) below the ideal converter SNR._  |
-| define  | [**MEASURE\_PAD**](measure__core_8h.md#define-measure_pad)  `2u`<br>_Zero-pad factor every measurement object hands its PSD core: nfft = next\_pow\_two(n \* MEASURE\_PAD), so a capture of n samples is transformed at no less than twice its own length._  |
-| define  | [**MEASURE\_SPUR\_SIDELOBES**](measure__core_8h.md#define-measure_spur_sidelobes)  `1.0`<br>_Extra main-lobe widths excluded past the first null when searching for spurs (or, in IMDMeasure, for the second tone), so a component's near-in sidelobes are never mistaken for a spur._  |
+| define  | [**DP\_MEASURE\_DR\_DEFAULT\_DB**](measure__core_8h.md#define-dp_measure_dr_default_db)  `120.0`<br>_Dynamic-range target (dB) when neither_ `bits` _nor an explicit override is given (general DUT): deep enough for ~19-bit measurements. The fallback of dp\_measure\_resolve\_dr()._ |
+| define  | [**DP\_MEASURE\_DR\_MARGIN\_DB**](measure__core_8h.md#define-dp_measure_dr_margin_db)  `12.0`<br>_Sidelobe headroom (dB) below the ideal converter SNR._  |
+| define  | [**DP\_MEASURE\_PAD**](measure__core_8h.md#define-dp_measure_pad)  `2u`<br>_Zero-pad factor every measurement object hands its PSD core: nfft = next\_pow\_two(n \* DP\_MEASURE\_PAD), so a capture of n samples is transformed at no less than twice its own length._  |
+| define  | [**DP\_MEASURE\_SPUR\_SIDELOBES**](measure__core_8h.md#define-dp_measure_spur_sidelobes)  `1.0`<br>_Extra main-lobe widths excluded past the first null when searching for spurs (or, in IMDMeasure, for the second tone), so a component's near-in sidelobes are never mistaken for a spur._  |
 
 ## Detailed Description
 
@@ -256,7 +256,7 @@ size_t dp_measure_rec_nfft (
 
 
 
-The same rule the measurement objects apply (with pad = [**MEASURE\_PAD**](measure__core_8h.md#define-measure_pad)), exposed so a caller can plan an FFT size before building an analyser.
+The same rule the measurement objects apply (with pad = [**DP\_MEASURE\_PAD**](measure__core_8h.md#define-dp_measure_pad)), exposed so a caller can plan an FFT size before building an analyser.
 
 
 
@@ -285,18 +285,18 @@ The smallest power of two &gt;= n \* pad (1 when n is 0).
 
 
 
-### function measure\_dr\_from\_bits 
+### function dp\_measure\_dr\_from\_bits 
 
 _Default dynamic-range target (dB) implied by an ADC bit depth._ 
 ```C++
-static inline double measure_dr_from_bits (
+static inline double dp_measure_dr_from_bits (
     size_t bits
 ) 
 ```
 
 
 
-Ideal quantisation SNR is 6.02\*bits + 1.76 dB; add MEASURE\_DR\_MARGIN\_DB of headroom so the window's first sidelobe sits below the converter's own floor.
+Ideal quantisation SNR is 6.02\*bits + 1.76 dB; add DP\_MEASURE\_DR\_MARGIN\_DB of headroom so the window's first sidelobe sits below the converter's own floor.
 
 
 
@@ -322,11 +322,11 @@ Dynamic-range / sidelobe-attenuation target in dB.
 
 
 
-### function measure\_resolve\_dr 
+### function dp\_measure\_resolve\_dr 
 
 _Resolve the dynamic-range target from the override/bits/default chain._ 
 ```C++
-static inline double measure_resolve_dr (
+static inline double dp_measure_resolve_dr (
     double dynamic_range_db,
     size_t bits
 ) 
@@ -340,7 +340,7 @@ static inline double measure_resolve_dr (
 
 
 * `dynamic_range_db` Explicit target (dB); used when &gt; 0. 
-* `bits` ADC depth; used (via measure\_dr\_from\_bits) when the override is unset and bits &gt; 0. 
+* `bits` ADC depth; used (via dp\_measure\_dr\_from\_bits) when the override is unset and bits &gt; 0. 
 
 
 
@@ -361,11 +361,11 @@ Dynamic-range / sidelobe-attenuation target in dB.
 
 
 
-### define MEASURE\_DR\_DEFAULT\_DB 
+### define DP\_MEASURE\_DR\_DEFAULT\_DB 
 
-_Dynamic-range target (dB) when neither_ `bits` _nor an explicit override is given (general DUT): deep enough for ~19-bit measurements. The fallback of measure\_resolve\_dr()._
+_Dynamic-range target (dB) when neither_ `bits` _nor an explicit override is given (general DUT): deep enough for ~19-bit measurements. The fallback of dp\_measure\_resolve\_dr()._
 ```C++
-#define MEASURE_DR_DEFAULT_DB `120.0`
+#define DP_MEASURE_DR_DEFAULT_DB `120.0`
 ```
 
 
@@ -375,16 +375,16 @@ _Dynamic-range target (dB) when neither_ `bits` _nor an explicit override is giv
 
 
 
-### define MEASURE\_DR\_MARGIN\_DB 
+### define DP\_MEASURE\_DR\_MARGIN\_DB 
 
 _Sidelobe headroom (dB) below the ideal converter SNR._ 
 ```C++
-#define MEASURE_DR_MARGIN_DB `12.0`
+#define DP_MEASURE_DR_MARGIN_DB `12.0`
 ```
 
 
 
-A B-bit ADC's spur/noise floor sits at -(6.02\*B+1.76) dBc, so measure\_dr\_from\_bits() targets sidelobes this much deeper to be sure window leakage stays under the floor being measured. 
+A B-bit ADC's spur/noise floor sits at -(6.02\*B+1.76) dBc, so dp\_measure\_dr\_from\_bits() targets sidelobes this much deeper to be sure window leakage stays under the floor being measured. 
 
 
         
@@ -393,11 +393,11 @@ A B-bit ADC's spur/noise floor sits at -(6.02\*B+1.76) dBc, so measure\_dr\_from
 
 
 
-### define MEASURE\_PAD 
+### define DP\_MEASURE\_PAD 
 
-_Zero-pad factor every measurement object hands its PSD core: nfft = next\_pow\_two(n \* MEASURE\_PAD), so a capture of n samples is transformed at no less than twice its own length._ 
+_Zero-pad factor every measurement object hands its PSD core: nfft = next\_pow\_two(n \* DP\_MEASURE\_PAD), so a capture of n samples is transformed at no less than twice its own length._ 
 ```C++
-#define MEASURE_PAD `2u`
+#define DP_MEASURE_PAD `2u`
 ```
 
 
@@ -407,11 +407,11 @@ _Zero-pad factor every measurement object hands its PSD core: nfft = next\_pow\_
 
 
 
-### define MEASURE\_SPUR\_SIDELOBES 
+### define DP\_MEASURE\_SPUR\_SIDELOBES 
 
 _Extra main-lobe widths excluded past the first null when searching for spurs (or, in IMDMeasure, for the second tone), so a component's near-in sidelobes are never mistaken for a spur._ 
 ```C++
-#define MEASURE_SPUR_SIDELOBES `1.0`
+#define DP_MEASURE_SPUR_SIDELOBES `1.0`
 ```
 
 

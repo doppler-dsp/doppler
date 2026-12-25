@@ -107,14 +107,14 @@ _High-performance x86-64 Circular Buffer for RF Streaming._ [More...](#detailed-
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**DECLARE\_DP\_BUFFER**](buffer_8h.md#define-declare_dp_buffer) (name, type) <br>_Generates a type-specific circular buffer implementation._  |
-| define  | [**DECLARE\_DP\_BUFFER\_FRAMES**](buffer_8h.md#define-declare_dp_buffer_frames) (name, type, elem) <br>_Declares the framed face of the_ `name` _ring: any chunk in, fixed (and optionally overlapping) frames out._ |
-| define  | [**DECLARE\_DP\_BUFFER\_VIEW**](buffer_8h.md#define-declare_dp_buffer_view) (name, type, elem) `/* multi line expression */`<br>_Declares the element-typed face of the_ `name` _ring._ |
 | define  | [**DP\_ALIGN**](buffer_8h.md#define-dp_align) (n) `\_\_attribute\_\_ ((aligned (n)))`<br>_Align the following declaration to_ `n` _bytes (GNU attribute)._ |
 | define  | [**DP\_ASSERT\_2X**](buffer_8h.md#define-dp_assert_2x) (tag, elem, type) `typedef char dp\_assert\_2x\_##tag[sizeof (elem) == 2 \* sizeof (type) ? 1 : -1]`<br>_Compile-time check that one_ `elem` _spans exactly two_`type` _scalars; pre-C11 form, a typedef_`dp_assert_2x_<tag>` _whose array size goes negative on failure._ |
 | define  | [**DP\_ASSERT\_PWR2**](buffer_8h.md#define-dp_assert_pwr2) (n) `typedef char dp\_assert\_pwr2\_##n[((n) & ((n) - 1)) == 0 ? 1 : -1]`<br>_Compile-time check that the constant_ `n` _is a power of two; pre-C11 form (a negative-size array typedef named after_`n` _)._ |
 | define  | [**DP\_BUFFER\_UNUSED**](buffer_8h.md#define-dp_buffer_unused)  <br>_Marks a stamped static function as possibly unused; empty on compilers without_ `__attribute__((unused))` _._ |
 | define  | [**DP\_CACHELINE**](buffer_8h.md#define-dp_cacheline)  `64`<br>_Standard x86-64 cache-line size (64 bytes)._  |
+| define  | [**DP\_DECLARE\_BUFFER**](buffer_8h.md#define-dp_declare_buffer) (name, type) <br>_Generates a type-specific circular buffer implementation._  |
+| define  | [**DP\_DECLARE\_BUFFER\_FRAMES**](buffer_8h.md#define-dp_declare_buffer_frames) (name, type, elem) <br>_Declares the framed face of the_ `name` _ring: any chunk in, fixed (and optionally overlapping) frames out._ |
+| define  | [**DP\_DECLARE\_BUFFER\_VIEW**](buffer_8h.md#define-dp_declare_buffer_view) (name, type, elem) `/* multi line expression */`<br>_Declares the element-typed face of the_ `name` _ring._ |
 | define  | [**DP\_FRAMER\_STATE\_MAGIC**](buffer_8h.md#define-dp_framer_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F', 'R', 'M', 'R')`<br>_FourCC of a framer snapshot (see dp\_&lt;name&gt;\_framer\_state\_bytes)._  |
 | define  | [**DP\_FRAMER\_STATE\_VERSION**](buffer_8h.md#define-dp_framer_state_version)  `1u`<br>_Layout version of a framer snapshot._  |
 | define  | [**DP\_FRAMER\_STATE\_WRITTEN\_OFFSET**](buffer_8h.md#define-dp_framer_state_written_offset) (sample\_t, frame\_n) `/* multi line expression */`<br>_Byte offset of the_ `written` _counter in a framer snapshot._ |
@@ -372,140 +372,6 @@ This is the unit the ring-buffer mirror is rounded up to. On POSIX that is the p
 
 
 
-### define DECLARE\_DP\_BUFFER 
-
-_Generates a type-specific circular buffer implementation._ 
-```C++
-#define DECLARE_DP_BUFFER (
-    name,
-    type
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `name` Suffix for generated names (e.g., f32, i16). 
-* `type` Underlying primitive type for complex I/Q samples. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### define DECLARE\_DP\_BUFFER\_FRAMES 
-
-_Declares the framed face of the_ `name` _ring: any chunk in, fixed (and optionally overlapping) frames out._
-```C++
-#define DECLARE_DP_BUFFER_FRAMES (
-    name,
-    type,
-    elem
-) 
-```
-
-
-
-The ring is a transport; this is what a block processor wants on top of it. A consumer of N-sample frames at hop H used to write the same loop  write what fits, peek N, process, consume H  and some wrote it against the ring's `head`, `tail` and `mask`. The framer is that loop, once: `framer_feed` and `framer_next` are the write and the drain, `framer_flush` ends a stream, and the snapshot triplet makes the carry resumable. The output is a function of the INPUT STREAM and not of how it was split into chunks.
-
-
-It is a sibling of DECLARE\_DP\_BUFFER\_VIEW rather than part of DECLARE\_DP\_BUFFER, so a ring that does not frame (telemetry's) is unchanged. Single-threaded: the framer owns its ring exclusively, on both sides.
-
-
-
-
-**Parameters:**
-
-
-* `name` Ring instance suffix, as passed to [**DECLARE\_DP\_BUFFER**](buffer_8h.md#define-declare_dp_buffer). 
-* `type` Stored scalar type. 
-* `elem` Element type spanning exactly two scalars.
-
-
-```C++
-DECLARE_DP_BUFFER_FRAMES (f32, float, float _Complex)
-
-int main (void)
-{
-  dp_f32_t *ring = dp_f32_create (4 * 8);
-  dp_f32_framer_t fr;
-  if (!ring || dp_f32_framer_init (&fr, ring, 8, 4) != DP_OK)
-    return 1;                                  // 8-sample frames, hop 4
-  float _Complex x[12] = { 0 };
-  size_t used = dp_f32_framer_feed_view (&fr, x, 12, 2);
-  int rows = 0;
-  while (dp_f32_framer_next_view (&fr))
-    rows++;                                    // 12 samples: frames at 0, 4
-  dp_f32_destroy (ring);
-  return used > 0 && rows == 2 ? 0 : 1;
-}
-```
- 
-
-
-        
-
-<hr>
-
-
-
-### define DECLARE\_DP\_BUFFER\_VIEW 
-
-_Declares the element-typed face of the_ `name` _ring._
-```C++
-#define DECLARE_DP_BUFFER_VIEW (
-    name,
-    type,
-    elem
-) `/* multi line expression */`
-```
-
-
-
-The ring stores SCALARS (`type *data`, two per complex sample); a caller that thinks in samples  the Python binding above all  wants one ELEMENT per sample. `dp_<name>_wait_view()`, `_peek_view()`, `_write_view()` and `_write_some_view()` are the same four calls addressed that way. Each is a cast and nothing else: every count in this header is already in samples, so no length arithmetic is introduced that could disagree with the scalar face, and the view stays zero-copy.
-
-
-Siblings rather than a change to the scalar face, because the scalar face is what every C consumer addresses. One macro rather than three pairs, because a cast written three times is three places for the element type to drift  which is what doppler#1346 was.
-
-
-It is instantiated by the header that owns the element type (`f32_buffer/f32_buffer_core.h` and its two siblings), not here: the complex element is spelled through the portability header those include, and this file stays free of it.
-
-
-
-
-**Parameters:**
-
-
-* `name` Ring instance suffix, as passed to [**DECLARE\_DP\_BUFFER**](buffer_8h.md#define-declare_dp_buffer). 
-* `type` Stored scalar type (`float`, `int16_t`, ...). 
-* `elem` Element type spanning exactly two scalars.
-
-
-```C++
-dp_f32_t *ab = dp_f32_create (1024);
-float _Complex x[4] = { 1, 2, 3, 4 };
-dp_f32_write_some_view (ab, x, 4);              // 4 samples
-float _Complex *v = dp_f32_peek_view (ab, 4);   // 4 samples, not 8 floats
-dp_f32_consume (ab, 4);
-dp_f32_destroy (ab);
-```
- 
-
-
-        
-
-<hr>
-
-
-
 ### define DP\_ALIGN 
 
 _Align the following declaration to_ `n` _bytes (GNU attribute)._
@@ -579,6 +445,140 @@ _Standard x86-64 cache-line size (64 bytes)._
 
 
 
+
+<hr>
+
+
+
+### define DP\_DECLARE\_BUFFER 
+
+_Generates a type-specific circular buffer implementation._ 
+```C++
+#define DP_DECLARE_BUFFER (
+    name,
+    type
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `name` Suffix for generated names (e.g., f32, i16). 
+* `type` Underlying primitive type for complex I/Q samples. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### define DP\_DECLARE\_BUFFER\_FRAMES 
+
+_Declares the framed face of the_ `name` _ring: any chunk in, fixed (and optionally overlapping) frames out._
+```C++
+#define DP_DECLARE_BUFFER_FRAMES (
+    name,
+    type,
+    elem
+) 
+```
+
+
+
+The ring is a transport; this is what a block processor wants on top of it. A consumer of N-sample frames at hop H used to write the same loop  write what fits, peek N, process, consume H  and some wrote it against the ring's `head`, `tail` and `mask`. The framer is that loop, once: `framer_feed` and `framer_next` are the write and the drain, `framer_flush` ends a stream, and the snapshot triplet makes the carry resumable. The output is a function of the INPUT STREAM and not of how it was split into chunks.
+
+
+It is a sibling of DP\_DECLARE\_BUFFER\_VIEW rather than part of DP\_DECLARE\_BUFFER, so a ring that does not frame (telemetry's) is unchanged. Single-threaded: the framer owns its ring exclusively, on both sides.
+
+
+
+
+**Parameters:**
+
+
+* `name` Ring instance suffix, as passed to [**DP\_DECLARE\_BUFFER**](buffer_8h.md#define-dp_declare_buffer). 
+* `type` Stored scalar type. 
+* `elem` Element type spanning exactly two scalars.
+
+
+```C++
+DP_DECLARE_BUFFER_FRAMES (f32, float, float _Complex)
+
+int main (void)
+{
+  dp_f32_t *ring = dp_f32_create (4 * 8);
+  dp_f32_framer_t fr;
+  if (!ring || dp_f32_framer_init (&fr, ring, 8, 4) != DP_OK)
+    return 1;                                  // 8-sample frames, hop 4
+  float _Complex x[12] = { 0 };
+  size_t used = dp_f32_framer_feed_view (&fr, x, 12, 2);
+  int rows = 0;
+  while (dp_f32_framer_next_view (&fr))
+    rows++;                                    // 12 samples: frames at 0, 4
+  dp_f32_destroy (ring);
+  return used > 0 && rows == 2 ? 0 : 1;
+}
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_DECLARE\_BUFFER\_VIEW 
+
+_Declares the element-typed face of the_ `name` _ring._
+```C++
+#define DP_DECLARE_BUFFER_VIEW (
+    name,
+    type,
+    elem
+) `/* multi line expression */`
+```
+
+
+
+The ring stores SCALARS (`type *data`, two per complex sample); a caller that thinks in samples  the Python binding above all  wants one ELEMENT per sample. `dp_<name>_wait_view()`, `_peek_view()`, `_write_view()` and `_write_some_view()` are the same four calls addressed that way. Each is a cast and nothing else: every count in this header is already in samples, so no length arithmetic is introduced that could disagree with the scalar face, and the view stays zero-copy.
+
+
+Siblings rather than a change to the scalar face, because the scalar face is what every C consumer addresses. One macro rather than three pairs, because a cast written three times is three places for the element type to drift  which is what doppler#1346 was.
+
+
+It is instantiated by the header that owns the element type (`f32_buffer/f32_buffer_core.h` and its two siblings), not here: the complex element is spelled through the portability header those include, and this file stays free of it.
+
+
+
+
+**Parameters:**
+
+
+* `name` Ring instance suffix, as passed to [**DP\_DECLARE\_BUFFER**](buffer_8h.md#define-dp_declare_buffer). 
+* `type` Stored scalar type (`float`, `int16_t`, ...). 
+* `elem` Element type spanning exactly two scalars.
+
+
+```C++
+dp_f32_t *ab = dp_f32_create (1024);
+float _Complex x[4] = { 1, 2, 3, 4 };
+dp_f32_write_some_view (ab, x, 4);              // 4 samples
+float _Complex *v = dp_f32_peek_view (ab, 4);   // 4 samples, not 8 floats
+dp_f32_consume (ab, 4);
+dp_f32_destroy (ab);
+```
+ 
+
+
+        
 
 <hr>
 

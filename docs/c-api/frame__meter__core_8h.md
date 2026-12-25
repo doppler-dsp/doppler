@@ -65,7 +65,7 @@ _Frame outcomes accumulated across a record: FER, and sync detection._ [More...]
 |  void | [**dp\_frame\_meter\_add**](#function-dp_frame_meter_add) ([**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state, int sync\_ok, int crc) <br>_Record one frame's outcome._  |
 |  [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* | [**dp\_frame\_meter\_create**](#function-dp_frame_meter_create) (size\_t target\_errors, double conf) <br>_Create an accumulator._  |
 |  void | [**dp\_frame\_meter\_destroy**](#function-dp_frame_meter_destroy) ([**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Release the meter._  |
-|  [**ber\_interval\_t**](structber__interval__t.md) | [**dp\_frame\_meter\_fer**](#function-dp_frame_meter_fer) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Frame error rate with its exact interval._  |
+|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_frame\_meter\_fer**](#function-dp_frame_meter_fer) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Frame error rate with its exact interval._  |
 |  size\_t | [**dp\_frame\_meter\_get\_crc\_passed**](#function-dp_frame_meter_get_crc_passed) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Frames whose CRC checked._  |
 |  int | [**dp\_frame\_meter\_get\_enough**](#function-dp_frame_meter_get_enough) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Non-zero once_ `target_errors` _frame errors have accumulated._ |
 |  size\_t | [**dp\_frame\_meter\_get\_errors**](#function-dp_frame_meter_get_errors) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Frames not delivered: no sync, or a failed CRC._  |
@@ -75,7 +75,7 @@ _Frame outcomes accumulated across a record: FER, and sync detection._ [More...]
 |  void | [**dp\_frame\_meter\_reset**](#function-dp_frame_meter_reset) ([**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Clear every counter; the configuration is untouched._  |
 |  int | [**dp\_frame\_meter\_set\_state**](#function-dp_frame_meter_set_state) ([**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state, const void \* blob) <br>_Restore the four running counters from_ `blob` _._ |
 |  size\_t | [**dp\_frame\_meter\_state\_bytes**](#function-dp_frame_meter_state_bytes) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Serialized-state byte size._  |
-|  [**ber\_interval\_t**](structber__interval__t.md) | [**dp\_frame\_meter\_sync\_miss**](#function-dp_frame_meter_sync_miss) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Sync MISS rate with its exact interval._  |
+|  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_frame\_meter\_sync\_miss**](#function-dp_frame_meter_sync_miss) (const [**dp\_frame\_meter\_state\_t**](structdp__frame__meter__state__t.md) \* state) <br>_Sync MISS rate with its exact interval._  |
 
 
 
@@ -107,8 +107,8 @@ _Frame outcomes accumulated across a record: FER, and sync detection._ [More...]
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**FRAME\_METER\_STATE\_MAGIC**](frame__meter__core_8h.md#define-frame_meter_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F', 'R', 'M', 'M')`<br>_Envelope magic ("FRMM") identifying a FrameMeter state blob._  |
-| define  | [**FRAME\_METER\_STATE\_VERSION**](frame__meter__core_8h.md#define-frame_meter_state_version)  `1u`<br>_Layout version of the FrameMeter state blob._  |
+| define  | [**DP\_FRAME\_METER\_STATE\_MAGIC**](frame__meter__core_8h.md#define-dp_frame_meter_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F', 'R', 'M', 'M')`<br>_Envelope magic ("FRMM") identifying a FrameMeter state blob._  |
+| define  | [**DP\_FRAME\_METER\_STATE\_VERSION**](frame__meter__core_8h.md#define-dp_frame_meter_state_version)  `1u`<br>_Layout version of the FrameMeter state blob._  |
 
 ## Detailed Description
 
@@ -167,7 +167,7 @@ void dp_frame_meter_add (
 
 
 * `state` the meter. 
-* `sync_ok` non-zero when the frame's sync word was detected. Pass the detector's own decision — `ber_align_t::ok`, or `burst_demod`'s frame\_offset validity — never a threshold applied afterwards to a statistic. 
+* `sync_ok` non-zero when the frame's sync word was detected. Pass the detector's own decision — `dp_ber_align_t::ok`, or `burst_demod`'s frame\_offset validity — never a threshold applied afterwards to a statistic. 
 * `crc` `dp_wfm_frame_desc_crc_ok()`'s return, passed straight through: 1 pass, 0 fail, -1 the frame carries no CRC.
 
 A frame counts as an error when its sync was not detected, or when it was and the CRC failed. With `crc = -1` a detected frame counts as delivered, because nothing about it can be checked.
@@ -260,7 +260,7 @@ void dp_frame_meter_destroy (
 
 _Frame error rate with its exact interval._ 
 ```C++
-ber_interval_t dp_frame_meter_fer (
+dp_ber_interval_t dp_frame_meter_fer (
     const dp_frame_meter_state_t * state
 ) 
 ```
@@ -625,7 +625,7 @@ envelope + four uint64 counters.
 
 _Sync MISS rate with its exact interval._ 
 ```C++
-ber_interval_t dp_frame_meter_sync_miss (
+dp_ber_interval_t dp_frame_meter_sync_miss (
     const dp_frame_meter_state_t * state
 ) 
 ```
@@ -674,11 +674,11 @@ the miss rate with its exact interval.
 
 
 
-### define FRAME\_METER\_STATE\_MAGIC 
+### define DP\_FRAME\_METER\_STATE\_MAGIC 
 
 _Envelope magic ("FRMM") identifying a FrameMeter state blob._ 
 ```C++
-#define FRAME_METER_STATE_MAGIC `DP_FOURCC ('F', 'R', 'M', 'M')`
+#define DP_FRAME_METER_STATE_MAGIC `DP_FOURCC ('F', 'R', 'M', 'M')`
 ```
 
 
@@ -688,11 +688,11 @@ _Envelope magic ("FRMM") identifying a FrameMeter state blob._
 
 
 
-### define FRAME\_METER\_STATE\_VERSION 
+### define DP\_FRAME\_METER\_STATE\_VERSION 
 
 _Layout version of the FrameMeter state blob._ 
 ```C++
-#define FRAME_METER_STATE_VERSION `1u`
+#define DP_FRAME_METER_STATE_VERSION `1u`
 ```
 
 

@@ -416,8 +416,8 @@ main (void)
      * float->unsigned conversion), NOT round-to-nearest: the increment is then
      * deterministic across hosts (llround's rounding is host-FP-sensitive and
      * could overshoot to 2^32==0, freezing the closed-loop code NCO on arm64
-     * -- see dp_nco_norm_freq_to_inc). Truncation always floors, so the realised
-     * frequency is at most one quantization step LOW, never high. */
+     * -- see dp_nco_norm_freq_to_inc). Truncation always floors, so the
+     * realised frequency is at most one quantization step LOW, never high. */
 
     /* freq=50 Hz: fractional remainder ~0.11, truncates to 10226. */
     dp_lo_state_t *lo50 = dp_lo_create (50.0 / fs);
@@ -691,8 +691,9 @@ main (void)
       {
         double th = 2.0 * M_PI * (double)i / (double)DP_LO_LUT_SIZE;
         float  es = fabsf (dp_lo_sin_lut[i] - (float)sin (th));
-        float  ec = fabsf (dp_lo_sin_lut[(uint16_t)(i + (uint16_t)DP_LO_LUT_QTR)]
-                           - (float)cos (th));
+        float  ec
+            = fabsf (dp_lo_sin_lut[(uint16_t)(i + (uint16_t)DP_LO_LUT_QTR)]
+                     - (float)cos (th));
         if (es > worst_sin)
           worst_sin = es;
         if (ec > worst_cos)
@@ -820,8 +821,9 @@ main (void)
                     == lens[li]);
           for (size_t i = 0; i < lens[li]; i++)
             {
-              const float _Complex p = x[i] * conjf (dp_lo_step_ctrl (&b, ctrl));
-              const double t         = 2.0 * M_PI * (double)ph / 4294967296.0;
+              const float _Complex p
+                  = x[i] * conjf (dp_lo_step_ctrl (&b, ctrl));
+              const double t = 2.0 * M_PI * (double)ph / 4294967296.0;
               const double _Complex e
                   = (double _Complex)x[i] * (cos (t) - I * sin (t));
               const double m = cabs ((double _Complex)x[i]);

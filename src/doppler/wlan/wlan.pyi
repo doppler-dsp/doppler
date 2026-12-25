@@ -420,8 +420,8 @@ class Wlan:
         With no header the body is taken as an MPDU that lacks its FCS and the
         result is the body and its FCS, which is also what an empty header
         gives in data mode, so "no header" and "an empty header" are one
-        result. There is no way to ask for the body unchanged: DP_WLAN_MAC_NONE is
-        the body itself. The MPDU does not depend on the rate; it is on the
+        result. There is no way to ask for the body unchanged: DP_WLAN_MAC_NONE
+        is the body itself. The MPDU does not depend on the rate; it is on the
         object so a caller builds a frame and renders it with one handle.
 
         Parameters
@@ -437,8 +437,8 @@ class Wlan:
         Returns
         -------
         NDArray[np.uint8]
-            The octets written, or -1 if the MPDU is 0 or above DP_WLAN_PSDU_MAX
-            octets or max_out is short.
+            The octets written, or -1 if the MPDU is 0 or above
+            DP_WLAN_PSDU_MAX octets or max_out is short.
 
         Raises
         ------

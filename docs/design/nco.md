@@ -313,8 +313,8 @@ than stylistic** — a second conversion site anywhere forfeits the guarantee no
 matter how careful the first one is. So there is one, and everything else is
 integer:
 
-| primitive                            | what it does                                                 |
-| ------------------------------------ | ------------------------------------------------------------ |
+| primitive                               | what it does                                                 |
+| --------------------------------------- | ------------------------------------------------------------ |
 | `dp_nco_phase_units(units)`             | the cast: `<0` or NaN → 0, `≥2^32` → `2^32-1`, else truncate |
 | `dp_nco_phase_units_mod(units)`         | the same cast, **modular** at the top: `2^32` → `0` (§9)     |
 | `dp_nco_norm_fold_(norm)`               | fold to `[0,1)` then convert — the shared body               |

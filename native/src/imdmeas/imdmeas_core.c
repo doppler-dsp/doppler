@@ -41,7 +41,8 @@ dp_imdmeas_create (size_t n, double fs, double full_scale, size_t bits,
   /* The PSD core owns the dBFS reference (full_scale / bits); read it back as
    * s->psd->k.full_scale so it is defined exactly once. */
   s->psd = dp_psd_create (n, fs, DP_PSD_WINDOW_KAISER, (float)beta,
-                          DP_MEASURE_PAD, full_scale, bits, DP_ACC_TRACE_MEAN, 0.0);
+                          DP_MEASURE_PAD, full_scale, bits, DP_ACC_TRACE_MEAN,
+                          0.0);
   if (!s->psd)
     {
       dp_imdmeas_destroy (s);
@@ -65,7 +66,8 @@ dp_imdmeas_create (size_t n, double fs, double full_scale, size_t bits,
   double lobe_un = sqrt (1.0 + (beta / M_PI) * (beta / M_PI));
   s->lobe_bins   = (size_t)ceil (lobe_un * p_eff) + 1;
   s->spur_guard_bins
-      = s->lobe_bins + (size_t)ceil (DP_MEASURE_SPUR_SIDELOBES * lobe_un * p_eff);
+      = s->lobe_bins
+        + (size_t)ceil (DP_MEASURE_SPUR_SIDELOBES * lobe_un * p_eff);
   return s;
 }
 

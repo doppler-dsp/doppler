@@ -23,55 +23,56 @@
 #include <math.h> /* log10/powf/sqrtf in create_impl */
 #include "doppler/gold/gold_core.h"
 #include "doppler/wfm/wfm_dsp.h" /* dp_wfm_dsss_cont_edge: the symbol clock */
-#include "doppler/mpsk/mpsk_core.h" /* mpsk_constellation — the ONE bit->symbol map */
+#include "doppler/mpsk/mpsk_core.h" /* dp_mpsk_constellation — the ONE bit->symbol map */
 #include "doppler/cvt/cvt_core.h"
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 enum {
-    WFM_SYNTH_TONE = 0,  /* continuous-wave complex tone (LO)        */
-    WFM_SYNTH_NOISE = 1, /* complex AWGN only                        */
-    WFM_SYNTH_PN = 2,    /* BPSK-modulated PN m-sequence chips       */
-    WFM_SYNTH_BPSK = 3,  /* BPSK over PN-sourced data bits           */
-    WFM_SYNTH_QPSK = 4,  /* Gray-coded QPSK over PN-sourced data     */
-    WFM_SYNTH_CHIRP = 5, /* linear-FM sweep f_start→f_end (no symbols) */
-    WFM_SYNTH_BITS = 6,  /* user bit pattern, oversampled, sent once  */
-    WFM_SYNTH_SYMBOLS
+    DP_WFM_SYNTH_TONE = 0,  /* continuous-wave complex tone (LO)        */
+    DP_WFM_SYNTH_NOISE = 1, /* complex AWGN only                        */
+    DP_WFM_SYNTH_PN = 2,    /* BPSK-modulated PN m-sequence chips       */
+    DP_WFM_SYNTH_BPSK = 3,  /* BPSK over PN-sourced data bits           */
+    DP_WFM_SYNTH_QPSK = 4,  /* Gray-coded QPSK over PN-sourced data     */
+    DP_WFM_SYNTH_CHIRP = 5, /* linear-FM sweep f_start→f_end (no symbols) */
+    DP_WFM_SYNTH_BITS = 6,  /* user bit pattern, oversampled, sent once  */
+    DP_WFM_SYNTH_SYMBOLS
     = 7,                /* user complex-symbol stream, oversampled + cycled */
-    WFM_SYNTH_DSSS = 8, /* two-code DSSS burst: repeated preamble +
+    DP_WFM_SYNTH_DSSS = 8, /* two-code DSSS burst: repeated preamble +
                            spread frame, installed by
                            dp_wfm_synth_set_dsss_chips();
                            OR a continuous asynchronous stream when a
                            symbol_rate is supplied (dp_wfm_synth_set_dsss_cont).
                            The two modes share this one type — a symbol_rate
                            discriminates, no tenth waveform type. */
-    WFM_SYNTH_FRAMES = 9, /* finished frames of samples from a frame
+    DP_WFM_SYNTH_FRAMES = 9, /* finished frames of samples from a frame
                              callback, installed by dp_wfm_synth_attach_frames();
                              nothing in it is OFDM or any standard's: the
                              `ofdm` face type selects it */
 };
 
-enum {
-    WFM_DSSS_DATA_NONE = 0, /* code-only: constant bit 0 -> the pure code    */
-    WFM_DSSS_DATA_BITS = 1, /* a payload sent once, or a data source's bits */
-    WFM_DSSS_DATA_PRBS = 2, /* bits from the seeded PN LFSR (regenerable)     */
+enum
+{
+  DP_WFM_DSSS_DATA_NONE = 0, /* code-only: constant bit 0 -> the pure code */
+  DP_WFM_DSSS_DATA_BITS = 1, /* a payload sent once, or a data source's bits */
+  DP_WFM_DSSS_DATA_PRBS = 2, /* bits from the seeded PN LFSR (regenerable) */
 };
 
-#define WFM_DSSS_ENDED 2u
+#define DP_WFM_DSSS_ENDED 2u
 
-#define WFM_SYNTH_SNR_CLEAN 100.0
+#define DP_WFM_SYNTH_SNR_CLEAN 100.0
 
-#define WFM_SYNTH_FS_DEFAULT 1.0
+#define DP_WFM_SYNTH_FS_DEFAULT 1.0
 
 JM_FORCEINLINE int
-wfm_synth_bps (int type)
+dp_wfm_synth_bps (int type)
 {
-  return (type == WFM_SYNTH_QPSK) ? 2 : 1;
+  return (type == DP_WFM_SYNTH_QPSK) ? 2 : 1;
 }
 
 JM_FORCEINLINE double
-wfm_synth_snr_over_fs (int mode, int bps, double span, double snr)
+dp_wfm_synth_snr_over_fs (int mode, int bps, double span, double snr)
 {
   double s = (span > 0.0) ? span : 1.0;
   if (mode == 2) /* Eb/No */
@@ -82,22 +83,22 @@ wfm_synth_snr_over_fs (int mode, int bps, double span, double snr)
 }
 
 JM_FORCEINLINE uint64_t
-wfm_synth_mls_poly(uint32_t n)
+dp_wfm_synth_mls_poly(uint32_t n)
 {
-    return pn_mls_poly(n);
+    return dp_pn_mls_poly(n);
 }
-typedef int (*wfm_synth_refill_fn)(void *user, uint8_t *bits, size_t n);
+typedef int (*dp_wfm_synth_refill_fn)(void *user, uint8_t *bits, size_t n);
 
 typedef struct {
     size_t (*state_bytes)(const void *user);
     void (*get_state)(const void *user, void *blob);
     int (*set_state)(void *user, const void *blob);
     const char *(*refusal)(const void *user);
-} wfm_synth_refill_state_t;
+} dp_wfm_synth_refill_state_t;
 
-#define WFM_SYNTH_FRAME_MAX ((size_t)1 << 24)
+#define DP_WFM_SYNTH_FRAME_MAX ((size_t)1 << 24)
 
-typedef int (*wfm_synth_frame_fn)(void *user, uint64_t frame,
+typedef int (*dp_wfm_synth_frame_fn)(void *user, uint64_t frame,
                                   const uint8_t *bits, size_t n_bits,
                                   float _Complex *out, size_t n_out);
 
@@ -137,7 +138,7 @@ typedef struct {
        RRC bank, replacing the dense fir (impulse-train + full FIR) with ~sps×
        fewer MACs. Built by dp_wfm_synth_set_rrc when sps is a power of two; the
        dense `fir` is used otherwise. Exactly one of fir/shaper is ever set. */
-    resamp_state_t * shaper; 
+    dp_resamp_state_t * shaper; 
     uint8_t primed;          
     dp_lo_state_t * lo;      
     dp_awgn_state_t * awgn;  
@@ -145,20 +146,20 @@ typedef struct {
     /* A frame source (dp_wfm_synth_set_refill): NULL sends `bits` once.
        Once it reports the end, `data_ended` latches and every symbol after is zero --
        silence, never a held symbol (a line on the air nobody sent). */
-    wfm_synth_refill_fn refill; 
+    dp_wfm_synth_refill_fn refill; 
     void *refill_user;          
     void (*refill_free)(void *); 
     /* The refill's state triplet (dp_wfm_synth_set_refill_state); NULL: a
        refill with none, which refuses serialization. */
-    const wfm_synth_refill_state_t *refill_state; 
+    const dp_wfm_synth_refill_state_t *refill_state; 
     uint8_t data_ended; 
     /* type=frames (dp_wfm_synth_attach_frames): `symbols` holds the frame in play
        (`n_symbols` samples) and `sym_read_idx` is its cursor, which STOPS at
        n_symbols; `bits` (`n_bits`) holds the frame's bits, drawn from `refill`. */
-    wfm_synth_frame_fn frames; 
+    dp_wfm_synth_frame_fn frames; 
     void *frames_user;         
     void (*frames_free)(void *); 
-    const wfm_synth_refill_state_t *frames_state; 
+    const dp_wfm_synth_refill_state_t *frames_state; 
     uint64_t frames_done; 
     uint8_t refused;      
     /* type=frames with an overlap (dp_wfm_synth_attach_frames_overlap): `symbols`
@@ -170,7 +171,7 @@ typedef struct {
 } dp_wfm_synth_state_t;
 
 JM_FORCEINLINE int
-wfm_synth_bit_ahead(dp_wfm_synth_state_t *s)
+dp_wfm_synth_bit_ahead(dp_wfm_synth_state_t *s)
 {
     if (s->bit_idx < s->n_bits)
         return 1;
@@ -187,9 +188,9 @@ wfm_synth_bit_ahead(dp_wfm_synth_state_t *s)
 }
 
 JM_FORCEINLINE int
-wfm_synth_bit_next(dp_wfm_synth_state_t *s, unsigned *bit)
+dp_wfm_synth_bit_next(dp_wfm_synth_state_t *s, unsigned *bit)
 {
-    if (!wfm_synth_bit_ahead(s))
+    if (!dp_wfm_synth_bit_ahead(s))
         return 0;
     *bit = s->bits[s->bit_idx++] ? 1u : 0u;
     return 1;
@@ -197,7 +198,7 @@ wfm_synth_bit_next(dp_wfm_synth_state_t *s, unsigned *bit)
 
 
 JM_FORCEINLINE void
-wfm_synth_frames_end(dp_wfm_synth_state_t *s, uint8_t refused)
+dp_wfm_synth_frames_end(dp_wfm_synth_state_t *s, uint8_t refused)
 {
     s->data_ended = 1;
     s->refused    = refused;
@@ -206,26 +207,26 @@ wfm_synth_frames_end(dp_wfm_synth_state_t *s, uint8_t refused)
 }
 
 JM_FORCEINLINE int
-wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
+dp_wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
 {
     if (s->sym_read_idx < s->n_symbols)
         return 1;
     if (s->data_ended)
         return 0;
     if (!s->frames || !s->refill) {
-        wfm_synth_frames_end(s, 0);
+        dp_wfm_synth_frames_end(s, 0);
         return 0;
     }
     const int ended = s->refill(s->refill_user, s->bits, s->n_bits) != 0;
     /* The synth's bits are 0 or 1 always: the renderer is promised them, and
        the blob carries them, whose restore refuses any other byte. A source
        may write any byte (the bits path normalises on read,
-       wfm_synth_bit_symbol), and may write some before it reports its end,
+       dp_wfm_synth_bit_symbol), and may write some before it reports its end,
        so they are normalised whatever the refill returns. */
     for (size_t k = 0; k < s->n_bits; k++)
         s->bits[k] = s->bits[k] ? 1u : 0u;
     if (ended) {
-        wfm_synth_frames_end(s, 0);
+        dp_wfm_synth_frames_end(s, 0);
         return 0;
     }
     /* the tail the frame before left, before the render overwrites it */
@@ -233,7 +234,7 @@ wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
         s->carry[k] = s->symbols[s->n_symbols + k];
     if (s->frames(s->frames_user, s->frames_done, s->bits, s->n_bits,
                   s->symbols, s->n_symbols + s->n_overlap) != 0) {
-        wfm_synth_frames_end(s, 1);
+        dp_wfm_synth_frames_end(s, 1);
         return 0;
     }
     for (size_t k = 0; k < s->n_overlap; k++)
@@ -247,17 +248,17 @@ wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
 /* C only: the body uses the C99 complex library, which C++ does not have
    (dp_complex.h, "From C++"). A C++ caller uses dp_wfm_synth_steps(). */
 JM_FORCEINLINE float _Complex
-wfm_synth_bit_symbol(dp_wfm_synth_state_t *s)
+dp_wfm_synth_bit_symbol(dp_wfm_synth_state_t *s)
 {
     unsigned g = 0u, b = 0u;
     int      k;
     if (s->bit_mod <= 0) {
-        if (!wfm_synth_bit_next(s, &b))
+        if (!dp_wfm_synth_bit_next(s, &b))
             return 0.0f + 0.0f * I; /* silence after the data */
         return (b ? 1.0f : 0.0f) + 0.0f * I;
     }
     for (k = 0; k < s->bit_mod; k++) { /* MSB-first within the symbol */
-        if (!wfm_synth_bit_next(s, &b)) {
+        if (!dp_wfm_synth_bit_next(s, &b)) {
             /* Silence once the data has ended -- never a held symbol, a
                line on the air nobody sent. A symbol the end cuts short is
                completed with zero bits: the frame did not divide into
@@ -268,12 +269,12 @@ wfm_synth_bit_symbol(dp_wfm_synth_state_t *s)
         }
         g = (g << 1) | b;
     }
-    return mpsk_constellation(g, 1 << s->bit_mod);
+    return dp_mpsk_constellation(g, 1 << s->bit_mod);
 }
 #endif /* !__cplusplus */
 
 JM_FORCEINLINE float
-wfm_synth_cont_dsss_chip(dp_wfm_synth_state_t *s)
+dp_wfm_synth_cont_dsss_chip(dp_wfm_synth_state_t *s)
 {
     uint64_t n = s->chip_n;
     /* The symbol clock is dp_wfm_dsss_cont_edge's, the one every caller
@@ -284,34 +285,35 @@ wfm_synth_cont_dsss_chip(dp_wfm_synth_state_t *s)
         s->sym_idx         = sym;
         s->next_edge = dp_wfm_dsss_cont_edge(sym + 1u, s->chips_per_symbol);
         const uint64_t F = s->frame_symbols, W = s->code_only_symbols;
-        if (n && s->cur_data == WFM_DSSS_ENDED) {
+        if (n && s->cur_data == DP_WFM_DSSS_ENDED) {
             /* the data has ended: silent for good, window or not */
         } else if (F && sym % F < W) {
             /* The pure-code window, the code at +polarity -- but only
                before more data. A window after a payload's last bit is not
                sent (the run ends before it: dp_wfm_source_data_samples), so
                a payload asks ahead before opening one. */
-            s->cur_data = (s->data_mode == WFM_DSSS_DATA_BITS
-                           && !wfm_synth_bit_ahead(s))
-                              ? WFM_DSSS_ENDED
+            s->cur_data = (s->data_mode == DP_WFM_DSSS_DATA_BITS
+                           && !dp_wfm_synth_bit_ahead(s))
+                              ? DP_WFM_DSSS_ENDED
                               : 0u;
-        } else if (s->data_mode == WFM_DSSS_DATA_PRBS) {
-            s->cur_data = s->pn ? pn_step(s->pn) : 0u; /* data symbols only */
-        } else if (s->data_mode == WFM_DSSS_DATA_BITS) {
+        } else if (s->data_mode == DP_WFM_DSSS_DATA_PRBS) {
+            s->cur_data
+                = s->pn ? dp_pn_step (s->pn) : 0u; /* data symbols only */
+        } else if (s->data_mode == DP_WFM_DSSS_DATA_BITS) {
             /* the next bit through the one cursor, one per data symbol --
                the code-only window takes none -- from a data source
                (doppler#1719) or a payload sent once (doppler#1718); once
-               there is none, WFM_DSSS_ENDED: silence, for good */
+               there is none, DP_WFM_DSSS_ENDED: silence, for good */
             unsigned b  = 0u;
-            s->cur_data = wfm_synth_bit_next(s, &b) ? (uint8_t)b
-                                                    : WFM_DSSS_ENDED;
+            s->cur_data = dp_wfm_synth_bit_next(s, &b) ? (uint8_t)b
+                                                    : DP_WFM_DSSS_ENDED;
         } else {
             s->cur_data = 0u; /* code-only: the pure code, +code polarity */
         }
     }
     uint8_t code_bit = (uint8_t)(s->code[n % s->n_code] & 1u);
     s->chip_n        = n + 1;
-    if (s->cur_data == WFM_DSSS_ENDED)
+    if (s->cur_data == DP_WFM_DSSS_ENDED)
         return 0.0f; /* silence after the data's last bit */
     return (code_bit ^ s->cur_data) ? -1.0f : 1.0f;
 }
@@ -320,10 +322,10 @@ wfm_synth_cont_dsss_chip(dp_wfm_synth_state_t *s)
 /* C only: the body uses the C99 complex library, which C++ does not have
    (dp_complex.h, "From C++"). A C++ caller uses dp_wfm_synth_steps(). */
 JM_FORCEINLINE float _Complex
-wfm_synth_next_symbol(dp_wfm_synth_state_t *s)
+dp_wfm_synth_next_symbol(dp_wfm_synth_state_t *s)
 {
     const float q = 0.70710678118654752f; /* 1/sqrt(2) — QPSK leg */
-    if (s->wtype == WFM_SYNTH_SYMBOLS) {
+    if (s->wtype == DP_WFM_SYNTH_SYMBOLS) {
         float _Complex v = 0.0f + 0.0f * I;
         if (s->symbols && s->n_symbols) {
             v = s->symbols[s->sym_read_idx];
@@ -331,30 +333,30 @@ wfm_synth_next_symbol(dp_wfm_synth_state_t *s)
         }
         return v;
     }
-    if (s->wtype == WFM_SYNTH_BITS || s->wtype == WFM_SYNTH_DSSS) {
+    if (s->wtype == DP_WFM_SYNTH_BITS || s->wtype == DP_WFM_SYNTH_DSSS) {
         if (s->chips_per_symbol > 0.0) /* continuous DSSS: lazy chip */
-            return wfm_synth_cont_dsss_chip(s) + 0.0f * I;
+            return dp_wfm_synth_cont_dsss_chip(s) + 0.0f * I;
         if (s->bits && s->n_bits) {
-            return wfm_synth_bit_symbol(s);
+            return dp_wfm_synth_bit_symbol(s);
         }
         return 0.0f + 0.0f * I;
     }
     /* pn / bpsk / qpsk: source symbols from the LFSR */
-    if (s->wtype == WFM_SYNTH_QPSK) {
-        uint8_t b0 = pn_step(s->pn);
-        uint8_t b1 = pn_step(s->pn);
+    if (s->wtype == DP_WFM_SYNTH_QPSK) {
+        uint8_t b0 = dp_pn_step(s->pn);
+        uint8_t b1 = dp_pn_step(s->pn);
         return (b0 ? -q : q) + (b1 ? -q : q) * I;
     }
-    uint8_t b = pn_step(s->pn);
+    uint8_t b = dp_pn_step(s->pn);
     return (b ? -1.0f : 1.0f) + 0.0f * I;
 }
 #endif /* !__cplusplus */
 
 #ifndef __cplusplus
-/* C only: calls wfm_synth_next_symbol(), which is C only (dp_complex.h, "From
-   C++"). A C++ caller uses dp_wfm_synth_steps(). */
+/* C only: calls dp_wfm_synth_next_symbol(), which is C only (dp_complex.h,
+   "From C++"). A C++ caller uses dp_wfm_synth_steps(). */
 JM_FORCEINLINE void
-wfm_synth_shaper_prime(dp_wfm_synth_state_t *s)
+dp_wfm_synth_shaper_prime(dp_wfm_synth_state_t *s)
 {
     size_t left = (size_t)s->nsps;
     while (left) {
@@ -362,7 +364,7 @@ wfm_synth_shaper_prime(dp_wfm_synth_state_t *s)
         size_t pm = left < 64 ? left : 64;
         size_t need = dp_resamp_interp_inputs_needed(s->shaper, pm);
         for (size_t k = 0; k < need; k++)
-            syms[k] = wfm_synth_next_symbol(s);
+            syms[k] = dp_wfm_synth_next_symbol(s);
         dp_resamp_interp_fill(s->shaper, syms, scratch, pm);
         left -= pm;
     }
@@ -371,17 +373,17 @@ wfm_synth_shaper_prime(dp_wfm_synth_state_t *s)
 #endif /* !__cplusplus */
 
 #ifndef __cplusplus
-/* C only: calls wfm_synth_next_symbol(), which is C only (dp_complex.h, "From
-   C++"). A C++ caller uses dp_wfm_synth_steps(). */
+/* C only: calls dp_wfm_synth_next_symbol(), which is C only (dp_complex.h,
+   "From C++"). A C++ caller uses dp_wfm_synth_steps(). */
 JM_FORCEINLINE void
-wfm_synth_shape(dp_wfm_synth_state_t *s, float _Complex *out, size_t m,
+dp_wfm_synth_shape(dp_wfm_synth_state_t *s, float _Complex *out, size_t m,
                 float _Complex *syms)
 {
     if (!s->primed)
-        wfm_synth_shaper_prime(s);
+        dp_wfm_synth_shaper_prime(s);
     size_t need = dp_resamp_interp_inputs_needed(s->shaper, m);
     for (size_t k = 0; k < need; k++)
-        syms[k] = wfm_synth_next_symbol(s);
+        syms[k] = dp_wfm_synth_next_symbol(s);
     dp_resamp_interp_fill(s->shaper, syms, out, m);
 }
 #endif /* !__cplusplus */
@@ -393,18 +395,18 @@ void dp_wfm_synth_set_chirp_span(dp_wfm_synth_state_t *state, size_t span);
 int dp_wfm_synth_set_bits(dp_wfm_synth_state_t *state, const uint8_t *bits, size_t n,
                        int modulation);
 
-int dp_wfm_synth_set_refill(dp_wfm_synth_state_t *state, wfm_synth_refill_fn fn,
+int dp_wfm_synth_set_refill(dp_wfm_synth_state_t *state, dp_wfm_synth_refill_fn fn,
                          void *user, void (*free_user)(void *));
 
 int dp_wfm_synth_set_refill_state(dp_wfm_synth_state_t *state,
-                                  const wfm_synth_refill_state_t *ops);
+                                  const dp_wfm_synth_refill_state_t *ops);
 
-int dp_wfm_synth_attach_frames(dp_wfm_synth_state_t *state, wfm_synth_frame_fn fn,
+int dp_wfm_synth_attach_frames(dp_wfm_synth_state_t *state, dp_wfm_synth_frame_fn fn,
                             void *user, void (*free_user)(void *),
                             size_t n_bits, size_t n_out);
 
 int dp_wfm_synth_attach_frames_state(dp_wfm_synth_state_t *state,
-                                  const wfm_synth_refill_state_t *ops);
+                                  const dp_wfm_synth_refill_state_t *ops);
 
 int dp_wfm_synth_attach_frames_overlap(dp_wfm_synth_state_t *state,
                                     size_t n_overlap);
@@ -454,10 +456,10 @@ dp_wfm_synth_step(dp_wfm_synth_state_t *state)
          * kernel dp_wfm_synth_steps() also drives, one output at a time, so step()
          * and the block path agree bit-for-bit (the resampler is block-boundary
          * invariant). Covers every shaped type — the symbol source is dispatched
-         * inside wfm_synth_next_symbol(). */
+         * inside dp_wfm_synth_next_symbol(). */
         float _Complex s1[1];
-        wfm_synth_shape(state, &sym, 1, s1);
-    } else if (state->wtype == WFM_SYNTH_BITS || state->wtype == WFM_SYNTH_DSSS) {
+        dp_wfm_synth_shape(state, &sym, 1, s1);
+    } else if (state->wtype == DP_WFM_SYNTH_BITS || state->wtype == DP_WFM_SYNTH_DSSS) {
         /* User bit pattern, oversampled sps and sent once: it never wraps, and
          * once it ends (with no refill source) the output is silence. The
          * symbol latch mirrors the PN path but sources bits from bits[bit_idx]
@@ -465,15 +467,15 @@ dp_wfm_synth_step(dp_wfm_synth_state_t *state)
          * same machinery over the chip pattern set_dsss_chips() installed. */
         if (state->sym_pos == 0) {
             if (state->chips_per_symbol > 0.0) { /* continuous DSSS: lazy chip */
-                state->cur_re = wfm_synth_cont_dsss_chip(state);
+                state->cur_re = dp_wfm_synth_cont_dsss_chip(state);
                 state->cur_im = 0.0f;
             } else if (state->bits && state->n_bits) {
                 /* ONE bits->symbol map for every order, shared with
-                 * wfm_synth_next_symbol() and dp_wfm_synth_steps(). Inlining it
+                 * dp_wfm_synth_next_symbol() and dp_wfm_synth_steps(). Inlining it
                  * here is what let the QPSK copy drift into a different label
-                 * assignment than mpsk_constellation() -- see
-                 * wfm_synth_bit_symbol(). */
-                float _Complex bs = wfm_synth_bit_symbol(state);
+                 * assignment than dp_mpsk_constellation() -- see
+                 * dp_wfm_synth_bit_symbol(). */
+                float _Complex bs = dp_wfm_synth_bit_symbol(state);
                 state->cur_re     = crealf(bs);
                 state->cur_im     = cimagf(bs);
             }
@@ -492,7 +494,7 @@ dp_wfm_synth_step(dp_wfm_synth_state_t *state)
         }
         if (++state->sym_pos >= state->nsps)
             state->sym_pos = 0;
-    } else if (state->wtype == WFM_SYNTH_SYMBOLS) {
+    } else if (state->wtype == DP_WFM_SYNTH_SYMBOLS) {
         /* User complex-symbol stream: the symbol IS the constellation point (no
          * bit->symbol mapping), oversampled sps and cycled. Generalises every
          * modulation — pi/4-QPSK, QAM, custom — into "compute symbols, pass them".
@@ -514,22 +516,22 @@ dp_wfm_synth_step(dp_wfm_synth_state_t *state)
         }
         if (++state->sym_pos >= state->nsps)
             state->sym_pos = 0;
-    } else if (state->wtype == WFM_SYNTH_FRAMES) {
+    } else if (state->wtype == DP_WFM_SYNTH_FRAMES) {
         /* A finished frame, played as it is: the helper draws the next one when
          * the cursor reaches the end, and silence follows the data's end. */
-        sym = wfm_synth_frame_ahead(state)
+        sym = dp_wfm_synth_frame_ahead(state)
                   ? state->symbols[state->sym_read_idx++]
                   : (0.0f + 0.0f * I);
-    } else if (state->wtype >= WFM_SYNTH_PN && state->wtype <= WFM_SYNTH_QPSK) {
+    } else if (state->wtype >= DP_WFM_SYNTH_PN && state->wtype <= DP_WFM_SYNTH_QPSK) {
         if (state->sym_pos == 0) {
-            if (state->wtype == WFM_SYNTH_QPSK) {
-                uint8_t b0 = pn_step(state->pn);
-                uint8_t b1 = pn_step(state->pn);
+            if (state->wtype == DP_WFM_SYNTH_QPSK) {
+                uint8_t b0 = dp_pn_step(state->pn);
+                uint8_t b1 = dp_pn_step(state->pn);
                 const float s = 0.70710678118654752f;
                 state->cur_re = b0 ? -s : s;
                 state->cur_im = b1 ? -s : s;
             } else { /* pn or bpsk: +-1 */
-                uint8_t b = pn_step(state->pn);
+                uint8_t b = dp_pn_step(state->pn);
                 state->cur_re = b ? -1.0f : 1.0f;
                 state->cur_im = 0.0f;
             }
@@ -554,7 +556,7 @@ dp_wfm_synth_step(dp_wfm_synth_state_t *state)
     float _Complex carrier = 1.0f + 0.0f * I;
     if (state->lo) {
         dp_lo_steps(state->lo, 1, &carrier, 1);
-    } else if (state->wtype == WFM_SYNTH_CHIRP) {
+    } else if (state->wtype == DP_WFM_SYNTH_CHIRP) {
         /* Sweeping carrier: f(n) = f0 + k*n (normalised cycles/sample), held at
          * f_end once the span is reached. Phase accumulates in cycles, wrapped to
          * [0,1) each step so the double keeps precision over a long sweep. The
@@ -575,7 +577,7 @@ dp_wfm_synth_step(dp_wfm_synth_state_t *state)
     return sym * carrier + noise;
 }
 /* dp_wfm_synth_step() above is C only: the body uses the C99 complex
-   library and calls wfm_synth_shape(), which is C only (dp_complex.h,
+   library and calls dp_wfm_synth_shape(), which is C only (dp_complex.h,
    "From C++"). A C++ caller uses dp_wfm_synth_steps(). A plain comment, and
    here rather than above it, because its Doxygen is also the Python
    docstring. */
@@ -622,8 +624,8 @@ void dp_wfm_synth_set_cur_im(dp_wfm_synth_state_t *state, float val);
  * running waveform-position scalars + the data-ended latch; a pattern's
  * bits are config restored by create, but a PULLED frame is state: with a
  * refill the blob carries it and nests the refill's own sub-blob. */
-#define WFM_SYNTH_STATE_MAGIC DP_FOURCC ('W','F','M','S')
-#define WFM_SYNTH_STATE_VERSION 8u
+#define DP_WFM_SYNTH_STATE_MAGIC DP_FOURCC ('W','F','M','S')
+#define DP_WFM_SYNTH_STATE_VERSION 8u
 size_t dp_wfm_synth_state_bytes (const dp_wfm_synth_state_t *state);
 void dp_wfm_synth_get_state (const dp_wfm_synth_state_t *state, void *blob);
 int dp_wfm_synth_set_state (dp_wfm_synth_state_t *state, const void *blob);

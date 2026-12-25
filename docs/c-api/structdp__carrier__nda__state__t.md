@@ -62,7 +62,7 @@ _NDA M-th-power carrier loop state._ [More...](#detailed-description)
 |  double | [**seed\_norm\_freq**](#variable-seed_norm_freq)  <br> |
 |  size\_t | [**sps**](#variable-sps)  <br> |
 |  double | [**t\_upd**](#variable-t_upd)  <br> |
-|  [**carrier\_nda\_tlm\_t**](structcarrier__nda__tlm__t.md) | [**tlm**](#variable-tlm)  <br> |
+|  [**dp\_carrier\_nda\_tlm\_t**](structdp__carrier__nda__tlm__t.md) | [**tlm**](#variable-tlm)  <br> |
 |  double | [**zeta**](#variable-zeta)  <br> |
 
 
@@ -306,7 +306,7 @@ int32_t dp_carrier_nda_state_t::den;
 
 
 
-CARRIER\_NDA\_DEN\_\*: what divides the error. 
+DP\_CARRIER\_NDA\_DEN\_\*: what divides the error. 
  
 
 
@@ -589,7 +589,7 @@ samples a loop update (1 = every sample).
 ### variable tlm 
 
 ```C++
-carrier_nda_tlm_t dp_carrier_nda_state_t::tlm;
+dp_carrier_nda_tlm_t dp_carrier_nda_state_t::tlm;
 ```
 
 

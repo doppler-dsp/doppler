@@ -28,8 +28,8 @@
  * hole to fill with evidence, which is what this file is. Every convention
  * the gate would have checked elsewhere is checked here instead:
  * the amplitude is a SYMBOL amplitude and not a peak, the pulse is the
- * library's `dp_wfm_rrc_h`/`dp_wfm_rc_h`, the symbol source is the library's MLS,
- * and the record has no dead tail at any samples-per-symbol.
+ * library's `dp_wfm_rrc_h`/`dp_wfm_rc_h`, the symbol source is the library's
+ * MLS, and the record has no dead tail at any samples-per-symbol.
  *
  * ## The trick that makes the amplitude convention exactly testable
  *

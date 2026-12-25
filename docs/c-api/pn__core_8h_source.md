@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-enum { PN_GALOIS = 0, PN_FIBONACCI = 1 };
+enum { DP_PN_GALOIS = 0, DP_PN_FIBONACCI = 1 };
 
 typedef struct {
     uint64_t poly;     
@@ -32,7 +32,7 @@ typedef struct {
 } dp_pn_state_t;
 
 JM_FORCEINLINE uint64_t
-pn_mls_poly(uint32_t n)
+dp_pn_mls_poly(uint32_t n)
 {
     switch (n) {
     case 2: return 0x3u;
@@ -103,13 +103,13 @@ pn_mls_poly(uint32_t n)
 }
 
 JM_FORCEINLINE int
-pn_fits_register(uint64_t v, uint32_t n)
+dp_pn_fits_register(uint64_t v, uint32_t n)
 {
     return n >= 64u || (v >> n) == 0u;
 }
 
 JM_FORCEINLINE uint64_t
-pn_register_mask(uint32_t n)
+dp_pn_register_mask(uint32_t n)
 {
     return n >= 64u ? ~(uint64_t)0 : (((uint64_t)1 << n) - 1u);
 }
@@ -127,18 +127,18 @@ void dp_pn_reset(dp_pn_state_t *state);
  * Only the running LFSR register is serialized; poly / seed / mask / kind /
  * fib_taps / topshift are config restored by the constructor.
  * Envelope: [dp_state_hdr_t][u64 reg]. */
-#define PN_STATE_MAGIC DP_FOURCC('P', 'N', '_', '_')
-#define PN_STATE_VERSION 1u
+#define DP_PN_STATE_MAGIC DP_FOURCC('P', 'N', '_', '_')
+#define DP_PN_STATE_VERSION 1u
 
 size_t dp_pn_state_bytes(const dp_pn_state_t *state);
 void dp_pn_get_state(const dp_pn_state_t *state, void *blob);
 int dp_pn_set_state(dp_pn_state_t *state, const void *blob);
 
 JM_FORCEINLINE uint8_t
-pn_step(dp_pn_state_t *state)
+dp_pn_step(dp_pn_state_t *state)
 {
     uint8_t bit = (uint8_t)(state->reg & 1u);
-    if (state->kind == PN_FIBONACCI) {
+    if (state->kind == DP_PN_FIBONACCI) {
         uint64_t fb = (uint64_t)__builtin_parityll(state->reg & state->fib_taps);
         state->reg = (state->reg >> 1) | (fb << state->topshift);
     } else {

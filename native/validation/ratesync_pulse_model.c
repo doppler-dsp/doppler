@@ -249,8 +249,8 @@ opt_arm (const double *g, size_t d, size_t first, size_t nt, const double *r,
 
 /* The arms for a symbol whose edge is on the bank grid. */
 static int
-build_arms (const double *g, size_t d, size_t first, const dp_resamp_state_t *rs,
-            size_t s, arms_t *A)
+build_arms (const double *g, size_t d, size_t first,
+            const dp_resamp_state_t *rs, size_t s, arms_t *A)
 {
   size_t nt = rs->num_taps;
   double r[MAXT], tmp[MAXT];
@@ -377,11 +377,11 @@ det_run (const double *g, size_t d, size_t first, const arms_t *A, size_t s,
       /* DTTL as RateSync runs it: the library's own detector on the built
          arm's mid, on-time and previous on-time strobes. */
       e[3] = dp_dttl_ted ((float _Complex)mb, (float _Complex)yb,
-                       (float _Complex)prev_b);
+                          (float _Complex)prev_b);
       /* The same on the in-phase rail alone: what RateSync runs under
          DP_RATESYNC_TED_DTTL_INPHASE, and AsyncDsssReceiver with it. */
       e[4]   = dp_dttl_inphase_ted ((float _Complex)mb, (float _Complex)yb,
-                                 (float _Complex)prev_b);
+                                    (float _Complex)prev_b);
       e[1]   = creal (conj (mo) * (y - prev_o));
       e[2]   = creal (conj (y) * dy);
       prev_o = y;
@@ -419,8 +419,8 @@ det_run (const double *g, size_t d, size_t first, const arms_t *A, size_t s,
 }
 
 static int
-detectors (const double *g, size_t d, size_t first, const dp_resamp_state_t *rs,
-           size_t s)
+detectors (const double *g, size_t d, size_t first,
+           const dp_resamp_state_t *rs, size_t s)
 {
   static const char *const name[NDET]
       = { "gardner, built arm", "gardner, best arm", "derivative, best arm" };
@@ -486,8 +486,8 @@ static const plan_t dttl_plans[] = { { 8.0, 8 } };
 #define DTTL_BN 0.005 /* DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING */
 
 static int
-dttl_rows (const double *g, size_t d, size_t first, const dp_resamp_state_t *rs,
-           size_t s)
+dttl_rows (const double *g, size_t d, size_t first,
+           const dp_resamp_state_t *rs, size_t s)
 {
   arms_t A;
   DP_REQUIRE (build_arms (g, d, first, rs, s, &A) == 0);
@@ -500,7 +500,8 @@ dttl_rows (const double *g, size_t d, size_t first, const dp_resamp_state_t *rs,
   const double k[3] = {
     dp_symsync_ted_slope (DP_SYMSYNC_TED_DTTL, DP_SYMSYNC_PULSE_IANDD, 0.0, 8),
     dp_symsync_ted_slope (DP_SYMSYNC_TED_DTTL, DP_SYMSYNC_PULSE_IANDD, 0.0, 8),
-    dp_symsync_ted_slope (DP_SYMSYNC_TED_GARDNER, DP_SYMSYNC_PULSE_IANDD, 0.0, 8),
+    dp_symsync_ted_slope (DP_SYMSYNC_TED_GARDNER, DP_SYMSYNC_PULSE_IANDD, 0.0,
+                          8),
   };
   double kd[3];
   for (int i = 0; i < 3; i++)

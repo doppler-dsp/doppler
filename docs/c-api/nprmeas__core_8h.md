@@ -61,7 +61,7 @@ _NPRMeasure — notched-noise Noise Power Ratio._ [More...](#detailed-descriptio
 
 | Type | Name |
 | ---: | :--- |
-|  [**npr\_meas\_t**](structnpr__meas__t.md) | [**dp\_nprmeas\_analyze**](#function-dp_nprmeas_analyze) ([**dp\_nprmeas\_state\_t**](structdp__nprmeas__state__t.md) \* state, const float \* x, size\_t n\_in, double active\_lo, double active\_hi, double notch\_lo, double notch\_hi, double guard\_hz) <br>_NPR of a notched-noise capture._  |
+|  [**dp\_npr\_meas\_t**](structdp__npr__meas__t.md) | [**dp\_nprmeas\_analyze**](#function-dp_nprmeas_analyze) ([**dp\_nprmeas\_state\_t**](structdp__nprmeas__state__t.md) \* state, const float \* x, size\_t n\_in, double active\_lo, double active\_hi, double notch\_lo, double notch\_hi, double guard\_hz) <br>_NPR of a notched-noise capture._  |
 |  [**dp\_nprmeas\_state\_t**](structdp__nprmeas__state__t.md) \* | [**dp\_nprmeas\_create**](#function-dp_nprmeas_create) (size\_t n, double fs, double full\_scale, size\_t bits, double dynamic\_range\_db) <br>_Create an NPRMeasure analyser (auto Kaiser window)._  |
 |  void | [**dp\_nprmeas\_destroy**](#function-dp_nprmeas_destroy) ([**dp\_nprmeas\_state\_t**](structdp__nprmeas__state__t.md) \* state) <br>_Destroy an NPRMeasure analyser._  |
 |  void | [**dp\_nprmeas\_reset**](#function-dp_nprmeas_reset) ([**dp\_nprmeas\_state\_t**](structdp__nprmeas__state__t.md) \* state) <br>_Reset the analyser (a no-op: each analyze() call is independent)._  |
@@ -114,7 +114,7 @@ Lifecycle: create -&gt; `[analyze]*` -&gt; destroy
 
 _NPR of a notched-noise capture._ 
 ```C++
-npr_meas_t dp_nprmeas_analyze (
+dp_npr_meas_t dp_nprmeas_analyze (
     dp_nprmeas_state_t * state,
     const float * x,
     size_t n_in,
@@ -190,7 +190,7 @@ dp_nprmeas_state_t * dp_nprmeas_create (
 
 
 
-The window is always Kaiser; its shape is auto-selected so the sidelobes sit below the requested dynamic range (see measure\_resolve\_dr()). The chosen window also sets a minimum notch keep-out so active-band noise cannot leak into the notch average through the window skirt.
+The window is always Kaiser; its shape is auto-selected so the sidelobes sit below the requested dynamic range (see dp\_measure\_resolve\_dr()). The chosen window also sets a minimum notch keep-out so active-band noise cannot leak into the notch average through the window skirt.
 
 
 

@@ -94,9 +94,9 @@ rows (int check)
         continue;
       printf ("%-5s sps %g start %+.4f symbol, worst residual from symbol %d "
               "%.5f = %.1f%% of it, %d symbols over the bound\n",
-              row[i].pulse == DP_RATESYNC_PULSE_RRC ? "rrc" : "iandd", row[i].sps,
-              r.start, r.from, r.worst, 100.0 * r.worst / fabs (r.start),
-              r.over);
+              row[i].pulse == DP_RATESYNC_PULSE_RRC ? "rrc" : "iandd",
+              row[i].sps, r.start, r.from, r.worst,
+              100.0 * r.worst / fabs (r.start), r.over);
       if (row[i].expect > 0)
         DP_CHECK (r.over == 0);
       else if (row[i].expect < 0)

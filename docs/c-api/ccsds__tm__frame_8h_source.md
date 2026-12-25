@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef CCSDS_TM_FRAME_H
-#define CCSDS_TM_FRAME_H
+#ifndef DP_CCSDS_TM_FRAME_H
+#define DP_CCSDS_TM_FRAME_H
 
 #include "doppler/ccsds_tm/ccsds_tm.h"
 #include "doppler/ccsds_tm/ccsds_tm_rs.h"
@@ -30,31 +30,31 @@ extern "C"
     int      randomise;     
     int      attach_asm;    
     int      convolutional; 
-  } ccsds_tm_frame_cfg_t;
+  } dp_ccsds_tm_frame_cfg_t;
 
   typedef struct
   {
     size_t first; 
     size_t n;     
-  } ccsds_tm_frame_span_t;
+  } dp_ccsds_tm_frame_span_t;
 
   typedef struct
   {
     size_t block_bits; 
     size_t cadu_bits;  
     size_t out_bits; 
-    ccsds_tm_frame_span_t marker;     
-    ccsds_tm_frame_span_t outer;
-    ccsds_tm_frame_span_t randomised;
-    ccsds_tm_frame_span_t inner;
-  } ccsds_tm_frame_layout_t;
+    dp_ccsds_tm_frame_span_t marker;     
+    dp_ccsds_tm_frame_span_t outer;
+    dp_ccsds_tm_frame_span_t randomised;
+    dp_ccsds_tm_frame_span_t inner;
+  } dp_ccsds_tm_frame_layout_t;
 
-  size_t dp_ccsds_tm_frame_layout (const ccsds_tm_frame_cfg_t *cfg,
+  size_t dp_ccsds_tm_frame_layout (const dp_ccsds_tm_frame_cfg_t *cfg,
                                size_t              frame_len,
-                           ccsds_tm_frame_layout_t *out);
+                           dp_ccsds_tm_frame_layout_t *out);
 
-  size_t dp_ccsds_tm_frame_encode (const ccsds_tm_frame_cfg_t *cfg,
-                               conv_enc_t               *conv,
+  size_t dp_ccsds_tm_frame_encode (const dp_ccsds_tm_frame_cfg_t *cfg,
+                               dp_conv_enc_t               *conv,
                            const uint8_t *frame, size_t frame_len,
                            uint8_t *out, size_t max_out);
 
@@ -65,24 +65,24 @@ extern "C"
     unsigned rs_ok;        
     unsigned rs_corrected; 
     unsigned rs_symbols;   
-  } ccsds_tm_frame_rx_t;
+  } dp_ccsds_tm_frame_rx_t;
 
-  size_t dp_ccsds_tm_frame_decode (const ccsds_tm_frame_cfg_t *cfg,
+  size_t dp_ccsds_tm_frame_decode (const dp_ccsds_tm_frame_cfg_t *cfg,
                                const uint8_t            *cadu,
                            size_t n_cadu, uint8_t *frame, size_t max_frame,
-                           ccsds_tm_frame_rx_t *rx);
+                           dp_ccsds_tm_frame_rx_t *rx);
 
-  int dp_ccsds_tm_frame_describe (const ccsds_tm_frame_cfg_t *cfg,
+  int dp_ccsds_tm_frame_describe (const dp_ccsds_tm_frame_cfg_t *cfg,
                                size_t frame_len, const uint8_t *frame_bits,
-                               wfm_frame_desc_t *out);
+                               dp_wfm_frame_desc_t *out);
 
-  void dp_ccsds_tm_frame_ops (wfm_frame_ops_t *out, conv_enc_t *conv);
+  void dp_ccsds_tm_frame_ops (dp_wfm_frame_ops_t *out, dp_conv_enc_t *conv);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* CCSDS_TM_FRAME_H */
+#endif /* DP_CCSDS_TM_FRAME_H */
 ```
 
 

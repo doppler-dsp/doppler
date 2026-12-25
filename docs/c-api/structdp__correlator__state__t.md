@@ -72,7 +72,7 @@ _Correlator state, every flavor._ [More...](#detailed-description)
 |  float | [**noise\_est**](#variable-noise_est)  <br> |
 |  size\_t | [**noise\_hi**](#variable-noise_hi)  <br> |
 |  size\_t | [**noise\_lo**](#variable-noise_lo)  <br> |
-|  [**det\_noise\_mode\_t**](correlator__core_8h.md#enum-det_noise_mode_t) | [**noise\_mode**](#variable-noise_mode)  <br> |
+|  [**dp\_det\_noise\_mode\_t**](correlator__core_8h.md#enum-dp_det_noise_mode_t) | [**noise\_mode**](#variable-noise_mode)  <br> |
 |  float \* | [**noise\_scratch**](#variable-noise_scratch)  <br> |
 |  int | [**nworkers**](#variable-nworkers)  <br> |
 |  size\_t | [**nx**](#variable-nx)  <br> |
@@ -83,7 +83,7 @@ _Correlator state, every flavor._ [More...](#detailed-description)
 |  float | [**peak\_mag**](#variable-peak_mag)  <br> |
 |  uint8\_t \* | [**peak\_mask**](#variable-peak_mask)  <br> |
 |  size\_t | [**peak\_row**](#variable-peak_row)  <br> |
-|  [**det\_peak\_t**](structdet__peak__t.md) \* | [**peaks**](#variable-peaks)  <br> |
+|  [**dp\_det\_peak\_t**](structdp__det__peak__t.md) \* | [**peaks**](#variable-peaks)  <br> |
 |  [**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* | [**pool**](#variable-pool)  <br> |
 |  float \_Complex \* | [**ref\_spec**](#variable-ref_spec)  <br> |
 |  dp\_f32\_t \* | [**ring**](#variable-ring)  <br> |
@@ -809,7 +809,7 @@ Noise bin range, first (inclusive).
 ### variable noise\_mode 
 
 ```C++
-det_noise_mode_t dp_correlator_state_t::noise_mode;
+dp_det_noise_mode_t dp_correlator_state_t::noise_mode;
 ```
 
 
@@ -1006,7 +1006,7 @@ Last dump: peak row (0 before one).
 ### variable peaks 
 
 ```C++
-det_peak_t* dp_correlator_state_t::peaks;
+dp_det_peak_t* dp_correlator_state_t::peaks;
 ```
 
 

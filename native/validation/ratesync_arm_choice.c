@@ -155,7 +155,7 @@ typedef struct
 typedef struct
 {
   dp_RateConverter_state_t *rc;
-  dp_resamp_state_t           *rs;
+  dp_resamp_state_t        *rs;
   double                   *nv; /* per arm, h'Rh                         */
   double                    gd;
 } bank_t;
@@ -1215,8 +1215,10 @@ seed_table (void)
       const double sps   = sps_l[i];
       const double sigma = AMP * sqrt (sps / (2.0 * esn0));
       double       ms, rs, mo, ro, anchor = 1e30;
-      DP_REQUIRE (!seed_row (sps, DP_RC_ARM_SAMPLED, sigma, &ms, &rs, &anchor));
-      DP_REQUIRE (!seed_row (sps, DP_RC_ARM_UNIT_NOISE, sigma, &mo, &ro, NULL));
+      DP_REQUIRE (
+          !seed_row (sps, DP_RC_ARM_SAMPLED, sigma, &ms, &rs, &anchor));
+      DP_REQUIRE (
+          !seed_row (sps, DP_RC_ARM_UNIT_NOISE, sigma, &mo, &ro, NULL));
       printf ("  %-7.3f     %+.5f %.5f       %+.5f %.5f %9.1e\n", sps, ms, rs,
               mo, ro, anchor);
       DP_CHECK_MSG (anchor <= SEED_ANCHOR,

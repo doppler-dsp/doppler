@@ -91,7 +91,7 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 |  int | [**dp\_mpsk\_receiver\_get\_clipped**](#function-dp_mpsk_receiver_get_clipped) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Has the cascade's CIC stage clipped its input since the last reset? A CIC bounds its input to its full scale (4.0 as built) and clips silently at and past that, which costs ~25 dB of EVM behind a perfectly healthy lock._  |
 |  double | [**dp\_mpsk\_receiver\_get\_last\_error**](#function-dp_mpsk_receiver_get_last_error) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Carrier loop phase discriminator (rad) — the residual phase the loop is trying to null; loop stress._  |
 |  double | [**dp\_mpsk\_receiver\_get\_lock**](#function-dp_mpsk_receiver_get_lock) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_The raw carrier lock statistic: the EMA of the M-th-power NDA lock signal, near 1 when locked and near 0 on noise. It chatters at the threshold;_ `locked` _is the de-chattered decision made on it._ |
-|  double | [**dp\_mpsk\_receiver\_get\_lock\_drop\_thresh**](#function-dp_mpsk_receiver_get_lock_drop_thresh) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Carrier DROP threshold in use —_ `MPSK_RX_LOCK_DOWN` _x the declare threshold, the level hysteresis the pair is stated with._ |
+|  double | [**dp\_mpsk\_receiver\_get\_lock\_drop\_thresh**](#function-dp_mpsk_receiver_get_lock_drop_thresh) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Carrier DROP threshold in use —_ `DP_MPSK_RX_LOCK_DOWN` _x the declare threshold, the level hysteresis the pair is stated with._ |
 |  [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) | [**dp\_mpsk\_receiver\_get\_lock\_rule**](#function-dp_mpsk_receiver_get_lock_rule) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_The carrier lock decision's whole rule: lock\_thresh, lock\_drop\_thresh and the verify counts (8 up, 32 down) that the two threshold getters leave out._  |
 |  double | [**dp\_mpsk\_receiver\_get\_lock\_thresh**](#function-dp_mpsk_receiver_get_lock_thresh) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Carrier lock DECLARE threshold in use — derived unless pinned (§8.1). It gates no loop and no output; see_ [_**mpsk\_rx\_loops.h**_](mpsk__rx__loops_8h.md) _._ |
 |  int64\_t | [**dp\_mpsk\_receiver\_get\_lock\_time**](#function-dp_mpsk_receiver_get_lock_time) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Symbols from reset to the FIRST carrier-lock declaration, or -1 if the receiver has not locked yet._  |
@@ -115,12 +115,12 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 |  int | [**dp\_mpsk\_receiver\_set\_state**](#function-dp_mpsk_receiver_set_state) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, const void \* blob) <br>_Restore running state from a blob taken by_ [_**dp\_mpsk\_receiver\_get\_state()**_](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_state) _._ |
 |  int | [**dp\_mpsk\_receiver\_set\_telemetry**](#function-dp_mpsk_receiver_set_telemetry) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context across the receiver. Registers the receiver's own "&lt;prefix&gt;.lock" probe (the carrier lock EMA), the carrier loop's "&lt;prefix&gt;.car.e" / ".freq" / ".nco" / ".locked", the decided symbol's "&lt;prefix&gt;.sym.i" / ".sym.q", and the symbol-timing loop's "&lt;prefix&gt;.sync.e" / ".ctrl" / ".rate" / ".lock" / ".locked" / ".mu"_  _thirteen probes emitted once per recovered symbol_ _then the front end's AGC under "&lt;prefix&gt;.agc" ("&lt;prefix&gt;.agc.gain\_db" and "&lt;prefix&gt;.agc.level\_db"; see_[_**dp\_agc\_set\_telemetry()**_](agc__core_8h.md#function-dp_agc_set_telemetry) _). Fifteen probes total, all thinned by_`decim` _. Passing NULL detaches everything._ |
 |  size\_t | [**dp\_mpsk\_receiver\_state\_bytes**](#function-dp_mpsk_receiver_state_bytes) (const [**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Size of this receiver's serialized state blob, in bytes._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_mpsk\_receiver\_step\_real\_ted**](#function-dp_mpsk_receiver_step_real_ted) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s, float x, float \_Complex \* y\_out, int ted) <br>_Push one REAL input sample; emit a symbol if it completed one._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_mpsk\_receiver\_step\_ted**](#function-dp_mpsk_receiver_step_ted) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s, float \_Complex x, float \_Complex \* y\_out, int ted) <br>_Push one input sample; emit a symbol if it completed one._  |
 |  size\_t | [**dp\_mpsk\_receiver\_steps**](#function-dp_mpsk_receiver_steps) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Demodulate a cf32 block and emit the recovered symbols._  |
 |  size\_t | [**dp\_mpsk\_receiver\_steps\_max\_out**](#function-dp_mpsk_receiver_steps_max_out) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Output-capacity hint for the generated binding's steps()._  |
 |  size\_t | [**dp\_mpsk\_receiver\_steps\_real**](#function-dp_mpsk_receiver_steps_real) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state, const float \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Demodulate a real f32 block and emit the recovered symbols._  |
 |  size\_t | [**dp\_mpsk\_receiver\_steps\_real\_max\_out**](#function-dp_mpsk_receiver_steps_real_max_out) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* state) <br>_Output-capacity hint for the generated binding's steps\_real()._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**mpsk\_receiver\_step\_real\_ted**](#function-mpsk_receiver_step_real_ted) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s, float x, float \_Complex \* y\_out, int ted) <br>_Push one REAL input sample; emit a symbol if it completed one._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**mpsk\_receiver\_step\_ted**](#function-mpsk_receiver_step_ted) ([**dp\_mpsk\_receiver\_state\_t**](structdp__mpsk__receiver__state__t.md) \* s, float \_Complex x, float \_Complex \* y\_out, int ted) <br>_Push one input sample; emit a symbol if it completed one._  |
 
 
 
@@ -152,10 +152,10 @@ _Pulse-shaped M-PSK receiver: a tuned matched front end and two loops._ [More...
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**MPSK\_RECEIVER\_R\_STATE\_MAGIC**](mpsk__receiver__core_8h.md#define-mpsk_receiver_r_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'P', 'S', 'R')`<br> |
-| define  | [**MPSK\_RECEIVER\_R\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-mpsk_receiver_r_state_version)  `6u /\* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre \*/`<br> |
-| define  | [**MPSK\_RECEIVER\_STATE\_MAGIC**](mpsk__receiver__core_8h.md#define-mpsk_receiver_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'P', 'S', 'K')`<br> |
-| define  | [**MPSK\_RECEIVER\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-mpsk_receiver_state_version)  `/* multi line expression */`<br> |
+| define  | [**DP\_MPSK\_RECEIVER\_R\_STATE\_MAGIC**](mpsk__receiver__core_8h.md#define-dp_mpsk_receiver_r_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'P', 'S', 'R')`<br> |
+| define  | [**DP\_MPSK\_RECEIVER\_R\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-dp_mpsk_receiver_r_state_version)  `6u /\* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre \*/`<br> |
+| define  | [**DP\_MPSK\_RECEIVER\_STATE\_MAGIC**](mpsk__receiver__core_8h.md#define-dp_mpsk_receiver_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('M', 'P', 'S', 'K')`<br> |
+| define  | [**DP\_MPSK\_RECEIVER\_STATE\_VERSION**](mpsk__receiver__core_8h.md#define-dp_mpsk_receiver_state_version)  `/* multi line expression */`<br> |
 
 ## Detailed Description
 
@@ -188,23 +188,23 @@ f32 in ──> MatchedDdcr ─────────────────�
 
 
 
-Every loop, discriminator and demapper decision is one implementation over one [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md). What the front end changes is exactly three things, and each is a rate convention rather than an algorithm:
+Every loop, discriminator and demapper decision is one implementation over one [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md). What the front end changes is exactly three things, and each is a rate convention rather than an algorithm:
 
 
 
-* **The LO runs at half the input rate.** The R2C halfband decimates 2:1 (with the fs/4 shift baked in) _before_ the mix, so the LO sees `sps/2` samples per symbol — which is why [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) takes `lo_sps` separately from `sps`. `norm_freq` stays caller-facing in cycles/sample at the **input** rate, so the real face halves it on the way in and doubles it on the way out. Ddcr's tuning law is `norm_freq = -(2*f_c + 0.5)`.
+* **The LO runs at half the input rate.** The R2C halfband decimates 2:1 (with the fs/4 shift baked in) _before_ the mix, so the LO sees `sps/2` samples per symbol — which is why [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) takes `lo_sps` separately from `sps`. `norm_freq` stays caller-facing in cycles/sample at the **input** rate, so the real face halves it on the way in and doubles it on the way out. Ddcr's tuning law is `norm_freq = -(2*f_c + 0.5)`.
 * \*\*`sps` must exceed `2 * m_out`,\*\* strictly, against `sps >= m_out` for the complex face: the cascade behind the halfband runs at twice the overall rate and Ddcr requires that below 0.5.
 * \*\*`init_norm_freq` means the real IF centre\*\* rather than a baseband residual.
 
 
 
 
-The hot path is not tagged. There are two `step` entry points, each force- inlined onto [**mpsk\_rx\_fold**](mpsk__rx__loops_8h.md#function-mpsk_rx_fold), so the front end is a compile-time fact inside the sample loop and `real` is read only on cold paths (destroy, reset, telemetry, the frequency accessors and the state triplet).
+The hot path is not tagged. There are two `step` entry points, each force- inlined onto [**dp\_mpsk\_rx\_fold**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_fold), so the front end is a compile-time fact inside the sample loop and `real` is read only on cold paths (destroy, reset, telemetry, the frequency accessors and the state triplet).
 
 
 
 * [**dp\_ddc\_state\_t**](ddc__core_8h.md#typedef-dp_ddc_state_t) (the matched flavor) mixes, decimates and matched-filters in the dot products it was already doing. Its terminal polyphase stage IS the matched filter, and the arm that stage selects IS the fractional symbol-timing delay.
-* [**mpsk\_rx\_loops\_t**](structmpsk__rx__loops__t.md) closes a symbol-timing loop on the cascade's `rate_ctrl` port and a carrier loop on the LO's `freq_ctrl` port. The timing half is [**ratesync\_loop\_t**](structratesync__loop__t.md) — literally RateSync's loop, not a copy of it.
+* [**dp\_mpsk\_rx\_loops\_t**](structdp__mpsk__rx__loops__t.md) closes a symbol-timing loop on the cascade's `rate_ctrl` port and a carrier loop on the LO's `freq_ctrl` port. The timing half is [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) — literally RateSync's loop, not a copy of it.
 
 
 
@@ -245,18 +245,18 @@ Both examples name every argument, in the constructor's own parameter order, so 
 const int    m              = 4;     // QPSK
 const double sps            = 8.0;   // samples per symbol
 const size_t m_out          = 4;     // terminal outputs per symbol
-const int    pulse          = MPSK_RX_PULSE_IANDD;
+const int    pulse          = DP_MPSK_RX_PULSE_IANDD;
 const double rrc_beta       = 0.35;  // pulse=rrc only; inert for I&D
 const int    rrc_span       = 8;     //   "
 const double bn_carrier     = 0.01;  // x symbol rate
 const double zeta           = 0.707; // usual damping; 1.0 = critical
 const double bn_timing      = 0.01;  // x symbol rate
-const double lock_thresh    = 0.0;   // 0 derives; MPSK_RX_LOCK_THRESH_DEFAULT
+const double lock_thresh    = 0.0;   // 0 derives; DP_MPSK_RX_LOCK_THRESH_DEFAULT
 const double init_norm_freq = 0.0;   // no prior carrier estimate
 const int    differential   = 0;     // coherent demap
 const size_t num_phases     = 0;     // 0 derives 64, the saturation point
 const int    agc            = 1;     // one AGC, inside the cascade
-const double bn_agc_ratio   = MPSK_RX_AGC_BW_RATIO;
+const double bn_agc_ratio   = DP_MPSK_RX_AGC_BW_RATIO;
 
 dp_mpsk_receiver_state_t *rx = dp_mpsk_receiver_create (
     m, sps, m_out, pulse, rrc_beta, rrc_span, bn_carrier, zeta,
@@ -281,7 +281,7 @@ const int    m              = 4;
 const double sps            = 32.0;  // > 2 * m_out: the cascade behind
 const size_t m_out          = 0;     //   the R2C halfband runs at 2x, and
                                      //   0 derives m_out = 8
-const int    pulse          = MPSK_RX_PULSE_IANDD;
+const int    pulse          = DP_MPSK_RX_PULSE_IANDD;
 const double rrc_beta       = 0.35;
 const int    rrc_span       = 8;
 const double bn_carrier     = 0.01;
@@ -549,19 +549,19 @@ dp_mpsk_receiver_state_t * dp_mpsk_receiver_create (
 
 * `m` Constellation order M, 2/4/8 (default 4 = QPSK). 
 * `sps` Samples per symbol; any double &gt;= `m_out` (8.0 by default, but 17.33389 is equally valid). 
-* `m_out` Terminal outputs per symbol: even, 2..8. **0 (the default) derives it** — the largest even count in 2..8 the rate allows, via [**mpsk\_rx\_derive\_m\_out**](mpsk__rx__loops_8h.md#function-mpsk_rx_derive_m_out), which is `8` at the default `sps = 8`; pass a value only to pin one. Read it back with [**dp\_mpsk\_receiver\_get\_m\_out()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_m_out). Gardner needs the half-symbol gate. The derived answer reaches 8 for two reasons. The matched filter: the rectangle is one symbol wide, so its filter is an m\_out-tap sum spanning it, and a smaller m\_out samples the same integral more coarsely. Measured on QPSK at sps = 8 against EVM\_dB = -(Es/N0)\_dB, at 18 dB Es/N0: on the bound to 0.05 dB at 8, 0.8 dB off it at 4. And the M-th-power discriminator: `z^M` auto-convolves the spectrum M times, spreading energy over ~`M*Rs`, and whatever exceeds the update rate folds back onto itself. A clean strobe raises to a constant with nothing to fold, but every departure from clean (ISI, timing error, noise) is splattered M-fold and aliased — so the nonlinearity's tolerance for a coarse matched filter COLLAPSES as M grows. The first reason is M-independent; the second is not. Measured (halving m\_out from 8 to 4, each M at its own SER=1e-3 anchor): BPSK 1.7 dB, QPSK 1.6 dB, **8PSK 3.0 dB** — the last also sitting 0.87 dB from the fully-scattered EVM floor, i.e. barely distinguishable from noise. **So m\_out = 8 is not optional at M = 8.** **Never pair 2 with MPSK\_RX\_PULSE\_IANDD** — the filter degenerates to a two-tap sum, the eye barely opens and acquisition itself fails about half the time. Replaces the old `n` (NDA arm dumps/symbol), which the cascade's own outputs now serve. 
-* `pulse` Matched-filter shape (default MPSK\_RX\_PULSE\_IANDD). 
+* `m_out` Terminal outputs per symbol: even, 2..8. **0 (the default) derives it** — the largest even count in 2..8 the rate allows, via [**dp\_mpsk\_rx\_derive\_m\_out**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_derive_m_out), which is `8` at the default `sps = 8`; pass a value only to pin one. Read it back with [**dp\_mpsk\_receiver\_get\_m\_out()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_m_out). Gardner needs the half-symbol gate. The derived answer reaches 8 for two reasons. The matched filter: the rectangle is one symbol wide, so its filter is an m\_out-tap sum spanning it, and a smaller m\_out samples the same integral more coarsely. Measured on QPSK at sps = 8 against EVM\_dB = -(Es/N0)\_dB, at 18 dB Es/N0: on the bound to 0.05 dB at 8, 0.8 dB off it at 4. And the M-th-power discriminator: `z^M` auto-convolves the spectrum M times, spreading energy over ~`M*Rs`, and whatever exceeds the update rate folds back onto itself. A clean strobe raises to a constant with nothing to fold, but every departure from clean (ISI, timing error, noise) is splattered M-fold and aliased — so the nonlinearity's tolerance for a coarse matched filter COLLAPSES as M grows. The first reason is M-independent; the second is not. Measured (halving m\_out from 8 to 4, each M at its own SER=1e-3 anchor): BPSK 1.7 dB, QPSK 1.6 dB, **8PSK 3.0 dB** — the last also sitting 0.87 dB from the fully-scattered EVM floor, i.e. barely distinguishable from noise. **So m\_out = 8 is not optional at M = 8.** **Never pair 2 with DP\_MPSK\_RX\_PULSE\_IANDD** — the filter degenerates to a two-tap sum, the eye barely opens and acquisition itself fails about half the time. Replaces the old `n` (NDA arm dumps/symbol), which the cascade's own outputs now serve. 
+* `pulse` Matched-filter shape (default DP\_MPSK\_RX\_PULSE\_IANDD). 
 * `rrc_beta` RRC roll-off in `[0, 1]` (default 0.35; RRC only). 
 * `rrc_span` RRC one-sided span in symbols (default 8; RRC only). 
 * `bn_carrier` Carrier loop noise bandwidth, **normalised to the symbol rate** (default 0.01). A carrier loop here closes around the matched filter, so its dead time is that filter's group delay — keep it a small fraction of the symbol rate, as a real receiver does. 
-* `zeta` Damping factor for both loops. **0 (the default) derives it** as `1/sqrt(2)` ([**MPSK\_RX\_ZETA\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_zeta_default)) — a constant rather than a computation, since nothing in this receiver moves the optimal damping and both loops already share one value. Read it back with [**dp\_mpsk\_receiver\_get\_zeta()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_zeta). 
+* `zeta` Damping factor for both loops. **0 (the default) derives it** as `1/sqrt(2)` ([**DP\_MPSK\_RX\_ZETA\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_zeta_default)) — a constant rather than a computation, since nothing in this receiver moves the optimal damping and both loops already share one value. Read it back with [**dp\_mpsk\_receiver\_get\_zeta()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_zeta). 
 * `bn_timing` Symbol-timing loop noise bandwidth, normalised to the symbol rate (default 0.01). 
-* `lock_thresh` Declare threshold for the carrier lock indicator, on the carrier lock metric. **0 (the default) derives it** as `sigma_H0 * eta(Pfa)` = `0.1132 * 4.4159` = `0.4999` ([**MPSK\_RX\_LOCK\_THRESH\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_lock_thresh_default)), which is the 0.5 that used to be hand-picked — so the derivation changed no behaviour, and is here because a number that was picked and a number that was derived look identical until one has to move. Read it back with [**dp\_mpsk\_receiver\_get\_lock\_thresh()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_lock_thresh). The drop threshold sits at 0.8x for level hysteresis, and both directions are verify-counted (8 symbols up / 32 down). The metric is `Re((z/|z|)^M)` smoothed by an EMA, whose noise-only sd is 0.1132 for **every** M, so the threshold is 4.42 noise sigmas — a per-look false-alarm probability of 5e-6. To pin your own, divide your Pfa's z-score into 0.1132 rather than picking by feel; see [**carrier\_nda\_core.h**](carrier__nda__core_8h.md) for the derivation and the measured verification. 
+* `lock_thresh` Declare threshold for the carrier lock indicator, on the carrier lock metric. **0 (the default) derives it** as `sigma_H0 * eta(Pfa)` = `0.1132 * 4.4159` = `0.4999` ([**DP\_MPSK\_RX\_LOCK\_THRESH\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_lock_thresh_default)), which is the 0.5 that used to be hand-picked — so the derivation changed no behaviour, and is here because a number that was picked and a number that was derived look identical until one has to move. Read it back with [**dp\_mpsk\_receiver\_get\_lock\_thresh()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_lock_thresh). The drop threshold sits at 0.8x for level hysteresis, and both directions are verify-counted (8 symbols up / 32 down). The metric is `Re((z/|z|)^M)` smoothed by an EMA, whose noise-only sd is 0.1132 for **every** M, so the threshold is 4.42 noise sigmas — a per-look false-alarm probability of 5e-6. To pin your own, divide your Pfa's z-score into 0.1132 rather than picking by feel; see [**carrier\_nda\_core.h**](carrier__nda__core_8h.md) for the derivation and the measured verification. 
 * `init_norm_freq` Seed carrier frequency, cycles/sample at the input rate (default 0.0). This is the centre the LO is tuned to; the loop tracks the residual around it. 
 * `differential` bits(): differential (rotation-invariant) demap (default 0 = coherent). 
-* `num_phases` Terminal-stage bank arms; a power of two. **0 (the default) derives it** as 64 ([**MPSK\_RX\_NUM\_PHASES\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_num_phases_default)), the measured saturation point — against the 1024 that used to be the default, a 16x bank for no measurable gain. Read it back with [**dp\_mpsk\_receiver\_get\_num\_phases()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_num_phases). Sets the timing resolution to `1/num_phases` of an output period. 
-* `agc` Non-zero (default) puts the receiver's ONE AGC in the front-end cascade, immediately before the terminal matched stage. **It serves BOTH loops** — carrier and timing both run on its output, so it is a dynamic element inside both, which is why [**mpsk\_rx\_agc\_bn**](mpsk__rx__loops_8h.md#function-mpsk_rx_agc_bn) sizes it against the SLOWER of the two rather than against timing alone. What differs is only why the level matters to each: the timing detector normalises by a slope computed at construction for a unit-amplitude stream ([**dp\_symsync\_ted\_slope**](symsync__core_8h.md#function-dp_symsync_ted_slope)), so a level error is a loop-gain error there directly; the carrier detector normalises by its own `|z|^M` ([**carrier\_nda\_disc**](carrier__nda__core_8h.md#function-carrier_nda_disc)), so it is immune to the level itself but still sees the AGC's transient. Pass 0 and the receiver is un-levelled: the timing loop is under-driven by `A^2`, which at an input amplitude of 0.25 is 16x. The reference is derived from the bank's own pulse energy, not chosen. 
-* `bn_agc_ratio` That AGC's bandwidth as a fraction of the SLOWEST loop it feeds, `min(bn_carrier, bn_timing)` — see [**mpsk\_rx\_agc\_bn**](mpsk__rx__loops_8h.md#function-mpsk_rx_agc_bn). Must be in (0, 1); construction refuses 1 or above rather than warning, because at 1 the AGC is exactly as fast as a loop it feeds and past that it is faster, and two level-correcting loops at the same speed integrate against each other. **0 (the default) derives it** as `MPSK_RX_AGC_BW_RATIO` = 0.05, 20x slower than the slowest loop it feeds ([**MPSK\_RX\_AGC\_RATIO\_DEFAULT**](mpsk__rx__loops_8h.md#define-mpsk_rx_agc_ratio_default)); 0 is the one value below 1 that is a request rather than a rejection. Read it back with [**dp\_mpsk\_receiver\_get\_bn\_agc\_ratio()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_bn_agc_ratio). 
+* `num_phases` Terminal-stage bank arms; a power of two. **0 (the default) derives it** as 64 ([**DP\_MPSK\_RX\_NUM\_PHASES\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_num_phases_default)), the measured saturation point — against the 1024 that used to be the default, a 16x bank for no measurable gain. Read it back with [**dp\_mpsk\_receiver\_get\_num\_phases()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_num_phases). Sets the timing resolution to `1/num_phases` of an output period. 
+* `agc` Non-zero (default) puts the receiver's ONE AGC in the front-end cascade, immediately before the terminal matched stage. **It serves BOTH loops** — carrier and timing both run on its output, so it is a dynamic element inside both, which is why [**dp\_mpsk\_rx\_agc\_bn**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_agc_bn) sizes it against the SLOWER of the two rather than against timing alone. What differs is only why the level matters to each: the timing detector normalises by a slope computed at construction for a unit-amplitude stream ([**dp\_symsync\_ted\_slope**](symsync__core_8h.md#function-dp_symsync_ted_slope)), so a level error is a loop-gain error there directly; the carrier detector normalises by its own `|z|^M` ([**dp\_carrier\_nda\_disc**](carrier__nda__core_8h.md#function-dp_carrier_nda_disc)), so it is immune to the level itself but still sees the AGC's transient. Pass 0 and the receiver is un-levelled: the timing loop is under-driven by `A^2`, which at an input amplitude of 0.25 is 16x. The reference is derived from the bank's own pulse energy, not chosen. 
+* `bn_agc_ratio` That AGC's bandwidth as a fraction of the SLOWEST loop it feeds, `min(bn_carrier, bn_timing)` — see [**dp\_mpsk\_rx\_agc\_bn**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_agc_bn). Must be in (0, 1); construction refuses 1 or above rather than warning, because at 1 the AGC is exactly as fast as a loop it feeds and past that it is faster, and two level-correcting loops at the same speed integrate against each other. **0 (the default) derives it** as `DP_MPSK_RX_AGC_BW_RATIO` = 0.05, 20x slower than the slowest loop it feeds ([**DP\_MPSK\_RX\_AGC\_RATIO\_DEFAULT**](mpsk__rx__loops_8h.md#define-dp_mpsk_rx_agc_ratio_default)); 0 is the one value below 1 that is a request rather than a rejection. Read it back with [**dp\_mpsk\_receiver\_get\_bn\_agc\_ratio()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_bn_agc_ratio). 
 
 
 
@@ -633,7 +633,7 @@ Every argument this does not take is a derive-request in the delegate below — 
 * `sample_rate_hz` ADC sample rate, Hz. Must be &gt; 0. 
 * `symbol_rate_hz` Symbol rate, Hz. Must be &gt; 0, and must leave `sample_rate_hz / symbol_rate_hz` at or above the derived `m_out` — a rate that cannot be strobed is refused rather than approximated. 
 * `carrier_freq_hz` Carrier centre, Hz (default 0 — complex baseband). `|carrier_freq_hz|` must be under `sample_rate_hz / 2`; a centre outside Nyquist is a mis-stated capture, not a tuning request. 
-* `pulse` Matched-filter shape (default MPSK\_RX\_PULSE\_IANDD). 
+* `pulse` Matched-filter shape (default DP\_MPSK\_RX\_PULSE\_IANDD). 
 * `rrc_beta` RRC roll-off in `[0, 1]` (default 0.35; RRC only). 
 * `rrc_span` RRC one-sided span in symbols (default 8; RRC only). 
 * `bn_carrier` Carrier loop noise bandwidth, normalised to the symbol rate (default 0.01). 
@@ -703,7 +703,7 @@ A real-valued IF is the usual output of a single-ended ADC, so this is the face 
 
 
 * `m` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
-* `sps` Samples per symbol at the REAL input; any double **strictly greater than `2 * m_out`**. The cascade behind the halfband runs at twice the overall rate, and Ddcr requires that rate below 0.5 — so where the complex face accepts `sps >= m_out`, this one needs twice the headroom. Derived `m_out` honours the same bound ([**mpsk\_rx\_derive\_m\_out**](mpsk__rx__loops_8h.md#function-mpsk_rx_derive_m_out) takes the constraint, not the rate), so a caller cannot pair an `sps` and an `m_out` that will not construct. 
+* `sps` Samples per symbol at the REAL input; any double **strictly greater than `2 * m_out`**. The cascade behind the halfband runs at twice the overall rate, and Ddcr requires that rate below 0.5 — so where the complex face accepts `sps >= m_out`, this one needs twice the headroom. Derived `m_out` honours the same bound ([**dp\_mpsk\_rx\_derive\_m\_out**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_derive_m_out) takes the constraint, not the rate), so a caller cannot pair an `sps` and an `m_out` that will not construct. 
 * `m_out` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create); **0 derives** it against the strict `sps/2` cap above rather than `sps`. 
 * `pulse` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
 * `rrc_beta` As [**dp\_mpsk\_receiver\_create()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create). 
@@ -942,7 +942,7 @@ The lock EMA, nominally between -1 and 1; 0.0 before the first symbol and after 
 
 ### function dp\_mpsk\_receiver\_get\_lock\_drop\_thresh 
 
-_Carrier DROP threshold in use —_ `MPSK_RX_LOCK_DOWN` _x the declare threshold, the level hysteresis the pair is stated with._
+_Carrier DROP threshold in use —_ `DP_MPSK_RX_LOCK_DOWN` _x the declare threshold, the level hysteresis the pair is stated with._
 ```C++
 double dp_mpsk_receiver_get_lock_drop_thresh (
     const dp_mpsk_receiver_state_t * state
@@ -965,7 +965,7 @@ Readable for the same reason the declare side is: a caller plotting the lock sta
 
 **Returns:**
 
-Drop threshold on the carrier lock EMA (`MPSK_RX_LOCK_DOWN * lock_thresh`). 
+Drop threshold on the carrier lock EMA (`DP_MPSK_RX_LOCK_DOWN * lock_thresh`). 
 
 
 
@@ -1391,7 +1391,7 @@ void dp_mpsk_receiver_get_state (
 
 
 
-Writes `[header][f64 centre][front-end child][loops child]`, the header tagged with the face's magic (MPSK\_RECEIVER\_STATE\_MAGIC or MPSK\_RECEIVER\_R\_STATE\_MAGIC). The centre travels because [**dp\_mpsk\_receiver\_set\_norm\_freq()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_norm_freq) moves it; configuration restored by create (the cascade, its banks, the face) is not packed.
+Writes `[header][f64 centre][front-end child][loops child]`, the header tagged with the face's magic (DP\_MPSK\_RECEIVER\_STATE\_MAGIC or DP\_MPSK\_RECEIVER\_R\_STATE\_MAGIC). The centre travels because [**dp\_mpsk\_receiver\_set\_norm\_freq()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_norm_freq) moves it; configuration restored by create (the cascade, its banks, the face) is not packed.
 
 
 
@@ -1745,10 +1745,10 @@ int dp_mpsk_receiver_set_telemetry (
 
 **Warning:**
 
-The two AGC probes are NOT at the symbol rate the other thirteen are. That AGC sits pre-terminal in the cascade (RateConverter's tap, ahead of the stage the timing loop steers) and emits once per gain-update event, i.e. every `AGC_DECIM_DEFAULT` samples of that fixed-rate stream  so it reports on a grid that depends on the planned cascade, not on recovered symbols, and a run yields a different number of AGC records than carrier records. Compare the two by TIME, never by record index. This is deliberate: the AGC's bandwidth is quoted in the pre-terminal stream's units precisely so it is not coupled to the loop that is stretching the symbol grid (see [**dp\_RateConverter\_enable\_agc()**](RateConverter__core_8h.md#function-dp_rateconverter_enable_agc)).
+The two AGC probes are NOT at the symbol rate the other thirteen are. That AGC sits pre-terminal in the cascade (RateConverter's tap, ahead of the stage the timing loop steers) and emits once per gain-update event, i.e. every `DP_AGC_DECIM_DEFAULT` samples of that fixed-rate stream  so it reports on a grid that depends on the planned cascade, not on recovered symbols, and a run yields a different number of AGC records than carrier records. Compare the two by TIME, never by record index. This is deliberate: the AGC's bandwidth is quoted in the pre-terminal stream's units precisely so it is not coupled to the loop that is stretching the symbol grid (see [**dp\_RateConverter\_enable\_agc()**](RateConverter__core_8h.md#function-dp_rateconverter_enable_agc)).
 
 
-Instrumenting it matters because it is FIRST in the chain, and a level error is the one kind no downstream loop can correct for itself: a TED normalises by its own construct-time slope, so it reads a level error as a loop-gain error (A^2 Gardner, A DTTL) with no other reference to catch it. This receiver also makes the AGC the slowest of its three loops by construction  [**mpsk\_rx\_agc\_bn()**](mpsk__rx__loops_8h.md#function-mpsk_rx_agc_bn) derives its bandwidth as a fraction of the slowest loop it feeds, and bn\_agc\_ratio is validated to (0, 1)  but that is a choice of THIS composition, and slowest does not by itself mean longest: settling is set by the bandwidth AND by how far the level starts from the reference, which is unknown at construction. Which is exactly why it has to be measured rather than inferred; the zero-referenced "&lt;prefix&gt;.agc.level\_db" is what makes that possible.
+Instrumenting it matters because it is FIRST in the chain, and a level error is the one kind no downstream loop can correct for itself: a TED normalises by its own construct-time slope, so it reads a level error as a loop-gain error (A^2 Gardner, A DTTL) with no other reference to catch it. This receiver also makes the AGC the slowest of its three loops by construction  [**dp\_mpsk\_rx\_agc\_bn()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_agc_bn) derives its bandwidth as a fraction of the slowest loop it feeds, and bn\_agc\_ratio is validated to (0, 1)  but that is a choice of THIS composition, and slowest does not by itself mean longest: settling is set by the bandwidth AND by how far the level starts from the reference, which is unknown at construction. Which is exactly why it has to be measured rather than inferred; the zero-referenced "&lt;prefix&gt;.agc.level\_db" is what makes that possible.
 
 
 With `agc` = 0 at construction there is no AGC to attach and the two probes are simply absent (fourteen, not sixteen); this still returns DP\_OK.
@@ -1831,6 +1831,99 @@ The envelope header, the carrier centre (a double), the front end's child blob a
 **Returns:**
 
 Bytes [**dp\_mpsk\_receiver\_get\_state()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_state) writes and [**dp\_mpsk\_receiver\_set\_state()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_state) expects. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_receiver\_step\_real\_ted 
+
+_Push one REAL input sample; emit a symbol if it completed one._ 
+```C++
+JM_FORCEINLINE  JM_HOT int dp_mpsk_receiver_step_real_ted (
+    dp_mpsk_receiver_state_t * s,
+    float x,
+    float _Complex * y_out,
+    int ted
+) 
+```
+
+
+
+The real face's composition API — [**dp\_mpsk\_receiver\_step\_ted()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_step_ted) behind an R2C halfband. Only the front end and the input type differ; everything after the front end is [**dp\_mpsk\_rx\_fold**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_fold), shared verbatim, which is what makes "the loops behave identically regardless of front end" a claim about one body of code rather than about two.
+
+
+
+
+**Parameters:**
+
+
+* `s` State, built by [**dp\_mpsk\_receiver\_create\_real()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create_real). Non-NULL. 
+* `x` One real input sample. 
+* `y_out` Receives the symbol when the return is 1. 
+* `ted` A DP\_RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
+
+
+
+**Returns:**
+
+1 if a symbol was emitted (into `y_out`), 0 otherwise. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_mpsk\_receiver\_step\_ted 
+
+_Push one input sample; emit a symbol if it completed one._ 
+```C++
+JM_FORCEINLINE  JM_HOT int dp_mpsk_receiver_step_ted (
+    dp_mpsk_receiver_state_t * s,
+    float _Complex x,
+    float _Complex * y_out,
+    int ted
+) 
+```
+
+
+
+The composition API: mixes, decimates and matched-filters `x` through the front end at the loops' current control values, then folds every output it produced into both loops. The cascade rate is `m_out/sps <= 1`, so one input can complete at most two output periods and therefore at most one on-time strobe.
+
+
+
+
+**Parameters:**
+
+
+* `s` State. Must be non-NULL. 
+* `x` One input sample. 
+* `y_out` Receives the symbol when the return is 1. 
+* `ted` A DP\_RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
+
+
+
+**Returns:**
+
+1 if a symbol was emitted (into `y_out`), 0 otherwise.
+
+
+
+
+**Note:**
+
+C only, with [**dp\_mpsk\_receiver\_step\_real\_ted()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_step_real_ted): both fold through [**dp\_mpsk\_rx\_fold()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_fold), which is C-only ([**mpsk\_rx\_loops.h**](mpsk__rx__loops_8h.md)). A C++ caller uses [**dp\_mpsk\_receiver\_steps()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_steps). 
 
 
 
@@ -2037,109 +2130,16 @@ bound": `sps > 2 * m_out`, so a block never yields more symbols than it has samp
         
 
 <hr>
-
-
-
-### function mpsk\_receiver\_step\_real\_ted 
-
-_Push one REAL input sample; emit a symbol if it completed one._ 
-```C++
-JM_FORCEINLINE  JM_HOT int mpsk_receiver_step_real_ted (
-    dp_mpsk_receiver_state_t * s,
-    float x,
-    float _Complex * y_out,
-    int ted
-) 
-```
-
-
-
-The real face's composition API — [**mpsk\_receiver\_step\_ted()**](mpsk__receiver__core_8h.md#function-mpsk_receiver_step_ted) behind an R2C halfband. Only the front end and the input type differ; everything after the front end is [**mpsk\_rx\_fold**](mpsk__rx__loops_8h.md#function-mpsk_rx_fold), shared verbatim, which is what makes "the loops behave identically regardless of front end" a claim about one body of code rather than about two.
-
-
-
-
-**Parameters:**
-
-
-* `s` State, built by [**dp\_mpsk\_receiver\_create\_real()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_create_real). Non-NULL. 
-* `x` One real input sample. 
-* `y_out` Receives the symbol when the return is 1. 
-* `ted` A RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
-
-
-
-**Returns:**
-
-1 if a symbol was emitted (into `y_out`), 0 otherwise. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function mpsk\_receiver\_step\_ted 
-
-_Push one input sample; emit a symbol if it completed one._ 
-```C++
-JM_FORCEINLINE  JM_HOT int mpsk_receiver_step_ted (
-    dp_mpsk_receiver_state_t * s,
-    float _Complex x,
-    float _Complex * y_out,
-    int ted
-) 
-```
-
-
-
-The composition API: mixes, decimates and matched-filters `x` through the front end at the loops' current control values, then folds every output it produced into both loops. The cascade rate is `m_out/sps <= 1`, so one input can complete at most two output periods and therefore at most one on-time strobe.
-
-
-
-
-**Parameters:**
-
-
-* `s` State. Must be non-NULL. 
-* `x` One input sample. 
-* `y_out` Receives the symbol when the return is 1. 
-* `ted` A RATESYNC\_TED\_\* detector — pass a literal for a specialised (branch-free) instantiation. 
-
-
-
-**Returns:**
-
-1 if a symbol was emitted (into `y_out`), 0 otherwise.
-
-
-
-
-**Note:**
-
-C only, with [**mpsk\_receiver\_step\_real\_ted()**](mpsk__receiver__core_8h.md#function-mpsk_receiver_step_real_ted): both fold through [**mpsk\_rx\_fold()**](mpsk__rx__loops_8h.md#function-mpsk_rx_fold), which is C-only ([**mpsk\_rx\_loops.h**](mpsk__rx__loops_8h.md)). A C++ caller uses [**dp\_mpsk\_receiver\_steps()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_steps). 
-
-
-
-
-
-        
-
-<hr>
 ## Macro Definition Documentation
 
 
 
 
 
-### define MPSK\_RECEIVER\_R\_STATE\_MAGIC 
+### define DP\_MPSK\_RECEIVER\_R\_STATE\_MAGIC 
 
 ```C++
-#define MPSK_RECEIVER_R_STATE_MAGIC `DP_FOURCC ('M', 'P', 'S', 'R')`
+#define DP_MPSK_RECEIVER_R_STATE_MAGIC `DP_FOURCC ('M', 'P', 'S', 'R')`
 ```
 
 
@@ -2153,10 +2153,10 @@ State-blob envelope magic for the real-IF face ("MPSR"); a blob from one face is
 
 
 
-### define MPSK\_RECEIVER\_R\_STATE\_VERSION 
+### define DP\_MPSK\_RECEIVER\_R\_STATE\_VERSION 
 
 ```C++
-#define MPSK_RECEIVER_R_STATE_VERSION `6u /* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */`
+#define DP_MPSK_RECEIVER_R_STATE_VERSION `6u /* v6: the loops' block lock (#4040); v5: LockDet's stated rates (#4046); v4: the timing loop's child packs its detector as a reject key; v3: packs the carrier centre */`
 ```
 
 
@@ -2170,10 +2170,10 @@ State-blob layout version for the real-IF face.
 
 
 
-### define MPSK\_RECEIVER\_STATE\_MAGIC 
+### define DP\_MPSK\_RECEIVER\_STATE\_MAGIC 
 
 ```C++
-#define MPSK_RECEIVER_STATE_MAGIC `DP_FOURCC ('M', 'P', 'S', 'K')`
+#define DP_MPSK_RECEIVER_STATE_MAGIC `DP_FOURCC ('M', 'P', 'S', 'K')`
 ```
 
 
@@ -2187,10 +2187,10 @@ State-blob envelope magic for the complex-input face ("MPSK").
 
 
 
-### define MPSK\_RECEIVER\_STATE\_VERSION 
+### define DP\_MPSK\_RECEIVER\_STATE\_VERSION 
 
 ```C++
-#define MPSK_RECEIVER_STATE_VERSION `/* multi line expression */`
+#define DP_MPSK_RECEIVER_STATE_VERSION `/* multi line expression */`
 ```
 
 

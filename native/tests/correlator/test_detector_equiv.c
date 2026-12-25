@@ -166,8 +166,8 @@ check_state (const dp_correlator_state_t *a, const dp_correlator_state_t *b)
 /* One stream through both, pushed `chunk` samples at a time. Returns 0,
    or 1 when a REQUIRE failed; *hits receives the hits compared. */
 static int
-run_case (size_t n, size_t dwell, dp_det_noise_mode_t mode, size_t lo, size_t hi,
-          float thr, size_t chunk, uint32_t seed, size_t *hits)
+run_case (size_t n, size_t dwell, dp_det_noise_mode_t mode, size_t lo,
+          size_t hi, float thr, size_t chunk, uint32_t seed, size_t *hits)
 {
   const size_t    total = (size_t)N_FRAMES * n;
   float _Complex *ref   = malloc (n * sizeof *ref);
@@ -245,8 +245,9 @@ main (void)
               for (size_t c = 0; c < N_CHUNK; c++)
                 {
                   size_t hits = 0;
-                  DP_REQUIRE (run_case (n, dwells[d], (dp_det_noise_mode_t)m, lo,
-                                        hi, thresholds[t], chunks[c], s, &hits)
+                  DP_REQUIRE (run_case (n, dwells[d], (dp_det_noise_mode_t)m,
+                                        lo, hi, thresholds[t], chunks[c], s,
+                                        &hits)
                               == 0);
                   const size_t dumps = N_FRAMES / dwells[d];
                   if (t == 0)

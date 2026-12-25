@@ -371,8 +371,8 @@ dp_air_init (dp_air_t *a, const dp_air_emitter_t *em, int k, double fs,
       if (!a->syn[i] || !a->rc[i] || !a->ch[i] || !a->buf[i]
           || dp_wfm_synth_set_dsss_cont (
                  a->syn[i], e->code, e->code_len, e->chip_rate / e->sym_rate,
-                 e->bits ? DP_WFM_DSSS_DATA_BITS : DP_WFM_DSSS_DATA_PRBS, e->bits,
-                 e->bits ? e->n_bits : 0)
+                 e->bits ? DP_WFM_DSSS_DATA_BITS : DP_WFM_DSSS_DATA_PRBS,
+                 e->bits, e->bits ? e->n_bits : 0)
                  != 0)
         goto fail;
       if (e->frame_sym

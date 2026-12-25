@@ -60,7 +60,7 @@ frame_init (dp_frame_state_t *obj, const uint8_t *preamble,
             const uint8_t *payload, size_t payload_len, int crc)
 {
   dp_wfm_seq_t pre, syn, pay;
-  uint8_t  *own[3] = { NULL, NULL, NULL };
+  uint8_t     *own[3] = { NULL, NULL, NULL };
   if (literal_fill (&pre, &own[0], preamble, preamble_len) != 0
       || literal_fill (&syn, &own[1], sync, sync_len) != 0
       || literal_fill (&pay, &own[2], payload, payload_len) != 0
@@ -204,7 +204,7 @@ dp_frame_add_field (dp_frame_state_t *state, const char *name,
     return -1;
 
   dp_wfm_seq_t seq;
-  uint8_t  *own = NULL;
+  uint8_t     *own = NULL;
   if (literal_fill (&seq, &own, bits, bits_len) != 0)
     return -1;
   /* The general layer appends, names and refuses a duplicate name; this
@@ -234,10 +234,10 @@ dp_frame_add_stage (dp_frame_state_t *state, int kind, uint32_t first_field,
   if (i < 0)
     return -1;
   dp_wfm_stage_t *s = &state->d.stage[i];
-  s->depth       = depth;
-  s->emit_num    = emit_num;
-  s->emit_den    = emit_den;
-  s->unit_bits   = unit_bits;
+  s->depth          = depth;
+  s->emit_num       = emit_num;
+  s->emit_den       = emit_den;
+  s->unit_bits      = unit_bits;
   return i;
 }
 
@@ -371,7 +371,7 @@ dp_frame_deframe (dp_frame_state_t *state, const uint8_t *rx_bits,
   dp_wfm_frame_ops_t ops;
   dp_ccsds_tm_frame_ops (&ops, NULL);
   dp_wfm_frame_rx_t rx;
-  const int      verdict = dp_wfm_frame_check (&state->d, &ops, out, &rx);
+  const int         verdict = dp_wfm_frame_check (&state->d, &ops, out, &rx);
 
   state->rx_checked = 0;
   state->rx_units   = 0;
@@ -410,7 +410,7 @@ dp_frame_check (dp_frame_state_t *state, const uint8_t *rx_bits,
   dp_wfm_frame_ops_t ops;
   dp_ccsds_tm_frame_ops (&ops, NULL);
   dp_wfm_frame_rx_t rx;
-  const int      verdict = dp_wfm_frame_check (&state->d, &ops, work, &rx);
+  const int         verdict = dp_wfm_frame_check (&state->d, &ops, work, &rx);
   free (work);
   if (verdict < 0)
     return out; /* no reversible stage: pass = 0, checked = 0 */

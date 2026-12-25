@@ -124,8 +124,8 @@ static void
 round_trip (tally_t *t, const char *spec, int must_parse)
 {
   dp_wfm_field_t f, g;
-  uint8_t    *o1 = NULL, *o2 = NULL;
-  const char *why = NULL;
+  uint8_t       *o1 = NULL, *o2 = NULL;
+  const char    *why = NULL;
 
   if (dp_wfm_field_parse (spec, &f, &o1, &why) != DP_OK)
     {

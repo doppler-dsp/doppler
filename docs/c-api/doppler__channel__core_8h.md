@@ -81,9 +81,9 @@ _Clock Doppler as a propagation impairment: dilate the time base and shift the c
 
 | Type | Name |
 | ---: | :--- |
-|  double | [**doppler\_channel\_excess**](#function-doppler_channel_excess) (const [**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* s, double t) <br>_Excess delay (seconds) accumulated by receive time_ `t:` __`tau(t)-t` _._ |
-|  double | [**doppler\_channel\_phase**](#function-doppler_channel_phase) (const [**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* s, double t) <br>_Carrier phase in CYCLES at receive time_ `t:` __`fc * excess(t)` _._ |
-|  double | [**doppler\_channel\_scale**](#function-doppler_channel_scale) (const [**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* s, double t) <br>_Instantaneous time-base scale_ `1 + d(t)` _at receive time_`t` _._ |
+|  double | [**dp\_doppler\_channel\_excess**](#function-dp_doppler_channel_excess) (const [**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* s, double t) <br>_Excess delay (seconds) accumulated by receive time_ `t:` __`tau(t)-t` _._ |
+|  double | [**dp\_doppler\_channel\_phase**](#function-dp_doppler_channel_phase) (const [**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* s, double t) <br>_Carrier phase in CYCLES at receive time_ `t:` __`fc * excess(t)` _._ |
+|  double | [**dp\_doppler\_channel\_scale**](#function-dp_doppler_channel_scale) (const [**dp\_doppler\_channel\_state\_t**](structdp__doppler__channel__state__t.md) \* s, double t) <br>_Instantaneous time-base scale_ `1 + d(t)` _at receive time_`t` _._ |
 
 
 
@@ -113,9 +113,9 @@ _Clock Doppler as a propagation impairment: dilate the time base and shift the c
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**DOPPLER\_CHANNEL\_MAX\_BLOCK**](doppler__channel__core_8h.md#define-doppler_channel_max_block)  `65536u`<br>_Largest input block one_ `dp_doppler_channel_execute()` _call accepts._ |
-| define  | [**DOPPLER\_CHANNEL\_STATE\_MAGIC**](doppler__channel__core_8h.md#define-doppler_channel_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('D', 'P', 'C', 'H')`<br>_State-blob magic ('DPCH') and layout version._  |
-| define  | [**DOPPLER\_CHANNEL\_STATE\_VERSION**](doppler__channel__core_8h.md#define-doppler_channel_state_version)  `2u`<br>_State-blob layout version (2 added the profile's last d)._  |
+| define  | [**DP\_DOPPLER\_CHANNEL\_MAX\_BLOCK**](doppler__channel__core_8h.md#define-dp_doppler_channel_max_block)  `65536u`<br>_Largest input block one_ `dp_doppler_channel_execute()` _call accepts._ |
+| define  | [**DP\_DOPPLER\_CHANNEL\_STATE\_MAGIC**](doppler__channel__core_8h.md#define-dp_doppler_channel_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('D', 'P', 'C', 'H')`<br>_State-blob magic ('DPCH') and layout version._  |
+| define  | [**DP\_DOPPLER\_CHANNEL\_STATE\_VERSION**](doppler__channel__core_8h.md#define-dp_doppler_channel_state_version)  `2u`<br>_State-blob layout version (2 added the profile's last d)._  |
 
 ## Detailed Description
 
@@ -294,7 +294,7 @@ size_t dp_doppler_channel_execute (
 
 
 
-Resamples `x` by `1/(1+d(t))` and multiplies the result by the coherent carrier `exp(j*2*pi*fc*excess(t))`. State persists across calls, so feeding a stream in blocks gives the same samples as one large call (subject to `DOPPLER_CHANNEL_MAX_BLOCK`).
+Resamples `x` by `1/(1+d(t))` and multiplies the result by the coherent carrier `exp(j*2*pi*fc*excess(t))`. State persists across calls, so feeding a stream in blocks gives the same samples as one large call (subject to `DP_DOPPLER_CHANNEL_MAX_BLOCK`).
 
 
 Output length is approximately `x_len/(1+d)` and varies by a sample from call to call as the fractional resampling accumulator crosses — that variation is the dilation itself, not a defect.
@@ -349,7 +349,7 @@ size_t dp_doppler_channel_execute_max_out (
 
 
 
-Assumes an input of at most `DOPPLER_CHANNEL_MAX_BLOCK` samples — see that macro for why the bound cannot depend on the actual input length. The bound uses the smallest time-base scale over the next block, so with a ramp it changes from call to call; re-query it before each call.
+Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples — see that macro for why the bound cannot depend on the actual input length. The bound uses the smallest time-base scale over the next block, so with a ramp it changes from call to call; re-query it before each call.
 
 
 
@@ -363,7 +363,7 @@ Assumes an input of at most `DOPPLER_CHANNEL_MAX_BLOCK` samples — see that mac
 
 **Returns:**
 
-`DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples. 
+`DP_DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples. 
 
 
 
@@ -510,7 +510,7 @@ double dp_doppler_channel_get_delay_samples (
 
 
 
-Constant, and in addition to the dilation: output `k` at receive time `t = k/fs` carries the input at `t + excess(t) - delay/fs` (doppler\_channel\_excess()). Input and receive samples differ by the ppm of Doppler, so the unit is either to that precision. [**dp\_resamp\_get\_delay()**](resamp__core_8h.md#function-dp_resamp_get_delay) for the derivation.
+Constant, and in addition to the dilation: output `k` at receive time `t = k/fs` carries the input at `t + excess(t) - delay/fs` (dp\_doppler\_channel\_excess()). Input and receive samples differ by the ppm of Doppler, so the unit is either to that precision. [**dp\_resamp\_get\_delay()**](resamp__core_8h.md#function-dp_resamp_get_delay) for the derivation.
 
 
 
@@ -759,11 +759,11 @@ Envelope + 3 uint64 + 1 double + the resampler's blob size.
 
 
 
-### function doppler\_channel\_excess 
+### function dp\_doppler\_channel\_excess 
 
 _Excess delay (seconds) accumulated by receive time_ `t:` __`tau(t)-t` _._
 ```C++
-static inline double doppler_channel_excess (
+static inline double dp_doppler_channel_excess (
     const dp_doppler_channel_state_t * s,
     double t
 ) 
@@ -804,11 +804,11 @@ Excess delay in seconds (negative for an opening-range geometry).
 
 
 
-### function doppler\_channel\_phase 
+### function dp\_doppler\_channel\_phase 
 
 _Carrier phase in CYCLES at receive time_ `t:` __`fc * excess(t)` _._
 ```C++
-static inline double doppler_channel_phase (
+static inline double dp_doppler_channel_phase (
     const dp_doppler_channel_state_t * s,
     double t
 ) 
@@ -846,11 +846,11 @@ Phase in cycles; multiply by 2\*pi for radians.
 
 
 
-### function doppler\_channel\_scale 
+### function dp\_doppler\_channel\_scale 
 
 _Instantaneous time-base scale_ `1 + d(t)` _at receive time_`t` _._
 ```C++
-static inline double doppler_channel_scale (
+static inline double dp_doppler_channel_scale (
     const dp_doppler_channel_state_t * s,
     double t
 ) 
@@ -888,11 +888,11 @@ The reciprocal of the resampler's output/input ratio: a stream resampled at `1/(
 
 
 
-### define DOPPLER\_CHANNEL\_MAX\_BLOCK 
+### define DP\_DOPPLER\_CHANNEL\_MAX\_BLOCK 
 
 _Largest input block one_ `dp_doppler_channel_execute()` _call accepts._
 ```C++
-#define DOPPLER_CHANNEL_MAX_BLOCK `65536u`
+#define DP_DOPPLER_CHANNEL_MAX_BLOCK `65536u`
 ```
 
 
@@ -906,11 +906,11 @@ _Largest input block one_ `dp_doppler_channel_execute()` _call accepts._
 
 
 
-### define DOPPLER\_CHANNEL\_STATE\_MAGIC 
+### define DP\_DOPPLER\_CHANNEL\_STATE\_MAGIC 
 
 _State-blob magic ('DPCH') and layout version._ 
 ```C++
-#define DOPPLER_CHANNEL_STATE_MAGIC `DP_FOURCC ('D', 'P', 'C', 'H')`
+#define DP_DOPPLER_CHANNEL_STATE_MAGIC `DP_FOURCC ('D', 'P', 'C', 'H')`
 ```
 
 
@@ -920,11 +920,11 @@ _State-blob magic ('DPCH') and layout version._
 
 
 
-### define DOPPLER\_CHANNEL\_STATE\_VERSION 
+### define DP\_DOPPLER\_CHANNEL\_STATE\_VERSION 
 
 _State-blob layout version (2 added the profile's last d)._ 
 ```C++
-#define DOPPLER_CHANNEL_STATE_VERSION `2u`
+#define DP_DOPPLER_CHANNEL_STATE_VERSION `2u`
 ```
 
 

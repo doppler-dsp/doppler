@@ -61,7 +61,8 @@ main (void)
     DP_CHECK_MSG (dp_viterbi_create (POLY, 0, 7u, 0u, 35u, 0u, 0u) == NULL,
                   "zero polynomials is not a code");
     DP_CHECK_MSG (
-        dp_viterbi_create (POLY, DP_CONV_N_MAX + 1u, 7u, 0u, 35u, 0u, 0u) == NULL,
+        dp_viterbi_create (POLY, DP_CONV_N_MAX + 1u, 7u, 0u, 35u, 0u, 0u)
+            == NULL,
         "more polynomials than the code family admits");
 
     dp_viterbi_state_t *v = dp_viterbi_create (POLY, 2, 7u, 0u, 35u, 0u, 0u);
@@ -183,8 +184,8 @@ main (void)
     for (size_t ci = 0; ci < sizeof CODES / sizeof CODES[0]; ci++)
       {
         const dp_conv_code_t *c     = &CODES[ci];
-        const size_t       depth = 5u * c->k + 25u;
-        uint32_t           st    = 1000u + (uint32_t)ci;
+        const size_t          depth = 5u * c->k + 25u;
+        uint32_t              st    = 1000u + (uint32_t)ci;
         for (int i = 0; i < N; i++)
           in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
 
@@ -414,7 +415,7 @@ main (void)
     for (size_t ci = 0; ci < 3u; ci++)
       {
         const dp_conv_code_t *c  = &codes[ci];
-        uint32_t           st = 24601u + (uint32_t)ci;
+        uint32_t              st = 24601u + (uint32_t)ci;
         for (int i = 0; i < N; i++)
           in[i] = (uint8_t)(dp_xs32 (&st) & 1u);
 
@@ -551,8 +552,8 @@ main (void)
     const struct
     {
       dp_conv_code_t code;
-      unsigned    d_free;
-      const char *who;
+      unsigned       d_free;
+      const char    *who;
     } known[3] = {
       /* CCSDS 131.0-B-3 §3.3's inner code: the (171, 133) K=7, and 10 is the
          number 130.1-G quotes when it prints the curves. */
@@ -570,8 +571,8 @@ main (void)
     for (size_t ki = 0; ki < 3u; ki++)
       {
         const dp_conv_code_t *c = &known[ki].code;
-        const uint32_t     S = dp_conv_states (c);
-        unsigned           w[1u << (DP_CONV_K_MAX - 1)];
+        const uint32_t        S = dp_conv_states (c);
+        unsigned              w[1u << (DP_CONV_K_MAX - 1)];
 
         /* Weight of a branch, with the inversion taken back out. */
 #define BRANCH_W(st, b)                                                       \
@@ -627,10 +628,10 @@ main (void)
 
   /* ── 7. the refusals, each verified by a poisoned buffer ───────────────*/
   {
-    uint8_t     out[16];
-    float       llr[16];
+    uint8_t        out[16];
+    float          llr[16];
     dp_conv_code_t bad = CCSDS;
-    bad.poly[0]     = 0u;
+    bad.poly[0]        = 0u;
 
     DP_CHECK (dp_viterbi_create_code (&bad, 60u) == NULL);
     DP_CHECK_MSG (dp_viterbi_create_code (&CCSDS, 0u) == NULL,
@@ -737,17 +738,17 @@ main (void)
     dp_viterbi_get_state (a, cb);
 
     dp_conv_code_t uninverted = CCSDS;
-    uninverted.invert      = 0u;
+    uninverted.invert         = 0u;
     dp_conv_code_t otherpoly  = CCSDS;
-    otherpoly.poly[0]      = 0155u; /* still k bits, still non-zero */
+    otherpoly.poly[0]         = 0155u; /* still k bits, still non-zero */
     const dp_conv_code_t K9
         = { .k = 9u, .n = 2u, .poly = { 0753u, 0561u }, .invert = 0u };
 
     const struct
     {
       const dp_conv_code_t *code;
-      size_t             depth;
-      const char        *why;
+      size_t                depth;
+      const char           *why;
     } rejects[] = {
       { &uninverted, 60u, "a blob from a code differing only in `invert`" },
       { &otherpoly, 60u, "a blob from a code differing only in a polynomial" },
@@ -842,9 +843,9 @@ main (void)
     };
     for (size_t q = 0; q < sizeof pat / sizeof pat[0]; q++)
       {
-        dp_conv_code_t c  = CCSDS;
-        c.punct_period = pat[q].period;
-        c.punct_mask   = pat[q].mask;
+        dp_conv_code_t c = CCSDS;
+        c.punct_period   = pat[q].period;
+        c.punct_mask     = pat[q].mask;
         DP_REQUIRE (dp_conv_code_valid (&c));
 
         uint8_t  in[NB], mother[2 * NB], tx[2 * NB];
@@ -928,9 +929,9 @@ main (void)
   /* ── 9b. clean round trip, and the refusal of a length that ends
    *        mid-input ───────────────────────────────────────────────────── */
   {
-    dp_conv_code_t c  = CCSDS;
-    c.punct_period = 3u;
-    c.punct_mask   = 0x27u;
+    dp_conv_code_t c = CCSDS;
+    c.punct_period   = 3u;
+    c.punct_mask     = 0x27u;
     enum
     {
       NB = 120
@@ -975,9 +976,9 @@ main (void)
 
   /* ── 9c. the state blob: phase is running state, pattern a reject key ──*/
   {
-    dp_conv_code_t c  = CCSDS;
-    c.punct_period = 3u;
-    c.punct_mask   = 0x27u;
+    dp_conv_code_t c = CCSDS;
+    c.punct_period   = 3u;
+    c.punct_mask     = 0x27u;
     enum
     {
       NB = 90
@@ -1031,7 +1032,7 @@ main (void)
     dp_viterbi_destroy (cold);
 
     /* the pattern is a reject key; the sizes are equal */
-    dp_conv_code_t d         = CCSDS;
+    dp_conv_code_t d      = CCSDS;
     d.punct_period        = 3u;
     d.punct_mask          = 0x2Fu;
     dp_viterbi_state_t *o = dp_viterbi_create_code (&d, 40u);

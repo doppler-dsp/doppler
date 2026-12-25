@@ -116,8 +116,9 @@ run_consume (void)
       /* Regenerate the PN for this frame's wire sequence and bit-compare. */
       const float complex *got = (const float complex *)dp_msg_data (m);
       size_t               n   = dp_msg_num_samples (m);
-      dp_pn_state_t       *pn  = dp_pn_create (
-          PN_POLY, (uint64_t)(h.sequence % PN_PERIOD) + 1, PN_LEN, DP_PN_GALOIS);
+      dp_pn_state_t       *pn
+          = dp_pn_create (PN_POLY, (uint64_t)(h.sequence % PN_PERIOD) + 1,
+                          PN_LEN, DP_PN_GALOIS);
       /* A frame longer than the buffer cannot be checked: a mismatch. */
       int bad = dp_pn_generate (pn, n, chips, CHIP_CAP) < n;
       dp_pn_destroy (pn);

@@ -500,7 +500,7 @@ Flushes the flat file and renders it through [**dp\_event\_log\_write\_meta()**]
 * `sample_type` Dataset wire type (wavegen order) → `core:datatype`. 
 * `endian` 0 little, 1 big. 
 * `fs` Sample rate (Hz), or 0.0 to leave `core:sample_rate` unstated. The dataset and the telemetry file come from [**dp\_event\_log\_set\_dataset()**](dp__event__log__core_8h.md#function-dp_event_log_set_dataset) / \_set\_telemetry(). 
-* `t0_unix_sec` Capture start in UNIX seconds, or [**WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-wfm_timecode_unset) (0.0) → `captures[0]."core:datetime"`, omitted when unset. 
+* `t0_unix_sec` Capture start in UNIX seconds, or [**DP\_WFM\_TIMECODE\_UNSET**](wfm__time_8h.md#define-dp_wfm_timecode_unset) (0.0) → `captures[0]."core:datetime"`, omitted when unset. 
 
 
 
@@ -552,7 +552,7 @@ Truncates, like [**dp\_tlm\_capture\_open()**](dp__tlm__capture__core_8h.md#func
 
 
 * `path` Flat event file, truncated if it exists. One JSON object per line, flushed per event, so it can be tailed live. 
-* `fc` Channel centre frequency (Hz), or WFM\_FC\_NONE (0.0) when the input does not state one — a NATS stream, typically. It decides two things together, which is why it is one argument and not two: whether an event can carry absolute `core:freq_*_edge` keys, and what `captures[0]` reports as `core:frequency`. 
+* `fc` Channel centre frequency (Hz), or DP\_WFM\_FC\_NONE (0.0) when the input does not state one — a NATS stream, typically. It decides two things together, which is why it is one argument and not two: whether an event can carry absolute `core:freq_*_edge` keys, and what `captures[0]` reports as `core:frequency`. 
 
 
 

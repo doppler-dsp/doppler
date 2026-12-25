@@ -3,9 +3,9 @@
  * sized by dp_det_size_onmid() (D9 §12 row 7).
  *
  * Model (the I&D pulse, ideal timing, the async receiver's
- * DP_MPSK_RX_PULSE_IANDD). Each symbol k is two halves, h[2k] and h[2k+1], each
- * circular complex Gaussian with E|h|^2 = 1/2, so a symbol's noise has
- * N0 = 1. Then
+ * DP_MPSK_RX_PULSE_IANDD). Each symbol k is two halves, h[2k] and h[2k+1],
+ * each circular complex Gaussian with E|h|^2 = 1/2, so a symbol's noise has N0
+ * = 1. Then
  *
  *   on_k  = A a_k + h[2k]   + h[2k+1]
  *   mid_k = A (a_k + a_{k+1}) / 2 + h[2k+1] + h[2k+2]

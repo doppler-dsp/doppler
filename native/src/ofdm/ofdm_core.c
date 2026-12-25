@@ -132,9 +132,9 @@ dp_ofdm_add_class (dp_ofdm_state_t *o, uint32_t n_fft,
                    uint32_t useful, uint32_t cyclic_prefix, uint32_t window,
                    double scale, uint32_t n_phase)
 {
-  if (!o || n_fft < 2 || n_fft > DP_OFDM_N_FFT_MAX || subcarrier_map_len != n_fft
-      || !subcarrier_map || n_phase == 0 || n_phase > DP_OFDM_N_PHASE_MAX
-      || o->n_cls >= DP_OFDM_COUNT_MAX)
+  if (!o || n_fft < 2 || n_fft > DP_OFDM_N_FFT_MAX
+      || subcarrier_map_len != n_fft || !subcarrier_map || n_phase == 0
+      || n_phase > DP_OFDM_N_PHASE_MAX || o->n_cls >= DP_OFDM_COUNT_MAX)
     return -1;
   const uint32_t u = useful ? useful : n_fft;
   if (cyclic_prefix > u || window > cyclic_prefix + u)
@@ -146,7 +146,7 @@ dp_ofdm_add_class (dp_ofdm_state_t *o, uint32_t n_fft,
   reopen (o);
   if (o->n_cls == o->cap_cls)
     {
-      uint32_t      cap = o->cap_cls ? 2 * o->cap_cls : 4;
+      uint32_t         cap = o->cap_cls ? 2 * o->cap_cls : 4;
       dp_ofdm_class_t *p   = dp_reallocn (o->cls, cap, sizeof *p);
       if (!p)
         return -1;
@@ -220,7 +220,7 @@ dp_ofdm_add_fixed (dp_ofdm_state_t *o, uint32_t class_index, uint32_t phase,
   reopen (o);
   if (c->n_fixed == c->fixed_cap)
     {
-      uint32_t      cap = c->fixed_cap ? 2 * c->fixed_cap : 8;
+      uint32_t         cap = c->fixed_cap ? 2 * c->fixed_cap : 8;
       dp_ofdm_fixed_t *p   = dp_reallocn (c->fixed, cap, sizeof *p);
       if (!p)
         return -1;
@@ -261,14 +261,14 @@ dp_ofdm_add_run (dp_ofdm_state_t *o, uint32_t class_index, uint32_t count,
   reopen (o);
   if (o->n_runs == o->cap_runs)
     {
-      uint32_t    cap = o->cap_runs ? 2 * o->cap_runs : 4;
+      uint32_t       cap = o->cap_runs ? 2 * o->cap_runs : 4;
       dp_ofdm_run_t *p   = dp_reallocn (o->runs, cap, sizeof *p);
       if (!p)
         return -1;
       o->runs     = p;
       o->cap_runs = cap;
     }
-  dp_ofdm_run_t *r      = &o->runs[o->n_runs];
+  dp_ofdm_run_t *r   = &o->runs[o->n_runs];
   r->class_index     = class_index;
   r->count           = count;
   r->cyclic_prefix   = cyclic_prefix;
@@ -342,8 +342,8 @@ dp_ofdm_check_why (dp_ofdm_state_t *o, const char **why)
 
   for (uint32_t i = 0; i < o->n_cls; i++)
     {
-      dp_ofdm_class_t  *c = &o->cls[i];
-      const uint32_t n = c->n_fft;
+      dp_ofdm_class_t *c = &o->cls[i];
+      const uint32_t   n = c->n_fft;
 
       /* Data points per pattern phase: the data subcarriers, less those a
          fixed entry takes. Two entries on one subcarrier in one phase would
@@ -534,9 +534,9 @@ render_symbol (dp_ofdm_state_t *o, uint32_t ri, uint32_t si,
 {
   const dp_ofdm_run_t   *r = &o->runs[ri];
   const dp_ofdm_class_t *c = &o->cls[r->class_index];
-  const uint32_t      n = c->n_fft, u = cls_useful (c), cp = run_cp (o, r);
-  const uint32_t      len   = cp + u;
-  const uint32_t      phase = (r->first_phase + si) % c->n_phase;
+  const uint32_t         n = c->n_fft, u = cls_useful (c), cp = run_cp (o, r);
+  const uint32_t         len   = cp + u;
+  const uint32_t         phase = (r->first_phase + si) % c->n_phase;
   const float _Complex pv
       = c->n_polarity ? c->polarity[(r->polarity_offset + si) % c->n_polarity]
                       : 1.0f;
@@ -681,14 +681,14 @@ layout_hash (const dp_ofdm_state_t *o)
   for (uint32_t i = 0; i < o->n_cls; i++)
     {
       const dp_ofdm_class_t *c = &o->cls[i];
-      h                     = hash_u32 (h, c->n_fft);
-      h                     = hash_u32 (h, c->useful);
-      h                     = hash_u32 (h, c->cyclic_prefix);
-      h                     = hash_u32 (h, c->window);
-      h                     = dp_hash64 (h, &c->scale, sizeof c->scale);
-      h                     = hash_u32 (h, c->n_phase);
-      h                     = dp_hash64 (h, c->subcarrier_map, c->n_fft);
-      h                     = hash_u32 (h, c->subcarrier_gain ? 1u : 0u);
+      h                        = hash_u32 (h, c->n_fft);
+      h                        = hash_u32 (h, c->useful);
+      h                        = hash_u32 (h, c->cyclic_prefix);
+      h                        = hash_u32 (h, c->window);
+      h                        = dp_hash64 (h, &c->scale, sizeof c->scale);
+      h                        = hash_u32 (h, c->n_phase);
+      h                        = dp_hash64 (h, c->subcarrier_map, c->n_fft);
+      h                        = hash_u32 (h, c->subcarrier_gain ? 1u : 0u);
       if (c->subcarrier_gain)
         h = dp_hash64 (h, c->subcarrier_gain,
                        (size_t)c->n_fft * sizeof *c->subcarrier_gain);
@@ -726,7 +726,8 @@ dp_ofdm_state_bytes (const dp_ofdm_state_t *o)
 void
 dp_ofdm_get_state (const dp_ofdm_state_t *o, void *blob)
 {
-  DP_GET_OPEN (DP_OFDM_STATE_MAGIC, DP_OFDM_STATE_VERSION, dp_ofdm_state_bytes (o));
+  DP_GET_OPEN (DP_OFDM_STATE_MAGIC, DP_OFDM_STATE_VERSION,
+               dp_ofdm_state_bytes (o));
   ofdm_extra_t x;
   memset (&x, 0, sizeof x);
   x.layout_hash = layout_hash (o);
@@ -751,7 +752,8 @@ dp_ofdm_set_state (dp_ofdm_state_t *o, const void *blob)
      has no position to restore into. */
   if (dp_ofdm_check (o) != 0)
     return DP_ERR_INVALID;
-  DP_SET_OPEN (DP_OFDM_STATE_MAGIC, DP_OFDM_STATE_VERSION, dp_ofdm_state_bytes (o));
+  DP_SET_OPEN (DP_OFDM_STATE_MAGIC, DP_OFDM_STATE_VERSION,
+               dp_ofdm_state_bytes (o));
 
   ofdm_extra_t x;
   dp_r_bytes (&_r, &x, sizeof x);
@@ -771,7 +773,7 @@ dp_ofdm_set_state (dp_ofdm_state_t *o, const void *blob)
       if (o->n_runs)
         {
           const dp_ofdm_run_t *last = &o->runs[o->n_runs - 1];
-          want                   = o->cls[last->class_index].window;
+          want                      = o->cls[last->class_index].window;
         }
     }
   else

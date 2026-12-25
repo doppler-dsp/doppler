@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef RESAMP_CORE_H
-#define RESAMP_CORE_H
+#ifndef DP_RESAMP_CORE_H
+#define DP_RESAMP_CORE_H
 
 #include "doppler/clib_common.h"
 #include "doppler/dp_state.h"
@@ -59,22 +59,23 @@ extern "C"
     uint32_t ctrl_ahead; 
     size_t consumed; 
     float *bank_own; 
-  } resamp_state_t;
+  } dp_resamp_state_t;
 
   /* ------------------------------------------------------------------
    * Lifecycle
    * ------------------------------------------------------------------ */
 
-  resamp_state_t *dp_resamp_create (double rate);
+  dp_resamp_state_t *dp_resamp_create (double rate);
 
-  resamp_state_t *dp_resamp_create_custom (size_t num_phases, size_t num_taps,
-                                        const float *bank, double rate);
+  dp_resamp_state_t *dp_resamp_create_custom (size_t       num_phases,
+                                              size_t       num_taps,
+                                              const float *bank, double rate);
 
   int dp_resamp_rate_ok (double rate);
 
-  void dp_resamp_destroy (resamp_state_t *state);
+  void dp_resamp_destroy (dp_resamp_state_t *state);
 
-  void dp_resamp_reset (resamp_state_t *state);
+  void dp_resamp_reset (dp_resamp_state_t *state);
 
   /* Serializable state (standard bytes interface; see dp_state.h): after the
    * envelope, the polyphase phase, the fractional ctrl accumulator, the
@@ -88,55 +89,55 @@ extern "C"
    * bank filters well -- it is what keeps the reciprocal in
    * dp_resamp_execute_ctrl_push() defined.  Small enough that no real steer
    * reaches it. */
-#define RESAMP_CTRL_RATE_MIN 1e-6
+#define DP_RESAMP_CTRL_RATE_MIN 1e-6
 
-#define RESAMP_MAX_PHASES ((uint64_t)1 << 32)
+#define DP_RESAMP_MAX_PHASES ((uint64_t)1 << 32)
 
-#define RESAMP_STATE_MAGIC DP_FOURCC ('R', 'S', 'M', 'P')
-#define RESAMP_STATE_VERSION 2u
+#define DP_RESAMP_STATE_MAGIC DP_FOURCC ('R', 'S', 'M', 'P')
+#define DP_RESAMP_STATE_VERSION 2u
 
-  size_t dp_resamp_state_bytes (const resamp_state_t *state);
-  void dp_resamp_get_state (const resamp_state_t *state, void *blob);
-  int dp_resamp_set_state (resamp_state_t *state, const void *blob);
+  size_t dp_resamp_state_bytes (const dp_resamp_state_t *state);
+  void dp_resamp_get_state (const dp_resamp_state_t *state, void *blob);
+  int dp_resamp_set_state (dp_resamp_state_t *state, const void *blob);
 
   /* ------------------------------------------------------------------
    * Execute
    * ------------------------------------------------------------------ */
 
-  size_t dp_resamp_execute (resamp_state_t *state, const float _Complex *in,
+  size_t dp_resamp_execute (dp_resamp_state_t *state, const float _Complex *in,
                          size_t num_in, float _Complex *out, size_t max_out);
 
-  size_t dp_resamp_execute_ctrl (resamp_state_t *state, const float _Complex *in,
+  size_t dp_resamp_execute_ctrl (dp_resamp_state_t *state, const float _Complex *in,
                               const double *ctrl, size_t num_in,
                               float _Complex *out, size_t max_out);
 
-  size_t dp_resamp_execute_ctrl_pos (resamp_state_t *state,
+  size_t dp_resamp_execute_ctrl_pos (dp_resamp_state_t *state,
                                      const float _Complex *in,
                                      const double *ctrl, size_t num_in,
                                      float _Complex *out, double *pos,
                                      size_t max_out);
 
-  size_t dp_resamp_consumed (const resamp_state_t *state);
+  size_t dp_resamp_consumed (const dp_resamp_state_t *state);
 
   /* ------------------------------------------------------------------
    * Streaming interpolation (fixed integer rate, output-count driven)
    * ------------------------------------------------------------------ */
 
-  size_t dp_resamp_interp_inputs_needed (const resamp_state_t *state,
+  size_t dp_resamp_interp_inputs_needed (const dp_resamp_state_t *state,
                                       size_t max_out);
 
-  size_t dp_resamp_interp_fill (resamp_state_t *state, const float _Complex *in,
+  size_t dp_resamp_interp_fill (dp_resamp_state_t *state, const float _Complex *in,
                              float _Complex *out, size_t max_out);
 
   /* ------------------------------------------------------------------
    * Streaming control port (closed-loop timing / arbitrary rate)
    * ------------------------------------------------------------------ */
 
-  size_t dp_resamp_execute_ctrl_push (resamp_state_t *state, float _Complex x,
-                                   double ctrl, float _Complex *out,
-                                   size_t max_out);
+  size_t dp_resamp_execute_ctrl_push (dp_resamp_state_t *state,
+                                      float _Complex x, double ctrl,
+                                      float _Complex *out, size_t max_out);
 
-  size_t dp_resamp_execute_ctrl_push_pos (resamp_state_t *state,
+  size_t dp_resamp_execute_ctrl_push_pos (dp_resamp_state_t *state,
                                           float _Complex x, double ctrl,
                                           float _Complex *out, double *pos,
                                           size_t max_out);
@@ -145,17 +146,17 @@ extern "C"
    * The paired output: a second bank read at the same arm
    * ------------------------------------------------------------------ */
 
-  int dp_resamp_set_dbank (resamp_state_t *state, const float *dbank);
+  int dp_resamp_set_dbank (dp_resamp_state_t *state, const float *dbank);
 
-  int dp_resamp_has_dbank (const resamp_state_t *state);
+  int dp_resamp_has_dbank (const dp_resamp_state_t *state);
 
-  size_t dp_resamp_execute_ctrl_push_pair (resamp_state_t *state,
+  size_t dp_resamp_execute_ctrl_push_pair (dp_resamp_state_t *state,
                                            float _Complex x, double ctrl,
                                            float _Complex *out,
                                            float _Complex *dout,
                                            uint32_t *arm, size_t max_out);
 
-  size_t dp_resamp_execute_ctrl_pair (resamp_state_t *state,
+  size_t dp_resamp_execute_ctrl_pair (dp_resamp_state_t *state,
                                       const float _Complex *in,
                                       const double *ctrl, size_t num_in,
                                       float _Complex *out,
@@ -166,28 +167,28 @@ extern "C"
    * Properties
    * ------------------------------------------------------------------ */
 
-  double dp_resamp_get_rate (const resamp_state_t *state);
+  double dp_resamp_get_rate (const dp_resamp_state_t *state);
 
-  int dp_resamp_set_rate (resamp_state_t *state, double rate);
+  int dp_resamp_set_rate (dp_resamp_state_t *state, double rate);
 
-  size_t dp_resamp_get_num_phases (const resamp_state_t *state);
-  size_t dp_resamp_get_num_taps (const resamp_state_t *state);
+  size_t dp_resamp_get_num_phases (const dp_resamp_state_t *state);
+  size_t dp_resamp_get_num_taps (const dp_resamp_state_t *state);
 
-  double dp_resamp_get_delay (const resamp_state_t *state);
+  double dp_resamp_get_delay (const dp_resamp_state_t *state);
 
-  double dp_resamp_get_execute_delay (const resamp_state_t *state);
+  double dp_resamp_get_execute_delay (const dp_resamp_state_t *state);
 
-  double dp_resamp_get_ctrl_acc (const resamp_state_t *state);
+  double dp_resamp_get_ctrl_acc (const dp_resamp_state_t *state);
 
-  double dp_resamp_get_ctrl_lead (const resamp_state_t *state);
+  double dp_resamp_get_ctrl_lead (const dp_resamp_state_t *state);
 
-  double dp_resamp_dc_gain (const resamp_state_t *state);
+  double dp_resamp_dc_gain (const dp_resamp_state_t *state);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* RESAMP_CORE_H */
+#endif /* DP_RESAMP_CORE_H */
 ```
 
 

@@ -107,8 +107,8 @@ _Second-order proportional-integral loop filter — the shared engine of every t
 | Type | Name |
 | ---: | :--- |
 | define  | [**DP\_LOOP\_FILTER\_SETTLE\_EPS**](loop__filter__core_8h.md#define-dp_loop_filter_settle_eps)  `0.02`<br> |
-| define  | [**LOOP\_FILTER\_STATE\_MAGIC**](loop__filter__core_8h.md#define-loop_filter_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('L', 'P', 'F', 'L')`<br> |
-| define  | [**LOOP\_FILTER\_STATE\_VERSION**](loop__filter__core_8h.md#define-loop_filter_state_version)  `1u`<br> |
+| define  | [**DP\_LOOP\_FILTER\_STATE\_MAGIC**](loop__filter__core_8h.md#define-dp_loop_filter_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('L', 'P', 'F', 'L')`<br> |
+| define  | [**DP\_LOOP\_FILTER\_STATE\_VERSION**](loop__filter__core_8h.md#define-dp_loop_filter_state_version)  `1u`<br> |
 
 ## Detailed Description
 
@@ -873,10 +873,10 @@ The residual a loop is called settled at: the 2% settling-time convention of sec
 
 
 
-### define LOOP\_FILTER\_STATE\_MAGIC 
+### define DP\_LOOP\_FILTER\_STATE\_MAGIC 
 
 ```C++
-#define LOOP_FILTER_STATE_MAGIC `DP_FOURCC ('L', 'P', 'F', 'L')`
+#define DP_LOOP_FILTER_STATE_MAGIC `DP_FOURCC ('L', 'P', 'F', 'L')`
 ```
 
 
@@ -890,10 +890,10 @@ State-blob magic ("LPFL") checked by [**dp\_loop\_filter\_set\_state()**](loop__
 
 
 
-### define LOOP\_FILTER\_STATE\_VERSION 
+### define DP\_LOOP\_FILTER\_STATE\_VERSION 
 
 ```C++
-#define LOOP_FILTER_STATE_VERSION `1u`
+#define DP_LOOP_FILTER_STATE_VERSION `1u`
 ```
 
 

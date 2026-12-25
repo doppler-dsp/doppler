@@ -90,9 +90,9 @@ typedef struct
 typedef struct
 {
   dp_rc_stage_t type;
-  int        R;           /* CIC: decimation factor */
-  double     resamp_rate; /* RESAMP: rate ratio      */
-  int        compensate;  /* CIC: droop-comp flag    */
+  int           R;           /* CIC: decimation factor */
+  double        resamp_rate; /* RESAMP: rate ratio      */
+  int           compensate;  /* CIC: droop-comp flag    */
 } rc_plan_entry_t;
 
 /* Portable log2 via log(x)/log(2). */
@@ -705,7 +705,8 @@ rc_stage_exec (dp_rc_stage_t type, void *ptr, const float _Complex *in,
         return n;
       }
     case DP_RC_STAGE_RESAMP:
-      return dp_resamp_execute ((dp_resamp_state_t *)ptr, in, n_in, out, max_out);
+      return dp_resamp_execute ((dp_resamp_state_t *)ptr, in, n_in, out,
+                                max_out);
     default:
       return 0;
     }
@@ -739,8 +740,9 @@ rc_destroy_all_stages (dp_RateConverter_state_t *s)
  * Returns 1 on success, 0 on any allocation failure (partially-built
  * stages are cleaned up before returning).
  *
- * When s->pulse != DP_RC_PULSE_NONE the terminal stage gets a pulse-shaped bank
- * instead of resamp's default Kaiser one, with any CIC droop folded into it.
+ * When s->pulse != DP_RC_PULSE_NONE the terminal stage gets a pulse-shaped
+ * bank instead of resamp's default Kaiser one, with any CIC droop folded into
+ * it.
  */
 /* ------------------------------------------------------------------ */
 /* The plan's response, from the stages' definitions                   */
@@ -1350,9 +1352,9 @@ rc_build_stages (dp_RateConverter_state_t *s, const rc_plan_entry_t *plan,
              their response is derived here, and it carries the CIC's
              droop, so the optimum compensates it with no fold of its own.
              DP_RC_ARM_SAMPLED keeps the sampled bank, bit for bit. */
-          const int optimum
-              = s->pulse == DP_RC_PULSE_IANDD && s->arm_scale != DP_RC_ARM_SAMPLED;
-          double margin = 0.0;
+          const int optimum = s->pulse == DP_RC_PULSE_IANDD
+                              && s->arm_scale != DP_RC_ARM_SAMPLED;
+          double    margin  = 0.0;
           if (optimum && !rc_ml_bank (s, i, bank_sps, &ntaps, &bank, &margin))
             {
               free (bank);
@@ -2076,8 +2078,8 @@ dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
     }
 
   if (s->n_stages == 1)
-    return rc_resamp_exec_ctrl (s, (dp_resamp_state_t *)s->stage_ptrs[0], x, n_in,
-                                ctrl, out, max_out);
+    return rc_resamp_exec_ctrl (s, (dp_resamp_state_t *)s->stage_ptrs[0], x,
+                                n_in, ctrl, out, max_out);
 
   /* Upstream integer stages run plain; the terminal Resampler is steered. */
   const float _Complex *src  = x;
@@ -2091,8 +2093,8 @@ dp_RateConverter_execute_ctrl (dp_RateConverter_state_t *s,
       src = dst;
       ping ^= 1;
     }
-  return rc_resamp_exec_ctrl (s, (dp_resamp_state_t *)s->stage_ptrs[last], src, n,
-                              ctrl, out, max_out);
+  return rc_resamp_exec_ctrl (s, (dp_resamp_state_t *)s->stage_ptrs[last], src,
+                              n, ctrl, out, max_out);
 }
 
 /* The push body, the tap form and the paired form alike: dout, arm and cu
@@ -2461,8 +2463,9 @@ dp_rc_reader_open (const dp_RateConverter_state_t *s, int with_noise,
   /* every symbol the arm reaches: its window, the response ahead of the
      bank and the transmitted pulse's own support, in symbols; the data
      eye counts them, the lone eye and the model none */
-  const double span
-      = s->pulse == DP_RC_PULSE_RRC ? rc_pulse_support (s->pulse, s->span) : 0.0;
+  const double span  = s->pulse == DP_RC_PULSE_RRC
+                           ? rc_pulse_support (s->pulse, s->span)
+                           : 0.0;
   const double reach = (double)e->rs->num_taps * (double)p->a + (double)p->len;
   e->nn              = (int)ceil (reach / e->S + span) + 1;
   if (s->pulse == DP_RC_PULSE_RRC)
@@ -2848,8 +2851,8 @@ dp_RateConverter_get_count_lag (const dp_RateConverter_state_t *s)
              output, 1 / rate inputs. Interpolating, and on a matched
              cascade's push path at any rate, every output the newest input
              reaches is emitted with it: never behind. */
-          const double r
-              = dp_resamp_get_rate ((const dp_resamp_state_t *)s->stage_ptrs[i]);
+          const double r = dp_resamp_get_rate (
+              (const dp_resamp_state_t *)s->stage_ptrs[i]);
           if (r < 1.0 && s->pulse == DP_RC_PULSE_NONE)
             lag += 1.0 / (r * rate_in);
           rate_in *= r;
@@ -2892,7 +2895,8 @@ dp_RateConverter_get_group_delay (const dp_RateConverter_state_t *s)
         break;
       case DP_RC_STAGE_RESAMP:
         {
-          const dp_resamp_state_t *rs = (const dp_resamp_state_t *)s->stage_ptrs[i];
+          const dp_resamp_state_t *rs
+              = (const dp_resamp_state_t *)s->stage_ptrs[i];
           /* A matched plan's terminal stage runs the push path at every
              rate: it emits before it loads, one input, and the bank's own
              content sits bank_delay behind the newest loaded sample. */
@@ -2940,9 +2944,10 @@ dp_RateConverter_get_memory (const dp_RateConverter_state_t *s)
         break;
       case DP_RC_STAGE_RESAMP:
         {
-          const dp_resamp_state_t *rs = (const dp_resamp_state_t *)s->stage_ptrs[i];
-          const double          r  = dp_resamp_get_rate (rs);
-          double                mr = (double)dp_resamp_get_num_taps (rs) + 1.0;
+          const dp_resamp_state_t *rs
+              = (const dp_resamp_state_t *)s->stage_ptrs[i];
+          const double r  = dp_resamp_get_rate (rs);
+          double       mr = (double)dp_resamp_get_num_taps (rs) + 1.0;
           /* The plain decimator is the transposed form: its registers run
              at the OUTPUT rate. A matched plan's terminal stage runs the
              push path, whose line is at the input rate, at every rate. */
@@ -3042,7 +3047,8 @@ dp_RateConverter_stages_value (const dp_RateConverter_state_t *s, size_t i)
 size_t
 dp_RateConverter_num_bank_shape (const dp_RateConverter_state_t *s)
 {
-  if (s->n_stages == 0 || s->stage_types[s->n_stages - 1] != DP_RC_STAGE_RESAMP)
+  if (s->n_stages == 0
+      || s->stage_types[s->n_stages - 1] != DP_RC_STAGE_RESAMP)
     return 0;
   return 2;
 }

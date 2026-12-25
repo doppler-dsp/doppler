@@ -21,9 +21,9 @@ right one.
 
 Three stages, each optional or reorderable:
 
-| Stage              | C type            | Purpose                                        |
-| ------------------ | ----------------- | ---------------------------------------------- |
-| LO mix             | `dp_lo_state_t`   | Multiply by e^{j2πf_n·t} — shift carrier to DC |
+| Stage              | C type               | Purpose                                        |
+| ------------------ | -------------------- | ---------------------------------------------- |
+| LO mix             | `dp_lo_state_t`      | Multiply by e^{j2πf_n·t} — shift carrier to DC |
 | Halfband ÷2        | `dp_hbdecim_state_t` | Cheap factor-of-2 decimation                   |
 | Polyphase resample | `dp_resamp_state_t`  | Continuously-variable rate conversion          |
 

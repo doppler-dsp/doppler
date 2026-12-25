@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef ASYNC_DSSS_RECEIVER_PRIVATE_H
-#define ASYNC_DSSS_RECEIVER_PRIVATE_H
+#ifndef DP_ASYNC_DSSS_RECEIVER_PRIVATE_H
+#define DP_ASYNC_DSSS_RECEIVER_PRIVATE_H
 
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/correlator/correlator_core.h"
@@ -28,10 +28,10 @@ extern "C"
    over 4 to 10 dB and timing bandwidths of 0.0025 to 0.01 (doppler#4040).
    `validate_mpsk_receiver_dttl --settle N` prints them and its --check holds
    them. `bn` is the timing loop's bandwidth, the errors are in symbols. */
-#define ADR_SETTLE_JITTER 0.29
-#define ADR_SETTLE_SHIFT 0.32
-#define ADR_SETTLE_OPEN 0.73
-#define ADR_SETTLE_SCATTER 0.036
+#define DP_ADR_SETTLE_JITTER 0.29
+#define DP_ADR_SETTLE_SHIFT 0.32
+#define DP_ADR_SETTLE_OPEN 0.73
+#define DP_ADR_SETTLE_SCATTER 0.036
 
 dp_async_dsss_receiver_state_t *dp__async_dsss_receiver_create_cold (
     const uint8_t *code, size_t code_len, double chip_rate, double symbol_rate,
@@ -66,7 +66,7 @@ dp__async_dsss_receiver_sym_t_off (dp_async_dsss_receiver_state_t *s, int off)
 }
 #endif
 
-#endif /* ASYNC_DSSS_RECEIVER_PRIVATE_H */
+#endif /* DP_ASYNC_DSSS_RECEIVER_PRIVATE_H */
 ```
 
 

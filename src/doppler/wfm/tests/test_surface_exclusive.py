@@ -191,7 +191,8 @@ DATA_PAIR = PAIR
 def test_the_data_pair_is_one_declaration_with_a_surface_only_row():
     file_row = next(r for r in ROWS if r["name"] == "data_from_file")
     assert (
-        file_row.get("surface_only") and file_row["kind"] == "DP_WFM_SV_BESPOKE"
+        file_row.get("surface_only")
+        and file_row["kind"] == "DP_WFM_SV_BESPOKE"
     )
     assert (file_row["cli"], file_row["json"]) == (
         "--data-from-file",

@@ -66,7 +66,8 @@ check_order (int m)
       if (dlk > max_lk)
         max_lk = dlk;
     }
-  dp_carrier_nda_disc ((float complex)cexp (I * (seg / 2)), m, &lk_at_half, &l);
+  dp_carrier_nda_disc ((float complex)cexp (I * (seg / 2)), m, &lk_at_half,
+                       &l);
   double lk0;
   dp_carrier_nda_disc (1.0f + 0.0f * I, m, &lk0, &l);
 

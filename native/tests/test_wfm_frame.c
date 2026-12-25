@@ -92,7 +92,8 @@ toy_sum_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
    makes it order-sensitive against TOY_SUM: a sum written before the flip
    does not describe the bits after it. */
 static int
-toy_flip_in_unit (const dp_wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
+toy_flip_in_unit (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
+                  void *user)
 {
   (void)st;
   (void)user;
@@ -117,7 +118,8 @@ toy_flip_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
    not at all. Identity on purpose, so skipping its undo cannot corrupt the
    span a later assertion reads. */
 static int
-toy_noop_in_unit (const dp_wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
+toy_noop_in_unit (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
+                  void *user)
 {
   (void)st;
   (void)bits;
@@ -144,7 +146,8 @@ toy_ops (void)
   return o;
 }
 
-/* ── dp_wfm_seq_bits: "the one place a dp_wfm_seq_t becomes bits", untested ────
+/* ── dp_wfm_seq_bits: "the one place a dp_wfm_seq_t becomes bits", untested
+ * ────
  *
  * Inventory against wfm_frame.h. This object is well covered -- 18 declared
  * entry points, 16 of them exercised -- and the two that were not are the
@@ -169,7 +172,7 @@ test_seq_bits (void)
      into a bit stream that everything downstream treats as one-per-byte. */
   {
     const uint8_t src[8] = { 1, 0, 1, 1, 2, 3, 0, 255 };
-    dp_wfm_seq_t     s      = { .kind = DP_WFM_SEQ_LITERAL, .len = 8, .bits = src };
+    dp_wfm_seq_t  s = { .kind = DP_WFM_SEQ_LITERAL, .len = 8, .bits = src };
     memset (out, 0xAA, sizeof out);
     DP_REQUIRE_MSG (dp_wfm_seq_bits (&s, out, sizeof out) == 8,
                     "LITERAL writes len bits");
@@ -177,7 +180,8 @@ test_seq_bits (void)
       DP_REQUIRE_MSG (out[i] == (uint8_t)(src[i] & 1u),
                       "LITERAL copies, masked to 0/1");
     /* a LITERAL with no array is unbuildable, not a silent zero field */
-    dp_wfm_seq_t empty = { .kind = DP_WFM_SEQ_LITERAL, .len = 8, .bits = NULL };
+    dp_wfm_seq_t empty
+        = { .kind = DP_WFM_SEQ_LITERAL, .len = 8, .bits = NULL };
     DP_REQUIRE_MSG (dp_wfm_seq_bits (&empty, out, sizeof out) == 0,
                     "a LITERAL with no array returns 0");
   }
@@ -213,7 +217,7 @@ test_seq_bits (void)
     for (uint32_t n = 5; n <= 9; n += 2)
       {
         const size_t period = ((size_t)1u << n) - 1u;
-        dp_wfm_seq_t    s      = { .kind     = DP_WFM_SEQ_PN,
+        dp_wfm_seq_t s      = { .kind     = DP_WFM_SEQ_PN,
                                 .len      = period,
                                 .poly     = 0, /* 0 => dp_pn_mls_poly (n) */
                                 .seed     = 0, /* 0 => 1               */
@@ -256,18 +260,18 @@ test_seq_bits (void)
      under a Gold label. So the test is that changing ONLY the second
      register's seed changes the output. */
   {
-    uint8_t   a[255], b[255];
+    uint8_t      a[255], b[255];
     dp_wfm_seq_t g1 = { .kind     = DP_WFM_SEQ_GOLD,
-                     .len      = 255,
-                     .reg_bits = 8,
-                     .taps_a   = 0,
-                     .seed_a   = 1,
-                     .taps_b   = 0,
-                     .seed_b   = 1 };
+                        .len      = 255,
+                        .reg_bits = 8,
+                        .taps_a   = 0,
+                        .seed_a   = 1,
+                        .taps_b   = 0,
+                        .seed_b   = 1 };
     dp_wfm_seq_t g2 = g1;
-    g2.seed_b    = 2;
-    size_t n1    = dp_wfm_seq_bits (&g1, a, sizeof a);
-    size_t n2    = dp_wfm_seq_bits (&g2, b, sizeof b);
+    g2.seed_b       = 2;
+    size_t n1       = dp_wfm_seq_bits (&g1, a, sizeof a);
+    size_t n2       = dp_wfm_seq_bits (&g2, b, sizeof b);
     DP_REQUIRE_MSG (n1 == 255 && n2 == 255, "GOLD writes len bits");
     DP_REQUIRE_MSG (memcmp (a, b, 255) != 0,
                     "the SECOND register participates -- a Gold code that "
@@ -279,7 +283,7 @@ test_seq_bits (void)
      caller cannot end up scoring against a truth nobody can reproduce. */
   {
     const uint8_t src[4] = { 1, 0, 1, 0 };
-    dp_wfm_seq_t     s      = { .kind = DP_WFM_SEQ_LITERAL, .len = 4, .bits = src };
+    dp_wfm_seq_t  s = { .kind = DP_WFM_SEQ_LITERAL, .len = 4, .bits = src };
     DP_REQUIRE_MSG (dp_wfm_seq_bits (NULL, out, sizeof out) == 0,
                     "a NULL sequence returns 0");
     DP_REQUIRE_MSG (dp_wfm_seq_bits (&s, out, 3) == 0,
@@ -289,7 +293,8 @@ test_seq_bits (void)
     DP_REQUIRE_MSG (dp_wfm_seq_bits (&s, out, 3) == 0, "still 0");
     DP_REQUIRE_MSG (out[0] == 0xAA,
                     "a refused build leaves the caller's buffer alone");
-    dp_wfm_seq_t zero_len = { .kind = DP_WFM_SEQ_LITERAL, .len = 0, .bits = src };
+    dp_wfm_seq_t zero_len
+        = { .kind = DP_WFM_SEQ_LITERAL, .len = 0, .bits = src };
     DP_REQUIRE_MSG (dp_wfm_seq_bits (&zero_len, out, sizeof out) == 0,
                     "len 0 means the field is absent");
   }
@@ -312,7 +317,7 @@ common_nchips (size_t acq_len, size_t acq_reps, size_t data_len,
                size_t sync_len, size_t payload_len, int crc)
 {
   const dp_wfm_seq_t  sync = { .kind = DP_WFM_SEQ_LITERAL, .len = sync_len };
-  const dp_wfm_seq_t  pay  = { .kind = DP_WFM_SEQ_LITERAL, .len = payload_len };
+  const dp_wfm_seq_t  pay = { .kind = DP_WFM_SEQ_LITERAL, .len = payload_len };
   dp_wfm_frame_desc_t d;
   if (dp_wfm_frame_fixed (&d, NULL, 0, &sync, &pay, crc) != 0)
     return 0;
@@ -398,7 +403,8 @@ static const field_ok_t FIELD_OK[] = {
   { "pn:64:7:0x5:0:fibonacci", DP_WFM_SEQ_PN, 64, 1, 7, 5, 0, 1,
     "pn:64:7:0x5:fibonacci" },
   { "pn:31:5:0:0x12", DP_WFM_SEQ_PN, 31, 1, 5, 0, 0x12, 0, "pn:31:5:0:0x12" },
-  { "pn:31:5:7:0X12", DP_WFM_SEQ_PN, 31, 1, 5, 7, 0x12, 0, "pn:31:5:0x7:0x12" },
+  { "pn:31:5:7:0X12", DP_WFM_SEQ_PN, 31, 1, 5, 7, 0x12, 0,
+    "pn:31:5:0x7:0x12" },
   /* A 1-bit register IS buildable when the POLY is given. */
   { "pn:8:1:1:1", DP_WFM_SEQ_PN, 8, 1, 1, 1, 1, 0, "pn:8:1:0x1:0x1" },
   { "gold:64:10:934:350:567:73", DP_WFM_SEQ_GOLD, 64, 1, 10, 0, 0, 0,
@@ -482,7 +488,7 @@ test_field_text (void)
   for (size_t i = 0; i < n_ok; i++)
     {
       const field_ok_t *c = &FIELD_OK[i];
-      dp_wfm_field_t       f;
+      dp_wfm_field_t    f;
       uint8_t          *owned = NULL;
       const char       *why   = "unset";
       DP_REQUIRE_MSG (dp_wfm_field_parse (c->spec, &f, &owned, &why) == DP_OK,
@@ -509,7 +515,7 @@ test_field_text (void)
       DP_CHECK_MSG (dp_wfm_field_format (&f, NULL, 0) == n,
                     "a NULL buffer sizes the text");
       dp_wfm_field_t g;
-      uint8_t    *owned2 = NULL;
+      uint8_t       *owned2 = NULL;
       DP_REQUIRE_MSG (dp_wfm_field_parse (s, &g, &owned2, NULL) == DP_OK,
                       "the canonical form parses");
       DP_CHECK_MSG (
@@ -669,7 +675,7 @@ test_field_text (void)
   /* A buffer too small for the text writes nothing, and says how much. */
   {
     dp_wfm_field_t f;
-    uint8_t    *owned = NULL;
+    uint8_t       *owned = NULL;
     DP_REQUIRE (dp_wfm_field_parse ("pn:1023:10*4", &f, &owned, NULL)
                 == DP_OK);
     char s[4] = "abc";
@@ -713,7 +719,7 @@ test_field_claims (void)
   /* A literal's bits live in the storage handed back as `owned`. */
   {
     dp_wfm_field_t f;
-    uint8_t    *owned = NULL;
+    uint8_t       *owned = NULL;
     DP_REQUIRE (dp_wfm_field_parse ("0x1ACFFC1D", &f, &owned, NULL) == DP_OK);
     DP_CHECK_MSG (owned != NULL && f.seq.bits == owned,
                   "field->seq.bits points into owned");
@@ -723,7 +729,7 @@ test_field_claims (void)
   /* Hex is a NUMBER everywhere a number is read, not only in SEED/POLY. */
   {
     dp_wfm_field_t f;
-    uint8_t    *owned = NULL;
+    uint8_t       *owned = NULL;
     DP_CHECK_MSG (dp_wfm_field_parse ("pn:0x1f:0x5*0x2", &f, &owned, NULL)
                           == DP_OK
                       && f.seq.len == 31 && f.seq.reg_bits == 5 && f.reps == 2,
@@ -739,7 +745,7 @@ test_field_claims (void)
                         == DP_ERR_INVALID,
                     zero[i]);
     dp_wfm_field_t f;
-    uint8_t    *owned = NULL;
+    uint8_t       *owned = NULL;
     DP_CHECK_MSG (dp_wfm_field_parse ("pn:64:64", &f, &owned, NULL) == DP_OK
                       && f.seq.reg_bits == 64,
                   "REG 64 is accepted");
@@ -748,8 +754,8 @@ test_field_claims (void)
   /* `*REPS` is written only when reps > 1: `*1` in, none out. */
   {
     dp_wfm_field_t f;
-    uint8_t    *owned = NULL;
-    char        t[16];
+    uint8_t       *owned = NULL;
+    char           t[16];
     DP_REQUIRE (dp_wfm_field_parse ("0101*1", &f, &owned, NULL) == DP_OK);
     DP_CHECK_MSG (dp_wfm_field_format (&f, t, sizeof t) == 3
                       && strcmp (t, "0x5") == 0,
@@ -761,7 +767,7 @@ test_field_claims (void)
      with room for the text and not its terminator is left untouched. */
   {
     dp_wfm_field_t f;
-    uint8_t    *owned = NULL;
+    uint8_t       *owned = NULL;
     DP_REQUIRE (dp_wfm_field_parse ("pn:31:5", &f, &owned, NULL) == DP_OK);
     char t[7] = "abcdef"; /* "pn:31:5" is 7 characters */
     DP_CHECK_MSG (dp_wfm_field_format (&f, t, 7) == 7
@@ -819,8 +825,8 @@ test_field_claims (void)
      through dp_wfm_field_bits. */
   {
     dp_wfm_field_t f;
-    uint8_t    *owned = NULL;
-    uint8_t     one[31], four[124];
+    uint8_t       *owned = NULL;
+    uint8_t        one[31], four[124];
     DP_REQUIRE (dp_wfm_field_parse ("pn:31:5*4", &f, &owned, NULL) == DP_OK);
     DP_CHECK_MSG (dp_wfm_field_render (&f, four, sizeof four) == 124,
                   "render writes len * reps bits");
@@ -862,9 +868,9 @@ test_frame_fixed_claims (void)
   static const uint8_t b13[13] = { 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 1 };
   static const uint8_t pay[16]
       = { 0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 1 };
-  dp_wfm_seq_t        sync = { .kind = DP_WFM_SEQ_LITERAL, .bits = b13, .len = 13 };
-  dp_wfm_seq_t        data = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = 16 };
-  dp_wfm_frame_desc_t d;
+  dp_wfm_seq_t sync = { .kind = DP_WFM_SEQ_LITERAL, .bits = b13, .len = 13 };
+  dp_wfm_seq_t data = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = 16 };
+  dp_wfm_frame_desc_t        d;
   dp_wfm_frame_desc_layout_t l;
 
   /* The header's example. */
@@ -930,8 +936,8 @@ test_data_field (void)
                 "the data field counts LEN, and the CRC covers it");
 
   dp_wfm_field_t f = { 0 };
-  f.seq         = data;
-  f.reps        = 2;
+  f.seq            = data;
+  f.reps           = 2;
   uint8_t out[64];
   DP_CHECK_MSG (dp_wfm_field_render (&f, out, sizeof out) == 0,
                 "a data field renders no bits of its own");
@@ -1001,11 +1007,12 @@ static int
 test_desc_rx (void)
 {
   static const uint8_t sb[3] = { 1, 0, 1 };
-  const dp_wfm_seq_t sync = { .kind = DP_WFM_SEQ_LITERAL, .bits = sb, .len = 3 };
+  const dp_wfm_seq_t   sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sb, .len = 3 };
   const dp_wfm_seq_t data = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
-  uint8_t         w[64];
-  size_t          n = 99, frame = 99;
-  const char     *why = NULL;
+  uint8_t            w[64];
+  size_t             n = 99, frame = 99;
+  const char        *why = NULL;
 
   dp_wfm_frame_desc_t d;
   DP_REQUIRE (dp_wfm_frame_fixed (&d, NULL, 0, &sync, &data, 1) == 0);
@@ -1017,7 +1024,7 @@ test_desc_rx (void)
   /* A GENERATED sync word is rendered, not read from a pointer. */
   dp_wfm_frame_desc_t g  = { 0 };
   const dp_wfm_seq_t  pn = { .kind = DP_WFM_SEQ_PN, .len = 15, .reg_bits = 4 };
-  uint8_t          want[15];
+  uint8_t             want[15];
   DP_REQUIRE (dp_wfm_seq_bits (&pn, want, sizeof want) == 15);
   DP_REQUIRE (dp_wfm_frame_add_field (&g, "sync", &pn, 1) == 0);
   DP_CHECK_MSG (dp_wfm_frame_desc_rx (&g, w, sizeof w, &n, &frame, &why) == 0
@@ -1030,7 +1037,7 @@ test_desc_rx (void)
     const char *what;
     const char *needle;
   } bad[6];
-  size_t           nb = 0;
+  size_t              nb = 0;
   dp_wfm_frame_desc_t r[6];
 
   memset (&r[nb], 0, sizeof r[nb]);
@@ -1040,7 +1047,8 @@ test_desc_rx (void)
   bad[nb++] = (typeof (bad[0])){ "a data field as field 0", "field 0 is the" };
 
   static const uint8_t pre[2] = { 1, 1 };
-  const dp_wfm_seq_t prs = { .kind = DP_WFM_SEQ_LITERAL, .bits = pre, .len = 2 };
+  const dp_wfm_seq_t   prs
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = pre, .len = 2 };
   DP_REQUIRE (dp_wfm_frame_fixed (&r[nb], &prs, 2, &sync, &data, 1) == 0);
   bad[nb++] = (typeof (bad[0])){ "a field 0 named preamble", "preamble" };
 
@@ -1048,8 +1056,8 @@ test_desc_rx (void)
   DP_REQUIRE (dp_wfm_frame_add_field (&r[nb], "sync", &sync, 1) == 0);
   DP_REQUIRE (dp_wfm_frame_add_field (&r[nb], "payload", &sync, 1) == 1);
   DP_REQUIRE (dp_wfm_frame_add_derived (&r[nb], "crc", 16) == 2);
-  DP_REQUIRE (dp_wfm_frame_add_stage (&r[nb], DP_WFM_STAGE_CRC16, "sync", "crc")
-              >= 0);
+  DP_REQUIRE (
+      dp_wfm_frame_add_stage (&r[nb], DP_WFM_STAGE_CRC16, "sync", "crc") >= 0);
   bad[nb++] = (typeof (bad[0])){ "a stage covering the sync word", "covers" };
 
   DP_REQUIRE (dp_wfm_frame_fixed (&r[nb], NULL, 0, &sync, &data, 1) == 0);
@@ -1095,24 +1103,25 @@ static int
 test_field_read_back (void)
 {
   static const uint8_t a_bits[5] = { 1, 0, 1, 1, 0 }; /* 0x16 */
-  dp_wfm_seq_t            a = { 0 }, b = { 0 }, w = { 0 }, data = { 0 };
-  a.kind             = DP_WFM_SEQ_LITERAL;
-  a.bits             = a_bits;
-  a.len              = 5;
-  b.kind             = DP_WFM_SEQ_DOTTED; /* 101 */
-  b.len              = 3;
-  w.kind             = DP_WFM_SEQ_PN; /* 70 bits: past the integer form */
-  w.len              = 70;
-  w.reg_bits         = 7;
-  data.kind          = DP_WFM_SEQ_DATA;
-  data.len           = 16;
+  dp_wfm_seq_t         a = { 0 }, b = { 0 }, w = { 0 }, data = { 0 };
+  a.kind                = DP_WFM_SEQ_LITERAL;
+  a.bits                = a_bits;
+  a.len                 = 5;
+  b.kind                = DP_WFM_SEQ_DOTTED; /* 101 */
+  b.len                 = 3;
+  w.kind                = DP_WFM_SEQ_PN; /* 70 bits: past the integer form */
+  w.len                 = 70;
+  w.reg_bits            = 7;
+  data.kind             = DP_WFM_SEQ_DATA;
+  data.len              = 16;
   dp_wfm_frame_desc_t d = { 0 };
   DP_REQUIRE (dp_wfm_frame_add_field (&d, "a", &a, 1) >= 0);
   DP_REQUIRE (dp_wfm_frame_add_field (&d, "b", &b, 1) >= 0);
   DP_REQUIRE (dp_wfm_frame_add_field (&d, "w", &w, 1) >= 0);
   DP_REQUIRE (dp_wfm_frame_add_field (&d, "data", &data, 1) >= 0);
   DP_REQUIRE (dp_wfm_frame_add_derived (&d, "crc", 16) >= 0);
-  DP_REQUIRE (dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "a", "crc") >= 0);
+  DP_REQUIRE (dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "a", "crc")
+              >= 0);
   dp_wfm_frame_desc_layout_t l;
   DP_REQUIRE (dp_wfm_frame_desc_layout (&d, &l) == 0);
   static const uint8_t payload[16]
@@ -1180,8 +1189,8 @@ test_field_read_back (void)
   /* a description its own layout refuses is refused, never read */
   {
     dp_wfm_frame_desc_t bad = d;
-    bad.n_fields         = DP_WFM_FRAME_MAX_FIELDS + 1u;
-    why                  = NULL;
+    bad.n_fields            = DP_WFM_FRAME_MAX_FIELDS + 1u;
+    why                     = NULL;
     DP_CHECK (dp_wfm_frame_desc_field (&bad, rx, sizeof rx, "a", &v, &why)
                   == -1
               && why && strstr (why, "the description is refused") != NULL);
@@ -1194,7 +1203,7 @@ test_field_read_back (void)
      description with an emitting stage, which would refuse the very bits
      the rest of the API reads. */
   dp_wfm_frame_desc_t c = d;
-  const int cst      = dp_wfm_frame_add_stage (&c, DP_WFM_STAGE_CONV, "a", "crc");
+  const int cst = dp_wfm_frame_add_stage (&c, DP_WFM_STAGE_CONV, "a", "crc");
   DP_REQUIRE (cst >= 0);
   c.stage[cst].emit_num = 2u;
   c.stage[cst].emit_den = 1u;
@@ -1223,9 +1232,10 @@ test_field_read_back (void)
 static int
 test_field_bound (void)
 {
-  const size_t    max     = DP_WFM_FIELD_MAX_BITS;
+  const size_t       max     = DP_WFM_FIELD_MAX_BITS;
   const dp_wfm_seq_t one_bit = { .kind = DP_WFM_SEQ_DOTTED, .len = 1 };
-  const dp_wfm_seq_t big     = { .kind = DP_WFM_SEQ_DOTTED, .len = (size_t)1 << 63 };
+  const dp_wfm_seq_t big
+      = { .kind = DP_WFM_SEQ_DOTTED, .len = (size_t)1 << 63 };
   const dp_wfm_seq_t big16
       = { .kind = DP_WFM_SEQ_DOTTED, .len = ((size_t)1 << 63) + 16u };
 
@@ -1253,8 +1263,9 @@ test_field_bound (void)
     DP_REQUIRE (
         dp_wfm_frame_add_derived (&d, "crc", (size_t)18446744073709549568ull)
         == 1);
-    DP_REQUIRE (dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "crc")
-                == 0);
+    DP_REQUIRE (
+        dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "crc")
+        == 0);
     dp_wfm_frame_desc_layout_t l;
     DP_CHECK_MSG (dp_wfm_frame_desc_layout (&d, &l) == -1,
                   "a 2^64 - 2048-bit derived field wraps the frame: refused "
@@ -1285,7 +1296,8 @@ test_field_bound (void)
     DP_REQUIRE (bits != NULL);
     for (size_t i = 0; i < n; i++)
       bits[i] = (uint8_t)(i & 1u);
-    const dp_wfm_seq_t  pay = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = n };
+    const dp_wfm_seq_t pay
+        = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = n };
     dp_wfm_frame_desc_t d;
     DP_REQUIRE (dp_wfm_frame_fixed (&d, NULL, 0, NULL, &pay, 0) == 0);
     dp_wfm_frame_desc_layout_t l;
@@ -1319,7 +1331,8 @@ static int
 test_shrink_and_chip_counts (void)
 {
   static const uint8_t bits[8] = { 0, 1, 0, 1, 0, 1, 0, 1 };
-  const dp_wfm_seq_t lit = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 8 };
+  const dp_wfm_seq_t   lit
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits, .len = 8 };
 
   /* Three literal fields, one conv stage over all of them, emitting 1/2:
      the stream shrinks to 12 bits. The layout must refuse it. */
@@ -1349,7 +1362,8 @@ test_shrink_and_chip_counts (void)
   {
     dp_wfm_frame_desc_t e;
     memset (&e, 0, sizeof e);
-    const dp_wfm_seq_t big = { .kind = DP_WFM_SEQ_DOTTED, .len = (size_t)1 << 40 };
+    const dp_wfm_seq_t big
+        = { .kind = DP_WFM_SEQ_DOTTED, .len = (size_t)1 << 40 };
     DP_REQUIRE (dp_wfm_frame_add_field (&e, "x", &big, 1u) == 0);
     DP_CHECK_MSG (dp_wfm_dsss_desc_nchips (&e, 3, 2, 2) != 0,
                   "a count that fits is returned");
@@ -1452,7 +1466,7 @@ main (void)
       const dp_wfm_seq_t per
           = { .kind = DP_WFM_SEQ_PN, .len = 511, .reg_bits = 9, .seed = 7 };
       dp_wfm_frame_desc_t bal;
-      size_t           ones = 0;
+      size_t              ones = 0;
       DP_REQUIRE (dp_wfm_frame_fixed (&bal, NULL, 0, NULL, &per, 0) == 0);
       DP_REQUIRE_MSG (dp_wfm_frame_assemble (&bal, NULL, buf, CAP) == 511,
                       "one period");
@@ -1579,12 +1593,12 @@ main (void)
                       && dp_wfm_frame_field_index (&full, "crc") == 3
                       && full.field[0].reps == 2,
                   "preamble, sync, payload, crc -- named, in wire order");
-    DP_CHECK_MSG (full.n_stages == 1 && full.stage[0].kind == DP_WFM_STAGE_CRC16
-                      && full.stage[0].first_field == 2
-                      && full.stage[0].n_fields == 2
-                      && full.field[3].derived_by == 1u,
-                  "one CRC stage covering the payload and the trailer it "
-                  "derives");
+    DP_CHECK_MSG (
+        full.n_stages == 1 && full.stage[0].kind == DP_WFM_STAGE_CRC16
+            && full.stage[0].first_field == 2 && full.stage[0].n_fields == 2
+            && full.field[3].derived_by == 1u,
+        "one CRC stage covering the payload and the trailer it "
+        "derives");
   }
 
   /* ── the description the geometry above is a CONFIGURATION of ─────────
@@ -1704,7 +1718,7 @@ main (void)
    * own.
    */
   {
-    uint8_t          buf[256];
+    uint8_t             buf[256];
     dp_wfm_frame_desc_t d;
     memset (&d, 0, sizeof d);
     d.n_fields             = 1u;
@@ -1761,7 +1775,7 @@ main (void)
     static const uint8_t pay[8]   = { 0, 1, 1, 0, 1, 0, 0, 1 };
     const size_t         reps = 2, pre = 4u * 2u, dl = 3u;
 
-    uint8_t         hand[512], general[512], fbits[64];
+    uint8_t            hand[512], general[512], fbits[64];
     const dp_wfm_seq_t syn
         = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync, .len = sizeof sync };
     const dp_wfm_seq_t pl
@@ -1817,10 +1831,10 @@ main (void)
     /* Refusals, in the shape the rest of this file uses: a stage nobody can
        run, a capacity that cannot hold the burst, and a frame with no code
        to spread it by. Each returns 0 and writes nothing. */
-    dp_wfm_frame_desc_t rsd     = d;
-    rsd.n_stages             = 1u;
-    rsd.stage[0].kind        = DP_WFM_STAGE_RS; /* no kernel is supplied here */
-    rsd.stage[0].depth       = 1u;
+    dp_wfm_frame_desc_t rsd = d;
+    rsd.n_stages            = 1u;
+    rsd.stage[0].kind       = DP_WFM_STAGE_RS; /* no kernel is supplied here */
+    rsd.stage[0].depth      = 1u;
     rsd.stage[0].first_field = 0u;
     rsd.stage[0].n_fields    = rsd.n_fields;
     memset (general, 0xAAu, sizeof general);
@@ -1843,12 +1857,14 @@ main (void)
    * to pin: the burst is now the description pair over dp_wfm_frame_fixed,
    * and the vector is unchanged. */
   {
-    uint8_t          acq[3]   = { 1, 0, 1 };
-    uint8_t          dcode[2] = { 0, 1 };
-    uint8_t          sync[2]  = { 1, 0 };
-    uint8_t          pay[3]   = { 1, 1, 0 };
-    const dp_wfm_seq_t  syn = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync, .len = 2 };
-    const dp_wfm_seq_t  pl  = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = 3 };
+    uint8_t            acq[3]   = { 1, 0, 1 };
+    uint8_t            dcode[2] = { 0, 1 };
+    uint8_t            sync[2]  = { 1, 0 };
+    uint8_t            pay[3]   = { 1, 1, 0 };
+    const dp_wfm_seq_t syn
+        = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync, .len = 2 };
+    const dp_wfm_seq_t pl
+        = { .kind = DP_WFM_SEQ_LITERAL, .bits = pay, .len = 3 };
     dp_wfm_frame_desc_t d;
     DP_REQUIRE (dp_wfm_frame_fixed (&d, NULL, 0, &syn, &pl, 1) == 0);
 
@@ -1894,7 +1910,7 @@ main (void)
    * lookup that ignored the table entirely would satisfy the second half.
    */
   {
-    uint8_t          b[128];
+    uint8_t             b[128];
     dp_wfm_frame_desc_t d;
     dp_wfm_frame_ops_t  ops = toy_ops ();
     memset (&d, 0, sizeof d);
@@ -1927,7 +1943,7 @@ main (void)
    * check() == 1 mean the order was right.
    */
   {
-    uint8_t          b[128], same_order[128];
+    uint8_t             b[128], same_order[128];
     dp_wfm_frame_desc_t d;
     dp_wfm_frame_rx_t   rx;
     dp_wfm_frame_ops_t  ops = toy_ops ();
@@ -1973,7 +1989,7 @@ main (void)
    * the field under test.
    */
   {
-    uint8_t          b[128];
+    uint8_t             b[128];
     dp_wfm_frame_desc_t d;
     dp_wfm_frame_rx_t   rx;
     dp_wfm_frame_ops_t  ops = toy_ops ();
@@ -2012,7 +2028,7 @@ main (void)
    * returns.
    */
   {
-    uint8_t          b[128];
+    uint8_t             b[128];
     dp_wfm_frame_desc_t d;
     dp_wfm_frame_ops_t  ops = toy_ops ();
     memset (&d, 0, sizeof d);
@@ -2047,7 +2063,7 @@ main (void)
    * here, because two of them passing says nothing about the third.
    */
   {
-    uint8_t          b[128];
+    uint8_t             b[128];
     dp_wfm_frame_desc_t d;
     memset (&d, 0, sizeof d);
     d.n_fields             = 2u;
@@ -2070,7 +2086,7 @@ main (void)
 
     /* Carries no CRC at all — the third answer. */
     dp_wfm_frame_desc_t n = d;
-    n.stage[0].kind    = DP_WFM_STAGE_RANDOMISE;
+    n.stage[0].kind       = DP_WFM_STAGE_RANDOMISE;
     DP_CHECK_MSG (dp_wfm_frame_desc_crc_ok (&n, b) == -1,
                   "no CRC stage is -1, which is not 'the check failed'");
 
@@ -2080,16 +2096,16 @@ main (void)
 
   /* ── the second built-in: INTERLEAVE, through the general path ─────────
    *
-   * DP_WFM_STAGE_INTERLEAVE had zero mentions in this file; it was reached only
-   * through ccsds_tm and frame_core. It needs no table, so it is the cheapest
-   * proof that a built-in round-trips on the general descriptor.
+   * DP_WFM_STAGE_INTERLEAVE had zero mentions in this file; it was reached
+   * only through ccsds_tm and frame_core. It needs no table, so it is the
+   * cheapest proof that a built-in round-trips on the general descriptor.
    *
    * The non-identity assertion is the guard that matters: an interleaver that
    * permuted nothing would satisfy "undo restores the input" perfectly.
    */
   {
-    static uint8_t   pat[32];
-    uint8_t          woven[64], plain[64];
+    static uint8_t      pat[32];
+    uint8_t             woven[64], plain[64];
     dp_wfm_frame_desc_t d;
     dp_wfm_frame_rx_t   rx;
     for (size_t i = 0; i < sizeof pat; i++)
@@ -2135,7 +2151,7 @@ main (void)
    * kind, no kernel, no frame -- never a silent skip.
    */
   {
-    uint8_t          b[128];
+    uint8_t             b[128];
     dp_wfm_frame_desc_t d;
     dp_wfm_frame_rx_t   rx;
     dp_wfm_frame_ops_t  ops = toy_ops ();
@@ -2230,7 +2246,7 @@ main (void)
    * a claim about behaviour instead of about layout.
    */
   {
-    uint8_t          by_hand[128], by_name[128];
+    uint8_t             by_hand[128], by_name[128];
     dp_wfm_frame_desc_t h, n;
 
     /* By hand: the shape every test above uses. */
@@ -2248,10 +2264,11 @@ main (void)
     /* By name: the same thing said differently. */
     memset (&n, 0, sizeof n);
     dp_wfm_seq_t payload = { 0 };
-    payload.kind      = DP_WFM_SEQ_DOTTED;
-    payload.len       = 32u;
+    payload.kind         = DP_WFM_SEQ_DOTTED;
+    payload.len          = 32u;
     DP_CHECK (dp_wfm_frame_add_field (&n, "payload", &payload, 0u) == 0);
-    DP_CHECK (dp_wfm_frame_add_derived (&n, "crc", DP_WFM_FRAME_CRC_BITS) == 1);
+    DP_CHECK (dp_wfm_frame_add_derived (&n, "crc", DP_WFM_FRAME_CRC_BITS)
+              == 1);
     DP_CHECK (dp_wfm_frame_add_stage (&n, DP_WFM_STAGE_CRC16, "payload", "crc")
               == 0);
 
@@ -2272,8 +2289,8 @@ main (void)
     dp_wfm_frame_desc_t m;
     memset (&m, 0, sizeof m);
     dp_wfm_seq_t eight = { 0 };
-    eight.kind      = DP_WFM_SEQ_DOTTED;
-    eight.len       = 8u;
+    eight.kind         = DP_WFM_SEQ_DOTTED;
+    eight.len          = 8u;
     DP_CHECK (dp_wfm_frame_add_field (&m, "a", &eight, 0u) == 0);
     DP_CHECK (dp_wfm_frame_add_field (&m, "b", &eight, 0u) == 1);
     DP_CHECK (dp_wfm_frame_add_field (&m, "c", &eight, 0u) == 2);
@@ -2288,7 +2305,8 @@ main (void)
     DP_CHECK_MSG (dp_wfm_frame_add_stage (&m, DP_WFM_STAGE_CRC16, "a", "zzz")
                       == -1,
                   "a cover naming a field that does not exist is refused");
-    DP_CHECK_MSG (dp_wfm_frame_add_stage (&m, DP_WFM_STAGE_CRC16, "c", "a") == -1,
+    DP_CHECK_MSG (dp_wfm_frame_add_stage (&m, DP_WFM_STAGE_CRC16, "c", "a")
+                      == -1,
                   "a cover that runs backwards is refused");
     DP_CHECK (dp_wfm_frame_add_field (NULL, "x", &eight, 0u) == -1);
     DP_CHECK (dp_wfm_frame_add_field (&m, "x", NULL, 0u) == -1);
@@ -2322,19 +2340,19 @@ main (void)
    */
   {
     dp_wfm_seq_t pn = { 0 };
-    pn.kind      = DP_WFM_SEQ_PN;
-    pn.len       = 20u; /* deliberately NOT a whole period; see below */
-    pn.reg_bits  = 5u;
-    pn.seed      = 3u;
+    pn.kind         = DP_WFM_SEQ_PN;
+    pn.len          = 20u; /* deliberately NOT a whole period; see below */
+    pn.reg_bits     = 5u;
+    pn.seed         = 3u;
 
     dp_wfm_seq_t gold = { 0 };
-    gold.kind      = DP_WFM_SEQ_GOLD;
-    gold.len       = 64u;
-    gold.reg_bits  = 10u;
-    gold.taps_a    = 934u;
-    gold.seed_a    = 350u;
-    gold.taps_b    = 567u;
-    gold.seed_b    = 73u;
+    gold.kind         = DP_WFM_SEQ_GOLD;
+    gold.len          = 64u;
+    gold.reg_bits     = 10u;
+    gold.taps_a       = 934u;
+    gold.seed_a       = 350u;
+    gold.taps_b       = 567u;
+    gold.seed_b       = 73u;
 
     dp_wfm_frame_desc_t d;
     memset (&d, 0, sizeof d);
@@ -2408,7 +2426,7 @@ main (void)
    * data.
    */
   {
-    uint8_t                 buf[512];
+    uint8_t                    buf[512];
     dp_wfm_frame_desc_t        d;
     dp_wfm_frame_desc_layout_t l;
 
@@ -2475,8 +2493,8 @@ main (void)
        length assertion beside them is what says the refusal was needed. */
     static const uint8_t pay[24] = { 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0,
                                      1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0 };
-    dp_wfm_frame_desc_t     d       = { 0 };
-    dp_wfm_seq_t            p       = { 0 };
+    dp_wfm_frame_desc_t  d       = { 0 };
+    dp_wfm_seq_t         p       = { 0 };
     p.kind                       = DP_WFM_SEQ_LITERAL;
     p.bits                       = pay;
     p.len                        = 24u;

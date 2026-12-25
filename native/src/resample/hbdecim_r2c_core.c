@@ -206,9 +206,9 @@ dp_hbdecim_r2c_get_state (const dp_hbdecim_r2c_state_t *r, void *blob)
 int
 dp_hbdecim_r2c_set_state (dp_hbdecim_r2c_state_t *r, const void *blob)
 {
-  int rc
-      = dp_state_validate (blob, dp_hbdecim_r2c_state_bytes (r),
-                           DP_HBDECIM_R2C_STATE_MAGIC, DP_HBDECIM_R2C_STATE_VERSION);
+  int rc = dp_state_validate (blob, dp_hbdecim_r2c_state_bytes (r),
+                              DP_HBDECIM_R2C_STATE_MAGIC,
+                              DP_HBDECIM_R2C_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t rd = dp_reader_init (blob, dp_hbdecim_r2c_state_bytes (r));
@@ -269,8 +269,8 @@ dp_hbdecim_r2c_consumed (const dp_hbdecim_r2c_state_t *r)
 }
 
 size_t
-dp_hbdecim_r2c_execute (dp_hbdecim_r2c_state_t *r, const float *in, size_t num_in,
-                        float _Complex *out, size_t max_out)
+dp_hbdecim_r2c_execute (dp_hbdecim_r2c_state_t *r, const float *in,
+                        size_t num_in, float _Complex *out, size_t max_out)
 {
   r->consumed = 0;
   if (!num_in)

@@ -20,10 +20,10 @@ dp_rs_codec_create (uint32_t nroots, uint32_t symbol_bits, uint32_t field_poly,
     return NULL;
 
   const dp_rs_code_t code = { .symbol_bits = (unsigned)symbol_bits,
-                           .field_poly  = (uint16_t)field_poly,
-                           .nroots      = (unsigned)nroots,
-                           .first_root  = (unsigned)first_root,
-                           .root_stride = (unsigned)root_stride };
+                              .field_poly  = (uint16_t)field_poly,
+                              .nroots      = (unsigned)nroots,
+                              .first_root  = (unsigned)first_root,
+                              .root_stride = (unsigned)root_stride };
 
   /* dp_rs_init is where a non-primitive field polynomial and a root stride
      sharing a factor with n are caught. Both produce arithmetic that is

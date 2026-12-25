@@ -128,8 +128,9 @@ frame_desc_n (dp_wfm_frame_desc_t *d, size_t payload, int crc)
 {
   const dp_wfm_seq_t sync
       = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
-  const dp_wfm_seq_t pay
-      = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload_bits (), .len = payload };
+  const dp_wfm_seq_t pay = { .kind = DP_WFM_SEQ_LITERAL,
+                             .bits = payload_bits (),
+                             .len  = payload };
   MUST (dp_wfm_frame_fixed (d, NULL, 0, &sync, &pay, crc) == 0);
 }
 
@@ -309,8 +310,9 @@ make (void)
     sync[i] = (uint8_t)((i * 3u) & 1u);
   const dp_wfm_seq_t sq
       = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync, .len = SYNC_LEN };
-  const dp_wfm_seq_t pay
-      = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload_bits (), .len = PAYLOAD };
+  const dp_wfm_seq_t  pay = { .kind = DP_WFM_SEQ_LITERAL,
+                              .bits = payload_bits (),
+                              .len  = PAYLOAD };
   dp_wfm_frame_desc_t d;
   MUST (dp_wfm_frame_fixed (&d, NULL, 0, &sq, &pay, 1) == 0);
   return dp_dsss_burst_receiver_create_desc (acq, ACQ_SF, data, DATA_SF, &d,
@@ -643,7 +645,7 @@ test_one_giant_push_finds_the_same_burst (void)
   DP_CHECK (got >= frame_syms ());
   DP_CHECK (got % frame_syms () == 0);
 
-  size_t           n_ev = dp_dsss_burst_receiver_events_max_out (s);
+  size_t              n_ev = dp_dsss_burst_receiver_events_max_out (s);
   dp_dsss_br_event_t *evs  = malloc (n_ev * sizeof *evs);
   DP_REQUIRE (evs != NULL);
   DP_CHECK (dp_dsss_burst_receiver_events (s, n_ev, evs, n_ev) == n_ev);
@@ -716,7 +718,8 @@ test_events_are_byte_identical_across_receivers (void)
   size_t n = dp_dsss_burst_receiver_events_max_out (a);
   DP_REQUIRE (n >= 1u);
   DP_REQUIRE (dp_dsss_burst_receiver_events_max_out (b) == n);
-  dp_dsss_br_event_t *ea = malloc (n * sizeof *ea), *eb = malloc (n * sizeof *eb);
+  dp_dsss_br_event_t *ea = malloc (n * sizeof *ea),
+                     *eb = malloc (n * sizeof *eb);
   DP_REQUIRE (ea != NULL && eb != NULL);
   DP_REQUIRE (dp_dsss_burst_receiver_events (a, n, ea, n) == n);
   DP_REQUIRE (dp_dsss_burst_receiver_events (b, n, eb, n) == n);
@@ -977,10 +980,10 @@ test_every_burst_survives_any_block_size (void)
 
 /* dp_correlator_push() takes no more than its result array has room for, and
  * the caller offers it the rest again. push() slices at chunk_max, so a chunk
- * can easily carry more than DP_BURST_CAPTURE_HITS dumps -- so it keeps looping
- * until acq has absorbed the whole chunk. A single dp_correlator_push() per
- * chunk would leave acq un-fed over samples this object is holding, losing
- * detections rather than samples.
+ * can easily carry more than DP_BURST_CAPTURE_HITS dumps -- so it keeps
+ * looping until acq has absorbed the whole chunk. A single
+ * dp_correlator_push() per chunk would leave acq un-fed over samples this
+ * object is holding, losing detections rather than samples.
  *
  * Pinning the grid to one coherent bin makes the acquisition frame ONE code
  * period, so a chunk spans ~92 frames and saturation is certain.
@@ -1013,7 +1016,7 @@ test_acq_saturation_does_not_lose_bursts (void)
   DP_REQUIRE (out != NULL);
   size_t got = dp_dsss_burst_receiver_push (s, cap, N_CAP, out, cap_bits);
 
-  size_t           n_ev = dp_dsss_burst_receiver_events_max_out (s);
+  size_t              n_ev = dp_dsss_burst_receiver_events_max_out (s);
   dp_dsss_br_event_t *evs  = malloc ((n_ev ? n_ev : 1) * sizeof *evs);
   DP_REQUIRE (evs != NULL);
   DP_CHECK (dp_dsss_burst_receiver_events (s, n_ev, evs, n_ev) == n_ev);
@@ -1396,7 +1399,7 @@ crc_none_case (size_t payload, int crc)
   DP_CHECK_MSG (s->frame_syms == fsyms,
                 "the receiver's frame is the description's layout");
   DP_REQUIRE (dp_burst_capture_configure_search_raw (s->cap, REPS, 1) == 0);
-  uint8_t         out[4 * MAX_FRAME];
+  uint8_t            out[4 * MAX_FRAME];
   dp_dsss_br_event_t ev[4];
 
   /* The decoy: demodulated, not valid, given back. */
@@ -1478,14 +1481,14 @@ same_receivers (const float _Complex *cap, size_t n_cap)
 {
   dp_wfm_frame_desc_t da, db = { 0 };
   frame_desc (&da);
-  const size_t    half = PAYLOAD / 2u;
+  const size_t       half = PAYLOAD / 2u;
   const dp_wfm_seq_t sync
       = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
   const dp_wfm_seq_t p0
       = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload_bits (), .len = half };
   const dp_wfm_seq_t p1 = { .kind = DP_WFM_SEQ_LITERAL,
-                         .bits = payload_bits () + half,
-                         .len  = PAYLOAD - half };
+                            .bits = payload_bits () + half,
+                            .len  = PAYLOAD - half };
   MUST (dp_wfm_frame_add_field (&db, "sync", &sync, 1) == 0);
   MUST (dp_wfm_frame_add_field (&db, "head", &p0, 1) == 1);
   MUST (dp_wfm_frame_add_field (&db, "tail", &p1, 1) == 2);
@@ -1679,8 +1682,8 @@ test_a_refused_description_names_its_fix (void)
 
   struct
   {
-    const char      *what;
-    const char      *needle;
+    const char         *what;
+    const char         *needle;
     dp_wfm_frame_desc_t d;
   } bad[6];
   size_t nb = 0;
@@ -1699,7 +1702,8 @@ test_a_refused_description_names_its_fix (void)
   DP_REQUIRE (dp_wfm_frame_add_derived (&bad[nb].d, "crc", 16) == 0);
   DP_REQUIRE (dp_wfm_frame_add_field (&bad[nb].d, "payload", &sync, 1) == 1);
   DP_REQUIRE (
-      dp_wfm_frame_add_stage (&bad[nb].d, DP_WFM_STAGE_CRC16, "crc", "crc") >= 0);
+      dp_wfm_frame_add_stage (&bad[nb].d, DP_WFM_STAGE_CRC16, "crc", "crc")
+      >= 0);
   nb++;
 
   bad[nb].what   = "a field 0 named preamble";

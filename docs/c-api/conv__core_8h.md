@@ -33,8 +33,8 @@ _Convolutional codes: the code description, the encoder, and the maximum-likelih
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**conv\_code\_t**](structconv__code__t.md) <br>_A rate-1/n convolutional code._  |
-| struct | [**conv\_enc\_t**](structconv__enc__t.md) <br>_Encoder state: the shift register, and nothing else._  |
+| struct | [**dp\_conv\_code\_t**](structdp__conv__code__t.md) <br>_A rate-1/n convolutional code._  |
+| struct | [**dp\_conv\_enc\_t**](structdp__conv__enc__t.md) <br>_Encoder state: the shift register, and nothing else._  |
 
 
 
@@ -61,17 +61,17 @@ _Convolutional codes: the code description, the encoder, and the maximum-likelih
 
 | Type | Name |
 | ---: | :--- |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) uint32\_t | [**conv\_next\_state**](#function-conv_next_state) (const [**conv\_code\_t**](structconv__code__t.md) \* c, uint32\_t state, unsigned bit) <br>_The state reached from_ `state` _on_`bit` _._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) uint32\_t | [**conv\_states**](#function-conv_states) (const [**conv\_code\_t**](structconv__code__t.md) \* c) <br>_Number of trellis states,_ `2^(k-1)` _._ |
-|  int | [**dp\_conv\_code\_valid**](#function-dp_conv_code_valid) (const [**conv\_code\_t**](structconv__code__t.md) \* c) <br>_Is_ `c` _a code this file can represent?_ |
-|  size\_t | [**dp\_conv\_coded\_len**](#function-dp_conv_coded_len) (const [**conv\_code\_t**](structconv__code__t.md) \* c, unsigned phase, size\_t n\_in) <br>_Symbols transmitted for_ `n_in` _input bits starting at_`phase` _._ |
-|  void | [**dp\_conv\_enc\_init**](#function-dp_conv_enc_init) ([**conv\_enc\_t**](structconv__enc__t.md) \* s) <br>_Reset the encoder to the all-zero state._  |
-|  size\_t | [**dp\_conv\_encode**](#function-dp_conv_encode) ([**conv\_enc\_t**](structconv__enc__t.md) \* s, const [**conv\_code\_t**](structconv__code__t.md) \* c, const uint8\_t \* in, size\_t n\_in, uint8\_t \* out, size\_t max\_out) <br>_Encode_ `n_in` _bits, emitting_`n_in * c->n` _symbols, fewer when the code is punctured._ |
-|  unsigned | [**dp\_conv\_kept**](#function-dp_conv_kept) (const [**conv\_code\_t**](structconv__code__t.md) \* c, unsigned phase) <br>_Symbols transmitted for the input bit at pattern position_ `phase` _._ |
-|  unsigned | [**dp\_conv\_outputs**](#function-dp_conv_outputs) (const [**conv\_code\_t**](structconv__code__t.md) \* c, uint32\_t state, unsigned bit) <br>_The output word for one branch —_ **the** _expression of the code._ |
-|  unsigned | [**dp\_conv\_phase\_after**](#function-dp_conv_phase_after) (const [**conv\_code\_t**](structconv__code__t.md) \* c, unsigned phase, size\_t n\_in) <br>_Pattern position after_ `n_in` _more input bits._ |
-|  int | [**dp\_conv\_punctured**](#function-dp_conv_punctured) (const [**conv\_code\_t**](structconv__code__t.md) \* c) <br>_Does the code delete any of the mother code's symbols?_  |
-|  int | [**dp\_conv\_steps\_for**](#function-dp_conv_steps_for) (const [**conv\_code\_t**](structconv__code__t.md) \* c, unsigned phase, size\_t n\_syms, size\_t \* steps) <br>_How many input bits_ `n_syms` _received symbols hold, from_`phase` _._ |
+|  int | [**dp\_conv\_code\_valid**](#function-dp_conv_code_valid) (const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c) <br>_Is_ `c` _a code this file can represent?_ |
+|  size\_t | [**dp\_conv\_coded\_len**](#function-dp_conv_coded_len) (const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c, unsigned phase, size\_t n\_in) <br>_Symbols transmitted for_ `n_in` _input bits starting at_`phase` _._ |
+|  void | [**dp\_conv\_enc\_init**](#function-dp_conv_enc_init) ([**dp\_conv\_enc\_t**](structdp__conv__enc__t.md) \* s) <br>_Reset the encoder to the all-zero state._  |
+|  size\_t | [**dp\_conv\_encode**](#function-dp_conv_encode) ([**dp\_conv\_enc\_t**](structdp__conv__enc__t.md) \* s, const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c, const uint8\_t \* in, size\_t n\_in, uint8\_t \* out, size\_t max\_out) <br>_Encode_ `n_in` _bits, emitting_`n_in * c->n` _symbols, fewer when the code is punctured._ |
+|  unsigned | [**dp\_conv\_kept**](#function-dp_conv_kept) (const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c, unsigned phase) <br>_Symbols transmitted for the input bit at pattern position_ `phase` _._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) uint32\_t | [**dp\_conv\_next\_state**](#function-dp_conv_next_state) (const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c, uint32\_t state, unsigned bit) <br>_The state reached from_ `state` _on_`bit` _._ |
+|  unsigned | [**dp\_conv\_outputs**](#function-dp_conv_outputs) (const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c, uint32\_t state, unsigned bit) <br>_The output word for one branch —_ **the** _expression of the code._ |
+|  unsigned | [**dp\_conv\_phase\_after**](#function-dp_conv_phase_after) (const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c, unsigned phase, size\_t n\_in) <br>_Pattern position after_ `n_in` _more input bits._ |
+|  int | [**dp\_conv\_punctured**](#function-dp_conv_punctured) (const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c) <br>_Does the code delete any of the mother code's symbols?_  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) uint32\_t | [**dp\_conv\_states**](#function-dp_conv_states) (const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c) <br>_Number of trellis states,_ `2^(k-1)` _._ |
+|  int | [**dp\_conv\_steps\_for**](#function-dp_conv_steps_for) (const [**dp\_conv\_code\_t**](structdp__conv__code__t.md) \* c, unsigned phase, size\_t n\_syms, size\_t \* steps) <br>_How many input bits_ `n_syms` _received symbols hold, from_`phase` _._ |
 
 
 
@@ -103,8 +103,8 @@ _Convolutional codes: the code description, the encoder, and the maximum-likelih
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**CONV\_K\_MAX**](conv__core_8h.md#define-conv_k_max)  `9`<br>_Largest constraint length; 2^(k-1) states, so 256 at k = 9._  |
-| define  | [**CONV\_N\_MAX**](conv__core_8h.md#define-conv_n_max)  `6`<br>_Largest number of outputs per input bit (rate 1/n)._  |
+| define  | [**DP\_CONV\_K\_MAX**](conv__core_8h.md#define-dp_conv_k_max)  `9`<br>_Largest constraint length; 2^(k-1) states, so 256 at k = 9._  |
+| define  | [**DP\_CONV\_N\_MAX**](conv__core_8h.md#define-dp_conv_n_max)  `6`<br>_Largest number of outputs per input bit (rate 1/n)._  |
 
 ## Detailed Description
 
@@ -119,7 +119,7 @@ A rate-1/n convolutional code is four numbers — a constraint length, an output
 [**dp\_conv\_outputs**](conv__core_8h.md#function-dp_conv_outputs) is what the family of codes emits, and it is the only place that says so. [**dp\_conv\_encode**](conv__core_8h.md#function-dp_conv_encode) calls it to produce symbols; a Viterbi decoder calls it to build the trellis it searches. An encoder that computed the outputs and a decoder that computed them _again_ would be two implementations of one primitive, and the detail that drifts between them is never the arithmetic — it is a convention.
 
 
-CCSDS is the worked example and the warning: 131.0-B-3 inverts the second output and most codes invert nothing. Omitting that inversion produces a code that decodes its own output perfectly and interoperates with nothing; measured on the CCSDS code, a decoder that omits it gets **39.2 % of bits wrong**. As a field of [**conv\_code\_t**](structconv__code__t.md) the mistake is a wrong argument. As a constant inside an encoder it is a wrong encoder, and the matching decoder hides it.
+CCSDS is the worked example and the warning: 131.0-B-3 inverts the second output and most codes invert nothing. Omitting that inversion produces a code that decodes its own output perfectly and interoperates with nothing; measured on the CCSDS code, a decoder that omits it gets **39.2 % of bits wrong**. As a field of [**dp\_conv\_code\_t**](structdp__conv__code__t.md) the mistake is a wrong argument. As a constant inside an encoder it is a wrong encoder, and the matching decoder hides it.
 
 
 
@@ -156,87 +156,12 @@ The CCSDS configuration lives in `ccsds_tm/ccsds_tm.h` as `dp_CCSDS_TM_CONV`, be
 
 
 
-### function conv\_next\_state 
-
-_The state reached from_ `state` _on_`bit` _._
-```C++
-JM_FORCEINLINE uint32_t conv_next_state (
-    const conv_code_t * c,
-    uint32_t state,
-    unsigned bit
-) 
-```
-
-
-
-Shifts `bit` in at the high stage (bit `k-2` of the result) and drops the oldest input from bit 0.
-
-
-
-
-**Parameters:**
-
-
-* `c` The code (only `k` is read). 
-* `state` Current trellis state: the `k-1` previous input bits. 
-* `bit` The new input bit; only bit 0 is used. 
-
-
-
-**Returns:**
-
-The next state, in `[0, 2^(k-1))`. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function conv\_states 
-
-_Number of trellis states,_ `2^(k-1)` _._
-```C++
-JM_FORCEINLINE uint32_t conv_states (
-    const conv_code_t * c
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `c` The code; `k` must already be valid (see [**dp\_conv\_code\_valid()**](conv__core_8h.md#function-dp_conv_code_valid)), it is not checked here. 
-
-
-
-**Returns:**
-
-`1 << (k-1)`. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
 ### function dp\_conv\_code\_valid 
 
 _Is_ `c` _a code this file can represent?_
 ```C++
 int dp_conv_code_valid (
-    const conv_code_t * c
+    const dp_conv_code_t * c
 ) 
 ```
 
@@ -253,7 +178,7 @@ int dp_conv_code_valid (
 
 **Returns:**
 
-Non-zero if usable: `k` in `[2, CONV_K_MAX]`, `n` in `[1, CONV_N_MAX]`, and every polynomial within `k` bits and non-zero. A zero polynomial is an output that carries no information, which is a typo rather than a code. A puncturing pattern must be both-zero (none) or satisfy the rules on [**conv\_code\_t**](structconv__code__t.md). 
+Non-zero if usable: `k` in `[2, DP_CONV_K_MAX]`, `n` in `[1, DP_CONV_N_MAX]`, and every polynomial within `k` bits and non-zero. A zero polynomial is an output that carries no information, which is a typo rather than a code. A puncturing pattern must be both-zero (none) or satisfy the rules on [**dp\_conv\_code\_t**](structdp__conv__code__t.md). 
 
 
 
@@ -270,7 +195,7 @@ Non-zero if usable: `k` in `[2, CONV_K_MAX]`, `n` in `[1, CONV_N_MAX]`, and ever
 _Symbols transmitted for_ `n_in` _input bits starting at_`phase` _._
 ```C++
 size_t dp_conv_coded_len (
-    const conv_code_t * c,
+    const dp_conv_code_t * c,
     unsigned phase,
     size_t n_in
 ) 
@@ -311,7 +236,7 @@ Symbols transmitted.
 _Reset the encoder to the all-zero state._ 
 ```C++
 void dp_conv_enc_init (
-    conv_enc_t * s
+    dp_conv_enc_t * s
 ) 
 ```
 
@@ -338,8 +263,8 @@ void dp_conv_enc_init (
 _Encode_ `n_in` _bits, emitting_`n_in * c->n` _symbols, fewer when the code is punctured._
 ```C++
 size_t dp_conv_encode (
-    conv_enc_t * s,
-    const conv_code_t * c,
+    dp_conv_enc_t * s,
+    const dp_conv_code_t * c,
     const uint8_t * in,
     size_t n_in,
     uint8_t * out,
@@ -385,7 +310,7 @@ Symbols written, or 0 if the code is invalid or `max_out` is smaller than [**dp\
 _Symbols transmitted for the input bit at pattern position_ `phase` _._
 ```C++
 unsigned dp_conv_kept (
-    const conv_code_t * c,
+    const dp_conv_code_t * c,
     unsigned phase
 ) 
 ```
@@ -416,12 +341,53 @@ unsigned dp_conv_kept (
 
 
 
+### function dp\_conv\_next\_state 
+
+_The state reached from_ `state` _on_`bit` _._
+```C++
+JM_FORCEINLINE uint32_t dp_conv_next_state (
+    const dp_conv_code_t * c,
+    uint32_t state,
+    unsigned bit
+) 
+```
+
+
+
+Shifts `bit` in at the high stage (bit `k-2` of the result) and drops the oldest input from bit 0.
+
+
+
+
+**Parameters:**
+
+
+* `c` The code (only `k` is read). 
+* `state` Current trellis state: the `k-1` previous input bits. 
+* `bit` The new input bit; only bit 0 is used. 
+
+
+
+**Returns:**
+
+The next state, in `[0, 2^(k-1))`. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_conv\_outputs 
 
 _The output word for one branch —_ **the** _expression of the code._
 ```C++
 unsigned dp_conv_outputs (
-    const conv_code_t * c,
+    const dp_conv_code_t * c,
     uint32_t state,
     unsigned bit
 ) 
@@ -462,7 +428,7 @@ Output `j` is bit `j` of the result, matching the order the polynomials are give
 _Pattern position after_ `n_in` _more input bits._
 ```C++
 unsigned dp_conv_phase_after (
-    const conv_code_t * c,
+    const dp_conv_code_t * c,
     unsigned phase,
     size_t n_in
 ) 
@@ -500,7 +466,7 @@ unsigned dp_conv_phase_after (
 _Does the code delete any of the mother code's symbols?_ 
 ```C++
 int dp_conv_punctured (
-    const conv_code_t * c
+    const dp_conv_code_t * c
 ) 
 ```
 
@@ -529,12 +495,46 @@ Non-zero if `punct_period` is set and the mask leaves at least one symbol out. A
 
 
 
+### function dp\_conv\_states 
+
+_Number of trellis states,_ `2^(k-1)` _._
+```C++
+JM_FORCEINLINE uint32_t dp_conv_states (
+    const dp_conv_code_t * c
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `c` The code; `k` must already be valid (see [**dp\_conv\_code\_valid()**](conv__core_8h.md#function-dp_conv_code_valid)), it is not checked here. 
+
+
+
+**Returns:**
+
+`1 << (k-1)`. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_conv\_steps\_for 
 
 _How many input bits_ `n_syms` _received symbols hold, from_`phase` _._
 ```C++
 int dp_conv_steps_for (
-    const conv_code_t * c,
+    const dp_conv_code_t * c,
     unsigned phase,
     size_t n_syms,
     size_t * steps
@@ -575,11 +575,11 @@ Non-zero if `n_syms` is exactly a whole number of input bits' symbols, zero if i
 
 
 
-### define CONV\_K\_MAX 
+### define DP\_CONV\_K\_MAX 
 
 _Largest constraint length; 2^(k-1) states, so 256 at k = 9._ 
 ```C++
-#define CONV_K_MAX `9`
+#define DP_CONV_K_MAX `9`
 ```
 
 
@@ -589,11 +589,11 @@ _Largest constraint length; 2^(k-1) states, so 256 at k = 9._
 
 
 
-### define CONV\_N\_MAX 
+### define DP\_CONV\_N\_MAX 
 
 _Largest number of outputs per input bit (rate 1/n)._ 
 ```C++
-#define CONV_N_MAX `6`
+#define DP_CONV_N_MAX `6`
 ```
 
 

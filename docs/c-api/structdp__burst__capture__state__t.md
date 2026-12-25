@@ -46,14 +46,14 @@ _BurstCapture state._ [More...](#detailed-description)
 |  double | [**cn0\_dbhz\_est**](#variable-cn0_dbhz_est)  <br> |
 |  size\_t | [**code\_period**](#variable-code_period)  <br> |
 |  size\_t | [**corr\_len**](#variable-corr_len)  <br> |
-|  [**burst\_capture\_detection\_t**](structburst__capture__detection__t.md) \* | [**det**](#variable-det)  <br> |
+|  [**dp\_burst\_capture\_detection\_t**](structdp__burst__capture__detection__t.md) \* | [**det**](#variable-det)  <br> |
 |  size\_t | [**det\_cap**](#variable-det_cap)  <br> |
 |  size\_t | [**det\_len**](#variable-det_len)  <br> |
 |  double | [**doppler\_hz\_est**](#variable-doppler_hz_est)  <br> |
 |  double | [**doppler\_rate\_hz\_s**](#variable-doppler_rate_hz_s)  <br> |
 |  double | [**doppler\_res\_hz**](#variable-doppler_res_hz)  <br> |
 |  uint64\_t | [**dropped**](#variable-dropped)  <br> |
-|  [**burst\_capture\_event\_t**](structburst__capture__event__t.md) \* | [**ev**](#variable-ev)  <br> |
+|  [**dp\_burst\_capture\_event\_t**](structdp__burst__capture__event__t.md) \* | [**ev**](#variable-ev)  <br> |
 |  size\_t | [**ev\_cap**](#variable-ev_cap)  <br> |
 |  size\_t | [**ev\_len**](#variable-ev_len)  <br> |
 |  dp\_f32\_t \* | [**hist**](#variable-hist)  <br> |
@@ -65,7 +65,7 @@ _BurstCapture state._ [More...](#detailed-description)
 |  uint64\_t | [**n\_bursts**](#variable-n_bursts)  <br> |
 |  size\_t | [**pending**](#variable-pending)  <br> |
 |  uint64\_t | [**preamble\_start**](#variable-preamble_start)  <br> |
-|  [**burst\_capture\_pending\_t**](structburst__capture__pending__t.md) \* | [**q**](#variable-q)  <br> |
+|  [**dp\_burst\_capture\_pending\_t**](structdp__burst__capture__pending__t.md) \* | [**q**](#variable-q)  <br> |
 |  size\_t | [**q\_cap**](#variable-q_cap)  <br> |
 |  size\_t | [**q\_head**](#variable-q_head)  <br> |
 |  double \_Complex \* | [**rate\_ph**](#variable-rate_ph)  <br> |
@@ -318,7 +318,7 @@ Candidate positions refine can score.
 ### variable det 
 
 ```C++
-burst_capture_detection_t* dp_burst_capture_state_t::det;
+dp_burst_capture_detection_t* dp_burst_capture_state_t::det;
 ```
 
 
@@ -443,13 +443,12 @@ Samples of look-back discarded while a queued detection still needed them  the p
 ### variable ev 
 
 ```C++
-burst_capture_event_t* dp_burst_capture_state_t::ev;
+dp_burst_capture_event_t* dp_burst_capture_state_t::ev;
 ```
 
 
 
 One record per window returned. 
- 
 
 
         
@@ -574,7 +573,7 @@ size_t dp_burst_capture_state_t::max_cells;
 
 
 
-Doppler cells refine can need: the most an engine bin spans at depth `reps`, which is at D = 1  `2 * ceil(reps * BURST_CAPTURE_REFINE_INTERP / 2) + 3`, plus the cells a rate hypothesis shifts the preamble's Doppler by, per side, when the engine searches rates. 
+Doppler cells refine can need: the most an engine bin spans at depth `reps`, which is at D = 1  `2 * ceil(reps * DP_BURST_CAPTURE_REFINE_INTERP / 2) + 3`, plus the cells a rate hypothesis shifts the preamble's Doppler by, per side, when the engine searches rates. 
  
 
 
@@ -672,7 +671,7 @@ Stream-absolute preamble start.
 ### variable q 
 
 ```C++
-burst_capture_pending_t* dp_burst_capture_state_t::q;
+dp_burst_capture_pending_t* dp_burst_capture_state_t::q;
 ```
 
 

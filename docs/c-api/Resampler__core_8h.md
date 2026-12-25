@@ -33,7 +33,7 @@ _Continuously-variable polyphase resampler, CF32 IQ._ [More...](#detailed-descri
 
 | Type | Name |
 | ---: | :--- |
-| typedef [**resamp\_state\_t**](structresamp__state__t.md) | [**dp\_Resampler\_state\_t**](#typedef-dp_resampler_state_t)  <br> |
+| typedef [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md) | [**dp\_Resampler\_state\_t**](#typedef-dp_resampler_state_t)  <br> |
 
 
 
@@ -111,12 +111,12 @@ _Continuously-variable polyphase resampler, CF32 IQ._ [More...](#detailed-descri
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**RESAMPLER\_MAX\_OUT**](Resampler__core_8h.md#define-resampler_max_out)  `65536`<br> |
+| define  | [**DP\_RESAMPLER\_MAX\_OUT**](Resampler__core_8h.md#define-dp_resampler_max_out)  `65536`<br> |
 
 ## Detailed Description
 
 
-Thin adapter over resamp\_core ([**resamp\_state\_t**](structresamp__state__t.md)). Exposes a Resampler-prefixed API so the generated ext.c compiles without changes.
+Thin adapter over resamp\_core ([**dp\_resamp\_state\_t**](structdp__resamp__state__t.md)). Exposes a Resampler-prefixed API so the generated ext.c compiles without changes.
 
 
 Lifecycle: 
@@ -141,12 +141,12 @@ Output buffer sizing: execute: allocate [**dp\_Resampler\_execute\_max\_out()**]
 ### typedef dp\_Resampler\_state\_t 
 
 ```C++
-typedef resamp_state_t dp_Resampler_state_t;
+typedef dp_resamp_state_t dp_Resampler_state_t;
 ```
 
 
 
-Resampler state: an alias of the resamp leaf's [**resamp\_state\_t**](structresamp__state__t.md), so every dp\_Resampler\_\* call forwards to the matching dp\_resamp\_\* one. 
+Resampler state: an alias of the resamp leaf's [**dp\_resamp\_state\_t**](structdp__resamp__state__t.md), so every dp\_Resampler\_\* call forwards to the matching dp\_resamp\_\* one. 
 
 
         
@@ -351,7 +351,7 @@ size_t dp_Resampler_execute (
 * `state` Pointer to a valid dp\_Resampler\_state\_t. 
 * `x` CF32 input samples. 
 * `x_len` Number of input samples. 
-* `out` Output buffer; must hold at least RESAMPLER\_MAX\_OUT samples. 
+* `out` Output buffer; must hold at least DP\_RESAMPLER\_MAX\_OUT samples. 
 * `max_out` Capacity of `out` in elements. Emission stops there, so the return value is the number actually written. 
 
 
@@ -406,7 +406,7 @@ int64_t dp_Resampler_execute_ctrl (
 * `x_len` Number of input samples. 
 * `ctrl` Real float64 array, same length as x; the per-sample rate addend. Anything numpy can safely widen to float64 is accepted (float32, a plain list); a complex array is refused rather than truncated. 
 * `ctrl_len` Number of control samples; at least x\_len. 
-* `out` Output buffer; must hold at least RESAMPLER\_MAX\_OUT samples. 
+* `out` Output buffer; must hold at least DP\_RESAMPLER\_MAX\_OUT samples. 
 * `max_out` Capacity of `out` in elements. Emission stops there, so the return value is the number actually written. 
 
 
@@ -458,7 +458,7 @@ size_t dp_Resampler_execute_ctrl_max_out (
 
 **Returns:**
 
-Always RESAMPLER\_MAX\_OUT. 
+Always DP\_RESAMPLER\_MAX\_OUT. 
 
 
 
@@ -555,7 +555,7 @@ size_t dp_Resampler_execute_ctrl_pair_max_out (
 
 **Returns:**
 
-Always RESAMPLER\_MAX\_OUT. 
+Always DP\_RESAMPLER\_MAX\_OUT. 
 
 
 
@@ -589,7 +589,7 @@ size_t dp_Resampler_execute_max_out (
 
 **Returns:**
 
-Always RESAMPLER\_MAX\_OUT. 
+Always DP\_RESAMPLER\_MAX\_OUT. 
 
 
 
@@ -612,7 +612,7 @@ size_t dp_Resampler_get_consumed (
 
 
 
-Both calls stop when `out` is full and leave the rest of the input unread rather than dropping it. Python's default buffer is RESAMPLER\_MAX\_OUT, or len(x) if larger, so at a rate above 1 a long block  or any block a steered rate stretches  fills it before the input runs out. Equal to the input length when everything fit; otherwise offer `x[consumed:]` (and `ctrl[consumed:]`) to the next call and the output resumes bit-exact (doppler#2643). 0 after create and reset; a call refused for a short `ctrl` leaves it unchanged.
+Both calls stop when `out` is full and leave the rest of the input unread rather than dropping it. Python's default buffer is DP\_RESAMPLER\_MAX\_OUT, or len(x) if larger, so at a rate above 1 a long block  or any block a steered rate stretches  fills it before the input runs out. Equal to the input length when everything fit; otherwise offer `x[consumed:]` (and `ctrl[consumed:]`) to the next call and the output resumes bit-exact (doppler#2643). 0 after create and reset; a call refused for a short `ctrl` leaves it unchanged.
 
 
 
@@ -1106,10 +1106,10 @@ Size in bytes of the blob [**dp\_Resampler\_get\_state()**](Resampler__core_8h.m
 
 
 
-### define RESAMPLER\_MAX\_OUT 
+### define DP\_RESAMPLER\_MAX\_OUT 
 
 ```C++
-#define RESAMPLER_MAX_OUT `65536`
+#define DP_RESAMPLER_MAX_OUT `65536`
 ```
 
 

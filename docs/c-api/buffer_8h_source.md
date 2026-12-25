@@ -436,14 +436,14 @@ typedef enum
 } dp_wait_status_t;
 
 /* =========================================================================
- * DECLARE_DP_BUFFER(name, type)
+ * DP_DECLARE_BUFFER(name, type)
  *
  * Generates a complete type-specific circular-buffer implementation.
  * The macro itself contains NO #ifdef, keeping it portable by delegating
  * all platform work to dp__buf_alloc / dp__buf_free above.
  * ====================================================================== */
 
-#define DECLARE_DP_BUFFER(name, type)                                         \
+#define DP_DECLARE_BUFFER(name, type)                                         \
                                                                               \
                                                 \
   typedef struct                                                              \
@@ -698,7 +698,7 @@ typedef enum
   typedef char dp_assert_2x_##tag[sizeof (elem) == 2 * sizeof (type) ? 1 : -1]
 #endif
 
-#define DECLARE_DP_BUFFER_VIEW(name, type, elem)                              \
+#define DP_DECLARE_BUFFER_VIEW(name, type, elem)                              \
                                                                               \
   DP_ASSERT_2X (name, elem, type);                                            \
                                                                               \
@@ -746,7 +746,7 @@ typedef enum
 #define DP_BUFFER_UNUSED
 #endif
 
-#define DECLARE_DP_BUFFER_FRAMES(name, type, elem)                            \
+#define DP_DECLARE_BUFFER_FRAMES(name, type, elem)                            \
   DP_ASSERT_2X (name##_frames, elem, type);                                   \
                                                                               \
                   \
@@ -1068,9 +1068,9 @@ typedef enum
 
 /* --- Type instantiations --- */
 
-DECLARE_DP_BUFFER (f32, float)  
-DECLARE_DP_BUFFER (f64, double) 
-DECLARE_DP_BUFFER (i16, int16_t) 
+DP_DECLARE_BUFFER (f32, float)  
+DP_DECLARE_BUFFER (f64, double) 
+DP_DECLARE_BUFFER (i16, int16_t) 
 #ifdef __cplusplus
 }
 #endif

@@ -74,7 +74,8 @@ main (void)
     DP_CHECK (dp_acc_trace_create (8, mode_past_minhold, 0.1) == NULL);
     dp_acc_trace_destroy (NULL); /* must not crash */
 
-    dp_acc_trace_state_t *obj = dp_acc_trace_create (8, DP_ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *obj
+        = dp_acc_trace_create (8, DP_ACC_TRACE_MEAN, 0.1);
     DP_CHECK (obj != NULL);
     DP_CHECK (obj->n == 8);
     DP_CHECK (obj->count == 0);
@@ -88,9 +89,10 @@ main (void)
 
   /* ── MEAN: average of two frames, per bin ───────────────────────────── */
   {
-    dp_acc_trace_state_t *obj  = dp_acc_trace_create (4, DP_ACC_TRACE_MEAN, 0.1);
-    float                 a[4] = { 1, 3, 5, 7 };
-    float                 b[4] = { 3, 5, 7, 9 };
+    dp_acc_trace_state_t *obj
+        = dp_acc_trace_create (4, DP_ACC_TRACE_MEAN, 0.1);
+    float a[4] = { 1, 3, 5, 7 };
+    float b[4] = { 3, 5, 7, 9 };
     dp_acc_trace_accumulate (obj, a, 4);
     DP_CHECK (obj->count == 1);
     dp_acc_trace_accumulate (obj, b, 4);
@@ -110,10 +112,11 @@ main (void)
 
   /* ── MEAN is order-independent and stable over three frames ─────────── */
   {
-    dp_acc_trace_state_t *obj   = dp_acc_trace_create (2, DP_ACC_TRACE_MEAN, 0.1);
-    float                 f0[2] = { 0, 30 };
-    float                 f1[2] = { 6, 60 };
-    float                 f2[2] = { 9, 90 };
+    dp_acc_trace_state_t *obj
+        = dp_acc_trace_create (2, DP_ACC_TRACE_MEAN, 0.1);
+    float f0[2] = { 0, 30 };
+    float f1[2] = { 6, 60 };
+    float f2[2] = { 9, 90 };
     dp_acc_trace_accumulate (obj, f0, 2);
     dp_acc_trace_accumulate (obj, f1, 2);
     dp_acc_trace_accumulate (obj, f2, 2);
@@ -126,7 +129,7 @@ main (void)
 
   /* ── EXP: seed then single update with alpha = 0.5 ──────────────────── */
   {
-    dp_acc_trace_state_t *obj  = dp_acc_trace_create (2, DP_ACC_TRACE_EXP, 0.5);
+    dp_acc_trace_state_t *obj = dp_acc_trace_create (2, DP_ACC_TRACE_EXP, 0.5);
     float                 s[2] = { 10, 20 };
     float                 u[2] = { 2, 4 };
     dp_acc_trace_accumulate (obj, s, 2); /* seeds acc = s */
@@ -202,10 +205,12 @@ main (void)
 
   /* ── MAXHOLD / MINHOLD per bin ──────────────────────────────────────── */
   {
-    dp_acc_trace_state_t *mx = dp_acc_trace_create (3, DP_ACC_TRACE_MAXHOLD, 0.1);
-    dp_acc_trace_state_t *mn = dp_acc_trace_create (3, DP_ACC_TRACE_MINHOLD, 0.1);
-    float                 p0[3] = { 1, 5, 2 };
-    float                 p1[3] = { 4, 3, 6 };
+    dp_acc_trace_state_t *mx
+        = dp_acc_trace_create (3, DP_ACC_TRACE_MAXHOLD, 0.1);
+    dp_acc_trace_state_t *mn
+        = dp_acc_trace_create (3, DP_ACC_TRACE_MINHOLD, 0.1);
+    float p0[3] = { 1, 5, 2 };
+    float p1[3] = { 4, 3, 6 };
     dp_acc_trace_accumulate (mx, p0, 3);
     dp_acc_trace_accumulate (mx, p1, 3);
     dp_acc_trace_accumulate (mn, p0, 3);
@@ -226,8 +231,9 @@ main (void)
 
   /* ── short frame is ignored ─────────────────────────────────────────── */
   {
-    dp_acc_trace_state_t *obj = dp_acc_trace_create (4, DP_ACC_TRACE_MEAN, 0.1);
-    float                 shrt[2] = { 1, 2 };
+    dp_acc_trace_state_t *obj
+        = dp_acc_trace_create (4, DP_ACC_TRACE_MEAN, 0.1);
+    float shrt[2] = { 1, 2 };
     dp_acc_trace_accumulate (obj, shrt, 2); /* p_len < n → no-op */
     DP_CHECK (obj->count == 0);
     dp_acc_trace_destroy (obj);
@@ -235,7 +241,7 @@ main (void)
 
   /* ── pass_capacity: emission stops at max_out (jm gh-138) ────────── */
   {
-    dp_acc_trace_state_t *a    = dp_acc_trace_create (8, DP_ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *a = dp_acc_trace_create (8, DP_ACC_TRACE_MEAN, 0.1);
     const float           p[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
     float                 out[8];
     DP_CHECK (a != NULL);
@@ -282,8 +288,8 @@ main (void)
   {
     const float           f1[4] = { 1.0f, 2.0f, 3.0f, 4.0f };
     const float           f2[4] = { 9.0f, 7.0f, 5.0f, 3.0f };
-    dp_acc_trace_state_t *a     = dp_acc_trace_create (4, DP_ACC_TRACE_EXP, 0.1);
-    dp_acc_trace_state_t *b     = dp_acc_trace_create (4, DP_ACC_TRACE_EXP, 0.1);
+    dp_acc_trace_state_t *a = dp_acc_trace_create (4, DP_ACC_TRACE_EXP, 0.1);
+    dp_acc_trace_state_t *b = dp_acc_trace_create (4, DP_ACC_TRACE_EXP, 0.1);
     DP_REQUIRE (a && b);
     dp_acc_trace_accumulate (a, f1, 4);
     DP_CHECK (dp_acc_trace_set_alpha (a, 0.5) == DP_OK);
@@ -343,8 +349,8 @@ main (void)
   {
     const float f1[4]    = { 1.0f, 2.0f, 3.0f, 4.0f };
     const float f2[4]    = { 9.0f, 7.0f, 5.0f, 3.0f };
-    const int   modes[4] = { DP_ACC_TRACE_MEAN, DP_ACC_TRACE_EXP, DP_ACC_TRACE_MAXHOLD,
-                             DP_ACC_TRACE_MINHOLD };
+    const int   modes[4] = { DP_ACC_TRACE_MEAN, DP_ACC_TRACE_EXP,
+                             DP_ACC_TRACE_MAXHOLD, DP_ACC_TRACE_MINHOLD };
     for (size_t i = 0; i < 4; i++)
       for (size_t j = 0; j < 4; j++)
         {

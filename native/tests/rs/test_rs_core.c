@@ -42,8 +42,8 @@
  * test_ccsds_tm_rs.c's job, with the standard it belongs to. */
 static const struct
 {
-  const char *name;
-  dp_rs_code_t   code;
+  const char  *name;
+  dp_rs_code_t code;
   /* Refusals demanded out of TRIALS at E+1 errors. A bounded-distance
      decoder miscorrects when the received word lands inside another
      codeword's sphere, and since the spheres are disjoint that probability
@@ -155,7 +155,7 @@ word_eval (const dp_rs_t *rs, const uint8_t *w, unsigned len, uint8_t x)
 static void
 inject (const dp_rs_t *rs, uint8_t *word, unsigned count, uint32_t *seed)
 {
-  const uint8_t mask          = (uint8_t)((1u << rs->code.symbol_bits) - 1u);
+  const uint8_t mask = (uint8_t)((1u << rs->code.symbol_bits) - 1u);
   uint8_t       hit[DP_RS_N_MAX] = { 0 };
 
   for (unsigned c = 0; c < count; c++)
@@ -182,10 +182,10 @@ main (void)
   {
     dp_rs_t      rs;
     dp_rs_code_t c = { .symbol_bits = 4,
-                    .field_poly  = 0x03u,
-                    .nroots      = 4,
-                    .first_root  = 1,
-                    .root_stride = 1 };
+                       .field_poly  = 0x03u,
+                       .nroots      = 4,
+                       .first_root  = 1,
+                       .root_stride = 1 };
 
     DP_CHECK_MSG (dp_rs_init (&rs, &c), "RS(15,11) must be a usable code");
 
@@ -251,10 +251,10 @@ main (void)
     {
       dp_rs_t            rs;
       const dp_rs_code_t tiny = { .symbol_bits = 2,
-                               .field_poly  = 0x3u,
-                               .nroots      = 2,
-                               .first_root  = 1,
-                               .root_stride = 1 };
+                                  .field_poly  = 0x3u,
+                                  .nroots      = 2,
+                                  .first_root  = 1,
+                                  .root_stride = 1 };
       DP_CHECK_MSG (dp_rs_init (&rs, &tiny),
                     "the declared floor J = 2 must be a usable code");
       DP_CHECK_MSG (rs.n == 3u && rs.k == 1u && rs.e == 1u,
@@ -277,10 +277,10 @@ main (void)
     {
       dp_rs_t      rs;
       dp_rs_code_t c = { .symbol_bits = 8,
-                      .field_poly  = 0x1Du,
-                      .nroots      = DP_RS_NROOTS_MAX,
-                      .first_root  = 1,
-                      .root_stride = 1 };
+                         .field_poly  = 0x1Du,
+                         .nroots      = DP_RS_NROOTS_MAX,
+                         .first_root  = 1,
+                         .root_stride = 1 };
       DP_CHECK_MSG (dp_rs_init (&rs, &c),
                     "nroots = DP_RS_NROOTS_MAX must be a usable code");
       DP_CHECK_MSG (rs.e == DP_RS_NROOTS_MAX / 2u, "...correcting E = 32");
@@ -295,10 +295,10 @@ main (void)
     {
       dp_rs_t      rs;
       dp_rs_code_t c = { .symbol_bits = 4,
-                      .field_poly  = 0x03u,
-                      .nroots      = 14,
-                      .first_root  = 1,
-                      .root_stride = 1 };
+                         .field_poly  = 0x03u,
+                         .nroots      = 14,
+                         .first_root  = 1,
+                         .root_stride = 1 };
       DP_CHECK_MSG (dp_rs_code_valid (&c),
                     "n-1 parity symbols leave exactly one information "
                     "symbol, which is room enough");
@@ -311,10 +311,10 @@ main (void)
     {
       dp_rs_t      rs;
       dp_rs_code_t c = { .symbol_bits = 4,
-                      .field_poly  = 0x03u,
-                      .nroots      = 4,
-                      .first_root  = 1,
-                      .root_stride = 1 };
+                         .field_poly  = 0x03u,
+                         .nroots      = 4,
+                         .first_root  = 1,
+                         .root_stride = 1 };
       DP_REQUIRE (dp_rs_code_valid (&c));
 
       c.field_poly = 0u;
@@ -372,8 +372,8 @@ main (void)
     DP_REQUIRE (dp_rs_init (&rs, &CODES[2].code)); /* RS(15,11), s = 1 */
 
     uint8_t word[DP_RS_N_MAX] = { 0 };
-    word[rs.n - 1u - 5u]   = 1u; /* x^5 */
-    word[rs.n - 1u]        = 1u; /* x^0 */
+    word[rs.n - 1u - 5u]      = 1u; /* x^5 */
+    word[rs.n - 1u]           = 1u; /* x^0 */
 
     int vanishes = 1;
     for (unsigned m = 0; m < 4u; m++)
@@ -432,7 +432,7 @@ main (void)
       {
         uint8_t        info[DP_RS_N_MAX], parity[DP_RS_NROOTS_MAX];
         uint8_t        work[DP_RS_N_MAX] = { 0 };
-        uint32_t       seed           = 606u + (uint32_t)ci;
+        uint32_t       seed              = 606u + (uint32_t)ci;
         const uint8_t  mask = (uint8_t)((1u << code->symbol_bits) - 1u);
         const uint8_t *g    = dp_rs_generator (&rs);
 
@@ -500,8 +500,8 @@ main (void)
        * end of the buffer is the high-order coefficient.
        */
       {
-        uint8_t       sent[DP_RS_N_MAX], rx[DP_RS_N_MAX], syn[DP_RS_NROOTS_MAX];
-        uint32_t      seed = 313u + (uint32_t)ci;
+        uint8_t  sent[DP_RS_N_MAX], rx[DP_RS_N_MAX], syn[DP_RS_NROOTS_MAX];
+        uint32_t seed      = 313u + (uint32_t)ci;
         const uint8_t mask = (uint8_t)((1u << code->symbol_bits) - 1u);
         int           all  = 1;
 

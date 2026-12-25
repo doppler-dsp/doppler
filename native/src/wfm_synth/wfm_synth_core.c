@@ -27,12 +27,13 @@ dp_wfm_synth_create (int type, double fs, double freq, double snr,
   obj->wtype   = type;
   obj->nsps    = (sps < 1) ? 1 : sps;
   obj->sym_pos = 0;
-  obj->cur_re
-      = (type == DP_WFM_SYNTH_TONE || type == DP_WFM_SYNTH_CHIRP) ? 1.0f : 0.0f;
-  obj->cur_im = 0.0f;
-  obj->fir    = NULL; /* dense RRC FIR (non-pow2 sps), via set_rrc() */
-  obj->shaper = NULL; /* polyphase RRC shaper (pow2 sps), via set_rrc() */
-  obj->primed = 0;
+  obj->cur_re  = (type == DP_WFM_SYNTH_TONE || type == DP_WFM_SYNTH_CHIRP)
+                     ? 1.0f
+                     : 0.0f;
+  obj->cur_im  = 0.0f;
+  obj->fir     = NULL; /* dense RRC FIR (non-pow2 sps), via set_rrc() */
+  obj->shaper  = NULL; /* polyphase RRC shaper (pow2 sps), via set_rrc() */
+  obj->primed  = 0;
 
   /* Chirp: store the normalised start/end frequencies (freq is the start, the
    * instantaneous frequency at t=0). The per-sample slope chirp_k locks when
@@ -95,11 +96,12 @@ dp_wfm_synth_create (int type, double fs, double freq, double snr,
           return NULL;
         }
     }
-  /* dsss also gets a PN — the data source for continuous DP_WFM_DSSS_DATA_PRBS,
-     seeded with the source seed so a receiver regenerates the bits. NON-fatal
-     on a bad pn_length: a burst dsss never touches the PN, so it must not fail
-     to build over an unused knob; continuous prbs rejects a NULL pn in
-     dp_wfm_synth_set_dsss_cont instead. */
+  /* dsss also gets a PN — the data source for continuous
+     DP_WFM_DSSS_DATA_PRBS, seeded with the source seed so a receiver
+     regenerates the bits. NON-fatal on a bad pn_length: a burst dsss never
+     touches the PN, so it must not fail to build over an unused knob;
+     continuous prbs rejects a NULL pn in dp_wfm_synth_set_dsss_cont instead.
+   */
   else if (type == DP_WFM_SYNTH_DSSS)
     {
       uint64_t poly
@@ -111,9 +113,11 @@ dp_wfm_synth_create (int type, double fs, double freq, double snr,
 
   /* AWGN at the resolved SNR. snr_mode: 0 auto, 1 fs, 2 ebno, 3 esno.
    * Noise is generated only when requested: type=noise always; otherwise only
-   * when snr < DP_WFM_SYNTH_SNR_CLEAN (so a clean waveform skips AWGN entirely).
+   * when snr < DP_WFM_SYNTH_SNR_CLEAN (so a clean waveform skips AWGN
+   * entirely).
    */
-  int want_noise = (type == DP_WFM_SYNTH_NOISE) || (snr < DP_WFM_SYNTH_SNR_CLEAN);
+  int want_noise
+      = (type == DP_WFM_SYNTH_NOISE) || (snr < DP_WFM_SYNTH_SNR_CLEAN);
   if (type == DP_WFM_SYNTH_NOISE)
     {
       obj->awgn
@@ -127,14 +131,15 @@ dp_wfm_synth_create (int type, double fs, double freq, double snr,
            pre-referred by the composer instead: its Es spans one DATA symbol,
            and the codes that set the spreading factor attach after create(),
            so this is the best that can be said at this point. */
-        mode = (type == DP_WFM_SYNTH_BPSK || type == DP_WFM_SYNTH_QPSK) ? 3 : 1;
+        mode
+            = (type == DP_WFM_SYNTH_BPSK || type == DP_WFM_SYNTH_QPSK) ? 3 : 1;
       /* The conversion itself is dp_wfm_synth_snr_over_fs() — shared with the
          composer's per-segment noise floor and with the Plan stimulus engine,
          so a bundled noisy source and a resolved one cannot place different
          noise for the same requested SNR. Only the auto mapping above and the
          span below are ours; both legitimately differ per caller. */
       double snr_fs = dp_wfm_synth_snr_over_fs (mode, dp_wfm_synth_bps (type),
-                                             (double)obj->nsps, snr);
+                                                (double)obj->nsps, snr);
       float  amp = sqrtf (1.0f / (2.0f * powf (10.0f, (float)snr_fs / 10.0f)));
       obj->awgn  = dp_awgn_create ((uint64_t)seed, amp);
     }
@@ -167,9 +172,10 @@ wfm_synth_runnable (const dp_wfm_synth_state_t *s, int t, int shaped)
      blob. */
   if ((t == DP_WFM_SYNTH_FRAMES) != (s->wtype == DP_WFM_SYNTH_FRAMES))
     return 0;
-  const int reads_pn = (t >= DP_WFM_SYNTH_PN && t <= DP_WFM_SYNTH_QPSK)
-                       || (shaped && t != DP_WFM_SYNTH_SYMBOLS
-                           && t != DP_WFM_SYNTH_BITS && t != DP_WFM_SYNTH_DSSS);
+  const int reads_pn
+      = (t >= DP_WFM_SYNTH_PN && t <= DP_WFM_SYNTH_QPSK)
+        || (shaped && t != DP_WFM_SYNTH_SYMBOLS && t != DP_WFM_SYNTH_BITS
+            && t != DP_WFM_SYNTH_DSSS);
   return !reads_pn || s->pn != NULL;
 }
 
@@ -181,7 +187,8 @@ dp_wfm_synth_set_rrc (dp_wfm_synth_state_t *state, const float *taps,
    * bit-pattern source (bits), the complex-symbol stream (symbols), and the
    * dsss chip stream (chip-rate shaping). */
   if ((state->wtype < DP_WFM_SYNTH_PN || state->wtype > DP_WFM_SYNTH_QPSK)
-      && state->wtype != DP_WFM_SYNTH_BITS && state->wtype != DP_WFM_SYNTH_SYMBOLS
+      && state->wtype != DP_WFM_SYNTH_BITS
+      && state->wtype != DP_WFM_SYNTH_SYMBOLS
       && state->wtype != DP_WFM_SYNTH_DSSS)
     return 0;
   if (!taps || ntaps == 0)
@@ -276,8 +283,9 @@ dp_wfm_synth_set_bits (dp_wfm_synth_state_t *state, const uint8_t *bits,
 }
 
 int
-dp_wfm_synth_set_refill (dp_wfm_synth_state_t *state, dp_wfm_synth_refill_fn fn,
-                         void *user, void (*free_user) (void *))
+dp_wfm_synth_set_refill (dp_wfm_synth_state_t  *state,
+                         dp_wfm_synth_refill_fn fn, void *user,
+                         void (*free_user) (void *))
 {
   /* A pattern the bit cursor plays: a bits frame, a dsss burst's chips
      (each burst one frame of the source), or a continuous dsss stream's
@@ -288,8 +296,8 @@ dp_wfm_synth_set_refill (dp_wfm_synth_state_t *state, dp_wfm_synth_refill_fn fn,
                          || state->data_mode == DP_WFM_DSSS_DATA_BITS);
   const int frames = state->wtype == DP_WFM_SYNTH_FRAMES && state->frames;
   if (fn
-      && ((state->wtype != DP_WFM_SYNTH_BITS && !dsss && !frames) || !state->bits
-          || !state->n_bits))
+      && ((state->wtype != DP_WFM_SYNTH_BITS && !dsss && !frames)
+          || !state->bits || !state->n_bits))
     return -1;
   if (state->refill_free)
     state->refill_free (state->refill_user);
@@ -313,7 +321,7 @@ dp_wfm_synth_set_refill (dp_wfm_synth_state_t *state, dp_wfm_synth_refill_fn fn,
 }
 
 int
-dp_wfm_synth_set_refill_state (dp_wfm_synth_state_t           *state,
+dp_wfm_synth_set_refill_state (dp_wfm_synth_state_t              *state,
                                const dp_wfm_synth_refill_state_t *ops)
 {
   if (!state->refill)
@@ -323,9 +331,10 @@ dp_wfm_synth_set_refill_state (dp_wfm_synth_state_t           *state,
 }
 
 int
-dp_wfm_synth_attach_frames (dp_wfm_synth_state_t *state, dp_wfm_synth_frame_fn fn,
-                            void  *user, void (*free_user) (void *),
-                            size_t n_bits, size_t n_out)
+dp_wfm_synth_attach_frames (dp_wfm_synth_state_t *state,
+                            dp_wfm_synth_frame_fn fn, void    *user,
+                            void (*free_user) (void *), size_t n_bits,
+                            size_t n_out)
 {
   if (state->wtype != DP_WFM_SYNTH_FRAMES)
     return -1;
@@ -378,7 +387,7 @@ dp_wfm_synth_attach_frames (dp_wfm_synth_state_t *state, dp_wfm_synth_frame_fn f
 }
 
 int
-dp_wfm_synth_attach_frames_state (dp_wfm_synth_state_t           *state,
+dp_wfm_synth_attach_frames_state (dp_wfm_synth_state_t              *state,
                                   const dp_wfm_synth_refill_state_t *ops)
 {
   if (!state->frames)
@@ -636,10 +645,10 @@ void
 dp_wfm_synth_reset (dp_wfm_synth_state_t *state)
 {
   state->sym_pos = 0;
-  state->cur_re
-      = (state->wtype == DP_WFM_SYNTH_TONE || state->wtype == DP_WFM_SYNTH_CHIRP)
-            ? 1.0f
-            : 0.0f;
+  state->cur_re  = (state->wtype == DP_WFM_SYNTH_TONE
+                    || state->wtype == DP_WFM_SYNTH_CHIRP)
+                       ? 1.0f
+                       : 0.0f;
   state->cur_im  = 0.0f;
   state->bit_idx = 0; /* rewind the bit pattern */
   /* A pattern with no refill is the whole of the data, so rewinding it
@@ -769,7 +778,8 @@ dp_wfm_synth_get_state (const dp_wfm_synth_state_t *s, void *blob)
      types. With no bit source attached the frame in play's bits are not in
      the blob, so the bit count is a key of its own. */
   dp_w_u64 (&_w, s->wtype == DP_WFM_SYNTH_FRAMES ? (uint64_t)s->n_bits : 0u);
-  dp_w_u64 (&_w, s->wtype == DP_WFM_SYNTH_FRAMES ? (uint64_t)s->n_symbols : 0u);
+  dp_w_u64 (&_w,
+            s->wtype == DP_WFM_SYNTH_FRAMES ? (uint64_t)s->n_symbols : 0u);
   /* the overlap: config that sizes the blob, so a key of its own */
   dp_w_u64 (&_w, (uint64_t)s->n_overlap);
   /* the tail in the frame in play: running state, n_overlap samples */
@@ -1102,7 +1112,7 @@ dp_wfm_synth_set_state (dp_wfm_synth_state_t *s, const void *blob)
   if (s->refill && !fr)
     {
       const dp_wfm_synth_refill_state_t *ops   = s->refill_state;
-      const uint8_t                  *frame = dp_r_reserve (&_r, s->n_bits);
+      const uint8_t                     *frame = dp_r_reserve (&_r, s->n_bits);
       const void *sub = dp_r_reserve (&_r, ops->state_bytes (s->refill_user));
       /* The source first: it validates its own envelope (and a file its
          prefix), and the frame is kept only if it accepts. */
@@ -1131,11 +1141,11 @@ dp_wfm_synth_steps (dp_wfm_synth_state_t *state, float _Complex *output,
   /* Fully batched, no per-sample library calls. Per chunk: the LO carrier
    * (NCO) and AWGN are generated a block at a time (their vectorized paths);
    * PN chips come from the block dp_pn_generate() (kind-hoisted, ~1 GSa/s),
-   * never per-sample dp_pn_step(); the symbol map and the LO-mix / noise-add are
-   * separate, data-parallel passes. The signal is STORED (rounded) before the
-   * noise goes in, and the noise goes in through dp_wfm_add_scaled, the one
-   * accumulate a Plan uses too, so a composed sample and a planned sample are
-   * the same bits on every compiler (doppler#2789). dp_wfm_synth_step()
+   * never per-sample dp_pn_step(); the symbol map and the LO-mix / noise-add
+   * are separate, data-parallel passes. The signal is STORED (rounded) before
+   * the noise goes in, and the noise goes in through dp_wfm_add_scaled, the
+   * one accumulate a Plan uses too, so a composed sample and a planned sample
+   * are the same bits on every compiler (doppler#2789). dp_wfm_synth_step()
    * evaluates `sym*carrier + noise` as one expression, which an FMA target
    * (arm64) fuses under -ffast-math, so step() and steps() can differ by an
    * ULP for QPSK's irrational ±1/√2 leg. Callers that need the composer/CLI
@@ -1155,8 +1165,8 @@ dp_wfm_synth_steps (dp_wfm_synth_state_t *state, float _Complex *output,
   const int is_bits
       = state->wtype == DP_WFM_SYNTH_BITS || state->wtype == DP_WFM_SYNTH_DSSS;
   /* Continuous DSSS rides the is_bits machinery (same FIR/rect/carrier/noise
-     path) but sources each chip from dp_wfm_synth_cont_dsss_chip() instead of the
-     cyclic bits[] latch. chips_per_symbol > 0 is the discriminator. */
+     path) but sources each chip from dp_wfm_synth_cont_dsss_chip() instead of
+     the cyclic bits[] latch. chips_per_symbol > 0 is the discriminator. */
   const int is_cont    = state->chips_per_symbol > 0.0;
   const int is_symbols = state->wtype == DP_WFM_SYNTH_SYMBOLS;
   const int is_frames  = state->wtype == DP_WFM_SYNTH_FRAMES;
@@ -1220,10 +1230,10 @@ dp_wfm_synth_steps (dp_wfm_synth_state_t *state, float _Complex *output,
 
       if (is_frames)
         {
-          /* Finished frames, played as they are: dp_wfm_synth_frame_ahead() draws
-           * the next frame when the cursor reaches the end of the one in play
-           * and is the only place the cursor moves (the single step calls it
-           * too); silence follows the data's end. The carrier and the noise
+          /* Finished frames, played as they are: dp_wfm_synth_frame_ahead()
+           * draws the next frame when the cursor reaches the end of the one in
+           * play and is the only place the cursor moves (the single step calls
+           * it too); silence follows the data's end. The carrier and the noise
            * are applied after the frame. */
           for (size_t i = 0; i < m; i++)
             {

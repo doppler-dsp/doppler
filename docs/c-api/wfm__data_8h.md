@@ -33,16 +33,16 @@ _A frame's data source: where a_ `data:LEN` _payload's bits come from._[More...]
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**wfm\_data\_stats\_t**](structwfm__data__stats__t.md) <br>_What a source has done so far: the truth a record carries._  |
+| struct | [**dp\_wfm\_data\_stats\_t**](structdp__wfm__data__stats__t.md) <br>_What a source has done so far: the truth a record carries._  |
 
 
 ## Public Types
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**wfm\_data\_pacing\_t**](#enum-wfm_data_pacing_t)  <br>_Whether frames are due at a time (_ `--realtime` _) or on demand._ |
-| typedef struct wfm\_data\_src | [**wfm\_data\_src\_t**](#typedef-wfm_data_src_t)  <br>_Opaque; see_ [_**dp\_wfm\_data\_create**_](wfm__data_8h.md#function-dp_wfm_data_create) _._ |
-| enum  | [**wfm\_data\_status\_t**](#enum-wfm_data_status_t)  <br>_What a request for the next frame's data produced._  |
+| enum  | [**dp\_wfm\_data\_pacing\_t**](#enum-dp_wfm_data_pacing_t)  <br>_Whether frames are due at a time (_ `--realtime` _) or on demand._ |
+| typedef struct dp\_wfm\_data\_src | [**dp\_wfm\_data\_src\_t**](#typedef-dp_wfm_data_src_t)  <br>_Opaque; see_ [_**dp\_wfm\_data\_create**_](wfm__data_8h.md#function-dp_wfm_data_create) _._ |
+| enum  | [**dp\_wfm\_data\_status\_t**](#enum-dp_wfm_data_status_t)  <br>_What a request for the next frame's data produced._  |
 
 
 
@@ -67,20 +67,20 @@ _A frame's data source: where a_ `data:LEN` _payload's bits come from._[More...]
 
 | Type | Name |
 | ---: | :--- |
-|  [**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* | [**dp\_wfm\_data\_create**](#function-dp_wfm_data_create) (const char \* data, const char \* path, size\_t len, const char \* fill, const char \*\* why) <br>_Build a data source from a Field or from a path. NULL on refusal._  |
-|  [**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* | [**dp\_wfm\_data\_create\_fd**](#function-dp_wfm_data_create_fd) (int fd, size\_t len, const char \* fill, const char \*\* why) <br>_Build a data source over an open file descriptor. NULL on refusal._  |
-|  [**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* | [**dp\_wfm\_data\_create\_seq**](#function-dp_wfm_data_create_seq) (const [**wfm\_seq\_t**](structwfm__seq__t.md) \* data, const char \* path, size\_t len, const [**wfm\_seq\_t**](structwfm__seq__t.md) \* fill, const char \*\* why) <br>_Build a data source from a source's own members. NULL on refusal._  |
-|  void | [**dp\_wfm\_data\_destroy**](#function-dp_wfm_data_destroy) ([**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* s) <br>_Free a source; closes a file it opened itself. NULL is a no-op._  |
+|  [**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* | [**dp\_wfm\_data\_create**](#function-dp_wfm_data_create) (const char \* data, const char \* path, size\_t len, const char \* fill, const char \*\* why) <br>_Build a data source from a Field or from a path. NULL on refusal._  |
+|  [**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* | [**dp\_wfm\_data\_create\_fd**](#function-dp_wfm_data_create_fd) (int fd, size\_t len, const char \* fill, const char \*\* why) <br>_Build a data source over an open file descriptor. NULL on refusal._  |
+|  [**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* | [**dp\_wfm\_data\_create\_seq**](#function-dp_wfm_data_create_seq) (const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* data, const char \* path, size\_t len, const [**dp\_wfm\_seq\_t**](structdp__wfm__seq__t.md) \* fill, const char \*\* why) <br>_Build a data source from a source's own members. NULL on refusal._  |
+|  void | [**dp\_wfm\_data\_destroy**](#function-dp_wfm_data_destroy) ([**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s) <br>_Free a source; closes a file it opened itself. NULL is a no-op._  |
 |  int | [**dp\_wfm\_data\_file\_identity**](#function-dp_wfm_data_file_identity) (const char \* path, uint64\_t \* bits, uint64\_t \* h) <br>_A regular file's identity, as a record carries it: its length in bits and the_ `dp_hash64()` _of all its octets._ |
-|  [**wfm\_data\_status\_t**](wfm__data_8h.md#enum-wfm_data_status_t) | [**dp\_wfm\_data\_frame**](#function-dp_wfm_data_frame) ([**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* s, [**wfm\_data\_pacing\_t**](wfm__data_8h.md#enum-wfm_data_pacing_t) pacing, size\_t reps, uint8\_t \* out, size\_t max\_out) <br>_The next frame's data field under a pacing: THE rule for idle frames._  |
-|  void | [**dp\_wfm\_data\_get\_state**](#function-dp_wfm_data_get_state) (const [**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* s, void \* blob) <br>_Serialize the source into_ `blob` _, of_[_**dp\_wfm\_data\_state\_bytes**_](wfm__data_8h.md#function-dp_wfm_data_state_bytes) _bytes. A no-op when it refuses._ |
-|  [**wfm\_data\_status\_t**](wfm__data_8h.md#enum-wfm_data_status_t) | [**dp\_wfm\_data\_idle**](#function-dp_wfm_data_idle) ([**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* s, size\_t reps, uint8\_t \* out, size\_t max\_out) <br>_Write an idle frame's data field: all fill,_ `reps` _times._ |
+|  [**dp\_wfm\_data\_status\_t**](wfm__data_8h.md#enum-dp_wfm_data_status_t) | [**dp\_wfm\_data\_frame**](#function-dp_wfm_data_frame) ([**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s, [**dp\_wfm\_data\_pacing\_t**](wfm__data_8h.md#enum-dp_wfm_data_pacing_t) pacing, size\_t reps, uint8\_t \* out, size\_t max\_out) <br>_The next frame's data field under a pacing: THE rule for idle frames._  |
+|  void | [**dp\_wfm\_data\_get\_state**](#function-dp_wfm_data_get_state) (const [**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s, void \* blob) <br>_Serialize the source into_ `blob` _, of_[_**dp\_wfm\_data\_state\_bytes**_](wfm__data_8h.md#function-dp_wfm_data_state_bytes) _bytes. A no-op when it refuses._ |
+|  [**dp\_wfm\_data\_status\_t**](wfm__data_8h.md#enum-dp_wfm_data_status_t) | [**dp\_wfm\_data\_idle**](#function-dp_wfm_data_idle) ([**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s, size\_t reps, uint8\_t \* out, size\_t max\_out) <br>_Write an idle frame's data field: all fill,_ `reps` _times._ |
 |  uint64\_t | [**dp\_wfm\_data\_length\_bits**](#function-dp_wfm_data_length_bits) (const char \* data, const char \* path) <br>_A source's length in bits, known before it is built; 0 for a stream._  |
-|  [**wfm\_data\_status\_t**](wfm__data_8h.md#enum-wfm_data_status_t) | [**dp\_wfm\_data\_next**](#function-dp_wfm_data_next) ([**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* s, size\_t reps, uint8\_t \* out, size\_t max\_out, int timeout\_ms) <br>_Write the next frame's data field: ONE chunk of_ `LEN` _bits, written_`reps` _times._ |
-|  int | [**dp\_wfm\_data\_set\_state**](#function-dp_wfm_data_set_state) ([**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* s, const void \* blob) <br>_Restore a source built with the same config from_ `blob` _._ |
-|  size\_t | [**dp\_wfm\_data\_state\_bytes**](#function-dp_wfm_data_state_bytes) (const [**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* s) <br>_Bytes in the source's state blob; 0 when it refuses (_ [_**dp\_wfm\_data\_state\_refusal**_](wfm__data_8h.md#function-dp_wfm_data_state_refusal) _)._ |
-|  const char \* | [**dp\_wfm\_data\_state\_refusal**](#function-dp_wfm_data_state_refusal) (const [**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* s) <br>_Why a source's state cannot be serialized, or NULL when it can._  |
-|  void | [**dp\_wfm\_data\_stats**](#function-dp_wfm_data_stats) (const [**wfm\_data\_src\_t**](wfm__data_8h.md#typedef-wfm_data_src_t) \* s, [**wfm\_data\_stats\_t**](structwfm__data__stats__t.md) \* out) <br>_What the source has done so far._  |
+|  [**dp\_wfm\_data\_status\_t**](wfm__data_8h.md#enum-dp_wfm_data_status_t) | [**dp\_wfm\_data\_next**](#function-dp_wfm_data_next) ([**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s, size\_t reps, uint8\_t \* out, size\_t max\_out, int timeout\_ms) <br>_Write the next frame's data field: ONE chunk of_ `LEN` _bits, written_`reps` _times._ |
+|  int | [**dp\_wfm\_data\_set\_state**](#function-dp_wfm_data_set_state) ([**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s, const void \* blob) <br>_Restore a source built with the same config from_ `blob` _._ |
+|  size\_t | [**dp\_wfm\_data\_state\_bytes**](#function-dp_wfm_data_state_bytes) (const [**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s) <br>_Bytes in the source's state blob; 0 when it refuses (_ [_**dp\_wfm\_data\_state\_refusal**_](wfm__data_8h.md#function-dp_wfm_data_state_refusal) _)._ |
+|  const char \* | [**dp\_wfm\_data\_state\_refusal**](#function-dp_wfm_data_state_refusal) (const [**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s) <br>_Why a source's state cannot be serialized, or NULL when it can._  |
+|  void | [**dp\_wfm\_data\_stats**](#function-dp_wfm_data_stats) (const [**dp\_wfm\_data\_src\_t**](wfm__data_8h.md#typedef-dp_wfm_data_src_t) \* s, [**dp\_wfm\_data\_stats\_t**](structdp__wfm__data__stats__t.md) \* out) <br>_What the source has done so far._  |
 
 
 
@@ -112,8 +112,8 @@ _A frame's data source: where a_ `data:LEN` _payload's bits come from._[More...]
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**WFM\_DATA\_STATE\_MAGIC**](wfm__data_8h.md#define-wfm_data_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('W', 'F', 'D', 'S')`<br>_The data source's state blob type tag (_ [_**dp\_state.h**_](dp__state_8h.md) _)._ |
-| define  | [**WFM\_DATA\_STATE\_VERSION**](wfm__data_8h.md#define-wfm_data_state_version)  `1u`<br>_The data source's state blob format version._  |
+| define  | [**DP\_WFM\_DATA\_STATE\_MAGIC**](wfm__data_8h.md#define-dp_wfm_data_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('W', 'F', 'D', 'S')`<br>_The data source's state blob type tag (_ [_**dp\_state.h**_](dp__state_8h.md) _)._ |
+| define  | [**DP\_WFM\_DATA\_STATE\_VERSION**](wfm__data_8h.md#define-dp_wfm_data_state_version)  `1u`<br>_The data source's state blob format version._  |
 
 ## Detailed Description
 
@@ -159,13 +159,13 @@ A source read from an fd hashes every octet it reads with `dp_hash64()`, so a re
 
 
 
-### enum wfm\_data\_pacing\_t 
+### enum dp\_wfm\_data\_pacing\_t 
 
 _Whether frames are due at a time (_ `--realtime` _) or on demand._
 ```C++
-enum wfm_data_pacing_t {
-    WFM_DATA_UNPACED = 0,
-    WFM_DATA_PACED = 1
+enum dp_wfm_data_pacing_t {
+    DP_WFM_DATA_UNPACED = 0,
+    DP_WFM_DATA_PACED = 1
 };
 ```
 
@@ -176,11 +176,11 @@ enum wfm_data_pacing_t {
 
 
 
-### typedef wfm\_data\_src\_t 
+### typedef dp\_wfm\_data\_src\_t 
 
 _Opaque; see_ [_**dp\_wfm\_data\_create**_](wfm__data_8h.md#function-dp_wfm_data_create) _._
 ```C++
-typedef struct wfm_data_src wfm_data_src_t;
+typedef struct dp_wfm_data_src dp_wfm_data_src_t;
 ```
 
 
@@ -190,16 +190,16 @@ typedef struct wfm_data_src wfm_data_src_t;
 
 
 
-### enum wfm\_data\_status\_t 
+### enum dp\_wfm\_data\_status\_t 
 
 _What a request for the next frame's data produced._ 
 ```C++
-enum wfm_data_status_t {
-    WFM_DATA_FRAME = 0,
-    WFM_DATA_NOT_YET = 1,
-    WFM_DATA_END = 2,
-    WFM_DATA_ERROR = 3,
-    WFM_DATA_IDLE = 4
+enum dp_wfm_data_status_t {
+    DP_WFM_DATA_FRAME = 0,
+    DP_WFM_DATA_NOT_YET = 1,
+    DP_WFM_DATA_END = 2,
+    DP_WFM_DATA_ERROR = 3,
+    DP_WFM_DATA_IDLE = 4
 };
 ```
 
@@ -216,7 +216,7 @@ enum wfm_data_status_t {
 
 _Build a data source from a Field or from a path. NULL on refusal._ 
 ```C++
-wfm_data_src_t * dp_wfm_data_create (
+dp_wfm_data_src_t * dp_wfm_data_create (
     const char * data,
     const char * path,
     size_t len,
@@ -251,11 +251,11 @@ the source, or NULL: text outside the grammar, a file that cannot be opened, an 
 
 ```C++
 const char     *why;
-wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
+dp_wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
 uint8_t         b[8];
-dp_wfm_data_next (s, 1, b, sizeof b, -1); // WFM_DATA_FRAME: 1010 1011
-dp_wfm_data_next (s, 1, b, sizeof b, -1); // WFM_DATA_FRAME: 1100 1101
-dp_wfm_data_next (s, 1, b, sizeof b, -1); // WFM_DATA_END
+dp_wfm_data_next (s, 1, b, sizeof b, -1); // DP_WFM_DATA_FRAME: 1010 1011
+dp_wfm_data_next (s, 1, b, sizeof b, -1); // DP_WFM_DATA_FRAME: 1100 1101
+dp_wfm_data_next (s, 1, b, sizeof b, -1); // DP_WFM_DATA_END
 dp_wfm_data_destroy (s);
 ```
  
@@ -271,7 +271,7 @@ dp_wfm_data_destroy (s);
 
 _Build a data source over an open file descriptor. NULL on refusal._ 
 ```C++
-wfm_data_src_t * dp_wfm_data_create_fd (
+dp_wfm_data_src_t * dp_wfm_data_create_fd (
     int fd,
     size_t len,
     const char * fill,
@@ -314,18 +314,18 @@ the source, owned by the caller and freed with [**dp\_wfm\_data\_destroy**](wfm_
 
 _Build a data source from a source's own members. NULL on refusal._ 
 ```C++
-wfm_data_src_t * dp_wfm_data_create_seq (
-    const wfm_seq_t * data,
+dp_wfm_data_src_t * dp_wfm_data_create_seq (
+    const dp_wfm_seq_t * data,
     const char * path,
     size_t len,
-    const wfm_seq_t * fill,
+    const dp_wfm_seq_t * fill,
     const char ** why
 ) 
 ```
 
 
 
-What [**dp\_wfm\_data\_create**](wfm__data_8h.md#function-dp_wfm_data_create) does from text, from the representation a `wfm_source_t` carries: `data` is a `wfm_seq_t`  a literal (a bit array from Python, a parsed Field from the CLI or a scene) or a finite generated sequence  and `fill` likewise, rendered once through `dp_wfm_seq_bits()`. Exactly one of `data` (with `len > 0`) and `path`; the refusals are [**dp\_wfm\_data\_create**](wfm__data_8h.md#function-dp_wfm_data_create)'s.
+What [**dp\_wfm\_data\_create**](wfm__data_8h.md#function-dp_wfm_data_create) does from text, from the representation a `dp_wfm_source_t` carries: `data` is a `dp_wfm_seq_t`  a literal (a bit array from Python, a parsed Field from the CLI or a scene) or a finite generated sequence  and `fill` likewise, rendered once through `dp_wfm_seq_bits()`. Exactly one of `data` (with `len > 0`) and `path`; the refusals are [**dp\_wfm\_data\_create**](wfm__data_8h.md#function-dp_wfm_data_create)'s.
 
 
 
@@ -349,14 +349,14 @@ the source, owned by the caller and freed with [**dp\_wfm\_data\_destroy**](wfm_
 
 ```C++
 static const uint8_t bits[12] = { 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0 };
-const wfm_seq_t      data = { .kind = WFM_SEQ_LITERAL, .bits = bits,
+const dp_wfm_seq_t      data = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits,
                               .len = 12 };
-const wfm_seq_t      fill = { .kind = WFM_SEQ_DOTTED, .len = 2 };
+const dp_wfm_seq_t      fill = { .kind = DP_WFM_SEQ_DOTTED, .len = 2 };
 const char          *why;
-wfm_data_src_t *s = dp_wfm_data_create_seq (&data, NULL, 8, &fill, &why);
+dp_wfm_data_src_t *s = dp_wfm_data_create_seq (&data, NULL, 8, &fill, &why);
 if (!s)
   return 1;
-wfm_data_stats_t st;
+dp_wfm_data_stats_t st;
 dp_wfm_data_stats (s, &st);
 if (st.total_bits != 12) // two 8-bit frames, the second padded
   return 1;
@@ -376,7 +376,7 @@ dp_wfm_data_destroy (s);
 _Free a source; closes a file it opened itself. NULL is a no-op._ 
 ```C++
 void dp_wfm_data_destroy (
-    wfm_data_src_t * s
+    dp_wfm_data_src_t * s
 ) 
 ```
 
@@ -457,9 +457,9 @@ if (dp_wfm_data_file_identity ("-", &bits, &h) != -1)
 
 _The next frame's data field under a pacing: THE rule for idle frames._ 
 ```C++
-wfm_data_status_t dp_wfm_data_frame (
-    wfm_data_src_t * s,
-    wfm_data_pacing_t pacing,
+dp_wfm_data_status_t dp_wfm_data_frame (
+    dp_wfm_data_src_t * s,
+    dp_wfm_data_pacing_t pacing,
     size_t reps,
     uint8_t * out,
     size_t max_out
@@ -477,7 +477,7 @@ wfm_data_status_t dp_wfm_data_frame (
 
 
 * `s` the source. 
-* `pacing` WFM\_DATA\_PACED asks with a timeout of 0 and turns _nothing yet_ into an idle frame; WFM\_DATA\_UNPACED waits (timeout -1). 
+* `pacing` DP\_WFM\_DATA\_PACED asks with a timeout of 0 and turns _nothing yet_ into an idle frame; DP\_WFM\_DATA\_UNPACED waits (timeout -1). 
 * `reps` the field's repetitions; 0 means one. 
 * `out` receives `LEN * reps` bits, one per byte. 
 * `max_out` capacity of `out` in bits. 
@@ -486,21 +486,21 @@ wfm_data_status_t dp_wfm_data_frame (
 
 **Returns:**
 
-WFM\_DATA\_FRAME, WFM\_DATA\_IDLE (paced only), WFM\_DATA\_END or WFM\_DATA\_ERROR.
+DP\_WFM\_DATA\_FRAME, DP\_WFM\_DATA\_IDLE (paced only), DP\_WFM\_DATA\_END or DP\_WFM\_DATA\_ERROR.
 
 
 
 ```C++
 const char     *why;
-wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 16, "10", &why);
+dp_wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 16, "10", &why);
 uint8_t         b[16];
 // A Field never pauses, so this is a data frame: 1010 1011 1100 1101.
-// A paced pipe with nothing yet would give WFM_DATA_IDLE, b all fill.
-if (dp_wfm_data_frame (s, WFM_DATA_PACED, 1, b, sizeof b)
-        != WFM_DATA_FRAME
+// A paced pipe with nothing yet would give DP_WFM_DATA_IDLE, b all fill.
+if (dp_wfm_data_frame (s, DP_WFM_DATA_PACED, 1, b, sizeof b)
+        != DP_WFM_DATA_FRAME
     || b[0] != 1 || b[1] != 0)
   return 1;
-if (dp_wfm_data_frame (s, WFM_DATA_PACED, 1, b, sizeof b) != WFM_DATA_END)
+if (dp_wfm_data_frame (s, DP_WFM_DATA_PACED, 1, b, sizeof b) != DP_WFM_DATA_END)
   return 1; // 16 bits in 16-bit frames: one frame, then the end
 dp_wfm_data_destroy (s);
 ```
@@ -518,7 +518,7 @@ dp_wfm_data_destroy (s);
 _Serialize the source into_ `blob` _, of_[_**dp\_wfm\_data\_state\_bytes**_](wfm__data_8h.md#function-dp_wfm_data_state_bytes) _bytes. A no-op when it refuses._
 ```C++
 void dp_wfm_data_get_state (
-    const wfm_data_src_t * s,
+    const dp_wfm_data_src_t * s,
     void * blob
 ) 
 ```
@@ -546,8 +546,8 @@ void dp_wfm_data_get_state (
 
 _Write an idle frame's data field: all fill,_ `reps` _times._
 ```C++
-wfm_data_status_t dp_wfm_data_idle (
-    wfm_data_src_t * s,
+dp_wfm_data_status_t dp_wfm_data_idle (
+    dp_wfm_data_src_t * s,
     size_t reps,
     uint8_t * out,
     size_t max_out
@@ -556,7 +556,7 @@ wfm_data_status_t dp_wfm_data_idle (
 
 
 
-What a paced caller sends when [**dp\_wfm\_data\_next**](wfm__data_8h.md#function-dp_wfm_data_next) says WFM\_DATA\_NOT\_YET, so the carrier and the frame timing never break. It consumes no source bits (a partial chunk already read waits for the next data frame) and is counted in `idle_frames`.
+What a paced caller sends when [**dp\_wfm\_data\_next**](wfm__data_8h.md#function-dp_wfm_data_next) says DP\_WFM\_DATA\_NOT\_YET, so the carrier and the frame timing never break. It consumes no source bits (a partial chunk already read waits for the next data frame) and is counted in `idle_frames`.
 
 
 
@@ -573,7 +573,7 @@ What a paced caller sends when [**dp\_wfm\_data\_next**](wfm__data_8h.md#functio
 
 **Returns:**
 
-WFM\_DATA\_FRAME, or WFM\_DATA\_ERROR when the source has no fill or `out` is too small. 
+DP\_WFM\_DATA\_FRAME, or DP\_WFM\_DATA\_ERROR when the source has no fill or `out` is too small. 
 
 
 
@@ -633,8 +633,8 @@ const uint64_t n = dp_wfm_data_length_bits ("0xABC", NULL);   // 12
 
 _Write the next frame's data field: ONE chunk of_ `LEN` _bits, written_`reps` _times._
 ```C++
-wfm_data_status_t dp_wfm_data_next (
-    wfm_data_src_t * s,
+dp_wfm_data_status_t dp_wfm_data_next (
+    dp_wfm_data_src_t * s,
     size_t reps,
     uint8_t * out,
     size_t max_out,
@@ -662,7 +662,7 @@ A repeated data field (`data:LEN*REPS`) is one draw sent again, never fresh draw
 
 **Returns:**
 
-WFM\_DATA\_FRAME, or WFM\_DATA\_NOT\_YET (nothing written; the bits already read are kept), WFM\_DATA\_END (nothing written), or WFM\_DATA\_ERROR (a read failed, or `out` is smaller than `LEN * reps`). 
+DP\_WFM\_DATA\_FRAME, or DP\_WFM\_DATA\_NOT\_YET (nothing written; the bits already read are kept), DP\_WFM\_DATA\_END (nothing written), or DP\_WFM\_DATA\_ERROR (a read failed, or `out` is smaller than `LEN * reps`). 
 
 
 
@@ -679,7 +679,7 @@ WFM\_DATA\_FRAME, or WFM\_DATA\_NOT\_YET (nothing written; the bits already read
 _Restore a source built with the same config from_ `blob` _._
 ```C++
 int dp_wfm_data_set_state (
-    wfm_data_src_t * s,
+    dp_wfm_data_src_t * s,
     const void * blob
 ) 
 ```
@@ -707,8 +707,8 @@ DP\_OK, or DP\_ERR\_INVALID: a bad envelope, another kind, size or `LEN`, a pipe
 
 ```C++
 const char     *why;
-wfm_data_src_t *a = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
-wfm_data_src_t *b = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
+dp_wfm_data_src_t *a = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
+dp_wfm_data_src_t *b = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
 uint8_t         x[8], y[8], blob[256];
 if (dp_wfm_data_state_bytes (a) > sizeof blob)
   return 1;
@@ -737,7 +737,7 @@ dp_wfm_data_destroy (b);
 _Bytes in the source's state blob; 0 when it refuses (_ [_**dp\_wfm\_data\_state\_refusal**_](wfm__data_8h.md#function-dp_wfm_data_state_refusal) _)._
 ```C++
 size_t dp_wfm_data_state_bytes (
-    const wfm_data_src_t * s
+    const dp_wfm_data_src_t * s
 ) 
 ```
 
@@ -774,7 +774,7 @@ the blob size in bytes, fixed by the source's config (the same for every call on
 _Why a source's state cannot be serialized, or NULL when it can._ 
 ```C++
 const char * dp_wfm_data_state_refusal (
-    const wfm_data_src_t * s
+    const dp_wfm_data_src_t * s
 ) 
 ```
 
@@ -811,8 +811,8 @@ NULL, or a STATIC sentence naming the cause.
 _What the source has done so far._ 
 ```C++
 void dp_wfm_data_stats (
-    const wfm_data_src_t * s,
-    wfm_data_stats_t * out
+    const dp_wfm_data_src_t * s,
+    dp_wfm_data_stats_t * out
 ) 
 ```
 
@@ -824,7 +824,7 @@ void dp_wfm_data_stats (
 
 
 * `s` the source; NULL writes an all-zero `out`. 
-* `out` receives a copy of the counts ([**wfm\_data\_stats\_t**](structwfm__data__stats__t.md)); a NULL `out` is a no-op. 
+* `out` receives a copy of the counts ([**dp\_wfm\_data\_stats\_t**](structdp__wfm__data__stats__t.md)); a NULL `out` is a no-op. 
 
 
 
@@ -838,11 +838,11 @@ void dp_wfm_data_stats (
 
 
 
-### define WFM\_DATA\_STATE\_MAGIC 
+### define DP\_WFM\_DATA\_STATE\_MAGIC 
 
 _The data source's state blob type tag (_ [_**dp\_state.h**_](dp__state_8h.md) _)._
 ```C++
-#define WFM_DATA_STATE_MAGIC `DP_FOURCC ('W', 'F', 'D', 'S')`
+#define DP_WFM_DATA_STATE_MAGIC `DP_FOURCC ('W', 'F', 'D', 'S')`
 ```
 
 
@@ -852,11 +852,11 @@ _The data source's state blob type tag (_ [_**dp\_state.h**_](dp__state_8h.md) _
 
 
 
-### define WFM\_DATA\_STATE\_VERSION 
+### define DP\_WFM\_DATA\_STATE\_VERSION 
 
 _The data source's state blob format version._ 
 ```C++
-#define WFM_DATA_STATE_VERSION `1u`
+#define DP_WFM_DATA_STATE_VERSION `1u`
 ```
 
 

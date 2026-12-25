@@ -17,7 +17,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* det_noise_mode_t and det_peak_t are the correlator's public types. */
+/* dp_det_noise_mode_t and dp_det_peak_t are the correlator's public types. */
 #include "doppler/correlator/correlator_core.h"
 #include "doppler/f32_buffer/f32_buffer_core.h"
 #include "doppler/util/util_core.h"
@@ -27,7 +27,7 @@
  * by OS (4 KiB on Linux/Windows, 16 KiB on macOS).  We start at the
  * smallest power-of-2 >= cap_min and double until create succeeds. */
 static inline dp_f32_t *
-det_ring_create (size_t cap_min)
+dp_det_ring_create (size_t cap_min)
 {
   size_t cap = dp_next_pow_two (cap_min > 1 ? cap_min : 1);
   dp_f32_t *ring = NULL;
@@ -45,7 +45,7 @@ det_ring_create (size_t cap_min)
 }
 
 static int
-det_cmp_f32_asc (const void *a, const void *b)
+dp_det_cmp_f32_asc (const void *a, const void *b)
 {
   float fa = *(const float *)a;
   float fb = *(const float *)b;
@@ -53,20 +53,21 @@ det_cmp_f32_asc (const void *a, const void *b)
 }
 
 static inline float
-det_noise_chunk (const float *mag, size_t lo, size_t hi, det_noise_mode_t mode)
+dp_det_noise_chunk (const float *mag, size_t lo, size_t hi,
+                    dp_det_noise_mode_t mode)
 {
   if (lo > hi)
     return 0.0f;
   switch (mode)
     {
-    case DET_NOISE_MEAN:
+    case DP_DET_NOISE_MEAN:
       {
         float s = 0.0f;
         for (size_t i = lo; i <= hi; i++)
           s += mag[i];
         return s / (float)(hi - lo + 1);
       }
-    case DET_NOISE_MIN:
+    case DP_DET_NOISE_MIN:
       {
         float m = mag[lo];
         for (size_t i = lo + 1; i <= hi; i++)
@@ -74,7 +75,7 @@ det_noise_chunk (const float *mag, size_t lo, size_t hi, det_noise_mode_t mode)
             m = mag[i];
         return m;
       }
-    case DET_NOISE_MAX:
+    case DP_DET_NOISE_MAX:
       {
         float m = mag[lo];
         for (size_t i = lo + 1; i <= hi; i++)
@@ -82,41 +83,41 @@ det_noise_chunk (const float *mag, size_t lo, size_t hi, det_noise_mode_t mode)
             m = mag[i];
         return m;
       }
-    case DET_NOISE_MEDIAN:
+    case DP_DET_NOISE_MEDIAN:
       break; /* no per-chunk form: see above */
     }
   return 0.0f;
 }
 
 static inline float
-det_noise_estimate (const float *mag, size_t lo, size_t hi, float *scratch,
-                    det_noise_mode_t mode)
+dp_det_noise_estimate (const float *mag, size_t lo, size_t hi, float *scratch,
+                    dp_det_noise_mode_t mode)
 {
-  if (mode != DET_NOISE_MEDIAN)
-    return det_noise_chunk (mag, lo, hi, mode);
+  if (mode != DP_DET_NOISE_MEDIAN)
+    return dp_det_noise_chunk (mag, lo, hi, mode);
   if (lo > hi)
     return 0.0f;
   const size_t count = hi - lo + 1;
   memcpy (scratch, mag + lo, count * sizeof (float));
-  qsort (scratch, count, sizeof (float), det_cmp_f32_asc);
+  qsort (scratch, count, sizeof (float), dp_det_cmp_f32_asc);
   return scratch[count / 2];
 }
 
 static inline size_t
-det_peak_list (const float *surf, size_t ny, size_t nx, float gate,
+dp_det_peak_list (const float *surf, size_t ny, size_t nx, float gate,
                size_t excl_rows, size_t excl_cols, uint8_t *mask,
-               det_peak_t *out, size_t max_peaks);
+               dp_det_peak_t *out, size_t max_peaks);
 
-#define DET_PEAK_BLOCK 256u
+#define DP_DET_PEAK_BLOCK 256u
 
 static inline size_t
-det_peak_blocks (size_t len)
+dp_det_peak_blocks (size_t len)
 {
-  return len / DET_PEAK_BLOCK + (len % DET_PEAK_BLOCK != 0);
+  return len / DP_DET_PEAK_BLOCK + (len % DP_DET_PEAK_BLOCK != 0);
 }
 
 static inline float
-det_peak_block_top (const float *surf, const uint8_t *mask, size_t b0,
+dp_det_peak_block_top (const float *surf, const uint8_t *mask, size_t b0,
                     size_t b1)
 {
   enum
@@ -150,45 +151,47 @@ typedef struct
 {
   size_t cell;  
   float  value; 
-} det_peak_pick_t;
+} dp_det_peak_pick_t;
 
 static inline void
-det_peak_offer (const float *surf, const uint8_t *mask, size_t b0, float top,
-                det_peak_pick_t *pick)
+dp_det_peak_offer (const float *surf, const uint8_t *mask, size_t b0,
+                   float top, dp_det_peak_pick_t *pick)
 {
   if (!(top > pick->value))
     return;
   size_t k = b0;
   while (mask[k] || surf[k] != top)
     k++; /* ends: a candidate of this block holds `top` */
-  *pick = (det_peak_pick_t){ k, top };
+  *pick = (dp_det_peak_pick_t){ k, top };
 }
 
 static inline void
-det_peak_tops (const float *surf, const uint8_t *mask, size_t k0, size_t k1,
+dp_det_peak_tops (const float *surf, const uint8_t *mask, size_t k0, size_t k1,
                float *tops)
 {
-  for (size_t b0 = k0; b0 < k1; b0 += DET_PEAK_BLOCK)
-    *tops++ = det_peak_block_top (
-        surf, mask, b0, k1 - b0 < DET_PEAK_BLOCK ? k1 : b0 + DET_PEAK_BLOCK);
+  for (size_t b0 = k0; b0 < k1; b0 += DP_DET_PEAK_BLOCK)
+    *tops++ = dp_det_peak_block_top (
+        surf, mask, b0,
+        k1 - b0 < DP_DET_PEAK_BLOCK ? k1 : b0 + DP_DET_PEAK_BLOCK);
 }
 
 static inline void
-det_peak_next (const float *surf, const uint8_t *mask, size_t k0, size_t k1,
-               float *tops, det_peak_pick_t *pick)
+dp_det_peak_next (const float *surf, const uint8_t *mask, size_t k0, size_t k1,
+               float *tops, dp_det_peak_pick_t *pick)
 {
-  for (size_t b0 = k0; b0 < k1; b0 += DET_PEAK_BLOCK, tops++)
+  for (size_t b0 = k0; b0 < k1; b0 += DP_DET_PEAK_BLOCK, tops++)
     {
       if (!(*tops > pick->value))
         continue;
-      const size_t b1 = k1 - b0 < DET_PEAK_BLOCK ? k1 : b0 + DET_PEAK_BLOCK;
-      *tops           = det_peak_block_top (surf, mask, b0, b1);
-      det_peak_offer (surf, mask, b0, *tops, pick);
+      const size_t b1
+          = k1 - b0 < DP_DET_PEAK_BLOCK ? k1 : b0 + DP_DET_PEAK_BLOCK;
+      *tops           = dp_det_peak_block_top (surf, mask, b0, b1);
+      dp_det_peak_offer (surf, mask, b0, *tops, pick);
     }
 }
 
 static size_t
-det_peak_scan (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
+dp_det_peak_scan (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
 {
   if (!mask)
     {
@@ -206,12 +209,13 @@ det_peak_scan (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
           best = k;
       return best;
     }
-  det_peak_pick_t pick = { k1, -INFINITY };
-  for (size_t b0 = k0; b0 < k1; b0 += DET_PEAK_BLOCK)
+  dp_det_peak_pick_t pick = { k1, -INFINITY };
+  for (size_t b0 = k0; b0 < k1; b0 += DP_DET_PEAK_BLOCK)
     {
-      const size_t b1 = k1 - b0 < DET_PEAK_BLOCK ? k1 : b0 + DET_PEAK_BLOCK;
-      det_peak_offer (surf, mask, b0, det_peak_block_top (surf, mask, b0, b1),
-                      &pick);
+      const size_t b1
+          = k1 - b0 < DP_DET_PEAK_BLOCK ? k1 : b0 + DP_DET_PEAK_BLOCK;
+      dp_det_peak_offer (surf, mask, b0,
+                         dp_det_peak_block_top (surf, mask, b0, b1), &pick);
     }
   /* No block beat -INFINITY: any candidate left holds exactly that. */
   if (pick.cell == k1)
@@ -222,7 +226,7 @@ det_peak_scan (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
 }
 
 static void
-det_peak_zone (uint8_t *mask, size_t ny, size_t nx, size_t r, size_t c,
+dp_det_peak_zone (uint8_t *mask, size_t ny, size_t nx, size_t r, size_t c,
                size_t excl_rows, size_t excl_cols)
 {
   const size_t rh = excl_rows < ny / 2 ? excl_rows : ny / 2;
@@ -236,9 +240,9 @@ det_peak_zone (uint8_t *mask, size_t ny, size_t nx, size_t r, size_t c,
 }
 
 static inline size_t
-det_peak_list (const float *surf, size_t ny, size_t nx, float gate,
+dp_det_peak_list (const float *surf, size_t ny, size_t nx, float gate,
                size_t excl_rows, size_t excl_cols, uint8_t *mask,
-               det_peak_t *out, size_t max_peaks)
+               dp_det_peak_t *out, size_t max_peaks)
 {
   const size_t n     = ny * nx;
   size_t       count = 0;
@@ -248,7 +252,7 @@ det_peak_list (const float *surf, size_t ny, size_t nx, float gate,
          masked loop below makes (strict `>`, so the first maximum wins). */
       if (n == 0)
         return 0;
-      const size_t best = det_peak_scan (surf, NULL, 0, n);
+      const size_t best = dp_det_peak_scan (surf, NULL, 0, n);
       if (best == n || !(surf[best] > gate))
         return 0;
       out[0].row   = best / nx;
@@ -258,7 +262,7 @@ det_peak_list (const float *surf, size_t ny, size_t nx, float gate,
     }
   while (count < max_peaks)
     {
-      const size_t best = det_peak_scan (surf, mask, 0, n);
+      const size_t best = dp_det_peak_scan (surf, mask, 0, n);
       if (best == n || !(surf[best] > gate))
         break;
       const size_t r = best / nx, c = best % nx;
@@ -266,19 +270,19 @@ det_peak_list (const float *surf, size_t ny, size_t nx, float gate,
       out[count].col   = c;
       out[count].value = surf[best];
       count++;
-      det_peak_zone (mask, ny, nx, r, c, excl_rows, excl_cols);
+      dp_det_peak_zone (mask, ny, nx, r, c, excl_rows, excl_cols);
     }
   return count;
 }
 
 /* ── The framed drain, once ────────────────────────────────────────────── */
 
-typedef int (*det_frame_step_fn) (void *obj, const float _Complex *frame,
+typedef int (*dp_det_frame_step_fn) (void *obj, const float _Complex *frame,
                                   void *result, size_t slot);
 
 static inline size_t
-det_framed_push (dp_f32_framer_t *fr, const float _Complex *in, size_t n_in,
-                 void *result, size_t max_results, det_frame_step_fn step,
+dp_det_framed_push (dp_f32_framer_t *fr, const float _Complex *in, size_t n_in,
+                 void *result, size_t max_results, dp_det_frame_step_fn step,
                  void *obj, size_t *consumed)
 {
   size_t ndet = 0, off = 0;
@@ -338,13 +342,13 @@ int dp__search_set_state (dp_correlator_state_t *st, const void *blob);
  * the bench, reporting the schedule the engine runs, passes the same
  * count. */
 static inline size_t
-search_rate_count_at (size_t rate_hyps, size_t D)
+dp_search_rate_count_at (size_t rate_hyps, size_t D)
 {
   return D > 2 ? rate_hyps : 1;
 }
 
 static inline int
-search_rate_better (size_t h, float stat, float best)
+dp_search_rate_better (size_t h, float stat, float best)
 {
   return h == 0 || stat > best;
 }
@@ -364,26 +368,26 @@ search_rate_better (size_t h, float stat, float best)
  * span up -- summed over the block's epochs non-coherently (a data
  * transition inside an epoch costs every hypothesis the same), each
  * epoch's column walked by the hypothesis's own code rate as
- * the map's ramp walks the tile's. search_resolve_tile_alias(), below,
+ * the map's ramp walks the tile's. dp_search_resolve_tile_alias(), below,
  * returns the native row that wins, and the pick's own row when the engine
- * is not block-coherent and tiled -- what search_tile_alias_applies()
+ * is not block-coherent and tiled -- what dp_search_tile_alias_applies()
  * tells apart. */
 static inline int
-search_tile_alias_applies (const dp_correlator_state_t *st)
+dp_search_tile_alias_applies (const dp_correlator_state_t *st)
 {
   return st->search->blk_raw && st->search->window_bins > 1
          && st->search->coherent_bins > 1;
 }
 
-/* One hypothesis of search_resolve_tile_alias(): the pick's power summed
+/* One hypothesis of dp_search_resolve_tile_alias(): the pick's power summed
  * over the block's epochs with the raw epochs mixed by the row's own
  * frequency `h` spans off (h = -1, 0, +1), in epoch order. Split out so the
  * search can fan a dwell's (pick, hypothesis) pairs across its pool
  * (search_report_peaks()); every caller sums in this one order, so a row
  * resolved fanned is bit-identical to one resolved serially. Only for an
- * engine search_tile_alias_applies() says is tiled and block-coherent. */
+ * engine dp_search_tile_alias_applies() says is tiled and block-coherent. */
 static inline double
-search_tile_alias_power (const dp_correlator_state_t *st, size_t row,
+dp_search_tile_alias_power (const dp_correlator_state_t *st, size_t row,
                          size_t col, long h)
 {
   const size_t D = st->search->coherent_bins, nx = st->search->code_bins;
@@ -418,7 +422,7 @@ search_tile_alias_power (const dp_correlator_state_t *st, size_t row,
 /* The winner of the three hypotheses' powers `pw[0..2]` (h = -1, 0, +1):
  * the first strict maximum, as the row it names. */
 static inline size_t
-search_tile_alias_pick (const dp_correlator_state_t *st, size_t row,
+dp_search_tile_alias_pick (const dp_correlator_state_t *st, size_t row,
                         const double pw[3])
 {
   const size_t D = st->search->coherent_bins;
@@ -439,7 +443,7 @@ search_tile_alias_pick (const dp_correlator_state_t *st, size_t row,
  * lag_bins / code_bins columns a sample (rounded up, so a padded zone never
  * covers less of the mainlobe than the native one). */
 static inline size_t
-search_zone_cols (const dp_correlator_state_t *st)
+dp_search_zone_cols (const dp_correlator_state_t *st)
 {
   dp_correlator_search_t *const srch = st->search;
   return (srch->shape.zone * srch->lag_bins + srch->code_bins - 1)
@@ -449,13 +453,13 @@ search_zone_cols (const dp_correlator_state_t *st)
 /* The half-width across the lags of the zone a listed peak marks:
  * dp_correlator_set_peak_zone()'s, in lag columns (a chip is lag_bins / sf
  * of them), else the mainlobe's. The twin rule keeps the mainlobe's
- * (search_zone_cols) whatever this is. */
+ * (dp_search_zone_cols) whatever this is. */
 static inline size_t
-search_list_zone_cols (const dp_correlator_state_t *st)
+dp_search_list_zone_cols (const dp_correlator_state_t *st)
 {
   const dp_correlator_search_t *srch = st->search;
   if (!(st->zone_half_chips > 0.0))
-    return search_zone_cols (st);
+    return dp_search_zone_cols (st);
   /* The most whole columns whose width stays within half_chips: never
      wider than asked, so a zone of the pick's key masks only what the key
      would drop (2,048 lags on 1,023 chips is 2.002 a chip; a ceiling made
@@ -475,7 +479,7 @@ search_list_zone_cols (const dp_correlator_state_t *st)
  * applied per peak instead of once to the global maximum. `interp == 1`
  * (wideband mode, and D == 1) is the identity. */
 static inline size_t
-search_native_row (const dp_correlator_state_t *st, const float *surf,
+dp_search_native_row (const dp_correlator_state_t *st, const float *surf,
                    size_t row, size_t col)
 {
   dp_correlator_search_t *const srch = st->search;
@@ -497,14 +501,14 @@ search_native_row (const dp_correlator_state_t *st, const float *surf,
 
 /* The three hypotheses in order, then the winner (see above). */
 static inline size_t
-search_resolve_tile_alias (const dp_correlator_state_t *st, size_t row, size_t col)
+dp_search_resolve_tile_alias (const dp_correlator_state_t *st, size_t row, size_t col)
 {
-  if (!search_tile_alias_applies (st))
+  if (!dp_search_tile_alias_applies (st))
     return row;
   double pw[3];
   for (long h = -1; h <= 1; h++)
-    pw[h + 1] = search_tile_alias_power (st, row, col, h);
-  return search_tile_alias_pick (st, row, pw);
+    pw[h + 1] = dp_search_tile_alias_power (st, row, col, h);
+  return dp_search_tile_alias_pick (st, row, pw);
 }
 
 typedef struct
@@ -524,7 +528,7 @@ typedef struct
   double zone_half_chips; 
   int32_t threads_req; 
   uint32_t _pad;       
-} search_extra_t;
+} dp_search_extra_t;
 
 #define DP_CORRELATOR_SEARCH_EXTRA_OFF                                       \
   (sizeof (dp_state_hdr_t) + sizeof (uint64_t))

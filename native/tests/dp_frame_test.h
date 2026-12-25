@@ -164,11 +164,12 @@ dp_frame_named (dp_frame_name_t name)
   /* Every frame that has a preamble has the SAME one, differing only in how
      many periods of it there are — so a comparison between two of them is not
      also a comparison between two acquisition targets. */
-  const dp_wfm_seq_t pre  = { .kind = DP_WFM_SEQ_DOTTED, .len = 2 }; /* one period */
-  dp_wfm_seq_t       sync = { .kind = DP_WFM_SEQ_LITERAL };
-  dp_wfm_seq_t       pay  = { .kind = DP_WFM_SEQ_LITERAL };
-  size_t          reps = 0;
-  int             crc  = 0;
+  const dp_wfm_seq_t pre
+      = { .kind = DP_WFM_SEQ_DOTTED, .len = 2 }; /* one period */
+  dp_wfm_seq_t sync = { .kind = DP_WFM_SEQ_LITERAL };
+  dp_wfm_seq_t pay  = { .kind = DP_WFM_SEQ_LITERAL };
+  size_t       reps = 0;
+  int          crc  = 0;
 
   switch (name)
     {
@@ -184,8 +185,8 @@ dp_frame_named (dp_frame_name_t name)
     case RX_FRAME_BURST:
       reps = 64; /* 128 preamble bits */
       sync = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
-                          .bits = dp_frame_barker13,
-                          .len  = sizeof dp_frame_barker13 };
+                             .bits = dp_frame_barker13,
+                             .len  = sizeof dp_frame_barker13 };
       pay  = (dp_wfm_seq_t){
         .kind = DP_WFM_SEQ_PN, .len = 128, .reg_bits = 9, .seed = 3
       };
@@ -209,19 +210,19 @@ dp_frame_named (dp_frame_name_t name)
        */
       reps = 256;
       sync = (dp_wfm_seq_t){ .kind     = DP_WFM_SEQ_GOLD,
-                          .len      = 127,
-                          .reg_bits = DP_FRAME_GOLD_BITS,
-                          .taps_a   = DP_FRAME_GOLD_TAPS_A,
-                          .seed_a   = 350,
-                          .taps_b   = DP_FRAME_GOLD_TAPS_B,
-                          .seed_b   = 73 };
+                             .len      = 127,
+                             .reg_bits = DP_FRAME_GOLD_BITS,
+                             .taps_a   = DP_FRAME_GOLD_TAPS_A,
+                             .seed_a   = 350,
+                             .taps_b   = DP_FRAME_GOLD_TAPS_B,
+                             .seed_b   = 73 };
       pay  = (dp_wfm_seq_t){ .kind     = DP_WFM_SEQ_GOLD,
-                          .len      = 304,
-                          .reg_bits = DP_FRAME_GOLD_BITS,
-                          .taps_a   = DP_FRAME_GOLD_TAPS_A,
-                          .seed_a   = 511,
-                          .taps_b   = DP_FRAME_GOLD_TAPS_B,
-                          .seed_b   = 97 };
+                             .len      = 304,
+                             .reg_bits = DP_FRAME_GOLD_BITS,
+                             .taps_a   = DP_FRAME_GOLD_TAPS_A,
+                             .seed_a   = 511,
+                             .taps_b   = DP_FRAME_GOLD_TAPS_B,
+                             .seed_b   = 97 };
       crc  = 1;
       break;
 
@@ -268,8 +269,9 @@ dp_frame_desc_nbits (const dp_wfm_frame_desc_t *d)
  * @param off   receives the field's bit offset; may be NULL.
  */
 static inline size_t
-dp_frame_field (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_desc_layout_t *l,
-                const char *name, size_t *off)
+dp_frame_field (const dp_wfm_frame_desc_t        *d,
+                const dp_wfm_frame_desc_layout_t *l, const char *name,
+                size_t *off)
 {
   const int i = dp_wfm_frame_field_index (d, name);
   if (off)
@@ -300,7 +302,7 @@ static inline dp_frame_geo_t
 dp_frame_geo (const dp_wfm_frame_desc_t *d)
 {
   dp_wfm_frame_desc_layout_t l;
-  dp_frame_geo_t          g = { 0 };
+  dp_frame_geo_t             g = { 0 };
   if (dp_wfm_frame_desc_layout (d, &l) != 0)
     return g;
   g.pre   = dp_frame_field (d, &l, "preamble", &g.pre_off);

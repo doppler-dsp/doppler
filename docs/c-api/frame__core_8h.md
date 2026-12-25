@@ -37,8 +37,8 @@ _A frame's bit layout, held as an object so Python can describe one._ [More...](
 
 | Type | Name |
 | ---: | :--- |
+| struct | [**dp\_frame\_check\_t**](structdp__frame__check__t.md) <br>_What_ [_**dp\_frame\_check**_](frame__core_8h.md#function-dp_frame_check) _found, summed across the stages it reversed._ |
 | struct | [**dp\_frame\_state\_t**](structdp__frame__state__t.md) <br>_Frame state._  |
-| struct | [**frame\_check\_t**](structframe__check__t.md) <br>_What_ [_**dp\_frame\_check**_](frame__core_8h.md#function-dp_frame_check) _found, summed across the stages it reversed._ |
 
 
 
@@ -73,7 +73,7 @@ _A frame's bit layout, held as an object so Python can describe one._ [More...](
 |  size\_t | [**dp\_frame\_bits**](#function-dp_frame_bits) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t n, uint8\_t \* out, size\_t max\_out) <br>_Materialise_ `n` _consecutive frames, one bit per byte._ |
 |  size\_t | [**dp\_frame\_bits\_max\_out**](#function-dp_frame_bits_max_out) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, size\_t n) <br>_Bits_ [_**dp\_frame\_bits**_](frame__core_8h.md#function-dp_frame_bits) _will write for_`n` _frames —_`n * nbits` _._ |
 |  int | [**dp\_frame\_build**](#function-dp_frame_build) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state) <br>_Lay out and materialise a described frame._  |
-|  [**frame\_check\_t**](structframe__check__t.md) | [**dp\_frame\_check**](#function-dp_frame_check) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* rx\_bits, size\_t rx\_bits\_len) <br>_Undo the description's stages over a received frame, and report._  |
+|  [**dp\_frame\_check\_t**](structdp__frame__check__t.md) | [**dp\_frame\_check**](#function-dp_frame_check) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* rx\_bits, size\_t rx\_bits\_len) <br>_Undo the description's stages over a received frame, and report._  |
 |  int | [**dp\_frame\_crc\_ok**](#function-dp_frame_crc_ok) ([**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* state, const uint8\_t \* rx\_bits, size\_t rx\_bits\_len) <br>_Check one received frame's CRC._  |
 |  [**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* | [**dp\_frame\_create**](#function-dp_frame_create) (const uint8\_t \* preamble, size\_t preamble\_len, const uint8\_t \* sync, size\_t sync\_len, const uint8\_t \* payload, size\_t payload\_len, int crc) <br>_Create a frame instance._  |
 |  [**dp\_frame\_state\_t**](structdp__frame__state__t.md) \* | [**dp\_frame\_create\_desc**](#function-dp_frame_create_desc) (const uint8\_t \* preamble, size\_t preamble\_len, const uint8\_t \* sync, size\_t sync\_len, const uint8\_t \* payload, size\_t payload\_len, int crc) <br>_The same frame, DEFERRED — a description a caller can extend._  |
@@ -122,7 +122,7 @@ _A frame's bit layout, held as an object so Python can describe one._ [More...](
 ## Detailed Description
 
 
-This is the RECEIVE half of the frame story. A frame description (`wfm_frame_desc_t`, `wfm/wfm_frame.h`) is what a generator builds a frame from and what `dp_wfm_frame_desc_crc_ok()` scores a received one against, and until now only C could hold one — so `ber`'s frame meter, which exists precisely to turn CRC outcomes into an exact error-rate interval, had no way to be fed from the language most captures are analysed in.
+This is the RECEIVE half of the frame story. A frame description (`dp_wfm_frame_desc_t`, `wfm/wfm_frame.h`) is what a generator builds a frame from and what `dp_wfm_frame_desc_crc_ok()` scores a received one against, and until now only C could hold one — so `ber`'s frame meter, which exists precisely to turn CRC outcomes into an exact error-rate interval, had no way to be fed from the language most captures are analysed in.
 
 
 ### It owns NO layout
@@ -192,7 +192,7 @@ int dp_frame_add_data (
 
 
 
-The object spelling of the Field text `data:LEN`, and the same field: a WFM\_SEQ\_DATA sequence of length `len`, which is exactly what `dp_wfm_field_parse("data:LEN")` produces for a scene's or the CLI's frame. The description knows the field's length and never its bits: a transmitter draws them from its data source at each frame (a source's `data=`), and a CRC or outer code covering the field covers that frame's chunk. It is a method rather than Field text in [**dp\_frame\_add\_field**](frame__core_8h.md#function-dp_frame_add_field) because an object takes bits, and a data field has none (rx-frame-description.md, D5).
+The object spelling of the Field text `data:LEN`, and the same field: a DP\_WFM\_SEQ\_DATA sequence of length `len`, which is exactly what `dp_wfm_field_parse("data:LEN")` produces for a scene's or the CLI's frame. The description knows the field's length and never its bits: a transmitter draws them from its data source at each frame (a source's `data=`), and a CRC or outer code covering the field covers that frame's chunk. It is a method rather than Field text in [**dp\_frame\_add\_field**](frame__core_8h.md#function-dp_frame_add_field) because an object takes bits, and a data field has none (rx-frame-description.md, D5).
 
 
 A frame draws from one data source, so a description carries at most one data field; a second is refused where geometry is judged, by the layout, as it is for every other face.
@@ -205,7 +205,7 @@ A frame draws from one data source, so a description carries at most one data fi
 
 * `state` A frame from [**dp\_frame\_create\_desc**](frame__core_8h.md#function-dp_frame_create_desc). 
 * `name` The field's name, or NULL/"" for anonymous; a name another field carries is refused. 
-* `len` Bits per frame, `LEN` in `data:LEN`: from 1 to [**WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-wfm_field_max_bits), the bound the Field grammar puts on the text form. 
+* `len` Bits per frame, `LEN` in `data:LEN`: from 1 to [**DP\_WFM\_FIELD\_MAX\_BITS**](wfm__frame_8h.md#define-dp_wfm_field_max_bits), the bound the Field grammar puts on the text form. 
 
 
 
@@ -270,7 +270,7 @@ A field with a declared length and no source: a CRC trailer, a block of check sy
 
 **Returns:**
 
-The new field's index, or -1 on NULL `state`, a built frame, a zero `bits`, a full description (`WFM_FRAME_MAX_FIELDS`) or a name another field already carries.
+The new field's index, or -1 on NULL `state`, a built frame, a zero `bits`, a full description (`DP_WFM_FRAME_MAX_FIELDS`) or a name another field already carries.
 
 
 
@@ -377,7 +377,7 @@ int dp_frame_add_stage (
 
 
 * `state` A frame from [**dp\_frame\_create\_desc**](frame__core_8h.md#function-dp_frame_create_desc). 
-* `kind` stage kind: a [**wfm\_stage\_kind\_t**](wfm__frame_8h.md#enum-wfm_stage_kind_t) value (0=crc16…4=interleave), or a caller's own from `WFM_STAGE_USER` (0x1000) up, whose kernel then has to reach the assembler through its ops table. 
+* `kind` stage kind: a [**dp\_wfm\_stage\_kind\_t**](wfm__frame_8h.md#enum-dp_wfm_stage_kind_t) value (0=crc16…4=interleave), or a caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel then has to reach the assembler through its ops table. 
 * `first_field` First field covered. 
 * `n_fields` Fields covered; 0 = the stage does not run. 
 * `depth` Interleaving depth, for an outer code. 
@@ -647,7 +647,7 @@ ValueError: cannot build: the description is empty, unbuildable, ...
 
 _Undo the description's stages over a received frame, and report._ 
 ```C++
-frame_check_t dp_frame_check (
+dp_frame_check_t dp_frame_check (
     dp_frame_state_t * state,
     const uint8_t * rx_bits,
     size_t rx_bits_len
@@ -791,7 +791,7 @@ dp_frame_state_t * dp_frame_create (
 
 
 
-Three fields as bits, each optional, and the CRC. An omitted field is absent, which is `wfm_seq_t`'s own spelling of absence (a zero length).
+Three fields as bits, each optional, and the CRC. An omitted field is absent, which is `dp_wfm_seq_t`'s own spelling of absence (a zero length).
 
 
 
@@ -947,7 +947,7 @@ The receive counterpart of building one, and the layer a receiver stops short of
 Returns the frame with every reversible stage undone, in place order: a randomiser XORed back, an outer code's repairs APPLIED, a CRC checked. The payload is then a slice, at [**dp\_frame\_field\_off**](frame__core_8h.md#function-dp_frame_field_off) of the payload field — which is the caller's arithmetic because a description does not privilege one field over another.
 
 
-The verdict comes back as read-backs (`ok`, `units`, `checked`, `symbols`), not as a return value, since the return is the bits. Read them exactly as [**frame\_check\_t**](structframe__check__t.md)'s, including the distinction that matters most: `checked == 0` says the description carries no reversible stage at all, which is a different fact from a check that failed.
+The verdict comes back as read-backs (`ok`, `units`, `checked`, `symbols`), not as a return value, since the return is the bits. Read them exactly as [**dp\_frame\_check\_t**](structdp__frame__check__t.md)'s, including the distinction that matters most: `checked == 0` says the description carries no reversible stage at all, which is a different fact from a check that failed.
 
 
 A stage with no `undo` kernel — a convolutional inner code, which a receiver cannot even frame-sync through — is reported as not checked rather than as passed.
@@ -1326,7 +1326,7 @@ int dp_frame_name_field (
 
 * `state` the frame. 
 * `index` the field to name. 
-* `name` the new name; truncated at `WFM_FRAME_NAME_MAX - 1`. 
+* `name` the new name; truncated at `DP_WFM_FRAME_NAME_MAX - 1`. 
 
 
 

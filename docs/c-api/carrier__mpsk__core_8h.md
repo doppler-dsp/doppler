@@ -63,8 +63,6 @@ _M-PSK carrier-tracking loop (integer-NCO de-rotation + decision PLL)._ [More...
 
 | Type | Name |
 | ---: | :--- |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**carrier\_mpsk\_update**](#function-carrier_mpsk_update) ([**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md) \* s, float \_Complex P) <br>_Per-symbol carrier update: decision discriminator -&gt; loop -&gt; NCO._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**carrier\_mpsk\_wipeoff**](#function-carrier_mpsk_wipeoff) ([**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md) \* s, float \_Complex x) <br>_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._ |
 |  int | [**dp\_carrier\_mpsk\_configure**](#function-dp_carrier_mpsk_configure) ([**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md) \* state, double bn, double zeta) <br>_Recompute the loop gains for a new (bn, zeta); keep the estimate._  |
 |  [**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md) \* | [**dp\_carrier\_mpsk\_create**](#function-dp_carrier_mpsk_create) (double bn, double zeta, double init\_norm\_freq, size\_t tsamps, double bn\_fll, int m) <br>_Create an M-PSK carrier loop instance._  |
 |  void | [**dp\_carrier\_mpsk\_destroy**](#function-dp_carrier_mpsk_destroy) ([**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md) \* state) <br>_Destroy an M-PSK carrier loop instance and release all memory._  |
@@ -84,6 +82,8 @@ _M-PSK carrier-tracking loop (integer-NCO de-rotation + decision PLL)._ [More...
 |  size\_t | [**dp\_carrier\_mpsk\_state\_bytes**](#function-dp_carrier_mpsk_state_bytes) (const [**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md) \* state) <br>_Serialized-state byte size._  |
 |  size\_t | [**dp\_carrier\_mpsk\_steps**](#function-dp_carrier_mpsk_steps) ([**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, float \_Complex \* out, size\_t max\_out) <br>_Track the residual carrier over a block, one prompt per symbol._  |
 |  size\_t | [**dp\_carrier\_mpsk\_steps\_max\_out**](#function-dp_carrier_mpsk_steps_max_out) ([**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md) \* state) <br>_Output capacity hint for_ [_**dp\_carrier\_mpsk\_steps()**_](carrier__mpsk__core_8h.md#function-dp_carrier_mpsk_steps) _._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_mpsk\_update**](#function-dp_carrier_mpsk_update) ([**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md) \* s, float \_Complex P) <br>_Per-symbol carrier update: decision discriminator -&gt; loop -&gt; NCO._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**dp\_carrier\_mpsk\_wipeoff**](#function-dp_carrier_mpsk_wipeoff) ([**dp\_carrier\_mpsk\_state\_t**](structdp__carrier__mpsk__state__t.md) \* s, float \_Complex x) <br>_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._ |
 
 
 
@@ -115,10 +115,10 @@ _M-PSK carrier-tracking loop (integer-NCO de-rotation + decision PLL)._ [More...
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**CARRIER\_MPSK\_EPS**](carrier__mpsk__core_8h.md#define-carrier_mpsk_eps)  `1e-12f`<br>_Guard added to \|P\| in the discriminator so a zero prompt cannot divide by zero (not tunable)._  |
-| define  | [**CARRIER\_MPSK\_LOCK\_ALPHA**](carrier__mpsk__core_8h.md#define-carrier_mpsk_lock_alpha)  `0.1`<br>_Per-symbol EMA weight of the decision-aligned lock metric (status diagnostic; ~10-symbol time constant)._  |
-| define  | [**CARRIER\_MPSK\_STATE\_MAGIC**](carrier__mpsk__core_8h.md#define-carrier_mpsk_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('C', 'M', 'P', 'K')`<br>_Envelope magic ("CMPK") identifying a CarrierMpsk state blob._  |
-| define  | [**CARRIER\_MPSK\_STATE\_VERSION**](carrier__mpsk__core_8h.md#define-carrier_mpsk_state_version)  `1u`<br>_Layout version of the CarrierMpsk state blob._  |
+| define  | [**DP\_CARRIER\_MPSK\_EPS**](carrier__mpsk__core_8h.md#define-dp_carrier_mpsk_eps)  `1e-12f`<br>_Guard added to \|P\| in the discriminator so a zero prompt cannot divide by zero (not tunable)._  |
+| define  | [**DP\_CARRIER\_MPSK\_LOCK\_ALPHA**](carrier__mpsk__core_8h.md#define-dp_carrier_mpsk_lock_alpha)  `0.1`<br>_Per-symbol EMA weight of the decision-aligned lock metric (status diagnostic; ~10-symbol time constant)._  |
+| define  | [**DP\_CARRIER\_MPSK\_STATE\_MAGIC**](carrier__mpsk__core_8h.md#define-dp_carrier_mpsk_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc)('C', 'M', 'P', 'K')`<br>_Envelope magic ("CMPK") identifying a CarrierMpsk state blob._  |
+| define  | [**DP\_CARRIER\_MPSK\_STATE\_VERSION**](carrier__mpsk__core_8h.md#define-dp_carrier_mpsk_state_version)  `1u`<br>_Layout version of the CarrierMpsk state blob._  |
 
 ## Detailed Description
 
@@ -126,13 +126,13 @@ _M-PSK carrier-tracking loop (integer-NCO de-rotation + decision PLL)._ [More...
 The M-ary generalization of the Costas loop ([**costas\_core.h**](costas__core_8h.md)): per sample it de-rotates the input with the integer-phase `lo` NCO (carrier wipe-off); every `tsamps` samples it dumps the coherent integrate-and-dump prompt, runs a **decision-directed M-PSK** phase discriminator, filters the error through an embedded 2nd-order [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md), and steers the NCO frequency + phase. It tracks a small _residual_ carrier (bulk Doppler is removed upstream by acquisition); the steering NCO is `lo`, so the phase is bounded and exactly reproducible.
 
 
-The discriminator slices the prompt to the nearest constellation point `ahat = mpsk_slice(P, m)` and uses `e = Im(P * conj(ahat)) / |P|` (= sin of the phase error near lock). At `m` = 2 this reduces _exactly_ to the BPSK Costas discriminator. An optional decision-directed cross-product **FLL assist** (`bn_fll > 0`) widens the frequency pull-in.
+The discriminator slices the prompt to the nearest constellation point `ahat = dp_mpsk_slice(P, m)` and uses `e = Im(P * conj(ahat)) / |P|` (= sin of the phase error near lock). At `m` = 2 this reduces _exactly_ to the BPSK Costas discriminator. An optional decision-directed cross-product **FLL assist** (`bn_fll > 0`) widens the frequency pull-in.
 
 
 The loop locks to one of `m` phases — an **M-fold ambiguity** on absolute phase. Resolve it downstream with differential demapping (mpsk\_diff\_demap) or a sync word; this loop only recovers the carrier and emits the prompts.
 
 
-The block API (dp\_carrier\_mpsk\_steps) is the Python face; the JM\_FORCEINLINE [**carrier\_mpsk\_wipeoff()**](carrier__mpsk__core_8h.md#function-carrier_mpsk_wipeoff)/carrier\_mpsk\_update() are the C composition API a receiver inlines into its own sample loop.
+The block API (dp\_carrier\_mpsk\_steps) is the Python face; the JM\_FORCEINLINE [**dp\_carrier\_mpsk\_wipeoff()**](carrier__mpsk__core_8h.md#function-dp_carrier_mpsk_wipeoff)/dp\_carrier\_mpsk\_update() are the C composition API a receiver inlines into its own sample loop.
 
 
 
@@ -150,77 +150,6 @@ dp_carrier_mpsk_destroy(c);
     
 ## Public Functions Documentation
 
-
-
-
-### function carrier\_mpsk\_update 
-
-_Per-symbol carrier update: decision discriminator -&gt; loop -&gt; NCO._ 
-```C++
-JM_FORCEINLINE  JM_HOT void carrier_mpsk_update (
-    dp_carrier_mpsk_state_t * s,
-    float _Complex P
-) 
-```
-
-
-
-Slices the prompt `P` to the nearest M-PSK point `ahat`, forms the decision-directed phase error `e = Im(P conj(ahat)) / |P|`, optionally runs a decision-directed cross-product FLL on the data-wiped prompts, filters, and steers the NCO frequency + a proportional phase nudge. Updates the lock metric (decision-aligned `Re(P conj(ahat))/|P|`) and last\_error. Inline.
-
-
-
-
-**Parameters:**
-
-
-* `s` Carrier loop state. Must be non-NULL. 
-* `P` The dumped integrate-and-dump prompt for this symbol. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function carrier\_mpsk\_wipeoff 
-
-_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._
-```C++
-JM_FORCEINLINE  JM_HOT float _Complex carrier_mpsk_wipeoff (
-    dp_carrier_mpsk_state_t * s,
-    float _Complex x
-) 
-```
-
-
-
-`x * conj(lo_step(nco))` — strips the (tracked) carrier ahead of the matched-filter integrate-and-dump. Inline, zero call overhead.
-
-
-
-
-**Parameters:**
-
-
-* `s` Carrier loop state. Must be non-NULL. 
-* `x` One input sample. 
-
-
-
-**Returns:**
-
-The de-rotated sample to feed the integrator. 
-
-
-
-
-
-        
-
-<hr>
 
 
 
@@ -472,7 +401,7 @@ double dp_carrier_mpsk_get_lock_metric (
 
 
 
-EMA (weight CARRIER\_MPSK\_LOCK\_ALPHA per symbol) of `Re(P conj(ahat))/|P|`: near 1 when phase-locked, near 0 with no carrier. A status diagnostic, not a decision.
+EMA (weight DP\_CARRIER\_MPSK\_LOCK\_ALPHA per symbol) of `Re(P conj(ahat))/|P|`: near 1 when phase-locked, near 0 with no carrier. A status diagnostic, not a decision.
 
 
 
@@ -967,17 +896,88 @@ Always 0.
         
 
 <hr>
+
+
+
+### function dp\_carrier\_mpsk\_update 
+
+_Per-symbol carrier update: decision discriminator -&gt; loop -&gt; NCO._ 
+```C++
+JM_FORCEINLINE  JM_HOT void dp_carrier_mpsk_update (
+    dp_carrier_mpsk_state_t * s,
+    float _Complex P
+) 
+```
+
+
+
+Slices the prompt `P` to the nearest M-PSK point `ahat`, forms the decision-directed phase error `e = Im(P conj(ahat)) / |P|`, optionally runs a decision-directed cross-product FLL on the data-wiped prompts, filters, and steers the NCO frequency + a proportional phase nudge. Updates the lock metric (decision-aligned `Re(P conj(ahat))/|P|`) and last\_error. Inline.
+
+
+
+
+**Parameters:**
+
+
+* `s` Carrier loop state. Must be non-NULL. 
+* `P` The dumped integrate-and-dump prompt for this symbol. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_mpsk\_wipeoff 
+
+_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._
+```C++
+JM_FORCEINLINE  JM_HOT float _Complex dp_carrier_mpsk_wipeoff (
+    dp_carrier_mpsk_state_t * s,
+    float _Complex x
+) 
+```
+
+
+
+`x * conj(dp_lo_step(nco))` — strips the (tracked) carrier ahead of the matched-filter integrate-and-dump. Inline, zero call overhead.
+
+
+
+
+**Parameters:**
+
+
+* `s` Carrier loop state. Must be non-NULL. 
+* `x` One input sample. 
+
+
+
+**Returns:**
+
+The de-rotated sample to feed the integrator. 
+
+
+
+
+
+        
+
+<hr>
 ## Macro Definition Documentation
 
 
 
 
 
-### define CARRIER\_MPSK\_EPS 
+### define DP\_CARRIER\_MPSK\_EPS 
 
 _Guard added to \|P\| in the discriminator so a zero prompt cannot divide by zero (not tunable)._ 
 ```C++
-#define CARRIER_MPSK_EPS `1e-12f`
+#define DP_CARRIER_MPSK_EPS `1e-12f`
 ```
 
 
@@ -987,11 +987,11 @@ _Guard added to \|P\| in the discriminator so a zero prompt cannot divide by zer
 
 
 
-### define CARRIER\_MPSK\_LOCK\_ALPHA 
+### define DP\_CARRIER\_MPSK\_LOCK\_ALPHA 
 
 _Per-symbol EMA weight of the decision-aligned lock metric (status diagnostic; ~10-symbol time constant)._ 
 ```C++
-#define CARRIER_MPSK_LOCK_ALPHA `0.1`
+#define DP_CARRIER_MPSK_LOCK_ALPHA `0.1`
 ```
 
 
@@ -1001,11 +1001,11 @@ _Per-symbol EMA weight of the decision-aligned lock metric (status diagnostic; ~
 
 
 
-### define CARRIER\_MPSK\_STATE\_MAGIC 
+### define DP\_CARRIER\_MPSK\_STATE\_MAGIC 
 
 _Envelope magic ("CMPK") identifying a CarrierMpsk state blob._ 
 ```C++
-#define CARRIER_MPSK_STATE_MAGIC `DP_FOURCC ('C', 'M', 'P', 'K')`
+#define DP_CARRIER_MPSK_STATE_MAGIC `DP_FOURCC ('C', 'M', 'P', 'K')`
 ```
 
 
@@ -1015,11 +1015,11 @@ _Envelope magic ("CMPK") identifying a CarrierMpsk state blob._
 
 
 
-### define CARRIER\_MPSK\_STATE\_VERSION 
+### define DP\_CARRIER\_MPSK\_STATE\_VERSION 
 
 _Layout version of the CarrierMpsk state blob._ 
 ```C++
-#define CARRIER_MPSK_STATE_VERSION `1u`
+#define DP_CARRIER_MPSK_STATE_VERSION `1u`
 ```
 
 

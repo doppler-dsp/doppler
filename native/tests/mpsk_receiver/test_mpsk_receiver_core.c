@@ -202,9 +202,9 @@ RX (int m, double sps, size_t m_out, int pulse, double bn_carrier,
     double lock_thresh, double init_norm_freq)
 {
   /* The shipped defaults: the front-end AGC on, at the default ratio. */
-  return dp_mpsk_receiver_create (m, sps, m_out, pulse, 0.35, 8, bn_carrier,
-                                  0.707, 0.01, lock_thresh, init_norm_freq, 0,
-                                  DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
+  return dp_mpsk_receiver_create (
+      m, sps, m_out, pulse, 0.35, 8, bn_carrier, 0.707, 0.01, lock_thresh,
+      init_norm_freq, 0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
 }
 
 /* Build a REAL rectangular-pulse M-PSK IF at `fc` cycles/sample with AWGN.
@@ -277,8 +277,8 @@ _test_ted_choice (const float _Complex *tx, int *idx)
 {
 #define TED_RX(m, ted)                                                        \
   dp__mpsk_receiver_create_ted (                                              \
-      (m), SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707, 0.01, 0.0,  \
-      0.0, 0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO, (ted))
+      (m), SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707, 0.01,    \
+      0.0, 0.0, 0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO, (ted))
   DP_CHECK (TED_RX (2, 7) == NULL);
   DP_CHECK (TED_RX (8, DP_RATESYNC_TED_DTTL) == NULL);
   dp_mpsk_receiver_state_t *g8 = TED_RX (8, DP_RATESYNC_TED_GARDNER);
@@ -474,17 +474,17 @@ main (void)
      they exist has to be the test that they are right.
 
      The expected values are written as literals, not as a second call to
-     dp_mpsk_rx_derive_m_out() or a repeat of the DP_MPSK_RX_*_DEFAULT arithmetic --
-     an expectation computed by the code under test agrees with it by
-     construction. At sps = 8 with an inclusive bound the rule reaches its
-     cap. */
+     dp_mpsk_rx_derive_m_out() or a repeat of the DP_MPSK_RX_*_DEFAULT
+     arithmetic -- an expectation computed by the code under test agrees with
+     it by construction. At sps = 8 with an inclusive bound the rule reaches
+     its cap. */
   {
     /* settle_time: the two loops' figures, each from its own bandwidth,
        added. The bandwidths differ so that a getter reading one of them
        twice, or dropping a term, is red; each was sabotaged so. */
     dp_mpsk_receiver_state_t *st = dp_mpsk_receiver_create (
-        2, SPS, 4u, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707, 0.005, 0.3, 0.0,
-        0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
+        2, SPS, 4u, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707, 0.005, 0.3,
+        0.0, 0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
     DP_CHECK (st != NULL);
     if (st)
       {
@@ -500,13 +500,13 @@ main (void)
   {
     /* The loop filter's own domain, once per loop: the private check this
        replaced took an infinite bandwidth (doppler#2103). */
-    DP_CHECK (dp_mpsk_receiver_create (4, SPS, 0u, DP_MPSK_RX_PULSE_IANDD, 0.35,
-                                       8, INFINITY, 0.0, 0.01, 0.0, 0.0, 0, 0u,
-                                       1, 0.0)
+    DP_CHECK (dp_mpsk_receiver_create (4, SPS, 0u, DP_MPSK_RX_PULSE_IANDD,
+                                       0.35, 8, INFINITY, 0.0, 0.01, 0.0, 0.0,
+                                       0, 0u, 1, 0.0)
               == NULL);
-    DP_CHECK (dp_mpsk_receiver_create (4, SPS, 0u, DP_MPSK_RX_PULSE_IANDD, 0.35,
-                                       8, 0.01, 0.0, INFINITY, 0.0, 0.0, 0, 0u,
-                                       1, 0.0)
+    DP_CHECK (dp_mpsk_receiver_create (4, SPS, 0u, DP_MPSK_RX_PULSE_IANDD,
+                                       0.35, 8, 0.01, 0.0, INFINITY, 0.0, 0.0,
+                                       0, 0u, 1, 0.0)
               == NULL);
     dp_mpsk_receiver_state_t *d
         = dp_mpsk_receiver_create (4, SPS, 0u, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
@@ -525,9 +525,10 @@ main (void)
         /* The DROP side is the declare side times the hysteresis, asserted
            as that RELATIONSHIP rather than as 0.39992: a literal would still
            pass if the constant moved and the two stopped being a pair. */
-        DP_CHECK (dp_near (
-            dp_mpsk_receiver_get_lock_drop_thresh (d),
-            DP_MPSK_RX_LOCK_DOWN * dp_mpsk_receiver_get_lock_thresh (d), 1e-15));
+        DP_CHECK (dp_near (dp_mpsk_receiver_get_lock_drop_thresh (d),
+                           DP_MPSK_RX_LOCK_DOWN
+                               * dp_mpsk_receiver_get_lock_thresh (d),
+                           1e-15));
         /* The timing loop's pair is NOT the carrier's -- a different
            statistic, sized by symsync's own (rolloff, esno_min, pfa, pd)
            geometry and stepped on a different clock. That they DIFFER is
@@ -544,8 +545,8 @@ main (void)
     /* A supplied value still wins -- the derivation is a fallback, not a
        policy that overrides the caller. */
     dp_mpsk_receiver_state_t *p = dp_mpsk_receiver_create (
-        4, SPS, 4u, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.9, 0.01, 0.6, 0.0, 0,
-        128u, 1, 0.02);
+        4, SPS, 4u, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.9, 0.01, 0.6, 0.0,
+        0, 128u, 1, 0.02);
     DP_CHECK (p != NULL);
     if (p)
       {
@@ -799,11 +800,12 @@ main (void)
           double ser = tail_ser (out, k, idx, m, phi0_for (m),
                                  dp_test_settle_syms (0.01, bn));
           DP_CHECK (ser < 0.01); /* clean recovery       */
-          /* The lock EMA's noise-only sd is DP_CARRIER_NDA_LOCK_NORM_SD (0.1132)
-             at EVERY m, so a threshold is meaningfully stated in sigmas. The
-             shipped default lock_thresh of 0.5 is 4.42 sigma (per-look Pfa
-             5e-6); assert that here rather than the old 0.15, which was only
-             1.3 sigma -- a value a noise-only run reaches routinely. */
+          /* The lock EMA's noise-only sd is DP_CARRIER_NDA_LOCK_NORM_SD
+             (0.1132) at EVERY m, so a threshold is meaningfully stated in
+             sigmas. The shipped default lock_thresh of 0.5 is 4.42 sigma
+             (per-look Pfa 5e-6); assert that here rather than the old 0.15,
+             which was only 1.3 sigma -- a value a noise-only run reaches
+             routinely. */
           DP_CHECK (dp_mpsk_receiver_get_lock (rx) > 0.5);
           dp_mpsk_receiver_destroy (rx);
         }
@@ -1270,8 +1272,8 @@ main (void)
     if (stx && sidx && a)
       {
         dp_mpsk_rx_loops_t *l  = &a->l;
-        const size_t     cb = dp_mpsk_rx_loops_state_bytes (l);
-        const size_t     tb = dp_ratesync_loop_state_bytes (&l->timing);
+        const size_t        cb = dp_mpsk_rx_loops_state_bytes (l);
+        const size_t        tb = dp_ratesync_loop_state_bytes (&l->timing);
         const size_t own = cb - tb - dp_loop_filter_state_bytes (&l->car_lf);
         const size_t tlf
             = own + tb - dp_loop_filter_state_bytes (&l->timing.lf);
@@ -1326,21 +1328,21 @@ main (void)
       dp_mpsk_receiver_state_t *a, *b;
       if (real)
         {
-          a = dp_mpsk_receiver_create_real (4, 16.0, 0u, DP_MPSK_RX_PULSE_IANDD,
-                                            0.35, 8, 0.01, 0.707, 0.01, 0.0,
-                                            0.2, 0, 0u, 1, 0.0);
-          b = dp_mpsk_receiver_create_real (4, 16.0, 0u, DP_MPSK_RX_PULSE_IANDD,
-                                            0.35, 8, 0.01, 0.707, 0.01, 0.0,
-                                            0.2, 0, 0u, 1, 0.0);
+          a = dp_mpsk_receiver_create_real (
+              4, 16.0, 0u, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707, 0.01,
+              0.0, 0.2, 0, 0u, 1, 0.0);
+          b = dp_mpsk_receiver_create_real (
+              4, 16.0, 0u, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707, 0.01,
+              0.0, 0.2, 0, 0u, 1, 0.0);
         }
       else
         {
-          a = dp_mpsk_receiver_create (4, 8.0, 0u, DP_MPSK_RX_PULSE_IANDD, 0.35,
-                                       8, 0.01, 0.707, 0.01, 0.0, 0.0, 0, 0u,
-                                       1, 0.0);
-          b = dp_mpsk_receiver_create (4, 8.0, 0u, DP_MPSK_RX_PULSE_IANDD, 0.35,
-                                       8, 0.01, 0.707, 0.01, 0.0, 0.0, 0, 0u,
-                                       1, 0.0);
+          a = dp_mpsk_receiver_create (4, 8.0, 0u, DP_MPSK_RX_PULSE_IANDD,
+                                       0.35, 8, 0.01, 0.707, 0.01, 0.0, 0.0, 0,
+                                       0u, 1, 0.0);
+          b = dp_mpsk_receiver_create (4, 8.0, 0u, DP_MPSK_RX_PULSE_IANDD,
+                                       0.35, 8, 0.01, 0.707, 0.01, 0.0, 0.0, 0,
+                                       0u, 1, 0.0);
         }
       DP_REQUIRE (a != NULL && b != NULL);
       dp_mpsk_receiver_set_norm_freq (a, real ? 0.21 : 0.012);
@@ -1400,8 +1402,8 @@ main (void)
               sx[i] *= (float)amps[a];
 
             dp_mpsk_receiver_state_t *rx = dp_mpsk_receiver_create (
-                4, SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707, 0.01,
-                0.5, 0.0, 0, DP_MPSK_RX_NUM_PHASES, use_agc,
+                4, SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707,
+                0.01, 0.5, 0.0, 0, DP_MPSK_RX_NUM_PHASES, use_agc,
                 DP_MPSK_RX_AGC_BW_RATIO);
             DP_CHECK (rx != NULL);
             if (rx)
@@ -1489,7 +1491,8 @@ main (void)
       int64_t sym = 0;
       for (size_t i = 0; i < NSAMP && declared < 0; i++)
         {
-          if (!dp_mpsk_receiver_step_ted (rx, ftx[i], &y, DP_RATESYNC_TED_GARDNER))
+          if (!dp_mpsk_receiver_step_ted (rx, ftx[i], &y,
+                                          DP_RATESYNC_TED_GARDNER))
             continue;
           sym++;
           /* A crossing only starts a run if the run is unbroken; reset the
@@ -1561,7 +1564,7 @@ main (void)
           for (size_t i = 0; i < n; i++)
             {
               (void)dp_mpsk_receiver_step_ted (rx, vtx[i], &y,
-                                            DP_RATESYNC_TED_GARDNER);
+                                               DP_RATESYNC_TED_GARDNER);
               if (fabs (dp_mpsk_receiver_get_norm_freq (rx) - foff)
                   < 0.1 * fabs (foff))
                 {
@@ -2116,8 +2119,8 @@ main (void)
               for (size_t i = 0; i < RNSAMP; i++)
                 rtx[i] *= (float)amps[a];
 
-              dp_mpsk_receiver_state_t *rx
-                  = RXR (4, RSPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.01, 0.5, RFC);
+              dp_mpsk_receiver_state_t *rx = RXR (
+                  4, RSPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.01, 0.5, RFC);
               DP_CHECK (rx != NULL);
               if (rx)
                 {
@@ -2131,8 +2134,8 @@ main (void)
 
               /* agc=0 is the bisect handle here too: no gain, ever. */
               dp_mpsk_receiver_state_t *off = dp_mpsk_receiver_create_real (
-                  4, RSPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707,
-                  0.01, 0.5, RFC, 0, DP_MPSK_RX_NUM_PHASES, 0,
+                  4, RSPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01,
+                  0.707, 0.01, 0.5, RFC, 0, DP_MPSK_RX_NUM_PHASES, 0,
                   DP_MPSK_RX_AGC_BW_RATIO);
               DP_CHECK (off != NULL);
               if (off)
@@ -2161,8 +2164,8 @@ main (void)
               {
                 double                    bn_c = bns[i][0], bn_t = bns[i][1];
                 dp_mpsk_receiver_state_t *rx = dp_mpsk_receiver_create_real (
-                    4, RSPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, bn_c, 0.707,
-                    bn_t, 0.5, RFC, 0, DP_MPSK_RX_NUM_PHASES, 1,
+                    4, RSPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, bn_c,
+                    0.707, bn_t, 0.5, RFC, 0, DP_MPSK_RX_NUM_PHASES, 1,
                     DP_MPSK_RX_AGC_BW_RATIO);
                 DP_CHECK (rx != NULL);
                 if (!rx)
@@ -2180,7 +2183,8 @@ main (void)
              fast as the loop it feeds. */
           DP_CHECK (dp_mpsk_receiver_create_real (
                         4, RSPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01,
-                        0.707, 0.01, 0.5, RFC, 0, DP_MPSK_RX_NUM_PHASES, 1, 1.0)
+                        0.707, 0.01, 0.5, RFC, 0, DP_MPSK_RX_NUM_PHASES, 1,
+                        1.0)
                     == NULL);
           /* Zero is no longer a rejection: it asks for the derived ratio
              (design/mpsk.md §8.1). The invariant it used to guard is
@@ -2203,7 +2207,8 @@ main (void)
              AGC. */
           DP_CHECK (dp_mpsk_receiver_create_real (
                         4, RSPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01,
-                        0.707, 0.01, 0.5, RFC, 0, DP_MPSK_RX_NUM_PHASES, 1, -0.05)
+                        0.707, 0.01, 0.5, RFC, 0, DP_MPSK_RX_NUM_PHASES, 1,
+                        -0.05)
                     == NULL);
 
           /* All five derived at once, read back. The real face's ONE
@@ -2391,14 +2396,15 @@ main (void)
         for (int real = 0; real < 2; real++)
           {
             dp_mpsk_receiver_state_t *rx
-                = real ? dp_mpsk_receiver_create_real (
-                             2, LO_SPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
-                             LO_BN, 0.707, LO_BN, 0.3, RFC, 0,
-                             DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO)
-                       : dp_mpsk_receiver_create (
-                             2, LO_SPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
-                             LO_BN, 0.707, LO_BN, 0.3, 0.0, 0,
-                             DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
+                = real
+                      ? dp_mpsk_receiver_create_real (
+                            2, LO_SPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
+                            LO_BN, 0.707, LO_BN, 0.3, RFC, 0,
+                            DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO)
+                      : dp_mpsk_receiver_create (
+                            2, LO_SPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
+                            LO_BN, 0.707, LO_BN, 0.3, 0.0, 0,
+                            DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
             DP_CHECK (rx != NULL);
             if (!rx)
               continue;
@@ -2442,8 +2448,9 @@ main (void)
             /* The lag in carrier phase: the discriminator reads the
                M-th power's, slope 2 at every M, and the law is the loop's
                (whose gain is 1 since #3224 divided that slope out). */
-            got[real] = cnt ? fabs (s1 / (double)cnt) / DP_CARRIER_NDA_DISC_SLOPE
-                            : -1.0;
+            got[real]
+                = cnt ? fabs (s1 / (double)cnt) / DP_CARRIER_NDA_DISC_SLOPE
+                      : -1.0;
             dp_mpsk_receiver_destroy (rx);
           }
         printf ("  lo_sps ramp r=%.0e: law %.4f rad, complex %.4f, "
@@ -2475,7 +2482,8 @@ main (void)
                           0.0);
           dp_mpsk_receiver_state_t *rx = dp_mpsk_receiver_create_real (
               2, LO_SPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, LO_BN, 0.707,
-              0.01, 0.3, RFC, 0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
+              0.01, 0.3, RFC, 0, DP_MPSK_RX_NUM_PHASES, 1,
+              DP_MPSK_RX_AGC_BW_RATIO);
           DP_CHECK (rx != NULL);
           if (rx)
             {
@@ -2570,7 +2578,7 @@ main (void)
             const size_t o0   = rx->l.timing.out_count;
             float _Complex y;
             (void)dp_mpsk_receiver_step_ted (rx, stx[i], &y,
-                                          DP_RATESYNC_TED_GARDNER);
+                                             DP_RATESYNC_TED_GARDNER);
             const size_t o1      = rx->l.timing.out_count;
             size_t       strobes = 0;
             for (size_t k = o0; k < o1; k++)
@@ -2597,7 +2605,7 @@ main (void)
           {
             float _Complex y;
             (void)dp_mpsk_receiver_step_ted (rx, stx[i], &y,
-                                          DP_RATESYNC_TED_GARDNER);
+                                             DP_RATESYNC_TED_GARDNER);
             const double st = rx->l.timing.term_rate + rx->l.timing.ctrl;
             worst           = st > worst ? st : worst;
           }

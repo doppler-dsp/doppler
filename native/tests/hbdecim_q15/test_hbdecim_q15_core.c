@@ -253,11 +253,14 @@ main (void)
         const uint64_t cap = (uint64_t)s->cap;
         const uint32_t two = 2;
         DP_STATE_FORGE_TEST (dp_hbdecim_q15, s, DP_HBDECIM_Q15_STATE_MAGIC,
-                             DP_HBDECIM_Q15_STATE_VERSION, eh, &cap, sizeof cap);
+                             DP_HBDECIM_Q15_STATE_VERSION, eh, &cap,
+                             sizeof cap);
         DP_STATE_FORGE_TEST (dp_hbdecim_q15, s, DP_HBDECIM_Q15_STATE_MAGIC,
-                             DP_HBDECIM_Q15_STATE_VERSION, oh, &cap, sizeof cap);
+                             DP_HBDECIM_Q15_STATE_VERSION, oh, &cap,
+                             sizeof cap);
         DP_STATE_FORGE_TEST (dp_hbdecim_q15, s, DP_HBDECIM_Q15_STATE_MAGIC,
-                             DP_HBDECIM_Q15_STATE_VERSION, hp, &two, sizeof two);
+                             DP_HBDECIM_Q15_STATE_VERSION, hp, &two,
+                             sizeof two);
         /* ...and the last index inside the ring is a state. */
         const uint64_t last = cap - 1;
         DP_STATE_ACCEPT_TEST (dp_hbdecim_q15, s, eh, &last, sizeof last);

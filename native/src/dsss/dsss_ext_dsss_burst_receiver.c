@@ -729,8 +729,8 @@ DsssBurstReceiverObj_events (DsssBurstReceiverObject *self, PyObject *args,
           return NULL;
         }
       size_t n_out = dp_dsss_burst_receiver_events (
-          self->handle, (size_t)n, (dp_dsss_br_event_t *)PyArray_DATA (out_arr),
-          _cap);
+          self->handle, (size_t)n,
+          (dp_dsss_br_event_t *)PyArray_DATA (out_arr), _cap);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -1555,7 +1555,7 @@ static PyMethodDef DsssBurstReceiverObj_methods[] = {
     "NDArray[Any]\n"
     "    Records written to out -- `min(events_max_out(), max_out)`.\n"
     "\n"
-    "    One row per `dsss_br_event_t` record, with fields:\n"
+    "    One row per `dp_dsss_br_event_t` record, with fields:\n"
     "\n"
     "    preamble_start : int\n"
     "        Refined stream position of the preamble.\n"

@@ -169,7 +169,8 @@ main (void)
           /* The event row that belongs to THIS window. The scalar
              read-backs describe only the last one, which is why a call
              completing several needs the list. */
-          const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (cap, i);
+          const dp_burst_capture_event_t *ev
+              = dp_burst_capture_event_at (cap, i);
           printf ("  %-4zu %-12llu %-12.1f %s\n", ++n_found,
                   (unsigned long long)ev->preamble_start, ev->cn0_dbhz_est,
                   ev->cn0_dbhz_est > 52.0 ? "burst" : "likely spurious");

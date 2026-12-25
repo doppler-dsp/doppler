@@ -53,14 +53,14 @@ _Where the terminal stage's next output reads the input._ [More...](#detailed-de
 | Type | Name |
 | ---: | :--- |
 |  int | [**dp\_ratesync\_acquire\_block**](#function-dp_ratesync_acquire_block) ([**dp\_timing\_est\_state\_t**](structdp__timing__est__state__t.md) \* est, size\_t symbols, double quality, int \* run, uint64\_t \* origin, uint64\_t index, float \_Complex x, double \* eye) <br>_One input to a feedforward acquisition's block, and the eye when a block passes._  |
-|  int | [**dp\_ratesync\_loop\_seed\_eye**](#function-dp_ratesync_loop_seed_eye) ([**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double decim, double t\_next, double eye, double rate, int set\_rate) <br>_Seed the loop from an eye center on the owner's input timeline._  |
+|  int | [**dp\_ratesync\_loop\_seed\_eye**](#function-dp_ratesync_loop_seed_eye) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, double decim, double t\_next, double eye, double rate, int set\_rate) <br>_Seed the loop from an eye center on the owner's input timeline._  |
 
 
 ## Public Static Functions
 
 | Type | Name |
 | ---: | :--- |
-|  double | [**dp\_ratesync\_loop\_next\_read**](#function-dp_ratesync_loop_next_read) (const [**ratesync\_loop\_t**](structratesync__loop__t.md) \* l, double decim, uint64\_t term\_in, double delay) <br>_The input instant, on the owner's input timeline, that the terminal stage's next output reads._  |
+|  double | [**dp\_ratesync\_loop\_next\_read**](#function-dp_ratesync_loop_next_read) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, double decim, uint64\_t term\_in, double delay) <br>_The input instant, on the owner's input timeline, that the terminal stage's next output reads._  |
 |  double | [**dp\_ratesync\_next\_read**](#function-dp_ratesync_next_read) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* s) <br> |
 
 
@@ -121,7 +121,7 @@ int dp_ratesync_acquire_block (
 
 
 
-The block logic every owner of the loop runs while it acquires: the first input of an acquisition (`*run` 0) resets the estimator and marks its index as the block's origin, so the estimate's `eye` counts from there; a block of `symbols` symbols (at the estimator's TIMING\_EST\_MATCHED\_SPS) is closed, and one whose quality is at or above `quality` returns its eye on the owner's timeline. A block that does not pass is dropped and the next one starts on the next input. Seeding from the eye ([**dp\_ratesync\_loop\_seed\_eye()**](ratesync__private_8h.md#function-dp_ratesync_loop_seed_eye)) ends the acquisition, and the owner clears `*run` then.
+The block logic every owner of the loop runs while it acquires: the first input of an acquisition (`*run` 0) resets the estimator and marks its index as the block's origin, so the estimate's `eye` counts from there; a block of `symbols` symbols (at the estimator's DP\_TIMING\_EST\_MATCHED\_SPS) is closed, and one whose quality is at or above `quality` returns its eye on the owner's timeline. A block that does not pass is dropped and the next one starts on the next input. Seeding from the eye ([**dp\_ratesync\_loop\_seed\_eye()**](ratesync__private_8h.md#function-dp_ratesync_loop_seed_eye)) ends the acquisition, and the owner clears `*run` then.
 
 
 
@@ -159,7 +159,7 @@ The block logic every owner of the loop runs while it acquires: the first input 
 _Seed the loop from an eye center on the owner's input timeline._ 
 ```C++
 int dp_ratesync_loop_seed_eye (
-    ratesync_loop_t * l,
+    dp_ratesync_loop_t * l,
     double decim,
     double t_next,
     double eye,
@@ -208,7 +208,7 @@ DP\_OK, or DP\_ERR\_INVALID with nothing changed: a non-finite `eye`, a loop wit
 _The input instant, on the owner's input timeline, that the terminal stage's next output reads._ 
 ```C++
 static inline double dp_ratesync_loop_next_read (
-    const ratesync_loop_t * l,
+    const dp_ratesync_loop_t * l,
     double decim,
     uint64_t term_in,
     double delay

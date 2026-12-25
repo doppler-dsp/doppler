@@ -137,7 +137,7 @@ check_frame (size_t octets)
 static int
 check_period (size_t octets)
 {
-  dp_ccsds_415_frame_t    f;
+  dp_ccsds_415_frame_t       f;
   dp_wfm_frame_desc_layout_t lay;
   DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, octets, NULL) == 0);
   DP_REQUIRE (dp_wfm_frame_desc_layout (&f.desc, &lay) == 0);

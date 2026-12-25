@@ -198,7 +198,8 @@ main (void)
     const int bad[] = { DP_FARROW_CUBIC + 1, -1 };
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++)
       DP_STATE_FORGE_TEST (dp_farrow, f, DP_FARROW_STATE_MAGIC,
-                           DP_FARROW_STATE_VERSION, off, &bad[i], sizeof bad[i]);
+                           DP_FARROW_STATE_VERSION, off, &bad[i],
+                           sizeof bad[i]);
     dp_farrow_destroy (f);
   }
 

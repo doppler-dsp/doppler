@@ -684,7 +684,7 @@ FrameDescObj_add_data (FrameDescObject *self, PyObject *args, PyObject *kwds)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "cannot append a data field: len is 0 or past the Field "
-                    "grammar's bound (WFM_FIELD_MAX_BITS), or the "
+                    "grammar's bound (DP_WFM_FIELD_MAX_BITS), or the "
                     "description is full, already built, or already carries "
                     "the name",
                     (long long)_rc);
@@ -1279,7 +1279,7 @@ FrameDescObj_check (FrameDescObject *self, PyObject *args, PyObject *kwds)
    * one object may run at once only if its kernel allows it; a
    * teardown waits for a running call (gh-2272). */
   dp_frame_check_t _r;
-  void         *_jm_h = self->handle;
+  void            *_jm_h = self->handle;
   jm_inflight_enter (&self->_jm_inflight);
   Py_BEGIN_ALLOW_THREADS
     _r = dp_frame_check (_jm_h, rx_bits, rx_bits_len);
@@ -1597,7 +1597,7 @@ static PyGetSetDef FrameDesc_getset[] = {
     NULL },
   { "_capsule", (getter)FrameDesc_getprop__capsule, NULL,
     "The description as a `doppler.wfm.frame_desc` capsule (a borrowed "
-    "`wfm_frame_desc_t *`), the handle a composer source's `frame=` copies "
+    "`dp_wfm_frame_desc_t *`), the handle a composer source's `frame=` copies "
     "from. Valid while this object lives.\n",
     NULL },
   { NULL, NULL, NULL, NULL, NULL }
@@ -1811,9 +1811,9 @@ static PyMethodDef FrameDescObj_methods[] = {
     "Parameters\n"
     "----------\n"
     "kind : int, default 0\n"
-    "    stage kind: a wfm_stage_kind_t value (0=crc16…4=interleave), or a\n"
-    "    caller's own from `WFM_STAGE_USER` (0x1000) up, whose kernel then\n"
-    "    has to reach the assembler through its ops table.\n"
+    "    stage kind: a dp_wfm_stage_kind_t value (0=crc16…4=interleave), or\n"
+    "    a caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel\n"
+    "    then has to reach the assembler through its ops table.\n"
     "first_field : int, default 0\n"
     "    First field covered.\n"
     "n_fields : int, default 0\n"
@@ -1923,7 +1923,7 @@ static PyMethodDef FrameDescObj_methods[] = {
     "index : int\n"
     "    the field to name.\n"
     "name : str\n"
-    "    the new name; truncated at `WFM_FRAME_NAME_MAX - 1`.\n"
+    "    the new name; truncated at `DP_WFM_FRAME_NAME_MAX - 1`.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -1968,8 +1968,8 @@ static PyMethodDef FrameDescObj_methods[] = {
     "-------\n"
     "int\n"
     "    The new field's index, or -1 on NULL state, a built frame, a zero\n"
-    "    bits, a full description (`WFM_FRAME_MAX_FIELDS`) or a name another\n"
-    "    field already carries.\n"
+    "    bits, a full description (`DP_WFM_FRAME_MAX_FIELDS`) or a name\n"
+    "    another field already carries.\n"
     "\n"
     "Raises\n"
     "------\n"
@@ -1995,7 +1995,7 @@ static PyMethodDef FrameDescObj_methods[] = {
     "per frame. Returns its index; -1 in C, `ValueError` from Python.\n"
     "\n"
     "The object spelling of the Field text `data:LEN`, and the same field: a\n"
-    "WFM_SEQ_DATA sequence of length len, which is exactly what\n"
+    "DP_WFM_SEQ_DATA sequence of length len, which is exactly what\n"
     "`dp_wfm_field_parse(\"data:LEN\")` produces for a scene's or the CLI's\n"
     "frame. The description knows the field's length and never its bits: a\n"
     "transmitter draws them from its data source at each frame (a source's\n"
@@ -2014,8 +2014,9 @@ static PyMethodDef FrameDescObj_methods[] = {
     "    The field's name, or NULL/\"\" for anonymous; a name another field\n"
     "    carries is refused.\n"
     "len : int\n"
-    "    Bits per frame, `LEN` in `data:LEN`: from 1 to WFM_FIELD_MAX_BITS,\n"
-    "    the bound the Field grammar puts on the text form.\n"
+    "    Bits per frame, `LEN` in `data:LEN`: from 1 to\n"
+    "    DP_WFM_FIELD_MAX_BITS, the bound the Field grammar puts on the text\n"
+    "    form.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -2028,7 +2029,7 @@ static PyMethodDef FrameDescObj_methods[] = {
     "ValueError\n"
     "    If the C call returns a negative value. The exception message is\n"
     "    ``cannot append a data field: len is 0 or past the Field grammar's\n"
-    "    bound (WFM_FIELD_MAX_BITS), or the description is full, already\n"
+    "    bound (DP_WFM_FIELD_MAX_BITS), or the description is full, already\n"
     "    built, or already carries the name``, with the return code appended\n"
     "    (gh-869).\n"
     "\n"
@@ -2193,9 +2194,9 @@ static PyMethodDef FrameDescObj_methods[] = {
     "\n"
     "The verdict comes back as read-backs (`ok`, `units`, `checked`,\n"
     "`symbols`), not as a return value, since the return is the bits. Read\n"
-    "them exactly as frame_check_t's, including the distinction that matters\n"
-    "most: `checked == 0` says the description carries no reversible stage\n"
-    "at all, which is a different fact from a check that failed.\n"
+    "them exactly as dp_frame_check_t's, including the distinction that\n"
+    "matters most: `checked == 0` says the description carries no reversible\n"
+    "stage at all, which is a different fact from a check that failed.\n"
     "\n"
     "A stage with no `undo` kernel — a convolutional inner code, which a\n"
     "receiver cannot even frame-sync through — is reported as not checked\n"

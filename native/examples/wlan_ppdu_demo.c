@@ -64,8 +64,8 @@ main (void)
     header[i] = (uint8_t)(i * 5 + 1);
   for (int i = 0; i < 100; i++)
     body[i] = (uint8_t)(i * 7 + 3);
-  const size_t len
-      = dp_wlan_mpdu (DP_WLAN_MAC_DATA, header, 24, body, 100, psdu, sizeof psdu);
+  const size_t len = dp_wlan_mpdu (DP_WLAN_MAC_DATA, header, 24, body, 100,
+                                   psdu, sizeof psdu);
   ok &= (len == 128);
 
   /* 2-3. 16-QAM at code rate 3/4 (36 Mb/s): how many Data symbols, how many

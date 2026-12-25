@@ -16,8 +16,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "doppler/wfm/wfm_keywords.h" /* wfm_keyword_t */
-#include "doppler/wfm_writer/wfm_writer_core.h"   /* wfm_filetype_t */
+#include "doppler/wfm/wfm_keywords.h" /* dp_wfm_keyword_t */
+#include "doppler/wfm_writer/wfm_writer_core.h"   /* dp_wfm_filetype_t */
 #include "doppler/dp_interrupt_guard/dp_interrupt_guard_core.h"
 
 #ifdef __cplusplus
@@ -25,67 +25,67 @@ extern "C"
 {
 #endif
 
-  typedef struct wfm_reader_state dp_wfm_reader_state_t;
+  typedef struct dp_wfm_reader_state dp_wfm_reader_state_t;
 
 
   typedef enum
   {
-    WFM_MODE_COMPLEX = 0, 
-    WFM_MODE_SCALAR = 1   
-  } wfm_mode_t;
+    DP_WFM_MODE_COMPLEX = 0, 
+    DP_WFM_MODE_SCALAR = 1   
+  } dp_wfm_mode_t;
 
   typedef enum
   {
-    WFM_FC_NONE = 0,      
-    WFM_FC_FREQ,          
-    WFM_FC_RF_FREQ,       
-    WFM_FC_CENTER_FREQ,   
-    WFM_FC_F_C,           
-    WFM_FC_SIGMF          
-  } wfm_fc_source_t;
+    DP_WFM_FC_NONE = 0,      
+    DP_WFM_FC_FREQ,          
+    DP_WFM_FC_RF_FREQ,       
+    DP_WFM_FC_CENTER_FREQ,   
+    DP_WFM_FC_F_C,           
+    DP_WFM_FC_SIGMF          
+  } dp_wfm_fc_source_t;
 
   typedef enum
   {
-    WFM_FS_NONE = 0,    
-    WFM_FS_BLUE_XDELTA, 
-    WFM_FS_SIGMF        
-  } wfm_fs_source_t;
+    DP_WFM_FS_NONE = 0,    
+    DP_WFM_FS_BLUE_XDELTA, 
+    DP_WFM_FS_SIGMF        
+  } dp_wfm_fs_source_t;
 
   typedef enum
   {
-    WFM_T0_NONE = 0,      
-    WFM_T0_BLUE_TIMECODE, 
-    WFM_T0_SIGMF          
+    DP_WFM_T0_NONE = 0,      
+    DP_WFM_T0_BLUE_TIMECODE, 
+    DP_WFM_T0_SIGMF          
     /* The SigMF spelling is an ISO 8601 string, parsed by
        dp_isotime_parse(). A stamp carrying no zone is REFUSED there rather
-       than read as UTC, so such a capture still reports WFM_T0_NONE: being
+       than read as UTC, so such a capture still reports DP_WFM_T0_NONE: being
        wrong by hours looks authoritative in a way that reporting nothing
        does not. */
-  } wfm_t0_source_t;
+  } dp_wfm_t0_source_t;
 
   typedef enum
   {
-    WFM_FOLLOW_NONE = 0,    
-    WFM_FOLLOW_EOF,         
-    WFM_FOLLOW_TIMEOUT,     
-    WFM_FOLLOW_INTERRUPTED  
-  } wfm_follow_end_t;
+    DP_WFM_FOLLOW_NONE = 0, 
+    DP_WFM_FOLLOW_EOF,     
+    DP_WFM_FOLLOW_TIMEOUT, 
+    DP_WFM_FOLLOW_INTERRUPTED 
+  } dp_wfm_follow_end_t;
 
   /* SSOT: enum=reader_stype */
   typedef enum
   {
-    WFM_READER_STYPE_AUTO = -1,
-    WFM_READER_STYPE_CF32 = 0,  
-    WFM_READER_STYPE_CF64,      
-    WFM_READER_STYPE_CI32,      
-    WFM_READER_STYPE_CI16,      
-    WFM_READER_STYPE_CI8,       
-    WFM_READER_STYPE_F32,       
-    WFM_READER_STYPE_F64,       
-    WFM_READER_STYPE_I32,       
-    WFM_READER_STYPE_I16,       
-    WFM_READER_STYPE_I8         
-  } wfm_reader_stype_t;
+    DP_WFM_READER_STYPE_AUTO = -1,
+    DP_WFM_READER_STYPE_CF32 = 0,  
+    DP_WFM_READER_STYPE_CF64,      
+    DP_WFM_READER_STYPE_CI32,      
+    DP_WFM_READER_STYPE_CI16,      
+    DP_WFM_READER_STYPE_CI8,       
+    DP_WFM_READER_STYPE_F32,       
+    DP_WFM_READER_STYPE_F64,       
+    DP_WFM_READER_STYPE_I32,       
+    DP_WFM_READER_STYPE_I16,       
+    DP_WFM_READER_STYPE_I8         
+  } dp_wfm_reader_stype_t;
 
   typedef struct
   {
@@ -101,14 +101,14 @@ extern "C"
     int    fs_source;   
     double t0_unix_sec; 
     int    t0_source;   
-  } wfm_reader_info_t;
+  } dp_wfm_reader_info_t;
 
 dp_wfm_reader_state_t *dp_wfm_reader_create(const char *path, int sample_type, int endian);
 
 dp_wfm_reader_state_t *dp_wfm_reader_create_interruptible(const char *path, int sample_type, int endian);
 
 
-  void dp_wfm_reader_info (const dp_wfm_reader_state_t *r, wfm_reader_info_t *info);
+  void dp_wfm_reader_info (const dp_wfm_reader_state_t *r, dp_wfm_reader_info_t *info);
 
 size_t dp_wfm_reader_read(dp_wfm_reader_state_t *state, size_t n,
                        float _Complex *out, size_t max_out);
@@ -119,22 +119,22 @@ size_t dp_wfm_reader_num_keywords(const dp_wfm_reader_state_t *state);
 
 char *dp_wfm_reader_get_annotations(const dp_wfm_reader_state_t *state);
 
-  const wfm_keyword_t *dp_wfm_reader_keyword (const dp_wfm_reader_state_t *r, size_t i);
+  const dp_wfm_keyword_t *dp_wfm_reader_keyword (const dp_wfm_reader_state_t *r, size_t i);
 
 const char *dp_wfm_reader_keyword_tag(const dp_wfm_reader_state_t *state, size_t i);
 
   size_t dp_wfm_reader_num_header_fields(const dp_wfm_reader_state_t *state);
 
-  const wfm_keyword_t *dp_wfm_reader_header_field(const dp_wfm_reader_state_t *state,
+  const dp_wfm_keyword_t *dp_wfm_reader_header_field(const dp_wfm_reader_state_t *state,
                                                size_t i);
 
   const char *dp_wfm_reader_header_tag(const dp_wfm_reader_state_t *state, size_t i);
 
-  const wfm_keyword_t *
+  const dp_wfm_keyword_t *
   dp_wfm_reader_find_header_field(const dp_wfm_reader_state_t *state,
                                const char *name);
 
-  const wfm_keyword_t *dp_wfm_reader_find_keyword (const dp_wfm_reader_state_t *r,
+  const dp_wfm_keyword_t *dp_wfm_reader_find_keyword (const dp_wfm_reader_state_t *r,
                                                 const char        *tag);
 
 void dp_wfm_reader_reset(dp_wfm_reader_state_t *state);

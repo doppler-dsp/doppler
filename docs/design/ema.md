@@ -394,11 +394,11 @@ ______________________________________________________________________
 
 The primitive ships, and **every site that can use it now does.**
 
-| site                               | form was      | status                            |
-| ---------------------------------- | ------------- | --------------------------------- |
-| `agc_core.c` power detector        | incremental   | migrated; pole now exact at `d=1` |
+| site                                  | form was      | status                            |
+| ------------------------------------- | ------------- | --------------------------------- |
+| `agc_core.c` power detector           | incremental   | migrated; pole now exact at `d=1` |
 | `acc_trace_core.c` `DP_ACC_TRACE_EXP` | two-product   | migrated; more accurate           |
-| `detection_core.h` `det_ema_alpha` | sizes it only | n/a — never ran the recursion     |
+| `detection_core.h` `det_ema_alpha`    | sizes it only | n/a — never ran the recursion     |
 
 Both changed behaviour, as predicted:
 

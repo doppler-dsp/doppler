@@ -47,8 +47,8 @@ static const char *why;
 static dp_wfm_synth_state_t *
 line_synth (void)
 {
-  return dp_wfm_synth_create (DP_WFM_SYNTH_BITS, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0,
-                              0, 0.0);
+  return dp_wfm_synth_create (DP_WFM_SYNTH_BITS, 1e6, 0.0, 200.0, 0, 1, 1, 7,
+                              0, 0, 0.0);
 }
 
 /* n samples, sliced back to bits: > 0.5 is a one. Returns 0, or -1 when a
@@ -132,8 +132,9 @@ test_silence_not_held (void)
   dp_wfm_data_src_t *src = dp_wfm_data_create ("0xFF", NULL, 8, NULL, &why);
   DP_REQUIRE_MSG (src != NULL, why);
   dp_wfm_synth_state_t *s = line_synth ();
-  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 1)
-              == 0);
+  DP_REQUIRE (
+      dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 1)
+      == 0);
   float _Complex x[24];
   dp_wfm_synth_steps (s, x, 24);
   for (size_t i = 0; i < 8; i++)
@@ -210,8 +211,9 @@ test_straddle (void)
   dp_wfm_data_src_t *src = dp_wfm_data_create_fd (p[0], 10, "0", &why);
   DP_REQUIRE_MSG (src != NULL, why);
   dp_wfm_synth_state_t *s = line_synth ();
-  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 0)
-              == 0);
+  DP_REQUIRE (
+      dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 0)
+      == 0);
   uint8_t got[36];
   DP_REQUIRE (read_bits (s, got, sizeof got) == 0);
   static const uint8_t want[36]
@@ -236,8 +238,9 @@ test_symbol_straddle (void)
       = dp_wfm_data_create ("0101100111001011111", NULL, 7, "0", &why);
   DP_REQUIRE_MSG (src != NULL, why);
   dp_wfm_synth_state_t *s = line_synth ();
-  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 2)
-              == 0);
+  DP_REQUIRE (
+      dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 2)
+      == 0);
 
   /* The reference: 19 bits and 2 of fill, as one pattern, at qpsk. */
   static const uint8_t cat[21]
@@ -260,8 +263,8 @@ test_symbol_straddle (void)
 static int
 test_contract (void)
 {
-  dp_wfm_frame_desc_t      plain;
-  const dp_wfm_seq_t       lit = { .kind = DP_WFM_SEQ_DOTTED, .len = 8 };
+  dp_wfm_frame_desc_t   plain;
+  const dp_wfm_seq_t    lit = { .kind = DP_WFM_SEQ_DOTTED, .len = 8 };
   dp_wfm_synth_state_t *s   = line_synth ();
   DP_REQUIRE (dp_wfm_frame_fixed (&plain, NULL, 0, NULL, &lit, 0) == 0);
   DP_CHECK_MSG (dp_wfm_synth_attach_data (
@@ -405,8 +408,9 @@ test_state_refusals (void)
   dp_wfm_data_src_t *src = dp_wfm_data_create_fd (p[0], 16, "10", &why);
   DP_REQUIRE_MSG (src != NULL, why);
   s = line_synth ();
-  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 1)
-              == 0);
+  DP_REQUIRE (
+      dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 1)
+      == 0);
   r = dp_wfm_synth_state_refusal (s);
   DP_CHECK_MSG (
       r != NULL

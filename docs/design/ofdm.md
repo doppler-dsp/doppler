@@ -112,18 +112,18 @@ proven.
 
 ## 3. What exists, and what does not
 
-| piece                               | state                                          | where                                          |
-| ----------------------------------- | ---------------------------------------------- | ---------------------------------------------- |
-| inverse transform, any length       | exists                                         | `fft`: `dp_fft_create`, `dp_fft_execute_cf32`  |
-| scrambler sequence                  | exists                                         | `pn`                                           |
+| piece                               | state                                             | where                                          |
+| ----------------------------------- | ------------------------------------------------- | ---------------------------------------------- |
+| inverse transform, any length       | exists                                            | `fft`: `dp_fft_create`, `dp_fft_execute_cf32`  |
+| scrambler sequence                  | exists                                            | `pn`                                           |
 | convolutional code, with puncturing | built (#3113); the pattern is in `dp_conv_code_t` | `conv`, `conv_enc`, `viterbi`                  |
-| interleaver, first permutation      | exists                                         | `dp_interleave_index`                          |
-| BPSK and QPSK map                   | exists                                         | `mpsk`: `dp_mpsk_map`                          |
-| 16- to 1024-point QAM map           | built (#3115)                                  | `mpsk` module: `qam_map`, `qam_demap`          |
-| parametric CRC                      | built (#3116)                                  | the parametric CRC header, beside `dp_crc16.h` |
-| the modulator and its layout        | exists                                         | `ofdm_core.h`: this page                       |
-| a complex-envelope PAPR             | absent                                         | `dp_tonemeas_time_stats` is real-valued only   |
-| EVM of an OFDM grid                 | absent                                         | a measurement, with the modulator's report     |
+| interleaver, first permutation      | exists                                            | `dp_interleave_index`                          |
+| BPSK and QPSK map                   | exists                                            | `mpsk`: `dp_mpsk_map`                          |
+| 16- to 1024-point QAM map           | built (#3115)                                     | `mpsk` module: `qam_map`, `qam_demap`          |
+| parametric CRC                      | built (#3116)                                     | the parametric CRC header, beside `dp_crc16.h` |
+| the modulator and its layout        | exists                                            | `ofdm_core.h`: this page                       |
+| a complex-envelope PAPR             | absent                                            | `dp_tonemeas_time_stats` is real-valued only   |
+| EVM of an OFDM grid                 | absent                                            | a measurement, with the modulator's report     |
 
 What the built pieces are, as this page uses them:
 

@@ -187,8 +187,8 @@ costas_state_ok (const dp_costas_state_t *s)
  * snapshot costas_state_ok() rejects refused untouched (see
  * DP_DEFINE_POD_STATE_TLM_CHECKED in dp_state.h). */
 DP_DEFINE_POD_STATE_TLM_CHECKED (dp_costas, dp_costas_state_t,
-                                 DP_COSTAS_STATE_MAGIC, DP_COSTAS_STATE_VERSION, tlm,
-                                 costas_state_ok)
+                                 DP_COSTAS_STATE_MAGIC,
+                                 DP_COSTAS_STATE_VERSION, tlm, costas_state_ok)
 
 int
 dp_costas_configure (dp_costas_state_t *state, double bn, double zeta)

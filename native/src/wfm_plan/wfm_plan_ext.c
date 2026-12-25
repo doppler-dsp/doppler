@@ -199,8 +199,8 @@ jm_capsule_lend (void *ptr, const char *name, PyObject *owner)
 typedef struct
 {
   PyObject_HEAD dp_wfm_plan_t *h;
-  int                       closed;
-  jm_inflight_t             _jm_inflight; /* gh-2272: GIL-free calls running */
+  int                          closed;
+  jm_inflight_t _jm_inflight; /* gh-2272: GIL-free calls running */
 } PlanObject;
 
 static int
@@ -776,7 +776,8 @@ wfm_plan_PlanFromBlob (PyObject *_mod, PyObject *args)
   Py_ssize_t  blob_len = 0;
   if (!PyArg_ParseTuple (args, "y#", &blob, &blob_len))
     return NULL;
-  dp_wfm_plan_t *_h = dp_wfm_plan_restore ((const void *)blob, (size_t)blob_len);
+  dp_wfm_plan_t *_h
+      = dp_wfm_plan_restore ((const void *)blob, (size_t)blob_len);
   if (!_h)
     {
       PyErr_SetString (PyExc_ValueError, "PlanFromBlob failed");

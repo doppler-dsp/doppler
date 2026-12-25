@@ -9,8 +9,8 @@
 
 ```C++
 
-#ifndef DDC_PRIVATE_H
-#define DDC_PRIVATE_H
+#ifndef DP_DDC_PRIVATE_H
+#define DP_DDC_PRIVATE_H
 
 #include "doppler/ddc/ddc_core.h"
 
@@ -30,7 +30,7 @@ size_t dp__ddc_execute_ctrl_push_pos (dp_ddc_state_t *s, float _Complex x,
 }
 #endif
 
-#endif /* DDC_PRIVATE_H */
+#endif /* DP_DDC_PRIVATE_H */
 ```
 
 

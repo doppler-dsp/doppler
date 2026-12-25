@@ -316,10 +316,10 @@ set_segments (dp_dll_state_t *s, size_t segments)
   s->segments  = segments ? segments : 1;
   s->seg_chips = (double)s->sf / (double)s->segments;
   s->seg_norm  = (double)s->sf * s->sps / (double)s->segments;
-  /* The steer's gain table (dp_dll_steer): how the loop filter's output reaches
-     the code NCO. The filter's contract (loop_filter_core.h) is a unit-gain
-     actuator, so one unit of its output moves the code phase by one chip
-     per update, for the integrator as for the proportional term. The
+  /* The steer's gain table (dp_dll_steer): how the loop filter's output
+     reaches the code NCO. The filter's contract (loop_filter_core.h) is a
+     unit-gain actuator, so one unit of its output moves the code phase by one
+     chip per update, for the integrator as for the proportional term. The
      coherent full-epoch loop (`segments == 1`) updates once per period, so a
      phase_inc change of `delta` cycles per sample held for `tsamps` samples
      moves the phase by `delta * tsamps * sf` chips: both terms take
@@ -719,7 +719,8 @@ dp_dll_state_bytes (const dp_dll_state_t *s)
 void
 dp_dll_get_state (const dp_dll_state_t *s, void *blob)
 {
-  DP_GET_OPEN (DP_DLL_STATE_MAGIC, DP_DLL_STATE_VERSION, dp_dll_state_bytes (s));
+  DP_GET_OPEN (DP_DLL_STATE_MAGIC, DP_DLL_STATE_VERSION,
+               dp_dll_state_bytes (s));
   /* Snapshot the struct but NULL the borrowed `code` pointer + its ownership,
    * and the seven segments>1 buffer pointers (six packed separately below;
    * `sums` is pure epoch-local scratch, never meaningful across calls, so
@@ -764,7 +765,8 @@ dp_dll_get_state (const dp_dll_state_t *s, void *blob)
 int
 dp_dll_set_state (dp_dll_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (DP_DLL_STATE_MAGIC, DP_DLL_STATE_VERSION, dp_dll_state_bytes (s));
+  DP_SET_OPEN (DP_DLL_STATE_MAGIC, DP_DLL_STATE_VERSION,
+               dp_dll_state_bytes (s));
   /* DECODE into a temporary, CHECK it whole, then COMMIT: nothing of `s`,
      pointer or value, is written before the last check that can refuse
      (doppler#2092). It used to read the struct straight into `s` and check
@@ -1186,14 +1188,14 @@ dll_block (dp_dll_state_t *s, const float _Complex *x, size_t x_len, size_t *n)
  * capacity is at least the bound AND the rate has stayed within the headroom
  * all call can only mean the bound is wrong: that aborts. The rate is read
  * at entry and after each steer, the only places it changes within a call:
- * the increment's one writer is dp_dll_set_inc(), called only by dp_dll_steer(),
- * and this kernel reaches dp_dll_steer() three ways -- dp_dll_update() at one
- * segment, the look-back's steer at several, and aid_look()'s window steer
- * once a symbol period is set. A steer site that skipped the re-read would
- * keep a rate the aid had pushed past the headroom reading as inside it,
- * and abort on a drop the header accepts (#3385's coverage run, an aided
- * Dll at rate aid 4).
- * Release builds compile all of it away. */
+ * the increment's one writer is dp_dll_set_inc(), called only by
+ * dp_dll_steer(), and this kernel reaches dp_dll_steer() three ways --
+ * dp_dll_update() at one segment, the look-back's steer at several, and
+ * aid_look()'s window steer once a symbol period is set. A steer site that
+ * skipped the re-read would keep a rate the aid had pushed past the headroom
+ * reading as inside it, and abort on a drop the header accepts (#3385's
+ * coverage run, an aided Dll at rate aid 4). Release builds compile all of it
+ * away. */
 #ifndef NDEBUG
 static int
 dll_rate_in_headroom (const dp_dll_state_t *s)
@@ -1452,7 +1454,7 @@ dll_steps_impl (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
                      essentially every epoch). */
                   double best_mag = best_abs * tsamps;
                   dp_dll_steer (state, (double)me * me, (double)ml * ml,
-                             best_mag * best_mag);
+                                best_mag * best_mag);
                   DLL_BOUND_STEERED (state);
                 }
 
@@ -1612,13 +1614,13 @@ dp_dll_set_coast (dp_dll_state_t *state, int coast)
 void
 dp_dll_set_rate_aid (dp_dll_state_t *state, double rate_aid)
 {
-  /* Just stores the bias; the next dp_dll_update()/dp_dll_steps() period boundary
-     folds it into phase_inc (inv_tsamps*(1+rate_aid) + ctrl). Deliberately
-     does NOT touch phase_inc here, so this is safe to call every period for
-     continuous aiding without clobbering the loop's own steering -- a fresh
-     DLL simply drifts for at most one (sub-chip) period before the first
-     update applies the aid. code_rate (the loop's own ratio observable) is
-     left untouched. A HELD loop's steer converts its held rate, aid
+  /* Just stores the bias; the next dp_dll_update()/dp_dll_steps() period
+     boundary folds it into phase_inc (inv_tsamps*(1+rate_aid) + ctrl).
+     Deliberately does NOT touch phase_inc here, so this is safe to call every
+     period for continuous aiding without clobbering the loop's own steering --
+     a fresh DLL simply drifts for at most one (sub-chip) period before the
+     first update applies the aid. code_rate (the loop's own ratio observable)
+     is left untouched. A HELD loop's steer converts its held rate, aid
      included, at every period boundary, so a holder refreshing the Doppler
      it holds sees the code rate follow at the next one -- and refreshing it
      many times within a period changes nothing a conversion carries. */

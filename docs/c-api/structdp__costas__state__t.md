@@ -53,7 +53,7 @@ _Costas loop state._ [More...](#detailed-description)
 |  float \_Complex | [**prev**](#variable-prev)  <br> |
 |  double | [**seed\_norm\_freq**](#variable-seed_norm_freq)  <br> |
 |  [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) | [**sf**](#variable-sf)  <br> |
-|  [**costas\_tlm\_t**](structcostas__tlm__t.md) | [**tlm**](#variable-tlm)  <br> |
+|  [**dp\_costas\_tlm\_t**](structdp__costas__tlm__t.md) | [**tlm**](#variable-tlm)  <br> |
 |  size\_t | [**tsamps**](#variable-tsamps)  <br> |
 |  double | [**zeta**](#variable-zeta)  <br> |
 
@@ -425,7 +425,7 @@ dp_state_filter_state_t dp_costas_state_t::sf;
 ### variable tlm 
 
 ```C++
-costas_tlm_t dp_costas_state_t::tlm;
+dp_costas_tlm_t dp_costas_state_t::tlm;
 ```
 
 

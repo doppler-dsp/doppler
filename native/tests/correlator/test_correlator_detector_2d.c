@@ -1,7 +1,7 @@
 #include "doppler/correlator/correlator_core.h"
 
-/* correlator_private.h needs dp_det_noise_mode_t from the header above, and the
-   include sorter would put it first; its own block keeps the order. */
+/* correlator_private.h needs dp_det_noise_mode_t from the header above, and
+   the include sorter would put it first; its own block keeps the order. */
 #include "doppler/correlator/correlator_private.h"
 
 #include "dp_chunk_inv.h"
@@ -24,7 +24,7 @@ typedef struct
 {
   const float _Complex *ref;
   size_t                dwell, noise_lo, noise_hi;
-  dp_det_noise_mode_t      noise_mode;
+  dp_det_noise_mode_t   noise_mode;
   float                 threshold;
 } ci_d2_cfg_t;
 
@@ -210,8 +210,8 @@ _scan_oracle (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
   return best;
 }
 
-/* dp_det_peak_tops() and dp_det_peak_next(), the search's peak list, against the
-   rescan they replaced: every pick is _scan_oracle()'s over the whole
+/* dp_det_peak_tops() and dp_det_peak_next(), the search's peak list, against
+   the rescan they replaced: every pick is _scan_oracle()'s over the whole
    surface under the same mask, zones and all, until the surface runs out.
 
    A surface is CHUNKS equal runs of whole rows, as a many-tile search cuts
@@ -292,11 +292,11 @@ _kept_blocks_check (void)
               was_stale[b] = tops[b] > v;
             }
           dp_det_peak_pick_t pick = { CELLS, -INFINITY };
-          float           before[CHUNKS * NB];
+          float              before[CHUNKS * NB];
           memcpy (before, tops, sizeof before);
           for (size_t r = 0; r < CHUNKS; r++)
-            dp_det_peak_next (surf, mask, r * LEN, (r + 1) * LEN, tops + r * NB,
-                           &pick);
+            dp_det_peak_next (surf, mask, r * LEN, (r + 1) * LEN,
+                              tops + r * NB, &pick);
           const size_t want = _scan_oracle (surf, mask, 0, CELLS);
           picks++;
           wrong += pick.cell != want
@@ -407,13 +407,14 @@ _test_detector_blob (void)
      blob carries, so a refusal is that key's. */
   struct
   {
-    const char      *key;
-    size_t           lo_a, hi_a, lo_b, hi_b;
+    const char         *key;
+    size_t              lo_a, hi_a, lo_b, hi_b;
     dp_det_noise_mode_t m_a, m_b;
   } pairs[] = {
     { "noise_lo", 1, BN - 1, 2, BN - 1, DP_DET_NOISE_MEAN, DP_DET_NOISE_MEAN },
     { "noise_hi", 1, BN - 1, 1, BN - 2, DP_DET_NOISE_MEAN, DP_DET_NOISE_MEAN },
-    { "noise_mode", 1, BN - 1, 1, BN - 1, DP_DET_NOISE_MEAN, DP_DET_NOISE_MAX },
+    { "noise_mode", 1, BN - 1, 1, BN - 1, DP_DET_NOISE_MEAN,
+      DP_DET_NOISE_MAX },
   };
   for (size_t p = 0; p < sizeof pairs / sizeof pairs[0]; p++)
     {
@@ -595,8 +596,8 @@ _test_flavor_refusals (void)
       dp_correlator_state_t *d
           = one ? dp_correlator_create_detector_1d (ref, RN, 2, 1, RN - 1,
                                                     DP_DET_NOISE_MEAN, 0.0f, 1)
-                : dp_correlator_create_detector_2d (ref, RY, RX, 2, 1, RN - 1,
-                                                    DP_DET_NOISE_MEAN, 0.0f, 1);
+                : dp_correlator_create_detector_2d (
+                      ref, RY, RX, 2, 1, RN - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
       DP_REQUIRE (d);
       size_t               calls = 0;
       dp_correlator_fold_t fold  = { _noop_fold, &calls };
@@ -1063,14 +1064,15 @@ main (void)
   {
     const float v[10]
         = { 4.0f, -1.0f, 9.0f, 2.5f, 7.0f, 0.0f, 3.0f, 8.0f, 5.5f, 1.0f };
-    float                  scratch[10];
+    float                     scratch[10];
     const dp_det_noise_mode_t modes[4]
-        = { DP_DET_NOISE_MEAN, DP_DET_NOISE_MEDIAN, DP_DET_NOISE_MIN, DP_DET_NOISE_MAX };
+        = { DP_DET_NOISE_MEAN, DP_DET_NOISE_MEDIAN, DP_DET_NOISE_MIN,
+            DP_DET_NOISE_MAX };
     for (int m = 0; m < 4; m++)
       {
         const float want = _agg (v, 2, 8, modes[m]);
-        DP_CHECK_NEAR (dp_det_noise_estimate (v, 2, 8, scratch, modes[m]), want,
-                       1e-6f);
+        DP_CHECK_NEAR (dp_det_noise_estimate (v, 2, 8, scratch, modes[m]),
+                       want, 1e-6f);
         if (modes[m] != DP_DET_NOISE_MEDIAN)
           DP_CHECK_NEAR (dp_det_noise_chunk (v, 2, 8, modes[m]), want, 1e-6f);
         /* An empty range (lo > hi) aggregates to 0, scratch or not. */
@@ -1375,16 +1377,18 @@ main (void)
         float        s2[32];
         for (size_t k = 0; k < n; k++)
           s2[k] = 1.0f;
-        s2[13]        = 5.0f;
-        s2[0]         = NAN;
+        s2[13]           = 5.0f;
+        s2[0]            = NAN;
         dp_det_peak_t pk = { 0 };
-        DP_CHECK (dp_det_peak_list (s2, ny, nx, -1.0f, 0, 0, NULL, &pk, 1) == 1);
+        DP_CHECK (dp_det_peak_list (s2, ny, nx, -1.0f, 0, 0, NULL, &pk, 1)
+                  == 1);
         DP_CHECK (pk.row == 13 / nx && pk.col == 13 % nx);
         DP_CHECK (pk.value == 5.0f);
         s2[0]  = 1.0f;
         s2[14] = NAN;
         pk     = (dp_det_peak_t){ 0 };
-        DP_CHECK (dp_det_peak_list (s2, ny, nx, -1.0f, 0, 0, NULL, &pk, 1) == 1);
+        DP_CHECK (dp_det_peak_list (s2, ny, nx, -1.0f, 0, 0, NULL, &pk, 1)
+                  == 1);
         DP_CHECK (pk.row == 13 / nx && pk.col == 13 % nx);
         DP_CHECK (pk.value == 5.0f);
       }

@@ -99,8 +99,8 @@ _Scale-and-saturate float to Q15-in-uint64 converter._ [More...](#detailed-descr
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**F32\_TO\_I16U64\_STATE\_MAGIC**](f32__to__i16u64__core_8h.md#define-f32_to_i16u64_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F','U','6','4')`<br>_State-blob magic for F32ToI16U64 (FourCC "FU64")._  |
-| define  | [**F32\_TO\_I16U64\_STATE\_VERSION**](f32__to__i16u64__core_8h.md#define-f32_to_i16u64_state_version)  `1u`<br>_State-blob layout version for F32ToI16U64._  |
+| define  | [**DP\_F32\_TO\_I16U64\_STATE\_MAGIC**](f32__to__i16u64__core_8h.md#define-dp_f32_to_i16u64_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F','U','6','4')`<br>_State-blob magic for F32ToI16U64 (FourCC "FU64")._  |
+| define  | [**DP\_F32\_TO\_I16U64\_STATE\_VERSION**](f32__to__i16u64__core_8h.md#define-dp_f32_to_i16u64_state_version)  `1u`<br>_State-blob layout version for F32ToI16U64._  |
 
 ## Detailed Description
 
@@ -452,11 +452,11 @@ Applies step() to every element. The `clipped` flag is updated cumulatively acro
 
 
 
-### define F32\_TO\_I16U64\_STATE\_MAGIC 
+### define DP\_F32\_TO\_I16U64\_STATE\_MAGIC 
 
 _State-blob magic for F32ToI16U64 (FourCC "FU64")._ 
 ```C++
-#define F32_TO_I16U64_STATE_MAGIC `DP_FOURCC ('F','U','6','4')`
+#define DP_F32_TO_I16U64_STATE_MAGIC `DP_FOURCC ('F','U','6','4')`
 ```
 
 
@@ -466,11 +466,11 @@ _State-blob magic for F32ToI16U64 (FourCC "FU64")._
 
 
 
-### define F32\_TO\_I16U64\_STATE\_VERSION 
+### define DP\_F32\_TO\_I16U64\_STATE\_VERSION 
 
 _State-blob layout version for F32ToI16U64._ 
 ```C++
-#define F32_TO_I16U64_STATE_VERSION `1u`
+#define DP_F32_TO_I16U64_STATE_VERSION `1u`
 ```
 
 

@@ -26,8 +26,8 @@
 extern "C" {
 #endif
 
-#define COSTAS_EPS 1e-12f
-#define COSTAS_LOCK_ALPHA 0.1
+#define DP_COSTAS_EPS 1e-12f
+#define DP_COSTAS_LOCK_ALPHA 0.1
 
 typedef struct {
     dp_tlm_t *ctx;     
@@ -38,7 +38,7 @@ typedef struct {
     int32_t id_nco;    
     int32_t id_freq_rate; 
     int32_t id_order;  
-} costas_tlm_t;
+} dp_costas_tlm_t;
 
 typedef struct {
     dp_lo_state_t nco;          
@@ -57,7 +57,7 @@ typedef struct {
     double lock_metric;      
     dp_lockdet_state_t lock;    
     double last_error;       
-    costas_tlm_t tlm;        
+    dp_costas_tlm_t tlm; 
     /* The third-order filter and the order sit LAST, after every field the
        per-sample loop touches (nco, tsamps, acc, acc_n): appended here they
        leave each of those at the offset it had before order 3 existed, so
@@ -72,16 +72,16 @@ void dp_costas_init(dp_costas_state_t *s, double bn, double zeta,
 
 #ifndef __cplusplus
 JM_FORCEINLINE JM_HOT float _Complex
-costas_wipeoff(dp_costas_state_t *s, float _Complex x)
+dp_costas_wipeoff(dp_costas_state_t *s, float _Complex x)
 {
-    return x * conjf(lo_step(&s->nco));
+    return x * conjf(dp_lo_step(&s->nco));
 }
 
 JM_FORCEINLINE JM_HOT void
-costas_update(dp_costas_state_t *s, float _Complex P)
+dp_costas_update(dp_costas_state_t *s, float _Complex P)
 {
     float reP = crealf(P), imP = cimagf(P);
-    float aP = cabsf(P) + COSTAS_EPS;
+    float aP = cabsf(P) + DP_COSTAS_EPS;
     double e = (double)(((reP >= 0.0f) ? imP : -imP) / aP);
     s->last_error = e;
     /* FLL assist: a decision-directed cross-product frequency discriminator
@@ -98,7 +98,7 @@ costas_update(dp_costas_state_t *s, float _Complex P)
         float ic = reP * sc, qc = imP * sc;       /* data-wiped current */
         float ip = rpr * sp, qp = ipr * sp;       /* data-wiped previous */
         float cross = ip * qc - qp * ic;          /* Im(conj(prev)*cur) */
-        float apr = cabsf(s->prev) + COSTAS_EPS;
+        float apr = cabsf(s->prev) + DP_COSTAS_EPS;
         double freq_err = (double)cross / ((double)aP * (double)apr);
         s->lf.integ += s->k_fll * freq_err;
     }
@@ -124,11 +124,12 @@ costas_update(dp_costas_state_t *s, float _Complex P)
     dp_lo_set_norm_freq(&s->nco, car_w / (2.0 * M_PI));
     /* proportional phase nudge: kp*e radians -> cycles -> uint32 phase
      * delta, via the one shared primitive (a bare truncating cast here
-     * is UB on a negative value -- see nco_norm_freq_to_inc()'s own doc). */
-    s->nco.phase += nco_norm_phase_to_word ((kp * e) / (2.0 * M_PI));
+     * is UB on a negative value -- see dp_nco_norm_freq_to_inc()'s own doc).
+     * */
+    s->nco.phase += dp_nco_norm_phase_to_word ((kp * e) / (2.0 * M_PI));
     /* lock metric: |Re|/|P| EMA (1 = phase-locked BPSK, ~0 = no carrier) */
     double inst = (double)(fabsf(reP) / aP);
-    s->lock_metric += COSTAS_LOCK_ALPHA * (inst - s->lock_metric);
+    s->lock_metric += DP_COSTAS_LOCK_ALPHA * (inst - s->lock_metric);
     /* verify-counted decision on the smoothed metric (lockdet_core.h):
      * hysteresis keeps a metric grazing the threshold from chattering
      * `locked`. Inline POD step — no call, one branch per symbol. */
@@ -147,8 +148,8 @@ void dp_costas_tlm_flush(const dp_costas_state_t *s);
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Pointer-free POD struct (embedded NCO + loop filter + I&D accumulators), so
  * a whole-struct snapshot resumes the loop exactly. */
-#define COSTAS_STATE_MAGIC DP_FOURCC('C', 'S', 'T', 'S')
-#define COSTAS_STATE_VERSION 5u /* v5: LockDet's stated rates (#4046); v4: sf + order */
+#define DP_COSTAS_STATE_MAGIC DP_FOURCC('C', 'S', 'T', 'S')
+#define DP_COSTAS_STATE_VERSION 5u /* v5: LockDet's stated rates (#4046); v4: sf + order */
 
 size_t dp_costas_state_bytes(const dp_costas_state_t *state);
 void dp_costas_get_state(const dp_costas_state_t *state, void *blob);

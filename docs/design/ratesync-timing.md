@@ -700,9 +700,9 @@ refuse, since refusing would drop the input. Pinned by
 | `ted`                               | error                         | outputs per symbol it needs | on                         |
 | ----------------------------------- | ----------------------------- | --------------------------- | -------------------------- |
 | `RATESYNC_TED_DERIVATIVE` (default) | `Re{ conj(y) dy }`            | 1                           | the optimum `h`, `dh`, `c` |
-| `DP_RATESYNC_TED_GARDNER`              | `Re{ conj(mid) (on - prev) }` | 2                           | the sampled arms           |
-| `DP_RATESYNC_TED_DTTL`                 | sign-sign                     | 2                           | the sampled arms           |
-| `DP_RATESYNC_TED_DTTL_INPHASE`         | sign-sign, the real rail only | 2                           | the sampled arms           |
+| `DP_RATESYNC_TED_GARDNER`           | `Re{ conj(mid) (on - prev) }` | 2                           | the sampled arms           |
+| `DP_RATESYNC_TED_DTTL`              | sign-sign                     | 2                           | the sampled arms           |
+| `DP_RATESYNC_TED_DTTL_INPHASE`      | sign-sign, the real rail only | 2                           | the sampled arms           |
 
 Each is divided by its slope at lock for random data, computed at
 construction from the tables (not measured, not fitted), so `bn` is the
@@ -955,7 +955,7 @@ the loop: the estimator's lead-in, the block, and the seed's two symbols.
 | new object    |                                                                              | the feedforward timing estimator, composed here                                                                                                                                                                    |
 | symbol out    | the arm's output, 0.88 to 0.96 of the symbol on a band-limited input (#3366) | `y` on the optimum arms: the symbol                                                                                                                                                                                |
 | Resampler     | one bank                                                                     | an optional second bank and a paired output                                                                                                                                                                        |
-| RateConverter | `rc_build_bank` samples or integrates the pulse                              | builds `h`, `dh`, `c` from the plan's derived response on an optimum kind (`DP_RC_ARM_SYMBOL`, `DP_RC_ARM_UNIT_NOISE`); the default `DP_RC_ARM_SAMPLED` keeps the sampled arms                                              |
+| RateConverter | `rc_build_bank` samples or integrates the pulse                              | builds `h`, `dh`, `c` from the plan's derived response on an optimum kind (`DP_RC_ARM_SYMBOL`, `DP_RC_ARM_UNIT_NOISE`); the default `DP_RC_ARM_SAMPLED` keeps the sampled arms                                     |
 | blob          | version N                                                                    | version N + 1: the acquisition's sums and state                                                                                                                                                                    |
 
 ### 9.6 The order of work

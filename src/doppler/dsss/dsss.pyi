@@ -2130,9 +2130,9 @@ class DsssReceiver:
         n : int
             MpskReceiver's terminal outputs per symbol (`m_out`): inside
             dp_ratesync_m_ok() (even, 2..8) and at most sps --
-            dp_mpsk_rx_m_out_ok(), the rule create()'s own derived `n` satisfies,
-            so get_n() always re-applies (doppler#2650). It need not divide
-            sps.
+            dp_mpsk_rx_m_out_ok(), the rule create()'s own derived `n`
+            satisfies, so get_n() always re-applies (doppler#2650). It need not
+            divide sps.
 
         Raises
         ------
@@ -2467,11 +2467,12 @@ class AsyncDsssReceiver:
         is accepted only while half the search's Doppler row, `chip_rate / (2 *
         code_len * coherent_bins)`, is inside the carrier loop's acquisition
         bound, DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ: that is `coherent_bins >=
-        DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)`, with `bn` the receiver's carrier
-        bandwidth (dp_async_dsss_receiver_carrier_bn()): 25 at 0.04, at any
-        chip rate. A receiver configured outside it (a one-epoch search, D = 1,
-        among them) is refused, and a blob in the refining state is refused by
-        set_state(). The name is a placeholder (async-dsss-receiver.md §4.4).
+        DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)`, with `bn` the receiver's
+        carrier bandwidth (dp_async_dsss_receiver_carrier_bn()): 25 at 0.04, at
+        any chip rate. A receiver configured outside it (a one-epoch search, D
+        = 1, among them) is refused, and a blob in the refining state is
+        refused by set_state(). The name is a placeholder
+        (async-dsss-receiver.md §4.4).
 
     Raises
     ------
@@ -2493,8 +2494,8 @@ class AsyncDsssReceiver:
         refine false needs a search at least 1 / bn code periods deep, bn the
         carrier loop's (about 101 / 135 at the 415.1-B-1 floor); a symbol of at
         least a code period; with refine, a fine hand-over whose estimate is
-        within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger
-        refine_max_error_db gives it fewer sums a code period)``.
+        within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a
+        larger refine_max_error_db gives it fewer sums a code period)``.
 
     Examples
     --------
@@ -2728,10 +2729,10 @@ class AsyncDsssReceiver:
         status().refused_hits, and the receiver goes back to searching (idle,
         in a pool), where seed() is accepted again. A false alarm ends that
         way, and so does a signal that has gone. A real signal can too: the
-        fine hand-over is designed to miss at most 1 - DP_ASYNC_DSSS_RX_FINE_P_HO
-        of them at the design C/N0, and misses more below it. The search
-        restarts at the sample tracking would have started from, and its first
-        dwell at the next block boundary
+        fine hand-over is designed to miss at most 1 -
+        DP_ASYNC_DSSS_RX_FINE_P_HO of them at the design C/N0, and misses more
+        below it. The search restarts at the sample tracking would have started
+        from, and its first dwell at the next block boundary
         (dp_async_dsss_receiver_get_coherent_bins()); from there it is the
         search any receiver on that stream runs. What the refine used, and what
         lies before the boundary, is not searched. A caller that seeds from its
@@ -3102,9 +3103,9 @@ class AsyncDsssReceiver:
         n : int
             MpskReceiver's terminal outputs per symbol (`m_out`): inside
             dp_ratesync_m_ok() (even, 2..8) and at most sps --
-            dp_mpsk_rx_m_out_ok(), the rule create()'s own derived `n` satisfies,
-            so get_n() always re-applies (doppler#2650). It need not divide
-            sps.
+            dp_mpsk_rx_m_out_ok(), the rule create()'s own derived `n`
+            satisfies, so get_n() always re-applies (doppler#2650). It need not
+            divide sps.
 
         Raises
         ------
@@ -3162,8 +3163,8 @@ class AsyncDsssReceiver:
         caller set for that block (dp_tlm_set_now()):
 
         - "<prefix>.state" -- where the call left the receiver, the
-          ASYNC_DSSS_RX_* value: 0 searching, 1 refining, 2 tracking, 3 idle (a
-          pooled receiver holding nothing), 4 lost (status().state);
+          DP_ASYNC_DSSS_RX_* value: 0 searching, 1 refining, 2 tracking, 3 idle
+          (a pooled receiver holding nothing), 4 lost (status().state);
         - "<prefix>.handover_hz" -- the Doppler the chain was built from, Hz
           (dp_async_dsss_receiver_get_doppler_hz()): 0 before a seed, the
           seed's while refining, the refined value from the hand-over on, and 0
@@ -3175,7 +3176,7 @@ class AsyncDsssReceiver:
           rate, so times chip_rate * spc for Hz;
         - "<prefix>.refused" -- the hits refused as seeds and the seeds the
           refine declined, so far (status().refused_hits);
-        - "<prefix>.ho_src" -- which estimate the live chain was built from, an
+        - "<prefix>.ho_src" -- which estimate the live chain was built from, a
           DP_ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2
           CarrierAcquisition's, 3 the fine estimate's);
         - "<prefix>.ref_fine.hz", ".snr_db", ".thr_db", ".n" -- the fine
@@ -3313,10 +3314,10 @@ class AsyncDsssReceiver:
           receiver whose refine runs it, the fine estimate off.
         - "<prefix>.state", "<prefix>.handover_hz", "<prefix>.refused",
           "<prefix>.ho_src", "<prefix>.cn0", "<prefix>.phase.car" and
-          "<prefix>.phase.code" -- the lifecycle (an dp_async_dsss_rx_state_t),
+          "<prefix>.phase.code" -- the lifecycle (a dp_async_dsss_rx_state_t),
           the Doppler the chain was built from (Hz), the refused hits, the
-          hand-over's source (DP_ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz) and
-          the loops' NCO phases (cycles, chips) at the call's first sample,
+          hand-over's source (DP_ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz)
+          and the loops' NCO phases (cycles, chips) at the call's first sample,
           once per steps() call;
         - "<prefix>.had_lock", "<prefix>.coast" and "<prefix>.hold" -- the loop
           control the receiver decides once a code period from the code and
@@ -3406,11 +3407,11 @@ class AsyncDsssReceiver:
         search is bit-identical at every count, so this changes the cost of a
         steps() call and nothing about its output.
 
-        A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS), or
-        the online cores when there are fewer, so a searching receiver may keep
-        up to four cores awake. Its workers start at its first steps() call, so
-        one set to 1 before that never starts any. 0 asks for every online
-        core.
+        A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS),
+        or the online cores when there are fewer, so a searching receiver may
+        keep up to four cores awake. Its workers start at its first steps()
+        call, so one set to 1 before that never starts any. 0 asks for every
+        online core.
 
         A pool that steps its receivers in parallel sets each one to 1. A
         mutator's value, so it travels in the state blob (#2022), in one place:
@@ -3500,8 +3501,9 @@ class AsyncDsssReceiver:
         ------
         ValueError
             If the C call returns a non-zero status. The exception message is
-            ``rank refused: it must be below DP_ASYNC_DSSS_RX_MAX_PEAKS (16), the
-            peaks a dwell reports``, with the return code appended (gh-869).
+            ``rank refused: it must be below DP_ASYNC_DSSS_RX_MAX_PEAKS (16),
+            the peaks a dwell reports``, with the return code appended
+            (gh-869).
 
         Examples
         --------
@@ -3537,8 +3539,8 @@ class AsyncDsssReceiver:
         ValueError
             If the C call returns a non-zero status. The exception message is
             ``exclusions refused: every phase must be finite, and at most
-            DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS (64) of them``, with the return code
-            appended (gh-869).
+            DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS (64) of them``, with the return
+            code appended (gh-869).
 
         Examples
         --------
@@ -3797,7 +3799,8 @@ class AsyncDsssReceiver:
     def lock_threshold(self) -> float:
         """The lock-metric threshold `symbol_locked` is declared strictly above
         and dropped under: the ratio noise passes once in 1 /
-        DP_ASYNC_DSSS_RX_SYM_LOCK_PFA blocks, never over DP_ASYNC_DSSS_RX_LOCK_UP.
+        DP_ASYNC_DSSS_RX_SYM_LOCK_PFA blocks, never over
+        DP_ASYNC_DSSS_RX_LOCK_UP.
         """
 
     @property
@@ -4115,10 +4118,10 @@ class Ccsds415Receiver:
         status().refused_hits, and the receiver goes back to searching (idle,
         in a pool), where seed() is accepted again. A false alarm ends that
         way, and so does a signal that has gone. A real signal can too: the
-        fine hand-over is designed to miss at most 1 - DP_ASYNC_DSSS_RX_FINE_P_HO
-        of them at the design C/N0, and misses more below it. The search
-        restarts at the sample tracking would have started from, and its first
-        dwell at the next block boundary
+        fine hand-over is designed to miss at most 1 -
+        DP_ASYNC_DSSS_RX_FINE_P_HO of them at the design C/N0, and misses more
+        below it. The search restarts at the sample tracking would have started
+        from, and its first dwell at the next block boundary
         (dp_async_dsss_receiver_get_coherent_bins()); from there it is the
         search any receiver on that stream runs. What the refine used, and what
         lies before the boundary, is not searched. A caller that seeds from its
@@ -4489,9 +4492,9 @@ class Ccsds415Receiver:
         n : int
             MpskReceiver's terminal outputs per symbol (`m_out`): inside
             dp_ratesync_m_ok() (even, 2..8) and at most sps --
-            dp_mpsk_rx_m_out_ok(), the rule create()'s own derived `n` satisfies,
-            so get_n() always re-applies (doppler#2650). It need not divide
-            sps.
+            dp_mpsk_rx_m_out_ok(), the rule create()'s own derived `n`
+            satisfies, so get_n() always re-applies (doppler#2650). It need not
+            divide sps.
 
         Raises
         ------
@@ -4549,8 +4552,8 @@ class Ccsds415Receiver:
         caller set for that block (dp_tlm_set_now()):
 
         - "<prefix>.state" -- where the call left the receiver, the
-          ASYNC_DSSS_RX_* value: 0 searching, 1 refining, 2 tracking, 3 idle (a
-          pooled receiver holding nothing), 4 lost (status().state);
+          DP_ASYNC_DSSS_RX_* value: 0 searching, 1 refining, 2 tracking, 3 idle
+          (a pooled receiver holding nothing), 4 lost (status().state);
         - "<prefix>.handover_hz" -- the Doppler the chain was built from, Hz
           (dp_async_dsss_receiver_get_doppler_hz()): 0 before a seed, the
           seed's while refining, the refined value from the hand-over on, and 0
@@ -4562,7 +4565,7 @@ class Ccsds415Receiver:
           rate, so times chip_rate * spc for Hz;
         - "<prefix>.refused" -- the hits refused as seeds and the seeds the
           refine declined, so far (status().refused_hits);
-        - "<prefix>.ho_src" -- which estimate the live chain was built from, an
+        - "<prefix>.ho_src" -- which estimate the live chain was built from, a
           DP_ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2
           CarrierAcquisition's, 3 the fine estimate's);
         - "<prefix>.ref_fine.hz", ".snr_db", ".thr_db", ".n" -- the fine
@@ -4700,10 +4703,10 @@ class Ccsds415Receiver:
           receiver whose refine runs it, the fine estimate off.
         - "<prefix>.state", "<prefix>.handover_hz", "<prefix>.refused",
           "<prefix>.ho_src", "<prefix>.cn0", "<prefix>.phase.car" and
-          "<prefix>.phase.code" -- the lifecycle (an dp_async_dsss_rx_state_t),
+          "<prefix>.phase.code" -- the lifecycle (a dp_async_dsss_rx_state_t),
           the Doppler the chain was built from (Hz), the refused hits, the
-          hand-over's source (DP_ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz) and
-          the loops' NCO phases (cycles, chips) at the call's first sample,
+          hand-over's source (DP_ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz)
+          and the loops' NCO phases (cycles, chips) at the call's first sample,
           once per steps() call;
         - "<prefix>.had_lock", "<prefix>.coast" and "<prefix>.hold" -- the loop
           control the receiver decides once a code period from the code and
@@ -4793,11 +4796,11 @@ class Ccsds415Receiver:
         search is bit-identical at every count, so this changes the cost of a
         steps() call and nothing about its output.
 
-        A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS), or
-        the online cores when there are fewer, so a searching receiver may keep
-        up to four cores awake. Its workers start at its first steps() call, so
-        one set to 1 before that never starts any. 0 asks for every online
-        core.
+        A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS),
+        or the online cores when there are fewer, so a searching receiver may
+        keep up to four cores awake. Its workers start at its first steps()
+        call, so one set to 1 before that never starts any. 0 asks for every
+        online core.
 
         A pool that steps its receivers in parallel sets each one to 1. A
         mutator's value, so it travels in the state blob (#2022), in one place:
@@ -4887,8 +4890,9 @@ class Ccsds415Receiver:
         ------
         ValueError
             If the C call returns a non-zero status. The exception message is
-            ``rank refused: it must be below DP_ASYNC_DSSS_RX_MAX_PEAKS (16), the
-            peaks a dwell reports``, with the return code appended (gh-869).
+            ``rank refused: it must be below DP_ASYNC_DSSS_RX_MAX_PEAKS (16),
+            the peaks a dwell reports``, with the return code appended
+            (gh-869).
 
         Examples
         --------
@@ -4924,8 +4928,8 @@ class Ccsds415Receiver:
         ValueError
             If the C call returns a non-zero status. The exception message is
             ``exclusions refused: every phase must be finite, and at most
-            DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS (64) of them``, with the return code
-            appended (gh-869).
+            DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS (64) of them``, with the return
+            code appended (gh-869).
 
         Examples
         --------
@@ -5184,7 +5188,8 @@ class Ccsds415Receiver:
     def lock_threshold(self) -> float:
         """The lock-metric threshold `symbol_locked` is declared strictly above
         and dropped under: the ratio noise passes once in 1 /
-        DP_ASYNC_DSSS_RX_SYM_LOCK_PFA blocks, never over DP_ASYNC_DSSS_RX_LOCK_UP.
+        DP_ASYNC_DSSS_RX_SYM_LOCK_PFA blocks, never over
+        DP_ASYNC_DSSS_RX_LOCK_UP.
         """
 
     @property
@@ -5360,9 +5365,9 @@ class AsyncDsssPool:
         finite doppler_uncertainty >= 0; refine false needs a search at least 1
         / bn code periods deep, bn the carrier loop's (about 101 / 135 at the
         415.1-B-1 floor); a symbol of at least a code period; with refine, a
-        fine hand-over whose estimate is within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS:
-        another sample_rate or a larger refine_max_error_db gives it fewer sums
-        a code period)``.
+        fine hand-over whose estimate is within
+        DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger
+        refine_max_error_db gives it fewer sums a code period)``.
 
     Examples
     --------

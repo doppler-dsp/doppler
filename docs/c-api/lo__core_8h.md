@@ -79,12 +79,12 @@ _Local oscillator: NCO + 2^16 sin/cos LUT → CF32 phasors._ [More...](#detailed
 |  void | [**dp\_lo\_set\_phase**](#function-dp_lo_set_phase) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state, uint32\_t phase) <br>_Overwrite the phase accumulator (see_ [_**dp\_lo\_get\_phase()**_](lo__core_8h.md#function-dp_lo_get_phase) _)._ |
 |  int | [**dp\_lo\_set\_state**](#function-dp_lo_set_state) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state, const void \* blob) <br>_Restore mutable state from_ `blob` _._ |
 |  size\_t | [**dp\_lo\_state\_bytes**](#function-dp_lo_state_bytes) (const [**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state) <br>_Bytes_ [_**dp\_lo\_get\_state()**_](lo__core_8h.md#function-dp_lo_get_state) _writes for_`state` _(envelope + payload)._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**dp\_lo\_step**](#function-dp_lo_step) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state) <br>_Emit the current CF32 phasor, then advance the accumulator._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**dp\_lo\_step\_ctrl**](#function-dp_lo_step_ctrl) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state, double ctrl) <br>_Emit the current CF32 phasor, then advance by phase\_inc + control._  |
 |  size\_t | [**dp\_lo\_steps**](#function-dp_lo_steps) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state, size\_t n, float \_Complex \* out, size\_t max\_out) <br>_Generate n CF32 phasors at the current norm\_freq. Each sample is cos(θ) + j·sin(θ) where θ is the phase BEFORE the accumulator is advanced, giving a unit-magnitude complex sinusoid via the 65536-entry LUT. SFDR is ≥ 90 dBc at any frequency and ~96 dBc at a typical one — see the file header for why those are two different numbers. Returns n._  |
 |  size\_t | [**dp\_lo\_steps\_ctrl**](#function-dp_lo_steps_ctrl) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state, const double \* ctrl, size\_t ctrl\_len, float \_Complex \* out, size\_t max\_out) <br>_Generate CF32 phasors with per-sample FM deviation. For each sample i,_ `ctrl[i]` _'s fractional part is converted to a delta phase-increment (delta = floor(frac(_`ctrl[i]` _) × 2^32)) that is added on top of the base phase\_inc for that one step only. The base norm\_freq and phase\_inc are NOT modified; the deviation is transient per sample, making this the natural API for FM synthesis and frequency-hopping. Output length equals ctrl\_len. Returns ctrl\_len._ |
 |  size\_t | [**dp\_lo\_steps\_ctrl\_max\_out**](#function-dp_lo_steps_ctrl_max_out) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state) <br>_Output buffer size the binding pre-allocates for_ [_**dp\_lo\_steps\_ctrl()**_](lo__core_8h.md#function-dp_lo_steps_ctrl) _; as_[_**dp\_lo\_steps\_max\_out()**_](lo__core_8h.md#function-dp_lo_steps_max_out) _._ |
 |  size\_t | [**dp\_lo\_steps\_max\_out**](#function-dp_lo_steps_max_out) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state) <br>_Output buffer size the binding pre-allocates for_ [_**dp\_lo\_steps()**_](lo__core_8h.md#function-dp_lo_steps) _._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**lo\_step**](#function-lo_step) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state) <br>_Emit the current CF32 phasor, then advance the accumulator._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**lo\_step\_ctrl**](#function-lo_step_ctrl) ([**dp\_lo\_state\_t**](structdp__lo__state__t.md) \* state, double ctrl) <br>_Emit the current CF32 phasor, then advance by phase\_inc + control._  |
 
 
 
@@ -116,11 +116,11 @@ _Local oscillator: NCO + 2^16 sin/cos LUT → CF32 phasors._ [More...](#detailed
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**LO\_LUT\_BITS**](lo__core_8h.md#define-lo_lut_bits)  `16u`<br> |
-| define  | [**LO\_LUT\_QTR**](lo__core_8h.md#define-lo_lut_qtr)  `([**LO\_LUT\_SIZE**](lo__core_8h.md#define-lo_lut_size) &gt;&gt; 2u)  /\* 16384  (π/2 phase shift) \*/`<br> |
-| define  | [**LO\_LUT\_SIZE**](lo__core_8h.md#define-lo_lut_size)  `(1u &lt;&lt; [**LO\_LUT\_BITS**](lo__core_8h.md#define-lo_lut_bits)) /\* 65536                    \*/`<br> |
-| define  | [**LO\_STATE\_MAGIC**](lo__core_8h.md#define-lo_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('L', 'O', '\_', '\_')`<br> |
-| define  | [**LO\_STATE\_VERSION**](lo__core_8h.md#define-lo_state_version)  `1u`<br> |
+| define  | [**DP\_LO\_LUT\_BITS**](lo__core_8h.md#define-dp_lo_lut_bits)  `16u`<br> |
+| define  | [**DP\_LO\_LUT\_QTR**](lo__core_8h.md#define-dp_lo_lut_qtr)  `([**DP\_LO\_LUT\_SIZE**](lo__core_8h.md#define-dp_lo_lut_size) &gt;&gt; 2u)  /\* 16384  (π/2 phase shift) \*/`<br> |
+| define  | [**DP\_LO\_LUT\_SIZE**](lo__core_8h.md#define-dp_lo_lut_size)  `(1u &lt;&lt; [**DP\_LO\_LUT\_BITS**](lo__core_8h.md#define-dp_lo_lut_bits)) /\* 65536                    \*/`<br> |
+| define  | [**DP\_LO\_STATE\_MAGIC**](lo__core_8h.md#define-dp_lo_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('L', 'O', '\_', '\_')`<br> |
+| define  | [**DP\_LO\_STATE\_VERSION**](lo__core_8h.md#define-dp_lo_state_version)  `1u`<br> |
 
 ## Detailed Description
 
@@ -178,12 +178,12 @@ dp_lo_destroy(lo);
 
 _Shared 2^16-entry sine LUT (read-only after init)._ 
 ```C++
-float dp_lo_sin_lut[LO_LUT_SIZE];
+float dp_lo_sin_lut[DP_LO_LUT_SIZE];
 ```
 
 
 
-Filled by the first [**dp\_lo\_create()**](lo__core_8h.md#function-dp_lo_create)/dp\_lo\_init(). Indexed by the top 16 bits of the phase accumulator; the quarter-cycle offset LO\_LUT\_QTR maps sin→cos. Do not write. Exposed only so [**lo\_step()**](lo__core_8h.md#function-lo_step) can be a header inline. 
+Filled by the first [**dp\_lo\_create()**](lo__core_8h.md#function-dp_lo_create)/dp\_lo\_init(). Indexed by the top 16 bits of the phase accumulator; the quarter-cycle offset DP\_LO\_LUT\_QTR maps sin→cos. Do not write. Exposed only so [**dp\_lo\_step()**](lo__core_8h.md#function-dp_lo_step) can be a header inline. 
 
 
         
@@ -726,6 +726,102 @@ sizeof(dp\_state\_hdr\_t) + 4.
 
 
 
+### function dp\_lo\_step 
+
+_Emit the current CF32 phasor, then advance the accumulator._ 
+```C++
+JM_FORCEINLINE  JM_HOT float _Complex dp_lo_step (
+    dp_lo_state_t * state
+) 
+```
+
+
+
+Single-sample form of [**dp\_lo\_steps()**](lo__core_8h.md#function-dp_lo_steps), same emit-before-increment convention and bit-for-bit the same LUT math, suitable for inlining into a sample-by-sample loop (e.g. carrier wipe-off ahead of a matched filter). The caller must have run [**dp\_lo\_create()**](lo__core_8h.md#function-dp_lo_create)/dp\_lo\_init() so the LUT is populated.
+
+
+
+
+**Parameters:**
+
+
+* `state` LO state. Must be non-NULL with phase/phase\_inc set. 
+
+
+
+**Returns:**
+
+cos(θ) + j·sin(θ) at the phase BEFORE the increment. 
+```C++
+dp_lo_state_t lo;            // embedded by value, no heap
+dp_lo_init (&lo, 0.25);
+float _Complex s0 = dp_lo_step (&lo);   // 1 + 0j
+float _Complex s1 = dp_lo_step (&lo);   // 0 + 1j
+```
+
+
+
+
+
+**Note:**
+
+C only, with [**dp\_lo\_step\_ctrl()**](lo__core_8h.md#function-dp_lo_step_ctrl): the bodies build their result with CMPLXF, which C++ does not have ([**dp\_complex.h**](dp__complex_8h.md), "From C++"). A C++ caller uses [**dp\_lo\_steps()**](lo__core_8h.md#function-dp_lo_steps) and [**dp\_lo\_steps\_ctrl()**](lo__core_8h.md#function-dp_lo_steps_ctrl). 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_lo\_step\_ctrl 
+
+_Emit the current CF32 phasor, then advance by phase\_inc + control._ 
+```C++
+JM_FORCEINLINE  JM_HOT float _Complex dp_lo_step_ctrl (
+    dp_lo_state_t * state,
+    double ctrl
+) 
+```
+
+
+
+The NCO **control port** for a tracking loop: `ctrl` is a per-sample frequency control in normalized cycles/sample, added on top of the centre increment `phase_inc` for this step only (not persisted — the loop filter holds the integrator and supplies its full output as `ctrl` each sample). The LO owns the cycles→phase scaling, so the loop never touches the integer phase accumulator. Same emit-before-increment convention as [**dp\_lo\_step()**](lo__core_8h.md#function-dp_lo_step); with `ctrl` == 0 it is bit-identical to [**dp\_lo\_step()**](lo__core_8h.md#function-dp_lo_step).
+
+
+
+
+**Parameters:**
+
+
+* `state` LO state. Must be non-NULL with phase/phase\_inc set. 
+* `ctrl` Frequency control, normalized cycles/sample (any sign; the fractional cycle is taken, so it wraps correctly). 
+
+
+
+**Returns:**
+
+cos(θ) + j·sin(θ) at the phase BEFORE the increment. 
+```C++
+dp_lo_state_t lo;
+dp_lo_init (&lo, 0.0);                 // centre at DC
+float _Complex s = dp_lo_step_ctrl (&lo, 0.01);  // step at +0.01 cyc/sample
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_lo\_steps 
 
 _Generate n CF32 phasors at the current norm\_freq. Each sample is cos(θ) + j·sin(θ) where θ is the phase BEFORE the accumulator is advanced, giving a unit-magnitude complex sinusoid via the 65536-entry LUT. SFDR is ≥ 90 dBc at any frequency and ~96 dBc at a typical one — see the file header for why those are two different numbers. Returns n._ 
@@ -902,112 +998,16 @@ Always 65536.
         
 
 <hr>
-
-
-
-### function lo\_step 
-
-_Emit the current CF32 phasor, then advance the accumulator._ 
-```C++
-JM_FORCEINLINE  JM_HOT float _Complex lo_step (
-    dp_lo_state_t * state
-) 
-```
-
-
-
-Single-sample form of [**dp\_lo\_steps()**](lo__core_8h.md#function-dp_lo_steps), same emit-before-increment convention and bit-for-bit the same LUT math, suitable for inlining into a sample-by-sample loop (e.g. carrier wipe-off ahead of a matched filter). The caller must have run [**dp\_lo\_create()**](lo__core_8h.md#function-dp_lo_create)/dp\_lo\_init() so the LUT is populated.
-
-
-
-
-**Parameters:**
-
-
-* `state` LO state. Must be non-NULL with phase/phase\_inc set. 
-
-
-
-**Returns:**
-
-cos(θ) + j·sin(θ) at the phase BEFORE the increment. 
-```C++
-dp_lo_state_t lo;            // embedded by value, no heap
-dp_lo_init (&lo, 0.25);
-float _Complex s0 = lo_step (&lo);   // 1 + 0j
-float _Complex s1 = lo_step (&lo);   // 0 + 1j
-```
-
-
-
-
-
-**Note:**
-
-C only, with [**lo\_step\_ctrl()**](lo__core_8h.md#function-lo_step_ctrl): the bodies build their result with CMPLXF, which C++ does not have ([**dp\_complex.h**](dp__complex_8h.md), "From C++"). A C++ caller uses [**dp\_lo\_steps()**](lo__core_8h.md#function-dp_lo_steps) and [**dp\_lo\_steps\_ctrl()**](lo__core_8h.md#function-dp_lo_steps_ctrl). 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function lo\_step\_ctrl 
-
-_Emit the current CF32 phasor, then advance by phase\_inc + control._ 
-```C++
-JM_FORCEINLINE  JM_HOT float _Complex lo_step_ctrl (
-    dp_lo_state_t * state,
-    double ctrl
-) 
-```
-
-
-
-The NCO **control port** for a tracking loop: `ctrl` is a per-sample frequency control in normalized cycles/sample, added on top of the centre increment `phase_inc` for this step only (not persisted — the loop filter holds the integrator and supplies its full output as `ctrl` each sample). The LO owns the cycles→phase scaling, so the loop never touches the integer phase accumulator. Same emit-before-increment convention as [**lo\_step()**](lo__core_8h.md#function-lo_step); with `ctrl` == 0 it is bit-identical to [**lo\_step()**](lo__core_8h.md#function-lo_step).
-
-
-
-
-**Parameters:**
-
-
-* `state` LO state. Must be non-NULL with phase/phase\_inc set. 
-* `ctrl` Frequency control, normalized cycles/sample (any sign; the fractional cycle is taken, so it wraps correctly). 
-
-
-
-**Returns:**
-
-cos(θ) + j·sin(θ) at the phase BEFORE the increment. 
-```C++
-dp_lo_state_t lo;
-dp_lo_init (&lo, 0.0);                 // centre at DC
-float _Complex s = lo_step_ctrl (&lo, 0.01);  // step at +0.01 cyc/sample
-```
- 
-
-
-
-
-
-        
-
-<hr>
 ## Macro Definition Documentation
 
 
 
 
 
-### define LO\_LUT\_BITS 
+### define DP\_LO\_LUT\_BITS 
 
 ```C++
-#define LO_LUT_BITS `16u`
+#define DP_LO_LUT_BITS `16u`
 ```
 
 
@@ -1021,15 +1021,15 @@ Bits of phase that index the sine LUT (the top 16 of 32).
 
 
 
-### define LO\_LUT\_QTR 
+### define DP\_LO\_LUT\_QTR 
 
 ```C++
-#define LO_LUT_QTR `( LO_LUT_SIZE >> 2u)  /* 16384  (π/2 phase shift) */`
+#define DP_LO_LUT_QTR `( DP_LO_LUT_SIZE >> 2u)  /* 16384  (π/2 phase shift) */`
 ```
 
 
 
-Quarter-cycle LUT offset, 16384: index + LO\_LUT\_QTR reads cos. 
+Quarter-cycle LUT offset, 16384: index + DP\_LO\_LUT\_QTR reads cos. 
 
 
         
@@ -1038,15 +1038,15 @@ Quarter-cycle LUT offset, 16384: index + LO\_LUT\_QTR reads cos.
 
 
 
-### define LO\_LUT\_SIZE 
+### define DP\_LO\_LUT\_SIZE 
 
 ```C++
-#define LO_LUT_SIZE `(1u << LO_LUT_BITS ) /* 65536                    */`
+#define DP_LO_LUT_SIZE `(1u << DP_LO_LUT_BITS ) /* 65536                    */`
 ```
 
 
 
-Number of sine-LUT entries, 2^LO\_LUT\_BITS = 65536. 
+Number of sine-LUT entries, 2^DP\_LO\_LUT\_BITS = 65536. 
 
 
         
@@ -1055,10 +1055,10 @@ Number of sine-LUT entries, 2^LO\_LUT\_BITS = 65536.
 
 
 
-### define LO\_STATE\_MAGIC 
+### define DP\_LO\_STATE\_MAGIC 
 
 ```C++
-#define LO_STATE_MAGIC `DP_FOURCC ('L', 'O', '_', '_')`
+#define DP_LO_STATE_MAGIC `DP_FOURCC ('L', 'O', '_', '_')`
 ```
 
 
@@ -1072,10 +1072,10 @@ State-blob magic: FOURCC 'LO\_\_'.
 
 
 
-### define LO\_STATE\_VERSION 
+### define DP\_LO\_STATE\_VERSION 
 
 ```C++
-#define LO_STATE_VERSION `1u`
+#define DP_LO_STATE_VERSION `1u`
 ```
 
 

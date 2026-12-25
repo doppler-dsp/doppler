@@ -255,7 +255,8 @@ pullin_stimulus (int pulse, int m, const uint8_t *truth, size_t nsym, double d,
               s += dp_wfm_rrc_h (t - (double)k, PULLIN_BETA) * cexp (I * th);
             }
         }
-      s *= MPSK_BER_AMP * cexp (I * (2.0 * DP_MPSK_PI * foff * (double)i + ph0));
+      s *= MPSK_BER_AMP
+           * cexp (I * (2.0 * DP_MPSK_PI * foff * (double)i + ph0));
       double nr = dp_gauss (st);
       double ni = dp_gauss (st);
       x[i]      = (float)(creal (s) + sigma * nr)
@@ -381,7 +382,7 @@ pullin_case (int bank, int pulse, int m, size_t m_out, double esn0_db,
 
   {
     static const char *bn[] = { "corrected", "sampled" };
-    const char        *pn   = pulse == DP_MPSK_RX_PULSE_IANDD ? "iandd" : "rrc";
+    const char        *pn = pulse == DP_MPSK_RX_PULSE_IANDD ? "iandd" : "rrc";
     for (size_t w = 0; w < PULLIN_NWIN; w++)
       printf ("W,%s,%s,%d,%zu,%.4f,%d,%d,%d,%.1f,%d,%.6f,%zu,%lu,%lu\n",
               bn[bank], pn, m, m_out, esn0_db, PULLIN_DRAWS, refused, clipped,

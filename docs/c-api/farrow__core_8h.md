@@ -40,7 +40,7 @@ _Farrow fractional-delay interpolator — linear / parabolic / cubic._ [More...]
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**farrow\_\_core\_8h\_1a06fc87d81c62e9abb8790b6e5713c55b**](#enum-farrow__core_8h_1a06fc87d81c62e9abb8790b6e5713c55b)  <br>_Interpolator order, passed to_ [_**dp\_farrow\_create()**_](farrow__core_8h.md#function-dp_farrow_create) _/_[_**farrow\_init()**_](farrow__core_8h.md#function-farrow_init) _._ |
+| enum  | [**farrow\_\_core\_8h\_1a06fc87d81c62e9abb8790b6e5713c55b**](#enum-farrow__core_8h_1a06fc87d81c62e9abb8790b6e5713c55b)  <br>_Interpolator order, passed to_ [_**dp\_farrow\_create()**_](farrow__core_8h.md#function-dp_farrow_create) _/_[_**dp\_farrow\_init()**_](farrow__core_8h.md#function-dp_farrow_init) _._ |
 
 
 
@@ -69,15 +69,15 @@ _Farrow fractional-delay interpolator — linear / parabolic / cubic._ [More...]
 |  size\_t | [**dp\_farrow\_delay**](#function-dp_farrow_delay) ([**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, double mu, float \_Complex \* out, size\_t max\_out) <br>_Apply a constant fractional delay of_ `mu` _samples to a CF32 block._ |
 |  size\_t | [**dp\_farrow\_delay\_max\_out**](#function-dp_farrow_delay_max_out) ([**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* state) <br>_Output capacity hint for_ [_**dp\_farrow\_delay()**_](farrow__core_8h.md#function-dp_farrow_delay) _._ |
 |  void | [**dp\_farrow\_destroy**](#function-dp_farrow_destroy) ([**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* state) <br>_Destroy a Farrow interpolator._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**dp\_farrow\_eval**](#function-dp_farrow_eval) (const [**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* s, float mu) <br>_Interpolate at fractional offset_ `mu` _∈_`[0,1)` _between_`d[1]` _and_`d[2]` _._ |
 |  size\_t | [**dp\_farrow\_get\_group\_delay**](#function-dp_farrow_get_group_delay) (const [**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* state) <br>_Group delay of the interpolator, in samples._  |
 |  void | [**dp\_farrow\_get\_state**](#function-dp_farrow_get_state) (const [**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* state, void \* blob) <br>_Serialize the whole state struct (delay line and order)._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**dp\_farrow\_init**](#function-dp_farrow_init) ([**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* s, int order) <br>_Initialise in place: set order, clear the delay line._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_farrow\_push**](#function-dp_farrow_push) ([**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* s, float \_Complex x) <br>_Push one input sample into the delay line (oldest drops out)._  |
 |  void | [**dp\_farrow\_reset**](#function-dp_farrow_reset) ([**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* state) <br>_Clear the interpolator delay line; keep the order._  |
 |  int | [**dp\_farrow\_set\_state**](#function-dp_farrow_set_state) ([**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* state, const void \* blob) <br>_Restore the whole state struct (delay line and order) from_ `blob` _._ |
 |  size\_t | [**dp\_farrow\_state\_bytes**](#function-dp_farrow_state_bytes) (const [**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* state) <br>_Size in bytes of the blob_ [_**dp\_farrow\_get\_state()**_](farrow__core_8h.md#function-dp_farrow_get_state) _writes._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) int | [**dp\_farrow\_state\_ok**](#function-dp_farrow_state_ok) (const [**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* s) <br>_A Farrow state a blob may carry: one of the three orders._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**farrow\_eval**](#function-farrow_eval) (const [**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* s, float mu) <br>_Interpolate at fractional offset_ `mu` _∈_`[0,1)` _between_`d[1]` _and_`d[2]` _._ |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) void | [**farrow\_init**](#function-farrow_init) ([**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* s, int order) <br>_Initialise in place: set order, clear the delay line._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**farrow\_push**](#function-farrow_push) ([**dp\_farrow\_state\_t**](structdp__farrow__state__t.md) \* s, float \_Complex x) <br>_Push one input sample into the delay line (oldest drops out)._  |
 
 
 
@@ -109,28 +109,28 @@ _Farrow fractional-delay interpolator — linear / parabolic / cubic._ [More...]
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**FARROW\_GROUP\_DELAY**](farrow__core_8h.md#define-farrow_group_delay)  `2u`<br>_Group delay in samples, identical for every order._  |
-| define  | [**FARROW\_STATE\_MAGIC**](farrow__core_8h.md#define-farrow_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F', 'R', 'R', 'W')`<br>_Envelope magic ("FRRW") identifying a Farrow state blob._  |
-| define  | [**FARROW\_STATE\_VERSION**](farrow__core_8h.md#define-farrow_state_version)  `1u`<br>_Layout version of the Farrow state blob._  |
+| define  | [**DP\_FARROW\_GROUP\_DELAY**](farrow__core_8h.md#define-dp_farrow_group_delay)  `2u`<br>_Group delay in samples, identical for every order._  |
+| define  | [**DP\_FARROW\_STATE\_MAGIC**](farrow__core_8h.md#define-dp_farrow_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('F', 'R', 'R', 'W')`<br>_Envelope magic ("FRRW") identifying a Farrow state blob._  |
+| define  | [**DP\_FARROW\_STATE\_VERSION**](farrow__core_8h.md#define-dp_farrow_state_version)  `1u`<br>_Layout version of the Farrow state blob._  |
 
 ## Detailed Description
 
 
-A selectable-order Lagrange interpolator in Farrow (Horner-in-µ) form — the lean alternative to a full polyphase resampler when all you need is a fractional-delay tap for a timing loop. All three orders share one 4-tap delay line and interpolate at the SAME point — between the two middle taps — so the **group delay is 2 samples regardless of order**, which keeps a driving symbol-timing loop order-agnostic. Push input samples with [**farrow\_push()**](farrow__core_8h.md#function-farrow_push); evaluate the output at a fractional offset µ ∈ `[0,1)` with [**farrow\_eval()**](farrow__core_8h.md#function-farrow_eval). The fractional offset is meant to come from an integer timing NCO (the post-wrap accumulator value), so the timing stays drift-free while only the interpolation itself is floating point.
+A selectable-order Lagrange interpolator in Farrow (Horner-in-µ) form — the lean alternative to a full polyphase resampler when all you need is a fractional-delay tap for a timing loop. All three orders share one 4-tap delay line and interpolate at the SAME point — between the two middle taps — so the **group delay is 2 samples regardless of order**, which keeps a driving symbol-timing loop order-agnostic. Push input samples with [**dp\_farrow\_push()**](farrow__core_8h.md#function-dp_farrow_push); evaluate the output at a fractional offset µ ∈ `[0,1)` with [**dp\_farrow\_eval()**](farrow__core_8h.md#function-dp_farrow_eval). The fractional offset is meant to come from an integer timing NCO (the post-wrap accumulator value), so the timing stays drift-free while only the interpolation itself is floating point.
 
 
 order: 0 = linear (2-tap Lagrange), 1 = parabolic (4-tap symmetric piecewise-parabolic Farrow, α = 0.5), 2 = cubic (4-tap cubic Lagrange). All three are symmetric about the interpolation point, so the phase (delay) response is linear — no timing bias. Linear and cubic are exact for degree 1 and 3 polynomials; the piecewise-parabolic trades exactness for a flatter magnitude response than linear at no delay cost.
 
 
-Lifecycle: dp\_farrow\_create -&gt; (push / eval / reset)\* -&gt; dp\_farrow\_destroy, or embed by value with [**farrow\_init()**](farrow__core_8h.md#function-farrow_init).
+Lifecycle: dp\_farrow\_create -&gt; (push / eval / reset)\* -&gt; dp\_farrow\_destroy, or embed by value with [**dp\_farrow\_init()**](farrow__core_8h.md#function-dp_farrow_init).
 
 
 
 ```C++
 dp_farrow_state_t f;
-farrow_init(&f, FARROW_CUBIC);
-for (size_t i = 0; i < n; i++) farrow_push(&f, x[i]);
-float _Complex y = farrow_eval(&f, 0.3f);   // x interpolated 0.3 past tap[1]
+dp_farrow_init(&f, DP_FARROW_CUBIC);
+for (size_t i = 0; i < n; i++) dp_farrow_push(&f, x[i]);
+float _Complex y = dp_farrow_eval(&f, 0.3f);   // x interpolated 0.3 past tap[1]
 ```
  
 
@@ -143,12 +143,12 @@ float _Complex y = farrow_eval(&f, 0.3f);   // x interpolated 0.3 past tap[1]
 
 ### enum farrow\_\_core\_8h\_1a06fc87d81c62e9abb8790b6e5713c55b 
 
-_Interpolator order, passed to_ [_**dp\_farrow\_create()**_](farrow__core_8h.md#function-dp_farrow_create) _/_[_**farrow\_init()**_](farrow__core_8h.md#function-farrow_init) _._
+_Interpolator order, passed to_ [_**dp\_farrow\_create()**_](farrow__core_8h.md#function-dp_farrow_create) _/_[_**dp\_farrow\_init()**_](farrow__core_8h.md#function-dp_farrow_init) _._
 ```C++
 enum farrow__core_8h_1a06fc87d81c62e9abb8790b6e5713c55b {
-    FARROW_LINEAR = 0,
-    FARROW_PARABOLIC = 1,
-    FARROW_CUBIC = 2
+    DP_FARROW_LINEAR = 0,
+    DP_FARROW_PARABOLIC = 1,
+    DP_FARROW_CUBIC = 2
 };
 ```
 
@@ -218,7 +218,7 @@ size_t dp_farrow_delay (
 
 
 
-Pushes each input sample through the delay line and evaluates the interpolator at the same fixed offset, so the whole block is delayed by a constant, non-integer amount. Output sample i is the input interpolated at `i - group_delay + mu`, i.e. the stream shifted later by `group_delay - mu` samples; the first `group_delay` outputs are the delay-line filling transient and should be discarded. Because the offset is held constant this is the open-loop use of the interpolator — a timing loop instead steers `mu` per sample via [**farrow\_push()**](farrow__core_8h.md#function-farrow_push)/farrow\_eval().
+Pushes each input sample through the delay line and evaluates the interpolator at the same fixed offset, so the whole block is delayed by a constant, non-integer amount. Output sample i is the input interpolated at `i - group_delay + mu`, i.e. the stream shifted later by `group_delay - mu` samples; the first `group_delay` outputs are the delay-line filling transient and should be discarded. Because the offset is held constant this is the open-loop use of the interpolator — a timing loop instead steers `mu` per sample via [**dp\_farrow\_push()**](farrow__core_8h.md#function-dp_farrow_push)/dp\_farrow\_eval().
 
 
 
@@ -323,6 +323,45 @@ void dp_farrow_destroy (
 
 
 
+### function dp\_farrow\_eval 
+
+_Interpolate at fractional offset_ `mu` _∈_`[0,1)` _between_`d[1]` _and_`d[2]` _._
+```C++
+JM_FORCEINLINE  JM_HOT float _Complex dp_farrow_eval (
+    const dp_farrow_state_t * s,
+    float mu
+) 
+```
+
+
+
+Horner-in-µ evaluation of the order's Lagrange polynomial. µ = 0 returns `d[1]` (= input at i - 2); µ → 1 returns `d[2]`.
+
+
+
+
+**Parameters:**
+
+
+* `s` State. Must be non-NULL. 
+* `mu` Fractional offset in `[0,1)`; values outside extrapolate. 
+
+
+
+**Returns:**
+
+The interpolated sample. An order other than linear or parabolic is evaluated as cubic. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_farrow\_get\_group\_delay 
 
 _Group delay of the interpolator, in samples._ 
@@ -348,7 +387,7 @@ The same for every order, since all three interpolate between the two middle tap
 
 **Returns:**
 
-FARROW\_GROUP\_DELAY (2). 
+DP\_FARROW\_GROUP\_DELAY (2). 
 
 
 
@@ -379,6 +418,64 @@ void dp_farrow_get_state (
 
 * `state` Must be non-NULL. 
 * `blob` Caller-owned buffer of at least [**dp\_farrow\_state\_bytes()**](farrow__core_8h.md#function-dp_farrow_state_bytes) bytes. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_farrow\_init 
+
+_Initialise in place: set order, clear the delay line._ 
+```C++
+JM_FORCEINLINE void dp_farrow_init (
+    dp_farrow_state_t * s,
+    int order
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` State to initialise (e.g. embedded by value). Must be non-NULL. 
+* `order` DP\_FARROW\_LINEAR, DP\_FARROW\_PARABOLIC or DP\_FARROW\_CUBIC. Not refused here ([**dp\_farrow\_create()**](farrow__core_8h.md#function-dp_farrow_create) is the checked door): [**dp\_farrow\_eval()**](farrow__core_8h.md#function-dp_farrow_eval) reads any other value as cubic, so init stores exactly that. The state then carries an order [**dp\_farrow\_state\_ok()**](farrow__core_8h.md#function-dp_farrow_state_ok) accepts, and a round trip of a stream built from an out-of-range order does not fail on restore. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_farrow\_push 
+
+_Push one input sample into the delay line (oldest drops out)._ 
+```C++
+JM_FORCEINLINE  JM_HOT void dp_farrow_push (
+    dp_farrow_state_t * s,
+    float _Complex x
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `s` State. Must be non-NULL. 
+* `x` New input sample; becomes `d[3]`. 
 
 
 
@@ -514,7 +611,7 @@ JM_FORCEINLINE int dp_farrow_state_ok (
 
 
 
-[**dp\_farrow\_create()**](farrow__core_8h.md#function-dp_farrow_create) refuses any other order, so a blob carrying one is forged, not a state (#2142). [**farrow\_eval()**](farrow__core_8h.md#function-farrow_eval) would read it as cubic. Every set\_state that carries a Farrow, by itself or embedded, refuses it.
+[**dp\_farrow\_create()**](farrow__core_8h.md#function-dp_farrow_create) refuses any other order, so a blob carrying one is forged, not a state (#2142). [**dp\_farrow\_eval()**](farrow__core_8h.md#function-dp_farrow_eval) would read it as cubic. Every set\_state that carries a Farrow, by itself or embedded, refuses it.
 
 
 
@@ -528,105 +625,8 @@ JM_FORCEINLINE int dp_farrow_state_ok (
 
 **Returns:**
 
-Non-zero when `order` is FARROW\_LINEAR, \_PARABOLIC or \_CUBIC. 
+Non-zero when `order` is DP\_FARROW\_LINEAR, \_PARABOLIC or \_CUBIC. 
 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function farrow\_eval 
-
-_Interpolate at fractional offset_ `mu` _∈_`[0,1)` _between_`d[1]` _and_`d[2]` _._
-```C++
-JM_FORCEINLINE  JM_HOT float _Complex farrow_eval (
-    const dp_farrow_state_t * s,
-    float mu
-) 
-```
-
-
-
-Horner-in-µ evaluation of the order's Lagrange polynomial. µ = 0 returns `d[1]` (= input at i - 2); µ → 1 returns `d[2]`.
-
-
-
-
-**Parameters:**
-
-
-* `s` State. Must be non-NULL. 
-* `mu` Fractional offset in `[0,1)`; values outside extrapolate. 
-
-
-
-**Returns:**
-
-The interpolated sample. An order other than linear or parabolic is evaluated as cubic. 
-
-
-
-
-
-        
-
-<hr>
-
-
-
-### function farrow\_init 
-
-_Initialise in place: set order, clear the delay line._ 
-```C++
-JM_FORCEINLINE void farrow_init (
-    dp_farrow_state_t * s,
-    int order
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `s` State to initialise (e.g. embedded by value). Must be non-NULL. 
-* `order` FARROW\_LINEAR, FARROW\_PARABOLIC or FARROW\_CUBIC. Not refused here ([**dp\_farrow\_create()**](farrow__core_8h.md#function-dp_farrow_create) is the checked door): [**farrow\_eval()**](farrow__core_8h.md#function-farrow_eval) reads any other value as cubic, so init stores exactly that. The state then carries an order [**dp\_farrow\_state\_ok()**](farrow__core_8h.md#function-dp_farrow_state_ok) accepts, and a round trip of a stream built from an out-of-range order does not fail on restore. 
-
-
-
-
-        
-
-<hr>
-
-
-
-### function farrow\_push 
-
-_Push one input sample into the delay line (oldest drops out)._ 
-```C++
-JM_FORCEINLINE  JM_HOT void farrow_push (
-    dp_farrow_state_t * s,
-    float _Complex x
-) 
-```
-
-
-
-
-
-**Parameters:**
-
-
-* `s` State. Must be non-NULL. 
-* `x` New input sample; becomes `d[3]`. 
 
 
 
@@ -640,16 +640,16 @@ JM_FORCEINLINE  JM_HOT void farrow_push (
 
 
 
-### define FARROW\_GROUP\_DELAY 
+### define DP\_FARROW\_GROUP\_DELAY 
 
 _Group delay in samples, identical for every order._ 
 ```C++
-#define FARROW_GROUP_DELAY `2u`
+#define DP_FARROW_GROUP_DELAY `2u`
 ```
 
 
 
-All orders interpolate between tap `d[1]` and `d[2]`; `d[3]` is the newest sample, so the interpolation point (at mu = 0) lags the newest input by FARROW\_GROUP\_DELAY samples. 
+All orders interpolate between tap `d[1]` and `d[2]`; `d[3]` is the newest sample, so the interpolation point (at mu = 0) lags the newest input by DP\_FARROW\_GROUP\_DELAY samples. 
 
 
         
@@ -658,11 +658,11 @@ All orders interpolate between tap `d[1]` and `d[2]`; `d[3]` is the newest sampl
 
 
 
-### define FARROW\_STATE\_MAGIC 
+### define DP\_FARROW\_STATE\_MAGIC 
 
 _Envelope magic ("FRRW") identifying a Farrow state blob._ 
 ```C++
-#define FARROW_STATE_MAGIC `DP_FOURCC ('F', 'R', 'R', 'W')`
+#define DP_FARROW_STATE_MAGIC `DP_FOURCC ('F', 'R', 'R', 'W')`
 ```
 
 
@@ -672,11 +672,11 @@ _Envelope magic ("FRRW") identifying a Farrow state blob._
 
 
 
-### define FARROW\_STATE\_VERSION 
+### define DP\_FARROW\_STATE\_VERSION 
 
 _Layout version of the Farrow state blob._ 
 ```C++
-#define FARROW_STATE_VERSION `1u`
+#define DP_FARROW_STATE_VERSION `1u`
 ```
 
 

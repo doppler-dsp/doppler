@@ -34,10 +34,10 @@ _The CCSDS frame assembler — where the ASM goes, and the one place the stages'
 
 | Type | Name |
 | ---: | :--- |
-| struct | [**ccsds\_tm\_frame\_cfg\_t**](structccsds__tm__frame__cfg__t.md) <br>_Which coding is applied to one Transfer Frame._  |
-| struct | [**ccsds\_tm\_frame\_layout\_t**](structccsds__tm__frame__layout__t.md) <br>_The shape of one CADU, and what each stage covered._  |
-| struct | [**ccsds\_tm\_frame\_rx\_t**](structccsds__tm__frame__rx__t.md) <br>_What_ [_**dp\_ccsds\_tm\_frame\_decode**_](ccsds__tm__frame_8h.md#function-dp_ccsds_tm_frame_decode) _found on the way through._ |
-| struct | [**ccsds\_tm\_frame\_span\_t**](structccsds__tm__frame__span__t.md) <br>_A run of CADU bits, as a half-open range_ `[first, first + n)` _._ |
+| struct | [**dp\_ccsds\_tm\_frame\_cfg\_t**](structdp__ccsds__tm__frame__cfg__t.md) <br>_Which coding is applied to one Transfer Frame._  |
+| struct | [**dp\_ccsds\_tm\_frame\_layout\_t**](structdp__ccsds__tm__frame__layout__t.md) <br>_The shape of one CADU, and what each stage covered._  |
+| struct | [**dp\_ccsds\_tm\_frame\_rx\_t**](structdp__ccsds__tm__frame__rx__t.md) <br>_What_ [_**dp\_ccsds\_tm\_frame\_decode**_](ccsds__tm__frame_8h.md#function-dp_ccsds_tm_frame_decode) _found on the way through._ |
+| struct | [**dp\_ccsds\_tm\_frame\_span\_t**](structdp__ccsds__tm__frame__span__t.md) <br>_A run of CADU bits, as a half-open range_ `[first, first + n)` _._ |
 
 
 
@@ -64,11 +64,11 @@ _The CCSDS frame assembler — where the ASM goes, and the one place the stages'
 
 | Type | Name |
 | ---: | :--- |
-|  size\_t | [**dp\_ccsds\_tm\_frame\_decode**](#function-dp_ccsds_tm_frame_decode) (const [**ccsds\_tm\_frame\_cfg\_t**](structccsds__tm__frame__cfg__t.md) \* cfg, const uint8\_t \* cadu, size\_t n\_cadu, uint8\_t \* frame, size\_t max\_frame, [**ccsds\_tm\_frame\_rx\_t**](structccsds__tm__frame__rx__t.md) \* rx) <br>_Recover a Transfer Frame from the bits of one CADU._  |
-|  int | [**dp\_ccsds\_tm\_frame\_describe**](#function-dp_ccsds_tm_frame_describe) (const [**ccsds\_tm\_frame\_cfg\_t**](structccsds__tm__frame__cfg__t.md) \* cfg, size\_t frame\_len, const uint8\_t \* frame\_bits, [**wfm\_frame\_desc\_t**](structwfm__frame__desc__t.md) \* out) <br>_This CADU as a_ [_**wfm\_frame\_desc\_t**_](structwfm__frame__desc__t.md) _— the standard as DATA._ |
-|  size\_t | [**dp\_ccsds\_tm\_frame\_encode**](#function-dp_ccsds_tm_frame_encode) (const [**ccsds\_tm\_frame\_cfg\_t**](structccsds__tm__frame__cfg__t.md) \* cfg, [**conv\_enc\_t**](structconv__enc__t.md) \* conv, const uint8\_t \* frame, size\_t frame\_len, uint8\_t \* out, size\_t max\_out) <br>_Encode one Transfer Frame into channel symbols._  |
-|  size\_t | [**dp\_ccsds\_tm\_frame\_layout**](#function-dp_ccsds_tm_frame_layout) (const [**ccsds\_tm\_frame\_cfg\_t**](structccsds__tm__frame__cfg__t.md) \* cfg, size\_t frame\_len, [**ccsds\_tm\_frame\_layout\_t**](structccsds__tm__frame__layout__t.md) \* out) <br>_Work out the CADU shape for a config, without encoding anything._  |
-|  void | [**dp\_ccsds\_tm\_frame\_ops**](#function-dp_ccsds_tm_frame_ops) ([**wfm\_frame\_ops\_t**](structwfm__frame__ops__t.md) \* out, [**conv\_enc\_t**](structconv__enc__t.md) \* conv) <br>_The kernels a described CADU is assembled with._  |
+|  size\_t | [**dp\_ccsds\_tm\_frame\_decode**](#function-dp_ccsds_tm_frame_decode) (const [**dp\_ccsds\_tm\_frame\_cfg\_t**](structdp__ccsds__tm__frame__cfg__t.md) \* cfg, const uint8\_t \* cadu, size\_t n\_cadu, uint8\_t \* frame, size\_t max\_frame, [**dp\_ccsds\_tm\_frame\_rx\_t**](structdp__ccsds__tm__frame__rx__t.md) \* rx) <br>_Recover a Transfer Frame from the bits of one CADU._  |
+|  int | [**dp\_ccsds\_tm\_frame\_describe**](#function-dp_ccsds_tm_frame_describe) (const [**dp\_ccsds\_tm\_frame\_cfg\_t**](structdp__ccsds__tm__frame__cfg__t.md) \* cfg, size\_t frame\_len, const uint8\_t \* frame\_bits, [**dp\_wfm\_frame\_desc\_t**](structdp__wfm__frame__desc__t.md) \* out) <br>_This CADU as a_ [_**dp\_wfm\_frame\_desc\_t**_](structdp__wfm__frame__desc__t.md) _— the standard as DATA._ |
+|  size\_t | [**dp\_ccsds\_tm\_frame\_encode**](#function-dp_ccsds_tm_frame_encode) (const [**dp\_ccsds\_tm\_frame\_cfg\_t**](structdp__ccsds__tm__frame__cfg__t.md) \* cfg, [**dp\_conv\_enc\_t**](structdp__conv__enc__t.md) \* conv, const uint8\_t \* frame, size\_t frame\_len, uint8\_t \* out, size\_t max\_out) <br>_Encode one Transfer Frame into channel symbols._  |
+|  size\_t | [**dp\_ccsds\_tm\_frame\_layout**](#function-dp_ccsds_tm_frame_layout) (const [**dp\_ccsds\_tm\_frame\_cfg\_t**](structdp__ccsds__tm__frame__cfg__t.md) \* cfg, size\_t frame\_len, [**dp\_ccsds\_tm\_frame\_layout\_t**](structdp__ccsds__tm__frame__layout__t.md) \* out) <br>_Work out the CADU shape for a config, without encoding anything._  |
+|  void | [**dp\_ccsds\_tm\_frame\_ops**](#function-dp_ccsds_tm_frame_ops) ([**dp\_wfm\_frame\_ops\_t**](structdp__wfm__frame__ops__t.md) \* out, [**dp\_conv\_enc\_t**](structdp__conv__enc__t.md) \* conv) <br>_The kernels a described CADU is assembled with._  |
 
 
 
@@ -133,7 +133,7 @@ Read as a pipeline that is four stages long and correct. Read as _what each stag
 the inner code but not by the outer code"\* — and 10.3.4's first NOTE states the third outright: \*"The ASM was not randomized and is not derandomized."\*
 
 
-That is why [**ccsds\_tm\_frame\_layout\_t**](structccsds__tm__frame__layout__t.md) reports a **span per stage** rather than an order. An order is the representation that cannot express this: any chain of optional transforms applied to "the frame" is right at three stage boundaries and wrong at the fourth, and wrong in the direction that still encodes, still decodes against itself, and syncs to nothing. A span makes the disagreement a value a test can assert, which is what `test_ccsds_tm_frame` does against all three rows above.
+That is why [**dp\_ccsds\_tm\_frame\_layout\_t**](structdp__ccsds__tm__frame__layout__t.md) reports a **span per stage** rather than an order. An order is the representation that cannot express this: any chain of optional transforms applied to "the frame" is right at three stage boundaries and wrong at the fourth, and wrong in the direction that still encodes, still decodes against itself, and syncs to nothing. A span makes the disagreement a value a test can assert, which is what `test_ccsds_tm_frame` does against all three rows above.
 
 
 ### The packed/unpacked boundary lives here
@@ -175,18 +175,18 @@ Virtual fill (4.4.2's shortened codeblock) is not implemented, so a frame whose 
 _Recover a Transfer Frame from the bits of one CADU._ 
 ```C++
 size_t dp_ccsds_tm_frame_decode (
-    const ccsds_tm_frame_cfg_t * cfg,
+    const dp_ccsds_tm_frame_cfg_t * cfg,
     const uint8_t * cadu,
     size_t n_cadu,
     uint8_t * frame,
     size_t max_frame,
-    ccsds_tm_frame_rx_t * rx
+    dp_ccsds_tm_frame_rx_t * rx
 ) 
 ```
 
 
 
-The mirror of [**dp\_ccsds\_tm\_frame\_encode**](ccsds__tm__frame_8h.md#function-dp_ccsds_tm_frame_encode), over the same spans and reading the same [**ccsds\_tm\_frame\_cfg\_t**](structccsds__tm__frame__cfg__t.md) — so the two cannot disagree about which stage covered what, which is the failure `ccsds_tm_frame.h` opens by describing.
+The mirror of [**dp\_ccsds\_tm\_frame\_encode**](ccsds__tm__frame_8h.md#function-dp_ccsds_tm_frame_encode), over the same spans and reading the same [**dp\_ccsds\_tm\_frame\_cfg\_t**](structdp__ccsds__tm__frame__cfg__t.md) — so the two cannot disagree about which stage covered what, which is the failure `ccsds_tm_frame.h` opens by describing.
 
 
 ### Where the inner code is, and why it is not here
@@ -196,7 +196,7 @@ The mirror of [**dp\_ccsds\_tm\_frame\_encode**](ccsds__tm__frame_8h.md#function
 This begins **after** the inner decode and after frame synchronisation: `cadu` is one marker-plus-codeblock, already Viterbi-decoded and already aligned by [**dp\_ccsds\_tm\_asm\_find**](ccsds__tm_8h.md#function-dp_ccsds_tm_asm_find). That is not an omission, it is the only place the boundary can go. A Viterbi is streaming and emits its decisions `depth` bits late, so the bits of one CADU are not a function of that CADU's symbols alone; and the marker that says where a CADU _starts_ is only readable once the inner code has been undone. A function taking channel symbols would therefore have to own a decoder, a search window and a buffer — that is a streaming receiver object, and this is the pure per-frame chain it would call.
 
 
-Consistent with the encoder, where [**conv\_enc\_t**](structconv__enc__t.md) belongs to the caller for the same reason: the inner code is continuous and the frame is not.
+Consistent with the encoder, where [**dp\_conv\_enc\_t**](structdp__conv__enc__t.md) belongs to the caller for the same reason: the inner code is continuous and the frame is not.
 
 
 
@@ -228,14 +228,14 @@ Transfer Frame octets written, or 0 if the configuration is refused, `n_cadu` is
 
 
 ```C++
-const ccsds_tm_frame_cfg_t cfg
+const dp_ccsds_tm_frame_cfg_t cfg
     = { .rs_depth = 5, .randomise = 1, .attach_asm = 1,
         .convolutional = 1 };
-ccsds_tm_frame_layout_t lay;
+dp_ccsds_tm_frame_layout_t lay;
 dp_ccsds_tm_frame_layout (&cfg, 223 * 5, &lay);
 
 uint8_t        frame[223 * 5];
-ccsds_tm_frame_rx_t rx;
+dp_ccsds_tm_frame_rx_t rx;
 // `cadu` is lay.cadu_bits of Viterbi output, ASM-aligned.
 const size_t n = dp_ccsds_tm_frame_decode (&cfg, cadu, lay.cadu_bits, frame,
                                    sizeof frame, &rx);
@@ -254,13 +254,13 @@ printf ("%zu octets, R-S %u/%u ok, %u symbols repaired\n", n, rx.rs_ok,
 
 ### function dp\_ccsds\_tm\_frame\_describe 
 
-_This CADU as a_ [_**wfm\_frame\_desc\_t**_](structwfm__frame__desc__t.md) _— the standard as DATA._
+_This CADU as a_ [_**dp\_wfm\_frame\_desc\_t**_](structdp__wfm__frame__desc__t.md) _— the standard as DATA._
 ```C++
 int dp_ccsds_tm_frame_describe (
-    const ccsds_tm_frame_cfg_t * cfg,
+    const dp_ccsds_tm_frame_cfg_t * cfg,
     size_t frame_len,
     const uint8_t * frame_bits,
-    wfm_frame_desc_t * out
+    dp_wfm_frame_desc_t * out
 ) 
 ```
 
@@ -303,8 +303,8 @@ The dependency runs THIS way on purpose. `wfm/wfm_frame.h` knows nothing about C
 _Encode one Transfer Frame into channel symbols._ 
 ```C++
 size_t dp_ccsds_tm_frame_encode (
-    const ccsds_tm_frame_cfg_t * cfg,
-    conv_enc_t * conv,
+    const dp_ccsds_tm_frame_cfg_t * cfg,
+    dp_conv_enc_t * conv,
     const uint8_t * frame,
     size_t frame_len,
     uint8_t * out,
@@ -333,7 +333,7 @@ The difference is small and it is exactly where it hurts: measured on depth 1, e
 
 
 * `cfg` The coding to apply. 
-* `conv` Inner-encoder state ([**conv\_enc\_t**](structconv__enc__t.md)) carried across frames, or `NULL` to start from the all-zero register. Ignored when `cfg->convolutional` is 0. 
+* `conv` Inner-encoder state ([**dp\_conv\_enc\_t**](structdp__conv__enc__t.md)) carried across frames, or `NULL` to start from the all-zero register. Ignored when `cfg->convolutional` is 0. 
 * `frame` `frame_len` **packed** octets, MSB-first on the wire. 
 * `frame_len` Transfer Frame length in octets. 
 * `out` Receives the **unpacked** channel symbols, one per byte. 
@@ -350,10 +350,10 @@ The number of symbols written, or 0 if the configuration is refused or `max_out`
 ```C++
 uint8_t frame[223 * 5];
 uint8_t sym[(32 + 255 * 5 * 8) * 2];
-const ccsds_tm_frame_cfg_t cfg
+const dp_ccsds_tm_frame_cfg_t cfg
     = { .rs_depth = 5, .randomise = 1, .attach_asm = 1,
         .convolutional = 1 };
-conv_enc_t conv;
+dp_conv_enc_t conv;
 dp_conv_enc_init (&conv);
 const size_t n
     = dp_ccsds_tm_frame_encode (&cfg, &conv, frame, sizeof frame, sym,
@@ -374,9 +374,9 @@ const size_t n
 _Work out the CADU shape for a config, without encoding anything._ 
 ```C++
 size_t dp_ccsds_tm_frame_layout (
-    const ccsds_tm_frame_cfg_t * cfg,
+    const dp_ccsds_tm_frame_cfg_t * cfg,
     size_t frame_len,
-    ccsds_tm_frame_layout_t * out
+    dp_ccsds_tm_frame_layout_t * out
 ) 
 ```
 
@@ -398,12 +398,12 @@ This is both the buffer-sizing call and the description of the coverage the enco
 
 **Returns:**
 
-The number of channel symbols the encode will write, or 0 if the configuration is refused — an interleaving depth outside 4.3.5.1's `{1, 2, 3, 4, 5, 8}`, an empty frame, or a frame that is not exactly `CCSDS_TM_RS_K * rs_depth` octets when the outer code is in use.
+The number of channel symbols the encode will write, or 0 if the configuration is refused — an interleaving depth outside 4.3.5.1's `{1, 2, 3, 4, 5, 8}`, an empty frame, or a frame that is not exactly `DP_CCSDS_TM_RS_K * rs_depth` octets when the outer code is in use.
 
 
 
 ```C++
-const ccsds_tm_frame_cfg_t cfg
+const dp_ccsds_tm_frame_cfg_t cfg
     = { .rs_depth = 5, .randomise = 1, .attach_asm = 1,
         .convolutional = 1 };
 const size_t n = dp_ccsds_tm_frame_layout (&cfg, 223 * 5, NULL);
@@ -423,8 +423,8 @@ uint8_t *sym = malloc (n);          // n == (32 + 255 * 5 * 8) * 2
 _The kernels a described CADU is assembled with._ 
 ```C++
 void dp_ccsds_tm_frame_ops (
-    wfm_frame_ops_t * out,
-    conv_enc_t * conv
+    dp_wfm_frame_ops_t * out,
+    dp_conv_enc_t * conv
 ) 
 ```
 

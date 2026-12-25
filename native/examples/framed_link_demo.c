@@ -79,13 +79,13 @@ rng (void)
 /* Everything one link run produces. */
 typedef struct
 {
-  int              locked;
-  int              k;    /* the carrier-phase ambiguity the sync word chose */
-  size_t           n;    /* frames sliced */
-  uint8_t         *bits; /* n * NB sliced bits */
-  int             *passed; /* n verdicts */
-  uint8_t         *sent;   /* FRAMES * PAYLOAD payload bits that were sent */
-  dp_wfm_frame_desc_t desc;   /* the description, shared by both ends */
+  int                 locked;
+  int                 k; /* the carrier-phase ambiguity the sync word chose */
+  size_t              n; /* frames sliced */
+  uint8_t            *bits;   /* n * NB sliced bits */
+  int                *passed; /* n verdicts */
+  uint8_t            *sent; /* FRAMES * PAYLOAD payload bits that were sent */
+  dp_wfm_frame_desc_t desc; /* the description, shared by both ends */
 } link_t;
 
 /* A real sync hit repeats at the frame period: the next few frames start
@@ -147,25 +147,25 @@ run_link (link_t *L, int wfm_type, int m, double esn0_db)
   for (size_t i = 0; i < FRAMES * PAYLOAD; i++)
     L->sent[i] = (rng () >> 7) & 1u;
 
-  dp_wfm_source_t src  = { 0 };
-  src.type          = wfm_type;
-  src.sps           = SPS;
-  src.freq          = 0.0002; /* a carrier offset the receiver must remove */
-  src.pulse         = WFM_PULSE_RRC_VALUE;
-  src.rrc_beta      = 0.35;
-  src.rrc_span      = 8;
-  src.level         = -6.0;
-  src.snr           = esn0_db;
-  src.snr_mode      = DP_WFM_SNR_ESNO;
-  src.seed          = LINK_SEED;
-  src.pn_length     = 7;
-  src.data          = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
-                                   .bits = L->sent,
-                                   .len  = FRAMES * PAYLOAD };
-  src.data_len      = PAYLOAD;
-  src.frame         = &L->desc;
+  dp_wfm_source_t src = { 0 };
+  src.type            = wfm_type;
+  src.sps             = SPS;
+  src.freq            = 0.0002; /* a carrier offset the receiver must remove */
+  src.pulse           = WFM_PULSE_RRC_VALUE;
+  src.rrc_beta        = 0.35;
+  src.rrc_span        = 8;
+  src.level           = -6.0;
+  src.snr             = esn0_db;
+  src.snr_mode        = DP_WFM_SNR_ESNO;
+  src.seed            = LINK_SEED;
+  src.pn_length       = 7;
+  src.data            = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
+                                        .bits = L->sent,
+                                        .len  = FRAMES * PAYLOAD };
+  src.data_len        = PAYLOAD;
+  src.frame           = &L->desc;
   dp_wfm_segment_t seg = { .sources = &src, .n_sources = 1, .fs = 1.0 };
-  const char   *why = dp_wfm_scene_error (&seg, 1, 0, 0);
+  const char      *why = dp_wfm_scene_error (&seg, 1, 0, 0);
   if (why)
     {
       fprintf (stderr, "refused: %s\n", why);
@@ -279,7 +279,8 @@ main (void)
   {
     const char *name;
     int         type, m;
-  } kinds[] = { { "bpsk", DP_WFM_SYNTH_BPSK, 2 }, { "qpsk", DP_WFM_SYNTH_QPSK, 4 } };
+  } kinds[]
+      = { { "bpsk", DP_WFM_SYNTH_BPSK, 2 }, { "qpsk", DP_WFM_SYNTH_QPSK, 4 } };
 
   for (int t = 0; t < 2; t++)
     {

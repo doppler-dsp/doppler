@@ -183,8 +183,8 @@ fa_point (unsigned max_errors, uint32_t seed)
 
   /* Count every hit, not just the first: the rate is per offset, and
      stopping at the first one measures the stream length instead. */
-  unsigned           hits = 0;
-  size_t             from = 0;
+  unsigned              hits = 0;
+  size_t                from = 0;
   dp_ccsds_tm_asm_hit_t hit;
   while (
       from + DP_CCSDS_TM_ASM_BITS <= FA_BITS

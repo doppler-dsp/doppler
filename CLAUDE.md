@@ -29,7 +29,11 @@ principles, copied from between the page's markers:
     it, not in it.
 1. **A constant is derived or measured.** Never fitted, ported or matched.
 1. **Test what the use case can produce.** Not what will never happen.
-1. **Reuse first.** Add new only when nothing existing fits.
+1. **Reuse first, and build what can be reused.** Add new only when nothing
+    existing fits, and then as a shared part with its own tests, not inside
+    the first object that needs it.
+1. **A part answers for itself.** An object never models a part it composes:
+    it asks the part, and the answer is tested there.
 1. **Build the general object.** An application is a configuration of it:
     the standard's numbers arrive as arguments or a table, never as the
     object's shape. A one-off is the exception, and says why.

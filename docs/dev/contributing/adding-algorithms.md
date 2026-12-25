@@ -36,7 +36,11 @@ One screen. Everything below it on this page is the reference behind a row.
     it, not in it.
 1. **A constant is derived or measured.** Never fitted, ported or matched.
 1. **Test what the use case can produce.** Not what will never happen.
-1. **Reuse first.** Add new only when nothing existing fits.
+1. **Reuse first, and build what can be reused.** Add new only when nothing
+    existing fits, and then as a shared part with its own tests, not inside
+    the first object that needs it.
+1. **A part answers for itself.** An object never models a part it composes:
+    it asks the part, and the answer is tested there.
 1. **Build the general object.** An application is a configuration of it:
     the standard's numbers arrive as arguments or a table, never as the
     object's shape. A one-off is the exception, and says why.
@@ -314,6 +318,18 @@ a shape; the header states what the object promises.
 One algorithm, one implementation, in C. Wrappers are glue and never
 re-implement logic — and that rule holds *inside* C too: two modules must not
 grow private copies of the same primitive.
+
+**New logic goes where the next object can use it.** Ask whose question it
+is. "Has the timing rate settled?" is the timing loop's, "how often is this
+estimate wrong?" is the estimator's, "how long until the next lock look?" is
+the detector's; the receiver that needed them first only asks. A receiver
+that works the answer out from the part's fields, or writes one of its
+constants down again, is right until the part changes and then wrong without
+a word: the receiver's own copy of the estimator's 50 dB window was one
+([#4098](https://github.com/doppler-dsp/doppler/issues/4098)). Where a call
+would cost speed, the shared part is a force-inlined function in its header,
+as `dp_carrier_nda_block_step()` is, and `make bench-ab` shows nothing was
+lost.
 
 The header you write here is a deliverable, not a comment. Its Doxygen
 becomes the Python docstring on both faces, so writing it well is cheaper

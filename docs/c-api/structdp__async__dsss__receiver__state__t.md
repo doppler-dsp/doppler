@@ -67,6 +67,10 @@ _Composed receiver state._ [More...](#detailed-description)
 |  [**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* | [**dll**](#variable-dll)  <br> |
 |  double | [**doppler\_hz\_est**](#variable-doppler_hz_est)  <br> |
 |  double | [**doppler\_rate**](#variable-doppler_rate)  <br> |
+|  int | [**ep\_free**](#variable-ep_free)  <br> |
+|  int64\_t | [**ep\_last**](#variable-ep_last)  <br> |
+|  int64\_t | [**ep\_n**](#variable-ep_n)  <br> |
+|  double | [**ep\_t**](#variable-ep_t)  <br> |
 |  double | [**excl**](#variable-excl)  <br> |
 |  uint64\_t | [**excl\_at**](#variable-excl_at)  <br> |
 |  [**async\_dsss\_receiver\_fine\_t**](structasync__dsss__receiver__fine__t.md) | [**fine**](#variable-fine)  <br> |
@@ -175,12 +179,19 @@ _Composed receiver state._ [More...](#detailed-description)
 |  uint32\_t | [**sym\_up**](#variable-sym_up)  <br> |
 |  double | [**symbol\_rate**](#variable-symbol_rate)  <br> |
 |  [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* | [**tlm**](#variable-tlm)  <br> |
+|  int32\_t | [**tlm\_acq\_fill**](#variable-tlm_acq_fill)  <br> |
 |  int32\_t | [**tlm\_cn0**](#variable-tlm_cn0)  <br> |
 |  int32\_t | [**tlm\_coast**](#variable-tlm_coast)  <br> |
 |  uint32\_t | [**tlm\_decim**](#variable-tlm_decim)  <br> |
+|  int32\_t | [**tlm\_epoch\_n**](#variable-tlm_epoch_n)  <br> |
+|  int32\_t | [**tlm\_epoch\_t**](#variable-tlm_epoch_t)  <br> |
+|  int32\_t | [**tlm\_fine\_fill**](#variable-tlm_fine_fill)  <br> |
 |  int32\_t | [**tlm\_fine\_hz**](#variable-tlm_fine_hz)  <br> |
+|  int32\_t | [**tlm\_fine\_i**](#variable-tlm_fine_i)  <br> |
 |  int32\_t | [**tlm\_fine\_n**](#variable-tlm_fine_n)  <br> |
+|  int32\_t | [**tlm\_fine\_q**](#variable-tlm_fine_q)  <br> |
 |  int32\_t | [**tlm\_fine\_snr**](#variable-tlm_fine_snr)  <br> |
+|  int32\_t | [**tlm\_fine\_thr**](#variable-tlm_fine_thr)  <br> |
 |  int32\_t | [**tlm\_had\_lock**](#variable-tlm_had_lock)  <br> |
 |  int32\_t | [**tlm\_handover**](#variable-tlm_handover)  <br> |
 |  int32\_t | [**tlm\_ho\_src**](#variable-tlm_ho_src)  <br> |
@@ -796,6 +807,78 @@ double dp_async_dsss_receiver_state_t::doppler_rate;
 
 
 Config: the searcher's rate bound, Hz/s. 
+
+
+        
+
+<hr>
+
+
+
+### variable ep\_free 
+
+```C++
+int dp_async_dsss_receiver_state_t::ep_free;
+```
+
+
+
+1: no despreader runs and the count is on the nominal period; 2: one has started and closed nothing yet; 0: on its closes. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ep\_last 
+
+```C++
+int64_t dp_async_dsss_receiver_state_t::ep_last;
+```
+
+
+
+The last number reported, placed or not. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ep\_n 
+
+```C++
+int64_t dp_async_dsss_receiver_state_t::ep_n;
+```
+
+
+
+The last placed epoch's number. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable ep\_t 
+
+```C++
+double dp_async_dsss_receiver_state_t::ep_t;
+```
+
+
+
+Where that placed epoch closed, an input-sample time. 
+ 
 
 
         
@@ -2724,6 +2807,24 @@ NULL = detached.
 
 
 
+### variable tlm\_acq\_fill 
+
+```C++
+int32_t dp_async_dsss_receiver_state_t::tlm_acq_fill;
+```
+
+
+
+"&lt;prefix&gt;.acq.fill" id. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable tlm\_cn0 
 
 ```C++
@@ -2778,6 +2879,60 @@ The attach's decimation.
 
 
 
+### variable tlm\_epoch\_n 
+
+```C++
+int32_t dp_async_dsss_receiver_state_t::tlm_epoch_n;
+```
+
+
+
+"&lt;prefix&gt;.epoch.n" id, -1 detached. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_epoch\_t 
+
+```C++
+int32_t dp_async_dsss_receiver_state_t::tlm_epoch_t;
+```
+
+
+
+"&lt;prefix&gt;.epoch.t" id, -1 detached. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_fine\_fill 
+
+```C++
+int32_t dp_async_dsss_receiver_state_t::tlm_fine_fill;
+```
+
+
+
+"&lt;prefix&gt;.ref\_fine.fill" id. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable tlm\_fine\_hz 
 
 ```C++
@@ -2787,6 +2942,24 @@ int32_t dp_async_dsss_receiver_state_t::tlm_fine_hz;
 
 
 "&lt;prefix&gt;.ref\_fine.hz" id. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_fine\_i 
+
+```C++
+int32_t dp_async_dsss_receiver_state_t::tlm_fine_i;
+```
+
+
+
+"&lt;prefix&gt;.ref\_fine.i" id. 
  
 
 
@@ -2814,6 +2987,24 @@ int32_t dp_async_dsss_receiver_state_t::tlm_fine_n;
 
 
 
+### variable tlm\_fine\_q 
+
+```C++
+int32_t dp_async_dsss_receiver_state_t::tlm_fine_q;
+```
+
+
+
+"&lt;prefix&gt;.ref\_fine.q" id. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable tlm\_fine\_snr 
 
 ```C++
@@ -2823,6 +3014,24 @@ int32_t dp_async_dsss_receiver_state_t::tlm_fine_snr;
 
 
 "&lt;prefix&gt;.ref\_fine.snr\_db" id. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable tlm\_fine\_thr 
+
+```C++
+int32_t dp_async_dsss_receiver_state_t::tlm_fine_thr;
+```
+
+
+
+"&lt;prefix&gt;.ref\_fine.thr\_db" id. 
  
 
 

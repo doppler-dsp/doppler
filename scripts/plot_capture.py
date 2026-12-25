@@ -23,6 +23,7 @@ Usage
     python scripts/plot_capture.py <capture.tlm> [-o out.png] [probe ...]
     python scripts/plot_capture.py <capture.tlm> --time [probe ...]
     python scripts/plot_capture.py <capture.tlm> --time --shade stim.on
+    python scripts/plot_capture.py <capture.tlm> --epoch [probe ...]
     python scripts/plot_capture.py <capture.tlm> --list
 
 With no probe names every probe is drawn, one panel per probe, sharing the
@@ -32,13 +33,24 @@ each record at its stamped sample index over the sidecar's `fs`, so probes
 on different clocks -- once a symbol, once a dwell, once a block -- line
 up in seconds.
 
+`--epoch` puts every record at its code epoch, for a capture of an object
+that counts them (`AsyncDsssReceiver`'s `epoch.n` and `epoch.t`), with the
+time in ms along the top. A record is placed as the header of its
+`set_telemetry()` says it belongs: one of an epoch's group at the epoch
+that closes the group, several of them evenly through it; a symbol where
+`sym.t` puts it between two epochs; anything reported once a call or once a
+dwell at its own stamp. It needs a capture made with decimation 1.
+
+`--flags PROBE,PROBE,...` draws 0/1 probes as bars on one panel, a row
+each, on while the probe reads other than 0.
+
 `--shade PROBE` greys every panel wherever that probe reads 0 -- from its
 record until the next one, and from its last record to the capture's end.
 It is how a capture carries its own context: a harness that cuts the
 signal records `stim.on` beside the object's probes (the lock validator's
 lifecycle stories do), and the plot shows the cuts from that record, not
-from a schedule restated here. It needs `--time`: the shading is placed by
-each record's sample stamp, which only the time axis shares across probes.
+from a schedule restated here. It needs `--time` or `--epoch`: the shading is
+placed by each record's sample stamp, which only those share across probes.
 
 `--line PROBE=VALUE[:LABEL]` draws a horizontal reference at VALUE on
 PROBE's panel: a lock rule's two levels, a detector's fold, a design
@@ -78,7 +90,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from doppler.tests._validation_common import read_capture  # noqa: E402
+from doppler.tests._validation_common import (  # noqa: E402
+    read_capture,
+    read_records,
+)
 
 
 def _match(available, wanted):
@@ -201,6 +216,151 @@ def _running_mean(values, n):
     return out
 
 
+#: What an epoch's group holds (dp_async_dsss_receiver_set_telemetry(),
+#: "Which epoch a record belongs to"), as the object names it.
+_GROUPED = (
+    "code.",
+    "car.",
+    "ref_fine.i",
+    "ref_fine.q",
+    "ref_fine.fill",
+    "had_lock",
+    "coast",
+    "hold",
+)
+
+
+def _in_group(name):
+    """Whether a probe's records belong to the epoch that closes their group.
+
+    >>> [_in_group(n) for n in ("rx.code.e", "rx.car.nco", "rx.coast")]
+    [True, True, True]
+    >>> [_in_group(n) for n in ("rx.demod.car.e", "rx.sym.t", "rx.state")]
+    [False, False, False]
+    """
+    return name.split(".", 1)[-1].startswith(_GROUPED)
+
+
+def _place_group(at, closes, numbers, last_wins):
+    """The epoch of each record of a group probe.
+
+    ``at`` is where in the stream the probe's records are, ``closes`` where
+    the epochs' are and ``numbers`` what they read, all in stream order. A
+    record belongs to the first close after it, and one after the last close
+    to none (NaN). Closes with none of the stream's other records between
+    them share a group: its j-th record is the j-th close's, or, with
+    ``last_wins``, the last one's, as the carrier's one update a period is.
+    Several records to one close sit evenly through the epoch.
+
+    >>> _place_group([0, 3, 4], [1, 5], [7, 8], False)
+    [7.0, 7.5, 8.0]
+    >>> _place_group([0, 1], [2, 4], [7, 8], False)
+    [7.0, 8.0]
+    >>> _place_group([0], [2, 4], [7, 8], True)
+    [8.0]
+    >>> _place_group([9], [2], [7], False)
+    [nan]
+    """
+    import bisect
+
+    # An epoch's pair is two records, so two closes 2 apart are one group.
+    groups = []
+    for k, c in enumerate(closes):
+        if groups and c - closes[k - 1] == 2:
+            groups[-1].append(k)
+        else:
+            groups.append([k])
+    heads = [closes[g[0]] for g in groups]
+    members = {}
+    for i, pos in enumerate(at):
+        members.setdefault(bisect.bisect_left(heads, pos), []).append(i)
+    out = [float("nan")] * len(at)
+    for g, idx in members.items():
+        if g == len(groups):
+            continue
+        ks = groups[g]
+        for j, i in enumerate(idx):
+            if last_wins and len(ks) > 1:
+                out[i] = float(numbers[ks[-1]])
+            elif len(ks) > 1:
+                out[i] = float(numbers[ks[min(j, len(ks) - 1)]])
+            else:
+                out[i] = numbers[ks[0]] - 1 + (j + 1) / len(idx)
+    return out
+
+
+def _epoch_axis(path, fs):
+    """Each probe's epochs, and the two maps between epochs and ms."""
+    import numpy as np
+
+    rec, ids = read_records(path)
+
+    def one(suffix):
+        hits = [n for n in ids if n.split(".", 1)[-1] == suffix]
+        if len(hits) != 1:
+            raise SystemExit(
+                f"--epoch needs one {suffix!r} probe, and {path.name} "
+                f"carries {len(hits)}"
+            )
+        return ids[hits[0]]
+
+    where = {pid: np.flatnonzero(rec["probe"] == pid) for pid in ids.values()}
+    closes = where[one("epoch.n")]
+    if len(closes) == 0:
+        raise SystemExit(f"{path.name} holds no epoch to draw on")
+    numbers = rec["value"][closes].astype(float)
+    t = rec[where[one("epoch.t")]]
+    times = t["n"].astype(float) + t["value"]
+    placed = np.isfinite(times)
+    # A number can repeat at a hand-over: np.interp wants it to rise.
+    en, first = np.unique(numbers[placed], return_index=True)
+    et = np.maximum.accumulate(times[placed][first])
+
+    # Past either end the count goes on at the capture's own mean period.
+    period = (et[-1] - et[0]) / (en[-1] - en[0]) if len(en) > 1 else 1.0
+
+    def to_epoch(s):
+        s = np.asarray(s, dtype=float)
+        e = np.interp(s, et, en)
+        e = np.where(s < et[0], en[0] + (s - et[0]) / period, e)
+        return np.where(s > et[-1], en[-1] + (s - et[-1]) / period, e)
+
+    def to_ms(e):
+        e = np.asarray(e, dtype=float)
+        s = np.interp(e, en, et)
+        s = np.where(e < en[0], et[0] + (e - en[0]) * period, s)
+        s = np.where(e > en[-1], et[-1] + (e - en[-1]) * period, s)
+        return s / fs * 1e3
+
+    sym = [n for n in ids if n.split(".", 1)[-1] == "sym.t"]
+    strobe = None
+    if sym:
+        r = rec[where[ids[sym[0]]]]
+        strobe = r["n"].astype(float) + r["value"]
+    xs = {}
+    for name, pid in ids.items():
+        tail = name.split(".", 1)[-1]
+        r = rec[where[pid]]
+        if _in_group(name):
+            xs[name] = np.array(
+                _place_group(
+                    where[pid].tolist(),
+                    closes.tolist(),
+                    numbers.tolist(),
+                    tail.startswith("car."),
+                )
+            )
+        elif (
+            strobe is not None
+            and tail.startswith(("sym.", "demod."))
+            and len(r) == len(strobe)
+        ):
+            xs[name] = to_epoch(strobe)
+        else:
+            xs[name] = to_epoch(r["n"])
+    return xs, to_epoch, to_ms
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("capture", type=Path, help="a filed <name>.tlm")
@@ -218,10 +378,22 @@ def main(argv=None):
         "sidecar's fs), so probes on different clocks line up",
     )
     ap.add_argument(
+        "--epoch",
+        action="store_true",
+        help="x is the code epoch each record belongs to, for a capture that "
+        "counts them (epoch.n, epoch.t), the time in ms on top",
+    )
+    ap.add_argument(
+        "--flags",
+        metavar="PROBE,PROBE,...",
+        help="draw these 0/1 probes as bars on one panel; needs --time or "
+        "--epoch",
+    )
+    ap.add_argument(
         "--shade",
         metavar="PROBE",
         help="grey every panel wherever PROBE reads 0 (e.g. stim.on, the "
-        "stimulus a harness records); needs --time",
+        "stimulus a harness records); needs --time or --epoch",
     )
     ap.add_argument(
         "--line",
@@ -309,15 +481,18 @@ def main(argv=None):
         if not args.caption_file.exists():
             raise SystemExit(f"no such caption file: {args.caption_file}")
         caption = args.caption_file.read_text(encoding="utf-8").strip()
-    if args.shade and not args.time:
-        raise SystemExit(
-            "--shade places its spans by sample stamp, which only the time "
-            "axis shares across probes: add --time"
-        )
+    if args.time and args.epoch:
+        raise SystemExit("--time and --epoch: give one")
+    for opt, given in (("--shade", args.shade), ("--flags", args.flags)):
+        if given and not (args.time or args.epoch):
+            raise SystemExit(
+                f"{opt} places its spans by sample stamp, which only the "
+                "time axis shares across probes: add --time, or --epoch"
+            )
 
     if not args.capture.exists():
         raise SystemExit(f"no such capture: {args.capture}")
-    if args.time:
+    if args.time or args.epoch:
         import json
 
         meta = Path(str(args.capture) + "-meta").read_text(encoding="utf-8")
@@ -325,11 +500,15 @@ def main(argv=None):
         if not fs:
             raise SystemExit(
                 f"{args.capture.name} has no fs in its sidecar (captured "
-                "with no clock), so it has no time axis: drop --time"
+                "with no clock), so it has no time axis: drop --time "
+                "or --epoch"
             )
         stamped = read_capture(args.capture, index=True)
         series = {k: v for k, (_, v) in stamped.items()}
-        xs = {k: n / float(fs) for k, (n, _) in stamped.items()}
+        if args.epoch:
+            xs, to_epoch, to_ms = _epoch_axis(args.capture, float(fs))
+        else:
+            xs = {k: n / float(fs) for k, (n, _) in stamped.items()}
     else:
         series = read_capture(args.capture)
         xs = {k: range(len(v)) for k, v in series.items()}
@@ -340,6 +519,9 @@ def main(argv=None):
         return 0
 
     names = _match(series, args.probes)
+    flags = _match(series, args.flags.split(",")) if args.flags else []
+    if args.flags and not args.probes:
+        names = [n for n in names if n not in flags]
     scales = {}
     for spec in args.scale:
         probe, factor, unit = _scale_spec(spec)
@@ -400,14 +582,35 @@ def main(argv=None):
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    rows = len(names) + bool(flags)
     fig, axes = plt.subplots(
-        len(names),
+        rows,
         1,
-        figsize=(10, args.panel_in * len(names)),
+        figsize=(10, args.panel_in * rows),
         sharex=True,
         squeeze=False,
     )
-    for ax, name in zip(axes[:, 0], names):
+    if flags:
+        ax = axes[0, 0]
+        for x0, x1 in spans:
+            ax.axvspan(x0, x1, color="0.85", lw=0, zorder=0)
+        for x in marks:
+            ax.axvline(x, color="C1", lw=0.7, ls=":", zorder=1)
+        for row, name in enumerate(reversed(flags)):
+            fx = [float(x) for x in xs[name]]
+            off = [0 if v else 1 for v in series[name]]
+            on = _off_spans(fx, off, fx[-1] if fx else 0.0)
+            ax.broken_barh(
+                [(x0, x1 - x0) for x0, x1 in on], (row + 0.2, 0.6), color="C0"
+            )
+        ax.set_ylim(0, len(flags))
+        ax.set_yticks(
+            [r + 0.5 for r in range(len(flags))],
+            [n.split(".", 1)[-1] for n in reversed(flags)],
+            fontsize=7,
+        )
+        ax.grid(alpha=0.3, axis="x")
+    for ax, name in zip(axes[bool(flags) :, 0], names):
         # A probe carrying recovered SYMBOLS is a set of discrete decisions,
         # one per symbol period, with nothing in between to interpolate
         # through. A line draws a path the object never took -- on a BPSK
@@ -455,7 +658,9 @@ def main(argv=None):
             )
             ax.legend(fontsize=args.label_size - 1, loc="upper right")
         else:
-            ax.plot(xs[name], series[name], lw=0.9)
+            # A line through one record draws nothing: mark it.
+            alone = "o" if len(series[name]) == 1 else None
+            ax.plot(xs[name], series[name], lw=0.9, marker=alone)
         for k, (value, label) in enumerate(lines.get(name, ())):
             ax.axhline(value, color="C3", lw=0.8, ls="--", zorder=1)
             if label:
@@ -483,9 +688,19 @@ def main(argv=None):
         t0, t1 = (float(v) for v in args.xlim.split(","))
         axes[-1, 0].set_xlim(t0, t1)
     axes[-1, 0].set_xlabel(
-        "time (s)" if args.time else "record index (per probe)"
+        "time (s)"
+        if args.time
+        else "code epoch"
+        if args.epoch
+        else "record index (per probe)"
     )
-    axes[0, 0].set_title(f"{args.capture.name} — {len(names)} probe(s)")
+    if args.epoch:
+        top = axes[0, 0].secondary_xaxis(
+            "top", functions=(to_ms, lambda ms: to_epoch(ms * float(fs) / 1e3))
+        )
+        top.set_xlabel("time (ms)")
+    shown = len(names) + len(flags)
+    axes[0, 0].set_title(f"{args.capture.name} — {shown} probe(s)")
     fig.tight_layout()
     if caption:
         import textwrap

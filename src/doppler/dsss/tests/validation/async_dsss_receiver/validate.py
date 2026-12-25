@@ -63,6 +63,7 @@ import os
 import statistics
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Union
@@ -75,6 +76,7 @@ from doppler.tests._validation_common import (
     Report,
     cli,
     parse_blocks,
+    read_capture,
     run_stamp,
     wilson,
 )
@@ -920,6 +922,120 @@ def section_hold(rows: Rows) -> None:
     R.md()
 
 
+#: The point's capture rate, samples a second.
+FS_IN = 11.0e6
+#: The lock harness's stories: each one's carrier, Hz.
+EPOCH_STORIES = {
+    "lifecycle-10db": 2.8e9,
+    "lifecycle-4db": 2.8e9,
+    "lifecycle-10db-lo": 2.2e9,
+    "lifecycle-4db-lo": 2.2e9,
+}
+#: A close is placed to a hundredth of a chip, the count to one epoch.
+EPOCH_CHIP = 0.01
+EPOCH_COUNT = 1.0
+
+
+def epoch_closes(path: Path, fc: float, moved: float = 0.0) -> dict:
+    """How far one capture's code epochs close from where they should.
+
+    A close is the wrap of the receiver's own code NCO. The emitter's code
+    phase at that instant is its truth at the block's start run on at its
+    chip rate; what the receiver's own error (``err.code_chip``) does not
+    account for is the close's misplacing. The receiver's code reads half an
+    input sample low (the header, ``<prefix>.phase.code``). ``moved`` puts
+    every close that many chips late: the case the limit rejects.
+    """
+    cap = read_capture(path, index=True)
+    chip = fc * 31.0 / (221.0 * 96.0)
+    number = cap["rx.epoch.n"][1]
+    at = cap["rx.epoch.t"][0] + cap["rx.epoch.t"][1] + moved * FS_IN / chip
+    block, code = cap["truth.code"]
+    k = np.clip(np.searchsorted(block, at, "right") - 1, 0, None)
+    rate = chip * (1.0 + cap["truth.hz"][1][k] / fc)
+    phase = code[k] + (at - block[k]) / FS_IN * rate - 0.5 * chip / FS_IN
+    off = (phase + 511.5) % 1023.0 - 511.5
+    off = off + np.interp(at, *cap["err.code_chip"])
+    # Tracking in this block and in the one before: the closes of the block
+    # that hands over are the refine's and the tracker's both.
+    when, state = cap["rx.state"]
+    j = np.searchsorted(when, at, "right") - 1
+    live = (state[np.clip(j, 0, None)] == 2) & (
+        state[np.clip(j - 1, 0, None)] == 2
+    )
+    return {
+        "tracked": int(live.sum()),
+        "placed": int((live & np.isfinite(off)).sum()),
+        "worst": float(np.max(np.abs(off[live]))),
+        "last": float(number[-1]),
+        "elapsed": float(at[-1] / FS_IN * chip / 1023.0),
+        "steps": sorted({int(x) for x in np.diff(number)}),
+    }
+
+
+def epoch_rows() -> Rows:
+    """The four stories' closes, and the first one's moved half a chip."""
+    with tempfile.TemporaryDirectory() as tmp:
+        _run(["--telemetry", tmp, "--emit"])
+        rows = [
+            {"story": s, "moved": 0.0}
+            | epoch_closes(Path(tmp) / f"{s}.tlm", fc)
+            for s, fc in EPOCH_STORIES.items()
+        ]
+        s, fc = next(iter(EPOCH_STORIES.items()))
+        rows.append(
+            {"story": s, "moved": 0.5}
+            | epoch_closes(Path(tmp) / f"{s}.tlm", fc, moved=0.5)
+        )
+    return rows
+
+
+def section_epoch(rows: Rows) -> None:
+    """Section 2.12: the telemetry's code epochs against the emitter's."""
+    R.md("### 2.12 The code epoch the telemetry counts")
+    R.md()
+    R.md(
+        "Four captures of one emitter's life, noise, arrival, three fades "
+        "and departure (`validate_async_dsss_receiver_lock --telemetry DIR "
+        "--emit`, 2.6 s each). While the receiver tracks, `.epoch.t` says "
+        "where each code period closed. The table compares that with where "
+        "the emitter's own code period ended, less the code error the "
+        "receiver has at that instant. The count is `.epoch.n` at the end, "
+        "against the time gone by in nominal code periods. The last row is "
+        "the first capture with every close moved half a chip. What each "
+        "probe shows is drawn in the "
+        "[measurements](../../../../../../docs/design/"
+        "async-dsss-receiver-measurements.md"
+        "#1235-what-was-measured-2026-12-24-a-signals-life-on-the-code-epoch)."
+    )
+    R.md()
+    R.table(
+        [
+            "story",
+            "closes while tracking",
+            "placed",
+            "furthest off, chips",
+            "last number",
+            "elapsed, periods",
+            "steps",
+        ],
+        [
+            [
+                str(r["story"])
+                + (f", moved {r['moved']:g} chip" if r["moved"] else ""),
+                f"{r['tracked']:,}",
+                f"{r['placed']:,}",
+                f"{r['worst']:.4f}",
+                f"{r['last']:.0f}",
+                f"{r['elapsed']:.2f}",
+                ", ".join(str(x) for x in r["steps"]),
+            ]
+            for r in rows
+        ],
+    )
+    R.md()
+
+
 def section_speed() -> None:
     """Section 2.9: the receiver's recorded speed, before and after.
 
@@ -1421,6 +1537,14 @@ def section_object() -> None:
                 "`_test_differential_does_not_change_the_symbols`",
             ],
             [
+                "telemetry's `.epoch.n` and `.epoch.t` name each code period "
+                "and where it closed: on the nominal period while it "
+                "searches, on the despreader's own code after; the pair "
+                "comes last in its group; a probe attached changes no symbol",
+                "`_test_tlm_epoch_axis`; against the emitter's truth, "
+                "section 2.12",
+            ],
+            [
                 "a new receiver's search asks for four threads "
                 "(`ASYNC_DSSS_RX_SEARCH_THREADS`), or the online cores when "
                 "there are fewer, and starts none before its first steps() "
@@ -1830,6 +1954,7 @@ def limits(
     search: Rows,
     hold: Rows,
     other: Rows,
+    epochs: Rows,
 ) -> None:
     R.md("## 4. Limits — claims a caller may rely on")
     R.md()
@@ -1977,6 +2102,29 @@ def limits(
         f"{len(ctl)} (#4086)",
     )
 
+    # The telemetry's code epochs, against the emitter's truth.
+    good, bad = epochs[:-1], epochs[-1]
+    R.limit(
+        len(good) == len(EPOCH_STORIES)
+        and all(
+            r["placed"] == r["tracked"] > 0 and r["worst"] <= EPOCH_CHIP
+            for r in good
+        ),
+        f"[415.1-B-1, 4 and 10 dB, both carriers] every code epoch the "
+        f"telemetry closes while tracking is within {EPOCH_CHIP:g} chip of "
+        f"the receiver's code against the emitter's",
+    )
+    R.limit(
+        bad["worst"] > EPOCH_CHIP,
+        f"[2.8 GHz 10 dB] and the limit rejects closes {bad['moved']:g} "
+        f"chip late",
+    )
+    R.limit(
+        all(abs(r["last"] - r["elapsed"]) <= EPOCH_COUNT for r in good),
+        "[415.1-B-1, 4 and 10 dB, both carriers] over a story the epoch "
+        "count stays within one of the time gone by",
+    )
+
     # all() of `<=`, never a max(): a NaN compares false and fails, where
     # max() could step over it. The errors: a short sweep is no record.
     top = max(ber, key=lambda r: float(r["loss_hi_db"]))
@@ -2090,8 +2238,10 @@ def build(write: bool = True) -> Report:
     section_hits(hits)
     hold = _noise_data(HOLD, "longdrop", "hold")
     section_hold(hold)
+    epochs = epoch_rows()
+    section_epoch(epochs)
     review(sw, bsw)
-    limits(d, bsw["ber"], noise, signal, nr, hits, ns, hold, rates)
+    limits(d, bsw["ber"], noise, signal, nr, hits, ns, hold, rates, epochs)
     R.executive("AsyncDsssReceiver", _takeaways(sw, bsw))
     R.summary(
         "\n- Raw run: `data/dropout.csv`, `data/ramp.csv`, "

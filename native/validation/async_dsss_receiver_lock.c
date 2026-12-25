@@ -145,6 +145,7 @@
 #include "dp_s415_test.h"
 #include "dp_stats_test.h"
 #include "dp_test.h"
+#include "dp_truth_test.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -574,7 +575,7 @@ print_dropout (double fc, double esn0_db, uint32_t seed, const dropout_t *d,
           relock_ms[0], d->back_ms[1], relock_ms[1], d->flips);
 }
 
-/* --telemetry DIR: one receiver through a signal's whole life at 2.8 GHz,
+/* --telemetry DIR: one receiver through a signal's whole life at a carrier,
    its own telemetry captured (dp_tlm_capture) in DIR/<name>.tlm for
    scripts/plot_capture.py. A story draws its carrier, frame-free start,
    arrival, data and noise from its seed; then the signal is cut for each of
@@ -584,14 +585,18 @@ print_dropout (double fc, double esn0_db, uint32_t seed, const dropout_t *d,
 typedef struct
 {
   const char *name;
+  double      fc; /* its carrier, Hz */
   double      esn0_db;
   uint32_t    seed;  /* its draws */
   int         locks; /* whether it reaches symbol lock */
 } story_t;
 
 static const story_t stories[] = {
-  { "lifecycle-10db", 10.0, 1u, 1 },
-  { "lifecycle-4db", DP_CCSDS_415_FLOOR_ESN0_DB, 1u, 1 },
+  { "lifecycle-10db", DP_CCSDS_415_FC_HI, 10.0, 1u, 1 },
+  { "lifecycle-4db", DP_CCSDS_415_FC_HI, DP_CCSDS_415_FLOOR_ESN0_DB, 1u, 1 },
+  { "lifecycle-10db-lo", DP_CCSDS_415_FC_LO, 10.0, 1u, 1 },
+  { "lifecycle-4db-lo", DP_CCSDS_415_FC_LO, DP_CCSDS_415_FLOOR_ESN0_DB, 1u,
+    1 },
 };
 #define N_STORIES (sizeof stories / sizeof stories[0])
 /* Each fade: the emitter's symbol it starts at, and its length, s. */
@@ -630,7 +635,7 @@ run_story (const uint8_t *code, const story_t *st, const char *dir, int check,
            int emit)
 {
   const int    fails_before = dp_test_fails_;
-  const double fc           = DP_CCSDS_415_FC_HI;
+  const double fc           = st->fc;
   uint32_t     rng          = trial_rng (st->seed);
   const double cn0          = dp_ccsds_415_cn0 (st->esn0_db);
   const double carrier = (2.0 * dp_uni (&rng) - 1.0) * DP_CCSDS_415_SPAN_HZ;
@@ -674,6 +679,10 @@ run_story (const uint8_t *code, const story_t *st, const char *dir, int check,
      block's own stamp -- 0 is off throughout, 1 on throughout. */
   const int id_stim = dp_tlm_probe (tlm, "stim.on", 1);
   DP_REQUIRE (id_stim >= 0);
+  /* And the scene's truth and the loops' errors against it. The emitter's
+     clock runs on through a fade, so the errors show the walk-off. */
+  dp_truth_tlm_t truth;
+  DP_REQUIRE (dp_truth_tlm_init (&truth, tlm));
   dp_sample_clock_t clk;
   dp_sample_clock_init (&clk, DP_CCSDS_415_FS, 0);
   dp_tlm_capture_t *cap = dp_tlm_capture_open (tlm, PUSH, path, &clk);
@@ -686,7 +695,8 @@ run_story (const uint8_t *code, const story_t *st, const char *dir, int check,
   double         t_lock = -1.0;
   for (size_t b = 0; b < blocks; b++)
     {
-      dp_tlm_set_now (tlm, (uint64_t)(b * PUSH));
+      dp_truth_tlm_emit (&truth, tlm, &air, rx, (uint64_t)(b * PUSH),
+                         dp_async_dsss_receiver_get_tracking (rx));
       DP_REQUIRE (dp_air_next (&air, sig, PUSH));
       dp_awgn_generate (g, PUSH, blk, PUSH);
       size_t on = 0;

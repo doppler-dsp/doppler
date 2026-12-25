@@ -30,6 +30,12 @@ Usage (development, until the record run is taken)::
     python record_415.py shape DIR OUT FC ESN0 RATE
     python record_415.py handover DIR OUT
     python record_415.py bn DIR [DIR ...] OUT.md
+    python record_415.py lifecycle OUT
+
+``lifecycle`` runs the lock validator's lifecycle stories (a receiver
+through a signal's whole life, both carriers, 4 and 10 dB) and draws them on
+the code epoch into ``OUT``, every probe the receiver has: LIFE_PAGES draws
+it or LIFE_NOT_DRAWN says why not.
 
 ``DIR`` holds the shard outputs ``s*.csv`` of one slice of the sweep;
 ``OUT`` receives the cell's figures and its attribution table.
@@ -1506,7 +1512,329 @@ def acq(argv: list[str]) -> int:
     return 0
 
 
+#: The lock validator, whose ``--telemetry`` runs the lifecycle stories.
+LOCK_VALIDATOR = VALIDATOR.with_name("validate_async_dsss_receiver_lock")
+#: Its flags, on one strip, in the order a signal raises them.
+LIFE_FLAGS = (
+    "rx.acq.hit",
+    "rx.code.locked",
+    "rx.car.locked",
+    "rx.demod.car.locked",
+    "rx.demod.sync.locked",
+    "rx.sym.locked",
+    "rx.had_lock",
+    "rx.coast",
+    "rx.hold",
+)
+#: The page every story gets.
+LIFE_OVERVIEW = (
+    "rx.state",
+    "rx.acq.fill",
+    "rx.ref_fine.fill",
+    "err.code_chip",
+    "rx.car.freq",
+    "err.car_deg",
+    "rx.sym.lock",
+    "rx.demod.sym.i",
+)
+#: One story's other pages, a stage each: with LIFE_OVERVIEW, every probe
+#: there is to draw.
+LIFE_PAGES = {
+    "search": (
+        "rx.state",
+        "rx.acq.fill",
+        "rx.acq.stat",
+        "rx.acq.gate",
+        "rx.acq.noise",
+        "rx.acq.peak",
+        "rx.acq.row",
+        "rx.acq.col",
+        "rx.acq.n_peaks",
+        "rx.acq.n_held",
+        "rx.acq.conc",
+        "rx.refused",
+        "rx.handover_hz",
+        "rx.ho_src",
+        "rx.cn0",
+    ),
+    "code": (
+        "err.code_chip",
+        "rx.code.e",
+        "rx.code.rate",
+        "rx.code.nco",
+        "rx.code.lock",
+        "rx.code.prompt_amp",
+        "rx.code.offset_pwr",
+        "rx.code.steer.e",
+        "rx.code.steer.prop",
+        "rx.code.steer.integ",
+        "rx.code.steer.ctrl",
+        "rx.code.steer.aid",
+    ),
+    "carrier": (
+        "err.car_deg",
+        "err.car_unwrapped",
+        "err.demod_car_deg",
+        "truth.hz",
+        "rx.car.freq",
+        "rx.car.nco",
+        "rx.car.e",
+        "rx.car.lock",
+        "rx.demod.car.e",
+        "rx.demod.car.freq",
+        "rx.demod.car.nco",
+        "rx.demod.lock",
+    ),
+    "symbols": (
+        "rx.demod.sym.i",
+        "rx.demod.sym.q",
+        "rx.sym.lock",
+        "rx.sym.num",
+        "rx.sym.den",
+        "rx.demod.sync.e",
+        "rx.demod.sync.ctrl",
+        "rx.demod.sync.rate",
+        "rx.demod.sync.mu",
+        "rx.demod.sync.lock",
+        "rx.demod.sync.prop",
+        "rx.demod.sync.integ",
+        "rx.demod.agc.gain_db",
+        "rx.demod.agc.level_db",
+        "rx.release",
+        "truth.data",
+    ),
+}
+LIFE_PAGES_OF = "lifecycle-4db"
+#: What no page draws, and why.
+LIFE_NOT_DRAWN = {
+    "rx.epoch.n": "the axis itself",
+    "rx.epoch.t": "the axis itself",
+    "rx.sym.t": "places the symbols on the axis",
+    "stim.on": "the grey",
+    "rx.ref_fine.i": "one of the sums refine.png is made from",
+    "rx.ref_fine.q": "one of the sums refine.png is made from",
+    "rx.ref_fine.hz": "one record a seed: on refine.png",
+    "rx.ref_fine.snr_db": "one record a seed: on refine.png",
+    "rx.ref_fine.thr_db": "one record a seed: on refine.png",
+    "rx.ref_fine.n": "one record a seed: on refine.png",
+    "rx.phase.car": "a phase that wraps; err.car_deg is it against the truth",
+    "truth.car": "a phase that wraps; err.car_deg is the receiver against it",
+    "rx.phase.code": "a phase that wraps; err.code_chip is it against the "
+    "truth",
+    "truth.code": "a phase that wraps; err.code_chip is the receiver "
+    "against it",
+}
+
+
+def life_undrawn(probes: set[str]) -> None:
+    """Refuse a capture with a probe no page draws and no line excuses, or
+    a page or a line that names a probe the capture has not."""
+    drawn = {*LIFE_FLAGS, *LIFE_OVERVIEW}.union(*LIFE_PAGES.values())
+    listed = drawn | LIFE_NOT_DRAWN.keys()
+    if both := drawn & LIFE_NOT_DRAWN.keys():
+        raise SystemExit(f"drawn, and listed as not drawn: {sorted(both)}")
+    if probes != listed:
+        raise SystemExit(
+            f"neither drawn nor listed: {sorted(probes - listed)}; not in "
+            f"the capture: {sorted(listed - probes)}"
+        )
+
+
+def life_page(tlm: Path, probes: tuple[str, ...], png: Path) -> None:
+    """One page of a story, by the capture plotter, on the code epoch."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import plot_capture
+
+    # The carrier loop reports in cycles a sample.
+    fs = json.loads(Path(f"{tlm}-meta").read_text("utf-8"))["fs"]
+    args = [str(tlm), "--epoch", "--shade", "stim.on", "--mark", "rx.state"]
+    args += ["--flags", ",".join(LIFE_FLAGS), "--panel-in", "1.25"]
+    for probe, names in (("rx.state", STATES), ("rx.ho_src", SOURCES)):
+        if probe in probes:
+            text = ",".join(f"{k}:{v}" for k, v in names.items())
+            args += ["--names", f"{probe}={text}"]
+    for probe in ("rx.car.freq", "rx.car.nco"):
+        if probe in probes:
+            args += ["--scale", f"{probe}={fs:g}:Hz"]
+    for probe in ("rx.code.e", "rx.car.e", "rx.demod.car.e"):
+        if probe in probes:
+            args += ["--mean", f"{probe}=32"]
+    if plot_capture.main([*args, "-o", str(png), *probes]):
+        raise SystemExit("the plot failed")
+
+
+def refine_sums(tlm: Path) -> dict[str, Any]:
+    """The refine of a story: its sums, each at its epoch, and the estimate
+    the receiver made of them."""
+    import numpy as np
+
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import plot_capture
+
+    series = plot_capture.read_capture(tlm)
+    fs = float(json.loads(Path(f"{tlm}-meta").read_text("utf-8"))["fs"])
+    xs, _, to_ms = plot_capture._epoch_axis(tlm, fs)
+    x = np.asarray(xs["rx.ref_fine.i"])
+    one = {
+        k: float(series[f"rx.ref_fine.{k}"][0])
+        for k in ("hz", "snr_db", "thr_db", "n")
+    }
+    z = series["rx.ref_fine.i"] + 1j * series["rx.ref_fine.q"]
+    n = int(one["n"])
+    per = round(1.0 / float(np.median(np.diff(x))))
+    # The nominal period, from the axis itself.
+    period = float(to_ms(x[-1]) - to_ms(x[0])) / 1e3 / (x[-1] - x[0])
+    return {
+        "x": x[-n:],
+        "z2": z[-n:] ** 2,
+        "per": per,
+        "dt": period / per,
+        **one,
+    }
+
+
+def fig_refine(tlms: list[tuple[str, Path]], out: Path) -> list[list[str]]:
+    """What the refine sees in its dwell, a column a carrier.
+
+    The sums are the receiver's records and the curves are made of them
+    here, squared: added up with the estimate taken out; the peak
+    ``PolynomialPhaseEstimator``, which the refine runs, reads in the sums
+    so far; and the spectrum it reads it from. The peak must end on the
+    number the receiver recorded."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import numpy as np
+
+    from doppler.estimation import PolynomialPhaseEstimator
+    from doppler.spectral import kaiser_beta_for_sidelobe, kaiser_window
+
+    def spec(z2: Any, dt: float) -> tuple[Any, Any]:
+        # The estimator's own window and padding (ppe_core.c).
+        m = len(z2)
+        win = np.empty(m, dtype=np.float32)
+        kaiser_window(win, kaiser_beta_for_sidelobe(50.0))
+        pad = 4 * (1 << int(np.ceil(np.log2(m))))
+        db = 20 * np.log10(np.abs(np.fft.fft(z2 * win, pad)))
+        # Half: the squared tone is at twice the carrier's offset.
+        return np.fft.fftfreq(pad, dt) / 2, db - db.mean()
+
+    rows = []
+    fig, axes = plt.subplots(3, len(tlms), figsize=(13, 10), sharey="row")
+    for col, (label, tlm) in zip(axes.T, tlms):
+        d = refine_sums(tlm)
+        z2, x, per = d["z2"], d["x"], d["per"]
+        hz, db = spec(z2, d["dt"])
+        grow = [*range(20 * per, len(z2), 5 * per), len(z2)]
+        ppe = PolynomialPhaseEstimator(max_len=len(z2))
+        seen = z2.astype(np.complex64)
+        peak = [ppe.estimate(seen[:m]).snr_db for m in grow]
+        if abs(peak[-1] - d["snr_db"]) > 0.1:
+            raise SystemExit(
+                f"{tlm.name}: the sums give {peak[-1]:.2f} dB, the "
+                f"receiver recorded {d['snr_db']:.2f}"
+            )
+        t = np.arange(len(z2)) * d["dt"]
+        level = np.sqrt(np.mean(np.abs(z2) ** 2))
+        for off, color, name in (
+            (0.0, "C0", "the estimate taken out"),
+            (25.0, "0.6", "25 Hz beside it"),
+        ):
+            turn = np.exp(-4j * np.pi * (d["hz"] + off) * t)
+            total = np.abs(np.cumsum(z2 * turn)) / level
+            col[0].plot(x, total, color=color, label=name)
+        epochs = len(z2) // per
+        col[0].set_title(
+            f"{label}: {len(z2):,} sums over {epochs} epochs, "
+            f"{1e3 * epochs * per * d['dt']:.0f} ms",
+            fontsize=10,
+        )
+        col[1].plot([x[m - 1] for m in grow], peak)
+        order = np.argsort(hz)
+        col[2].plot(hz[order], db[order], lw=0.9)
+        for ax, at in ((col[1], x[-1]), (col[2], d["hz"])):
+            ax.axhline(d["thr_db"], color="C3", ls="--", lw=0.9)
+            ax.plot([at], [d["snr_db"]], "o", color="C1", zorder=5)
+        for ax in col[:2]:
+            ax.set_xlabel("code epoch")
+        col[2].set_xlim(-100, 100)
+        col[2].set_ylim(-20, d["snr_db"] + 5)
+        col[2].set_xlabel("carrier left after the search's estimate, Hz")
+        rows.append(
+            [
+                label,
+                f"{len(z2):,}",
+                f"{per}",
+                f"{epochs}",
+                f"{d['hz']:+.1f}",
+                f"{d['snr_db']:.1f}",
+                f"{d['thr_db']:.1f}",
+            ]
+        )
+    axes[0, 0].set_ylabel("squared sums added up")
+    axes[0, 0].legend(loc="upper left", fontsize=8, frameon=False)
+    axes[1, 0].set_ylabel("peak over the mean dB,\nfrom the sums so far")
+    axes[2, 0].set_ylabel(
+        "squared spectrum at the\ndecision, over its mean dB"
+    )
+    for ax in axes.flat:
+        ax.grid(alpha=0.3)
+    fig.text(
+        0.01,
+        0.005,
+        "Orange: the receiver's own estimate. Dashed: the threshold it was "
+        "checked against. The curves are made here from its recorded sums.",
+        fontsize=8,
+        color="0.35",
+    )
+    fig.tight_layout(rect=(0, 0.02, 1, 1))
+    fig.savefig(out, dpi=110)
+    plt.close(fig)
+    return rows
+
+
+def lifecycle(argv: list[str]) -> int:
+    """The lifecycle stories, run, checked for a probe left out, drawn."""
+    out = Path(argv[0])
+    out.mkdir(parents=True, exist_ok=True)
+    caps = ROOT / "build/lifecycle-415"
+    caps.mkdir(parents=True, exist_ok=True)
+    run = subprocess.run(
+        [str(LOCK_VALIDATOR), "--telemetry", str(caps), "--emit"],
+        capture_output=True,
+        text=True,
+    )
+    if run.returncode:
+        sys.stderr.write(run.stderr + run.stdout)
+        raise SystemExit("the lifecycle run failed")
+    (out / "stories.csv").write_text(run.stdout, encoding="utf-8")
+    stories = csv_blocks(run.stdout)["story"]
+    for s in stories:
+        tlm = caps / f"{s['name']}.tlm"
+        meta = json.loads(Path(f"{tlm}-meta").read_text("utf-8"))
+        life_undrawn(set(meta["probes"]))
+        life_page(tlm, LIFE_OVERVIEW, out / f"{s['name']}.png")
+    for page, probes in LIFE_PAGES.items():
+        tlm = caps / f"{LIFE_PAGES_OF}.tlm"
+        life_page(tlm, probes, out / f"{LIFE_PAGES_OF}-{page}.png")
+    rows = fig_refine(
+        [
+            ("2.2 GHz, 4 dB", caps / "lifecycle-4db-lo.tlm"),
+            ("2.8 GHz, 4 dB", caps / "lifecycle-4db.tlm"),
+        ],
+        out / "refine.png",
+    )
+    head = ["capture", "sums", "an epoch", "epochs", "estimate, Hz"]
+    head += ["peak, dB", "threshold, dB"]
+    with (out / "refine.csv").open("w", newline="", encoding="utf-8") as f:
+        csv.writer(f, lineterminator="\n").writerows([head, *rows])
+    return 0
+
+
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "lifecycle":
+        sys.exit(lifecycle(sys.argv[2:]))
     if len(sys.argv) > 1 and sys.argv[1] == "shape":
         sys.exit(shape(sys.argv[2:]))
     if len(sys.argv) > 1 and sys.argv[1] == "lag":

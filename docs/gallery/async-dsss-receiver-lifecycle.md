@@ -181,6 +181,21 @@ A name matches by suffix, so `car.nco` alone would draw the demodulator's
 carrier loop, `rx.demod.car.nco`, beside the receiver's; the full names pick
 one each.
 
+With `--epoch` in place of `--time` the axis is the code period, which is the
+receiver's own unit of work, and the time is on top. `--flags` puts the lock
+decisions on one strip:
+
+<!-- docs-snippet: no-exec=draws the rx.tlm the Python fence above writes, with the repository's own script -->
+
+```sh
+python scripts/plot_capture.py rx.tlm --epoch \
+    --flags rx.code.locked,rx.car.locked,rx.sym.locked \
+    rx.state rx.car.freq rx.sym.lock
+```
+
+[A signal's life at 4 dB](../design/async-dsss-receiver-measurements.md#1235-what-was-measured-2026-12-24-a-signals-life-on-the-code-epoch)
+is drawn that way, with every probe the receiver has.
+
 In C the same record is `dp_tlm_capture_open (tlm, PUSH, "rx.tlm", &clk)` in place
 of `dp_tlm_capture_open_memory()`; the
 [C twin](https://github.com/doppler-dsp/doppler/blob/v0.92.0/native/examples/async_dsss_receiver_lifecycle.c)
@@ -202,9 +217,10 @@ shows the attach, the stamping and the read-back.
     hand-over on it reads the refined Doppler the tracker was built from. The
     purple trace is the carrier loop's command in Hz. It starts at the hand-over
     and follows the emitter's carrier, the dotted line, as that climbs.
-    The loop reports once per carrier update, and it makes none while it holds
-    after the departure or while the receiver searches, so the trace breaks
-    there.
+    `rx.car.nco` is reported once per carrier update, and there is none while
+    the loop holds after the departure or while the receiver searches, so the
+    trace breaks there. `rx.car.freq` goes on through a hold, at the frequency
+    held.
 
 ## Reproduce
 

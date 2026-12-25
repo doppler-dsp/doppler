@@ -333,6 +333,11 @@ typedef enum
     int32_t   tlm_fine_hz;    
     int32_t   tlm_fine_snr;   
     int32_t   tlm_fine_n;     
+    int32_t   tlm_fine_i;     
+    int32_t   tlm_fine_q;     
+    int32_t   tlm_fine_fill;  
+    int32_t   tlm_fine_thr;   
+    int32_t   tlm_acq_fill;   
     /* The fine hand-over (dp_async_dsss_receiver_fine_design()). Config,
        set and restored by create(): fine_on, fine, fine_cap, fine_ppe.
        Running, in the blob: fine_n and fine_buf. */
@@ -387,6 +392,14 @@ typedef enum
     double   pt_wrap_t;   
     double   pt_rc_gd;    
     int      pt_valid;    
+    /* The epoch count, "<prefix>.epoch.n" and ".epoch.t" (doppler#4079).
+     * Telemetry scratch, never in a blob: it runs only while attached. */
+    int32_t  tlm_epoch_n; 
+    int32_t  tlm_epoch_t; 
+    int64_t  ep_n;        
+    int64_t  ep_last;     
+    double   ep_t;        
+    int      ep_free;     
     int      sym_t_off;   
     double  *sym_t_buf;   
     size_t   sym_t_cap;   

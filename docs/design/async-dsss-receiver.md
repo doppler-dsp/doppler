@@ -2348,6 +2348,41 @@ does not read the carrier loop. A low lock flag does not discard a resolved
 polarity: a silent stretch that drops the symbol lock leaves `polarity` and
 `polarity_known` as they were (`_test_reference_a_low_lock_keeps_the_polarity`).
 
+### 4.14 What the receiver shows of itself
+
+`set_telemetry()` publishes every stage: the search's decision, the refine's
+sums, the two carrier loops, the code loop, the symbol timing, the locks and
+the release clock. The header lists each probe with its unit and its rate.
+
+**They share one axis, the code epoch**
+([#4079](https://github.com/doppler-dsp/doppler/issues/4079)). The stages
+report at their own rates, once a dwell, a sum, a code period or a symbol, so
+time alone does not say which records belong together. The code period is the
+receiver's own unit of work: the despreader sums over one, the loops update
+once in one. `.epoch.n` numbers them from the attach and `.epoch.t` says where
+each closed.
+
+- **While it searches** there is no code to count, so the count runs on the
+    nominal period.
+- **While it refines or tracks** an epoch closes where the running despreader's
+    code NCO wraps, so the number follows the emitter's code, its Doppler
+    included.
+- **The pair comes last in its group.** Every record of the code loop, the
+    carrier loop, the refine's sums and the loop control since the last pair is
+    that epoch's. Symbols are asynchronous to the code, so they are placed by
+    their time, `.sym.t`.
+
+**It costs a receiver that is not watched nothing it would notice**: the count
+and the time are worked out only with a probe attached, are not in the blob, and
+change no symbol.
+
+`scripts/plot_capture.py --epoch` draws any capture on that axis. The record's
+[§12.35](async-dsss-receiver-measurements.md#1235-what-was-measured-2026-12-24-a-signals-life-on-the-code-epoch)
+is one signal's life drawn so, every probe on a figure or listed as not drawn.
+The report's section 2.12 holds the closes to the emitter's truth.
+
+______________________________________________________________________
+
 ## 5. The pool: N receivers, one search
 
 `AsyncDsssPool` (`native/inc/doppler/async_dsss_pool/async_dsss_pool_core.h`)

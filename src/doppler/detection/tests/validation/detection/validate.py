@@ -59,6 +59,7 @@ R = Report()
 
 #: Records a marker length is counted over.
 MARKER_TRIALS = 4000
+SHORT_TRIALS = 1000  # at three quarters of the length: far from the limit
 #: What each column of the marker table is: its name, m, and Es/N0 in dB
 #: (None is no noise).
 MARKER_COLUMNS = (
@@ -832,18 +833,21 @@ def _marker_lengths(d: Data) -> None:
     R.md("<!-- --8<-- [end:marker-length] -->")
     R.md()
     R.md(
-        f"Counted over {MARKER_TRIALS} records each, with 99 % intervals, "
-        "and again at three quarters of the length:"
+        f"Counted over {MARKER_TRIALS} records each, and over {SHORT_TRIALS} "
+        "at three quarters of the length, with 99 % intervals:"
     )
     R.md()
     rows = []
     for span, lengths in MARKER_LENGTHS.items():
         for (name, m, es_db), n in zip(MARKER_COLUMNS, lengths, strict=True):
             cells = []
-            for length in (n, 3 * n // 4):
-                k = _marker_pass(m, span, length, MARKER_TRIALS, es_db)
-                lo, hi = wilson(k, MARKER_TRIALS, 2.576)
-                cells.append((length, k / MARKER_TRIALS, lo, hi))
+            for length, trials in (
+                (n, MARKER_TRIALS),
+                (3 * n // 4, SHORT_TRIALS),
+            ):
+                k = _marker_pass(m, span, length, trials, es_db)
+                lo, hi = wilson(k, trials, 2.576)
+                cells.append((length, k / trials, lo, hi))
             d.marker.append((cells[0][2], cells[1][3]))
             rows.append(
                 [f"±{span}", name]

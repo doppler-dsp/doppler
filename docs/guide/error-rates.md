@@ -55,9 +55,10 @@ these, in symbols, about 99 in 100 good records align at the default `pfa` of
 
 --8<-- "src/doppler/detection/tests/validation/detection/results.md:marker-length"
 
-8PSK takes QPSK's lengths. The defaults, 256 symbols over ±200 lags, leave
-plenty. With a shorter marker than the table's, expect good records to be
-refused: at three quarters of it, between 4 and 99 in 100 were.
+8PSK takes QPSK's lengths. The QPSK and 8PSK lengths are for no noise, so a
+noisy record needs a longer marker, as the two BPSK columns show. The
+defaults, 256 symbols over ±200 lags, leave plenty. With a shorter marker than
+the table's, expect good records to be refused.
 
 It deliberately does **not** search for the lag and rotation that minimise the
 error count. That search is an optimisation over the answer rather than a

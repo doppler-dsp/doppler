@@ -137,3 +137,30 @@ dp_wlan_ppdu_why_max_out	dp_wlan_ppdu_max_out
 # the transpose and column-gather code behind them. They were backend entry
 # points; the supported 2-D surface is dp_fft2d.
 \bdp_pocketfft_(plan_2d|execute_2d(_cf32)?)\b	dp_fft2d_create / dp_fft2d_execute_cf64 / dp_fft2d_execute_cf32
+
+# doppler#4099: every public C name has its prefix. The inline functions are
+# the ones the exported-symbol list held; the macros, types and enum values
+# are namespace-check's. The whole table is scripts/prefix-names.txt.
+\bagc_(exp10_|log10_|power_)\b	dp_agc_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bcarrier_(mpsk_update|mpsk_wipeoff)\b	dp_carrier_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bcarrier_nda_(arm_step|block_step|disc|loop_error|steer|update|wipeoff)\b	dp_carrier_nda_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bcic_decimate_word\b	dp_cic_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bconv_(next_state|states)\b	dp_conv_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bcostas_(update|wipeoff)\b	dp_costas_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bdll_(accumulate|chip_sign|held_command|lock_accumulate|replica_word|set_inc|steer|tap_base|update)\b	dp_dll_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bdttl_(inphase_ted|ted)\b	dp_dttl_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bfarrow_(eval|init|push)\b	dp_farrow_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bfir_step\b	dp_fir_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bgardner_ted\b	dp_gardner_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bgold_step\b	dp_gold_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\blo_(step|step_ctrl)\b	dp_lo_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bmpsk_(bps|bpsk_bit|constellation|gray_decode|gray_encode|phi0|slice)\b	dp_mpsk_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bmpsk_receiver_(step_real_ted|step_ted)\b	dp_mpsk_receiver_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bmpsk_rx_(agc_bn|derive_m_out|disc|fold|m_out_ok|steer|take_output|updates_per_symbol)\b	dp_mpsk_rx_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bnco_(dwell_center|frac_to_weight|norm_fold_|norm_freq_to_inc|norm_phase_to_word|phase_units|phase_units_mod|steer_scale|step_u32|step_u32_ctrl|step_u32_ovf|step_u32_ovf_ctrl|step_u32_scaled|step_u32_scaled_ctrl|word_to_grid|word_to_norm)\b	dp_nco_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bpn_(fits_register|mls_poly|register_mask|step)\b	dp_pn_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bqam_(axis_gray|bps|constellation|scale|slice)\b	dp_qam_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bratesync_(loop_take_output|step|step_ted)\b	dp_ratesync_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bsymsync_(step|step_ted)\b	dp_symsync_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bu8_to_f32_(midpoint|shift)\b	dp_u8_to_f32_<name>: scripts/rename_prefix.py changes a caller (#4099)
+\bwfm_synth_(bit_ahead|bit_next|bit_symbol|bps|cont_dsss_chip|frame_ahead|frames_end|mls_poly|next_symbol|shape|shaper_prime|snr_over_fs)\b	dp_wfm_synth_<name>: scripts/rename_prefix.py changes a caller (#4099)

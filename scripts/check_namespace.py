@@ -3,9 +3,9 @@
 
 A program that writes ``#include <doppler/fir/fir_core.h>`` gets every macro,
 type, tag, enum value and inline function in it, and C has one space for all
-of them: a caller's own ``CF32`` or ``carrier_nda_update()`` then collides
-with ours. ``symbol-prefix-check`` holds what the library EXPORTS to the
-prefix; this holds what the headers DECLARE (doppler#4099).
+of them: a caller's own ``CF32`` then collides with ours.
+``symbol-prefix-check`` holds what the library EXPORTS to the prefix; this
+holds what the headers DECLARE (doppler#4099).
 
 How the names are read
 ----------------------

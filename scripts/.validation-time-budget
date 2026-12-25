@@ -83,6 +83,16 @@ validate_acq_rate_pd_pfa               12.9  # MEASURED: 12.92 s in CI's sweep j
 payload_ber_mapping_clean                4.0  # MEASURED: 4.02 s in CI's sweep job 146638449705 (run 47821804419, PR #3584 at a7ebe3033), the strobe trace and per-frame scoring included
 payload_ber_mapping_slip                 7.9  # MEASURED: 7.94 s in CI's sweep job 146638449705 (run 47821804419, PR #3584 at a7ebe3033), the strobe trace and per-frame scoring included
 payload_ber_mapping_late_slip            7.9  # MEASURED: 7.91 s in CI's sweep job 146638449705 (run 47821804419, PR #3584 at a7ebe3033), the strobe trace and per-frame scoring included
+payload_ber_align_between                6.9  # NEW (#3978): 6.92 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
+payload_ber_align_between_declared       3.9  # NEW (#3978): 3.87 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
+payload_ber_align_between_slip           6.8  # NEW (#3978): 6.78 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
+payload_ber_align_by_finder              7.0  # NEW (#3978): 7.02 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
+payload_ber_align_long_slip              6.5  # NEW (#3978): 6.46 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
+payload_ber_align_missing                6.3  # NEW (#3978): 6.34 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
+payload_ber_align_off_time               6.3  # NEW (#3978): 6.35 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
+payload_ber_align_other_data             6.4  # NEW (#3978): 6.38 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
+payload_ber_align_random_out             6.5  # NEW (#3978): 6.53 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
+payload_ber_align_slip                   6.4  # NEW (#3978): 6.43 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
 payload_ber_polarity_declared            3.3  # MEASURED: 3.32 and 3.30 s in CI's sweep jobs on 912ac688, the tree main has at 2f3614444 (whose push run skips the sweep): job 147088904302 (run 47951013205, train #3593 at 6e2352014) and job 147081808207 (run 47948878930, PR #3584 at 99509af34); the slower, rounded. Was 3.5, a swiftgo estimate (1.53 s x 2.3)
 payload_ber_polarity_pre_decl            3.3  # MEASURED: 3.28 and 3.30 s in CI's sweep jobs on 912ac688, the tree main has at 2f3614444 (whose push run skips the sweep): job 147088904302 (run 47951013205, train #3593 at 6e2352014) and job 147081808207 (run 47948878930, PR #3584 at 99509af34); the slower, rounded. Was 3.5, a swiftgo estimate (1.53 s x 2.3)
 payload_ber_polarity_window              4.7  # RAISED 4.5 -> 4.7: MEASURED 4.67 and 4.65 s in CI's sweep jobs on 912ac688, the tree main has at 2f3614444 (whose push run skips the sweep): job 147088904302 (run 47951013205, train #3593 at 6e2352014) and job 147081808207 (run 47948878930, PR #3584 at 99509af34); the slower, rounded. Was 4.5, a swiftgo estimate (1.95 s x 2.3) that CI's runner exceeds

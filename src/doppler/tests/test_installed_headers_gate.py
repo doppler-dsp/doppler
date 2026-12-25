@@ -16,14 +16,15 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from typing import TYPE_CHECKING
+
+import pytest
 
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    import pytest
 
 REPO = repo_root(__file__)
 SCRIPT = REPO / "cmake" / "check_installed_headers.cmake"
@@ -89,6 +90,16 @@ def test_refuses_a_flat_header(tmp_path: Path) -> None:
     assert "include/doppler.h" in r.stderr
 
 
+def test_refuses_a_private_header(tmp_path: Path) -> None:
+    """A `*_private.h` is the library's own (doppler#4099)."""
+    r = _check(
+        tmp_path, tmp_path / "p", [*_GOOD, "include/doppler/fft/fft_private.h"]
+    )
+    assert r.returncode != 0
+    assert "private header(s) installed" in r.stderr
+    assert "fft_private.h" in r.stderr
+
+
 def test_refuses_a_missing_manifest(tmp_path: Path) -> None:
     """No manifest is no evidence, never a pass."""
     cmake = shutil.which("cmake")
@@ -118,7 +129,6 @@ def test_a_private_header_exports_nothing(
     and in a `*_private.h` beside it, none (#2752 3.4b's `dp__search_*`).
     """
     import importlib.util
-    import sys
 
     scripts = repo_root(__file__) / "scripts"
     monkeypatch.syspath_prepend(str(scripts))
@@ -133,5 +143,43 @@ def test_a_private_header_exports_nothing(
     priv = tmp_path / "foo_private.h"
     pub.write_text("int dp_foo_push (void *s);\n")
     priv.write_text("int dp__foo_push (void *s);\n")
-    monkeypatch.setattr(mod, "headers", lambda: [pub, priv])
+    monkeypatch.setattr(mod, "INC", tmp_path)
     assert mod.public_symbols() == {"dp_foo_push": "function"}
+    assert mod.private_symbols() == {"dp__foo_push": "function"}
+    assert mod.headers() == [pub]
+
+
+@pytest.mark.parametrize(
+    "spelling", ['"doppler/foo/foo_private.h"', '"foo_private.h"']
+)
+def test_an_installed_header_may_not_include_a_private_one(
+    tmp_path: Path, spelling: str
+) -> None:
+    """The caller has no such file (doppler#4099).
+
+    The whole gate, in a copy of the tree it reads. The refusal comes before
+    the archives are looked for, so nothing has to be built; the same tree
+    with the include in a comment gets as far as the missing archive.
+    """
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    shutil.copy(REPO / "scripts" / "check_installed_headers.py", scripts)
+    foo = tmp_path / "native" / "inc" / "doppler" / "foo"
+    foo.mkdir(parents=True)
+    (foo / "foo_private.h").write_text("int dp__x (void);\n")
+
+    def run(text: str) -> str:
+        (foo / "foo_core.h").write_text(text)
+        r = subprocess.run(
+            [sys.executable, str(scripts / "check_installed_headers.py")],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert r.returncode == 1, r.stdout
+        return r.stdout
+
+    assert "foo_core.h:2: " in run(f"int dp_y;\n#include {spelling}\n")
+    said = run(f"int dp_y;\n/* #include {spelling} */\n")
+    assert "not installed" not in said
+    assert "no libdoppler.a" in said

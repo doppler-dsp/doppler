@@ -87,7 +87,7 @@
  * below compiles, runs and compares with its C twin.
  *
  * `make cxx-headers-check` holds this: every installed header must parse
- * as C++, bar the private and Python-only headers in
+ * as C++, bar the Python-only headers in
  * `scripts/.cxx-headers-not-cxx`, which no consumer includes (the shrinking
  * list `scripts/.cxx-headers-exempt` is empty). It also reads each header's
  * linkage: a function a header declares outside `extern "C"` that is

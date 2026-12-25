@@ -34,6 +34,9 @@ from doppler.tests._validation_common import assert_renders
 from doppler.track.tests.validation.carrier_nda import (
     validate as carrier_nda_validate,
 )
+from doppler.track.tests.validation.dll import (
+    validate as dll_validate,
+)
 from doppler.track.tests.validation.loop_filter import (
     validate as loop_filter_validate,
 )
@@ -52,12 +55,19 @@ from doppler.track.tests.validation.state_filter_kalman import (
 
 OBJECTS = {
     "carrier_nda": carrier_nda_validate,
+    "dll": dll_validate,
     "loop_filter": loop_filter_validate,
     "mpsk_receiver": mpsk_receiver_validate,
     "ratesync": ratesync_validate,
     "state_filter": state_filter_validate,
     "state_filter_kalman": state_filter_kalman_validate,
 }
+
+
+# A report that covers part of its object says so in its first lines, and is
+# held here to the limits it has. The Dll's other claims are #4135; its line
+# goes when they are certified.
+PARTIAL = {"dll": 4}
 
 
 @pytest.fixture(scope="module", params=sorted(OBJECTS))
@@ -79,14 +89,15 @@ def test_every_limit_holds(report):
     )
 
 
-def test_the_envelope_is_not_empty(report):
+def test_the_envelope_is_not_empty(report, request):
     """Guard against a build that silently stops asserting.
 
     Without this, deleting the limits phase — or an early return inside
     it — would leave `test_every_limit_holds` passing vacuously on an
     empty list, which is exactly the failure this module exists to end.
     """
-    assert len(report.limits) >= 15
+    least = PARTIAL.get(request.node.callspec.id, 15)
+    assert len(report.limits) >= least
     assert report.findings, "a report with no findings has not been reviewed"
 
 

@@ -807,6 +807,7 @@ class Data:
     ref: dict = field(default_factory=dict)
     life: dict = field(default_factory=dict)
     interval: tuple[float, float, int] = (0.0, 0.0, 0)
+    hold: dict = field(default_factory=dict)
 
 
 def characterise() -> Data:
@@ -1850,6 +1851,62 @@ def characterise() -> Data:
         f"`lock_interval` reads {d.interval[1]:g}."
     )
     R.md()
+
+    R.md("### 2.13 Held through a dropout")
+    R.md()
+    # Two loops on one signal, then on the same noise: one held, one left to
+    # run. The mark is taken on the signal, and noise arrives before the
+    # caller knows, so the hold has something to go back over.
+    f0, f1, late, gone = 0.004, 0.005, 400, 8000
+    sig, lost = tone(f0, 6000, snr_db=10.0), noise_only(gone)
+    held, free = loop(2), loop(2)
+    for c in (held, free):
+        c.steps(sig)
+        c.hold_here()
+        c.steps(lost[:late])
+    mark = loop(2)
+    mark.steps(sig)
+    held.set_coast(True)
+    back = held.norm_freq
+    held.steps(lost[late:])
+    free.steps(lost[late:])
+    d.hold = {
+        "marked": mark.norm_freq,
+        "back": back,
+        "held": held.norm_freq,
+        "free": free.norm_freq,
+        "locked": held.locked,
+    }
+    # The signal comes back somewhere else: one that stayed at the mark would
+    # look right at the old frequency whether the hold had ended or not.
+    held.set_coast(False)
+    held.steps(tone(f1, 6000, snr_db=10.0))
+    d.hold |= {"moved": f1, "again": held.norm_freq}
+    R.table(
+        ["", "`norm_freq`, held", "left to run"],
+        [
+            [
+                f"marked on the signal, which is at {f0:g}",
+                f"{d.hold['marked']:.5f}",
+                f"{d.hold['marked']:.5f}",
+            ],
+            [
+                f"after {gone:,} samples of noise",
+                f"{d.hold['held']:.5f}",
+                f"{d.hold['free']:.5f}",
+            ],
+            [
+                f"the hold off, the signal back at {f1:g}",
+                f"{d.hold['again']:.5f}",
+                "",
+            ],
+        ],
+    )
+    R.md(
+        f"The hold began {late} samples into the noise and went back to the "
+        "mark. While held the lock is down."
+    )
+    R.md()
     return d
 
 
@@ -2449,6 +2506,22 @@ def limits(d: Data) -> None:
         d.interval[2] > 100 and d.interval[0] == d.interval[1],
         f"`lock_interval` is the samples between two block-lock decisions "
         f"({d.interval[0]:g} counted over {d.interval[2]} decisions)",
+    )
+    h = d.hold
+    R.limit(
+        h["marked"] == h["back"] == h["held"]
+        and abs(h["free"] - h["marked"]) > 1e-4
+        and not h["locked"],
+        f"`set_coast(True)` goes back to the frequency `hold_here()` marked "
+        f"and keeps it to the bit through noise, unlocked; left to run the "
+        f"loop walks off by {abs(h['free'] - h['marked']):.1e}",
+    )
+    R.limit(
+        abs(h["again"] - h["moved"]) < 2e-4
+        and abs(h["marked"] - h["moved"]) > 5e-4,
+        "`set_coast(False)` lets it follow the signal again: back at "
+        f"{h['moved']:g}, it is found to "
+        f"{abs(h['again'] - h['moved']):.1e}",
     )
 
 

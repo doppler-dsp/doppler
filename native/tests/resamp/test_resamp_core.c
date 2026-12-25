@@ -34,6 +34,8 @@
  *       model say it is, within its rounding bound: the 19-tap vector loop
  *       and the loop every other tap count runs. A state saved by either
  *       with its delay line running resumes in both
+ *   §24 Steered, every output's arm, input and phase word are what an integer
+ *       model of the documented step gives, at steady and at moving rates
  *
  * Sections numbered §10 onward were added by the validation campaign, which
  * enumerated resamp_core.h's prose claims and asked of each whether anything
@@ -2010,6 +2012,179 @@ decim_resumes_a_running_delay_line (size_t nt)
   return ok;
 }
 
+/* ── §24 — the exact sequence of steps under a steered rate ──────────────
+ *
+ * §23 holds a decimator to its phase word. test_dp_air.c holds the
+ * free-running step up and down, and the steered port's end position at a
+ * constant rate next to 1. This holds the steered port output by output, at
+ * rates away from 1 and while the rate moves, as the timing loops drive it.
+ *
+ * The rule, written out in 64-bit integers. Time is counted in input
+ * intervals with 32 bits of fraction. An output is at P, the first at 0: its
+ * arm is the fraction's top bits, and it reads the P >> 32 inputs taken so
+ * far. Then P grows by the step, which for a rate of p / q is 2^32 q / p with
+ * the fraction dropped. Nothing dropped is carried on. Each step has the rate
+ * of the input on offer, and an output is due while P >> 32 is that input's
+ * index.
+ *
+ * One tap a bank, and arm a's tap is a + 1. Input k is 1 + j (k + 1). So an
+ * output is (a + 1) (1 + j newest), which names its arm and its input in
+ * integers under 2^24: exact in float on every machine.
+ *
+ * The three wrong rules a change could bring are run through the same
+ * comparison and must each be told apart: the step rounded, the dropped part
+ * carried into the next step, and the step one unit long. */
+enum
+{
+  STEP_RULE,  /* truncate, then accumulate */
+  STEP_ROUND, /* control: round the step */
+  STEP_CARRY, /* control: carry what truncating dropped */
+  STEP_LONG,  /* control: one unit too long */
+  STEP_KINDS,
+  STEP_NP = 64
+};
+
+typedef struct
+{
+  uint32_t p, q; /* the rate is p / q */
+} step_ratio_t;
+
+typedef struct
+{
+  int      kind;
+  uint64_t at; /* P */
+  double   rem;
+} step_model_t;
+
+static void
+step_advance (step_model_t *m, step_ratio_t r)
+{
+  const uint64_t num = (uint64_t)r.q << 32, left = num % r.p;
+  m->at += num / r.p;
+  if (m->kind == STEP_ROUND)
+    m->at += 2u * left >= r.p;
+  if (m->kind == STEP_LONG)
+    m->at += 1u;
+  if (m->kind == STEP_CARRY)
+    {
+      m->rem += (double)left / (double)r.p;
+      if (m->rem >= 1.0)
+        {
+          m->rem -= 1.0;
+          m->at += 1u;
+        }
+    }
+}
+
+/* What the output at P must be. */
+static int
+step_output_is (const step_model_t *m, float _Complex y)
+{
+  const uint32_t tap = (uint32_t)((m->at & 0xffffffffu) * STEP_NP >> 32) + 1u;
+  const uint64_t newest = m->at >> 32;
+  return crealf (y) == (float)(newest ? tap : 0u)
+         && cimagf (y) == (float)(tap * newest);
+}
+
+static dp_resamp_state_t *
+step_resampler (double rate)
+{
+  float bank[STEP_NP];
+  for (int a = 0; a < STEP_NP; a++)
+    bank[a] = (float)(a + 1);
+  return dp_resamp_create_custom (STEP_NP, 1, bank, rate);
+}
+
+/* The steered port about a base rate of 1, the rate moving on to the next of
+   r[] every hold inputs: the block call with its positions, or one input a
+   call with the arm it read. */
+static int
+steered_steps_are (const step_ratio_t *r, size_t nr, size_t hold, int push,
+                   int kind)
+{
+  enum
+  {
+    L    = 60000,
+    ROOM = 1024
+  };
+  dp_resamp_state_t *v    = step_resampler (1.0);
+  float _Complex    *x    = malloc (L * sizeof *x);
+  double            *ctrl = malloc (L * sizeof *ctrl);
+  float _Complex y[ROOM];
+  double       pos[ROOM];
+  uint32_t     arm[ROOM];
+  step_model_t m  = { kind, 0u, 0.0 };
+  int          ok = v && x && ctrl;
+  for (size_t i = 0; ok && i < L; i++)
+    {
+      const step_ratio_t now = r[i / hold % nr];
+      x[i]                   = CMPLXF (1.0f, (float)(i + 1));
+      ctrl[i]                = (double)now.p / (double)now.q - 1.0;
+    }
+  for (size_t in = 0, c = 0; ok && in < L; c++)
+    {
+      const size_t want = push ? 1 : 1 + (c * 37) % 211;
+      const size_t give = want < L - in ? want : L - in;
+      size_t       n = 0, k = 0;
+      if (push)
+        n = dp_resamp_execute_ctrl_push_pair (v, x[in], ctrl[in], y, NULL, arm,
+                                              ROOM);
+      else
+        n = dp_resamp_execute_ctrl_pos (v, x + in, ctrl + in, give, y, pos,
+                                        ROOM);
+      for (size_t i = in; ok && i < in + give; i++)
+        for (; ok && m.at >> 32 == i; k++)
+          {
+            ok = k < n && step_output_is (&m, y[k]);
+            if (ok && push)
+              ok = arm[k] == (uint32_t)m.at >> 26; /* 64 arms */
+            else if (ok)
+              ok = pos[k] == ldexp ((double)m.at, -32) - 1.0 - (double)in;
+            step_advance (&m, r[i / hold % nr]);
+          }
+      in += give;
+      ok = ok && k == n && v->ctrl_phase == (uint32_t)m.at
+           && v->ctrl_debt == (m.at >> 32) - in;
+    }
+  free (ctrl);
+  free (x);
+  dp_resamp_destroy (v);
+  return ok;
+}
+
+static void
+the_steered_steps_are_the_rules (void)
+{
+  /* Each step drops more than half a unit, so rounding, carrying and
+     dropping all give different words. */
+  static const step_ratio_t r[]
+      = { { 13, 10 },    { 9, 11 }, { 1009, 1000 }, { 11, 24 },
+          { 997, 1000 }, { 7, 3 },  { 5, 14 } };
+  /* These drop nothing. */
+  static const step_ratio_t whole[] = { { 1, 1 }, { 2, 1 }, { 1, 2 } };
+  enum
+  {
+    N = sizeof r / sizeof *r
+  };
+  for (size_t i = 0; i < N; i++)
+    DP_CHECK (2u * (((uint64_t)r[i].q << 32) % r[i].p) > r[i].p);
+
+  for (int push = 0; push < 2; push++)
+    {
+      for (int kind = 0; kind < STEP_KINDS; kind++)
+        {
+          const int is = kind == STEP_RULE;
+          for (size_t i = 0; i < N; i++)
+            DP_CHECK_MSG (steered_steps_are (&r[i], 1, 1, push, kind) == is,
+                          "§24 a steady steer's steps are the rule's");
+          DP_CHECK_MSG (steered_steps_are (r, N, 5, push, kind) == is,
+                        "§24 a moving steer's steps are the rule's");
+        }
+      for (size_t i = 0; i < sizeof whole / sizeof *whole; i++)
+        DP_CHECK (steered_steps_are (&whole[i], 1, 1, push, STEP_RULE));
+    }
+}
+
 int
 main (void)
 {
@@ -2686,6 +2861,8 @@ main (void)
         dp_resamp_destroy (b);
       }
   }
+
+  the_steered_steps_are_the_rules ();
 
   DP_TEST_END ("test_resamp_core");
 }

@@ -179,7 +179,7 @@ main (void)
           }
         DP_CHECK_MSG (same,
                       "the trellis run by hand from dp_conv_outputs and "
-                      "conv_next_state must reproduce dp_conv_encode exactly");
+                      "dp_conv_next_state must reproduce dp_conv_encode exactly");
 
         /* And the state is genuinely the k-1 previous inputs, newest in the
            high stage — read back rather than inferred, because this is the

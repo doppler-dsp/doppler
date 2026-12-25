@@ -829,7 +829,7 @@ main (int argc, char **argv)
     if (!check)
       printf ("\n%9s %12s %12s %s\n", "bn*t", "rule's cap", "accepted",
               "(accepted is the rule's cap up to the ceiling "
-              "STATE_FILTER_KALMAN_START_MAX)");
+              "DP_STATE_FILTER_KALMAN_START_MAX)");
     static const double bnts[]
         = { 1e-4, 3e-4, 1e-3, 3e-3, 0.01, 0.02, 0.04, 0.06, 0.08, 0.1, 0.12 };
     double min_cap = 1e30; /* the smallest rule cap where the ceiling binds */

@@ -33,7 +33,7 @@ add_literal (dp_wfm_frame_desc_t *d, const char *name, const uint8_t *bits,
 /* The gap's refusal sentence names this number; a change to the field
    bound must change the sentence with it. */
 _Static_assert (DP_WFM_FIELD_MAX_BITS == 261120,
-                "the gap refusal names WFM_FIELD_MAX_BITS as 261,120");
+                "the gap refusal names DP_WFM_FIELD_MAX_BITS as 261,120");
 
 int
 dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,

@@ -1215,20 +1215,20 @@ dp_wfm_synth_attach_data (dp_wfm_synth_state_t *syn, const dp_wfm_frame_desc_t *
    for each name against its value. */
 _Static_assert (DP_WLAN_CODE_1_2 == 0 && DP_WLAN_CODE_2_3 == 1 && DP_WLAN_CODE_3_4 == 2
                     && DP_WLAN_CODE_5_6 == 3,
-                "OFDM_CODE_RATE_NAMES is indexed by dp_wlan_code_t");
+                "DP_OFDM_CODE_RATE_NAMES is indexed by dp_wlan_code_t");
 _Static_assert (DP_WLAN_MAC_NONE == 0 && DP_WLAN_MAC_FCS == 1 && DP_WLAN_MAC_DATA == 2
                     && DP_WLAN_MAC_AUTO == 3,
-                "OFDM_MAC_NAMES is indexed by dp_wlan_mac_t");
+                "DP_OFDM_MAC_NAMES is indexed by dp_wlan_mac_t");
 _Static_assert (DP_WLAN_CODE_AUTO == 4 && DP_WLAN_CONSTELLATION_AUTO == 4,
-                "auto is the last name in OFDM_CODE_RATE_NAMES and the "
-                "fifth in OFDM_CONSTELLATION_NAMES");
+                "auto is the last name in DP_OFDM_CODE_RATE_NAMES and the "
+                "fifth in DP_OFDM_CONSTELLATION_NAMES");
 
 /* ofdm_standard's values: auto 0, then dp_cellular's standards plus one. */
 #define WFOFDM_STD_AUTO 0
 #define WFOFDM_STD_LTE (DP_CELLULAR_LTE + 1)
 #define WFOFDM_STD_NR (DP_CELLULAR_NR + 1)
 _Static_assert (WFOFDM_STD_LTE == 1 && WFOFDM_STD_NR == 2,
-                "OFDM_STANDARD_NAMES is auto, lte, nr");
+                "DP_OFDM_STANDARD_NAMES is auto, lte, nr");
 /* DP_OFDM_CONSTELLATION_NAMES' qam256, appended after auto. */
 #define WFOFDM_QAM256 (DP_WLAN_CONSTELLATION_AUTO + 1)
 /* The sentence for a constellation 802.11 does not build, qam256 above

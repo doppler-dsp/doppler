@@ -37,6 +37,11 @@ frame that had no output mapped to it. So a trial that never syncs
 contributes all of its post-T0 payload bits as errors. A lost frame is the
 worst payload outcome and the headline must show it, not drop it.
 
+A frame whose alignment was refused (``unaligned``, #3978) is lost, and it
+fails the verdict as any lost frame after sync does. Nothing says where its
+bits are, so it is in no error rate: the ``unaligned`` column is what shows
+it. A record written before the reason existed has none.
+
 Pre-T0 frames are acquisition, not tracking: they stay out of the headline.
 
 The polarity
@@ -68,6 +73,8 @@ opens the scoring for every trial alike; it does not bound sync on the
 split by the trial's own ``t_sync_s``:
 
 * ``lost``: scored frames not delivered, the rule as coded (T0).
+* ``unaligned``: of those, frames whose alignment was refused. "-" when a
+  per-trial file was written before the column existed.
 * ``lost before sync``: of those, frames that start before the trial's
   ``t_sync_s``, with their seeds.
 * ``lost after sync``: the difference.
@@ -135,8 +142,7 @@ Diagnostics beside the headline, all read as delivered:
   with no transitions. "-" for records written before the column existed.
 * ``frames``, ``delivered``, ``ber_deliv``: the owner's "sync word found,
   payload extracted" (plan §3). Each scored frame is read at its own lag,
-  tracked from the last placed frame's (a flywheel on the truth, the
-  meter's one declared deviation); it is delivered when its payload, read
+  detected or refused by the trial; it is delivered when its payload, read
   as above with undelivered bits as errors, holds at most its own bound
   k(n), the record's ``loss_bound`` (the trial's
   PBT_FALSE_LOSS says how it is set). ``ber_deliv`` is over delivered
@@ -279,6 +285,10 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
             t["a_bits"] += ab
             t["a_undelivered"] += ab - am
             t["a_err"] += ae
+        if reason == "unaligned":
+            t["sent"] += 1
+            t["unaligned"] += 1
+            t["lost_pre_sync"] += float(r["t_start_s"]) < t["t_sync"]
         if reason == "scored" and t["has_deliv"]:
             t["sent"] += 1
             se = int(r["start_errors"])
@@ -637,7 +647,7 @@ def write_per_trial(
         "slips", "gap_drift_rms", "pre_decl", "inverted_after_decl",
         "t0_s", "lost_before_sync", "no_output", "no_output_after_sync",
         "has_lag", "genie_bits", "genie_errors", "genie_delivered_errors",
-        "tau_n", "tau_sum", "tau_ss",
+        "tau_n", "tau_sum", "tau_ss", "unaligned",
     ]  # fmt: skip
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
@@ -691,6 +701,7 @@ def write_per_trial(
                             if t["has_tau"]
                             else ["", "", ""]
                         ),
+                        int(t["unaligned"]),
                     ]
                 )
 
@@ -700,12 +711,14 @@ def sync_fields(ts: list[dict[str, float]]) -> dict[str, object]:
 
     Each trial is a dict with ``seed``, ``t_sync``, ``t_decl``, ``t0``,
     ``has_lag``, ``sent``, ``deliv``, ``lost_pre_sync``,
-    ``no_out_after_sync`` and ``inv_after``: read_trial's form, or one
-    per-trial row read back by judge."""
+    ``no_out_after_sync``, ``inv_after`` and ``unaligned`` (NaN when the
+    record does not say): read_trial's form, or one per-trial row read back
+    by judge."""
     ok = [t["t_sync"] for t in ts if not math.isnan(t["t_sync"])]
     return {
         "sent": sum(t["sent"] for t in ts),
         "deliv": sum(t["deliv"] for t in ts),
+        "unaligned": sum(t["unaligned"] for t in ts),
         "never": sum(not t["has_lag"] or math.isnan(t["t_sync"]) for t in ts),
         "undeclared": sum(math.isnan(t["t_decl"]) for t in ts),
         "inv_after": sum(t["inv_after"] for t in ts),
@@ -750,6 +763,7 @@ def judge(path: str) -> tuple[dict[int, dict], set[float]]:
                     "lost_pre_sync": int(c["lost_before_sync"]),
                     "no_out_after_sync": int(c["no_output_after_sync"]),
                     "inv_after": int(c["inverted_after_decl"]),
+                    "unaligned": float(c.get("unaligned") or "nan"),
                 }
             )
     out = {}
@@ -765,17 +779,19 @@ def judge(path: str) -> tuple[dict[int, dict], set[float]]:
 def print_sync_table(rows: dict[int, dict]) -> int:
     """Print the second table and the verdict; return the exit status."""
     print(
-        "| Es/N0 dB | lost | lost before sync | seeds | lost after sync "
-        "| t_sync p50 / p95 / max s | synced after T0 | declared after T0 "
+        "| Es/N0 dB | lost | unaligned | lost before sync | seeds "
+        "| lost after sync | t_sync p50 / p95 / max s | synced after T0 "
+        "| declared after T0 "
         "| no output after sync | never synced | verdict |"
     )
-    print("|" + "---|" * 11)
+    print("|" + "---|" * 12)
     for db, r in rows.items():
         lost = int(r["sent"] - r["deliv"])
         pre = int(r["lost_pre_sync"])
+        un = "-" if math.isnan(r["unaligned"]) else int(r["unaligned"])
         seeds = ", ".join(str(s) for s in r["pre_sync_seeds"]) or "-"
         print(
-            f"| {db} | {lost} | {pre} | {seeds} | {lost - pre} "
+            f"| {db} | {lost} | {un} | {pre} | {seeds} | {lost - pre} "
             f"| {r['t_sync_med']:.3f} / {r['t_sync_p95']:.3f} / "
             f"{r['t_sync_max']:.3f} "
             f"| {int(r['sync_after_t0'])} | {int(r['decl_after_t0'])} "

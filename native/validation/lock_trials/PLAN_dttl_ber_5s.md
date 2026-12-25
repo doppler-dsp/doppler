@@ -227,18 +227,26 @@ it back), and it is measured directly:
 
 ## 4. Mapping (defined, not left to the receiver)
 
-- Truth symbol index s maps to a receiver output index s + lag. The lag at
-    lock comes from a search over the first second after sync, on the
-    agreement's magnitude taken on each side of the polarity declaration
-    and summed: outputs that start inverted and turn upright at the
-    declaration would otherwise cancel at the true lag
-    (`payload_ber_polarity_window`). Each frame's own search splits the same
-    way.
-- Each frame is read at its OWN lag: the best within +-4 symbols of the
-    last placed frame's lag, a flywheel on the truth. A frame is placed
-    when its payload holds at most its own k(n) errors at that lag (§3);
-    the flywheel keeps the last placed lag across a lost frame. A frame
-    whose lag moved is flagged (`lag_flag`).
+- Receiver output index j carries truth symbol j + lag. Each frame is read
+    at its OWN lag, detected on its start sequence and TC frame by
+    `dp_ber_align_at()` (`dp_ber_test.h`) or refused (#3978). The best of a
+    set of lags is never taken.
+- The search is 64 symbols either side of a prediction, the truth at the end
+    of the push that delivered the output, so a slip of any size moves both
+    together (`payload_ber_align_slip`, `payload_ber_align_long_slip`). A
+    detected lag that puts the output outside 0 to 8 symbols behind its
+    prediction is refused (`payload_ber_align_off_time`); the receiver reads
+    3 to 6. The constants' measurements are beside them in the trial.
+- A frame too short to be detected, some of those under 160 bits, is read at
+    the lag of the frames either side when both were detected at one lag
+    (`payload_ber_align_between`), and refused when they differ
+    (`payload_ber_align_between_slip`).
+- A refused frame is `unaligned`: lost, and in no error rate, since nothing
+    says where its bits are (`payload_ber_align_missing`,
+    `payload_ber_align_other_data`). A frame whose lag moved is flagged
+    (`lag_flag`).
+- The recorded runs before #3978 took the best lag of +-4 about the last
+    placed frame's instead.
 - **The one declared deviation**: where a frame starts is given, not found.
     A user's frame sync searches for the 16-bit start sequence, and at 4 dB
     that marker alone is found exact on (1 - Pb)^16 = 72 % of frames; a
@@ -246,9 +254,6 @@ it back), and it is measured directly:
     (`SyncFinder.max_errors_for`). Searching would measure the marker, not
     this receiver; the start sequence's read is reported beside the
     expectation instead (§3).
-- The window: the lag moves only by a whole-symbol slip, and no scored
-    period of the kick grid (400, kicks 0 to 0.3) moved by more than one
-    symbol net; +-4 is four times that.
 - Mapping proofs, each with its failing case: the clean noiseless trial
     scores zero errors and moves no lag (`payload_ber_mapping_clean`); one
     output dropped mid-payload loses that frame and the next is delivered
@@ -269,7 +274,9 @@ channel draw (f0, rate, fc, frame_off), box, build SHA, harness SHA, command;
 and (rev 4) n_slips, slip_net and gap_drift from the strobe trace,
 delivered, payload_errors (read as §6 says, undelivered bits errors),
 start_errors (the start sequence at the frame's lag), pre_decl and
-inverted (§6); the header carries t_decl_s and agree_lock.
+inverted (§6), aligned (0 refused, 1 detected, 2 read between its
+neighbors) and late (symbols behind the prediction); the header carries
+t_decl_s and inv_lock.
 
 The complement column shows whether the bits scored better inverted, so an
 inverted lock reads as an inversion and not as noise (item 2).

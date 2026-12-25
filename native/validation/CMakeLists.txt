@@ -763,6 +763,57 @@ add_test(NAME payload_ber_mapping_late_slip
 # start sequence precedes a late declaration did not occur in seeds
 # 980000-980030 at 10 dB: the receiver declares in the first scored
 # frame's own gap.
+# The alignment (doppler#3978): a frame's lag is detected on its own symbols
+# or refused, never the best of a set. On seed 980004 its 8,000-bit frame is
+# outputs 9197 to 17615:
+#   a slip of 10 symbols in its gap, and one of 300, past the search's own
+#   half-width: found, no frame lost. The prediction moves with the outputs;
+#   most of the frame missing: refused, and the other two are read;
+#   a prediction 40 symbols off: detected, and refused by its time;
+#   bits nobody sent as the truth: every frame refused.
+add_test(NAME payload_ber_align_slip
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
+                 --esn0 10 --secs 10 --noiseless --slip 9300 --slip-len 10
+                 --assert-lost 0 --assert-unaligned 0)
+add_test(NAME payload_ber_align_long_slip
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
+                 --esn0 10 --secs 10 --noiseless --slip 9210 --slip-len 300
+                 --assert-lost 0 --assert-unaligned 0)
+add_test(NAME payload_ber_align_missing
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
+                 --esn0 10 --secs 10 --noiseless --slip 9300 --slip-len 8200
+                 --assert-lost 1 --assert-unaligned 1)
+add_test(NAME payload_ber_align_off_time
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
+                 --esn0 10 --secs 10 --noiseless --pred-off 40
+                 --assert-lost 3 --assert-unaligned 3)
+add_test(NAME payload_ber_align_other_data
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
+                 --esn0 10 --secs 10 --noiseless --other-data
+                 --assert-lost 3 --assert-unaligned 3)
+# A frame too short to be detected, seed 980040's of 112 bits: read at the
+# lag its neighbors share, and delivered. The failing case drops one output
+# inside it (22959), so the neighbors differ and it is refused.
+add_test(NAME payload_ber_align_between
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980040
+                 --esn0 10 --secs 10 --assert-between 1
+                 --assert-lost 0 --assert-unaligned 0)
+# Seed 980050 at 2.8 GHz: the 96-bit frame lies between a frame that began
+# before the lock, detected at its end alone, and one after the declaration,
+# which turned the outputs over. Its neighbors' lag is still one.
+add_test(NAME payload_ber_align_between_declared
+         COMMAND validate_payload_ber_trial --fc 2.8 --seed 980050
+                 --esn0 4 --secs 5 --assert-between 1
+                 --assert-lost 0 --assert-unaligned 0)
+add_test(NAME payload_ber_align_between_slip
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980040
+                 --esn0 10 --secs 10 --slip 22959 --assert-between 0
+                 --assert-lost 1 --assert-unaligned 1)
 add_test(NAME payload_ber_polarity_declared
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
@@ -774,12 +825,9 @@ add_test(NAME payload_ber_polarity_pre_decl
                  --esn0 10 --secs 4 --noiseless --no-reference
                  --assert-inverted-at-lock --assert-pre-decl 1
                  --assert-lost 0)
-# The lock-time lag is searched over the first second after lock. Seed
-# 980021 at 2.8 GHz starts inverted and declares upright 0.47 s into that
-# second, so one signed sum over the window cancels at the true lag and a
-# wrong one wins; the lag search takes the agreement's magnitude on each
-# side of the declaration (agree_split). The failing case is the one sum:
-# lag 1421, its scored frame lost at 1404 errors of 1880.
+# Seed 980021 at 2.8 GHz starts inverted and declares upright 0.47 s later,
+# so its outputs change sense inside the record. Each frame's lag is detected
+# on its own symbols, so the change costs none of them.
 add_test(NAME payload_ber_polarity_window
          COMMAND validate_payload_ber_trial --fc 2.8 --seed 980021 --esn0 10
                  --start-on-edge
@@ -840,6 +888,11 @@ add_test(NAME payload_ber_genie_band
                  --esn0 4 --secs 5 --genie-check --assert-genie-loss 0.731)
 set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
                      payload_ber_mapping_late_slip
+                     payload_ber_align_slip payload_ber_align_long_slip
+                     payload_ber_align_missing payload_ber_align_off_time
+                     payload_ber_align_other_data payload_ber_align_between
+                     payload_ber_align_between_declared
+                     payload_ber_align_between_slip
                      payload_ber_polarity_declared
                      payload_ber_polarity_pre_decl
                      payload_ber_polarity_window

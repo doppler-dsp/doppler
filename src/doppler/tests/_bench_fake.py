@@ -51,6 +51,7 @@ def fake_interleaved(inter, monkeypatch, tmp_path, c_names):
     monkeypatch.delenv("MAKEFLAGS", raising=False)
     monkeypatch.delenv("BENCH_ARGS", raising=False)
     monkeypatch.setattr(inter, "machine_not_ready", lambda: [])
+    monkeypatch.setattr(inter.bench_media, "problems", lambda: [])
     # The preflight fetches and reads the real clone (test_bench_preflight
     # covers it); these tests are about what the measurement publishes.
     monkeypatch.setattr(inter, "clear_published_copies", lambda base: 0)

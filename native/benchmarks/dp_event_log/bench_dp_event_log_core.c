@@ -7,7 +7,8 @@
  * the number that matters is per EVENT, not per sample, and it has to be
  * small enough that a transition never lands in a block's budget.
  *
- * Three arms, which together say where the microseconds go:
+ * Three arms, which together say where the microseconds go. The first two
+ * write a file, so each is measured in memory and on disk (bench_media.h):
  *
  *   bare      an event with a label and nothing else — the JSON render, the
  *             write and the flush, which is the floor.
@@ -27,6 +28,8 @@
 #include "doppler/dp_event_log/dp_event_log_core.h"
 #include "jm_bench.h"
 
+#include "../bench_media.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -36,7 +39,6 @@
    iteration is far past anything real and keeps the timer honest. */
 #define EVENTS 4096
 #define ITERATIONS 50
-#define BENCH_PATH "bench_dp_evlog.events"
 
 int
 main (void)
@@ -75,30 +77,39 @@ main (void)
       _s = 0.0;                                                               \
       for (int r = 0; r < ITERATIONS; r++)                                    \
         _s += times[r];                                                       \
-      printf ("  %-10s %10.3f us/event\n", label,                             \
+      printf ("  %-22s %10.3f us/event\n", label,                             \
               (_s / ITERATIONS) / EVENTS * 1e6);                              \
     }                                                                         \
   while (0)
 
-  ARM ("bare", BENCH_PATH, (void)0);
+  for (int m = 0; m < BENCH_MEDIA_N; m++)
+    {
+      char path[512], label[64];
+      if (!bench_media_path (path, sizeof path, bench_media[m], "events"))
+        continue;
 
-  ARM (
-      "fields", BENCH_PATH, do {
-        dp_event_log_field (log, "emitter", 3);
-        dp_event_log_field (log, "cn0_db_hz", 47.5);
-        dp_event_log_field (log, "doppler_hz", 1234.5);
-        dp_event_log_field (log, "code_phase_chips", 511.25);
-        dp_event_log_field (log, "code_rate", 1.000002);
-        dp_event_log_field (log, "since_state_samples", 400000);
-        dp_event_log_field (log, "lock_metric", 0.62);
-        dp_event_log_field_str (log, "state", "tracking");
-      } while (0));
+      snprintf (label, sizeof label, "bare[medium=%s]", bench_media[m]);
+      ARM (label, path, (void)0);
+
+      snprintf (label, sizeof label, "fields[medium=%s]", bench_media[m]);
+      ARM (
+          label, path, do {
+            dp_event_log_field (log, "emitter", 3);
+            dp_event_log_field (log, "cn0_db_hz", 47.5);
+            dp_event_log_field (log, "doppler_hz", 1234.5);
+            dp_event_log_field (log, "code_phase_chips", 511.25);
+            dp_event_log_field (log, "code_rate", 1.000002);
+            dp_event_log_field (log, "since_state_samples", 400000);
+            dp_event_log_field (log, "lock_metric", 0.62);
+            dp_event_log_field_str (log, "state", "tracking");
+          } while (0));
+      remove (path);
+    }
 
   ARM ("noflush", "/dev/null", (void)0);
 
 #undef ARM
 
   jm_bench_write_json (&_bench, "dp_event_log");
-  remove (BENCH_PATH);
   return 0;
 }

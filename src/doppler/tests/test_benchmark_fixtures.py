@@ -78,11 +78,12 @@ def _call_fixture(module, name: str, tmp_path: pathlib.Path, depth: int = 0):
     """Call a pytest fixture outside pytest, resolving its dependencies.
 
     A bench fixture may depend on sibling fixtures in the same module
-    (``code``, ``hb_fir``) or on ``tmp_path``. pytest's own injection is
-    not available here, so walk the signature and satisfy each parameter
-    from the module, recursively. Anything unresolvable raises, which is
-    the correct outcome: a fixture pytest could not build is a benchmark
-    that cannot run.
+    (``code``, ``hb_fir``) or on ``tmp_path``, or on the root conftest's
+    ``media_dir`` and ``disk_dir``, which are ``tmp_path`` in a run that
+    times nothing. pytest's own injection is not available here, so walk the
+    signature and satisfy each parameter from the module, recursively.
+    Anything unresolvable raises, which is the correct outcome: a fixture
+    pytest could not build is a benchmark that cannot run.
     """
     if depth > 5:  # a fixture cycle; without this it would recurse forever
         raise RuntimeError(f"fixture dependency cycle at {name!r}")
@@ -90,7 +91,7 @@ def _call_fixture(module, name: str, tmp_path: pathlib.Path, depth: int = 0):
     fn = getattr(fixture, "__wrapped__", fixture)
     kwargs = {}
     for param in inspect.signature(fn).parameters:
-        if param == "tmp_path":
+        if param in ("tmp_path", "media_dir", "disk_dir"):
             kwargs[param] = tmp_path
         else:
             kwargs[param] = _call_fixture(module, param, tmp_path, depth + 1)

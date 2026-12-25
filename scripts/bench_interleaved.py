@@ -56,6 +56,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bench_groups as bg
+import bench_media
 from bench_assemble import _committed as _committed_at
 from bench_levels import GAP
 from bench_report import (
@@ -755,14 +756,15 @@ def previous_numbers(build, ver, root=PUBLISHED, renames=None):
                 continue
             with open(path) as fh:
                 doc = json.load(fh)
-            values.update(rows_values(doc, suite, renames or {}))
+            values.update(rows_values(doc, suite, renames or {}, version))
         return version, meta, values
     return None, {}, {}
 
 
-def rows_values(snap, suite, renames):
+def rows_values(snap, suite, renames, release=None):
     """{row id: seconds per unit} of one snapshot's rows, renamed by
-    ``renames``; a row with no usable number is left out.
+    ``renames``; a row with no usable number is left out. ``release`` is the
+    release that published the snapshot, None for one just measured.
 
     >>> rows_values(
     ...     {"benchmarks": [{"name": "bench_a::t", "stats": {"mean": 2.0}}]},
@@ -775,7 +777,7 @@ def rows_values(snap, suite, renames):
     for b in snap.get("benchmarks", []):
         got = seconds_per_unit(suite, b)
         if got is not None:
-            out[canon(row_id(suite, b), renames)] = got[0]
+            out[canon(row_id(suite, b), renames, release)] = got[0]
     return out
 
 
@@ -1425,7 +1427,7 @@ def main() -> int:
     # Refuse BEFORE the build and measurement, not after: a snapshot
     # taken in the wrong state publishes numbers no later release can be
     # compared against, and the page would not say so.
-    problems = machine_not_ready()
+    problems = machine_not_ready() + bench_media.problems()
     if problems:
         print("bench-interleaved: this machine is not ready to measure:")
         for p in problems:

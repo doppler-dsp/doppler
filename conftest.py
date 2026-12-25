@@ -15,6 +15,8 @@ import subprocess
 import tempfile
 import time
 
+import pytest
+
 
 #: The pull request half of the bench label gate (#2390): an opt-in
 #: `--bench-rows PATH` that records every benchmark row the run measured.
@@ -44,6 +46,66 @@ _bench_rows = _load_bench_rows_plugin()
 pytest_addoption = _bench_rows.pytest_addoption
 pytest_runtest_logreport = _bench_rows.pytest_runtest_logreport
 pytest_sessionfinish = _bench_rows.pytest_sessionfinish
+
+
+def _media_folder(medium, benchmark, tmp_path):
+    """A fresh folder on ``medium`` for one benchmark, then its removal.
+
+    scripts/bench_media.py chooses and checks it, for C and Python alike. A
+    run that times nothing (every `make test-python`) records no number
+    that a wrong medium could falsify, so it takes pytest's own folder and
+    runs on any system. A timed run with no proven folder skips the row:
+    the group's row count then fails the run.
+    """
+    if benchmark.disabled:
+        yield tmp_path
+        return
+    import importlib.util
+
+    path = pathlib.Path(__file__).parent / "scripts" / "bench_media.py"
+    spec = importlib.util.spec_from_file_location("_bench_media", path)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    root, why = mod.folder(medium)
+    if why:
+        pytest.skip(why)
+    with tempfile.TemporaryDirectory(prefix="dp_bench_", dir=root) as d:
+        yield pathlib.Path(d)
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_generate_tests(metafunc):
+    """Run a benchmark that takes ``media_dir`` once per medium.
+
+    Last, so that the medium ends the row's name whatever else is in it:
+    ``test_write_64k[cf32-medium=disk]``. A ``params=`` on the fixture would
+    put it first.
+    """
+    if "media_dir" in metafunc.fixturenames:
+        metafunc.parametrize(
+            "media_dir", ["medium=memory", "medium=disk"], indirect=True
+        )
+
+
+@pytest.fixture
+def media_dir(request, benchmark, tmp_path):
+    """The folder of a benchmark that WRITES a file, measured on both media.
+
+    The parameter is in the row's name, so each row says which it is.
+    """
+    yield from _media_folder(
+        request.param.partition("=")[2], benchmark, tmp_path
+    )
+
+
+@pytest.fixture
+def disk_dir(benchmark, tmp_path):
+    """The folder of a benchmark that only READS its file: on disk, as
+    every release since v0.90.0 measured it. The bytes come from the
+    system's cache."""
+    yield from _media_folder("disk", benchmark, tmp_path)
+
 
 #: The variables through which git is pointed at a repository other than
 #: the one its working directory is in. `git rebase -x CMD` exports GIT_DIR

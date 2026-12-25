@@ -15,6 +15,9 @@
 #               codeword read in coded bits: domain "bit", count 2040); or
 #               domain "call" for setup and control, read as time per call
 #   headline    true for the "At a glance" set, shown in this file's order
+#   libm        true when the function spends about half its time or more in
+#               the system's math library, so the row moves with the system
+#               under one doppler binary; the page lists these rows
 #
 # `make lint` (bench-coverage-check) refuses a published row with no label
 # here and no line in benchmarks/.labels-exempt, which only shrinks: label
@@ -4225,3 +4228,434 @@ unit = "call"
 definition = "LockCombine.size() on five watched LockDet objects, done once at set-up, per call."
 domain = "call"
 count = 1
+
+["c:dp_event_log::bare[medium=memory]"]
+name = "Event log, one event, in memory"
+unit = "event"
+definition = "One event with a label and a band, rendered as JSON, written and flushed to a file in memory (tmpfs): the cost of the code and the system call, with no disk filesystem."
+domain = "call"
+count = 1
+
+["c:dp_event_log::bare[medium=disk]"]
+name = "Event log, one event, on disk"
+unit = "event"
+definition = "One event with a label and a band, rendered as JSON, written and flushed to a file on a disk filesystem, through the system's cache: nothing forces the data out to the device."
+domain = "call"
+count = 1
+
+["c:dp_event_log::fields[medium=memory]"]
+name = "Event log, one event with eight fields, in memory"
+unit = "event"
+definition = "One event carrying eight extra fields, rendered as JSON, written and flushed to a file in memory (tmpfs): the cost of the code and the system call, with no disk filesystem."
+domain = "call"
+count = 1
+
+["c:dp_event_log::fields[medium=disk]"]
+name = "Event log, one event with eight fields, on disk"
+unit = "event"
+definition = "One event carrying eight extra fields, rendered as JSON, written and flushed to a file on a disk filesystem, through the system's cache: nothing forces the data out to the device."
+domain = "call"
+count = 1
+
+["c:dp_event_log::noflush"]
+name = "Event log, one event, no file"
+unit = "event"
+definition = "One event rendered as JSON and written to /dev/null: no file is written, so the difference from the event in memory is what writing one costs."
+domain = "call"
+count = 1
+
+["py:dp_event_log::test_bench_append[medium=memory]"]
+name = "Event log, 256 events, from Python, in memory"
+unit = "call"
+definition = "256 events with a label and a band, each rendered, written and flushed to a file in memory (tmpfs): the cost of the code and the system call, with no disk filesystem."
+domain = "call"
+count = 1
+
+["py:dp_event_log::test_bench_append[medium=disk]"]
+name = "Event log, 256 events, from Python, on disk"
+unit = "call"
+definition = "256 events with a label and a band, each rendered, written and flushed to a file on a disk filesystem, through the system's cache: nothing forces the data out to the device."
+domain = "call"
+count = 1
+
+["py:dp_event_log::test_bench_append_with_fields[medium=memory]"]
+name = "Event log, 256 events with five fields, from Python, in memory"
+unit = "call"
+definition = "256 events carrying five extra fields each, rendered, written and flushed to a file in memory (tmpfs): the cost of the code and the system call, with no disk filesystem."
+domain = "call"
+count = 1
+
+["py:dp_event_log::test_bench_append_with_fields[medium=disk]"]
+name = "Event log, 256 events with five fields, from Python, on disk"
+unit = "call"
+definition = "256 events carrying five extra fields each, rendered, written and flushed to a file on a disk filesystem, through the system's cache: nothing forces the data out to the device."
+domain = "call"
+count = 1
+
+["py:dp_event_log::test_bench_finalize[medium=memory]"]
+name = "Event log, write the SigMF sidecar, from Python, in memory"
+unit = "call"
+definition = "Reading back a log of 256 events and writing its SigMF metadata to a file in memory (tmpfs): the cost of the code and the system call, with no disk filesystem."
+domain = "call"
+count = 1
+
+["py:dp_event_log::test_bench_finalize[medium=disk]"]
+name = "Event log, write the SigMF sidecar, from Python, on disk"
+unit = "call"
+definition = "Reading back a log of 256 events and writing its SigMF metadata to a file on a disk filesystem, through the system's cache: nothing forces the data out to the device."
+domain = "call"
+count = 1
+
+["py:compose::test_bench_writer[raw-cf32-medium=memory]"]
+name = "File writer, raw complex float, from Python, in memory"
+unit = "sample"
+definition = "Writer on a block of 65,536 complex samples as raw complex float, open to close, to a file in memory (tmpfs): the cost of the code and the system call, with no disk filesystem."
+samples = 1
+
+["py:compose::test_bench_writer[raw-cf32-medium=disk]"]
+name = "File writer, raw complex float, from Python, on disk"
+unit = "sample"
+definition = "Writer on a block of 65,536 complex samples as raw complex float, open to close, to a file on a disk filesystem, through the system's cache: nothing forces the data out to the device."
+samples = 1
+
+["py:compose::test_bench_writer[raw-ci16-medium=memory]"]
+name = "File writer, raw 16-bit integer, from Python, in memory"
+unit = "sample"
+definition = "Writer on a block of 65,536 complex samples as raw 16-bit integer, open to close, to a file in memory (tmpfs): the cost of the code and the system call, with no disk filesystem."
+samples = 1
+
+["py:compose::test_bench_writer[raw-ci16-medium=disk]"]
+name = "File writer, raw 16-bit integer, from Python, on disk"
+unit = "sample"
+definition = "Writer on a block of 65,536 complex samples as raw 16-bit integer, open to close, to a file on a disk filesystem, through the system's cache: nothing forces the data out to the device."
+samples = 1
+
+["py:compose::test_bench_writer[blue-cf32-medium=memory]"]
+name = "File writer, BLUE complex float, from Python, in memory"
+unit = "sample"
+definition = "Writer on a block of 65,536 complex samples as BLUE complex float, open to close, to a file in memory (tmpfs): the cost of the code and the system call, with no disk filesystem."
+samples = 1
+
+["py:compose::test_bench_writer[blue-cf32-medium=disk]"]
+name = "File writer, BLUE complex float, from Python, on disk"
+unit = "sample"
+definition = "Writer on a block of 65,536 complex samples as BLUE complex float, open to close, to a file on a disk filesystem, through the system's cache: nothing forces the data out to the device."
+samples = 1
+
+["py:compose::test_bench_writer[csv-cf32-medium=memory]"]
+name = "File writer, CSV text, from Python, in memory"
+unit = "sample"
+definition = "Writer on a block of 65,536 complex samples as CSV text, open to close, to a file in memory (tmpfs): the cost of the code and the system call, with no disk filesystem."
+samples = 1
+
+["py:compose::test_bench_writer[csv-cf32-medium=disk]"]
+name = "File writer, CSV text, from Python, on disk"
+unit = "sample"
+definition = "Writer on a block of 65,536 complex samples as CSV text, open to close, to a file on a disk filesystem, through the system's cache: nothing forces the data out to the device."
+samples = 1
+
+["py:compose::test_bench_reader[raw-cf32]"]
+name = "File reader, raw complex float, from Python"
+unit = "sample"
+definition = "Reader on a raw complex float file of 65,536 complex samples, open to close, per sample. The file is on disk and the bytes come from the system's cache, so no disk read is timed."
+samples = 1
+
+["py:compose::test_bench_reader[raw-ci16]"]
+name = "File reader, raw 16-bit integer, from Python"
+unit = "sample"
+definition = "Reader on a raw 16-bit integer file of 65,536 complex samples, open to close, per sample. The file is on disk and the bytes come from the system's cache, so no disk read is timed."
+samples = 1
+
+["py:compose::test_bench_reader[blue-cf32]"]
+name = "File reader, BLUE complex float, from Python"
+unit = "sample"
+definition = "Reader on a BLUE complex float file of 65,536 complex samples, open to close, per sample. The file is on disk and the bytes come from the system's cache, so no disk read is timed."
+samples = 1
+
+["py:wfm_writer::test_write_64k[cf32-medium=memory]"]
+name = "File writer, 65,536 samples as complex float, in memory"
+unit = "call"
+definition = "Writer.write of 65,536 complex samples as complex float, open to close, to a file in memory (tmpfs): the cost of the code and the system call, with no disk filesystem."
+samples = 65536
+
+["py:wfm_writer::test_write_64k[cf32-medium=disk]"]
+name = "File writer, 65,536 samples as complex float, on disk"
+unit = "call"
+definition = "Writer.write of 65,536 complex samples as complex float, open to close, to a file on a disk filesystem, through the system's cache: nothing forces the data out to the device."
+samples = 65536
+
+["py:wfm_writer::test_write_64k[ci16-medium=memory]"]
+name = "File writer, 65,536 samples as 16-bit integer, in memory"
+unit = "call"
+definition = "Writer.write of 65,536 complex samples as 16-bit integer, open to close, to a file in memory (tmpfs): the cost of the code and the system call, with no disk filesystem."
+samples = 65536
+
+["py:wfm_writer::test_write_64k[ci16-medium=disk]"]
+name = "File writer, 65,536 samples as 16-bit integer, on disk"
+unit = "call"
+definition = "Writer.write of 65,536 complex samples as 16-bit integer, open to close, to a file on a disk filesystem, through the system's cache: nothing forces the data out to the device."
+samples = 65536
+
+["py:wfm_reader::test_read_64k"]
+name = "File reader, 65,536 samples of BLUE"
+unit = "call"
+definition = "Reader.reset and read of 65,536 complex samples from an open BLUE file. The file is on disk and the bytes come from the system's cache, so no disk read is timed."
+samples = 65536
+
+["py:wfm_reader::test_seek_midpoint"]
+name = "File reader, seek to the middle"
+unit = "call"
+definition = "Reader.seek to the middle of an open BLUE file on disk, and its position read back; no sample is read."
+domain = "call"
+count = 1
+
+["c:wfm_reader::raw cf32 (reinterpret)"]
+name = "File reader, raw complex float"
+unit = "sample"
+definition = "A raw complex float file of 65,536 complex samples opened, read and closed, per sample. The file is on disk and the bytes come from the system's cache, so no disk read is timed."
+samples = 1
+
+["c:wfm_reader::raw ci16 (rescale)"]
+name = "File reader, raw 16-bit integer"
+unit = "sample"
+definition = "A raw 16-bit integer file of 65,536 complex samples opened, read and closed, per sample. The file is on disk and the bytes come from the system's cache, so no disk read is timed."
+samples = 1
+
+["c:wfm_reader::blue cf32 (parse+raw)"]
+name = "File reader, BLUE complex float"
+unit = "sample"
+definition = "A BLUE complex float file of 65,536 complex samples opened, read and closed, per sample. The file is on disk and the bytes come from the system's cache, so no disk read is timed."
+samples = 1
+
+["c:wfm_reader::csv cf32 (text parse)"]
+name = "File reader, CSV text"
+unit = "sample"
+definition = "A CSV text file of 65,536 complex samples opened, read and closed, per sample. The file is on disk and the bytes come from the system's cache, so no disk read is timed."
+samples = 1
+
+["c:wfm_reader::blue seek (strided)[medium=memory]"]
+name = "File reader, seek in BLUE, in memory"
+unit = "call"
+definition = "One seek in an open BLUE file, alternating between its middle and its start, the file written to memory (tmpfs)."
+domain = "call"
+count = 1
+
+["c:wfm_reader::blue seek (strided)[medium=disk]"]
+name = "File reader, seek in BLUE, on disk"
+unit = "call"
+definition = "One seek in an open BLUE file, alternating between its middle and its start, the file on a disk filesystem. In the bench image this is slower than from memory; the cause is not known."
+domain = "call"
+count = 1
+
+["c:wfm_reader::csv seek (scan)"]
+name = "File reader, seek in CSV"
+unit = "call"
+definition = "One seek in an open CSV file, alternating between its middle and its start; CSV has no fixed stride, so the way forward is a scan. The file is on disk and the bytes come from the system's cache, so no disk read is timed."
+domain = "call"
+count = 1
+
+["c:wfm_writer::raw cf32 (memcpy)"]
+name = "File writer, raw complex float, no file"
+unit = "sample"
+definition = "65,536 complex samples encoded as raw complex float, per sample. No file is written: the output goes to a stream in memory, or is discarded on Windows."
+samples = 1
+
+["c:wfm_writer::raw ci16 (quantise)"]
+name = "File writer, raw 16-bit integer, no file"
+unit = "sample"
+definition = "65,536 complex samples encoded as raw 16-bit integer, per sample. No file is written: the output goes to a stream in memory, or is discarded on Windows."
+samples = 1
+
+["c:wfm_writer::raw ci8 (quantise)"]
+name = "File writer, raw 8-bit integer, no file"
+unit = "sample"
+definition = "65,536 complex samples encoded as raw 8-bit integer, per sample. No file is written: the output goes to a stream in memory, or is discarded on Windows."
+samples = 1
+
+["c:wfm_writer::blue cf32"]
+name = "File writer, BLUE complex float, no file"
+unit = "sample"
+definition = "65,536 complex samples encoded as BLUE complex float, per sample. No file is written: the output goes to a stream in memory, or is discarded on Windows."
+samples = 1
+
+["c:wfm_writer::csv cf32 (text)"]
+name = "File writer, CSV text, no file"
+unit = "sample"
+definition = "65,536 complex samples encoded as CSV text, per sample. No file is written: the output goes to a stream in memory, or is discarded on Windows."
+samples = 1
+
+["c:ber::theory_ser"]
+name = "Symbol error rate formula"
+unit = "call"
+definition = "dp_ber_theory_ser for QPSK at 16 signal-to-noise ratios, per call."
+domain = "call"
+count = 1
+libm = true
+
+["c:ber::theory_ber"]
+name = "Bit error rate formula"
+unit = "call"
+definition = "dp_ber_theory_ber for QPSK at 16 signal-to-noise ratios, per call."
+domain = "call"
+count = 1
+libm = true
+
+["c:ber::qfunc"]
+name = "Gaussian tail probability Q(x)"
+unit = "call"
+definition = "dp_ber_qfunc at 32 points, per call."
+domain = "call"
+count = 1
+libm = true
+
+["c:detection::marcum_q[m=1]"]
+name = "Marcum Q, order 1"
+unit = "call"
+definition = "dp_marcum_q of order 1 over a range of signal levels, per call."
+domain = "call"
+count = 1
+libm = true
+
+["c:detection::marcum_q[m=4]"]
+name = "Marcum Q, order 4"
+unit = "call"
+definition = "dp_marcum_q of order 4 over a range of signal levels, per call."
+domain = "call"
+count = 1
+libm = true
+
+["c:detection::det_q_inv"]
+name = "Inverse Gaussian tail"
+unit = "call"
+definition = "dp_det_q_inv over a range of probabilities, per call."
+domain = "call"
+count = 1
+libm = true
+
+["c:detection::det_ema_alpha"]
+name = "Averaging factor for a detector"
+unit = "call"
+definition = "dp_det_ema_alpha over a range of targets, per call: set-up, not a stream."
+domain = "call"
+count = 1
+libm = true
+
+["c:detection::det_pd[dwell=1]"]
+name = "Detection probability, one look"
+unit = "call"
+definition = "dp_det_pd for one look over a range of signal levels, per call."
+domain = "call"
+count = 1
+libm = true
+
+["c:detection::det_pd[dwell=64]"]
+name = "Detection probability, 64 looks"
+unit = "call"
+definition = "dp_det_pd for 64 looks over a range of signal levels, per call."
+domain = "call"
+count = 1
+libm = true
+
+["c:detection::det_dwell[max=256]"]
+name = "Looks needed to detect, up to 256"
+unit = "call"
+definition = "dp_det_dwell: the fewest looks that reach a detection probability of 0.9, searched up to 256, per call."
+domain = "call"
+count = 1
+libm = true
+
+["c:detection::det_snr[dwell=8]"]
+name = "Signal level needed, 8 looks"
+unit = "call"
+definition = "dp_det_snr: the lowest level that reaches a detection probability of 0.9 in 8 looks, per call."
+domain = "call"
+count = 1
+libm = true
+
+["py:detection::test_bench_marcum_q_m1"]
+name = "Marcum Q, order 1, from Python"
+unit = "call"
+definition = "marcum_q(1, 2.0, 1.0), per call."
+domain = "call"
+count = 1
+libm = true
+
+["py:detection::test_bench_marcum_q_m4"]
+name = "Marcum Q, order 4, from Python"
+unit = "call"
+definition = "marcum_q(4, 2.0, 3.0), per call."
+domain = "call"
+count = 1
+libm = true
+
+["py:detection::test_bench_det_pd_m1"]
+name = "Detection probability, one look, from Python"
+unit = "call"
+definition = "det_pd for one look, per call."
+domain = "call"
+count = 1
+libm = true
+
+["py:detection::test_bench_det_pd_m4"]
+name = "Detection probability, 4 looks, from Python"
+unit = "call"
+definition = "det_pd for 4 looks, per call."
+domain = "call"
+count = 1
+libm = true
+
+["py:detection::test_bench_det_pd_m16"]
+name = "Detection probability, 16 looks, from Python"
+unit = "call"
+definition = "det_pd for 16 looks, per call."
+domain = "call"
+count = 1
+libm = true
+
+["py:detection::test_bench_det_pd_power_m4"]
+name = "Detection probability in power, 4 looks, from Python"
+unit = "call"
+definition = "det_pd_power for 4 looks, per call."
+domain = "call"
+count = 1
+libm = true
+
+["py:detection::test_bench_det_dwell"]
+name = "Looks needed to detect, up to 512, from Python"
+unit = "call"
+definition = "det_dwell: the fewest looks that reach a detection probability of 0.9, searched up to 512, per call."
+domain = "call"
+count = 1
+libm = true
+
+["py:detection::test_bench_det_dwell_power"]
+name = "Looks needed to detect in power, up to 512, from Python"
+unit = "call"
+definition = "det_dwell_power: the fewest looks that reach a detection probability of 0.9, searched up to 512, per call."
+domain = "call"
+count = 1
+libm = true
+
+["py:detection::test_bench_det_snr_m4"]
+name = "Signal level needed, 4 looks, from Python"
+unit = "call"
+definition = "det_snr for a detection probability of 0.9 in 4 looks, per call."
+domain = "call"
+count = 1
+libm = true
+
+["py:detection::test_bench_det_snr_m16"]
+name = "Signal level needed, 16 looks, from Python"
+unit = "call"
+definition = "det_snr for a detection probability of 0.9 in 16 looks, per call."
+domain = "call"
+count = 1
+libm = true
+
+["py:detection::test_bench_det_snr_power_m4"]
+name = "Signal level needed in power, 4 looks, from Python"
+unit = "call"
+definition = "det_snr_power for a detection probability of 0.9 in 4 looks, per call."
+domain = "call"
+count = 1
+libm = true

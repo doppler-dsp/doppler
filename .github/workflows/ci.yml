@@ -421,10 +421,8 @@ jobs:
   #
   # It packages the same archive release.yml publishes and consumes it the
   # way a user would (`make package-c-smoke`), so the published face is tested
-  # here on every PR rather than first at a tag. Then the Python extensions,
-  # built and tested in place (doppler#1457 step 1): jm brought its generated
-  # bindings to clang-cl in 0.77.0, and this is where doppler's own cores are
-  # tested under it -- the prerequisite for a Windows wheel.
+  # here on every PR rather than first at a tag. The Python extensions are
+  # python-windows'.
   build-and-test-windows:
     needs: changes
     # Docs cannot break this: skipped when code=false; see `changes`.
@@ -485,13 +483,10 @@ jobs:
     - name: Install + consume through vcpkg (overlay port, clang-cl triplet)
       run: make vcpkg-smoke VCPKG_ROOT="$VCPKG_INSTALLATION_ROOT"
 
-    # Last, and after the C steps on purpose: PYTHON_EXECUTABLE resolves
-    # through `uv run` once uv is on PATH, so installing it earlier would
-    # change the interpreter the C build above configured against.
-
   # The Python half of the Windows build, on a runner of its own, so that the
-  # run does not wait on the two halves one after the other. The suite runs on
-  # Windows here and nowhere else.
+  # run does not wait on the two halves one after the other. The extensions are
+  # built and tested in place (doppler#1457 step 1), the prerequisite for a
+  # Windows wheel, and the whole suite runs on Windows here and nowhere else.
   python-windows:
     needs: changes
     # Docs cannot break this: skipped when code=false; see `changes`.
@@ -509,6 +504,9 @@ jobs:
     - name: Build C library
       run: make build
 
+    # After the C build on purpose: PYTHON_EXECUTABLE resolves
+    # through `uv run` once uv is on PATH, so installing it earlier would
+    # change the interpreter the C build above configured against.
     - name: Install uv + Python + package deps
       uses: ./.github/actions/setup-uv
       with:

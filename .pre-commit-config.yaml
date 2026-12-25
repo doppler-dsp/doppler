@@ -225,6 +225,15 @@ repos:
         pass_filenames: false
         types_or: [c]
 
+      # No call argument newer than requires-python: zip(strict=) is 3.10, and
+      # ruff's target-version checks syntax alone (PR #4125).
+      - id: python-floor
+        name: no call newer than the Python floor
+        entry: make -s lint-python-floor
+        language: system
+        pass_filenames: false
+        files: ^(.*\.py|pyproject\.toml)$
+
       # read_text() names utf-8: without it Windows decodes with cp1252 and
       # fails on the first non-ASCII byte (doppler#1457).
       - id: text-encoding

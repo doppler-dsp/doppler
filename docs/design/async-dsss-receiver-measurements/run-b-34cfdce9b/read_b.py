@@ -97,7 +97,7 @@ def main() -> None:
                 and r["both"] == "0"
             ):
                 x = f(r["len_s"])
-                for lo, hi in zip(edges, edges[1:], strict=False):
+                for lo, hi in zip(edges, edges[1:]):
                     if lo <= x < hi:
                         h[f"[{lo:g}, {hi:g}) s"] += 1
         print(f"  {fc} GHz: " + ", ".join(f"{k} {v}" for k, v in h.items()))

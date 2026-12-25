@@ -17,7 +17,10 @@ This reads the timings out of a ctest run and compares them against
 `scripts/.validation-time-budget`:
 
   * a sweep validator with NO entry fails -- a new spot check must state its
-    cost, which is the case the reviewer could not see;
+    cost, which is the case the reviewer could not see. This one fails on
+    any machine, --strict or not: a missing line is no matter of speed. The
+    line to add is printed, its seconds brought to the table's own scale by
+    the run's speed, so a fast box writes a figure CI accepts;
   * an entry exceeded by more than TOLERANCE fails;
   * an entry far BELOW its recorded value fails as a stale waiver, the same
     way the alloc-helper ratchet treats one -- a number that stayed high
@@ -37,7 +40,8 @@ because its verdicts reversed sign between CI and a dev box. That one compared
 two builds across runs; this compares one run against a recorded number, which
 is the easier case -- but it is the same hazard. So: TOLERANCE is 2.0x rather
 than something tight, and the gate only FAILS where the machine is pinned
-(the `sweep validators` CI job, or --strict). Everywhere else it reports.
+(the `sweep validators` CI job, or --strict). Everywhere else it reports,
+a missing line apart.
 
 THE RUN'S OWN SPEED. Even the pinned image runs on runners that differ: the
 same sweep took 369.1 s on one and 467.8 s on another (x1.27, doppler#3447),
@@ -172,6 +176,18 @@ def judge(
         else []
     )
     return over, stale, speed
+
+
+def entry_for(test: str, seconds: float, speed: float) -> str:
+    """The table line for a check that has none, at the table's own scale.
+
+    >>> entry_for("payload_new", 3.7, 0.5)
+    'payload_new  7.4  # NEW: 3.70 s in a run at x0.50 of this table'
+    """
+    return (
+        f"{test}  {max(seconds / speed, 0.1):.1f}  "
+        f"# NEW: {seconds:.2f} s in a run at x{speed:.2f} of this table"
+    )
 
 
 def parse_budget(text: str) -> dict[str, tuple[float, str]]:
@@ -333,7 +349,8 @@ def main() -> int:
     for t in missing:
         print(
             f"  NOT RECORDED  {t}: {ran[t]:.1f}s, and no entry in "
-            f"{BUDGET.relative_to(ROOT)}"
+            f"{BUDGET.relative_to(ROOT)}. Add:\n"
+            f"    {entry_for(t, ran[t], speed)}"
         )
     for t, got, want, reason, rel in over:
         why = f"  (recorded reason: {reason})" if reason else ""
@@ -367,6 +384,13 @@ def main() -> int:
         "  To RAISE one, put `# <reason>` on its line: a timer cannot see\n"
         "  a spot check that legitimately needs the samples."
     )
+    if missing:
+        print(
+            "\n  FAILED: a check with no line in the table fails on every\n"
+            "  machine. If it waits on real time, record its own seconds and\n"
+            "  start the reason with PACED."
+        )
+        return 1
     if not a.strict:
         print(
             "\n  Reporting only: wall-clock is meaningful on the pinned CI\n"

@@ -43,7 +43,7 @@ def down_runs(capture_dir: Path, tl: float) -> list[float]:
     keep = t >= tl
     t, up = t[keep], up[keep]
     runs, start = [], None
-    for ti, ui in zip(t, up, strict=True):
+    for ti, ui in zip(t, up):
         if not ui and start is None:
             start = ti
         if ui and start is not None:

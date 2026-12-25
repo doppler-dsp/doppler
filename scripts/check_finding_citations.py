@@ -43,8 +43,7 @@ renders its own citations: a ``results.md`` (its numbers come from
 ``render()``), the validation log built from them, ``docs/c-api`` (built
 from the headers), ``*.pyi`` stubs, vendored code. ``CHANGELOG.md``,
 because a released entry records what a report said at that release.
-``docs/dev/issues.md`` and ``issue-tiers.toml``, which carry GitHub's
-issue titles verbatim. And, for the typed-number rule only, the files
+And, for the typed-number rule only, the files
 whose subject IS the numbering -- the report framework, its docs, its
 tests and the report gates -- which have to write ``F1`` to explain it;
 their key citations are still resolved.
@@ -80,8 +79,6 @@ SKIP = (
     "*.pyi",
     "vendor/*",
     "CHANGELOG.md",
-    "docs/dev/issues.md",
-    "docs/dev/issue-tiers.toml",
     # This gate's own test seeds typed numbers and unknown keys on purpose.
     "src/doppler/tests/test_finding_citations_gate.py",
 )

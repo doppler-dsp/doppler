@@ -308,7 +308,6 @@ def test_this_repositorys_records_are_not_read() -> None:
     records = {
         "CHANGELOG.md",
         "docs/benchmarks.md",
-        "docs/dev/issues.md",
         "scripts/prefix-names.txt",
         # Their subject is a name without the prefix.
         "scripts/check_ccsds_isolation.py",

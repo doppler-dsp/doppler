@@ -212,7 +212,6 @@ def test_a_doc_comment_leader_citation_is_resolved(tmp_path: Path) -> None:
         "docs/c-api/x_8h.md",
         "src/doppler/x/x.pyi",
         "CHANGELOG.md",
-        "docs/dev/issues.md",
     ],
 )
 def test_generated_and_history_files_are_skipped_both_ways(

@@ -9,7 +9,6 @@ docs/design/wfmgen.md the wfmgen design record
 docs/dev/archive/** frozen records, not instructions
 docs/dev/ci.md describes the CI broker, not a first run
 docs/dev/coverage.md describes the coverage broker, not a first run
-docs/dev/issues.md rendered issue titles
 docs/install/docker.md the Docker page bundles its own broker
 docs/install/broker.md this IS the page
 docs/design/archive/** frozen design records

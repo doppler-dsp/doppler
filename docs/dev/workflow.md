@@ -62,6 +62,9 @@ ______________________________________________________________________
     deliberately leave undone is filed, then linked from the PR body, and
     never only explained in a comment.
 
+- **An issue gets its tier label when it is filed.** One of six, by the harm
+    it does: [Open issues, by the harm they do](issues.md).
+
 ## 2. Prove it locally, then push
 
 **Lint and formatting run locally; testing is CI's job.** The pre-commit

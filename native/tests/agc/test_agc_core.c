@@ -251,13 +251,14 @@ exp10_is_total (void)
       double g = dp_agc_exp10_ (vs[i]);
       if (!(g >= 0.0))
         {
-          DP_TEST_ERR ("  §15 dp_agc_exp10_(%g) = %g — negative or NaN\n", vs[i],
-                       g);
+          DP_TEST_ERR ("  §15 dp_agc_exp10_(%g) = %g — negative or NaN\n",
+                       vs[i], g);
           ok = 0;
         }
       if (!isfinite (g))
         {
-          DP_TEST_ERR ("  §15 dp_agc_exp10_(%g) = %g — not finite\n", vs[i], g);
+          DP_TEST_ERR ("  §15 dp_agc_exp10_(%g) = %g — not finite\n", vs[i],
+                       g);
           ok = 0;
         }
     }

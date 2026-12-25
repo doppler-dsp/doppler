@@ -383,7 +383,7 @@ import numpy as np
 from doppler.dsss import ASYNC_DSSS_RX_STATE, AsyncDsssReceiver
 from doppler.wfm import Gold
 
-code = np.asarray(Gold().generate(1023), np.uint8)
+code = Gold().generate(1023)
 rx = AsyncDsssReceiver(code, chip_rate=3.069e6, symbol_rate=2700.0,
                        sample_rate=6.138e6)
 rng = np.random.default_rng(1)
@@ -416,7 +416,7 @@ from doppler.source import AWGN
 from doppler.telemetry import MemoryCapture, Telemetry
 from doppler.wfm import Gold, SampleClock
 
-code = np.asarray(Gold().generate(1023), np.uint8)
+code = Gold().generate(1023)
 rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9)
 tlm = Telemetry()
 rx.set_telemetry(tlm, "rx")
@@ -469,7 +469,7 @@ from doppler.ccsds import ccsds415_chip_rate
 from doppler.dsss import Ccsds415Receiver
 from doppler.wfm import Gold
 
-code = np.asarray(Gold().generate(1023), np.uint8)
+code = Gold().generate(1023)
 fc, fs, sym = 2.8e9, 11e6, 3000.0
 rng = np.random.default_rng(3)
 
@@ -593,7 +593,7 @@ import numpy as np
 from doppler.dsss import Ccsds415Pool, Ccsds415Receiver
 from doppler.wfm import Gold
 
-code = np.asarray(Gold().generate(1023), np.uint8)
+code = Gold().generate(1023)
 rx = Ccsds415Receiver(code, carrier_freq_hz=2.8e9)
 pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9)
 

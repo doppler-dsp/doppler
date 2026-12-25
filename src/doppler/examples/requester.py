@@ -43,7 +43,7 @@ def _make_tone(
     n: int, freq: float, sample_rate: float, phase: float
 ) -> np.ndarray:
     t = np.arange(n) / sample_rate
-    return np.exp(1j * (2 * np.pi * freq * t + phase)).astype(np.complex128)
+    return np.exp(1j * (2 * np.pi * freq * t + phase))
 
 
 def _power_db(samples: np.ndarray) -> float:

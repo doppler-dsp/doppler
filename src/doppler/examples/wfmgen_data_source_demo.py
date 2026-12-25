@@ -53,7 +53,7 @@ seg = Segment(
     frame=d,  # each frame: its chunk, then a CRC-16 over it
     fill=np.array([0, 1], np.uint8),  # pads the short last frame
 )
-x = np.asarray(Composer([seg]).compose())
+x = Composer([seg]).compose()
 # --8<-- [end:data]
 
 import math
@@ -84,7 +84,7 @@ for f in range(frames):
     # The description that built the frame also reads it back: `deframe`
     # hands the corrected frame, `check` the CRC verdict -- no field offsets
     # written twice.
-    back = np.asarray(d.deframe(frame))
+    back = d.deframe(frame)
     check(
         np.array_equal(back[OFF : OFF + PAYLOAD], chunk),
         f"1. frame {f} carries chunk {f}",

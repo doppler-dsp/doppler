@@ -75,23 +75,21 @@ def make_signal(seed=7):
     such guarantee.
     """
     tsym = TE * (1.0 + DSYM)
-    code = np.asarray(PN(length=7, seed=seed).generate(SF)).astype(np.uint8)
-    rx = np.asarray(
-        Composer(
-            [
-                Segment(
-                    type="dsss",
-                    data_code=code,  # code B, repeating forever
-                    symbol_rate=1.0 / tsym,  # > 0 selects CONTINUOUS dsss
-                    sps=SPS,  # samples per CHIP here, not per symbol
-                    fs=1.0,  # normalised: F0 is cycles/sample
-                    freq=F0,
-                    num_samples=int(NSYM * tsym) + 2 * TE,
-                    seed=seed,
-                )
-            ]
-        ).compose()
-    ).astype(np.complex64)
+    code = PN(length=7, seed=seed).generate(SF)
+    rx = Composer(
+        [
+            Segment(
+                type="dsss",
+                data_code=code,  # code B, repeating forever
+                symbol_rate=1.0 / tsym,  # > 0 selects CONTINUOUS dsss
+                sps=SPS,  # samples per CHIP here, not per symbol
+                fs=1.0,  # normalised: F0 is cycles/sample
+                freq=F0,
+                num_samples=int(NSYM * tsym) + 2 * TE,
+                seed=seed,
+            )
+        ]
+    ).compose()
     return code, rx
 
 
@@ -114,7 +112,7 @@ def run_chain(code, rx, tlm=None, block=2 * TE, each_block=None):
     for i in range(0, rx.size, block):
         if tlm is not None:
             tlm.set_now(i)
-        part = d.steps(rx[i : i + block]).astype(np.complex64)
+        part = d.steps(rx[i : i + block])
         if part.size == 0:
             # The stream's last block is shorter than an epoch, so it may
             # hold no partial: the Dll dumps its partials at the epoch's
@@ -122,7 +120,7 @@ def run_chain(code, rx, tlm=None, block=2 * TE, each_block=None):
             # boundary either side of its first sample by an NCO step, set
             # by the build's arithmetic.
             continue
-        wiped = cos.steps(part).astype(np.complex64)
+        wiped = cos.steps(part)
         mf = np.convolve(wiped, np.ones(K), mode="same").astype(np.complex64)
         ss.steps(mf)
         if each_block is not None:

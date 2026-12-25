@@ -35,7 +35,7 @@ L = (1 << N) - 1
 
 
 def _code():
-    c = np.asarray(PN(poly=mls_poly(N), seed=1, length=N).generate(L))
+    c = PN(poly=mls_poly(N), seed=1, length=N).generate(L)
     return c.astype(np.uint8), np.where(c.astype(int) & 1, -1.0, 1.0)
 
 

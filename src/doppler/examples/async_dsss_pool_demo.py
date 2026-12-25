@@ -70,7 +70,7 @@ PERIODS = 16
 PUSH = PERIODS * int(SF * POINT.samples_per_chip)
 PUSH_S = PUSH / FS  # seconds per push, 5.1 ms
 
-GOLD = np.asarray(Gold().generate(SF), np.uint8)
+GOLD = Gold().generate(SF)
 
 #: The emitters: name, Doppler on arrival (Hz), offset (samples into its
 #: first push, so the code phases sit hundreds of chips apart), and the
@@ -111,9 +111,9 @@ class Emitter:
     def __init__(self, ppm, ppm_s, start, k, n_sym):
         self.ppm, self.ppm_s, self.start = ppm, ppm_s, start
         skip = k * DATA_STEP
-        bits = np.asarray(PN(seed=1, length=15).generate(skip + n_sym))[skip:]
+        bits = PN(seed=1, length=15).generate(skip + n_sym)[skip:]
         code_only = np.arange(n_sym) % POINT.frame_sym < POINT.code_only_sym
-        self.sent = np.where(code_only, 0, bits).astype(np.uint8)
+        self.sent = np.where(code_only, 0, bits)
         self.synth = Synth(
             type="dsss",
             fs=TX_SPC * POINT.chip_rate,

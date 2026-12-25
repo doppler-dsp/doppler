@@ -164,7 +164,7 @@ while True:
         break  # closed AND drained: whatever is left is under a batch
     occupancy.append(drip.available)
     assert len(view) == BATCH, "a drain is the whole batch"
-    assert np.array_equal(np.asarray(view), stream(received, BATCH)), (
+    assert np.array_equal(view, stream(received, BATCH)), (
         "the batch is not the next BATCH samples of the stream"
     )
     received += BATCH
@@ -183,7 +183,7 @@ t.join()
 tail = drip.available
 if tail:
     view = drip.wait(tail)
-    assert np.array_equal(np.asarray(view), stream(received, tail))
+    assert np.array_equal(view, stream(received, tail))
     drip.consume(tail)
     received += tail
 

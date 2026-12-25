@@ -74,7 +74,7 @@ def mth_power_spectrum(rx: np.ndarray, m: int, nfft: int) -> np.ndarray:
     for b in range(nblk):
         seg = rx[b * nfft : (b + 1) * nfft].astype(np.complex128)
         unit = seg / np.maximum(np.abs(seg), 1e-12)
-        spec = np.asarray(fft.execute_cf32((unit**m).astype(np.complex64)))
+        spec = fft.execute_cf32((unit**m).astype(np.complex64))
         acc += np.abs(spec) ** 2
     return acc / nblk
 
@@ -105,7 +105,7 @@ def track(rx: np.ndarray, seed_hz: float) -> tuple[np.ndarray, CarrierNda]:
     tlm = Telemetry(1 << 20)
     loop.set_telemetry(tlm, "car", 8)
     loop.steps(rx)
-    return np.asarray(tlm.read_dict()["car.freq"]), loop
+    return tlm.read_dict()["car.freq"], loop
 
 
 # --8<-- [end:seed]
@@ -135,22 +135,20 @@ def qpsk_at(f0: float, nsym: int = 24000, esno_db: float = 20.0) -> np.ndarray:
     stimulus is the library's rather than a second waveform to keep in
     agreement by hand.
     """
-    bits = np.asarray(PN(poly=0, seed=2, length=15).generate(nsym * 2))
-    pairs = bits[: nsym * 2].astype(np.uint8).reshape(nsym, 2)
-    labels = (pairs[:, 0] * 2 + pairs[:, 1]).astype(np.uint8)
-    return np.asarray(
-        Synth(
-            type="symbols",
-            symbols=mpsk_map(labels, M),
-            sps=SPS,
-            pulse="rect",
-            freq=f0,
-            fs=1.0,
-            snr=esno_db,
-            snr_mode="esno",
-            seed=7,
-        ).steps(nsym * SPS)
-    ).astype(np.complex64)
+    bits = PN(poly=0, seed=2, length=15).generate(nsym * 2)
+    pairs = bits[: nsym * 2].reshape(nsym, 2)
+    labels = pairs[:, 0] * 2 + pairs[:, 1]
+    return Synth(
+        type="symbols",
+        symbols=mpsk_map(labels, M),
+        sps=SPS,
+        pulse="rect",
+        freq=f0,
+        fs=1.0,
+        snr=esno_db,
+        snr_mode="esno",
+        seed=7,
+    ).steps(nsym * SPS)
 
 
 def main(out_path: str) -> None:

@@ -55,7 +55,7 @@ def psd_db(x, nfft=1024):
     a Hann window, the same estimator the analyzer/measure suite is built on.
     """
     est = PSD(n=nfft, fs=FS, window="hann", mode="mean")
-    est.accumulate(np.asarray(x, dtype=np.complex64))
+    est.accumulate(x)
     p = est.psd_db()
     return p - p.max()
 
@@ -189,7 +189,7 @@ with Reader(bare) as r:
 # SAMPLES -- the unit every container can answer, since a headerless capture
 # has no rate to turn a time into one.
 with Reader(os.path.join(work, "cap.blue")) as r:
-    whole = np.asarray(r.read(r.num_samples))
+    whole = r.read(r.num_samples)
     r.seek(600)
     assert r.position == 600, "seek reports where it landed"
     assert np.array_equal(r.read(len(whole) - 600), whole[600:]), (

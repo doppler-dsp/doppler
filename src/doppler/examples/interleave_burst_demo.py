@@ -48,11 +48,11 @@ rx = Deinterleaver(rows=N_CW, cols=rs.n, unit_bits=8)
 
 
 def _bits(octets):
-    return np.unpackbits(octets.astype(np.uint8))
+    return np.unpackbits(octets)
 
 
 def _octets(bits):
-    return np.packbits(bits.astype(np.uint8))
+    return np.packbits(bits)
 
 
 def frame_error(burst_octets, at, interleaved, seed=7):
@@ -67,7 +67,7 @@ def frame_error(burst_octets, at, interleaved, seed=7):
     codewords = np.stack([rs.encode(row) for row in info])
     wire = _bits(codewords.reshape(-1))
     if interleaved:
-        wire = np.asarray(tx.interleave(wire))
+        wire = tx.interleave(wire)
     # --8<-- [end:transmit]
 
     # The burst goes on the WIRE, which is what the interleaver was applied
@@ -79,7 +79,7 @@ def frame_error(burst_octets, at, interleaved, seed=7):
 
     # --8<-- [start:receive]
     if interleaved:
-        wire = np.asarray(rx.deinterleave(wire))
+        wire = rx.deinterleave(wire)
     received = _octets(wire).reshape(N_CW, rs.n)
     # --8<-- [end:receive]
 
@@ -149,10 +149,10 @@ def main():
     rng = np.random.default_rng(7)
     info = rng.integers(0, 256, size=(N_CW, rs.k), dtype=np.uint8)
     clean = _bits(np.stack([rs.encode(row) for row in info]).reshape(-1))
-    sent = np.asarray(tx.interleave(clean))
+    sent = tx.interleave(clean)
 
     wrong_end = Deinterleaver(rows=rs.n, cols=N_CW, unit_bits=8)
-    got = np.asarray(wrong_end.deinterleave(sent))
+    got = wrong_end.deinterleave(sent)
     wrong = float(np.mean(got != clean))
     print("\na receiver with rows and cols exchanged:")
     print(f"     no error raised, {got.size} bits back (the right count),")

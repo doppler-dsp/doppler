@@ -79,7 +79,7 @@ CHUNK = 8192  # emitter samples a pass through the rate converter
 #: The scene: the converter's ratio, and the Doppler's start and rate in ppm
 #: of the carrier. The rate is the fastest the point's Doppler moves.
 SCENE = ccsds415_scene(POINT.carrier_freq_hz, TX_SPC, START_HZ)
-GOLD = np.asarray(Gold().generate(POINT.code_len), np.uint8)
+GOLD = Gold().generate(POINT.code_len)
 
 #: The timeline, in pushes: ``"on"`` carries the signal, ``"off"`` is noise
 #: alone. Written once, read by the signal, the receiver run, the checks and
@@ -112,9 +112,9 @@ def payload(n_sym: int) -> np.ndarray:
     """``n_sym`` payload bits: a PN, framed as the link frames it, each frame
     opening with its symbols of code alone, which the receiver's search
     integrates across."""
-    bits = np.asarray(PN(seed=SEED_PAYLOAD, length=15).generate(n_sym))
+    bits = PN(seed=SEED_PAYLOAD, length=15).generate(n_sym)
     code_only = np.arange(n_sym) % POINT.frame_sym < POINT.code_only_sym
-    return np.where(code_only, 0, bits).astype(np.uint8)
+    return np.where(code_only, 0, bits)
 
 
 def capture(seed: int = SEED_NOISE):

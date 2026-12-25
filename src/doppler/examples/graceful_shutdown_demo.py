@@ -224,7 +224,7 @@ def _python_api_face() -> None:
     frames = 0
     try:
         seg = Segment("tone", num_samples=4096)
-        block = Composer([seg]).compose().astype(np.complex64)
+        block = Composer([seg]).compose()
 
         # Constructing the guard clears the flag, so the loop starts from
         # a known state without a separate call.

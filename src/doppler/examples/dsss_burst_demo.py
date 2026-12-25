@@ -85,9 +85,7 @@ def _mls(length: int, n: int) -> np.ndarray:
     ``poly=0`` auto-picks the primitive polynomial for the register length,
     so the sequence has the thumbtack autocorrelation acquisition needs.
     """
-    return (
-        np.asarray(PN(poly=0, seed=1, length=length).generate(n)) & 1
-    ).astype(np.uint8)
+    return PN(poly=0, seed=1, length=length).generate(n) & 1
 
 
 # The two codes the burst is described by: a long preamble code the receiver
@@ -227,7 +225,7 @@ def psd_db(x: np.ndarray, nfft: int = 512) -> np.ndarray:
 def spectrogram(x: np.ndarray, nfft: int = 128, hop: int = 32) -> np.ndarray:
     """Spectrogram rows in dB, normalised to the peak, tail flushed."""
     sp = Spectrogram(nfft=nfft, hop=hop, window="hann", mode="db")
-    rows = sp.push(np.asarray(x, dtype=np.complex64))
+    rows = sp.push(x)
     tail = sp.flush()  # the zero-padded frame the stream's end owes
     if tail is not None:
         rows = np.vstack([rows, tail])
@@ -419,7 +417,7 @@ whole = (len(burst) - 128) // 32 + 1
 owed = (len(burst) - 128) % 32 != 0
 unflushed = (
     Spectrogram(nfft=128, hop=32, window="hann", mode="db")
-    .push(np.asarray(burst, dtype=np.complex64))
+    .push(burst)
     .shape[0]
 )
 assert unflushed == whole, (unflushed, whole)

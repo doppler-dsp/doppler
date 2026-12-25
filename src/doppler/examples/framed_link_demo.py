@@ -71,7 +71,7 @@ def transmit(kind, esn0_db, frames, seed=4):
         frame=d,
         data=data,
     )
-    return data.reshape(-1, PAYLOAD), np.asarray(Composer([seg]).compose())
+    return data.reshape(-1, PAYLOAD), Composer([seg]).compose()
 
 
 def receive(m, iq):
@@ -92,7 +92,7 @@ def receive(m, iq):
         bn_timing=0.01,
         lock_thresh=0.65,
     )
-    return rx, np.asarray(rx.steps(iq))
+    return rx, rx.steps(iq)
 
 
 def to_bits(sym, m, k):

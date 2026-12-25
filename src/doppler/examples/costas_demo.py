@@ -28,8 +28,6 @@ from __future__ import annotations
 import sys
 
 # --8<-- [start:loop]
-import numpy as np
-
 from doppler.examples._extra import require
 from doppler.track import Costas
 from doppler.wfm import Composer, Segment
@@ -54,22 +52,20 @@ SNR_DB = 15.0  # per-sample SNR
 # power across I and Q. Verified equal, not assumed: the same declaration
 # measures 15.0 dB per-sample SNR and the noise variances agree to five
 # digits.
-rx = np.asarray(
-    Composer(
-        [
-            Segment(
-                type="bpsk",  # real +-1, from the seeded PN
-                sps=TSAMPS,
-                fs=1.0,  # normalised: F0 is cycles/sample
-                freq=F0,
-                snr=SNR_DB,
-                snr_mode="fs",  # per SAMPLE, not per symbol
-                num_samples=NSYM * TSAMPS,
-                seed=0,
-            )
-        ]
-    ).compose()
-).astype(np.complex64)
+rx = Composer(
+    [
+        Segment(
+            type="bpsk",  # real +-1, from the seeded PN
+            sps=TSAMPS,
+            fs=1.0,  # normalised: F0 is cycles/sample
+            freq=F0,
+            snr=SNR_DB,
+            snr_mode="fs",  # per SAMPLE, not per symbol
+            num_samples=NSYM * TSAMPS,
+            seed=0,
+        )
+    ]
+).compose()
 
 # FLL-assisted PLL: the wide cross-product frequency discriminator pulls
 # the loop's integrator onto the large residual; the PLL refines phase.

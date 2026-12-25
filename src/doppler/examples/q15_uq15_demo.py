@@ -93,7 +93,7 @@ def _cf32_apply(fn, x: np.ndarray) -> np.ndarray:
     """Apply a real quantiser independently to re and im channels."""
     re = np.ascontiguousarray(x.real)
     im = np.ascontiguousarray(x.imag)
-    return (fn(re) + 1j * fn(im)).astype(np.complex64)
+    return fn(re) + 1j * fn(im)
 
 
 # ---------------------------------------------------------------------------

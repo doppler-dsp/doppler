@@ -269,7 +269,7 @@ from doppler.ccsds import asm_bits
 asm = asm_bits()
 rng = np.random.default_rng(3)
 stream = np.concatenate([rng.integers(0, 2, 96).astype(np.uint8), asm])
-stream = (stream ^ 1).astype(np.uint8)      # a 180-degree carrier ambiguity
+stream = stream ^ 1      # a 180-degree carrier ambiguity
 
 hit = SyncFinder(asm).find(stream, max_errors=3)
 assert (hit.found, hit.offset, hit.inverted, hit.errors) == (1, 96, 1, 0)

@@ -77,7 +77,7 @@ def apply_doppler(x: np.ndarray, ppm: float, rate_ppm_s: float = 0.0):
         doppler_ppm=ppm,
         doppler_rate_ppm_s=rate_ppm_s,
     )
-    return ch.execute(x.astype(np.complex64)), ch
+    return ch.execute(x), ch
 
 
 # --8<-- [end:channel]

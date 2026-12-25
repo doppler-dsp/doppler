@@ -40,9 +40,7 @@ from doppler.wfm import Synth
 
 # ── tone: spectrum ──────────────────────────────────────────────────────────
 N = 4096
-tone = np.asarray(
-    Synth(type="tone", fs=1.0, freq=0.10, snr=30.0, seed=1).steps(N)
-)
+tone = Synth(type="tone", fs=1.0, freq=0.10, snr=30.0, seed=1).steps(N)
 win = np.hanning(N)
 spec = np.fft.fftshift(np.fft.fft(tone * win))
 psd = 20.0 * np.log10(np.abs(spec) + 1e-12)
@@ -52,11 +50,8 @@ peak = fax[np.argmax(psd)]
 
 # ── PN: periodic autocorrelation of one MLS period (length 7 → 127) ─────────
 period = 127
-chips = np.asarray(
-    Synth(
-        type="pn", fs=1.0, freq=0.0, snr=100.0, sps=1, pn_length=7, seed=2
-    ).steps(period)
-).real
+pn = Synth(type="pn", fs=1.0, freq=0.0, snr=100.0, sps=1, pn_length=7, seed=2)
+chips = pn.steps(period).real
 ac = np.array(
     [np.sum(chips * np.roll(chips, -k)) / period for k in range(period)]
 )
@@ -67,17 +62,15 @@ NSYM = 600
 
 
 def symbols(kind: str, snr: float, seed: int) -> np.ndarray:
-    x = np.asarray(
-        Synth(
-            type=kind,
-            fs=1.0,
-            freq=0.0,
-            snr=snr,
-            snr_mode="esno",
-            sps=SPS,
-            seed=seed,
-        ).steps(SPS * NSYM)
-    )
+    x = Synth(
+        type=kind,
+        fs=1.0,
+        freq=0.0,
+        snr=snr,
+        snr_mode="esno",
+        sps=SPS,
+        seed=seed,
+    ).steps(SPS * NSYM)
     # boxcar matched filter: average each symbol's sps samples. This is the
     # receiver view that realises the Es/No (integrating the symbol energy
     # buys 10·log10(sps) dB over a single mid-symbol sample).
@@ -134,9 +127,7 @@ print("wrote wfmgen_demo.png")
 # ── validate ─────────────────────────────────────────────────────────────────
 # Determinism: a Synth with a fixed seed is a reproducible capture recipe —
 # the same call must produce the identical sample stream.
-tone2 = np.asarray(
-    Synth(type="tone", fs=1.0, freq=0.10, snr=30.0, seed=1).steps(N)
-)
+tone2 = Synth(type="tone", fs=1.0, freq=0.10, snr=30.0, seed=1).steps(N)
 assert np.array_equal(tone, tone2), "seeded Synth is not deterministic"
 # The tone's spectral line sits at fn = +0.10 to within one FFT bin (and,
 # being complex baseband, there is no mirror line to steal the argmax).

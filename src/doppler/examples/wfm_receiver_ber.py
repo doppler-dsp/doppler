@@ -61,8 +61,8 @@ def _measure_ber(kind: str, ebno_db: float) -> float:
         "sps": 1,
         "seed": SEED,
     }
-    ref = np.asarray(Synth(snr=100.0, **common).steps(N_SYM))
-    rx = np.asarray(Synth(snr=ebno_db, **common).steps(N_SYM))
+    ref = Synth(snr=100.0, **common).steps(N_SYM)
+    rx = Synth(snr=ebno_db, **common).steps(N_SYM)
 
     if kind == "bpsk":
         tx_bits = ref.real < 0.0

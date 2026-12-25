@@ -86,9 +86,7 @@ def main() -> None:
             recv_blocks += 1
             recv_samples += len(samples)
             if i % 4 == 0:
-                pwr = 10.0 * np.log10(
-                    np.mean(np.abs(np.asarray(samples)) ** 2) + 1e-30
-                )
+                pwr = 10.0 * np.log10(np.mean(np.abs(samples) ** 2) + 1e-30)
                 print(
                     f"{i:5d} {len(block):7d} {pwr:10.2f} "
                     f"{time.perf_counter() - t0:10.3f}"

@@ -20,7 +20,6 @@ Run:  python -m doppler.examples.dsss_receiver_demo  [out.png]
 from __future__ import annotations
 
 import sys
-import warnings
 
 # --8<-- [start:signal]
 import numpy as np
@@ -90,13 +89,17 @@ def make_signal(cn0_dbhz: float, seed: int):
 # --8<-- [end:signal]
 
 from doppler.ber import BerMeter
-from doppler.dsss import DsssReceiver
 
 SEED = 6
 CN0_OPERATING_DBHZ = 97.0
 
 
 # --8<-- [start:receiver]
+import warnings
+
+from doppler.dsss import DsssReceiver
+
+
 def _new_receiver() -> DsssReceiver:
     """The "just works" call: only the signal's own physical parameters
     are required. segments/sps default to the receiver's own validated

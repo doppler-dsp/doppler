@@ -16,7 +16,7 @@ from doppler.resample import HalfbandDecimatorR2C, _halfband_bank
 bank = _halfband_bank(atten=60.0, pb=0.4, sb=0.6)
 centre = bank.shape[1] // 2
 fir_row = 0 if abs(bank[0, centre]) < abs(bank[1, centre]) else 1
-h = np.ascontiguousarray(bank[fir_row])
+h = bank[fir_row]
 
 dec = HalfbandDecimatorR2C(h)
 n = 16384

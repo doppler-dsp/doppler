@@ -282,7 +282,7 @@ def decode(block_size):
     rx = receiver()
     starts, bits = [], []
     for off in range(0, capture.size, block_size):
-        out = np.asarray(rx.push(capture[off : off + block_size]))
+        out = rx.push(capture[off : off + block_size])
         for k, e in enumerate(rx.events()):
             if e["frame_valid"]:
                 bits.append(out[k * FRAME_SYMS : (k + 1) * FRAME_SYMS])
@@ -340,9 +340,9 @@ print("\nsplit across two push() calls:")
 # --8<-- [start:split]
 cut = truth[0] + BURST_LEN // 2
 rx = receiver()
-first = np.asarray(rx.push(capture[:cut]))
+first = rx.push(capture[:cut])
 held = rx.pending
-second = np.asarray(rx.push(capture[cut:]))
+second = rx.push(capture[cut:])
 print(
     f"  fed {cut} samples (mid-burst): {first.size // FRAME_SYMS} frame(s), "
     f"pending={held}"
@@ -371,7 +371,7 @@ print("  -> held, then returned whole. Read pending before you stop feeding.")
 # chirp rate to and how confident it was, how far the winning preamble beat
 # its runner-up, and whether the CRC checked out.
 _, _, rx_all = results[capture.size]
-events = np.asarray(rx_all.events(rx_all.events_max_out()))
+events = rx_all.events(rx_all.events_max_out())
 
 # What the scene says each read-back must be. Derived from the geometry
 # above, not from a previous run of this script: `acq` transforms sf*spc
@@ -482,7 +482,7 @@ for k in range(N_BURSTS):
     frame = ref_bits[k * FRAME_SYMS : (k + 1) * FRAME_SYMS]
     verdict = desc.check(frame)
     deframed_ok.append(verdict.passed == verdict.checked == 1)
-    got = np.asarray(desc.deframe(frame))
+    got = desc.deframe(frame)
     payloads.append(got[off : off + PAYLOAD])
 
 sent = field_bits(PAYLOAD_SPEC)

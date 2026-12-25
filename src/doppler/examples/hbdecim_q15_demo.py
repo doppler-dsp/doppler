@@ -36,7 +36,7 @@ from doppler.resample import HalfbandDecimatorQ15, _halfband_bank
 # ── design ─────────────────────────────────────────────────────────────
 bank = _halfband_bank(atten=60.0, pb=0.4, sb=0.6)
 fir_row = int(np.argmin([np.max(np.abs(bank[r])) for r in range(2)]))
-h = bank[fir_row].astype(np.float32)
+h = bank[fir_row]
 
 # ── create ─────────────────────────────────────────────────────────────
 dec = HalfbandDecimatorQ15(h)
@@ -127,7 +127,7 @@ def _get_coeffs() -> np.ndarray:
     fir_row = (
         0 if abs(float(bank[0, centre])) < abs(float(bank[1, centre])) else 1
     )
-    return np.ascontiguousarray(bank[fir_row]).astype(np.float32)
+    return bank[fir_row]
 
 
 # ---------------------------------------------------------------------------
@@ -334,8 +334,8 @@ def _build_input_signal(
     t = np.arange(n, dtype=np.float64)
 
     # White noise
-    noise_i = (300.0 * rng.standard_normal(n)).astype(np.float64)
-    noise_q = (300.0 * rng.standard_normal(n)).astype(np.float64)
+    noise_i = 300.0 * rng.standard_normal(n)
+    noise_q = 300.0 * rng.standard_normal(n)
 
     # Passband tone at f0=0.08
     amp_tone = 6000.0

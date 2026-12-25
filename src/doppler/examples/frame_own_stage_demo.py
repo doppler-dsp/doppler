@@ -81,7 +81,7 @@ def whiten(bits: np.ndarray) -> np.ndarray:
         A new array; the input is not modified.
     """
     pat = np.resize(PATTERN, bits.size)
-    return (bits ^ pat).astype(np.uint8)
+    return bits ^ pat
 
 
 def describe() -> FrameDesc:
@@ -118,7 +118,7 @@ def transmit(bits: np.ndarray) -> np.ndarray:
         seed=1,
         data=bits,  # sent once, as given: the frame carries its own check
     )
-    return np.asarray(Composer([seg]).compose())
+    return Composer([seg]).compose()
 
 
 def demod(x: np.ndarray, nbits: int) -> np.ndarray:
@@ -139,7 +139,7 @@ def main() -> int:
     # ── 1. The description ────────────────────────────────────────────────
     print("--- 1. Named fields, a stage over a named span ---")
     d = describe()
-    frame = np.asarray(d.bits(1))
+    frame = d.bits(1)
     print(f"  hdr      {d.field_bits(0):>3} bits @ {d.field_off(0):>3}")
     print(f"  payload  {d.field_bits(1):>3} bits @ {d.field_off(1):>3}")
     print(f"  crc      {d.field_bits(2):>3} bits @ {d.field_off(2):>3}")

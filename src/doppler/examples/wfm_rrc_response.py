@@ -43,7 +43,7 @@ def main() -> None:
     fig, (ax_t, ax_f, ax_c) = plt.subplots(3, 1, figsize=(8.0, 9.5))
 
     for beta in BETAS:
-        h = np.asarray(rrc_taps(beta, SPS, SPAN))
+        h = rrc_taps(beta, SPS, SPAN)
         n = len(h)
         assert n == 2 * SPAN * SPS + 1
         # Unit energy is the contract that makes TX⊛RX a unit-gain Nyquist
@@ -107,7 +107,7 @@ def main() -> None:
     fig.savefig("wfm_rrc_response.png", dpi=110)
 
     # Numerically confirm the no-ISI property for the β=0.35 cascade.
-    h = np.asarray(rrc_taps(0.35, SPS, SPAN))
+    h = rrc_taps(0.35, SPS, SPAN)
     rc = np.convolve(h, h)
     centre = len(rc) // 2
     worst = max(

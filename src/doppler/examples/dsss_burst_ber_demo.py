@@ -188,7 +188,7 @@ rx.push(plan.at(BASE_EBN0_DB, 1))
 rx.reset()
 x = plan.at(BASE_EBN0_DB, 2)
 fresh = receiver()
-assert np.array_equal(np.asarray(rx.push(x)), np.asarray(fresh.push(x)))
+assert np.array_equal(rx.push(x), fresh.push(x))
 assert rx.events().tobytes() == fresh.events().tobytes(), (
     "a reset() receiver's events differ from a fresh receiver's"
 )
@@ -219,7 +219,7 @@ def measure(ebn0_db: float, seed0: int, meter: BerMeter) -> dict:
         trials += 1
         draws.add(hash(x.tobytes()))
         rx.reset()
-        out = np.asarray(rx.push(x))
+        out = rx.push(x)
         hit = [
             k
             for k, e in enumerate(rx.events())

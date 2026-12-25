@@ -225,7 +225,7 @@ ax_sig.set_title(
 )
 ax_sig.plot(
     t_axis,
-    np.real(noisy).astype(np.float32),
+    np.real(noisy),
     color=SIG_COL,
     lw=0.8,
     alpha=0.9,
@@ -233,7 +233,7 @@ ax_sig.plot(
 )
 ax_sig.plot(
     t_axis,
-    np.real(carrier).astype(np.float32),
+    np.real(carrier),
     color=TON_COL,
     lw=1.2,
     linestyle="--",

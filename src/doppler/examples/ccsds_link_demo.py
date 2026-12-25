@@ -65,7 +65,7 @@ def transfer_frame(depth: int = DEPTH) -> np.ndarray:
     octets = np.array(
         [(i * 37 + 11) & 0xFF for i in range(K * depth)], np.uint8
     )
-    return np.unpackbits(octets).astype(np.uint8)
+    return np.unpackbits(octets)
 
 
 def describe_cadu(payload: np.ndarray, depth: int, *, inner: bool):
@@ -132,11 +132,11 @@ def main() -> None:
 
     # The marker does NOT survive verbatim once the inner code runs — the
     # direct falsification of the other stage order.
-    marker = np.asarray(cadu.bits(1))[:32]
-    assert not np.array_equal(np.asarray(coded.bits(1))[:32], marker)
+    marker = cadu.bits(1)[:32]
+    assert not np.array_equal(coded.bits(1)[:32], marker)
 
     # ── 2. what the outer code buys, measured ────────────────────────────
-    clean = np.asarray(cadu.bits(1)).copy()
+    clean = cadu.bits(1).copy()
     blk = cadu.stage_first(0)
 
     r = cadu.check(clean)

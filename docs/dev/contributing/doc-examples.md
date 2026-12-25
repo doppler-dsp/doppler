@@ -56,6 +56,16 @@ it. "Quick and easy" that silently doesn't compile is worse than not showing
 C at all; the C gate below closes that hole the same way the Python one
 already did.
 
+## Use a result as it is returned
+
+A doppler call returns an array that already has its type, so an example uses
+it directly: `code = Gold().generate(1023)`, never
+`np.asarray(Gold().generate(1023), np.uint8)`. Both Python gates record every
+`asarray`, `ascontiguousarray` and `astype` while an example or a plain fence
+runs, and fail one that was only ever given the type it asks for. A conversion
+that changes the type is fine. If a doppler result needs one before another
+doppler call accepts it, that is a defect in the library: report it.
+
 ## The four states of a fence
 
 Every ```` ```python ```` / ```` ```pycon ```` block in `docs/` is in exactly

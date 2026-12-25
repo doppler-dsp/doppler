@@ -128,10 +128,10 @@ from doppler.wfm import Composer, Segment
 # `level` is dBFS, so the old `* 0.5` amplitude is -6.02 dB.
 idx = (np.arange(2000) * 3) % 8      # gcd(3, 8) = 1, so all 8 phases appear
 syms = np.exp(2j * np.pi * idx / 8).astype(np.complex64)
-iq = np.asarray(Composer([Segment(
+iq = Composer([Segment(
     type="symbols", symbols=syms, sps=8, fs=1.0,
     level=-6.0206, num_samples=2000 * 8,
-)]).compose())
+)]).compose()
 
 rx = MpskReceiver(m=8, sps=8, differential=1)
 bits = rx.bits(iq)           # rotation-invariant; survives any fixed phase slip
@@ -155,10 +155,10 @@ from doppler.wfm import Composer, Segment
 m, sps, fc = 4, 24.0, 0.10          # QPSK, real IF at 0.10 cycles/sample
 # wfmgen carries the QPSK, the IF offset and the level; `.real` is the only
 # step left, because taking the real part IS what makes it a real IF.
-rf = np.asarray(Composer([Segment(
+rf = Composer([Segment(
     type="qpsk", sps=int(sps), fs=1.0, freq=fc,
     level=-6.0206, num_samples=4000 * int(sps), seed=3,
-)]).compose()).real.astype(np.float32)
+)]).compose().real
 
 rx = MpskReceiverR(m=m, sps=sps, m_out=4, init_norm_freq=fc, bn_carrier=0.002)
 out = rx.steps(rf)

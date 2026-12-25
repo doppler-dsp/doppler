@@ -86,7 +86,7 @@ def encode_frame(payload: np.ndarray) -> np.ndarray:
 
     # The marker is prepended AFTER the outer code and covered by the inner
     # one -- the coverage asymmetry every framing with a sync word has.
-    framed = np.concatenate([MARKER, bits, TAIL]).astype(np.uint8)
+    framed = np.concatenate([MARKER, bits, TAIL])
     return ConvEncoder(INNER_POLY, k=K_INNER).encode(framed)
 
 
@@ -100,7 +100,7 @@ def decode_frame(llr: np.ndarray, n_frame_bits: int) -> np.ndarray | None:
         return None
     body = bits[hit.offset + MARKER.size : hit.offset + n_frame_bits]
     if hit.inverted:
-        body = (body ^ 1).astype(np.uint8)
+        body = body ^ 1
 
     rs = ReedSolomon(**OUTER)
     if body.size != rs.n * 8:
@@ -191,7 +191,7 @@ def main() -> None:
 
     # Lead-in the receiver has to search through before the frame arrives.
     lead = rng.integers(0, 2, 64).astype(np.uint8)
-    stream = np.concatenate([lead, sym]).astype(np.uint8)
+    stream = np.concatenate([lead, sym])
 
     for ebn0 in (3.0, 4.0, 5.0):
         llr = _channel(stream, ebn0, rng)

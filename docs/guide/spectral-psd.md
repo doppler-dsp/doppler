@@ -258,7 +258,7 @@ iq_stream = np.array_split(
 )
 
 for chunk in iq_stream:                       # any cf32 block size
-    db = sa.execute(chunk.astype(np.complex64))
+    db = sa.execute(chunk)
     if db is None:                            # not enough samples yet
         continue
     peaks = find_peaks_f32(db, 5, -60.0)      # bin i → center + (i−mid)·fs_out/nfft
@@ -314,7 +314,7 @@ m = ToneMeasure(n=n, fs=fs, bits=12)
 iq = np.exp(2j * np.pi * 13e6 * np.arange(n) / fs).astype(np.complex64)
 r = m.analyze_complex(iq)        # two-sided analysis
 m.rbw, m.bin_hz, r.lobe_bins     # resolution vs interpolation grid
-ts = m.time_stats(iq.real.astype(np.float32))   # crest, PAPR, DC, fs use
+ts = m.time_stats(iq.real)   # crest, PAPR, DC, fs use
 ```
 
 `m.rbw` comes from the un-padded length `n`; `m.bin_hz` is the zero-padded

@@ -130,7 +130,7 @@ import numpy as np
 
 bank = _halfband_bank(60.0, 0.4, 0.6)
 fir_row = int(np.argmin([np.max(np.abs(bank[r])) for r in range(2)]))
-h = bank[fir_row].astype(np.float32)
+h = bank[fir_row]
 ```
 
 The sum `sum(h[:K])` where `K = len(h) // 2` is approximately 0.5 — not 1.0.

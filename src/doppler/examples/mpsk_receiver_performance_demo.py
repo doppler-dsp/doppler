@@ -351,11 +351,9 @@ def make_signal(g, nsym, real, esn0_db=None, noise_only=False):
         sigma = g["ampl"]
         if real:
             x = rng.standard_normal(nsamp) * sigma
-            return np.ascontiguousarray(x.astype(np.float32)), idx
+            return x.astype(np.float32), idx
         x = rng.standard_normal(nsamp) + 1j * rng.standard_normal(nsamp)
-        return np.ascontiguousarray(
-            (x * sigma / np.sqrt(2)).astype(np.complex64)
-        ), idx
+        return (x * sigma / np.sqrt(2)).astype(np.complex64), idx
 
     # symbol index for each sample: floor(n / sps), so a non-integer sps needs
     # no resampling -- the transitions simply land off the sample grid
@@ -365,21 +363,20 @@ def make_signal(g, nsym, real, esn0_db=None, noise_only=False):
     z = bb * np.exp(2j * np.pi * g["fc"] * n) * g["ampl"]
 
     if real:
-        x = z.real.astype(np.float64)
+        x = z.real
         if esn0_db is not None:
             es = g["ampl"] ** 2 * g["sps"] / 2.0
             var = es / (2.0 * 10 ** (esn0_db / 10.0))
             x = x + rng.standard_normal(x.size) * np.sqrt(var)
-        return np.ascontiguousarray(x.astype(np.float32)), idx
+        return x.astype(np.float32), idx
 
-    x = z.astype(np.complex128)
     if esn0_db is not None:
         es = g["ampl"] ** 2 * g["sps"]
         var = es / 10 ** (esn0_db / 10.0)
-        x = x + (
-            rng.standard_normal(x.size) + 1j * rng.standard_normal(x.size)
+        z = z + (
+            rng.standard_normal(z.size) + 1j * rng.standard_normal(z.size)
         ) * np.sqrt(var / 2)
-    return np.ascontiguousarray(x.astype(np.complex64)), idx
+    return z.astype(np.complex64), idx
 
 
 def demod(x, g, real, telemetry=True):
@@ -422,9 +419,7 @@ def lock_symbol(flag, sustain=200, min_frac=0.9):
     rejects a single lucky decision, the fraction rejects a detector that
     declares early then flaps. Returns `None` for "never locked".
     """
-    idx = ber_lock_symbol(
-        np.asarray(flag, dtype=np.float64) > 0.5, sustain, min_frac
-    )
+    idx = ber_lock_symbol(flag > 0.5, sustain, min_frac)
     return None if idx < 0 else int(idx)
 
 
@@ -460,19 +455,18 @@ def measure(y, idx, m, settle):
     Returns `(evm_db, ser, errors, symbols)`, with NaN/zero when the window
     is too short or no alignment could be detected -- never a guess.
     """
-    rx = np.ascontiguousarray(y, dtype=np.complex64)
-    if rx.size - settle < 500:
+    if y.size - settle < 500:
         return float("nan"), float("nan"), 0, 0
     met = BerMeter(m=m)
     met.set_truth(idx.astype(np.uint8))
     # The marker is drawn from the SETTLED region, and the span matches the
     # old search's reach -- as a detection window now, not a minimisation.
-    if not met.align(rx, t0=settle, n_marker=256, lag_span=200):
+    if not met.align(y, t0=settle, n_marker=256, lag_span=200):
         return float("nan"), float("nan"), 0, 0
-    met.score(rx, lo=settle, hi=rx.size)
+    met.score(y, lo=settle, hi=y.size)
     if not met.symbols:
         return float("nan"), float("nan"), 0, 0
-    evm = ber_evm_db(rx, lo=settle, hi=rx.size, m=m)
+    evm = ber_evm_db(y, lo=settle, hi=y.size, m=m)
     return evm, met.errors / met.symbols, int(met.errors), int(met.symbols)
 
 

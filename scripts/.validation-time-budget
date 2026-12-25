@@ -116,12 +116,14 @@ validate_tracker_through_window         10.1
 validate_acq_block_coherent             21.4  # its Pfa row went 100 -> 400 blocks (doppler#2218 review): +2.8 s here x the 2.35 CI factor, so it DETECTS the native pricing instead of pinning one draw
 validate_costas_pullin                  11.9
 validate_dll_aid_jitter                  1.6  # CI's sweep job on #3104 (the Dll block correlate), two runners: 1.61 and 1.14 s; was 1.6
+validate_dll_timing                      1.9  # NEW (#4098): 1.45 s in CI's sweep job 160343736334, whose rows ran at x0.78 of this table
 validate_rx_battery                      6.0  # CI's sweep job, four runners (#3421, #3425, #3468 and its rerun): 4.82, 6.02, 6.02, 5.06 s, x1.70-1.73 of each run's median ratio; was 3.5 (#3447 review)
 validate_rx_coding_gain                  8.4
 validate_refine_bias                     8.0
 validate_carrier_mpsk_jitter             4.4
 validate_ber_despreader                  3.7
 validate_dll_jitter                      0.8
+validate_correlator_dwell                0.3  # NEW (#4098): 0.22 s in CI's sweep job 160343736334, whose rows ran at x0.78 of this table
 validate_mpsk_receiver_real_ber          1.5  # CI's sweep job, four runners (#3421, #3425, #3468 and its rerun): 1.17, 1.54, 1.53, 1.23 s, x1.62-1.69 of each run's median ratio; was 0.9 (#3447 review)
 validate_rx_frame_fer                    0.8
 validate_costas_jitter                   2.0  # RAISED 0.7 -> 2.0 s (#3127): the check runs both loop orders and adds the noise-gain rows against dp_state_filter_loop_bandwidth(); CI's sweep job read 2.03, 2.13 and 1.16 s on three runs.

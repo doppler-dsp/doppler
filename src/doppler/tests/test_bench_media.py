@@ -181,3 +181,35 @@ def test_a_c_benchmark_without_a_folder_leaves_the_row_out(tmp_path):
     assert row.startswith("memory /some/where/dp_bench_")
     assert row.endswith(".x")
     assert "no disk folder" in done.stderr
+
+
+def test_the_next_release_finds_a_split_rows_previous_number(
+    monkeypatch, tmp_path
+):
+    """A release compares each row with the last published one, and re-runs a
+    row that moved over 5 %. A split row was published under its old name; if
+    that name were not resolved by release, the row would have no previous
+    number and a slowdown of it would not be reported."""
+    monkeypatch.syspath_prepend(str(SCRIPT.parent))
+    import bench_interleaved as inter
+
+    table = {
+        "py:a::t": [
+            {"to": "py:a::t[medium=memory]", "until": "v0.89.0"},
+            {"to": "py:a::t[medium=disk]", "from": "v0.90.0"},
+        ]
+    }
+    for release, mean in (("v0.89.0", 1.0), ("v0.93.0", 3.0)):
+        rows = [{"name": "bench_a::t", "stats": {"mean": mean}}]
+        (tmp_path / release).mkdir()
+        (tmp_path / release / "portable.json").write_text(
+            json.dumps({"benchmarks": rows})
+        )
+
+    def previous(version):
+        return inter.previous_numbers(
+            "portable", version, renames=table, root=str(tmp_path)
+        )[2]
+
+    assert previous("v0.94.0") == {"py:a::t[medium=disk]": 3.0}
+    assert previous("v0.90.0") == {"py:a::t[medium=memory]": 1.0}

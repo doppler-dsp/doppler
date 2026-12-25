@@ -581,7 +581,9 @@ memory, so a row that writes one is measured on both, and its name says
 which: `[medium=memory]` or `[medium=disk]`.
 
 One place chooses the two folders, for C and Python alike:
-`scripts/bench_media.py`. A benchmark never picks its own.
+`scripts/bench_media.py`. A benchmark never picks its own:
+`make lint-fixed-tmp-paths` refuses `tmp_path`, `tempfile`, `tmpfile()` and the
+like in the benchmark sources.
 
 |                          | memory                     | disk                                         |
 | ------------------------ | -------------------------- | -------------------------------------------- |
@@ -609,7 +611,8 @@ rows out of a timed run.
 
 **On disk means a disk filesystem, through the system's cache.** Nothing
 calls `fsync`. In the bench image the folder is on the container's own layer
-(`overlay`), whose files are on the host's disk. The image's `/dev/shm` is
+(`overlay`), whose files are on the host's disk. That is assumed and not
+checked: a container cannot see what its own layer is stored on. The image's `/dev/shm` is
 64 MB by default, too small for the event log, so `CI_BENCH_EXTRA` makes it
 2 GB.
 
@@ -1042,7 +1045,8 @@ Python once, because uv's Python install is kept in the container's `/tmp`
 (#3589). A preflight and an interleaved run each build their own venv.
 
 Releases are measured in this image because it fixes the compiler and the
-libraries: two releases measured in it differ by doppler's code. A function
+libraries. It does not fix the kernel, which is the machine's: that can differ
+between two releases, and rows that use files depend on it most. A function
 that spends its time in the system's math library (`libm`) moves with the
 system instead, under one doppler binary. Its label says `libm = true`, and
 the benchmarks page lists those rows. To see a function's share, run

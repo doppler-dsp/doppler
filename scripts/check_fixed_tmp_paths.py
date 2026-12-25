@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gate: no benchmark writes to a fixed ``/tmp/`` path.
+"""Gate: no benchmark names a ``/tmp/`` path or picks its own folder.
 
 A benchmark that names its scratch file ``"/tmp/<name>"`` shares that file
 with every other copy of itself running on the machine. One copy is fine;
@@ -16,13 +16,18 @@ that opens with ``/tmp/`` (``"/tmp/x"`` or ``'/tmp/x'``). A comment that
 mentions ``/tmp`` is prose, not a path, and is not a literal. No allowlist:
 the one offender was converted when the gate landed.
 
+Refused too: a temporary folder or file the benchmark gets for itself
+(`OWN_FOLDER`). Nobody has checked whether it is in memory or on disk, so
+its row could not say which it measured (#4129). ``scripts/bench_media.py``
+chooses the folders.
+
 `find_fixed_tmp_paths` is the one implementation: ``make
 lint-fixed-tmp-paths`` calls it on this tree, and bench-ab's parallel mode
 calls it on each side's tree before it builds, so a commit that would
 crash a parallel run is refused by name instead (#3638).
 
 Usage:  python3 scripts/check_fixed_tmp_paths.py
-Exit 0 when no benchmark names a fixed /tmp path.
+Exit 0 when no benchmark does either.
 """
 
 from __future__ import annotations
@@ -41,6 +46,41 @@ SCAN = (
 
 #: A string literal whose text opens with /tmp/.
 FIXED_TMP = re.compile(r"""["']/tmp/""")
+
+#: A temporary folder or file of the benchmark's own: pytest's fixtures and
+#: ``tempfile`` in Python, a call of the C library's or the tests' in C.
+OWN_FOLDER = re.compile(
+    r"\btmp_path|\btmpdir\b|\btempfile\b|"
+    r"\b(?:tmpfile|tmpnam|tempnam|mkd?s?temp|dp_test_tmpdir)\s*\("
+)
+
+
+def _find(root: str | Path, what: re.Pattern[str]) -> list[str]:
+    """``"relpath:line"`` of every line of the benchmark sources under
+    ``root`` that ``what`` matches, sorted."""
+    root = Path(root)
+    found: list[tuple[str, int]] = []
+    for pattern, suffixes in SCAN:
+        for top in sorted(root.glob(pattern)):
+            for path in sorted(top.rglob("*")):
+                if path.suffix not in suffixes or not path.is_file():
+                    continue
+                rel = path.relative_to(root).as_posix()
+                text = path.read_text(encoding="utf-8", errors="replace")
+                for i, line in enumerate(text.splitlines(), start=1):
+                    if what.search(line):
+                        found.append((rel, i))
+    return [f"{rel}:{n}" for rel, n in sorted(found)]
+
+
+def find_own_folders(root: str | Path) -> list[str]:
+    """Every benchmark line under ``root`` that gets a temporary folder or
+    file of its own, as `find_fixed_tmp_paths` reports them.
+
+    Its own function: bench-ab refuses a parallel run on a fixed path, and an
+    older commit's ``tmp_path`` is safe there.
+    """
+    return _find(root, OWN_FOLDER)
 
 
 def find_fixed_tmp_paths(root: str | Path) -> list[str]:
@@ -70,26 +110,25 @@ def find_fixed_tmp_paths(root: str | Path) -> list[str]:
     >>> find_fixed_tmp_paths(d)
     ['native/benchmarks/x/bench_x.c:2']
     """
-    root = Path(root)
-    found: list[tuple[str, int]] = []
-    for pattern, suffixes in SCAN:
-        for top in sorted(root.glob(pattern)):
-            for path in sorted(top.rglob("*")):
-                if path.suffix not in suffixes or not path.is_file():
-                    continue
-                rel = path.relative_to(root).as_posix()
-                text = path.read_text(encoding="utf-8", errors="replace")
-                for i, line in enumerate(text.splitlines(), start=1):
-                    if FIXED_TMP.search(line):
-                        found.append((rel, i))
-    return [f"{rel}:{n}" for rel, n in sorted(found)]
+    return _find(root, FIXED_TMP)
 
 
 def main() -> int:
+    own = find_own_folders(ROOT)
+    if own:
+        print("fixed-tmp-paths: a benchmark picks its own folder --")
+        for where in own:
+            print(f"  {where}")
+        print(
+            "  Its row could not say whether the file was in memory or on\n"
+            "  disk: take bench_media_path() in C, the media_dir or disk_dir\n"
+            "  fixture in Python (#4129)."
+        )
     found = find_fixed_tmp_paths(ROOT)
     if not found:
-        print("fixed-tmp-paths: no benchmark names a fixed /tmp/ path")
-        return 0
+        if not own:
+            print("fixed-tmp-paths: every benchmark takes its folder")
+        return int(bool(own))
     print("fixed-tmp-paths: a benchmark names a fixed /tmp/ path --")
     for where in found:
         print(f"  {where}")

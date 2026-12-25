@@ -44,7 +44,8 @@ MEDIA = {
 }
 
 #: The filesystem types each label may stand for. ``overlay`` is a
-#: container's own layer, whose files live on the host's disk.
+#: container's own layer. That its files live on the host's disk is assumed:
+#: the container cannot see what the layer is stored on.
 KINDS = {
     "memory": {"tmpfs", "ramfs"},
     "disk": {"btrfs", "ext2", "ext3", "ext4", "f2fs", "overlay", "xfs", "zfs"},
@@ -68,6 +69,12 @@ def mount_type(path: str, mountinfo: str) -> str | None:
     ... )
     >>> mount_type("/dev/shm/x", info), mount_type("/dev/shmx", info)
     ('tmpfs', 'overlay')
+
+    A disk mounted over memory at one point:
+
+    >>> two = "1 0 0:1 / /m rw - tmpfs a rw\\n2 1 0:2 / /m rw - ext4 b rw\\n"
+    >>> mount_type("/m/x", two)
+    'ext4'
     """
     best, kind = -1, None
     for line in mountinfo.splitlines():

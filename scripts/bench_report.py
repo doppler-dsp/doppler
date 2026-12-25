@@ -3322,9 +3322,9 @@ def render_page(root: str = ".") -> str:
         + ". Releases are compiled and run in a"
         " [container](dev/contributing/benchmarking.md"
         "#measuring-in-the-bench-image-make-ci-bench-interleaved), so the"
-        " compiler is the container's and the kernel is the machine's. The"
-        " container fixes the compiler and the libraries, so two releases"
-        " measured in it differ by doppler's code.",
+        " compiler is the container's and the kernel is the machine's. Two"
+        " releases measured in it have the same compiler and libraries, but"
+        " the kernel can differ, and rows that use files depend on it most.",
         "",
         '<div class="dp-bench" id="dp-bench-rate"></div>',
         "",

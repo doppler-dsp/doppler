@@ -1,4 +1,5 @@
-"""The fixed-/tmp gate: a benchmark's scratch file is per-process.
+"""The fixed-/tmp gate: a benchmark's scratch file is per-process, and in a
+folder somebody checked.
 
 ``bench_wfm_reader_core`` wrote ``/tmp/dp_bench.cf32`` and five siblings,
 the same names in every process, and bench-ab's parallel mode -- ten copies
@@ -65,3 +66,45 @@ def test_prose_a_bare_tmp_and_other_dirs_pass(tmp_path: Path) -> None:
 
 def test_the_shipped_tree_is_clean() -> None:
     assert gate.find_fixed_tmp_paths(REPO) == []
+    assert gate.find_own_folders(REPO) == []
+
+
+OWN = {
+    "native/benchmarks/x/bench_x_core.c": (
+        "FILE *f = tmpfile ();",
+        "int fd = mkstemp (name);",
+        "const char *d = dp_test_tmpdir ();",
+    ),
+    "src/doppler/x/benchmarks/bench_x.py": (
+        "def test_x(benchmark, tmp_path):",
+        "def test_x(benchmark, tmp_path_factory):",
+        "def test_x(benchmark, tmpdir):",
+        "import tempfile",
+    ),
+}
+
+
+def test_a_folder_of_the_benchmarks_own_is_found(tmp_path: Path) -> None:
+    """Nobody checked what such a folder is on, so its row could not say
+    whether the file was in memory or on disk (#4129)."""
+    for rel, lines in OWN.items():
+        _write(tmp_path, rel, "\n".join(lines) + "\n")
+    want = [f"{r}:{n}" for r, ls in OWN.items() for n in range(1, 1 + len(ls))]
+    assert gate.find_own_folders(tmp_path) == want
+    # bench-ab scans old commits, and refuses only the fixed path.
+    assert gate.find_fixed_tmp_paths(tmp_path) == []
+
+
+def test_the_folders_that_are_checked_pass(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "native/benchmarks/x/bench_x_core.c",
+        "/* tmpfile would be wrong here */\n"
+        "bench_media_path (path, sizeof path, bench_media[m], NULL);\n",
+    )
+    _write(
+        tmp_path,
+        "src/doppler/x/benchmarks/bench_x.py",
+        "def test_x(benchmark, media_dir, disk_dir):\n",
+    )
+    assert gate.find_own_folders(tmp_path) == []

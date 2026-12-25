@@ -63,6 +63,8 @@
 | ---: | :--- |
 |  int | [**dp\_ctx\_delete\_stream**](#function-dp_ctx_delete_stream) ([**dp\_pub\_t**](group__types.md#typedef-dp_pub_t) \* ctx) <br>_Delete the work-queue stream backing_ `ctx's` _subject._ |
 |  const char \* | [**dp\_ctx\_last\_error**](#function-dp_ctx_last_error) (const [**dp\_pub\_t**](group__types.md#typedef-dp_pub_t) \* ctx) <br>_The backend's own account of the last failure on_ `ctx` _._ |
+|  void | [**dp\_ctx\_release**](#function-dp_ctx_release) ([**dp\_pub\_t**](group__types.md#typedef-dp_pub_t) \* ctx) <br>_Drop a hold taken with_ [_**dp\_ctx\_retain()**_](group__utils.md#function-dp_ctx_retain) _._ |
+|  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_ctx\_retain**](#function-dp_ctx_retain) ([**dp\_pub\_t**](group__types.md#typedef-dp_pub_t) \* ctx) <br>_Hold a context, so that it outlives a destroy on another thread._  |
 |  void | [**dp\_ctx\_set\_timestamp\_ns**](#function-dp_ctx_set_timestamp_ns) ([**dp\_pub\_t**](group__types.md#typedef-dp_pub_t) \* ctx, uint64\_t timestamp\_ns) <br>_Override the_ `timestamp_ns` _the NEXT send on_`ctx` _will stamp, instead of a fresh_[_**dp\_get\_timestamp\_ns()**_](group__utils.md#function-dp_get_timestamp_ns) _read._ |
 |  size\_t | [**dp\_element\_size**](#function-dp_element_size) ([**dp\_frame\_kind\_t**](group__types.md#enum-dp_frame_kind_t) kind, [**dp\_sample\_type\_t**](dp__format_8h.md#enum-dp_sample_type_t) format) <br>_Bytes per payload element for a frame of this kind._  |
 |  uint64\_t | [**dp\_get\_timestamp\_ns**](#function-dp_get_timestamp_ns) (void) <br>_Return the current wall-clock time as nanoseconds since the UNIX epoch._  |
@@ -180,6 +182,99 @@ A NUL-terminated detail string, or "" when the last call succeeded or the backen
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ctx\_release 
+
+_Drop a hold taken with_ [_**dp\_ctx\_retain()**_](group__utils.md#function-dp_ctx_retain) _._
+```
+void dp_ctx_release (
+    dp_pub_t * ctx
+) 
+```
+
+
+
+**The last one to go does the whole teardown, on the calling thread**: it closes the connection, which flushes what is buffered for up to 500 ms, and frees the context. So do not call it while holding a lock that others need. Read [**dp\_ctx\_last\_error()**](group__utils.md#function-dp_ctx_last_error) before it, not after: the string is the context's.
+
+
+
+
+**Parameters:**
+
+
+* `ctx` A context the caller holds; NULL is a no-op. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ctx\_retain 
+
+_Hold a context, so that it outlives a destroy on another thread._ 
+```
+DP_NODISCARD int dp_ctx_retain (
+    dp_pub_t * ctx
+) 
+```
+
+
+
+Two threads can share a context: one blocked in a receive or a send, another that destroys it. What a destroy does to the first depends on where that thread is:
+
+
+
+* **Inside a call: safe on its own.** Every send, receive, end of stream, flush, drain and [**dp\_ctx\_delete\_stream()**](group__utils.md#function-dp_ctx_delete_stream) holds the context while it runs. The destroy closes the context and returns without waiting for the call. A receive returns [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed) within about one interrupt latency ([**dp\_interrupt\_latency\_ms()**](dp__interrupt_8h.md#function-dp_interrupt_latency_ms), 100 ms by default). A frame it was already being handed is still delivered; if that was a Pull's, its ack is refused and the broker redelivers it. A send, a flush or a drain runs to its own end. Whichever finishes last frees the context.
+* **Between two calls: it needs a hold.** A thread that will call again has only a pointer, which the destroy may have freed. Give that thread a hold BEFORE it can race the destroy; its next call then returns [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed) instead of reading freed memory.
+
+
+
+
+One thing a destroy still waits for: a [**dp\_msg\_ack()**](group__msg.md#function-dp_msg_ack) in flight on a message this context received. That ack completes first, and its publish can block while the connection's socket is full.
+
+
+A hold keeps the memory, not the socket's use: after the destroy every call is refused. It does not make one context safe for two senders, or two receivers, at once.
+
+
+
+
+**Parameters:**
+
+
+* `ctx` Any context, one the caller knows is still valid: not yet destroyed, or held by someone else. 
+
+
+
+**Returns:**
+
+DP\_OK, and the caller owes one [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release); [**DP\_ERR\_CLOSED**](clib__common_8h.md#define-dp_err_closed) if `ctx` is already destroyed, or DP\_ERR\_INVALID for NULL, and nothing is owed.
+
+
+
+```
+// header-code: no-run=needs a NATS broker on 127.0.0.1:4222
+dp_sub_t *sub = dp_sub_create ("nats://127.0.0.1:4222/iq");
+if (sub && dp_ctx_retain (sub) == DP_OK) // the receiving thread's hold
+  {
+    // ... start the thread here, passing it `sub`. It runs:
+    //   while (dp_sub_recv (sub, &msg, &hdr) == DP_OK) ...
+    //   dp_ctx_release (sub);
+    dp_sub_destroy (sub); // returns at once; the receive is refused
+    dp_ctx_release (sub); // the thread's, when its loop has ended
+  }
+```
+ 
 
 
         

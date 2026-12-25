@@ -159,6 +159,50 @@ with Requester("nats://127.0.0.1:4222/ctrl", CF64) as req:
 senders embed in each header, so a receiver can compute end-to-end latency
 against `header["timestamp_ns"]`.
 
+## Closing a socket from another thread
+
+`close()` may be called while another thread is blocked in `recv()`, or is
+in the middle of a `send()`. It does not wait for that call. The `recv()`
+raises `RuntimeError` within about 100 ms (the interrupt latency), a `send()`
+runs to its own end, and every later call on the socket raises.
+
+<!-- docs-snippet: broker=blocks a receive and closes its socket; needs a broker on :4222 -->
+
+```python
+import threading
+import time
+
+from doppler.stream import Subscriber
+
+sub = Subscriber("nats://127.0.0.1:4222/quiet")
+ended = []
+
+
+def receive():
+    try:
+        while True:
+            samples, header = sub.recv()  # no timeout: blocks
+    except RuntimeError as exc:
+        ended.append(str(exc))
+
+
+worker = threading.Thread(target=receive)
+worker.start()
+time.sleep(0.2)
+sub.close()
+worker.join()
+assert "closed" in ended[0]
+```
+
+In C the same holds for a call in progress: a receive returns
+`DP_ERR_CLOSED`. A thread that will call *again* needs one thing more,
+because between two calls it has only a pointer: give it a hold with
+[`dp_ctx_retain()`](../c-api/group__utils.md) before it starts, and let it
+call `dp_ctx_release()` when its loop ends.
+
+To stop every wait in the process at once, as Ctrl+C does, use the interrupt
+below.
+
 ## Stopping a blocked receive
 
 The interrupt is no longer part of this module. It was never a streaming

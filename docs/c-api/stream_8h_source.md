@@ -343,6 +343,11 @@ extern "C"
 
   const char *dp_ctx_last_error (const dp_pub_t *ctx);
 
+  DP_NODISCARD
+  int dp_ctx_retain (dp_pub_t *ctx);
+
+  void dp_ctx_release (dp_pub_t *ctx);
+
   int dp_ctx_delete_stream (dp_pub_t *ctx);
 
   typedef struct

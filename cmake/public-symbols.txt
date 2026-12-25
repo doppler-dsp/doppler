@@ -729,6 +729,8 @@ dp_costas_wipeoff function
 dp_crc16 function
 dp_ctx_delete_stream function
 dp_ctx_last_error function
+dp_ctx_release function
+dp_ctx_retain function
 dp_ctx_set_timestamp_ns function
 dp_ddc_create function
 dp_ddc_create_matched function

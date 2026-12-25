@@ -158,6 +158,9 @@ void dp_rep_destroy (
 
 
 
+Does not wait for a send or receive in progress on another thread: see [**dp\_ctx\_retain()**](group__utils.md#function-dp_ctx_retain) for what happens to it.
+
+
 
 
 **Parameters:**
@@ -570,6 +573,9 @@ void dp_req_destroy (
 ) 
 ```
 
+
+
+Does not wait for a send or receive in progress on another thread: see [**dp\_ctx\_retain()**](group__utils.md#function-dp_ctx_retain) for what happens to it.
 
 
 

@@ -629,6 +629,10 @@ extern "C"
 
   /**
    * @brief Destroy a Publisher context and release all resources.
+   *
+   * Does not wait for a send, flush or drain in progress on another thread: see
+   * dp_ctx_retain() for what happens to it.
+   *
    * @param ctx Publisher context (may be NULL).
    */
   void dp_pub_destroy (dp_pub_t *ctx);
@@ -655,7 +659,9 @@ extern "C"
    * @param[out] header Set to the frame metadata.
    * @return DP_OK on success, @ref DP_ERR_TIMEOUT on timeout, @ref
    *         DP_ERR_EOF when the sender has finished (no message is
-   *         produced, so there is nothing to free), negative on error.
+   *         produced, so there is nothing to free), @ref DP_ERR_CLOSED
+   *         when the context is destroyed on another thread meanwhile,
+   *         negative on error.
    */
   int dp_sub_recv (dp_sub_t *ctx, dp_msg_t **msg, dp_header_t *header);
 
@@ -677,6 +683,10 @@ extern "C"
 
   /**
    * @brief Destroy a Subscriber context and release all resources.
+   *
+   * Does not wait for a receive in progress on another thread: see
+   * dp_ctx_retain() for what happens to it.
+   *
    * @param ctx Subscriber context (may be NULL).
    */
   void dp_sub_destroy (dp_sub_t *ctx);
@@ -781,12 +791,20 @@ extern "C"
 
   /**
    * @brief Destroy a Push context and release all resources.
+   *
+   * Does not wait for a send in progress on another thread: see
+   * dp_ctx_retain() for what happens to it.
+   *
    * @param ctx Push context (may be NULL).
    */
   void dp_push_destroy (dp_push_t *ctx);
 
   /**
    * @brief Destroy a Pull context and release all resources.
+   *
+   * Does not wait for a receive in progress on another thread: see
+   * dp_ctx_retain() for what happens to it.
+   *
    * @param ctx Pull context (may be NULL).
    */
   void dp_pull_destroy (dp_pull_t *ctx);
@@ -966,12 +984,20 @@ extern "C"
 
   /**
    * @brief Destroy a Requester context and release all resources.
+   *
+   * Does not wait for a send or receive in progress on another thread: see
+   * dp_ctx_retain() for what happens to it.
+   *
    * @param ctx Requester context (may be NULL).
    */
   void dp_req_destroy (dp_req_t *ctx);
 
   /**
    * @brief Destroy a Replier context and release all resources.
+   *
+   * Does not wait for a send or receive in progress on another thread: see
+   * dp_ctx_retain() for what happens to it.
+   *
    * @param ctx Replier context (may be NULL).
    */
   void dp_rep_destroy (dp_rep_t *ctx);
@@ -1264,6 +1290,70 @@ extern "C"
    *         valid until the next send on it; copy to keep.
    */
   const char *dp_ctx_last_error (const dp_pub_t *ctx);
+
+  /**
+   * @brief Hold a context, so that it outlives a destroy on another thread.
+   *
+   * Two threads can share a context: one blocked in a receive or a send,
+   * another that destroys it. What a destroy does to the first depends on
+   * where that thread is:
+   *
+   * - **Inside a call: safe on its own.** Every send, receive, end of
+   *   stream, flush, drain and dp_ctx_delete_stream() holds the context
+   *   while it runs. The destroy closes the context and returns without
+   *   waiting for the call. A receive returns @ref DP_ERR_CLOSED within
+   *   about one interrupt latency (dp_interrupt_latency_ms(), 100 ms by
+   *   default). A frame it was already being handed is still delivered; if
+   *   that was a Pull's, its ack is refused and the broker redelivers it. A
+   *   send, a flush or a drain runs to its own end. Whichever finishes
+   *   last frees the context.
+   * - **Between two calls: it needs a hold.** A thread that will call
+   *   again has only a pointer, which the destroy may have freed. Give that
+   *   thread a hold BEFORE it can race the destroy; its next call then
+   *   returns @ref DP_ERR_CLOSED instead of reading freed memory.
+   *
+   * One thing a destroy still waits for: a dp_msg_ack() in flight on a
+   * message this context received. That ack completes first, and its
+   * publish can block while the connection's socket is full.
+   *
+   * A hold keeps the memory, not the socket's use: after the destroy every
+   * call is refused. It does not make one context safe for two senders, or
+   * two receivers, at once.
+   *
+   * @param ctx  Any context, one the caller knows is still valid: not yet
+   *             destroyed, or held by someone else.
+   * @return DP_OK, and the caller owes one dp_ctx_release(); @ref
+   *         DP_ERR_CLOSED if @p ctx is already destroyed, or
+   *         DP_ERR_INVALID for NULL, and nothing is owed.
+   *
+   * @code
+   * // header-code: no-run=needs a NATS broker on 127.0.0.1:4222
+   * dp_sub_t *sub = dp_sub_create ("nats://127.0.0.1:4222/iq");
+   * if (sub && dp_ctx_retain (sub) == DP_OK) // the receiving thread's hold
+   *   {
+   *     // ... start the thread here, passing it `sub`. It runs:
+   *     //   while (dp_sub_recv (sub, &msg, &hdr) == DP_OK) ...
+   *     //   dp_ctx_release (sub);
+   *     dp_sub_destroy (sub); // returns at once; the receive is refused
+   *     dp_ctx_release (sub); // the thread's, when its loop has ended
+   *   }
+   * @endcode
+   */
+  DP_NODISCARD
+  int dp_ctx_retain (dp_pub_t *ctx);
+
+  /**
+   * @brief Drop a hold taken with dp_ctx_retain().
+   *
+   * **The last one to go does the whole teardown, on the calling thread**:
+   * it closes the connection, which flushes what is buffered for up to
+   * 500 ms, and frees the context. So do not call it while holding a lock
+   * that others need. Read dp_ctx_last_error() before it, not after: the
+   * string is the context's.
+   *
+   * @param ctx  A context the caller holds; NULL is a no-op.
+   */
+  void dp_ctx_release (dp_pub_t *ctx);
 
   /**
    * @brief Delete the work-queue stream backing @p ctx's subject.

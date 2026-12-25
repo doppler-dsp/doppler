@@ -11,6 +11,7 @@
 #ifndef DP_STREAM_INTERNAL_H
 #define DP_STREAM_INTERNAL_H
 
+#include "doppler/dp_thread.h"
 #include "doppler/stream/stream.h"
 
 /* The wire constants -- magic, version, the flag set and the chunk block --
@@ -149,6 +150,15 @@ struct dp_ctx
      natsStatus into DP_ERR_SEND threw that away at the point of failure. */
   char                 last_error[192];
   struct dp_nats_state nats; /**< the NATS transport state */
+  /** The context's lifetime (#2063). Its creator holds it, and so does
+     every call while it uses the transport; the last hold to go tears the
+     transport down and frees the context. Its own lock, apart from the
+     message link's: an ack holds that one while it publishes (#2016), and
+     neither a receive's check for `closed` nor a binding that holds its
+     interpreter's lock may wait for a publish. Never held across a call. */
+  dp_mutex_t life_mu;
+  size_t     holds;  /**< under life_mu: the creator's, and one a call   */
+  int        closed; /**< under life_mu: destroyed, so no call starts    */
 };
 
 /** @brief How a received message's buffer is owned (tags struct dp_msg). */
@@ -211,12 +221,25 @@ struct dp_ctx *dp__nats_ctx_create (dp_role_t role, const char *endpoint,
                                     dp_frame_kind_t  kind,
                                     dp_sample_type_t format);
 /**
- * @brief Release the transport inside @p ctx (subscription, JetStream,
- *        connection, inbox, reassembly) and close its message link; does
- *        NOT free @p ctx itself.  Messages already handed out stay valid.
+ * @brief Close @p ctx and drop its creator's hold.  A receive in progress
+ *        sees the close within one interrupt slice; an ack in flight
+ *        finishes first, and later ones are refused.  Messages already
+ *        handed out stay valid.
  * @param ctx  Must be non-NULL.
  */
 void dp__nats_ctx_destroy (struct dp_ctx *ctx);
+/**
+ * @brief Take a hold on @p ctx, so that it outlives a destroy.
+ * @param ctx  Must be non-NULL.
+ * @return DP_OK, or DP_ERR_CLOSED once it is destroyed (no hold taken).
+ */
+int dp__nats_ctx_retain (struct dp_ctx *ctx);
+/**
+ * @brief Drop a hold.  The last one releases the transport (subscription,
+ *        JetStream, connection, inbox, reassembly) and frees @p ctx.
+ * @param ctx  Must be non-NULL, and held.
+ */
+void dp__nats_ctx_release (struct dp_ctx *ctx);
 /**
  * @brief Delete the JetStream work-queue stream behind this context.
  *        Never called on close: the queue outlives its producers.

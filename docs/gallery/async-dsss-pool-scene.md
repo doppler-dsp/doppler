@@ -22,7 +22,7 @@ one signal. A receiver whose emitter has left returns to idle.
 
 - **Each emitter is held by one receiver, from soon after it arrives to when it
     leaves.** All ten are held within 70 ms of arriving, and symbol-locked within
-    half a second. From then on the receiver's carrier stays within 7 Hz of the
+    half a second. From then on the receiver's carrier stays within 2 Hz of the
     emitter's, while the emitters move by up to 44 Hz. Every emitter arrives at a
     frame's opening, whose first 92 ms are code alone, so these times are a best
     case: an arrival in the data may take longer.

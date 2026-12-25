@@ -71,7 +71,7 @@ gives the rate with its confidence interval.
 
 A carrier lock is known only to a half turn, and the pool does not settle which
 ([#4041](https://github.com/doppler-dsp/doppler/issues/4041)). The marker's phase says
-which it is. In this run A and B come out at -1, and C and D at +1. The errors never
+which it is. In this run A, B and C come out at +1, and D at -1. The errors never
 choose the sign: trying both and keeping the better would hide a wrong one. The
 measurement starts when `status().locked` first comes up. Symbol lock comes up sooner,
 while the timing is still settling.
@@ -94,7 +94,7 @@ while the timing is still settling.
 1. **Each receiver's last 600 symbols** (bottom): A, D and C, one BPSK
     constellation each.
 
-B's code-only openings are drawn at -1 and D's at +1: the half turn above. A single
+B's code-only openings are drawn at +1 and D's at -1: the half turn above. A single
 [`dsss.Ccsds415Receiver`][doppler.dsss.Ccsds415Receiver] settles the sign from those
 openings
 ([the design, §4.13](../design/async-dsss-receiver.md#413-the-code-only-reference-the-polarity-from-the-window)).

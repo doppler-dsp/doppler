@@ -558,7 +558,7 @@ def main(out_path: str = "async_dsss_pool_demo.png") -> None:
     )
     lk.set_ylim(-0.1, 1.1)
     lk.set_yticks([0, 1])
-    lk.set_ylabel("locked", color="#9467bd")
+    lk.set_ylabel("symbol_locked", color="#9467bd")
     # One legend, on the left, holding both axes' entries; drawn on the
     # twin, which sits on top.
     h1, l1 = mid.get_legend_handles_labels()

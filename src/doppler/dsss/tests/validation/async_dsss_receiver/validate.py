@@ -735,7 +735,8 @@ def section_hits(rows: Rows) -> None:
         "which the carrier loop locks in its normal time; a larger one "
         "takes longer and is not lost for it. Until #4006 a refused seed "
         "could still be handed over with `CarrierAcquisition`'s estimate; "
-        "[the run that compared the two](../../../../../../docs/design/"
+        "[the run that compared the two](https://github.com/doppler-dsp/"
+        "doppler/blob/c636da502/docs/design/"
         "async-dsss-receiver-measurements/estimators-c833269b0/"
         "refine_both.txt) is why it no longer is. Run on "
         + HITS_PROVENANCE.read_text(encoding="utf-8").strip()

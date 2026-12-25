@@ -63,6 +63,7 @@ from numpy.typing import NDArray
 from doppler.correlation import Correlator
 from doppler.detection import det_pd, det_pfa_cell, det_threshold
 from doppler.examples._extra import require
+from doppler.spectral import FFT
 from doppler.wfm import PN, mls_poly
 
 # ── Acquisition grid ─────────────────────────────────────────────────────────
@@ -72,6 +73,8 @@ SPS = 4  # samples per chip (oversampling)
 NY = 16  # repeated segments → Doppler search bins (rows)
 NX = SF * SPS  # one segment in samples → code-phase bins (columns) = 124
 N = NY * NX  # total cells = 1984 → ~33 dB coherent processing gain
+
+DOPPLER_FFT = FFT(NY)  # slow time: one transform a column
 
 PN_POLY = mls_poly(5)  # primitive polynomial for the length-5 MLS
 PN_SEED = 1
@@ -196,7 +199,7 @@ def build_acq_frame(
         rng.standard_normal(N) + 1j * rng.standard_normal(N)
     )
     x = (sig + noise).astype(np.complex64).reshape(NY, NX)
-    y = np.fft.fft(x, axis=0)  # *** slow-time Doppler FFT
+    y = DOPPLER_FFT.execute_many_cf32(x, axis=0)  # *** slow-time Doppler FFT
     doppler_bin = round(carrier_f * NX * NY) % NY
     return y, doppler_bin, code_phase % NX
 
@@ -260,7 +263,7 @@ def _calibrate_theta(
         x = (
             rng.standard_normal((NY, NX)) + 1j * rng.standard_normal((NY, NX))
         ).astype(np.complex64) / math.sqrt(2.0)
-        y = np.fft.fft(x, axis=0)
+        y = DOPPLER_FFT.execute_many_cf32(x, axis=0)
         det.reset()
         (res,) = det.push(y)
         stats[i] = res["test_stat"]
@@ -320,7 +323,7 @@ def _run_sweep(
         x = (
             rng.standard_normal((NY, NX)) + 1j * rng.standard_normal((NY, NX))
         ).astype(np.complex64) / math.sqrt(2.0)
-        y = np.fft.fft(x, axis=0)
+        y = DOPPLER_FFT.execute_many_cf32(x, axis=0)
         det.reset()
         (res,) = det.push(y)
         noise_stats[i] = res["test_stat"]

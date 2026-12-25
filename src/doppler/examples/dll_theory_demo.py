@@ -36,7 +36,7 @@ L = (1 << N) - 1
 
 def _code():
     c = PN(poly=mls_poly(N), seed=1, length=N).generate(L)
-    return c.astype(np.uint8), np.where(c.astype(int) & 1, -1.0, 1.0)
+    return c, np.where(c.astype(int) & 1, -1.0, 1.0)
 
 
 def _scurve(sps, taus, spacing=0.5):

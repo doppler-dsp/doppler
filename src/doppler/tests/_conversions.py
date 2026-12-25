@@ -43,12 +43,22 @@ ADVICE = "use the array as it was returned, it already has this type"
 
 _FUNCTIONS = ("asarray", "ascontiguousarray")
 
+#: A call: its file, its line, and the line and column it ends at.
+Where = tuple[str, int, int, int]
+
 
 class _Rewrite(ast.NodeTransformer):
-    """``f(x, ...)`` becomes ``HOOK(where, name, x, f, ...)``."""
+    """``f(x, ...)`` becomes ``HOOK(where, x, f, ...)``.
 
-    def __init__(self, filename: str) -> None:
+    ``where`` is the file, the line, and where the call ends. Two calls on
+    one line, or in one chain, never end at the same place.
+    """
+
+    def __init__(self, source: str, filename: str) -> None:
+        self.source = source
         self.filename = filename
+        #: Each call's own text, its first line, by ``where``.
+        self.calls: dict[Where, str] = {}
 
     def visit_Call(self, node: ast.Call) -> ast.AST:
         self.generic_visit(node)
@@ -62,13 +72,13 @@ class _Rewrite(ast.NodeTransformer):
             array, target, rest = func.value, ast.Constant(None), node.args
         else:
             return node
-        where = ast.Tuple(
-            [ast.Constant(self.filename), ast.Constant(node.lineno)],
-            ast.Load(),
-        )
+        end = (node.end_lineno or 0, node.end_col_offset or 0)
+        where = (self.filename, node.lineno, *end)
+        text = ast.get_source_segment(self.source, node) or ""
+        self.calls[where] = text.partition("\n")[0]
         call = ast.Call(
             ast.Name(HOOK, ast.Load()),
-            [where, ast.Constant(func.attr), array, target, *rest],
+            [ast.Constant(where), array, target, *rest],
             node.keywords,
         )
         return ast.fix_missing_locations(ast.copy_location(call, node))
@@ -83,13 +93,14 @@ class Conversions:
     """
 
     def __init__(self) -> None:
-        self._sources: dict[str, list[str]] = {}
-        self._idle: dict[tuple[str, int, str], bool] = {}
+        self._calls: dict[Where, str] = {}
+        self._idle: dict[Where, bool] = {}
 
     def compile(self, source: str, filename: str) -> types.CodeType:
         """`source` compiled with its conversions recorded."""
-        self._sources[filename] = source.splitlines()
-        tree = _Rewrite(filename).visit(ast.parse(source, filename))
+        rewrite = _Rewrite(source, filename)
+        tree = rewrite.visit(ast.parse(source, filename))
+        self._calls.update(rewrite.calls)
         code: types.CodeType = compile(
             tree, filename, "exec", dont_inherit=True
         )
@@ -97,8 +108,7 @@ class Conversions:
 
     def __call__(
         self,
-        where: tuple[str, int],
-        name: str,
+        where: Where,
         x: Any,
         func: Any,
         *args: Any,
@@ -106,17 +116,16 @@ class Conversions:
     ) -> Any:
         out = x.astype(*args, **kw) if func is None else func(x, *args, **kw)
         idle = isinstance(x, np.ndarray) and x.dtype == out.dtype
-        if name == "ascontiguousarray":
+        if getattr(func, "__name__", "") == "ascontiguousarray":
             idle = idle and x.flags.c_contiguous
-        key = (*where, name)
-        self._idle[key] = self._idle.get(key, True) and idle
+        self._idle[where] = self._idle.get(where, True) and idle
         return out
 
     def idle(self) -> list[str]:
         """The conversions that never changed anything, one text each."""
         return [
-            f"{file}:{line}: {name}: {self._sources[file][line - 1].strip()}"
-            for (file, line, name), idle in sorted(self._idle.items())
+            f"{where[0]}:{where[1]}: {self._calls[where]}"
+            for where, idle in sorted(self._idle.items())
             if idle
         ]
 

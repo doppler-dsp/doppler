@@ -55,6 +55,7 @@ Five families ship here, and they are not interchangeable:
 | **power**                 | `\|R[0]\|² / mean(\|R[τ]\|²)` | Exponential(1) | `det_threshold_power` — exact, `-ln pfa`         |
 | **Gaussian**              | a block-averaged lock metric  | N(0, σ²)       | `det_q_inv` — the normal quantile                |
 | **estimated-noise ratio** | `sqrt(n · ΣRe² / ΣIm²)`       | F(n, n)        | `det_threshold_f` — regularized incomplete beta  |
+| **estimated-floor power** | `peak² / mean(others²)`       | F(d₁, d₂)      | `det_threshold_f_dof` — the same, any two DOF    |
 
 The envelope and power families are the same detector in different units — a
 power SNR `s` is an amplitude SNR `sqrt(s)`, and the Q₁ arguments match — so
@@ -186,6 +187,16 @@ This is the number a link budget uses:
 Both columns are `√(2/n)` seen from two sides, which is why they fall
 together: doubling the prompts folded into the reference tightens the estimate
 by `√2` and roughly halves the dB cost.
+
+**A search over cells pays the same price.** Where the reference is the mean
+of `N` other cells, the law is `F(d, d·N)`, with `d = 2` for a circular cell
+and `d = 1` for a real one, and `det_threshold_f_dof(pfa, d1, d2)` is the
+gate. `BerMeter.align()` uses it: the floor of a lag search is the mean over
+the lags outside its guard band, so the rate asked for is the rate delivered
+at any search width. Taken as known, a BPSK search asked for 1e-6 delivered
+2.7e-4 over ±16 lags and 2.2e-6 over ±200
+([#3568](https://github.com/doppler-dsp/doppler/issues/3568)). The guide has
+[the marker each width needs](../guide/error-rates.md#the-alignment-is-detected-never-searched).
 
 ### The number to budget
 

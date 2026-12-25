@@ -524,6 +524,55 @@ main (void)
     DP_CHECK (isnan (dp_det_threshold_f (1e-3, 0)));
   }
 
+  /* ── det_threshold_f_dof ─────────────────────────────────────────── */
+  {
+    /* scipy.stats.f.isf (pfa, d1, d2), 1.17.1: odd and even DOF, either one
+     * the larger, a median, and a floor of 2e9 DOF. */
+    static const struct
+    {
+      double pfa;
+      int    d1, d2;
+      double f;
+    } ref[] = {
+      { 1e-3, 1, 1, 405284.0679028482 },
+      { 1e-6, 1, 26, 40.344107638385445 },
+      { 1e-6, 2, 52, 18.23261127611839 },
+      { 1e-8, 3, 1200, 13.597106937674047 },
+      { 1e-3, 7, 40, 4.435546743950183 },
+      { 0.5, 5, 9, 0.939160205675872 },
+      { 1e-9, 2, 2000000000, 20.723266079955216 },
+    };
+    for (size_t i = 0; i < sizeof ref / sizeof ref[0]; i++)
+      {
+        const double f
+            = dp_det_threshold_f_dof (ref[i].pfa, ref[i].d1, ref[i].d2);
+        DP_CHECK (fabs (f / ref[i].f - 1.0) < 1e-6);
+      }
+
+    /* The closed form at d1 = 2: d2/2 (pfa^(-2/d2) - 1). */
+    DP_CHECK (fabs (dp_det_threshold_f_dof (1e-6, 2, 10)
+                        / (5.0 * (pow (1e-6, -0.2) - 1.0))
+                    - 1.0)
+              < 1e-9);
+
+    /* The floor known, it is the chi-square gate; estimated from few
+     * cells it is far above it, which is what the gate is for. */
+    const double known = pow (dp_det_threshold_noncoherent (1e-6, 2), 2) / 4.0;
+    DP_CHECK (fabs (dp_det_threshold_f_dof (1e-6, 4, 200000000) / known - 1.0)
+              < 1e-5);
+    DP_CHECK (dp_det_threshold_f_dof (1e-6, 4, 32) > 1.5 * known);
+
+    /* The equal-DOF spelling is the same law, to the bit. */
+    DP_CHECK (dp_det_threshold_f_dof (1e-3, 15, 15)
+              == dp_det_threshold_f (1e-3, 15));
+
+    DP_CHECK (isnan (dp_det_threshold_f_dof (0.0, 1, 16)));
+    DP_CHECK (isnan (dp_det_threshold_f_dof (1.0, 1, 16)));
+    DP_CHECK (isnan (dp_det_threshold_f_dof (NAN, 1, 16)));
+    DP_CHECK (isnan (dp_det_threshold_f_dof (1e-3, 0, 16)));
+    DP_CHECK (isnan (dp_det_threshold_f_dof (1e-3, 1, 0)));
+  }
+
   /* ── det_q_inv ───────────────────────────────────────────────────── */
   {
     /* Inverts the tail it claims to: Q(eta) must come back to p. A stub

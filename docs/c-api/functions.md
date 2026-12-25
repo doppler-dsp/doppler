@@ -1018,6 +1018,7 @@
 * **dp\_det\_snr\_to\_cn0** ([**detection\_core.h**](detection__core_8h.md))
 * **dp\_det\_threshold** ([**detection\_core.h**](detection__core_8h.md))
 * **dp\_det\_threshold\_f** ([**detection\_core.h**](detection__core_8h.md))
+* **dp\_det\_threshold\_f\_dof** ([**detection\_core.h**](detection__core_8h.md))
 * **dp\_det\_threshold\_gauss** ([**detection\_core.h**](detection__core_8h.md))
 * **dp\_det\_threshold\_noncoherent** ([**detection\_core.h**](detection__core_8h.md))
 * **dp\_det\_threshold\_power** ([**detection\_core.h**](detection__core_8h.md))

@@ -1491,6 +1491,51 @@ def det_threshold_f(pfa: float, n: int) -> float:
 
     """
 
+def det_threshold_f_dof(pfa: float, d1: int, d2: int) -> float:
+    """Threshold for a power over a noise floor ESTIMATED from other cells:
+    the upper-pfa quantile of F(d1, d2).
+
+    The statistic is a ratio of means: a test power of d1 degrees of
+    freedom over a floor averaged from reference cells holding d2 in all. A
+    complex cell counts 2, a real one 1. For one complex cell against the
+    mean of N others, `d1 = 2` and `d2 = 2 N`; for K of them summed against
+    a floor of the same N lags, `d1 = 2 K` and `d2 = 2 K N`, with the test
+    sum divided by K. The reference cells must be independent of the test
+    cell and of each other, and hold noise alone.
+
+    det_threshold_noncoherent() prices the same power over a KNOWN floor.
+    With the floor estimated the tail is heavier, and that gate delivers
+    more false alarms than it is asked for: at 1e-6, one real cell against
+    26 needs a power ratio of 40.3, not 23.9. As d2 grows the two agree.
+    `det_threshold_f(pfa, n)` is `det_threshold_f_dof(pfa, n, n)`.
+
+    Parameters
+    ----------
+    pfa : float
+        Tail probability of ONE test, in (0, 1); for the largest of many
+        cells pass det_pfa_cell() of the whole search's.
+    d1 : int
+        Degrees of freedom of the test power (>= 1).
+    d2 : int
+        Degrees of freedom of the floor (>= 1).
+
+    Returns
+    -------
+    float
+        The threshold on the ratio of means; NaN on invalid input.
+
+    Examples
+    --------
+    >>> from doppler.detection import det_threshold_f_dof
+    >>> round(det_threshold_f_dof(1e-3, 2, 2), 6)  # exact: (1 - pfa)/pfa
+    999.0
+    >>> round(det_threshold_f_dof(1e-6, 1, 26), 1)
+    40.3
+    >>> round(det_threshold_f_dof(1e-6, 1, 1000000), 1)  # the floor known
+    23.9
+
+    """
+
 def det_ratio_threshold(pfa: float, n: int) -> float:
     """The threshold on a block's ratio of sums `R = sum(I^2 - Q^2) /
     sum(I^2 + Q^2)` at a false-alarm rate, exact on noise.

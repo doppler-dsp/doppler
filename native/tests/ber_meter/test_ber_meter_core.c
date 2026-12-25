@@ -36,10 +36,13 @@
  *      (claim 5) cannot see a threshold that is a thousand times too low.
  *      At m = 2 the null is rank-one (doppler#2496), and BPSK still finds a
  *      planted alignment at low Es/N0 under the higher threshold.
+ *      It is the rate asked for at every window, the floor being estimated
+ *      from the lags the window leaves (doppler#3568).
  */
 #include "doppler/ber_meter/ber_meter_core.h"
 
 #include "dp_rng_test.h"
+#include "dp_stats_test.h"
 #include "dp_test.h"
 
 #include "doppler/dp_complex.h"
@@ -96,13 +99,13 @@ build_m (int m, const uint8_t *sent, double phase, double sigma,
 }
 
 /* Claim 8: of `trials` alignments against truth unrelated to the stream,
-   how many does the gate accept, at whole-search Pfa `pfa`? The marker is
-   `n_marker` symbols at `t0`, repeating every `period` (0: once); the
-   occurrences the gate combined, K, come back in `*k`, so a caller can
-   assert which threshold branch it exercised. */
+   how many does the gate accept, at whole-search Pfa `pfa` over +-`span`
+   lags? The marker is `n_marker` symbols at `t0`, repeating every `period`
+   (0: once); the occurrences the gate combined, K, come back in `*k`, so a
+   caller can assert which null it exercised. */
 static int
-false_alarms (int m, int trials, double pfa, size_t t0, size_t n_marker,
-              size_t period, size_t *k)
+false_alarms (int m, int trials, double pfa, int span, size_t t0,
+              size_t n_marker, size_t period, size_t *k)
 {
   static uint8_t sent[FA_NSYM], other[FA_NSYM];
   static float _Complex y[FA_NSYM];
@@ -119,7 +122,7 @@ false_alarms (int m, int trials, double pfa, size_t t0, size_t n_marker,
          rank-one null in its purest form, the case #2496 measured. */
       build_m (m, sent, 0.9, 0.05, y);
       dp_ber_align_t a = dp_ber_align_detect (y, FA_NSYM, other, FA_NSYM, m,
-                                              t0, n_marker, period, 100, pfa);
+                                              t0, n_marker, period, span, pfa);
       n += a.ok;
       *k = a.occurrences;
     }
@@ -269,46 +272,53 @@ main (void)
     DP_REQUIRE_MSG (dp_ber_meter_get_errors (obj) == 0, msg);
   }
 
-  /* ── 8. the false-alarm RATE holds at m = 2 as at m = 4 ─────────────────
-     At a whole-search Pfa of 1e-3, at most `expect` false alarms are due
-     (fewer, in practice: a false peak must also clear the 3 dB runner-up
-     gate), and the bound sits 4.5 sd of a Poisson count above that. The
-     circular threshold at m = 2 accepted about 0.9% at any Pfa from 1e-2
-     to 1e-4 (#2496) -- about 28 of these 3000. A low count is allowed:
-     the rank-one threshold is conservative where noise is not small.
+  /* ── 8. the false-alarm RATE is the one asked for, at any window ──────
+     Two defects are held out. The circular law at m = 2 accepted about
+     0.9% at any Pfa from 1e-2 to 1e-4 (#2496). And a threshold that takes
+     the floor as known, when it is a mean over the other lags, gave 14
+     times the 1e-3 asked at +-7 lags and 9 times at +-16 (#3568).
 
-     Every branch of the m = 2 threshold is run, and each case asserts the
-     K it ran: a blind marker (K = 1, the Q^-1 form), a periodic one with
-     an even K (2, the noncoherent form at K/2) and an odd K above one (3,
-     the conservative K + 1). The geometry fixes K: 1500 symbols of room
-     past the +-100 lag search, a 64-symbol marker from 200, every 1000 or
-     600 symbols. */
+     The rate is held from both sides: a 4-sigma Wilson interval of it must
+     reach down to the rate asked, and up to half of it. Half, because an
+     alignment must also clear the 3 dB runner-up and not sit on the edge
+     of the search, which refuse up to a quarter of the false peaks.
+
+     Each case asserts the K it ran: a blind marker (K = 1), and periodic
+     ones with K = 2 and 3. The geometry fixes K: 1500 symbols of room past
+     the +-100 lag search, a 64-symbol marker from 200, every 1000 or 600
+     symbols. */
   {
-    const double pfa = 1e-3;
     const struct
     {
-      int    m, trials;
+      int    m, trials, span;
+      double pfa;
       size_t t0, n_marker, period, k;
     } cases[] = {
-      { 2, 3000, 1000, 256, 0, 1 },  /* BPSK, blind            */
-      { 4, 1000, 1000, 256, 0, 1 },  /* QPSK, blind: circular  */
-      { 2, 3000, 200, 64, 1000, 2 }, /* BPSK, periodic, even K */
-      { 2, 3000, 200, 64, 600, 3 },  /* BPSK, periodic, odd K  */
+      { 2, 6000, 7, 1e-2, 1000, 256, 0, 1 },    /* BPSK, 8 floor lags    */
+      { 4, 6000, 7, 1e-2, 1000, 256, 0, 1 },    /* QPSK, 8 floor lags    */
+      { 2, 6000, 16, 1e-2, 1000, 256, 0, 1 },   /* BPSK, narrow          */
+      { 4, 6000, 16, 1e-2, 1000, 256, 0, 1 },   /* QPSK, narrow          */
+      { 2, 3000, 100, 1e-2, 1000, 64, 0, 1 },   /* BPSK, wide            */
+      { 4, 3000, 100, 1e-2, 1000, 64, 0, 1 },   /* QPSK, wide: circular  */
+      { 2, 3000, 100, 1e-2, 200, 64, 1000, 2 }, /* BPSK, periodic, K 2  */
+      { 2, 3000, 100, 1e-2, 200, 64, 600, 3 },  /* BPSK, periodic, K 3  */
     };
     for (size_t c = 0; c < sizeof cases / sizeof cases[0]; c++)
       {
-        const double expect = pfa * cases[c].trials;
-        const double bound  = expect + 4.5 * sqrt (expect);
-        size_t       k      = 0;
-        int  n = false_alarms (cases[c].m, cases[c].trials, pfa, cases[c].t0,
-                               cases[c].n_marker, cases[c].period, &k);
+        size_t k = 0;
+        double lo, hi;
+        int    n = false_alarms (cases[c].m, cases[c].trials, cases[c].pfa,
+                                 cases[c].span, cases[c].t0, cases[c].n_marker,
+                                 cases[c].period, &k);
+        dp_wilson_z (n, cases[c].trials, 4.0, &lo, &hi);
         char msg[192];
         snprintf (msg, sizeof msg,
-                  "m=%d K=%zu: %d false alignments in %d unrelated-truth "
-                  "trials (at most %.0f due at Pfa %g, bound %.1f)",
-                  cases[c].m, k, n, cases[c].trials, expect, pfa, bound);
-        DP_REQUIRE_MSG (k == cases[c].k, msg);
-        DP_REQUIRE_MSG (n <= bound, msg);
+                  "m=%d K=%zu +-%d lags: %d false alignments in %d, a rate "
+                  "of %.1e to %.1e for the %.0e asked",
+                  cases[c].m, k, cases[c].span, n, cases[c].trials, lo, hi,
+                  cases[c].pfa);
+        DP_CHECK_MSG (k == cases[c].k, msg);
+        DP_CHECK_MSG (lo <= cases[c].pfa && hi >= 0.5 * cases[c].pfa, msg);
       }
     /* And the higher m = 2 threshold still finds a planted alignment at a
        per-symbol Es/N0 of 1.4 dB, with margin. */

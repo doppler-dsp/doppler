@@ -406,6 +406,30 @@ test_marker_skips_a_degenerate_stretch (void)
             == SIZE_MAX);
 }
 
+/* The placement asks the detector itself, so it knows what a narrow search
+ * costs: the floor of +-8 lags is a mean of 10, and a clean 64-symbol BPSK
+ * marker cannot pass 1e-6 on it, at any start (doppler#3568). The same
+ * marker over +-32 lags can. */
+static void
+test_marker_placement_knows_a_narrow_search (void)
+{
+  enum
+  {
+    NSYM = 2000,
+    MARK = 64
+  };
+  static uint8_t truth[NSYM];
+  uint64_t       st = 3568u;
+  for (int i = 0; i < NSYM; i++)
+    truth[i] = (uint8_t)(dp_xs64 (&st) & 1u);
+  DP_CHECK (dp_ber_marker_place (truth, NSYM, NULL, 0, 2, 200, MARK, 8,
+                                 DP_BER_SYNC_PFA, 1)
+            == SIZE_MAX);
+  DP_CHECK (dp_ber_marker_place (truth, NSYM, NULL, 0, 2, 200, MARK, 32,
+                                 DP_BER_SYNC_PFA, 1)
+            != SIZE_MAX);
+}
+
 /* A stretch the clean replay resolves can still refuse a perfect link: the
  * received noise adds to every off-peak lag's power, the CFAR floor rises,
  * and a marker that overlaps a constant run (whose own correlation already
@@ -1100,6 +1124,7 @@ main (void)
   test_sync_resolves ();
   test_sync_rejects_garbage ();
   test_marker_skips_a_degenerate_stretch ();
+  test_marker_placement_knows_a_narrow_search ();
   test_marker_placement_survives_the_noise ();
   test_marker_placement_8psk ();
   test_marker_runner_bears_the_noise ();

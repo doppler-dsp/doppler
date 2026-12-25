@@ -365,6 +365,20 @@ _bind_det_threshold_f (PyObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
+_bind_det_threshold_f_dof (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char *_kwlist[] = { "pfa", "d1", "d2", NULL };
+  double       pfa       = 0.0;
+  int          d1        = 0;
+  int          d2        = 0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "dii", _kwlist, &pfa, &d1,
+                                    &d2))
+    return NULL;
+  return PyFloat_FromDouble (dp_det_threshold_f_dof (pfa, d1, d2));
+}
+
+static PyObject *
 _bind_det_ratio_threshold (PyObject *self, PyObject *args, PyObject *kwds)
 {
   (void)self;
@@ -1201,6 +1215,49 @@ static PyMethodDef detection_module_methods[] = {
     "53.4358\n"
     ">>> round(det_threshold_f(1e-3, 64), 4)  # hardens toward known-noise\n"
     "2.1931\n" },
+  { "det_threshold_f_dof", (PyCFunction)(void *)_bind_det_threshold_f_dof,
+    METH_VARARGS | METH_KEYWORDS,
+    "Threshold for a power over a noise floor ESTIMATED from other cells:\n"
+    "the upper-pfa quantile of F(d1, d2).\n"
+    "\n"
+    "The statistic is a ratio of means: a test power of d1 degrees of\n"
+    "freedom over a floor averaged from reference cells holding d2 in all. A\n"
+    "complex cell counts 2, a real one 1. For one complex cell against the\n"
+    "mean of N others, `d1 = 2` and `d2 = 2 N`; for K of them summed against\n"
+    "a floor of the same N lags, `d1 = 2 K` and `d2 = 2 K N`, with the test\n"
+    "sum divided by K. The reference cells must be independent of the test\n"
+    "cell and of each other, and hold noise alone.\n"
+    "\n"
+    "det_threshold_noncoherent() prices the same power over a KNOWN floor.\n"
+    "With the floor estimated the tail is heavier, and that gate delivers\n"
+    "more false alarms than it is asked for: at 1e-6, one real cell against\n"
+    "26 needs a power ratio of 40.3, not 23.9. As d2 grows the two agree.\n"
+    "`det_threshold_f(pfa, n)` is `det_threshold_f_dof(pfa, n, n)`.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "pfa : float\n"
+    "    Tail probability of ONE test, in (0, 1); for the largest of many\n"
+    "    cells pass det_pfa_cell() of the whole search's.\n"
+    "d1 : int\n"
+    "    Degrees of freedom of the test power (>= 1).\n"
+    "d2 : int\n"
+    "    Degrees of freedom of the floor (>= 1).\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "float\n"
+    "    The threshold on the ratio of means; NaN on invalid input.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.detection import det_threshold_f_dof\n"
+    ">>> round(det_threshold_f_dof(1e-3, 2, 2), 6)  # exact: (1 - pfa)/pfa\n"
+    "999.0\n"
+    ">>> round(det_threshold_f_dof(1e-6, 1, 26), 1)\n"
+    "40.3\n"
+    ">>> round(det_threshold_f_dof(1e-6, 1, 1000000), 1)  # the floor known\n"
+    "23.9\n" },
   { "det_ratio_threshold", (PyCFunction)(void *)_bind_det_ratio_threshold,
     METH_VARARGS | METH_KEYWORDS,
     "The threshold on a block's ratio of sums `R = sum(I^2 - Q^2) /\n"

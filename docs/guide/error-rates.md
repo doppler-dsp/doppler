@@ -47,6 +47,17 @@ seed-to-seed variation in a receiver and is not.
 `BerMeter.align()` correlates a **known marker** — a sync word, one period of
 a spreading code, or (in a simulation, where truth exists) a stretch of the
 truth sequence — and gates the correlation peak on a false-alarm probability.
+That probability, `pfa`, is for the whole search and holds at any `lag_span`:
+the noise floor is measured on the other lags searched, and the gate allows
+for how few they are. A narrow search therefore needs a longer marker. With
+these, in symbols, about 99 in 100 good records align at the default `pfa` of
+1e-6:
+
+--8<-- "src/doppler/detection/tests/validation/detection/results.md:marker-length"
+
+8PSK takes QPSK's lengths. The defaults, 256 symbols over ±200 lags, leave
+plenty. With a shorter marker than the table's, expect good records to be
+refused: at three quarters of it, between 4 and 99 in 100 were.
 
 It deliberately does **not** search for the lag and rotation that minimise the
 error count. That search is an optimisation over the answer rather than a
@@ -55,6 +66,41 @@ window finds a lucky low-error alignment on garbage, and a narrow one misses the
 true alignment on a healthy stream and reports chance. `align()` returns `False`
 when the marker cannot identify an alignment, and the marker's own symbols are
 excluded from scoring so they cannot also flatter the rate.
+
+### When `align()` refuses
+
+A refusal is a result: these symbols do not show where they sit in the truth.
+It never means "use the nearest lag". Read the meter to see which check failed:
+
+| what you read             | what it means                                | what to do                                                              |
+| ------------------------- | -------------------------------------------- | ----------------------------------------------------------------------- |
+| `align_margin_db` below 0 | the peak does not clear the false-alarm gate | a longer marker, or a wider search: the table above says which you need |
+| `align_saturated` is 1    | the peak is on the edge of the search        | a wider `lag_span`: the true lag may be outside it                      |
+| `align_runner_db` below 3 | another lag is nearly as good                | a marker that does not repeat itself: move `t0` onto data               |
+
+If a longer marker over a wider search still refuses, the data is not in the
+symbols. Look at the receiver, not at the meter.
+
+```pycon
+>>> import numpy as np
+>>> from doppler.ber import BerMeter
+>>> rng = np.random.default_rng(0)
+>>> truth = rng.integers(0, 2, size=1000).astype(np.uint8)
+>>> rx = (1.0 - 2.0 * truth).astype(np.complex64)       # clean BPSK, lag 0
+>>> met = BerMeter(m=2)
+>>> met.set_truth(truth)
+>>> met.align(rx, t0=300, n_marker=64, lag_span=8)      # too few lags
+0
+>>> met.align(rx, t0=300, n_marker=64, lag_span=64)     # the same marker
+1
+
+```
+
+**A marker with a pattern is outside the stated rate.** The false-alarm rate
+holds for a marker that looks random at every other lag, as data and PN codes
+do. An alternating preamble agrees with itself two symbols away almost as well
+as at the true lag. It can show that a signal is there, but not which repeat
+you are looking at.
 
 ## The interval is exact — assert on `lo`
 

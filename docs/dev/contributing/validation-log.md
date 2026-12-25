@@ -76,7 +76,7 @@ listed the moment its folder exists. There is no list here to update.
 | [The ring buffer](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/buffer/tests/validation/buffer/results.md)               | `buffer`      | 34/34  | 8        | 1 — F8                     |
 | [Interleaver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/coding/tests/validation/interleaver/results.md)              | `coding`      | 20/20  | 8        | 2 — F7, F8                 |
 | [The correlator](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/correlation/tests/validation/correlator/results.md)       | `correlation` | 85/85  | 25       | 3 — F14, F15, F16          |
-| [detection](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/detection/results.md)               | `detection`   | 31/31  | 7        | 2 — F5, F7                 |
+| [detection](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/detection/results.md)               | `detection`   | 36/36  | 7        | 2 — F5, F7                 |
 | [lock_combine](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/lock_combine/results.md)         | `detection`   | 23/23  | 3        | none                       |
 | [LockDet](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/detection/tests/validation/lockdet/results.md)                   | `detection`   | 24/24  | 6        | none                       |
 | [dp_dft_matrix](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dft/tests/validation/dft_matrix/results.md)                | `dft`         | 15/15  | 5        | none                       |

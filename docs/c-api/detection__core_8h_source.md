@@ -69,6 +69,8 @@ double dp_det_verify_delay(double p_look, int n);
 
 double dp_det_threshold_f(double pfa, int n);
 
+double dp_det_threshold_f_dof(double pfa, int d1, int d2);
+
 double dp_det_ratio_threshold(double pfa, int n);
 
 double dp_det_ratio_pd(int n, double pfa, double gamma, double phase_var);

@@ -213,7 +213,9 @@ dp_ber_meter_ser      dp_ber_meter_ber      dp_ber_meter_get_errors
 ```
 
 `dp_ber_align_detect` is the primitive that decides where the received stream
-sits against truth. `dp_ber_meter_get_enough` answers "have I run enough trials",
+sits against truth
+([how to use it](../dev/contributing/measuring-a-receiver.md#aligning-a-record-that-has-no-frame)).
+`dp_ber_meter_get_enough` answers "have I run enough trials",
 and `dp_ber_meter_interval` gives the confidence interval.
 
 **This layer is shipped, which is what makes goal 9 reachable.**
@@ -244,9 +246,10 @@ dp_ber_sync_t dp_ber_sync (rx, n_rx, truth, n_truth, mk, m, lag_span, pfa);
 /* -> lag, phase, stat, threshold, margin_db, runner_db, occurrences, ok */
 ```
 
-This is a **detection**, not a search: the threshold is Pfa-derived and
-Šidák-corrected over the candidate lags (`dp_det_pfa_cell()`, called by
-`dp_ber_align_detect()`), `runner_db` is an ambiguity
+This is a **detection**, not a search: the threshold is Pfa-derived, from
+the law of a floor measured on the other lags (`dp_det_threshold_f_dof()`),
+and Šidák-corrected over the candidate lags (`dp_det_pfa_cell()`), both in
+`dp_ber_align_detect()`; `runner_db` is an ambiguity
 check against the best competitor outside the guard band, `phase` recovers the
 residual constellation rotation (which resolves an M-fold ambiguity), and `ok`
 says whether to believe any of it.
@@ -1219,13 +1222,13 @@ no level convention — and **no random number generator at all**: the noise is
 BPSK, RRC β = 0.35 span 8, sps = 8, at the SER = 1e-3 anchor (Es/N0 6.79 dB),
 stopping on error counts at both levels:
 
-| frame            | SER      | EVM      | M2M4    | FER         | word miss | loss  |
-| ---------------- | -------- | -------- | ------- | ----------- | --------- | ----- |
-| `RX_FRAME_NONE`  | —        | —        | —       | —           | n/a       | —     |
-| `RX_FRAME_BURST` | 1.15e-03 | -7.34 dB | 6.66 dB | 0.177       | 0.0091    | 0.12  |
-| `RX_FRAME_CONT`  | 1.03e-03 | -7.34 dB | 6.69 dB | 0.298       | 0         | 0.02  |
-| `RX_FRAME_GOLD`  | 1.26e-03 | -7.34 dB | 6.70 dB | 0.335       | 0         | 0.19  |
-| `RX_FRAME_ACQ`   | —        | —        | —       | **refused** | —         | —     |
+| frame            | SER      | EVM      | M2M4    | FER         | word miss | loss |
+| ---------------- | -------- | -------- | ------- | ----------- | --------- | ---- |
+| `RX_FRAME_NONE`  | —        | —        | —       | —           | n/a       | —    |
+| `RX_FRAME_BURST` | 1.15e-03 | -7.34 dB | 6.66 dB | 0.177       | 0.0091    | 0.12 |
+| `RX_FRAME_CONT`  | 1.03e-03 | -7.34 dB | 6.69 dB | 0.298       | 0         | 0.02 |
+| `RX_FRAME_GOLD`  | 1.26e-03 | -7.34 dB | 6.70 dB | 0.335       | 0         | 0.19 |
+| `RX_FRAME_ACQ`   | —        | —        | —       | **refused** | —         | —    |
 
 "Word miss" is the sync word failing at the place the record's alignment gives
 (§6), not a failure to find the frame. `RX_FRAME_NONE` does not align in any of

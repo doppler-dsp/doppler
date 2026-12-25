@@ -45,6 +45,7 @@ from .detection import (  # noqa: E402
     det_snr_to_cn0,
     det_threshold,
     det_threshold_f,
+    det_threshold_f_dof,
     det_threshold_gauss,
     det_threshold_noncoherent,
     det_threshold_power,
@@ -91,4 +92,5 @@ __all__ = [
     "det_transition_threshold",
     "LockCombine",
     "LockReport",
+    "det_threshold_f_dof",
 ]

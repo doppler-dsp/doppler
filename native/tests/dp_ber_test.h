@@ -182,13 +182,13 @@ typedef struct
  *
  * For each candidate lag the marker is correlated against the recovered
  * symbols; occurrences of a repeating marker are combined NON-COHERENTLY (so
- * a slow phase drift between them cannot cancel the peak), which is exactly
- * the statistic `marcum_q(K, 0, .)` describes and
- * `dp_det_threshold_noncoherent()` inverts. The noise floor is estimated from
- * the off-peak lags themselves — a CFAR reference, so no knowledge of the
- * Es/N0 is needed and the partial correlation of the marker against random
- * data (which is what a false alarm actually looks like) is the reference, as
- * it should be.
+ * a slow phase drift between them cannot cancel the peak). The noise floor is
+ * estimated from the off-peak lags themselves, and the threshold is the F law
+ * of a power over a floor measured on that many lags
+ * (`dp_det_threshold_f_dof()`), so the rate asked for holds at any span. It is
+ * a CFAR reference, so no knowledge of the Es/N0 is needed and the partial
+ * correlation of the marker against random data (which is what a false alarm
+ * actually looks like) is the reference, as it should be.
  *
  * The peak's phase is the ABSOLUTE constellation rotation, so there is no
  * residual M-fold ambiguity to search: the marker resolves it. That is what

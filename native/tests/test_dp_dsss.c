@@ -55,11 +55,14 @@ mean_power (const float _Complex *x, size_t lo, size_t hi)
  *      would sit: the placement moves the marker off it and the rate is
  *      still measured, 0;
  *   4. a payload that repeats, so two tiles align at different lags: NAN,
- *      an ambiguous record and not a rate.
+ *      an ambiguous record and not a rate;
+ *   5. the least record, of random data at 4 dB, is refused under 2 % of
+ *      the time, and one a symbol shorter always.
  * Sabotage: return a best-lag minimum where no tile aligns -> case 2 reads
  * a number, red; place the marker where it falls (no
  * dp_ber_marker_place()) -> case 3 refuses, red; take the first tile's
- * alignment when two disagree -> case 4 reads a rate, red. */
+ * alignment when two disagree -> case 4 reads a rate, red; a 64-symbol
+ * marker, or half the search, at that least -> case 5 refuses more, red. */
 static void
 sync_ber_case (size_t n_sym, long lag, size_t n_rx, int other, size_t run_at,
                size_t run_len, size_t flip_every, size_t period, double *out)
@@ -123,6 +126,38 @@ test_sync_ber (void)
      lags are an ambiguous record, not a rate */
   sync_ber_case (3000, 300, 1600, 0, 0, 0, 0, 900, r);
   DP_CHECK_MSG (r[0] != r[0], "two tiles at different lags: NAN");
+  /* 5. the least record is refused rarely: random data at 4 dB, counted,
+     through the same call the receivers' tests make */
+  {
+    enum
+    {
+      RECORDS = 2000,
+      LAG     = 20,
+      N       = DP_DSSS_SYNC_LEAST
+    };
+    const double sigma   = sqrt (0.5 * pow (10.0, -0.4));
+    uint32_t     st      = 0x3568u;
+    int          refused = 0;
+    for (int k = 0; k < RECORDS; k++)
+      {
+        double data[N + 2 * LAG];
+        float _Complex rx[N];
+        for (size_t i = 0; i < N + 2 * LAG; i++)
+          data[i] = (dp_xs32 (&st) >> 31) ? 1.0 : -1.0;
+        for (size_t i = 0; i < N; i++)
+          {
+            const double re = data[i + LAG] + sigma * dp_gauss (&st);
+            const double im = sigma * dp_gauss (&st);
+            rx[i]           = CMPLXF ((float)re, (float)im);
+          }
+        refused += isnan (dp_dsss_sync_ber (rx, N, data, N + 2 * LAG)) != 0;
+      }
+    printf ("  sync: %d of %d least records refused at 4 dB\n", refused,
+            RECORDS);
+    DP_CHECK_MSG (refused < RECORDS / 50, "under 2% of least records are");
+    sync_ber_case (400, 20, DP_DSSS_SYNC_LEAST - 1, 0, 0, 0, 0, 0, r);
+    DP_CHECK_MSG (r[0] != r[0], "a record under the least is NAN");
+  }
 }
 
 int

@@ -128,6 +128,14 @@ class TestDetectionFunctions(unittest.TestCase):
         else:
             self.assertIsInstance(result, float)
 
+    def test_det_threshold_f_dof_contract(self):
+        try:
+            result = module.det_threshold_f_dof(pfa=1.0, d1=1, d2=1)
+        except (ValueError, RuntimeError, OverflowError) as e:
+            self.skipTest(f"the kernel refused the synthetic arguments: {e}")
+        else:
+            self.assertIsInstance(result, float)
+
     def test_det_ratio_threshold_contract(self):
         try:
             result = module.det_ratio_threshold(pfa=1.0, n=1)

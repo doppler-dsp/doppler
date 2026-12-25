@@ -86,7 +86,7 @@ def notched_noise(rms, active_lo, active_hi, notch_lo, notch_hi, seed=0):
     )
     white = AWGN(seed, 1.0).generate(M)  # M = NAVG*N complex white samples
     spec = FFT(M, -1).execute_cf32(white) * keep  # FFT, mask band + notch
-    x = (FFT(M, 1).execute_cf32(spec) / M).real
+    x = FFT(M, 1).execute_cf32(spec).real  # its scale goes with the RMS below
     return x / np.sqrt(np.mean(x**2)) * rms
 
 

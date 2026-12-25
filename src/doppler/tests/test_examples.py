@@ -228,6 +228,9 @@ CONVERSIONS = {
     "np.asarray(LO(0.25).steps(8), dtype=np.complex64)": False,
     "np.asarray(LO(0.25).steps(8))": False,
     "np.ascontiguousarray(LO(0.25).steps(8))": False,
+    # An idle one beside a real one, on one line and in one chain.
+    "x = LO(0.25).steps(8); x.astype(np.complex64), x.astype(complex)": False,
+    "LO(0.25).steps(8).astype(np.complex64).astype(complex)": False,
     "LO(0.25).steps(8).astype(np.complex128)": True,
     "np.asarray([1.0, 2.0])": True,
     "np.ascontiguousarray(LO(0.25).steps(8)[::2])": True,

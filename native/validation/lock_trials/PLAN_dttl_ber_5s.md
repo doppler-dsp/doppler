@@ -240,11 +240,16 @@ it back), and it is measured directly:
     3 to 6. The constants' measurements are beside them in the trial.
 - A frame too short to be detected, some of those under 160 bits, is read at
     the lag of the frames either side when both were detected at one lag
-    (`payload_ber_align_between`), and refused when they differ
+    (`payload_ber_align_between`), and never when they differ
     (`payload_ber_align_between_slip`).
-- A refused frame is `unaligned`: lost, and in no error rate, since nothing
-    says where its bits are (`payload_ber_align_missing`,
-    `payload_ber_align_other_data`). A frame whose lag moved is flagged
+- A frame with neither lag is read where the finder below put it
+    (`payload_ber_align_by_finder`), and the summary counts these on a line
+    of their own. That place comes from the known bits, at the finder's own
+    false-frame rate, and never from the FECF or the truth. Leaving the
+    frame out would leave its bit errors out of the error rate.
+- A frame the finder did not place either (`payload_ber_align_random_out`)
+    is refused. A refused frame is `unaligned`: lost, and in no error rate, since nothing
+    says where its bits are (`payload_ber_align_missing`). A frame whose lag moved is flagged
     (`lag_flag`).
 - The recorded runs before #3978 took the best lag of +-4 about the last
     placed frame's instead.

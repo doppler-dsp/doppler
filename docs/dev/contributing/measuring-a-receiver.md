@@ -296,8 +296,11 @@ Rules for both:
     error, even if its FECF passes.
 - **Never lengthen a short frame, or turn it away for being short.** A 415
     frame can hold 64 bits. If its lag cannot be detected on its own symbols,
-    the trial reads it at the lag both neighbors share, or refuses it, and
-    counts how often it did so.
+    the trial reads it at the lag both neighbors share, or else where the
+    finder put it, and counts how often it did each. One that has no place at
+    all is refused and lost.
+- **Score a frame the finder places.** Leaving it out drops its bit errors
+    too, and the error rate looks better than it is.
 - **Count the refusals and the misses.** A frame nobody found is a lost frame,
     not a gap in the record. The 415 summary fails when more go missing than
     the predicted miss rate allows.
@@ -305,8 +308,9 @@ Rules for both:
 `make test-sweep` runs the failing cases: a frame mostly missing
 (`payload_ber_align_missing`), a slip after the opening
 (`payload_ber_mapping_slip`), a slip longer than the gap, which puts a frame
-in the wrong place (`payload_ber_align_long_slip`), and a truth nobody sent
-(`payload_ber_align_other_data`).
+in the wrong place (`payload_ber_align_long_slip`), a truth nobody sent
+(`payload_ber_align_other_data`), and random decisions, where nothing may be
+read (`payload_ber_align_random_out`).
 
 ______________________________________________________________________
 

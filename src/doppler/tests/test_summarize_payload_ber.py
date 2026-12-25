@@ -720,7 +720,8 @@ def test_finder_table(capsys: pytest.CaptureFixture[str]) -> None:
     """The finder's rows: each outcome in its own column, and the frame
     error rate over all of them. A frame whose opening came before the lock
     is in none, and a misplaced frame counts once even where its check
-    passed. Counting only the found frames would read 1 / 3."""
+    passed. Counting only the found frames would read 1 / 4. A frame read
+    where the finder put it has its own line, and is not a neighbors' one."""
     hdr = HDR.rstrip("\n") + (
         ",loss_bound,aligned,findable,found,found_lag,found_right,fecf\n"
     )
@@ -739,6 +740,7 @@ def test_finder_table(capsys: pytest.CaptureFixture[str]) -> None:
         2: [
             fr(4, "2,1,1,0,1,1"),  # at its neighbors' lag, 0
             fr(5, "2,1,1,3,0,0"),  # and not
+            fr(6, "3,1,1,5,1,1"),  # no other lag: read at the finder's
         ],
     }
     with tempfile.TemporaryDirectory() as d:
@@ -752,9 +754,10 @@ def test_finder_table(capsys: pytest.CaptureFixture[str]) -> None:
         with open(out) as f:
             per = list(csv.DictReader(f))
     spb.print_find_table({4: r})
-    assert "| 4 | 6 | 3 | 1 | 2 | 0 | 3 | 1 | 0.667 | 1 of 2 |" in (
-        capsys.readouterr().out
-    )
+    said = capsys.readouterr().out
+    assert "| 4 | 7 | 4 | 1 | 2 | 0 | 3 | 1 | 0.571 | 1 of 2 |" in said
+    assert "Read where the finder put them: 1 at 4 dB\n" in said
+    assert [p["find_read"] for p in per] == ["0", "1"]
     assert [p["find_misplaced"] for p in per] == ["1", "1"]
 
 

@@ -778,13 +778,19 @@ add_test(NAME payload_ber_mapping_late_slip
 # 980000-980030 at 10 dB: the receiver declares in the first scored
 # frame's own gap.
 # The alignment (doppler#3978): a frame's lag is detected on its own symbols
-# or refused, never the best of a set. On seed 980004 its 8,000-bit frame is
+# or refused, never the best of a set. A frame with no lag of its own or its
+# neighbors' is read where the finder put it, and --assert-by-finder counts
+# those: each is a frame the detection refused. On seed 980004 its 8,000-bit frame is
 # outputs 9197 to 17615:
 #   a slip of 10 symbols in its gap, and one of 300, past the search's own
 #   half-width: the lag is detected. The prediction moves with the outputs;
-#   most of the frame missing: refused, and the other two are read;
-#   a prediction 40 symbols off: detected, and refused by its time;
-#   bits nobody sent as the truth: every frame refused.
+#   most of the frame missing: refused, the finder has no place for it
+#   either, and the other two are read;
+#   a prediction 40 symbols off: detected, and refused by its time. The
+#   finder uses no prediction, so it reads all three;
+#   bits nobody sent as the truth: every detection refused. The finder's
+#   places read half wrong against them, and every frame is lost;
+#   random decisions: neither has a place, and every frame stays refused.
 # The finder (dp_s415_find_frame()) reads the decisions alone, on the same
 # records: --assert-found counts the frames it puts where the truth has them,
 # --assert-missed the one that is mostly gone, --assert-fecf-failed the one a
@@ -810,21 +816,24 @@ add_test(NAME payload_ber_align_missing
                  --start-on-edge
                  --esn0 10 --secs 10 --noiseless --slip 9300 --slip-len 8200
                  --assert-lost 1 --assert-unaligned 1
+                 --assert-by-finder 0
                  --assert-found 2 --assert-missed 1)
 add_test(NAME payload_ber_align_off_time
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
                  --esn0 10 --secs 10 --noiseless --pred-off 40
-                 --assert-lost 3 --assert-unaligned 3)
+                 --assert-lost 0 --assert-unaligned 0
+                 --assert-by-finder 3)
 add_test(NAME payload_ber_align_other_data
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
                  --esn0 10 --secs 10 --noiseless --other-data
-                 --assert-lost 3 --assert-unaligned 3
-                 --assert-misplaced 3)
+                 --assert-lost 3 --assert-unaligned 0
+                 --assert-by-finder 3 --assert-misplaced 3)
 # A frame too short to be detected, seed 980040's of 112 bits: read at the
 # lag its neighbors share, and delivered. The failing case drops one output
-# inside it (22959), so the neighbors differ and it is refused.
+# inside it (22959), so the neighbors differ. It is read where the finder
+# put it, and lost: its bits after the slip are wrong.
 add_test(NAME payload_ber_align_between
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980040
                  --esn0 10 --secs 10 --assert-between 1
@@ -841,7 +850,21 @@ add_test(NAME payload_ber_align_between_declared
 add_test(NAME payload_ber_align_between_slip
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980040
                  --esn0 10 --secs 10 --slip 22959 --assert-between 0
-                 --assert-lost 1 --assert-unaligned 1)
+                 --assert-lost 1 --assert-unaligned 0
+                 --assert-by-finder 1)
+# Seed 980003's 144-bit frame has no detected lag, and no frame before it in
+# the trial has one to share. The finder places it, and it is delivered.
+add_test(NAME payload_ber_align_by_finder
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980003
+                 --esn0 4 --secs 10 --assert-by-finder 1
+                 --assert-lost 0 --assert-unaligned 0
+                 --assert-found 5 --assert-misplaced 0)
+add_test(NAME payload_ber_align_random_out
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
+                 --start-on-edge
+                 --esn0 10 --secs 10 --noiseless --random-out
+                 --assert-by-finder 0 --assert-lost 3 --assert-unaligned 3
+                 --assert-missed 3)
 add_test(NAME payload_ber_polarity_declared
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
@@ -921,6 +944,7 @@ set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
                      payload_ber_align_other_data payload_ber_align_between
                      payload_ber_align_between_declared
                      payload_ber_align_between_slip
+                     payload_ber_align_by_finder payload_ber_align_random_out
                      payload_ber_polarity_declared
                      payload_ber_polarity_pre_decl
                      payload_ber_polarity_window

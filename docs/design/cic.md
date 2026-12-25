@@ -10,8 +10,9 @@ construction** — that is the whole reason it is cheap — and a fixed-point
 pipeline has an input budget that must be spent explicitly. This page is that
 budget.
 
-Fixed design parameters: `CIC_N = 4` stages, one-sample combs, `R` a power of
-two from 2 to `DP_CIC_R_MAX` = 2048, registers of `DP_CIC_REG_BITS` = 64 bits.
+Fixed design parameters: `DP_CIC_N = 4` stages, one-sample combs, `R` a power
+of two from 2 to `DP_CIC_R_MAX` = 2048, registers of `DP_CIC_REG_BITS` = 64
+bits.
 
 ______________________________________________________________________
 

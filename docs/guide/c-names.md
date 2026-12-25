@@ -12,8 +12,9 @@ needs the new names, and one script changes it.
 ## Change your program
 
 **1. Get the script.** It is two files, the script and its table of names,
-and needs Python 3.9 or later and nothing else. Put them in a folder of
-their own:
+and needs Python 3.9 or later and nothing else. They come with the first
+release that has the new names, the one after 0.93; the archive of an older
+release does not hold them. Put them in a folder of their own:
 
 <!-- doc-version:start -->
 

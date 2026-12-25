@@ -191,6 +191,10 @@ type = "double"
 doc = "Last block-averaged lock statistic: mean(2*(|on-time|^2-|mid|^2)/(|on-time|^2+|mid|^2)) over the configured avgs looks. This, not an error-vector magnitude, is the honest lock indicator -- a single cycle slip during acquisition drags a windowed EVM by 20 dB while the eye stays wide open at +0.75."
 
 [[ratesync.properties]]
+name = "lock_interval"
+type = "double"
+
+[[ratesync.properties]]
 name = "locked"
 type = "bool"
 doc = "Current timing-lock decision: True after the verify count of consecutive above-threshold decisions, False again after the drop count of consecutive below-threshold ones."

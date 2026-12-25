@@ -78,6 +78,9 @@ double dp_det_ratio_pd(int n, double pfa, double gamma, double phase_var);
 int dp_det_ratio_block_len(double gamma, double phase_var, double pfa,
                            double pd, int max_n);
 
+int dp_det_ratio_lock_len(double gamma, double phase_var, double pfa,
+                          double pd, double max_threshold, int max_n);
+
 double dp_det_pd_noncoherent(double snr, int n_coh, int n_noncoh,
                           double threshold);
 

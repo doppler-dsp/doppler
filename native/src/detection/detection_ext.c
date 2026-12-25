@@ -424,6 +424,26 @@ _bind_det_ratio_block_len (PyObject *self, PyObject *args, PyObject *kwds)
 }
 
 static PyObject *
+_bind_det_ratio_lock_len (PyObject *self, PyObject *args, PyObject *kwds)
+{
+  (void)self;
+  static char *_kwlist[]
+      = { "gamma", "phase_var", "pfa", "pd", "max_threshold", "max_n", NULL };
+  double gamma         = 0.0;
+  double phase_var     = 0.0;
+  double pfa           = 0.0;
+  double pd            = 0.0;
+  double max_threshold = 0.0;
+  int    max_n         = 0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "dddddi", _kwlist, &gamma,
+                                    &phase_var, &pfa, &pd, &max_threshold,
+                                    &max_n))
+    return NULL;
+  return PyLong_FromLong ((long)dp_det_ratio_lock_len (
+      gamma, phase_var, pfa, pd, max_threshold, max_n));
+}
+
+static PyObject *
 _bind_det_pd_noncoherent (PyObject *self, PyObject *args, PyObject *kwds)
 {
   (void)self;
@@ -1457,6 +1477,53 @@ static PyMethodDef detection_module_methods[] = {
     ">>> det_ratio_block_len(1.884, math.radians(4.50) ** 2, 1e-3, 0.99, "
     "10**7)\n"
     "43\n" },
+  { "det_ratio_lock_len", (PyCFunction)(void *)_bind_det_ratio_lock_len,
+    METH_VARARGS | METH_KEYWORDS,
+    "The least block that detects with probability pd and whose threshold\n"
+    "is no higher than max_threshold.\n"
+    "\n"
+    "Sizes a lock that a strong signal must be able to hold. The least block\n"
+    "that detects, det_ratio_block_len(), is a few terms on a strong signal,\n"
+    "and a short block needs a high threshold (the first example: 0.935 for\n"
+    "five terms), which a steady phase error keeps a good signal under for\n"
+    "ever. The ratio of a signal theta radians off is about `cos(2 theta)`,\n"
+    "so the threshold you allow says how far off it may sit. A longer block\n"
+    "has a lower threshold and detects no worse, so both conditions hold\n"
+    "from the returned length up.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "gamma : float\n"
+    "    Signal-to-noise ratio a term, linear, > 0.\n"
+    "phase_var : float\n"
+    "    Phase jitter, rad^2, >= 0.\n"
+    "pfa : float\n"
+    "    The false-alarm rate a block, in (0, 1).\n"
+    "pd : float\n"
+    "    The detection probability a block, in (0, 1).\n"
+    "max_threshold : float\n"
+    "    The highest threshold allowed, > 0. At 1 or more it asks nothing,\n"
+    "    and this is det_ratio_block_len().\n"
+    "max_n : int\n"
+    "    The longest block to consider (>= 2).\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "int\n"
+    "    The block length, 2 to max_n; 0 for an argument out of range, or\n"
+    "    when no block that long does both.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.detection import det_ratio_block_len, "
+    "det_ratio_lock_len\n"
+    ">>> from doppler.detection import det_ratio_threshold\n"
+    ">>> n = det_ratio_block_len(100.0, 1e-3, 1e-3, 0.99, 10**7)\n"
+    ">>> n, round(det_ratio_threshold(1e-3, n), 3)      # a strong signal\n"
+    "(5, 0.935)\n"
+    ">>> n = det_ratio_lock_len(100.0, 1e-3, 1e-3, 0.99, 0.5, 10**7)\n"
+    ">>> n, round(det_ratio_threshold(1e-3, n), 3)\n"
+    "(34, 0.498)\n" },
   { "det_pd_noncoherent", (PyCFunction)(void *)_bind_det_pd_noncoherent,
     METH_VARARGS | METH_KEYWORDS,
     "Detection probability for n_noncoh non-coherent looks.\n"

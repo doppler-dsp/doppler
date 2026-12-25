@@ -773,6 +773,7 @@ class Data:
     bn_grid: list = field(default_factory=list)
     bn_rows: list = field(default_factory=list)
     amps: list = field(default_factory=list)
+    intervals: list = field(default_factory=list)
     amp_rows: list = field(default_factory=list)
     #: Per-detector copies of the three axes a detector can move. The
     #: bare fields above stay Gardner's, so the sections that read one
@@ -1788,6 +1789,31 @@ def characterise() -> Data:
         f"`dttl_inphase` and {d.inphase_hold['dttl'][1]:.0%} with `dttl`."
     )
     R.md()
+    R.md("### 2.11 How often the lock decides")
+    R.md()
+    rng = np.random.default_rng(11)
+    x = (rng.standard_normal((40_000, 2)) @ [1, 1j]).astype(np.complex64)
+    for ted in ("gardner", "dttl", "dttl_inphase"):
+        rx = RateSync(sps=4.0, m=2, bn=0.01, ted=ted)
+        said, ends, was = rx.lock_interval, [], rx.lock_stat
+        for i in range(len(x)):
+            rx.steps(x[i : i + 1])
+            if rx.lock_stat != was:
+                was = rx.lock_stat
+                ends.append(i)
+        d.intervals.append((ted, float(np.mean(np.diff(ends))), said))
+    R.md(
+        "`lock_interval` is the time a sized verify count needs. Here it is "
+        "beside the samples between two changes of `lock_stat`, counted on "
+        "noise at 4 samples a symbol. The in-phase detector looks only at "
+        "transitions, so its interval is a mean."
+    )
+    R.md()
+    R.table(
+        ["detector", "samples between decisions", "`lock_interval`"],
+        [[f"`{t}`", f"{got:.1f}", f"{say:g}"] for t, got, say in d.intervals],
+    )
+
     return d
 
 
@@ -2562,6 +2588,12 @@ def limits(d: Data) -> None:
             "sync.mu",
         },
         "and they are e / ctrl / rate / lock / locked / mu",
+    )
+    worst = max(abs(got / say - 1) for _, got, say in d.intervals)
+    R.limit(
+        len(d.intervals) == 3 and worst < 0.05,
+        f"`lock_interval` is the samples between two lock decisions on every "
+        f"detector (worst {worst:.1%} off the count, a 5% limit)",
     )
 
 

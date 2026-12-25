@@ -223,20 +223,11 @@ dp_async_dsss_receiver_carrier_lock_n_noncoh (double cn0_dbhz,
       cn0_dbhz, chip_rate, code_len, segments);
   if (!(isfinite (var) && var > 0.0))
     return 0u;
-  const int b = dp_det_ratio_block_len (g, var, DP_ASYNC_DSSS_RX_CAR_LOCK_PFA,
-                                        DP_ASYNC_DSSS_RX_CAR_LOCK_PD,
-                                        (int)DP_CARRIER_NDA_BLOCK_MAX_LEN);
-  if (b <= 0)
-    return 0u;
-  /* A block sized for detection alone is two looks on a strong signal, whose
-     threshold is 0.998: a ramp's few degrees of steady lag never pass it.
-     Long enough, then, that the level asked for is no higher than the symbol
-     lock's. */
-  int n = b;
-  while (dp_det_ratio_threshold (DP_ASYNC_DSSS_RX_CAR_LOCK_PFA, n)
-         > DP_ASYNC_DSSS_RX_LOCK_UP)
-    n++;
-  return (uint32_t)n;
+  /* No higher a level than the symbol lock's, or a ramp's few degrees of
+     steady lag keep a strong signal under it. */
+  return (uint32_t)dp_det_ratio_lock_len (
+      g, var, DP_ASYNC_DSSS_RX_CAR_LOCK_PFA, DP_ASYNC_DSSS_RX_CAR_LOCK_PD,
+      DP_ASYNC_DSSS_RX_LOCK_UP, (int)DP_CARRIER_NDA_BLOCK_MAX_LEN);
 }
 
 /* The share of a rectangular chip's power inside a band of @p spc chip rates:
@@ -271,11 +262,6 @@ adr_size_sym_lock (double cn0_dbhz, double symbol_rate, double spc,
   const double pfa = DP_ASYNC_DSSS_RX_SYM_LOCK_PFA;
   if (!(isfinite (g) && g > 0.0))
     return 0;
-  /* Never so short that the level asked for passes DP_ASYNC_DSSS_RX_LOCK_UP:
-     carrier_lock_n_noncoh()'s floor, for its reason. */
-  int least = 2;
-  while (dp_det_ratio_threshold (pfa, least) > DP_ASYNC_DSSS_RX_LOCK_UP)
-    least++;
   /* Two misses in a row: the run DP_ASYNC_DSSS_RX_SYM_LOCK_RUNS was counted
      for. The looks in the span depend on the length; it settles at once. */
   int len = 64;
@@ -285,12 +271,12 @@ adr_size_sym_lock (double cn0_dbhz, double symbol_rate, double spc,
       const double miss
           = sqrt (DP_ASYNC_DSSS_RX_LOCK_DROP / DP_ASYNC_DSSS_RX_LOCK_TESTS
                   / DP_ASYNC_DSSS_RX_SYM_LOCK_RUNS / looks);
-      len = dp_det_ratio_block_len (g, var, pfa, 1.0 - miss,
-                                    (int)DP_CARRIER_NDA_BLOCK_MAX_LEN);
+      len = dp_det_ratio_lock_len (g, var, pfa, 1.0 - miss,
+                                   DP_ASYNC_DSSS_RX_LOCK_UP,
+                                   (int)DP_CARRIER_NDA_BLOCK_MAX_LEN);
       if (len <= 0)
         return 0;
     }
-  len   = len < least ? least : len;
   *blk  = (uint32_t)len;
   *down = 2;
   *up   = (uint32_t)dp_det_verify_count (
@@ -699,29 +685,57 @@ adr_free_refine_chain (dp_async_dsss_receiver_state_t *s)
 
 static int adr_tlm_attach (dp_async_dsss_receiver_state_t *s);
 
+/* The carrier loop, configured: carrier_nda at M = 2 through its composition
+   API. The receiver wipes each period (dp_lo_mix_down) and hands it the Dll's
+   window sum once a period (dp_carrier_nda_update), so its update period is
+   the period's samples, and its arm (sps 8, n 1) is never stepped. The unit
+   denominator divides the error by the window sum's signal power, averaged at
+   DP_ASYNC_DSSS_RX_CAR_DEN_ALPHA less the Dll's window noise, clamped below at
+   the design point's share (car_gamma). The lock is the ratio of sums of
+   I^2 - Q^2 over I^2 + Q^2 on blocks of car_blk updates (never 0: create()
+   refuses a design it cannot size), at Pfa DP_ASYNC_DSSS_RX_CAR_LOCK_PFA.
+   Every option is a valid configuration create() vouched for, so a refusal
+   here is a defect. @p up and @p down are the lock's verify counts. */
+static void
+adr_init_carrier (const dp_async_dsss_receiver_state_t *s,
+                  dp_carrier_nda_state_t *car, double norm_freq, uint32_t up,
+                  uint32_t down)
+{
+  /* Zeroed first, padding included: the loop is copied into car_held whole,
+     and both blobs are whole-struct snapshots. */
+  memset (car, 0, sizeof *car);
+  dp_carrier_nda_init (car, s->bn_carrier, 0.707, norm_freq, 8, 1, 2);
+  if (dp_carrier_nda_set_update_period (car, (double)s->tsamps) != DP_OK
+      || dp_carrier_nda_set_denominator (car, DP_ASYNC_DSSS_RX_CAR_DEN_ALPHA,
+                                         s->car_gamma)
+             != DP_OK
+      || dp_carrier_nda_set_block_lock (
+             car, s->car_blk, DP_ASYNC_DSSS_RX_CAR_LOCK_PFA, up, down)
+             != DP_OK)
+    abort ();
+}
+
 /* The verify counts of the code, carrier and timing locks: the three tests of
  * `locked` beside the symbol lock, at three quarters of its false-drop budget.
- * dp_lock_combine_size() sets them from how often each flag decides and how
- * often a decision misses (DP_ASYNC_DSSS_RX_*_LOCK_MISS). The carrier's are
- * kept for adr_seed_track_chain(), which builds that loop. @p code_s is
+ * dp_lock_combine_size() sets them from how often each flag decides, which
+ * the loops say, and how often a decision misses
+ * (DP_ASYNC_DSSS_RX_*_LOCK_MISS). The carrier's are kept for
+ * adr_seed_track_chain(), which builds that loop. @p code_s is
  * seconds a decision of the code lock, 0 where it keeps the DLL's own rule. */
 static void
 adr_size_loop_locks (dp_async_dsss_receiver_state_t *s, double code_s,
                      dp_dll_state_t *dll, dp_mpsk_receiver_state_t *rx)
 {
-  dp_lockdet_state_t  car  = { 0 };
+  dp_carrier_nda_state_t car; /* the loop as it will be, for its interval */
+  adr_init_carrier (s, &car, 0.0, 1, 1);
   dp_lockdet_state_t *sync = &rx->l.timing.lock;
-  /* BPSK's looks at transitions only, half of random data's symbols. */
-  const double per_look
-      = rx->l.timing.ted == DP_RATESYNC_TED_DTTL_INPHASE ? 2 : 1;
-  const double sync_s = per_look * (double)rx->l.timing.avgs / s->symbol_rate;
-  const double car_s = (double)s->car_blk * (double)s->code_len / s->chip_rate;
-  dp_lockdet_init (&car, 0.0, 0.0, 1, 1); /* its thresholds are not read */
-  if (dp_lockdet_set_rates (&car, car_s, DP_ASYNC_DSSS_RX_CAR_LOCK_MISS,
-                            DP_ASYNC_DSSS_RX_CAR_LOCK_PFA)
+  if (dp_lockdet_set_rates (
+          &car.lockdet, dp_carrier_nda_get_lock_interval (&car),
+          DP_ASYNC_DSSS_RX_CAR_LOCK_MISS, DP_ASYNC_DSSS_RX_CAR_LOCK_PFA)
           != DP_OK
-      || dp_lockdet_set_rates (sync, sync_s, DP_ASYNC_DSSS_RX_SYNC_LOCK_MISS,
-                               DP_RATESYNC_LOCK_PFA)
+      || dp_lockdet_set_rates (
+             sync, dp_ratesync_loop_lock_interval (&rx->l.timing),
+             DP_ASYNC_DSSS_RX_SYNC_LOCK_MISS, DP_RATESYNC_LOCK_PFA)
              != DP_OK
       || (code_s > 0.0
           && dp_lockdet_set_rates (&dll->lock, code_s,
@@ -729,8 +743,11 @@ adr_size_loop_locks (dp_async_dsss_receiver_state_t *s, double code_s,
                                    DP_ASYNC_DSSS_RX_CODE_LOCK_PFA)
                  != DP_OK))
     abort (); /* three constants, over times create() vouched for */
+  /* Each with the rate of what its interval counts. */
   const dp_lock_flag_t flags[]
-      = { { &car, 1.0 }, { sync, 1.0 }, { &dll->lock, 1.0 } };
+      = { { &car.lockdet, s->chip_rate * (double)s->spc },
+          { sync, s->symbol_rate },
+          { &dll->lock, 1.0 } };
   const size_t           n = code_s > 0.0 ? 3 : 2;
   const dp_lock_budget_t budget
       = { .span    = DP_ASYNC_DSSS_RX_LOCK_SPAN_S,
@@ -739,8 +756,8 @@ adr_size_loop_locks (dp_async_dsss_receiver_state_t *s, double code_s,
           .declare = DP_ASYNC_DSSS_RX_LOCK_DECLARE };
   if (dp_lock_combine_size (flags, n, &budget).status != DP_OK)
     abort (); /* no miss rate here is one a run cannot beat */
-  s->car_up   = car.n_up;
-  s->car_down = car.n_down;
+  s->car_up   = car.lockdet.n_up;
+  s->car_down = car.lockdet.n_down;
 }
 
 /* Allocate a live-tracking chain (Dll/RateConverter/MpskReceiver) for a
@@ -1354,34 +1371,10 @@ adr_seed_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
    * one full-period error; a per-partial cadence would shrink each update's
    * integration by `segments`, too weak/noisy to steer a clean carrier
    * estimate. Pure PLL, no FLL (bn_fll = 0 below). */
-  double front_end_rate = s->chip_rate * (double)s->spc;
-  /* carrier_nda at M = 2 through its composition API: the receiver wipes
-     each period (dp_lo_mix_down) and hands it the Dll's window sum
-     once a period (dp_carrier_nda_update), so its update period is the
-     period's samples, and its arm (sps 8, n 1) is never stepped. The unit
-     denominator divides the error by the window sum's signal power,
-     averaged at DP_ASYNC_DSSS_RX_CAR_DEN_ALPHA less the Dll's window noise,
-     clamped below at the design point's share (car_gamma). The lock is the
-     ratio of sums of I^2 - Q^2 over I^2 + Q^2 on blocks of car_blk
-     updates (never 0: create() refuses a design it cannot size), at Pfa
-     DP_ASYNC_DSSS_RX_CAR_LOCK_PFA, with adr_size_loop_locks()'s counts. Every
-     option is a valid configuration create() vouched for, so a refusal
-     here is a defect. */
-  /* Zeroed first, padding included: the loop is copied into car_held whole,
-     and both blobs are whole-struct snapshots. */
-  const dp_carrier_nda_tlm_t tlm = s->car.tlm;
-  memset (&s->car, 0, sizeof s->car);
-  dp_carrier_nda_init (&s->car, s->bn_carrier, 0.707,
-                       doppler_hz_est / front_end_rate, 8, 1, 2);
-  if (dp_carrier_nda_set_update_period (&s->car, (double)s->tsamps) != DP_OK
-      || dp_carrier_nda_set_denominator (
-             &s->car, DP_ASYNC_DSSS_RX_CAR_DEN_ALPHA, s->car_gamma)
-             != DP_OK
-      || dp_carrier_nda_set_block_lock (&s->car, s->car_blk,
-                                        DP_ASYNC_DSSS_RX_CAR_LOCK_PFA,
-                                        s->car_up, s->car_down)
-             != DP_OK)
-    abort ();
+  double                     front_end_rate = s->chip_rate * (double)s->spc;
+  const dp_carrier_nda_tlm_t tlm            = s->car.tlm;
+  adr_init_carrier (s, &s->car, doppler_hz_est / front_end_rate, s->car_up,
+                    s->car_down); /* adr_size_loop_locks()'s counts */
   s->car.tlm  = tlm;
   s->car_held = s->car;
 

@@ -518,6 +518,12 @@ dp_carrier_nda_get_block_thresh (const dp_carrier_nda_state_t *state)
   return state->blk_thr;
 }
 
+double
+dp_carrier_nda_get_lock_interval (const dp_carrier_nda_state_t *state)
+{
+  return state->t_upd * (double)state->blk_len;
+}
+
 void
 dp_carrier_nda_hold (dp_carrier_nda_state_t *state)
 {

@@ -640,6 +640,13 @@ extern "C"
                                          double up_thresh, double down_thresh,
                                          uint32_t n_up, uint32_t n_down);
 
+  /** @brief Symbols between two decisions of the lock; see
+   *         dp_ratesync_get_lock_interval(), which gives it in samples.
+   *  @param l  Must be non-NULL.
+   *  @return The looks a decision takes; twice that with "dttl_inphase",
+   *          whose looks are transitions, half of random data's symbols. */
+  double dp_ratesync_loop_lock_interval (const dp_ratesync_loop_t *l);
+
   /** @brief Register the six timing probes; see dp_ratesync_set_telemetry(),
    *         which forwards here. NULL @p tlm detaches.
    *  @param l       Must be non-NULL.
@@ -1364,6 +1371,22 @@ extern "C"
    *  @return Mean lock_signal over the last completed block of avgs
    *          looks; 0.0 until the first block completes. */
   double dp_ratesync_get_lock_stat (const dp_ratesync_state_t *state);
+
+  /** @brief Input samples between two decisions of the lock.
+   *
+   *  What dp_lockdet_set_rates() asks for as `interval`, to size the verify
+   *  counts in time. With the "dttl_inphase" detector only a transition is a
+   *  look, so it is the mean over random data: data that change sign less
+   *  often decide less often.
+   *  @param state  Must be non-NULL.
+   *  @return The samples, at the nominal samples a symbol.
+   *  @code
+   *  >>> from doppler.track import RateSync
+   *  >>> RateSync(sps=4.0, m=2, bn=0.01).lock_interval   # 133 looks
+   *  532.0
+   *
+   *  @endcode */
+  double dp_ratesync_get_lock_interval (const dp_ratesync_state_t *state);
 
   /** @brief Current lock decision (1 = locked), verify-counted.
    *

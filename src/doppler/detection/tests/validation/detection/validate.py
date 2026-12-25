@@ -41,6 +41,10 @@ from doppler.detection import (
     det_pfa_cell,
     det_q_inv,
     det_rate_interval,
+    det_ratio_block_len,
+    det_ratio_lock_len,
+    det_ratio_pd,
+    det_ratio_threshold,
     det_snr,
     det_snr_power,
     det_threshold,
@@ -105,6 +109,9 @@ class Data:
     f_ratio_monotone: bool = False
     est_quality_rows: list[list[str]] = field(default_factory=list)
     est_rel_16: float = 0.0
+    lock_len: list[tuple[float, int, int, float, float]] = field(
+        default_factory=list
+    )
     sens_db_16: float = 0.0
     sens_db_halves: bool = False
     budget_rows: list[list[str]] = field(default_factory=list)
@@ -289,6 +296,7 @@ def characterise() -> Data:
     _sec_identities(d)
     _sec_boundaries(d)
     _sec_rate_interval(d)
+    _sec_lock_len(d)
     return d
 
 
@@ -499,6 +507,47 @@ def _sec_noncoherent(d: Data) -> None:
         "belongs to `acq`, so moving it is not this report's call."
     )
     R.md()
+
+
+def _sec_lock_len(d: Data) -> None:
+    R.md("### 2.10 A lock block a strong signal can hold")
+    R.md()
+    R.md(
+        "`det_ratio_block_len` gives the shortest block that detects, which "
+        "on a strong signal is a few terms, at a threshold a steady phase "
+        "error can keep it under. `det_ratio_lock_len` also keeps "
+        "the threshold at or below a level the caller names, 0.5 here. "
+        "`pfa` is 1e-3, `pd` 0.99 and the jitter 0.005 rad^2."
+    )
+    R.md()
+    rows = []
+    for g in (1.0, 1.884, 2.397, 10.0, 100.0, 1000.0):
+        b = det_ratio_block_len(g, 0.005, 1e-3, 0.99, 10**6)
+        n = det_ratio_lock_len(g, 0.005, 1e-3, 0.99, 0.5, 10**6)
+        t = det_ratio_threshold(1e-3, n)
+        p = det_ratio_pd(n, 1e-3, g, 0.005)
+        d.lock_len.append((g, b, n, t, p))
+        rows.append(
+            [
+                f"{g:g}",
+                str(b),
+                f"{det_ratio_threshold(1e-3, b):.3f}",
+                str(n),
+                f"{t:.3f}",
+                f"{p:.4f}",
+            ]
+        )
+    R.table(
+        [
+            "SNR a term",
+            "shortest that detects",
+            "its threshold",
+            "`det_ratio_lock_len`",
+            "its threshold",
+            "its Pd",
+        ],
+        rows,
+    )
 
 
 def _sec_fratio(d: Data) -> None:
@@ -1605,6 +1654,19 @@ def limits(d: Data) -> None:
         f"{d.rate_cover[0]:.3f} to {d.rate_cover[1]:.3f} of the time, "
         f"averaged over rates 0.01 to 0.99, at 10 to 1000 trials (the normal "
         f"approximation: down to {d.rate_cover_normal:.3f})",
+    )
+    # The least: one shorter fails to detect or needs a higher threshold.
+    R.limit(
+        len(d.lock_len) == 6
+        and all(
+            n >= b
+            and t <= 0.5
+            and p >= 0.99
+            and (n == b or det_ratio_threshold(1e-3, n - 1) > 0.5)
+            for _, b, n, t, p in d.lock_len
+        ),
+        "det_ratio_lock_len gives the shortest block that both detects at "
+        "`pd` and keeps its threshold at or under the level asked for",
     )
 
 

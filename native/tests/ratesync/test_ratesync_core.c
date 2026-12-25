@@ -2875,6 +2875,54 @@ test_settle (void)
   DP_CHECK (l.settle_on == 0);
 }
 
+/* dp_ratesync_get_lock_interval(): the samples between two decisions,
+ * counted on a clean stream of random data. Every symbol is a look for
+ * Gardner, a transition for the in-phase DTTL, whose count is a mean: within
+ * 5 of its standard errors. Sabotage: every detector at one look a symbol ->
+ * the DTTL row red by half. */
+static void
+test_lock_interval (void)
+{
+  const int teds[2]
+      = { DP_RATESYNC_TED_GARDNER, DP_RATESYNC_TED_DTTL_INPHASE };
+  size_t          n = 0;
+  float _Complex *x = _tx (4.0, 0.2, &n);
+  for (int t = 0; x && t < 2; t++)
+    {
+      dp_ratesync_state_t *s
+          = dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                                1024, 0.01, 0.707, teds[t]);
+      DP_CHECK (s != NULL);
+      if (!s)
+        break;
+      const double say = dp_ratesync_get_lock_interval (s);
+      float _Complex y[4];
+      double was   = dp_ratesync_get_lock_stat (s);
+      size_t first = 0, last = 0, decisions = 0;
+      for (size_t i = 0; i < n; i++)
+        {
+          (void)dp_ratesync_steps (s, x + i, 1, y, 4);
+          const double now = dp_ratesync_get_lock_stat (s);
+          if (now == was)
+            continue;
+          was  = now;
+          last = i;
+          if (!decisions++)
+            first = i;
+        }
+      DP_CHECK (decisions > 10);
+      const double got = (double)(last - first) / (double)(decisions - 1);
+      /* A look every other symbol is geometric: mean 2, variance 2. */
+      const double sd = t ? 4.0 * sqrt (2.0 * (double)s->loop.avgs) : 4.0;
+      printf ("  lock interval, %s: %.1f samples counted, %.1f said\n",
+              t ? "dttl_inphase" : "gardner", got, say);
+      DP_CHECK (fabs (got - say) < 5.0 * sd / sqrt ((double)(decisions - 1)));
+      dp_ratesync_destroy (s);
+    }
+  DP_CHECK (x != NULL);
+  free (x);
+}
+
 int
 main (int argc, char **argv)
 {
@@ -2910,6 +2958,7 @@ main (int argc, char **argv)
   test_lock_time_hysteresis ();
   test_settle_rule ();
   test_settle ();
+  test_lock_interval ();
   test_settle_time ();
   test_settle_time_from_an_offset ();
   test_seed ();

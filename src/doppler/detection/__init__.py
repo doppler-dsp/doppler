@@ -39,6 +39,7 @@ from .detection import (  # noqa: E402
     det_q_inv,
     det_rate_interval,
     det_ratio_block_len,
+    det_ratio_lock_len,
     det_ratio_pd,
     det_ratio_threshold,
     det_size_onmid,
@@ -97,4 +98,5 @@ __all__ = [
     "det_threshold_f_dof",
     "DetRate",
     "det_rate_interval",
+    "det_ratio_lock_len",
 ]

@@ -78,6 +78,7 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 |  double | [**dp\_carrier\_nda\_get\_bn**](#function-dp_carrier_nda_get_bn) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Loop noise bandwidth currently in use._  |
 |  double | [**dp\_carrier\_nda\_get\_last\_error**](#function-dp_carrier_nda_get_last_error) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Last phase error from the M-th-power discriminator, raw._  |
 |  double | [**dp\_carrier\_nda\_get\_lock**](#function-dp_carrier_nda_get_lock) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Lock-signal EMA: Re((z/\|z\|)^M) smoothed per sample by DP\_CARRIER\_NDA\_LOCK\_ALPHA._  |
+|  double | [**dp\_carrier\_nda\_get\_lock\_interval**](#function-dp_carrier_nda_get_lock_interval) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Samples between two decisions of the block lock._  |
 |  [**dp\_lockdet\_rule\_t**](structdp__lockdet__rule__t.md) | [**dp\_carrier\_nda\_get\_lock\_rule**](#function-dp_carrier_nda_get_lock_rule) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_The lock decision's rule (thresholds and verify counts)._  |
 |  int | [**dp\_carrier\_nda\_get\_locked**](#function-dp_carrier_nda_get_locked) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Current lock decision (1 = locked, 0 = not), with the configured verify-count / hysteresis rule applied (see dp\_carrier\_nda\_configure\_lock)._  |
 |  int | [**dp\_carrier\_nda\_get\_m**](#function-dp_carrier_nda_get_m) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Constellation order the discriminator strips._  |
@@ -637,6 +638,51 @@ double dp_carrier_nda_get_lock (
 **Returns:**
 
 Value from -1 to 1; ~1 at lock, zero-mean (sd DP\_CARRIER\_NDA\_LOCK\_NORM\_SD) with no carrier; 0 after create/reset. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_nda\_get\_lock\_interval 
+
+_Samples between two decisions of the block lock._ 
+```C++
+double dp_carrier_nda_get_lock_interval (
+    const dp_carrier_nda_state_t * state
+) 
+```
+
+
+
+A block's updates times the update period: what [**dp\_lockdet\_set\_rates()**](lockdet__core_8h.md#function-dp_lockdet_set_rates) asks for as `interval`, to size the verify counts in time. 
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The samples; 0 when the EMA decides, whose decisions repeat one another and are not sized by a count. 
+```C++
+>>> from doppler.track import CarrierNda
+>>> c = CarrierNda(bn=0.005, m=2)
+>>> c.lock_interval
+0.0
+>>> c.set_update_period(3500.0)
+>>> c.set_block_lock(34, 1e-3, 3, 7)
+>>> c.lock_interval
+119000.0
+```
+ 
 
 
 

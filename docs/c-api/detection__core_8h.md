@@ -74,6 +74,7 @@ _Detection-theory utilities for the amplitude-ratio test statistic._ [More...](#
 |  double | [**dp\_det\_q\_inv**](#function-dp_det_q_inv) (double p) <br>_Upper-tail quantile of the standard normal: the eta with Q(eta) = p._  |
 |  [**dp\_det\_rate\_t**](structdp__det__rate__t.md) | [**dp\_det\_rate\_interval**](#function-dp_det_rate_interval) (double successes, double trials, double conf) <br>_The interval on a rate measured over a FIXED number of trials._  |
 |  int | [**dp\_det\_ratio\_block\_len**](#function-dp_det_ratio_block_len) (double gamma, double phase\_var, double pfa, double pd, int max\_n) <br>_The least block whose ratio of sums detects with probability_ `pd` _at its exact threshold for_`pfa` _._ |
+|  int | [**dp\_det\_ratio\_lock\_len**](#function-dp_det_ratio_lock_len) (double gamma, double phase\_var, double pfa, double pd, double max\_threshold, int max\_n) <br>_The least block that detects with probability_ `pd` _and whose threshold is no higher than_`max_threshold` _._ |
 |  double | [**dp\_det\_ratio\_pd**](#function-dp_det_ratio_pd) (int n, double pfa, double gamma, double phase\_var) <br>_The probability that a block's ratio of sums exceeds its threshold under signal, exact for a Gaussian phase jitter._  |
 |  double | [**dp\_det\_ratio\_threshold**](#function-dp_det_ratio_threshold) (double pfa, int n) <br>_The threshold on a block's ratio of sums_ `R = sum(I^2 - Q^2) / sum(I^2 + Q^2)` _at a false-alarm rate, exact on noise._ |
 |  [**dp\_det\_onmid\_t**](structdp__det__onmid__t.md) | [**dp\_det\_size\_onmid**](#function-dp_det_size_onmid) (double mean, double var, double pfa, double pd, double budget) <br>_Size a two-sample (on-time and mid) block lock._  |
@@ -892,6 +893,64 @@ The block length, 2 to `max_n`; 0 for an argument out of range, or when no block
 34
 >>> det_ratio_block_len(1.884, math.radians(4.50) ** 2, 1e-3, 0.99, 10**7)
 43
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_det\_ratio\_lock\_len 
+
+_The least block that detects with probability_ `pd` _and whose threshold is no higher than_`max_threshold` _._
+```C++
+int dp_det_ratio_lock_len (
+    double gamma,
+    double phase_var,
+    double pfa,
+    double pd,
+    double max_threshold,
+    int max_n
+) 
+```
+
+
+
+Sizes a lock that a strong signal must be able to hold. The least block that detects, det\_ratio\_block\_len(), is a few terms on a strong signal, and a short block needs a high threshold (the first example: 0.935 for five terms), which a steady phase error keeps a good signal under for ever. The ratio of a signal `theta` radians off is about `cos(2 theta)`, so the threshold you allow says how far off it may sit. A longer block has a lower threshold and detects no worse, so both conditions hold from the returned length up.
+
+
+
+
+**Parameters:**
+
+
+* `gamma` Signal-to-noise ratio a term, linear, &gt; 0. 
+* `phase_var` Phase jitter, rad^2, &gt;= 0. 
+* `pfa` The false-alarm rate a block, in (0, 1). 
+* `pd` The detection probability a block, in (0, 1). 
+* `max_threshold` The highest threshold allowed, &gt; 0. At 1 or more it asks nothing, and this is det\_ratio\_block\_len(). 
+* `max_n` The longest block to consider (&gt;= 2). 
+
+
+
+**Returns:**
+
+The block length, 2 to `max_n`; 0 for an argument out of range, or when no block that long does both.
+
+
+
+```C++
+>>> from doppler.detection import det_ratio_block_len, det_ratio_lock_len
+>>> from doppler.detection import det_ratio_threshold
+>>> n = det_ratio_block_len(100.0, 1e-3, 1e-3, 0.99, 10**7)
+>>> n, round(det_ratio_threshold(1e-3, n), 3)      # a strong signal
+(5, 0.935)
+>>> n = det_ratio_lock_len(100.0, 1e-3, 1e-3, 0.99, 0.5, 10**7)
+>>> n, round(det_ratio_threshold(1e-3, n), 3)
+(34, 0.498)
 ```
  
 

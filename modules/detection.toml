@@ -275,6 +275,34 @@ name = "max_n"
 type = "int"
 
 [[module.detection.functions]]
+name = "det_ratio_lock_len"
+return_type = "int"
+
+[[module.detection.functions.params]]
+name = "gamma"
+type = "double"
+
+[[module.detection.functions.params]]
+name = "phase_var"
+type = "double"
+
+[[module.detection.functions.params]]
+name = "pfa"
+type = "double"
+
+[[module.detection.functions.params]]
+name = "pd"
+type = "double"
+
+[[module.detection.functions.params]]
+name = "max_threshold"
+type = "double"
+
+[[module.detection.functions.params]]
+name = "max_n"
+type = "int"
+
+[[module.detection.functions]]
 name = "det_pd_noncoherent"
 return_type = "double"
 

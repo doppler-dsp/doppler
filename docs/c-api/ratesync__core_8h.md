@@ -93,6 +93,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  int | [**dp\_ratesync\_get\_clipped**](#function-dp_ratesync_get_clipped) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Has the cascade's CIC stage clipped its input since the last reset? Forwarded from the RateConverter: a CIC bounds its input to its full scale (DP\_CIC\_PAPR\_WIDE as built) and clips silently at and past that, which no timing metric reveals. Always 0 when the plan has no CIC stage._  |
 |  double | [**dp\_ratesync\_get\_ctrl**](#function-dp_ratesync_get_ctrl) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Current per-input control deviation steering the strobe._  |
 |  int | [**dp\_ratesync\_get\_lifecycle**](#function-dp_ratesync_get_lifecycle) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Where the timing loop is: acquiring, tracking or coasting._  |
+|  double | [**dp\_ratesync\_get\_lock\_interval**](#function-dp_ratesync_get_lock_interval) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Input samples between two decisions of the lock._  |
 |  double | [**dp\_ratesync\_get\_lock\_stat**](#function-dp_ratesync_get_lock_stat) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Last block-averaged lock statistic (the eye-opening ratio)._  |
 |  int | [**dp\_ratesync\_get\_locked**](#function-dp_ratesync_get_locked) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_Current lock decision (1 = locked), verify-counted._  |
 |  int | [**dp\_ratesync\_get\_presence**](#function-dp_ratesync_get_presence) (const [**dp\_ratesync\_state\_t**](structdp__ratesync__state__t.md) \* state) <br>_The presence input as it stands._  |
@@ -108,6 +109,7 @@ _RateSync — symbol-timing recovery on a matched-filter rate cascade._ [More...
 |  void | [**dp\_ratesync\_loop\_decide**](#function-dp_ratesync_loop_decide) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, int was, int now) <br>_A lock decision's consequence for the state; called from_ [_**dp\_ratesync\_loop\_take\_output()**_](ratesync__core_8h.md#function-dp_ratesync_loop_take_output) _on a loop whose owner acquires._ |
 |  void | [**dp\_ratesync\_loop\_get\_state**](#function-dp_ratesync_loop_get_state) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, void \* blob) <br>_Serialize the loop's mutable state into_ `blob` _._ |
 |  void | [**dp\_ratesync\_loop\_init**](#function-dp_ratesync_loop_init) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, double sps, size\_t m, double bn, double zeta, int ted) <br>_Initialise a standalone timing loop._  |
+|  double | [**dp\_ratesync\_loop\_lock\_interval**](#function-dp_ratesync_loop_lock_interval) (const [**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l) <br>_Symbols between two decisions of the lock; see_ [_**dp\_ratesync\_get\_lock\_interval()**_](ratesync__core_8h.md#function-dp_ratesync_get_lock_interval) _, which gives it in samples._ |
 |  void | [**dp\_ratesync\_loop\_reset**](#function-dp_ratesync_loop_reset) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l) <br>_Re-seed the loop: integrator, strobe ring, lock detector and the prime countdown. Configuration and cascade geometry are kept._  |
 |  int | [**dp\_ratesync\_loop\_seed**](#function-dp_ratesync_loop_seed) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, double ahead, double rate, int set\_rate) <br>_Seed the loop: say where the symbol clock is and close on it._  |
 |  void | [**dp\_ratesync\_loop\_set\_acquisition**](#function-dp_ratesync_loop_set_acquisition) ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md) \* l, int on) <br>_Say whether the loop's owner acquires for it._  |
@@ -811,6 +813,46 @@ A dp\_ratesync\_lifecycle\_t; DP\_RATESYNC\_TRACKING always, with no acquisition
 
 
 
+### function dp\_ratesync\_get\_lock\_interval 
+
+_Input samples between two decisions of the lock._ 
+```C++
+double dp_ratesync_get_lock_interval (
+    const dp_ratesync_state_t * state
+) 
+```
+
+
+
+What [**dp\_lockdet\_set\_rates()**](lockdet__core_8h.md#function-dp_lockdet_set_rates) asks for as `interval`, to size the verify counts in time. With the "dttl\_inphase" detector only a transition is a look, so it is the mean over random data: data that change sign less often decide less often. 
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The samples, at the nominal samples a symbol. 
+```C++
+>>> from doppler.track import RateSync
+>>> RateSync(sps=4.0, m=2, bn=0.01).lock_interval   # 133 looks
+532.0
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_ratesync\_get\_lock\_stat 
 
 _Last block-averaged lock statistic (the eye-opening ratio)._ 
@@ -1346,6 +1388,40 @@ Sets the loop filter (update period = one symbol, so `bn` is normalised to the s
 * `bn` Loop noise bandwidth, normalised to the symbol rate. 
 * `zeta` Damping factor. 
 * `ted` A DP\_RATESYNC\_TED\_\* detector. 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ratesync\_loop\_lock\_interval 
+
+_Symbols between two decisions of the lock; see_ [_**dp\_ratesync\_get\_lock\_interval()**_](ratesync__core_8h.md#function-dp_ratesync_get_lock_interval) _, which gives it in samples._
+```C++
+double dp_ratesync_loop_lock_interval (
+    const dp_ratesync_loop_t * l
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `l` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The looks a decision takes; twice that with "dttl\_inphase", whose looks are transitions, half of random data's symbols. 
+
 
 
 

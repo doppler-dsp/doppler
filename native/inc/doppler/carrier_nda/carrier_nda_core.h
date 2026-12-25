@@ -1009,6 +1009,26 @@ dp_carrier_nda_loop_error (double pe)
    *  @return The threshold set_block_lock() derived, or 0. */
   double dp_carrier_nda_get_block_thresh (const dp_carrier_nda_state_t *state);
 
+  /** @brief Samples between two decisions of the block lock.
+   *
+   *  A block's updates times the update period: what dp_lockdet_set_rates()
+   *  asks for as `interval`, to size the verify counts in time.
+   *  @param state  Must be non-NULL.
+   *  @return The samples; 0 when the EMA decides, whose decisions repeat one
+   *          another and are not sized by a count.
+   *  @code
+   *  >>> from doppler.track import CarrierNda
+   *  >>> c = CarrierNda(bn=0.005, m=2)
+   *  >>> c.lock_interval
+   *  0.0
+   *  >>> c.set_update_period(3500.0)
+   *  >>> c.set_block_lock(34, 1e-3, 3, 7)
+   *  >>> c.lock_interval
+   *  119000.0
+   *
+   *  @endcode */
+  double dp_carrier_nda_get_lock_interval (const dp_carrier_nda_state_t *state);
+
   /** @brief The lock decision's rule (thresholds and verify counts).
    *  @param state  Must be non-NULL.
    *  @return The rule the lock detector holds. */

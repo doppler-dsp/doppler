@@ -155,6 +155,10 @@
  * count and, printed, at one fewer; `# carrier_lock_segments`: the
  * count at every segment count tried, with its delay.
  *
+ * `--lock-counts` prints only `# lock_counts`: the verify counts create()
+ * gives the code, carrier and timing locks, at the 415.1-B-1 floor and on
+ * six generic designs.
+ *
  * `--windows W` prints, a draw, the symbol errors in each of the first
  * PI_WINDOWS_N windows of W symbols from the hand-over (`# windows`): the
  * first symbol of the tracking generation the draw ends on, read at the
@@ -2800,10 +2804,63 @@ pi_design (const double fcs[2], const double esn0s[4])
       }
 }
 
+/* --lock-counts: the verify counts create() gives the code, carrier and
+   timing locks: the 415.1-B-1 floor at both carriers, then a generic
+   3 Mcps link at three symbol rates and two levels. */
+static void
+pi_lock_counts (void)
+{
+  static const struct
+  {
+    double fc, chip, sym, fs, esn0;
+  } d[] = {
+    { DP_CCSDS_415_FC_LO, 0, DP_CCSDS_415_SYM, 0, DP_CCSDS_415_FLOOR_ESN0_DB },
+    { DP_CCSDS_415_FC_HI, 0, DP_CCSDS_415_SYM, 0, DP_CCSDS_415_FLOOR_ESN0_DB },
+    { DP_CCSDS_415_FC_LO, 3e6, 1500, 6e6, 4 },
+    { DP_CCSDS_415_FC_LO, 3e6, 1500, 6e6, 10 },
+    { DP_CCSDS_415_FC_LO, 3e6, 2000, 6e6, 4 },
+    { DP_CCSDS_415_FC_LO, 3e6, 2000, 6e6, 10 },
+    { DP_CCSDS_415_FC_LO, 3e6, 2700, 6e6, 4 },
+    { DP_CCSDS_415_FC_LO, 3e6, 2700, 6e6, 10 },
+  };
+  uint8_t code[SF];
+  for (size_t i = 0; i < SF; i++)
+    code[i] = (uint8_t)(i & 1u);
+  printf ("# lock_counts\nfc_ghz,chip_mcps,sym_rate,esn0_db,flag,n_up,"
+          "n_down\n");
+  for (size_t i = 0; i < sizeof d / sizeof *d; i++)
+    {
+      const double chip
+          = d[i].chip > 0.0 ? d[i].chip : dp_ccsds_415_chip_rate (d[i].fc);
+      dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
+          code, SF, chip, d[i].sym, d[i].fs > 0.0 ? d[i].fs : pi_fs, 2,
+          d[i].esn0 + 10.0 * log10 (d[i].sym), 1e-3, 0.9, DP_CCSDS_415_SPAN_HZ,
+          4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000, d[i].fc, 0.0, false,
+          0.0, dp_s415_r_env (), true);
+      DP_CHECK_MSG (rx != NULL, "--lock-counts: the design is built");
+      if (!rx)
+        continue;
+      const struct
+      {
+        const char       *name;
+        dp_lockdet_rule_t r;
+      } f[] = {
+        { "code", dp_async_dsss_receiver_get_code_lock_rule (rx) },
+        { "car", dp_async_dsss_receiver_get_car_lock_rule (rx) },
+        { "demod_sync", dp_async_dsss_receiver_get_demod_sync_lock_rule (rx) },
+      };
+      for (size_t k = 0; k < sizeof f / sizeof *f; k++)
+        printf ("%.1f,%.4f,%.0f,%.0f,%s,%u,%u\n", d[i].fc / 1e9, chip / 1e6,
+                d[i].sym, d[i].esn0, f[k].name, f[k].r.n_up, f[k].r.n_down);
+      dp_async_dsss_receiver_destroy (rx);
+    }
+}
+
 int
 main (int argc, char **argv)
 {
   int         check = 0, emit = 0, design = 0, other_fs = 0;
+  int         lock_counts = 0;
   unsigned    draws = PI_DRAWS, shard = 0, shards = 1, spc = 0;
   double      secs = PI_DRAW_S, from_s = 0.0, to_s = PI_DRAW_S;
   const char *tlm_dir = NULL, *one = NULL;
@@ -2871,6 +2928,8 @@ main (int argc, char **argv)
         pi_windows = (size_t)strtoul (argv[++i], NULL, 10);
       else if (strcmp (argv[i], "--design") == 0)
         design = 1;
+      else if (strcmp (argv[i], "--lock-counts") == 0)
+        lock_counts = 1;
       else if (strcmp (argv[i], "--shard") == 0 && i + 1 < argc)
         DP_REQUIRE (sscanf (argv[++i], "%u/%u", &shard, &shards) == 2
                     && shards > 0 && shard < shards);
@@ -2977,6 +3036,11 @@ main (int argc, char **argv)
       emit_row (&d, sd);
       DP_TEST_EMIT_END ("validate_async_dsss_receiver_pullin --telemetry");
       DP_TEST_END ("validate_async_dsss_receiver_pullin --telemetry");
+    }
+  if (lock_counts)
+    {
+      pi_lock_counts ();
+      DP_TEST_END ("validate_async_dsss_receiver_pullin --lock-counts");
     }
   if (design)
     {

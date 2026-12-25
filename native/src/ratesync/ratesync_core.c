@@ -907,6 +907,19 @@ dp_ratesync_get_ctrl (const dp_ratesync_state_t *state)
 }
 
 double
+dp_ratesync_loop_lock_interval (const dp_ratesync_loop_t *l)
+{
+  return (l->ted == DP_RATESYNC_TED_DTTL_INPHASE ? 2.0 : 1.0)
+         * (double)l->avgs;
+}
+
+double
+dp_ratesync_get_lock_interval (const dp_ratesync_state_t *state)
+{
+  return dp_ratesync_loop_lock_interval (&state->loop) * state->loop.sps;
+}
+
+double
 dp_ratesync_get_lock_stat (const dp_ratesync_state_t *state)
 {
   return state->loop.lock_stat;

@@ -69,7 +69,7 @@ def main(limit: int = 500) -> None:
     # the flag. A plain Python handler is enough here, because the main
     # thread never blocks for long. One that blocks in recv() needs
     # Interrupt([signal.SIGINT]) instead, as receiver.py does.
-    stop = Interrupt(np.array([], dtype=np.int32))
+    stop = Interrupt([])
     signal.signal(signal.SIGINT, lambda *_: stop.interrupt())
 
     # Subjects of this run's own, so two runs cannot hear each other.

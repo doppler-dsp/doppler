@@ -2462,20 +2462,21 @@ pi_design (const double fcs[2], const double esn0s[4])
 {
   /* The use case's dynamics: the envelope on the 50 km grid and on the
      halved one, how far the maxima move, and R_env. */
-  dp_s415_pass_env_t pe[2];
-  dp_s415_pass_envelope (50.0, &pe[0]);
-  dp_s415_pass_envelope (25.0, &pe[1]);
+  const dp_pass_scope_t sc = dp_s415_scope ();
+  dp_pass_env_t         pe[2];
+  dp_pass_envelope (&sc, 50.0, &pe[0]);
+  dp_pass_envelope (&sc, 25.0, &pe[1]);
   printf ("# pass\nstep_km,passes,f2_raw_max_hz_s2,timing_max_hz_s,"
           "prop_max_hz_s,prop_pass_h_km,prop_pass_el_deg,prop_pass_fc_ghz,"
           "prop_pass_eps,rotation,r_env_hz_s,o2_lag_at_r_env_deg,"
           "o2_lag_at_prop_max_deg,res_f2_max_hz_s2");
-  for (int i = 0; i < DP_S415_PASS_BINS; i++)
+  for (int i = 0; i < DP_PASS_BINS; i++)
     printf (",env_%.0f",
-            (double)(i + 1) * DP_CCSDS_415_SPAN_HZ / DP_S415_PASS_BINS);
+            (double)(i + 1) * DP_CCSDS_415_SPAN_HZ / DP_PASS_BINS);
   printf ("\n");
   for (int g = 0; g < 2; g++)
     {
-      const double rot = dp_s415_pass_rotation (pe[g].v_min);
+      const double rot = dp_pass_rotation (pe[g].w_min);
       /* The order-2 lag at the rule's bn, the larger of the carriers'. */
       double lag_per = 0.0;
       for (int f = 0; f < 2; f++)
@@ -2494,7 +2495,7 @@ pi_design (const double fcs[2], const double esn0s[4])
               pe[g].prop_max, pe[g].prop_h_km, pe[g].prop_el_deg,
               pe[g].prop_fc / 1e9, pe[g].prop_eps, rot, r_env, lag_per * r_env,
               lag_per * pe[g].prop_max, pe[g].res_f2_max);
-      for (int i = 0; i < DP_S415_PASS_BINS; i++)
+      for (int i = 0; i < DP_PASS_BINS; i++)
         printf (",%.3f", pe[g].env[i]);
       printf ("\n");
     }

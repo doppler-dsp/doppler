@@ -58,6 +58,7 @@ Every member has a self-test, registered in CTest and run by `make test`:
 | `dp_air_test.h`      | `test_dp_air.c`                                            |
 | `dp_truth_test.h`    | none: the async receiver report's §2.12 reads its code     |
 | `dp_edge_test.h`     | `test_dp_edge.c`                                           |
+| `dp_pass_test.h`     | `test_dp_pass.c`                                           |
 | `dp_s415_test.h`     | `test_dp_air.c` §0, `test_dp_s415_draw.c`                  |
 | `dp_sym_test.h`      | `test_dp_sym.c`                                            |
 | `dp_ber_test.h`      | `test_dp_ber.c`                                            |

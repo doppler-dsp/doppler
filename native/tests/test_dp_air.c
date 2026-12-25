@@ -33,6 +33,7 @@
 #include "dp_air_test.h"
 #include "dp_dsss_test.h" /* dp_dsss_gold_1023 */
 #include "dp_edge_test.h"
+#include "dp_pass_test.h"
 #include "dp_rng_test.h"
 #include "dp_s415_test.h"
 #include "dp_test.h"
@@ -1279,6 +1280,65 @@ test_shared_prbs_refused (const uint8_t *code, const uint8_t *bits,
   return 0;
 }
 
+/* The truth follows a track's channel over a long pass (#1856, #3499): 60 s
+   about the peak of the fastest pass at 350 km, at 2.8 GHz, as a plain tone
+   (one code of +1 chips, no data), so the stream over the truth's carrier is
+   a constant. The channel's step is cut to 2^-32 of an input sample whatever
+   the sample rate, so the rate here is low and the drift is the real one.
+   The control is the truth without dp_air_note_lag()'s reading, the track's
+   own integral: it ends 33 cycles off. */
+static int
+check_track_lag (void)
+{
+  enum
+  {
+    BLK = 4000
+  };
+  const double   fs = 100e3, dur = 60.0, fc = DP_CCSDS_415_FC_HI;
+  static uint8_t ones[1023]; /* 0 is a +1 chip */
+  static float _Complex x[BLK];
+  dp_pass_t      p;
+  dp_air_track_t tr;
+  DP_REQUIRE (dp_pass_worst (&p, 350.0, 10.0));
+  dp_pass_track (&p, fc, -30.0, dur, NAN, &tr);
+  dp_air_emitter_t e = { .code          = ones,
+                         .code_len      = 1023,
+                         .chip_rate     = 24e3,
+                         .sym_rate      = 100.0,
+                         .carrier_hz    = fc,
+                         .cn0_dbhz      = 50.0,
+                         .code_only_sym = 1000,
+                         .frame_sym     = 1000,
+                         .seed          = 1u,
+                         .track         = &tr };
+  dp_air_t         a;
+  DP_REQUIRE (dp_air_init (&a, &e, 1, fs, NAN, 0u, BLK));
+  double worst = 0.0, off = 0.0, prev = 0.0;
+  for (size_t b = 0; b < (size_t)(dur * fs) / BLK; b++)
+    {
+      DP_REQUIRE (dp_air_next (&a, x, BLK));
+      for (size_t j = b ? 0 : 100; j < BLK; j += 100)
+        {
+          const uint64_t k   = (uint64_t)b * BLK + j;
+          const double   got = carg ((double _Complex)x[j]) / (2.0 * M_PI);
+          const double   r   = got - dp_air_truth (&a, 0, k).car_cycles;
+          const double   c   = got - dp_air_track_phase (&tr, (double)k / fs);
+          worst              = fmax (worst, fabs (r - floor (r + 0.5)));
+          off += c - prev - floor (c - prev + 0.5);
+          prev = c;
+        }
+    }
+  printf ("  a pass's truth over %.0f s at 2.8 GHz: within %.2e cycles of "
+          "the signal; the track's own integral ends %.2f cycles off\n",
+          dur, worst, off);
+  DP_CHECK_MSG (worst < 1e-3, "the truth is the signal's carrier phase");
+  DP_CHECK_MSG (fabs (off) > 10.0,
+                "control: without the channel's reading the truth is off");
+  dp_air_free (&a);
+  dp_pass_track_free (&tr);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -1721,7 +1781,8 @@ main (void)
       printf ("  car_hz: %.2e Hz from the phase derivative, %.2e Hz from the "
               "track\n",
               worst_hz, worst_track);
-      DP_CHECK (worst_hz < 1e-3 && worst_track == 0.0);
+      /* off the track by what the channel's step cuts and no more (#1856) */
+      DP_CHECK (worst_hz < 1e-3 && worst_track < DP_CCSDS_415_FC_LO * 0x1p-32);
     }
     printf (
         "  carrier track: %zu blocks, worst residual %.4f cycles, %zu over "
@@ -1740,6 +1801,7 @@ main (void)
   check_window_decision (code);
   check_stored_rate (code);
   check_position_drift ();
+  DP_REQUIRE (check_track_lag () == 0);
 
   free (x);
   DP_TEST_END ("test_dp_air");

@@ -1323,6 +1323,16 @@ target_include_directories(test_dp_edge PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
                                                 ${CMAKE_SOURCE_DIR}/native/tests)
 add_test(NAME test_dp_edge COMMAND test_dp_edge)
 
+# native/tests/dp_pass_test.h's satellite pass: its closed forms, the turning
+# Earth and the limits, each against an independent form.
+add_executable(test_dp_pass native/tests/test_dp_pass.c)
+target_link_libraries(test_dp_pass PRIVATE doppler_lib_static
+                                           ${DP_MATH_LIBRARY})
+target_include_directories(test_dp_pass PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                                ${CMAKE_SOURCE_DIR}/native/tests)
+target_compile_options(test_dp_pass PRIVATE -O2)
+add_test(NAME test_dp_pass COMMAND test_dp_pass)
+
 # native/tests/dp_s415_test.h's realistic draw at the 415.1-B-1 point
 # (#3359): one test per claim the draw decides, over the scene above.
 add_executable(test_dp_s415_draw native/tests/test_dp_s415_draw.c)

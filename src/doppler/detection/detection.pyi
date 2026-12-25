@@ -565,6 +565,7 @@ class SyncFinder:
         self,
         bits: npt.NDArray[np.uint8] | bytes | bytearray | memoryview,
         max_errors: int = 0,
+        span: int = 0,
     ) -> SyncHit:
         """Find the first marker in bits, either polarity.
 
@@ -576,12 +577,22 @@ class SyncFinder:
         Choose max_errors with `max_errors_for`, against the window this caller
         actually searches — the marker length is the wrong thing to halve.
 
+        A marker that repeats, such as an alternating run ahead of a start
+        word, is within tolerance before its true offset too. Give span the
+        length of the part that repeats: the search then compares that many
+        offsets after the first acceptable one and reports the one with the
+        fewest errors, the earliest on a tie. It never changes whether a marker
+        is found, so max_errors is chosen the same way.
+
         Parameters
         ----------
         bits : npt.NDArray[np.uint8] | bytes | bytearray | memoryview
             Unpacked bits, one per byte.
         max_errors : int, default 0
             Largest tolerated Hamming distance, in bits.
+        span : int, default 0
+            Offsets compared after the first acceptable one, for a marker that
+            repeats; 0 takes the first.
 
         Returns
         -------
@@ -598,6 +609,12 @@ class SyncFinder:
         >>> hit = SyncFinder(m).find(rx, max_errors=1)
         >>> hit.found, hit.offset, hit.inverted
         (1, 20, 1)
+        >>> # an alternating run ahead of a start word comes within 4 errors early
+        >>> m = np.array([1, 0] * 8 + [1, 1, 1, 0], dtype=np.uint8)
+        >>> rx = np.concatenate([np.zeros(20, np.uint8), m])
+        >>> f = SyncFinder(m)
+        >>> f.find(rx, max_errors=4).offset, f.find(rx, 4, span=16).offset
+        (13, 20)
 
         """
 

@@ -33,12 +33,16 @@ from doppler.detection.tests.validation.lock_combine import (
 from doppler.detection.tests.validation.lockdet import (
     validate as lockdet_validate,
 )
+from doppler.detection.tests.validation.syncword import (
+    validate as syncword_validate,
+)
 from doppler.tests._validation_common import assert_renders
 
 OBJECTS = {
     "detection": detection_validate,
     "lock_combine": lock_combine_validate,
     "lockdet": lockdet_validate,
+    "syncword": syncword_validate,
 }
 
 

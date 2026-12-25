@@ -337,6 +337,18 @@ dp_gnu_compile_options(validate_lock_combine_verify PRIVATE -O3)
 add_test(NAME validate_lock_combine_verify
          COMMAND validate_lock_combine_verify --check)
 
+# The sync word search's false alarms and its place, against the closed form
+# and against the search without a span.
+add_executable(validate_syncword_verify
+               ${CMAKE_CURRENT_SOURCE_DIR}/syncword_verify.c)
+target_include_directories(validate_syncword_verify
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_syncword_verify PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_syncword_verify PRIVATE -O3)
+add_test(NAME validate_syncword_verify
+         COMMAND validate_syncword_verify --check)
+
 add_executable(validate_mpsk_diff_penalty
                ${CMAKE_CURRENT_SOURCE_DIR}/mpsk_diff_penalty.c)
 target_include_directories(validate_mpsk_diff_penalty

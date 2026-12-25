@@ -64,6 +64,7 @@ _Frame synchronisation: find a known marker in a bit stream, and choose the thre
 |  [**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* | [**dp\_syncword\_create**](#function-dp_syncword_create) (const uint8\_t \* marker, size\_t marker\_len) <br>_Create a searcher for_ `marker` _._ |
 |  void | [**dp\_syncword\_destroy**](#function-dp_syncword_destroy) ([**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* state) <br>_Destroy a searcher and release all memory._  |
 |  [**dp\_syncword\_result\_t**](structdp__syncword__result__t.md) | [**dp\_syncword\_find**](#function-dp_syncword_find) ([**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* state, const uint8\_t \* bits, size\_t bits\_len, uint32\_t max\_errors) <br>_Find the first marker in_ `bits` _, either polarity._ |
+|  [**dp\_syncword\_result\_t**](structdp__syncword__result__t.md) | [**dp\_syncword\_find\_span**](#function-dp_syncword_find_span) ([**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* state, const uint8\_t \* bits, size\_t bits\_len, uint32\_t max\_errors, size\_t span) <br>_Find the first marker in_ `bits` _, either polarity._ |
 |  int | [**dp\_syncword\_max\_errors\_for**](#function-dp_syncword_max_errors_for) ([**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* state, size\_t window\_bits, double pfa) <br>_The largest tolerance whose false-frame rate over a search window still meets_ `pfa` _._ |
 |  double | [**dp\_syncword\_pfa**](#function-dp_syncword_pfa) ([**dp\_syncword\_state\_t**](structdp__syncword__state__t.md) \* state, uint32\_t max\_errors) <br>_Probability that ONE random offset false-hits this marker at a tolerance of_ `max_errors` _._ |
 
@@ -242,7 +243,7 @@ dp_syncword_result_t dp_syncword_find (
 The FIRST offset whose Hamming distance to the marker, or to its complement, is at most `max_errors`. First rather than best, because a best-match search has to see the whole stream before it can answer and a synchroniser reading a live capture cannot wait for that.
 
 
-Choose `max_errors` with `max_errors_for`, against the window this caller actually searches — the marker length is the wrong thing to halve.
+Choose `max_errors` with `max_errors_for`, against the window this caller actually searches — the marker length is the wrong thing to halve. For a marker that repeats, use [**dp\_syncword\_find\_span()**](syncword__core_8h.md#function-dp_syncword_find_span); this is that with a span of 0.
 
 
 
@@ -271,6 +272,73 @@ A record whose `found` says whether the rest of it means anything; a miss return
 >>> hit = SyncFinder(m).find(rx, max_errors=1)
 >>> hit.found, hit.offset, hit.inverted
 (1, 20, 1)
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_syncword\_find\_span 
+
+_Find the first marker in_ `bits` _, either polarity._
+```C++
+dp_syncword_result_t dp_syncword_find_span (
+    dp_syncword_state_t * state,
+    const uint8_t * bits,
+    size_t bits_len,
+    uint32_t max_errors,
+    size_t span
+) 
+```
+
+
+
+The FIRST offset whose Hamming distance to the marker, or to its complement, is at most `max_errors`. First rather than best, because a best-match search has to see the whole stream before it can answer and a synchroniser reading a live capture cannot wait for that.
+
+
+Choose `max_errors` with `max_errors_for`, against the window this caller actually searches — the marker length is the wrong thing to halve.
+
+
+A marker that repeats, such as an alternating run ahead of a start word, is within tolerance before its true offset too. Give `span` the length of the part that repeats: the search then compares that many offsets after the first acceptable one and reports the one with the fewest errors, the earliest on a tie. It never changes whether a marker is found, so `max_errors` is chosen the same way.
+
+
+
+
+**Parameters:**
+
+
+* `state` The searcher. 
+* `bits` Unpacked bits, one per byte. 
+* `bits_len` Number of bits. 
+* `max_errors` Largest tolerated Hamming distance, in bits. 
+* `span` Offsets compared after the first acceptable one, for a marker that repeats; 0 takes the first. 
+
+
+
+**Returns:**
+
+A record whose `found` says whether the rest of it means anything; a miss returns it zeroed.
+
+
+
+```C++
+>>> import numpy as np
+>>> from doppler.detection import SyncFinder
+>>> m = np.array([1, 0, 1, 1, 0, 0, 1, 0], dtype=np.uint8)
+>>> rx = np.concatenate([np.zeros(20, np.uint8), 1 - m])
+>>> hit = SyncFinder(m).find(rx, max_errors=1)
+>>> hit.found, hit.offset, hit.inverted
+(1, 20, 1)
+>>> # an alternating run ahead of a start word comes within 4 errors early
+>>> m = np.array([1, 0] * 8 + [1, 1, 1, 0], dtype=np.uint8)
+>>> rx = np.concatenate([np.zeros(20, np.uint8), m])
+>>> f = SyncFinder(m)
+>>> f.find(rx, max_errors=4).offset, f.find(rx, 4, span=16).offset
+(13, 20)
 ```
  
 

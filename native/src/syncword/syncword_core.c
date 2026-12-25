@@ -54,11 +54,18 @@ dp_syncword_result_t
 dp_syncword_find (dp_syncword_state_t *state, const uint8_t *bits,
                   size_t bits_len, uint32_t max_errors)
 {
+  return dp_syncword_find_span (state, bits, bits_len, max_errors, 0u);
+}
+
+dp_syncword_result_t
+dp_syncword_find_span (dp_syncword_state_t *state, const uint8_t *bits,
+                       size_t bits_len, uint32_t max_errors, size_t span)
+{
   dp_syncword_result_t r = { 0, 0u, 0, 0u };
   dp_syncword_hit_t    h;
 
-  if (dp_syncword_search (bits, bits_len, state->marker, state->nbits,
-                          (unsigned)max_errors, &h))
+  if (dp_syncword_search_span (bits, bits_len, state->marker, state->nbits,
+                               (unsigned)max_errors, span, &h))
     {
       r.found    = 1;
       r.offset   = h.offset;

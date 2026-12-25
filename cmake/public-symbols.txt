@@ -1863,6 +1863,7 @@ dp_symsync_tlm_flush function
 dp_syncword_create function
 dp_syncword_destroy function
 dp_syncword_find function
+dp_syncword_find_span function
 dp_syncword_max_errors_for function
 dp_syncword_pfa function
 dp_timing_est_accumulate function

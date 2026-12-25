@@ -96,11 +96,13 @@ SyncFinderObj_find (SyncFinderObject *self, PyObject *args, PyObject *kwds)
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  static char *_kwlist[]      = { "bits", "max_errors", NULL };
-  PyObject    *bits_obj       = NULL;
-  long long    max_errors_raw = 0;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|L", _kwlist, &bits_obj,
-                                    &max_errors_raw))
+  static char       *_kwlist[]      = { "bits", "max_errors", "span", NULL };
+  PyObject          *bits_obj       = NULL;
+  long long          max_errors_raw = 0;
+  PyObject          *span_obj       = NULL;
+  unsigned long long span_raw       = 0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|LO", _kwlist, &bits_obj,
+                                    &max_errors_raw, &span_obj))
     return NULL;
   if (max_errors_raw < 0 || max_errors_raw > (long long)UINT32_MAX)
     {
@@ -110,7 +112,27 @@ SyncFinderObj_find (SyncFinderObject *self, PyObject *args, PyObject *kwds)
           (long long)max_errors_raw, (long long)0, (long long)UINT32_MAX);
       return NULL;
     }
-  uint32_t       max_errors = (uint32_t)max_errors_raw;
+  uint32_t max_errors = (uint32_t)max_errors_raw;
+  if (span_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (span_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      span_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((span_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || span_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "span: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t         span = (size_t)span_raw;
   PyArrayObject *bits_arr
       = jm_array_arg (bits_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "bits");
   if (!bits_arr)
@@ -142,7 +164,7 @@ SyncFinderObj_find (SyncFinderObject *self, PyObject *args, PyObject *kwds)
   void                *_jm_h = self->handle;
   jm_inflight_enter (&self->_jm_inflight);
   Py_BEGIN_ALLOW_THREADS
-    _r = dp_syncword_find (_jm_h, bits, bits_len, max_errors);
+    _r = dp_syncword_find_span (_jm_h, bits, bits_len, max_errors, span);
   Py_END_ALLOW_THREADS
   jm_inflight_leave (&self->_jm_inflight);
   Py_DECREF (bits_arr);
@@ -298,7 +320,7 @@ static PyMethodDef SyncFinderObj_methods[] = {
 
   { "find", (PyCFunction)(void *)SyncFinderObj_find,
     METH_VARARGS | METH_KEYWORDS,
-    "find(bits, max_errors) -> SyncHit record (found, offset, inverted, "
+    "find(bits, max_errors, span) -> SyncHit record (found, offset, inverted, "
     "errors)\n"
     "\n"
     "Find the first marker in bits, either polarity.\n"
@@ -311,12 +333,22 @@ static PyMethodDef SyncFinderObj_methods[] = {
     "Choose max_errors with `max_errors_for`, against the window this caller\n"
     "actually searches — the marker length is the wrong thing to halve.\n"
     "\n"
+    "A marker that repeats, such as an alternating run ahead of a start\n"
+    "word, is within tolerance before its true offset too. Give span the\n"
+    "length of the part that repeats: the search then compares that many\n"
+    "offsets after the first acceptable one and reports the one with the\n"
+    "fewest errors, the earliest on a tie. It never changes whether a marker\n"
+    "is found, so max_errors is chosen the same way.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "bits : npt.NDArray[np.uint8] | bytes | bytearray | memoryview\n"
     "    Unpacked bits, one per byte.\n"
     "max_errors : int, default 0\n"
     "    Largest tolerated Hamming distance, in bits.\n"
+    "span : int, default 0\n"
+    "    Offsets compared after the first acceptable one, for a marker that\n"
+    "    repeats; 0 takes the first.\n"
     "\n"
     "Returns\n"
     "-------\n"
@@ -332,7 +364,14 @@ static PyMethodDef SyncFinderObj_methods[] = {
     ">>> rx = np.concatenate([np.zeros(20, np.uint8), 1 - m])\n"
     ">>> hit = SyncFinder(m).find(rx, max_errors=1)\n"
     ">>> hit.found, hit.offset, hit.inverted\n"
-    "(1, 20, 1)\n" },
+    "(1, 20, 1)\n"
+    ">>> # an alternating run ahead of a start word comes within 4 errors "
+    "early\n"
+    ">>> m = np.array([1, 0] * 8 + [1, 1, 1, 0], dtype=np.uint8)\n"
+    ">>> rx = np.concatenate([np.zeros(20, np.uint8), m])\n"
+    ">>> f = SyncFinder(m)\n"
+    ">>> f.find(rx, max_errors=4).offset, f.find(rx, 4, span=16).offset\n"
+    "(13, 20)\n" },
   { "pfa", (PyCFunction)(void *)SyncFinderObj_pfa,
     METH_VARARGS | METH_KEYWORDS,
     "pfa(max_errors) -> float\n"

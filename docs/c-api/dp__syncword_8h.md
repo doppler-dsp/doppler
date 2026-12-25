@@ -65,6 +65,7 @@ _Finding a known bit pattern in an unpacked bit stream — the sync word search,
 |  int | [**dp\_syncword\_max\_errors**](#function-dp_syncword_max_errors) (size\_t n\_marker, size\_t window\_bits, double pfa) <br>_The largest tolerance whose false-frame rate over a search window still meets_ `pfa` _._ |
 |  int | [**dp\_syncword\_search**](#function-dp_syncword_search) (const uint8\_t \* bits, size\_t n\_bits, const uint8\_t \* marker, size\_t n\_marker, unsigned max\_errors, [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) \* hit) <br>_Find the first marker in a run of unpacked bits, either polarity._  |
 |  double | [**dp\_syncword\_search\_pfa**](#function-dp_syncword_search_pfa) (size\_t n\_marker, unsigned max\_errors) <br>_Probability that ONE random offset false-hits an_ `n_marker` _-bit marker at a tolerance of_`max_errors` _._ |
+|  int | [**dp\_syncword\_search\_span**](#function-dp_syncword_search_span) (const uint8\_t \* bits, size\_t n\_bits, const uint8\_t \* marker, size\_t n\_marker, unsigned max\_errors, size\_t span, [**dp\_syncword\_hit\_t**](structdp__syncword__hit__t.md) \* hit) <br>_Find a marker that resembles itself a few bits away._  |
 
 
 
@@ -257,6 +258,61 @@ The terms are summed in log space rather than as binomial coefficients, so a lon
 **Returns:**
 
 Probability in &#91;0, 1&#93;. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_syncword\_search\_span 
+
+_Find a marker that resembles itself a few bits away._ 
+```C++
+static inline int dp_syncword_search_span (
+    const uint8_t * bits,
+    size_t n_bits,
+    const uint8_t * marker,
+    size_t n_marker,
+    unsigned max_errors,
+    size_t span,
+    dp_syncword_hit_t * hit
+) 
+```
+
+
+
+A marker that repeats, such as an alternating run ahead of a start word, is within tolerance at offsets before its true one, and `dp_syncword_search` stops at the first of them. This keeps looking for `span` offsets after that first acceptable one and reports the offset with the fewest errors, the earliest on a tie.
+
+
+Whether anything is found does not depend on `span:` it is settled at the first acceptable offset, so `dp_syncword_max_errors` sizes `max_errors` for this search as it does for that one. Only the place, and the polarity with it, can move.
+
+
+Take `span` as the length of the part that repeats. A live reader has to hold `span + n_marker` bits after the first acceptable offset before the answer is final.
+
+
+
+
+**Parameters:**
+
+
+* `bits` Unpacked bits, one per byte. 
+* `n_bits` Number of bits. 
+* `marker` The pattern to find, unpacked bits, one per byte. 
+* `n_marker` Length of `marker` in bits. 
+* `max_errors` Largest tolerated Hamming distance, in bits. 
+* `span` Offsets compared after the first acceptable one; 0 is `dp_syncword_search`. 
+* `hit` Receives the location; untouched when nothing matched. 
+
+
+
+**Returns:**
+
+Non-zero if a marker was found. 
 
 
 

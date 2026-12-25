@@ -59,6 +59,33 @@ dp_syncword_search (const uint8_t *bits, size_t n_bits, const uint8_t *marker,
   return 0;
 }
 
+static inline int
+dp_syncword_search_span (const uint8_t *bits, size_t n_bits,
+                         const uint8_t *marker, size_t n_marker,
+                         unsigned max_errors, size_t span,
+                         dp_syncword_hit_t *hit)
+{
+  if (!dp_syncword_search (bits, n_bits, marker, n_marker, max_errors, hit))
+    return 0;
+
+  /* The last offset that competes. Each pass asks the same search for
+     strictly fewer errors than the best so far, so it ends at the fewest,
+     and an equal one further on never replaces it. */
+  const size_t room = n_bits - n_marker - hit->offset;
+  const size_t last = hit->offset + (span < room ? span : room);
+  while (hit->errors > 0u && hit->offset < last)
+    {
+      const size_t      from = hit->offset + 1u;
+      dp_syncword_hit_t h;
+      if (!dp_syncword_search (bits + from, last - from + n_marker, marker,
+                               n_marker, hit->errors - 1u, &h))
+        break;
+      h.offset += from;
+      *hit = h;
+    }
+  return 1;
+}
+
 static inline double
 dp_syncword_search_pfa (size_t n_marker, unsigned max_errors)
 {

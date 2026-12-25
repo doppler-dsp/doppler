@@ -1128,6 +1128,12 @@ the composed continuous receiver, one C object, read back through the
 receiver in a pool is §6, where it has a fifth state, idle; this section is
 the chain under both.
 
+[![Block diagram of the receiver: search, refine, track, demodulate, hold and release](../assets/async_dsss_receiver_415_blocks.svg)](../assets/async_dsss_receiver_415_blocks.svg)
+
+*The receiver on its own at the CCSDS 415.1-B-1 point. Click it for full
+size. Only one of search, refine and track runs at a time, and each reads the
+capture itself.*
+
 - **searching** — on its own, samples feed an embedded continuous
     search (§2)
     over `±doppler_uncertainty`, at the coherent depth `D` its code-only
@@ -1215,9 +1221,9 @@ reads 0; the difference is not explained
 ([doppler#3393](https://github.com/doppler-dsp/doppler/issues/3393)).
 
 Two lock detectors run while tracking: the `Dll`'s CFAR-based **code lock**
-(§3.5) and a hysteretic **symbol lock** on the emitted symbols — the BPSK
-`cos(2φ)` statistic as an SNR-weighted EMA with a memory of 30 symbols, declared
-after 30 consecutive symbols above 0.5 and dropped after 15 below 0.3.
+(§3.5) and the demodulator's **symbol lock**, a test on blocks of symbols
+sized at the design C/N0 ([§4.10](#410-the-tracking-stage), "The symbol
+lock"). The coast and the release act on these two alone.
 The statistic certifies that the symbols are clean, not that they are
 the right symbols: `cos(2φ)` is the same after a half-cycle carrier slip,
 and every symbol after a whole-symbol timing slip is still a clean ±1, so

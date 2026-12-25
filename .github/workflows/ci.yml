@@ -273,6 +273,12 @@ jobs:
       # job alone: on macOS `g++` IS clang++.
       run: make cxx-headers-check
 
+    - name: Verify every name the installed headers declare carries dp_
+      # What the headers DECLARE, where the symbol check below reads what the
+      # library exports: a macro or an enum value of ours is in the caller's
+      # one name space too (#4099). clang reads them; the list only shrinks.
+      run: make namespace-check
+
     - name: Verify the exported CMake link interface names no absolute path
       # v0.51.0 exported find_library's `/usr/lib64/libm.so` into
       # doppler-targets.cmake, so CMake consumers of the static library on

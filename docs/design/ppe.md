@@ -261,6 +261,10 @@ ______________________________________________________________________
 
 ## 9. The C surface
 
+`dp_ppe_spectrum()` is one row of the search, for a caller to look at. It runs
+the transform `dp_ppe_estimate()` runs, on the same window, so a figure of what
+the estimator saw is not a second copy of it.
+
 <!-- docs-snippet: skip=declarations quoted from ppe_core.h, not a compilable program -->
 
 ```c

@@ -881,6 +881,8 @@ int dp_correlator_set_keep_surface (dp_correlator_state_t *state, int keep);
 
 uint64_t dp_correlator_position (const dp_correlator_state_t *state);
 
+double dp_correlator_dwell_fill (const dp_correlator_state_t *state);
+
 typedef struct
 {
   uint64_t samples_consumed; 

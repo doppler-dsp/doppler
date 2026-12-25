@@ -4031,6 +4031,11 @@ _acq_resume_check (void)
         DP_CHECK (h2.samples_consumed == hit.samples_consumed);
         DP_CHECK (dp_correlator_consumed (e) == upto);
         DP_CHECK (dp_correlator_position (e) == upto);
+        /* The hit ended a dwell, so three samples of the next are in, and
+           none were when it was made. Sabotage: the looks left out of the
+           dwell -> the kinds with looks red. */
+        const double dwell = (double)(frame_n * (looks + 1));
+        DP_CHECK (dp_correlator_dwell_fill (e) == 3.0 / dwell);
         dp_correlator_destroy (e);
       }
 

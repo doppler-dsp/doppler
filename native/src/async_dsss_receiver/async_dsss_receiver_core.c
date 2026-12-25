@@ -1238,28 +1238,20 @@ adr_strobe_build (dp_async_dsss_receiver_state_t *s)
   s->pt_valid  = 1;
 }
 
-/* Where one period's Dll call closed its epochs. @p t0 is the
-   period's first sample on the input clock, @p ph0 and @p ph1 the code
-   NCO's phase there and at the sample after the period, @p n_out the
-   partials it emitted, @p w to an epoch. A period holds
-   one wrap, or none or two as the code clock slides past the period grid;
-   each epoch the call closed ends at one of them, in order. A count that
+/* Where one period's Dll call closed its epochs. @p t0 is the period's
+   first sample on the input clock, @p n_out the partials it emitted. A period
+   holds one wrap, or none or two as the code clock slides past the period
+   grid; each epoch the call closed ends at one of them, in order. A count that
    does not match (a move across the wrap, which re-times an epoch) leaves
    them unplaced. */
 static adr_epochs_t
-adr_epochs (const dp_async_dsss_receiver_state_t *s, double t0, double ph0,
-            double ph1, size_t n_out, size_t w)
+adr_epochs (const dp_dll_state_t *dll, double t0, size_t n_out)
 {
-  const double L = (double)s->code_len;
-  /* The advance over the period, unwrapped: about one code length, so a
-     difference within half a code of it is the one that happened. */
-  const double d   = dp_fmod_pos (ph1 - ph0, L);
-  const double adv = d < 0.5 * L ? d + L : d;
+  const size_t w = dll->segments;
   adr_epochs_t ep;
-  ep.n_wraps = 0;
-  for (double c = L; c <= ph0 + adv && ep.n_wraps < 3; c += L)
-    if (c > ph0)
-      ep.wraps[ep.n_wraps++] = t0 + (double)s->tsamps * (c - ph0) / adv;
+  ep.n_wraps = dp_dll_get_code_wraps (dll, ep.wraps, 3);
+  for (size_t i = 0; i < ep.n_wraps; i++)
+    ep.wraps[i] += t0;
   ep.n_closed = n_out / w;
   ep.placed   = n_out % w == 0 && ep.n_closed == ep.n_wraps;
   return ep;
@@ -1463,14 +1455,11 @@ adr_refine_period (dp_async_dsss_receiver_state_t *s,
   dp_lo_mix_down (&s->refine_lo, period, s->tsamps, 0.0, s->car_wiped_buf,
                   s->tsamps);
 
-  const double ph0 = dp_dll_get_code_phase (s->refine_dll);
   size_t n_dll = dp_dll_steps (s->refine_dll, s->car_wiped_buf, s->tsamps,
                                s->refine_dll_out_buf, s->refine_dll_out_cap);
   if (n_dll == 0)
     return;
-  const adr_epochs_t ep
-      = adr_epochs (s, t0, ph0, dp_dll_get_code_phase (s->refine_dll), n_dll,
-                    s->refine_segments);
+  const adr_epochs_t ep = adr_epochs (s->refine_dll, t0, n_dll);
   /* The fine hand-over's sums: the Dll's dumps (refine_segments an epoch,
      disjoint, adding up to the window) summed in groups to fine.k a
      period, raised to the M-th power (M = 2: squared), buffered. The
@@ -1748,11 +1737,9 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
     }
   /* The period's wipe-off, at the loop's last command. */
   dp_carrier_nda_wipeoff_block (&s->car, period, s->tsamps, s->car_wiped_buf);
-  const double ph0 = dp_dll_get_code_phase (s->dll);
-  size_t       n_out
+  size_t n_out
       = dp_dll_steps (s->dll, s->car_wiped_buf, s->tsamps, dll_out, max_out);
-  *ep = adr_epochs (s, t0, ph0, dp_dll_get_code_phase (s->dll), n_out,
-                    s->segments);
+  *ep = adr_epochs (s->dll, t0, n_out);
   adr_strobe_partials (s, ep, n_out);
   /* The Dll emits nothing until an epoch closes, then that epoch's dumps
      (or, with one segment, one output), so n_out > 0 is exactly "a new
@@ -3391,19 +3378,10 @@ adr_steps_call (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
           && state->state != DP_ASYNC_DSSS_RX_TRACKING)
         adr_epoch_idle (state, (double)state->samples_in
                                    - (double)state->srch_hist_cap);
-      /* A dwell is a whole number of frames and the first begins at the
-         engine's position 0, so how far the current one is in is the
-         position past the last multiple of it. */
       if (state->state == DP_ASYNC_DSSS_RX_SEARCHING
           && state->tlm_acq_fill >= 0)
-        {
-          const dp_correlator_search_t *srch = state->acq->search;
-          const uint64_t dwell = (uint64_t)srch->n_noncoh * srch->coherent_bins
-                                 * srch->code_bins;
-          dp_tlm_emit (state->tlm, state->tlm_acq_fill,
-                       (double)(dp_correlator_position (state->acq) % dwell)
-                           / (double)dwell);
-        }
+        dp_tlm_emit (state->tlm, state->tlm_acq_fill,
+                     dp_correlator_dwell_fill (state->acq));
       dp_tlm_emit (state->tlm, state->tlm_state, (double)state->state);
       dp_tlm_emit (state->tlm, state->tlm_handover, state->doppler_hz_est);
       dp_tlm_emit (state->tlm, state->tlm_refused,

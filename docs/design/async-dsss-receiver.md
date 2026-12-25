@@ -2380,7 +2380,7 @@ each closed.
 - **While it searches** there is no code to count, so the count runs on the
     nominal period.
 - **While it refines or tracks** an epoch closes where the running despreader's
-    code NCO wraps, so the number follows the emitter's code, its Doppler
+    code NCO wraps (`dp_dll_get_code_wraps()`), so the number follows the emitter's code, its Doppler
     included.
 - **The pair comes last in its group.** Every record of the code loop, the
     carrier loop, the refine's sums and the loop control since the last pair is

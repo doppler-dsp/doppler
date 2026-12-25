@@ -117,6 +117,7 @@ seed (dp_dll_state_t *s)
   s->out_level          = 0.0;
   s->out_level_n        = 0;
   s->win_p              = 0.0f;
+  s->call_ph0 = s->call_ph1 = s->call_n = 0.0;
   /* A hold is the old signal's: the loop runs again, with no point to hold
      at, and the error a holder has not taken goes with it. */
   s->coast    = 0;
@@ -740,7 +741,8 @@ dp_dll_get_state (const dp_dll_state_t *s, void *blob)
   tmp.aid_ring_e = tmp.aid_ring_l = NULL;
   tmp.aid_power                   = NULL;
   memset (&tmp.tlm, 0, sizeof tmp.tlm);
-  tmp.win_p = 0.0f; /* scratch: dp_dll_get_window_sum() */
+  tmp.win_p    = 0.0f; /* scratch: dp_dll_get_window_sum() */
+  tmp.call_ph0 = tmp.call_ph1 = tmp.call_n = 0.0; /* and get_code_wraps() */
   dp_w_bytes (&_w, &tmp, sizeof tmp);
   if (s->segments > 1)
     {
@@ -1552,9 +1554,29 @@ dp_dll_steps (dp_dll_state_t *state, const float _Complex *x, size_t x_len,
   /* Telemetry hoisted to a literal at entry (attach is setup-time only —
    * SPSC contract): the detached instantiation is the pre-telemetry code
    * verbatim. */
-  if (!state->tlm.ctx)
-    return dll_steps_impl (state, x, x_len, out, max_out, 0);
-  return dll_steps_impl (state, x, x_len, out, max_out, 1);
+  state->call_ph0 = state->chip_pos;
+  const size_t n  = state->tlm.ctx
+                        ? dll_steps_impl (state, x, x_len, out, max_out, 1)
+                        : dll_steps_impl (state, x, x_len, out, max_out, 0);
+  state->call_ph1 = state->chip_pos;
+  state->call_n   = (double)x_len;
+  return n;
+}
+
+size_t
+dp_dll_get_code_wraps (const dp_dll_state_t *state, double *at, size_t max_at)
+{
+  const double L = (double)state->sf, n = state->call_n;
+  const double ph0 = state->call_ph0;
+  /* The advance, unwrapped: of those the two phases allow, the one nearest
+     the code's own rate. */
+  const double d   = dp_fmod_pos (state->call_ph1 - ph0, L);
+  const double adv = d + L * floor ((n / state->sps - d) / L + 0.5);
+  size_t       k   = 0;
+  for (double c = L; c <= ph0 + adv && k < max_at; c += L)
+    if (c > ph0)
+      at[k++] = n * (c - ph0) / adv;
+  return k;
 }
 
 double

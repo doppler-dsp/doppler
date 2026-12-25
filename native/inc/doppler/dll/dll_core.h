@@ -283,6 +283,11 @@ typedef struct {
                                   aid; dp_dll_get_window_sum(). Written and
                                   read within one steps() call, so not
                                   state: zero in the blob.               */
+    double   call_ph0;       /**< Scratch, as win_p: the code phase the last
+                                  steps() call began at, chips ...        */
+    double   call_ph1;       /**< ... and ended at ...                    */
+    double   call_n;         /**< ... its samples; the three are what
+                                  dp_dll_get_code_wraps() reads.          */
     /* ── lock detector (always on): offset-tap CFAR noise ref + N-look test  */
     float _Complex acc_o;     /**< offset (noise) correlator accumulator.     */
     double off_chips;        /**< this look's offset code phase, whole chips. */
@@ -1309,6 +1314,30 @@ int dp_dll_set_lock_verify(dp_dll_state_t *state, uint32_t n_up, uint32_t n_down
 double dp_dll_get_code_phase(const dp_dll_state_t *state);
 
 /**
+ * @brief Where the code started over in the samples of the last
+ *        dp_dll_steps() call: the times of its code periods.
+ *
+ * Each code period's outputs come at the end of the call that finished it,
+ * and this says which input sample that was: `at[i]` is the time, in samples
+ * from the call's first and with its fraction, at which the replica wrapped
+ * from its last chip to its first. In between it is a straight line from the
+ * phase at the call's start to the phase at its end, so a loop that steers
+ * within the call is off by what the steer moved.
+ *
+ * A wrap ends a period except after a dp_dll_set_code_phase() that crossed
+ * one, which drops or adds a period's end; compare the count with the
+ * outputs the call returned, `segments` a period, to know.
+ *
+ * @param state   Must be non-NULL.
+ * @param at      The times, oldest first; room for @p max_at.
+ * @param max_at  The most to write.
+ * @return How many were written; 0 before the first call, and after a
+ *         reset or dp_dll_set_state().
+ */
+size_t dp_dll_get_code_wraps(const dp_dll_state_t *state, double *at,
+                             size_t max_at);
+
+/**
  * @brief The prompt code phase @p ahead samples from now, at the code
  *        NCO's present rate.
  *
@@ -1807,7 +1836,7 @@ int dp_dll_set_telemetry(dp_dll_state_t *state, dp_tlm_t * tlm, const char * pre
 /** @brief State-blob magic for the DLL (FourCC "DLL "). */
 #define DP_DLL_STATE_MAGIC DP_FOURCC ('D','L','L',' ')
 /** @brief DLL blob layout version; the trailing comment is its history. */
-#define DP_DLL_STATE_VERSION 21u /* v21: LockDet's stated rates (#4046); v20: the last look's |P| and |O|^2, look_prompt_amp/look_offset_pwr (#3134); v19: rtab, a heap pointer, zero in the blob; v18: win_p, scratch, zero in the blob; v17: the conversion's carried remainder, inc_resid, so a command under one phase-word step still moves the increment (#3249); v16: the one-segment gain table is unit gain, so an older blob would resume the loop sf times too wide (#3234); v15: the output level, out_level/out_level_n (#2495); v14: the taps' phase words (#2397); v13: wrap_pending/wrap_await (#1287); v12: the gain table and err_sum/err_n (#1280); v11: coast (#1271); v10: aid_last_end (#1264); v9: the aid's early/late rings + inv_upd
+#define DP_DLL_STATE_VERSION 22u /* v22: call_ph0/call_ph1/call_n, scratch, zero in the blob (#4098); v21: LockDet's stated rates (#4046); v20: the last look's |P| and |O|^2, look_prompt_amp/look_offset_pwr (#3134); v19: rtab, a heap pointer, zero in the blob; v18: win_p, scratch, zero in the blob; v17: the conversion's carried remainder, inc_resid, so a command under one phase-word step still moves the increment (#3249); v16: the one-segment gain table is unit gain, so an older blob would resume the loop sf times too wide (#3234); v15: the output level, out_level/out_level_n (#2495); v14: the taps' phase words (#2397); v13: wrap_pending/wrap_await (#1287); v12: the gain table and err_sum/err_n (#1280); v11: coast (#1271); v10: aid_last_end (#1264); v9: the aid's early/late rings + inv_upd
                                 (the loop steers once per symbol on the
                                 aided window).
                                 v8: symbol-period aid fields + rings;

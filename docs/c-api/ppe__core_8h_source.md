@@ -80,6 +80,12 @@ extern "C"
   dp_ppe_result_t dp_ppe_estimate (dp_ppe_state_t       *state,
                                    const float _Complex *x, size_t n_in);
 
+  size_t dp_ppe_spectrum_max_out (dp_ppe_state_t *state);
+
+  size_t dp_ppe_spectrum (dp_ppe_state_t *state, const float _Complex *x,
+                          size_t x_len, double rate_norm, float *out,
+                          size_t max_out);
+
   double dp_ppe_noise_threshold_db (const dp_ppe_state_t *state, size_t n,
                                     double pfa);
 

@@ -320,6 +320,47 @@ extern "C"
   dp_ppe_result_t dp_ppe_estimate (dp_ppe_state_t       *state,
                                    const float _Complex *x, size_t n_in);
 
+  /** @brief Points dp_ppe_spectrum() writes: `nfft`.
+   *  @param state  Must be non-NULL.
+   *  @return `nfft`. */
+  size_t dp_ppe_spectrum_max_out (dp_ppe_state_t *state);
+
+  /**
+   * @brief The spectrum an estimate reads its peak from, to look at or draw.
+   *
+   * One row of dp_ppe_estimate()'s search: the segment with the chirp
+   * @p rate_norm taken out, in the same window and the same transform. In dB
+   * over the row's own mean, so at the estimate's `rate_norm` the peak
+   * stands `snr_db` high, to within the interpolation between two points,
+   * and the noise threshold draws straight onto it.
+   *
+   * @param state      Must be non-NULL.
+   * @param x          The segment, as given to dp_ppe_estimate().
+   * @param x_len      Its length, 4 to `max_len`.
+   * @param rate_norm  Chirp rate to take out, cycles/sample^2.
+   * @param out        `nfft` points: point `k` is at `k / nfft - 0.5`
+   *                   cycles/sample.
+   * @param max_out    Room in @p out; at least `nfft`.
+   * @return `nfft`, or 0 with nothing written for a length out of range, a
+   *         rate that is not finite, or too little room.
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.estimation import PolynomialPhaseEstimator
+   * >>> x = np.exp(2j * np.pi * 0.125 * np.arange(512)).astype(np.complex64)
+   * >>> p = PolynomialPhaseEstimator(max_len=512)
+   * >>> db = p.spectrum(x)
+   * >>> k = int(np.argmax(db))
+   * >>> k / p.nfft - 0.5                                   # cycles a sample
+   * 0.125
+   * >>> bool(abs(db[k] - p.estimate(x).snr_db) < 0.1)
+   * True
+   *
+   * @endcode
+   */
+  size_t dp_ppe_spectrum (dp_ppe_state_t *state, const float _Complex *x,
+                          size_t x_len, double rate_norm, float *out,
+                          size_t max_out);
+
   /**
    * @brief The @c snr_db that noise alone passes with probability @p pfa.
    *

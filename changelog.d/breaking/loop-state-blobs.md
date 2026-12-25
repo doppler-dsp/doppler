@@ -1,5 +1,6 @@
-- **States saved from `CarrierNda` by an earlier version are refused.** The
-    same goes for the async DSSS receivers, which hold one: the carrier
-    loop's state now has the point it returns to after a dropout. Save the
-    state again with this version
+- **States saved from `Dll` or `CarrierNda` by an earlier version are
+    refused.** The same goes for what holds one: `Despreader`,
+    `DsssReceiver`, the async DSSS receivers and `AsyncDsssPool`. The carrier
+    loop's state now has the point it returns to after a dropout, and the code
+    loop's where its code periods ended. Save the state again with this version
     ([#4098](https://github.com/doppler-dsp/doppler/issues/4098)).

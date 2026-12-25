@@ -2604,9 +2604,75 @@ _test_lock_interval_is_the_looks (void)
   return 0;
 }
 
+/* dp_dll_get_code_wraps() against a second Dll fed the same samples one at a
+ * time, whose phase falls at each wrap: the same count, each within the
+ * sample it fell in. Calls of one period, of several and of under one, on a
+ * code running fast enough that the wrap slides across the calls' edges, so
+ * some period-long calls hold none or two.
+ * Sabotage: the advance not unwrapped -> the count red; the start's phase
+ * dropped -> the places red. */
+static int
+_test_code_wraps_are_where_the_phase_falls (void)
+{
+  enum
+  {
+    SF  = 31,
+    SPS = 4
+  };
+  uint8_t code[SF];
+  make_code (code, SF, 17u);
+  const size_t len[] = { SF * SPS, 5 * SF * SPS, 7, 3 * SF * SPS / 2 };
+  size_t       none = 0, two = 0;
+  for (size_t k = 0; k < sizeof len / sizeof *len; k++)
+    {
+      dp_dll_state_t *a
+          = dp_dll_create (code, SF, SPS, 11.3, 1e-4, 0.707, 0.5, 4);
+      dp_dll_state_t *b
+          = dp_dll_create (code, SF, SPS, 11.3, 1e-4, 0.707, 0.5, 4);
+      float _Complex x[5 * SF * SPS], y[64];
+      double   at[16];
+      uint32_t st = 3u;
+      DP_REQUIRE (a != NULL && b != NULL);
+      dp_dll_set_rate_aid (a, 2e-3);
+      dp_dll_set_rate_aid (b, 2e-3);
+      DP_CHECK (dp_dll_get_code_wraps (a, at, 16) == 0);
+      for (int c = 0; c < 600; c++)
+        {
+          for (size_t i = 0; i < len[k]; i++)
+            x[i] = dp_cgauss (&st);
+          (void)dp_dll_steps (a, x, len[k], y, 64);
+          const size_t n  = dp_dll_get_code_wraps (a, at, 16);
+          size_t       w  = 0;
+          int          ok = 1;
+          for (size_t i = 0; i < len[k]; i++)
+            {
+              const double was = dp_dll_get_code_phase (b);
+              (void)dp_dll_steps (b, x + i, 1, y, 64);
+              if (dp_dll_get_code_phase (b) < was)
+                {
+                  ok &= w < n && at[w] > (double)i - 0.05
+                        && at[w] < (double)i + 1.05;
+                  w++;
+                }
+            }
+          DP_CHECK (ok && w == n);
+          none += k == 0 && n == 0;
+          two += k == 0 && n == 2;
+        }
+      DP_CHECK (dp_dll_get_code_wraps (a, at, 0) == 0);
+      dp_dll_reset (a);
+      DP_CHECK (dp_dll_get_code_wraps (a, at, 16) == 0);
+      dp_dll_destroy (a);
+      dp_dll_destroy (b);
+    }
+  DP_CHECK (none + two > 0); /* the case: a call that does not hold one */
+  return 0;
+}
+
 int
 main (void)
 {
+  DP_CHECK (_test_code_wraps_are_where_the_phase_falls () == 0);
   DP_CHECK (replica_terms_follow_transitions () == 0);
   DP_CHECK (_test_lock_interval_is_the_looks () == 0);
   DP_CHECK (_test_window_noise_is_the_window_sums () == 0);

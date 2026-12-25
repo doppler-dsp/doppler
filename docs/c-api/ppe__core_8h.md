@@ -75,6 +75,8 @@ _Feedforward polynomial-phase estimator (frequency + chirp rate)._ [More...](#de
 |  [**dp\_ppe\_performance\_t**](structdp__ppe__performance__t.md) | [**dp\_ppe\_performance**](#function-dp_ppe_performance) (const [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state, size\_t n, double snr\_db, double rate\_norm, double pfa) <br>_How often an estimate over_ `n` _samples is right, and how close: the question to ask when choosing a length._ |
 |  [**dp\_ppe\_performance\_t**](structdp__ppe__performance__t.md) | [**dp\_ppe\_performance\_design**](#function-dp_ppe_performance_design) (size\_t n, double snr, double rate, double max\_rate, double pfa, size\_t n\_short) <br>_How often an estimate over_ `n` _samples is right, and how close, without building an estimator._ |
 |  void | [**dp\_ppe\_reset**](#function-dp_ppe_reset) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state) <br>_Do nothing — the estimator keeps no running state between calls._  |
+|  size\_t | [**dp\_ppe\_spectrum**](#function-dp_ppe_spectrum) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, double rate\_norm, float \* out, size\_t max\_out) <br>_The spectrum an estimate reads its peak from, to look at or draw._  |
+|  size\_t | [**dp\_ppe\_spectrum\_max\_out**](#function-dp_ppe_spectrum_max_out) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state) <br>_Points_ [_**dp\_ppe\_spectrum()**_](ppe__core_8h.md#function-dp_ppe_spectrum) _writes:_`nfft` _._ |
 
 
 
@@ -673,6 +675,100 @@ A feedforward analyzer computes each estimate purely from the segment it is hand
 >>> #           segment
 ```
  
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ppe\_spectrum 
+
+_The spectrum an estimate reads its peak from, to look at or draw._ 
+```C++
+size_t dp_ppe_spectrum (
+    dp_ppe_state_t * state,
+    const float _Complex * x,
+    size_t x_len,
+    double rate_norm,
+    float * out,
+    size_t max_out
+) 
+```
+
+
+
+One row of [**dp\_ppe\_estimate()**](ppe__core_8h.md#function-dp_ppe_estimate)'s search: the segment with the chirp `rate_norm` taken out, in the same window and the same transform. In dB over the row's own mean, so at the estimate's `rate_norm` the peak stands `snr_db` high, to within the interpolation between two points, and the noise threshold draws straight onto it.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `x` The segment, as given to [**dp\_ppe\_estimate()**](ppe__core_8h.md#function-dp_ppe_estimate). 
+* `x_len` Its length, 4 to `max_len`. 
+* `rate_norm` Chirp rate to take out, cycles/sample^2. 
+* `out` `nfft` points: point `k` is at `k / nfft - 0.5` cycles/sample. 
+* `max_out` Room in `out`; at least `nfft`. 
+
+
+
+**Returns:**
+
+`nfft`, or 0 with nothing written for a length out of range, a rate that is not finite, or too little room. 
+```C++
+>>> import numpy as np
+>>> from doppler.estimation import PolynomialPhaseEstimator
+>>> x = np.exp(2j * np.pi * 0.125 * np.arange(512)).astype(np.complex64)
+>>> p = PolynomialPhaseEstimator(max_len=512)
+>>> db = p.spectrum(x)
+>>> k = int(np.argmax(db))
+>>> k / p.nfft - 0.5                                   # cycles a sample
+0.125
+>>> bool(abs(db[k] - p.estimate(x).snr_db) < 0.1)
+True
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ppe\_spectrum\_max\_out 
+
+_Points_ [_**dp\_ppe\_spectrum()**_](ppe__core_8h.md#function-dp_ppe_spectrum) _writes:_`nfft` _._
+```C++
+size_t dp_ppe_spectrum_max_out (
+    dp_ppe_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+`nfft`. 
+
 
 
 

@@ -1,6 +1,10 @@
 # estimation/estimation.pyi — type stubs for the estimation C extension.
 from typing import Literal, final
 
+import numpy as np
+import numpy.typing as npt
+from numpy.typing import NDArray
+
 @final
 class TimingEstimate(tuple[float, float, float, float, float, int, float]):
     """One feedforward symbol-timing estimate: the eye center's place on the
@@ -655,6 +659,59 @@ class PolynomialPhaseEstimator:
         >>> round(e.freq_norm, 4), round(e.rate_norm, 7)
         (0.0501, 1e-05)
 
+        """
+
+    def spectrum(
+        self,
+        x: npt.NDArray[np.complex64],
+        rate_norm: float = 0.0,
+        out: npt.NDArray[np.float32] | None = None,
+    ) -> NDArray[np.float32]:
+        """The spectrum an estimate reads its peak from, to look at or draw.
+
+        One row of dp_ppe_estimate()'s search: the segment with the chirp
+        rate_norm taken out, in the same window and the same transform. In dB
+        over the row's own mean, so at the estimate's `rate_norm` the peak
+        stands `snr_db` high, to within the interpolation between two points,
+        and the noise threshold draws straight onto it.
+
+        Parameters
+        ----------
+        x : npt.NDArray[np.complex64]
+            The segment, as given to dp_ppe_estimate().
+        rate_norm : float, default 0.0
+            Chirp rate to take out, cycles/sample^2.
+        out : npt.NDArray[np.float32] | None
+            `nfft` points: point `k` is at `k / nfft - 0.5` cycles/sample.
+
+        Returns
+        -------
+        NDArray[np.float32]
+            `nfft`, or 0 with nothing written for a length out of range, a rate
+            that is not finite, or too little room.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.estimation import PolynomialPhaseEstimator
+        >>> x = np.exp(2j * np.pi * 0.125 * np.arange(512)).astype(np.complex64)
+        >>> p = PolynomialPhaseEstimator(max_len=512)
+        >>> db = p.spectrum(x)
+        >>> k = int(np.argmax(db))
+        >>> k / p.nfft - 0.5                                   # cycles a sample
+        0.125
+        >>> bool(abs(db[k] - p.estimate(x).snr_db) < 0.1)
+        True
+
+        """
+
+    def spectrum_max_out(self) -> int:
+        """Points dp_ppe_spectrum() writes: `nfft`.
+
+        Returns
+        -------
+        int
+            `nfft`.
         """
 
     def noise_threshold_db(self, n: int, pfa: float) -> float:

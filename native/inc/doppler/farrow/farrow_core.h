@@ -7,8 +7,8 @@
  * fractional-delay tap for a timing loop. All three orders share one 4-tap
  * delay line and interpolate at the SAME point — between the two middle taps —
  * so the **group delay is 2 samples regardless of order**, which keeps a driving
- * symbol-timing loop order-agnostic. Push input samples with farrow_push();
- * evaluate the output at a fractional offset µ ∈ `[0,1)` with farrow_eval(). The
+ * symbol-timing loop order-agnostic. Push input samples with dp_farrow_push();
+ * evaluate the output at a fractional offset µ ∈ `[0,1)` with dp_farrow_eval(). The
  * fractional offset is meant to come from an integer timing NCO (the post-wrap
  * accumulator value), so the timing stays drift-free while only the
  * interpolation itself is floating point.
@@ -22,13 +22,13 @@
  *        cost.
  *
  * Lifecycle: dp_farrow_create -> (push / eval / reset)* -> dp_farrow_destroy, or embed
- * by value with farrow_init().
+ * by value with dp_farrow_init().
  *
  * @code
  * dp_farrow_state_t f;
- * farrow_init(&f, FARROW_CUBIC);
- * for (size_t i = 0; i < n; i++) farrow_push(&f, x[i]);
- * float _Complex y = farrow_eval(&f, 0.3f);   // x interpolated 0.3 past tap[1]
+ * dp_farrow_init(&f, DP_FARROW_CUBIC);
+ * for (size_t i = 0; i < n; i++) dp_farrow_push(&f, x[i]);
+ * float _Complex y = dp_farrow_eval(&f, 0.3f);   // x interpolated 0.3 past tap[1]
  * @endcode
  */
 #ifndef DP_FARROW_CORE_H
@@ -42,13 +42,13 @@
 extern "C" {
 #endif
 
-/** @brief Interpolator order, passed to dp_farrow_create() / farrow_init(). */
+/** @brief Interpolator order, passed to dp_farrow_create() / dp_farrow_init(). */
 enum {
-    FARROW_LINEAR = 0,    /**< 2-tap linear interpolation between
+    DP_FARROW_LINEAR = 0,    /**< 2-tap linear interpolation between
                                `d[1]` and `d[2]`. */
-    FARROW_PARABOLIC = 1, /**< 4-tap symmetric piecewise-parabolic
+    DP_FARROW_PARABOLIC = 1, /**< 4-tap symmetric piecewise-parabolic
                                Farrow, alpha = 0.5. */
-    FARROW_CUBIC = 2,     /**< 4-tap cubic Lagrange (the Python
+    DP_FARROW_CUBIC = 2,     /**< 4-tap cubic Lagrange (the Python
                                default). */
 };
 
@@ -57,19 +57,19 @@ enum {
  *
  * All orders interpolate between tap `d[1]` and `d[2]`; `d[3]` is the newest
  * sample, so the interpolation point (at mu = 0) lags the newest input by
- * FARROW_GROUP_DELAY samples.
+ * DP_FARROW_GROUP_DELAY samples.
  */
-#define FARROW_GROUP_DELAY 2u
+#define DP_FARROW_GROUP_DELAY 2u
 
 /**
  * @brief Farrow interpolator state (4-tap delay line + order).
  *
  * Public so a timing loop can embed it by value; treat the delay line as
- * internal (drive it through farrow_push / farrow_eval).
+ * internal (drive it through dp_farrow_push / dp_farrow_eval).
  */
 typedef struct {
     float _Complex d[4]; /**< delay line, `d[3]` newest.                */
-    int order;          /**< FARROW_LINEAR / _PARABOLIC / _CUBIC.      */
+    int order;          /**< DP_FARROW_LINEAR / _PARABOLIC / _CUBIC.      */
 } dp_farrow_state_t;
 
 /**
@@ -77,37 +77,37 @@ typedef struct {
  *
  * @param s      State to initialise (e.g. embedded by value).  Must be
  *               non-NULL.
- * @param order  FARROW_LINEAR, FARROW_PARABOLIC or FARROW_CUBIC.  Not
+ * @param order  DP_FARROW_LINEAR, DP_FARROW_PARABOLIC or DP_FARROW_CUBIC.  Not
  *               refused here (dp_farrow_create() is the checked door):
- *               farrow_eval() reads any other value as cubic, so init
+ *               dp_farrow_eval() reads any other value as cubic, so init
  *               stores exactly that.  The state then carries an order
  *               dp_farrow_state_ok() accepts, and a round trip of a
  *               stream built from an out-of-range order does not fail on
  *               restore.
  */
 JM_FORCEINLINE void
-farrow_init (dp_farrow_state_t *s, int order)
+dp_farrow_init (dp_farrow_state_t *s, int order)
 {
     s->d[0] = s->d[1] = s->d[2] = s->d[3] = 0.0f;
-    s->order = (order == FARROW_LINEAR || order == FARROW_PARABOLIC)
+    s->order = (order == DP_FARROW_LINEAR || order == DP_FARROW_PARABOLIC)
                    ? order
-                   : FARROW_CUBIC;
+                   : DP_FARROW_CUBIC;
 }
 
 /**
  * @brief A Farrow state a blob may carry: one of the three orders.
  *
  * dp_farrow_create() refuses any other order, so a blob carrying one is
- * forged, not a state (#2142). farrow_eval() would read it as cubic. Every
+ * forged, not a state (#2142). dp_farrow_eval() would read it as cubic. Every
  * set_state that carries a Farrow, by itself or embedded, refuses it.
  *
  * @param s  Decoded Farrow state. Must be non-NULL.
- * @return Non-zero when `order` is FARROW_LINEAR, _PARABOLIC or _CUBIC.
+ * @return Non-zero when `order` is DP_FARROW_LINEAR, _PARABOLIC or _CUBIC.
  */
 JM_FORCEINLINE int
 dp_farrow_state_ok (const dp_farrow_state_t *s)
 {
-    return s->order >= FARROW_LINEAR && s->order <= FARROW_CUBIC;
+    return s->order >= DP_FARROW_LINEAR && s->order <= DP_FARROW_CUBIC;
 }
 
 /**
@@ -117,7 +117,7 @@ dp_farrow_state_ok (const dp_farrow_state_t *s)
  * @param x  New input sample; becomes `d[3]`.
  */
 JM_FORCEINLINE JM_HOT void
-farrow_push (dp_farrow_state_t *s, float _Complex x)
+dp_farrow_push (dp_farrow_state_t *s, float _Complex x)
 {
     s->d[0] = s->d[1];
     s->d[1] = s->d[2];
@@ -137,12 +137,12 @@ farrow_push (dp_farrow_state_t *s, float _Complex x)
  *         parabolic is evaluated as cubic.
  */
 JM_FORCEINLINE JM_HOT float _Complex
-farrow_eval (const dp_farrow_state_t *s, float mu)
+dp_farrow_eval (const dp_farrow_state_t *s, float mu)
 {
     float _Complex d0 = s->d[0], d1 = s->d[1], d2 = s->d[2], d3 = s->d[3];
-    if (s->order == FARROW_LINEAR)
+    if (s->order == DP_FARROW_LINEAR)
         return d1 + mu * (d2 - d1);
-    if (s->order == FARROW_PARABOLIC)
+    if (s->order == DP_FARROW_PARABOLIC)
         {
             /* symmetric piecewise-parabolic (Farrow, α = 0.5): linear plus a
              * symmetric μ(μ-1) parabolic correction → no delay bias. */
@@ -219,7 +219,7 @@ size_t dp_farrow_delay_max_out(dp_farrow_state_t *state);
  * `group_delay - mu` samples; the first @c group_delay outputs are the
  * delay-line filling transient and should be discarded. Because the offset is
  * held constant this is the open-loop use of the interpolator — a timing loop
- * instead steers @c mu per sample via farrow_push()/farrow_eval().
+ * instead steers @c mu per sample via dp_farrow_push()/dp_farrow_eval().
  *
  * @param state    Pointer to a valid dp_farrow_state_t.
  * @param x        CF32 input samples.
@@ -252,16 +252,16 @@ size_t dp_farrow_delay(dp_farrow_state_t *state, const float _Complex *x, size_t
  * middle taps.
  *
  * @param state  Unused; may be any value.
- * @return FARROW_GROUP_DELAY (2).
+ * @return DP_FARROW_GROUP_DELAY (2).
  */
 size_t dp_farrow_get_group_delay(const dp_farrow_state_t *state);
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Whole-struct POD snapshot (pointer-free); the 4-tap delay line + order resume exactly into an
  * identically-built instance. */
 /** @brief Envelope magic ("FRRW") identifying a Farrow state blob. */
-#define FARROW_STATE_MAGIC DP_FOURCC ('F', 'R', 'R', 'W')
+#define DP_FARROW_STATE_MAGIC DP_FOURCC ('F', 'R', 'R', 'W')
 /** @brief Layout version of the Farrow state blob. */
-#define FARROW_STATE_VERSION 1u
+#define DP_FARROW_STATE_VERSION 1u
 /**
  * @brief Size in bytes of the blob dp_farrow_get_state() writes.
  * @param state  Must be non-NULL (the size does not depend on it).

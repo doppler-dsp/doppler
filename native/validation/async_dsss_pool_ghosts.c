@@ -216,16 +216,16 @@ static size_t   gh_n_seeds;
 
 /* How near an image a released ghost's carrier sits at its end, Hz,
    derived from the rule it tests: the rule releases only when the
-   window's mean carrier delta is within ASYNC_DSSS_POOL_GHOST_EPS_HZ of an
+   window's mean carrier delta is within DP_ASYNC_DSSS_POOL_GHOST_EPS_HZ of an
    image and the delta's standard deviation over the window is under
-   ASYNC_DSSS_POOL_GHOST_STILL_HZ, so the end value is within EPS plus
+   DP_ASYNC_DSSS_POOL_GHOST_STILL_HZ, so the end value is within EPS plus
    three of that sd of the image: 40 Hz, about 0.025 of an image spacing.
    The 3 is a 3-sd coverage choice on a sample sd, not a derivation; the
    rows' win_dev_hz column records the window's largest |delta - k
    interval|, what a derived bound would be checked against (#3263).
    (The records' 30 releases ended at most 3.7 Hz off one.) */
 #define GH_IMAGE_TOL_HZ                                                       \
-  (ASYNC_DSSS_POOL_GHOST_EPS_HZ + 3.0 * ASYNC_DSSS_POOL_GHOST_STILL_HZ)
+  (DP_ASYNC_DSSS_POOL_GHOST_EPS_HZ + 3.0 * DP_ASYNC_DSSS_POOL_GHOST_STILL_HZ)
 
 /* A carrier offset of `df_hz` sits on a carrier image at spacing
    `spacing_hz` (1/(2T), the pool's own lattice_hz): within
@@ -355,12 +355,12 @@ gh_acf_db (const uint8_t *code, double dphi)
    due. */
 static void
 gh_sample (const uint8_t *code, const dp_async_dsss_pool_state_t *p,
-           const async_dsss_receiver_status_t *s0,
-           const async_dsss_receiver_status_t *s1, double fc, int arm,
+           const dp_async_dsss_receiver_status_t *s0,
+           const dp_async_dsss_receiver_status_t *s1, double fc, int arm,
            double kl, unsigned seed, double t, gh_acc_t *a)
 {
-  if (s0->state != ASYNC_DSSS_RX_TRACKING
-      || s1->state != ASYNC_DSSS_RX_TRACKING || t < a->next_t)
+  if (s0->state != DP_ASYNC_DSSS_RX_TRACKING
+      || s1->state != DP_ASYNC_DSSS_RX_TRACKING || t < a->next_t)
     return;
   a->next_t        = t + GH_RATIO_DT;
   const double pa0 = p->rx[0]->dll->look_prompt_amp;
@@ -421,12 +421,12 @@ gh_cmp (const void *x, const void *y)
 /* Both receivers' symbols of the last push, when both track. */
 static void
 gh_collect (const dp_async_dsss_pool_state_t   *p,
-            const async_dsss_receiver_status_t *s0,
-            const async_dsss_receiver_status_t *s1, uint64_t n_out,
+            const dp_async_dsss_receiver_status_t *s0,
+            const dp_async_dsss_receiver_status_t *s1, uint64_t n_out,
             gh_acc_t *a)
 {
-  if (s0->state != ASYNC_DSSS_RX_TRACKING
-      || s1->state != ASYNC_DSSS_RX_TRACKING)
+  if (s0->state != DP_ASYNC_DSSS_RX_TRACKING
+      || s1->state != DP_ASYNC_DSSS_RX_TRACKING)
     return;
   const size_t m = dp_async_dsss_pool_symbols_max_out (p);
   if (!a->cap)
@@ -727,12 +727,12 @@ gh_forced (const uint8_t *code, double fc, int k, uint32_t seed, gh_t *o)
     {
       DP_REQUIRE (gh_push (p, &air, x) == 0);
       t = (double)air.n_out / DP_CCSDS_415_FS;
-      const async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
-      const async_dsss_receiver_status_t s1 = dp_async_dsss_pool_status (p, 1);
+      const dp_async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
+      const dp_async_dsss_receiver_status_t s1 = dp_async_dsss_pool_status (p, 1);
       if (t_seed < 0.0)
         {
-          if (t >= 0.5 && s0.state == ASYNC_DSSS_RX_TRACKING && s0.code_locked
-              && s1.state == ASYNC_DSSS_RX_IDLE)
+          if (t >= 0.5 && s0.state == DP_ASYNC_DSSS_RX_TRACKING && s0.code_locked
+              && s1.state == DP_ASYNC_DSSS_RX_IDLE)
             {
               DP_REQUIRE (dp_async_dsss_receiver_seed (
                               p->rx[1], fmod (s0.chip_phase + GH_SIDE, 1023.0),
@@ -745,7 +745,7 @@ gh_forced (const uint8_t *code, double fc, int k, uint32_t seed, gh_t *o)
         }
       gh_sample (code, p, &s0, &s1, fc, 0, (double)k, seed, t - t_seed, &acc);
       gh_collect (p, &s0, &s1, air.n_out, &acc);
-      if (s1.state == ASYNC_DSSS_RX_TRACKING)
+      if (s1.state == DP_ASYNC_DSSS_RX_TRACKING)
         {
           n++;
           code_up += s1.code_locked != 0;
@@ -763,10 +763,10 @@ gh_forced (const uint8_t *code, double fc, int k, uint32_t seed, gh_t *o)
             o->win_dev_hz = wd;
         }
       /* The runs, both receivers, while each tracks. */
-      const async_dsss_receiver_status_t sr[2] = { s0, s1 };
+      const dp_async_dsss_receiver_status_t sr[2] = { s0, s1 };
       for (int r = 0; r < 2; r++)
         {
-          const int tr = sr[r].state == ASYNC_DSSS_RX_TRACKING;
+          const int tr = sr[r].state == DP_ASYNC_DSSS_RX_TRACKING;
           const int cd = tr && !sr[r].code_locked;
           const int bd = cd && !sr[r].symbol_locked;
           if (!cd)
@@ -778,7 +778,7 @@ gh_forced (const uint8_t *code, double fc, int k, uint32_t seed, gh_t *o)
           o->code_down_s[r] = fmax (o->code_down_s[r], run_c[r]);
           o->both_down_s[r] = fmax (o->both_down_s[r], run_b[r]);
         }
-      if (s1.state == ASYNC_DSSS_RX_IDLE || t - t_seed > gh_forced_s)
+      if (s1.state == DP_ASYNC_DSSS_RX_IDLE || t - t_seed > gh_forced_s)
         break;
     }
   for (int r = 0; r < 2; r++) /* the runs still open at the end */
@@ -849,8 +849,8 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
     {
       DP_REQUIRE (gh_push (p, &air, x) == 0);
       t = (double)air.n_out / DP_CCSDS_415_FS;
-      const async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
-      const async_dsss_receiver_status_t s1 = dp_async_dsss_pool_status (p, 1);
+      const dp_async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
+      const dp_async_dsss_receiver_status_t s1 = dp_async_dsss_pool_status (p, 1);
       if (t_seed < 0.0)
         {
           /* Receiver 0 holds A: tracking, code lock up, within a chip of
@@ -859,7 +859,7 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
           const dp_air_truth_t ta0 = dp_air_truth (&air, 0, air.n_out);
           const dp_air_truth_t tb0 = dp_air_truth (&air, 1, air.n_out);
           const int            a_held
-              = s0.state == ASYNC_DSSS_RX_TRACKING && s0.code_locked
+              = s0.state == DP_ASYNC_DSSS_RX_TRACKING && s0.code_locked
                 && fabs (gh_wrap (s0.chip_phase, ta0.code_chips, 1023.0))
                        < 1.0;
           /* While receiver 1 is idle the pool's search runs, and from
@@ -869,14 +869,14 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
              both hold their own emitter. It used to wait for an idle
              receiver 1 that never came and read as "receiver 0 never
              tracked A". */
-          if (t >= 0.5 && a_held && s1.state == ASYNC_DSSS_RX_TRACKING
+          if (t >= 0.5 && a_held && s1.state == DP_ASYNC_DSSS_RX_TRACKING
               && fabs (gh_wrap (s1.chip_phase, tb0.code_chips, 1023.0)) < 1.0)
             {
               o->by_pool = 1;
               t_seed     = t;
               continue;
             }
-          if (t >= 0.5 && a_held && s1.state == ASYNC_DSSS_RX_IDLE)
+          if (t >= 0.5 && a_held && s1.state == DP_ASYNC_DSSS_RX_IDLE)
             {
               /* B's own phase at the pool's next sample, as a code NCO
                  reads it (half a sample before the continuous phase). */
@@ -904,7 +904,7 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
             }
           continue;
         }
-      if (s1.state == ASYNC_DSSS_RX_TRACKING)
+      if (s1.state == DP_ASYNC_DSSS_RX_TRACKING)
         {
           const dp_air_truth_t ta = dp_air_truth (&air, 0, air.n_out);
           const dp_air_truth_t tb = dp_air_truth (&air, 1, air.n_out);
@@ -928,7 +928,7 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
         }
       gh_sample (code, p, &s0, &s1, fc, 1, b_dbhz, seed, t - t_seed, &acc);
       gh_collect (p, &s0, &s1, air.n_out, &acc);
-      if (s1.state == ASYNC_DSSS_RX_TRACKING)
+      if (s1.state == DP_ASYNC_DSSS_RX_TRACKING)
         {
           n++;
           code_up += s1.code_locked != 0;
@@ -937,7 +937,7 @@ gh_second (const uint8_t *code, double fc, double b_dbhz, uint32_t seed,
               && p->hist_len[1] == p->ghost_window)
             t_full = t;
         }
-      if (s1.state == ASYNC_DSSS_RX_IDLE
+      if (s1.state == DP_ASYNC_DSSS_RX_IDLE
           || (gh_second_s <= 0.0 && t_full >= 0.0 && t - t_full > 1.0)
           || t - t_seed > (gh_second_s > 0.0 ? gh_second_s : GH_SECOND_S))
         break;
@@ -1074,9 +1074,9 @@ gh_alone (const uint8_t *code, double fc, uint32_t seed, double cn0,
       const dp_air_truth_t t = dp_air_truth (&air, 0, air.n_out);
       for (size_t r = 0; r < 4; r++)
         {
-          const async_dsss_receiver_status_t s
+          const dp_async_dsss_receiver_status_t s
               = dp_async_dsss_pool_status (p, r);
-          const int tracking = s.state == ASYNC_DSSS_RX_TRACKING;
+          const int tracking = s.state == DP_ASYNC_DSSS_RX_TRACKING;
           if (tracking && !isnan (t.code_chips))
             {
               double d
@@ -1322,8 +1322,8 @@ main (int argc, char **argv)
               /* A receiver that reached tracking reports the estimate it
                  was handed over from: one of the three sources. */
               if (!isnan (o.t_ho_s))
-                DP_CHECK_MSG (o.ho_src >= ASYNC_DSSS_RX_HO_SEED
-                                  && o.ho_src <= ASYNC_DSSS_RX_HO_FINE,
+                DP_CHECK_MSG (o.ho_src >= DP_ASYNC_DSSS_RX_HO_SEED
+                                  && o.ho_src <= DP_ASYNC_DSSS_RX_HO_FINE,
                               "a tracking receiver names its hand-over "
                               "source");
             }

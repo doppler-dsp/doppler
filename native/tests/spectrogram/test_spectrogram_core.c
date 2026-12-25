@@ -84,7 +84,7 @@ static const int MODES[2] = { DP_SPECTROGRAM_POWER, DP_SPECTROGRAM_DB };
 static dp_psd_state_t *
 ref_psd (size_t nfft, int window, float beta)
 {
-  return dp_psd_create (nfft, 1.0, window, beta, 1, 1.0, 0, ACC_TRACE_MEAN,
+  return dp_psd_create (nfft, 1.0, window, beta, 1, 1.0, 0, DP_ACC_TRACE_MEAN,
                         0.0);
 }
 
@@ -971,10 +971,10 @@ sections (int mode)
     /* the envelope is the spectrogram's own: 'SPGM', version 2 */
     dp_state_hdr_t hdr;
     memcpy (&hdr, blob, sizeof hdr);
-    DP_CHECK (SPECTROGRAM_STATE_MAGIC == DP_FOURCC ('S', 'P', 'G', 'M'));
-    DP_CHECK (SPECTROGRAM_STATE_VERSION == 2u);
-    DP_CHECK (hdr.magic == SPECTROGRAM_STATE_MAGIC);
-    DP_CHECK (hdr.version == SPECTROGRAM_STATE_VERSION);
+    DP_CHECK (DP_SPECTROGRAM_STATE_MAGIC == DP_FOURCC ('S', 'P', 'G', 'M'));
+    DP_CHECK (DP_SPECTROGRAM_STATE_VERSION == 2u);
+    DP_CHECK (hdr.magic == DP_SPECTROGRAM_STATE_MAGIC);
+    DP_CHECK (hdr.version == DP_SPECTROGRAM_STATE_VERSION);
     DP_CHECK (hdr.bytes == bytes);
 
     /* The blob carries the configuration as well as the carry (#2102): the

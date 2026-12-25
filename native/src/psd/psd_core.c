@@ -181,7 +181,7 @@ dp_psd_create_hop (size_t n, double fs, int window, float beta, size_t pad,
     hop = n;
   if (hop > n)
     return NULL;
-  if (mode < ACC_TRACE_MEAN || mode > ACC_TRACE_MINHOLD)
+  if (mode < DP_ACC_TRACE_MEAN || mode > DP_ACC_TRACE_MINHOLD)
     return NULL;
   /* alpha is not checked here: its rule is the averager's, and an exp-mode
    * alpha outside (0, 1] makes dp_acc_trace_create, below, return NULL. */
@@ -252,7 +252,7 @@ dp_psd_state_bytes (const dp_psd_state_t *s)
 void
 dp_psd_get_state (const dp_psd_state_t *s, void *blob)
 {
-  DP_GET_OPEN (PSD_STATE_MAGIC, PSD_STATE_VERSION, dp_psd_state_bytes (s));
+  DP_GET_OPEN (DP_PSD_STATE_MAGIC, DP_PSD_STATE_VERSION, dp_psd_state_bytes (s));
   DP_W_CHILD (&_w, dp_acc_trace, s->avg);
   DP_W_CHILD (&_w, dp_f32_framer, &s->fr);
 }
@@ -260,7 +260,7 @@ dp_psd_get_state (const dp_psd_state_t *s, void *blob)
 int
 dp_psd_set_state (dp_psd_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (PSD_STATE_MAGIC, PSD_STATE_VERSION, dp_psd_state_bytes (s));
+  DP_SET_OPEN (DP_PSD_STATE_MAGIC, DP_PSD_STATE_VERSION, dp_psd_state_bytes (s));
   /* The carried frame is checked before the average is written, so a refused
    * framer snapshot changes nothing: the framer's own check reads the blob
    * and writes nothing, and it refuses a hop that is not this object's. */

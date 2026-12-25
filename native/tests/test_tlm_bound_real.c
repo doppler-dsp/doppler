@@ -123,7 +123,7 @@ main (void)
      satisfied, it is understood.
 
      It used to predict 4.125 per input: 4 unconditional plus the embedded arm
-     AGC's gain every AGC_DECIM_DEFAULT (8) inputs. gh-657 removed that AGC,
+     AGC's gain every DP_AGC_DECIM_DEFAULT (8) inputs. gh-657 removed that AGC,
      which is precisely the kind of density change this equality exists to
      make someone look at -- it went red, and the audit was updated rather
      than the assertion relaxed. The .nco probe took it from 4 to 5 the same

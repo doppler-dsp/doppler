@@ -100,7 +100,7 @@ def test_mpdu_is_header_body_and_the_fcs(n_hdr, n_body):
 
 
 def test_mpdu_with_no_header_is_the_body_and_its_fcs():
-    """The FCS wrap of C (``WLAN_MAC_FCS``): the body is an MPDU that
+    """The FCS wrap of C (``DP_WLAN_MAC_FCS``): the body is an MPDU that
     lacks its FCS."""
     body = np.arange(40, dtype=np.uint8)
     got = Wlan().mpdu(body)

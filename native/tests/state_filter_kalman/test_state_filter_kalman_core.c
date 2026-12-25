@@ -181,7 +181,7 @@ main (void)
     DP_CHECK (dp_state_filter_kalman_params_ok_qr (q, 1.0, 1.0, 1.0));
     DP_CHECK (!dp_state_filter_kalman_params_ok_qr (q, 1.0, 1.0, 0.5));
     DP_CHECK (!dp_state_filter_kalman_params_ok_qr (
-        q, 1.0, 1.0, STATE_FILTER_KALMAN_START_MAX + 0.1));
+        q, 1.0, 1.0, DP_STATE_FILTER_KALMAN_START_MAX + 0.1));
     DP_CHECK (!dp_state_filter_kalman_params_ok_qr (q, 0.0, 1.0, 1.0));
     DP_CHECK (!dp_state_filter_kalman_params_ok_qr (q, 1.0, 0.0, 1.0));
     DP_CHECK (!dp_state_filter_kalman_params_ok_qr (NAN, 1.0, 1.0, 1.0));
@@ -394,7 +394,7 @@ main (void)
     DP_CHECK (fabs (dp_state_filter_kalman_start_for (se, sa, sf * 3.0) - 3.0)
               < 1e-12);
     DP_CHECK (dp_state_filter_kalman_start_for (
-                  se, sa, sf * (STATE_FILTER_KALMAN_START_MAX + 0.1))
+                  se, sa, sf * (DP_STATE_FILTER_KALMAN_START_MAX + 0.1))
               == 0.0);
     DP_CHECK (dp_state_filter_kalman_create (se, sa, 2.0, sf * 0.5) == NULL);
     dp_state_filter_kalman_state_t *big
@@ -420,14 +420,14 @@ main (void)
     DP_CHECK (dp_state_filter_kalman_start_for (se, sa, 0.0) == 1.0);
     /* the bandwidth range is inclusive at both ends and refuses just outside
      */
-    DP_CHECK (dp_state_filter_kalman_params_ok_bn (STATE_FILTER_KALMAN_BNT_MIN,
+    DP_CHECK (dp_state_filter_kalman_params_ok_bn (DP_STATE_FILTER_KALMAN_BNT_MIN,
                                                    1.0));
     DP_CHECK (!dp_state_filter_kalman_params_ok_bn (
-        STATE_FILTER_KALMAN_BNT_MIN * (1.0 - 1e-6), 1.0));
-    DP_CHECK (dp_state_filter_kalman_params_ok_bn (STATE_FILTER_KALMAN_BNT_MAX,
+        DP_STATE_FILTER_KALMAN_BNT_MIN * (1.0 - 1e-6), 1.0));
+    DP_CHECK (dp_state_filter_kalman_params_ok_bn (DP_STATE_FILTER_KALMAN_BNT_MAX,
                                                    1.0));
     DP_CHECK (!dp_state_filter_kalman_params_ok_bn (
-        STATE_FILTER_KALMAN_BNT_MAX * (1.0 + 1e-6), 1.0));
+        DP_STATE_FILTER_KALMAN_BNT_MAX * (1.0 + 1e-6), 1.0));
     DP_CHECK (!dp_state_filter_kalman_params_ok_bn (0.5, 1.0));
     DP_CHECK (!dp_state_filter_kalman_params_ok_bn (0.1, 2.0)); /* bn*t 0.2 */
     DP_CHECK (dp_state_filter_kalman_params_ok_bn (0.05, 2.0));
@@ -517,7 +517,7 @@ main (void)
         = dp_state_filter_kalman_create_qr (q, 1.0, 1.0, 1.0);
     DP_REQUIRE (k != NULL);
     dp_state_filter_kalman_init_qr (k, q, 1.0, 1.0,
-                                    STATE_FILTER_KALMAN_START_MAX);
+                                    DP_STATE_FILTER_KALMAN_START_MAX);
     double ps[6], gs[3];
     DP_CHECK (dp_state_filter_kalman_steady (q, 1.0, ps, gs) == 1);
     int bad = 0;
@@ -599,7 +599,7 @@ main (void)
     for (int bi = 0; bi < 3; bi++)
       {
         const double q = dp_state_filter_kalman_ratio_for_bandwidth (bnts[bi]);
-        double       lo = 1.0, hi = STATE_FILTER_KALMAN_START_MAX;
+        double       lo = 1.0, hi = DP_STATE_FILTER_KALMAN_START_MAX;
         if (dense_start_ok (q, hi))
           lo = hi; /* the ceiling is accepted: no cap below it here */
         else
@@ -619,7 +619,7 @@ main (void)
             double st = cap * f[j];
             if (st < 1.0)
               st = 1.0;
-            if (st > STATE_FILTER_KALMAN_START_MAX)
+            if (st > DP_STATE_FILTER_KALMAN_START_MAX)
               continue;
             const int dense = dense_start_ok (q, st);
             const int smpl
@@ -635,7 +635,7 @@ main (void)
          * ceiling holds up to 0.04 (the rule's own cap is about 6 there), and
          * the rule falls past it (3.8 at 0.06, 2.4 at 0.08) */
         if (bi == 0)
-          DP_CHECK (cap == STATE_FILTER_KALMAN_START_MAX);
+          DP_CHECK (cap == DP_STATE_FILTER_KALMAN_START_MAX);
         if (bi == 1)
           DP_CHECK (cap > 3.5 && cap < 4.0);
         if (bi == 2)
@@ -654,7 +654,7 @@ main (void)
     const double q = dp_state_filter_kalman_ratio_for_bandwidth (0.08);
     dp_state_filter_kalman_state_t a, b;
     dp_state_filter_kalman_init_qr (&a, q, 1.0, 1.0,
-                                    STATE_FILTER_KALMAN_START_MAX);
+                                    DP_STATE_FILTER_KALMAN_START_MAX);
     dp_state_filter_kalman_init_qr (&b, q, 1.0, 1.0, 1.0);
     /* ceiling, past the rule's cap at 0.08 (2.4): restores */
     uint8_t *blob = malloc (dp_state_filter_kalman_state_bytes (&a));
@@ -664,7 +664,7 @@ main (void)
     /* past the ceiling: refused, and the target is untouched */
     dp_state_filter_kalman_state_t big, keep;
     dp_state_filter_kalman_init_qr (&big, q, 1.0, 1.0,
-                                    STATE_FILTER_KALMAN_START_MAX * 1.2);
+                                    DP_STATE_FILTER_KALMAN_START_MAX * 1.2);
     dp_state_filter_kalman_get_state (&big, blob);
     keep = b;
     DP_CHECK (dp_state_filter_kalman_set_state (&b, blob) == DP_ERR_INVALID);

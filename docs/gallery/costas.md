@@ -38,7 +38,7 @@ The carrier loop is one small primitive composed from two others:
     accumulator + LUT → cf32). The phase wraps at 2³² by construction, so it is
     bounded and exactly reproducible — no `double`-accumulator drift over long
     runs. The loop de-rotates the input one sample at a time with the inline
-    `lo_step()` (carrier wipe-off).
+    `dp_lo_step()` (carrier wipe-off).
 - [`track.LoopFilter`][doppler.track.LoopFilter] — the 2nd-order PI loop filter
     that turns the per-symbol phase error into a frequency + phase steer.
 

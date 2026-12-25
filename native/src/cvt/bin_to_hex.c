@@ -25,7 +25,7 @@ dp_bin_to_hex (const uint8_t *bits, size_t bits_len, uint8_t *out,
       for (size_t i = 0; i < width; i++)
         {
           const unsigned bit
-              = bits[4u * d + cvt_bit_slot (i, width, bitorder)] ? 1u : 0u;
+              = bits[4u * d + dp_cvt_bit_slot (i, width, bitorder)] ? 1u : 0u;
           v = (v << 1) | bit;
         }
       for (size_t k = 0; k < pair; k++)

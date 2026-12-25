@@ -78,12 +78,12 @@ main (void)
 {
   /* ── 1. the coverage table, as spans ──────────────────────────────────── */
   {
-    const ccsds_tm_frame_cfg_t cfg = {
+    const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = 5, .randomise = 1, .attach_asm = 1, .convolutional = 1
     };
-    ccsds_tm_frame_layout_t lay;
+    dp_ccsds_tm_frame_layout_t lay;
     const size_t            n
-        = dp_ccsds_tm_frame_layout (&cfg, (size_t)CCSDS_TM_RS_K * 5, &lay);
+        = dp_ccsds_tm_frame_layout (&cfg, (size_t)DP_CCSDS_TM_RS_K * 5, &lay);
 
     DP_REQUIRE_MSG (n == (32u + 255u * 5u * 8u) * 2u,
                     "concatenated depth 5: (ASM + codeblock) * 2 symbols");
@@ -92,7 +92,7 @@ main (void)
     DP_CHECK (lay.out_bits == n);
 
     /* 9.4.1: the marker immediately precedes the codeblock. */
-    DP_CHECK (lay.marker.first == 0 && lay.marker.n == CCSDS_TM_ASM_BITS);
+    DP_CHECK (lay.marker.first == 0 && lay.marker.n == DP_CCSDS_TM_ASM_BITS);
 
     /* 9.5.1 / 9.2.1.5: the outer code's data space excludes the marker. */
     DP_CHECK_MSG (lay.outer.first == lay.marker.n
@@ -119,7 +119,7 @@ main (void)
   {
     /* No outer code, so the randomiser's scope is the Transfer Frame itself
        (10.3.2's third case) and the block is readable straight out. */
-    const ccsds_tm_frame_cfg_t cfg = {
+    const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = 0, .randomise = 1, .attach_asm = 1, .convolutional = 0
     };
     uint8_t      frame[64] = { 0 };
@@ -142,35 +142,35 @@ main (void)
 
   /* ── 3. 9.5.1: the ASM was never presented to the R-S encoder ─────────── */
   {
-    const ccsds_tm_frame_cfg_t cfg = {
+    const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = 1, .randomise = 0, .attach_asm = 1, .convolutional = 0
     };
-    uint8_t frame[CCSDS_TM_RS_K];
+    uint8_t frame[DP_CCSDS_TM_RS_K];
     for (size_t i = 0; i < sizeof frame; i++)
       frame[i] = (uint8_t)(i * 7u + 1u);
 
-    uint8_t      out[32 + CCSDS_TM_RS_N * 8];
+    uint8_t      out[32 + DP_CCSDS_TM_RS_N * 8];
     const size_t n = dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame,
                                                out, sizeof out);
     DP_REQUIRE (n == sizeof out);
 
     /* The information section is systematic and unrandomised here, so it is
        the frame itself, bit for bit, immediately behind the marker. */
-    uint8_t info[CCSDS_TM_RS_K];
+    uint8_t info[DP_CCSDS_TM_RS_K];
     pack (out + 32, sizeof info, info);
     DP_CHECK_MSG (memcmp (info, frame, sizeof frame) == 0,
                   "the information section must pass through unchanged");
 
     /* The codeblock starts one marker behind where a naive assembler would
        put it. Taken from the right place it is a codeword... */
-    uint8_t word[CCSDS_TM_RS_N];
+    uint8_t word[DP_CCSDS_TM_RS_N];
     pack (out + 32, sizeof word, word);
     DP_CHECK_MSG (dp_ccsds_tm_rs_codeword_ok (word),
                   "the 255 symbols behind the ASM must form a codeword");
 
     /* ...and taken from the marker it is not, which is exactly the block an
        assembler that fed the ASM to the outer encoder would have built. */
-    uint8_t shifted[CCSDS_TM_RS_N];
+    uint8_t shifted[DP_CCSDS_TM_RS_N];
     pack (out, sizeof shifted, shifted);
     DP_CHECK_MSG (!dp_ccsds_tm_rs_codeword_ok (shifted),
                   "255 symbols starting AT the ASM must not be a codeword");
@@ -178,7 +178,7 @@ main (void)
 
   /* ── 4. 3.2.1 / 9.2.1.4: the inner code covers the marker ─────────────── */
   {
-    const ccsds_tm_frame_cfg_t cfg = {
+    const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = 0, .randomise = 1, .attach_asm = 1, .convolutional = 1
     };
     uint8_t      frame[32] = { 0 };
@@ -194,7 +194,7 @@ main (void)
     dp_ccsds_tm_rand_seq (cadu + 32, 32 * 8);
 
     uint8_t    want[(32 + 32 * 8) * 2];
-    conv_enc_t s;
+    dp_conv_enc_t s;
     dp_conv_enc_init (&s);
     dp_conv_encode (&s, &dp_CCSDS_TM_CONV, cadu, sizeof cadu, want,
                     sizeof want);
@@ -213,16 +213,16 @@ main (void)
     /* Everything on except the inner code, so the CADU can be read back and
        each interleaved codeword checked without a decoder. */
     const unsigned             depth = 5;
-    const ccsds_tm_frame_cfg_t cfg   = {
+    const dp_ccsds_tm_frame_cfg_t cfg   = {
       .rs_depth = depth, .randomise = 1, .attach_asm = 1, .convolutional = 0
     };
     /* NOT zeros here, unlike the randomiser checks above: the all-zero
        codeword IS a codeword, so a zero frame would satisfy the syndrome
        check below no matter what the interleaver and the encoder did. */
-    uint8_t frame[CCSDS_TM_RS_K * 5];
+    uint8_t frame[DP_CCSDS_TM_RS_K * 5];
     for (size_t i = 0; i < sizeof frame; i++)
       frame[i] = (uint8_t)(i * 31u + 11u);
-    uint8_t out[32 + CCSDS_TM_RS_N * 5 * 8];
+    uint8_t out[32 + DP_CCSDS_TM_RS_N * 5 * 8];
 
     const size_t n = dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame,
                                                out, sizeof out);
@@ -233,9 +233,9 @@ main (void)
     /* Derandomise the block — and only the block, which is the receiving
        end of 10.3.4: "after locating the ASM, the data immediately
        following the ASM shall be derandomized". */
-    dp_ccsds_tm_randomise (out + 32, (size_t)CCSDS_TM_RS_N * depth * 8u);
+    dp_ccsds_tm_randomise (out + 32, (size_t)DP_CCSDS_TM_RS_N * depth * 8u);
 
-    uint8_t blk[CCSDS_TM_RS_N * 5];
+    uint8_t blk[DP_CCSDS_TM_RS_N * 5];
     pack (out + 32, sizeof blk, blk);
 
     /* 4.4.1: S1/S2 hand successive symbols to successive encoders, so
@@ -243,11 +243,11 @@ main (void)
     int all_ok = 1;
     for (unsigned e = 0; e < depth; e++)
       {
-        uint8_t word[CCSDS_TM_RS_N];
-        for (unsigned i = 0; i < CCSDS_TM_RS_K; i++)
+        uint8_t word[DP_CCSDS_TM_RS_N];
+        for (unsigned i = 0; i < DP_CCSDS_TM_RS_K; i++)
           word[i] = blk[i * depth + e];
-        for (unsigned p = 0; p < CCSDS_TM_RS_2E; p++)
-          word[CCSDS_TM_RS_K + p] = blk[CCSDS_TM_RS_K * depth + p * depth + e];
+        for (unsigned p = 0; p < DP_CCSDS_TM_RS_2E; p++)
+          word[DP_CCSDS_TM_RS_K + p] = blk[DP_CCSDS_TM_RS_K * depth + p * depth + e];
         if (!dp_ccsds_tm_rs_codeword_ok (word))
           all_ok = 0;
       }
@@ -257,7 +257,7 @@ main (void)
 
   /* ── 6. the degenerate config pins the packing convention on its own ──── */
   {
-    const ccsds_tm_frame_cfg_t cfg      = { 0 };
+    const dp_ccsds_tm_frame_cfg_t cfg      = { 0 };
     const uint8_t              frame[2] = { 0x1Au, 0xCFu };
     uint8_t                    out[16];
     const size_t               n
@@ -275,12 +275,12 @@ main (void)
     int                   sizes_ok  = 1;
     for (size_t i = 0; i < 6; i++)
       {
-        const ccsds_tm_frame_cfg_t cfg  = { .rs_depth      = depths[i],
+        const dp_ccsds_tm_frame_cfg_t cfg  = { .rs_depth      = depths[i],
                                             .randomise     = 1,
                                             .attach_asm    = 1,
                                             .convolutional = 1 };
         const size_t               want = (32u + 255u * depths[i] * 8u) * 2u;
-        if (dp_ccsds_tm_frame_layout (&cfg, (size_t)CCSDS_TM_RS_K * depths[i],
+        if (dp_ccsds_tm_frame_layout (&cfg, (size_t)DP_CCSDS_TM_RS_K * depths[i],
                                       NULL)
             != want)
           sizes_ok = 0;
@@ -290,27 +290,27 @@ main (void)
 
   /* ── 8. refusals, rather than a codeblock nobody is configured for ────── */
   {
-    uint8_t frame[CCSDS_TM_RS_K * 3] = { 0 };
+    uint8_t frame[DP_CCSDS_TM_RS_K * 3] = { 0 };
     uint8_t out[8];
     memset (out, 0xAAu, sizeof out);
 
-    const ccsds_tm_frame_cfg_t d7 = { .rs_depth = 7 };
+    const dp_ccsds_tm_frame_cfg_t d7 = { .rs_depth = 7 };
     DP_CHECK_MSG (
-        dp_ccsds_tm_frame_layout (&d7, (size_t)CCSDS_TM_RS_K * 7, NULL) == 0,
+        dp_ccsds_tm_frame_layout (&d7, (size_t)DP_CCSDS_TM_RS_K * 7, NULL) == 0,
         "4.3.5.1 allows 1, 2, 3, 4, 5 and 8 — not 7");
 
-    const ccsds_tm_frame_cfg_t d3 = { .rs_depth = 3 };
+    const dp_ccsds_tm_frame_cfg_t d3 = { .rs_depth = 3 };
     DP_CHECK_MSG (
-        dp_ccsds_tm_frame_layout (&d3, (size_t)CCSDS_TM_RS_K * 2, NULL) == 0,
+        dp_ccsds_tm_frame_layout (&d3, (size_t)DP_CCSDS_TM_RS_K * 2, NULL) == 0,
         "a frame that is not K*I octets must be refused, not "
         "padded — virtual fill is not implemented");
     DP_CHECK_MSG (dp_ccsds_tm_frame_encode (&d3, NULL, frame,
-                                            (size_t)CCSDS_TM_RS_K * 2, out,
+                                            (size_t)DP_CCSDS_TM_RS_K * 2, out,
                                             sizeof out)
                       == 0,
                   "encode must refuse whatever layout refuses");
 
-    const ccsds_tm_frame_cfg_t none = { 0 };
+    const dp_ccsds_tm_frame_cfg_t none = { 0 };
     DP_CHECK (dp_ccsds_tm_frame_layout (&none, 0, NULL) == 0);
     DP_CHECK (dp_ccsds_tm_frame_encode (&none, NULL, frame, 0, out, sizeof out)
               == 0);
@@ -325,12 +325,12 @@ main (void)
        write past the end rather than a truncated answer. Refusing on capacity
        is what makes that unreachable, and it is checked with a buffer one
        symbol short of sufficient rather than a wildly small one. */
-    const ccsds_tm_frame_cfg_t ok1 = { .rs_depth = 1, .attach_asm = 1 };
+    const dp_ccsds_tm_frame_cfg_t ok1 = { .rs_depth = 1, .attach_asm = 1 };
     uint8_t                    room[32 + 255 * 8];
     memset (room, 0xAAu, sizeof room);
-    const size_t need = dp_ccsds_tm_frame_layout (&ok1, CCSDS_TM_RS_K, NULL);
+    const size_t need = dp_ccsds_tm_frame_layout (&ok1, DP_CCSDS_TM_RS_K, NULL);
     DP_REQUIRE (need == sizeof room);
-    DP_CHECK_MSG (dp_ccsds_tm_frame_encode (&ok1, NULL, frame, CCSDS_TM_RS_K,
+    DP_CHECK_MSG (dp_ccsds_tm_frame_encode (&ok1, NULL, frame, DP_CCSDS_TM_RS_K,
                                             room, need - 1u)
                       == 0,
                   "a buffer one symbol short must be refused, not written");
@@ -339,7 +339,7 @@ main (void)
         untouched = 0;
     DP_CHECK_MSG (untouched, "and it must not have written anything");
     DP_CHECK (
-        dp_ccsds_tm_frame_encode (&ok1, NULL, frame, CCSDS_TM_RS_K, room, need)
+        dp_ccsds_tm_frame_encode (&ok1, NULL, frame, DP_CCSDS_TM_RS_K, room, need)
         == need);
   }
 
@@ -358,15 +358,15 @@ main (void)
    * frame, and one frame is exactly the case that cannot see it. */
   {
     const unsigned             depth = 1;
-    const size_t               flen  = (size_t)CCSDS_TM_RS_K * depth;
-    const ccsds_tm_frame_cfg_t coded = {
+    const size_t               flen  = (size_t)DP_CCSDS_TM_RS_K * depth;
+    const dp_ccsds_tm_frame_cfg_t coded = {
       .rs_depth = depth, .randomise = 1, .attach_asm = 1, .convolutional = 1
     };
-    const ccsds_tm_frame_cfg_t bare = {
+    const dp_ccsds_tm_frame_cfg_t bare = {
       .rs_depth = depth, .randomise = 1, .attach_asm = 1, .convolutional = 0
     };
 
-    uint8_t a[CCSDS_TM_RS_K], b[CCSDS_TM_RS_K];
+    uint8_t a[DP_CCSDS_TM_RS_K], b[DP_CCSDS_TM_RS_K];
     for (size_t i = 0; i < flen; i++)
       {
         a[i] = (uint8_t)(i * 7u + 1u);
@@ -383,7 +383,7 @@ main (void)
     static uint8_t cont[2 * (32 + 255 * 8) * 2];
 
     /* (1) a transmitter's loop, carrying the register */
-    conv_enc_t s;
+    dp_conv_enc_t s;
     dp_conv_enc_init (&s);
     dp_ccsds_tm_frame_encode (&coded, &s, a, flen, carried, nsym);
     dp_ccsds_tm_frame_encode (&coded, &s, b, flen, carried + nsym, nsym);
@@ -393,7 +393,7 @@ main (void)
            knows anything about frames */
     dp_ccsds_tm_frame_encode (&bare, NULL, a, flen, cadu, ncad);
     dp_ccsds_tm_frame_encode (&bare, NULL, b, flen, cadu + ncad, ncad);
-    conv_enc_t t;
+    dp_conv_enc_t t;
     dp_conv_enc_init (&t);
     dp_conv_encode (&t, &dp_CCSDS_TM_CONV, cadu, 2u * ncad, cont, sizeof cont);
 
@@ -421,7 +421,7 @@ main (void)
           diff++;
           last = i - nsym;
         }
-    DP_CHECK_MSG (diff > 0 && last < 2u * (CCSDS_TM_CONV_K - 1u),
+    DP_CHECK_MSG (diff > 0 && last < 2u * (DP_CCSDS_TM_CONV_K - 1u),
                   "restarting costs the K-1 bits of register memory and no "
                   "more: every difference inside the first 12 symbols");
   }
@@ -443,15 +443,15 @@ main (void)
    *     notice.
    */
   {
-    const ccsds_tm_frame_cfg_t cfg = {
+    const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = 5, .randomise = 1, .attach_asm = 1, .convolutional = 0
     };
-    ccsds_tm_frame_layout_t lay;
-    const size_t n = dp_ccsds_tm_frame_layout (&cfg, CCSDS_TM_RS_K * 5, &lay);
+    dp_ccsds_tm_frame_layout_t lay;
+    const size_t n = dp_ccsds_tm_frame_layout (&cfg, DP_CCSDS_TM_RS_K * 5, &lay);
     DP_REQUIRE (n != 0 && n == lay.cadu_bits);
 
-    static uint8_t frame[CCSDS_TM_RS_K * 5] = { 0 };
-    static uint8_t cadu[(32 + CCSDS_TM_RS_N * 5 * 8)];
+    static uint8_t frame[DP_CCSDS_TM_RS_K * 5] = { 0 };
+    static uint8_t cadu[(32 + DP_CCSDS_TM_RS_N * 5 * 8)];
     DP_REQUIRE (dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame,
                                           cadu, sizeof cadu)
                 == lay.cadu_bits);
@@ -460,8 +460,8 @@ main (void)
     for (size_t i = 0; i < lay.marker.n; i++)
       cadu[i] ^= 1u;
 
-    static uint8_t      back[CCSDS_TM_RS_K * 5];
-    ccsds_tm_frame_rx_t rx = { 999u, 999u, 999u, 999u, 999u };
+    static uint8_t      back[DP_CCSDS_TM_RS_K * 5];
+    dp_ccsds_tm_frame_rx_t rx = { 999u, 999u, 999u, 999u, 999u };
     memset (back, 0xAA, sizeof back);
     DP_REQUIRE (dp_ccsds_tm_frame_decode (&cfg, cadu, lay.cadu_bits, back,
                                           sizeof back, &rx)
@@ -490,15 +490,15 @@ main (void)
    * second with data whose columns differ.
    */
   {
-    const ccsds_tm_frame_cfg_t cfg = {
+    const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = 5, .randomise = 1, .attach_asm = 1, .convolutional = 0
     };
-    ccsds_tm_frame_layout_t lay;
-    dp_ccsds_tm_frame_layout (&cfg, CCSDS_TM_RS_K * 5, &lay);
+    dp_ccsds_tm_frame_layout_t lay;
+    dp_ccsds_tm_frame_layout (&cfg, DP_CCSDS_TM_RS_K * 5, &lay);
 
-    static uint8_t frame[CCSDS_TM_RS_K * 5];
-    static uint8_t cadu[(32 + CCSDS_TM_RS_N * 5 * 8)];
-    static uint8_t back[CCSDS_TM_RS_K * 5];
+    static uint8_t frame[DP_CCSDS_TM_RS_K * 5];
+    static uint8_t cadu[(32 + DP_CCSDS_TM_RS_N * 5 * 8)];
+    static uint8_t back[DP_CCSDS_TM_RS_K * 5];
     for (size_t i = 0; i < sizeof frame; i++)
       frame[i] = (uint8_t)(i * 37u + 11u);
     dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame, cadu,
@@ -506,7 +506,7 @@ main (void)
 
     /* Clean first: with columns that differ, this is what fails the moment
        the de-interleave rotates. */
-    ccsds_tm_frame_rx_t rx = { 0, 0, 0, 0, 0 };
+    dp_ccsds_tm_frame_rx_t rx = { 0, 0, 0, 0, 0 };
     DP_REQUIRE (dp_ccsds_tm_frame_decode (&cfg, cadu, lay.cadu_bits, back,
                                           sizeof back, &rx)
                 == sizeof back);
@@ -534,23 +534,23 @@ main (void)
        5*E symbols lands as exactly E in each of the five codewords, which is
        the boundary of what each can repair. One symbol more in any column is
        past it. */
-    for (unsigned s = 0; s < 5u * CCSDS_TM_RS_E; s++)
+    for (unsigned s = 0; s < 5u * DP_CCSDS_TM_RS_E; s++)
       cadu[lay.randomised.first + (size_t)s * 8u] ^= 1u;
     DP_REQUIRE (dp_ccsds_tm_frame_decode (&cfg, cadu, lay.cadu_bits, back,
                                           sizeof back, &rx)
                 == sizeof back);
     DP_CHECK_MSG (rx.rs_ok == 5u && rx.rs_corrected == 5u
-                      && rx.rs_symbols == 5u * CCSDS_TM_RS_E,
+                      && rx.rs_symbols == 5u * DP_CCSDS_TM_RS_E,
                   "a burst of 5*E symbols must be fully repaired at depth 5");
     DP_CHECK_MSG (memcmp (back, frame, sizeof frame) == 0,
                   "...and the frame must be exactly what was sent");
-    for (unsigned s = 0; s < 5u * CCSDS_TM_RS_E; s++)
+    for (unsigned s = 0; s < 5u * DP_CCSDS_TM_RS_E; s++)
       cadu[lay.randomised.first + (size_t)s * 8u] ^= 1u;
 
     /* Past the radius in ONE column: E+1 symbols of codeword 2. The decoder
        must refuse that codeword and say so rather than hand back a frame it
        cannot vouch for -- the counts are the caller's protection. */
-    for (unsigned c = 0; c <= CCSDS_TM_RS_E; c++)
+    for (unsigned c = 0; c <= DP_CCSDS_TM_RS_E; c++)
       cadu[lay.randomised.first + ((size_t)c * 5u + 2u) * 8u] ^= 1u;
     DP_REQUIRE (dp_ccsds_tm_frame_decode (&cfg, cadu, lay.cadu_bits, back,
                                           sizeof back, &rx)
@@ -564,14 +564,14 @@ main (void)
 
   /* ── 12. with no outer code the frame is the block ────────────────────── */
   {
-    const ccsds_tm_frame_cfg_t cfg = {
+    const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = 0, .randomise = 1, .attach_asm = 1, .convolutional = 0
     };
-    ccsds_tm_frame_layout_t lay;
+    dp_ccsds_tm_frame_layout_t lay;
     uint8_t                 frame[64] = { 0 };
     uint8_t                 cadu[32 + 64 * 8];
     uint8_t                 back[64];
-    ccsds_tm_frame_rx_t     rx = { 0, 9u, 9u, 9u, 9u };
+    dp_ccsds_tm_frame_rx_t     rx = { 0, 9u, 9u, 9u, 9u };
 
     dp_ccsds_tm_frame_layout (&cfg, sizeof frame, &lay);
     for (size_t i = 0; i < sizeof frame; i++)
@@ -589,15 +589,15 @@ main (void)
 
   /* ── 13. the refusals, each verified by a poisoned buffer ─────────────── */
   {
-    const ccsds_tm_frame_cfg_t cfg = {
+    const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = 5, .randomise = 1, .attach_asm = 1, .convolutional = 0
     };
-    ccsds_tm_frame_layout_t lay;
-    dp_ccsds_tm_frame_layout (&cfg, CCSDS_TM_RS_K * 5, &lay);
+    dp_ccsds_tm_frame_layout_t lay;
+    dp_ccsds_tm_frame_layout (&cfg, DP_CCSDS_TM_RS_K * 5, &lay);
 
-    static uint8_t frame[CCSDS_TM_RS_K * 5] = { 0 };
-    static uint8_t cadu[(32 + CCSDS_TM_RS_N * 5 * 8)];
-    static uint8_t back[CCSDS_TM_RS_K * 5];
+    static uint8_t frame[DP_CCSDS_TM_RS_K * 5] = { 0 };
+    static uint8_t cadu[(32 + DP_CCSDS_TM_RS_N * 5 * 8)];
+    static uint8_t back[DP_CCSDS_TM_RS_K * 5];
     dp_ccsds_tm_frame_encode (&cfg, NULL, frame, sizeof frame, cadu,
                               sizeof cadu);
 
@@ -618,10 +618,10 @@ main (void)
       DP_CHECK (back[i] == 0xAAu);
   }
 
-  /* ── 14. the coverage table as a wfm_frame_desc_t (docs/design/…) ──────────
+  /* ── 14. the coverage table as a dp_wfm_frame_desc_t (docs/design/…) ──────────
    *
-   * `ccsds_tm_frame_layout_t` reports a span per stage because a stage ORDER
-   * cannot express what covers the marker. `wfm_frame_desc_t` is that same
+   * `dp_ccsds_tm_frame_layout_t` reports a span per stage because a stage ORDER
+   * cannot express what covers the marker. `dp_wfm_frame_desc_t` is that same
    * idea with the fields and stages supplied rather than fixed, and this is
    * the check that the general form really does express this one: a
    * description built here must reproduce the shipped layout's four spans and
@@ -656,63 +656,63 @@ main (void)
     static const struct
     {
       const char          *what;
-      ccsds_tm_frame_cfg_t cfg;
+      dp_ccsds_tm_frame_cfg_t cfg;
       size_t               frame_octets;
     } CASES[] = {
       { "concatenated, depth 5",
         { .rs_depth = 5, .randomise = 1, .attach_asm = 1, .convolutional = 1 },
-        (size_t)CCSDS_TM_RS_K * 5 },
+        (size_t)DP_CCSDS_TM_RS_K * 5 },
       { "marker and randomiser only",
         { .rs_depth = 0, .randomise = 1, .attach_asm = 1, .convolutional = 0 },
         64 },
       { "outer code only, no marker",
         { .rs_depth = 2, .randomise = 0, .attach_asm = 0, .convolutional = 0 },
-        (size_t)CCSDS_TM_RS_K * 2 },
+        (size_t)DP_CCSDS_TM_RS_K * 2 },
     };
 
     for (size_t c = 0; c < sizeof CASES / sizeof CASES[0]; c++)
       {
-        const ccsds_tm_frame_cfg_t *cfg = &CASES[c].cfg;
-        ccsds_tm_frame_layout_t     want;
+        const dp_ccsds_tm_frame_cfg_t *cfg = &CASES[c].cfg;
+        dp_ccsds_tm_frame_layout_t     want;
         const size_t                n
             = dp_ccsds_tm_frame_layout (cfg, CASES[c].frame_octets, &want);
         DP_REQUIRE_MSG (n != 0, CASES[c].what);
 
-        wfm_frame_desc_t d;
+        dp_wfm_frame_desc_t d;
         memset (&d, 0, sizeof d);
         d.n_fields = N_FIELD;
         d.n_stages = N_STAGE;
 
         /* The marker is a literal field, and it is field ZERO -- which is the
            whole content of 9.2.1.5 once the covers below are read. */
-        d.field[F_ASM].seq.kind     = WFM_SEQ_LITERAL;
-        d.field[F_ASM].seq.len      = cfg->attach_asm ? CCSDS_TM_ASM_BITS : 0u;
-        d.field[F_PAYLOAD].seq.kind = WFM_SEQ_LITERAL;
+        d.field[F_ASM].seq.kind     = DP_WFM_SEQ_LITERAL;
+        d.field[F_ASM].seq.len      = cfg->attach_asm ? DP_CCSDS_TM_ASM_BITS : 0u;
+        d.field[F_PAYLOAD].seq.kind = DP_WFM_SEQ_LITERAL;
         d.field[F_PAYLOAD].seq.len  = CASES[c].frame_octets * 8u;
-        d.field[F_PARITY].bits = (size_t)CCSDS_TM_RS_2E * cfg->rs_depth * 8u;
+        d.field[F_PARITY].bits = (size_t)DP_CCSDS_TM_RS_2E * cfg->rs_depth * 8u;
         d.field[F_PARITY].derived_by = S_OUTER + 1u;
 
         /* 9.5.1: the outer code's data space is the payload and the check
            symbols it derives -- and NOT the marker. */
-        d.stage[S_OUTER].kind        = WFM_STAGE_RS;
+        d.stage[S_OUTER].kind        = DP_WFM_STAGE_RS;
         d.stage[S_OUTER].depth       = cfg->rs_depth;
         d.stage[S_OUTER].first_field = F_PAYLOAD;
         d.stage[S_OUTER].n_fields    = cfg->rs_depth ? 2u : 0u;
 
         /* 10.3.4 note 1: the randomiser covers the codeblock, same span. */
-        d.stage[S_RAND].kind        = WFM_STAGE_RANDOMISE;
+        d.stage[S_RAND].kind        = DP_WFM_STAGE_RANDOMISE;
         d.stage[S_RAND].first_field = F_PAYLOAD;
         d.stage[S_RAND].n_fields    = cfg->randomise ? 2u : 0u;
 
         /* 9.2.1.4: the inner code covers everything, marker included, and it
            is the one stage that emits a different stream. */
-        d.stage[S_INNER].kind        = WFM_STAGE_CONV;
+        d.stage[S_INNER].kind        = DP_WFM_STAGE_CONV;
         d.stage[S_INNER].first_field = F_ASM;
         d.stage[S_INNER].n_fields    = cfg->convolutional ? N_FIELD : 0u;
         d.stage[S_INNER].emit_num    = 2u;
         d.stage[S_INNER].emit_den    = 1u;
 
-        wfm_frame_desc_layout_t got;
+        dp_wfm_frame_desc_layout_t got;
         DP_REQUIRE (dp_wfm_frame_desc_layout (&d, &got) == 0);
 
         DP_CHECK_MSG (got.frame_bits == want.cadu_bits,
@@ -759,18 +759,18 @@ main (void)
     static const struct
     {
       const char          *what;
-      ccsds_tm_frame_cfg_t cfg;
+      dp_ccsds_tm_frame_cfg_t cfg;
       size_t               octets;
     } CASES[] = {
       { "concatenated, depth 5",
         { .rs_depth = 5, .randomise = 1, .attach_asm = 1, .convolutional = 1 },
-        (size_t)CCSDS_TM_RS_K * 5 },
+        (size_t)DP_CCSDS_TM_RS_K * 5 },
       { "concatenated, depth 1",
         { .rs_depth = 1, .randomise = 1, .attach_asm = 1, .convolutional = 1 },
-        CCSDS_TM_RS_K },
+        DP_CCSDS_TM_RS_K },
       { "outer code and marker, no randomiser, no inner",
         { .rs_depth = 2, .randomise = 0, .attach_asm = 1, .convolutional = 0 },
-        (size_t)CCSDS_TM_RS_K * 2 },
+        (size_t)DP_CCSDS_TM_RS_K * 2 },
       { "marker and randomiser only",
         { .rs_depth = 0, .randomise = 1, .attach_asm = 1, .convolutional = 0 },
         64 },
@@ -779,10 +779,10 @@ main (void)
         40 },
     };
 
-    static uint8_t frame[CCSDS_TM_RS_K * 8];
-    static uint8_t fbits[CCSDS_TM_RS_K * 8 * 8];
-    static uint8_t want[(32 + CCSDS_TM_RS_N * 8 * 8) * 2];
-    static uint8_t got[(32 + CCSDS_TM_RS_N * 8 * 8) * 2];
+    static uint8_t frame[DP_CCSDS_TM_RS_K * 8];
+    static uint8_t fbits[DP_CCSDS_TM_RS_K * 8 * 8];
+    static uint8_t want[(32 + DP_CCSDS_TM_RS_N * 8 * 8) * 2];
+    static uint8_t got[(32 + DP_CCSDS_TM_RS_N * 8 * 8) * 2];
 
     for (size_t c = 0; c < sizeof CASES / sizeof CASES[0]; c++)
       {
@@ -797,11 +797,11 @@ main (void)
                                                    octets, want, sizeof want);
         DP_REQUIRE_MSG (n != 0, CASES[c].what);
 
-        wfm_frame_desc_t d;
+        dp_wfm_frame_desc_t d;
         DP_REQUIRE_MSG (
             dp_ccsds_tm_frame_describe (&CASES[c].cfg, octets, fbits, &d) == 0,
             CASES[c].what);
-        wfm_frame_ops_t ops;
+        dp_wfm_frame_ops_t ops;
         dp_ccsds_tm_frame_ops (&ops, NULL);
 
         memset (got, 0xAAu, sizeof got);
@@ -812,15 +812,15 @@ main (void)
       }
 
     /* The inner code is continuous across frames (3.3.2), and the register
-       is the caller's in both paths. Two frames through one conv_enc_t must
+       is the caller's in both paths. Two frames through one dp_conv_enc_t must
        agree with two frames through the shipped encoder's -- the seam is
        where a generalization that quietly owned its own state would differ,
        and it is exactly the 6 symbols of a CADU's ASM that a receiver is
        correlating against. */
-    const ccsds_tm_frame_cfg_t cfg = {
+    const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = 1, .randomise = 1, .attach_asm = 1, .convolutional = 1
     };
-    const size_t octets = CCSDS_TM_RS_K;
+    const size_t octets = DP_CCSDS_TM_RS_K;
     for (size_t i = 0; i < octets; i++)
       frame[i] = (uint8_t)(i * 7u + 1u);
     for (size_t i = 0; i < octets; i++)
@@ -828,13 +828,13 @@ main (void)
         fbits[i * 8u + b] = (uint8_t)((frame[i] >> (7u - b)) & 1u);
 
     const size_t nsym = dp_ccsds_tm_frame_layout (&cfg, octets, NULL);
-    conv_enc_t   ca, cb;
+    dp_conv_enc_t   ca, cb;
     dp_conv_enc_init (&ca);
     dp_conv_enc_init (&cb);
 
-    wfm_frame_desc_t d;
+    dp_wfm_frame_desc_t d;
     DP_REQUIRE (dp_ccsds_tm_frame_describe (&cfg, octets, fbits, &d) == 0);
-    wfm_frame_ops_t ops;
+    dp_wfm_frame_ops_t ops;
     dp_ccsds_tm_frame_ops (&ops, &cb);
 
     int seam_ok = 1;
@@ -868,7 +868,7 @@ main (void)
     {
       DEPTH = 5
     };
-    const ccsds_tm_frame_cfg_t cfg
+    const dp_ccsds_tm_frame_cfg_t cfg
         = { /* No inner code: this begins where a frame checker begins, after
                the Viterbi and after frame sync. */
             .rs_depth      = DEPTH,
@@ -876,22 +876,22 @@ main (void)
             .attach_asm    = 1,
             .convolutional = 0
           };
-    const size_t   octets = (size_t)CCSDS_TM_RS_K * DEPTH;
-    static uint8_t frame[CCSDS_TM_RS_K * DEPTH];
-    static uint8_t fbits[CCSDS_TM_RS_K * DEPTH * 8];
-    static uint8_t cadu[32 + CCSDS_TM_RS_N * DEPTH * 8];
+    const size_t   octets = (size_t)DP_CCSDS_TM_RS_K * DEPTH;
+    static uint8_t frame[DP_CCSDS_TM_RS_K * DEPTH];
+    static uint8_t fbits[DP_CCSDS_TM_RS_K * DEPTH * 8];
+    static uint8_t cadu[32 + DP_CCSDS_TM_RS_N * DEPTH * 8];
     for (size_t i = 0; i < octets; i++)
       frame[i] = (uint8_t)(i * 37u + 11u);
     for (size_t i = 0; i < octets; i++)
       for (unsigned b = 0; b < 8u; b++)
         fbits[i * 8u + b] = (uint8_t)((frame[i] >> (7u - b)) & 1u);
 
-    wfm_frame_desc_t d;
+    dp_wfm_frame_desc_t d;
     DP_REQUIRE (dp_ccsds_tm_frame_describe (&cfg, octets, fbits, &d) == 0);
-    wfm_frame_ops_t ops;
+    dp_wfm_frame_ops_t ops;
     dp_ccsds_tm_frame_ops (&ops, NULL);
 
-    wfm_frame_desc_layout_t lay;
+    dp_wfm_frame_desc_layout_t lay;
     DP_REQUIRE (dp_wfm_frame_desc_layout (&d, &lay) == 0);
     DP_REQUIRE (dp_wfm_frame_assemble (&d, &ops, cadu, sizeof cadu)
                 == lay.frame_bits);
@@ -899,7 +899,7 @@ main (void)
     /* Clean: every codeword good, nothing repaired. Asserted because a
        checker that reported damage on a clean frame would be as wrong as one
        that missed damage, and only one of those shows up below. */
-    wfm_frame_rx_t rx;
+    dp_wfm_frame_rx_t rx;
     DP_CHECK_MSG (dp_wfm_frame_check (&d, &ops, cadu, &rx) == 1,
                   "a clean CADU must pass its own check");
     DP_CHECK_MSG (rx.stage[0].units == DEPTH && rx.stage[0].ok == DEPTH
@@ -914,12 +914,12 @@ main (void)
     /* A burst of DEPTH*E symbols: exactly E in each codeword, all repaired,
        and the COUNT is the margin that was spent. */
     const size_t blk = lay.stage[0].first;
-    for (unsigned s = 0; s < DEPTH * CCSDS_TM_RS_E; s++)
+    for (unsigned s = 0; s < DEPTH * DP_CCSDS_TM_RS_E; s++)
       cadu[blk + (size_t)s * 8u] ^= 1u;
     DP_CHECK_MSG (dp_wfm_frame_check (&d, &ops, cadu, &rx) == 1,
                   "a burst of DEPTH*E symbols must still pass");
     DP_CHECK_MSG (rx.stage[0].ok == DEPTH && rx.stage[0].corrected == DEPTH
-                      && rx.stage[0].symbols == DEPTH * CCSDS_TM_RS_E,
+                      && rx.stage[0].symbols == DEPTH * DP_CCSDS_TM_RS_E,
                   "...having repaired exactly E in each of the five");
     DP_REQUIRE (dp_wfm_frame_assemble (&d, &ops, cadu, sizeof cadu)
                 == lay.frame_bits);
@@ -927,7 +927,7 @@ main (void)
     /* E+1 in ONE column is past the radius: that codeword is refused, the
        frame fails, and the caller is told which -- the whole reason this
        reports counts rather than a verdict. */
-    for (unsigned c = 0; c <= CCSDS_TM_RS_E; c++)
+    for (unsigned c = 0; c <= DP_CCSDS_TM_RS_E; c++)
       cadu[blk + ((size_t)c * DEPTH + 2u) * 8u] ^= 1u;
     DP_CHECK_MSG (dp_wfm_frame_check (&d, &ops, cadu, &rx) == 0,
                   "E+1 errors in one column must FAIL the frame");
@@ -937,10 +937,10 @@ main (void)
     /* The inner code is reported as NOT CHECKED rather than as passed: a
        frame checker never sees channel symbols, and "we did not look" is a
        different answer from "it was fine". */
-    const ccsds_tm_frame_cfg_t coded = {
+    const dp_ccsds_tm_frame_cfg_t coded = {
       .rs_depth = DEPTH, .randomise = 1, .attach_asm = 1, .convolutional = 1
     };
-    wfm_frame_desc_t dc;
+    dp_wfm_frame_desc_t dc;
     DP_REQUIRE (dp_ccsds_tm_frame_describe (&coded, octets, fbits, &dc) == 0);
 
     /* Re-assembled through the UNCODED description, because the coded one
@@ -950,7 +950,7 @@ main (void)
        which stages get reversed, not about the bits. */
     DP_REQUIRE (dp_wfm_frame_assemble (&d, &ops, cadu, sizeof cadu)
                 == lay.frame_bits);
-    wfm_frame_rx_t rc;
+    dp_wfm_frame_rx_t rc;
     DP_CHECK_MSG (dp_wfm_frame_check (&dc, &ops, cadu, &rc) == 1,
                   "the coded description checks the frame it is handed");
     DP_CHECK_MSG (!rc.stage[2].checked,
@@ -979,12 +979,12 @@ main (void)
     for (size_t i = 0; i < sizeof fbits; i++)
       fbits[i] = 0; /* zeros: the sequence itself becomes the output */
 
-    const ccsds_tm_frame_cfg_t cfg = {
+    const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = 0, .randomise = 1, .attach_asm = 0, .convolutional = 0
     };
-    wfm_frame_desc_t d;
+    dp_wfm_frame_desc_t d;
     DP_REQUIRE (dp_ccsds_tm_frame_describe (&cfg, NB, fbits, &d) == 0);
-    wfm_frame_ops_t ops;
+    dp_wfm_frame_ops_t ops;
     dp_ccsds_tm_frame_ops (&ops, NULL);
 
     /* The default: depth unset selects 10.4.1's. */
@@ -1050,7 +1050,7 @@ main (void)
     {
       NB = 64
     };
-    const ccsds_tm_frame_cfg_t cfg = {
+    const dp_ccsds_tm_frame_cfg_t cfg = {
       .rs_depth = 0, .randomise = 2, .attach_asm = 1, .convolutional = 0
     };
     static uint8_t frame[NB]; /* zeros: the sequence IS the output */
@@ -1076,7 +1076,7 @@ main (void)
     DP_CHECK_MSG (zeros, "randomise = 2 decodes its own CADU back to zeros");
 
     /* ... and a 10.4.1 decode of it does not, or the choice is decoration */
-    const ccsds_tm_frame_cfg_t c1 = {
+    const dp_ccsds_tm_frame_cfg_t c1 = {
       .rs_depth = 0, .randomise = 1, .attach_asm = 1, .convolutional = 0
     };
     DP_REQUIRE (dp_ccsds_tm_frame_decode (&c1, out, sizeof out, back, NB, NULL)
@@ -1088,9 +1088,9 @@ main (void)
 
     /* describe agrees with encode, bit for bit, through the stage table */
     static uint8_t   fbits[NB * 8];
-    wfm_frame_desc_t d;
+    dp_wfm_frame_desc_t d;
     DP_REQUIRE (dp_ccsds_tm_frame_describe (&cfg, NB, fbits, &d) == 0);
-    wfm_frame_ops_t ops;
+    dp_wfm_frame_ops_t ops;
     dp_ccsds_tm_frame_ops (&ops, NULL);
     static uint8_t via[32 + NB * 8];
     DP_REQUIRE (dp_wfm_frame_assemble (&d, &ops, via, sizeof via)
@@ -1099,13 +1099,13 @@ main (void)
                   "randomise = 2: describe's frame is encode's frame");
 
     /* With the outer code in the path: a real payload round-trips. */
-    const ccsds_tm_frame_cfg_t rs = {
+    const dp_ccsds_tm_frame_cfg_t rs = {
       .rs_depth = 1, .randomise = 2, .attach_asm = 1, .convolutional = 0
     };
-    static uint8_t info[CCSDS_TM_RS_K], info_back[CCSDS_TM_RS_K];
+    static uint8_t info[DP_CCSDS_TM_RS_K], info_back[DP_CCSDS_TM_RS_K];
     for (size_t i = 0; i < sizeof info; i++)
       info[i] = (uint8_t)(i * 37u + 11u);
-    static uint8_t cadu[32 + CCSDS_TM_RS_N * 8];
+    static uint8_t cadu[32 + DP_CCSDS_TM_RS_N * 8];
     DP_REQUIRE (dp_ccsds_tm_frame_encode (&rs, NULL, info, sizeof info, cadu,
                                           sizeof cadu)
                 == sizeof cadu);
@@ -1119,7 +1119,7 @@ main (void)
     const int bad[] = { 3, -1 };
     for (size_t k = 0; k < sizeof bad / sizeof bad[0]; k++)
       {
-        ccsds_tm_frame_cfg_t b = cfg;
+        dp_ccsds_tm_frame_cfg_t b = cfg;
         b.randomise            = bad[k];
         DP_CHECK_MSG (dp_ccsds_tm_frame_layout (&b, NB, NULL) == 0,
                       "layout refuses a randomise outside 0..2");
@@ -1147,7 +1147,7 @@ main (void)
     DP_CHECK_MSG (dp_ccsds_tm_rand_select (3) == NULL,
                   "a generator B-6 does not define selects nothing");
 
-    const ccsds_tm_frame_cfg_t r1 = {
+    const dp_ccsds_tm_frame_cfg_t r1 = {
       .rs_depth = 0, .randomise = 1, .attach_asm = 1, .convolutional = 0
     };
     DP_REQUIRE (dp_ccsds_tm_frame_describe (&r1, NB, fbits, &d) == 0);

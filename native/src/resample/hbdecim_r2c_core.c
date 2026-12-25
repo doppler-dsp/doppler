@@ -27,7 +27,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-struct hbdecim_r2c_state
+struct dp_hbdecim_r2c_state
 {
   size_t num_taps;
   size_t centre;
@@ -50,7 +50,7 @@ struct hbdecim_r2c_state
 };
 
 static inline void
-r2_push_even (struct hbdecim_r2c_state *r, float x)
+r2_push_even (struct dp_hbdecim_r2c_state *r, float x)
 {
   r->even_head                            = (r->even_head - 1) & r->even_mask;
   r->even_buf[r->even_head]               = x;
@@ -58,7 +58,7 @@ r2_push_even (struct hbdecim_r2c_state *r, float x)
 }
 
 static inline void
-r2_push_odd (struct hbdecim_r2c_state *r, float x)
+r2_push_odd (struct dp_hbdecim_r2c_state *r, float x)
 {
   r->odd_head                           = (r->odd_head - 1) & r->even_mask;
   r->odd_buf[r->odd_head]               = x;
@@ -66,7 +66,7 @@ r2_push_odd (struct hbdecim_r2c_state *r, float x)
 }
 
 static inline float _Complex r2_compute_output (
-    const struct hbdecim_r2c_state *r)
+    const struct dp_hbdecim_r2c_state *r)
 {
   const float *h    = r->h;
   size_t       N    = r->num_taps;
@@ -105,13 +105,13 @@ static inline float _Complex r2_compute_output (
   return CMPLXF (2.0f * ri, 2.0f * rq);
 }
 
-hbdecim_r2c_state_t *
+dp_hbdecim_r2c_state_t *
 dp_hbdecim_r2c_create (size_t num_taps, const float *h)
 {
   if (!num_taps || !h)
     return NULL;
 
-  hbdecim_r2c_state_t *r = calloc (1, sizeof *r);
+  dp_hbdecim_r2c_state_t *r = calloc (1, sizeof *r);
   if (!r)
     return NULL;
 
@@ -153,7 +153,7 @@ fail:
 }
 
 void
-dp_hbdecim_r2c_destroy (hbdecim_r2c_state_t *r)
+dp_hbdecim_r2c_destroy (dp_hbdecim_r2c_state_t *r)
 {
   if (!r)
     return;
@@ -164,7 +164,7 @@ dp_hbdecim_r2c_destroy (hbdecim_r2c_state_t *r)
 }
 
 void
-dp_hbdecim_r2c_reset (hbdecim_r2c_state_t *r)
+dp_hbdecim_r2c_reset (dp_hbdecim_r2c_state_t *r)
 {
   r->even_head   = 0;
   r->odd_head    = 0;
@@ -182,17 +182,17 @@ dp_hbdecim_r2c_reset (hbdecim_r2c_state_t *r)
  * dual-write delay rings (2*even_cap floats each). */
 
 size_t
-dp_hbdecim_r2c_state_bytes (const hbdecim_r2c_state_t *r)
+dp_hbdecim_r2c_state_bytes (const dp_hbdecim_r2c_state_t *r)
 {
   return sizeof (dp_state_hdr_t) + 2 * sizeof (size_t) + 2 * sizeof (int)
          + sizeof (float) + 2 * (2 * r->even_cap * sizeof (float));
 }
 
 void
-dp_hbdecim_r2c_get_state (const hbdecim_r2c_state_t *r, void *blob)
+dp_hbdecim_r2c_get_state (const dp_hbdecim_r2c_state_t *r, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_hbdecim_r2c_state_bytes (r));
-  dp_w_hdr (&w, HBDECIM_R2C_STATE_MAGIC, HBDECIM_R2C_STATE_VERSION,
+  dp_w_hdr (&w, DP_HBDECIM_R2C_STATE_MAGIC, DP_HBDECIM_R2C_STATE_VERSION,
             dp_hbdecim_r2c_state_bytes (r));
   dp_w_bytes (&w, &r->even_head, sizeof (size_t));
   dp_w_bytes (&w, &r->odd_head, sizeof (size_t));
@@ -204,11 +204,11 @@ dp_hbdecim_r2c_get_state (const hbdecim_r2c_state_t *r, void *blob)
 }
 
 int
-dp_hbdecim_r2c_set_state (hbdecim_r2c_state_t *r, const void *blob)
+dp_hbdecim_r2c_set_state (dp_hbdecim_r2c_state_t *r, const void *blob)
 {
   int rc
       = dp_state_validate (blob, dp_hbdecim_r2c_state_bytes (r),
-                           HBDECIM_R2C_STATE_MAGIC, HBDECIM_R2C_STATE_VERSION);
+                           DP_HBDECIM_R2C_STATE_MAGIC, DP_HBDECIM_R2C_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t rd = dp_reader_init (blob, dp_hbdecim_r2c_state_bytes (r));
@@ -241,20 +241,20 @@ dp_hbdecim_r2c_set_state (hbdecim_r2c_state_t *r, const void *blob)
 }
 
 double
-dp_hbdecim_r2c_get_rate (const hbdecim_r2c_state_t *r)
+dp_hbdecim_r2c_get_rate (const dp_hbdecim_r2c_state_t *r)
 {
   (void)r;
   return 0.5;
 }
 
 size_t
-dp_hbdecim_r2c_get_num_taps (const hbdecim_r2c_state_t *r)
+dp_hbdecim_r2c_get_num_taps (const dp_hbdecim_r2c_state_t *r)
 {
   return r->num_taps;
 }
 
 double
-dp_hbdecim_r2c_get_group_delay (const hbdecim_r2c_state_t *r)
+dp_hbdecim_r2c_get_group_delay (const dp_hbdecim_r2c_state_t *r)
 {
   /* The delay branch is the centre tap, num_taps - 1 inputs behind input
      2m, where output m sits at the input rate (hbdecim_core.c's
@@ -263,13 +263,13 @@ dp_hbdecim_r2c_get_group_delay (const hbdecim_r2c_state_t *r)
 }
 
 size_t
-dp_hbdecim_r2c_consumed (const hbdecim_r2c_state_t *r)
+dp_hbdecim_r2c_consumed (const dp_hbdecim_r2c_state_t *r)
 {
   return r->consumed;
 }
 
 size_t
-dp_hbdecim_r2c_execute (hbdecim_r2c_state_t *r, const float *in, size_t num_in,
+dp_hbdecim_r2c_execute (dp_hbdecim_r2c_state_t *r, const float *in, size_t num_in,
                         float _Complex *out, size_t max_out)
 {
   r->consumed = 0;

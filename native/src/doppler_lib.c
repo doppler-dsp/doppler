@@ -7,5 +7,5 @@
 const char *
 dp_doppler_version (void)
 {
-  return DOPPLER_VERSION;
+  return DP_DOPPLER_VERSION;
 }

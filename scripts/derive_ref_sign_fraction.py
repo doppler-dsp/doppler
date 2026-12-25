@@ -1,4 +1,4 @@
-"""Print the two rates that derive ASYNC_DSSS_RX_REF_SIGN_FRAC.
+"""Print the two rates that derive DP_ASYNC_DSSS_RX_REF_SIGN_FRAC.
 
 The code-only reference declares a window when its transition count is
 below a threshold AND the summed real parts carry at least SIGN_FRAC of
@@ -23,10 +23,10 @@ Example output (the values quoted in async_dsss_receiver_core.h)::
 from collections import defaultdict
 from math import comb
 
-SPAN = 126  # ASYNC_DSSS_RX_REF_SPAN, the span a 275-symbol window uses
-PE = 0.019  # ASYNC_DSSS_RX_REF_PE
+SPAN = 126  # DP_ASYNC_DSSS_RX_REF_SPAN, the span a 275-symbol window uses
+PE = 0.019  # DP_ASYNC_DSSS_RX_REF_PE
 THRESHOLD = 17  # dp_det_transition_threshold(126, 0.019, 5e-4): pass < 17
-SIGN_FRAC = 0.5  # ASYNC_DSSS_RX_REF_SIGN_FRAC
+SIGN_FRAC = 0.5  # DP_ASYNC_DSSS_RX_REF_SIGN_FRAC
 
 
 def true_window_under_sign_frac():

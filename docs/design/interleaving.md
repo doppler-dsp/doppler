@@ -102,7 +102,7 @@ codeword boundary splits into two runs of at most `E`, and both correct.
 
 ## Where it sits in a frame
 
-`WFM_STAGE_INTERLEAVE` covers the **data group** — never the sync word or a
+`DP_WFM_STAGE_INTERLEAVE` covers the **data group** — never the sync word or a
 marker, which a receiver *finds* by correlation and which must therefore look
 the same in every frame. It is applied **after** the outer code and the
 randomiser and **before** the inner code, because an interleaver exists so a
@@ -138,6 +138,6 @@ behaviour. It is deliberately absent rather than pending — see
 | ----------------- | -------------------------------------------------------------------------------------------------- |
 | the permutation   | `native/inc/doppler/dp_interleave.h` (header-only)                                                 |
 | the object        | `native/inc/doppler/interleaver/interleaver_core.h`, `coding.Interleaver` / `coding.Deinterleaver` |
-| the frame stage   | `WFM_STAGE_INTERLEAVE` in `native/src/wfm/wfm_frame.c`                                             |
+| the frame stage   | `DP_WFM_STAGE_INTERLEAVE` in `native/src/wfm/wfm_frame.c`                                             |
 | the CLI           | `wfmgen --frame FILE`, with an `interleave` stage (`depth`, `unit_bits`)                           |
 | the measured gain | `native/validation/interleave_burst_gain.c`                                                        |

@@ -729,10 +729,10 @@ def test_the_help_does_not_print_the_sentinel(tmp_path):
     )
     assert p.returncode == 0, p.stderr
     assert "--window" in p.stdout
-    assert "WFM_WINDOW_UNSET" not in p.stdout
+    assert "DP_WFM_WINDOW_UNSET" not in p.stdout
 
 
-UNSET = 2**64 - 1  # WFM_WINDOW_UNSET, what the resolver returns
+UNSET = 2**64 - 1  # DP_WFM_WINDOW_UNSET, what the resolver returns
 
 
 @pytest.mark.parametrize("m", [1, 2, 4])

@@ -19,7 +19,7 @@ ______________________________________________________________________
 
 A read-only survey of `main` at `7b51ac4b`, taken to answer one question before
 designing anything: is the shape wrong, or is only the Field missing? The
-primitives were right — `wfm_seq_t`, `wfm_field_t` and `wfm_frame_desc_t` in
+primitives were right — `dp_wfm_seq_t`, `dp_wfm_field_t` and `dp_wfm_frame_desc_t` in
 `native/inc/doppler/wfm/wfm_frame.h`, with one transmit compiler,
 `dp_wfm_source_describe_frame()` in `wfm_synth_bridge.c` — and around them
 the same two concepts had been restated many times.
@@ -28,7 +28,7 @@ the same two concepts had been restated many times.
 
 | #   | representation                                                                    | where                                                                                                           |
 | --- | --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| 1   | `wfm_seq_t` — the canonical one                                                   | `wfm_frame.h`                                                                                                   |
+| 1   | `dp_wfm_seq_t` — the canonical one                                                   | `wfm_frame.h`                                                                                                   |
 | 2   | a `(uint8_t *, len)` pair                                                         | `ccsds_tm_frame_spec_t`, `dp_wfm_synth_set_dsss`, the four-field DSSS helpers, every receiver's init parameters |
 | 3   | twelve flattened arguments per field                                              | `dp_frame_create`, `dp_frame_create_desc`, `add_field`                                                          |
 | 4   | the loose PN parameters of a source, borrowed by `--payload-len`                  | `wfm_compose.h`, `wfmgen.c`                                                                                     |
@@ -36,9 +36,9 @@ the same two concepts had been restated many times.
 | 6   | a JSON literal string plus a `*_gen` object; `lit` / `gen` inside a carried frame | `wfm_json.c`                                                                                                    |
 | 7   | the kind strings in the generated `Frame` bindings                                | `wfm_ext_frame*.c`                                                                                              |
 
-**Six representations of a frame:** `wfm_frame_desc_t`; the fixed-slot
+**Six representations of a frame:** `dp_wfm_frame_desc_t`; the fixed-slot
 `wfm_frame_t` with its own `wfm_frame_layout_t`; the flat framing fields of a
-source; `ccsds_tm_frame_spec_t`; `ccsds_tm_frame_cfg_t`; and the receivers'
+source; `ccsds_tm_frame_spec_t`; `dp_ccsds_tm_frame_cfg_t`; and the receivers'
 own parameters (`acq_code`, `data_code`, `sync`, `reps`, a scalar
 `frame_syms`).
 
@@ -320,7 +320,7 @@ literal is at home.
 
 Two things changed with site 1 that the plan did not anticipate:
 
-- **A source carries `wfm_seq_t`** for its preamble, spreading code and sync
+- **A source carries `dp_wfm_seq_t`** for its preamble, spreading code and sync
     word, rather than three pointer/length pairs. Those pairs could only ever
     describe a LITERAL run, so the four field kinds were reachable from no
     face at all — the descriptor supported them and every route into it

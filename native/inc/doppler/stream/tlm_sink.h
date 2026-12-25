@@ -36,8 +36,8 @@
  * dp_tlm_sink_close (sink);
  * @endcode
  */
-#ifndef TLM_SINK_H
-#define TLM_SINK_H
+#ifndef DP_TLM_SINK_H
+#define DP_TLM_SINK_H
 
 #include "doppler/dp_tlm/dp_tlm_core.h"
 
@@ -100,4 +100,4 @@ extern "C"
 }
 #endif
 
-#endif /* TLM_SINK_H */
+#endif /* DP_TLM_SINK_H */

@@ -55,7 +55,7 @@ dp_tonemeas_create (size_t n, double fs, size_t n_harmonics, double full_scale,
   /* Auto-window: pick the minimum Kaiser beta whose sidelobes sit below the
    * requested dynamic range, so window leakage never caps SFDR/SNR while the
    * resolution bandwidth stays as fine as `n` allows. */
-  double dr   = measure_resolve_dr (dynamic_range_db, bits);
+  double dr   = dp_measure_resolve_dr (dynamic_range_db, bits);
   double beta = dp_kaiser_beta_for_sidelobe (dr);
 
   /* The shared PSD core owns the window, the zero-padded FFT, the (single-
@@ -64,7 +64,7 @@ dp_tonemeas_create (size_t n, double fs, size_t n_harmonics, double full_scale,
    * reference is defined exactly once, in the core.  (The linear accessors
    * stay cg^2-normalised; the kernels apply full_scale^2 themselves.) */
   s->psd = dp_psd_create (n, fs, DP_PSD_WINDOW_KAISER, (float)beta,
-                          MEASURE_PAD, full_scale, bits, ACC_TRACE_MEAN, 0.0);
+                          DP_MEASURE_PAD, full_scale, bits, DP_ACC_TRACE_MEAN, 0.0);
   if (!s->psd)
     {
       dp_tonemeas_destroy (s);
@@ -107,7 +107,7 @@ dp_tonemeas_create (size_t n, double fs, size_t n_harmonics, double full_scale,
    * sidelobes are never picked as the worst spur. */
   s->spur_guard_bins
       = s->lobe_bins
-        + (size_t)ceil (MEASURE_SPUR_SIDELOBES * lobe_unpadded * p_eff);
+        + (size_t)ceil (DP_MEASURE_SPUR_SIDELOBES * lobe_unpadded * p_eff);
 
   return s;
 }
@@ -188,7 +188,7 @@ lobe_power (const dp_tonemeas_state_t *s, size_t nbins, long c, int mark)
 /* The shared metric kernel over the prepared power array s->pwr[0..nbins). */
 static void
 compute_metrics (dp_tonemeas_state_t *s, size_t nbins, long dc_bin, double df,
-                 double ref, int is_real, tone_meas_t *out)
+                 double ref, int is_real, dp_tone_meas_t *out)
 {
   memset (out, 0, sizeof (*out));
   memset (s->excl, 0, nbins);
@@ -328,10 +328,10 @@ compute_metrics (dp_tonemeas_state_t *s, size_t nbins, long dc_bin, double df,
   out->floor_uncert_db  = 4.34 / sqrt ((double)n_noise);
 }
 
-tone_meas_t
+dp_tone_meas_t
 dp_tonemeas_analyze (dp_tonemeas_state_t *state, const float *x, size_t n_in)
 {
-  tone_meas_t r;
+  dp_tone_meas_t r;
   size_t      nbins = build_real (state, x, n_in);
   double      df    = state->fs / (double)state->nfft;
   double      ref   = state->psd->k.full_scale * state->psd->k.full_scale
@@ -340,11 +340,11 @@ dp_tonemeas_analyze (dp_tonemeas_state_t *state, const float *x, size_t n_in)
   return r;
 }
 
-tone_meas_t
+dp_tone_meas_t
 dp_tonemeas_analyze_complex (dp_tonemeas_state_t  *state,
                              const float _Complex *x, size_t n_in)
 {
-  tone_meas_t r;
+  dp_tone_meas_t r;
   size_t      nbins = build_complex (state, x, n_in);
   double      df    = state->fs / (double)state->nfft;
   double      ref   = state->psd->k.full_scale
@@ -353,11 +353,11 @@ dp_tonemeas_analyze_complex (dp_tonemeas_state_t  *state,
   return r;
 }
 
-time_stats_t
+dp_time_stats_t
 dp_tonemeas_time_stats (dp_tonemeas_state_t *state, const float *x,
                         size_t n_in)
 {
-  time_stats_t r;
+  dp_time_stats_t r;
   size_t       n   = n_in;
   double       sum = 0.0, sumsq = 0.0, peak_abs = 0.0;
   for (size_t i = 0; i < n; i++)

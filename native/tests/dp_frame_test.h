@@ -8,7 +8,7 @@
  * reason, their numbers stop being comparable, and nothing says so. So the
  * harness ships **a handful of named ones** and a test says which it used.
  *
- * Every entry below is the SAME layout with different `wfm_seq_t` values.
+ * Every entry below is the SAME layout with different `dp_wfm_seq_t` values.
  * There is no per-name code path, no switch in the builder that changes what
  * a field means, and no second layout — five rows of a table, each described
  * by the one `dp_wfm_frame_fixed()` and materialised by the one
@@ -75,7 +75,7 @@
  * 7.** A Gold family is only a Gold family when its two m-sequences are a
  * genuine PREFERRED PAIR, and doppler ships verified taps for exactly one such
  * pair — the CCSDS length-10 polynomials, whose three-valued correlation set
- * `test_gold_core.c` checks. `wfm_seq_t` names the output length apart from
+ * `test_gold_core.c` checks. `dp_wfm_seq_t` names the output length apart from
  * the register width precisely so this is expressible: both syncs are 127 bits
  * OUT, which is the quantity the comparison holds equal. Widening CONT to 10
  * as well would hold the register equal instead and break the section 7.4
@@ -158,15 +158,15 @@ dp_frame_label (dp_frame_name_t name)
  * 0 bits — a caller that fails to check gets an empty frame it cannot
  * transmit, not a plausible one it can.
  */
-static inline wfm_frame_desc_t
+static inline dp_wfm_frame_desc_t
 dp_frame_named (dp_frame_name_t name)
 {
   /* Every frame that has a preamble has the SAME one, differing only in how
      many periods of it there are — so a comparison between two of them is not
      also a comparison between two acquisition targets. */
-  const wfm_seq_t pre  = { .kind = WFM_SEQ_DOTTED, .len = 2 }; /* one period */
-  wfm_seq_t       sync = { .kind = WFM_SEQ_LITERAL };
-  wfm_seq_t       pay  = { .kind = WFM_SEQ_LITERAL };
+  const dp_wfm_seq_t pre  = { .kind = DP_WFM_SEQ_DOTTED, .len = 2 }; /* one period */
+  dp_wfm_seq_t       sync = { .kind = DP_WFM_SEQ_LITERAL };
+  dp_wfm_seq_t       pay  = { .kind = DP_WFM_SEQ_LITERAL };
   size_t          reps = 0;
   int             crc  = 0;
 
@@ -176,18 +176,18 @@ dp_frame_named (dp_frame_name_t name)
       /* No preamble, no sync, no CRC: the unframed PRBS a receiver test uses
          today. The payload is RX_FRAME_CONT's, verbatim, so the pair differs
          by the frame and by nothing else. */
-      pay = (wfm_seq_t){
-        .kind = WFM_SEQ_PN, .len = 304, .reg_bits = 11, .seed = 1
+      pay = (dp_wfm_seq_t){
+        .kind = DP_WFM_SEQ_PN, .len = 304, .reg_bits = 11, .seed = 1
       };
       break;
 
     case RX_FRAME_BURST:
       reps = 64; /* 128 preamble bits */
-      sync = (wfm_seq_t){ .kind = WFM_SEQ_LITERAL,
+      sync = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
                           .bits = dp_frame_barker13,
                           .len  = sizeof dp_frame_barker13 };
-      pay  = (wfm_seq_t){
-        .kind = WFM_SEQ_PN, .len = 128, .reg_bits = 9, .seed = 3
+      pay  = (dp_wfm_seq_t){
+        .kind = DP_WFM_SEQ_PN, .len = 128, .reg_bits = 9, .seed = 3
       };
       crc = 1;
       break;
@@ -195,11 +195,11 @@ dp_frame_named (dp_frame_name_t name)
     case RX_FRAME_CONT:
       reps = 256; /* 512 preamble bits */
       /* one period of a 7-bit register */
-      sync = (wfm_seq_t){
-        .kind = WFM_SEQ_PN, .len = 127, .reg_bits = 7, .seed = 5
+      sync = (dp_wfm_seq_t){
+        .kind = DP_WFM_SEQ_PN, .len = 127, .reg_bits = 7, .seed = 5
       };
-      pay = (wfm_seq_t){
-        .kind = WFM_SEQ_PN, .len = 304, .reg_bits = 11, .seed = 1
+      pay = (dp_wfm_seq_t){
+        .kind = DP_WFM_SEQ_PN, .len = 304, .reg_bits = 11, .seed = 1
       };
       crc = 1;
       break;
@@ -208,14 +208,14 @@ dp_frame_named (dp_frame_name_t name)
       /* Identical geometry to RX_FRAME_CONT; only the sequence family moves.
        */
       reps = 256;
-      sync = (wfm_seq_t){ .kind     = WFM_SEQ_GOLD,
+      sync = (dp_wfm_seq_t){ .kind     = DP_WFM_SEQ_GOLD,
                           .len      = 127,
                           .reg_bits = DP_FRAME_GOLD_BITS,
                           .taps_a   = DP_FRAME_GOLD_TAPS_A,
                           .seed_a   = 350,
                           .taps_b   = DP_FRAME_GOLD_TAPS_B,
                           .seed_b   = 73 };
-      pay  = (wfm_seq_t){ .kind     = WFM_SEQ_GOLD,
+      pay  = (dp_wfm_seq_t){ .kind     = DP_WFM_SEQ_GOLD,
                           .len      = 304,
                           .reg_bits = DP_FRAME_GOLD_BITS,
                           .taps_a   = DP_FRAME_GOLD_TAPS_A,
@@ -232,12 +232,12 @@ dp_frame_named (dp_frame_name_t name)
     case DP_FRAME_COUNT:
     default:
       {
-        wfm_frame_desc_t empty = { 0 };
+        dp_wfm_frame_desc_t empty = { 0 };
         return empty;
       }
     }
 
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   (void)dp_wfm_frame_fixed (&d, &pre, reps, &sync, &pay, crc);
   return d;
 }
@@ -249,9 +249,9 @@ dp_frame_named (dp_frame_name_t name)
  * a buffer from the same layout the assembler writes by.
  */
 static inline size_t
-dp_frame_desc_nbits (const wfm_frame_desc_t *d)
+dp_frame_desc_nbits (const dp_wfm_frame_desc_t *d)
 {
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout_t l;
   return dp_wfm_frame_desc_layout (d, &l) == 0 ? l.frame_bits : 0;
 }
 
@@ -268,7 +268,7 @@ dp_frame_desc_nbits (const wfm_frame_desc_t *d)
  * @param off   receives the field's bit offset; may be NULL.
  */
 static inline size_t
-dp_frame_field (const wfm_frame_desc_t *d, const wfm_frame_desc_layout_t *l,
+dp_frame_field (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_desc_layout_t *l,
                 const char *name, size_t *off)
 {
   const int i = dp_wfm_frame_field_index (d, name);
@@ -297,9 +297,9 @@ typedef struct
  * @ref dp_frame_field, and an absent field is 0 bits at offset 0.
  */
 static inline dp_frame_geo_t
-dp_frame_geo (const wfm_frame_desc_t *d)
+dp_frame_geo (const dp_wfm_frame_desc_t *d)
 {
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout_t l;
   dp_frame_geo_t          g = { 0 };
   if (dp_wfm_frame_desc_layout (d, &l) != 0)
     return g;

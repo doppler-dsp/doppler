@@ -584,8 +584,8 @@ main (void)
     const double bad[] = { NAN, INFINITY, -INFINITY };
     for (size_t f = 0; f < sizeof off / sizeof off[0]; f++)
       for (size_t k = 0; k < sizeof bad / sizeof bad[0]; k++)
-        DP_STATE_FORGE_TEST (dp_loop_filter, a, LOOP_FILTER_STATE_MAGIC,
-                             LOOP_FILTER_STATE_VERSION,
+        DP_STATE_FORGE_TEST (dp_loop_filter, a, DP_LOOP_FILTER_STATE_MAGIC,
+                             DP_LOOP_FILTER_STATE_VERSION,
                              sizeof (dp_state_hdr_t) + off[f], &bad[k],
                              sizeof (double));
     /* A finite but absurd gain is not one this bn, zeta and t give. */

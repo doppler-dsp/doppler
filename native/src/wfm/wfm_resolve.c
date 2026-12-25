@@ -7,14 +7,14 @@
  * explicit additive noise source so the composer's accumulator (Phase 4a)
  * stays a dumb sum:
  *
- *   - an explicit `noise` source (WFM_SYNTH_NOISE) sets the floor at its
+ *   - an explicit `noise` source (DP_WFM_SYNTH_NOISE) sets the floor at its
  * `level`;
  *   - otherwise the first signal source with snr < clean is the anchor, and
  * the floor is `level(anchor) − SNR_fs(anchor)`;
  *   - every signal source is then cleaned (snr → clean, so its synth makes no
  *     bundled AWGN) and, if it carried snr but is not the anchor, its level is
  *     set `snr` dB above the floor (the RFC's "place me N dB above" sugar);
- *   - a WFM_SYNTH_NOISE source at the floor is appended when none was
+ *   - a DP_WFM_SYNTH_NOISE source at the floor is appended when none was
  * explicit.
  *
  * It is a NO-OP for a 1-source segment, which keeps the original bundled-synth
@@ -31,7 +31,7 @@
 
 /* SNR (dB) over fs from snr/snr_mode/sps/type — the SEGMENT-level view, whose
  * job is to pick the auto mode and work out the symbol span. The arithmetic
- * itself is wfm_synth_snr_over_fs() in wfm_synth_core.h, shared with the
+ * itself is dp_wfm_synth_snr_over_fs() in wfm_synth_core.h, shared with the
  * generator so the resolved floor reproduces the bundled noise power exactly.
  *
  * That sharing used to be a comment claiming "single source of truth — no
@@ -49,8 +49,8 @@ dp_wfm_snr_over_fs (int snr_mode, int type, int sps, size_t sf,
      spreading factor known, so only here can a data-symbol Es/N0 be referred
      to fs correctly. */
   if (mode == 0)
-    mode = (type == WFM_SYNTH_BPSK || type == WFM_SYNTH_QPSK
-            || type == WFM_SYNTH_DSSS)
+    mode = (type == DP_WFM_SYNTH_BPSK || type == DP_WFM_SYNTH_QPSK
+            || type == DP_WFM_SYNTH_DSSS)
                ? 3
                : 1;
   int nsps = (sps < 1) ? 1 : sps;
@@ -61,20 +61,20 @@ dp_wfm_snr_over_fs (int snr_mode, int type, int sps, size_t sf,
    * the synchronous case continuous mode exists to avoid. The BPSK payload
    * makes ebno == esno in both. */
   double span;
-  if (type == WFM_SYNTH_DSSS)
+  if (type == DP_WFM_SYNTH_DSSS)
     span = (sym_span > 0.0) ? sym_span
                             : (double)nsps * (double)(sf < 1 ? 1 : sf);
   else
     span = (double)nsps;
-  return wfm_synth_snr_over_fs (mode, wfm_synth_bps (type), span, snr);
+  return dp_wfm_synth_snr_over_fs (mode, dp_wfm_synth_bps (type), span, snr);
 }
 
 /* Continuous-DSSS symbol span in samples (fs/symbol_rate), or 0 for a burst /
  * non-dsss source — the value @p sym_span above wants. */
 static double
-dsss_sym_span (const wfm_source_t *s, double fs)
+dsss_sym_span (const dp_wfm_source_t *s, double fs)
 {
-  return (s->type == WFM_SYNTH_DSSS && s->symbol_rate > 0.0 && fs > 0.0)
+  return (s->type == DP_WFM_SYNTH_DSSS && s->symbol_rate > 0.0 && fs > 0.0)
              ? fs / s->symbol_rate
              : 0.0;
 }
@@ -82,14 +82,14 @@ dsss_sym_span (const wfm_source_t *s, double fs)
 /* Convenience wrapper over the source's own fields (the resolve-time caller).
  */
 static double
-snr_over_fs (const wfm_source_t *s, double fs)
+snr_over_fs (const dp_wfm_source_t *s, double fs)
 {
   return dp_wfm_snr_over_fs (s->snr_mode, s->type, s->sps, s->data_code.len,
                              dsss_sym_span (s, fs), s->snr);
 }
 
 double
-dp_wfm_source_create_snr (const wfm_source_t *src, double fs, double snr,
+dp_wfm_source_create_snr (const dp_wfm_source_t *src, double fs, double snr,
                           int *snr_mode)
 {
   *snr_mode = src->snr_mode;
@@ -100,9 +100,9 @@ dp_wfm_source_create_snr (const wfm_source_t *src, double fs, double snr,
    * source's own figure would move the noise off the reference its TYPE
    * names -- the one dp_wfm_snr_over_fs resolves for the segment floor.
    * Clean sources pass through so the no-AWGN shortcut still applies. */
-  if ((src->type == WFM_SYNTH_DSSS || src->type == WFM_SYNTH_FRAMES
+  if ((src->type == DP_WFM_SYNTH_DSSS || src->type == DP_WFM_SYNTH_FRAMES
        || dp_wfm_source_synth_type (src) != src->type)
-      && snr < WFM_SYNTH_SNR_CLEAN)
+      && snr < DP_WFM_SYNTH_SNR_CLEAN)
     {
       snr = dp_wfm_snr_over_fs (src->snr_mode, src->type, src->sps,
                                 src->data_code.len, dsss_sym_span (src, fs),
@@ -118,18 +118,18 @@ dp_wfm_source_create_snr (const wfm_source_t *src, double fs, double snr,
  * means the segment has no floor to resolve. The ONE place this is decided,
  * for dp_wfm_segment_snr_and_level() and dp_wfm_resolve_noise() alike. */
 static void
-floor_source (const wfm_segment_t *g, int *noise_idx, int *anchor)
+floor_source (const dp_wfm_segment_t *g, int *noise_idx, int *anchor)
 {
   *noise_idx = -1;
   *anchor    = -1;
   for (size_t k = 0; k < g->n_sources; k++)
-    if (g->sources[k].type == WFM_SYNTH_NOISE)
+    if (g->sources[k].type == DP_WFM_SYNTH_NOISE)
       {
         *noise_idx = (int)k;
         return;
       }
   for (size_t k = 0; k < g->n_sources; k++)
-    if (g->sources[k].snr < WFM_SYNTH_SNR_CLEAN)
+    if (g->sources[k].snr < DP_WFM_SYNTH_SNR_CLEAN)
       {
         *anchor = (int)k;
         return;
@@ -137,7 +137,7 @@ floor_source (const wfm_segment_t *g, int *noise_idx, int *anchor)
 }
 
 int
-dp_wfm_segment_snr_and_level (const wfm_segment_t *g)
+dp_wfm_segment_snr_and_level (const dp_wfm_segment_t *g)
 {
   if (g->n_sources <= 1)
     return -1; /* lone source: the bundled path, nothing is placed */
@@ -147,8 +147,8 @@ dp_wfm_segment_snr_and_level (const wfm_segment_t *g)
     return -1; /* no floor: all clean, no AWGN */
   for (size_t k = 0; k < g->n_sources; k++)
     {
-      const wfm_source_t *s = &g->sources[k];
-      if (s->type == WFM_SYNTH_NOISE || s->snr >= WFM_SYNTH_SNR_CLEAN
+      const dp_wfm_source_t *s = &g->sources[k];
+      if (s->type == DP_WFM_SYNTH_NOISE || s->snr >= DP_WFM_SYNTH_SNR_CLEAN
           || (int)k == anchor)
         continue;
       if (s->level != 0.0)
@@ -158,11 +158,11 @@ dp_wfm_segment_snr_and_level (const wfm_segment_t *g)
 }
 
 int
-dp_wfm_resolve_noise (wfm_segment_t *segs, size_t n)
+dp_wfm_resolve_noise (dp_wfm_segment_t *segs, size_t n)
 {
   for (size_t i = 0; i < n; i++)
     {
-      wfm_segment_t *g = &segs[i];
+      dp_wfm_segment_t *g = &segs[i];
       if (g->n_sources <= 1)
         continue; /* lone source → bundled path, byte-identical */
 
@@ -185,27 +185,27 @@ dp_wfm_resolve_noise (wfm_segment_t *segs, size_t n)
       /* clean every signal source; sugar a non-anchor snr to a level. */
       for (size_t k = 0; k < g->n_sources; k++)
         {
-          wfm_source_t *s = &g->sources[k];
-          if (s->type == WFM_SYNTH_NOISE || s->snr >= WFM_SYNTH_SNR_CLEAN)
+          dp_wfm_source_t *s = &g->sources[k];
+          if (s->type == DP_WFM_SYNTH_NOISE || s->snr >= DP_WFM_SYNTH_SNR_CLEAN)
             continue;
           if ((int)k != anchor)
             s->level
                 = floor_db + s->snr; /* place me `snr` dB above the floor */
           s->snr = (double)
-              WFM_SYNTH_SNR_CLEAN; /* its synth makes no bundled AWGN */
+              DP_WFM_SYNTH_SNR_CLEAN; /* its synth makes no bundled AWGN */
         }
 
-      /* append a WFM_SYNTH_NOISE source at the floor when none was explicit.
+      /* append a DP_WFM_SYNTH_NOISE source at the floor when none was explicit.
        */
       if (noise_idx < 0)
         {
           size_t        nn   = g->n_sources + 1;
-          wfm_source_t *more = dp_reallocn (g->sources, nn, sizeof *more);
+          dp_wfm_source_t *more = dp_reallocn (g->sources, nn, sizeof *more);
           if (!more)
             return -1;
           g->sources               = more;
-          g->sources[g->n_sources] = (wfm_source_t){
-            .type  = WFM_SYNTH_NOISE,
+          g->sources[g->n_sources] = (dp_wfm_source_t){
+            .type  = DP_WFM_SYNTH_NOISE,
             .seed  = (anchor >= 0) ? g->sources[anchor].seed : 1u,
             .level = floor_db,
           };

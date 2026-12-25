@@ -201,7 +201,7 @@ main (void)
   }
   /* ── pass_capacity: emission stops at max_out (jm gh-138) ────────── */
   {
-    /* The wrapper used to hand the leaf a fixed RESAMPLER_MAX_OUT no
+    /* The wrapper used to hand the leaf a fixed DP_RESAMPLER_MAX_OUT no
      * matter what the caller had allocated; it now forwards the real
      * capacity, so an under-sized buffer truncates instead of overruns. */
     dp_Resampler_state_t *r = dp_Resampler_create (1.0);

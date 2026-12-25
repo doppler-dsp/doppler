@@ -128,7 +128,7 @@ seeded (dp_async_dsss_receiver_state_t *r, const float _Complex *x, size_t n,
   for (size_t off = 0; off + (size_t)TE <= n; off += (size_t)TE)
     {
       (void)dp_async_dsss_receiver_steps (r, x + off, (size_t)TE, out, 4096);
-      if (r->state != ASYNC_DSSS_RX_SEARCHING)
+      if (r->state != DP_ASYNC_DSSS_RX_SEARCHING)
         {
           *phase = r->seed_chip_phase;
           return 1;

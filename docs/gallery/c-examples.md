@@ -515,7 +515,7 @@ receives and prints power.
 #include <complex.h>
 
 /* Producer thread — rate/freq travel in the header the send builds */
-dp_push_t *ctx = dp_push_create("nats://127.0.0.1:4222/work", CF64);
+dp_push_t *ctx = dp_push_create("nats://127.0.0.1:4222/work", DP_CF64);
 if (dp_push_send_cf64(ctx, samples, 1024, 1e6, 0.0) != DP_OK)  /* n, fs, fc */
     fprintf(stderr, "send refused: %s\n", dp_ctx_last_error(ctx));
 dp_push_destroy(ctx);
@@ -573,8 +573,8 @@ make build
 ./build/native/examples/wfmgen_demo
 ```
 
-For the frame side of the same API — building a `wfm_frame_desc_t` and
-pointing `wfm_source_t.frame` at it, so a layout no flag spells reaches the
+For the frame side of the same API — building a `dp_wfm_frame_desc_t` and
+pointing `dp_wfm_source_t.frame` at it, so a layout no flag spells reaches the
 samples — see
 [A Frame You Built, Generated](wfmgen-carried-frame.md) and its
 demo, `native/examples/wfmgen_frame_demo.c`.

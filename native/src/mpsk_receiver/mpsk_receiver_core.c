@@ -1,7 +1,7 @@
 /*
  * mpsk_receiver_core.c — the M-PSK receiver: one object, two front ends.
  *
- * Two things live here. The first half is mpsk_rx_loops_t: the carrier loop,
+ * Two things live here. The first half is dp_mpsk_rx_loops_t: the carrier loop,
  * the lock indicator and the demapper, plus lifecycle for the timing loop
  * embedded
  * from ratesync. It has no front end of its own, which is exactly why the
@@ -14,7 +14,7 @@
  * two entry points, so the front end is a compile-time fact inside the sample
  * loop (docs/design/mpsk.md §12).
  *
- * The per-output work is the force-inlined mpsk_rx_take_output() in
+ * The per-output work is the force-inlined dp_mpsk_rx_take_output() in
  * mpsk_rx_loops.h, and the design arguments (why the carrier loop runs at two
  * rates, why the symbol rather than the filter input is rotated) live there.
  */
@@ -40,18 +40,18 @@
    cycles per LO sample the front end's control port wants (rad -> cycles, then
    spread over the lo_sps samples a symbol spans). */
 void
-dp_mpsk_rx_config_carrier (mpsk_rx_loops_t *l)
+dp_mpsk_rx_config_carrier (dp_mpsk_rx_loops_t *l)
 {
   /* bn_carrier is normalized to the SYMBOL rate; the filter's `t` is its
      update period in symbols, one here because the discriminator reads the
      on-time strobe. */
-  double upd = mpsk_rx_updates_per_symbol (l);
+  double upd = dp_mpsk_rx_updates_per_symbol (l);
   dp_loop_filter_init (&l->car_lf, l->bn_carrier, l->zeta, 1.0 / upd);
-  l->freq_scale = CARRIER_NDA_INV_2PI * upd / l->lo_sps;
+  l->freq_scale = DP_CARRIER_NDA_INV_2PI * upd / l->lo_sps;
 }
 
 void
-dp_mpsk_rx_loops_init (mpsk_rx_loops_t *l, int m, double sps, double lo_sps,
+dp_mpsk_rx_loops_init (dp_mpsk_rx_loops_t *l, int m, double sps, double lo_sps,
                        size_t m_out, double bn_carrier, double zeta,
                        double bn_timing, double bn_agc_ratio, int ted,
                        double lock_thresh, int differential)
@@ -69,7 +69,7 @@ dp_mpsk_rx_loops_init (mpsk_rx_loops_t *l, int m, double sps, double lo_sps,
      the QPSK constellation sits on the pi/4-offset grid, so an unrotated
      strobe would land every symbol exactly on a decision boundary. */
   l->sym_rot
-      = (float _Complex) (cos (mpsk_phi0 (m)) + sin (mpsk_phi0 (m)) * I);
+      = (float _Complex) (cos (dp_mpsk_phi0 (m)) + sin (dp_mpsk_phi0 (m)) * I);
 
   memset (&l->tlm, 0, sizeof l->tlm);
 
@@ -78,15 +78,15 @@ dp_mpsk_rx_loops_init (mpsk_rx_loops_t *l, int m, double sps, double lo_sps,
   /* Carrier lock indicator on the lock EMA: declare fast, drop reluctantly
      — level + time hysteresis so metric wobble at the threshold cannot
      chatter the reading a caller sizes its measurement window from. */
-  dp_lockdet_init (&l->car_lock, lock_thresh, MPSK_RX_LOCK_DOWN * lock_thresh,
-                   MPSK_RX_LOCK_N_UP, MPSK_RX_LOCK_N_DOWN);
+  dp_lockdet_init (&l->car_lock, lock_thresh, DP_MPSK_RX_LOCK_DOWN * lock_thresh,
+                   DP_MPSK_RX_LOCK_N_UP, DP_MPSK_RX_LOCK_N_DOWN);
 
   dp_mpsk_rx_config_carrier (l);
   dp_mpsk_rx_loops_reset (l);
 }
 
 void
-dp_mpsk_rx_loops_reset (mpsk_rx_loops_t *l)
+dp_mpsk_rx_loops_reset (dp_mpsk_rx_loops_t *l)
 {
   dp_ratesync_loop_reset (&l->timing);
   dp_loop_filter_reset (&l->car_lf);
@@ -100,7 +100,7 @@ dp_mpsk_rx_loops_reset (mpsk_rx_loops_t *l)
 }
 
 void
-dp_mpsk_rx_lock_reset (mpsk_rx_loops_t *l)
+dp_mpsk_rx_lock_reset (dp_mpsk_rx_loops_t *l)
 {
   l->lock    = 0.0;
   l->blk_n   = 0;
@@ -109,7 +109,7 @@ dp_mpsk_rx_lock_reset (mpsk_rx_loops_t *l)
 }
 
 double
-dp_mpsk_rx_freq_est (const mpsk_rx_loops_t *l)
+dp_mpsk_rx_freq_est (const dp_mpsk_rx_loops_t *l)
 {
   /* The INTEGRATOR is the frequency memory (loop_filter_core.h: "kp*e is the
      instantaneous phase nudge"), so the estimate excludes the proportional
@@ -119,37 +119,37 @@ dp_mpsk_rx_freq_est (const mpsk_rx_loops_t *l)
 }
 
 void
-dp_mpsk_rx_set_freq_est (mpsk_rx_loops_t *l, double val)
+dp_mpsk_rx_set_freq_est (dp_mpsk_rx_loops_t *l, double val)
 {
   l->car_lf.integ = l->freq_scale > 0.0 ? val / l->freq_scale : 0.0;
   l->freq_ctrl    = -val;
 }
 
 int
-dp_mpsk_rx_symbol_to_bits (mpsk_rx_loops_t *l, float _Complex y, uint8_t *bits)
+dp_mpsk_rx_symbol_to_bits (dp_mpsk_rx_loops_t *l, float _Complex y, uint8_t *bits)
 {
   float _Complex ahat;
-  unsigned label = mpsk_slice (y, l->m, &ahat);
+  unsigned label = dp_mpsk_slice (y, l->m, &ahat);
   unsigned out_label;
   if (l->differential)
     {
-      unsigned idx     = mpsk_gray_decode (label & (unsigned)(l->m - 1));
+      unsigned idx     = dp_mpsk_gray_decode (label & (unsigned)(l->m - 1));
       unsigned prev    = l->have_prev_idx ? l->prev_idx : 0u;
       unsigned diff    = (idx + (unsigned)l->m - prev) % (unsigned)l->m;
       l->prev_idx      = idx;
       l->have_prev_idx = 1;
-      out_label        = mpsk_gray_encode (diff);
+      out_label        = dp_mpsk_gray_encode (diff);
     }
   else
     out_label = label;
-  int bps = mpsk_bps (l->m);
+  int bps = dp_mpsk_bps (l->m);
   for (int b = 0; b < bps; b++)
     bits[b] = (uint8_t)((out_label >> b) & 1u);
   return bps;
 }
 
 void
-dp_mpsk_rx_tlm_flush (const mpsk_rx_loops_t *l, float _Complex y)
+dp_mpsk_rx_tlm_flush (const dp_mpsk_rx_loops_t *l, float _Complex y)
 {
   dp_tlm_emit (l->tlm.ctx, l->tlm.id_lock, l->lock);
   dp_tlm_emit (l->tlm.ctx, l->tlm.id_e, l->car_error);
@@ -167,7 +167,7 @@ dp_mpsk_rx_tlm_flush (const mpsk_rx_loops_t *l, float _Complex y)
 }
 
 int
-dp_mpsk_rx_set_telemetry (mpsk_rx_loops_t *l, dp_tlm_t *tlm,
+dp_mpsk_rx_set_telemetry (dp_mpsk_rx_loops_t *l, dp_tlm_t *tlm,
                           const char *prefix, uint32_t decim)
 {
   if (!tlm) /* detach the receiver AND the timing loop */
@@ -242,7 +242,7 @@ dp_mpsk_rx_set_telemetry (mpsk_rx_loops_t *l, dp_tlm_t *tlm,
 #define DP_MRX_U64S 4
 
 size_t
-dp_mpsk_rx_loops_state_bytes (const mpsk_rx_loops_t *l)
+dp_mpsk_rx_loops_state_bytes (const dp_mpsk_rx_loops_t *l)
 {
   return sizeof (dp_state_hdr_t) + DP_MRX_DOUBLES * sizeof (double)
          + DP_MRX_U64S * sizeof (uint64_t)
@@ -254,11 +254,11 @@ dp_mpsk_rx_loops_state_bytes (const mpsk_rx_loops_t *l)
 }
 
 void
-dp_mpsk_rx_loops_get_state (const mpsk_rx_loops_t *l, void *blob)
+dp_mpsk_rx_loops_get_state (const dp_mpsk_rx_loops_t *l, void *blob)
 {
   const size_t total = dp_mpsk_rx_loops_state_bytes (l);
   dp_writer_t  w     = dp_writer_init (blob, total);
-  dp_w_hdr (&w, MPSK_RX_LOOPS_STATE_MAGIC, MPSK_RX_LOOPS_STATE_VERSION, total);
+  dp_w_hdr (&w, DP_MPSK_RX_LOOPS_STATE_MAGIC, DP_MPSK_RX_LOOPS_STATE_VERSION, total);
   dp_w_f64 (&w, l->freq_ctrl);
   dp_w_f64 (&w, l->car_error);
   dp_w_f64 (&w, l->lock);
@@ -281,11 +281,11 @@ dp_mpsk_rx_loops_get_state (const mpsk_rx_loops_t *l, void *blob)
 }
 
 int
-dp_mpsk_rx_loops_set_state (mpsk_rx_loops_t *l, const void *blob)
+dp_mpsk_rx_loops_set_state (dp_mpsk_rx_loops_t *l, const void *blob)
 {
   const size_t total = dp_mpsk_rx_loops_state_bytes (l);
-  int          rc = dp_state_validate (blob, total, MPSK_RX_LOOPS_STATE_MAGIC,
-                                       MPSK_RX_LOOPS_STATE_VERSION);
+  int          rc = dp_state_validate (blob, total, DP_MPSK_RX_LOOPS_STATE_MAGIC,
+                                       DP_MPSK_RX_LOOPS_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
 
@@ -368,18 +368,18 @@ mpsk_rx_create_impl (int real, int m, double sps, size_t m_out, int pulse,
 {
   if (m != 2 && m != 4 && m != 8)
     return NULL; /* only BPSK / QPSK / 8PSK */
-  if (ted != RATESYNC_TED_GARDNER && ted != RATESYNC_TED_DTTL)
+  if (ted != DP_RATESYNC_TED_GARDNER && ted != DP_RATESYNC_TED_DTTL)
     return NULL;
   /* DTTL decides each rail by its sign. That is the nearest decision for
      BPSK and QPSK and not for 8PSK, so the decision-directed error is wrong
      at m = 8 (async-dsss-receiver-measurements.md D9 §1). */
-  if (ted == RATESYNC_TED_DTTL && m == 8)
+  if (ted == DP_RATESYNC_TED_DTTL && m == 8)
     return NULL;
   /* BPSK at the carrier loop's lock is on the real rail alone, and the DTTL
      on both would take half its noise from the other (doppler#3598). */
-  if (ted == RATESYNC_TED_DTTL && m == 2)
-    ted = RATESYNC_TED_DTTL_INPHASE;
-  if (pulse != MPSK_RX_PULSE_IANDD && pulse != MPSK_RX_PULSE_RRC)
+  if (ted == DP_RATESYNC_TED_DTTL && m == 2)
+    ted = DP_RATESYNC_TED_DTTL_INPHASE;
+  if (pulse != DP_MPSK_RX_PULSE_IANDD && pulse != DP_MPSK_RX_PULSE_RRC)
     return NULL;
 
   /* Derive what is not a design axis (doppler#644). Zero asks for the
@@ -393,22 +393,22 @@ mpsk_rx_create_impl (int real, int m, double sps, size_t m_out, int pulse,
      `sps/2`, strictly. That is how design/mpsk.md §8's second rule falls out
      of the shared one instead of being a second rule to keep in step. */
   if (m_out == 0u)
-    m_out = real ? mpsk_rx_derive_m_out (0.5 * sps, 1) /* sps > 2*m_out */
-                 : mpsk_rx_derive_m_out (sps, 0);      /* sps >= m_out  */
+    m_out = real ? dp_mpsk_rx_derive_m_out (0.5 * sps, 1) /* sps > 2*m_out */
+                 : dp_mpsk_rx_derive_m_out (sps, 0);      /* sps >= m_out  */
   if (zeta == 0.0)
-    zeta = MPSK_RX_ZETA_DEFAULT;
+    zeta = DP_MPSK_RX_ZETA_DEFAULT;
   if (num_phases == 0u)
-    num_phases = MPSK_RX_NUM_PHASES_DEFAULT;
+    num_phases = DP_MPSK_RX_NUM_PHASES_DEFAULT;
   if (lock_thresh == 0.0)
-    lock_thresh = MPSK_RX_LOCK_THRESH_DEFAULT;
+    lock_thresh = DP_MPSK_RX_LOCK_THRESH_DEFAULT;
   if (bn_agc_ratio == 0.0)
-    bn_agc_ratio = MPSK_RX_AGC_RATIO_DEFAULT;
+    bn_agc_ratio = DP_MPSK_RX_AGC_RATIO_DEFAULT;
   /* Written as !(x >= y) so a NaN parameter is rejected, not accepted. The
      real face's bound is 2*m_out and strict: the cascade behind the R2C
      halfband runs at twice the overall rate, and Ddcr requires that below
      0.5. */
-  const int sps_ok = real ? mpsk_rx_m_out_ok (0.5 * sps, m_out, 1)
-                          : mpsk_rx_m_out_ok (sps, m_out, 0);
+  const int sps_ok = real ? dp_mpsk_rx_m_out_ok (0.5 * sps, m_out, 1)
+                          : dp_mpsk_rx_m_out_ok (sps, m_out, 0);
   if (!sps_ok || !(rrc_beta >= 0.0) || !(rrc_beta <= 1.0)
       || rrc_span < 1
       /* The loop filter's own domain, once per loop (doppler#2103). */
@@ -451,10 +451,10 @@ mpsk_rx_create_impl (int real, int m, double sps, size_t m_out, int pulse,
       return NULL;
     }
   /* One strobe per input (doppler#3289): the front end's steered rate is
-     held at ratesync_rate_bound(m_out), the derivation there. The nominal
+     held at dp_ratesync_rate_bound(m_out), the derivation there. The nominal
      rate is under it, which the binding below asserts (doppler#3408). */
   (real ? rx->fe.r->rc : rx->fe.c->rc)->ctrl_rate_max
-      = ratesync_rate_bound (m_out);
+      = dp_ratesync_rate_bound (m_out);
   rx->centre_freq = init_norm_freq;
 
   /* A complex front end mixes at the input rate, so the LO sees `sps` samples
@@ -479,8 +479,8 @@ mpsk_rx_create_impl (int real, int m, double sps, size_t m_out, int pulse,
   if (agc)
     (void)dp_RateConverter_enable_agc (
         mpsk_rx_fe_rc (rx),
-        mpsk_rx_agc_bn (bn_carrier, bn_timing, bn_agc_ratio),
-        MPSK_RX_AGC_ALPHA);
+        dp_mpsk_rx_agc_bn (bn_carrier, bn_timing, bn_agc_ratio),
+        DP_MPSK_RX_AGC_ALPHA);
   return rx;
 }
 
@@ -494,7 +494,7 @@ dp_mpsk_receiver_create (int m, double sps, size_t m_out, int pulse,
   return mpsk_rx_create_impl (0, m, sps, m_out, pulse, rrc_beta, rrc_span,
                               bn_carrier, zeta, bn_timing, lock_thresh,
                               init_norm_freq, differential, num_phases, agc,
-                              bn_agc_ratio, RATESYNC_TED_GARDNER);
+                              bn_agc_ratio, DP_RATESYNC_TED_GARDNER);
 }
 
 dp_mpsk_receiver_state_t *
@@ -516,7 +516,7 @@ dp__mpsk_receiver_set_block_lock (dp_mpsk_receiver_state_t *state,
                                   uint32_t len, double pfa, uint32_t n_up,
                                   uint32_t n_down)
 {
-  if (state->l.m != 2 || len < 2 || len > CARRIER_NDA_BLOCK_MAX_LEN
+  if (state->l.m != 2 || len < 2 || len > DP_CARRIER_NDA_BLOCK_MAX_LEN
       || !(pfa > 0.0 && pfa < 0.5) || n_up == 0 || n_down == 0)
     return DP_ERR_INVALID;
   const double thr = dp_det_ratio_threshold (pfa, (int)len);
@@ -537,7 +537,7 @@ dp_mpsk_receiver_create_real (int m, double sps, size_t m_out, int pulse,
   return mpsk_rx_create_impl (1, m, sps, m_out, pulse, rrc_beta, rrc_span,
                               bn_carrier, zeta, bn_timing, lock_thresh,
                               init_norm_freq, differential, num_phases, agc,
-                              bn_agc_ratio, RATESYNC_TED_GARDNER);
+                              bn_agc_ratio, DP_RATESYNC_TED_GARDNER);
 }
 
 double
@@ -614,22 +614,22 @@ mpsk_rx_step_at (dp_mpsk_receiver_state_t *s, const void *x, size_t i,
   /* `t` is NULL on the real face: its R2C stage has no place to report
      yet, and no entry asks it for one (#3564). */
   if (real)
-    return mpsk_receiver_step_real_ted (s, ((const float *)x)[i], y,
+    return dp_mpsk_receiver_step_real_ted (s, ((const float *)x)[i], y,
                                         s->l.timing.ted);
   if (!t)
-    return mpsk_receiver_step_ted (s, ((const float _Complex *)x)[i], y,
+    return dp_mpsk_receiver_step_ted (s, ((const float _Complex *)x)[i], y,
                                    s->l.timing.ted);
-  /* mpsk_receiver_step_ted() with each output's place kept (doppler#3177):
+  /* dp_mpsk_receiver_step_ted() with each output's place kept (doppler#3177):
      the same push (the tap form's, through the one ddc_push_impl) and the
      one fold, so the symbol is the same bit for bit. The strobe's time is
      the emitted output's place on this sample's input clock. */
-  float _Complex ys[RATESYNC_FOLD_MAX];
-  double       pos[RATESYNC_FOLD_MAX];
+  float _Complex ys[DP_RATESYNC_FOLD_MAX];
+  double       pos[DP_RATESYNC_FOLD_MAX];
   double       p = NAN;
   const size_t n = dp__ddc_execute_ctrl_push_pos (
       s->fe.c, ((const float _Complex *)x)[i], s->l.timing.ctrl,
-      s->l.freq_ctrl, ys, pos, RATESYNC_FOLD_MAX);
-  const int took = mpsk_rx_fold (&s->l, ys, n, y, s->l.timing.ted, pos, &p);
+      s->l.freq_ctrl, ys, pos, DP_RATESYNC_FOLD_MAX);
+  const int took = dp_mpsk_rx_fold (&s->l, ys, n, y, s->l.timing.ted, pos, &p);
   *t             = (double)i + dp__RateConverter_pos_to_input (p, decim, gd);
   return took;
 }
@@ -761,7 +761,7 @@ dp_mpsk_receiver_bits_max_out (dp_mpsk_receiver_state_t *state, size_t x_len)
      per call), and log2(M) bits per symbol. The old "0, size to the input"
      was one bit per symbol, which 8PSK at sps below 3 outruns, and the
      excess bits were dropped silently (doppler#2643). */
-  return x_len * (size_t)mpsk_bps (state->l.m);
+  return x_len * (size_t)dp_mpsk_bps (state->l.m);
 }
 
 size_t
@@ -879,7 +879,7 @@ dp_mpsk_receiver_set_telemetry (dp_mpsk_receiver_state_t *state, dp_tlm_t *tlm,
   /* The front end's AGC under "<prefix>.agc". It is the third loop in this
      receiver and was the only one emitting nothing, which made its settling
      the one thing a caller had to infer rather than read -- see
-     mpsk_rx_agc_bn() for why that loop is the slowest of the three and so
+     dp_mpsk_rx_agc_bn() for why that loop is the slowest of the three and so
      the one that sets how long the receiver takes to become usable.
      Its name is built before the loops register, so a refused prefix leaves
      the receiver exactly as it was. A detach ignores the name. */
@@ -1011,13 +1011,13 @@ mpsk_rx_fe_state_bytes (const dp_mpsk_receiver_state_t *s)
 static uint32_t
 mpsk_rx_state_magic (const dp_mpsk_receiver_state_t *s)
 {
-  return s->real ? MPSK_RECEIVER_R_STATE_MAGIC : MPSK_RECEIVER_STATE_MAGIC;
+  return s->real ? DP_MPSK_RECEIVER_R_STATE_MAGIC : DP_MPSK_RECEIVER_STATE_MAGIC;
 }
 
 static uint16_t
 mpsk_rx_state_version (const dp_mpsk_receiver_state_t *s)
 {
-  return s->real ? MPSK_RECEIVER_R_STATE_VERSION : MPSK_RECEIVER_STATE_VERSION;
+  return s->real ? DP_MPSK_RECEIVER_R_STATE_VERSION : DP_MPSK_RECEIVER_STATE_VERSION;
 }
 
 size_t

@@ -1,6 +1,6 @@
 /* bench_buffer_core.c -- what the double mapping is worth.
  *
- * `DECLARE_DP_BUFFER` builds a ring whose backing pages are mapped TWICE,
+ * `DP_DECLARE_BUFFER` builds a ring whose backing pages are mapped TWICE,
  * back to back, so the region after the last sample is the region before
  * the first one. The payoff is stated in the header and never measured:
  * a batch that straddles the wrap is still contiguous, so `write` is one
@@ -38,7 +38,7 @@
 
 /* The typed headers stamp the framed face beside their VIEW; this benchmark
    builds from buffer.h alone, like test_buffer_core, so it stamps its own. */
-DECLARE_DP_BUFFER_FRAMES (f32, float, float _Complex)
+DP_DECLARE_BUFFER_FRAMES (f32, float, float _Complex)
 #include "doppler/dp_thread.h"
 #include "dp_bench.h"
 #include <stdio.h>

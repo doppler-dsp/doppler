@@ -7,7 +7,7 @@
  *        renderer's unit-power contract in wfm_synth_core.h).
  *
  * Each cell renders the same source twice from one seed, once clean
- * (snr = WFM_SYNTH_SNR_CLEAN, no AWGN) and once at the cell's snr; their
+ * (snr = DP_WFM_SYNTH_SNR_CLEAN, no AWGN) and once at the cell's snr; their
  * difference is the noise alone, since the frame does not depend on the snr.
  * The difference is split into the PPDU's samples and the gap's, and each
  * part's mean power is read by the measure module's dp_tonemeas_time_stats():
@@ -89,13 +89,13 @@ typedef struct
 static double
 mean_power (dp_tonemeas_state_t *meter, const cf *x, size_t n)
 {
-  const time_stats_t ts
+  const dp_time_stats_t ts
       = dp_tonemeas_time_stats (meter, (const float *)x, 2u * n);
   return 2.0 * ts.rms * ts.rms;
 }
 
 static cf *
-render (const wfm_source_t *s, double fs, size_t n)
+render (const dp_wfm_source_t *s, double fs, size_t n)
 {
   dp_wfm_synth_state_t *syn = dp_wfm_source_to_synth (s, fs);
   if (!syn)
@@ -124,23 +124,23 @@ measure (dp_tonemeas_state_t *meter, unsigned m, double snr, unsigned frames,
   for (size_t k = 0; k < n_bits; k++)
     bits[k] = (uint8_t)(dp_xs32 (&st) & 1u);
 
-  const dp_wlan_rate_t r36 = { 4u, WLAN_CODE_3_4 };
+  const dp_wlan_rate_t r36 = { 4u, DP_WLAN_CODE_3_4 };
   const size_t         ppdu
       = dp_wlan_ppdu_len (dp_wlan_rate_n_sym (&r36, OCTETS), 0u, m);
   const size_t frame = 2u * ppdu; /* the gap is one PPDU long */
   const size_t n     = (size_t)frames * frame;
   const double fs    = 20e6 * m;
 
-  wfm_source_t s = WFM_SOURCE_DEFAULTS;
-  s.type         = WFM_SYNTH_FRAMES;
-  s.data = (wfm_seq_t){ .kind = WFM_SEQ_LITERAL, .len = n_bits, .bits = bits };
+  dp_wfm_source_t s = DP_WFM_SOURCE_DEFAULTS;
+  s.type         = DP_WFM_SYNTH_FRAMES;
+  s.data = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL, .len = n_bits, .bits = bits };
   s.data_len       = 8u * OCTETS;
   s.wlan           = 36;
   s.scrambler_init = 93;
   s.window         = 0; /* stated: the default window is changing (#3190) */
   s.gap            = ppdu;
   s.seed           = seed;
-  s.snr            = WFM_SYNTH_SNR_CLEAN;
+  s.snr            = DP_WFM_SYNTH_SNR_CLEAN;
   cf *clean        = render (&s, fs, n);
   s.snr            = snr;
   s.snr_mode       = 1; /* fs */

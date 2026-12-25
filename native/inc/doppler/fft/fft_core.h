@@ -39,8 +39,8 @@ extern "C"
    */
   typedef struct dp_fft_state
   {
-    pocketfft_plan *plan_f64; /**< CF64 1-D plan. */
-    pocketfft_plan *plan_f32; /**< CF32 1-D plan. */
+    dp_pocketfft_plan *plan_f64; /**< CF64 1-D plan. */
+    dp_pocketfft_plan *plan_f32; /**< CF32 1-D plan. */
     size_t n;                 /**< Transform length (samples). */
     int sign;                 /**< -1 forward, +1 inverse.    */
     /** Internal, not part of the API: a CF32 batch of at most this many

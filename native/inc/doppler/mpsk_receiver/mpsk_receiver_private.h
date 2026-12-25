@@ -8,8 +8,8 @@
  * `_private.h` is not exported from the shared library
  * (check_installed_headers.py), and a public header must not include it.
  */
-#ifndef MPSK_RECEIVER_PRIVATE_H
-#define MPSK_RECEIVER_PRIVATE_H
+#ifndef DP_MPSK_RECEIVER_PRIVATE_H
+#define DP_MPSK_RECEIVER_PRIVATE_H
 
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 
@@ -63,7 +63,7 @@ size_t dp__mpsk_receiver_steps_at (dp_mpsk_receiver_state_t *state,
  *
  * The public creates build the Gardner detector, and the public face has no
  * `ted`: its one DTTL user is
- * AsyncDsssReceiver, which passes RATESYNC_TED_DTTL here and exposes no
+ * AsyncDsssReceiver, which passes DP_RATESYNC_TED_DTTL here and exposes no
  * knob of its own, and a knob nobody is asked to turn is not built. Adding
  * it is a trailing `ted` init param on BOTH flavors' tomls
  * (objects/mpsk_receiver.toml and the real flavor's), so the two faces stay
@@ -72,14 +72,14 @@ size_t dp__mpsk_receiver_steps_at (dp_mpsk_receiver_state_t *state,
  * DTTL decides each rail by its sign: the nearest decision for BPSK and
  * QPSK, so @p m = 2 and @p m = 4 are built with it, and not for 8PSK, so
  * DTTL at @p m = 8 is refused (returns NULL). At @p m = 2 the DTTL built is
- * the in-phase one (RATESYNC_TED_DTTL_INPHASE): the carrier loop puts BPSK
+ * the in-phase one (DP_RATESYNC_TED_DTTL_INPHASE): the carrier loop puts BPSK
  * on the real rail, and the other rail's noise would only be added. The
  * detector is packed in the
  * timing loop's state blob as a reject key: a blob from a receiver on the
  * other detector is refused by set_state().
  *
  * @param m               As dp_mpsk_receiver_create(); 8 is refused with
- *                        RATESYNC_TED_DTTL.
+ *                        DP_RATESYNC_TED_DTTL.
  * @param sps             As dp_mpsk_receiver_create().
  * @param m_out           As dp_mpsk_receiver_create().
  * @param pulse           As dp_mpsk_receiver_create().
@@ -94,7 +94,7 @@ size_t dp__mpsk_receiver_steps_at (dp_mpsk_receiver_state_t *state,
  * @param num_phases      As dp_mpsk_receiver_create().
  * @param agc             As dp_mpsk_receiver_create().
  * @param bn_agc_ratio    As dp_mpsk_receiver_create().
- * @param ted             RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL;
+ * @param ted             DP_RATESYNC_TED_GARDNER or DP_RATESYNC_TED_DTTL;
  *                        anything else is refused (returns NULL).
  * @return As dp_mpsk_receiver_create(), or NULL on a refusal above.
  */
@@ -109,14 +109,14 @@ dp_mpsk_receiver_state_t *dp__mpsk_receiver_create_ted (
  *        sizes it.
  *
  * dp_mpsk_receiver_get_lock() is then the last block's ratio of sums of
- * `I^2 - Q^2` over `I^2 + Q^2` (carrier_nda_block_step()), and the lock
+ * `I^2 - Q^2` over `I^2 + Q^2` (dp_carrier_nda_block_step()), and the lock
  * detector takes one look a block, against the exact threshold at @p pfa
  * both ways. The default is the EMA of the per-symbol statistic. The length
  * is a reject key in the state blob. Its one caller is AsyncDsssReceiver
  * (doppler#4040), so there is no public knob.
  *
  * @param state   Must be non-NULL; BPSK only.
- * @param len     Symbols a block, 2 to CARRIER_NDA_BLOCK_MAX_LEN.
+ * @param len     Symbols a block, 2 to DP_CARRIER_NDA_BLOCK_MAX_LEN.
  * @param pfa     A block's false-alarm rate on noise, in (0, 0.5).
  * @param n_up    Blocks in a row over it to declare, >= 1.
  * @param n_down  Blocks in a row under it to drop, >= 1.
@@ -130,4 +130,4 @@ int dp__mpsk_receiver_set_block_lock (dp_mpsk_receiver_state_t *state,
 }
 #endif
 
-#endif /* MPSK_RECEIVER_PRIVATE_H */
+#endif /* DP_MPSK_RECEIVER_PRIVATE_H */

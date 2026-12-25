@@ -135,8 +135,8 @@ dp_dsss_gold_1023 (uint8_t code[1023])
  * cannot reach `native/tests/`.
  *
  * The data is the caller's `data_mode`, passed through: the synth's own
- * seeded PRBS (`WFM_DSSS_DATA_PRBS`, `bits` NULL), or `n_bits` 0/1 bits sent
- * once, one per symbol (`WFM_DSSS_DATA_BITS`), for a harness that must know
+ * seeded PRBS (`DP_WFM_DSSS_DATA_PRBS`, `bits` NULL), or `n_bits` 0/1 bits sent
+ * once, one per symbol (`DP_WFM_DSSS_DATA_BITS`), for a harness that must know
  * where the data transitions -- a lock measured mid-data, never in a
  * data-free stretch. The mode is the caller's to name, not this helper's,
  * because a pattern sent once runs dry into silence (doppler#1718): the file
@@ -153,7 +153,7 @@ dp_dsss_gold_1023 (uint8_t code[1023])
  * @param chips_per_symbol  chip rate over symbol rate; non-integer is what
  *                          makes the data asynchronous to the code.
  * @param seed              the synth's seed (its PRBS, when it draws one).
- * @param data_mode         `WFM_DSSS_DATA_PRBS`, or `_BITS` with `bits`.
+ * @param data_mode         `DP_WFM_DSSS_DATA_PRBS`, or `_BITS` with `bits`.
  * @param bits              the data, 0/1 per symbol, or NULL for the PRBS.
  * @param n_bits            how many; the stream is silent after the last.
  * @return the synth, or NULL on a refused configuration. Caller destroys.
@@ -164,7 +164,7 @@ dp_dsss_cont_emitter (const uint8_t *code, size_t sf, size_t spc, double fs,
                       int data_mode, const uint8_t *bits, size_t n_bits)
 {
   dp_wfm_synth_state_t *syn
-      = dp_wfm_synth_create (WFM_SYNTH_DSSS, fs, freq_hz, WFM_SYNTH_SNR_CLEAN,
+      = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs, freq_hz, DP_WFM_SYNTH_SNR_CLEAN,
                              1, seed, (int)spc, 15, 0, 0, 0.0);
   if (syn
       && dp_wfm_synth_set_dsss_cont (syn, code, sf, chips_per_symbol,
@@ -218,7 +218,7 @@ dp_dsss_windowed_capture (const uint8_t *code, size_t sf, size_t spc,
 
   /* The data: random +-1, except the code-only window -- the first
      `w_sym` symbols of every `f_sym` are +1 (the synth's rule,
-     wfm_synth_cont_dsss_chip), which is what a block-coherent searcher
+     dp_wfm_synth_cont_dsss_chip), which is what a block-coherent searcher
      aligns its epochs inside. `f_sym` 0 is no window. */
   double  *data = malloc ((n_sym + 4) * sizeof *data);
   uint32_t st   = seed;
@@ -341,15 +341,15 @@ dp_dsss_dilated_capture (const uint8_t *code, size_t sf, size_t spc, double fs,
                    seed, &clean, &n, data_out);
   dp_doppler_channel_state_t *ch
       = dp_doppler_channel_create (fs, carrier_hz, ppm, ppm_s);
-  float _Complex *x   = malloc ((n + DOPPLER_CHANNEL_MAX_BLOCK) * sizeof *x);
+  float _Complex *x   = malloc ((n + DP_DOPPLER_CHANNEL_MAX_BLOCK) * sizeof *x);
   size_t          out = 0;
-  for (size_t pos = 0; pos < n; pos += DOPPLER_CHANNEL_MAX_BLOCK)
+  for (size_t pos = 0; pos < n; pos += DP_DOPPLER_CHANNEL_MAX_BLOCK)
     {
-      size_t take = n - pos < DOPPLER_CHANNEL_MAX_BLOCK
+      size_t take = n - pos < DP_DOPPLER_CHANNEL_MAX_BLOCK
                         ? n - pos
-                        : DOPPLER_CHANNEL_MAX_BLOCK;
+                        : DP_DOPPLER_CHANNEL_MAX_BLOCK;
       out += dp_doppler_channel_execute (ch, clean + pos, take, x + out,
-                                         n + DOPPLER_CHANNEL_MAX_BLOCK - out);
+                                         n + DP_DOPPLER_CHANNEL_MAX_BLOCK - out);
     }
   dp_doppler_channel_destroy (ch);
   free (clean);

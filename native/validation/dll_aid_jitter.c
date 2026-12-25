@@ -114,7 +114,7 @@ static dp_wfm_synth_state_t *
 make_emitter (const uint8_t *code, uint32_t seed)
 {
   return dp_dsss_cont_emitter (code, SF, SPC, FS, 0.0, CHIP_RATE / SYM_RATE,
-                               seed, WFM_DSSS_DATA_PRBS, NULL, 0);
+                               seed, DP_WFM_DSSS_DATA_PRBS, NULL, 0);
 }
 
 static double
@@ -137,7 +137,7 @@ run (const uint8_t *code, const cfg_t *c, run_t *out)
   /* C/N0 to SNR over fs is the one conversion; the amplitude is the
      library's answer to "per rail or total", not a sigma derived here. */
   dp_awgn_state_t *g
-      = c->cn0_dbhz < WFM_SYNTH_SNR_CLEAN
+      = c->cn0_dbhz < DP_WFM_SYNTH_SNR_CLEAN
             ? dp_awgn_create (
                   c->seed * 7919u + 1u,
                   dp_awgn_amplitude_for_snr (
@@ -145,7 +145,7 @@ run (const uint8_t *code, const cfg_t *c, run_t *out)
             : NULL;
   dp_dll_state_t *d
       = dp_dll_create (code, SF, SPC, c->init_chip, BN, 0.707, 0.5, SEGMENTS);
-  if (!syn || !d || (c->cn0_dbhz < WFM_SYNTH_SNR_CLEAN && !g))
+  if (!syn || !d || (c->cn0_dbhz < DP_WFM_SYNTH_SNR_CLEAN && !g))
     return 1;
   if (c->aided && dp_dll_set_symbol_period (d, P_SYM) != DP_OK)
     return 1;
@@ -239,7 +239,7 @@ converged_phase (const uint8_t *code, double ref[2])
 {
   for (int a = 0; a < 2; a++)
     {
-      cfg_t c     = base_cfg (WFM_SYNTH_SNR_CLEAN, a, 1u);
+      cfg_t c     = base_cfg (DP_WFM_SYNTH_SNR_CLEAN, a, 1u);
       c.settle_ep = SETTLE_EP;
       c.meas_ep   = 1000;
       run_t r;

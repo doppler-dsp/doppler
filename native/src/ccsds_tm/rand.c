@@ -37,7 +37,7 @@
  * period checks (a dead sequence repeats with every period and matches no
  * earlier one) and was caught only by the published prefix.
  */
-const ccsds_tm_rand_t dp_CCSDS_TM_RAND = {
+const dp_ccsds_tm_rand_t dp_CCSDS_TM_RAND = {
   /* .taps   */ (1u << 16) | (1u << 2),
   /* 10.4.3: '11000111000111000', loaded so its LAST printed bit leaves
      FIRST — the string reads along figure 10-2's register and the stage that
@@ -49,7 +49,7 @@ const ccsds_tm_rand_t dp_CCSDS_TM_RAND = {
   /* .period */ 131071u
 };
 
-const ccsds_tm_rand_t dp_CCSDS_TM_RAND_LEGACY = {
+const dp_ccsds_tm_rand_t dp_CCSDS_TM_RAND_LEGACY = {
   /* .taps   */ (1u << 7) | (1u << 4) | (1u << 2) | (1u << 0),
   /* .seed   */ 0xFFu,
   /* .stages */ 8u,
@@ -57,7 +57,7 @@ const ccsds_tm_rand_t dp_CCSDS_TM_RAND_LEGACY = {
 };
 
 int
-dp_ccsds_tm_rand_init (ccsds_tm_rand_state_t *s, const ccsds_tm_rand_t *r)
+dp_ccsds_tm_rand_init (dp_ccsds_tm_rand_state_t *s, const dp_ccsds_tm_rand_t *r)
 {
   /* NULL is dp_ccsds_tm_rand_select's refusal, so it is refused here too:
      reading it as the default would undo that refusal silently (#1633). */
@@ -70,7 +70,7 @@ dp_ccsds_tm_rand_init (ccsds_tm_rand_state_t *s, const ccsds_tm_rand_t *r)
 }
 
 uint8_t
-dp_ccsds_tm_rand_step (ccsds_tm_rand_state_t *s)
+dp_ccsds_tm_rand_step (dp_ccsds_tm_rand_state_t *s)
 {
   const uint32_t mask = (uint32_t)((1u << s->stages) - 1u);
   const uint8_t  out  = (uint8_t)((s->reg >> (s->stages - 1u)) & 1u);
@@ -88,9 +88,9 @@ dp_ccsds_tm_rand_step (ccsds_tm_rand_state_t *s)
 }
 
 int
-dp_ccsds_tm_rand_seq_with (const ccsds_tm_rand_t *r, uint8_t *out, size_t n)
+dp_ccsds_tm_rand_seq_with (const dp_ccsds_tm_rand_t *r, uint8_t *out, size_t n)
 {
-  ccsds_tm_rand_state_t s;
+  dp_ccsds_tm_rand_state_t s;
   if (dp_ccsds_tm_rand_init (&s, r) != DP_OK)
     return DP_ERR_INVALID;
   for (size_t i = 0; i < n; i++)
@@ -105,9 +105,9 @@ dp_ccsds_tm_rand_seq (uint8_t *out, size_t n)
 }
 
 int
-dp_ccsds_tm_randomise_with (const ccsds_tm_rand_t *r, uint8_t *bits, size_t n)
+dp_ccsds_tm_randomise_with (const dp_ccsds_tm_rand_t *r, uint8_t *bits, size_t n)
 {
-  ccsds_tm_rand_state_t s;
+  dp_ccsds_tm_rand_state_t s;
   if (dp_ccsds_tm_rand_init (&s, r) != DP_OK)
     return DP_ERR_INVALID;
   for (size_t i = 0; i < n; i++)
@@ -115,7 +115,7 @@ dp_ccsds_tm_randomise_with (const ccsds_tm_rand_t *r, uint8_t *bits, size_t n)
   return DP_OK;
 }
 
-const ccsds_tm_rand_t *
+const dp_ccsds_tm_rand_t *
 dp_ccsds_tm_rand_select (unsigned which)
 {
   switch (which)

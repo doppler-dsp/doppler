@@ -43,11 +43,11 @@ main (void)
     int         what; /* 0 frame, 1 points, 2 create */
     const char *name;
   } rows[5] = {
-    { CELLULAR_LTE, 100u, CELLULAR_QAM64, 0, "frame[lte,100rb]" },
-    { CELLULAR_NR, 106u, CELLULAR_QAM64, 0, "frame[nr,106rb]" },
-    { CELLULAR_NR, 270u, CELLULAR_QAM256, 0, "frame[nr,270rb]" },
-    { CELLULAR_NR, 106u, CELLULAR_QAM64, 1, "points[nr,106rb]" },
-    { CELLULAR_NR, 106u, CELLULAR_QAM64, 2, "create[nr,106rb]" },
+    { DP_CELLULAR_LTE, 100u, DP_CELLULAR_QAM64, 0, "frame[lte,100rb]" },
+    { DP_CELLULAR_NR, 106u, DP_CELLULAR_QAM64, 0, "frame[nr,106rb]" },
+    { DP_CELLULAR_NR, 270u, DP_CELLULAR_QAM256, 0, "frame[nr,270rb]" },
+    { DP_CELLULAR_NR, 106u, DP_CELLULAR_QAM64, 1, "points[nr,106rb]" },
+    { DP_CELLULAR_NR, 106u, DP_CELLULAR_QAM64, 2, "create[nr,106rb]" },
   };
 
   for (int row = 0; row < 5; row++)

@@ -101,28 +101,28 @@ min_sec (const double *t, int n)
    CADU of CCSDS 131.0-B, its payload a data source's chunk -- built the way
    test_wfm_compose.c's coded_frame builds one. */
 static int
-cadu_frame (wfm_frame_desc_t *d)
+cadu_frame (dp_wfm_frame_desc_t *d)
 {
-  static uint8_t  marker[CCSDS_TM_ASM_BITS];
-  const wfm_seq_t m
-      = { .kind = WFM_SEQ_LITERAL, .bits = marker, .len = CCSDS_TM_ASM_BITS };
-  const wfm_seq_t q = { .kind = WFM_SEQ_DATA, .len = LEN };
+  static uint8_t  marker[DP_CCSDS_TM_ASM_BITS];
+  const dp_wfm_seq_t m
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = marker, .len = DP_CCSDS_TM_ASM_BITS };
+  const dp_wfm_seq_t q = { .kind = DP_WFM_SEQ_DATA, .len = LEN };
   int             st;
   dp_ccsds_tm_asm_bits (marker);
   memset (d, 0, sizeof *d);
   if (dp_wfm_frame_add_field (d, "asm", &m, 0u) < 0
       || dp_wfm_frame_add_field (d, "payload", &q, 0u) < 0
-      || dp_wfm_frame_add_derived (d, "rs_parity", CCSDS_TM_RS_2E * 8u) < 0)
+      || dp_wfm_frame_add_derived (d, "rs_parity", DP_CCSDS_TM_RS_2E * 8u) < 0)
     return -1;
-  st = dp_wfm_frame_add_stage (d, WFM_STAGE_RS, "payload", "rs_parity");
+  st = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_RS, "payload", "rs_parity");
   if (st < 0)
     return -1;
   d->stage[st].depth = 1u;
-  st = dp_wfm_frame_add_stage (d, WFM_STAGE_RANDOMISE, "payload", "rs_parity");
+  st = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_RANDOMISE, "payload", "rs_parity");
   if (st < 0)
     return -1;
   d->stage[st].depth = 1u; /* 10.4.1 */
-  st = dp_wfm_frame_add_stage (d, WFM_STAGE_CONV, "asm", "rs_parity");
+  st = dp_wfm_frame_add_stage (d, DP_WFM_STAGE_CONV, "asm", "rs_parity");
   if (st < 0)
     return -1;
   d->stage[st].emit_num = 2u; /* rate 1/2 */
@@ -151,9 +151,9 @@ report (const char *name, const double *t)
    refilled before each round, outside the clock. Returns 0, or 1 when a
    frame was not built -- a frame that is not built is not a measurement. */
 static int
-time_rows (jm_bench_t *b, const char *name, wfm_data_src_t *src, int pipe_wr,
-           const uint8_t *oct, const wfm_frame_desc_t *d,
-           const wfm_frame_ops_t *ops, uint8_t *chunk, uint8_t *fr,
+time_rows (jm_bench_t *b, const char *name, dp_wfm_data_src_t *src, int pipe_wr,
+           const uint8_t *oct, const dp_wfm_frame_desc_t *d,
+           const dp_wfm_frame_ops_t *ops, uint8_t *chunk, uint8_t *fr,
            size_t fr_bits)
 {
   static double t[ITERATIONS];
@@ -166,8 +166,8 @@ time_rows (jm_bench_t *b, const char *name, wfm_data_src_t *src, int pipe_wr,
       for (int f = 0; f < FRAMES; f++)
         {
           if (src)
-            bad |= dp_wfm_data_frame (src, WFM_DATA_PACED, 1, chunk, LEN)
-                   != WFM_DATA_FRAME;
+            bad |= dp_wfm_data_frame (src, DP_WFM_DATA_PACED, 1, chunk, LEN)
+                   != DP_WFM_DATA_FRAME;
           if (d)
             bad |= dp_wfm_frame_assemble_data (d, ops, chunk, fr, fr_bits)
                    != fr_bits;
@@ -185,14 +185,14 @@ static int
 bench_data_source (jm_bench_t *b)
 {
   static uint8_t   chunk[LEN], oct[(size_t)FRAMES * LEN_OCT];
-  static uint8_t   marker[CCSDS_TM_ASM_BITS];
-  wfm_frame_desc_t plain, cadu;
-  wfm_frame_ops_t  ops;
+  static uint8_t   marker[DP_CCSDS_TM_ASM_BITS];
+  dp_wfm_frame_desc_t plain, cadu;
+  dp_wfm_frame_ops_t  ops;
   const char      *why = NULL;
-  const wfm_seq_t  sync
-      = { .kind = WFM_SEQ_LITERAL, .bits = marker, .len = CCSDS_TM_ASM_BITS };
-  const wfm_seq_t         q = { .kind = WFM_SEQ_DATA, .len = LEN };
-  wfm_frame_desc_layout_t lp, lc;
+  const dp_wfm_seq_t  sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = marker, .len = DP_CCSDS_TM_ASM_BITS };
+  const dp_wfm_seq_t         q = { .kind = DP_WFM_SEQ_DATA, .len = LEN };
+  dp_wfm_frame_desc_layout_t lp, lc;
   int                     p[2], bad = 0;
 
   dp_ccsds_tm_asm_bits (marker);
@@ -214,12 +214,12 @@ bench_data_source (jm_bench_t *b)
           "%d frames x %d rounds\n\n",
           LEN, lp.out_bits, lc.out_bits, FRAMES, ITERATIONS);
 
-  wfm_data_src_t *pn = dp_wfm_data_create ("pn:0:15", NULL, LEN, NULL, &why);
+  dp_wfm_data_src_t *pn = dp_wfm_data_create ("pn:0:15", NULL, LEN, NULL, &why);
   if (!pn || pipe (p) != 0)
     return dp_wfm_data_destroy (pn), free (fr), 1;
   /* Every pull from the pipe finds its chunk already waiting, so each is
      one poll(0) and one read: the read cost, with no wait in it. */
-  wfm_data_src_t *pp = dp_wfm_data_create_fd (p[0], LEN, "01", &why);
+  dp_wfm_data_src_t *pp = dp_wfm_data_create_fd (p[0], LEN, "01", &why);
   if (!pp)
     bad = 1;
   else

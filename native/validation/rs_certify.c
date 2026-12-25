@@ -29,7 +29,7 @@
  * codeword's sphere and miscorrect — a property of the code, not of this
  * implementation. The protection is accounting at the frame level, which is
  * why this reports a count rather than a verdict." That argument is the
- * reason `ccsds_tm_frame_rx_t` reports counts, and until this file it rested
+ * reason `dp_ccsds_tm_frame_rx_t` reports counts, and until this file it rested
  * on a comment in a test quoting `1/E!` from memory.
  *
  * ## Where the numbers come from
@@ -72,7 +72,7 @@
 static const struct
 {
   const char *name;
-  rs_code_t   code;
+  dp_rs_code_t   code;
 } CODES[] = {
   { "RS(255,253) E=1",
     { .symbol_bits = 8,
@@ -123,7 +123,7 @@ static const struct
    repaired the wrong POSITION would still return the transmitted word. That
    trap has hidden two separate defects in this slice. */
 static void
-make_codeword (const rs_t *rs, uint8_t *word, uint32_t *seed)
+make_codeword (const dp_rs_t *rs, uint8_t *word, uint32_t *seed)
 {
   const uint8_t mask = (uint8_t)((1u << rs->code.symbol_bits) - 1u);
   for (unsigned i = 0; i < rs->k; i++)
@@ -133,10 +133,10 @@ make_codeword (const rs_t *rs, uint8_t *word, uint32_t *seed)
 
 /* Corrupt `count` distinct positions with nonzero deltas. */
 static void
-inject (const rs_t *rs, uint8_t *word, unsigned count, uint32_t *seed)
+inject (const dp_rs_t *rs, uint8_t *word, unsigned count, uint32_t *seed)
 {
   const uint8_t mask          = (uint8_t)((1u << rs->code.symbol_bits) - 1u);
-  uint8_t       hit[RS_N_MAX] = { 0 };
+  uint8_t       hit[DP_RS_N_MAX] = { 0 };
 
   for (unsigned c = 0; c < count; c++)
     {
@@ -165,13 +165,13 @@ typedef struct
 } sphere_t;
 
 static sphere_t
-sphere_point (const rs_t *rs, unsigned errs, uint32_t seed)
+sphere_point (const dp_rs_t *rs, unsigned errs, uint32_t seed)
 {
   sphere_t r = { 0, 0, 0, 0 };
 
   for (unsigned t = 0; t < TRIALS; t++)
     {
-      uint8_t sent[RS_N_MAX], rx[RS_N_MAX];
+      uint8_t sent[DP_RS_N_MAX], rx[DP_RS_N_MAX];
       make_codeword (rs, sent, &seed);
       memcpy (rx, sent, rs->n);
       inject (rs, rx, errs, &seed);
@@ -210,7 +210,7 @@ typedef struct
  * per-symbol error rate is therefore not a free parameter here; it falls out
  * of the bit channel, and the report reads the two side by side. */
 static chan_t
-chan_point (const rs_t *rs, double esn0_db, uint64_t seed)
+chan_point (const dp_rs_t *rs, double esn0_db, uint64_t seed)
 {
   chan_t       r     = { 0, 0, 0, 0, 0, 0 };
   const size_t nsym  = (size_t)NCW * rs->n;         /* code symbols  */
@@ -224,7 +224,7 @@ chan_point (const rs_t *rs, double esn0_db, uint64_t seed)
   float complex *nz   = malloc (nbits * sizeof *nz);
   float         *llr  = malloc (nbits * sizeof *llr);
   uint8_t       *chip = malloc (nbits);
-  dp_pn_state_t *pn   = dp_pn_create (wfm_synth_mls_poly (15), 5u, 15, 0);
+  dp_pn_state_t *pn   = dp_pn_create (dp_wfm_synth_mls_poly (15), 5u, 15, 0);
 
   if (!info || !sent || !rx || !bits || !mod || !nz || !llr || !chip || !pn)
     goto done;
@@ -342,7 +342,7 @@ main (int argc, char **argv)
 
   for (size_t ci = 0; ci < sizeof CODES / sizeof CODES[0]; ci++)
     {
-      rs_t rs;
+      dp_rs_t rs;
       if (!dp_rs_init (&rs, &CODES[ci].code))
         {
           fprintf (stderr, "rs_certify: %s is not a code\n", CODES[ci].name);
@@ -383,7 +383,7 @@ main (int argc, char **argv)
             "  -----   -------------   --------------   --------------\n");
 
   {
-    rs_t rs;
+    dp_rs_t rs;
     if (!dp_rs_init (&rs, &CODES[4].code)) /* textbook RS(255,223) */
       return 1;
 

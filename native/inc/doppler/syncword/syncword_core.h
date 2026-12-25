@@ -61,7 +61,7 @@ extern "C" {
  * without the polarity would hand its frame decoder bits it will silently
  * misread. @p found is what the other three mean nothing without, which is
  * why it is a field rather than a sentinel offset — the same choice
- * `frame_check_t` makes with its `checked`.
+ * `dp_frame_check_t` makes with its `checked`.
  *
  * Distinct from @ref dp_syncword_hit_t, which the kernel fills through a
  * pointer and leaves untouched on a miss: this one is a total answer,
@@ -73,7 +73,7 @@ typedef struct
   size_t   offset;   /**< Bit index where the marker starts        */
   int      inverted; /**< The stream is complemented               */
   uint32_t errors;   /**< Hamming distance to the marker there     */
-} syncword_hit_t;
+} dp_syncword_result_t;
 
 /**
  * @brief A searcher for one marker.
@@ -153,7 +153,7 @@ void dp_syncword_destroy (dp_syncword_state_t *state);
  * (1, 20, 1)
  * @endcode
  */
-syncword_hit_t dp_syncword_find (dp_syncword_state_t *state, const uint8_t *bits,
+dp_syncword_result_t dp_syncword_find (dp_syncword_state_t *state, const uint8_t *bits,
                               size_t bits_len, uint32_t max_errors);
 
 /**

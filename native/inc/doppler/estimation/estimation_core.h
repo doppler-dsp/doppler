@@ -24,9 +24,9 @@ extern "C" {
  * normalized mean-square bandwidth as the receiver samples it
  * (docs/design/timing-estimator.md, 4.5):
  *
- *  - RC_PULSE_RRC, roll-off @p beta: `1/12 + beta^2 (1/4 - 2/pi^2)`, the
+ *  - DP_RC_PULSE_RRC, roll-off @p beta: `1/12 + beta^2 (1/4 - 2/pi^2)`, the
  *    raised-cosine spectrum's second moment; @p sps is not read.
- *  - RC_PULSE_IANDD, the rectangle averaged over each sample's interval
+ *  - DP_RC_PULSE_IANDD, the rectangle averaged over each sample's interval
  *    at @p sps samples a symbol: only the two samples a symbol edge falls
  *    in move with the timing, @p sps each per symbol, so
  *    `2 sps / (4 pi^2)`, against the transmitted symbol's unit energy
@@ -35,7 +35,7 @@ extern "C" {
  * A loop of one-sided noise bandwidth `B_L T` (cycles a symbol) sees the
  * same bound with @p symbols `1 / (2 B_L T)`, so @p symbols is a double.
  *
- * @param pulse    RC_PULSE_IANDD (0, the rectangle) or RC_PULSE_RRC (1).
+ * @param pulse    DP_RC_PULSE_IANDD (0, the rectangle) or DP_RC_PULSE_RRC (1).
  * @param beta     The RRC's roll-off, from 0 to 1.
  * @param sps      The rectangle's samples a symbol, > 0.
  * @param esn0_db  Es/N0 in dB, finite.

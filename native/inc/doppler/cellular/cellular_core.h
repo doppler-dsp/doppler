@@ -65,7 +65,7 @@
  * {
  *   // a 1.4 MHz LTE carrier at 1.92 MHz, cell 7
  *   dp_cellular_state_t *d
- *       = dp_cellular_create (CELLULAR_LTE, 6u, 7u, CELLULAR_QAM16, 0u, 0u,
+ *       = dp_cellular_create (DP_CELLULAR_LTE, 6u, 7u, DP_CELLULAR_QAM16, 0u, 0u,
  *                             0u, NULL);
  *   if (!d)
  *     return 1;
@@ -96,32 +96,32 @@ extern "C" {
 #endif
 
 /** @brief `standard`: LTE, TS 36.211. */
-#define CELLULAR_LTE 0
+#define DP_CELLULAR_LTE 0
 /** @brief `standard`: NR at 15 kHz, normal prefix, TS 38.211. */
-#define CELLULAR_NR 1
+#define DP_CELLULAR_NR 1
 
 /** @brief `constellation`: QPSK, 2 bits an element. */
-#define CELLULAR_QPSK 0
+#define DP_CELLULAR_QPSK 0
 /** @brief `constellation`: 16-QAM, 4 bits an element. */
-#define CELLULAR_QAM16 1
+#define DP_CELLULAR_QAM16 1
 /** @brief `constellation`: 64-QAM, 6 bits an element. */
-#define CELLULAR_QAM64 2
+#define DP_CELLULAR_QAM64 2
 /** @brief `constellation`: 256-QAM, 8 bits an element. */
-#define CELLULAR_QAM256 3
+#define DP_CELLULAR_QAM256 3
 
 /** @brief OFDM symbols in a radio frame: 10 ms at 15 kHz, normal prefix.
  *  14 a 1 ms subframe: LTE's 7 a slot (TS 36.211 Table 6.2.3-1, at its
  *  15 kHz), NR's 14 a slot of 1 ms at mu = 0 (TS 38.211 Tables 4.2-1 and
  *  4.3.2-1). */
-#define CELLULAR_N_SYM 140u
+#define DP_CELLULAR_N_SYM 140u
 
 /** @brief A resource element that takes payload at `constellation`. */
-#define CELLULAR_RE_DATA 0u
+#define DP_CELLULAR_RE_DATA 0u
 /** @brief A resource element of a stand-in channel: payload as QPSK. */
-#define CELLULAR_RE_STANDIN 1u
+#define DP_CELLULAR_RE_STANDIN 1u
 /** @brief A resource element the modulator fixes: a pilot, a sync value,
  *  or a reserved zero. */
-#define CELLULAR_RE_FIXED 2u
+#define DP_CELLULAR_RE_FIXED 2u
 
 /**
  * @brief Downlink state: the configuration, the layout it built, and what
@@ -131,16 +131,16 @@ extern "C" {
  * Allocate with dp_cellular_create().
  */
 typedef struct {
-    int      standard;        /**< CELLULAR_LTE or CELLULAR_NR */
+    int      standard;        /**< DP_CELLULAR_LTE or DP_CELLULAR_NR */
     uint32_t n_rb;            /**< resource blocks, the default resolved */
     uint32_t cell_id;         /**< N_ID^cell */
-    int      constellation;   /**< a CELLULAR_QPSK.. value */
+    int      constellation;   /**< a DP_CELLULAR_QPSK.. value */
     uint32_t n_fft;           /**< transform length, the default resolved */
     uint32_t control_symbols; /**< control region, the default resolved */
     uint32_t window;          /**< cross-fade, samples */
     uint32_t bits;            /**< payload bits an element: 2, 4, 6 or 8 */
     uint32_t n_occ;           /**< occupied subcarriers, `12 n_rb` */
-    uint8_t *kind;            /**< `CELLULAR_N_SYM * n_occ` CELLULAR_RE_*
+    uint8_t *kind;            /**< `DP_CELLULAR_N_SYM * n_occ` DP_CELLULAR_RE_*
                                    values, symbol-major, ascending
                                    subcarrier */
     size_t   n_points;        /**< points a frame takes: payload and
@@ -157,18 +157,18 @@ typedef struct {
  * @brief Create a Downlink: one radio frame's layout for a standard and a
  *        cell, built onto its own Ofdm.
  *
- * Every argument has a standard default: `standard = CELLULAR_LTE` and the
+ * Every argument has a standard default: `standard = DP_CELLULAR_LTE` and the
  * zeros alone give LTE's 20 MHz carrier at 30.72 MHz.
  *
- * @param standard         CELLULAR_LTE or CELLULAR_NR.
+ * @param standard         DP_CELLULAR_LTE or DP_CELLULAR_NR.
  * @param n_rb             Resource blocks: LTE 6 to 110 (36.211 6.2.1); NR
  *                         20 to 270, the 15 kHz row of 38.101-1 Table
  *                         5.3.2-1 from the first carrier its 20-block SS/PBCH
  *                         block fits. 0 is the standard's 20 MHz carrier:
  *                         LTE 100, NR 106.
  * @param cell_id          N_ID^cell: LTE 0 to 503, NR 0 to 1007.
- * @param constellation    CELLULAR_QPSK, CELLULAR_QAM16, CELLULAR_QAM64 or
- *                         CELLULAR_QAM256: the payload's, on every resource
+ * @param constellation    DP_CELLULAR_QPSK, DP_CELLULAR_QAM16, DP_CELLULAR_QAM64 or
+ *                         DP_CELLULAR_QAM256: the payload's, on every resource
  *                         block.
  * @param n_fft            The transform length, a multiple of 128 up to
  *                         65536 that holds the occupied subcarriers (above
@@ -215,7 +215,7 @@ dp_cellular_state_t *dp_cellular_create(int standard, uint32_t n_rb, uint32_t ce
  * left out: the 20-block SS/PBCH block does not fit it, and
  * dp_cellular_create() refuses it.
  *
- * @param standard   CELLULAR_LTE or CELLULAR_NR.
+ * @param standard   DP_CELLULAR_LTE or DP_CELLULAR_NR.
  * @param bandwidth  The channel bandwidth in Hz, exactly a table's value.
  * @return The resource blocks, or 0 when the table has no such bandwidth
  *         or @p standard is neither.
@@ -226,9 +226,9 @@ dp_cellular_state_t *dp_cellular_create(int standard, uint32_t n_rb, uint32_t ce
  * int
  * main (void)
  * {
- *   return dp_cellular_n_rb_for_bandwidth (CELLULAR_LTE, 1.4e6) != 6u
- *          || dp_cellular_n_rb_for_bandwidth (CELLULAR_NR, 20e6) != 106u
- *          || dp_cellular_n_rb_for_bandwidth (CELLULAR_NR, 3e6) != 0u;
+ *   return dp_cellular_n_rb_for_bandwidth (DP_CELLULAR_LTE, 1.4e6) != 6u
+ *          || dp_cellular_n_rb_for_bandwidth (DP_CELLULAR_NR, 20e6) != 106u
+ *          || dp_cellular_n_rb_for_bandwidth (DP_CELLULAR_NR, 3e6) != 0u;
  * }
  * @endcode
  */
@@ -240,7 +240,7 @@ uint32_t dp_cellular_n_rb_for_bandwidth(int standard, double bandwidth);
  *        the occupied subcarriers (above `12 n_rb` for LTE, whose DC is
  *        empty; `12 n_rb` for NR). C only.
  *
- * @param standard  CELLULAR_LTE or CELLULAR_NR; another is read as NR.
+ * @param standard  DP_CELLULAR_LTE or DP_CELLULAR_NR; another is read as NR.
  * @param n_rb      Resource blocks, already resolved (not 0).
  * @return The default `n_fft`: 2048 at 100 or 106 blocks, 128 at LTE's 6;
  *         0 when no 32-bit power of two holds them (`n_rb` past
@@ -253,7 +253,7 @@ uint32_t dp_cellular_n_fft_default(int standard, uint32_t n_rb);
  *        `control_symbols = 0`: LTE's 2 OFDM symbols a subframe, NR's 1 a
  *        slot. C only.
  *
- * @param standard  CELLULAR_LTE or CELLULAR_NR; another is read as NR.
+ * @param standard  DP_CELLULAR_LTE or DP_CELLULAR_NR; another is read as NR.
  * @return 2 for LTE, 1 for NR.
  */
 uint32_t dp_cellular_control_symbols_default(int standard);
@@ -383,7 +383,7 @@ int64_t dp_cellular_frame(dp_cellular_state_t *state, const uint8_t *in, size_t 
  * {
  *   // 1.4 MHz LTE with a 4-sample window
  *   dp_cellular_state_t *d = dp_cellular_create (
- *       CELLULAR_LTE, 6u, 0u, CELLULAR_QPSK, 0u, 0u, 4u, NULL);
+ *       DP_CELLULAR_LTE, 6u, 0u, DP_CELLULAR_QPSK, 0u, 0u, 4u, NULL);
  *   if (!d)
  *     return 1;
  *   uint8_t        *bits = dp_xcalloc (d->data_bits, 1);
@@ -436,7 +436,7 @@ size_t dp_cellular_rs_sequence(uint32_t c_init, float _Complex *out, size_t n);
 
 /** @brief The outputs 3GPP's pseudo-random sequence discards: `Nc = 1600`
  *  (TS 36.211 7.2, TS 38.211 5.2.1). */
-#define CELLULAR_GOLD_NC 1600u
+#define DP_CELLULAR_GOLD_NC 1600u
 
 /**
  * @brief 3GPP's pseudo-random sequence `c(n)` as a Gold generator: the

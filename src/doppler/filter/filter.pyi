@@ -397,7 +397,7 @@ class MovingAverage:
 
     @property
     def len(self) -> int:
-        """window length (1 .. BOXCAR_MAX_LEN)."""
+        """window length (1 .. DP_BOXCAR_MAX_LEN)."""
 
     @property
     def gain(self) -> float:

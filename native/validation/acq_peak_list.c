@@ -92,7 +92,7 @@ typedef struct
   size_t tau;        /* code phase, samples: the synth's chip 0 sits
                         this many samples before the epoch start    */
   double   level_db; /* relative to unit power (0 = the strong one) */
-  int      data;     /* WFM_DSSS_DATA_{PRBS,NONE,BITS}              */
+  int      data;     /* DP_WFM_DSSS_DATA_{PRBS,NONE,BITS}              */
   uint32_t seed;
 } emitter_t;
 
@@ -120,17 +120,17 @@ source_open (source_t *s, const uint8_t *code, const emitter_t *e, size_t W)
 {
   const long   r      = dp_fftfreq_index (e->tile, W);
   const double f_norm = ((double)r + e->frac) / (double)NX;
-  s->syn = dp_wfm_synth_create (WFM_SYNTH_DSSS, FS, f_norm * FS,
-                                WFM_SYNTH_SNR_CLEAN, 1, e->seed, (int)SPC, 15,
+  s->syn = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, FS, f_norm * FS,
+                                DP_WFM_SYNTH_SNR_CLEAN, 1, e->seed, (int)SPC, 15,
                                 0, 0, 0.0);
   if (!s->syn)
     return 1;
   int rc;
-  if (e->data == WFM_DSSS_DATA_BITS) /* a transition mid-epoch, every epoch */
+  if (e->data == DP_WFM_DSSS_DATA_BITS) /* a transition mid-epoch, every epoch */
     {
       uint8_t *flips = dp_tx_bits_for_run (two_bits, 2, 2u * FLIP_EPOCHS);
       rc             = flips ? dp_wfm_synth_set_dsss_cont (
-                                   s->syn, code, SF, (double)SF / 2.0, WFM_DSSS_DATA_BITS,
+                                   s->syn, code, SF, (double)SF / 2.0, DP_WFM_DSSS_DATA_BITS,
                                    flips, 2u * FLIP_EPOCHS)
                              : -1;
       free (flips);
@@ -347,8 +347,8 @@ main (int argc, char **argv)
 
   /* The scene's two emitters: A at tile 5, code phase 777 samples; B four
      tiles and 100 chips away unless a cell says otherwise. */
-  const emitter_t A = { 5, 0.0, 777, 0.0, WFM_DSSS_DATA_PRBS, 1u };
-  const emitter_t B = { 9, 0.0, 777 + 200, 0.0, WFM_DSSS_DATA_PRBS, 2u };
+  const emitter_t A = { 5, 0.0, 777, 0.0, DP_WFM_DSSS_DATA_PRBS, 1u };
+  const emitter_t B = { 9, 0.0, 777 + 200, 0.0, DP_WFM_DSSS_DATA_PRBS, 2u };
 
   {
     scene_t   sc;
@@ -370,12 +370,12 @@ main (int argc, char **argv)
          tile and would be listed. Two dwells is what makes this the
          zone's pin and not the rule's. */
       emitter_t e[2] = { A, B };
-      e[0].data = e[1].data = WFM_DSSS_DATA_NONE;
+      e[0].data = e[1].data = DP_WFM_DSSS_DATA_NONE;
       for (size_t mp = 1; mp <= 4; mp += 3)
         {
           scene_t sc;
-          DP_REQUIRE (scene_open (&sc, code, e, 2, WFM_SYNTH_SNR_CLEAN,
-                                  WFM_SYNTH_SNR_CLEAN, mp, 3u)
+          DP_REQUIRE (scene_open (&sc, code, e, 2, DP_WFM_SYNTH_SNR_CLEAN,
+                                  DP_WFM_SYNTH_SNR_CLEAN, mp, 3u)
                       == 0);
           dp_correlator_hit_t hits[MAX_HITS];
           (void)scene_dwell (&sc, hits, MAX_HITS);
@@ -400,10 +400,10 @@ main (int argc, char **argv)
          the emitter's code phase; nothing else is listed. */
       {
         emitter_t t = A;
-        t.data      = WFM_DSSS_DATA_BITS;
+        t.data      = DP_WFM_DSSS_DATA_BITS;
         scene_t sc;
-        DP_REQUIRE (scene_open (&sc, code, &t, 1, WFM_SYNTH_SNR_CLEAN,
-                                WFM_SYNTH_SNR_CLEAN, 8, 5u)
+        DP_REQUIRE (scene_open (&sc, code, &t, 1, DP_WFM_SYNTH_SNR_CLEAN,
+                                DP_WFM_SYNTH_SNR_CLEAN, 8, 5u)
                     == 0);
         DP_REQUIRE (sc.n_noncoh == 1); /* clean: one look per dwell */
         dp_correlator_hit_t hits[MAX_HITS];

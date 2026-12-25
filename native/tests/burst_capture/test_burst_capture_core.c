@@ -63,11 +63,11 @@ acq_code (void)
       /* DP_REQUIRE returns 1, so it cannot appear in a pointer-returning
          helper; a NULL generator would surface as an all-zero code, which
          every detection assertion below would fail on. */
-      dp_pn_state_t *pn = dp_pn_create (pn_mls_poly (5), 1u, 5u, 0);
+      dp_pn_state_t *pn = dp_pn_create (dp_pn_mls_poly (5), 1u, 5u, 0);
       if (pn)
         {
           for (size_t i = 0; i < ACQ_SF; i++)
-            c[i] = pn_step (pn);
+            c[i] = dp_pn_step (pn);
           dp_pn_destroy (pn);
         }
       built = 1;
@@ -344,7 +344,7 @@ test_window_starts_at_the_burst (void)
   DP_CHECK (dp_burst_capture_ready (s) == 1u);
   DP_CHECK (s->preamble_start == at);
 
-  const burst_capture_event_t *ev = dp_burst_capture_event_at (s, 0);
+  const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (s, 0);
   DP_REQUIRE (ev != NULL);
   DP_CHECK (ev->preamble_start == at);
   DP_CHECK (ev->doppler_res_hz > 0.0);
@@ -418,7 +418,7 @@ test_every_burst_is_emitted_once (void)
     }
   for (size_t i = 0; i < ready; i++)
     {
-      const burst_capture_event_t *ev   = dp_burst_capture_event_at (s, i);
+      const dp_burst_capture_event_t *ev   = dp_burst_capture_event_at (s, i);
       int                          real = 0;
       for (size_t k = 0; k < 3u; k++)
         real |= ev->preamble_start == at[k];
@@ -703,7 +703,7 @@ test_a_dead_entry_is_swept (void)
   DP_REQUIRE (s->hist->tail > 300u);
 
   /* Refined, unshadowed, its window starting 300 samples behind the tail. */
-  burst_capture_pending_t *dead = &s->q[s->q_head];
+  dp_burst_capture_pending_t *dead = &s->q[s->q_head];
   memset (dead, 0, sizeof *dead);
   dead->start   = (uint64_t)s->hist->tail - 300u;
   dead->anchor  = dead->start;
@@ -833,7 +833,7 @@ test_a_forged_blob_is_checked (void)
   const uint64_t head = a->hist->head;
 
   /* A live-looking entry: unarrived, its phase its anchor's own. */
-  burst_capture_pending_t live;
+  dp_burst_capture_pending_t live;
   memset (&live, 0, sizeof live);
   live.anchor   = head - 100u;
   live.n_phase  = 1u;
@@ -841,7 +841,7 @@ test_a_forged_blob_is_checked (void)
 
   /* Dead: swept and counted, never left to pin the ring. */
   {
-    burst_capture_pending_t *e = &a->q[a->q_head];
+    dp_burst_capture_pending_t *e = &a->q[a->q_head];
     memset (e, 0, sizeof *e);
     e->start   = (uint64_t)a->hist->tail - 100u;
     e->anchor  = e->start;
@@ -875,14 +875,14 @@ test_a_forged_blob_is_checked (void)
   static const int ok[6] = { 0, 0, 0, 0, 1, 1 };
   for (size_t c = 0; c < 6u; c++)
     {
-      burst_capture_pending_t *e0 = &a->q[a->q_head];
-      burst_capture_pending_t *e1 = &a->q[(a->q_head + 1u) % a->q_cap];
+      dp_burst_capture_pending_t *e0 = &a->q[a->q_head];
+      dp_burst_capture_pending_t *e1 = &a->q[(a->q_head + 1u) % a->q_cap];
       *e0                         = live;
       a->pending                  = 1u;
       switch (c)
         {
         case 0:
-          e0->n_phase = BURST_CAPTURE_MAX_PHASES + 1u;
+          e0->n_phase = DP_BURST_CAPTURE_MAX_PHASES + 1u;
           break;
         case 1:
           *e1 = live;
@@ -991,7 +991,7 @@ test_a_refused_blob_changes_nothing (void)
   }
 
   /* The blob's layout, as get_state writes it; the last line proves it. */
-  const size_t E      = sizeof (burst_capture_pending_t);
+  const size_t E      = sizeof (dp_burst_capture_pending_t);
   const size_t o_fed  = sizeof (dp_state_hdr_t);
   const size_t o_rate = o_fed + 7u * 8u; /* the last event's rate         */
   const size_t o_sup  = o_fed + 8u * 8u;
@@ -1007,7 +1007,7 @@ test_a_refused_blob_changes_nothing (void)
   DP_REQUIRE ((uint64_t)LEAD + 1u <= a->hist->capacity);
 
   const uint64_t          P = a->code_period;
-  burst_capture_pending_t live;
+  dp_burst_capture_pending_t live;
   memset (&live, 0, sizeof live);
   live.anchor   = LEAD - 100u;
   live.n_phase  = 1u;
@@ -1030,12 +1030,12 @@ test_a_refused_blob_changes_nothing (void)
   for (size_t c = 0; c < 13u; c++)
     {
       memcpy (bad, blob, cb);
-      burst_capture_pending_t e0 = live, e1 = live;
+      dp_burst_capture_pending_t e0 = live, e1 = live;
       uint32_t                pending = 1u;
       switch (c)
         {
         case 0:
-          e0.n_phase = BURST_CAPTURE_MAX_PHASES + 1u;
+          e0.n_phase = DP_BURST_CAPTURE_MAX_PHASES + 1u;
           break;
         case 1:
           e1.anchor -= 1u;
@@ -1187,7 +1187,7 @@ test_the_ring_always_has_room (void)
 
   const uint64_t          P = s->code_period, head0 = s->hist->head;
   const uint64_t          A = head0 + (s->k_lo + 1u) * P;
-  burst_capture_pending_t x, y;
+  dp_burst_capture_pending_t x, y;
   memset (&x, 0, sizeof x);
   memset (&y, 0, sizeof y);
   x.anchor = y.anchor = A;
@@ -1281,9 +1281,9 @@ test_a_full_ring_restored_makes_room (void)
      a child that stands anywhere but the capture's stream position. */
   for (size_t took = 0; took < room;)
     {
-      dp_correlator_hit_t hits[BURST_CAPTURE_HITS];
+      dp_correlator_hit_t hits[DP_BURST_CAPTURE_HITS];
       (void)dp_correlator_push (a->acq, z + took, room - took, hits,
-                                BURST_CAPTURE_HITS);
+                                DP_BURST_CAPTURE_HITS);
       DP_REQUIRE (dp_correlator_consumed (a->acq) > 0u);
       took += dp_correlator_consumed (a->acq);
     }
@@ -1291,8 +1291,8 @@ test_a_full_ring_restored_makes_room (void)
 
   const uint64_t           P    = a->code_period;
   const uint64_t           tail = a->hist->tail;
-  burst_capture_pending_t *d    = &a->q[a->q_head];
-  burst_capture_pending_t *y    = &a->q[(a->q_head + 1u) % a->q_cap];
+  dp_burst_capture_pending_t *d    = &a->q[a->q_head];
+  dp_burst_capture_pending_t *y    = &a->q[(a->q_head + 1u) % a->q_cap];
   memset (d, 0, sizeof *d);
   memset (y, 0, sizeof *y);
   /* Dead: refined 50 samples behind the tail. */
@@ -1324,8 +1324,8 @@ test_a_full_ring_restored_makes_room (void)
      can emit Y before trim -- which is the order under test. */
   DP_REQUIRE (b->pending == 1u);
   {
-    const burst_capture_pending_t yb = b->q[b->q_head];
-    burst_capture_pending_t      *d2 = &b->q[b->q_head];
+    const dp_burst_capture_pending_t yb = b->q[b->q_head];
+    dp_burst_capture_pending_t      *d2 = &b->q[b->q_head];
     memset (d2, 0, sizeof *d2);
     d2->start                         = tail - 30u;
     d2->anchor                        = d2->start;
@@ -1404,8 +1404,8 @@ test_a_moved_anchor_keeps_anchor_order (void)
   (void)dp_burst_capture_push (s, cap, LEAD, NULL, 0);
   DP_REQUIRE (s->pending == 0u);
   const uint64_t           P = s->code_period;
-  burst_capture_pending_t *d = &s->q[s->q_head];
-  burst_capture_pending_t *l = &s->q[(s->q_head + 1u) % s->q_cap];
+  dp_burst_capture_pending_t *d = &s->q[s->q_head];
+  dp_burst_capture_pending_t *l = &s->q[(s->q_head + 1u) % s->q_cap];
   memset (d, 0, sizeof *d);
   memset (l, 0, sizeof *l);
   d->anchor   = e - 10u;
@@ -1731,7 +1731,7 @@ test_events_describe_the_last_push (void)
   DP_CHECK (ready >= 3u);
   DP_CHECK (dp_burst_capture_events_max_out (s, 99u) == ready); /* n ignored */
 
-  burst_capture_event_t ev[8];
+  dp_burst_capture_event_t ev[8];
   size_t                got = dp_burst_capture_events (s, 0, ev, 8u);
   DP_CHECK (got == ready);
   for (size_t k = 0; k < 3u; k++)
@@ -1743,7 +1743,7 @@ test_events_describe_the_last_push (void)
     }
 
   /* A short buffer truncates rather than overruns. */
-  burst_capture_event_t one[1];
+  dp_burst_capture_event_t one[1];
   DP_CHECK (dp_burst_capture_events (s, 0, one, 1u) == 1u);
   DP_CHECK (one[0].preamble_start == ev[0].preamble_start);
 
@@ -1781,7 +1781,7 @@ test_accessors_agree_with_the_event (void)
   dp_burst_capture_push (s, cap, sizeof cap / sizeof *cap, out,
                          sizeof out / sizeof *out);
 
-  const burst_capture_event_t *e = dp_burst_capture_event_at (s, 0);
+  const dp_burst_capture_event_t *e = dp_burst_capture_event_at (s, 0);
   DP_REQUIRE (e != NULL);
   DP_CHECK (dp_burst_capture_get_preamble_start (s) == e->preamble_start);
   DP_CHECK (dp_burst_capture_get_doppler_hz_est (s) == e->doppler_hz_est);
@@ -1836,11 +1836,11 @@ test_detections_are_what_the_search_found (void)
      claim rule's output would read exactly `ne` here. */
   DP_CHECK (nd > ne);
 
-  burst_capture_detection_t det[64];
+  dp_burst_capture_detection_t det[64];
   DP_REQUIRE (nd <= sizeof det / sizeof *det);
   DP_CHECK (dp_burst_capture_detections (s, 0, det, 64u) == nd);
 
-  burst_capture_event_t ev[8];
+  dp_burst_capture_event_t ev[8];
   DP_REQUIRE (dp_burst_capture_events (s, 0, ev, 8u) == ne);
   for (size_t k = 0; k < ne; k++)
     {
@@ -1863,7 +1863,7 @@ test_detections_are_what_the_search_found (void)
     }
 
   /* A short buffer truncates rather than overruns. */
-  burst_capture_detection_t one[1];
+  dp_burst_capture_detection_t one[1];
   DP_CHECK (dp_burst_capture_detections (s, 0, one, 1u) == 1u);
   DP_CHECK (one[0].epoch == det[0].epoch);
 
@@ -1910,7 +1910,7 @@ test_one_look_and_the_design_point_is_optional (void)
                          sizeof out / sizeof *out);
   /* Each transmitted burst exactly once, at its exact sample; the scene's
      false alarm (21298, the design pfa) is a fourth row and not the point. */
-  burst_capture_event_t ev[8];
+  dp_burst_capture_event_t ev[8];
   size_t                got = dp_burst_capture_events (s, 0, ev, 8u);
   DP_CHECK (got >= 3u);
   for (size_t k = 0; k < 3u; k++)
@@ -2827,7 +2827,7 @@ test_captures_a_zadoff_chu_burst (void)
   size_t n = dp_burst_capture_push (s, cap, sizeof cap / sizeof *cap, out,
                                     sizeof out / sizeof *out);
   DP_CHECK (n == ZC_BURST);
-  const burst_capture_event_t *ev = dp_burst_capture_event_at (s, 0);
+  const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (s, 0);
   DP_REQUIRE (ev != NULL);
   DP_CHECK (ev->preamble_start == at);
   dp_burst_capture_destroy (s);
@@ -2855,7 +2855,7 @@ test_zadoff_chu_capture_under_doppler (void)
       DP_REQUIRE (s != NULL);
       size_t n = dp_burst_capture_push (s, cap, sizeof cap / sizeof *cap, out,
                                         sizeof out / sizeof *out);
-      const burst_capture_event_t *ev = dp_burst_capture_event_at (s, 0);
+      const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (s, 0);
       DP_CHECK (n == ZC_BURST);
       DP_REQUIRE (ev != NULL);
       DP_CHECK (ev->preamble_start == at);
@@ -3068,10 +3068,10 @@ test_a_wide_doppler_search_is_searched (void)
     PAY = 400
   };
   uint8_t        code[NP];
-  dp_pn_state_t *pn = dp_pn_create (pn_mls_poly (7), 1u, 7u, 0);
+  dp_pn_state_t *pn = dp_pn_create (dp_pn_mls_poly (7), 1u, 7u, 0);
   DP_REQUIRE (pn != NULL);
   for (size_t i = 0; i < NP; i++)
-    code[i] = pn_step (pn);
+    code[i] = dp_pn_step (pn);
   dp_pn_destroy (pn);
   float _Complex *pre = dp_code_preamble (code, NP, 1);
 
@@ -3105,7 +3105,7 @@ test_a_wide_doppler_search_is_searched (void)
       DP_CHECK (dp_burst_capture_get_doppler_bins (s) > 1);
       size_t n = dp_burst_capture_push (s, cap, n_cap, out,
                                         sizeof out / sizeof *out);
-      const burst_capture_event_t *ev = dp_burst_capture_event_at (s, 0);
+      const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (s, 0);
       DP_CHECK (n == RP * NP + PAY);
       DP_REQUIRE (ev != NULL);
       DP_CHECK (ev->preamble_start == at);
@@ -3203,7 +3203,7 @@ test_a_sweeping_carrier_is_compensated (void)
       int hit = 0;
       for (size_t k = 0; k < dp_burst_capture_ready (s); k++)
         {
-          const burst_capture_event_t *ev = dp_burst_capture_event_at (s, k);
+          const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (s, k);
           if (ev && ev->preamble_start == at[j])
             hit = 1;
         }
@@ -3261,7 +3261,7 @@ test_a_sweeping_carrier_is_compensated (void)
             (void)dp_burst_capture_push (eng[d], x, LEN, out, cap);
             for (size_t k = 0; k < dp_burst_capture_ready (eng[d]); k++)
               {
-                const burst_capture_event_t *ev
+                const dp_burst_capture_event_t *ev
                     = dp_burst_capture_event_at (eng[d], k);
                 if (ev && ev->preamble_start == a0)
                   {
@@ -3292,9 +3292,9 @@ test_a_sweeping_carrier_is_compensated (void)
     dp_burst_capture_state_t *big = dp_burst_capture_create (
         zc, NP, BURST, RP, 1.0, 10.0, 0.0, 1e-3, 0.9, 0, 1.0e3, 2);
     DP_REQUIRE (big != NULL);
-    const size_t half_span = (RP * BURST_CAPTURE_REFINE_INTERP + 1u) / 2u;
+    const size_t half_span = (RP * DP_BURST_CAPTURE_REFINE_INTERP + 1u) / 2u;
     DP_CHECK_MSG (big->max_cells <= 2u * half_span + 3u + 2u * half_span
-                                        + BURST_CAPTURE_EDGE_TWINS,
+                                        + DP_BURST_CAPTURE_EDGE_TWINS,
                   "refine's cell scratch stays within the native span");
     for (size_t j = 0; j < 1; j++)
       {
@@ -3401,7 +3401,7 @@ rg_placed (dp_burst_capture_state_t *s, size_t at, double sweep, double snr_db,
   (void)dp_burst_capture_push (s, x, len, out, sizeof out / sizeof *out);
   for (size_t k = 0; k < dp_burst_capture_ready (s); k++)
     {
-      const burst_capture_event_t *ev = dp_burst_capture_event_at (s, k);
+      const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (s, k);
       if (ev && ev->preamble_start == at)
         return 1;
     }
@@ -3559,10 +3559,10 @@ test_each_event_carries_refines_rate (void)
           }
         dp_burst_capture_reset (s);
         (void)dp_burst_capture_push (s, x, LEN, out, cap);
-        const burst_capture_event_t *got = NULL;
+        const dp_burst_capture_event_t *got = NULL;
         for (size_t k = 0; k < dp_burst_capture_ready (s); k++)
           {
-            const burst_capture_event_t *ev = dp_burst_capture_event_at (s, k);
+            const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (s, k);
             if (ev && ev->preamble_start == where)
               got = ev;
           }
@@ -3697,10 +3697,10 @@ test_a_tiled_capture_anchors_at_its_dwell (void)
     PAY = 400
   };
   uint8_t        code[NP];
-  dp_pn_state_t *pn = dp_pn_create (pn_mls_poly (7), 1u, 7u, 0);
+  dp_pn_state_t *pn = dp_pn_create (dp_pn_mls_poly (7), 1u, 7u, 0);
   DP_REQUIRE (pn != NULL);
   for (size_t i = 0; i < NP; i++)
-    code[i] = pn_step (pn);
+    code[i] = dp_pn_step (pn);
   dp_pn_destroy (pn);
   float _Complex *pre = dp_code_preamble (code, NP, 1);
 
@@ -3795,10 +3795,10 @@ test_a_tiled_burst_after_a_window_is_not_shadowed (void)
     PAY = 2600
   };
   uint8_t        code[NP];
-  dp_pn_state_t *pn = dp_pn_create (pn_mls_poly (7), 1u, 7u, 0);
+  dp_pn_state_t *pn = dp_pn_create (dp_pn_mls_poly (7), 1u, 7u, 0);
   DP_REQUIRE (pn != NULL);
   for (size_t i = 0; i < NP; i++)
-    code[i] = pn_step (pn);
+    code[i] = dp_pn_step (pn);
   dp_pn_destroy (pn);
   float _Complex *pre = dp_code_preamble (code, NP, 1);
 
@@ -3999,13 +3999,13 @@ main (void)
     /* One version back -- every other byte still valid. */
     dp_state_hdr_t hdr;
     memcpy (&hdr, blob, sizeof hdr);
-    DP_CHECK (hdr.version == BURST_CAPTURE_STATE_VERSION);
-    hdr.version = (uint16_t)(BURST_CAPTURE_STATE_VERSION - 1u);
+    DP_CHECK (hdr.version == DP_BURST_CAPTURE_STATE_VERSION);
+    hdr.version = (uint16_t)(DP_BURST_CAPTURE_STATE_VERSION - 1u);
     memcpy (blob, &hdr, sizeof hdr);
     DP_CHECK (dp_burst_capture_set_state (s, blob) == DP_ERR_INVALID);
     /* ...and one version FORWARD is refused too, so the check is not a
        >= comparison that would accept anything newer. */
-    hdr.version = (uint16_t)(BURST_CAPTURE_STATE_VERSION + 1u);
+    hdr.version = (uint16_t)(DP_BURST_CAPTURE_STATE_VERSION + 1u);
     memcpy (blob, &hdr, sizeof hdr);
     DP_CHECK (dp_burst_capture_set_state (s, blob) == DP_ERR_INVALID);
     free (blob);

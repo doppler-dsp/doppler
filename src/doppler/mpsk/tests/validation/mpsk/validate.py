@@ -16,8 +16,8 @@ The order is the campaign's, not this file's:
 by Monte Carlo. This file measures the same properties through
 `doppler.mpsk` to show the binding delivers them.
 
-**The binding does not reach everything.** `mpsk_slice`, `mpsk_phi0`,
-`mpsk_constellation` and the two Gray helpers are `JM_FORCEINLINE` in the
+**The binding does not reach everything.** `dp_mpsk_slice`, `dp_mpsk_phi0`,
+`dp_mpsk_constellation` and the two Gray helpers are `JM_FORCEINLINE` in the
 header with no Python face, and the decision-directed error signal built
 from `ahat` is the surface a composing receiver depends on most. Those are
 C-only and are certified in `test_mpsk_core.c`; this report says so rather
@@ -177,9 +177,9 @@ def section_object() -> None:
     )
     R.md()
     R.md(
-        "**Surfaces this report cannot reach.** `mpsk_slice`, "
-        "`mpsk_constellation`, `mpsk_phi0`, `mpsk_gray_encode` and "
-        "`mpsk_gray_decode` are inline in the header with no binding, and "
+        "**Surfaces this report cannot reach.** `dp_mpsk_slice`, "
+        "`dp_mpsk_constellation`, `dp_mpsk_phi0`, `dp_mpsk_gray_encode` and "
+        "`dp_mpsk_gray_decode` are inline in the header with no binding, and "
         "the decision `ahat` — whose `Im(y·conj(ahat))` is the "
         "decision-directed carrier error — is a C-only output. They are "
         "certified in `native/tests/mpsk/test_mpsk_core.c`; nothing below "
@@ -440,7 +440,7 @@ def review(d: Data) -> None:
         "test_private_correlation_search",
         "FIXED",
         "`test_carrier_mpsk_core.c` carried a private O(M) correlation "
-        "search instead of calling `mpsk_slice`, so the carrier-loop test "
+        "search instead of calling `dp_mpsk_slice`, so the carrier-loop test "
         "scored against its own slicer and the two could disagree with no "
         "gate noticing. It now delegates; the equivalence it assumed is "
         "proven in `test_mpsk_core.c` §5b.",

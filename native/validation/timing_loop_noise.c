@@ -263,17 +263,17 @@ finish (run_out_t *o, double *e, double *t, long k, double cs, double cs2)
 /* SymbolSync's pass of run_one(). The strobe's position: the on-time
    interpolant is taken when the timing NCO wraps, `phase / phase_inc` of an
    input interval before the sample just pushed (symsync_core.h,
-   symsync_step_ted: `mu = 1 - phase / inc`), with the increment as it stood
+   dp_symsync_step_ted: `mu = 1 - phase / inc`), with the increment as it stood
    before the step. The raw detector output is the error times the running
    power the step divided it by. Takes ownership of `x`. */
 static int
 run_symsync (const run_cfg_t *c, run_out_t *o, float _Complex *x, size_t n)
 {
   dp_RateConverter_state_t *mf = dp_RateConverter_create_matched (
-      1.0, 1, c->rrc ? RC_PULSE_RRC : RC_PULSE_IANDD, BETA, SPAN, (double)M,
+      1.0, 1, c->rrc ? DP_RC_PULSE_RRC : DP_RC_PULSE_IANDD, BETA, SPAN, (double)M,
       1024);
   dp_symsync_state_t *ss = dp_symsync_create (
-      (size_t)SPS, c->bn, ZETA, FARROW_CUBIC, SYMSYNC_TED_GARDNER);
+      (size_t)SPS, c->bn, ZETA, DP_FARROW_CUBIC, DP_SYMSYNC_TED_GARDNER);
   size_t  cap = c->nsym + 8;
   double *e   = (double *)malloc (cap * sizeof *e);
   double *t   = (double *)malloc (cap * sizeof *t);
@@ -306,7 +306,7 @@ run_symsync (const run_cfg_t *c, run_out_t *o, float _Complex *x, size_t n)
       for (size_t j = 0; j < ny; j++, q++)
         {
           double inc0 = (double)ss->timing.phase_inc;
-          int    got = symsync_step_ted (ss, ys[j], &sym, SYMSYNC_TED_GARDNER);
+          int    got = dp_symsync_step_ted (ss, ys[j], &sym, DP_SYMSYNC_TED_GARDNER);
           if (!got || ++cnt <= (long)c->skip || (size_t)k >= cap)
             continue;
           double pos = (double)q - (double)ss->timing.phase / inc0;
@@ -360,8 +360,8 @@ run_one (const run_cfg_t *c, run_out_t *o)
   if (g_obj == OBJ_SYMSYNC)
     return run_symsync (c, o, x, n);
   dp_ratesync_state_t *rs = dp_ratesync_create (
-      SPS, c->rrc ? RATESYNC_PULSE_RRC : RATESYNC_PULSE_IANDD, BETA, SPAN, M,
-      1024, c->bn, ZETA, RATESYNC_TED_GARDNER);
+      SPS, c->rrc ? DP_RATESYNC_PULSE_RRC : DP_RATESYNC_PULSE_IANDD, BETA, SPAN, M,
+      1024, c->bn, ZETA, DP_RATESYNC_TED_GARDNER);
   size_t  cap = c->nsym + 8;
   double *e   = (double *)malloc (cap * sizeof *e);
   double *t   = (double *)malloc (cap * sizeof *t);
@@ -393,7 +393,7 @@ run_one (const run_cfg_t *c, run_out_t *o)
       double p0     = dp_resamp_get_ctrl_acc (rs->loop.term);
       size_t c0     = rs->loop.out_count;
       int    primed = rs->loop.prime_left == 0;
-      int    got    = ratesync_step (rs, xi, &sym);
+      int    got    = dp_ratesync_step (rs, xi, &sym);
       if (!got || !primed || ++cnt <= (long)c->skip || (size_t)k >= cap)
         continue;
       size_t nout = rs->loop.out_count - c0;
@@ -607,7 +607,7 @@ measure (int check)
       if (run_one (&c, &r) != 0)
         return -1;
       kd[p] = dp_symsync_ted_slope (
-          SYMSYNC_TED_GARDNER, p ? SYMSYNC_PULSE_RRC : SYMSYNC_PULSE_IANDD,
+          DP_SYMSYNC_TED_GARDNER, p ? DP_SYMSYNC_PULSE_RRC : DP_SYMSYNC_PULSE_IANDD,
           BETA, SPAN);
       say ("%s(sps %.0f, %s, gardner): dp_symsync_ted_slope %.6f\n"
            "  eye center at transmit tau %.5f symbols, mean |symbol| "

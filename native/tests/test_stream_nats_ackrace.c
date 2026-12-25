@@ -111,7 +111,7 @@ test_ack_racing_close (void)
   printf ("\n-- an ack racing a close: done before it, or refused --\n");
   const char *ep = dp_nats_endpoint ("ackrace");
 
-  dp_pub_t *push = dp_push_create (ep, CF32);
+  dp_pub_t *push = dp_push_create (ep, DP_CF32);
   dp_sub_t *pull = dp_pull_create (ep);
   race_t   *r    = calloc (1, sizeof *r);
   int       got  = 0;

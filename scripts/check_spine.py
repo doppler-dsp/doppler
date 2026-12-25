@@ -212,7 +212,7 @@ report's files, so it passes here, and it certifies nothing.
 
 A core that is no object (``resamp``) counts as the object that wraps it:
 the one whose state type is a typedef of the core's (``typedef
-resamp_state_t dp_Resampler_state_t;``). An object that holds a core in a
+dp_resamp_state_t dp_Resampler_state_t;``). An object that holds a core in a
 struct of its own (``doppler_channel``) does not wrap it. The core's
 evidence is the object's too: ``validation/resamp/results.md`` is
 ``Resampler``'s report, so a ``scripts/.spine-gaps`` line that says it has
@@ -703,7 +703,7 @@ def wrappers(root: Path, objects: list[str]) -> dict[str, str]:
     """``{core: object}`` for each core that is no object but is wrapped.
 
     An object wraps a core when its state type IS the core's, by a typedef
-    in its public header: ``typedef resamp_state_t dp_Resampler_state_t;``.
+    in its public header: ``typedef dp_resamp_state_t dp_Resampler_state_t;``.
     ``depends_on`` cannot say this: ``doppler_channel`` lists ``resamp``
     and nothing else, and holds one inside a struct of its own.
     """

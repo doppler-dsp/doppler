@@ -69,7 +69,7 @@ main (void)
           return 1;
         }
 
-      imd_meas_t probe = dp_imdmeas_analyze (m, x, n);
+      dp_imd_meas_t probe = dp_imdmeas_analyze (m, x, n);
       if (!isfinite (probe.imd3_dbc))
         {
           (void)fprintf (stderr,

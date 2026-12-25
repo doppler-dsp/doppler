@@ -40,11 +40,11 @@ fold_ref (int mode, double alpha, double *acc, const float *p, size_t n,
       const double v = (double)p[i];
       if (count == 0)
         acc[i] = v;
-      else if (mode == ACC_TRACE_MEAN)
+      else if (mode == DP_ACC_TRACE_MEAN)
         acc[i] = acc[i] + v;
-      else if (mode == ACC_TRACE_EXP)
+      else if (mode == DP_ACC_TRACE_EXP)
         acc[i] = acc[i] + alpha * (v - acc[i]);
-      else if (mode == ACC_TRACE_MAXHOLD)
+      else if (mode == DP_ACC_TRACE_MAXHOLD)
         {
           if (v > acc[i])
             acc[i] = v;
@@ -60,12 +60,12 @@ main (void)
 
   /* ── lifecycle + invalid args ───────────────────────────────────────── */
   {
-    DP_CHECK (dp_acc_trace_create (0, ACC_TRACE_MEAN, 0.1)
+    DP_CHECK (dp_acc_trace_create (0, DP_ACC_TRACE_MEAN, 0.1)
               == NULL); /* n == 0 */
     /* n doubles past what a size_t can count in bytes: refused before
        calloc, whose overflow ASan and TSan report as an error. */
     DP_CHECK (dp_acc_trace_create (SIZE_MAX / sizeof (double) + 1,
-                                   ACC_TRACE_MEAN, 0.1)
+                                   DP_ACC_TRACE_MEAN, 0.1)
               == NULL);
     /* modes no enum has, named: check_named_args.py refuses a literal in
        the mode slot */
@@ -74,7 +74,7 @@ main (void)
     DP_CHECK (dp_acc_trace_create (8, mode_past_minhold, 0.1) == NULL);
     dp_acc_trace_destroy (NULL); /* must not crash */
 
-    dp_acc_trace_state_t *obj = dp_acc_trace_create (8, ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *obj = dp_acc_trace_create (8, DP_ACC_TRACE_MEAN, 0.1);
     DP_CHECK (obj != NULL);
     DP_CHECK (obj->n == 8);
     DP_CHECK (obj->count == 0);
@@ -88,7 +88,7 @@ main (void)
 
   /* ── MEAN: average of two frames, per bin ───────────────────────────── */
   {
-    dp_acc_trace_state_t *obj  = dp_acc_trace_create (4, ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *obj  = dp_acc_trace_create (4, DP_ACC_TRACE_MEAN, 0.1);
     float                 a[4] = { 1, 3, 5, 7 };
     float                 b[4] = { 3, 5, 7, 9 };
     dp_acc_trace_accumulate (obj, a, 4);
@@ -110,7 +110,7 @@ main (void)
 
   /* ── MEAN is order-independent and stable over three frames ─────────── */
   {
-    dp_acc_trace_state_t *obj   = dp_acc_trace_create (2, ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *obj   = dp_acc_trace_create (2, DP_ACC_TRACE_MEAN, 0.1);
     float                 f0[2] = { 0, 30 };
     float                 f1[2] = { 6, 60 };
     float                 f2[2] = { 9, 90 };
@@ -126,7 +126,7 @@ main (void)
 
   /* ── EXP: seed then single update with alpha = 0.5 ──────────────────── */
   {
-    dp_acc_trace_state_t *obj  = dp_acc_trace_create (2, ACC_TRACE_EXP, 0.5);
+    dp_acc_trace_state_t *obj  = dp_acc_trace_create (2, DP_ACC_TRACE_EXP, 0.5);
     float                 s[2] = { 10, 20 };
     float                 u[2] = { 2, 4 };
     dp_acc_trace_accumulate (obj, s, 2); /* seeds acc = s */
@@ -149,14 +149,14 @@ main (void)
     const double bad[]  = { 0.0, -0.5, 1.5, NAN };
     const double good[] = { 1.0, 0.25, 1e-9 };
     const int    no_read[]
-        = { ACC_TRACE_MEAN, ACC_TRACE_MAXHOLD, ACC_TRACE_MINHOLD };
+        = { DP_ACC_TRACE_MEAN, DP_ACC_TRACE_MAXHOLD, DP_ACC_TRACE_MINHOLD };
     const size_t n_bad     = sizeof bad / sizeof bad[0];
     const size_t n_good    = sizeof good / sizeof good[0];
     const size_t n_no_read = sizeof no_read / sizeof no_read[0];
 
     for (size_t i = 0; i < n_bad; i++)
       {
-        DP_CHECK (dp_acc_trace_create (4, ACC_TRACE_EXP, bad[i]) == NULL);
+        DP_CHECK (dp_acc_trace_create (4, DP_ACC_TRACE_EXP, bad[i]) == NULL);
         for (size_t k = 0; k < n_no_read; k++)
           {
             dp_acc_trace_state_t *m
@@ -170,14 +170,14 @@ main (void)
     for (size_t i = 0; i < n_good; i++)
       {
         dp_acc_trace_state_t *e
-            = dp_acc_trace_create (4, ACC_TRACE_EXP, good[i]);
+            = dp_acc_trace_create (4, DP_ACC_TRACE_EXP, good[i]);
         DP_CHECK (e != NULL);
         dp_acc_trace_destroy (e);
       }
 
     /* The setter applies the same rule: a refused alpha leaves the one the
      * trace had, and the trace still averages with it. */
-    dp_acc_trace_state_t *e = dp_acc_trace_create (2, ACC_TRACE_EXP, 0.5);
+    dp_acc_trace_state_t *e = dp_acc_trace_create (2, DP_ACC_TRACE_EXP, 0.5);
     DP_REQUIRE (e != NULL);
     for (size_t i = 0; i < n_bad; i++)
       {
@@ -202,8 +202,8 @@ main (void)
 
   /* ── MAXHOLD / MINHOLD per bin ──────────────────────────────────────── */
   {
-    dp_acc_trace_state_t *mx = dp_acc_trace_create (3, ACC_TRACE_MAXHOLD, 0.1);
-    dp_acc_trace_state_t *mn = dp_acc_trace_create (3, ACC_TRACE_MINHOLD, 0.1);
+    dp_acc_trace_state_t *mx = dp_acc_trace_create (3, DP_ACC_TRACE_MAXHOLD, 0.1);
+    dp_acc_trace_state_t *mn = dp_acc_trace_create (3, DP_ACC_TRACE_MINHOLD, 0.1);
     float                 p0[3] = { 1, 5, 2 };
     float                 p1[3] = { 4, 3, 6 };
     dp_acc_trace_accumulate (mx, p0, 3);
@@ -226,7 +226,7 @@ main (void)
 
   /* ── short frame is ignored ─────────────────────────────────────────── */
   {
-    dp_acc_trace_state_t *obj = dp_acc_trace_create (4, ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *obj = dp_acc_trace_create (4, DP_ACC_TRACE_MEAN, 0.1);
     float                 shrt[2] = { 1, 2 };
     dp_acc_trace_accumulate (obj, shrt, 2); /* p_len < n → no-op */
     DP_CHECK (obj->count == 0);
@@ -235,7 +235,7 @@ main (void)
 
   /* ── pass_capacity: emission stops at max_out (jm gh-138) ────────── */
   {
-    dp_acc_trace_state_t *a    = dp_acc_trace_create (8, ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *a    = dp_acc_trace_create (8, DP_ACC_TRACE_MEAN, 0.1);
     const float           p[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
     float                 out[8];
     DP_CHECK (a != NULL);
@@ -258,8 +258,8 @@ main (void)
 
   /* serializable state — field-wise trace + count round-trips + rejects. */
   {
-    dp_acc_trace_state_t *a = dp_acc_trace_create (4, ACC_TRACE_MEAN, 0.1);
-    dp_acc_trace_state_t *b = dp_acc_trace_create (4, ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *a = dp_acc_trace_create (4, DP_ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *b = dp_acc_trace_create (4, DP_ACC_TRACE_MEAN, 0.1);
     DP_CHECK (a != NULL && b != NULL);
     const float f1[4] = { 1.0f, 2.0f, 3.0f, 4.0f };
     const float f2[4] = { 0.5f, -1.0f, 2.0f, 0.0f };
@@ -282,8 +282,8 @@ main (void)
   {
     const float           f1[4] = { 1.0f, 2.0f, 3.0f, 4.0f };
     const float           f2[4] = { 9.0f, 7.0f, 5.0f, 3.0f };
-    dp_acc_trace_state_t *a     = dp_acc_trace_create (4, ACC_TRACE_EXP, 0.1);
-    dp_acc_trace_state_t *b     = dp_acc_trace_create (4, ACC_TRACE_EXP, 0.1);
+    dp_acc_trace_state_t *a     = dp_acc_trace_create (4, DP_ACC_TRACE_EXP, 0.1);
+    dp_acc_trace_state_t *b     = dp_acc_trace_create (4, DP_ACC_TRACE_EXP, 0.1);
     DP_REQUIRE (a && b);
     dp_acc_trace_accumulate (a, f1, 4);
     DP_CHECK (dp_acc_trace_set_alpha (a, 0.5) == DP_OK);
@@ -319,7 +319,7 @@ main (void)
 
     /* Precondition: mean never reads alpha, so as at the setter, any value
      * restores there. */
-    dp_acc_trace_state_t *m = dp_acc_trace_create (4, ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *m = dp_acc_trace_create (4, DP_ACC_TRACE_MEAN, 0.1);
     DP_REQUIRE (m != NULL);
     dp_acc_trace_get_state (m, blob);
     memcpy (blob + at, &bad[1], sizeof bad[1]);
@@ -343,8 +343,8 @@ main (void)
   {
     const float f1[4]    = { 1.0f, 2.0f, 3.0f, 4.0f };
     const float f2[4]    = { 9.0f, 7.0f, 5.0f, 3.0f };
-    const int   modes[4] = { ACC_TRACE_MEAN, ACC_TRACE_EXP, ACC_TRACE_MAXHOLD,
-                             ACC_TRACE_MINHOLD };
+    const int   modes[4] = { DP_ACC_TRACE_MEAN, DP_ACC_TRACE_EXP, DP_ACC_TRACE_MAXHOLD,
+                             DP_ACC_TRACE_MINHOLD };
     for (size_t i = 0; i < 4; i++)
       for (size_t j = 0; j < 4; j++)
         {
@@ -380,7 +380,7 @@ main (void)
    * The trace is the sum the header says, not the mean: acc[i] is the sum of
    * the frames, bit for bit, and value() is (float)(acc / count). */
   {
-    dp_acc_trace_state_t *a = dp_acc_trace_create (3, ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *a = dp_acc_trace_create (3, DP_ACC_TRACE_MEAN, 0.1);
     DP_REQUIRE (a != NULL);
     const float f[3][3] = { { 1, 2, 4 }, { 0.5f, 8, 16 }, { 3, 0.25f, 1 } };
     for (int k = 0; k < 3; k++)
@@ -411,7 +411,7 @@ main (void)
       NB     = 32,
       FRAMES = 1000000
     };
-    dp_acc_trace_state_t *a = dp_acc_trace_create (NB, ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *a = dp_acc_trace_create (NB, DP_ACC_TRACE_MEAN, 0.1);
     DP_REQUIRE (a != NULL);
     static kahan_t ref[NB];
     float          p[NB];
@@ -445,8 +445,8 @@ main (void)
    * still give the scalar fold's trace bit for bit. Lengths 1 to 67 cover
    * every remainder of every width a shipped build uses (2, 4, 8 doubles). */
   {
-    static const int modes[4] = { ACC_TRACE_MEAN, ACC_TRACE_EXP,
-                                  ACC_TRACE_MAXHOLD, ACC_TRACE_MINHOLD };
+    static const int modes[4] = { DP_ACC_TRACE_MEAN, DP_ACC_TRACE_EXP,
+                                  DP_ACC_TRACE_MAXHOLD, DP_ACC_TRACE_MINHOLD };
     uint32_t         rng      = 0xF01Du;
     int              same     = 1;
     for (int m = 0; m < 4; m++)
@@ -480,8 +480,8 @@ main (void)
    * removed itself (GCC's blend keeps the trace either way, measured on
    * #2105), so test_fp_policy.c is the canary that does. */
   {
-    static const int modes[4] = { ACC_TRACE_MEAN, ACC_TRACE_EXP,
-                                  ACC_TRACE_MAXHOLD, ACC_TRACE_MINHOLD };
+    static const int modes[4] = { DP_ACC_TRACE_MEAN, DP_ACC_TRACE_EXP,
+                                  DP_ACC_TRACE_MAXHOLD, DP_ACC_TRACE_MINHOLD };
     const float      seed[3]  = { 0.75f, -2.5f, 3.125f };
     for (int m = 0; m < 4; m++)
       {
@@ -516,8 +516,8 @@ main (void)
    * trace's own blob (count 0, all +0.0) restores. And nothing accumulate
    * can reach is refused: an Inf or NaN trace's blob restores as taken. */
   {
-    static const int modes[4] = { ACC_TRACE_MEAN, ACC_TRACE_EXP,
-                                  ACC_TRACE_MAXHOLD, ACC_TRACE_MINHOLD };
+    static const int modes[4] = { DP_ACC_TRACE_MEAN, DP_ACC_TRACE_EXP,
+                                  DP_ACC_TRACE_MAXHOLD, DP_ACC_TRACE_MINHOLD };
     for (int m = 0; m < 4; m++)
       {
         dp_acc_trace_state_t *a = dp_acc_trace_create (4, modes[m], 0.5);
@@ -553,8 +553,8 @@ main (void)
       }
 
     /* reachable non-finite traces round-trip: +Inf, and Inf - Inf = NaN */
-    dp_acc_trace_state_t *a = dp_acc_trace_create (2, ACC_TRACE_MEAN, 0.1);
-    dp_acc_trace_state_t *b = dp_acc_trace_create (2, ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *a = dp_acc_trace_create (2, DP_ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *b = dp_acc_trace_create (2, DP_ACC_TRACE_MEAN, 0.1);
     DP_REQUIRE (a && b);
     const float inf2[2] = { INFINITY, INFINITY };
     const float mix[2]  = { 1.0f, -INFINITY };
@@ -571,7 +571,7 @@ main (void)
    * The Welford update it replaced read NaN (Inf - Inf in its correction).
    * Stated in the changelog as a behaviour change. */
   {
-    dp_acc_trace_state_t *a = dp_acc_trace_create (1, ACC_TRACE_MEAN, 0.1);
+    dp_acc_trace_state_t *a = dp_acc_trace_create (1, DP_ACC_TRACE_MEAN, 0.1);
     DP_REQUIRE (a != NULL);
     const float inf = INFINITY, one = 1.0f;
     float       out;
@@ -595,7 +595,7 @@ main (void)
       N = 67
     };
     static const size_t at[] = { 0, 1, 7, 8, 15, 16, 31, 32, 63, 64, 66 };
-    for (int mode = ACC_TRACE_MAXHOLD; mode <= ACC_TRACE_MINHOLD; mode++)
+    for (int mode = DP_ACC_TRACE_MAXHOLD; mode <= DP_ACC_TRACE_MINHOLD; mode++)
       {
         dp_acc_trace_state_t *a = dp_acc_trace_create (N, mode, 0.5);
         DP_REQUIRE (a != NULL);
@@ -603,7 +603,7 @@ main (void)
         for (int i = 0; i < N; i++)
           {
             seed[i]      = (float)i;
-            nan_frame[i] = mode == ACC_TRACE_MAXHOLD ? 1000.0f : -1000.0f;
+            nan_frame[i] = mode == DP_ACC_TRACE_MAXHOLD ? 1000.0f : -1000.0f;
           }
         for (size_t k = 0; k < sizeof at / sizeof *at; k++)
           nan_frame[at[k]] = NAN;
@@ -633,10 +633,10 @@ main (void)
    * layout v0.65.0 shipped, without mode or alpha; version 2 carried them
    * with a mean trace holding the mean, which version 3's sum would misread
    * by a factor of the count (#2094).  Both are named, not derived from
-   * ACC_TRACE_STATE_VERSION, so putting the constant back turns this red.
+   * DP_ACC_TRACE_STATE_VERSION, so putting the constant back turns this red.
    * The next version is refused too, so the check is not >=. */
   {
-    dp_acc_trace_state_t *t = dp_acc_trace_create (4, ACC_TRACE_EXP, 0.25);
+    dp_acc_trace_state_t *t = dp_acc_trace_create (4, DP_ACC_TRACE_EXP, 0.25);
     DP_REQUIRE (t != NULL);
     const size_t   nb   = dp_acc_trace_state_bytes (t);
     unsigned char *blob = malloc (nb);
@@ -651,7 +651,7 @@ main (void)
     hdr.version = 2u;
     memcpy (blob, &hdr, sizeof hdr);
     DP_CHECK (dp_acc_trace_set_state (t, blob) == DP_ERR_INVALID);
-    hdr.version = (uint16_t)(ACC_TRACE_STATE_VERSION + 1u);
+    hdr.version = (uint16_t)(DP_ACC_TRACE_STATE_VERSION + 1u);
     memcpy (blob, &hdr, sizeof hdr);
     DP_CHECK (dp_acc_trace_set_state (t, blob) == DP_ERR_INVALID);
     free (blob);

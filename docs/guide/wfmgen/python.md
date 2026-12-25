@@ -470,7 +470,7 @@ layout on the analysis side, so a capture is scored against the frame that was
 actually sent rather than one reconstructed from parts.
 
 Each of the three fields is **bits** — one per element, each 0 or 1 — and is
-**omitted when absent**, the convention `wfm_seq_t` itself uses (a zero
+**omitted when absent**, the convention `dp_wfm_seq_t` itself uses (a zero
 length). A field a receiver can **regenerate** — a PN or Gold sequence — is
 written as text and turned into bits by [`field_bits`](#field_bits-a-field-from-its-text),
 so its truth is a handful of numbers (`field_bits("pn:1023:10")`) rather than a
@@ -608,7 +608,7 @@ names for it:
 | `STAGE_INTERLEAVE` | a block interleaver: permute in place, length unchanged  |
 | `STAGE_USER`       | the first kind reserved for **callers**                  |
 
-These are generated from `wfm_stage_kind_t` by `scripts/gen_stage_kinds.py`,
+These are generated from `dp_wfm_stage_kind_t` by `scripts/gen_stage_kinds.py`,
 so they cannot drift from the C the way five hand-written copies of
 `CRC16, RS, RANDOMISE, CONV = 0, 1, 2, 3` had begun to
 ([#1223](https://github.com/doppler-dsp/doppler/issues/1223)).

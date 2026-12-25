@@ -179,9 +179,9 @@ static const char *const _enum_8_RateSync_ratesync_lifecycle[] = {
   NULL,
 };
 static const int _enumval_8_RateSync_ratesync_lifecycle[] = {
-  RATESYNC_ACQUIRING,
-  RATESYNC_TRACKING,
-  RATESYNC_COASTING,
+  DP_RATESYNC_ACQUIRING,
+  DP_RATESYNC_TRACKING,
+  DP_RATESYNC_COASTING,
 };
 static inline const char *
 _enumstr_8_RateSync_ratesync_lifecycle (long v)

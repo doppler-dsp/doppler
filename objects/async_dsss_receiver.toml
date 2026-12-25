@@ -26,7 +26,7 @@ no_state = "true"
 no_step = "true"
 class_name = "AsyncDsssReceiver"
 create_error = "ValueError"
-create_error_message = "AsyncDsssReceiver: refused: either the carrier lock cannot be sized at this cn0_dbhz (the design's update SNR, C/N0 x T, is too low for any count up to 10^7 updates to reach Pd 0.99 against Pfa 1e-3): raise cn0_dbhz; or a parameter is invalid (need a code of at least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate, sample_rate >= chip_rate, m in {2,4,8}, segments >= 1, sps >= 2, carrier_freq_hz 0 or finite and above sample_rate / 2, lost_confirm_s >= 0 (and at least one input sample with reacquire), refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad >= 1, a symbol of at most 2^20 Dll partials, segments * chip_rate / (code_len * symbol_rate) <= 1048576; and for the searcher a finite cn0_dbhz whose update SNR over a code period is finite and positive with a carrier bandwidth the loop filter accepts, 0 < pfa < 1, 0 < pd < 1, a finite doppler_uncertainty >= 0; refine false needs a search at least 1 / bn code periods deep, bn the carrier loop's (about 101 / 135 at the 415.1-B-1 floor); a symbol of at least a code period; with refine, a fine hand-over whose estimate is within ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger refine_max_error_db gives it fewer sums a code period)"
+create_error_message = "AsyncDsssReceiver: refused: either the carrier lock cannot be sized at this cn0_dbhz (the design's update SNR, C/N0 x T, is too low for any count up to 10^7 updates to reach Pd 0.99 against Pfa 1e-3): raise cn0_dbhz; or a parameter is invalid (need a code of at least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate, sample_rate >= chip_rate, m in {2,4,8}, segments >= 1, sps >= 2, carrier_freq_hz 0 or finite and above sample_rate / 2, lost_confirm_s >= 0 (and at least one input sample with reacquire), refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad >= 1, a symbol of at most 2^20 Dll partials, segments * chip_rate / (code_len * symbol_rate) <= 1048576; and for the searcher a finite cn0_dbhz whose update SNR over a code period is finite and positive with a carrier bandwidth the loop filter accepts, 0 < pfa < 1, 0 < pd < 1, a finite doppler_uncertainty >= 0; refine false needs a search at least 1 / bn code periods deep, bn the carrier loop's (about 101 / 135 at the 415.1-B-1 floor); a symbol of at least a code period; with refine, a fine hand-over whose estimate is within DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger refine_max_error_db gives it fewer sums a code period)"
 serializable = "true"
 depends_on = [
     # dp_sym_test.h delegates here: the tests' link only, no receiver source
@@ -306,7 +306,7 @@ params = [
 [[async_dsss_receiver.methods]]
 name = "status"
 arg_type = "void"
-return_type = "async_dsss_receiver_status_t"
+return_type = "dp_async_dsss_receiver_status_t"
 result_fields = [
     { name = "state", type = "int" },
     { name = "doppler_hz", type = "double" },
@@ -456,7 +456,7 @@ arg_type = "void"
 return_type = "int"
 status_return = true
 error = "ValueError"
-error_message = "rank refused: it must be below ASYNC_DSSS_RX_MAX_PEAKS (16), the peaks a dwell reports"
+error_message = "rank refused: it must be below DP_ASYNC_DSSS_RX_MAX_PEAKS (16), the peaks a dwell reports"
 params = [{ name = "rank", type = "size_t" }]
 
 [[async_dsss_receiver.properties]]
@@ -469,7 +469,7 @@ arg_type = "void"
 return_type = "int"
 status_return = true
 error = "ValueError"
-error_message = "exclusions refused: every phase must be finite, and at most ASYNC_DSSS_RX_MAX_EXCLUSIONS (64) of them"
+error_message = "exclusions refused: every phase must be finite, and at most DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS (64) of them"
 params = [{ name = "phases", type = "double[]" }]
 
 [[async_dsss_receiver.properties]]

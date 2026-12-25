@@ -8,7 +8,7 @@
  * accept. That is one kernel, and every framing that has a sync word wants
  * it: CCSDS calls its 32-bit marker an ASM and `dp_ccsds_tm_asm_find` is this
  * function configured with `0x1ACFFC1D`, exactly as `dp_CCSDS_TM_CONV`
- * configures `conv_code_t`. The standard picks a pattern; the search is not
+ * configures `dp_conv_code_t`. The standard picks a pattern; the search is not
  * the standard's.
  *
  * Header-only (like `dp_crc16.h`) so no component grows a link-line

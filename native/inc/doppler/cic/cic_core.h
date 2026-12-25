@@ -1,10 +1,10 @@
 /**
  * @file cic_core.h
- * @brief CIC decimation filter — CIC_N stages, one-sample combs, an integer
- *        pipeline in CIC_REG_BITS-bit registers.
+ * @brief CIC decimation filter — DP_CIC_N stages, one-sample combs, an integer
+ *        pipeline in DP_CIC_REG_BITS-bit registers.
  *
  * **INPUT AMPLITUDE IS BOUNDED** by the filter's full scale,
- * dp_cic_get_full_scale(): CIC_PAPR_WIDE times unit amplitude as built. A
+ * dp_cic_get_full_scale(): DP_CIC_PAPR_WIDE times unit amplitude as built. A
  * component at or beyond it is CLIPPED at the boundary, before any
  * filtering happens.  Unlike the library's floating-point blocks this one is
  * not scale-free — it is the one place where turning the input gain up
@@ -16,9 +16,9 @@
  *
  * | precision                    | word                                  | full scale, as built |
  * | ---------------------------- | ------------------------------------- | -------------------- |
- * | CIC_PRECISION_16             | CIC_PRECISION_16 bits                 | CIC_PAPR_16          |
- * | CIC_PRECISION_32             | CIC_PRECISION_32 bits, or what fits   | CIC_PAPR_WIDE        |
- * | CIC_PRECISION_64 (as built)  | all the register has left             | CIC_PAPR_WIDE        |
+ * | DP_CIC_PRECISION_16             | DP_CIC_PRECISION_16 bits                 | DP_CIC_PAPR_16          |
+ * | DP_CIC_PRECISION_32             | DP_CIC_PRECISION_32 bits, or what fits   | DP_CIC_PAPR_WIDE        |
+ * | DP_CIC_PRECISION_64 (as built)  | all the register has left             | DP_CIC_PAPR_WIDE        |
  *
  * - **The top is the headroom.** Full scale is a power of two above unit
  *   amplitude (dp_cic_set_headroom_bits()), because a signal's peaks are
@@ -26,8 +26,8 @@
  *   by 10 to 12 dB for a multi-carrier one.
  * - **The bottom is the step,** dp_cic_get_step(): a component smaller than
  *   one step reads zero. The register holds the word and the pipeline's
- *   gain of `CIC_N * log2(R)` bits, so the widest word is `CIC_REG_BITS -
- *   CIC_N * log2(R)` bits; a precision that asks for more gets that. What
+ *   gain of `DP_CIC_N * log2(R)` bits, so the widest word is `DP_CIC_REG_BITS -
+ *   DP_CIC_N * log2(R)` bits; a precision that asks for more gets that. What
  *   the headroom does not take is precision, so each bit of headroom
  *   doubles the step.
  *
@@ -42,23 +42,23 @@
  * boundary is quantized.  `docs/design/cic.md` is the budget.)
  *
  * Fixed design parameters:
- *   CIC_N stages   (~19.2 dB of alias rejection a stage at f_p = 0.1 * f_out)
+ *   DP_CIC_N stages   (~19.2 dB of alias rejection a stage at f_p = 0.1 * f_out)
  *   one-sample combs (differential delay 1)
- *   R = power-of-two decimation ratio, up to CIC_R_MAX (enforced at create)
+ *   R = power-of-two decimation ratio, up to DP_CIC_R_MAX (enforced at create)
  *
  * Input/output boundary: CF32 (`float _Complex`), matching the doppler
  * default signal type.  Internally each sample is a signed integer, the
- * word above, held in a register modulo 2^CIC_REG_BITS.  The pipeline's
- * gain is `CIC_N * log2(R)` bits, and the largest sum the output decode
- * forms is `(2^word - 1) * R^CIC_N`, which is under 2^CIC_REG_BITS for
- * every word a precision gives.  At CIC_PRECISION_64 the word and the gain
+ * word above, held in a register modulo 2^DP_CIC_REG_BITS.  The pipeline's
+ * gain is `DP_CIC_N * log2(R)` bits, and the largest sum the output decode
+ * forms is `(2^word - 1) * R^DP_CIC_N`, which is under 2^DP_CIC_REG_BITS for
+ * every word a precision gives.  At DP_CIC_PRECISION_64 the word and the gain
  * are the register exactly: nothing is left over, and nothing needs to be,
  * since the pipeline is exact while the true result fits, and it does.
  *
  * **Every register is unsigned**, because the pipeline depends on its
  * registers wrapping and in C only an unsigned type promises that (C99
  * 6.2.5p9): a signed one that overflows is undefined. The sample goes in as
- * its value modulo 2^CIC_REG_BITS (offset binary, then the offset off again, both
+ * its value modulo 2^DP_CIC_REG_BITS (offset binary, then the offset off again, both
  * unsigned), and comes out by adding the offset back at the pipeline's gain
  * before the normalising shift, so what is shifted is never negative. The
  * offset is carried around the pipeline and not through it, which is why a
@@ -75,10 +75,10 @@
  * arithmetic guard. A NaN component is taken as over the bound: it reads as
  * the top of the range and raises @c clipped.
  *
- * With one-sample combs and CIC_N fixed, the entire comb state is CIC_N
+ * With one-sample combs and DP_CIC_N fixed, the entire comb state is DP_CIC_N
  * registers per channel — no heap allocation beyond the state struct itself.
  *
- * Alias rejection : ~77 dB at f_p = 0.1 * f_out, CIC_N stages (independent of R)
+ * Alias rejection : ~77 dB at f_p = 0.1 * f_out, DP_CIC_N stages (independent of R)
  * Passband droop  : ~0.57 dB at f_p = 0.1 * f_out (independent of R)
  * Output precision: CF32, so a float's 24 bits of the input word
  *
@@ -101,74 +101,74 @@ extern "C" {
 #endif
 
 /** Fixed stage count.  Alias rejection ~19.2 dB/stage at f_p=0.1. */
-#define CIC_N 4
+#define DP_CIC_N 4
 
 /** Bits in a pipeline register: the input word and the pipeline's gain of
- *  `CIC_N * log2(R)` bits both come out of these. */
-#define CIC_REG_BITS 64u
+ *  `DP_CIC_N * log2(R)` bits both come out of these. */
+#define DP_CIC_REG_BITS 64u
 
 /** @name Precisions: the input word a filter is built for.
  *  @{ */
-/** A 16-bit word at every ratio. With CIC_PAPR_16 it is the filter this
+/** A 16-bit word at every ratio. With DP_CIC_PAPR_16 it is the filter this
  *  one was before it had a precision, output for output. */
-#define CIC_PRECISION_16 16u
+#define DP_CIC_PRECISION_16 16u
 /** A 32-bit word, or the widest the register has left when the ratio's
  *  gain leaves less than that (past R = 256). */
-#define CIC_PRECISION_32 32u
-/** The widest word the register has left: `CIC_REG_BITS - CIC_N *
+#define DP_CIC_PRECISION_32 32u
+/** The widest word the register has left: `DP_CIC_REG_BITS - DP_CIC_N *
  *  log2(R)` bits. What dp_cic_create() builds. */
-#define CIC_PRECISION_64 64u
+#define DP_CIC_PRECISION_64 64u
 /** The precision dp_cic_create() builds. */
-#define CIC_PRECISION_DEFAULT CIC_PRECISION_64
+#define DP_CIC_PRECISION_DEFAULT DP_CIC_PRECISION_64
 /** @} */
 
 /** @name Headroom: full scale over unit amplitude, a power of two.
  *  @{ */
-/** Bits of headroom CIC_PRECISION_16 starts with: full scale CIC_PAPR_16. */
-#define CIC_HEADROOM_BITS_16 1u
-/** Bits of headroom CIC_PRECISION_32 and CIC_PRECISION_64 start with:
- *  full scale CIC_PAPR_WIDE, 12 dB, a multi-carrier signal's peaks. */
-#define CIC_HEADROOM_BITS_WIDE 2u
-/** Full scale at CIC_HEADROOM_BITS_16, as a voltage ratio. */
-#define CIC_PAPR_16 ((float)(1u << CIC_HEADROOM_BITS_16))
-/** Full scale at CIC_HEADROOM_BITS_WIDE, as a voltage ratio. */
-#define CIC_PAPR_WIDE ((float)(1u << CIC_HEADROOM_BITS_WIDE))
+/** Bits of headroom DP_CIC_PRECISION_16 starts with: full scale DP_CIC_PAPR_16. */
+#define DP_CIC_HEADROOM_BITS_16 1u
+/** Bits of headroom DP_CIC_PRECISION_32 and DP_CIC_PRECISION_64 start with:
+ *  full scale DP_CIC_PAPR_WIDE, 12 dB, a multi-carrier signal's peaks. */
+#define DP_CIC_HEADROOM_BITS_WIDE 2u
+/** Full scale at DP_CIC_HEADROOM_BITS_16, as a voltage ratio. */
+#define DP_CIC_PAPR_16 ((float)(1u << DP_CIC_HEADROOM_BITS_16))
+/** Full scale at DP_CIC_HEADROOM_BITS_WIDE, as a voltage ratio. */
+#define DP_CIC_PAPR_WIDE ((float)(1u << DP_CIC_HEADROOM_BITS_WIDE))
 /** @name The word's two ends, as floats, for a width @p b known when the
  *  kernel is compiled (dp_cic_decimate()).
  *  @{ */
 /** The largest float the word holds: `2^(b - 1) - 1` while a float can
  *  hold that (24 bits of mantissa: `b` up to 25), and past that the float
  *  under `2^(b - 1)`. A sample scaled past it is a clip. */
-#define CIC_WORD_TOP(b)                                                    \
+#define DP_CIC_WORD_TOP(b)                                                    \
     ((b) <= 25 ? (float)((1ull << ((b) - 1)) - 1u)                         \
                : (float)(1ull << ((b) - 1)) * (1.0f - 0x1p-24f))
 /** The smallest: `-2^(b - 1)`, a float exactly. */
-#define CIC_WORD_BOTTOM(b) (-(float)(1ull << ((b) - 1)))
+#define DP_CIC_WORD_BOTTOM(b) (-(float)(1ull << ((b) - 1)))
 /** Every width a word can have: a precision's, or what the register has
- *  left after a power-of-two ratio's gain, `CIC_REG_BITS - CIC_N *
+ *  left after a power-of-two ratio's gain, `DP_CIC_REG_BITS - DP_CIC_N *
  *  log2(R)`. The kernel is compiled once for each. */
-#define CIC_WORD_WIDTHS(X)                                                 \
+#define DP_CIC_WORD_WIDTHS(X)                                                 \
     X(16) X(20) X(24) X(28) X(32) X(36) X(40) X(44) X(48) X(52) X(56) X(60)
 /** @} */
 
 /** A word keeps its sign and at least this many bits under unity. */
-#define CIC_FRACTION_BITS_MIN 1u
-/** The most headroom any word takes: the narrowest word, CIC_PRECISION_16
- *  bits, less its sign and CIC_FRACTION_BITS_MIN. */
-#define CIC_HEADROOM_BITS_MAX (CIC_PRECISION_16 - 1u - CIC_FRACTION_BITS_MIN)
+#define DP_CIC_FRACTION_BITS_MIN 1u
+/** The most headroom any word takes: the narrowest word, DP_CIC_PRECISION_16
+ *  bits, less its sign and DP_CIC_FRACTION_BITS_MIN. */
+#define DP_CIC_HEADROOM_BITS_MAX (DP_CIC_PRECISION_16 - 1u - DP_CIC_FRACTION_BITS_MIN)
 /** @} */
 
 /**
  * @brief Largest decimation ratio a CIC will be built at.
  *
- * The register is CIC_REG_BITS bits and the pipeline's gain takes `CIC_N *
- * log2(R)` of them. At the cap that leaves a word of CIC_REG_BITS -
- * CIC_N * log2(CIC_R_MAX) bits, still wider than CIC_PRECISION_16; one
- * doubling further it would be CIC_PRECISION_16 exactly, with nothing for
+ * The register is DP_CIC_REG_BITS bits and the pipeline's gain takes `DP_CIC_N *
+ * log2(R)` of them. At the cap that leaves a word of DP_CIC_REG_BITS -
+ * DP_CIC_N * log2(DP_CIC_R_MAX) bits, still wider than DP_CIC_PRECISION_16; one
+ * doubling further it would be DP_CIC_PRECISION_16 exactly, with nothing for
  * the wider precisions to add. Past the cap the planner hands the residual
  * to the resampler stage.
  */
-#define CIC_R_MAX 2048u
+#define DP_CIC_R_MAX 2048u
 
 /**
  * @brief CIC filter state.
@@ -177,31 +177,31 @@ extern "C" {
  * All comb state fits in-struct — no heap members.
  */
 typedef struct {
-    uint64_t integ_re[CIC_N]; /**< Integrator accumulators, real path
+    uint64_t integ_re[DP_CIC_N]; /**< Integrator accumulators, real path
                                    (the sample, wrapping mod 2^64);
                                    running state. */
-    uint64_t integ_im[CIC_N]; /**< Integrator accumulators, imag path;
+    uint64_t integ_im[DP_CIC_N]; /**< Integrator accumulators, imag path;
                                    running state. */
-    uint64_t comb_re[CIC_N];  /**< Previous comb input per stage, real
+    uint64_t comb_re[DP_CIC_N];  /**< Previous comb input per stage, real
                                    path; running state. */
-    uint64_t comb_im[CIC_N];  /**< Previous comb input per stage, imag
+    uint64_t comb_im[DP_CIC_N];  /**< Previous comb input per stage, imag
                                    path; running state. */
     uint32_t R;               /**< Decimation ratio, a power of two in
-                                   `[2, CIC_R_MAX]`; config, set by create
+                                   `[2, DP_CIC_R_MAX]`; config, set by create
                                    and dp_cic_reconfigure(). */
     uint32_t phase;           /**< Input samples since the last output,
                                    0..R-1; running state. */
     uint32_t shift;           /**< Normalizing right-shift in bits,
-                                   `CIC_N * log2(R)`; derived from R. */
-    uint32_t precision;       /**< CIC_PRECISION_16, _32 or _64; config,
-                                   set by create (CIC_PRECISION_DEFAULT)
+                                   `DP_CIC_N * log2(R)`; derived from R. */
+    uint32_t precision;       /**< DP_CIC_PRECISION_16, _32 or _64; config,
+                                   set by create (DP_CIC_PRECISION_DEFAULT)
                                    and dp_cic_set_precision(). */
     uint32_t headroom_bits;   /**< Bits of the input word above unit
                                    amplitude; config, set with the
                                    precision and by
                                    dp_cic_set_headroom_bits(). */
     uint32_t bits;            /**< The input word's width, sign included:
-                                   the precision, or `CIC_REG_BITS - shift`
+                                   the precision, or `DP_CIC_REG_BITS - shift`
                                    when that is less; derived. */
     uint64_t offset;          /**< The word's offset-binary midpoint,
                                    `2^(bits - 1)`; derived. */
@@ -216,13 +216,13 @@ typedef struct {
 } dp_cic_state_t;
 
 /**
- * @brief Create a CIC decimation filter of CIC_N stages.
+ * @brief Create a CIC decimation filter of DP_CIC_N stages.
  * Allocates the state struct on the heap and pre-computes the
- * normalisation right-shift (CIC_N * log2(R) bits). All integrator
+ * normalisation right-shift (DP_CIC_N * log2(R) bits). All integrator
  * and comb accumulators are zeroed; the first output arrives after
  * R input samples. Returns NULL for invalid R or OOM.
- * The filter is built at CIC_PRECISION_DEFAULT with that precision's
- * headroom, so its input is bounded at CIC_PAPR_WIDE
+ * The filter is built at DP_CIC_PRECISION_DEFAULT with that precision's
+ * headroom, so its input is bounded at DP_CIC_PAPR_WIDE
  * (dp_cic_set_precision(), dp_cic_set_headroom_bits()). A component at or
  * beyond it is clipped at the boundary before any filtering; the sample
  * stream gives no sign of it, so check the sticky @c clipped flag.
@@ -230,7 +230,7 @@ typedef struct {
  * scale the input into range first.
  *
  * @param R  Decimation ratio.  Must be a power of two from 2 to
- *           CIC_R_MAX.  Returns NULL for R=0, non-power-of-two, or a
+ *           DP_CIC_R_MAX.  Returns NULL for R=0, non-power-of-two, or a
  *           ratio above that cap.
  * @return   Heap-allocated state, or NULL on invalid R or OOM.
  *
@@ -279,26 +279,26 @@ void dp_cic_reset(dp_cic_state_t *state);
  * silently forgot it had clipped would answer the question wrongly. */
 
 /* Standard bytes interface (see dp_state.h): [dp_state_hdr_t][u32 R]
- * [u32 precision][u32 headroom_bits][integ_re/im, comb_re/im (CIC_N u64
+ * [u32 precision][u32 headroom_bits][integ_re/im, comb_re/im (DP_CIC_N u64
  * each)][u32 phase][u8 clipped]. */
 /** FourCC type tag ("CIC_") stamped in a CIC state blob's header. */
-#define CIC_STATE_MAGIC DP_FOURCC ('C', 'I', 'C', '_')
+#define DP_CIC_STATE_MAGIC DP_FOURCC ('C', 'I', 'C', '_')
 /** Layout version of the CIC state blob (2 added @c clipped, 3 added R; 4:
  *  the registers hold the sample without its offset; 5: the precision and
  *  the headroom travel, and the word is theirs). */
-#define CIC_STATE_VERSION 5u
+#define DP_CIC_STATE_VERSION 5u
 
 /**
- * @brief Is this a precision: CIC_PRECISION_16, CIC_PRECISION_32 or
- *        CIC_PRECISION_64.
+ * @brief Is this a precision: DP_CIC_PRECISION_16, DP_CIC_PRECISION_32 or
+ *        DP_CIC_PRECISION_64.
  * @param precision  The candidate.
  * @return 1 for one of the three, 0 otherwise.
  */
 int dp_cic_precision_ok(uint32_t precision);
 
 /**
- * @brief The headroom a precision starts with: CIC_HEADROOM_BITS_16 for
- *        CIC_PRECISION_16, CIC_HEADROOM_BITS_WIDE for the other two.
+ * @brief The headroom a precision starts with: DP_CIC_HEADROOM_BITS_16 for
+ *        DP_CIC_PRECISION_16, DP_CIC_HEADROOM_BITS_WIDE for the other two.
  *
  * The ONE rule: dp_cic_create(), dp_cic_set_precision() and every owner
  * that builds or configures a CIC (dp_RateConverter_set_cic_precision(),
@@ -310,7 +310,7 @@ int dp_cic_precision_ok(uint32_t precision);
 uint32_t dp_cic_precision_headroom(uint32_t precision);
 
 /**
- * @brief Is this a headroom a CIC takes: 0 to CIC_HEADROOM_BITS_MAX bits.
+ * @brief Is this a headroom a CIC takes: 0 to DP_CIC_HEADROOM_BITS_MAX bits.
  *
  * The ONE predicate: dp_cic_set_headroom_bits() and dp_cic_set_state()
  * refuse outside it, and a composition that takes the figure from a caller
@@ -325,10 +325,10 @@ int dp_cic_headroom_bits_ok(uint32_t bits);
  * @brief Choose the input word, with that word's headroom, and reset the
  *        filter.
  *
- * CIC_PRECISION_16 is a 16-bit word with full scale CIC_PAPR_16: the filter
+ * DP_CIC_PRECISION_16 is a 16-bit word with full scale DP_CIC_PAPR_16: the filter
  * as it was before it had a precision, output for output.
- * CIC_PRECISION_32 is a 32-bit word and CIC_PRECISION_64 the widest the
- * register has left, both with full scale CIC_PAPR_WIDE; where the ratio's
+ * DP_CIC_PRECISION_32 is a 32-bit word and DP_CIC_PRECISION_64 the widest the
+ * register has left, both with full scale DP_CIC_PAPR_WIDE; where the ratio's
  * gain leaves less than 32 bits the two are the same word
  * (dp_cic_get_bits()). The headroom is then dp_cic_set_headroom_bits()'s to
  * change.
@@ -338,7 +338,7 @@ int dp_cic_headroom_bits_ok(uint32_t bits);
  * three is refused and nothing changes.
  *
  * @param state      Pointer to a valid dp_cic_state_t.
- * @param precision  CIC_PRECISION_16, CIC_PRECISION_32 or CIC_PRECISION_64.
+ * @param precision  DP_CIC_PRECISION_16, DP_CIC_PRECISION_32 or DP_CIC_PRECISION_64.
  * @return DP_OK, or DP_ERR_INVALID with nothing changed.
  *
  * @code
@@ -358,12 +358,12 @@ int dp_cic_set_precision(dp_cic_state_t *state, uint32_t precision);
 
 /** @brief The precision in use.
  *  @param state  Pointer to a valid dp_cic_state_t.
- *  @return CIC_PRECISION_16, CIC_PRECISION_32 or CIC_PRECISION_64. */
+ *  @return DP_CIC_PRECISION_16, DP_CIC_PRECISION_32 or DP_CIC_PRECISION_64. */
 uint32_t dp_cic_get_precision(const dp_cic_state_t *state);
 
 /** @brief The input word's width in bits, sign included.
  *  @param state  Pointer to a valid dp_cic_state_t.
- *  @return The precision, or `CIC_REG_BITS - CIC_N * log2(R)` when the
+ *  @return The precision, or `DP_CIC_REG_BITS - DP_CIC_N * log2(R)` when the
  *          register has less than that left. */
 uint32_t dp_cic_get_bits(const dp_cic_state_t *state);
 
@@ -380,7 +380,7 @@ uint32_t dp_cic_get_bits(const dp_cic_state_t *state);
  * @p bits outside dp_cic_headroom_bits_ok() is refused and nothing changes.
  *
  * @param state  Pointer to a valid dp_cic_state_t.
- * @param bits   Bits of headroom, 0 to CIC_HEADROOM_BITS_MAX.
+ * @param bits   Bits of headroom, 0 to DP_CIC_HEADROOM_BITS_MAX.
  * @return DP_OK, or DP_ERR_INVALID with nothing changed.
  *
  * @code
@@ -403,7 +403,7 @@ uint32_t dp_cic_get_headroom_bits(const dp_cic_state_t *state);
 /** @brief The input bound: a component at or beyond it is clipped.
  *
  *  Exactly: a component is clipped when it scales past the word's top
- *  float, CIC_WORD_TOP(), or below its bottom. For a word wider than a
+ *  float, DP_CIC_WORD_TOP(), or below its bottom. For a word wider than a
  *  float's mantissa that is at full scale; for one of 25 bits or fewer the
  *  top is `2^(bits - 1) - 1`, so a component in the last step under full
  *  scale is clipped too, which is the filter as it was at 16 bits.
@@ -420,7 +420,7 @@ double dp_cic_get_step(const dp_cic_state_t *state);
 /**
  * @brief Bytes dp_cic_get_state() writes (envelope + payload).
  * @param state  CIC state (unused: the size is fixed).
- * @return `sizeof(dp_state_hdr_t) + 4 + 4 * CIC_N * 8 + 4 + 1` bytes, the
+ * @return `sizeof(dp_state_hdr_t) + 4 + 4 * DP_CIC_N * 8 + 4 + 1` bytes, the
  *         same for every R.
  */
 size_t dp_cic_state_bytes(const dp_cic_state_t *state);
@@ -486,15 +486,15 @@ double dp_cic_dc_gain(const dp_cic_state_t *state);
  *
  * Output `k` of a fresh stream carries the input at index
  * `k * R - group_delay`. From the structure, not measured: the response is
- * CIC_N boxcars of `R` inputs in a row, `CIC_N * (R - 1) + 1` inputs long
- * and symmetric, so its center is `CIC_N * (R - 1) / 2` behind the newest
+ * DP_CIC_N boxcars of `R` inputs in a row, `DP_CIC_N * (R - 1) + 1` inputs long
+ * and symmetric, so its center is `DP_CIC_N * (R - 1) / 2` behind the newest
  * input; and output `k` is formed as input `k * R + R - 1` arrives, which
  * is `R - 1` after the instant `k * R`. The difference is the delay, the
  * same at every frequency.
  *
  * @param state State. Must be non-NULL.
- * @return `(R - 1) * (CIC_N - 2) / 2`, in input samples: `R - 1` at
- *         CIC_N 4.
+ * @return `(R - 1) * (DP_CIC_N - 2) / 2`, in input samples: `R - 1` at
+ *         DP_CIC_N 4.
  *
  * @code
  * dp_cic_state_t *c = dp_cic_create (8);
@@ -509,8 +509,8 @@ double dp_cic_get_group_delay(const dp_cic_state_t *state);
  * @brief dp_cic_decimate() for a word of @p b bits: the kernel.
  *
  * Force-inlined, and called only with a literal @p b, so each width is
- * compiled with its two ends as constants (CIC_WORD_TOP(),
- * CIC_WORD_BOTTOM()). That is what makes the clamp branch-free: with the
+ * compiled with its two ends as constants (DP_CIC_WORD_TOP(),
+ * DP_CIC_WORD_BOTTOM()). That is what makes the clamp branch-free: with the
  * ends in variables the compiler cannot rule out that one is NaN and keeps
  * a branch per comparison, and the loop ran at half the rate (measured on
  * bench_cic_core, R = 32). dp_cic_decimate() picks the width.
@@ -524,15 +524,15 @@ double dp_cic_get_group_delay(const dp_cic_state_t *state);
  * @return As dp_cic_decimate().
  */
 JM_FORCEINLINE JM_HOT size_t
-cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
+dp_cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
                   size_t n_in, float _Complex *out, size_t max_out,
                   const unsigned b)
 {
     const uint32_t R      = state->R;
     const uint32_t shift  = state->shift;
     const float    scale  = state->in_scale;
-    const float    hi     = CIC_WORD_TOP(b);
-    const float    lo     = CIC_WORD_BOTTOM(b);
+    const float    hi     = DP_CIC_WORD_TOP(b);
+    const float    lo     = DP_CIC_WORD_BOTTOM(b);
     const uint64_t offset = (uint64_t)1 << (b - 1u);
     /* Read once: `out` is a float array and the compiler must otherwise
        assume each output it stores could be this field, and reload it. */
@@ -546,8 +546,8 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
        it (measured: storing them every sample, one benchmark program ran
        the converter's CIC plan a quarter slower than another with the
        same objects). */
-    uint64_t ir[CIC_N], ii[CIC_N], cr[CIC_N], ci[CIC_N];
-    for (int k = 0; k < CIC_N; k++) {
+    uint64_t ir[DP_CIC_N], ii[DP_CIC_N], cr[DP_CIC_N], ci[DP_CIC_N];
+    for (int k = 0; k < DP_CIC_N; k++) {
         ir[k] = state->integ_re[k];
         ii[k] = state->integ_im[k];
         cr[k] = state->comb_re[k];
@@ -571,16 +571,16 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
         if (si < lo)     { si = lo; clip = 1; }
         /* Into the unsigned registers as the value itself, modulo 2^64:
            through offset binary, which is never negative (the word is
-           under CIC_REG_BITS - 1 bits, so the sum cannot leave an int64),
+           under DP_CIC_REG_BITS - 1 bits, so the sum cannot leave an int64),
            and the offset straight back off in unsigned arithmetic. No
            register here is signed. A zero sample is a zero word, so a
            filter that has only seen silence holds zeros. */
         uint64_t re = (uint64_t)((int64_t)sr + (int64_t)offset) - offset;
         uint64_t im = (uint64_t)((int64_t)si + (int64_t)offset) - offset;
 
-        /* CIC_N integrators — unsigned wrap-around is intentional. The
+        /* DP_CIC_N integrators — unsigned wrap-around is intentional. The
            count is a constant, so the loops below unroll. */
-        for (int k = 0; k < CIC_N; k++) {
+        for (int k = 0; k < DP_CIC_N; k++) {
             re = ir[k] += re;
             im = ii[k] += im;
         }
@@ -589,8 +589,8 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
             continue;
         phase = 0;
 
-        /* CIC_N one-sample combs: y = x - prev; prev = x. */
-        for (int k = 0; k < CIC_N; k++) {
+        /* DP_CIC_N one-sample combs: y = x - prev; prev = x. */
+        for (int k = 0; k < DP_CIC_N; k++) {
             uint64_t t;
             t = cr[k]; cr[k] = re; re -= t;
             t = ci[k]; ci[k] = im; im -= t;
@@ -605,7 +605,7 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
 
         /* → CF32. The registers hold the filtered sum modulo 2^64, which
            is negative as often as not. Adding the offset at the pipeline's
-           gain makes it the offset-binary sum, in [0, 2^b * R^CIC_N),
+           gain makes it the offset-binary sum, in [0, 2^b * R^DP_CIC_N),
            which fits; the right shift then normalises it and floors it,
            an unsigned shift of a non-negative value. What is left is a
            word, so it and the offset are both in an int64 and their
@@ -616,7 +616,7 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
             (float)((int64_t)((im + bias) >> shift) - (int64_t)offset)
                 * step);
     }
-    for (int k = 0; k < CIC_N; k++) {
+    for (int k = 0; k < DP_CIC_N; k++) {
         state->integ_re[k] = ir[k];
         state->integ_im[k] = ii[k];
         state->comb_re[k]  = cr[k];
@@ -629,18 +629,18 @@ cic_decimate_word(dp_cic_state_t *state, const float _Complex *in,
 
 /** One case of dp_cic_decimate()'s width switch: the kernel with @p b as
  *  a literal. */
-#define CIC_WORD_CASE(b)                                                   \
+#define DP_CIC_WORD_CASE(b)                                                   \
     case b:                                                                \
-        return cic_decimate_word(state, in, n_in, out, max_out, b);
+        return dp_cic_decimate_word(state, in, n_in, out, max_out, b);
 
 /**
  * @brief Decimate a block of CF32 samples through the CIC pipeline.
  * Each sample is converted to the filter's integer word
- * (dp_cic_get_bits()), pushed through CIC_N
+ * (dp_cic_get_bits()), pushed through DP_CIC_N
  * integrators (unsigned wrapping), and when the phase counter reaches R
- * the integrated value is passed through CIC_N one-sample combs and
+ * the integrated value is passed through DP_CIC_N one-sample combs and
  * converted back to CF32.  State persists between calls. A fresh or reset
- * filter starts from silence: its first CIC_N - 1 outputs are the filter
+ * filter starts from silence: its first DP_CIC_N - 1 outputs are the filter
  * filling with the input, and silence in gives exact zeros out from the
  * first one.
  * Feeding blocks that are multiples of R gives predictable output
@@ -684,14 +684,14 @@ dp_cic_decimate(dp_cic_state_t *state, const float _Complex *in,
 {
     /* One call of the kernel for each width, each with its width as a
        literal: a width the switch does not name is one no filter has
-       (CIC_WORD_WIDTHS() is every one derive() can give). */
+       (DP_CIC_WORD_WIDTHS() is every one derive() can give). */
     switch (state->bits) {
-        CIC_WORD_WIDTHS(CIC_WORD_CASE)
+        DP_CIC_WORD_WIDTHS(DP_CIC_WORD_CASE)
     default:
         return 0;
     }
 }
-#undef CIC_WORD_CASE
+#undef DP_CIC_WORD_CASE
 #else
 /* From C++ this is a call into the library's out-of-line copy, which
    cic_core.c emits from the inlined definition above (the `extern` idiom
@@ -705,10 +705,10 @@ size_t dp_cic_decimate(dp_cic_state_t *state, const float _Complex *in,
 
 /**
  * @brief Change the decimation ratio in place and reset all filter state.
- * Recomputes the normalisation shift (CIC_N * log2(R)) and zeros all
+ * Recomputes the normalisation shift (DP_CIC_N * log2(R)) and zeros all
  * accumulators so the filter behaves exactly like a freshly created
  * one with the new R. Silently ignores R values that are not a
- * power-of-two in `[2, 2048]` (`CIC_R_MAX`) — the state is left unchanged in
+ * power-of-two in `[2, 2048]` (`DP_CIC_R_MAX`) — the state is left unchanged in
  * that case.
  *
  * @param state  Pointer to a valid dp_cic_state_t.

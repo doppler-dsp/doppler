@@ -51,32 +51,32 @@ csign (uint8_t c)
 /* ── One description, both ends ───────────────────────────────────────────
  *
  * The frame is `sync | payload | CRC-16`, described ONCE as a
- * wfm_frame_desc_t. The receiver is built from that description
+ * dp_wfm_frame_desc_t. The receiver is built from that description
  * (create_desc derives the sync word from field 0 and the length from the
  * layout), and the burst it is fed is spread from a description too
  * (dp_wfm_dsss_desc_chips). Nothing here counts symbols by hand. */
 
 static void
-frame_desc (wfm_frame_desc_t *f, const uint8_t *payload, int crc)
+frame_desc (dp_wfm_frame_desc_t *f, const uint8_t *payload, int crc)
 {
-  const wfm_seq_t sync
-      = { .kind = WFM_SEQ_LITERAL, .bits = SYNC, .len = SYNC_LEN };
-  const wfm_seq_t pay
-      = { .kind = WFM_SEQ_LITERAL, .bits = payload, .len = PAYLOAD };
+  const dp_wfm_seq_t sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = SYNC, .len = SYNC_LEN };
+  const dp_wfm_seq_t pay
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload, .len = PAYLOAD };
   MUST (dp_wfm_frame_fixed (f, NULL, 0, &sync, &pay, crc) == 0);
 }
 
 static void
-layout_of (const wfm_frame_desc_t *f, wfm_frame_desc_layout_t *l)
+layout_of (const dp_wfm_frame_desc_t *f, dp_wfm_frame_desc_layout_t *l)
 {
   MUST (dp_wfm_frame_desc_layout (f, l) == 0);
 }
 
 /* The receiver's frame length in symbols, sync included: the layout's. */
 static size_t
-desc_syms (const wfm_frame_desc_t *f)
+desc_syms (const dp_wfm_frame_desc_t *f)
 {
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout_t l;
   layout_of (f, &l);
   return l.frame_bits;
 }
@@ -86,7 +86,7 @@ static size_t
 frame_syms (void)
 {
   static const uint8_t zero[PAYLOAD] = { 0 };
-  wfm_frame_desc_t     f;
+  dp_wfm_frame_desc_t     f;
   frame_desc (&f, zero, 1);
   return desc_syms (&f);
 }
@@ -102,8 +102,8 @@ static int
 frame_ok (const uint8_t *frame, size_t n)
 {
   static const uint8_t    zero[PAYLOAD] = { 0 };
-  wfm_frame_desc_t        f;
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_t        f;
+  dp_wfm_frame_desc_layout_t l;
   frame_desc (&f, zero, 1);
   layout_of (&f, &l);
   if (n < l.frame_bits)
@@ -116,7 +116,7 @@ frame_ok (const uint8_t *frame, size_t n)
 
 /* A demodulator built from the description the transmitter spread. */
 static dp_burst_demod_state_t *
-make_demod_for (const uint8_t *dcode, const wfm_frame_desc_t *rx,
+make_demod_for (const uint8_t *dcode, const dp_wfm_frame_desc_t *rx,
                 double max_rate, size_t segs)
 {
   const char             *why = NULL;
@@ -135,7 +135,7 @@ static dp_burst_demod_state_t *
 make_demod (const uint8_t *dcode, double max_rate, size_t segs)
 {
   static const uint8_t zero[PAYLOAD] = { 0 };
-  wfm_frame_desc_t     rx;
+  dp_wfm_frame_desc_t     rx;
   frame_desc (&rx, zero, 1);
   return make_demod_for (dcode, &rx, max_rate, segs);
 }
@@ -145,7 +145,7 @@ make_demod (const uint8_t *dcode, double max_rate, size_t segs)
  * the carrier exp(j2π(f0·n + ½μ·n²)). Returns the sample count. */
 static size_t
 burst_from_desc (float _Complex *y, const uint8_t *acode, const uint8_t *dcode,
-                 const wfm_frame_desc_t *tx, double f0, double mu)
+                 const dp_wfm_frame_desc_t *tx, double f0, double mu)
 {
   static uint8_t chips[BURST_CAP / SPC];
   const size_t   nc = dp_wfm_dsss_desc_chips (
@@ -170,7 +170,7 @@ static size_t
 build_burst (float _Complex *y, const uint8_t *acode, const uint8_t *dcode,
              const uint8_t *payload, double f0, double mu)
 {
-  wfm_frame_desc_t f;
+  dp_wfm_frame_desc_t f;
   frame_desc (&f, payload, 1);
   return burst_from_desc (y, acode, dcode, &f, f0, mu);
 }
@@ -194,30 +194,30 @@ build_burst_ex (float _Complex *y, const uint8_t *acode, const uint8_t *dcode,
   uint8_t fill[MAX_FRAME];
   for (size_t j = 0; j < filler; j++)
     fill[j] = (uint8_t)((j * 5u + 1u) & 1u);
-  const wfm_seq_t fseq
-      = { .kind = WFM_SEQ_LITERAL, .bits = fill, .len = filler };
-  const wfm_seq_t sync
-      = { .kind = WFM_SEQ_LITERAL, .bits = SYNC, .len = SYNC_LEN };
+  const dp_wfm_seq_t fseq
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = fill, .len = filler };
+  const dp_wfm_seq_t sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = SYNC, .len = SYNC_LEN };
 
-  wfm_frame_desc_t tx = { 0 };
+  dp_wfm_frame_desc_t tx = { 0 };
   if (corrupt_at < 0)
     {
-      const wfm_seq_t pay
-          = { .kind = WFM_SEQ_LITERAL, .bits = payload, .len = PAYLOAD };
+      const dp_wfm_seq_t pay
+          = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload, .len = PAYLOAD };
       if (filler)
         MUST (dp_wfm_frame_add_field (&tx, "filler", &fseq, 1) >= 0);
       MUST (dp_wfm_frame_add_field (&tx, "sync", &sync, 1) >= 0);
       MUST (dp_wfm_frame_add_field (&tx, "payload", &pay, 1) >= 0);
       MUST (dp_wfm_frame_add_derived (&tx, "crc", CRC_BITS) >= 0);
-      MUST (dp_wfm_frame_add_stage (&tx, WFM_STAGE_CRC16, "payload", "crc")
+      MUST (dp_wfm_frame_add_stage (&tx, DP_WFM_STAGE_CRC16, "payload", "crc")
             >= 0);
     }
   else
     {
       /* The clean frame's bits give the trailer; the wrong bit is then
          transmitted in front of it. */
-      wfm_frame_desc_t        clean;
-      wfm_frame_desc_layout_t l;
+      dp_wfm_frame_desc_t        clean;
+      dp_wfm_frame_desc_layout_t l;
       uint8_t                 bits[MAX_FRAME];
       frame_desc (&clean, payload, 1);
       layout_of (&clean, &l);
@@ -227,9 +227,9 @@ build_burst_ex (float _Complex *y, const uint8_t *acode, const uint8_t *dcode,
       memcpy (wrong, payload, PAYLOAD);
       wrong[corrupt_at] = (uint8_t)(wrong[corrupt_at] ^ 1u);
 
-      const wfm_seq_t pay
-          = { .kind = WFM_SEQ_LITERAL, .bits = wrong, .len = PAYLOAD };
-      const wfm_seq_t crc = { .kind = WFM_SEQ_LITERAL,
+      const dp_wfm_seq_t pay
+          = { .kind = DP_WFM_SEQ_LITERAL, .bits = wrong, .len = PAYLOAD };
+      const dp_wfm_seq_t crc = { .kind = DP_WFM_SEQ_LITERAL,
                               .bits = bits + l.field_off[2],
                               .len  = l.field_bits[2] };
       if (filler)
@@ -262,7 +262,7 @@ run_case (const char *name, double f0, double f0_prior, double mu,
   /* ONE description: the transmitter spreads it, the receiver is built from
      it. The receiver derives its sync word (field 0) and its length from the
      layout; nothing here states either by hand. */
-  wfm_frame_desc_t f;
+  dp_wfm_frame_desc_t f;
   frame_desc (&f, payload, 1);
   const size_t n = burst_from_desc (y, acode, dcode, &f, f0, mu);
 
@@ -318,17 +318,17 @@ run_desc_refusals (void)
   uint8_t dc[DATA_SF];
   for (size_t i = 0; i < DATA_SF; i++)
     dc[i] = (uint8_t)(i & 1u);
-  const wfm_seq_t sync
-      = { .kind = WFM_SEQ_LITERAL, .bits = SYNC, .len = SYNC_LEN };
-  const wfm_seq_t data = { .kind = WFM_SEQ_DATA, .len = 8 };
-  const wfm_seq_t pre
-      = { .kind = WFM_SEQ_LITERAL, .bits = SYNC, .len = SYNC_LEN };
+  const dp_wfm_seq_t sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = SYNC, .len = SYNC_LEN };
+  const dp_wfm_seq_t data = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+  const dp_wfm_seq_t pre
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = SYNC, .len = SYNC_LEN };
 
   struct
   {
     const char      *what;
     const char      *needle;
-    wfm_frame_desc_t d;
+    dp_wfm_frame_desc_t d;
   } bad[6];
   size_t nb = 0;
 
@@ -346,7 +346,7 @@ run_desc_refusals (void)
   DP_REQUIRE (dp_wfm_frame_add_derived (&bad[nb].d, "crc", 16) == 0);
   DP_REQUIRE (dp_wfm_frame_add_field (&bad[nb].d, "payload", &sync, 1) == 1);
   DP_REQUIRE (
-      dp_wfm_frame_add_stage (&bad[nb].d, WFM_STAGE_CRC16, "crc", "crc") >= 0);
+      dp_wfm_frame_add_stage (&bad[nb].d, DP_WFM_STAGE_CRC16, "crc", "crc") >= 0);
   nb++;
 
   bad[nb].what   = "a field 0 named preamble";
@@ -361,7 +361,7 @@ run_desc_refusals (void)
   DP_REQUIRE (dp_wfm_frame_add_field (&bad[nb].d, "payload", &sync, 1) == 1);
   DP_REQUIRE (dp_wfm_frame_add_derived (&bad[nb].d, "crc", 16) == 2);
   DP_REQUIRE (
-      dp_wfm_frame_add_stage (&bad[nb].d, WFM_STAGE_CRC16, "sync", "crc")
+      dp_wfm_frame_add_stage (&bad[nb].d, DP_WFM_STAGE_CRC16, "sync", "crc")
       >= 0);
   nb++;
 
@@ -369,7 +369,7 @@ run_desc_refusals (void)
   bad[nb].needle = "emits";
   DP_REQUIRE (dp_wfm_frame_fixed (&bad[nb].d, NULL, 0, &sync, &data, 1) == 0);
   const int cst
-      = dp_wfm_frame_add_stage (&bad[nb].d, WFM_STAGE_CONV, "sync", "crc");
+      = dp_wfm_frame_add_stage (&bad[nb].d, DP_WFM_STAGE_CONV, "sync", "crc");
   DP_REQUIRE (cst >= 0);
   bad[nb].d.stage[cst].emit_num = 2u;
   bad[nb].d.stage[cst].emit_den = 1u;
@@ -388,7 +388,7 @@ run_desc_refusals (void)
     }
 
   /* a good description, a bad parameter: the demodulator's own refusal */
-  wfm_frame_desc_t f;
+  dp_wfm_frame_desc_t f;
   frame_desc (&f, SYNC, 1);
   const char *why = NULL;
   DP_CHECK (dp_burst_demod_create_desc (dc, DATA_SF, &f, 0 /* spc */,
@@ -414,7 +414,7 @@ run_edge_cases (void)
 
   /* Argument validation → NULL (each clause of the create guard), now
      against a GOOD description so it is the parameter that is refused. */
-  wfm_frame_desc_t f;
+  dp_wfm_frame_desc_t f;
   frame_desc (&f, SYNC, 1);
 #define REFUSED(call)                                                         \
   do                                                                          \
@@ -846,7 +846,7 @@ main (void)
 
     /* The same burst as everywhere else in this file, with the trailer
        simply not transmitted. */
-    wfm_frame_desc_t f;
+    dp_wfm_frame_desc_t f;
     frame_desc (&f, payload, 0); /* sync | payload, no CRC-16 */
     const size_t    no_crc = desc_syms (&f);
     const size_t    cap    = BURST_CAP;

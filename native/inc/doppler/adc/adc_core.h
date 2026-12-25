@@ -240,9 +240,9 @@ void dp_adc_steps(
  * Whole-struct POD snapshot (pointer-free); the dither RNG + sticky clip flag resume exactly into an
  * identically-built instance. */
 /** FourCC type tag ("ADC ") stamped in every ADC state blob's envelope. */
-#define ADC_STATE_MAGIC DP_FOURCC ('A','D','C',' ')
+#define DP_ADC_STATE_MAGIC DP_FOURCC ('A','D','C',' ')
 /** ADC state blob format version; a blob of another version is rejected. */
-#define ADC_STATE_VERSION 1u
+#define DP_ADC_STATE_VERSION 1u
 /**
  * @brief Size in bytes of this instance's serialized state blob.
  *

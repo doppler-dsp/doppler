@@ -14,7 +14,7 @@
  *
  * The edge: the largest frequency step, in B_L = bn / T, from which no start
  * phase (worst start) or the start at 0 crosses two or more lock points on
- * the mean loop -- the loop's own recursion (costas_update()'s order) with
+ * the mean loop -- the loop's own recursion (dp_costas_update()'s order) with
  * the detector's mean S-curve, by quadrature of the window sum's Gaussian
  * noise, in place of the noisy discriminator. Nothing is drawn.
  */
@@ -34,7 +34,7 @@
 /* The detectors --design derives. TODAY is Costas's own, the one the draws
    run; the three I*Q forms on the window sum w = I + jQ differ only in
    what divides I*Q: the signal power A^2 (unit amplitude), the update's own
-   |w|^2 (the limiter carrier_nda_disc() is), or the mean total power
+   |w|^2 (the limiter dp_carrier_nda_disc() is), or the mean total power
    A^2 + E|n|^2. */
 enum
 {
@@ -65,7 +65,7 @@ hb_fold (double a)
    E[sin(fold(arg(A e^{j phi} + n)))] over the phase error phi, its slope at
    0 and its variance at 0, by quadrature of the complex Gaussian n (unit
    variance a rail, A^2 = 2 gamma). This is Costas's own discriminator,
-   sgn(Re P) Im P / |P| (costas_update()), written as the folded phase. */
+   sgn(Re P) Im P / |P| (dp_costas_update()), written as the folded phase. */
 static inline void
 hb_scurve (hb_cfg_t *c)
 {
@@ -137,7 +137,7 @@ typedef struct
 } hb_pred_t;
 
 /* The loop's own recursion with the mean S-curve in place of the noisy
-   discriminator: costas_update()'s order, integ += ki e, then the NCO
+   discriminator: dp_costas_update()'s order, integ += ki e, then the NCO
    advances by integ and is nudged by kp e. th is truth minus NCO, radians;
    dw the step in radians an update. */
 static inline hb_pred_t
@@ -182,7 +182,7 @@ hb_cfg_bn (hb_cfg_t *c, double fc, double esn0, double bn, int det)
 }
 
 /* The same at one of the two bandwidths --half-bw runs: the receiver's
-   rule at the floor (rule != 0) or ASYNC_DSSS_RX_BN_CARRIER. */
+   rule at the floor (rule != 0) or DP_ASYNC_DSSS_RX_BN_CARRIER. */
 static inline void
 hb_cfg_det (hb_cfg_t *c, double fc, double esn0, int rule, int det)
 {
@@ -191,7 +191,7 @@ hb_cfg_det (hb_cfg_t *c, double fc, double esn0, int rule, int det)
              rule ? dp_async_dsss_receiver_carrier_bn (
                         dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB), chip,
                         DP_CCSDS_415_SF)
-                  : ASYNC_DSSS_RX_BN_CARRIER,
+                  : DP_ASYNC_DSSS_RX_BN_CARRIER,
              det);
 }
 

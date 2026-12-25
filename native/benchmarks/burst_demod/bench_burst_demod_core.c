@@ -70,13 +70,13 @@ csign (uint8_t c)
  * receiver's sync word and frame length are the transmitter's, not a second
  * count. Returns the frame's length in symbols (the layout's). */
 static size_t
-frame_desc (wfm_frame_desc_t *f, const uint8_t *payload)
+frame_desc (dp_wfm_frame_desc_t *f, const uint8_t *payload)
 {
-  const wfm_seq_t sync
-      = { .kind = WFM_SEQ_LITERAL, .bits = SYNC, .len = SYNC_LEN };
-  const wfm_seq_t pay
-      = { .kind = WFM_SEQ_LITERAL, .bits = payload, .len = PAYLOAD };
-  wfm_frame_desc_layout_t l;
+  const dp_wfm_seq_t sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = SYNC, .len = SYNC_LEN };
+  const dp_wfm_seq_t pay
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload, .len = PAYLOAD };
+  dp_wfm_frame_desc_layout_t l;
   if (dp_wfm_frame_fixed (f, NULL, 0, &sync, &pay, 1) != 0
       || dp_wfm_frame_desc_layout (f, &l) != 0)
     return 0;
@@ -87,7 +87,7 @@ frame_desc (wfm_frame_desc_t *f, const uint8_t *payload)
  * spread frame), hold each chip SPC samples, and apply the carrier
  * exp(j2π(f0·n + ½μ·n²)). Returns the sample count, 0 on failure. */
 static size_t
-build_burst (float _Complex *y, const wfm_frame_desc_t *f,
+build_burst (float _Complex *y, const dp_wfm_frame_desc_t *f,
              const uint8_t *acode, const uint8_t *dcode, double f0, double mu)
 {
   static uint8_t chips[BURST_CAP / SPC];
@@ -132,7 +132,7 @@ main (void)
   for (size_t i = 0; i < PAYLOAD; i++)
     payload[i] = (uint8_t)((i * 7u + 3u) & 1u);
 
-  wfm_frame_desc_t f;
+  dp_wfm_frame_desc_t f;
   const size_t     frame_syms = frame_desc (&f, payload);
   float _Complex  *y          = malloc (BURST_CAP * sizeof *y);
   uint8_t         *bits       = malloc (MAX_FRAME);

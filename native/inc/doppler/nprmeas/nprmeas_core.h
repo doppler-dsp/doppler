@@ -47,7 +47,7 @@ typedef struct {
  * @brief Create an NPRMeasure analyser (auto Kaiser window).
  *
  * The window is always Kaiser; its shape is auto-selected so the sidelobes sit
- * below the requested dynamic range (see measure_resolve_dr()).  The chosen
+ * below the requested dynamic range (see dp_measure_resolve_dr()).  The chosen
  * window also sets a minimum notch keep-out so active-band noise cannot leak
  * into the notch average through the window skirt.
  *
@@ -121,7 +121,7 @@ void dp_nprmeas_reset(dp_nprmeas_state_t *state);
  *
  * @endcode
  */
-npr_meas_t dp_nprmeas_analyze(dp_nprmeas_state_t *state, const float *x, size_t n_in,
+dp_npr_meas_t dp_nprmeas_analyze(dp_nprmeas_state_t *state, const float *x, size_t n_in,
                            double active_lo, double active_hi, double notch_lo,
                            double notch_hi, double guard_hz);
 

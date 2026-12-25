@@ -630,12 +630,12 @@ double dp_psd_sfdr(dp_psd_state_t *state, float min_db);
  * refused, since the carried frame means something different at another hop.
  * Window, plan, scratch, n, nfft and hop are config, rebuilt by create. */
 /** @brief Envelope magic ("PSD ") identifying a PSD state blob. */
-#define PSD_STATE_MAGIC DP_FOURCC ('P','S','D',' ')
+#define DP_PSD_STATE_MAGIC DP_FOURCC ('P','S','D',' ')
 /** @brief Layout version of the PSD state blob.
  * v3: the averaged power was windowed with the periodic form (#2053); a v2
  * blob's average was taken under the symmetric one, so it is refused rather
  * than folded into a different estimate.  The layout is unchanged. */
-#define PSD_STATE_VERSION 3u
+#define DP_PSD_STATE_VERSION 3u
 /**
  * @brief Size in bytes of the blob dp_psd_get_state() writes.
  * @param state  Must be non-NULL.

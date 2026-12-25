@@ -88,7 +88,7 @@
  * threshold (no level hysteresis by default -- splitting them needs an
  * SNR-dependent detection probability the derivation doesn't supply). The
  * verify counts are derived from the same (pfa, pd) the threshold is sized
- * at and one per-decision false-transition budget, SYMSYNC_LOCK_BUDGET =
+ * at and one per-decision false-transition budget, DP_SYMSYNC_LOCK_BUDGET =
  * 1e-6, the library's convention for a detector's own default (the Dll's
  * declare budget at its default pfa, the async receiver's code-lock drop):
  * n_up = dp_det_verify_count(pfa, budget), n_down =
@@ -161,9 +161,9 @@ seed (dp_symsync_state_t *s)
 static double
 symsync_composite (int pulse, double t, double beta)
 {
-  if (pulse == SYMSYNC_PULSE_IANDD)
+  if (pulse == DP_SYMSYNC_PULSE_IANDD)
     return fabs (t) < 1.0 ? 1.0 - fabs (t) : 0.0;
-  return wfm_rc_h (t, beta);
+  return dp_wfm_rc_h (t, beta);
 }
 
 /* Mean detector output at timing offset `tau`, for i.i.d. symbols of unit
@@ -171,7 +171,7 @@ symsync_composite (int pulse, double t, double beta)
 static double
 symsync_s_curve (int ted, int pulse, double beta, size_t span, double tau)
 {
-  if (ted == SYMSYNC_TED_DTTL)
+  if (ted == DP_SYMSYNC_TED_DTTL)
     return symsync_composite (pulse, tau - 0.5, beta)
            - symsync_composite (pulse, tau + 0.5, beta);
 
@@ -210,7 +210,7 @@ dp_symsync_init (dp_symsync_state_t *s, size_t sps, double bn, double zeta,
   s->zeta     = zeta;
   s->base_inc = nominal_inc (s->sps);
   s->ted      = ted;
-  farrow_init (&s->farrow, order);
+  dp_farrow_init (&s->farrow, order);
   dp_loop_filter_init (&s->lf, bn, zeta, 1.0); /* one update per symbol */
   (void)dp_symsync_configure_lock (
       s, SYMSYNC_LOCK_DEFAULT_ROLLOFF, SYMSYNC_LOCK_DEFAULT_ESNO_MIN_DB,
@@ -225,7 +225,7 @@ dp_symsync_create (size_t sps, double bn, double zeta, int order, int ted)
      overflowing bandwidth gave gains that never recover (doppler#2112). */
   if (!dp_loop_filter_params_ok (bn, zeta, 1.0))
     return NULL;
-  if (order < FARROW_LINEAR || order > FARROW_CUBIC)
+  if (order < DP_FARROW_LINEAR || order > DP_FARROW_CUBIC)
     return NULL; /* as dp_farrow_create: refused, not read as cubic */
   dp_symsync_state_t *obj = calloc (1, sizeof (*obj));
   if (!obj)
@@ -315,7 +315,7 @@ symsync_state_ok (const dp_symsync_state_t *s)
 }
 
 DP_DEFINE_POD_STATE_TLM_CHECKED (dp_symsync, dp_symsync_state_t,
-                                 SYMSYNC_STATE_MAGIC, SYMSYNC_STATE_VERSION,
+                                 DP_SYMSYNC_STATE_MAGIC, DP_SYMSYNC_STATE_VERSION,
                                  tlm, symsync_state_ok)
 
 int
@@ -357,25 +357,25 @@ dp_symsync_steps (dp_symsync_state_t *state, const float _Complex *x,
    * call never executed). */
   if (!state->tlm.ctx)
     {
-      if (state->ted == SYMSYNC_TED_DTTL)
+      if (state->ted == DP_SYMSYNC_TED_DTTL)
         {
           for (size_t n = 0; n < x_len; n++)
-            if (symsync_step_ted (state, x[n], &y, SYMSYNC_TED_DTTL)
+            if (dp_symsync_step_ted (state, x[n], &y, DP_SYMSYNC_TED_DTTL)
                 && emitted < max_out)
               out[emitted++] = y;
         }
       else
         {
           for (size_t n = 0; n < x_len; n++)
-            if (symsync_step_ted (state, x[n], &y, SYMSYNC_TED_GARDNER)
+            if (dp_symsync_step_ted (state, x[n], &y, DP_SYMSYNC_TED_GARDNER)
                 && emitted < max_out)
               out[emitted++] = y;
         }
     }
-  else if (state->ted == SYMSYNC_TED_DTTL)
+  else if (state->ted == DP_SYMSYNC_TED_DTTL)
     {
       for (size_t n = 0; n < x_len; n++)
-        if (symsync_step_ted (state, x[n], &y, SYMSYNC_TED_DTTL))
+        if (dp_symsync_step_ted (state, x[n], &y, DP_SYMSYNC_TED_DTTL))
           {
             if (emitted < max_out)
               out[emitted++] = y;
@@ -385,7 +385,7 @@ dp_symsync_steps (dp_symsync_state_t *state, const float _Complex *x,
   else
     {
       for (size_t n = 0; n < x_len; n++)
-        if (symsync_step_ted (state, x[n], &y, SYMSYNC_TED_GARDNER))
+        if (dp_symsync_step_ted (state, x[n], &y, DP_SYMSYNC_TED_GARDNER))
           {
             if (emitted < max_out)
               out[emitted++] = y;
@@ -460,9 +460,9 @@ dp_symsync_configure_lock (dp_symsync_state_t *state, double rolloff,
   double threshold = dp_det_threshold_gauss (mean, pd, pfa);
   /* Time hysteresis from the same rates and one per-decision budget. */
   const uint32_t n_up
-      = (uint32_t)dp_det_verify_count (pfa, SYMSYNC_LOCK_BUDGET);
+      = (uint32_t)dp_det_verify_count (pfa, DP_SYMSYNC_LOCK_BUDGET);
   const uint32_t n_down
-      = (uint32_t)dp_det_verify_count (1.0 - pd, SYMSYNC_LOCK_BUDGET);
+      = (uint32_t)dp_det_verify_count (1.0 - pd, DP_SYMSYNC_LOCK_BUDGET);
   dp_symsync_configure_lock_raw (state, avgs, threshold, threshold, n_up,
                                  n_down);
   /* The rates it was just sized for, one check a block of avgs symbols. */

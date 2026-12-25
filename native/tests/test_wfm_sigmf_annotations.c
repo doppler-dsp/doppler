@@ -100,7 +100,7 @@ write_scene (const char *path, int file_type, int annotate,
   if (expected_out)
     {
       size_t               n    = 0;
-      const wfm_segment_t *segs = dp_wfm_compose_segments (c, &n, NULL, NULL);
+      const dp_wfm_segment_t *segs = dp_wfm_compose_segments (c, &n, NULL, NULL);
       char *doc = dp_wfm_sigmf_meta_json (0, 0, FS, FC, 0.0, segs, n);
       DP_REQUIRE_MSG (doc, "reference document");
       *expected_out = annotations_of (doc);
@@ -132,7 +132,7 @@ test_sigmf_round_trip (void)
 {
   const char *path     = tmp_path (0, "rt.sigmf-data");
   char       *expected = NULL;
-  DP_CHECK (write_scene (path, WFM_FT_SIGMF, 1, &expected) == 0);
+  DP_CHECK (write_scene (path, DP_WFM_FT_SIGMF, 1, &expected) == 0);
   char *got = read_annotations (path);
   DP_REQUIRE_MSG (got, "reader open + annotations");
   char *got_c = canonical (got);
@@ -163,7 +163,7 @@ test_raw_sidecar_round_trip (void)
 {
   const char *path     = tmp_path (0, "rt.cf32");
   char       *expected = NULL;
-  DP_CHECK (write_scene (path, WFM_FT_RAW, 1, &expected) == 0);
+  DP_CHECK (write_scene (path, DP_WFM_FT_RAW, 1, &expected) == 0);
   char *got   = read_annotations (path);
   char *got_c = got ? canonical (got) : NULL;
   DP_CHECK_MSG (got_c && strcmp (got_c, expected) == 0,
@@ -183,7 +183,7 @@ static int
 test_no_annotations_reads_empty (void)
 {
   const char *sig = tmp_path (0, "none.sigmf-data");
-  DP_CHECK (write_scene (sig, WFM_FT_SIGMF, 0, NULL) == 0);
+  DP_CHECK (write_scene (sig, DP_WFM_FT_SIGMF, 0, NULL) == 0);
   char *got = read_annotations (sig);
   DP_CHECK_MSG (got && strcmp (got, "[]") == 0, "no scene -> []");
   free (got);
@@ -191,7 +191,7 @@ test_no_annotations_reads_empty (void)
   remove (tmp_path (1, "none.sigmf-meta"));
 
   const char *blue = tmp_path (2, "none.blue");
-  DP_CHECK (write_scene (blue, WFM_FT_BLUE, 0, NULL) == 0);
+  DP_CHECK (write_scene (blue, DP_WFM_FT_BLUE, 0, NULL) == 0);
   got = read_annotations (blue);
   DP_CHECK_MSG (got && strcmp (got, "[]") == 0, "BLUE -> []");
   free (got);
@@ -208,7 +208,7 @@ test_annotate_refuses_without_a_sidecar (void)
   dp_wfm_compose_state_t *c = dp_wfm_compose_from_json (SCENE);
   DP_REQUIRE_MSG (c, "compose");
   const char            *blue = tmp_path (0, "ref.blue");
-  dp_wfm_writer_state_t *w = dp_wfm_writer_create (blue, FS, WFM_FT_BLUE, 0, 0,
+  dp_wfm_writer_state_t *w = dp_wfm_writer_create (blue, FS, DP_WFM_FT_BLUE, 0, 0,
                                                    FC, 0, 0.0, 0.0, true);
   DP_REQUIRE_MSG (w, "blue writer");
   DP_CHECK_MSG (dp_wfm_writer_annotate (w, c) == DP_ERR_INVALID,
@@ -219,7 +219,7 @@ test_annotate_refuses_without_a_sidecar (void)
   remove (blue);
 
   const char *raw = tmp_path (1, "ref.cf32");
-  w = dp_wfm_writer_create (raw, FS, WFM_FT_RAW, 0, 0, FC, 0, 0.0, 0.0, false);
+  w = dp_wfm_writer_create (raw, FS, DP_WFM_FT_RAW, 0, 0, FC, 0, 0.0, 0.0, false);
   DP_REQUIRE_MSG (w, "raw writer, no sidecar");
   DP_CHECK_MSG (dp_wfm_writer_annotate (w, c) == DP_ERR_INVALID,
                 "sidecar=false has nowhere to put annotations");
@@ -248,7 +248,7 @@ test_a_record_holds_each_ofdm_segments_resolved_window (void)
   dp_wfm_compose_state_t *c = dp_wfm_compose_from_json (scene);
   DP_REQUIRE_MSG (c, "compose the mixed-rate scene");
   size_t               n    = 0;
-  const wfm_segment_t *segs = dp_wfm_compose_segments (c, &n, NULL, NULL);
+  const dp_wfm_segment_t *segs = dp_wfm_compose_segments (c, &n, NULL, NULL);
   DP_REQUIRE (segs && n == 2);
 
   /* the SigMF annotations, file rate unstated and then a rate that is
@@ -299,7 +299,7 @@ test_a_record_holds_each_ofdm_segments_resolved_window (void)
         "\"data_len\":800,\"scrambler_init\":93,\"snr\":100,\"window\":0}]}";
   dp_wfm_compose_state_t *r = dp_wfm_compose_from_json (rect);
   DP_REQUIRE (r);
-  const wfm_segment_t *rs = dp_wfm_compose_segments (r, &n, NULL, NULL);
+  const dp_wfm_segment_t *rs = dp_wfm_compose_segments (r, &n, NULL, NULL);
   DP_REQUIRE (rs && n == 1);
   DP_CHECK (rs[0].sources[0].window == 0u);
   rec = dp_wfm_spec_to_json (rs, n, 0, 0, 0, 0.0);
@@ -312,7 +312,7 @@ test_a_record_holds_each_ofdm_segments_resolved_window (void)
   cJSON_Delete (rj);
   dp_wfm_compose_state_t *back = dp_wfm_compose_from_json (rec);
   DP_REQUIRE (back);
-  const wfm_segment_t *bs = dp_wfm_compose_segments (back, &n, NULL, NULL);
+  const dp_wfm_segment_t *bs = dp_wfm_compose_segments (back, &n, NULL, NULL);
   DP_CHECK (bs && bs[0].sources[0].window == 0u);
   dp_wfm_compose_destroy (back);
   dp_wfm_compose_destroy (r);

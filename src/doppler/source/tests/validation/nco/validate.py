@@ -95,7 +95,7 @@ class Data:
 CLAIM_MAP: list[tuple[str, str, str]] = [
     (
         "C1",
-        "nco_phase_units is the ONLY double->integer conversion in the family",
+        "dp_nco_phase_units is the ONLY double->integer conversion in the family",
         "§12, + the `phase-conversion sites` lint gate",
     ),
     (
@@ -139,7 +139,7 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         "C-only, by construction",
     ),
     ("C13", "phase_inc = floor(frac(norm_freq) x 2^32)", "§3 §7 §12"),
-    ("C14", "nco_step_u32 emits the phase BEFORE the increment", "§3 §11"),
+    ("C14", "dp_nco_step_u32 emits the phase BEFORE the increment", "§3 §11"),
     ("C15", "scaled = (uint64)phase * nmax >> 32", "§5 §9"),
     (
         "C16",
@@ -160,7 +160,7 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
     ("C19", "negative norm_freq folds correctly (-0.25 -> 3x2^30)", "§12"),
     (
         "C20",
-        "nco_steer_scale clamps 1+control to [lo, hi]; NaN gives lo",
+        "dp_nco_steer_scale clamps 1+control to [lo, hi]; NaN gives lo",
         "§16",
     ),
     (
@@ -245,7 +245,7 @@ def section_summary() -> None:
     )
     R.md(
         "The one-line orientation, so this page stands alone: the design is "
-        "stratified into a **float boundary** (`nco_phase_units`, the only "
+        "stratified into a **float boundary** (`dp_nco_phase_units`, the only "
         "double→integer conversion in the family — C99 6.3.1.4 leaves an "
         "out-of-range conversion undefined, so confining the cast is "
         "structural) over **integer arithmetic C99 defines outright** "
@@ -292,7 +292,7 @@ def section_summary() -> None:
         "> **Note on provenance.** The three residuals stranded in PR #647 "
         "have now all landed here off main rather than by rebasing it: "
         "the signed carry/borrow rule and test sections §14–16 (see "
-        f"**{R.ref('ctrl_event_composite_sign')}**), `nco_steer_scale` "
+        f"**{R.ref('ctrl_event_composite_sign')}**), `dp_nco_steer_scale` "
         f"(**{R.ref('nco_steer_scale_exists_no')}**), and "
         "`docs/design/nco.md`, "
         "which was rewritten rather than cherry-picked — a later commit "
@@ -660,7 +660,7 @@ def characterise() -> Data:
     R.md()
     R.md(
         "*(section 11)* The bindings expose the batch `steps_u32*` forms but "
-        "not the single-sample `nco_step_u32*` primitives, so the claim that "
+        "not the single-sample `dp_nco_step_u32*` primitives, so the claim that "
         "each batch stepper is exactly a loop over its single-sample "
         "counterpart cannot be checked here. It remains "
         "`test_nco_core.c`'s alone — reported, not silently skipped."
@@ -713,7 +713,7 @@ def review(d: Data) -> None:
         f"dp_nco_steps_u32_ctrl, _scaled_ctrl, _ovf_ctrl and "
         f"dp_lo_steps_ctrl — "
         f"which is the width the conversion works in and the one every "
-        f"scalar steer site (nco_step_u32*_ctrl, lo_step_ctrl, symsync, "
+        f"scalar steer site (dp_nco_step_u32*_ctrl, dp_lo_step_ctrl, symsync, "
         f"dll) already used, so this removed an inconsistency rather than "
         f"introducing a width. Measured: delta is now "
         f"{advance(0.0, 0.1) - NCO(0.1, 0).phase_inc}. No production C "
@@ -739,13 +739,13 @@ def review(d: Data) -> None:
     R.find(
         "filed_faces_diverge_infinity",
         "BY DESIGN",
-        f"filed as 'the two faces diverge at infinity': nco_phase_units "
+        f"filed as 'the two faces diverge at infinity': dp_nco_phase_units "
         f"(+inf) saturates to 4294967295 while NCO(inf).phase_inc is "
         f"{NCO(float('inf'), 0).phase_inc}. Measured, that framing was "
         f"wrong twice over. The two NAMED faces — freq_to_inc and "
         f"phase_to_word — agree everywhere, being one body; the difference "
         f"is between the raw cast and the fold, and they take different "
-        f"UNITS. nco_phase_units is handed a quantity already in "
+        f"UNITS. dp_nco_phase_units is handed a quantity already in "
         f"phase-word units, so infinitely many saturate; the fold is "
         f"handed a normalised rate, and an infinite rate has no fractional "
         f"part, so no phase word represents it and 0 is the honest answer. "
@@ -757,7 +757,7 @@ def review(d: Data) -> None:
         f"— test_nco_core.c §C29 now pins the fold across the non-finite "
         f"and huge-finite range, pins the two named faces to each other "
         f"there, and asserts the saturating case beside it so the pair "
-        f"reads as intended; nco_norm_fold_'s doxygen says the same.",
+        f"reads as intended; dp_nco_norm_fold_'s doxygen says the same.",
     )
     surprising = {
         "NaN": float("nan"),
@@ -777,7 +777,7 @@ def review(d: Data) -> None:
         f"and truncating it to 0 IS the law this object already documents — "
         f"at most one step low, never high. It is the bottom of the range "
         f"behaving exactly like the rest of it. NaN and +-inf reach the same "
-        f"0 by the conversion's deliberate totality: nco_phase_units rejects "
+        f"0 by the conversion's deliberate totality: dp_nco_phase_units rejects "
         f"them with a negated comparison rather than passing them to the "
         f"cast, so every input has a defined answer and no caller has to "
         f"pre-validate. Grouping a representable-but-tiny rate with a "
@@ -812,7 +812,7 @@ def review(d: Data) -> None:
     R.find(
         "nco_steer_scale_exists_no",
         "C-ONLY",
-        "nco_steer_scale exists but has NO PRODUCTION CALLER — it is the "
+        "dp_nco_steer_scale exists but has NO PRODUCTION CALLER — it is the "
         "header inline plus test_nco_core.c §16, and symsync, the object "
         "it was written for, still steers unbounded. Adoption is held "
         "deliberately: a band that engages is a band applied to the case "
@@ -1090,7 +1090,7 @@ def build(write: bool = True) -> Report:
             'sample it cannot say "two wraps" '
             f"({R.ref('carry_flag_not_counter')}). Correct for a strobe, and "
             "the reason a resampler must not drive it past unity.",
-            "**`nco_steer_scale` has no production caller** "
+            "**`dp_nco_steer_scale` has no production caller** "
             f"({R.ref('nco_steer_scale_exists_no')}). It is the "
             "header inline plus one C section; symsync — the object it was "
             "written for — still steers unbounded, so do not read its "

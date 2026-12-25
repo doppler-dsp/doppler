@@ -12,7 +12,7 @@
  * RateConverter selects the cheapest cascade (CIC + optional HB +
  * polyphase) at create time, matching the rate automatically.
  *
- * The control-port variants replace dp_lo_steps with a per-sample lo_step_ctrl
+ * The control-port variants replace dp_lo_steps with a per-sample dp_lo_step_ctrl
  * and dp_RateConverter_execute with dp_RateConverter_execute_ctrl; the push
  * forms do the same one sample at a time.  Nothing else differs — the two
  * ports are the LO's and the terminal stage's own accumulators, steered in
@@ -51,7 +51,7 @@ ddc_ddc_new (double norm_freq, double rate, int compensate, int pulse,
   /* With a pulse, compensate = 1 unconditionally: on a CIC plan the droop
      fold is worth 28 dB for six taps per arm, folded into a bank the cascade
      already evaluates, so no matched-filter operating point wants it off. */
-  s->rc = (pulse == RC_PULSE_NONE)
+  s->rc = (pulse == DP_RC_PULSE_NONE)
               ? dp_RateConverter_create (rate, compensate)
               : dp_RateConverter_create_matched_scaled (
                     rate, 1, pulse, beta, span, pulse_sps, num_phases, arms);
@@ -66,15 +66,15 @@ ddc_ddc_new (double norm_freq, double rate, int compensate, int pulse,
      two-tap sum, which barely opens the eye (measured on the timing loop
      this feeds: lock statistic -0.34 at 2 against +0.95 at 4). The RRC
      spans many symbols and is unaffected. */
-  s->narrow_pulse = (pulse == RC_PULSE_IANDD && pulse_sps < 4.0);
+  s->narrow_pulse = (pulse == DP_RC_PULSE_IANDD && pulse_sps < 4.0);
   return s;
 }
 
 dp_ddc_state_t *
 dp_ddc_create (double norm_freq, double rate, int compensate)
 {
-  return ddc_ddc_new (norm_freq, rate, compensate, RC_PULSE_NONE, 0.0, 0, 0.0,
-                      0, RC_ARM_SAMPLED);
+  return ddc_ddc_new (norm_freq, rate, compensate, DP_RC_PULSE_NONE, 0.0, 0, 0.0,
+                      0, DP_RC_ARM_SAMPLED);
 }
 
 dp_ddc_state_t *
@@ -82,7 +82,7 @@ dp_ddc_create_matched (double norm_freq, double rate, int pulse, double beta,
                        size_t span, double pulse_sps, size_t num_phases)
 {
   return dp_ddc_create_matched_scaled (norm_freq, rate, pulse, beta, span,
-                                       pulse_sps, num_phases, RC_ARM_SAMPLED);
+                                       pulse_sps, num_phases, DP_RC_ARM_SAMPLED);
 }
 
 dp_ddc_state_t *
@@ -90,7 +90,7 @@ dp_ddc_create_matched_scaled (double norm_freq, double rate, int pulse,
                               double beta, size_t span, double pulse_sps,
                               size_t num_phases, int arms)
 {
-  if (pulse == RC_PULSE_NONE) /* use dp_ddc_create() for a plain conversion */
+  if (pulse == DP_RC_PULSE_NONE) /* use dp_ddc_create() for a plain conversion */
     return NULL;
   return ddc_ddc_new (norm_freq, rate, 1, pulse, beta, span, pulse_sps,
                       num_phases, arms);
@@ -227,13 +227,13 @@ dp_ddc_execute_ctrl (dp_ddc_state_t *s, const float _Complex *in, size_t n_in,
   if (!mix)
     return 0;
 
-  /* One LO step per input, carrying the frequency control.  lo_step_ctrl with
+  /* One LO step per input, carrying the frequency control.  dp_lo_step_ctrl with
      ctrl == 0 is bit-identical to the vectorised dp_lo_steps() path (both
      index the same LUT off the same integer accumulator), so no fast path is
      worth the branch here. */
   DDC_SCALAR_MIX
   for (size_t i = 0; i < n_in; i++)
-    mix[i] = in[i] * lo_step_ctrl (s->lo, freq_ctrl);
+    mix[i] = in[i] * dp_lo_step_ctrl (s->lo, freq_ctrl);
 
   size_t nout = dp_RateConverter_execute_ctrl (s->rc, mix, n_in, rate_ctrl,
                                                out, max_out);
@@ -261,7 +261,7 @@ ddc_push_impl (dp_ddc_state_t *s, float _Complex x, double rate_ctrl,
                float _Complex *lo_out, int *n_lo, float _Complex *pre_out,
                int *n_pre, double *pos)
 {
-  float _Complex z = x * lo_step_ctrl (s->lo, freq_ctrl);
+  float _Complex z = x * dp_lo_step_ctrl (s->lo, freq_ctrl);
   if (lo_out)
     *lo_out = z;
   if (n_lo)
@@ -350,20 +350,20 @@ dp_ddc_set_telemetry (dp_ddc_state_t *s, dp_tlm_t *tlm, const char *prefix,
 }
 
 /* ── Serializable state — standard envelope + LO + RateConverter ─────────────
- * Layout: [dp_state_hdr_t][ddc_extra_t][lo][rc]; see dp_state.h. */
+ * Layout: [dp_state_hdr_t][dp_ddc_extra_t][lo][rc]; see dp_state.h. */
 
 size_t
 dp_ddc_state_bytes (const dp_ddc_state_t *s)
 {
-  return sizeof (dp_state_hdr_t) + sizeof (ddc_extra_t)
+  return sizeof (dp_state_hdr_t) + sizeof (dp_ddc_extra_t)
          + dp_lo_state_bytes (s->lo) + dp_RateConverter_state_bytes (s->rc);
 }
 
 void
 dp_ddc_get_state (const dp_ddc_state_t *s, void *blob)
 {
-  DP_GET_OPEN (DDC_STATE_MAGIC, DDC_STATE_VERSION, dp_ddc_state_bytes (s));
-  dp_w_f64 (&_w, s->rc->rate); /* ddc_extra_t */
+  DP_GET_OPEN (DP_DDC_STATE_MAGIC, DP_DDC_STATE_VERSION, dp_ddc_state_bytes (s));
+  dp_w_f64 (&_w, s->rc->rate); /* dp_ddc_extra_t */
   DP_W_CHILD (&_w, dp_lo, s->lo);
   DP_W_CHILD (&_w, dp_RateConverter, s->rc);
 }
@@ -371,8 +371,8 @@ dp_ddc_get_state (const dp_ddc_state_t *s, void *blob)
 int
 dp_ddc_set_state (dp_ddc_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (DDC_STATE_MAGIC, DDC_STATE_VERSION, dp_ddc_state_bytes (s));
-  if (dp_r_f64 (&_r) != s->rc->rate) /* ddc_extra_t.rate is the layout key */
+  DP_SET_OPEN (DP_DDC_STATE_MAGIC, DP_DDC_STATE_VERSION, dp_ddc_state_bytes (s));
+  if (dp_r_f64 (&_r) != s->rc->rate) /* dp_ddc_extra_t.rate is the layout key */
     return DP_ERR_INVALID;
   DP_R_CHILD (&_r, dp_lo, s->lo);
   DP_R_CHILD (&_r, dp_RateConverter, s->rc);

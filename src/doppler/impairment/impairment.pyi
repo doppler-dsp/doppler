@@ -53,7 +53,7 @@ class DopplerChannel:
         Resamples x by `1/(1+d(t))` and multiplies the result by the coherent
         carrier `exp(j*2*pi*fc*excess(t))`. State persists across calls, so
         feeding a stream in blocks gives the same samples as one large call
-        (subject to `DOPPLER_CHANNEL_MAX_BLOCK`).
+        (subject to `DP_DOPPLER_CHANNEL_MAX_BLOCK`).
 
         Output length is approximately `x_len/(1+d)` and varies by a sample
         from call to call as the fractional resampling accumulator crosses —
@@ -87,7 +87,7 @@ class DopplerChannel:
     def execute_max_out(self) -> int:
         """Upper bound on the output of one execute() call.
 
-        Assumes an input of at most `DOPPLER_CHANNEL_MAX_BLOCK` samples — see
+        Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples — see
         that macro for why the bound cannot depend on the actual input length.
         The bound uses the smallest time-base scale over the next block, so
         with a ramp it changes from call to call; re-query it before each call.
@@ -95,7 +95,7 @@ class DopplerChannel:
         Returns
         -------
         int
-            `DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples.
+            `DP_DOPPLER_CHANNEL_MAX_BLOCK / min(1+d) + 2` samples.
         """
 
     def execute_profile(

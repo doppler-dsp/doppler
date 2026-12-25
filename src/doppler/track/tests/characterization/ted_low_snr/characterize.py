@@ -31,7 +31,7 @@ convention and noise every other M-PSK measurement in `track` uses.
 
 **The receiver.** `RateSync` alone, `pulse="iandd"`, at two loop
 bandwidths: 0.005, which is what `AsyncDsssReceiver` builds its demodulator
-with (`ASYNC_DSSS_RX_DEMOD_BN_TIMING`), and `RateSync`'s own default for
+with (`DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING`), and `RateSync`'s own default for
 contrast. Four terminal outputs a symbol (`m=4`), which its docstring
 requires of the rectangle. The data clock is 1 ppm off nominal, applied
 the harness's way, by telling the receiver an `sps` that far from the
@@ -131,7 +131,7 @@ ESN0_DB = 3.0
 #: on purpose: the question is the detector at the floor, not pull-in.
 CLOCK_PPM = 1.0
 
-#: `ASYNC_DSSS_RX_DEMOD_BN_TIMING`, the timing bandwidth `AsyncDsssReceiver`
+#: `DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING`, the timing bandwidth `AsyncDsssReceiver`
 #: builds its demodulator with. The fast twin reads the header and fails if
 #: the two part.
 BN_RECEIVER = 0.005

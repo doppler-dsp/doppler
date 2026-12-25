@@ -1,7 +1,7 @@
 /*
  * test_mpsk_core.c — the M-PSK constellation: labelling and the decision.
  *
- * `mpsk_slice` is the library's ONE hard-decision rule. It is not a leaf:
+ * `dp_mpsk_slice` is the library's ONE hard-decision rule. It is not a leaf:
  * `mpsk_demap`, `mpsk_diff_demap`, `mpsk_receiver_core.c` and
  * `mpsk_rx_loops.h` all decide through it, so every M-PSK consumer's
  * correctness routes through this file. Before it existed the primitive had
@@ -51,18 +51,18 @@ bits_set (unsigned v)
  * this is an independent check and not a consistency test — the failure mode
  * validation.md warns about is a test that compares two paths sharing a
  * defect. It also builds its points from cos/sin directly rather than
- * calling mpsk_constellation, so a broken constellation cannot excuse a
+ * calling dp_mpsk_constellation, so a broken constellation cannot excuse a
  * broken slicer.
  */
 static unsigned
 nearest_index_by_distance (float _Complex y, int m)
 {
-  double   phi0 = mpsk_phi0 (m);
+  double   phi0 = dp_mpsk_phi0 (m);
   double   best = 1e300;
   unsigned bi   = 0;
   for (int k = 0; k < m; k++)
     {
-      double th = 2.0 * MPSK_PI * (double)k / (double)m + phi0;
+      double th = 2.0 * DP_MPSK_PI * (double)k / (double)m + phi0;
       double dr = (double)crealf (y) - cos (th);
       double di = (double)cimagf (y) - sin (th);
       double d2 = dr * dr + di * di;
@@ -83,17 +83,17 @@ main (void)
    * The header promises log2(M) for M in {2,4,8} and *0 for anything else*.
    * The zero is the half nobody writes a test for, and it is the half a
    * caller uses to reject an unsupported M. */
-  DP_CHECK (mpsk_bps (2) == 1);
-  DP_CHECK (mpsk_bps (4) == 2);
-  DP_CHECK (mpsk_bps (8) == 3);
+  DP_CHECK (dp_mpsk_bps (2) == 1);
+  DP_CHECK (dp_mpsk_bps (4) == 2);
+  DP_CHECK (dp_mpsk_bps (8) == 3);
   {
     static const int BAD[] = { -8, -1, 0, 1, 3, 5, 6, 7, 9, 16, 32, 1000 };
     for (size_t i = 0; i < sizeof BAD / sizeof BAD[0]; i++)
-      DP_CHECK (mpsk_bps (BAD[i]) == 0);
+      DP_CHECK (dp_mpsk_bps (BAD[i]) == 0);
     /* The out-of-line wrapper is a second face of one claim, not a second
      * implementation: it must agree everywhere, including on the rejects. */
     for (int m = -8; m <= 32; m++)
-      DP_CHECK (dp_mpsk_bits_per_symbol (m) == mpsk_bps (m));
+      DP_CHECK (dp_mpsk_bits_per_symbol (m) == dp_mpsk_bps (m));
   }
 
   /* ── 2. the constellation offset ───────────────────────────────────────
@@ -101,9 +101,9 @@ main (void)
    * pi/4 for QPSK and exactly zero otherwise. QPSK's exception is what makes
    * the constellation axis-separable (design §9.2); the zeros are exact, so
    * they are checked exactly rather than with a tolerance. */
-  DP_CHECK (mpsk_phi0 (2) == 0.0);
-  DP_CHECK (mpsk_phi0 (8) == 0.0);
-  DP_CHECK_NEAR (mpsk_phi0 (4), MPSK_PI / 4.0, 1e-15);
+  DP_CHECK (dp_mpsk_phi0 (2) == 0.0);
+  DP_CHECK (dp_mpsk_phi0 (8) == 0.0);
+  DP_CHECK_NEAR (dp_mpsk_phi0 (4), DP_MPSK_PI / 4.0, 1e-15);
 
   /* ── 3. Gray labelling ─────────────────────────────────────────────────
    *
@@ -113,8 +113,8 @@ main (void)
    * narrower sweep. */
   for (unsigned k = 0; k < 32u; k++)
     {
-      DP_CHECK (mpsk_gray_encode (k) == (k ^ (k >> 1)));
-      DP_CHECK (mpsk_gray_decode (mpsk_gray_encode (k)) == k);
+      DP_CHECK (dp_mpsk_gray_encode (k) == (k ^ (k >> 1)));
+      DP_CHECK (dp_mpsk_gray_decode (dp_mpsk_gray_encode (k)) == k);
     }
 
   /*
@@ -129,8 +129,8 @@ main (void)
       int m = M_ALL[mi];
       for (int k = 0; k < m; k++)
         {
-          unsigned a = mpsk_gray_encode ((unsigned)k);
-          unsigned b = mpsk_gray_encode ((unsigned)((k + 1) % m));
+          unsigned a = dp_mpsk_gray_encode ((unsigned)k);
+          unsigned b = dp_mpsk_gray_encode ((unsigned)((k + 1) % m));
           DP_CHECK (bits_set (a ^ b) == 1);
         }
     }
@@ -141,21 +141,21 @@ main (void)
    * the formula the implementation uses. */
   {
     const float r2 = 0.70710678118654752f;
-    DP_CHECK_NEAR (crealf (mpsk_constellation (0, 2)), 1.0, 1e-6);
-    DP_CHECK_NEAR (cimagf (mpsk_constellation (0, 2)), 0.0, 1e-6);
-    DP_CHECK_NEAR (crealf (mpsk_constellation (1, 2)), -1.0, 1e-6);
-    DP_CHECK_NEAR (cimagf (mpsk_constellation (1, 2)), 0.0, 1e-6);
+    DP_CHECK_NEAR (crealf (dp_mpsk_constellation (0, 2)), 1.0, 1e-6);
+    DP_CHECK_NEAR (cimagf (dp_mpsk_constellation (0, 2)), 0.0, 1e-6);
+    DP_CHECK_NEAR (crealf (dp_mpsk_constellation (1, 2)), -1.0, 1e-6);
+    DP_CHECK_NEAR (cimagf (dp_mpsk_constellation (1, 2)), 0.0, 1e-6);
     /* QPSK: every point on a diagonal, i.e. |I| == |Q| == 1/sqrt(2). That is
      * axis-separability stated as a measurement. */
     for (unsigned g = 0; g < 4u; g++)
       {
-        float _Complex p = mpsk_constellation (g, 4);
+        float _Complex p = dp_mpsk_constellation (g, 4);
         DP_CHECK_NEAR (fabs ((double)crealf (p)), (double)r2, 1e-6);
         DP_CHECK_NEAR (fabs ((double)cimagf (p)), (double)r2, 1e-6);
       }
     /* 8PSK label 0 is on the real axis, as BPSK's is. */
-    DP_CHECK_NEAR (crealf (mpsk_constellation (0, 8)), 1.0, 1e-6);
-    DP_CHECK_NEAR (cimagf (mpsk_constellation (0, 8)), 0.0, 1e-6);
+    DP_CHECK_NEAR (crealf (dp_mpsk_constellation (0, 8)), 1.0, 1e-6);
+    DP_CHECK_NEAR (cimagf (dp_mpsk_constellation (0, 8)), 0.0, 1e-6);
   }
 
   for (int mi = 0; mi < NM; mi++)
@@ -163,7 +163,7 @@ main (void)
       int m = M_ALL[mi];
       for (unsigned g = 0; g < (unsigned)m; g++)
         {
-          float _Complex p = mpsk_constellation (g, m);
+          float _Complex p = dp_mpsk_constellation (g, m);
           /* Unit amplitude — the premise every downstream claim rests on:
            * ahat is a valid carrier error only because |ahat| == 1. */
           DP_CHECK_NEAR (cabsf (p), 1.0, 1e-6);
@@ -171,19 +171,19 @@ main (void)
            * at g. Measured as an angle against an independently computed
            * one, so a map that skipped the decode fails here. */
           double want
-              = 2.0 * MPSK_PI * (double)mpsk_gray_decode (g) / (double)m
-                + mpsk_phi0 (m);
+              = 2.0 * DP_MPSK_PI * (double)dp_mpsk_gray_decode (g) / (double)m
+                + dp_mpsk_phi0 (m);
           double got = atan2 ((double)cimagf (p), (double)crealf (p));
-          double d   = fmod (got - want + 4.0 * MPSK_PI, 2.0 * MPSK_PI);
-          if (d > MPSK_PI)
-            d -= 2.0 * MPSK_PI;
+          double d   = fmod (got - want + 4.0 * DP_MPSK_PI, 2.0 * DP_MPSK_PI);
+          if (d > DP_MPSK_PI)
+            d -= 2.0 * DP_MPSK_PI;
           DP_CHECK_NEAR (d, 0.0, 1e-6);
           /* The header says g is masked to the low log2(M) bits, so a label
            * carrying high junk maps to the same point. Nothing in the
            * library relies on this today; it is a documented promise, and an
            * unexercised promise is how an assert-free mask gets deleted. */
-          DP_CHECK (mpsk_constellation (g + (unsigned)m, m) == p);
-          DP_CHECK (mpsk_constellation (g + 8u * (unsigned)m, m) == p);
+          DP_CHECK (dp_mpsk_constellation (g + (unsigned)m, m) == p);
+          DP_CHECK (dp_mpsk_constellation (g + 8u * (unsigned)m, m) == p);
         }
     }
 
@@ -198,8 +198,8 @@ main (void)
       for (unsigned g = 0; g < (unsigned)m; g++)
         {
           float _Complex ahat;
-          float _Complex p = mpsk_constellation (g, m);
-          DP_CHECK (mpsk_slice (p, m, &ahat) == g);
+          float _Complex p = dp_mpsk_constellation (g, m);
+          DP_CHECK (dp_mpsk_slice (p, m, &ahat) == g);
           DP_CHECK_NEAR (cabsf (ahat - p), 0.0, 1e-6);
         }
     }
@@ -216,15 +216,15 @@ main (void)
       int m = M_ALL[mi];
       for (int i = 0; i < 512; i++)
         {
-          double th        = 2.0 * MPSK_PI * ((double)i + 0.25) / 512.0;
+          double th        = 2.0 * DP_MPSK_PI * ((double)i + 0.25) / 512.0;
           float _Complex y = (float)cos (th) + (float)sin (th) * I;
           float _Complex ahat;
-          unsigned g  = mpsk_slice (y, m, &ahat);
-          unsigned ki = mpsk_gray_decode (g);
+          unsigned g  = dp_mpsk_slice (y, m, &ahat);
+          unsigned ki = dp_mpsk_gray_decode (g);
           DP_CHECK (ki == nearest_index_by_distance (y, m));
           /* ahat is that nearest point, at unit amplitude. */
           DP_CHECK_NEAR (cabsf (ahat), 1.0, 1e-6);
-          DP_CHECK_NEAR (cabsf (ahat - mpsk_constellation (g, m)), 0.0, 1e-6);
+          DP_CHECK_NEAR (cabsf (ahat - dp_mpsk_constellation (g, m)), 0.0, 1e-6);
         }
     }
 
@@ -239,10 +239,10 @@ main (void)
       for (int k = 0; k < m; k++)
         {
           double th
-              = mpsk_phi0 (m) + 2.0 * MPSK_PI * ((double)k + 0.5) / (double)m;
+              = dp_mpsk_phi0 (m) + 2.0 * DP_MPSK_PI * ((double)k + 0.5) / (double)m;
           float _Complex y = (float)cos (th) + (float)sin (th) * I;
           float _Complex ahat;
-          unsigned ki = mpsk_gray_decode (mpsk_slice (y, m, &ahat));
+          unsigned ki = dp_mpsk_gray_decode (dp_mpsk_slice (y, m, &ahat));
           DP_CHECK (ki == (unsigned)k || ki == (unsigned)((k + 1) % m));
         }
     }
@@ -261,14 +261,14 @@ main (void)
         int m = M_ALL[mi];
         for (int t = 0; t < 64; t++)
           {
-            double th        = dp_uni (&rs) * 2.0 * MPSK_PI;
+            double th        = dp_uni (&rs) * 2.0 * DP_MPSK_PI;
             float _Complex u = (float)cos (th) + (float)sin (th) * I;
             float _Complex a0;
-            unsigned g0 = mpsk_slice (u, m, &a0);
+            unsigned g0 = dp_mpsk_slice (u, m, &a0);
             for (size_t s = 0; s < sizeof SCALE / sizeof SCALE[0]; s++)
               {
                 float _Complex ahat;
-                DP_CHECK (mpsk_slice (SCALE[s] * u, m, &ahat) == g0);
+                DP_CHECK (dp_mpsk_slice (SCALE[s] * u, m, &ahat) == g0);
                 /* The decision does not inherit the input's scale. */
                 DP_CHECK_NEAR (cabsf (ahat), 1.0, 1e-6);
               }
@@ -287,12 +287,12 @@ main (void)
   for (int mi = 0; mi < NM; mi++)
     {
       int    m   = M_ALL[mi];
-      double lim = MPSK_PI / (double)m; /* half a decision region */
+      double lim = DP_MPSK_PI / (double)m; /* half a decision region */
       for (unsigned g = 0; g < (unsigned)m; g++)
         {
-          float _Complex p = mpsk_constellation (g, m);
+          float _Complex p = dp_mpsk_constellation (g, m);
           float _Complex ahat;
-          mpsk_slice (p, m, &ahat);
+          dp_mpsk_slice (p, m, &ahat);
           DP_CHECK_NEAR (cimagf (p * conjf (ahat)), 0.0, 1e-6);
 
           double prev = -1e300;
@@ -302,7 +302,7 @@ main (void)
               float _Complex rot = (float)cos (eps) + (float)sin (eps) * I;
               float _Complex yp  = p * rot;
               float _Complex ap;
-              mpsk_slice (yp, m, &ap);
+              dp_mpsk_slice (yp, m, &ap);
               double err = (double)cimagf (yp * conjf (ap));
               DP_CHECK (err > 0.0);  /* sign follows the rotation      */
               DP_CHECK (err > prev); /* and grows monotonically with it */
@@ -311,7 +311,7 @@ main (void)
               float _Complex rn = (float)cos (-eps) + (float)sin (-eps) * I;
               float _Complex yn = p * rn;
               float _Complex an;
-              mpsk_slice (yn, m, &an);
+              dp_mpsk_slice (yn, m, &an);
               DP_CHECK ((double)cimagf (yn * conjf (an)) < 0.0);
             }
         }
@@ -320,7 +320,7 @@ main (void)
   /* (f) The header's own C example, which nothing executed before now. */
   {
     float _Complex ahat;
-    DP_CHECK (mpsk_slice ((1.0f + 1.0f * I) * 0.70710678f, 4, &ahat) == 0);
+    DP_CHECK (dp_mpsk_slice ((1.0f + 1.0f * I) * 0.70710678f, 4, &ahat) == 0);
   }
 
   /* ── 6. map/demap over an array ────────────────────────────────────────
@@ -451,15 +451,15 @@ main (void)
         unsigned acc = 0;
         for (int i = 0; i < N; i++)
           {
-            acc = (acc + mpsk_gray_decode (sym[i])) & mask;
+            acc = (acc + dp_mpsk_gray_decode (sym[i])) & mask;
             float _Complex want
-                = mpsk_constellation (mpsk_gray_encode (acc), m);
+                = dp_mpsk_constellation (dp_mpsk_gray_encode (acc), m);
             DP_CHECK_NEAR (cabsf (pts[i] - want), 0.0, 1e-6);
           }
         /* The first symbol references the implicit zero-phase start, so it
          * is the coherent point for its own label — the one place the two
          * maps agree. */
-        DP_CHECK_NEAR (cabsf (pts[0] - mpsk_constellation (sym[0], m)), 0.0,
+        DP_CHECK_NEAR (cabsf (pts[0] - dp_mpsk_constellation (sym[0], m)), 0.0,
                        1e-6);
       }
   }
@@ -490,7 +490,7 @@ main (void)
         for (int j = 0; j < m + 5; j++)
           {
             /* the m constellation rotations, then five arbitrary angles */
-            double phi = (j < m) ? (2.0 * MPSK_PI * (double)j / (double)m)
+            double phi = (j < m) ? (2.0 * DP_MPSK_PI * (double)j / (double)m)
                                  : (0.137 + 0.911 * (double)(j - m));
             float _Complex r = (float)cos (phi) + (float)sin (phi) * I;
             for (int i = 0; i < N; i++)
@@ -574,7 +574,7 @@ main (void)
     for (int mi = 0; mi < NM; mi++)
       {
         const int m  = M_ALL[mi];
-        const int nb = mpsk_bps (m);
+        const int nb = dp_mpsk_bps (m);
         for (unsigned e = 0; e < sizeof esn0_db / sizeof esn0_db[0]; e++)
           {
             const double n0    = pow (10.0, -esn0_db[e] / 10.0);
@@ -584,7 +584,7 @@ main (void)
             for (int i = 0; i < N; i++)
               {
                 const unsigned g = (unsigned)(dp_xs32 (&st) % (uint32_t)m);
-                y[i]             = mpsk_constellation (g, m)
+                y[i]             = dp_mpsk_constellation (g, m)
                                    + (float)sqrt (n0) * dp_cgauss (&st);
               }
             dp_mpsk_demap (y, N, hard, m);
@@ -675,7 +675,7 @@ main (void)
     for (int mi = 0; mi < NM; mi++)
       {
         const int m  = M_ALL[mi];
-        const int nb = mpsk_bps (m);
+        const int nb = dp_mpsk_bps (m);
         dp_mpsk_soft_demap (y, N, a, (size_t)N * (size_t)nb, m, 1.0f);
         dp_mpsk_soft_demap (y, N, b, (size_t)N * (size_t)nb, m, 0.25f);
         for (int i = 0; i < N * nb; i++)
@@ -707,7 +707,7 @@ main (void)
     for (int mi = 0; mi < NM; mi++)
       {
         const int m      = M_ALL[mi];
-        const int nb     = mpsk_bps (m);
+        const int nb     = dp_mpsk_bps (m);
         float _Complex o = 0.0f + 0.0f * I;
 
         dp_mpsk_soft_demap (&o, 1, llr, (size_t)nb, m, 1.0f);
@@ -718,7 +718,7 @@ main (void)
 
         for (unsigned g = 0u; g < (unsigned)m; g++)
           {
-            const float _Complex a = mpsk_constellation (g, m);
+            const float _Complex a = dp_mpsk_constellation (g, m);
             float prev[3];
             for (int b = 0; b < nb; b++)
               prev[b] = 0.0f;
@@ -807,7 +807,7 @@ main (void)
    * unit average energy against a numeric mean, Gray adjacency against
    * bit counts, the decision against an exhaustive nearest-point search,
    * QAM-4 against the library's QPSK (a second, unrelated implementation),
-   * and the polarity against mpsk_bpsk_bit(). The one literal is 16-QAM's
+   * and the polarity against dp_mpsk_bpsk_bit(). The one literal is 16-QAM's
    * level order, which is the library's convention and is stated as such in
    * the header; no standard's table is claimed or pinned.
    */
@@ -818,7 +818,7 @@ main (void)
     for (int q = 0; q < 5; q++)
       {
         const int m = QM[q];
-        DP_CHECK (qam_bps (m) == QB[q] && dp_qam_bits_per_symbol (m) == QB[q]);
+        DP_CHECK (dp_qam_bps (m) == QB[q] && dp_qam_bits_per_symbol (m) == QB[q]);
         DP_CHECK_MSG ((1 << QB[q]) == m, "bits per symbol is log2 of M");
 
         /* the whole alphabet, once */
@@ -827,7 +827,7 @@ main (void)
         double esum = 0.0;
         for (int g = 0; g < m; g++)
           {
-            pts[g] = qam_constellation ((unsigned)g, m);
+            pts[g] = dp_qam_constellation ((unsigned)g, m);
             esum += (double)crealf (pts[g]) * crealf (pts[g])
                     + (double)cimagf (pts[g]) * cimagf (pts[g]);
           }
@@ -835,7 +835,7 @@ main (void)
                       "unit AVERAGE energy, measured over the alphabet");
 
         /* every point distinct, and the nearest neighbor is 2*scale away */
-        const double dmin     = 2.0 * qam_scale (m);
+        const double dmin     = 2.0 * dp_qam_scale (m);
         double       seen_min = 1e9;
         int          distinct = 1;
         for (int a = 0; a < m; a++)
@@ -867,7 +867,7 @@ main (void)
         int      nearest_ok = 1, label_ok = 1;
         for (int t = 0; t < 4000; t++)
           {
-            const double ext = (double)(1 << (QB[q] / 2)) * qam_scale (m);
+            const double ext = (double)(1 << (QB[q] / 2)) * dp_qam_scale (m);
             const float  re
                 = (float)((dp_xs32 (&st) / 4294967296.0 - 0.5) * 2.6 * ext);
             const float im
@@ -885,7 +885,7 @@ main (void)
                   }
               }
             float _Complex ahat;
-            const unsigned got = qam_slice (y, m, &ahat);
+            const unsigned got = dp_qam_slice (y, m, &ahat);
             /* a tie between points is a measure-zero event on this
                stimulus; compare by distance so a legal tie-break passes */
             if (fabs (cabsf (y - ahat) - bd) > 1e-5)
@@ -905,20 +905,20 @@ main (void)
         for (int g = 0; g < m; g++)
           {
             float _Complex ahat;
-            if (qam_slice (pts[g], m, &ahat) != (unsigned)g)
+            if (dp_qam_slice (pts[g], m, &ahat) != (unsigned)g)
               rt_ok = 0;
           }
         DP_CHECK_MSG (rt_ok, "slice inverts constellation for every label");
 
         /* the first bit of each axis is its sign, in the library's
-           polarity: 0 positive, 1 negative (mpsk_bpsk_bit) */
+           polarity: 0 positive, 1 negative (dp_mpsk_bpsk_bit) */
         const int b       = QB[q] / 2;
         int       sign_ok = 1;
         for (int g = 0; g < m; g++)
           {
             const unsigned bi = (unsigned)g & 1u, bq = ((unsigned)g >> b) & 1u;
-            if (mpsk_bpsk_bit (crealf (pts[g])) != bi
-                || mpsk_bpsk_bit (cimagf (pts[g])) != bq)
+            if (dp_mpsk_bpsk_bit (crealf (pts[g])) != bi
+                || dp_mpsk_bpsk_bit (cimagf (pts[g])) != bq)
               sign_ok = 0;
           }
         DP_CHECK_MSG (sign_ok, "bit 0 of each axis is the sign, 1 negative");
@@ -928,18 +928,18 @@ main (void)
     /* QAM-4 IS QPSK, against the PSK implementation */
     for (unsigned g = 0; g < 4u; g++)
       DP_CHECK_MSG (
-          cabsf (qam_constellation (g, 4) - mpsk_constellation (g, 4)) < 1e-6f,
+          cabsf (dp_qam_constellation (g, 4) - dp_mpsk_constellation (g, 4)) < 1e-6f,
           "QAM-4 equals the library's QPSK point for point");
 
     /* the one literal: 16-QAM's level order on the I axis (label bits 0,1),
        as a convention the header states */
     {
-      const double          s      = qam_scale (16);
+      const double          s      = dp_qam_scale (16);
       static const unsigned lab[4] = { 0u, 2u, 3u, 1u };
       static const double   lev[4] = { 3.0, 1.0, -1.0, -3.0 };
       for (int i = 0; i < 4; i++)
         DP_CHECK_MSG (
-            fabs (crealf (qam_constellation (lab[i], 16)) - s * lev[i]) < 1e-6,
+            fabs (crealf (dp_qam_constellation (lab[i], 16)) - s * lev[i]) < 1e-6,
             "16-QAM levels 3 1 -1 -3 carry labels 0 2 3 1");
     }
 
@@ -949,9 +949,9 @@ main (void)
       for (int bad = 0; bad < 5; bad++)
         {
           static const int BAD[] = { 0, 2, 8, 32, 4096 };
-          DP_CHECK (qam_bps (BAD[bad]) == 0);
-          DP_CHECK (qam_constellation (1u, BAD[bad]) == 0.0f);
-          DP_CHECK (qam_slice (1.0f, BAD[bad], &ahat) == 0u && ahat == 0.0f);
+          DP_CHECK (dp_qam_bps (BAD[bad]) == 0);
+          DP_CHECK (dp_qam_constellation (1u, BAD[bad]) == 0.0f);
+          DP_CHECK (dp_qam_slice (1.0f, BAD[bad], &ahat) == 0u && ahat == 0.0f);
         }
     }
 
@@ -974,7 +974,7 @@ main (void)
           int ok = 1;
           for (int i = 0; i < N; i++)
             ok &= (back[i] == lab[i])
-                  && pt[i] == qam_constellation (lab[i], QM[q]);
+                  && pt[i] == dp_qam_constellation (lab[i], QM[q]);
           DP_CHECK_MSG (ok, "map then demap returns every label, per M");
         }
       /* unsupported M: every output is zero, which no supported M produces
@@ -992,9 +992,9 @@ main (void)
      */
     {
       float _Complex ahat;
-      const unsigned outside = qam_slice (1000.0f - 1000.0f * I, 16, &ahat);
-      DP_CHECK_MSG (fabs (crealf (ahat) - 3.0 * qam_scale (16)) < 1e-6
-                        && fabs (cimagf (ahat) + 3.0 * qam_scale (16)) < 1e-6,
+      const unsigned outside = dp_qam_slice (1000.0f - 1000.0f * I, 16, &ahat);
+      DP_CHECK_MSG (fabs (crealf (ahat) - 3.0 * dp_qam_scale (16)) < 1e-6
+                        && fabs (cimagf (ahat) + 3.0 * dp_qam_scale (16)) < 1e-6,
                     "well outside decides to the nearest corner");
       DP_CHECK (outside == (0u | (1u << 2)) /* I +3 -> 0, Q -3 -> raw 1 */);
     }

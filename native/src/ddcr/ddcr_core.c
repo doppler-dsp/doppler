@@ -4,7 +4,7 @@
  *
  * dp_hbdecim_r2c_execute → dp_lo_steps → element-wise multiply →
  * dp_RateConverter_execute; the control-port variants replace dp_lo_steps with
- * a per-sample lo_step_ctrl and dp_RateConverter_execute with
+ * a per-sample dp_lo_step_ctrl and dp_RateConverter_execute with
  * dp_RateConverter_execute_ctrl, and the push forms do the same one sample at
  * a time.  Identical to ddc/ddc_core.c from the LO onwards.
  */
@@ -77,7 +77,7 @@ ddcr_ddcr_new (double norm_freq, double rate, int compensate, int pulse,
    * total rate = fs_out/fs_in it must run at 2*rate.  The pulse / compensate
    * contract is identical to dp_ddc_create_matched()'s.
    */
-  s->rc = (pulse == RC_PULSE_NONE)
+  s->rc = (pulse == DP_RC_PULSE_NONE)
               ? dp_RateConverter_create (2.0 * rate, compensate)
               : dp_RateConverter_create_matched_scaled (2.0 * rate, 1, pulse,
                                                         beta, span, pulse_sps,
@@ -94,15 +94,15 @@ ddcr_ddcr_new (double norm_freq, double rate, int compensate, int pulse,
   s->scratch_cap = 0;
   /* See ddc_core.c: a one-symbol-wide rectangle sampled fewer than four
      times per symbol is a two- or three-tap matched filter. */
-  s->narrow_pulse = (pulse == RC_PULSE_IANDD && pulse_sps < 4.0);
+  s->narrow_pulse = (pulse == DP_RC_PULSE_IANDD && pulse_sps < 4.0);
   return s;
 }
 
 dp_ddcr_state_t *
 dp_ddcr_create (double norm_freq, double rate, int compensate)
 {
-  return ddcr_ddcr_new (norm_freq, rate, compensate, RC_PULSE_NONE, 0.0, 0,
-                        0.0, 0, RC_ARM_SAMPLED);
+  return ddcr_ddcr_new (norm_freq, rate, compensate, DP_RC_PULSE_NONE, 0.0, 0,
+                        0.0, 0, DP_RC_ARM_SAMPLED);
 }
 
 dp_ddcr_state_t *
@@ -110,7 +110,7 @@ dp_ddcr_create_matched (double norm_freq, double rate, int pulse, double beta,
                         size_t span, double pulse_sps, size_t num_phases)
 {
   return dp_ddcr_create_matched_scaled (norm_freq, rate, pulse, beta, span,
-                                        pulse_sps, num_phases, RC_ARM_SAMPLED);
+                                        pulse_sps, num_phases, DP_RC_ARM_SAMPLED);
 }
 
 dp_ddcr_state_t *
@@ -118,7 +118,7 @@ dp_ddcr_create_matched_scaled (double norm_freq, double rate, int pulse,
                                double beta, size_t span, double pulse_sps,
                                size_t num_phases, int arms)
 {
-  if (pulse == RC_PULSE_NONE)
+  if (pulse == DP_RC_PULSE_NONE)
     return NULL;
   return ddcr_ddcr_new (norm_freq, rate, 1, pulse, beta, span, pulse_sps,
                         num_phases, arms);
@@ -145,13 +145,13 @@ dp_ddcr_reset (dp_ddcr_state_t *s)
 }
 
 /* ── Serializable state — standard envelope + the chain's leaf serializers ───
- * Layout: [dp_state_hdr_t][ddcr_extra_t][r2c][lo][rc], children in
+ * Layout: [dp_state_hdr_t][dp_ddcr_extra_t][r2c][lo][rc], children in
  * signal-chain order; see dp_state.h. */
 
 size_t
 dp_ddcr_state_bytes (const dp_ddcr_state_t *s)
 {
-  return sizeof (dp_state_hdr_t) + sizeof (ddcr_extra_t)
+  return sizeof (dp_state_hdr_t) + sizeof (dp_ddcr_extra_t)
          + dp_hbdecim_r2c_state_bytes (s->r2c) + dp_lo_state_bytes (s->lo)
          + dp_RateConverter_state_bytes (s->rc);
 }
@@ -159,8 +159,8 @@ dp_ddcr_state_bytes (const dp_ddcr_state_t *s)
 void
 dp_ddcr_get_state (const dp_ddcr_state_t *s, void *blob)
 {
-  DP_GET_OPEN (DDCR_STATE_MAGIC, DDCR_STATE_VERSION, dp_ddcr_state_bytes (s));
-  dp_w_f64 (&_w, s->rate); /* ddcr_extra_t */
+  DP_GET_OPEN (DP_DDCR_STATE_MAGIC, DP_DDCR_STATE_VERSION, dp_ddcr_state_bytes (s));
+  dp_w_f64 (&_w, s->rate); /* dp_ddcr_extra_t */
   DP_W_CHILD (&_w, dp_hbdecim_r2c, s->r2c);
   DP_W_CHILD (&_w, dp_lo, s->lo);
   DP_W_CHILD (&_w, dp_RateConverter, s->rc);
@@ -169,8 +169,8 @@ dp_ddcr_get_state (const dp_ddcr_state_t *s, void *blob)
 int
 dp_ddcr_set_state (dp_ddcr_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (DDCR_STATE_MAGIC, DDCR_STATE_VERSION, dp_ddcr_state_bytes (s));
-  if (dp_r_f64 (&_r) != s->rate) /* ddcr_extra_t.rate is the layout key */
+  DP_SET_OPEN (DP_DDCR_STATE_MAGIC, DP_DDCR_STATE_VERSION, dp_ddcr_state_bytes (s));
+  if (dp_r_f64 (&_r) != s->rate) /* dp_ddcr_extra_t.rate is the layout key */
     return DP_ERR_INVALID;
   DP_R_CHILD (&_r, dp_hbdecim_r2c, s->r2c);
   DP_R_CHILD (&_r, dp_lo, s->lo);
@@ -307,7 +307,7 @@ dp_ddcr_execute_ctrl (dp_ddcr_state_t *s, const float *x, size_t n_in,
   /* The LO runs at the intermediate rate, so the frequency control is applied
      once per halfband output — not once per ADC sample. */
   for (size_t i = 0; i < n_hb; i++)
-    hb_buf[i] = hb_buf[i] * lo_step_ctrl (s->lo, freq_ctrl);
+    hb_buf[i] = hb_buf[i] * dp_lo_step_ctrl (s->lo, freq_ctrl);
 
   return dp_RateConverter_execute_ctrl (s->rc, hb_buf, n_hb, rate_ctrl, out,
                                         max_out);
@@ -345,7 +345,7 @@ ddcr_push_impl (dp_ddcr_state_t *s, float x, double rate_ctrl,
       return 0;
     }
 
-  z = z * lo_step_ctrl (s->lo, freq_ctrl);
+  z = z * dp_lo_step_ctrl (s->lo, freq_ctrl);
   if (lo_out)
     *lo_out = z;
   if (n_lo)

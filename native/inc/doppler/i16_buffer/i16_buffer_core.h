@@ -8,7 +8,7 @@
  *
  *   - `dp_i16_buffer_state_t` IS `dp_i16_t`, so the binding holds the real
  *     ring and calls the real functions -- nothing is wrapped.
- *   - #DECLARE_DP_BUFFER_VIEW stamps the element-typed face (one element
+ *   - #DP_DECLARE_BUFFER_VIEW stamps the element-typed face (one element
  *     per SAMPLE), which is the face a numpy array has.
  *   - The Doxygen below sits on DECLARATIONS. The macros supply the
  *     definitions, but a doc extractor reads text, not the preprocessor's
@@ -514,8 +514,8 @@ dp_i16_buffer_get_closed (const dp_i16_buffer_state_t *state)
   return dp_i16_closed (state);
 }
 
-DECLARE_DP_BUFFER_VIEW (i16, int16_t, dp_iq16_t)
-DECLARE_DP_BUFFER_FRAMES (i16, int16_t, dp_iq16_t)
+DP_DECLARE_BUFFER_VIEW (i16, int16_t, dp_iq16_t)
+DP_DECLARE_BUFFER_FRAMES (i16, int16_t, dp_iq16_t)
 
 #ifdef __cplusplus
 }

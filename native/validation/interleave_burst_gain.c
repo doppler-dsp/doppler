@@ -72,8 +72,8 @@ static int
 trial (unsigned n_cw, unsigned interleaved, size_t unit_bits, size_t burst,
        size_t burst_at, unsigned seed)
 {
-  const size_t k_syms = (size_t)CCSDS_TM_RS_K; /* per codeword    */
-  const size_t n_syms = (size_t)CCSDS_TM_RS_N; /* per codeword    */
+  const size_t k_syms = (size_t)DP_CCSDS_TM_RS_K; /* per codeword    */
+  const size_t n_syms = (size_t)DP_CCSDS_TM_RS_N; /* per codeword    */
   const size_t total  = n_syms * n_cw;         /* on the wire     */
   const size_t k_tot  = k_syms * n_cw;
 
@@ -182,7 +182,7 @@ static double
 fer (unsigned n_cw, unsigned interleaved, size_t unit_bits, size_t burst,
      unsigned trials)
 {
-  const size_t total = (size_t)CCSDS_TM_RS_N * n_cw;
+  const size_t total = (size_t)DP_CCSDS_TM_RS_N * n_cw;
   unsigned     bad   = 0;
   for (unsigned t = 0; t < trials; t++)
     bad += (unsigned)trial (n_cw, interleaved, unit_bits, burst,

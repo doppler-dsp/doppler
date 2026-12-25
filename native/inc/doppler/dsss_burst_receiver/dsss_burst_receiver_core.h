@@ -16,9 +16,9 @@
  * uint8_t acq[31] = { 1, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1, 0, 0, 1, 0, 0,
  *                     0, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 0, 0 };
  * uint8_t data[8] = { 1, 0, 1, 1, 0, 0, 1, 0 }, sb[13] = { 0 };
- * const wfm_seq_t sync = { .kind = WFM_SEQ_LITERAL, .bits = sb, .len = 13 };
- * const wfm_seq_t body = { .kind = WFM_SEQ_DATA, .len = 32 };
- * wfm_frame_desc_t f;
+ * const dp_wfm_seq_t sync = { .kind = DP_WFM_SEQ_LITERAL, .bits = sb, .len = 13 };
+ * const dp_wfm_seq_t body = { .kind = DP_WFM_SEQ_DATA, .len = 32 };
+ * dp_wfm_frame_desc_t f;
  * dp_wfm_frame_fixed (&f, NULL, 0, &sync, &body, 1);  // sync|data:32|crc16
  * dp_dsss_burst_receiver_state_t *rx = dp_dsss_burst_receiver_create_desc (
  *     acq, 31, data, 8, &f, 4, 4, 1.0e6, 55.0, 0.0, 1e-3, 0.9, 0.0, 0.0, 10,
@@ -62,7 +62,7 @@ typedef struct
   double   demod_cn0_dbhz; /**< Demod's C/N0, dB-Hz, channel-referred.     */
   double   demod_timing_chips; /**< Start error the demod measured, chips.  */
   uint8_t  frame_valid;    /**< The frame passed its error detection.      */
-} dsss_br_event_t;
+} dp_dsss_br_event_t;
 
 #include "doppler/burst_capture/burst_capture_core.h"
 #include "doppler/correlator/correlator_core.h"
@@ -96,7 +96,7 @@ typedef struct {
   uint8_t *data_code;    /**< Payload spreading code, owned copy.          */
   size_t   acq_code_len; /**< Preamble code length, chips.                 */
   size_t   data_code_len;/**< Data code length, chips.                     */
-  wfm_frame_desc_t *frame; /**< The frame description this receiver was
+  dp_wfm_frame_desc_t *frame; /**< The frame description this receiver was
                               built from, an owned copy whose sequences are
                               NOT kept (the verdict reads only the layout). */
   size_t   reps;         /**< Preamble code repetitions.                   */
@@ -166,7 +166,7 @@ typedef struct {
    * `state_bytes_not_pure_function`). Grows on demand,
    * because the count scales with the caller's block size, not with any
    * configuration. */
-  dsss_br_event_t *ev;     /**< One record per burst returned.             */
+  dp_dsss_br_event_t *ev;     /**< One record per burst returned.             */
   size_t           ev_cap; /**< Allocated records.                          */
   float  *llr;     /**< The soft bits of every burst the last push
                         returned, concatenated: burst i starts at
@@ -200,7 +200,7 @@ typedef struct {
  * @param acq_code_len        its length, chips.
  * @param data_code           payload spreading code, 0/1 chips.
  * @param data_code_len       its length, chips.
- * @param frame               the description (`const wfm_frame_desc_t *`).
+ * @param frame               the description (`const dp_wfm_frame_desc_t *`).
  * @param reps                preamble code repetitions.
  * @param spc                 samples per chip.
  * @param chip_rate           chips per second.
@@ -230,7 +230,7 @@ typedef struct {
  */
 dp_dsss_burst_receiver_state_t *dp_dsss_burst_receiver_create_frame(
     const uint8_t *acq_code, size_t acq_code_len, const uint8_t *data_code,
-    size_t data_code_len, const wfm_frame_desc_t *frame, size_t reps,
+    size_t data_code_len, const dp_wfm_frame_desc_t *frame, size_t reps,
     size_t spc, double chip_rate, double cn0_dbhz, double doppler_uncertainty,
     double pfa, double pd, double carrier_hz, double max_rate,
     size_t est_segments);
@@ -254,7 +254,7 @@ dp_dsss_burst_receiver_state_t *dp_dsss_burst_receiver_create_frame(
  * @param acq_code_len        its length, chips.
  * @param data_code           payload spreading code, 0/1 chips.
  * @param data_code_len       its length, chips.
- * @param frame               the description (`const wfm_frame_desc_t *`).
+ * @param frame               the description (`const dp_wfm_frame_desc_t *`).
  * @param reps                preamble code repetitions.
  * @param spc                 samples per chip.
  * @param chip_rate           chips per second.
@@ -272,9 +272,9 @@ dp_dsss_burst_receiver_state_t *dp_dsss_burst_receiver_create_frame(
  * @code
  * const uint8_t   sb[3] = { 1, 0, 1 }, acq[7] = { 1, 1, 1, 0, 1, 0, 0 };
  * const uint8_t   dcode[4] = { 1, 0, 1, 1 };
- * const wfm_seq_t sync = { .kind = WFM_SEQ_LITERAL, .bits = sb, .len = 3 };
- * const wfm_seq_t data = { .kind = WFM_SEQ_DATA, .len = 8 };
- * wfm_frame_desc_t f;
+ * const dp_wfm_seq_t sync = { .kind = DP_WFM_SEQ_LITERAL, .bits = sb, .len = 3 };
+ * const dp_wfm_seq_t data = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+ * dp_wfm_frame_desc_t f;
  * dp_wfm_frame_fixed (&f, NULL, 0, &sync, &data, 1); // sync|data:8|crc16
  * const char *why = NULL;
  * dp_dsss_burst_receiver_state_t *rx = dp_dsss_burst_receiver_create_desc (
@@ -287,7 +287,7 @@ dp_dsss_burst_receiver_state_t *dp_dsss_burst_receiver_create_frame(
  */
 dp_dsss_burst_receiver_state_t *dp_dsss_burst_receiver_create_desc(
     const uint8_t *acq_code, size_t acq_code_len, const uint8_t *data_code,
-    size_t data_code_len, const wfm_frame_desc_t *frame, size_t reps,
+    size_t data_code_len, const dp_wfm_frame_desc_t *frame, size_t reps,
     size_t spc, double chip_rate, double cn0_dbhz, double doppler_uncertainty,
     double pfa, double pd, double carrier_hz, double max_rate,
     size_t est_segments, const char **why);
@@ -492,7 +492,7 @@ size_t dp_dsss_burst_receiver_llrs_max_out(dp_dsss_burst_receiver_state_t *state
  *
  * @endcode
  */
-size_t dp_dsss_burst_receiver_events(dp_dsss_burst_receiver_state_t *state, size_t n, dsss_br_event_t *out, size_t max_out);
+size_t dp_dsss_burst_receiver_events(dp_dsss_burst_receiver_state_t *state, size_t n, dp_dsss_br_event_t *out, size_t max_out);
 /**
  * @brief Pin the acquisition search grid, bypassing the auto-sizing.
  *
@@ -624,11 +624,11 @@ uint64_t dp_dsss_burst_receiver_get_n_bursts(const dp_dsss_burst_receiver_state_
  */
 
 /** @brief Per-object envelope tag: "DBRX" (DsssBurstReceiver). */
-#define DSSS_BURST_RECEIVER_STATE_MAGIC DP_FOURCC('D', 'B', 'R', 'X')
+#define DP_DSSS_BURST_RECEIVER_STATE_MAGIC DP_FOURCC('D', 'B', 'R', 'X')
 /** @brief Layout version of the DsssBurstReceiver state blob. 8: the
  *  capture's search child is the correlator's search flavor ('CORL',
  *  #2752 3.4b). */
-#define DSSS_BURST_RECEIVER_STATE_VERSION 8u
+#define DP_DSSS_BURST_RECEIVER_STATE_VERSION 8u
 
 /**
  * @brief Byte size of @p state's blob (envelope + payload + child).

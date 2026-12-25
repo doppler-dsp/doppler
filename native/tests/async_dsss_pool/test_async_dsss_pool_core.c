@@ -40,8 +40,8 @@
 #define CI_B_OFF (300000u)
 
 /* One push the controller acts on: a group of code periods at 2 samples a
-   chip (ASYNC_DSSS_POOL_PERIODS_PER_JOIN), the receivers' grid. */
-#define POOL_GROUP ((size_t)2046 * ASYNC_DSSS_POOL_PERIODS_PER_JOIN)
+   chip (DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN), the receivers' grid. */
+#define POOL_GROUP ((size_t)2046 * DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN)
 
 static const uint8_t CODE7[7] = { 1, 1, 1, 0, 1, 0, 0 };
 
@@ -105,7 +105,7 @@ _chip_dist (double a, double b, double l)
   return d > l / 2 ? l - d : d;
 }
 
-/* create's domain: 1 to ASYNC_DSSS_POOL_MAX_RECEIVERS receivers, threads
+/* create's domain: 1 to DP_ASYNC_DSSS_POOL_MAX_RECEIVERS receivers, threads
    >= 0, and whatever a receiver refuses. Each receiver's engine runs on
    one thread. Sabotage: drop the receiver-count check -> 0 builds a pool
    of nothing; drop set_threads(1) -> each asks for a receiver's own default
@@ -116,7 +116,7 @@ _test_create_domain (void)
   uint8_t code[1023];
   dp_dsss_gold_1023 (code);
   DP_CHECK (_pool (code, 0, 0.0, 1) == NULL);
-  DP_CHECK (_pool (code, ASYNC_DSSS_POOL_MAX_RECEIVERS + 1, 0.0, 1) == NULL);
+  DP_CHECK (_pool (code, DP_ASYNC_DSSS_POOL_MAX_RECEIVERS + 1, 0.0, 1) == NULL);
   DP_CHECK (_pool (code, 2, 0.0, -1) == NULL);
   DP_CHECK (_pool (code, 2, -1.0, 1) == NULL); /* the receiver's refusal */
   DP_CHECK (dp_async_dsss_pool_create (
@@ -125,9 +125,9 @@ _test_create_domain (void)
                 100000, 0.0, 0.0, false, 0.0, 0.0, 1, true)
             == NULL);
   dp_async_dsss_pool_state_t *p
-      = _pool (code, ASYNC_DSSS_POOL_MAX_RECEIVERS, 0.0, 0);
+      = _pool (code, DP_ASYNC_DSSS_POOL_MAX_RECEIVERS, 0.0, 0);
   DP_REQUIRE (p != NULL);
-  DP_CHECK (p->n_receivers == ASYNC_DSSS_POOL_MAX_RECEIVERS);
+  DP_CHECK (p->n_receivers == DP_ASYNC_DSSS_POOL_MAX_RECEIVERS);
   dp_async_dsss_pool_destroy (p);
   /* A search over several Doppler tiles (+/-5 kHz, tiles 3 kHz apart),
      inside a pool. */
@@ -189,7 +189,7 @@ _test_create_domain (void)
     }
   DP_CHECK (dp_async_dsss_pool_get_threads (p) >= 1);
   DP_CHECK (dp_async_dsss_pool_get_threads (p)
-            <= (int)ASYNC_DSSS_POOL_MAX_RECEIVERS);
+            <= (int)DP_ASYNC_DSSS_POOL_MAX_RECEIVERS);
   DP_CHECK (dp_async_dsss_pool_get_coherent_bins (p)
             == dp_async_dsss_receiver_get_coherent_bins (p->rx[0]));
   dp_async_dsss_pool_destroy (p);
@@ -224,16 +224,16 @@ _test_two_emitters_two_holders (void)
       for (size_t i = 0; i < 3; i++)
         emitted[i] += dp_async_dsss_pool_symbols (p, i, buf, 4096);
     }
-  async_dsss_receiver_status_t st[3];
+  dp_async_dsss_receiver_status_t st[3];
   size_t                       held = 0;
   for (size_t i = 0; i < 3; i++)
     {
       st[i] = dp_async_dsss_pool_status (p, i);
-      held += st[i].state == ASYNC_DSSS_RX_REFINING
-              || st[i].state == ASYNC_DSSS_RX_TRACKING;
+      held += st[i].state == DP_ASYNC_DSSS_RX_REFINING
+              || st[i].state == DP_ASYNC_DSSS_RX_TRACKING;
     }
   DP_CHECK_MSG (held == 2, "two emitters, two holders");
-  DP_CHECK (st[2].state == ASYNC_DSSS_RX_IDLE);
+  DP_CHECK (st[2].state == DP_ASYNC_DSSS_RX_IDLE);
   DP_CHECK (_chip_dist (st[0].chip_phase, st[1].chip_phase, 1023.0) > 100.0);
   DP_CHECK (p->released_duplicate == 0);
   /* The one search is excluded from both holders; no receiver searches. */
@@ -241,8 +241,8 @@ _test_two_emitters_two_holders (void)
   for (size_t i = 0; i < 3; i++)
     DP_CHECK (dp_correlator_position (p->rx[i]->acq) == 0);
   /* The holders track and emit; the searcher never emitted. */
-  DP_CHECK (st[0].state == ASYNC_DSSS_RX_TRACKING
-            && st[1].state == ASYNC_DSSS_RX_TRACKING);
+  DP_CHECK (st[0].state == DP_ASYNC_DSSS_RX_TRACKING
+            && st[1].state == DP_ASYNC_DSSS_RX_TRACKING);
   DP_CHECK (emitted[0] > 0 && emitted[1] > 0);
   DP_CHECK (emitted[2] == 0);
   dp_async_dsss_pool_destroy (p);
@@ -275,7 +275,7 @@ _test_seeds_go_strongest_first_in_index_order (void)
   float _Complex             *x = _two_emitters (code, &n);
   dp_async_dsss_pool_state_t *p = _pool (code, 3, 0.0, 1);
   DP_REQUIRE (p && x);
-  async_dsss_receiver_status_t was[3], now[3];
+  dp_async_dsss_receiver_status_t was[3], now[3];
   float _Complex buf[1];
   for (size_t i = 0; i < 3; i++)
     was[i] = dp_async_dsss_pool_status (p, i);
@@ -290,10 +290,10 @@ _test_seeds_go_strongest_first_in_index_order (void)
       for (size_t i = 0; i < 3; i++)
         {
           now[i]              = dp_async_dsss_pool_status (p, i);
-          const int was_idle  = was[i].state == ASYNC_DSSS_RX_IDLE;
-          const int now_holds = now[i].state == ASYNC_DSSS_RX_REFINING
-                                || now[i].state == ASYNC_DSSS_RX_TRACKING;
-          idle += now[i].state == ASYNC_DSSS_RX_IDLE;
+          const int was_idle  = was[i].state == DP_ASYNC_DSSS_RX_IDLE;
+          const int now_holds = now[i].state == DP_ASYNC_DSSS_RX_REFINING
+                                || now[i].state == DP_ASYNC_DSSS_RX_TRACKING;
+          idle += now[i].state == DP_ASYNC_DSSS_RX_IDLE;
           if (was_idle && now_holds)
             {
               /* Every receiver idle before this one was seeded too. */
@@ -308,8 +308,8 @@ _test_seeds_go_strongest_first_in_index_order (void)
       /* A receiver refining at both ends of the group refined through it:
          its symbols for this push are empty (#3267, P39). */
       for (size_t i = 0; i < 3; i++)
-        if (was[i].state == ASYNC_DSSS_RX_REFINING
-            && now[i].state == ASYNC_DSSS_RX_REFINING)
+        if (was[i].state == DP_ASYNC_DSSS_RX_REFINING
+            && now[i].state == DP_ASYNC_DSSS_RX_REFINING)
           {
             refined_through++;
             quiet &= dp_async_dsss_pool_symbols (p, i, buf, 1) == 0;
@@ -382,16 +382,16 @@ _test_fractional_period_phase (double ratio)
       float _Complex none[1];
       (void)dp_async_dsss_receiver_steps (q, y + q_fed, fed - q_fed, none, 0);
       q_fed = fed;
-      double ph[ASYNC_DSSS_RX_MAX_PEAKS], dop[ASYNC_DSSS_RX_MAX_PEAKS],
-          cn0[ASYNC_DSSS_RX_MAX_PEAKS];
+      double ph[DP_ASYNC_DSSS_RX_MAX_PEAKS], dop[DP_ASYNC_DSSS_RX_MAX_PEAKS],
+          cn0[DP_ASYNC_DSSS_RX_MAX_PEAKS];
       const size_t k = dp_async_dsss_receiver_take_picks (
-          q, ph, dop, cn0, ASYNC_DSSS_RX_MAX_PEAKS);
-      async_dsss_receiver_status_t st[3];
+          q, ph, dop, cn0, DP_ASYNC_DSSS_RX_MAX_PEAKS);
+      dp_async_dsss_receiver_status_t st[3];
       size_t                       tracking = 0;
       for (size_t i = 0; i < 3; i++)
         {
           st[i] = dp_async_dsss_pool_status (p, i);
-          tracking += st[i].state == ASYNC_DSSS_RX_TRACKING;
+          tracking += st[i].state == DP_ASYNC_DSSS_RX_TRACKING;
         }
       /* No step at the hand-over: a receiver that was refining after the
          last push and tracks after this one reports the phase the refine
@@ -399,8 +399,8 @@ _test_fractional_period_phase (double ratio)
          dilation). */
       for (size_t i = 0; i < 3; i++)
         {
-          if (prev_state[i] == ASYNC_DSSS_RX_REFINING
-              && st[i].state == ASYNC_DSSS_RX_TRACKING)
+          if (prev_state[i] == DP_ASYNC_DSSS_RX_REFINING
+              && st[i].state == DP_ASYNC_DSSS_RX_TRACKING)
             {
               const double want
                   = fmod (prev_phase[i]
@@ -420,7 +420,7 @@ _test_fractional_period_phase (double ratio)
         {
           double d = 1023.0;
           for (size_t i = 0; i < 3; i++)
-            if (st[i].state == ASYNC_DSSS_RX_TRACKING)
+            if (st[i].state == DP_ASYNC_DSSS_RX_TRACKING)
               d = fmin (d, _chip_dist (ph[j], st[i].chip_phase, 1023.0));
           worst = fmax (worst, d);
           picks++;
@@ -437,7 +437,7 @@ _test_fractional_period_phase (double ratio)
             ratio, matched, picks, worst, step_worst);
   size_t held = 0;
   for (size_t i = 0; i < 3; i++)
-    held += dp_async_dsss_pool_status (p, i).state == ASYNC_DSSS_RX_TRACKING;
+    held += dp_async_dsss_pool_status (p, i).state == DP_ASYNC_DSSS_RX_TRACKING;
   DP_CHECK_MSG (held == 2, "both emitters track");
   DP_CHECK (p->released_duplicate == 0);
   dp_async_dsss_receiver_destroy (q);
@@ -536,9 +536,9 @@ _zone_run (const uint8_t *code, double ratio, double span, int deep,
       same &= hn == ho;
       for (size_t i = 0; i < 3; i++)
         {
-          const async_dsss_receiver_status_t s1
+          const dp_async_dsss_receiver_status_t s1
               = dp_async_dsss_pool_status (pn, i);
-          const async_dsss_receiver_status_t s2
+          const dp_async_dsss_receiver_status_t s2
               = dp_async_dsss_pool_status (po, i);
           same &= s1.state == s2.state && s1.chip_phase == s2.chip_phase
                   && s1.doppler_hz == s2.doppler_hz;
@@ -552,8 +552,8 @@ _zone_run (const uint8_t *code, double ratio, double span, int deep,
     }
   /* A run counts when both emitters were held by its end. */
   const int held
-      = dp_async_dsss_pool_status (po, 0).state == ASYNC_DSSS_RX_TRACKING
-        && dp_async_dsss_pool_status (po, 1).state == ASYNC_DSSS_RX_TRACKING;
+      = dp_async_dsss_pool_status (po, 0).state == DP_ASYNC_DSSS_RX_TRACKING
+        && dp_async_dsss_pool_status (po, 1).state == DP_ASYNC_DSSS_RX_TRACKING;
   if (held)
     (*compared)++;
   DP_CHECK_MSG (same, "the whole-Doppler zone changed an outcome");
@@ -889,12 +889,12 @@ _test_zone_keeps_a_neighbour_past_the_key (void)
   const size_t blk = 1023 * POOL_SPC;
   for (size_t pos = 0; pos < n; pos += blk)
     (void)dp_async_dsss_pool_push (p, a + pos, n - pos < blk ? n - pos : blk);
-  async_dsss_receiver_status_t st[3];
+  dp_async_dsss_receiver_status_t st[3];
   size_t                       held = 0;
   for (size_t i = 0; i < 3; i++)
     {
       st[i] = dp_async_dsss_pool_status (p, i);
-      held += st[i].state == ASYNC_DSSS_RX_TRACKING;
+      held += st[i].state == DP_ASYNC_DSSS_RX_TRACKING;
     }
   DP_CHECK_MSG (held == 2, "both emitters 1.5 chips apart are held");
   DP_CHECK (_chip_dist (st[0].chip_phase, st[1].chip_phase, 1023.0) > 1.0);
@@ -968,13 +968,13 @@ _test_zone_seeds_no_ghost (void)
             int busy = 0;
             for (size_t i = 0; i < 3; i++)
               busy += dp_async_dsss_pool_status (p, i).state
-                      != ASYNC_DSSS_RX_IDLE;
+                      != DP_ASYNC_DSSS_RX_IDLE;
             others |= busy > (with_w ? 2 : 1);
           }
         int held = 0;
         for (size_t i = 0; i < 3; i++)
           held += dp_async_dsss_pool_status (p, i).state
-                  == ASYNC_DSSS_RX_TRACKING;
+                  == DP_ASYNC_DSSS_RX_TRACKING;
         if (lvl == 2)
           DP_CHECK_MSG (held == 2, "S and W 12 dB apart are both held");
         else
@@ -1025,9 +1025,9 @@ _test_search_runs_once (void)
       (void)dp_async_dsss_pool_push (p, x + pos, blk);
       periods++;
       const int both
-          = dp_async_dsss_pool_status (p, 0).state == ASYNC_DSSS_RX_TRACKING
+          = dp_async_dsss_pool_status (p, 0).state == DP_ASYNC_DSSS_RX_TRACKING
             && dp_async_dsss_pool_status (p, 1).state
-                   == ASYNC_DSSS_RX_TRACKING;
+                   == DP_ASYNC_DSSS_RX_TRACKING;
       if (both && !both_at)
         {
           both_at     = periods;
@@ -1037,10 +1037,10 @@ _test_search_runs_once (void)
     }
   DP_REQUIRE_MSG (both_at > 0, "both emitters held");
   /* A long run past it: at least two controller steps (it runs once a
-     group of ASYNC_DSSS_POOL_PERIODS_PER_JOIN periods), so the search
+     group of DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN periods), so the search
      would have been fed again at least once more if the rule did not stop
      it. */
-  DP_CHECK (periods >= both_at + 2 * (size_t)ASYNC_DSSS_POOL_PERIODS_PER_JOIN);
+  DP_CHECK (periods >= both_at + 2 * (size_t)DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN);
   for (size_t i = 0; i < 2; i++)
     DP_CHECK (dp_correlator_position (p->rx[i]->acq) == 0);
   DP_CHECK_MSG (p->search_periods == count_then,
@@ -1082,7 +1082,7 @@ _test_duplicates_keep_the_first (void)
                       == DP_OK);
           (void)dp_async_dsss_pool_push (p, z, POOL_GROUP);
           DP_REQUIRE (dp_async_dsss_pool_status (p, 1).state
-                      == ASYNC_DSSS_RX_REFINING);
+                      == DP_ASYNC_DSSS_RX_REFINING);
           DP_REQUIRE (dp_async_dsss_receiver_seed (r0, 100.5, 0.0, 60.0)
                       == DP_OK);
           expect_keeper = 1;
@@ -1101,10 +1101,10 @@ _test_duplicates_keep_the_first (void)
       DP_CHECK (p->released_duplicate == before + 1);
       const size_t loser = 1 - expect_keeper;
       DP_CHECK_MSG (dp_async_dsss_pool_status (p, expect_keeper).state
-                        == ASYNC_DSSS_RX_REFINING,
+                        == DP_ASYNC_DSSS_RX_REFINING,
                     "the keeper is still refining");
       DP_CHECK_MSG (dp_async_dsss_pool_status (p, loser).state
-                        == ASYNC_DSSS_RX_IDLE,
+                        == DP_ASYNC_DSSS_RX_IDLE,
                     "the loser is reset");
       /* The search now excludes the keeper's phase, the one holder. */
       DP_CHECK (dp_async_dsss_receiver_get_n_exclusions (p->search) == 1);
@@ -1175,7 +1175,7 @@ _test_lost_is_released (void)
   for (size_t pos = pre; pos < n; pos += te)
     (void)dp_async_dsss_pool_push (p, x + pos, n - pos < te ? n - pos : te);
   DP_REQUIRE (dp_async_dsss_pool_status (p, 0).state
-              == ASYNC_DSSS_RX_TRACKING);
+              == DP_ASYNC_DSSS_RX_TRACKING);
   int searched_again = 0;
   for (size_t pos = 0; pos < tail_n && !searched_again; pos += 1024)
     {
@@ -1183,12 +1183,12 @@ _test_lost_is_released (void)
           p, off + pos, tail_n - pos < 1024 ? tail_n - pos : 1024);
       /* The controller runs right after every whole group, and status()
          is as of the last one, so lost is never what it reads. */
-      DP_CHECK (dp_async_dsss_pool_status (p, 0).state != ASYNC_DSSS_RX_LOST);
+      DP_CHECK (dp_async_dsss_pool_status (p, 0).state != DP_ASYNC_DSSS_RX_LOST);
       searched_again = p->released_lost > 0;
     }
   DP_CHECK_MSG (searched_again, "the lost receiver was released");
   DP_CHECK (p->released_lost == 1);
-  DP_CHECK (dp_async_dsss_pool_status (p, 0).state != ASYNC_DSSS_RX_TRACKING);
+  DP_CHECK (dp_async_dsss_pool_status (p, 0).state != DP_ASYNC_DSSS_RX_TRACKING);
   dp_async_dsss_pool_destroy (p);
   free (off);
   free (x);
@@ -1236,17 +1236,17 @@ _test_false_alarm_seed_is_declined (void)
     {
       (void)dp_async_dsss_pool_push (
           p, x + pos, n - pos < POOL_GROUP ? n - pos : POOL_GROUP);
-      const async_dsss_receiver_status_t s1 = dp_async_dsss_pool_status (p, 1);
+      const dp_async_dsss_receiver_status_t s1 = dp_async_dsss_pool_status (p, 1);
       declined                              = s1.refused_hits > 0;
-      idle_then = declined && s1.state == ASYNC_DSSS_RX_IDLE;
+      idle_then = declined && s1.state == DP_ASYNC_DSSS_RX_IDLE;
     }
   /* The holder was still refining beside it: the rest of the stream is the
      time it has to lock. */
   for (; pos < n; pos += POOL_GROUP)
     (void)dp_async_dsss_pool_push (
         p, x + pos, n - pos < POOL_GROUP ? n - pos : POOL_GROUP);
-  const async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
-  const int holder_kept = s0.state == ASYNC_DSSS_RX_TRACKING && s0.code_locked;
+  const dp_async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
+  const int holder_kept = s0.state == DP_ASYNC_DSSS_RX_TRACKING && s0.code_locked;
   DP_CHECK_MSG (p->released_duplicate == 0,
                 "the duplicate pass never counts the seed as the holder");
   DP_CHECK_MSG (declined, "the refine declines the seed");
@@ -1287,12 +1287,12 @@ _test_declined_seed_is_idle_again (void)
               == DP_OK);
   size_t pos = 0;
   for (; pos < pre
-         && dp_async_dsss_pool_status (p, 0).state == ASYNC_DSSS_RX_REFINING;
+         && dp_async_dsss_pool_status (p, 0).state == DP_ASYNC_DSSS_RX_REFINING;
        pos += POOL_GROUP)
     (void)dp_async_dsss_pool_push (p, x + pos, POOL_GROUP);
   DP_REQUIRE_MSG (pos < pre, "the refine decided on noise alone");
-  const async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
-  DP_CHECK_MSG (s0.state == ASYNC_DSSS_RX_IDLE, "the declined seed is idle");
+  const dp_async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
+  DP_CHECK_MSG (s0.state == DP_ASYNC_DSSS_RX_IDLE, "the declined seed is idle");
   DP_CHECK (s0.refused_hits == 1);
   DP_CHECK (p->released_lost == 0 && p->released_duplicate == 0
             && p->released_ghost == 0);
@@ -1301,9 +1301,9 @@ _test_declined_seed_is_idle_again (void)
   size_t holders = 0, locked = 0;
   for (size_t i = 0; i < 2; i++)
     {
-      const async_dsss_receiver_status_t st = dp_async_dsss_pool_status (p, i);
-      holders += st.state == ASYNC_DSSS_RX_TRACKING;
-      locked += st.state == ASYNC_DSSS_RX_TRACKING && st.code_locked;
+      const dp_async_dsss_receiver_status_t st = dp_async_dsss_pool_status (p, i);
+      holders += st.state == DP_ASYNC_DSSS_RX_TRACKING;
+      locked += st.state == DP_ASYNC_DSSS_RX_TRACKING && st.code_locked;
     }
   DP_CHECK_MSG (holders == 1 && locked == 1,
                 "the emitter that came later is found and held, once");
@@ -1368,7 +1368,7 @@ _test_search_restarts_and_names_survive (void)
           (void)dp_async_dsss_pool_push (p, x + pos + POOL_GROUP, POOL_GROUP);
           DP_CHECK (p->searching);
           DP_CHECK (p->search_periods
-                    == before + ASYNC_DSSS_POOL_PERIODS_PER_JOIN);
+                    == before + DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN);
           DP_REQUIRE_MSG (stop_pos > 0,
                           "the search was fed before it stopped");
           DP_CHECK_MSG (dp_correlator_position (p->search->acq) == fresh_pos,
@@ -1425,12 +1425,12 @@ _test_reacquire_releases_itself (void)
           (void)dp_async_dsss_pool_push (p, x + pos, POOL_GROUP);
           for (size_t i = 0; i < 2; i++)
             {
-              const async_dsss_receiver_status_t s
+              const dp_async_dsss_receiver_status_t s
                   = dp_async_dsss_pool_status (p, i);
-              lost_read += s.state == ASYNC_DSSS_RX_LOST;
-              if (tracked[i] && s.state == ASYNC_DSSS_RX_IDLE && idle_rx < 0)
+              lost_read += s.state == DP_ASYNC_DSSS_RX_LOST;
+              if (tracked[i] && s.state == DP_ASYNC_DSSS_RX_IDLE && idle_rx < 0)
                 idle_rx = (int)i;
-              if (s.state == ASYNC_DSSS_RX_TRACKING && !tracked[i])
+              if (s.state == DP_ASYNC_DSSS_RX_TRACKING && !tracked[i])
                 {
                   tracked[i]  = 1;
                   seed_cn0[i] = s.cn0_dbhz_est;
@@ -1490,7 +1490,7 @@ _test_borrowed_lock_lasts_one_chain (void)
     for (size_t at = 0; at + POOL_GROUP <= n && !derived; at += POOL_GROUP)
       {
         (void)dp_async_dsss_pool_push (c, x + at, POOL_GROUP);
-        if (c->rx[0]->state == ASYNC_DSSS_RX_TRACKING)
+        if (c->rx[0]->state == DP_ASYNC_DSSS_RX_TRACKING)
           derived = c->rx[0]->dll->n_looks;
       }
     dp_async_dsss_pool_destroy (c);
@@ -1503,12 +1503,12 @@ _test_borrowed_lock_lasts_one_chain (void)
   for (; pos + POOL_GROUP <= n; pos += POOL_GROUP)
     {
       (void)dp_async_dsss_pool_push (p, x + pos, POOL_GROUP);
-      if (r0->state == ASYNC_DSSS_RX_TRACKING
-          && r1->state == ASYNC_DSSS_RX_TRACKING)
+      if (r0->state == DP_ASYNC_DSSS_RX_TRACKING
+          && r1->state == DP_ASYNC_DSSS_RX_TRACKING)
         break;
     }
-  DP_REQUIRE_MSG (r0->state == ASYNC_DSSS_RX_TRACKING
-                      && r1->state == ASYNC_DSSS_RX_TRACKING,
+  DP_REQUIRE_MSG (r0->state == DP_ASYNC_DSSS_RX_TRACKING
+                      && r1->state == DP_ASYNC_DSSS_RX_TRACKING,
                   "both receivers track");
   DP_CHECK_MSG (r1->dll->n_looks == derived,
                 "a lock set on an idle receiver never reaches its chain");
@@ -1520,11 +1520,11 @@ _test_borrowed_lock_lasts_one_chain (void)
       pos += POOL_GROUP;
       (void)dp_async_dsss_pool_push (p, x + pos, POOL_GROUP);
     }
-  DP_CHECK_MSG (r0->state == ASYNC_DSSS_RX_TRACKING && r0->dll->n_looks == odd,
+  DP_CHECK_MSG (r0->state == DP_ASYNC_DSSS_RX_TRACKING && r0->dll->n_looks == odd,
                 "a lock set while tracking lasts while it tracks");
   /* A fresh seed on the same emitter: the next hand-over's chain is the
      derived one. */
-  const async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
+  const dp_async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
   dp_async_dsss_receiver_reset (r0);
   DP_REQUIRE (dp_async_dsss_receiver_seed (r0, s0.chip_phase, s0.doppler_hz,
                                            s0.cn0_dbhz_est)
@@ -1532,10 +1532,10 @@ _test_borrowed_lock_lasts_one_chain (void)
   for (pos += POOL_GROUP; pos + POOL_GROUP <= n; pos += POOL_GROUP)
     {
       (void)dp_async_dsss_pool_push (p, x + pos, POOL_GROUP);
-      if (r0->state == ASYNC_DSSS_RX_TRACKING)
+      if (r0->state == DP_ASYNC_DSSS_RX_TRACKING)
         break;
     }
-  DP_REQUIRE_MSG (r0->state == ASYNC_DSSS_RX_TRACKING,
+  DP_REQUIRE_MSG (r0->state == DP_ASYNC_DSSS_RX_TRACKING,
                   "receiver 0 tracks again");
   DP_CHECK_MSG (r0->dll->n_looks == derived,
                 "the next hand-over builds the derived lock");
@@ -1576,13 +1576,13 @@ _test_release_latency (void)
   DP_REQUIRE (dp_async_dsss_receiver_seed (p->rx[0], 0.0, 0.0, cn0) == DP_OK);
   for (size_t pos = pre; pos + te <= n; pos += te)
     (void)dp_async_dsss_pool_push (p, x + pos, te);
-  DP_REQUIRE (p->rx[0]->state == ASYNC_DSSS_RX_TRACKING);
+  DP_REQUIRE (p->rx[0]->state == DP_ASYNC_DSSS_RX_TRACKING);
   const size_t g         = p->group;
   int          seen_lost = 0;
   for (size_t k = 0; (k + 1) * g <= tail_n && !p->released_lost; k++)
     {
       (void)dp_async_dsss_pool_push (p, off + k * g, g);
-      seen_lost |= p->rx[0]->state == ASYNC_DSSS_RX_LOST;
+      seen_lost |= p->rx[0]->state == DP_ASYNC_DSSS_RX_LOST;
     }
   DP_REQUIRE_MSG (p->released_lost == 1, "the lost receiver was released");
   DP_CHECK_MSG (!seen_lost, "the step that ends the group it entered lost "
@@ -1663,7 +1663,7 @@ _test_state_round_trip (void)
   /* Mid-period, so the blob carries a part-filled carry, with the release
      on and B leaving after the split. */
   const size_t half = 250000 + 777;
-  DP_REQUIRE (half % (1023 * POOL_SPC * ASYNC_DSSS_POOL_PERIODS_PER_JOIN) != 0
+  DP_REQUIRE (half % (1023 * POOL_SPC * DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN) != 0
               && half < CI_B_OFF);
   dp_async_dsss_pool_state_t *a = _pool (code, 3, CI_CONFIRM_S, 2);
   dp_async_dsss_pool_state_t *b = _pool (code, 3, CI_CONFIRM_S, 1);
@@ -1671,7 +1671,7 @@ _test_state_round_trip (void)
   DP_REQUIRE (a && b && c);
   (void)dp_async_dsss_pool_push (a, x, half);
   DP_REQUIRE (a->carry_len
-              == half % (1023 * POOL_SPC * ASYNC_DSSS_POOL_PERIODS_PER_JOIN));
+              == half % (1023 * POOL_SPC * DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN));
   const size_t   bytes = dp_async_dsss_pool_state_bytes (a);
   unsigned char *blob  = malloc (bytes);
   dp_async_dsss_pool_get_state (a, blob);
@@ -1806,7 +1806,7 @@ _test_telemetry_one_producer (void)
   DP_CHECK (p->rx[0]->tlm == NULL && p->rx[1]->tlm == NULL);
   DP_CHECK (dp_async_dsss_pool_set_threads (p, 2) == DP_OK);
   DP_CHECK (dp_async_dsss_pool_status (p, 2).state
-            == ASYNC_DSSS_POOL_NO_RECEIVER);
+            == DP_ASYNC_DSSS_POOL_NO_RECEIVER);
   float _Complex buf[4];
   DP_CHECK (dp_async_dsss_pool_symbols (p, 2, buf, 4) == 0);
   dp_async_dsss_pool_destroy (p);
@@ -1869,7 +1869,7 @@ _test_reset_and_threads (void)
             && p->released_lost == 0);
   for (size_t i = 0; i < 3; i++)
     {
-      DP_CHECK (dp_async_dsss_pool_status (p, i).state == ASYNC_DSSS_RX_IDLE);
+      DP_CHECK (dp_async_dsss_pool_status (p, i).state == DP_ASYNC_DSSS_RX_IDLE);
       DP_CHECK (dp_async_dsss_receiver_get_n_exclusions (p->rx[i]) == 0);
       DP_CHECK (dp_async_dsss_receiver_get_rank (p->rx[i]) == 0);
     }
@@ -1920,8 +1920,8 @@ _test_reset_and_restore_edges (void)
      field, not memcmp: the record has padding after `state`, whose bytes
      are unspecified. */
   {
-    const async_dsss_receiver_status_t z = dp_async_dsss_pool_status (p, 3);
-    DP_CHECK_MSG (z.state == ASYNC_DSSS_POOL_NO_RECEIVER && z.doppler_hz == 0.0
+    const dp_async_dsss_receiver_status_t z = dp_async_dsss_pool_status (p, 3);
+    DP_CHECK_MSG (z.state == DP_ASYNC_DSSS_POOL_NO_RECEIVER && z.doppler_hz == 0.0
                       && z.chip_phase == 0.0 && z.code_rate == 0.0
                       && z.cn0_dbhz_est == 0.0 && z.code_locked == 0
                       && z.symbol_locked == 0 && z.lock_metric == 0.0
@@ -2005,7 +2005,7 @@ _test_reset_and_restore_edges (void)
 }
 
 /* Chunk invariance (dp_chunk_inv.h): the controller acts at group
-   positions of the stream (ASYNC_DSSS_POOL_PERIODS_PER_JOIN code periods,
+   positions of the stream (DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN code periods,
    on the grid counted from create), so how the stream is cut into pushes
    changes nothing. One spec per holder, each comparing that receiver's
    symbols, on the two-emitter stream through the hand-offs, the duplicate
@@ -2118,10 +2118,10 @@ _test_ghost_test_edges (void)
   DP_REQUIRE (p != NULL);
   const size_t w = p->ghost_window;
   DP_REQUIRE (w == 600 && fabs (p->lattice_hz - 1500.0) < 1e-9);
-  const double eps = ASYNC_DSSS_POOL_GHOST_EPS_HZ;
-  const double sd  = ASYNC_DSSS_POOL_GHOST_STILL_HZ;
+  const double eps = DP_ASYNC_DSSS_POOL_GHOST_EPS_HZ;
+  const double sd  = DP_ASYNC_DSSS_POOL_GHOST_STILL_HZ;
   /* The most locked steps a ghost may hold: strictly below the fraction. */
-  const size_t lk = (size_t)ceil (ASYNC_DSSS_POOL_GHOST_LOCK_FRAC * w) - 1;
+  const size_t lk = (size_t)ceil (DP_ASYNC_DSSS_POOL_GHOST_LOCK_FRAC * w) - 1;
   /* delta = k lattice steps plus eps_frac of eps; jitter jit_frac of
      the stillness limit; lock_extra more locked steps than a ghost may
      hold. */
@@ -2275,12 +2275,12 @@ _g415_scene_seeded (const uint8_t *code, uint32_t seed, double cn0, int k,
       DP_REQUIRE (p->carry_len == 0);
       pos += want;
       const double                       t  = (double)pos / DP_CCSDS_415_FS;
-      const async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
-      const async_dsss_receiver_status_t s1 = dp_async_dsss_pool_status (p, 1);
+      const dp_async_dsss_receiver_status_t s0 = dp_async_dsss_pool_status (p, 0);
+      const dp_async_dsss_receiver_status_t s1 = dp_async_dsss_pool_status (p, 1);
       if (t_seed < 0.0)
         {
-          if (t >= 0.5 && s0.state == ASYNC_DSSS_RX_TRACKING && s0.code_locked
-              && s1.state == ASYNC_DSSS_RX_IDLE)
+          if (t >= 0.5 && s0.state == DP_ASYNC_DSSS_RX_TRACKING && s0.code_locked
+              && s1.state == DP_ASYNC_DSSS_RX_IDLE)
             {
               DP_REQUIRE (dp_async_dsss_receiver_seed (
                               p->rx[1],
@@ -2301,7 +2301,7 @@ _g415_scene_seeded (const uint8_t *code, uint32_t seed, double cn0, int k,
             break;
           continue;
         }
-      if (s1.state == ASYNC_DSSS_RX_TRACKING)
+      if (s1.state == DP_ASYNC_DSSS_RX_TRACKING)
         {
           out->tracked = 1;
           out->df_end  = s1.doppler_hz - s0.doppler_hz;
@@ -2310,9 +2310,9 @@ _g415_scene_seeded (const uint8_t *code, uint32_t seed, double cn0, int k,
           out->sym_up += s1.symbol_locked != 0;
           out->both_down += !s1.code_locked && !s1.symbol_locked;
         }
-      if (s1.state != ASYNC_DSSS_RX_IDLE && t - t_seed <= tmax_s)
+      if (s1.state != DP_ASYNC_DSSS_RX_IDLE && t - t_seed <= tmax_s)
         continue;
-      out->held = s1.state == ASYNC_DSSS_RX_TRACKING && p->released_lost == 0
+      out->held = s1.state == DP_ASYNC_DSSS_RX_TRACKING && p->released_lost == 0
                   && p->released_ghost == 0 && p->released_duplicate == 0;
       if (!out->held || gone_s <= 0.0)
         break;
@@ -2399,9 +2399,9 @@ _ghost_over_a_seed (dp_async_dsss_pool_state_t *p, uint32_t seed)
   printf ("ghost over A, seed %u: code lock %zu of %zu (limit %.0f%%); "
           "carrier %.1f Hz off, %.2f Hz from k = %.0f (limit %.1f), spread "
           "%.2f Hz (limit %.1f); A's ghost by the ghost test: %s\n",
-          seed, n, w, 100.0 * ASYNC_DSSS_POOL_GHOST_LOCK_FRAC, m,
-          fabs (m - k * p->lattice_hz), k, ASYNC_DSSS_POOL_GHOST_EPS_HZ,
-          sqrt (v / (double)w), ASYNC_DSSS_POOL_GHOST_STILL_HZ,
+          seed, n, w, 100.0 * DP_ASYNC_DSSS_POOL_GHOST_LOCK_FRAC, m,
+          fabs (m - k * p->lattice_hz), k, DP_ASYNC_DSSS_POOL_GHOST_EPS_HZ,
+          sqrt (v / (double)w), DP_ASYNC_DSSS_POOL_GHOST_STILL_HZ,
           g ? "yes" : "no");
   return g;
 }
@@ -2436,9 +2436,9 @@ _test_ghost_parent_is_the_stronger (void)
       if (premise)
         {
           DP_CHECK (dp_async_dsss_pool_status (p, 0).state
-                    == ASYNC_DSSS_RX_TRACKING);
+                    == DP_ASYNC_DSSS_RX_TRACKING);
           DP_CHECK (dp_async_dsss_pool_status (p, 1).state
-                    == ASYNC_DSSS_RX_TRACKING);
+                    == DP_ASYNC_DSSS_RX_TRACKING);
         }
       dp_async_dsss_pool_destroy (p);
       if (premise)
@@ -2501,8 +2501,8 @@ _test_ghost_is_released (void)
   DP_CHECK_MSG (p->released_ghost == 1, "the ghost was released");
   DP_CHECK (p->released_duplicate == 0);
   DP_CHECK (p->released_lost == 0);
-  DP_CHECK (dp_async_dsss_pool_status (p, 0).state == ASYNC_DSSS_RX_TRACKING);
-  DP_CHECK (dp_async_dsss_pool_status (p, 1).state == ASYNC_DSSS_RX_IDLE);
+  DP_CHECK (dp_async_dsss_pool_status (p, 0).state == DP_ASYNC_DSSS_RX_TRACKING);
+  DP_CHECK (dp_async_dsss_pool_status (p, 1).state == DP_ASYNC_DSSS_RX_IDLE);
   DP_CHECK (p->hist_len[1] == 0);
   DP_REQUIRE_MSG (p->hist_len[0] == p->ghost_window,
                   "receiver 0's ring is full: the forgeries below rest on it");
@@ -2515,7 +2515,7 @@ _test_ghost_is_released (void)
      checks, and is refused. Sabotage: drop any one check -> its row
      restores. Layout: header, the 10 extra fields (hist_pos the eighth,
      then the search's two), the carry (a group:
-     ASYNC_DSSS_POOL_PERIODS_PER_JOIN periods, not one), then the lengths, the
+     DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN periods, not one), then the lengths, the
      carrier rings and the code-lock rings. */
   {
     const size_t w     = p->ghost_window,
@@ -2600,7 +2600,7 @@ _distinct_pair (const uint8_t *code, double cn0_b, double df_b, size_t delay)
   for (size_t pos = 0; pos + te <= n; pos += te)
     {
       (void)dp_async_dsss_pool_push (p, a + pos, te);
-      if (!seeded && p->rx[0]->state == ASYNC_DSSS_RX_TRACKING)
+      if (!seeded && p->rx[0]->state == DP_ASYNC_DSSS_RX_TRACKING)
         seeded
             = dp_async_dsss_receiver_seed (p->rx[1], ph_b, 200.0 + df_b, cn0_b)
               == DP_OK;
@@ -2619,8 +2619,8 @@ _distinct_pair (const uint8_t *code, double cn0_b, double df_b, size_t delay)
       memcpy (p->car_hist + w, car, w * sizeof *car);
     }
   r.kept = p->released_ghost == 0 && p->released_duplicate == 0
-           && dp_async_dsss_pool_status (p, 0).state == ASYNC_DSSS_RX_TRACKING
-           && dp_async_dsss_pool_status (p, 1).state == ASYNC_DSSS_RX_TRACKING;
+           && dp_async_dsss_pool_status (p, 0).state == DP_ASYNC_DSSS_RX_TRACKING
+           && dp_async_dsss_pool_status (p, 1).state == DP_ASYNC_DSSS_RX_TRACKING;
   dp_async_dsss_pool_destroy (p);
   free (a);
   free (b);
@@ -2634,7 +2634,7 @@ _distinct_pair (const uint8_t *code, double cn0_b, double df_b, size_t delay)
    carrier test and is kept by its code lock; a weaker one on its own
    carrier (46 dB-Hz, just handed off, its code lock still low) passes the
    code-lock test and is kept by its carrier. The controller reads the
-   rings once a group (ASYNC_DSSS_POOL_PERIODS_PER_JOIN periods), so this
+   rings once a group (DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN periods), so this
    probe asks at 1/16 of the steps a per-period controller did, and the
    weak one must still be low at one of them: at 16 periods a group it is
    on 10 of 10 noise draws up to 46 dB-Hz and 9 of 10 at 47 (10 of 10 to
@@ -2685,7 +2685,7 @@ _test_nested_trace_version_refused (void)
   (void)dp_async_dsss_pool_push (p, x, 4096);
   DP_STATE_NESTED_VERSION_TEST (
       dp_async_dsss_pool, p, (void)dp_async_dsss_pool_push (p, x + 4096, 4096),
-      ACC_TRACE_STATE_MAGIC, 2u, 4, 1);
+      DP_ACC_TRACE_STATE_MAGIC, 2u, 4, 1);
   dp_async_dsss_pool_destroy (p);
   free (x);
   return 0;
@@ -2693,7 +2693,7 @@ _test_nested_trace_version_refused (void)
 
 /* The pool hands `refine` to every receiver it builds, the search's
  * included, and so refuses what the receiver refuses: refine false under a
- * search ASYNC_DSSS_RX_NO_REFINE_MIN_BINS deep. CODE7 at 1 Mchip/s and 3
+ * search DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS deep. CODE7 at 1 Mchip/s and 3
  * samples a chip: no code-only window is D = 1, and 2 ms is D = 140.
  *
  * Sabotages: the pool passing true whatever it is given -> the D = 1 row
@@ -2902,7 +2902,7 @@ _test_the_ccsds415_pool_refuses_with_its_cause (void)
     { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, -1.0, 1, 11e6,
       "lost_confirm_s" },
     { DP_CCSDS_415_SF, 0, DP_CCSDS_415_FC_LO, 0.4, 1, 11e6, "n_receivers" },
-    { DP_CCSDS_415_SF, ASYNC_DSSS_POOL_MAX_RECEIVERS + 1, DP_CCSDS_415_FC_LO,
+    { DP_CCSDS_415_SF, DP_ASYNC_DSSS_POOL_MAX_RECEIVERS + 1, DP_CCSDS_415_FC_LO,
       0.4, 1, 11e6, "n_receivers" },
     { DP_CCSDS_415_SF, 2, DP_CCSDS_415_FC_LO, 0.4, -1, 11e6, "threads" },
   };
@@ -2963,7 +2963,7 @@ _test_a_pool_row_is_a_lone_receivers_stream (void)
       if (twinned)
         {
           size_t k = 0;
-          for (size_t j = 0; j < ASYNC_DSSS_POOL_PERIODS_PER_JOIN; j++)
+          for (size_t j = 0; j < DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN; j++)
             {
               const size_t cap
                   = dp_async_dsss_receiver_steps_max_out (twin, per);
@@ -2974,11 +2974,11 @@ _test_a_pool_row_is_a_lone_receivers_stream (void)
           const size_t m = dp_async_dsss_pool_symbols (p, 0, row, 4096);
           same &= m == k && memcmp (row, got, k * sizeof *row) == 0;
           compared += k;
-          handed_over |= twin->state == ASYNC_DSSS_RX_TRACKING;
+          handed_over |= twin->state == DP_ASYNC_DSSS_RX_TRACKING;
           if (!same)
             break;
         }
-      else if (p->rx[0]->state == ASYNC_DSSS_RX_REFINING)
+      else if (p->rx[0]->state == DP_ASYNC_DSSS_RX_REFINING)
         {
           const size_t sz   = dp_async_dsss_receiver_state_bytes (p->rx[0]);
           uint8_t     *blob = malloc (sz);
@@ -3033,7 +3033,7 @@ _test_rows_follow_a_borrowed_grid (void)
                   "0's (the premise)");
   (void)dp_async_dsss_pool_push (p, z, POOL_GROUP);
   const size_t calls
-      = POOL_GROUP / p->period + 2 * ASYNC_DSSS_POOL_PERIODS_PER_JOIN;
+      = POOL_GROUP / p->period + 2 * DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN;
   DP_CHECK_MSG (p->sym_cap >= calls * r1->hold_cap,
                 "a row holds the push's calls at the largest store");
   dp_async_dsss_pool_destroy (p);
@@ -3064,7 +3064,7 @@ _test_idle_pool_searches_once (void)
       DP_REQUIRE (g != NULL && x != NULL);
       uint64_t pushed = 0;
       /* Whole control groups: the search is fed a group at a time. */
-      for (size_t r = 0; r < 4 * (size_t)ASYNC_DSSS_POOL_PERIODS_PER_JOIN;
+      for (size_t r = 0; r < 4 * (size_t)DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN;
            r++, pushed += blk)
         {
           (void)dp_awgn_generate (g, blk, x, blk);
@@ -3075,8 +3075,8 @@ _test_idle_pool_searches_once (void)
                     "the search ran more or fewer periods than were fed");
       for (size_t i = 0; i < ns[k]; i++)
         {
-          async_dsss_receiver_status_t st = dp_async_dsss_pool_status (p, i);
-          DP_CHECK (st.state == ASYNC_DSSS_RX_IDLE);
+          dp_async_dsss_receiver_status_t st = dp_async_dsss_pool_status (p, i);
+          DP_CHECK (st.state == DP_ASYNC_DSSS_RX_IDLE);
           DP_CHECK (st.state_samples == pushed - p->carry_len);
           DP_CHECK (dp_correlator_position (p->rx[i]->acq) == 0);
         }

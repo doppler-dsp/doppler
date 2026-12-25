@@ -64,7 +64,7 @@
  * acq has absorbed the whole chunk, offering it the rest again after every
  * call, so a smaller array means more iterations and nothing else.
  */
-#define BURST_CAPTURE_HITS 16u
+#define DP_BURST_CAPTURE_HITS 16u
 
 /**
  * Refine's Doppler cells per native bin at depth `reps`: twice acquisition's
@@ -73,7 +73,7 @@
  * Zadoff-Chu 127 x 8, 2 cells a bin chose the wrong period for 45 of 656
  * engine hits at D = 5, 4 for 26, and 8 for 25 (doppler#1502).
  */
-#define BURST_CAPTURE_REFINE_INTERP 4u
+#define DP_BURST_CAPTURE_REFINE_INTERP 4u
 
 /**
  * Distinct code phases a pending burst remembers for refine to score. Two
@@ -82,14 +82,14 @@
  * burst. A phase past the cap is not recorded, and refine then behaves as
  * it did before phases were kept.
  */
-#define BURST_CAPTURE_MAX_PHASES 4u
+#define DP_BURST_CAPTURE_MAX_PHASES 4u
 
 /** Extra Doppler cells refine scores at the other alias when a cell sits
  *  at the edge of the native span (doppler#1519). */
-#define BURST_CAPTURE_EDGE_TWINS 4u
+#define DP_BURST_CAPTURE_EDGE_TWINS 4u
 
 /** @brief State blob magic — a wrong blob is rejected, not reinterpreted. */
-#define BURST_CAPTURE_STATE_MAGIC DP_FOURCC ('B', 'C', 'A', 'P')
+#define DP_BURST_CAPTURE_STATE_MAGIC DP_FOURCC ('B', 'C', 'A', 'P')
 /** @brief State blob layout version. 7: the search's child blob is the
  *  correlator's search flavor ('CORL', the flavor word first; doppler#2752
  *  step 3.4b), not acq's 'ACQR'. 6: every queued burst and the last
@@ -98,7 +98,7 @@
  *  burst still needed it, not refused input (doppler#2015). An older blob is
  *  refused rather than carried over: a v5 blob, written by v0.66.0 through
  *  v0.71.0, is restored by the release that wrote it. */
-#define BURST_CAPTURE_STATE_VERSION 7u
+#define DP_BURST_CAPTURE_STATE_VERSION 7u
 
 #ifdef __cplusplus
 extern "C" {
@@ -145,7 +145,7 @@ typedef struct
                             docs/design/burst-capture.md).
                             Appended last, so positional initialisers do
                             not shift (doppler#2219). */
-} burst_capture_event_t;
+} dp_burst_capture_event_t;
 
 /**
  * @brief One raw detection, as the search reported it.
@@ -173,7 +173,7 @@ typedef struct
   double   cn0_dbhz;   /**< C/N0 estimate from the hit, dB-Hz.         */
   double   test_stat;  /**< The CFAR gating statistic, peak over noise.   */
   double   peak_mag;   /**< Raw CFAR peak magnitude.                      */
-} burst_capture_detection_t;
+} dp_burst_capture_detection_t;
 
 /**
  * @brief One detection between acquisition and emission.
@@ -202,7 +202,7 @@ typedef struct
                             payload does. The raw peak measures what the
                             comparison actually means, how much preamble the
                             frame holds.                                   */
-  uint32_t phase[BURST_CAPTURE_MAX_PHASES]; /**< Distinct code phases
+  uint32_t phase[DP_BURST_CAPTURE_MAX_PHASES]; /**< Distinct code phases
                             (epoch mod period) among the detections merged
                             into this burst, the anchor's first. Refine
                             scores every one: at the edge of the native
@@ -220,7 +220,7 @@ typedef struct
                             whatever is still shadowed (doppler#1181).      */
   double   doppler_rate_hz_s; /**< Refine's winning rate hypothesis, Hz/s;
                             valid once `refined` (doppler#2219).           */
-} burst_capture_pending_t;
+} dp_burst_capture_pending_t;
 
 /**
  * @brief BurstCapture state.
@@ -287,7 +287,7 @@ typedef struct
   size_t max_cells;         /**< Doppler cells refine can need: the most an
                                  engine bin spans at depth `reps`, which is
                                  at D = 1 -- `2 * ceil(reps *
-                                 BURST_CAPTURE_REFINE_INTERP / 2) + 3`, plus
+                                 DP_BURST_CAPTURE_REFINE_INTERP / 2) + 3`, plus
                                  the cells a rate hypothesis shifts the
                                  preamble's Doppler by, per side, when the
                                  engine searches rates.                   */
@@ -359,7 +359,7 @@ typedef struct
    * detection whose history is gone is swept, counted in `dropped` unless
    * it was shadowed. That is what bounds retention (see the trim rule in the
    * implementation). */
-  burst_capture_pending_t *q; /**< Detections, anchor order; `q_cap` long.  */
+  dp_burst_capture_pending_t *q; /**< Detections, anchor order; `q_cap` long.  */
   size_t q_cap;   /**< DERIVED, not a constant. Entries sit about
                        `refine_span` apart inside the history trim keeps,
                        so the count scales with burst_len/refine_span --
@@ -390,14 +390,14 @@ typedef struct
    * §6.1 weighs (that one is the whole stream). It is also what lets a C
    * consumer borrow a window through dp_burst_capture_window() and hand it
    * onward with no further copy. */
-  burst_capture_detection_t *det;     /**< Raw hits of the LAST push -- what
+  dp_burst_capture_detection_t *det;     /**< Raw hits of the LAST push -- what
                                            the SEARCH found, before the claim
                                            rule and the suppression window.  */
   size_t                     det_cap; /**< Allocated records.               */
   size_t                     det_len; /**< Records the last push wrote.     */
   float _Complex *win;     /**< Emitted windows, burst_len apart.          */
   size_t          win_cap; /**< Allocated samples.                          */
-  burst_capture_event_t *ev; /**< One record per window returned.           */
+  dp_burst_capture_event_t *ev; /**< One record per window returned.           */
   size_t ev_cap;           /**< Allocated records.                          */
   size_t ev_len;           /**< Records the last push() wrote.              */
   uint8_t *released;       /**< Per row of `ev`: the consumer said "not a
@@ -780,7 +780,7 @@ size_t dp_burst_capture_detections_max_out (dp_burst_capture_state_t *state,
  * @endcode
  */
 size_t dp_burst_capture_detections (dp_burst_capture_state_t *state, size_t n,
-                                 burst_capture_detection_t *out,
+                                 dp_burst_capture_detection_t *out,
                                  size_t max_out);
 
 /**
@@ -817,7 +817,7 @@ size_t dp_burst_capture_events_max_out (dp_burst_capture_state_t *state, size_t 
  * @endcode
  */
 size_t dp_burst_capture_events (dp_burst_capture_state_t *state, size_t n,
-                             burst_capture_event_t *out, size_t max_out);
+                             dp_burst_capture_event_t *out, size_t max_out);
 
 /**
  * @brief Windows the last push() completed.
@@ -851,7 +851,7 @@ const float _Complex *dp_burst_capture_window (const dp_burst_capture_state_t *s
  * @return Borrowed record, valid until the next push(), reset() or
  *         set_state(); NULL when @p i is out of range.
  */
-const burst_capture_event_t *
+const dp_burst_capture_event_t *
 dp_burst_capture_event_at (const dp_burst_capture_state_t *state, size_t i);
 
 /**

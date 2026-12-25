@@ -25,15 +25,15 @@
 static float _Complex interp_at (int order, const float *f, int n, double pos)
 {
   dp_farrow_state_t s;
-  farrow_init (&s, order);
+  dp_farrow_init (&s, order);
   int    base      = (int)floor (pos);
   double mu        = pos - base;
   float _Complex y = 0.0f;
   for (int i = 0; i <= base + 2 && i < n; i++)
     {
-      farrow_push (&s, f[i] + 0.0f * I);
+      dp_farrow_push (&s, f[i] + 0.0f * I);
       if (i == base + 2)
-        y = farrow_eval (&s, (float)mu);
+        y = dp_farrow_eval (&s, (float)mu);
     }
   return y;
 }
@@ -44,14 +44,14 @@ main (void)
 
   /* 1. Lifecycle / order / parity */
   {
-    dp_farrow_state_t *c = dp_farrow_create (FARROW_CUBIC);
+    dp_farrow_state_t *c = dp_farrow_create (DP_FARROW_CUBIC);
     DP_CHECK (c != NULL);
     if (!c)
       return 1;
-    DP_CHECK (c->order == FARROW_CUBIC);
+    DP_CHECK (c->order == DP_FARROW_CUBIC);
     DP_CHECK (dp_farrow_get_group_delay (c) == 2);
     dp_farrow_state_t v;
-    farrow_init (&v, FARROW_CUBIC);
+    dp_farrow_init (&v, DP_FARROW_CUBIC);
     DP_CHECK (v.order == c->order);
     dp_farrow_destroy (c);
   }
@@ -61,11 +61,11 @@ main (void)
     for (int order = 0; order <= 2; order++)
       {
         dp_farrow_state_t s;
-        farrow_init (&s, order);
+        dp_farrow_init (&s, order);
         for (int i = 0; i < 4; i++)
-          farrow_push (&s, (float)i + 0.0f * I);
-        DP_CHECK (cabsf (farrow_eval (&s, 0.0f) - 1.0f) < 1e-5f); /* d[1] */
-        DP_CHECK (cabsf (farrow_eval (&s, 0.999f) - 1.999f)
+          dp_farrow_push (&s, (float)i + 0.0f * I);
+        DP_CHECK (cabsf (dp_farrow_eval (&s, 0.0f) - 1.0f) < 1e-5f); /* d[1] */
+        DP_CHECK (cabsf (dp_farrow_eval (&s, 0.999f) - 1.999f)
                   < 1e-2f); /* ->d[2] */
       }
   }
@@ -106,7 +106,7 @@ main (void)
     const int         n     = 64;
     double            fnorm = 0.05; /* cycles/sample */
     dp_farrow_state_t s;
-    farrow_init (&s, FARROW_CUBIC);
+    dp_farrow_init (&s, DP_FARROW_CUBIC);
     double mu     = 0.5;
     int    errors = 0;
     float _Complex sig[64];
@@ -114,10 +114,10 @@ main (void)
       sig[i] = cexpf ((float)(2.0 * M_PI * fnorm * i) * I);
     for (int i = 0; i < n; i++)
       {
-        farrow_push (&s, sig[i]);
+        dp_farrow_push (&s, sig[i]);
         if (i >= 3)
           {
-            float _Complex got = farrow_eval (&s, (float)mu);
+            float _Complex got = dp_farrow_eval (&s, (float)mu);
             double pos         = (double)i - 2.0 + mu;
             float _Complex want
                 = cexpf ((float)(2.0 * M_PI * fnorm * pos) * I);
@@ -130,35 +130,35 @@ main (void)
 
   /* 5. Reset clears the delay line */
   {
-    dp_farrow_state_t *s = dp_farrow_create (FARROW_LINEAR);
-    farrow_push (s, 5.0f + 0.0f * I);
-    farrow_push (s, 6.0f + 0.0f * I);
+    dp_farrow_state_t *s = dp_farrow_create (DP_FARROW_LINEAR);
+    dp_farrow_push (s, 5.0f + 0.0f * I);
+    dp_farrow_push (s, 6.0f + 0.0f * I);
     dp_farrow_reset (s);
-    DP_CHECK (cabsf (farrow_eval (s, 0.5f)) < 1e-6f);
+    DP_CHECK (cabsf (dp_farrow_eval (s, 0.5f)) < 1e-6f);
     dp_farrow_destroy (s);
   }
 
   /* serializable state — POD snapshot round-trips + rejects a bad envelope. */
   {
-    dp_farrow_state_t *a = dp_farrow_create (FARROW_CUBIC);
-    dp_farrow_state_t *b = dp_farrow_create (FARROW_CUBIC);
+    dp_farrow_state_t *a = dp_farrow_create (DP_FARROW_CUBIC);
+    dp_farrow_state_t *b = dp_farrow_create (DP_FARROW_CUBIC);
     DP_CHECK (a != NULL && b != NULL);
-    farrow_push (a, 1.0f + 0.0f * I);
-    farrow_push (a, 0.0f + 2.0f * I);
-    farrow_push (a, -1.0f + 0.5f * I);
-    farrow_push (a, 0.5f - 0.5f * I);
+    dp_farrow_push (a, 1.0f + 0.0f * I);
+    dp_farrow_push (a, 0.0f + 2.0f * I);
+    dp_farrow_push (a, -1.0f + 0.5f * I);
+    dp_farrow_push (a, 0.5f - 0.5f * I);
     DP_STATE_ROUNDTRIP_TEST (dp_farrow, a, b);
-    DP_CHECK (farrow_eval (b, 0.3f) == farrow_eval (a, 0.3f));
+    DP_CHECK (dp_farrow_eval (b, 0.3f) == dp_farrow_eval (a, 0.3f));
     dp_farrow_destroy (a);
     dp_farrow_destroy (b);
   }
 
-  /* #2645: an unknown order is refused; farrow_eval() would have run it
+  /* #2645: an unknown order is refused; dp_farrow_eval() would have run it
      as cubic, an order the caller did not name. */
   DP_CHECK (dp_farrow_create (3) == NULL);
   DP_CHECK (dp_farrow_create (-1) == NULL);
   {
-    dp_farrow_state_t *lin = dp_farrow_create (FARROW_LINEAR);
+    dp_farrow_state_t *lin = dp_farrow_create (DP_FARROW_LINEAR);
     DP_CHECK (lin != NULL);
     dp_farrow_destroy (lin);
   }
@@ -168,30 +168,30 @@ main (void)
    * ---------------------------------------------------------------- */
   {
     /* create() refuses any order but the three (above); the blob may not
-       carry one either (farrow_eval would read it as cubic). */
-    dp_farrow_state_t *f = dp_farrow_create (FARROW_PARABOLIC);
+       carry one either (dp_farrow_eval would read it as cubic). */
+    dp_farrow_state_t *f = dp_farrow_create (DP_FARROW_PARABOLIC);
     DP_CHECK (f != NULL);
     const size_t off
         = sizeof (dp_state_hdr_t) + offsetof (dp_farrow_state_t, order);
-    const int bad[] = { FARROW_CUBIC + 1, -1 };
+    const int bad[] = { DP_FARROW_CUBIC + 1, -1 };
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++)
-      DP_STATE_FORGE_TEST (dp_farrow, f, FARROW_STATE_MAGIC,
-                           FARROW_STATE_VERSION, off, &bad[i], sizeof bad[i]);
+      DP_STATE_FORGE_TEST (dp_farrow, f, DP_FARROW_STATE_MAGIC,
+                           DP_FARROW_STATE_VERSION, off, &bad[i], sizeof bad[i]);
     dp_farrow_destroy (f);
   }
 
-  /* #2142: init stores the order farrow_eval uses, so an out-of-range
+  /* #2142: init stores the order dp_farrow_eval uses, so an out-of-range
    * order comes out as cubic and the state's own predicate accepts it.
    * create() still refuses such an order (see the test above). */
   {
     dp_farrow_state_t f;
-    farrow_init (&f, FARROW_CUBIC + 1);
-    DP_CHECK (f.order == FARROW_CUBIC);
+    dp_farrow_init (&f, DP_FARROW_CUBIC + 1);
+    DP_CHECK (f.order == DP_FARROW_CUBIC);
     DP_CHECK (dp_farrow_state_ok (&f));
-    farrow_init (&f, -1);
-    DP_CHECK (f.order == FARROW_CUBIC);
-    farrow_init (&f, FARROW_PARABOLIC);
-    DP_CHECK (f.order == FARROW_PARABOLIC);
+    dp_farrow_init (&f, -1);
+    DP_CHECK (f.order == DP_FARROW_CUBIC);
+    dp_farrow_init (&f, DP_FARROW_PARABOLIC);
+    DP_CHECK (f.order == DP_FARROW_PARABOLIC);
   }
 
   DP_TEST_END ("test_farrow_core");

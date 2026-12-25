@@ -515,7 +515,7 @@ def build(write: bool = True) -> Report:
     R.md(
         "The campaign's order is header first. This table is the inventory "
         "that produced four new C sections: `dp_conv_outputs` and "
-        "`conv_next_state` had **zero** mentions, the LLR sign convention "
+        "`dp_conv_next_state` had **zero** mentions, the LLR sign convention "
         "was pinned only against the test's own helper, `d_free` was an "
         "open unknown, and one claim was off by one."
     )
@@ -574,7 +574,7 @@ def build(write: bool = True) -> Report:
                 "§1",
                 "—",
             ],
-            ["C7", "`conv_states` is `2^(k-1)`", "§1", "—"],
+            ["C7", "`dp_conv_states` is `2^(k-1)`", "§1", "—"],
             ["C8", "the encoder is continuous across calls", "§3", "—"],
             [
                 "C9",

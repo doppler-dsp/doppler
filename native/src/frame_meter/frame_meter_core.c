@@ -90,13 +90,13 @@ dp_frame_meter_get_enough (const dp_frame_meter_state_t *state)
   return state->errors >= state->target_errors;
 }
 
-ber_interval_t
+dp_ber_interval_t
 dp_frame_meter_fer (const dp_frame_meter_state_t *state)
 {
   return dp_ber_confidence (state->errors, state->frames, state->conf);
 }
 
-ber_interval_t
+dp_ber_interval_t
 dp_frame_meter_sync_miss (const dp_frame_meter_state_t *state)
 {
   return dp_ber_confidence (state->frames - state->sync_detected,
@@ -118,7 +118,7 @@ void
 dp_frame_meter_get_state (const dp_frame_meter_state_t *state, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_frame_meter_state_bytes (state));
-  dp_w_hdr (&w, FRAME_METER_STATE_MAGIC, FRAME_METER_STATE_VERSION,
+  dp_w_hdr (&w, DP_FRAME_METER_STATE_MAGIC, DP_FRAME_METER_STATE_VERSION,
             dp_frame_meter_state_bytes (state));
   dp_w_u64 (&w, (uint64_t)state->frames);
   dp_w_u64 (&w, (uint64_t)state->sync_detected);
@@ -131,7 +131,7 @@ dp_frame_meter_set_state (dp_frame_meter_state_t *state, const void *blob)
 {
   int rc
       = dp_state_validate (blob, dp_frame_meter_state_bytes (state),
-                           FRAME_METER_STATE_MAGIC, FRAME_METER_STATE_VERSION);
+                           DP_FRAME_METER_STATE_MAGIC, DP_FRAME_METER_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, dp_frame_meter_state_bytes (state));

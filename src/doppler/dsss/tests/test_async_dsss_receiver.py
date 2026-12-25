@@ -483,7 +483,7 @@ def test_absolute_level_invariance(db):
     normalised, so the recovered constellation comes out at the SAME
     magnitude regardless of input gain (scaling in does NOT scale out).
     (Measured directly, the decode stays invariant from roughly -200 dB to
-    +200 dB, where the absolute ``DLL_EPS`` floor and float32 overflow
+    +200 dB, where the absolute ``DP_DLL_EPS`` floor and float32 overflow
     eventually bite; +/-30 dB is deep in that flat interior.)
 
     **What this asserts is invariant DECISIONS and an invariant output
@@ -743,7 +743,7 @@ def test_telemetry_reports_every_loop_and_survives_a_reseed():
 
 
 # set_telemetry first attaches the loops to a scratch context, whose ring
-# is a mapping of its own (DECLARE_DP_BUFFER), and the searcher's attach
+# is a mapping of its own (DP_DECLARE_BUFFER), and the searcher's attach
 # builds a scratch of its own. The whole attach needs about 13 to 16 KiB
 # (measured: it fails at every cap up to 12 KiB above the process's size and
 # succeeds from 16 KiB), so a margin of mebibytes is not possible. A child

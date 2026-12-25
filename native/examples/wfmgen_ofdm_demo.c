@@ -3,10 +3,10 @@
  * @brief 802.11 PPDUs from a data source.
  *
  * The C twin of `src/doppler/examples/wfmgen_ofdm_demo.py`. `type =
- * WFM_SYNTH_FRAMES` (the `ofdm` type) sends one PPDU per frame of a data
+ * DP_WFM_SYNTH_FRAMES` (the `ofdm` type) sends one PPDU per frame of a data
  * source, built through `wlan`: the frame is the PSDU's octets (the first bit
  * of each eight the most significant, as a file's bytes unpack), `wlan = 36`
- * is the 20 MHz data rate in Mb/s, and `mac = WLAN_MAC_DATA` puts a MAC header
+ * is the 20 MHz data rate in Mb/s, and `mac = DP_WLAN_MAC_DATA` puts a MAC header
  * (`mac_header`) in front and the FCS behind.
  *
  * What it shows, in order:
@@ -49,9 +49,9 @@ check (int ok, const char *what)
 /* The source's samples, run to its end: `n` of them, or 0 if it was refused.
  */
 static size_t
-run (wfm_source_t *src, double fs, cf *out, size_t cap)
+run (dp_wfm_source_t *src, double fs, cf *out, size_t cap)
 {
-  wfm_segment_t seg = { .sources = src, .n_sources = 1, .fs = fs };
+  dp_wfm_segment_t seg = { .sources = src, .n_sources = 1, .fs = fs };
   const char   *why = dp_wfm_scene_error (&seg, 1, 0, 0);
   if (why)
     {
@@ -85,14 +85,14 @@ main (void)
     for (unsigned j = 0; j < 8u; j++)
       hbits[8u * k + j] = (header[k] >> (7u - j)) & 1u;
 
-  wfm_source_t src   = WFM_SOURCE_DEFAULTS;
-  src.type           = WFM_SYNTH_FRAMES;
+  dp_wfm_source_t src   = DP_WFM_SOURCE_DEFAULTS;
+  src.type           = DP_WFM_SYNTH_FRAMES;
   src.wlan           = 36; /* 16-QAM, rate 3/4 */
-  src.mac            = WLAN_MAC_DATA;
-  src.mac_header     = (wfm_seq_t){ .kind = WFM_SEQ_LITERAL,
+  src.mac            = DP_WLAN_MAC_DATA;
+  src.mac_header     = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
                                     .bits = hbits,
                                     .len  = sizeof hbits };
-  src.data           = (wfm_seq_t){ .kind = WFM_SEQ_LITERAL,
+  src.data           = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
                                     .bits = bits,
                                     .len  = sizeof bits };
   src.data_len       = 800; /* one PPDU per 800 bits */
@@ -100,13 +100,13 @@ main (void)
   src.snr            = 100.0;
 
   /* 1. the PPDU wlan builds from header + body + FCS */
-  uint8_t      psdu[WLAN_PSDU_MAX];
-  const size_t len = dp_wlan_mpdu (WLAN_MAC_DATA, header, 24, octets, 100,
+  uint8_t      psdu[DP_WLAN_PSDU_MAX];
+  const size_t len = dp_wlan_mpdu (DP_WLAN_MAC_DATA, header, 24, octets, 100,
                                    psdu, sizeof psdu);
-  const dp_wlan_rate_t rate = { 4u, WLAN_CODE_3_4 };
+  const dp_wlan_rate_t rate = { 4u, DP_WLAN_CODE_3_4 };
   /* the source's window is unset: the standard's, which wlan resolves the
      same way (2 samples at 20 MHz) */
-  const uint32_t win = dp_wlan_window_resolve (WLAN_WINDOW_STANDARD, 1u);
+  const uint32_t win = dp_wlan_window_resolve (DP_WLAN_WINDOW_STANDARD, 1u);
   const size_t n = dp_wlan_ppdu_len (dp_wlan_rate_n_sym (&rate, len), win, 1u);
   cf          *want = malloc (n * sizeof *want);
   cf          *x    = malloc ((2 * n + 64u) * sizeof *x);

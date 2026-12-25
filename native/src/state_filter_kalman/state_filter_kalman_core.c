@@ -142,8 +142,8 @@ dp_state_filter_kalman_steady (double q, double r, double p[6],
 double
 dp_state_filter_kalman_ratio_for_bandwidth (double bnt)
 {
-  if (!(bnt >= STATE_FILTER_KALMAN_BNT_MIN
-        && bnt <= STATE_FILTER_KALMAN_BNT_MAX))
+  if (!(bnt >= DP_STATE_FILTER_KALMAN_BNT_MIN
+        && bnt <= DP_STATE_FILTER_KALMAN_BNT_MAX))
     return 0.0;
   double lo = -130.0, hi = 10.0; /* log of q/r */
   for (int i = 0; i < 100; i++)
@@ -180,11 +180,11 @@ dp_state_filter_kalman_params_ok_qr (double q, double r, double t,
   if (!(q > 0.0 && r > 0.0 && t > 0.0) || !isfinite (q) || !isfinite (r)
       || !isfinite (t))
     return 0;
-  if (!(start >= 1.0 && start <= STATE_FILTER_KALMAN_START_MAX))
+  if (!(start >= 1.0 && start <= DP_STATE_FILTER_KALMAN_START_MAX))
     return 0;
   const double bn = kalman_bandwidth (q, r);
-  if (!(bn >= STATE_FILTER_KALMAN_BNT_MIN
-        && bn <= STATE_FILTER_KALMAN_BNT_MAX))
+  if (!(bn >= DP_STATE_FILTER_KALMAN_BNT_MIN
+        && bn <= DP_STATE_FILTER_KALMAN_BNT_MAX))
     return 0;
   /* a start above the steady state's own: the gains along the covariance's
    * whole trajectory must stay inside the stability rectangle */
@@ -273,8 +273,8 @@ kalman_advance (dp_state_filter_kalman_state_t *k)
 
 /* The rule that bounds a start (docs/design/loop-filter.md Part III): the
  * gains in force at every update of the covariance's trajectory are inside
- * the stability rectangle, K from STATE_FILTER_K_MIN to STATE_FILTER_K_MAX at
- * detector delays 0 and STATE_FILTER_DELAY_MAX: the four corners. The loop is
+ * the stability rectangle, K from DP_STATE_FILTER_K_MIN to DP_STATE_FILTER_K_MAX at
+ * detector delays 0 and DP_STATE_FILTER_DELAY_MAX: the four corners. The loop is
  * stable on one interval of K, and at the gains this flavor holds the edges
  * move monotonically with the delay from 0 to 2 (the report's edge table,
  * section 2.2: K_low rises and K_high falls); that is a measurement, not a
@@ -304,8 +304,8 @@ kalman_advance (dp_state_filter_kalman_state_t *k)
 static int
 gains_in_rectangle (const dp_state_filter_kalman_state_t *k)
 {
-  static const double ks[2] = { STATE_FILTER_K_MIN, STATE_FILTER_K_MAX };
-  static const double ds[2] = { 0.0, STATE_FILTER_DELAY_MAX };
+  static const double ks[2] = { DP_STATE_FILTER_K_MIN, DP_STATE_FILTER_K_MAX };
+  static const double ds[2] = { 0.0, DP_STATE_FILTER_DELAY_MAX };
   for (int i = 0; i < 2; i++)
     for (int j = 0; j < 2; j++)
       if (!dp_state_filter_loop_stable (3, k->base.kp, k->base.ki, k->base.kr,
@@ -404,8 +404,8 @@ dp_state_filter_kalman_get_state (const dp_state_filter_kalman_state_t *k,
 {
   const size_t total = dp_state_filter_kalman_state_bytes (k);
   dp_writer_t  w     = dp_writer_init (blob, total);
-  dp_w_hdr (&w, STATE_FILTER_KALMAN_STATE_MAGIC,
-            STATE_FILTER_KALMAN_STATE_VERSION, total);
+  dp_w_hdr (&w, DP_STATE_FILTER_KALMAN_STATE_MAGIC,
+            DP_STATE_FILTER_KALMAN_STATE_VERSION, total);
   dp_w_f64 (&w, k->base.kp);
   dp_w_f64 (&w, k->base.ki);
   dp_w_f64 (&w, k->base.kr);
@@ -426,8 +426,8 @@ dp_state_filter_kalman_set_state (dp_state_filter_kalman_state_t *k,
                                   const void                     *blob)
 {
   const size_t total = dp_state_filter_kalman_state_bytes (k);
-  int rc = dp_state_validate (blob, total, STATE_FILTER_KALMAN_STATE_MAGIC,
-                              STATE_FILTER_KALMAN_STATE_VERSION);
+  int rc = dp_state_validate (blob, total, DP_STATE_FILTER_KALMAN_STATE_MAGIC,
+                              DP_STATE_FILTER_KALMAN_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, total);
@@ -470,7 +470,7 @@ dp_state_filter_kalman_set_state (dp_state_filter_kalman_state_t *k,
         return DP_ERR_INVALID;
     const double start = sqrt (c.p0[3] / pss[3]);
     if (!(start >= 1.0 - 1e-9
-          && start <= STATE_FILTER_KALMAN_START_MAX * (1.0 + 1e-9)))
+          && start <= DP_STATE_FILTER_KALMAN_START_MAX * (1.0 + 1e-9)))
       return DP_ERR_INVALID;
   }
   double kp, ki, kr;
@@ -507,7 +507,7 @@ dp_state_filter_kalman_start_for (double sigma_e, double sigma_a,
   if (sigma_f0 == 0.0)
     return 1.0; /* absent: the steady state */
   const double start = sigma_f0 / sqrt (p[3]);
-  return (start >= 1.0 && start <= STATE_FILTER_KALMAN_START_MAX) ? start
+  return (start >= 1.0 && start <= DP_STATE_FILTER_KALMAN_START_MAX) ? start
                                                                   : 0.0;
 }
 
@@ -623,10 +623,10 @@ dp_state_filter_kalman_args_why (double sigma_e, double sigma_a, double t,
                                       g))
     return "sigma_e and sigma_a must be finite figures with a steady state";
   const double b = kalman_bandwidth (sigma_a * sigma_a, sigma_e * sigma_e);
-  if (!(b >= STATE_FILTER_KALMAN_BNT_MIN))
+  if (!(b >= DP_STATE_FILTER_KALMAN_BNT_MIN))
     return "the bandwidth sigma_e and sigma_a give is below the smallest "
            "the filter accepts";
-  if (!(b <= STATE_FILTER_KALMAN_BNT_MAX))
+  if (!(b <= DP_STATE_FILTER_KALMAN_BNT_MAX))
     return "the bandwidth sigma_e and sigma_a give is above the largest "
            "the filter accepts";
   if (dp_state_filter_kalman_start_for (sigma_e, sigma_a, sigma_f0) <= 0.0)

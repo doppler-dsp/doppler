@@ -50,7 +50,7 @@ But it is **not a clean 1/bn law**, and the page says so because the tidy
 version is tempting and wrong. Measured across five seeds, it stops falling past
 `bn = 0.02` (77/66/67/70/61 symbols there, 73/70/71/67/66 at `bn = 0.04`), so
 the trend is not monotonic. The lock
-detector has its own dynamics — an EMA at `CARRIER_NDA_LOCK_ALPHA = 0.05` and a
+detector has its own dynamics — an EMA at `DP_CARRIER_NDA_LOCK_ALPHA = 0.05` and a
 verify count in each direction — which puts a floor under the loop's settling
 and makes declaration a threshold crossing rather than a settling time.
 

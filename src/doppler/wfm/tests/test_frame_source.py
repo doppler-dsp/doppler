@@ -719,7 +719,7 @@ def test_add_data_matches_the_cli_and_the_scene_byte_for_byte(tmp_path):
 
 @pytest.mark.parametrize(
     ("name", "n"),
-    [("more", 0), ("sync", 8), ("more", 261121)],  # WFM_FIELD_MAX_BITS + 1
+    [("more", 0), ("sync", 8), ("more", 261121)],  # DP_WFM_FIELD_MAX_BITS + 1
     ids=["zero-length", "name-taken", "past-the-field-bound"],
 )
 def test_add_data_refuses_what_the_field_text_refuses(name, n):

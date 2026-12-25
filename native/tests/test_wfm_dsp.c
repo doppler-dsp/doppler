@@ -15,7 +15,7 @@
 static int
 check_rrc (double beta, int sps, int span)
 {
-  size_t       n = wfm_rrc_ntaps (sps, span);
+  size_t       n = dp_wfm_rrc_ntaps (sps, span);
   static float taps[4096];
   DP_REQUIRE_MSG (n <= 4096, "ntaps fits");
   dp_wfm_rrc_taps (beta, sps, span, taps);
@@ -43,8 +43,8 @@ check_rrc (double beta, int sps, int span)
 static int
 check_rrc_polyphase (double beta, int sps, int span)
 {
-  size_t       proto_len = wfm_rrc_ntaps (sps, span);
-  size_t       num_taps  = wfm_rrc_bank_ntaps (span);
+  size_t       proto_len = dp_wfm_rrc_ntaps (sps, span);
+  size_t       num_taps  = dp_wfm_rrc_bank_ntaps (span);
   static float proto[4096];
   static float bank[4096];
   DP_REQUIRE_MSG (proto_len <= 4096 && (size_t)sps * num_taps <= 4096,

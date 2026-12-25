@@ -65,7 +65,7 @@ The inventory found three defects, all fixed here (F6-F8). The sabotages -- a SE
 
 ### 2.1 The four APIs, rendered and compared
 
-One scene geometry — `--fs 1e6 --freq 1e5 --count 1024 --snr 100`, written as raw little-endian `cf32` — expressed three ways and compared byte for byte. The C leg builds a `wfm_source_t` STRUCT and calls `dp_wfm_compose_create`; the CLI leg parses flags; the Python leg goes through `Composer` and `Writer`.
+One scene geometry — `--fs 1e6 --freq 1e5 --count 1024 --snr 100`, written as raw little-endian `cf32` — expressed three ways and compared byte for byte. The C leg builds a `dp_wfm_source_t` STRUCT and calls `dp_wfm_compose_create`; the CLI leg parses flags; the Python leg goes through `Composer` and `Writer`.
 
 The C leg goes through structs and **not** `dp_wfm_compose_from_json` on purpose. Routing it through JSON would put all three legs behind one parser, and a consistency test is structurally blind to any defect its paths share — the failure mode `validation.md` step 2 warns about, and the one that let resamp's control accumulator run the wrong recurrence for an entire release.
 

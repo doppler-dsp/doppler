@@ -270,7 +270,7 @@ refused_blob_changes_nothing (void)
   DLL_FORGE (b, out_level, double, NAN, "a NaN output level");
   DLL_FORGE (b, out_level, double, -1.0, "a negative output level");
   DLL_FORGE (b, out_level, double, INFINITY, "an infinite output level");
-  DLL_FORGE (b, out_level_n, uint32_t, DLL_OUT_LEVEL_PERIODS + 1u,
+  DLL_FORGE (b, out_level_n, uint32_t, DP_DLL_OUT_LEVEL_PERIODS + 1u,
              "an output level counted past its mean's length");
 
   /* And they track on -- b still telling its telemetry -- then go cleanly. */
@@ -608,7 +608,7 @@ replica_word_matches_its_definition (void)
           const size_t j  = (i + 1) % (2 * sf);
           const double v0 = (code[i >> 1] & 1u) ? -1.0 : 1.0;
           const double v1 = (code[j >> 1] & 1u) ? -1.0 : 1.0;
-          const double e  = fabs ((double)dll_replica_word (d, w)
+          const double e  = fabs ((double)dp_dll_replica_word (d, w)
                                   - ((1.0 - mu) * v0 + mu * v1));
           if (e > worst)
             worst = e;
@@ -886,7 +886,7 @@ forged_state_is_refused_or_recomputed (void)
  * with the set attached, give the same bytes out and end in the same
  * state, and the set's last records are the filter's own fields. With the
  * aid off it reports nothing (the epoch set is the steer's then).
- * Sabotage: the emit placed before dll_steer() -> its last record is the
+ * Sabotage: the emit placed before dp_dll_steer() -> its last record is the
  * previous steer's integrator, not the field; an emit that stores into the
  * filter -> the bytes differ. */
 static int
@@ -1280,7 +1280,7 @@ output_level_is_input_level_free (void)
   size_t          cap = segs * (nper + 1);
   float _Complex *out = malloc (cap * sizeof *out);
   /* The level over the last half, past the settle the header derives
-     (146 periods at DLL_OUT_LEVEL_PERIODS = 32). */
+     (146 periods at DP_DLL_OUT_LEVEL_PERIODS = 32). */
   double lvl[3];
   for (int g = 0; g < 3; g++)
     {
@@ -1402,7 +1402,7 @@ _test_window_sum_is_the_look_back (void)
  * times 0 or +-2, and the products are by 1 and 2. So each tap has exactly
  * one right answer:
  *
- *   prompt, noise   dll_replica_word() at the tap's own phase word
+ *   prompt, noise   dp_dll_replica_word() at the tap's own phase word
  *   early, late     the same at `spacing` either side; at half a chip, the
  *                   prompt's neighbors on the grid at the prompt's weight.
  *                   The spacing's word is truncated, so that is up to one
@@ -1419,8 +1419,8 @@ _test_window_sum_is_the_look_back (void)
 static float
 tap_at_grid (const uint8_t *code, size_t sf, size_t i, float mu)
 {
-  const float a = dll_chip_sign (code[(i % (2 * sf)) >> 1]);
-  const float b = dll_chip_sign (code[((i + 1) % (2 * sf)) >> 1]);
+  const float a = dp_dll_chip_sign (code[(i % (2 * sf)) >> 1]);
+  const float b = dp_dll_chip_sign (code[((i + 1) % (2 * sf)) >> 1]);
   return a + mu * (b - a);
 }
 
@@ -1473,22 +1473,22 @@ _test_taps_are_exact_at_every_grid_point (void)
                 d->code_nco.phase = ph;
                 d->tap_off        = dp_xs32 (&r);
                 d->acc_p = d->acc_e = d->acc_l = d->acc_o = 0.0f;
-                DP_REQUIRE (dll_tap_base (d) == w);
+                DP_REQUIRE (dp_dll_tap_base (d) == w);
                 const float _Complex x = 1.0f + 2.0f * I;
                 float _Complex y;
                 DP_REQUIRE (dp_dll_steps (d, &x, 1, &y, 1) == 0);
                 uint32_t     frac;
                 const size_t g
-                    = nco_word_to_grid (w, (uint32_t)(2 * sf), &frac);
+                    = dp_nco_word_to_grid (w, (uint32_t)(2 * sf), &frac);
                 DP_REQUIRE (g == i);
-                const float mu = nco_frac_to_weight (frac);
+                const float mu = dp_nco_frac_to_weight (frac);
                 const float ne = tap_at_grid (code, sf, i + 1, mu);
                 const float nl = tap_at_grid (code, sf, i + 2 * sf - 1, mu);
-                const float we = dll_replica_word (d, w + sp);
-                const float wl = dll_replica_word (d, w - sp);
+                const float we = dp_dll_replica_word (d, w + sp);
+                const float wl = dp_dll_replica_word (d, w - sp);
                 const float want[4]
-                    = { dll_replica_word (d, w), half ? ne : we,
-                        half ? nl : wl, dll_replica_word (d, w + d->tap_off) };
+                    = { dp_dll_replica_word (d, w), half ? ne : we,
+                        half ? nl : wl, dp_dll_replica_word (d, w + d->tap_off) };
                 const float _Complex got[4]
                     = { d->acc_p, d->acc_e, d->acc_l, d->acc_o };
                 for (int k = 0; k < 4; k++)
@@ -1868,7 +1868,7 @@ _test_correlate_is_one_answer_by_every_split (void)
 /* ---------------------------------------------------------------- *
  * The replica against rectangular chips: rho = 1 - p/4, kappa = 1 - p/3
  *
- * dll_replica_word() holds the code at two points a chip, a quarter and
+ * dp_dll_replica_word() holds the code at two points a chip, a quarter and
  * three quarters in, and interpolates linearly between them, so each chip
  * boundary where the code changes sign is a ramp half a chip wide: a
  * trapezoid, not the transmitted rectangle. Over chip phases spread
@@ -1921,7 +1921,7 @@ replica_terms_follow_transitions (void)
       if (!d)
         return 1;
       /* A phase word w reads the grid whose point 0 is a quarter chip in
-         (dll_tap_base() moves a tap there), so w is chip position
+         (dp_dll_tap_base() moves a tap there), so w is chip position
          x = w sf / 2^32 + 1/4, and the transmitted chip is code[floor x]. */
       double       rho = 0.0, kap = 0.0;
       const size_t n = (size_t)M * sf;
@@ -1930,9 +1930,9 @@ replica_terms_follow_transitions (void)
           const double   x = ((double)j + 0.5) / (double)M; /* chips */
           const uint32_t w
               = (uint32_t)llround ((x - 0.25) / (double)sf * 4294967296.0);
-          const double r  = dll_replica_word (d, w);
+          const double r  = dp_dll_replica_word (d, w);
           const size_t ci = (size_t)floor (x) % sf;
-          rho += r * dll_chip_sign (code[ci]);
+          rho += r * dp_dll_chip_sign (code[ci]);
           kap += r * r;
         }
       rho /= (double)n;
@@ -2027,9 +2027,9 @@ the_integrator_moves_the_phase_one_chip_per_update (size_t sf)
   DP_REQUIRE (code && d);
   const double integ
       = 0.01; /* chips per update, 66 or more LSB of phase_inc */
-  const uint32_t nominal = nco_norm_freq_to_inc (d->inv_tsamps);
+  const uint32_t nominal = dp_nco_norm_freq_to_inc (d->inv_tsamps);
   d->lf.integ            = integ;
-  dll_steer (d, 1.0, 1.0, 1.0); /* e = 0: the integrator alone steers */
+  dp_dll_steer (d, 1.0, 1.0, 1.0); /* e = 0: the integrator alone steers */
   const double dinc  = (double)(int32_t)(d->code_nco.phase_inc - nominal)
                        / 4294967296.0; /* cycles per sample */
   const double chips = dinc * ((double)sf * (double)sps) * (double)sf;
@@ -2104,7 +2104,7 @@ the_mean_increment_follows_a_command_under_one_step (size_t segments,
   double       sum = 0.0;
   for (size_t k = 0; k < n; k++)
     {
-      dll_steer (d, 1.0, 1.0, 1.0); /* e = 0: the integrator alone steers */
+      dp_dll_steer (d, 1.0, 1.0, 1.0); /* e = 0: the integrator alone steers */
       sum += (double)d->code_nco.phase_inc;
     }
   /* the exact frequency asked for, in steps: nominal plus the command */
@@ -2130,11 +2130,11 @@ the_mean_increment_follows_a_command_under_one_step (size_t segments,
  * certified point (sf 1023, 2 samples per chip) is 0.5 step x 2046 samples x
  * 1023 chips = 2.4e-4 chip per period, 1.5 chips over a 2 s hold's 6,285
  * periods. Converted at every period boundary through the carried remainder
- * (dll_set_inc) the accumulated difference stays within one step, 4.9e-4 chip,
+ * (dp_dll_set_inc) the accumulated difference stays within one step, 4.9e-4 chip,
  * at any length. `refreshes` calls dp_dll_set_rate_aid() that many times
  * before each period -- the receivers' carrier aids the code while it coasts
  * -- and `swing` alternates the aid between two commands 0.3 step either side,
- * so the held rate itself moves. Sabotaged: the held branch of dll_steer
+ * so the held rate itself moves. Sabotaged: the held branch of dp_dll_steer
  * returns without converting -- the drift reads 1.5 chips at 6,285 periods and
  * 0.024 at 100. */
 static int
@@ -2157,7 +2157,7 @@ a_hold_follows_its_rate_to_a_step (size_t periods, int refreshes, int swing)
       const double f = target + (swing ? (k & 1u ? 0.3 : -0.3) * step : 0.0);
       for (int r = 0; r < refreshes + 1; r++)
         dp_dll_set_rate_aid (d, f / f0 - 1.0);
-      dll_steer (d, 1.0, 1.0, 1.0); /* one period boundary, held */
+      dp_dll_steer (d, 1.0, 1.0, 1.0); /* one period boundary, held */
       applied += (double)d->code_nco.phase_inc;
       asked += d->inv_tsamps * (1.0 + d->rate_aid) / step;
     }
@@ -2192,7 +2192,7 @@ a_blob_taken_mid_hold_resumes (void)
   dp_dll_set_coast (a, 1);
   dp_dll_set_rate_aid (a, 0.37 * step / a->inv_tsamps);
   for (int k = 0; k < 50; k++)
-    dll_steer (a, 1.0, 1.0, 1.0);
+    dp_dll_steer (a, 1.0, 1.0, 1.0);
   DP_CHECK_MSG (a->inc_resid >= 0.0 && a->inc_resid < step,
                 "mid-hold the remainder is under one step");
   void *blob = malloc (dp_dll_state_bytes (a));
@@ -2202,8 +2202,8 @@ a_blob_taken_mid_hold_resumes (void)
                 "a blob taken mid-hold is accepted");
   for (int k = 0; k < 200; k++)
     {
-      dll_steer (a, 1.0, 1.0, 1.0);
-      dll_steer (b, 1.0, 1.0, 1.0);
+      dp_dll_steer (a, 1.0, 1.0, 1.0);
+      dp_dll_steer (b, 1.0, 1.0, 1.0);
       DP_CHECK (a->code_nco.phase_inc == b->code_nco.phase_inc);
       DP_CHECK (a->inc_resid == b->inc_resid);
     }
@@ -2249,13 +2249,13 @@ the_remainders_upper_edge_is_produced_and_accepted (void)
   dp_dll_state_t *b = dp_dll_create (code, sf, 4.0, 0.0, 0.01, 0.707, 0.5, 1);
   DP_REQUIRE (code && a && b);
   a->inc_resid = 0.0;
-  dll_set_inc (a, -1e-20); /* a literal: the compiler may fold it */
+  dp_dll_set_inc (a, -1e-20); /* a literal: the compiler may fold it */
   DP_CHECK_MSG (
       a->inc_resid <= step && a->inc_resid >= step - ldexp (1.0, -53),
       "a command just under zero leaves one step, to 2^-53, to carry");
   b->inc_resid            = 0.0;
   volatile double runtime = -1e-20; /* a runtime value: it is not folded */
-  dll_set_inc (b, runtime);
+  dp_dll_set_inc (b, runtime);
   DP_CHECK_MSG (b->inc_resid <= step
                     && b->inc_resid >= step - ldexp (1.0, -53),
                 "and so does the same command as a runtime value");
@@ -2265,8 +2265,8 @@ the_remainders_upper_edge_is_produced_and_accepted (void)
   DP_CHECK_MSG (dp_dll_set_state (b, blob) == DP_OK,
                 "the remainder the object produces is accepted");
   DP_CHECK_MSG (b->inc_resid == a->inc_resid, "and restored");
-  dll_set_inc (a, 3e-4);
-  dll_set_inc (b, 3e-4);
+  dp_dll_set_inc (a, 3e-4);
+  dp_dll_set_inc (b, 3e-4);
   DP_CHECK_MSG (a->code_nco.phase_inc == b->code_nco.phase_inc
                     && a->inc_resid == b->inc_resid,
                 "and the next conversion agrees on both objects");
@@ -2438,7 +2438,7 @@ the_carried_remainder_is_in_the_blob_and_checked (void)
   dp_dll_state_t *b = dp_dll_create (code, sf, 4.0, 0.0, 0.01, 0.707, 0.5, 1);
   DP_REQUIRE (code && a && b);
   a->lf.integ = 0.3 * (1.0 / 4294967296.0) / a->ctrl_i; /* 0.3 of a step */
-  dll_steer (a, 1.0, 1.0, 1.0);
+  dp_dll_steer (a, 1.0, 1.0, 1.0);
   DP_CHECK_MSG (a->inc_resid > 0.0, "the steer left a remainder to carry");
   const size_t bytes = dp_dll_state_bytes (a);
   void        *blob  = malloc (bytes);
@@ -2601,7 +2601,7 @@ main (void)
    * aiding config, set only by dp_dll_set_rate_aid) was the one field   *
    * the zero-against-garbage block missed: on a clean stack it read  *
    * 0 (Linux), but a NaN there (0xFF-filled stack, seen on macOS)    *
-   * made phase_inc = nco_norm_freq_to_inc(inv_tsamps*(1+NaN)+ctrl) cast   *
+   * made phase_inc = dp_nco_norm_freq_to_inc(inv_tsamps*(1+NaN)+ctrl) cast   *
    * to 0, freezing the code NCO permanently (validate_dll_jitter     *
    * #82). Poison the whole struct, init, and assert the loop still   *
    * steers a live, wrapping NCO.                                     *
@@ -2626,9 +2626,9 @@ main (void)
     int wraps = 0;
     for (int ep = 0; ep < 4; ep++)
       for (size_t i = 0; i < 31 * 2; i++)
-        if (dll_accumulate (&g, sig[i]))
+        if (dp_dll_accumulate (&g, sig[i]))
           {
-            dll_update (&g);
+            dp_dll_update (&g);
             g.acc_e = g.acc_p = g.acc_l = 0.0f;
             wraps++;
           }
@@ -2833,7 +2833,7 @@ main (void)
     DP_CHECK (err == 0); /* partials recover the asynchronous data */
     /* No code Doppler here (ci is code-aligned above): a well-behaved loop
        should settle near code_rate=1 with a small last_error, not pinned at
-       DLL_DISC_CLAMP every epoch (a real bug -- the segments>1 discriminator
+       DP_DLL_DISC_CLAMP every epoch (a real bug -- the segments>1 discriminator
        once mixed a tsamps-normalised pp against raw-scale ep/lp, off by
        roughly tsamps^2, so it saturated on essentially every epoch). */
     DP_CHECK (fabs (dp_dll_get_code_rate (d) - 1.0) < 1e-3);
@@ -3279,7 +3279,7 @@ main (void)
     dp_dll_state_t *b = dp_dll_create (code, 31, 2, 0.0, 0.02, 0.707, 0.5, 1);
     DP_CHECK (a != NULL && b != NULL);
     for (int i = 0; i < 80; i++)
-      dll_accumulate (a, (float)(i % 7) - 3.0f + 0.5f * I);
+      dp_dll_accumulate (a, (float)(i % 7) - 3.0f + 0.5f * I);
     DP_STATE_ROUNDTRIP_TEST (dp_dll, a, b);
     DP_CHECK (b->chip_pos == a->chip_pos && b->acc_p == a->acc_p);
     DP_CHECK (b->lf.integ == a->lf.integ);            /* child resumed */
@@ -3376,7 +3376,7 @@ main (void)
     DP_CHECK (recs[n_rec - 5].value == (float)d->lock_stat);
     DP_CHECK (recs[n_rec - 4].value == (float)dp_dll_get_locked (d));
     const double nco_cmd
-        = nco_word_to_norm (d->code_nco.phase_inc) / d->inv_tsamps;
+        = dp_nco_word_to_norm (d->code_nco.phase_inc) / d->inv_tsamps;
     DP_CHECK (recs[n_rec - 3].value == (float)nco_cmd);
     DP_CHECK (recs[n_rec - 2].value == (float)d->look_prompt_amp);
     DP_CHECK (recs[n_rec - 1].value == (float)d->look_offset_pwr);
@@ -3444,7 +3444,7 @@ main (void)
    *    stable, wrong code phase over thousands of periods on select   *
    *    noise seeds -- with no test here to catch it. The 2x-          *
    *    oversampled replica + power-domain NELP discriminator (see     *
-   *    dll_replica()/dll_update()) is what actually fixed it; this    *
+   *    dll_replica()/dp_dll_update()) is what actually fixed it; this    *
    *    test is what would have caught the earlier attempt's failure   *
    *    immediately instead of needing a multi-session investigation. *
    * ---------------------------------------------------------------- */
@@ -3466,8 +3466,8 @@ main (void)
         for (size_t p = 0; p < nper; p++)
           {
             for (size_t i = 0; i < tsamps; i++)
-              dll_accumulate (d, rx[p * tsamps + i]);
-            dll_update (d);
+              dp_dll_accumulate (d, rx[p * tsamps + i]);
+            dp_dll_update (d);
             d->acc_e = d->acc_p = d->acc_l = 0.0f;
             double cp                      = dp_dll_get_code_phase (d);
             if (prev_phase >= 0.0)
@@ -3605,7 +3605,7 @@ main (void)
      put reads the tail's energy). */
   {
     /* 175 periods: ten before the put, ten after it, and the output level's
-       settle after that (the header's DLL_OUT_LEVEL_PERIODS; see below). */
+       settle after that (the header's DP_DLL_OUT_LEVEL_PERIODS; see below). */
     const size_t sf = 63, sps = 4, nper = 175;
     const size_t te = sf * sps, cap = te * nper;
     uint8_t     *code = malloc (sf);
@@ -3699,14 +3699,14 @@ main (void)
                         "epochs");
           /* The level's settle (segments > 1): within 1% of where it ends
              ln 100 / -ln(1 - 1/N) periods after the put, N =
-             DLL_OUT_LEVEL_PERIODS (146 at 32) -- the header's count, here
+             DP_DLL_OUT_LEVEL_PERIODS (146 at 32) -- the header's count, here
              from a level set on the code's sidelobes, the largest step a
              put makes -- and from there the OUTPUT itself, nothing taken
              out, repeats period over period to the same 1%. */
           if (K > 1)
             {
               const size_t settle = (size_t)ceil (
-                  log (100.0) / -log1p (-1.0 / (double)DLL_OUT_LEVEL_PERIODS));
+                  log (100.0) / -log1p (-1.0 / (double)DP_DLL_OUT_LEVEL_PERIODS));
               const size_t pos = m + 10 * te;
               (void)dp_dll_steps (d, rx + pos, (settle - 10) * te, out, cap);
               const double at_settle = d->out_level;
@@ -3944,7 +3944,7 @@ main (void)
      converted at every period boundary, so the next one carries it. Held at
      aid 0 on a nominal-rate signal, told 2e-4, the phase over the next 200
      epochs advances the aid's extra chips (200 * sf * 2e-4 = 2.52 at sf 63)
-     beyond nominal. Sabotaged: the held branch of dll_steer returns without
+     beyond nominal. Sabotaged: the held branch of dp_dll_steer returns without
      converting -- the extra reads 0. */
   {
     const size_t sf = 63, sps = 4, nper = 300;

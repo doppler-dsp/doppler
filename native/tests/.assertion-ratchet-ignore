@@ -36,7 +36,7 @@
 test_mpsk_receiver_core.c  -2: two enum checks on `nda_tap`/`tap_timed`, whose
   enum was deleted with the two taps it selected (doppler#832). The PROPERTY
   they approximated is asserted two lines below, unchanged and stronger --
-  `mpsk_rx_updates_per_symbol() == 1.0`, whose own comment already said "an
+  `dp_mpsk_rx_updates_per_symbol() == 1.0`, whose own comment already said "an
   enum check alone would survive a swap to another fast tap; this does not".
   Nothing measured stopped being measured; a weaker restatement of it went.
 

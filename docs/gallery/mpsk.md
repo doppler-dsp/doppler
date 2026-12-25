@@ -65,8 +65,8 @@ assert np.array_equal(out[1:], sym[1:])   # rotation-invariant after the referen
 ## How it works
 
 `map` takes the Gray label `g`, recovers the constellation index `k = gray_decode(g)`, and emits `exp(j·(2πk/M + φ0))`. `demap` slices to the nearest
-index by phase and returns `gray_encode(k̂)`. The inline `mpsk_slice()` /
-`mpsk_constellation()` helpers in `mpsk_core.h` are the C composition API the
+index by phase and returns `gray_encode(k̂)`. The inline `dp_mpsk_slice()` /
+`dp_mpsk_constellation()` helpers in `mpsk_core.h` are the C composition API the
 carrier loop (`track.CarrierMpsk`) and the MPSK receiver inline per symbol —
 the decision-directed carrier error is `Im(y · conj(â))` where `â` is the sliced
 point. Differential map/demap accumulate / difference the index across the array.

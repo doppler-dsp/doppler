@@ -169,9 +169,9 @@ measure (const uint8_t *code, double chip_rate, double frac, int data_flip,
      converts to it in one place (dp_wfm_snr_over_fs is the composer's; the
      synth takes the over-fs value directly). Clean means no AWGN child. */
   const double snr_fs
-      = cn0_dbhz > 0.0 ? cn0_dbhz - 10.0 * log10 (fs) : WFM_SYNTH_SNR_CLEAN;
+      = cn0_dbhz > 0.0 ? cn0_dbhz - 10.0 * log10 (fs) : DP_WFM_SYNTH_SNR_CLEAN;
   dp_wfm_synth_state_t *syn
-      = dp_wfm_synth_create (WFM_SYNTH_DSSS, fs, f_norm * fs, snr_fs, 1, seed,
+      = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, fs, f_norm * fs, snr_fs, 1, seed,
                              (int)SPC, 7, 0, 0, 0.0);
   /* No data: one bit per code period (the pure code). A transition at
      mid-epoch, every epoch: the pattern {0,1} at two symbols per period. */
@@ -186,10 +186,10 @@ measure (const uint8_t *code, double chip_rate, double frac, int data_flip,
   int rc = data_flip
                ? (flips ? dp_wfm_synth_set_dsss_cont (
                               syn, code, SF, (double)SF / 2.0,
-                              WFM_DSSS_DATA_BITS, flips, n_flips)
+                              DP_WFM_DSSS_DATA_BITS, flips, n_flips)
                         : -1)
                : dp_wfm_synth_set_dsss_cont (syn, code, SF, (double)SF,
-                                             WFM_DSSS_DATA_NONE, NULL, 0);
+                                             DP_WFM_DSSS_DATA_NONE, NULL, 0);
   free (flips);
   if (!syn || rc != 0)
     {

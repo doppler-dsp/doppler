@@ -102,7 +102,7 @@ series = cap.read_dict(index=True)  # {name: (sample_index, values)}
 
 n_e, err_m = series["rx.car.e"]  # the discriminator's M-th-power error
 # The discriminator reads the M-th power's error, slope 2 at lock at every M
-# (CARRIER_NDA_DISC_SLOPE); the loop's own phase error, the one the lag law
+# (DP_CARRIER_NDA_DISC_SLOPE); the loop's own phase error, the one the lag law
 # is stated in, is that over 2 -- what the loop filter takes since #3224.
 err = err_m / 2.0
 n_f, fhat = series["rx.car.nco"]  # the SUM that drives the LO: integ + kp*e

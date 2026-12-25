@@ -37,7 +37,7 @@ main (void)
   {
     uint8_t    in[7] = { 1, 0, 0, 0, 0, 0, 0 };
     uint8_t    out[14];
-    conv_enc_t s;
+    dp_conv_enc_t s;
     dp_conv_enc_init (&s);
     dp_conv_encode (&s, &dp_CCSDS_TM_CONV, in, 7, out, sizeof out);
 
@@ -58,7 +58,7 @@ main (void)
   {
     uint8_t    in[32] = { 0 };
     uint8_t    out[64];
-    conv_enc_t s;
+    dp_conv_enc_t s;
     dp_conv_enc_init (&s);
     dp_conv_encode (&s, &dp_CCSDS_TM_CONV, in, 32, out, sizeof out);
 
@@ -82,7 +82,7 @@ main (void)
       in[i] = (uint8_t)((i * 5u + 1u) & 1u);
 
     uint8_t    whole[40], split[40];
-    conv_enc_t a, b;
+    dp_conv_enc_t a, b;
     dp_conv_enc_init (&a);
     dp_conv_encode (&a, &dp_CCSDS_TM_CONV, in, 20, whole, sizeof whole);
 
@@ -99,12 +99,12 @@ main (void)
   {
     uint8_t    in[9] = { 1, 0, 1, 1, 0, 0, 1, 0, 1 };
     uint8_t    out[18];
-    conv_enc_t s;
+    dp_conv_enc_t s;
     dp_conv_enc_init (&s);
     const size_t got
         = dp_conv_encode (&s, &dp_CCSDS_TM_CONV, in, 9, out, sizeof out);
     DP_CHECK_MSG (got == 18, "9 bits in must be 18 symbols out");
-    DP_CHECK_MSG (got == ccsds_tm_conv_max_out (9),
+    DP_CHECK_MSG (got == dp_ccsds_tm_conv_max_out (9),
                   "max_out must agree with what encode actually wrote");
   }
 

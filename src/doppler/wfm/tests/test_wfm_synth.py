@@ -587,7 +587,7 @@ def test_carrier_freq_truncates_toward_zero():
     """The carrier's actual frequency is the *truncated* 32-bit phase-word
     approximation of the requested frequency
     (native/inc/doppler/nco/nco_core.h's
-    nco_norm_freq_to_inc, the one shared LO/NCO primitive), rounded toward
+    dp_nco_norm_freq_to_inc, the one shared LO/NCO primitive), rounded toward
     zero
     -- not to nearest. freq=51 Hz at fs=21e6 is a case where truncation and
     round-to-nearest differ (freq=50 Hz at the same fs does not -- see

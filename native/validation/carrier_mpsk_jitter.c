@@ -84,10 +84,10 @@ disc_var (int m, double snr, dp_awgn_state_t *g, float *nb, long n)
           pos  = 0;
         }
       float complex a
-          = mpsk_constellation ((int)(dp_xs32 (&sym) % (uint32_t)m), m);
+          = dp_mpsk_constellation ((int)(dp_xs32 (&sym) % (uint32_t)m), m);
       float complex x = a + nb[pos] + nb[pos + 1] * I;
       pos += 2;
-      carrier_mpsk_update (&s, carrier_mpsk_wipeoff (&s, x));
+      dp_carrier_mpsk_update (&s, dp_carrier_mpsk_wipeoff (&s, x));
       double e = s.last_error;
       mu += e;
       m2 += e * e;
@@ -115,10 +115,10 @@ phase_var (int m, double snr, double bn, dp_awgn_state_t *g, float *nb, long n)
           pos  = 0;
         }
       float complex a
-          = mpsk_constellation ((int)(dp_xs32 (&sym) % (uint32_t)m), m);
+          = dp_mpsk_constellation ((int)(dp_xs32 (&sym) % (uint32_t)m), m);
       float complex x = a + nb[pos] + nb[pos + 1] * I;
       pos += 2;
-      carrier_mpsk_update (&s, carrier_mpsk_wipeoff (&s, x));
+      dp_carrier_mpsk_update (&s, dp_carrier_mpsk_wipeoff (&s, x));
       if (k >= warm)
         {
           double p = phi_rad (s.nco.phase);
@@ -143,11 +143,11 @@ acquires (int m, double f0, double bn_fll, long nsym, size_t tsamps)
   for (long k = 0; k < nsym; k++)
     {
       float complex a
-          = mpsk_constellation ((int)(dp_xs32 (&sym) % (uint32_t)m), m);
+          = dp_mpsk_constellation ((int)(dp_xs32 (&sym) % (uint32_t)m), m);
       for (size_t i = 0; i < tsamps; i++)
         {
           float complex x = a * (float complex)cexp (I * phase);
-          carrier_mpsk_update (&s, carrier_mpsk_wipeoff (&s, x));
+          dp_carrier_mpsk_update (&s, dp_carrier_mpsk_wipeoff (&s, x));
           phase += w;
         }
     }

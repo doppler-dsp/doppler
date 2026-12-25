@@ -665,7 +665,7 @@ class FrameMeter:
 
     def add(self, sync_ok: int, crc: int) -> None:
         """Record one frame's outcome. `sync_ok` is the DETECTOR's own decision
-        (ber_align_t.ok, or burst_demod's frame offset validity) -- never a
+        (dp_ber_align_t.ok, or burst_demod's frame offset validity) -- never a
         threshold applied afterwards to a statistic. `crc` is
         dp_wfm_frame_desc_crc_ok()'s return passed straight through: 1 pass, 0
         fail, -1 the frame carries no CRC. A frame is an error when its sync
@@ -677,7 +677,7 @@ class FrameMeter:
         ----------
         sync_ok : int
             non-zero when the frame's sync word was detected. Pass the
-            detector's own decision — `ber_align_t::ok`, or `burst_demod`'s
+            detector's own decision — `dp_ber_align_t::ok`, or `burst_demod`'s
             frame_offset validity — never a threshold applied afterwards to a
             statistic.
         crc : int

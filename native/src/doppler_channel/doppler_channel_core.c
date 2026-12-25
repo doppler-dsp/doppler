@@ -13,7 +13,7 @@
 static inline double
 doppler_channel_ratio (const dp_doppler_channel_state_t *s, double t)
 {
-  return 1.0 / doppler_channel_scale (s, t);
+  return 1.0 / dp_doppler_channel_scale (s, t);
 }
 
 dp_doppler_channel_state_t *
@@ -30,7 +30,7 @@ dp_doppler_channel_create (double fs, double carrier_hz, double doppler_ppm,
 
   /* A scale of zero or less would mean time stopping or running backwards --
    * a reachable invalid configuration (a doppler_ppm at or past -1e6). */
-  if (doppler_channel_scale (obj, 0.0) <= 0.0)
+  if (dp_doppler_channel_scale (obj, 0.0) <= 0.0)
     {
       free (obj);
       return NULL;
@@ -47,8 +47,8 @@ dp_doppler_channel_create (double fs, double carrier_hz, double doppler_ppm,
       free (obj);
       return NULL;
     }
-  obj->ctrl     = dp_xmallocn (DOPPLER_CHANNEL_MAX_BLOCK, sizeof (*obj->ctrl));
-  obj->ctrl_cap = DOPPLER_CHANNEL_MAX_BLOCK;
+  obj->ctrl     = dp_xmallocn (DP_DOPPLER_CHANNEL_MAX_BLOCK, sizeof (*obj->ctrl));
+  obj->ctrl_cap = DP_DOPPLER_CHANNEL_MAX_BLOCK;
   return obj;
 }
 
@@ -80,7 +80,7 @@ size_t
 dp_doppler_channel_execute_max_out (dp_doppler_channel_state_t *state)
 {
   /* The binding sizes its buffer from this alone — it never sees the input
-     length — so the bound assumes a full DOPPLER_CHANNEL_MAX_BLOCK input, the
+     length — so the bound assumes a full DP_DOPPLER_CHANNEL_MAX_BLOCK input, the
      same convention dp_RateConverter_execute_max_out uses.
 
      Output count is input/(1+d), maximised where d is smallest, so evaluate
@@ -88,13 +88,13 @@ dp_doppler_channel_execute_max_out (dp_doppler_channel_state_t *state)
      smaller. With a ramp this bound tracks the stream instead of going stale;
      the binding re-queries it every call. */
   double t0 = (double)state->n_in / state->fs;
-  double t1 = t0 + (double)DOPPLER_CHANNEL_MAX_BLOCK / state->fs;
-  double a  = doppler_channel_scale (state, t0);
-  double b  = doppler_channel_scale (state, t1);
+  double t1 = t0 + (double)DP_DOPPLER_CHANNEL_MAX_BLOCK / state->fs;
+  double a  = dp_doppler_channel_scale (state, t0);
+  double b  = dp_doppler_channel_scale (state, t1);
   double lo = (a < b) ? a : b;
   if (lo < 1e-6)
     lo = 1e-6; /* absurd configuration: bound the allocation anyway */
-  return (size_t)((double)DOPPLER_CHANNEL_MAX_BLOCK / lo) + 2u;
+  return (size_t)((double)DP_DOPPLER_CHANNEL_MAX_BLOCK / lo) + 2u;
 }
 
 size_t
@@ -158,7 +158,7 @@ dp_doppler_channel_execute (dp_doppler_channel_state_t *state,
       for (size_t k = 0; k < n_out; k++)
         {
           double t  = (double)(state->n_out + k) / state->fs;
-          double ph = doppler_channel_phase (state, t);
+          double ph = dp_doppler_channel_phase (state, t);
           /* Reduce to one turn before the float cast: the phase is absolute
              (~5e7 cycles over a long capture) and cexpf would lose the
              fraction that actually matters. */
@@ -371,7 +371,7 @@ dp_doppler_channel_get_state (const dp_doppler_channel_state_t *state,
 {
   size_t      total = dp_doppler_channel_state_bytes (state);
   dp_writer_t w     = dp_writer_init (blob, total);
-  dp_w_hdr (&w, DOPPLER_CHANNEL_STATE_MAGIC, DOPPLER_CHANNEL_STATE_VERSION,
+  dp_w_hdr (&w, DP_DOPPLER_CHANNEL_STATE_MAGIC, DP_DOPPLER_CHANNEL_STATE_VERSION,
             total);
   dp_w_u64 (&w, state->n_in);
   dp_w_u64 (&w, state->n_out);
@@ -387,8 +387,8 @@ dp_doppler_channel_set_state (dp_doppler_channel_state_t *state,
                               const void                 *blob)
 {
   size_t total = dp_doppler_channel_state_bytes (state);
-  int    rc    = dp_state_validate (blob, total, DOPPLER_CHANNEL_STATE_MAGIC,
-                                    DOPPLER_CHANNEL_STATE_VERSION);
+  int    rc    = dp_state_validate (blob, total, DP_DOPPLER_CHANNEL_STATE_MAGIC,
+                                    DP_DOPPLER_CHANNEL_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   /* DECODE the channel's own fields, restore the CHILD, then COMMIT: the

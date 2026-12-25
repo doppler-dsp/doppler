@@ -84,7 +84,7 @@ gold_code ()
 struct Period
 {
   dp_ccsds_415_frame_t f;
-  wfm_frame_desc_layout_t lay;
+  dp_wfm_frame_desc_layout_t lay;
 
   explicit Period (unsigned octets)
   {
@@ -135,9 +135,9 @@ Stimulus
 stimulus (size_t n)
 {
   Owned<dp_pn_state_t, dp_pn_destroy> data (
-      dp_pn_create_mls (0, PAYLOAD_SEED, PAYLOAD_PN, PN_GALOIS));
+      dp_pn_create_mls (0, PAYLOAD_SEED, PAYLOAD_PN, DP_PN_GALOIS));
   Owned<dp_pn_state_t, dp_pn_destroy> lengths (
-      dp_pn_create_mls (0, LENGTH_SEED, PAYLOAD_PN, PN_GALOIS));
+      dp_pn_create_mls (0, LENGTH_SEED, PAYLOAD_PN, DP_PN_GALOIS));
   check (data && lengths, "the stimulus PNs open");
   Stimulus s;
   std::vector<uint8_t> chunk (8 * DP_CCSDS_415_DATA_MAX), period;
@@ -288,7 +288,7 @@ private:
         need_ = h - start_ + header_end_ + SLIP_MAX;
         return NEED;
       }
-    syncword_hit_t hit{ 1, 0, inverted ? 1 : 0, errors };
+    dp_syncword_result_t hit{ 1, 0, inverted ? 1 : 0, errors };
     if (tracking)
       {
         // The marker where the last frame puts the next, or within
@@ -300,7 +300,7 @@ private:
         for (long d = 0; d <= static_cast<long> (SLIP_MAX); d++)
           for (const long sd : { d, -d })
             {
-              const syncword_hit_t c = dp_syncword_find (
+              const dp_syncword_result_t c = dp_syncword_find (
                   sw_.get (), &bits_[h + sd - start_ + acq_], marker_len_,
                   track_errors_);
               if (c.found && c.offset == 0
@@ -437,7 +437,7 @@ private:
         if (bits_.size () < scan_ + marker_len_)
           return;
         const size_t window = bits_.size () - scan_ - marker_len_ + 1;
-        const syncword_hit_t hit
+        const dp_syncword_result_t hit
             = dp_syncword_find (sw_.get (), &bits_[scan_],
                                 bits_.size () - scan_, tolerance (window));
         if (!hit.found)
@@ -453,7 +453,7 @@ private:
         // the offsets the marker's length on are compared and the fewest
         // taken (the earliest of a tie).
         size_t m = scan_ + hit.offset;
-        syncword_hit_t best = hit;
+        dp_syncword_result_t best = hit;
         if (bits_.size () < m + 2 * marker_len_)
           {
             scan_ = m;
@@ -462,7 +462,7 @@ private:
           }
         for (size_t k = 1; k < marker_len_; k++)
           {
-            const syncword_hit_t c
+            const dp_syncword_result_t c
                 = dp_syncword_find (sw_.get (), &bits_[scan_ + hit.offset + k],
                                     marker_len_, best.errors);
             if (c.found && c.offset == 0 && c.errors < best.errors)
@@ -649,15 +649,15 @@ public:
     // The emitter: a continuous DSSS source at two samples a chip, clean
     // (the noise is added after the channel). Its own PN arguments are
     // unused, since its data is the payload set below.
-    const int type = WFM_SYNTH_DSSS;
+    const int type = DP_WFM_SYNTH_DSSS;
     const double freq_hz = 0.0;             // no carrier offset of its own
-    const double clean_db = WFM_SYNTH_SNR_CLEAN; // 100 dB and up: no AWGN
+    const double clean_db = DP_WFM_SYNTH_SNR_CLEAN; // 100 dB and up: no AWGN
     const int snr_mode = 0;                 // auto; moot with no AWGN
     const uint32_t seed = 0;                // its PRNG: no AWGN, no PN data
     const int sps = 2;                      // samples a chip
     const int pn_length = 15;               // its PN register: unused
     const uint64_t pn_poly = 0;             // 0: the table's MLS polynomial
-    const int lfsr = PN_GALOIS;
+    const int lfsr = DP_PN_GALOIS;
     const double f_end_hz = 0.0;            // chirps only
     syn_.reset (dp_wfm_synth_create (type, fs2, freq_hz, clean_db, snr_mode,
                                      seed, sps, pn_length, pn_poly, lfsr,
@@ -665,7 +665,7 @@ public:
     check (syn_ != nullptr, "the emitter opens");
     check (dp_wfm_synth_set_dsss_cont (
                syn_.get (), code, DP_CCSDS_415_SF,
-               s.chip_rate / DP_CCSDS_415_SYM, WFM_DSSS_DATA_BITS,
+               s.chip_rate / DP_CCSDS_415_SYM, DP_WFM_DSSS_DATA_BITS,
                payload.data (), payload.size ())
                == 0,
            "the emitter takes the payload");
@@ -840,7 +840,7 @@ Run::step ()
       const int copies
           = k == o_.drop_symbol ? 0 : k == o_.repeat_symbol ? 2 : 1;
       // The flags of a receiver searching or refining are not its link's.
-      const bool tr = st_.state == ASYNC_DSSS_RX_TRACKING;
+      const bool tr = st_.state == DP_ASYNC_DSSS_RX_TRACKING;
       const int up[N_LOCK_FLAGS]
           = { st_.locked, st_.code_locked, st_.carrier_locked,
               st_.demod_carrier_locked, st_.sync_locked };
@@ -960,7 +960,7 @@ Run::finish ()
          "[" + name_ + "] the payload marker is in the locked stream");
   dp_ber_meter_score (meter.get (), c_ptr (syms_), syms_.size (),
                       static_cast<size_t> (lo), syms_.size ());
-  const ber_interval_t b = dp_ber_meter_ber (meter.get ());
+  const dp_ber_interval_t b = dp_ber_meter_ber (meter.get ());
   r.ber = b.p_hat;
   r.ber_lo = b.lo;
   r.ber_hi = b.hi;

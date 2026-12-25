@@ -40,7 +40,7 @@
  * apart, so the sum is bounded away from zero at every timing phase. That
  * sum survives as the LOCK STATISTIC's normaliser, which is the only place
  * it is still computed; the error path moved to the construct-time constant
- * (RATESYNC_LOOP_STATE_VERSION 2 records the change), which settles the
+ * (DP_RATESYNC_LOOP_STATE_VERSION 2 records the change), which settles the
  * question rather than answering it — a constant cannot vanish.
  *
  * Either way the conclusion holds and is what a caller cares about: RateSync
@@ -101,11 +101,11 @@
  * Lifecycle: `create -> (step / steps / reset)* -> destroy`
  *
  * @code
- * dp_ratesync_state_t *rx = dp_ratesync_create (17.33389, RATESYNC_PULSE_RRC, 0.35,
+ * dp_ratesync_state_t *rx = dp_ratesync_create (17.33389, DP_RATESYNC_PULSE_RRC, 0.35,
  *                                         8, 2, 1024, 0.01, 0.707,
- *                                         RATESYNC_TED_GARDNER);
+ *                                         DP_RATESYNC_TED_GARDNER);
  * float _Complex sym;
- * if (ratesync_step (rx, x, &sym))
+ * if (dp_ratesync_step (rx, x, &sym))
  *   consume (sym);
  * dp_ratesync_destroy (rx);
  * @endcode
@@ -125,7 +125,7 @@
 #include "doppler/resamp/resamp_core.h"
 #include "doppler/resample/resample_core.h"
 #include "doppler/timing_est/timing_est_core.h"
-#include "doppler/symsync/symsync_core.h" /* gardner_ted / dttl_ted — one TED, reused */
+#include "doppler/symsync/symsync_core.h" /* dp_gardner_ted / dp_dttl_ted — one TED, reused */
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include "doppler/telemetry/telemetry_core.h"
 #include "doppler/pn/pn_core.h"
@@ -139,58 +139,58 @@ extern "C"
   /** @brief Timing-error-detector selection for dp_ratesync_state_t::ted. */
   enum
   {
-    RATESYNC_TED_GARDNER = 0, /**< blind Gardner TED (mid * conj diff).   */
-    RATESYNC_TED_DTTL    = 1, /**< decision-directed sign-sign DTTL.      */
-    RATESYNC_TED_DTTL_INPHASE
+    DP_RATESYNC_TED_GARDNER = 0, /**< blind Gardner TED (mid * conj diff).   */
+    DP_RATESYNC_TED_DTTL    = 1, /**< decision-directed sign-sign DTTL.      */
+    DP_RATESYNC_TED_DTTL_INPHASE
     = 2 /**< the DTTL on the real rail alone: BPSK at zero carrier phase.
              The imaginary rail is noise there and would add its own
-             (dttl_inphase_ted()). */
+             (dp_dttl_inphase_ted()). */
   };
 
   /**
    * @brief Matched-filter pulse shape.
    *
-   * Aliases of the cascade's own vocabulary (`rc_pulse_t`) so one set of
+   * Aliases of the cascade's own vocabulary (`dp_rc_pulse_t`) so one set of
    * names covers the family; the pulse is built by the RateConverter, which
    * is the only party that knows its own CIC geometry.
    */
   enum
   {
-    RATESYNC_PULSE_IANDD = RC_PULSE_IANDD, /**< rectangular / NRZ.        */
-    RATESYNC_PULSE_RRC   = RC_PULSE_RRC    /**< root-raised cosine.       */
+    DP_RATESYNC_PULSE_IANDD = DP_RC_PULSE_IANDD, /**< rectangular / NRZ.        */
+    DP_RATESYNC_PULSE_RRC   = DP_RC_PULSE_RRC    /**< root-raised cosine.       */
   };
 
 /** Largest supported outputs-per-symbol (bounds the strobe ring in-struct). */
-#define RATESYNC_MAX_M 8
+#define DP_RATESYNC_MAX_M 8
 
 /** @brief Numerical guard on the on-time+mid energy sum feeding the lock
- * statistic (not tunable) — mirrors SYMSYNC_LOCK_EPS. */
-#define RATESYNC_LOCK_EPS 1e-12
+ * statistic (not tunable) — mirrors DP_SYMSYNC_LOCK_EPS. */
+#define DP_RATESYNC_LOCK_EPS 1e-12
 
 /** @brief The lock detector's sizing rates per decision: the false-alarm
  *  probability and detection probability the 0.311 threshold is sized for
  *  (symsync's sizing, rolloff 0.35, Es/N0 10 dB). */
-#define RATESYNC_LOCK_PFA 1e-3
-/** @brief See RATESYNC_LOCK_PFA. */
-#define RATESYNC_LOCK_PD 0.9
+#define DP_RATESYNC_LOCK_PFA 1e-3
+/** @brief See DP_RATESYNC_LOCK_PFA. */
+#define DP_RATESYNC_LOCK_PD 0.9
 /** @brief The per-decision false-transition budget the default verify
- *  counts are derived from: n_up = dp_det_verify_count(RATESYNC_LOCK_PFA,
- *  budget), n_down = dp_det_verify_count(1 - RATESYNC_LOCK_PD, budget). 1e-6
+ *  counts are derived from: n_up = dp_det_verify_count(DP_RATESYNC_LOCK_PFA,
+ *  budget), n_down = dp_det_verify_count(1 - DP_RATESYNC_LOCK_PD, budget). 1e-6
  *  is the library's convention for a detector's own default, not a new
  *  number: the Dll's declare budget at its default pfa, the async receiver's
- *  code-lock drop, and symsync's SYMSYNC_LOCK_BUDGET. */
-#define RATESYNC_LOCK_BUDGET 1e-6
-/** @brief RATESYNC_TED_DTTL_INPHASE's lock looks at the in-phase rail, and
+ *  code-lock drop, and symsync's DP_SYMSYNC_LOCK_BUDGET. */
+#define DP_RATESYNC_LOCK_BUDGET 1e-6
+/** @brief DP_RATESYNC_TED_DTTL_INPHASE's lock looks at the in-phase rail, and
  *  only at symbols whose sign differs from the last one's: the others carry
  *  no timing, and a stretch without transitions would read as a shut eye.
  *  This many looks a decision, about 133 symbols of random data. */
-#define RATESYNC_LOCK_TRANS_AVGS 66u
+#define DP_RATESYNC_LOCK_TRANS_AVGS 66u
 /** @brief Its threshold. A sign change picked out of noise alone reads above
  *  0, so the level is higher than 0.311: noise passes it
- *  under RATESYNC_LOCK_PFA of the time, counted with this choice of looks by
+ *  under DP_RATESYNC_LOCK_PFA of the time, counted with this choice of looks by
  *  `validate_mpsk_receiver_dttl --noise` for both pulses (its `--check` holds
  *  it). The root-raised cosine sets the level. */
-#define RATESYNC_LOCK_TRANS_THRESH 0.88
+#define DP_RATESYNC_LOCK_TRANS_THRESH 0.88
 
   /**
    * @brief Telemetry attachment: a borrowed context + this object's probe
@@ -211,7 +211,7 @@ extern "C"
     dp_tlm_t *filter_ctx; /**< NULL = the filter set detached          */
     int32_t   id_prop;    /**< "<prefix>.prop"  — kp * e               */
     int32_t   id_integ;   /**< "<prefix>.integ" — the filter's integrator */
-  } ratesync_tlm_t;
+  } dp_ratesync_tlm_t;
 
   /** The timing loop's states (docs/design/ratesync-timing.md, "Acquisition,
    * then tracking"). A loop with no estimator beside it
@@ -220,12 +220,12 @@ extern "C"
   /* SSOT: enum=ratesync_lifecycle */
   typedef enum
   {
-    RATESYNC_ACQUIRING = 0, /**< the loop is open and its rate state is
+    DP_RATESYNC_ACQUIRING = 0, /**< the loop is open and its rate state is
                                  zero; its owner's estimator is running.  */
-    RATESYNC_TRACKING  = 1, /**< the loop is closed.                      */
-    RATESYNC_COASTING  = 2, /**< the loop is held at the rate it had; its
+    DP_RATESYNC_TRACKING  = 1, /**< the loop is closed.                      */
+    DP_RATESYNC_COASTING  = 2, /**< the loop is held at the rate it had; its
                                  owner's estimator is running.            */
-  } ratesync_lifecycle_t;
+  } dp_ratesync_lifecycle_t;
 
   /**
    * @brief The symbol-timing loop, independent of what feeds it.
@@ -264,10 +264,10 @@ extern "C"
      *  the cascade. NULL when the owner bound the geometry by hand
      *  (dp_ratesync_loop_set_cascade()) rather than from a cascade; the probe
      *  then reports 0. Never dereferenced on the hot path. */
-    const resamp_state_t *term;
+    const dp_resamp_state_t *term;
     double bn;         /**< loop noise bandwidth (retained).              */
     double zeta;       /**< damping factor (retained).                    */
-    int    ted;        /**< RATESYNC_TED_GARDNER / _DTTL / _DTTL_INPHASE. */
+    int    ted;        /**< DP_RATESYNC_TED_GARDNER / _DTTL / _DTTL_INPHASE. */
     /** Reciprocal of the detector's own slope against this pulse
      *  (dp_symsync_ted_slope()), computed once by
      *  dp_ratesync_loop_bind_cascade(). The hot path MULTIPLIES by it: a
@@ -280,7 +280,7 @@ extern "C"
                             tracking on a lost lock; 0: tracking only.    */
 
     /* ── running state ──────────────────────────────────────────────── */
-    int      state;     /**< ratesync_lifecycle_t.                         */
+    int      state;     /**< dp_ratesync_lifecycle_t.                         */
     int      present;   /**< the owner's presence input, as given
                              (dp_ratesync_loop_set_presence()): non-zero
                              is present.                                   */
@@ -302,7 +302,7 @@ extern "C"
      *  index m/2. (Written without brackets on purpose: mkdoxy renders this
      *  comment into markdown, where a bare `name[i]` parses as a link
      *  reference and fails the --strict docs build.) */
-    float _Complex ring[RATESYNC_MAX_M / 2 + 1];
+    float _Complex ring[DP_RATESYNC_MAX_M / 2 + 1];
     size_t        ring_n; /**< valid entries in the ring (saturates at
                                m/2 + 1); 0 after reset. */
     float _Complex prev_on; /**< previous on-time strobe.                  */
@@ -314,8 +314,8 @@ extern "C"
     double lock_stat;     /**< last block-averaged lock_signal.              */
     dp_lockdet_state_t lock; /**< declare/drop rule stepped on lock_stat.    */
 
-    ratesync_tlm_t tlm; /**< live telemetry attachment; zeroed in blobs.  */
-  } ratesync_loop_t;
+    dp_ratesync_tlm_t tlm; /**< live telemetry attachment; zeroed in blobs.  */
+  } dp_ratesync_loop_t;
 
   /**
    * @brief RateSync state: a matched-filter cascade and the timing loop.
@@ -326,10 +326,10 @@ extern "C"
   typedef struct
   {
     dp_RateConverter_state_t *mf;   /**< cascade; terminal stage is the MF.  */
-    ratesync_loop_t        loop; /**< timing loop closed around it.       */
+    dp_ratesync_loop_t        loop; /**< timing loop closed around it.       */
 
     /* ── config (restored by create(), never packed in a state blob) ── */
-    int    pulse;      /**< RATESYNC_PULSE_IANDD / _RRC.                  */
+    int    pulse;      /**< DP_RATESYNC_PULSE_IANDD / _RRC.                  */
     double beta;       /**< RRC roll-off.                                 */
     size_t span;       /**< one-sided RRC span, symbols.                  */
     size_t num_phases; /**< bank arms (power of two).                     */
@@ -339,7 +339,7 @@ extern "C"
                             decimation ahead of the terminal stage.       */
     dp_timing_est_state_t *est; /**< the feedforward estimator, matched,
                             owned; NULL when `sps` is under
-                            TIMING_EST_MATCHED_SPS, where there is no
+                            DP_TIMING_EST_MATCHED_SPS, where there is no
                             built-in acquisition.                         */
 
     /* ── acquisition (dp_ratesync_configure_acquisition(); in the blob) */
@@ -368,12 +368,12 @@ extern "C"
    *
    * @param l     Loop to initialise. Must be non-NULL.
    * @param sps   Nominal samples per symbol (any double).
-   * @param m     Terminal outputs per symbol; even, 2..RATESYNC_MAX_M.
+   * @param m     Terminal outputs per symbol; even, 2..DP_RATESYNC_MAX_M.
    * @param bn    Loop noise bandwidth, normalised to the symbol rate.
    * @param zeta  Damping factor.
-   * @param ted   A RATESYNC_TED_* detector.
+   * @param ted   A DP_RATESYNC_TED_* detector.
    */
-  void dp_ratesync_loop_init (ratesync_loop_t *l, double sps, size_t m, double bn,
+  void dp_ratesync_loop_init (dp_ratesync_loop_t *l, double sps, size_t m, double bn,
                            double zeta, int ted);
 
   /**
@@ -388,7 +388,7 @@ extern "C"
    *                   `prime_taps + 1` outputs before closing, because those
    *                   are the delay lines filling rather than signal.
    */
-  void dp_ratesync_loop_set_cascade (ratesync_loop_t *l, double term_rate,
+  void dp_ratesync_loop_set_cascade (dp_ratesync_loop_t *l, double term_rate,
                                   size_t prime_taps);
 
   /**
@@ -400,7 +400,7 @@ extern "C"
    * DDC — so the walk lives here once rather than in each of them.
    *
    * The terminal stage's nominal rate must be under the steered-rate bound
-   * of @p rc (`ctrl_rate_max`, which the owner sets to ratesync_rate_bound()
+   * of @p rc (`ctrl_rate_max`, which the owner sets to dp_ratesync_rate_bound()
    * before binding): only a loop transient may meet the clamp, never the
    * steady state. A Debug build asserts it here, at each owner's create
    * (doppler#3408); every geometry RateSync and MpskReceiver accept holds
@@ -409,13 +409,13 @@ extern "C"
    * @param l   Must be non-NULL.
    * @param rc  The cascade whose terminal stage the loop steers.
    */
-  void dp_ratesync_loop_bind_cascade (ratesync_loop_t             *l,
+  void dp_ratesync_loop_bind_cascade (dp_ratesync_loop_t             *l,
                                    const dp_RateConverter_state_t *rc);
 
   /** @brief Re-seed the loop: integrator, strobe ring, lock detector and the
    *         prime countdown. Configuration and cascade geometry are kept.
    *  @param l  Must be non-NULL. */
-  void dp_ratesync_loop_reset (ratesync_loop_t *l);
+  void dp_ratesync_loop_reset (dp_ratesync_loop_t *l);
 
   /**
    * @brief Say whether the loop's owner acquires for it.
@@ -432,7 +432,7 @@ extern "C"
    * @param l   Must be non-NULL.
    * @param on  Non-zero: the owner acquires.
    */
-  void dp_ratesync_loop_set_acquisition (ratesync_loop_t *l, int on);
+  void dp_ratesync_loop_set_acquisition (dp_ratesync_loop_t *l, int on);
 
   /**
    * @brief The owner's presence input: is the signal known to be there by
@@ -447,7 +447,7 @@ extern "C"
    * @param l        Must be non-NULL.
    * @param present  Non-zero: present.
    */
-  void dp_ratesync_loop_set_presence (ratesync_loop_t *l, int present);
+  void dp_ratesync_loop_set_presence (dp_ratesync_loop_t *l, int present);
 
   /**
    * @brief Seed the loop: say where the symbol clock is and close on it.
@@ -480,16 +480,16 @@ extern "C"
    * @return DP_OK, or DP_ERR_INVALID (a non-finite or negative @p ahead,
    *         a @p rate out of range) with nothing changed.
    */
-  int dp_ratesync_loop_seed (ratesync_loop_t *l, double ahead, double rate,
+  int dp_ratesync_loop_seed (dp_ratesync_loop_t *l, double ahead, double rate,
                           int set_rate);
 
 
   /** @brief A lock decision's consequence for the state; called from
-   *         ratesync_loop_take_output() on a loop whose owner acquires.
+   *         dp_ratesync_loop_take_output() on a loop whose owner acquires.
    *  @param l    Must be non-NULL.
    *  @param was  The lock flag before the decision.
    *  @param now  The lock flag after it. */
-  void dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now);
+  void dp_ratesync_loop_decide (dp_ratesync_loop_t *l, int was, int now);
 
   /** @brief Is the symbol just emitted valid: the loop tracking, no seed in
    *         progress and the lock declared. On a loop whose owner does not
@@ -497,9 +497,9 @@ extern "C"
    *  @param l  Must be non-NULL.
    *  @return 1 or 0. */
   static inline int
-  dp_ratesync_loop_valid (const ratesync_loop_t *l)
+  dp_ratesync_loop_valid (const dp_ratesync_loop_t *l)
   {
-    return l->state == RATESYNC_TRACKING && !l->seed_left && l->lock.locked;
+    return l->state == DP_RATESYNC_TRACKING && !l->seed_left && l->lock.locked;
   }
 
   /** @brief Symbols the loop emits before its timing has settled.
@@ -514,7 +514,7 @@ extern "C"
    *  does not, is stated at dp_ratesync_get_settle_time().
    *  @param l  Must be non-NULL.
    *  @return Symbols; infinity at `bn = 0`, a loop that does not steer. */
-  double dp_ratesync_loop_settle_time (const ratesync_loop_t *l);
+  double dp_ratesync_loop_settle_time (const dp_ratesync_loop_t *l);
 
   /** @brief Retune the loop; preserves the integrator (and so the lock).
    *
@@ -525,7 +525,7 @@ extern "C"
    *  @param bn    Loop noise bandwidth, normalized to the symbol rate.
    *  @param zeta  Damping factor.
    *  @return DP_OK, or DP_ERR_INVALID when (@p bn, @p zeta) is refused. */
-  int dp_ratesync_loop_configure (ratesync_loop_t *l, double bn, double zeta);
+  int dp_ratesync_loop_configure (dp_ratesync_loop_t *l, double bn, double zeta);
 
   /** @brief Set the lock detector's geometry; see
    *         dp_ratesync_configure_lock_raw(), which forwards here.
@@ -535,7 +535,7 @@ extern "C"
    *  @param down_thresh  Drop threshold; <= up_thresh for hysteresis.
    *  @param n_up         Consecutive above-threshold decisions to declare.
    *  @param n_down       Consecutive below-threshold decisions to drop. */
-  void dp_ratesync_loop_configure_lock_raw (ratesync_loop_t *l, size_t avgs,
+  void dp_ratesync_loop_configure_lock_raw (dp_ratesync_loop_t *l, size_t avgs,
                                          double up_thresh, double down_thresh,
                                          uint32_t n_up, uint32_t n_down);
 
@@ -547,7 +547,7 @@ extern "C"
    *  @param decim   Emit every decim-th symbol.
    *  @return DP_OK, or DP_ERR_INVALID if the prefix is too long or the
    *          probe table cannot take all six (nothing is attached). */
-  int dp_ratesync_loop_set_telemetry (ratesync_loop_t *l, dp_tlm_t *tlm,
+  int dp_ratesync_loop_set_telemetry (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
                                    const char *prefix, uint32_t decim);
 
   /** @brief Attach (or detach) the timing loop-filter set: "<prefix>.prop"
@@ -567,7 +567,7 @@ extern "C"
    *  @param decim   Emit every decim-th symbol.
    *  @return DP_OK, or DP_ERR_INVALID (an overlong prefix or a full probe
    *          table), the set then detached. */
-  int dp_ratesync_loop_set_filter_telemetry (ratesync_loop_t *l,
+  int dp_ratesync_loop_set_filter_telemetry (dp_ratesync_loop_t *l,
                                              dp_tlm_t *tlm,
                                              const char *prefix,
                                              uint32_t decim);
@@ -580,7 +580,7 @@ extern "C"
    *  predicted-not-taken branch per symbol.
    *
    *  @param l  Loop with a non-NULL tlm.ctx (caller-checked). */
-  void dp_ratesync_loop_tlm_flush (const ratesync_loop_t *l);
+  void dp_ratesync_loop_tlm_flush (const dp_ratesync_loop_t *l);
 
 /* ── Serializable state — the loop alone (nested by every owner) ───────────
  * Envelope, this loop's running scalars, then the loop filter's own
@@ -589,9 +589,9 @@ extern "C"
  * packed as a reject key: a blob from a loop on the other detector is
  * refused, because every running field was settled under that detector. */
 /** @brief State-blob magic for the timing loop (FourCC "RSLP"). */
-#define RATESYNC_LOOP_STATE_MAGIC DP_FOURCC ('R', 'S', 'L', 'P')
+#define DP_RATESYNC_LOOP_STATE_MAGIC DP_FOURCC ('R', 'S', 'L', 'P')
 /** @brief Timing-loop blob layout version. */
-#define RATESYNC_LOOP_STATE_VERSION 5u /* v5: the lock's whole LockDet and its block length, so configure_lock_raw() survives (#2083, #4046); v4: the detector (ted), packed
+#define DP_RATESYNC_LOOP_STATE_VERSION 5u /* v5: the lock's whole LockDet and its block length, so configure_lock_raw() survives (#2083, #4046); v4: the detector (ted), packed
                                         * as a reject key; v3: the
                                         * lifecycle (state,
                                         * presence, had_lock, miss_run,
@@ -604,12 +604,12 @@ extern "C"
    *         the loop filter's child blob).
    *  @param l  Must be non-NULL.
    *  @return Blob size in bytes. */
-  size_t dp_ratesync_loop_state_bytes (const ratesync_loop_t *l);
+  size_t dp_ratesync_loop_state_bytes (const dp_ratesync_loop_t *l);
   /** @brief Serialize the loop's mutable state into @p blob.
    *  @param l     Must be non-NULL.
    *  @param blob  Caller-owned buffer of at least
    *               dp_ratesync_loop_state_bytes() bytes. */
-  void dp_ratesync_loop_get_state (const ratesync_loop_t *l, void *blob);
+  void dp_ratesync_loop_get_state (const dp_ratesync_loop_t *l, void *blob);
   /** @brief Restore the loop's mutable state from @p blob.
    *
    *  Config is not in the blob: restore into a loop built with the same
@@ -618,7 +618,7 @@ extern "C"
    *  @param l     Must be non-NULL.
    *  @param blob  Blob from dp_ratesync_loop_get_state().
    *  @return DP_OK, or DP_ERR_INVALID if any envelope rejects. */
-  int dp_ratesync_loop_set_state (ratesync_loop_t *l, const void *blob);
+  int dp_ratesync_loop_set_state (dp_ratesync_loop_t *l, const void *blob);
 
   /* ------------------------------------------------------------------
    * Lifecycle
@@ -626,10 +626,10 @@ extern "C"
 
   /**
    * @brief The domain of `m`, the terminal outputs per symbol: even, and
-   *        `2 <= m <= RATESYNC_MAX_M`.
+   *        `2 <= m <= DP_RATESYNC_MAX_M`.
    *
    * The ONE predicate. Gardner needs the half-symbol gate, so `m` is even
-   * and at least 2, and RATESYNC_MAX_M bounds the in-struct strobe ring.
+   * and at least 2, and DP_RATESYNC_MAX_M bounds the in-struct strobe ring.
    * dp_ratesync_create() and dp_mpsk_receiver_create() refuse outside it,
    * and a composition that takes `m` from a caller and builds the chain
    * later checks it first, so the build never meets the refusal. That is
@@ -685,16 +685,16 @@ extern "C"
    *                    (17.33389 is as valid as 4). The bound is `m`, not 2,
    *                    because the terminal stage must not be asked to
    *                    interpolate: `rate = m/sps <= 1`.
-   * @param pulse       RATESYNC_PULSE_IANDD (rectangular/NRZ) or _RRC.
+   * @param pulse       DP_RATESYNC_PULSE_IANDD (rectangular/NRZ) or _RRC.
    * @param beta        RRC roll-off in `[0, 1]` (ignored for the rectangle).
    * @param span        One-sided RRC span in symbols (ignored for the
    *                    rectangle, whose support is always one symbol).
    * @param m           Terminal outputs per symbol: even, `2 <= m <=
-   *                    RATESYNC_MAX_M`. Gardner needs the half-symbol gate,
+   *                    DP_RATESYNC_MAX_M`. Gardner needs the half-symbol gate,
    *                    so m must be even and at least 2. The oversampled
    *                    stream is a by-product, not an extra cost.
    *                    Both pulses lock at every m. With
-   *                    RATESYNC_PULSE_IANDD a small m costs EVM, not lock:
+   *                    DP_RATESYNC_PULSE_IANDD a small m costs EVM, not lock:
    *                    on a noiseless NRZ stream at 8 samples a symbol the
    *                    error vector is largest at m = 2, smaller at m = 4
    *                    and gone at m = 6 and 8; report §2.7 sweeps it. The
@@ -711,9 +711,9 @@ extern "C"
  *                    quarter-amplitude stream runs a Gardner loop at 1/16
  *                    of `bn`.
    * @param zeta        Damping factor (1.0 = critical; 0.707 usual).
-   * @param ted         RATESYNC_TED_GARDNER (blind), RATESYNC_TED_DTTL
+   * @param ted         DP_RATESYNC_TED_GARDNER (blind), DP_RATESYNC_TED_DTTL
    *                    (decision-directed; BPSK/QPSK only) or
-   *                    RATESYNC_TED_DTTL_INPHASE (BPSK whose carrier phase
+   *                    DP_RATESYNC_TED_DTTL_INPHASE (BPSK whose carrier phase
    *                    is already removed: half the DTTL's noise there, and
    *                    blind to a signal on the imaginary rail).
    * @return Heap-allocated state, or NULL if a parameter is out of range or
@@ -758,7 +758,7 @@ extern "C"
   /** @brief Hand one input to the estimator while the loop is not tracking,
    *         and seed the loop from the block that passes.
    *
-   *  Called by ratesync_step_ted() for every input taken outside tracking.
+   *  Called by dp_ratesync_step_ted() for every input taken outside tracking.
    *  The first input of an acquisition resets the estimator, so its `eye`
    *  counts from there; a block of the configured length is closed, and one
    *  whose quality is at or above the configured figure goes to
@@ -776,12 +776,12 @@ extern "C"
   /** @brief Terminal outputs one input's call folds: the rest wait as the
    *  converter's debt (`ctrl_ahead`) and come out on a later input. The
    *  buffer RateSync's and MpskReceiver's steps fold into. */
-#define RATESYNC_FOLD_MAX 4u
+#define DP_RATESYNC_FOLD_MAX 4u
 
   /** @brief The steered-rate bound a timing loop's owner sets on its
    *  converter (RateConverter.ctrl_rate_max, doppler#3289).
    *
-   *  The largest power of two at or under both @p m and RATESYNC_FOLD_MAX:
+   *  The largest power of two at or under both @p m and DP_RATESYNC_FOLD_MAX:
    *  - at or under `m`: a strobe is every m-th output, so two need `m + 1`
    *    outputs from one input, and one input yields at most
    *    `ceil(rate + ctrl)`;
@@ -796,9 +796,9 @@ extern "C"
    *  @param m  Terminal outputs per symbol, >= 2.
    *  @return 2 or 4. */
   static inline double
-  ratesync_rate_bound (size_t m)
+  dp_ratesync_rate_bound (size_t m)
   {
-    size_t b = m < RATESYNC_FOLD_MAX ? m : RATESYNC_FOLD_MAX;
+    size_t b = m < DP_RATESYNC_FOLD_MAX ? m : DP_RATESYNC_FOLD_MAX;
     while (b & (b - 1))
       b &= b - 1; /* down to its highest power of two */
     return (double)b;
@@ -806,14 +806,14 @@ extern "C"
 
 #ifndef __cplusplus
   /**
-   * @brief dttl_ted() on the in-phase rail alone, for BPSK whose carrier has
+   * @brief dp_dttl_ted() on the in-phase rail alone, for BPSK whose carrier has
    * been removed.
    *
    * Such a signal is all on the real rail. The imaginary rail holds noise,
    * whose sign changes on half the symbols whatever the data does, so
-   * dttl_ted() adds an error there that carries no timing: as much noise
+   * dp_dttl_ted() adds an error there that carries no timing: as much noise
    * again as the real rail's, and nearly all there is in a stretch with no
-   * transitions. This leaves it out. The slope at lock is dttl_ted()'s,
+   * transitions. This leaves it out. The slope at lock is dp_dttl_ted()'s,
    * @ref dp_symsync_ted_slope of the DTTL, since i.i.d. data on the real
    * rail alone makes the same mean.
    *
@@ -823,10 +823,10 @@ extern "C"
    * @param mid   Mid-symbol (transition-gate) interpolant.
    * @param y     `on_time[k]`.
    * @param prev  `on_time[k-1]`.
-   * @return Raw, un-normalized timing error, dttl_ted()'s `A^1`.
+   * @return Raw, un-normalized timing error, dp_dttl_ted()'s `A^1`.
    */
   JM_FORCEINLINE double
-  dttl_inphase_ted (float _Complex mid, float _Complex y, float _Complex prev)
+  dp_dttl_inphase_ted (float _Complex mid, float _Complex y, float _Complex prev)
   {
     double si = (crealf (y) >= 0.0f ? 1.0 : -1.0)
                 - (crealf (prev) >= 0.0f ? 1.0 : -1.0);
@@ -844,14 +844,14 @@ extern "C"
    *  @param s      Loop state. Must be non-NULL.
    *  @param y      One terminal-stage output.
    *  @param y_out  Receives the symbol when the return is 1.
-   *  @param ted    A RATESYNC_TED_* detector — pass a literal
+   *  @param ted    A DP_RATESYNC_TED_* detector — pass a literal
    *                for a specialised (branch-free) instantiation.
    *  @return 1 if this output was an on-time strobe that produced a symbol. */
 #ifndef __cplusplus
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_ratesync_steps(). */
   JM_FORCEINLINE JM_HOT int
-  ratesync_loop_take_output (ratesync_loop_t *s, float _Complex y,
+  dp_ratesync_loop_take_output (dp_ratesync_loop_t *s, float _Complex y,
                              float _Complex *y_out, int ted)
   {
     /* Newest-first ring: ring[0] is this output, ring[m/2] the gate. */
@@ -886,7 +886,7 @@ extern "C"
 
     const float _Complex on  = y;
     const float _Complex mid = s->ring[half];
-    if (JM_UNLIKELY (s->state != RATESYNC_TRACKING || s->seed_left))
+    if (JM_UNLIKELY (s->state != DP_RATESYNC_TRACKING || s->seed_left))
       {
         /* Open: the symbol clock runs on at the rate the loop holds and
            the symbol is emitted, one a symbol period in every state. */
@@ -903,12 +903,12 @@ extern "C"
       }
 
     double num;
-    if (ted == RATESYNC_TED_DTTL)
-      num = dttl_ted (mid, on, s->prev_on);
-    else if (ted == RATESYNC_TED_DTTL_INPHASE)
-      num = dttl_inphase_ted (mid, on, s->prev_on);
+    if (ted == DP_RATESYNC_TED_DTTL)
+      num = dp_dttl_ted (mid, on, s->prev_on);
+    else if (ted == DP_RATESYNC_TED_DTTL_INPHASE)
+      num = dp_dttl_inphase_ted (mid, on, s->prev_on);
     else
-      num = gardner_ted (mid, on - s->prev_on);
+      num = dp_gardner_ted (mid, on - s->prev_on);
 
     double on_pwr
         = (double)(crealf (on) * crealf (on) + cimagf (on) * cimagf (on));
@@ -973,14 +973,14 @@ extern "C"
        strobe carries the energy and the transition gate sits near zero.
        Block-averaged over `avgs` looks before the decision (a tumbling
        window, so verify counts stay independent), mirroring symsync/dll. */
-    double lock_signal = 2.0 * (on_pwr - mid_pwr) / (ref + RATESYNC_LOCK_EPS);
+    double lock_signal = 2.0 * (on_pwr - mid_pwr) / (ref + DP_RATESYNC_LOCK_EPS);
     int    looks       = 1;
-    if (ted == RATESYNC_TED_DTTL_INPHASE)
+    if (ted == DP_RATESYNC_TED_DTTL_INPHASE)
       {
         const double a = (double)crealf (on), b = (double)crealf (mid);
         looks       = (a < 0.0) != (crealf (s->prev_on) < 0.0f);
         lock_signal = 2.0 * (a * a - b * b)
-                      / (a * a + b * b + RATESYNC_LOCK_EPS);
+                      / (a * a + b * b + DP_RATESYNC_LOCK_EPS);
       }
     if (looks)
       {
@@ -1007,7 +1007,7 @@ extern "C"
   /**
    * @brief Per-input timing step with the TED selection as a parameter.
    *
-   * The workhorse behind ratesync_step()/dp_ratesync_steps(). Pushes one input
+   * The workhorse behind dp_ratesync_step()/dp_ratesync_steps(). Pushes one input
    * through the cascade at the current control deviation, which emits **up
    * to two** terminal-stage outputs for that one input: `rate = m/sps <= 1`
    * bounds it at two, and a terminal rate at or near 1.0 — what an integer
@@ -1023,20 +1023,20 @@ extern "C"
    * so returning one symbol per input is still correct.
    *
    * Passing a literal @p ted lets the force-inlined body constant-fold the
-   * detector branch away, exactly as symsync_step_ted() does.
+   * detector branch away, exactly as dp_symsync_step_ted() does.
    *
    * @param s      State. Must be non-NULL.
    * @param x      One input sample.
    * @param y_out  Receives the symbol when the return is 1.
-   * @param ted    A RATESYNC_TED_* detector — pass a literal
+   * @param ted    A DP_RATESYNC_TED_* detector — pass a literal
    *               for a specialised (branch-free) instantiation.
    * @return 1 if a symbol was emitted (into @p y_out), 0 otherwise.
    */
 #ifndef __cplusplus
-  /* C only: calls ratesync_loop_take_output(), which is C only (dp_complex.h,
+  /* C only: calls dp_ratesync_loop_take_output(), which is C only (dp_complex.h,
      "From C++"). A C++ caller uses dp_ratesync_steps(). */
   JM_FORCEINLINE JM_HOT int
-  ratesync_step_ted (dp_ratesync_state_t *s, float _Complex x,
+  dp_ratesync_step_ted (dp_ratesync_state_t *s, float _Complex x,
                      float _Complex *y_out, int ted)
   {
     /* One input can complete MORE THAN ONE output period. It happens
@@ -1051,9 +1051,9 @@ extern "C"
        two need m + 1 outputs from one input, and one input yields at most
        ceil(rate + ctrl). The cascade's nominal rate is m/sps <= 1, but the
        control is unclamped, so create() bounds the steered rate on the
-       converter at ratesync_rate_bound(m) (ctrl_rate_max, doppler#3289):
+       converter at dp_ratesync_rate_bound(m) (ctrl_rate_max, doppler#3289):
        an acquisition transient steered past it is held there. */
-    float _Complex ys[RATESYNC_FOLD_MAX];
+    float _Complex ys[DP_RATESYNC_FOLD_MAX];
     int            n_pre = 0;
     size_t         n     = dp_RateConverter_execute_ctrl_push_tap (
         s->mf, x, s->loop.ctrl, ys, sizeof (ys) / sizeof (ys[0]), NULL,
@@ -1064,8 +1064,8 @@ extern "C"
     s->term_in += (uint64_t)n_pre;
     int emitted = 0;
     for (size_t oi = 0; oi < n; oi++)
-      emitted |= ratesync_loop_take_output (&s->loop, ys[oi], y_out, ted);
-    if (JM_UNLIKELY (s->loop.state != RATESYNC_TRACKING))
+      emitted |= dp_ratesync_loop_take_output (&s->loop, ys[oi], y_out, ted);
+    if (JM_UNLIKELY (s->loop.state != DP_RATESYNC_TRACKING))
       dp_ratesync_acquire_push (s, x);
     return emitted;
   }
@@ -1074,7 +1074,7 @@ extern "C"
   /**
    * @brief Per-input timing step (the inline composition API).
    *
-   * The public form of ratesync_step_ted(): dispatches on the configured
+   * The public form of dp_ratesync_step_ted(): dispatches on the configured
    * detector and flushes telemetry when attached.
    *
    * @param s      State. Must be non-NULL.
@@ -1083,12 +1083,12 @@ extern "C"
    * @return 1 if a symbol was emitted (into @p y_out), 0 otherwise.
    */
 #ifndef __cplusplus
-  /* C only: calls ratesync_loop_take_output(), which is C only (dp_complex.h,
+  /* C only: calls dp_ratesync_loop_take_output(), which is C only (dp_complex.h,
      "From C++"). A C++ caller uses dp_ratesync_steps(). */
   JM_FORCEINLINE JM_HOT int
-  ratesync_step (dp_ratesync_state_t *s, float _Complex x, float _Complex *y_out)
+  dp_ratesync_step (dp_ratesync_state_t *s, float _Complex x, float _Complex *y_out)
   {
-    int r = ratesync_step_ted (s, x, y_out, s->loop.ted);
+    int r = dp_ratesync_step_ted (s, x, y_out, s->loop.ted);
     if (r && s->loop.tlm.ctx)
       dp_ratesync_loop_tlm_flush (&s->loop);
     return r;
@@ -1105,7 +1105,7 @@ extern "C"
   /**
    * @brief Recover symbols from a block of oversampled cf32 baseband.
    *
-   * ratesync_step() in a loop, with the TED specialised per detector; state
+   * dp_ratesync_step() in a loop, with the TED specialised per detector; state
    * carries across calls, so contiguous blocks give the same symbols as one
    * large block.
    *
@@ -1285,7 +1285,7 @@ extern "C"
    *  The lock flag, while the loop is tracking and no seed is in progress.
    *  With no acquisition configured it is dp_ratesync_get_locked(). Every
    *  symbol period emits a symbol in every state, and this is the flag
-   *  beside it: read it after each ratesync_step() that returns 1.
+   *  beside it: read it after each dp_ratesync_step() that returns 1.
    *
    *  @param state  Must be non-NULL.
    *  @return 1 or 0. */
@@ -1293,7 +1293,7 @@ extern "C"
 
   /** @brief Where the timing loop is: acquiring, tracking or coasting.
    *  @param state  Must be non-NULL.
-   *  @return A ratesync_lifecycle_t; RATESYNC_TRACKING always, with no
+   *  @return A dp_ratesync_lifecycle_t; DP_RATESYNC_TRACKING always, with no
    *          acquisition configured. */
   int dp_ratesync_get_lifecycle (const dp_ratesync_state_t *state);
 
@@ -1324,7 +1324,7 @@ extern "C"
    * @param quality  The estimate's `quality` at or above which it seeds;
    *                 over 0 and under 1. Ignored when @p symbols is 0.
    * @return DP_OK, or DP_ERR_INVALID with nothing changed: @p quality out
-   *         of range, or an `sps` under TIMING_EST_MATCHED_SPS, where the
+   *         of range, or an `sps` under DP_TIMING_EST_MATCHED_SPS, where the
    *         estimator's matched filter cannot be built.
    * @code
    * >>> import numpy as np
@@ -1401,7 +1401,7 @@ extern "C"
 
   /** @brief Has the cascade's CIC stage clipped its input since the last
    *         reset? Forwarded from the RateConverter: a CIC bounds its input
-   *         to its full scale (CIC_PAPR_WIDE as built) and clips silently
+   *         to its full scale (DP_CIC_PAPR_WIDE as built) and clips silently
    *         at and past that, which no timing metric
    *         reveals. Always 0 when the plan has no CIC stage.
    *  @param state  Must be non-NULL.
@@ -1492,9 +1492,9 @@ extern "C"
  * scalars of its own; config (sps/pulse/beta/span/m/num_phases/bn/zeta/ted) is
  * restored by create() and never packed. */
 /** @brief State-blob magic for RateSync (FourCC "RATS"). */
-#define RATESYNC_STATE_MAGIC DP_FOURCC ('R', 'A', 'T', 'S')
+#define DP_RATESYNC_STATE_MAGIC DP_FOURCC ('R', 'A', 'T', 'S')
 /** @brief RateSync blob layout version. */
-#define RATESYNC_STATE_VERSION 5u /* v5: the loop's child packs its lock's configuration (#2083, #4046); v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */
+#define DP_RATESYNC_STATE_VERSION 5u /* v5: the loop's child packs its lock's configuration (#2083, #4046); v4: the loop's child packs its detector as a reject key; v3: the acquisition (its two settings, the stream counts, the estimator's child blob); v2: running state moved into the loop */
 
   /** @brief Bytes dp_ratesync_get_state() writes (envelope + payload + child).
    *  @param state  Must be non-NULL.

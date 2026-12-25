@@ -16,7 +16,7 @@
  * It pairs with the carrier loop (costas_core.h): the carrier loop wipes the
  * carrier, the DLL wipes the code. The block API (dp_dll_steps) is the Python face;
  * the
- * JM_FORCEINLINE dll_accumulate()/dll_update() are the C composition API a
+ * JM_FORCEINLINE dp_dll_accumulate()/dp_dll_update() are the C composition API a
  * tracking channel inlines into its own sample loop.
  *
  * Lifecycle: `dp_dll_create -> (steps / configure / reset)* -> dp_dll_destroy`, or
@@ -56,7 +56,7 @@ extern "C" {
 /** Numerical guard added to the prompt power |P|^2 that divides the
  *  discriminator, so a zero prompt cannot divide by zero; also the floor
  *  on the noise EMA that divides the lock statistic (not tunable). */
-#define DLL_EPS 1e-12
+#define DP_DLL_EPS 1e-12
 
 /** The `segments > 1` output's level: the code periods its running mean of
  * the look-back magnitude spans (doppler#2495). Each period's partials are
@@ -86,7 +86,7 @@ extern "C" {
  * of docs/design/async-dsss-receiver.md says how that is formed), and the
  * current period weighs 1/n, so the compression the band bounds holds
  * only once about 16 periods have accrued, 5 ms at the specification. */
-#define DLL_OUT_LEVEL_PERIODS 32u
+#define DP_DLL_OUT_LEVEL_PERIODS 32u
 
 /** Clamp on the discriminator output |e| before it reaches the loop filter.
  * The old magnitude-domain discriminator (|E|-|L|)/(|E|+|L|) was always
@@ -99,7 +99,7 @@ extern "C" {
  * into a runaway. Clamping restores the old design's inherent safety
  * property without changing behaviour in the overwhelming common case
  * (|e| well under 1 at any reasonable lock). */
-#define DLL_DISC_CLAMP 1.0
+#define DP_DLL_DISC_CLAMP 1.0
 
 /**
  * @brief Telemetry attachment: a borrowed context + this object's probe
@@ -132,7 +132,7 @@ typedef struct {
                               added to the nominal rate, code periods a
                               sample (aid excluded)                     */
     int32_t id_s_aid;    /**< "<prefix>.aid" — the rate aid, a ratio    */
-} dll_tlm_t;
+} dp_dll_tlm_t;
 
 /**
  * @brief DLL state.
@@ -165,7 +165,7 @@ typedef struct {
                                   the gains, never in the loop.             */
     double spacing;          /**< early/late tap offset, chips (e.g. 0.5).  */
     double chip_pos;         /**< current prompt code phase, chips; DERIVED
-                                  from code_nco.phase on every dll_accumulate,
+                                  from code_nco.phase on every dp_dll_accumulate,
                                   never independently accumulated.          */
     double code_rate;        /**< the loop's own rate, chips per nominal
                                   chip (~1.0): 1 + the loop filter output
@@ -196,7 +196,7 @@ typedef struct {
     /* The steer's gain table: how the loop filter's integrator and
        proportional term reach phase_inc (cycles per sample) and code_rate
        (a ratio), set once by segments in set_segments(). ONE steer,
-       dll_steer(), applies it on both paths; the two tables record the
+       dp_dll_steer(), applies it on both paths; the two tables record the
        gains each path ships with (the coherent full-epoch loop applies
        both terms as chips per epoch, the partial-correlation loop treats
        the filter's output as chips over sps) -- the segmented table is not
@@ -213,7 +213,7 @@ typedef struct {
     double inc_resid;        /**< the fraction of a phase-word step the last
                                   steer's conversion to `phase_inc` dropped,
                                   cycles per sample, from 0 to 2^-32 inclusive
-                                  (see dll_set_inc()): carried into the next
+                                  (see dp_dll_set_inc()): carried into the next
                                   steer, so a command under one step still
                                   moves the mean increment (the conversion
                                   truncates).                                */
@@ -268,13 +268,13 @@ typedef struct {
     float _Complex *last_l;          /**< prev epoch's per-chunk late sums.   */
     int have_prev_epoch;     /**< 0 until one full epoch has completed.    */
     uint32_t out_level_n;    /**< Running: periods in out_level, saturating
-                                  at DLL_OUT_LEVEL_PERIODS (its plain-mean
+                                  at DP_DLL_OUT_LEVEL_PERIODS (its plain-mean
                                   start). Beside the int above, so the
                                   double below needs no padding.          */
     double   out_level;      /**< Running: the slowly tracked level the
                                   output is divided by, a mean of the
                                   look-back magnitude over
-                                  DLL_OUT_LEVEL_PERIODS periods (#2495). */
+                                  DP_DLL_OUT_LEVEL_PERIODS periods (#2495). */
     float _Complex win_p;    /**< Scratch: the prompt's coherent sum over the
                                   code-period window the last epoch's
                                   look-back picked (find_max_power's
@@ -290,7 +290,7 @@ typedef struct {
        dll_taps_refresh(), from draw_offset() (which init, create and reset
        reach by seed(), after configure_geometry() sets sf and spacing) and
        from set_state -- so the per-sample taps add words and never divide
-       (dll_tap_base(), doppler#2397). */
+       (dp_dll_tap_base(), doppler#2397). */
     uint32_t tap_grid;       /**< the grid origin, a quarter chip.          */
     uint32_t tap_spacing;    /**< `spacing`.                                */
     uint32_t tap_off;        /**< `off_chips`.                              */
@@ -340,14 +340,14 @@ typedef struct {
     int owns_code;           /**< 1 if dp_dll_destroy() frees `code`.         */
     /** The replica's +-1 values on its half-chip grid, laid out for the
         correlate (dll_core.c), so a tap reads its grid points without the
-        wrap test or the chip-to-sign step dll_replica_word() takes. Owned:
+        wrap test or the chip-to-sign step dp_dll_replica_word() takes. Owned:
         dp_dll_create() builds it from the code when it can (a failed
         allocation leaves NULL), and dp_dll_destroy() frees it. NULL means
         none: dp_dll_init() allocates nothing, and dp_dll_steps() reads the
         code instead, to the same values. Derived from `code`, so zeroed in
         blobs and kept across set_state like it. */
     float *rtab;
-    dll_tlm_t tlm;           /**< live telemetry attachment; zeroed in blobs */
+    dp_dll_tlm_t tlm;           /**< live telemetry attachment; zeroed in blobs */
 } dp_dll_state_t;
 
 /**
@@ -356,7 +356,7 @@ typedef struct {
  * @return +1.0f for an even @p c (chip 0), -1.0f for an odd one (chip 1).
  */
 JM_FORCEINLINE float
-dll_chip_sign(uint8_t c)
+dp_dll_chip_sign(uint8_t c)
 {
     return (c & 1u) ? -1.0f : 1.0f;
 }
@@ -386,35 +386,35 @@ dll_chip_sign(uint8_t c)
  *
  * The tap's phase is a PHASE WORD: its code phase as a fraction of one
  * period in 32 bits, the code NCO's own unit, already moved to the grid's
- * origin a quarter chip in (dll_tap_base()). nco_word_to_grid() reads it
+ * origin a quarter chip in (dp_dll_tap_base()). dp_nco_word_to_grid() reads it
  * on the 2*sf-point grid -- the NCO header's grid face, which any table
  * read at an NCO's phase shares -- so a tap costs no division, no fmod and
  * no double, which is where the loop's time went when a tap was a chip
  * count in double (doppler#2397).
  *
  * @param s  DLL state (for the code and period length).
- * @param w  The tap's phase word, from dll_tap_base() plus a tap offset.
+ * @param w  The tap's phase word, from dp_dll_tap_base() plus a tap offset.
  * @return Linearly-interpolated ±1 replica value for this tap and sample.
  */
 JM_FORCEINLINE float
-dll_replica_word(const dp_dll_state_t *s, uint32_t w)
+dp_dll_replica_word(const dp_dll_state_t *s, uint32_t w)
 {
     uint32_t     frac;
-    const size_t i  = nco_word_to_grid(w, (uint32_t)(2u * s->sf), &frac);
+    const size_t i  = dp_nco_word_to_grid(w, (uint32_t)(2u * s->sf), &frac);
     size_t       c1 = (i + 1) >> 1; /* the next point's chip */
     if (c1 == s->sf)
         c1 = 0;
-    const float mu = nco_frac_to_weight(frac);
-    const float v0 = dll_chip_sign(s->code[i >> 1]);
-    const float v1 = dll_chip_sign(s->code[c1]);
+    const float mu = dp_nco_frac_to_weight(frac);
+    const float v0 = dp_dll_chip_sign(s->code[i >> 1]);
+    const float v1 = dp_dll_chip_sign(s->code[c1]);
     return v0 + mu * (v1 - v0);
 }
 
-/* Cycles -> u32 phase delta: nco_norm_freq_to_inc() (native/inc/doppler/nco/nco_core.h)
+/* Cycles -> u32 phase delta: dp_nco_norm_freq_to_inc() (native/inc/doppler/nco/nco_core.h)
  * is the ONE shared primitive for this conversion -- do not grow a
  * private copy here (a prior copy of this exact formula existed under
  * the name dll_cycles_to_phase_delta() and has been consolidated away;
- * see nco_norm_freq_to_inc()'s own doc comment for why duplicates of this
+ * see dp_nco_norm_freq_to_inc()'s own doc comment for why duplicates of this
  * conversion keep drifting). */
 
 /**
@@ -447,12 +447,12 @@ int dp_dll_init(dp_dll_state_t *s, const uint8_t *code, size_t code_len, double 
 
 /**
  * @brief This sample's prompt tap as a phase word: its dwell CENTER
- *        (nco_dwell_center(), the zero-order-hold rule), on the replica
+ *        (dp_nco_dwell_center(), the zero-order-hold rule), on the replica
  *        grid's origin.
  *
  * The result is the code NCO's own phase word, so it wraps over the period
  * as the word overflows, less `tap_grid`, the quarter chip that puts it on
- * dll_replica_word()'s grid. Every other tap is this plus a constant word:
+ * dp_dll_replica_word()'s grid. Every other tap is this plus a constant word:
  * `tap_spacing` either side for early and late, `tap_off` for the noise
  * tap.
  *
@@ -460,9 +460,9 @@ int dp_dll_init(dp_dll_state_t *s, const uint8_t *code, size_t code_len, double 
  * @return   The prompt tap's phase word.
  */
 JM_FORCEINLINE uint32_t
-dll_tap_base(const dp_dll_state_t *s)
+dp_dll_tap_base(const dp_dll_state_t *s)
 {
-    return nco_dwell_center(&s->code_nco) - s->tap_grid;
+    return dp_nco_dwell_center(&s->code_nco) - s->tap_grid;
 }
 
 /**
@@ -470,7 +470,7 @@ dll_tap_base(const dp_dll_state_t *s)
  * advance.
  *
  * Correlates the carrier-wiped sample @p d against the early, prompt and late
- * code taps at this sample's dwell-CENTER phase (@ref dll_tap_base, the taps
+ * code taps at this sample's dwell-CENTER phase (@ref dp_dll_tap_base, the taps
  * `tap_spacing` either side, all wrapping over the periodic code as phase
  * words), then advances the embedded fixed-point NCO by one sample and
  * re-derives `chip_pos` from its POST-advance (dwell-START-of-next-sample)
@@ -487,18 +487,18 @@ dll_tap_base(const dp_dll_state_t *s)
  *         segments>1 stress); a local value cannot go stale.
  */
 JM_FORCEINLINE JM_HOT int
-dll_accumulate(dp_dll_state_t *s, float _Complex d)
+dp_dll_accumulate(dp_dll_state_t *s, float _Complex d)
 {
-    const uint32_t p = dll_tap_base(s);
-    s->acc_p += d * dll_replica_word(s, p);
-    s->acc_e += d * dll_replica_word(s, p + s->tap_spacing);
-    s->acc_l += d * dll_replica_word(s, p - s->tap_spacing);
-    /* nco_step_u32_ovf() (native/inc/doppler/nco/nco_core.h) is the ONE shared
+    const uint32_t p = dp_dll_tap_base(s);
+    s->acc_p += d * dp_dll_replica_word(s, p);
+    s->acc_e += d * dp_dll_replica_word(s, p + s->tap_spacing);
+    s->acc_l += d * dp_dll_replica_word(s, p - s->tap_spacing);
+    /* dp_nco_step_u32_ovf() (native/inc/doppler/nco/nco_core.h) is the ONE shared
        primitive for "advance one sample, report whether it wrapped" --
        this used to be a private inline reimplementation of exactly that. */
     double sfd = (double)s->sf;
     uint8_t carry;
-    (void)nco_step_u32_ovf(&s->code_nco, &carry);
+    (void)dp_nco_step_u32_ovf(&s->code_nco, &carry);
     s->chip_pos = ((double)s->code_nco.phase / 4294967296.0) * sfd;
     return carry;
 }
@@ -506,22 +506,22 @@ dll_accumulate(dp_dll_state_t *s, float _Complex d)
 /**
  * @brief Per-sample offset (noise) tap for the always-on lock detector.
  *
- * The composition sibling of dll_accumulate(): correlates the input against
+ * The composition sibling of dp_dll_accumulate(): correlates the input against
  * the code at this epoch's random off-peak offset (`tap_off` from the
  * prompt), feeding the CFAR noise reference. Call it on the same sample
- * stream as dll_accumulate() and BEFORE it (both taps evaluate this
- * sample's dwell-CENTER phase, @ref dll_tap_base — dll_accumulate() hasn't
+ * stream as dp_dll_accumulate() and BEFORE it (both taps evaluate this
+ * sample's dwell-CENTER phase, @ref dp_dll_tap_base — dp_dll_accumulate() hasn't
  * advanced the NCO yet, so the two calls see the same phase). A composer
  * that skips this (and dp_dll_lock_look()/dp_dll_lock_epoch()) simply leaves
  * the lock detector idle — locked stays 0, lock_stat/noise_est stay 0.
  *
  * @param s  DLL state.  Must be non-NULL.
- * @param d  One carrier-wiped input sample (same sample as dll_accumulate).
+ * @param d  One carrier-wiped input sample (same sample as dp_dll_accumulate).
  */
 JM_FORCEINLINE JM_HOT void
-dll_lock_accumulate(dp_dll_state_t *s, float _Complex d)
+dp_dll_lock_accumulate(dp_dll_state_t *s, float _Complex d)
 {
-    s->acc_o += d * dll_replica_word(s, dll_tap_base(s) + s->tap_off);
+    s->acc_o += d * dp_dll_replica_word(s, dp_dll_tap_base(s) + s->tap_off);
 }
 
 /**
@@ -554,7 +554,7 @@ void dp_dll_lock_epoch(dp_dll_state_t *s);
  * @brief Convert a commanded increment (cycles per sample) to the NCO's
  *        word, carrying what the word cannot hold into the next call.
  *
- * The one conversion of the loop's command: dll_steer() uses it for a live
+ * The one conversion of the loop's command: dp_dll_steer() uses it for a live
  * steer and for a held one, so a held rate and a steered rate round the
  * same way. Call it once per period boundary, never between two: the
  * remainder is the running difference between the commanded and the applied
@@ -576,12 +576,12 @@ void dp_dll_lock_epoch(dp_dll_state_t *s);
  * @param command  The commanded increment, cycles per sample.
  */
 JM_FORCEINLINE JM_HOT void
-dll_set_inc(dp_dll_state_t *s, double command)
+dp_dll_set_inc(dp_dll_state_t *s, double command)
 {
     const double   f   = command + s->inc_resid;
-    const uint32_t inc = nco_norm_freq_to_inc(f);
+    const uint32_t inc = dp_nco_norm_freq_to_inc(f);
     s->code_nco.phase_inc = inc;
-    s->inc_resid          = (f - floor(f)) - nco_word_to_norm(inc);
+    s->inc_resid          = (f - floor(f)) - dp_nco_word_to_norm(inc);
 }
 
 /**
@@ -597,7 +597,7 @@ dll_set_inc(dp_dll_state_t *s, double command)
  * @return   The held increment, cycles per sample.
  */
 JM_FORCEINLINE JM_HOT double
-dll_held_command(const dp_dll_state_t *s)
+dp_dll_held_command(const dp_dll_state_t *s)
 {
     const dp_loop_filter_state_t *lf = s->held_inc ? &s->held_lf : &s->lf;
     return s->inv_tsamps * (1.0 + s->rate_aid)
@@ -657,13 +657,13 @@ dll_held_command(const dp_dll_state_t *s)
  * @param pp  Prompt power |P|^2 (the reference), on the same scale.
  */
 JM_FORCEINLINE JM_HOT void
-dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
+dp_dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
 {
-    double e = 0.5 * (ep - lp) / (pp + DLL_EPS);
-    if (e > DLL_DISC_CLAMP)
-        e = DLL_DISC_CLAMP;
-    else if (e < -DLL_DISC_CLAMP)
-        e = -DLL_DISC_CLAMP;
+    double e = 0.5 * (ep - lp) / (pp + DP_DLL_EPS);
+    if (e > DP_DLL_DISC_CLAMP)
+        e = DP_DLL_DISC_CLAMP;
+    else if (e < -DP_DLL_DISC_CLAMP)
+        e = -DP_DLL_DISC_CLAMP;
     s->last_error = e;
     s->err_sum += e;
     s->err_n++;
@@ -676,7 +676,7 @@ dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
            carry as a live steer, so a coasting loop follows its held rate to
            within one phase-word step of accumulated phase however long the
            hold. */
-        dll_set_inc(s, dll_held_command(s));
+        dp_dll_set_inc(s, dp_dll_held_command(s));
         return;
     }
     (void)dp_loop_filter_step(&s->lf, e);
@@ -691,9 +691,9 @@ dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
        smallest, at a long code or many samples per chip (the command goes as
        1/(sf sps)^2 at one segment's partials, 1/(sf^2 sps) at one). What
        the conversion drops is carried into the next steer instead (see
-       dll_set_inc()), so the mean increment is the commanded one to within
+       dp_dll_set_inc()), so the mean increment is the commanded one to within
        a step over the number of steers. */
-    dll_set_inc(s, s->inv_tsamps * (1.0 + s->rate_aid) + ctrl);
+    dp_dll_set_inc(s, s->inv_tsamps * (1.0 + s->rate_aid) + ctrl);
 }
 
 /**
@@ -701,24 +701,24 @@ dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
  *        dumped accumulators (the coherent full-epoch path).
  *
  * Takes the powers of `acc_e`/`acc_l`/`acc_p` and hands them to
- * dll_steer(). Call this at a period boundary (dll_accumulate() returned
+ * dp_dll_steer(). Call this at a period boundary (dp_dll_accumulate() returned
  * 1) after reading the prompt, then the caller resets the accumulators.
  * The period wrap itself is NOT handled here -- it falls out of
- * dll_accumulate()'s own NCO advance (which wraps mod 2^32 on its own).
+ * dp_dll_accumulate()'s own NCO advance (which wraps mod 2^32 on its own).
  * Inline.
  *
  * @param s  DLL state.  Must be non-NULL.
  *
  * @note C only: the body uses the C99 complex library (cabsf), which C++
  *   does not have (dp_complex.h, "From C++"). A C++ caller steers with
- *   dll_steer() on powers it computes, or runs the block API.
+ *   dp_dll_steer() on powers it computes, or runs the block API.
  */
 #ifndef __cplusplus
 JM_FORCEINLINE JM_HOT void
-dll_update(dp_dll_state_t *s)
+dp_dll_update(dp_dll_state_t *s)
 {
     float me = cabsf(s->acc_e), ml = cabsf(s->acc_l), mp = cabsf(s->acc_p);
-    dll_steer(s, (double)me * me, (double)ml * ml, (double)mp * mp);
+    dp_dll_steer(s, (double)me * me, (double)ml * ml, (double)mp * mp);
 }
 #endif /* !__cplusplus */
 
@@ -851,7 +851,7 @@ int dp_dll_params_ok(size_t code_len, double sps, double init_chip, double bn, d
  * epochs a symbol even at 64 segments. A composer that builds a chain from a
  * symbol period bounds it here too (AsyncDsssReceiver).
  */
-#define DLL_AID_MAX_PERIOD 1048576.0
+#define DP_DLL_AID_MAX_PERIOD 1048576.0
 
 /**
  * @brief Whether dp_dll_set_symbol_period() takes @p partials_per_symbol as
@@ -1002,7 +1002,7 @@ size_t dp_dll_steps_max_out(dp_dll_state_t *state, size_t x_len);
  * period when `segments > 1`). At `segments > 1` each emitted partial is its
  * window's prompt sum over the samples it spans, divided by a slowly
  * tracked level -- a running mean of the period's look-back magnitude over
- * DLL_OUT_LEVEL_PERIODS (32) periods -- so the output sits near unit
+ * DP_DLL_OUT_LEVEL_PERIODS (32) periods -- so the output sits near unit
  * amplitude at any input gain, which the timing detectors downstream
  * assume. Never by the period's own magnitude: that divisor carries the
  * period's own noise, and it made the despread error non-circular and cost
@@ -1447,8 +1447,8 @@ double dp_dll_take_error_mean(dp_dll_state_t *state);
 /**
  * @brief Last discriminator output, the loop stress.
  *
- * `0.5 * (|E|^2 - |L|^2) / (|P|^2 + DLL_EPS)`, clamped to
- * +-DLL_DISC_CLAMP. Updated on every steer, including while coasting.
+ * `0.5 * (|E|^2 - |L|^2) / (|P|^2 + DP_DLL_EPS)`, clamped to
+ * +-DP_DLL_DISC_CLAMP. Updated on every steer, including while coasting.
  *
  * @param state  Must be non-NULL.
  * @return Dimensionless error from -1 to 1; 0 after create/reset.
@@ -1775,9 +1775,9 @@ int dp_dll_set_telemetry(dp_dll_state_t *state, dp_tlm_t * tlm, const char * pre
  * pointers, NOT part of the whole-struct snapshot) are packed/restored
  * field-wise when segments > 1. */
 /** @brief State-blob magic for the DLL (FourCC "DLL "). */
-#define DLL_STATE_MAGIC DP_FOURCC ('D','L','L',' ')
+#define DP_DLL_STATE_MAGIC DP_FOURCC ('D','L','L',' ')
 /** @brief DLL blob layout version; the trailing comment is its history. */
-#define DLL_STATE_VERSION 21u /* v21: LockDet's stated rates (#4046); v20: the last look's |P| and |O|^2, look_prompt_amp/look_offset_pwr (#3134); v19: rtab, a heap pointer, zero in the blob; v18: win_p, scratch, zero in the blob; v17: the conversion's carried remainder, inc_resid, so a command under one phase-word step still moves the increment (#3249); v16: the one-segment gain table is unit gain, so an older blob would resume the loop sf times too wide (#3234); v15: the output level, out_level/out_level_n (#2495); v14: the taps' phase words (#2397); v13: wrap_pending/wrap_await (#1287); v12: the gain table and err_sum/err_n (#1280); v11: coast (#1271); v10: aid_last_end (#1264); v9: the aid's early/late rings + inv_upd
+#define DP_DLL_STATE_VERSION 21u /* v21: LockDet's stated rates (#4046); v20: the last look's |P| and |O|^2, look_prompt_amp/look_offset_pwr (#3134); v19: rtab, a heap pointer, zero in the blob; v18: win_p, scratch, zero in the blob; v17: the conversion's carried remainder, inc_resid, so a command under one phase-word step still moves the increment (#3249); v16: the one-segment gain table is unit gain, so an older blob would resume the loop sf times too wide (#3234); v15: the output level, out_level/out_level_n (#2495); v14: the taps' phase words (#2397); v13: wrap_pending/wrap_await (#1287); v12: the gain table and err_sum/err_n (#1280); v11: coast (#1271); v10: aid_last_end (#1264); v9: the aid's early/late rings + inv_upd
                                 (the loop steers once per symbol on the
                                 aided window).
                                 v8: symbol-period aid fields + rings;

@@ -11,7 +11,7 @@
 int
 main (void)
 {
-  dp_pub_t *tx = dp_pub_create ("nats://127.0.0.1:4222/smoke", CF64);
+  dp_pub_t *tx = dp_pub_create ("nats://127.0.0.1:4222/smoke", DP_CF64);
   printf ("stream: %s\n", tx ? "connected" : "linked, no broker");
   if (tx)
     dp_pub_destroy (tx);

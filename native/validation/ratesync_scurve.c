@@ -3,7 +3,7 @@
  * @brief Validation: each TED's own S-curve, measured against the
  *        construct-time constant that is supposed to flatten it.
  *
- * `ratesync_loop_t::ted_scale` is `1 / dp_symsync_ted_slope(ted, pulse, beta,
+ * `dp_ratesync_loop_t::ted_scale` is `1 / dp_symsync_ted_slope(ted, pulse, beta,
  * span)`, and the whole argument for a construct-time normaliser rests on
  * that reciprocal being right: divide the raw detector output by the
  * detector's OWN slope and `bn` names one loop bandwidth, at every roll-off
@@ -20,7 +20,7 @@
  *     What that buys is attribution: a discrepancy measured here is the
  *     detector's or the model's, and cannot be the polyphase bank's, the
  *     CIC's or the loop's.
- *   - **The raw numerator.** `gardner_ted` / `dttl_ted` are called directly,
+ *   - **The raw numerator.** `dp_gardner_ted` / `dp_dttl_ted` are called directly,
  *     so the number compared against `dp_symsync_ted_slope()` is the same
  *     quantity that function claims to return, not a normalised error read
  *     back through a binding.
@@ -56,7 +56,7 @@
  * private xorshift for the symbols and a hand-written tap-array dot product
  * for the pulse; `dp_tx_test.h` exists precisely because "the same analytic
  * direct-form synthesis loop had been written three times", and its symbol
- * source is the library's own PRBS (`pn_core` via `wfm_synth_mls_poly`).
+ * source is the library's own PRBS (`pn_core` via `dp_wfm_synth_mls_poly`).
  *
  * @par What it found: the normalised-slope finding was the harness, not the
  * detector
@@ -168,7 +168,7 @@
  * symbols and a hand-rolled tap-array dot product for the pulse. Both were
  * wrong to write. `dp_tx_test.h` exists because "the same analytic
  * direct-form synthesis loop had been written three times", and its symbol
- * source is the library's own PRBS (`pn_core` via `wfm_synth_mls_poly`) --
+ * source is the library's own PRBS (`pn_core` via `dp_wfm_synth_mls_poly`) --
  * so a private one here is a fourth copy and a second random source, in a
  * directory the `no private RNG` rule does not currently scan.
  */
@@ -208,9 +208,9 @@ s_curve_measured (int ted, double beta, double tau, uint32_t seed)
       double mid = (double)crealf (x[i - 1]);
       if (have)
         {
-          sum += (ted == SYMSYNC_TED_DTTL)
-                     ? dttl_ted ((float)mid, (float)y, (float)prev_y)
-                     : gardner_ted ((float)mid, (float)(y - prev_y));
+          sum += (ted == DP_SYMSYNC_TED_DTTL)
+                     ? dp_dttl_ted ((float)mid, (float)y, (float)prev_y)
+                     : dp_gardner_ted ((float)mid, (float)(y - prev_y));
           cnt++;
         }
       prev_y = y;
@@ -274,9 +274,9 @@ slope_measured (int ted, double beta, double *sd_out)
  * is exactly the peer that grows its own skip count or its own stimulus and
  * then disagrees for a reason nobody can name.
  *
- * @param ted       SYMSYNC_TED_GARDNER / _DTTL (same values as
- * RATESYNC_TED_*).
- * @param rs_pulse  RATESYNC_PULSE_RRC or _IANDD — the receiver's matched
+ * @param ted       DP_SYMSYNC_TED_GARDNER / _DTTL (same values as
+ * DP_RATESYNC_TED_*).
+ * @param rs_pulse  DP_RATESYNC_PULSE_RRC or _IANDD — the receiver's matched
  * filter.
  * @param tx_pulse  DP_TX_RRC or DP_TX_NRZ — what the transmitter sends.
  * @param beta      roll-off; ignored by the rectangle on both sides.
@@ -325,7 +325,7 @@ cascade_error_seed (int ted, int rs_pulse, int tx_pulse, double beta,
   long          used = 0, cnt = 0;
   float complex sym;
   for (size_t i = 0; i < n; i++)
-    if (ratesync_step (rs, x[i], &sym))
+    if (dp_ratesync_step (rs, x[i], &sym))
       {
         /* Discard the cascade's fill; the loop is open, so there is no
            transient beyond that to wait out. */
@@ -399,7 +399,7 @@ cascade_eye (int ted, int rs_pulse, int tx_pulse, double beta, double sps,
       long          used = 0, cnt = 0;
       float complex sym = 0.0f; /* written when the step returns 1 */
       for (size_t i = 0; i < n; i++)
-        if (ratesync_step (rs, x[i], &sym))
+        if (dp_ratesync_step (rs, x[i], &sym))
           if (++cnt > CASC_SKIP)
             {
               sum += cabs ((double complex)sym);
@@ -614,7 +614,7 @@ main (int argc, char **argv)
      all coming undone, which is what a regression here would look like. */
   const size_t b_lo    = full ? 0 : 2;
   const size_t b_hi    = full ? nbeta : 3;
-  const int    teds[]  = { SYMSYNC_TED_GARDNER, SYMSYNC_TED_DTTL };
+  const int    teds[]  = { DP_SYMSYNC_TED_GARDNER, DP_SYMSYNC_TED_DTTL };
   const char  *names[] = { "gardner", "dttl" };
 
   /* Both detectors are expected to match, so this is a real gate on both
@@ -639,7 +639,7 @@ main (int argc, char **argv)
         {
           double sd    = 0.0;
           double meas  = slope_measured (teds[t], betas[b], &sd);
-          double decl  = dp_symsync_ted_slope (teds[t], SYMSYNC_PULSE_RRC,
+          double decl  = dp_symsync_ted_slope (teds[t], DP_SYMSYNC_PULSE_RRC,
                                                betas[b], SPAN);
           double ratio = (decl > 0.0) ? meas / decl : 0.0;
           double rsd   = (meas != 0.0) ? sd / fabs (meas) : 0.0;
@@ -697,7 +697,7 @@ main (int argc, char **argv)
   for (size_t t = 0; t < 2; t++)
     {
       dp_ratesync_state_t *rs = dp_ratesync_create (
-          4.0, RATESYNC_PULSE_RRC, 0.35, SPAN, 2, 1024, 0.01, 0.707, teds[t]);
+          4.0, DP_RATESYNC_PULSE_RRC, 0.35, SPAN, 2, 1024, 0.01, 0.707, teds[t]);
       if (!rs)
         {
           fprintf (stderr, "  %s: create failed\n", names[t]);
@@ -706,7 +706,7 @@ main (int argc, char **argv)
         }
       double installed = 1.0 / rs->loop.ted_scale;
       double want
-          = dp_symsync_ted_slope (teds[t], SYMSYNC_PULSE_RRC, 0.35, SPAN);
+          = dp_symsync_ted_slope (teds[t], DP_SYMSYNC_PULSE_RRC, 0.35, SPAN);
       printf ("    %-8s 1/ted_scale = %.6f   dp_symsync_ted_slope = %.6f\n",
               names[t], installed, want);
       if (fabs (installed / want - 1.0) > 1e-9)
@@ -730,10 +730,10 @@ main (int argc, char **argv)
    * The raw numerator is recovered as `last_error / ted_scale` rather than
    * by recomputing the detector from `loop.ring[]`. That matters. The ring
    * advances per terminal OUTPUT, not per strobe, and one input can
-   * complete two outputs, so reading it from outside `ratesync_step` is
+   * complete two outputs, so reading it from outside `dp_ratesync_step` is
    * occasionally one output stale -- a race that produced a confident and
    * wrong answer when this measurement lived in a scratch probe.
-   * `last_error` is written inside `ratesync_loop_take_output` for the
+   * `last_error` is written inside `dp_ratesync_loop_take_output` for the
    * strobe that just fired, so it needs no such assumption.
    *
    * Stimulus is dp_tx_make(), the shared harness stimulus the unit tests
@@ -750,10 +750,10 @@ main (int argc, char **argv)
         {
           double csd = 0.0, cs0 = 0.0;
           int    cfound = 0;
-          double meas  = cascade_slope (teds[t], RATESYNC_PULSE_RRC, DP_TX_RRC,
+          double meas  = cascade_slope (teds[t], DP_RATESYNC_PULSE_RRC, DP_TX_RRC,
                                         betas[b], 4.0, CASC_M, CASC_DTAU, &csd,
                                         &cs0, &cfound);
-          double decl  = dp_symsync_ted_slope (teds[t], SYMSYNC_PULSE_RRC,
+          double decl  = dp_symsync_ted_slope (teds[t], DP_SYMSYNC_PULSE_RRC,
                                                betas[b], SPAN);
           double ratio = (decl > 0.0) ? meas / decl : 0.0;
           /* The OTHER zero, measured the same way. It is not decoration: the
@@ -766,7 +766,7 @@ main (int argc, char **argv)
              `normalised_slope_unity`. */
           double usd = 0.0, ut0 = 0.0;
           int    ufound = 0;
-          double umeas  = cascade_slope_at (teds[t], RATESYNC_PULSE_RRC,
+          double umeas  = cascade_slope_at (teds[t], DP_RATESYNC_PULSE_RRC,
                                             DP_TX_RRC, betas[b], 4.0, CASC_M,
                                             CASC_DTAU, 0, &usd, &ut0, &ufound);
           double uratio = (decl > 0.0) ? umeas / decl : 0.0;
@@ -782,9 +782,9 @@ main (int argc, char **argv)
           /* Which of the two zeros is the eye centre — amplitude, which has
              no sign convention, rather than a slope sign, which is exactly
              what the two harnesses disagree about. */
-          double eye_s = cascade_eye (teds[t], RATESYNC_PULSE_RRC, DP_TX_RRC,
+          double eye_s = cascade_eye (teds[t], DP_RATESYNC_PULSE_RRC, DP_TX_RRC,
                                       betas[b], 4.0, CASC_M, cs0, 2);
-          double eye_u = cascade_eye (teds[t], RATESYNC_PULSE_RRC, DP_TX_RRC,
+          double eye_u = cascade_eye (teds[t], DP_RATESYNC_PULSE_RRC, DP_TX_RRC,
                                       betas[b], 4.0, CASC_M, ut0, 2);
           printf ("  %-8s %6.2f %12.6f %8.2f%% %12.6f %9.4f %8.4f %9.4f "
                   "%8.4f %7.3f %7.3f\n",
@@ -814,7 +814,7 @@ main (int argc, char **argv)
                        100.0 * CASC_TOL);
               fail = 1;
             }
-          if (teds[t] == SYMSYNC_TED_GARDNER)
+          if (teds[t] == DP_SYMSYNC_TED_GARDNER)
             {
               if (fabs (ratio - 1.0) > worst_gardner)
                 worst_gardner = fabs (ratio - 1.0);
@@ -907,8 +907,8 @@ main (int argc, char **argv)
           for (int p = 0; p < 2; p++)
             {
               const int rs_pulse
-                  = p ? RATESYNC_PULSE_IANDD : RATESYNC_PULSE_RRC;
-              const int ss_pulse = p ? SYMSYNC_PULSE_IANDD : SYMSYNC_PULSE_RRC;
+                  = p ? DP_RATESYNC_PULSE_IANDD : DP_RATESYNC_PULSE_RRC;
+              const int ss_pulse = p ? DP_SYMSYNC_PULSE_IANDD : DP_SYMSYNC_PULSE_RRC;
               const int tx_pulse = p ? DP_TX_NRZ : DP_TX_RRC;
               const char *pname  = p ? "nrz" : "rrc";
 
@@ -950,7 +950,7 @@ main (int argc, char **argv)
                       fail = 1;
                     }
                 }
-              if (teds[t] == SYMSYNC_TED_DTTL)
+              if (teds[t] == DP_SYMSYNC_TED_DTTL)
                 {
                   if (p)
                     dttl_nrz = ratio;
@@ -988,10 +988,10 @@ main (int argc, char **argv)
           for (size_t s = 0; s < nsps; s++)
             {
               double ssd = 0.0, s0 = 0.0;
-              double meas = cascade_slope (teds[t], RATESYNC_PULSE_RRC,
+              double meas = cascade_slope (teds[t], DP_RATESYNC_PULSE_RRC,
                                            DP_TX_RRC, NRZ_BETA, spss[s],
                                            CASC_M, CASC_DTAU, &ssd, &s0, NULL);
-              double decl = dp_symsync_ted_slope (teds[t], SYMSYNC_PULSE_RRC,
+              double decl = dp_symsync_ted_slope (teds[t], DP_SYMSYNC_PULSE_RRC,
                                                   NRZ_BETA, SPAN);
               printf ("  %-8s %6.0f %12.6f %8.2f%% %12.6f %9.4f %10.5f\n",
                       names[t], spss[s], meas,
@@ -1006,7 +1006,7 @@ main (int argc, char **argv)
        * Phase 4 measured Gardner on the rectangle at ONE sps and got 0.1754 —
        * off by 5.7x, worse than anything DTTL does on RRC. That combination is
        * not a corner: `MpskReceiver` defaults `pulse = "iandd"` and hard-codes
-       * RATESYNC_TED_GARDNER, so it is the shipped default receiver's own
+       * DP_RATESYNC_TED_GARDNER, so it is the shipped default receiver's own
        * timing path. One point cannot say whether it bites at the sps a real
        * receiver runs, which is what this sweeps.
        *
@@ -1030,10 +1030,10 @@ main (int argc, char **argv)
               double step
                   = (1.0 / spss[s] > NRZ_DTAU) ? 1.0 / spss[s] : NRZ_DTAU;
               double ssd = 0.0, s0 = 0.0;
-              double meas = cascade_slope (teds[t], RATESYNC_PULSE_IANDD,
+              double meas = cascade_slope (teds[t], DP_RATESYNC_PULSE_IANDD,
                                            DP_TX_NRZ, NRZ_BETA, spss[s],
                                            CASC_M, step, &ssd, &s0, NULL);
-              double decl = dp_symsync_ted_slope (teds[t], SYMSYNC_PULSE_IANDD,
+              double decl = dp_symsync_ted_slope (teds[t], DP_SYMSYNC_PULSE_IANDD,
                                                   NRZ_BETA, SPAN);
               printf ("  %-8s %6.0f %8g %12.6f %8.2f%% %12.6f %9.4f %10.5f\n",
                       names[t], spss[s], step, meas,
@@ -1092,8 +1092,8 @@ main (int argc, char **argv)
     {
       for (int p = 0; p < 2; p++)
         {
-          const int   rs_pulse = p ? RATESYNC_PULSE_IANDD : RATESYNC_PULSE_RRC;
-          const int   ss_pulse = p ? SYMSYNC_PULSE_IANDD : SYMSYNC_PULSE_RRC;
+          const int   rs_pulse = p ? DP_RATESYNC_PULSE_IANDD : DP_RATESYNC_PULSE_RRC;
+          const int   ss_pulse = p ? DP_SYMSYNC_PULSE_IANDD : DP_SYMSYNC_PULSE_RRC;
           const int   tx_pulse = p ? DP_TX_NRZ : DP_TX_RRC;
           const char *pname    = p ? "nrz" : "rrc";
           double      decl

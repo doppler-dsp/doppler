@@ -3,7 +3,7 @@
 `scripts/check_wfm_enum_tables.py` exists because a name table's ORDER is the
 C enum value. A second copy that drifts does not fail to compile and does not
 raise -- it maps a flag to the wrong waveform. Two instances had already landed
-before doppler#760 went looking: `wfm_writer`'s `TYPE_NAMES` fell to 8 entries
+before doppler#760 went looking: `wfm_writer`'s `DP_TYPE_NAMES` fell to 8 entries
 with no "dsss", and `wfm_json.c` held the `--data` sources in the REVERSE of
 `wfmgen.c`'s order, harmless only because one file compared its lookup result
 while the other assigned it.
@@ -43,15 +43,15 @@ _HEADER = """\
  * header's does when it explains the convention, and that must not be read
  * as an annotation for the first table.
  */
-#ifndef WFM_NAMES_H
-#define WFM_NAMES_H
+#ifndef DP_WFM_NAMES_H
+#define DP_WFM_NAMES_H
 
-/* SSOT: enum=wfm_type, count=N_TYPES */
-static const char *const TYPE_NAMES[] = { "tone", "noise", "pn" };
-#define N_TYPES 3
+/* SSOT: enum=wfm_type, count=DP_N_TYPES */
+static const char *const DP_TYPE_NAMES[] = { "tone", "noise", "pn" };
+#define DP_N_TYPES 3
 
-/* SSOT: enum=ftype, cenum=PKG/wfm_writer/wfm_writer_core.h:wfm_filetype_t */
-static const char *const FTYPE_NAMES[] = { "raw", "csv" };
+/* SSOT: enum=ftype, cenum=PKG/wfm_writer/wfm_writer_core.h:dp_wfm_filetype_t */
+static const char *const DP_FTYPE_NAMES[] = { "raw", "csv" };
 
 #endif
 """
@@ -69,9 +69,9 @@ values = ["raw", "csv"]
 
 _CENUM = """\
 typedef enum {
-    WFM_FT_RAW = 0, /**< no header. */
-    WFM_FT_CSV = 1  /**< text. */
-} wfm_filetype_t;
+    DP_WFM_FT_RAW = 0, /**< no header. */
+    DP_WFM_FT_CSV = 1  /**< text. */
+} dp_wfm_filetype_t;
 """
 
 
@@ -197,7 +197,7 @@ def test_a_reordered_table_fails(tmp_path: Path) -> None:
     r = _run(tmp_path)
     assert r.returncode == 1
     # Both sides, because "they differ" alone costs a round trip to act on.
-    assert "TYPE_NAMES[] != [[enum]] wfm_type" in r.stdout
+    assert "DP_TYPE_NAMES[] != [[enum]] wfm_type" in r.stdout
     assert "'noise', 'tone', 'pn'" in r.stdout
     assert "'tone', 'noise', 'pn'" in r.stdout
 
@@ -208,11 +208,11 @@ def test_a_dropped_entry_fails(tmp_path: Path) -> None:
         tmp_path,
         header=_HEADER.replace(
             '{ "tone", "noise", "pn" }', '{ "tone", "noise" }'
-        ).replace("#define N_TYPES 3", "#define N_TYPES 2"),
+        ).replace("#define DP_N_TYPES 3", "#define DP_N_TYPES 2"),
     )
     r = _run(tmp_path)
     assert r.returncode == 1
-    assert "TYPE_NAMES[] != [[enum]] wfm_type" in r.stdout
+    assert "DP_TYPE_NAMES[] != [[enum]] wfm_type" in r.stdout
 
 
 def test_an_unannotated_table_fails(tmp_path: Path) -> None:
@@ -239,19 +239,19 @@ def test_an_annotation_naming_no_such_enum_fails(tmp_path: Path) -> None:
 def test_a_drifted_count_macro_fails(tmp_path: Path) -> None:
     _seed(
         tmp_path,
-        header=_HEADER.replace("#define N_TYPES 3", "#define N_TYPES 4"),
+        header=_HEADER.replace("#define DP_N_TYPES 3", "#define DP_N_TYPES 4"),
     )
     r = _run(tmp_path)
     assert r.returncode == 1
-    assert "N_TYPES is 4, but TYPE_NAMES[] has 3 entries" in r.stdout
+    assert "DP_N_TYPES is 4, but DP_TYPE_NAMES[] has 3 entries" in r.stdout
 
 
 def test_a_c_enum_value_off_its_index_fails(tmp_path: Path) -> None:
     """Rule 4: the enumerator that pins the ordering must agree with it."""
-    _seed(tmp_path, cenum=_CENUM.replace("WFM_FT_CSV = 1", "WFM_FT_CSV = 7"))
+    _seed(tmp_path, cenum=_CENUM.replace("DP_WFM_FT_CSV = 1", "DP_WFM_FT_CSV = 7"))
     r = _run(tmp_path)
     assert r.returncode == 1
-    assert "WFM_FT_CSV = 7, but it is at index 1" in r.stdout
+    assert "DP_WFM_FT_CSV = 7, but it is at index 1" in r.stdout
 
 
 def test_a_missing_c_enum_fails_rather_than_skipping(tmp_path: Path) -> None:
@@ -259,7 +259,7 @@ def test_a_missing_c_enum_fails_rather_than_skipping(tmp_path: Path) -> None:
     _seed(tmp_path, cenum="/* the typedef was renamed away */\n")
     r = _run(tmp_path)
     assert r.returncode == 1
-    assert "wfm_filetype_t" in r.stdout
+    assert "dp_wfm_filetype_t" in r.stdout
     assert "checked by nothing" in r.stdout
 
 
@@ -276,7 +276,7 @@ def test_a_second_c_home_fails(tmp_path: Path) -> None:
     )
     r = _run(tmp_path)
     assert r.returncode == 1
-    assert "TYPES[] re-declares TYPE_NAMES[]" in r.stdout
+    assert "TYPES[] re-declares DP_TYPE_NAMES[]" in r.stdout
 
 
 def test_a_generated_binding_is_not_called_a_duplicate(tmp_path: Path) -> None:
@@ -366,7 +366,7 @@ def test_a_manifest_side_edit_fails(tmp_path: Path) -> None:
     )
     r = _run(tmp_path)
     assert r.returncode == 1
-    assert "FTYPE_NAMES[] != [[enum]] ftype" in r.stdout
+    assert "DP_FTYPE_NAMES[] != [[enum]] ftype" in r.stdout
 
 
 def test_an_emptied_header_is_not_a_pass(tmp_path: Path) -> None:
@@ -377,7 +377,7 @@ def test_an_emptied_header_is_not_a_pass(tmp_path: Path) -> None:
     reads as green.
     """
     _seed(
-        tmp_path, header="#ifndef WFM_NAMES_H\n#define WFM_NAMES_H\n#endif\n"
+        tmp_path, header="#ifndef DP_WFM_NAMES_H\n#define DP_WFM_NAMES_H\n#endif\n"
     )
     r = _run(tmp_path)
     assert r.returncode == 1

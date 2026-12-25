@@ -56,7 +56,7 @@ rc (double t, double beta, double T)
   return s * c;
 }
 
-/* Same statistic as symsync_step_ted()'s lock_signal, recomputed
+/* Same statistic as dp_symsync_step_ted()'s lock_signal, recomputed
  * independently so the block average here is untouched by the object's own
  * dp_lockdet_step/n_up/n_down hysteresis (which would make a raw pfa/pd
  * measurement whole-run-sticky rather than per-decision). */
@@ -99,8 +99,8 @@ stat_src_create (stat_src_t *src, int h1, double esno_db, uint32_t seed,
 {
   const size_t n = (size_t)STAT_CHUNK_SYM * SPS;
   memset (src, 0, sizeof *src);
-  src->s = dp_symsync_create (SPS, 0.01, 0.707, FARROW_CUBIC,
-                              SYMSYNC_TED_GARDNER);
+  src->s = dp_symsync_create (SPS, 0.01, 0.707, DP_FARROW_CUBIC,
+                              DP_SYMSYNC_TED_GARDNER);
   /* Every stream draws from its own seed, so independent replicates are
    * independent realizations (a fixed seed here made all H1 replicates
    * identical). */
@@ -173,7 +173,7 @@ stat_src_refill (stat_src_t *src)
   for (size_t i = 0; i < n; i++)
     {
       float complex y;
-      if (symsync_step (src->s, rx[i], &y))
+      if (dp_symsync_step (src->s, rx[i], &y))
         {
           if (!src->warmed)
             {
@@ -493,7 +493,7 @@ main (int argc, char **argv)
    * this harness stays honest about what the *shipped* defaults produce
    * (not a hand-copied constant that could drift from the real formula). */
   dp_symsync_state_t *probe = dp_symsync_create (
-      SPS, 0.01, 0.707, FARROW_CUBIC, SYMSYNC_TED_GARDNER);
+      SPS, 0.01, 0.707, DP_FARROW_CUBIC, DP_SYMSYNC_TED_GARDNER);
   (void)dp_symsync_configure_lock (probe, rolloff, esno_min_db, pfa, pd);
   size_t avgs = probe->avgs;
   double threshold

@@ -1405,7 +1405,7 @@ byte-identical
     The C builder cannot make this mistake: `dp_wfm_frame_add_stage()` takes
     the cover by name and wires the producer itself.
 
-**From C**, `wfm_source_t.frame` takes a `wfm_frame_desc_t *`, built by name
+**From C**, `dp_wfm_source_t.frame` takes a `dp_wfm_frame_desc_t *`, built by name
 with `dp_wfm_frame_add_field()` / `dp_wfm_frame_add_derived()` /
 `dp_wfm_frame_add_stage()`; the
 [gallery page](../../gallery/wfmgen-carried-frame.md) is a whole program.
@@ -1450,7 +1450,7 @@ assert len(x) == 3 * (13 + 24 + 16)
 
 A description goes back **out** through `to_json()` and `--record`, so a
 scene read and re-written keeps its frame. A stage whose `kind` has no
-kernel — a number from `WFM_STAGE_USER` (4096) up with no `wfm_frame_ops_t`
+kernel — a number from `DP_WFM_STAGE_USER` (4096) up with no `dp_wfm_frame_ops_t`
 entry — is refused, never skipped.
 
 ### On `--type dsss`

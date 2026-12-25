@@ -14,7 +14,7 @@
  * if the C API and the CLI had diverged completely.
  *
  * So this harness renders through the STRUCT API — `dp_wfm_compose_create`
- * over a hand-built `wfm_source_t`, not `dp_wfm_compose_from_json` — and
+ * over a hand-built `dp_wfm_source_t`, not `dp_wfm_compose_from_json` — and
  * writes the raw samples out for something else to compare. Going through JSON
  * here would have made all three legs share one parser, and a consistency test
  * is structurally blind to any defect its paths share (validation.md, step 2).
@@ -38,7 +38,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The defaults a C caller is given: WFM_SOURCE_DEFAULTS, generated from the
+/* The defaults a C caller is given: DP_WFM_SOURCE_DEFAULTS, generated from the
  * manifest (#1142). This harness once replicated three of them by hand, and
  * said so as a finding -- the C API told a caller none of the values goal 2
  * depends on. It now starts from the one declaration every face reads, so
@@ -46,7 +46,7 @@
 typedef struct
 {
   const char *name;
-  int         type; /* a wfm_type index; see TYPE_NAMES in wfm_names.h */
+  int         type; /* a wfm_type index; see DP_TYPE_NAMES in wfm_names.h */
 } scene_t;
 
 /* Deliberately the SAME five waveform types the Python<->CLI parity test
@@ -67,11 +67,11 @@ static const scene_t SCENES[] = {
 static size_t
 render (const scene_t *sc, float complex *out)
 {
-  wfm_source_t src = WFM_SOURCE_DEFAULTS;
+  dp_wfm_source_t src = DP_WFM_SOURCE_DEFAULTS;
   src.type         = sc->type;
   src.freq         = SCENE_FREQ;
 
-  wfm_segment_t seg = { 0 };
+  dp_wfm_segment_t seg = { 0 };
   seg.sources       = &src;
   seg.n_sources     = 1;
   seg.fs            = SCENE_FS;

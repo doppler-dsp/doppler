@@ -73,8 +73,8 @@ main (void)
 
     /* length must fit the fixed ring */
     DP_CHECK (dp_boxcar_create (0, 1.0) == NULL);
-    DP_CHECK (dp_boxcar_create (BOXCAR_MAX_LEN + 1, 1.0) == NULL);
-    dp_boxcar_state_t *mx = dp_boxcar_create (BOXCAR_MAX_LEN, 1.0);
+    DP_CHECK (dp_boxcar_create (DP_BOXCAR_MAX_LEN + 1, 1.0) == NULL);
+    dp_boxcar_state_t *mx = dp_boxcar_create (DP_BOXCAR_MAX_LEN, 1.0);
     DP_CHECK (mx != NULL);
     dp_boxcar_destroy (mx);
 
@@ -139,7 +139,7 @@ main (void)
    * ---------------------------------------------------------------- */
   {
     /* dp_boxcar_step writes ring[pos] BEFORE it wraps pos, so a pos at or
-       past BOXCAR_MAX_LEN wrote past the struct, and a len above it let pos
+       past DP_BOXCAR_MAX_LEN wrote past the struct, and a len above it let pos
        walk there. A pos inside the ring but past len is no state either. */
     dp_boxcar_state_t *b = dp_boxcar_create (4, 1.0);
     DP_CHECK (b != NULL);
@@ -149,18 +149,18 @@ main (void)
         = sizeof (dp_state_hdr_t) + offsetof (dp_boxcar_state_t, pos);
     const size_t len_off
         = sizeof (dp_state_hdr_t) + offsetof (dp_boxcar_state_t, len);
-    const size_t bad_pos[] = { BOXCAR_MAX_LEN, 4, SIZE_MAX };
+    const size_t bad_pos[] = { DP_BOXCAR_MAX_LEN, 4, SIZE_MAX };
     /* len above the ring is the refusal this loop means to test. A forged
        len of 0 is refused too, but by pos (2 is not below max(len, 1)), so
        it is not listed here. */
-    const size_t bad_len[] = { BOXCAR_MAX_LEN + 1 };
+    const size_t bad_len[] = { DP_BOXCAR_MAX_LEN + 1 };
     for (size_t i = 0; i < sizeof bad_pos / sizeof *bad_pos; i++)
-      DP_STATE_FORGE_TEST (dp_boxcar, b, BOXCAR_STATE_MAGIC,
-                           BOXCAR_STATE_VERSION, pos_off, &bad_pos[i],
+      DP_STATE_FORGE_TEST (dp_boxcar, b, DP_BOXCAR_STATE_MAGIC,
+                           DP_BOXCAR_STATE_VERSION, pos_off, &bad_pos[i],
                            sizeof bad_pos[i]);
     for (size_t i = 0; i < sizeof bad_len / sizeof *bad_len; i++)
-      DP_STATE_FORGE_TEST (dp_boxcar, b, BOXCAR_STATE_MAGIC,
-                           BOXCAR_STATE_VERSION, len_off, &bad_len[i],
+      DP_STATE_FORGE_TEST (dp_boxcar, b, DP_BOXCAR_STATE_MAGIC,
+                           DP_BOXCAR_STATE_VERSION, len_off, &bad_len[i],
                            sizeof bad_len[i]);
     /* ...and pos = len - 1, the last slot of this 4-long window, is a
        state, so a bound one too tight goes red. */
@@ -175,7 +175,7 @@ main (void)
     if (blob)
       {
         dp_boxcar_get_state (b, blob);
-        const size_t past = BOXCAR_MAX_LEN;
+        const size_t past = DP_BOXCAR_MAX_LEN;
         memcpy (blob + pos_off, &past, sizeof past);
         DP_CHECK (dp_boxcar_set_state (b, blob) == DP_ERR_INVALID);
         (void)dp_boxcar_step (b, 1.0f);

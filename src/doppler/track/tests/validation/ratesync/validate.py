@@ -540,7 +540,7 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         f"({R.ref('measured_table_irreproducible')})",
     ),
     ("C13", "lifecycle: create -> (step/steps/reset)* -> destroy", "§1 §7"),
-    ("C14", "m even, 2 <= m <= RATESYNC_MAX_M", "§1"),
+    ("C14", "m even, 2 <= m <= DP_RATESYNC_MAX_M", "§1"),
     ("C15", "num_phases a power of two >= 2", "§1"),
     ("C16", "sps >= m, because rate = m/sps must not exceed 1", "§1 §19 NEW"),
     ("C17", "every knob rejects rather than coercing; NaN too", "§1"),
@@ -687,7 +687,7 @@ def section_summary() -> None:
     R.md()
     R.md(
         "The object splits in two, and the split is load-bearing: "
-        "`ratesync_loop_t` is the timing loop alone — strobe ring, TED, PI "
+        "`dp_ratesync_loop_t` is the timing loop alone — strobe ring, TED, PI "
         "filter, lock detector, telemetry — holding no filter and no "
         "cascade, and `MpskReceiver` steers its own DDC's accumulator "
         "through *that same* loop. There is one implementation of the timing "
@@ -870,7 +870,7 @@ def characterise() -> Data:
     R.md(
         "A terminal rate of exactly 1.0 on every row is also the case §9 "
         "exists for: it is where one input can complete TWO output periods, "
-        "so the buffer `ratesync_step_ted` drains into is load-bearing "
+        "so the buffer `dp_ratesync_step_ted` drains into is load-bearing "
         f"(**{R.ref('step_ted_doc_contradicted')}**). The "
         "fractional-terminal-rate plan (`sps = 17.333` -> "
         "`CIC(8) + Resampler(0.923, rrc)`), where it cannot happen, is "
@@ -1834,11 +1834,11 @@ def review(d: Data) -> None:
         "FIXED",
         "the header's headline design note — \"**1. The TED normaliser is "
         '`|on|^2 + |mid|^2`, never `|on|^2`**" — described a design the '
-        "code no longer has. `ratesync_loop_take_output` computes `ref = "
+        "code no longer has. `dp_ratesync_loop_take_output` computes `ref = "
         'on_pwr + mid_pwr` and its own comment says `ref` is "the lock '
         "statistic's normaliser, and ONLY that\"; the TED error is `num * "
         "ted_scale`, a CONSTRUCT-TIME reciprocal of the detector's slope, "
-        "and `RATESYNC_LOOP_STATE_VERSION 2` records the change ("
+        "and `DP_RATESYNC_LOOP_STATE_VERSION 2` records the change ("
         '"the TED normaliser is a construct-time constant, so '
         'pwr_avg/pwr_seeded are gone"). The note is now headed "**Nothing '
         'in the error path can vanish**" and states the construct-time '
@@ -1854,7 +1854,7 @@ def review(d: Data) -> None:
     R.find(
         "step_ted_doc_contradicted",
         "FIXED",
-        "`ratesync_step_ted`'s doxygen contradicted its own body, and the "
+        "`dp_ratesync_step_ted`'s doxygen contradicted its own body, and the "
         "doxygen is the half that becomes the Python docstring. The brief "
         'said "`rate = m/sps <= 1` so the terminal stage emits at most one '
         'output per input"; the first comment inside the function says '
@@ -2015,7 +2015,7 @@ def review(d: Data) -> None:
     R.find(
         "analytic_rrc_pulse_wfm_rrc",
         "C-ONLY",
-        "the analytic RRC pulse (`wfm_rrc_h`, evaluated at any real `t`) is "
+        "the analytic RRC pulse (`dp_wfm_rrc_h`, evaluated at any real `t`) is "
         "C-only, so a Python validator cannot construct an RRC stimulus at "
         "an ARBITRARY samples-per-symbol without either re-implementing the "
         "pulse in numpy or going through the library's own resampler. This "

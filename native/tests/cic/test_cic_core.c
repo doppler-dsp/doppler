@@ -60,13 +60,13 @@ cic_model (const dp_cic_state_t *c, const float _Complex *x, size_t n,
       for (size_t i = 0; i < n; i++)
         {
           float s = (part ? cimagf (x[i]) : crealf (x[i])) * c->in_scale;
-          if (!(s <= CIC_WORD_TOP (c->bits)))
-            s = CIC_WORD_TOP (c->bits);
-          if (s < CIC_WORD_BOTTOM (c->bits))
-            s = CIC_WORD_BOTTOM (c->bits);
+          if (!(s <= DP_CIC_WORD_TOP (c->bits)))
+            s = DP_CIC_WORD_TOP (c->bits);
+          if (s < DP_CIC_WORD_BOTTOM (c->bits))
+            s = DP_CIC_WORD_BOTTOM (c->bits);
           v[i] = (int64_t)s;
         }
-      for (int o = 0; o < CIC_N; o++)
+      for (int o = 0; o < DP_CIC_N; o++)
         {
           int64_t run = 0;
           for (size_t i = 0; i < n; i++)
@@ -145,7 +145,7 @@ cic_legacy (const float _Complex *x, size_t n, uint32_t R, float _Complex *y)
 }
 
 static const uint32_t PRECISIONS[]
-    = { CIC_PRECISION_16, CIC_PRECISION_32, CIC_PRECISION_64 };
+    = { DP_CIC_PRECISION_16, DP_CIC_PRECISION_32, DP_CIC_PRECISION_64 };
 enum
 {
   N_PREC = 3
@@ -155,7 +155,7 @@ enum
      Sabotages, each shown red: the offset left out of the decode; added
    without the pipeline's gain; left on at the input as well; the NaN-safe
    comparison written as `s > hi`; one stage of gain too few in the shift;
-   a 32-bit sum in the decode; CIC_PRECISION_64 given a 32-bit word; a
+   a 32-bit sum in the decode; DP_CIC_PRECISION_64 given a 32-bit word; a
    word one bit wider than the register has left; the headroom left out of
    the scale; the top of the word one float too high. */
 static void
@@ -167,39 +167,39 @@ test_the_word (void)
     DP_CHECK (c != NULL);
     if (c)
       {
-        const uint32_t room = CIC_REG_BITS - c->shift;
-        DP_CHECK (dp_cic_get_precision (c) == CIC_PRECISION_DEFAULT);
-        DP_CHECK (CIC_PRECISION_DEFAULT == CIC_PRECISION_64);
+        const uint32_t room = DP_CIC_REG_BITS - c->shift;
+        DP_CHECK (dp_cic_get_precision (c) == DP_CIC_PRECISION_DEFAULT);
+        DP_CHECK (DP_CIC_PRECISION_DEFAULT == DP_CIC_PRECISION_64);
         DP_CHECK (dp_cic_get_bits (c) == room);
-        DP_CHECK (dp_cic_get_headroom_bits (c) == CIC_HEADROOM_BITS_WIDE);
-        DP_CHECK (dp_cic_get_full_scale (c) == (double)CIC_PAPR_WIDE);
+        DP_CHECK (dp_cic_get_headroom_bits (c) == DP_CIC_HEADROOM_BITS_WIDE);
+        DP_CHECK (dp_cic_get_full_scale (c) == (double)DP_CIC_PAPR_WIDE);
         DP_CHECK (dp_cic_get_full_scale (c) == 4.0); /* the stated ratio */
         DP_CHECK (dp_cic_get_step (c)
                   == dp_cic_get_full_scale (c) / ldexp (1.0, (int)room - 1));
-        DP_CHECK (dp_cic_set_precision (c, CIC_PRECISION_32) == DP_OK);
-        DP_CHECK (dp_cic_get_bits (c) == CIC_PRECISION_32);
-        DP_CHECK (dp_cic_get_full_scale (c) == (double)CIC_PAPR_WIDE);
-        DP_CHECK (dp_cic_set_precision (c, CIC_PRECISION_16) == DP_OK);
-        DP_CHECK (dp_cic_get_bits (c) == CIC_PRECISION_16);
-        DP_CHECK (dp_cic_get_headroom_bits (c) == CIC_HEADROOM_BITS_16);
-        DP_CHECK (dp_cic_get_full_scale (c) == (double)CIC_PAPR_16);
+        DP_CHECK (dp_cic_set_precision (c, DP_CIC_PRECISION_32) == DP_OK);
+        DP_CHECK (dp_cic_get_bits (c) == DP_CIC_PRECISION_32);
+        DP_CHECK (dp_cic_get_full_scale (c) == (double)DP_CIC_PAPR_WIDE);
+        DP_CHECK (dp_cic_set_precision (c, DP_CIC_PRECISION_16) == DP_OK);
+        DP_CHECK (dp_cic_get_bits (c) == DP_CIC_PRECISION_16);
+        DP_CHECK (dp_cic_get_headroom_bits (c) == DP_CIC_HEADROOM_BITS_16);
+        DP_CHECK (dp_cic_get_full_scale (c) == (double)DP_CIC_PAPR_16);
         DP_CHECK (dp_cic_get_full_scale (c) == 2.0);
         DP_CHECK (dp_cic_get_step (c) == 2.0 / 32768.0);
         /* the headroom is its own setting, and a precision puts it back */
         DP_CHECK (dp_cic_set_headroom_bits (c, 4) == DP_OK);
         DP_CHECK (dp_cic_get_full_scale (c) == 16.0);
         DP_CHECK (dp_cic_get_step (c) == 16.0 / 32768.0);
-        DP_CHECK (dp_cic_set_precision (c, CIC_PRECISION_64) == DP_OK);
-        DP_CHECK (dp_cic_get_headroom_bits (c) == CIC_HEADROOM_BITS_WIDE);
+        DP_CHECK (dp_cic_set_precision (c, DP_CIC_PRECISION_64) == DP_OK);
+        DP_CHECK (dp_cic_get_headroom_bits (c) == DP_CIC_HEADROOM_BITS_WIDE);
         /* refusals change nothing */
         dp_cic_state_t before = *c;
         DP_CHECK (dp_cic_set_precision (c, 0) == DP_ERR_INVALID);
         DP_CHECK (dp_cic_set_precision (c, 8) == DP_ERR_INVALID);
         DP_CHECK (dp_cic_set_precision (c, 33) == DP_ERR_INVALID);
-        DP_CHECK (dp_cic_set_headroom_bits (c, CIC_HEADROOM_BITS_MAX + 1u)
+        DP_CHECK (dp_cic_set_headroom_bits (c, DP_CIC_HEADROOM_BITS_MAX + 1u)
                   == DP_ERR_INVALID);
         DP_CHECK (memcmp (&before, c, sizeof before) == 0);
-        DP_CHECK (dp_cic_set_headroom_bits (c, CIC_HEADROOM_BITS_MAX)
+        DP_CHECK (dp_cic_set_headroom_bits (c, DP_CIC_HEADROOM_BITS_MAX)
                   == DP_OK);
         DP_CHECK (dp_cic_set_headroom_bits (c, 0) == DP_OK);
         DP_CHECK (dp_cic_get_full_scale (c) == 1.0);
@@ -207,19 +207,19 @@ test_the_word (void)
     dp_cic_destroy (c);
     /* past R = 256 the register has under 32 bits left, and the two wide
        precisions are one word */
-    for (uint32_t R = 2; R <= CIC_R_MAX; R <<= 1)
+    for (uint32_t R = 2; R <= DP_CIC_R_MAX; R <<= 1)
       {
         dp_cic_state_t *w = dp_cic_create (R);
         DP_CHECK (w != NULL);
         if (!w)
           continue;
-        const uint32_t room = CIC_REG_BITS - w->shift;
-        DP_CHECK (room > CIC_PRECISION_16); /* what CIC_R_MAX is for */
+        const uint32_t room = DP_CIC_REG_BITS - w->shift;
+        DP_CHECK (room > DP_CIC_PRECISION_16); /* what DP_CIC_R_MAX is for */
         DP_CHECK (dp_cic_get_bits (w) == room);
-        DP_CHECK (dp_cic_set_precision (w, CIC_PRECISION_32) == DP_OK);
+        DP_CHECK (dp_cic_set_precision (w, DP_CIC_PRECISION_32) == DP_OK);
         DP_CHECK (dp_cic_get_bits (w)
-                  == (room < CIC_PRECISION_32 ? room : CIC_PRECISION_32));
-        DP_CHECK ((R > 256) == (room < CIC_PRECISION_32));
+                  == (room < DP_CIC_PRECISION_32 ? room : DP_CIC_PRECISION_32));
+        DP_CHECK ((R > 256) == (room < DP_CIC_PRECISION_32));
         dp_cic_destroy (w);
       }
   }
@@ -245,7 +245,7 @@ test_the_word (void)
           }
         (void)dp_cic_decimate (a, x, n, ya, no);
         DP_CHECK (a->clipped && a->integ_re[0] != 0);
-        DP_CHECK (dp_cic_set_precision (a, CIC_PRECISION_32) == DP_OK);
+        DP_CHECK (dp_cic_set_precision (a, DP_CIC_PRECISION_32) == DP_OK);
         DP_CHECK (!a->clipped && a->integ_re[0] == 0 && a->phase == 0);
         DP_CHECK (dp_cic_set_headroom_bits (a, 5) == DP_OK);
         (void)dp_cic_decimate (a, x, n / 2, ya, no);
@@ -257,7 +257,7 @@ test_the_word (void)
           {
             dp_cic_get_state (a, blob);
             DP_CHECK (dp_cic_set_state (b, blob) == DP_OK);
-            DP_CHECK (dp_cic_get_precision (b) == CIC_PRECISION_32
+            DP_CHECK (dp_cic_get_precision (b) == DP_CIC_PRECISION_32
                       && dp_cic_get_headroom_bits (b) == 5);
             size_t ka = dp_cic_decimate (a, x + n / 2, n / 2, ya, no);
             size_t kb = dp_cic_decimate (b, x + n / 2, n / 2, yb, no);
@@ -268,7 +268,7 @@ test_the_word (void)
             dp_cic_get_state (&bad, blob);
             DP_CHECK (dp_cic_set_state (b, blob) == DP_ERR_INVALID);
             bad               = *a;
-            bad.headroom_bits = CIC_HEADROOM_BITS_MAX + 1u;
+            bad.headroom_bits = DP_CIC_HEADROOM_BITS_MAX + 1u;
             dp_cic_get_state (&bad, blob);
             DP_CHECK (dp_cic_set_state (b, blob) == DP_ERR_INVALID);
             DP_CHECK (memcmp (&keep, b, sizeof keep) == 0);
@@ -283,7 +283,7 @@ test_the_word (void)
   }
 
   /* Silence in is exact zeros out, from the first output after create. */
-  static const uint32_t rs[] = { 2, 16, 64, CIC_R_MAX };
+  static const uint32_t rs[] = { 2, 16, 64, DP_CIC_R_MAX };
   for (size_t pi = 0; pi < N_PREC; pi++)
     for (size_t ri = 0; ri < sizeof rs / sizeof *rs; ri++)
       {
@@ -298,7 +298,7 @@ test_the_word (void)
             DP_CHECK (dp_cic_decimate (c, x, n, y, 8) == 8);
             for (size_t k = 0; k < 8; k++)
               DP_CHECK (crealf (y[k]) == 0.0f && cimagf (y[k]) == 0.0f);
-            for (int i = 0; i < CIC_N; i++)
+            for (int i = 0; i < DP_CIC_N; i++)
               DP_CHECK (c->integ_re[i] == 0 && c->comb_im[i] == 0);
           }
         dp_cic_destroy (c);
@@ -307,11 +307,11 @@ test_the_word (void)
       }
 
   /* Every output is the definition's, bit for bit, at each precision; and
-     at CIC_PRECISION_16 it is, past the fill, the output of the filter
+     at DP_CIC_PRECISION_16 it is, past the fill, the output of the filter
      this one was. Tones from 1/512 of the output rate to the input's
      Nyquist and noise, at unit amplitude, just under full scale, at it,
      and clipping. */
-  static const uint32_t rm[]   = { 2, 16, 64, 512, CIC_R_MAX };
+  static const uint32_t rm[]   = { 2, 16, 64, 512, DP_CIC_R_MAX };
   static const float    frac[] = { 0.25f, 0.9995f, 1.0f, 1.3f };
   static const double   cyc[]  = { 1.0 / 512.0,
                                    0.05,
@@ -365,15 +365,15 @@ test_the_word (void)
                   DP_CHECK (!c->clipped);
                 if (frac[ai] > 1.0f)
                   DP_CHECK (c->clipped);
-                if (PRECISIONS[pi] == CIC_PRECISION_16)
+                if (PRECISIONS[pi] == DP_CIC_PRECISION_16)
                   {
                     cic_legacy (x, n, R, m);
-                    /* past the first CIC_N - 1, which are the fill */
-                    DP_CHECK (memcmp (y + (CIC_N - 1), m + (CIC_N - 1),
-                                      (no - (CIC_N - 1)) * sizeof *y)
+                    /* past the first DP_CIC_N - 1, which are the fill */
+                    DP_CHECK (memcmp (y + (DP_CIC_N - 1), m + (DP_CIC_N - 1),
+                                      (no - (DP_CIC_N - 1)) * sizeof *y)
                               == 0);
                     legacy_rows++;
-                    legacy_fill += memcmp (y, m, (CIC_N - 1) * sizeof *y) != 0;
+                    legacy_fill += memcmp (y, m, (DP_CIC_N - 1) * sizeof *y) != 0;
                   }
                 /* How far the output is from the boxcars' exact sum of the
                    float input, on the slow tone well inside the range:
@@ -381,26 +381,26 @@ test_the_word (void)
                 if (ci == 0 && ai == 0 && R == 64)
                   {
                     double worst = 0.0;
-                    for (size_t k = CIC_N; k < no; k++)
+                    for (size_t k = DP_CIC_N; k < no; k++)
                       {
                         /* a tone through four boxcars of R is the tone
                            scaled by (sin (pi f R) / (R sin (pi f)))^4 and
-                           centered CIC_N (R - 1) / 2 behind the newest */
+                           centered DP_CIC_N (R - 1) / 2 behind the newest */
                         const double g
                             = pow (sin (M_PI * f * R) / (R * sin (M_PI * f)),
-                                   (double)CIC_N);
+                                   (double)DP_CIC_N);
                         const double t
                             = (double)((k + 1) * R - 1)
-                              - 0.5 * (double)CIC_N * (double)(R - 1);
+                              - 0.5 * (double)DP_CIC_N * (double)(R - 1);
                         const double d
                             = fabs ((double)crealf (y[k])
                                     - amp * g * cos (2.0 * M_PI * f * t));
                         if (d > worst)
                           worst = d;
                       }
-                    if (PRECISIONS[pi] == CIC_PRECISION_16)
+                    if (PRECISIONS[pi] == DP_CIC_PRECISION_16)
                       worst16 = worst / dp_cic_get_step (c);
-                    if (PRECISIONS[pi] == CIC_PRECISION_64)
+                    if (PRECISIONS[pi] == DP_CIC_PRECISION_64)
                       worst64 = worst / amp;
                   }
                 rows++;
@@ -428,17 +428,17 @@ test_the_word (void)
 
   /* The registers wrap and the answer does not: both rails as DC, at
      every ratio, every precision and four headrooms (none, the
-     precision's own, 4 bits and CIC_HEADROOM_BITS_MAX), far past where the
-     last integrator passes 2^CIC_REG_BITS. Every output past the fill is the
+     precision's own, 4 bits and DP_CIC_HEADROOM_BITS_MAX), far past where the
+     last integrator passes 2^DP_CIC_REG_BITS. Every output past the fill is the
      input. The rail is built from dp_cic_get_step(), not from the filter's own
      scale fields, so a scale that is wrong at a set headroom shows. Sabotage,
      shown red: the output scale taken at the precision's own headroom rather
      than the one set. */
   static const int hrs[]
-      = { 0, -1 /* the precision's own */, 4, (int)CIC_HEADROOM_BITS_MAX };
+      = { 0, -1 /* the precision's own */, 4, (int)DP_CIC_HEADROOM_BITS_MAX };
   for (size_t pi = 0; pi < N_PREC; pi++)
     for (size_t hi = 0; hi < sizeof hrs / sizeof *hrs; hi++)
-      for (uint32_t R = 2; R <= CIC_R_MAX; R <<= 1)
+      for (uint32_t R = 2; R <= DP_CIC_R_MAX; R <<= 1)
         {
           const size_t n  = (size_t)R * 64u > 8192u ? (size_t)R * 64u : 8192u;
           const size_t no = n / R;
@@ -457,18 +457,18 @@ test_the_word (void)
                           == DP_OK);
               /* the top and the bottom of the word, as inputs */
               const float rail
-                  = (r ? CIC_WORD_BOTTOM (c->bits) : CIC_WORD_TOP (c->bits))
+                  = (r ? DP_CIC_WORD_BOTTOM (c->bits) : DP_CIC_WORD_TOP (c->bits))
                     * (float)dp_cic_get_step (c);
               for (size_t i = 0; i < n; i++)
                 x[i] = CMPLXF (rail, -0.5f * rail);
               DP_CHECK (dp_cic_decimate (c, x, n, y, no) == no);
               size_t bad = 0;
-              for (size_t k = CIC_N; k < no; k++)
+              for (size_t k = DP_CIC_N; k < no; k++)
                 bad += crealf (y[k]) != rail;
               DP_CHECK (bad == 0);
               DP_CHECK (!c->clipped);
               /* and one float past the top is over the bound */
-              x[0] = CMPLXF (nextafterf (CIC_WORD_TOP (c->bits), INFINITY)
+              x[0] = CMPLXF (nextafterf (DP_CIC_WORD_TOP (c->bits), INFINITY)
                                  * (float)dp_cic_get_step (c),
                              0.0f);
               (void)dp_cic_decimate (c, x, R, y, no);
@@ -543,18 +543,18 @@ main (void)
   /* NULL destroy is a documented no-op */
   dp_cic_destroy (NULL);
 
-  /* ── shift field: CIC_N * log2(R) ────────────────────────────────────── */
+  /* ── shift field: DP_CIC_N * log2(R) ────────────────────────────────────── */
   {
     dp_cic_state_t *obj = dp_cic_create (16);
     DP_CHECK (obj != NULL);
     DP_CHECK (obj->R == 16);
-    DP_CHECK (obj->shift == 16); /* CIC_N=4, log2(16)=4 → 4*4=16 */
+    DP_CHECK (obj->shift == 16); /* DP_CIC_N=4, log2(16)=4 → 4*4=16 */
     dp_cic_destroy (obj);
   }
   {
     dp_cic_state_t *obj = dp_cic_create (8);
     DP_CHECK (obj != NULL);
-    DP_CHECK (obj->shift == 12); /* CIC_N=4, log2(8)=3 → 4*3=12 */
+    DP_CHECK (obj->shift == 12); /* DP_CIC_N=4, log2(8)=3 → 4*3=12 */
     dp_cic_destroy (obj);
   }
 
@@ -581,8 +581,8 @@ main (void)
 
   /* ── Zero input → zero settled output ───────────────────────────────── */
   /* With offset-binary encoding, zero input maps to u=32768 (not 0), so
-   * the integrators ramp during the first CIC_N output periods before the
-   * comb delay chain fills.  From output index CIC_N onward the output is
+   * the integrators ramp during the first DP_CIC_N output periods before the
+   * comb delay chain fills.  From output index DP_CIC_N onward the output is
    * exactly 0+0j. */
   {
     dp_cic_state_t *obj = dp_cic_create (4);
@@ -590,18 +590,18 @@ main (void)
     float _Complex in[64] = { 0 }, out[64];
     size_t n              = dp_cic_decimate (obj, in, 64, out, 64);
     DP_CHECK (n == 16);
-    for (size_t i = CIC_N; i < n; i++)
+    for (size_t i = DP_CIC_N; i < n; i++)
       DP_CHECK (dp_cnearf (out[i], 0.0f, 0.0f));
     dp_cic_destroy (obj);
   }
 
   /* ── DC response: +1.0 real ──────────────────────────────────────────── */
-  /* Transient ≈ CIC_N*(R-1) input samples; 8*R*CIC_N ensures full settling. */
+  /* Transient ≈ DP_CIC_N*(R-1) input samples; 8*R*DP_CIC_N ensures full settling. */
   {
     uint32_t        R   = 4;
     dp_cic_state_t *obj = dp_cic_create (R);
     DP_CHECK (obj != NULL);
-    size_t          n_in = 8 * R * CIC_N;
+    size_t          n_in = 8 * R * DP_CIC_N;
     float _Complex *out  = malloc ((n_in / R + 1) * sizeof (float _Complex));
     float _Complex last
         = dc_last (obj, 1.0f + 0.0f * I, out, n_in, n_in / R + 1);
@@ -615,7 +615,7 @@ main (void)
     uint32_t        R   = 4;
     dp_cic_state_t *obj = dp_cic_create (R);
     DP_CHECK (obj != NULL);
-    size_t          n_in = 8 * R * CIC_N;
+    size_t          n_in = 8 * R * DP_CIC_N;
     float _Complex *out  = malloc ((n_in / R + 1) * sizeof (float _Complex));
     float _Complex last
         = dc_last (obj, -1.0f + 0.0f * I, out, n_in, n_in / R + 1);
@@ -629,7 +629,7 @@ main (void)
     uint32_t        R   = 4;
     dp_cic_state_t *obj = dp_cic_create (R);
     DP_CHECK (obj != NULL);
-    size_t          n_in = 8 * R * CIC_N;
+    size_t          n_in = 8 * R * DP_CIC_N;
     float _Complex *out  = malloc ((n_in / R + 1) * sizeof (float _Complex));
     float _Complex last
         = dc_last (obj, 0.0f + 1.0f * I, out, n_in, n_in / R + 1);
@@ -639,12 +639,12 @@ main (void)
   }
 
   /* ── DC response: (0.5 + 0.5j) — typical SDR config R=32 ────────────── */
-  /* Transient ≈ CIC_N*(32-1) = 124 inputs; 12*R outputs ensures settling. */
+  /* Transient ≈ DP_CIC_N*(32-1) = 124 inputs; 12*R outputs ensures settling. */
   {
     uint32_t        R   = 32;
     dp_cic_state_t *obj = dp_cic_create (R);
     DP_CHECK (obj != NULL);
-    size_t          n_in = 12 * R * CIC_N;
+    size_t          n_in = 12 * R * DP_CIC_N;
     float _Complex *out  = malloc ((n_in / R + 1) * sizeof (float _Complex));
     float _Complex last
         = dc_last (obj, 0.5f + 0.5f * I, out, n_in, n_in / R + 1);
@@ -692,11 +692,11 @@ main (void)
     /* reconfigure to R=8 */
     dp_cic_reconfigure (obj, 8);
     DP_CHECK (obj->R == 8);
-    DP_CHECK (obj->shift == 12); /* CIC_N=4, log2(8)=3 */
+    DP_CHECK (obj->shift == 12); /* DP_CIC_N=4, log2(8)=3 */
 
     /* output count must reflect new R */
-    size_t n = dp_cic_decimate (obj, in, 8 * 8 * CIC_N, out, 256);
-    DP_CHECK (n == (size_t)(8 * CIC_N));
+    size_t n = dp_cic_decimate (obj, in, 8 * 8 * DP_CIC_N, out, 256);
+    DP_CHECK (n == (size_t)(8 * DP_CIC_N));
 
     /* settled output must be 1.0 */
     DP_CHECK (dp_cnearf (out[n - 1], 1.0f + 0.0f * I, 4e-5f));
@@ -748,9 +748,9 @@ main (void)
   {
     uint32_t R       = 8;
     double   f_alias = 0.95 / R; /* just inside first null at fs/R */
-    size_t   n_in    = 32 * R * CIC_N;
+    size_t   n_in    = 32 * R * DP_CIC_N;
     size_t   n_out   = n_in / R;
-    size_t   n_drop  = CIC_N * (R - 1) / R + 2; /* skip transient */
+    size_t   n_drop  = DP_CIC_N * (R - 1) / R + 2; /* skip transient */
     size_t   n_meas  = n_out - n_drop;
 
     float _Complex *in  = malloc (n_in * sizeof (float _Complex));
@@ -806,7 +806,7 @@ main (void)
     size_t          sb  = dp_cic_state_bytes (r1);
     DP_CHECK (sb
               == sizeof (dp_state_hdr_t) + 3 * sizeof (uint32_t)
-                     + 4 * CIC_N * sizeof (uint64_t) + sizeof (uint32_t)
+                     + 4 * DP_CIC_N * sizeof (uint64_t) + sizeof (uint32_t)
                      + sizeof (uint8_t));
     /* This block's own input runs to +-6, past the bound as built —
        so the sticky flag must be up, and must survive the round trip.  A
@@ -962,14 +962,14 @@ main (void)
                   *after = malloc (sb);
     dp_cic_state_t *t    = dp_cic_create (16);
     dp_cic_get_state (t, before);
-    const uint32_t bad_r[] = { 0, 1, 3, 2 * CIC_R_MAX };
+    const uint32_t bad_r[] = { 0, 1, 3, 2 * DP_CIC_R_MAX };
     for (size_t k = 0; k < sizeof bad_r / sizeof bad_r[0]; k++)
       {
         memcpy (forged, blob, sb);
         memcpy (forged + sizeof (dp_state_hdr_t), &bad_r[k],
                 sizeof (uint32_t));
         DP_CHECK (
-            dp_state_validate (forged, sb, CIC_STATE_MAGIC, CIC_STATE_VERSION)
+            dp_state_validate (forged, sb, DP_CIC_STATE_MAGIC, DP_CIC_STATE_VERSION)
             == DP_OK);
         DP_CHECK (dp_cic_set_state (t, forged) == DP_ERR_INVALID);
         dp_cic_get_state (t, after);

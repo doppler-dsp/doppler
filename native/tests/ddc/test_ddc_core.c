@@ -89,23 +89,23 @@ test_flavors_and_invalid_params (void)
 
   DP_CHECK (dp_ddc_create (0.0, 0.0, 0) == NULL);
   DP_CHECK (dp_ddc_create (0.0, -0.25, 0) == NULL);
-  /* RC_PULSE_NONE would hand back an object whose "matched filter" is a
+  /* DP_RC_PULSE_NONE would hand back an object whose "matched filter" is a
      Kaiser anti-alias bank — that is what dp_ddc_create() is for. */
   DP_CHECK (
-      dp_ddc_create_matched (0.0, 0.25, RC_PULSE_NONE, 0.35, 8, 2.0, 1024)
+      dp_ddc_create_matched (0.0, 0.25, DP_RC_PULSE_NONE, 0.35, 8, 2.0, 1024)
       == NULL);
   DP_CHECK (
-      dp_ddc_create_matched (0.0, -0.25, RC_PULSE_RRC, 0.35, 8, 2.0, 1024)
+      dp_ddc_create_matched (0.0, -0.25, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024)
       == NULL);
-  DP_CHECK (dp_ddc_create_matched (0.0, 0.25, RC_PULSE_RRC, 2.0, 8, 2.0, 1024)
+  DP_CHECK (dp_ddc_create_matched (0.0, 0.25, DP_RC_PULSE_RRC, 2.0, 8, 2.0, 1024)
             == NULL); /* beta out of range — rejected by the cascade */
 
   dp_ddc_state_t *m
-      = dp_ddc_create_matched (0.0, 0.125, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (0.0, 0.125, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   DP_CHECK (m != NULL);
   dp_ddc_destroy (m);
   dp_ddc_state_t *r
-      = dp_ddc_create_matched (0.0, 0.125, RC_PULSE_IANDD, 0.35, 4, 4.0, 256);
+      = dp_ddc_create_matched (0.0, 0.125, DP_RC_PULSE_IANDD, 0.35, 4, 4.0, 256);
   DP_CHECK (r != NULL);
   dp_ddc_destroy (r);
 }
@@ -128,11 +128,11 @@ test_freq_port_is_the_lo_axis (void)
             + I * (float)(0.25 * sin (0.029 * (double)i));
 
   dp_ddc_state_t *a
-      = dp_ddc_create_matched (0.0, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (0.0, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   dp_ddc_state_t *b
-      = dp_ddc_create_matched (f, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (f, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   dp_ddc_state_t *c
-      = dp_ddc_create_matched (0.0, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (0.0, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   size_t nA = dp_ddc_execute_ctrl (a, in, L, 0.0, f, outA, CAP);
   size_t nB = dp_ddc_execute_ctrl (b, in, L, 0.0, 0.0, outB, CAP);
   size_t nC = dp_ddc_execute_ctrl (c, in, L, 0.0, 0.0, outC, CAP);
@@ -182,9 +182,9 @@ test_push_equals_block (void)
             + I * (float)(0.25 * sin (0.029 * (double)i));
 
   dp_ddc_state_t *a
-      = dp_ddc_create_matched (-0.1, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (-0.1, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   dp_ddc_state_t *b
-      = dp_ddc_create_matched (-0.1, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (-0.1, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   size_t nA = dp_ddc_execute_ctrl (a, in, L, rctrl, fctrl, outA, CAP);
   size_t nB = 0;
   for (size_t i = 0; i < L; i++)
@@ -231,7 +231,7 @@ test_matched_recovers_symbols (void)
           free (y);
           return;
         }
-      dp_ddc_state_t *d  = dp_ddc_create_matched (-fc, rate, RC_PULSE_RRC,
+      dp_ddc_state_t *d  = dp_ddc_create_matched (-fc, rate, DP_RC_PULSE_RRC,
                                                   MF_BETA, MF_SPAN, 2.0, 1024);
       size_t          ny = dp_ddc_execute (d, x, n, y, n);
       double          e  = mf_evm_db (y, ny);
@@ -268,7 +268,7 @@ test_carrier_loop_pulls_in (void)
   float _Complex o[8];
 
   dp_ddc_state_t *s
-      = dp_ddc_create_matched (tuned, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (tuned, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   DP_CHECK (s != NULL);
 
   double freq_ctrl = 0.0, e_last = 0.0;
@@ -300,7 +300,7 @@ test_carrier_loop_pulls_in (void)
   /* Teeth: hold the port at zero and the same stream keeps spinning at
      0.01/rate cycles per output sample. */
   dp_ddc_state_t *t
-      = dp_ddc_create_matched (tuned, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (tuned, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   double open_e = 0.0;
   prev          = 0.0f;
   have_prev     = 0;
@@ -331,10 +331,10 @@ test_clipped_forwards (void)
   float _Complex *out = malloc (L * sizeof (float _Complex));
   for (size_t i = 0; i < L; i++)
     /* twice the CIC's full scale as built */
-    in[i] = (float)(2.0 * CIC_PAPR_WIDE * cos (0.11 * (double)i));
+    in[i] = (float)(2.0 * DP_CIC_PAPR_WIDE * cos (0.11 * (double)i));
 
   /* rate 2/64 plans a CIC(32) + terminal stage. */
-  dp_ddc_state_t *d = dp_ddc_create_matched (0.0, 2.0 / 64.0, RC_PULSE_RRC,
+  dp_ddc_state_t *d = dp_ddc_create_matched (0.0, 2.0 / 64.0, DP_RC_PULSE_RRC,
                                              0.35, 8, 2.0, 1024);
   DP_CHECK (dp_ddc_get_clipped (d) == false);
   dp_ddc_execute (d, in, L, out, L);
@@ -347,7 +347,7 @@ test_clipped_forwards (void)
   /* A halfband plan has no CIC, so the honest answer is false however hard it
      is driven — those plans are scale-free. */
   dp_ddc_state_t *h
-      = dp_ddc_create_matched (0.0, 0.5, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (0.0, 0.5, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   dp_ddc_execute (h, in, L, out, L);
   DP_CHECK (dp_ddc_get_clipped (h) == false);
   dp_ddc_destroy (h);
@@ -373,19 +373,19 @@ test_matched_state_roundtrip (void)
             + I * (float)(0.25 * sin (0.013 * (double)i));
 
   dp_ddc_state_t *a
-      = dp_ddc_create_matched (nf, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (nf, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   size_t nA = dp_ddc_execute (a, in, L, outA, CAP);
   dp_ddc_destroy (a);
 
   dp_ddc_state_t *b
-      = dp_ddc_create_matched (nf, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (nf, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   size_t nB   = dp_ddc_execute (b, in, cut, outB, CAP);
   void  *blob = malloc (dp_ddc_state_bytes (b));
   dp_ddc_get_state (b, blob);
   dp_ddc_destroy (b);
 
   dp_ddc_state_t *c
-      = dp_ddc_create_matched (nf, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddc_create_matched (nf, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   DP_CHECK (dp_ddc_set_state (c, blob) == DP_OK);
   nB += dp_ddc_execute (c, in + cut, L - cut, outB + nB, CAP - nB);
   dp_ddc_destroy (c);
@@ -474,17 +474,17 @@ test_pair_is_the_converters_pair (void)
   for (int k = 0; k < 2; k++)
     for (int sc = 0; sc < 2; sc++)
       {
-        const int       arms = sc ? RC_ARM_UNIT_NOISE : RC_ARM_SYMBOL;
+        const int       arms = sc ? DP_RC_ARM_UNIT_NOISE : DP_RC_ARM_SYMBOL;
         dp_ddc_state_t *dp   = dp_ddc_create_matched_scaled (
-            -0.03, rates[k], RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
+            -0.03, rates[k], DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
         dp_ddc_state_t *dt = dp_ddc_create_matched_scaled (
-            -0.03, rates[k], RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
+            -0.03, rates[k], DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
         dp_ddc_state_t *ds = dp_ddc_create_matched (
-            -0.03, rates[k], RC_PULSE_IANDD, 0.0, 1, psps[k], 1024);
+            -0.03, rates[k], DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024);
         dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
-            rates[k], 1, RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
+            rates[k], 1, DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
         dp_RateConverter_state_t *rt = dp_RateConverter_create_matched_scaled (
-            rates[k], 1, RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
+            rates[k], 1, DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
         DP_REQUIRE (dp && dt && ds && rc && rt);
         DP_CHECK (dp_ddc_has_derivative (dp) == 1);
         DP_CHECK (dp_ddc_has_derivative (ds) == 0);
@@ -553,8 +553,8 @@ test_pair_is_the_converters_pair (void)
           }
         DP_CHECK_MSG (total > 100, "the plan emits outputs");
         /* the bound, per output, from the terminal bank's own taps */
-        const resamp_state_t *bank
-            = (const resamp_state_t *)dp->rc->stage_ptrs[dp->rc->n_stages - 1];
+        const dp_resamp_state_t *bank
+            = (const dp_resamp_state_t *)dp->rc->stage_ptrs[dp->rc->n_stages - 1];
         DP_CHECK_MSG (nd == total, "every output is compared");
         const double worst
             = dp_round_worst_ratio (po, pto, darm, nd, bank->bank,
@@ -639,7 +639,7 @@ test_group_delay_places_a_pulse (void)
     {
       const double    rate = cs[c].rate, fc = cs[c].fc;
       dp_ddc_state_t *d = cs[c].matched
-                              ? dp_ddc_create_matched (-fc, rate, RC_PULSE_RRC,
+                              ? dp_ddc_create_matched (-fc, rate, DP_RC_PULSE_RRC,
                                                        0.35, 8, 2.0, 1024)
                               : dp_ddc_create (-fc, rate, cs[c].compensate);
       DP_REQUIRE (d != NULL);
@@ -696,8 +696,8 @@ test_group_delay_places_a_pulse (void)
 /* ── compensate flattens the channel (#1571) ─────────────────────────────
  * A complex tone at f_out (in output rates) through DDC(rate = 1/R) on a
  * CIC-only plan, against the response the stages define: the CIC's
- * (sin(pi f R) / (R sin(pi f)))^CIC_N and, with compensate, the
- * compensator's taps from dp_ciccompmf(CIC_N, R, 7) (RateConverter's
+ * (sin(pi f R) / (R sin(pi f)))^DP_CIC_N and, with compensate, the
+ * compensator's taps from dp_ciccompmf(DP_CIC_N, R, 7) (RateConverter's
  * 7-tap design) at f_out -- the prediction is computed from the
  * coefficients, the gain measured from samples.  Both relative to DC.
  * 0.7 f_out is in the CIC's transition band, aliased to -0.3: there the
@@ -743,11 +743,11 @@ predicted_gain (unsigned R, int compensate, double f_out)
   const double f   = f_out / (double)R;
   double       cic = 1.0;
   if (f != 0.0)
-    cic = pow (fabs (sin (M_PI * f * R) / (R * sin (M_PI * f))), CIC_N);
+    cic = pow (fabs (sin (M_PI * f * R) / (R * sin (M_PI * f))), DP_CIC_N);
   if (!compensate)
     return cic;
   double h[7];
-  dp_ciccompmf (h, CIC_N, R, 7);
+  dp_ciccompmf (h, DP_CIC_N, R, 7);
   double _Complex hc = 0;
   for (int j = 0; j < 7; j++)
     hc += h[j] * cexp (-I * 2.0 * M_PI * f_out * (double)j);

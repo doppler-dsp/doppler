@@ -73,16 +73,16 @@ extern "C" {
 #endif
 
 /** @brief State-blob identity (see dp_state.h). */
-#define TIMING_EST_STATE_MAGIC DP_FOURCC ('T', 'M', 'G', 'E')
+#define DP_TIMING_EST_STATE_MAGIC DP_FOURCC ('T', 'M', 'G', 'E')
 /** @brief State-blob layout version. */
-#define TIMING_EST_STATE_VERSION 2u /* v2: the lead-in left, and a matched
+#define DP_TIMING_EST_STATE_VERSION 2u /* v2: the lead-in left, and a matched
                                       instance's converter */
 /** @brief Samples a symbol the matched flavor's converter delivers, and
  *         its symbol clock runs at. */
-#define TIMING_EST_MATCHED_SPS 4.0
+#define DP_TIMING_EST_MATCHED_SPS 4.0
 /** @brief Arms in the matched flavor's terminal bank: the fixed-rate
  *         stage's timing resolution, 1 / 1024 of an output. */
-#define TIMING_EST_MATCHED_PHASES 1024u
+#define DP_TIMING_EST_MATCHED_PHASES 1024u
 
 /**
  * @brief One feedforward symbol-timing estimate.
@@ -139,7 +139,7 @@ typedef struct {
     double   sps;       /**< Samples per symbol of the stream handed to
                              dp_timing_est_estimate().                      */
     double   clock_sps; /**< Samples per symbol the clock runs at: `sps`,
-                             or TIMING_EST_MATCHED_SPS on a matched
+                             or DP_TIMING_EST_MATCHED_SPS on a matched
                              instance, whose clock runs on its converter's
                              output.                                        */
     uint32_t inc;       /**< The clock's step a sample: the NCO's increment
@@ -198,8 +198,8 @@ dp_timing_est_state_t *dp_timing_est_create(double sps);
  *        stream of @p sps samples a symbol that nothing has filtered.
  *
  * Builds one matched `RateConverter` for the rate
- * `TIMING_EST_MATCHED_SPS / sps`, droop compensation on, and runs the
- * symbol clock on its output at TIMING_EST_MATCHED_SPS samples a symbol.
+ * `DP_TIMING_EST_MATCHED_SPS / sps`, droop compensation on, and runs the
+ * symbol clock on its output at DP_TIMING_EST_MATCHED_SPS samples a symbol.
  * The converter's terminal stage is the matched filter and runs at that
  * fixed rate: nothing steers it. dp_timing_est_estimate() then takes the
  * unfiltered samples, and its record's `symbols` counts the converter
@@ -207,15 +207,15 @@ dp_timing_est_state_t *dp_timing_est_create(double sps);
  * fewer symbols than it was handed (none, while the lead-in lasts).
  *
  * @param sps    Samples per symbol of the input; finite, and
- *               TIMING_EST_MATCHED_SPS or more (the terminal stage does
+ *               DP_TIMING_EST_MATCHED_SPS or more (the terminal stage does
  *               not interpolate).
- * @param pulse  RC_PULSE_IANDD (rectangle) or RC_PULSE_RRC.
+ * @param pulse  DP_RC_PULSE_IANDD (rectangle) or DP_RC_PULSE_RRC.
  * @param beta   Root-raised-cosine roll-off, 0 to 1; ignored for the
  *               rectangle.
  * @param span   One-sided root-raised-cosine span in symbols, 1 or more;
  *               ignored for the rectangle.
  * @return Heap-allocated state, or NULL when @p sps is not finite or is
- *         below TIMING_EST_MATCHED_SPS, the pulse is neither, @p beta or
+ *         below DP_TIMING_EST_MATCHED_SPS, the pulse is neither, @p beta or
  *         @p span is out of range, or allocation fails.
  * @note Caller must call dp_timing_est_destroy() when done.
  *
@@ -281,7 +281,7 @@ dp_timing_est_accumulate (dp_timing_est_state_t *state, double power)
 {
   if (state->blk_n == 0)
     state->blk_first = state->count;
-  double th = 6.283185307179586476925 * nco_word_to_norm (state->phase);
+  double th = 6.283185307179586476925 * dp_nco_word_to_norm (state->phase);
   state->c_re += power * cos (th);
   state->c_im -= power * sin (th);
   state->pwr += power;
@@ -310,7 +310,7 @@ dp_timing_estimate_t dp_timing_est_finish(dp_timing_est_state_t *state);
  * dp_timing_est_finish(). A composing object that takes its input a sample
  * or a chunk at a time pushes here and closes the block when it has the
  * length it wants: `blk_n` counts the clock's samples in the block, `sps`
- * a symbol on a plain instance and TIMING_EST_MATCHED_SPS on a matched one.
+ * a symbol on a plain instance and DP_TIMING_EST_MATCHED_SPS on a matched one.
  * On a matched instance the samples go through the converter and its
  * lead-in is skipped, as in dp_timing_est_estimate().
  *

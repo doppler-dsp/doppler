@@ -24,7 +24,7 @@
  * for (size_t m = 0; m < 512; m++)
  *   y[m] = cexpf (2.0f * 3.14159265f * 0.1f * (float)m * I);
  * dp_ppe_state_t *p = dp_ppe_create (512, 0.0); // Doppler only (single FFT)
- * ppe_result_t    e = dp_ppe_estimate (p, y, 512);
+ * dp_ppe_result_t    e = dp_ppe_estimate (p, y, 512);
  * dp_ppe_destroy (p);
  * if (fabs (e.freq_norm - 0.1) > 1e-4) // cycles a sample
  *   return 1;
@@ -53,7 +53,7 @@ extern "C"
     double snr_db;    /**< winning-row peak-to-mean (rough confidence).
                            Compare it with the estimator's noise
                            threshold to tell a tone from noise.          */
-  } ppe_result_t;
+  } dp_ppe_result_t;
 
   /**
    * @brief PolynomialPhaseEstimator state (FFT plan + rate grid + scratch).
@@ -227,7 +227,7 @@ extern "C"
    *
    * @endcode
    */
-  ppe_result_t dp_ppe_estimate (dp_ppe_state_t *state, const float _Complex *x,
+  dp_ppe_result_t dp_ppe_estimate (dp_ppe_state_t *state, const float _Complex *x,
                              size_t n_in);
 
   /**

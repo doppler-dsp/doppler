@@ -137,19 +137,19 @@ main (void)
   printf ("block = %d samples, %d iterations (page-cache-warm temp file)\n\n",
           BENCH_N, ITERATIONS);
 
-  bench_cfg ("raw cf32 (reinterpret)", scratch ("cf32"), WFM_FT_RAW, 0, x, out,
+  bench_cfg ("raw cf32 (reinterpret)", scratch ("cf32"), DP_WFM_FT_RAW, 0, x, out,
              &bench);
-  bench_cfg ("raw ci16 (rescale)", scratch ("ci16"), WFM_FT_RAW, 3, x, out,
+  bench_cfg ("raw ci16 (rescale)", scratch ("ci16"), DP_WFM_FT_RAW, 3, x, out,
              &bench);
-  bench_cfg ("blue cf32 (parse+raw)", scratch ("blue"), WFM_FT_BLUE, 0, x, out,
+  bench_cfg ("blue cf32 (parse+raw)", scratch ("blue"), DP_WFM_FT_BLUE, 0, x, out,
              &bench);
-  bench_cfg ("csv cf32 (text parse)", scratch ("csv"), WFM_FT_CSV, 0, x, out,
+  bench_cfg ("csv cf32 (text parse)", scratch ("csv"), DP_WFM_FT_CSV, 0, x, out,
              &bench);
 
   printf ("\n");
-  bench_seek ("blue seek (strided)", scratch ("blue"), WFM_FT_BLUE, 0, 1000, x,
+  bench_seek ("blue seek (strided)", scratch ("blue"), DP_WFM_FT_BLUE, 0, 1000, x,
               &bench);
-  bench_seek ("csv seek (scan)", scratch ("csv"), WFM_FT_CSV, 0, 10, x,
+  bench_seek ("csv seek (scan)", scratch ("csv"), DP_WFM_FT_CSV, 0, 10, x,
               &bench);
 
   jm_bench_write_json (&bench, "wfm_reader");

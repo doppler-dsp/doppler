@@ -5,7 +5,7 @@
  *
  * The pool owns one search and N receivers that each hold one signal
  * (docs/design/async-dsss-receiver.md §5). A pooled receiver has no search
- * of its own: holding nothing, it is idle (ASYNC_DSSS_RX_IDLE) and costs
+ * of its own: holding nothing, it is idle (DP_ASYNC_DSSS_RX_IDLE) and costs
  * nothing until the controller seeds it. The search is a receiver in
  * search-only mode (dp_async_dsss_receiver_set_search_only()): it runs the
  * receivers' own pick on each dwell and reports the survivors instead of
@@ -22,7 +22,7 @@
  *    touches only its own state, so the result does not depend on the
  *    thread count: one thread and N give the same bytes.
  * 3. **Then the controller, serially, once a group of
- *    ASYNC_DSSS_POOL_PERIODS_PER_JOIN code periods.** A receiver is fed
+ *    DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN code periods.** A receiver is fed
  *    exactly one code period (`code_len * sample_rate / chip_rate` samples,
  *    its floor when that is not whole) per call, the search and the
  *    receivers a group of those periods at a time, the workers joined once
@@ -52,21 +52,21 @@
  *      phase, where the duplicate key cannot see it: it despreads the
  *      emitter's own data. Two of its traits give it away together
  *      (doppler#2529), each over the same trailing window of
- *      @ref ASYNC_DSSS_POOL_GHOST_WINDOW_S of whole code periods, both
+ *      @ref DP_ASYNC_DSSS_POOL_GHOST_WINDOW_S of whole code periods, both
  *      receivers tracking throughout:
  *      - its carrier moves in lockstep with a stronger holder's (a higher
  *        status().cn0_dbhz_est: stronger at its seed, as the search
  *        estimated it, since no receiver keeps a running estimate), a
  *        whole nonzero number k of lattice
  *        steps away: the carrier delta's mean is within
- *        @ref ASYNC_DSSS_POOL_GHOST_EPS_HZ of k times chip_rate /
+ *        @ref DP_ASYNC_DSSS_POOL_GHOST_EPS_HZ of k times chip_rate /
  *        (2 code_len), and its standard deviation below
- *        @ref ASYNC_DSSS_POOL_GHOST_STILL_HZ. A sidelobe sits on its
+ *        @ref DP_ASYNC_DSSS_POOL_GHOST_STILL_HZ. A sidelobe sits on its
  *        parent's carrier a tile away, and the carrier loop, updating
  *        once a code period from a squaring combine, reads that modulo
  *        half the epoch rate. Two emitters' carriers move apart.
  *      - its Dll holds code lock in fewer than
- *        @ref ASYNC_DSSS_POOL_GHOST_LOCK_FRAC of the window's periods: a
+ *        @ref DP_ASYNC_DSSS_POOL_GHOST_LOCK_FRAC of the window's periods: a
  *        sidelobe is not the code's triangle.
  *      Neither alone will do: a distinct emitter can co-move with another
  *      on the lattice (but holds code lock), and a true track near the
@@ -158,22 +158,22 @@ extern "C"
 #endif
 
   /** Most receivers a pool runs: one pick per peak a dwell reports
-   *  (@ref ASYNC_DSSS_RX_MAX_PEAKS), so every idle receiver can be seeded
+   *  (@ref DP_ASYNC_DSSS_RX_MAX_PEAKS), so every idle receiver can be seeded
    *  from one dwell. */
-#define ASYNC_DSSS_POOL_MAX_RECEIVERS ASYNC_DSSS_RX_MAX_PEAKS
+#define DP_ASYNC_DSSS_POOL_MAX_RECEIVERS DP_ASYNC_DSSS_RX_MAX_PEAKS
 
   /** `status().state` for a receiver index past the pool: no such
    *  receiver. */
-#define ASYNC_DSSS_POOL_NO_RECEIVER (-1)
+#define DP_ASYNC_DSSS_POOL_NO_RECEIVER (-1)
 
   /** FourCC type tag ("ADPL") stamped in a pool state blob's header. */
-#define ASYNC_DSSS_POOL_STATE_MAGIC   DP_FOURCC ('A', 'D', 'P', 'L')
+#define DP_ASYNC_DSSS_POOL_STATE_MAGIC   DP_FOURCC ('A', 'D', 'P', 'L')
 /** Layout version of the pool state blob; a mismatch is rejected.
  * v4, not 3: 'ADPL' v3 was the cell-receiver pool this one replaced
  * (v0.48.0 - v0.73.0), and v0.74.0 shipped this pool as v2. Each version
  * of a magic names one layout, so this pool steps past every number the
  * magic has carried (#2569; scripts/check_state_versions.py). */
-#define ASYNC_DSSS_POOL_STATE_VERSION 9u /* v9: LockDet's stated rates (#4046); v8: the carry is a group of
+#define DP_ASYNC_DSSS_POOL_STATE_VERSION 9u /* v9: LockDet's stated rates (#4046); v8: the carry is a group of
                                               periods, and its receivers'
                                               blobs carry the exclusions'
                                               and picks' samples (ADRX
@@ -187,7 +187,7 @@ extern "C"
 
   /** The ghost rule's window, s: the trailing span both its tests read
    *  (doppler#2529). */
-#define ASYNC_DSSS_POOL_GHOST_WINDOW_S 0.2
+#define DP_ASYNC_DSSS_POOL_GHOST_WINDOW_S 0.2
   /** Code periods the receivers step between joins: push() feeds the search
    *  and every receiver M periods at a time, on a grid of M periods counted
    *  from create or reset, each receiver call still one period, and the
@@ -199,17 +199,17 @@ extern "C"
    *  K = 9 and 16 threads: 54 to 43.5 ns a sample at 2.2 GHz and 66 to 43.2 at 2.8 GHz, on
    *  one host (the dev box), with a CONFIRM run and no row slower in both.
    *  The size is that measurement's, not derived (doppler#2778). */
-#ifndef ASYNC_DSSS_POOL_PERIODS_PER_JOIN
-#define ASYNC_DSSS_POOL_PERIODS_PER_JOIN 16u
+#ifndef DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN
+#define DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN 16u
 #endif
   /** How near the lattice the mean carrier delta must sit, Hz. */
-#define ASYNC_DSSS_POOL_GHOST_EPS_HZ 10.0
+#define DP_ASYNC_DSSS_POOL_GHOST_EPS_HZ 10.0
   /** The stillness limit: the carrier delta's standard deviation over the
    *  window must be below this, Hz. */
-#define ASYNC_DSSS_POOL_GHOST_STILL_HZ 10.0
+#define DP_ASYNC_DSSS_POOL_GHOST_STILL_HZ 10.0
   /** The code-lock fraction a ghost holds below: of the window's steps,
    *  the share with status().code_locked set. */
-#define ASYNC_DSSS_POOL_GHOST_LOCK_FRAC 0.2
+#define DP_ASYNC_DSSS_POOL_GHOST_LOCK_FRAC 0.2
 
   /**
    * @brief AsyncDsssPool state.
@@ -246,7 +246,7 @@ extern "C"
     size_t   period;             /**< Samples a code period: one receiver
                                       call.                             */
     size_t   group;              /**< Samples a join: period times
-                                      ASYNC_DSSS_POOL_PERIODS_PER_JOIN. */
+                                      DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN. */
     float _Complex *carry;       /**< The pushed samples past the last whole
                                       group, not yet fed: group long.   */
     size_t          carry_len;   /**< How many; < group.                */
@@ -284,7 +284,7 @@ extern "C"
    *
    * @param code         Spreading code, 0/1 chips.
    * @param code_len     Chips in @p code.
-   * @param n_receivers  Receivers, 1 to @ref ASYNC_DSSS_POOL_MAX_RECEIVERS;
+   * @param n_receivers  Receivers, 1 to @ref DP_ASYNC_DSSS_POOL_MAX_RECEIVERS;
    *                     the most signals the pool holds at once (default 3).
    * @param chip_rate    Chip rate, Hz.
    * @param symbol_rate  Symbol rate, Hz.
@@ -380,7 +380,7 @@ extern "C"
    *                         (0/1): 1,023 chips. Any other length is refused.
    * @param code_len         Its length; must be #DP_CCSDS_415_SF.
    * @param n_receivers      Receivers in the pool, 1 to
-   *                         #ASYNC_DSSS_POOL_MAX_RECEIVERS.
+   *                         #DP_ASYNC_DSSS_POOL_MAX_RECEIVERS.
    * @param carrier_freq_hz  The carrier, F_fwd: 2.2 to 2.8 GHz at the point;
    *                         built from #DP_CCSDS_415_RX_FC_MIN to
    *                         #DP_CCSDS_415_RX_FC_MAX at @p sample_rate.
@@ -463,7 +463,7 @@ extern "C"
 
   /** @brief Restore the state, whole or not at all. `DP_ERR_INVALID` on
    *  a blob of another object or version, another receiver count, a carry
-   *  of a group (ASYNC_DSSS_POOL_PERIODS_PER_JOIN periods) or more, a ghost history control() cannot leave (a length
+   *  of a group (DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN periods) or more, a ghost history control() cannot leave (a length
    *  past the window, a flag other than 0 or 1, a nonzero entry outside a
    *  ring's span, or a history on a receiver not tracking), or a receiver
    *  blob its receiver refuses; a
@@ -493,7 +493,7 @@ extern "C"
    * @brief Step every receiver on one block, running the controller at
    *        every group of code periods it completes.
    *
-   * Hands every whole group of ASYNC_DSSS_POOL_PERIODS_PER_JOIN code
+   * Hands every whole group of DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN code
    * periods it completes to the search and every receiver, one period a
    * call (header steps 1 and 2), keeps each one's symbols for symbols(),
    * and after each group releases the lost, resolves duplicates, releases
@@ -530,7 +530,7 @@ extern "C"
    * code period fed, after the controller's step on it: a receiver the
    * controller released reads idle. A
    * @p receiver past the pool returns a zeroed record with
-   * `state` @ref ASYNC_DSSS_POOL_NO_RECEIVER.
+   * `state` @ref DP_ASYNC_DSSS_POOL_NO_RECEIVER.
    *
    * @param state     Must be non-NULL.
    * @param receiver  0 to n_receivers - 1.
@@ -548,7 +548,7 @@ extern "C"
    *
    * @endcode
    */
-  async_dsss_receiver_status_t
+  dp_async_dsss_receiver_status_t
   dp_async_dsss_pool_status (const dp_async_dsss_pool_state_t *state,
                              size_t                            receiver);
 
@@ -670,12 +670,12 @@ extern "C"
    *        receiver @p i's signal, by the controller's ghost rule (header
    *        step 3) over the history it holds now.
    *
-   * Both tests over the last @ref ASYNC_DSSS_POOL_GHOST_WINDOW_S of
+   * Both tests over the last @ref DP_ASYNC_DSSS_POOL_GHOST_WINDOW_S of
    * controller steps: @p j's carrier minus @p i's has a mean within
-   * @ref ASYNC_DSSS_POOL_GHOST_EPS_HZ of a nonzero multiple of
+   * @ref DP_ASYNC_DSSS_POOL_GHOST_EPS_HZ of a nonzero multiple of
    * `lattice_hz` and a standard deviation below
-   * @ref ASYNC_DSSS_POOL_GHOST_STILL_HZ, and @p j held code lock in fewer
-   * than @ref ASYNC_DSSS_POOL_GHOST_LOCK_FRAC of those steps. Both must
+   * @ref DP_ASYNC_DSSS_POOL_GHOST_STILL_HZ, and @p j held code lock in fewer
+   * than @ref DP_ASYNC_DSSS_POOL_GHOST_LOCK_FRAC of those steps. Both must
    * have tracked the whole window. Which of the two is stronger is the
    * controller's question, not this one's.
    *

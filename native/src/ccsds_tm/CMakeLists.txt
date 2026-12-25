@@ -28,12 +28,12 @@ add_library(ccsds_tm_core OBJECT
 target_include_directories(ccsds_tm_core PUBLIC
     ${CMAKE_SOURCE_DIR}/native/inc)
 
-# The CCSDS picks are a conv_code_t and an rs_code_t, and the assembler codes
+# The CCSDS picks are a dp_conv_code_t and an dp_rs_code_t, and the assembler codes
 # through dp_conv_encode and dp_rs_encode/dp_rs_decode -- ccsds_tm holds the
 # configurations, conv and rs own the arithmetic.
 #
 # wfm_frame_core is desc.c's: 131.0-B-3 section 9 expressed as a
-# wfm_frame_desc_t. The dependency runs THIS way and must keep doing so --
+# dp_wfm_frame_desc_t. The dependency runs THIS way and must keep doing so --
 # wfm/wfm_frame.h knows nothing about CCSDS, and if it called this
 # component's kernels the two would form a cycle. That is why the kernels
 # travel to the general assembler as a table (dp_ccsds_tm_frame_ops) instead of

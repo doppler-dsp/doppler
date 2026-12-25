@@ -52,7 +52,7 @@
  * the instantaneous output power @c |y|^2.  @c alpha in (0, 1] sets the
  * detector bandwidth: small @c alpha smooths hard but reacts slowly.
  *
- * Its input is this object's ONE safety boundary — see @ref AGC_POWER_CEIL.
+ * Its input is this object's ONE safety boundary — see @ref DP_AGC_POWER_CEIL.
  * The EMA is where an input sample first becomes persistent state, so it is
  * the only place a malformed input can do lasting damage, and the only
  * place guarded.
@@ -65,7 +65,7 @@
  * @par Block processing
  * dp_agc_step() advances the control loop every sample.  dp_agc_steps()
  * decimates it: the detector + loop filter run once per chunk of
- * @c decim samples (default @c AGC_DECIM_DEFAULT; typically 8, 16 or
+ * @c decim samples (default @c DP_AGC_DECIM_DEFAULT; typically 8, 16 or
  * 32).  The gain the loop commands is linearly interpolated across the
  * chunk — a first-order hold, so the applied gain has no inter-chunk
  * staircase — while the gain-apply and the power sum vectorise.  This is
@@ -115,7 +115,7 @@
  * last operation applied to the output and does NOT feed the power
  * detector: the loop always measures the true, unclipped power, so
  * clipping never disturbs convergence.  @c clip_db defaults to
- * @c AGC_CLIP_DB_DEFAULT, which is high enough to be effectively off.
+ * @c DP_AGC_CLIP_DB_DEFAULT, which is high enough to be effectively off.
  *
  * Lifecycle: `dp_agc_create -> (step / steps / reset)* -> dp_agc_destroy`
  *
@@ -145,7 +145,7 @@ extern "C"
 /**
  * @brief Power floor for the detector, in linear units.
  *
- * The low end of @ref agc_log10_'s saturation range, so a long run of
+ * The low end of @ref dp_agc_log10_'s saturation range, so a long run of
  * silence yields a large-but-finite measured level — exactly -300 dB —
  * instead of @c -INF / @c NaN, and the @c log10() argument stays a normal
  * (non-denormal) double.  The floor lives inside the primitive rather than
@@ -160,9 +160,9 @@ extern "C"
  * buffer.  Measured on the unguarded object, ~800 silent samples — 100
  * symbols at 8 samples per symbol — left the loop permanently dead, because
  * reaching the floor gave the filter a constant +300 dB error to integrate.
- * @ref AGC_POWER_CEIL is the guard that makes reaching it survivable.
+ * @ref DP_AGC_POWER_CEIL is the guard that makes reaching it survivable.
  */
-#define AGC_POWER_FLOOR 1e-30
+#define DP_AGC_POWER_FLOOR 1e-30
 
 /**
  * @brief Power ceiling for the detector, in linear units.
@@ -174,7 +174,7 @@ extern "C"
  *
  * @par The detector's input is the AGC's one safety boundary
  * Every power reaching the EMA is put through @ref dp_saturate into
- * `[0, AGC_POWER_CEIL]`, with NaN sent to the **ceiling** — an unknown
+ * `[0, DP_AGC_POWER_CEIL]`, with NaN sent to the **ceiling** — an unknown
  * level must drive the gain DOWN, since too little gain loses a signal
  * while too much rails everything downstream.
  *
@@ -193,7 +193,7 @@ extern "C"
  * unguarded loop, a *single* non-finite input sample drove @c p_avg to NaN
  * permanently, and a following normal sample did not recover it.
  */
-#define AGC_POWER_CEIL 2.3158417847463238e77
+#define DP_AGC_POWER_CEIL 2.3158417847463238e77
 
 /**
  * @brief Default envelope decimation factor (dp_agc_state_t::decim).
@@ -204,7 +204,7 @@ extern "C"
  * satisfies at every loop bandwidth this object is used at; it is also one
  * AVX-width vector for the in-chunk gain-apply.
  */
-#define AGC_DECIM_DEFAULT 8
+#define DP_AGC_DECIM_DEFAULT 8
 
 /**
  * @brief Default output clip level (dp_agc_state_t::clip_db), in dB.
@@ -213,7 +213,7 @@ extern "C"
  * normally scaled signal, so output clipping is effectively disabled
  * until @c clip_db is lowered.  See dp_agc_state_t::clip_db.
  */
-#define AGC_CLIP_DB_DEFAULT 120.0
+#define DP_AGC_CLIP_DB_DEFAULT 120.0
 
   /**
    * @brief Fast 10^v approximation (~1e-3 relative).
@@ -228,14 +228,14 @@ extern "C"
    * is used.  Without that, assembling @c ((int64_t)zi + 1023) << 52
    * overflows into the SIGN bit for @c |v| past ~308, and the function
    * returns a **negative** result where the true answer is @c +inf or 0 —
-   * measured, @c agc_exp10_(309) gave @c -3.09e-308 and
-   * @c agc_exp10_(-320) gave @c -3.23e+296.  A gain function that returns a
+   * measured, @c dp_agc_exp10_(309) gave @c -3.09e-308 and
+   * @c dp_agc_exp10_(-320) gave @c -3.23e+296.  A gain function that returns a
    * negative gain does not merely lose precision, it inverts the signal.
    * Past the rails this now saturates instead: at exactly 0.0 low (see
    * below) and at @c 2^1023 high.
    *
    * NaN takes the LOW rail, and the direction is the same one
-   * @ref AGC_POWER_CEIL uses: when the input is unknown, attenuate.  A gain
+   * @ref DP_AGC_POWER_CEIL uses: when the input is unknown, attenuate.  A gain
    * saturated low is silence; a gain saturated high rails everything
    * downstream of it.
    *
@@ -245,7 +245,7 @@ extern "C"
    *         so it returns exactly 0.0; the high rail stays below 2^1024.
    */
   JM_FORCEINLINE double
-  agc_exp10_ (double v)
+  dp_agc_exp10_ (double v)
   {
     /* Bound BEFORE floor(): (int64_t) of a huge double is itself undefined,
        so the saturation cannot wait until the cast. */
@@ -278,7 +278,7 @@ extern "C"
    * the divide is amortised across a decimation chunk.
    *
    * @par Total, and it must be — it reads the exponent field directly
-   * @p p is saturated into `[AGC_POWER_FLOOR, AGC_POWER_CEIL]` first.  The
+   * @p p is saturated into `[DP_AGC_POWER_FLOOR, DP_AGC_POWER_CEIL]` first.  The
    * bit-field split has no notion of a special value: handed a NaN it reads
    * the exponent as an ordinary 1024 and returns a perfectly plausible
    * @c +308, where libm's @c log10 returns NaN.  Measured on the unguarded
@@ -291,18 +291,18 @@ extern "C"
    * @c -INF, so that promise is now structural rather than something each
    * caller has to remember to add.
    *
-   * @param p  Linear power (any double); NaN is treated as AGC_POWER_CEIL.
+   * @param p  Linear power (any double); NaN is treated as DP_AGC_POWER_CEIL.
    * @return Approximately log10 of @p p after saturation into
-   *         `[AGC_POWER_FLOOR, AGC_POWER_CEIL]`; always finite.
+   *         `[DP_AGC_POWER_FLOOR, DP_AGC_POWER_CEIL]`; always finite.
    */
   JM_FORCEINLINE double
-  agc_log10_ (double p)
+  dp_agc_log10_ (double p)
   {
     /* NaN to the CEILING: for a measured LEVEL, unknown must read loud, so
-       the loop it feeds turns the gain down.  Same rule as AGC_POWER_CEIL,
-       stated the other way round from agc_exp10_'s because this is a level
+       the loop it feeds turns the gain down.  Same rule as DP_AGC_POWER_CEIL,
+       stated the other way round from dp_agc_exp10_'s because this is a level
        and that is a gain. */
-    p = dp_saturate (p, AGC_POWER_FLOOR, AGC_POWER_CEIL, AGC_POWER_CEIL);
+    p = dp_saturate (p, DP_AGC_POWER_FLOOR, DP_AGC_POWER_CEIL, DP_AGC_POWER_CEIL);
     uint64_t bits;
     memcpy (&bits, &p, sizeof bits);
     int e = (int)((bits >> 52) & 0x7FF) - 1023; /* p = m * 2^e       */
@@ -318,7 +318,7 @@ extern "C"
   /**
    * @brief Power |y|^2 in the detector's working precision (double).
    *
-   * The power detector EMA, the dB loop filter and @c agc_log10_ all work in
+   * The power detector EMA, the dB loop filter and @c dp_agc_log10_ all work in
    * double across the AGC's full (dB) dynamic range, so the squaring promotes
    * the float components once.  Defined here so dp_agc_step() — and any composing
    * sample loop that accumulates AGC input power — measures power identically.
@@ -331,7 +331,7 @@ extern "C"
      which C++ does not have (dp_complex.h, "From C++"). A C++ caller
      uses dp_agc_steps(). */
   JM_FORCEINLINE double
-  agc_power_ (float _Complex y)
+  dp_agc_power_ (float _Complex y)
   {
     double yr = (double)crealf (y), yi = (double)cimagf (y);
     return yr * yr + yi * yi;
@@ -352,7 +352,7 @@ extern "C"
                              successful dp_agc_set_telemetry().           */
     int32_t   id_level; /**< Probe id of "<prefix>.level_db", from the
                              same attach.                                 */
-  } agc_tlm_t;
+  } dp_agc_tlm_t;
 
   /**
    * @brief AGC state.
@@ -374,7 +374,7 @@ extern "C"
                          (typically 8, 16 or 32).                        */
     double clip_db; /**< Output square-clip level, dB: each of I and Q
                          is limited to +/- 10^(clip_db/20) (config,
-                         writable; default AGC_CLIP_DB_DEFAULT).       */
+                         writable; default DP_AGC_CLIP_DB_DEFAULT).       */
     /** dp_agc_step() control-update period, samples (config, >= 1): the
      * detector + gain-apply run every sample, but the loop-filter command
      * (the exp10/log10 work) refreshes once per this many samples — a
@@ -405,7 +405,7 @@ extern "C"
                             [0, gain_update_period) (running state).  */
     float  clip_lin;   /**< Cached 10^(clip_db/20), refreshed at each
                             period boundary and at create/reset.      */
-    agc_tlm_t tlm; /**< Live telemetry attachment; zeroed in state blobs
+    dp_agc_tlm_t tlm; /**< Live telemetry attachment; zeroed in state blobs
                         and kept across set_state.                  */
   } dp_agc_state_t;
 
@@ -533,16 +533,16 @@ void dp_agc_reset(dp_agc_state_t *state);
      * following dp_agc_steps() ramp and backs applied_gain_db. */
     size_t period = state->gain_update_period ? state->gain_update_period : 1;
     if (state->gain_phase == 0)
-      state->g_last = agc_exp10_ (state->gain_db * 0.05);
+      state->g_last = dp_agc_exp10_ (state->gain_db * 0.05);
     float _Complex y = x * (float)state->g_last;
 
     /* Stage 2: power detector — runs every sample (cheap, no transcendental).
      * Instantaneous output power folded into the EMA p_avg += alpha*(p-p_avg)
      * exactly as the per-sample loop, so the detector trajectory is unchanged
      * by the period; only the loop-filter command below is decimated. */
-    double p     = agc_power_ (y);
+    double p     = dp_agc_power_ (y);
     state->p_avg = dp_ema_step (
-        state->p_avg, dp_saturate (p, 0.0, AGC_POWER_CEIL, AGC_POWER_CEIL),
+        state->p_avg, dp_saturate (p, 0.0, DP_AGC_POWER_CEIL, DP_AGC_POWER_CEIL),
         state->alpha);
 
     /* Stage 3: 1st-order loop filter — once per period.  Integrate the dB
@@ -552,11 +552,11 @@ void dp_agc_reset(dp_agc_state_t *state);
      * clip-level exp10 are amortised across the period). */
     if (++state->gain_phase >= period)
       {
-        double meas_db = 10.0 * agc_log10_ (state->p_avg + AGC_POWER_FLOOR);
+        double meas_db = 10.0 * dp_agc_log10_ (state->p_avg + DP_AGC_POWER_FLOOR);
         state->gain_db
             += (double)period * 4.0 * state->loop_bw
                * (state->ref_db - meas_db);
-        state->clip_lin = (float)agc_exp10_ (state->clip_db * 0.05);
+        state->clip_lin = (float)dp_agc_exp10_ (state->clip_db * 0.05);
         state->gain_phase = 0;
         /* Telemetry tap — per gain-update event (already amortised by the
          * period), one branch when detached.  `meas_db` is the level the
@@ -571,7 +571,7 @@ void dp_agc_reset(dp_agc_state_t *state);
      * the detector above used the unclipped y, so the loop is unaffected. */
     return dp_square_clip (y, state->clip_lin);
   }
-  /* dp_agc_step() above is C only: see agc_power_(). A plain comment, and
+  /* dp_agc_step() above is C only: see dp_agc_power_(). A plain comment, and
      here rather than above it, because its Doxygen is also the Python
      docstring. */
 #endif /* !__cplusplus */
@@ -749,9 +749,9 @@ int dp_agc_set_telemetry(dp_agc_state_t *state, dp_tlm_t * tlm, const char * pre
    * identically-built instance.  The telemetry attachment is zeroed in
    * blobs and preserved across restore (DP_DEFINE_POD_STATE_TLM). */
 /** @brief State-blob magic ("AGC "); set_state() rejects any other. */
-#define AGC_STATE_MAGIC DP_FOURCC ('A', 'G', 'C', ' ')
+#define DP_AGC_STATE_MAGIC DP_FOURCC ('A', 'G', 'C', ' ')
 /** @brief State-blob layout version (3: adds the zeroed telemetry slot). */
-#define AGC_STATE_VERSION 3u /* v3: telemetry attachment (zeroed in blob) */
+#define DP_AGC_STATE_VERSION 3u /* v3: telemetry attachment (zeroed in blob) */
   /**
    * @brief Size of this instance's serialized state blob.
    * @param state  Instance to size (non-NULL).

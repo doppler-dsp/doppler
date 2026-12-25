@@ -287,7 +287,7 @@ dp_uni64 (uint64_t *st)
  * calls inside one expression, which is how `test_dp_ber.c` had it:
  *
  * @code
- * return sqrt (-2.0 * log (uni (s))) * cos (2.0 * MPSK_PI * uni (s));
+ * return sqrt (-2.0 * log (uni (s))) * cos (2.0 * DP_MPSK_PI * uni (s));
  * @endcode
  *
  * The two calls are **indeterminately sequenced** (C11 6.5.2.2p10) — not

@@ -380,7 +380,7 @@ extern "C"
    * guessing costs hours rather than nothing: read as UTC, a local-time
    * stamp dates a capture wrong and looks authoritative doing it.  A caller
    * that cannot parse a start time has ways to say so (the reader reports
-   * ::WFM_T0_NONE); a caller holding a wrong one does not.
+   * ::DP_WFM_T0_NONE); a caller holding a wrong one does not.
    *
    * @param s    The timestamp.
    * @param sec  Receives UNIX seconds (may be negative, before 1970).

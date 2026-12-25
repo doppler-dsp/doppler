@@ -235,7 +235,7 @@ crosses into the next radio frame. The renderer writes the frame and its
 tail
 (`dp_cellular_frame_tail`), and the synth, told the tail's length by
 `dp_wfm_synth_attach_frames_overlap`, adds it onto the next frame and carries
-it in its own blob. So `wfm_synth_frame_fn`'s contract is unchanged: a
+it in its own blob. So `dp_wfm_synth_frame_fn`'s contract is unchanged: a
 pure function of configuration, bits and index, whose triplet carries
 configuration only, compared byte for byte and never set. The renderer's
 keys are the Downlink's resolved arguments, every one, since two cells

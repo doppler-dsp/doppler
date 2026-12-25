@@ -72,7 +72,7 @@ typedef struct {
  *              the CCSDS-fixed Register A polynomial
  *              x^10+x^9+x^8+x^6+x^3+x^2+1).
  * @param seed_a  Register A initial value; must be non-zero within the
- *              register (`seed_a & pn_register_mask (length)`: a multiple of
+ *              register (`seed_a & dp_pn_register_mask (length)`: a multiple of
  *              2^length is refused like 0). Per CCSDS this
  *              is "User dependent" — each of the 2^length-1 nonzero values
  *              selects a different member of the family (1023 distinct codes
@@ -145,9 +145,9 @@ void dp_gold_reset(dp_gold_state_t *state);
  * length are config restored by the constructor.
  * Envelope: [dp_state_hdr_t][u64 reg_a][u64 reg_b]. */
 /** @brief State-blob magic tag for a Gold generator ("GOLD"). */
-#define GOLD_STATE_MAGIC DP_FOURCC('G', 'O', 'L', 'D')
+#define DP_GOLD_STATE_MAGIC DP_FOURCC('G', 'O', 'L', 'D')
 /** @brief State-blob layout version for a Gold generator. */
-#define GOLD_STATE_VERSION 1u
+#define DP_GOLD_STATE_VERSION 1u
 
 /**
  * @brief Serialized-state byte size.
@@ -196,13 +196,13 @@ int dp_gold_set_state(dp_gold_state_t *state, const void *blob);
  * (the top bit), computes its own feedback (parity of the tapped stages),
  * and shifts left with the feedback bit entering at stage 1. Inlined so
  * composing objects (e.g. a DSSS spreader) can pull chips in a tight hot
- * loop without call overhead — mirrors pn_core.h's pn_step().
+ * loop without call overhead — mirrors pn_core.h's dp_pn_step().
  *
  * @param state  Must be non-NULL.
  * @return Output chip: 0 or 1.
  */
 JM_FORCEINLINE uint8_t
-gold_step(dp_gold_state_t *state)
+dp_gold_step(dp_gold_state_t *state)
 {
     uint64_t a = state->reg_a;
     uint64_t b = state->reg_b;

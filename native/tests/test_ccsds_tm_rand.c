@@ -63,7 +63,7 @@ static const uint8_t published40_8[40] = {
  * not either generator's: a second copy would let the two drift, and the one
  * nobody edited would be the one that stopped checking. */
 static int
-check_generator (const ccsds_tm_rand_t *r, const char *name,
+check_generator (const dp_ccsds_tm_rand_t *r, const char *name,
                  const uint8_t *published, size_t period, size_t ones_wanted,
                  uint8_t *scratch, size_t scratch_len)
 {
@@ -163,7 +163,7 @@ check_generator (const ccsds_tm_rand_t *r, const char *name,
       N = 600
     };
     uint8_t               bulk[N], stepped[N];
-    ccsds_tm_rand_state_t st;
+    dp_ccsds_tm_rand_state_t st;
     dp_ccsds_tm_rand_seq_with (r, bulk, N);
     dp_ccsds_tm_rand_init (&st, r);
     for (size_t i = 0; i < N; i++)
@@ -212,7 +212,7 @@ main (void)
     DP_CHECK_MSG (memcmp (dflt, legacy, sizeof dflt) != 0,
                   "...which is not the legacy one -- a silent fallback would "
                   "pass every other check in this file");
-    DP_CHECK_MSG (CCSDS_TM_RAND_PERIOD == 131071,
+    DP_CHECK_MSG (DP_CCSDS_TM_RAND_PERIOD == 131071,
                   "and the advertised period is the default's");
 
     uint8_t seq[40];
@@ -249,7 +249,7 @@ main (void)
     DP_CHECK_MSG (memcmp (seq, marked, sizeof seq) == 0,
                   "...and must write no sequence");
 
-    ccsds_tm_rand_state_t st, was;
+    dp_ccsds_tm_rand_state_t st, was;
     memset (&st, 0xA5, sizeof st);
     was = st;
     DP_CHECK_MSG (dp_ccsds_tm_rand_init (&st, NULL) == DP_ERR_INVALID,

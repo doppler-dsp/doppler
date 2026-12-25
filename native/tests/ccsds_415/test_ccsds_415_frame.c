@@ -51,7 +51,7 @@ check_frame (size_t octets)
   dp_ccsds_415_frame_cfg_t cfg = DP_CCSDS_415_FRAME_CFG_DEFAULTS;
   const char              *why = NULL;
   DP_REQUIRE (dp_ccsds_415_frame_desc (&f, &cfg, octets, &why) == 0);
-  wfm_frame_desc_layout_t lay;
+  dp_wfm_frame_desc_layout_t lay;
   DP_REQUIRE (dp_wfm_frame_desc_layout (&f.desc, &lay) == 0);
   const size_t g = cfg.gap_sym;
   DP_CHECK (lay.frame_bits == g + 128 + 16 + 40 + 8 * octets + 16);
@@ -117,7 +117,7 @@ check_frame (size_t octets)
   /* the round trip: crc_ok and the description's own check pass, and a
      flipped header bit fails both */
   DP_CHECK (dp_wfm_frame_desc_crc_ok (&f.desc, out) == 1);
-  wfm_frame_rx_t rx;
+  dp_wfm_frame_rx_t rx;
   DP_CHECK (dp_wfm_frame_check (&f.desc, NULL, out, &rx) == 1);
   out[g + 150] ^= 1u; /* a bit of the scid */
   DP_CHECK (dp_wfm_frame_desc_crc_ok (&f.desc, out) == 0);
@@ -138,7 +138,7 @@ static int
 check_period (size_t octets)
 {
   dp_ccsds_415_frame_t    f;
-  wfm_frame_desc_layout_t lay;
+  dp_wfm_frame_desc_layout_t lay;
   DP_REQUIRE (dp_ccsds_415_frame_desc (&f, NULL, octets, NULL) == 0);
   DP_REQUIRE (dp_wfm_frame_desc_layout (&f.desc, &lay) == 0);
   uint8_t *data = malloc (8 * octets);
@@ -238,12 +238,12 @@ main (void)
   c         = (dp_ccsds_415_frame_cfg_t)DP_CCSDS_415_FRAME_CFG_DEFAULTS;
   c.gap_sym = 0;
   DP_CHECK (dp_ccsds_415_frame_desc (&f, &c, 17, &why) == -1 && why);
-  /* the gap is one field: WFM_FIELD_MAX_BITS symbols build, one more is
+  /* the gap is one field: DP_WFM_FIELD_MAX_BITS symbols build, one more is
      refused with its own sentence, before any field stores the count */
-  c.gap_sym = WFM_FIELD_MAX_BITS;
+  c.gap_sym = DP_WFM_FIELD_MAX_BITS;
   why       = NULL;
   DP_CHECK (dp_ccsds_415_frame_desc (&f, &c, 17, &why) == 0);
-  c.gap_sym = (size_t)WFM_FIELD_MAX_BITS + 1u;
+  c.gap_sym = (size_t)DP_WFM_FIELD_MAX_BITS + 1u;
   DP_CHECK (dp_ccsds_415_frame_desc (&f, &c, 17, &why) == -1 && why
             && strstr (why, "at most 261,120 symbols") != NULL);
   c.gap_sym = SIZE_MAX;

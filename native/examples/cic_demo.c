@@ -51,12 +51,12 @@ main (void)
    *   - alias-zone tone at 0.11*fs (inside stopband, near first null)   *
    * Then measure output RMS for each tone in isolation.                 *
    * ------------------------------------------------------------------ */
-  printf ("--- 1. Alias rejection (R=8, N=%d, M=1) ---\n", CIC_N);
+  printf ("--- 1. Alias rejection (R=8, N=%d, M=1) ---\n", DP_CIC_N);
   {
     const uint32_t R = 8;
-    /* Give enough samples for the transient (CIC_N*(R-1) inputs) to settle
+    /* Give enough samples for the transient (DP_CIC_N*(R-1) inputs) to settle
      * and to get a reliable RMS estimate. */
-    const size_t n_in  = 24 * R * CIC_N;
+    const size_t n_in  = 24 * R * DP_CIC_N;
     const size_t n_out = n_in / R;
 
     double f_pass  = 0.01;           /* well inside output Nyquist */
@@ -77,7 +77,7 @@ main (void)
     dp_cic_state_t *cic = dp_cic_create (R);
 
     /* Drop the first n_drop outputs (filter transient). */
-    size_t n_drop = CIC_N * (R - 1) / R + 1;
+    size_t n_drop = DP_CIC_N * (R - 1) / R + 1;
     size_t n_meas = n_out - n_drop;
 
     size_t n        = dp_cic_decimate (cic, in_pass, n_in, out, n_out);

@@ -86,7 +86,7 @@ main (void)
 
     uint8_t bits[60] = { 0 };
     memcpy (bits + 21, keep, sizeof keep);
-    syncword_hit_t h = dp_syncword_find (f, bits, sizeof bits, 0u);
+    dp_syncword_result_t h = dp_syncword_find (f, bits, sizeof bits, 0u);
     DP_CHECK_MSG (h.found && h.offset == 21u,
                   "the searcher must still hold the ORIGINAL marker");
     DP_CHECK (dp_syncword_pfa (f, 0u) > 0.0); /* nbits survived too */
@@ -106,7 +106,7 @@ main (void)
     DP_REQUIRE (f != NULL);
 
     uint8_t        bits[40] = { 0 };
-    syncword_hit_t h        = dp_syncword_find (f, bits, sizeof bits, 0u);
+    dp_syncword_result_t h        = dp_syncword_find (f, bits, sizeof bits, 0u);
     DP_CHECK_MSG (!h.found, "a marker that is not there must not be found");
     DP_CHECK_MSG (h.offset == 0u && h.inverted == 0 && h.errors == 0u,
                   "a miss must return the record zeroed, not partly filled");
@@ -136,7 +136,7 @@ main (void)
     for (size_t i = 0; i < sizeof m; i++)
       bits[17 + i] = (uint8_t)(m[i] ^ 1u);
 
-    syncword_hit_t h = dp_syncword_find (f, bits, sizeof bits, 0u);
+    dp_syncword_result_t h = dp_syncword_find (f, bits, sizeof bits, 0u);
     DP_REQUIRE (h.found);
     DP_CHECK_MSG (h.offset == 17u, "an inverted marker is still at 17");
     DP_CHECK_MSG (h.inverted, "...and must be REPORTED as inverted");
@@ -175,7 +175,7 @@ main (void)
     bits[FIRST + 19] ^= 1u;
     memcpy (bits + BEST, m, NM);
 
-    syncword_hit_t h = dp_syncword_find (f, bits, N, 2u);
+    dp_syncword_result_t h = dp_syncword_find (f, bits, N, 2u);
     DP_REQUIRE (h.found);
     DP_CHECK_MSG (h.offset == FIRST && h.errors == 2u,
                   "the FIRST marker within tolerance wins, and reports its "

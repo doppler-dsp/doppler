@@ -97,7 +97,7 @@ run_once (int rounds, int w_blocks, int r_reads, long gap_ms,
   if (!fp)
     return out;
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, STYPE, 0, FS, 0.0, 0, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, STYPE, 0, FS, 0.0, 0, 0.0);
   if (!w)
     {
       fclose (fp);

@@ -14,8 +14,8 @@
  * and idle, a search restores its pick count -- pinned by
  * test_async_dsss_receiver_core's round trip.
  */
-#ifndef ASYNC_DSSS_RECEIVER_PRIVATE_H
-#define ASYNC_DSSS_RECEIVER_PRIVATE_H
+#ifndef DP_ASYNC_DSSS_RECEIVER_PRIVATE_H
+#define DP_ASYNC_DSSS_RECEIVER_PRIVATE_H
 
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/correlator/correlator_core.h"
@@ -34,13 +34,13 @@ extern "C"
    `validate_mpsk_receiver_dttl --settle N` prints them and its --check holds
    them. `bn` is the timing loop's bandwidth, the errors are in symbols. */
 /** The strobe's error squared is this times bn, where it decides a slip. */
-#define ADR_SETTLE_JITTER 0.29
+#define DP_ADR_SETTLE_JITTER 0.29
 /** Rate over bn times this is how much nearer the slip point a rate brings. */
-#define ADR_SETTLE_SHIFT 0.32
+#define DP_ADR_SETTLE_SHIFT 0.32
 /** Rate over bn times this is how far off the loop's rate already put it. */
-#define ADR_SETTLE_OPEN 0.73
+#define DP_ADR_SETTLE_OPEN 0.73
 /** The rms scatter about that. */
-#define ADR_SETTLE_SCATTER 0.036
+#define DP_ADR_SETTLE_SCATTER 0.036
 
 /**
  * @brief dp_async_dsss_receiver_create() without its last step, the one
@@ -83,7 +83,7 @@ dp_async_dsss_receiver_state_t *dp__async_dsss_receiver_create_cold (
 
 /**
  * @brief Make a receiver a pooled one: while it holds nothing it is idle
- *        (ASYNC_DSSS_RX_IDLE), consuming samples without searching, until
+ *        (DP_ASYNC_DSSS_RX_IDLE), consuming samples without searching, until
  *        a controller seeds it (docs/design/async-dsss-receiver.md §6).
  *
  * A pool's receivers do not search for themselves: the controller's one
@@ -114,11 +114,11 @@ int dp_async_dsss_receiver_set_pooled (dp_async_dsss_receiver_state_t *state,
  * with its code phase carried to the sample after the call: the phase
  * seed() wants on a receiver fed the same call. A peak outside the seed
  * domain is counted in `refused_hits`, as a normal receiver counts it.
- * Picks accumulate, up to ASYNC_DSSS_RX_MAX_PEAKS, until taken. 0 is a
+ * Picks accumulate, up to DP_ASYNC_DSSS_RX_MAX_PEAKS, until taken. 0 is a
  * normal receiver again, its waiting picks dropped.
  *
  * @param state    Must be non-NULL.
- * @param n_picks  Ranks a dwell reports, at most ASYNC_DSSS_RX_MAX_PEAKS;
+ * @param n_picks  Ranks a dwell reports, at most DP_ASYNC_DSSS_RX_MAX_PEAKS;
  *                 0 = off.
  * @return `DP_OK`, or `DP_ERR_INVALID` (nothing changes) past the cap.
  */
@@ -184,4 +184,4 @@ dp__async_dsss_receiver_sym_t_off (dp_async_dsss_receiver_state_t *s, int off)
 }
 #endif
 
-#endif /* ASYNC_DSSS_RECEIVER_PRIVATE_H */
+#endif /* DP_ASYNC_DSSS_RECEIVER_PRIVATE_H */

@@ -79,18 +79,18 @@ flowchart TD
     end
 
     CLIP --> OUT(["y"])
-    G -->|unclipped| P["power<br/>agc_power_"]
+    G -->|unclipped| P["power<br/>dp_agc_power_"]
     P --> S1{{"saturate<br/>0 … CEIL<br/>NaN → CEIL"}}
 
     subgraph PERSIST["persistent<br/>remembered"]
       EMA["② detector<br/>p_avg +=<br/>α·(p − p_avg)"]
-      L2["agc_log10_<br/>total"]
+      L2["dp_agc_log10_<br/>total"]
       LF["③ loop filter<br/>gain_db +=<br/>4·bn·(ref − level)"]
       EMA --> L2 --> LF
     end
 
     S1 --> EMA
-    LF --> E2["agc_exp10_<br/>total"]
+    LF --> E2["dp_agc_exp10_<br/>total"]
     E2 -->|g_last| G
 
     L2 -.->|level_db| TLM(["telemetry"])
@@ -108,7 +108,7 @@ after it — the measured level, the integrator, the applied gain — is a
 function of `p_avg`. That is why there is a single guard on that edge rather
 than a clamp at each stage, and §4 is the measurement behind it.
 
-The two `agc_log10_` / `agc_exp10_` boxes are not a second safety layer;
+The two `dp_agc_log10_` / `dp_agc_exp10_` boxes are not a second safety layer;
 they are the primitives keeping their own contracts, so that a *future*
 caller cannot reach the failure the guard now makes unreachable here.
 
@@ -271,10 +271,10 @@ With no signal the detector decays to the power floor, the filter reads a
 constant `+300 dB` error and integrates it forever at `4·loop_bw·300` ≈ 3 dB
 per sample. Nothing bounds it.
 
-At `gain_db ≈ 6170` the fast `agc_exp10_` crosses the range where its
+At `gain_db ≈ 6170` the fast `dp_agc_exp10_` crosses the range where its
 exponent assembly is valid and overflows **into the sign bit**, returning a
 *negative* gain. The output then goes non-finite, `p_avg` follows, and
-`agc_log10_` — which reads a NaN's exponent field as an ordinary number —
+`dp_agc_log10_` — which reads a NaN's exponent field as an ordinary number —
 answers with `+308` instead of NaN. The loop now integrates against a
 fabricated `+3084 dB` level, in the other direction, forever.
 
@@ -317,7 +317,7 @@ answer is two bounds and not one.
 
 **The detector's input is made total, and that is the whole safety fix.**
 Every power reaching the EMA goes through `saturate` into
-`[0, AGC_POWER_CEIL]`. The ceiling is derived, not chosen: the largest
+`[0, DP_AGC_POWER_CEIL]`. The ceiling is derived, not chosen: the largest
 `|y|²` a finite float32 pair can produce is **2.32e77**, comfortably inside
 double, so `p_avg` can only go non-finite if `y` did. Measured confirmation
 that nothing more is needed on this axis: inputs of 1e19, 1e20 and 3e19 —
@@ -329,13 +329,13 @@ enormous but finite — already leave `p_avg` finite at 7.5e36, 7.3e38 and
 `dp_agc_create()` and `dp_agc_reset()` guarantee by seeding it with the reference
 power.
 
-**The primitives keep their own contracts.** `agc_exp10_` saturates rather
-than sign-flipping past its exponent range, and `agc_log10_` saturates its
+**The primitives keep their own contracts.** `dp_agc_exp10_` saturates rather
+than sign-flipping past its exponent range, and `dp_agc_log10_` saturates its
 argument rather than answering a non-finite one with a plausible number.
 With the guard in place both are unreachable *from here* — but a primitive
 whose contract holds only because of its callers is a trap for the next
 caller. Within their working range both are honest: swept over 30 decades,
-`agc_exp10_`'s worst relative error is **7.5e-4** and `agc_log10_`'s worst
+`dp_agc_exp10_`'s worst relative error is **7.5e-4** and `dp_agc_log10_`'s worst
 absolute error is **7.8e-4**, against a documented ~1e-3.
 
 **One accessor needed the same treatment.** State being total is not the
@@ -389,8 +389,8 @@ red, and the observed failure is the one in the last column.
 | ------------------------------------------ | --------------------------------------------------------------- | ------------------ | ---------------------------------------------- |
 | `saturate` at the EMA input, `dp_agc_step` | one non-finite sample poisoning `p_avg` for the rest of the run | §13 ×4, §14 (step) | `p_avg` NaN; never recovers in 100 000 samples |
 | the same guard in `dp_agc_steps`           | the block path, which folds the detector over a chunk mean      | §14 (steps)        | `p_avg` NaN via the chunk mean                 |
-| `agc_exp10_` bounds `z` first              | a **negative** gain — signal inversion, not lost precision      | §15                | `(309) = −3.09e−308`, `(−400) = −3.23e+216`    |
-| `agc_log10_` saturates its argument        | a fabricated level that looks plausible                         | §16                | `(NaN) = 308.431`                              |
+| `dp_agc_exp10_` bounds `z` first              | a **negative** gain — signal inversion, not lost precision      | §15                | `(309) = −3.09e−308`, `(−400) = −3.23e+216`    |
+| `dp_agc_log10_` saturates its argument        | a fabricated level that looks plausible                         | §16                | `(NaN) = 308.431`                              |
 | `saturate` in the applied-gain accessor    | a non-finite value escaping a public getter                     | §17                | `−inf`                                         |
 | `nan_to` being a **parameter**             | the safe direction being guessed                                | §18, §13 ×2        | NaN → `lo`: "unknown level drove gain **UP**"  |
 
@@ -407,7 +407,7 @@ Bounds (2) and (3) are a clamp and two guards — checked guarantees, which
 someone can remove and nothing will notice until a silence. The structural
 version is to stop representing the gain as an unbounded `double` at all.
 
-This is the argument `nco_phase_units` already won for phase: the phase word
+This is the argument `dp_nco_phase_units` already won for phase: the phase word
 cannot leave its range because the type will not represent it, and there is
 one confined conversion at the boundary. Gain is the same class of quantity
 with one difference — **phase wraps, gain saturates** — so it is a sibling
@@ -519,7 +519,7 @@ detector's own bandwidth:
 | 0.05     | 82     | 165     | 1.01     |
 | **0.01** | 86     | **342** | **2.98** |
 
-**`MPSK_RX_AGC_ALPHA` is 0.01** — the worst row. Any warm-up budget that
+**`DP_MPSK_RX_AGC_ALPHA` is 0.01** — the worst row. Any warm-up budget that
 takes the AGC term as a level-independent `1/(4·bn_agc)` is optimistic: a
 receiver acquiring a weak signal waits up to 3× longer than that term
 predicts.
@@ -562,8 +562,8 @@ cost is below this benchmark's resolution, bounded at about 1%.**
 
 The operation count says the same thing independently, which matters because
 a noisy benchmark should not be the whole argument. At the default
-`gain_update_period = 1`, `dp_agc_step` already runs *both* `agc_exp10_` and
-`agc_log10_` per sample — a 4th-order Taylor series, two `memcpy`s and a
+`gain_update_period = 1`, `dp_agc_step` already runs *both* `dp_agc_exp10_` and
+`dp_agc_log10_` per sample — a 4th-order Taylor series, two `memcpy`s and a
 divide each. The guard adds about six comparisons on top: two at the EMA,
 two inside each primitive. `saturate` is `always_inline`, so it cannot have
 become a call.

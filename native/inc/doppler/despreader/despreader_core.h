@@ -7,7 +7,7 @@
  * single shared integrate-and-dump. It wipes the carrier a run at a time, up to
  * the sample that closes the code period (dp_lo_mix_down, the Costas NCO), and
  * feeds each de-rotated sample to the DLL's early/prompt/late correlators
- * (dll_accumulate); per code period it dumps the prompt and updates both
+ * (dp_dll_accumulate); per code period it dumps the prompt and updates both
  * loops — the code loop on the early/late envelopes, the carrier loop on the
  * same prompt symbol. `steps()` emits one prompt per period; `bits()`
  * bit-syncs the prompts into hard data bits (a data bit spans
@@ -298,7 +298,7 @@ extern "C"
    * create or reset is not emitted; with periods_per_bit == 1 every prompt
    * yields one bit.
    *
-   * **Polarity is the library's one rule** (mpsk_core.h, mpsk_bpsk_bit()):
+   * **Polarity is the library's one rule** (mpsk_core.h, dp_mpsk_bpsk_bit()):
    * bit b is sent as `1 - 2b`, so a bit is 1 when its summed Re(prompt) is
    * NEGATIVE and 0 when it is zero or positive -- the inverse of
    * dp_bin_to_nrz(), and the same decision dp_nrz_to_bin() makes. The
@@ -539,9 +539,9 @@ extern "C"
  * composition: costas + dll children + running bit-sync histogram/state;
  * the owned code copy is restored by create. */
 /** FourCC type tag ("DSPR") stamped in a despreader state blob. */
-#define DESPREADER_STATE_MAGIC DP_FOURCC ('D', 'S', 'P', 'R')
+#define DP_DESPREADER_STATE_MAGIC DP_FOURCC ('D', 'S', 'P', 'R')
 /** Layout version of the despreader state blob; a mismatch is rejected. */
-#define DESPREADER_STATE_VERSION 7u /* v7: LockDet's stated rates (#4046); v6: dll child grew (window sum,     \
+#define DP_DESPREADER_STATE_VERSION 7u /* v7: LockDet's stated rates (#4046); v6: dll child grew (window sum,     \
                                         the rate table, the last look's    \
                                         terms, DLL v16-v18); v5: dll child \
                                         grew (output level, #2495); v4:    \

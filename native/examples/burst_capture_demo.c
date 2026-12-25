@@ -71,11 +71,11 @@ main (void)
      its own structure rather than from noise, and roughly halves the burst
      offsets that are found at all. */
   uint8_t        acq_code[ACQ_SF], data_code[DATA_SF];
-  dp_pn_state_t *pn = dp_pn_create (pn_mls_poly (5), 1u, 5u, 0);
+  dp_pn_state_t *pn = dp_pn_create (dp_pn_mls_poly (5), 1u, 5u, 0);
   if (!pn)
     return 1;
   for (size_t i = 0; i < ACQ_SF; i++)
-    acq_code[i] = pn_step (pn);
+    acq_code[i] = dp_pn_step (pn);
   dp_pn_destroy (pn);
   for (size_t i = 0; i < DATA_SF; i++)
     data_code[i] = (uint8_t)((i >> 1) & 1u);
@@ -169,7 +169,7 @@ main (void)
           /* The event row that belongs to THIS window. The scalar
              read-backs describe only the last one, which is why a call
              completing several needs the list. */
-          const burst_capture_event_t *ev = dp_burst_capture_event_at (cap, i);
+          const dp_burst_capture_event_t *ev = dp_burst_capture_event_at (cap, i);
           printf ("  %-4zu %-12llu %-12.1f %s\n", ++n_found,
                   (unsigned long long)ev->preamble_start, ev->cn0_dbhz_est,
                   ev->cn0_dbhz_est > 52.0 ? "burst" : "likely spurious");

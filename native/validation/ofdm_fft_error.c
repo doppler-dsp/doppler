@@ -119,7 +119,7 @@ measure (unsigned n, unsigned symbols, uint32_t seed)
   const double     scale = 1.0 / sqrt ((double)n);
   dp_ofdm_state_t *o     = dp_ofdm_create ();
   if (dp_ofdm_add_class (o, n, map, n, 0u, 0u, 0u, scale, 1u) != 0
-      || dp_ofdm_add_run (o, 0u, symbols, OFDM_CP_DEFAULT, 0u, 0u) != 0
+      || dp_ofdm_add_run (o, 0u, symbols, DP_OFDM_CP_DEFAULT, 0u, 0u) != 0
       || dp_ofdm_modulate (o, pts, (size_t)n * symbols, out,
                            (size_t)n * symbols)
              != (size_t)n * symbols)
@@ -229,14 +229,14 @@ main (int argc, char **argv)
       DP_TEST_END ("ofdm_fft_error --check");
     }
 
-  /* The full sweep: every power of two to OFDM_N_FFT_MAX, then the wlan
+  /* The full sweep: every power of two to DP_OFDM_N_FFT_MAX, then the wlan
    * transform 64 M at the odd M up to 15, which are not powers of two. The
    * symbol count keeps about 2^20 samples a row. */
   static const unsigned odd_m[] = { 3, 5, 7, 9, 11, 13, 15 };
   row_t                 rows[32];
   size_t                n_rows = 0;
   uint32_t              seed   = 1u;
-  for (unsigned n = 2; n <= OFDM_N_FFT_MAX; n *= 2)
+  for (unsigned n = 2; n <= DP_OFDM_N_FFT_MAX; n *= 2)
     {
       const unsigned sym = n >= 1024u ? (1u << 20) / n : 64u;
       rows[n_rows++]     = measure (n, sym < 8u ? 8u : sym, seed++);

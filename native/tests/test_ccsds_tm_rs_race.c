@@ -42,8 +42,8 @@
 
 typedef struct
 {
-  uint8_t gen[CCSDS_TM_RS_2E + 1];
-  uint8_t parity[CCSDS_TM_RS_2E];
+  uint8_t gen[DP_CCSDS_TM_RS_2E + 1];
+  uint8_t parity[DP_CCSDS_TM_RS_2E];
 } worker_t;
 
 /* The release gate. Every worker spins here and the main thread opens it
@@ -76,7 +76,7 @@ gate_wait (void)
 
 /* One shared information block, so every thread encodes the same input and
  * any disagreement in the output is a disagreement about the FIELD. */
-static uint8_t info[CCSDS_TM_RS_K];
+static uint8_t info[DP_CCSDS_TM_RS_K];
 
 DP_THREAD_FN (worker, arg)
 {
@@ -117,8 +117,8 @@ main (void)
 
   /* Only now does the main thread touch the code -- after every worker has
      already raced for it. */
-  uint8_t settled_gen[CCSDS_TM_RS_2E + 1];
-  uint8_t settled_parity[CCSDS_TM_RS_2E];
+  uint8_t settled_gen[DP_CCSDS_TM_RS_2E + 1];
+  uint8_t settled_parity[DP_CCSDS_TM_RS_2E];
   memcpy (settled_gen, dp_ccsds_tm_rs_generator (), sizeof settled_gen);
   dp_ccsds_tm_rs_encode (info, settled_parity);
 

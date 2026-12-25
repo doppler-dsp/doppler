@@ -9,5 +9,5 @@ dp_add_q8 (const int8_t *a, size_t a_len, const int8_t *b, size_t b_len,
 {
   size_t n = a_len < b_len ? a_len : b_len;
   for (size_t i = 0; i < n; i++)
-    out[i] = sat8 ((int16_t)a[i] + b[i]);
+    out[i] = dp_sat8 ((int16_t)a[i] + b[i]);
 }

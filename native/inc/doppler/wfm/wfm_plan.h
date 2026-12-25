@@ -7,7 +7,7 @@
  *     segment = Σ_k gain_k · signal_k  +  noise
  *
  * (dp_wfm_resolve_noise() cleans every signal source and appends one
- * WFM_SYNTH_NOISE source at the shared floor, for a multi-source segment; a
+ * DP_WFM_SYNTH_NOISE source at the shared floor, for a multi-source segment; a
  * lone source carrying its own real SNR keeps it — its AWGN is baked into
  * its own synth, "bundled"). The expensive DSP — LFSR spread, RRC
  * convolution, transcendental LO — lives entirely in the signal terms,
@@ -72,8 +72,8 @@
  * cost is high and the spec-rebuild is undesirable (e.g. fanning one prepared
  * Plan across many workers); otherwise persist the spec and rebuild.
  */
-#ifndef WFM_PLAN_H
-#define WFM_PLAN_H
+#ifndef DP_WFM_PLAN_H
+#define DP_WFM_PLAN_H
 
 #include "doppler/dp_complex.h"
 #include <stddef.h>
@@ -85,7 +85,7 @@ extern "C"
 #endif
 
   /** Opaque prepared-plan state. */
-  typedef struct wfm_plan wfm_plan_t;
+  typedef struct dp_wfm_plan dp_wfm_plan_t;
 
   /**
    * @brief Prepare a Plan from a composer spec JSON (Composer.to_json()).
@@ -122,7 +122,7 @@ extern "C"
    * @param spec_json A NUL-terminated composer spec JSON string.
    * @return Heap Plan (caller dp_wfm_plan_destroy()s it), or NULL.
    */
-  wfm_plan_t *dp_wfm_plan_prepare (const char *spec_json);
+  dp_wfm_plan_t *dp_wfm_plan_prepare (const char *spec_json);
 
   /** @brief Worst-case materialized length in samples (every ranged gap at
    * its `hi` bound) — the jm binding's out_len_fn / allocation capacity.
@@ -130,14 +130,14 @@ extern "C"
    * @param p  The Plan, or NULL.
    * @return Capacity in samples that `out` must hold for render()/at();
    *         0 for a NULL Plan. */
-  size_t dp_wfm_plan_len (const wfm_plan_t *p);
+  size_t dp_wfm_plan_len (const dp_wfm_plan_t *p);
 
   /** @brief Number of cached signal sources across every segment (excludes
    * noise floors); the length of the `gains`/`phases`/`enable` arrays.
    *
    * @param p  The Plan, or NULL.
    * @return Source count; 0 for a NULL Plan. */
-  size_t dp_wfm_plan_n_sources (const wfm_plan_t *p);
+  size_t dp_wfm_plan_n_sources (const dp_wfm_plan_t *p);
 
   /**
    * @brief The noise seed that reproduces a full compose.
@@ -153,13 +153,13 @@ extern "C"
    * @return The first noisy segment's noise seed; 0 for a NULL Plan or a
    *         scene with no noisy segment.
    */
-  uint64_t dp_wfm_plan_anchor_seed (const wfm_plan_t *p);
+  uint64_t dp_wfm_plan_anchor_seed (const dp_wfm_plan_t *p);
 
   /**
    * @brief Why a Plan refuses an `snr`: its scene carries no noise.
    *
    * A segment is noisy when a source in it has an `snr` below
-   * WFM_SYNTH_SNR_CLEAN (100 dB), which gives the segment a noise floor that
+   * DP_WFM_SYNTH_SNR_CLEAN (100 dB), which gives the segment a noise floor that
    * an `snr` override moves. A scene with no such segment has nothing for
    * the override to move, so `dp_wfm_plan_at()` and a `"snr"` key to
    * `dp_wfm_plan_render()` are refused rather than returning the clean
@@ -192,7 +192,7 @@ extern "C"
    * @return 0 (DP_OK) when some segment carries noise; DP_ERR_INVALID (-4)
    *         when none does, for the reason DP_WFM_PLAN_WHY_NO_NOISE.
    */
-  int dp_wfm_plan_check_snr (const wfm_plan_t *p);
+  int dp_wfm_plan_check_snr (const dp_wfm_plan_t *p);
 
   /** @brief Why an override is refused: the text is not a JSON object. */
 #define DP_WFM_PLAN_WHY_NOT_OBJECT "overrides must be a JSON object"
@@ -234,7 +234,7 @@ extern "C"
    * @return 0 (DP_OK) when render() would honour every key; DP_ERR_INVALID
    *         (-4) when it would refuse.
    */
-  int dp_wfm_plan_check_overrides_why (const wfm_plan_t *p,
+  int dp_wfm_plan_check_overrides_why (const dp_wfm_plan_t *p,
                                        const char *overrides_json,
                                        const char **why);
 
@@ -247,7 +247,7 @@ extern "C"
    * @param overrides_json  NUL-terminated override object, or NULL / "".
    * @return 0 (DP_OK), or DP_ERR_INVALID (-4) when render() would refuse.
    */
-  int dp_wfm_plan_check_overrides (const wfm_plan_t *p,
+  int dp_wfm_plan_check_overrides (const dp_wfm_plan_t *p,
                                    const char *overrides_json);
 
   /**
@@ -279,7 +279,7 @@ extern "C"
    *         or 0 when refused (a NULL Plan, an override
    *         dp_wfm_plan_check_overrides() refuses), with `out` untouched.
    */
-  size_t dp_wfm_plan_render (const wfm_plan_t *p, const char *overrides_json,
+  size_t dp_wfm_plan_render (const dp_wfm_plan_t *p, const char *overrides_json,
                           float _Complex *out);
 
   /**
@@ -308,7 +308,7 @@ extern "C"
    *         or 0 when refused (no noise floor, or @p seed above 2^32-1),
    *         with `out` untouched.
    */
-  size_t dp_wfm_plan_at (const wfm_plan_t *p, double snr, uint64_t seed,
+  size_t dp_wfm_plan_at (const dp_wfm_plan_t *p, double snr, uint64_t seed,
                       float _Complex *out);
 
   /**
@@ -323,7 +323,7 @@ extern "C"
    * @param p  The Plan, or NULL.
    * @return Blob size in bytes; 0 for a NULL Plan.
    */
-  size_t dp_wfm_plan_save_bytes (const wfm_plan_t *p);
+  size_t dp_wfm_plan_save_bytes (const dp_wfm_plan_t *p);
 
   /**
    * @brief Serialize a Plan into @p blob (dp_wfm_plan_save_bytes(p) bytes).
@@ -338,7 +338,7 @@ extern "C"
    *                   dp_wfm_plan_save_bytes(p) bytes.
    * @return Bytes written; 0 (nothing written) if @p p or @p blob is NULL.
    */
-  size_t dp_wfm_plan_save (const wfm_plan_t *p, void *blob);
+  size_t dp_wfm_plan_save (const dp_wfm_plan_t *p, void *blob);
 
   /**
    * @brief Reconstruct a Plan from a blob produced by dp_wfm_plan_save().
@@ -355,7 +355,7 @@ extern "C"
    * @param n    Length of @p blob in bytes.
    * @return Heap Plan (caller dp_wfm_plan_destroy()s it), or NULL.
    */
-  wfm_plan_t *dp_wfm_plan_restore (const void *blob, size_t n);
+  dp_wfm_plan_t *dp_wfm_plan_restore (const void *blob, size_t n);
 
   /**
    * @brief Save a Plan to a file (dp_wfm_plan_save() bytes at @p path).
@@ -365,7 +365,7 @@ extern "C"
    * @return 0 on success; -1 on a NULL argument, an allocation failure, or
    *         an open/write/close error.
    */
-  int dp_wfm_plan_dump (const wfm_plan_t *p, const char *path);
+  int dp_wfm_plan_dump (const dp_wfm_plan_t *p, const char *path);
 
   /**
    * @brief Load a Plan from a file written by dp_wfm_plan_dump().
@@ -377,15 +377,15 @@ extern "C"
    * @return Heap Plan (caller dp_wfm_plan_destroy()s it), or NULL on an open/read
    *         error or a malformed/foreign-endian file.
    */
-  wfm_plan_t *dp_wfm_plan_load (const char *path);
+  dp_wfm_plan_t *dp_wfm_plan_load (const char *path);
 
   /** @brief Destroy a Plan and free its caches. NULL is a no-op.
    *
    * @param p  The Plan, or NULL. */
-  void dp_wfm_plan_destroy (wfm_plan_t *p);
+  void dp_wfm_plan_destroy (dp_wfm_plan_t *p);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* WFM_PLAN_H */
+#endif /* DP_WFM_PLAN_H */

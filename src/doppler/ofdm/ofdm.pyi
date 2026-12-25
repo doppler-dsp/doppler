@@ -80,9 +80,9 @@ class Ofdm:
         Parameters
         ----------
         n_fft : int
-            Transform length, 2 to OFDM_N_FFT_MAX.
+            Transform length, 2 to DP_OFDM_N_FFT_MAX.
         subcarrier_map : npt.NDArray[np.uint8] | bytes | bytearray | memoryview
-            `n_fft` entries, index `k + n_fft/2`, each OFDM_DATA or OFDM_NULL.
+            `n_fft` entries, index `k + n_fft/2`, each DP_OFDM_DATA or DP_OFDM_NULL.
         useful : int, default 0
             Body samples read cyclically from the transform; 0 reads as n_fft.
         cyclic_prefix : int, default 0
@@ -225,7 +225,7 @@ class Ofdm:
     ) -> None:
         """Append one fixed entry to a class: a pilot, a training value, a
         boosted pilot. `phase` is the pattern phase it belongs to, or 2**32 - 1
-        (`OFDM_ALL_PHASES` in C) for every phase. `k` is the subcarrier, from
+        (`DP_OFDM_ALL_PHASES` in C) for every phase. `k` is the subcarrier, from
         `-(n_fft/2)` to `n_fft - n_fft/2 - 1` in integer division: up to
         `n_fft/2 - 1` at an even length, and `n_fft/2` at an odd one. A fixed
         entry displaces data on its subcarrier in its phase, and is multiplied
@@ -240,7 +240,7 @@ class Ofdm:
             An existing class.
         phase : int
             The pattern phase it belongs to, below the class's `n_phase`, or
-            OFDM_ALL_PHASES.
+            DP_OFDM_ALL_PHASES.
         k : int
             Subcarrier, `-(n_fft/2) .. n_fft - n_fft/2 - 1` in integer
             division: up to `n_fft/2 - 1` at an even length, and `n_fft/2` at
@@ -284,7 +284,7 @@ class Ofdm:
     ) -> int:
         """Append a run of `count` OFDM symbols of one class. `cyclic_prefix`
         overrides the class's prefix for this run (omit it, or give
-        `OFDM_CP_DEFAULT` = 4294967295 = 2**32 - 1, to keep the class's);
+        `DP_OFDM_CP_DEFAULT` = 4294967295 = 2**32 - 1, to keep the class's);
         `polarity_offset` is the class's polarity element used by the run's
         first symbol; `first_phase` is the pattern phase of the run's first
         symbol. Returns the run's index.
@@ -295,8 +295,8 @@ class Ofdm:
             An existing class.
         count : int
             OFDM symbols, at least 1.
-        cyclic_prefix : int, default OFDM_CP_DEFAULT
-            Override of the class's prefix, or OFDM_CP_DEFAULT; at most the
+        cyclic_prefix : int, default DP_OFDM_CP_DEFAULT
+            Override of the class's prefix, or DP_OFDM_CP_DEFAULT; at most the
             class's `useful`.
         polarity_offset : int, default 0
             Polarity element of the run's first symbol.

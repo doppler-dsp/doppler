@@ -34,7 +34,7 @@ typedef struct {
     double enbw;            /**< Window equivalent noise bandwidth (bins of
                                  the unpadded n-point grid); set at create. */
     double beta;            /**< Kaiser shape chosen at create from the
-                                 dynamic-range target (measure_resolve_dr). */
+                                 dynamic-range target (dp_measure_resolve_dr). */
     size_t lobe_bins;       /**< Main-lobe half-width L (bins of the padded
                                  nfft grid): each tone/product's power is
                                  summed over bins c-L..c+L.  Set at create. */
@@ -51,7 +51,7 @@ typedef struct {
  * @brief Create an IMDMeasure analyser (auto Kaiser window).
  *
  * The window is always Kaiser; its shape is auto-selected so the sidelobes sit
- * below the requested dynamic range (see measure_resolve_dr()), keeping the
+ * below the requested dynamic range (see dp_measure_resolve_dr()), keeping the
  * resolution bandwidth as fine as @p n allows.
  *
  * @param n                Capture/frame length (>= 2).
@@ -124,7 +124,7 @@ void dp_imdmeas_reset(dp_imdmeas_state_t *state);
  *
  * @endcode
  */
-imd_meas_t dp_imdmeas_analyze(dp_imdmeas_state_t *state, const float *x, size_t n_in);
+dp_imd_meas_t dp_imdmeas_analyze(dp_imdmeas_state_t *state, const float *x, size_t n_in);
 
 /**
  * @brief Capacity (== nfft) of the spectrum_dbfs output buffer.

@@ -148,7 +148,7 @@ symbol; `N_SYM` OFDM symbols in the Data field.
 
 ```text
 FACES      wfmgen --type ofdm · doppler.wfm · JSON scene
-             └── fill in wfm_source_t; hold no logic
+             └── fill in dp_wfm_source_t; hold no logic
 
 SOURCE     wfm_synth, type = ofdm
              ├── standard = none ── the caller's layout
@@ -225,7 +225,7 @@ lives. The table is what it must hold for a to ac with one spatial stream;
 | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | scrambler                       | `x^7 + x^4 + 1`, initial state per PPDU, the same in every flavor                                                                               | fits; one polynomial                                                    |
 | BCC encoders                    | one, or more at high rates (HT above 300 Mb/s, VHT 160 MHz); the bits are dealt to the encoders in turn                                         | fits: `n_es`, one parser loop                                           |
-| puncture pattern                | 1/2, 2/3, 3/4, 5/6, the same in every flavor                                                                                                    | fits: a pattern table of `conv_code_t` fields                           |
+| puncture pattern                | 1/2, 2/3, 3/4, 5/6, the same in every flavor                                                                                                    | fits: a pattern table of `dp_conv_code_t` fields                           |
 | interleaver                     | columns 16, 13, 18, 26 for 20 MHz non-HT, HT/VHT 20, 40, 80; rows `N_SD * N_BPSC / columns`                                                     | fits: one first permutation, `rows = N_CBPS / columns`                  |
 | interleaver, second permutation | `s = max(N_BPSC / 2, 1)`, the same everywhere                                                                                                   | fits                                                                    |
 | interleaver, third permutation  | per-stream rotation, only for more than one stream                                                                                              | out of scope (goal 7)                                                   |
@@ -256,7 +256,7 @@ A caller who gives no window gets the 100 ns default (T_TR checked,
 rectangular choice, and any other value is a count of samples at the output
 rate, 0 to `80 * M`. The default must scale with `M` while `window` is a
 count, so the constructor's argument has one reserved value,
-`WLAN_WINDOW_STANDARD` (`UINT32_MAX`), and one C function,
+`DP_WLAN_WINDOW_STANDARD` (`UINT32_MAX`), and one C function,
 `dp_wlan_window_resolve (window, M)`, turns it into `2 * M` (any other value
 comes back as it was). `dp_wlan_create` and `dp_wlan_params_why` call it, so
 the state holds the resolved count (`Wlan.window` reads `2 * M` for a
@@ -272,8 +272,8 @@ each face fills in itself (the same default in three places that can
 drift).
 
 **What the Python face shows.** The manifest declares the default as
-`default_raw = "WLAN_WINDOW_STANDARD"`, so the stub reads
-`window: int = ...` and the docstring `window : int, default WLAN_WINDOW_STANDARD`; the binding starts at the constant and passes it to
+`default_raw = "DP_WLAN_WINDOW_STANDARD"`, so the stub reads
+`window: int = ...` and the docstring `window : int, default DP_WLAN_WINDOW_STANDARD`; the binding starts at the constant and passes it to
 create. An omitted keyword is the default window and `window=0` is the
 rectangular one, by asking.
 
@@ -288,15 +288,15 @@ window is above the one at 30 MHz. Those levels aren't checked against the
 text, and three frequencies aren't a whole mask, so this isn't a mask result. The tests that pin `M = 1` bit-identity
 against a committed PPDU state `window = 0`.
 
-**The wfmgen face.** `wfm_source_t.window` is a `size_t` whose manifest
-default is a named constant, `WFM_WINDOW_UNSET` (`SIZE_MAX`): a source a face
+**The wfmgen face.** `dp_wfm_source_t.window` is a `size_t` whose manifest
+default is a named constant, `DP_WFM_WINDOW_UNSET` (`SIZE_MAX`): a source a face
 builds starts unset, and a C caller that zero-initializes a source gets `0`,
 the rectangular window, by its own spelling. Unset is told from 0 by value
 on every face:
 
 | face                                  | unset                            | explicit rectangular |
 | ------------------------------------- | -------------------------------- | -------------------- |
-| struct                                | `WFM_WINDOW_UNSET` (the default) | `0`                  |
+| struct                                | `DP_WFM_WINDOW_UNSET` (the default) | `0`                  |
 | CLI                                   | `--window` omitted               | `--window 0`         |
 | scene JSON                            | no `window` key                  | `"window": 0`        |
 | Python `Segment`, `Synth`, `Composer` | `window` omitted                 | `window=0`           |
@@ -324,7 +324,7 @@ unset one is not a window. The Python face reads the count the
 source renders with: `Synth.window` goes through `dp_wfm_source_window` at
 the object's `fs`, so an unset window reads 2, 4 or 8 at one, two or four
 times the bandwidth and follows a later `fs`, and an `fs` with no
-oversampling reads `WFM_WINDOW_UNSET`, `2**64 - 1`, the value the scene is
+oversampling reads `DP_WFM_WINDOW_UNSET`, `2**64 - 1`, the value the scene is
 refused for. Only the read changes: the stored member, the setter, the
 constructor keyword, `to_json()` and `from_json()` keep what was given, and
 `to_json()` writes the resolved count. A source that is not ofdm renders
@@ -343,8 +343,8 @@ record tests in `src/doppler/wfm/tests/test_ofdm_source.py`.
 | Inverse transform (17.3.2.6)           | exists                   | `fft`: `dp_fft_create`, `dp_fft_execute_cf32`                                           | nothing; any length, unnormalized, plan reused across calls                                          |
 | Scrambler, `x^7 + x^4 + 1` (17.3.5.5)  | exists                   | `pn`; `dp_wlan_scrambler_state_from_sequence`, `dp_wlan_scrambler_sequence`             | nothing                                                                                              |
 | Pilot polarity `p_n` (17.3.5.10)       | exists                   | the same `pn` sequence, all-ones start                                                  | nothing                                                                                              |
-| BCC, K = 7, 133/171 octal (17.3.5.6)   | exists                   | `conv_code_t` `{0133, 0171}`; `ConvEncoder` (`conv_enc`)                                | nothing for rate 1/2                                                                                 |
-| Puncturing to 2/3, 3/4, 5/6            | exists                   | `dp_wlan_bcc` sets `punct_period`, `punct_mask` in `conv_code_t`; `conv_enc`, `viterbi` | 5/6 is Clause 19's and is not checked against the text; a decoder reads 0.0 at each deleted position |
+| BCC, K = 7, 133/171 octal (17.3.5.6)   | exists                   | `dp_conv_code_t` `{0133, 0171}`; `ConvEncoder` (`conv_enc`)                                | nothing for rate 1/2                                                                                 |
+| Puncturing to 2/3, 3/4, 5/6            | exists                   | `dp_wlan_bcc` sets `punct_period`, `punct_mask` in `dp_conv_code_t`; `conv_enc`, `viterbi` | 5/6 is Clause 19's and is not checked against the text; a decoder reads 0.0 at each deleted position |
 | Interleaver, first permutation         | exists                   | `dp_interleave_index (k, N_CBPS/16, 16)`                                                | nothing                                                                                              |
 | Interleaver, second permutation        | exists                   | `dp_wlan_interleave`, with `perm2` in `dp_wlan_tables_standard()`                       | nothing                                                                                              |
 | BPSK, QPSK map (Tables 17-15, 17-16)   | exists                   | `dp_wlan_map`, with the standard's labels in `dp_wlan_tables_standard()`                | nothing; see the note below                                                                          |
@@ -391,10 +391,10 @@ neighbors needed. `dsss`, the most recent, provides:
 
 | layer            | what the type provides                                                                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| enum             | a name in `[[enum]] wfm_type` (`just-makeit.toml`), the same name in `TYPE_NAMES` and `N_TYPES` (`wfm_names.h`), a C enumerator |
+| enum             | a name in `[[enum]] wfm_type` (`just-makeit.toml`), the same name in `DP_TYPE_NAMES` and `DP_N_TYPES` (`wfm_names.h`), a C enumerator |
 | C core           | a `wtype` branch in `wfm_synth_core.c`, a setter that installs its configuration, `reset`                                       |
 | state            | its running fields in the `wfm_synth` blob, a version bump, its configuration as reject keys                                    |
-| source struct    | fields on `wfm_source_t`, each declared once in `modules/wfm_compose.toml` with its CLI and JSON spelling                       |
+| source struct    | fields on `dp_wfm_source_t`, each declared once in `modules/wfm_compose.toml` with its CLI and JSON spelling                       |
 | bridge           | refusals in `dp_wfm_source_error` and `dp_wfm_scene_error`, attachment in `wfm_synth_bridge.c`, SNR in `wfm_resolve.c`          |
 | faces            | generated: CLI option table, JSON reader and writer, schema, Python keyword, options reference                                  |
 | capture metadata | the type's name and parameters in the SigMF and BLUE writers                                                                    |
@@ -406,11 +406,11 @@ neighbors needed. `dsss`, the most recent, provides:
 ### The enum
 
 `ofdm` is the tenth name: index 9 in `[[enum]] wfm_type`
-(`just-makeit.toml`), in `TYPE_NAMES` with `N_TYPES` raised to 10
-(`wfm_names.h`), and the C constant `WFM_SYNTH_FRAMES = 9` beside
-`WFM_SYNTH_DSSS = 8` (`wfm_synth_core.h`): the constant is named for what the
+(`just-makeit.toml`), in `DP_TYPE_NAMES` with `DP_N_TYPES` raised to 10
+(`wfm_names.h`), and the C constant `DP_WFM_SYNTH_FRAMES = 9` beside
+`DP_WFM_SYNTH_DSSS = 8` (`wfm_synth_core.h`): the constant is named for what the
 branch is, and the `ofdm` face type selects it. List order is the C value, so the name is appended,
-never inserted. At the head that adds the synth, `N_TYPES` is 9 and only the C
+never inserted. At the head that adds the synth, `DP_N_TYPES` is 9 and only the C
 constant exists: the name, the manifest entry and the faces arrive with the
 bridge. `scripts/check_wfm_enum_tables.py`, run as
 `make lint-wfm-enum-tables`, holds the three to one another: each name
@@ -430,7 +430,7 @@ From there a burst is played by the bit cursor and shaped by the same
 burst is one frame pulled on demand:
 
 - `dp_wfm_synth_set_refill` installs a callback of
-    type `wfm_synth_refill_fn` (`wfm_synth_core.h:164`), `(user, bits, n)`.
+    type `dp_wfm_synth_refill_fn` (`wfm_synth_core.h:164`), `(user, bits, n)`.
     At the frame boundary the synth calls it to write the next frame's `n`
     bits into `bits` in place. **The frame length never changes**, and a
     refill is accepted only by a `bits` or `dsss` synth.
@@ -449,7 +449,7 @@ no `sps` and no pulse shaper between them.
 
 ### What `ofdm` provides, from that
 
-- `WFM_SYNTH_FRAMES` (the `ofdm` type) is a synth type with a frame callback installed
+- `DP_WFM_SYNTH_FRAMES` (the `ofdm` type) is a synth type with a frame callback installed
     (section 5, "The frame callback"). Its input is the
     existing bit refill: one PSDU frame of `data_len` bits per pull, by the
     same `pull_new` and `pull_park` as a `bits` frame, so the data source
@@ -460,7 +460,7 @@ no `sps` and no pulse shaper between them.
     length is a function of the configuration and `data_len`, so the frame
     buffer is sized once, at attach.
 - **No shaper.** The rendered samples are the signal. The type plays them as
-    they are and then takes the same tail: `wfm_mix_carrier` for a carrier, `wfm_synth_add_noise` for
+    they are and then takes the same tail: `dp_wfm_mix_carrier` for a carrier, `wfm_synth_add_noise` for
     noise. The common tail therefore applies unchanged, and `sps`, `pulse` and every `rrc_*` field are refused for
     `ofdm`.
 - **A data source is a frame to the bridge, and `ofdm` is not a framable
@@ -490,7 +490,7 @@ What the blob carries, from `dp_wfm_synth_get_state`
     checks it before the first write; a refusal before its commit leaves the
     synth as it was, and a child that refuses after the commit leaves the
     synth's own fields restored (#2104). The layout is
-    `WFM_SYNTH_STATE_VERSION`, 7.
+    `DP_WFM_SYNTH_STATE_VERSION`, 7.
 
 For the `ofdm` type:
 
@@ -564,8 +564,8 @@ neither is asked of jm.
 
 **`constellation` is a second field, not an extension of `modulation`.**
 `modulation` is `enum = "bitmod"` (`modules/wfm_compose.toml:312`), whose
-values `none`, `bpsk`, `qpsk` are the C enum `wfm_bitmod_t`, the
-`BITMOD_NAMES` table and `[[enum]] bitmod`, bound together by the gate
+values `none`, `bpsk`, `qpsk` are the C enum `dp_wfm_bitmod_t`, the
+`DP_BITMOD_NAMES` table and `[[enum]] bitmod`, bound together by the gate
 above, and it describes the mapping of a `bits` pattern (`json_when = { type = "bits" }`, help section BITS). Adding `qam16` to it would change a
 `bits` source's surface and its C enum for the benefit of another type, and
 `none` has no OFDM meaning. A new `[[enum]] constellation` is appended and
@@ -613,7 +613,7 @@ before any C.
     `mac_header`, a `mac_header` in any other mode, a `mac_header` that is
     not whole octets, not 24 or 30 octets, a `data:LEN` or a Field that does
     not build. `mac = fcs` takes one octet or more. The header is a Field
-    (a `wfm_seq_t`, as `data_code` is: reuse of its copy, free and JSON
+    (a `dp_wfm_seq_t`, as `data_code` is: reuse of its copy, free and JSON
     handling), its octets unpacked most significant bit first like every
     byte-to-bit unpacking here;
 - a `window` above 80 times `fs / bandwidth`, a negative `bandwidth`, a
@@ -661,8 +661,8 @@ Each has a `<name>_max_out` beside it that says how many elements it returns,
 and `ppdu_max_out(n)` is the PPDU's length in samples. `s` is the scrambler
 register's initial state, 1 to 127. `mpdu` does not depend on
 the rate; it is on the object so one handle builds and renders a frame. With a
-header it is `WLAN_MAC_DATA`, without one `WLAN_MAC_FCS`, and an empty header
-gives the same octets; there is no spelling for `WLAN_MAC_NONE`, which is the
+header it is `DP_WLAN_MAC_DATA`, without one `DP_WLAN_MAC_FCS`, and an empty header
+gives the same octets; there is no spelling for `DP_WLAN_MAC_NONE`, which is the
 body itself.
 `test_wlan_stages.py` holds each against an oracle of its own: the FCS against
 zlib's CRC-32, the Data field by running the scrambler `x^7 + x^4 + 1` here
@@ -706,13 +706,13 @@ A caller who gives nothing gets 36 Mb/s on every face: `Wlan()`, a bare
 `--type ofdm`, a `Segment` or `Synth` of type `ofdm`, and a scene with no rate
 key. Each default is decided in one place, and each is the most common
 choice rather than the first in a list. The rate's is `dp_wlan_rate_resolve`'s
-(`WLAN_MBPS_DEFAULT`), which `Wlan()` reaches directly and the source through
+(`DP_WLAN_MBPS_DEFAULT`), which `Wlan()` reaches directly and the source through
 `dp_wfm_source_ofdm_defaults`; the MAC, the payload and `fs` are
 `dp_wfm_source_ofdm_defaults`' alone:
 
 | field       | given nothing                                                                         |
 | ----------- | ------------------------------------------------------------------------------------- |
-| the rate    | `auto`: the pair of `WLAN_MBPS_DEFAULT`, 36 Mb/s, read from Table 17-6 (16-QAM, 3/4)  |
+| the rate    | `auto`: the pair of `DP_WLAN_MBPS_DEFAULT`, 36 Mb/s, read from Table 17-6 (16-QAM, 3/4)  |
 | `mac`       | `auto`: `fcs`, the FCS appended                                                       |
 | the payload | `pn:768:15`, 96 octets of PN15 from the data field's default seed: a 100-octet PSDU   |
 | `fs`        | a face's default (1.0 on a segment, 1e6 on a `Synth`) is read as unset: the bandwidth |
@@ -724,7 +724,7 @@ neither"), and `wlan` beside a given half is refused as a second spelling.
 and a `Synth`'s properties hold the resolved value, and a `wlan` source keeps
 `wlan` alone. A C source that zero-fills its fields has the pair bpsk 1/2 and
 `mac` none by its own zeros, as a zero-filled `window` is the rectangular one;
-`WFM_SOURCE_DEFAULTS` starts at `auto`. These three are an ofdm source's
+`DP_WFM_SOURCE_DEFAULTS` starts at `auto`. These three are an ofdm source's
 fields: on any other type they read back what was given, `auto` unless set,
 and a record of that type carries none of them.
 
@@ -879,19 +879,19 @@ wfmgen --type ofdm --fs 20e6 --wlan 36 --scrambler-init 93 --mac data \
 
 ### The frame callback
 
-`WFM_SYNTH_FRAMES` is a synth type that plays one finished frame of samples at a
+`DP_WFM_SYNTH_FRAMES` is a synth type that plays one finished frame of samples at a
 time, drawn lazily from a frame callback that turns a frame of bits into
 samples. It is the sample-domain sibling of the bit refill and of the symbols
 source, and the synth knows no standard: a frame is bits in, samples out. The
 face type is named `ofdm` because that is what a user types and selects it;
 the constant and the branch are generic, and the header says so.
 
-**Why a type of its own, not the symbols source.** `WFM_SYNTH_SYMBOLS` cycles
+**Why a type of its own, not the symbols source.** `DP_WFM_SYNTH_SYMBOLS` cycles
 its buffer: the cursor wraps modulo `n_symbols` in four places
-(`wfm_synth_next_symbol`, `dp_wfm_synth_step`, and the two loops of
+(`dp_wfm_synth_next_symbol`, `dp_wfm_synth_step`, and the two loops of
 `dp_wfm_synth_steps`), so the cursor reaching the end of a frame is never
 observable there. Making the cursor stop, drawing the next frame lazily and
-calling the bit refill when its pacing says so (as `wfm_synth_bit_ahead` does
+calling the bit refill when its pacing says so (as `dp_wfm_synth_bit_ahead` does
 for bits since #1718) would change those four sites for every symbols synth,
 and would then need the rules the shaper makes necessary: refuse `sps != 1`, an
 attached shaper or FIR, `set_rrc` and `set_nsps` after the install, widen
@@ -913,17 +913,17 @@ How the sources differ, in the header and here:
 | `attach_frames` (type `ofdm`) | a callback that renders a frame's bits to samples | plays each frame once, then draws the next |
 
 ```text
-typedef int (*wfm_synth_frame_fn) (void *user, uint64_t frame,
+typedef int (*dp_wfm_synth_frame_fn) (void *user, uint64_t frame,
                                    const uint8_t *bits, size_t n_bits,
                                    float _Complex *out, size_t n_out);
-int dp_wfm_synth_attach_frames (state, wfm_synth_frame_fn fn, void *user,
+int dp_wfm_synth_attach_frames (state, dp_wfm_synth_frame_fn fn, void *user,
                              void (*free_user) (void *),
                              size_t n_bits, size_t n_out);
 ```
 
 **The cursor and the helper.** In this type the cursor STOPS at `n_out`; it
-never wraps. One helper, `wfm_synth_frame_ahead`, the sibling of
-`wfm_synth_bit_ahead`, is the only place it moves, and both sites that read
+never wraps. One helper, `dp_wfm_synth_frame_ahead`, the sibling of
+`dp_wfm_synth_bit_ahead`, is the only place it moves, and both sites that read
 samples (the block path and the single step) call it; `next_symbol` serves only
 the shaped path, which this type has none of. When the cursor is at `n_out` the helper draws the next frame lazily, when
 its first sample is due: it asks the bit refill for the frame's `n_bits` bits
@@ -959,7 +959,7 @@ as a pattern with no refill. `set_symbols` on this type returns 0 and does
 nothing, as it does for every type but symbols.
 
 **What the blob carries**, and the version. The layout is version 7
-(`WFM_SYNTH_STATE_VERSION`). Written always: `frame` (`u64`, the count
+(`DP_WFM_SYNTH_STATE_VERSION`). Written always: `frame` (`u64`, the count
 rendered), `refused` (`u8`), the frame's bit count and length (`u64` each, 0
 for a type that is not frames), and a presence byte for the renderer's triplet,
 as `pres[5]` is for the bit refill, with the triplet's sub-blob if it has one.
@@ -1010,7 +1010,7 @@ bits and `frame`; it carries no running state, and its triplet's bytes are
 its configuration, compared whole with the live renderer's. A blob restored
 into a source with a different seed, window, `M` or rate would re-render a
 different PPDU with no refusal, so the bridge's 802.11 callback uses the existing optional
-triplet (`wfm_synth_refill_state_t`, attached by
+triplet (`dp_wfm_synth_refill_state_t`, attached by
 `dp_wfm_synth_attach_frames_state`) to carry its configuration and to refuse a
 mismatch. The frame length and the bit count are keys the synth writes itself.
 A test restores into a source differing in each key and checks each is
@@ -1055,7 +1055,7 @@ the function pointer is a handle that a restore leaves as it is.
     larger `n_out` makes `attach_frames` return -1. The bridge, which knows the
     parts, refuses the source naming the limit, the PPDU and the gap.
 
-`WFM_SYNTH_FRAMES` therefore has nothing in it that is OFDM or 802.11: the bridge
+`DP_WFM_SYNTH_FRAMES` therefore has nothing in it that is OFDM or 802.11: the bridge
 installs the 802.11 callback, and another standard's frame would use the same
 type.
 
@@ -1071,7 +1071,7 @@ class, so the oversampled PPDU is another layout:
     `useful` (`160 M`), the L-LTF's body (`128 M`) and prefix (`32 M`), each
     symbol's body (`64 M`) and prefix (`16 M`), and so `dp_wlan_ppdu_len`;
 - what does not change: the subcarrier indices (`k` from -26 to 26), the pilot
-    subcarriers (`WLAN_PILOT_K`) and their values, the scale and the pilot
+    subcarriers (`DP_WLAN_PILOT_K`) and their values, the scale and the pilot
     polarity;
 - the scale does not change. `Ofdm`'s transform is unnormalized,
     `x[m] = scale * sum_k grid[k] exp(+2j pi k m / n_fft)`, so at `m = M n` the
@@ -1084,8 +1084,8 @@ and a quotient that is not an integer is refused naming why. `M = 1` is
 bit-identical to the output before the argument, pinned against two PPDUs
 committed from the commit before it.
 
-**Which `M`.** `M` is 1 to 128 (`WLAN_OVERSAMPLE_MAX`), so `n_fft` is at most
-8192\. The limit is chosen from a use, not from `OFDM_N_FFT_MAX`: a 20 MHz PPDU
+**Which `M`.** `M` is 1 to 128 (`DP_WLAN_OVERSAMPLE_MAX`), so `n_fft` is at most
+8192\. The limit is chosen from a use, not from `DP_OFDM_N_FFT_MAX`: a 20 MHz PPDU
 in a generator running at 2.56 GS/s is `M = 128`, and no 802.11 generator
 needs a faster clock. At `M = 128` the longest PPDU (4095 octets at 6 Mb/s,
 1366 symbols) is 14,039,040 samples, under the synth's `2^24` frame limit

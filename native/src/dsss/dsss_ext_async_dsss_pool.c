@@ -476,7 +476,7 @@ AsyncDsssPoolObj_status (AsyncDsssPoolObject *self, PyObject *args,
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  async_dsss_receiver_status_t _r
+  dp_async_dsss_receiver_status_t _r
       = dp_async_dsss_pool_status (self->handle, receiver);
   PyObject *_o = PyStructSequence_New (AsyncDsssPoolObj_status_type);
   if (!_o)

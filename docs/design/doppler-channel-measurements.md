@@ -51,7 +51,7 @@ Measured with the same stream and profile as §4.1, in blocks of 1000, 7777,
 (`test_profile_is_independent_of_how_the_stream_was_chunked` in
 `test_doppler_channel.py`; section 8a of `test_doppler_channel_core.c`). The
 block sizes are not divisors of each other, and the stream is longer than one
-internal block (`DOPPLER_CHANNEL_MAX_BLOCK`), so the §4.1 chord would have been
+internal block (`DP_DOPPLER_CHANNEL_MAX_BLOCK`), so the §4.1 chord would have been
 re-cut.
 
 ### 4.3 Against the scalar closed form (2026-10-06)

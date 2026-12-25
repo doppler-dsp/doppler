@@ -98,11 +98,11 @@ test_gold3gpp (void)
       dp_gold_state_t *g = dp_cellular_gold_create (c_inits[t]);
       DP_REQUIRE (g != NULL);
       DP_CHECK (dp_gold_generate (g, N, got, N) == N);
-      ref_c (c_inits[t], CELLULAR_GOLD_NC, N, want);
+      ref_c (c_inits[t], DP_CELLULAR_GOLD_NC, N, want);
       DP_CHECK (memcmp (got, want, N) == 0);
       /* Control: the reference one output short of Nc is another
          sequence, so the comparison above can fail. */
-      ref_c (c_inits[t], CELLULAR_GOLD_NC - 1u, N, early);
+      ref_c (c_inits[t], DP_CELLULAR_GOLD_NC - 1u, N, early);
       DP_CHECK (memcmp (got, early, N) != 0);
       /* reset() returns to c(0), not to x(0). */
       dp_gold_reset (g);
@@ -127,7 +127,7 @@ test_gold3gpp (void)
       dp_gold_state_t *a = dp_cellular_gold_create (split[t]);
       dp_gold_state_t *b = dp_cellular_gold_create (split[t]);
       DP_REQUIRE (a && b);
-      ref_c (split[t], CELLULAR_GOLD_NC, N, want);
+      ref_c (split[t], DP_CELLULAR_GOLD_NC, N, want);
       DP_CHECK (dp_gold_generate (a, 1234, got, 1234) == 1234);
       const size_t nb   = dp_gold_state_bytes (a);
       uint8_t     *blob = malloc (nb);
@@ -160,7 +160,7 @@ test_rs_sequence (void)
   static float _Complex r[M];
   const uint32_t c_init = 0x1234567u;
   DP_CHECK (dp_cellular_rs_sequence (c_init, r, M) == M);
-  ref_c (c_init, CELLULAR_GOLD_NC, 2 * M, c);
+  ref_c (c_init, DP_CELLULAR_GOLD_NC, 2 * M, c);
   const float a     = 1.0f / sqrtf (2.0f);
   double      worst = 0.0, swapped = 0.0;
   for (size_t m = 0; m < M; m++)
@@ -187,15 +187,15 @@ static int
 first_data (const dp_cellular_state_t *d, size_t *point, size_t *bit)
 {
   size_t p = 0, b = 0;
-  for (size_t at = 0; at < (size_t)CELLULAR_N_SYM * d->n_occ; at++)
+  for (size_t at = 0; at < (size_t)DP_CELLULAR_N_SYM * d->n_occ; at++)
     {
-      if (d->kind[at] == CELLULAR_RE_DATA)
+      if (d->kind[at] == DP_CELLULAR_RE_DATA)
         {
           *point = p;
           *bit   = b;
           return 1;
         }
-      if (d->kind[at] == CELLULAR_RE_STANDIN)
+      if (d->kind[at] == DP_CELLULAR_RE_STANDIN)
         {
           p++;
           b += 2;
@@ -208,7 +208,7 @@ first_data (const dp_cellular_state_t *d, size_t *point, size_t *bit)
 static float _Complex mapped (int constellation, const char *b)
 {
   dp_cellular_state_t *d = dp_cellular_create (
-      CELLULAR_LTE, 6u, 0u, constellation, 0u, 0u, 0u, NULL);
+      DP_CELLULAR_LTE, 6u, 0u, constellation, 0u, 0u, 0u, NULL);
   size_t p = 0, at = 0;
   if (!d || !first_data (d, &p, &at))
     return NAN;
@@ -240,19 +240,19 @@ test_mapper (void)
     const char *b;
     float       i, q, scale;
   } rows[] = {
-    { CELLULAR_QPSK, "00", 1, 1, 2 },
-    { CELLULAR_QPSK, "01", 1, -1, 2 },
-    { CELLULAR_QPSK, "10", -1, 1, 2 },
-    { CELLULAR_QAM16, "0000", 1, 1, 10 },
-    { CELLULAR_QAM16, "0001", 1, 3, 10 },
-    { CELLULAR_QAM16, "0010", 3, 1, 10 },
-    { CELLULAR_QAM16, "1101", -1, -3, 10 },
-    { CELLULAR_QAM64, "000000", 3, 3, 42 },
-    { CELLULAR_QAM64, "001010", 7, 3, 42 },
-    { CELLULAR_QAM64, "101111", -7, 7, 42 },
-    { CELLULAR_QAM256, "00000000", 5, 5, 170 },
-    { CELLULAR_QAM256, "00101010", 15, 5, 170 },
-    { CELLULAR_QAM256, "10111111", -15, 15, 170 },
+    { DP_CELLULAR_QPSK, "00", 1, 1, 2 },
+    { DP_CELLULAR_QPSK, "01", 1, -1, 2 },
+    { DP_CELLULAR_QPSK, "10", -1, 1, 2 },
+    { DP_CELLULAR_QAM16, "0000", 1, 1, 10 },
+    { DP_CELLULAR_QAM16, "0001", 1, 3, 10 },
+    { DP_CELLULAR_QAM16, "0010", 3, 1, 10 },
+    { DP_CELLULAR_QAM16, "1101", -1, -3, 10 },
+    { DP_CELLULAR_QAM64, "000000", 3, 3, 42 },
+    { DP_CELLULAR_QAM64, "001010", 7, 3, 42 },
+    { DP_CELLULAR_QAM64, "101111", -7, 7, 42 },
+    { DP_CELLULAR_QAM256, "00000000", 5, 5, 170 },
+    { DP_CELLULAR_QAM256, "00101010", 15, 5, 170 },
+    { DP_CELLULAR_QAM256, "10111111", -15, 15, 170 },
   };
   for (size_t t = 0; t < sizeof rows / sizeof rows[0]; t++)
     {
@@ -270,7 +270,7 @@ test_mapper (void)
   /* Every label: unit average power, and the nearest neighbors on an axis
      differ in one bit (Gray), at 256-QAM. */
   dp_cellular_state_t *d = dp_cellular_create (
-      CELLULAR_LTE, 6u, 0u, CELLULAR_QAM256, 0u, 0u, 0u, NULL);
+      DP_CELLULAR_LTE, 6u, 0u, DP_CELLULAR_QAM256, 0u, 0u, 0u, NULL);
   DP_REQUIRE (d != NULL);
   size_t p = 0, at = 0;
   DP_REQUIRE (first_data (d, &p, &at));
@@ -325,28 +325,28 @@ static int
 test_refusals (void)
 {
   DP_CHECK (refused (2, 0, 0, 0, 0, 0, 0, "standard"));
-  DP_CHECK (refused (CELLULAR_LTE, 5, 0, 0, 0, 0, 0, "6 to 110"));
-  DP_CHECK (refused (CELLULAR_LTE, 111, 0, 0, 0, 0, 0, "6 to 110"));
-  DP_CHECK (refused (CELLULAR_NR, 19, 0, 0, 0, 0, 0, "20 to 270"));
-  DP_CHECK (refused (CELLULAR_NR, 271, 0, 0, 0, 0, 0, "20 to 270"));
-  DP_CHECK (refused (CELLULAR_LTE, 6, 504, 0, 0, 0, 0, "cell_id"));
-  DP_CHECK (refused (CELLULAR_NR, 20, 1008, 0, 0, 0, 0, "cell_id"));
-  DP_CHECK (refused (CELLULAR_LTE, 6, 0, 4, 0, 0, 0, "constellation"));
-  DP_CHECK (refused (CELLULAR_LTE, 6, 0, 0, 0, 5, 0, "control_symbols"));
-  DP_CHECK (refused (CELLULAR_LTE, 6, 0, 0, 200, 0, 0, "n_fft"));
+  DP_CHECK (refused (DP_CELLULAR_LTE, 5, 0, 0, 0, 0, 0, "6 to 110"));
+  DP_CHECK (refused (DP_CELLULAR_LTE, 111, 0, 0, 0, 0, 0, "6 to 110"));
+  DP_CHECK (refused (DP_CELLULAR_NR, 19, 0, 0, 0, 0, 0, "20 to 270"));
+  DP_CHECK (refused (DP_CELLULAR_NR, 271, 0, 0, 0, 0, 0, "20 to 270"));
+  DP_CHECK (refused (DP_CELLULAR_LTE, 6, 504, 0, 0, 0, 0, "cell_id"));
+  DP_CHECK (refused (DP_CELLULAR_NR, 20, 1008, 0, 0, 0, 0, "cell_id"));
+  DP_CHECK (refused (DP_CELLULAR_LTE, 6, 0, 4, 0, 0, 0, "constellation"));
+  DP_CHECK (refused (DP_CELLULAR_LTE, 6, 0, 0, 0, 5, 0, "control_symbols"));
+  DP_CHECK (refused (DP_CELLULAR_LTE, 6, 0, 0, 200, 0, 0, "n_fft"));
   /* LTE's top subcarrier is +6 n_rb, so 12 n_rb exactly does not hold it;
      NR's is 6 n_rb - 1, so it does. */
-  DP_CHECK (refused (CELLULAR_LTE, 32, 0, 0, 384, 0, 0, "n_fft"));
+  DP_CHECK (refused (DP_CELLULAR_LTE, 32, 0, 0, 384, 0, 0, "n_fft"));
   dp_cellular_state_t *ok
-      = dp_cellular_create (CELLULAR_NR, 32, 0, 0, 384, 0, 0, NULL);
+      = dp_cellular_create (DP_CELLULAR_NR, 32, 0, 0, 384, 0, 0, NULL);
   DP_CHECK (ok != NULL);
   dp_cellular_destroy (ok);
-  DP_CHECK (refused (CELLULAR_LTE, 6, 0, 0, 0, 0, 10, "window"));
+  DP_CHECK (refused (DP_CELLULAR_LTE, 6, 0, 0, 0, 0, 10, "window"));
   /* The edges accepted: the largest cell ids and window, 1536 at 75 RB. */
   const uint32_t edge[][7] = {
-    { CELLULAR_LTE, 110, 503, 3, 0, 3, 9 },
-    { CELLULAR_NR, 270, 1007, 3, 0, 3, 288 },
-    { CELLULAR_LTE, 75, 0, 0, 1536, 1, 108 },
+    { DP_CELLULAR_LTE, 110, 503, 3, 0, 3, 9 },
+    { DP_CELLULAR_NR, 270, 1007, 3, 0, 3, 288 },
+    { DP_CELLULAR_LTE, 75, 0, 0, 1536, 1, 108 },
   };
   for (size_t t = 0; t < 3; t++)
     {
@@ -358,9 +358,9 @@ test_refusals (void)
     }
   /* Defaults: 20 MHz at 30.72 MHz, and each control region's. */
   dp_cellular_state_t *lte
-      = dp_cellular_create (CELLULAR_LTE, 0, 0, 0, 0, 0, 0, NULL);
+      = dp_cellular_create (DP_CELLULAR_LTE, 0, 0, 0, 0, 0, 0, NULL);
   dp_cellular_state_t *nr
-      = dp_cellular_create (CELLULAR_NR, 0, 0, 0, 0, 0, 0, NULL);
+      = dp_cellular_create (DP_CELLULAR_NR, 0, 0, 0, 0, 0, 0, NULL);
   DP_REQUIRE (lte && nr);
   DP_CHECK (lte->n_rb == 100u && nr->n_rb == 106u);
   DP_CHECK (lte->n_fft == 2048u && nr->n_fft == 2048u);
@@ -370,7 +370,7 @@ test_refusals (void)
   dp_cellular_destroy (nr);
   /* 6 RB: the d6est power of two that holds 73 subcarriers' span. */
   dp_cellular_state_t *d6
-      = dp_cellular_create (CELLULAR_LTE, 6, 0, 0, 0, 0, 0, NULL);
+      = dp_cellular_create (DP_CELLULAR_LTE, 6, 0, 0, 0, 0, 0, NULL);
   DP_REQUIRE (d6 != NULL);
   DP_CHECK (d6->n_fft == 128u && d6->frame_len == 19200u);
   dp_cellular_destroy (d6);
@@ -382,13 +382,13 @@ static int
 counts (const dp_cellular_state_t *d, size_t want_fixed, size_t want_standin)
 {
   size_t n[3] = { 0, 0, 0 };
-  for (size_t at = 0; at < (size_t)CELLULAR_N_SYM * d->n_occ; at++)
+  for (size_t at = 0; at < (size_t)DP_CELLULAR_N_SYM * d->n_occ; at++)
     n[d->kind[at]]++;
-  DP_CHECK (n[CELLULAR_RE_FIXED] == want_fixed);
-  DP_CHECK (n[CELLULAR_RE_STANDIN] == want_standin);
-  DP_CHECK (d->n_points == n[CELLULAR_RE_DATA] + n[CELLULAR_RE_STANDIN]);
+  DP_CHECK (n[DP_CELLULAR_RE_FIXED] == want_fixed);
+  DP_CHECK (n[DP_CELLULAR_RE_STANDIN] == want_standin);
+  DP_CHECK (d->n_points == n[DP_CELLULAR_RE_DATA] + n[DP_CELLULAR_RE_STANDIN]);
   DP_CHECK (d->data_bits
-            == d->bits * n[CELLULAR_RE_DATA] + 2u * n[CELLULAR_RE_STANDIN]);
+            == d->bits * n[DP_CELLULAR_RE_DATA] + 2u * n[DP_CELLULAR_RE_STANDIN]);
   /* The modulator agrees: it takes exactly n_points. */
   dp_ofdm_reset (d->ofdm);
   DP_CHECK (dp_ofdm_points_remaining (d->ofdm) == d->n_points);
@@ -409,8 +409,8 @@ test_counts (void)
     {
       const size_t         n = lte_cases[t][0], cs = lte_cases[t][2];
       dp_cellular_state_t *d
-          = dp_cellular_create (CELLULAR_LTE, (uint32_t)n, lte_cases[t][1],
-                                CELLULAR_QAM64, 0, (uint32_t)cs, 0, NULL);
+          = dp_cellular_create (DP_CELLULAR_LTE, (uint32_t)n, lte_cases[t][1],
+                                DP_CELLULAR_QAM64, 0, (uint32_t)cs, 0, NULL);
       DP_REQUIRE (d != NULL);
       if (counts (d, 100 * n + 200, 10 * (12 * n * cs - 4 * n) + 240 + 124))
         return 1;
@@ -426,8 +426,8 @@ test_counts (void)
     {
       const size_t         n = nr_cases[t][0];
       dp_cellular_state_t *d
-          = dp_cellular_create (CELLULAR_NR, (uint32_t)n, nr_cases[t][1],
-                                CELLULAR_QAM16, 0, 1, 0, NULL);
+          = dp_cellular_create (DP_CELLULAR_NR, (uint32_t)n, nr_cases[t][1],
+                                DP_CELLULAR_QAM16, 0, 1, 0, NULL);
       DP_REQUIRE (d != NULL);
       if (counts (d, 60 * n + 137, 120 * n + 703))
         return 1;
@@ -469,17 +469,17 @@ static int32_t
 k_of (const dp_cellular_state_t *d, uint32_t i)
 {
   const int32_t k = (int32_t)i - (int32_t)(d->n_occ / 2u);
-  return d->standard == CELLULAR_LTE && k >= 0 ? k + 1 : k;
+  return d->standard == DP_CELLULAR_LTE && k >= 0 ? k + 1 : k;
 }
 
 static int
 test_frame (int standard)
 {
-  const int lte = standard == CELLULAR_LTE;
+  const int lte = standard == DP_CELLULAR_LTE;
   /* LTE cell 7: v_shift 1, PSS root 29; NR cell 500: N_ID2 2. */
   const uint32_t       cell = lte ? 7u : 500u, n_rb = lte ? 6u : 24u;
   dp_cellular_state_t *d = dp_cellular_create (
-      standard, n_rb, cell, lte ? CELLULAR_QAM16 : CELLULAR_QAM64, 0, 0, 0,
+      standard, n_rb, cell, lte ? DP_CELLULAR_QAM16 : DP_CELLULAR_QAM64, 0, 0, 0,
       NULL);
   DP_REQUIRE (d != NULL);
   uint8_t         *bits = malloc (d->data_bits);
@@ -508,7 +508,7 @@ test_frame (int standard)
   double worst_pilot = 0.0, worst_sync = 0.0, worst_data = 0.0,
          worst_null = 0.0, dc = 0.0;
   size_t pilots = 0, syncs = 0, p = 0;
-  for (uint32_t l = 0; l < CELLULAR_N_SYM; l++)
+  for (uint32_t l = 0; l < DP_CELLULAR_N_SYM; l++)
     {
       demod (d, x, l, grid);
       const uint32_t ns = lte ? l / 7u : l / 14u, ls = lte ? l % 7u : l % 14u;
@@ -565,7 +565,7 @@ test_frame (int standard)
               syncs++;
             }
           const size_t at = (size_t)l * d->n_occ + i;
-          if (d->kind[at] != CELLULAR_RE_FIXED)
+          if (d->kind[at] != DP_CELLULAR_RE_FIXED)
             worst_data = worse (worst_data, cabs (got - pts[p++]));
         }
       /* Outside the occupied band, nothing; LTE's DC, nothing. */
@@ -597,11 +597,11 @@ test_frame (int standard)
             == (int64_t)d->frame_len);
   double moved = 0.0;
   p            = 0;
-  for (uint32_t l = 0; l < CELLULAR_N_SYM; l++)
+  for (uint32_t l = 0; l < DP_CELLULAR_N_SYM; l++)
     {
       demod (d, x, l, grid);
       for (uint32_t i = 0; i < d->n_occ; i++)
-        if (d->kind[(size_t)l * d->n_occ + i] != CELLULAR_RE_FIXED)
+        if (d->kind[(size_t)l * d->n_occ + i] != DP_CELLULAR_RE_FIXED)
           moved = worse (moved, cabs (grid[nfh + k_of (d, i)] - pts[p++]));
     }
   DP_CHECK (moved > 0.1);
@@ -636,9 +636,9 @@ test_frame_tail (int standard)
 {
   const uint32_t       w = 6u;
   dp_cellular_state_t *a = dp_cellular_create (
-      standard, 24u, 3u, CELLULAR_QAM16, 0u, 0u, w, NULL);
+      standard, 24u, 3u, DP_CELLULAR_QAM16, 0u, 0u, w, NULL);
   dp_cellular_state_t *two = dp_cellular_create (
-      standard, 24u, 3u, CELLULAR_QAM16, 0u, 0u, w, NULL);
+      standard, 24u, 3u, DP_CELLULAR_QAM16, 0u, 0u, w, NULL);
   DP_REQUIRE (a && two);
   const size_t fl = a->frame_len, np = a->n_points;
   /* The reference: one Ofdm over two radio frames, the second's runs added
@@ -646,12 +646,12 @@ test_frame_tail (int standard)
      symbols), so both frames are modulated in one pass with the window
      overlap-added at the seam as at any symbol boundary. */
   const uint32_t cp_long = 5u * a->n_fft / 64u;
-  for (uint32_t l = 0; l < CELLULAR_N_SYM; l += 7u)
+  for (uint32_t l = 0; l < DP_CELLULAR_N_SYM; l += 7u)
     {
       /* add_run returns the run's index */
       DP_REQUIRE (dp_ofdm_add_run (two->ofdm, 0u, 1u, cp_long, 0u, l) >= 0);
       DP_REQUIRE (
-          dp_ofdm_add_run (two->ofdm, 0u, 6u, OFDM_CP_DEFAULT, 0u, l + 1u)
+          dp_ofdm_add_run (two->ofdm, 0u, 6u, DP_OFDM_CP_DEFAULT, 0u, l + 1u)
           >= 0);
     }
   uint8_t        *bits = malloc (2 * a->data_bits);
@@ -734,15 +734,15 @@ test_the_bandwidth_tables (void)
     double   bw;
     uint32_t n_rb, n_fft;
   } row[] = {
-    { CELLULAR_LTE, 1.4e6, 6u, 128u },  { CELLULAR_LTE, 3e6, 15u, 256u },
-    { CELLULAR_LTE, 5e6, 25u, 512u },   { CELLULAR_LTE, 10e6, 50u, 1024u },
-    { CELLULAR_LTE, 15e6, 75u, 1024u }, { CELLULAR_LTE, 20e6, 100u, 2048u },
-    { CELLULAR_NR, 5e6, 25u, 512u },    { CELLULAR_NR, 7e6, 35u, 512u },
-    { CELLULAR_NR, 10e6, 52u, 1024u },  { CELLULAR_NR, 15e6, 79u, 1024u },
-    { CELLULAR_NR, 20e6, 106u, 2048u }, { CELLULAR_NR, 25e6, 133u, 2048u },
-    { CELLULAR_NR, 30e6, 160u, 2048u }, { CELLULAR_NR, 35e6, 188u, 4096u },
-    { CELLULAR_NR, 40e6, 216u, 4096u }, { CELLULAR_NR, 45e6, 242u, 4096u },
-    { CELLULAR_NR, 50e6, 270u, 4096u },
+    { DP_CELLULAR_LTE, 1.4e6, 6u, 128u },  { DP_CELLULAR_LTE, 3e6, 15u, 256u },
+    { DP_CELLULAR_LTE, 5e6, 25u, 512u },   { DP_CELLULAR_LTE, 10e6, 50u, 1024u },
+    { DP_CELLULAR_LTE, 15e6, 75u, 1024u }, { DP_CELLULAR_LTE, 20e6, 100u, 2048u },
+    { DP_CELLULAR_NR, 5e6, 25u, 512u },    { DP_CELLULAR_NR, 7e6, 35u, 512u },
+    { DP_CELLULAR_NR, 10e6, 52u, 1024u },  { DP_CELLULAR_NR, 15e6, 79u, 1024u },
+    { DP_CELLULAR_NR, 20e6, 106u, 2048u }, { DP_CELLULAR_NR, 25e6, 133u, 2048u },
+    { DP_CELLULAR_NR, 30e6, 160u, 2048u }, { DP_CELLULAR_NR, 35e6, 188u, 4096u },
+    { DP_CELLULAR_NR, 40e6, 216u, 4096u }, { DP_CELLULAR_NR, 45e6, 242u, 4096u },
+    { DP_CELLULAR_NR, 50e6, 270u, 4096u },
   };
   for (size_t k = 0; k < sizeof row / sizeof *row; k++)
     {
@@ -766,16 +766,16 @@ test_the_bandwidth_tables (void)
     int    std;
     double bw;
   } off[] = {
-    { CELLULAR_LTE, 7e6 },
-    { CELLULAR_LTE, 2e6 },
-    { CELLULAR_LTE, 25e6 },
-    { CELLULAR_LTE, 0.0 },
-    { CELLULAR_LTE, -5e6 },
-    { CELLULAR_NR, 1.4e6 },
-    { CELLULAR_NR, 3e6 },
-    { CELLULAR_NR, 12e6 },
-    { CELLULAR_NR, 60e6 },
-    { CELLULAR_NR, 0.0 },
+    { DP_CELLULAR_LTE, 7e6 },
+    { DP_CELLULAR_LTE, 2e6 },
+    { DP_CELLULAR_LTE, 25e6 },
+    { DP_CELLULAR_LTE, 0.0 },
+    { DP_CELLULAR_LTE, -5e6 },
+    { DP_CELLULAR_NR, 1.4e6 },
+    { DP_CELLULAR_NR, 3e6 },
+    { DP_CELLULAR_NR, 12e6 },
+    { DP_CELLULAR_NR, 60e6 },
+    { DP_CELLULAR_NR, 0.0 },
     { 2, 20e6 },
     { -1, 20e6 },
   };
@@ -795,10 +795,10 @@ test_the_bandwidth_tables (void)
 static void
 test_the_default_transform_is_bounded (void)
 {
-  DP_CHECK (dp_cellular_n_fft_default (CELLULAR_NR, 178956970u)
+  DP_CHECK (dp_cellular_n_fft_default (DP_CELLULAR_NR, 178956970u)
             == 2147483648u);
-  DP_CHECK (dp_cellular_n_fft_default (CELLULAR_NR, 178956971u) == 0u);
-  DP_CHECK (dp_cellular_n_fft_default (CELLULAR_LTE, UINT32_MAX) == 0u);
+  DP_CHECK (dp_cellular_n_fft_default (DP_CELLULAR_NR, 178956971u) == 0u);
+  DP_CHECK (dp_cellular_n_fft_default (DP_CELLULAR_LTE, UINT32_MAX) == 0u);
 }
 
 /* The control region's range is TS 36.211 V19.3.0 Table 6.7-1's "All other
@@ -815,19 +815,19 @@ test_the_control_region_follows_table_6_7_1 (void)
     uint32_t n_rb, cs;
     int      ok;
   } row[] = {
-    { CELLULAR_LTE, 6u, 1u, 0 },  { CELLULAR_LTE, 6u, 2u, 1 },
-    { CELLULAR_LTE, 6u, 4u, 1 },  { CELLULAR_LTE, 6u, 5u, 0 },
-    { CELLULAR_LTE, 10u, 1u, 0 }, { CELLULAR_LTE, 10u, 4u, 1 },
-    { CELLULAR_LTE, 11u, 1u, 1 }, { CELLULAR_LTE, 11u, 4u, 0 },
-    { CELLULAR_LTE, 15u, 1u, 1 }, { CELLULAR_LTE, 15u, 3u, 1 },
-    { CELLULAR_LTE, 15u, 4u, 0 }, { CELLULAR_NR, 24u, 1u, 1 },
-    { CELLULAR_NR, 24u, 3u, 1 },  { CELLULAR_NR, 24u, 4u, 0 },
+    { DP_CELLULAR_LTE, 6u, 1u, 0 },  { DP_CELLULAR_LTE, 6u, 2u, 1 },
+    { DP_CELLULAR_LTE, 6u, 4u, 1 },  { DP_CELLULAR_LTE, 6u, 5u, 0 },
+    { DP_CELLULAR_LTE, 10u, 1u, 0 }, { DP_CELLULAR_LTE, 10u, 4u, 1 },
+    { DP_CELLULAR_LTE, 11u, 1u, 1 }, { DP_CELLULAR_LTE, 11u, 4u, 0 },
+    { DP_CELLULAR_LTE, 15u, 1u, 1 }, { DP_CELLULAR_LTE, 15u, 3u, 1 },
+    { DP_CELLULAR_LTE, 15u, 4u, 0 }, { DP_CELLULAR_NR, 24u, 1u, 1 },
+    { DP_CELLULAR_NR, 24u, 3u, 1 },  { DP_CELLULAR_NR, 24u, 4u, 0 },
   };
   for (size_t k = 0; k < sizeof row / sizeof row[0]; k++)
     {
       const char          *why = NULL;
       dp_cellular_state_t *c   = dp_cellular_create (
-          row[k].std, row[k].n_rb, 1u, CELLULAR_QPSK, 0u, row[k].cs, 0u, &why);
+          row[k].std, row[k].n_rb, 1u, DP_CELLULAR_QPSK, 0u, row[k].cs, 0u, &why);
       if ((c != NULL) != row[k].ok)
         DP_TEST_ERR ("std %d n_rb %u control_symbols %u: %s", row[k].std,
                      row[k].n_rb, row[k].cs, c ? "accepted" : why);
@@ -852,7 +852,7 @@ test_reserved_zeros_and_stand_ins (void)
   for (uint32_t cell = 0; cell < 3u; cell++)
     {
       dp_cellular_state_t *d = dp_cellular_create (
-          CELLULAR_LTE, 6u, cell, CELLULAR_QAM64, 0, 0, 0, NULL);
+          DP_CELLULAR_LTE, 6u, cell, DP_CELLULAR_QAM64, 0, 0, 0, NULL);
       DP_REQUIRE (d != NULL);
       uint8_t         *bits = malloc (d->data_bits);
       float _Complex  *pts  = malloc (d->n_points * sizeof *pts);
@@ -901,13 +901,13 @@ test_reserved_zeros_and_stand_ins (void)
       double standin_mag = -1.0, worst_qpsk = 0.0;
       double mags[8];
       size_t n_mags = 0, p = 0;
-      for (size_t at = 0; at < (size_t)CELLULAR_N_SYM * d->n_occ; at++)
+      for (size_t at = 0; at < (size_t)DP_CELLULAR_N_SYM * d->n_occ; at++)
         {
-          if (d->kind[at] == CELLULAR_RE_FIXED)
+          if (d->kind[at] == DP_CELLULAR_RE_FIXED)
             continue;
           const float _Complex v = pts[p++];
           const double m         = cabs (v);
-          if (d->kind[at] == CELLULAR_RE_STANDIN)
+          if (d->kind[at] == DP_CELLULAR_RE_STANDIN)
             {
               if (standin_mag < 0.0)
                 standin_mag = m;
@@ -943,8 +943,8 @@ test_reserved_zeros_and_stand_ins (void)
 static int
 test_points_capacity_and_tail_at_window_0 (void)
 {
-  dp_cellular_state_t *d = dp_cellular_create (CELLULAR_NR, 24u, 3u,
-                                               CELLULAR_QPSK, 0, 0, 0, NULL);
+  dp_cellular_state_t *d = dp_cellular_create (DP_CELLULAR_NR, 24u, 3u,
+                                               DP_CELLULAR_QPSK, 0, 0, 0, NULL);
   DP_REQUIRE (d != NULL);
   uint8_t        *bits = calloc (d->data_bits, 1);
   float _Complex *pts  = malloc (d->n_points * sizeof *pts);
@@ -990,9 +990,9 @@ main (void)
   test_mapper ();
   test_refusals ();
   test_counts ();
-  test_frame (CELLULAR_LTE);
-  test_frame (CELLULAR_NR);
-  test_frame_tail (CELLULAR_LTE);
-  test_frame_tail (CELLULAR_NR);
+  test_frame (DP_CELLULAR_LTE);
+  test_frame (DP_CELLULAR_NR);
+  test_frame_tail (DP_CELLULAR_LTE);
+  test_frame_tail (DP_CELLULAR_NR);
   DP_TEST_END ("test_cellular_core");
 }

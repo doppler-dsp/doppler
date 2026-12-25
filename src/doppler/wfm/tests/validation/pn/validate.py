@@ -9,7 +9,7 @@ Run directly to regenerate `results.md` and the CSVs:
 records is asserted by
 `src/doppler/wfm/tests/test_validation_limits.py`.
 
-**This is a leaf, and its subject is the TABLE.** `pn_mls_poly()`
+**This is a leaf, and its subject is the TABLE.** `dp_pn_mls_poly()`
 declares a primitive polynomial for every register width from 2 to 64,
 and the header calls them "verified primitive polynomials (period
 2^n-1)". Across both suites that was pinned at six of the sixty-three.
@@ -142,7 +142,7 @@ def register_of(p: PN) -> int:
     """The LFSR register, read from the object's own serialized state.
 
     The blob is `[dp_state_hdr_t][u64 reg]`, so the register is the last
-    eight bytes. Reading it here rather than re-implementing pn_step in
+    eight bytes. Reading it here rather than re-implementing dp_pn_step in
     Python is what makes §2.1 a measurement of the shipped code.
     """
     return int.from_bytes(p.get_state()[-8:], "little")
@@ -280,7 +280,7 @@ def section_object() -> None:
     )
     R.md()
     R.md(
-        "**Its subject is the table.** `pn_mls_poly()` declares a "
+        "**Its subject is the table.** `dp_pn_mls_poly()` declares a "
         "primitive polynomial for every width 2..64; the rest of the "
         "object is a shift and an XOR. What is measured here is that "
         "every declared polynomial is primitive, and that the sequence "
@@ -315,7 +315,7 @@ def measure_table(d: Data) -> None:
     R.md("### 2.1 Every declared width is primitive (C §MLS table)")
     R.md()
     R.md(
-        f"All **{d.n_widths}** entries of `pn_mls_poly()`, in both "
+        f"All **{d.n_widths}** entries of `dp_pn_mls_poly()`, in both "
         "realizations. The order test settles it without walking the "
         "sequence: the state transition is linear over GF(2), so it is an "
         "`n x n` bit matrix `T`, and the period is 2^n-1 from every "
@@ -327,7 +327,7 @@ def measure_table(d: Data) -> None:
         "**`T` is probed out of the shipped library, not modelled here** "
         "-- each column is one basis register stepped once through the "
         "real `PN`, read back from its own `get_state()` blob. A Python "
-        "re-implementation of `pn_step` would have certified the "
+        "re-implementation of `dp_pn_step` would have certified the "
         "re-implementation. Ten of the widths, spanning the 32-bit "
         "boundary and the top of the table:"
     )
@@ -554,7 +554,7 @@ def measure_lifecycle(d: Data) -> None:
         "no feedback: it shifts the seed out and emits zeros forever -- "
         '"a constant field that still looks like a field". Every caller '
         "that lets a user say *default* therefore resolves it as "
-        "`poly ? poly : pn_mls_poly(n)`. That resolution was audited "
+        "`poly ? poly : dp_pn_mls_poly(n)`. That resolution was audited "
         "across the tree for this report and all three production call "
         "sites do it: `dp_wfm_synth_create` on both its branches (and it "
         "rejects a width the table has no entry for), `wfm_frame`'s PN "
@@ -600,7 +600,7 @@ def review(d: Data) -> None:
         "table_said_verified_six_sixty",
         "FIXED",
         '**The table said "verified" and six of sixty-three were.** '
-        '`pn_mls_poly()` is documented as *"Generated from verified '
+        '`dp_pn_mls_poly()` is documented as *"Generated from verified '
         'primitive polynomials (period 2^n-1)"*; across '
         "`test_pn_core.c` and `test_pn.py` together the period was "
         "pinned at n=7/17/20 and n=5/9/40, and the other 57 entries "

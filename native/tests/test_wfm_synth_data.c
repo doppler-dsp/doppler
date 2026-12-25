@@ -47,7 +47,7 @@ static const char *why;
 static dp_wfm_synth_state_t *
 line_synth (void)
 {
-  return dp_wfm_synth_create (WFM_SYNTH_BITS, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0,
+  return dp_wfm_synth_create (DP_WFM_SYNTH_BITS, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0,
                               0, 0.0);
 }
 
@@ -72,9 +72,9 @@ read_bits (dp_wfm_synth_state_t *s, uint8_t *bits, size_t n)
 
 /* A description [data:LEN | crc16] or, with crc 0, [data:LEN]. */
 static void
-data_frame (wfm_frame_desc_t *d, size_t len, int crc)
+data_frame (dp_wfm_frame_desc_t *d, size_t len, int crc)
 {
-  const wfm_seq_t data = { .kind = WFM_SEQ_DATA, .len = len };
+  const dp_wfm_seq_t data = { .kind = DP_WFM_SEQ_DATA, .len = len };
   (void)dp_wfm_frame_fixed (d, NULL, 0, NULL, &data, crc);
 }
 
@@ -83,14 +83,14 @@ data_frame (wfm_frame_desc_t *d, size_t len, int crc)
 static int
 test_frames_in_order (void)
 {
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   data_frame (&d, 16, 1);
-  wfm_data_src_t *src
+  dp_wfm_data_src_t *src
       = dp_wfm_data_create ("0x0123456789AB", NULL, 16, NULL, &why);
   DP_REQUIRE_MSG (src != NULL, why);
   dp_wfm_synth_state_t *s = line_synth ();
   DP_REQUIRE_MSG (
-      dp_wfm_synth_attach_data (s, &d, NULL, src, WFM_DATA_UNPACED, 0) == 0,
+      dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 0) == 0,
       "a bits synth takes a frame with a data field");
 
   /* The truth: the same three chunks, assembled by the frame code. */
@@ -114,7 +114,7 @@ test_frames_in_order (void)
     DP_CHECK_MSG (got[i] == 0, "after the data: silence");
   DP_CHECK_MSG (dp_wfm_synth_data_ended (s), "and the end is latched");
 
-  wfm_data_stats_t st;
+  dp_wfm_data_stats_t st;
   dp_wfm_data_stats (dp_wfm_synth_data_source (s), &st);
   DP_CHECK_MSG (st.frames == 3 && st.bits == 48 && st.idle_frames == 0,
                 "the source's stats are the run's truth");
@@ -127,12 +127,12 @@ test_frames_in_order (void)
 static int
 test_silence_not_held (void)
 {
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   data_frame (&d, 8, 0);
-  wfm_data_src_t *src = dp_wfm_data_create ("0xFF", NULL, 8, NULL, &why);
+  dp_wfm_data_src_t *src = dp_wfm_data_create ("0xFF", NULL, 8, NULL, &why);
   DP_REQUIRE_MSG (src != NULL, why);
   dp_wfm_synth_state_t *s = line_synth ();
-  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, WFM_DATA_UNPACED, 1)
+  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 1)
               == 0);
   float _Complex x[24];
   dp_wfm_synth_steps (s, x, 24);
@@ -153,13 +153,13 @@ test_idle_frames (void)
 {
   int p[2];
   DP_REQUIRE (pipe (p) == 0);
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   data_frame (&d, 16, 0);
-  wfm_data_src_t *src = dp_wfm_data_create_fd (p[0], 16, "10", &why);
+  dp_wfm_data_src_t *src = dp_wfm_data_create_fd (p[0], 16, "10", &why);
   DP_REQUIRE_MSG (src != NULL, why);
   DP_REQUIRE (write (p[1], (const uint8_t[]){ 0xC3, 0x5A }, 2) == 2);
   dp_wfm_synth_state_t *s = line_synth ();
-  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, WFM_DATA_PACED, 0)
+  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_PACED, 0)
               == 0);
 
   /* Frame 1 was drawn at attach. A frame is drawn when its first bit is
@@ -185,7 +185,7 @@ test_idle_frames (void)
                 "frame 3: the bits that waited through the idle frame, "
                 "then the rest");
 
-  wfm_data_stats_t st;
+  dp_wfm_data_stats_t st;
   dp_wfm_data_stats (dp_wfm_synth_data_source (s), &st);
   DP_CHECK_MSG (st.frames == 2 && st.idle_frames == 1,
                 "the counts are the frames started: frame 4 is not drawn "
@@ -205,12 +205,12 @@ test_straddle (void)
   DP_REQUIRE (pipe (p) == 0);
   DP_REQUIRE (write (p[1], (const uint8_t[]){ 0xA5, 0x0F, 0xFF }, 3) == 3);
   close (p[1]);
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   data_frame (&d, 10, 0);
-  wfm_data_src_t *src = dp_wfm_data_create_fd (p[0], 10, "0", &why);
+  dp_wfm_data_src_t *src = dp_wfm_data_create_fd (p[0], 10, "0", &why);
   DP_REQUIRE_MSG (src != NULL, why);
   dp_wfm_synth_state_t *s = line_synth ();
-  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, WFM_DATA_UNPACED, 0)
+  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 0)
               == 0);
   uint8_t got[36];
   DP_REQUIRE (read_bits (s, got, sizeof got) == 0);
@@ -230,13 +230,13 @@ test_straddle (void)
 static int
 test_symbol_straddle (void)
 {
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   data_frame (&d, 7, 0);
-  wfm_data_src_t *src
+  dp_wfm_data_src_t *src
       = dp_wfm_data_create ("0101100111001011111", NULL, 7, "0", &why);
   DP_REQUIRE_MSG (src != NULL, why);
   dp_wfm_synth_state_t *s = line_synth ();
-  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, WFM_DATA_UNPACED, 2)
+  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 2)
               == 0);
 
   /* The reference: 19 bits and 2 of fill, as one pattern, at qpsk. */
@@ -260,26 +260,26 @@ test_symbol_straddle (void)
 static int
 test_contract (void)
 {
-  wfm_frame_desc_t      plain;
-  const wfm_seq_t       lit = { .kind = WFM_SEQ_DOTTED, .len = 8 };
+  dp_wfm_frame_desc_t      plain;
+  const dp_wfm_seq_t       lit = { .kind = DP_WFM_SEQ_DOTTED, .len = 8 };
   dp_wfm_synth_state_t *s   = line_synth ();
   DP_REQUIRE (dp_wfm_frame_fixed (&plain, NULL, 0, NULL, &lit, 0) == 0);
   DP_CHECK_MSG (dp_wfm_synth_attach_data (
                     s, &plain, NULL,
                     dp_wfm_data_create ("0xAB", NULL, 8, NULL, &why),
-                    WFM_DATA_UNPACED, 0)
+                    DP_WFM_DATA_UNPACED, 0)
                     == -1,
                 "a frame with no data field is refused (and the source "
                 "freed)");
 
   dp_wfm_synth_state_t *pn = dp_wfm_synth_create (
-      WFM_SYNTH_PN, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
-  wfm_frame_desc_t d;
+      DP_WFM_SYNTH_PN, 1e6, 0.0, 200.0, 0, 1, 1, 7, 0, 0, 0.0);
+  dp_wfm_frame_desc_t d;
   data_frame (&d, 8, 0);
   DP_CHECK_MSG (dp_wfm_synth_attach_data (
                     pn, &d, NULL,
                     dp_wfm_data_create ("0xAB", NULL, 8, NULL, &why),
-                    WFM_DATA_UNPACED, 0)
+                    DP_WFM_DATA_UNPACED, 0)
                     == -1,
                 "only a type=bits synth is fed frames");
   dp_wfm_synth_destroy (pn);
@@ -287,7 +287,7 @@ test_contract (void)
   DP_REQUIRE (dp_wfm_synth_attach_data (
                   s, &d, NULL,
                   dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why),
-                  WFM_DATA_UNPACED, 0)
+                  DP_WFM_DATA_UNPACED, 0)
               == 0);
   DP_CHECK_MSG (dp_wfm_synth_state_refusal (s) == NULL
                     && dp_wfm_synth_state_bytes (s) > 0,
@@ -309,13 +309,13 @@ test_contract (void)
 static dp_wfm_synth_state_t *
 framed_synth (void)
 {
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   data_frame (&d, 16, 1);
   dp_wfm_synth_state_t *s = line_synth ();
   if (dp_wfm_synth_attach_data (
           s, &d, NULL,
           dp_wfm_data_create ("0x0123456789ABCDE", NULL, 16, "10", &why),
-          WFM_DATA_UNPACED, 1)
+          DP_WFM_DATA_UNPACED, 1)
       != 0)
     {
       dp_wfm_synth_destroy (s);
@@ -358,7 +358,7 @@ test_state_resume (void)
           "bit");
       DP_CHECK_MSG (dp_wfm_synth_data_ended (b),
                     "and it ends where the data does");
-      wfm_data_stats_t sa, sb;
+      dp_wfm_data_stats_t sa, sb;
       dp_wfm_synth_steps (a, x, TOTAL - cut[c]);
       dp_wfm_data_stats (dp_wfm_synth_data_source (a), &sa);
       dp_wfm_data_stats (dp_wfm_synth_data_source (b), &sb);
@@ -400,12 +400,12 @@ test_state_refusals (void)
   /* The same frame over a pipe: the source's own refusal is the synth's. */
   int p[2];
   DP_REQUIRE (pipe (p) == 0);
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   data_frame (&d, 16, 1);
-  wfm_data_src_t *src = dp_wfm_data_create_fd (p[0], 16, "10", &why);
+  dp_wfm_data_src_t *src = dp_wfm_data_create_fd (p[0], 16, "10", &why);
   DP_REQUIRE_MSG (src != NULL, why);
   s = line_synth ();
-  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, WFM_DATA_UNPACED, 1)
+  DP_REQUIRE (dp_wfm_synth_attach_data (s, &d, NULL, src, DP_WFM_DATA_UNPACED, 1)
               == 0);
   r = dp_wfm_synth_state_refusal (s);
   DP_CHECK_MSG (

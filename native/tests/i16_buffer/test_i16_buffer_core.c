@@ -3,7 +3,7 @@
  *
  * The ring's own behaviour (wrap, close, peek, reset, wait_status, threads) is
  * pinned in test_buffer_core.c against the SCALAR face. What is pinned here is
- * the one thing DECLARE_DP_BUFFER_VIEW adds: that the element face addresses
+ * the one thing DP_DECLARE_BUFFER_VIEW adds: that the element face addresses
  * the same samples, in samples -- a count that is off by the factor of two
  * between the faces is exactly the defect a cast can hide.
  */

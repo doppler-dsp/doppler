@@ -2,7 +2,7 @@
  *
  * Benchmarks the two ways to run the loop over a sample block:
  *   step   — the inline composition hot path a receiver inlines per sample
- *            (carrier_nda_wipeoff -> _arm_step -> _steer)
+ *            (dp_carrier_nda_wipeoff -> _arm_step -> _steer)
  *   steps  — the block dp_carrier_nda_steps() (the Python face)
  *
  * Both do identical per-sample work (steps() is the same three inline calls in
@@ -58,10 +58,10 @@ main (void)
     volatile float sink = 0.0f;
     for (int i = 0; i < 16; i++) /* warmup */
       {
-        float _Complex d = carrier_nda_wipeoff (c, in[i]);
+        float _Complex d = dp_carrier_nda_wipeoff (c, in[i]);
         double pe, lk;
-        if (carrier_nda_arm_step (c, d, &pe, &lk))
-          carrier_nda_steer (c, pe);
+        if (dp_carrier_nda_arm_step (c, d, &pe, &lk))
+          dp_carrier_nda_steer (c, pe);
         sink += crealf (d);
       }
     double times[ITERATIONS];
@@ -70,10 +70,10 @@ main (void)
         t0 = jm_bench_now_ns ();
         for (int i = 0; i < BENCH_N; i++)
           {
-            float _Complex d = carrier_nda_wipeoff (c, in[i]);
+            float _Complex d = dp_carrier_nda_wipeoff (c, in[i]);
             double pe, lk;
-            if (carrier_nda_arm_step (c, d, &pe, &lk))
-              carrier_nda_steer (c, pe);
+            if (dp_carrier_nda_arm_step (c, d, &pe, &lk))
+              dp_carrier_nda_steer (c, pe);
             out[i] = d;
           }
         t1 = jm_bench_now_ns ();

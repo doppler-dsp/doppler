@@ -31,7 +31,7 @@ main (void)
   /* dynamic_range_db = 90 -> Kaiser beta ~12, matching the old default. */
   dp_imdmeas_state_t *m = dp_imdmeas_create (NCAP, 1.0, 1.0, 0, 90.0);
   DP_CHECK (m != NULL);
-  imd_meas_t r;
+  dp_imd_meas_t r;
   r = dp_imdmeas_analyze (m, x, NCAP);
 
   DP_CHECK (fabs (r.f1 - 200.0 / NCAP) < 2e-3);

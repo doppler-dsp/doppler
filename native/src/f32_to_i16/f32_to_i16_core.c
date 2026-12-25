@@ -27,7 +27,7 @@ dp_f32_to_i16_reset (dp_f32_to_i16_state_t *state)
 /* Serializable state — whole-struct POD snapshot, pointer-free (see
  * DP_DEFINE_POD_STATE in dp_state.h). */
 DP_DEFINE_POD_STATE (dp_f32_to_i16, dp_f32_to_i16_state_t,
-                     F32_TO_I16_STATE_MAGIC, F32_TO_I16_STATE_VERSION)
+                     DP_F32_TO_I16_STATE_MAGIC, DP_F32_TO_I16_STATE_VERSION)
 
 void
 dp_f32_to_i16_steps (dp_f32_to_i16_state_t *state, const float *input,

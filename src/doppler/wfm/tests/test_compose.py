@@ -160,7 +160,7 @@ def test_c_api_byte_parity_vs_wfmgen(tmp_path, wtype):
     determinism, not cross-API agreement, and it would pass unchanged if the
     C API and the CLI had diverged completely.
 
-    The harness builds its scene from a `wfm_source_t` STRUCT rather than
+    The harness builds its scene from a `dp_wfm_source_t` STRUCT rather than
     through `dp_wfm_compose_from_json`, deliberately: routing it through JSON
     would put all three legs behind one parser, and a consistency test is
     blind to any defect its paths share.

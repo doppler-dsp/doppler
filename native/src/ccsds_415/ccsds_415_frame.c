@@ -19,12 +19,12 @@ put_bits (uint8_t *out, unsigned v, unsigned n)
 
 /* One literal field over `n` bits of `bits`, `reps` times. */
 static int
-add_literal (wfm_frame_desc_t *d, const char *name, const uint8_t *bits,
+add_literal (dp_wfm_frame_desc_t *d, const char *name, const uint8_t *bits,
              size_t n, size_t reps)
 {
-  wfm_seq_t s;
+  dp_wfm_seq_t s;
   memset (&s, 0, sizeof s);
-  s.kind = WFM_SEQ_LITERAL;
+  s.kind = DP_WFM_SEQ_LITERAL;
   s.bits = bits;
   s.len  = n;
   return dp_wfm_frame_add_field (d, name, &s, reps);
@@ -32,7 +32,7 @@ add_literal (wfm_frame_desc_t *d, const char *name, const uint8_t *bits,
 
 /* The gap's refusal sentence names this number; a change to the field
    bound must change the sentence with it. */
-_Static_assert (WFM_FIELD_MAX_BITS == 261120,
+_Static_assert (DP_WFM_FIELD_MAX_BITS == 261120,
                 "the gap refusal names WFM_FIELD_MAX_BITS as 261,120");
 
 int
@@ -60,7 +60,7 @@ dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,
     no = "the gap holds at least one symbol";
   /* The gap is one zero bit repeated gap_sym times, a field of gap_sym
      bits, so it is bounded as a field is: a longer run is a stream. */
-  else if (c->gap_sym > WFM_FIELD_MAX_BITS)
+  else if (c->gap_sym > DP_WFM_FIELD_MAX_BITS)
     no = "the gap holds at most 261,120 symbols (WFM_FIELD_MAX_BITS, the "
          "most bits one field carries)";
   if (no)
@@ -84,13 +84,13 @@ dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,
   put_bits (h + 22, (unsigned)(5u + data_octets + 2u - 1u), 10); /* len */
   put_bits (h + 32, c->seq, 8); /* seq          */
 
-  wfm_frame_desc_t *d = &f->desc;
-  wfm_seq_t         acq, data;
+  dp_wfm_frame_desc_t *d = &f->desc;
+  dp_wfm_seq_t         acq, data;
   memset (&acq, 0, sizeof acq);
-  acq.kind = WFM_SEQ_DOTTED;
+  acq.kind = DP_WFM_SEQ_DOTTED;
   acq.len  = DP_CCSDS_415_ACQ_BITS;
   memset (&data, 0, sizeof data);
-  data.kind = WFM_SEQ_DATA;
+  data.kind = DP_WFM_SEQ_DATA;
   data.len  = 8u * data_octets;
   const int ok
       = add_literal (d, "gap", &f->zero, 1, c->gap_sym) >= 0
@@ -107,10 +107,10 @@ dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,
         && dp_wfm_frame_add_field (d, "data", &data, 1) >= 0
         && dp_wfm_frame_add_derived (d, "fecf", 16) >= 0
         /* the FECF covers the header and the data field (§4.1.4.1.2) */
-        && dp_wfm_frame_add_stage (d, WFM_STAGE_CRC16, "version", "fecf") >= 0;
+        && dp_wfm_frame_add_stage (d, DP_WFM_STAGE_CRC16, "version", "fecf") >= 0;
   if (!ok)
     {
-      /* every field fits WFM_FRAME_MAX_FIELDS and every name is new, so
+      /* every field fits DP_WFM_FRAME_MAX_FIELDS and every name is new, so
          this is a description the general layer refused for its own
          reason */
       if (why)
@@ -126,7 +126,7 @@ dp_ccsds_415_period (const dp_ccsds_415_frame_cfg_t *cfg, const uint8_t *data,
                      size_t *data_off, const char **why)
 {
   dp_ccsds_415_frame_t    f;
-  wfm_frame_desc_layout_t lay;
+  dp_wfm_frame_desc_layout_t lay;
   /* A description dp_ccsds_415_frame_desc() built always lays out (its
      fields are literal, one data field, one CRC stage over a cover inside
      the frame: test_ccsds_415_frame.c lays out every length), so the

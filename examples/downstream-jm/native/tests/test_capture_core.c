@@ -38,11 +38,11 @@
  * @brief Write a fixture capture with doppler's writer.
  *
  * @param path file to create.
- * @param ft   ::wfm_filetype_t — WFM_FT_RAW or WFM_FT_BLUE here.
+ * @param ft   ::dp_wfm_filetype_t — DP_WFM_FT_RAW or DP_WFM_FT_BLUE here.
  * @return 0 on success, non-zero otherwise.
  */
 static int
-write_capture (const char *path, wfm_filetype_t ft)
+write_capture (const char *path, dp_wfm_filetype_t ft)
 {
   float _Complex buf[NUM_SAMPLES];
   dp_wfm_writer_state_t *w;
@@ -75,8 +75,8 @@ main (void)
   capture_state_t *obj;
   float _Complex out[NUM_SAMPLES];
 
-  if (write_capture (blue, WFM_FT_BLUE) != 0
-      || write_capture (raw, WFM_FT_RAW) != 0)
+  if (write_capture (blue, DP_WFM_FT_BLUE) != 0
+      || write_capture (raw, DP_WFM_FT_RAW) != 0)
     {
       fprintf (stderr, "test_capture_core: could not write fixtures\n");
       return 1;

@@ -3,7 +3,7 @@
  */
 #include "doppler/cvt/cvt_core.h"
 
-/* `1 - 2*b`, computed directly rather than through mpsk_constellation().
+/* `1 - 2*b`, computed directly rather than through dp_mpsk_constellation().
  *
  * The two must agree, and the sign convention's HOME is mpsk_core.h: BPSK is
  * M-PSK at m = 2, where phi0 is 0, so label 0 lands at +1 and label 1 at -1.
@@ -13,7 +13,7 @@
  *
  * Restating a convention is exactly how two mappers drift, so the agreement
  * is not left to this comment: test_cvt_core asserts, for both bits, that
- * this equals crealf(mpsk_constellation(b, 2)). A mapper that disagreed with
+ * this equals crealf(dp_mpsk_constellation(b, 2)). A mapper that disagreed with
  * the receiver's would decode every bit inverted while looking locked.
  */
 size_t

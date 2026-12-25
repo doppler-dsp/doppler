@@ -3,7 +3,7 @@
  * @brief The measurements the ring framer's certification report is built
  * from.
  *
- * The framer is a face of the ring (`DECLARE_DP_BUFFER_FRAMES`, buffer.h) and
+ * The framer is a face of the ring (`DP_DECLARE_BUFFER_FRAMES`, buffer.h) and
  * has no Python binding, so its evidence follows
  * `docs/dev/contributing/validation.md` "Certifying a component with no
  * binding": **this file measures, and
@@ -41,7 +41,7 @@
 
 /* Stamped here for the same reason test_framer_core.c stamps it: this program
    builds on buffer.h alone. */
-DECLARE_DP_BUFFER_FRAMES (f32, float, float _Complex)
+DP_DECLARE_BUFFER_FRAMES (f32, float, float _Complex)
 
 typedef float _Complex cf;
 

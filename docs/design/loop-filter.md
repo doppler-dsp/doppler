@@ -67,8 +67,8 @@ Seven objects embed it by value, through `dp_loop_filter_init()` or
 | `ratesync`         | symbol timing rate             | one symbol             |
 | `burst_despreader` | carrier **and** code, one each | per burst update       |
 
-`mpsk_receiver` embeds it twice more through `mpsk_rx_loops_t`, once for
-carrier and once by way of `ratesync_loop_t`.
+`mpsk_receiver` embeds it twice more through `dp_mpsk_rx_loops_t`, once for
+carrier and once by way of `dp_ratesync_loop_t`.
 
 Seven consumers, one recursion — for the same reason the EMA is one
 function. A property established for one private copy says nothing about
@@ -173,7 +173,7 @@ This is why doppler's discriminators normalise by their own contribution,
 and it is worth seeing that the rule was arrived at independently three
 times before it was recognised as one rule:
 
-- `carrier_nda_disc()` divides out its own `|z|^M`, so its slope does not
+- `dp_carrier_nda_disc()` divides out its own `|z|^M`, so its slope does not
     depend on the amplitude reaching it;
 - `ratesync` scales by `dp_symsync_ted_slope()` — the TED's *only*
     normalisation is its own slope, which is [MPSK Receiver](mpsk.md) §6.1;
@@ -360,7 +360,7 @@ ______________________________________________________________________
     control can stop the oscillator, and a stopped oscillator in a
     strobe-driven loop never receives the update that would restart it. That
     is [The NCO](nco.md)'s cycle-slip argument, and it is why
-    `nco_steer_scale` exists without a production caller.
+    `dp_nco_steer_scale` exists without a production caller.
 - **It does not know its own update rate.** `t` is a number it was handed. A
     loop whose update clock changes — a handover from a fixed-rate
     acquisition tap to a symbol-rate decision-directed one — must re-`init`,
@@ -509,9 +509,9 @@ analog relation between `wn` and `Bn`.
     one (a gain at zero, a pole at `z = 1`) never goes to zero, which is the
     "not controllable reads as not stable" rule falling out of the same test.
     What the tests run: the exact bandwidth at delay 0 and loop gain 1 against
-    the bandwidth asked for from `bn*t` 1e-6 to `STATE_FILTER_BNT_MAX` (1203
+    the bandwidth asked for from `bn*t` 1e-6 to `DP_STATE_FILTER_BNT_MAX` (1203
     cells, within 1e-9; not claimed below 1e-6, which is above
-    `STATE_FILTER_BNT_MIN`); the verdict and the bandwidth against a
+    `DP_STATE_FILTER_BNT_MIN`); the verdict and the bandwidth against a
     simulation of the real step at `bn*t` 0.03 for delays 0, 0.5, 1, 1.25, 2
     and 3 and loop gains 1, 0.7 and 1.6; and a simulation of the loop's own
     state recursion over the Kalman recursion's gains at

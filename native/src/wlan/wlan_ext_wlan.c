@@ -46,7 +46,7 @@ WlanObj_init (WlanObject *self, PyObject *args, PyObject *kwds)
   const char *constellation_str = "auto";
   const char *code_rate_str     = "auto";
   long long   mbps_raw          = 0;
-  long long   window_raw        = WLAN_WINDOW_STANDARD;
+  long long   window_raw        = DP_WLAN_WINDOW_STANDARD;
   long long   oversample_raw    = 1;
 
   if (!PyArg_ParseTupleAndKeywords (args, kwds, "|ssLLL", kwlist,

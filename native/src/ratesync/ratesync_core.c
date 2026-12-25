@@ -4,7 +4,7 @@
  *
  * The object owns one `RateConverter` whose terminal stage carries the pulse;
  * everything here is lifecycle, configuration and serialization. The per-input
- * work is the force-inlined ratesync_step_ted() in the header, and the design
+ * work is the force-inlined dp_ratesync_step_ted() in the header, and the design
  * arguments (why the TED normaliser is the energy SUM, why the loop stays open
  * until the cascade is primed, why the T/2 parity does not matter) live there
  * too.
@@ -27,7 +27,7 @@
  * sizing per decision at rolloff 0.35 / esno_min 10 dB.
  *
  * The verify counts are derived from one per-decision false-transition
- * budget, RATESYNC_LOCK_BUDGET (the library's convention: an absolute
+ * budget, DP_RATESYNC_LOCK_BUDGET (the library's convention: an absolute
  * probability per decision, the value the Dll's declare and the async
  * receiver's code-lock drop use), through dp_det_verify_count():
  *   n_up   = verify_count(pfa,    budget) = verify_count(1e-3, 1e-6) = 2;
@@ -53,7 +53,7 @@
  * ------------------------------------------------------------------ */
 
 void
-dp_ratesync_loop_init (ratesync_loop_t *l, double sps, size_t m, double bn,
+dp_ratesync_loop_init (dp_ratesync_loop_t *l, double sps, size_t m, double bn,
                        double zeta, int ted)
 {
   l->sps        = sps;
@@ -76,10 +76,10 @@ dp_ratesync_loop_init (ratesync_loop_t *l, double sps, size_t m, double bn,
      and bn is normalised to the symbol rate. */
   dp_loop_filter_init (&l->lf, bn, zeta, 1.0);
   /* The in-phase detector's lock is another statistic: transitions only. */
-  const int    trans = ted == RATESYNC_TED_DTTL_INPHASE;
+  const int    trans = ted == DP_RATESYNC_TED_DTTL_INPHASE;
   const double level
-      = trans ? RATESYNC_LOCK_TRANS_THRESH : RATESYNC_LOCK_DEFAULT_THRESH;
-  l->avgs = trans ? RATESYNC_LOCK_TRANS_AVGS : RATESYNC_LOCK_DEFAULT_AVGS;
+      = trans ? DP_RATESYNC_LOCK_TRANS_THRESH : RATESYNC_LOCK_DEFAULT_THRESH;
+  l->avgs = trans ? DP_RATESYNC_LOCK_TRANS_AVGS : RATESYNC_LOCK_DEFAULT_AVGS;
   dp_lockdet_init (&l->lock, level, level, RATESYNC_LOCK_DEFAULT_N_UP,
                    RATESYNC_LOCK_DEFAULT_N_DOWN);
   l->tlm.ctx        = NULL;
@@ -88,14 +88,14 @@ dp_ratesync_loop_init (ratesync_loop_t *l, double sps, size_t m, double bn,
 }
 
 double
-dp_ratesync_loop_settle_time (const ratesync_loop_t *l)
+dp_ratesync_loop_settle_time (const dp_ratesync_loop_t *l)
 {
   return dp_loop_filter_settle_time (l->bn, l->zeta,
                                      DP_LOOP_FILTER_SETTLE_EPS);
 }
 
 void
-dp_ratesync_loop_set_cascade (ratesync_loop_t *l, double term_rate,
+dp_ratesync_loop_set_cascade (dp_ratesync_loop_t *l, double term_rate,
                               size_t prime_taps)
 {
   l->term_rate  = term_rate;
@@ -111,22 +111,22 @@ dp_ratesync_loop_set_cascade (ratesync_loop_t *l, double term_rate,
    referenced to, and the tap count that sets the prime length. Read once at
    create so the hot path never walks the cascade. */
 void
-dp_ratesync_loop_bind_cascade (ratesync_loop_t                *l,
+dp_ratesync_loop_bind_cascade (dp_ratesync_loop_t                *l,
                                const dp_RateConverter_state_t *rc)
 {
   size_t                ntaps     = 0;
   double                term_rate = 0.0;
-  const resamp_state_t *term      = NULL;
+  const dp_resamp_state_t *term      = NULL;
   int                   last      = rc->n_stages - 1;
-  if (last >= 0 && rc->stage_types[last] == RC_STAGE_RESAMP)
+  if (last >= 0 && rc->stage_types[last] == DP_RC_STAGE_RESAMP)
     {
-      term      = (const resamp_state_t *)rc->stage_ptrs[last];
+      term      = (const dp_resamp_state_t *)rc->stage_ptrs[last];
       ntaps     = dp_resamp_get_num_taps (term);
       term_rate = dp_resamp_get_rate (term);
     }
   /* The steered-rate bound's premise (doppler#3408): the nominal terminal
      rate is under the converter's bound, so only a loop transient meets the
-     clamp. RateSync and MpskReceiver set the bound (ratesync_rate_bound)
+     clamp. RateSync and MpskReceiver set the bound (dp_ratesync_rate_bound)
      just before binding, and both refuse an interpolating geometry, so this
      holds for everything they accept; one that broke it would track AT the
      bound in the steady state. A converter nobody bounds (+INFINITY)
@@ -141,11 +141,11 @@ dp_ratesync_loop_bind_cascade (ratesync_loop_t                *l,
      gets it by construction. A plain cascade has no matched pulse and so no
      computable slope; leave the scale at unity and let the loop behave as it
      always did there. */
-  if (rc->pulse != RC_PULSE_NONE)
+  if (rc->pulse != DP_RC_PULSE_NONE)
     {
-      /* The in-phase DTTL's slope is the DTTL's (dttl_inphase_ted()). */
+      /* The in-phase DTTL's slope is the DTTL's (dp_dttl_inphase_ted()). */
       const int ted
-          = l->ted == RATESYNC_TED_DTTL_INPHASE ? RATESYNC_TED_DTTL : l->ted;
+          = l->ted == DP_RATESYNC_TED_DTTL_INPHASE ? DP_RATESYNC_TED_DTTL : l->ted;
       double k = dp_symsync_ted_slope (ted, rc->pulse, rc->beta, rc->span);
       if (k > 0.0)
         l->ted_scale = 1.0 / k;
@@ -158,7 +158,7 @@ dp_ratesync_loop_bind_cascade (ratesync_loop_t                *l,
 }
 
 void
-dp_ratesync_loop_reset (ratesync_loop_t *l)
+dp_ratesync_loop_reset (dp_ratesync_loop_t *l)
 {
   dp_loop_filter_reset (&l->lf);
   l->ctrl       = 0.0;
@@ -173,7 +173,7 @@ dp_ratesync_loop_reset (ratesync_loop_t *l)
   l->lock_count = 0;
   l->lock_stat  = 0.0;
   dp_lockdet_reset (&l->lock);
-  l->state     = l->acquires ? RATESYNC_ACQUIRING : RATESYNC_TRACKING;
+  l->state     = l->acquires ? DP_RATESYNC_ACQUIRING : DP_RATESYNC_TRACKING;
   l->present   = 0;
   l->had_lock  = 0;
   l->miss_run  = 0;
@@ -194,7 +194,7 @@ dp_ratesync_loop_reset (ratesync_loop_t *l)
    integrator alone gives, and a lock detector that starts over when a seed
    closes the loop again. */
 static void
-loop_leave (ratesync_loop_t *l, int state)
+loop_leave (dp_ratesync_loop_t *l, int state)
 {
   l->state      = state;
   l->had_lock   = 0;
@@ -204,7 +204,7 @@ loop_leave (ratesync_loop_t *l, int state)
   l->lock_count = 0;
   l->last_error = 0.0;
   dp_lockdet_reset (&l->lock);
-  if (state == RATESYNC_ACQUIRING)
+  if (state == DP_RATESYNC_ACQUIRING)
     {
       dp_loop_filter_reset (&l->lf);
       l->rate_est = l->sps;
@@ -213,28 +213,28 @@ loop_leave (ratesync_loop_t *l, int state)
 }
 
 void
-dp_ratesync_loop_set_acquisition (ratesync_loop_t *l, int on)
+dp_ratesync_loop_set_acquisition (dp_ratesync_loop_t *l, int on)
 {
   l->acquires = on ? 1 : 0;
   if (!on)
     {
-      l->state     = RATESYNC_TRACKING;
+      l->state     = DP_RATESYNC_TRACKING;
       l->seed_left = 0;
     }
-  else if (l->state == RATESYNC_TRACKING && !l->lock.locked)
-    loop_leave (l, RATESYNC_ACQUIRING);
+  else if (l->state == DP_RATESYNC_TRACKING && !l->lock.locked)
+    loop_leave (l, DP_RATESYNC_ACQUIRING);
 }
 
 void
-dp_ratesync_loop_set_presence (ratesync_loop_t *l, int present)
+dp_ratesync_loop_set_presence (dp_ratesync_loop_t *l, int present)
 {
   l->present = present;
-  if (!l->present && l->state == RATESYNC_COASTING)
-    loop_leave (l, RATESYNC_ACQUIRING);
+  if (!l->present && l->state == DP_RATESYNC_COASTING)
+    loop_leave (l, DP_RATESYNC_ACQUIRING);
 }
 
 void
-dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now)
+dp_ratesync_loop_decide (dp_ratesync_loop_t *l, int was, int now)
 {
   if (now)
     {
@@ -246,7 +246,7 @@ dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now)
     {
       /* A declared lock dropped: with the signal known to be there the
          clock is worth keeping, without it there is nothing to keep. */
-      loop_leave (l, l->present ? RATESYNC_COASTING : RATESYNC_ACQUIRING);
+      loop_leave (l, l->present ? DP_RATESYNC_COASTING : DP_RATESYNC_ACQUIRING);
       return;
     }
   /* Not declared yet. The lock detector counts misses only once it has
@@ -254,11 +254,11 @@ dp_ratesync_loop_decide (ratesync_loop_t *l, int was, int now)
   if (l->lock_stat > l->lock.up_thresh)
     l->miss_run = 0;
   else if (++l->miss_run >= l->lock.n_down)
-    loop_leave (l, RATESYNC_ACQUIRING);
+    loop_leave (l, DP_RATESYNC_ACQUIRING);
 }
 
 int
-dp_ratesync_loop_seed (ratesync_loop_t *l, double ahead, double rate,
+dp_ratesync_loop_seed (dp_ratesync_loop_t *l, double ahead, double rate,
                        int set_rate)
 {
   if (!isfinite (ahead) || ahead < 0.0 || (set_rate && !(fabs (rate) < 0.5)))
@@ -277,7 +277,7 @@ dp_ratesync_loop_seed (ratesync_loop_t *l, double ahead, double rate,
      strobe count starts only after the outputs the fill still drops. */
   const size_t k = (size_t)fmod (whole, m);
   l->out_count   = (l->prime_left % l->m + l->m - k) % l->m;
-  l->state       = RATESYNC_TRACKING;
+  l->state       = DP_RATESYNC_TRACKING;
   l->had_lock    = 0;
   l->miss_run    = 0;
   l->lock_sum    = 0.0;
@@ -288,7 +288,7 @@ dp_ratesync_loop_seed (ratesync_loop_t *l, double ahead, double rate,
 }
 
 int
-dp_ratesync_loop_configure (ratesync_loop_t *l, double bn, double zeta)
+dp_ratesync_loop_configure (dp_ratesync_loop_t *l, double bn, double zeta)
 {
   /* The loop filter's own domain (it also refuses an infinite bn or zeta,
      which the private check here let through; doppler#2103), refused with
@@ -304,7 +304,7 @@ dp_ratesync_loop_configure (ratesync_loop_t *l, double bn, double zeta)
 }
 
 void
-dp_ratesync_loop_configure_lock_raw (ratesync_loop_t *l, size_t avgs,
+dp_ratesync_loop_configure_lock_raw (dp_ratesync_loop_t *l, size_t avgs,
                                      double up_thresh, double down_thresh,
                                      uint32_t n_up, uint32_t n_down)
 {
@@ -319,7 +319,7 @@ dp_ratesync_loop_configure_lock_raw (ratesync_loop_t *l, size_t avgs,
 }
 
 void
-dp_ratesync_loop_tlm_flush (const ratesync_loop_t *l)
+dp_ratesync_loop_tlm_flush (const dp_ratesync_loop_t *l)
 {
   dp_tlm_emit (l->tlm.ctx, l->tlm.id_e, l->last_error);
   dp_tlm_emit (l->tlm.ctx, l->tlm.id_ctrl, l->ctrl);
@@ -327,7 +327,7 @@ dp_ratesync_loop_tlm_flush (const ratesync_loop_t *l)
   dp_tlm_emit (l->tlm.ctx, l->tlm.id_lock, l->lock_stat);
   dp_tlm_emit (l->tlm.ctx, l->tlm.id_locked, (double)l->lock.locked);
   /* The sampling phase this steering produced. 0 when the geometry was bound
-     by hand and there is no stage to read (see ratesync_loop_t::term). */
+     by hand and there is no stage to read (see dp_ratesync_loop_t::term). */
   dp_tlm_emit (l->tlm.ctx, l->tlm.id_mu,
                l->term ? dp_resamp_get_ctrl_acc (l->term) : 0.0);
   if (l->tlm.filter_ctx) /* dp_ratesync_loop_set_filter_telemetry() */
@@ -339,7 +339,7 @@ dp_ratesync_loop_tlm_flush (const ratesync_loop_t *l)
 }
 
 int
-dp_ratesync_loop_set_filter_telemetry (ratesync_loop_t *l, dp_tlm_t *tlm,
+dp_ratesync_loop_set_filter_telemetry (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
                                        const char *prefix, uint32_t decim)
 {
   l->tlm.filter_ctx = NULL;
@@ -361,7 +361,7 @@ dp_ratesync_loop_set_filter_telemetry (ratesync_loop_t *l, dp_tlm_t *tlm,
 }
 
 int
-dp_ratesync_loop_set_telemetry (ratesync_loop_t *l, dp_tlm_t *tlm,
+dp_ratesync_loop_set_telemetry (dp_ratesync_loop_t *l, dp_tlm_t *tlm,
                                 const char *prefix, uint32_t decim)
 {
   if (!tlm) /* detach: probe sites revert to the single-branch cost */
@@ -410,22 +410,22 @@ dp_ratesync_loop_set_telemetry (ratesync_loop_t *l, dp_tlm_t *tlm,
         had_lock, miss_run, seed_left, avgs */
 
 size_t
-dp_ratesync_loop_state_bytes (const ratesync_loop_t *l)
+dp_ratesync_loop_state_bytes (const dp_ratesync_loop_t *l)
 {
   return sizeof (dp_state_hdr_t) + DP_RS_DOUBLES * sizeof (double)
          + DP_RS_U64S * sizeof (uint64_t) + sizeof (uint64_t) /* lock_count */
-         + (RATESYNC_MAX_M / 2 + 1 + 1)
+         + (DP_RATESYNC_MAX_M / 2 + 1 + 1)
                * sizeof (float _Complex) /* ring+prev */
          + dp_lockdet_state_bytes (&l->lock)
          + dp_loop_filter_state_bytes (&l->lf);
 }
 
 void
-dp_ratesync_loop_get_state (const ratesync_loop_t *l, void *blob)
+dp_ratesync_loop_get_state (const dp_ratesync_loop_t *l, void *blob)
 {
   const size_t total = dp_ratesync_loop_state_bytes (l);
   dp_writer_t  w     = dp_writer_init (blob, total);
-  dp_w_hdr (&w, RATESYNC_LOOP_STATE_MAGIC, RATESYNC_LOOP_STATE_VERSION, total);
+  dp_w_hdr (&w, DP_RATESYNC_LOOP_STATE_MAGIC, DP_RATESYNC_LOOP_STATE_VERSION, total);
   /* The detector is a reject key: construct-time config that changes what
      every other field means (an error from the other detector, a loop
      state settled under it), so it is packed to be checked, not restored. */
@@ -453,11 +453,11 @@ dp_ratesync_loop_get_state (const ratesync_loop_t *l, void *blob)
 }
 
 int
-dp_ratesync_loop_set_state (ratesync_loop_t *l, const void *blob)
+dp_ratesync_loop_set_state (dp_ratesync_loop_t *l, const void *blob)
 {
   const size_t total = dp_ratesync_loop_state_bytes (l);
-  int          rc = dp_state_validate (blob, total, RATESYNC_LOOP_STATE_MAGIC,
-                                       RATESYNC_LOOP_STATE_VERSION);
+  int          rc = dp_state_validate (blob, total, DP_RATESYNC_LOOP_STATE_MAGIC,
+                                       DP_RATESYNC_LOOP_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
 
@@ -467,7 +467,7 @@ dp_ratesync_loop_set_state (ratesync_loop_t *l, const void *blob)
      be written first, and a refused child left them holding the blob's
      values. The copy keeps every field the blob does not carry (the
      configuration), and the loop filter's own slot is restored in place. */
-  ratesync_loop_t n = *l;
+  dp_ratesync_loop_t n = *l;
   dp_reader_t     r = dp_reader_init (blob, total);
   r.off             = sizeof (dp_state_hdr_t);
   if (dp_r_u64 (&r) != (uint64_t)l->ted)
@@ -489,8 +489,8 @@ dp_ratesync_loop_set_state (ratesync_loop_t *l, const void *blob)
   /* A state this loop does not reach: one the enum does not have, a state
      other than tracking on a loop whose owner does not acquire, or more of
      a seed left than a seed starts with. */
-  if (st > (uint64_t)RATESYNC_COASTING
-      || (!l->acquires && st != (uint64_t)RATESYNC_TRACKING)
+  if (st > (uint64_t)DP_RATESYNC_COASTING
+      || (!l->acquires && st != (uint64_t)DP_RATESYNC_TRACKING)
       || sl > 2u * (uint64_t)l->m)
     return DP_ERR_INVALID;
   n.state      = (int)st;
@@ -517,7 +517,7 @@ dp_ratesync_loop_set_state (ratesync_loop_t *l, const void *blob)
 int
 dp_ratesync_m_ok (size_t m)
 {
-  return m >= 2u && m <= (size_t)RATESYNC_MAX_M && (m & 1u) == 0u;
+  return m >= 2u && m <= (size_t)DP_RATESYNC_MAX_M && (m & 1u) == 0u;
 }
 
 dp_ratesync_state_t *
@@ -528,9 +528,9 @@ dp_ratesync_create (double sps, int pulse, double beta, size_t span, size_t m,
   if (!(beta >= 0.0) || !(beta <= 1.0) || span < 1 || !dp_ratesync_m_ok (m)
       || num_phases < 2u || (num_phases & (num_phases - 1u)) != 0u
       || !dp_loop_filter_params_ok (bn, zeta, 1.0)
-      || (pulse != RATESYNC_PULSE_IANDD && pulse != RATESYNC_PULSE_RRC)
-      || (ted != RATESYNC_TED_GARDNER && ted != RATESYNC_TED_DTTL
-          && ted != RATESYNC_TED_DTTL_INPHASE))
+      || (pulse != DP_RATESYNC_PULSE_IANDD && pulse != DP_RATESYNC_PULSE_RRC)
+      || (ted != DP_RATESYNC_TED_GARDNER && ted != DP_RATESYNC_TED_DTTL
+          && ted != DP_RATESYNC_TED_DTTL_INPHASE))
     return NULL;
   /* rate = m/sps must not exceed 1: the terminal stage is a decimator here,
      and asking it to interpolate would let one input emit several strobes,
@@ -559,11 +559,11 @@ dp_ratesync_create (double sps, int pulse, double beta, size_t span, size_t m,
       return NULL;
     }
   /* One strobe per input (doppler#3289): the steered rate is held at
-     ratesync_rate_bound(m), the derivation there. The nominal rate is under
+     dp_ratesync_rate_bound(m), the derivation there. The nominal rate is under
      it (measured: at most 0.71 of it, every even m, sps from m to 512 on a
      fine grid, doppler#3408), so only a transient meets it;
      dp_ratesync_loop_bind_cascade() asserts that. */
-  s->mf->ctrl_rate_max = ratesync_rate_bound (m);
+  s->mf->ctrl_rate_max = dp_ratesync_rate_bound (m);
 
   dp_ratesync_loop_init (&s->loop, sps, m, bn, zeta, ted);
   dp_ratesync_loop_bind_cascade (&s->loop, s->mf);
@@ -605,7 +605,7 @@ dp_ratesync_reset (dp_ratesync_state_t *state)
 
 /* The seed, for the caller's call and the built-in acquisition's. */
 int
-dp_ratesync_loop_seed_eye (ratesync_loop_t *l, double decim, double t_next,
+dp_ratesync_loop_seed_eye (dp_ratesync_loop_t *l, double decim, double t_next,
                            double eye, double rate, int set_rate)
 {
   if (!isfinite (eye) || !l->term || (set_rate && !(fabs (rate) < 0.5)))
@@ -650,7 +650,7 @@ dp_ratesync_acquire_block (dp_timing_est_state_t *est, size_t symbols,
       *run    = 1;
     }
   dp_timing_est_push (est, &x, 1);
-  if (est->blk_n < (uint64_t)symbols * (uint64_t)TIMING_EST_MATCHED_SPS)
+  if (est->blk_n < (uint64_t)symbols * (uint64_t)DP_TIMING_EST_MATCHED_SPS)
     return 0;
   dp_timing_estimate_t e = dp_timing_est_finish (est);
   if (!(e.quality >= quality))
@@ -726,21 +726,21 @@ dp_ratesync_steps (dp_ratesync_state_t *state, const float _Complex *x,
   size_t n = 0;
   /* Specialise on the configured detector so the branch folds away, exactly
      as dp_symsync_steps does. */
-  if (state->loop.ted == RATESYNC_TED_DTTL)
+  if (state->loop.ted == DP_RATESYNC_TED_DTTL)
     {
       for (size_t i = 0; i < x_len && n < max_out; i++)
-        if (ratesync_step_ted (state, x[i], &out[n], RATESYNC_TED_DTTL))
+        if (dp_ratesync_step_ted (state, x[i], &out[n], DP_RATESYNC_TED_DTTL))
           {
             n++;
             if (state->loop.tlm.ctx)
               dp_ratesync_loop_tlm_flush (&state->loop);
           }
     }
-  else if (state->loop.ted == RATESYNC_TED_DTTL_INPHASE)
+  else if (state->loop.ted == DP_RATESYNC_TED_DTTL_INPHASE)
     {
       for (size_t i = 0; i < x_len && n < max_out; i++)
-        if (ratesync_step_ted (state, x[i], &out[n],
-                               RATESYNC_TED_DTTL_INPHASE))
+        if (dp_ratesync_step_ted (state, x[i], &out[n],
+                               DP_RATESYNC_TED_DTTL_INPHASE))
           {
             n++;
             if (state->loop.tlm.ctx)
@@ -750,7 +750,7 @@ dp_ratesync_steps (dp_ratesync_state_t *state, const float _Complex *x,
   else
     {
       for (size_t i = 0; i < x_len && n < max_out; i++)
-        if (ratesync_step_ted (state, x[i], &out[n], RATESYNC_TED_GARDNER))
+        if (dp_ratesync_step_ted (state, x[i], &out[n], DP_RATESYNC_TED_GARDNER))
           {
             n++;
             if (state->loop.tlm.ctx)
@@ -779,7 +779,7 @@ dp_ratesync_get_settle_time (const dp_ratesync_state_t *state)
   /* One attempt ahead of the loop: the estimator's lead-in on its own
      clock, the block, and the two symbols a seed keeps the loop open. */
   if (state->acq_symbols)
-    t += (double)state->est->lead / TIMING_EST_MATCHED_SPS
+    t += (double)state->est->lead / DP_TIMING_EST_MATCHED_SPS
          + (double)state->acq_symbols + 2.0;
   return t;
 }
@@ -869,7 +869,7 @@ dp_ratesync_get_state (const dp_ratesync_state_t *state, void *blob)
 {
   const size_t total = dp_ratesync_state_bytes (state);
   dp_writer_t  w     = dp_writer_init (blob, total);
-  dp_w_hdr (&w, RATESYNC_STATE_MAGIC, RATESYNC_STATE_VERSION, total);
+  dp_w_hdr (&w, DP_RATESYNC_STATE_MAGIC, DP_RATESYNC_STATE_VERSION, total);
   dp_w_u64 (&w, state->in_count);
   dp_w_u64 (&w, state->term_in);
   dp_w_u64 (&w, state->acq_origin);
@@ -889,8 +889,8 @@ int
 dp_ratesync_set_state (dp_ratesync_state_t *state, const void *blob)
 {
   const size_t total = dp_ratesync_state_bytes (state);
-  int          rc    = dp_state_validate (blob, total, RATESYNC_STATE_MAGIC,
-                                          RATESYNC_STATE_VERSION);
+  int          rc    = dp_state_validate (blob, total, DP_RATESYNC_STATE_MAGIC,
+                                          DP_RATESYNC_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
 

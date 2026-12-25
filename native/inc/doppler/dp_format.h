@@ -67,16 +67,16 @@ extern "C"
    */
   typedef enum
   {
-    CI8  = DP_FMT ('C', 'B'), /**< int8_t I/Q    (2 bytes/sample).  */
-    CI16 = DP_FMT ('C', 'I'), /**< int16_t I/Q   (4 bytes/sample).  */
-    CI32 = DP_FMT ('C', 'L'), /**< int32_t I/Q   (8 bytes/sample).  */
-    CF32 = DP_FMT ('C', 'F'), /**< float I/Q     (8 bytes/sample).  */
-    CF64 = DP_FMT ('C', 'D'), /**< double I/Q    (16 bytes/sample). */
-    SI8  = DP_FMT ('S', 'B'), /**< int8_t real   (1 byte/sample).   */
-    SI16 = DP_FMT ('S', 'I'), /**< int16_t real  (2 bytes/sample).  */
-    SI32 = DP_FMT ('S', 'L'), /**< int32_t real  (4 bytes/sample).  */
-    SF32 = DP_FMT ('S', 'F'), /**< float real    (4 bytes/sample).  */
-    SF64 = DP_FMT ('S', 'D'), /**< double real   (8 bytes/sample).  */
+    DP_CI8  = DP_FMT ('C', 'B'), /**< int8_t I/Q    (2 bytes/sample).  */
+    DP_CI16 = DP_FMT ('C', 'I'), /**< int16_t I/Q   (4 bytes/sample).  */
+    DP_CI32 = DP_FMT ('C', 'L'), /**< int32_t I/Q   (8 bytes/sample).  */
+    DP_CF32 = DP_FMT ('C', 'F'), /**< float I/Q     (8 bytes/sample).  */
+    DP_CF64 = DP_FMT ('C', 'D'), /**< double I/Q    (16 bytes/sample). */
+    DP_SI8  = DP_FMT ('S', 'B'), /**< int8_t real   (1 byte/sample).   */
+    DP_SI16 = DP_FMT ('S', 'I'), /**< int16_t real  (2 bytes/sample).  */
+    DP_SI32 = DP_FMT ('S', 'L'), /**< int32_t real  (4 bytes/sample).  */
+    DP_SF32 = DP_FMT ('S', 'F'), /**< float real    (4 bytes/sample).  */
+    DP_SF64 = DP_FMT ('S', 'D'), /**< double real   (8 bytes/sample).  */
   } dp_sample_type_t;
 
   /**
@@ -102,25 +102,25 @@ extern "C"
   {
     switch (type)
       {
-      case CI8:
+      case DP_CI8:
         return 2u * sizeof (int8_t);
-      case CI16:
+      case DP_CI16:
         return 2u * sizeof (int16_t);
-      case CI32:
+      case DP_CI32:
         return 2u * sizeof (int32_t);
-      case CF32:
+      case DP_CF32:
         return 2u * sizeof (float);
-      case CF64:
+      case DP_CF64:
         return 2u * sizeof (double);
-      case SI8:
+      case DP_SI8:
         return sizeof (int8_t);
-      case SI16:
+      case DP_SI16:
         return sizeof (int16_t);
-      case SI32:
+      case DP_SI32:
         return sizeof (int32_t);
-      case SF32:
+      case DP_SF32:
         return sizeof (float);
-      case SF64:
+      case DP_SF64:
         return sizeof (double);
       default:
         return 0u;
@@ -174,23 +174,23 @@ extern "C"
   {
     switch (type)
       {
-      case CI8:
+      case DP_CI8:
         return 128.0;
-      case CI16:
+      case DP_CI16:
         return 32768.0;
-      case CI32:
+      case DP_CI32:
         return 2147483648.0;
-      case CF32:
-      case CF64:
+      case DP_CF32:
+      case DP_CF64:
         return 1.0;
-      case SI8:
+      case DP_SI8:
         return 128.0;
-      case SI16:
+      case DP_SI16:
         return 32768.0;
-      case SI32:
+      case DP_SI32:
         return 2147483648.0;
-      case SF32:
-      case SF64:
+      case DP_SF32:
+      case DP_SF64:
         return 1.0;
       default:
         return 0.0;

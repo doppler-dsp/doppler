@@ -3,7 +3,7 @@
  * @brief Real-input halfband 2:1 decimator with an fs/4 shift: F32 in, CF32
  *        out (adapter over hbdecim_r2c_core).
  *
- * Thin adapter over hbdecim_r2c_state_t, the real-input sibling of
+ * Thin adapter over dp_hbdecim_r2c_state_t, the real-input sibling of
  * HalfbandDecimator: one step takes a real ADC stream at fs to complex
  * baseband at fs/2, with the band centred at fs/4 landing at DC
  * (Architecture D2, docs/design/ddc.md). The fs/4 mix is folded into the
@@ -30,9 +30,9 @@ extern "C"
 {
 #endif
 
-  /** HalfbandDecimatorR2C state: an alias of hbdecim_r2c_state_t, so every
+  /** HalfbandDecimatorR2C state: an alias of dp_hbdecim_r2c_state_t, so every
    *  function here forwards to the dp_hbdecim_r2c_* leaf unchanged. */
-  typedef hbdecim_r2c_state_t dp_HalfbandDecimatorR2C_state_t;
+  typedef dp_hbdecim_r2c_state_t dp_HalfbandDecimatorR2C_state_t;
 
   /* ------------------------------------------------------------------ */
   /* Lifecycle                                                           */

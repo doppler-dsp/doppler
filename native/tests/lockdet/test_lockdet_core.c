@@ -280,8 +280,8 @@ main (void)
         = sizeof (dp_state_hdr_t) + offsetof (dp_lockdet_state_t, locked);
     const int bad_locked[] = { 7, -1, 2 };
     for (size_t i = 0; i < sizeof bad_locked / sizeof *bad_locked; i++)
-      DP_STATE_FORGE_TEST (dp_lockdet, d, LOCKDET_STATE_MAGIC,
-                           LOCKDET_STATE_VERSION, lk, &bad_locked[i],
+      DP_STATE_FORGE_TEST (dp_lockdet, d, DP_LOCKDET_STATE_MAGIC,
+                           DP_LOCKDET_STATE_VERSION, lk, &bad_locked[i],
                            sizeof bad_locked[i]);
 
     /* The all-zero state is a state: an embedding holds it until its init

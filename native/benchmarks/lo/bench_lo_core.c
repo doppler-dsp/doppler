@@ -1,7 +1,7 @@
 /* bench_lo_core.c — the integer-NCO carrier oscillator.
  *
  * Benchmarks the three ways to generate a phasor stream, and one to use it:
- *   step   — inline single-sample lo_step()      (tracking-loop hot path)
+ *   step   — inline single-sample dp_lo_step()      (tracking-loop hot path)
  *   steps  — block dp_lo_steps()                     (bulk synthesis, SIMD)
  *   mix_down — a block times the conjugate LO    (a DSSS code period)
  *   cexpf  — double-phase accumulator + cexpf()   (the baseline lo replaces)
@@ -47,20 +47,20 @@ main (void)
   printf ("=== lo benchmark ===\n");
   printf ("block = %d samples,  %d iterations\n\n", BENCH_N, ITERATIONS);
 
-  /* --- step: inline single-sample lo_step() (the loop hot path) --- */
+  /* --- step: inline single-sample dp_lo_step() (the loop hot path) --- */
   {
     dp_lo_state_t  s;
     volatile float sink = 0.0f;
     dp_lo_init (&s, 0.123);
     for (int i = 0; i < 16; i++)
-      sink += crealf (lo_step (&s)); /* warmup */
+      sink += crealf (dp_lo_step (&s)); /* warmup */
 
     double times[ITERATIONS];
     for (int r = 0; r < ITERATIONS; r++)
       {
         t0 = jm_bench_now_ns ();
         for (int i = 0; i < BENCH_N; i++)
-          out[i] = lo_step (&s);
+          out[i] = dp_lo_step (&s);
         t1 = jm_bench_now_ns ();
         sink += crealf (out[BENCH_N - 1]);
         times[r] = jm_bench_elapsed_sec (t0, t1);

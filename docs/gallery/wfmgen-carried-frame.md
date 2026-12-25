@@ -1,5 +1,5 @@
 ---
-description: "wfm_source_t.frame: a source carries the description a caller built, so a layout no flag spells reaches the samples; --acq-code, --sync and --crc build one through dp_wfm_frame_fixed()"
+description: "dp_wfm_source_t.frame: a source carries the description a caller built, so a layout no flag spells reaches the samples; --acq-code, --sync and --crc build one through dp_wfm_frame_fixed()"
 ---
 
 # A Frame You Built, Generated
@@ -8,10 +8,10 @@ wfmgen frames a waveform two ways, and they are not two representations.
 `--acq-code`, `--sync` and `--crc` spell **one** frame, the common
 `[preamble × reps | sync | payload | crc]`. Everything else — a field of
 your own at a position you choose, a coding stage, a CCSDS CADU — is a
-[`wfm_frame_desc_t`](ccsds-link.md): fields in wire order, stages with the
+[`dp_wfm_frame_desc_t`](ccsds-link.md): fields in wire order, stages with the
 span each covers.
 
-`wfm_source_t.frame` is the way in. Point a source at a description and that
+`dp_wfm_source_t.frame` is the way in. Point a source at a description and that
 description **is** the frame. `wfmgen --frame FILE` and a scene's `"frame"`
 key reach the same member.
 
@@ -44,36 +44,36 @@ main (void)
   for (unsigned i = 0; i < 24u; i++)
     payload[i] = (uint8_t)((i * 7u + 1u) & 1u);
 
-  wfm_seq_t h = { 0 }, p = { 0 };
-  h.kind = WFM_SEQ_LITERAL, h.bits = hdr, h.len = 16u;
-  p.kind = WFM_SEQ_LITERAL, p.bits = payload, p.len = 24u;
+  dp_wfm_seq_t h = { 0 }, p = { 0 };
+  h.kind = DP_WFM_SEQ_LITERAL, h.bits = hdr, h.len = 16u;
+  p.kind = DP_WFM_SEQ_LITERAL, p.bits = payload, p.len = 24u;
 
   /* Fields in WIRE order; the stage names the span it covers. The cover
      reaches the derived field, which is what wires that field's producer --
      so a CRC's position and the fact that a CRC produces it are one
      declaration rather than two that can disagree. */
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   memset (&d, 0, sizeof d);
   if (dp_wfm_frame_add_field (&d, "hdr", &h, 0u) < 0
       || dp_wfm_frame_add_field (&d, "payload", &p, 0u) < 0
-      || dp_wfm_frame_add_derived (&d, "crc", WFM_FRAME_CRC_BITS) < 0
-      || dp_wfm_frame_add_stage (&d, WFM_STAGE_CRC16, "payload", "crc") < 0)
+      || dp_wfm_frame_add_derived (&d, "crc", DP_WFM_FRAME_CRC_BITS) < 0
+      || dp_wfm_frame_add_stage (&d, DP_WFM_STAGE_CRC16, "payload", "crc") < 0)
     return 1;
 
   /* One source, carrying it. The description is the whole frame -- fixed
      bits here, sent once. A payload that changes frame to frame is a
      data:LEN field instead, filled from the source's `data`. */
-  wfm_source_t src = { 0 };
-  src.type = WFM_SYNTH_BITS;
+  dp_wfm_source_t src = { 0 };
+  src.type = DP_WFM_SYNTH_BITS;
   src.modulation = 1; /* bpsk */
   src.sps = (int)SPS;
-  src.snr = WFM_SYNTH_SNR_CLEAN; /* no AWGN, so the checks are equalities */
+  src.snr = DP_WFM_SYNTH_SNR_CLEAN; /* no AWGN, so the checks are equalities */
   src.snr_mode = 1;
   src.frame = &d;
   if (dp_wfm_source_error (&src) != NULL)
     return 1;
 
-  wfm_segment_t seg = { 0 };
+  dp_wfm_segment_t seg = { 0 };
   seg.sources = &src;
   seg.n_sources = 1u;
   seg.fs = 1.0e6; /* no num_samples: the frame sets the run, NS samples */
@@ -114,18 +114,18 @@ Three things, none of which a flag offers:
 sync word and a payload, in that order. `hdr` above is neither of the first
 two and sits ahead of the payload because the description says so.
 
-**A cover that is named, not counted.** `dp_wfm_frame_add_stage(&d, WFM_STAGE_CRC16, "payload", "crc")` says what three integers used to. The
+**A cover that is named, not counted.** `dp_wfm_frame_add_stage(&d, DP_WFM_STAGE_CRC16, "payload", "crc")` says what three integers used to. The
 header is deliberately *outside* the CRC's cover — a receiver has to find the
 header before it can check anything — and that choice is one argument, not an
 offset arithmetic exercise.
 
-**A kind that is open.** `wfm_stage_kind_t` stops at `WFM_STAGE_USER = 0x1000`; above that the kinds are yours, and the kernel comes in through
-`wfm_frame_ops_t`. A transform doppler has never heard of is a stage, not a
+**A kind that is open.** `dp_wfm_stage_kind_t` stops at `DP_WFM_STAGE_USER = 0x1000`; above that the kinds are yours, and the kernel comes in through
+`dp_wfm_frame_ops_t`. A transform doppler has never heard of is a stage, not a
 pull request against a header — and the table **extends** the built-ins, so
 supplying one kind does not mean restating the CRC.
 
 That is the claim this page rested most weight on and demonstrated least, so
-§6 of the example below now runs it: a whitener at `WFM_STAGE_USER + 1`, its
+§6 of the example below now runs it: a whitener at `DP_WFM_STAGE_USER + 1`, its
 kernel supplied through a one-entry table. Without the kernel the assembly is
 **refused** — never a silent skip, because a stage that quietly did not run
 produces a frame that still assembles, still decodes against itself, and syncs

@@ -28,7 +28,7 @@ class Wlan:
         which are then left at `auto`. 0 (the default) gives none, and with no
         pair either the rate is 36 Mb/s. The object holds no clocking: the same
         PPDU played at 10 or 5 MHz carries the rate halved or quartered.
-    window : int, default WLAN_WINDOW_STANDARD
+    window : int, default DP_WLAN_WINDOW_STANDARD
         The default is 100 ns, `2 * oversample` samples; 0 is no window.
         Otherwise the window length in samples at the OUTPUT rate, 0 to 80
         times `oversample`: the cross-fade at each OFDM symbol boundary of the
@@ -149,7 +149,7 @@ class Wlan:
         Parameters
         ----------
         n_in : int
-            PSDU octets, 1 to WLAN_PSDU_MAX.
+            PSDU octets, 1 to DP_WLAN_PSDU_MAX.
 
         Returns
         -------
@@ -172,7 +172,7 @@ class Wlan:
         Parameters
         ----------
         psdu_len : int
-            PSDU octets, 1 to WLAN_PSDU_MAX.
+            PSDU octets, 1 to DP_WLAN_PSDU_MAX.
         out : npt.NDArray[np.uint8] | None
             Optional pre-allocated output buffer. When given, the result is
             written into it and the returned array is a view of exactly the
@@ -205,12 +205,12 @@ class Wlan:
         """
 
     def signal_bits_max_out(self) -> int:
-        """The capacity dp_wlan_signal_bits_why() needs: WLAN_SIG_BITS.
+        """The capacity dp_wlan_signal_bits_why() needs: DP_WLAN_SIG_BITS.
 
         Returns
         -------
         int
-            WLAN_SIG_BITS.
+            DP_WLAN_SIG_BITS.
         """
 
     def data_bits(
@@ -274,7 +274,7 @@ class Wlan:
         Returns
         -------
         int
-            Bits, or 0 for a length outside 1 to WLAN_PSDU_MAX.
+            Bits, or 0 for a length outside 1 to DP_WLAN_PSDU_MAX.
         """
 
     def map(
@@ -400,7 +400,7 @@ class Wlan:
         Returns
         -------
         int
-            Points, or 0 for a length outside 1 to WLAN_PSDU_MAX.
+            Points, or 0 for a length outside 1 to DP_WLAN_PSDU_MAX.
         """
 
     def mpdu(
@@ -420,7 +420,7 @@ class Wlan:
         With no header the body is taken as an MPDU that lacks its FCS and the
         result is the body and its FCS, which is also what an empty header
         gives in data mode, so "no header" and "an empty header" are one
-        result. There is no way to ask for the body unchanged: WLAN_MAC_NONE is
+        result. There is no way to ask for the body unchanged: DP_WLAN_MAC_NONE is
         the body itself. The MPDU does not depend on the rate; it is on the
         object so a caller builds a frame and renders it with one handle.
 
@@ -437,7 +437,7 @@ class Wlan:
         Returns
         -------
         NDArray[np.uint8]
-            The octets written, or -1 if the MPDU is 0 or above WLAN_PSDU_MAX
+            The octets written, or -1 if the MPDU is 0 or above DP_WLAN_PSDU_MAX
             octets or max_out is short.
 
         Raises
@@ -465,7 +465,7 @@ class Wlan:
         """
 
     def mpdu_max_out(self, n_in: int, /) -> int:
-        """The capacity dp_wlan_mpdu_why() needs: WLAN_PSDU_MAX, the longest
+        """The capacity dp_wlan_mpdu_why() needs: DP_WLAN_PSDU_MAX, the longest
         PSDU.
 
         Parameters
@@ -476,7 +476,7 @@ class Wlan:
         Returns
         -------
         int
-            WLAN_PSDU_MAX.
+            DP_WLAN_PSDU_MAX.
         """
 
     def n_sym(self, psdu_len: int) -> int:
@@ -487,12 +487,12 @@ class Wlan:
         Parameters
         ----------
         psdu_len : int
-            Octets, 1 to WLAN_PSDU_MAX.
+            Octets, 1 to DP_WLAN_PSDU_MAX.
 
         Returns
         -------
         int
-            The symbol count, or 0 for a length of 0 or above WLAN_PSDU_MAX.
+            The symbol count, or 0 for a length of 0 or above DP_WLAN_PSDU_MAX.
 
         Examples
         --------

@@ -94,9 +94,9 @@ make_layout (uint32_t window, double scale)
   const cf pol[3] = { 1.0f, -1.0f, 2.0f * I };
   MUST (add_cls (o, 8u, MAP8, 8u, 0u, 2u, window, scale, NULL, 0u, 2u, pol, 3u)
         == 0);
-  MUST (dp_ofdm_add_fixed (o, 0u, OFDM_ALL_PHASES, 3, 1.0 * I) == 0);
+  MUST (dp_ofdm_add_fixed (o, 0u, DP_OFDM_ALL_PHASES, 3, 1.0 * I) == 0);
   MUST (dp_ofdm_add_fixed (o, 0u, 1u, -1, 2.0) == 0);
-  MUST (dp_ofdm_add_run (o, 0u, 4u, OFDM_CP_DEFAULT, 1u, 0u) == 0);
+  MUST (dp_ofdm_add_run (o, 0u, 4u, DP_OFDM_CP_DEFAULT, 1u, 0u) == 0);
   MUST (dp_ofdm_add_run (o, 0u, 2u, 0u, 0u, 1u) == 1);
   return o;
 }
@@ -262,7 +262,7 @@ key_base (key_layout_t *q)
   for (int r = 0; r < 3; r++)
     {
       q->r[r].count = r ? 2u : 4u;
-      q->r[r].cp    = OFDM_CP_DEFAULT;
+      q->r[r].cp    = DP_OFDM_CP_DEFAULT;
     }
 }
 
@@ -419,16 +419,16 @@ main (void)
                   "k at n_fft/2 (the top is n_fft/2 - 1)");
     DP_CHECK (dp_ofdm_add_fixed (o, 0u, 0u, -4, 1.0) == 0);
     DP_CHECK (dp_ofdm_add_fixed (o, 0u, 0u, 3, 1.0) == 0);
-    DP_CHECK_MSG (dp_ofdm_add_run (o, 1u, 1u, OFDM_CP_DEFAULT, 0u, 0u) < 0,
+    DP_CHECK_MSG (dp_ofdm_add_run (o, 1u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) < 0,
                   "a run of a class that does not exist");
-    DP_CHECK_MSG (dp_ofdm_add_run (o, 0u, 0u, OFDM_CP_DEFAULT, 0u, 0u) < 0,
+    DP_CHECK_MSG (dp_ofdm_add_run (o, 0u, 0u, DP_OFDM_CP_DEFAULT, 0u, 0u) < 0,
                   "a run of no OFDM symbols");
-    DP_CHECK_MSG (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 2u) < 0,
+    DP_CHECK_MSG (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 2u) < 0,
                   "a first phase at or past the period");
     DP_CHECK_MSG (dp_ofdm_add_run (o, 0u, 1u, 9u, 0u, 0u) < 0,
                   "a per-run prefix longer than the body");
     DP_CHECK_MSG (dp_ofdm_check (o) < 0, "a layout with no run does not seal");
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     DP_CHECK (dp_ofdm_check (o) == 0);
     DP_CHECK_MSG (dp_ofdm_check (o) == 0, "sealing again is idempotent");
     DP_CHECK_MSG (dp_ofdm_add_fixed (o, 0u, 0u, 1, 1.0) == 0 && !o->sealed,
@@ -445,9 +445,9 @@ main (void)
     DP_REQUIRE (
         add_cls (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0, NULL, 0u, 2u, NULL, 0u)
         == 0);
-    DP_REQUIRE (dp_ofdm_add_fixed (o, 0u, OFDM_ALL_PHASES, 2, 1.0) == 0);
+    DP_REQUIRE (dp_ofdm_add_fixed (o, 0u, DP_OFDM_ALL_PHASES, 2, 1.0) == 0);
     DP_REQUIRE (dp_ofdm_add_fixed (o, 0u, 1u, 2, 1.0) == 0);
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     DP_CHECK_MSG (dp_ofdm_check (o) < 0,
                   "an all-phase entry and a phase entry on one subcarrier");
     DP_CHECK (dp_ofdm_points_remaining (o) == 0);
@@ -484,7 +484,7 @@ main (void)
         == 0);
     DP_CHECK (dp_ofdm_check_why (o, &why) < 0);
     DP_CHECK_MSG (why && strstr (why, "no run"), "no run: says so");
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     why = "unset";
     DP_CHECK_MSG (dp_ofdm_check_why (o, &why) == 0 && why
                       && strcmp (why, "unset") == 0,
@@ -508,9 +508,9 @@ main (void)
     DP_REQUIRE (
         add_cls (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0, NULL, 0u, 2u, NULL, 0u)
         == 0);
-    DP_REQUIRE (dp_ofdm_add_fixed (o, 0u, OFDM_ALL_PHASES, 2, 1.0) == 0);
+    DP_REQUIRE (dp_ofdm_add_fixed (o, 0u, DP_OFDM_ALL_PHASES, 2, 1.0) == 0);
     DP_REQUIRE (dp_ofdm_add_fixed (o, 0u, 1u, 2, 1.0) == 0);
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     DP_CHECK (dp_ofdm_check_why (o, &why) < 0);
     DP_CHECK_MSG (why && strstr (why, "one subcarrier"),
                   "two fixed entries on one subcarrier: says so");
@@ -582,7 +582,7 @@ main (void)
     DP_REQUIRE (
         add_cls (o, 4u, map4, 4u, 10u, 3u, 0u, 1.0, NULL, 0u, 1u, NULL, 0u)
         == 0);
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     const cf one = 1.0f;
     cf       out[13];
     DP_REQUIRE (dp_ofdm_modulate (o, &one, 1, out, 13) == 13);
@@ -609,7 +609,7 @@ main (void)
         add_cls (o, 8u, MAP8, 8u, 0u, 0u, 0u, 0.25, gain, 8u, 1u, pol, 3u)
         == 0);
     DP_REQUIRE (dp_ofdm_add_fixed (o, 0u, 0u, 2, 1.0) == 0);
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 4u, OFDM_CP_DEFAULT, 2u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 4u, DP_OFDM_CP_DEFAULT, 2u, 0u) == 0);
     cf pts[20], out[32];
     fill_points (pts, 20);
     DP_REQUIRE (dp_ofdm_points_remaining (o) == 20);
@@ -649,7 +649,7 @@ main (void)
     DP_REQUIRE (
         add_cls (o, 4u, map4, 4u, 0u, 0u, 2u, 1.0, NULL, 0u, 1u, NULL, 0u)
         == 0);
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 2u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 2u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     const cf pts[2] = { 1.0f, I };
     cf       out[8], tail[2];
     DP_REQUIRE (dp_ofdm_modulate (o, pts, 2, out, 8) == 8);
@@ -686,7 +686,7 @@ main (void)
     DP_REQUIRE (
         add_cls (o, 4u, map4, 4u, 6u, 0u, 2u, 1.0, NULL, 0u, 1u, NULL, 0u)
         == 0);
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     cf o1[6], t1[2];
     DP_REQUIRE (dp_ofdm_modulate (o, pts, 1, o1, 6) == 6);
     DP_REQUIRE (dp_ofdm_finish (o, 2, t1, 2) == 2);
@@ -706,8 +706,8 @@ main (void)
     DP_REQUIRE (
         add_cls (o, 4u, map4, 4u, 0u, 0u, 3u, 1.0, NULL, 0u, 1u, NULL, 0u)
         == 1);
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
-    DP_REQUIRE (dp_ofdm_add_run (o, 1u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 1);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 1u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 1);
     cf o2[8], t2[3];
     DP_REQUIRE (dp_ofdm_modulate (o, pts, 2, o2, 8) == 8);
     DP_REQUIRE (dp_ofdm_finish (o, 3, t2, 3) == 3);
@@ -740,7 +740,7 @@ main (void)
         DP_REQUIRE (add_cls (q, 4u, map4, 4u, 0u, 0u, pass ? 0u : 3u, 1.0,
                              NULL, 0u, 1u, NULL, 0u)
                     == 0);
-        DP_REQUIRE (dp_ofdm_add_run (q, 0u, 5u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+        DP_REQUIRE (dp_ofdm_add_run (q, 0u, 5u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
       }
     const cf same[5] = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
     cf       ow[20], on[20];
@@ -883,8 +883,8 @@ main (void)
     DP_REQUIRE (
         add_cls (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0, NULL, 0u, 1u, NULL, 0u)
         == 1);
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 2u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
-    DP_REQUIRE (dp_ofdm_add_run (o, 1u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 1);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 2u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 1u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 1);
     DP_CHECK_MSG (dp_ofdm_points_remaining (o) == 6,
                   "two training symbols take nothing, the data symbol six");
     cf pts[6], out[24];
@@ -905,7 +905,7 @@ main (void)
     DP_REQUIRE (
         add_cls (o, 12u, map12, 12u, 0u, 3u, 0u, 1.0, NULL, 0u, 1u, NULL, 0u)
         == 0);
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     cf pts[11], out[15];
     fill_points (pts, 11);
     DP_REQUIRE (dp_ofdm_modulate (o, pts, 11, out, 15) == 15);
@@ -1066,14 +1066,14 @@ main (void)
         MUST (
             add_cls (x, 8u, MAP8, 8u, 0u, 2u, 3u, 1.0, NULL, 0u, 1u, NULL, 0u)
             == 0);
-        MUST (dp_ofdm_add_run (x, 0u, 3u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+        MUST (dp_ofdm_add_run (x, 0u, 3u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
       }
-    MUST (dp_ofdm_add_run (w, 0u, 2u, OFDM_CP_DEFAULT, 0u, 0u) == 1);
+    MUST (dp_ofdm_add_run (w, 0u, 2u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 1);
     cf pts[30], whole[64], p1[64], p2[64];
     fill_points (pts, 30);
     MUST (dp_ofdm_modulate (w, pts, 30, whole, 64) == 50);
     MUST (dp_ofdm_modulate (g, pts, 18, p1, 64) == 30);
-    MUST (dp_ofdm_add_run (g, 0u, 2u, OFDM_CP_DEFAULT, 0u, 0u) == 1);
+    MUST (dp_ofdm_add_run (g, 0u, 2u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 1);
     DP_CHECK_MSG (dp_ofdm_points_remaining (g) == 12,
                   "the added run is the rest of the layout");
     MUST (dp_ofdm_modulate (g, pts + 18, 12, p2, 64) == 20);
@@ -1096,13 +1096,13 @@ main (void)
             add_cls (x, 8u, MAP8, 8u, 0u, 2u, 0u, 1.0, NULL, 0u, 3u, NULL, 0u)
             == 0);
         const int      ks[4] = { 3, -1, 2, -3 };
-        const uint32_t ph[4] = { 1u, 0u, OFDM_ALL_PHASES, 2u };
+        const uint32_t ph[4] = { 1u, 0u, DP_OFDM_ALL_PHASES, 2u };
         for (int i = 0; i < 4; i++)
           {
             const int j = pass ? 3 - i : i;
             MUST (dp_ofdm_add_fixed (x, 0u, ph[j], ks[j], 1.0 + j) == 0);
           }
-        MUST (dp_ofdm_add_run (x, 0u, 3u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+        MUST (dp_ofdm_add_run (x, 0u, 3u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
       }
     DP_CHECK_MSG (dp_ofdm_points_remaining (p) == dp_ofdm_points_remaining (q),
                   "the same pattern, entered in either order");
@@ -1143,8 +1143,8 @@ main (void)
    * here: nothing in the suite can make an allocation fail. */
   {
     /* the sentinels the docs and the Python surface name as 2**32 - 1 */
-    DP_CHECK (OFDM_ALL_PHASES == 4294967295u
-              && OFDM_CP_DEFAULT == 4294967295u);
+    DP_CHECK (DP_OFDM_ALL_PHASES == 4294967295u
+              && DP_OFDM_CP_DEFAULT == 4294967295u);
 
     /* NULL is refused everywhere it could be passed */
     dp_ofdm_destroy (NULL);
@@ -1175,7 +1175,7 @@ main (void)
     /* set_state has no position to restore into either */
     uint8_t any[256] = { 0 };
     DP_CHECK (dp_ofdm_set_state (o, any) == DP_ERR_INVALID);
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     DP_CHECK (dp_ofdm_check (o) == 0);
     DP_CHECK (dp_ofdm_modulate_max_out (o, 6u) > 0);
     DP_CHECK (dp_ofdm_modulate (o, pts, 6u, out, 64u) > 0);
@@ -1250,8 +1250,8 @@ main (void)
         MUST (add_cls (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0, gs[pass], 8u, 1u,
                        NULL, 0u)
               == 0);
-        MUST (dp_ofdm_add_fixed (o, 0u, OFDM_ALL_PHASES, 2, 1.0) == 0);
-        MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+        MUST (dp_ofdm_add_fixed (o, 0u, DP_OFDM_ALL_PHASES, 2, 1.0) == 0);
+        MUST (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
         cf pts[5], out[8];
         fill_points (pts, 5);
         MUST (dp_ofdm_modulate (o, pts, 5, out, 8) == 8);
@@ -1277,11 +1277,11 @@ main (void)
         MUST (
             add_cls (x, 8u, MAP8, 8u, 0u, 2u, 3u, 1.0, NULL, 0u, 1u, NULL, 0u)
             == 0);
-        MUST (dp_ofdm_add_run (x, 0u, 3u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+        MUST (dp_ofdm_add_run (x, 0u, 3u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
       }
     MUST (add_cls (w, 8u, MAP8, 8u, 0u, 2u, 3u, 1.0, ones, 8u, 1u, ones, 1u)
           == 1);
-    MUST (dp_ofdm_add_run (w, 1u, 2u, OFDM_CP_DEFAULT, 0u, 0u) == 1);
+    MUST (dp_ofdm_add_run (w, 1u, 2u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 1);
     cf pts[30], whole[64], p1[64], p2[64];
     fill_points (pts, 30);
     MUST (dp_ofdm_modulate (w, pts, 30, whole, 64) == 50);
@@ -1302,7 +1302,7 @@ main (void)
                   "control: a refused polarity leaves it sealed");
     DP_CHECK_MSG (dp_ofdm_add_polarity (g, 1u, ones, 1u) == 0 && !g->sealed,
                   "add_polarity re-opens it");
-    MUST (dp_ofdm_add_run (g, 1u, 2u, OFDM_CP_DEFAULT, 0u, 0u) == 1);
+    MUST (dp_ofdm_add_run (g, 1u, 2u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 1);
     DP_CHECK (dp_ofdm_points_remaining (g) == 12);
     MUST (dp_ofdm_modulate (g, pts + 18, 12, p2, 64) == 20);
     DP_CHECK_MSG (bit_equal (p1, whole, 30) && bit_equal (p2, whole + 30, 20),
@@ -1320,7 +1320,7 @@ main (void)
     dp_ofdm_reset (o);
     DP_CHECK_MSG (o->n_cls == 1 && o->n_runs == 0 && !o->sealed,
                   "reset leaves an unsealed layout as it was");
-    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    DP_REQUIRE (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     DP_CHECK (dp_ofdm_check (o) == 0);
     dp_ofdm_destroy (o);
   }
@@ -1348,27 +1348,27 @@ main (void)
 
   /* The size limits, each edge beside its neighbor. */
   {
-    static uint8_t big[OFDM_N_FFT_MAX + 1u];
+    static uint8_t big[DP_OFDM_N_FFT_MAX + 1u];
     memset (big, 1, sizeof big);
     const uint8_t    map2[2] = { 0, 1 };
     dp_ofdm_state_t *o       = dp_ofdm_create ();
     DP_CHECK_MSG (dp_ofdm_add_class (o, 2u, map2, 2u, 0u, 0u, 0u, 1.0, 1u)
                       == 0,
                   "a two-point transform is the smallest class");
-    DP_CHECK_MSG (dp_ofdm_add_class (o, OFDM_N_FFT_MAX, big, OFDM_N_FFT_MAX,
+    DP_CHECK_MSG (dp_ofdm_add_class (o, DP_OFDM_N_FFT_MAX, big, DP_OFDM_N_FFT_MAX,
                                      0u, 0u, 0u, 1.0, 1u)
                       == 1,
                   "n_fft = OFDM_N_FFT_MAX is accepted");
-    DP_CHECK_MSG (dp_ofdm_add_class (o, OFDM_N_FFT_MAX + 1u, big,
-                                     OFDM_N_FFT_MAX + 1u, 0u, 0u, 0u, 1.0, 1u)
+    DP_CHECK_MSG (dp_ofdm_add_class (o, DP_OFDM_N_FFT_MAX + 1u, big,
+                                     DP_OFDM_N_FFT_MAX + 1u, 0u, 0u, 0u, 1.0, 1u)
                       < 0,
                   "and one more is refused");
     DP_CHECK_MSG (
-        dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0, OFDM_N_PHASE_MAX)
+        dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0, DP_OFDM_N_PHASE_MAX)
             == 2,
         "n_phase = OFDM_N_PHASE_MAX is accepted");
     DP_CHECK_MSG (dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0,
-                                     OFDM_N_PHASE_MAX + 1u)
+                                     DP_OFDM_N_PHASE_MAX + 1u)
                       < 0,
                   "and one more is refused");
     /* cp = useful and window = the symbol length are accepted; one more of
@@ -1383,32 +1383,32 @@ main (void)
     DP_CHECK (dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 8u, 17u, 1.0, 1u) < 0);
     dp_ofdm_destroy (o);
 
-    /* OFDM_COUNT_MAX: runs, fixed entries, classes and the polarity length */
+    /* DP_OFDM_COUNT_MAX: runs, fixed entries, classes and the polarity length */
     o = dp_ofdm_create ();
     DP_REQUIRE (dp_ofdm_add_class (o, 2u, map2, 2u, 0u, 0u, 0u, 1.0, 1u) == 0);
     int ok = 1;
-    for (uint32_t i = 0; i < OFDM_COUNT_MAX && ok; i++)
-      ok = dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == (int)i;
+    for (uint32_t i = 0; i < DP_OFDM_COUNT_MAX && ok; i++)
+      ok = dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == (int)i;
     DP_CHECK_MSG (ok, "OFDM_COUNT_MAX runs are accepted");
-    DP_CHECK_MSG (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) < 0,
+    DP_CHECK_MSG (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) < 0,
                   "and one more is refused");
     ok = 1;
-    for (uint32_t i = 0; i < OFDM_COUNT_MAX && ok; i++)
+    for (uint32_t i = 0; i < DP_OFDM_COUNT_MAX && ok; i++)
       ok = dp_ofdm_add_fixed (o, 0u, 0u, 0, 1.0) == 0;
     DP_CHECK_MSG (ok, "OFDM_COUNT_MAX fixed entries are accepted");
     DP_CHECK_MSG (dp_ofdm_add_fixed (o, 0u, 0u, 0, 1.0) < 0,
                   "and one more is refused");
     ok = 1;
-    for (uint32_t i = 1; i < OFDM_COUNT_MAX && ok; i++)
+    for (uint32_t i = 1; i < DP_OFDM_COUNT_MAX && ok; i++)
       ok = dp_ofdm_add_class (o, 2u, map2, 2u, 0u, 0u, 0u, 1.0, 1u) == (int)i;
     DP_CHECK_MSG (ok, "OFDM_COUNT_MAX classes are accepted");
     DP_CHECK_MSG (dp_ofdm_add_class (o, 2u, map2, 2u, 0u, 0u, 0u, 1.0, 1u) < 0,
                   "and one more is refused");
-    cf *pol = calloc (OFDM_COUNT_MAX + 1u, sizeof *pol);
+    cf *pol = calloc (DP_OFDM_COUNT_MAX + 1u, sizeof *pol);
     DP_REQUIRE (pol != NULL);
-    DP_CHECK_MSG (dp_ofdm_add_polarity (o, 1u, pol, OFDM_COUNT_MAX + 1u) < 0,
+    DP_CHECK_MSG (dp_ofdm_add_polarity (o, 1u, pol, DP_OFDM_COUNT_MAX + 1u) < 0,
                   "a polarity sequence one longer than the cap is refused");
-    DP_CHECK_MSG (dp_ofdm_add_polarity (o, 1u, pol, OFDM_COUNT_MAX) == 0,
+    DP_CHECK_MSG (dp_ofdm_add_polarity (o, 1u, pol, DP_OFDM_COUNT_MAX) == 0,
                   "and one of the cap is accepted");
     free (pol);
     dp_ofdm_destroy (o);
@@ -1424,7 +1424,7 @@ main (void)
         MUST (dp_ofdm_add_class (o, 8u, none8, 8u, 0u, 0u, 0u, 1.0, 1u) == 0);
         if (pass == 0)
           MUST (dp_ofdm_add_fixed (o, 0u, 0u, 1, 1.0) == 0);
-        MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+        MUST (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
         cf       out[8];
         const cf none_pts[1] = { 0 };
         MUST (dp_ofdm_modulate (o, none_pts, 0, out, 8) == 8);
@@ -1455,7 +1455,7 @@ main (void)
         else
           MUST (dp_ofdm_add_class (o, 16u, map16, 16u, 0u, 0u, 0u, 1.0, 1u)
                 == 2);
-        MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+        MUST (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
         MUST (dp_ofdm_check (o) == 0);
         DP_CHECK_MSG (o->n_plans == (pass ? 3u : 2u),
                       pass ? "control: three lengths, three transforms"
@@ -1542,7 +1542,7 @@ main (void)
       }
     dp_ofdm_state_t *o = dp_ofdm_create ();
     MUST (dp_ofdm_add_class (o, 64u, map64, 64u, 0u, 0u, 0u, 0.125, 1u) == 0);
-    MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    MUST (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     cf out[64];
     MUST (dp_ofdm_modulate (o, pts, 64, out, 64) == 64);
     dp_ofdm_destroy (o);
@@ -1661,7 +1661,7 @@ main (void)
       dp_ofdm_state_t *o = dp_ofdm_create ();
       MUST (dp_ofdm_add_class (o, 64u, map64, 64u, 0u, cp, 0u, 0.125, 1u)
             == 0);
-      MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+      MUST (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
       const size_t got = dp_ofdm_modulate (o, pts, 64, out, 80);
       DP_CHECK_MSG ((got == 72 && bit_equal (out, out + 64, 8)) == (cp == 8),
                     "the 8-sample prefix");
@@ -1682,7 +1682,7 @@ main (void)
     cf               out[5];
     dp_ofdm_state_t *o = dp_ofdm_create ();
     MUST (dp_ofdm_add_class (o, 4u, map4, 4u, 3u, 2u, 0u, 1.0, 1u) == 0);
-    MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    MUST (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     DP_REQUIRE (dp_ofdm_modulate (o, &one, 1, out, 5) == 5);
     for (int i = 0; i < 5; i++)
       DP_CHECK_MSG (cabsf (out[i] - want[i]) < 1e-6f,
@@ -1706,8 +1706,8 @@ main (void)
         MUST (
             add_cls (o, 8u, none8, 8u, 0u, 0u, 0u, 1.0, NULL, 0u, 1u, pol, 3u)
             == 0);
-        MUST (dp_ofdm_add_fixed (o, 0u, OFDM_ALL_PHASES, 1, 1.0) == 0);
-        MUST (dp_ofdm_add_run (o, 0u, 4u, OFDM_CP_DEFAULT, off[q], 0u) == 0);
+        MUST (dp_ofdm_add_fixed (o, 0u, DP_OFDM_ALL_PHASES, 1, 1.0) == 0);
+        MUST (dp_ofdm_add_run (o, 0u, 4u, DP_OFDM_CP_DEFAULT, off[q], 0u) == 0);
         MUST (dp_ofdm_modulate (o, none, 0, out[q], 32) == 32);
         dp_ofdm_destroy (o);
       }
@@ -1742,7 +1742,7 @@ main (void)
     double           off5 = 0;
     dp_ofdm_state_t *o    = dp_ofdm_create ();
     MUST (dp_ofdm_add_class (o, 4u, map4, 4u, 0u, 2u, 6u, 1.0, 1u) == 0);
-    MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    MUST (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     DP_REQUIRE (dp_ofdm_modulate (o, &one, 1, out, 6) == 6);
     DP_REQUIRE (dp_ofdm_finish (o, 6, tail, 6) == 6);
     for (int j = 0; j < 6; j++)
@@ -1777,22 +1777,22 @@ main (void)
         fill_points (pts, 12);
         if (q == 2)
           {
-            map[1]  = OFDM_NULL;
-            map[0]  = OFDM_DATA;
+            map[1]  = DP_OFDM_NULL;
+            map[0]  = DP_OFDM_DATA;
             gain[2] = 3.0f;
             pol[1]  = I;
           }
         MUST (dp_ofdm_add_class (o, 8u, map, 8u, 0u, 2u, 0u, 1.0, 1u) == 0);
         MUST (dp_ofdm_add_subcarrier_gain (o, 0u, gain, 8u) == 0);
         MUST (dp_ofdm_add_polarity (o, 0u, pol, 2u) == 0);
-        MUST (dp_ofdm_add_fixed (o, 0u, OFDM_ALL_PHASES, 3, 1.0) == 0);
+        MUST (dp_ofdm_add_fixed (o, 0u, DP_OFDM_ALL_PHASES, 3, 1.0) == 0);
         if (q == 1)
           {
             memset (map, 0, sizeof map);
             memset (gain, 0, sizeof gain);
             memset (pol, 0, sizeof pol);
           }
-        MUST (dp_ofdm_add_run (o, 0u, 2u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+        MUST (dp_ofdm_add_run (o, 0u, 2u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
         DP_REQUIRE (dp_ofdm_modulate (o, pts, 10, out[q], 32) == 20);
         dp_ofdm_destroy (o);
       }
@@ -1809,7 +1809,7 @@ main (void)
       MUST (dp_ofdm_add_class (o, 8u, MAP8, 8u, 0u, 0u, 0u, 1.0, 2u) == 0);
       MUST (dp_ofdm_add_fixed (o, 0u, 0u, 2, 1.0) == 0);
       MUST (dp_ofdm_add_fixed (o, 0u, second, 2, 1.0) == 0);
-      MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+      MUST (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
       DP_CHECK_MSG ((dp_ofdm_check (o) < 0) == (second == 0),
                     "two fixed entries on one subcarrier in one phase");
       dp_ofdm_destroy (o);
@@ -1880,7 +1880,7 @@ main (void)
     dp_ofdm_state_t *o = dp_ofdm_create ();
     fill_points (pts, 5);
     MUST (dp_ofdm_add_class (o, 5u, map5, 5u, 0u, 0u, 0u, 1.0, 1u) == 0);
-    MUST (dp_ofdm_add_run (o, 0u, 1u, OFDM_CP_DEFAULT, 0u, 0u) == 0);
+    MUST (dp_ofdm_add_run (o, 0u, 1u, DP_OFDM_CP_DEFAULT, 0u, 0u) == 0);
     DP_REQUIRE (dp_ofdm_modulate (o, pts, 5, out, 5) == 5);
     for (int k = -2; k <= 2; k++)
       DP_CHECK_MSG (

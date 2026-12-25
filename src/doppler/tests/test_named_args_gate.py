@@ -118,9 +118,9 @@ enum {
 enum { DP_SPECTROGRAM_POWER = 0, DP_SPECTROGRAM_DB = 1 };
 /* SSOT: enum=acc_trace_mode */
 typedef enum {
-    ACC_TRACE_MEAN = 0, ACC_TRACE_EXP = 1, ACC_TRACE_MAXHOLD = 2,
-    ACC_TRACE_MINHOLD = 3
-} acc_trace_mode_t;
+    DP_ACC_TRACE_MEAN = 0, DP_ACC_TRACE_EXP = 1, DP_ACC_TRACE_MAXHOLD = 2,
+    DP_ACC_TRACE_MINHOLD = 3
+} dp_acc_trace_mode_t;
 """
 
 #: One call of every table row, each slot passed in a shape that must pass.
@@ -134,13 +134,13 @@ int main (void)
   dp_spectrogram_state_t *b = dp_spectrogram_create (8, 4, (int)w[1],
                                                      0.0f, mode);
   dp_psd_state_t *p = dp_psd_create (64, 1.0, DP_PSD_WINDOW_KAISER, 8.0f, 1,
-                                     1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                     1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
   dp_psd_state_t *q = dp_psd_create_hop (64, 1.0, win, 0.0f, 1, 1.0, 0,
-                                         ACC_TRACE_EXP, 0.5, 16);
+                                         DP_ACC_TRACE_EXP, 0.5, 16);
   dp_carrier_acq_state_t *c = dp_carrier_acq_create (
       4e6, 1e5, 0.0, 4, DP_PSD_WINDOW_HANN, 0.0f, NULL, 0, 1e-3, 0.9, 2.0,
       true, 1000);
-  dp_acc_trace_state_t *t = dp_acc_trace_create (8, ACC_TRACE_MEAN, 0.1);
+  dp_acc_trace_state_t *t = dp_acc_trace_create (8, DP_ACC_TRACE_MEAN, 0.1);
   dp_psd_kernel_t k;
   int ok = dp_psd_kernel_init (&k, 64, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0);
   printf ("dp_psd_create(%d, 0, 0, 0, 0, 0, 0, 0, 0) is no call\\n", 9);
@@ -286,14 +286,14 @@ def test_a_literal_behind_a_comment_fails(tmp_path: Path) -> None:
             " (write DP_PSD_WINDOW_BLACKMAN_HARRIS)",
         ),
         (
-            "0, ACC_TRACE_MEAN, 0.1",
+            "0, DP_ACC_TRACE_MEAN, 0.1",
             "0, 3, 0.1",
-            "a.c:9: dp_psd_create mode = 3 (write ACC_TRACE_MINHOLD)",
+            "a.c:9: dp_psd_create mode = 3 (write DP_ACC_TRACE_MINHOLD)",
         ),
         (
-            "(8, ACC_TRACE_MEAN, 0.1)",
+            "(8, DP_ACC_TRACE_MEAN, 0.1)",
             "(8, 2, 0.1)",
-            "a.c:16: dp_acc_trace_create mode = 2 (write ACC_TRACE_MAXHOLD)",
+            "a.c:16: dp_acc_trace_create mode = 2 (write DP_ACC_TRACE_MAXHOLD)",
         ),
         (
             "(64, 1.0, win,",
@@ -301,9 +301,9 @@ def test_a_literal_behind_a_comment_fails(tmp_path: Path) -> None:
             "a.c:11: dp_psd_create_hop window = 3 (write DP_PSD_WINDOW_RECT)",
         ),
         (
-            "ACC_TRACE_EXP, 0.5",
+            "DP_ACC_TRACE_EXP, 0.5",
             "1, 0.5",
-            "a.c:11: dp_psd_create_hop mode = 1 (write ACC_TRACE_EXP)",
+            "a.c:11: dp_psd_create_hop mode = 1 (write DP_ACC_TRACE_EXP)",
         ),
         (
             "(&k, 64, DP_PSD_WINDOW_HANN,",
@@ -498,7 +498,7 @@ def test_fix_names_the_literals_and_keeps_the_layout(tmp_path: Path) -> None:
         _NAMED_C.replace(" 8, 4, DP_PSD_WINDOW_HANN,", " 8, 4, 0,")
         .replace("DP_PSD_WINDOW_KAISER, 8.0f", "1 /* Kaiser */, 8.0f")
         .replace(
-            "                                     1.0, 0, ACC_TRACE_MEAN,",
+            "                                     1.0, 0, DP_ACC_TRACE_MEAN,",
             "                                     1.0, 0,\n"
             "                                     0,",
         )
@@ -511,7 +511,7 @@ def test_fix_names_the_literals_and_keeps_the_layout(tmp_path: Path) -> None:
     assert " 8, 4, DP_PSD_WINDOW_HANN, 0.0f," in fixed
     assert "DP_PSD_WINDOW_KAISER /* Kaiser */, 8.0f" in fixed
     assert (
-        "1.0, 0,\n                                     ACC_TRACE_MEAN, 0.1"
+        "1.0, 0,\n                                     DP_ACC_TRACE_MEAN, 0.1"
         in fixed
     )
     assert _run(tmp_path).returncode == 0
@@ -542,7 +542,7 @@ def test_a_table_prototype_is_not_a_call(tmp_path: Path) -> None:
     with every dp_acc_trace_create call gone, its row fails although the
     seeded header still declares it."""
     no_t = _NAMED_C.replace(
-        "dp_acc_trace_create (8, ACC_TRACE_MEAN, 0.1)", "NULL"
+        "dp_acc_trace_create (8, DP_ACC_TRACE_MEAN, 0.1)", "NULL"
     )
     proto = _NAMED_H_OK + (
         "dp_acc_trace_state_t *dp_acc_trace_create (size_t n, int mode,\n"
@@ -673,7 +673,7 @@ def test_an_expression_is_no_helper(tmp_path: Path) -> None:
 
 #: Every compare shape: a reversed `==`, a `!=`, a `switch` on the
 #: parameter with gated `case` labels, and a compare with an enumerator no
-#: TABLE slot uses (`WFM_SYNTH_CHIRP`), which makes no slot.
+#: TABLE slot uses (`DP_WFM_SYNTH_CHIRP`), which makes no slot.
 _COMPARE_C = """\
 static int
 rev (int mode)
@@ -702,7 +702,7 @@ pick (int mode)
 static int
 ungated (int type)
 {
-  return type == WFM_SYNTH_CHIRP;
+  return type == DP_WFM_SYNTH_CHIRP;
 }
 
 void
@@ -721,10 +721,10 @@ def test_every_compare_shape_is_a_slot_of_a_gated_enum(tmp_path: Path) -> None:
     make the parameter a slot, so `rev (1)`, `neq (1)` and `pick (1)` are
     refused. A compare with an enumerator of an enum no TABLE slot uses
     makes none: the gate holds its own enums, not every enum in the tree.
-    The seed binds that enum in a header of its own, so `WFM_SYNTH_CHIRP` is
+    The seed binds that enum in a header of its own, so `DP_WFM_SYNTH_CHIRP` is
     a real enumerator the gate could have taken, not an unknown name."""
     rel = "native/tests/compare.c"
-    ungated_h = "/* SSOT: enum=wfm_kind */\nenum { WFM_SYNTH_CHIRP = 1 };\n"
+    ungated_h = "/* SSOT: enum=wfm_kind */\nenum { DP_WFM_SYNTH_CHIRP = 1 };\n"
     _seed(
         tmp_path,
         **{rel: _COMPARE_C, f"{_HDR}/wfm/wfm_kind.h": ungated_h},
@@ -807,7 +807,7 @@ _BOTH_C = """\
 static void
 both (int w)
 {
-  dp_psd_create (64, 1.0, w, 0.0f, 1, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+  dp_psd_create (64, 1.0, w, 0.0f, 1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
   dp_carrier_acq_create (4e6, 1e5, 0.0, 4, w, 0.0f, NULL, 0, 1e-3, 0.9,
                          2.0, true, 1000);
 }
@@ -850,7 +850,7 @@ _VARIADIC_C = """\
 static void
 logged (size_t n, int w, ...)
 {
-  dp_psd_create (n, 1.0, w, 0.0f, 1, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+  dp_psd_create (n, 1.0, w, 0.0f, 1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
 }
 
 void
@@ -954,7 +954,7 @@ picky (int w)
 void
 other (void)
 {
-  dp_psd_create (64, 1.0, w, 0.0f, 1, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+  dp_psd_create (64, 1.0, w, 0.0f, 1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
   picky (3);
 }
 """
@@ -1041,8 +1041,8 @@ def test_an_arity_change_prints_before_the_row_it_empties(
     row finds no call: the arity finding is the cause and must print first,
     not be hidden behind the empty row it causes."""
     src = _NAMED_C.replace(
-        "dp_acc_trace_create (8, ACC_TRACE_MEAN, 0.1)",
-        "dp_acc_trace_create (8, ACC_TRACE_MEAN)",
+        "dp_acc_trace_create (8, DP_ACC_TRACE_MEAN, 0.1)",
+        "dp_acc_trace_create (8, DP_ACC_TRACE_MEAN)",
     )
     _seed(tmp_path, **{"a.c": src})
     r = _run(tmp_path)

@@ -11,26 +11,26 @@
 #include "doppler/dp_interleave.h"
 #include "doppler/gold/gold_core.h"
 #include "doppler/pn/pn_core.h"
-#include "doppler/wfm/wfm_names.h" /* SEQ_KIND_NAMES, LFSR_NAMES */
+#include "doppler/wfm/wfm_names.h" /* DP_SEQ_KIND_NAMES, DP_LFSR_NAMES */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 dp_pn_state_t *
-dp_wfm_seq_pn_create (const wfm_seq_t *s)
+dp_wfm_seq_pn_create (const dp_wfm_seq_t *s)
 {
-  if (!s || s->kind != WFM_SEQ_PN)
+  if (!s || s->kind != DP_WFM_SEQ_PN)
     return NULL;
   /* poly 0 is "the maximal-length one for this register", the same
      resolution dp_wfm_synth_create() applies to its --pn-poly. Passing 0
      through to dp_pn_create() instead means a register with NO FEEDBACK:
      it shifts the seed out and emits zeros for ever, which is a constant
      field that still looks like a field. And a register with NO
-     m-sequence to resolve to (width 1: pn_mls_poly is 0) is refused rather
+     m-sequence to resolve to (width 1: dp_pn_mls_poly is 0) is refused rather
      than built as that same no-feedback register -- doppler#1602, the
      frame-field twin of #1590's source fix. */
-  const uint64_t poly = s->poly ? s->poly : pn_mls_poly (s->reg_bits);
+  const uint64_t poly = s->poly ? s->poly : dp_pn_mls_poly (s->reg_bits);
   if (poly == 0)
     return NULL;
   return dp_pn_create (poly, s->seed ? s->seed : 1u, s->reg_bits, s->lfsr);
@@ -40,27 +40,27 @@ dp_wfm_seq_pn_create (const wfm_seq_t *s)
    cannot produce them — which is a REFUSAL, not a short write: a frame that
    half-materialises would be scored against a truth nobody can regenerate. */
 size_t
-dp_wfm_seq_bits (const wfm_seq_t *s, uint8_t *out, size_t cap)
+dp_wfm_seq_bits (const dp_wfm_seq_t *s, uint8_t *out, size_t cap)
 {
   if (!s || s->len == 0 || s->len > cap)
     return 0;
   switch (s->kind)
     {
-    case WFM_SEQ_LITERAL:
+    case DP_WFM_SEQ_LITERAL:
       if (!s->bits)
         return 0;
       for (size_t i = 0; i < s->len; i++)
         out[i] = s->bits[i] & 1u;
       return s->len;
 
-    case WFM_SEQ_DOTTED:
+    case DP_WFM_SEQ_DOTTED:
       /* 1010… — a line at Rs/2 for an AGC or a timing loop to settle on.
          Starts high so a one-bit field is not silently the same as zeros. */
       for (size_t i = 0; i < s->len; i++)
         out[i] = (uint8_t)((i & 1u) ^ 1u);
       return s->len;
 
-    case WFM_SEQ_PN:
+    case DP_WFM_SEQ_PN:
       {
         dp_pn_state_t *p = dp_wfm_seq_pn_create (s);
         if (!p)
@@ -70,7 +70,7 @@ dp_wfm_seq_bits (const wfm_seq_t *s, uint8_t *out, size_t cap)
         return n;
       }
 
-    case WFM_SEQ_GOLD:
+    case DP_WFM_SEQ_GOLD:
       {
         dp_gold_state_t *g
             = dp_gold_create (s->taps_a, s->seed_a ? s->seed_a : 1u, s->taps_b,
@@ -82,7 +82,7 @@ dp_wfm_seq_bits (const wfm_seq_t *s, uint8_t *out, size_t cap)
         return n;
       }
 
-    case WFM_SEQ_DATA:
+    case DP_WFM_SEQ_DATA:
       /* A payload drawn from the frame's data source (docs/design/
          payload-data-source.md): the description knows its length, never
          its bits, so there is nothing here to write. */
@@ -103,7 +103,7 @@ dp_wfm_seq_bits (const wfm_seq_t *s, uint8_t *out, size_t cap)
 /* A caller-supplied field's length. A derived one is sized by its stage and
    is resolved separately, because that resolution depends on this. */
 static size_t
-supplied_bits (const wfm_field_t *f)
+supplied_bits (const dp_wfm_field_t *f)
 {
   if (f->derived_by || f->seq.len == 0)
     return 0;
@@ -117,7 +117,7 @@ supplied_bits (const wfm_field_t *f)
    the arithmetic the layout does is the one that must not wrap. Returns 0 on
    overflow. */
 static int
-supplied_bits_checked (const wfm_field_t *f, size_t *out)
+supplied_bits_checked (const dp_wfm_field_t *f, size_t *out)
 {
   *out = 0;
   if (f->derived_by || f->seq.len == 0)
@@ -127,7 +127,7 @@ supplied_bits_checked (const wfm_field_t *f, size_t *out)
 }
 
 size_t
-dp_wfm_field_render (const wfm_field_t *f, uint8_t *out, size_t max_out)
+dp_wfm_field_render (const dp_wfm_field_t *f, uint8_t *out, size_t max_out)
 {
   if (!f || !out || f->derived_by)
     return 0;
@@ -169,20 +169,20 @@ typedef struct
 
 static const char FIELD_TOO_LONG[]
     = "LEN * REPS is past the Field bound "
-      "of " FIELD_STR (WFM_FIELD_MAX_BITS) " bits";
+      "of " FIELD_STR (DP_WFM_FIELD_MAX_BITS) " bits";
 
 /* The bound on one field's bits, LEN * max(REPS, 1), read by the Field
    grammar and by dp_wfm_frame_add_field alike, so the two cannot disagree.
    Each factor is compared with the bound BEFORE the product is formed, so the
-   product of two values at most WFM_FIELD_MAX_BITS (2^18) is at most 2^36 and
+   product of two values at most DP_WFM_FIELD_MAX_BITS (2^18) is at most 2^36 and
    cannot wrap, whatever size_t is. A zero REPS is one repetition. */
 static int
 field_bits_fit (size_t len, size_t reps)
 {
-  if (len > WFM_FIELD_MAX_BITS || reps > WFM_FIELD_MAX_BITS)
+  if (len > DP_WFM_FIELD_MAX_BITS || reps > DP_WFM_FIELD_MAX_BITS)
     return 0;
   const uint64_t one = reps ? reps : 1u;
-  return (uint64_t)len * one <= WFM_FIELD_MAX_BITS;
+  return (uint64_t)len * one <= DP_WFM_FIELD_MAX_BITS;
 }
 
 static int
@@ -267,7 +267,7 @@ split_colons (const char *p, size_t n, field_tok_t *t)
 /* A literal: `0`/`1` digits, or `0x` hex through cvt's dp_hex_to_bin -- the
    one hex expansion, not a second one. */
 static int
-parse_literal (const char *p, size_t n, wfm_seq_t *q, uint8_t **owned,
+parse_literal (const char *p, size_t n, dp_wfm_seq_t *q, uint8_t **owned,
                const char **why)
 {
   const int    is_hex = n >= 2 && p[0] == '0' && (p[1] == 'x' || p[1] == 'X');
@@ -309,7 +309,7 @@ parse_literal (const char *p, size_t n, wfm_seq_t *q, uint8_t **owned,
       }
 
   memset (q, 0, sizeof *q);
-  q->kind = WFM_SEQ_LITERAL;
+  q->kind = DP_WFM_SEQ_LITERAL;
   q->len  = nbits;
   q->bits = b;
   *owned  = b;
@@ -317,10 +317,10 @@ parse_literal (const char *p, size_t n, wfm_seq_t *q, uint8_t **owned,
 }
 
 /* A generated field -- `pn:`, `gold:` or `dotted:` -- or `data:`, the kind
-   word being the same SEQ_KIND_NAMES spelling the JSON scene and the CLI
+   word being the same DP_SEQ_KIND_NAMES spelling the JSON scene and the CLI
    use. */
 static int
-parse_generated (const char *p, size_t n, wfm_seq_t *q, const char **why)
+parse_generated (const char *p, size_t n, dp_wfm_seq_t *q, const char **why)
 {
   field_tok_t  t[FIELD_MAX_TOKENS];
   const size_t k = split_colons (p, n, t);
@@ -336,11 +336,11 @@ parse_generated (const char *p, size_t n, wfm_seq_t *q, const char **why)
                               "continuous dsss's default, so omit --data "
                               "(a seeded stream on --data is doppler#1717)");
   int kind = -1;
-  for (int i = 0; i < (int)(sizeof SEQ_KIND_NAMES / sizeof *SEQ_KIND_NAMES);
+  for (int i = 0; i < (int)(sizeof DP_SEQ_KIND_NAMES / sizeof *DP_SEQ_KIND_NAMES);
        i++)
-    if (tok_is (t[0], SEQ_KIND_NAMES[i]))
+    if (tok_is (t[0], DP_SEQ_KIND_NAMES[i]))
       kind = i;
-  if (kind == WFM_SEQ_LITERAL)
+  if (kind == DP_WFM_SEQ_LITERAL)
     return field_refuse (why, "a literal is written as its bits (0101) or "
                               "in hex (0x5), not as literal:");
   if (kind < 0)
@@ -349,9 +349,9 @@ parse_generated (const char *p, size_t n, wfm_seq_t *q, const char **why)
   if (k > FIELD_MAX_TOKENS)
     return field_refuse (why, "too many ':' fields");
 
-  wfm_seq_t s;
+  dp_wfm_seq_t s;
   memset (&s, 0, sizeof s);
-  s.kind = (wfm_seq_kind_t)kind;
+  s.kind = (dp_wfm_seq_kind_t)kind;
 
   uint64_t len;
   if (k < 2 || tok_u64 (t[1], &len) != 0 || len == 0 || len > SIZE_MAX)
@@ -359,14 +359,14 @@ parse_generated (const char *p, size_t n, wfm_seq_t *q, const char **why)
                               "number > 0");
   s.len = (size_t)len;
 
-  if (s.kind == WFM_SEQ_DOTTED)
+  if (s.kind == DP_WFM_SEQ_DOTTED)
     {
       if (k != 2)
         return field_refuse (why, "dotted takes only a length: dotted:LEN");
       *q = s;
       return DP_OK;
     }
-  if (s.kind == WFM_SEQ_DATA)
+  if (s.kind == DP_WFM_SEQ_DATA)
     {
       if (k != 2)
         return field_refuse (why, "data takes only a length: data:LEN");
@@ -381,8 +381,8 @@ parse_generated (const char *p, size_t n, wfm_seq_t *q, const char **why)
 
   /* A SEED, POLY or tap is a register's worth of bits. The generators mask
      a wider one, silently -- 32 on a 5-bit register is the all-zero one --
-     so it is refused here instead (doppler#1624; pn_fits_register). */
-  if (s.kind == WFM_SEQ_GOLD)
+     so it is refused here instead (doppler#1624; dp_pn_fits_register). */
+  if (s.kind == DP_WFM_SEQ_GOLD)
     {
       uint64_t v[4];
       if (k != 7)
@@ -392,7 +392,7 @@ parse_generated (const char *p, size_t n, wfm_seq_t *q, const char **why)
         if (tok_u64 (t[3 + i], &v[i]) != 0)
           return field_refuse (why, "a gold tap or seed is not a number");
       for (size_t i = 0; i < 4; i++)
-        if (!pn_fits_register (v[i], s.reg_bits))
+        if (!dp_pn_fits_register (v[i], s.reg_bits))
           return field_refuse (why, "a gold tap or seed has a bit above "
                                     "its REG-bit register");
       s.taps_a = v[0];
@@ -409,7 +409,7 @@ parse_generated (const char *p, size_t n, wfm_seq_t *q, const char **why)
   size_t nums = k - 3u;
   if (nums > 0)
     for (int i = 0; i < 2; i++)
-      if (tok_is (t[k - 1u], LFSR_NAMES[i]))
+      if (tok_is (t[k - 1u], DP_LFSR_NAMES[i]))
         {
           s.lfsr = i;
           nums--;
@@ -422,7 +422,7 @@ parse_generated (const char *p, size_t n, wfm_seq_t *q, const char **why)
     return field_refuse (why, "a pn SEED is not a number");
   if (nums > 1 && tok_u64 (t[4], &s.poly) != 0)
     return field_refuse (why, "a pn POLY is not a number");
-  if (!pn_fits_register (s.seed | s.poly, s.reg_bits))
+  if (!dp_pn_fits_register (s.seed | s.poly, s.reg_bits))
     return field_refuse (why, "a pn SEED or POLY has a bit above its "
                               "REG-bit register");
   /* No POLY means "the maximal-length one for this register", and a 1-bit
@@ -430,7 +430,7 @@ parse_generated (const char *p, size_t n, wfm_seq_t *q, const char **why)
      it here only moved the refusal to a later point on every face -- where
      it arrived without a reason. Refused where the text is read, and the
      one remedy that makes it buildable is named. */
-  if (s.poly == 0 && pn_mls_poly (s.reg_bits) == 0)
+  if (s.poly == 0 && dp_pn_mls_poly (s.reg_bits) == 0)
     return field_refuse (why, "a pn REG this narrow has no maximal-length "
                               "polynomial: give POLY, or a wider REG");
   *q = s;
@@ -438,7 +438,7 @@ parse_generated (const char *p, size_t n, wfm_seq_t *q, const char **why)
 }
 
 int
-dp_wfm_field_parse (const char *spec, wfm_field_t *field, uint8_t **owned,
+dp_wfm_field_parse (const char *spec, dp_wfm_field_t *field, uint8_t **owned,
                     const char **why)
 {
   if (why)
@@ -462,7 +462,7 @@ dp_wfm_field_parse (const char *spec, wfm_field_t *field, uint8_t **owned,
         return field_refuse (why, "*REPS repeats nothing");
     }
 
-  wfm_seq_t q;
+  dp_wfm_seq_t q;
   uint8_t  *mine = NULL;
   int       rc;
   if (spec[0] == '0' || spec[0] == '1')
@@ -511,15 +511,15 @@ put_hex (char *dst, size_t *at, uint64_t v)
 /* The canonical text of @p f at @p dst (NULL: count only). Returns the
    length, or 0 when @p f has no text form. */
 static size_t
-field_emit (const wfm_field_t *f, char *dst)
+field_emit (const dp_wfm_field_t *f, char *dst)
 {
-  const wfm_seq_t *s  = &f->seq;
+  const dp_wfm_seq_t *s  = &f->seq;
   size_t           at = 0;
   char             b[48];
 
   switch (s->kind)
     {
-    case WFM_SEQ_LITERAL:
+    case DP_WFM_SEQ_LITERAL:
       if (!s->bits)
         return 0;
       if (s->len % 4u == 0)
@@ -543,17 +543,17 @@ field_emit (const wfm_field_t *f, char *dst)
         }
       break;
 
-    case WFM_SEQ_DOTTED:
+    case DP_WFM_SEQ_DOTTED:
       (void)snprintf (b, sizeof b, "dotted:%zu", s->len);
       put (dst, &at, b);
       break;
 
-    case WFM_SEQ_DATA:
+    case DP_WFM_SEQ_DATA:
       (void)snprintf (b, sizeof b, "data:%zu", s->len);
       put (dst, &at, b);
       break;
 
-    case WFM_SEQ_PN:
+    case DP_WFM_SEQ_PN:
       (void)snprintf (b, sizeof b, "pn:%zu:%u", s->len, s->reg_bits);
       put (dst, &at, b);
       /* A zero seed or poly is the default and is omitted -- unless the
@@ -565,11 +565,11 @@ field_emit (const wfm_field_t *f, char *dst)
       if (s->lfsr == 1)
         {
           put (dst, &at, ":");
-          put (dst, &at, LFSR_NAMES[1]);
+          put (dst, &at, DP_LFSR_NAMES[1]);
         }
       break;
 
-    case WFM_SEQ_GOLD:
+    case DP_WFM_SEQ_GOLD:
       (void)snprintf (b, sizeof b, "gold:%zu:%u", s->len, s->reg_bits);
       put (dst, &at, b);
       put_hex (dst, &at, s->taps_a);
@@ -591,7 +591,7 @@ field_emit (const wfm_field_t *f, char *dst)
 }
 
 size_t
-dp_wfm_field_format (const wfm_field_t *field, char *buf, size_t cap)
+dp_wfm_field_format (const dp_wfm_field_t *field, char *buf, size_t cap)
 {
   if (!field || field->derived_by || field->seq.len == 0)
     return 0;
@@ -608,11 +608,11 @@ size_t
 dp_wfm_field_bits (const char *spec, uint8_t *out, size_t max_out,
                    const char **why)
 {
-  wfm_field_t f;
+  dp_wfm_field_t f;
   uint8_t    *owned = NULL;
   if (dp_wfm_field_parse (spec, &f, &owned, why) != DP_OK)
     return 0;
-  if (f.seq.kind == WFM_SEQ_DATA)
+  if (f.seq.kind == DP_WFM_SEQ_DATA)
     {
       (void)field_refuse (why, "data:LEN has no bits of its own: they "
                                "come from the frame's data source");
@@ -637,12 +637,12 @@ dp_wfm_field_bits (const char *spec, uint8_t *out, size_t max_out,
 }
 
 int
-dp_wfm_frame_desc_layout (const wfm_frame_desc_t  *d,
-                          wfm_frame_desc_layout_t *out)
+dp_wfm_frame_desc_layout (const dp_wfm_frame_desc_t  *d,
+                          dp_wfm_frame_desc_layout_t *out)
 {
   if (!d || !out)
     return -1;
-  if (d->n_fields > WFM_FRAME_MAX_FIELDS || d->n_stages > WFM_FRAME_MAX_STAGES)
+  if (d->n_fields > DP_WFM_FRAME_MAX_FIELDS || d->n_stages > DP_WFM_FRAME_MAX_STAGES)
     return -1;
   memset (out, 0, sizeof *out);
   out->n_fields = d->n_fields;
@@ -650,7 +650,7 @@ dp_wfm_frame_desc_layout (const wfm_frame_desc_t  *d,
 
   for (unsigned s = 0; s < d->n_stages; s++)
     {
-      const wfm_stage_t *st = &d->stage[s];
+      const dp_wfm_stage_t *st = &d->stage[s];
       if (st->n_fields && (size_t)st->first_field + st->n_fields > d->n_fields)
         return -1;
     }
@@ -677,10 +677,10 @@ dp_wfm_frame_desc_layout (const wfm_frame_desc_t  *d,
   unsigned n_data = 0;
   for (unsigned i = 0; i < d->n_fields; i++)
     {
-      const wfm_field_t *f = &d->field[i];
+      const dp_wfm_field_t *f = &d->field[i];
       if (!f->derived_by && f->bits && f->seq.len == 0)
         return -1;
-      if (!f->derived_by && f->seq.kind == WFM_SEQ_DATA && f->seq.len
+      if (!f->derived_by && f->seq.kind == DP_WFM_SEQ_DATA && f->seq.len
           && ++n_data > 1u)
         return -1;
       if (!supplied_bits_checked (f, &out->field_bits[i]))
@@ -692,14 +692,14 @@ dp_wfm_frame_desc_layout (const wfm_frame_desc_t  *d,
         nothing", which this file has always applied to that one case. */
   for (unsigned i = 0; i < d->n_fields; i++)
     {
-      const wfm_field_t *f = &d->field[i];
+      const dp_wfm_field_t *f = &d->field[i];
       if (!f->derived_by)
         continue;
       const unsigned si = f->derived_by - 1u;
       if (si >= d->n_stages)
         return -1;
 
-      const wfm_stage_t *st = &d->stage[si];
+      const dp_wfm_stage_t *st = &d->stage[si];
 
       /* A derived field must be the LAST field of its producing stage's
          cover. That is what lets one in-place op signature serve a CRC, an
@@ -739,7 +739,7 @@ dp_wfm_frame_desc_layout (const wfm_frame_desc_t  *d,
   /* 4. each stage's span, from its DECLARED cover */
   for (unsigned s = 0; s < d->n_stages; s++)
     {
-      const wfm_stage_t *st = &d->stage[s];
+      const dp_wfm_stage_t *st = &d->stage[s];
       size_t             n  = 0;
       for (unsigned c = 0; c < st->n_fields; c++)
         if (!dp_size_add (n, out->field_bits[st->first_field + c], &n))
@@ -771,7 +771,7 @@ dp_wfm_frame_desc_layout (const wfm_frame_desc_t  *d,
   int emitting  = 0;
   for (unsigned s = 0; s < d->n_stages; s++)
     {
-      const wfm_stage_t *st = &d->stage[s];
+      const dp_wfm_stage_t *st = &d->stage[s];
       if (!st->emit_num || !st->emit_den || out->stage[s].n == 0)
         continue;
       if (emitting || out->stage[s].n != out->frame_bits)
@@ -792,9 +792,9 @@ dp_wfm_frame_desc_layout (const wfm_frame_desc_t  *d,
 }
 
 int
-dp_wfm_frame_fixed (wfm_frame_desc_t *d, const wfm_seq_t *preamble,
-                    size_t reps, const wfm_seq_t *sync,
-                    const wfm_seq_t *payload, int crc)
+dp_wfm_frame_fixed (dp_wfm_frame_desc_t *d, const dp_wfm_seq_t *preamble,
+                    size_t reps, const dp_wfm_seq_t *sync,
+                    const dp_wfm_seq_t *payload, int crc)
 {
   if (!d)
     return -1;
@@ -815,12 +815,12 @@ dp_wfm_frame_fixed (wfm_frame_desc_t *d, const wfm_seq_t *preamble,
   /* The payload is a field even when it is empty, so a CRC stage always has
      one to cover: a CRC over nothing protects nothing, and the layout
      reports that stage as not run rather than as a trailer of 16 bits. */
-  static const wfm_seq_t none = { .kind = WFM_SEQ_LITERAL };
+  static const dp_wfm_seq_t none = { .kind = DP_WFM_SEQ_LITERAL };
   if (dp_wfm_frame_add_field (d, "payload", payload ? payload : &none, 0u) < 0)
     return -1;
   if (crc
-      && (dp_wfm_frame_add_derived (d, "crc", WFM_FRAME_CRC_BITS) < 0
-          || dp_wfm_frame_add_stage (d, WFM_STAGE_CRC16, "payload", "crc")
+      && (dp_wfm_frame_add_derived (d, "crc", DP_WFM_FRAME_CRC_BITS) < 0
+          || dp_wfm_frame_add_stage (d, DP_WFM_STAGE_CRC16, "payload", "crc")
                  < 0))
     return -1;
   return 0;
@@ -831,20 +831,20 @@ dp_wfm_frame_fixed (wfm_frame_desc_t *d, const wfm_seq_t *preamble,
  * The built-in, because `dp_crc16.h` is already a dependency of this file and
  * a CRC is not a property of any one standard. Everything else -- an outer
  * code, a randomiser, an inner code -- belongs to the component that
- * configures it and arrives through wfm_frame_ops_t.
+ * configures it and arrives through dp_wfm_frame_ops_t.
  *
  * `n` is the whole cover, information followed by the 16-bit trailer this
- * derives, so the protected length is `n - WFM_FRAME_CRC_BITS`. */
+ * derives, so the protected length is `n - DP_WFM_FRAME_CRC_BITS`. */
 static int
-crc16_in_unit (const wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
+crc16_in_unit (const dp_wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
 {
   (void)st;
   (void)user;
-  if (n <= WFM_FRAME_CRC_BITS)
+  if (n <= DP_WFM_FRAME_CRC_BITS)
     return -1;
-  const size_t   prot = n - WFM_FRAME_CRC_BITS;
+  const size_t   prot = n - DP_WFM_FRAME_CRC_BITS;
   const uint16_t c    = dp_crc16_ccitt (bits, prot);
-  for (size_t i = 0; i < WFM_FRAME_CRC_BITS; i++)
+  for (size_t i = 0; i < DP_WFM_FRAME_CRC_BITS; i++)
     bits[prot + i] = (uint8_t)((c >> (15 - i)) & 1u); /* MSB-first */
   return 0;
 }
@@ -854,17 +854,17 @@ crc16_in_unit (const wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
  * compare with the tail. Nothing is corrected -- a CRC detects and cannot
  * repair -- so `corrected` and `symbols` stay zero and `ok` is the verdict. */
 static int
-crc16_undo (const wfm_stage_t *st, uint8_t *bits, size_t n,
-            wfm_frame_stage_rx_t *rx, void *user)
+crc16_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
+            dp_wfm_frame_stage_rx_t *rx, void *user)
 {
   (void)st;
   (void)user;
-  if (n <= WFM_FRAME_CRC_BITS)
+  if (n <= DP_WFM_FRAME_CRC_BITS)
     return -1;
-  const size_t   prot = n - WFM_FRAME_CRC_BITS;
+  const size_t   prot = n - DP_WFM_FRAME_CRC_BITS;
   const uint16_t want = dp_crc16_ccitt (bits, prot);
   uint16_t       got  = 0;
-  for (size_t i = 0; i < WFM_FRAME_CRC_BITS; i++)
+  for (size_t i = 0; i < DP_WFM_FRAME_CRC_BITS; i++)
     got = (uint16_t)((got << 1) | (bits[prot + i] & 1u));
 
   rx->units   = 1u;
@@ -879,7 +879,7 @@ crc16_undo (const wfm_stage_t *st, uint8_t *bits, size_t n,
  * reads: no derived field, no expansion, `emit_num == 0`. That makes it the
  * simplest stage class there is, and the second BUILTIN — unlike the outer
  * and inner codes it needs no configuration a component has to supply, so it
- * does not belong in a `wfm_frame_ops_t` table.
+ * does not belong in a `dp_wfm_frame_ops_t` table.
  *
  * The geometry is `depth` rows of `unit_bits`-wide units, and the COLUMN
  * count is derived from the span: a stage's cover is what says how much
@@ -894,7 +894,7 @@ crc16_undo (const wfm_stage_t *st, uint8_t *bits, size_t n,
  * stage application over a frame-sized buffer, which is the same order as
  * the frame itself. */
 static int
-ilv_geometry (const wfm_stage_t *st, size_t n, size_t *rows, size_t *cols,
+ilv_geometry (const dp_wfm_stage_t *st, size_t n, size_t *rows, size_t *cols,
               size_t *unit)
 {
   const size_t r = st->depth ? (size_t)st->depth : 1u;
@@ -910,7 +910,7 @@ ilv_geometry (const wfm_stage_t *st, size_t n, size_t *rows, size_t *cols,
 }
 
 static int
-ilv_apply (const wfm_stage_t *st, uint8_t *bits, size_t n, int forward)
+ilv_apply (const dp_wfm_stage_t *st, uint8_t *bits, size_t n, int forward)
 {
   size_t rows, cols, unit;
   if (ilv_geometry (st, n, &rows, &cols, &unit) != 0)
@@ -928,7 +928,7 @@ ilv_apply (const wfm_stage_t *st, uint8_t *bits, size_t n, int forward)
 }
 
 static int
-ilv_in_unit (const wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
+ilv_in_unit (const dp_wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
 {
   (void)user;
   return ilv_apply (st, bits, n, 1);
@@ -939,8 +939,8 @@ ilv_in_unit (const wfm_stage_t *st, uint8_t *bits, size_t n, void *user)
  * gives: it cannot fail, it can only be pointed at the wrong bits, and the
  * stage that catches THAT is the one after it. */
 static int
-ilv_undo (const wfm_stage_t *st, uint8_t *bits, size_t n,
-          wfm_frame_stage_rx_t *rx, void *user)
+ilv_undo (const dp_wfm_stage_t *st, uint8_t *bits, size_t n,
+          dp_wfm_frame_stage_rx_t *rx, void *user)
 {
   (void)user;
   if (ilv_apply (st, bits, n, 0) != 0)
@@ -951,13 +951,13 @@ ilv_undo (const wfm_stage_t *st, uint8_t *bits, size_t n,
   return 0;
 }
 
-static const wfm_stage_op_t BUILTIN[] = {
-  { WFM_STAGE_CRC16, crc16_in_unit, NULL, crc16_undo },
-  { WFM_STAGE_INTERLEAVE, ilv_in_unit, NULL, ilv_undo },
+static const dp_wfm_stage_op_t BUILTIN[] = {
+  { DP_WFM_STAGE_CRC16, crc16_in_unit, NULL, crc16_undo },
+  { DP_WFM_STAGE_INTERLEAVE, ilv_in_unit, NULL, ilv_undo },
 };
 
-static const wfm_stage_op_t *
-find_op (const wfm_frame_ops_t *ops, uint32_t kind)
+static const dp_wfm_stage_op_t *
+find_op (const dp_wfm_frame_ops_t *ops, uint32_t kind)
 {
   if (ops)
     {
@@ -976,18 +976,18 @@ find_op (const wfm_frame_ops_t *ops, uint32_t kind)
 }
 
 size_t
-dp_wfm_frame_assemble (const wfm_frame_desc_t *d, const wfm_frame_ops_t *ops,
+dp_wfm_frame_assemble (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
                        uint8_t *out, size_t max_out)
 {
   return dp_wfm_frame_assemble_data (d, ops, NULL, out, max_out);
 }
 
 size_t
-dp_wfm_frame_assemble_data (const wfm_frame_desc_t *d,
-                            const wfm_frame_ops_t *ops, const uint8_t *data,
+dp_wfm_frame_assemble_data (const dp_wfm_frame_desc_t *d,
+                            const dp_wfm_frame_ops_t *ops, const uint8_t *data,
                             uint8_t *out, size_t max_out)
 {
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout_t l;
   if (!d || !out || dp_wfm_frame_desc_layout (d, &l) != 0)
     return 0;
   if (l.out_bits == 0 || l.out_bits > max_out)
@@ -996,7 +996,7 @@ dp_wfm_frame_assemble_data (const wfm_frame_desc_t *d,
   /* A data field's bits are the caller's chunk; without one the frame is
      refused BEFORE anything is written, like an unrunnable stage below. */
   for (unsigned i = 0; i < d->n_fields; i++)
-    if (!d->field[i].derived_by && d->field[i].seq.kind == WFM_SEQ_DATA
+    if (!d->field[i].derived_by && d->field[i].seq.kind == DP_WFM_SEQ_DATA
         && l.field_bits[i] && !data)
       return 0;
 
@@ -1009,7 +1009,7 @@ dp_wfm_frame_assemble_data (const wfm_frame_desc_t *d,
     {
       if (l.stage[s].n == 0)
         continue; /* declared but not running -- nothing to look up */
-      const wfm_stage_op_t *op = find_op (ops, d->stage[s].kind);
+      const dp_wfm_stage_op_t *op = find_op (ops, d->stage[s].kind);
       if (!op || (op->in_unit == NULL) == (op->emit == NULL))
         return 0;
     }
@@ -1024,12 +1024,12 @@ dp_wfm_frame_assemble_data (const wfm_frame_desc_t *d,
 
   for (unsigned i = 0; i < d->n_fields; i++)
     {
-      const wfm_field_t *f = &d->field[i];
+      const dp_wfm_field_t *f = &d->field[i];
       const size_t       n = l.field_bits[i];
       if (n == 0 || f->derived_by)
         continue; /* absent, or written by the stage that derives it */
 
-      if (f->seq.kind == WFM_SEQ_DATA)
+      if (f->seq.kind == DP_WFM_SEQ_DATA)
         memcpy (frame + l.field_off[i], data, n); /* LEN * REPS, as drawn */
       else if (dp_wfm_field_render (f, frame + l.field_off[i], n) != n)
         return 0;
@@ -1039,7 +1039,7 @@ dp_wfm_frame_assemble_data (const wfm_frame_desc_t *d,
     {
       if (l.stage[s].n == 0)
         continue;
-      const wfm_stage_op_t *op = find_op (ops, d->stage[s].kind);
+      const dp_wfm_stage_op_t *op = find_op (ops, d->stage[s].kind);
       void                 *u  = ops ? ops->user : NULL;
       if (op->in_unit)
         {
@@ -1056,11 +1056,11 @@ dp_wfm_frame_assemble_data (const wfm_frame_desc_t *d,
 }
 
 int
-dp_wfm_frame_check (const wfm_frame_desc_t *d, const wfm_frame_ops_t *ops,
-                    uint8_t *bits, wfm_frame_rx_t *rx)
+dp_wfm_frame_check (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
+                    uint8_t *bits, dp_wfm_frame_rx_t *rx)
 {
-  wfm_frame_desc_layout_t l;
-  wfm_frame_rx_t          out;
+  dp_wfm_frame_desc_layout_t l;
+  dp_wfm_frame_rx_t          out;
   if (!d || !bits || dp_wfm_frame_desc_layout (d, &l) != 0)
     return -1;
 
@@ -1075,7 +1075,7 @@ dp_wfm_frame_check (const wfm_frame_desc_t *d, const wfm_frame_ops_t *ops,
       if (l.stage[k].n == 0)
         continue; /* declared but not running */
 
-      const wfm_stage_op_t *op = find_op (ops, d->stage[k].kind);
+      const dp_wfm_stage_op_t *op = find_op (ops, d->stage[k].kind);
       if (!op || !op->undo)
         continue; /* not reversed here -- reported as unchecked, not passed */
 
@@ -1100,15 +1100,15 @@ dp_wfm_frame_check (const wfm_frame_desc_t *d, const wfm_frame_ops_t *ops,
 }
 
 int
-dp_wfm_frame_desc_crc_ok (const wfm_frame_desc_t *d, const uint8_t *rx_bits)
+dp_wfm_frame_desc_crc_ok (const dp_wfm_frame_desc_t *d, const uint8_t *rx_bits)
 {
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout_t l;
   if (!d || !rx_bits || dp_wfm_frame_desc_layout (d, &l) != 0)
     return -1;
 
   for (unsigned s = 0; s < d->n_stages; s++)
     {
-      if (d->stage[s].kind != WFM_STAGE_CRC16 || l.stage[s].n == 0)
+      if (d->stage[s].kind != DP_WFM_STAGE_CRC16 || l.stage[s].n == 0)
         continue;
 
       /* The trailer is the last field of the cover — the rule that lets one
@@ -1136,10 +1136,10 @@ dp_wfm_frame_desc_crc_ok (const wfm_frame_desc_t *d, const uint8_t *rx_bits)
    length, or a refusal. The one place both reads locate a field, so they
    refuse the same frames for the same reasons. */
 static const char *
-field_span (const wfm_frame_desc_t *d, const uint8_t *rx_bits, size_t rx_len,
+field_span (const dp_wfm_frame_desc_t *d, const uint8_t *rx_bits, size_t rx_len,
             const char *name, size_t *off, size_t *bits)
 {
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout_t l;
   if (!d || !rx_bits || !name)
     return "a frame read needs a description, the received bits and a name";
   if (dp_wfm_frame_desc_layout (d, &l) != 0)
@@ -1159,7 +1159,7 @@ field_span (const wfm_frame_desc_t *d, const uint8_t *rx_bits, size_t rx_len,
 }
 
 int
-dp_wfm_frame_desc_field (const wfm_frame_desc_t *d, const uint8_t *rx_bits,
+dp_wfm_frame_desc_field (const dp_wfm_frame_desc_t *d, const uint8_t *rx_bits,
                          size_t rx_len, const char *name, uint64_t *value,
                          const char **why)
 {
@@ -1184,7 +1184,7 @@ dp_wfm_frame_desc_field (const wfm_frame_desc_t *d, const uint8_t *rx_bits,
 }
 
 size_t
-dp_wfm_frame_desc_field_bits (const wfm_frame_desc_t *d,
+dp_wfm_frame_desc_field_bits (const dp_wfm_frame_desc_t *d,
                               const uint8_t *rx_bits, size_t rx_len,
                               const char *name, uint8_t *out, size_t max,
                               const char **why)
@@ -1204,7 +1204,7 @@ dp_wfm_frame_desc_field_bits (const wfm_frame_desc_t *d,
 }
 
 int
-dp_wfm_frame_desc_rx (const wfm_frame_desc_t *d, uint8_t *sync,
+dp_wfm_frame_desc_rx (const dp_wfm_frame_desc_t *d, uint8_t *sync,
                       size_t sync_max, size_t *sync_len, size_t *frame_syms,
                       const char **why)
 {
@@ -1230,11 +1230,11 @@ dp_wfm_frame_desc_rx (const wfm_frame_desc_t *d, uint8_t *sync,
       = "the sync word is longer than the buffer for it";
 
   const char             *r = NULL;
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout_t l;
   if (!d || !sync_len || !frame_syms || dp_wfm_frame_desc_layout (d, &l) != 0
       || l.n_fields == 0)
     r = NO_LAYOUT;
-  else if (d->field[0].derived_by || d->field[0].seq.kind == WFM_SEQ_DATA
+  else if (d->field[0].derived_by || d->field[0].seq.kind == DP_WFM_SEQ_DATA
            || l.field_bits[0] == 0)
     r = BAD_SYNC;
   else if (strcmp (d->field[0].name, "preamble") == 0)
@@ -1274,10 +1274,10 @@ dp_wfm_frame_desc_rx (const wfm_frame_desc_t *d, uint8_t *sync,
  * dependency the generated sequence kinds carry.
  */
 size_t
-dp_wfm_dsss_desc_nchips (const wfm_frame_desc_t *d, size_t acq_len,
+dp_wfm_dsss_desc_nchips (const dp_wfm_frame_desc_t *d, size_t acq_len,
                          size_t acq_reps, size_t data_len)
 {
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout_t l;
   if (!d || dp_wfm_frame_desc_layout (d, &l) != 0)
     return 0;
   /* Every product and sum is checked: a count past size_t is refused as 0,
@@ -1294,7 +1294,7 @@ dp_wfm_dsss_desc_nchips (const wfm_frame_desc_t *d, size_t acq_len,
 }
 
 size_t
-dp_wfm_dsss_desc_chips (const wfm_frame_desc_t *d, const wfm_frame_ops_t *ops,
+dp_wfm_dsss_desc_chips (const dp_wfm_frame_desc_t *d, const dp_wfm_frame_ops_t *ops,
                         const uint8_t *acq_code, size_t acq_len,
                         size_t acq_reps, const uint8_t *data_code,
                         size_t data_len, uint8_t *out, size_t max_out)
@@ -1305,8 +1305,8 @@ dp_wfm_dsss_desc_chips (const wfm_frame_desc_t *d, const wfm_frame_ops_t *ops,
 }
 
 size_t
-dp_wfm_dsss_desc_chips_data (const wfm_frame_desc_t *d,
-                             const wfm_frame_ops_t *ops, const uint8_t *data,
+dp_wfm_dsss_desc_chips_data (const dp_wfm_frame_desc_t *d,
+                             const dp_wfm_frame_ops_t *ops, const uint8_t *data,
                              const uint8_t *acq_code, size_t acq_len,
                              size_t acq_reps, const uint8_t *data_code,
                              size_t data_len, uint8_t *out, size_t max_out)
@@ -1316,7 +1316,7 @@ dp_wfm_dsss_desc_chips_data (const wfm_frame_desc_t *d,
   if (total == 0 || total > max_out || !out)
     return 0;
 
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout_t l;
   if (dp_wfm_frame_desc_layout (d, &l) != 0)
     return 0;
 
@@ -1355,7 +1355,7 @@ dp_wfm_dsss_desc_chips_data (const wfm_frame_desc_t *d,
 }
 
 int
-dp_wfm_frame_field_index (const wfm_frame_desc_t *d, const char *name)
+dp_wfm_frame_field_index (const dp_wfm_frame_desc_t *d, const char *name)
 {
   /* No empty-name guard here, deliberately: the anonymous-field skip below
      already returns -1 for "", and two mechanisms producing one behaviour
@@ -1364,9 +1364,9 @@ dp_wfm_frame_field_index (const wfm_frame_desc_t *d, const char *name)
   if (!d || !name)
     return -1;
 
-  const unsigned n = (d->n_fields <= WFM_FRAME_MAX_FIELDS)
+  const unsigned n = (d->n_fields <= DP_WFM_FRAME_MAX_FIELDS)
                          ? d->n_fields
-                         : WFM_FRAME_MAX_FIELDS;
+                         : DP_WFM_FRAME_MAX_FIELDS;
   for (unsigned i = 0; i < n; i++)
     {
       /* An unnamed field is anonymous, not named "" -- skipping it is what
@@ -1374,7 +1374,7 @@ dp_wfm_frame_field_index (const wfm_frame_desc_t *d, const char *name)
          does not have. */
       if (d->field[i].name[0] == '\0')
         continue;
-      if (strncmp (d->field[i].name, name, WFM_FRAME_NAME_MAX) == 0)
+      if (strncmp (d->field[i].name, name, DP_WFM_FRAME_NAME_MAX) == 0)
         return (int)i;
     }
   return -1;
@@ -1391,14 +1391,14 @@ dp_wfm_frame_field_index (const wfm_frame_desc_t *d, const char *name)
 /* A name is taken if any field already carries it. Anonymous fields never
    collide, because an unnamed field is anonymous rather than named "". */
 static int
-name_taken (const wfm_frame_desc_t *d, const char *name)
+name_taken (const dp_wfm_frame_desc_t *d, const char *name)
 {
   return (name && name[0] != '\0') ? (dp_wfm_frame_field_index (d, name) >= 0)
                                    : 0;
 }
 
 static void
-set_name (wfm_field_t *f, const char *name)
+set_name (dp_wfm_field_t *f, const char *name)
 {
   if (!name || name[0] == '\0')
     {
@@ -1406,17 +1406,17 @@ set_name (wfm_field_t *f, const char *name)
       return;
     }
   size_t n = strlen (name);
-  if (n >= WFM_FRAME_NAME_MAX)
-    n = WFM_FRAME_NAME_MAX - 1u;
+  if (n >= DP_WFM_FRAME_NAME_MAX)
+    n = DP_WFM_FRAME_NAME_MAX - 1u;
   memcpy (f->name, name, n);
   f->name[n] = '\0';
 }
 
 int
-dp_wfm_frame_add_field (wfm_frame_desc_t *d, const char *name,
-                        const wfm_seq_t *seq, size_t reps)
+dp_wfm_frame_add_field (dp_wfm_frame_desc_t *d, const char *name,
+                        const dp_wfm_seq_t *seq, size_t reps)
 {
-  if (!d || !seq || d->n_fields >= WFM_FRAME_MAX_FIELDS
+  if (!d || !seq || d->n_fields >= DP_WFM_FRAME_MAX_FIELDS
       || name_taken (d, name))
     return -1;
   /* Refused: LEN * max(REPS, 1) past size_t, which has no bits to
@@ -1436,9 +1436,9 @@ dp_wfm_frame_add_field (wfm_frame_desc_t *d, const char *name,
 }
 
 int
-dp_wfm_frame_add_derived (wfm_frame_desc_t *d, const char *name, size_t bits)
+dp_wfm_frame_add_derived (dp_wfm_frame_desc_t *d, const char *name, size_t bits)
 {
-  if (!d || bits == 0u || d->n_fields >= WFM_FRAME_MAX_FIELDS
+  if (!d || bits == 0u || d->n_fields >= DP_WFM_FRAME_MAX_FIELDS
       || name_taken (d, name))
     return -1;
 
@@ -1453,10 +1453,10 @@ dp_wfm_frame_add_derived (wfm_frame_desc_t *d, const char *name, size_t bits)
 }
 
 int
-dp_wfm_frame_add_stage_at (wfm_frame_desc_t *d, uint32_t kind, unsigned first,
+dp_wfm_frame_add_stage_at (dp_wfm_frame_desc_t *d, uint32_t kind, unsigned first,
                            unsigned n_fields)
 {
-  if (!d || d->n_stages >= WFM_FRAME_MAX_STAGES)
+  if (!d || d->n_stages >= DP_WFM_FRAME_MAX_STAGES)
     return -1;
 
   const unsigned s = d->n_stages;
@@ -1476,7 +1476,7 @@ dp_wfm_frame_add_stage_at (wfm_frame_desc_t *d, uint32_t kind, unsigned first,
      (`n_fields == 0`), wires nothing and is left for the layout to judge. */
   if (n_fields > 0u && first + n_fields <= d->n_fields)
     {
-      wfm_field_t *lastf = &d->field[first + n_fields - 1u];
+      dp_wfm_field_t *lastf = &d->field[first + n_fields - 1u];
       if (lastf->bits > 0u && lastf->seq.len == 0u && lastf->derived_by == 0u)
         lastf->derived_by = s + 1u; /* stage index, PLUS ONE */
     }
@@ -1484,7 +1484,7 @@ dp_wfm_frame_add_stage_at (wfm_frame_desc_t *d, uint32_t kind, unsigned first,
 }
 
 int
-dp_wfm_frame_add_stage (wfm_frame_desc_t *d, uint32_t kind, const char *first,
+dp_wfm_frame_add_stage (dp_wfm_frame_desc_t *d, uint32_t kind, const char *first,
                         const char *last)
 {
   if (!d)

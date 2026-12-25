@@ -120,7 +120,7 @@ extern "C"
     double conf;    /**< Confidence level used.                           */
     size_t errors;  /**< `r`.                                             */
     size_t symbols; /**< `N` (or bits, for a BER).                        */
-  } ber_interval_t;
+  } dp_ber_interval_t;
 
   /** @brief Where the recovered stream sits against truth, and how sure. */
   typedef struct
@@ -135,7 +135,7 @@ extern "C"
     size_t slips;       /**< Occurrences whose phase disagreed: slips.    */
     int    saturated;   /**< Peak on a search edge: lag_span too small.   */
     int    ok;          /**< Detected, unambiguous, unsaturated.          */
-  } ber_align_t;
+  } dp_ber_align_t;
 
   /* ── free functions: theory and windows ───────────────────────────────── */
 
@@ -504,7 +504,7 @@ extern "C"
    *         one-sided limit; with N = 0 it is NAN, `lo` 0 and `hi`/`rel`
    *         infinite.  `rel` is `1/sqrt(r)` (infinite at r = 0).
    */
-  ber_interval_t dp_ber_confidence (size_t errors, size_t symbols, double conf);
+  dp_ber_interval_t dp_ber_confidence (size_t errors, size_t symbols, double conf);
 
 #ifdef __cplusplus
 }

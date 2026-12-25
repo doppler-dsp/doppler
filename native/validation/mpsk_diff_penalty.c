@@ -157,7 +157,7 @@ ser_theory (int m, double esn0_db)
   double esn0 = pow (10.0, esn0_db / 10.0);
   if (m == 2)
     return qfunc (sqrt (2.0 * esn0));
-  return 2.0 * qfunc (sqrt (2.0 * esn0) * sin (MPSK_PI / (double)m));
+  return 2.0 * qfunc (sqrt (2.0 * esn0) * sin (DP_MPSK_PI / (double)m));
 }
 
 int

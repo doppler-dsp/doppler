@@ -1,6 +1,6 @@
 /**
  * @file test_hbdecim_r2c_core.c
- * @brief Unit tests for hbdecim_r2c_state_t — real-input halfband R2C
+ * @brief Unit tests for dp_hbdecim_r2c_state_t — real-input halfband R2C
  * decimator.
  *
  * Covers lifecycle plus the serializable bytes-interface gate: a mid-stream
@@ -29,7 +29,7 @@ int
 main (void)
 {
   /* ── lifecycle ──────────────────────────────────────────────────────── */
-  hbdecim_r2c_state_t *obj = dp_hbdecim_r2c_create (4, H4);
+  dp_hbdecim_r2c_state_t *obj = dp_hbdecim_r2c_create (4, H4);
   DP_CHECK (obj != NULL);
   if (!obj)
     return 1;
@@ -50,18 +50,18 @@ main (void)
     for (size_t i = 0; i < L; i++)
       in[i] = (float)cos (0.05 * (double)i);
 
-    hbdecim_r2c_state_t *ra = dp_hbdecim_r2c_create (4, H4);
+    dp_hbdecim_r2c_state_t *ra = dp_hbdecim_r2c_create (4, H4);
     size_t               nA = dp_hbdecim_r2c_execute (ra, in, L, outA, CAP);
     dp_hbdecim_r2c_destroy (ra);
 
-    hbdecim_r2c_state_t *r1 = dp_hbdecim_r2c_create (4, H4);
+    dp_hbdecim_r2c_state_t *r1 = dp_hbdecim_r2c_create (4, H4);
     size_t               nB = dp_hbdecim_r2c_execute (r1, in, cut, outB, CAP);
     size_t               sb = dp_hbdecim_r2c_state_bytes (r1);
     void                *blob = malloc (sb);
     dp_hbdecim_r2c_get_state (r1, blob);
     dp_hbdecim_r2c_destroy (r1);
 
-    hbdecim_r2c_state_t *r2 = dp_hbdecim_r2c_create (4, H4);
+    dp_hbdecim_r2c_state_t *r2 = dp_hbdecim_r2c_create (4, H4);
     DP_CHECK (dp_hbdecim_r2c_set_state (r2, blob) == DP_OK);
     ((char *)blob)[0] ^= (char)0xFF; /* clobber envelope -> reject */
     DP_CHECK (dp_hbdecim_r2c_set_state (r2, blob) == DP_ERR_INVALID);
@@ -86,8 +86,8 @@ main (void)
   {
     float in[8] = { 0.5f, -0.25f, 0.75f, 1.0f, -0.5f, 0.125f, 0.3f, -0.7f };
     float _Complex out[8];
-    hbdecim_r2c_state_t *a = dp_hbdecim_r2c_create (4, H4);
-    hbdecim_r2c_state_t *b = dp_hbdecim_r2c_create (4, H4);
+    dp_hbdecim_r2c_state_t *a = dp_hbdecim_r2c_create (4, H4);
+    dp_hbdecim_r2c_state_t *b = dp_hbdecim_r2c_create (4, H4);
     (void)dp_hbdecim_r2c_execute (a, in, 3, out, 8); /* holds in[2] */
     (void)dp_hbdecim_r2c_execute (a, in + 3, 5, out, 8);
     (void)dp_hbdecim_r2c_execute (b, in, 8, out, 8);
@@ -99,7 +99,7 @@ main (void)
 
     (void)dp_hbdecim_r2c_execute (a, in, 3, out, 8); /* holds in[2] */
     dp_hbdecim_r2c_reset (a);
-    hbdecim_r2c_state_t *c = dp_hbdecim_r2c_create (4, H4);
+    dp_hbdecim_r2c_state_t *c = dp_hbdecim_r2c_create (4, H4);
     dp_hbdecim_r2c_get_state (a, ba);
     dp_hbdecim_r2c_get_state (c, bb);
     DP_CHECK (memcmp (ba, bb, sb) == 0);
@@ -123,10 +123,10 @@ main (void)
     float _Complex ref[L], got[L];
     for (size_t i = 0; i < L; i++)
       in[i] = (float)cos (0.37 * (double)i);
-    hbdecim_r2c_state_t *a    = dp_hbdecim_r2c_create (4, H4);
+    dp_hbdecim_r2c_state_t *a    = dp_hbdecim_r2c_create (4, H4);
     size_t               nref = dp_hbdecim_r2c_execute (a, in, L, ref, L);
     DP_CHECK (dp_hbdecim_r2c_consumed (a) == L);
-    hbdecim_r2c_state_t *b   = dp_hbdecim_r2c_create (4, H4);
+    dp_hbdecim_r2c_state_t *b   = dp_hbdecim_r2c_create (4, H4);
     size_t               off = 0, ngot = 0, k = 0, calls = 0;
     while (off < L && calls++ < 4 * L)
       {
@@ -149,7 +149,7 @@ main (void)
        [parity int]... parity is toggled with ^= 1, so a 2 would never
        alternate and the fs/4 flip would stop. The struct is private, so
        the head is forged past any capacity. */
-    hbdecim_r2c_state_t *r = dp_hbdecim_r2c_create (4, H4);
+    dp_hbdecim_r2c_state_t *r = dp_hbdecim_r2c_create (4, H4);
     DP_CHECK (r != NULL);
     const size_t eh  = sizeof (dp_state_hdr_t);
     const size_t oh  = eh + sizeof (size_t);
@@ -157,21 +157,21 @@ main (void)
     const size_t par = hp + sizeof (int) + sizeof (float);
     const size_t far = SIZE_MAX;
     const int    two = 2;
-    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, HBDECIM_R2C_STATE_MAGIC,
-                         HBDECIM_R2C_STATE_VERSION, eh, &far, sizeof far);
-    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, HBDECIM_R2C_STATE_MAGIC,
-                         HBDECIM_R2C_STATE_VERSION, oh, &far, sizeof far);
+    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, DP_HBDECIM_R2C_STATE_MAGIC,
+                         DP_HBDECIM_R2C_STATE_VERSION, eh, &far, sizeof far);
+    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, DP_HBDECIM_R2C_STATE_MAGIC,
+                         DP_HBDECIM_R2C_STATE_VERSION, oh, &far, sizeof far);
     /* head == cap is the first index past the ring, not only SIZE_MAX. cap
        is the smallest power of two >= num_taps, so 4 for the 4-tap H4. */
     const size_t capv = 4;
-    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, HBDECIM_R2C_STATE_MAGIC,
-                         HBDECIM_R2C_STATE_VERSION, eh, &capv, sizeof capv);
-    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, HBDECIM_R2C_STATE_MAGIC,
-                         HBDECIM_R2C_STATE_VERSION, oh, &capv, sizeof capv);
-    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, HBDECIM_R2C_STATE_MAGIC,
-                         HBDECIM_R2C_STATE_VERSION, hp, &two, sizeof two);
-    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, HBDECIM_R2C_STATE_MAGIC,
-                         HBDECIM_R2C_STATE_VERSION, par, &two, sizeof two);
+    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, DP_HBDECIM_R2C_STATE_MAGIC,
+                         DP_HBDECIM_R2C_STATE_VERSION, eh, &capv, sizeof capv);
+    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, DP_HBDECIM_R2C_STATE_MAGIC,
+                         DP_HBDECIM_R2C_STATE_VERSION, oh, &capv, sizeof capv);
+    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, DP_HBDECIM_R2C_STATE_MAGIC,
+                         DP_HBDECIM_R2C_STATE_VERSION, hp, &two, sizeof two);
+    DP_STATE_FORGE_TEST (dp_hbdecim_r2c, r, DP_HBDECIM_R2C_STATE_MAGIC,
+                         DP_HBDECIM_R2C_STATE_VERSION, par, &two, sizeof two);
     /* ...and the last index inside the ring is a state. */
     const size_t last = capv - 1;
     DP_STATE_ACCEPT_TEST (dp_hbdecim_r2c, r, eh, &last, sizeof last);

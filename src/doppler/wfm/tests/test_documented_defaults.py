@@ -48,9 +48,9 @@ def _header_define(rel: str, name: str) -> float:
 #: ``default_raw``, or a default that names one, as ``default NAME``), and
 #: the value it has.
 CONSTANTS = {
-    "WFM_WINDOW_UNSET": 2**64 - 1,
-    "WFM_SYNTH_FS_DEFAULT": _header_define(
-        "native/inc/doppler/wfm_synth/wfm_synth_core.h", "WFM_SYNTH_FS_DEFAULT"
+    "DP_WFM_WINDOW_UNSET": 2**64 - 1,
+    "DP_WFM_SYNTH_FS_DEFAULT": _header_define(
+        "native/inc/doppler/wfm_synth/wfm_synth_core.h", "DP_WFM_SYNTH_FS_DEFAULT"
     ),
 }
 
@@ -140,10 +140,10 @@ def test_an_enum_default_is_compared_not_just_unquoted():
 
 
 def test_a_named_constant_default_is_compared_by_its_value():
-    """Controls: ``default WFM_WINDOW_UNSET`` is read as the constant's value,
+    """Controls: ``default DP_WFM_WINDOW_UNSET`` is read as the constant's value,
     so a bare object whose attribute differs is reported, and one that holds
     it is not."""
-    doc = "window : int, default WFM_WINDOW_UNSET\n    The window.\n"
+    doc = "window : int, default DP_WFM_WINDOW_UNSET\n    The window.\n"
 
     class Unset:
         window = 2**64 - 1

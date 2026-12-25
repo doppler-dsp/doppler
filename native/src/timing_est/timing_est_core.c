@@ -14,7 +14,7 @@ dp_timing_est_create (double sps)
     return NULL;
   obj->sps       = sps;
   obj->clock_sps = sps;
-  obj->inc       = nco_norm_freq_to_inc (1.0 / sps);
+  obj->inc       = dp_nco_norm_freq_to_inc (1.0 / sps);
   return obj;
 }
 
@@ -23,23 +23,23 @@ dp_timing_est_create_matched (double sps, int pulse, double beta, size_t span)
 {
   /* The terminal stage decimates or passes: rate = 4 / sps <= 1. NaN fails
      the comparison; the pulse, beta and span are the converter's to refuse. */
-  if (!(sps >= TIMING_EST_MATCHED_SPS) || !isfinite (sps))
+  if (!(sps >= DP_TIMING_EST_MATCHED_SPS) || !isfinite (sps))
     return NULL;
   dp_timing_est_state_t *obj = dp_callocn (1, 1, sizeof (*obj));
   if (!obj)
     return NULL;
-  const double rate = TIMING_EST_MATCHED_SPS / sps;
+  const double rate = DP_TIMING_EST_MATCHED_SPS / sps;
   obj->mf = dp_RateConverter_create_matched (rate, 1, pulse, beta, span,
-                                             TIMING_EST_MATCHED_SPS,
-                                             TIMING_EST_MATCHED_PHASES);
+                                             DP_TIMING_EST_MATCHED_SPS,
+                                             DP_TIMING_EST_MATCHED_PHASES);
   if (!obj->mf)
     {
       free (obj);
       return NULL;
     }
   obj->sps       = sps;
-  obj->clock_sps = TIMING_EST_MATCHED_SPS;
-  obj->inc       = nco_norm_freq_to_inc (1.0 / TIMING_EST_MATCHED_SPS);
+  obj->clock_sps = DP_TIMING_EST_MATCHED_SPS;
+  obj->inc       = dp_nco_norm_freq_to_inc (1.0 / DP_TIMING_EST_MATCHED_SPS);
   /* The converter's own start: outputs that still carry what its delay
      lines held (a CIC's startup burst among it, doppler#3365). */
   obj->lead
@@ -200,7 +200,7 @@ dp_timing_est_get_state (const dp_timing_est_state_t *state, void *blob)
 {
   size_t      total = dp_timing_est_state_bytes (state);
   dp_writer_t w     = dp_writer_init (blob, total);
-  dp_w_hdr (&w, TIMING_EST_STATE_MAGIC, TIMING_EST_STATE_VERSION, total);
+  dp_w_hdr (&w, DP_TIMING_EST_STATE_MAGIC, DP_TIMING_EST_STATE_VERSION, total);
   dp_w_u32 (&w, state->phase);
   dp_w_u32 (&w, (uint32_t)state->have_prev);
   dp_w_u64 (&w, state->count);
@@ -220,8 +220,8 @@ int
 dp_timing_est_set_state (dp_timing_est_state_t *state, const void *blob)
 {
   size_t total = dp_timing_est_state_bytes (state);
-  int    rc    = dp_state_validate (blob, total, TIMING_EST_STATE_MAGIC,
-                                    TIMING_EST_STATE_VERSION);
+  int    rc    = dp_state_validate (blob, total, DP_TIMING_EST_STATE_MAGIC,
+                                    DP_TIMING_EST_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, total);

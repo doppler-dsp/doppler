@@ -36,8 +36,8 @@ unpack (const uint8_t *bytes, size_t nbytes, uint8_t *bits)
 }
 
 size_t
-dp_ccsds_tm_frame_layout (const ccsds_tm_frame_cfg_t *cfg, size_t frame_len,
-                          ccsds_tm_frame_layout_t *out)
+dp_ccsds_tm_frame_layout (const dp_ccsds_tm_frame_cfg_t *cfg, size_t frame_len,
+                          dp_ccsds_tm_frame_layout_t *out)
 {
   /* 0 none, 1 10.4.1, 2 10.4.2 -- the stage's own reading of the same
      number (dp_ccsds_tm_rand_select). Anything else is refused rather than
@@ -59,18 +59,18 @@ dp_ccsds_tm_frame_layout (const ccsds_tm_frame_cfg_t *cfg, size_t frame_len,
          other length is refused rather than padded to fit — padding would
          produce a codeblock that encodes and decodes perfectly here and is
          the wrong length for the receiver it was aimed at. */
-      if (frame_len != (size_t)CCSDS_TM_RS_K * cfg->rs_depth)
+      if (frame_len != (size_t)DP_CCSDS_TM_RS_K * cfg->rs_depth)
         return 0;
-      block_bytes = (size_t)CCSDS_TM_RS_N * cfg->rs_depth;
+      block_bytes = (size_t)DP_CCSDS_TM_RS_N * cfg->rs_depth;
     }
 
-  ccsds_tm_frame_layout_t lay;
+  dp_ccsds_tm_frame_layout_t lay;
   lay.block_bits = block_bytes * 8u;
 
   /* 9.4.1: the marker immediately precedes the codeblock, so it occupies the
      front of the CADU and everything else is measured from behind it. */
   lay.marker.first = 0;
-  lay.marker.n     = cfg->attach_asm ? (size_t)CCSDS_TM_ASM_BITS : 0u;
+  lay.marker.n     = cfg->attach_asm ? (size_t)DP_CCSDS_TM_ASM_BITS : 0u;
   lay.cadu_bits    = lay.marker.n + lay.block_bits;
 
   /* 9.5.1: the ASM "shall NOT be a part of the encoded data space of the
@@ -92,7 +92,7 @@ dp_ccsds_tm_frame_layout (const ccsds_tm_frame_cfg_t *cfg, size_t frame_len,
   lay.inner.n     = cfg->convolutional ? lay.cadu_bits : 0u;
   lay.inner.first = 0;
 
-  lay.out_bits = cfg->convolutional ? ccsds_tm_conv_max_out (lay.cadu_bits)
+  lay.out_bits = cfg->convolutional ? dp_ccsds_tm_conv_max_out (lay.cadu_bits)
                                     : lay.cadu_bits;
 
   if (out != NULL)
@@ -101,11 +101,11 @@ dp_ccsds_tm_frame_layout (const ccsds_tm_frame_cfg_t *cfg, size_t frame_len,
 }
 
 size_t
-dp_ccsds_tm_frame_encode (const ccsds_tm_frame_cfg_t *cfg, conv_enc_t *conv,
+dp_ccsds_tm_frame_encode (const dp_ccsds_tm_frame_cfg_t *cfg, dp_conv_enc_t *conv,
                           const uint8_t *frame, size_t frame_len, uint8_t *out,
                           size_t max_out)
 {
-  ccsds_tm_frame_layout_t lay;
+  dp_ccsds_tm_frame_layout_t lay;
   const size_t out_bits = dp_ccsds_tm_frame_layout (cfg, frame_len, &lay);
   if (out_bits == 0 || max_out < out_bits)
     return 0;
@@ -126,10 +126,10 @@ dp_ccsds_tm_frame_encode (const ccsds_tm_frame_cfg_t *cfg, conv_enc_t *conv,
 
   if (cfg->rs_depth != 0)
     {
-      uint8_t codeblock[CCSDS_TM_RS_N * CCSDS_TM_RS_MAX_DEPTH];
+      uint8_t codeblock[DP_CCSDS_TM_RS_N * DP_CCSDS_TM_RS_MAX_DEPTH];
       if (dp_ccsds_tm_rs_encode_block (frame, cfg->rs_depth, codeblock) == 0)
         return 0;
-      unpack (codeblock, (size_t)CCSDS_TM_RS_N * cfg->rs_depth, block);
+      unpack (codeblock, (size_t)DP_CCSDS_TM_RS_N * cfg->rs_depth, block);
     }
   else
     unpack (frame, frame_len, block);
@@ -156,8 +156,8 @@ dp_ccsds_tm_frame_encode (const ccsds_tm_frame_cfg_t *cfg, conv_enc_t *conv,
          first 6 symbols of every frame after the first, landing on the ASM,
          and invisible to a matched decoder. It is the caller's, and a NULL
          says "this frame stands alone" rather than "I forgot". */
-      conv_enc_t  own;
-      conv_enc_t *s = conv;
+      dp_conv_enc_t  own;
+      dp_conv_enc_t *s = conv;
       if (s == NULL)
         {
           dp_conv_enc_init (&own);
@@ -190,7 +190,7 @@ dp_ccsds_tm_frame_encode (const ccsds_tm_frame_cfg_t *cfg, conv_enc_t *conv,
  * a byte of the sequence held for no reason. One word of state serves both
  * randomisers and any frame length. */
 static void
-pack_derand (const uint8_t *bits, size_t nbytes, ccsds_tm_rand_state_t *pn,
+pack_derand (const uint8_t *bits, size_t nbytes, dp_ccsds_tm_rand_state_t *pn,
              uint8_t *bytes)
 {
   for (size_t i = 0; i < nbytes; i++)
@@ -208,11 +208,11 @@ pack_derand (const uint8_t *bits, size_t nbytes, ccsds_tm_rand_state_t *pn,
 }
 
 size_t
-dp_ccsds_tm_frame_decode (const ccsds_tm_frame_cfg_t *cfg, const uint8_t *cadu,
+dp_ccsds_tm_frame_decode (const dp_ccsds_tm_frame_cfg_t *cfg, const uint8_t *cadu,
                           size_t n_cadu, uint8_t *frame, size_t max_frame,
-                          ccsds_tm_frame_rx_t *rx)
+                          dp_ccsds_tm_frame_rx_t *rx)
 {
-  const size_t marker_bits = cfg->attach_asm ? (size_t)CCSDS_TM_ASM_BITS : 0u;
+  const size_t marker_bits = cfg->attach_asm ? (size_t)DP_CCSDS_TM_ASM_BITS : 0u;
   if (n_cadu <= marker_bits || (n_cadu - marker_bits) % 8u != 0u)
     return 0;
 
@@ -226,20 +226,20 @@ dp_ccsds_tm_frame_decode (const ccsds_tm_frame_cfg_t *cfg, const uint8_t *cadu,
   size_t       frame_len;
   if (cfg->rs_depth != 0)
     {
-      if (block_bytes != (size_t)CCSDS_TM_RS_N * cfg->rs_depth)
+      if (block_bytes != (size_t)DP_CCSDS_TM_RS_N * cfg->rs_depth)
         return 0;
-      frame_len = (size_t)CCSDS_TM_RS_K * cfg->rs_depth;
+      frame_len = (size_t)DP_CCSDS_TM_RS_K * cfg->rs_depth;
     }
   else
     frame_len = block_bytes;
 
-  ccsds_tm_frame_layout_t lay;
+  dp_ccsds_tm_frame_layout_t lay;
   if (dp_ccsds_tm_frame_layout (cfg, frame_len, &lay) == 0
       || lay.cadu_bits != n_cadu || max_frame < frame_len)
     return 0;
 
-  ccsds_tm_rand_state_t  rand_state;
-  ccsds_tm_rand_state_t *pn = NULL;
+  dp_ccsds_tm_rand_state_t  rand_state;
+  dp_ccsds_tm_rand_state_t *pn = NULL;
   if (cfg->randomise)
     {
       if (dp_ccsds_tm_rand_init (
@@ -254,7 +254,7 @@ dp_ccsds_tm_frame_decode (const ccsds_tm_frame_cfg_t *cfg, const uint8_t *cadu,
      the marker, exactly as lay.randomised.first says it did on the way out. */
   const uint8_t *block = cadu + lay.marker.n;
 
-  ccsds_tm_frame_rx_t out = { frame_len, 0u, 0u, 0u, 0u };
+  dp_ccsds_tm_frame_rx_t out = { frame_len, 0u, 0u, 0u, 0u };
 
   if (cfg->rs_depth == 0)
     {
@@ -264,7 +264,7 @@ dp_ccsds_tm_frame_decode (const ccsds_tm_frame_cfg_t *cfg, const uint8_t *cadu,
       return frame_len;
     }
 
-  uint8_t codeblock[CCSDS_TM_RS_N * CCSDS_TM_RS_MAX_DEPTH];
+  uint8_t codeblock[DP_CCSDS_TM_RS_N * DP_CCSDS_TM_RS_MAX_DEPTH];
   pack_derand (block, block_bytes, pn, codeblock);
 
   /* The outer code CORRECTS here, in place, before anything reads the
@@ -272,7 +272,7 @@ dp_ccsds_tm_frame_decode (const ccsds_tm_frame_cfg_t *cfg, const uint8_t *cadu,
      de-interleave belongs to dp_ccsds_tm_rs_decode_block rather than to this
      function, because it is the same S1/S2 rotation the encoder wrote and
      one description of it is the point. */
-  ccsds_tm_rs_block_rx_t rs;
+  dp_ccsds_tm_rs_block_rx_t rs;
   dp_ccsds_tm_rs_decode_block (codeblock, cfg->rs_depth, &rs);
 
   /* 4.4.1: S2 reassembles the information symbols "in the same way as they

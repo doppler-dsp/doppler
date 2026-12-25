@@ -82,7 +82,7 @@ typedef struct
   size_t d, first;
   long   reach;
   /* the bank */
-  const resamp_state_t *rs;
+  const dp_resamp_state_t *rs;
   size_t                nt;
   double                rinv[MAXT * MAXT];
   double                s; /* input samples a symbol, nominal */
@@ -199,7 +199,7 @@ static int
 model_init (model_t *m, dp_RateConverter_state_t *rc, double s)
 {
   memset (m, 0, sizeof *m);
-  m->rs = (const resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1];
+  m->rs = (const dp_resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1];
   m->nt = m->rs->num_taps;
   m->s  = s;
   if (m->nt > MAXT)
@@ -531,7 +531,7 @@ static int
 run_plan (plan_t pl, int check)
 {
   dp_RateConverter_state_t *rc = dp_RateConverter_create_matched (
-      (double)pl.m / pl.sps, 1, RC_PULSE_IANDD, 0.0, 1, (double)pl.m, 1024);
+      (double)pl.m / pl.sps, 1, DP_RC_PULSE_IANDD, 0.0, 1, (double)pl.m, 1024);
   DP_REQUIRE (rc != NULL);
   static model_t m;
   DP_REQUIRE (model_init (&m, rc, pl.sps) == 0);

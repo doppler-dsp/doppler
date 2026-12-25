@@ -5,7 +5,7 @@
  * ring_chunking_demo.c shows the ring primitives a frame consumer is built
  * from: write what fits, peek a frame, consume the hop. That loop is the same
  * in every consumer, and the order of its parts is easy to get wrong. The
- * framed face (DECLARE_DP_BUFFER_FRAMES) is that loop, once:
+ * framed face (DP_DECLARE_BUFFER_FRAMES) is that loop, once:
  *
  *   dp_f32_framer_feed()   takes input, but only as much as the caller has
  *                          room for frames from -- nothing is ever lost
@@ -26,9 +26,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/* Stamped beside DECLARE_DP_BUFFER_VIEW in f32_buffer_core.h; this example
+/* Stamped beside DP_DECLARE_BUFFER_VIEW in f32_buffer_core.h; this example
    builds from buffer.h alone, so it stamps the same face itself. */
-DECLARE_DP_BUFFER_FRAMES (f32, float, float _Complex)
+DP_DECLARE_BUFFER_FRAMES (f32, float, float _Complex)
 
 #define CHECK(cond)                                                           \
   do                                                                          \

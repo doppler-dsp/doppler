@@ -41,7 +41,7 @@ test_pub_sub_roundtrip (void)
   DP_CHECK (sub != NULL);
   dp_nats_settle ();
 
-  dp_pub_t *pub = dp_pub_create (ep, CF64);
+  dp_pub_t *pub = dp_pub_create (ep, DP_CF64);
   DP_CHECK (pub != NULL);
   dp_nats_settle ();
 
@@ -85,7 +85,7 @@ test_eos_ends_the_stream (void)
   DP_CHECK (sub != NULL);
   dp_nats_settle ();
 
-  dp_pub_t *pub = dp_pub_create (ep, CF64);
+  dp_pub_t *pub = dp_pub_create (ep, DP_CF64);
   DP_CHECK (pub != NULL);
   dp_nats_settle ();
 
@@ -153,7 +153,7 @@ test_eos_is_acked_on_the_work_queue (void)
   printf ("\n-- end of stream is acked on the work queue --\n");
   const char *ep = dp_nats_endpoint ("eosack");
 
-  dp_pub_t *push = dp_push_create (ep, CF32);
+  dp_pub_t *push = dp_push_create (ep, DP_CF32);
   DP_CHECK (push != NULL);
   dp_sub_t *pull = dp_pull_create (ep);
   DP_CHECK (pull != NULL);
@@ -268,7 +268,7 @@ test_chunked_pub_sub (void)
   DP_CHECK (sub != NULL);
   dp_nats_settle ();
 
-  dp_pub_t *pub = dp_pub_create (ep, CF64);
+  dp_pub_t *pub = dp_pub_create (ep, DP_CF64);
   DP_CHECK (pub != NULL);
   dp_nats_settle ();
 
@@ -380,7 +380,7 @@ test_flush_after_send (void)
   dp_sub_t *sub = dp_sub_create (ep);
   DP_CHECK (sub != NULL);
   dp_nats_settle ();
-  dp_pub_t *pub = dp_pub_create (ep, CF64);
+  dp_pub_t *pub = dp_pub_create (ep, DP_CF64);
   DP_CHECK (pub != NULL);
   dp_nats_settle ();
   if (!sub || !pub)
@@ -424,7 +424,7 @@ test_send_refuses_a_count_that_wraps (void)
   dp_sub_t *sub = dp_sub_create (ep);
   DP_CHECK (sub != NULL);
   dp_nats_settle ();
-  dp_pub_t *pub = dp_pub_create (ep, CF64);
+  dp_pub_t *pub = dp_pub_create (ep, DP_CF64);
   DP_CHECK (pub != NULL);
   dp_nats_settle ();
   if (!sub || !pub)
@@ -543,7 +543,7 @@ test_ack_after_close_is_refused (void)
   printf ("\n-- an ack after its Pull is closed is refused --\n");
   const char *ep = dp_nats_endpoint ("ackclose");
 
-  dp_pub_t *push = dp_push_create (ep, CF32);
+  dp_pub_t *push = dp_push_create (ep, DP_CF32);
   dp_sub_t *pull = dp_pull_create (ep);
   DP_CHECK (push != NULL && pull != NULL);
   dp_nats_settle ();
@@ -611,7 +611,7 @@ test_ack_on_core_nats_is_a_noop (void)
   dp_sub_t *sub = dp_sub_create (ep);
   DP_CHECK (sub != NULL);
   dp_nats_settle ();
-  dp_pub_t *pub = dp_pub_create (ep, CF64);
+  dp_pub_t *pub = dp_pub_create (ep, DP_CF64);
   DP_CHECK (pub != NULL);
   dp_nats_settle ();
   dp_msg_t *msg = NULL;
@@ -691,7 +691,7 @@ test_drain_then_send (void)
   printf ("\n-- drain, then a send is refused as CLOSED --\n");
   const char *ep = dp_nats_endpoint ("drain");
 
-  dp_pub_t *pub = dp_pub_create (ep, CF64);
+  dp_pub_t *pub = dp_pub_create (ep, DP_CF64);
   DP_CHECK (pub != NULL);
   if (!pub)
     return;
@@ -768,7 +768,7 @@ test_unparseable_frame_does_not_wedge_the_queue (void)
   char ep[160];
   (void)snprintf (ep, sizeof ep, DP_NATS_URL "/%s", base);
 
-  dp_pub_t *push = dp_push_create (ep, CF32); /* provisions the stream */
+  dp_pub_t *push = dp_push_create (ep, DP_CF32); /* provisions the stream */
   DP_CHECK (push != NULL);
 
   /* MORE poison than MaxAckPending, because that is the number which
@@ -839,7 +839,7 @@ static void
 test_work_queue_is_age_bounded (void)
 {
   const char *ep   = dp_nats_endpoint ("agecap");
-  dp_push_t  *push = dp_push_create (ep, CF64);
+  dp_push_t  *push = dp_push_create (ep, DP_CF64);
   DP_CHECK (push != NULL);
   if (!push)
     return;
@@ -866,7 +866,7 @@ test_work_queue_is_age_bounded (void)
      one is a caller error rather than a broker round trip. */
   char pubep[160];
   (void)snprintf (pubep, sizeof (pubep), "%s", dp_nats_endpoint ("nojs"));
-  dp_pub_t *fanout = dp_pub_create (pubep, CF64);
+  dp_pub_t *fanout = dp_pub_create (pubep, DP_CF64);
   DP_CHECK (fanout != NULL);
   if (fanout)
     {
@@ -927,7 +927,7 @@ test_pull_first_provisions_the_work_queue (void)
 
   /* and the producer that arrives afterwards adopts it, reaching the
      worker that was already waiting */
-  dp_pub_t *push = dp_push_create (ep, CF32);
+  dp_pub_t *push = dp_push_create (ep, DP_CF32);
   DP_CHECK (push != NULL);
   if (push)
     {
@@ -986,7 +986,7 @@ raw_chunk (natsConnection *nc, const char *subj, uint64_t seq, uint32_t idx)
   memset (&h, 0, sizeof h);
   h.magic = DP_STREAM_MAGIC;
   memcpy (h.data_rep, dp_host_rep (), 4);
-  h.format       = (uint16_t)CF32;
+  h.format       = (uint16_t)DP_CF32;
   h.kind         = (uint16_t)DP_KIND_IQ;
   h.version      = DP_WIRE_VERSION;
   h.flags        = DP_FLAG_CHUNKED;
@@ -1084,7 +1084,7 @@ test_a_stale_frame_is_abandoned (void)
   (void)snprintf (ep, sizeof ep, "%s", dp_nats_endpoint ("stale"));
   raw_subject (subj, sizeof subj, ep);
   dp_sub_t       *sub = dp_sub_create (ep);
-  dp_pub_t       *pub = dp_pub_create (ep, CF32);
+  dp_pub_t       *pub = dp_pub_create (ep, DP_CF32);
   natsConnection *nc  = NULL;
   DP_CHECK (sub != NULL && pub != NULL);
   DP_CHECK (natsConnection_ConnectTo (&nc, DP_NATS_URL) == NATS_OK);

@@ -344,7 +344,7 @@ rig_open (rig_t *r, const chain_t *c)
   r->c  = *c;
   r->n  = (double)c->u / (double)c->d;
   r->mf = dp_RateConverter_create_matched (
-      (double)c->din / (double)c->d, 1, c->rrc ? RC_PULSE_RRC : RC_PULSE_IANDD,
+      (double)c->din / (double)c->d, 1, c->rrc ? DP_RC_PULSE_RRC : DP_RC_PULSE_IANDD,
       BETA, SPAN, r->n, 1024);
   r->nz = dp_awgn_create (1u, 0.0f);
   r->te = dp_timing_est_create (r->n);
@@ -353,7 +353,7 @@ rig_open (rig_t *r, const chain_t *c)
                                        c->ppm_s);
   if (c->rrc)
     {
-      r->ntaps = wfm_rrc_ntaps (c->u, SPAN);
+      r->ntaps = dp_wfm_rrc_ntaps (c->u, SPAN);
       r->taps  = (float *)dp_xnn (malloc (r->ntaps * sizeof *r->taps));
       dp_wfm_rrc_taps (BETA, c->u, SPAN, r->taps);
     }
@@ -385,8 +385,8 @@ run_chain (rig_t *r, int o, size_t nsym, float amp, uint64_t nseed)
   if (nh > HI_CAP)
     return 0;
   dp_wfm_synth_state_t *g = dp_xnn (
-      dp_wfm_synth_create (WFM_SYNTH_SYMBOLS, 1.0, c->f / (double)c->u,
-                           WFM_SYNTH_SNR_CLEAN, 1, 1u, c->u, 7, 0, 0, 0.0));
+      dp_wfm_synth_create (DP_WFM_SYNTH_SYMBOLS, 1.0, c->f / (double)c->u,
+                           DP_WFM_SYNTH_SNR_CLEAN, 1, 1u, c->u, 7, 0, 0, 0.0));
   int rc = dp_wfm_synth_set_symbols (g, g_sym, nsym);
   if (rc == 0 && c->rrc)
     rc = dp_wfm_synth_set_rrc (g, r->taps, r->ntaps);
@@ -404,8 +404,8 @@ run_chain (rig_t *r, int o, size_t nsym, float amp, uint64_t nseed)
       while (done < nh)
         {
           size_t blk = nh - done;
-          if (blk > DOPPLER_CHANNEL_MAX_BLOCK)
-            blk = DOPPLER_CHANNEL_MAX_BLOCK;
+          if (blk > DP_DOPPLER_CHANNEL_MAX_BLOCK)
+            blk = DP_DOPPLER_CHANNEL_MAX_BLOCK;
           size_t got  = dp_doppler_channel_execute (r->ch, g_hi + done, blk,
                                                     g_ch + out, HI_CAP - out);
           size_t used = dp_doppler_channel_consumed (r->ch);
@@ -1063,10 +1063,10 @@ seed_mix (uint32_t a, uint32_t b)
 static float
 amp_for (double esn0_db, double n)
 {
-  if (esn0_db >= WFM_SYNTH_SNR_CLEAN)
+  if (esn0_db >= DP_WFM_SYNTH_SNR_CLEAN)
     return 0.0f;
   return dp_awgn_amplitude_for_snr (
-      (float)wfm_synth_snr_over_fs (3, 1, n, esn0_db), 1.0f);
+      (float)dp_wfm_synth_snr_over_fs (3, 1, n, esn0_db), 1.0f);
 }
 
 /* Block 1's prediction with the eye center `eye` at its mean sample, and
@@ -1214,7 +1214,7 @@ row_run (const rowcfg_t *cf, row_t *o)
   if (rig_open (&r, &c) != 0)
     return -1;
   dp_pn_state_t *pn = dp_xnn (
-      dp_pn_create (wfm_synth_mls_poly (31), seed_mix (cf->seed, 2u), 31, 0));
+      dp_pn_create (dp_wfm_synth_mls_poly (31), seed_mix (cf->seed, 2u), 31, 0));
   double dmax = fabs (c.ppm) * 1e-6
                 + fabs (c.ppm_s) * 1e-6 * (2.0 * LEAD + 2.0 * cf->l + 8);
   size_t nsym
@@ -1351,7 +1351,7 @@ noise_row (int rrc, int u, int d, int l, double esn0_db, long trials,
      a measurement defect, so it is held, with three standard errors for
      the trials. A cascade row adds its noise ahead of the converter, at
      another bandwidth, and prints the bound only. */
-  const double mcrb = dp_timing_mcrb (rrc ? RC_PULSE_RRC : RC_PULSE_IANDD,
+  const double mcrb = dp_timing_mcrb (rrc ? DP_RC_PULSE_RRC : DP_RC_PULSE_IANDD,
                                       BETA, r.n, esn0_db, (double)l);
   say ("  %-4s %6.3f %4d %5.1f %+7.4f %2d | %+8.5f +- %7.5f (%+8.5f) | "
        "%8.6f +- %8.6f  %8.6f %8.6f %5.2f%s | %6.4f | %6.4f | MCRB %8.6f "
@@ -2357,7 +2357,7 @@ level_check (int rrc)
     NS = 1500
   };
   dp_pn_state_t *pn
-      = dp_xnn (dp_pn_create (wfm_synth_mls_poly (31), 5u, 31, 0));
+      = dp_xnn (dp_pn_create (dp_wfm_synth_mls_poly (31), 5u, 31, 0));
   static uint8_t bits[NS];
   dp_pn_generate (pn, NS, bits, NS);
   for (int k = 0; k < NS; k++)

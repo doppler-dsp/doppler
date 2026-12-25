@@ -65,8 +65,8 @@
  * @see rs/rs_core.h for the code family this configures.
  * @see docs/design/reed-solomon.md for the decoder's algebra.
  */
-#ifndef CCSDS_TM_RS_H
-#define CCSDS_TM_RS_H
+#ifndef DP_CCSDS_TM_RS_H
+#define DP_CCSDS_TM_RS_H
 
 #include "doppler/rs/rs_core.h"
 
@@ -79,15 +79,15 @@ extern "C"
 #endif
 
 /** @brief Symbols per codeword, `n = 2^J - 1` (4.3.2b). */
-#define CCSDS_TM_RS_N 255
+#define DP_CCSDS_TM_RS_N 255
 /** @brief Information symbols per codeword when `E = 16` (4.3.2d). */
-#define CCSDS_TM_RS_K 223
+#define DP_CCSDS_TM_RS_K 223
 /** @brief Correctable symbols per codeword (4.3.2d). */
-#define CCSDS_TM_RS_E 16
+#define DP_CCSDS_TM_RS_E 16
 /** @brief Parity symbols per codeword, `2E` (4.3.2c). */
-#define CCSDS_TM_RS_2E 32
+#define DP_CCSDS_TM_RS_2E 32
 /** @brief Largest interleaving depth 4.3.5.1 allows. */
-#define CCSDS_TM_RS_MAX_DEPTH 8
+#define DP_CCSDS_TM_RS_MAX_DEPTH 8
 
   /**
    * @brief The five numbers 131.0-B-3 section 4.3 picks.
@@ -102,7 +102,7 @@ extern "C"
    * cannot choose, and the only kind of check a code with a matched decoder
    * cannot pass by agreeing with itself.
    */
-  extern const rs_code_t dp_CCSDS_TM_RS;
+  extern const dp_rs_code_t dp_CCSDS_TM_RS;
 
   /**
    * @brief Convert one symbol from the conventional basis to the dual basis.
@@ -141,7 +141,7 @@ extern "C"
    * check this implementation against the standard rather than against
    * itself. `g[i]` is the coefficient of `x^i`; the sequence is palindromic.
    *
-   * @return Pointer to `CCSDS_TM_RS_2E + 1` bytes, valid for the process
+   * @return Pointer to `DP_CCSDS_TM_RS_2E + 1` bytes, valid for the process
    *         lifetime.
    */
   const uint8_t *dp_ccsds_tm_rs_generator (void);
@@ -194,7 +194,7 @@ extern "C"
     unsigned corrected;     /**< How many needed and received repair      */
     unsigned uncorrectable; /**< How many the decoder refused             */
     unsigned symbols;       /**< Symbol errors repaired across the block  */
-  } ccsds_tm_rs_block_rx_t;
+  } dp_ccsds_tm_rs_block_rx_t;
 
   /**
    * @brief Decode an interleaved codeblock in place (4.3.5, 4.4.1).
@@ -206,17 +206,17 @@ extern "C"
    * invisible against an all-zero payload, whose codewords are identical, so
    * the test that pins this uses structured data.
    *
-   * @param block  `CCSDS_TM_RS_N * depth` symbols, dual basis, corrected in
+   * @param block  `DP_CCSDS_TM_RS_N * depth` symbols, dual basis, corrected in
    *               place: both the information and the check sections of any
    *               codeword that was repaired.
    * @param depth  Interleaving depth; 4.3.5.1 allows 1, 2, 3, 4, 5 and 8.
    * @param rx     Receives the per-codeword outcomes; may be `NULL`.
    * @return       The number of information symbols,
-   *               `CCSDS_TM_RS_K * depth`, or
+   *               `DP_CCSDS_TM_RS_K * depth`, or
    *               0 if @p depth is not allowed.
    */
   size_t dp_ccsds_tm_rs_decode_block (uint8_t *block, unsigned depth,
-                              ccsds_tm_rs_block_rx_t *rx);
+                              dp_ccsds_tm_rs_block_rx_t *rx);
 
   /**
    * @brief Encode an interleaved codeblock (4.3.5, 4.4.1).
@@ -235,10 +235,10 @@ extern "C"
    * so depth trades no rate at all for a `depth`-fold longer correctable
    * burst.
    *
-   * @param info   `CCSDS_TM_RS_K * depth` information symbols, dual basis.
+   * @param info   `DP_CCSDS_TM_RS_K * depth` information symbols, dual basis.
    * @param depth  Interleaving depth; 4.3.5.1 allows 1, 2, 3, 4, 5 and 8.
-   * @param out    Receives `CCSDS_TM_RS_N * depth` symbols: the information
-   *               verbatim, then `CCSDS_TM_RS_2E * depth` interleaved check
+   * @param out    Receives `DP_CCSDS_TM_RS_N * depth` symbols: the information
+   *               verbatim, then `DP_CCSDS_TM_RS_2E * depth` interleaved check
    *               symbols.
    * @return The number of symbols written, or 0 if @p depth is not allowed.
    */
@@ -261,4 +261,4 @@ extern "C"
 }
 #endif
 
-#endif /* CCSDS_TM_RS_H */
+#endif /* DP_CCSDS_TM_RS_H */

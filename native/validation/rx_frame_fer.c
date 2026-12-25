@@ -164,8 +164,8 @@ typedef struct
   size_t          frames;       /**< Frames attempted.                     */
   size_t          sync_detected;
   size_t          crc_passed;
-  ber_interval_t  fer;           /**< Frame error rate, exact interval.     */
-  ber_interval_t  sync_miss;     /**< Sync MISS rate, exact interval.       */
+  dp_ber_interval_t  fer;           /**< Frame error rate, exact interval.     */
+  dp_ber_interval_t  sync_miss;     /**< Sync MISS rate, exact interval.       */
   double          crc_fail;      /**< CRC failures among DETECTED frames.   */
   double          crc_fail_pred; /**< `1-(1-BER)^prot_bits`.              */
   double          fer_pred;      /**< The FER those two imply.            */
@@ -188,7 +188,7 @@ rx_frame_burst (const rx_frame_cfg_t *c, const uint8_t *bits, size_t nbits,
                 unsigned char *lock_c, int *clipped)
 {
   int                       isps  = (int)c->sps;
-  size_t                    ntaps = wfm_rrc_ntaps (isps, RX_FRAME_SPAN);
+  size_t                    ntaps = dp_wfm_rrc_ntaps (isps, RX_FRAME_SPAN);
   size_t                    nsamp = nsym * (size_t)isps;
   float                    *taps  = malloc (ntaps * sizeof *taps);
   float complex            *x     = malloc (nsamp * sizeof *x);
@@ -208,7 +208,7 @@ rx_frame_burst (const rx_frame_cfg_t *c, const uint8_t *bits, size_t nbits,
      Es/N0 (docs/design/rx-test.md 8.4). Read at the SAMPLE stream instead it
      appears 10*log10(sps) low, which is what makes a wrong convention here
      look like a plausible receiver result. */
-  tx = dp_wfm_synth_create (WFM_SYNTH_BITS, 1.0, c->fc, esn0_db, 3, seed, isps,
+  tx = dp_wfm_synth_create (DP_WFM_SYNTH_BITS, 1.0, c->fc, esn0_db, 3, seed, isps,
                             7, 0, 0, 0.0);
   if (!tx)
     goto done;
@@ -227,18 +227,18 @@ rx_frame_burst (const rx_frame_cfg_t *c, const uint8_t *bits, size_t nbits,
   DP_CHECK_MSG (!dp_wfm_synth_data_ended (tx),
                 "the tiled record covers the burst");
 
-  rx = dp_mpsk_receiver_create (c->m, c->sps, c->m_out, MPSK_RX_PULSE_RRC,
+  rx = dp_mpsk_receiver_create (c->m, c->sps, c->m_out, DP_MPSK_RX_PULSE_RRC,
                                 RX_FRAME_BETA, RX_FRAME_SPAN, c->bn_carrier,
                                 0.707, c->bn_timing, 0.3, c->fc - c->foff, 0,
-                                MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO);
+                                DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
   if (!rx)
     goto done;
 
   for (size_t n = 0; n < nsamp; n++)
     {
       float complex y = 0.0f; /* written when the step returns 1 */
-      if (mpsk_receiver_step_ted (rx, x[n] * MPSK_BER_AMP, &y,
-                                  RATESYNC_TED_GARDNER)
+      if (dp_mpsk_receiver_step_ted (rx, x[n] * MPSK_BER_AMP, &y,
+                                  DP_RATESYNC_TED_GARDNER)
           && nout < nsym)
         {
           out[nout]    = y;
@@ -274,8 +274,8 @@ rx_frame_measure (const rx_frame_cfg_t *c, double esn0_db, uint32_t seed0)
 {
   rx_frame_result_t       r;
   dp_ber_t                acc;
-  wfm_frame_desc_t        f = dp_frame_named (c->frame);
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_t        f = dp_frame_named (c->frame);
+  dp_wfm_frame_desc_layout_t l;
   dp_frame_meter_state_t *fm   = NULL;
   size_t                  nsym = RX_FRAME_NSYM, nbits;
   uint8_t                *bits = NULL, *truth = NULL, *rxbits = NULL;
@@ -328,7 +328,7 @@ rx_frame_measure (const rx_frame_cfg_t *c, double esn0_db, uint32_t seed0)
 
   /* One bit per BPSK symbol, the frame tiled exactly as rx_frame_burst
      tiles it: `wfm_synth` maps bit 0 to +1 and bit 1 to -1, and
-     `mpsk_constellation` maps Gray label 0 to +1 and 1 to -1, so at M = 2 the
+     `dp_mpsk_constellation` maps Gray label 0 to +1 and 1 to -1, so at M = 2 the
      truth symbol index IS the bit. There is no mapping table here to drift. */
   for (size_t i = 0; i < nsym; i++)
     truth[i] = bits[i % nbits];

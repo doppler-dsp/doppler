@@ -14,7 +14,7 @@
  * bit.
  *
  * The object composes and re-implements none of its parts. The carry between
- * calls is the ring's framed face (DECLARE_DP_BUFFER_FRAMES): fewer than nfft
+ * calls is the ring's framed face (DP_DECLARE_BUFFER_FRAMES): fewer than nfft
  * samples are held once a push returns, so the state blob has a size that
  * depends on nfft alone. The spectrum is PSD's per-frame kernel, held by
  * value (dp_psd_kernel_t): the window, the transform and the full-scale
@@ -50,11 +50,11 @@ extern "C"
 #endif
 
 /** @brief State-blob magic ('SPGM'). */
-#define SPECTROGRAM_STATE_MAGIC DP_FOURCC ('S', 'P', 'G', 'M')
+#define DP_SPECTROGRAM_STATE_MAGIC DP_FOURCC ('S', 'P', 'G', 'M')
 /** @brief State-blob layout version.
  * v2: the blob carries the configuration (mode, nfft, hop, window, beta) so a
  * restore refuses a blob whose rows would mean something else (#2102). */
-#define SPECTROGRAM_STATE_VERSION 2u
+#define DP_SPECTROGRAM_STATE_VERSION 2u
 
 /* The row units. The Python face binds "power" and "db" to these constants
  * by name (just-makeit.toml, `[[enum]] spectrogram_mode`), so their order is

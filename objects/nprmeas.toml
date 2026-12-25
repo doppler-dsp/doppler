@@ -45,7 +45,7 @@ default = "0.0"
 name = "analyze"
 doc = "NPR of a notched-noise capture over [active_lo,active_hi] with a notch [notch_lo,notch_hi] (Hz) and guard keep-out."
 arg_type = "float"
-return_type = "npr_meas_t"
+return_type = "dp_npr_meas_t"
 nogil = true
 params = [{name = "active_lo", type = "double"}, {name = "active_hi", type = "double"}, {name = "notch_lo", type = "double"}, {name = "notch_hi", type = "double"}, {name = "guard_hz", type = "double", default = "0.0"}]
 result_fields = [

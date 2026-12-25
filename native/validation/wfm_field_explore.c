@@ -94,12 +94,12 @@ typedef struct
 } tally_t;
 
 static int
-same_field (const wfm_field_t *a, const wfm_field_t *b)
+same_field (const dp_wfm_field_t *a, const dp_wfm_field_t *b)
 {
-  const wfm_seq_t *x = &a->seq, *y = &b->seq;
+  const dp_wfm_seq_t *x = &a->seq, *y = &b->seq;
   if (x->kind != y->kind || x->len != y->len || a->reps != b->reps)
     return 0;
-  if (x->kind == WFM_SEQ_LITERAL)
+  if (x->kind == DP_WFM_SEQ_LITERAL)
     return memcmp (x->bits, y->bits, x->len) == 0;
   return x->poly == y->poly && x->seed == y->seed && x->reg_bits == y->reg_bits
          && x->lfsr == y->lfsr && x->taps_a == y->taps_a
@@ -123,7 +123,7 @@ finding (tally_t *t, const char *what, const char *spec, const char *more)
 static void
 round_trip (tally_t *t, const char *spec, int must_parse)
 {
-  wfm_field_t f, g;
+  dp_wfm_field_t f, g;
   uint8_t    *o1 = NULL, *o2 = NULL;
   const char *why = NULL;
 
@@ -158,7 +158,7 @@ round_trip (tally_t *t, const char *spec, int must_parse)
     finding (t, "the text is not canonical", spec, t1);
 
   const size_t n = f.seq.len * f.reps;
-  if (f.seq.kind == WFM_SEQ_DATA)
+  if (f.seq.kind == DP_WFM_SEQ_DATA)
     {
       if (dp_wfm_field_bits (spec, NULL, 0, NULL) != 0
           || dp_wfm_field_bits (t1, NULL, 0, NULL) != 0)

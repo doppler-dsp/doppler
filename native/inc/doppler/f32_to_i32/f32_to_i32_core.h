@@ -205,9 +205,9 @@ void dp_f32_to_i32_steps(
  * Whole-struct POD snapshot (pointer-free); the sticky clip flag resumes exactly into an
  * identically-built instance. */
 /** @brief Envelope magic ("F232") identifying an F32ToI32 state blob. */
-#define F32_TO_I32_STATE_MAGIC DP_FOURCC ('F','2','3','2')
+#define DP_F32_TO_I32_STATE_MAGIC DP_FOURCC ('F','2','3','2')
 /** @brief Layout version of the F32ToI32 state blob. */
-#define F32_TO_I32_STATE_VERSION 1u
+#define DP_F32_TO_I32_STATE_VERSION 1u
 /**
  * @brief Size in bytes of the blob dp_f32_to_i32_get_state() writes.
  * @param state  Must be non-NULL (the size does not depend on it).

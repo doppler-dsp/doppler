@@ -28,7 +28,7 @@ SCRIPT = REPO / "scripts" / "check_ring_internals.py"
 BUFFER_H = "native/inc/doppler/buffer/buffer.h"
 BASELINE = "scripts/.ring-internals-ratchet"
 #: buffer.h's own instantiations, as the gate reads them.
-_OWNER = "DECLARE_DP_BUFFER (f32, float)\nDECLARE_DP_BUFFER (i16, int16_t)\n"
+_OWNER = "DP_DECLARE_BUFFER (f32, float)\nDP_DECLARE_BUFFER (i16, int16_t)\n"
 #: A consumer that frames by hand: a local ring, two accesses.
 _BY_HAND = (
     "void f (dp_f32_t *ring)\n{\n"
@@ -74,7 +74,7 @@ def _run(root: Path, files: dict[str, str], *args: str):
         # A consumer's own instantiation of the macro: dp_tlm's shape.
         (
             {
-                "native/inc/doppler/t/t_core.h": "DECLARE_DP_BUFFER "
+                "native/inc/doppler/t/t_core.h": "DP_DECLARE_BUFFER "
                 "(tlmr, uint64_t)\n",
                 "native/src/t/t_core.c": "size_t h (dp_tlmr_t *r)\n{\n"
                 "  return r->head - r->tail;\n}\n",

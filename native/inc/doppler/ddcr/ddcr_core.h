@@ -78,9 +78,9 @@ extern "C"
    *
    * Do not initialise directly; use dp_ddcr_create() or dp_ddcr_create_matched().
    */
-  typedef struct ddcr_state
+  typedef struct dp_ddcr_state
   {
-    hbdecim_r2c_state_t   *r2c;  /**< 2:1 real->complex, fs/4 shift baked in */
+    dp_hbdecim_r2c_state_t   *r2c;  /**< 2:1 real->complex, fs/4 shift baked in */
     dp_lo_state_t            *lo;   /**< fine tune, at the intermediate rate    */
     dp_RateConverter_state_t *rc;   /**< the cascade, running at 2*rate         */
     double                 rate; /**< total fs_out / fs_in                   */
@@ -150,7 +150,7 @@ extern "C"
    * @param norm_freq  Fine NCO frequency at the INTERMEDIATE rate (fs_in/2) —
    *                   the same reference dp_ddcr_create() uses.
    * @param rate       Total output/input rate; must be in (0, 0.5).
-   * @param pulse      RC_PULSE_RRC / RC_PULSE_IANDD (RC_PULSE_NONE is invalid
+   * @param pulse      DP_RC_PULSE_RRC / DP_RC_PULSE_IANDD (DP_RC_PULSE_NONE is invalid
    *                   here — use dp_ddcr_create()).
    * @param beta       RRC roll-off in `[0, 1]` (ignored for the rectangle).
    * @param span       One-sided RRC span in symbols (ignored for the
@@ -176,9 +176,9 @@ extern "C"
    *
    * The arm kind passes straight through to
    * dp_RateConverter_create_matched_scaled(), and that function's
-   * documentation holds here unchanged. RC_ARM_SAMPLED is what
+   * documentation holds here unchanged. DP_RC_ARM_SAMPLED is what
    * dp_ddcr_create_matched() builds, and Gardner and the DTTL read these
-   * arms. RC_ARM_SYMBOL and RC_ARM_UNIT_NOISE build the optimum arms with
+   * arms. DP_RC_ARM_SYMBOL and DP_RC_ARM_UNIT_NOISE build the optimum arms with
    * the derivative tables beside them, which a derivative-bank timing
    * detector reads through dp_ddcr_execute_ctrl_push_pair()
    * (docs/design/ratesync-timing.md, 9.1). The real-input twin of
@@ -191,7 +191,7 @@ extern "C"
    * @param span       As dp_ddcr_create_matched().
    * @param pulse_sps  As dp_ddcr_create_matched().
    * @param num_phases As dp_ddcr_create_matched().
-   * @param arms       RC_ARM_SAMPLED, RC_ARM_SYMBOL or RC_ARM_UNIT_NOISE.
+   * @param arms       DP_RC_ARM_SAMPLED, DP_RC_ARM_SYMBOL or DP_RC_ARM_UNIT_NOISE.
    * @return As dp_ddcr_create_matched(), and NULL for an @p arms that
    *         is none of the three.
    */
@@ -244,7 +244,7 @@ extern "C"
    * RateConverter) into one flat POD, so a fresh DDCR built from the same
    * (norm_freq, rate) descriptor resumes a stream bit-exactly on any
    * thread/process/pod.  Standard bytes interface (see dp_state.h): the blob is
-   * `[dp_state_hdr_t][ddcr_extra_t][r2c][lo][rc]`, each child a self-contained
+   * `[dp_state_hdr_t][dp_ddcr_extra_t][r2c][lo][rc]`, each child a self-contained
    * sub-blob with its own envelope.  `rate` is the layout key. */
 
   /** @brief DDCR-level payload that follows the state envelope: the one
@@ -252,12 +252,12 @@ extern "C"
   typedef struct
   {
     double rate; /**< Total rate; must equal the engine's (layout key). */
-  } ddcr_extra_t;
+  } dp_ddcr_extra_t;
 
   /** @brief Magic tag ("DDCR") stamped in a DDCR state blob's envelope. */
-#define DDCR_STATE_MAGIC DP_FOURCC ('D', 'D', 'C', 'R')
+#define DP_DDCR_STATE_MAGIC DP_FOURCC ('D', 'D', 'C', 'R')
   /** @brief Layout version of the DDCR state blob; bumped on any change. */
-#define DDCR_STATE_VERSION 1u
+#define DP_DDCR_STATE_VERSION 1u
 
   /**
    * @brief Byte size of @p s's state blob (envelope + extra + chain).
@@ -667,7 +667,7 @@ extern "C"
    * @brief Is this object's rectangular matched filter degenerately narrow?
    *
    * The real chain's copy of dp_ddc_get_narrow_pulse(): true only for the
-   * matched flavor with `pulse = RC_PULSE_IANDD` and fewer than four output
+   * matched flavor with `pulse = DP_RC_PULSE_IANDD` and fewer than four output
    * samples per symbol, where the one-symbol-wide rectangle's matched filter
    * is a 2-3 tap sum. Construction also raises a UserWarning.
    *

@@ -47,7 +47,7 @@ str_hint = "a bit field takes bits (a uint8 array); build them from text with fi
 
 [[burst_demod.init_params]]
 name = "frame"
-type = "const wfm_frame_desc_t *"
+type = "const dp_wfm_frame_desc_t *"
 capsule = "doppler.wfm.frame_desc"
 header = "doppler/wfm/wfm_frame.h"
 required = true

@@ -12,7 +12,7 @@
 #include <string.h>
 
 /* Parity of the tapped stages: the modulo-2 sum an adder in the encoder's
-   figure computes. Folds 32 bits, so it covers any k up to CONV_K_MAX. */
+   figure computes. Folds 32 bits, so it covers any k up to DP_CONV_K_MAX. */
 static inline unsigned
 parity32 (uint32_t v)
 {
@@ -26,17 +26,17 @@ parity32 (uint32_t v)
 
 /* The mask bits the pattern may use: one per symbol of a period. */
 static inline uint32_t
-punct_full (const conv_code_t *c)
+punct_full (const dp_conv_code_t *c)
 {
   const unsigned bits = c->punct_period * c->n;
   return bits >= 32u ? 0xFFFFFFFFu : (1u << bits) - 1u;
 }
 
 int
-dp_conv_code_valid (const conv_code_t *c)
+dp_conv_code_valid (const dp_conv_code_t *c)
 {
-  if (c == NULL || c->k < 2u || c->k > CONV_K_MAX || c->n < 1u
-      || c->n > CONV_N_MAX)
+  if (c == NULL || c->k < 2u || c->k > DP_CONV_K_MAX || c->n < 1u
+      || c->n > DP_CONV_N_MAX)
     return 0;
   for (unsigned j = 0; j < c->n; j++)
     {
@@ -61,13 +61,13 @@ dp_conv_code_valid (const conv_code_t *c)
 }
 
 int
-dp_conv_punctured (const conv_code_t *c)
+dp_conv_punctured (const dp_conv_code_t *c)
 {
   return c->punct_period != 0u && c->punct_mask != punct_full (c);
 }
 
 unsigned
-dp_conv_kept (const conv_code_t *c, unsigned phase)
+dp_conv_kept (const dp_conv_code_t *c, unsigned phase)
 {
   if (!dp_conv_punctured (c))
     return c->n;
@@ -76,7 +76,7 @@ dp_conv_kept (const conv_code_t *c, unsigned phase)
 }
 
 size_t
-dp_conv_coded_len (const conv_code_t *c, unsigned phase, size_t n_in)
+dp_conv_coded_len (const dp_conv_code_t *c, unsigned phase, size_t n_in)
 {
   if (!dp_conv_punctured (c))
     return n_in * (size_t)c->n;
@@ -101,7 +101,7 @@ dp_conv_coded_len (const conv_code_t *c, unsigned phase, size_t n_in)
 }
 
 int
-dp_conv_steps_for (const conv_code_t *c, unsigned phase, size_t n_syms,
+dp_conv_steps_for (const dp_conv_code_t *c, unsigned phase, size_t n_syms,
                    size_t *steps)
 {
   size_t got = 0;
@@ -145,7 +145,7 @@ dp_conv_steps_for (const conv_code_t *c, unsigned phase, size_t n_syms,
 }
 
 unsigned
-dp_conv_phase_after (const conv_code_t *c, unsigned phase, size_t n_in)
+dp_conv_phase_after (const dp_conv_code_t *c, unsigned phase, size_t n_in)
 {
   if (!dp_conv_punctured (c))
     return 0u;
@@ -153,7 +153,7 @@ dp_conv_phase_after (const conv_code_t *c, unsigned phase, size_t n_in)
 }
 
 unsigned
-dp_conv_outputs (const conv_code_t *c, uint32_t state, unsigned bit)
+dp_conv_outputs (const dp_conv_code_t *c, uint32_t state, unsigned bit)
 {
   const uint32_t reg = ((bit & 1u) << (c->k - 1u)) | state;
   unsigned       w   = 0;
@@ -165,20 +165,20 @@ dp_conv_outputs (const conv_code_t *c, uint32_t state, unsigned bit)
 }
 
 void
-dp_conv_enc_init (conv_enc_t *s)
+dp_conv_enc_init (dp_conv_enc_t *s)
 {
   s->reg   = 0u;
   s->phase = 0u;
 }
 
 size_t
-dp_conv_encode (conv_enc_t *s, const conv_code_t *c, const uint8_t *in,
+dp_conv_encode (dp_conv_enc_t *s, const dp_conv_code_t *c, const uint8_t *in,
                 size_t n_in, uint8_t *out, size_t max_out)
 {
   if (!dp_conv_code_valid (c))
     return 0;
 
-  const uint32_t mask = conv_states (c) - 1u;
+  const uint32_t mask = dp_conv_states (c) - 1u;
   if (!dp_conv_punctured (c))
     {
       if (max_out < n_in * (size_t)c->n)
@@ -189,7 +189,7 @@ dp_conv_encode (conv_enc_t *s, const conv_code_t *c, const uint8_t *in,
           const unsigned w = dp_conv_outputs (c, s->reg & mask, b);
           for (unsigned j = 0; j < c->n; j++)
             out[i * c->n + j] = (uint8_t)((w >> j) & 1u);
-          s->reg = conv_next_state (c, s->reg & mask, b);
+          s->reg = dp_conv_next_state (c, s->reg & mask, b);
         }
       return n_in * (size_t)c->n;
     }
@@ -209,7 +209,7 @@ dp_conv_encode (conv_enc_t *s, const conv_code_t *c, const uint8_t *in,
       for (unsigned j = 0; j < c->n; j++)
         if ((c->punct_mask >> (ph * c->n + j)) & 1u)
           out[w_out++] = (uint8_t)((w >> j) & 1u);
-      s->reg = conv_next_state (c, s->reg & mask, b);
+      s->reg = dp_conv_next_state (c, s->reg & mask, b);
       ph     = (ph + 1u == c->punct_period) ? 0u : ph + 1u;
     }
   s->phase = ph;

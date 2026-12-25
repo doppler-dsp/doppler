@@ -12,7 +12,7 @@
 #include <string.h>
 
 dp_conv_enc_state_t *
-dp_conv_enc_create_code (const conv_code_t *c)
+dp_conv_enc_create_code (const dp_conv_code_t *c)
 {
   if (!dp_conv_code_valid (c))
     return NULL;
@@ -31,12 +31,12 @@ dp_conv_enc_create (const uint32_t *poly, size_t poly_len, uint32_t k,
                     uint32_t punct_mask)
 {
   /* Assembled here rather than by the caller: the manifest cannot express a
-     conv_code_t, so the declared constructor takes the polynomials and the
+     dp_conv_code_t, so the declared constructor takes the polynomials and the
      array's length IS n. dp_conv_code_valid then refuses anything unusable,
      which is what turns a bad argument into a NULL rather than a decoder
      that encodes to nothing. */
-  conv_code_t c = { 0 };
-  if (poly == NULL || poly_len == 0u || poly_len > CONV_N_MAX)
+  dp_conv_code_t c = { 0 };
+  if (poly == NULL || poly_len == 0u || poly_len > DP_CONV_N_MAX)
     return NULL;
   c.k            = k;
   c.n            = (unsigned)poly_len;
@@ -60,7 +60,7 @@ dp_conv_enc_reset (dp_conv_enc_state_t *state)
   dp_conv_enc_init (&state->enc);
 }
 
-const conv_code_t *
+const dp_conv_code_t *
 dp_conv_enc_code (const dp_conv_enc_state_t *s)
 {
   return &s->code;
@@ -96,7 +96,7 @@ typedef struct
   uint32_t k;
   uint32_t n;
   uint32_t invert;
-  uint32_t poly[CONV_N_MAX];
+  uint32_t poly[DP_CONV_N_MAX];
 } conv_enc_extra_t;
 
 size_t
@@ -109,13 +109,13 @@ dp_conv_enc_state_bytes (const dp_conv_enc_state_t *s)
 void
 dp_conv_enc_get_state (const dp_conv_enc_state_t *s, void *blob)
 {
-  DP_GET_OPEN (CONV_ENC_STATE_MAGIC, CONV_ENC_STATE_VERSION,
+  DP_GET_OPEN (DP_CONV_ENC_STATE_MAGIC, DP_CONV_ENC_STATE_VERSION,
                dp_conv_enc_state_bytes (s));
 
   /* memset rather than a designated initializer: the padding one leaves
      unspecified (C11 6.7.9p10) would be written to the blob whole, which
      reads green on one compiler and red on another. It also zeroes
-     poly[n..CONV_N_MAX-1], which conv_code_t does not require a caller to
+     poly[n..DP_CONV_N_MAX-1], which dp_conv_code_t does not require a caller to
      fill — serializing those would make the blob depend on the caller's
      stack. */
   conv_enc_extra_t extra;
@@ -136,7 +136,7 @@ dp_conv_enc_get_state (const dp_conv_enc_state_t *s, void *blob)
 int
 dp_conv_enc_set_state (dp_conv_enc_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (CONV_ENC_STATE_MAGIC, CONV_ENC_STATE_VERSION,
+  DP_SET_OPEN (DP_CONV_ENC_STATE_MAGIC, DP_CONV_ENC_STATE_VERSION,
                dp_conv_enc_state_bytes (s));
 
   conv_enc_extra_t extra;

@@ -232,9 +232,9 @@ void dp_delay_write(dp_delay_state_t *state, double _Complex x);
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Field-wise: pack running ring buffer + head; capacity/mask/num_taps restored by create. */
 /** @brief State-blob magic ("DLAY"); set_state() rejects any other. */
-#define DELAY_STATE_MAGIC DP_FOURCC ('D','L','A','Y')
+#define DP_DELAY_STATE_MAGIC DP_FOURCC ('D','L','A','Y')
 /** @brief State-blob layout version; bumped when the payload changes. */
-#define DELAY_STATE_VERSION 1u
+#define DP_DELAY_STATE_VERSION 1u
 /**
  * @brief Size of this instance's serialized state blob.
  * @param state  Instance to size (non-NULL).

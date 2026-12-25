@@ -59,7 +59,7 @@ type = "int16_t[]"
 
 [[module.arith.functions]]
 name = "mul_q15"
-doc = "Elementwise Q15 multiply with round-half-up: out[i] = sat16((a[i]*b[i] + 16384) >> 15)."
+doc = "Elementwise Q15 multiply with round-half-up: out[i] = dp_sat16((a[i]*b[i] + 16384) >> 15)."
 out_type = "int16_t"
 
 [[module.arith.functions.params]]
@@ -137,7 +137,7 @@ type = "int8_t[]"
 
 [[module.arith.functions]]
 name = "mul_q8"
-doc = "Elementwise Q8 multiply with round-half-up: out[i] = sat8((a[i]*b[i] + 64) >> 7)."
+doc = "Elementwise Q8 multiply with round-half-up: out[i] = dp_sat8((a[i]*b[i] + 64) >> 7)."
 out_type = "int8_t"
 
 [[module.arith.functions.params]]

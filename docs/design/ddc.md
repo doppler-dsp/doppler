@@ -24,8 +24,8 @@ Three stages, each optional or reorderable:
 | Stage              | C type            | Purpose                                        |
 | ------------------ | ----------------- | ---------------------------------------------- |
 | LO mix             | `dp_lo_state_t`   | Multiply by e^{j2πf_n·t} — shift carrier to DC |
-| Halfband ÷2        | `hbdecim_state_t` | Cheap factor-of-2 decimation                   |
-| Polyphase resample | `resamp_state_t`  | Continuously-variable rate conversion          |
+| Halfband ÷2        | `dp_hbdecim_state_t` | Cheap factor-of-2 decimation                   |
+| Polyphase resample | `dp_resamp_state_t`  | Continuously-variable rate conversion          |
 
 `dp_ddc_create(norm_freq, rate, compensate)` chains the LO and a RateConverter
 with built-in Kaiser coefficients (passband ≤ 0.4·fs_out, stopband ≥ 0.6·fs_out, 60 dB
@@ -169,7 +169,7 @@ step to keep the shape of the composition visible:
 <!-- docs-snippet: skip=illustrative composition sketch; dp_hbdecim_create needs Kaiser-designed taps (Python-side), omitted here to keep the composition shape visible -->
 
 ```c
-hbdecim_state_t *hb  = dp_hbdecim_create(num_taps, h);   /* h: Kaiser-designed taps */
+dp_hbdecim_state_t *hb  = dp_hbdecim_create(num_taps, h);   /* h: Kaiser-designed taps */
 dp_ddc_state_t     *ddc = dp_ddc_create(norm_freq, rate * 2.0, 0);
 
 float _Complex mid[num_in / 2 + 32];

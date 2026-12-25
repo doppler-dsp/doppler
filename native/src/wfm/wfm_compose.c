@@ -18,7 +18,7 @@
  * scale-then-add, so every face (CLI / Python) agrees bit-for-bit.
  */
 #include "doppler/wfm/wfm_compose.h"
-#include "doppler/wfm/wfm_dsp.h" /* dp_wfm_rrc_taps / wfm_rrc_ntaps for pulse shaping */
+#include "doppler/wfm/wfm_dsp.h" /* dp_wfm_rrc_taps / dp_wfm_rrc_ntaps for pulse shaping */
 #include "doppler/wfm/wfm_private.h"
 #include "wfm_draw.h" /* the shared ranged-draw hash (one definition) */
 
@@ -29,7 +29,7 @@
 
 /* Free a segment's per-source owned arrays and then the sources array. */
 static void
-free_segment_sources (wfm_segment_t *seg)
+free_segment_sources (dp_wfm_segment_t *seg)
 {
   if (seg->sources)
     for (size_t k = 0; k < seg->n_sources; k++)
@@ -45,7 +45,7 @@ free_segment_sources (wfm_segment_t *seg)
            the composer took its OWN copy so the caller's need not outlive
            it, so the copy is the composer's to release. Its fields' literal
            bits go first -- they hang off the description. */
-        dp_wfm_frame_free ((wfm_frame_desc_t *)seg->sources[k].frame);
+        dp_wfm_frame_free ((dp_wfm_frame_desc_t *)seg->sources[k].frame);
         seg->sources[k].frame = NULL;
       }
   free (seg->sources);
@@ -71,7 +71,7 @@ dup_u8 (const uint8_t *src, size_t n)
  * this cannot fail: OOM aborts in dup_u8/dp_xmalloc rather than unwinding
  * a half-copied list. */
 static void
-copy_source_arrays (wfm_source_t *dst, const wfm_source_t *src)
+copy_source_arrays (dp_wfm_source_t *dst, const dp_wfm_source_t *src)
 {
   /* A CARRIED description is borrowed by a source -- the caller's own must
      outlive it -- but the composer deliberately outlives its caller's
@@ -119,17 +119,17 @@ enum
  */
 #define SCRATCH_CAP 4096
 
-struct wfm_compose_state
+struct dp_wfm_compose_state
 {
   /* FIRST, and set at create: dp_wfm_scene_segments() reads it through a
      pointer to the state, so a consumer that does not link this file can
-     still reach the segments (wfm_scene_ops_t). */
-  const wfm_scene_ops_t *ops;
-  wfm_segment_t         *segs;
+     still reach the segments (dp_wfm_scene_ops_t). */
+  const dp_wfm_scene_ops_t *ops;
+  dp_wfm_segment_t         *segs;
   size_t                 n_segs;
   int                    repeat;
   int                    continuous;
-  int seed_advance;          /* per-repeat seed policy (wfm_seed_advance_t):
+  int seed_advance;          /* per-repeat seed policy (dp_wfm_seed_advance_t):
                                 NONE = byte-identical; NOISE = advance only the
                                 AWGN seed (signal fixed); ALL = advance the
                                 whole seed (code+data+noise) */
@@ -143,7 +143,7 @@ struct wfm_compose_state
   size_t          cur_num;   /* this epoch's resolved on-time (ranged/fixed) */
   size_t          cur_off;   /* this epoch's resolved off-time gap */
   size_t          cur_delay; /* this epoch's resolved leading delay */
-  wfm_render_t  **rend;      /* active segment's renderers (one per source) */
+  dp_wfm_render_t  **rend;      /* active segment's renderers (one per source) */
   float          *gain;      /* parallel: 10^(level/20) per source */
   size_t          n_syn;     /* live renderer count while ON (0 otherwise) */
   size_t          syn_cap;   /* capacity of rend/gain = max n_sources */
@@ -152,22 +152,22 @@ struct wfm_compose_state
      the scene. A source's identity is its position -- the composer has no
      other -- and that is exactly what has to survive the per-segment synth
      teardown for `doppler_rate` to mean anything across a multi-burst pass.
-     NULL everywhere unless some source declares WFM_DOPPLER_PERSIST. */
+     NULL everywhere unless some source declares DP_WFM_DOPPLER_PERSIST. */
   dp_doppler_channel_state_t **pch;
   size_t                      *pch_off; /* first slot of segment i */
   size_t                       pch_n;   /* total slots */
-  /* Data sources (#1619): how a paced run pulls (WFM_DATA_PACED under
+  /* Data sources (#1619): how a paced run pulls (DP_WFM_DATA_PACED under
      --realtime: nothing yet is an idle frame), and per live source whether
      it is a STREAM -- the sources the early end at a frame boundary is
      measured on. Parallel to rend/gain. */
-  wfm_data_pacing_t pacing;
+  dp_wfm_data_pacing_t pacing;
   unsigned char    *stream;
 };
 
-/* Defined below struct wfm_render, whose members it reads. */
+/* Defined below struct dp_wfm_render, whose members it reads. */
 static void keep_truth (const dp_wfm_compose_state_t *s);
-/* The table every state starts with (wfm_scene_ops_t). */
-static const wfm_scene_ops_t scene_ops = { dp_wfm_compose_segments };
+/* The table every state starts with (dp_wfm_scene_ops_t). */
+static const dp_wfm_scene_ops_t scene_ops = { dp_wfm_compose_segments };
 
 /* Destroy the active segment's renderers (the rend[] array stays allocated).
  * A PERSIST source's channel is BORROWED, so it survives this by construction
@@ -196,14 +196,14 @@ stop_synths (dp_wfm_compose_state_t *s)
  * the unmodified seed); a non-zero `repeats` instance always freshens the AWGN
  * (signal fixed). Returns NULL only on synth-create failure. */
 dp_wfm_synth_state_t *
-dp_wfm_compose_build_synth (const wfm_source_t *src, double fs, size_t on_len,
+dp_wfm_compose_build_synth (const dp_wfm_source_t *src, double fs, size_t on_len,
                             double freq, double snr, double f_end,
                             unsigned epoch, int seed_advance, size_t instance)
 {
   /* seed_advance == ALL bumps the whole seed by the repeat epoch (PN LFSR +
    * AWGN both advance); NONE/NOISE create from the fixed seed. */
   uint32_t seed = src->seed;
-  if (seed_advance == WFM_SEED_ADVANCE_ALL && epoch)
+  if (seed_advance == DP_WFM_SEED_ADVANCE_ALL && epoch)
     seed = (uint32_t)(src->seed + epoch);
   /* A dsss data-symbol Es/N0 is referred to fs before create (the codes
    * attach below, after create resolves the noise); identity otherwise. */
@@ -226,7 +226,7 @@ dp_wfm_compose_build_synth (const wfm_source_t *src, double fs, size_t on_len,
       dp_wfm_synth_destroy (syn);
       return NULL;
     }
-  if (src->type == WFM_SYNTH_SYMBOLS && src->symbols)
+  if (src->type == DP_WFM_SYNTH_SYMBOLS && src->symbols)
     dp_wfm_synth_set_symbols (syn, src->symbols, src->n_symbols);
   /* dsss burst OR continuous, via the one shared attach path (bridge) so the
    * standalone and composed faces cannot drift. */
@@ -247,7 +247,7 @@ dp_wfm_compose_build_synth (const wfm_source_t *src, double fs, size_t on_len,
    * set_rrc scales for unit TX power and no-ops for non-modulated types). */
   if (src->pulse && src->sps > 0 && src->rrc_span > 0)
     {
-      size_t nt   = wfm_rrc_ntaps (src->sps, src->rrc_span);
+      size_t nt   = dp_wfm_rrc_ntaps (src->sps, src->rrc_span);
       float *taps = dp_mallocn (nt, sizeof (float));
       if (taps)
         {
@@ -263,9 +263,9 @@ dp_wfm_compose_build_synth (const wfm_source_t *src, double fs, size_t on_len,
    * never share an AWGN realization — while instance 0 keeps the historical
    * seeds exactly (byte-compat). The golden-ratio fold keeps distinct
    * (epoch, instance) pairs from colliding on nearby seeds. */
-  if ((seed_advance == WFM_SEED_ADVANCE_NOISE && epoch) || instance)
+  if ((seed_advance == DP_WFM_SEED_ADVANCE_NOISE && epoch) || instance)
     {
-      uint32_t nseed = (seed_advance == WFM_SEED_ADVANCE_NOISE)
+      uint32_t nseed = (seed_advance == DP_WFM_SEED_ADVANCE_NOISE)
                            ? (uint32_t)(src->seed + epoch)
                            : seed;
       nseed ^= (uint32_t)(instance * 0x9E3779B9u);
@@ -277,7 +277,7 @@ dp_wfm_compose_build_synth (const wfm_source_t *src, double fs, size_t on_len,
 /* One source's renderer. `ch` is NULL unless the source declares Doppler, and
  * everything below it is then unused — which is what keeps a non-Doppler
  * scene on exactly its old code path. */
-struct wfm_render
+struct dp_wfm_render
 {
   dp_wfm_synth_state_t       *syn;
   dp_doppler_channel_state_t *ch;
@@ -296,13 +296,13 @@ struct wfm_render
   /* Where the channel's input comes FROM. NULL: the live synth `syn`. Set: a
      caller-supplied feed, with no synth at all -- the Plan's cache, which
      holds the clean ON-time already and has no business rebuilding it. */
-  wfm_feed_fn feed;
+  dp_wfm_feed_fn feed;
   void       *feed_ctx;
 };
 
 /* Copy each live renderer's data-source counts onto its source in the
  * composer's own segments: the truth --record and SigMF read from there
- * (wfm_source_t.data_sent). Kept when an instance ends, and again whenever
+ * (dp_wfm_source_t.data_sent). Kept when an instance ends, and again whenever
  * the segments are borrowed, so a run stopped mid-instance (a signal ending
  * the drain) is recorded as far as it went. The segments are the
  * composer's own allocation, so this writes through a const state. */
@@ -311,14 +311,14 @@ keep_truth (const dp_wfm_compose_state_t *s)
 {
   for (size_t k = 0; k < s->n_syn; k++)
     {
-      const wfm_data_src_t *ds
+      const dp_wfm_data_src_t *ds
           = s->rend[k] ? dp_wfm_synth_data_source (s->rend[k]->syn) : NULL;
       if (ds)
         dp_wfm_data_stats (ds, &s->segs[s->cur].sources[k].data_sent);
     }
 }
 
-/* Input block fed per refill. Not DOPPLER_CHANNEL_MAX_BLOCK: the holdover
+/* Input block fed per refill. Not DP_DOPPLER_CHANNEL_MAX_BLOCK: the holdover
  * buffer is sized from execute_max_out(), which assumes a FULL max block, so
  * a smaller feed keeps both allocations modest while still amortising the
  * per-call ramp setup. Any value is correct — the channel's accumulator
@@ -327,7 +327,7 @@ keep_truth (const dp_wfm_compose_state_t *s)
 #define RENDER_FEED 4096u
 
 void
-dp_wfm_render_destroy (wfm_render_t *r)
+dp_wfm_render_destroy (dp_wfm_render_t *r)
 {
   if (!r)
     return;
@@ -348,7 +348,7 @@ dp_wfm_render_destroy (wfm_render_t *r)
  * existed. Both terms are checked because a pure rate ramp starting from zero
  * offset is a legitimate pass. */
 static int
-attach_channel (wfm_render_t *r, const wfm_source_t *src, double fs,
+attach_channel (dp_wfm_render_t *r, const dp_wfm_source_t *src, double fs,
                 double doppler, double doppler_rate,
                 dp_doppler_channel_state_t *borrow)
 {
@@ -374,14 +374,14 @@ attach_channel (wfm_render_t *r, const wfm_source_t *src, double fs,
   return 0;
 }
 
-wfm_render_t *
-dp_wfm_compose_build_render (const wfm_source_t *src, double fs, size_t on_len,
+dp_wfm_render_t *
+dp_wfm_compose_build_render (const dp_wfm_source_t *src, double fs, size_t on_len,
                              double freq, double snr, double f_end,
                              double doppler, double doppler_rate,
                              unsigned epoch, int seed_advance, size_t instance,
                              dp_doppler_channel_state_t *borrow)
 {
-  wfm_render_t *r = dp_xcalloc (1, sizeof *r);
+  dp_wfm_render_t *r = dp_xcalloc (1, sizeof *r);
   r->syn = dp_wfm_compose_build_synth (src, fs, on_len, freq, snr, f_end,
                                        epoch, seed_advance, instance);
   if (!r->syn)
@@ -399,18 +399,18 @@ dp_wfm_compose_build_render (const wfm_source_t *src, double fs, size_t on_len,
   return r;
 }
 
-wfm_render_t *
-dp_wfm_render_from_feed (const wfm_source_t *src, double fs, double doppler,
+dp_wfm_render_t *
+dp_wfm_render_from_feed (const dp_wfm_source_t *src, double fs, double doppler,
                          double                      doppler_rate,
                          dp_doppler_channel_state_t *borrow, size_t delay,
-                         size_t on, wfm_feed_fn feed, void *feed_ctx)
+                         size_t on, dp_wfm_feed_fn feed, void *feed_ctx)
 {
   /* Without a channel there is nothing for a feed to be the input OF: a
      channel-less renderer is a straight synth pull, which a caller holding
      its own signal does not need a renderer for. */
   if (!borrow && doppler == 0.0 && doppler_rate == 0.0)
     return NULL;
-  wfm_render_t *r = dp_xcalloc (1, sizeof *r);
+  dp_wfm_render_t *r = dp_xcalloc (1, sizeof *r);
   if (attach_channel (r, src, fs, doppler, doppler_rate, borrow) != 0)
     {
       dp_wfm_render_destroy (r);
@@ -423,11 +423,11 @@ dp_wfm_render_from_feed (const wfm_source_t *src, double fs, double doppler,
 }
 
 dp_doppler_channel_state_t *
-dp_wfm_compose_persist_channel (const wfm_source_t *src, double fs,
+dp_wfm_compose_persist_channel (const dp_wfm_source_t *src, double fs,
                                 double doppler, double doppler_rate,
                                 dp_doppler_channel_state_t **slot)
 {
-  if (src->doppler_lifetime != WFM_DOPPLER_PERSIST || !slot
+  if (src->doppler_lifetime != DP_WFM_DOPPLER_PERSIST || !slot
       || (doppler == 0.0 && doppler_rate == 0.0))
     return NULL;
   /* Created on first use, so a scene that never reaches a segment never pays
@@ -440,7 +440,7 @@ dp_wfm_compose_persist_channel (const wfm_source_t *src, double fs,
 }
 
 void
-dp_wfm_render_set_input_timeline (wfm_render_t *r, size_t delay, size_t on)
+dp_wfm_render_set_input_timeline (dp_wfm_render_t *r, size_t delay, size_t on)
 {
   r->in_dly = delay;
   r->in_on  = on;
@@ -460,7 +460,7 @@ dp_wfm_render_set_input_timeline (wfm_render_t *r, size_t delay, size_t on)
  * beyond `num_samples`), which the gap then drained as signal -- doppler#1858
  * -- and mirror-image, fed noise over the start of a burst. */
 static void
-feed_input (wfm_render_t *r, size_t feed)
+feed_input (dp_wfm_render_t *r, size_t feed)
 {
   size_t done = 0;
   while (done < feed)
@@ -499,7 +499,7 @@ feed_input (wfm_render_t *r, size_t feed)
  * boundary. Samples that entered the channel during the on-time can emerge
  * after it, which is the dilation being modelled, not leakage. */
 static void
-render_pull (wfm_render_t *r, float _Complex *dst, size_t n, int noise_only)
+render_pull (dp_wfm_render_t *r, float _Complex *dst, size_t n, int noise_only)
 {
   if (!r->ch)
     {
@@ -536,7 +536,7 @@ render_pull (wfm_render_t *r, float _Complex *dst, size_t n, int noise_only)
          consumed -- the one failure the whole holdover exists to avoid.
 
          execute_max_out() bounds the output of a full
-         DOPPLER_CHANNEL_MAX_BLOCK input and tracks the ramp, so `fits`
+         DP_DOPPLER_CHANNEL_MAX_BLOCK input and tracks the ramp, so `fits`
          scales it down to the largest input whose output still fits what we
          own. Unconditional rather than a `bound > hold_cap` guard: with
          RENDER_FEED at a sixteenth of MAX_BLOCK the clamp is inert unless
@@ -547,7 +547,7 @@ render_pull (wfm_render_t *r, float _Complex *dst, size_t n, int noise_only)
          invisible in the output. */
       size_t bound = dp_doppler_channel_execute_max_out (r->ch);
       size_t fits
-          = (size_t)((double)r->hold_cap * (double)DOPPLER_CHANNEL_MAX_BLOCK
+          = (size_t)((double)r->hold_cap * (double)DP_DOPPLER_CHANNEL_MAX_BLOCK
                      / (double)bound);
       size_t feed = (fits < RENDER_FEED) ? fits : RENDER_FEED;
       if (feed == 0)
@@ -564,13 +564,13 @@ render_pull (wfm_render_t *r, float _Complex *dst, size_t n, int noise_only)
 }
 
 void
-dp_wfm_render_steps (wfm_render_t *r, float _Complex *dst, size_t n)
+dp_wfm_render_steps (dp_wfm_render_t *r, float _Complex *dst, size_t n)
 {
   render_pull (r, dst, n, 0);
 }
 
 void
-dp_wfm_render_noise_steps (wfm_render_t *r, float _Complex *dst, size_t n)
+dp_wfm_render_noise_steps (dp_wfm_render_t *r, float _Complex *dst, size_t n)
 {
   render_pull (r, dst, n, 1);
 }
@@ -578,7 +578,7 @@ dp_wfm_render_noise_steps (wfm_render_t *r, float _Complex *dst, size_t n)
 static void
 start_segment (dp_wfm_compose_state_t *s)
 {
-  const wfm_segment_t *g = &s->segs[s->cur];
+  const dp_wfm_segment_t *g = &s->segs[s->cur];
   /* Resolve this epoch's (possibly ranged) durations once, up front: ON uses
    * cur_num, the trailing gap uses cur_off. A fixed segment (ranged == 0) just
    * copies the scalars, so a non-ranged scene is byte-identical to before. */
@@ -591,7 +591,7 @@ start_segment (dp_wfm_compose_state_t *s)
   s->n_syn     = 0;
   for (size_t k = 0; k < g->n_sources && ok; k++)
     {
-      const wfm_source_t *src = &g->sources[k];
+      const dp_wfm_source_t *src = &g->sources[k];
       /* Draw this epoch's ranged source fields (freq/snr/level/f_end) through
          the SAME helper dp_wfm_compose_draws() reports through, so what is
          rendered and what is reported cannot disagree -- see wfm_draw.h on
@@ -662,7 +662,7 @@ static void
 advance (dp_wfm_compose_state_t *s)
 {
   stop_synths (s);
-  const wfm_segment_t *g    = &s->segs[s->cur];
+  const dp_wfm_segment_t *g    = &s->segs[s->cur];
   size_t               reps = g->repeats ? g->repeats : 1;
   s->instance++;
   if (s->instance < reps)
@@ -715,12 +715,12 @@ const char dp_wfm_why_count_derived[]
    it, so it is excluded before that is asked. A burst over a DATA SOURCE
    is one burst per frame of it, which the data rule sets. */
 static size_t
-lone_burst_samples (const wfm_segment_t *g)
+lone_burst_samples (const dp_wfm_segment_t *g)
 {
   if (g->n_sources != 1)
     return 0;
-  const wfm_source_t *d = &g->sources[0];
-  if (d->type != WFM_SYNTH_DSSS || d->symbol_rate > 0.0 || d->data.len
+  const dp_wfm_source_t *d = &g->sources[0];
+  if (d->type != DP_WFM_SYNTH_DSSS || d->symbol_rate > 0.0 || d->data.len
       || d->data_from_file)
     return 0;
   /* Through the source's own description, so a coding stage that
@@ -733,12 +733,12 @@ lone_burst_samples (const wfm_segment_t *g)
 /* The longest finite data source's run, in samples; 0 with none. Sets
  *stream when a source is a stream. */
 static size_t
-finite_data_samples (const wfm_segment_t *g, int *stream)
+finite_data_samples (const dp_wfm_segment_t *g, int *stream)
 {
   size_t finite = 0;
   for (size_t k = 0; k < g->n_sources; k++)
     {
-      const wfm_source_t *d = &g->sources[k];
+      const dp_wfm_source_t *d = &g->sources[k];
       if (stream && dp_wfm_source_data_is_stream (d))
         *stream = 1;
       const size_t n = (size_t)dp_wfm_source_data_samples (
@@ -750,7 +750,7 @@ finite_data_samples (const wfm_segment_t *g, int *stream)
 }
 
 int
-dp_wfm_segment_sets_length (const wfm_segment_t *seg)
+dp_wfm_segment_sets_length (const dp_wfm_segment_t *seg)
 {
   return finite_data_samples (seg, NULL) > 0 || lone_burst_samples (seg) > 0;
 }
@@ -761,11 +761,11 @@ dp_wfm_segment_sets_length (const wfm_segment_t *seg)
    derives it: the longest finite data source's frames, the others falling
    silent at their end; a stream runs until it ends (the early end in
    execute); a lone dsss burst is one burst; anything else is
-   WFM_NUM_SAMPLES_PLAIN. */
+   DP_WFM_NUM_SAMPLES_PLAIN. */
 static size_t
-resolved_num_samples (const wfm_segment_t *g)
+resolved_num_samples (const dp_wfm_segment_t *g)
 {
-  if (g->num_samples || (g->ranged & WFM_RANGE_NUM_SAMPLES))
+  if (g->num_samples || (g->ranged & DP_WFM_RANGE_NUM_SAMPLES))
     return g->num_samples;
   int          stream = 0;
   const size_t finite = finite_data_samples (g, &stream);
@@ -774,7 +774,7 @@ resolved_num_samples (const wfm_segment_t *g)
   if (stream)
     return SIZE_MAX; /* until the stream ends */
   const size_t burst = lone_burst_samples (g);
-  return burst ? burst : WFM_NUM_SAMPLES_PLAIN;
+  return burst ? burst : DP_WFM_NUM_SAMPLES_PLAIN;
 }
 
 /* The rate a segment renders at, by asking every source (so their order
@@ -783,7 +783,7 @@ resolved_num_samples (const wfm_segment_t *g)
    its own fs. 0 when two named rates differ, with *a / *b the first two
    sources that disagree and *fa / *fb their rates; 1 otherwise. */
 static int
-segment_rate (const wfm_segment_t *g, double *rate, size_t *a, size_t *b,
+segment_rate (const dp_wfm_segment_t *g, double *rate, size_t *a, size_t *b,
               double *fa, double *fb)
 {
   int named = 0;
@@ -809,11 +809,11 @@ segment_rate (const wfm_segment_t *g, double *rate, size_t *a, size_t *b,
 }
 
 double
-dp_wfm_segment_fs (const wfm_segment_t *seg, double fs)
+dp_wfm_segment_fs (const dp_wfm_segment_t *seg, double fs)
 {
   /* jm hands the segment's stored fs both as the argument and in the copy;
      the copy is what is asked, so a caller passing another rate asks that */
-  wfm_segment_t g = *seg;
+  dp_wfm_segment_t g = *seg;
   g.fs            = fs;
   double rate, fa, fb;
   size_t a, b;
@@ -827,15 +827,15 @@ dp_wfm_segment_fs (const wfm_segment_t *seg, double fs)
    caller's, so free them with resolved_scene_free and nothing else. NULL,
    with *why, when a source's rate does not resolve or a segment's sources
    name differing rates. Resolving a resolved scene changes nothing. */
-static wfm_segment_t *
-resolved_scene (const wfm_segment_t *segs, size_t n_segs, const char **why)
+static dp_wfm_segment_t *
+resolved_scene (const dp_wfm_segment_t *segs, size_t n_segs, const char **why)
 {
-  wfm_segment_t *rs = dp_xcalloc (n_segs ? n_segs : 1, sizeof *rs);
+  dp_wfm_segment_t *rs = dp_xcalloc (n_segs ? n_segs : 1, sizeof *rs);
   for (size_t i = 0; i < n_segs; i++)
     {
       rs[i]           = segs[i];
       const size_t n  = segs[i].n_sources;
-      rs[i].sources   = dp_xcalloc (n ? n : 1, sizeof (wfm_source_t));
+      rs[i].sources   = dp_xcalloc (n ? n : 1, sizeof (dp_wfm_source_t));
       const char *bad = NULL;
       for (size_t k = 0; k < n && !bad; k++)
         bad = dp_wfm_source_ofdm_defaults (&segs[i].sources[k], segs[i].fs,
@@ -870,7 +870,7 @@ resolved_scene (const wfm_segment_t *segs, size_t n_segs, const char **why)
 }
 
 static void
-resolved_scene_free (wfm_segment_t *rs, size_t n_segs)
+resolved_scene_free (dp_wfm_segment_t *rs, size_t n_segs)
 {
   for (size_t i = 0; i < n_segs; i++)
     free (rs[i].sources);
@@ -888,7 +888,7 @@ freq_past_half (const char *where, const char *field, double f, double fs)
     return NULL;
   /* Thread-local, as the refusals with numbers above are. */
   static _Thread_local char msg[320];
-  if (fs == WFM_SEGMENT_FS_DEFAULT)
+  if (fs == DP_WFM_SEGMENT_FS_DEFAULT)
     (void)snprintf (msg, sizeof msg,
                     "%s%s %.10g is past half the sample rate: fs is 1, so a "
                     "frequency is in cycles a sample, from -0.5 to 0.5. For "
@@ -909,32 +909,32 @@ freq_past_half (const char *where, const char *field, double f, double fs)
    without a word (#3592). A noise source has no carrier, so its `freq` is
    not read. */
 static const char *
-source_freq_error (const wfm_source_t *src, double fs, const char *where)
+source_freq_error (const dp_wfm_source_t *src, double fs, const char *where)
 {
-  if (src->type == WFM_SYNTH_NOISE)
+  if (src->type == DP_WFM_SYNTH_NOISE)
     return NULL;
   const char *why = freq_past_half (where, "freq", src->freq, fs);
-  if (!why && (src->ranged & WFM_RANGE_FREQ))
+  if (!why && (src->ranged & DP_WFM_RANGE_FREQ))
     why = freq_past_half (where, "freq", src->freq_hi, fs);
-  if (why || src->type != WFM_SYNTH_CHIRP)
+  if (why || src->type != DP_WFM_SYNTH_CHIRP)
     return why;
   why = freq_past_half (where, "f_end", src->f_end, fs);
-  if (!why && (src->ranged & WFM_RANGE_FEND))
+  if (!why && (src->ranged & DP_WFM_RANGE_FEND))
     why = freq_past_half (where, "f_end", src->f_end_hi, fs);
   return why;
 }
 
-static const char *scene_error_resolved (const wfm_segment_t *segs,
+static const char *scene_error_resolved (const dp_wfm_segment_t *segs,
                                          size_t n_segs, int repeat,
                                          int continuous, int lone);
 
 /* dp_wfm_scene_error(), for a scene (@p lone 0) or a source on its own. */
 static const char *
-scene_error (const wfm_segment_t *segs, size_t n_segs, int repeat,
+scene_error (const dp_wfm_segment_t *segs, size_t n_segs, int repeat,
              int continuous, int lone)
 {
   const char    *why = NULL;
-  wfm_segment_t *rs  = resolved_scene (segs, n_segs, &why);
+  dp_wfm_segment_t *rs  = resolved_scene (segs, n_segs, &why);
   if (!rs)
     return why;
   why = scene_error_resolved (rs, n_segs, repeat, continuous, lone);
@@ -943,34 +943,34 @@ scene_error (const wfm_segment_t *segs, size_t n_segs, int repeat,
 }
 
 const char *
-dp_wfm_scene_error (const wfm_segment_t *segs, size_t n_segs, int repeat,
+dp_wfm_scene_error (const dp_wfm_segment_t *segs, size_t n_segs, int repeat,
                     int continuous)
 {
   return scene_error (segs, n_segs, repeat, continuous, 0);
 }
 
 const char *
-dp_wfm_source_to_synth_error (const wfm_source_t *src, double fs)
+dp_wfm_source_to_synth_error (const dp_wfm_source_t *src, double fs)
 {
   /* A standalone source is a scene of one segment at the bridge's fs, so
      the rules that need a rate are asked too, by the one validator rather
      than a second. The validator fills in an ofdm source's defaults
      itself. */
-  wfm_segment_t g
-      = { .sources = (wfm_source_t *)src, .n_sources = 1, .fs = fs };
+  dp_wfm_segment_t g
+      = { .sources = (dp_wfm_source_t *)src, .n_sources = 1, .fs = fs };
   return scene_error (&g, 1, 0, 0, 1);
 }
 
 /* dp_wfm_scene_error's rules, on a scene whose defaults are filled in. */
 static const char *
-scene_error_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
+scene_error_resolved (const dp_wfm_segment_t *segs, size_t n_segs, int repeat,
                       int continuous, int lone)
 {
   size_t n_stream = 0;
   for (size_t i = 0; i < n_segs; i++)
     for (size_t k = 0; k < segs[i].n_sources; k++)
       {
-        const wfm_source_t *src = &segs[i].sources[k];
+        const dp_wfm_source_t *src = &segs[i].sources[k];
         const char         *why = dp_wfm_source_error (src);
         if (why)
           return why;
@@ -978,7 +978,7 @@ scene_error_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
            synth refuses `!(chips_per_symbol >= 1)` with a bare NULL; this is
            the same comparison on the same number the builder hands it, so
            a NaN is refused too (doppler#1706). */
-        if (src->type == WFM_SYNTH_DSSS && src->symbol_rate > 0.0
+        if (src->type == DP_WFM_SYNTH_DSSS && src->symbol_rate > 0.0
             && !(dp_wfm_source_dsss_cps (src, segs[i].fs) >= 1.0))
           return dp_wfm_why_dsss_cont_rate;
         if ((why = dp_wfm_ofdm_fs_error (src, segs[i].fs)) != NULL)
@@ -1020,17 +1020,17 @@ scene_error_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
      dropped by the resolution below, so it is refused -- here, where
      every face lands (doppler#1729). */
   for (size_t i = 0; i < n_segs; i++)
-    if ((segs[i].num_samples || (segs[i].ranged & WFM_RANGE_NUM_SAMPLES))
+    if ((segs[i].num_samples || (segs[i].ranged & DP_WFM_RANGE_NUM_SAMPLES))
         && dp_wfm_segment_sets_length (&segs[i]))
       {
         /* The length they derive is not a count that would be dropped: it
            is what Composer.segments reads back, and a copy of those
            segments must compose. Only a count that is not that length (or a
            range) is refused. */
-        wfm_segment_t derived = segs[i];
+        dp_wfm_segment_t derived = segs[i];
         derived.num_samples   = 0;
-        derived.ranged &= ~(unsigned)WFM_RANGE_NUM_SAMPLES;
-        if ((segs[i].ranged & WFM_RANGE_NUM_SAMPLES)
+        derived.ranged &= ~(unsigned)DP_WFM_RANGE_NUM_SAMPLES;
+        if ((segs[i].ranged & DP_WFM_RANGE_NUM_SAMPLES)
             || segs[i].num_samples != resolved_num_samples (&derived))
           return dp_wfm_why_count_derived;
       }
@@ -1039,7 +1039,7 @@ scene_error_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
 
 void
 dp_wfm_compose_set_data_pacing (dp_wfm_compose_state_t *state,
-                                wfm_data_pacing_t       pacing)
+                                dp_wfm_data_pacing_t       pacing)
 {
   if (!state)
     return;
@@ -1055,18 +1055,18 @@ dp_wfm_compose_set_data_pacing (dp_wfm_compose_state_t *state,
 }
 
 static dp_wfm_compose_state_t *
-compose_create_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
+compose_create_resolved (const dp_wfm_segment_t *segs, size_t n_segs, int repeat,
                          int continuous, const char **why);
 
 dp_wfm_compose_state_t *
-dp_wfm_compose_create (const wfm_segment_t *segs, size_t n_segs, int repeat,
+dp_wfm_compose_create (const dp_wfm_segment_t *segs, size_t n_segs, int repeat,
                        int continuous)
 {
   return dp_wfm_compose_create_why (segs, n_segs, repeat, continuous, NULL);
 }
 
 dp_wfm_compose_state_t *
-dp_wfm_compose_create_why (const wfm_segment_t *segs, size_t n_segs,
+dp_wfm_compose_create_why (const dp_wfm_segment_t *segs, size_t n_segs,
                            int repeat, int continuous, const char **why)
 {
   if (!segs || n_segs == 0)
@@ -1076,7 +1076,7 @@ dp_wfm_compose_create_why (const wfm_segment_t *segs, size_t n_segs,
      at, so the composer holds, renders and writes no "auto". The copy's
      arrays are this function's; what they point at stays the caller's. */
   const char    *unresolved = NULL;
-  wfm_segment_t *given      = resolved_scene (segs, n_segs, &unresolved);
+  dp_wfm_segment_t *given      = resolved_scene (segs, n_segs, &unresolved);
   if (!given)
     {
       if (why)
@@ -1090,7 +1090,7 @@ dp_wfm_compose_create_why (const wfm_segment_t *segs, size_t n_segs,
 }
 
 static dp_wfm_compose_state_t *
-compose_create_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
+compose_create_resolved (const dp_wfm_segment_t *segs, size_t n_segs, int repeat,
                          int continuous, const char **why)
 {
   /* Refuse a frame no source in this scene can carry, BEFORE anything is
@@ -1119,10 +1119,10 @@ compose_create_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
            the builder reads as none. */
         const size_t          on     = resolved_num_samples (&segs[i]);
         const size_t          on_len = on == SIZE_MAX ? 0 : on;
-        const wfm_source_t   *src    = &segs[i].sources[k];
+        const dp_wfm_source_t   *src    = &segs[i].sources[k];
         dp_wfm_synth_state_t *syn    = dp_wfm_compose_build_synth (
             src, segs[i].fs, on_len, src->freq, src->snr, src->f_end, 0u,
-            WFM_SEED_ADVANCE_NONE, 0u);
+            DP_WFM_SEED_ADVANCE_NONE, 0u);
         if (!syn)
           return NULL;
         dp_wfm_synth_destroy (syn);
@@ -1143,7 +1143,7 @@ compose_create_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
     {
       s->segs[i] = segs[i]; /* scalar fields (the sources ptr is replaced) */
       size_t ns  = segs[i].n_sources;
-      s->segs[i].sources = calloc (ns ? ns : 1, sizeof (wfm_source_t));
+      s->segs[i].sources = calloc (ns ? ns : 1, sizeof (dp_wfm_source_t));
       if (!s->segs[i].sources)
         {
           for (size_t j = 0; j < i; j++)
@@ -1159,7 +1159,7 @@ compose_create_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
           /* The truth is this composer's own run's: segments borrowed from
              another composer after its run must not arrive with that
              run's counts already in them. */
-          s->segs[i].sources[k].data_sent = (wfm_data_stats_t){ 0 };
+          s->segs[i].sources[k].data_sent = (dp_wfm_data_stats_t){ 0 };
         }
       /* Resolved on the private copy, so the caller's struct is untouched
          and every face resolves identically: a record emits the real span,
@@ -1194,7 +1194,7 @@ compose_create_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
     {
       slots += s->segs[i].n_sources;
       for (size_t k = 0; k < s->segs[i].n_sources; k++)
-        if (s->segs[i].sources[k].doppler_lifetime == WFM_DOPPLER_PERSIST)
+        if (s->segs[i].sources[k].doppler_lifetime == DP_WFM_DOPPLER_PERSIST)
           persist = 1;
     }
   if (persist)
@@ -1237,7 +1237,7 @@ compose_create_resolved (const wfm_segment_t *segs, size_t n_segs, int repeat,
 static void
 render_gap (dp_wfm_compose_state_t *s, float _Complex *out, size_t k)
 {
-  const wfm_segment_t *g = &s->segs[s->cur];
+  const dp_wfm_segment_t *g = &s->segs[s->cur];
   if (s->n_syn == 0 || g->gap_noise)
     {
       memset (out, 0, k * sizeof *out);
@@ -1259,7 +1259,7 @@ render_gap (dp_wfm_compose_state_t *s, float _Complex *out, size_t k)
     {
       dp_wfm_render_noise_steps (s->rend[sx], s->scratch, k);
       float gs = s->gain[sx];
-      wfm_add_scaled (out, s->scratch, k, gs);
+      dp_wfm_add_scaled (out, s->scratch, k, gs);
     }
 }
 
@@ -1283,9 +1283,9 @@ stream_keep (const dp_wfm_compose_state_t *s, size_t k)
       const dp_wfm_synth_state_t *syn = s->rend[sx]->syn;
       if (!dp_wfm_synth_data_ended (syn))
         return k;
-      wfm_data_stats_t st;
+      dp_wfm_data_stats_t st;
       dp_wfm_data_stats (dp_wfm_synth_data_source (syn), &st);
-      const wfm_segment_t *g = &s->segs[s->cur];
+      const dp_wfm_segment_t *g = &s->segs[s->cur];
       const uint64_t       b = dp_wfm_source_data_samples (
           &g->sources[sx], g->fs, st.frames + st.idle_frames);
       if (b > end)
@@ -1364,7 +1364,7 @@ execute (dp_wfm_compose_state_t *state, float _Complex *out, size_t max,
                 {
                   dp_wfm_render_steps (state->rend[sx], state->scratch, k);
                   float gs = state->gain[sx];
-                  wfm_add_scaled (out + i, state->scratch, k, gs);
+                  dp_wfm_add_scaled (out + i, state->scratch, k, gs);
                 }
             }
           /* A data stream that ended inside this chunk ends the ON phase on
@@ -1430,7 +1430,7 @@ dp_wfm_compose_execute_rate (dp_wfm_compose_state_t *state,
   return execute (state, out, max, fs);
 }
 
-const wfm_segment_t *
+const dp_wfm_segment_t *
 dp_wfm_compose_segments (const dp_wfm_compose_state_t *state, size_t *n_out,
                          int *repeat, int *continuous)
 {
@@ -1457,14 +1457,14 @@ dp_wfm_compose_segments (const dp_wfm_compose_state_t *state, size_t *n_out,
 void
 dp_wfm_compose_set_seed_advance (dp_wfm_compose_state_t *state, int mode)
 {
-  if (state && mode >= WFM_SEED_ADVANCE_NONE && mode <= WFM_SEED_ADVANCE_ALL)
+  if (state && mode >= DP_WFM_SEED_ADVANCE_NONE && mode <= DP_WFM_SEED_ADVANCE_ALL)
     state->seed_advance = mode;
 }
 
 int
 dp_wfm_compose_seed_advance (const dp_wfm_compose_state_t *state)
 {
-  return state ? state->seed_advance : WFM_SEED_ADVANCE_NONE;
+  return state ? state->seed_advance : DP_WFM_SEED_ADVANCE_NONE;
 }
 
 void

@@ -129,10 +129,10 @@ def test_dttl_ser_is_no_worse_at_the_floor(rows):
 def test_bn_receiver_is_the_receivers():
     """`BN_RECEIVER` must be the bandwidth the receiver really builds."""
     m = re.search(
-        r"#define\s+ASYNC_DSSS_RX_DEMOD_BN_TIMING\s+([0-9.eE+-]+)",
+        r"#define\s+DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING\s+([0-9.eE+-]+)",
         RX_H.read_text(encoding="utf-8"),
     )
-    assert m is not None, f"ASYNC_DSSS_RX_DEMOD_BN_TIMING not in {RX_H}"
+    assert m is not None, f"DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING not in {RX_H}"
     assert float(m.group(1)) == BN_RECEIVER
 
 

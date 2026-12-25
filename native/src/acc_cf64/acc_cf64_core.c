@@ -24,8 +24,8 @@ dp_acc_cf64_reset (dp_acc_cf64_state_t *state)
 
 /* Serializable state — whole-struct POD snapshot, pointer-free (see
  * DP_DEFINE_POD_STATE in dp_state.h). */
-DP_DEFINE_POD_STATE (dp_acc_cf64, dp_acc_cf64_state_t, ACC_CF64_STATE_MAGIC,
-                     ACC_CF64_STATE_VERSION)
+DP_DEFINE_POD_STATE (dp_acc_cf64, dp_acc_cf64_state_t, DP_ACC_CF64_STATE_MAGIC,
+                     DP_ACC_CF64_STATE_VERSION)
 
 /* JM_RESTRICT unlocks auto-vectorisation by eliminating the aliasing hazard.
  * Separate scalar re/im accumulators give the compiler two independent

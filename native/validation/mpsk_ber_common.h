@@ -124,7 +124,7 @@ mpsk_ber_burst (const mpsk_ber_cfg_t *c, double esn0_db, uint32_t seed,
                 unsigned char *lock_c, int *clipped)
 {
   double   esn0 = pow (10.0, esn0_db / 10.0);
-  double   phi0 = mpsk_phi0 (c->m);
+  double   phi0 = dp_mpsk_phi0 (c->m);
   size_t   isps = (size_t)c->sps;
   uint32_t st   = seed ? seed : 1u;
   size_t   nout = 0;
@@ -139,26 +139,26 @@ mpsk_ber_burst (const mpsk_ber_cfg_t *c, double esn0_db, uint32_t seed,
      code (docs/design/mpsk.md §8). */
   dp_mpsk_receiver_state_t *rx
       = c->real ? dp_mpsk_receiver_create_real (
-                      c->m, c->sps, c->m_out, MPSK_RX_PULSE_IANDD, 0.35, 8,
+                      c->m, c->sps, c->m_out, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
                       c->bn_carrier, 0.707, c->bn_timing, 0.3, c->fc - c->foff,
-                      0, MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO)
+                      0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO)
                 : dp_mpsk_receiver_create (
-                      c->m, c->sps, c->m_out, MPSK_RX_PULSE_IANDD, 0.35, 8,
+                      c->m, c->sps, c->m_out, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
                       c->bn_carrier, 0.707, c->bn_timing, 0.3, c->fc - c->foff,
-                      0, MPSK_RX_NUM_PHASES, 1, MPSK_RX_AGC_BW_RATIO);
+                      0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
   if (!rx)
     return 0;
 
   for (size_t k = 0; k < nsym; k++)
     {
       int    ki = (int)(dp_xs32 (&st) % (uint32_t)c->m);
-      double th = 2.0 * MPSK_PI * (double)ki / (double)c->m + phi0;
+      double th = 2.0 * DP_MPSK_PI * (double)ki / (double)c->m + phi0;
       double sr = MPSK_BER_AMP * cos (th), si = MPSK_BER_AMP * sin (th);
       truth[k] = ki;
       for (size_t j = 0; j < isps; j++)
         {
           size_t        n  = k * isps + j;
-          double        ph = 2.0 * MPSK_PI * c->fc * (double)n;
+          double        ph = 2.0 * DP_MPSK_PI * c->fc * (double)n;
           float complex y  = 0.0f; /* written when the step returns 1 */
           int           got;
           if (c->real)
@@ -167,8 +167,8 @@ mpsk_ber_burst (const mpsk_ber_cfg_t *c, double esn0_db, uint32_t seed,
                  mixer actually delivers. */
               float x = (float)(sr * cos (ph) - si * sin (ph)
                                 + sigma * dp_gauss (&st));
-              got     = mpsk_receiver_step_real_ted (rx, x, &y,
-                                                     RATESYNC_TED_GARDNER);
+              got     = dp_mpsk_receiver_step_real_ted (rx, x, &y,
+                                                     DP_RATESYNC_TED_GARDNER);
             }
           else
             {
@@ -178,7 +178,7 @@ mpsk_ber_burst (const mpsk_ber_cfg_t *c, double esn0_db, uint32_t seed,
               double        n_im = dp_gauss (&st);
               float complex x    = (float)(re + sigma * n_re)
                                    + (float)(im + sigma * n_im) * I;
-              got = mpsk_receiver_step_ted (rx, x, &y, RATESYNC_TED_GARDNER);
+              got = dp_mpsk_receiver_step_ted (rx, x, &y, DP_RATESYNC_TED_GARDNER);
             }
           if (got && nout < nsym)
             {

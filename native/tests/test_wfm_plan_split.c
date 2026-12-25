@@ -66,10 +66,10 @@ typedef struct
 static float _Complex *
 render_case (const case_t *c, size_t *len)
 {
-  wfm_source_t s[2];
+  dp_wfm_source_t s[2];
   memset (s, 0, sizeof s);
   for (size_t k = 0; k < 2; k++)
-    s[k] = (wfm_source_t){ .type       = 4, /* WFM_SYNTH_QPSK */
+    s[k] = (dp_wfm_source_t){ .type       = 4, /* DP_WFM_SYNTH_QPSK */
                            .freq       = 1e4 * (double)(k + 1),
                            .snr        = 100.0, /* clean */
                            .seed       = (uint32_t)(3 + k),
@@ -78,13 +78,13 @@ render_case (const case_t *c, size_t *len)
                            .level      = -3.0 * (double)k,
                            .doppler    = c->doppler,
                            .background = c->background };
-  const wfm_segment_t g    = { .sources     = s,
+  const dp_wfm_segment_t g    = { .sources     = s,
                                .n_sources   = c->sources,
                                .fs          = 1e6,
                                .num_samples = c->samples,
                                .repeats     = c->repeats };
   char               *json = dp_wfm_spec_to_json (&g, 1, 0, 0, 0, 0.0);
-  wfm_plan_t         *p    = json ? dp_wfm_plan_prepare (json) : NULL;
+  dp_wfm_plan_t         *p    = json ? dp_wfm_plan_prepare (json) : NULL;
   float _Complex     *out  = NULL;
   *len                     = p ? dp_wfm_plan_len (p) : 0;
   if (*len)

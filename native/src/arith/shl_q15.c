@@ -26,6 +26,6 @@ dp_shl_q15 (const int16_t *a, size_t a_len, int16_t *out, int n)
            renders it byte-identical to the shift. Do NOT "restore" the
            shift on performance grounds -- see shl_q8.c, where the
            multiply is emitted and is the FASTER of the two. */
-        out[i] = sat16 ((int32_t)a[i] * (int32_t)(1 << n));
+        out[i] = dp_sat16 ((int32_t)a[i] * (int32_t)(1 << n));
     }
 }

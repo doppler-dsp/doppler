@@ -154,7 +154,7 @@ write_capture (const char *path, int ft, int stype, double fs,
   fclose (fp);
 
   /* SigMF needs its .sigmf-meta sidecar written separately. */
-  if (ft == WFM_FT_SIGMF)
+  if (ft == DP_WFM_FT_SIGMF)
     {
       char *meta = dp_wfm_sigmf_meta_json (stype, 0, fs, 0.0, 0.0, NULL, 0);
       DP_REQUIRE_MSG (meta, "sigmf meta json");
@@ -183,10 +183,10 @@ roundtrip (const char *path, int ft, int stype, double fs, double tol)
 
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, stype, 0);
   DP_REQUIRE_MSG (r, "reader open");
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   dp_wfm_reader_info (r, &info);
   DP_REQUIRE_MSG (info.sample_type == stype, "sample_type recovered");
-  if (ft == WFM_FT_BLUE || ft == WFM_FT_SIGMF)
+  if (ft == DP_WFM_FT_BLUE || ft == DP_WFM_FT_SIGMF)
     DP_REQUIRE_MSG (fabs (info.fs - fs) < 1.0, "fs recovered from metadata");
   /* Exact for every file type now: CSV used to be the one that could
      only say 0, which reads as an empty capture. */
@@ -221,15 +221,15 @@ test_blue_gate (void)
   FILE *fp = fopen (raw, "wb");
   DP_REQUIRE_MSG (fp, "open raw");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_RAW, 0, 0, 1e6, 0.0, 8, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 0, 0, 1e6, 0.0, 8, 0.0);
   dp_wfm_writer_write (w, x, 8);
   dp_wfm_writer_close (w);
   fclose (fp);
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (raw, 0, 0);
   DP_REQUIRE_MSG (r, "raw opens");
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   dp_wfm_reader_info (r, &info);
-  DP_REQUIRE_MSG (info.file_type == WFM_FT_RAW,
+  DP_REQUIRE_MSG (info.file_type == DP_WFM_FT_RAW,
                   "raw not mis-detected as BLUE");
   dp_wfm_reader_destroy (r);
 
@@ -282,9 +282,9 @@ test_detached_header_entry (void)
 
       dp_wfm_reader_state_t *r = dp_wfm_reader_create (HDR[i], 0, 0);
       DP_REQUIRE_MSG (r != NULL, "open detached capture by its header");
-      wfm_reader_info_t info;
+      dp_wfm_reader_info_t info;
       dp_wfm_reader_info (r, &info);
-      DP_REQUIRE_MSG (info.file_type == WFM_FT_BLUE,
+      DP_REQUIRE_MSG (info.file_type == DP_WFM_FT_BLUE,
                       "detached header detects BLUE");
       DP_REQUIRE_MSG (info.num_samples == N,
                       "detached num_samples from data_size");
@@ -349,9 +349,9 @@ test_blue_format_mode (void)
     return 1;
   dp_wfm_reader_state_t *r = dp_wfm_reader_create ("dp_mode_s.blue", 0, 0);
   DP_REQUIRE_MSG (r != NULL, "scalar BLUE opens");
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   dp_wfm_reader_info (r, &info);
-  DP_REQUIRE_MSG (info.mode == WFM_MODE_SCALAR, "mode is scalar");
+  DP_REQUIRE_MSG (info.mode == DP_WFM_MODE_SCALAR, "mode is scalar");
   DP_REQUIRE_MSG (info.num_samples == N, "scalar num_samples is not halved");
   size_t got = dp_wfm_reader_read (r, N, y, N);
   dp_wfm_reader_destroy (r);
@@ -369,7 +369,7 @@ test_blue_format_mode (void)
   r = dp_wfm_reader_create ("dp_mode_c.blue", 0, 0);
   DP_REQUIRE_MSG (r != NULL, "complex BLUE opens");
   dp_wfm_reader_info (r, &info);
-  DP_REQUIRE_MSG (info.mode == WFM_MODE_COMPLEX, "mode is complex");
+  DP_REQUIRE_MSG (info.mode == DP_WFM_MODE_COMPLEX, "mode is complex");
   DP_REQUIRE_MSG (info.num_samples == N, "complex num_samples");
   got = dp_wfm_reader_read (r, N, y, N);
   dp_wfm_reader_destroy (r);
@@ -428,7 +428,7 @@ check_keywords (dp_wfm_reader_state_t *r)
 {
   DP_REQUIRE_MSG (dp_wfm_reader_num_keywords (r) == 7,
                   "all seven keywords recovered");
-  const wfm_keyword_t *k = dp_wfm_reader_find_keyword (r, "COMMENT");
+  const dp_wfm_keyword_t *k = dp_wfm_reader_find_keyword (r, "COMMENT");
   DP_REQUIRE_MSG (k && k->type == 'A', "COMMENT is a string");
   DP_REQUIRE_MSG (k->count == strlen (KW_STR),
                   "string length (no NUL on the wire)");
@@ -489,7 +489,7 @@ test_keyword_roundtrip (void)
       FILE       *fp   = fopen (path, "wb");
       DP_REQUIRE_MSG (fp != NULL, "open blue");
       dp_wfm_writer_state_t *w
-          = dp_wfm_writer_open (fp, WFM_FT_BLUE, 0, be, 2.4e6, 0.0, N, 0.0);
+          = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 0, be, 2.4e6, 0.0, N, 0.0);
       DP_REQUIRE_MSG (w != NULL, "writer open");
       if (attach_keywords (w))
         return 1;
@@ -564,7 +564,7 @@ test_keyword_roundtrip (void)
       DP_REQUIRE_MSG (r != NULL, "open detached capture");
       DP_REQUIRE_MSG (dp_wfm_reader_num_keywords (r) == 2,
                       "detached keywords come from the HEADER file");
-      const wfm_keyword_t *k = dp_wfm_reader_find_keyword (r, "F_C");
+      const dp_wfm_keyword_t *k = dp_wfm_reader_find_keyword (r, "F_C");
       double               d;
       DP_REQUIRE_MSG (k != NULL, "F_C present");
       memcpy (&d, k->value, 8);
@@ -588,7 +588,7 @@ test_keyword_absent_and_corrupt (void)
   FILE *fp = fopen ("dp_kw_none.blue", "wb");
   DP_REQUIRE_MSG (fp != NULL, "open");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 0, 0, 2.4e6, 0.0, N, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 0, 0, 2.4e6, 0.0, N, 0.0);
   dp_wfm_writer_write (w, x, N);
   dp_wfm_writer_close (w);
   fclose (fp);
@@ -601,7 +601,7 @@ test_keyword_absent_and_corrupt (void)
 
   /* claim an extended header that runs off the end of the file */
   fp = fopen ("dp_kw_bad.blue", "wb");
-  w  = dp_wfm_writer_open (fp, WFM_FT_BLUE, 0, 0, 2.4e6, 0.0, N, 0.0);
+  w  = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 0, 0, 2.4e6, 0.0, N, 0.0);
   attach_keywords (w);
   dp_wfm_writer_write (w, x, N);
   dp_wfm_writer_close (w);
@@ -637,7 +637,7 @@ test_reset_rewinds_to_the_first_sample (void)
 
   static const char *const PATHS[]
       = { "dp_rst.blue", "dp_rst.cf32", "dp_rst.csv" };
-  static const int FT[] = { WFM_FT_BLUE, WFM_FT_RAW, WFM_FT_CSV };
+  static const int FT[] = { DP_WFM_FT_BLUE, DP_WFM_FT_RAW, DP_WFM_FT_CSV };
   for (size_t i = 0; i < sizeof FT / sizeof *FT; i++)
     {
       FILE *fp = fopen (PATHS[i], "wb");
@@ -645,7 +645,7 @@ test_reset_rewinds_to_the_first_sample (void)
       dp_wfm_writer_state_t *w
           = dp_wfm_writer_open (fp, FT[i], 0, 0, 2.4e6, 0.0, N, 0.0);
       DP_REQUIRE_MSG (w != NULL, "writer");
-      if (FT[i] == WFM_FT_BLUE && attach_keywords (w))
+      if (FT[i] == DP_WFM_FT_BLUE && attach_keywords (w))
         return 1;
       DP_REQUIRE_MSG (dp_wfm_writer_write (w, x, N) == N, "write");
       DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "close");
@@ -686,7 +686,7 @@ test_reset_rewinds_to_the_first_sample (void)
 static const char *const SEEK_PATHS[]
     = { "dp_seek.blue", "dp_seek.cf32", "dp_seek.sigmf-data", "dp_seek.csv" };
 static const int SEEK_FT[]
-    = { WFM_FT_BLUE, WFM_FT_RAW, WFM_FT_SIGMF, WFM_FT_CSV };
+    = { DP_WFM_FT_BLUE, DP_WFM_FT_RAW, DP_WFM_FT_SIGMF, DP_WFM_FT_CSV };
 #define SEEK_NFT (sizeof SEEK_FT / sizeof *SEEK_FT)
 
 /* seek(k) lands on sample k, on every container.
@@ -815,11 +815,11 @@ test_seek_time_converts_or_refuses (void)
   const double FS = 1e6;
 
   /* BLUE declares xdelta, so the rate is real and the arithmetic is honest. */
-  if (write_capture ("dp_seek_t.blue", WFM_FT_BLUE, 0, FS, x, N))
+  if (write_capture ("dp_seek_t.blue", DP_WFM_FT_BLUE, 0, FS, x, N))
     return 1;
   dp_wfm_reader_state_t *r = dp_wfm_reader_create ("dp_seek_t.blue", 0, 0);
   DP_REQUIRE_MSG (r != NULL, "open blue for seek_time");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_fs_source (r) == WFM_FS_BLUE_XDELTA,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_fs_source (r) == DP_WFM_FS_BLUE_XDELTA,
                   "blue declares its rate");
   DP_REQUIRE_MSG (dp_wfm_reader_read (r, N, a, N) == N, "baseline pass");
 
@@ -858,7 +858,7 @@ test_seek_time_converts_or_refuses (void)
     {
       dp_wfm_reader_state_t *h = dp_wfm_reader_create (NORATE[i], 0, 0);
       DP_REQUIRE_MSG (h != NULL, "open headerless");
-      DP_REQUIRE_MSG (dp_wfm_reader_get_fs_source (h) == WFM_FS_NONE,
+      DP_REQUIRE_MSG (dp_wfm_reader_get_fs_source (h) == DP_WFM_FS_NONE,
                       "nothing declared a rate");
       DP_REQUIRE_MSG (dp_wfm_reader_seek_time (h, 250.0 / FS)
                           == DP_ERR_INVALID,
@@ -887,7 +887,7 @@ test_seek_into_a_live_capture (void)
   DP_REQUIRE_MSG (fp, "open for write");
   /* total 0: an unbounded run, which is what wfmgen writes. */
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 0, 0, 2.4e6, 0.0, 0, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 0, 0, 2.4e6, 0.0, 0, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   float _Complex x[16], y[16];
   make_signal (x, 16);
@@ -959,7 +959,7 @@ test_ext_header_at_end_of_attached_file (void)
   FILE *fp = fopen ("dp_extend.blue", "wb");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 0, 0, sr, 0.0, n, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 0, 0, sr, 0.0, n, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   DP_REQUIRE_MSG (dp_wfm_writer_add_keyword (w, "SRATE", 'D', &sr, 1) == 0,
                   "typed kw");
@@ -973,8 +973,8 @@ test_ext_header_at_end_of_attached_file (void)
   /* The extended header must sit AFTER the data, on a 512-byte boundary. */
   dp_wfm_reader_state_t *r = dp_wfm_reader_create ("dp_extend.blue", 0, 0);
   DP_REQUIRE_MSG (r, "reader open");
-  const wfm_keyword_t *es = dp_wfm_reader_find_header_field (r, "ext_start");
-  const wfm_keyword_t *ds = dp_wfm_reader_find_header_field (r, "data_start");
+  const dp_wfm_keyword_t *es = dp_wfm_reader_find_header_field (r, "ext_start");
+  const dp_wfm_keyword_t *ds = dp_wfm_reader_find_header_field (r, "data_start");
   DP_REQUIRE_MSG (es && ds, "ext_start/data_start present in the header dict");
   if (es && ds)
     {
@@ -987,7 +987,7 @@ test_ext_header_at_end_of_attached_file (void)
     }
 
   /* The keyword decodes, and its TYPE survives (a double, not a string). */
-  const wfm_keyword_t *kw = dp_wfm_reader_find_keyword (r, "SRATE");
+  const dp_wfm_keyword_t *kw = dp_wfm_reader_find_keyword (r, "SRATE");
   DP_REQUIRE_MSG (kw && kw->type == 'D' && kw->count == 1,
                   "SRATE is a 1-element D");
   if (kw)
@@ -1017,7 +1017,7 @@ test_hcb_keyword_area (void)
   FILE *fp = fopen ("dp_hcbkw.blue", "wb");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 0, 0, 1e6, 0.0, 4, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 0, 0, 1e6, 0.0, 4, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   /* Only the six standard main-header keywords (BLUE 1.1 3.4.1) go to the
      HCB area, and only as ASCII. A user keyword -- even an ASCII one -- goes
@@ -1036,7 +1036,7 @@ test_hcb_keyword_area (void)
   fclose (fp);
 
   dp_wfm_reader_state_t *r  = dp_wfm_reader_create ("dp_hcbkw.blue", 0, 0);
-  const wfm_keyword_t   *kl = dp_wfm_reader_find_header_field (r, "keylength");
+  const dp_wfm_keyword_t   *kl = dp_wfm_reader_find_header_field (r, "keylength");
   DP_REQUIRE_MSG (r && kl, "reader open, keylength present");
   if (kl)
     {
@@ -1045,9 +1045,9 @@ test_hcb_keyword_area (void)
       DP_REQUIRE_MSG (v > 0, "keylength patched into the HCB");
     }
   /* Both sources merge: the caller cannot tell which block a key came from. */
-  const wfm_keyword_t *v = dp_wfm_reader_find_keyword (r, "VER");
-  const wfm_keyword_t *a = dp_wfm_reader_find_keyword (r, "NAME");
-  const wfm_keyword_t *d = dp_wfm_reader_find_keyword (r, "SRATE");
+  const dp_wfm_keyword_t *v = dp_wfm_reader_find_keyword (r, "VER");
+  const dp_wfm_keyword_t *a = dp_wfm_reader_find_keyword (r, "NAME");
+  const dp_wfm_keyword_t *d = dp_wfm_reader_find_keyword (r, "SRATE");
   DP_REQUIRE_MSG (v && v->type == 'A', "HCB-area keyword decoded");
   DP_REQUIRE_MSG (a && a->type == 'A',
                   "user ASCII keyword decoded (ext header)");
@@ -1110,7 +1110,7 @@ fc_from_pair (const char *pair, double *fc, int *src)
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 0, 0);
   if (!r)
     return -1;
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   dp_wfm_reader_info (r, &info);
   *fc  = info.fc;
   *src = info.fc_source;
@@ -1127,32 +1127,32 @@ test_fc_from_keywords (void)
   /* Every conventional tag, ASCII, in the HCB area. */
   DP_REQUIRE_MSG (fc_from_pair ("FREQ=2400000000", &fc, &src) == 0,
                   "FREQ capture");
-  DP_REQUIRE_MSG (fc == 2.4e9 && src == WFM_FC_FREQ, "FREQ resolves");
+  DP_REQUIRE_MSG (fc == 2.4e9 && src == DP_WFM_FC_FREQ, "FREQ resolves");
   DP_REQUIRE_MSG (fc_from_pair ("RF_FREQ=1.5e9", &fc, &src) == 0,
                   "RF_FREQ capture");
-  DP_REQUIRE_MSG (fc == 1.5e9 && src == WFM_FC_RF_FREQ, "RF_FREQ resolves");
+  DP_REQUIRE_MSG (fc == 1.5e9 && src == DP_WFM_FC_RF_FREQ, "RF_FREQ resolves");
   DP_REQUIRE_MSG (fc_from_pair ("CENTER_FREQ=70e6", &fc, &src) == 0,
                   "CENTER capture");
-  DP_REQUIRE_MSG (fc == 70e6 && src == WFM_FC_CENTER_FREQ,
+  DP_REQUIRE_MSG (fc == 70e6 && src == DP_WFM_FC_CENTER_FREQ,
                   "CENTER_FREQ resolves");
   DP_REQUIRE_MSG (fc_from_pair ("F_C=-3", &fc, &src) == 0, "F_C capture");
-  DP_REQUIRE_MSG (fc == -3.0 && src == WFM_FC_F_C, "F_C resolves");
+  DP_REQUIRE_MSG (fc == -3.0 && src == DP_WFM_FC_F_C, "F_C resolves");
 
   /* An explicit zero is a READING, and must not read as "not found" -- that
      distinction is the entire reason fc_source exists. */
   DP_REQUIRE_MSG (fc_from_pair ("FREQ=0", &fc, &src) == 0, "baseband capture");
-  DP_REQUIRE_MSG (fc == 0.0 && src == WFM_FC_FREQ, "declared baseband");
+  DP_REQUIRE_MSG (fc == 0.0 && src == DP_WFM_FC_FREQ, "declared baseband");
 
   /* Nothing to read, and nothing invented. */
   DP_REQUIRE_MSG (fc_from_pair ("COMMENT=hi", &fc, &src) == 0,
                   "no-freq capture");
-  DP_REQUIRE_MSG (fc == 0.0 && src == WFM_FC_NONE, "absent stays absent");
+  DP_REQUIRE_MSG (fc == 0.0 && src == DP_WFM_FC_NONE, "absent stays absent");
 
   /* A value we cannot interpret is left alone rather than guessed at: "2.4
      GHz" parsed as a bare number would be wrong by a factor of a billion. */
   DP_REQUIRE_MSG (fc_from_pair ("FREQ=2.4 GHz", &fc, &src) == 0,
                   "united capture");
-  DP_REQUIRE_MSG (fc == 0.0 && src == WFM_FC_NONE,
+  DP_REQUIRE_MSG (fc == 0.0 && src == DP_WFM_FC_NONE,
                   "a units suffix is not a number");
   return 0;
 }
@@ -1160,7 +1160,7 @@ test_fc_from_keywords (void)
 /* fs_source / t0_source: the provenance half of the metadata, and the case
    that motivated it. A BLUE writer given no t0 leaves the timecode field
    zero, so the capture reads back t0 == 0.0 -- which converted naively
-   through the J1950 offset is a confident, wrong 1950-01-01. WFM_T0_NONE is
+   through the J1950 offset is a confident, wrong 1950-01-01. DP_WFM_T0_NONE is
    what makes that distinguishable from a capture that really does declare a
    start time.
 
@@ -1176,7 +1176,7 @@ test_fs_and_t0_provenance (void)
   FILE *fp = fopen (path, "wb");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 0, 0, 2.5e6, 0.0, 4, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 0, 0, 2.5e6, 0.0, 4, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   DP_REQUIRE_MSG (dp_wfm_writer_write (w, xs, 4) == 4, "write");
   DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "close");
@@ -1184,22 +1184,22 @@ test_fs_and_t0_provenance (void)
 
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 0, 0);
   DP_REQUIRE_MSG (r, "reader open");
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   dp_wfm_reader_info (r, &info);
 
   /* The rate IS declared, via xdelta, so it is attributable. */
   DP_REQUIRE_MSG (info.fs == 2.5e6, "fs round-trips");
-  DP_REQUIRE_MSG (info.fs_source == WFM_FS_BLUE_XDELTA,
+  DP_REQUIRE_MSG (info.fs_source == DP_WFM_FS_BLUE_XDELTA,
                   "fs attributed to xdelta");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_fs_source (r) == WFM_FS_BLUE_XDELTA,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_fs_source (r) == DP_WFM_FS_BLUE_XDELTA,
                   "fs accessor");
 
   /* The start time is NOT: doppler never writes one. It must report
      "unknown" rather than 1950. */
-  DP_REQUIRE_MSG (info.t0_source == WFM_T0_NONE,
+  DP_REQUIRE_MSG (info.t0_source == DP_WFM_T0_NONE,
                   "t0 unset on a doppler-written BLUE");
   DP_REQUIRE_MSG (info.t0_unix_sec == 0.0, "t0 is 0.0 when unset");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_t0_source (r) == WFM_T0_NONE,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_t0_source (r) == DP_WFM_T0_NONE,
                   "t0 source accessor");
   DP_REQUIRE_MSG (dp_wfm_reader_get_t0 (r) == 0.0, "t0 accessor");
   dp_wfm_reader_destroy (r);
@@ -1214,8 +1214,8 @@ test_fs_and_t0_provenance (void)
   dp_wfm_reader_state_t *rr = dp_wfm_reader_create (rawp, 0, 0);
   DP_REQUIRE_MSG (rr, "raw reader open");
   dp_wfm_reader_info (rr, &info);
-  DP_REQUIRE_MSG (info.fs_source == WFM_FS_NONE, "raw declares no rate");
-  DP_REQUIRE_MSG (info.t0_source == WFM_T0_NONE, "raw declares no start time");
+  DP_REQUIRE_MSG (info.fs_source == DP_WFM_FS_NONE, "raw declares no rate");
+  DP_REQUIRE_MSG (info.t0_source == DP_WFM_T0_NONE, "raw declares no start time");
   dp_wfm_reader_destroy (rr);
   remove (path);
   remove (rawp);
@@ -1244,7 +1244,7 @@ test_t0_round_trips_through_blue (void)
   FILE *fp = fopen (path, "wb");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 0, 0, 2.5e6, 0.0, 4, t0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 0, 0, 2.5e6, 0.0, 4, t0);
   DP_REQUIRE_MSG (w, "writer open");
   DP_REQUIRE_MSG (dp_wfm_writer_write (w, xs, 4) == 4, "write");
   DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "close");
@@ -1252,14 +1252,14 @@ test_t0_round_trips_through_blue (void)
 
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 0, 0);
   DP_REQUIRE_MSG (r, "reader open");
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   dp_wfm_reader_info (r, &info);
-  DP_REQUIRE_MSG (info.t0_source == WFM_T0_BLUE_TIMECODE,
+  DP_REQUIRE_MSG (info.t0_source == DP_WFM_T0_BLUE_TIMECODE,
                   "t0 attributed to timecode");
   DP_REQUIRE_MSG (info.t0_unix_sec == t0,
                   "t0 round-trips as the SAME unix instant");
   DP_REQUIRE_MSG (dp_wfm_reader_get_t0 (r) == t0, "t0 accessor agrees");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_t0_source (r) == WFM_T0_BLUE_TIMECODE,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_t0_source (r) == DP_WFM_T0_BLUE_TIMECODE,
                   "t0 source accessor agrees");
   dp_wfm_reader_destroy (r);
   remove (path);
@@ -1277,7 +1277,7 @@ test_fc_write_side (void)
   FILE *fp = fopen (path, "wb");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 0, 0, 1e6, fc, 4, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 0, 0, 1e6, fc, 4, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   /* A standard HCB keyword makes close() rewrite the whole 92-byte area --
      the path on which a frequency written at open could be lost. */
@@ -1289,12 +1289,12 @@ test_fc_write_side (void)
 
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 0, 0);
   DP_REQUIRE_MSG (r, "reader open");
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   dp_wfm_reader_info (r, &info);
   /* Exactly, not approximately: the typed extended-header copy is preferred
      precisely because it did not round-trip through a decimal string. */
   DP_REQUIRE_MSG (info.fc == fc, "fc survives to full precision");
-  DP_REQUIRE_MSG (info.fc_source == WFM_FC_FREQ,
+  DP_REQUIRE_MSG (info.fc_source == DP_WFM_FC_FREQ,
                   "and knows where it came from");
   DP_REQUIRE_MSG (dp_wfm_reader_find_keyword (r, "VER") != NULL,
                   "VER survived too");
@@ -1315,7 +1315,7 @@ test_trailing_bytes (void)
   DP_REQUIRE_MSG (fwrite (raw, 1, sizeof raw, fp) == sizeof raw, "write raw");
   fclose (fp);
 
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   /* Right hint: the file divides exactly. */
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 4, 0); /* ci8 */
   DP_REQUIRE_MSG (r, "reader open ci8");
@@ -1341,7 +1341,7 @@ test_trailing_bytes (void)
 static int
 test_detects_by_content_not_extension (void)
 {
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
 
   /* A CSV that got renamed is still a CSV. */
   const char *csv = "dp_reader_named.dat";
@@ -1352,7 +1352,7 @@ test_detects_by_content_not_extension (void)
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (csv, 0, 0);
   DP_REQUIRE_MSG (r, "reader open renamed csv");
   dp_wfm_reader_info (r, &info);
-  DP_REQUIRE_MSG (info.file_type == WFM_FT_CSV,
+  DP_REQUIRE_MSG (info.file_type == DP_WFM_FT_CSV,
                   "text I,Q is CSV whatever it is named");
   DP_REQUIRE_MSG (info.num_samples == 3, "and its length is counted");
   float _Complex y[4];
@@ -1368,7 +1368,7 @@ test_detects_by_content_not_extension (void)
   r = dp_wfm_reader_create ("dp_reader_named.csv", 0, 0);
   DP_REQUIRE_MSG (r, "reader open misnamed blue");
   dp_wfm_reader_info (r, &info);
-  DP_REQUIRE_MSG (info.file_type == WFM_FT_BLUE,
+  DP_REQUIRE_MSG (info.file_type == DP_WFM_FT_BLUE,
                   "the magic wins over the name");
   DP_REQUIRE_MSG (info.num_samples == 4,
                   "and the payload is located correctly");
@@ -1386,19 +1386,19 @@ test_sigmf_pair_from_create (void)
   /* A path-opened writer owns BOTH halves; the sidecar carries the datatype,
      so emitting only the samples produces an undecodable capture. */
   dp_wfm_writer_state_t *w = dp_wfm_writer_create (
-      path, 2e6, WFM_FT_SIGMF, 3, 0, 1.2e9, 4, 0.0, 0.0, true);
+      path, 2e6, DP_WFM_FT_SIGMF, 3, 0, 1.2e9, 4, 0.0, 0.0, true);
   DP_REQUIRE_MSG (w, "writer create");
   DP_REQUIRE_MSG (dp_wfm_writer_write (w, xs, 4) == 4, "write");
   DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "close");
 
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 0, 0);
   DP_REQUIRE_MSG (r, "reader open — the sidecar must exist");
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   dp_wfm_reader_info (r, &info);
-  DP_REQUIRE_MSG (info.file_type == WFM_FT_SIGMF, "detected as SigMF");
+  DP_REQUIRE_MSG (info.file_type == DP_WFM_FT_SIGMF, "detected as SigMF");
   DP_REQUIRE_MSG (info.sample_type == 3, "ci16 recovered from the sidecar");
   DP_REQUIRE_MSG (info.fs == 2e6 && info.fc == 1.2e9, "fs/fc recovered");
-  DP_REQUIRE_MSG (info.fc_source == WFM_FC_SIGMF,
+  DP_REQUIRE_MSG (info.fc_source == DP_WFM_FC_SIGMF,
                   "and attributed to the sidecar");
   dp_wfm_reader_destroy (r);
 
@@ -1406,11 +1406,11 @@ test_sigmf_pair_from_create (void)
      control proves the refusal is about the extension and not about the path
      being unwritable -- otherwise this pair of checks would pass vacuously. */
   dp_wfm_writer_state_t *ok = dp_wfm_writer_create (
-      "dp_reader_pair.bin", 2e6, WFM_FT_RAW, 3, 0, 0.0, 4, 0.0, 0.0, false);
+      "dp_reader_pair.bin", 2e6, DP_WFM_FT_RAW, 3, 0, 0.0, 4, 0.0, 0.0, false);
   DP_REQUIRE_MSG (ok != NULL, "the same path is writable as raw");
   DP_REQUIRE_MSG (dp_wfm_writer_close (ok) == 0, "control close");
   DP_REQUIRE_MSG (dp_wfm_writer_create ("dp_reader_pair.bin", 2e6,
-                                        WFM_FT_SIGMF, 3, 0, 0.0, 4, 0.0, 0.0,
+                                        DP_WFM_FT_SIGMF, 3, 0, 0.0, 4, 0.0, 0.0,
                                         true)
                       == NULL,
                   "a SigMF path must end in .sigmf-data");
@@ -1422,7 +1422,7 @@ test_sigmf_pair_from_create (void)
  * The pair above proves the datatype/fs/fc path. This proves the one that
  * used to be missing: `core:datetime` is an ISO 8601 string, the reader had
  * no parser for one, and every SigMF capture therefore reported
- * WFM_T0_NONE -- a BLUE replay landed on its own timeline and a SigMF replay
+ * DP_WFM_T0_NONE -- a BLUE replay landed on its own timeline and a SigMF replay
  * landed on the machine replaying it.
  *
  * Written by the writer rather than by hand, so the check is against the
@@ -1437,7 +1437,7 @@ test_sigmf_datetime_round_trips (void)
   float _Complex xs[4] = { 0 };
   /* 2026-08-05T04:15:30Z, the same instant test_dp_isotime.c pins. */
   const double           t0 = 1785903330.0;
-  dp_wfm_writer_state_t *w = dp_wfm_writer_create (path, 2e6, WFM_FT_SIGMF, 0,
+  dp_wfm_writer_state_t *w = dp_wfm_writer_create (path, 2e6, DP_WFM_FT_SIGMF, 0,
                                                    0, 1.2e9, 4, 0.0, t0, true);
   DP_REQUIRE_MSG (w, "writer create");
   DP_REQUIRE_MSG (dp_wfm_writer_write (w, xs, 4) == 4, "write");
@@ -1445,9 +1445,9 @@ test_sigmf_datetime_round_trips (void)
 
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 0, 0);
   DP_REQUIRE_MSG (r, "reader open");
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   dp_wfm_reader_info (r, &info);
-  DP_REQUIRE_MSG (info.t0_source == WFM_T0_SIGMF,
+  DP_REQUIRE_MSG (info.t0_source == DP_WFM_T0_SIGMF,
                   "core:datetime must be attributed to the sidecar");
   /* The sidecar renders microseconds, so the round trip is exact to 1 us. */
   DP_REQUIRE_MSG (dp_near (info.t0_unix_sec, t0, 1e-6),
@@ -1470,7 +1470,7 @@ test_sigmf_datetime_round_trips (void)
   r = dp_wfm_reader_create (path, 0, 0);
   DP_REQUIRE_MSG (r, "reader open with the hand-written sidecar");
   dp_wfm_reader_info (r, &info);
-  DP_REQUIRE_MSG (info.t0_source == WFM_T0_NONE,
+  DP_REQUIRE_MSG (info.t0_source == DP_WFM_T0_NONE,
                   "a zone-less stamp must read as not-found, not as UTC");
   DP_REQUIRE (info.t0_unix_sec == 0.0);
   DP_REQUIRE_MSG (info.sample_type == 0,
@@ -1494,8 +1494,8 @@ test_sigmf_datetime_round_trips (void)
  * shipped path reaches every branch of it.
  *
  * Each case writes one sidecar beside a real `.sigmf-data` body and opens it.
- * An accepted stamp reports WFM_T0_SIGMF and its instant; a refused one
- * reports WFM_T0_NONE and 0.0, and the rest of the sidecar still reads.
+ * An accepted stamp reports DP_WFM_T0_SIGMF and its instant; a refused one
+ * reports DP_WFM_T0_NONE and 0.0, and the rest of the sidecar still reads.
  */
 static int
 open_with_datetime (const char *path, const char *datetime, double *t0_out,
@@ -1520,7 +1520,7 @@ open_with_datetime (const char *path, const char *datetime, double *t0_out,
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 0, 0);
   if (!r)
     return -1;
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   dp_wfm_reader_info (r, &info);
   *t0_out  = info.t0_unix_sec;
   *src_out = info.t0_source;
@@ -1570,7 +1570,7 @@ test_sigmf_datetime_every_spelling (void)
       DP_REQUIRE_MSG (open_with_datetime (path, ok_cases[i].stamp, &t0, &src)
                           == 0,
                       "the sidecar did not parse");
-      DP_REQUIRE_MSG (src == WFM_T0_SIGMF, ok_cases[i].stamp);
+      DP_REQUIRE_MSG (src == DP_WFM_T0_SIGMF, ok_cases[i].stamp);
       DP_REQUIRE_MSG (dp_near (t0, ok_cases[i].want, 1e-6), ok_cases[i].stamp);
     }
 
@@ -1610,7 +1610,7 @@ test_sigmf_datetime_every_spelling (void)
       int    src = -1;
       DP_REQUIRE_MSG (open_with_datetime (path, bad_cases[i], &t0, &src) == 0,
                       "the sidecar did not parse");
-      DP_REQUIRE_MSG (src == WFM_T0_NONE, bad_cases[i]);
+      DP_REQUIRE_MSG (src == DP_WFM_T0_NONE, bad_cases[i]);
       DP_REQUIRE_MSG (t0 == 0.0, bad_cases[i]);
     }
 
@@ -1619,7 +1619,7 @@ test_sigmf_datetime_every_spelling (void)
     double t0  = -1.0;
     int    src = -1;
     DP_REQUIRE (open_with_datetime (path, NULL, &t0, &src) == 0);
-    DP_REQUIRE (src == WFM_T0_NONE);
+    DP_REQUIRE (src == DP_WFM_T0_NONE);
     DP_REQUIRE (t0 == 0.0);
   }
 
@@ -1647,7 +1647,7 @@ test_follow_resumes_after_catching_up (void)
   /* total 0: an unbounded run declares no length, which is what wfmgen
      writes and what makes the declared bound a placeholder. */
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   float _Complex x[10];
   make_signal (x, 10);
@@ -1665,7 +1665,7 @@ test_follow_resumes_after_catching_up (void)
   DP_REQUIRE_MSG (dp_wfm_writer_flush (w) == 0, "flush 6");
   size_t got = dp_wfm_reader_read_follow (r, 16, y, 16);
   DP_REQUIRE_MSG (got == 6, "a reader that caught up still sees growth");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_NONE,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_NONE,
                   "growth is not an ending");
   dp_wfm_reader_destroy (r);
   dp_wfm_writer_close (w);
@@ -1691,9 +1691,9 @@ test_follow_reads_a_csv_as_csv (void)
 
   dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 0, 0);
   DP_REQUIRE_MSG (r, "reader open");
-  wfm_reader_info_t info;
+  dp_wfm_reader_info_t info;
   dp_wfm_reader_info (r, &info);
-  DP_REQUIRE_MSG (info.file_type == WFM_FT_CSV, "it is a CSV");
+  DP_REQUIRE_MSG (info.file_type == DP_WFM_FT_CSV, "it is a CSV");
   dp_wfm_reader_set_follow_timeout_ms (r, 100);
   float _Complex y[8];
   DP_CHECK (dp_wfm_reader_read_follow (r, 8, y, 8) == 2);
@@ -1702,14 +1702,14 @@ test_follow_reads_a_csv_as_csv (void)
   /* Only the unfinished line is left: wait, then time out, reading nothing
      of it. */
   DP_CHECK (dp_wfm_reader_read_follow (r, 8, y, 8) == 0);
-  DP_CHECK (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_TIMEOUT);
+  DP_CHECK (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_TIMEOUT);
 
   fp = fopen (path, "a");
   DP_REQUIRE_MSG (fp, "append csv");
   fputs (".5\n7.0,8.0\n", fp); /* the writer finishes the line */
   fclose (fp);
   DP_CHECK (dp_wfm_reader_read_follow (r, 8, y + 2, 6) == 2);
-  DP_CHECK (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_NONE);
+  DP_CHECK (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_NONE);
 
   /* What read() gives for the finished file, sample for sample. */
   dp_wfm_reader_state_t *ref = dp_wfm_reader_create (path, 0, 0);
@@ -1792,7 +1792,7 @@ test_follow_ends_on_the_marker_not_on_silence (void)
   FILE       *fp   = fopen (path, "wb+");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   float _Complex x[8];
   make_signal (x, 8);
@@ -1808,12 +1808,12 @@ test_follow_ends_on_the_marker_not_on_silence (void)
   /* Quiet, but not over: a bounded wait must report TIMEOUT, never EOF. */
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 0,
                   "nothing yet");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_TIMEOUT,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_TIMEOUT,
                   "silence is not an ending");
 
   dp_wfm_writer_close (w); /* patches data_size -- the marker */
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 0, "drained");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_EOF,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_EOF,
                   "the marker ends it");
   dp_wfm_reader_destroy (r);
   fclose (fp);
@@ -1848,7 +1848,7 @@ test_follow_drains_before_honouring_a_stop (void)
   FILE       *fp   = fopen (path, "wb+");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   float _Complex x[12];
   make_signal (x, 12);
@@ -1865,12 +1865,12 @@ test_follow_drains_before_honouring_a_stop (void)
   float _Complex y[16];
   size_t got = dp_wfm_reader_read_follow (r, 16, y, 16);
   DP_REQUIRE_MSG (got == 12, "a stop does not discard what is on disk");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_NONE,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_NONE,
                   "draining is not an ending");
 
   /* Only once it is drained does the stop end the wait. */
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 0, "drained");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_INTERRUPTED,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_INTERRUPTED,
                   "a bounded grace expiring reports INTERRUPTED");
   g_stop = 0;
   dp_wfm_reader_destroy (r);
@@ -1906,7 +1906,7 @@ test_follow_second_stop_ends_the_grace (void)
   FILE       *fp   = fopen (path, "wb+");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   float _Complex x[12];
   make_signal (x, 12);
@@ -1926,7 +1926,7 @@ test_follow_second_stop_ends_the_grace (void)
   DP_REQUIRE_MSG (g_stop_calls == 0, "a read with data asks nothing");
 
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 0, "drained");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_INTERRUPTED,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_INTERRUPTED,
                   "the second stop ends the wait as INTERRUPTED");
   DP_REQUIRE_MSG (g_stop_calls == 4,
                   "it returns on the escalating call, not when the grace "
@@ -1952,7 +1952,7 @@ test_interruptible_creator_honours_the_process_interrupt (void)
   FILE       *fp   = fopen (path, "wb+");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   float _Complex x[12];
   make_signal (x, 12);
@@ -1973,7 +1973,7 @@ test_interruptible_creator_honours_the_process_interrupt (void)
   dp_wfm_reader_set_follow_timeout_ms (r, 50);
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 12, "drained");
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 0, "empty");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_TIMEOUT,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_TIMEOUT,
                   "no stop predicate: the timeout ends it");
   dp_wfm_reader_destroy (r);
 
@@ -1984,7 +1984,7 @@ test_interruptible_creator_honours_the_process_interrupt (void)
   dp_wfm_reader_set_follow_grace_ms (r, 50);
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 12, "drained");
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 16, y, 16) == 0, "empty");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_INTERRUPTED,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_INTERRUPTED,
                   "dp_interrupted is the stop predicate");
   dp_wfm_reader_destroy (r);
 
@@ -2009,7 +2009,7 @@ test_follow_distinguishes_timeout_from_interrupted (void)
   FILE       *fp   = fopen (path, "wb+");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   float _Complex x[4];
   make_signal (x, 4);
@@ -2026,13 +2026,13 @@ test_follow_distinguishes_timeout_from_interrupted (void)
 
   g_stop = 0; /* quiet, no stop: the WAIT budget expires */
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 8, y, 8) == 0, "nothing yet");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_TIMEOUT,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_TIMEOUT,
                   "no stop asked for -- TIMEOUT, and more may come");
 
   g_stop = 1; /* quiet, stop asked: the GRACE budget expires */
   DP_REQUIRE_MSG (dp_wfm_reader_read_follow (r, 8, y, 8) == 0,
                   "still nothing");
-  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == WFM_FOLLOW_INTERRUPTED,
+  DP_REQUIRE_MSG (dp_wfm_reader_get_ending (r) == DP_WFM_FOLLOW_INTERRUPTED,
                   "stop asked for -- INTERRUPTED, and the tail may be short");
   g_stop = 0;
   dp_wfm_reader_destroy (r);
@@ -2055,7 +2055,7 @@ test_flush_makes_samples_observable (void)
   FILE       *fp   = fopen (path, "wb+");
   DP_REQUIRE_MSG (fp, "open for write");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (fp, WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
+      = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 3, 0, 2.4e6, 0.0, 0, 0.0);
   DP_REQUIRE_MSG (w, "writer open");
   /* The 512-byte HCB is buffered too, so land it before the reader opens --
      otherwise this measures "the reader could not parse a header that is
@@ -2112,7 +2112,7 @@ test_scalar_round_trips_through_our_own_writer (void)
       FILE *fp = fopen (path, "wb");
       DP_REQUIRE_MSG (fp, "open for write");
       dp_wfm_writer_state_t *w
-          = dp_wfm_writer_open (fp, WFM_FT_BLUE, stype, 0, 1e6, 0.0, N, 0.0);
+          = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, stype, 0, 1e6, 0.0, N, 0.0);
       DP_REQUIRE_MSG (w, "writer open");
       DP_REQUIRE_MSG (dp_wfm_writer_write (w, x, N) == N, "wrote N");
       dp_wfm_writer_close (w);
@@ -2131,9 +2131,9 @@ test_scalar_round_trips_through_our_own_writer (void)
          the complex default and the count below would halve. */
       dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 0, 0);
       DP_REQUIRE_MSG (r, "reader open");
-      wfm_reader_info_t info;
+      dp_wfm_reader_info_t info;
       dp_wfm_reader_info (r, &info);
-      DP_REQUIRE_MSG (info.mode == WFM_MODE_SCALAR, "mode is scalar");
+      DP_REQUIRE_MSG (info.mode == DP_WFM_MODE_SCALAR, "mode is scalar");
       DP_REQUIRE_MSG (info.sample_type == stype, "sample_type recovered");
       DP_REQUIRE_MSG (info.num_samples == N, "num_samples");
 
@@ -2193,7 +2193,7 @@ test_the_accessor_surface (void)
   {
     remove (path);
     dp_wfm_writer_state_t *w = dp_wfm_writer_create (
-        path, FS, WFM_FT_BLUE, 3, 0, FC, 0, 0.0, 0.0, false);
+        path, FS, DP_WFM_FT_BLUE, 3, 0, FC, 0, 0.0, 0.0, false);
     DP_REQUIRE_MSG (w, "accessors: writer");
     DP_REQUIRE_MSG (dp_wfm_writer_write (w, x, N) == N, "accessors: write");
     DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "accessors: close");
@@ -2201,11 +2201,11 @@ test_the_accessor_surface (void)
     dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 0, 0);
     DP_REQUIRE_MSG (r, "accessors: reader");
     /* every one of these is a distinct field, so a transposed pair shows */
-    DP_REQUIRE_MSG (dp_wfm_reader_get_file_type (r) == WFM_FT_BLUE,
+    DP_REQUIRE_MSG (dp_wfm_reader_get_file_type (r) == DP_WFM_FT_BLUE,
                     "get_file_type is the type detected from the content");
     DP_REQUIRE_MSG (dp_wfm_reader_get_sample_type (r) == 3,
                     "get_sample_type is the ci16 the writer declared");
-    DP_REQUIRE_MSG (dp_wfm_reader_get_mode (r) == WFM_MODE_COMPLEX,
+    DP_REQUIRE_MSG (dp_wfm_reader_get_mode (r) == DP_WFM_MODE_COMPLEX,
                     "get_mode is complex for a C-mode BLUE file");
     DP_REQUIRE_MSG (dp_wfm_reader_get_endian (r) == 0, "get_endian is le");
     DP_REQUIRE_MSG (dp_near (dp_wfm_reader_get_fs (r), FS, 1e-6),
@@ -2226,7 +2226,7 @@ test_the_accessor_surface (void)
   {
     dp_wfm_reader_state_t *r = dp_wfm_reader_create (path, 0, 0);
     DP_REQUIRE_MSG (r, "agree: reader");
-    wfm_reader_info_t info;
+    dp_wfm_reader_info_t info;
     dp_wfm_reader_info (r, &info);
     /* precondition first: an all-zero info would satisfy every comparison
        below against an all-zero accessor set. */
@@ -2272,14 +2272,14 @@ test_the_accessor_surface (void)
     remove (bare);
 
     dp_wfm_writer_state_t *w = dp_wfm_writer_create (
-        named, 1e6, WFM_FT_BLUE, 3, 0, 0.0, 0, 0.0, 0.0, false);
+        named, 1e6, DP_WFM_FT_BLUE, 3, 0, 0.0, 0, 0.0, 0.0, false);
     DP_REQUIRE_MSG (w, "provenance: blue writer");
     DP_REQUIRE_MSG (dp_wfm_writer_write (w, x, 64) == 64, "provenance: write");
     DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "provenance: close");
 
     /* a headerless raw file carries no metadata at all */
     dp_wfm_writer_state_t *b = dp_wfm_writer_create (
-        bare, 1e6, WFM_FT_RAW, 3, 0, 0.0, 0, 0.0, 0.0, false);
+        bare, 1e6, DP_WFM_FT_RAW, 3, 0, 0.0, 0, 0.0, 0.0, false);
     DP_REQUIRE_MSG (b, "provenance: raw writer");
     DP_REQUIRE_MSG (dp_wfm_writer_write (b, x, 64) == 64,
                     "provenance: write2");
@@ -2292,15 +2292,15 @@ test_the_accessor_surface (void)
     DP_REQUIRE_MSG (dp_wfm_reader_get_fc (rn) == 0.0
                         && dp_wfm_reader_get_fc (rb) == 0.0,
                     "precondition: both centre frequencies read 0.0");
-    DP_REQUIRE_MSG (dp_wfm_reader_get_fs_source (rn) == WFM_FS_BLUE_XDELTA,
+    DP_REQUIRE_MSG (dp_wfm_reader_get_fs_source (rn) == DP_WFM_FS_BLUE_XDELTA,
                     "a BLUE capture says its rate came from xdelta");
-    DP_REQUIRE_MSG (dp_wfm_reader_get_fs_source (rb) == WFM_FS_NONE,
+    DP_REQUIRE_MSG (dp_wfm_reader_get_fs_source (rb) == DP_WFM_FS_NONE,
                     "a headerless raw one says nothing carried a rate");
     DP_REQUIRE_MSG (dp_wfm_reader_get_fs (rb) == 0.0,
                     "and so its rate is 0.0, not a guess");
     /* doppler's own BLUE writer leaves the timecode zero: that must read
        as NONE, or every capture it writes dates to 1950. */
-    DP_REQUIRE_MSG (dp_wfm_reader_get_t0_source (rn) == WFM_T0_NONE,
+    DP_REQUIRE_MSG (dp_wfm_reader_get_t0_source (rn) == DP_WFM_T0_NONE,
                     "an unset BLUE timecode is NONE, never 1950");
     DP_REQUIRE_MSG (dp_wfm_reader_get_t0 (rn) == 0.0, "and t0 is 0.0");
     dp_wfm_reader_destroy (rn);
@@ -2328,7 +2328,7 @@ test_the_enumerators (void)
   make_signal (x, N);
   remove (path);
 
-  dp_wfm_writer_state_t *w = dp_wfm_writer_create (path, 1e6, WFM_FT_BLUE, 3,
+  dp_wfm_writer_state_t *w = dp_wfm_writer_create (path, 1e6, DP_WFM_FT_BLUE, 3,
                                                    0, 0.0, 0, 0.0, 0.0, false);
   DP_REQUIRE_MSG (w, "enum: writer");
   DP_REQUIRE_MSG (dp_wfm_writer_write (w, x, N) == N, "enum: write");
@@ -2348,8 +2348,8 @@ test_the_enumerators (void)
     {
       const char *tag = dp_wfm_reader_keyword_tag (r, i);
       DP_REQUIRE_MSG (tag && *tag, "keyword_tag is a non-empty tag");
-      const wfm_keyword_t *by_index = dp_wfm_reader_keyword (r, i);
-      const wfm_keyword_t *by_tag   = dp_wfm_reader_find_keyword (r, tag);
+      const dp_wfm_keyword_t *by_index = dp_wfm_reader_keyword (r, i);
+      const dp_wfm_keyword_t *by_tag   = dp_wfm_reader_find_keyword (r, tag);
       DP_REQUIRE_MSG (by_index && by_tag,
                       "both the index and the tag resolve");
       DP_REQUIRE_MSG (by_index == by_tag,
@@ -2373,8 +2373,8 @@ test_the_enumerators (void)
     {
       const char *tag = dp_wfm_reader_header_tag (r, i);
       DP_REQUIRE_MSG (tag && *tag, "header_tag is a non-empty tag");
-      const wfm_keyword_t *by_index = dp_wfm_reader_header_field (r, i);
-      const wfm_keyword_t *by_tag   = dp_wfm_reader_find_header_field (r, tag);
+      const dp_wfm_keyword_t *by_index = dp_wfm_reader_header_field (r, i);
+      const dp_wfm_keyword_t *by_tag   = dp_wfm_reader_find_header_field (r, tag);
       DP_REQUIRE_MSG (by_index && by_tag,
                       "both the index and the tag resolve");
       DP_REQUIRE_MSG (by_index == by_tag,
@@ -2407,7 +2407,7 @@ test_the_follow_knobs (void)
   float _Complex x[N];
   make_signal (x, N);
   remove (path);
-  dp_wfm_writer_state_t *w = dp_wfm_writer_create (path, 1e6, WFM_FT_BLUE, 3,
+  dp_wfm_writer_state_t *w = dp_wfm_writer_create (path, 1e6, DP_WFM_FT_BLUE, 3,
                                                    0, 0.0, 0, 0.0, 0.0, false);
   DP_REQUIRE_MSG (w, "follow: writer");
   DP_REQUIRE_MSG (dp_wfm_writer_write (w, x, N) == N, "follow: write");
@@ -2466,7 +2466,7 @@ test_sidecar_names_the_wire_type (void)
 
   /* create() (by PATH) is what commits a raw writer to a sidecar. */
   dp_wfm_writer_state_t *w = dp_wfm_writer_create (
-      path, 1e6, WFM_FT_RAW, 3 /* ci16 */, 0, 0.0, N, 0.0, 0.0, true);
+      path, 1e6, DP_WFM_FT_RAW, 3 /* ci16 */, 0, 0.0, N, 0.0, 0.0, true);
   DP_REQUIRE_MSG (w, "path writer open");
   DP_REQUIRE_MSG (dp_wfm_writer_write (w, x, N) == N, "writer wrote N");
   dp_wfm_writer_destroy (w);
@@ -2477,7 +2477,7 @@ test_sidecar_names_the_wire_type (void)
 
   /* AUTO: the sidecar decides, and the samples come back. */
   dp_wfm_reader_state_t *r
-      = dp_wfm_reader_create (path, WFM_READER_STYPE_AUTO, 0);
+      = dp_wfm_reader_create (path, DP_WFM_READER_STYPE_AUTO, 0);
   DP_REQUIRE_MSG (r, "reader opened");
   DP_CHECK_MSG (dp_wfm_reader_get_sample_type (r) == 3,
                 "auto took ci16 from the sidecar");
@@ -2503,7 +2503,7 @@ test_sidecar_names_the_wire_type (void)
   /* No sidecar: unchanged. The fallback is still cf32, so removing the
      sidecar restores exactly the old reading. */
   remove (meta);
-  r = dp_wfm_reader_create (path, WFM_READER_STYPE_AUTO, 0);
+  r = dp_wfm_reader_create (path, DP_WFM_READER_STYPE_AUTO, 0);
   DP_REQUIRE_MSG (r, "reader opened with no sidecar");
   DP_CHECK_MSG (dp_wfm_reader_get_sample_type (r) == 0,
                 "no sidecar falls back to cf32");
@@ -2519,19 +2519,19 @@ main (void)
 {
   if (scratch_enter ())
     return 1;
-  if (roundtrip ("dp_reader.cf32", WFM_FT_RAW, 0, 1e6, 1e-6))
+  if (roundtrip ("dp_reader.cf32", DP_WFM_FT_RAW, 0, 1e6, 1e-6))
     return 1;
-  if (roundtrip ("dp_reader.cf64", WFM_FT_RAW, 1, 1e6, 1e-9))
+  if (roundtrip ("dp_reader.cf64", DP_WFM_FT_RAW, 1, 1e6, 1e-9))
     return 1;
-  if (roundtrip ("dp_reader.ci16", WFM_FT_RAW, 3, 1e6, 1e-3))
+  if (roundtrip ("dp_reader.ci16", DP_WFM_FT_RAW, 3, 1e6, 1e-3))
     return 1;
-  if (roundtrip ("dp_reader.blue", WFM_FT_BLUE, 0, 2.4e6, 1e-6))
+  if (roundtrip ("dp_reader.blue", DP_WFM_FT_BLUE, 0, 2.4e6, 1e-6))
     return 1;
-  if (roundtrip ("dp_reader.sigmf-data", WFM_FT_SIGMF, 0, 1e6, 1e-6))
+  if (roundtrip ("dp_reader.sigmf-data", DP_WFM_FT_SIGMF, 0, 1e6, 1e-6))
     return 1;
-  if (roundtrip ("dp_reader.csv", WFM_FT_CSV, 0, 1e6, 1e-6))
+  if (roundtrip ("dp_reader.csv", DP_WFM_FT_CSV, 0, 1e6, 1e-6))
     return 1;
-  if (roundtrip ("dp_reader_i16.csv", WFM_FT_CSV, 3, 1e6, 1e-3))
+  if (roundtrip ("dp_reader_i16.csv", DP_WFM_FT_CSV, 3, 1e6, 1e-3))
     return 1;
   if (test_blue_gate ())
     return 1;

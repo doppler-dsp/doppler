@@ -649,10 +649,10 @@ def header_codes(pattern: str) -> dict[int, str]:
     return codes
 
 
-#: The lifecycle (async_dsss_rx_state_t) and the hand-over's sources
-#: (ASYNC_DSSS_RX_HO_*), by value.
-STATES = header_codes(r"\n  ASYNC_DSSS_RX_([A-Z]+)\s*=\s*(\d)")
-SOURCES = header_codes(r"#define ASYNC_DSSS_RX_HO_([A-Z]+) (\d)")
+#: The lifecycle (dp_async_dsss_rx_state_t) and the hand-over's sources
+#: (DP_ASYNC_DSSS_RX_HO_*), by value.
+STATES = header_codes(r"\n  DP_ASYNC_DSSS_RX_([A-Z]+)\s*=\s*(\d)")
+SOURCES = header_codes(r"#define DP_ASYNC_DSSS_RX_HO_([A-Z]+) (\d)")
 #: The hand-over's sources as the rows carry them (a value's string).
 HO_SRC = {str(k): v for k, v in SOURCES.items() if k}
 
@@ -921,7 +921,7 @@ def handover(argv: list[str]) -> int:
             (
                 "cell, arm",
                 "hand-over error, every draw, Hz",
-                "outside ASYNC_DSSS_RX_CARRIER_PULLIN_HZ",
+                "outside DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ",
                 "of those, pulled in",
                 "carrier lock, s",
                 "pulled in after the hand-over, s",
@@ -1248,7 +1248,7 @@ def shape(argv: list[str]) -> int:
     )
     built = float(
         re.search(
-            r"#define ASYNC_DSSS_RX_BN_CARRIER ([0-9.]+)",
+            r"#define DP_ASYNC_DSSS_RX_BN_CARRIER ([0-9.]+)",
             HEADER.read_text(encoding="utf-8"),
         ).group(1)
     )

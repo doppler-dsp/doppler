@@ -141,7 +141,7 @@ it back), and it is measured directly:
     first N symbols of its TC frame, and of its acquisition sequence. N is
     one decay time of the demodulator's timing loop:
     `dp_loop_filter_settle_time(bn, zeta, 1/e)` at
-    ASYNC_DSSS_RX_DEMOD_BN_TIMING and \_ZETA, 59 symbols.
+    DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING and \_ZETA, 59 symbols.
 
 - The summary prints the acquisition sequence's error rate, the first-N
     rate and the rest of the frame's, each with an interval over trials,

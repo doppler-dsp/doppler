@@ -472,11 +472,11 @@ check_position_drift (void)
         dp_RateConverter_state_t *rc
             = dp_RateConverter_create (fs / (spc * chip), 0);
         const int one
-            = rc && rc->n_stages == 1 && rc->stage_types[0] == RC_STAGE_RESAMP;
+            = rc && rc->n_stages == 1 && rc->stage_types[0] == DP_RC_STAGE_RESAMP;
         DP_CHECK_MSG (one, "the plan is one Resampler");
         if (one)
           {
-            const resamp_state_t *r = rc->stage_ptrs[0];
+            const dp_resamp_state_t *r = rc->stage_ptrs[0];
             DP_CHECK_MSG (r->phase_inc == whole && cut > 0,
                           "the converter's step is cut, never raised");
             const size_t   runs  = spc == DP_AIR_SPC ? n : n / 10;
@@ -514,7 +514,7 @@ check_position_drift (void)
   for (int q = 0; x && y && u && p && q < 3; q++)
     {
       const double    ratio = 1.0 / (1.0 + ppm[q] * 1e-6);
-      resamp_state_t *r     = dp_resamp_create (ratio);
+      dp_resamp_state_t *r     = dp_resamp_create (ratio);
       DP_CHECK (r != NULL);
       if (!r)
         continue;

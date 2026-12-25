@@ -379,9 +379,9 @@ extern "C"
    * in-flight verify run resume exactly.
    */
 /** @brief State-blob magic for the lock detector (FourCC "LKDT"). */
-#define LOCKDET_STATE_MAGIC DP_FOURCC('L', 'K', 'D', 'T')
+#define DP_LOCKDET_STATE_MAGIC DP_FOURCC('L', 'K', 'D', 'T')
 /** @brief State-blob layout version for the lock detector. */
-#define LOCKDET_STATE_VERSION 2u /* v2: the stated rates (#4046) */
+#define DP_LOCKDET_STATE_VERSION 2u /* v2: the stated rates (#4046) */
 
   /**
    * @brief Serialized-state byte size.

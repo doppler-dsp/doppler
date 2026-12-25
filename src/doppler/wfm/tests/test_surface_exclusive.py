@@ -4,7 +4,7 @@ doppler#1683: a scene with two spellings of one thing beside each other
 exited 0 and dropped one, while the CLI refused it -- the exclusion was
 written for one face only. It is now the manifest's ``exclusive`` key on a
 surface row, rendered by ``gen_wfm_defaults.py`` into
-``WFM_SURFACE_EXCLUSIVE`` (a reason per face, each a literal), and every
+``DP_WFM_SURFACE_EXCLUSIVE`` (a reason per face, each a literal), and every
 face refuses from that one row: the CLI (both flags), the scene reader (both
 keys), the object (both members set, at ``dp_wfm_source_error``; pinned in
 C, since Python has no file face), ``--help`` and the schema. The pair is a
@@ -159,21 +159,21 @@ def test_the_cli_refuses_reps_off_the_preamble_with_the_generated_reason(
         ["--type", "bits", "--data", "1100", "--sync", "0101*2"], tmp_path
     )
     assert p.returncode == 2
-    assert _macro("WFM_SURFACE_REPS_WHY_CLI") in p.stderr
+    assert _macro("DP_WFM_SURFACE_REPS_WHY_CLI") in p.stderr
 
 
 def test_a_scene_refuses_reps_off_the_preamble_with_the_generated_reason():
     with pytest.raises(ValueError) as e:
         Composer.from_json(_scene(data="1100*2"))
-    assert str(e.value) == _macro("WFM_SURFACE_REPS_WHY_JSON")
+    assert str(e.value) == _macro("DP_WFM_SURFACE_REPS_WHY_JSON")
 
 
 def test_the_reps_reason_names_the_field_that_repeats():
     """`field_reps` decides which field repeats; the sentence follows it."""
     reps = [r for r in ROWS if r["field_reps"]]
     assert [r["name"] for r in reps] == ["acq_code"]
-    assert "--acq-code" in _macro("WFM_SURFACE_REPS_WHY_CLI")
-    assert '"acq_code"' in _macro("WFM_SURFACE_REPS_WHY_JSON")
+    assert "--acq-code" in _macro("DP_WFM_SURFACE_REPS_WHY_CLI")
+    assert '"acq_code"' in _macro("DP_WFM_SURFACE_REPS_WHY_JSON")
 
 
 # ── #1619 F6a: the data source's pair, and its surface-only row ──────────────
@@ -191,7 +191,7 @@ DATA_PAIR = PAIR
 def test_the_data_pair_is_one_declaration_with_a_surface_only_row():
     file_row = next(r for r in ROWS if r["name"] == "data_from_file")
     assert (
-        file_row.get("surface_only") and file_row["kind"] == "WFM_SV_BESPOKE"
+        file_row.get("surface_only") and file_row["kind"] == "DP_WFM_SV_BESPOKE"
     )
     assert (file_row["cli"], file_row["json"]) == (
         "--data-from-file",
@@ -206,7 +206,7 @@ def _man():
 
 
 def test_a_surface_only_row_must_name_a_real_member():
-    """Forward: a row whose member is not in `wfm_source_t` is refused."""
+    """Forward: a row whose member is not in `dp_wfm_source_t` is refused."""
     header = GEN.COMPOSE_H.read_text(encoding="utf-8")
     assert GEN.surface_only_errors(_man(), header) == []
     man = _man()
@@ -221,9 +221,9 @@ def test_a_surface_only_row_must_name_a_real_member():
 def test_a_path_member_must_have_a_surface_only_row():
     """Backward: a `const char *` member no row sets is refused."""
     header = GEN.COMPOSE_H.read_text(encoding="utf-8").replace(
-        "} wfm_source_t;",
+        "} dp_wfm_source_t;",
         "    const char *probe_path; /* A path no face can set. */\n"
-        "} wfm_source_t;",
+        "} dp_wfm_source_t;",
     )
     errs = GEN.surface_only_errors(_man(), header)
     assert any("probe_path" in e for e in errs), errs

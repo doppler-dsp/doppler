@@ -75,7 +75,7 @@ DsssBurstReceiverObj_init (DsssBurstReceiverObject *self, PyObject *args,
                                     &doppler_uncertainty, &pfa, &pd,
                                     &carrier_hz, &max_rate, &est_segments_obj))
     return -1;
-  const wfm_frame_desc_t *frame = NULL;
+  const dp_wfm_frame_desc_t *frame = NULL;
   if (frame_obj == Py_None || frame_obj == NULL)
     {
       PyErr_SetString (PyExc_TypeError,
@@ -103,7 +103,7 @@ DsssBurstReceiverObj_init (DsssBurstReceiverObject *self, PyObject *args,
           return -1;
         }
     }
-  frame = (const wfm_frame_desc_t *)PyCapsule_GetPointer (
+  frame = (const dp_wfm_frame_desc_t *)PyCapsule_GetPointer (
       frame_cap, "doppler.wfm.frame_desc");
   Py_DECREF (frame_cap);
   if (!frame)
@@ -627,20 +627,20 @@ DsssBurstReceiverObj_events_get_dtype (void)
   PyList_SET_ITEM (formats, 7, (PyObject *)PyArray_DescrFromType (NPY_DOUBLE));
   PyList_SET_ITEM (formats, 8, (PyObject *)PyArray_DescrFromType (NPY_UINT8));
   offsets = Py_BuildValue (
-      "[nnnnnnnnn]", (Py_ssize_t)offsetof (dsss_br_event_t, preamble_start),
-      (Py_ssize_t)offsetof (dsss_br_event_t, doppler_hz_est),
-      (Py_ssize_t)offsetof (dsss_br_event_t, doppler_res_hz),
-      (Py_ssize_t)offsetof (dsss_br_event_t, cn0_dbhz_est),
-      (Py_ssize_t)offsetof (dsss_br_event_t, est_freq_hz),
-      (Py_ssize_t)offsetof (dsss_br_event_t, est_rate_hz),
-      (Py_ssize_t)offsetof (dsss_br_event_t, demod_cn0_dbhz),
-      (Py_ssize_t)offsetof (dsss_br_event_t, demod_timing_chips),
-      (Py_ssize_t)offsetof (dsss_br_event_t, frame_valid));
+      "[nnnnnnnnn]", (Py_ssize_t)offsetof (dp_dsss_br_event_t, preamble_start),
+      (Py_ssize_t)offsetof (dp_dsss_br_event_t, doppler_hz_est),
+      (Py_ssize_t)offsetof (dp_dsss_br_event_t, doppler_res_hz),
+      (Py_ssize_t)offsetof (dp_dsss_br_event_t, cn0_dbhz_est),
+      (Py_ssize_t)offsetof (dp_dsss_br_event_t, est_freq_hz),
+      (Py_ssize_t)offsetof (dp_dsss_br_event_t, est_rate_hz),
+      (Py_ssize_t)offsetof (dp_dsss_br_event_t, demod_cn0_dbhz),
+      (Py_ssize_t)offsetof (dp_dsss_br_event_t, demod_timing_chips),
+      (Py_ssize_t)offsetof (dp_dsss_br_event_t, frame_valid));
   if (!offsets)
     goto done;
   spec = Py_BuildValue ("{s:O,s:O,s:O,s:n}", "names", names, "formats",
                         formats, "offsets", offsets, "itemsize",
-                        (Py_ssize_t)sizeof (dsss_br_event_t));
+                        (Py_ssize_t)sizeof (dp_dsss_br_event_t));
   if (!spec)
     goto done;
   if (!PyArray_DescrConverter (spec, &out))
@@ -729,7 +729,7 @@ DsssBurstReceiverObj_events (DsssBurstReceiverObject *self, PyObject *args,
           return NULL;
         }
       size_t n_out = dp_dsss_burst_receiver_events (
-          self->handle, (size_t)n, (dsss_br_event_t *)PyArray_DATA (out_arr),
+          self->handle, (size_t)n, (dp_dsss_br_event_t *)PyArray_DATA (out_arr),
           _cap);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
@@ -794,8 +794,8 @@ DsssBurstReceiverObj_events (DsssBurstReceiverObject *self, PyObject *args,
     {
       return NULL;
     }
-  dsss_br_event_t *_d0
-      = (dsss_br_event_t *)PyArray_DATA ((PyArrayObject *)arr0);
+  dp_dsss_br_event_t *_d0
+      = (dp_dsss_br_event_t *)PyArray_DATA ((PyArrayObject *)arr0);
   if (!self->handle)
     {
       Py_DECREF (arr0);

@@ -72,7 +72,7 @@ extern "C"
 /* 16-byte ring slots: sizeof(uint64_t)*2 per "complex sample" — exactly one
  * telemetry record each, buying the VM-mirrored contiguity, acquire/release
  * correctness and the dropped counter for free. */
-DECLARE_DP_BUFFER (tlmr, uint64_t)
+DP_DECLARE_BUFFER (tlmr, uint64_t)
 
 /**
  * @brief One telemetry sample: a probe's scalar value at sample index @c n.

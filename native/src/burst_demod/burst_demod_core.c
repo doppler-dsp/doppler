@@ -26,7 +26,7 @@ wrap_pi (double ph)
 
 dp_burst_demod_state_t *
 dp_burst_demod_create_desc (const uint8_t *data_code, size_t data_code_len,
-                            const wfm_frame_desc_t *frame, size_t spc,
+                            const dp_wfm_frame_desc_t *frame, size_t spc,
                             double chip_rate, double carrier_hz,
                             double max_rate, size_t est_segments,
                             const char **why)
@@ -34,10 +34,10 @@ dp_burst_demod_create_desc (const uint8_t *data_code, size_t data_code_len,
   /* The sync word's bits and the frame's length, both read once from the
      description (field 0 and the layout): the only statement of either, so
      the correlator and the slicer cannot disagree about the frame. */
-  uint8_t                *sync     = dp_xmalloc (WFM_FIELD_MAX_BITS);
+  uint8_t                *sync     = dp_xmalloc (DP_WFM_FIELD_MAX_BITS);
   size_t                  sync_len = 0, frame_syms = 0;
   dp_burst_demod_state_t *s = NULL;
-  if (dp_wfm_frame_desc_rx (frame, sync, WFM_FIELD_MAX_BITS, &sync_len,
+  if (dp_wfm_frame_desc_rx (frame, sync, DP_WFM_FIELD_MAX_BITS, &sync_len,
                             &frame_syms, why)
       == 0)
     {
@@ -71,7 +71,7 @@ dp_burst_demod_create_desc (const uint8_t *data_code, size_t data_code_len,
 
 dp_burst_demod_state_t *
 dp_burst_demod_create_frame (const uint8_t *data_code, size_t data_code_len,
-                             const wfm_frame_desc_t *frame, size_t spc,
+                             const dp_wfm_frame_desc_t *frame, size_t spc,
                              double chip_rate, double carrier_hz,
                              double max_rate, size_t est_segments)
 {
@@ -343,7 +343,7 @@ dp_burst_demod_demod (dp_burst_demod_state_t *s, const float _Complex *x,
   for (int it = 0; it < BURST_DEMOD_EST_ITERS; it++)
     {
       form_partials (s, x, start, f0, mu, lseg_chips, s->part);
-      ppe_result_t est = dp_ppe_estimate (s->ppe, s->part, s->n_part);
+      dp_ppe_result_t est = dp_ppe_estimate (s->ppe, s->part, s->n_part);
       f0 += est.freq_norm / lseg;
       mu += est.rate_norm / (lseg * lseg);
     }
@@ -454,7 +454,7 @@ dp_burst_demod_demod (dp_burst_demod_state_t *s, const float _Complex *x,
         for (int it = 0; it < BURST_DEMOD_EST_ITERS; it++)
           {
             form_partials (s, x, start, f0, mu, lseg_chips, s->part);
-            ppe_result_t est = dp_ppe_estimate (s->ppe, s->part, s->n_part);
+            dp_ppe_result_t est = dp_ppe_estimate (s->ppe, s->part, s->n_part);
             f0 += est.freq_norm / lseg;
             mu += est.rate_norm / (lseg * lseg);
           }
@@ -512,7 +512,7 @@ dp_burst_demod_demod (dp_burst_demod_state_t *s, const float _Complex *x,
       dp_ppe_state_t *pr = dp_ppe_create (nsym, rm);
       if (pr)
         {
-          ppe_result_t e2 = dp_ppe_estimate (pr, sym2, nsym);
+          dp_ppe_result_t e2 = dp_ppe_estimate (pr, sym2, nsym);
           f0 += (e2.freq_norm * 0.5) / t;       /* squared -> halve */
           mu += (e2.rate_norm * 0.5) / (t * t); /* squared -> halve */
           dp_ppe_destroy (pr);

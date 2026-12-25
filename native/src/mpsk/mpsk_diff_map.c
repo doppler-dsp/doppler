@@ -16,9 +16,9 @@ dp_mpsk_diff_map (const uint8_t *sym, size_t sym_len, float _Complex *out,
   unsigned acc  = 0; /* running index; implicit zero-phase start */
   for (size_t i = 0; i < sym_len; i++)
     {
-      acc = (acc + mpsk_gray_decode (sym[i] & mask)) & mask;
+      acc = (acc + dp_mpsk_gray_decode (sym[i] & mask)) & mask;
       /* point AT index acc: feed gray_encode(acc) to the (label->point) map.
        */
-      out[i] = mpsk_constellation (mpsk_gray_encode (acc), m);
+      out[i] = dp_mpsk_constellation (dp_mpsk_gray_encode (acc), m);
     }
 }

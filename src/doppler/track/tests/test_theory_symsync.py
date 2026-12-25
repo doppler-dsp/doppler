@@ -12,7 +12,7 @@ And the sign-sign DTTL detector (`ted="dttl"`, BPSK/QPSK-only):
   * its open-loop S-curve matches its own semi-analytic reference AND has the
     same sign convention as Gardner's at the stable lock point (the two TEDs
     share one loop-filter polarity, so a sign mismatch here would mean one of
-    them drives the NCO the wrong way -- see gardner_ted/dttl_ted in
+    them drives the NCO the wrong way -- see dp_gardner_ted/dp_dttl_ted in
     symsync_core.h);
   * it also has a finite data-pattern self-noise floor. Its magnitude is not
     asserted relative to Gardner's -- measured at bn=0.01 the two floors come
@@ -88,7 +88,7 @@ def _reference_scurve(offsets, nsym=600, seed=1):
 def _reference_scurve_dttl(offsets, nsym=600, seed=1):
     # sign-sign DTTL's semi-analytic reference: identical to
     # _reference_scurve() except the on-time samples are hard-decided before
-    # differencing, matching dttl_ted() in symsync_core.h.
+    # differencing, matching dp_dttl_ted() in symsync_core.h.
     a = np.random.default_rng(seed).integers(0, 2, nsym) * 2 - 1
     n = nsym * SPS
     grid = np.arange(n)
@@ -129,10 +129,10 @@ def test_dttl_scurve_matches_reference_shape_and_gardner_sign():
     assert best > 0.99
 
     # Sign-convention check (see the module docstring): DTTL and Gardner
-    # share one loop-filter polarity in symsync_step(), so their measured
+    # share one loop-filter polarity in dp_symsync_step(), so their measured
     # S-curves -- built over the identical offset grid, no shift needed --
     # must be positively correlated. A negative correlation here would mean
-    # dttl_ted()'s diff order is backwards and the DTTL loop steers the NCO
+    # dp_dttl_ted()'s diff order is backwards and the DTTL loop steers the NCO
     # the wrong way.
     meas_gardner = _measured_scurve(offs, ted="gardner")
     meas_gardner_n = meas_gardner / np.max(np.abs(meas_gardner))

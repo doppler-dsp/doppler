@@ -180,7 +180,7 @@ dp_burst_capture_state_t *dp_burst_capture_create (
 size_t dp_burst_capture_push (dp_burst_capture_state_t *, const float complex *x,
                            size_t x_len, float complex *out, size_t max_out);
 size_t dp_burst_capture_events (dp_burst_capture_state_t *, size_t n,
-                             burst_capture_event_t *out, size_t max_out);
+                             dp_burst_capture_event_t *out, size_t max_out);
 
 /* The C consumer's face: borrow, do not copy. */
 size_t dp_burst_capture_ready  (const dp_burst_capture_state_t *);
@@ -268,7 +268,7 @@ is about a decision rather than about finding a burst.
 | the suppression window            | `events()` rows built from both halves    |
 
 Its public API does not change. Its state blob does: the capture's blob
-nests, and `DSSS_BURST_RECEIVER_STATE_VERSION` bumps. The format is
+nests, and `DP_DSSS_BURST_RECEIVER_STATE_VERSION` bumps. The format is
 unreleased, so a layout change is free.
 
 **The gate on the refactor is bit-exactness**, not a green suite: the
@@ -406,7 +406,7 @@ crash.
 
 The primitive lives in `buffer.h` beside the anonymous one
 (`dp_f32_create_backed`, `dp_f32_sync`), not in this object — a second private
-ring is exactly the drift this repo forbids, and every `DECLARE_DP_BUFFER`
+ring is exactly the drift this repo forbids, and every `DP_DECLARE_BUFFER`
 type gets the capability for free.
 
 ### 9.2 What it buys: the blob stops carrying the history

@@ -12,22 +12,22 @@
  * What separates a directory from a name differs by platform, so that rule is
  * here once too: Windows takes `\\` as well as `/`, and has drives.
  */
-#ifndef WFM_PATH_H
-#define WFM_PATH_H
+#ifndef DP_WFM_PATH_H
+#define DP_WFM_PATH_H
 
 #include <stdio.h>
 #include <string.h>
 
 /**
- * @def WFM_PATH_WINDOWS
+ * @def DP_WFM_PATH_WINDOWS
  * @brief 1 when built for Windows, else 0: the rule this platform's paths
- *        follow, passed as the `windows` argument of wfm_dir_len() and
- *        wfm_path_is_rooted().
+ *        follow, passed as the `windows` argument of dp_wfm_dir_len() and
+ *        dp_wfm_path_is_rooted().
  */
 #ifdef _WIN32
-#define WFM_PATH_WINDOWS 1
+#define DP_WFM_PATH_WINDOWS 1
 #else
-#define WFM_PATH_WINDOWS 0
+#define DP_WFM_PATH_WINDOWS 0
 #endif
 
 /**
@@ -40,11 +40,11 @@
  *
  * @param path    the path.
  * @param windows nonzero for the Windows rule. An argument, so that every
- *                platform's tests hold both; callers pass WFM_PATH_WINDOWS.
+ *                platform's tests hold both; callers pass DP_WFM_PATH_WINDOWS.
  * @return bytes of @p path that name its directory, 0 when none does.
  */
 static inline size_t
-wfm_dir_len (const char *path, int windows)
+dp_wfm_dir_len (const char *path, int windows)
 {
   const char *slash = strrchr (path, '/');
   const char *back  = windows ? strrchr (path, '\\') : NULL;
@@ -70,11 +70,11 @@ wfm_dir_len (const char *path, int windows)
  * slash, so it is rooted too.
  *
  * @param path    the path.
- * @param windows nonzero for the Windows rule; callers pass WFM_PATH_WINDOWS.
+ * @param windows nonzero for the Windows rule; callers pass DP_WFM_PATH_WINDOWS.
  * @return 1 when it does, 0 when it is relative.
  */
 static inline int
-wfm_path_is_rooted (const char *path, int windows)
+dp_wfm_path_is_rooted (const char *path, int windows)
 {
   return path[0] == '/'
          || (windows && (path[0] == '\\' || (path[0] && path[1] == ':')));
@@ -97,10 +97,10 @@ wfm_path_is_rooted (const char *path, int windows)
  * @param cap  bytes available at @p out.
  */
 static inline void
-wfm_swap_ext (const char *path, const char *ext, char *out, size_t cap)
+dp_wfm_swap_ext (const char *path, const char *ext, char *out, size_t cap)
 {
   const char *dot  = strrchr (path, '.');
-  const char *name = path + wfm_dir_len (path, WFM_PATH_WINDOWS);
+  const char *name = path + dp_wfm_dir_len (path, DP_WFM_PATH_WINDOWS);
   size_t      base = (dot && dot >= name) ? (size_t)(dot - path)
                                           : strlen (path);
   snprintf (out, cap, "%.*s%s", (int)base, path, ext);
@@ -131,13 +131,13 @@ wfm_swap_ext (const char *path, const char *ext, char *out, size_t cap)
  * @param cap  bytes available at @p out.
  */
 static inline void
-wfm_meta_path (const char *path, char *out, size_t cap)
+dp_wfm_meta_path (const char *path, char *out, size_t cap)
 {
   size_t n = strlen (path);
   if (n >= 11 && strcmp (path + n - 11, ".sigmf-data") == 0)
-    wfm_swap_ext (path, ".sigmf-meta", out, cap);
+    dp_wfm_swap_ext (path, ".sigmf-meta", out, cap);
   else
     snprintf (out, cap, "%s.sigmf-meta", path);
 }
 
-#endif /* WFM_PATH_H */
+#endif /* DP_WFM_PATH_H */

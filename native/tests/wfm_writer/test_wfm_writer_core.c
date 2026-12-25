@@ -39,7 +39,7 @@ test_close_reports_a_failed_flush (void)
   FILE *ro = fopen (path, "rb"); /* writes on this stream cannot succeed */
   DP_REQUIRE_MSG (ro != NULL, "reopen read-only");
   dp_wfm_writer_state_t *w
-      = dp_wfm_writer_open (ro, WFM_FT_RAW, 0, 0, 1e6, 0.0, 0, 0.0);
+      = dp_wfm_writer_open (ro, DP_WFM_FT_RAW, 0, 0, 1e6, 0.0, 0, 0.0);
   if (w)
     {
       float _Complex x[16];
@@ -108,12 +108,12 @@ test_raw_csv_sidecar (void)
     clear (mine, 3);
     const char            *path = "dp_wr_side.raw";
     dp_wfm_writer_state_t *w    = dp_wfm_writer_create (
-        path, 2.4e6, WFM_FT_RAW, 0, 0, 1.2e9, 2, 0.0, 1785903330.0, true);
+        path, 2.4e6, DP_WFM_FT_RAW, 0, 0, 1.2e9, 2, 0.0, 1785903330.0, true);
     DP_REQUIRE_MSG (w, "raw create");
     DP_REQUIRE_MSG (dp_wfm_writer_write (w, xs, 2) == 2, "raw write");
     DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "raw close");
 
-    /* APPENDED, not swapped -- see wfm_meta_path. */
+    /* APPENDED, not swapped -- see dp_wfm_meta_path. */
     char json[4096];
     DP_REQUIRE_MSG (slurp_path ("dp_wr_side.raw.sigmf-meta", json, sizeof json)
                         == 0,
@@ -142,7 +142,7 @@ test_raw_csv_sidecar (void)
     clear (mine, 2);
     const char            *path = "dp_wr_side.csv";
     dp_wfm_writer_state_t *w    = dp_wfm_writer_create (
-        path, 1e6, WFM_FT_CSV, 3, 0, 0.0, 2, 0.0, 0.0, true);
+        path, 1e6, DP_WFM_FT_CSV, 3, 0, 0.0, 2, 0.0, 0.0, true);
     DP_REQUIRE_MSG (w, "csv create");
     DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "csv close");
     char json[4096];
@@ -168,13 +168,13 @@ test_raw_csv_sidecar (void)
             "dp_wr_side.blue.sigmf-meta" };
     clear (mine, 4);
     dp_wfm_writer_state_t *w = dp_wfm_writer_create (
-        "dp_wr_off.raw", 1e6, WFM_FT_RAW, 0, 0, 1e9, 2, 0.0, 0.0, false);
+        "dp_wr_off.raw", 1e6, DP_WFM_FT_RAW, 0, 0, 1e9, 2, 0.0, 0.0, false);
     DP_REQUIRE_MSG (w && dp_wfm_writer_close (w) == 0, "raw, sidecar off");
     DP_REQUIRE_MSG (!file_exists ("dp_wr_off.raw.sigmf-meta"),
                     "sidecar=false writes no sidecar");
     remove ("dp_wr_off.raw");
 
-    w = dp_wfm_writer_create ("dp_wr_side.blue", 1e6, WFM_FT_BLUE, 0, 0, 1e9,
+    w = dp_wfm_writer_create ("dp_wr_side.blue", 1e6, DP_WFM_FT_BLUE, 0, 0, 1e9,
                               2, 0.0, 0.0, true);
     DP_REQUIRE_MSG (w && dp_wfm_writer_close (w) == 0, "blue create/close");
     DP_REQUIRE_MSG (
@@ -193,12 +193,12 @@ test_raw_csv_sidecar (void)
             "dp_wr_clash.raw", "dp_wr_clash.raw.sigmf-meta" };
     clear (mine, 4);
     dp_wfm_writer_state_t *s
-        = dp_wfm_writer_create ("dp_wr_clash.sigmf-data", 5e6, WFM_FT_SIGMF, 3,
+        = dp_wfm_writer_create ("dp_wr_clash.sigmf-data", 5e6, DP_WFM_FT_SIGMF, 3,
                                 0, 0.0, 2, 0.0, 0.0, true);
     DP_REQUIRE_MSG (s && dp_wfm_writer_close (s) == 0,
                     "sigmf half of the clash");
     dp_wfm_writer_state_t *r = dp_wfm_writer_create (
-        "dp_wr_clash.raw", 7e6, WFM_FT_RAW, 0, 0, 0.0, 2, 0.0, 0.0, true);
+        "dp_wr_clash.raw", 7e6, DP_WFM_FT_RAW, 0, 0, 0.0, 2, 0.0, 0.0, true);
     DP_REQUIRE_MSG (r && dp_wfm_writer_close (r) == 0,
                     "raw half of the clash");
 
@@ -250,7 +250,7 @@ test_untested_accessors_and_headroom (void)
     remove (path);
     FILE *fp = fopen (path, "wb+");
     DP_REQUIRE_MSG (fp, "accessors: open");
-    dp_wfm_writer_state_t *w = dp_wfm_writer_open (fp, WFM_FT_RAW, 3, 0, 1e6,
+    dp_wfm_writer_state_t *w = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 3, 0, 1e6,
                                                    0.0, 0, 0.0); /* ci16 */
     DP_REQUIRE_MSG (w, "accessors: writer");
     DP_REQUIRE_MSG (dp_wfm_writer_get_peak_dbfs (w) == -INFINITY,
@@ -288,7 +288,7 @@ test_untested_accessors_and_headroom (void)
     remove (path);
     FILE *fp = fopen (path, "wb+");
     DP_REQUIRE_MSG (fp, "clipfrac: open");
-    dp_wfm_writer_state_t *w = dp_wfm_writer_open (fp, WFM_FT_RAW, 8, 0, 1e6,
+    dp_wfm_writer_state_t *w = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 8, 0, 1e6,
                                                    0.0, 0, 0.0); /* si16 */
     DP_REQUIRE_MSG (w, "clipfrac: real writer");
     dp_wfm_writer_track_clipping (w, 1);
@@ -301,7 +301,7 @@ test_untested_accessors_and_headroom (void)
     remove (path);
     fp = fopen (path, "wb+");
     DP_REQUIRE_MSG (fp, "clipfrac: reopen");
-    w = dp_wfm_writer_open (fp, WFM_FT_RAW, 3, 0, 1e6, 0.0, 0, 0.0); /* ci16 */
+    w = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 3, 0, 1e6, 0.0, 0, 0.0); /* ci16 */
     DP_REQUIRE_MSG (w, "clipfrac: complex writer");
     DP_REQUIRE_MSG (dp_wfm_writer_write (w, cool, 16) == 16, "untracked");
     dp_wfm_writer_track_clipping (w, 1);
@@ -338,7 +338,7 @@ test_untested_accessors_and_headroom (void)
         FILE *fp = fopen (path, "wb+");
         DP_REQUIRE_MSG (fp, "clipped: open");
         dp_wfm_writer_state_t *w = dp_wfm_writer_open (
-            fp, WFM_FT_RAW, cases[k].stype, 0, 1e6, 0.0, 0, 0.0);
+            fp, DP_WFM_FT_RAW, cases[k].stype, 0, 1e6, 0.0, 0, 0.0);
         DP_REQUIRE_MSG (w, "clipped: writer");
         DP_REQUIRE_MSG (dp_wfm_writer_write (w, hot, 16) == 16,
                         "clipped: write");
@@ -373,7 +373,7 @@ test_untested_accessors_and_headroom (void)
         FILE *fp = fopen (path, "wb+");
         DP_REQUIRE_MSG (fp, "headroom: open");
         dp_wfm_writer_state_t *w
-            = dp_wfm_writer_open (fp, WFM_FT_RAW, 3, 0, 1e6, 0.0, 0, 0.0);
+            = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 3, 0, 1e6, 0.0, 0, 0.0);
         DP_REQUIRE_MSG (w, "headroom: writer");
         dp_wfm_writer_set_gain (w, pow (10.0, -remedy_db / 20.0));
         DP_REQUIRE_MSG (dp_wfm_writer_write (w, hot, 32) == 32,
@@ -394,7 +394,7 @@ test_untested_accessors_and_headroom (void)
             remove (path);
             fp = fopen (path, "wb+");
             DP_REQUIRE_MSG (fp, "headroom: open short");
-            w = dp_wfm_writer_open (fp, WFM_FT_RAW, 3, 0, 1e6, 0.0, 0, 0.0);
+            w = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 3, 0, 1e6, 0.0, 0, 0.0);
             DP_REQUIRE_MSG (w, "headroom: writer short");
             dp_wfm_writer_set_gain (w, pow (10.0, -(remedy_db - 1.0) / 20.0));
             DP_REQUIRE_MSG (dp_wfm_writer_write (w, hot, 32) == 32, "hr: wr2");
@@ -429,9 +429,9 @@ test_untested_accessors_and_headroom (void)
         FILE *fb = fopen (b_path, "wb+");
         DP_REQUIRE_MSG (fa && fb, "unity: open");
         dp_wfm_writer_state_t *wa
-            = dp_wfm_writer_open (fa, WFM_FT_RAW, stype, 0, 1e6, 0.0, 0, 0.0);
+            = dp_wfm_writer_open (fa, DP_WFM_FT_RAW, stype, 0, 1e6, 0.0, 0, 0.0);
         dp_wfm_writer_state_t *wb
-            = dp_wfm_writer_open (fb, WFM_FT_RAW, stype, 0, 1e6, 0.0, 0, 0.0);
+            = dp_wfm_writer_open (fb, DP_WFM_FT_RAW, stype, 0, 1e6, 0.0, 0, 0.0);
         DP_REQUIRE_MSG (wa && wb, "unity: writers");
         dp_wfm_writer_set_gain (wb, 1.0); /* explicitly, vs never set at all */
         DP_REQUIRE_MSG (dp_wfm_writer_write (wa, sig, 128) == 128,
@@ -465,7 +465,7 @@ test_untested_accessors_and_headroom (void)
     FILE *ro = fopen (ro_path, "rb"); /* every write on this fails */
     DP_REQUIRE_MSG (ro, "destroy: reopen read-only");
     dp_wfm_writer_state_t *w
-        = dp_wfm_writer_open (ro, WFM_FT_RAW, 0, 0, 1e6, 0.0, 0, 0.0);
+        = dp_wfm_writer_open (ro, DP_WFM_FT_RAW, 0, 0, 1e6, 0.0, 0, 0.0);
     if (w)
       {
         float _Complex s[8];
@@ -484,7 +484,7 @@ test_untested_accessors_and_headroom (void)
     FILE *ok = fopen (path, "wb+");
     DP_REQUIRE_MSG (ok, "destroy: open ok");
     dp_wfm_writer_state_t *g
-        = dp_wfm_writer_open (ok, WFM_FT_RAW, 3, 0, 1e6, 0.0, 0, 0.0);
+        = dp_wfm_writer_open (ok, DP_WFM_FT_RAW, 3, 0, 1e6, 0.0, 0, 0.0);
     DP_REQUIRE_MSG (g, "destroy: writer ok");
     DP_REQUIRE_MSG (dp_wfm_writer_write (g, x, 64) == 64, "destroy: write ok");
     DP_REQUIRE_MSG (dp_wfm_writer_destroy (g) == 0, "destroy: 0 on success");
@@ -505,7 +505,7 @@ main (void)
     float _Complex s[2]       = { 1.0f + 2.0f * I, -1.0f - 2.0f * I };
     FILE                  *fp = tmpfile ();
     dp_wfm_writer_state_t *w
-        = dp_wfm_writer_open (fp, WFM_FT_RAW, 0, 0, 1e6, 0, 2, 0.0);
+        = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 0, 0, 1e6, 0, 2, 0.0);
     DP_REQUIRE_MSG (w, "raw open");
     DP_REQUIRE_MSG (dp_wfm_writer_write (w, s, 2) == 2, "raw write");
     DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "raw close");
@@ -525,9 +525,9 @@ main (void)
     uint8_t                le[4], be[4];
     FILE                  *fl = tmpfile (), *fb = tmpfile ();
     dp_wfm_writer_state_t *wl
-        = dp_wfm_writer_open (fl, WFM_FT_RAW, 3, 0, 1e6, 0, 1, 0.0);
+        = dp_wfm_writer_open (fl, DP_WFM_FT_RAW, 3, 0, 1e6, 0, 1, 0.0);
     dp_wfm_writer_state_t *wb
-        = dp_wfm_writer_open (fb, WFM_FT_RAW, 3, 1, 1e6, 0, 1, 0.0);
+        = dp_wfm_writer_open (fb, DP_WFM_FT_RAW, 3, 1, 1e6, 0, 1, 0.0);
     dp_wfm_writer_write (wl, s, 1);
     dp_wfm_writer_write (wb, s, 1);
     dp_wfm_writer_close (wl);
@@ -546,7 +546,7 @@ main (void)
     float _Complex s[1]       = { 0.25f + (-0.5f) * I };
     FILE                  *fp = tmpfile ();
     dp_wfm_writer_state_t *w
-        = dp_wfm_writer_open (fp, WFM_FT_CSV, 0, 0, 1e6, 0, 1, 0.0);
+        = dp_wfm_writer_open (fp, DP_WFM_FT_CSV, 0, 0, 1e6, 0, 1, 0.0);
     DP_REQUIRE_MSG (dp_wfm_writer_write (w, s, 1) == 1, "csv write");
     dp_wfm_writer_close (w);
     size_t nb = slurp (fp, bytes, sizeof bytes - 1);
@@ -562,7 +562,7 @@ main (void)
     FILE *fp            = tmpfile ();
     /* total unknown at open (0) → close must patch it */
     dp_wfm_writer_state_t *w
-        = dp_wfm_writer_open (fp, WFM_FT_BLUE, 0, 0, 1e6, 0, 0, 0.0);
+        = dp_wfm_writer_open (fp, DP_WFM_FT_BLUE, 0, 0, 1e6, 0, 0, 0.0);
     DP_REQUIRE_MSG (w, "blue open");
     dp_wfm_writer_write (w, s, 2);
     DP_REQUIRE_MSG (dp_wfm_writer_close (w) == 0, "blue close");
@@ -614,21 +614,21 @@ main (void)
 
   /* ── SigMF meta: datatype + one annotation per segment ── */
   {
-    wfm_source_t  s0      = { .type      = 0,
+    dp_wfm_source_t  s0      = { .type      = 0,
                               .freq      = 1e5,
                               .snr       = 100.0,
                               .snr_mode  = 1,
                               .seed      = 1,
                               .sps       = 8,
                               .pn_length = 7 };
-    wfm_source_t  s1      = { .type      = 4,
+    dp_wfm_source_t  s1      = { .type      = 4,
                               .freq      = 0,
                               .snr       = 9.0,
                               .snr_mode  = 3,
                               .seed      = 1,
                               .sps       = 8,
                               .pn_length = 7 };
-    wfm_segment_t segs[2] = {
+    dp_wfm_segment_t segs[2] = {
       { .sources     = &s0,
         .n_sources   = 1,
         .fs          = 1e6,
@@ -659,7 +659,7 @@ main (void)
   {
     static const uint8_t hb[16] = { 0, 0, 0, 0, 1, 0, 0, 0,   /* 0x08 */
                                     0, 0, 0, 0, 0, 0, 1, 0 }; /* 0x02 */
-    wfm_source_t         o      = { .type           = WFM_SYNTH_FRAMES,
+    dp_wfm_source_t         o      = { .type           = DP_WFM_SYNTH_FRAMES,
                                     .sps            = 1,
                                     .wlan           = 36,
                                     .mac            = 2,
@@ -668,7 +668,7 @@ main (void)
                                     .window         = 4,
                                     .gap            = 40,
                                     .bandwidth      = 10e6 };
-    wfm_segment_t        so
+    dp_wfm_segment_t        so
         = { .sources = &o, .n_sources = 1, .fs = 20e6, .num_samples = 4096 };
     char *jo = dp_wfm_sigmf_meta_json (0, 0, 20e6, 0, 0.0, &so, 1);
     DP_REQUIRE_MSG (jo && strstr (jo, "\"core:label\":\"ofdm\"")
@@ -692,10 +692,10 @@ main (void)
     free (jo);
     /* a source spelled with the pair writes the pair, and no header with mac
        none */
-    wfm_source_t q = {
-      .type = WFM_SYNTH_FRAMES, .sps = 1, .constellation = 2, .code_rate = 2
+    dp_wfm_source_t q = {
+      .type = DP_WFM_SYNTH_FRAMES, .sps = 1, .constellation = 2, .code_rate = 2
     };
-    wfm_segment_t sq
+    dp_wfm_segment_t sq
         = { .sources = &q, .n_sources = 1, .fs = 20e6, .num_samples = 4096 };
     char *jq = dp_wfm_sigmf_meta_json (0, 0, 20e6, 0, 0.0, &sq, 1);
     DP_REQUIRE_MSG (jq && strstr (jq, "\"wfmgen:constellation\":\"qam16\"")
@@ -722,7 +722,7 @@ main (void)
     };
     for (size_t k = 0; k < 2; k++)
       {
-        wfm_source_t  c  = { .type            = WFM_SYNTH_FRAMES,
+        dp_wfm_source_t  c  = { .type            = DP_WFM_SYNTH_FRAMES,
                              .sps             = 1,
                              .standard        = cell[k].std,
                              .cell_id         = 7,
@@ -732,7 +732,7 @@ main (void)
                              .mac             = 3,
                              .window          = 0,
                              .bandwidth       = cell[k].bw };
-        wfm_segment_t sc = {
+        dp_wfm_segment_t sc = {
           .sources = &c, .n_sources = 1, .fs = cell[k].fs, .num_samples = 4096
         };
         char *jc = dp_wfm_sigmf_meta_json (0, 0, cell[k].fs, 0, 0.0, &sc, 1);
@@ -752,8 +752,8 @@ main (void)
         free (jc);
       }
     /* a source that is not ofdm writes none of these */
-    wfm_source_t  t = { .type = WFM_SYNTH_TONE, .sps = 1 };
-    wfm_segment_t st
+    dp_wfm_source_t  t = { .type = DP_WFM_SYNTH_TONE, .sps = 1 };
+    dp_wfm_segment_t st
         = { .sources = &t, .n_sources = 1, .fs = 1e6, .num_samples = 64 };
     char *jt = dp_wfm_sigmf_meta_json (0, 0, 1e6, 0, 0.0, &st, 1);
     DP_REQUIRE_MSG (jt && !strstr (jt, "wfmgen:constellation")
@@ -767,20 +767,20 @@ main (void)
      wfmgen:data=none; a burst dsss omits both. ── */
   {
     uint8_t      code[7] = { 1, 1, 1, 0, 0, 1, 0 };
-    wfm_source_t prbs    = { .type        = WFM_SYNTH_DSSS,
+    dp_wfm_source_t prbs    = { .type        = DP_WFM_SYNTH_DSSS,
                              .sps         = 2,
                              .data_code   = { .bits = code, .len = 7 },
                              .symbol_rate = 2700.0 };
-    wfm_source_t none    = { .type           = WFM_SYNTH_DSSS,
+    dp_wfm_source_t none    = { .type           = DP_WFM_SYNTH_DSSS,
                              .sps            = 2,
                              .data_code      = { .bits = code, .len = 7 },
                              .symbol_rate    = 2700.0,
                              .dsss_code_only = 1 };
-    wfm_source_t burst   = {
-      .type = WFM_SYNTH_DSSS, .sps = 2, .data_code = { .bits = code, .len = 7 }
+    dp_wfm_source_t burst   = {
+      .type = DP_WFM_SYNTH_DSSS, .sps = 2, .data_code = { .bits = code, .len = 7 }
     }; /* symbol_rate 0 → burst */
 
-    wfm_segment_t sp = {
+    dp_wfm_segment_t sp = {
       .sources = &prbs, .n_sources = 1, .fs = 6.138e6, .num_samples = 4096
     };
     char *jp = dp_wfm_sigmf_meta_json (0, 0, 6.138e6, 0, 0.0, &sp, 1);
@@ -792,10 +792,10 @@ main (void)
                     "sigmf continuous prbs without a window omits it");
     free (jp);
 
-    wfm_source_t framed      = prbs; /* the per-frame code-only window */
+    dp_wfm_source_t framed      = prbs; /* the per-frame code-only window */
     framed.code_only_symbols = 450;
     framed.frame_symbols     = 4950;
-    wfm_segment_t sw         = {
+    dp_wfm_segment_t sw         = {
       .sources = &framed, .n_sources = 1, .fs = 6.138e6, .num_samples = 4096
     };
     char *jw = dp_wfm_sigmf_meta_json (0, 0, 6.138e6, 0, 0.0, &sw, 1);
@@ -804,7 +804,7 @@ main (void)
                     "sigmf continuous dsss records its code-only window");
     free (jw);
 
-    wfm_segment_t sn = {
+    dp_wfm_segment_t sn = {
       .sources = &none, .n_sources = 1, .fs = 6.138e6, .num_samples = 4096
     };
     char *jn = dp_wfm_sigmf_meta_json (0, 0, 6.138e6, 0, 0.0, &sn, 1);
@@ -813,7 +813,7 @@ main (void)
                     "sigmf code-only symbol_rate + data=none");
     free (jn);
 
-    wfm_segment_t sb = {
+    dp_wfm_segment_t sb = {
       .sources = &burst, .n_sources = 1, .fs = 6.138e6, .num_samples = 4096
     };
     char *jb = dp_wfm_sigmf_meta_json (0, 0, 6.138e6, 0, 0.0, &sb, 1);
@@ -824,8 +824,8 @@ main (void)
 
   /* ── the truth for scoring: what a data source sent (section 4.8) ── */
   {
-    wfm_source_t  framed = { .type = WFM_SYNTH_BITS, .sps = 1 };
-    wfm_segment_t sf
+    dp_wfm_source_t  framed = { .type = DP_WFM_SYNTH_BITS, .sps = 1 };
+    dp_wfm_segment_t sf
         = { .sources = &framed, .n_sources = 1, .fs = 1e6, .num_samples = 72 };
     char *j0 = dp_wfm_sigmf_meta_json (0, 0, 1e6, 0, 0.0, &sf, 1);
     DP_REQUIRE_MSG (j0 && !strstr (j0, "wfmgen:frames")
@@ -833,7 +833,7 @@ main (void)
                     "a source that sent nothing writes no truth");
     free (j0);
     framed.data_sent
-        = (wfm_data_stats_t){ .frames      = 3,
+        = (dp_wfm_data_stats_t){ .frames      = 3,
                               .idle_frames = 176,
                               .pad_bits    = 4,
                               .bits        = 44,
@@ -864,7 +864,7 @@ main (void)
     float _Complex s[2]       = { 1.5f + 0.5f * I, -0.5f - 2.0f * I };
     FILE                  *fp = tmpfile ();
     dp_wfm_writer_state_t *w
-        = dp_wfm_writer_open (fp, WFM_FT_RAW, 3, 0, 1e6, 0, 2, 0.0);
+        = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 3, 0, 1e6, 0, 2, 0.0);
     DP_REQUIRE_MSG (w, "clip open");
     dp_wfm_writer_track_clipping (w, 1);
     DP_REQUIRE_MSG (dp_wfm_writer_write (w, s, 2) == 2, "clip write");
@@ -880,7 +880,7 @@ main (void)
     float _Complex s[1]       = { 3.0f + 0.0f * I };
     FILE                  *fp = tmpfile ();
     dp_wfm_writer_state_t *w
-        = dp_wfm_writer_open (fp, WFM_FT_RAW, 0, 0, 1e6, 0, 1, 0.0);
+        = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 0, 0, 1e6, 0, 1, 0.0);
     dp_wfm_writer_track_clipping (w, 1);
     dp_wfm_writer_write (w, s, 1);
     DP_REQUIRE_MSG (dp_wfm_writer_peak (w) == 3.0, "float peak tracked");
@@ -896,7 +896,7 @@ main (void)
     float _Complex s[2]       = { 1.0f + 1.0f * I, -1.0f - 1.0f * I };
     FILE                  *fp = tmpfile ();
     dp_wfm_writer_state_t *w
-        = dp_wfm_writer_open (fp, WFM_FT_RAW, 3, 0, 1e6, 0, 2, 0.0);
+        = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 3, 0, 1e6, 0, 2, 0.0);
     dp_wfm_writer_write (w, s, 2); /* no track_clipping → fraction stays 0 */
     DP_REQUIRE_MSG (dp_wfm_writer_peak (w) == 1.0,
                     "clean peak == 1.0 (no clip)");
@@ -912,9 +912,9 @@ main (void)
     uint8_t                a[4], b[4];
     FILE                  *fa = tmpfile (), *fb = tmpfile ();
     dp_wfm_writer_state_t *wa
-        = dp_wfm_writer_open (fa, WFM_FT_RAW, 3, 0, 1e6, 0, 1, 0.0);
+        = dp_wfm_writer_open (fa, DP_WFM_FT_RAW, 3, 0, 1e6, 0, 1, 0.0);
     dp_wfm_writer_state_t *wb
-        = dp_wfm_writer_open (fb, WFM_FT_RAW, 3, 0, 1e6, 0, 1, 0.0);
+        = dp_wfm_writer_open (fb, DP_WFM_FT_RAW, 3, 0, 1e6, 0, 1, 0.0);
     dp_wfm_writer_set_gain (wa, 1.0); /* explicit 1.0 == default (no gain) */
     dp_wfm_writer_write (wa, s, 1);
     dp_wfm_writer_write (wb, s, 1);
@@ -932,7 +932,7 @@ main (void)
     float _Complex s[1]       = { 1.5f + 0.0f * I }; /* clips at unity gain */
     FILE                  *fp = tmpfile ();
     dp_wfm_writer_state_t *w
-        = dp_wfm_writer_open (fp, WFM_FT_RAW, 3, 0, 1e6, 0, 1, 0.0);
+        = dp_wfm_writer_open (fp, DP_WFM_FT_RAW, 3, 0, 1e6, 0, 1, 0.0);
     dp_wfm_writer_set_gain (w, 0.5); /* 1.5 * 0.5 = 0.75, fits full-scale */
     dp_wfm_writer_track_clipping (w, 1);
     dp_wfm_writer_write (w, s, 1);
@@ -994,8 +994,8 @@ main (void)
   /* ── an unstated rate is DERIVED from the segments, which already carry
      one — the annotation edges in the same document are computed from it ── */
   {
-    wfm_source_t  q      = { .type = 4, .sps = 8, .seed = 1 };
-    wfm_segment_t two[2] = {
+    dp_wfm_source_t  q      = { .type = 4, .sps = 8, .seed = 1 };
+    dp_wfm_segment_t two[2] = {
       { .sources = &q, .n_sources = 1, .fs = 6.138e6, .num_samples = 4096 },
       { .sources = &q, .n_sources = 1, .fs = 6.138e6, .num_samples = 4096 },
     };

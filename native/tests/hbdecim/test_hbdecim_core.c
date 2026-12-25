@@ -1,6 +1,6 @@
 /**
  * @file test_hbdecim_core.c
- * @brief Unit tests for hbdecim_state_t.
+ * @brief Unit tests for dp_hbdecim_state_t.
  *
  * Mirrors c/tests/test_hbdecim.c (cf32 section only).
  *
@@ -77,7 +77,7 @@ test_create_destroy (void)
 {
   printf ("\n-- Lifecycle --\n");
 
-  hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
   DP_CHECK_MSG (r != NULL, "create returns non-NULL");
   DP_CHECK_MSG (dp_hbdecim_get_num_taps (r) == N_TAPS, "num_taps reported");
   DP_CHECK_MSG (dp_hbdecim_get_rate (r) == 0.5, "rate is 0.5");
@@ -88,7 +88,7 @@ test_create_destroy (void)
   DP_CHECK_MSG (1, "destroy(NULL) is safe");
 
   /* NULL h must be rejected */
-  hbdecim_state_t *bad = dp_hbdecim_create (N_TAPS, NULL);
+  dp_hbdecim_state_t *bad = dp_hbdecim_create (N_TAPS, NULL);
   DP_CHECK_MSG (bad == NULL, "create rejects NULL h");
 
   /* zero num_taps must be rejected */
@@ -111,7 +111,7 @@ test_output_length (void)
 {
   printf ("\n-- Output length --\n");
 
-  hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
 
   float _Complex in[512] = { 0 };
   float _Complex out[300];
@@ -138,8 +138,8 @@ test_stateful (void)
 {
   printf ("\n-- Statefulness --\n");
 
-  hbdecim_state_t *r1 = dp_hbdecim_create (N_TAPS, H4_FIR);
-  hbdecim_state_t *r2 = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *r1 = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *r2 = dp_hbdecim_create (N_TAPS, H4_FIR);
 
   float _Complex in[512];
   tone (in, 512, 0.1);
@@ -175,7 +175,7 @@ test_reset (void)
 {
   printf ("\n-- Reset --\n");
 
-  hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
 
   float _Complex in[64], out1[40], out2[40];
   tone (in, 64, 0.05);
@@ -207,7 +207,7 @@ test_dc_passthrough (void)
 {
   printf ("\n-- Spectral: DC pass-through --\n");
 
-  hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
 
   float _Complex in[2048], out[1040];
   for (size_t k = 0; k < 2048; k++)
@@ -231,7 +231,7 @@ test_alias_rejection (void)
 {
   printf ("\n-- Spectral: alias rejection --\n");
 
-  hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
 
   float _Complex pass_in[2048], stop_in[2048];
   float _Complex out_p[1040], out_s[1040];
@@ -271,21 +271,21 @@ test_state_roundtrip (void)
   tone (in, L, 0.07);
 
   /* Run A — uninterrupted. */
-  hbdecim_state_t *ra = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *ra = dp_hbdecim_create (N_TAPS, H4_FIR);
   size_t           nA = dp_hbdecim_execute (ra, in, L, outA, 200);
   dp_hbdecim_destroy (ra);
 
   /* Run B — split at an odd cut (exercises has_pending), hand the state to
    * a fresh decimator built from the same num_taps/coeffs. */
   const size_t     cut  = 157;
-  hbdecim_state_t *r1   = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *r1   = dp_hbdecim_create (N_TAPS, H4_FIR);
   size_t           nB   = dp_hbdecim_execute (r1, in, cut, outB, 200);
   size_t           sb   = dp_hbdecim_state_bytes (r1);
   void            *blob = malloc (sb);
   dp_hbdecim_get_state (r1, blob);
   dp_hbdecim_destroy (r1);
 
-  hbdecim_state_t *r2 = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *r2 = dp_hbdecim_create (N_TAPS, H4_FIR);
   DP_CHECK_MSG (dp_hbdecim_set_state (r2, blob) == DP_OK,
                 "set_state accepts the blob");
   /* standard envelope: a magic-clobbered blob is rejected, r2 untouched */
@@ -318,10 +318,10 @@ test_blob_carries_no_stale_pending (void)
   float _Complex in[400], out[200];
   tone (in, L, 0.07);
 
-  hbdecim_state_t *whole = dp_hbdecim_create (N_TAPS, H4_FIR);
-  hbdecim_state_t *split = dp_hbdecim_create (N_TAPS, H4_FIR);
-  hbdecim_state_t *reset = dp_hbdecim_create (N_TAPS, H4_FIR);
-  hbdecim_state_t *fresh = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *whole = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *split = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *reset = dp_hbdecim_create (N_TAPS, H4_FIR);
+  dp_hbdecim_state_t *fresh = dp_hbdecim_create (N_TAPS, H4_FIR);
   DP_CHECK (whole && split && reset && fresh);
   if (!(whole && split && reset && fresh))
     return;
@@ -386,7 +386,7 @@ test_group_delay_both_parities (void)
     x[i] = cexpf ((float)(2.0 * M_PI * fmod (f * (double)i, 1.0)) * I);
   for (size_t c = 0; c < 2; c++)
     {
-      hbdecim_state_t *r = dp_hbdecim_create (ns[c], ns[c] == 4 ? h4 : h);
+      dp_hbdecim_state_t *r = dp_hbdecim_create (ns[c], ns[c] == 4 ? h4 : h);
       DP_REQUIRE (r != NULL);
       const double D = dp_hbdecim_get_group_delay (r);
       DP_CHECK (D == (double)ns[c] - 1.0);
@@ -439,10 +439,10 @@ main (void)
     for (size_t i = 0; i < L; i++)
       in[i]
           = (float)cos (0.37 * (double)i) + I * (float)sin (0.11 * (double)i);
-    hbdecim_state_t *a    = dp_hbdecim_create (N_TAPS, H4_FIR);
+    dp_hbdecim_state_t *a    = dp_hbdecim_create (N_TAPS, H4_FIR);
     size_t           nref = dp_hbdecim_execute (a, in, L, ref, L);
     DP_CHECK (dp_hbdecim_consumed (a) == L);
-    hbdecim_state_t *b   = dp_hbdecim_create (N_TAPS, H4_FIR);
+    dp_hbdecim_state_t *b   = dp_hbdecim_create (N_TAPS, H4_FIR);
     size_t           off = 0, ngot = 0, k = 0, calls = 0;
     while (off < L && calls++ < 4 * L)
       {
@@ -464,19 +464,19 @@ main (void)
   {
     /* Blob: [hdr][even_head][odd_head][has_pending int][pending]... A head
        indexes its ring; has_pending is a flag. */
-    hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
+    dp_hbdecim_state_t *r = dp_hbdecim_create (N_TAPS, H4_FIR);
     DP_CHECK (r != NULL);
     const size_t eh  = sizeof (dp_state_hdr_t);
     const size_t oh  = eh + sizeof (size_t);
     const size_t hp  = oh + sizeof (size_t);
     const size_t cap = r->even_cap;
     const int    two = 2;
-    DP_STATE_FORGE_TEST (dp_hbdecim, r, HBDECIM_STATE_MAGIC,
-                         HBDECIM_STATE_VERSION, eh, &cap, sizeof cap);
-    DP_STATE_FORGE_TEST (dp_hbdecim, r, HBDECIM_STATE_MAGIC,
-                         HBDECIM_STATE_VERSION, oh, &cap, sizeof cap);
-    DP_STATE_FORGE_TEST (dp_hbdecim, r, HBDECIM_STATE_MAGIC,
-                         HBDECIM_STATE_VERSION, hp, &two, sizeof two);
+    DP_STATE_FORGE_TEST (dp_hbdecim, r, DP_HBDECIM_STATE_MAGIC,
+                         DP_HBDECIM_STATE_VERSION, eh, &cap, sizeof cap);
+    DP_STATE_FORGE_TEST (dp_hbdecim, r, DP_HBDECIM_STATE_MAGIC,
+                         DP_HBDECIM_STATE_VERSION, oh, &cap, sizeof cap);
+    DP_STATE_FORGE_TEST (dp_hbdecim, r, DP_HBDECIM_STATE_MAGIC,
+                         DP_HBDECIM_STATE_VERSION, hp, &two, sizeof two);
     /* ...and the last index inside the ring is a state (the first push on
        a fresh ring lands there), so a bound one too tight goes red. */
     const size_t last = cap - 1;

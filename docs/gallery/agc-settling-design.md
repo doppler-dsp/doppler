@@ -56,7 +56,7 @@ at an arbitrary bandwidth and should not be published as if it could.
     steady-state variation.
 1. Read `M` off the left panel and multiply by `1/(4·loop_bw)`.
 
-Worked, for the shipped `MPSK_RX_AGC_ALPHA = 0.01` at `bn_agc = 5e-4`:
+Worked, for the shipped `DP_MPSK_RX_AGC_ALPHA = 0.01` at `bn_agc = 5e-4`:
 `ratio = 0.01/(4·5e-4) = 5`, so a +40 dB cold start costs `M = 1.65` — about
 `1.65/(4·5e-4)` ≈ **825 samples**, against the 500 the filter alone would
 suggest.

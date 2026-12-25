@@ -89,7 +89,7 @@ amb_errors (const int *dec, const int *truth, size_t lo, size_t hi)
   return err < n - err ? err : n - err;
 }
 
-/* Spread nbits known bits, sent as 1 - 2b through mpsk_constellation() (the
+/* Spread nbits known bits, sent as 1 - 2b through dp_mpsk_constellation() (the
  * polarity's home), at zero frequency and carrier phase `phase`; run bits()
  * on a seeded despreader and count the decisions that differ from the sent
  * bits, RAW -- no min(e, 1 - e). The bit-sync path emits data bit i as its
@@ -109,7 +109,7 @@ polarity_run (size_t sf, size_t sps, size_t ppb, float phase, size_t *n_bits,
   for (size_t b = 0; b < nbits; b++)
     {
       tx[b]         = dp_bit (&st) < 0 ? 1u : 0u;
-      const float s = crealf (mpsk_constellation (tx[b], 2)); /* 1 - 2b */
+      const float s = crealf (dp_mpsk_constellation (tx[b], 2)); /* 1 - 2b */
       for (size_t p = 0; p < ppb; p++)
         for (size_t i = 0; i < tsamps; i++, k++)
           x[k] = s * ((code[i / sps] & 1u) ? -1.0f : 1.0f) * rot;
@@ -602,7 +602,7 @@ main (void)
       const size_t cut  = offsetof (dp_costas_state_t, sf);
       const size_t gone = sizeof (dp_state_filter_state_t)
                           + 2 * sizeof (int32_t); /* sf, order, pad */
-      DP_CHECK (DESPREADER_STATE_VERSION == 7u && COSTAS_STATE_VERSION == 5u);
+      DP_CHECK (DP_DESPREADER_STATE_VERSION == 7u && DP_COSTAS_STATE_VERSION == 5u);
       const size_t   n   = dp_despreader_state_bytes (a);
       unsigned char *now = malloc (n), *old = malloc (n - gone);
       DP_REQUIRE (now != NULL && old != NULL);
@@ -617,8 +617,8 @@ main (void)
       h.bytes -= (uint32_t)gone;
       memcpy (old, &h, sizeof h);
       memcpy (&h, old + H, sizeof h); /* the costas child's header */
-      DP_CHECK (h.magic == COSTAS_STATE_MAGIC
-                && h.version == COSTAS_STATE_VERSION);
+      DP_CHECK (h.magic == DP_COSTAS_STATE_MAGIC
+                && h.version == DP_COSTAS_STATE_VERSION);
       h.version = 3u;
       h.bytes -= (uint32_t)gone;
       memcpy (old + H, &h, sizeof h);
@@ -632,7 +632,7 @@ main (void)
       /* The size alone refuses it: the same blob with the costas child's
          version left current is refused too, so "larger, same version" is
          held by the parent's size and not only by the child's version. */
-      h.version = COSTAS_STATE_VERSION;
+      h.version = DP_COSTAS_STATE_VERSION;
       memcpy (old + H, &h, sizeof h);
       DP_CHECK_MSG (dp_despreader_set_state (b, old) == DP_ERR_INVALID,
                     "a despreader blob one Costas v3 smaller is refused by "

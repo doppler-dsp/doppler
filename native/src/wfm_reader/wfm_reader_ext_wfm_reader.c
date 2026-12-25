@@ -57,27 +57,27 @@ ReaderObj_init (ReaderObject *self, PyObject *args, PyObject *kwds)
     }
   int sample_type = 0;
   if (strcmp (sample_type_str, "auto") == 0)
-    sample_type = WFM_READER_STYPE_AUTO;
+    sample_type = DP_WFM_READER_STYPE_AUTO;
   else if (strcmp (sample_type_str, "cf32") == 0)
-    sample_type = WFM_READER_STYPE_CF32;
+    sample_type = DP_WFM_READER_STYPE_CF32;
   else if (strcmp (sample_type_str, "cf64") == 0)
-    sample_type = WFM_READER_STYPE_CF64;
+    sample_type = DP_WFM_READER_STYPE_CF64;
   else if (strcmp (sample_type_str, "ci32") == 0)
-    sample_type = WFM_READER_STYPE_CI32;
+    sample_type = DP_WFM_READER_STYPE_CI32;
   else if (strcmp (sample_type_str, "ci16") == 0)
-    sample_type = WFM_READER_STYPE_CI16;
+    sample_type = DP_WFM_READER_STYPE_CI16;
   else if (strcmp (sample_type_str, "ci8") == 0)
-    sample_type = WFM_READER_STYPE_CI8;
+    sample_type = DP_WFM_READER_STYPE_CI8;
   else if (strcmp (sample_type_str, "f32") == 0)
-    sample_type = WFM_READER_STYPE_F32;
+    sample_type = DP_WFM_READER_STYPE_F32;
   else if (strcmp (sample_type_str, "f64") == 0)
-    sample_type = WFM_READER_STYPE_F64;
+    sample_type = DP_WFM_READER_STYPE_F64;
   else if (strcmp (sample_type_str, "i32") == 0)
-    sample_type = WFM_READER_STYPE_I32;
+    sample_type = DP_WFM_READER_STYPE_I32;
   else if (strcmp (sample_type_str, "i16") == 0)
-    sample_type = WFM_READER_STYPE_I16;
+    sample_type = DP_WFM_READER_STYPE_I16;
   else if (strcmp (sample_type_str, "i8") == 0)
-    sample_type = WFM_READER_STYPE_I8;
+    sample_type = DP_WFM_READER_STYPE_I8;
   else
     {
       PyErr_Format (PyExc_ValueError,
@@ -909,7 +909,7 @@ Reader_getprop_annotations (ReaderObject *self, void *Py_UNUSED (closure))
   return _v;
 }
 static PyObject *
-Reader_decode_keywords (const wfm_keyword_t *_e)
+Reader_decode_keywords (const dp_wfm_keyword_t *_e)
 {
   size_t _esz      = 0;
   int    _is_float = 0, _is_bytes = 0;
@@ -1079,7 +1079,7 @@ Reader_getprop_keywords (ReaderObject *self, void *Py_UNUSED (closure))
   return _c;
 }
 static PyObject *
-Reader_decode_header (const wfm_keyword_t *_e)
+Reader_decode_header (const dp_wfm_keyword_t *_e)
 {
   size_t _esz      = 0;
   int    _is_float = 0, _is_bytes = 0;

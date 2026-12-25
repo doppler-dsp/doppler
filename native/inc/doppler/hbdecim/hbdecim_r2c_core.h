@@ -20,14 +20,14 @@
  *
  * Lifecycle:
  * @code
- *   hbdecim_r2c_state_t *r = dp_hbdecim_r2c_create(num_taps, h);
+ *   dp_hbdecim_r2c_state_t *r = dp_hbdecim_r2c_create(num_taps, h);
  *   size_t n = dp_hbdecim_r2c_execute(r, in, num_in, out, max_out);
  *   dp_hbdecim_r2c_destroy(r);
  * @endcode
  */
 
-#ifndef HBDECIM_R2C_CORE_H
-#define HBDECIM_R2C_CORE_H
+#ifndef DP_HBDECIM_R2C_CORE_H
+#define DP_HBDECIM_R2C_CORE_H
 
 #include "doppler/clib_common.h"
 #include "doppler/dp_state.h"
@@ -45,7 +45,7 @@ extern "C"
    * coefficients, two dual-write delay rings (even and odd input
    * samples), a held trailing sample and the output parity.
    */
-  typedef struct hbdecim_r2c_state hbdecim_r2c_state_t;
+  typedef struct dp_hbdecim_r2c_state dp_hbdecim_r2c_state_t;
 
   /**
    * @brief Allocate a real-to-complex halfband decimator.
@@ -61,13 +61,13 @@ extern "C"
    *         dp_hbdecim_r2c_destroy()), with zeroed history and parity 0;
    *         NULL if num_taps is 0, h is NULL, or allocation fails.
    */
-  hbdecim_r2c_state_t *dp_hbdecim_r2c_create (size_t num_taps, const float *h);
+  dp_hbdecim_r2c_state_t *dp_hbdecim_r2c_create (size_t num_taps, const float *h);
 
   /**
    * @brief Free the coefficients, both delay lines and the state.
    * @param r  State from dp_hbdecim_r2c_create(); NULL is a no-op.
    */
-  void dp_hbdecim_r2c_destroy (hbdecim_r2c_state_t *r);
+  void dp_hbdecim_r2c_destroy (dp_hbdecim_r2c_state_t *r);
 
   /**
    * @brief Zero history and output parity without freeing.
@@ -77,21 +77,21 @@ extern "C"
    *
    * @param r  State.  Must be non-NULL.
    */
-  void dp_hbdecim_r2c_reset (hbdecim_r2c_state_t *r);
+  void dp_hbdecim_r2c_reset (dp_hbdecim_r2c_state_t *r);
 
   /**
    * @brief Output-to-input sample-rate ratio (fixed by design).
    * @param r  State; ignored.
    * @return Always 0.5.
    */
-  double dp_hbdecim_r2c_get_rate (const hbdecim_r2c_state_t *r);
+  double dp_hbdecim_r2c_get_rate (const dp_hbdecim_r2c_state_t *r);
 
   /**
    * @brief FIR branch length N.
    * @param r  State.  Must be non-NULL.
    * @return The num_taps passed to dp_hbdecim_r2c_create().
    */
-  size_t dp_hbdecim_r2c_get_num_taps (const hbdecim_r2c_state_t *r);
+  size_t dp_hbdecim_r2c_get_num_taps (const dp_hbdecim_r2c_state_t *r);
 
   /**
    * @brief The decimator's group delay, in its INPUT samples: output `m`
@@ -107,7 +107,7 @@ extern "C"
    * @param r  State.  Must be non-NULL.
    * @return `num_taps - 1`, in input samples.
    */
-  double dp_hbdecim_r2c_get_group_delay (const hbdecim_r2c_state_t *r);
+  double dp_hbdecim_r2c_get_group_delay (const dp_hbdecim_r2c_state_t *r);
 
   /**
    * @brief Decimate real float32 input by 2, producing CF32.
@@ -133,7 +133,7 @@ extern "C"
    *         min((num_in + held) / 2, max_out), where held is 1 when a
    *         trailing sample was carried in from the previous call.
    */
-  size_t dp_hbdecim_r2c_execute (hbdecim_r2c_state_t *r, const float *in,
+  size_t dp_hbdecim_r2c_execute (dp_hbdecim_r2c_state_t *r, const float *in,
                               size_t num_in, float _Complex *out,
                               size_t max_out);
 
@@ -146,7 +146,7 @@ extern "C"
    * @param r  Must be non-NULL.
    * @return Input samples taken by the last execute.
    */
-  size_t dp_hbdecim_r2c_consumed (const hbdecim_r2c_state_t *r);
+  size_t dp_hbdecim_r2c_consumed (const dp_hbdecim_r2c_state_t *r);
 
   /* ── Serializable state (reusable elastic-resume convention) ──────────────
    * Mutable per-stream state only — the even/odd delay rings, their write
@@ -156,9 +156,9 @@ extern "C"
 
   /* Standard bytes interface; see dp_state.h. */
 /** Envelope magic ("HBR2") that tags an hbdecim_r2c state blob. */
-#define HBDECIM_R2C_STATE_MAGIC DP_FOURCC ('H', 'B', 'R', '2')
+#define DP_HBDECIM_R2C_STATE_MAGIC DP_FOURCC ('H', 'B', 'R', '2')
 /** Payload layout version of an hbdecim_r2c state blob. */
-#define HBDECIM_R2C_STATE_VERSION 1u
+#define DP_HBDECIM_R2C_STATE_VERSION 1u
 
   /**
    * @brief Bytes dp_hbdecim_r2c_get_state() writes (envelope + payload).
@@ -166,14 +166,14 @@ extern "C"
    * @return Blob size in bytes; depends on num_taps through the ring
    *         length, so a blob fits only a same-num_taps instance.
    */
-  size_t dp_hbdecim_r2c_state_bytes (const hbdecim_r2c_state_t *r);
+  size_t dp_hbdecim_r2c_state_bytes (const dp_hbdecim_r2c_state_t *r);
   /**
    * @brief Serialize @p r's mutable state into @p blob.
    * @param r     State.  Must be non-NULL.  Not modified.
    * @param[out] blob  Caller-owned buffer of at least
    *              dp_hbdecim_r2c_state_bytes(r) bytes.
    */
-  void dp_hbdecim_r2c_get_state (const hbdecim_r2c_state_t *r, void *blob);
+  void dp_hbdecim_r2c_get_state (const dp_hbdecim_r2c_state_t *r, void *blob);
   /**
    * @brief Restore mutable state from @p blob (same num_taps).
    *
@@ -186,10 +186,10 @@ extern "C"
    * @return DP_OK, or DP_ERR_INVALID if the blob's envelope or payload
    *         check refuses.
    */
-  int dp_hbdecim_r2c_set_state (hbdecim_r2c_state_t *r, const void *blob);
+  int dp_hbdecim_r2c_set_state (dp_hbdecim_r2c_state_t *r, const void *blob);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* HBDECIM_R2C_CORE_H */
+#endif /* DP_HBDECIM_R2C_CORE_H */

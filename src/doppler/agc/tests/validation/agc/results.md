@@ -25,7 +25,7 @@ Design and API, not restated here:
 - [AGC design](../../../../../../docs/design/agc.md) — why the filter is in dB and the detector is not, and what the loop cannot know
 - `doppler.agc.AGC` — the Python face measured below
 
-**What Python cannot reach.** The detector state `p_avg` is not exposed, so the loop's *input* is only observable through the `level_db` telemetry probe (§2.7). The totality of `agc_exp10_` / `agc_log10_` and the `saturate` NaN direction are C-only by construction — they are internal — and are certified in C §15, §16 and §18.
+**What Python cannot reach.** The detector state `p_avg` is not exposed, so the loop's *input* is only observable through the `level_db` telemetry probe (§2.7). The totality of `dp_agc_exp10_` / `dp_agc_log10_` and the `saturate` NaN direction are C-only by construction — they are internal — and are certified in C §15, §16 and §18.
 
 ## 2. Characterisation
 
@@ -171,7 +171,7 @@ Findings, with verdicts. Limits are section 4.
 
 - **F4 · GAP** — An over-long telemetry prefix is truncated rather than rejected, so an object's two probes can collapse onto one id while the attach reports success — both series then interleave under one name. Not AGC-specific: every set_telemetry builds names the same way, and composing receivers nest prefixes. Filed as doppler#676; C §24 tests the table-full reject instead.
 
-- **F5 · C-ONLY** — The detector state p_avg has no Python property, so the loop's input is reachable only through the level_db probe (§2.7). The totality of agc_exp10_/agc_log10_ and saturate's NaN direction are internal and certified in C §15, §16 and §18.
+- **F5 · C-ONLY** — The detector state p_avg has no Python property, so the loop's input is reachable only through the level_db probe (§2.7). The totality of dp_agc_exp10_/dp_agc_log10_ and saturate's NaN direction are internal and certified in C §15, §16 and §18.
 
 - **F6 · GAP** — The object has no notion of signal PRESENCE, so left on a noise floor it amplifies the noise to the reference and the next burst arrives that many dB hot — measured 59.9 dB on a -60 dB floor. Level alone cannot separate a weak signal from noise, so this needs presence information from outside. Open design, stated with its measurements in docs/design/agc.md section 5, and tracked as gh-750.
 

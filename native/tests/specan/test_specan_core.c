@@ -370,7 +370,7 @@ main (void)
        the last argument to 1, and this then holds it. */
     DP_STATE_NESTED_VERSION_TEST (
         dp_specan, a, (void)dp_specan_execute (a, in, 4096, out, OUTCAP),
-        ACC_TRACE_STATE_MAGIC, 2u, 1, 0);
+        DP_ACC_TRACE_STATE_MAGIC, 2u, 1, 0);
     dp_specan_destroy (a);
     dp_specan_destroy (b);
   }

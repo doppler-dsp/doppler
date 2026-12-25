@@ -56,7 +56,7 @@ defaults (const float _Complex *ref, size_t ny, size_t nx)
   k.dwell            = 1;
   k.col_out          = -1;
   k.noise_hi         = SIZE_MAX;
-  k.noise_mode       = DET_NOISE_MEAN;
+  k.noise_mode       = DP_DET_NOISE_MEAN;
   k.reps             = 1;
   k.cn0_dbhz         = DP_CORRELATOR_CN0_NONE;
   k.pfa              = 1e-3;
@@ -256,10 +256,10 @@ test_each_row_builds_its_flavor (void)
   k.threshold   = 4.0f;
   k.noise_lo    = 3;
   k.noise_hi    = 20;
-  k.noise_mode  = DET_NOISE_MEDIAN;
+  k.noise_mode  = DP_DET_NOISE_MEDIAN;
   DP_CHECK (same_object (make (&k, NULL),
                          dp_correlator_create_detector_1d (
-                             NRZ, 31, 1, 3, 20, DET_NOISE_MEDIAN, 4.0f, 1),
+                             NRZ, 31, 1, 3, 20, DP_DET_NOISE_MEDIAN, 4.0f, 1),
                          DP_CORRELATOR_DETECTOR_1D, chips1, 0, 0, 31 * 40));
   DP_CHECK (hits_seen > before);
 
@@ -273,7 +273,7 @@ test_each_row_builds_its_flavor (void)
   DP_CHECK (
       same_object (make (&k, NULL),
                    dp_correlator_create_detector_2d (
-                       code2, 4, 31, 1, 0, SIZE_MAX, DET_NOISE_MEAN, 2.0f, 1),
+                       code2, 4, 31, 1, 0, SIZE_MAX, DP_DET_NOISE_MEAN, 2.0f, 1),
                    DP_CORRELATOR_DETECTOR_2D, chips1, 0, 0, 31 * 40));
   DP_CHECK (hits_seen > before);
 
@@ -287,11 +287,11 @@ test_each_row_builds_its_flavor (void)
   k.symbol_rate         = 1.0e3;
   k.cn0_dbhz            = 55.0;
   k.doppler_uncertainty = 5.0e3;
-  k.noise_mode          = DET_NOISE_MEDIAN;
+  k.noise_mode          = DP_DET_NOISE_MEDIAN;
   DP_CHECK (same_object (make (&k, NULL),
                          dp_correlator_create_continuous (
                              CHIPS, 31, 4.0e6, 1.0e6, 1.0e3, 55.0, 5.0e3, 1e-3,
-                             0.9, DET_NOISE_MEDIAN, 1, 0.0),
+                             0.9, DP_DET_NOISE_MEDIAN, 1, 0.0),
                          DP_CORRELATOR_SEARCH_CONTINUOUS, chips4, 0, 0,
                          124 * 200));
   DP_CHECK (hits_seen > before);
@@ -302,7 +302,7 @@ test_each_row_builds_its_flavor (void)
   DP_CHECK (same_object (make (&k, NULL),
                          dp_correlator_create_continuous (
                              CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3,
-                             0.9, DET_NOISE_MEDIAN, 1, 0.0),
+                             0.9, DP_DET_NOISE_MEDIAN, 1, 0.0),
                          DP_CORRELATOR_SEARCH_CONTINUOUS, chips4, 0, 0,
                          124 * 200));
 
@@ -320,7 +320,7 @@ test_each_row_builds_its_flavor (void)
   DP_CHECK (same_object (
       make (&k, NULL),
       dp_correlator_create_burst (tmpl, 124, 2, 4.0e6, DP_CORRELATOR_CN0_NONE,
-                                  5.0e3, 1e-3, 0.9, DET_NOISE_MEAN, 0.0, 1),
+                                  5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 0.0, 1),
       DP_CORRELATOR_SEARCH_BURST, chips4, 0, 0, 124 * 200));
   DP_CHECK (hits_seen > before);
 
@@ -329,7 +329,7 @@ test_each_row_builds_its_flavor (void)
   DP_CHECK (same_object (
       make (&k, NULL),
       dp_correlator_create_burst (tmpl, 124, 2, 4.0e6, DP_CORRELATOR_CN0_NONE,
-                                  5.0e3, 1e-3, 0.9, DET_NOISE_MEAN, 0.0, 1),
+                                  5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 0.0, 1),
       DP_CORRELATOR_SEARCH_BURST, chips4, 0, 0, 124 * 200));
   free (chips1);
   free (chips4);
@@ -474,7 +474,7 @@ test_a_value_not_honored_is_refused (void)
   DP_CHECK (refused (
       &k, "Correlator: noise_hi is a detector's; it needs detect=True"));
   k            = defaults (NRZ, 1, 31);
-  k.noise_mode = DET_NOISE_MAX;
+  k.noise_mode = DP_DET_NOISE_MAX;
   DP_CHECK (refused (
       &k, "Correlator: noise_mode is a detector's; it needs detect=True"));
 
@@ -956,10 +956,10 @@ test_members_off_their_flavor (void)
     dp_correlator_create_delay_doppler (NRZ, 31, 8, 1, 1, 0),
   };
   dp_correlator_state_t *dets[] = {
-    dp_correlator_create_detector_1d (NRZ, 31, 1, 0, SIZE_MAX, DET_NOISE_MEAN,
+    dp_correlator_create_detector_1d (NRZ, 31, 1, 0, SIZE_MAX, DP_DET_NOISE_MEAN,
                                       0.0f, 1),
     dp_correlator_create_detector_2d (ref2, 4, 8, 1, 0, SIZE_MAX,
-                                      DET_NOISE_MEAN, 0.0f, 1),
+                                      DP_DET_NOISE_MEAN, 0.0f, 1),
   };
   for (size_t i = 0; i < 3; i++)
     {
@@ -1006,9 +1006,9 @@ test_members_off_their_flavor (void)
     tmpl[i] = NRZ[i / 4];
   dp_correlator_state_t *b = dp_correlator_create_burst (
       tmpl, 124, 2, 4.0e6, DP_CORRELATOR_CN0_NONE, 5.0e3, 1e-3, 0.9,
-      DET_NOISE_MEAN, 0.0, 1);
+      DP_DET_NOISE_MEAN, 0.0, 1);
   dp_correlator_state_t *c = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DET_NOISE_MEAN, 1,
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
       0.0);
   DP_REQUIRE (b != NULL && c != NULL);
   dp_correlator_state_t *searches[] = { b, c };
@@ -1075,7 +1075,7 @@ test_members_off_their_flavor (void)
   const double           span = 4.0e6 / (2.0 * 124.0);
   dp_correlator_state_t *w
       = dp_correlator_create_burst (tmpl, 124, 8, 4.0e6, 55.0, 3.5 * span,
-                                    1e-3, 0.9, DET_NOISE_MEAN, 0.0, 1);
+                                    1e-3, 0.9, DP_DET_NOISE_MEAN, 0.0, 1);
   /* Tiled, and a coherent depth pinned above 1: the grid that gathers
      blocks (60 dB-Hz alone sizes D = 1). */
   DP_REQUIRE (w != NULL);
@@ -1150,7 +1150,7 @@ test_push_never_passes_its_bound (void)
   float _Complex        *x1  = code_stream (31 * 60, 1, 5, 1.0f);
   size_t                 was = hits_seen;
   dp_correlator_state_t *det = dp_correlator_create_detector_1d (
-      NRZ, 31, 1, 0, SIZE_MAX, DET_NOISE_MEAN, 0.0f, 1);
+      NRZ, 31, 1, 0, SIZE_MAX, DP_DET_NOISE_MEAN, 0.0f, 1);
   DP_REQUIRE (det != NULL);
   DP_CHECK (bound_holds (det, x1, 31 * 60, 31));
   DP_CHECK (hits_seen > was);
@@ -1163,7 +1163,7 @@ test_push_never_passes_its_bound (void)
   for (size_t i = 61; i < 124 * 300; i++)
     x4[i] += NRZ[((i - 61) / 4) % 31];
   dp_correlator_state_t *c = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DET_NOISE_MEAN, 1,
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
       0.0);
   DP_REQUIRE (c != NULL && dp_correlator_set_max_peaks (c, 3, NULL) == 0);
   was = hits_seen;
@@ -1182,10 +1182,10 @@ static int
 test_keep_surface_travels (void)
 {
   dp_correlator_state_t *a = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DET_NOISE_MEAN, 1,
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
       0.0);
   dp_correlator_state_t *b = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DET_NOISE_MEAN, 1,
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
       0.0);
   DP_REQUIRE (a != NULL && b != NULL);
   DP_REQUIRE (dp_correlator_set_keep_surface (a, 1) == DP_OK);
@@ -1202,14 +1202,14 @@ test_keep_surface_travels (void)
   /* A blob whose keep_surface is 2 is refused, and the target is the
      same bytes after as before. */
   dp_correlator_state_t *c = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DET_NOISE_MEAN, 1,
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
       0.0);
   DP_REQUIRE (c != NULL);
   unsigned char *before = malloc (nb), *after = malloc (nb);
   dp_correlator_get_state (c, before);
   const uint16_t two = 2;
   memcpy (blob + DP_CORRELATOR_SEARCH_EXTRA_OFF
-              + offsetof (search_extra_t, keep_surface),
+              + offsetof (dp_search_extra_t, keep_surface),
           &two, sizeof two);
   DP_CHECK (dp_correlator_set_state (c, blob) == DP_ERR_INVALID);
   dp_correlator_get_state (c, after);
@@ -1245,10 +1245,10 @@ static int
 test_a_sink_survives_a_restore (void)
 {
   dp_correlator_state_t *fresh = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DET_NOISE_MEAN, 1,
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
       0.0);
   dp_correlator_state_t *c = dp_correlator_create_continuous (
-      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DET_NOISE_MEAN, 1,
+      CHIPS, 31, 4.0e6, 1.0e6, 0.0, 55.0, 5.0e3, 1e-3, 0.9, DP_DET_NOISE_MEAN, 1,
       0.0);
   DP_REQUIRE (fresh != NULL && c != NULL);
   const size_t   nb   = dp_correlator_state_bytes (fresh);
@@ -1385,7 +1385,7 @@ test_out_refusals_are_named (void)
                    == 0);
   /* Off a map, why stays NULL: the binding raises the declared sentence. */
   dp_correlator_state_t *d = dp_correlator_create_detector_1d (
-      NRZ, 31, 1, 0, SIZE_MAX, DET_NOISE_MEAN, 0.0f, 1);
+      NRZ, 31, 1, 0, SIZE_MAX, DP_DET_NOISE_MEAN, 0.0f, 1);
   DP_REQUIRE (d != NULL);
   why = NULL;
   DP_CHECK (dp_correlator_execute_all (d, x, 62, z, 62, &why) == SIZE_MAX);

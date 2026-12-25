@@ -5,15 +5,15 @@
 dp_farrow_state_t *
 dp_farrow_create (int order)
 {
-  /* farrow_eval() reads any order but linear/parabolic as cubic, so an
+  /* dp_farrow_eval() reads any order but linear/parabolic as cubic, so an
      unknown order would interpolate silently as one it did not name. */
-  if (order != FARROW_LINEAR && order != FARROW_PARABOLIC
-      && order != FARROW_CUBIC)
+  if (order != DP_FARROW_LINEAR && order != DP_FARROW_PARABOLIC
+      && order != DP_FARROW_CUBIC)
     return NULL;
   dp_farrow_state_t *obj = calloc (1, sizeof (*obj));
   if (!obj)
     return NULL;
-  farrow_init (obj, order);
+  dp_farrow_init (obj, order);
   return obj;
 }
 
@@ -32,14 +32,14 @@ dp_farrow_reset (dp_farrow_state_t *state)
 /* Serializable state — whole-struct POD snapshot, pointer-free, refusing an
  * order create() would refuse (see DP_DEFINE_POD_STATE_CHECKED in
  * dp_state.h). */
-DP_DEFINE_POD_STATE_CHECKED (dp_farrow, dp_farrow_state_t, FARROW_STATE_MAGIC,
-                             FARROW_STATE_VERSION, dp_farrow_state_ok)
+DP_DEFINE_POD_STATE_CHECKED (dp_farrow, dp_farrow_state_t, DP_FARROW_STATE_MAGIC,
+                             DP_FARROW_STATE_VERSION, dp_farrow_state_ok)
 
 size_t
 dp_farrow_get_group_delay (const dp_farrow_state_t *state)
 {
   (void)state;
-  return FARROW_GROUP_DELAY;
+  return DP_FARROW_GROUP_DELAY;
 }
 
 /* Output is one sample per input (same length); the binding sizes the buffer
@@ -62,8 +62,8 @@ dp_farrow_delay (dp_farrow_state_t *state, const float _Complex *x,
   size_t k = 0;
   for (size_t n = 0; n < x_len && k < max_out; n++)
     {
-      farrow_push (state, x[n]);
-      out[k++] = farrow_eval (state, m);
+      dp_farrow_push (state, x[n]);
+      out[k++] = dp_farrow_eval (state, m);
     }
   return k;
 }

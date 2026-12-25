@@ -444,16 +444,16 @@ PersistentBurstCaptureObj_detections_get_dtype (void)
   PyList_SET_ITEM (formats, 3, (PyObject *)PyArray_DescrFromType (NPY_DOUBLE));
   PyList_SET_ITEM (formats, 4, (PyObject *)PyArray_DescrFromType (NPY_DOUBLE));
   offsets = Py_BuildValue (
-      "[nnnnn]", (Py_ssize_t)offsetof (burst_capture_detection_t, epoch),
-      (Py_ssize_t)offsetof (burst_capture_detection_t, doppler_hz),
-      (Py_ssize_t)offsetof (burst_capture_detection_t, cn0_dbhz),
-      (Py_ssize_t)offsetof (burst_capture_detection_t, test_stat),
-      (Py_ssize_t)offsetof (burst_capture_detection_t, peak_mag));
+      "[nnnnn]", (Py_ssize_t)offsetof (dp_burst_capture_detection_t, epoch),
+      (Py_ssize_t)offsetof (dp_burst_capture_detection_t, doppler_hz),
+      (Py_ssize_t)offsetof (dp_burst_capture_detection_t, cn0_dbhz),
+      (Py_ssize_t)offsetof (dp_burst_capture_detection_t, test_stat),
+      (Py_ssize_t)offsetof (dp_burst_capture_detection_t, peak_mag));
   if (!offsets)
     goto done;
   spec = Py_BuildValue ("{s:O,s:O,s:O,s:n}", "names", names, "formats",
                         formats, "offsets", offsets, "itemsize",
-                        (Py_ssize_t)sizeof (burst_capture_detection_t));
+                        (Py_ssize_t)sizeof (dp_burst_capture_detection_t));
   if (!spec)
     goto done;
   if (!PyArray_DescrConverter (spec, &out))
@@ -545,7 +545,7 @@ PersistentBurstCaptureObj_detections (PersistentBurstCaptureObject *self,
         }
       size_t n_out = dp_burst_capture_detections (
           self->handle, (size_t)n,
-          (burst_capture_detection_t *)PyArray_DATA (out_arr), _cap);
+          (dp_burst_capture_detection_t *)PyArray_DATA (out_arr), _cap);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -609,8 +609,8 @@ PersistentBurstCaptureObj_detections (PersistentBurstCaptureObject *self,
     {
       return NULL;
     }
-  burst_capture_detection_t *_d0
-      = (burst_capture_detection_t *)PyArray_DATA ((PyArrayObject *)arr0);
+  dp_burst_capture_detection_t *_d0
+      = (dp_burst_capture_detection_t *)PyArray_DATA ((PyArrayObject *)arr0);
   if (!self->handle)
     {
       Py_DECREF (arr0);
@@ -696,16 +696,16 @@ PersistentBurstCaptureObj_events_get_dtype (void)
   PyList_SET_ITEM (formats, 3, (PyObject *)PyArray_DescrFromType (NPY_DOUBLE));
   PyList_SET_ITEM (formats, 4, (PyObject *)PyArray_DescrFromType (NPY_DOUBLE));
   offsets = Py_BuildValue (
-      "[nnnnn]", (Py_ssize_t)offsetof (burst_capture_event_t, preamble_start),
-      (Py_ssize_t)offsetof (burst_capture_event_t, doppler_hz_est),
-      (Py_ssize_t)offsetof (burst_capture_event_t, doppler_res_hz),
-      (Py_ssize_t)offsetof (burst_capture_event_t, cn0_dbhz_est),
-      (Py_ssize_t)offsetof (burst_capture_event_t, doppler_rate_hz_s));
+      "[nnnnn]", (Py_ssize_t)offsetof (dp_burst_capture_event_t, preamble_start),
+      (Py_ssize_t)offsetof (dp_burst_capture_event_t, doppler_hz_est),
+      (Py_ssize_t)offsetof (dp_burst_capture_event_t, doppler_res_hz),
+      (Py_ssize_t)offsetof (dp_burst_capture_event_t, cn0_dbhz_est),
+      (Py_ssize_t)offsetof (dp_burst_capture_event_t, doppler_rate_hz_s));
   if (!offsets)
     goto done;
   spec = Py_BuildValue ("{s:O,s:O,s:O,s:n}", "names", names, "formats",
                         formats, "offsets", offsets, "itemsize",
-                        (Py_ssize_t)sizeof (burst_capture_event_t));
+                        (Py_ssize_t)sizeof (dp_burst_capture_event_t));
   if (!spec)
     goto done;
   if (!PyArray_DescrConverter (spec, &out))
@@ -795,7 +795,7 @@ PersistentBurstCaptureObj_events (PersistentBurstCaptureObject *self,
         }
       size_t n_out = dp_burst_capture_events (
           self->handle, (size_t)n,
-          (burst_capture_event_t *)PyArray_DATA (out_arr), _cap);
+          (dp_burst_capture_event_t *)PyArray_DATA (out_arr), _cap);
       if ((size_t)(n_out) > (size_t)(_cap))
         {
           Py_DECREF (out_arr);
@@ -858,8 +858,8 @@ PersistentBurstCaptureObj_events (PersistentBurstCaptureObject *self,
     {
       return NULL;
     }
-  burst_capture_event_t *_d0
-      = (burst_capture_event_t *)PyArray_DATA ((PyArrayObject *)arr0);
+  dp_burst_capture_event_t *_d0
+      = (dp_burst_capture_event_t *)PyArray_DATA ((PyArrayObject *)arr0);
   if (!self->handle)
     {
       Py_DECREF (arr0);

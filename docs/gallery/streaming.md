@@ -29,7 +29,7 @@ PREFIX="$HOME/.local/doppler"
 #include <stdio.h>
 
 int main(void) {
-    dp_pub_t *tx = dp_pub_create("nats://127.0.0.1:4222/iq", CF64);
+    dp_pub_t *tx = dp_pub_create("nats://127.0.0.1:4222/iq", DP_CF64);
 
     double _Complex samples[1000];
     for (int i = 0; i < 1000; i++) {
@@ -83,7 +83,7 @@ round-robin across every connected `Pull`.
 #include <stdio.h>
 
 // Producer
-dp_push_t *push = dp_push_create("nats://127.0.0.1:4222/work", CF64);
+dp_push_t *push = dp_push_create("nats://127.0.0.1:4222/work", DP_CF64);
 if (dp_push_send_cf64(push, samples, count, 1e6, 2.4e9) != DP_OK)
     fprintf(stderr, "send refused: %s\n", dp_ctx_last_error(push));
 dp_push_destroy(push);
@@ -241,7 +241,7 @@ git clone --branch v0.93.0 https://github.com/doppler-dsp/doppler && cd doppler
 
 ```c
 // Transmitter and receiver both connect to the local broker
-dp_pub_create("nats://127.0.0.1:4222/iq", CF64);
+dp_pub_create("nats://127.0.0.1:4222/iq", DP_CF64);
 dp_sub_create("nats://127.0.0.1:4222/iq");
 ```
 
@@ -300,7 +300,7 @@ fastest same-machine path is still a loopback connection to a broker on
 <!-- docs-snippet: skip=illustrative fragment (no main, return values discarded); see the Transmitter/Receiver sections above for the tested versions -->
 
 ```c
-dp_pub_create("nats://127.0.0.1:4222/iq", CF64);
+dp_pub_create("nats://127.0.0.1:4222/iq", DP_CF64);
 dp_sub_create("nats://127.0.0.1:4222/iq");
 ```
 

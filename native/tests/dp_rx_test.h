@@ -59,7 +59,7 @@
  * of shipped capabilities plus a handful of named configurations that exist so
  * OUR measurements are comparable; shipping them would make our choice of
  * `sps = 8` an API to keep stable. A caller measuring their own receiver wants
- * `BerMeter`, `FrameMeter`, `wfm_frame_desc_t` and `doppler_channel` — all of
+ * `BerMeter`, `FrameMeter`, `dp_wfm_frame_desc_t` and `doppler_channel` — all of
  * which already ship — not our operating points.
  */
 #ifndef DP_RX_TEST_H
@@ -233,7 +233,7 @@ typedef struct
   int            frame_enough; /**< the FRAME error target was reached     */
   size_t         frames, sync_detected, crc_passed;
   size_t         prot_bits; /**< bits the CRC protects (payload + CRC)     */
-  ber_interval_t fer, sync_miss;
+  dp_ber_interval_t fer, sync_miss;
   /* The FER anchor. A rate is only defensible against a closed form, and
      FER's is the measured BER: if payload bit errors were independent, a
      frame protecting `L` bits fails with probability `1-(1-p)^L`. Errors that
@@ -483,7 +483,7 @@ dp_rx_burst (const dp_rx_iface_t *rx, const dp_rx_point_t *pt,
   int                         isps  = (int)pt->sps;
   double                      beta  = pt->beta > 0.0 ? pt->beta : DP_RX_BETA;
   int                         span  = pt->span > 0 ? pt->span : DP_RX_SPAN;
-  size_t                      ntaps = wfm_rrc_ntaps (isps, span);
+  size_t                      ntaps = dp_wfm_rrc_ntaps (isps, span);
   size_t                      nsamp = nsym * (size_t)isps;
   float                      *taps  = (float *)malloc (ntaps * sizeof *taps);
   float _Complex             *x = (float _Complex *)malloc (nsamp * sizeof *x);
@@ -508,7 +508,7 @@ dp_rx_burst (const dp_rx_iface_t *rx, const dp_rx_point_t *pt,
      against the library's own estimator. Read at the sample stream instead it
      appears 10*log10(sps) low, which is what makes a wrong convention here
      look like a plausible receiver result. */
-  tx = dp_wfm_synth_create (WFM_SYNTH_BITS, 1.0, pt->fc, esn0, 3, seed, isps,
+  tx = dp_wfm_synth_create (DP_WFM_SYNTH_BITS, 1.0, pt->fc, esn0, 3, seed, isps,
                             7, 0, 0, 0.0);
   if (!tx)
     goto done;
@@ -517,7 +517,7 @@ dp_rx_burst (const dp_rx_iface_t *rx, const dp_rx_point_t *pt,
      `bits` modulo `nbits` the same way. A filter span past nsym, because
      the shaper reads ahead of the samples it emits, and the record's tail
      must be frames, not the silence after the data. */
-  const size_t bps  = (size_t)mpsk_bps (pt->m);
+  const size_t bps  = (size_t)dp_mpsk_bps (pt->m);
   const size_t nrec = (nsym + 2u * (size_t)span + 2u) * bps;
   rec               = dp_tx_bits_for_run (bits, nbits, nrec);
   if (!rec || dp_wfm_synth_set_bits (tx, rec, nrec, (int)bps) != 0
@@ -679,8 +679,8 @@ dp_rx_iface_missing (const dp_rx_iface_t *rx)
  * @param rxbits Scratch, at least `l->frame_bits` bytes.
  */
 static inline void
-dp_rx_score_frames (int m, const wfm_frame_desc_t *d,
-                    const wfm_frame_desc_layout_t *l,
+dp_rx_score_frames (int m, const dp_wfm_frame_desc_t *d,
+                    const dp_wfm_frame_desc_layout_t *l,
                     const float _Complex *out, size_t n, const uint8_t *truth,
                     size_t nsym, long lag, double phase, size_t lo,
                     dp_frame_meter_state_t *fm, uint8_t *rxbits)
@@ -705,7 +705,7 @@ dp_rx_score_frames (int m, const wfm_frame_desc_t *d,
      carrying M = 4 or 8. So the conversion is explicit, and it now matches
      what `dp_rx_run()` already does for the RECORD marker (`sync_off / bps`,
      `sync_bits / bps`, `nbits / bps`) — the two disagreeing was the tell. */
-  size_t bps  = (size_t)mpsk_bps (m);
+  size_t bps  = (size_t)dp_mpsk_bps (m);
   size_t fsym = bps ? nbits / bps : 0;     /* symbols per frame */
   size_t soff = bps ? sync_off / bps : 0;  /* sync, in symbols  */
   size_t slen = bps ? sync_bits / bps : 0; /* ditto, length     */
@@ -759,13 +759,13 @@ dp_rx_score_frames (int m, const wfm_frame_desc_t *d,
          property that makes this usable on a real capture.
          Each symbol carries `bps` bits MSB-first — the same packing
          `dp_rx_run()` builds `truth` with, and the same one
-         `wfm_synth_bit_symbol()` transmits, so the two halves of the
+         `dp_wfm_synth_bit_symbol()` transmits, so the two halves of the
          measurement cannot disagree about bit order. */
       for (s = 0; s < fsym; s++)
         {
           float _Complex ahat;
           unsigned lab
-              = (unsigned)mpsk_slice (out[(size_t)i0 + s] * derot, m, &ahat);
+              = (unsigned)dp_mpsk_slice (out[(size_t)i0 + s] * derot, m, &ahat);
           for (t = 0; t < bps; t++)
             rxbits[s * bps + t] = (uint8_t)((lab >> (bps - 1u - t)) & 1u);
         }
@@ -795,12 +795,12 @@ static inline dp_rx_result_t
 dp_rx_run (const dp_rx_iface_t *rx, const dp_rx_point_t *pt)
 {
   dp_rx_result_t          r;
-  wfm_frame_desc_t        f = dp_frame_named (pt->frame);
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_t        f = dp_frame_named (pt->frame);
+  dp_wfm_frame_desc_layout_t l;
   dp_ber_t                acc;
   size_t                  nbits = dp_frame_desc_nbits (&f), nsym;
   size_t          sync_off = 0, sync_bits = 0, pay_bits = 0, crc_bits = 0;
-  size_t          bps  = (size_t)mpsk_bps (pt->m);
+  size_t          bps  = (size_t)dp_mpsk_bps (pt->m);
   uint8_t        *bits = NULL, *truth = NULL, *rxbits = NULL;
   float _Complex *out = NULL;
   unsigned char  *lc = NULL, *tk = NULL;
@@ -878,7 +878,7 @@ dp_rx_run (const dp_rx_iface_t *rx, const dp_rx_point_t *pt)
     }
 
   /* Truth is the frame's bits packed into symbol labels MSB-first — the same
-     packing wfm_synth_bit_symbol() uses, which is what makes the two halves of
+     packing dp_wfm_synth_bit_symbol() uses, which is what makes the two halves of
      the measurement agree. The pattern cycles, so the truth does too. */
   {
     size_t i, t;
@@ -1021,7 +1021,7 @@ dp_rx_run (const dp_rx_iface_t *rx, const dp_rx_point_t *pt)
              reading of the discriminator's noise. The mean is the
              DISCRIMINATOR's (`last_error`), and the law is the loop's
              carrier phase: the discriminator reads the M-th power's, slope
-             CARRIER_NDA_DISC_SLOPE (2) at every M, and the loop's gain is 1
+             DP_CARRIER_NDA_DISC_SLOPE (2) at every M, and the loop's gain is 1
              since #3224 divided that slope out ahead of the filter. So the
              lag in carrier phase is the mean over the slope, as
              test_mpsk_receiver_core.c's ramp law reads it. MpskReceiver is
@@ -1029,7 +1029,7 @@ dp_rx_run (const dp_rx_iface_t *rx, const dp_rx_point_t *pt)
              carrier detector's. */
           r.ramp_law_rad = dp_rx_ramp_law (pt, zeta);
           if (r.ramp_law_rad > 0.0 && cnt)
-            r.ramp_lag_rad = fabs (s1 / (double)cnt) / CARRIER_NDA_DISC_SLOPE;
+            r.ramp_lag_rad = fabs (s1 / (double)cnt) / DP_CARRIER_NDA_DISC_SLOPE;
         }
         /* Acquisition, reported only where the answer is not trivially zero:
            at foff = 0 the correct answer IS zero, so a loop that never steers
@@ -1215,7 +1215,7 @@ dp_rx_check (const dp_rx_result_t *r)
 
      WHAT IT DOES NOT COVER: the `* upd` factor in `freq_scale` (gh-765 was
      that factor missing). The carrier loop updates once per symbol
-     (mpsk_rx_updates_per_symbol() is 1, pinned in
+     (dp_mpsk_rx_updates_per_symbol() is 1, pinned in
      test_mpsk_receiver_core.c), so the factor is 1 and removing it leaves
      this gate byte-identical and green. */
   if (r->ramp_law_rad > 0.0

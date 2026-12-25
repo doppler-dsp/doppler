@@ -118,7 +118,7 @@ false_alarms (int m, int trials, double pfa, size_t t0, size_t n_marker,
       /* Little noise: the data term dominates, which at m = 2 is the
          rank-one null in its purest form, the case #2496 measured. */
       build_m (m, sent, 0.9, 0.05, y);
-      ber_align_t a = dp_ber_align_detect (y, FA_NSYM, other, FA_NSYM, m, t0,
+      dp_ber_align_t a = dp_ber_align_detect (y, FA_NSYM, other, FA_NSYM, m, t0,
                                            n_marker, period, 100, pfa);
       n += a.ok;
       *k = a.occurrences;
@@ -161,7 +161,7 @@ main (void)
     for (int k = 0; k < 4; k++)
       {
         build (lags[k], phase, 0.15);
-        ber_align_t a = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000,
+        dp_ber_align_t a = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000,
                                              256, 0, 200, 0.0);
         char        msg[160];
         snprintf (msg, sizeof msg,
@@ -186,7 +186,7 @@ main (void)
     for (int k = 0; k < 4; k++)
       {
         build (5, 0.0, sigmas[k]);
-        ber_align_t a = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000,
+        dp_ber_align_t a = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000,
                                              256, 0, 200, 0.0);
         char        msg[128];
         snprintf (msg, sizeof msg, "sigma %.2f: ok=%d lag=%d margin %.1f",
@@ -198,7 +198,7 @@ main (void)
   /* ── 2. too short to identify one -> ok = 0, NOT a plausible lag ─────── */
   {
     build (5, 0.0, 0.55);
-    ber_align_t a
+    dp_ber_align_t a
         = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000, 4, 0, 200, 0.0);
     char msg[128];
     snprintf (msg, sizeof msg, "4-symbol marker: ok=%d lag=%d margin %.1f",
@@ -212,9 +212,9 @@ main (void)
        gate at this noise, and the identical marker repeated every 256 can.
        That difference IS the non-coherent combining claim. */
     build (5, 0.0, 0.5);
-    ber_align_t once = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000, 32,
+    dp_ber_align_t once = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000, 32,
                                             0, 200, 0.0);
-    ber_align_t many = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000, 32,
+    dp_ber_align_t many = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000, 32,
                                             256, 200, 0.0);
     char        msg[192];
     snprintf (msg, sizeof msg,
@@ -229,7 +229,7 @@ main (void)
   /* ── 4. a peak on the edge of the search is SATURATED, not a result ──── */
   {
     build (40, 0.0, 0.15);
-    ber_align_t a
+    dp_ber_align_t a
         = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000, 256, 0, 8, 0.0);
     char msg[128];
     snprintf (msg, sizeof msg, "lag 40 in a +-8 search: ok=%d sat=%d lag=%d",
@@ -243,7 +243,7 @@ main (void)
     for (size_t i = 0; i < NSYM; i++)
       other[i] = (uint8_t)(dp_uni (&st) * M);
     build (0, 0.0, 0.15); /* carries `truth` */
-    ber_align_t a = dp_ber_align_detect (rx, NSYM, other, NSYM, M, 1000, 256,
+    dp_ber_align_t a = dp_ber_align_detect (rx, NSYM, other, NSYM, M, 1000, 256,
                                          0, 200, 0.0);
     char        msg[128];
     snprintf (msg, sizeof msg, "unrelated truth: ok=%d lag=%d margin %.1f",
@@ -317,7 +317,7 @@ main (void)
     for (size_t i = 0; i < FA_NSYM; i++)
       sent[i] = (uint8_t)(dp_uni (&st) * 2);
     build_m (2, sent, 0.9, 0.6, y);
-    ber_align_t a = dp_ber_align_detect (y, FA_NSYM, sent, FA_NSYM, 2, 1000,
+    dp_ber_align_t a = dp_ber_align_detect (y, FA_NSYM, sent, FA_NSYM, 2, 1000,
                                          256, 0, 200, 0.0);
     char        msg[128];
     snprintf (msg, sizeof msg, "BPSK at 1.4 dB: ok=%d lag=%d margin %.1f dB",

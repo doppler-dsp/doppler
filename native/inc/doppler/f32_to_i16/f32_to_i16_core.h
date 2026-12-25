@@ -180,9 +180,9 @@ void dp_f32_to_i16_steps(
  * Whole-struct POD snapshot (pointer-free); the sticky clip flag resumes exactly into an
  * identically-built instance. */
 /** FourCC type tag ("F216") stamped in an F32ToI16 state blob's header. */
-#define F32_TO_I16_STATE_MAGIC DP_FOURCC ('F','2','1','6')
+#define DP_F32_TO_I16_STATE_MAGIC DP_FOURCC ('F','2','1','6')
 /** Layout version of the F32ToI16 state blob; a mismatch is rejected. */
-#define F32_TO_I16_STATE_VERSION 1u
+#define DP_F32_TO_I16_STATE_VERSION 1u
 /**
  * @brief Serialized-state byte size.
  * @param state  Converter state (unused: the size is fixed).

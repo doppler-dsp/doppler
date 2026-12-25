@@ -43,7 +43,7 @@
  *
  * The join rows time what the others exclude: one receiver on one thread
  * takes one emitter from silence to tracking, fed one group at a time (16
- * code periods, ASYNC_DSSS_POOL_PERIODS_PER_JOIN), and the row is the
+ * code periods, DP_ASYNC_DSSS_POOL_PERIODS_PER_JOIN), and the row is the
  * slowest of those pushes: the search's detection or the refine's estimate,
  * whichever costs more. A stream stays on time while that push takes no
  * longer than its samples last. Two sample rates, because the estimate's
@@ -187,8 +187,8 @@ air_holds (dp_async_dsss_pool_state_t *p, const air_row_t *w,
   int held[AIR_MAX_K] = { 0 }, n = 0;
   for (size_t i = 0; i < w->rx; i++)
     {
-      async_dsss_receiver_status_t st = dp_async_dsss_pool_status (p, i);
-      if (st.state != ASYNC_DSSS_RX_TRACKING)
+      dp_async_dsss_receiver_status_t st = dp_async_dsss_pool_status (p, i);
+      if (st.state != DP_ASYNC_DSSS_RX_TRACKING)
         continue;
       int k = -1;
       for (int j = 0; j < w->k && k < 0; j++)

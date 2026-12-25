@@ -52,7 +52,7 @@ def _scurve(sps, taus, spacing=0.5):
 
 def _tri_ref(taus, s=0.5):
     # The DLL uses a prompt-normalized power discriminator,
-    # 0.5*(|E|^2 - |L|^2)/|P|^2, clamped to +/-1 (DLL_DISC_CLAMP). Build the
+    # 0.5*(|E|^2 - |L|^2)/|P|^2, clamped to +/-1 (DP_DLL_DISC_CLAMP). Build the
     # reference from the triangular code autocorrelation R(t)=max(0,1-|t|),
     # sampling early/late at +/-spacing and the prompt on-time.
     def acorr(t):

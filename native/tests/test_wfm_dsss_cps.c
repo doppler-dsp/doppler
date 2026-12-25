@@ -17,7 +17,7 @@
  * 243, so either rewrite inside the library turns this red.
  */
 #include "doppler/wfm/wfm_compose.h"
-#include "doppler/wfm/wfm_defaults.h" /* WFM_SOURCE_DEFAULTS */
+#include "doppler/wfm/wfm_defaults.h" /* DP_WFM_SOURCE_DEFAULTS */
 #include "dp_test.h"
 
 #include <stdint.h>
@@ -34,8 +34,8 @@ main (void)
       = { 2700.0, 50.0,   1000.0, 12500.0, 3300.0, 999.7,
           1200.0, 9600.0, 250.0,  4800.0,  700.0,  2400.0 };
 
-  wfm_source_t src = WFM_SOURCE_DEFAULTS;
-  src.type         = WFM_SYNTH_DSSS;
+  dp_wfm_source_t src = DP_WFM_SOURCE_DEFAULTS;
+  src.type         = DP_WFM_SYNTH_DSSS;
 
   size_t n = 0, bad = 0;
   for (size_t a = 0; a < sizeof fss / sizeof *fss; a++)

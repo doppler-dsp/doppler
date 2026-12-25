@@ -106,7 +106,7 @@ def_bank_build (void)
 /* This is a RESAMPLING rule, not a phase-accumulator one, which is why */
 /* it lives here instead of borrowing an NCO conversion.  The boundary  */
 /* is the difference: an NCO phase must stay inside one period, so its  */
-/* conversion SATURATES (nco_phase_units).  A resampler step of one     */
+/* conversion SATURATES (dp_nco_phase_units).  A resampler step of one     */
 /* whole period per tick is not a limit case -- it IS rate == 1 -- and  */
 /* in a phase word that is 0.                                           */
 /*                                                                      */
@@ -149,18 +149,18 @@ resamp_step_inc (double rate, int upsample)
      This used to convert here, through int64_t.  The reasoning was right and
      the location was not: owning a cast locally is what let a second one
      grow beside it in this same file, and that one carried a live defect.
-     See nco_phase_units_mod. */
+     See dp_nco_phase_units_mod. */
   double q = upsample ? 4294967296.0 / rate : rate * 4294967296.0;
-  return nco_phase_units_mod (q);
+  return dp_nco_phase_units_mod (q);
 }
 
 /* `bank_own` is the heap copy this state frees, or NULL to read the shared
    built-in bank. It is freed here on failure. */
-static resamp_state_t *
+static dp_resamp_state_t *
 resamp_create_from_bank (size_t num_phases, size_t num_taps, float *bank_own,
                          double rate)
 {
-  resamp_state_t *s = calloc (1, sizeof (*s));
+  dp_resamp_state_t *s = calloc (1, sizeof (*s));
   if (!s)
     {
       free (bank_own);
@@ -223,7 +223,7 @@ dp_resamp_rate_ok (double rate)
   return rate > 0.0 && isfinite (rate);
 }
 
-resamp_state_t *
+dp_resamp_state_t *
 dp_resamp_create (double rate)
 {
   if (!dp_resamp_rate_ok (rate))
@@ -236,7 +236,7 @@ dp_resamp_create (double rate)
                                   rate);
 }
 
-resamp_state_t *
+dp_resamp_state_t *
 dp_resamp_create_custom (size_t num_phases, size_t num_taps, const float *bank,
                          double rate)
 {
@@ -254,7 +254,7 @@ dp_resamp_create_custom (size_t num_phases, size_t num_taps, const float *bank,
      comparison is in uint64_t because 2^32 does not fit a 32-bit size_t,
      where no count can exceed the cap at all.) */
   if (!num_phases || (num_phases & (num_phases - 1u)) != 0u
-      || (uint64_t)num_phases > RESAMP_MAX_PHASES || !num_taps || !bank
+      || (uint64_t)num_phases > DP_RESAMP_MAX_PHASES || !num_taps || !bank
       || !dp_resamp_rate_ok (rate))
     return NULL;
 
@@ -271,7 +271,7 @@ dp_resamp_create_custom (size_t num_phases, size_t num_taps, const float *bank,
 }
 
 void
-dp_resamp_destroy (resamp_state_t *s)
+dp_resamp_destroy (dp_resamp_state_t *s)
 {
   if (!s)
     return;
@@ -284,7 +284,7 @@ dp_resamp_destroy (resamp_state_t *s)
 }
 
 int
-dp_resamp_set_dbank (resamp_state_t *s, const float *dbank)
+dp_resamp_set_dbank (dp_resamp_state_t *s, const float *dbank)
 {
   /* The second bank is the first bank's shape by definition (its arms are
      read at the same arm the phase word selects), so there is no shape to
@@ -308,13 +308,13 @@ dp_resamp_set_dbank (resamp_state_t *s, const float *dbank)
 }
 
 int
-dp_resamp_has_dbank (const resamp_state_t *s)
+dp_resamp_has_dbank (const dp_resamp_state_t *s)
 {
   return s->dbank != NULL;
 }
 
 void
-dp_resamp_reset (resamp_state_t *s)
+dp_resamp_reset (dp_resamp_state_t *s)
 {
   s->phase      = 0;
   s->ctrl_phase = 0;
@@ -333,7 +333,7 @@ dp_resamp_reset (resamp_state_t *s)
  * decim_iad (num_taps), decim_tfd (num_taps-1 when num_taps>1). */
 
 size_t
-dp_resamp_state_bytes (const resamp_state_t *s)
+dp_resamp_state_bytes (const dp_resamp_state_t *s)
 {
   size_t b = sizeof (dp_state_hdr_t) + sizeof (uint32_t) + sizeof (size_t)
              + 3 * sizeof (uint32_t)
@@ -345,10 +345,10 @@ dp_resamp_state_bytes (const resamp_state_t *s)
 }
 
 void
-dp_resamp_get_state (const resamp_state_t *s, void *blob)
+dp_resamp_get_state (const dp_resamp_state_t *s, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_resamp_state_bytes (s));
-  dp_w_hdr (&w, RESAMP_STATE_MAGIC, RESAMP_STATE_VERSION,
+  dp_w_hdr (&w, DP_RESAMP_STATE_MAGIC, DP_RESAMP_STATE_VERSION,
             dp_resamp_state_bytes (s));
   dp_w_u32 (&w, s->phase);
   dp_w_bytes (&w, &s->delay_head, sizeof (size_t));
@@ -362,10 +362,10 @@ dp_resamp_get_state (const resamp_state_t *s, void *blob)
 }
 
 int
-dp_resamp_set_state (resamp_state_t *s, const void *blob)
+dp_resamp_set_state (dp_resamp_state_t *s, const void *blob)
 {
   int rc = dp_state_validate (blob, dp_resamp_state_bytes (s),
-                              RESAMP_STATE_MAGIC, RESAMP_STATE_VERSION);
+                              DP_RESAMP_STATE_MAGIC, DP_RESAMP_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, dp_resamp_state_bytes (s));
@@ -399,13 +399,13 @@ dp_resamp_set_state (resamp_state_t *s, const void *blob)
 /* ------------------------------------------------------------------ */
 
 double
-dp_resamp_get_rate (const resamp_state_t *s)
+dp_resamp_get_rate (const dp_resamp_state_t *s)
 {
   return s->rate;
 }
 
 int
-dp_resamp_set_rate (resamp_state_t *s, double rate)
+dp_resamp_set_rate (dp_resamp_state_t *s, double rate)
 {
   if (!dp_resamp_rate_ok (rate))
     return DP_ERR_INVALID;
@@ -424,13 +424,13 @@ dp_resamp_set_rate (resamp_state_t *s, double rate)
 }
 
 size_t
-dp_resamp_get_num_phases (const resamp_state_t *s)
+dp_resamp_get_num_phases (const dp_resamp_state_t *s)
 {
   return s->num_phases;
 }
 
 size_t
-dp_resamp_get_num_taps (const resamp_state_t *s)
+dp_resamp_get_num_taps (const dp_resamp_state_t *s)
 {
   return s->num_taps;
 }
@@ -439,7 +439,7 @@ dp_resamp_get_num_taps (const resamp_state_t *s)
    the units of the rate the filter runs at. resamp_build_bank makes the
    length odd, so halflen is exact. */
 static double
-resamp_centre (const resamp_state_t *s)
+resamp_centre (const dp_resamp_state_t *s)
 {
   size_t proto   = (s->num_phases * s->num_taps) | 1u;
   size_t halflen = proto / 2;
@@ -447,7 +447,7 @@ resamp_centre (const resamp_state_t *s)
 }
 
 double
-dp_resamp_get_execute_delay (const resamp_state_t *s)
+dp_resamp_get_execute_delay (const dp_resamp_state_t *s)
 {
   /* Interpolating (rate >= 1) dp_resamp_execute() runs the interpolating
      structure: dp_resamp_get_delay(), centre + 1 input samples. Decimating
@@ -464,7 +464,7 @@ dp_resamp_get_execute_delay (const resamp_state_t *s)
 }
 
 double
-dp_resamp_get_delay (const resamp_state_t *s)
+dp_resamp_get_delay (const dp_resamp_state_t *s)
 {
   /* The prototype's centre (resamp_build_bank makes the length odd, so
      halflen is exact) over the phases, plus the one input the pipeline
@@ -475,7 +475,7 @@ dp_resamp_get_delay (const resamp_state_t *s)
 }
 
 double
-dp_resamp_dc_gain (const resamp_state_t *s)
+dp_resamp_dc_gain (const dp_resamp_state_t *s)
 {
   double sum = 0.0;
   for (size_t t = 0; t < s->num_taps; t++)
@@ -484,19 +484,19 @@ dp_resamp_dc_gain (const resamp_state_t *s)
 }
 
 double
-dp_resamp_get_ctrl_acc (const resamp_state_t *s)
+dp_resamp_get_ctrl_acc (const dp_resamp_state_t *s)
 {
   /* The phase word as a fraction of one input interval: in [0, 1) by
      construction, which is what this accessor has always promised, and
-     which is exactly nco_word_to_norm's range. */
-  return nco_word_to_norm (s->ctrl_phase);
+     which is exactly dp_nco_word_to_norm's range. */
+  return dp_nco_word_to_norm (s->ctrl_phase);
 }
 
 double
-dp_resamp_get_ctrl_lead (const resamp_state_t *s)
+dp_resamp_get_ctrl_lead (const dp_resamp_state_t *s)
 {
   return (double)s->ctrl_debt - (double)s->ctrl_ahead
-         + nco_word_to_norm (s->ctrl_phase);
+         + dp_nco_word_to_norm (s->ctrl_phase);
 }
 
 /* ------------------------------------------------------------------ */
@@ -520,7 +520,7 @@ static inline float _Complex dot_cf32 (const float _Complex *w, const float *h,
 /* ------------------------------------------------------------------ */
 
 static inline void
-dl_push (resamp_state_t *s, float _Complex x)
+dl_push (dp_resamp_state_t *s, float _Complex x)
 {
   s->delay_head               = (s->delay_head - 1) & s->delay_mask;
   s->delay_buf[s->delay_head] = x;
@@ -528,15 +528,15 @@ dl_push (resamp_state_t *s, float _Complex x)
 }
 
 static inline const float _Complex *
-dl_ptr (const resamp_state_t *s)
+dl_ptr (const dp_resamp_state_t *s)
 {
   return &s->delay_buf[s->delay_head];
 }
 
-static inline size_t get_arm (const resamp_state_t *s, uint32_t ph);
+static inline size_t get_arm (const dp_resamp_state_t *s, uint32_t ph);
 
 static inline const float *
-get_branch (const resamp_state_t *s, uint32_t ph)
+get_branch (const dp_resamp_state_t *s, uint32_t ph)
 {
   return &s->bank[get_arm (s, ph) * s->num_taps];
 }
@@ -544,7 +544,7 @@ get_branch (const resamp_state_t *s, uint32_t ph)
 /* The arm the phase word selects: one index, read by the bank and by the
    second bank alike, so a pair is always one timing hypothesis. */
 static inline size_t
-get_arm (const resamp_state_t *s, uint32_t ph)
+get_arm (const dp_resamp_state_t *s, uint32_t ph)
 {
   /* num_phases == 1 gives log2_phases == 0, and `ph >> 32` on a uint32_t is
      UNDEFINED (C99 6.5.7p3) -- x86 masks the count to 5 bits, so it
@@ -571,7 +571,7 @@ get_arm (const resamp_state_t *s, uint32_t ph)
 /* ------------------------------------------------------------------ */
 
 static size_t
-interp_execute (resamp_state_t *s, const float _Complex *in, size_t num_in,
+interp_execute (dp_resamp_state_t *s, const float _Complex *in, size_t num_in,
                 float _Complex *out, size_t max_out)
 {
   size_t   xi = 0, oi = 0;
@@ -601,7 +601,7 @@ interp_execute (resamp_state_t *s, const float _Complex *in, size_t num_in,
 /* ------------------------------------------------------------------ */
 
 size_t
-dp_resamp_interp_inputs_needed (const resamp_state_t *s, size_t max_out)
+dp_resamp_interp_inputs_needed (const dp_resamp_state_t *s, size_t max_out)
 {
   /* Overflows in max_out ticks from the current phase: the high 32 bits of
      (phase + max_out * phase_inc), computed in 64-bit so it can't wrap. */
@@ -615,7 +615,7 @@ dp_resamp_interp_inputs_needed (const resamp_state_t *s, size_t max_out)
 }
 
 size_t
-dp_resamp_interp_fill (resamp_state_t *s, const float _Complex *in,
+dp_resamp_interp_fill (dp_resamp_state_t *s, const float _Complex *in,
                        float _Complex *out, size_t max_out)
 {
   size_t   xi = 0;
@@ -648,7 +648,7 @@ dp_resamp_interp_fill (resamp_state_t *s, const float _Complex *in,
 /* ------------------------------------------------------------------ */
 
 static size_t
-decim_execute (resamp_state_t *s, const float _Complex *in, size_t num_in,
+decim_execute (dp_resamp_state_t *s, const float _Complex *in, size_t num_in,
                float _Complex *out, size_t max_out)
 {
   size_t          oi = 0;
@@ -748,7 +748,7 @@ __declspec (noinline)
 __attribute__ ((noinline))
 #endif
 static size_t
-decim_run_19 (resamp_state_t *s, float *re, float *im,
+decim_run_19 (dp_resamp_state_t *s, float *re, float *im,
               const float _Complex *in, size_t num_in, float _Complex *out,
               size_t max_out)
 {
@@ -814,7 +814,7 @@ decim_run_19 (resamp_state_t *s, float *re, float *im,
 }
 
 static size_t
-decim_execute_19 (resamp_state_t *s, const float _Complex *in, size_t num_in,
+decim_execute_19 (dp_resamp_state_t *s, const float _Complex *in, size_t num_in,
                   float _Complex *out, size_t max_out)
 {
   enum
@@ -841,7 +841,7 @@ decim_execute_19 (resamp_state_t *s, const float _Complex *in, size_t num_in,
 /* ------------------------------------------------------------------ */
 
 size_t
-dp_resamp_execute (resamp_state_t *s, const float _Complex *in, size_t num_in,
+dp_resamp_execute (dp_resamp_state_t *s, const float _Complex *in, size_t num_in,
                    float _Complex *out, size_t max_out)
 {
   if (s->upsample)
@@ -886,7 +886,7 @@ dp_resamp_execute (resamp_state_t *s, const float _Complex *in, size_t num_in,
  */
 
 static inline size_t
-ctrl_push_impl (resamp_state_t *s, float _Complex x, double ctrl,
+ctrl_push_impl (dp_resamp_state_t *s, float _Complex x, double ctrl,
                 float _Complex *out, size_t max_out, double *pos,
                 size_t call_idx, int *took, float _Complex *dout,
                 uint32_t *arm)
@@ -898,8 +898,8 @@ ctrl_push_impl (resamp_state_t *s, float _Complex x, double ctrl,
      up as exactly one sample of group delay between this entry point and
      the block form, which loads only inside its load branch. */
   double delta = s->rate + ctrl;
-  if (!(delta > RESAMP_CTRL_RATE_MIN))
-    delta = RESAMP_CTRL_RATE_MIN;
+  if (!(delta > DP_RESAMP_CTRL_RATE_MIN))
+    delta = DP_RESAMP_CTRL_RATE_MIN;
 
   /* Input intervals per output, split into whole and fractional parts by
      ONE conversion.  Folding two quantities separately and adding the words
@@ -925,7 +925,7 @@ ctrl_push_impl (resamp_state_t *s, float _Complex x, double ctrl,
      window was delta in (1.0, 1.0 + ~1.16e-10], and a Doppler ramp through
      zero sweeps a receiver's composite rate straight across it -- which is
      what cost async_dsss_receiver_415_demo its lock at closest approach. */
-  uint32_t frac = nco_norm_phase_to_word (t_in);
+  uint32_t frac = dp_nco_norm_phase_to_word (t_in);
   uint32_t skip = whole >= 4294967295.0 ? 0xFFFFFFFFu : (uint32_t)whole;
 
   int    offered = 1; /* the caller's sample, not yet loaded */
@@ -950,7 +950,7 @@ ctrl_push_impl (resamp_state_t *s, float _Complex x, double ctrl,
              accumulator already holds the fraction, so this is a read, not a
              second accumulator. */
           if (pos)
-            pos[n] = (double)call_idx - 1.0 + nco_word_to_norm (s->ctrl_phase);
+            pos[n] = (double)call_idx - 1.0 + dp_nco_word_to_norm (s->ctrl_phase);
           /* The pair: the second bank's arm at the SAME arm index over the
              SAME delay line, so y and dy are one timing hypothesis. y is
              computed exactly as the unpaired call computes it. */
@@ -1018,14 +1018,14 @@ ctrl_push_impl (resamp_state_t *s, float _Complex x, double ctrl,
 }
 
 size_t
-dp_resamp_execute_ctrl_push (resamp_state_t *s, float _Complex x, double ctrl,
+dp_resamp_execute_ctrl_push (dp_resamp_state_t *s, float _Complex x, double ctrl,
                              float _Complex *out, size_t max_out)
 {
   return ctrl_push_impl (s, x, ctrl, out, max_out, NULL, 0, NULL, NULL, NULL);
 }
 
 size_t
-dp_resamp_execute_ctrl_push_pos (resamp_state_t *s, float _Complex x,
+dp_resamp_execute_ctrl_push_pos (dp_resamp_state_t *s, float _Complex x,
                                  double ctrl, float _Complex *out, double *pos,
                                  size_t max_out)
 {
@@ -1033,7 +1033,7 @@ dp_resamp_execute_ctrl_push_pos (resamp_state_t *s, float _Complex x,
 }
 
 size_t
-dp_resamp_execute_ctrl_push_pair (resamp_state_t *s, float _Complex x,
+dp_resamp_execute_ctrl_push_pair (dp_resamp_state_t *s, float _Complex x,
                                   double ctrl, float _Complex *out,
                                   float _Complex *dout, uint32_t *arm,
                                   size_t max_out)
@@ -1047,7 +1047,7 @@ dp_resamp_execute_ctrl_push_pair (resamp_state_t *s, float _Complex x,
 /* ------------------------------------------------------------------ */
 
 size_t
-dp_resamp_execute_ctrl (resamp_state_t *s, const float _Complex *in,
+dp_resamp_execute_ctrl (dp_resamp_state_t *s, const float _Complex *in,
                         const double *ctrl, size_t num_in, float _Complex *out,
                         size_t max_out)
 {
@@ -1066,7 +1066,7 @@ dp_resamp_execute_ctrl (resamp_state_t *s, const float _Complex *in,
 }
 
 size_t
-dp_resamp_execute_ctrl_pos (resamp_state_t *s, const float _Complex *in,
+dp_resamp_execute_ctrl_pos (dp_resamp_state_t *s, const float _Complex *in,
                             const double *ctrl, size_t num_in,
                             float _Complex *out, double *pos, size_t max_out)
 {
@@ -1085,7 +1085,7 @@ dp_resamp_execute_ctrl_pos (resamp_state_t *s, const float _Complex *in,
 }
 
 size_t
-dp_resamp_execute_ctrl_pair (resamp_state_t *s, const float _Complex *in,
+dp_resamp_execute_ctrl_pair (dp_resamp_state_t *s, const float _Complex *in,
                              const double *ctrl, size_t num_in,
                              float _Complex *out, float _Complex *dout,
                              uint32_t *arm, size_t max_out)
@@ -1105,7 +1105,7 @@ dp_resamp_execute_ctrl_pair (resamp_state_t *s, const float _Complex *in,
 }
 
 size_t
-dp_resamp_consumed (const resamp_state_t *s)
+dp_resamp_consumed (const dp_resamp_state_t *s)
 {
   return s->consumed;
 }

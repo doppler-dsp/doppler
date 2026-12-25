@@ -3,7 +3,7 @@
  * @brief A frame's bit layout, held as an object so Python can describe one.
  *
  * This is the RECEIVE half of the frame story. A frame description
- * (`wfm_frame_desc_t`, `wfm/wfm_frame.h`) is what a generator builds a frame
+ * (`dp_wfm_frame_desc_t`, `wfm/wfm_frame.h`) is what a generator builds a frame
  * from and what `dp_wfm_frame_desc_crc_ok()` scores a received one against,
  * and until now only C could hold one — so `ber`'s frame meter, which exists
  * precisely to turn CRC outcomes into an exact error-rate interval, had no
@@ -85,9 +85,9 @@ typedef struct {
         two produce the same kind of thing and share every method below. Its `bits`
         pointers address the owned copies, never the caller's arrays: a Python
         buffer is released the moment the call that supplied it returns. */
-    wfm_frame_desc_t d;
+    dp_wfm_frame_desc_t d;
     /** The general layout, derived at build. */
-    wfm_frame_desc_layout_t dl;
+    dp_wfm_frame_desc_layout_t dl;
     /** What the last dp_frame_deframe() found, summed across the stages it
         reversed. Read-backs rather than a returned record: the call hands
         back BITS, and jm binds one return value. `rx_checked == 0` means
@@ -106,7 +106,7 @@ typedef struct {
         its stages: margin being spent, which a CRC alone cannot show. */
     int rx_symbols;
     /** Owned copies of every literal field; NULL for a generated kind. */
-    uint8_t *own[WFM_FRAME_MAX_FIELDS];
+    uint8_t *own[DP_WFM_FRAME_MAX_FIELDS];
     /** One materialised frame, built at create (configured) or at `build()`
         (described) — which is also the proof the description CAN be
         materialised. `bits()` repeats this rather than regenerating, so every
@@ -132,7 +132,7 @@ typedef struct {
  * @brief Create a frame instance.
  *
  * Three fields as bits, each optional, and the CRC. An omitted field is
- * absent, which is `wfm_seq_t`'s own spelling of absence (a zero length).
+ * absent, which is `dp_wfm_seq_t`'s own spelling of absence (a zero length).
  *
  * @param preamble      Preamble bits, one per element, each 0 or 1; may be
  *                      empty. A repeated preamble is repeated in its bits.
@@ -354,9 +354,9 @@ int dp_frame_add_field(dp_frame_state_t *state, const char *name, const uint8_t 
  * `wfm/wfm_frame.h`.
  *
  * @param state        A frame from @ref dp_frame_create_desc.
- * @param kind         stage kind: a @ref wfm_stage_kind_t value
+ * @param kind         stage kind: a @ref dp_wfm_stage_kind_t value
  *                     (0=crc16…4=interleave), or a caller's own from
- *                     `WFM_STAGE_USER` (0x1000) up, whose kernel then
+ *                     `DP_WFM_STAGE_USER` (0x1000) up, whose kernel then
  *                     has to reach the assembler through its ops table.
  * @param first_field  First field covered.
  * @param n_fields     Fields covered; 0 = the stage does not run.
@@ -489,7 +489,7 @@ int dp_frame_field_index(dp_frame_state_t *state, const char *name);
  *
  * @param state  the frame.
  * @param index  the field to name.
- * @param name   the new name; truncated at `WFM_FRAME_NAME_MAX - 1`.
+ * @param name   the new name; truncated at `DP_WFM_FRAME_NAME_MAX - 1`.
  * @return 0, or -1 on NULL, an out-of-range @p index, a name another field
  *         already carries, or once the frame is built. It is a command
  *         rather than a query, so the Python binding raises `ValueError`
@@ -522,7 +522,7 @@ int dp_frame_name_field(dp_frame_state_t *state, uint32_t index, const char *nam
  * @param name   the field's name, or NULL for anonymous.
  * @param bits   its length, which its stage decides and the caller states.
  * @return The new field's index, or -1 on NULL @p state, a built frame, a
- *         zero @p bits, a full description (`WFM_FRAME_MAX_FIELDS`) or a
+ *         zero @p bits, a full description (`DP_WFM_FRAME_MAX_FIELDS`) or a
  *         name another field already carries.
  *
  * @code
@@ -543,7 +543,7 @@ int dp_frame_add_derived(dp_frame_state_t *state, const char *name, size_t bits)
  * chunk per frame. Returns its index; -1 in C, `ValueError` from Python.
  *
  * The object spelling of the Field text `data:LEN`, and the same field:
- * a @ref WFM_SEQ_DATA sequence of length @p len, which is exactly what
+ * a @ref DP_WFM_SEQ_DATA sequence of length @p len, which is exactly what
  * `dp_wfm_field_parse("data:LEN")` produces for a scene's or the CLI's
  * frame. The description knows the field's length and never its bits:
  * a transmitter draws them from its data source at each frame (a source's
@@ -560,7 +560,7 @@ int dp_frame_add_derived(dp_frame_state_t *state, const char *name, size_t bits)
  * @param name   The field's name, or NULL/"" for anonymous; a name another
  *               field carries is refused.
  * @param len    Bits per frame, `LEN` in `data:LEN`: from 1 to
- *               @ref WFM_FIELD_MAX_BITS, the bound the Field grammar puts
+ *               @ref DP_WFM_FIELD_MAX_BITS, the bound the Field grammar puts
  *               on the text form.
  * @return The new field's index, or -1 if @p len is out of range, the
  *         description is full or already built, or the name is taken.
@@ -649,7 +649,7 @@ typedef struct {
     uint32_t ok;        /**< how many came out good                        */
     uint32_t corrected; /**< how many needed and received repair           */
     uint32_t symbols;   /**< symbol errors repaired                        */
-} frame_check_t;
+} dp_frame_check_t;
 
 /**
  * @brief Undo the description's stages over a received frame, and report.
@@ -704,7 +704,7 @@ typedef struct {
  *
  * @endcode
  */
-frame_check_t dp_frame_check(dp_frame_state_t *state, const uint8_t *rx_bits, size_t rx_bits_len);
+dp_frame_check_t dp_frame_check(dp_frame_state_t *state, const uint8_t *rx_bits, size_t rx_bits_len);
 
 /**
  * @brief Undo this description's stages over a received frame — DEFRAME it.
@@ -722,7 +722,7 @@ frame_check_t dp_frame_check(dp_frame_state_t *state, const uint8_t *rx_bits, si
  *
  * The verdict comes back as read-backs (`ok`, `units`, `checked`,
  * `symbols`), not as a return value, since the return is the bits. Read
- * them exactly as @ref frame_check_t's, including the distinction that
+ * them exactly as @ref dp_frame_check_t's, including the distinction that
  * matters most: `checked == 0` says the description carries no reversible
  * stage at all, which is a different fact from a check that failed.
  *

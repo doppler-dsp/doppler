@@ -44,7 +44,7 @@ extern "C" {
  */
 typedef struct
 {
-  conv_code_t code;   /**< The code decoded; a copy taken at create.  */
+  dp_conv_code_t code;   /**< The code decoded; a copy taken at create.  */
   size_t      depth;  /**< Traceback depth, in information bits.       */
   uint32_t    nstate; /**< Trellis states, `2^(k-1)`.                  */
 
@@ -97,8 +97,8 @@ typedef struct
  *
  * @param poly      Generator polynomials, one per output. The array IS the
  *                  code; `poly_len` gives `n`.
- * @param poly_len  Number of polynomials, 1 to `CONV_N_MAX`.
- * @param k         Constraint length, 2 to `CONV_K_MAX` (default: 7); every
+ * @param poly_len  Number of polynomials, 1 to `DP_CONV_N_MAX`.
+ * @param k         Constraint length, 2 to `DP_CONV_K_MAX` (default: 7); every
  *                  polynomial must fit in @p k bits and be non-zero.
  * @param invert    Bitmask over outputs: bit @c j set means output @c j is
  *                  transmitted inverted (default: 0; CCSDS sets bit 1).
@@ -107,7 +107,7 @@ typedef struct
  *                  (default: 0). Must be the encoder's.
  * @param punct_mask    Bit `i * n + j` marks output `j` of input `i` of the
  *                  period as transmitted (default: 0). Must be the
- *                  encoder's; see @ref conv_code_t.
+ *                  encoder's; see @ref dp_conv_code_t.
  * @return Heap-allocated state, or NULL for an invalid code (see
  *         dp_conv_code_valid()), @p depth 0, or allocation failure.
  * @note Caller must call dp_viterbi_destroy() when done.
@@ -204,7 +204,7 @@ size_t dp_viterbi_decode(dp_viterbi_state_t *state, const float *in, size_t n_in
 /* ── hand-owned: the surface jm does not declare ───────────────────────────
  *
  * jm declares the lifecycle and `decode` from objects/viterbi.toml. What
- * follows is this component's own C API — the conv_code_t constructor its
+ * follows is this component's own C API — the dp_conv_code_t constructor its
  * internal callers use, node synchronization, and the state triplet (which
  * is hand-written per docs/design/state-serialization.md; the manifest's
  * `serializable` flag generates the PYTHON side over it).
@@ -215,7 +215,7 @@ size_t dp_viterbi_decode(dp_viterbi_state_t *state, const float *in, size_t n_in
  *
  * The declared `dp_viterbi_create` takes the polynomials directly, because a
  * struct pointer is not expressible in a manifest. Callers that already hold
- * a @ref conv_code_t — the CCSDS configuration, the validators — use this.
+ * a @ref dp_conv_code_t — the CCSDS configuration, the validators — use this.
  *
  * @param c      The code. Copied, so the caller's may be temporary.
  * @param depth  Traceback depth in input bits. A decision is emitted only
@@ -228,14 +228,14 @@ size_t dp_viterbi_decode(dp_viterbi_state_t *state, const float *in, size_t n_in
  * @return       The decoder, or NULL if @p c is invalid, @p depth is 0, or
  *               allocation failed.
  */
-dp_viterbi_state_t *dp_viterbi_create_code (const conv_code_t *c, size_t depth);
+dp_viterbi_state_t *dp_viterbi_create_code (const dp_conv_code_t *c, size_t depth);
 
 /**
  * @brief The code this decoder was built for.
  * @param s  Must be non-NULL.
  * @return Pointer to the decoder's own copy; valid until @p s is destroyed.
  */
-const conv_code_t *dp_viterbi_code (const dp_viterbi_state_t *s);
+const dp_conv_code_t *dp_viterbi_code (const dp_viterbi_state_t *s);
 
 /**
  * @brief Its traceback depth, in input bits.
@@ -277,7 +277,7 @@ typedef struct
                          fewer than the window — see
                          @ref dp_node_sync_scored_symbols               */
   size_t   margin;  /**< `next - errors`; 0 when nothing separated   */
-} node_sync_t;
+} dp_node_sync_t;
 
 /**
  * @brief Score the alignment as given: decode, re-encode, count
@@ -359,7 +359,7 @@ size_t dp_node_sync_scored_symbols (const dp_viterbi_state_t *v, size_t n_llr);
  *               untouched — when the window is too short.
  *
  * @code
- * node_sync_t ns;
+ * dp_node_sync_t ns;
  * if (dp_node_sync_scan (v, llr, 1000, &ns) && ns.margin > 100)
  *   {
  *     dp_viterbi_reset (v);
@@ -368,7 +368,7 @@ size_t dp_node_sync_scored_symbols (const dp_viterbi_state_t *v, size_t n_llr);
  * @endcode
  */
 int dp_node_sync_scan (dp_viterbi_state_t *v, const float *llr, size_t n_llr,
-                    node_sync_t *out);
+                    dp_node_sync_t *out);
 
 /* ── the state bytes interface ───────────────────────────────────────────
  *
@@ -381,9 +381,9 @@ int dp_node_sync_scan (dp_viterbi_state_t *v, const float *llr, size_t n_llr,
  */
 
 /** @brief Blob type tag: "VTRB". */
-#define VITERBI_STATE_MAGIC DP_FOURCC ('V', 'T', 'R', 'B')
+#define DP_VITERBI_STATE_MAGIC DP_FOURCC ('V', 'T', 'R', 'B')
 /** @brief Blob format version. */
-#define VITERBI_STATE_VERSION 2u
+#define DP_VITERBI_STATE_VERSION 2u
 
 /**
  * @brief Bytes @ref dp_viterbi_get_state writes: envelope, code identity,

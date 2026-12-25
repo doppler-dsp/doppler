@@ -94,19 +94,19 @@ test_blue_format_codes (void)
     char             mode, elem;
     size_t           bytes;
   } table[] = {
-    { CI8, 'C', 'B', 2 },
-    { CI16, 'C', 'I', 4 },
-    { CI32, 'C', 'L', 8 },
-    { CF32, 'C', 'F', 8 },
-    { CF64, 'C', 'D', 16 },
+    { DP_CI8, 'C', 'B', 2 },
+    { DP_CI16, 'C', 'I', 4 },
+    { DP_CI32, 'C', 'L', 8 },
+    { DP_CF32, 'C', 'F', 8 },
+    { DP_CF64, 'C', 'D', 16 },
     /* The scalar half of the mode axis: same five element encodings, one
        component instead of two, so each is exactly half the bytes
        (doppler#1032). */
-    { SI8, 'S', 'B', 1 },
-    { SI16, 'S', 'I', 2 },
-    { SI32, 'S', 'L', 4 },
-    { SF32, 'S', 'F', 4 },
-    { SF64, 'S', 'D', 8 },
+    { DP_SI8, 'S', 'B', 1 },
+    { DP_SI16, 'S', 'I', 2 },
+    { DP_SI32, 'S', 'L', 4 },
+    { DP_SF32, 'S', 'F', 4 },
+    { DP_SF64, 'S', 'D', 8 },
   };
 
   for (size_t i = 0; i < sizeof table / sizeof table[0]; i++)
@@ -131,10 +131,10 @@ test_blue_format_codes (void)
   DP_CHECK (dp_sample_size ((dp_sample_type_t)0) == 0);
 
   /* Every scalar format is exactly half its complex twin. */
-  DP_CHECK (dp_sample_size (SF32) * 2u == dp_sample_size (CF32));
-  DP_CHECK (dp_sample_size (SI8) * 2u == dp_sample_size (CI8));
-  DP_CHECK (dp_format_components (SF32) == 1u);
-  DP_CHECK (dp_format_components (CF32) == 2u);
+  DP_CHECK (dp_sample_size (DP_SF32) * 2u == dp_sample_size (DP_CF32));
+  DP_CHECK (dp_sample_size (DP_SI8) * 2u == dp_sample_size (DP_CI8));
+  DP_CHECK (dp_format_components (DP_SF32) == 1u);
+  DP_CHECK (dp_format_components (DP_CF32) == 2u);
   /* An unknown code has no component count either -- 0 is distinguishable
      from both 1 and 2, which is why it is not defaulted to complex. */
   DP_CHECK (dp_format_components ((dp_sample_type_t)DP_FMT ('V', 'F')) == 0u);
@@ -142,11 +142,11 @@ test_blue_format_codes (void)
   /* Full scale is a property of the ELEMENT, so a scalar format and its
      complex twin agree: the divisor that puts an integer format on the same
      footing as a float one does not care how many components a sample has. */
-  DP_CHECK (dp_format_full_scale (SI8) == dp_format_full_scale (CI8));
-  DP_CHECK (dp_format_full_scale (SI16) == dp_format_full_scale (CI16));
-  DP_CHECK (dp_format_full_scale (SI32) == dp_format_full_scale (CI32));
-  DP_CHECK (dp_format_full_scale (SF32) == 1.0);
-  DP_CHECK (dp_format_full_scale (SF64) == 1.0);
+  DP_CHECK (dp_format_full_scale (DP_SI8) == dp_format_full_scale (DP_CI8));
+  DP_CHECK (dp_format_full_scale (DP_SI16) == dp_format_full_scale (DP_CI16));
+  DP_CHECK (dp_format_full_scale (DP_SI32) == dp_format_full_scale (DP_CI32));
+  DP_CHECK (dp_format_full_scale (DP_SF32) == 1.0);
+  DP_CHECK (dp_format_full_scale (DP_SF64) == 1.0);
   DP_CHECK (dp_format_full_scale ((dp_sample_type_t)DP_FMT ('V', 'F')) == 0.0);
 }
 
@@ -161,9 +161,9 @@ test_frame_kinds (void)
 
   DP_CHECK (dp_element_size (DP_KIND_TLM, (dp_sample_type_t)0) == 16);
   /* The format field is ignored for a TLM frame rather than consulted. */
-  DP_CHECK (dp_element_size (DP_KIND_TLM, CF64) == 16);
+  DP_CHECK (dp_element_size (DP_KIND_TLM, DP_CF64) == 16);
   DP_CHECK (dp_element_size (DP_KIND_IQ, (dp_sample_type_t)0) == 0);
-  DP_CHECK (dp_element_size ((dp_frame_kind_t)99, CF64) == 0);
+  DP_CHECK (dp_element_size ((dp_frame_kind_t)99, DP_CF64) == 0);
 
   printf ("-- end of stream is a kind too, and carries nothing\n");
 
@@ -171,7 +171,7 @@ test_frame_kinds (void)
      element size is asking the wrong question and gets 0 rather than a
      plausible number. */
   DP_CHECK (dp_element_size (DP_KIND_EOS, (dp_sample_type_t)0) == 0);
-  DP_CHECK (dp_element_size (DP_KIND_EOS, CF64) == 0);
+  DP_CHECK (dp_element_size (DP_KIND_EOS, DP_CF64) == 0);
 
   /* A KIND rather than a flag, and the numbering is part of the wire
      contract: a receiver validates `flags` against DP_FLAG_KNOWN and
@@ -235,7 +235,7 @@ test_frame_kinds (void)
   /* Naming a sample type. The header says format is 0 for an ending; that
      claim is only worth making if something enforces it. */
   bad        = e;
-  bad.format = (uint16_t)CF64;
+  bad.format = (uint16_t)DP_CF64;
   memset (buf, 0, sizeof buf);
   memcpy (buf, &bad, sizeof bad);
   DP_CHECK_MSG (
@@ -288,10 +288,10 @@ test_mean_power (void)
   /* A unit-magnitude complex value is full scale in every format, so all
      five must report 1.0 -- that IS the normalisation's contract. */
   double _Complex cf64[4] = { 1, I, -1, -I };
-  DP_CHECK (dp_near (dp_mean_power (CF64, cf64, 4), 1.0, 1e-12));
+  DP_CHECK (dp_near (dp_mean_power (DP_CF64, cf64, 4), 1.0, 1e-12));
 
   float _Complex cf32[4] = { 1, I, -1, -I };
-  DP_CHECK (dp_near (dp_mean_power (CF32, cf32, 4), 1.0, 1e-6));
+  DP_CHECK (dp_near (dp_mean_power (DP_CF32, cf32, 4), 1.0, 1e-6));
 
   /* For an integer format the code whose magnitude IS full scale is the
      NEGATIVE extreme: full scale is 2^(N-1) and the positive extreme is
@@ -302,28 +302,28 @@ test_mean_power (void)
      get away with only because the shortfall (2^-31) hid under the
      tolerance. */
   int8_t ci8[4] = { INT8_MIN, 0, 0, INT8_MIN };
-  DP_CHECK (dp_near (dp_mean_power (CI8, ci8, 2), 1.0, 1e-9));
+  DP_CHECK (dp_near (dp_mean_power (DP_CI8, ci8, 2), 1.0, 1e-9));
 
   int16_t ci16[4] = { INT16_MIN, 0, 0, INT16_MIN };
-  DP_CHECK (dp_near (dp_mean_power (CI16, ci16, 2), 1.0, 1e-9));
+  DP_CHECK (dp_near (dp_mean_power (DP_CI16, ci16, 2), 1.0, 1e-9));
 
   int32_t ci32[4] = { INT32_MIN, 0, 0, INT32_MIN };
-  DP_CHECK (dp_near (dp_mean_power (CI32, ci32, 2), 1.0, 1e-9));
+  DP_CHECK (dp_near (dp_mean_power (DP_CI32, ci32, 2), 1.0, 1e-9));
 
   /* Half scale is a quarter of the power, in the format that quantises --
      and EXACTLY a quarter, because full scale is a power of two. Under a
      full scale of 32767 this is 0.2500153, so the tight tolerance is what
      pins the convention rather than merely tolerating it. */
   int16_t half[2] = { 16384, 0 };
-  DP_CHECK (dp_near (dp_mean_power (CI16, half, 1), 0.25, 1e-12));
+  DP_CHECK (dp_near (dp_mean_power (DP_CI16, half, 1), 0.25, 1e-12));
 
   /* Both components count: I and Q at full scale is 2.0, not 1.0. */
   double _Complex both[1] = { 1 + 1 * I };
-  DP_CHECK (dp_near (dp_mean_power (CF64, both, 1), 2.0, 1e-12));
+  DP_CHECK (dp_near (dp_mean_power (DP_CF64, both, 1), 2.0, 1e-12));
 
   /* Nothing to measure, nothing to crash on. */
-  DP_CHECK (dp_mean_power (CF64, NULL, 4) == 0.0);
-  DP_CHECK (dp_mean_power (CF64, cf64, 0) == 0.0);
+  DP_CHECK (dp_mean_power (DP_CF64, NULL, 4) == 0.0);
+  DP_CHECK (dp_mean_power (DP_CF64, cf64, 0) == 0.0);
   DP_CHECK (dp_mean_power ((dp_sample_type_t)0, cf64, 4) == 0.0);
 }
 
@@ -360,7 +360,7 @@ build_frame_of (char *buf, size_t cap, dp_frame_kind_t kind,
 static size_t
 build_frame (char *buf, size_t cap, size_t nsamples)
 {
-  return build_frame_of (buf, cap, DP_KIND_IQ, CF64, nsamples);
+  return build_frame_of (buf, cap, DP_KIND_IQ, DP_CF64, nsamples);
 }
 
 static void
@@ -487,9 +487,9 @@ test_frame_parse_wrapping_count (void)
   {
     dp_frame_kind_t  kind;
     dp_sample_type_t format;
-  } classes[] = { { DP_KIND_IQ, CI8 },  { DP_KIND_IQ, CI16 },
-                  { DP_KIND_IQ, CI32 }, { DP_KIND_IQ, CF32 },
-                  { DP_KIND_IQ, CF64 }, { DP_KIND_TLM, (dp_sample_type_t)0 } };
+  } classes[] = { { DP_KIND_IQ, DP_CI8 },  { DP_KIND_IQ, DP_CI16 },
+                  { DP_KIND_IQ, DP_CI32 }, { DP_KIND_IQ, DP_CF32 },
+                  { DP_KIND_IQ, DP_CF64 }, { DP_KIND_TLM, (dp_sample_type_t)0 } };
   enum
   {
     N = 512
@@ -564,7 +564,7 @@ test_argument_guards (void)
             == NULL);
   DP_CHECK (dp_pub_create ("nats://127.0.0.1:4222/x", (dp_sample_type_t)1)
             == NULL); /* v1's CF64 is not a v2 format */
-  DP_CHECK (dp_pub_create (NULL, CF64) == NULL);
+  DP_CHECK (dp_pub_create (NULL, DP_CF64) == NULL);
   DP_CHECK (dp_sub_create (NULL) == NULL);
 
   double _Complex x[2] = { 1, 2 };
@@ -666,7 +666,7 @@ ra_chunk (uint64_t seq, unsigned pub, uint32_t idx)
   memset (&c, 0, sizeof c);
   c.hdr.magic = DP_STREAM_MAGIC;
   memcpy (c.hdr.data_rep, dp_host_rep (), 4);
-  c.hdr.format       = (uint16_t)CF32;
+  c.hdr.format       = (uint16_t)DP_CF32;
   c.hdr.kind         = (uint16_t)DP_KIND_IQ;
   c.hdr.version      = DP_WIRE_VERSION;
   c.hdr.flags        = DP_FLAG_CHUNKED;
@@ -913,7 +913,7 @@ test_reasm_another_streams_frame_spares_it (void)
   tlm.flags       = 0;
   dp_reasm_unchunked (&r, &tlm);
   dp_header_t cf64 = c0.hdr;
-  cf64.format      = (uint16_t)CF64;
+  cf64.format      = (uint16_t)DP_CF64;
   cf64.flags       = 0;
   dp_reasm_unchunked (&r, &cf64);
   DP_CHECK (r.stats.abandoned == 0);

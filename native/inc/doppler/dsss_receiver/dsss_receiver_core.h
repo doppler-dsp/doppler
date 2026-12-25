@@ -23,7 +23,7 @@
  *     tail** of the same `steps()` call is handed straight to them — no
  *     samples are dropped at the transition.
  *   - **tracking** (`tracking() == 1`): samples are first derotated by a
- *     pre-despread carrier loop (`costas_wipeoff`/`costas_update`, one
+ *     pre-despread carrier loop (`dp_costas_wipeoff`/`dp_costas_update`, one
  *     update per code period, `bn_fll`-assisted -- removes BULK Doppler
  *     and its RATE OF CHANGE before the code loop ever sees it; a fixed/
  *     bounded residual alone is fine downstream-only, per
@@ -189,18 +189,18 @@ extern "C"
    * physical parameters are required). */
   /** @brief Pre-despread carrier loop's PLL noise bandwidth, normalized to
    *  its once-per-code-period update rate. */
-#define DSSS_RX_BN_CARRIER 0.01
+#define DP_DSSS_RX_BN_CARRIER 0.01
   /** @brief Pre-despread carrier loop's FLL-assist bandwidth, normalized to
    *  its once-per-code-period update rate. */
-#define DSSS_RX_BN_FLL 0.03
+#define DP_DSSS_RX_BN_FLL 0.03
   /** @brief The demodulator's carrier loop noise bandwidth, cycles per
    *  symbol, as this receiver builds its MpskReceiver. */
-#define DSSS_RX_DEMOD_BN_CARRIER 0.01
+#define DP_DSSS_RX_DEMOD_BN_CARRIER 0.01
   /** @brief The demodulator's timing loop noise bandwidth, cycles per
    *  symbol, as this receiver builds its MpskReceiver. */
-#define DSSS_RX_DEMOD_BN_TIMING 0.005
+#define DP_DSSS_RX_DEMOD_BN_TIMING 0.005
   /** @brief The damping of both the demodulator's loops. */
-#define DSSS_RX_DEMOD_ZETA 0.707
+#define DP_DSSS_RX_DEMOD_ZETA 0.707
 
   /**
    * @brief Create a DSSS receiver in the searching state.
@@ -216,8 +216,8 @@ extern "C"
    * stable loop bandwidth for a one-update-per-code-epoch geometry, not
    * `dp_dll_create()`'s own default of 0.01, which this story found unstable
    * here) and `zeta=0.707`, `spacing=0.5`; `MpskReceiver` always uses
-   * `pulse=iandd`, DSSS_RX_DEMOD_BN_CARRIER, DSSS_RX_DEMOD_BN_TIMING,
-   * DSSS_RX_DEMOD_ZETA and
+   * `pulse=iandd`, DP_DSSS_RX_DEMOD_BN_CARRIER, DP_DSSS_RX_DEMOD_BN_TIMING,
+   * DP_DSSS_RX_DEMOD_ZETA and
    * `lock_thresh=0.3` — this story's own validated values throughout. It
    * also passed `acq_to_track=1` and `warmup_syms=30` until those were
    * deleted (doppler#877, `1f417e97`); the composed receiver now runs its
@@ -229,7 +229,7 @@ extern "C"
    * (4.42 sigma, 5e-6) and still ~6 sigma clear of the +0.99 a locked BPSK
    * constellation reads, which is why it holds. See `carrier_nda_core.h`.
    * `n` (MpskReceiver's terminal outputs per symbol, `m_out`) is derived
-   * from `sps` by mpsk_rx_derive_m_out(): the even count
+   * from `sps` by dp_mpsk_rx_derive_m_out(): the even count
    * `2*floor(sps/2)`, capped at 8.
    *
    * @param code                Spreading code, one 0/1 chip per element
@@ -581,7 +581,7 @@ extern "C"
    *                  >= 2.
    * @param n         MpskReceiver's terminal outputs per symbol (`m_out`):
    *                  inside dp_ratesync_m_ok() (even, 2..8) and at most
-   *                  @p sps -- mpsk_rx_m_out_ok(), the rule create()'s own
+   *                  @p sps -- dp_mpsk_rx_m_out_ok(), the rule create()'s own
    *                  derived `n` satisfies, so get_n() always re-applies
    *                  (doppler#2650). It need not divide @p sps.
    * @return 0 on success, -1 on a grid refused as above (the receiver keeps
@@ -655,8 +655,8 @@ extern "C"
    *  where a steady-state measurement of a track's symbols may start.
    *
    *  The demodulator's own figure, dp_mpsk_receiver_get_settle_time(), at
-   *  the bandwidths this receiver builds it with (DSSS_RX_DEMOD_BN_TIMING,
-   *  DSSS_RX_DEMOD_BN_CARRIER and DSSS_RX_DEMOD_ZETA): 778.5 symbols.
+   *  the bandwidths this receiver builds it with (DP_DSSS_RX_DEMOD_BN_TIMING,
+   *  DP_DSSS_RX_DEMOD_BN_CARRIER and DP_DSSS_RX_DEMOD_ZETA): 778.5 symbols.
    *  Counted from the first symbol a track emits, since nothing is emitted
    *  while the receiver searches; reset() starts the search, and so the
    *  count, again. It is a design figure of the demodulator's two linear
@@ -684,7 +684,7 @@ extern "C"
    * shape -- see the state struct's own doc comment for why `tracking`
    * doesn't gate child presence here). `segments`/`sps`/`n` are the
    * layout key: set_state rejects a blob whose grid disagrees with the
-   * live engine's, the same way ddc_extra_t's `rate` is checked before
+   * live engine's, the same way dp_ddc_extra_t's `rate` is checked before
    * touching any child. `car_carry_len` counts the live samples of the
    * carrier carry, 0..tsamps-1 (steps processes a full period at once, so
    * set_state refuses tsamps) -- losing it on resume would desync the
@@ -709,12 +709,12 @@ extern "C"
                             symbols. */
     uint64_t hold_len; /**< v6: symbols held, at most hold_cap; the rest
                             of the store packed as zeros. */
-  } dsss_receiver_extra_t;
+  } dp_dsss_receiver_extra_t;
 
   /** @brief Magic tag ("DSRX") stamped in a receiver state blob. */
-#define DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('D', 'S', 'R', 'X')
+#define DP_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('D', 'S', 'R', 'X')
   /** @brief Layout version of the receiver state blob. */
-#define DSSS_RECEIVER_STATE_VERSION 7u /* v7: LockDet's stated rates (#4046); v6: the held symbols' store (#2469); v5: the dll child grew (DLL v16 to
+#define DP_DSSS_RECEIVER_STATE_VERSION 7u /* v7: LockDet's stated rates (#4046); v6: the held symbols' store (#2469); v5: the dll child grew (DLL v16 to
                                            v18: the window sum, the rate
                                            table, the last look's terms); v4:
                                            the search child is the

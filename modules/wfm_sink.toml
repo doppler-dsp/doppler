@@ -1,7 +1,7 @@
 [module.wfm_sink]
 kind            = "handle"
-backing         = "wfm_stream_sink"
-handle_type     = "wfm_stream_sink_t"
+backing         = "dp_wfm_stream_sink"
+handle_type     = "dp_wfm_stream_sink_t"
 header          = "doppler/wfm/wfm_sink.h"
 package         = "wfm"
 type_name       = "StreamSink"

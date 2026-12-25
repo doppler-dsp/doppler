@@ -92,7 +92,7 @@
 #include "doppler/ber_meter/ber_meter_core.h" /* the accumulator + the detector    */
 #include "doppler/detection/detection_core.h" /* dp_det_q_inv */
 #include "doppler/dp_complex.h"
-#include "doppler/mpsk/mpsk_core.h" /* mpsk_bps, mpsk_phi0, gray encode    */
+#include "doppler/mpsk/mpsk_core.h" /* dp_mpsk_bps, dp_mpsk_phi0, gray encode    */
 #include "dp_sym_test.h"            /* EVM / M2M4 / the settling budget    */
 #include <limits.h>
 #include <math.h>
@@ -217,7 +217,7 @@ dp_ber_sync (const float _Complex *rx, size_t n_rx, const uint8_t *truth,
 {
   dp_ber_marker_t def = { NULL, DP_BER_SYNC_SYMS, 0, 0, 0 };
   dp_ber_sync_t   o;
-  ber_align_t     a;
+  dp_ber_align_t     a;
   if (!mk)
     mk = &def;
   a     = dp_ber_align_detect (rx, n_rx, mk->sym ? mk->sym : truth, n_truth, m,
@@ -437,8 +437,8 @@ dp_ber_marker_place (const uint8_t *truth, size_t n_truth,
       const size_t w = b - a;
       for (size_t i = 0; i < w; i++)
         rep[i] = cexpf (
-            I * (float)(2.0 * M_PI * truth[a + i] / m + mpsk_phi0 (m)));
-      ber_align_t al = dp_ber_align_detect (rep, w, truth + a, w, m, t - a, n,
+            I * (float)(2.0 * M_PI * truth[a + i] / m + dp_mpsk_phi0 (m)));
+      dp_ber_align_t al = dp_ber_align_detect (rep, w, truth + a, w, m, t - a, n,
                                             0, (int)lag_span, pfa);
       if (al.ok && al.lag == 0
           && ber_marker_holds (truth, n_truth, rx, n_rx, m, t, n, span, pfa,
@@ -562,7 +562,7 @@ static inline void
 dp_ber_init (dp_ber_t *b, int m, unsigned long target_errors)
 {
   b->m             = (m < 2) ? 2 : m;
-  b->bps           = mpsk_bps (b->m);
+  b->bps           = dp_mpsk_bps (b->m);
   b->target_errors = target_errors ? target_errors : DP_BER_TARGET_ERRORS;
   b->meter         = dp_ber_meter_create (b->m, b->target_errors, DP_BER_CONF);
   b->errors = b->symbols = b->bit_errors = b->bits = 0;
@@ -614,7 +614,7 @@ dp_ber_score (dp_ber_t *b, const float _Complex *rx, size_t lo, size_t hi,
               const uint8_t *truth, size_t n_truth, const dp_ber_marker_t *mk,
               const dp_ber_sync_t *sy)
 {
-  ber_align_t a;
+  dp_ber_align_t a;
   /* No marker means no exclusion. dp_ber_meter_set_align() reads n_marker == 0
      as "use the default 256", so say it with a t0 past the end of the truth
      instead — every index then falls before the marker and is scored. */
@@ -680,7 +680,7 @@ typedef struct
 static inline dp_ber_ci_t
 dp_ber_ci (unsigned long errors, unsigned long symbols, double conf)
 {
-  ber_interval_t i = dp_ber_confidence (errors, symbols, conf);
+  dp_ber_interval_t i = dp_ber_confidence (errors, symbols, conf);
   dp_ber_ci_t    c;
   c.p_hat   = i.p_hat;
   c.lo      = i.lo;

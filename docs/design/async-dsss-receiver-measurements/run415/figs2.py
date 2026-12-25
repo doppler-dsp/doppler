@@ -225,7 +225,7 @@ def caption(r: dict[str, str], draw: str, note: str) -> str:
     return (
         f"{first}{r['fc_ghz']} GHz {float(r['esn0_db']):.0f} dB static, "
         f"{armname}, seed {r['seed']}, chosen as '{cat}'. Hand-over error "
-        f"{ho:+.1f} Hz against the bound ASYNC_DSSS_RX_CARRIER_PULLIN_HZ "
+        f"{ho:+.1f} Hz against the bound DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ "
         f"{bound:.1f} Hz ({side}); pulled in at t_pull_s "
         f"{when(r['t_pull_s'])} s, carrier flag sustained at t_car_s "
         f"{when(r['t_car_s'])} s. Carrier slips {r['ho_slips']} in the "

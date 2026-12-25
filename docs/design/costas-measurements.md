@@ -38,7 +38,7 @@ The table is main's. The train this lands beside carries `ADRX` v19 and
     `despreader`, `dsss_receiver` and `async_dsss_receiver` rows, all at
     order 2, must tie.
 - **If they do not tie,** the fallback is two update functions,
-    `costas_update()` unchanged and an order-3 sibling, with the embedder
+    `dp_costas_update()` unchanged and an order-3 sibling, with the embedder
     choosing. That costs a second steering path, so it is taken only on a
     measurement.
 

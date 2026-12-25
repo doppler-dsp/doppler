@@ -244,9 +244,9 @@ void dp_acc_q15_madd(dp_acc_q15_state_t *state, const int16_t *a, size_t a_len, 
  * Whole-struct POD snapshot (pointer-free); the running 64-bit accumulator resumes exactly into an
  * identically-built instance. */
 /** @brief State-blob magic ("AC15"); set_state() rejects any other. */
-#define ACC_Q15_STATE_MAGIC DP_FOURCC ('A', 'C', '1', '5')
+#define DP_ACC_Q15_STATE_MAGIC DP_FOURCC ('A', 'C', '1', '5')
 /** @brief State-blob layout version; bumped when the payload changes. */
-#define ACC_Q15_STATE_VERSION 1u
+#define DP_ACC_Q15_STATE_VERSION 1u
 /**
  * @brief Size of this instance's serialized state blob.
  * @param state  Instance to size (non-NULL).

@@ -8,8 +8,8 @@ dp_boxcar_init (dp_boxcar_state_t *s, size_t len, double gain)
 {
   if (len == 0)
     len = 1;
-  if (len > BOXCAR_MAX_LEN)
-    len = BOXCAR_MAX_LEN;
+  if (len > DP_BOXCAR_MAX_LEN)
+    len = DP_BOXCAR_MAX_LEN;
   s->len     = len;
   s->inv_len = 1.0 / (double)len;
   dp_boxcar_set_gain (s, gain); /* sets gain + cached scale = gain / len */
@@ -19,7 +19,7 @@ dp_boxcar_init (dp_boxcar_state_t *s, size_t len, double gain)
 dp_boxcar_state_t *
 dp_boxcar_create (size_t len, double gain)
 {
-  if (len == 0 || len > BOXCAR_MAX_LEN)
+  if (len == 0 || len > DP_BOXCAR_MAX_LEN)
     return NULL; /* window must fit the fixed in-struct ring */
   dp_boxcar_state_t *s = calloc (1, sizeof (*s));
   if (!s)
@@ -56,5 +56,5 @@ dp_boxcar_steps (dp_boxcar_state_t *s, const float _Complex *x,
 /* Serializable state — pointer-free POD whole-struct snapshot, refusing a
  * snapshot dp_boxcar_state_ok() rejects (see DP_DEFINE_POD_STATE_CHECKED in
  * dp_state.h). */
-DP_DEFINE_POD_STATE_CHECKED (dp_boxcar, dp_boxcar_state_t, BOXCAR_STATE_MAGIC,
-                             BOXCAR_STATE_VERSION, dp_boxcar_state_ok)
+DP_DEFINE_POD_STATE_CHECKED (dp_boxcar, dp_boxcar_state_t, DP_BOXCAR_STATE_MAGIC,
+                             DP_BOXCAR_STATE_VERSION, dp_boxcar_state_ok)

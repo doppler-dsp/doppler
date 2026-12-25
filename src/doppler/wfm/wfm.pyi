@@ -85,7 +85,7 @@ class PN:
         supply one value.
     seed : int, default 0
         Initial LFSR register state; must be non-zero WITHIN the register,
-        `seed & pn_register_mask (length)` -- the all-zero state is a fixed
+        `seed & dp_pn_register_mask (length)` -- the all-zero state is a fixed
         point, and a seed that masks to it (128 on 7 bits) is refused like 0.
     length : int, default 0
         Register width in bits, 1..64. The sequence period is 2^length - 1 for
@@ -293,7 +293,7 @@ class _SynthEngine:
     a local oscillator (LO), optional AWGN, and an optional PN LFSR into a
     single streaming source. One call to dp_wfm_synth_step() or
     dp_wfm_synth_steps() advances all sub-components in lock-step. SNR >=
-    WFM_SYNTH_SNR_CLEAN (100 dB) skips AWGN entirely — clean waveforms pay no
+    DP_WFM_SYNTH_SNR_CLEAN (100 dB) skips AWGN entirely — clean waveforms pay no
     noise overhead. When ``snr_mode`` is "auto" the library picks the natural
     reference: Es/No for modulated types (BPSK, QPSK), fs-band SNR for
     tone/noise/PN.
@@ -306,7 +306,7 @@ class _SynthEngine:
         burst with set_dsss_chips(), after construction.
         One of ``"tone"``, ``"noise"``, ``"pn"``, ``"bpsk"``, ``"qpsk"``,
         ``"chirp"``, ``"bits"``, ``"symbols"``, ``"dsss"``.
-    fs : float, default WFM_SYNTH_FS_DEFAULT
+    fs : float, default DP_WFM_SYNTH_FS_DEFAULT
         Sample rate in Hz. The default is 1.0, so `freq` is in cycles per
         sample; pass `fs` to give `freq` in Hz. A `Synth` refuses a frequency
         past half of `fs` when it renders. For type ofdm the default is read as
@@ -317,7 +317,7 @@ class _SynthEngine:
         (the instantaneous frequency at t=0). Default 0.0.
     snr : float, default 100.0
         Target SNR in dB, interpreted per ``snr_mode``. Values >=
-        WFM_SYNTH_SNR_CLEAN (100) disable AWGN. Default 100.0.
+        DP_WFM_SYNTH_SNR_CLEAN (100) disable AWGN. Default 100.0.
     snr_mode : Literal["auto", "fs", "ebno", "esno"], default "auto"
         What `snr` is referenced to: `fs` the full band, `ebno` Eb/N0, `esno`
         Es/N0. `auto` is Es/N0 for bpsk/qpsk and full scale for the others,
@@ -334,7 +334,7 @@ class _SynthEngine:
         be 2..64 (the MLS table's range). Default 7 (period 127).
     pn_poly : int, default 0
         Galois tap polynomial for the LFSR. 0 means "look up the canonical MLS
-        polynomial for pn_length" from the wfm_synth_mls_poly table. Default 0.
+        polynomial for pn_length" from the dp_wfm_synth_mls_poly table. Default 0.
     lfsr : Literal["galois", "fibonacci"], default "galois"
         One of ``"galois"``, ``"fibonacci"``.
     f_end : float, default 0.0
@@ -454,14 +454,14 @@ class _SynthEngine:
 
     def get_wtype(self) -> int:
         """Return the active waveform type discriminant. Maps to the
-        WFM_SYNTH_* enum: 0=tone, 1=noise, 2=pn, 3=bpsk, 4=qpsk, 5=chirp,
+        DP_WFM_SYNTH_* enum: 0=tone, 1=noise, 2=pn, 3=bpsk, 4=qpsk, 5=chirp,
         6=bits, 7=symbols, 8=dsss, 9=frames. Use this to inspect which
         synthesis path is active at runtime.
 
         Returns
         -------
         int
-            Integer waveform type index (WFM_SYNTH_TONE .. WFM_SYNTH_FRAMES),
+            Integer waveform type index (DP_WFM_SYNTH_TONE .. DP_WFM_SYNTH_FRAMES),
             the create-time `type` unless overridden.
 
         Examples
@@ -486,8 +486,8 @@ class _SynthEngine:
         Parameters
         ----------
         val : int
-            New wtype value (WFM_SYNTH_TONE .. WFM_SYNTH_FRAMES); a synth
-            neither enters nor leaves WFM_SYNTH_FRAMES by this call, which has
+            New wtype value (DP_WFM_SYNTH_TONE .. DP_WFM_SYNTH_FRAMES); a synth
+            neither enters nor leaves DP_WFM_SYNTH_FRAMES by this call, which has
             its buffers and renderer installed or not.
 
         Raises
@@ -793,7 +793,7 @@ class _SynthEngine:
         modulation : int, default 1
             Bits per symbol: 0 = none (0/1 amplitude), 1 = bpsk, 2 = qpsk,
             3 = 8psk. A PSK symbol's bits are read MSB-first as a Gray label
-            into the library's ``mpsk_constellation`` mapping.
+            into the library's ``dp_mpsk_constellation`` mapping.
 
         Raises
         ------
@@ -1037,7 +1037,7 @@ class Gold:
         Register A polynomial x^10+x^9+x^8+x^6+x^3+x^2+1).
     seed_a : int, default 350
         Register A initial value; must be non-zero within the register (`seed_a
-        & pn_register_mask (length)`: a multiple of 2^length is refused like
+        & dp_pn_register_mask (length)`: a multiple of 2^length is refused like
         0). Per CCSDS this is "User dependent" — each of the 2^length-1 nonzero
         values selects a different member of the family (1023 distinct codes at
         length=10, verified in test_gold_core.c). Default 350 is the worked
@@ -1482,8 +1482,8 @@ class Frame:
         Parameters
         ----------
         kind : int, default 0
-            stage kind: a wfm_stage_kind_t value (0=crc16…4=interleave), or a
-            caller's own from `WFM_STAGE_USER` (0x1000) up, whose kernel then
+            stage kind: a dp_wfm_stage_kind_t value (0=crc16…4=interleave), or a
+            caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel then
             has to reach the assembler through its ops table.
         first_field : int, default 0
             First field covered.
@@ -1592,7 +1592,7 @@ class Frame:
         index : int
             the field to name.
         name : str
-            the new name; truncated at `WFM_FRAME_NAME_MAX - 1`.
+            the new name; truncated at `DP_WFM_FRAME_NAME_MAX - 1`.
 
         Raises
         ------
@@ -1637,7 +1637,7 @@ class Frame:
         -------
         int
             The new field's index, or -1 on NULL state, a built frame, a zero
-            bits, a full description (`WFM_FRAME_MAX_FIELDS`) or a name another
+            bits, a full description (`DP_WFM_FRAME_MAX_FIELDS`) or a name another
             field already carries.
 
         Raises
@@ -1664,7 +1664,7 @@ class Frame:
         per frame. Returns its index; -1 in C, `ValueError` from Python.
 
         The object spelling of the Field text `data:LEN`, and the same field: a
-        WFM_SEQ_DATA sequence of length len, which is exactly what
+        DP_WFM_SEQ_DATA sequence of length len, which is exactly what
         `dp_wfm_field_parse("data:LEN")` produces for a scene's or the CLI's
         frame. The description knows the field's length and never its bits: a
         transmitter draws them from its data source at each frame (a source's
@@ -1683,7 +1683,7 @@ class Frame:
             The field's name, or NULL/"" for anonymous; a name another field
             carries is refused.
         len : int
-            Bits per frame, `LEN` in `data:LEN`: from 1 to WFM_FIELD_MAX_BITS,
+            Bits per frame, `LEN` in `data:LEN`: from 1 to DP_WFM_FIELD_MAX_BITS,
             the bound the Field grammar puts on the text form.
 
         Returns
@@ -1697,7 +1697,7 @@ class Frame:
         ValueError
             If the C call returns a negative value. The exception message is
             ``cannot append a data field: len is 0 or past the Field grammar's
-            bound (WFM_FIELD_MAX_BITS), or the description is full, already
+            bound (DP_WFM_FIELD_MAX_BITS), or the description is full, already
             built, or already carries the name``, with the return code appended
             (gh-869).
 
@@ -1874,7 +1874,7 @@ class Frame:
 
         The verdict comes back as read-backs (`ok`, `units`, `checked`,
         `symbols`), not as a return value, since the return is the bits. Read
-        them exactly as frame_check_t's, including the distinction that matters
+        them exactly as dp_frame_check_t's, including the distinction that matters
         most: `checked == 0` says the description carries no reversible stage
         at all, which is a different fact from a check that failed.
 
@@ -2317,7 +2317,7 @@ class Frame:
     @property
     def _capsule(self) -> Any:
         """The description as a `doppler.wfm.frame_desc` capsule (a borrowed
-        `wfm_frame_desc_t *`), the handle a composer source's `frame=` copies
+        `dp_wfm_frame_desc_t *`), the handle a composer source's `frame=` copies
         from. Valid while this object lives.
         """
 
@@ -2611,8 +2611,8 @@ class FrameDesc:
         Parameters
         ----------
         kind : int, default 0
-            stage kind: a wfm_stage_kind_t value (0=crc16…4=interleave), or a
-            caller's own from `WFM_STAGE_USER` (0x1000) up, whose kernel then
+            stage kind: a dp_wfm_stage_kind_t value (0=crc16…4=interleave), or a
+            caller's own from `DP_WFM_STAGE_USER` (0x1000) up, whose kernel then
             has to reach the assembler through its ops table.
         first_field : int, default 0
             First field covered.
@@ -2721,7 +2721,7 @@ class FrameDesc:
         index : int
             the field to name.
         name : str
-            the new name; truncated at `WFM_FRAME_NAME_MAX - 1`.
+            the new name; truncated at `DP_WFM_FRAME_NAME_MAX - 1`.
 
         Raises
         ------
@@ -2766,7 +2766,7 @@ class FrameDesc:
         -------
         int
             The new field's index, or -1 on NULL state, a built frame, a zero
-            bits, a full description (`WFM_FRAME_MAX_FIELDS`) or a name another
+            bits, a full description (`DP_WFM_FRAME_MAX_FIELDS`) or a name another
             field already carries.
 
         Raises
@@ -2793,7 +2793,7 @@ class FrameDesc:
         per frame. Returns its index; -1 in C, `ValueError` from Python.
 
         The object spelling of the Field text `data:LEN`, and the same field: a
-        WFM_SEQ_DATA sequence of length len, which is exactly what
+        DP_WFM_SEQ_DATA sequence of length len, which is exactly what
         `dp_wfm_field_parse("data:LEN")` produces for a scene's or the CLI's
         frame. The description knows the field's length and never its bits: a
         transmitter draws them from its data source at each frame (a source's
@@ -2812,7 +2812,7 @@ class FrameDesc:
             The field's name, or NULL/"" for anonymous; a name another field
             carries is refused.
         len : int
-            Bits per frame, `LEN` in `data:LEN`: from 1 to WFM_FIELD_MAX_BITS,
+            Bits per frame, `LEN` in `data:LEN`: from 1 to DP_WFM_FIELD_MAX_BITS,
             the bound the Field grammar puts on the text form.
 
         Returns
@@ -2826,7 +2826,7 @@ class FrameDesc:
         ValueError
             If the C call returns a negative value. The exception message is
             ``cannot append a data field: len is 0 or past the Field grammar's
-            bound (WFM_FIELD_MAX_BITS), or the description is full, already
+            bound (DP_WFM_FIELD_MAX_BITS), or the description is full, already
             built, or already carries the name``, with the return code appended
             (gh-869).
 
@@ -3003,7 +3003,7 @@ class FrameDesc:
 
         The verdict comes back as read-backs (`ok`, `units`, `checked`,
         `symbols`), not as a return value, since the return is the bits. Read
-        them exactly as frame_check_t's, including the distinction that matters
+        them exactly as dp_frame_check_t's, including the distinction that matters
         most: `checked == 0` says the description carries no reversible stage
         at all, which is a different fact from a check that failed.
 
@@ -3446,7 +3446,7 @@ class FrameDesc:
     @property
     def _capsule(self) -> Any:
         """The description as a `doppler.wfm.frame_desc` capsule (a borrowed
-        `wfm_frame_desc_t *`), the handle a composer source's `frame=` copies
+        `dp_wfm_frame_desc_t *`), the handle a composer source's `frame=` copies
         from. Valid while this object lives.
         """
 
@@ -3660,7 +3660,7 @@ def rrc_h(t: npt.NDArray[np.float64], beta: float) -> NDArray[np.float64]:
     timing offset has no grid to sample. `rrc_taps` remains the right call for
     filter taps.
 
-    Evaluates the header-inline wfm_rrc_h() at each `t[i]`: the
+    Evaluates the header-inline dp_wfm_rrc_h() at each `t[i]`: the
     unnormalized RRC impulse response (peak `1 - beta + 4*beta/pi` at t =
     0), with the t = 0 and t = +-1/(4*beta) singularities replaced by their
     closed-form limits. Use it when the pulse is needed off the integer
@@ -3688,7 +3688,7 @@ def rc_h(t: npt.NDArray[np.float64], beta: float) -> NDArray[np.float64]:
     timing-detector S-curve reference, or a receiver test with its front end
     collapsed away.
 
-    Evaluates the header-inline wfm_rc_h() at each `t[i]`: the full raised
+    Evaluates the header-inline dp_wfm_rc_h() at each `t[i]`: the full raised
     cosine, normalized to g(0) = 1 and zero at every nonzero integer t,
     i.e. the matched-filter output a TX/RX RRC pair delivers at timing
     offset t. The t = +-1/(2*beta) singularity uses its closed-form limit.

@@ -40,8 +40,8 @@
 /* Depth 5 is the CCSDS default interleave, and 223*5 = 1115 bytes is the
    transfer frame that goes with it. */
 #define DEPTH 5
-#define FRAME_LEN ((size_t)CCSDS_TM_RS_K * DEPTH)
-#define BLOCK_LEN ((size_t)CCSDS_TM_RS_N * DEPTH)
+#define FRAME_LEN ((size_t)DP_CCSDS_TM_RS_K * DEPTH)
+#define BLOCK_LEN ((size_t)DP_CCSDS_TM_RS_N * DEPTH)
 #define FRAMES 64
 #define ITERATIONS 50
 
@@ -96,7 +96,7 @@ main (void)
      that is what dp_ccsds_tm_frame_layout is for, and a hand-computed size is
      the kind of thing that silently goes wrong when the standard's
      defaults move. */
-  const ccsds_tm_frame_cfg_t cfgs[3] = {
+  const dp_ccsds_tm_frame_cfg_t cfgs[3] = {
     { .rs_depth = DEPTH, .randomise = 1, .attach_asm = 1, .convolutional = 1 },
     { .rs_depth = DEPTH, .randomise = 1, .attach_asm = 1, .convolutional = 0 },
     { .rs_depth = 0, .randomise = 1, .attach_asm = 1, .convolutional = 0 },
@@ -112,7 +112,7 @@ main (void)
       if (!out)
         return 1;
 
-      conv_enc_t conv;
+      dp_conv_enc_t conv;
       dp_conv_enc_init (&conv);
       if (dp_ccsds_tm_frame_encode (&cfgs[c], &conv, frame, FRAME_LEN, out,
                                     max_out)
@@ -208,7 +208,7 @@ main (void)
      than the work of scanning to the end and giving up. */
   dp_ccsds_tm_asm_bits (stream + SEARCH_BITS / 2);
 
-  ccsds_tm_asm_hit_t hit;
+  dp_ccsds_tm_asm_hit_t hit;
   for (int r = 0; r < ITERATIONS; r++)
     {
       t0 = jm_bench_now_ns ();

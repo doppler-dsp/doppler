@@ -47,14 +47,14 @@
  * cannot -- the octets it has delivered are gone -- so its state is refused
  * at both ends, and @ref dp_wfm_data_state_refusal says why.
  */
-#ifndef WFM_DATA_H
-#define WFM_DATA_H
+#ifndef DP_WFM_DATA_H
+#define DP_WFM_DATA_H
 
 #include <stddef.h>
 #include <stdint.h>
 
 #include "doppler/dp_state.h"      /* DP_FOURCC, the state envelope */
-#include "doppler/wfm/wfm_frame.h" /* wfm_seq_t */
+#include "doppler/wfm/wfm_frame.h" /* dp_wfm_seq_t */
 
 #ifdef __cplusplus
 extern "C"
@@ -64,22 +64,22 @@ extern "C"
   /** @brief What a request for the next frame's data produced. */
   typedef enum
   {
-    WFM_DATA_FRAME   = 0, /**< a frame's data was written                  */
-    WFM_DATA_NOT_YET = 1, /**< a pipe has not delivered; nothing written   */
-    WFM_DATA_END     = 2, /**< the source has ended; nothing written       */
-    WFM_DATA_ERROR   = 3, /**< a read failed (errno is set); nothing written */
-    WFM_DATA_IDLE    = 4  /**< an idle frame, all fill, was written        */
-  } wfm_data_status_t;
+    DP_WFM_DATA_FRAME   = 0, /**< a frame's data was written                  */
+    DP_WFM_DATA_NOT_YET = 1, /**< a pipe has not delivered; nothing written   */
+    DP_WFM_DATA_END     = 2, /**< the source has ended; nothing written       */
+    DP_WFM_DATA_ERROR   = 3, /**< a read failed (errno is set); nothing written */
+    DP_WFM_DATA_IDLE    = 4  /**< an idle frame, all fill, was written        */
+  } dp_wfm_data_status_t;
 
   /** @brief Whether frames are due at a time (`--realtime`) or on demand. */
   typedef enum
   {
-    WFM_DATA_UNPACED = 0, /**< wait for the data, as `cat` does       */
-    WFM_DATA_PACED   = 1  /**< never wait: nothing yet is an idle frame */
-  } wfm_data_pacing_t;
+    DP_WFM_DATA_UNPACED = 0, /**< wait for the data, as `cat` does       */
+    DP_WFM_DATA_PACED   = 1  /**< never wait: nothing yet is an idle frame */
+  } dp_wfm_data_pacing_t;
 
   /** @brief Opaque; see @ref dp_wfm_data_create. */
-  typedef struct wfm_data_src wfm_data_src_t;
+  typedef struct dp_wfm_data_src dp_wfm_data_src_t;
 
   /** @brief What a source has done so far: the truth a record carries. */
   typedef struct
@@ -92,7 +92,7 @@ extern "C"
     uint64_t hash;        /**< `dp_hash64()` of the octets read (fd only)  */
     int      hashed;      /**< non-zero when @p hash is meaningful          */
     int      stream;      /**< non-zero for a stream (pipe, `pn:0`)         */
-  } wfm_data_stats_t;
+  } dp_wfm_data_stats_t;
 
   /**
    * @brief Build a data source from a Field or from a path. NULL on refusal.
@@ -119,15 +119,15 @@ extern "C"
    *
    * @code
    * const char     *why;
-   * wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
+   * dp_wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
    * uint8_t         b[8];
-   * dp_wfm_data_next (s, 1, b, sizeof b, -1); // WFM_DATA_FRAME: 1010 1011
-   * dp_wfm_data_next (s, 1, b, sizeof b, -1); // WFM_DATA_FRAME: 1100 1101
-   * dp_wfm_data_next (s, 1, b, sizeof b, -1); // WFM_DATA_END
+   * dp_wfm_data_next (s, 1, b, sizeof b, -1); // DP_WFM_DATA_FRAME: 1010 1011
+   * dp_wfm_data_next (s, 1, b, sizeof b, -1); // DP_WFM_DATA_FRAME: 1100 1101
+   * dp_wfm_data_next (s, 1, b, sizeof b, -1); // DP_WFM_DATA_END
    * dp_wfm_data_destroy (s);
    * @endcode
    */
-  wfm_data_src_t *dp_wfm_data_create (const char *data, const char *path,
+  dp_wfm_data_src_t *dp_wfm_data_create (const char *data, const char *path,
                                       size_t len, const char *fill,
                                       const char **why);
 
@@ -156,7 +156,7 @@ extern "C"
    *         regular file that does not divide into `LEN`-bit frames with
    *         no fill, or a stream with no fill and a `LEN` above 1.
    */
-  wfm_data_src_t *dp_wfm_data_create_fd (int fd, size_t len,
+  dp_wfm_data_src_t *dp_wfm_data_create_fd (int fd, size_t len,
                                          const char *fill, const char **why);
 
   /**
@@ -191,7 +191,7 @@ extern "C"
    * @brief Build a data source from a source's own members. NULL on refusal.
    *
    * What @ref dp_wfm_data_create does from text, from the representation a
-   * `wfm_source_t` carries: @p data is a `wfm_seq_t` -- a literal (a bit
+   * `dp_wfm_source_t` carries: @p data is a `dp_wfm_seq_t` -- a literal (a bit
    * array from Python, a parsed Field from the CLI or a scene) or a finite
    * generated sequence -- and @p fill likewise, rendered once through
    * `dp_wfm_seq_bits()`. Exactly one of @p data (with `len > 0`) and
@@ -209,23 +209,23 @@ extern "C"
    *
    * @code
    * static const uint8_t bits[12] = { 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0 };
-   * const wfm_seq_t      data = { .kind = WFM_SEQ_LITERAL, .bits = bits,
+   * const dp_wfm_seq_t      data = { .kind = DP_WFM_SEQ_LITERAL, .bits = bits,
    *                               .len = 12 };
-   * const wfm_seq_t      fill = { .kind = WFM_SEQ_DOTTED, .len = 2 };
+   * const dp_wfm_seq_t      fill = { .kind = DP_WFM_SEQ_DOTTED, .len = 2 };
    * const char          *why;
-   * wfm_data_src_t *s = dp_wfm_data_create_seq (&data, NULL, 8, &fill, &why);
+   * dp_wfm_data_src_t *s = dp_wfm_data_create_seq (&data, NULL, 8, &fill, &why);
    * if (!s)
    *   return 1;
-   * wfm_data_stats_t st;
+   * dp_wfm_data_stats_t st;
    * dp_wfm_data_stats (s, &st);
    * if (st.total_bits != 12) // two 8-bit frames, the second padded
    *   return 1;
    * dp_wfm_data_destroy (s);
    * @endcode
    */
-  wfm_data_src_t *dp_wfm_data_create_seq (const wfm_seq_t *data,
+  dp_wfm_data_src_t *dp_wfm_data_create_seq (const dp_wfm_seq_t *data,
                                           const char *path, size_t len,
-                                          const wfm_seq_t *fill,
+                                          const dp_wfm_seq_t *fill,
                                           const char **why);
 
   /**
@@ -234,7 +234,7 @@ extern "C"
    * @param s  the source, or NULL. A descriptor handed to
    *           @ref dp_wfm_data_create_fd stays open; stdin is never closed.
    */
-  void dp_wfm_data_destroy (wfm_data_src_t *s);
+  void dp_wfm_data_destroy (dp_wfm_data_src_t *s);
 
   /**
    * @brief Write the next frame's data field: ONE chunk of `LEN` bits,
@@ -251,12 +251,12 @@ extern "C"
    * @param max_out     capacity of @p out in bits.
    * @param timeout_ms  how long to wait for a pipe: -1 waits for as long as
    *                    it takes (unpaced), 0 does not wait at all.
-   * @return @ref WFM_DATA_FRAME, or @ref WFM_DATA_NOT_YET (nothing written;
-   *         the bits already read are kept), @ref WFM_DATA_END (nothing
-   *         written), or @ref WFM_DATA_ERROR (a read failed, or @p out is
+   * @return @ref DP_WFM_DATA_FRAME, or @ref DP_WFM_DATA_NOT_YET (nothing written;
+   *         the bits already read are kept), @ref DP_WFM_DATA_END (nothing
+   *         written), or @ref DP_WFM_DATA_ERROR (a read failed, or @p out is
    *         smaller than `LEN * reps`).
    */
-  wfm_data_status_t dp_wfm_data_next (wfm_data_src_t *s, size_t reps,
+  dp_wfm_data_status_t dp_wfm_data_next (dp_wfm_data_src_t *s, size_t reps,
                                       uint8_t *out, size_t max_out,
                                       int timeout_ms);
 
@@ -264,7 +264,7 @@ extern "C"
    * @brief Write an idle frame's data field: all fill, @p reps times.
    *
    * What a paced caller sends when @ref dp_wfm_data_next says
-   * @ref WFM_DATA_NOT_YET, so the carrier and the frame timing never break.
+   * @ref DP_WFM_DATA_NOT_YET, so the carrier and the frame timing never break.
    * It consumes no source bits (a partial chunk already read waits for the
    * next data frame) and is counted in `idle_frames`.
    *
@@ -273,10 +273,10 @@ extern "C"
    * @param out      receives `LEN * reps` fill bits, one per byte, the fill
    *                 tiled from its first bit.
    * @param max_out  capacity of @p out in bits.
-   * @return @ref WFM_DATA_FRAME, or @ref WFM_DATA_ERROR when the source has
+   * @return @ref DP_WFM_DATA_FRAME, or @ref DP_WFM_DATA_ERROR when the source has
    *         no fill or @p out is too small.
    */
-  wfm_data_status_t dp_wfm_data_idle (wfm_data_src_t *s, size_t reps,
+  dp_wfm_data_status_t dp_wfm_data_idle (dp_wfm_data_src_t *s, size_t reps,
                                       uint8_t *out, size_t max_out);
 
   /**
@@ -291,42 +291,42 @@ extern "C"
    * no caller has to remember which timeout means which.
    *
    * @param s        the source.
-   * @param pacing   @ref WFM_DATA_PACED asks with a timeout of 0 and turns
+   * @param pacing   @ref DP_WFM_DATA_PACED asks with a timeout of 0 and turns
    *                 *nothing yet* into an idle frame;
-   *                 @ref WFM_DATA_UNPACED waits (timeout -1).
+   *                 @ref DP_WFM_DATA_UNPACED waits (timeout -1).
    * @param reps     the field's repetitions; 0 means one.
    * @param out      receives `LEN * reps` bits, one per byte.
    * @param max_out  capacity of @p out in bits.
-   * @return @ref WFM_DATA_FRAME, @ref WFM_DATA_IDLE (paced only),
-   *         @ref WFM_DATA_END or @ref WFM_DATA_ERROR.
+   * @return @ref DP_WFM_DATA_FRAME, @ref DP_WFM_DATA_IDLE (paced only),
+   *         @ref DP_WFM_DATA_END or @ref DP_WFM_DATA_ERROR.
    *
    * @code
    * const char     *why;
-   * wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 16, "10", &why);
+   * dp_wfm_data_src_t *s = dp_wfm_data_create ("0xABCD", NULL, 16, "10", &why);
    * uint8_t         b[16];
    * // A Field never pauses, so this is a data frame: 1010 1011 1100 1101.
-   * // A paced pipe with nothing yet would give WFM_DATA_IDLE, b all fill.
-   * if (dp_wfm_data_frame (s, WFM_DATA_PACED, 1, b, sizeof b)
-   *         != WFM_DATA_FRAME
+   * // A paced pipe with nothing yet would give DP_WFM_DATA_IDLE, b all fill.
+   * if (dp_wfm_data_frame (s, DP_WFM_DATA_PACED, 1, b, sizeof b)
+   *         != DP_WFM_DATA_FRAME
    *     || b[0] != 1 || b[1] != 0)
    *   return 1;
-   * if (dp_wfm_data_frame (s, WFM_DATA_PACED, 1, b, sizeof b) != WFM_DATA_END)
+   * if (dp_wfm_data_frame (s, DP_WFM_DATA_PACED, 1, b, sizeof b) != DP_WFM_DATA_END)
    *   return 1; // 16 bits in 16-bit frames: one frame, then the end
    * dp_wfm_data_destroy (s);
    * @endcode
    */
-  wfm_data_status_t dp_wfm_data_frame (wfm_data_src_t *s,
-                                       wfm_data_pacing_t pacing, size_t reps,
+  dp_wfm_data_status_t dp_wfm_data_frame (dp_wfm_data_src_t *s,
+                                       dp_wfm_data_pacing_t pacing, size_t reps,
                                        uint8_t *out, size_t max_out);
 
   /**
    * @brief What the source has done so far.
    *
    * @param s    the source; NULL writes an all-zero @p out.
-   * @param out  receives a copy of the counts (@ref wfm_data_stats_t); a
+   * @param out  receives a copy of the counts (@ref dp_wfm_data_stats_t); a
    *             NULL @p out is a no-op.
    */
-  void dp_wfm_data_stats (const wfm_data_src_t *s, wfm_data_stats_t *out);
+  void dp_wfm_data_stats (const dp_wfm_data_src_t *s, dp_wfm_data_stats_t *out);
 
   /**
    * @brief A regular file's identity, as a record carries it: its length in
@@ -362,9 +362,9 @@ extern "C"
                                  uint64_t *h);
 
 /** @brief The data source's state blob type tag (dp_state.h). */
-#define WFM_DATA_STATE_MAGIC DP_FOURCC ('W', 'F', 'D', 'S')
+#define DP_WFM_DATA_STATE_MAGIC DP_FOURCC ('W', 'F', 'D', 'S')
 /** @brief The data source's state blob format version. */
-#define WFM_DATA_STATE_VERSION 1u
+#define DP_WFM_DATA_STATE_VERSION 1u
 
   /**
    * @brief Why a source's state cannot be serialized, or NULL when it can.
@@ -379,7 +379,7 @@ extern "C"
    * @param s  the source; NULL gives NULL.
    * @return NULL, or a STATIC sentence naming the cause.
    */
-  const char *dp_wfm_data_state_refusal (const wfm_data_src_t *s);
+  const char *dp_wfm_data_state_refusal (const dp_wfm_data_src_t *s);
 
   /**
    * @brief Bytes in the source's state blob; 0 when it refuses
@@ -394,7 +394,7 @@ extern "C"
    * @return the blob size in bytes, fixed by the source's config (the
    *         same for every call on one source), or 0 for a pipe or NULL.
    */
-  size_t dp_wfm_data_state_bytes (const wfm_data_src_t *s);
+  size_t dp_wfm_data_state_bytes (const dp_wfm_data_src_t *s);
 
   /**
    * @brief Serialize the source into @p blob, of
@@ -405,7 +405,7 @@ extern "C"
    *              @ref dp_wfm_data_state_bytes bytes, untouched when that
    *              is 0.
    */
-  void dp_wfm_data_get_state (const wfm_data_src_t *s, void *blob);
+  void dp_wfm_data_get_state (const dp_wfm_data_src_t *s, void *blob);
 
   /**
    * @brief Restore a source built with the same config from @p blob.
@@ -425,8 +425,8 @@ extern "C"
    *
    * @code
    * const char     *why;
-   * wfm_data_src_t *a = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
-   * wfm_data_src_t *b = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
+   * dp_wfm_data_src_t *a = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
+   * dp_wfm_data_src_t *b = dp_wfm_data_create ("0xABCD", NULL, 8, NULL, &why);
    * uint8_t         x[8], y[8], blob[256];
    * if (dp_wfm_data_state_bytes (a) > sizeof blob)
    *   return 1;
@@ -442,10 +442,10 @@ extern "C"
    * dp_wfm_data_destroy (b);
    * @endcode
    */
-  int dp_wfm_data_set_state (wfm_data_src_t *s, const void *blob);
+  int dp_wfm_data_set_state (dp_wfm_data_src_t *s, const void *blob);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* WFM_DATA_H */
+#endif /* DP_WFM_DATA_H */

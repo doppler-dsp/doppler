@@ -601,7 +601,7 @@ class BurstCapture:
             min(detections held, max_out): the rows copied, or with a NULL out
             the rows that would have been.
 
-            One row per `burst_capture_detection_t` record, with fields:
+            One row per `dp_burst_capture_detection_t` record, with fields:
 
             epoch : int
                 Stream-absolute code epoch of the hit.
@@ -670,7 +670,7 @@ class BurstCapture:
             min(windows of the last push, max_out): the rows copied, or with a
             NULL out the rows that would have been.
 
-            One row per `burst_capture_event_t` record, with fields:
+            One row per `dp_burst_capture_event_t` record, with fields:
 
             preamble_start : int
                 Refined stream position of the preamble.
@@ -1397,7 +1397,7 @@ class PersistentBurstCapture:
             min(detections held, max_out): the rows copied, or with a NULL out
             the rows that would have been.
 
-            One row per `burst_capture_detection_t` record, with fields:
+            One row per `dp_burst_capture_detection_t` record, with fields:
 
             epoch : int
                 Stream-absolute code epoch of the hit.
@@ -1466,7 +1466,7 @@ class PersistentBurstCapture:
             min(windows of the last push, max_out): the rows copied, or with a
             NULL out the rows that would have been.
 
-            One row per `burst_capture_event_t` record, with fields:
+            One row per `dp_burst_capture_event_t` record, with fields:
 
             preamble_start : int
                 Refined stream position of the preamble.

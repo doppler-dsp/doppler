@@ -189,9 +189,9 @@ void dp_f32_to_i8_steps(
  * Whole-struct POD snapshot (pointer-free); the sticky clip flag resumes exactly into an
  * identically-built instance. */
 /** FourCC type tag ("F2_8") stamped in every F32ToI8 state blob. */
-#define F32_TO_I8_STATE_MAGIC DP_FOURCC ('F','2','_','8')
+#define DP_F32_TO_I8_STATE_MAGIC DP_FOURCC ('F','2','_','8')
 /** F32ToI8 state blob format version; another version is rejected. */
-#define F32_TO_I8_STATE_VERSION 1u
+#define DP_F32_TO_I8_STATE_VERSION 1u
 /**
  * @brief Size in bytes of this instance's serialized state blob.
  *

@@ -9,7 +9,7 @@
 #include "doppler/dp_isotime.h" /* SigMF core:datetime is extended ISO 8601 */
 #include "doppler/wfm/wfm_keywords.h"
 #include "doppler/wfm/wfm_path.h"
-#include "doppler/wfm/wfm_time.h" /* J1950 <-> UNIX, WFM_TIMECODE_UNSET */
+#include "doppler/wfm/wfm_time.h" /* J1950 <-> UNIX, DP_WFM_TIMECODE_UNSET */
 
 #include "doppler/dp_complex.h"
 #include <inttypes.h> /* PRIx64: a data source's dp_hash64 */
@@ -58,7 +58,7 @@ static const size_t ELEM[5]  = { 4, 8, 4, 2, 1 }; /* bytes per component */
    stream enum, and wfm_sink.c's WT_* -- with hand-written translation
    between them. */
 static const dp_sample_type_t STYPE_FMT[10]
-    = { CF32, CF64, CI32, CI16, CI8, SF32, SF64, SI32, SI16, SI8 };
+    = { DP_CF32, DP_CF64, DP_CI32, DP_CI16, DP_CI8, DP_SF32, DP_SF64, DP_SI32, DP_SI16, DP_SI8 };
 
 /* Bytes per SAMPLE for a wavegen-order stype -- one component in scalar
    mode, two in complex. Was a second literal table (BPS[]); now the same
@@ -98,9 +98,9 @@ blue_format_char (int stype)
   return code[1];
 }
 
-#include "doppler/wfm/wfm_names.h" /* TYPE_NAMES / N_TYPES / MODE_NAMES (SSOT) */
+#include "doppler/wfm/wfm_names.h" /* DP_TYPE_NAMES / DP_N_TYPES / DP_MODE_NAMES (SSOT) */
 
-struct wfm_writer_state
+struct dp_wfm_writer_state
 {
   FILE    *fp;
   int      owns_fp; /* close fp in dp_wfm_writer_close (path-opened writers) */
@@ -128,13 +128,13 @@ struct wfm_writer_state
   /* Kept for the metadata sidecar, which cannot be written until close()
      knows the capture completed. */
   double fs, fc;
-  /* Capture start in UNIX seconds, or WFM_TIMECODE_UNSET (0.0). Kept for the
+  /* Capture start in UNIX seconds, or DP_WFM_TIMECODE_UNSET (0.0). Kept for the
      same reason as fs/fc: the sidecar is written at close, long after the
      ctor argument that carried it. */
   double t0;
   /* The capture's own path, and the ONLY signal that this writer owes a
      sidecar: it is stored exactly when one is wanted, and the sidecar's name
-     is derived from it (wfm_meta_path). An fp-only writer (dp_wfm_writer_open)
+     is derived from it (dp_wfm_meta_path). An fp-only writer (dp_wfm_writer_open)
      has no name to derive from, so it never has one and leaves the metadata
      to its caller -- which is why the sidecar is a create()-only guarantee. */
   char *path;
@@ -289,7 +289,7 @@ dp_wfm_blue_write_hcb (FILE *fp, int sample_type, int endian, double fs,
                        double fc, double data_start, size_t total_samples,
                        int detached, double t0_unix_sec)
 {
-  if (!fp || sample_type < 0 || sample_type >= (int)N_STYPES)
+  if (!fp || sample_type < 0 || sample_type >= (int)DP_N_STYPES)
     return -1;
   int     be     = endian ? 1 : 0;
   uint8_t h[512] = { 0 }; /* every standard field defaults to 0 */
@@ -316,9 +316,9 @@ dp_wfm_blue_write_hcb (FILE *fp, int sample_type, int endian, double fs,
      zero to decide whether a capture time is present at all (see
      wfm_time.h), so writing 1970 through would claim a capture time nobody
      supplied. This is the write half of wfm_reader's t0_source. */
-  if (wfm_timecode_is_set (t0_unix_sec))
+  if (dp_wfm_timecode_is_set (t0_unix_sec))
     {
-      f64 = wfm_unix_to_j1950_sec (t0_unix_sec);
+      f64 = dp_wfm_unix_to_j1950_sec (t0_unix_sec);
       put_at (h, 56, &f64, 8, be);
     }
   /* flagmask (54), inlet (64), outlets (66), outmask (68), pipeloc (72),
@@ -406,11 +406,11 @@ emit_fc_keyword (dp_wfm_writer_state_t *w, double fc)
 }
 
 dp_wfm_writer_state_t *
-dp_wfm_writer_open (FILE *fp, wfm_filetype_t ft, int sample_type, int endian,
+dp_wfm_writer_open (FILE *fp, dp_wfm_filetype_t ft, int sample_type, int endian,
                     double fs, double fc, size_t total_samples,
                     double t0_unix_sec)
 {
-  if (!fp || sample_type < 0 || sample_type >= (int)N_STYPES || ft < 0
+  if (!fp || sample_type < 0 || sample_type >= (int)DP_N_STYPES || ft < 0
       || ft > 3)
     return NULL;
   dp_wfm_writer_state_t *w = calloc (1, sizeof (*w));
@@ -424,14 +424,14 @@ dp_wfm_writer_open (FILE *fp, wfm_filetype_t ft, int sample_type, int endian,
   w->fs    = fs;
   w->fc    = fc;
   w->t0    = t0_unix_sec;
-  if (ft == WFM_FT_BLUE
+  if (ft == DP_WFM_FT_BLUE
       && dp_wfm_blue_write_hcb (fp, sample_type, w->be, fs, fc, 512.0,
                                 total_samples, 0, t0_unix_sec))
     {
       free (w);
       return NULL;
     }
-  if (ft == WFM_FT_BLUE && fc != 0.0)
+  if (ft == DP_WFM_FT_BLUE && fc != 0.0)
     emit_fc_keyword (w, fc);
   return w;
 }
@@ -556,7 +556,7 @@ dp_wfm_writer_write (dp_wfm_writer_state_t *w, const float _Complex *iq,
   if (!w || (n && !iq))
     return 0;
   size_t done
-      = (w->ft == WFM_FT_CSV) ? write_csv (w, iq, n) : write_binary (w, iq, n);
+      = (w->ft == DP_WFM_FT_CSV) ? write_csv (w, iq, n) : write_binary (w, iq, n);
   w->written += done;
   return done;
 }
@@ -565,7 +565,7 @@ int
 dp_wfm_writer_add_keyword (dp_wfm_writer_state_t *w, const char *tag,
                            char type, const void *value, size_t count)
 {
-  if (!w || w->ft != WFM_FT_BLUE) /* only BLUE has an extended header */
+  if (!w || w->ft != DP_WFM_FT_BLUE) /* only BLUE has an extended header */
     return -1;
   size_t esz = dp_wfm_kw_elem_size (type);
   if (esz == 0 || !tag || !value || count == 0)
@@ -705,7 +705,7 @@ dp_wfm_writer_get_clipped (const dp_wfm_writer_state_t *w)
    SigMF-SHAPED rather than a SigMF capture (the spec pairs `.sigmf-data`, and
    for CSV `core:datatype` names the value domain the samples were quantised
    to rather than a byte layout), so it is named by appending — see
-   wfm_meta_path — and documented as a sidecar, never advertised as SigMF.
+   dp_wfm_meta_path — and documented as a sidecar, never advertised as SigMF.
 
    BLUE never gets one: its header already carries fs, fc and the timecode, so
    a sidecar would be a second copy of all three, free to drift.
@@ -721,9 +721,9 @@ static int
 write_sigmf_sidecar (dp_wfm_writer_state_t *w)
 {
   char meta_path[1024];
-  wfm_meta_path (w->path, meta_path, sizeof meta_path);
+  dp_wfm_meta_path (w->path, meta_path, sizeof meta_path);
   size_t               n_segs = 0;
-  const wfm_segment_t *segs
+  const dp_wfm_segment_t *segs
       = w->scene ? dp_wfm_scene_segments (w->scene, &n_segs) : NULL;
   char *json = dp_wfm_sigmf_meta_json (w->stype, w->be, w->fs, w->fc, w->t0,
                                        segs, segs ? n_segs : 0);
@@ -768,7 +768,7 @@ dp_wfm_writer_close (dp_wfm_writer_state_t *w)
   if (w)
     {
       /* patch BLUE data_size from the actual count when the stream seeks */
-      if (w->ft == WFM_FT_BLUE && fseek (w->fp, 40, SEEK_SET) == 0)
+      if (w->ft == DP_WFM_FT_BLUE && fseek (w->fp, 40, SEEK_SET) == 0)
         {
           double   data_size = (double)(w->written * stype_bytes (w->stype));
           uint8_t  b[8];
@@ -860,7 +860,7 @@ dp_wfm_writer_create (const char *path, double fs, int file_type,
      silently corrected -- writing `other.bin` plus `other.sigmf-meta` would
      produce a pair no SigMF reader looks for, and rewriting the caller's path
      under them would be a worse surprise than saying so. */
-  if (file_type == WFM_FT_SIGMF
+  if (file_type == DP_WFM_FT_SIGMF
       && !(strlen (path) >= 11
            && strcmp (path + strlen (path) - 11, ".sigmf-data") == 0))
     return NULL;
@@ -868,7 +868,7 @@ dp_wfm_writer_create (const char *path, double fs, int file_type,
   if (!fp)
     return NULL;
   dp_wfm_writer_state_t *w = dp_wfm_writer_open (
-      fp, (wfm_filetype_t)file_type, sample_type, endian, fs, fc, total, t0);
+      fp, (dp_wfm_filetype_t)file_type, sample_type, endian, fs, fc, total, t0);
   if (!w)
     {
       fclose (fp);
@@ -882,8 +882,8 @@ dp_wfm_writer_create (const char *path, double fs, int file_type,
      Raw and CSV by default, because they have nowhere else to keep the fs,
      fc and t0 the caller already supplied. BLUE never: its header carries all
      three already. */
-  if (w->ft == WFM_FT_SIGMF
-      || (sidecar && (w->ft == WFM_FT_RAW || w->ft == WFM_FT_CSV)))
+  if (w->ft == DP_WFM_FT_SIGMF
+      || (sidecar && (w->ft == DP_WFM_FT_RAW || w->ft == DP_WFM_FT_CSV)))
     {
       size_t n = strlen (path) + 1u;
       w->path  = (char *)malloc (n);
@@ -979,7 +979,7 @@ merge_object (cJSON *dst, const char *json)
 
 char *
 dp_wfm_sigmf_meta_json (int sample_type, int endian, double fs, double fc,
-                        double t0_unix_sec, const wfm_segment_t *segs,
+                        double t0_unix_sec, const dp_wfm_segment_t *segs,
                         size_t n_segs)
 {
   return dp_wfm_sigmf_meta_json_ex (sample_type, endian, fs, fc, t0_unix_sec,
@@ -988,7 +988,7 @@ dp_wfm_sigmf_meta_json (int sample_type, int endian, double fs, double fc,
 
 char *
 dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
-                           double t0_unix_sec, const wfm_segment_t *segs,
+                           double t0_unix_sec, const dp_wfm_segment_t *segs,
                            size_t n_segs, const char *extra_global_json,
                            const char *const *annotations, size_t n_ann)
 {
@@ -1044,7 +1044,7 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
      sample rate: an unset t0 must not be rendered as 1970. Microseconds is
      the useful precision here; a BLUE timecode is a double of seconds, whose
      own resolution near the present is about half a microsecond. */
-  if (wfm_timecode_is_set (t0_unix_sec))
+  if (dp_wfm_timecode_is_set (t0_unix_sec))
     {
       double   whole = floor (t0_unix_sec);
       uint32_t nsec  = (uint32_t)((t0_unix_sec - whole) * 1e9);
@@ -1057,7 +1057,7 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
   /* Omitted when unstated, for the same reason as the rate above and by the
      same convention the rest of the library already follows: the BLUE writer
      has always skipped its `FREQ` keyword at fc == 0.0, and the reader's
-     `has_fc` / WFM_FC_NONE exist precisely so an absent centre frequency
+     `has_fc` / DP_WFM_FC_NONE exist precisely so an absent centre frequency
      reads as "not found" instead of "DC". `core:frequency` is optional in
      SigMF 1.0.0, so writing a confident 0 was the odd one out -- and it
      asserts a baseband capture on every file that simply never said. */
@@ -1078,16 +1078,16 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
    * against the capture, up to 1224 Hz and 6.0 dB out (doppler#1086). The
    * exact half is what stopped anyone looking at the other. */
   size_t      n_rows = dp_wfm_compose_draws (segs, n_segs, NULL, 0);
-  wfm_draw_t *rows   = n_rows ? dp_mallocn (n_rows, sizeof *rows) : NULL;
+  dp_wfm_draw_t *rows   = n_rows ? dp_mallocn (n_rows, sizeof *rows) : NULL;
   if (rows)
     (void)dp_wfm_compose_draws (segs, n_segs, rows, n_rows);
   for (size_t r = 0; rows && r < n_rows; r++)
     {
-      const wfm_draw_t    *d     = &rows[r];
-      const wfm_segment_t *s     = &segs[d->seg];
+      const dp_wfm_draw_t    *d     = &rows[r];
+      const dp_wfm_segment_t *s     = &segs[d->seg];
       size_t               start = d->start + d->delay;
       {
-        const wfm_source_t *src = &s->sources[d->src];
+        const dp_wfm_source_t *src = &s->sources[d->src];
         cJSON              *a   = cJSON_CreateObject ();
         cJSON_AddNumberToObject (a, "core:sample_start", (double)start);
         cJSON_AddNumberToObject (a, "core:sample_count", (double)d->on);
@@ -1095,7 +1095,7 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
          * (pn/bpsk/qpsk) is ~fs/sps wide about its centre; tone/noise are a
          * line at the offset. Every frequency here is the DRAWN one. */
         double bw, center;
-        if (src->type == WFM_SYNTH_CHIRP)
+        if (src->type == DP_WFM_SYNTH_CHIRP)
           {
             double lo = d->freq < d->f_end ? d->freq : d->f_end;
             double hi = d->freq < d->f_end ? d->f_end : d->freq;
@@ -1107,7 +1107,7 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
             /* An ofdm source occupies its channel, not fs / sps: the
                bandwidth field (0 is the 20 MHz default of a C source that
                skipped the defaults). */
-            bw = src->type == WFM_SYNTH_FRAMES
+            bw = src->type == DP_WFM_SYNTH_FRAMES
                      ? (src->bandwidth > 0.0 ? src->bandwidth : 20e6)
                  : (src->type >= 2 && src->sps > 0) ? s->fs / (double)src->sps
                                                     : 0.0;
@@ -1117,8 +1117,8 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
             cJSON_AddNumberToObject (a, "core:freq_upper_edge",
                                      center + bw / 2.0);
           }
-        if (src->type >= 0 && src->type < N_TYPES)
-          cJSON_AddStringToObject (a, "core:label", TYPE_NAMES[src->type]);
+        if (src->type >= 0 && src->type < DP_N_TYPES)
+          cJSON_AddStringToObject (a, "core:label", DP_TYPE_NAMES[src->type]);
         cJSON_AddNumberToObject (a, "wfmgen:snr", d->snr);
         /* Emitted because it is DRAWN and otherwise unrecoverable: a ranged
            --level had no annotation key at all, so its per-instance value was
@@ -1126,7 +1126,7 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
         cJSON_AddNumberToObject (a, "wfmgen:level_db", d->level);
         if (src->snr_mode >= 0 && src->snr_mode < 4)
           cJSON_AddStringToObject (a, "wfmgen:snr_mode",
-                                   MODE_NAMES[src->snr_mode]);
+                                   DP_MODE_NAMES[src->snr_mode]);
         cJSON_AddNumberToObject (a, "wfmgen:sps", src->sps);
         cJSON_AddNumberToObject (a, "wfmgen:seed", src->seed);
         cJSON_AddNumberToObject (a, "wfmgen:pn_length", src->pn_length);
@@ -1139,7 +1139,7 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
          * data-modulated default), and the code-only window when there is
          * one. Burst dsss and every other type omit these keys
          * (symbol_rate <= 0). */
-        if (src->type == WFM_SYNTH_DSSS && src->symbol_rate > 0.0)
+        if (src->type == DP_WFM_SYNTH_DSSS && src->symbol_rate > 0.0)
           {
             cJSON_AddNumberToObject (a, "wfmgen:symbol_rate",
                                      src->symbol_rate);
@@ -1163,18 +1163,18 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
            bpsk 1/2). The MAC header's octets are written when the header is
            literal bits; a generated Field (a PN header) is in the scene
            record under its own spelling. The idle gap is noise, not signal. */
-        if (src->type == WFM_SYNTH_FRAMES)
+        if (src->type == DP_WFM_SYNTH_FRAMES)
           {
             /* lte or nr: the standard, its cell and control region (the
                resolved source's, the standard's own when not given),
                beside the constellation below. A downlink has no code rate,
                MAC, scrambler or gap, so none of those is written. */
             const int cell
-                = src->standard > 0 && src->standard < N_OFDM_STANDARDS;
+                = src->standard > 0 && src->standard < DP_N_OFDM_STANDARDS;
             if (cell)
               {
                 cJSON_AddStringToObject (a, "wfmgen:standard",
-                                         OFDM_STANDARD_NAMES[src->standard]);
+                                         DP_OFDM_STANDARD_NAMES[src->standard]);
                 cJSON_AddNumberToObject (a, "wfmgen:cell_id",
                                          (double)src->cell_id);
                 cJSON_AddNumberToObject (a, "wfmgen:control_symbols",
@@ -1187,19 +1187,19 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
                 /* every name but auto, which a record never holds: qam256
                    follows it */
                 if (src->constellation >= 0
-                    && src->constellation < N_OFDM_CONSTELLATIONS
-                    && src->constellation != OFDM_CONSTELLATION_AUTO)
+                    && src->constellation < DP_N_OFDM_CONSTELLATIONS
+                    && src->constellation != DP_OFDM_CONSTELLATION_AUTO)
                   cJSON_AddStringToObject (
                       a, "wfmgen:constellation",
-                      OFDM_CONSTELLATION_NAMES[src->constellation]);
+                      DP_OFDM_CONSTELLATION_NAMES[src->constellation]);
                 if (!cell && src->code_rate >= 0 && src->code_rate < 4)
                   cJSON_AddStringToObject (
                       a, "wfmgen:code_rate",
-                      OFDM_CODE_RATE_NAMES[src->code_rate]);
+                      DP_OFDM_CODE_RATE_NAMES[src->code_rate]);
               }
             if (!cell && src->mac >= 0 && src->mac < 3)
               cJSON_AddStringToObject (a, "wfmgen:mac",
-                                       OFDM_MAC_NAMES[src->mac]);
+                                       DP_OFDM_MAC_NAMES[src->mac]);
             if (!cell && src->mac_header.bits && src->mac_header.len >= 8u)
               {
                 /* octets, the first bit of each eight most significant */
@@ -1235,7 +1235,7 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
          * finite source sends the same frames in every instance, and a
          * stream has only one. Written at close, after the run, so the idle
          * count is final; a source that sent nothing writes none. */
-        const wfm_data_stats_t *ds = &src->data_sent;
+        const dp_wfm_data_stats_t *ds = &src->data_sent;
         if (ds->frames || ds->idle_frames)
           {
             cJSON_AddNumberToObject (a, "wfmgen:frames", (double)ds->frames);
@@ -1269,10 +1269,10 @@ dp_wfm_sigmf_meta_json_ex (int sample_type, int endian, double fs, double fc,
                                        src->carrier_hz);
             cJSON_AddStringToObject (
                 a, "wfmgen:doppler_lifetime",
-                DOPPLER_LIFETIME_NAMES[(src->doppler_lifetime
-                                        == WFM_DOPPLER_PERSIST)
-                                           ? WFM_DOPPLER_PERSIST
-                                           : WFM_DOPPLER_PER_INSTANCE]);
+                DP_DOPPLER_LIFETIME_NAMES[(src->doppler_lifetime
+                                        == DP_WFM_DOPPLER_PERSIST)
+                                           ? DP_WFM_DOPPLER_PERSIST
+                                           : DP_WFM_DOPPLER_PER_INSTANCE]);
           }
         cJSON_AddItemToArray (anns, a);
       }

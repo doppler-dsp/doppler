@@ -85,7 +85,7 @@ def test_subchip_scurve_is_smooth_and_antisymmetric():
         # small numerical residual, not the old fixed ~1/sps-scale
         # staircase offset this test was written to catch.
         assert np.max(np.abs(m + m[::-1])) < 3e-3
-        # Smooth away from DLL_DISC_CLAMP: the power-domain discriminator
+        # Smooth away from DP_DLL_DISC_CLAMP: the power-domain discriminator
         # normalises by prompt power alone (not E+L), so as tau approaches
         # a half chip the shrinking prompt lets the raw ratio sail past
         # +-1 well before saturation would occur in the old |E|-|L| model
@@ -93,7 +93,7 @@ def test_subchip_scurve_is_smooth_and_antisymmetric():
         # from-scratch reference implementation), just one the hard clamp
         # then caps, producing a kink at the clamp boundary itself. That
         # kink is an intentional consequence of the clamp (see
-        # DLL_DISC_CLAMP's doc comment), not a staircase artifact, so it's
+        # DP_DLL_DISC_CLAMP's doc comment), not a staircase artifact, so it's
         # excluded here by skipping any diff with a saturated endpoint.
         # The same shrinking-Pp effect steepens the curve just short of the
         # clamp too (measured ~0.18 at this tau step, vs ~0.07 near lock),

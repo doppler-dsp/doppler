@@ -90,10 +90,10 @@ burst_capture_rate_cells (const dp_correlator_state_t *eng, size_t reps)
     return 0;
   const double per  = (double)eng->search->code_bins / eng->search->fs;
   const double want = 0.5 * eng->search->doppler_rate
-                      * (double)BURST_CAPTURE_REFINE_INTERP * (double)reps
+                      * (double)DP_BURST_CAPTURE_REFINE_INTERP * (double)reps
                       * (double)(reps + eng->search->coherent_bins) * per
                       * per;
-  const double cap  = 0.5 * (double)reps * (double)BURST_CAPTURE_REFINE_INTERP;
+  const double cap  = 0.5 * (double)reps * (double)DP_BURST_CAPTURE_REFINE_INTERP;
   return (size_t)ceil (want < cap ? want : cap);
 }
 
@@ -104,11 +104,11 @@ burst_capture_rate_cells (const dp_correlator_state_t *eng, size_t reps)
 static void
 burst_capture_size_cells (dp_burst_capture_state_t *s)
 {
-  /* + BURST_CAPTURE_EDGE_TWINS: the cells at the native span's edge are
+  /* + DP_BURST_CAPTURE_EDGE_TWINS: the cells at the native span's edge are
      scored at BOTH aliases (see burst_capture_refine). */
-  s->max_cells = 2u * ((s->reps * BURST_CAPTURE_REFINE_INTERP + 1u) / 2u) + 3u
+  s->max_cells = 2u * ((s->reps * DP_BURST_CAPTURE_REFINE_INTERP + 1u) / 2u) + 3u
                  + 2u * burst_capture_rate_cells (s->acq, s->reps)
-                 + BURST_CAPTURE_EDGE_TWINS;
+                 + DP_BURST_CAPTURE_EDGE_TWINS;
   s->cell_buf  = dp_xmallocn (dp_size_mul_sat (s->corr_len, s->max_cells),
                               sizeof *s->cell_buf);
   s->cell_f    = dp_xmallocn (s->max_cells, sizeof *s->cell_f);
@@ -475,7 +475,7 @@ burst_capture_refine_reach (const dp_burst_capture_state_t *s, uint64_t anchor,
  * Settled to the ENGINE's bin, not to refine's: an engine at depth D knows
  * the Doppler to 1/(D*P), and combining `reps` periods coherently needs
  * 1/(reps*P). So the cells are the depth-`reps` Doppler grid inside the
- * detecting engine's bin, BURST_CAPTURE_REFINE_INTERP per native bin, plus
+ * detecting engine's bin, DP_BURST_CAPTURE_REFINE_INTERP per native bin, plus
  * one each side. Nothing past the engine's bin is searched -- acquisition
  * has ruled it out: measured, the whole native span chose the same period
  * as the engine's bin to within one trial in 656. Because the mixer runs
@@ -531,15 +531,15 @@ burst_capture_refine (dp_burst_capture_state_t *s, uint64_t anchor,
      ACQ_DOPPLER_INTERP)) across the detecting engine's bin (fs / (P * D))
      centred on its estimate, one cell of slack each side. */
   const dp_correlator_state_t *eng = s->acq;
-  const size_t                 IP  = BURST_CAPTURE_REFINE_INTERP;
+  const size_t                 IP  = DP_BURST_CAPTURE_REFINE_INTERP;
   const double                 fine
       = eng->search->fs / ((double)P * (double)reps * (double)IP);
   const size_t half  = (reps * IP + 2u * eng->search->coherent_bins - 1u)
                            / (2u * eng->search->coherent_bins)
                        + 1u + burst_capture_rate_cells (eng, reps);
   size_t       cells = 2u * half + 1u;
-  if (cells > s->max_cells - BURST_CAPTURE_EDGE_TWINS)
-    cells = s->max_cells - BURST_CAPTURE_EDGE_TWINS;
+  if (cells > s->max_cells - DP_BURST_CAPTURE_EDGE_TWINS)
+    cells = s->max_cells - DP_BURST_CAPTURE_EDGE_TWINS;
   const long hc = (long)(cells / 2u);
 
   /* Every candidate POSITION's period, at every cell, computed once; each
@@ -577,7 +577,7 @@ burst_capture_refine (dp_burst_capture_state_t *s, uint64_t anchor,
       f += c;
       s->cell_f[j] = f;
       if (fabs (f - c) >= 0.5 * span - 1.5 * fine
-          && n_twin < BURST_CAPTURE_EDGE_TWINS)
+          && n_twin < DP_BURST_CAPTURE_EDGE_TWINS)
         s->cell_f[cells + n_twin++] = f - copysign (span, f - c);
     }
   const size_t nf = cells + n_twin;
@@ -626,7 +626,7 @@ burst_capture_refine (dp_burst_capture_state_t *s, uint64_t anchor,
  *         leaving refine as it was before phases were kept. */
 static int
 burst_capture_note_phase (const dp_burst_capture_state_t *s,
-                          burst_capture_pending_t *e, uint64_t epoch)
+                          dp_burst_capture_pending_t *e, uint64_t epoch)
 {
   const uint32_t P  = (uint32_t)s->code_period;
   const uint32_t ph = (uint32_t)(epoch % (uint64_t)P);
@@ -638,7 +638,7 @@ burst_capture_note_phase (const dp_burst_capture_state_t *s,
       if (d <= 2u)
         return 0;
     }
-  if (e->n_phase >= BURST_CAPTURE_MAX_PHASES)
+  if (e->n_phase >= DP_BURST_CAPTURE_MAX_PHASES)
     return 0;
   e->phase[e->n_phase++] = ph;
   return 1;
@@ -654,7 +654,7 @@ burst_capture_note_phase (const dp_burst_capture_state_t *s,
  * anchor a queue can hold, a restored one included. */
 static int
 burst_capture_phase_anchor (const dp_burst_capture_state_t *s,
-                            const burst_capture_pending_t *e, uint32_t i,
+                            const dp_burst_capture_pending_t *e, uint32_t i,
                             uint64_t *a)
 {
   const int64_t P    = (int64_t)s->code_period;
@@ -681,7 +681,7 @@ burst_capture_phase_anchor (const dp_burst_capture_state_t *s,
  */
 static int
 burst_capture_refine_phases (dp_burst_capture_state_t *s,
-                             burst_capture_pending_t  *e)
+                             dp_burst_capture_pending_t  *e)
 {
   double         best = -1.0, pick_rate = 0.0;
   uint64_t       pick = 0;
@@ -737,7 +737,7 @@ burst_capture_refine_phases (dp_burst_capture_state_t *s,
  */
 static uint64_t
 burst_capture_need (const dp_burst_capture_state_t *s,
-                    const burst_capture_pending_t  *o)
+                    const dp_burst_capture_pending_t  *o)
 {
   const uint64_t back = (uint64_t)((s->k_lo + 1u) * s->code_period);
   const uint64_t base = o->refined ? o->start : o->anchor;
@@ -757,7 +757,7 @@ burst_capture_need (const dp_burst_capture_state_t *s,
  */
 static void
 burst_capture_span (const dp_burst_capture_state_t *s,
-                    const burst_capture_pending_t *o, uint64_t *lo,
+                    const dp_burst_capture_pending_t *o, uint64_t *lo,
                     uint64_t *hi)
 {
   if (o->refined)
@@ -823,7 +823,7 @@ burst_capture_sweep (dp_burst_capture_state_t *s)
   size_t         kept = 0;
   for (size_t j = 0; j < s->pending; j++)
     {
-      burst_capture_pending_t *o = &s->q[(s->q_head + j) % s->q_cap];
+      dp_burst_capture_pending_t *o = &s->q[(s->q_head + j) % s->q_cap];
       uint64_t                 lo, hi;
       burst_capture_span (s, o, &lo, &hi);
       if (lo < tail)
@@ -886,7 +886,7 @@ burst_capture_trim (dp_burst_capture_state_t *s)
      the ring for as long as a push lasts (doppler#1527). */
   for (size_t j = 0; j < s->pending; j++)
     {
-      const burst_capture_pending_t *o = &s->q[(s->q_head + j) % s->q_cap];
+      const dp_burst_capture_pending_t *o = &s->q[(s->q_head + j) % s->q_cap];
       if (o->shadowed)
         continue;
       uint64_t need = burst_capture_need (s, o);
@@ -940,7 +940,7 @@ burst_capture_emit (dp_burst_capture_state_t *s)
     j++;
   if (j == s->pending)
     return 0;
-  burst_capture_pending_t *e = &s->q[(s->q_head + j) % s->q_cap];
+  dp_burst_capture_pending_t *e = &s->q[(s->q_head + j) % s->q_cap];
 
   if (!e->refined)
     {
@@ -994,7 +994,7 @@ burst_capture_emit (dp_burst_capture_state_t *s)
      several, and the scalars above can only ever describe the last of them;
      a caller needs the record that belongs to each window it was handed. */
   {
-    burst_capture_event_t *r = &s->ev[s->ev_len++];
+    dp_burst_capture_event_t *r = &s->ev[s->ev_len++];
     r->preamble_start        = s->preamble_start;
     r->doppler_hz_est        = s->doppler_hz_est;
     r->doppler_res_hz        = s->doppler_res_hz;
@@ -1021,7 +1021,7 @@ burst_capture_emit (dp_burst_capture_state_t *s)
       s->suppress_until = until;
     for (size_t j = 0; j < s->pending; j++)
       {
-        burst_capture_pending_t *cand = &s->q[(s->q_head + j) % s->q_cap];
+        dp_burst_capture_pending_t *cand = &s->q[(s->q_head + j) % s->q_cap];
         if (cand->anchor < s->suppress_until)
           cand->shadowed = 1;
       }
@@ -1080,7 +1080,7 @@ dp_burst_capture_push (dp_burst_capture_state_t *state,
     size_t keep = 0;
     for (size_t j = 0; j < state->pending; j++)
       {
-        burst_capture_pending_t *cand
+        dp_burst_capture_pending_t *cand
             = &state->q[(state->q_head + j) % state->q_cap];
         if (cand->shadowed)
           continue;
@@ -1136,10 +1136,10 @@ dp_burst_capture_push (dp_burst_capture_state_t *state,
       size_t fed = 0;
       while (fed < chunk)
         {
-          dp_correlator_hit_t hits[BURST_CAPTURE_HITS];
+          dp_correlator_hit_t hits[DP_BURST_CAPTURE_HITS];
           size_t              nh
               = dp_correlator_push (state->acq, x + off + fed, chunk - fed,
-                                    hits, BURST_CAPTURE_HITS);
+                                    hits, DP_BURST_CAPTURE_HITS);
 
           for (size_t i = 0; i < nh; i++)
             {
@@ -1183,7 +1183,7 @@ dp_burst_capture_push (dp_burst_capture_state_t *state,
                   state->det_cap = cap;
                 }
               {
-                burst_capture_detection_t *d = &state->det[state->det_len++];
+                dp_burst_capture_detection_t *d = &state->det[state->det_len++];
                 d->epoch                     = epoch;
                 d->doppler_hz = dp_correlator_bin_doppler_hz (e, hits[i].row);
                 d->cn0_dbhz   = hits[i].cn0_dbhz_est;
@@ -1208,7 +1208,7 @@ dp_burst_capture_push (dp_burst_capture_state_t *state,
               int merged = 0;
               for (size_t j = 0; j < state->pending; j++)
                 {
-                  burst_capture_pending_t *cand
+                  dp_burst_capture_pending_t *cand
                       = &state->q[(state->q_head + j) % state->q_cap];
                   uint64_t d = epoch > cand->anchor ? epoch - cand->anchor
                                                     : cand->anchor - epoch;
@@ -1246,14 +1246,14 @@ dp_burst_capture_push (dp_burst_capture_state_t *state,
                          it would have merged there. */
                       for (size_t k = j; k + 1u < state->pending; k++)
                         {
-                          burst_capture_pending_t *a
+                          dp_burst_capture_pending_t *a
                               = &state->q[(state->q_head + k) % state->q_cap];
-                          burst_capture_pending_t *b
+                          dp_burst_capture_pending_t *b
                               = &state->q[(state->q_head + k + 1u)
                                           % state->q_cap];
                           if (b->anchor >= a->anchor)
                             break;
-                          burst_capture_pending_t t = *a;
+                          dp_burst_capture_pending_t t = *a;
                           *a                        = *b;
                           *b                        = t;
                         }
@@ -1266,7 +1266,7 @@ dp_burst_capture_push (dp_burst_capture_state_t *state,
               if (state->pending >= state->q_cap)
                 break;
 
-              burst_capture_pending_t *q
+              dp_burst_capture_pending_t *q
                   = &state->q[(state->q_head + state->pending) % state->q_cap];
               q->anchor  = epoch;
               q->n_phase = 0;
@@ -1285,13 +1285,13 @@ dp_burst_capture_push (dp_burst_capture_state_t *state,
                  bounds the ring. */
               for (size_t k = state->pending - 1u; k > 0; k--)
                 {
-                  burst_capture_pending_t *a
+                  dp_burst_capture_pending_t *a
                       = &state->q[(state->q_head + k - 1u) % state->q_cap];
-                  burst_capture_pending_t *b
+                  dp_burst_capture_pending_t *b
                       = &state->q[(state->q_head + k) % state->q_cap];
                   if (a->anchor <= b->anchor)
                     break;
-                  burst_capture_pending_t t = *a;
+                  dp_burst_capture_pending_t t = *a;
                   *a                        = *b;
                   *b                        = t;
                 }
@@ -1345,7 +1345,7 @@ dp_burst_capture_detections_max_out (dp_burst_capture_state_t *state, size_t n)
 
 size_t
 dp_burst_capture_detections (dp_burst_capture_state_t *state, size_t n,
-                             burst_capture_detection_t *out, size_t max_out)
+                             dp_burst_capture_detection_t *out, size_t max_out)
 {
   (void)n;
   const size_t rows = state->det_len < max_out ? state->det_len : max_out;
@@ -1363,7 +1363,7 @@ dp_burst_capture_events_max_out (dp_burst_capture_state_t *state, size_t n)
 
 size_t
 dp_burst_capture_events (dp_burst_capture_state_t *state, size_t n,
-                         burst_capture_event_t *out, size_t max_out)
+                         dp_burst_capture_event_t *out, size_t max_out)
 {
   (void)n; /* as events_max_out: the count is the last push's */
   const size_t rows = state->ev_len < max_out ? state->ev_len : max_out;
@@ -1386,7 +1386,7 @@ dp_burst_capture_window (const dp_burst_capture_state_t *state, size_t i)
   return state->win + i * state->burst_len;
 }
 
-const burst_capture_event_t *
+const dp_burst_capture_event_t *
 dp_burst_capture_event_at (const dp_burst_capture_state_t *state, size_t i)
 {
   if (i >= state->ev_len)
@@ -1505,7 +1505,7 @@ dp_burst_capture_release (dp_burst_capture_state_t *state, size_t i)
   state->suppress_until = until;
   for (size_t j = 0; j < state->pending; j++)
     {
-      burst_capture_pending_t *cand
+      dp_burst_capture_pending_t *cand
           = &state->q[(state->q_head + j) % state->q_cap];
       cand->shadowed = cand->anchor < state->suppress_until;
     }
@@ -1629,7 +1629,7 @@ dp_burst_capture_state_bytes (const dp_burst_capture_state_t *s)
          + sizeof (double) * 4u   /* the event's doubles                    */
          + sizeof (uint64_t)      /* suppress_until                         */
          + sizeof (uint32_t) * 2u /* pending, q_head                        */
-         + sizeof (burst_capture_pending_t) * s->q_cap
+         + sizeof (dp_burst_capture_pending_t) * s->q_cap
          + sizeof (uint32_t) /* retained sample count                       */
          /* The look-back, and it is nearly the whole blob: up to the ring's
             CAPACITY, because that is what a live capture can be holding for
@@ -1650,7 +1650,7 @@ dp_burst_capture_state_bytes (const dp_burst_capture_state_t *s)
 void
 dp_burst_capture_get_state (const dp_burst_capture_state_t *s, void *blob)
 {
-  DP_GET_OPEN (BURST_CAPTURE_STATE_MAGIC, BURST_CAPTURE_STATE_VERSION,
+  DP_GET_OPEN (DP_BURST_CAPTURE_STATE_MAGIC, DP_BURST_CAPTURE_STATE_VERSION,
                dp_burst_capture_state_bytes (s));
 
   dp_w_u64 (&_w, s->samples_fed);
@@ -1713,7 +1713,7 @@ dp_burst_capture_set_state (dp_burst_capture_state_t *s, const void *blob)
   /* Opens with dp_state_validate, so a wrong-object, wrong-version,
      wrong-size or foreign-endian blob is REJECTED rather than
      reinterpreted. */
-  DP_SET_OPEN (BURST_CAPTURE_STATE_MAGIC, BURST_CAPTURE_STATE_VERSION,
+  DP_SET_OPEN (DP_BURST_CAPTURE_STATE_MAGIC, DP_BURST_CAPTURE_STATE_VERSION,
                dp_burst_capture_state_bytes (s));
 
   /* DECODE, VALIDATE, restore the CHILD, then COMMIT. Nothing writes this
@@ -1736,7 +1736,7 @@ dp_burst_capture_set_state (dp_burst_capture_state_t *s, const void *blob)
   const uint32_t       pending        = dp_r_u32 (&_r);
   const uint32_t       q_head         = dp_r_u32 (&_r);
   const unsigned char *q
-      = dp_r_reserve (&_r, s->q_cap * sizeof (burst_capture_pending_t));
+      = dp_r_reserve (&_r, s->q_cap * sizeof (dp_burst_capture_pending_t));
   const uint32_t n = dp_r_u32 (&_r);
   const void    *ring
       = s->backed
@@ -1776,9 +1776,9 @@ dp_burst_capture_set_state (dp_burst_capture_state_t *s, const void *blob)
   uint64_t prev = 0;
   for (size_t j = 0; j < pending; j++)
     {
-      burst_capture_pending_t o;
+      dp_burst_capture_pending_t o;
       memcpy (&o, q + ((q_head + j) % s->q_cap) * sizeof o, sizeof o);
-      if (o.n_phase > BURST_CAPTURE_MAX_PHASES)
+      if (o.n_phase > DP_BURST_CAPTURE_MAX_PHASES)
         return DP_ERR_INVALID;
       /* Acquisition gives every hit finite values; a NaN Doppler would reach
          refine's (size_t)ceil() over the cell grid. */
@@ -1791,7 +1791,7 @@ dp_burst_capture_set_state (dp_burst_capture_state_t *s, const void *blob)
       prev = o.anchor;
       if (o.refined)
         {
-          burst_capture_pending_t u = o;
+          dp_burst_capture_pending_t u = o;
           uint64_t                lo, hi;
           u.refined = 0;
           burst_capture_span (s, &u, &lo, &hi);

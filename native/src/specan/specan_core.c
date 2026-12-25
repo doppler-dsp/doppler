@@ -119,7 +119,7 @@ dp_specan_create (double fs, double span, double rbw, double src_center,
    * reads it back as s->psd->k.full_scale, so dBFS is single-sourced. The
    * window is always Kaiser: beta is the analyzer's RBW knob. */
   s->psd = dp_psd_create (n, fs_out, DP_PSD_WINDOW_KAISER, (float)beta,
-                          nfft / n, full_scale, bits, ACC_TRACE_MEAN, 0.1);
+                          nfft / n, full_scale, bits, DP_ACC_TRACE_MEAN, 0.1);
   s->pwr = dp_mallocn (nfft, sizeof *s->pwr);
   if (!s->ddc || !s->psd || !s->pwr)
     {
@@ -181,7 +181,7 @@ dp_specan_state_bytes (const dp_specan_state_t *s)
 void
 dp_specan_get_state (const dp_specan_state_t *s, void *blob)
 {
-  DP_GET_OPEN (SPECAN_STATE_MAGIC, SPECAN_STATE_VERSION,
+  DP_GET_OPEN (DP_SPECAN_STATE_MAGIC, DP_SPECAN_STATE_VERSION,
                dp_specan_state_bytes (s));
   DP_W_CHILD (&_w, dp_ddc, s->ddc);
   DP_W_CHILD (&_w, dp_psd, s->psd);
@@ -194,7 +194,7 @@ dp_specan_get_state (const dp_specan_state_t *s, void *blob)
 int
 dp_specan_set_state (dp_specan_state_t *s, const void *blob)
 {
-  DP_SET_OPEN (SPECAN_STATE_MAGIC, SPECAN_STATE_VERSION,
+  DP_SET_OPEN (DP_SPECAN_STATE_MAGIC, DP_SPECAN_STATE_VERSION,
                dp_specan_state_bytes (s));
   DP_R_CHILD (&_r, dp_ddc, s->ddc);
   DP_R_CHILD (&_r, dp_psd, s->psd);

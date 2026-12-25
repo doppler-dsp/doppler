@@ -6,7 +6,7 @@
  *   §2  Convergence: a loud input is driven down to ref_db
  *   §3  Both a quiet and a loud input reach ref within one budget
  *   §4  A non-zero reference converges to ref_db, not 0 dB
- *   §5  agc_exp10_ / agc_log10_ agree with libm at sample points
+ *   §5  dp_agc_exp10_ / dp_agc_log10_ agree with libm at sample points
  *   §6  Decimated steps() reaches the same steady state as step()
  *   §7  steps() supports in-place operation
  *   §8  decim 8 / 16 / 32 all converge the output to the reference
@@ -16,8 +16,8 @@
  *   §12 Serializable round-trip, blob determinism, telemetry attach/detach
  *   §13 One non-finite input sample cannot poison the detector
  *   §14 Silence leaves the loop finite AND recoverable, both entry points
- *   §15 agc_exp10_ is total: no input yields a negative gain
- *   §16 agc_log10_ is total: a NaN does not read as a plausible level
+ *   §15 dp_agc_exp10_ is total: no input yields a negative gain
+ *   §16 dp_agc_log10_ is total: a NaN does not read as a plausible level
  *   §17 applied_gain_db stays finite when the linear gain underflows
  *   §18 dp_saturate()'s own contract, including both NaN destinations
  *   §19 gain_update_period: zero-order hold, and P-independent convergence
@@ -229,12 +229,12 @@ silence_leaves_the_loop_recoverable (int use_block)
   return ok;
 }
 
-/* ── §15 — agc_exp10_ is total ────────────────────────────────────────────
+/* ── §15 — dp_agc_exp10_ is total ────────────────────────────────────────────
  *
  * It assembles an IEEE-754 exponent field directly.  Unguarded, past
  * |v| ~ 308 that assembly overflowed into the SIGN bit and the function
  * returned a negative number where the true answer is +inf or 0 — measured,
- * agc_exp10_(309) = -3.09e-308 and agc_exp10_(-320) = -3.23e+296.  A gain
+ * dp_agc_exp10_(309) = -3.09e-308 and dp_agc_exp10_(-320) = -3.23e+296.  A gain
  * that comes back negative does not lose precision, it inverts the signal.
  *
  * `>= 0.0` is also the NaN test: every comparison against NaN is false. */
@@ -247,7 +247,7 @@ exp10_is_total (void)
           400.0, -400.0, 1000.0, -1000.0, 1e6,    -1e6,  1e30,  -1e30 };
   for (size_t i = 0; i < sizeof vs / sizeof vs[0]; i++)
     {
-      double g = agc_exp10_ (vs[i]);
+      double g = dp_agc_exp10_ (vs[i]);
       if (!(g >= 0.0))
         {
           DP_TEST_ERR ("  §15 agc_exp10_(%g) = %g — negative or NaN\n", vs[i],
@@ -262,7 +262,7 @@ exp10_is_total (void)
     }
   /* A NaN exponent attenuates: same rule the detector's guard uses, applied
      to a gain rather than a level. */
-  double gn = agc_exp10_ (0.0 / 0.0);
+  double gn = dp_agc_exp10_ (0.0 / 0.0);
   if (!(gn >= 0.0 && gn <= 1.0))
     {
       DP_TEST_ERR ("  §15 agc_exp10_(NaN) = %g — did not attenuate\n", gn);
@@ -272,7 +272,7 @@ exp10_is_total (void)
      header documents ~1e-3 relative; measured worst is 7.5e-4. */
   for (double v = -15.0; v <= 15.0; v += 0.01)
     {
-      double got = agc_exp10_ (v), ref = pow (10.0, v);
+      double got = dp_agc_exp10_ (v), ref = pow (10.0, v);
       if (!(fabs (got - ref) / ref < 1e-3))
         {
           DP_TEST_ERR ("  §15 agc_exp10_(%g) rel err %g exceeds 1e-3\n", v,
@@ -284,7 +284,7 @@ exp10_is_total (void)
   return ok;
 }
 
-/* ── §16 — agc_log10_ is total ────────────────────────────────────────────
+/* ── §16 — dp_agc_log10_ is total ────────────────────────────────────────────
  *
  * The bit-field split has no notion of special values.  Unguarded it read a
  * NaN's exponent field as an ordinary 1024 and returned a perfectly
@@ -296,8 +296,8 @@ static int
 log10_is_total (void)
 {
   int    ok       = 1;
-  double at_ceil  = agc_log10_ (AGC_POWER_CEIL);
-  double at_floor = agc_log10_ (AGC_POWER_FLOOR);
+  double at_ceil  = dp_agc_log10_ (DP_AGC_POWER_CEIL);
+  double at_floor = dp_agc_log10_ (DP_AGC_POWER_FLOOR);
 
   struct
   {
@@ -310,7 +310,7 @@ log10_is_total (void)
   };
   for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++)
     {
-      double got = agc_log10_ (cases[i].in);
+      double got = dp_agc_log10_ (cases[i].in);
       if (!(got == cases[i].want))
         {
           DP_TEST_ERR (
@@ -332,10 +332,10 @@ log10_is_total (void)
   for (double e = -12.0; e <= 12.0; e += 0.01)
     {
       double p = pow (10.0, e);
-      if (!(fabs (agc_log10_ (p) - log10 (p)) < 1e-3))
+      if (!(fabs (dp_agc_log10_ (p) - log10 (p)) < 1e-3))
         {
           DP_TEST_ERR ("  §16 agc_log10_(%g) abs err %g exceeds 1e-3\n", p,
-                       fabs (agc_log10_ (p) - log10 (p)));
+                       fabs (dp_agc_log10_ (p) - log10 (p)));
           ok = 0;
           break;
         }
@@ -346,7 +346,7 @@ log10_is_total (void)
 /* ── §17 — a public accessor cannot return a non-finite value ─────────────
  *
  * The state being total is not the same as everything DERIVED from it being
- * total.  agc_exp10_ correctly saturates a very negative commanded gain to
+ * total.  dp_agc_exp10_ correctly saturates a very negative commanded gain to
  * a linear 0, and 20*log10(0) is -INF — so this accessor handed a caller a
  * non-finite number out of a perfectly well-formed object. */
 static int
@@ -1230,12 +1230,12 @@ main (void)
   dp_agc_destroy (r);
 
   /* ---- fast-math approximations agree with the exact functions ---- */
-  DP_CHECK (dp_nearf (agc_exp10_ (0.0), 1.0, 1e-3));
-  DP_CHECK (dp_nearf (agc_exp10_ (2.0), 100.0, 0.2));
-  DP_CHECK (dp_nearf (agc_exp10_ (-1.5), 0.0316227766, 1e-3));
-  DP_CHECK (dp_nearf (agc_log10_ (1.0), 0.0, 1e-3));
-  DP_CHECK (dp_nearf (agc_log10_ (100.0), 2.0, 1e-2));
-  DP_CHECK (dp_nearf (agc_log10_ (0.001), -3.0, 1e-2));
+  DP_CHECK (dp_nearf (dp_agc_exp10_ (0.0), 1.0, 1e-3));
+  DP_CHECK (dp_nearf (dp_agc_exp10_ (2.0), 100.0, 0.2));
+  DP_CHECK (dp_nearf (dp_agc_exp10_ (-1.5), 0.0316227766, 1e-3));
+  DP_CHECK (dp_nearf (dp_agc_log10_ (1.0), 0.0, 1e-3));
+  DP_CHECK (dp_nearf (dp_agc_log10_ (100.0), 2.0, 1e-2));
+  DP_CHECK (dp_nearf (dp_agc_log10_ (0.001), -3.0, 1e-2));
 
   /* ---- decimated steps() converges to the same gain as a per-sample
           step() loop: the block-rate control loop reaches the same
@@ -1281,7 +1281,7 @@ main (void)
     for (int di = 0; di < 3; di++)
       {
         dp_agc_state_t *a = dp_agc_create (0.0, 0.002, 0.05);
-        DP_CHECK (a->decim == AGC_DECIM_DEFAULT); /* create() default */
+        DP_CHECK (a->decim == DP_AGC_DECIM_DEFAULT); /* create() default */
         a->decim = decims[di];
         dp_agc_steps (a, in, blk, 4000);
         double pw = (double)crealf (blk[3999]) * crealf (blk[3999])
@@ -1302,7 +1302,7 @@ main (void)
     DP_CHECK (dp_nearf (s->ref_db, 0.0, 1e-6));
     DP_CHECK (dp_nearf (s->loop_bw, 0.0025, 1e-6));
     DP_CHECK (dp_nearf (s->alpha, 0.05, 1e-6));
-    DP_CHECK (dp_nearf (s->clip_db, AGC_CLIP_DB_DEFAULT, 1e-6));
+    DP_CHECK (dp_nearf (s->clip_db, DP_AGC_CLIP_DB_DEFAULT, 1e-6));
     dp_agc_destroy (s);
   }
 
@@ -1322,7 +1322,7 @@ main (void)
           output only — it does not feed the detector ---- */
   {
     dp_agc_state_t *s = dp_agc_create (0.0, 0.0025, 0.05);
-    DP_CHECK (dp_nearf (s->clip_db, AGC_CLIP_DB_DEFAULT, 1e-6)); /* default */
+    DP_CHECK (dp_nearf (s->clip_db, DP_AGC_CLIP_DB_DEFAULT, 1e-6)); /* default */
     s->clip_db = 6.0; /* L = 10^(6/20) ~ 1.995 */
     double L   = pow (10.0, 6.0 / 20.0);
     /* first step: gain is exactly unity, so output = clip(x).  re (5)
@@ -1410,7 +1410,7 @@ main (void)
     DP_CHECK (recs[n - 2].value == (float)a->gain_db);
     DP_CHECK (recs[n - 1].probe == a->tlm.id_level);
     DP_CHECK (recs[n - 1].value
-              == (float)(10.0 * agc_log10_ (a->p_avg + AGC_POWER_FLOOR)));
+              == (float)(10.0 * dp_agc_log10_ (a->p_avg + DP_AGC_POWER_FLOOR)));
 
     /* level_db is the loop's INPUT and is zero-referenced against ref_db:
      * driving a -6 dB signal (0.5 amplitude) toward a 0 dB reference, the
@@ -1424,7 +1424,7 @@ main (void)
       DP_CHECK (dp_agc_set_telemetry (s, t, "agc", 1) == DP_OK);
       for (int i = 0; i < 4096; i++)
         (void)dp_agc_step (s, 0.5f + 0.0f * I);
-      double lvl = 10.0 * agc_log10_ (s->p_avg + AGC_POWER_FLOOR);
+      double lvl = 10.0 * dp_agc_log10_ (s->p_avg + DP_AGC_POWER_FLOOR);
       DP_CHECK (fabs (lvl - s->ref_db) < 0.1);  /* level -> reference   */
       DP_CHECK (fabs (s->gain_db - 6.0) < 0.1); /* gain -> +6 dB        */
       /* And the probe carried it: the level stream must END nearer the

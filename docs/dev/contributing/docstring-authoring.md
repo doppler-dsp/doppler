@@ -80,7 +80,7 @@ ______________________________________________________________________
 ## The rules, tag by tag
 
 - **`@brief`** — a real one-sentence summary. jm suppresses **only** a brief
-    that restates the function name (its scaffold form — `@brief fir_step.`,
+    that restates the function name (its scaffold form — `@brief dp_fir_step.`,
     matched ignoring `_`, case, and spacing), falling back to a name stub.
     A vague-but-sentence-shaped brief like `Steps the object.` is treated as
     real documentation and rendered **as-is** — so it is the coverage meter,

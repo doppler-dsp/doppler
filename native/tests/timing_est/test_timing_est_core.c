@@ -512,13 +512,13 @@ test_matched (void)
 {
   /* refusals: the terminal stage does not interpolate, and the converter's
      own domain */
-  DP_CHECK (dp_timing_est_create_matched (3.9, RC_PULSE_RRC, 0.35, 8) == NULL);
-  DP_CHECK (dp_timing_est_create_matched (NAN, RC_PULSE_RRC, 0.35, 8) == NULL);
-  DP_CHECK (dp_timing_est_create_matched (INFINITY, RC_PULSE_RRC, 0.35, 8)
+  DP_CHECK (dp_timing_est_create_matched (3.9, DP_RC_PULSE_RRC, 0.35, 8) == NULL);
+  DP_CHECK (dp_timing_est_create_matched (NAN, DP_RC_PULSE_RRC, 0.35, 8) == NULL);
+  DP_CHECK (dp_timing_est_create_matched (INFINITY, DP_RC_PULSE_RRC, 0.35, 8)
             == NULL);
   DP_CHECK (dp_timing_est_create_matched (8.0, 7, 0.35, 8) == NULL);
-  DP_CHECK (dp_timing_est_create_matched (8.0, RC_PULSE_RRC, 1.5, 8) == NULL);
-  DP_CHECK (dp_timing_est_create_matched (8.0, RC_PULSE_RRC, 0.35, 0) == NULL);
+  DP_CHECK (dp_timing_est_create_matched (8.0, DP_RC_PULSE_RRC, 1.5, 8) == NULL);
+  DP_CHECK (dp_timing_est_create_matched (8.0, DP_RC_PULSE_RRC, 0.35, 0) == NULL);
 
   /* The eye, on the input's timeline, at whole and fractional sps, behind
      every kind of plan (one stage, halfbands, a CIC with its compensator
@@ -543,12 +543,12 @@ test_matched (void)
     double sps, n0;
     int    pulse;
   } rows[] = {
-    { 4.0, 1.25, RC_PULSE_RRC },    { 5.0, 3.5, RC_PULSE_RRC },
-    { 8.0, 2.0, RC_PULSE_RRC },     { 8.0, 6.75, RC_PULSE_RRC },
-    { 17.333, 11.1, RC_PULSE_RRC }, { 32.0, 20.0, RC_PULSE_RRC },
-    { 64.0, 5.5, RC_PULSE_RRC },    { 67.3, 40.0, RC_PULSE_RRC },
-    { 4.0, 1.0, RC_PULSE_IANDD },   { 8.0, 5.0, RC_PULSE_IANDD },
-    { 16.0, 3.0, RC_PULSE_IANDD },  { 64.0, 50.0, RC_PULSE_IANDD },
+    { 4.0, 1.25, DP_RC_PULSE_RRC },    { 5.0, 3.5, DP_RC_PULSE_RRC },
+    { 8.0, 2.0, DP_RC_PULSE_RRC },     { 8.0, 6.75, DP_RC_PULSE_RRC },
+    { 17.333, 11.1, DP_RC_PULSE_RRC }, { 32.0, 20.0, DP_RC_PULSE_RRC },
+    { 64.0, 5.5, DP_RC_PULSE_RRC },    { 67.3, 40.0, DP_RC_PULSE_RRC },
+    { 4.0, 1.0, DP_RC_PULSE_IANDD },   { 8.0, 5.0, DP_RC_PULSE_IANDD },
+    { 16.0, 3.0, DP_RC_PULSE_IANDD },  { 64.0, 50.0, DP_RC_PULSE_IANDD },
   };
   enum
   {
@@ -569,7 +569,7 @@ test_matched (void)
       float _Complex *x = malloc (n * sizeof *x);
       DP_REQUIRE (x != NULL);
       double want, tol;
-      if (rows[r].pulse == RC_PULSE_RRC)
+      if (rows[r].pulse == DP_RC_PULSE_RRC)
         {
           make_alt (x, n, sps, rows[r].n0, 0.02);
           want = rows[r].n0;
@@ -577,7 +577,7 @@ test_matched (void)
              droop compensator's own center when the plan has a CIC */
           double center
               = 8.0 * s->mf->bank_sps
-                + (s->mf->stage_types[0] == RC_STAGE_CIC ? 3.0 : 0.0);
+                + (s->mf->stage_types[0] == DP_RC_STAGE_CIC ? 3.0 : 0.0);
           tol = leak4 + fabs (s->mf->bank_delay - center) / s->mf->bank_sps
                 + 1e-3;
         }
@@ -609,7 +609,7 @@ test_matched (void)
      Sabotage: the lead-in not skipped -> the first block has symbols. */
   {
     dp_timing_est_state_t *s
-        = dp_timing_est_create_matched (8.0, RC_PULSE_RRC, 0.35, 8);
+        = dp_timing_est_create_matched (8.0, DP_RC_PULSE_RRC, 0.35, 8);
     DP_REQUIRE (s != NULL);
     enum
     {
@@ -641,7 +641,7 @@ test_matched (void)
        samples a symbol (rate 0.8) is left off zero by a stream whose
        length is not a multiple of 5. Sabotage: the converter not reset. */
     dp_timing_est_state_t *s5
-        = dp_timing_est_create_matched (5.0, RC_PULSE_RRC, 0.35, 8);
+        = dp_timing_est_create_matched (5.0, DP_RC_PULSE_RRC, 0.35, 8);
     DP_REQUIRE (s5 != NULL);
     make_alt (x, N, 5.0, 2.0, 0.0);
     dp_timing_estimate_t f5 = dp_timing_est_estimate (s5, x, 2001);
@@ -658,9 +658,9 @@ test_matched (void)
     for (size_t c = 0; c < 2; c++)
       {
         dp_timing_est_state_t *a
-            = dp_timing_est_create_matched (8.0, RC_PULSE_RRC, 0.35, 8);
+            = dp_timing_est_create_matched (8.0, DP_RC_PULSE_RRC, 0.35, 8);
         dp_timing_est_state_t *b
-            = dp_timing_est_create_matched (8.0, RC_PULSE_RRC, 0.35, 8);
+            = dp_timing_est_create_matched (8.0, DP_RC_PULSE_RRC, 0.35, 8);
         DP_REQUIRE (a != NULL && b != NULL);
         dp_timing_estimate_t whole = dp_timing_est_estimate (a, x, N);
         dp_timing_est_reset (a);
@@ -767,7 +767,7 @@ ci_est_create (void *arg)
   if (!o)
     return NULL;
   o->te = *(int *)arg
-              ? dp_timing_est_create_matched (8.0, RC_PULSE_RRC, 0.35, 8)
+              ? dp_timing_est_create_matched (8.0, DP_RC_PULSE_RRC, 0.35, 8)
               : dp_timing_est_create (4.0);
   if (!o->te)
     {

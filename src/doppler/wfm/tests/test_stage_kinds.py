@@ -3,7 +3,7 @@
 The constants replaced five hand copies of one numbering (doppler#1223) —
 `CRC16, RS, RANDOMISE, CONV = 0, 1, 2, 3` written out in an example, two test
 modules, a validation script and a docs page. They are GENERATED from
-`wfm_stage_kind_t` by `scripts/gen_stage_kinds.py`, whose `--check` runs in
+`dp_wfm_stage_kind_t` by `scripts/gen_stage_kinds.py`, whose `--check` runs in
 `make lint`, so nothing here re-checks that the values match the C: reading
 the header a second time would be the sixth copy, one level up.
 
@@ -100,7 +100,7 @@ def test_user_range_is_above_everything_doppler_allocates() -> None:
     """`STAGE_USER` is a promise, and this is the promise as an assertion.
 
     doppler never allocates at or above it, so a kind a caller chose today
-    cannot collide with a built-in added later. A new `WFM_STAGE_*` appended
+    cannot collide with a built-in added later. A new `DP_WFM_STAGE_*` appended
     below the sentinel keeps that true and this test green; one added above it
     breaks the guarantee and this test.
     """
@@ -110,7 +110,7 @@ def test_user_range_is_above_everything_doppler_allocates() -> None:
 def test_add_stage_accepts_a_callers_own_kind() -> None:
     """The extension point, exercised through the binding.
 
-    `wfm_stage_kind_t` is an OPEN `uint32_t`: a caller allocates from
+    `dp_wfm_stage_kind_t` is an OPEN `uint32_t`: a caller allocates from
     `STAGE_USER` up and supplies the kernel through the ops table. The
     description must ACCEPT such a kind — assembly is what later refuses it,
     for want of a kernel, which is the honest place to refuse.

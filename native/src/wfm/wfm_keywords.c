@@ -64,7 +64,7 @@ dp_wfm_kw_encode (uint8_t *out, size_t cap, const char *tag, char type,
   if (!out || !tag || !value || esz == 0 || count == 0)
     return 0;
   size_t ltag = strlen (tag);
-  if (ltag == 0 || ltag > WFM_KW_MAX_TAG)
+  if (ltag == 0 || ltag > DP_WFM_KW_MAX_TAG)
     return 0;
   size_t vbytes = count * esz;
   size_t lkey   = dp_wfm_kw_entry_size (ltag, vbytes);
@@ -92,7 +92,7 @@ dp_wfm_kw_encode (uint8_t *out, size_t cap, const char *tag, char type,
 }
 
 int
-dp_wfm_kw_decode (const uint8_t *p, size_t avail, int be, wfm_keyword_t *out,
+dp_wfm_kw_decode (const uint8_t *p, size_t avail, int be, dp_wfm_keyword_t *out,
                   size_t *consumed)
 {
   if (avail < 8) /* not even a keyword header left */

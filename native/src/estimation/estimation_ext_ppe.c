@@ -150,7 +150,7 @@ PolynomialPhaseEstimatorObj_estimate (PolynomialPhaseEstimatorObject *self,
    * one object may run at once only if its kernel allows it; a
    * teardown waits for a running call (gh-2272). */
   const float _Complex *_ng0 = (const float _Complex *)PyArray_DATA (in_arr);
-  ppe_result_t          _r;
+  dp_ppe_result_t          _r;
   void                 *_jm_h = self->handle;
   jm_inflight_enter (&self->_jm_inflight);
   Py_BEGIN_ALLOW_THREADS

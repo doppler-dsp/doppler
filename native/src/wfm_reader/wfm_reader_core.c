@@ -46,20 +46,20 @@ static const char   FMTCH[5]
    SCALE[] here; it and the writer's copy and wfm_sink's literals were three
    statements of one constant, which is how they came to disagree with the
    cvt converters (doppler#1117). */
-static const dp_sample_type_t STYPE_FMT[5] = { CF32, CF64, CI32, CI16, CI8 };
+static const dp_sample_type_t STYPE_FMT[5] = { DP_CF32, DP_CF64, DP_CI32, DP_CI16, DP_CI8 };
 
-struct wfm_reader_state
+struct dp_wfm_reader_state
 {
   FILE          *fp;
-  int            file_type;   /* wfm_filetype_t */
+  int            file_type;   /* dp_wfm_filetype_t */
   int            sample_type; /* 0..4 */
-  int            mode;        /* wfm_mode_t: 0 complex, 1 scalar */
+  int            mode;        /* dp_wfm_mode_t: 0 complex, 1 scalar */
   int            endian;      /* 0 le, 1 be */
   double         fs, fc;      /* Hz; 0 if unknown */
   size_t         num_samples; /* total complex samples; 0 if unknown */
   uint8_t       *scratch;     /* read buffer for binary file types */
   size_t         scratch_cap;
-  wfm_keyword_t *kw; /* decoded extended-header keywords (BLUE only) */
+  dp_wfm_keyword_t *kw; /* decoded extended-header keywords (BLUE only) */
   /* The sidecar's `annotations` array as JSON text, re-printed by cJSON
      (numbers at 15 significant digits when within one ulp), or NULL when there
      is none: a non-SigMF capture, or a sidecar without the key (doppler#2565).
@@ -70,7 +70,7 @@ struct wfm_reader_state
      so the existing tag/value codec serves the header dict too -- no second
      marshaller, and `header` and `keywords` can never disagree about how a
      double or an ASCII field is turned into a Python object. */
-  wfm_keyword_t *hdr;
+  dp_wfm_keyword_t *hdr;
   size_t         nhdr;
   /* BLUE declares its payload length, and anything after it (an extended
      header, X-Midas slack) is NOT samples. `bounded` says the limit is known;
@@ -86,12 +86,12 @@ struct wfm_reader_state
      path advances is the only way the two file-type families can report the
      same thing. */
   size_t pos;
-  int    fc_source;   /* wfm_fc_source_t: which tag `fc` came from */
+  int    fc_source;   /* dp_wfm_fc_source_t: which tag `fc` came from */
   size_t trailing;    /* payload bytes past the last whole sample */
   int    csv_counted; /* CSV num_samples has been scanned for (lazy) */
-  int    fs_source;   /* wfm_fs_source_t: which metadata `fs` came from */
+  int    fs_source;   /* dp_wfm_fs_source_t: which metadata `fs` came from */
   /* Following a capture that is still being written. `ending` is why the
-     last read_follow() came back empty -- a wfm_follow_end_t index, which
+     last read_follow() came back empty -- a dp_wfm_follow_end_t index, which
      is what the `ending` property decodes to a string, corresponding 1:1 to
      DP_OK / DP_ERR_EOF / _TIMEOUT / _INTERRUPTED. `follow_bounded` latches
      once the writer patches data_size -- the 0 -> N transition is the writer
@@ -109,7 +109,7 @@ struct wfm_reader_state
      its own. NULL never stops. */
   int (*stop_fn) (void);
   double t0_unix_sec; /* capture start, UNIX seconds; 0 if unknown */
-  int    t0_source;   /* wfm_t0_source_t: where `t0` came from */
+  int    t0_source;   /* dp_wfm_t0_source_t: where `t0` came from */
 };
 
 /* Copy sz bytes of *src into *dst, reversing on big-endian so the host (LE on
@@ -154,7 +154,7 @@ convert_elem (const uint8_t *p, int stype, int be)
         int32_t a;
         swab_copy (&a, p, 4, be);
         dp_i32_to_f32_state_t c
-            = { .iscale = 1.0f / (float)dp_format_full_scale (CI32) };
+            = { .iscale = 1.0f / (float)dp_format_full_scale (DP_CI32) };
         return dp_i32_to_f32_step (&c, a);
       }
     case 3:
@@ -162,13 +162,13 @@ convert_elem (const uint8_t *p, int stype, int be)
         int16_t a;
         swab_copy (&a, p, 2, be);
         dp_i16_to_f32_state_t c
-            = { .iscale = 1.0f / (float)dp_format_full_scale (CI16) };
+            = { .iscale = 1.0f / (float)dp_format_full_scale (DP_CI16) };
         return dp_i16_to_f32_step (&c, a);
       }
     default:
       {
         dp_i8_to_f32_state_t c
-            = { .iscale = 1.0f / (float)dp_format_full_scale (CI8) };
+            = { .iscale = 1.0f / (float)dp_format_full_scale (DP_CI8) };
         return dp_i8_to_f32_step (&c, (int8_t)p[0]);
       }
     }
@@ -178,7 +178,7 @@ convert_elem (const uint8_t *p, int stype, int be)
 static size_t
 comps (int mode)
 {
-  return (mode == WFM_MODE_SCALAR) ? 1u : 2u;
+  return (mode == DP_WFM_MODE_SCALAR) ? 1u : 2u;
 }
 
 /* Everything wfm_reader needs out of a 512-byte BLUE type-1000 HCB. */
@@ -217,7 +217,7 @@ typedef struct
 static int
 reported_stype (const dp_wfm_reader_state_t *r)
 {
-  return r->sample_type + (r->mode == WFM_MODE_SCALAR ? 5 : 0);
+  return r->sample_type + (r->mode == DP_WFM_MODE_SCALAR ? 5 : 0);
 }
 
 static int
@@ -229,9 +229,9 @@ parse_blue_hcb (const uint8_t h[512], blue_hcb_t *o)
 
   int md; /* format mode (byte 52): components per sample */
   if (h[52] == 'C')
-    md = WFM_MODE_COMPLEX;
+    md = DP_WFM_MODE_COMPLEX;
   else if (h[52] == 'S')
-    md = WFM_MODE_SCALAR;
+    md = DP_WFM_MODE_SCALAR;
   else
     return -1;
 
@@ -281,11 +281,11 @@ kw_append (dp_wfm_reader_state_t *r, const char *tag, char type, size_t count,
   size_t esz = dp_wfm_kw_elem_size (type);
   if (esz == 0 || count == 0)
     return;
-  wfm_keyword_t *p = dp_reallocn (r->kw, r->nkw + 1u, sizeof *p);
+  dp_wfm_keyword_t *p = dp_reallocn (r->kw, r->nkw + 1u, sizeof *p);
   if (!p)
     return;
   r->kw            = p;
-  wfm_keyword_t *k = &r->kw[r->nkw];
+  dp_wfm_keyword_t *k = &r->kw[r->nkw];
   k->value         = (uint8_t *)dp_mallocn (count, esz);
   if (!k->value)
     return;
@@ -307,11 +307,11 @@ hdr_add (dp_wfm_reader_state_t *r, const char *tag, char type, size_t count,
   size_t esz = dp_wfm_kw_elem_size (type);
   if (esz == 0 || count == 0)
     return;
-  wfm_keyword_t *p = dp_reallocn (r->hdr, r->nhdr + 1u, sizeof *p);
+  dp_wfm_keyword_t *p = dp_reallocn (r->hdr, r->nhdr + 1u, sizeof *p);
   if (!p)
     return;
   r->hdr           = p;
-  wfm_keyword_t *k = &r->hdr[r->nhdr];
+  dp_wfm_keyword_t *k = &r->hdr[r->nhdr];
   k->value         = (uint8_t *)dp_mallocn (count, esz);
   if (!k->value)
     return;
@@ -399,8 +399,8 @@ load_hcb_keywords (dp_wfm_reader_state_t *r, const uint8_t h[512], int be)
         {
           size_t klen2 = (size_t)(eq - (p + off));
           size_t vlen  = len - klen2 - 1;
-          char   tag[WFM_KW_MAX_TAG + 1];
-          if (klen2 > 0 && klen2 <= WFM_KW_MAX_TAG)
+          char   tag[DP_WFM_KW_MAX_TAG + 1];
+          if (klen2 > 0 && klen2 <= DP_WFM_KW_MAX_TAG)
             {
               memcpy (tag, p + off, klen2);
               tag[klen2] = '\0';
@@ -436,7 +436,7 @@ load_keywords (dp_wfm_reader_state_t *r, FILE *hf, long ext_off,
   size_t off = 0;
   while (off + 8 <= got)
     {
-      wfm_keyword_t kw;
+      dp_wfm_keyword_t kw;
       size_t        used = 0;
       int rc = dp_wfm_kw_decode (blob + off, got - off, r->endian, &kw, &used);
       if (rc < 0 || used == 0)
@@ -456,7 +456,7 @@ load_keywords (dp_wfm_reader_state_t *r, FILE *hf, long ext_off,
 }
 
 /* Tags that carry a capture's centre frequency, most-conventional first. The
-   array index plus one IS the wfm_fc_source_t value, so the enum and the
+   array index plus one IS the dp_wfm_fc_source_t value, so the enum and the
    search order cannot drift apart.
 
    BLUE type-1000 has no HCB field for centre frequency -- the adjunct's
@@ -477,7 +477,7 @@ static const char *const FC_TAGS[]
    has already been swapped to host order by the decoder. Both are accepted
    because both occur. */
 static int
-kw_as_double (const wfm_keyword_t *k, double *out)
+kw_as_double (const dp_wfm_keyword_t *k, double *out)
 {
   if (!k || !k->value || k->count == 0)
     return -1;
@@ -590,7 +590,7 @@ load_fc (dp_wfm_reader_state_t *r)
       if (have)
         {
           r->fc        = best;
-          r->fc_source = (int)t + 1; /* FC_TAGS[0] is WFM_FC_FREQ */
+          r->fc_source = (int)t + 1; /* FC_TAGS[0] is DP_WFM_FC_FREQ */
           return;
         }
     }
@@ -671,9 +671,9 @@ sigmf_datatype (const char *dt, int *stype, int *mode, int *endian)
   if (dt == NULL)
     return -1;
   if (dt[0] == 'c')
-    md = WFM_MODE_COMPLEX;
+    md = DP_WFM_MODE_COMPLEX;
   else if (dt[0] == 'r')
-    md = WFM_MODE_SCALAR;
+    md = DP_WFM_MODE_SCALAR;
   else
     return -1;
   for (int i = 0; i < 5; i++)
@@ -825,19 +825,19 @@ apply_hcb (dp_wfm_reader_state_t *r, const blue_hcb_t *h)
   r->remaining   = h->nsamples;
   /* parse_blue_hcb derives fs as 1/xdelta and leaves it 0 when xdelta is 0,
      so a rate is declared exactly when it is non-zero. */
-  r->fs_source = (h->fs != 0.0) ? WFM_FS_BLUE_XDELTA : WFM_FS_NONE;
+  r->fs_source = (h->fs != 0.0) ? DP_WFM_FS_BLUE_XDELTA : DP_WFM_FS_NONE;
   /* A zero timecode is UNSET, not 1950-01-01 -- doppler's own writer leaves
      the field zero, so converting it through would date every capture this
-     library produces to 1950. wfm_timecode_is_set is the gate. */
-  if (wfm_timecode_is_set (h->timecode))
+     library produces to 1950. dp_wfm_timecode_is_set is the gate. */
+  if (dp_wfm_timecode_is_set (h->timecode))
     {
-      r->t0_unix_sec = wfm_j1950_to_unix_sec (h->timecode);
-      r->t0_source   = WFM_T0_BLUE_TIMECODE;
+      r->t0_unix_sec = dp_wfm_j1950_to_unix_sec (h->timecode);
+      r->t0_source   = DP_WFM_T0_BLUE_TIMECODE;
     }
   else
     {
       r->t0_unix_sec = 0.0;
-      r->t0_source   = WFM_T0_NONE;
+      r->t0_source   = DP_WFM_T0_NONE;
     }
 }
 
@@ -853,7 +853,7 @@ apply_hcb (dp_wfm_reader_state_t *r, const blue_hcb_t *h)
 static void
 compute_trailing (dp_wfm_reader_state_t *r)
 {
-  if (!r->fp || r->file_type == WFM_FT_CSV)
+  if (!r->fp || r->file_type == DP_WFM_FT_CSV)
     return; /* CSV is delimited, not strided: there is no partial sample */
   long cur = ftell (r->fp);
   if (cur < 0 || fseek (r->fp, 0, SEEK_END) != 0)
@@ -932,17 +932,17 @@ open_sigmf (dp_wfm_reader_state_t *r, const char *path, const char *meta)
   cJSON_free (r->ann);
   r->ann = ann;
   if (has_fc)
-    r->fc_source = WFM_FC_SIGMF;
+    r->fc_source = DP_WFM_FC_SIGMF;
   /* `core:sample_rate` is optional, so parse_sigmf_meta leaves fs at 0.0 when
      it is absent -- non-zero is exactly "the metadata declared one". */
-  r->fs_source = (r->fs != 0.0) ? WFM_FS_SIGMF : WFM_FS_NONE;
+  r->fs_source = (r->fs != 0.0) ? DP_WFM_FS_SIGMF : DP_WFM_FS_NONE;
   /* `core:datetime`, through dp_isotime_parse() -- the inverse of the
      formatter the writer's sidecar is rendered with. Absent, malformed, or
-     carrying no zone leaves this WFM_T0_NONE, which is the honest answer:
+     carrying no zone leaves this DP_WFM_T0_NONE, which is the honest answer:
      0.0 here would be 1970 and would look like a reading. */
   r->t0_unix_sec = has_t0 ? t0 : 0.0;
-  r->t0_source   = has_t0 ? WFM_T0_SIGMF : WFM_T0_NONE;
-  r->file_type   = WFM_FT_SIGMF;
+  r->t0_source   = has_t0 ? DP_WFM_T0_SIGMF : DP_WFM_T0_NONE;
+  r->file_type   = DP_WFM_FT_SIGMF;
   if (r->fp)
     fclose (r->fp);
   r->fp = fopen (path, "rb");
@@ -961,7 +961,7 @@ open_sigmf (dp_wfm_reader_state_t *r, const char *path, const char *meta)
    Only for the headerless two. BLUE and SigMF carry their own metadata in the
    artifact being read, and a sidecar must never get a vote against it.
 
-   The NAME is the whole reason this is safe, and it is why wfm_meta_path()
+   The NAME is the whole reason this is safe, and it is why dp_wfm_meta_path()
    is called rather than the derivation being repeated here. A raw capture's
    sidecar is `<path>.sigmf-meta` -- APPENDED, so it is 1:1 with the file it
    describes. The comment further down in this function refuses to SNIFF for
@@ -979,7 +979,7 @@ static void
 adopt_sidecar (dp_wfm_reader_state_t *r, const char *path, int hint_is_auto)
 {
   char meta[1024];
-  wfm_meta_path (path, meta, sizeof meta);
+  dp_wfm_meta_path (path, meta, sizeof meta);
 
   int    stype = 0, mode = 0, endian = 0, has_fc = 0, has_t0 = 0;
   double fs = 0.0, fc = 0.0, t0 = 0.0;
@@ -1002,17 +1002,17 @@ adopt_sidecar (dp_wfm_reader_state_t *r, const char *path, int hint_is_auto)
   if (fs > 0.0)
     {
       r->fs        = fs;
-      r->fs_source = WFM_FS_SIGMF;
+      r->fs_source = DP_WFM_FS_SIGMF;
     }
   if (has_fc)
     {
       r->fc        = fc;
-      r->fc_source = WFM_FC_SIGMF;
+      r->fc_source = DP_WFM_FC_SIGMF;
     }
   if (has_t0)
     {
       r->t0_unix_sec = t0;
-      r->t0_source   = WFM_T0_SIGMF;
+      r->t0_source   = DP_WFM_T0_SIGMF;
     }
 }
 
@@ -1043,22 +1043,22 @@ dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
      mode goes where the mode goes -- a header-bearing file sets both from its
      own bytes further down, and this is the same two fields set from a hint.
 
-     WFM_READER_STYPE_AUTO is the ELEVENTH value and means the caller said
+     DP_WFM_READER_STYPE_AUTO is the ELEVENTH value and means the caller said
      nothing: a headerless file then takes its type from the sidecar beside
      it, and falls back to cf32/le when there is none. It has to be its own
      value rather than a re-reading of the cf32 default, because
      `Reader(p, sample_type="cf32")` is a caller who HAS said something and
      must still win over a stale sidecar. -1 was free -- it returned NULL
      here until now -- so no C caller can be relying on the old meaning. */
-  if (!path || hint_stype < WFM_READER_STYPE_AUTO || hint_stype > 9)
+  if (!path || hint_stype < DP_WFM_READER_STYPE_AUTO || hint_stype > 9)
     return NULL;
   dp_wfm_reader_state_t *r = (dp_wfm_reader_state_t *)calloc (1, sizeof *r);
   if (!r)
     return NULL;
-  const int hint_is_auto = (hint_stype == WFM_READER_STYPE_AUTO);
+  const int hint_is_auto = (hint_stype == DP_WFM_READER_STYPE_AUTO);
   r->sample_type         = hint_is_auto ? 0 : hint_stype % 5;
-  r->mode   = (!hint_is_auto && hint_stype >= 5) ? WFM_MODE_SCALAR
-                                                 : WFM_MODE_COMPLEX;
+  r->mode   = (!hint_is_auto && hint_stype >= 5) ? DP_WFM_MODE_SCALAR
+                                                 : DP_WFM_MODE_COMPLEX;
   r->endian = hint_endian ? 1 : 0;
   char side[1024];
 
@@ -1070,7 +1070,7 @@ dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
      back to raw is reasonable.) */
   if (ends_with (path, ".sigmf-data"))
     {
-      wfm_swap_ext (path, ".sigmf-meta", side, sizeof side);
+      dp_wfm_swap_ext (path, ".sigmf-meta", side, sizeof side);
       if (open_sigmf (r, path, side) != 0)
         goto fail;
       return ready (r);
@@ -1086,7 +1086,7 @@ dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
       FILE                    *hf        = NULL;
       for (size_t i = 0; i < sizeof HDR_EXT / sizeof *HDR_EXT && !hf; i++)
         {
-          wfm_swap_ext (path, HDR_EXT[i], side, sizeof side);
+          dp_wfm_swap_ext (path, HDR_EXT[i], side, sizeof side);
           hf = fopen (side, "rb");
         }
       if (!hf)
@@ -1107,7 +1107,7 @@ dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
       load_keywords (r, hf, hcb.ext_off, hcb.ext_size);
       load_fc (r); /* after BOTH keyword blocks: either may carry it */
       fclose (hf);
-      r->file_type = WFM_FT_BLUE;
+      r->file_type = DP_WFM_FT_BLUE;
       r->fp        = fopen (path, "rb"); /* .det is raw from byte 0 */
       if (!r->fp)
         goto fail;
@@ -1130,7 +1130,7 @@ dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
       if (got != 512 || parse_blue_hcb (h, &hcb) != 0)
         goto fail;
       apply_hcb (r, &hcb);
-      r->file_type = WFM_FT_BLUE;
+      r->file_type = DP_WFM_FT_BLUE;
       /* this file IS the header (attached or detached), so its extended
          header is here regardless of where the samples end up. */
       load_header_fields (r, h, hcb.endian);
@@ -1149,7 +1149,7 @@ dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
              collocated file and fail loudly rather than misread. WITHOUT this
              branch data_start (0 for a detached capture) seeks back to byte 0
              of the HEADER file and the 512-byte HCB is returned as IQ. */
-          wfm_swap_ext (path, ".det", side, sizeof side);
+          dp_wfm_swap_ext (path, ".det", side, sizeof side);
           fclose (r->fp);
           r->fp = fopen (side, "rb");
           if (!r->fp)
@@ -1178,7 +1178,7 @@ dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
   if (looks_like_csv (h, got, comps (r->mode)) || ends_with (path, ".csv"))
     {
       fclose (r->fp);
-      r->file_type = WFM_FT_CSV;
+      r->file_type = DP_WFM_FT_CSV;
       /* "rb", like every other path here, though CSV is text. seek_csv saves
          and restores its place with ftell/fseek, and on Windows a TEXT-mode
          stream's ftell is not a byte offset: over a file with LF line
@@ -1195,7 +1195,7 @@ dp_wfm_reader_create (const char *path, int hint_stype, int hint_endian)
     }
 
   rewind (r->fp);
-  r->file_type = WFM_FT_RAW;
+  r->file_type = DP_WFM_FT_RAW;
   /* Before fill_nsamples() and ready(): both measure the payload in units of
      the sample type, so adopting after them would count the file at the
      wrong stride and leave trailing bytes that are an artifact of the order.
@@ -1212,7 +1212,7 @@ fail:
 }
 
 void
-dp_wfm_reader_info (const dp_wfm_reader_state_t *r, wfm_reader_info_t *info)
+dp_wfm_reader_info (const dp_wfm_reader_state_t *r, dp_wfm_reader_info_t *info)
 {
   info->file_type   = r->file_type;
   info->sample_type = reported_stype (r);
@@ -1312,7 +1312,7 @@ dp_wfm_reader_read (dp_wfm_reader_state_t *r, size_t max, float _Complex *out,
     max = max_out;
   if (max == 0)
     return 0;
-  if (r->file_type == WFM_FT_CSV)
+  if (r->file_type == DP_WFM_FT_CSV)
     {
       size_t ncsv = read_csv (r, out, max);
       r->pos += ncsv;
@@ -1400,7 +1400,7 @@ follow_ended (dp_wfm_reader_state_t *r)
 {
   if (r->follow_bounded)
     return 1;
-  if (r->file_type != WFM_FT_BLUE)
+  if (r->file_type != DP_WFM_FT_BLUE)
     return 0;
   long cur = ftell (r->fp);
   if (cur < 0 || fseek (r->fp, 40, SEEK_SET) != 0)
@@ -1563,7 +1563,7 @@ dp_wfm_reader_read_follow (dp_wfm_reader_state_t *r, size_t n,
 {
   if (max_out < n)
     n = max_out;
-  r->ending = WFM_FOLLOW_NONE;
+  r->ending = DP_WFM_FOLLOW_NONE;
   if (n == 0)
     return 0;
 
@@ -1578,7 +1578,7 @@ dp_wfm_reader_read_follow (dp_wfm_reader_state_t *r, size_t n,
       /* CSV is delimited, not strided: follow_available's byte arithmetic
          does not apply, so a CSV follows by complete lines (#2658). Same
          rules otherwise -- data first, and no marker ever ends it. */
-      if (r->file_type == WFM_FT_CSV)
+      if (r->file_type == DP_WFM_FT_CSV)
         {
           size_t ncsv = follow_csv (r, n, out);
           if (ncsv > 0)
@@ -1587,7 +1587,7 @@ dp_wfm_reader_read_follow (dp_wfm_reader_state_t *r, size_t n,
               return ncsv;
             }
         }
-      size_t avail = (r->file_type == WFM_FT_CSV) ? 0 : follow_available (r);
+      size_t avail = (r->file_type == DP_WFM_FT_CSV) ? 0 : follow_available (r);
       if (avail > 0)
         {
           /* Drain outranks the stop: data already in the file is returned
@@ -1604,7 +1604,7 @@ dp_wfm_reader_read_follow (dp_wfm_reader_state_t *r, size_t n,
           /* The marker may have landed with samples still unread. */
           if (follow_available (r) > 0)
             continue;
-          r->ending = WFM_FOLLOW_EOF;
+          r->ending = DP_WFM_FOLLOW_EOF;
           return 0;
         }
       int stop = r->stop_fn ? r->stop_fn () : 0;
@@ -1618,7 +1618,7 @@ dp_wfm_reader_read_follow (dp_wfm_reader_state_t *r, size_t n,
          even this never discards a tail already on disk. */
       if (stop >= 2)
         {
-          r->ending = WFM_FOLLOW_INTERRUPTED;
+          r->ending = DP_WFM_FOLLOW_INTERRUPTED;
           return 0;
         }
       if (budget == 0)
@@ -1630,7 +1630,7 @@ dp_wfm_reader_read_follow (dp_wfm_reader_state_t *r, size_t n,
       budget         = (slept >= budget) ? 0 : budget - slept;
       if (budget == 0)
         {
-          r->ending = stopping ? WFM_FOLLOW_INTERRUPTED : WFM_FOLLOW_TIMEOUT;
+          r->ending = stopping ? DP_WFM_FOLLOW_INTERRUPTED : DP_WFM_FOLLOW_TIMEOUT;
           return 0;
         }
     }
@@ -1713,7 +1713,7 @@ dp_wfm_reader_seek (dp_wfm_reader_state_t *r, int64_t index)
   if (!r || !r->fp || index < 0)
     return DP_ERR_INVALID;
   size_t n = (size_t)index;
-  if (r->file_type == WFM_FT_CSV)
+  if (r->file_type == DP_WFM_FT_CSV)
     return seek_csv (r, n);
 
   size_t len      = 0;
@@ -1744,7 +1744,7 @@ dp_wfm_reader_seek_time (dp_wfm_reader_state_t *r, double seconds)
     return DP_ERR_INVALID;
   /* The refusal this method exists for: raw and CSV have nowhere to record a
      rate, so converting through their fs would put every time at sample 0. */
-  if (r->fs_source == WFM_FS_NONE || !(r->fs > 0.0))
+  if (r->fs_source == DP_WFM_FS_NONE || !(r->fs > 0.0))
     return DP_ERR_INVALID;
   /* Written as a negated >= so a NaN is refused by the same test. */
   if (!(seconds >= 0.0) || !isfinite (seconds))
@@ -1819,7 +1819,7 @@ dp_wfm_reader_get_num_samples (const dp_wfm_reader_state_t *r)
      nothing observable changes, count_csv restores the file position, and the
      alternative is either a full scan of every CSV at open or the 0 this used
      to return, which reads as "empty capture". */
-  if (r->file_type == WFM_FT_CSV && !r->csv_counted)
+  if (r->file_type == DP_WFM_FT_CSV && !r->csv_counted)
     count_csv ((dp_wfm_reader_state_t *)r);
   return r->num_samples;
 }
@@ -1860,7 +1860,7 @@ dp_wfm_reader_num_keywords (const dp_wfm_reader_state_t *r)
   return r->nkw;
 }
 
-const wfm_keyword_t *
+const dp_wfm_keyword_t *
 dp_wfm_reader_keyword (const dp_wfm_reader_state_t *r, size_t i)
 {
   return (i < r->nkw) ? &r->kw[i] : NULL;
@@ -1882,7 +1882,7 @@ dp_wfm_reader_num_header_fields (const dp_wfm_reader_state_t *r)
 }
 
 /* entry_fn for the `.header` dict property: the i-th decoded HCB field. */
-const wfm_keyword_t *
+const dp_wfm_keyword_t *
 dp_wfm_reader_header_field (const dp_wfm_reader_state_t *r, size_t i)
 {
   return (i < r->nhdr) ? &r->hdr[i] : NULL;
@@ -1897,7 +1897,7 @@ dp_wfm_reader_header_tag (const dp_wfm_reader_state_t *r, size_t i)
 
 /* Look a header field up by name, for callers that want one value rather
    than the whole dict. */
-const wfm_keyword_t *
+const dp_wfm_keyword_t *
 dp_wfm_reader_find_header_field (const dp_wfm_reader_state_t *r,
                                  const char                  *name)
 {
@@ -1907,7 +1907,7 @@ dp_wfm_reader_find_header_field (const dp_wfm_reader_state_t *r,
   return NULL;
 }
 
-const wfm_keyword_t *
+const dp_wfm_keyword_t *
 dp_wfm_reader_find_keyword (const dp_wfm_reader_state_t *r, const char *tag)
 {
   for (size_t i = 0; i < r->nkw; i++)

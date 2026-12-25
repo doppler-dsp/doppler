@@ -648,7 +648,7 @@ def review(d: Data) -> None:
         "noise_modes_unexercised",
         "FIXED",
         "**Three of the four noise modes were exercised by nothing.** "
-        "`DET_NOISE_MEDIAN`, `DET_NOISE_MIN` and `DET_NOISE_MAX` had zero "
+        "`DP_DET_NOISE_MEDIAN`, `DP_DET_NOISE_MIN` and `DP_DET_NOISE_MAX` had zero "
         "mentions in the C test (then `test_detector2d_core.c`) and zero in "
         "`test_detector2d.py`; only the mean was ever selected. "
         "`noise_est` is the denominator of every decision this object "
@@ -657,7 +657,7 @@ def review(d: Data) -> None:
         "position. Now measured in both languages against the aggregate "
         "computed by definition, over a window where the four modes "
         "genuinely disagree. Sabotage-proven: forcing the estimator to "
-        "`DET_NOISE_MEAN` regardless of the configured mode takes it red.",
+        "`DP_DET_NOISE_MEAN` regardless of the configured mode takes it red.",
     )
     R.find(
         "set_ref_no_coverage_either",

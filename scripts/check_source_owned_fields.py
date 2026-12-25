@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Every owned Field of a source is handled at every site that owns one.
 
-`wfm_source_t` carries its bit sequences as `wfm_seq_t` members (`acq_code`,
+`dp_wfm_source_t` carries its bit sequences as `dp_wfm_seq_t` members (`acq_code`,
 `data_code`, `data`, `fill`, `mac_header`, ...), each with a heap `bits` array
 the source's owner must copy and free. The owners are four hand-written sites,
 because each owns a different subset on purpose (the composer owns every one
@@ -13,7 +13,7 @@ would be wrong for the Plan.
 What can be held is that a NEW Field is not forgotten at one of them: the
 `mac_header` Field was missed by the Plan's copy (a struct-copied pointer to
 the composer's freed bits), found by a reviewer and not by a test. This gate
-reads the `wfm_seq_t` members of `wfm_source_t` and requires each one
+reads the `dp_wfm_seq_t` members of `dp_wfm_source_t` and requires each one
 (`retired_*` excepted: nothing reads them, and the Python binding, which jm
 generates, frees them itself) to be mentioned in every site file, so adding a
 Field fails here until each site says what it does with it, even if what it
@@ -42,12 +42,12 @@ EXEMPT = re.compile(r"^retired_")
 
 
 def source_fields(text: str) -> list[str]:
-    """The `wfm_seq_t` member names of `wfm_source_t`, in order."""
-    m = re.search(r"typedef struct\s*\{(.*?)\}\s*wfm_source_t\s*;", text, re.S)
+    """The `dp_wfm_seq_t` member names of `dp_wfm_source_t`, in order."""
+    m = re.search(r"typedef struct\s*\{(.*?)\}\s*dp_wfm_source_t\s*;", text, re.S)
     if not m:
-        raise SystemExit(f"no wfm_source_t in {HEADER}")
+        raise SystemExit(f"no dp_wfm_source_t in {HEADER}")
     body = re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S)
-    return re.findall(r"\bwfm_seq_t\s+(\w+)\s*;", body)
+    return re.findall(r"\bdp_wfm_seq_t\s+(\w+)\s*;", body)
 
 
 def main() -> int:
@@ -68,7 +68,7 @@ def main() -> int:
             if not re.search(rf"(?:->|\.){f}\b", text):
                 problems.append(
                     f"{site}: does not mention the owned Field `{f}` of"
-                    f" wfm_source_t: copy it, free it or drop it here"
+                    f" dp_wfm_source_t: copy it, free it or drop it here"
                 )
     if problems:
         print("\n".join(problems))

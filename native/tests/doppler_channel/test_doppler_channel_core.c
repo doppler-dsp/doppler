@@ -292,7 +292,7 @@ main (void)
       DP_CHECK (memcmp (old + fields + 8u * k, cur + fields + 8u * k, 8u)
                 != 0);
     /* And the child's part starts where the clobber goes. */
-    const uint32_t rs_magic = RESAMP_STATE_MAGIC;
+    const uint32_t rs_magic = DP_RESAMP_STATE_MAGIC;
     DP_CHECK (memcmp (old + fields + 4u * 8u, &rs_magic, sizeof rs_magic)
               == 0);
 
@@ -394,7 +394,7 @@ main (void)
         size_t k0 = c ? (size_t)(0.5 / (T_PPM * 1e-6)) : N / 2;
         DP_CHECK (k0 + B + 32 < n);
         double t    = ((double)k0 + 0.5 * B) / T_FS;
-        double e    = doppler_channel_excess (ch, t) * T_FS;
+        double e    = dp_doppler_channel_excess (ch, t) * T_FS;
         double want = D - e; /* out[k] ~ in[k - want] */
         /* r(L) = sum out[k] in[k - L] over the block, L around want. */
         double r[32];
@@ -424,9 +424,9 @@ main (void)
   /* ---- 8. profile mode: the carrier is the resampler's, so chunking and
           the closed form both hold ------------------------------------- */
   {
-    /* More than one internal block (DOPPLER_CHANNEL_MAX_BLOCK) so the
+    /* More than one internal block (DP_DOPPLER_CHANNEL_MAX_BLOCK) so the
        reverted first attempt's per-block chord would have been re-cut. */
-    size_t          n   = 3u * DOPPLER_CHANNEL_MAX_BLOCK / 2u;
+    size_t          n   = 3u * DP_DOPPLER_CHANNEL_MAX_BLOCK / 2u;
     float _Complex *xs  = malloc (n * sizeof *xs);
     double         *ppm = malloc (n * sizeof *ppm);
     DP_CHECK (xs && ppm);
@@ -450,7 +450,7 @@ main (void)
        each other. This is the assertion the first attempt failed (2.75e-2).
        dp_chunk_inv.h supplies the small and random partitions; the large
        ones are asked for by name because they straddle the internal block
-       boundary (DOPPLER_CHANNEL_MAX_BLOCK), which is the whole point. */
+       boundary (DP_DOPPLER_CHANNEL_MAX_BLOCK), which is the whole point. */
     static const size_t blocks[]  = { 1000u, 7777u, 10000u, 50000u, 0u };
     dp_ci_spec_t        prof_spec = {
       .name        = "doppler_channel execute_profile",
@@ -499,11 +499,11 @@ main (void)
       DP_CHECK (sc && pr);
       /* the scalar form takes at most a MAX_BLOCK block per call */
       size_t na = 0;
-      for (size_t off = 0; off < nf; off += DOPPLER_CHANNEL_MAX_BLOCK)
+      for (size_t off = 0; off < nf; off += DP_DOPPLER_CHANNEL_MAX_BLOCK)
         {
-          size_t m = (nf - off < DOPPLER_CHANNEL_MAX_BLOCK)
+          size_t m = (nf - off < DP_DOPPLER_CHANNEL_MAX_BLOCK)
                          ? nf - off
-                         : DOPPLER_CHANNEL_MAX_BLOCK;
+                         : DP_DOPPLER_CHANNEL_MAX_BLOCK;
           na += dp_doppler_channel_execute (sc, ones + off, m, ya + na,
                                             fcap - na);
         }

@@ -715,7 +715,7 @@ def _names(root: Path) -> tuple[dict[str, dict[int, str]], list[str]]:
 def _enumerators(names: dict[str, dict[int, str]]) -> dict[str, str]:
     """enumerator -> the gated enum it belongs to, for the compares that
     discovery reads (#2227). Only TABLE's enums are gated, so a compare with
-    any other enum's enumerator (`type == WFM_SYNTH_CHIRP`) is no slot. A
+    any other enum's enumerator (`type == DP_WFM_SYNTH_CHIRP`) is no slot. A
     view (carrier_acq_window) shares its parent's names; a compare with one
     says nothing about the view, so the name goes to the enum with the most
     names, the parent.
@@ -817,7 +817,7 @@ def main(argv: list[str]) -> int:
                 hint = f" (write {f.name})"
             print(f"  {where}: {f.func} {f.param} = {f.bare}{hint}")
         print(
-            "\n  Pass DP_PSD_WINDOW_*, ACC_TRACE_* or DP_SPECTROGRAM_* by"
+            "\n  Pass DP_PSD_WINDOW_*, DP_ACC_TRACE_* or DP_SPECTROGRAM_* by"
             "\n  name, or a variable that holds one; `make format` writes the"
             "\n  names. A deliberately invalid value goes in a named variable."
             "\n  A call whose argument count is not its TABLE row's, or a"

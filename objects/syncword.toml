@@ -9,7 +9,7 @@
 # The binding is over the GENERAL kernel, not over CCSDS's configuration of
 # it. `dp_syncword.h` owns correlate-a-known-pattern-in-both-polarities;
 # `dp_ccsds_tm_asm_find` is that kernel with `0x1ACFFC1D` in it, exactly as
-# `dp_CCSDS_TM_CONV` is `conv_code_t` with the standard's polynomials in it. So
+# `dp_CCSDS_TM_CONV` is `dp_conv_code_t` with the standard's polynomials in it. So
 # this object takes the marker, and CCSDS reaches it by passing
 # `doppler.wfm.ccsds_asm_bits()` — which is also what keeps `detection`
 # free of any one standard.
@@ -51,7 +51,7 @@ type = "uint8_t[]"
 [[syncword.methods]]
 name = "find"
 arg_type = "void"
-return_type = "syncword_hit_t"
+return_type = "dp_syncword_result_t"
 single = true
 record_name = "SyncHit"
 record_doc = "Where a marker was found, and in which polarity. `found` is the verdict: the other three fields mean nothing without it, which is why the record carries it rather than spelling a miss as a sentinel offset."

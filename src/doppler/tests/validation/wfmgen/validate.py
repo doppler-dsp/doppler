@@ -378,7 +378,7 @@ def build(write: bool = True) -> Report:
     R.md(
         "One scene geometry — `--fs 1e6 --freq 1e5 --count 1024 --snr 100`, "
         "written as raw little-endian `cf32` — expressed three ways and "
-        "compared byte for byte. The C leg builds a `wfm_source_t` STRUCT "
+        "compared byte for byte. The C leg builds a `dp_wfm_source_t` STRUCT "
         "and calls "
         "`dp_wfm_compose_create`; the CLI leg parses flags; the Python leg "
         "goes "

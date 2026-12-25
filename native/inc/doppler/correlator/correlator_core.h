@@ -109,16 +109,16 @@ typedef enum
  */
 typedef enum
 {
-  DET_NOISE_MEAN   = 0, /**< Arithmetic mean of the magnitudes.          */
-  DET_NOISE_MEDIAN = 1, /**< Median (upper middle for an even count).    */
-  DET_NOISE_MIN    = 2, /**< Minimum magnitude.                          */
-  DET_NOISE_MAX    = 3, /**< Maximum magnitude.                          */
-} det_noise_mode_t;
+  DP_DET_NOISE_MEAN   = 0, /**< Arithmetic mean of the magnitudes.          */
+  DP_DET_NOISE_MEDIAN = 1, /**< Median (upper middle for an even count).    */
+  DP_DET_NOISE_MIN    = 2, /**< Minimum magnitude.                          */
+  DP_DET_NOISE_MAX    = 3, /**< Maximum magnitude.                          */
+} dp_det_noise_mode_t;
 
 /**
  * @brief One listed peak of a surface: a cell and its value, in the
  *        surface's own units (a magnitude on a coherent surface, a power on
- *        a non-coherent one). What det_peak_list() (correlator_private.h)
+ *        a non-coherent one). What dp_det_peak_list() (correlator_private.h)
  *        returns, and what the acquisition engine keeps per dwell.
  */
 typedef struct
@@ -126,7 +126,7 @@ typedef struct
   size_t row;   /**< surface row                                    */
   size_t col;   /**< surface column                                 */
   float  value; /**< the cell's value                               */
-} det_peak_t;
+} dp_det_peak_t;
 
 /**
  * @brief One detection, from any detector or search flavor's
@@ -300,7 +300,7 @@ typedef void (*dp_correlator_surface_sink_fn) (void *ctx, const float *surface,
  */
 typedef struct
 {
-  float ref; /**< det_noise_estimate() over the chunk (MEAN/MIN/MAX). */
+  float ref; /**< dp_det_noise_estimate() over the chunk (MEAN/MIN/MAX). */
 } dp_correlator_part_t;
 
 /** Quadrature nodes the Pd model averages the delay straddle over. */
@@ -508,7 +508,7 @@ typedef struct dp_correlator_search
   float _Complex *blk_raw; /**< coherent_bins * code_bins: the block's raw
                                 epochs as pushed, which the map reads
                                 (and, at the block's end, the tile-edge test
-                                of search_resolve_tile_alias()); NULL unless
+                                of dp_search_resolve_tile_alias()); NULL unless
                                 the engine is tiled with D > 1.       */
   int              threads;   /**< workers a push fans on, the caller
                                    included; 1 = serial. The pool
@@ -540,7 +540,7 @@ typedef struct dp_correlator_search
                          on its block: a listed peak's zone masks cells,
                          which can only lower the block's largest, so a pick
                          skips every block whose bound does not beat it
-                         (det_peak_next(), correlator_private.h). Derived:
+                         (dp_det_peak_next(), correlator_private.h). Derived:
                          rebuilt by every dwell's decide pass, so it is not
                          in the state blob.                              */
 
@@ -799,11 +799,11 @@ typedef struct {
   float          *noise_scratch; /**< Scratch for the median's sort.      */
   size_t          noise_lo;      /**< Noise bin range, first (inclusive). */
   size_t          noise_hi;      /**< Noise bin range, last (inclusive).  */
-  det_noise_mode_t noise_mode;   /**< Noise aggregation.                  */
+  dp_det_noise_mode_t noise_mode;   /**< Noise aggregation.                  */
   /* The search flavors' (#2752 3.4b): NULL / 0 in every other flavor. */
   size_t      max_peaks; /**< Peak-list capacity per dwell (1 = the maximum
                               only); dp_correlator_set_max_peaks().      */
-  det_peak_t *peaks;     /**< max_peaks: the last dwell's picks.         */
+  dp_det_peak_t *peaks;     /**< max_peaks: the last dwell's picks.         */
   int    zone_all_doppler; /**< dp_correlator_set_peak_zone(): 1 = a listed
                                 peak's zone covers every Doppler bin of
                                 every roll; 0 = one native row (default). */
@@ -1874,7 +1874,7 @@ size_t dp_correlator_bank_detect (const dp_correlator_state_t *state,
  * @code
  * // header-code: skip=a stream-loop fragment: recv() and ref are the caller's
  * dp_correlator_state_t *det = dp_correlator_create_detector_1d (
- *     ref, N, 1, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+ *     ref, N, 1, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
  * dp_correlator_hit_t hits[64];
  * // a full hits[] stops a push, and the input it did not take is offered
  * // again: dp_correlator_consumed(det) says where it stopped
@@ -1931,7 +1931,7 @@ size_t dp_correlator_bank_detect (const dp_correlator_state_t *state,
  */
 dp_correlator_state_t *dp_correlator_create_detector_2d (
     const float _Complex *ref, size_t ny, size_t nx, size_t dwell,
-    size_t noise_lo, size_t noise_hi, det_noise_mode_t noise_mode,
+    size_t noise_lo, size_t noise_hi, dp_det_noise_mode_t noise_mode,
     float threshold, int nthreads);
 
 /**
@@ -1969,7 +1969,7 @@ dp_correlator_state_t *dp_correlator_create_detector_2d (
  */
 dp_correlator_state_t *dp_correlator_create_detector_1d (
     const float _Complex *ref, size_t ref_len, size_t dwell,
-    size_t noise_lo, size_t noise_hi, det_noise_mode_t noise_mode,
+    size_t noise_lo, size_t noise_hi, dp_det_noise_mode_t noise_mode,
     float threshold, int nthreads);
 
 /**
@@ -2134,12 +2134,12 @@ int dp_correlator_set_threshold (dp_correlator_state_t *state,
  * count must name one stream point, or the blob is refused.  acq's
  * retired magic 'ACQR' is not reused. */
 /** @brief State-blob magic ('CORL'); set_state() rejects any other. */
-#define CORRELATOR_STATE_MAGIC DP_FOURCC ('C','O','R','L')
+#define DP_CORRELATOR_STATE_MAGIC DP_FOURCC ('C','O','R','L')
 /** @brief State-blob layout version; set_state() rejects any other. 2: the
  *  search's extra block carries keep_surface (#2022); 3: and the peak zone
  *  (dp_correlator_set_peak_zone(), doppler#3067); 4: and the thread request
  *  (dp_correlator_set_threads(), #3055). */
-#define CORRELATOR_STATE_VERSION 4u
+#define DP_CORRELATOR_STATE_VERSION 4u
 /**
  * @brief Size in bytes of this correlator's state blob.
  * @param state  Must be non-NULL.
@@ -2837,8 +2837,8 @@ typedef enum
  * @param threshold   Detection threshold on peak / noise; default 0.
  * @param noise_lo    First noise bin; default 0.
  * @param noise_hi    Last noise bin; default SIZE_MAX, the last bin.
- * @param noise_mode  The noise statistic, a ::det_noise_mode_t; default
- *                    DET_NOISE_MEAN.
+ * @param noise_mode  The noise statistic, a ::dp_det_noise_mode_t; default
+ *                    DP_DET_NOISE_MEAN.
  * @param sample_rate Samples a second; 0 (default) is not given, which a
  *                    search refuses.
  * @param chip_rate   Chips a second; 0 (default) is not given, which the
@@ -3614,7 +3614,7 @@ size_t dp_correlator_block_prompt (dp_correlator_state_t *state, size_t tile, si
  * Copies the `coherent_bins * code_bins` samples the block-coherent
  * engine gathered for its last whole block into @p out, epoch by epoch
  * in stream order — the samples dp_correlator_push() consumed, untouched. Kept
- * for the tile-edge re-ask (search_resolve_tile_alias()); exposed so a
+ * for the tile-edge re-ask (dp_search_resolve_tile_alias()); exposed so a
  * tracker can re-correlate them at any code phase, rate or symbol
  * boundary the engine's own grid does not have — a symbol-rate
  * despreader at the tracked timing runs on exactly this

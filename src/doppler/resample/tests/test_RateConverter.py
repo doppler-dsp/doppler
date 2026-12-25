@@ -801,7 +801,7 @@ def test_matched_arms_choose_the_bank():
     none of the three is refused. Each name reaches its own kind: white
     noise of unit power leaves ``"unit_noise"`` arms at unit power and
     ``"symbol"`` arms at about 1 / 3.7 (1 / (q'q) here), so the two names
-    swapped, or mapped to the wrong ``RC_ARM_*`` value, go red. The
+    swapped, or mapped to the wrong ``DP_RC_ARM_*`` value, go red. The
     optimum arms' own claims are pinned in C
     (test_RateConverter_core.c)."""
     sps = 3.7

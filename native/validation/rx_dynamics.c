@@ -81,7 +81,7 @@
  * The flush is the CALLER's, which is the composition API's contract
  * (`dp_mpsk_rx_tlm_flush`: "Out-of-line on purpose; callers gate on
  * `l->tlm.ctx`"). `dp_mpsk_receiver_steps()` does it for you and pins
- * `RATESYNC_TED_GARDNER`; this harness needs DTTL, so it steps and flushes
+ * `DP_RATESYNC_TED_GARDNER`; this harness needs DTTL, so it steps and flushes
  * itself. Omitting that flush is why an earlier version of this measurement
  * came back with only the two AGC probes populated and every loop probe
  * silent -- the telemetry was wired correctly and the caller was not.
@@ -189,7 +189,7 @@ typedef struct
 /**
  * @brief Run the strobe tap over the whole scenario.
  *
- * @param ted   RATESYNC_TED_DTTL or RATESYNC_TED_GARDNER.
+ * @param ted   DP_RATESYNC_TED_DTTL or DP_RATESYNC_TED_GARDNER.
  * @param path  Telemetry capture path, or NULL for no capture.
  * @return The dynamics; check `.refused` and `.clipped` before reading.
  */
@@ -235,11 +235,11 @@ rx_dyn_measure (int ted, const char *path)
     size_t got = 0;
     if (!ch)
       goto done;
-    for (size_t o = 0; o < nsamp; o += DOPPLER_CHANNEL_MAX_BLOCK)
+    for (size_t o = 0; o < nsamp; o += DP_DOPPLER_CHANNEL_MAX_BLOCK)
       {
-        size_t m = nsamp - o < DOPPLER_CHANNEL_MAX_BLOCK
+        size_t m = nsamp - o < DP_DOPPLER_CHANNEL_MAX_BLOCK
                        ? nsamp - o
-                       : DOPPLER_CHANNEL_MAX_BLOCK;
+                       : DP_DOPPLER_CHANNEL_MAX_BLOCK;
         got += dp_doppler_channel_execute (ch, x + o, m, y + got, nsamp - got);
       }
     nsamp = got;
@@ -272,7 +272,7 @@ rx_dyn_measure (int ted, const char *path)
     dp_tlm_capture_t         *cap = NULL;
     dp_sample_clock_t         clk;
     dp_mpsk_receiver_state_t *rx = dp_mpsk_receiver_create (
-        2, RX_DYN_SPS, RX_DYN_M_OUT, MPSK_RX_PULSE_IANDD, 0.35, 8,
+        2, RX_DYN_SPS, RX_DYN_M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
         RX_DYN_BN_CARRIER, 0.0, RX_DYN_BN_TIMING, 0.0, 0.0, 0, 0, 1, 0.0);
     size_t nsym_seen = 0;
     double s_quiet   = 0.0;
@@ -302,7 +302,7 @@ rx_dyn_measure (int ted, const char *path)
         for (size_t n = 0; n < m; n++)
           {
             float complex sym;
-            if (!mpsk_receiver_step_ted (rx, y[o + n], &sym, ted))
+            if (!dp_mpsk_receiver_step_ted (rx, y[o + n], &sym, ted))
               continue;
             /* The composition API's contract: the flush is the caller's, and
                it is gated on the attachment rather than assumed. */
@@ -397,7 +397,7 @@ main (int argc, char **argv)
                           RX_DYN_NAMES[t]);
           p = path;
         }
-      r = rx_dyn_measure (RATESYNC_TED_DTTL, p);
+      r = rx_dyn_measure (DP_RATESYNC_TED_DTTL, p);
 
       if (r.refused)
         {
@@ -486,7 +486,7 @@ main (int argc, char **argv)
       printf ("  tap       lock quiet   MIN post-onset   recovered   end\n");
       for (int t = 0; t < 1; t++)
         {
-          rx_dyn_result_t g = rx_dyn_measure (RATESYNC_TED_GARDNER, NULL);
+          rx_dyn_result_t g = rx_dyn_measure (DP_RATESYNC_TED_GARDNER, NULL);
           if (g.refused || g.clipped)
             continue;
           printf ("  %-8s  %+9.3f   %+12.3f   %+9.3f   %+6.3f\n",

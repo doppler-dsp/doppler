@@ -160,9 +160,9 @@ kalman_gains_of_bnt (double bnt, double g[3])
 static int
 in_rectangle (const double g[3])
 {
-  static const double ks[2] = { STATE_FILTER_K_MIN, STATE_FILTER_K_MAX };
+  static const double ks[2] = { DP_STATE_FILTER_K_MIN, DP_STATE_FILTER_K_MAX };
   for (int i = 0; i < 2; i++)
-    for (int d = 0; d <= (int)STATE_FILTER_DELAY_MAX; d++)
+    for (int d = 0; d <= (int)DP_STATE_FILTER_DELAY_MAX; d++)
       if (!stable_at (g, ks[i], (double)d))
         return 0;
   return 1;
@@ -308,7 +308,7 @@ sampled_cap (double bnt, size_t first, size_t div)
 static double
 accepted_cap (double q)
 {
-  double alo = 1.0, ahi = STATE_FILTER_KALMAN_START_MAX;
+  double alo = 1.0, ahi = DP_STATE_FILTER_KALMAN_START_MAX;
   if (dp_state_filter_kalman_params_ok_qr (q, 1.0, 1.0, ahi))
     return ahi;
   for (int it = 0; it < 30; it++)
@@ -548,7 +548,7 @@ main (int argc, char **argv)
   /* the smallest bn*t the flavor accepts is the smallest this block measures
    * the exact bandwidth at (1e-6, error under 1e-8, and the plain update's
    * sweep record runs to it): nothing below is claimed */
-  DP_CHECK (STATE_FILTER_KALMAN_BNT_MIN >= 1e-6);
+  DP_CHECK (DP_STATE_FILTER_KALMAN_BNT_MIN >= 1e-6);
 
   /* 2 ── Stability at the Kalman flavor's own gains ─────────────────────── */
   {
@@ -599,25 +599,25 @@ main (int argc, char **argv)
              * the worst delay keeps 5% headroom over K_MAX (a 5% error in
              * loop gain or detector slope stays stable): 2.18 against 2 at
              * 0.12, 2.004 at 0.13 */
-            if (d == 2 && bnts[i] >= 0.12 && hi >= 1.05 * STATE_FILTER_K_MAX)
+            if (d == 2 && bnts[i] >= 0.12 && hi >= 1.05 * DP_STATE_FILTER_K_MAX)
               best_bnt = bnts[i];
             /* CONTROL (8): the upper edge past the bound is under K_MAX, so
              * the claim's assertion fails there (1.85 at 0.14) */
             if (bnts[i] == 0.14 && d == 2)
-              DP_CHECK (!(hi > STATE_FILTER_K_MAX));
-            if (d == 2 && bnts[i] >= 0.12 && hi >= STATE_FILTER_K_MAX)
+              DP_CHECK (!(hi > DP_STATE_FILTER_K_MAX));
+            if (d == 2 && bnts[i] >= 0.12 && hi >= DP_STATE_FILTER_K_MAX)
               best_bnt_nohead = bnts[i];
             if (bnts[i] == 0.12)
               {
                 /* the advertised rectangle holds at the bound, with the
                  * lower margin the page states: 2.5 dB under K_MIN at the
                  * worst delay (the first flavor has 4.1) */
-                DP_CHECK (lo < STATE_FILTER_K_MIN);
-                DP_CHECK (hi > STATE_FILTER_K_MAX);
+                DP_CHECK (lo < DP_STATE_FILTER_K_MIN);
+                DP_CHECK (hi > DP_STATE_FILTER_K_MAX);
                 if (d == 2)
                   {
                     const double margin_db
-                        = 20.0 * log10 (STATE_FILTER_K_MIN / lo);
+                        = 20.0 * log10 (DP_STATE_FILTER_K_MIN / lo);
                     DP_CHECK (margin_db > 2.0);
                   }
               }
@@ -633,13 +633,13 @@ main (int argc, char **argv)
             DP_CHECK (!in_rectangle (big));
             double lo2, hi2;
             edges (narrow, 2.0, &lo2, &hi2);
-            DP_CHECK (!(20.0 * log10 (STATE_FILTER_K_MIN / lo2) > 2.0));
+            DP_CHECK (!(20.0 * log10 (DP_STATE_FILTER_K_MIN / lo2) > 2.0));
           }
       }
-    DP_CHECK (best_bnt == STATE_FILTER_KALMAN_BNT_MAX);
+    DP_CHECK (best_bnt == DP_STATE_FILTER_KALMAN_BNT_MAX);
     /* CONTROL (21): with no headroom asked, the same selection lands on a
      * different bn*t (0.13), so the 5% is what chooses 0.12 */
-    DP_CHECK (best_bnt_nohead != STATE_FILTER_KALMAN_BNT_MAX);
+    DP_CHECK (best_bnt_nohead != DP_STATE_FILTER_KALMAN_BNT_MAX);
     close_csv (f);
 
     /* the largest bn*t stable at K = 2 and delay 2: the flavor's own bound,
@@ -663,7 +663,7 @@ main (int argc, char **argv)
           }
         double p[6], gg[3];
         dp_state_filter_kalman_steady (exp (0.5 * (a + b)), 1.0, p, gg);
-        if (stable_at (gg, STATE_FILTER_K_MAX, STATE_FILTER_DELAY_MAX))
+        if (stable_at (gg, DP_STATE_FILTER_K_MAX, DP_STATE_FILTER_DELAY_MAX))
           lo = m;
         else
           hi = m;
@@ -674,7 +674,7 @@ main (int argc, char **argv)
               lo);
     /* the constant is under the derived bound, and the bound is near the
      * value the page states */
-    DP_CHECK (STATE_FILTER_KALMAN_BNT_MAX < lo);
+    DP_CHECK (DP_STATE_FILTER_KALMAN_BNT_MAX < lo);
     DP_CHECK (lo > 0.125 && lo < 0.135);
   }
 
@@ -687,7 +687,7 @@ main (int argc, char **argv)
       printf ("\n%9s %6s %10s %12s %12s %8s\n", "bn*t", "start", "updates",
               "gain dep", "worst P", "PD fail");
     const double bnts[]   = { 0.12, 0.01, 1e-3, 1e-4, 1e-5, 1e-6 };
-    const double starts[] = { 1.0, STATE_FILTER_KALMAN_START_MAX };
+    const double starts[] = { 1.0, DP_STATE_FILTER_KALMAN_START_MAX };
     for (size_t i = 0; i < sizeof bnts / sizeof *bnts; i++)
       for (size_t j = 0; j < 2; j++)
         {
@@ -747,7 +747,7 @@ main (int argc, char **argv)
             /* the rule the constructor enforces: every start up to the cap
              * keeps its whole trajectory inside the rectangle, and a start
              * of ten times does not, so the cap is not vacuous */
-            if (starts[j] <= STATE_FILTER_KALMAN_START_MAX)
+            if (starts[j] <= DP_STATE_FILTER_KALMAN_START_MAX)
               DP_CHECK (t.inside);
             if (starts[j] >= 10.0)
               DP_CHECK (!t.inside);
@@ -869,7 +869,7 @@ main (int argc, char **argv)
             bnts[i] * (1.0 - 1e-9));
         const double alo = accepted_cap (q);
         const char  *binding
-            = dense_cap > STATE_FILTER_KALMAN_START_MAX ? "ceiling" : "rule";
+            = dense_cap > DP_STATE_FILTER_KALMAN_START_MAX ? "ceiling" : "rule";
         if (!check)
           printf ("%9.1e %12.3f %12.3f %s\n", bnts[i], dense_cap, alo,
                   binding);
@@ -884,7 +884,7 @@ main (int argc, char **argv)
         /* CONTROL (12): a minimal pair at the cap where the rule binds: the
          * constructor's check accepts a start 1% under the dense cap and
          * refuses one 1% over it, so "never accepts past the cap" can fail */
-        if (dense_cap <= STATE_FILTER_KALMAN_START_MAX)
+        if (dense_cap <= DP_STATE_FILTER_KALMAN_START_MAX)
           {
             const double q2 = q;
             if (!dp_state_filter_kalman_params_ok_qr (q2, 1.0, 1.0,
@@ -917,13 +917,13 @@ main (int argc, char **argv)
          * whichever is smaller: the lower bound is what a constructor that
          * refuses every start fails (its cap reads 1), where the upper bound
          * passes */
-        const double want = fmin (dense_cap, STATE_FILTER_KALMAN_START_MAX);
+        const double want = fmin (dense_cap, DP_STATE_FILTER_KALMAN_START_MAX);
         DP_CHECK (alo >= 0.999 * want);
         /* CONTROL (12b): the same lower-bound check on a constructor that
          * refuses every start (q = 0 is outside its domain) must fail */
         DP_CHECK (!(accepted_cap (0.0) >= 0.999 * want));
         DP_CHECK (alo <= dense_cap * 1.0001);
-        DP_CHECK (alo <= STATE_FILTER_KALMAN_START_MAX * 1.0001);
+        DP_CHECK (alo <= DP_STATE_FILTER_KALMAN_START_MAX * 1.0001);
 
         /* ── the sampling constants, measured ─────────────────────────────
          * The shipped walk tests each next update 1% of the elapsed updates
@@ -955,13 +955,13 @@ main (int argc, char **argv)
                  * that is ten times under the room the ceiling leaves where
                  * it binds (the cap is at least 5.9 against 5) */
                 DP_CHECK (gap >= -1e-9 && gap < 1e-3);
-                if (dense_cap > STATE_FILTER_KALMAN_START_MAX)
+                if (dense_cap > DP_STATE_FILTER_KALMAN_START_MAX)
                   DP_CHECK (gap * 10.0
-                            < dense_cap / STATE_FILTER_KALMAN_START_MAX - 1.0);
+                            < dense_cap / DP_STATE_FILTER_KALMAN_START_MAX - 1.0);
                 /* where the rule binds the walk is short, and the first
                  * violation at the cap falls inside the first 100 updates,
                  * where every update is tested whatever the step */
-                if (dense_cap <= STATE_FILTER_KALMAN_START_MAX)
+                if (dense_cap <= DP_STATE_FILTER_KALMAN_START_MAX)
                   DP_CHECK (viol < 100);
                 /* and the first violation, at the cap, comes inside 1/(bn*t)
                  * updates: the walk's 8/(bn*t) has a wide margin there */
@@ -982,10 +982,10 @@ main (int argc, char **argv)
     /* START_MAX is the integer part of the smallest rule cap up to 0.04 (5.90
      * at 0.04): the largest whole number the rule allows everywhere the
      * ceiling binds */
-    DP_CHECK (floor (min_cap) == STATE_FILTER_KALMAN_START_MAX);
+    DP_CHECK (floor (min_cap) == DP_STATE_FILTER_KALMAN_START_MAX);
     /* CONTROL (20): over every bn*t the smallest cap has another integer
      * part, so the equality is what picks out the ceiling-bound range */
-    DP_CHECK (floor (min_cap_all) != STATE_FILTER_KALMAN_START_MAX);
+    DP_CHECK (floor (min_cap_all) != DP_STATE_FILTER_KALMAN_START_MAX);
     close_csv (f);
     FILE *fs = open_csv (csv, "sampling.csv",
                          "bnt,first,div,sampled_cap,dense_cap,gap,viol");

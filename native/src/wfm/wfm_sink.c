@@ -29,7 +29,7 @@ enum
   WT_CI8
 };
 
-struct wfm_stream_sink
+struct dp_wfm_stream_sink
 {
   dp_pub_t *pub;
   int       wtype;
@@ -51,7 +51,7 @@ struct wfm_stream_sink
  * everything in (0.9921875, 1.0]. The converter decides exactly which
  * samples saturate, so `quantise` takes the count from its sticky flag. */
 static inline void
-track_peak (wfm_stream_sink_t *s, float re, float im)
+track_peak (dp_wfm_stream_sink_t *s, float re, float im)
 {
   float ar = fabsf (re), ai = fabsf (im);
   float m = ar > ai ? ar : ai;
@@ -68,7 +68,7 @@ track_peak (wfm_stream_sink_t *s, float re, float im)
    the sticky flag answers "did THIS component saturate" -- making the clip
    count the converter's verdict rather than a threshold predicted here. */
 static inline long
-quantise (wfm_stream_sink_t *s, int wtype, float qscale, float v)
+quantise (dp_wfm_stream_sink_t *s, int wtype, float qscale, float v)
 {
   long code = 0;
   int  hit  = 0;
@@ -108,7 +108,7 @@ quantise (wfm_stream_sink_t *s, int wtype, float qscale, float v)
 
 /* Ensure scratch holds at least `need` bytes. */
 static int
-grow (wfm_stream_sink_t *s, size_t need)
+grow (dp_wfm_stream_sink_t *s, size_t need)
 {
   if (s->cap >= need)
     return 0;
@@ -130,7 +130,7 @@ dp_wfm_stream_sink_available (void)
   return 1;
 }
 
-wfm_stream_sink_t *
+dp_wfm_stream_sink_t *
 dp_wfm_stream_sink_open (const char *endpoint, int sample_type)
 {
   /* map wavegen index → dp_sample_type_t */
@@ -138,19 +138,19 @@ dp_wfm_stream_sink_open (const char *endpoint, int sample_type)
   switch (sample_type)
     {
     case WT_CF32:
-      dt = CF32;
+      dt = DP_CF32;
       break;
     case WT_CF64:
-      dt = CF64;
+      dt = DP_CF64;
       break;
     case WT_CI32:
-      dt = CI32;
+      dt = DP_CI32;
       break;
     case WT_CI16:
-      dt = CI16;
+      dt = DP_CI16;
       break;
     case WT_CI8:
-      dt = CI8;
+      dt = DP_CI8;
       break;
     /* The five SCALAR types reach here and are REFUSED, deliberately and for
        now. doppler#1032 gave the file writers BLUE mode 'S'; the stream is a
@@ -161,7 +161,7 @@ dp_wfm_stream_sink_open (const char *endpoint, int sample_type)
     default:
       return NULL;
     }
-  wfm_stream_sink_t *s = calloc (1, sizeof (*s));
+  dp_wfm_stream_sink_t *s = calloc (1, sizeof (*s));
   if (!s)
     return NULL;
   s->wtype = sample_type;
@@ -176,7 +176,7 @@ dp_wfm_stream_sink_open (const char *endpoint, int sample_type)
 }
 
 int
-dp_wfm_stream_sink_send (wfm_stream_sink_t *sink, const float _Complex *iq,
+dp_wfm_stream_sink_send (dp_wfm_stream_sink_t *sink, const float _Complex *iq,
                          size_t n, double fs, double fc)
 {
   if (!sink || (n && !iq))
@@ -209,7 +209,7 @@ dp_wfm_stream_sink_send (wfm_stream_sink_t *sink, const float _Complex *iq,
         if (grow (sink, n * 2 * sizeof (int32_t)))
           return -1;
         int32_t    *o      = sink->scratch;
-        const float qscale = (float)dp_format_full_scale (CI32);
+        const float qscale = (float)dp_format_full_scale (DP_CI32);
         for (size_t i = 0; i < n; i++)
           {
             float re = crealf (iq[i]) * sink->gain,
@@ -225,7 +225,7 @@ dp_wfm_stream_sink_send (wfm_stream_sink_t *sink, const float _Complex *iq,
         if (grow (sink, n * 2 * sizeof (int16_t)))
           return -1;
         int16_t    *o      = sink->scratch;
-        const float qscale = (float)dp_format_full_scale (CI16);
+        const float qscale = (float)dp_format_full_scale (DP_CI16);
         for (size_t i = 0; i < n; i++)
           {
             float re = crealf (iq[i]) * sink->gain,
@@ -241,7 +241,7 @@ dp_wfm_stream_sink_send (wfm_stream_sink_t *sink, const float _Complex *iq,
         if (grow (sink, n * 2 * sizeof (int8_t)))
           return -1;
         int8_t     *o      = sink->scratch;
-        const float qscale = (float)dp_format_full_scale (CI8);
+        const float qscale = (float)dp_format_full_scale (DP_CI8);
         for (size_t i = 0; i < n; i++)
           {
             float re = crealf (iq[i]) * sink->gain,
@@ -256,7 +256,7 @@ dp_wfm_stream_sink_send (wfm_stream_sink_t *sink, const float _Complex *iq,
 }
 
 int
-dp_wfm_stream_sink_send_eos (wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_send_eos (dp_wfm_stream_sink_t *sink)
 {
   if (!sink || !sink->pub)
     return DP_OK;
@@ -264,7 +264,7 @@ dp_wfm_stream_sink_send_eos (wfm_stream_sink_t *sink)
 }
 
 int
-dp_wfm_stream_sink_drain (wfm_stream_sink_t *sink, int timeout_ms)
+dp_wfm_stream_sink_drain (dp_wfm_stream_sink_t *sink, int timeout_ms)
 {
   if (!sink || !sink->pub)
     return DP_OK;
@@ -272,7 +272,7 @@ dp_wfm_stream_sink_drain (wfm_stream_sink_t *sink, int timeout_ms)
 }
 
 void
-dp_wfm_stream_sink_close (wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_close (dp_wfm_stream_sink_t *sink)
 {
   if (sink)
     {
@@ -284,27 +284,27 @@ dp_wfm_stream_sink_close (wfm_stream_sink_t *sink)
 }
 
 void
-dp_wfm_stream_sink_track_clipping (wfm_stream_sink_t *sink, int on)
+dp_wfm_stream_sink_track_clipping (dp_wfm_stream_sink_t *sink, int on)
 {
   if (sink)
     sink->track = on ? 1 : 0;
 }
 
 void
-dp_wfm_stream_sink_set_gain (wfm_stream_sink_t *sink, double gain)
+dp_wfm_stream_sink_set_gain (dp_wfm_stream_sink_t *sink, double gain)
 {
   if (sink)
     sink->gain = (float)gain;
 }
 
 double
-dp_wfm_stream_sink_peak (const wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_peak (const dp_wfm_stream_sink_t *sink)
 {
   return sink ? (double)sink->peak : 0.0;
 }
 
 double
-dp_wfm_stream_sink_clip_fraction (const wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_clip_fraction (const dp_wfm_stream_sink_t *sink)
 {
   if (!sink || sink->ntot == 0)
     return 0.0;

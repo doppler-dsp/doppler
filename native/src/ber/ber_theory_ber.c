@@ -14,7 +14,7 @@
 double
 dp_ber_theory_ber (int m, double esn0)
 {
-  int bps = mpsk_bps (m);
+  int bps = dp_mpsk_bps (m);
   /* No closed form for this M: NaN, never another M's rate (#1913). */
   if (bps == 0)
     return NAN;

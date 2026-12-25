@@ -280,7 +280,7 @@ burst (point_t *pt, const uint8_t *code, double es, uint32_t seed, double secs,
   size_t   n_bits           = symbol_at (N) + 2;
   uint8_t *bits             = draw_bits (&st, n_bits);
   dp_wfm_synth_state_t *syn = dp_dsss_cont_emitter (
-      code, SF, SPC, FS, car, CPS, seed, WFM_DSSS_DATA_BITS, bits, n_bits);
+      code, SF, SPC, FS, car, CPS, seed, DP_WFM_DSSS_DATA_BITS, bits, n_bits);
   dp_awgn_state_t *g = make_noise (seed, cn0);
 
   size_t n_sym = 0;
@@ -315,12 +315,12 @@ burst (point_t *pt, const uint8_t *code, double es, uint32_t seed, double secs,
   dp_RateConverter_state_t *rc = dp_RateConverter_create (rate, 0);
   /* The receiver's own demodulator, by its named parameters. */
   dp_mpsk_receiver_state_t *mr = dp_mpsk_receiver_create (
-      2, (double)SPS, (size_t)mpsk_rx_derive_m_out ((double)SPS, 0),
-      MPSK_RX_PULSE_IANDD, ASYNC_DSSS_RX_DEMOD_RRC_BETA,
-      ASYNC_DSSS_RX_DEMOD_RRC_SPAN, ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
-      ASYNC_DSSS_RX_DEMOD_ZETA, ASYNC_DSSS_RX_DEMOD_BN_TIMING,
-      ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, MPSK_RX_NUM_PHASES, 1,
-      MPSK_RX_AGC_BW_RATIO);
+      2, (double)SPS, (size_t)dp_mpsk_rx_derive_m_out ((double)SPS, 0),
+      DP_MPSK_RX_PULSE_IANDD, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
+      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
+      DP_ASYNC_DSSS_RX_DEMOD_ZETA, DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING,
+      DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, DP_MPSK_RX_NUM_PHASES, 1,
+      DP_MPSK_RX_AGC_BW_RATIO);
   dp_async_dsss_receiver_state_t *rx = whole ? make_rx (code, cn0) : NULL;
 
   /* One close (SEGMENTS partials) of slack above the bound, so a call that
@@ -438,7 +438,7 @@ burst (point_t *pt, const uint8_t *code, double es, uint32_t seed, double secs,
               = y3[i]
                 * cexpf (-I
                          * (float)(sy.phase + M_PI * bits[i + sy.lag]
-                                   + mpsk_phi0 (2)));
+                                   + dp_mpsk_phi0 (2)));
           stage_add (&pt->s3, crealf (z), cimagf (z));
         }
     else
@@ -468,7 +468,7 @@ burst (point_t *pt, const uint8_t *code, double es, uint32_t seed, double secs,
                 = y4[i]
                   * cexpf (-I
                            * (float)(sy.phase + M_PI * bits[base + i + sy.lag]
-                                     + mpsk_phi0 (2)));
+                                     + dp_mpsk_phi0 (2)));
             stage_add (&pt->s4, crealf (z), cimagf (z));
           }
       else

@@ -1,5 +1,5 @@
 #include "doppler/gold/gold_core.h"
-#include "doppler/pn/pn_core.h" /* pn_register_mask: one register convention */
+#include "doppler/pn/pn_core.h" /* dp_pn_register_mask: one register convention */
 
 /*
  * CCSDS Command Link Gold Code Generator (CCSDS 415.0-G-1 5.2.2.4).
@@ -24,13 +24,13 @@ dp_gold_create (uint64_t taps_a, uint64_t seed_a, uint64_t taps_b,
      MASKED seed is what fills its register: a non-zero multiple of 2^length
      empties it, and the code is then the other register alone
      (doppler#1640). */
-  if (length == 0 || length > 64 || (seed_a & pn_register_mask (length)) == 0
-      || (seed_b & pn_register_mask (length)) == 0)
+  if (length == 0 || length > 64 || (seed_a & dp_pn_register_mask (length)) == 0
+      || (seed_b & dp_pn_register_mask (length)) == 0)
     return NULL;
   dp_gold_state_t *obj = calloc (1, sizeof (*obj));
   if (!obj)
     return NULL;
-  obj->mask   = pn_register_mask (length);
+  obj->mask   = dp_pn_register_mask (length);
   obj->taps_a = taps_a & obj->mask;
   obj->taps_b = taps_b & obj->mask;
   obj->seed_a = seed_a & obj->mask;
@@ -69,7 +69,7 @@ void
 dp_gold_get_state (const dp_gold_state_t *state, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_gold_state_bytes (state));
-  dp_w_hdr (&w, GOLD_STATE_MAGIC, GOLD_STATE_VERSION,
+  dp_w_hdr (&w, DP_GOLD_STATE_MAGIC, DP_GOLD_STATE_VERSION,
             dp_gold_state_bytes (state));
   dp_w_u64 (&w, state->reg_a);
   dp_w_u64 (&w, state->reg_b);
@@ -79,7 +79,7 @@ int
 dp_gold_set_state (dp_gold_state_t *state, const void *blob)
 {
   int rc = dp_state_validate (blob, dp_gold_state_bytes (state),
-                              GOLD_STATE_MAGIC, GOLD_STATE_VERSION);
+                              DP_GOLD_STATE_MAGIC, DP_GOLD_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, dp_gold_state_bytes (state));

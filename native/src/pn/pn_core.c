@@ -15,18 +15,18 @@ dp_pn_create (uint64_t poly, uint64_t seed, uint32_t length, int lfsr)
   /* All-zero register is a fixed point; register holds up to 64 bits. The
      MASKED seed is what fills it: 128 on 7 bits is non-zero and empties it
      (doppler#1640), so the check is on what the register would hold. */
-  if (length == 0 || length > 64 || (seed & pn_register_mask (length)) == 0)
+  if (length == 0 || length > 64 || (seed & dp_pn_register_mask (length)) == 0)
     return NULL;
   dp_pn_state_t *obj = calloc (1, sizeof (*obj));
   if (!obj)
     return NULL;
-  obj->mask     = pn_register_mask (length);
+  obj->mask     = dp_pn_register_mask (length);
   obj->poly     = poly & obj->mask;
   obj->seed     = seed & obj->mask;
   obj->reg      = obj->seed;
-  obj->kind     = (lfsr == PN_FIBONACCI) ? PN_FIBONACCI : PN_GALOIS;
+  obj->kind     = (lfsr == DP_PN_FIBONACCI) ? DP_PN_FIBONACCI : DP_PN_GALOIS;
   obj->topshift = length - 1u;
-  if (obj->kind == PN_FIBONACCI)
+  if (obj->kind == DP_PN_FIBONACCI)
     {
       /* Fibonacci feedback taps = the canonical primitive polynomial's
        * x^0..x^{n-1} terms, recovered from the Galois rep: x^0, plus an
@@ -46,10 +46,10 @@ dp_pn_create_mls (uint64_t poly, uint64_t seed, uint32_t length, int lfsr)
 {
   /* poly 0 is "the maximal-length polynomial for this register" (#191), the
      resolution dp_wfm_synth_create() and dp_wfm_seq_pn_create() make before
-     they call dp_pn_create(), which takes the mask verbatim. pn_mls_poly()
+     they call dp_pn_create(), which takes the mask verbatim. dp_pn_mls_poly()
      is 0 outside 2..64, so a width with no m-sequence keeps poly 0 and is
      built exactly as dp_pn_create() builds it. */
-  return dp_pn_create (poly ? poly : pn_mls_poly (length), seed, length, lfsr);
+  return dp_pn_create (poly ? poly : dp_pn_mls_poly (length), seed, length, lfsr);
 }
 
 void
@@ -79,15 +79,15 @@ void
 dp_pn_get_state (const dp_pn_state_t *state, void *blob)
 {
   dp_writer_t w = dp_writer_init (blob, dp_pn_state_bytes (state));
-  dp_w_hdr (&w, PN_STATE_MAGIC, PN_STATE_VERSION, dp_pn_state_bytes (state));
+  dp_w_hdr (&w, DP_PN_STATE_MAGIC, DP_PN_STATE_VERSION, dp_pn_state_bytes (state));
   dp_w_u64 (&w, state->reg);
 }
 
 int
 dp_pn_set_state (dp_pn_state_t *state, const void *blob)
 {
-  int rc = dp_state_validate (blob, dp_pn_state_bytes (state), PN_STATE_MAGIC,
-                              PN_STATE_VERSION);
+  int rc = dp_state_validate (blob, dp_pn_state_bytes (state), DP_PN_STATE_MAGIC,
+                              DP_PN_STATE_VERSION);
   if (rc != DP_OK)
     return rc;
   dp_reader_t r = dp_reader_init (blob, dp_pn_state_bytes (state));
@@ -105,7 +105,7 @@ dp_pn_set_state (dp_pn_state_t *state, const void *blob)
      states, and the Fibonacci step always feeds x^0 back, so neither can
      reach zero from the non-zero seed create() requires. */
   const int zero_ok
-      = state->kind == PN_GALOIS && !((state->poly >> state->topshift) & 1u);
+      = state->kind == DP_PN_GALOIS && !((state->poly >> state->topshift) & 1u);
   if ((reg == 0 && !zero_ok) || (reg & ~state->mask))
     return DP_ERR_INVALID;
   state->reg = reg;
@@ -128,7 +128,7 @@ dp_pn_generate (dp_pn_state_t *state, size_t n, uint8_t *out, size_t max_out)
   uint64_t       reg  = state->reg;
   const uint64_t poly = state->poly;
   const uint64_t mask = state->mask;
-  if (state->kind == PN_FIBONACCI)
+  if (state->kind == DP_PN_FIBONACCI)
     {
       const uint64_t taps = state->fib_taps;
       const uint32_t top  = state->topshift;

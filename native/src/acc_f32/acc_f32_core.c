@@ -24,8 +24,8 @@ dp_acc_f32_reset (dp_acc_f32_state_t *state)
 
 /* Serializable state — whole-struct POD snapshot, pointer-free (see
  * DP_DEFINE_POD_STATE in dp_state.h). */
-DP_DEFINE_POD_STATE (dp_acc_f32, dp_acc_f32_state_t, ACC_F32_STATE_MAGIC,
-                     ACC_F32_STATE_VERSION)
+DP_DEFINE_POD_STATE (dp_acc_f32, dp_acc_f32_state_t, DP_ACC_F32_STATE_MAGIC,
+                     DP_ACC_F32_STATE_VERSION)
 
 /* JM_RESTRICT removes the aliasing hazard between state->acc and input[],
  * which otherwise serialises the loop regardless of -ffast-math.

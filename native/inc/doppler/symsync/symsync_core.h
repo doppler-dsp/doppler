@@ -7,7 +7,7 @@
  * Example:
  * @code
  * dp_symsync_state_t *obj = dp_symsync_create(4, 0.01, 0.707, 0, 0);
- * float _Complex y = symsync_step(obj, 0.0f + 0.0f * I);
+ * float _Complex y = dp_symsync_step(obj, 0.0f + 0.0f * I);
  * dp_symsync_destroy(obj);
  * @endcode
  */
@@ -32,14 +32,14 @@ extern "C"
   /** @brief Timing-error-detector selection for dp_symsync_state_t::ted. */
   enum
   {
-    SYMSYNC_TED_GARDNER = 0, /**< blind Gardner TED (mid * conj diff).    */
-    SYMSYNC_TED_DTTL    = 1  /**< decision-directed sign-sign DTTL.       */
+    DP_SYMSYNC_TED_GARDNER = 0, /**< blind Gardner TED (mid * conj diff).    */
+    DP_SYMSYNC_TED_DTTL    = 1  /**< decision-directed sign-sign DTTL.       */
   };
 
 /** @brief Numerical guard added to the on-time + mid-symbol energy sum that
  *         normalizes the lock statistic, so a silent input cannot divide by
  *         zero (not tunable). */
-#define SYMSYNC_LOCK_EPS 1e-12
+#define DP_SYMSYNC_LOCK_EPS 1e-12
 
 /** @brief The per-decision false-transition budget the lock's verify counts
  *  are derived from, at the (pfa, pd) dp_symsync_configure_lock() sizes the
@@ -47,7 +47,7 @@ extern "C"
  *  dp_det_verify_count(1 - pd, budget). 1e-6 is the library's convention for
  *  a detector's own default: the Dll's declare budget at its default pfa,
  *  and the async receiver's code-lock drop. */
-#define SYMSYNC_LOCK_BUDGET 1e-6
+#define DP_SYMSYNC_LOCK_BUDGET 1e-6
 
   /**
    * @brief Telemetry attachment: a borrowed context + this object's probe
@@ -64,7 +64,7 @@ extern "C"
     int32_t   id_rate;   /**< "<prefix>.rate"   — rate estimate   */
     int32_t   id_lock;   /**< "<prefix>.lock"   — lock_signal mean */
     int32_t   id_locked; /**< "<prefix>.locked" — lockdet flag    */
-  } symsync_tlm_t;
+  } dp_symsync_tlm_t;
 
   /**
    * @brief SymbolSync state.
@@ -80,7 +80,7 @@ extern "C"
     dp_loop_filter_state_t lf;     /**< 2nd-order timing PI loop.              */
     size_t              sps;    /**< nominal samples per symbol.            */
     uint32_t      base_inc;     /**< nominal NCO inc (one wrap / symbol).   */
-    int           ted;          /**< SYMSYNC_TED_GARDNER / _DTTL.           */
+    int           ted;          /**< DP_SYMSYNC_TED_GARDNER / _DTTL.           */
     int           have_ontime;  /**< a previous on-time sample exists.      */
     float _Complex prev_ontime;  /**< previous on-time interpolant.          */
     float _Complex mid;          /**< mid-symbol (transition-gate) sample.   */
@@ -102,7 +102,7 @@ extern "C"
                                 threshold (see dp_symsync_configure_lock).      */
     dp_lockdet_state_t lock; /**< decision rule: thresholds + verify counters
                                 stepped on lock_stat each avgs-look block. */
-    symsync_tlm_t tlm; /**< live telemetry attachment; zeroed in blobs      */
+    dp_symsync_tlm_t tlm; /**< live telemetry attachment; zeroed in blobs      */
   } dp_symsync_state_t;
 
   /**
@@ -110,7 +110,7 @@ extern "C"
    *
    * Blind (non-data-aided): correlates the transition-gate sample against the
    * on-time step, so it locks for any constellation but pays a
-   * non-transition-symbol self-noise cost. @see dttl_ted for the
+   * non-transition-symbol self-noise cost. @see dp_dttl_ted for the
    * decision-directed alternative.
    *
    * @note **Contract: unit amplitude in.** This is a raw numerator and it
@@ -130,18 +130,18 @@ extern "C"
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_symsync_steps(). */
   JM_FORCEINLINE double
-  gardner_ted (float _Complex mid, float _Complex diff)
+  dp_gardner_ted (float _Complex mid, float _Complex diff)
   {
     return (double)(crealf (mid) * crealf (diff)
                     + cimagf (mid) * cimagf (diff));
   }
 #endif /* !__cplusplus */
 
-  /** @brief Pulse code for dp_symsync_ted_slope(); values match rc_pulse_t. */
+  /** @brief Pulse code for dp_symsync_ted_slope(); values match dp_rc_pulse_t. */
   enum
   {
-    SYMSYNC_PULSE_IANDD = 0, /**< rectangular / NRZ.                      */
-    SYMSYNC_PULSE_RRC   = 1  /**< root-raised cosine, roll-off `beta`.    */
+    DP_SYMSYNC_PULSE_IANDD = 0, /**< rectangular / NRZ.                      */
+    DP_SYMSYNC_PULSE_RRC   = 1  /**< root-raised cosine, roll-off `beta`.    */
   };
 
   /**
@@ -152,7 +152,7 @@ extern "C"
    * not choose — the signal amplitude, the transition density, and the
    * detector's own slope against this pulse. Only the last belongs to the
    * detector, and only it can be computed rather than estimated: the matched
-   * pair's composite is a raised cosine in closed form (wfm_rc_h()), so for
+   * pair's composite is a raised cosine in closed form (dp_wfm_rc_h()), so for
    * i.i.d. symbols
    *
    *     Gardner:  S(tau) = sum_k g(tau-1/2-k) * [g(tau-k) - g(tau-1-k)]
@@ -186,17 +186,17 @@ extern "C"
    * from. See the RateSync validation report's finding
    * `normalised_slope_unity`, and gh-669.
    *
-   * Caller multiplies by the reciprocal — see ratesync_loop_t::ted_scale.
+   * Caller multiplies by the reciprocal — see dp_ratesync_loop_t::ted_scale.
    * Never call this on a hot path; it is a construct-time quantity.
    *
-   * @param ted   SYMSYNC_TED_GARDNER or SYMSYNC_TED_DTTL.
-   * @param pulse SYMSYNC_PULSE_RRC or SYMSYNC_PULSE_IANDD.
+   * @param ted   DP_SYMSYNC_TED_GARDNER or DP_SYMSYNC_TED_DTTL.
+   * @param pulse DP_SYMSYNC_PULSE_RRC or DP_SYMSYNC_PULSE_IANDD.
    * @param beta  RRC roll-off; ignored for the rectangle.
    * @param span  one-sided pulse span in symbols; sets the summation range.
    * @return      `|dS/dtau|` at the lock point, unit amplitude. Positive.
    *
    * @code
-   * double k = dp_symsync_ted_slope (SYMSYNC_TED_GARDNER, SYMSYNC_PULSE_RRC,
+   * double k = dp_symsync_ted_slope (DP_SYMSYNC_TED_GARDNER, DP_SYMSYNC_PULSE_RRC,
    *                               0.35, 8);
    * printf ("%.3f\n", k);   // 1.077
    * @endcode
@@ -213,12 +213,12 @@ extern "C"
    * the transition-gate sample's value on that rail. Valid only for
    * constellations with independent, rectangular I/Q decision boundaries
    * (BPSK, QPSK/OQPSK) -- not 8PSK/QAM. Diff order (current minus previous)
-   * matches gardner_ted's convention so both TEDs share one loop-filter
+   * matches dp_gardner_ted's convention so both TEDs share one loop-filter
    * polarity.
    *
    * @note **Contract: unit amplitude in.** This is a raw numerator and it
    * carries the signal amplitude — `A^1` here, not `A^2` as in
-   * @ref gardner_ted, because the transition term is a hard decision of
+   * @ref dp_gardner_ted, because the transition term is a hard decision of
    * fixed size and only `mid` is signal. That difference in degree is why no
    * single normaliser applied outside can serve both detectors, and why each
    * divides by its own slope instead: @ref dp_symsync_ted_slope, a
@@ -236,7 +236,7 @@ extern "C"
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_symsync_steps(). */
   JM_FORCEINLINE double
-  dttl_ted (float _Complex mid, float _Complex y, float _Complex prev)
+  dp_dttl_ted (float _Complex mid, float _Complex y, float _Complex prev)
   {
     double si = (crealf (y) >= 0.0f ? 1.0 : -1.0)
                 - (crealf (prev) >= 0.0f ? 1.0 : -1.0);
@@ -250,26 +250,26 @@ extern "C"
    * @brief Per-sample symbol-timing step with the TED selection as a
    * parameter.
    *
-   * The workhorse behind symsync_step()/dp_symsync_steps(). Pushes one input
+   * The workhorse behind dp_symsync_step()/dp_symsync_steps(). Pushes one input
    * sample into the Farrow history and advances the integer timing NCO.
    * When the NCO crosses its half-scale (mid-symbol) it stores the
    * transition-gate interpolant; when it wraps (on-time) it forms the
-   * on-time interpolant, runs the selected TED (see gardner_ted /
-   * dttl_ted), steers the NCO frequency, and emits the timing-corrected
+   * on-time interpolant, runs the selected TED (see dp_gardner_ted /
+   * dp_dttl_ted), steers the NCO frequency, and emits the timing-corrected
    * symbol.
    *
-   * Passing a literal @p ted (SYMSYNC_TED_GARDNER / SYMSYNC_TED_DTTL) lets
+   * Passing a literal @p ted (DP_SYMSYNC_TED_GARDNER / DP_SYMSYNC_TED_DTTL) lets
    * the force-inlined body constant-fold the detector branch away, so a
    * specialised block loop carries exactly one TED — the runtime `s->ted`
    * branch inside the 64k-block loop measured ~30% slower (both TED bodies
    * kept live across the per-sample path). Compositions that hardcode a
    * detector (the MPSK receiver is Gardner-only) call this directly with
-   * the literal; runtime-configured callers use symsync_step().
+   * the literal; runtime-configured callers use dp_symsync_step().
    *
    * @param s      State.  Must be non-NULL.
    * @param x      One input sample.
    * @param y_out  Receives the symbol when the return is 1.
-   * @param ted    SYMSYNC_TED_GARDNER or SYMSYNC_TED_DTTL — pass a literal
+   * @param ted    DP_SYMSYNC_TED_GARDNER or DP_SYMSYNC_TED_DTTL — pass a literal
    *               for a specialised (branch-free) instantiation.
    * @return 1 if a symbol was emitted (into @p y_out), 0 otherwise.
    */
@@ -277,11 +277,11 @@ extern "C"
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_symsync_steps(). */
   JM_FORCEINLINE JM_HOT int
-  symsync_step_ted (dp_symsync_state_t *s, float _Complex x, float _Complex *y_out,
+  dp_symsync_step_ted (dp_symsync_state_t *s, float _Complex x, float _Complex *y_out,
                     int ted)
   {
     const uint32_t HALF = 0x80000000u;
-    farrow_push (&s->farrow, x);
+    dp_farrow_push (&s->farrow, x);
     uint32_t old    = s->timing.phase;
     uint64_t sum    = (uint64_t)old + s->timing.phase_inc;
     s->timing.phase = (uint32_t)sum;
@@ -295,21 +295,21 @@ extern "C"
     if (mid_evt)
       {
         float mu = (float)(1.0 - ((double)((uint32_t)sum - HALF)) / inc);
-        s->mid   = farrow_eval (&s->farrow, mu);
+        s->mid   = dp_farrow_eval (&s->farrow, mu);
         return 0;
       }
     float         mu   = (float)(1.0 - (double)s->timing.phase / inc);
-    float _Complex y    = farrow_eval (&s->farrow, mu);
+    float _Complex y    = dp_farrow_eval (&s->farrow, mu);
     int           emit = 0;
     if (s->have_ontime)
       {
         double num;
-        if (ted == SYMSYNC_TED_DTTL)
-          num = dttl_ted (s->mid, y, s->prev_ontime);
+        if (ted == DP_SYMSYNC_TED_DTTL)
+          num = dp_dttl_ted (s->mid, y, s->prev_ontime);
         else
           {
             float _Complex diff = y - s->prev_ontime;
-            num                = gardner_ted (s->mid, diff);
+            num                = dp_gardner_ted (s->mid, diff);
           }
         double inst_pwr
             = (double)(crealf (y) * crealf (y) + cimagf (y) * cimagf (y));
@@ -341,7 +341,7 @@ extern "C"
         double        mid_pwr
             = (double)(crealf (md) * crealf (md) + cimagf (md) * cimagf (md));
         double lock_signal = 2.0 * (inst_pwr - mid_pwr)
-                             / (inst_pwr + mid_pwr + SYMSYNC_LOCK_EPS);
+                             / (inst_pwr + mid_pwr + DP_SYMSYNC_LOCK_EPS);
         s->lock_sum += lock_signal;
         if (++s->lock_count >= s->avgs)
           {
@@ -383,7 +383,7 @@ extern "C"
   /**
    * @brief Per-sample symbol-timing step (the inline composition API).
    *
-   * The public form of symsync_step_ted(): dispatches on the state's
+   * The public form of dp_symsync_step_ted(): dispatches on the state's
    * configured detector (`s->ted`) and flushes telemetry when attached.
    * dp_symsync_steps() is this in a loop (with the TED specialised per
    * detector); a tracking channel inlines it to drive a downstream
@@ -398,9 +398,9 @@ extern "C"
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_symsync_steps(). */
   JM_FORCEINLINE JM_HOT int
-  symsync_step (dp_symsync_state_t *s, float _Complex x, float _Complex *y_out)
+  dp_symsync_step (dp_symsync_state_t *s, float _Complex x, float _Complex *y_out)
   {
-    int r = symsync_step_ted (s, x, y_out, s->ted);
+    int r = dp_symsync_step_ted (s, x, y_out, s->ted);
     if (r && s->tlm.ctx)
       dp_symsync_tlm_flush (s);
     return r;
@@ -420,8 +420,8 @@ extern "C"
    * @param bn     Loop noise bandwidth (normalised to the symbol rate).
    * @param zeta   Damping factor (1.0 = critical; 0.707 usual).
    * @param order  Farrow interpolator order (0=linear, 1=parabolic, 2=cubic).
-   * @param ted    Timing-error detector: SYMSYNC_TED_GARDNER (0, blind) or
-   *               SYMSYNC_TED_DTTL (1, decision-directed; BPSK/QPSK only).
+   * @param ted    Timing-error detector: DP_SYMSYNC_TED_GARDNER (0, blind) or
+   *               DP_SYMSYNC_TED_DTTL (1, decision-directed; BPSK/QPSK only).
    *
    * Unguarded, as the by-value path: the caller checks (bn, zeta) with
    * dp_loop_filter_params_ok() first. Outside it the loop's gains go NaN
@@ -497,7 +497,7 @@ extern "C"
   /**
    * @brief Recover symbol timing from an oversampled cf32 baseband block.
    *
-   * symsync_step() in a loop, with the TED specialised per detector. Each input
+   * dp_symsync_step() in a loop, with the TED specialised per detector. Each input
    * sample feeds the Farrow interpolator and advances the integer timing NCO;
    * on a mid-symbol crossing the transition-gate interpolant is stored, and on a
    * wrap the on-time interpolant is formed, the selected TED (Gardner or DTTL)
@@ -741,9 +741,9 @@ extern "C"
  * pointer-free composition: nco + farrow + loop_filter embedded by value
  * (all POD) + scalar timing state — a whole-struct snapshot. */
 /** @brief State-blob magic ('SYNC'); set_state() rejects any other. */
-#define SYMSYNC_STATE_MAGIC DP_FOURCC ('S', 'Y', 'N', 'C')
+#define DP_SYMSYNC_STATE_MAGIC DP_FOURCC ('S', 'Y', 'N', 'C')
 /** @brief State-blob layout version; set_state() rejects any other. */
-#define SYMSYNC_STATE_VERSION                                                 \
+#define DP_SYMSYNC_STATE_VERSION                                                 \
   6u /* v6: LockDet's stated rates (#4046); v5: block-averaged lock_signal statistic (avgs/lock_sum/lock_count)   \
       */
   /**

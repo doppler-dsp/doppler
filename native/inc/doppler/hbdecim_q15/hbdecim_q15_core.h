@@ -275,9 +275,9 @@ size_t dp_hbdecim_q15_get_num_taps(const dp_hbdecim_q15_state_t *r);
 /* ── Serializable state (standard bytes interface; see dp_state.h) ──────────
  * Field-wise: pack four dual-write rings + heads + pending; coeffs restored by create. */
 /** @brief State-blob magic ("HB15"); set_state() rejects any other. */
-#define HBDECIM_Q15_STATE_MAGIC DP_FOURCC ('H','B','1','5')
+#define DP_HBDECIM_Q15_STATE_MAGIC DP_FOURCC ('H','B','1','5')
 /** @brief State-blob layout version; bumped when the payload changes. */
-#define HBDECIM_Q15_STATE_VERSION 1u
+#define DP_HBDECIM_Q15_STATE_VERSION 1u
 /**
  * @brief Size of this instance's serialized state blob.
  * @param state  Instance to size (non-NULL).

@@ -5,7 +5,7 @@ description: "BurstDemod and DsssBurstReceiver told the frame instead of its len
 # A Receiver Built from a Frame Description
 
 `BurstDemod` and `DsssBurstReceiver` take the frame's description, the same
-`wfm_frame_desc_t` the transmitter spreads, and derive from it everything
+`dp_wfm_frame_desc_t` the transmitter spreads, and derive from it everything
 they used to be told by hand: the sync word, how many symbols a
 frame occupies, how long a burst is, and whether a frame passed its check.
 This page is that pass through the lifecycle ([#1620][i1620], part E of
@@ -101,7 +101,7 @@ DsssBurstReceiver(acq_code, data_code,     DsssBurstReceiver(acq_code,
     sync, …, frame_syms=)                      data_code, frame, …)
 ```
 
-In C, `frame` is `const wfm_frame_desc_t *`. In Python it is a `Frame` or a
+In C, `frame` is `const dp_wfm_frame_desc_t *`. In Python it is a `Frame` or a
 `FrameDesc` (`objects/frame.toml`), whose state already holds that
 description (`dp_frame_state_t.d`, `native/inc/doppler/frame/frame_core.h`).
 
@@ -170,7 +170,7 @@ ______________________________________________________________________
     and the binding refuse a caller that tries.
 - **The receiver and the transmitter are built from one description, in
     every example and test.** In C that is `dp_wfm_dsss_desc_chips()` and the
-    receiver over one `wfm_frame_desc_t`. In Python it is a `Source(frame=)`
+    receiver over one `dp_wfm_frame_desc_t`. In Python it is a `Source(frame=)`
     built from the receiver's `Frame` (§8.3).
 - **Byte-identical against the current receivers on the existing burst
     suite.** Same stimulus, same parameters, the old constructor against the
@@ -340,7 +340,7 @@ After this pass they call `dp_wfm_` functions, so `wfm_frame` stays, with the
 sizes a buffer by it and strides `llrs()` by it. It is reported, no longer
 told.
 
-## 7. `ccsds_tm_frame_cfg_t` is kept
+## 7. `dp_ccsds_tm_frame_cfg_t` is kept
 
 #1620 asks for it to be re-evaluated, and the receive side gives no reason
 to delete it.
@@ -349,7 +349,7 @@ to delete it.
     and uses nothing from it; the include goes (§6).
 - **It is what a CADU's description is made from.**
     `dp_ccsds_tm_frame_describe (cfg, frame_len, bits, &d)` turns its four
-    knobs into a `wfm_frame_desc_t`, and that is how a C caller builds a
+    knobs into a `dp_wfm_frame_desc_t`, and that is how a C caller builds a
     receiver for a CADU (§2). The receiver consumes the cfg's output, not
     the cfg.
 - **It configures the codec's own kernels.** `dp_ccsds_tm_frame_layout`,
@@ -359,7 +359,7 @@ to delete it.
     none of them a receiver:
 
 ```sh
-git grep -l ccsds_tm_frame_cfg_t -- native \
+git grep -l dp_ccsds_tm_frame_cfg_t -- native \
   ':!native/inc/doppler/ccsds_tm' ':!native/src/ccsds_tm'
 ```
 
@@ -381,7 +381,7 @@ The receiver reads lengths from `dp_wfm_frame_desc_layout()`, and #1660
 makes a data field lay out at its length, so a CRC covers it. `frame_syms`,
 the burst length and the CRC's position therefore come from a `data:LEN`
 description exactly as from a literal one, without a data bit. A generated
-payload (`pn:LEN:REG`) carries its length in `wfm_seq_t.len` and lays out
+payload (`pn:LEN:REG`) carries its length in `dp_wfm_seq_t.len` and lays out
 the same way. The receiver never renders a payload, so it never needs the
 source, the fill or the seed.
 
@@ -398,7 +398,7 @@ source, the fill or the seed.
 `FrameDesc.add_field(name, bits)` takes bits only ([§F.3][f3]), and
 `field_bits("data:1024")` raises by design (#1660). The door for a
 `data:LEN` payload is `FrameDesc.add_data(name, n)`, over the C
-`dp_frame_add_data`, which appends the `WFM_SEQ_DATA` field the Field parser
+`dp_frame_add_data`, which appends the `DP_WFM_SEQ_DATA` field the Field parser
 builds from `data:n` (D5, [#1786][i1786]). A `Source(frame=)` holding it
 renders the same samples as a scene's `"frame"` key or `wfmgen --frame` with
 that text, byte for byte, over a multi-frame data source
@@ -430,7 +430,7 @@ that step was to close, is closed.
 ### 8.4 Dependencies
 
 - Plan steps 2 to 5 need nothing from F.
-- Step 6 builds on #1660 (`WFM_SEQ_DATA`), which is merged.
+- Step 6 builds on #1660 (`DP_WFM_SEQ_DATA`), which is merged.
 - Step 7 builds on `Source(frame=)` and F step 6 (`Source(data=)`), both
     built, and on step 6 for a `data:LEN` description.
 
@@ -439,7 +439,7 @@ ______________________________________________________________________
 ## 9. Unknowns, stated before they are measured
 
 - **U1. Whether jm binds a cross-module `FrameDesc` argument to a
-    `const wfm_frame_desc_t *`.** An init param `object = "<comp>"` resolves
+    `const dp_wfm_frame_desc_t *`.** An init param `object = "<comp>"` resolves
     to a capsule the producing component publishes (`resolve_object_ref` in
     jm's `_config.py`, gh-1224; `capsule_type`, gh-1235). The frame is in the
     `wfm` module and the receivers in `dsss`. `objects/frame.toml` publishes
@@ -457,7 +457,7 @@ ______________________________________________________________________
     sync word and the length are configuration that `create()` restores, so
     it should not change. The A/B test compares `get_state()` bytes.
     **Fallback:** if a field moves, bump
-    `DSSS_BURST_RECEIVER_STATE_VERSION` (7 today), and claim byte-identity
+    `DP_DSSS_BURST_RECEIVER_STATE_VERSION` (7 today), and claim byte-identity
     for the outputs, not the blob.
 - **U4. Whether any caller relies on `frame_syms` differing from the
     frame.** The `DsssBurstReceiver` header examples pass `frame_syms=32`

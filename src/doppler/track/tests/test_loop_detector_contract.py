@@ -249,7 +249,7 @@ def _nda_error(phi, *, m, a):
     strict=True,
     reason="doppler#3224: the detector's raw error has slope 2 at every M "
     "and level (test_theory_carrier_nda.py and carrier_nda_core.h pin 2); "
-    "the loop divides it by CARRIER_NDA_DISC_SLOPE, so the closed-loop row "
+    "the loop divides it by DP_CARRIER_NDA_DISC_SLOPE, so the closed-loop row "
     "passes and this one does not flip",
 )
 @pytest.mark.parametrize("a", LEVELS)
@@ -348,7 +348,7 @@ def test_carrier_mpsk_closed_loop_reads_the_stated_bandwidth(m):
 def test_carrier_nda_closed_loop_reads_the_stated_bandwidth(m):
     """What the reading should be is not fitted. The detector's raw error
     has slope 2 (the open-loop row above), and the loop divides it by
-    ``CARRIER_NDA_DISC_SLOPE`` before the filter (``carrier_nda_loop_error``,
+    ``DP_CARRIER_NDA_DISC_SLOPE`` before the filter (``dp_carrier_nda_loop_error``,
     doppler#3224), so the loop gain is K = 1 and by the contract
     (``LoopFilter``) the bandwidth is ``bn``. The row divides the variance
     by ``2 * bn * t * s^2`` with t = the arm length, 2 samples, the loop's
@@ -570,14 +570,14 @@ def test_ratesync_slope_rides_on_level(ted, power, amp):
 
 def test_mpsk_receiver_calls_the_detectors_the_matrix_holds():
     """The receiver has no detector of its own: its carrier error is
-    ``carrier_nda_disc`` (CarrierNda's rows above) and its timing is
-    ``ratesync_loop_take_output`` (RateSync's). If it grows another, the
+    ``dp_carrier_nda_disc`` (CarrierNda's rows above) and its timing is
+    ``dp_ratesync_loop_take_output`` (RateSync's). If it grows another, the
     matrix has a detector it does not hold."""
     text = (
         ROOT / "native/inc/doppler/mpsk_receiver/mpsk_rx_loops.h"
     ).read_text(encoding="utf-8")
-    assert "carrier_nda_disc (z, l->m, &pe, &lk)" in text
-    assert "ratesync_loop_take_output (&l->timing, y, &on, ted)" in text
+    assert "dp_carrier_nda_disc (z, l->m, &pe, &lk)" in text
+    assert "dp_ratesync_loop_take_output (&l->timing, y, &on, ted)" in text
     others = re.findall(
         r"\b(dp_costas_[a-z_]+|dp_dll_[a-z_]+|dp_symsync_[a-z_]+)\s*\(", text
     )

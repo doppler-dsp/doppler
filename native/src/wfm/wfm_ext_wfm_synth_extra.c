@@ -145,11 +145,11 @@ _SynthEngine_set_dsss_cont (PyObject *obj, PyObject *args, PyObject *kwds)
 
   int mode;
   if (pay_obj != Py_None || strcmp (data_str, "bits") == 0)
-    mode = WFM_DSSS_DATA_BITS;
+    mode = DP_WFM_DSSS_DATA_BITS;
   else if (strcmp (data_str, "none") == 0)
-    mode = WFM_DSSS_DATA_NONE;
+    mode = DP_WFM_DSSS_DATA_NONE;
   else if (strcmp (data_str, "prbs") == 0)
-    mode = WFM_DSSS_DATA_PRBS;
+    mode = DP_WFM_DSSS_DATA_PRBS;
   else
     {
       PyErr_SetString (

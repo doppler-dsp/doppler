@@ -22,11 +22,11 @@
 static void
 test_offset_is_the_documented_constant (void)
 {
-  DP_CHECK (WFM_J1950_UNIX_OFFSET_SEC == 631152000.0);
-  DP_CHECK (WFM_J1950_UNIX_OFFSET_SEC == 7305.0 * 86400.0);
+  DP_CHECK (DP_WFM_J1950_UNIX_OFFSET_SEC == 631152000.0);
+  DP_CHECK (DP_WFM_J1950_UNIX_OFFSET_SEC == 7305.0 * 86400.0);
   /* The J1950 epoch maps to the start of UNIX time's own predecessor era. */
-  DP_CHECK (wfm_j1950_to_unix_sec (0.0) == -631152000.0);
-  DP_CHECK (wfm_unix_to_j1950_sec (0.0) == 631152000.0);
+  DP_CHECK (dp_wfm_j1950_to_unix_sec (0.0) == -631152000.0);
+  DP_CHECK (dp_wfm_unix_to_j1950_sec (0.0) == 631152000.0);
 }
 
 /* 2026-08-05T04:15:30Z: UNIX 1785903330, J1950 that plus the offset. */
@@ -34,12 +34,12 @@ static void
 test_round_trip (void)
 {
   const double unix_sec = 1785903330.0;
-  const double j1950    = unix_sec + WFM_J1950_UNIX_OFFSET_SEC;
+  const double j1950    = unix_sec + DP_WFM_J1950_UNIX_OFFSET_SEC;
 
-  DP_CHECK (wfm_unix_to_j1950_sec (unix_sec) == j1950);
-  DP_CHECK (wfm_j1950_to_unix_sec (j1950) == unix_sec);
+  DP_CHECK (dp_wfm_unix_to_j1950_sec (unix_sec) == j1950);
+  DP_CHECK (dp_wfm_j1950_to_unix_sec (j1950) == unix_sec);
   /* Exactly reversible at second granularity for present-day instants. */
-  DP_CHECK (wfm_j1950_to_unix_sec (wfm_unix_to_j1950_sec (unix_sec))
+  DP_CHECK (dp_wfm_j1950_to_unix_sec (dp_wfm_unix_to_j1950_sec (unix_sec))
             == unix_sec);
 }
 
@@ -50,13 +50,13 @@ test_round_trip (void)
 static void
 test_zero_is_unset_not_1950 (void)
 {
-  DP_CHECK (!wfm_timecode_is_set (WFM_TIMECODE_UNSET));
-  DP_CHECK (!wfm_timecode_is_set (0.0));
-  DP_CHECK (wfm_timecode_is_set (1.0));
-  DP_CHECK (wfm_timecode_is_set (WFM_J1950_UNIX_OFFSET_SEC));
+  DP_CHECK (!dp_wfm_timecode_is_set (DP_WFM_TIMECODE_UNSET));
+  DP_CHECK (!dp_wfm_timecode_is_set (0.0));
+  DP_CHECK (dp_wfm_timecode_is_set (1.0));
+  DP_CHECK (dp_wfm_timecode_is_set (DP_WFM_J1950_UNIX_OFFSET_SEC));
 
   uint64_t ns = 12345u;
-  DP_CHECK (wfm_j1950_to_unix_ns (0.0, &ns) == -1);
+  DP_CHECK (dp_wfm_j1950_to_unix_ns (0.0, &ns) == -1);
   DP_CHECK (ns == 12345u); /* untouched on failure */
 }
 
@@ -68,13 +68,13 @@ test_pre_1970_refuses_rather_than_wrapping (void)
 {
   uint64_t ns = 999u;
   /* 1955-ish: set, but negative once shifted to the UNIX epoch. */
-  DP_CHECK (wfm_j1950_to_unix_ns (5.0 * 365.0 * 86400.0, &ns) == -1);
+  DP_CHECK (dp_wfm_j1950_to_unix_ns (5.0 * 365.0 * 86400.0, &ns) == -1);
   DP_CHECK (ns == 999u);
   /* One second before the UNIX epoch is still a refusal, not a wrap. */
-  DP_CHECK (wfm_j1950_to_unix_ns (WFM_J1950_UNIX_OFFSET_SEC - 1.0, &ns) == -1);
+  DP_CHECK (dp_wfm_j1950_to_unix_ns (DP_WFM_J1950_UNIX_OFFSET_SEC - 1.0, &ns) == -1);
   DP_CHECK (ns == 999u);
   /* The UNIX epoch itself is representable. */
-  DP_CHECK (wfm_j1950_to_unix_ns (WFM_J1950_UNIX_OFFSET_SEC, &ns) == 0);
+  DP_CHECK (dp_wfm_j1950_to_unix_ns (DP_WFM_J1950_UNIX_OFFSET_SEC, &ns) == 0);
   DP_CHECK (ns == 0u);
 }
 
@@ -83,16 +83,16 @@ test_ns_conversion (void)
 {
   uint64_t ns = 0u;
   /* 2026-08-05T04:15:30Z */
-  const double j1950 = 1785903330.0 + WFM_J1950_UNIX_OFFSET_SEC;
-  DP_CHECK (wfm_j1950_to_unix_ns (j1950, &ns) == 0);
+  const double j1950 = 1785903330.0 + DP_WFM_J1950_UNIX_OFFSET_SEC;
+  DP_CHECK (dp_wfm_j1950_to_unix_ns (j1950, &ns) == 0);
   DP_CHECK (ns == UINT64_C (1785903330000000000));
 
   /* Half a second resolves; see the header's note on why the low digits of
      a BLUE-derived nanosecond value are padding rather than measurement. */
-  DP_CHECK (wfm_j1950_to_unix_ns (j1950 + 0.5, &ns) == 0);
+  DP_CHECK (dp_wfm_j1950_to_unix_ns (j1950 + 0.5, &ns) == 0);
   DP_CHECK (ns == UINT64_C (1785903330500000000));
 
-  DP_CHECK (wfm_j1950_to_unix_ns (j1950, NULL) == -1);
+  DP_CHECK (dp_wfm_j1950_to_unix_ns (j1950, NULL) == -1);
 }
 
 int

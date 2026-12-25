@@ -238,7 +238,7 @@ class Reader:
         NDArray[np.complex64]
             samples written (at most min(n, max_out)), or 0 when the capture
             ended -- then ::dp_wfm_reader_get_ending says why. Also 0, with
-            ending ::WFM_FOLLOW_NONE, if n or max_out is 0.
+            ending ::DP_WFM_FOLLOW_NONE, if n or max_out is 0.
 
         Examples
         --------

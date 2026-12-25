@@ -610,10 +610,10 @@ engine; the carrier loops collapse to one.**
 
 | finding                                                 | evidence                                                                                                                                                                                                                                    | fix                                                                                                                 |
 | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `CarrierMpsk` is `Costas` with an M-PSK slicer          | the structs match field for field; Costas' discriminator is `mpsk_slice` at M = 2; `CarrierMpsk` has no consumers and lacks lockdet and telemetry                                                                                           | one decision-directed carrier loop, knob `m`                                                                        |
-| `BurstDespreader` privately re-implements five things   | a `cexpf` oscillator (`burst_despreader_core.c:361`), the early/prompt/late correlator, the DLL discriminator (`:400`), the Costas discriminator (`:414`, identical to `costas_update`) and the lock metric; it composes only `loop_filter` | it composes `Costas` and `Dll`; it keeps its preamble switch, the atan2 preamble discriminator and burst statistics |
-| `MpskReceiver`'s carrier loop re-assembles `CarrierNda` | `mpsk_rx_loops.h:558-595` calls `carrier_nda_disc`, the same lock EMA, `lockdet` and `loop_filter`                                                                                                                                          | `CarrierNda` gains knobs for an external symbol strobe and an external NCO port, and the receiver composes it       |
-| `symsync` has a private phase conversion                | `(uint32_t)(4294967296.0 / s)` at `symsync_core.c:140`, the defect class `CLAUDE.md` records for nco/lo/dll                                                                                                                                 | call `nco_norm_freq_to_inc`                                                                                         |
+| `CarrierMpsk` is `Costas` with an M-PSK slicer          | the structs match field for field; Costas' discriminator is `dp_mpsk_slice` at M = 2; `CarrierMpsk` has no consumers and lacks lockdet and telemetry                                                                                           | one decision-directed carrier loop, knob `m`                                                                        |
+| `BurstDespreader` privately re-implements five things   | a `cexpf` oscillator (`burst_despreader_core.c:361`), the early/prompt/late correlator, the DLL discriminator (`:400`), the Costas discriminator (`:414`, identical to `dp_costas_update`) and the lock metric; it composes only `loop_filter` | it composes `Costas` and `Dll`; it keeps its preamble switch, the atan2 preamble discriminator and burst statistics |
+| `MpskReceiver`'s carrier loop re-assembles `CarrierNda` | `mpsk_rx_loops.h:558-595` calls `dp_carrier_nda_disc`, the same lock EMA, `lockdet` and `loop_filter`                                                                                                                                          | `CarrierNda` gains knobs for an external symbol strobe and an external NCO port, and the receiver composes it       |
+| `symsync` has a private phase conversion                | `(uint32_t)(4294967296.0 / s)` at `symsync_core.c:140`, the defect class `CLAUDE.md` records for nco/lo/dll                                                                                                                                 | call `dp_nco_norm_freq_to_inc`                                                                                         |
 
 The proposal is then one carrier loop overall: `CarrierLoop(discriminator = decision-directed | non-data-aided | coherent, m, bn, zeta, bn_fll, update = symbol | sample)`.
 That would also settle §4.6's naming axis. Not duplication: `SymbolSync` (Farrow
@@ -640,7 +640,7 @@ uint16...), generated from the one template rather than hand-copied.
 
 **Four candidates do not wait for the consolidation:** `symsync`'s private
 phase conversion, the duplicate halfband tables, the duplicate Bessel-I0,
-and `BurstDespreader`'s discriminator against `costas_update`'s. If they
+and `BurstDespreader`'s discriminator against `dp_costas_update`'s. If they
 hold, they are defects whatever the tree decides. #2755 verifies each,
 then fixes it in its own small PR.
 
@@ -661,12 +661,12 @@ preprocessor's and compiler's, and those collide too. Counted on
 | enum constants                    | 150                   | `WFM_*` 103, `RC_*` 6, `ASYNC_*` 5                                             |
 
 Some are generic enough to collide with a caller's own code today:
-`N_TYPES`, `N_STYPES`, `N_STAGE_KINDS`, `RC_MAX_STAGES`, and struct tags
-such as `struct wfm_compose_state`.
+`DP_N_TYPES`, `DP_N_STYPES`, `DP_N_STAGE_KINDS`, `DP_RC_MAX_STAGES`, and struct tags
+such as `struct dp_wfm_compose_state`.
 
 **Where they come from.** None are generated: jm names the types it
 generates from the object's C prefix (`dp_fir_state_t`), and calls an
-author's `FIR_STATE_MAGIC` the author's own. The 132 serialization macros
+author's `DP_FIR_STATE_MAGIC` the author's own. The 132 serialization macros
 follow a documented convention: `CLAUDE.md` and
 [State Serialization](state-serialization.md) both prescribe
 `<OBJ>_STATE_MAGIC`. The proposal is to fix the convention where it is

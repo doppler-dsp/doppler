@@ -18,7 +18,7 @@ the receiver.
     the genie's, on the same frames.
 1. **The timing-error meter** reads DTTL's steady-state timing error against
     the truth. It is set beside the loop's predicted variance and the bound.
-    The receiver's timing bandwidth (`ASYNC_DSSS_RX_DEMOD_BN_TIMING` 0.005)
+    The receiver's timing bandwidth (`DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING` 0.005)
     was chosen for Gardner, and what it means under DTTL is open
     (`async_dsss_receiver_core.c`, at the DTTL create).
 
@@ -47,7 +47,7 @@ gives the chip the emitter is sending (`code_chips`), the carrier phase the
 channel applied (`car_cycles`) and the symbol that chip carries (`symbol`).
 The genie despreads the sample by that chip under `1 − 2c`, de-rotates it by
 that phase, and adds its real part into that symbol's sum. It decides each
-sum with `mpsk_bpsk_bit()`, the library's one decision under `1 − 2b`. It has
+sum with `dp_mpsk_bpsk_bit()`, the library's one decision under `1 − 2b`. It has
 no loop, no lag and no polarity question. The symbols are the truth's.
 
 It is the receiver's despread with every estimate replaced by the truth:
@@ -66,7 +66,7 @@ partials") does that, and is right for what it checks, data recovery.
 ### Reuse, and what is new
 
 Reused: the scene and its truth (`dp_air_t`, `dp_air_truth()`), the trial's
-own received block, `mpsk_bpsk_bit()`, the trial's symbol classes and frame
+own received block, `dp_mpsk_bpsk_bit()`, the trial's symbol classes and frame
 scoring, and `dp_ber_theory_ser()`. New: the per-sample multiply and
 accumulate, a few lines. No library object despreads by a truth given per
 sample, and one is not built for this: the genie exists only where the truth

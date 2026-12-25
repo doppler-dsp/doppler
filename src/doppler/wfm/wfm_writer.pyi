@@ -411,6 +411,6 @@ def write_blue_header(
     detached : int, default 1
         Non-zero sets the HCB `detached` flag.
     t0 : float, default 0.0
-        Capture start in UNIX seconds, or ::WFM_TIMECODE_UNSET (0.0) to
+        Capture start in UNIX seconds, or ::DP_WFM_TIMECODE_UNSET (0.0) to
         leave the timecode unset.
     """

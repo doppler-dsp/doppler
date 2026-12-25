@@ -4,7 +4,7 @@
  *
  * The arithmetic is ordinary. What this file exists to get right is that
  * NONE of the conventions are baked in: the field polynomial, the first root
- * and the root stride are all fields of rs_code_t, and the two places where a
+ * and the root stride are all fields of dp_rs_code_t, and the two places where a
  * non-textbook choice changes the algebra rather than just a constant are the
  * substitution in bm_solve's caller and the X^-(j0-1) in forney_value. See
  * docs/design/reed-solomon.md.
@@ -16,7 +16,7 @@
 /* ── field arithmetic ─────────────────────────────────────────────────── */
 
 static uint8_t
-gf_mul (const rs_t *rs, uint8_t a, uint8_t b)
+gf_mul (const dp_rs_t *rs, uint8_t a, uint8_t b)
 {
   if (a == 0 || b == 0)
     return 0;
@@ -24,7 +24,7 @@ gf_mul (const rs_t *rs, uint8_t a, uint8_t b)
 }
 
 static uint8_t
-gf_div (const rs_t *rs, uint8_t a, uint8_t b)
+gf_div (const dp_rs_t *rs, uint8_t a, uint8_t b)
 {
   if (a == 0)
     return 0;
@@ -33,7 +33,7 @@ gf_div (const rs_t *rs, uint8_t a, uint8_t b)
 
 /* a^e for any integer exponent, reduced into [0, n). */
 static uint8_t
-gf_a_pow (const rs_t *rs, long e)
+gf_a_pow (const dp_rs_t *rs, long e)
 {
   long m = e % (long)rs->n;
   if (m < 0)
@@ -56,9 +56,9 @@ gcd (unsigned a, unsigned b)
 /* ── the description ──────────────────────────────────────────────────── */
 
 int
-dp_rs_code_valid (const rs_code_t *c)
+dp_rs_code_valid (const dp_rs_code_t *c)
 {
-  if (c->symbol_bits < 2 || c->symbol_bits > RS_SYMBOL_BITS_MAX)
+  if (c->symbol_bits < 2 || c->symbol_bits > DP_RS_SYMBOL_BITS_MAX)
     return 0;
 
   const unsigned n = (1u << c->symbol_bits) - 1u;
@@ -72,7 +72,7 @@ dp_rs_code_valid (const rs_code_t *c)
 
   /* An odd parity count cannot describe an E-error-correcting code, and one
      that leaves no room for information is not a code. */
-  if (c->nroots < 2 || c->nroots > RS_NROOTS_MAX || c->nroots % 2u != 0
+  if (c->nroots < 2 || c->nroots > DP_RS_NROOTS_MAX || c->nroots % 2u != 0
       || c->nroots >= n)
     return 0;
 
@@ -86,7 +86,7 @@ dp_rs_code_valid (const rs_code_t *c)
 }
 
 int
-dp_rs_init (rs_t *rs, const rs_code_t *c)
+dp_rs_init (dp_rs_t *rs, const dp_rs_code_t *c)
 {
   if (!dp_rs_code_valid (c))
     return 0;
@@ -145,7 +145,7 @@ dp_rs_init (rs_t *rs, const rs_code_t *c)
 }
 
 const uint8_t *
-dp_rs_generator (const rs_t *rs)
+dp_rs_generator (const dp_rs_t *rs)
 {
   return rs->gen;
 }
@@ -153,11 +153,11 @@ dp_rs_generator (const rs_t *rs)
 /* ── encode ───────────────────────────────────────────────────────────── */
 
 void
-dp_rs_encode (const rs_t *rs, const uint8_t *info, uint8_t *parity)
+dp_rs_encode (const dp_rs_t *rs, const uint8_t *info, uint8_t *parity)
 {
   const unsigned nroots = rs->code.nroots;
 
-  uint8_t reg[RS_NROOTS_MAX] = { 0 };
+  uint8_t reg[DP_RS_NROOTS_MAX] = { 0 };
 
   for (unsigned i = 0; i < rs->k; i++)
     {
@@ -177,7 +177,7 @@ dp_rs_encode (const rs_t *rs, const uint8_t *info, uint8_t *parity)
 /* ── syndromes ────────────────────────────────────────────────────────── */
 
 void
-dp_rs_syndromes (const rs_t *rs, const uint8_t *codeword, uint8_t *syn)
+dp_rs_syndromes (const dp_rs_t *rs, const uint8_t *codeword, uint8_t *syn)
 {
   const unsigned n = rs->n;
 
@@ -198,9 +198,9 @@ dp_rs_syndromes (const rs_t *rs, const uint8_t *codeword, uint8_t *syn)
 }
 
 int
-dp_rs_codeword_ok (const rs_t *rs, const uint8_t *codeword)
+dp_rs_codeword_ok (const dp_rs_t *rs, const uint8_t *codeword)
 {
-  uint8_t syn[RS_NROOTS_MAX];
+  uint8_t syn[DP_RS_NROOTS_MAX];
   dp_rs_syndromes (rs, codeword, syn);
 
   uint8_t any = 0;
@@ -220,14 +220,14 @@ dp_rs_codeword_ok (const rs_t *rs, const uint8_t *codeword)
  * are consistent with.
  */
 static unsigned
-bm_solve (const rs_t *rs, const uint8_t *syn, uint8_t *lam)
+bm_solve (const dp_rs_t *rs, const uint8_t *syn, uint8_t *lam)
 {
   const unsigned nroots = rs->code.nroots;
 
-  uint8_t prev[RS_NROOTS_MAX + 1] = { 0 };
-  uint8_t save[RS_NROOTS_MAX + 1];
+  uint8_t prev[DP_RS_NROOTS_MAX + 1] = { 0 };
+  uint8_t save[DP_RS_NROOTS_MAX + 1];
 
-  memset (lam, 0, RS_NROOTS_MAX + 1);
+  memset (lam, 0, DP_RS_NROOTS_MAX + 1);
   lam[0]      = 1u;
   prev[0]     = 1u;
   unsigned l  = 0;  /* current register length = deg Lambda */
@@ -246,7 +246,7 @@ bm_solve (const rs_t *rs, const uint8_t *syn, uint8_t *lam)
           continue;
         }
 
-      memcpy (save, lam, RS_NROOTS_MAX + 1);
+      memcpy (save, lam, DP_RS_NROOTS_MAX + 1);
       const uint8_t f = gf_div (rs, d, bd);
       for (unsigned j = 0; j + m <= nroots; j++)
         lam[j + m] = (uint8_t)(lam[j + m] ^ gf_mul (rs, f, prev[j]));
@@ -254,7 +254,7 @@ bm_solve (const rs_t *rs, const uint8_t *syn, uint8_t *lam)
       if (2u * l <= i)
         {
           l = i + 1u - l;
-          memcpy (prev, save, RS_NROOTS_MAX + 1);
+          memcpy (prev, save, DP_RS_NROOTS_MAX + 1);
           bd = d;
           m  = 1;
         }
@@ -274,7 +274,7 @@ bm_solve (const rs_t *rs, const uint8_t *syn, uint8_t *lam)
  * only case a textbook prints.
  */
 static uint8_t
-forney_value (const rs_t *rs, const uint8_t *omega, unsigned omega_len,
+forney_value (const dp_rs_t *rs, const uint8_t *omega, unsigned omega_len,
               const uint8_t *lam, unsigned l, unsigned pe)
 {
   const unsigned n = rs->n;
@@ -309,12 +309,12 @@ forney_value (const rs_t *rs, const uint8_t *omega, unsigned omega_len,
 }
 
 int
-dp_rs_decode (const rs_t *rs, uint8_t *codeword)
+dp_rs_decode (const dp_rs_t *rs, uint8_t *codeword)
 {
   const unsigned n      = rs->n;
   const unsigned nroots = rs->code.nroots;
 
-  uint8_t syn[RS_NROOTS_MAX];
+  uint8_t syn[DP_RS_NROOTS_MAX];
   dp_rs_syndromes (rs, codeword, syn);
 
   uint8_t any = 0;
@@ -323,7 +323,7 @@ dp_rs_decode (const rs_t *rs, uint8_t *codeword)
   if (any == 0)
     return 0;
 
-  uint8_t        lam[RS_NROOTS_MAX + 1];
+  uint8_t        lam[DP_RS_NROOTS_MAX + 1];
   const unsigned l = bm_solve (rs, syn, lam);
   if (l == 0 || l > rs->e)
     return -1;
@@ -332,7 +332,7 @@ dp_rs_decode (const rs_t *rs, uint8_t *codeword)
      root at exponent pe is an error at index n-1-pe, with no discrete log
      and no inverse of the stride to get wrong. b is primitive, so this still
      visits every field element exactly once. */
-  unsigned pos[RS_NROOTS_MAX];
+  unsigned pos[DP_RS_NROOTS_MAX];
   unsigned found = 0;
   for (unsigned pe = 0; pe < n; pe++)
     {
@@ -357,7 +357,7 @@ dp_rs_decode (const rs_t *rs, uint8_t *codeword)
   /* Omega = S * Lambda mod x^nroots. Its degree is below l for a genuine
      error pattern -- the higher coefficients are what the key equation
      zeroes -- so only the low l are computed and used. */
-  uint8_t omega[RS_NROOTS_MAX] = { 0 };
+  uint8_t omega[DP_RS_NROOTS_MAX] = { 0 };
   for (unsigned i = 0; i < l; i++)
     {
       uint8_t acc = 0;

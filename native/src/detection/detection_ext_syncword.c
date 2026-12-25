@@ -138,7 +138,7 @@ SyncFinderObj_find (SyncFinderObject *self, PyObject *args, PyObject *kwds)
   /* nogil: GIL released across the pure-C kernel. Two calls on
    * one object may run at once only if its kernel allows it; a
    * teardown waits for a running call (gh-2272). */
-  syncword_hit_t _r;
+  dp_syncword_result_t _r;
   void          *_jm_h = self->handle;
   jm_inflight_enter (&self->_jm_inflight);
   Py_BEGIN_ALLOW_THREADS

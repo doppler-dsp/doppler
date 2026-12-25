@@ -213,8 +213,8 @@ CANONICAL: dict[str, set[str]] = {
         # then reported the ones that did.
         "rrc_h",
         "rc_h",
-        "wfm_rrc_h",
-        "wfm_rc_h",
+        "dp_wfm_rrc_h",
+        "dp_wfm_rc_h",
         "dp_wfm_rrc_taps",
         "dp_wfm_rrc_polyphase_bank",
         "dp_wfm_synth_set_rrc",
@@ -622,7 +622,7 @@ ONCE_DIRS = C_DIRS
 #: carries one. A bare symbol in a binding table (`(jm_any_fn)dp_...,`) is
 #: not a call.
 ONCE_SETS = re.compile(
-    r"\bdp_wfm_synth_set_(bits|dsss_chips)\s*\(|\bWFM_DSSS_DATA_BITS\b"
+    r"\bdp_wfm_synth_set_(bits|dsss_chips)\s*\(|\bDP_WFM_DSSS_DATA_BITS\b"
 )
 ONCE_CHECK = re.compile(r"\bdp_wfm_synth_data_ended\s*\(")
 

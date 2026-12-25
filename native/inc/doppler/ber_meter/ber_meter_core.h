@@ -15,7 +15,7 @@
  *     if (dp_ber_meter_align (m, rx, n, t0, 0, 0, 0, 0.0))
  *       dp_ber_meter_score (m, rx, n, lo, n);
  *   }
- * ber_interval_t ser = dp_ber_meter_ser (m);
+ * dp_ber_interval_t ser = dp_ber_meter_ser (m);
  * dp_ber_meter_destroy (m);
  * @endcode
  *
@@ -42,9 +42,9 @@ extern "C"
 #endif
 
 /** @brief State-blob magic tag for a BerMeter ("BERM"). */
-#define BER_METER_STATE_MAGIC DP_FOURCC ('B', 'E', 'R', 'M')
+#define DP_BER_METER_STATE_MAGIC DP_FOURCC ('B', 'E', 'R', 'M')
 /** @brief State-blob layout version for a BerMeter. */
-#define BER_METER_STATE_VERSION 1u
+#define DP_BER_METER_STATE_VERSION 1u
 
   /**
    * @brief BerMeter state.
@@ -73,7 +73,7 @@ extern "C"
        score() uses these rather than taking them from the caller, so a
        measurement cannot be handed an alignment that belongs to a different
        burst or a different marker */
-    ber_align_t last;      /**< Result of the last dp_ber_meter_align().      */
+    dp_ber_align_t last;      /**< Result of the last dp_ber_meter_align().      */
     size_t      mk_t0;     /**< Marker start used by that align.           */
     size_t      mk_n;      /**< Marker length used.                        */
     size_t      mk_period; /**< Marker period used.                        */
@@ -119,7 +119,7 @@ extern "C"
    * @param pfa         Whole-search false-alarm probability; 0 selects 1e-6.
    * @return            The alignment, with `ok` saying whether to believe it.
    */
-  ber_align_t dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
+  dp_ber_align_t dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
                                 const uint8_t *truth, size_t truth_len, int m,
                                 size_t t0, size_t n_marker, size_t period,
                                 int lag_span, double pfa);
@@ -226,7 +226,7 @@ extern "C"
    * @param pfa       Whole-search false-alarm probability; 0 selects 1e-6.
    * @return          The alignment, with `ok` saying whether to believe it.
    */
-  ber_align_t dp_ber_meter_detect (const dp_ber_meter_state_t *state,
+  dp_ber_align_t dp_ber_meter_detect (const dp_ber_meter_state_t *state,
                                 const float _Complex *rx, size_t rx_len,
                                 size_t t0, size_t n_marker, size_t period,
                                 int lag_span, double pfa);
@@ -335,7 +335,7 @@ extern "C"
    * @param n_marker  Marker length in symbols; 0 selects DP_BER_SYNC_SYMS.
    * @param period    Repeat period in symbols; 0 for a single occurrence.
    */
-  void dp_ber_meter_set_align (dp_ber_meter_state_t *state, ber_align_t align,
+  void dp_ber_meter_set_align (dp_ber_meter_state_t *state, dp_ber_align_t align,
                             size_t t0, size_t n_marker, size_t period);
 
   /**
@@ -371,7 +371,7 @@ extern "C"
    *
    * @endcode
    */
-  ber_interval_t dp_ber_meter_interval (const dp_ber_meter_state_t *state,
+  dp_ber_interval_t dp_ber_meter_interval (const dp_ber_meter_state_t *state,
                                      size_t errors, size_t symbols);
 
   /**
@@ -407,7 +407,7 @@ extern "C"
    *
    * @endcode
    */
-  ber_interval_t dp_ber_meter_ser (const dp_ber_meter_state_t *state);
+  dp_ber_interval_t dp_ber_meter_ser (const dp_ber_meter_state_t *state);
 
   /**
    * @brief Gray-coded bit error rate over the scored bits, with its interval.
@@ -441,7 +441,7 @@ extern "C"
    *
    * @endcode
    */
-  ber_interval_t dp_ber_meter_ber (const dp_ber_meter_state_t *state);
+  dp_ber_interval_t dp_ber_meter_ber (const dp_ber_meter_state_t *state);
 
   /**
    * @brief Symbol errors counted so far.

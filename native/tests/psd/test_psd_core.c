@@ -124,16 +124,16 @@ main (void)
     const int window_past_rect  = 4;
     const int mode_past_minhold = 9;
     DP_CHECK (dp_psd_create (1, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.1)
+                             DP_ACC_TRACE_MEAN, 0.1)
               == NULL); /* n<2  */
     DP_CHECK (dp_psd_create (N, 0.0, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.1)
+                             DP_ACC_TRACE_MEAN, 0.1)
               == NULL); /* fs   */
     DP_CHECK (dp_psd_create (N, 1.0, window_past_rect, 0.0f, 1, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.1)
+                             DP_ACC_TRACE_MEAN, 0.1)
               == NULL); /* win: HANN, KAISER, BLACKMAN_HARRIS, RECT only */
     DP_CHECK (dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1, 0.0, 0,
-                             ACC_TRACE_MEAN, 0.1)
+                             DP_ACC_TRACE_MEAN, 0.1)
               == NULL); /* fscl */
     DP_CHECK (dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0,
                              mode_past_minhold, 0.1)
@@ -141,7 +141,7 @@ main (void)
     dp_psd_destroy (NULL); /* ok   */
 
     dp_psd_state_t *w = dp_psd_create (N, 1.0e6, DP_PSD_WINDOW_KAISER, 8.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     DP_CHECK (w != NULL);
     DP_CHECK (w->k.n == N);
     DP_CHECK (w->fs == 1.0e6);
@@ -159,10 +159,10 @@ main (void)
   {
     /* (b) pad 0 was silently treated as 1; it is refused like n < 2. */
     DP_CHECK (dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 0, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.1)
+                             DP_ACC_TRACE_MEAN, 0.1)
               == NULL);
     dp_psd_state_t *p1 = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                        1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     DP_CHECK (p1 != NULL);
     dp_psd_destroy (p1);
 
@@ -174,11 +174,11 @@ main (void)
      * still accepts it. */
     const double bad[] = { 0.0, -0.5, 1.5, NAN };
     const int    no_read[]
-        = { ACC_TRACE_MEAN, ACC_TRACE_MAXHOLD, ACC_TRACE_MINHOLD };
+        = { DP_ACC_TRACE_MEAN, DP_ACC_TRACE_MAXHOLD, DP_ACC_TRACE_MINHOLD };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++)
       {
         DP_CHECK (dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0,
-                                 ACC_TRACE_EXP, bad[i])
+                                 DP_ACC_TRACE_EXP, bad[i])
                   == NULL);
         for (size_t k = 0; k < sizeof no_read / sizeof no_read[0]; k++)
           {
@@ -193,7 +193,7 @@ main (void)
     for (size_t i = 0; i < sizeof good / sizeof good[0]; i++)
       {
         dp_psd_state_t *e = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                           1.0, 0, ACC_TRACE_EXP, good[i]);
+                                           1.0, 0, DP_ACC_TRACE_EXP, good[i]);
         DP_CHECK (e != NULL);
         dp_psd_destroy (e);
       }
@@ -209,7 +209,7 @@ main (void)
      * gain 1.00006.  The refusal itself is pinned by the non-finite Kaiser
      * beta below. */
     dp_psd_state_t *h2 = dp_psd_create (2, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                        1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     DP_REQUIRE (h2 != NULL);
     DP_CHECK (h2->k.w[0] == 0.0f && h2->k.w[1] == 1.0f);
     DP_CHECK (h2->k.cg == 1.0 && h2->k.s2 == 1.0 && h2->enbw == 2.0);
@@ -222,9 +222,9 @@ main (void)
     }
     dp_psd_destroy (h2);
     dp_psd_state_t *bh2 = dp_psd_create (2, 1.0, DP_PSD_WINDOW_BLACKMAN_HARRIS,
-                                         0.0f, 1, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                         0.0f, 1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     dp_psd_state_t *h3  = dp_psd_create (3, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                         1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                         1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     DP_CHECK (bh2 != NULL && fabs (bh2->k.cg - 1.00006) < 1e-6);
     DP_CHECK (h3 != NULL && h3->k.cg > 0.0);
     dp_psd_destroy (bh2);
@@ -239,13 +239,13 @@ main (void)
      * and TSan report an overflowing calloc as an error, not a NULL. */
     const size_t big = (size_t)1 << 62;
     DP_CHECK (dp_psd_create (big, 1.0, DP_PSD_WINDOW_RECT, 0.0f, 1, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.1)
+                             DP_ACC_TRACE_MEAN, 0.1)
               == NULL);
     DP_CHECK (dp_psd_create (2, 1.0, DP_PSD_WINDOW_RECT, 0.0f, 2 * big, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.1)
+                             DP_ACC_TRACE_MEAN, 0.1)
               == NULL);
     DP_CHECK (dp_psd_create (3, 1.0, DP_PSD_WINDOW_RECT, 0.0f, big, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.1)
+                             DP_ACC_TRACE_MEAN, 0.1)
               == NULL);
     /* n * pad = SIZE_MAX / 16 + 1 (2^60 on a 64-bit size_t) makes a frame
      * of PTRDIFF_MAX + 1 bytes (2^63): a size_t holds the count, but no
@@ -258,12 +258,12 @@ main (void)
     DP_REQUIRE ((size_t)PTRDIFF_MAX / sizeof (float _Complex) + 1
                 == 2 * pad_obj);
     DP_CHECK (dp_psd_create (2, 1.0, DP_PSD_WINDOW_RECT, 0.0f, pad_obj, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.1)
+                             DP_ACC_TRACE_MEAN, 0.1)
               == NULL);
     /* precondition, and the positive control for each refusal above: n = 2
      * under rect, at an ordinary pad, still builds */
     dp_psd_state_t *r2 = dp_psd_create (2, 1.0, DP_PSD_WINDOW_RECT, 0.0f, 4,
-                                        1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                        1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     DP_CHECK (r2 != NULL && r2->k.nfft == 8);
     dp_psd_destroy (r2);
 
@@ -278,35 +278,35 @@ main (void)
     for (size_t i = 0; i < 2; i++)
       {
         DP_CHECK (dp_psd_create (N, nonfinite[i], DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                 1.0, 0, ACC_TRACE_MEAN, 0.1)
+                                 1.0, 0, DP_ACC_TRACE_MEAN, 0.1)
                   == NULL);
         DP_CHECK (dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                 nonfinite[i], 0, ACC_TRACE_MEAN, 0.1)
+                                 nonfinite[i], 0, DP_ACC_TRACE_MEAN, 0.1)
                   == NULL);
       }
     const float bad_beta[] = { NAN, INFINITY, 2.3e5f };
     for (size_t i = 0; i < 3; i++)
       {
         DP_CHECK (dp_psd_create (N, 1.0, DP_PSD_WINDOW_KAISER, bad_beta[i], 1,
-                                 1.0, 0, ACC_TRACE_MEAN, 0.1)
+                                 1.0, 0, DP_ACC_TRACE_MEAN, 0.1)
                   == NULL);
         /* beta is Kaiser's alone: Hann ignores it */
         dp_psd_state_t *h
             = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, bad_beta[i], 1, 1.0,
-                             0, ACC_TRACE_MEAN, 0.1);
+                             0, DP_ACC_TRACE_MEAN, 0.1);
         DP_CHECK (h != NULL);
         dp_psd_destroy (h);
       }
     DP_CHECK (dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 65,
-                             ACC_TRACE_MEAN, 0.1)
+                             DP_ACC_TRACE_MEAN, 0.1)
               == NULL);
     DP_CHECK (dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0,
-                             (size_t)1 << 31, ACC_TRACE_MEAN, 0.1)
+                             (size_t)1 << 31, DP_ACC_TRACE_MEAN, 0.1)
               == NULL);
     dp_psd_state_t *k22 = dp_psd_create (N, 1.0, DP_PSD_WINDOW_KAISER, 2.2e5f,
-                                         1, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                         1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     dp_psd_state_t *b64 = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                         1.0, 64, ACC_TRACE_MEAN, 0.1);
+                                         1.0, 64, DP_ACC_TRACE_MEAN, 0.1);
     DP_CHECK (k22 != NULL && isfinite (k22->k.cg));
     DP_CHECK (b64 != NULL && b64->k.full_scale == ldexp (1.0, 63));
     dp_psd_destroy (k22);
@@ -321,7 +321,7 @@ main (void)
    * pinned in test_spectral_core.c; this pins that PSD reaches it. */
   {
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_RECT, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     DP_REQUIRE (w != NULL);
     const double out_of_domain[] = { 0.0, -1.0, 1.0, 1.5, NAN };
     const size_t n_ood = sizeof out_of_domain / sizeof out_of_domain[0];
@@ -366,7 +366,7 @@ main (void)
       {
         dp_psd_state_t *r
             = dp_psd_create (ties[k].n, 256.0, ties[k].window, ties[k].beta,
-                             ties[k].pad, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+                             ties[k].pad, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
         DP_REQUIRE (r != NULL && r->k.nfft == 256);
         float _Complex imp[100] = { 0 };
         imp[0]                  = 1.0f;
@@ -379,7 +379,7 @@ main (void)
   /* ── DC tone lands at the centre bin after fftshift ─────────────────── */
   {
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     float _Complex x[64];
     for (size_t i = 0; i < N; i++)
       x[i] = 1.0f + 0.0f * I;
@@ -393,7 +393,7 @@ main (void)
   /* ── tone at bin k maps to index n/2 + k; counts frames ─────────────── */
   {
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     const int       k = 8;
     float _Complex x[64];
     fill_tone (x, N, k);
@@ -416,7 +416,7 @@ main (void)
   /* ── psd_dbhz differs from psd_db by a constant offset ──────────────── */
   {
     dp_psd_state_t *w = dp_psd_create (32, 2.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     float _Complex x[32];
     fill_tone (x, 32, 5);
     dp_psd_accumulate (w, x, 32);
@@ -432,7 +432,7 @@ main (void)
   /* ── band power: a partition sums (in power) to the total ───────────── */
   {
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     float _Complex x[64];
     fill_tone (x, N, 10);
     for (int r = 0; r < 4; r++)
@@ -471,7 +471,7 @@ main (void)
       for (size_t pad = 1; pad <= 4; pad *= 4)
         {
           dp_psd_state_t *w = dp_psd_create (N, 1.0, win, 8.0f, pad, 1.0, 0,
-                                             ACC_TRACE_MEAN, 0.1);
+                                             DP_ACC_TRACE_MEAN, 0.1);
           DP_CHECK (w != NULL);
           float _Complex x[64];
           fill_tone (x, N, 9); /* window spreads it; Parseval recovers total */
@@ -486,7 +486,7 @@ main (void)
   /* ── occupied bandwidth: narrow for a tone, ~full for flat noise ────── */
   {
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     float _Complex x[64];
     fill_tone (x, N, 4);
     for (int r = 0; r < 4; r++)
@@ -499,7 +499,7 @@ main (void)
   /* ── noise floor / SNR / SFDR are finite on a two-tone signal ───────── */
   {
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_KAISER, 8.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     float _Complex x[64];
     for (size_t i = 0; i < N; i++)
       {
@@ -536,7 +536,7 @@ main (void)
     for (size_t pad = 1; pad <= 2; pad++)
       {
         dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f,
-                                           pad, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                           pad, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
         dp_psd_accumulate_real (w, x, N);
         float  two[128];
         size_t nfft = dp_psd_power_twosided (w, two, w->k.nfft);
@@ -564,15 +564,15 @@ main (void)
       {
         dp_psd_state_t *hj
             = dp_psd_create (hn[j], 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.1);
+                             DP_ACC_TRACE_MEAN, 0.1);
         DP_REQUIRE (hj != NULL);
         DP_CHECK (fabs (hj->enbw - 1.5) < 1e-6);
         dp_psd_destroy (hj);
       }
     dp_psd_state_t *h = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     dp_psd_state_t *k = dp_psd_create (N, 1.0, DP_PSD_WINDOW_KAISER, 8.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     DP_CHECK (k->enbw
               > h->enbw); /* a Kaiser(8) main lobe is wider than Hann */
     dp_psd_destroy (h);
@@ -582,7 +582,7 @@ main (void)
   /* ── one-sided fold conserves energy: sum(one) == sum(two) ──────────── */
   {
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     float           x[64];
     fill_real_tone (x, N, 7, 0.5);
     dp_psd_accumulate_real (w, x, N);
@@ -607,7 +607,7 @@ main (void)
     for (size_t pad = 1; pad <= 2; pad++)
       {
         dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f,
-                                           pad, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                           pad, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
         dp_psd_accumulate_real (w, x, N);
         float  two[128];
         size_t nfft = dp_psd_power_twosided (w, two, w->k.nfft);
@@ -624,7 +624,7 @@ main (void)
     float x[64];
     fill_real_tone (x, N, 11, 0.4);
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     dp_psd_accumulate_real (w, x, N);
     float a[33];
     dp_psd_power_onesided (w, a, N / 2 + 1);
@@ -653,9 +653,9 @@ main (void)
       buf[N + i] = f2[i];
 
     dp_psd_state_t *mx = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        1.0, 0, ACC_TRACE_MAXHOLD, 0.1);
+                                        1.0, 0, DP_ACC_TRACE_MAXHOLD, 0.1);
     dp_psd_state_t *mn = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        1.0, 0, ACC_TRACE_MINHOLD, 0.1);
+                                        1.0, 0, DP_ACC_TRACE_MINHOLD, 0.1);
     dp_psd_accumulate_real (mx, buf, 2 * N);
     dp_psd_accumulate_real (mn, buf, 2 * N);
     float pmx[64], pmn[64];
@@ -676,9 +676,9 @@ main (void)
       buf[i] = lcg_unit (&rng);
 
     dp_psd_state_t *w1 = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                        1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     dp_psd_state_t *wK = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                        1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     dp_psd_accumulate_real (w1, buf, N);     /* 1 frame  */
     dp_psd_accumulate_real (wK, buf, K * N); /* K frames */
     float p1[64], pK[64];
@@ -712,7 +712,7 @@ main (void)
    * non-empty the moment before. */
   {
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (w != NULL);
     float _Complex x[64];
     fill_tone (x, N, 6);
@@ -759,11 +759,11 @@ main (void)
     float _Complex x[64];
     fill_cnoise (x, N, 1.0, &seed);
     dp_psd_state_t *w1 = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                        1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     dp_psd_state_t *w4 = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        4.0, 0, ACC_TRACE_MEAN, 0.0);
+                                        4.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     dp_psd_state_t *wb = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        1.0, 3, ACC_TRACE_MEAN, 0.0);
+                                        1.0, 3, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (w1 && w4 && wb);
     dp_psd_accumulate (w1, x, N);
     dp_psd_accumulate (w4, x, N);
@@ -807,7 +807,7 @@ main (void)
     for (size_t i = 0; i < sizeof x / sizeof x[0]; i++)
       x[i] = (float)dp_gauss (&seed);
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (w != NULL);
     dp_psd_accumulate_real (w, x, sizeof x / sizeof x[0]);
     DP_CHECK (w->avg->count
@@ -841,7 +841,7 @@ main (void)
     float _Complex z[64];
     fill_cnoise (z, N, 1.0, &seed);
     dp_psd_state_t *c = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (c != NULL);
     dp_psd_accumulate (c, z, N);
     DP_REQUIRE (dp_psd_power_twosided (c, two, N) == N);
@@ -881,7 +881,7 @@ main (void)
     float _Complex f[4][64];
     float           P[4][64];
     dp_psd_state_t *k = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (k != NULL);
     for (size_t j = 0; j < 4; j++)
       {
@@ -891,7 +891,7 @@ main (void)
         dp_psd_frame_power (&k->k, f[j], P[j]);
       }
     const double cg2 = k->k.cg * k->k.cg;
-    for (int mode = ACC_TRACE_MEAN; mode <= ACC_TRACE_MINHOLD; mode++)
+    for (int mode = DP_ACC_TRACE_MEAN; mode <= DP_ACC_TRACE_MINHOLD; mode++)
       {
         dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
                                            1.0, 0, mode, alpha);
@@ -907,19 +907,19 @@ main (void)
             for (size_t j = 1; j < 4; j++)
               {
                 const double p = P[j][i];
-                if (mode == ACC_TRACE_MEAN)
+                if (mode == DP_ACC_TRACE_MEAN)
                   y += p;
-                else if (mode == ACC_TRACE_EXP)
+                else if (mode == DP_ACC_TRACE_EXP)
                   y += alpha * (p - y);
-                else if (mode == ACC_TRACE_MAXHOLD)
+                else if (mode == DP_ACC_TRACE_MAXHOLD)
                   y = p > y ? p : y;
                 else
                   y = p < y ? p : y;
               }
-            if (mode == ACC_TRACE_MEAN)
+            if (mode == DP_ACC_TRACE_MEAN)
               y /= 4.0;
             const double want = (double)(float)((double)(float)y / cg2);
-            if (mode == ACC_TRACE_MAXHOLD || mode == ACC_TRACE_MINHOLD)
+            if (mode == DP_ACC_TRACE_MAXHOLD || mode == DP_ACC_TRACE_MINHOLD)
               {
                 if ((double)got[i] != want)
                   ok = 0;
@@ -945,7 +945,7 @@ main (void)
     float _Complex a[64], b[64];
     fill_cnoise (a, N, 100.0, &seed); /* +20 dB */
     fill_cnoise (b, N, 1.0, &seed);
-    static const int modes[2] = { ACC_TRACE_MAXHOLD, ACC_TRACE_EXP };
+    static const int modes[2] = { DP_ACC_TRACE_MAXHOLD, DP_ACC_TRACE_EXP };
     for (size_t j = 0; j < 2; j++)
       {
         dp_psd_state_t *fresh = dp_psd_create (
@@ -988,7 +988,7 @@ main (void)
       {
         uint32_t        seed = 19116u + (uint32_t)pad;
         dp_psd_state_t *w = dp_psd_create (N, fs, DP_PSD_WINDOW_HANN, 0.0f,
-                                           pad, 1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                           pad, 1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
         DP_REQUIRE (w != NULL);
         float _Complex x[64];
         for (size_t f = 0; f < K; f++)
@@ -1040,7 +1040,7 @@ main (void)
     for (size_t pad = 1; pad <= 4; pad *= 4)
       {
         dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_RECT, 0.0f,
-                                           pad, 1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                           pad, 1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
         DP_REQUIRE (w != NULL);
         float _Complex x[64];
         fill_tone (x, N, 9);
@@ -1056,7 +1056,7 @@ main (void)
         {
           uint32_t        seed = 19117u + (uint32_t)(10 * win) + (uint32_t)pad;
           dp_psd_state_t *w    = dp_psd_create (N, 1.0, win, 8.0f, pad, 1.0, 0,
-                                                ACC_TRACE_MEAN, 0.0);
+                                                DP_ACC_TRACE_MEAN, 0.0);
           DP_REQUIRE (w != NULL);
           float _Complex x[64];
           for (size_t f = 0; f < K; f++)
@@ -1076,7 +1076,7 @@ main (void)
         }
 
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (w != NULL);
     float _Complex x[64];
     fill_tone (x, N, 10);
@@ -1107,7 +1107,7 @@ main (void)
    * (c) An all-zero input has no power: 0. */
   {
     dp_psd_state_t *t = dp_psd_create (N, 1.0, DP_PSD_WINDOW_RECT, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (t != NULL);
     float _Complex x[64];
     fill_tone (x, N, 7);
@@ -1118,7 +1118,7 @@ main (void)
     const size_t    NN = 1024, K = 256;
     uint32_t        seed = 19118u;
     dp_psd_state_t *w    = dp_psd_create (NN, 1.0, DP_PSD_WINDOW_RECT, 0.0f, 1,
-                                          1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                          1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     float _Complex *y    = malloc (NN * sizeof *y);
     DP_REQUIRE (w && y);
     for (size_t f = 0; f < K; f++)
@@ -1133,7 +1133,7 @@ main (void)
     dp_psd_destroy (w);
 
     dp_psd_state_t *z = dp_psd_create (N, 1.0, DP_PSD_WINDOW_RECT, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (z != NULL);
     for (size_t i = 0; i < N; i++)
       x[i] = 0.0f;
@@ -1165,7 +1165,7 @@ main (void)
     const double    var  = 1.0;
     uint32_t        seed = 19119u;
     dp_psd_state_t *w    = dp_psd_create (NN, 1.0, DP_PSD_WINDOW_RECT, 0.0f, 1,
-                                          1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                          1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     float _Complex *y    = malloc (NN * sizeof *y);
     float _Complex *s    = malloc (NN * sizeof *s);
     DP_REQUIRE (w && y && s);
@@ -1215,7 +1215,7 @@ main (void)
     const double    var  = 1.0;
     uint32_t        seed = 19120u;
     dp_psd_state_t *w    = dp_psd_create (NN, 1.0, DP_PSD_WINDOW_RECT, 0.0f, 1,
-                                          1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                          1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     float _Complex *y    = malloc (NN * sizeof *y);
     float _Complex *t    = malloc (NN * sizeof *t);
     float _Complex *s    = malloc (NN * sizeof *s);
@@ -1265,9 +1265,9 @@ main (void)
    * neighbours are a monotonic skirt, not peaks): exactly 0. */
   {
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     dp_psd_state_t *o = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (w && o);
     float _Complex c[64], sp[64], x[64];
     fill_tone (c, N, -16);
@@ -1302,7 +1302,7 @@ main (void)
    * and -21: one either side of DC, one near the edge of the band. */
   {
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (w != NULL);
     const double     e    = (5.0 * log2 ((double)N) + 3.0) * ldexp (1.0, -24);
     const double     lim  = 10.0 * log10 (e * e * w->enbw);
@@ -1340,9 +1340,9 @@ main (void)
     for (int win = DP_PSD_WINDOW_HANN; win <= DP_PSD_WINDOW_RECT; win++)
       {
         dp_psd_state_t *b0 = dp_psd_create (N, 1.0, win, 0.0f, 1, 1.0, 0,
-                                            ACC_TRACE_MEAN, 0.0);
+                                            DP_ACC_TRACE_MEAN, 0.0);
         dp_psd_state_t *b8 = dp_psd_create (N, 1.0, win, 8.0f, 1, 1.0, 0,
-                                            ACC_TRACE_MEAN, 0.0);
+                                            DP_ACC_TRACE_MEAN, 0.0);
         DP_REQUIRE (b0 && b8);
         const int same = memcmp (b0->k.w, b8->k.w, N * sizeof b0->k.w[0]) == 0;
         DP_CHECK (win == DP_PSD_WINDOW_KAISER ? !same : same);
@@ -1354,7 +1354,7 @@ main (void)
                              mode_below_mean, 0.0)
               == NULL);
     dp_psd_state_t *two = dp_psd_create (2, 1.0, DP_PSD_WINDOW_RECT, 0.0f, 1,
-                                         1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                         1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_CHECK (two != NULL);
     dp_psd_destroy (two);
   }
@@ -1365,7 +1365,7 @@ main (void)
      * write state->nfft floats regardless of what the caller owned. */
     const size_t    N = 64;
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     float _Complex x[64];
     float buf[64];
     DP_CHECK (w != NULL);
@@ -1421,9 +1421,9 @@ main (void)
     for (int i = 0; i < 64; i++)
       frame[i] = (float)(i % 8) - 4.0f + 0.3f * I;
     dp_psd_state_t *a = dp_psd_create (64, 1.0e6, DP_PSD_WINDOW_KAISER, 8.0f,
-                                       1, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     dp_psd_state_t *b = dp_psd_create (64, 1.0e6, DP_PSD_WINDOW_KAISER, 8.0f,
-                                       1, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     DP_CHECK (a != NULL && b != NULL);
     dp_psd_accumulate (a, frame, 64);
     dp_psd_accumulate (a, frame, 64);
@@ -1458,9 +1458,9 @@ main (void)
               }
 
             dp_psd_state_t *ref = dp_psd_create (n, 1.0, win, 6.0f, pads[b],
-                                                 1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                                 1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
             dp_psd_state_t *k = dp_psd_create (n, 1.0, win, 6.0f, pads[b], 1.0,
-                                               0, ACC_TRACE_MEAN, 0.0);
+                                               0, DP_ACC_TRACE_MEAN, 0.0);
             DP_REQUIRE (ref && k);
             const size_t nfft    = ref->k.nfft;
             float       *want_db = malloc (nfft * sizeof *want_db);
@@ -1523,7 +1523,7 @@ main (void)
       for (size_t pad = 1; pad <= 2; pad++)
         {
           dp_psd_state_t *w = dp_psd_create (N, 1.0, win, 8.0f, pad, 1.0, 0,
-                                             ACC_TRACE_MEAN, 0.0);
+                                             DP_ACC_TRACE_MEAN, 0.0);
           DP_REQUIRE (w != NULL);
           const size_t nfft = w->k.nfft;
           float _Complex x[64];
@@ -1572,9 +1572,9 @@ main (void)
     /* (ii) against the reference: an amplitude-2^11 tone reads 1.0 with
      * full_scale = 2^11, and bits = 12 gives the same bytes. */
     dp_psd_state_t *wf = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        2048.0, 0, ACC_TRACE_MEAN, 0.0);
+                                        2048.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     dp_psd_state_t *wb = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        1.0, 12, ACC_TRACE_MEAN, 0.0);
+                                        1.0, 12, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (wf && wb);
     float _Complex t[64];
     fill_tone (t, N, 5);
@@ -1606,7 +1606,7 @@ main (void)
           for (int zero = 0; zero <= 1; zero++)
             {
               dp_psd_state_t *v = dp_psd_create (
-                  N, 1.0, win, 8.0f, pad, fss[f], 0, ACC_TRACE_MEAN, 0.0);
+                  N, 1.0, win, 8.0f, pad, fss[f], 0, DP_ACC_TRACE_MEAN, 0.0);
               DP_REQUIRE (v != NULL);
               const size_t nfft = v->k.nfft;
               float _Complex xv[64];
@@ -1643,7 +1643,7 @@ main (void)
       RN = 32
     };
     dp_psd_state_t *r = dp_psd_create (RN, 1.0, DP_PSD_WINDOW_RECT, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (r != NULL);
     int all_ones = 1;
     for (size_t i = 0; i < RN; i++)
@@ -1660,10 +1660,10 @@ main (void)
     dp_psd_destroy (r);
     const int window_past_rect = 4, window_below_hann = -1;
     DP_CHECK (dp_psd_create (RN, 1.0, window_past_rect, 0.0f, 1, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.0)
+                             DP_ACC_TRACE_MEAN, 0.0)
               == NULL);
     DP_CHECK (dp_psd_create (RN, 1.0, window_below_hann, 0.0f, 1, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.0)
+                             DP_ACC_TRACE_MEAN, 0.0)
               == NULL);
   }
 
@@ -1719,7 +1719,7 @@ main (void)
       {
         DP_REQUIRE (dp_psd_kernel_init (&k, KN, win, 6.0f, 2, 1.0) == DP_OK);
         dp_psd_state_t *p = dp_psd_create (KN, 1.0, win, 6.0f, 2, 1.0, 0,
-                                           ACC_TRACE_MEAN, 0.0);
+                                           DP_ACC_TRACE_MEAN, 0.0);
         DP_REQUIRE (p != NULL);
         DP_CHECK (k.nfft == 2 * KN && k.nfft == p->k.nfft);
         /* one ENBW: the bare kernel's, its PSD's kernel's, and the PSD's
@@ -1763,7 +1763,7 @@ main (void)
     for (size_t i = 0; i < N; i++)
       b[i] = 10.0f * dp_cgauss (&seed);
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (w != NULL);
     dp_psd_accumulate (w, a, N);
     dp_psd_accumulate (w, a, N);
@@ -1801,7 +1801,7 @@ main (void)
       for (size_t pad = 1; pad <= 2; pad++)
         {
           dp_psd_state_t *w = dp_psd_create (N, 1.0, win, 8.0f, pad, 1.0, 0,
-                                             ACC_TRACE_MEAN, 0.0);
+                                             DP_ACC_TRACE_MEAN, 0.0);
           DP_REQUIRE (w != NULL);
           const size_t nfft = w->k.nfft;
           /* bin k of the n-point frame is bin k*nfft/n of the transform */
@@ -1827,9 +1827,9 @@ main (void)
     const size_t    B  = 12;
     const double    FS = 2048.0; /* 2^(B-1) */
     dp_psd_state_t *wf = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        FS, 0, ACC_TRACE_MEAN, 0.0);
+                                        FS, 0, DP_ACC_TRACE_MEAN, 0.0);
     dp_psd_state_t *wb = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                        999.0, B, ACC_TRACE_MEAN, 0.0);
+                                        999.0, B, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (wf != NULL && wb != NULL);
     DP_CHECK (wb->k.full_scale == FS);
     float _Complex x[64];
@@ -1856,7 +1856,7 @@ main (void)
    * misses by >= 10 dB. */
   {
     dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (w != NULL);
     float _Complex zero[64];
     for (size_t i = 0; i < N; i++)
@@ -1897,7 +1897,7 @@ main (void)
       for (size_t j = 0; j < sizeof ks / sizeof ks[0]; j++)
         {
           dp_psd_state_t *w = dp_psd_create (N, 1.0, DP_PSD_WINDOW_RECT, 0.0f,
-                                             pad, 1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                             pad, 1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
           DP_REQUIRE (w != NULL);
           const size_t nfft = w->k.nfft;
           const long   step = (long)(nfft / N);
@@ -1947,10 +1947,10 @@ main (void)
       {
         dp_psd_state_t *r
             = dp_psd_create (ns[j], 1.0, DP_PSD_WINDOW_RECT, 0.0f, 1, 1.0, 0,
-                             ACC_TRACE_MEAN, 0.0);
+                             DP_ACC_TRACE_MEAN, 0.0);
         dp_psd_state_t *bh
             = dp_psd_create (ns[j], 1.0, DP_PSD_WINDOW_BLACKMAN_HARRIS, 0.0f,
-                             1, 1.0, 0, ACC_TRACE_MEAN, 0.0);
+                             1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
         DP_REQUIRE (r != NULL && bh != NULL);
         DP_CHECK (r->enbw == 1.0);
         DP_CHECK (fabs (bh->enbw - P / (a0 * a0)) < 1e-6);
@@ -1974,7 +1974,7 @@ main (void)
       {
         dp_psd_state_t *w
             = dp_psd_create (c[j].n, 1.0, DP_PSD_WINDOW_RECT, 0.0f, c[j].pad,
-                             1.0, 0, ACC_TRACE_MEAN, 0.0);
+                             1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
         DP_REQUIRE (w != NULL);
         DP_CHECK (w->k.nfft == c[j].nfft);
         dp_psd_destroy (w);
@@ -1992,7 +1992,7 @@ main (void)
   {
     const size_t    n = 64, nfft = 128, half = nfft / 2;
     dp_psd_state_t *w = dp_psd_create (n, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 2,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (w != NULL && w->k.nfft == nfft);
     float _Complex x[64];
     fill_tone (x, n, 5);
@@ -2047,7 +2047,7 @@ main (void)
    * write one band. */
   {
     dp_psd_state_t *w = dp_psd_create (64, 1.0, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (w != NULL);
     float _Complex x[64];
     fill_tone (x, 64, 3);
@@ -2081,11 +2081,11 @@ main (void)
       int    mode;
       double alpha;
     } cfg[] = {
-      { 64, DP_PSD_WINDOW_HANN, 0.0f, 1, ACC_TRACE_MEAN, 0.0 },
-      { 256, DP_PSD_WINDOW_HANN, 0.0f, 2, ACC_TRACE_MEAN, 0.0 },
-      { 100, DP_PSD_WINDOW_KAISER, 8.0f, 2, ACC_TRACE_MEAN, 0.0 },
-      { 32, DP_PSD_WINDOW_RECT, 0.0f, 1, ACC_TRACE_EXP, 0.5 },
-      { 128, DP_PSD_WINDOW_BLACKMAN_HARRIS, 0.0f, 1, ACC_TRACE_MAXHOLD, 0.0 },
+      { 64, DP_PSD_WINDOW_HANN, 0.0f, 1, DP_ACC_TRACE_MEAN, 0.0 },
+      { 256, DP_PSD_WINDOW_HANN, 0.0f, 2, DP_ACC_TRACE_MEAN, 0.0 },
+      { 100, DP_PSD_WINDOW_KAISER, 8.0f, 2, DP_ACC_TRACE_MEAN, 0.0 },
+      { 32, DP_PSD_WINDOW_RECT, 0.0f, 1, DP_ACC_TRACE_EXP, 0.5 },
+      { 128, DP_PSD_WINDOW_BLACKMAN_HARRIS, 0.0f, 1, DP_ACC_TRACE_MAXHOLD, 0.0 },
     };
     for (size_t c = 0; c < sizeof cfg / sizeof cfg[0]; c++)
       for (size_t l = 0; l < 2; l++)
@@ -2140,7 +2140,7 @@ main (void)
     DP_REQUIRE (x != NULL);
     golden_stream (x, len, 777u);
     dp_psd_state_t *one = dp_psd_create (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                         1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                         1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (one != NULL);
     dp_psd_accumulate (one, x, len);
     float ref[64];
@@ -2149,7 +2149,7 @@ main (void)
     for (size_t c = 0; c < sizeof chunk / sizeof chunk[0]; c++)
       {
         dp_psd_state_t *w = dp_psd_create (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                           1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                           1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
         DP_REQUIRE (w != NULL);
         for (size_t at = 0; at < len; at += chunk[c])
           dp_psd_accumulate (w, x + at,
@@ -2178,7 +2178,7 @@ main (void)
       {
         dp_psd_state_t *one
             = dp_psd_create_hop (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0,
-                                 ACC_TRACE_MEAN, 0.0, hops[h]);
+                                 DP_ACC_TRACE_MEAN, 0.0, hops[h]);
         DP_REQUIRE (one != NULL);
         dp_psd_accumulate (one, x, len);
         float ref[64];
@@ -2187,7 +2187,7 @@ main (void)
           {
             dp_psd_state_t *w
                 = dp_psd_create_hop (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0,
-                                     0, ACC_TRACE_MEAN, 0.0, hops[h]);
+                                     0, DP_ACC_TRACE_MEAN, 0.0, hops[h]);
             DP_REQUIRE (w != NULL);
             for (size_t at = 0; at < len; at += chunk[c])
               dp_psd_accumulate (w, x + at,
@@ -2211,9 +2211,9 @@ main (void)
     DP_REQUIRE (x != NULL);
     golden_stream (x, len, 4242u);
     dp_psd_state_t *w = dp_psd_create_hop (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                           1.0, 0, ACC_TRACE_MEAN, 0.0, hop);
+                                           1.0, 0, DP_ACC_TRACE_MEAN, 0.0, hop);
     dp_psd_state_t *r = dp_psd_create (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                       1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                       1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
     DP_REQUIRE (w != NULL && r != NULL);
     dp_psd_accumulate (w, x, len);
     for (size_t at = 0; at + n <= len; at += hop)
@@ -2235,20 +2235,20 @@ main (void)
      * ring: the pad check alone admits it, so the size check refuses it. */
     DP_CHECK (dp_psd_create_hop (
                   ((size_t)-1) / (2 * sizeof (float _Complex)) + 1, 1e6,
-                  DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0, ACC_TRACE_MEAN, 0.0, 0)
+                  DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.0, 0)
               == NULL);
     const size_t ns[] = { 32, 64, 100 };
     for (size_t i = 0; i < sizeof ns / sizeof ns[0]; i++)
       {
         const size_t n = ns[i];
         DP_CHECK (dp_psd_create_hop (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0,
-                                     0, ACC_TRACE_MEAN, 0.0, n + 1)
+                                     0, DP_ACC_TRACE_MEAN, 0.0, n + 1)
                   == NULL);
         dp_psd_state_t *z
             = dp_psd_create_hop (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0,
-                                 ACC_TRACE_MEAN, 0.0, 0);
+                                 DP_ACC_TRACE_MEAN, 0.0, 0);
         dp_psd_state_t *d = dp_psd_create (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                           1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                           1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
         DP_REQUIRE (z != NULL && d != NULL);
         DP_CHECK (z->hop == n);
         float _Complex x[256];
@@ -2273,9 +2273,9 @@ main (void)
     DP_REQUIRE (x != NULL);
     golden_stream (x, len, 99u);
     dp_psd_state_t *a = dp_psd_create_hop (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                           1.0, 0, ACC_TRACE_MEAN, 0.0, hop);
+                                           1.0, 0, DP_ACC_TRACE_MEAN, 0.0, hop);
     dp_psd_state_t *b = dp_psd_create_hop (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                           1.0, 0, ACC_TRACE_MEAN, 0.0, hop);
+                                           1.0, 0, DP_ACC_TRACE_MEAN, 0.0, hop);
     DP_REQUIRE (a != NULL && b != NULL);
     dp_psd_accumulate (a, x, 5 * n + 11);
     void *blob = malloc (dp_psd_state_bytes (a));
@@ -2303,11 +2303,11 @@ main (void)
     DP_REQUIRE (x != NULL);
     golden_stream (x, len, 31u);
     dp_psd_state_t *t = dp_psd_create_hop (n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1,
-                                           1.0, 0, ACC_TRACE_MEAN, 0.0, 32);
+                                           1.0, 0, DP_ACC_TRACE_MEAN, 0.0, 32);
     dp_psd_state_t *src_h = dp_psd_create_hop (
-        n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0, ACC_TRACE_MEAN, 0.0, 64);
+        n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.0, 64);
     dp_psd_state_t *src = dp_psd_create_hop (
-        n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0, ACC_TRACE_MEAN, 0.0, 32);
+        n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.0, 32);
     DP_REQUIRE (t != NULL && src_h != NULL && src != NULL);
     dp_psd_accumulate (t, x, len);
     dp_psd_accumulate (src_h, x, len);
@@ -2347,9 +2347,9 @@ main (void)
     DP_REQUIRE (x != NULL);
     golden_stream (x, 300, 27u);
     dp_psd_state_t *src = dp_psd_create_hop (
-        n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0, ACC_TRACE_MEAN, 0.0, hop);
+        n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.0, hop);
     dp_psd_state_t *dst = dp_psd_create_hop (
-        n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0, ACC_TRACE_MEAN, 0.0, hop);
+        n, 1e6, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.0, hop);
     DP_REQUIRE (src != NULL && dst != NULL);
     dp_psd_accumulate (src, x, 300);
     dp_psd_accumulate (dst, x + 100, 200);
@@ -2359,7 +2359,7 @@ main (void)
     DP_REQUIRE (blob != NULL);
     dp_psd_get_state (src, blob);
     dp_state_hdr_t *h = blob;
-    DP_REQUIRE (h->version == PSD_STATE_VERSION);
+    DP_REQUIRE (h->version == DP_PSD_STATE_VERSION);
     h->version = 1;
     DP_CHECK (dp_psd_state_bytes (dst) == dp_psd_state_bytes (src));
     DP_CHECK (dp_psd_set_state (dst, blob) == DP_ERR_INVALID);
@@ -2384,7 +2384,7 @@ main (void)
   {
     const size_t    nfft = 256;
     dp_psd_state_t *p = dp_psd_create (nfft, 256.0, DP_PSD_WINDOW_HANN, 0.0f,
-                                       1, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     DP_REQUIRE (p != NULL);
     float _Complex x[256];
     uint32_t rng = 0x0B3u;
@@ -2410,7 +2410,7 @@ main (void)
        puts the same power in every bin, and a sum of equal bins stays
        equal, so f = 0.5 is 129 of 256 bins (one bin is 1 Hz) */
     dp_psd_state_t *q = dp_psd_create (nfft, 256.0, DP_PSD_WINDOW_RECT, 0.0f,
-                                       1, 1.0, 0, ACC_TRACE_MEAN, 0.1);
+                                       1, 1.0, 0, DP_ACC_TRACE_MEAN, 0.1);
     DP_REQUIRE (q != NULL);
     float _Complex imp[256] = { 1.0f };
     for (int f = 0; f < 1000; f++)
@@ -2420,7 +2420,7 @@ main (void)
 
     /* atomic: PSD's only child is the trace, so a refusal changes nothing */
     DP_STATE_NESTED_VERSION_TEST (dp_psd, p, dp_psd_accumulate (p, x, nfft),
-                                  ACC_TRACE_STATE_MAGIC, 2u, 1, 1);
+                                  DP_ACC_TRACE_STATE_MAGIC, 2u, 1, 1);
     dp_psd_destroy (p);
   }
 
@@ -2439,7 +2439,7 @@ main (void)
         for (size_t b = 0; b < 2; b++)
           {
             dp_psd_state_t *p = dp_psd_create (ns[a], 1.0, w, 7.5f, pads[b],
-                                               1.0, 0, ACC_TRACE_MEAN, 0.0);
+                                               1.0, 0, DP_ACC_TRACE_MEAN, 0.0);
             DP_REQUIRE (p != NULL);
             float _Complex x[100];
             float lin[256], db[256], want[256];

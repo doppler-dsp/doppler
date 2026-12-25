@@ -1,6 +1,6 @@
 #include "doppler/correlator/correlator_core.h"
 
-/* correlator_private.h needs det_noise_mode_t from the header above, and the
+/* correlator_private.h needs dp_det_noise_mode_t from the header above, and the
    include sorter would put it first; its own block keeps the order. */
 #include "doppler/correlator/correlator_private.h"
 
@@ -24,7 +24,7 @@ typedef struct
 {
   const float _Complex *ref;
   size_t                dwell, noise_lo, noise_hi;
-  det_noise_mode_t      noise_mode;
+  dp_det_noise_mode_t      noise_mode;
   float                 threshold;
 } ci_d2_cfg_t;
 
@@ -147,20 +147,20 @@ ci_d2_resume (dp_correlator_state_t *d, const float _Complex *x, size_t len,
 
 /* An independent aggregate over the noise window, computed from the
  * correlation surface the detector reports rather than from the detector's
- * own scratch. `det_noise_estimate` is the thing under test, so the
+ * own scratch. `dp_det_noise_estimate` is the thing under test, so the
  * comparison must not route through it. */
 static float
-_agg (const float *mag, size_t lo, size_t hi, det_noise_mode_t mode)
+_agg (const float *mag, size_t lo, size_t hi, dp_det_noise_mode_t mode)
 {
   size_t cnt = hi - lo + 1;
-  if (mode == DET_NOISE_MEAN)
+  if (mode == DP_DET_NOISE_MEAN)
     {
       double acc = 0.0;
       for (size_t k = lo; k <= hi; k++)
         acc += mag[k];
       return (float)(acc / (double)cnt);
     }
-  if (mode == DET_NOISE_MIN)
+  if (mode == DP_DET_NOISE_MIN)
     {
       float m = mag[lo];
       for (size_t k = lo; k <= hi; k++)
@@ -168,7 +168,7 @@ _agg (const float *mag, size_t lo, size_t hi, det_noise_mode_t mode)
           m = mag[k];
       return m;
     }
-  if (mode == DET_NOISE_MAX)
+  if (mode == DP_DET_NOISE_MAX)
     {
       float m = mag[lo];
       for (size_t k = lo; k <= hi; k++)
@@ -195,7 +195,7 @@ _agg (const float *mag, size_t lo, size_t hi, det_noise_mode_t mode)
   return tmp[cnt / 2];
 }
 
-/* det_peak_scan()'s definition: the first maximum among the candidates,
+/* dp_det_peak_scan()'s definition: the first maximum among the candidates,
    one cell at a time, where a NaN is never a candidate (U2). The masked
    scan skips whole blocks a lane-wise pass says cannot move the pick; this
    is what it must agree with, cell for cell, so the oracle is the plain
@@ -210,7 +210,7 @@ _scan_oracle (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
   return best;
 }
 
-/* det_peak_tops() and det_peak_next(), the search's peak list, against the
+/* dp_det_peak_tops() and dp_det_peak_next(), the search's peak list, against the
    rescan they replaced: every pick is _scan_oracle()'s over the whole
    surface under the same mask, zones and all, until the surface runs out.
 
@@ -226,13 +226,13 @@ _scan_oracle (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
    picks won by a block read again, and zones that wrapped each way.
 
    Sabotage, each red: take the kept value without reading the block again;
-   never lower it after reading; `>=` in det_peak_offer() (ties); count a
-   NaN as its block's largest; drop det_peak_scan()'s last loop.  A later
+   never lower it after reading; `>=` in dp_det_peak_offer() (ties); count a
+   NaN as its block's largest; drop dp_det_peak_scan()'s last loop.  A later
    chunk's values started a block early is red in test_correlator_search.c,
    where the engine does the indexing.
 
    Letting the NaN itself into the block's largest stays GREEN under GCC,
-   whose `v > top ? v : top` drops a NaN.  det_peak_block_top()'s mapping is
+   whose `v > top ? v : top` drops a NaN.  dp_det_peak_block_top()'s mapping is
    for a compiler that, under -ffast-math, turns that into a max instruction
    which propagates one (AArch64 FMAX); only there does this test hold it. */
 static void
@@ -245,14 +245,14 @@ _kept_blocks_check (void)
     COLS   = 70,
     CELLS  = ROWS * COLS,
     LEN    = CELLS / CHUNKS,
-    NB     = (LEN + DET_PEAK_BLOCK - 1) / DET_PEAK_BLOCK
+    NB     = (LEN + DP_DET_PEAK_BLOCK - 1) / DP_DET_PEAK_BLOCK
   };
   static float   surf[CELLS], tops[CHUNKS * NB];
   static uint8_t mask[CELLS];
   uint32_t       rs    = 0x3795u;
   size_t         picks = 0, wrong = 0, low = 0, stale = 0, won_again = 0;
   size_t         wrap_r = 0, wrap_c = 0, ties = 0, emptied = 0;
-  DP_CHECK (det_peak_blocks (LEN) == NB && NB == 2);
+  DP_CHECK (dp_det_peak_blocks (LEN) == NB && NB == 2);
   for (int trial = 0; trial < 96; trial++)
     {
       const int    tied = trial & 1, holes = trial & 2, band = trial & 4;
@@ -268,14 +268,14 @@ _kept_blocks_check (void)
         }
       /* Chunk 2's first block all masked, chunk 4's all NaN. The masked
          one hides the surface's largest cell. */
-      for (size_t k = 0; k < DET_PEAK_BLOCK; k++)
+      for (size_t k = 0; k < DP_DET_PEAK_BLOCK; k++)
         {
           mask[2 * LEN + k] = 1;
           surf[4 * LEN + k] = NAN;
         }
       surf[2 * LEN + 9] = 50.0f;
       for (size_t r = 0; r < CHUNKS; r++)
-        det_peak_tops (surf, mask, r * LEN, (r + 1) * LEN, tops + r * NB);
+        dp_det_peak_tops (surf, mask, r * LEN, (r + 1) * LEN, tops + r * NB);
       DP_CHECK (tops[2 * NB] == -INFINITY && tops[4 * NB] == -INFINITY);
       for (;;)
         {
@@ -283,19 +283,19 @@ _kept_blocks_check (void)
           uint8_t was_stale[CHUNKS * NB];
           for (size_t b = 0; b < CHUNKS * NB; b++)
             {
-              const size_t b0 = b / NB * LEN + b % NB * DET_PEAK_BLOCK;
+              const size_t b0 = b / NB * LEN + b % NB * DP_DET_PEAK_BLOCK;
               const size_t b1 = b % NB + 1 == NB ? (b / NB + 1) * LEN
-                                                 : b0 + DET_PEAK_BLOCK;
+                                                 : b0 + DP_DET_PEAK_BLOCK;
               const size_t t  = _scan_oracle (surf, mask, b0, b1);
               const float  v  = t == b1 ? -INFINITY : surf[t];
               low += tops[b] < v;
               was_stale[b] = tops[b] > v;
             }
-          det_peak_pick_t pick = { CELLS, -INFINITY };
+          dp_det_peak_pick_t pick = { CELLS, -INFINITY };
           float           before[CHUNKS * NB];
           memcpy (before, tops, sizeof before);
           for (size_t r = 0; r < CHUNKS; r++)
-            det_peak_next (surf, mask, r * LEN, (r + 1) * LEN, tops + r * NB,
+            dp_det_peak_next (surf, mask, r * LEN, (r + 1) * LEN, tops + r * NB,
                            &pick);
           const size_t want = _scan_oracle (surf, mask, 0, CELLS);
           picks++;
@@ -310,7 +310,7 @@ _kept_blocks_check (void)
             }
           if (pick.cell == CELLS)
             break; /* wrong, and counted */
-          const size_t wb = want / LEN * NB + want % LEN / DET_PEAK_BLOCK;
+          const size_t wb = want / LEN * NB + want % LEN / DP_DET_PEAK_BLOCK;
           won_again += was_stale[wb];
           for (size_t k = want + 1; k < CELLS; k++)
             if (!mask[k] && surf[k] == surf[want])
@@ -321,7 +321,7 @@ _kept_blocks_check (void)
           const size_t r = want / COLS, c = want % COLS;
           wrap_r += zr > 0 && zr < ROWS / 2 && (r < zr || r + zr >= ROWS);
           wrap_c += c < zc || c + zc >= COLS;
-          det_peak_zone (mask, ROWS, COLS, r, c, zr, zc);
+          dp_det_peak_zone (mask, ROWS, COLS, r, c, zr, zc);
         }
     }
   if (wrong || low)
@@ -409,11 +409,11 @@ _test_detector_blob (void)
   {
     const char      *key;
     size_t           lo_a, hi_a, lo_b, hi_b;
-    det_noise_mode_t m_a, m_b;
+    dp_det_noise_mode_t m_a, m_b;
   } pairs[] = {
-    { "noise_lo", 1, BN - 1, 2, BN - 1, DET_NOISE_MEAN, DET_NOISE_MEAN },
-    { "noise_hi", 1, BN - 1, 1, BN - 2, DET_NOISE_MEAN, DET_NOISE_MEAN },
-    { "noise_mode", 1, BN - 1, 1, BN - 1, DET_NOISE_MEAN, DET_NOISE_MAX },
+    { "noise_lo", 1, BN - 1, 2, BN - 1, DP_DET_NOISE_MEAN, DP_DET_NOISE_MEAN },
+    { "noise_hi", 1, BN - 1, 1, BN - 2, DP_DET_NOISE_MEAN, DP_DET_NOISE_MEAN },
+    { "noise_mode", 1, BN - 1, 1, BN - 1, DP_DET_NOISE_MEAN, DP_DET_NOISE_MAX },
   };
   for (size_t p = 0; p < sizeof pairs / sizeof pairs[0]; p++)
     {
@@ -441,9 +441,9 @@ _test_detector_blob (void)
   for (int dir = 0; dir < 2; dir++)
     {
       dp_correlator_state_t *a = dp_correlator_create_detector_1d (
-          ref, BX, 3, 1, BX - 1, DET_NOISE_MEAN, 0.0f, 1);
+          ref, BX, 3, 1, BX - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
       dp_correlator_state_t *b = dp_correlator_create_detector_2d (
-          ref, 1, BX, 3, 1, BX - 1, DET_NOISE_MEAN, 0.0f, 1);
+          ref, 1, BX, 3, 1, BX - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
       DP_REQUIRE (a && b && a->flavor != b->flavor);
       if (dir ? _det_cross_load_refused (b, a, x, BX, 1)
               : _det_cross_load_refused (a, b, x, BX, 1))
@@ -456,7 +456,7 @@ _test_detector_blob (void)
      (the sizes differ, so the envelope refuses; the flavor would too). */
   {
     dp_correlator_state_t *d = dp_correlator_create_detector_2d (
-        ref, BY, BX, 3, 1, BN - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, BY, BX, 3, 1, BN - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_state_t *m
         = dp_correlator_create_2d (ref, BY, BX, 3, 1, 0, 0, -1);
     if (_det_cross_load_refused (d, m, x, BN, 0))
@@ -464,7 +464,7 @@ _test_detector_blob (void)
     dp_correlator_destroy (d);
     dp_correlator_destroy (m);
     d = dp_correlator_create_detector_2d (ref, BY, BX, 3, 1, BN - 1,
-                                          DET_NOISE_MEAN, 0.0f, 1);
+                                          DP_DET_NOISE_MEAN, 0.0f, 1);
     m = dp_correlator_create_2d (ref, BY, BX, 3, 1, 0, 0, -1);
     if (_det_cross_load_refused (m, d, x, BN, 0))
       return 1;
@@ -475,9 +475,9 @@ _test_detector_blob (void)
   /* The threshold is a mutator's value, so it travels with the blob. */
   {
     dp_correlator_state_t *a = dp_correlator_create_detector_2d (
-        ref, BY, BX, 3, 1, BN - 1, DET_NOISE_MEAN, 2.0f, 1);
+        ref, BY, BX, 3, 1, BN - 1, DP_DET_NOISE_MEAN, 2.0f, 1);
     dp_correlator_state_t *b = dp_correlator_create_detector_2d (
-        ref, BY, BX, 3, 1, BN - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, BY, BX, 3, 1, BN - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     DP_REQUIRE (a && b);
     DP_CHECK (dp_correlator_set_threshold (a, 7.5f) == DP_OK);
     const size_t   sb   = dp_correlator_state_bytes (a);
@@ -499,9 +499,9 @@ _test_detector_blob (void)
   {
     dp_correlator_hit_t    hits[4];
     dp_correlator_state_t *a = dp_correlator_create_detector_2d (
-        ref, BY, BX, 3, 1, BN - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, BY, BX, 3, 1, BN - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_state_t *b = dp_correlator_create_detector_2d (
-        ref, BY, BX, 3, 1, BN - 1, DET_NOISE_MEAN, 4.0f, 1);
+        ref, BY, BX, 3, 1, BN - 1, DP_DET_NOISE_MEAN, 4.0f, 1);
     DP_REQUIRE (a && b);
     (void)dp_correlator_push (a, x, BN + 3, hits, 4); /* count 1, carry 3 */
     (void)dp_correlator_push (b, x, 2 * BN, hits, 4); /* count 2, no carry */
@@ -594,9 +594,9 @@ _test_flavor_refusals (void)
     {
       dp_correlator_state_t *d
           = one ? dp_correlator_create_detector_1d (ref, RN, 2, 1, RN - 1,
-                                                    DET_NOISE_MEAN, 0.0f, 1)
+                                                    DP_DET_NOISE_MEAN, 0.0f, 1)
                 : dp_correlator_create_detector_2d (ref, RY, RX, 2, 1, RN - 1,
-                                                    DET_NOISE_MEAN, 0.0f, 1);
+                                                    DP_DET_NOISE_MEAN, 0.0f, 1);
       DP_REQUIRE (d);
       size_t               calls = 0;
       dp_correlator_fold_t fold  = { _noop_fold, &calls };
@@ -650,7 +650,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-        ref, NY, NX, 1, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, NY, NX, 1, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     DP_CHECK (det != NULL);
     DP_CHECK (det->ny == NY);
     DP_CHECK (det->nx == NX);
@@ -673,7 +673,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-        ref, NY, NX, 1, 0, (size_t)-1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, NY, NX, 1, 0, (size_t)-1, DP_DET_NOISE_MEAN, 0.0f, 1);
     DP_CHECK (det != NULL);
     DP_CHECK (det->noise_lo == 0);
     DP_CHECK (det->noise_hi == N - 1);
@@ -696,7 +696,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-        ref, NY, NX, 1, 0, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, NY, NX, 1, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
     size_t              ndet = dp_correlator_push (det, ref, N, results, 16);
 
@@ -716,7 +716,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-        ref, NY, NX, 1, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, NY, NX, 1, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
 
     size_t n1 = dp_correlator_push (det, ref, N / 2, results, 16);
@@ -735,7 +735,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-        ref, NY, NX, 2, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, NY, NX, 2, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
 
     size_t n1 = dp_correlator_push (det, ref, N, results, 16);
@@ -756,7 +756,7 @@ main (void)
     in[NX]                = 1.0f; /* row 1, col 0 */
 
     dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-        ref, NY, NX, 1, 0, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, NY, NX, 1, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
     size_t              ndet = dp_correlator_push (det, in, N, results, 16);
 
@@ -773,7 +773,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-        ref, NY, NX, 1, 1, N - 1, DET_NOISE_MEAN, 1000.0f, 1);
+        ref, NY, NX, 1, 1, N - 1, DP_DET_NOISE_MEAN, 1000.0f, 1);
     dp_correlator_hit_t results[16];
     size_t              ndet = dp_correlator_push (det, ref, N, results, 16);
     DP_CHECK (ndet == 0);
@@ -791,7 +791,7 @@ main (void)
     ref[0]                = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-        ref, NY, NX, 2, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, NY, NX, 2, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[16];
 
     dp_correlator_push (det, ref, N, results, 16);
@@ -813,9 +813,9 @@ main (void)
     for (int i = 0; i < 72; i++)
       in[i] = (float)(i % 3) - 1.0f + 0.2f * I;
     dp_correlator_state_t *a = dp_correlator_create_detector_2d (
-        ref, 4, 4, 3, 1, 15, DET_NOISE_MEAN, 0.0f, 1);
+        ref, 4, 4, 3, 1, 15, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_state_t *b = dp_correlator_create_detector_2d (
-        ref, 4, 4, 3, 1, 15, DET_NOISE_MEAN, 0.0f, 1);
+        ref, 4, 4, 3, 1, 15, DP_DET_NOISE_MEAN, 0.0f, 1);
     DP_CHECK (a != NULL && b != NULL);
     (void)dp_correlator_push (a, in, 72, res, 16);
     DP_STATE_ROUNDTRIP_TEST (dp_correlator, a, b);
@@ -847,11 +847,11 @@ main (void)
     float _Complex ref[N] = { 0 };
     ref[0]                = 1.0f;
     DP_CHECK (dp_correlator_create_detector_2d (ref, NY, NX, 0, 1, N - 1,
-                                                DET_NOISE_MEAN, 0.0f, 1)
+                                                DP_DET_NOISE_MEAN, 0.0f, 1)
               == NULL);
     /* Not vacuous: the neighbouring value builds. */
     dp_correlator_state_t *ok = dp_correlator_create_detector_2d (
-        ref, NY, NX, 1, 1, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, NY, NX, 1, 1, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     DP_CHECK (ok != NULL);
     dp_correlator_destroy (ok);
   }
@@ -889,7 +889,7 @@ main (void)
     for (int m = 0; m < 4; m++)
       {
         dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-            ref, NY, NX, 1, lo, hi, (det_noise_mode_t)m, 0.0f, 1);
+            ref, NY, NX, 1, lo, hi, (dp_det_noise_mode_t)m, 0.0f, 1);
         DP_CHECK (det != NULL);
         dp_correlator_hit_t res[4];
         size_t              nd = dp_correlator_push (det, in, N, res, 4);
@@ -902,7 +902,7 @@ main (void)
             float mag[N];
             for (size_t k = 0; k < N; k++)
               mag[k] = cabsf (in[k]);
-            float want = _agg (mag, lo, hi, (det_noise_mode_t)m);
+            float want = _agg (mag, lo, hi, (dp_det_noise_mode_t)m);
             DP_CHECK (fabsf (res[0].noise_est - want)
                       < 1e-4f * (want > 1.0f ? want : 1.0f));
             got[m] = res[0].noise_est;
@@ -917,10 +917,10 @@ main (void)
        each assertion above is discriminating rather than four spellings
        of the same number. MIN < MEDIAN < MEAN is not guaranteed for an
        arbitrary distribution, but MIN < MAX and MIN <= MEDIAN <= MAX are. */
-    DP_CHECK (got[DET_NOISE_MIN] < got[DET_NOISE_MAX]);
-    DP_CHECK (got[DET_NOISE_MIN] <= got[DET_NOISE_MEDIAN]);
-    DP_CHECK (got[DET_NOISE_MEDIAN] <= got[DET_NOISE_MAX]);
-    DP_CHECK (got[DET_NOISE_MIN] < got[DET_NOISE_MEAN]);
+    DP_CHECK (got[DP_DET_NOISE_MIN] < got[DP_DET_NOISE_MAX]);
+    DP_CHECK (got[DP_DET_NOISE_MIN] <= got[DP_DET_NOISE_MEDIAN]);
+    DP_CHECK (got[DP_DET_NOISE_MEDIAN] <= got[DP_DET_NOISE_MAX]);
+    DP_CHECK (got[DP_DET_NOISE_MIN] < got[DP_DET_NOISE_MEAN]);
   }
 
   /* ── set_ref: both branches of its documented contract ────────────────
@@ -946,7 +946,7 @@ main (void)
     in[0] = 1.0f;
 
     dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-        ref_a, NY, NX, 2, 0, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref_a, NY, NX, 2, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     DP_CHECK (det != NULL);
     dp_correlator_hit_t res[4];
 
@@ -1026,7 +1026,7 @@ main (void)
     in_b[2 * NX + 5] = 1.0f; /* peak at (2,5) */
 
     dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-        ref, NY, NX, 1, 0, N - 1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, NY, NX, 1, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f, 1);
     DP_CHECK (det != NULL);
     dp_correlator_hit_t res[4];
 
@@ -1054,8 +1054,8 @@ main (void)
   }
 
   /* ── the noise aggregates, directly ─────────────────────────────────────
-   * det_noise_chunk is the scratch-free MEAN/MIN/MAX form a parallel tile
-   * calls (acq); det_noise_estimate adds the MEDIAN, which needs a scratch.
+   * dp_det_noise_chunk is the scratch-free MEAN/MIN/MAX form a parallel tile
+   * calls (acq); dp_det_noise_estimate adds the MEDIAN, which needs a scratch.
    * Both against the independent _agg oracle, plus the contract the callers
    * lean on: an empty range is 0, and a chunk cannot be a median (0, not a
    * crash) -- it takes no scratch at all, which is what acq's tile relies
@@ -1064,24 +1064,24 @@ main (void)
     const float v[10]
         = { 4.0f, -1.0f, 9.0f, 2.5f, 7.0f, 0.0f, 3.0f, 8.0f, 5.5f, 1.0f };
     float                  scratch[10];
-    const det_noise_mode_t modes[4]
-        = { DET_NOISE_MEAN, DET_NOISE_MEDIAN, DET_NOISE_MIN, DET_NOISE_MAX };
+    const dp_det_noise_mode_t modes[4]
+        = { DP_DET_NOISE_MEAN, DP_DET_NOISE_MEDIAN, DP_DET_NOISE_MIN, DP_DET_NOISE_MAX };
     for (int m = 0; m < 4; m++)
       {
         const float want = _agg (v, 2, 8, modes[m]);
-        DP_CHECK_NEAR (det_noise_estimate (v, 2, 8, scratch, modes[m]), want,
+        DP_CHECK_NEAR (dp_det_noise_estimate (v, 2, 8, scratch, modes[m]), want,
                        1e-6f);
-        if (modes[m] != DET_NOISE_MEDIAN)
-          DP_CHECK_NEAR (det_noise_chunk (v, 2, 8, modes[m]), want, 1e-6f);
+        if (modes[m] != DP_DET_NOISE_MEDIAN)
+          DP_CHECK_NEAR (dp_det_noise_chunk (v, 2, 8, modes[m]), want, 1e-6f);
         /* An empty range (lo > hi) aggregates to 0, scratch or not. */
-        DP_CHECK (det_noise_estimate (v, 5, 4, scratch, modes[m]) == 0.0f);
-        DP_CHECK (det_noise_chunk (v, 5, 4, modes[m]) == 0.0f);
+        DP_CHECK (dp_det_noise_estimate (v, 5, 4, scratch, modes[m]) == 0.0f);
+        DP_CHECK (dp_det_noise_chunk (v, 5, 4, modes[m]) == 0.0f);
       }
     /* A chunk has no median form: documented as 0. */
-    DP_CHECK (det_noise_chunk (v, 2, 8, DET_NOISE_MEDIAN) == 0.0f);
+    DP_CHECK (dp_det_noise_chunk (v, 2, 8, DP_DET_NOISE_MEDIAN) == 0.0f);
     /* One bin is its own aggregate in every mode. */
     for (int m = 0; m < 4; m++)
-      DP_CHECK (det_noise_estimate (v, 3, 3, scratch, modes[m]) == v[3]);
+      DP_CHECK (dp_det_noise_estimate (v, 3, 3, scratch, modes[m]) == v[3]);
   }
 
   /* chunk invariance: the detections are a function of the input stream,
@@ -1095,8 +1095,8 @@ main (void)
     ci_d2_stream (ref, x);
 
     const ci_d2_cfg_t cfgs[] = {
-      { ref, 1, 0, N - 1, DET_NOISE_MEAN, 0.0f },
-      { ref, 2, 1, N - 2, DET_NOISE_MEDIAN, 2.0f },
+      { ref, 1, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f },
+      { ref, 2, 1, N - 2, DP_DET_NOISE_MEDIAN, 2.0f },
     };
     for (size_t c = 0; c < sizeof cfgs / sizeof *cfgs; c++)
       {
@@ -1128,7 +1128,7 @@ main (void)
     float _Complex ref[N];
     static float _Complex x[CI_LEN];
     ci_d2_stream (ref, x);
-    const ci_d2_cfg_t   cfg = { ref, 1, 0, N - 1, DET_NOISE_MEAN, 0.0f };
+    const ci_d2_cfg_t   cfg = { ref, 1, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f };
     dp_correlator_hit_t want[CI_LEN / N + 1], got[CI_LEN / N + 4];
 
     dp_correlator_state_t *one = ci_d2_create ((void *)&cfg);
@@ -1188,8 +1188,8 @@ main (void)
     static float _Complex x[CI_LEN];
     ci_d2_stream (ref, x);
     const ci_d2_cfg_t cfgs[] = {
-      { ref, 1, 0, N - 1, DET_NOISE_MEAN, 0.0f },
-      { ref, 2, 1, N - 2, DET_NOISE_MEDIAN, 2.0f },
+      { ref, 1, 0, N - 1, DP_DET_NOISE_MEAN, 0.0f },
+      { ref, 2, 1, N - 2, DP_DET_NOISE_MEDIAN, 2.0f },
     };
     for (size_t c = 0; c < sizeof cfgs / sizeof *cfgs; c++)
       for (size_t cap = 2; cap <= 3; cap++)
@@ -1221,9 +1221,9 @@ main (void)
     float _Complex ref[N]    = { 0 };
     ref[0]                   = 1.0f;
     dp_correlator_state_t *a = dp_correlator_create_detector_2d (
-        ref, NY, NX, 1, 0, (size_t)-1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, NY, NX, 1, 0, (size_t)-1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_state_t *b = dp_correlator_create_detector_2d (
-        ref, NY, NX, 1, 0, (size_t)-1, DET_NOISE_MEAN, 0.0f, 1);
+        ref, NY, NX, 1, 0, (size_t)-1, DP_DET_NOISE_MEAN, 0.0f, 1);
     dp_correlator_hit_t results[4];
     DP_CHECK (dp_correlator_push (a, ref, N, results, 4) == 1);
     DP_CHECK (a->peak_mag != 0.0f);
@@ -1239,7 +1239,7 @@ main (void)
     dp_correlator_destroy (b);
   }
 
-  /* ── det_peak_scan, masked, over many blocks ──────────────────────────
+  /* ── dp_det_peak_scan, masked, over many blocks ──────────────────────────
    * The masked scan runs the plain loop only on the blocks whose largest
    * candidate beats the pick so far, so every case here spans several
    * blocks: candidates dense and sparse, whole blocks masked, a maximum in
@@ -1283,7 +1283,7 @@ main (void)
             const size_t k1
                 = trial % 3 == 0 ? SN : SN - (size_t)(dp_uni (&rs) * 700);
             cases++;
-            agree += det_peak_scan (surf, mask, k0, k1)
+            agree += dp_det_peak_scan (surf, mask, k0, k1)
                      == _scan_oracle (surf, mask, k0, k1);
           }
     DP_CHECK (cases == 320);
@@ -1296,7 +1296,7 @@ main (void)
       }
     surf[1500] = 9.0f;
     mask[1500] = 1;
-    DP_CHECK (det_peak_scan (surf, mask, 0, SN) == 0);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, SN) == 0);
     /* Ties, placed: the maximum duplicated in two blocks, then twice in one
        block -- the FIRST index wins, as in the plain loop. */
     memset (mask, 0, SN);
@@ -1304,19 +1304,19 @@ main (void)
       surf[k] = 1.0f;
     surf[300]  = 5.0f; /* block 1 */
     surf[2000] = 5.0f; /* block 7 */
-    DP_CHECK (det_peak_scan (surf, mask, 0, SN) == 300);
-    DP_CHECK (det_peak_scan (surf, mask, 301, SN) == 2000);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, SN) == 300);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 301, SN) == 2000);
     surf[300] = surf[2000] = 1.0f;
     surf[600] = surf[700] = 5.0f; /* both in block 2 */
-    DP_CHECK (det_peak_scan (surf, mask, 0, SN) == 600);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, SN) == 600);
     /* All candidates negative: a masked cell must not read as 0 and win. */
     for (size_t k = 0; k < SN; k++)
       {
         surf[k] = -1.0f - (float)k;
         mask[k] = k % 3 == 0;
       }
-    DP_CHECK (det_peak_scan (surf, mask, 0, SN) == 1);
-    DP_CHECK (det_peak_scan (surf, mask, 0, SN)
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, SN) == 1);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, SN)
               == _scan_oracle (surf, mask, 0, SN));
     /* NaN: a NaN is never a candidate (U2). Nothing compares larger than
        a NaN, so a scan that let one in as its FIRST candidate would keep it
@@ -1330,39 +1330,39 @@ main (void)
        there, and the block would be skipped. */
     surf[1100] = NAN;
     surf[1108] = 7.0f;
-    DP_CHECK (det_peak_scan (surf, mask, 0, SN) == 1108);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, SN) == 1108);
     surf[1108] = NAN;
     surf[1100] = 7.0f;
-    DP_CHECK (det_peak_scan (surf, mask, 0, SN) == 1100);
-    DP_CHECK (det_peak_scan (surf, mask, 0, SN)
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, SN) == 1100);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, SN)
               == _scan_oracle (surf, mask, 0, SN));
     /* A NaN at the first candidate: the true maximum is still the pick,
        masked and unmasked alike (both seeds skip it; the masked lane pass
        also maps it to -INFINITY), at k0 = 0 and at an interior k0. */
     surf[0] = NAN;
     DP_CHECK (_scan_oracle (surf, mask, 0, SN) == 1100);
-    DP_CHECK (det_peak_scan (surf, mask, 0, SN) == 1100);
-    DP_CHECK (det_peak_scan (surf, NULL, 0, SN) == 1100);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, SN) == 1100);
+    DP_CHECK (dp_det_peak_scan (surf, NULL, 0, SN) == 1100);
     surf[500] = NAN;
-    DP_CHECK (det_peak_scan (surf, mask, 500, SN) == 1100);
-    DP_CHECK (det_peak_scan (surf, NULL, 500, SN) == 1100);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 500, SN) == 1100);
+    DP_CHECK (dp_det_peak_scan (surf, NULL, 500, SN) == 1100);
     /* A NaN run at the start, then finite cells below the maximum: the
        seed walks the run and the plain argmax takes over. */
     for (size_t k = 0; k < 20; k++)
       surf[k] = NAN;
-    DP_CHECK (det_peak_scan (surf, mask, 0, SN) == 1100);
-    DP_CHECK (det_peak_scan (surf, NULL, 0, SN) == 1100);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, SN) == 1100);
+    DP_CHECK (dp_det_peak_scan (surf, NULL, 0, SN) == 1100);
     /* A range of NaNs only: k1 from both paths, as a fully masked range,
-       and det_peak_list lists nothing (and reads no cell past the end). */
-    DP_CHECK (det_peak_scan (surf, mask, 0, 20) == 20);
-    DP_CHECK (det_peak_scan (surf, NULL, 0, 20) == 20);
-    DP_CHECK (det_peak_scan (surf, NULL, 3, 20) == 20);
+       and dp_det_peak_list lists nothing (and reads no cell past the end). */
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, 20) == 20);
+    DP_CHECK (dp_det_peak_scan (surf, NULL, 0, 20) == 20);
+    DP_CHECK (dp_det_peak_scan (surf, NULL, 3, 20) == 20);
     {
-      det_peak_t pk = { 7, 7, 7.0f };
-      DP_CHECK (det_peak_list (surf, 4, 5, -1.0f, 0, 0, NULL, &pk, 1) == 0);
+      dp_det_peak_t pk = { 7, 7, 7.0f };
+      DP_CHECK (dp_det_peak_list (surf, 4, 5, -1.0f, 0, 0, NULL, &pk, 1) == 0);
       DP_CHECK (pk.row == 7 && pk.col == 7); /* untouched */
     }
-    /* Both detectors' call, at both shapes: det_peak_list at one peak with
+    /* Both detectors' call, at both shapes: dp_det_peak_list at one peak with
        no gate and no mask, over a 1 x n row (the 1-D detector) and an
        ny x nx surface (the 2-D one). A NaN in cell 0 beside a finite peak:
        the finite peak is listed. A NaN beside the peak elsewhere: the peak
@@ -1377,28 +1377,28 @@ main (void)
           s2[k] = 1.0f;
         s2[13]        = 5.0f;
         s2[0]         = NAN;
-        det_peak_t pk = { 0 };
-        DP_CHECK (det_peak_list (s2, ny, nx, -1.0f, 0, 0, NULL, &pk, 1) == 1);
+        dp_det_peak_t pk = { 0 };
+        DP_CHECK (dp_det_peak_list (s2, ny, nx, -1.0f, 0, 0, NULL, &pk, 1) == 1);
         DP_CHECK (pk.row == 13 / nx && pk.col == 13 % nx);
         DP_CHECK (pk.value == 5.0f);
         s2[0]  = 1.0f;
         s2[14] = NAN;
-        pk     = (det_peak_t){ 0 };
-        DP_CHECK (det_peak_list (s2, ny, nx, -1.0f, 0, 0, NULL, &pk, 1) == 1);
+        pk     = (dp_det_peak_t){ 0 };
+        DP_CHECK (dp_det_peak_list (s2, ny, nx, -1.0f, 0, 0, NULL, &pk, 1) == 1);
         DP_CHECK (pk.row == 13 / nx && pk.col == 13 % nx);
         DP_CHECK (pk.value == 5.0f);
       }
     /* Nothing a candidate: k1. */
     memset (mask, 1, SN);
-    DP_CHECK (det_peak_scan (surf, mask, 0, SN) == SN);
-    DP_CHECK (det_peak_scan (surf, mask, 7, 7) == 7);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 0, SN) == SN);
+    DP_CHECK (dp_det_peak_scan (surf, mask, 7, 7) == 7);
     free (surf);
     free (mask);
   }
 
   _kept_blocks_check ();
 
-  /* A candidate at -INFINITY is still det_peak_scan()'s pick when nothing
+  /* A candidate at -INFINITY is still dp_det_peak_scan()'s pick when nothing
      else is left, and the first of them. */
   {
     float   s3[600];
@@ -1409,7 +1409,7 @@ main (void)
         m3[k] = k < 301;
       }
     DP_CHECK (_scan_oracle (s3, m3, 0, 600) == 301);
-    DP_CHECK (det_peak_scan (s3, m3, 0, 600) == 301);
+    DP_CHECK (dp_det_peak_scan (s3, m3, 0, 600) == 301);
   }
 
   /* -- U2: an all-NaN frame, as test_correlator_detector_1d.c's: the peak
@@ -1426,7 +1426,7 @@ main (void)
           x[i] = NAN;
         const float            thr = t ? 2.5f : 0.0f;
         dp_correlator_state_t *det = dp_correlator_create_detector_2d (
-            ref, NY, NX, 1, 0, N - 1, (det_noise_mode_t)m, thr, 1);
+            ref, NY, NX, 1, 0, N - 1, (dp_det_noise_mode_t)m, thr, 1);
         DP_REQUIRE (det != NULL);
         dp_correlator_hit_t r[2]  = { { .row       = 9,
                                         .col       = 9,

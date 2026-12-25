@@ -67,12 +67,12 @@ print_samples (const void *samples, dp_sample_type_t type, size_t count)
   printf ("  First %zu samples:\n", show);
   for (size_t i = 0; i < show; i++)
     {
-      if (type == CI32)
+      if (type == DP_CI32)
         {
           const int32_t *s = (const int32_t *)samples;
           printf ("    [%zu] I: %d, Q: %d\n", i, s[2 * i], s[2 * i + 1]);
         }
-      else if (type == CF64)
+      else if (type == DP_CF64)
         {
           const double _Complex *s = (const double _Complex *)samples;
           printf ("    [%zu] I: %+.6f, Q: %+.6f\n", i, creal (s[i]),

@@ -9,7 +9,7 @@
  * header doc). up_thresh/down_thresh (0.5/0.4) are a hysteresis band on this
  * `lock` statistic. n_up cannot be chosen by the usual "consecutive looks
  * compound independently" argument (~p^n_up): `lock` is a fast per-sample
- * EMA (CARRIER_NDA_LOCK_ALPHA, ~20-sample memory), so consecutive samples are
+ * EMA (DP_CARRIER_NDA_LOCK_ALPHA, ~20-sample memory), so consecutive samples are
  * highly autocorrelated and that assumption does not hold. Direct Monte
  * Carlo against the real object (noise-only, no carrier) measured the risk
  * before shipping:
@@ -57,7 +57,7 @@ seed (dp_carrier_nda_state_t *s, double init_norm_freq)
 /* Configure the carrier PI loop for the current (bn, zeta) and scale its gains
  * by 1/(2*pi) so the loop filter natively outputs the NCO's unit (cycles per
  * sample) from the discriminator's radian phase error. The whole loop then
- * runs in NCO cycles: carrier_nda_steer is a pure dp_loop_filter_step (no
+ * runs in NCO cycles: dp_carrier_nda_steer is a pure dp_loop_filter_step (no
  * per-sample conversion) and lf.integ is the frequency correction in
  * cycles/sample.
  *
@@ -76,8 +76,8 @@ config_loop (dp_carrier_nda_state_t *s, double bn, double zeta)
      (doppler#2112). */
   if (dp_loop_filter_configure (&s->lf, bn, zeta, 1.0) != DP_OK)
     return DP_ERR_INVALID;
-  s->lf.kp *= CARRIER_NDA_INV_2PI;
-  s->lf.ki *= CARRIER_NDA_INV_2PI;
+  s->lf.kp *= DP_CARRIER_NDA_INV_2PI;
+  s->lf.ki *= DP_CARRIER_NDA_INV_2PI;
   s->bn   = bn;
   s->zeta = zeta;
   return DP_OK;
@@ -102,7 +102,7 @@ dp_carrier_nda_init (dp_carrier_nda_state_t *s, double bn, double zeta,
   /* The composer's options, all off: one update a sample, the limiter, the
      lock EMA. */
   s->t_upd     = 1.0;
-  s->den       = CARRIER_NDA_DEN_LIMITER;
+  s->den       = DP_CARRIER_NDA_DEN_LIMITER;
   s->den_alpha = 1.0;
   s->den_gamma = 0.0;
   s->blk_len   = 0;
@@ -126,7 +126,7 @@ dp_carrier_nda_create (double bn, double zeta, double init_norm_freq,
     return NULL; /* only BPSK / QPSK / 8PSK */
   if (sps == 0 || n <= 0 || sps % (size_t)n != 0)
     return NULL; /* arm length must be a whole number of samples */
-  if (sps / (size_t)n > BOXCAR_MAX_LEN)
+  if (sps / (size_t)n > DP_BOXCAR_MAX_LEN)
     return NULL; /* boxcar arm window is a fixed in-struct ring */
   /* The loop filter's own domain, refused before allocating: a NaN or an
      overflowing bandwidth gave gains that never recover (doppler#2112). */
@@ -223,8 +223,8 @@ static int
 carrier_nda_state_ok (const dp_carrier_nda_state_t *s)
 {
   dp_loop_filter_state_t lf = s->lf;
-  lf.kp /= CARRIER_NDA_INV_2PI;
-  lf.ki /= CARRIER_NDA_INV_2PI;
+  lf.kp /= DP_CARRIER_NDA_INV_2PI;
+  lf.ki /= DP_CARRIER_NDA_INV_2PI;
   /* `m` is the order create() takes, and the retained bn/zeta the getters
      report are the loop's own, as config_loop() stores them (#2022). */
   /* The options as their setters, and an update, could leave them:
@@ -233,7 +233,7 @@ carrier_nda_state_ok (const dp_carrier_nda_state_t *s)
        2 for every form but the limiter), and a running average that is
        finite and >= 0, and zero with its count while the limiter is in
        force;
-     - a block lock of 2 to CARRIER_NDA_BLOCK_MAX_LEN updates whose count is
+     - a block lock of 2 to DP_CARRIER_NDA_BLOCK_MAX_LEN updates whose count is
        inside it, whose sums are what updates leave (finite, den >= 0,
        |num| <= den, zero at a block's start), whose threshold is the one
        its (len, pfa) gives and is the rule the lock detector holds; and
@@ -245,12 +245,12 @@ carrier_nda_state_ok (const dp_carrier_nda_state_t *s)
   const int den_ok
       = s->den_alpha > 0.0 && s->den_alpha <= 1.0 && isfinite (s->pow_avg)
         && s->pow_avg >= 0.0 && isfinite (s->pow_n) && s->pow_n >= 0.0
-        && (s->den == CARRIER_NDA_DEN_LIMITER
+        && (s->den == DP_CARRIER_NDA_DEN_LIMITER
                 ? s->den_alpha == 1.0 && s->den_gamma == 0.0
                       && s->pow_avg == 0.0 && s->pow_n == 0.0
-            : s->den == CARRIER_NDA_DEN_AVERAGED
+            : s->den == DP_CARRIER_NDA_DEN_AVERAGED
                 ? s->m == 2 && s->den_alpha < 1.0 && s->den_gamma == 0.0
-            : s->den == CARRIER_NDA_DEN_UNIT
+            : s->den == DP_CARRIER_NDA_DEN_UNIT
                 ? s->m == 2 && isfinite (s->den_gamma) && s->den_gamma > 0.0
                 : 0);
   int blk_ok;
@@ -260,7 +260,7 @@ carrier_nda_state_ok (const dp_carrier_nda_state_t *s)
   else
     {
       const double r = s->m == 2 && s->blk_len >= 2
-                               && s->blk_len <= CARRIER_NDA_BLOCK_MAX_LEN
+                               && s->blk_len <= DP_CARRIER_NDA_BLOCK_MAX_LEN
                                && s->blk_pfa > 0.0 && s->blk_pfa < 0.5
                            ? carrier_nda_block_thresh (s->blk_len, s->blk_pfa)
                            : NAN;
@@ -276,9 +276,9 @@ carrier_nda_state_ok (const dp_carrier_nda_state_t *s)
          && s->bn == s->lf.bn && s->zeta == s->lf.zeta
          && dp_boxcar_state_ok (&s->arm) && dp_lockdet_state_ok (&s->lockdet)
          && isfinite (s->t_upd) && s->t_upd >= 1.0 && s->opt_zero == 0
-         && (s->den == CARRIER_NDA_DEN_LIMITER
-             || s->den == CARRIER_NDA_DEN_AVERAGED
-             || s->den == CARRIER_NDA_DEN_UNIT)
+         && (s->den == DP_CARRIER_NDA_DEN_LIMITER
+             || s->den == DP_CARRIER_NDA_DEN_AVERAGED
+             || s->den == DP_CARRIER_NDA_DEN_UNIT)
          && den_ok && blk_ok;
 }
 
@@ -286,8 +286,8 @@ carrier_nda_state_ok (const dp_carrier_nda_state_t *s)
  * telemetry attachment zeroed in blobs and kept live across restore, and a
  * snapshot carrier_nda_state_ok() rejects refused untouched. */
 DP_DEFINE_POD_STATE_TLM_CHECKED (dp_carrier_nda, dp_carrier_nda_state_t,
-                                 CARRIER_NDA_STATE_MAGIC,
-                                 CARRIER_NDA_STATE_VERSION, tlm,
+                                 DP_CARRIER_NDA_STATE_MAGIC,
+                                 DP_CARRIER_NDA_STATE_VERSION, tlm,
                                  carrier_nda_state_ok)
 
 /* Output bound: emitted samples == input length (the de-rotated stream). */
@@ -319,10 +319,10 @@ dp_carrier_nda_steps (dp_carrier_nda_state_t *state, const float _Complex *x,
     {
       for (size_t i = 0; i < x_len; i++)
         {
-          float _Complex d = carrier_nda_wipeoff (state, x[i]);
+          float _Complex d = dp_carrier_nda_wipeoff (state, x[i]);
           /* The arm's moving average, then one update: at the defaults,
-             carrier_nda_disc(), the lock EMA and its decision, the steer. */
-          carrier_nda_update (state, dp_boxcar_step (&state->arm, d), 0.0);
+             dp_carrier_nda_disc(), the lock EMA and its decision, the steer. */
+          dp_carrier_nda_update (state, dp_boxcar_step (&state->arm, d), 0.0);
           if (emitted < max_out)
             out[emitted++] = d;
         }
@@ -331,10 +331,10 @@ dp_carrier_nda_steps (dp_carrier_nda_state_t *state, const float _Complex *x,
     {
       for (size_t i = 0; i < x_len; i++)
         {
-          float _Complex d = carrier_nda_wipeoff (state, x[i]);
+          float _Complex d = dp_carrier_nda_wipeoff (state, x[i]);
           /* The arm's moving average, then one update: at the defaults,
-             carrier_nda_disc(), the lock EMA and its decision, the steer. */
-          carrier_nda_update (state, dp_boxcar_step (&state->arm, d), 0.0);
+             dp_carrier_nda_disc(), the lock EMA and its decision, the steer. */
+          dp_carrier_nda_update (state, dp_boxcar_step (&state->arm, d), 0.0);
           if (emitted < max_out)
             out[emitted++] = d;
           dp_carrier_nda_tlm_flush (state);
@@ -361,7 +361,7 @@ dp_carrier_nda_get_nco_freq (const dp_carrier_nda_state_t *state)
 {
   /* The instantaneous NCO frequency command = centre + the FULL loop-filter
    * output (ctl_cyc = integ + kp*e, cycles/sample), i.e. the exact frequency
-   * carrier_nda_wipeoff de-rotates by this sample. Unlike get_norm_freq's
+   * dp_carrier_nda_wipeoff de-rotates by this sample. Unlike get_norm_freq's
    * integrator, this includes the proportional term, so its MEAN rides a
    * frequency ramp with no lag; its per-sample variance IS the loop stress.
    * The right readout for observing the loop track dynamics; not a smoothed
@@ -466,11 +466,11 @@ dp_carrier_nda_set_denominator (dp_carrier_nda_state_t *state, double alpha,
       || !(isfinite (gamma_d) && gamma_d >= 0.0))
     return DP_ERR_INVALID;
   /* alpha 1 with no noise subtracted is one update's own power: the limiter,
-     kept on carrier_nda_disc()'s exact arithmetic. */
-  const int den = gamma_d > 0.0 ? CARRIER_NDA_DEN_UNIT
-                  : alpha < 1.0 ? CARRIER_NDA_DEN_AVERAGED
-                                : CARRIER_NDA_DEN_LIMITER;
-  if (den != CARRIER_NDA_DEN_LIMITER && state->m != 2)
+     kept on dp_carrier_nda_disc()'s exact arithmetic. */
+  const int den = gamma_d > 0.0 ? DP_CARRIER_NDA_DEN_UNIT
+                  : alpha < 1.0 ? DP_CARRIER_NDA_DEN_AVERAGED
+                                : DP_CARRIER_NDA_DEN_LIMITER;
+  if (den != DP_CARRIER_NDA_DEN_LIMITER && state->m != 2)
     return DP_ERR_INVALID;
   state->den       = den;
   state->den_alpha = alpha;
@@ -494,7 +494,7 @@ dp_carrier_nda_set_block_lock (dp_carrier_nda_state_t *state, uint32_t len,
     }
   else
     {
-      if (state->m != 2 || len < 2 || len > CARRIER_NDA_BLOCK_MAX_LEN
+      if (state->m != 2 || len < 2 || len > DP_CARRIER_NDA_BLOCK_MAX_LEN
           || !(pfa > 0.0 && pfa < 0.5))
         return DP_ERR_INVALID;
       state->blk_len = len;
@@ -535,8 +535,8 @@ dp_carrier_nda_get_nco_phase_ahead (const dp_carrier_nda_state_t *state,
                                     size_t                        ahead)
 {
   /* Unsigned wrap is the NCO's modulus; the increment is the one
-     lo_step_ctrl() adds each sample until the next steer. */
+     dp_lo_step_ctrl() adds each sample until the next steer. */
   const uint32_t inc
-      = state->nco.phase_inc + nco_norm_freq_to_inc (state->ctl_cyc);
-  return nco_word_to_norm (state->nco.phase + (uint32_t)ahead * inc);
+      = state->nco.phase_inc + dp_nco_norm_freq_to_inc (state->ctl_cyc);
+  return dp_nco_word_to_norm (state->nco.phase + (uint32_t)ahead * inc);
 }

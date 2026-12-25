@@ -29,7 +29,7 @@ scene_cu8 (double fs, double offset, size_t n)
         * log10 (SCENE_TONE_AMP * SCENE_TONE_AMP
                  / (2.0 * SCENE_NOISE_SIGMA * SCENE_NOISE_SIGMA));
   dp_wfm_synth_state_t *syn = dp_wfm_synth_create (
-      WFM_SYNTH_TONE, fs, offset, snr_db, 1, SCENE_SEED, 1, 8, 0, 0, 0.0);
+      DP_WFM_SYNTH_TONE, fs, offset, snr_db, 1, SCENE_SEED, 1, 8, 0, 0, 0.0);
   if (x && cu8 && syn)
     {
       dp_wfm_synth_steps (syn, x, n);

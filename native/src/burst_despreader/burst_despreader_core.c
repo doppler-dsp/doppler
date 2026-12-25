@@ -1,6 +1,6 @@
 #include "doppler/burst_despreader/burst_despreader_core.h"
 #include "doppler/dp_complex.h"
-#include "doppler/mpsk/mpsk_core.h" /* mpsk_bpsk_bit -- the ONE polarity */
+#include "doppler/mpsk/mpsk_core.h" /* dp_mpsk_bpsk_bit -- the ONE polarity */
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -202,7 +202,7 @@ void
 dp_burst_despreader_get_state (const dp_burst_despreader_state_t *s,
                                void                              *blob)
 {
-  DP_GET_OPEN (BURST_DESPREADER_STATE_MAGIC, BURST_DESPREADER_STATE_VERSION,
+  DP_GET_OPEN (DP_BURST_DESPREADER_STATE_MAGIC, DP_BURST_DESPREADER_STATE_VERSION,
                dp_burst_despreader_state_bytes (s));
   /* memcpy, not assignment: the padding is copied too, so the blob is a
      function of the object. */
@@ -237,7 +237,7 @@ int
 dp_burst_despreader_set_state (dp_burst_despreader_state_t *s,
                                const void                  *blob)
 {
-  DP_SET_OPEN (BURST_DESPREADER_STATE_MAGIC, BURST_DESPREADER_STATE_VERSION,
+  DP_SET_OPEN (DP_BURST_DESPREADER_STATE_MAGIC, DP_BURST_DESPREADER_STATE_VERSION,
                dp_burst_despreader_state_bytes (s));
   /* Decoded into a temporary and checked whole before anything is written:
      a refused blob leaves this object exactly as it was. It used to be read
@@ -392,7 +392,7 @@ despread_run (dp_burst_despreader_state_t *s, const float _Complex *x,
           if (bitsym_csym)
             bitsym_csym[n_out] = P / (float)cur_tsamps;
           else
-            bits[n_out] = mpsk_bpsk_bit (crealf (P));
+            bits[n_out] = dp_mpsk_bpsk_bit (crealf (P));
           n_out++;
         }
 

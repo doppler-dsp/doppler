@@ -48,10 +48,10 @@
  * ## Truth
  *
  * dp_air_truth() says, for receive sample `k`, the carrier phase the
- * channel applied there (doppler_channel_phase(), the channel's own closed
+ * channel applied there (dp_doppler_channel_phase(), the channel's own closed
  * form) and the code phase the emitter's chips are at: the receive time
  * mapped back through the channel's dilation and delay
- * (doppler_channel_excess(), dp_doppler_channel_get_delay_samples()), the
+ * (dp_doppler_channel_excess(), dp_doppler_channel_get_delay_samples()), the
  * converter's group delay and the emitter's lag, onto the synth's own chip
  * clock. A receiver's ".phase.car" and ".phase.code" probes, stamped at the
  * same sample, are compared against these.
@@ -360,8 +360,8 @@ dp_air_init (dp_air_t *a, const dp_air_emitter_t *em, int k, double fs,
           10.0,
           (e->cn0_dbhz - (isnan (ref_cn0_dbhz) ? e->cn0_dbhz : ref_cn0_dbhz))
               / 20.0);
-      a->syn[i] = dp_wfm_synth_create (WFM_SYNTH_DSSS, a->fs_gen[i], 0.0,
-                                       WFM_SYNTH_SNR_CLEAN, 1, e->seed,
+      a->syn[i] = dp_wfm_synth_create (DP_WFM_SYNTH_DSSS, a->fs_gen[i], 0.0,
+                                       DP_WFM_SYNTH_SNR_CLEAN, 1, e->seed,
                                        (int)a->spc[i], 15, 0, 0, 0.0);
       a->rc[i]  = dp_RateConverter_create (fs / a->fs_gen[i], 0);
       a->ch[i]  = dp_doppler_channel_create (
@@ -371,7 +371,7 @@ dp_air_init (dp_air_t *a, const dp_air_emitter_t *em, int k, double fs,
       if (!a->syn[i] || !a->rc[i] || !a->ch[i] || !a->buf[i]
           || dp_wfm_synth_set_dsss_cont (
                  a->syn[i], e->code, e->code_len, e->chip_rate / e->sym_rate,
-                 e->bits ? WFM_DSSS_DATA_BITS : WFM_DSSS_DATA_PRBS, e->bits,
+                 e->bits ? DP_WFM_DSSS_DATA_BITS : DP_WFM_DSSS_DATA_PRBS, e->bits,
                  e->bits ? e->n_bits : 0)
                  != 0)
         goto fail;
@@ -584,7 +584,7 @@ dp_air_chip_symbol_from (int64_t n, double cps, int64_t k)
 /**
  * The data symbol the synth sends on chip `n`, counted from its first chip:
  * the one whose edges enclose it, edge(k) <= n < edge(k + 1). The edges are
- * dp_wfm_dsss_cont_edge()'s, the clock on which wfm_synth_cont_dsss_chip()
+ * dp_wfm_dsss_cont_edge()'s, the clock on which dp_wfm_synth_cont_dsss_chip()
  * turns the data, so this has no division rule of its own. Pass the synth's
  * own `chips_per_symbol`: the same expression, computed again, may differ in
  * its last bit under -ffast-math, and at a tie that is another edge. The
@@ -652,9 +652,9 @@ dp_air_truth (const dp_air_t *a, int i, uint64_t k)
      is that phase over the carrier. */
   const double excess = e->track
                             ? dp_air_track_phase (e->track, t) / e->carrier_hz
-                            : doppler_channel_excess (ch, t);
+                            : dp_doppler_channel_excess (ch, t);
   o.car_cycles        = e->track ? dp_air_track_phase (e->track, t)
-                                 : doppler_channel_phase (ch, t);
+                                 : dp_doppler_channel_phase (ch, t);
   o.car_hz = e->track
                  ? dp_air_track_f (e->track, t)
                  : e->carrier_hz

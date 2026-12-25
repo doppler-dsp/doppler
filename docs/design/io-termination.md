@@ -421,7 +421,7 @@ became of it.
 - **A disk reader distinguishes "short read" from "end of capture"** —
     *built* ([#987](https://github.com/doppler-dsp/doppler/pull/987);
     [Ending a Capture §9](end-of-capture.md#9-what-is-built-and-what-is-proven)).
-    `wfm_follow_end_t` names the ending a follower reports. The third
+    `dp_wfm_follow_end_t` names the ending a follower reports. The third
     transport, and §1
     ranks its failure the subtlest of the three because it does not hang
     — it reports a clean finish on a truncated capture. Designed and built

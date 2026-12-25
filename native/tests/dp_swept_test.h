@@ -50,8 +50,8 @@ dp_swept_rotate (float _Complex *x, size_t n, double fs, double f_mid,
   if (swept)
     dp_wfm_synth_sweep_ends (fs, f_mid, rate, n, center, &f0, &f_end);
   dp_wfm_synth_state_t *s = dp_xnn (
-      dp_wfm_synth_create (swept ? WFM_SYNTH_CHIRP : WFM_SYNTH_TONE, fs, f0,
-                           WFM_SYNTH_SNR_CLEAN, 0, 1, 8, 7, 0, 0, f_end));
+      dp_wfm_synth_create (swept ? DP_WFM_SYNTH_CHIRP : DP_WFM_SYNTH_TONE, fs, f0,
+                           DP_WFM_SYNTH_SNR_CLEAN, 0, 1, 8, 7, 0, 0, f_end));
   if (swept)
     dp_wfm_synth_set_chirp_span (s, n);
   dp_wfm_synth_prod (s, x, n, x);

@@ -175,7 +175,7 @@ ______________________________________________________________________
 
 - **Streaming, with carried state**, matching the encoder: 3.3.2 fixes the
     output as one uninterrupted sequence, so a decoder that restarts per block
-    has the same defect the assembler had before it carried `conv_enc_t`.
+    has the same defect the assembler had before it carried `dp_conv_enc_t`.
 - **64 path metrics, a decision bit per state per time**, and a traceback
     window of `depth` (§4). Storage is `depth × 64` bits for the decisions —
     a few hundred bytes at depth 60, so the window is a fixed allocation
@@ -205,7 +205,7 @@ ______________________________________________________________________
     page does not claim a coding gain in dB.
 1. ~~**Whether `d_free = 10` is exhibited.**~~ **MEASURED**, and it is —
     `test_viterbi_core.c` §6d walks the trellis the DESCRIPTION defines
-    (`dp_conv_outputs` and `conv_next_state`) for the lightest path that leaves
+    (`dp_conv_outputs` and `dp_conv_next_state`) for the lightest path that leaves
     the all-zero state and returns to it, and reproduces the published free
     distance of three codes: **10** for CCSDS's (171,133) K = 7, 5 for the
     K = 3 (7,5), 6 for the K = 4 (15,17). The inversion is taken back out
@@ -295,7 +295,7 @@ ______________________________________________________________________
 
 A puncturing pattern deletes symbols from the mother code's output to raise
 its rate, and the decoder puts them back as erasures. It is held in
-`conv_code_t` beside the polynomials (`punct_period` and `punct_mask`), so the
+`dp_conv_code_t` beside the polynomials (`punct_period` and `punct_mask`), so the
 encoder and the decoder read one pattern and cannot disagree about it. Bit
 `i * n + j` of the mask says whether output `j` of input `i` of the period is
 transmitted. Both fields zero is the unpunctured code, and every input must

@@ -166,7 +166,7 @@ DP_THREAD_FN (producer, arg)
              + sinf (2.0f * (float)M_PI * (float)i / (float)n)
                    * (float _Complex)_Complex_I;
 
-  dp_push_t *ctx = dp_push_create (firehose_endpoint (), CF32);
+  dp_push_t *ctx = dp_push_create (firehose_endpoint (), DP_CF32);
   if (!ctx)
     {
       fputs ("bench_stream: push create failed\n", stderr);

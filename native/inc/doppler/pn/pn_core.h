@@ -7,7 +7,7 @@
  * Example:
  * @code
  * dp_pn_state_t *obj = dp_pn_create(96, 1, 7);
- * uint8_t y = pn_step(obj);
+ * uint8_t y = dp_pn_step(obj);
  * dp_pn_destroy(obj);
  * @endcode
  */
@@ -22,7 +22,7 @@ extern "C" {
 #endif
 
 /** LFSR realization: Galois (internal XOR) or Fibonacci (external XOR). */
-enum { PN_GALOIS = 0, PN_FIBONACCI = 1 };
+enum { DP_PN_GALOIS = 0, DP_PN_FIBONACCI = 1 };
 
 /**
  * @brief PN state.
@@ -38,8 +38,8 @@ typedef struct {
     uint64_t reg;      /**< Current LFSR register (running state); its LSB
                             is the next chip. The only serialized field. */
     uint64_t mask;     /**< (1 << length) - 1; all ones when length == 64. */
-    int kind;          /**< PN_GALOIS or PN_FIBONACCI; any other lfsr
-                            argument to create() becomes PN_GALOIS. */
+    int kind;          /**< DP_PN_GALOIS or DP_PN_FIBONACCI; any other lfsr
+                            argument to create() becomes DP_PN_GALOIS. */
     uint64_t fib_taps; /**< Fibonacci feedback taps (canonical polynomial
                             derived from @c poly, masked); 0 for Galois. */
     uint32_t topshift; /**< length - 1: the bit the Fibonacci feedback
@@ -58,7 +58,7 @@ typedef struct {
  * **A zero `poly` is not a polynomial.** dp_pn_create() takes the mask verbatim,
  * so `poly = 0` is a register with no feedback: it shifts out the seed and
  * then emits zeros forever. Every caller that lets a user say "default"
- * therefore resolves it as `poly ? poly : pn_mls_poly (n)` -- wfm_synth's
+ * therefore resolves it as `poly ? poly : dp_pn_mls_poly (n)` -- wfm_synth's
  * create does, wfm_frame's PN sequence kind does, and dp_pn_create_mls() is
  * that resolution as a constructor (the ``PN`` binding calls it). A caller
  * that forgets gets a constant field that still looks like a field.
@@ -71,7 +71,7 @@ typedef struct {
  *         2..64.
  */
 JM_FORCEINLINE uint64_t
-pn_mls_poly(uint32_t n)
+dp_pn_mls_poly(uint32_t n)
 {
     switch (n) {
     case 2: return 0x3u;
@@ -145,7 +145,7 @@ pn_mls_poly(uint32_t n)
  * @brief Non-zero when @p v fits a register of @p n bits: no bit at or above
  * bit @p n.
  *
- * The other half of the convention pn_mls_poly() states. dp_pn_create() and
+ * The other half of the convention dp_pn_mls_poly() states. dp_pn_create() and
  * dp_gold_create() MASK a poly, a tap set or a seed to the register, silently,
  * so a value with a bit above it is a different register from the one
  * written: `0x40` on a 5-bit register is no feedback at all, and a seed of 32
@@ -154,9 +154,9 @@ pn_mls_poly(uint32_t n)
  * the Field grammar (doppler#1624) and a source's `pn_poly` (doppler#1636).
  *
  * @code
- * pn_fits_register (0x12, 5);   // 1: x^5 + x^2 + 1's taps, inside 5 bits
- * pn_fits_register (0x40, 5);   // 0: bit 6, above the register
- * pn_fits_register (~0ull, 64); // 1: a 64-bit register holds every value
+ * dp_pn_fits_register (0x12, 5);   // 1: x^5 + x^2 + 1's taps, inside 5 bits
+ * dp_pn_fits_register (0x40, 5);   // 0: bit 6, above the register
+ * dp_pn_fits_register (~0ull, 64); // 1: a 64-bit register holds every value
  * @endcode
  *
  * @param v  Poly, tap set or seed to test.
@@ -164,7 +164,7 @@ pn_mls_poly(uint32_t n)
  * @return 1 when @p v has no bit at or above bit @p n, else 0.
  */
 JM_FORCEINLINE int
-pn_fits_register(uint64_t v, uint32_t n)
+dp_pn_fits_register(uint64_t v, uint32_t n)
 {
     return n >= 64u || (v >> n) == 0u;
 }
@@ -173,7 +173,7 @@ pn_fits_register(uint64_t v, uint32_t n)
  * @brief The bits of an @p n-bit register: what dp_pn_create() and
  * dp_gold_create() keep of a seed, a poly or a tap set. All ones at 64.
  *
- * A seed is refused when `(seed & pn_register_mask (n)) == 0`, not when
+ * A seed is refused when `(seed & dp_pn_register_mask (n)) == 0`, not when
  * `seed == 0`: 128 on a 7-bit register is non-zero and masks to the
  * all-zero register, the fixed point the rule exists to keep out
  * (doppler#1640). A wide seed that masks to non-zero -- 129 to 1 -- is
@@ -183,7 +183,7 @@ pn_fits_register(uint64_t v, uint32_t n)
  * @return `(1 << n) - 1`, or all ones when @p n >= 64.
  */
 JM_FORCEINLINE uint64_t
-pn_register_mask(uint32_t n)
+dp_pn_register_mask(uint32_t n)
 {
     return n >= 64u ? ~(uint64_t)0 : (((uint64_t)1 << n) - 1u);
 }
@@ -202,13 +202,13 @@ pn_register_mask(uint32_t n)
  *              is primitive for length=7, giving period 127. The Fibonacci
  *              taps are derived automatically so you only supply one value.
  * @param seed  Initial LFSR register state; must be non-zero WITHIN the
- *              register, `seed & pn_register_mask (length)` -- the all-zero
+ *              register, `seed & dp_pn_register_mask (length)` -- the all-zero
  *              state is a fixed point, and a seed that masks to it (128 on
  *              7 bits) is refused like 0. Default 1.
  * @param length  Register width in bits, 1..64. The sequence period is
  *              2^length - 1 for a primitive polynomial. Default 7.
- * @param lfsr  Realization: PN_GALOIS (0, default) or PN_FIBONACCI (1).
- *              Any other value selects PN_GALOIS.
+ * @param lfsr  Realization: DP_PN_GALOIS (0, default) or DP_PN_FIBONACCI (1).
+ *              Any other value selects DP_PN_GALOIS.
  * @return Heap-allocated state, or NULL if @p length is outside 1..64, the
  *         masked @p seed is zero, or allocation fails.
  * @note Caller must call dp_pn_destroy() when done.
@@ -241,12 +241,12 @@ dp_pn_state_t *dp_pn_create(uint64_t poly, uint64_t seed, uint32_t length, int l
  *              Fibonacci taps are derived automatically so you only supply
  *              one value.
  * @param seed  Initial LFSR register state; must be non-zero WITHIN the
- *              register, `seed & pn_register_mask (length)` -- the all-zero
+ *              register, `seed & dp_pn_register_mask (length)` -- the all-zero
  *              state is a fixed point, and a seed that masks to it (128 on
  *              7 bits) is refused like 0.
  * @param length  Register width in bits, 1..64. The sequence period is
  *              2^length - 1 for a primitive polynomial.
- * @param lfsr  Realization: PN_GALOIS (0, default) or PN_FIBONACCI (1).
+ * @param lfsr  Realization: DP_PN_GALOIS (0, default) or DP_PN_FIBONACCI (1).
  * @return Heap-allocated state, or NULL on a refused argument or allocation
  *         failure.
  * @note Caller must call dp_pn_destroy() when done. A width with no
@@ -303,9 +303,9 @@ void dp_pn_reset(dp_pn_state_t *state);
  * fib_taps / topshift are config restored by the constructor.
  * Envelope: [dp_state_hdr_t][u64 reg]. */
 /** @brief State-blob magic for PN (FourCC "PN__"). */
-#define PN_STATE_MAGIC DP_FOURCC('P', 'N', '_', '_')
+#define DP_PN_STATE_MAGIC DP_FOURCC('P', 'N', '_', '_')
 /** @brief State-blob layout version for PN. */
-#define PN_STATE_VERSION 1u
+#define DP_PN_STATE_VERSION 1u
 
 /**
  * @brief Serialized-state byte size.
@@ -352,10 +352,10 @@ int dp_pn_set_state(dp_pn_state_t *state, const void *blob);
  * @return Output chip: 0 or 1 (register LSB before the shift).
  */
 JM_FORCEINLINE uint8_t
-pn_step(dp_pn_state_t *state)
+dp_pn_step(dp_pn_state_t *state)
 {
     uint8_t bit = (uint8_t)(state->reg & 1u);
-    if (state->kind == PN_FIBONACCI) {
+    if (state->kind == DP_PN_FIBONACCI) {
         uint64_t fb = (uint64_t)__builtin_parityll(state->reg & state->fib_taps);
         state->reg = (state->reg >> 1) | (fb << state->topshift);
     } else {

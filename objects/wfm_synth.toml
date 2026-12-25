@@ -11,10 +11,10 @@ if (state->shaper) {
      * kernel dp_wfm_synth_steps() also drives, one output at a time, so step()
      * and the block path agree bit-for-bit (the resampler is block-boundary
      * invariant). Covers every shaped type — the symbol source is dispatched
-     * inside wfm_synth_next_symbol(). */
+     * inside dp_wfm_synth_next_symbol(). */
     float _Complex s1[1];
-    wfm_synth_shape(state, &sym, 1, s1);
-} else if (state->wtype == WFM_SYNTH_BITS || state->wtype == WFM_SYNTH_DSSS) {
+    dp_wfm_synth_shape(state, &sym, 1, s1);
+} else if (state->wtype == DP_WFM_SYNTH_BITS || state->wtype == DP_WFM_SYNTH_DSSS) {
     /* User bit pattern, oversampled sps and sent once: it never wraps, and
      * once it ends (with no refill source) the output is silence. The
      * symbol latch mirrors the PN path but sources bits from bits[bit_idx]
@@ -22,15 +22,15 @@ if (state->shaper) {
      * same machinery over the chip pattern set_dsss_chips() installed. */
     if (state->sym_pos == 0) {
         if (state->chips_per_symbol > 0.0) { /* continuous DSSS: lazy chip */
-            state->cur_re = wfm_synth_cont_dsss_chip(state);
+            state->cur_re = dp_wfm_synth_cont_dsss_chip(state);
             state->cur_im = 0.0f;
         } else if (state->bits && state->n_bits) {
             /* ONE bits->symbol map for every order, shared with
-             * wfm_synth_next_symbol() and dp_wfm_synth_steps(). Inlining it
+             * dp_wfm_synth_next_symbol() and dp_wfm_synth_steps(). Inlining it
              * here is what let the QPSK copy drift into a different label
-             * assignment than mpsk_constellation() -- see
-             * wfm_synth_bit_symbol(). */
-            float _Complex bs = wfm_synth_bit_symbol(state);
+             * assignment than dp_mpsk_constellation() -- see
+             * dp_wfm_synth_bit_symbol(). */
+            float _Complex bs = dp_wfm_synth_bit_symbol(state);
             state->cur_re     = crealf(bs);
             state->cur_im     = cimagf(bs);
         }
@@ -49,7 +49,7 @@ if (state->shaper) {
     }
     if (++state->sym_pos >= state->nsps)
         state->sym_pos = 0;
-} else if (state->wtype == WFM_SYNTH_SYMBOLS) {
+} else if (state->wtype == DP_WFM_SYNTH_SYMBOLS) {
     /* User complex-symbol stream: the symbol IS the constellation point (no
      * bit->symbol mapping), oversampled sps and cycled. Generalises every
      * modulation — pi/4-QPSK, QAM, custom — into "compute symbols, pass them".
@@ -71,22 +71,22 @@ if (state->shaper) {
     }
     if (++state->sym_pos >= state->nsps)
         state->sym_pos = 0;
-} else if (state->wtype == WFM_SYNTH_FRAMES) {
+} else if (state->wtype == DP_WFM_SYNTH_FRAMES) {
     /* A finished frame, played as it is: the helper draws the next one when
      * the cursor reaches the end, and silence follows the data's end. */
-    sym = wfm_synth_frame_ahead(state)
+    sym = dp_wfm_synth_frame_ahead(state)
               ? state->symbols[state->sym_read_idx++]
               : (0.0f + 0.0f * I);
-} else if (state->wtype >= WFM_SYNTH_PN && state->wtype <= WFM_SYNTH_QPSK) {
+} else if (state->wtype >= DP_WFM_SYNTH_PN && state->wtype <= DP_WFM_SYNTH_QPSK) {
     if (state->sym_pos == 0) {
-        if (state->wtype == WFM_SYNTH_QPSK) {
-            uint8_t b0 = pn_step(state->pn);
-            uint8_t b1 = pn_step(state->pn);
+        if (state->wtype == DP_WFM_SYNTH_QPSK) {
+            uint8_t b0 = dp_pn_step(state->pn);
+            uint8_t b1 = dp_pn_step(state->pn);
             const float s = 0.70710678118654752f;
             state->cur_re = b0 ? -s : s;
             state->cur_im = b1 ? -s : s;
         } else { /* pn or bpsk: +-1 */
-            uint8_t b = pn_step(state->pn);
+            uint8_t b = dp_pn_step(state->pn);
             state->cur_re = b ? -1.0f : 1.0f;
             state->cur_im = 0.0f;
         }
@@ -111,7 +111,7 @@ if (state->shaper) {
 float _Complex carrier = 1.0f + 0.0f * I;
 if (state->lo) {
     dp_lo_steps(state->lo, 1, &carrier, 1);
-} else if (state->wtype == WFM_SYNTH_CHIRP) {
+} else if (state->wtype == DP_WFM_SYNTH_CHIRP) {
     /* Sweeping carrier: f(n) = f0 + k*n (normalised cycles/sample), held at
      * f_end once the span is reached. Phase accumulates in cycles, wrapped to
      * [0,1) each step so the double keeps precision over a long sweep. The
@@ -135,7 +135,7 @@ create_impl = """
 obj->wtype = type;
 obj->nsps = (sps < 1) ? 1 : sps;
 obj->sym_pos = 0;
-obj->cur_re = (type == WFM_SYNTH_TONE || type == WFM_SYNTH_CHIRP) ? 1.0f : 0.0f;
+obj->cur_re = (type == DP_WFM_SYNTH_TONE || type == DP_WFM_SYNTH_CHIRP) ? 1.0f : 0.0f;
 obj->cur_im = 0.0f;
 obj->fir = NULL; /* RRC pulse-shaping FIR, attached via set_rrc() */
 
@@ -152,7 +152,7 @@ obj->chirp_span = 0;
 
 /* LO carrier for everything but pure noise (freq is Hz → cycles/sample).
  * Chirp synthesises its own swept carrier, so it never builds a static LO. */
-if (type != WFM_SYNTH_NOISE && type != WFM_SYNTH_CHIRP && freq != 0.0) {
+if (type != DP_WFM_SYNTH_NOISE && type != DP_WFM_SYNTH_CHIRP && freq != 0.0) {
     obj->lo = dp_lo_create(fs != 0.0 ? freq / fs : 0.0);
     if (!obj->lo) {
         free(obj);
@@ -172,8 +172,8 @@ obj->sym_read_idx = 0;
 obj->bit_mod = 1; /* default bpsk; overridden by set_bits */
 
 /* PN chip/data source for pn/bpsk/qpsk; poly 0 → MLS poly for the length */
-if (type >= WFM_SYNTH_PN && type <= WFM_SYNTH_QPSK) {
-    uint64_t poly = pn_poly ? pn_poly : wfm_synth_mls_poly((uint32_t)pn_length);
+if (type >= DP_WFM_SYNTH_PN && type <= DP_WFM_SYNTH_QPSK) {
+    uint64_t poly = pn_poly ? pn_poly : dp_wfm_synth_mls_poly((uint32_t)pn_length);
     if (poly == 0) { /* no MLS table entry for this length */
         if (obj->lo)
             dp_lo_destroy(obj->lo);
@@ -191,24 +191,24 @@ if (type >= WFM_SYNTH_PN && type <= WFM_SYNTH_QPSK) {
 
 /* AWGN at the resolved SNR. snr_mode: 0 auto, 1 fs, 2 ebno, 3 esno.
  * Noise only when requested: type=noise always; else only when
- * snr < WFM_SYNTH_SNR_CLEAN (a clean waveform skips AWGN entirely). */
-int want_noise = (type == WFM_SYNTH_NOISE) || (snr < WFM_SYNTH_SNR_CLEAN);
-if (type == WFM_SYNTH_NOISE) {
+ * snr < DP_WFM_SYNTH_SNR_CLEAN (a clean waveform skips AWGN entirely). */
+int want_noise = (type == DP_WFM_SYNTH_NOISE) || (snr < DP_WFM_SYNTH_SNR_CLEAN);
+if (type == DP_WFM_SYNTH_NOISE) {
     obj->awgn = dp_awgn_create((uint64_t)seed, (float)(1.0 / 1.4142135623730951));
-} else if (snr < WFM_SYNTH_SNR_CLEAN) {
+} else if (snr < DP_WFM_SYNTH_SNR_CLEAN) {
     int mode = snr_mode;
     if (mode == 0)
         /* *psk → esno; tone/pn/chirp/bits → fs. DSSS stays fs HERE and is
            pre-referred by the composer instead: its Es spans one DATA symbol,
            and the codes that set the spreading factor attach after create(),
            so this is the best that can be said at this point. */
-        mode = (type == WFM_SYNTH_BPSK || type == WFM_SYNTH_QPSK) ? 3 : 1;
-    /* The conversion itself is wfm_synth_snr_over_fs() — shared with the
+        mode = (type == DP_WFM_SYNTH_BPSK || type == DP_WFM_SYNTH_QPSK) ? 3 : 1;
+    /* The conversion itself is dp_wfm_synth_snr_over_fs() — shared with the
        composer's per-segment noise floor and with the Plan stimulus engine, so
        a bundled noisy source and a resolved one cannot place different noise
        for the same requested SNR. Only the auto mapping above and the span
        below are ours; both legitimately differ per caller. */
-    double snr_fs = wfm_synth_snr_over_fs(mode, wfm_synth_bps(type),
+    double snr_fs = dp_wfm_synth_snr_over_fs(mode, dp_wfm_synth_bps(type),
                                           (double)obj->nsps, snr);
     float amp = sqrtf(1.0f / (2.0f * powf(10.0f, (float)snr_fs / 10.0f)));
     obj->awgn = dp_awgn_create((uint64_t)seed, amp);
@@ -224,8 +224,8 @@ if (want_noise && !obj->awgn) {
 """
 reset_impl = """
 state->sym_pos = 0;
-state->cur_re = (state->wtype == WFM_SYNTH_TONE
-                || state->wtype == WFM_SYNTH_CHIRP)
+state->cur_re = (state->wtype == DP_WFM_SYNTH_TONE
+                || state->wtype == DP_WFM_SYNTH_CHIRP)
                    ? 1.0f
                    : 0.0f;
 state->cur_im = 0.0f;
@@ -378,9 +378,9 @@ doc = 'The waveform. For `bits` attach the pattern with set_bits(), for `symbols
 [[wfm_synth.init_params]]
 name = "fs"
 type = "double"
-# WFM_SYNTH_FS_DEFAULT (wfm_synth_core.h), which the ofdm rule
+# DP_WFM_SYNTH_FS_DEFAULT (wfm_synth_core.h), which the ofdm rule
 # (dp_wfm_source_fs) reads as unset: one constant for both.
-default_raw = "WFM_SYNTH_FS_DEFAULT"
+default_raw = "DP_WFM_SYNTH_FS_DEFAULT"
 doc = "Sample rate in Hz. The default is 1.0, so `freq` is in cycles per sample; pass `fs` to give `freq` in Hz. A `Synth` refuses a frequency past half of `fs` when it renders. For type ofdm the default is read as unset and becomes the bandwidth, which `fs` then reads back."
 
 [[wfm_synth.init_params]]
@@ -554,7 +554,7 @@ pattern : array_like
 modulation : int, default 1
     Bits per symbol: 0 = none (0/1 amplitude), 1 = bpsk, 2 = qpsk,
     3 = 8psk. A PSK symbol's bits are read MSB-first as a Gray label
-    into the library's ``mpsk_constellation`` mapping.
+    into the library's ``dp_mpsk_constellation`` mapping.
 
 Raises
 ------

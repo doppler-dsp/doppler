@@ -69,7 +69,7 @@ class Resampler:
         x : npt.NDArray[np.complex64]
             CF32 input samples.
         out : npt.NDArray[np.complex64] | None
-            Output buffer; must hold at least RESAMPLER_MAX_OUT samples.
+            Output buffer; must hold at least DP_RESAMPLER_MAX_OUT samples.
 
         Returns
         -------
@@ -96,7 +96,7 @@ class Resampler:
         Returns
         -------
         int
-            Always RESAMPLER_MAX_OUT.
+            Always DP_RESAMPLER_MAX_OUT.
         """
 
     def execute_ctrl(
@@ -120,7 +120,7 @@ class Resampler:
             Anything numpy can safely widen to float64 is accepted (float32, a
             plain list); a complex array is refused rather than truncated.
         out : npt.NDArray[np.complex64] | None
-            Output buffer; must hold at least RESAMPLER_MAX_OUT samples.
+            Output buffer; must hold at least DP_RESAMPLER_MAX_OUT samples.
 
         Returns
         -------
@@ -159,7 +159,7 @@ class Resampler:
         Returns
         -------
         int
-            Always RESAMPLER_MAX_OUT.
+            Always DP_RESAMPLER_MAX_OUT.
         """
 
     def execute_ctrl_pair(
@@ -859,8 +859,8 @@ class CIC:
     struct on the heap and pre-computes the normalisation right-shift (CIC_N *
     log2(R) bits). All integrator and comb accumulators are zeroed; the first
     output arrives after R input samples. Returns NULL for invalid R or OOM.
-    The filter is built at CIC_PRECISION_DEFAULT with that precision's
-    headroom, so its input is bounded at CIC_PAPR_WIDE (dp_cic_set_precision(),
+    The filter is built at DP_CIC_PRECISION_DEFAULT with that precision's
+    headroom, so its input is bounded at DP_CIC_PAPR_WIDE (dp_cic_set_precision(),
     dp_cic_set_headroom_bits()). A component at or beyond it is clipped at the
     boundary before any filtering; the sample stream gives no sign of it, so
     check the sticky clipped flag. Unlike doppler's floating-point blocks this
@@ -869,7 +869,7 @@ class CIC:
     Parameters
     ----------
     R : int, default 16
-        Decimation ratio. Must be a power of two from 2 to CIC_R_MAX. Returns
+        Decimation ratio. Must be a power of two from 2 to DP_CIC_R_MAX. Returns
         NULL for R=0, non-power-of-two, or a ratio above that cap.
 
     Examples
@@ -904,7 +904,7 @@ class CIC:
         Recomputes the normalisation shift (CIC_N * log2(R)) and zeros all
         accumulators so the filter behaves exactly like a freshly created one
         with the new R. Silently ignores R values that are not a power-of-two
-        in `[2, 2048]` (`CIC_R_MAX`) — the state is left unchanged in that
+        in `[2, 2048]` (`DP_CIC_R_MAX`) — the state is left unchanged in that
         case.
 
         Parameters
@@ -1047,7 +1047,7 @@ class CIC:
 
     @property
     def R(self) -> int:
-        """Decimation ratio, a power of two in `[2, CIC_R_MAX]`; config, set by
+        """Decimation ratio, a power of two in `[2, DP_CIC_R_MAX]`; config, set by
         create and dp_cic_reconfigure().
         """
 
@@ -1082,7 +1082,7 @@ class CIC:
         headroom doubles `step`. Setting `precision` puts it back to that
         precision's own (1 at 16, 2 at 32 and 64). Setting it resets the
         filter. Raises ValueError, changing nothing, outside 0 to
-        CIC_HEADROOM_BITS_MAX.
+        DP_CIC_HEADROOM_BITS_MAX.
 
         Raises
         ------
@@ -1090,7 +1090,7 @@ class CIC:
             On assignment, if ``dp_cic_set_headroom_bits`` refuses the value by
             returning non-zero. The exception message is ``CIC: headroom_bits
             is outside what dp_cic_headroom_bits_ok() accepts (0 to
-            CIC_HEADROOM_BITS_MAX)``, with the return code appended.
+            DP_CIC_HEADROOM_BITS_MAX)``, with the return code appended.
         """
     @headroom_bits.setter
     def headroom_bits(self, value: int) -> None: ...
@@ -1516,7 +1516,7 @@ class RateConverter:
         `full_scale` is 2**cic_headroom_bits when the plan has a CIC, and
         `step` doubles with each bit. Setting `cic_precision` puts it back to
         that precision's own. Setting it resets the converter. Raises
-        ValueError, changing nothing, outside 0 to CIC_HEADROOM_BITS_MAX.
+        ValueError, changing nothing, outside 0 to DP_CIC_HEADROOM_BITS_MAX.
 
         Raises
         ------
@@ -1524,7 +1524,7 @@ class RateConverter:
             On assignment, if ``dp_RateConverter_set_cic_headroom_bits``
             refuses the value by returning non-zero. The exception message is
             ``RateConverter: cic_headroom_bits is outside what
-            dp_cic_headroom_bits_ok() accepts (0 to CIC_HEADROOM_BITS_MAX)``,
+            dp_cic_headroom_bits_ok() accepts (0 to DP_CIC_HEADROOM_BITS_MAX)``,
             with the return code appended.
         """
     @cic_headroom_bits.setter
@@ -1647,7 +1647,7 @@ class MatchedRateConverter:
         matched filter has a symbol duration, and the planner still knows
         nothing of symbols.
     num_phases : int, default 1024
-        Terminal-stage arms; a power of two from 2 to RESAMP_MAX_PHASES (2^32),
+        Terminal-stage arms; a power of two from 2 to DP_RESAMP_MAX_PHASES (2^32),
         the most the terminal resampler's 32-bit phase word can address. Sets
         the fractional timing resolution to `1/num_phases` of an output period.
     arms : Literal["sampled", "symbol", "unit_noise"], default "sampled"
@@ -2010,7 +2010,7 @@ class MatchedRateConverter:
         `full_scale` is 2**cic_headroom_bits when the plan has a CIC, and
         `step` doubles with each bit. Setting `cic_precision` puts it back to
         that precision's own. Setting it resets the converter. Raises
-        ValueError, changing nothing, outside 0 to CIC_HEADROOM_BITS_MAX.
+        ValueError, changing nothing, outside 0 to DP_CIC_HEADROOM_BITS_MAX.
 
         Raises
         ------
@@ -2018,7 +2018,7 @@ class MatchedRateConverter:
             On assignment, if ``dp_RateConverter_set_cic_headroom_bits``
             refuses the value by returning non-zero. The exception message is
             ``RateConverter: cic_headroom_bits is outside what
-            dp_cic_headroom_bits_ok() accepts (0 to CIC_HEADROOM_BITS_MAX)``,
+            dp_cic_headroom_bits_ok() accepts (0 to DP_CIC_HEADROOM_BITS_MAX)``,
             with the return code appended.
         """
     @cic_headroom_bits.setter
@@ -2153,7 +2153,7 @@ class Farrow:
         delay-line filling transient and should be discarded. Because the
         offset is held constant this is the open-loop use of the interpolator —
         a timing loop instead steers mu per sample via
-        farrow_push()/farrow_eval().
+        dp_farrow_push()/dp_farrow_eval().
 
         Parameters
         ----------

@@ -297,8 +297,8 @@ static const char *const _enum_17_AsyncDsssReceiver_async_dsss_rx_state[] = {
   "searching", "refining", "tracking", "idle", "lost", NULL,
 };
 static const int _enumval_17_AsyncDsssReceiver_async_dsss_rx_state[] = {
-  ASYNC_DSSS_RX_SEARCHING, ASYNC_DSSS_RX_REFINING, ASYNC_DSSS_RX_TRACKING,
-  ASYNC_DSSS_RX_IDLE,      ASYNC_DSSS_RX_LOST,
+  DP_ASYNC_DSSS_RX_SEARCHING, DP_ASYNC_DSSS_RX_REFINING, DP_ASYNC_DSSS_RX_TRACKING,
+  DP_ASYNC_DSSS_RX_IDLE,      DP_ASYNC_DSSS_RX_LOST,
 };
 static inline const char *
 _enumstr_17_AsyncDsssReceiver_async_dsss_rx_state (long v)
@@ -642,7 +642,7 @@ AsyncDsssReceiverObj_status (AsyncDsssReceiverObject *self,
       PyErr_SetString (PyExc_RuntimeError, "destroyed");
       return NULL;
     }
-  async_dsss_receiver_status_t _r
+  dp_async_dsss_receiver_status_t _r
       = dp_async_dsss_receiver_status (self->handle);
   PyObject *_o = PyStructSequence_New (AsyncDsssReceiverObj_status_type);
   if (!_o)

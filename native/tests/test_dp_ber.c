@@ -36,13 +36,13 @@ static void
 build (float _Complex *rx, size_t n_rx, const uint8_t *truth, size_t n_truth,
        int m, long lag, double phase, double sigma, uint64_t *st)
 {
-  double phi0 = mpsk_phi0 (m);
+  double phi0 = dp_mpsk_phi0 (m);
   for (size_t i = 0; i < n_rx; i++)
     {
       long   t  = (long)i + lag;
       double th = phase;
       if (t >= 0 && (size_t)t < n_truth)
-        th += 2.0 * MPSK_PI * (double)truth[t] / (double)m + phi0;
+        th += 2.0 * DP_MPSK_PI * (double)truth[t] / (double)m + phi0;
       /* Sequenced. Two calls in one expression are INDETERMINATELY
          sequenced (C11 6.5.2.2p10) — not UB, but the order is the
          compiler's, and gcc and clang genuinely differ here: gcc evaluates
@@ -284,10 +284,10 @@ test_sync_resolves (void)
           DP_CHECK (sy.ok);
           DP_CHECK (sy.lag == lags[li]);
           d = sy.phase - phases[pi];
-          while (d > MPSK_PI)
-            d -= 2.0 * MPSK_PI;
-          while (d < -MPSK_PI)
-            d += 2.0 * MPSK_PI;
+          while (d > DP_MPSK_PI)
+            d -= 2.0 * DP_MPSK_PI;
+          while (d < -DP_MPSK_PI)
+            d += 2.0 * DP_MPSK_PI;
           DP_CHECK_NEAR (d, 0.0, 0.05);
           DP_CHECK (sy.margin_db > 6.0);
           DP_CHECK (!sy.saturated);
@@ -434,8 +434,8 @@ _clean_replay_aligns (const uint8_t *truth, size_t n_truth, int m, size_t t)
     return 0;
   for (size_t i = 0; i < b - a; i++)
     rep[i]
-        = cexpf (I * (float)(2.0 * M_PI * truth[a + i] / m + mpsk_phi0 (m)));
-  const ber_align_t al
+        = cexpf (I * (float)(2.0 * M_PI * truth[a + i] / m + dp_mpsk_phi0 (m)));
+  const dp_ber_align_t al
       = dp_ber_align_detect (rep, b - a, truth + a, b - a, m, t - a, n, 0,
                              (int)DP_BER_LAG_SPAN, DP_BER_SYNC_PFA);
   return al.ok && al.lag == 0;
@@ -733,8 +733,8 @@ test_score_counts_exactly (void)
     {
       size_t i  = 1200 + (size_t)k * 13;
       long   t  = (long)i + 5;
-      double th = 0.4 + mpsk_phi0 (m)
-                  + 2.0 * MPSK_PI * (double)((truth[t] + 1) % m) / (double)m;
+      double th = 0.4 + dp_mpsk_phi0 (m)
+                  + 2.0 * DP_MPSK_PI * (double)((truth[t] + 1) % m) / (double)m;
       rx[i]     = (float)cos (th) + (float)sin (th) * I;
     }
 
@@ -783,7 +783,7 @@ test_score_counts_exactly (void)
     dp_ber_t      bad;
     dp_ber_sync_t wrong = sy;
     double        rate;
-    wrong.phase = sy.phase + MPSK_PI / 2.0;
+    wrong.phase = sy.phase + DP_MPSK_PI / 2.0;
     dp_ber_init (&bad, m, 200);
     dp_ber_score (&bad, rx, 1000, NSYM, truth, NSYM, NULL, &wrong);
     rate = (double)bad.errors / (double)bad.symbols;

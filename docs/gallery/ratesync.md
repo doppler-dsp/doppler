@@ -179,9 +179,9 @@ int main(void)
     /* 17.33389 samples/symbol -- a free-running ADC clock against the
        symbol clock -- RRC beta 0.35 span 8, m = 2 outputs/symbol, a
        1024-arm bank, bn 0.01, zeta 0.707, blind Gardner detector. */
-    dp_ratesync_state_t *rs = dp_ratesync_create(17.33389, RATESYNC_PULSE_RRC,
+    dp_ratesync_state_t *rs = dp_ratesync_create(17.33389, DP_RATESYNC_PULSE_RRC,
                                            0.35, 8, 2, 1024, 0.01, 0.707,
-                                           RATESYNC_TED_GARDNER);
+                                           DP_RATESYNC_TED_GARDNER);
     if (!rs)
         return 1;
 
@@ -194,7 +194,7 @@ int main(void)
     float complex sym;
     long got = 0;
     for (int i = 0; i < 4096; i++)
-        if (ratesync_step(rs, x[i], &sym))
+        if (dp_ratesync_step(rs, x[i], &sym))
             got++;
 
     printf("%ld symbols, rate %.5f, locked %d\n", got,

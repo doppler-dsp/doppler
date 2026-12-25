@@ -14,7 +14,7 @@ import pytest
 
 from doppler.track import LoopFilter, StateFilter
 
-# The bound on bn*t the object accepts (header: STATE_FILTER_BNT_MAX).
+# The bound on bn*t the object accepts (header: DP_STATE_FILTER_BNT_MAX).
 BNT_MAX = 0.12
 
 

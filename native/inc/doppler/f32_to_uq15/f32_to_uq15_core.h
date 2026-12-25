@@ -187,9 +187,9 @@ void dp_f32_to_uq15_steps(
  * Whole-struct POD snapshot (pointer-free); the sticky clip flag resumes exactly into an
  * identically-built instance. */
 /** @brief Blob magic ("FU15") that dp_f32_to_uq15_set_state() requires. */
-#define F32_TO_UQ15_STATE_MAGIC DP_FOURCC ('F','U','1','5')
+#define DP_F32_TO_UQ15_STATE_MAGIC DP_FOURCC ('F','U','1','5')
 /** @brief Blob layout version; a blob of any other version is rejected. */
-#define F32_TO_UQ15_STATE_VERSION 1u
+#define DP_F32_TO_UQ15_STATE_VERSION 1u
 /**
  * @brief Size in bytes of the blob dp_f32_to_uq15_get_state() writes.
  * @param state  Must be non-NULL (its contents do not affect the size).

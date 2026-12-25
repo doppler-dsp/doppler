@@ -45,7 +45,7 @@ cascade is rebuilt transparently whenever `rate` is changed.
 | D ≥ 8, non-power-of-2   | `CIC(R*) → Resampler(R*/D)`             |
 | 2 ≤ D < 8, non-integer  | `Resampler(rate)`                       |
 
-where R\* = nearest power-of-two to D, capped at 2048 (`CIC_R_MAX`).
+where R\* = nearest power-of-two to D, capped at 2048 (`DP_CIC_R_MAX`).
 
 ```python
 from doppler.resample import RateConverter

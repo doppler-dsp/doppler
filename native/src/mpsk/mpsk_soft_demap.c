@@ -14,17 +14,17 @@ void
 dp_mpsk_soft_demap (const float _Complex *x, size_t x_len, float *llr,
                     size_t llr_len, int m, float n0)
 {
-  const int nb = mpsk_bps (m);
+  const int nb = dp_mpsk_bps (m);
   if (nb == 0 || n0 <= 0.0f || llr_len < x_len * (size_t)nb)
     return;
 
-  /* The constellation ONCE per call, not per symbol. mpsk_constellation is a
+  /* The constellation ONCE per call, not per symbol. dp_mpsk_constellation is a
      cos/sin pair per point, which is why this function is the array face and
      there is no inline per-symbol twin -- a caller looping symbols would pay
      for the grid on every one of them. */
   float _Complex pts[8];
   for (int g = 0; g < m; g++)
-    pts[g] = mpsk_constellation ((unsigned)g, m);
+    pts[g] = dp_mpsk_constellation ((unsigned)g, m);
 
   for (size_t i = 0; i < x_len; i++)
     {

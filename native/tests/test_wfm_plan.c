@@ -28,7 +28,7 @@
 static char *
 scene_json (double qpsk_snr, double qpsk_level, double tone_level)
 {
-  wfm_source_t  qpsk   = { .type      = 4, /* WFM_SYNTH_QPSK */
+  dp_wfm_source_t  qpsk   = { .type      = 4, /* DP_WFM_SYNTH_QPSK */
                            .freq      = 0.0,
                            .snr       = qpsk_snr,
                            .snr_mode  = 0,
@@ -36,7 +36,7 @@ scene_json (double qpsk_snr, double qpsk_level, double tone_level)
                            .sps       = 8,
                            .pn_length = 7,
                            .level     = qpsk_level };
-  wfm_source_t  tone   = { .type      = 0, /* WFM_SYNTH_TONE */
+  dp_wfm_source_t  tone   = { .type      = 0, /* DP_WFM_SYNTH_TONE */
                            .freq      = 1e5,
                            .snr       = 100.0, /* clean */
                            .snr_mode  = 0,
@@ -44,8 +44,8 @@ scene_json (double qpsk_snr, double qpsk_level, double tone_level)
                            .sps       = 8,
                            .pn_length = 7,
                            .level     = tone_level };
-  wfm_source_t  two[2] = { qpsk, tone };
-  wfm_segment_t seg    = { .sources     = two,
+  dp_wfm_source_t  two[2] = { qpsk, tone };
+  dp_wfm_segment_t seg    = { .sources     = two,
                            .n_sources   = 2,
                            .fs          = 1e6,
                            .num_samples = L,
@@ -92,7 +92,7 @@ any_diff (const float _Complex *a, const float _Complex *b)
 static int
 test_parallel_build_bit_exact (void)
 {
-  wfm_source_t src[NPAR_SRC];
+  dp_wfm_source_t src[NPAR_SRC];
   memset (src, 0, sizeof src);
   for (unsigned k = 0; k < NPAR_SRC; k++)
     {
@@ -107,7 +107,7 @@ test_parallel_build_bit_exact (void)
       src[k].pn_length = 7;
       src[k].level     = -3.0 * (double)(k % 4);
     }
-  wfm_segment_t seg  = { .sources     = src,
+  dp_wfm_segment_t seg  = { .sources     = src,
                          .n_sources   = NPAR_SRC,
                          .fs          = 1e6,
                          .num_samples = NPAR_LEN,
@@ -135,7 +135,7 @@ test_parallel_build_bit_exact (void)
   DP_REQUIRE_MSG (total == NPAR_LEN, "par: compose length");
 
   /* Parallel prepare (fans the 12 source builds across cores) + baseline. */
-  wfm_plan_t *p = dp_wfm_plan_prepare (json);
+  dp_wfm_plan_t *p = dp_wfm_plan_prepare (json);
   DP_REQUIRE_MSG (p, "par: prepare (parallel build)");
   DP_REQUIRE_MSG (dp_wfm_plan_n_sources (p) == NPAR_SRC, "par: n_sources");
   DP_REQUIRE_MSG (dp_wfm_plan_render (p, "{}", got) == NPAR_LEN,
@@ -170,7 +170,7 @@ test_noise_anchor_position (void)
 
   for (unsigned a = 0; a < ANCHOR_POS; a++)
     {
-      wfm_source_t src[ANCHOR_POS];
+      dp_wfm_source_t src[ANCHOR_POS];
       for (unsigned k = 0; k < ANCHOR_POS; k++)
         {
           memset (&src[k], 0, sizeof src[k]);
@@ -182,7 +182,7 @@ test_noise_anchor_position (void)
           src[k].pn_length = 7;
           src[k].level     = (k == a) ? 0.0 : -6.0;
         }
-      wfm_segment_t seg  = { .sources     = src,
+      dp_wfm_segment_t seg  = { .sources     = src,
                              .n_sources   = ANCHOR_POS,
                              .fs          = 1e6,
                              .num_samples = L,
@@ -192,7 +192,7 @@ test_noise_anchor_position (void)
       DP_REQUIRE_MSG (compose_collect (json, ref) == L,
                       "anchor: compose length");
 
-      wfm_plan_t *p = dp_wfm_plan_prepare (json);
+      dp_wfm_plan_t *p = dp_wfm_plan_prepare (json);
       DP_REQUIRE_MSG (p, "anchor: prepare");
       DP_REQUIRE_MSG (dp_wfm_plan_render (p, "{}", got) == L,
                       "anchor: render baseline");
@@ -230,7 +230,7 @@ test_noise_anchor_position (void)
 #define BG_LEN (WFM_PLAN_FOLD_SPLIT_MIN_SAMPLES + 4464u)
 
 static void
-fill_src (wfm_source_t *s, unsigned k, int background)
+fill_src (dp_wfm_source_t *s, unsigned k, int background)
 {
   memset (s, 0, sizeof *s);
   s->type       = (k % 3 == 0) ? 0 : (k % 3 == 1) ? 4 : 3; /* tone/qpsk/bpsk */
@@ -280,7 +280,7 @@ compose_n (const char *json, float _Complex *out, size_t n)
 /* A FRAMED scene must render through a Plan exactly as it composes
  * (doppler#1158).
  *
- * The Plan's noise-source copy used to retain `wfm_source_t.frame`, which is
+ * The Plan's noise-source copy used to retain `dp_wfm_source_t.frame`, which is
  * borrowed from segments plan_build() destroys on its way out. The freed
  * description then failed layout, build_gap_synth() returned NULL, and
  * materialize() skipped EVERY noise draw — so a framed scene came back clean
@@ -313,7 +313,7 @@ test_framed_scene_matches_compose (void)
   float _Complex *ref = malloc (n * sizeof *ref);
   float _Complex *got = malloc (n * sizeof *got);
   int             rc  = 1;
-  wfm_plan_t     *p   = NULL;
+  dp_wfm_plan_t     *p   = NULL;
   DP_REQUIRE_MSG (ref && got, "alloc framed buffers");
 
   p = dp_wfm_plan_prepare (json);
@@ -349,11 +349,11 @@ test_framed_scene_matches_compose (void)
 static int
 test_background_fold (void)
 {
-  wfm_source_t src[BG_N + FG_N];
+  dp_wfm_source_t src[BG_N + FG_N];
   for (unsigned k = 0; k < BG_N + FG_N; k++)
     fill_src (&src[k], k, k < BG_N);
 
-  wfm_segment_t seg  = { .sources     = src,
+  dp_wfm_segment_t seg  = { .sources     = src,
                          .n_sources   = BG_N + FG_N,
                          .fs          = 1e6,
                          .num_samples = BG_LEN,
@@ -362,16 +362,16 @@ test_background_fold (void)
   DP_REQUIRE_MSG (json, "bg: spec_to_json");
 
   /* The same scene with the flag cleared: same samples, BG_N + FG_N slots. */
-  wfm_source_t flat[BG_N + FG_N];
+  dp_wfm_source_t flat[BG_N + FG_N];
   for (unsigned k = 0; k < BG_N + FG_N; k++)
     fill_src (&flat[k], k, 0);
-  wfm_segment_t fseg = seg;
+  dp_wfm_segment_t fseg = seg;
   fseg.sources       = flat;
   char *fjson        = dp_wfm_spec_to_json (&fseg, 1, 0, 0, 0, 0.0);
   DP_REQUIRE_MSG (fjson, "bg: flat spec_to_json");
 
   /* Foreground only — the reference for disabling the whole background. */
-  wfm_segment_t gseg = seg;
+  dp_wfm_segment_t gseg = seg;
   gseg.sources       = flat + BG_N;
   gseg.n_sources     = FG_N;
   char *gjson        = dp_wfm_spec_to_json (&gseg, 1, 0, 0, 0, 0.0);
@@ -387,13 +387,13 @@ test_background_fold (void)
   DP_REQUIRE_MSG (compose_n (json, ref, BG_LEN) == BG_LEN,
                   "bg: compose length");
 
-  wfm_plan_t *p = dp_wfm_plan_prepare (json);
+  dp_wfm_plan_t *p = dp_wfm_plan_prepare (json);
   DP_REQUIRE_MSG (p, "bg: prepare");
 
   /* The whole point: BG_N sources collapse to one overridable slot. */
   DP_REQUIRE_MSG (dp_wfm_plan_n_sources (p) == 1u + FG_N,
                   "BG: n_sources == 1 + FG_N");
-  wfm_plan_t *pf = dp_wfm_plan_prepare (fjson);
+  dp_wfm_plan_t *pf = dp_wfm_plan_prepare (fjson);
   DP_REQUIRE_MSG (pf && dp_wfm_plan_n_sources (pf) == BG_N + FG_N,
                   "bg: unfolded scene keeps a slot per source");
 
@@ -460,12 +460,12 @@ test_background_fold (void)
 static int
 test_background_must_be_prefix (void)
 {
-  wfm_source_t src[3];
+  dp_wfm_source_t src[3];
   fill_src (&src[0], 0, 1);
   fill_src (&src[1], 1, 0);
   fill_src (&src[2], 2, 1); /* behind a foreground source */
 
-  wfm_segment_t seg  = { .sources     = src,
+  dp_wfm_segment_t seg  = { .sources     = src,
                          .n_sources   = 3,
                          .fs          = 1e6,
                          .num_samples = L,
@@ -485,12 +485,12 @@ test_background_must_be_prefix (void)
 static int
 test_background_bundled_is_not_folded (void)
 {
-  wfm_source_t solo;
+  dp_wfm_source_t solo;
   fill_src (&solo, 1, 1); /* qpsk, background=1 */
   solo.snr   = 9.0;       /* real snr -> bundled */
   solo.level = -3.0;
 
-  wfm_segment_t seg  = { .sources     = &solo,
+  dp_wfm_segment_t seg  = { .sources     = &solo,
                          .n_sources   = 1,
                          .fs          = 1e6,
                          .num_samples = L,
@@ -504,7 +504,7 @@ test_background_bundled_is_not_folded (void)
   DP_REQUIRE_MSG (ref && got, "bundled-bg: alloc");
   DP_REQUIRE_MSG (compose_n (json, ref, L) == L, "bundled-bg: compose length");
 
-  wfm_plan_t *p = dp_wfm_plan_prepare (json);
+  dp_wfm_plan_t *p = dp_wfm_plan_prepare (json);
   DP_REQUIRE_MSG (p, "bundled-bg: prepare");
   DP_REQUIRE_MSG (dp_wfm_plan_n_sources (p) == 1,
                   "bundled-bg: still one slot");
@@ -542,36 +542,36 @@ data_scene_matches_compose (int shared)
   static const uint8_t bits[16]
       = { 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 0, 1, 1, 0, 1 };
   static const uint8_t fill[2] = { 0, 1 };
-  wfm_source_t         src[2]  = { { 0 }, { 0 } };
-  src[0].type                  = WFM_SYNTH_BPSK;
+  dp_wfm_source_t         src[2]  = { { 0 }, { 0 } };
+  src[0].type                  = DP_WFM_SYNTH_BPSK;
   src[0].sps                   = 4;
   src[0].snr                   = shared ? 100.0 : 12.0;
   src[0].seed                  = 7;
   src[0].pn_length             = 7;
-  src[0].data                  = (wfm_seq_t){ .kind = WFM_SEQ_LITERAL,
+  src[0].data                  = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
                                               .bits = bits,
                                               .len  = sizeof bits };
   src[0].data_len = 6; /* 3 frames, the last one padded from the fill */
-  src[0].fill     = (wfm_seq_t){ .kind = WFM_SEQ_LITERAL,
+  src[0].fill     = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
                                  .bits = fill,
                                  .len  = sizeof fill };
   /* Each frame ends in a CRC-16 over its chunk: a frame DESCRIPTION,
      [data:6 | crc16], since a source carries no CRC of its own. Borrowed, so
      it lives until the scene has been serialized. */
-  wfm_frame_desc_t frame;
+  dp_wfm_frame_desc_t frame;
   DP_REQUIRE (dp_wfm_source_common_frame (&src[0], NULL, 1, &frame) == 0);
   src[0].frame = &frame;
-  src[1].type  = WFM_SYNTH_NOISE;
+  src[1].type  = DP_WFM_SYNTH_NOISE;
   src[1].snr   = 100.0;
   src[1].seed  = 7;
   src[1].level = -20.0;
-  wfm_segment_t seg
+  dp_wfm_segment_t seg
       = { .sources = src, .n_sources = shared ? 2u : 1u, .fs = 1e6 };
   char *json = dp_wfm_spec_to_json (&seg, 1, 0, 0, 0, 0.0);
   DP_REQUIRE_MSG (json, "DATA: the scene serializes");
 
   int             rc  = 1;
-  wfm_plan_t     *p   = dp_wfm_plan_prepare (json);
+  dp_wfm_plan_t     *p   = dp_wfm_plan_prepare (json);
   float _Complex *ref = NULL, *got = NULL;
   DP_REQUIRE_MSG (p, "DATA: a finite data source is in scope for a Plan");
   const size_t n = dp_wfm_plan_len (p);
@@ -624,7 +624,7 @@ static const float _Complex PAR_SYMS[4]
         0.352f - 0.936f * I }; /* off the dyadic grid: inexact products */
 
 static void
-par_source (unsigned k, wfm_source_t *s, const char **name)
+par_source (unsigned k, dp_wfm_source_t *s, const char **name)
 {
   memset (s, 0, sizeof *s);
   s->snr       = 9.0; /* real snr -> bundled */
@@ -673,7 +673,7 @@ par_source (unsigned k, wfm_source_t *s, const char **name)
       s->type       = 6;
       s->modulation = 2; /* qpsk: the irrational +-1/sqrt2 leg */
       s->sps        = 8;
-      s->data       = (wfm_seq_t){ .kind = WFM_SEQ_LITERAL,
+      s->data       = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
                                    .bits = PAR_BITS,
                                    .len  = sizeof PAR_BITS };
       break;
@@ -685,7 +685,7 @@ par_source (unsigned k, wfm_source_t *s, const char **name)
       s->pulse      = 1;
       s->rrc_beta   = 0.35;
       s->rrc_span   = 4;
-      s->data       = (wfm_seq_t){ .kind = WFM_SEQ_LITERAL,
+      s->data       = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
                                    .bits = PAR_BITS,
                                    .len  = sizeof PAR_BITS };
       break;
@@ -720,7 +720,7 @@ par_source (unsigned k, wfm_source_t *s, const char **name)
       s->pulse    = 1;
       s->rrc_beta = 0.35;
       s->rrc_span = 4;
-      s->data     = (wfm_seq_t){ .kind = WFM_SEQ_LITERAL,
+      s->data     = (dp_wfm_seq_t){ .kind = DP_WFM_SEQ_LITERAL,
                                  .bits = PAR_BITS,
                                  .len  = sizeof PAR_BITS };
       break;
@@ -745,13 +745,13 @@ test_every_source_kind_renders_as_it_composes (void)
   int bad = 0; /* every kind is compared; one failing must not hide another */
   for (unsigned k = 0; k < PAR_KINDS; k++)
     {
-      wfm_source_t s;
+      dp_wfm_source_t s;
       const char  *name = "";
       par_source (k, &s, &name);
       /* a noise source alone is no scene: it rides on a clean tone, as the
          noise floor of the segment */
-      wfm_source_t two[2];
-      two[0]            = (wfm_source_t){ .type      = 0,
+      dp_wfm_source_t two[2];
+      two[0]            = (dp_wfm_source_t){ .type      = 0,
                                           .freq      = 1e5,
                                           .snr       = 100.0,
                                           .seed      = 3,
@@ -759,11 +759,11 @@ test_every_source_kind_renders_as_it_composes (void)
                                           .pn_length = 7,
                                           .level     = -6.0 };
       two[1]            = s;
-      wfm_segment_t seg = (s.type == 1) ? (wfm_segment_t){ .sources     = two,
+      dp_wfm_segment_t seg = (s.type == 1) ? (dp_wfm_segment_t){ .sources     = two,
                                                            .n_sources   = 2,
                                                            .fs          = 1e6,
                                                            .num_samples = L }
-                                        : (wfm_segment_t){ .sources     = &s,
+                                        : (dp_wfm_segment_t){ .sources     = &s,
                                                            .n_sources   = 1,
                                                            .fs          = 1e6,
                                                            .num_samples = L };
@@ -789,7 +789,7 @@ test_every_source_kind_renders_as_it_composes (void)
           DP_TEST_ERR ("FAIL: %s\n", msg);
           bad = 1;
         }
-      wfm_plan_t *p = dp_wfm_plan_prepare (json);
+      dp_wfm_plan_t *p = dp_wfm_plan_prepare (json);
       snprintf (msg, sizeof msg, "kinds[%s]: prepare", name);
       DP_REQUIRE_MSG (p, msg);
       memset (got, 0, PAR_CAP * sizeof *got);
@@ -820,7 +820,7 @@ test_every_source_kind_renders_as_it_composes (void)
  * the embedded spec, bit-exact, as a table that runs out mid-way always
  * did; a forged spec length is a malformed blob and refused. */
 static int
-test_restore_forged_table (const wfm_plan_t *p, const float _Complex *base)
+test_restore_forged_table (const dp_wfm_plan_t *p, const float _Complex *base)
 {
   const size_t    bytes = L * sizeof (float _Complex);
   float _Complex *got   = malloc (bytes);
@@ -853,7 +853,7 @@ test_restore_forged_table (const wfm_plan_t *p, const float _Complex *base)
   for (size_t i = 0; i < sizeof counts / sizeof counts[0]; i++)
     {
       memcpy (blob + at_n, &counts[i], 8);
-      wfm_plan_t *r = dp_wfm_plan_restore (blob, blen);
+      dp_wfm_plan_t *r = dp_wfm_plan_restore (blob, blen);
       DP_REQUIRE_MSG (r, "a forged signal count rebuilds from the spec");
       DP_REQUIRE (dp_wfm_plan_render (r, "{}", got) == L
                   && memcmp (base, got, bytes) == 0);
@@ -864,7 +864,7 @@ test_restore_forged_table (const wfm_plan_t *p, const float _Complex *base)
   for (size_t i = 0; i < sizeof lens / sizeof lens[0]; i++)
     {
       memcpy (blob + at_l, &lens[i], 8);
-      wfm_plan_t *r = dp_wfm_plan_restore (blob, blen);
+      dp_wfm_plan_t *r = dp_wfm_plan_restore (blob, blen);
       DP_REQUIRE_MSG (r, "a forged signal length rebuilds from the spec");
       DP_REQUIRE (dp_wfm_plan_render (r, "{}", got) == L
                   && memcmp (base, got, bytes) == 0);
@@ -881,7 +881,7 @@ test_restore_forged_table (const wfm_plan_t *p, const float _Complex *base)
 
   /* And the untouched blob still restores, bit-exact. (Which path it took
    * is not observable from here; what is checked is the result.) */
-  wfm_plan_t *ok = dp_wfm_plan_restore (blob, blen);
+  dp_wfm_plan_t *ok = dp_wfm_plan_restore (blob, blen);
   DP_REQUIRE_MSG (ok, "the untouched blob restores");
   DP_REQUIRE (dp_wfm_plan_render (ok, "{}", got) == L
               && memcmp (base, got, bytes) == 0);
@@ -941,7 +941,7 @@ test_prepare_refuses_an_unbufferable_count (void)
 static int
 ofdm_plan_case (const char *json, const char *what)
 {
-  wfm_plan_t *p = dp_wfm_plan_prepare (json);
+  dp_wfm_plan_t *p = dp_wfm_plan_prepare (json);
   DP_REQUIRE_MSG (p, what);
   const size_t    n   = dp_wfm_plan_len (p);
   float _Complex *ref = malloc (n * sizeof *ref);
@@ -979,8 +979,8 @@ test_ofdm_scene_matches_compose (void)
       || ofdm_plan_case (data, "ofdm plan, mac data"))
     return 1;
   /* the noise is really in the noisy scene: it is not the clean one */
-  wfm_plan_t *pn = dp_wfm_plan_prepare (none);
-  wfm_plan_t *pc = dp_wfm_plan_prepare (clean);
+  dp_wfm_plan_t *pn = dp_wfm_plan_prepare (none);
+  dp_wfm_plan_t *pc = dp_wfm_plan_prepare (clean);
   DP_REQUIRE_MSG (pn && pc && dp_wfm_plan_len (pn) == dp_wfm_plan_len (pc),
                   "ofdm plan control");
   const size_t    n = dp_wfm_plan_len (pn);
@@ -1021,7 +1021,7 @@ main (void)
 
   char *json = scene_json (12.0, 0.0, 0.0);
   DP_REQUIRE_MSG (json, "scene_json");
-  wfm_plan_t *p = dp_wfm_plan_prepare (json);
+  dp_wfm_plan_t *p = dp_wfm_plan_prepare (json);
   DP_REQUIRE_MSG (p, "prepare");
   DP_REQUIRE_MSG (dp_wfm_plan_len (p) == L, "len");
   DP_REQUIRE_MSG (dp_wfm_plan_n_sources (p) == 2, "n_sources (signals only)");
@@ -1156,14 +1156,14 @@ main (void)
 
   /* a ranged per-source field is still rejected (its cached render would be
    * ambiguous) */
-  wfm_source_t  ranged_src = { .type      = 4,
+  dp_wfm_source_t  ranged_src = { .type      = 4,
                                .snr       = 12.0,
                                .seed      = 7,
                                .sps       = 8,
                                .pn_length = 7,
-                               .ranged    = WFM_RANGE_SNR,
+                               .ranged    = DP_WFM_RANGE_SNR,
                                .snr_hi    = 20.0 };
-  wfm_segment_t rseg       = {
+  dp_wfm_segment_t rseg       = {
     .sources = &ranged_src, .n_sources = 1, .fs = 1e6, .num_samples = L
   };
   char *jranged = dp_wfm_spec_to_json (&rseg, 1, 0, 0, 0, 0.0);
@@ -1174,13 +1174,13 @@ main (void)
 
   /* a ranged on-time (num_samples) is still rejected: it would invalidate
    * the fixed-length signal cache. */
-  wfm_source_t plain_solo
+  dp_wfm_source_t plain_solo
       = { .type = 4, .snr = 12.0, .seed = 7, .sps = 8, .pn_length = 7 };
-  wfm_segment_t nseg = { .sources        = &plain_solo,
+  dp_wfm_segment_t nseg = { .sources        = &plain_solo,
                          .n_sources      = 1,
                          .fs             = 1e6,
                          .num_samples    = L,
-                         .ranged         = WFM_RANGE_NUM_SAMPLES,
+                         .ranged         = DP_WFM_RANGE_NUM_SAMPLES,
                          .num_samples_hi = 2 * L };
   char         *jnum = dp_wfm_spec_to_json (&nseg, 1, 0, 0, 0, 0.0);
   DP_REQUIRE_MSG (jnum, "ranged-num-samples json");
@@ -1189,25 +1189,25 @@ main (void)
   free (jnum);
 
   /* A zero on-time DERIVES it (doppler#1729): a plain segment's is
-   * WFM_NUM_SAMPLES_PLAIN, so the plan prepares at that length rather than
+   * DP_WFM_NUM_SAMPLES_PLAIN, so the plan prepares at that length rather than
    * refusing an empty segment. */
-  wfm_segment_t zseg = {
+  dp_wfm_segment_t zseg = {
     .sources = &plain_solo, .n_sources = 1, .fs = 1e6, .num_samples = 0
   };
   char *jzero = dp_wfm_spec_to_json (&zseg, 1, 0, 0, 0, 0.0);
   DP_REQUIRE_MSG (jzero, "zero-num-samples json");
-  wfm_plan_t *pzero = dp_wfm_plan_prepare (jzero);
-  DP_REQUIRE_MSG (pzero && dp_wfm_plan_len (pzero) == WFM_NUM_SAMPLES_PLAIN,
+  dp_wfm_plan_t *pzero = dp_wfm_plan_prepare (jzero);
+  DP_REQUIRE_MSG (pzero && dp_wfm_plan_len (pzero) == DP_WFM_NUM_SAMPLES_PLAIN,
                   "num_samples == 0 derives the plain on-time");
   dp_wfm_plan_destroy (pzero);
   free (jzero);
 
   /* two noise sources in one segment, or a non-trailing noise source, are
    * both still rejected. */
-  wfm_source_t  noise_a      = { .type = 1 /* WFM_SYNTH_NOISE */, .seed = 5 };
-  wfm_source_t  noise_b      = { .type = 1, .seed = 6 };
-  wfm_source_t  two_noise[2] = { noise_a, noise_b };
-  wfm_segment_t nnseg
+  dp_wfm_source_t  noise_a      = { .type = 1 /* DP_WFM_SYNTH_NOISE */, .seed = 5 };
+  dp_wfm_source_t  noise_b      = { .type = 1, .seed = 6 };
+  dp_wfm_source_t  two_noise[2] = { noise_a, noise_b };
+  dp_wfm_segment_t nnseg
       = { .sources = two_noise, .n_sources = 2, .fs = 1e6, .num_samples = L };
   char *jnn = dp_wfm_spec_to_json (&nnseg, 1, 0, 0, 0, 0.0);
   DP_REQUIRE_MSG (jnn, "two-noise json");
@@ -1215,8 +1215,8 @@ main (void)
                   "reject two noise sources");
   free (jnn);
 
-  wfm_source_t  leading_noise[2] = { noise_a, plain_solo };
-  wfm_segment_t lnseg            = {
+  dp_wfm_source_t  leading_noise[2] = { noise_a, plain_solo };
+  dp_wfm_segment_t lnseg            = {
     .sources = leading_noise, .n_sources = 2, .fs = 1e6, .num_samples = L
   };
   char *jln = dp_wfm_spec_to_json (&lnseg, 1, 0, 0, 0, 0.0);
@@ -1227,7 +1227,7 @@ main (void)
 
   /* differing per-segment sample rates are rejected: Plan assumes one
    * global fs. */
-  wfm_segment_t fsdiff[2] = {
+  dp_wfm_segment_t fsdiff[2] = {
     { .sources = &plain_solo, .n_sources = 1, .fs = 1e6, .num_samples = L },
     { .sources = &plain_solo, .n_sources = 1, .fs = 2e6, .num_samples = L },
   };
@@ -1252,17 +1252,17 @@ main (void)
   /* anchor_seed: NULL plan, and a fully clean (no-noise) scene, both == 0. */
   DP_REQUIRE_MSG (dp_wfm_plan_anchor_seed (NULL) == 0,
                   "anchor_seed(NULL) == 0");
-  wfm_source_t  clean_solo = { .type      = 4,
+  dp_wfm_source_t  clean_solo = { .type      = 4,
                                .snr       = 100.0, /* clean: no noise at all */
                                .seed      = 41,
                                .sps       = 8,
                                .pn_length = 7 };
-  wfm_segment_t cseg       = {
+  dp_wfm_segment_t cseg       = {
     .sources = &clean_solo, .n_sources = 1, .fs = 1e6, .num_samples = L
   };
   char *jclean = dp_wfm_spec_to_json (&cseg, 1, 0, 0, 0, 0.0);
   DP_REQUIRE_MSG (jclean, "clean json");
-  wfm_plan_t *pclean = dp_wfm_plan_prepare (jclean);
+  dp_wfm_plan_t *pclean = dp_wfm_plan_prepare (jclean);
   DP_REQUIRE_MSG (pclean, "accept clean (no-noise) scene");
   DP_REQUIRE_MSG (dp_wfm_plan_anchor_seed (pclean) == 0,
                   "anchor_seed == 0 for a no-noise scene");
@@ -1296,14 +1296,14 @@ main (void)
   /* ── bundled: a lone source carrying its own real SNR is now accepted;
    * its AWGN is baked into a per-instance noise-reconstruction synth, not a
    * separable external multiply (see wfm_plan.c's BUNDLED mode). ── */
-  wfm_source_t solo
+  dp_wfm_source_t solo
       = { .type = 4, .snr = 12.0, .seed = 7, .sps = 8, .pn_length = 7 };
-  wfm_segment_t sseg
+  dp_wfm_segment_t sseg
       = { .sources = &solo, .n_sources = 1, .fs = 1e6, .num_samples = L };
   char *jsolo = dp_wfm_spec_to_json (&sseg, 1, 0, 0, 0, 0.0);
   DP_REQUIRE_MSG (jsolo, "solo json");
   DP_REQUIRE_MSG (compose_collect (jsolo, ref) == L, "compose solo baseline");
-  wfm_plan_t *psolo = dp_wfm_plan_prepare (jsolo);
+  dp_wfm_plan_t *psolo = dp_wfm_plan_prepare (jsolo);
   DP_REQUIRE_MSG (psolo, "accept bundled noisy source");
   DP_REQUIRE_MSG (dp_wfm_plan_check_snr (psolo) == DP_OK,
                   "NOISY: check_snr accepts a scene with a noisy source");
@@ -1314,9 +1314,9 @@ main (void)
   DP_REQUIRE_MSG (memcmp (ref, got, bytes) == 0,
                   "BUNDLED: render({}) == compose(solo)");
 
-  wfm_source_t solo9 = solo;
+  dp_wfm_source_t solo9 = solo;
   solo9.snr          = 9.0;
-  wfm_segment_t sseg9
+  dp_wfm_segment_t sseg9
       = { .sources = &solo9, .n_sources = 1, .fs = 1e6, .num_samples = L };
   char *jsolo9 = dp_wfm_spec_to_json (&sseg9, 1, 0, 0, 0, 0.0);
   DP_REQUIRE_MSG (jsolo9, "solo9 json");
@@ -1345,14 +1345,14 @@ main (void)
    * can see g*sig + g*noise drifting an ULP from the composer's single
    * g*(sig+noise). This is that case: at -3 dB it used to mismatch on ~2/3 of
    * the samples (max |diff| 1.7e-7). */
-  wfm_source_t solo_lvl = solo;
+  dp_wfm_source_t solo_lvl = solo;
   solo_lvl.level        = -3.0;
-  wfm_segment_t sseg_lvl
+  dp_wfm_segment_t sseg_lvl
       = { .sources = &solo_lvl, .n_sources = 1, .fs = 1e6, .num_samples = L };
   char *jlvl = dp_wfm_spec_to_json (&sseg_lvl, 1, 0, 0, 0, 0.0);
   DP_REQUIRE_MSG (jlvl, "solo level json");
   DP_REQUIRE_MSG (compose_collect (jlvl, ref) == L, "compose solo@level=-3");
-  wfm_plan_t *plvl = dp_wfm_plan_prepare (jlvl);
+  dp_wfm_plan_t *plvl = dp_wfm_plan_prepare (jlvl);
   DP_REQUIRE_MSG (plvl, "prepare bundled @ level=-3");
   DP_REQUIRE_MSG (dp_wfm_plan_render (plvl, "{}", got) == L,
                   "bundled level render");
@@ -1362,9 +1362,9 @@ main (void)
 
   /* The same, with an SNR override: the noise is rebuilt at the new SNR and
    * still has to ride through the one shared multiply. */
-  wfm_source_t solo_lvl9 = solo_lvl;
+  dp_wfm_source_t solo_lvl9 = solo_lvl;
   solo_lvl9.snr          = 9.0;
-  wfm_segment_t sseg_lvl9
+  dp_wfm_segment_t sseg_lvl9
       = { .sources = &solo_lvl9, .n_sources = 1, .fs = 1e6, .num_samples = L };
   char *jlvl9 = dp_wfm_spec_to_json (&sseg_lvl9, 1, 0, 0, 0, 0.0);
   DP_REQUIRE_MSG (jlvl9, "solo level snr json");
@@ -1389,14 +1389,14 @@ main (void)
 
   /* ── multi-segment: two segments now accepted, byte-exact vs. a full
    * compose of the same 2-segment spec. ── */
-  wfm_source_t  tone2       = { .type      = 0,
+  dp_wfm_source_t  tone2       = { .type      = 0,
                                 .freq      = 2e5,
                                 .snr       = 100.0,
                                 .seed      = 11,
                                 .sps       = 8,
                                 .pn_length = 7,
                                 .level     = -3.0 };
-  wfm_segment_t multiseg[2] = {
+  dp_wfm_segment_t multiseg[2] = {
     { .sources     = &solo,
       .n_sources   = 1,
       .fs          = 1e6,
@@ -1415,7 +1415,7 @@ main (void)
   DP_REQUIRE_MSG (dp_wfm_compose_execute (mc, mref, multi_len) == multi_len,
                   "multi compose collect");
   dp_wfm_compose_destroy (mc);
-  wfm_plan_t *pmulti = dp_wfm_plan_prepare (jmulti);
+  dp_wfm_plan_t *pmulti = dp_wfm_plan_prepare (jmulti);
   DP_REQUIRE_MSG (pmulti, "accept multi-segment");
   DP_REQUIRE_MSG (dp_wfm_plan_len (pmulti) == multi_len, "multi-segment len");
   DP_REQUIRE_MSG (dp_wfm_plan_n_sources (pmulti) == 2,
@@ -1432,11 +1432,11 @@ main (void)
   /* ── repeats=N: a fixed-gap burst train, byte-exact vs. a full compose of
    * the same repeats=N spec (per-instance AWGN differs; signal is fixed). ──
    */
-  wfm_source_t rep_src
+  dp_wfm_source_t rep_src
       = { .type = 4, .snr = 10.0, .seed = 21, .sps = 8, .pn_length = 7 };
   size_t        rep_gap = 64;
   size_t        n_rep   = 4;
-  wfm_segment_t repseg  = { .sources     = &rep_src,
+  dp_wfm_segment_t repseg  = { .sources     = &rep_src,
                             .n_sources   = 1,
                             .fs          = 1e6,
                             .num_samples = L / 4,
@@ -1453,7 +1453,7 @@ main (void)
   DP_REQUIRE_MSG (dp_wfm_compose_execute (rc, rref, rep_len) == rep_len,
                   "repeats compose collect");
   dp_wfm_compose_destroy (rc);
-  wfm_plan_t *prep = dp_wfm_plan_prepare (jrep);
+  dp_wfm_plan_t *prep = dp_wfm_plan_prepare (jrep);
   DP_REQUIRE_MSG (prep, "accept repeats");
   DP_REQUIRE_MSG (dp_wfm_plan_len (prep) == rep_len, "repeats len");
   DP_REQUIRE_MSG (dp_wfm_plan_render (prep, "{}", rgot) == rep_len,
@@ -1473,9 +1473,9 @@ main (void)
   /* ── ranged gap + repeats: baseline (no seed override) reproduces a full
    * compose bit-for-bit (epoch 0, each segment's own dseed); a seed
    * override redraws the gap length, changing the materialized length. ── */
-  wfm_source_t rgsrc
+  dp_wfm_source_t rgsrc
       = { .type = 4, .snr = 10.0, .seed = 33, .sps = 8, .pn_length = 7 };
-  wfm_segment_t rgseg
+  dp_wfm_segment_t rgseg
       = { .sources          = &rgsrc,
           .n_sources        = 1,
           .fs               = 1e6,
@@ -1484,7 +1484,7 @@ main (void)
           .off_samples_hi   = 256,
           .delay_samples    = 16,
           .delay_samples_hi = 128,
-          .ranged           = WFM_RANGE_OFF_SAMPLES | WFM_RANGE_DELAY_SAMPLES,
+          .ranged           = DP_WFM_RANGE_OFF_SAMPLES | DP_WFM_RANGE_DELAY_SAMPLES,
           .repeats          = 3 };
   char *jrg = dp_wfm_spec_to_json (&rgseg, 1, 0, 0, 0, 0.0);
   DP_REQUIRE_MSG (jrg, "ranged-gap json");
@@ -1494,7 +1494,7 @@ main (void)
   size_t rg_len = dp_wfm_compose_execute (rgc, rgref, 8192);
   DP_REQUIRE_MSG (rg_len > 0 && rg_len < 8192, "ranged-gap compose collect");
   dp_wfm_compose_destroy (rgc);
-  wfm_plan_t *prg = dp_wfm_plan_prepare (jrg);
+  dp_wfm_plan_t *prg = dp_wfm_plan_prepare (jrg);
   DP_REQUIRE_MSG (prg, "accept ranged gap");
   DP_REQUIRE_MSG (dp_wfm_plan_len (prg) >= rg_len,
                   "ranged-gap len is a worst-case capacity");
@@ -1523,7 +1523,7 @@ main (void)
     DP_REQUIRE_MSG (dp_wfm_plan_save (p, blob) == blen,
                     "save returns bytes written");
 
-    wfm_plan_t *pr = dp_wfm_plan_restore (blob, blen);
+    dp_wfm_plan_t *pr = dp_wfm_plan_restore (blob, blen);
     DP_REQUIRE_MSG (pr, "restore");
     DP_REQUIRE_MSG (dp_wfm_plan_len (pr) == L
                         && dp_wfm_plan_n_sources (pr) == 2,
@@ -1547,7 +1547,7 @@ main (void)
      * is refused and the Plan is rebuilt from the embedded spec — still exact.
      */
     blob[8] ^= 0xFFu;
-    wfm_plan_t *pm = dp_wfm_plan_restore (blob, blen);
+    dp_wfm_plan_t *pm = dp_wfm_plan_restore (blob, blen);
     DP_REQUIRE_MSG (pm, "restore rebuilds on fingerprint mismatch (not NULL)");
     DP_REQUIRE_MSG (dp_wfm_plan_render (pm, "{}", got) == L,
                     "rebuilt render baseline");
@@ -1572,7 +1572,7 @@ main (void)
     /* dump/load: the file round-trip renders bit-identically. */
     const char *path = "test_wfm_plan_dump.bin";
     DP_REQUIRE_MSG (dp_wfm_plan_dump (p, path) == 0, "dump to file");
-    wfm_plan_t *pl = dp_wfm_plan_load (path);
+    dp_wfm_plan_t *pl = dp_wfm_plan_load (path);
     DP_REQUIRE_MSG (pl, "load from file");
     DP_REQUIRE_MSG (dp_wfm_plan_render (pl, "{}", got) == L,
                     "loaded render baseline");
@@ -1607,13 +1607,13 @@ main (void)
       DREP = 5,
       DCAP = (L + DGAP + DDLY) * DREP
     };
-    wfm_source_t  dsrc = { .type      = 0, /* clean tone */
+    dp_wfm_source_t  dsrc = { .type      = 0, /* clean tone */
                            .freq      = 1e5,
                            .snr       = 100.0,
                            .seed      = 5,
                            .sps       = 8,
                            .pn_length = 7 };
-    wfm_segment_t dseg = { .sources       = &dsrc,
+    dp_wfm_segment_t dseg = { .sources       = &dsrc,
                            .n_sources     = 1,
                            .fs            = 1e6,
                            .num_samples   = L,
@@ -1624,7 +1624,7 @@ main (void)
     /* The baseline this whole block is differential against. */
     char *jb = dp_wfm_spec_to_json (&dseg, 1, 0, 0, 0, 0.0);
     DP_REQUIRE_MSG (jb, "doppler baseline json");
-    wfm_plan_t *pb = dp_wfm_plan_prepare (jb);
+    dp_wfm_plan_t *pb = dp_wfm_plan_prepare (jb);
     DP_REQUIRE_MSG (pb, "DOPPLER: the same scene with NO doppler is ACCEPTED");
     dp_wfm_plan_destroy (pb);
     free (jb);
@@ -1649,11 +1649,11 @@ main (void)
         dsrc.doppler          = cases[i].ppm;
         dsrc.doppler_rate     = cases[i].rate;
         dsrc.carrier_hz       = 2.2e9;
-        dsrc.doppler_lifetime = cases[i].persist ? WFM_DOPPLER_PERSIST : 0;
+        dsrc.doppler_lifetime = cases[i].persist ? DP_WFM_DOPPLER_PERSIST : 0;
         char *jd              = dp_wfm_spec_to_json (&dseg, 1, 0, 0, 0, 0.0);
         DP_REQUIRE_MSG (jd && strstr (jd, cases[i].key),
                         "doppler json carries the field (else vacuous)");
-        wfm_plan_t *pd = dp_wfm_plan_prepare (jd);
+        dp_wfm_plan_t *pd = dp_wfm_plan_prepare (jd);
         DP_REQUIRE_MSG (pd, "DOPPLER: a Doppler source is ACCEPTED");
         size_t nref = compose_n (jd, dref, DCAP);
         size_t ngot = dp_wfm_plan_render (pd, "{}", dgot);
@@ -1691,11 +1691,11 @@ main (void)
     /* THE EDGE: a lifetime on a source with zero doppler and zero
      * doppler_rate builds no channel; it must be accepted as it always was.
      * PERSIST is the only lifetime the writer serializes. */
-    dsrc.doppler_lifetime = WFM_DOPPLER_PERSIST;
+    dsrc.doppler_lifetime = DP_WFM_DOPPLER_PERSIST;
     char *jl              = dp_wfm_spec_to_json (&dseg, 1, 0, 0, 0, 0.0);
     DP_REQUIRE_MSG (jl && strstr (jl, "\"doppler_lifetime\""),
                     "lifetime json carries the field (else vacuous)");
-    wfm_plan_t *pl2 = dp_wfm_plan_prepare (jl);
+    dp_wfm_plan_t *pl2 = dp_wfm_plan_prepare (jl);
     DP_REQUIRE_MSG (pl2, "DOPPLER: a lifetime with zero doppler builds no "
                          "channel and is ACCEPTED");
     dp_wfm_plan_destroy (pl2);
@@ -1707,9 +1707,9 @@ main (void)
    * sums background sources into a single composite before the render, and a
    * channel is per source -- it cannot be applied to a sum. */
   {
-    wfm_source_t s[2];
+    dp_wfm_source_t s[2];
     memset (s, 0, sizeof s);
-    s[0] = (wfm_source_t){ .type       = 0,
+    s[0] = (dp_wfm_source_t){ .type       = 0,
                            .freq       = 1e5,
                            .snr        = 100.0,
                            .seed       = 5,
@@ -1719,10 +1719,10 @@ main (void)
                            .background = 1,
                            .doppler    = 5.0,
                            .carrier_hz = 2.2e9 };
-    s[1] = (wfm_source_t){
+    s[1] = (dp_wfm_source_t){
       .type = 4, .snr = 12.0, .seed = 9, .sps = 8, .pn_length = 7
     };
-    wfm_segment_t g
+    dp_wfm_segment_t g
         = { .sources = s, .n_sources = 2, .fs = 1e6, .num_samples = L };
     char *jbg = dp_wfm_spec_to_json (&g, 1, 0, 0, 0, 0.0);
     DP_REQUIRE_MSG (jbg && strstr (jbg, "\"background\""),
@@ -1732,7 +1732,7 @@ main (void)
     s[0].doppler = 0.0; /* the same scene without the channel is accepted */
     free (jbg);
     jbg             = dp_wfm_spec_to_json (&g, 1, 0, 0, 0, 0.0);
-    wfm_plan_t *pbg = dp_wfm_plan_prepare (jbg);
+    dp_wfm_plan_t *pbg = dp_wfm_plan_prepare (jbg);
     DP_REQUIRE_MSG (pbg, "DOPPLER: the same background scene, no doppler, "
                          "is ACCEPTED");
     dp_wfm_plan_destroy (pbg);
@@ -1747,9 +1747,9 @@ main (void)
    * previous (longer) draw would read as signal. Pre-filling with a sentinel
    * is what makes this non-vacuous: an untouched buffer is not evidence. */
   {
-    wfm_source_t psrc
+    dp_wfm_source_t psrc
         = { .type = 4, .snr = 10.0, .seed = 33, .sps = 8, .pn_length = 7 };
-    wfm_segment_t pseg
+    dp_wfm_segment_t pseg
         = { .sources          = &psrc,
             .n_sources        = 1,
             .fs               = 1e6,
@@ -1758,11 +1758,11 @@ main (void)
             .off_samples_hi   = 512,
             .delay_samples    = 16,
             .delay_samples_hi = 256,
-            .ranged  = WFM_RANGE_OFF_SAMPLES | WFM_RANGE_DELAY_SAMPLES,
+            .ranged  = DP_WFM_RANGE_OFF_SAMPLES | DP_WFM_RANGE_DELAY_SAMPLES,
             .repeats = 3 };
     char *jp = dp_wfm_spec_to_json (&pseg, 1, 0, 0, 0, 0.0);
     DP_REQUIRE_MSG (jp, "pad json");
-    wfm_plan_t *pp = dp_wfm_plan_prepare (jp);
+    dp_wfm_plan_t *pp = dp_wfm_plan_prepare (jp);
     DP_REQUIRE_MSG (pp, "pad prepare");
     size_t cap = dp_wfm_plan_len (pp);
     DP_REQUIRE_MSG (cap > 0 && cap <= 8192, "pad capacity fits the buffer");
@@ -1825,7 +1825,7 @@ main (void)
     uint8_t *eblob = malloc (eblen);
     DP_REQUIRE_MSG (eblob, "alloc endian blob");
     DP_REQUIRE_MSG (dp_wfm_plan_save (p, eblob) == eblen, "save endian blob");
-    wfm_plan_t *eok = dp_wfm_plan_restore (eblob, eblen);
+    dp_wfm_plan_t *eok = dp_wfm_plan_restore (eblob, eblen);
     DP_REQUIRE_MSG (eok, "endian baseline: the untouched blob restores");
     dp_wfm_plan_destroy (eok);
     eblob[6] ^= 1u; /* the host-endian byte */

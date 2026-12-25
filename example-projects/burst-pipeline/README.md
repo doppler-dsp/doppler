@@ -13,7 +13,7 @@ you reading the output.
 
 ## What it demonstrates
 
-1. **A frame the caller builds.** A `wfm_frame_desc_t` assembled from
+1. **A frame the caller builds.** A `dp_wfm_frame_desc_t` assembled from
     `dp_wfm_frame_add_field` / `add_derived` / `add_stage` — fields in wire order,
     a CRC-16 stage covering a span it names — attached to a source. No
     `wfmgen` flag spells this layout.

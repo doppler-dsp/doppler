@@ -47,7 +47,7 @@ _SynthEngine_init (_SynthEngineObject *self, PyObject *args, PyObject *kwds)
       = { "type", "fs",        "freq",    "snr",  "snr_mode", "seed",
           "sps",  "pn_length", "pn_poly", "lfsr", "f_end",    NULL };
   const char        *type_str     = "tone";
-  double             fs           = WFM_SYNTH_FS_DEFAULT;
+  double             fs           = DP_WFM_SYNTH_FS_DEFAULT;
   double             freq         = 0.0;
   double             snr          = 100.0;
   const char        *snr_mode_str = "auto";

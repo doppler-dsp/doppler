@@ -19,7 +19,7 @@ dp_rs_codec_create (uint32_t nroots, uint32_t symbol_bits, uint32_t field_poly,
   if (!obj)
     return NULL;
 
-  const rs_code_t code = { .symbol_bits = (unsigned)symbol_bits,
+  const dp_rs_code_t code = { .symbol_bits = (unsigned)symbol_bits,
                            .field_poly  = (uint16_t)field_poly,
                            .nroots      = (unsigned)nroots,
                            .first_root  = (unsigned)first_root,

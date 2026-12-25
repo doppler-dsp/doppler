@@ -35,6 +35,6 @@ dp_shl_q8 (const int8_t *a, size_t a_len, int8_t *out, int n)
            written, measured, and thrown away. Reproduce before changing
            this line; the numbers are from one machine (WSL2) and the
            ratio is what matters, not the absolute times. */
-        out[i] = sat8 ((int16_t)(a[i] * (int16_t)(1 << n)));
+        out[i] = dp_sat8 ((int16_t)(a[i] * (int16_t)(1 << n)));
     }
 }

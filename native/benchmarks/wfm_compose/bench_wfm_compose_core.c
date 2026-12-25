@@ -33,7 +33,7 @@
 #include "doppler/cellular/cellular_core.h" /* the lte/nr rows' data_bits */
 #include "doppler/dp_complex.h"
 #include "doppler/wfm/wfm_compose.h"
-#include "doppler/wfm/wfm_defaults.h" /* WFM_SOURCE_DEFAULTS */
+#include "doppler/wfm/wfm_defaults.h" /* DP_WFM_SOURCE_DEFAULTS */
 #include "doppler/wlan/wlan_core.h"   /* WLAN_*_AUTO: the ofdm rows' pair */
 #include "dp_bench.h"
 #include <stdio.h>
@@ -61,21 +61,21 @@ bench_ofdm (jm_bench_t *bench, const char *name, int wlan, double fs,
             float _Complex *out)
 {
   static double t[ITERATIONS];
-  wfm_source_t  src = {
-    .type = WFM_SYNTH_FRAMES,
+  dp_wfm_source_t  src = {
+    .type = DP_WFM_SYNTH_FRAMES,
     .snr  = 100.0,
     .sps  = 1,
     .wlan = wlan,
     /* the pair at auto: wlan is its one spelling (a zero-filled pair would
        be bpsk 1/2, given). mac stays 0, none, as these rows always were. */
-    .constellation  = WLAN_CONSTELLATION_AUTO,
-    .code_rate      = WLAN_CODE_AUTO,
+    .constellation  = DP_WLAN_CONSTELLATION_AUTO,
+    .code_rate      = DP_WLAN_CODE_AUTO,
     .scrambler_init = 93,
     .data
-    = { .kind = WFM_SEQ_PN, .len = 800u * 80000u, .reg_bits = 15, .seed = 1 },
+    = { .kind = DP_WFM_SEQ_PN, .len = 800u * 80000u, .reg_bits = 15, .seed = 1 },
     .data_len = 800
   };
-  wfm_segment_t           seg = { .sources = &src, .n_sources = 1, .fs = fs };
+  dp_wfm_segment_t           seg = { .sources = &src, .n_sources = 1, .fs = fs };
   dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&seg, 1, 0, 1);
   if (!c)
     {
@@ -114,7 +114,7 @@ bench_cell (jm_bench_t *bench, const char *name, int standard, double bw,
   static double        t[ITERATIONS];
   dp_cellular_state_t *d = dp_cellular_create (
       standard, dp_cellular_n_rb_for_bandwidth (standard, bw), 0u,
-      CELLULAR_QAM64, 0u, 0u, (uint32_t)window, NULL);
+      DP_CELLULAR_QAM64, 0u, 0u, (uint32_t)window, NULL);
   if (!d)
     {
       fprintf (stderr, "cellular create failed (%s)\n", name);
@@ -122,18 +122,18 @@ bench_cell (jm_bench_t *bench, const char *name, int standard, double bw,
     }
   const size_t frames = (size_t)ITERATIONS + 2u; /* the warm-up, a spare */
   const size_t len    = d->frame_len;
-  wfm_source_t src    = WFM_SOURCE_DEFAULTS;
-  src.type            = WFM_SYNTH_FRAMES;
+  dp_wfm_source_t src    = DP_WFM_SOURCE_DEFAULTS;
+  src.type            = DP_WFM_SYNTH_FRAMES;
   src.snr             = 100.0;
   src.standard        = standard + 1; /* ofdm_standard: auto first */
   src.bandwidth       = bw;
   src.window          = window;
-  src.data            = (wfm_seq_t){
-    .kind = WFM_SEQ_PN, .len = frames * d->data_bits, .reg_bits = 15, .seed = 1
+  src.data            = (dp_wfm_seq_t){
+    .kind = DP_WFM_SEQ_PN, .len = frames * d->data_bits, .reg_bits = 15, .seed = 1
   };
   const double fs = d->fs;
   dp_cellular_destroy (d);
-  wfm_segment_t           seg = { .sources = &src, .n_sources = 1, .fs = fs };
+  dp_wfm_segment_t           seg = { .sources = &src, .n_sources = 1, .fs = fs };
   dp_wfm_compose_state_t *c   = dp_wfm_compose_create (&seg, 1, 0, 1);
   if (!c)
     {
@@ -165,8 +165,8 @@ main (void)
   uint64_t                t0, t1;
   static double           t[N_CFG][ITERATIONS];
   dp_wfm_compose_state_t *comp[N_CFG] = { 0 };
-  wfm_source_t            src[N_CFG];
-  wfm_segment_t           seg[N_CFG];
+  dp_wfm_source_t            src[N_CFG];
+  dp_wfm_segment_t           seg[N_CFG];
   float _Complex         *out = NULL;
   char                    name[72];
 
@@ -178,7 +178,7 @@ main (void)
     {
       /* A plain tone at a high SNR: the cheapest per-sample work the engine
          offers, so the boundary is as large a share as it can be. */
-      src[c] = (wfm_source_t){ .type      = 0,
+      src[c] = (dp_wfm_source_t){ .type      = 0,
                                .freq      = 1e5,
                                .snr       = 100.0,
                                .snr_mode  = 0,
@@ -186,7 +186,7 @@ main (void)
                                .sps       = 8,
                                .pn_length = 7,
                                .pn_poly   = 0 };
-      seg[c] = (wfm_segment_t){ .sources     = &src[c],
+      seg[c] = (dp_wfm_segment_t){ .sources     = &src[c],
                                 .n_sources   = 1,
                                 .fs          = FS,
                                 .num_samples = seg_len[c],
@@ -260,9 +260,9 @@ main (void)
   bench_ofdm (&_bench, "ofdm[6 Mb/s,M=1]", 6, 20e6, out);
   bench_ofdm (&_bench, "ofdm[54 Mb/s,M=1]", 54, 20e6, out);
   bench_ofdm (&_bench, "ofdm[54 Mb/s,M=2]", 54, 40e6, out);
-  bench_cell (&_bench, "ofdm[lte,20 MHz]", CELLULAR_LTE, 20e6, 0u, out);
-  bench_cell (&_bench, "ofdm[nr,20 MHz]", CELLULAR_NR, 20e6, 0u, out);
-  bench_cell (&_bench, "ofdm[nr,20 MHz,window=8]", CELLULAR_NR, 20e6, 8u, out);
+  bench_cell (&_bench, "ofdm[lte,20 MHz]", DP_CELLULAR_LTE, 20e6, 0u, out);
+  bench_cell (&_bench, "ofdm[nr,20 MHz]", DP_CELLULAR_NR, 20e6, 0u, out);
+  bench_cell (&_bench, "ofdm[nr,20 MHz,window=8]", DP_CELLULAR_NR, 20e6, 8u, out);
 
   for (int c = 0; c < N_CFG; c++)
     dp_wfm_compose_destroy (comp[c]);

@@ -82,7 +82,7 @@ _tx (double sps, double tau, size_t *n_out)
   return _tx_amp (sps, tau, 1.0, n_out);
 }
 
-/* Rectangular NRZ at `sps` samples/symbol — the pulse RATESYNC_PULSE_IANDD is
+/* Rectangular NRZ at `sps` samples/symbol — the pulse DP_RATESYNC_PULSE_IANDD is
  * matched to, and the stream the m >= 4 guidance is stated against. */
 static float _Complex *
 _tx_nrz (double sps, size_t *n_out)
@@ -125,69 +125,69 @@ static void
 test_invalid_params (void)
 {
   /* Every knob rejects rather than silently coercing. */
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, 1.5, 8, 2, 1024, 0.01,
-                                0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 1.5, 8, 2, 1024, 0.01,
+                                0.707, DP_RATESYNC_TED_GARDNER)
             == NULL); /* beta > 1 */
   /* The loop filter's own domain: the private check this replaced took an
      infinite bn or zeta (doppler#2103). */
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
-                                INFINITY, 0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
+                                INFINITY, 0.707, DP_RATESYNC_TED_GARDNER)
             == NULL);
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
-                                0.01, INFINITY, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
+                                0.01, INFINITY, DP_RATESYNC_TED_GARDNER)
             == NULL);
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, -0.1, 8, 2, 1024,
-                                0.01, 0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, -0.1, 8, 2, 1024,
+                                0.01, 0.707, DP_RATESYNC_TED_GARDNER)
             == NULL);
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, 0.35, 0, 2, 1024,
-                                0.01, 0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 0.35, 0, 2, 1024,
+                                0.01, 0.707, DP_RATESYNC_TED_GARDNER)
             == NULL); /* span 0 */
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, 0.35, 8, 1, 1024,
-                                0.01, 0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 0.35, 8, 1, 1024,
+                                0.01, 0.707, DP_RATESYNC_TED_GARDNER)
             == NULL); /* m < 2: no half-symbol gate exists */
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, 0.35, 8, 3, 1024,
-                                0.01, 0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 0.35, 8, 3, 1024,
+                                0.01, 0.707, DP_RATESYNC_TED_GARDNER)
             == NULL); /* m odd: the gate would not land on m/2 */
-  DP_CHECK (dp_ratesync_create (40.0, RATESYNC_PULSE_RRC, 0.35, 8,
-                                RATESYNC_MAX_M + 2u, 1024, 0.01, 0.707,
-                                RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (40.0, DP_RATESYNC_PULSE_RRC, 0.35, 8,
+                                DP_RATESYNC_MAX_M + 2u, 1024, 0.01, 0.707,
+                                DP_RATESYNC_TED_GARDNER)
             == NULL); /* m beyond the in-struct ring */
   /* The m domain is one public predicate, which create refuses through and
      a composition checks before building a chain (doppler#2421). Both
      edges, and each side of each. */
   DP_CHECK (!dp_ratesync_m_ok (0) && !dp_ratesync_m_ok (1));
   DP_CHECK (dp_ratesync_m_ok (2) && !dp_ratesync_m_ok (3));
-  DP_CHECK (dp_ratesync_m_ok (RATESYNC_MAX_M));
-  DP_CHECK (!dp_ratesync_m_ok (RATESYNC_MAX_M + 1u));
-  DP_CHECK (!dp_ratesync_m_ok (RATESYNC_MAX_M + 2u));
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, 0.35, 8, 2, 1000,
-                                0.01, 0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_m_ok (DP_RATESYNC_MAX_M));
+  DP_CHECK (!dp_ratesync_m_ok (DP_RATESYNC_MAX_M + 1u));
+  DP_CHECK (!dp_ratesync_m_ok (DP_RATESYNC_MAX_M + 2u));
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 0.35, 8, 2, 1000,
+                                0.01, 0.707, DP_RATESYNC_TED_GARDNER)
             == NULL); /* num_phases not a power of two */
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
-                                -0.01, 0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
+                                -0.01, 0.707, DP_RATESYNC_TED_GARDNER)
             == NULL);
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
-                                0.01, 0.0, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
+                                0.01, 0.0, DP_RATESYNC_TED_GARDNER)
             == NULL);
   DP_CHECK (dp_ratesync_create (4.0, 7, 0.35, 8, 2, 1024, 0.01, 0.707,
-                                RATESYNC_TED_GARDNER)
+                                DP_RATESYNC_TED_GARDNER)
             == NULL); /* unknown pulse */
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
                                 0.01, 0.707, 9)
             == NULL); /* unknown TED */
   /* sps < m would make the terminal stage interpolate, and one input could
      then complete several strobes — which the single-symbol step() contract
      cannot express. */
-  DP_CHECK (dp_ratesync_create (1.5, RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
-                                0.01, 0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (1.5, DP_RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
+                                0.01, 0.707, DP_RATESYNC_TED_GARDNER)
             == NULL);
   /* NaN must be rejected, not accepted by a comparison that happens to be
      false. */
-  DP_CHECK (dp_ratesync_create (NAN, RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
-                                0.01, 0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (NAN, DP_RATESYNC_PULSE_RRC, 0.35, 8, 2, 1024,
+                                0.01, 0.707, DP_RATESYNC_TED_GARDNER)
             == NULL);
-  DP_CHECK (dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, NAN, 8, 2, 1024, 0.01,
-                                0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, NAN, 8, 2, 1024, 0.01,
+                                0.707, DP_RATESYNC_TED_GARDNER)
             == NULL);
   dp_ratesync_destroy (NULL); /* documented no-op */
 }
@@ -204,13 +204,13 @@ test_owns_a_matched_cascade (void)
   for (size_t i = 0; i < 3; i++)
     {
       dp_ratesync_state_t *s
-          = dp_ratesync_create (sps[i], RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                                1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+          = dp_ratesync_create (sps[i], DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                                1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
       DP_CHECK (s != NULL);
       if (!s)
         continue;
       int last = s->mf->n_stages - 1;
-      DP_CHECK (s->mf->stage_types[last] == RC_STAGE_RESAMP);
+      DP_CHECK (s->mf->stage_types[last] == DP_RC_STAGE_RESAMP);
       DP_CHECK (dp_RateConverter_stage_label (s->mf, last, buf, sizeof buf));
       DP_CHECK (strstr (buf, "rrc") != NULL);
       /* The control is referenced to the TERMINAL stage's rate, not the
@@ -218,11 +218,11 @@ test_owns_a_matched_cascade (void)
          integer decimation in front. */
       DP_CHECK (
           s->loop.term_rate
-          == dp_resamp_get_rate ((resamp_state_t *)s->mf->stage_ptrs[last]));
+          == dp_resamp_get_rate ((dp_resamp_state_t *)s->mf->stage_ptrs[last]));
       /* The bank is sized by the post-decimation rate, so a 16x span of input
          rates leaves it the same size. */
       DP_CHECK (dp_resamp_get_num_taps (
-                    (const resamp_state_t *)s->mf->stage_ptrs[last])
+                    (const dp_resamp_state_t *)s->mf->stage_ptrs[last])
                 < 4u * _SPAN * 2u + 16u);
       dp_ratesync_destroy (s);
     }
@@ -248,8 +248,8 @@ _lock_sweep (double sps, double evm_max_db, const char *label)
           return;
         }
       dp_ratesync_state_t *s
-          = dp_ratesync_create (sps, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                                0.01, 0.707, RATESYNC_TED_GARDNER);
+          = dp_ratesync_create (sps, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                                0.01, 0.707, DP_RATESYNC_TED_GARDNER);
       DP_CHECK (s != NULL);
       if (s)
         {
@@ -311,8 +311,8 @@ test_tracks_a_clock_offset (void)
           continue;
         }
       dp_ratesync_state_t *s
-          = dp_ratesync_create (nominal, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                                1024, 0.005, 0.707, RATESYNC_TED_GARDNER);
+          = dp_ratesync_create (nominal, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                                1024, 0.005, 0.707, DP_RATESYNC_TED_GARDNER);
       DP_CHECK (s != NULL);
       if (s)
         {
@@ -350,14 +350,14 @@ test_step_equals_steps (void)
     }
 
   dp_ratesync_state_t *s1
-      = dp_ratesync_create (17.333333333, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                            1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (17.333333333, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                            1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   dp_ratesync_state_t *s2
-      = dp_ratesync_create (17.333333333, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                            1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (17.333333333, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                            1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   dp_ratesync_state_t *s3
-      = dp_ratesync_create (17.333333333, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                            1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (17.333333333, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                            1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s1 && s2 && s3);
   if (s1 && s2 && s3)
     {
@@ -365,7 +365,7 @@ test_step_equals_steps (void)
 
       size_t nb = 0;
       for (size_t i = 0; i < n; i++)
-        if (ratesync_step (s2, x[i], &b[nb]))
+        if (dp_ratesync_step (s2, x[i], &b[nb]))
           nb++;
 
       size_t cut = n / 3;
@@ -402,8 +402,8 @@ test_reset (void)
       return;
     }
   dp_ratesync_state_t *s
-      = dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                            0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                            0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s != NULL);
   if (s)
     {
@@ -437,8 +437,8 @@ test_loop_refused_blob_changes_nothing (void)
   float _Complex      *x = _tx (17.333333333, 0.2, &n);
   float _Complex      *y = calloc (n, sizeof *y);
   dp_ratesync_state_t *s
-      = dp_ratesync_create (17.333333333, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                            1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (17.333333333, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                            1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   const size_t   cb  = s ? dp_ratesync_loop_state_bytes (&s->loop) : 0;
   unsigned char *old = malloc (cb), *cur = malloc (cb), *now = malloc (cb);
   DP_CHECK (x && y && s && old && cur && now);
@@ -485,11 +485,11 @@ test_state_roundtrip (void)
       return;
     }
   dp_ratesync_state_t *s1
-      = dp_ratesync_create (17.333333333, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                            1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (17.333333333, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                            1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   dp_ratesync_state_t *s2
-      = dp_ratesync_create (17.333333333, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                            1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (17.333333333, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                            1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s1 && s2);
   if (s1 && s2)
     {
@@ -554,25 +554,25 @@ test_prime_geometry (void)
   for (size_t i = 0; i < 3; i++)
     {
       dp_ratesync_state_t *s
-          = dp_ratesync_create (sps[i], RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                                1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+          = dp_ratesync_create (sps[i], DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                                1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
       DP_CHECK (s != NULL);
       if (!s)
         continue;
       int    last = s->mf->n_stages - 1;
       size_t taps = dp_resamp_get_num_taps (
-          (const resamp_state_t *)s->mf->stage_ptrs[last]);
+          (const dp_resamp_state_t *)s->mf->stage_ptrs[last]);
       /* The prime length IS the terminal bank's geometry, not a constant. */
       DP_CHECK (s->loop.prime_taps == taps);
       DP_CHECK (taps > 0);
       DP_CHECK (s->loop.prime_left == taps + 1u);
       /* A cascade-bound loop keeps the stage for the `mu` probe. */
       DP_CHECK (s->loop.term
-                == (const resamp_state_t *)s->mf->stage_ptrs[last]);
+                == (const dp_resamp_state_t *)s->mf->stage_ptrs[last]);
       /* reset() re-arms the countdown along with the delay lines. */
       float _Complex y;
       for (size_t k = 0; k < 64; k++)
-        (void)ratesync_step (s, 0.1f, &y);
+        (void)dp_ratesync_step (s, 0.1f, &y);
       DP_CHECK (s->loop.prime_left < taps + 1u); /* it really counted down */
       dp_ratesync_reset (s);
       DP_CHECK (s->loop.prime_left == taps + 1u);
@@ -582,8 +582,8 @@ test_prime_geometry (void)
   /* Geometry given by hand: prime_left follows the stated tap count, and the
      telemetry pointer is dropped so the probe cannot report another object's
      phase. */
-  ratesync_loop_t l;
-  dp_ratesync_loop_init (&l, 8.0, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_t l;
+  dp_ratesync_loop_init (&l, 8.0, 2, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (l.term == NULL); /* nothing bound yet */
   DP_CHECK (l.ted_scale == 1.0);
   dp_ratesync_loop_set_cascade (&l, 0.5, 99);
@@ -595,7 +595,7 @@ test_prime_geometry (void)
 
 /* ── §9 — one input can complete TWO terminal outputs ────────────────────
  *
- * C48: the `ys[4]` buffer in ratesync_step_ted() exists because "one input
+ * C48: the `ys[4]` buffer in dp_ratesync_step_ted() exists because "one input
  * can complete MORE THAN ONE output period ... asking for only one silently
  * DROPS the second". Nothing demonstrated that it ever happens, so nothing
  * would notice the buffer being narrowed back to one.
@@ -616,8 +616,8 @@ test_two_outputs_per_input (void)
       if (!x)
         continue;
       dp_ratesync_state_t *s
-          = dp_ratesync_create (sps[i], RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                                1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+          = dp_ratesync_create (sps[i], DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                                1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
       DP_CHECK (s != NULL);
       if (s)
         {
@@ -634,8 +634,8 @@ test_two_outputs_per_input (void)
               for (size_t oi = 0; oi < got; oi++)
                 {
                   float _Complex yo;
-                  (void)ratesync_loop_take_output (&s->loop, ys[oi], &yo,
-                                                   RATESYNC_TED_GARDNER);
+                  (void)dp_ratesync_loop_take_output (&s->loop, ys[oi], &yo,
+                                                   DP_RATESYNC_TED_GARDNER);
                 }
             }
           /* Never more than two: the cascade rate is m/sps <= 1. */
@@ -659,7 +659,7 @@ test_two_outputs_per_input (void)
 
 /* ── §10 — the DTTL detector ─────────────────────────────────────────────
  *
- * C42: `ted` selects RATESYNC_TED_GARDNER or RATESYNC_TED_DTTL. Every test
+ * C42: `ted` selects DP_RATESYNC_TED_GARDNER or DP_RATESYNC_TED_DTTL. Every test
  * above passes GARDNER, so half the documented detector surface — including
  * its own construct-time slope, which differs from Gardner's — was executed
  * by nothing. */
@@ -683,11 +683,11 @@ test_dttl_detector (void)
       float _Complex *yg = calloc (n, sizeof *yg);
       DP_CHECK (yg != NULL);
       dp_ratesync_state_t *d
-          = dp_ratesync_create (sps[i], RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                                1024, 0.01, 0.707, RATESYNC_TED_DTTL);
+          = dp_ratesync_create (sps[i], DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                                1024, 0.01, 0.707, DP_RATESYNC_TED_DTTL);
       dp_ratesync_state_t *g
-          = dp_ratesync_create (sps[i], RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                                1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+          = dp_ratesync_create (sps[i], DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                                1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
       DP_CHECK (d && g && yg);
       if (d && g && yg)
         {
@@ -715,11 +715,11 @@ test_dttl_detector (void)
              discriminator instead — two loops identical in every respect,
              including ted_scale, fed identical outputs, differing only in
              the `ted` literal passed to take_output. */
-          ratesync_loop_t p, q;
+          dp_ratesync_loop_t p, q;
           dp_ratesync_loop_init (&p, sps[i], 2, 0.01, 0.707,
-                                 RATESYNC_TED_GARDNER);
+                                 DP_RATESYNC_TED_GARDNER);
           dp_ratesync_loop_init (&q, sps[i], 2, 0.01, 0.707,
-                                 RATESYNC_TED_GARDNER);
+                                 DP_RATESYNC_TED_GARDNER);
           dp_ratesync_loop_bind_cascade (&p, d->mf);
           dp_ratesync_loop_bind_cascade (&q, d->mf);
           DP_CHECK (p.ted_scale == q.ted_scale);
@@ -731,10 +731,10 @@ test_dttl_detector (void)
               float _Complex v = (float)cos (0.7 * (double)k)
                                  + (float)sin (0.31 * (double)k + 0.4) * I;
               float _Complex yp, yq;
-              int rp = ratesync_loop_take_output (&p, v, &yp,
-                                                  RATESYNC_TED_GARDNER);
+              int rp = dp_ratesync_loop_take_output (&p, v, &yp,
+                                                  DP_RATESYNC_TED_GARDNER);
               int rq
-                  = ratesync_loop_take_output (&q, v, &yq, RATESYNC_TED_DTTL);
+                  = dp_ratesync_loop_take_output (&q, v, &yq, DP_RATESYNC_TED_DTTL);
               DP_CHECK (
                   rp == rq); /* the strobe cadence is detector-independent */
               if (rp && p.last_error != q.last_error)
@@ -783,22 +783,22 @@ test_loop_without_the_object (void)
     }
 
   dp_ratesync_state_t *s
-      = dp_ratesync_create (sps, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                            0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (sps, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                            0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s != NULL);
   size_t na = s ? dp_ratesync_steps (s, x, n, a, n) : 0;
 
   /* The same cascade RateSync builds, owned here instead. */
   dp_RateConverter_state_t *rc = dp_RateConverter_create_matched (
-      2.0 / sps, 1, RC_PULSE_RRC, _BETA, _SPAN, 2.0, 1024);
+      2.0 / sps, 1, DP_RC_PULSE_RRC, _BETA, _SPAN, 2.0, 1024);
   DP_CHECK (rc != NULL);
-  ratesync_loop_t l;
-  dp_ratesync_loop_init (&l, sps, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_t l;
+  dp_ratesync_loop_init (&l, sps, 2, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   dp_ratesync_loop_bind_cascade (&l, rc);
   /* bind_cascade reads the geometry off the stage rather than being told. */
   DP_CHECK (l.term_rate
             == dp_resamp_get_rate (
-                (resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1]));
+                (dp_resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1]));
   DP_CHECK (l.prime_taps > 0 && l.prime_left == l.prime_taps + 1u);
   DP_CHECK (l.term != NULL);
 
@@ -810,8 +810,8 @@ test_loop_without_the_object (void)
         size_t got
             = dp_RateConverter_execute_ctrl_push (rc, x[k], l.ctrl, ys, 4);
         for (size_t oi = 0; oi < got; oi++)
-          if (ratesync_loop_take_output (&l, ys[oi], &b[nb],
-                                         RATESYNC_TED_GARDNER))
+          if (dp_ratesync_loop_take_output (&l, ys[oi], &b[nb],
+                                         DP_RATESYNC_TED_GARDNER))
             nb++;
       }
   DP_CHECK (na > 0 && na == nb);
@@ -856,12 +856,12 @@ test_ctrl_scale_is_the_terminal_rate (void)
   for (int wrong = 0; wrong < 2; wrong++)
     {
       dp_RateConverter_state_t *rc = dp_RateConverter_create_matched (
-          2.0 / sps, 1, RC_PULSE_RRC, _BETA, _SPAN, 2.0, 1024);
+          2.0 / sps, 1, DP_RC_PULSE_RRC, _BETA, _SPAN, 2.0, 1024);
       DP_CHECK (rc != NULL);
       if (!rc)
         continue;
-      ratesync_loop_t l;
-      dp_ratesync_loop_init (&l, sps, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+      dp_ratesync_loop_t l;
+      dp_ratesync_loop_init (&l, sps, 2, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
       dp_ratesync_loop_bind_cascade (&l, rc);
       if (wrong) /* the cascade rate, m/sps — 32x too under4 */
         dp_ratesync_loop_set_cascade (&l, 2.0 / sps, l.prime_taps);
@@ -872,8 +872,8 @@ test_ctrl_scale_is_the_terminal_rate (void)
           size_t got
               = dp_RateConverter_execute_ctrl_push (rc, x[k], l.ctrl, ys, 4);
           for (size_t oi = 0; oi < got; oi++)
-            if (ratesync_loop_take_output (&l, ys[oi], &y[ns],
-                                           RATESYNC_TED_GARDNER))
+            if (dp_ratesync_loop_take_output (&l, ys[oi], &y[ns],
+                                           DP_RATESYNC_TED_GARDNER))
               ns++;
         }
       lock[wrong] = l.lock_stat;
@@ -925,8 +925,8 @@ test_clipped_reports_overdrive (void)
             continue;
           }
         dp_ratesync_state_t *s
-            = dp_ratesync_create (sps[i], RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                                  1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+            = dp_ratesync_create (sps[i], DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                                  1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
         DP_CHECK (s != NULL);
         if (s)
           {
@@ -955,7 +955,7 @@ test_clipped_reports_overdrive (void)
 /* ── §14 — the rectangle locks at m = 2 as it does at m = 4 ──────────────
  *
  * C39: "m = 2 is enough for either pulse". The header used to say the
- * opposite ("use m >= 4 with RATESYNC_PULSE_IANDD ... the eye barely
+ * opposite ("use m >= 4 with DP_RATESYNC_PULSE_IANDD ... the eye barely
  * opens"), and this test used to pin that: lock statistic under the 0.311
  * declare threshold at m = 2. That was the matched bank's dead zone, not the
  * rectangle (doppler#3362): its arms were the rectangle sampled on the
@@ -979,8 +979,8 @@ test_iandd_locks_at_m2 (void)
           continue;
         }
       dp_ratesync_state_t *s
-          = dp_ratesync_create (4.0, RATESYNC_PULSE_IANDD, 0.0, 1, m, 1024,
-                                0.01, 0.707, RATESYNC_TED_GARDNER);
+          = dp_ratesync_create (4.0, DP_RATESYNC_PULSE_IANDD, 0.0, 1, m, 1024,
+                                0.01, 0.707, DP_RATESYNC_TED_GARDNER);
       DP_CHECK (s != NULL);
       if (s)
         {
@@ -1002,8 +1002,8 @@ test_iandd_locks_at_m2 (void)
   float _Complex      *x = _tx_nrz (2.0, &n);
   float _Complex      *y = calloc (n ? n : 1, sizeof *y);
   dp_ratesync_state_t *s
-      = dp_ratesync_create (2.0, RATESYNC_PULSE_IANDD, 0.0, 1, 2, 1024, 0.01,
-                            0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (2.0, DP_RATESYNC_PULSE_IANDD, 0.0, 1, 2, 1024, 0.01,
+                            0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (x && y && s);
   if (x && y && s)
     {
@@ -1050,12 +1050,12 @@ _loop_state_roundtrip_at_parity (int parity)
     }
 
   dp_RateConverter_state_t *rc1 = dp_RateConverter_create_matched (
-      2.0 / sps, 1, RC_PULSE_RRC, _BETA, _SPAN, 2.0, 1024);
+      2.0 / sps, 1, DP_RC_PULSE_RRC, _BETA, _SPAN, 2.0, 1024);
   dp_RateConverter_state_t *rc2 = dp_RateConverter_create_matched (
-      2.0 / sps, 1, RC_PULSE_RRC, _BETA, _SPAN, 2.0, 1024);
-  ratesync_loop_t l1, l2;
-  dp_ratesync_loop_init (&l1, sps, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
-  dp_ratesync_loop_init (&l2, sps, 2, 0.01, 0.707, RATESYNC_TED_GARDNER);
+      2.0 / sps, 1, DP_RC_PULSE_RRC, _BETA, _SPAN, 2.0, 1024);
+  dp_ratesync_loop_t l1, l2;
+  dp_ratesync_loop_init (&l1, sps, 2, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_init (&l2, sps, 2, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (rc1 && rc2);
   if (rc1 && rc2)
     {
@@ -1076,8 +1076,8 @@ _loop_state_roundtrip_at_parity (int parity)
           size_t got
               = dp_RateConverter_execute_ctrl_push (rc1, x[k], l1.ctrl, ys, 4);
           for (size_t oi = 0; oi < got; oi++)
-            if (ratesync_loop_take_output (&l1, ys[oi], &a[na],
-                                           RATESYNC_TED_GARDNER))
+            if (dp_ratesync_loop_take_output (&l1, ys[oi], &a[na],
+                                           DP_RATESYNC_TED_GARDNER))
               na++;
         }
       DP_CHECK (cut > 0);
@@ -1117,14 +1117,14 @@ _loop_state_roundtrip_at_parity (int parity)
               size_t got = dp_RateConverter_execute_ctrl_push (rc1, x[k],
                                                                l1.ctrl, ys, 4);
               for (size_t oi = 0; oi < got; oi++)
-                if (ratesync_loop_take_output (&l1, ys[oi], &a[ka],
-                                               RATESYNC_TED_GARDNER))
+                if (dp_ratesync_loop_take_output (&l1, ys[oi], &a[ka],
+                                               DP_RATESYNC_TED_GARDNER))
                   ka++;
               got = dp_RateConverter_execute_ctrl_push (rc2, x[k], l2.ctrl, ys,
                                                         4);
               for (size_t oi = 0; oi < got; oi++)
-                if (ratesync_loop_take_output (&l2, ys[oi], &b[kb],
-                                               RATESYNC_TED_GARDNER))
+                if (dp_ratesync_loop_take_output (&l2, ys[oi], &b[kb],
+                                               DP_RATESYNC_TED_GARDNER))
                   kb++;
             }
           DP_CHECK (ka == kb && ka > na);
@@ -1169,8 +1169,8 @@ static void
 test_telemetry_attach_is_atomic (void)
 {
   dp_ratesync_state_t *s
-      = dp_ratesync_create (8.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                            0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (8.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                            0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   dp_tlm_t *t = dp_tlm_create (1 << 12);
   DP_CHECK (s && t);
   if (s && t)
@@ -1223,8 +1223,8 @@ test_configure_semantics (void)
       return;
     }
   dp_ratesync_state_t *s
-      = dp_ratesync_create (8.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                            0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (8.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                            0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s != NULL);
   if (s)
     {
@@ -1277,8 +1277,8 @@ test_configure_semantics (void)
       DP_CHECK (dp_lockdet_set_rates (&s->loop.lock, 700.0, 0.01, 1e-3)
                 == DP_OK);
       dp_ratesync_state_t *t
-          = dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                                0.01, 0.707, RATESYNC_TED_GARDNER);
+          = dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                                0.01, 0.707, DP_RATESYNC_TED_GARDNER);
       const size_t   lb   = dp_ratesync_loop_state_bytes (&s->loop);
       unsigned char *blob = malloc (lb);
       DP_CHECK (t && blob);
@@ -1290,7 +1290,7 @@ test_configure_semantics (void)
       DP_CHECK (dp_ratesync_loop_set_state (&t->loop, blob) == DP_OK);
       DP_CHECK (memcmp (&t->loop.lock, &s->loop.lock, sizeof t->loop.lock) == 0
                 && t->loop.avgs == 7);
-      ratesync_loop_t was;
+      dp_ratesync_loop_t was;
       memcpy (&was, &t->loop, sizeof was);
       /* ted, five doubles, then nine counts come before it. */
       memset (blob + sizeof (dp_state_hdr_t) + 15 * 8, 0, 8);
@@ -1322,8 +1322,8 @@ test_max_out (void)
       return;
     }
   dp_ratesync_state_t *s
-      = dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                            0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                            0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s != NULL);
   if (s)
     {
@@ -1352,8 +1352,8 @@ static void
 test_sps_equals_m_boundary (void)
 {
   dp_ratesync_state_t *s
-      = dp_ratesync_create (2.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                            0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (2.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                            0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s != NULL); /* rate = m/sps = 1.0 exactly: allowed */
   if (s)
     {
@@ -1361,16 +1361,16 @@ test_sps_equals_m_boundary (void)
       dp_ratesync_destroy (s);
     }
   /* One ulp below is not. */
-  DP_CHECK (dp_ratesync_create (1.999, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
-                                1024, 0.01, 0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (1.999, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2,
+                                1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER)
             == NULL);
   /* The same edge at the other supported m. */
-  s = dp_ratesync_create (8.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 8, 1024, 0.01,
-                          0.707, RATESYNC_TED_GARDNER);
+  s = dp_ratesync_create (8.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 8, 1024, 0.01,
+                          0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s != NULL);
   dp_ratesync_destroy (s);
-  DP_CHECK (dp_ratesync_create (7.999, RATESYNC_PULSE_RRC, _BETA, _SPAN, 8,
-                                1024, 0.01, 0.707, RATESYNC_TED_GARDNER)
+  DP_CHECK (dp_ratesync_create (7.999, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 8,
+                                1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER)
             == NULL);
 }
 
@@ -1384,8 +1384,8 @@ test_sps_equals_m_boundary (void)
  *
  * The claims, from symsync_core.h and ratesync_core.h:
  *
- *   - gardner_ted's raw output carries `A^2` -- both factors are signal.
- *   - dttl_ted's carries `A^1` -- only `mid` is signal, the transition term
+ *   - dp_gardner_ted's raw output carries `A^2` -- both factors are signal.
+ *   - dp_dttl_ted's carries `A^1` -- only `mid` is signal, the transition term
  *     being a difference of hard-decision SIGNS and so amplitude-free.
  *   - ted_scale is `1 / dp_symsync_ted_slope(ted, pulse, beta, span)`, a
  *     construct-time constant computed at `A = 1`, which therefore divides
@@ -1416,14 +1416,14 @@ test_amplitude_law (void)
       const float a  = (i == 0) ? 1.0f : (i == 1) ? 2.0f : 4.0f;
       const float a2 = a * a;
 
-      double g1 = gardner_ted (mid1, on1 - prev1);
-      double gA = gardner_ted (a * mid1, a * on1 - a * prev1);
+      double g1 = dp_gardner_ted (mid1, on1 - prev1);
+      double gA = dp_gardner_ted (a * mid1, a * on1 - a * prev1);
       DP_CHECK (fabs (g1) > 1e-6);
       /* A^2, exactly: the ratio is the square of the scale. */
       DP_CHECK (fabs (gA - a2 * g1) <= 1e-5 * fabs (a2 * g1));
 
-      double d1 = dttl_ted (mid1, on1, prev1);
-      double dA = dttl_ted (a * mid1, a * on1, a * prev1);
+      double d1 = dp_dttl_ted (mid1, on1, prev1);
+      double dA = dp_dttl_ted (a * mid1, a * on1, a * prev1);
       DP_CHECK (fabs (d1) > 1e-6);
       /* A^1: scaling every input scales the output by A, not A^2 --
          the hard decisions are unchanged by a positive scale, so only
@@ -1441,17 +1441,17 @@ test_amplitude_law (void)
      asserted. A scale wired to the wrong detector, or to the wrong pulse,
      passes that check and fails this one. */
   const double beta    = 0.35;
-  const int    teds[2] = { RATESYNC_TED_GARDNER, RATESYNC_TED_DTTL };
-  const int    sym[2]  = { SYMSYNC_TED_GARDNER, SYMSYNC_TED_DTTL };
+  const int    teds[2] = { DP_RATESYNC_TED_GARDNER, DP_RATESYNC_TED_DTTL };
+  const int    sym[2]  = { DP_SYMSYNC_TED_GARDNER, DP_SYMSYNC_TED_DTTL };
   for (int i = 0; i < 2; i++)
     {
       dp_ratesync_state_t *s = dp_ratesync_create (
-          4.0, RATESYNC_PULSE_RRC, beta, _SPAN, 2, 1024, 0.01, 0.707, teds[i]);
+          4.0, DP_RATESYNC_PULSE_RRC, beta, _SPAN, 2, 1024, 0.01, 0.707, teds[i]);
       DP_CHECK (s != NULL);
       if (!s)
         continue;
       double want
-          = dp_symsync_ted_slope (sym[i], SYMSYNC_PULSE_RRC, beta, _SPAN);
+          = dp_symsync_ted_slope (sym[i], DP_SYMSYNC_PULSE_RRC, beta, _SPAN);
       DP_CHECK (want > 0.0);
       DP_CHECK (fabs (1.0 / s->loop.ted_scale - want) <= 1e-9 * want);
       dp_ratesync_destroy (s);
@@ -1482,16 +1482,16 @@ static void
 test_lock_time_hysteresis (void)
 {
   dp_ratesync_state_t *s
-      = dp_ratesync_create (8.0, RATESYNC_PULSE_IANDD, 0.35, 8, 4, 32, 0.01,
-                            0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (8.0, DP_RATESYNC_PULSE_IANDD, 0.35, 8, 4, 32, 0.01,
+                            0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s != NULL);
   if (!s)
     return;
   const dp_lockdet_state_t *lk = &s->loop.lock;
-  const uint32_t up   = (uint32_t)dp_det_verify_count (RATESYNC_LOCK_PFA,
-                                                       RATESYNC_LOCK_BUDGET);
-  const uint32_t down = (uint32_t)dp_det_verify_count (1.0 - RATESYNC_LOCK_PD,
-                                                       RATESYNC_LOCK_BUDGET);
+  const uint32_t up   = (uint32_t)dp_det_verify_count (DP_RATESYNC_LOCK_PFA,
+                                                       DP_RATESYNC_LOCK_BUDGET);
+  const uint32_t down = (uint32_t)dp_det_verify_count (1.0 - DP_RATESYNC_LOCK_PD,
+                                                       DP_RATESYNC_LOCK_BUDGET);
   DP_CHECK_MSG (lk->n_up == up && lk->n_down == down,
                 "the verify counts are the budget's");
   DP_CHECK_MSG (lk->n_up > 1, "a declare needs more than one decision");
@@ -1520,8 +1520,8 @@ static void
 test_settle_time (void)
 {
   dp_ratesync_state_t *s
-      = dp_ratesync_create (8.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                            0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (8.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                            0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s != NULL);
   if (!s)
     return;
@@ -1580,7 +1580,7 @@ test_settle_time_from_an_offset (void)
   for (size_t i = 0; i < sizeof taus / sizeof *taus; i++)
     {
       rs_settle_t r;
-      const int   ran = rs_settle_measure (RATESYNC_PULSE_RRC, 4.0, 2, taus[i],
+      const int   ran = rs_settle_measure (DP_RATESYNC_PULSE_RRC, 4.0, 2, taus[i],
                                            _SETTLE_SEEDS, &r);
       DP_CHECK (ran);
       if (!ran)
@@ -1641,12 +1641,12 @@ test_seed_eye_direct (void)
 {
   const double         offs[5] = { 0.0, 0.3, -0.49, 3.7, -2.2 };
   dp_ratesync_state_t *s
-      = dp_ratesync_create (8.0, RATESYNC_PULSE_IANDD, 0.35, 8, 8, 1024, 0.01,
-                            0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (8.0, DP_RATESYNC_PULSE_IANDD, 0.35, 8, 8, 1024, 0.01,
+                            0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s != NULL);
   if (!s)
     return;
-  ratesync_loop_t *l     = &s->loop;
+  dp_ratesync_loop_t *l     = &s->loop;
   double           worst = 0.0;
   for (int set = 0; set <= 1; set++)
     for (int i = 0; i < 5; i++)
@@ -1714,19 +1714,19 @@ acq_placement (size_t chunk)
     }
   const double         eye0 = dp_tx_center (&c, 0);
   dp_ratesync_state_t *s
-      = dp_ratesync_create (8.0, RATESYNC_PULSE_IANDD, 0.35, 8, 8, 1024, 0.01,
-                            0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (8.0, DP_RATESYNC_PULSE_IANDD, 0.35, 8, 8, 1024, 0.01,
+                            0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (s != NULL);
   if (!s)
     return;
   DP_CHECK (dp_ratesync_configure_acquisition (s, 64, 0.05) == DP_OK);
-  ratesync_loop_t *l   = &s->loop;
+  dp_ratesync_loop_t *l   = &s->loop;
   double           err = NAN;
   float _Complex out[512];
   /* the attempt through steps() calls of `chunk` inputs, until the seed
      is behind the loop */
   size_t i = 0;
-  while (i < n && !(l->state == RATESYNC_TRACKING && !l->seed_left))
+  while (i < n && !(l->state == DP_RATESYNC_TRACKING && !l->seed_left))
     {
       const size_t k = chunk < n - i ? chunk : n - i;
       (void)dp_ratesync_steps (s, x + i, k, out, 512);
@@ -1778,8 +1778,8 @@ test_seed (void)
     {
       const double         sps = plan[pi].sps;
       dp_ratesync_state_t *s   = dp_ratesync_create (
-          sps, RATESYNC_PULSE_RRC, _BETA, _SPAN, plan[pi].m, 1024, 0.0, 0.707,
-          RATESYNC_TED_GARDNER);
+          sps, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, plan[pi].m, 1024, 0.0, 0.707,
+          DP_RATESYNC_TED_GARDNER);
       size_t          n = 0;
       float _Complex *x = _tx (sps, 0.3, &n);
       DP_CHECK (s != NULL && x != NULL);
@@ -1794,7 +1794,7 @@ test_seed (void)
       for (size_t i = 0; i < lim; i++)
         {
           float _Complex y;
-          (void)ratesync_step (s, x[i], &y);
+          (void)dp_ratesync_step (s, x[i], &y);
           double outs = (double)(s->loop.out_count + s->loop.prime_taps + 1u
                                  - s->loop.prime_left);
           double here = s->decim
@@ -1825,8 +1825,8 @@ test_seed (void)
         for (int seeded = 0; seeded < 2; seeded++)
           {
             dp_ratesync_state_t *s = dp_ratesync_create (
-                sps, RATESYNC_PULSE_RRC, _BETA, _SPAN, plan[pi].m, 1024, 0.0,
-                0.707, RATESYNC_TED_GARDNER);
+                sps, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, plan[pi].m, 1024, 0.0,
+                0.707, DP_RATESYNC_TED_GARDNER);
             size_t          n = 0;
             float _Complex *x = _tx (sps, taus[ti], &n);
             float _Complex *y = malloc ((n + 8) * sizeof *y);
@@ -1852,14 +1852,14 @@ test_seed (void)
                     if (seeded)
                       DP_CHECK (dp_ratesync_seed (s, eye, 0.0) == DP_OK);
                   }
-                ny += (size_t)ratesync_step (s, x[i], &y[ny]);
+                ny += (size_t)dp_ratesync_step (s, x[i], &y[ny]);
               }
             /* one symbol a symbol period, seed or no seed */
             DP_CHECK (fabs ((double)ny + _primed (s) - (double)n / sps) < 4.0);
             double e = _eye (y, y_at + 4, ny - 4);
             if (seeded)
               {
-                DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_TRACKING);
+                DP_CHECK (dp_ratesync_get_lifecycle (s) == DP_RATESYNC_TRACKING);
                 if (e < worst_seed)
                   worst_seed = e;
               }
@@ -1885,8 +1885,8 @@ test_seed (void)
   {
     const double         sps = 8.0, stretch = 1.002;
     dp_ratesync_state_t *s
-        = dp_ratesync_create (sps, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                              0.0, 0.707, RATESYNC_TED_GARDNER);
+        = dp_ratesync_create (sps, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                              0.0, 0.707, DP_RATESYNC_TED_GARDNER);
     dp_tx_cfg_t c     = _tx_cfg (sps, 0.37);
     c.rate            = stretch;
     size_t          n = 0;
@@ -1914,7 +1914,7 @@ test_seed (void)
                 DP_CHECK (dp_ratesync_seed (s, eye + 2000.0 * sym, rate)
                           == DP_OK);
               }
-            ny += (size_t)ratesync_step (s, x[i], &y[ny]);
+            ny += (size_t)dp_ratesync_step (s, x[i], &y[ny]);
           }
         double e1 = _eye (y, y1 + 4, y2), e2 = _eye (y, y2 + 4, ny - 4);
         printf ("  seed: symbols 0.2%% long, eye %.3f after the first seed, "
@@ -1933,8 +1933,8 @@ test_seed (void)
      a symbol a symbol. */
   {
     dp_ratesync_state_t *s
-        = dp_ratesync_create (8.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                              0.01, 0.707, RATESYNC_TED_GARDNER);
+        = dp_ratesync_create (8.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                              0.01, 0.707, DP_RATESYNC_TED_GARDNER);
     DP_CHECK (s != NULL);
     if (s)
       {
@@ -1942,7 +1942,7 @@ test_seed (void)
         float _Complex *x = _tx (8.0, 0.0, &n);
         float _Complex y;
         for (size_t i = 0; x && i < 2000; i++)
-          (void)ratesync_step (s, x[i], &y);
+          (void)dp_ratesync_step (s, x[i], &y);
         size_t nb = dp_ratesync_state_bytes (s);
         char  *b0 = malloc (nb), *b1 = malloc (nb);
         DP_CHECK (b0 != NULL && b1 != NULL);
@@ -2012,8 +2012,8 @@ test_lifecycle (void)
      signal, and `valid` is the lock flag. */
   {
     dp_ratesync_state_t *s
-        = dp_ratesync_create (sps, RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4, 1024,
-                              0.01, 0.707, RATESYNC_TED_GARDNER);
+        = dp_ratesync_create (sps, DP_RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4, 1024,
+                              0.01, 0.707, DP_RATESYNC_TED_GARDNER);
     size_t          n = 0;
     float _Complex *x = _tx_gap (sps, 1.0, 1200, 1200, 400, 0, &n);
     DP_CHECK (s != NULL && x != NULL);
@@ -2021,8 +2021,8 @@ test_lifecycle (void)
     for (size_t i = 0; s && x && i < n; i++)
       {
         float _Complex y;
-        (void)ratesync_step (s, x[i], &y);
-        DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_TRACKING);
+        (void)dp_ratesync_step (s, x[i], &y);
+        DP_CHECK (dp_ratesync_get_lifecycle (s) == DP_RATESYNC_TRACKING);
         DP_CHECK (dp_ratesync_get_valid (s) == dp_ratesync_get_locked (s));
         /* and nothing of the machine has run: no decision was read, no
            acquisition started, no seed made */
@@ -2040,11 +2040,11 @@ test_lifecycle (void)
   /* The domain of the setting. */
   {
     dp_ratesync_state_t *s
-        = dp_ratesync_create (sps, RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4, 1024,
-                              0.01, 0.707, RATESYNC_TED_GARDNER);
+        = dp_ratesync_create (sps, DP_RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4, 1024,
+                              0.01, 0.707, DP_RATESYNC_TED_GARDNER);
     dp_ratesync_state_t *under4
-        = dp_ratesync_create (3.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
-                              0.01, 0.707, RATESYNC_TED_GARDNER);
+        = dp_ratesync_create (3.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, 2, 1024,
+                              0.01, 0.707, DP_RATESYNC_TED_GARDNER);
     DP_CHECK (s != NULL && under4 != NULL);
     if (s && under4)
       {
@@ -2059,20 +2059,20 @@ test_lifecycle (void)
                   == DP_ERR_INVALID);
         DP_CHECK (dp_ratesync_configure_acquisition (s, L, NAN)
                   == DP_ERR_INVALID);
-        DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_TRACKING);
+        DP_CHECK (dp_ratesync_get_lifecycle (s) == DP_RATESYNC_TRACKING);
         const double t0 = dp_ratesync_get_settle_time (s);
         DP_CHECK (dp_ratesync_configure_acquisition (s, L, 0.05) == DP_OK);
-        DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_ACQUIRING);
+        DP_CHECK (dp_ratesync_get_lifecycle (s) == DP_RATESYNC_ACQUIRING);
         /* one attempt ahead of the loop */
         DP_CHECK (dp_ratesync_get_settle_time (s)
                   == t0
-                         + ((double)s->est->lead / TIMING_EST_MATCHED_SPS
+                         + ((double)s->est->lead / DP_TIMING_EST_MATCHED_SPS
                             + (double)L + 2.0));
         DP_CHECK (s->est->lead > 0);
         dp_ratesync_reset (s);
-        DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_ACQUIRING);
+        DP_CHECK (dp_ratesync_get_lifecycle (s) == DP_RATESYNC_ACQUIRING);
         DP_CHECK (dp_ratesync_configure_acquisition (s, 0, 0.0) == DP_OK);
-        DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_TRACKING);
+        DP_CHECK (dp_ratesync_get_lifecycle (s) == DP_RATESYNC_TRACKING);
         DP_CHECK (dp_ratesync_get_settle_time (s) == t0);
       }
     dp_ratesync_destroy (s);
@@ -2085,8 +2085,8 @@ test_lifecycle (void)
     {
       const double         stretch = 1.001;
       dp_ratesync_state_t *s
-          = dp_ratesync_create (sps, RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4,
-                                1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+          = dp_ratesync_create (sps, DP_RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4,
+                                1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
       size_t          n = 0;
       float _Complex *x = _tx_gap (sps, stretch, 1500, 1200, 1500, 3, &n);
       float _Complex *y = malloc ((n + 8) * sizeof *y);
@@ -2117,20 +2117,20 @@ test_lifecycle (void)
           /* case 2: presence drops in the middle of the coast */
           if (present == 2 && i == g0 + (size_t)(1000.0 * sym))
             {
-              DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_COASTING);
+              DP_CHECK (dp_ratesync_get_lifecycle (s) == DP_RATESYNC_COASTING);
               dp_ratesync_set_presence (s, 0);
-              DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_ACQUIRING);
+              DP_CHECK (dp_ratesync_get_lifecycle (s) == DP_RATESYNC_ACQUIRING);
               DP_CHECK (s->loop.lf.integ == 0.0);
               DP_CHECK (dp_ratesync_get_ctrl (s) == 0.0);
             }
           const double integ_before = s->loop.lf.integ;
-          ny += (size_t)ratesync_step (s, x[i], &y[ny]);
+          ny += (size_t)dp_ratesync_step (s, x[i], &y[ny]);
           int now = dp_ratesync_get_lifecycle (s);
           if (now != prev)
             {
-              if (prev == RATESYNC_ACQUIRING && !first_track)
+              if (prev == DP_RATESYNC_ACQUIRING && !first_track)
                 first_track = ny;
-              else if (prev == RATESYNC_TRACKING && !left)
+              else if (prev == DP_RATESYNC_TRACKING && !left)
                 {
                   left         = i;
                   left_to      = now;
@@ -2139,7 +2139,7 @@ test_lifecycle (void)
                   DP_CHECK (dp_ratesync_get_ctrl (s)
                             == s->loop.lf.integ * s->loop.term_rate);
                 }
-              else if (now == RATESYNC_TRACKING && left && !back)
+              else if (now == DP_RATESYNC_TRACKING && left && !back)
                 {
                   back        = i;
                   y_back      = ny;
@@ -2155,7 +2155,7 @@ test_lifecycle (void)
                 valid2 = ny;
             }
           /* valid is never up outside tracking */
-          DP_CHECK (!dp_ratesync_get_valid (s) || now == RATESYNC_TRACKING);
+          DP_CHECK (!dp_ratesync_get_valid (s) || now == DP_RATESYNC_TRACKING);
         }
       printf ("  lifecycle (presence %d): tracking at symbol %zu, valid at "
               "%zu, left tracking at input %zu for state %d (gap %zu..%zu), "
@@ -2166,12 +2166,12 @@ test_lifecycle (void)
       /* acquired by count: the estimator's lead-in, one block, the seed */
       DP_CHECK (first_track > L
                 && (double)first_track
-                       < (double)s->est->lead / TIMING_EST_MATCHED_SPS
+                       < (double)s->est->lead / DP_TIMING_EST_MATCHED_SPS
                              + (double)L + 8.0);
       DP_CHECK (first_valid > first_track);
       /* the lock drops n_down decisions into the gap, not before */
       DP_CHECK (left > g0 && left < g1);
-      DP_CHECK (left_to == (present ? RATESYNC_COASTING : RATESYNC_ACQUIRING));
+      DP_CHECK (left_to == (present ? DP_RATESYNC_COASTING : DP_RATESYNC_ACQUIRING));
       DP_CHECK (fabs (rate_at_drop) < 5e-3);
       if (present)
         DP_CHECK (rate_after == rate_at_drop); /* held */
@@ -2200,23 +2200,23 @@ test_lifecycle (void)
      after n_down decisions that were not hits, and not one sooner. */
   {
     dp_ratesync_state_t *s
-        = dp_ratesync_create (sps, RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4, 1024,
-                              0.01, 0.707, RATESYNC_TED_GARDNER);
+        = dp_ratesync_create (sps, DP_RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4, 1024,
+                              0.01, 0.707, DP_RATESYNC_TED_GARDNER);
     DP_CHECK (s != NULL);
     if (s)
       {
         DP_CHECK (dp_ratesync_configure_acquisition (s, L, 0.05) == DP_OK);
         float _Complex y;
         for (size_t i = 0; i < 400; i++)
-          (void)ratesync_step (s, 0.0f, &y);
-        DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_ACQUIRING);
+          (void)dp_ratesync_step (s, 0.0f, &y);
+        DP_CHECK (dp_ratesync_get_lifecycle (s) == DP_RATESYNC_ACQUIRING);
         DP_CHECK (dp_ratesync_seed (s, 0.0, 0.0) == DP_OK);
-        DP_CHECK (dp_ratesync_get_lifecycle (s) == RATESYNC_TRACKING);
+        DP_CHECK (dp_ratesync_get_lifecycle (s) == DP_RATESYNC_TRACKING);
         size_t syms = 0, went = 0;
         for (size_t i = 0; i < (size_t)(1200.0 * sps) && !went; i++)
           {
-            syms += (size_t)ratesync_step (s, 0.0f, &y);
-            if (dp_ratesync_get_lifecycle (s) == RATESYNC_ACQUIRING)
+            syms += (size_t)dp_ratesync_step (s, 0.0f, &y);
+            if (dp_ratesync_get_lifecycle (s) == DP_RATESYNC_ACQUIRING)
               went = syms;
           }
         const size_t decisions = s->loop.lock.n_down * s->loop.avgs;
@@ -2240,11 +2240,11 @@ test_lifecycle (void)
     for (size_t ci = 0; x && cuts[ci]; ci++)
       {
         dp_ratesync_state_t *a
-            = dp_ratesync_create (sps, RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4,
-                                  1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+            = dp_ratesync_create (sps, DP_RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4,
+                                  1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
         dp_ratesync_state_t *b
-            = dp_ratesync_create (sps, RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4,
-                                  1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+            = dp_ratesync_create (sps, DP_RATESYNC_PULSE_IANDD, _BETA, _SPAN, 4,
+                                  1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
         DP_CHECK (a != NULL && b != NULL);
         if (a && b)
           {
@@ -2252,9 +2252,9 @@ test_lifecycle (void)
             dp_ratesync_set_presence (a, 1);
             float _Complex ya = 0.0f, yb = 0.0f;
             for (size_t i = 0; i < cuts[ci]; i++)
-              (void)ratesync_step (a, x[i], &ya);
+              (void)dp_ratesync_step (a, x[i], &ya);
             DP_CHECK (dp_ratesync_get_lifecycle (a)
-                      == (ci == 0 ? RATESYNC_ACQUIRING : RATESYNC_COASTING));
+                      == (ci == 0 ? DP_RATESYNC_ACQUIRING : DP_RATESYNC_COASTING));
             size_t nb   = dp_ratesync_state_bytes (a);
             char  *blob = malloc (nb), *keep = malloc (nb);
             DP_CHECK (blob != NULL && keep != NULL
@@ -2316,15 +2316,15 @@ test_lifecycle (void)
                 int same = 1;
                 for (size_t i = cuts[ci]; i < n; i++)
                   {
-                    int ra = ratesync_step (a, x[i], &ya);
-                    int rb = ratesync_step (b, x[i], &yb);
+                    int ra = dp_ratesync_step (a, x[i], &ya);
+                    int rb = dp_ratesync_step (b, x[i], &yb);
                     if (ra != rb || (ra && memcmp (&ya, &yb, sizeof ya) != 0)
                         || dp_ratesync_get_lifecycle (a)
                                != dp_ratesync_get_lifecycle (b))
                       same = 0;
                   }
                 DP_CHECK (same);
-                DP_CHECK (dp_ratesync_get_lifecycle (a) == RATESYNC_TRACKING);
+                DP_CHECK (dp_ratesync_get_lifecycle (a) == DP_RATESYNC_TRACKING);
               }
             free (blob);
             free (keep);
@@ -2337,7 +2337,7 @@ test_lifecycle (void)
 }
 
 /* One strobe per input (doppler#3289). The converter holds the steered rate
- * at ratesync_rate_bound(m): at or under m (two strobes need m + 1 outputs
+ * at dp_ratesync_rate_bound(m): at or under m (two strobes need m + 1 outputs
  * from one input), at or under the call's fold (nothing spills into the
  * converter's debt), and a power of two (only there is the bound exact: the
  * terminal stage steps by floor(2^32/delta)). Both sides of the edge, at
@@ -2359,8 +2359,8 @@ test_a_forced_control_never_shares_an_input (void)
         size_t               n = 0;
         float _Complex      *x = _tx (8.0, 0.0, &n);
         dp_ratesync_state_t *s
-            = dp_ratesync_create (8.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, m,
-                                  1024, 0.01, 0.707, RATESYNC_TED_GARDNER);
+            = dp_ratesync_create (8.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, m,
+                                  1024, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
         DP_CHECK (x && s);
         if (!x || !s)
           {
@@ -2368,13 +2368,13 @@ test_a_forced_control_never_shares_an_input (void)
             dp_ratesync_destroy (s);
             return;
           }
-        const double b = ratesync_rate_bound (m);
+        const double b = dp_ratesync_rate_bound (m);
         /* only a transient meets the bound: the nominal rate is under it
            (measured: at most 0.71 of it, every even m, sps m..512,
            doppler#3408; a Debug create asserts it) */
         DP_CHECK (s->loop.term_rate < b);
-        const resamp_state_t *term
-            = (const resamp_state_t *)s->mf->stage_ptrs[s->mf->n_stages - 1];
+        const dp_resamp_state_t *term
+            = (const dp_resamp_state_t *)s->mf->stage_ptrs[s->mf->n_stages - 1];
         const double ctrl = b + over[v] - s->loop.term_rate;
         size_t       most = 0, shared = 0, owed = 0;
         for (size_t i = 0; i < n; i++)
@@ -2382,7 +2382,7 @@ test_a_forced_control_never_shares_an_input (void)
             s->loop.ctrl    = ctrl; /* forced: the loop's own is overwritten */
             const size_t o0 = s->loop.out_count;
             float _Complex y;
-            (void)ratesync_step (s, x[i], &y);
+            (void)dp_ratesync_step (s, x[i], &y);
             const size_t o1 = s->loop.out_count, outs = o1 - o0;
             size_t       strobes = 0;
             for (size_t k = o0; k < o1; k++)
@@ -2414,8 +2414,8 @@ test_tracking_stays_under_the_rate_bound (void)
   size_t               n = 0;
   float _Complex      *x = _tx (4.0, 0.37, &n);
   dp_ratesync_state_t *s
-      = dp_ratesync_create (4.0, RATESYNC_PULSE_RRC, _BETA, _SPAN, m, 1024,
-                            0.01, 0.707, RATESYNC_TED_GARDNER);
+      = dp_ratesync_create (4.0, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, m, 1024,
+                            0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   DP_CHECK (x && s);
   if (!x || !s)
     {
@@ -2427,7 +2427,7 @@ test_tracking_stays_under_the_rate_bound (void)
   for (size_t i = 0; i < n; i++)
     {
       float _Complex y;
-      (void)ratesync_step (s, x[i], &y);
+      (void)dp_ratesync_step (s, x[i], &y);
       const double steered = s->loop.term_rate + s->loop.ctrl;
       worst                = steered > worst ? steered : worst;
     }
@@ -2471,17 +2471,17 @@ _abort_mode (const char *which)
   const size_t              m   = 2;
   const double              sps = 1.0; /* under m: create refuses it */
   dp_RateConverter_state_t *rc  = dp_RateConverter_create_matched (
-      (double)m / sps, 1, RATESYNC_PULSE_RRC, _BETA, _SPAN, (double)m, 1024);
+      (double)m / sps, 1, DP_RATESYNC_PULSE_RRC, _BETA, _SPAN, (double)m, 1024);
   if (!rc || rc->n_stages < 1
-      || rc->stage_types[rc->n_stages - 1] != RC_STAGE_RESAMP)
+      || rc->stage_types[rc->n_stages - 1] != DP_RC_STAGE_RESAMP)
     {
       DP_TEST_ERR ("FAIL: the forced cascade has no terminal resampler\n");
       dp_RateConverter_destroy (rc);
       return 1;
     }
-  rc->ctrl_rate_max = ratesync_rate_bound (m);
+  rc->ctrl_rate_max = dp_ratesync_rate_bound (m);
   const double term = dp_resamp_get_rate (
-      (const resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1]);
+      (const dp_resamp_state_t *)rc->stage_ptrs[rc->n_stages - 1]);
   /* the premise of the case itself: the geometry does break the bound's */
   if (!(term >= rc->ctrl_rate_max))
     {
@@ -2500,20 +2500,20 @@ _abort_mode (const char *which)
   _set_abort_behavior (0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 #endif
   (void)signal (SIGABRT, _on_abort);
-  ratesync_loop_t l;
-  dp_ratesync_loop_init (&l, sps, m, 0.01, 0.707, RATESYNC_TED_GARDNER);
+  dp_ratesync_loop_t l;
+  dp_ratesync_loop_init (&l, sps, m, 0.01, 0.707, DP_RATESYNC_TED_GARDNER);
   dp_ratesync_loop_bind_cascade (&l, rc);
   dp_RateConverter_destroy (rc);
   DP_TEST_ERR ("FAIL: the binding returned with the terminal rate %.4f at "
                "or over the bound %.0f\n",
-               term, ratesync_rate_bound (m));
+               term, dp_ratesync_rate_bound (m));
   return 1;
 #endif
 }
 
 /* ── DTTL's error is a decision difference, zero when nothing moved ───────
  *
- * dttl_ted's transition term is `sign(y) - sign(prev)` on each rail, so a
+ * dp_dttl_ted's transition term is `sign(y) - sign(prev)` on each rail, so a
  * pair of EQUAL decisions contributes exactly 0 whatever the soft values
  * are, and a transition contributes `mid * (+/-2)` per rail. That zero is
  * what makes DTTL's bandwidth a transition-density figure (1/2 on random
@@ -2536,13 +2536,13 @@ test_dttl_zero_on_equal_decisions (void)
     { -0.2f - 0.6f * I, -0.6f - 0.4f * I },
   };
   for (size_t i = 0; i < sizeof same_pairs / sizeof same_pairs[0]; i++)
-    DP_CHECK (dttl_ted (mid, same_pairs[i][0], same_pairs[i][1]) == 0.0);
+    DP_CHECK (dp_dttl_ted (mid, same_pairs[i][0], same_pairs[i][1]) == 0.0);
 
   /* A transition on the real rail only: the error is the real part of mid
      times the two-unit step, and nothing else. */
   const float _Complex on_t = 0.8f + 0.5f * I;
   const float _Complex pv_t = -0.6f + 0.5f * I;
-  const double d_t          = dttl_ted (mid, on_t, pv_t);
+  const double d_t          = dp_dttl_ted (mid, on_t, pv_t);
   DP_CHECK (d_t != 0.0);
   DP_CHECK (fabs (d_t - 2.0 * (double)mid_re) < 1e-6);
 }
@@ -2550,7 +2550,7 @@ test_dttl_zero_on_equal_decisions (void)
 /* ── §22 — the in-phase DTTL takes nothing from the other rail (#3598) ──
  *
  * - Exact: with no transition on the real rail its error is 0 whatever the
- *   imaginary rail does, where dttl_ted()'s is not; with one it is the real
+ *   imaginary rail does, where dp_dttl_ted()'s is not; with one it is the real
  *   rail's own term.
  * - In the loop: BPSK at Es/N0 4 dB on the matched rectangle, each detector
  *   closed at bn 0.005 and read once settled. The imaginary rail's sign
@@ -2559,15 +2559,15 @@ test_dttl_zero_on_equal_decisions (void)
  *   it, what is left being the real rail's decision errors (1.25 % of
  *   symbols, two sign changes each, a twentieth of the imaginary rail's
  *   count). Held at under 0.75 and under 0.2. Sabotage: dispatch the
- *   in-phase detector to dttl_ted() and both ratios read 1.
+ *   in-phase detector to dp_dttl_ted() and both ratios read 1.
  * - Its scale is the DTTL's: the slope is the same. */
 static int
 test_dttl_inphase (void)
 {
   const float _Complex mid = 0.37f - 0.21f * I;
-  DP_CHECK (dttl_inphase_ted (mid, 0.9f + 0.6f * I, 0.2f - 0.1f * I) == 0.0);
-  DP_CHECK (dttl_ted (mid, 0.9f + 0.6f * I, 0.2f - 0.1f * I) != 0.0);
-  DP_CHECK (fabs (dttl_inphase_ted (mid, 0.8f - 0.5f * I, -0.6f + 0.5f * I)
+  DP_CHECK (dp_dttl_inphase_ted (mid, 0.9f + 0.6f * I, 0.2f - 0.1f * I) == 0.0);
+  DP_CHECK (dp_dttl_ted (mid, 0.9f + 0.6f * I, 0.2f - 0.1f * I) != 0.0);
+  DP_CHECK (fabs (dp_dttl_inphase_ted (mid, 0.8f - 0.5f * I, -0.6f + 0.5f * I)
                   - 2.0 * (double)crealf (mid))
             < 1e-6);
 
@@ -2594,12 +2594,12 @@ test_dttl_inphase (void)
               x[i] = a + (float)sg * dp_cgauss (&st);
             }
           dp_ratesync_state_t *s = dp_ratesync_create (
-              SPS, RATESYNC_PULSE_IANDD, _BETA, _SPAN, SPS, 1024, 0.005, 0.707,
-              t ? RATESYNC_TED_DTTL_INPHASE : RATESYNC_TED_DTTL);
+              SPS, DP_RATESYNC_PULSE_IANDD, _BETA, _SPAN, SPS, 1024, 0.005, 0.707,
+              t ? DP_RATESYNC_TED_DTTL_INPHASE : DP_RATESYNC_TED_DTTL);
           DP_REQUIRE (s != NULL);
           DP_CHECK (fabs (s->loop.ted_scale
-                              * dp_symsync_ted_slope (SYMSYNC_TED_DTTL,
-                                                      SYMSYNC_PULSE_IANDD,
+                              * dp_symsync_ted_slope (DP_SYMSYNC_TED_DTTL,
+                                                      DP_SYMSYNC_PULSE_IANDD,
                                                       _BETA, _SPAN)
                           - 1.0)
                     < 1e-9);
@@ -2647,8 +2647,8 @@ test_dttl_inphase_lock (void)
   for (int t = 0; t < 2; t++)
     {
       dp_ratesync_state_t *s = dp_ratesync_create (
-          SPS, RATESYNC_PULSE_IANDD, _BETA, _SPAN, SPS, 1024, 0.005, 0.707,
-          t ? RATESYNC_TED_DTTL_INPHASE : RATESYNC_TED_DTTL);
+          SPS, DP_RATESYNC_PULSE_IANDD, _BETA, _SPAN, SPS, 1024, 0.005, 0.707,
+          t ? DP_RATESYNC_TED_DTTL_INPHASE : DP_RATESYNC_TED_DTTL);
       DP_REQUIRE (s != NULL);
       DP_CHECK (s->loop.avgs == (t ? 66u : 133u));
       DP_CHECK (fabs (s->loop.lock.up_thresh - (t ? 0.88 : 0.311)) < 1e-3);

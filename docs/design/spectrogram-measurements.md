@@ -1094,7 +1094,7 @@ bound. `PSD`'s certification report, regenerated, shows no change at its
 printed precision.
 
 **What it moved.** A mean trace's state blob now holds the sum, so
-`ACC_TRACE_STATE_VERSION` is 3. A version-2 blob is refused, by `AccTrace` and
+`DP_ACC_TRACE_STATE_VERSION` is 3. A version-2 blob is refused, by `AccTrace` and
 through every parent that nests one: `PSD`, `CarrierAcquisition`, `Specan`,
 `AsyncDsssReceiver` (both flavors) and `AsyncDsssPool`. The first two refuse
 atomically: the refused restore changes nothing. The last three restore

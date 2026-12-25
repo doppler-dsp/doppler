@@ -42,8 +42,8 @@ main (void)
   printf ("=== symsync benchmark ===\n");
   printf ("block = %d samples,  %d iterations\n\n", BENCH_N, ITERATIONS);
 
-  dp_symsync_state_t *s = dp_symsync_create (SPS, 0.01, 0.707, FARROW_CUBIC,
-                                             SYMSYNC_TED_GARDNER);
+  dp_symsync_state_t *s = dp_symsync_create (SPS, 0.01, 0.707, DP_FARROW_CUBIC,
+                                             DP_SYMSYNC_TED_GARDNER);
   dp_symsync_steps (s, x, SPS * 64, out, BENCH_N); /* warmup */
 
   double times[ITERATIONS];

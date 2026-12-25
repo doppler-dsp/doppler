@@ -41,14 +41,14 @@
  *
  * Lifecycle:
  * @code
- *   resamp_state_t *r = dp_resamp_create(0.5);
+ *   dp_resamp_state_t *r = dp_resamp_create(0.5);
  *   float _Complex out[64];
  *   size_t n = dp_resamp_execute(r, in, 128, out, 64);
  *   dp_resamp_destroy(r);
  * @endcode
  */
-#ifndef RESAMP_CORE_H
-#define RESAMP_CORE_H
+#ifndef DP_RESAMP_CORE_H
+#define DP_RESAMP_CORE_H
 
 #include "doppler/clib_common.h"
 #include "doppler/dp_state.h"
@@ -135,7 +135,7 @@ extern "C"
     float *bank_own; /**< dp_resamp_create_custom()'s copy of the caller's
                           bank, freed by dp_resamp_destroy(); NULL when
                           `bank` is the shared built-in one. */
-  } resamp_state_t;
+  } dp_resamp_state_t;
 
   /* ------------------------------------------------------------------
    * Lifecycle
@@ -157,7 +157,7 @@ extern "C"
    *         dp_resamp_rate_ok() or allocation fails.  Free with
    *         dp_resamp_destroy().
    */
-  resamp_state_t *dp_resamp_create (double rate);
+  dp_resamp_state_t *dp_resamp_create (double rate);
 
   /**
    * @brief Create a resampler over a user-supplied polyphase bank.
@@ -176,7 +176,7 @@ extern "C"
    *         power of two or above 2^32, @p num_taps is 0, @p bank is NULL, @p rate is
    *         outside dp_resamp_rate_ok(), or allocation fails.
    */
-  resamp_state_t *dp_resamp_create_custom (size_t num_phases, size_t num_taps,
+  dp_resamp_state_t *dp_resamp_create_custom (size_t num_phases, size_t num_taps,
                                         const float *bank, double rate);
 
   /**
@@ -197,14 +197,14 @@ extern "C"
    * @brief Free the state, its delay lines and any bank it owns.
    * @param state  May be NULL (no-op).
    */
-  void dp_resamp_destroy (resamp_state_t *state);
+  void dp_resamp_destroy (dp_resamp_state_t *state);
 
   /**
    * @brief Zero the phase accumulators, the ctrl debt/ahead counters and
    *        every delay line.  Rate and bank are preserved.
    * @param state  Must be non-NULL.
    */
-  void dp_resamp_reset (resamp_state_t *state);
+  void dp_resamp_reset (dp_resamp_state_t *state);
 
   /* Serializable state (standard bytes interface; see dp_state.h): after the
    * envelope, the polyphase phase, the fractional ctrl accumulator, the
@@ -219,7 +219,7 @@ extern "C"
    * dp_resamp_execute_ctrl_push() defined.  Small enough that no real steer
    * reaches it. */
   /** @brief Floor on the composite rate `rate + ctrl` in the ctrl paths. */
-#define RESAMP_CTRL_RATE_MIN 1e-6
+#define DP_RESAMP_CTRL_RATE_MIN 1e-6
 
 /** @brief Most polyphase arms a bank may have: 2^32.  The arm is the top
  *  log2(num_phases) bits of the 32-bit phase word, selected by a right
@@ -227,30 +227,30 @@ extern "C"
  *  is >= 0; a 32-bit word cannot name more arms anyway.  A uint64_t, since
  *  2^32 does not fit a 32-bit size_t.  dp_resamp_create_custom() refuses a
  *  larger count, and so does every create that builds a bank for it. */
-#define RESAMP_MAX_PHASES ((uint64_t)1 << 32)
+#define DP_RESAMP_MAX_PHASES ((uint64_t)1 << 32)
 
 /** @brief State-blob magic for the resampler (FourCC "RSMP"). */
-#define RESAMP_STATE_MAGIC DP_FOURCC ('R', 'S', 'M', 'P')
+#define DP_RESAMP_STATE_MAGIC DP_FOURCC ('R', 'S', 'M', 'P')
 /** @brief State-blob layout version (v2: uint32 ctrl phase + debt). */
-#define RESAMP_STATE_VERSION 2u
+#define DP_RESAMP_STATE_VERSION 2u
 
   /** @brief Bytes dp_resamp_get_state() writes for @p state (envelope +
    *         payload).
    *  @param state  Must be non-NULL.
    *  @return Blob size in bytes; depends on num_taps (via delay_cap). */
-  size_t dp_resamp_state_bytes (const resamp_state_t *state);
+  size_t dp_resamp_state_bytes (const dp_resamp_state_t *state);
   /** @brief Serialize @p state's mutable state into @p blob.
    *  @param state  Must be non-NULL.
    *  @param blob   Caller-owned buffer of at least dp_resamp_state_bytes()
    *                bytes. */
-  void dp_resamp_get_state (const resamp_state_t *state, void *blob);
+  void dp_resamp_get_state (const dp_resamp_state_t *state, void *blob);
   /** @brief Restore mutable state from @p blob (same rate).
    *  @param state  Must be non-NULL; built with the same bank geometry.
    *  @param blob   Blob from dp_resamp_get_state().
    *  @return DP_OK, or DP_ERR_INVALID if the blob's envelope rejects or its
    *          delay-line head lies outside the line; @p state is then
    *          unchanged. */
-  int dp_resamp_set_state (resamp_state_t *state, const void *blob);
+  int dp_resamp_set_state (dp_resamp_state_t *state, const void *blob);
 
   /* ------------------------------------------------------------------
    * Execute
@@ -268,7 +268,7 @@ extern "C"
    *                 dp_resamp_consumed() says where to resume.
    * @return Number of output samples written.
    */
-  size_t dp_resamp_execute (resamp_state_t *state, const float _Complex *in,
+  size_t dp_resamp_execute (dp_resamp_state_t *state, const float _Complex *in,
                          size_t num_in, float _Complex *out, size_t max_out);
 
   /**
@@ -288,7 +288,7 @@ extern "C"
    * @param max_out  Capacity of out in samples.
    * @return Number of output samples written.
    */
-  size_t dp_resamp_execute_ctrl (resamp_state_t *state, const float _Complex *in,
+  size_t dp_resamp_execute_ctrl (dp_resamp_state_t *state, const float _Complex *in,
                               const double *ctrl, size_t num_in,
                               float _Complex *out, size_t max_out);
 
@@ -327,7 +327,7 @@ extern "C"
    * @return Number of output samples written.
    * @see dp_resamp_execute_ctrl
    */
-  size_t dp_resamp_execute_ctrl_pos (resamp_state_t *state,
+  size_t dp_resamp_execute_ctrl_pos (dp_resamp_state_t *state,
                                      const float _Complex *in,
                                      const double *ctrl, size_t num_in,
                                      float _Complex *out, double *pos,
@@ -345,7 +345,7 @@ extern "C"
    * @param state  Must be non-NULL.
    * @return Input samples taken by the last block call.
    */
-  size_t dp_resamp_consumed (const resamp_state_t *state);
+  size_t dp_resamp_consumed (const dp_resamp_state_t *state);
 
   /* ------------------------------------------------------------------
    * Streaming interpolation (fixed integer rate, output-count driven)
@@ -380,7 +380,7 @@ extern "C"
    *                 will request.
    * @return Inputs that call will consume.
    */
-  size_t dp_resamp_interp_inputs_needed (const resamp_state_t *state,
+  size_t dp_resamp_interp_inputs_needed (const dp_resamp_state_t *state,
                                       size_t max_out);
 
   /**
@@ -404,7 +404,7 @@ extern "C"
    * @param max_out  Number of outputs to emit.
    * @return Inputs consumed (== dp_resamp_interp_inputs_needed(state, max_out)).
    */
-  size_t dp_resamp_interp_fill (resamp_state_t *state, const float _Complex *in,
+  size_t dp_resamp_interp_fill (dp_resamp_state_t *state, const float _Complex *in,
                              float _Complex *out, size_t max_out);
 
   /* ------------------------------------------------------------------
@@ -460,7 +460,7 @@ extern "C"
    * @param max_out  Capacity of @p out (emission stops at this bound).
    * @return Number of outputs emitted into @p out (0, 1, or more).
    */
-  size_t dp_resamp_execute_ctrl_push (resamp_state_t *state, float _Complex x,
+  size_t dp_resamp_execute_ctrl_push (dp_resamp_state_t *state, float _Complex x,
                                    double ctrl, float _Complex *out,
                                    size_t max_out);
 
@@ -491,7 +491,7 @@ extern "C"
    * @param max_out  Capacity of @p out and @p pos.
    * @return Number of outputs emitted.
    */
-  size_t dp_resamp_execute_ctrl_push_pos (resamp_state_t *state,
+  size_t dp_resamp_execute_ctrl_push_pos (dp_resamp_state_t *state,
                                           float _Complex x, double ctrl,
                                           float _Complex *out, double *pos,
                                           size_t max_out);
@@ -521,12 +521,12 @@ extern "C"
    * @return 0, or -1 on an allocation failure (the old second bank, if any,
    *         is kept).
    */
-  int dp_resamp_set_dbank (resamp_state_t *state, const float *dbank);
+  int dp_resamp_set_dbank (dp_resamp_state_t *state, const float *dbank);
 
   /** @brief Whether a second bank is attached (dp_resamp_set_dbank()).
    *  @param state  Must be non-NULL.
    *  @return 1 if attached, else 0. */
-  int dp_resamp_has_dbank (const resamp_state_t *state);
+  int dp_resamp_has_dbank (const dp_resamp_state_t *state);
 
   /**
    * @brief dp_resamp_execute_ctrl_push(), also returning each output's
@@ -548,7 +548,7 @@ extern "C"
    * @param max_out  Capacity of @p out, @p dout and @p arm.
    * @return Number of outputs emitted.
    */
-  size_t dp_resamp_execute_ctrl_push_pair (resamp_state_t *state,
+  size_t dp_resamp_execute_ctrl_push_pair (dp_resamp_state_t *state,
                                            float _Complex x, double ctrl,
                                            float _Complex *out,
                                            float _Complex *dout,
@@ -571,7 +571,7 @@ extern "C"
    *                 says where to resume.
    * @return Number of outputs written.
    */
-  size_t dp_resamp_execute_ctrl_pair (resamp_state_t *state,
+  size_t dp_resamp_execute_ctrl_pair (dp_resamp_state_t *state,
                                       const float _Complex *in,
                                       const double *ctrl, size_t num_in,
                                       float _Complex *out,
@@ -587,7 +587,7 @@ extern "C"
    * @param state  Must be non-NULL.
    * @return The create() rate, or the last dp_resamp_set_rate() value.
    */
-  double dp_resamp_get_rate (const resamp_state_t *state);
+  double dp_resamp_get_rate (const dp_resamp_state_t *state);
 
   /** @brief Update rate and recompute phase_inc.
    *
@@ -603,20 +603,20 @@ extern "C"
    *  @param rate   New output/input rate ratio.
    *  @return DP_OK, or DP_ERR_INVALID if @p rate is outside
    *          dp_resamp_rate_ok() (the state is then unchanged). */
-  int dp_resamp_set_rate (resamp_state_t *state, double rate);
+  int dp_resamp_set_rate (dp_resamp_state_t *state, double rate);
 
   /**
    * @brief Polyphase arms in the bank.
    * @param state  Must be non-NULL.
    * @return num_phases (4096 for the built-in bank).
    */
-  size_t dp_resamp_get_num_phases (const resamp_state_t *state);
+  size_t dp_resamp_get_num_phases (const dp_resamp_state_t *state);
   /**
    * @brief Taps per polyphase arm.
    * @param state  Must be non-NULL.
    * @return num_taps (19 for the built-in bank).
    */
-  size_t dp_resamp_get_num_taps (const resamp_state_t *state);
+  size_t dp_resamp_get_num_taps (const dp_resamp_state_t *state);
 
   /** @brief Group delay of the interpolating structure, in INPUT samples.
    *
@@ -648,7 +648,7 @@ extern "C"
    *  @param state  Must be non-NULL.
    *  @return       The delay in input samples (`>= 1`).
    */
-  double dp_resamp_get_delay (const resamp_state_t *state);
+  double dp_resamp_get_delay (const dp_resamp_state_t *state);
 
   /** @brief Group delay of dp_resamp_execute(), in INPUT samples, on the
    *         path its rate runs.
@@ -670,7 +670,7 @@ extern "C"
    *  @param state  Must be non-NULL.
    *  @return The delay in input samples.
    */
-  double dp_resamp_get_execute_delay (const resamp_state_t *state);
+  double dp_resamp_get_execute_delay (const dp_resamp_state_t *state);
 
   /** @brief The control accumulator's fractional phase, in [0, 1).
    *
@@ -700,7 +700,7 @@ extern "C"
    *          interval; 0 after
    *          create/reset.
    */
-  double dp_resamp_get_ctrl_acc (const resamp_state_t *state);
+  double dp_resamp_get_ctrl_acc (const dp_resamp_state_t *state);
 
   /** @brief Where the next steered output sits, in input intervals past the
    *         newest input the delay line holds.
@@ -719,7 +719,7 @@ extern "C"
    *
    *  @param state  Must be non-NULL.
    *  @return The lead, in input intervals; 0 after create/reset. */
-  double dp_resamp_get_ctrl_lead (const resamp_state_t *state);
+  double dp_resamp_get_ctrl_lead (const dp_resamp_state_t *state);
 
   /**
    * @brief The resampler's response to a constant input, from its own bank.
@@ -749,15 +749,15 @@ extern "C"
    *         pulse's own `sum(h)/sum(h^2)` and is not expected to be 1.
    *
    * @code
-   * resamp_state_t *r = dp_resamp_create (0.5);
+   * dp_resamp_state_t *r = dp_resamp_create (0.5);
    * printf ("%.3f\n", dp_resamp_dc_gain (r));   // 1.000
    * dp_resamp_destroy (r);
    * @endcode
    */
-  double dp_resamp_dc_gain (const resamp_state_t *state);
+  double dp_resamp_dc_gain (const dp_resamp_state_t *state);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* RESAMP_CORE_H */
+#endif /* DP_RESAMP_CORE_H */

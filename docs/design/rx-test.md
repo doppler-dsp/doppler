@@ -112,15 +112,15 @@ Nine waveform types:
 
 | type                | value | notes                                |
 | ------------------- | ----- | ------------------------------------ |
-| `WFM_SYNTH_TONE`    | 0     | complex CW                           |
-| `WFM_SYNTH_NOISE`   | 1     | complex AWGN only                    |
-| `WFM_SYNTH_PN`      | 2     | BPSK-modulated PN chips              |
-| `WFM_SYNTH_BPSK`    | 3     | BPSK over PN-sourced data bits       |
-| `WFM_SYNTH_QPSK`    | 4     | Gray-coded QPSK over PN-sourced data |
-| `WFM_SYNTH_CHIRP`   | 5     | linear FM, no symbols                |
-| `WFM_SYNTH_BITS`    | 6     | user bit pattern, oversampled, once  |
-| `WFM_SYNTH_SYMBOLS` | 7     | raw constellation points             |
-| `WFM_SYNTH_DSSS`    | 8     | two-code burst **or** continuous     |
+| `DP_WFM_SYNTH_TONE`    | 0     | complex CW                           |
+| `DP_WFM_SYNTH_NOISE`   | 1     | complex AWGN only                    |
+| `DP_WFM_SYNTH_PN`      | 2     | BPSK-modulated PN chips              |
+| `DP_WFM_SYNTH_BPSK`    | 3     | BPSK over PN-sourced data bits       |
+| `DP_WFM_SYNTH_QPSK`    | 4     | Gray-coded QPSK over PN-sourced data |
+| `DP_WFM_SYNTH_CHIRP`   | 5     | linear FM, no symbols                |
+| `DP_WFM_SYNTH_BITS`    | 6     | user bit pattern, oversampled, once  |
+| `DP_WFM_SYNTH_SYMBOLS` | 7     | raw constellation points             |
+| `DP_WFM_SYNTH_DSSS`    | 8     | two-code burst **or** continuous     |
 
 Attach functions: `dp_wfm_synth_set_bits`, `dp_wfm_synth_set_dsss_chips`,
 `dp_wfm_synth_set_dsss_cont`, `dp_wfm_synth_set_symbols`, `dp_wfm_synth_set_rrc`,
@@ -136,7 +136,7 @@ including the output axes (`--file-type`, `--endian`, `--record`,
 
 ### 1.3 Framing — one description, every waveform
 
-A frame is a description (`wfm_frame_desc_t`,
+A frame is a description (`dp_wfm_frame_desc_t`,
 `native/inc/doppler/wfm/wfm_frame.h`): fields, plus the stages that cover them.
 The common layout `[preamble x reps | sync | payload | CRC-16]` is
 `dp_wfm_frame_fixed()`, and the DSSS spreader takes whatever description it is
@@ -145,10 +145,10 @@ given:
 <!-- docs-snippet: skip=a DECLARATION SKETCH with `…` elisions, not a translation unit; the real headers are native/inc/doppler/wfm/wfm_frame.h, native/inc/doppler/wfm/wfm_dsp.h and native/tests/dp_ber_test.h, each compiled and tested where it lives -->
 
 ```c
-int    dp_wfm_frame_fixed (wfm_frame_desc_t *d, const wfm_seq_t *preamble, …);
-size_t dp_wfm_dsss_desc_nchips (const wfm_frame_desc_t *d, size_t acq_len, …);
-size_t dp_wfm_dsss_desc_chips  (const wfm_frame_desc_t *d,
-                                const wfm_frame_ops_t *ops, …);
+int    dp_wfm_frame_fixed (dp_wfm_frame_desc_t *d, const dp_wfm_seq_t *preamble, …);
+size_t dp_wfm_dsss_desc_nchips (const dp_wfm_frame_desc_t *d, size_t acq_len, …);
+size_t dp_wfm_dsss_desc_chips  (const dp_wfm_frame_desc_t *d,
+                                const dp_wfm_frame_ops_t *ops, …);
 ```
 
 The layout is expressed once, in the description. A DSSS burst assembles it
@@ -206,7 +206,7 @@ window; `dp_ber_evm_db` computes EVM over it.
 ### 2.2 `ber_meter_core.h` — alignment and accumulation
 
 ```
-dp_ber_align_detect   ber_align_t        dp_ber_meter_create   dp_ber_meter_set_truth
+dp_ber_align_detect   dp_ber_align_t        dp_ber_meter_create   dp_ber_meter_set_truth
 dp_ber_meter_detect   dp_ber_meter_align    dp_ber_meter_score    dp_ber_meter_set_align
 dp_ber_meter_get_enough                  dp_ber_meter_interval
 dp_ber_meter_ser      dp_ber_meter_ber      dp_ber_meter_get_errors
@@ -665,12 +665,12 @@ and it keeps `dp_pn_create()` / `dp_gold_create()` as the only implementations.
 /** Where a run of bits comes from. */
 typedef enum
 {
-  WFM_SEQ_LITERAL = 0, /**< a 0/1 array the caller owns                     */
-  WFM_SEQ_PN      = 1, /**< dp_pn_create()   — m-sequence, one LFSR           */
-  WFM_SEQ_GOLD    = 2, /**< dp_gold_create() — two LFSRs, a Gold family       */
-  WFM_SEQ_DOTTED  = 3, /**< alternating 1010...; a line at Rs/2 to settle on */
-  WFM_SEQ_DATA    = 4  /**< LEN bits per frame from the frame's data source */
-} wfm_seq_kind_t;
+  DP_WFM_SEQ_LITERAL = 0, /**< a 0/1 array the caller owns                     */
+  DP_WFM_SEQ_PN      = 1, /**< dp_pn_create()   — m-sequence, one LFSR           */
+  DP_WFM_SEQ_GOLD    = 2, /**< dp_gold_create() — two LFSRs, a Gold family       */
+  DP_WFM_SEQ_DOTTED  = 3, /**< alternating 1010...; a line at Rs/2 to settle on */
+  DP_WFM_SEQ_DATA    = 4  /**< LEN bits per frame from the frame's data source */
+} dp_wfm_seq_kind_t;
 
 /**
  * @brief A run of bits, however it is produced.
@@ -683,7 +683,7 @@ typedef enum
  */
 typedef struct
 {
-  wfm_seq_kind_t kind;
+  dp_wfm_seq_kind_t kind;
   size_t         len;   /**< output bits; 0 means the field is absent       */
 
   const uint8_t *bits;  /**< LITERAL only; NULL otherwise                   */
@@ -692,11 +692,11 @@ typedef struct
   uint64_t poly;
   uint64_t seed;
   uint32_t reg_bits;    /**< register width 1..64; period 2^reg_bits - 1    */
-  int      lfsr;        /**< PN_GALOIS (0) or PN_FIBONACCI (1)              */
+  int      lfsr;        /**< DP_PN_GALOIS (0) or DP_PN_FIBONACCI (1)              */
 
   /* GOLD: dp_gold_create (taps_a, seed_a, taps_b, seed_b, reg_bits) */
   uint64_t taps_a, seed_a, taps_b, seed_b;
-} wfm_seq_t;
+} dp_wfm_seq_t;
 
 /**
  * @brief Describe the common frame: [preamble x reps | sync | payload | crc].
@@ -706,9 +706,9 @@ typedef struct
  * spread case it is not spread. It is the coherent-integration target. The
  * CRC is a stage over the payload and the trailer it derives.
  */
-int dp_wfm_frame_fixed (wfm_frame_desc_t *d, const wfm_seq_t *preamble,
-                        size_t reps, const wfm_seq_t *sync,
-                        const wfm_seq_t *payload, int crc);
+int dp_wfm_frame_fixed (dp_wfm_frame_desc_t *d, const dp_wfm_seq_t *preamble,
+                        size_t reps, const dp_wfm_seq_t *sync,
+                        const dp_wfm_seq_t *payload, int crc);
 ```
 
 **Why generated kinds matter more than literal ones.** A literal array is what
@@ -735,21 +735,21 @@ restating it, so a transmitter and a receiver scoring its frames cannot drift.
 
 ```c
 /** @brief Every field's offset and length, every stage's span. */
-int dp_wfm_frame_desc_layout (const wfm_frame_desc_t *d,
-                              wfm_frame_desc_layout_t *out);
+int dp_wfm_frame_desc_layout (const dp_wfm_frame_desc_t *d,
+                              dp_wfm_frame_desc_layout_t *out);
 
 /** @brief The field called @p name, or -1 -- how a caller finds "payload". */
-int dp_wfm_frame_field_index (const wfm_frame_desc_t *d, const char *name);
+int dp_wfm_frame_field_index (const dp_wfm_frame_desc_t *d, const char *name);
 
 /** @brief Materialise the frame as one flat 0/1 bit array.
  *  @return bits written, or 0 if refused or @p max_out is too small. */
-size_t dp_wfm_frame_assemble (const wfm_frame_desc_t *d,
-                              const wfm_frame_ops_t *ops, uint8_t *out,
+size_t dp_wfm_frame_assemble (const dp_wfm_frame_desc_t *d,
+                              const dp_wfm_frame_ops_t *ops, uint8_t *out,
                               size_t max_out);
 
 /** @brief Check a received frame's CRC in place.
  *  @return 1 pass, 0 fail, -1 if the description carries no CRC. */
-int dp_wfm_frame_desc_crc_ok (const wfm_frame_desc_t *d,
+int dp_wfm_frame_desc_crc_ok (const dp_wfm_frame_desc_t *d,
                               const uint8_t *rx_bits);
 ```
 
@@ -781,7 +781,7 @@ Four cover what is currently being asked of the receivers:
 | `RX_FRAME_GOLD`  | dotted x 256 | **Gold, 127**       | Gold, long | yes | distinct, bounded-cross-correlation sync per frame/user/channel                |
 | `RX_FRAME_ACQ`   | dotted x 256 | —                   | —          | no  | preamble only: settling, AGC and coarse acquisition with nothing to demodulate |
 
-Every one of these is the *same struct* with different `wfm_seq_t` values —
+Every one of these is the *same struct* with different `dp_wfm_seq_t` values —
 the set is a handful of named configurations, not five code paths. Sync and
 payload draw from the same generators independently, so a Gold sync with a PN
 payload, or a literal sync with a Gold payload, is a config the set simply
@@ -826,7 +826,7 @@ found by having to write the values down:
     A Gold family is only a Gold family when its two m-sequences are a genuine
     **preferred pair**, and doppler ships verified taps for exactly one — the
     CCSDS length-10 polynomials whose three-valued correlation set
-    `test_gold_core.c` checks. `wfm_seq_t` names the output length apart from
+    `test_gold_core.c` checks. `dp_wfm_seq_t` names the output length apart from
     the register width precisely so this is expressible: both syncs are 127
     bits *out*, which is the quantity the comparison holds equal.
 - **A generated field's `poly = 0` was silently emitting a constant**, and the
@@ -859,7 +859,7 @@ DSSS burst assembler MOVED to `wfm_frame.c`: assembling a frame is what it
 does, and the split follows the function rather than the file.
 
 **A defect the named set found, which the descriptor's own test could not.**
-`WFM_SEQ_PN` passed its `poly` straight to `dp_pn_create()`, which takes the tap
+`DP_WFM_SEQ_PN` passed its `poly` straight to `dp_pn_create()`, which takes the tap
 mask verbatim — so `poly = 0`, the natural "default" and the value
 `wfm_synth`'s `--pn-poly` already resolves, meant a register with **no
 feedback**: it shifts the seed out and then emits zeros for ever. Measured, a
@@ -877,9 +877,9 @@ reads 1 against 256 when it did not, and it fires even with the old
 mutually-consistent comparison restored.
 
 The fix applies the resolution the project already had
-(`poly ? poly : pn_mls_poly (reg_bits)`), and the table moved from
+(`poly ? poly : dp_pn_mls_poly (reg_bits)`), and the table moved from
 `wfm_synth_core.h` to **`pn_core.h`** where the convention belongs — it is
-`dp_pn_create()`'s tap mask, not the synth's. `wfm_synth_mls_poly()` remains as a
+`dp_pn_create()`'s tap mask, not the synth's. `dp_wfm_synth_mls_poly()` remains as a
 forwarder so no call site changed and no second table exists.
 
 **Built since:** the §7.4 named starter set, and the frame-statistics
@@ -1026,7 +1026,7 @@ Ordered so that nothing depends on an unpinned measurement:
     invariant is not wanted, because the detection it would have preceded
     already refuses the cases it was for.
 1. **Lift the frame out of DSSS** (§1.3, §7) — **done for the library**:
-    `wfm_frame_*` over `wfm_seq_t`, the DSSS spreader
+    `wfm_frame_*` over `dp_wfm_seq_t`, the DSSS spreader
     (`dp_wfm_dsss_desc_chips()`) built on it (DSSS round-trips bit-identical, as promised), and the named set of
     §7.4. A framed unspread waveform reaches `dp_wfm_synth_set_bits()` by
     materialising the frame first. **Since closed on the generation side**:
@@ -1036,7 +1036,7 @@ Ordered so that nothing depends on an unpinned measurement:
     They had been ACCEPTED and dropped on every unspread face — exit 0, no
     warning, an unframed waveform, and the sync word readable back as if it had
     been used ([#755](https://github.com/doppler-dsp/doppler/issues/755)). What
-    remains open there is the generated PN/Gold sequence kinds: `wfm_seq_t`
+    remains open there is the generated PN/Gold sequence kinds: `dp_wfm_seq_t`
     supports them and no face can spell one, so a long capture is still
     reproducible only from a stored array.
 1. ~~**Frame statistics** (§2.5) beside `ber_meter`~~ **DONE** — `frame_meter`
@@ -1187,7 +1187,7 @@ The standard record carries `lock_duty` and `lock_stat_duty` — the share of
 the scored window where the receiver asserted `locked`, and where its lock
 STATISTIC was merely positive. They are printed with every row.
 
-`MPSK_RX_LOCK_THRESH_DEFAULT` is derived as `sigma_H0 * eta(Pfa)`: a
+`DP_MPSK_RX_LOCK_THRESH_DEFAULT` is derived as `sigma_H0 * eta(Pfa)`: a
 false-alarm threshold, sized entirely against the no-signal distribution. The
 other half of a detector's sizing — how often the statistic clears it when the
 receiver IS locked — is a function of Es/N0, and the header's claim that the

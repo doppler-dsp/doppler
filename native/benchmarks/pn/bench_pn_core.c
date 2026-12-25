@@ -61,7 +61,7 @@ main (void)
 
   const uint64_t    polys[3] = { POLY_11, POLY_15, POLY_23 };
   const uint32_t    lens[3]  = { 11u, 15u, 23u };
-  const int         kinds[2] = { PN_GALOIS, PN_FIBONACCI };
+  const int         kinds[2] = { DP_PN_GALOIS, DP_PN_FIBONACCI };
   const char *const kname[2] = { "galois", "fibonacci" };
 
   static double times[2][3][ITERATIONS];

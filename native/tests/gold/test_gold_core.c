@@ -32,7 +32,7 @@ gold_period (dp_gold_state_t *g)
   long     per = 0;
   do
     {
-      gold_step (g);
+      dp_gold_step (g);
       per++;
       if (per > SF + 1)
         return -1;
@@ -42,7 +42,7 @@ gold_period (dp_gold_state_t *g)
 }
 
 /* Standalone single-register Fibonacci LFSR period check (same recurrence
- * as gold_step's per-register update), used to verify Register A and
+ * as dp_gold_step's per-register update), used to verify Register A and
  * Register B are each independently maximal-length -- duplicated here
  * rather than routed through the combined dp_gold_state_t so a degenerate
  * "other" register can't distort the cycle length being measured. */
@@ -385,8 +385,8 @@ main (void)
           memcpy (blob, before, sb);
           memcpy (blob + sizeof (dp_state_hdr_t) + reg * sizeof (uint64_t),
                   &bad[k], sizeof bad[k]);
-          DP_CHECK (dp_state_validate (blob, sb, GOLD_STATE_MAGIC,
-                                       GOLD_STATE_VERSION)
+          DP_CHECK (dp_state_validate (blob, sb, DP_GOLD_STATE_MAGIC,
+                                       DP_GOLD_STATE_VERSION)
                     == DP_OK);
           DP_CHECK (dp_gold_set_state (g, blob) == DP_ERR_INVALID);
           dp_gold_get_state (g, after);

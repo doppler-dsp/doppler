@@ -66,7 +66,7 @@ run (int cfg, int i)
   switch (cfg)
     {
     case C_DR_FROM_BITS:
-      sink += measure_dr_from_bits (bits);
+      sink += dp_measure_dr_from_bits (bits);
       break;
     case C_MIN_SAMPLES:
       sink += (double)dp_measure_min_samples (1e6 * (1.0 + frac), 100.0, bits,

@@ -13,8 +13,8 @@
  * because it is the exact same code path, `dp_doppler_wfmgen(argc, argv)` is
  * byte-identical to running `wfmgen …`.
  */
-#ifndef DOPPLER_WFM_WFMGEN_H
-#define DOPPLER_WFM_WFMGEN_H
+#ifndef DP_DOPPLER_WFM_WFMGEN_H
+#define DP_DOPPLER_WFM_WFMGEN_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -61,4 +61,4 @@ int dp_doppler_wfmgen (int argc, char *argv[]);
 }
 #endif
 
-#endif /* DOPPLER_WFM_WFMGEN_H */
+#endif /* DP_DOPPLER_WFM_WFMGEN_H */

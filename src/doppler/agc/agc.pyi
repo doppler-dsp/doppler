@@ -327,7 +327,7 @@ class AGC:
     @property
     def clip_db(self) -> float:
         """Output square-clip level, dB: each of I and Q is limited to +/-
-        10^(clip_db/20) (config, writable; default AGC_CLIP_DB_DEFAULT).
+        10^(clip_db/20) (config, writable; default DP_AGC_CLIP_DB_DEFAULT).
         """
     @clip_db.setter
     def clip_db(self, value: float) -> None: ...

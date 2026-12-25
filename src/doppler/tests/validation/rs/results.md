@@ -163,7 +163,7 @@ RS(255,223) over BPSK, hard decisions, 200 codewords a point. The code spends 0.
 
 **Below Es/N0 ~ 4.5 dB the outer code delivers a WORSE symbol error rate than no coding at all**, for the same reason a hard-decision Viterbi does in `conv`'s §2.2: the rate is paid up front and a code that cannot clear the channel buys nothing back. The knee is about a decibel wide, and one decibel past it the output is clean.
 
-**Below the knee the value is the REFUSAL, not the correction.** At Es/N0 = 4.0 dB the code repairs about 2 % of the broken symbols and refuses 193 of 200 codewords: almost nothing is fixed, and almost everything wrong is *known* to be wrong. That is the number `ccsds_tm_frame_rx_t` reports counts for, and it is why a receiver that treats a refusal as a failure and a correction as a success is reading the outer code backwards at exactly the SNR where it matters.
+**Below the knee the value is the REFUSAL, not the correction.** At Es/N0 = 4.0 dB the code repairs about 2 % of the broken symbols and refuses 193 of 200 codewords: almost nothing is fixed, and almost everything wrong is *known* to be wrong. That is the number `dp_ccsds_tm_frame_rx_t` reports counts for, and it is why a receiver that treats a refusal as a failure and a correction as a success is reading the outer code backwards at exactly the SNR where it matters.
 
 Silent failures on this channel: **0** in 1400 codewords. At `E = 16` the sphere model puts a miscorrection at 2.6e-14, so a run that produced one would be evidence of a defect rather than of bad luck (§2.2).
 

@@ -68,9 +68,9 @@ acq_code (void)
   static int     built = 0;
   if (!built)
     {
-      dp_pn_state_t *pn = dp_pn_create (pn_mls_poly (5), 1u, 5u, 0);
+      dp_pn_state_t *pn = dp_pn_create (dp_pn_mls_poly (5), 1u, 5u, 0);
       for (size_t i = 0; i < ACQ_SF; i++)
-        c[i] = pn_step (pn);
+        c[i] = dp_pn_step (pn);
       dp_pn_destroy (pn);
       built = 1;
     }
@@ -117,33 +117,33 @@ payload_bits (void)
 /* ── One description, both ends ───────────────────────────────────────────
  *
  * The frame is `sync | the first `payload` payload bits | an optional
- * CRC-16`, described ONCE as a wfm_frame_desc_t. The receiver is built from
+ * CRC-16`, described ONCE as a dp_wfm_frame_desc_t. The receiver is built from
  * that description (create_desc derives the sync word from field 0 and the
  * length from the layout) and the burst it is fed is spread from a
  * description too (dp_wfm_dsss_desc_chips). Nothing here counts frame
  * symbols by hand. */
 
 static void
-frame_desc_n (wfm_frame_desc_t *d, size_t payload, int crc)
+frame_desc_n (dp_wfm_frame_desc_t *d, size_t payload, int crc)
 {
-  const wfm_seq_t sync
-      = { .kind = WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
-  const wfm_seq_t pay
-      = { .kind = WFM_SEQ_LITERAL, .bits = payload_bits (), .len = payload };
+  const dp_wfm_seq_t sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
+  const dp_wfm_seq_t pay
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload_bits (), .len = payload };
   MUST (dp_wfm_frame_fixed (d, NULL, 0, &sync, &pay, crc) == 0);
 }
 
 /* The standard frame: sync | payload | CRC-16. */
 static void
-frame_desc (wfm_frame_desc_t *d)
+frame_desc (dp_wfm_frame_desc_t *d)
 {
   frame_desc_n (d, PAYLOAD, 1);
 }
 
 static size_t
-desc_syms (const wfm_frame_desc_t *d)
+desc_syms (const dp_wfm_frame_desc_t *d)
 {
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_layout_t l;
   MUST (dp_wfm_frame_desc_layout (d, &l) == 0);
   return l.frame_bits;
 }
@@ -152,7 +152,7 @@ desc_syms (const wfm_frame_desc_t *d)
 static size_t
 frame_syms (void)
 {
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   frame_desc (&d);
   return desc_syms (&d);
 }
@@ -162,7 +162,7 @@ frame_syms (void)
 static size_t
 burst_samples (void)
 {
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   frame_desc (&d);
   return dp_wfm_dsss_desc_nchips (&d, ACQ_SF, REPS, DATA_SF) * SPC;
 }
@@ -178,8 +178,8 @@ burst_samples (void)
 static int
 frame_ok (const uint8_t *frame)
 {
-  wfm_frame_desc_t        d;
-  wfm_frame_desc_layout_t l;
+  dp_wfm_frame_desc_t        d;
+  dp_wfm_frame_desc_layout_t l;
   frame_desc (&d);
   MUST (dp_wfm_frame_desc_layout (&d, &l) == 0);
   uint16_t rx = 0;
@@ -191,7 +191,7 @@ frame_ok (const uint8_t *frame)
 /** @brief One burst of the frame @p d describes -- the unspread preamble,
  *         then the spread frame -- on carrier @p f0. */
 static size_t
-burst_from_desc (float _Complex *y, const wfm_frame_desc_t *d, double f0)
+burst_from_desc (float _Complex *y, const dp_wfm_frame_desc_t *d, double f0)
 {
   static uint8_t chips[1 << 14];
   const size_t   nc
@@ -214,7 +214,7 @@ burst_from_desc (float _Complex *y, const wfm_frame_desc_t *d, double f0)
 static size_t
 build_burst (float _Complex *y, double f0)
 {
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   frame_desc (&d);
   return burst_from_desc (y, &d, f0);
 }
@@ -270,7 +270,7 @@ build_capture (float _Complex *cap, size_t n_cap, size_t at, double f0,
  * free its description at once, so it is scribbled on after the call to prove
  * the receiver kept nothing of it that it still reads. */
 static dp_dsss_burst_receiver_state_t *
-rx_from_desc (wfm_frame_desc_t *d, double pfa, double max_rate)
+rx_from_desc (dp_wfm_frame_desc_t *d, double pfa, double max_rate)
 {
   const char                     *why = NULL;
   dp_dsss_burst_receiver_state_t *s   = dp_dsss_burst_receiver_create_desc (
@@ -286,7 +286,7 @@ rx_from_desc (wfm_frame_desc_t *d, double pfa, double max_rate)
 static dp_dsss_burst_receiver_state_t *
 make_rx_p (double pfa, double max_rate)
 {
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   frame_desc (&d);
   return rx_from_desc (&d, pfa, max_rate);
 }
@@ -307,11 +307,11 @@ make (void)
     data[i] = (uint8_t)((i >> 1) & 1u);
   for (size_t i = 0; i < SYNC_LEN; i++)
     sync[i] = (uint8_t)((i * 3u) & 1u);
-  const wfm_seq_t sq
-      = { .kind = WFM_SEQ_LITERAL, .bits = sync, .len = SYNC_LEN };
-  const wfm_seq_t pay
-      = { .kind = WFM_SEQ_LITERAL, .bits = payload_bits (), .len = PAYLOAD };
-  wfm_frame_desc_t d;
+  const dp_wfm_seq_t sq
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync, .len = SYNC_LEN };
+  const dp_wfm_seq_t pay
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload_bits (), .len = PAYLOAD };
+  dp_wfm_frame_desc_t d;
   MUST (dp_wfm_frame_fixed (&d, NULL, 0, &sq, &pay, 1) == 0);
   return dp_dsss_burst_receiver_create_desc (acq, ACQ_SF, data, DATA_SF, &d,
                                              REPS, SPC, 1.0e6, 50.0, 0.0, 1e-3,
@@ -376,7 +376,7 @@ test_refuses_bad_arguments (void)
   uint8_t code[ACQ_SF];
   for (size_t i = 0; i < ACQ_SF; i++)
     code[i] = (uint8_t)(i & 1u);
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   frame_desc (&d);
 
 #define MK(ac, acl, dc, dcl, rp, sp, cr, cn, du, fa, pdv)                     \
@@ -644,7 +644,7 @@ test_one_giant_push_finds_the_same_burst (void)
   DP_CHECK (got % frame_syms () == 0);
 
   size_t           n_ev = dp_dsss_burst_receiver_events_max_out (s);
-  dsss_br_event_t *evs  = malloc (n_ev * sizeof *evs);
+  dp_dsss_br_event_t *evs  = malloc (n_ev * sizeof *evs);
   DP_REQUIRE (evs != NULL);
   DP_CHECK (dp_dsss_burst_receiver_events (s, n_ev, evs, n_ev) == n_ev);
   DP_CHECK (n_ev == got / frame_syms ());
@@ -683,7 +683,7 @@ test_one_giant_push_finds_the_same_burst (void)
  * receiver's event buffer is pre-allocated and filled with a DIFFERENT
  * pattern, which is what two allocations with different pasts look like.
  * Only a row the receiver zeroes before filling can come back equal. */
-static dsss_br_event_t *
+static dp_dsss_br_event_t *
 dirty_events (dp_dsss_burst_receiver_state_t *s, unsigned char pattern)
 {
   const size_t cap = 8u;
@@ -716,7 +716,7 @@ test_events_are_byte_identical_across_receivers (void)
   size_t n = dp_dsss_burst_receiver_events_max_out (a);
   DP_REQUIRE (n >= 1u);
   DP_REQUIRE (dp_dsss_burst_receiver_events_max_out (b) == n);
-  dsss_br_event_t *ea = malloc (n * sizeof *ea), *eb = malloc (n * sizeof *eb);
+  dp_dsss_br_event_t *ea = malloc (n * sizeof *ea), *eb = malloc (n * sizeof *eb);
   DP_REQUIRE (ea != NULL && eb != NULL);
   DP_REQUIRE (dp_dsss_burst_receiver_events (a, n, ea, n) == n);
   DP_REQUIRE (dp_dsss_burst_receiver_events (b, n, eb, n) == n);
@@ -945,7 +945,7 @@ test_every_burst_survives_any_block_size (void)
           if (!n_ev)
             continue;
 
-          dsss_br_event_t *evs = malloc (n_ev * sizeof *evs);
+          dp_dsss_br_event_t *evs = malloc (n_ev * sizeof *evs);
           DP_REQUIRE (evs != NULL);
           DP_CHECK (dp_dsss_burst_receiver_events (s, n_ev, evs, n_ev)
                     == n_ev);
@@ -977,7 +977,7 @@ test_every_burst_survives_any_block_size (void)
 
 /* dp_correlator_push() takes no more than its result array has room for, and
  * the caller offers it the rest again. push() slices at chunk_max, so a chunk
- * can easily carry more than BURST_CAPTURE_HITS dumps -- so it keeps looping
+ * can easily carry more than DP_BURST_CAPTURE_HITS dumps -- so it keeps looping
  * until acq has absorbed the whole chunk. A single dp_correlator_push() per
  * chunk would leave acq un-fed over samples this object is holding, losing
  * detections rather than samples.
@@ -993,7 +993,7 @@ test_acq_saturation_does_not_lose_bursts (void)
   static float _Complex cap[40000];
 
   /* A DELIBERATELY loose false-alarm rate, so noise crosses the gate often
-     enough that one batch of BURST_CAPTURE_HITS cannot hold a chunk's
+     enough that one batch of DP_BURST_CAPTURE_HITS cannot hold a chunk's
      detections. Saturation is the condition under test; leaving it to chance
      would make this test pass for the wrong reason. */
   dp_dsss_burst_receiver_state_t *s = make_rx_p (0.2, 0.0);
@@ -1005,7 +1005,7 @@ test_acq_saturation_does_not_lose_bursts (void)
   at[2]        = at[1] + s->burst_len + GAP;
   DP_REQUIRE (at[2] + s->burst_len < N_CAP);
   /* The premise: a chunk spans far more frames than one batch of hits. */
-  DP_REQUIRE (s->cap->chunk_max / s->cap->code_period > BURST_CAPTURE_HITS);
+  DP_REQUIRE (s->cap->chunk_max / s->cap->code_period > DP_BURST_CAPTURE_HITS);
   build_capture_multi (cap, N_CAP, at, 3, 0.02, 909u);
 
   size_t   cap_bits = dp_dsss_burst_receiver_push_max_out (s, N_CAP);
@@ -1014,7 +1014,7 @@ test_acq_saturation_does_not_lose_bursts (void)
   size_t got = dp_dsss_burst_receiver_push (s, cap, N_CAP, out, cap_bits);
 
   size_t           n_ev = dp_dsss_burst_receiver_events_max_out (s);
-  dsss_br_event_t *evs  = malloc ((n_ev ? n_ev : 1) * sizeof *evs);
+  dp_dsss_br_event_t *evs  = malloc ((n_ev ? n_ev : 1) * sizeof *evs);
   DP_REQUIRE (evs != NULL);
   DP_CHECK (dp_dsss_burst_receiver_events (s, n_ev, evs, n_ev) == n_ev);
   DP_CHECK (n_ev == got / frame_syms ());
@@ -1325,7 +1325,7 @@ test_a_failed_frame_gives_its_span_back (void)
   DP_CHECK (!dp_dsss_burst_receiver_get_frame_valid (s));
   DP_CHECK (!frame_ok (out));
   {
-    dsss_br_event_t ev[4];
+    dp_dsss_br_event_t ev[4];
     DP_REQUIRE (dp_dsss_burst_receiver_events (s, 0, ev, 4u) == 1u);
     DP_CHECK (ev[0].frame_valid == 0);
     DP_CHECK (ev[0].preamble_start == AT - LEAD);
@@ -1339,7 +1339,7 @@ test_a_failed_frame_gives_its_span_back (void)
   DP_CHECK (frame_ok (out));
   DP_CHECK (dp_dsss_burst_receiver_get_preamble_start (s) == AT);
   {
-    dsss_br_event_t ev[4];
+    dp_dsss_br_event_t ev[4];
     DP_REQUIRE (dp_dsss_burst_receiver_events (s, 0, ev, 4u) == 1u);
     DP_CHECK (ev[0].frame_valid == 1);
   }
@@ -1373,7 +1373,7 @@ crc_none_case (size_t payload, int crc)
   const size_t AT = 9000u, LEAD = 2100u, CUT = 9400u, N = 40000u;
   /* The frame is one description: the transmitter spreads it and the
      receiver is built from it, so its length is the layout's. */
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   frame_desc_n (&d, payload, crc);
   const size_t fsyms = desc_syms (&d);
   static float _Complex cap[40000];
@@ -1397,7 +1397,7 @@ crc_none_case (size_t payload, int crc)
                 "the receiver's frame is the description's layout");
   DP_REQUIRE (dp_burst_capture_configure_search_raw (s->cap, REPS, 1) == 0);
   uint8_t         out[4 * MAX_FRAME];
-  dsss_br_event_t ev[4];
+  dp_dsss_br_event_t ev[4];
 
   /* The decoy: demodulated, not valid, given back. */
   DP_CHECK (dp_dsss_burst_receiver_push (s, cap, CUT, out, sizeof out)
@@ -1476,21 +1476,21 @@ test_a_frame_with_no_crc_is_not_valid (void)
 static int
 same_receivers (const float _Complex *cap, size_t n_cap)
 {
-  wfm_frame_desc_t da, db = { 0 };
+  dp_wfm_frame_desc_t da, db = { 0 };
   frame_desc (&da);
   const size_t    half = PAYLOAD / 2u;
-  const wfm_seq_t sync
-      = { .kind = WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
-  const wfm_seq_t p0
-      = { .kind = WFM_SEQ_LITERAL, .bits = payload_bits (), .len = half };
-  const wfm_seq_t p1 = { .kind = WFM_SEQ_LITERAL,
+  const dp_wfm_seq_t sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
+  const dp_wfm_seq_t p0
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = payload_bits (), .len = half };
+  const dp_wfm_seq_t p1 = { .kind = DP_WFM_SEQ_LITERAL,
                          .bits = payload_bits () + half,
                          .len  = PAYLOAD - half };
   MUST (dp_wfm_frame_add_field (&db, "sync", &sync, 1) == 0);
   MUST (dp_wfm_frame_add_field (&db, "head", &p0, 1) == 1);
   MUST (dp_wfm_frame_add_field (&db, "tail", &p1, 1) == 2);
-  MUST (dp_wfm_frame_add_derived (&db, "crc", WFM_FRAME_CRC_BITS) == 3);
-  MUST (dp_wfm_frame_add_stage (&db, WFM_STAGE_CRC16, "head", "crc") >= 0);
+  MUST (dp_wfm_frame_add_derived (&db, "crc", DP_WFM_FRAME_CRC_BITS) == 3);
+  MUST (dp_wfm_frame_add_stage (&db, DP_WFM_STAGE_CRC16, "head", "crc") >= 0);
   MUST (desc_syms (&da) == desc_syms (&db));
   dp_dsss_burst_receiver_state_t *a = rx_from_desc (&da, 1e-3, 0.0);
   dp_dsss_burst_receiver_state_t *b = rx_from_desc (&db, 1e-3, 0.0);
@@ -1513,8 +1513,8 @@ same_receivers (const float _Complex *cap, size_t n_cap)
       DP_REQUIRE (dp_dsss_burst_receiver_events_max_out (b) == ne);
       if (ne)
         {
-          dsss_br_event_t *ea = calloc (ne, sizeof *ea);
-          dsss_br_event_t *eb = calloc (ne, sizeof *eb);
+          dp_dsss_br_event_t *ea = calloc (ne, sizeof *ea);
+          dp_dsss_br_event_t *eb = calloc (ne, sizeof *eb);
           DP_REQUIRE (ea && eb);
           DP_REQUIRE (dp_dsss_burst_receiver_events (a, ne, ea, ne) == ne);
           DP_REQUIRE (dp_dsss_burst_receiver_events (b, ne, eb, ne) == ne);
@@ -1591,7 +1591,7 @@ static int
 refused_for_spc (const uint8_t *acq, size_t acq_len, size_t reps, size_t spc,
                  const char *want)
 {
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   frame_desc (&d);
   const char                     *why = NULL;
   dp_dsss_burst_receiver_state_t *r   = dp_dsss_burst_receiver_create_desc (
@@ -1610,7 +1610,7 @@ refused_for_spc (const uint8_t *acq, size_t acq_len, size_t reps, size_t spc,
 static int
 builds_at_spc (const uint8_t *acq, size_t acq_len, size_t reps, size_t spc)
 {
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   frame_desc (&d);
   const char                     *why = NULL;
   dp_dsss_burst_receiver_state_t *r   = dp_dsss_burst_receiver_create_desc (
@@ -1671,17 +1671,17 @@ test_refuses_an_spc_too_large_to_hold (void)
 static int
 test_a_refused_description_names_its_fix (void)
 {
-  const wfm_seq_t sync
-      = { .kind = WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
-  const wfm_seq_t data = { .kind = WFM_SEQ_DATA, .len = 8 };
-  const wfm_seq_t pre
-      = { .kind = WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
+  const dp_wfm_seq_t sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
+  const dp_wfm_seq_t data = { .kind = DP_WFM_SEQ_DATA, .len = 8 };
+  const dp_wfm_seq_t pre
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sync_word (), .len = SYNC_LEN };
 
   struct
   {
     const char      *what;
     const char      *needle;
-    wfm_frame_desc_t d;
+    dp_wfm_frame_desc_t d;
   } bad[6];
   size_t nb = 0;
 
@@ -1699,7 +1699,7 @@ test_a_refused_description_names_its_fix (void)
   DP_REQUIRE (dp_wfm_frame_add_derived (&bad[nb].d, "crc", 16) == 0);
   DP_REQUIRE (dp_wfm_frame_add_field (&bad[nb].d, "payload", &sync, 1) == 1);
   DP_REQUIRE (
-      dp_wfm_frame_add_stage (&bad[nb].d, WFM_STAGE_CRC16, "crc", "crc") >= 0);
+      dp_wfm_frame_add_stage (&bad[nb].d, DP_WFM_STAGE_CRC16, "crc", "crc") >= 0);
   nb++;
 
   bad[nb].what   = "a field 0 named preamble";
@@ -1714,7 +1714,7 @@ test_a_refused_description_names_its_fix (void)
   DP_REQUIRE (dp_wfm_frame_add_field (&bad[nb].d, "payload", &sync, 1) == 1);
   DP_REQUIRE (dp_wfm_frame_add_derived (&bad[nb].d, "crc", 16) == 2);
   DP_REQUIRE (
-      dp_wfm_frame_add_stage (&bad[nb].d, WFM_STAGE_CRC16, "sync", "crc")
+      dp_wfm_frame_add_stage (&bad[nb].d, DP_WFM_STAGE_CRC16, "sync", "crc")
       >= 0);
   nb++;
 
@@ -1722,7 +1722,7 @@ test_a_refused_description_names_its_fix (void)
   bad[nb].needle = "emits";
   DP_REQUIRE (dp_wfm_frame_fixed (&bad[nb].d, NULL, 0, &sync, &data, 1) == 0);
   const int cst
-      = dp_wfm_frame_add_stage (&bad[nb].d, WFM_STAGE_CONV, "sync", "crc");
+      = dp_wfm_frame_add_stage (&bad[nb].d, DP_WFM_STAGE_CONV, "sync", "crc");
   DP_REQUIRE (cst >= 0);
   bad[nb].d.stage[cst].emit_num = 2u;
   bad[nb].d.stage[cst].emit_den = 1u;
@@ -1748,7 +1748,7 @@ test_a_refused_description_names_its_fix (void)
     }
 
   /* a good description with a bad parameter: the receiver's own refusal */
-  wfm_frame_desc_t d;
+  dp_wfm_frame_desc_t d;
   frame_desc (&d);
   const char *why = NULL;
   DP_CHECK (dp_dsss_burst_receiver_create_desc (
@@ -1838,11 +1838,11 @@ main (void)
     DP_CHECK (dp_dsss_burst_receiver_set_state (s, blob) == DP_OK);
     dp_state_hdr_t hdr;
     memcpy (&hdr, blob, sizeof hdr);
-    DP_CHECK (hdr.version == DSSS_BURST_RECEIVER_STATE_VERSION);
-    hdr.version = (uint16_t)(DSSS_BURST_RECEIVER_STATE_VERSION - 1u);
+    DP_CHECK (hdr.version == DP_DSSS_BURST_RECEIVER_STATE_VERSION);
+    hdr.version = (uint16_t)(DP_DSSS_BURST_RECEIVER_STATE_VERSION - 1u);
     memcpy (blob, &hdr, sizeof hdr);
     DP_CHECK (dp_dsss_burst_receiver_set_state (s, blob) == DP_ERR_INVALID);
-    hdr.version = (uint16_t)(DSSS_BURST_RECEIVER_STATE_VERSION + 1u);
+    hdr.version = (uint16_t)(DP_DSSS_BURST_RECEIVER_STATE_VERSION + 1u);
     memcpy (blob, &hdr, sizeof hdr);
     DP_CHECK (dp_dsss_burst_receiver_set_state (s, blob) == DP_ERR_INVALID);
     free (blob);

@@ -37,7 +37,7 @@ dp_wfm_stream_sink_available (void)
   return 0;
 }
 
-WFM_STUB wfm_stream_sink_t *
+WFM_STUB dp_wfm_stream_sink_t *
 dp_wfm_stream_sink_open (const char *endpoint, int sample_type)
 {
   (void)endpoint;
@@ -46,7 +46,7 @@ dp_wfm_stream_sink_open (const char *endpoint, int sample_type)
 }
 
 WFM_STUB int
-dp_wfm_stream_sink_send (wfm_stream_sink_t *sink, const float _Complex *iq,
+dp_wfm_stream_sink_send (dp_wfm_stream_sink_t *sink, const float _Complex *iq,
                          size_t n, double fs, double fc)
 {
   (void)sink;
@@ -58,14 +58,14 @@ dp_wfm_stream_sink_send (wfm_stream_sink_t *sink, const float _Complex *iq,
 }
 
 WFM_STUB int
-dp_wfm_stream_sink_send_eos (wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_send_eos (dp_wfm_stream_sink_t *sink)
 {
   (void)sink;
   return DP_OK;
 }
 
 WFM_STUB int
-dp_wfm_stream_sink_drain (wfm_stream_sink_t *sink, int timeout_ms)
+dp_wfm_stream_sink_drain (dp_wfm_stream_sink_t *sink, int timeout_ms)
 {
   (void)sink;
   (void)timeout_ms;
@@ -73,34 +73,34 @@ dp_wfm_stream_sink_drain (wfm_stream_sink_t *sink, int timeout_ms)
 }
 
 WFM_STUB void
-dp_wfm_stream_sink_close (wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_close (dp_wfm_stream_sink_t *sink)
 {
   (void)sink;
 }
 
 WFM_STUB void
-dp_wfm_stream_sink_track_clipping (wfm_stream_sink_t *sink, int on)
+dp_wfm_stream_sink_track_clipping (dp_wfm_stream_sink_t *sink, int on)
 {
   (void)sink;
   (void)on;
 }
 
 WFM_STUB void
-dp_wfm_stream_sink_set_gain (wfm_stream_sink_t *sink, double gain)
+dp_wfm_stream_sink_set_gain (dp_wfm_stream_sink_t *sink, double gain)
 {
   (void)sink;
   (void)gain;
 }
 
 WFM_STUB double
-dp_wfm_stream_sink_peak (const wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_peak (const dp_wfm_stream_sink_t *sink)
 {
   (void)sink;
   return 0.0;
 }
 
 WFM_STUB double
-dp_wfm_stream_sink_clip_fraction (const wfm_stream_sink_t *sink)
+dp_wfm_stream_sink_clip_fraction (const dp_wfm_stream_sink_t *sink)
 {
   (void)sink;
   return 0.0;

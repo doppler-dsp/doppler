@@ -29,7 +29,7 @@ the same across every pattern (PUB/SUB, PUSH/PULL, REQ/REP).
 ### Endpoint format
 
 ```c
-dp_push_t *p = dp_push_create("nats://nats:4222/myfeed", CF32); /* JetStream */
+dp_push_t *p = dp_push_create("nats://nats:4222/myfeed", DP_CF32); /* JetStream */
 ```
 
 `nats://host:port/<base>` → subjects `work.<base>.>` (work-queue) and

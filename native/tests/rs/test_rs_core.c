@@ -43,7 +43,7 @@
 static const struct
 {
   const char *name;
-  rs_code_t   code;
+  dp_rs_code_t   code;
   /* Refusals demanded out of TRIALS at E+1 errors. A bounded-distance
      decoder miscorrects when the received word lands inside another
      codeword's sphere, and since the spheres are disjoint that probability
@@ -95,7 +95,7 @@ static const struct
  * POSITION would still return the transmitted word. That trap has hidden two
  * separate defects in this slice already. */
 static void
-make_codeword (const rs_t *rs, uint8_t *word, uint32_t *seed)
+make_codeword (const dp_rs_t *rs, uint8_t *word, uint32_t *seed)
 {
   const uint8_t mask = (uint8_t)((1u << rs->code.symbol_bits) - 1u);
   for (unsigned i = 0; i < rs->k; i++)
@@ -106,11 +106,11 @@ make_codeword (const rs_t *rs, uint8_t *word, uint32_t *seed)
 /* Multiply in the field the code built.
  *
  * rs_core.c's own gf_mul is static, and reaching into it would check the file
- * against itself. This is the definition of the tables rs_t publishes: they
+ * against itself. This is the definition of the tables dp_rs_t publishes: they
  * are transparent members precisely so a caller — or a test — can evaluate a
  * polynomial without the implementation's help. */
 static uint8_t
-gf (const rs_t *rs, uint8_t a, uint8_t b)
+gf (const dp_rs_t *rs, uint8_t a, uint8_t b)
 {
   if (a == 0 || b == 0)
     return 0;
@@ -119,7 +119,7 @@ gf (const rs_t *rs, uint8_t a, uint8_t b)
 
 /* `a^e` for any integer exponent, reduced into [0, n). */
 static uint8_t
-gf_pow_a (const rs_t *rs, long e)
+gf_pow_a (const dp_rs_t *rs, long e)
 {
   long m = e % (long)rs->n;
   if (m < 0)
@@ -130,7 +130,7 @@ gf_pow_a (const rs_t *rs, long e)
 /* Evaluate a polynomial held the way dp_rs_generator() holds one: `c[i]` is
    the coefficient of `x^i`. */
 static uint8_t
-poly_eval (const rs_t *rs, const uint8_t *c, unsigned len, uint8_t x)
+poly_eval (const dp_rs_t *rs, const uint8_t *c, unsigned len, uint8_t x)
 {
   uint8_t acc = 0;
   for (unsigned i = len; i-- > 0;)
@@ -143,7 +143,7 @@ poly_eval (const rs_t *rs, const uint8_t *c, unsigned len, uint8_t x)
    coefficient. The header states this convention and everything below that
    depends on it says so. */
 static uint8_t
-word_eval (const rs_t *rs, const uint8_t *w, unsigned len, uint8_t x)
+word_eval (const dp_rs_t *rs, const uint8_t *w, unsigned len, uint8_t x)
 {
   uint8_t acc = 0;
   for (unsigned i = 0; i < len; i++)
@@ -153,10 +153,10 @@ word_eval (const rs_t *rs, const uint8_t *w, unsigned len, uint8_t x)
 
 /* Corrupt `count` distinct positions with nonzero deltas. */
 static void
-inject (const rs_t *rs, uint8_t *word, unsigned count, uint32_t *seed)
+inject (const dp_rs_t *rs, uint8_t *word, unsigned count, uint32_t *seed)
 {
   const uint8_t mask          = (uint8_t)((1u << rs->code.symbol_bits) - 1u);
-  uint8_t       hit[RS_N_MAX] = { 0 };
+  uint8_t       hit[DP_RS_N_MAX] = { 0 };
 
   for (unsigned c = 0; c < count; c++)
     {
@@ -180,8 +180,8 @@ main (void)
 {
   /* ── 1. the description is validated, not trusted ───────────────────── */
   {
-    rs_t      rs;
-    rs_code_t c = { .symbol_bits = 4,
+    dp_rs_t      rs;
+    dp_rs_code_t c = { .symbol_bits = 4,
                     .field_poly  = 0x03u,
                     .nroots      = 4,
                     .first_root  = 1,
@@ -234,8 +234,8 @@ main (void)
   {
     for (size_t ci = 0; ci < sizeof CODES / sizeof CODES[0]; ci++)
       {
-        const rs_code_t *code = &CODES[ci].code;
-        rs_t             rs;
+        const dp_rs_code_t *code = &CODES[ci].code;
+        dp_rs_t             rs;
         DP_REQUIRE_MSG (dp_rs_init (&rs, code), CODES[ci].name);
 
         const unsigned n = (1u << code->symbol_bits) - 1u;
@@ -249,8 +249,8 @@ main (void)
     /* The declared FLOOR. J = 2 is in range, so RS(3,1) over GF(4) is a
        code this file admits, and the smallest one there is. */
     {
-      rs_t            rs;
-      const rs_code_t tiny = { .symbol_bits = 2,
+      dp_rs_t            rs;
+      const dp_rs_code_t tiny = { .symbol_bits = 2,
                                .field_poly  = 0x3u,
                                .nroots      = 2,
                                .first_root  = 1,
@@ -275,16 +275,16 @@ main (void)
        + 1 so the parity check is not what refuses it: this is the bound
        being tested, not the evenness rule §1 already covers. */
     {
-      rs_t      rs;
-      rs_code_t c = { .symbol_bits = 8,
+      dp_rs_t      rs;
+      dp_rs_code_t c = { .symbol_bits = 8,
                       .field_poly  = 0x1Du,
-                      .nroots      = RS_NROOTS_MAX,
+                      .nroots      = DP_RS_NROOTS_MAX,
                       .first_root  = 1,
                       .root_stride = 1 };
       DP_CHECK_MSG (dp_rs_init (&rs, &c),
                     "nroots = RS_NROOTS_MAX must be a usable code");
-      DP_CHECK_MSG (rs.e == RS_NROOTS_MAX / 2u, "...correcting E = 32");
-      c.nroots = RS_NROOTS_MAX + 2u;
+      DP_CHECK_MSG (rs.e == DP_RS_NROOTS_MAX / 2u, "...correcting E = 32");
+      c.nroots = DP_RS_NROOTS_MAX + 2u;
       DP_CHECK_MSG (!dp_rs_code_valid (&c),
                     "...and one step past it must not");
     }
@@ -293,8 +293,8 @@ main (void)
        n-1 parity, which leaves exactly one. §1 pins only the far side of
        it (nroots >= n), which a check off by one still passes. */
     {
-      rs_t      rs;
-      rs_code_t c = { .symbol_bits = 4,
+      dp_rs_t      rs;
+      dp_rs_code_t c = { .symbol_bits = 4,
                       .field_poly  = 0x03u,
                       .nroots      = 14,
                       .first_root  = 1,
@@ -309,8 +309,8 @@ main (void)
     /* field_poly is bounded on both sides, and symbol_bits below as well
        as above. */
     {
-      rs_t      rs;
-      rs_code_t c = { .symbol_bits = 4,
+      dp_rs_t      rs;
+      dp_rs_code_t c = { .symbol_bits = 4,
                       .field_poly  = 0x03u,
                       .nroots      = 4,
                       .first_root  = 1,
@@ -368,10 +368,10 @@ main (void)
    * of symbol_bits and field_poly, and the stride does not touch it.
    */
   {
-    rs_t rs;
+    dp_rs_t rs;
     DP_REQUIRE (dp_rs_init (&rs, &CODES[2].code)); /* RS(15,11), s = 1 */
 
-    uint8_t word[RS_N_MAX] = { 0 };
+    uint8_t word[DP_RS_N_MAX] = { 0 };
     word[rs.n - 1u - 5u]   = 1u; /* x^5 */
     word[rs.n - 1u]        = 1u; /* x^0 */
 
@@ -391,8 +391,8 @@ main (void)
 
   for (size_t ci = 0; ci < sizeof CODES / sizeof CODES[0]; ci++)
     {
-      const rs_code_t *code = &CODES[ci].code;
-      rs_t             rs;
+      const dp_rs_code_t *code = &CODES[ci].code;
+      dp_rs_t             rs;
       DP_REQUIRE_MSG (dp_rs_init (&rs, code), CODES[ci].name);
 
       /* ── 2. g(x) vanishes at every root it claims ────────────────────── */
@@ -430,8 +430,8 @@ main (void)
        * rather than against another function in this same file.
        */
       {
-        uint8_t        info[RS_N_MAX], parity[RS_NROOTS_MAX];
-        uint8_t        work[RS_N_MAX] = { 0 };
+        uint8_t        info[DP_RS_N_MAX], parity[DP_RS_NROOTS_MAX];
+        uint8_t        work[DP_RS_N_MAX] = { 0 };
         uint32_t       seed           = 606u + (uint32_t)ci;
         const uint8_t  mask = (uint8_t)((1u << code->symbol_bits) - 1u);
         const uint8_t *g    = dp_rs_generator (&rs);
@@ -463,7 +463,7 @@ main (void)
 
       /* ── 3. systematic, and the syndromes say so ─────────────────────── */
       {
-        uint8_t  word[RS_N_MAX], info[RS_N_MAX];
+        uint8_t  word[DP_RS_N_MAX], info[DP_RS_N_MAX];
         uint32_t seed = 12345u + (uint32_t)ci;
         make_codeword (&rs, word, &seed);
         memcpy (info, word, rs.k);
@@ -471,7 +471,7 @@ main (void)
         DP_CHECK_MSG (dp_rs_codeword_ok (&rs, word),
                       "an encoded word must have every syndrome zero");
 
-        uint8_t parity[RS_NROOTS_MAX];
+        uint8_t parity[DP_RS_NROOTS_MAX];
         dp_rs_encode (&rs, info, parity);
         DP_CHECK_MSG (memcmp (info, word, rs.k) == 0,
                       "encoding must not disturb the information symbols");
@@ -500,7 +500,7 @@ main (void)
        * end of the buffer is the high-order coefficient.
        */
       {
-        uint8_t       sent[RS_N_MAX], rx[RS_N_MAX], syn[RS_NROOTS_MAX];
+        uint8_t       sent[DP_RS_N_MAX], rx[DP_RS_N_MAX], syn[DP_RS_NROOTS_MAX];
         uint32_t      seed = 313u + (uint32_t)ci;
         const uint8_t mask = (uint8_t)((1u << code->symbol_bits) - 1u);
         int           all  = 1;
@@ -548,7 +548,7 @@ main (void)
        * the small one alone.
        */
       {
-        uint8_t  word[RS_N_MAX];
+        uint8_t  word[DP_RS_N_MAX];
         uint32_t seed  = 8080u + (uint32_t)ci;
         int      clean = 1;
 
@@ -582,7 +582,7 @@ main (void)
 
         for (unsigned t = 0; t < TRIALS; t++)
           {
-            uint8_t sent[RS_N_MAX], rx[RS_N_MAX];
+            uint8_t sent[DP_RS_N_MAX], rx[DP_RS_N_MAX];
             make_codeword (&rs, sent, &seed);
 
             /* exactly E: the code's distance says this is always
@@ -639,7 +639,7 @@ main (void)
           {
             for (unsigned t = 0; t < PER_COUNT; t++)
               {
-                uint8_t sent[RS_N_MAX], rx[RS_N_MAX];
+                uint8_t sent[DP_RS_N_MAX], rx[DP_RS_N_MAX];
                 make_codeword (&rs, sent, &seed);
                 memcpy (rx, sent, rs.n);
                 inject (&rs, rx, errs, &seed);
@@ -664,7 +664,7 @@ main (void)
         int      untouched = 1;
         for (unsigned errs = 0; errs <= rs.n; errs += (rs.n / 16u) + 1u)
           {
-            uint8_t sent[RS_N_MAX], rx[RS_N_MAX], before[RS_N_MAX];
+            uint8_t sent[DP_RS_N_MAX], rx[DP_RS_N_MAX], before[DP_RS_N_MAX];
             make_codeword (&rs, sent, &seed);
             memcpy (rx, sent, rs.n);
             inject (&rs, rx, errs > rs.n ? rs.n : errs, &seed);
@@ -686,7 +686,7 @@ main (void)
 
       /* ── 6. a clean word is left alone, and costs nothing ────────────── */
       {
-        uint8_t  word[RS_N_MAX], before[RS_N_MAX];
+        uint8_t  word[DP_RS_N_MAX], before[DP_RS_N_MAX];
         uint32_t seed = 99u + (uint32_t)ci;
         make_codeword (&rs, word, &seed);
         memcpy (before, word, rs.n);
@@ -699,10 +699,10 @@ main (void)
 
   /* ── 7. RS(15,11): small enough to sweep every single error there is ─── */
   {
-    rs_t rs;
+    dp_rs_t rs;
     DP_REQUIRE (dp_rs_init (&rs, &CODES[2].code));
 
-    uint8_t  sent[RS_N_MAX];
+    uint8_t  sent[DP_RS_N_MAX];
     uint32_t seed = 5u;
     make_codeword (&rs, sent, &seed);
 
@@ -711,7 +711,7 @@ main (void)
       {
         for (uint8_t d = 1; d < 16u; d++)
           {
-            uint8_t rx[RS_N_MAX];
+            uint8_t rx[DP_RS_N_MAX];
             memcpy (rx, sent, rs.n);
             rx[p] ^= d;
             if (dp_rs_decode (&rs, rx) != 1 || memcmp (rx, sent, rs.n) != 0)
@@ -741,15 +741,15 @@ main (void)
    * a whole-struct memcmp is a fair comparison.
    */
   {
-    rs_t a, b;
+    dp_rs_t a, b;
     DP_REQUIRE (dp_rs_init (&a, &CODES[1].code)); /* the CCSDS-shaped one */
     DP_REQUIRE (dp_rs_init (&b, &CODES[1].code));
     DP_CHECK_MSG (memcmp (&a, &b, sizeof a) == 0,
                   "two builds of one code must be byte-identical");
 
-    const rs_t before = a;
+    const dp_rs_t before = a;
 
-    uint8_t  word[RS_N_MAX], syn[RS_NROOTS_MAX];
+    uint8_t  word[DP_RS_N_MAX], syn[DP_RS_NROOTS_MAX];
     uint32_t seed = 31415u;
     make_codeword (&a, word, &seed);
     dp_rs_syndromes (&a, word, syn);

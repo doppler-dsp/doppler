@@ -76,7 +76,7 @@ main (void)
 
       /* Precondition: a capture that measures nothing would time the
          early-out, not the analysis. */
-      tone_meas_t probe = dp_tonemeas_analyze (m, x, n);
+      dp_tone_meas_t probe = dp_tonemeas_analyze (m, x, n);
       if (!(probe.sfdr_dbc > 0.0))
         {
           (void)fprintf (stderr,

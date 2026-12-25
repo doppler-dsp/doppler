@@ -11,7 +11,7 @@
  * `BER = 1e-5` at `Es/N0 = 9.6 dB`.
  *
  * Speed comes from two doppler primitives: the MLS code from `pn`
- * (wfm_synth_mls_poly), and **vectorized AWGN** from `awgn` (xoshiro256++ +
+ * (dp_wfm_synth_mls_poly), and **vectorized AWGN** from `awgn` (xoshiro256++ +
  * Box-Muller, AVX2) to fill the per-chip noise in bulk. The despread is a flat
  * `code . rx` dot product the compiler auto-vectorizes (~1 Gchip-trial/s).
  *
@@ -75,10 +75,10 @@ main (int argc, char **argv)
   int  L     = (1 << n) - 1;
   long nsym  = check ? 300000 : 8000000;
 
-  dp_pn_state_t *pn    = dp_pn_create (wfm_synth_mls_poly (n), 1, n, 0);
+  dp_pn_state_t *pn    = dp_pn_create (dp_wfm_synth_mls_poly (n), 1, n, 0);
   float         *codef = malloc ((size_t)((L + 7) & ~7) * sizeof (float));
   for (int i = 0; i < L; i++)
-    codef[i] = pn_step (pn) ? -1.f : 1.f;
+    codef[i] = dp_pn_step (pn) ? -1.f : 1.f;
   dp_pn_destroy (pn);
 
   dp_awgn_state_t *g   = dp_awgn_create (0xBEEF, 1.0f);

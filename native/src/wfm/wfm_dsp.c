@@ -18,17 +18,17 @@
 void
 dp_wfm_rrc_taps (double beta, int sps, int span, float *taps)
 {
-  size_t n      = wfm_rrc_ntaps (sps, span);
+  size_t n      = dp_wfm_rrc_ntaps (sps, span);
   double center = (double)(span * sps);
   double sumsq  = 0.0;
   for (size_t i = 0; i < n; i++)
     {
       /* t in symbol periods (T = 1). The formula itself lives once, in
-         wfm_rrc_h() (wfm_dsp.h) — this walks it on the uniform 1/sps grid;
+         dp_wfm_rrc_h() (wfm_dsp.h) — this walks it on the uniform 1/sps grid;
          a receiver's matched-filter bank samples the same evaluator at
          non-uniform instants. */
       double t = ((double)i - center) / (double)sps;
-      double h = wfm_rrc_h (t, beta);
+      double h = dp_wfm_rrc_h (t, beta);
       taps[i]  = (float)h;
       sumsq += h * h;
     }
@@ -60,7 +60,7 @@ dp_wfm_polyphase_bank (const float *proto, size_t proto_len, size_t num_phases,
 void
 dp_wfm_rrc_polyphase_bank (double beta, int sps, int span, float *bank)
 {
-  size_t proto_len = wfm_rrc_ntaps (sps, span); /* 2*span*sps + 1 */
+  size_t proto_len = dp_wfm_rrc_ntaps (sps, span); /* 2*span*sps + 1 */
 
   /* Unit-energy prototype, then the sqrt(sps) unit-average-power scale that
      dp_wfm_synth_set_rrc applies to the dense taps — folded in here so the
@@ -72,7 +72,7 @@ dp_wfm_rrc_polyphase_bank (double beta, int sps, int span, float *bank)
     proto[i] *= scale;
 
   dp_wfm_polyphase_bank (proto, proto_len, (size_t)sps,
-                         wfm_rrc_bank_ntaps (span), bank);
+                         dp_wfm_rrc_bank_ntaps (span), bank);
   free (proto);
 }
 
@@ -161,7 +161,7 @@ dp_wfm_zadoff_chu (uint32_t u, uint32_t n_zc, float _Complex *out,
                    size_t max_out, const char **why)
 {
   const char *bad = NULL;
-  if (n_zc < 2 || n_zc > WFM_ZADOFF_CHU_MAX)
+  if (n_zc < 2 || n_zc > DP_WFM_ZADOFF_CHU_MAX)
     bad = "the length is 2 to 2**20";
   else if (u == 0 || u >= n_zc)
     bad = "the root is 1 to the length less one";

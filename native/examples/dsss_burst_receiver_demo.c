@@ -9,7 +9,7 @@
  * buffer, and how big it has to be.
  *
  * **The waveform is not built here.** It is one declarative wfmgen scene --
- * a `wfm_segment_t` carrying one `wfm_source_t` of `WFM_SYNTH_DSSS`, handed
+ * a `dp_wfm_segment_t` carrying one `dp_wfm_source_t` of `DP_WFM_SYNTH_DSSS`, handed
  * to `dp_wfm_compose_create()`. Same engine as the Python example's
  * `Composer`/`Segment` and as the `wfmgen` CLI, so all three render the
  * identical capture. Nothing here tiles a preamble, spreads a frame, appends
@@ -31,7 +31,7 @@
  *       `refine_span` is a start-to-start reach, not a spacing
  *       (doppler#1514).
  *   §5  Every read-back, for EVERY burst: the nine fields of
- *       `dsss_br_event_t`, each checked against what the scene says it must
+ *       `dp_dsss_br_event_t`, each checked against what the scene says it must
  *       be. The scalar members describe only the LAST burst — that is why
  *       the record exists — and this section prints both and asserts the
  *       relation between them.
@@ -80,7 +80,7 @@
  * built from it, so neither is told a sync word or a length by hand: the
  * receiver reads the sync from field 0 and the length from the layout. It is
  * static because a source BORROWS its description. */
-static wfm_frame_desc_t frame;
+static dp_wfm_frame_desc_t frame;
 static size_t frame_syms; /* the layout's frame_bits, sync included */
 static size_t burst_len;  /* preamble + spread frame, in samples */
 
@@ -97,19 +97,19 @@ static uint8_t *
 mls (unsigned stages, uint32_t seed, uint8_t *out)
 {
   size_t         n  = ((size_t)1u << stages) - 1u;
-  dp_pn_state_t *pn = dp_pn_create (pn_mls_poly (stages), seed, stages, 0);
+  dp_pn_state_t *pn = dp_pn_create (dp_pn_mls_poly (stages), seed, stages, 0);
   for (size_t i = 0; i < n; i++)
-    out[i] = (uint8_t)(pn_step (pn) & 1u);
+    out[i] = (uint8_t)(dp_pn_step (pn) & 1u);
   dp_pn_destroy (pn);
   return out;
 }
 
 /** @brief One DSSS source: the burst geometry, as the C API declares it. */
-static wfm_source_t
+static dp_wfm_source_t
 dsss_source (uint8_t *acq, uint8_t *data, uint8_t *sy, uint8_t *payload)
 {
-  wfm_source_t src   = { 0 };
-  src.type           = WFM_SYNTH_DSSS;
+  dp_wfm_source_t src   = { 0 };
+  src.type           = DP_WFM_SYNTH_DSSS;
   src.freq           = 0.0;
   src.snr            = ESN0_DB;
   src.snr_mode       = 3; /* esno -- Es/N0 of the DATA_SF-chip data symbol */
@@ -126,8 +126,8 @@ dsss_source (uint8_t *acq, uint8_t *data, uint8_t *sy, uint8_t *payload)
      engine spreads. A source carries no sync word or CRC of its own. The
      description is borrowed, so it is static: it outlives every source this
      returns. */
-  const wfm_seq_t sync
-      = { .kind = WFM_SEQ_LITERAL, .bits = sy, .len = SYNC_LEN };
+  const dp_wfm_seq_t sync
+      = { .kind = DP_WFM_SEQ_LITERAL, .bits = sy, .len = SYNC_LEN };
   if (dp_wfm_source_common_frame (&src, &sync, 1, &frame) == 0)
     src.frame = &frame;
   return src;
@@ -135,10 +135,10 @@ dsss_source (uint8_t *acq, uint8_t *data, uint8_t *sy, uint8_t *payload)
 
 /** @brief Compose `repeats` bursts spaced `gap` apart, into `out`. */
 static size_t
-compose (wfm_source_t *src, size_t repeats, size_t gap, float complex *out,
+compose (dp_wfm_source_t *src, size_t repeats, size_t gap, float complex *out,
          size_t max)
 {
-  wfm_segment_t seg = { 0 };
+  dp_wfm_segment_t seg = { 0 };
   seg.sources       = src;
   seg.n_sources     = 1u;
   seg.fs            = FS;
@@ -198,7 +198,7 @@ decode_in_blocks (const float complex *cap, size_t cap_len, size_t block,
       /* A burst is a frame whose event says `frame_valid`. The receiver
          stops at decisions, so a false alarm in the noise still returns a
          frame; that flag is how a caller tells the two apart. */
-      dsss_br_event_t ev[8];
+      dp_dsss_br_event_t ev[8];
       size_t          nev = dp_dsss_burst_receiver_events_max_out (rx);
       nev = dp_dsss_burst_receiver_events (rx, nev, ev,
                                            sizeof ev / sizeof *ev);
@@ -229,8 +229,8 @@ main (void)
   for (size_t i = 0; i < PAYLOAD; i++)
     payload[i] = (uint8_t)((i * 7u + 3u) & 1u);
 
-  wfm_source_t            src = dsss_source (acode, dcode, sy, payload);
-  wfm_frame_desc_layout_t lay;
+  dp_wfm_source_t            src = dsss_source (acode, dcode, sy, payload);
+  dp_wfm_frame_desc_layout_t lay;
   if (src.frame != &frame || dp_wfm_frame_desc_layout (&frame, &lay) != 0
       || lay.frame_bits > MAX_FRAME)
     {
@@ -380,7 +380,7 @@ main (void)
 
     /* One record per burst the push returned -- ask the object how many,
        never assume: a single push can complete several. */
-    dsss_br_event_t ev[8];
+    dp_dsss_br_event_t ev[8];
     size_t          nev = dp_dsss_burst_receiver_events_max_out (rx);
     nev = dp_dsss_burst_receiver_events (rx, nev, ev, sizeof ev / sizeof *ev);
 
@@ -400,7 +400,7 @@ main (void)
     int ok = (nev == want);
     for (size_t i = 0; i < nev && ok; i++)
       {
-        const dsss_br_event_t *e = &ev[i];
+        const dp_dsss_br_event_t *e = &ev[i];
         ok = e->preamble_start == (uint64_t)(i * spacing)
              /* the search grid: width derived, estimate inside the bin
                 that contains the true 0 Hz */
@@ -425,7 +425,7 @@ main (void)
     /* The scalar members are not a second source: they ARE the last row. */
     if (ok && nev)
       {
-        const dsss_br_event_t *last = &ev[nev - 1];
+        const dp_dsss_br_event_t *last = &ev[nev - 1];
         ok = rx->preamble_start == last->preamble_start
 
              && rx->doppler_hz_est == last->doppler_hz_est

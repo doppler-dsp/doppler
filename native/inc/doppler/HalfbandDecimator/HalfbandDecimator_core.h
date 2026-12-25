@@ -2,7 +2,7 @@
  * @file HalfbandDecimator_core.h
  * @brief Halfband 2:1 decimator for CF32 IQ (adapter over hbdecim_core).
  *
- * Thin adapter over hbdecim_state_t.  The caller supplies a FIR coefficient
+ * Thin adapter over dp_hbdecim_state_t.  The caller supplies a FIR coefficient
  * array at construction; use resample.build_bank(2, ...) from Python to
  * generate a suitable halfband prototype.
  *
@@ -26,9 +26,9 @@ extern "C"
 {
 #endif
 
-  /** HalfbandDecimator state: an alias of hbdecim_state_t, so every
+  /** HalfbandDecimator state: an alias of dp_hbdecim_state_t, so every
    *  function here forwards to the dp_hbdecim_* leaf unchanged. */
-  typedef hbdecim_state_t dp_HalfbandDecimator_state_t;
+  typedef dp_hbdecim_state_t dp_HalfbandDecimator_state_t;
 
   /* ------------------------------------------------------------------ */
   /* Lifecycle                                                           */
@@ -107,7 +107,7 @@ extern "C"
   /**
    * @brief Serialize the decimator's delay-line state into @p blob.
    *
-   * The blob is the hbdecim leaf's (HBDECIM_STATE_MAGIC envelope): both
+   * The blob is the hbdecim leaf's (DP_HBDECIM_STATE_MAGIC envelope): both
    * delay rings, their heads and any held trailing sample.
    *
    * @param state  State. Must be non-NULL. Not modified.

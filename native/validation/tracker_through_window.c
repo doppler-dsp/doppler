@@ -168,7 +168,7 @@ static dp_wfm_synth_state_t *
 make_emitter (const uint8_t *code, uint32_t seed)
 {
   dp_wfm_synth_state_t *syn = dp_dsss_cont_emitter (
-      code, SF, SPC, FS, 0.0, CPS, seed, WFM_DSSS_DATA_PRBS, NULL, 0);
+      code, SF, SPC, FS, 0.0, CPS, seed, DP_WFM_DSSS_DATA_PRBS, NULL, 0);
   /* Valid constants: the synth takes them (the caller requires `syn`). */
   if (syn)
     (void)dp_wfm_synth_set_dsss_window (syn, W_SYM, F_SYM);
@@ -312,7 +312,7 @@ run_trial (const uint8_t *code, int cond, double cn0_dbhz, uint32_t seed,
                     "(truth %.1f), C/N0 %.1f dB-Hz\n",
                     out->seed_s * 1e3, ho.chip_phase, ho.doppler_hz_est,
                     ch ? CARRIER_HZ
-                             * (doppler_channel_scale (ch, out->seed_s) - 1.0)
+                             * (dp_doppler_channel_scale (ch, out->seed_s) - 1.0)
                        : 0.0,
                     ho.cn0_dbhz_est);
           continue;
@@ -336,7 +336,7 @@ run_trial (const uint8_t *code, int cond, double cn0_dbhz, uint32_t seed,
                   dp_async_dsss_receiver_get_doppler_hz (rx),
                   dp_async_dsss_receiver_get_nco_freq (rx),
                   dp_async_dsss_receiver_get_mpsk_last_error (rx),
-                  ch ? CARRIER_HZ * (doppler_channel_scale (ch, t) - 1.0)
+                  ch ? CARRIER_HZ * (dp_doppler_channel_scale (ch, t) - 1.0)
                      : 0.0,
                   dp_async_dsss_receiver_get_code_rate (rx),
                   dp_async_dsss_receiver_get_chip_phase (rx),

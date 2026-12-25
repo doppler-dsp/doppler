@@ -350,7 +350,7 @@ static dp_psd_state_t *
 ref_psd (size_t nfft, int window)
 {
   return dp_psd_create (nfft, 1.0, window, beta_of (window), 1, 1.0, 0,
-                        ACC_TRACE_MEAN, 0.0);
+                        DP_ACC_TRACE_MEAN, 0.0);
 }
 
 /** @brief The header's statement of a row of `mode`, built separately:

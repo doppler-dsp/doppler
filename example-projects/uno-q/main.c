@@ -176,14 +176,14 @@ chain_init (chain_t *c, double fs, double offset, double rate, size_t n)
 {
   memset (c, 0, sizeof *c);
   c->n      = n;
-  c->cvt_u8 = dp_u8_to_f32_create (U8_TO_F32_SHIFT);
+  c->cvt_u8 = dp_u8_to_f32_create (DP_U8_TO_F32_SHIFT);
   /* ci8 at scale 128 is bit-identical to cu8 through U8ToF32's `shift`:
      the publisher sends (x - 128), and #1568's tests pin the equivalence. */
   c->cvt_i8 = dp_i8_to_f32_create (128.0f);
   c->ddc    = dp_ddc_create (-offset / fs, rate, 0);
   /* Hann window, no padding, 0 dBFS = amplitude 1.0, linear mean. */
   c->psd = dp_psd_create (n, fs * rate, DP_PSD_WINDOW_HANN, 0.0f, 1, 1.0, 0,
-                          ACC_TRACE_MEAN, 0.0);
+                          DP_ACC_TRACE_MEAN, 0.0);
   c->cf  = malloc (BLOCK * sizeof *c->cf);
   c->stage_cap = dp_ddc_execute_max_out (c->ddc, BLOCK) + n;
   c->stage     = malloc (c->stage_cap * sizeof *c->stage);
@@ -604,7 +604,7 @@ nats_receive (const char *url, int pull, double fs_flag, double offset,
           return 1;
         }
       err_since = 0.0;
-      if (h.format != CI8)
+      if (h.format != DP_CI8)
         {
           (void)fprintf (stderr, "expected ci8 frames, got format 0x%04x\n",
                          h.format);

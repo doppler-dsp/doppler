@@ -144,17 +144,17 @@ test_flavors_and_invalid_params (void)
   DP_CHECK (dp_ddcr_create (0.0, 0.5, 0) == NULL);
   DP_CHECK (dp_ddcr_create (0.0, 0.0, 0) == NULL);
   DP_CHECK (
-      dp_ddcr_create_matched (0.0, 0.25, RC_PULSE_NONE, 0.35, 8, 2.0, 1024)
+      dp_ddcr_create_matched (0.0, 0.25, DP_RC_PULSE_NONE, 0.35, 8, 2.0, 1024)
       == NULL);
-  DP_CHECK (dp_ddcr_create_matched (0.0, 0.6, RC_PULSE_RRC, 0.35, 8, 2.0, 1024)
+  DP_CHECK (dp_ddcr_create_matched (0.0, 0.6, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024)
             == NULL);
 
   dp_ddcr_state_t *m
-      = dp_ddcr_create_matched (0.0, 0.125, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddcr_create_matched (0.0, 0.125, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   DP_CHECK (m != NULL);
   dp_ddcr_destroy (m);
   dp_ddcr_state_t *r
-      = dp_ddcr_create_matched (0.0, 0.125, RC_PULSE_IANDD, 0.35, 4, 4.0, 256);
+      = dp_ddcr_create_matched (0.0, 0.125, DP_RC_PULSE_IANDD, 0.35, 4, 4.0, 256);
   DP_CHECK (r != NULL);
   dp_ddcr_destroy (r);
 }
@@ -173,9 +173,9 @@ test_freq_port_is_the_lo_axis (void)
     in[i] = (float)(0.25 * cos (0.11 * (double)i));
 
   dp_ddcr_state_t *a
-      = dp_ddcr_create_matched (0.0, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddcr_create_matched (0.0, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   dp_ddcr_state_t *b
-      = dp_ddcr_create_matched (f, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddcr_create_matched (f, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   size_t nA = dp_ddcr_execute_ctrl (a, in, L, 0.0, f, outA, CAP);
   size_t nB = dp_ddcr_execute_ctrl (b, in, L, 0.0, 0.0, outB, CAP);
 
@@ -226,9 +226,9 @@ test_push_equals_block (void)
     in[i] = (float)(0.25 * cos (0.11 * (double)i));
 
   dp_ddcr_state_t *a
-      = dp_ddcr_create_matched (-0.7, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddcr_create_matched (-0.7, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   dp_ddcr_state_t *b
-      = dp_ddcr_create_matched (-0.7, rate, RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
+      = dp_ddcr_create_matched (-0.7, rate, DP_RC_PULSE_RRC, 0.35, 8, 2.0, 1024);
   size_t nA = dp_ddcr_execute_ctrl (a, in, L, rctrl, fctrl, outA, CAP);
   size_t nB = 0;
   for (size_t i = 0; i < L; i++)
@@ -276,7 +276,7 @@ test_matched_recovers_symbols (void)
 
       /* Tuning is at the intermediate rate: -(2*fc + 0.5). */
       dp_ddcr_state_t *r = dp_ddcr_create_matched (
-          -(2.0 * fc + 0.5), rate, RC_PULSE_RRC, MF_BETA, MF_SPAN, 2.0, 1024);
+          -(2.0 * fc + 0.5), rate, DP_RC_PULSE_RRC, MF_BETA, MF_SPAN, 2.0, 1024);
       size_t ny = dp_ddcr_execute (r, xr, n, y, n);
       double e  = mf_evm_db (y, ny);
       if (e < best)
@@ -300,10 +300,10 @@ test_clipped_forwards (void)
   float          *in  = malloc (L * sizeof (float));
   float _Complex *out = malloc (L * sizeof (float _Complex));
   for (size_t i = 0; i < L; i++)
-    /* Past the CIC's full scale as built, CIC_PAPR_WIDE. */
-    in[i] = (float)(2.0 * CIC_PAPR_WIDE * cos (0.11 * (double)i));
+    /* Past the CIC's full scale as built, DP_CIC_PAPR_WIDE. */
+    in[i] = (float)(2.0 * DP_CIC_PAPR_WIDE * cos (0.11 * (double)i));
 
-  dp_ddcr_state_t *r = dp_ddcr_create_matched (0.0, 2.0 / 64.0, RC_PULSE_RRC,
+  dp_ddcr_state_t *r = dp_ddcr_create_matched (0.0, 2.0 / 64.0, DP_RC_PULSE_RRC,
                                                0.35, 8, 2.0, 1024);
   DP_CHECK (dp_ddcr_get_clipped (r) == false);
   dp_ddcr_execute (r, in, L, out, L);
@@ -384,17 +384,17 @@ test_pair_is_the_converters_pair (void)
   for (int k = 0; k < 2; k++)
     for (int sc = 0; sc < 2; sc++)
       {
-        const int        arms = sc ? RC_ARM_UNIT_NOISE : RC_ARM_SYMBOL;
+        const int        arms = sc ? DP_RC_ARM_UNIT_NOISE : DP_RC_ARM_SYMBOL;
         dp_ddcr_state_t *dp   = dp_ddcr_create_matched_scaled (
-            -0.03, rates[k], RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
+            -0.03, rates[k], DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
         dp_ddcr_state_t *dt = dp_ddcr_create_matched_scaled (
-            -0.03, rates[k], RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
+            -0.03, rates[k], DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
         dp_ddcr_state_t *ds = dp_ddcr_create_matched (
-            -0.03, rates[k], RC_PULSE_IANDD, 0.0, 1, psps[k], 1024);
+            -0.03, rates[k], DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024);
         dp_RateConverter_state_t *rc = dp_RateConverter_create_matched_scaled (
-            2.0 * rates[k], 1, RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
+            2.0 * rates[k], 1, DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
         dp_RateConverter_state_t *rt = dp_RateConverter_create_matched_scaled (
-            2.0 * rates[k], 1, RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
+            2.0 * rates[k], 1, DP_RC_PULSE_IANDD, 0.0, 1, psps[k], 1024, arms);
         DP_REQUIRE (dp && dt && ds && rc && rt);
         DP_CHECK (dp_ddcr_has_derivative (dp) == 1);
         DP_CHECK (dp_ddcr_has_derivative (ds) == 0);
@@ -463,8 +463,8 @@ test_pair_is_the_converters_pair (void)
           }
         DP_CHECK_MSG (total > 100, "the plan emits outputs");
         /* the bound, per output, from the terminal bank's own taps */
-        const resamp_state_t *bank
-            = (const resamp_state_t *)dp->rc->stage_ptrs[dp->rc->n_stages - 1];
+        const dp_resamp_state_t *bank
+            = (const dp_resamp_state_t *)dp->rc->stage_ptrs[dp->rc->n_stages - 1];
         DP_CHECK_MSG (nd == total, "every output is compared");
         const double worst
             = dp_round_worst_ratio (po, pto, darm, nd, bank->bank,
@@ -608,7 +608,7 @@ test_group_delay_places_a_pulse (void)
  * A real tone through Ddcr(rate = 1/(2R)) on a CIC(R) plan, tuned so it
  * lands at f_out (output rates).  The R2C halfband and the CIC are in both
  * settings, so the ratio of the compensated gain to the uncompensated one
- * is the compensator alone: dp_ciccompmf(CIC_N, R, 7)'s response at f_out
+ * is the compensator alone: dp_ciccompmf(DP_CIC_N, R, 7)'s response at f_out
  * over its DC gain, from the coefficients; the gains are measured from
  * samples.  0.7 f_out is in the CIC's transition band, aliased to -0.3.
  * FLAT_TOL_DB from the measured worst (4.0e-7 dB, printed below); sabotage,
@@ -656,7 +656,7 @@ static double
 compensator_gain (unsigned R, double f_out)
 {
   double h[7], h0 = 0;
-  dp_ciccompmf (h, CIC_N, R, 7);
+  dp_ciccompmf (h, DP_CIC_N, R, 7);
   double _Complex hc = 0;
   for (int j = 0; j < 7; j++)
     {

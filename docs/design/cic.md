@@ -11,7 +11,7 @@ pipeline has an input budget that must be spent explicitly. This page is that
 budget.
 
 Fixed design parameters: `CIC_N = 4` stages, one-sample combs, `R` a power of
-two from 2 to `CIC_R_MAX` = 2048, registers of `CIC_REG_BITS` = 64 bits.
+two from 2 to `DP_CIC_R_MAX` = 2048, registers of `DP_CIC_REG_BITS` = 64 bits.
 
 ______________________________________________________________________
 
@@ -57,7 +57,7 @@ as wide as `64 − N·log2(R)` bits and no wider:
 | 1024 | 40         | 24                |
 | 2048 | 44         | 20                |
 
-`CIC_R_MAX` is where the widest word is still wider than 16 bits: one
+`DP_CIC_R_MAX` is where the widest word is still wider than 16 bits: one
 doubling further it is 16 exactly.
 
 !!! note "Every intermediate overflow is harmless, and that is not luck"

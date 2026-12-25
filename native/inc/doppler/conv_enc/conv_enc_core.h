@@ -16,7 +16,7 @@
  *
  * `Viterbi` accepts any rate-1/n code, and until this the library could
  * produce symbols for exactly one of them — CCSDS's, and only inside a
- * `wfm_frame_desc_t`, whose stage kinds bind to `dp_ccsds_tm_frame_ops` and
+ * `dp_wfm_frame_desc_t`, whose stage kinds bind to `dp_ccsds_tm_frame_ops` and
  * carry a depth rather than a polynomial. Nothing in doppler exposed an
  * `encode()` at all (doppler#900). A decoder whose matching encoder cannot be
  * reached is a decoder that can only be tested against itself, which is the
@@ -67,8 +67,8 @@ extern "C"
    */
   typedef struct
   {
-    conv_code_t code; /**< the code; copied at create           */
-    conv_enc_t  enc;  /**< the k-1 previous inputs, newest high */
+    dp_conv_code_t code; /**< the code; copied at create           */
+    dp_conv_enc_t  enc;  /**< the k-1 previous inputs, newest high */
     /*<<property_struct_fields>>*/
   } dp_conv_enc_state_t;
 
@@ -107,11 +107,11 @@ extern "C"
    *
    * @param poly      Generator polynomials, one per output. The array IS the
    *                  code; `poly_len` gives `n`.
-   * @param poly_len  Number of polynomials, 1 to `CONV_N_MAX`.
-   * @param k         Constraint length, 2 to `CONV_K_MAX`.
+   * @param poly_len  Number of polynomials, 1 to `DP_CONV_N_MAX`.
+   * @param k         Constraint length, 2 to `DP_CONV_K_MAX`.
    * @param invert    Bit `j` complements output `j`.
    * @param punct_period  Input bits per puncturing pattern, 0 for none
-   *                  (default: 0). See @ref conv_code_t for the pattern.
+   *                  (default: 0). See @ref dp_conv_code_t for the pattern.
    * @param punct_mask    Bit `i * n + j` transmits output `j` of input `i`
    *                  of the period (default: 0). Both zero is the unpunctured
    *                  code; one without the other is refused.
@@ -128,13 +128,13 @@ extern "C"
    *
    * The declared `dp_conv_enc_create` takes the polynomials directly, because a
    * struct pointer is not expressible in a manifest. Callers that already
-   * hold a @ref conv_code_t — the CCSDS configuration, the validators — use
+   * hold a @ref dp_conv_code_t — the CCSDS configuration, the validators — use
    * this.
    *
    * @param c  The code. Copied, so the caller's may be temporary.
    * @return   The encoder, or NULL if @p c is invalid.
    */
-  dp_conv_enc_state_t *dp_conv_enc_create_code (const conv_code_t *c);
+  dp_conv_enc_state_t *dp_conv_enc_create_code (const dp_conv_code_t *c);
 
   /**
    * @brief Free an encoder. NULL is a no-op.
@@ -219,7 +219,7 @@ extern "C"
    *         length, output inversion mask). Borrowed: valid until
    *         dp_conv_enc_destroy(); never freed by the caller.
    */
-  const conv_code_t *dp_conv_enc_code (const dp_conv_enc_state_t *s);
+  const dp_conv_code_t *dp_conv_enc_code (const dp_conv_enc_state_t *s);
 
   /* ── the state bytes interface ─────────────────────────────────────────
    *
@@ -231,9 +231,9 @@ extern "C"
    */
 
   /** @brief Blob type tag: "CVEN". */
-#define CONV_ENC_STATE_MAGIC DP_FOURCC ('C', 'V', 'E', 'N')
+#define DP_CONV_ENC_STATE_MAGIC DP_FOURCC ('C', 'V', 'E', 'N')
   /** @brief Blob format version. */
-#define CONV_ENC_STATE_VERSION 2u
+#define DP_CONV_ENC_STATE_VERSION 2u
 
   /**
    * @brief Bytes @ref dp_conv_enc_get_state writes: envelope, code identity

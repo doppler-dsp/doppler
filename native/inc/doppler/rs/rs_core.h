@@ -56,8 +56,8 @@
  * textbook omits, and what a decode refusal does and does not mean.
  * @see ccsds_tm/ccsds_tm_rs.h for the CCSDS configuration.
  */
-#ifndef RS_CORE_H
-#define RS_CORE_H
+#ifndef DP_RS_CORE_H
+#define DP_RS_CORE_H
 
 #include <stddef.h>
 #include <stdint.h>
@@ -68,13 +68,13 @@ extern "C"
 #endif
 
   /** @brief Largest symbol width; symbols are held one per byte. */
-#define RS_SYMBOL_BITS_MAX 8
+#define DP_RS_SYMBOL_BITS_MAX 8
 
   /** @brief Largest number of parity symbols this can represent. */
-#define RS_NROOTS_MAX 64
+#define DP_RS_NROOTS_MAX 64
 
-  /** @brief Largest codeword, `2^RS_SYMBOL_BITS_MAX - 1`. */
-#define RS_N_MAX 255
+  /** @brief Largest codeword, `2^DP_RS_SYMBOL_BITS_MAX - 1`. */
+#define DP_RS_N_MAX 255
 
   /**
    * @brief A Reed-Solomon code over `GF(2^J)`.
@@ -88,12 +88,12 @@ extern "C"
    */
   typedef struct
   {
-    unsigned symbol_bits; /**< `J`, 2..RS_SYMBOL_BITS_MAX            */
+    unsigned symbol_bits; /**< `J`, 2..DP_RS_SYMBOL_BITS_MAX            */
     uint16_t field_poly;  /**< `F(x)` low `J` bits, `x^J` implicit   */
-    unsigned nroots;      /**< parity symbols `2E`, 2..RS_NROOTS_MAX */
+    unsigned nroots;      /**< parity symbols `2E`, 2..DP_RS_NROOTS_MAX */
     unsigned first_root;  /**< `j0`: the first root is `a^(s*j0)`    */
     unsigned root_stride; /**< `s`, coprime with `n`                 */
-  } rs_code_t;
+  } dp_rs_code_t;
 
   /**
    * @brief A code plus the tables derived from it.
@@ -105,14 +105,14 @@ extern "C"
    */
   typedef struct
   {
-    rs_code_t code;               /**< as given to @ref dp_rs_init          */
+    dp_rs_code_t code;               /**< as given to @ref dp_rs_init          */
     unsigned  n;                  /**< symbols per codeword, `2^J - 1`   */
     unsigned  k;                  /**< information symbols, `n - nroots` */
     unsigned  e;                  /**< correctable symbols, `nroots / 2` */
-    uint8_t   exp[2 * RS_N_MAX];  /**< `a^i`, doubled to avoid a modulo  */
-    uint8_t   log[RS_N_MAX + 1];  /**< `log_a`, index 0 unused           */
-    uint8_t   gen[RS_NROOTS_MAX + 1]; /**< `g(x)`, `gen[i]` for `x^i`    */
-  } rs_t;
+    uint8_t   exp[2 * DP_RS_N_MAX];  /**< `a^i`, doubled to avoid a modulo  */
+    uint8_t   log[DP_RS_N_MAX + 1];  /**< `log_a`, index 0 unused           */
+    uint8_t   gen[DP_RS_NROOTS_MAX + 1]; /**< `g(x)`, `gen[i]` for `x^i`    */
+  } dp_rs_t;
 
   /**
    * @brief Is @p c a code this file can represent and decode?
@@ -125,7 +125,7 @@ extern "C"
    * @param c  The code.
    * @return   Non-zero if usable.
    */
-  int dp_rs_code_valid (const rs_code_t *c);
+  int dp_rs_code_valid (const dp_rs_code_t *c);
 
   /**
    * @brief Build the tables for @p c into @p rs.
@@ -137,15 +137,15 @@ extern "C"
    *            unusable and must not be passed to anything below.
    *
    * @code
-   * rs_t rs;
-   * const rs_code_t code = { .symbol_bits = 8, .field_poly = 0x1D,
+   * dp_rs_t rs;
+   * const dp_rs_code_t code = { .symbol_bits = 8, .field_poly = 0x1D,
    *                          .nroots = 16, .first_root = 1,
    *                          .root_stride = 1 };
    * if (!dp_rs_init (&rs, &code))
    *   return 1;  // not a field, or not a code
    * @endcode
    */
-  int dp_rs_init (rs_t *rs, const rs_code_t *c);
+  int dp_rs_init (dp_rs_t *rs, const dp_rs_code_t *c);
 
   /**
    * @brief The `nroots + 1` coefficients of `g(x)`, `gen[i]` for `x^i`.
@@ -157,7 +157,7 @@ extern "C"
    * @param rs  An initialised code.
    * @return    Pointer into @p rs, valid as long as it is.
    */
-  const uint8_t *dp_rs_generator (const rs_t *rs);
+  const uint8_t *dp_rs_generator (const dp_rs_t *rs);
 
   /**
    * @brief Encode: `k` information symbols in, `nroots` parity symbols out.
@@ -170,7 +170,7 @@ extern "C"
    * @param info    @c rs->k information symbols, in transmission order.
    * @param parity  Receives @c rs->code.nroots parity symbols.
    */
-  void dp_rs_encode (const rs_t *rs, const uint8_t *info, uint8_t *parity);
+  void dp_rs_encode (const dp_rs_t *rs, const uint8_t *info, uint8_t *parity);
 
   /**
    * @brief The `nroots` syndromes of @p codeword.
@@ -184,7 +184,7 @@ extern "C"
    * @param codeword  @c rs->n symbols: information then parity.
    * @param syn       Receives @c rs->code.nroots syndromes.
    */
-  void dp_rs_syndromes (const rs_t *rs, const uint8_t *codeword, uint8_t *syn);
+  void dp_rs_syndromes (const dp_rs_t *rs, const uint8_t *codeword, uint8_t *syn);
 
   /**
    * @brief Is this a valid codeword? — every syndrome zero.
@@ -193,7 +193,7 @@ extern "C"
    * @param codeword  @c rs->n symbols.
    * @return          Non-zero when every syndrome is zero.
    */
-  int dp_rs_codeword_ok (const rs_t *rs, const uint8_t *codeword);
+  int dp_rs_codeword_ok (const dp_rs_t *rs, const uint8_t *codeword);
 
   /**
    * @brief Correct up to `E` symbol errors, in place.
@@ -226,10 +226,10 @@ extern "C"
    *   ;  // too far from every codeword to name one
    * @endcode
    */
-  int dp_rs_decode (const rs_t *rs, uint8_t *codeword);
+  int dp_rs_decode (const dp_rs_t *rs, uint8_t *codeword);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif /* RS_CORE_H */
+#endif /* DP_RS_CORE_H */

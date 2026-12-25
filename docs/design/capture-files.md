@@ -59,7 +59,7 @@ about whether a `D` is eight bytes**, so there is one.
 
 The same decision is made once more, one level in: the reader carries
 **every field of the 512-byte header control block as a
-`wfm_keyword_t`** too, under the name the format itself uses
+`dp_wfm_keyword_t`** too, under the name the format itself uses
 (`data_start`, `ext_size`, `xdelta`). So `Reader.header` and
 `Reader.keywords` share one tag/value marshaller rather than growing a
 second that could turn a double into a Python object differently.
@@ -279,7 +279,7 @@ ______________________________________________________________________
    wfm/wfm_path.h       sidecar name derivation    ← both halves
    wfm/wfm_time.h       J1950 ⇄ UNIX               ← both halves
         │
-   wfm_writer_core ──── wfm_filetype_t, the HCB writer
+   wfm_writer_core ──── dp_wfm_filetype_t, the HCB writer
         │                     ▲
    wfm_reader_core ──────────-┘  (reader includes the writer's header, and
                                   links it: its C test round-trips through

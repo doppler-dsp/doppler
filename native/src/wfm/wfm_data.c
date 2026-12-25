@@ -154,7 +154,7 @@ typedef enum
   SRC_FD    = 2  /* a file or a pipe, read on demand */
 } src_kind_t;
 
-struct wfm_data_src
+struct dp_wfm_data_src
 {
   src_kind_t kind;
   size_t     len; /* bits per frame */
@@ -176,7 +176,7 @@ struct wfm_data_src
   size_t   nfill;
 
   int              ended; /* the padded last frame has been sent */
-  wfm_data_stats_t st;
+  dp_wfm_data_stats_t st;
 };
 
 /* A refusal's reason: STATIC, as every refusal in doppler is
@@ -190,8 +190,8 @@ say (const char **why, const char *msg)
     *why = msg;
 }
 
-static wfm_data_src_t *
-refuse (wfm_data_src_t *s, const char **why, const char *msg)
+static dp_wfm_data_src_t *
+refuse (dp_wfm_data_src_t *s, const char **why, const char *msg)
 {
   if (msg)
     say (why, msg);
@@ -213,8 +213,8 @@ field_to_bits (const char *spec, uint8_t **out, const char **why)
 }
 
 /* Every refusal decidable before the first sample (§4.3, §4.4), once. */
-static wfm_data_src_t *
-check_length (wfm_data_src_t *s, const char **why)
+static dp_wfm_data_src_t *
+check_length (dp_wfm_data_src_t *s, const char **why)
 {
   if (s->st.stream)
     {
@@ -240,10 +240,10 @@ check_length (wfm_data_src_t *s, const char **why)
 }
 
 /* A source with its fill already rendered to bits (owned from here). */
-static wfm_data_src_t *
+static dp_wfm_data_src_t *
 alloc_src_bits (size_t len, uint8_t *fill, size_t nfill)
 {
-  wfm_data_src_t *s = dp_xcalloc (1, sizeof *s);
+  dp_wfm_data_src_t *s = dp_xcalloc (1, sizeof *s);
   s->len            = len;
   s->fd             = -1;
   s->fill           = fill;
@@ -251,7 +251,7 @@ alloc_src_bits (size_t len, uint8_t *fill, size_t nfill)
   return s;
 }
 
-static wfm_data_src_t *
+static dp_wfm_data_src_t *
 alloc_src (size_t len, const char *fill, const char **why)
 {
   uint8_t *f  = NULL;
@@ -268,9 +268,9 @@ alloc_src (size_t len, const char *fill, const char **why)
 /* A sequence's bits through the one renderer, dp_wfm_seq_bits: a data
    field is refused by name, since it has no bits of its own to supply. */
 static size_t
-seq_to_bits (const wfm_seq_t *q, uint8_t **out, const char **why)
+seq_to_bits (const dp_wfm_seq_t *q, uint8_t **out, const char **why)
 {
-  if (q->kind == WFM_SEQ_DATA)
+  if (q->kind == DP_WFM_SEQ_DATA)
     {
       say (why, "data:LEN has no bits of its own: it cannot be a data "
                 "source or a fill");
@@ -289,8 +289,8 @@ seq_to_bits (const wfm_seq_t *q, uint8_t **out, const char **why)
 
 /* Make @p s a source over @p fd: a regular file is finite, its length from
    fstat; anything else is a stream. Consumes @p s on refusal. */
-static wfm_data_src_t *
-src_on_fd (wfm_data_src_t *s, int fd, const char **why)
+static dp_wfm_data_src_t *
+src_on_fd (dp_wfm_data_src_t *s, int fd, const char **why)
 {
   int                regular;
   unsigned long long bytes;
@@ -311,8 +311,8 @@ src_on_fd (wfm_data_src_t *s, int fd, const char **why)
 
 /* A source over @p path, `-` for stdin; the file is the source's to close.
    Consumes @p s on refusal. */
-static wfm_data_src_t *
-src_on_path (wfm_data_src_t *s, const char *path, const char **why)
+static dp_wfm_data_src_t *
+src_on_path (dp_wfm_data_src_t *s, const char *path, const char **why)
 {
   if (strcmp (path, "-") == 0)
     return src_on_fd (s, STDIN_FD, why);
@@ -344,7 +344,7 @@ pn_stream_rest (const char *data)
    refused here too. Returns 1 if @p data is a pn stream, 0 if not, -1 on a
    refusal (reason in `why`). */
 static int
-pn_stream (wfm_data_src_t *s, const char *data, const char **why)
+pn_stream (dp_wfm_data_src_t *s, const char *data, const char **why)
 {
   const char *colon = pn_stream_rest (data);
   if (!colon)
@@ -352,7 +352,7 @@ pn_stream (wfm_data_src_t *s, const char *data, const char **why)
   const size_t n    = strlen (colon) + 5u;
   char        *text = dp_xmalloc (n);
   (void)snprintf (text, n, "pn:1%s", colon);
-  wfm_field_t f;
+  dp_wfm_field_t f;
   uint8_t    *owned = NULL;
   const int   rc    = dp_wfm_field_parse (text, &f, &owned, why);
   free (text);
@@ -395,7 +395,7 @@ dp_wfm_data_length_bits (const char *data, const char *path)
   return ok && regular ? (uint64_t)bytes * 8u : 0u;
 }
 
-wfm_data_src_t *
+dp_wfm_data_src_t *
 dp_wfm_data_create (const char *data, const char *path, size_t len,
                     const char *fill, const char **why)
 {
@@ -412,7 +412,7 @@ dp_wfm_data_create (const char *data, const char *path, size_t len,
       return NULL;
     }
 
-  wfm_data_src_t *s = alloc_src (len, fill, why);
+  dp_wfm_data_src_t *s = alloc_src (len, fill, why);
   if (!s)
     return NULL;
   if (path)
@@ -431,7 +431,7 @@ dp_wfm_data_create (const char *data, const char *path, size_t len,
   return check_length (s, why);
 }
 
-wfm_data_src_t *
+dp_wfm_data_src_t *
 dp_wfm_data_create_fd (int fd, size_t len, const char *fill, const char **why)
 {
   if (len == 0)
@@ -439,15 +439,15 @@ dp_wfm_data_create_fd (int fd, size_t len, const char *fill, const char **why)
       say (why, "a data field carries bits: LEN must be > 0");
       return NULL;
     }
-  wfm_data_src_t *s = alloc_src (len, fill, why);
+  dp_wfm_data_src_t *s = alloc_src (len, fill, why);
   if (!s)
     return NULL;
   return src_on_fd (s, fd, why);
 }
 
-wfm_data_src_t *
-dp_wfm_data_create_seq (const wfm_seq_t *data, const char *path, size_t len,
-                        const wfm_seq_t *fill, const char **why)
+dp_wfm_data_src_t *
+dp_wfm_data_create_seq (const dp_wfm_seq_t *data, const char *path, size_t len,
+                        const dp_wfm_seq_t *fill, const char **why)
 {
   const int have = data && data->len;
   if (have == (path != NULL))
@@ -470,7 +470,7 @@ dp_wfm_data_create_seq (const wfm_seq_t *data, const char *path, size_t len,
       if (nf == 0)
         return NULL;
     }
-  wfm_data_src_t *s = alloc_src_bits (len, f, nf);
+  dp_wfm_data_src_t *s = alloc_src_bits (len, f, nf);
   if (path)
     return src_on_path (s, path, why);
   s->kind  = SRC_FIELD;
@@ -482,7 +482,7 @@ dp_wfm_data_create_seq (const wfm_seq_t *data, const char *path, size_t len,
 }
 
 void
-dp_wfm_data_destroy (wfm_data_src_t *s)
+dp_wfm_data_destroy (dp_wfm_data_src_t *s)
 {
   if (!s)
     return;
@@ -499,7 +499,7 @@ dp_wfm_data_destroy (wfm_data_src_t *s)
 
 /* The fill, tiled from its first bit over out[0, n). */
 static void
-tile_fill (const wfm_data_src_t *s, uint8_t *out, size_t n)
+tile_fill (const dp_wfm_data_src_t *s, uint8_t *out, size_t n)
 {
   for (size_t i = 0; i < n; i++)
     out[i] = s->fill[i % s->nfill];
@@ -508,7 +508,7 @@ tile_fill (const wfm_data_src_t *s, uint8_t *out, size_t n)
 /* Read until `res` holds a chunk, the input ends, or (with a timeout) the
    pipe has nothing more. Returns 0, or -1 on a read error. */
 static int
-fill_residue (wfm_data_src_t *s, int timeout_ms)
+fill_residue (dp_wfm_data_src_t *s, int timeout_ms)
 {
   int wait = timeout_ms;
   while (s->have < s->len && !s->eof)
@@ -543,42 +543,42 @@ fill_residue (wfm_data_src_t *s, int timeout_ms)
 
 /* One chunk into out[0, len): the source's own step. Returns FRAME with
    `*got` source bits (< len only for the padded last), END or NOT_YET. */
-static wfm_data_status_t
-draw (wfm_data_src_t *s, uint8_t *out, size_t *got, int timeout_ms)
+static dp_wfm_data_status_t
+draw (dp_wfm_data_src_t *s, uint8_t *out, size_t *got, int timeout_ms)
 {
   switch (s->kind)
     {
     case SRC_PN:
       *got = dp_pn_generate (s->pn, s->len, out, s->len);
-      return *got == s->len ? WFM_DATA_FRAME : WFM_DATA_ERROR;
+      return *got == s->len ? DP_WFM_DATA_FRAME : DP_WFM_DATA_ERROR;
 
     case SRC_FIELD:
       if (s->pos >= s->nbits)
-        return WFM_DATA_END;
+        return DP_WFM_DATA_END;
       *got = s->nbits - s->pos < s->len ? s->nbits - s->pos : s->len;
       memcpy (out, s->bits + s->pos, *got);
       s->pos += *got;
-      return WFM_DATA_FRAME;
+      return DP_WFM_DATA_FRAME;
 
     case SRC_FD:
       if (fill_residue (s, timeout_ms) != 0)
-        return WFM_DATA_ERROR;
+        return DP_WFM_DATA_ERROR;
       if (s->have < s->len && !s->eof)
-        return WFM_DATA_NOT_YET;
+        return DP_WFM_DATA_NOT_YET;
       if (s->have == 0)
-        return WFM_DATA_END;
+        return DP_WFM_DATA_END;
       /* A short last chunk needs a fill; create saw to that for every
          source whose length it knew, so this is a file that shrank after
          its fstat -- an error, not a pad nobody declared. */
       if (s->have < s->len && !s->fill)
-        return WFM_DATA_ERROR;
+        return DP_WFM_DATA_ERROR;
       *got = s->have < s->len ? s->have : s->len;
       memcpy (out, s->res, *got);
       memmove (s->res, s->res + *got, s->have - *got);
       s->have -= *got;
-      return WFM_DATA_FRAME;
+      return DP_WFM_DATA_FRAME;
     }
-  return WFM_DATA_ERROR;
+  return DP_WFM_DATA_ERROR;
 }
 
 /* One chunk, written `reps` times: a repeated data field is one draw. */
@@ -589,20 +589,20 @@ repeat (uint8_t *out, size_t len, size_t reps)
     memcpy (out + r * len, out, len);
 }
 
-wfm_data_status_t
-dp_wfm_data_next (wfm_data_src_t *s, size_t reps, uint8_t *out, size_t max_out,
+dp_wfm_data_status_t
+dp_wfm_data_next (dp_wfm_data_src_t *s, size_t reps, uint8_t *out, size_t max_out,
                   int timeout_ms)
 {
   if (reps == 0)
     reps = 1;
   if (!s || !out || s->len > max_out / reps)
-    return WFM_DATA_ERROR;
+    return DP_WFM_DATA_ERROR;
   if (s->ended)
-    return WFM_DATA_END;
+    return DP_WFM_DATA_END;
 
   size_t                  got = 0;
-  const wfm_data_status_t st  = draw (s, out, &got, timeout_ms);
-  if (st != WFM_DATA_FRAME)
+  const dp_wfm_data_status_t st  = draw (s, out, &got, timeout_ms);
+  if (st != DP_WFM_DATA_FRAME)
     return st;
 
   /* The last chunk is padded -- create refused a source that would need a
@@ -616,38 +616,38 @@ dp_wfm_data_next (wfm_data_src_t *s, size_t reps, uint8_t *out, size_t max_out,
   s->st.bits += got;
   s->st.frames++;
   repeat (out, s->len, reps);
-  return WFM_DATA_FRAME;
+  return DP_WFM_DATA_FRAME;
 }
 
-wfm_data_status_t
-dp_wfm_data_idle (wfm_data_src_t *s, size_t reps, uint8_t *out, size_t max_out)
+dp_wfm_data_status_t
+dp_wfm_data_idle (dp_wfm_data_src_t *s, size_t reps, uint8_t *out, size_t max_out)
 {
   if (reps == 0)
     reps = 1;
   if (!s || !out || !s->fill || s->len > max_out / reps)
-    return WFM_DATA_ERROR;
+    return DP_WFM_DATA_ERROR;
   tile_fill (s, out, s->len);
   repeat (out, s->len, reps);
   s->st.idle_frames++;
-  return WFM_DATA_FRAME;
+  return DP_WFM_DATA_FRAME;
 }
 
-wfm_data_status_t
-dp_wfm_data_frame (wfm_data_src_t *s, wfm_data_pacing_t pacing, size_t reps,
+dp_wfm_data_status_t
+dp_wfm_data_frame (dp_wfm_data_src_t *s, dp_wfm_data_pacing_t pacing, size_t reps,
                    uint8_t *out, size_t max_out)
 {
-  const int               paced = pacing == WFM_DATA_PACED;
-  const wfm_data_status_t st
+  const int               paced = pacing == DP_WFM_DATA_PACED;
+  const dp_wfm_data_status_t st
       = dp_wfm_data_next (s, reps, out, max_out, paced ? 0 : -1);
-  if (st != WFM_DATA_NOT_YET)
+  if (st != DP_WFM_DATA_NOT_YET)
     return st;
-  return dp_wfm_data_idle (s, reps, out, max_out) == WFM_DATA_FRAME
-             ? WFM_DATA_IDLE
-             : WFM_DATA_ERROR;
+  return dp_wfm_data_idle (s, reps, out, max_out) == DP_WFM_DATA_FRAME
+             ? DP_WFM_DATA_IDLE
+             : DP_WFM_DATA_ERROR;
 }
 
 void
-dp_wfm_data_stats (const wfm_data_src_t *s, wfm_data_stats_t *out)
+dp_wfm_data_stats (const dp_wfm_data_src_t *s, dp_wfm_data_stats_t *out)
 {
   if (!out)
     return;
@@ -670,13 +670,13 @@ dp_wfm_data_stats (const wfm_data_src_t *s, wfm_data_stats_t *out)
 /* A pipe cannot resume: the octets it delivered are gone. pn:0 is a stream
    too, but its next bit is its register's, so it resumes. */
 static int
-is_pipe (const wfm_data_src_t *s)
+is_pipe (const dp_wfm_data_src_t *s)
 {
   return s->kind == SRC_FD && s->st.stream;
 }
 
 const char *
-dp_wfm_data_state_refusal (const wfm_data_src_t *s)
+dp_wfm_data_state_refusal (const dp_wfm_data_src_t *s)
 {
   if (s && is_pipe (s))
     return "a pipe cannot resume: the octets it has delivered are gone, so "
@@ -689,13 +689,13 @@ dp_wfm_data_state_refusal (const wfm_data_src_t *s)
 
 /* The residue region: at most len + 7 bits are ever held (src_on_fd). */
 static size_t
-res_cap (const wfm_data_src_t *s)
+res_cap (const dp_wfm_data_src_t *s)
 {
   return s->len + 8u;
 }
 
 size_t
-dp_wfm_data_state_bytes (const wfm_data_src_t *s)
+dp_wfm_data_state_bytes (const dp_wfm_data_src_t *s)
 {
   if (!s || is_pipe (s))
     return 0;
@@ -712,12 +712,12 @@ dp_wfm_data_state_bytes (const wfm_data_src_t *s)
 }
 
 void
-dp_wfm_data_get_state (const wfm_data_src_t *s, void *blob)
+dp_wfm_data_get_state (const dp_wfm_data_src_t *s, void *blob)
 {
   const size_t bytes = dp_wfm_data_state_bytes (s);
   if (bytes == 0)
     return; /* refused: state_bytes said 0 */
-  DP_GET_OPEN (WFM_DATA_STATE_MAGIC, WFM_DATA_STATE_VERSION, bytes);
+  DP_GET_OPEN (DP_WFM_DATA_STATE_MAGIC, DP_WFM_DATA_STATE_VERSION, bytes);
   const uint8_t flags[8]
       = { (uint8_t)s->kind, (uint8_t)(s->ended != 0), (uint8_t)(s->eof != 0) };
   dp_w_bytes (&_w, flags, sizeof flags);
@@ -796,7 +796,7 @@ dp_wfm_data_file_identity (const char *path, uint64_t *bits, uint64_t *h)
 /* Put a file where a blob's position says, checking that its prefix is
    the one the blob read: 0, or -1 with the read position where it was. */
 static int
-seek_checked (wfm_data_src_t *s, uint64_t octets, uint64_t hash)
+seek_checked (dp_wfm_data_src_t *s, uint64_t octets, uint64_t hash)
 {
   const long long was = fd_tell (s->fd);
   uint64_t        h   = 0;
@@ -811,17 +811,17 @@ seek_checked (wfm_data_src_t *s, uint64_t octets, uint64_t hash)
 }
 
 int
-dp_wfm_data_set_state (wfm_data_src_t *s, const void *blob)
+dp_wfm_data_set_state (dp_wfm_data_src_t *s, const void *blob)
 {
   if (!s || !blob || is_pipe (s))
     return DP_ERR_INVALID;
-  DP_SET_OPEN (WFM_DATA_STATE_MAGIC, WFM_DATA_STATE_VERSION,
+  DP_SET_OPEN (DP_WFM_DATA_STATE_MAGIC, DP_WFM_DATA_STATE_VERSION,
                dp_wfm_data_state_bytes (s));
   uint8_t flags[8];
   dp_r_bytes (&_r, flags, sizeof flags);
   const uint64_t   len   = dp_r_u64 (&_r);
   const uint64_t   total = dp_r_u64 (&_r);
-  wfm_data_stats_t st    = s->st; /* config members kept: total, stream */
+  dp_wfm_data_stats_t st    = s->st; /* config members kept: total, stream */
   st.frames              = dp_r_u64 (&_r);
   st.idle_frames         = dp_r_u64 (&_r);
   st.pad_bits            = dp_r_u64 (&_r);

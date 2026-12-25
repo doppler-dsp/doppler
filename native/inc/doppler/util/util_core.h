@@ -184,7 +184,7 @@ extern "C"
    * The canonical EMA for the whole library.  It was written out four
    * times before this existed — `agc` (power detector),
    * `async_dsss_receiver` (its symbol lock, now a block's sums), `acc_trace`
-   * (ACC_TRACE_EXP) and the recursion `det_ema_alpha` sizes — in **two
+   * (DP_ACC_TRACE_EXP) and the recursion `det_ema_alpha` sizes — in **two
    * different algebraic forms**, which are identical on paper and not in
    * floating point.  Duplicated implementations drift; this is the one.
    *

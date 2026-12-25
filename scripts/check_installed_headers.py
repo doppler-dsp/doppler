@@ -60,9 +60,11 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 INC = ROOT / "native" / "inc"
 
-#: The install rule's own exclusion, restated here because it is the one
-#: header in the tree that is deliberately not published.
+#: The install rule's own exclusions, restated here: the CPython glue, and
+#: every `*_private.h`, which holds an object's internals and is read by the
+#: library's own sources and tests alone (doppler#4099).
 NOT_INSTALLED = {"pyex_common.h"}
+PRIVATE = "_private.h"
 
 #: A declaration, once the text has been reduced to file-scope statements.
 #: The specifier run is captured so `static` / `inline` can be rejected: those
@@ -178,17 +180,44 @@ def _file_scope_heads(text: str):
             start = i + 1
 
 
-def headers(inc: pathlib.Path | None = None) -> list[pathlib.Path]:
+def headers(
+    inc: pathlib.Path | None = None, private: bool = False
+) -> list[pathlib.Path]:
     """Every installed header, and the configured ones (`version.h.in`).
 
-    *inc* is the include tree to read, this repository's by default.
+    *inc* is the include tree to read, this repository's by default. With
+    *private*, the `*_private.h` ones instead, which are not installed.
     """
     inc = INC if inc is None else inc
     return [
         h
         for h in sorted([*inc.rglob("*.h"), *inc.rglob("*.h.in")])
-        if h.name not in NOT_INSTALLED
+        if h.name not in NOT_INSTALLED and h.name.endswith(PRIVATE) == private
     ]
+
+
+#: Any include, by its last path component.
+_INCLUDE = re.compile(r'^[ \t]*#[ \t]*include[ \t]*[<"]([^>"]+)[>"]', re.M)
+
+
+def private_includes(
+    inc: pathlib.Path | None = None,
+) -> list[tuple[pathlib.Path, int, str]]:
+    """(header, line, include) where an installed header reaches a private one.
+
+    A caller has no such file, so the include is an error in their build and
+    in no build of ours.
+    """
+    out = []
+    for header in headers(inc):
+        blanked = _blank_comments(
+            header.read_text(encoding="utf-8", errors="replace")
+        )
+        for m in _INCLUDE.finditer(blanked):
+            if m[1].endswith(PRIVATE):
+                line = blanked.count("\n", 0, m.start(1)) + 1
+                out.append((header, line, m[1]))
+    return out
 
 
 def public_symbols() -> dict[str, str]:
@@ -223,9 +252,7 @@ def _symbols(public: bool, inc: pathlib.Path | None = None) -> dict[str, str]:
     counts -- every translation unit has its own copy.
     """
     out: dict[str, str] = {}
-    for header in headers() if inc is None else headers(inc):
-        if header.name.endswith("_private.h") == public:
-            continue
+    for header in headers(inc, private=not public):
         text = header.read_text(encoding="utf-8", errors="replace")
         text = _blank_preproc(_blank_comments(text))
         for stmt, _ in _file_scope(text):
@@ -316,9 +343,7 @@ def feature_test_defines() -> list[tuple[pathlib.Path, int, str]]:
     next one to hide.
     """
     out = []
-    for header in sorted(INC.rglob("*.h")):
-        if header.name in NOT_INSTALLED:
-            continue
+    for header in headers():
         # Count lines in the BLANKED text, not the original: the offsets
         # come from the blanked one, and _blank_comments preserves newline
         # counts precisely so the two agree line-for-line. Mixing them
@@ -344,6 +369,15 @@ def main() -> int:
         print("\n  Define it on the compile line instead — the top-level")
         print("  CMakeLists.txt does, on the exported target too, so a")
         print("  downstream inherits it. There is deliberately no allowlist.")
+        return 1
+
+    reached = private_includes()
+    if reached:
+        print("check_installed_headers: installed header(s) include a")
+        print("  `*_private.h`, which is not installed: a caller's build")
+        print("  stops there, and none of ours does (#4099).\n")
+        for header, line, name in reached:
+            print(f"  {header.relative_to(ROOT)}:{line}: {name}")
         return 1
 
     libs = archives()

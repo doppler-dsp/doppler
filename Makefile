@@ -2973,7 +2973,7 @@ installed-headers-check: build ## Verify installed headers declare only what the
 # (doppler#3108). Two halves, because parsing is not meaning:
 #
 #   1. every installed header parses as C++ under g++ AND clang++, bar the
-#      shrink-only list scripts/.cxx-headers-exempt and the private or
+#      shrink-only list scripts/.cxx-headers-exempt and the
 #      Python-only headers of scripts/.cxx-headers-not-cxx, which the gate
 #      checks no consumer's include reaches;
 #   2. a C++ program that includes the headers bare, hands std::complex

@@ -48,12 +48,11 @@ consumer includes, so the parse is not asked of them. It is not a ratchet
 and need not shrink, so what may go on it is decided mechanically, not by
 judgment. An entry must be
 
-- **private**: its name ends `_private.h`, the convention
-  `check_installed_headers.py` already reads as "internals, never a
-  caller's API"; or **Python-only**: it includes `Python.h`; and
+- **Python-only**: it includes `Python.h`; and
 - **not reached from a consumer's include**: no installed header that is
-  off this list includes it. A private header a public one includes is
-  installed for C users in all but name, so it has to parse.
+  off this list includes it.
+
+A `*_private.h` is not installed (doppler#4099), so it is not asked at all.
 
 An entry that fails either test, has no reason, names a header that is not
 installed, or is on both lists fails the gate.
@@ -156,9 +155,9 @@ def not_cxx_faults(
 ) -> list[str]:
     """Every way the not-C++ list claims a header it may not.
 
-    See "A second list" in the module docstring: an entry must be private
-    (`*_private.h`) or Python-only (includes `Python.h`), and no installed
-    header off the list may include it.
+    See "A second list" in the module docstring: an entry must be
+    Python-only (includes `Python.h`), and no installed header off the list
+    may include it.
     """
     faults: list[str] = []
     graph = includes(inc, names)
@@ -166,13 +165,11 @@ def not_cxx_faults(
         if name not in graph:
             continue  # reported as "not an installed header" by the caller
         text = (inc / name).read_text(encoding="utf-8", errors="replace")
-        private = name.endswith("_private.h")
-        python = "Python.h" in _INCLUDE.findall(text)
-        if not (private or python):
+        if "Python.h" not in _INCLUDE.findall(text):
             faults.append(
-                f"{listing}: `{name}` is neither private (`*_private.h`) "
-                "nor Python-only (includes Python.h), so it is a header "
-                "for C users and must parse as C++"
+                f"{listing}: `{name}` is not Python-only (includes "
+                "Python.h), so it is a header for C users and must parse "
+                "as C++"
             )
         users = sorted(
             h for h, got in graph.items() if name in got and h not in entries
@@ -387,7 +384,7 @@ def main(argv: list[str] | None = None) -> int:
         f"cxx-headers-check: OK -- {passing} of {len(names_cxx)} installed "
         f"headers parse as {args.std} under {' and '.join(compilers)}; "
         f"{len(broken)} exempt (the list only shrinks); {len(not_cxx)} "
-        "not C++ headers (private or Python-only); every function a caller "
+        "not C++ headers (Python-only); every function a caller "
         "links against has C linkage."
     )
     return 0

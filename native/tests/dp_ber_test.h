@@ -101,50 +101,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/** @brief Default operating point: the SER a characterisation anchors at.
+/* The operating point, the error target, the confidence level, the lag span
+ * and the marker's length and Pfa are the library's own: DP_BER_* in
+ * ber/ber_core.h. A copy here could drift from what BerMeter does.
  *
- * Anchoring at a fixed error rate rather than a fixed Es/N0 asks "does the
- * receiver meet its bound" at the SAME place on the curve for every
- * constellation (per-M that is 6.8 / 10.3 / 15.7 dB for BPSK / QPSK / 8PSK).
- * It is also where the squaring loss is comparable across M, which a fixed
- * Es/N0 is not. */
-#define DP_BER_TARGET_SER 1e-3
-
-/** @brief Default error target: ~7% relative standard error (`1/sqrt(r)`),
- * i.e. about +-14% at 95% and +-18% at 99%. Raise it for a tighter gate; the
- * cost is linear in run time and the precision is `1/sqrt` of it. */
-#define DP_BER_TARGET_ERRORS 200uL
-
-/** @brief Default two-sided confidence level for the reported interval. */
-#define DP_BER_CONF 0.99
-
-/** @brief Default lag search half-width, symbols.
- *
- * Generous on purpose. Group delay varies a lot with pulse shape, front end
- * and rate — RRC on the complex path needed lag -34 — and a clipped search
- * reported SER 0.48 on a receiver running at 0.0000. dp_ber_sync() reports
- * `saturated` when the peak lands on either end, so a too-small span is
- * visible rather than silent. */
-#define DP_BER_LAG_SPAN 200L
-
-/** @brief Default marker length when aligning on a prefix of the truth.
- *
- * 256 symbols gives `sqrt(2*256) = 22.6` of detection statistic against a
- * threshold of 6.3 for a 1e-6 Pfa over 401 lags at m >= 3 -- 11 dB of
- * margin -- and 8.4 at m = 2, whose null is rank-one (doppler#2496): 8.6
- * dB. Either way the alignment is decided, not guessed. */
-#define DP_BER_SYNC_SYMS 256u
-
-/** @brief Whole-experiment false-alarm probability for the alignment gate. */
-#define DP_BER_SYNC_PFA 1e-6
+ * Why DP_BER_SYNC_SYMS is enough: 256 symbols give `sqrt(2*256) = 22.6` of
+ * detection statistic against a threshold of 6.3 for a 1e-6 Pfa over 401
+ * lags at m >= 3 -- 11 dB of margin -- and 8.4 at m = 2, whose null is
+ * rank-one (doppler#2496): 8.6 dB. Either way the alignment is decided, not
+ * guessed. */
 
 /** @brief How far, in dB, dp_ber_report() lets the blind M2M4 Es/N0 sit from
  * the stated one before it calls the stimulus wrong. A name, so a record
  * can show how close a measurement sits to it. */
 #define DP_BER_M2M4_AGREE_DB 3.0
-
-/** @brief Largest lag search the fixed-size scratch supports. */
-#define DP_BER_MAX_LAGS 2048
 
 /* --- 1. Theory - the coherent M-PSK bound, in one place ------------------ */
 

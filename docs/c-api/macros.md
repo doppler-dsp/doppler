@@ -88,13 +88,6 @@
 
 ## b
 
-* **BER\_CONF** ([**ber\_core.h**](ber__core_8h.md))
-* **BER\_LAG\_SPAN** ([**ber\_core.h**](ber__core_8h.md))
-* **BER\_MAX\_LAGS** ([**ber\_core.h**](ber__core_8h.md))
-* **BER\_SYNC\_PFA** ([**ber\_core.h**](ber__core_8h.md))
-* **BER\_SYNC\_SYMS** ([**ber\_core.h**](ber__core_8h.md))
-* **BER\_TARGET\_ERRORS** ([**ber\_core.h**](ber__core_8h.md))
-* **BER\_TARGET\_SER** ([**ber\_core.h**](ber__core_8h.md))
 * **BER\_METER\_STATE\_MAGIC** ([**ber\_meter\_core.h**](ber__meter__core_8h.md))
 * **BER\_METER\_STATE\_VERSION** ([**ber\_meter\_core.h**](ber__meter__core_8h.md))
 * **BOXCAR\_MAX\_LEN** ([**boxcar\_core.h**](boxcar__core_8h.md))
@@ -235,6 +228,13 @@
 * **DP\_PY\_STATE\_METHODS** ([**dp\_state\_pyhelp.h**](dp__state__pyhelp_8h.md))
 * **DP\_THREAD\_FN** ([**dp\_thread.h**](dp__thread_8h.md))
 * **DP\_THREAD\_RETURN** ([**dp\_thread.h**](dp__thread_8h.md))
+* **DP\_BER\_CONF** ([**ber\_core.h**](ber__core_8h.md))
+* **DP\_BER\_LAG\_SPAN** ([**ber\_core.h**](ber__core_8h.md))
+* **DP\_BER\_MAX\_LAGS** ([**ber\_core.h**](ber__core_8h.md))
+* **DP\_BER\_SYNC\_PFA** ([**ber\_core.h**](ber__core_8h.md))
+* **DP\_BER\_SYNC\_SYMS** ([**ber\_core.h**](ber__core_8h.md))
+* **DP\_BER\_TARGET\_ERRORS** ([**ber\_core.h**](ber__core_8h.md))
+* **DP\_BER\_TARGET\_SER** ([**ber\_core.h**](ber__core_8h.md))
 * **DECLARE\_DP\_BUFFER** ([**buffer.h**](buffer_8h.md))
 * **DECLARE\_DP\_BUFFER\_FRAMES** ([**buffer.h**](buffer_8h.md))
 * **DECLARE\_DP\_BUFFER\_VIEW** ([**buffer.h**](buffer_8h.md))

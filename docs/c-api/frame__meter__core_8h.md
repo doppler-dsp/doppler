@@ -210,8 +210,8 @@ dp_frame_meter_state_t * dp_frame_meter_create (
 **Parameters:**
 
 
-* `target_errors` frame errors to accumulate before `enough`; 0 is taken as BER\_TARGET\_ERRORS. 
-* `conf` confidence level in (0, 1); 0 is taken as BER\_CONF. 
+* `target_errors` frame errors to accumulate before `enough`; 0 is taken as DP\_BER\_TARGET\_ERRORS. 
+* `conf` confidence level in (0, 1); 0 is taken as DP\_BER\_CONF. 
 
 
 

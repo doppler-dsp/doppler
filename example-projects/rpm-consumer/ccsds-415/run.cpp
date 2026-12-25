@@ -175,7 +175,7 @@ size_t
 marker_at (const Stimulus &s, size_t lo)
 {
   for (size_t i = 0; i < s.at.size (); i++)
-    if (s.data_at[i] >= lo + LAG_SPAN && s.data_len[i] >= BER_SYNC_SYMS)
+    if (s.data_at[i] >= lo + LAG_SPAN && s.data_len[i] >= DP_BER_SYNC_SYMS)
       return s.data_at[i];
   fail ("no data field long enough for the BER marker in the stimulus");
 }
@@ -938,10 +938,10 @@ Run::finish ()
                                  stim_.bits.size ())
              == 0,
          "the meter takes the stimulus");
-  // Scoring needs the marker, BER_SYNC_SYMS long, starting LAG_SPAN into
+  // Scoring needs the marker, DP_BER_SYNC_SYMS long, starting LAG_SPAN into
   // the locked stream, and LAG_SPAN more for the alignment's search.
   const size_t need
-      = marker_at (stim_, static_cast<size_t> (lo)) + BER_SYNC_SYMS + LAG_SPAN;
+      = marker_at (stim_, static_cast<size_t> (lo)) + DP_BER_SYNC_SYMS + LAG_SPAN;
   if (need > syms_.size ())
     {
       char b[200];

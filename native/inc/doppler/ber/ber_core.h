@@ -77,27 +77,27 @@ extern "C"
  * Anchoring at a fixed error rate rather than a fixed Es/N0 asks "does the
  * receiver meet its bound" at the same place on the curve for every
  * constellation (per-M, 6.8 / 10.3 / 15.7 dB for BPSK / QPSK / 8PSK). */
-#define BER_TARGET_SER 1e-3
+#define DP_BER_TARGET_SER 1e-3
 
 /** @brief Default error target: ~7% relative standard error (`1/sqrt(r)`). */
-#define BER_TARGET_ERRORS 200u
+#define DP_BER_TARGET_ERRORS 200u
 
 /** @brief Default two-sided confidence level. */
-#define BER_CONF 0.99
+#define DP_BER_CONF 0.99
 
 /** @brief Default lag search half-width, symbols. Generous on purpose: group
  * delay varies a lot with pulse shape and front end (RRC on the complex path
  * needed -34), and a clipped search reported SER 0.48 on a perfect receiver. */
-#define BER_LAG_SPAN 200
+#define DP_BER_LAG_SPAN 200
 
 /** @brief Default marker length when aligning on a stretch of truth. */
-#define BER_SYNC_SYMS 256u
+#define DP_BER_SYNC_SYMS 256u
 
 /** @brief Default whole-search false-alarm probability for the align gate. */
-#define BER_SYNC_PFA 1e-6
+#define DP_BER_SYNC_PFA 1e-6
 
 /** @brief Largest lag search the fixed-size scratch supports. */
-#define BER_MAX_LAGS 2048
+#define DP_BER_MAX_LAGS 2048
 
   /* ── records ──────────────────────────────────────────────────────────── */
 
@@ -498,7 +498,7 @@ extern "C"
    * @param errors   Errors counted, r.
    * @param symbols  Trials counted, N (symbols, or bits for a BER).
    * @param conf     Two-sided confidence level in (0, 1); anything else
-   *                 selects #BER_CONF (0.99).
+   *                 selects #DP_BER_CONF (0.99).
    * @return The interval.  `p_hat` is `(r-1)/(N-1)` for r >= 2 and the naive
    *         `r/N` at r = 1; at r = 0 it is 0 with `lo` 0 and `hi` the
    *         one-sided limit; with N = 0 it is NAN, `lo` 0 and `hi`/`rel`

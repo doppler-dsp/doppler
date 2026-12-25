@@ -15,8 +15,8 @@ dp_frame_meter_create (size_t target_errors, double conf)
   dp_frame_meter_state_t *s = calloc (1, sizeof *s);
   if (!s)
     return NULL;
-  s->target_errors = target_errors ? target_errors : BER_TARGET_ERRORS;
-  s->conf          = (conf > 0.0) ? conf : BER_CONF;
+  s->target_errors = target_errors ? target_errors : DP_BER_TARGET_ERRORS;
+  s->conf          = (conf > 0.0) ? conf : DP_BER_CONF;
   return s;
 }
 

@@ -26,7 +26,7 @@ dp_ber_confidence (size_t errors, size_t symbols, double conf)
   int            r;
 
   if (!(conf > 0.0) || !(conf < 1.0))
-    conf = BER_CONF;
+    conf = DP_BER_CONF;
   alpha     = 1.0 - conf;
   c.p_hat   = NAN;
   c.lo      = 0.0;
@@ -74,8 +74,8 @@ dp_ber_meter_create (int m, size_t target_errors, double conf)
   s                = dp_xcalloc (1, sizeof *s);
   s->m             = m;
   s->bps           = mpsk_bps (m);
-  s->target_errors = target_errors ? target_errors : BER_TARGET_ERRORS;
-  s->conf          = (conf > 0.0) ? conf : BER_CONF;
+  s->target_errors = target_errors ? target_errors : DP_BER_TARGET_ERRORS;
+  s->conf          = (conf > 0.0) ? conf : DP_BER_CONF;
   return s;
 }
 
@@ -170,11 +170,11 @@ dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
                      size_t n_marker, size_t period, int lag_span, double pfa)
 {
   ber_align_t a;
-  double      stat[BER_MAX_LAGS], phre[BER_MAX_LAGS], phim[BER_MAX_LAGS];
-  size_t      occ[BER_MAX_LAGS];
-  long        nl, best = -1;
-  double      phi0 = mpsk_phi0 (m);
-  size_t      cap;
+  double stat[DP_BER_MAX_LAGS], phre[DP_BER_MAX_LAGS], phim[DP_BER_MAX_LAGS];
+  size_t occ[DP_BER_MAX_LAGS];
+  long   nl, best = -1;
+  double phi0 = mpsk_phi0 (m);
+  size_t cap;
 
   a.lag   = 0;
   a.phase = a.stat = 0.0;
@@ -187,13 +187,13 @@ dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
   if (!rx || !truth)
     return a;
   if (!n_marker)
-    n_marker = BER_SYNC_SYMS;
+    n_marker = DP_BER_SYNC_SYMS;
   if (lag_span <= 0)
-    lag_span = BER_LAG_SPAN;
-  if (2 * lag_span + 1 > BER_MAX_LAGS)
-    lag_span = (BER_MAX_LAGS - 1) / 2;
+    lag_span = DP_BER_LAG_SPAN;
+  if (2 * lag_span + 1 > DP_BER_MAX_LAGS)
+    lag_span = (DP_BER_MAX_LAGS - 1) / 2;
   if (!(pfa > 0.0) || pfa >= 1.0)
-    pfa = BER_SYNC_PFA;
+    pfa = DP_BER_SYNC_PFA;
   nl = 2 * (long)lag_span + 1;
   if (n_marker < 8 || t0 + n_marker > truth_len)
     return a;
@@ -342,7 +342,7 @@ dp_ber_meter_align (dp_ber_meter_state_t *s, const float _Complex *rx,
   s->last = dp_ber_meter_detect (s, rx, rx_len, t0, n_marker, period, lag_span,
                                  pfa);
   s->mk_t0     = t0;
-  s->mk_n      = n_marker ? n_marker : BER_SYNC_SYMS;
+  s->mk_n      = n_marker ? n_marker : DP_BER_SYNC_SYMS;
   s->mk_period = period;
   s->armed     = s->last.ok; /* a failed detection leaves nothing to score */
   return s->last.ok;
@@ -369,7 +369,7 @@ dp_ber_meter_score (dp_ber_meter_state_t *s, const float _Complex *rx,
   if (hi > rx_len)
     hi = rx_len;
   if (!n_marker)
-    n_marker = BER_SYNC_SYMS;
+    n_marker = DP_BER_SYNC_SYMS;
   for (size_t i = lo; i < hi; i++)
     {
       long     t = (long)i + (long)lag;
@@ -409,7 +409,7 @@ dp_ber_meter_set_align (dp_ber_meter_state_t *s, ber_align_t align, size_t t0,
 {
   s->last      = align;
   s->mk_t0     = t0;
-  s->mk_n      = n_marker ? n_marker : BER_SYNC_SYMS;
+  s->mk_n      = n_marker ? n_marker : DP_BER_SYNC_SYMS;
   s->mk_period = period;
   s->armed     = 1;
 }

@@ -105,13 +105,13 @@ _Error-rate measurement: settled windows, detected alignment, and an exact confi
 
 | Type | Name |
 | ---: | :--- |
-| define  | [**BER\_CONF**](ber__core_8h.md#define-ber_conf)  `0.99`<br>_Default two-sided confidence level._  |
-| define  | [**BER\_LAG\_SPAN**](ber__core_8h.md#define-ber_lag_span)  `200`<br>_Default lag search half-width, symbols. Generous on purpose: group delay varies a lot with pulse shape and front end (RRC on the complex path needed -34), and a clipped search reported SER 0.48 on a perfect receiver._  |
-| define  | [**BER\_MAX\_LAGS**](ber__core_8h.md#define-ber_max_lags)  `2048`<br>_Largest lag search the fixed-size scratch supports._  |
-| define  | [**BER\_SYNC\_PFA**](ber__core_8h.md#define-ber_sync_pfa)  `1e-6`<br>_Default whole-search false-alarm probability for the align gate._  |
-| define  | [**BER\_SYNC\_SYMS**](ber__core_8h.md#define-ber_sync_syms)  `256u`<br>_Default marker length when aligning on a stretch of truth._  |
-| define  | [**BER\_TARGET\_ERRORS**](ber__core_8h.md#define-ber_target_errors)  `200u`<br>_Default error target: ~7% relative standard error (_ `1/sqrt(r)` _)._ |
-| define  | [**BER\_TARGET\_SER**](ber__core_8h.md#define-ber_target_ser)  `1e-3`<br>_Default operating point: the SER a characterisation anchors at._  |
+| define  | [**DP\_BER\_CONF**](ber__core_8h.md#define-dp_ber_conf)  `0.99`<br>_Default two-sided confidence level._  |
+| define  | [**DP\_BER\_LAG\_SPAN**](ber__core_8h.md#define-dp_ber_lag_span)  `200`<br>_Default lag search half-width, symbols. Generous on purpose: group delay varies a lot with pulse shape and front end (RRC on the complex path needed -34), and a clipped search reported SER 0.48 on a perfect receiver._  |
+| define  | [**DP\_BER\_MAX\_LAGS**](ber__core_8h.md#define-dp_ber_max_lags)  `2048`<br>_Largest lag search the fixed-size scratch supports._  |
+| define  | [**DP\_BER\_SYNC\_PFA**](ber__core_8h.md#define-dp_ber_sync_pfa)  `1e-6`<br>_Default whole-search false-alarm probability for the align gate._  |
+| define  | [**DP\_BER\_SYNC\_SYMS**](ber__core_8h.md#define-dp_ber_sync_syms)  `256u`<br>_Default marker length when aligning on a stretch of truth._  |
+| define  | [**DP\_BER\_TARGET\_ERRORS**](ber__core_8h.md#define-dp_ber_target_errors)  `200u`<br>_Default error target: ~7% relative standard error (_ `1/sqrt(r)` _)._ |
+| define  | [**DP\_BER\_TARGET\_SER**](ber__core_8h.md#define-dp_ber_target_ser)  `1e-3`<br>_Default operating point: the SER a characterisation anchors at._  |
 
 ## Detailed Description
 
@@ -178,7 +178,7 @@ With `r = 0` there is no point estimate, but the exact one-sided upper limit `-l
 
 * `errors` Errors counted, r. 
 * `symbols` Trials counted, N (symbols, or bits for a BER). 
-* `conf` Two-sided confidence level in (0, 1); anything else selects [**BER\_CONF**](ber__core_8h.md#define-ber_conf) (0.99). 
+* `conf` Two-sided confidence level in (0, 1); anything else selects [**DP\_BER\_CONF**](ber__core_8h.md#define-dp_ber_conf) (0.99). 
 
 
 
@@ -759,11 +759,11 @@ The rate, or NAN for an M outside {2, 4, 8}: there is no closed form for it here
 
 
 
-### define BER\_CONF 
+### define DP\_BER\_CONF 
 
 _Default two-sided confidence level._ 
 ```C++
-#define BER_CONF `0.99`
+#define DP_BER_CONF `0.99`
 ```
 
 
@@ -773,11 +773,11 @@ _Default two-sided confidence level._
 
 
 
-### define BER\_LAG\_SPAN 
+### define DP\_BER\_LAG\_SPAN 
 
 _Default lag search half-width, symbols. Generous on purpose: group delay varies a lot with pulse shape and front end (RRC on the complex path needed -34), and a clipped search reported SER 0.48 on a perfect receiver._ 
 ```C++
-#define BER_LAG_SPAN `200`
+#define DP_BER_LAG_SPAN `200`
 ```
 
 
@@ -787,11 +787,11 @@ _Default lag search half-width, symbols. Generous on purpose: group delay varies
 
 
 
-### define BER\_MAX\_LAGS 
+### define DP\_BER\_MAX\_LAGS 
 
 _Largest lag search the fixed-size scratch supports._ 
 ```C++
-#define BER_MAX_LAGS `2048`
+#define DP_BER_MAX_LAGS `2048`
 ```
 
 
@@ -801,11 +801,11 @@ _Largest lag search the fixed-size scratch supports._
 
 
 
-### define BER\_SYNC\_PFA 
+### define DP\_BER\_SYNC\_PFA 
 
 _Default whole-search false-alarm probability for the align gate._ 
 ```C++
-#define BER_SYNC_PFA `1e-6`
+#define DP_BER_SYNC_PFA `1e-6`
 ```
 
 
@@ -815,11 +815,11 @@ _Default whole-search false-alarm probability for the align gate._
 
 
 
-### define BER\_SYNC\_SYMS 
+### define DP\_BER\_SYNC\_SYMS 
 
 _Default marker length when aligning on a stretch of truth._ 
 ```C++
-#define BER_SYNC_SYMS `256u`
+#define DP_BER_SYNC_SYMS `256u`
 ```
 
 
@@ -829,11 +829,11 @@ _Default marker length when aligning on a stretch of truth._
 
 
 
-### define BER\_TARGET\_ERRORS 
+### define DP\_BER\_TARGET\_ERRORS 
 
 _Default error target: ~7% relative standard error (_ `1/sqrt(r)` _)._
 ```C++
-#define BER_TARGET_ERRORS `200u`
+#define DP_BER_TARGET_ERRORS `200u`
 ```
 
 
@@ -843,11 +843,11 @@ _Default error target: ~7% relative standard error (_ `1/sqrt(r)` _)._
 
 
 
-### define BER\_TARGET\_SER 
+### define DP\_BER\_TARGET\_SER 
 
 _Default operating point: the SER a characterisation anchors at._ 
 ```C++
-#define BER_TARGET_SER `1e-3`
+#define DP_BER_TARGET_SER `1e-3`
 ```
 
 

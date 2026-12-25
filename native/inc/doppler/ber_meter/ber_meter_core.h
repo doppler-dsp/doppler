@@ -113,9 +113,9 @@ extern "C"
    * @param truth_len   How many.
    * @param m           Constellation order.
    * @param t0          Truth index of the marker's first occurrence.
-   * @param n_marker    Marker length in symbols; 0 selects BER_SYNC_SYMS.
+   * @param n_marker    Marker length in symbols; 0 selects DP_BER_SYNC_SYMS.
    * @param period      Repeat period in symbols; 0 for a single occurrence.
-   * @param lag_span    Search half-width; 0 selects BER_LAG_SPAN.
+   * @param lag_span    Search half-width; 0 selects DP_BER_LAG_SPAN.
    * @param pfa         Whole-search false-alarm probability; 0 selects 1e-6.
    * @return            The alignment, with `ok` saying whether to believe it.
    */
@@ -220,9 +220,9 @@ extern "C"
    * @param rx        Recovered symbols.
    * @param rx_len    How many.
    * @param t0        Truth index of the marker's first occurrence.
-   * @param n_marker  Marker length in symbols; 0 selects BER_SYNC_SYMS.
+   * @param n_marker  Marker length in symbols; 0 selects DP_BER_SYNC_SYMS.
    * @param period    Repeat period in symbols; 0 for a single occurrence.
-   * @param lag_span  Search half-width; 0 selects BER_LAG_SPAN.
+   * @param lag_span  Search half-width; 0 selects DP_BER_LAG_SPAN.
    * @param pfa       Whole-search false-alarm probability; 0 selects 1e-6.
    * @return          The alignment, with `ok` saying whether to believe it.
    */
@@ -247,9 +247,9 @@ extern "C"
    * @param rx        Recovered symbols to align against the truth.
    * @param rx_len    How many recovered symbols.
    * @param t0        Truth index of the marker's first occurrence.
-   * @param n_marker  Marker length in symbols; 0 selects BER_SYNC_SYMS.
+   * @param n_marker  Marker length in symbols; 0 selects DP_BER_SYNC_SYMS.
    * @param period    Repeat period in symbols; 0 for a single occurrence.
-   * @param lag_span  Search half-width in symbols; 0 selects BER_LAG_SPAN.
+   * @param lag_span  Search half-width in symbols; 0 selects DP_BER_LAG_SPAN.
    * @param pfa       Whole-search false-alarm probability; 0 selects 1e-6.
    * @return 1 when the detection passed its false-alarm gate, else 0.
    * @code
@@ -332,7 +332,7 @@ extern "C"
    *                  caller's statement that it is known, so score() uses
    *                  it.
    * @param t0        Truth index of the marker's first occurrence.
-   * @param n_marker  Marker length in symbols; 0 selects BER_SYNC_SYMS.
+   * @param n_marker  Marker length in symbols; 0 selects DP_BER_SYNC_SYMS.
    * @param period    Repeat period in symbols; 0 for a single occurrence.
    */
   void dp_ber_meter_set_align (dp_ber_meter_state_t *state, ber_align_t align,

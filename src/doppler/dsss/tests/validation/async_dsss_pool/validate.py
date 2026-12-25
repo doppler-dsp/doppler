@@ -738,7 +738,9 @@ def review(forced: Rows, second: Rows, alone: Rows) -> None:
         f"such draw receiver 0 held A and receiver 1 held B, both within "
         f"0.2 chip with code lock, and no release had fired. The pool was "
         f"right and the meter misread it; the full sweep had been red on "
-        f"it since the arm was written (`run-pc-8df79b4cc`'s shards). The "
+        f"it since the arm was written ([the shards]("
+        f"https://github.com/doppler-dsp/doppler/blob/c636da502/docs/design/"
+        f"async-dsss-receiver-measurements/run-pc-8df79b4cc/shards.txt)). The "
         f"harness now scores those draws from the pool's own seed "
         f"({pooled} of {len(sc)} scored here, section 2.2) and fails only "
         f"when receiver 0 does not hold A, pinned in `--check` by a "
@@ -813,7 +815,7 @@ def review(forced: Rows, second: Rows, alone: Rows) -> None:
         f"{dec(lv[-2])} at {70.0 - lv[-2]:.0f} dB and {dec(lv[0])} at "
         f"{70.0 - lv[0]:.0f} dB (section 2.2), nearly all of them held. The "
         f"deep search, which the pool shares, takes a weaker emitter only "
-        f"to about 14 dB below (`near-far-alone-9de3b8120`, "
+        f"to about 14 dB below, at the 3.069 Mcps point (the table in "
         f"async-dsss-receiver.md, section 7.2). #3067 carries the search's "
         f"side and #3263 the pool's.",
     )

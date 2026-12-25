@@ -1404,7 +1404,7 @@ receiver cannot reach.
 
 Where the fine estimate ([§4.11](#411-the-hand-over)) cannot be designed (M = 4 and 8, or no `K` fits), the refine is one `CarrierAcquisition` estimator on the despread stream of a seed (`ca`), and only there is it built: the data spectrum's template, `sinc²` over `symbol_rate`, against a block of the despread stream, and a detection when the statistic passes its threshold. That threshold is `CARRIER_ACQ_KAPPA`'s rule, which is fitted, not derived. The hand-over takes its estimate when it decides, and the seed's own Doppler when the total dwell reaches its cap (`get_handover_source()`). Not sequential, it tests once, at its total dwell target, so its per-total-dwell false-alarm rate is its `pfa`.
 
-**Why not beside the fine estimate** ([doppler#4006](https://github.com/doppler-dsp/doppler/issues/4006)). Until #4006 it ran beside the fine estimate at M = 2 and was handed over when the fine check failed. On the search's own hits the fine check does not fail where the receiver is designed to work: of 8,000 dwells at 4 dB it was right on all, and `CarrierAcquisition` was never handed over. Where it was, it was mostly wrong: 198 times in 800 at 0 dB, right on 14 ([read_both.py](async-dsss-receiver-measurements/estimators-c833269b0/read_both.py)). A refused seed is searched again; a wrong one is tracked and may never lock.
+**Why not beside the fine estimate** ([doppler#4006](https://github.com/doppler-dsp/doppler/issues/4006)). Until #4006 it ran beside the fine estimate at M = 2 and was handed over when the fine check failed. On the search's own hits the fine check does not fail where the receiver is designed to work: of 8,000 dwells at 4 dB it was right on all, and `CarrierAcquisition` was never handed over. Where it was, it was mostly wrong: 198 times in 800 at 0 dB, right on 14 ([read_both.py](https://github.com/doppler-dsp/doppler/blob/c636da502/docs/design/async-dsss-receiver-measurements/estimators-c833269b0/read_both.py)). A refused seed is searched again; a wrong one is tracked and may never lock.
 
 ### 4.8 The carrier loop's bandwidth
 
@@ -2791,8 +2791,9 @@ A's carrier:
     A's, with code lock up 99.6 and 99.7% of the time over 4 s
     (`run-ho-74185cf38`, `handover.csv`'s `end_b_chips`, `end_a_chips` and
     `code_frac`).
-- **Never released by the ghost rule.** None of 28 draws was released over
-    20 s (`run-rho-145281207`, `read_rho.py`).
+- **Seldom released by the ghost rule.** 1 of 40 draws (the pool's
+    [validation report](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/dsss/tests/validation/async_dsss_pool/results.md),
+    section 2.2).
 - **Decoded.** B's error rate is 1 × 10⁻⁴ (median) on a −1 lag, and 7 × 10⁻⁴
     to 3 × 10⁻³ on the +63 and −65 lags (`run-cen-0373a01d5`, `read_cen.py`).
 
@@ -2853,9 +2854,10 @@ carrier cannot be separated by power, code phase or data without also
 releasing usable tracks. The fine hand-over moves most ghosts onto their
 parent's carrier (k = 0), where the ghost rule leaves them (§8,
 doppler#2551): every one forced at k = −1, 0, +1 and +2, at both carriers.
-At k = −2, 4 of 20 at 2.8 GHz end 1 or 4 ambiguity intervals off instead,
-and the ghost rule releases each; at 2.2 GHz none does
-(`final-9ce208250`'s `ghosts_forced.csv`, `df_end_hz`; `read_ghosts.py`).
+At k = −2, 7 of 20 at 2.8 GHz and 1 of 20 at 2.2 GHz end 1 or 2 ambiguity
+intervals off instead, and the ghost rule releases each (the pool's
+[validation report](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/dsss/tests/validation/async_dsss_pool/results.md),
+section 2.1).
 
 **The pool holds such a ghost for as long as its parent is on the air.** The
 loss release frees a receiver only when its code and symbol flags are both
@@ -2883,12 +2885,16 @@ The rule that would tell the two apart is
 made the hold this sure is the record's
 [§12.34](async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds).
 
-- **Evidence:** `run-b-34cfdce9b` (`read_b.py`), `run-pc-8df79b4cc`
-    (`read_pc.py`: the prompt ratio and the phase spread both fail),
-    `run-cen-0373a01d5` (`read_cen.py`) and `final-9ce208250`
-    (`read_ghosts.py`).
-- **The closest candidate,** the centered data-copy test, catches 27 of 27
-    held ghosts but releases 13 of 180 distinct emitters that decode.
+- **The evidence is of an older pool,** the one of 2026-11-22 and 23, and is
+    not measured on today's: `run-b-34cfdce9b` (`read_b.py`),
+    `run-pc-8df79b4cc` (`read_pc.py`: the prompt ratio and the phase spread
+    both fail), `run-cen-0373a01d5` (`read_cen.py`) and `final-9ce208250`
+    (`read_ghosts.py`). The pool round
+    ([#3263](https://github.com/doppler-dsp/doppler/issues/3263)) measures it
+    again.
+- **The closest candidate** on that pool, the centered data-copy test, caught
+    27 of 27 held ghosts but released 13 of 180 distinct emitters that
+    decoded.
 - **The pin.** `_test_shipped_pool_holds_a_ghost_while_its_emitter_stays`
     asserts both halves: the ghost is held to the end of the allocation, and
     both receivers are free once its emitter has gone.
@@ -2896,9 +2902,11 @@ made the hold this sure is the record's
 **What the evidence is, and is not.** The limit is measured in static
 scenes: a strong emitter with a second one pinned within 5 Hz of its
 carrier for 20 s. That is the bounding case, and one the use case produces
-only in passing, as two tracks cross. The gallery scene as it was at the 3.069 Mcps point (ten moving
-emitters within 16 dB at 2.2 GHz, `scene-ghosts`, `read_scene.py`) shows
-no ghost, with the fine hand-over and without it alike:
+only in passing, as two tracks cross. The gallery scene as it was at the
+3.069 Mcps point (ten moving emitters within 16 dB at 2.2 GHz,
+`scene-ghosts`, `read_scene.py`), run on that older pool, showed no ghost,
+with the fine hand-over and without it alike. Today's scene has not been read
+for ghosts; the pool round measures it:
 
 - 0 ghost and 0 duplicate releases;
 - tracking with no emitter matched only as one pull-in transient (0.025 s

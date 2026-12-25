@@ -21,6 +21,9 @@ Refused too: a temporary folder or file the benchmark gets for itself
 its row could not say which it measured (#4129). ``scripts/bench_media.py``
 chooses the folders.
 
+Not seen: a bare file name, which writes to the current directory. The event
+log's C benchmark did that until #4129.
+
 `find_fixed_tmp_paths` is the one implementation: ``make
 lint-fixed-tmp-paths`` calls it on this tree, and bench-ab's parallel mode
 calls it on each side's tree before it builds, so a commit that would

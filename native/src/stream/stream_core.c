@@ -661,7 +661,15 @@ static int
 send_signal (struct dp_ctx *ctx, const void *samples, size_t num_samples,
              double sample_rate, double center_freq, dp_sample_type_t type)
 {
-  if (!ctx || !samples || num_samples == 0)
+  if (!ctx)
+    return DP_ERR_INVALID;
+
+  /* The override is this send's, sent or refused: taken before the first
+     return that could leave it for the next send. */
+  const int stamped           = ctx->timestamp_override_set;
+  ctx->timestamp_override_set = 0;
+
+  if (!samples || num_samples == 0)
     return DP_ERR_INVALID;
 
   size_t elem = dp_element_size (ctx->kind, type);
@@ -683,19 +691,17 @@ send_signal (struct dp_ctx *ctx, const void *samples, size_t num_samples,
   dp_header_t header = { 0 };
   header.magic       = DP_STREAM_MAGIC;
   memcpy (header.data_rep, dp_host_rep (), 4);
-  header.format               = (uint16_t)(ctx->kind == DP_KIND_IQ ? type : 0);
-  header.kind                 = (uint16_t)ctx->kind;
-  header.version              = DP_WIRE_VERSION;
-  header.flags                = 0;
-  header.payload_bytes        = (uint32_t)data_size;
-  header.sequence             = ctx->sequence++;
-  header.timestamp_ns         = ctx->timestamp_override_set
-                                    ? ctx->timestamp_override_ns
-                                    : dp_get_timestamp_ns ();
-  ctx->timestamp_override_set = 0; /* one-shot, whether used or not */
-  header.sample_rate          = sample_rate;
-  header.center_freq          = center_freq;
-  header.num_samples          = num_samples;
+  header.format        = (uint16_t)(ctx->kind == DP_KIND_IQ ? type : 0);
+  header.kind          = (uint16_t)ctx->kind;
+  header.version       = DP_WIRE_VERSION;
+  header.flags         = 0;
+  header.payload_bytes = (uint32_t)data_size;
+  header.sequence      = ctx->sequence++;
+  header.timestamp_ns
+      = stamped ? ctx->timestamp_override_ns : dp_get_timestamp_ns ();
+  header.sample_rate = sample_rate;
+  header.center_freq = center_freq;
+  header.num_samples = num_samples;
 
   rc = dp__nats_send_signal (ctx, &header, samples, data_size);
   dp_ctx_release (ctx);

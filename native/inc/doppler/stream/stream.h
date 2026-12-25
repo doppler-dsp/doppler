@@ -1222,7 +1222,8 @@ extern "C"
    * instead of a fresh dp_get_timestamp_ns() read.
    *
    * One-shot: consumed (and cleared) by the very next send call on this
-   * context, whether or not it was actually used. Lets a hop that already
+   * context, also when that send is refused (an empty frame, one too large):
+   * a refused send leaves no timestamp for the one after it. Lets a hop that already
    * knows a more precise or truer origin time (e.g. a value derived from
    * dp_sample_clock_stamp_at() over an upstream message's own header, or a
    * passthrough of that upstream header's own @c timestamp_ns) propagate it

@@ -1302,7 +1302,15 @@ def test_close_from_inside_the_calls_own_arguments(kind, stamp):
         pub.send(x, sample_rate=ClosesIt(), **stamp)
 
 
-def test_a_refused_send_leaves_no_timestamp_behind():
+@pytest.mark.parametrize(
+    ("refused", "error"),
+    [
+        (np.ones(4, dtype=np.complex64), TypeError),
+        (np.zeros(0, dtype=np.complex128), (RuntimeError, ValueError)),
+    ],
+    ids=["wrong dtype", "empty"],
+)
+def test_a_refused_send_leaves_no_timestamp_behind(refused, error):
     """timestamp_ns is this send's: when the send is refused, the next one
     is stamped with the time, not with the refused send's value."""
     ep = _unique_endpoint("stamp")
@@ -1310,8 +1318,8 @@ def test_a_refused_send_leaves_no_timestamp_behind():
     sub = Subscriber(ep)
     try:
         _ready_fanout(pub, sub, np.zeros(1, dtype=np.complex128))
-        with pytest.raises(TypeError, match="dtype"):
-            pub.send(np.ones(4, dtype=np.complex64), timestamp_ns=5)
+        with pytest.raises(error):
+            pub.send(refused, timestamp_ns=5)
         before = get_timestamp_ns()
         pub.send(np.ones(4, dtype=np.complex128))
         _, header = sub.recv(timeout_ms=2000)

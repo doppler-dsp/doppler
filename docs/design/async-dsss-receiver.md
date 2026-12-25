@@ -1701,7 +1701,7 @@ correlations a code period.
     thresholds 8.874 and 8.567: the `code` row of the committed rule rows,
     `validate_async_dsss_receiver_pullin --emit`, at `2bb1a6c8f`
     (for example
-    [G-never-2.2-4-3](async-dsss-receiver-measurements/run415/captures/G-never-2.2-4-3/pullin_2.2GHz_4dB_0Hzs_s3.rules.csv);
+    [G-never-2.2-4-3](https://github.com/doppler-dsp/doppler/blob/6c2b2e0d96ddc731a78eaf2da7e8febadc99da4a/docs/design/async-dsss-receiver-measurements/run415/captures/G-never-2.2-4-3/pullin_2.2GHz_4dB_0Hzs_s3.rules.csv);
     every capture at the same carrier reads the same `code` row). The
     sizing code is unchanged from that commit to this page's. A receiver
     designed at the floor keeps that count on a stronger link: the 10 dB

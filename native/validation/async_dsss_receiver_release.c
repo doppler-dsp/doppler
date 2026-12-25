@@ -41,8 +41,14 @@
  * symbol lock moved the watch with it (#2513).
  *
  *   off      the emitter stops (signal amplitude 0, noise continues)
- *   fade10   the signal is 10 dB down for FADE_S seconds, then back
- *   fade20   20 dB down for FADE_S seconds, then back
+ *   fade10   the signal is 10 dB down for FADE_S seconds, then back; the
+ *            receiver is told its carrier, as in every fade it is claimed
+ *            to come back from
+ *   fade20   20 dB down for FADE_S seconds, then back; told as well
+ *   fade10-u, fade20-u   the same two, the receiver not told its carrier.
+ *            Its loop's own rate is then all it can hold, and early in a
+ *            lock that rate still swings: some of these stay lost, and the
+ *            table says how many (doppler#4090)
  *   phase    the carrier phase steps by pi/2 and stays there
  *   cross    the emitter stops at T_OFF_S, and a second emitter -- same
  *            code, CROSS_PPM of the carrier through the shipped
@@ -112,10 +118,12 @@
 #define MAX_LOCK_S 6.0    /* give up on a trial that never settles      */
 #define POST_S 1.5        /* watch this long after a fade or a step     */
 #define OFF_WATCH_S                                                           \
-  8.0                    /* after a switch-off: the flags' returns on         \
-                            noise over several release intervals        */
-#define FADE_S 1.0       /* the fade's duration                        */
-#define CARRIER_HZ 2.5e9 /* the crossing emitter's ppm -> Hz and chips */
+  8.0              /* after a switch-off: the flags' returns on               \
+                      noise over several release intervals        */
+#define FADE_S 1.0 /* the fade's duration                        */
+#define CARRIER_HZ                                                            \
+  2.5e9 /* the crossing emitter's ppm -> Hz and chips,                        \
+           and what a receiver told its carrier is told */
 #define CROSS_PPM                                                             \
   0.8                     /* 2 kHz off, 4 chips/s: captured without the       \
                              coast on every seed, 231 flickers on one    */
@@ -146,11 +154,23 @@ enum
   EV_PHASE,
   EV_CROSS,
   EV_CROSS_ON,
+  EV_FADE10_U,
+  EV_FADE20_U,
   EV_ON,
   N_EV
 };
 static const char *ev_name[N_EV]
-    = { "off", "fade10", "fade20", "phase", "cross", "cross-on", "on" };
+    = { "off",      "fade10",   "fade20",   "phase", "cross",
+        "cross-on", "fade10-u", "fade20-u", "on" };
+
+/* How far down a fade takes the signal, dB; 0 for any other event. */
+static double
+fade_db (int ev)
+{
+  return ev == EV_FADE10 || ev == EV_FADE10_U   ? 10.0
+         : ev == EV_FADE20 || ev == EV_FADE20_U ? 20.0
+                                                : 0.0;
+}
 
 /* A crossing event's neighbour, chosen once for the trial, the --check
    geometry and every caption: its carrier offset in ppm (CHIP_RATE * ppm
@@ -197,13 +217,14 @@ make_emitter (const uint8_t *code, uint32_t seed)
                                seed, WFM_DSSS_DATA_PRBS, NULL, 0);
 }
 
+/* carrier_hz 0: the receiver is not told its carrier. */
 static dp_async_dsss_receiver_state_t *
-make_rx (const uint8_t *code, double cn0_dbhz)
+make_rx (const uint8_t *code, double cn0_dbhz, double carrier_hz)
 {
   return dp_async_dsss_receiver_create (
       code, SF, CHIP_RATE, SYM_RATE, CHIP_RATE * (double)SPC, 2, cn0_dbhz,
-      1e-2, 0.9, 500.0, 4, 8, 0, 100.0, 4, 14.0, 32, 8, false, 100000, 0.0,
-      0.0, false, 0.0, 0.0, true);
+      1e-2, 0.9, 500.0, 4, 8, 0, 100.0, 4, 14.0, 32, 8, false, 100000,
+      carrier_hz, 0.0, false, 0.0, 0.0, true);
 }
 
 static int
@@ -229,9 +250,11 @@ run_trial (const uint8_t *code, int ev, double cn0_dbhz, uint32_t seed,
   dp_awgn_state_t *g = dp_awgn_create (
       seed * 7919u + 1u,
       dp_awgn_amplitude_for_snr ((float)(cn0_dbhz - 10.0 * log10 (FS)), 1.0f));
-  dp_async_dsss_receiver_state_t *rx  = make_rx (code, cn0_dbhz);
-  float complex                  *sig = malloc (TE * sizeof *sig);
-  float complex                  *blk = malloc (TE * sizeof *blk);
+  const int                       told = ev == EV_FADE10 || ev == EV_FADE20;
+  dp_async_dsss_receiver_state_t *rx
+      = make_rx (code, cn0_dbhz, told ? CARRIER_HZ : 0.0);
+  float complex *sig  = malloc (TE * sizeof *sig);
+  float complex *blk  = malloc (TE * sizeof *blk);
   size_t         cap  = dp_async_dsss_receiver_steps_max_out (rx, TE);
   float complex *syms = malloc (cap * sizeof *syms);
   if (!syn || !g || !rx || !sig || !blk || !syms)
@@ -318,10 +341,8 @@ run_trial (const uint8_t *code, int ev, double cn0_dbhz, uint32_t seed,
           size_t since = b - event_block;
           if (ev == EV_OFF || ev == EV_CROSS)
             amp = 0.0;
-          else if (ev == EV_FADE10 || ev == EV_FADE20)
-            amp = (since < fade_blocks)
-                      ? pow (10.0, (ev == EV_FADE10 ? -10.0 : -20.0) / 20.0)
-                      : 1.0;
+          else if (fade_db (ev) > 0.0)
+            amp = since < fade_blocks ? pow (10.0, -fade_db (ev) / 20.0) : 1.0;
           else if (ev == EV_PHASE)
             rot = (float complex) (0.0 + I * 1.0); /* a pi/2 step */
         }
@@ -517,8 +538,9 @@ main (int argc, char **argv)
       DP_CHECK_MSG (returns <= 2, "the flags all but never return on noise "
                                   "within the watches");
       /* A fade that starts soon after the lock comes back, from every start
-         (doppler#4055): four of the table's 20 dB trials. Held at a rate
-         the code loop had not settled on, two of them did not. */
+         (doppler#4055): four of the table's 20 dB trials, the receiver told
+         its carrier. Held at a rate the code loop had not settled on, some
+         of them did not. */
       for (uint32_t sd = 100; sd < 100 + CHECK_FADES; sd++)
         {
           trial_t t;
@@ -697,7 +719,9 @@ main (int argc, char **argv)
                   xs, held_s, settled, mb, xb, back_c, settled, back_s,
                   settled);
           /* §10's rule is sized on an emitter that comes back from a fade:
-             at 10.7 dB the code lock does, from every start (#4055). */
+             at 10.7 dB the code lock does, from every start (#4055), when the
+             receiver knows its carrier; without it, not every time (#4090),
+             so those rows are printed and not claimed. */
           if (ci == 0 && (ev == EV_FADE10 || ev == EV_FADE20))
             DP_CHECK (settled > 0 && back_c == settled);
           if (ev == EV_CROSS || ev == EV_CROSS_ON)

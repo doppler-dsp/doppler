@@ -47,7 +47,7 @@ it does not pin it.)
 ## How it works
 
 The transmitted stream is rolled by an unknown lag and spun by an unknown
-phase, and `align()` has to recover both on its own. It does that by
+phase, and `measure()` has to recover both on its own. It does that by
 **detecting** the alignment — correlating a known marker (here a stretch of the
 truth sequence) and gating the peak on a false-alarm probability — rather than
 searching for the lag and rotation that minimise the error count.
@@ -55,8 +55,8 @@ searching for the lag and rotation that minimise the error count.
 That distinction is not pedantic. A `min over (lag, rotation)` search is an
 optimisation over the answer: it can find a lucky low-error alignment on
 garbage, and it can miss the true alignment on a perfectly healthy stream and
-report chance. Both have happened here. `align()` returns `False` when the
-marker cannot identify an alignment, and the symbols that fixed the alignment
+report chance. Both have happened here. `measure()` refuses a block when the
+marker cannot identify an alignment, and says so in its report, and the symbols that fixed the alignment
 are excluded from scoring so they cannot also flatter the rate.
 
 ```python

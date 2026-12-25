@@ -2644,7 +2644,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 container-mount-check \
                 cargo-lock-check design-pages-check evidence-check \
                 wfmgen-flag-matrix \
-                gallery-scripts-check user-docs-check surface-check bench-commits-check \
+                gallery-scripts-check user-docs-check surface-check ber-names-check bench-commits-check \
                 bench-assemble \
                 spine-check \
                 nats-vendor-fresh-check nats-vendor-flags-check \
@@ -2777,7 +2777,7 @@ lint: tests-ssot characterization-check validation-report-check changelog-check 
       design-pages-check evidence-check \
       gallery-scripts-check user-docs-check \
       spine-check \
-      surface-check bench-commits-check validate-spellings-check \
+      surface-check ber-names-check bench-commits-check validate-spellings-check \
       limits-tests-check \
       drift-check doxygen-check \
       vendor-notices-check
@@ -3410,6 +3410,8 @@ GALLERY_SCRIPTS := \
     src/doppler/examples/ccsds_link_demo.py \
     src/doppler/examples/agc_settling_design_demo.py \
     src/doppler/examples/ber_awgn_demo.py \
+    src/doppler/examples/frame_error_rate_demo.py \
+    src/doppler/examples/wfm_receiver_ber.py \
     src/doppler/examples/timing_mcrb_demo.py \
     src/doppler/examples/cic_demo.py \
     src/doppler/examples/corr_demo.py \
@@ -3500,6 +3502,11 @@ USER_DOCS_FLAGS ?=
 # what its package re-exports) and docs/.surface-unrendered's ratchet.
 surface-check: ## Python surface: every package declares __all__; the unrendered list only shrinks
 	@$(UV) run python scripts/check_surface.py --no-site --base $(USER_DOCS_BASE)
+
+# #4110: the C tools for an error rate each have a Python name, and the guide
+# names every one. Exceptions, with reasons: scripts/.ber-names-exempt.
+ber-names-check: ## Every error-rate tool in C is bound, and the guide names it
+	@$(UV) run python scripts/check_ber_names.py
 
 user-docs-check: ## Verify every class has API, guide and example, and every example a gallery decision
 	@$(UV) run python scripts/check_user_docs.py --base $(USER_DOCS_BASE) \

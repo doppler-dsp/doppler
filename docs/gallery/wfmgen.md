@@ -174,7 +174,11 @@ Two further demos exercise the modulation chain end to end:
     the right noise power: the measured bit-error rate tracks the closed-form
     coherent curve `BER = Q(√(2·Eb/No))` across the sweep, for *both* schemes
     (Gray-coded QPSK shares the BPSK curve). This is the SNR model validated as a
-    number, not a shape — see `wfm_receiver_ber.py`.
+    number, not a shape — see `wfm_receiver_ber.py`. Each point runs until 200
+    symbols were wrong, and [`BerMeter`][doppler.ber.BerMeter] finds under
+    0.3 dB lost.
+
+![BPSK and QPSK bit error rate against Eb/No, on the theory curve](../assets/wfm_receiver_ber.png)
 
 ## Reproduce
 

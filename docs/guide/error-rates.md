@@ -4,22 +4,101 @@ description: "Measure a BER, SER or FER you can defend: stop on errors, detect t
 
 # Measuring an Error Rate
 
-[`doppler.ber`][doppler.ber] is the **instrument** for an error rate. An error rate
-is a measurement, and like any measurement it can be confidently wrong — this
-module owns the three things that make it defensible, so no caller has to
-re-derive them:
+Give [`BerMeter`][doppler.ber.BerMeter] what was sent and what was received,
+and call `measure()`. It finds where the one sits in the other, counts the
+errors, and says whether to believe the count:
 
-1. **Is the window SETTLED?** — `ber_settle_syms` and
-    `ber_settle_from`.
-1. **Have enough ERRORS been counted?** — `BerMeter` stops on
-    an error target, not a symbol count.
-1. **Does the answer make sense?** — `ber_evm_db`,
-    `ber_evm_scatter_floor_db`, `ber_evm_ideal_db` and
-    `ber_theory_ser` cross-check it against measurements
-    that cannot fail the same way.
+```pycon
+>>> import numpy as np
+>>> from doppler.ber import BerMeter
+>>> rng = np.random.default_rng(1)
+>>> sent = rng.integers(0, 2, 20_000, dtype=np.uint8)
+>>> noise = rng.normal(size=(2, 20_000)) * 0.45
+>>> rx = np.roll(1 - 2.0 * sent, 7) + noise[0] + 1j * noise[1]  # 7 late
+>>> met = BerMeter(m=2)
+>>> met.set_truth(sent)
+>>> rep = met.measure(rx.astype(np.complex64))
+>>> met.verdict, met.lag
+('ok', -7)
+>>> rep.errors >= 100, rep.ber_lo < rep.ber < rep.ber_hi
+(True, True)
 
-See the worked example in the gallery:
-[Measuring an Error Rate, Defensibly](../gallery/ber-awgn.md).
+```
+
+Nothing else is needed. If you know the Es/N0, pass it, and the report also has
+the theory (`theory_ser`, `theory_ber`) and the dB lost against it (`loss_db`,
+from `loss_lo` to `loss_hi`):
+
+```pycon
+>>> met.reset()
+>>> esn0_db = -10 * np.log10(2 * 0.45**2)
+>>> rep = met.measure(rx.astype(np.complex64), esn0_db=esn0_db)
+>>> rep.loss_lo < 0.0 < rep.loss_hi  # nothing is lost in this channel
+True
+
+```
+
+The result is a [`BerReport`][doppler.ber.BerReport]. It has the symbol error
+rate too (`ser`, from `ser_lo` to `ser_hi`), and two readings that need no truth:
+`evm_db` and `snr_db`.
+
+**`measure()` accumulates.** Call it once a burst, with `set_truth()` before
+each, until `met.enough`, which is `target_errors` symbols wrong. `reset()`
+starts again. `report()` is the last report without another burst.
+
+**Leave the pull-in out.** A receiver's first symbols, before its loops settle,
+are worse than the rest, and nothing in them says so. Pass the first symbol to
+score as `start`: see [When the link locked](#when-the-link-locked-and-whether-it-held).
+
+**A burst needs 456 symbols before the first one that is scored**, and
+`rep.least` is the shortest burst that would have done. A shorter one is
+refused, never guessed at.
+
+### The verdict
+
+`verdict` is the first reason not to believe the report, and `rep.ok` is 1 when
+there is none:
+
+| `verdict`        | what it means                                                         | what to do                                                                                            |
+| ---------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `"refused"`      | a burst did not align, so its symbols are in no rate                  | read `align_refusal`, [below](#when-align-refuses). `rep.refused` and `rep.measured` count the bursts |
+| `"no_symbols"`   | nothing was scored                                                    | a longer burst                                                                                        |
+| `"evm_too_good"` | the symbols are cleaner than the Es/N0 you gave allows                | check the Es/N0: per symbol or per bit, one rail or both                                              |
+| `"beats_theory"` | fewer errors than any receiver can make at that Es/N0                 | the same                                                                                              |
+| `"snr_off"`      | the Es/N0 read off the symbols (`rep.snr_db`) is not the one you gave | the same, or the receiver loses signal                                                                |
+| `"scattered"`    | the symbols are not where the noise alone would put them              | look for a carrier that is not recovered                                                              |
+| `"few_errors"`   | under `target_errors` so far                                          | more bursts. The interval already says how little is known                                            |
+
+**`"ok"` is not proof of a steady constellation at low Es/N0.** Where the noise
+is as wide as a decision sector, up to about 0 dB at BPSK, 7 dB at QPSK and
+12 dB at 8PSK, a spinning one looks the same as a still one. Its error rate gives it away: near
+chance, `(m - 1) / m`.
+
+**`"beats_theory"` waits until it is sure.** It is wrong once in a million
+reports, so the rate has to be well under the theory: 71 % under with 10 errors
+counted, 36 % with 100 and 14 % with 1,000. That counts on errors that fall
+independently. Where they come in pairs, as after differential decoding, it is
+wrong up to once in about 1,000.
+
+### Which tool answers which question
+
+| you want                                    | use                                                                                                       |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| the error rate of received symbols          | `BerMeter.measure()`                                                                                      |
+| the frame error rate of a link with a check | `FrameMeter`, [below](#the-fourth-metric-needs-no-truth-and-still-sees-a-false-lock)                      |
+| both, on short frames                       | [A framed signal, end to end](#a-framed-signal-end-to-end)                                                |
+| an interval on errors you counted yourself  | `ber_confidence()`                                                                                        |
+| an interval on a detection or lock rate     | [`detection.det_rate_interval`][doppler.detection.det_rate_interval]                                      |
+| dB lost, from a rate                        | `ber_loss_db()`                                                                                           |
+| the theory's rate, or the Es/N0 for a rate  | `ber_theory_ser()`, `ber_theory_ber()`, `ber_esn0_db_for_ser()`; `ber_qfunc()` is the Gaussian tail alone |
+| where to start counting                     | `ber_lock_window()`, or `ber_settle_syms()` where a receiver has no flags                                 |
+| each step by hand                           | `set_truth()`, `align()`, `score()`, then `ser()` and `ber()`                                             |
+
+In C the calls are the same, `dp_ber_meter_measure()` and
+`dp_frame_meter_add()`:
+`native/examples/error_rate_demo.c` runs both. Two pages of the gallery show them on a figure:
+[Measuring an Error Rate, Defensibly](../gallery/ber-awgn.md) and
+[A Frame Error Rate You Can Quote](../gallery/frame-error-rate.md).
 
 ## Stop on errors, not on symbols
 
@@ -74,16 +153,21 @@ A refusal is a result: these symbols do not show where they sit in the truth.
 It never means "use the nearest lag". `align_refusal` names the check that
 failed:
 
-| `align_refusal`  | what it means                                | what to do                                                              |
-| ---------------- | -------------------------------------------- | ----------------------------------------------------------------------- |
-| `"too_short"`    | too little to judge a peak by                | more symbols, a marker of 8 or more, or a wider `lag_span`              |
-| `"not_detected"` | the peak does not clear the false-alarm gate | a longer marker, or a wider search: the table above says which you need |
-| `"at_edge"`      | the peak is on the edge of the search        | a wider `lag_span`: the true lag may be outside it                      |
-| `"ambiguous"`    | another lag is nearly as good                | a marker that does not repeat itself: `marker_place()` finds one        |
+| `align_refusal`  | what it means                                                  | what to do                                                              |
+| ---------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `"too_short"`    | too little to judge a peak by                                  | more symbols, a marker of 8 or more, or a wider `lag_span`              |
+| `"not_detected"` | the peak does not clear the false-alarm gate                   | a longer marker, or a wider search: the table above says which you need |
+| `"at_edge"`      | the peak is on the edge of the search                          | a wider `lag_span`: the true lag may be outside it                      |
+| `"ambiguous"`    | another lag is nearly as good                                  | a marker that does not repeat itself: `marker_place()` finds one        |
+| `"wrong_truth"`  | no truth is installed, or not the one this alignment came from | `set_truth()` with that one, or `align()` again                         |
 
 Data often opens with an idle pattern or a run of one symbol, which looks the
 same at many lags. `t0=met.marker_place(rx)` puts the marker on the first
 stretch that can fix an alignment, or answers -1 when there is none.
+
+A meter saved with `get_state()` keeps its counts and its alignment, and not
+the truth, which is yours. Call `set_truth()` on the restored one with the same
+symbols and it goes on scoring.
 
 If a longer marker over a wider search still refuses, the data is not in the
 symbols. Look at the receiver, not at the meter.
@@ -104,6 +188,14 @@ symbols. Look at the receiver, not at the meter.
 1
 
 ```
+
+**How close the call was** is on the meter. `align_ok` is the answer and
+`align_margin_db` how far the peak (`align_stat`, in thresholds) is over the
+gate, and `phase` is the rotation it found. `align_runner_db` is how far it is over the next best lag, and
+`align_saturated` is 1 where it sat on the edge. A marker that repeats, given as
+`period`, is found `align_occurrences` times, and `align_slips` counts the ones
+whose phase disagrees: cycle slips. `skipped` counts the symbols left out of the
+rate, the marker's own among them.
 
 **A marker with a pattern is outside the stated rate.** The false-alarm rate
 holds for a marker that looks random at every other lag, as data and PN codes
@@ -152,7 +244,8 @@ share of runs that locked, has the trials chosen beforehand. Use
 
 An error rate twice the theory's says little: near the curve's steep end it is
 a fraction of a dB. `ber_loss_db` gives the Es/N0 a receiver loses against the
-coherent bound, and `BerMeter.loss` gives the same with its interval:
+coherent bound, and `BerMeter.loss` gives the same with its interval,
+as a [`BerLoss`][doppler.ber.BerLoss]:
 
 ```pycon
 >>> from doppler.ber import ber_loss_db
@@ -169,7 +262,9 @@ A receiver hands out every symbol from the start of tracking, and you choose
 which to count. Its lock flags are a guide to how reliable they are, and rise
 some time after the symbols are good. For the rate of a settled link, start
 where they do. `ber_lock_window` takes them all, one row a flag: `at` is where
-the last one came up to stay, and `changes` counts any flag moving after that.
+the last one came up to stay, and `changes` counts any flag moving after that, the
+first time at `first_change`. `which` is the flag that came up last. The result
+is a [`BerLockWindow`][doppler.ber.BerLockWindow].
 A link with `changes` above 0 did not hold, however good its error rate looks.
 
 ```pycon
@@ -183,6 +278,12 @@ A link with `changes` above 0 did not hold, however good its error rate looks.
 (900, 0)
 
 ```
+
+Without lock flags, start at `ber_settle_syms()`: the symbols that loops of the
+bandwidths you give need to settle. With both, start at the later of the two.
+`ber_settle_from()` is that choice for a timing and a carrier flag, and
+`ber_lock_symbol()` is where a single flag came up to stay. It answers -1 for a
+flag that never did: then there is no settled window to measure.
 
 ## The EVM floor is M-dependent
 

@@ -292,7 +292,7 @@ dll_replica_word dp_dll_replica_word
 dll_tap_base dp_dll_tap_base
 dll_accumulate dp_dll_accumulate
 dll_lock_accumulate dp_dll_lock_accumulate
-dll_set_inc dp_dll_set_inc
+dll_set_inc dp_dll_apply_inc
 dll_held_command dp_dll_held_command
 dll_steer dp_dll_steer
 dll_update dp_dll_update

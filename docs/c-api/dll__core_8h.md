@@ -69,6 +69,7 @@ _Delay-lock loop (DLL) — non-coherent early/prompt/late code tracking._ [More.
 | Type | Name |
 | ---: | :--- |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) int | [**dp\_dll\_accumulate**](#function-dp_dll_accumulate) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* s, float \_Complex d) <br>_Per-sample early/prompt/late correlate + fixed-point code-phase advance._  |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_dll\_apply\_inc**](#function-dp_dll_apply_inc) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* s, double command) <br>_Convert a commanded increment (cycles per sample) to the NCO's word, carrying what the word cannot hold into the next call._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) float | [**dp\_dll\_chip\_sign**](#function-dp_dll_chip_sign) (uint8\_t c) <br>_0/1 chip -&gt; +1/-1 BPSK sign._  |
 |  int | [**dp\_dll\_configure**](#function-dp_dll_configure) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, double bn, double zeta) <br>_Recompute the loop gains for a new (bn, zeta); keep the code state._  |
 |  int | [**dp\_dll\_configure\_lock**](#function-dp_dll_configure_lock) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, double pfa, size\_t n\_looks, double ref\_snr\_db) <br>_Tune the always-on code-lock detector to a target (pfa, n\_looks)._  |
@@ -102,7 +103,6 @@ _Delay-lock loop (DLL) — non-coherent early/prompt/late code tracking._ [More.
 |  int | [**dp\_dll\_set\_bn**](#function-dp_dll_set_bn) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, double val) <br>_Set the loop bandwidth, keeping zeta._  |
 |  void | [**dp\_dll\_set\_coast**](#function-dp_dll_set_coast) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, int coast) <br>_Hold the loop (1) or run it (0, the default)._  |
 |  void | [**dp\_dll\_set\_code\_phase**](#function-dp_dll_set_code_phase) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, double chips) <br>_Set the prompt code phase, in chips: the correction a holder applies to a coasting loop._  |
-|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_dll\_set\_inc**](#function-dp_dll_set_inc) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* s, double command) <br>_Convert a commanded increment (cycles per sample) to the NCO's word, carrying what the word cannot hold into the next call._  |
 |  int | [**dp\_dll\_set\_lock\_verify**](#function-dp_dll_set_lock_verify) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, uint32\_t n\_up, uint32\_t n\_down) <br>_Set the lock detector's verify counts, keeping its thresholds._  |
 |  void | [**dp\_dll\_set\_rate\_aid**](#function-dp_dll_set_rate_aid) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, double rate\_aid) <br>_Set the carrier-aiding code-rate deviation (ratio; 0 = off)._  |
 |  int | [**dp\_dll\_set\_state**](#function-dp_dll_set_state) ([**dp\_dll\_state\_t**](structdp__dll__state__t.md) \* state, const void \* blob) <br>_Restore from_ `blob` _._ |
@@ -218,6 +218,41 @@ Correlates the carrier-wiped sample `d` against the early, prompt and late code 
 
 1 if this sample's advance wrapped the code period (a period boundary), 0 otherwise. A plain return value, not a persistent struct field — a stored wrap flag that a caller forgets to consume is exactly the class of bug an earlier attempt at this redesign hit (a stale flag causing an infinite loop under segments&gt;1 stress); a local value cannot go stale. 
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_dll\_apply\_inc 
+
+_Convert a commanded increment (cycles per sample) to the NCO's word, carrying what the word cannot hold into the next call._ 
+```C++
+JM_FORCEINLINE  JM_HOT void dp_dll_apply_inc (
+    dp_dll_state_t * s,
+    double command
+) 
+```
+
+
+
+The one conversion of the loop's command: [**dp\_dll\_steer()**](dll__core_8h.md#function-dp_dll_steer) uses it for a live steer and for a held one, so a held rate and a steered rate round the same way. Call it once per period boundary, never between two: the remainder is the running difference between the commanded and the applied phase, and a word replaced before a sample is stepped would count its command twice.
+
+
+The remainder lies from 0 to 2^-32, one phase-word step, inclusive, and a caller relies on that interval and on no value inside it. For a command from -2^-53 up to, not including, 0 strict IEEE evaluation rounds `f - floor(f)` up to 1.0 and leaves exactly one step; a build that reassociates under -ffast-math (clang's -O3 on a command it can fold) computes `f - (floor(f) + word)`, the exact remainder, a hair under it. What is shown: by reasoning, for a command below about 2^20 cycles per sample in magnitude (where `floor(f) + word` is exact), and by the pin in test\_dll\_core.c. What is not: the bound beyond 2^20, which no loop reaches  a command is a fraction of a cycle per sample.
+
+
+
+
+**Parameters:**
+
+
+* `s` DLL state. Must be non-NULL. 
+* `command` The commanded increment, cycles per sample. 
 
 
 
@@ -1553,41 +1588,6 @@ Moves the code NCO to `chips` (modulo the code length): the loop filter, the rat
 1.5
 ```
  
-
-
-
-
-        
-
-<hr>
-
-
-
-### function dp\_dll\_set\_inc 
-
-_Convert a commanded increment (cycles per sample) to the NCO's word, carrying what the word cannot hold into the next call._ 
-```C++
-JM_FORCEINLINE  JM_HOT void dp_dll_set_inc (
-    dp_dll_state_t * s,
-    double command
-) 
-```
-
-
-
-The one conversion of the loop's command: [**dp\_dll\_steer()**](dll__core_8h.md#function-dp_dll_steer) uses it for a live steer and for a held one, so a held rate and a steered rate round the same way. Call it once per period boundary, never between two: the remainder is the running difference between the commanded and the applied phase, and a word replaced before a sample is stepped would count its command twice.
-
-
-The remainder lies from 0 to 2^-32, one phase-word step, inclusive, and a caller relies on that interval and on no value inside it. For a command from -2^-53 up to, not including, 0 strict IEEE evaluation rounds `f - floor(f)` up to 1.0 and leaves exactly one step; a build that reassociates under -ffast-math (clang's -O3 on a command it can fold) computes `f - (floor(f) + word)`, the exact remainder, a hair under it. What is shown: by reasoning, for a command below about 2^20 cycles per sample in magnitude (where `floor(f) + word` is exact), and by the pin in test\_dll\_core.c. What is not: the bound beyond 2^20, which no loop reaches  a command is a fraction of a cycle per sample.
-
-
-
-
-**Parameters:**
-
-
-* `s` DLL state. Must be non-NULL. 
-* `command` The commanded increment, cycles per sample. 
 
 
 

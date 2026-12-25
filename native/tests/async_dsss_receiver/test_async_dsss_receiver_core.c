@@ -661,8 +661,8 @@ _test_handover_under_clock_offset (void)
       /* At the floor the code locks at about 0.4 s of the second, and
          the back half decodes (0.001 to 0.012 measured, doppler#3391).
          The first output there carries payload symbol 746 to 788, past a
-         +-250 lag search, which read these rows as 0.45: the failing
-         case of _best_ber's search over every lag the data holds. */
+         +-250 lag search, which read these rows as 0.45:
+         dp_dsss_sync_ber() detects the lag wherever the data holds it. */
       else
         floor_decoded += ber < 0.05;
       free (syms);
@@ -690,10 +690,10 @@ _test_handover_under_clock_offset (void)
  * second of symbols is scored against the payload, aligned from the
  * scene's own truth (the symbol the first output sample carries,
  * dp_air_truth(), and the payload's bits, dp_air_symbol_bit()) within the
- * lag span _best_ber searches, and must be under 0.05. The run stops one
- * second after the lock, so a draw that locks early costs about two seconds.
- * Each must hand over the fine estimate (ho_src 3): the fine design's seed
- * bound is Rs plus the search's row, not the span (+-60 kHz here), under
+ * lag span dp_dsss_sync_ber() detects over, and must be under 0.05. The run
+ * stops one second after the lock, so a draw that locks early costs about two
+ * seconds. Each must hand over the fine estimate (ho_src 3): the fine design's
+ * seed bound is Rs plus the search's row, not the span (+-60 kHz here), under
  * which no divisor of refine_segments covered it, the fine hand-over was
  * off, and two of the four seeds (102, 103) were handed over 1,124 and
  * 273 Hz off by the fallback and never locked. Sabotage: the span as the

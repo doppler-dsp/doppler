@@ -18,7 +18,7 @@ lock assertion with nothing pointing at the level. wfmgen already defines unit
 transmit power and an Es/N0 mode; the hand-rolled generator is what made the
 level expressible-but-unstated.
 
-Five signatures under four markers, each with a canonical primitive that
+Six signatures under five markers, each with a canonical primitive that
 already exists:
 
   pulse      a private raised-cosine / RRC  ->  dp_wfm_synth_set_rrc, rrc_taps
@@ -30,6 +30,8 @@ already exists:
   offset     a loop residual as a bare cycles/sample number  ->
              freq_offset_inside_bw / clock_offset_inside_bw in Python,
              dp_test_freq_offset_inside_bw in C (native/tests/dp_sym_test.h)
+  lag        the best of a range of lags  ->  BerMeter.align() in Python,
+             dp_ber_sync() or dp_ber_align_at() in C (dp_ber_test.h)
   evm        a private error-vector magnitude  ->  ber_evm_db, over a window
              from ber_settle_syms / ber_settle_from
 
@@ -59,6 +61,15 @@ legitimately -- assembling an expected array, or inert plumbing where the
 sample values are irrelevant. A ratchet that large is noise, and a noisy gate
 gets switched off. The level marker above already catches the case that
 actually bites, which is an invented amplitude convention.
+
+A fifth marker reads loops, not lines -- `lag` (doppler#4051). A loop that
+tries a range of lags and keeps the one with the fewest errors always
+returns a lag, right or wrong, and reports chance when the true one is
+outside its range: a clipped search read SER 0.48 on a receiver at 0.0000.
+`BerMeter.align()` and `dp_ber_sync()` detect a marker against a
+false-alarm limit instead, and refuse when it is not there. What fires is a
+loop over a signed range, or over a variable named for a lag, that keeps the
+least of something (`lag_searches()`).
 
 One more rule, file-level and with NO allowlist -- `once`. A synth sends a
 bit pattern (or a dsss chip burst, or a payload) ONCE and then emits
@@ -445,6 +456,174 @@ SIGNATURES: tuple[Signature, ...] = (
 )
 
 
+LAG_INSTEAD = (
+    "detect the lag, never choose it -- BerMeter.align() in Python, "
+    "dp_ber_sync() or dp_ber_align_at() (native/tests/dp_ber_test.h) in C, "
+    "then score(). Both refuse when the marker is not there. A loop that "
+    "does not align a stream to its truth goes on the list, with what it "
+    "does instead (doppler#4051)."
+)
+#: A variable that names a lag, whatever its range starts at.
+_LAG_NAME = re.compile(r"lag|shift|delay|skew", re.I)
+#: `for (long lag = -N; ...`, its variable and its start.
+_C_FOR = re.compile(r"\bfor\s*\(\s*(?:\w+\s+)*(\w+)\s*=\s*([^;]*);")
+#: A signed start: a minus, after any casts and brackets.
+_NEGATIVE = re.compile(rf"^\(*\s*{_CAST}\(*\s*-")
+#: `x = fmin (x, ...)`, in any of C's spellings.
+_C_KEEPS_CALL = re.compile(
+    r"\b(\w+)\s*=\s*f?min[fl]?\s*\((?=[^;]*\b\1\b)", re.I
+)
+#: `if (... x < best ...)`, and what it guards.
+_C_IF = re.compile(r"\bif\s*\(([^;{]*)\)\s*(\{[^}]*\}|[^;]*;)")
+_C_COMPARED = re.compile(r"\b(\w+)\s*([<>])=?\s*(\w+)\b")
+
+
+def _c_body(text: str, at: int) -> str:
+    """What the `for` at @p at governs: its block, or its one statement."""
+    start, depth = text.index("(", at) + 1, 1
+    while depth and start < len(text):  # past the for's own brackets
+        depth += (text[start] == "(") - (text[start] == ")")
+        start += 1
+    for j in range(start, len(text)):
+        depth += (text[j] in "{(") - (text[j] in "})")
+        if depth == 0 and text[j] in ";}":
+            return text[start : j + 1]
+    return text[start:]
+
+
+def _c_keeps_least(body: str) -> bool:
+    """Whether the body keeps the least of something across its passes: in
+    a variable it does not declare, which each pass would start again."""
+    kept = {m.group(1) for m in _C_KEEPS_CALL.finditer(body)}
+    for m in _C_IF.finditer(body):
+        for a, op, b in _C_COMPARED.findall(m.group(1)):
+            new, best = (a, b) if op == "<" else (b, a)
+            if re.search(rf"\b{best}\s*=\s*{new}\b", m.group(2)):
+                kept.add(best)
+    declares = r"\b(?:double|float|int|long|\w+_t)\b[^;()]*\b{}\b"
+    return any(not re.search(declares.format(k), body) for k in kept)
+
+
+def _py_signed(it: ast.expr) -> bool:
+    """`range(-n, ...)` or `np.arange(-n, ...)`."""
+    return (
+        isinstance(it, ast.Call)
+        and getattr(it.func, "id", getattr(it.func, "attr", ""))
+        in ("range", "arange")
+        and len(it.args) > 1
+        and isinstance(it.args[0], ast.UnaryOp)
+        and isinstance(it.args[0].op, ast.USub)
+    )
+
+
+def _py_named(target: ast.expr, it: ast.expr) -> bool:
+    """`for lag in range(...)`, from any start."""
+    return (
+        isinstance(target, ast.Name)
+        and bool(_LAG_NAME.search(target.id))
+        and isinstance(it, ast.Call)
+        and getattr(it.func, "id", "") == "range"
+    )
+
+
+def _py_min(node: ast.AST) -> bool:
+    """A call of min or argmin, plain or numpy's."""
+    return isinstance(node, ast.Call) and getattr(
+        node.func, "id", getattr(node.func, "attr", "")
+    ) in ("min", "argmin")
+
+
+def _names(node: ast.AST) -> set[str]:
+    return {n.id for n in ast.walk(node) if isinstance(n, ast.Name)}
+
+
+def _py_keeps_least(loop: ast.For) -> bool:
+    """Whether the loop keeps the least of something in a variable."""
+    for n in ast.walk(loop):
+        if (
+            isinstance(n, ast.Assign)
+            and _py_min(n.value)
+            and set().union(*map(_names, n.targets)) & _names(n.value)
+        ):
+            return True
+        if not isinstance(n, ast.If):
+            continue
+        sets = [
+            a for b in n.body for a in ast.walk(b) if isinstance(a, ast.Assign)
+        ]
+        for c in ast.walk(n.test):
+            if not (isinstance(c, ast.Compare) and len(c.ops) == 1):
+                continue
+            new, best = _names(c.left), _names(c.comparators[0])
+            if isinstance(c.ops[0], (ast.Gt, ast.GtE)):
+                new, best = best, new
+            elif not isinstance(c.ops[0], (ast.Lt, ast.LtE)):
+                continue
+            for a in sets:
+                if (
+                    set().union(*map(_names, a.targets)) & best
+                    and _names(a.value) & new
+                ):
+                    return True
+    return False
+
+
+def lag_searches(text: str, suffix: str) -> list[tuple[int, str]]:
+    """`(line, header)` of every loop that keeps the best of a set of lags.
+
+    A lag loop runs from a negative start, or over a variable named for a
+    lag. It is a search when it keeps the least, as a count of errors does:
+    `best = min (best, ...)`, an `if` that finds a value under the best and
+    stores it, or a comprehension handed to min. One that keeps the most is
+    a worst case or the peak of a response, and chooses no lag by its
+    errors. In C a signed range is read only for an integer variable.
+
+    Not seen, by design: a list of scores filled in the loop and reduced
+    after it, and a search written without a loop, which need data flow; and
+    a lag taken where a correlation peaks, with no limit on a false alarm.
+    """
+    lines = text.splitlines()
+    at: set[int] = set()
+    if suffix == ".py":
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            return []
+        for n in ast.walk(tree):
+            if isinstance(n, ast.For):
+                loops = [(n.target, n.iter)]
+                least = _py_keeps_least(n)
+            elif isinstance(n, ast.Call) and _py_min(n):
+                loops = [
+                    (g.target, g.iter)
+                    for c in n.args
+                    if isinstance(c, (ast.GeneratorExp, ast.ListComp))
+                    for g in c.generators
+                ]
+                least = True
+            else:
+                continue
+            for target, it in loops:
+                if least and (_py_named(target, it) or _py_signed(it)):
+                    at.add(target.lineno)
+    else:
+        code = re.sub(
+            r'"(?:\\.|[^"\\\n])*"|/\*.*?\*/|//[^\n]*',
+            lambda m: re.sub(r"[^\n]", " ", m.group(0)),
+            text,
+            flags=re.S,
+        )
+        for m in _C_FOR.finditer(code):
+            signed = _NEGATIVE.match(m.group(2)) and not re.search(
+                r"\b(double|float)\b", m.group(0)
+            )
+            if (signed or _LAG_NAME.search(m.group(1))) and _c_keeps_least(
+                _c_body(code, m.start())
+            ):
+                at.add(code.count("\n", 0, m.start()) + 1)
+    return [(n, lines[n - 1].strip()) for n in sorted(at)]
+
+
 def delegating_defs(src: str) -> set[tuple[str, int]]:
     """`(marker, def-lineno)` for every function that reaches the library.
 
@@ -610,6 +789,16 @@ def occurrences(root: Path = ROOT) -> list[tuple[str, str, int, str, str]]:
                     if marker == "offset" and n in sig_defaults:
                         continue
                     found.append((marker, rel, n, line.strip(), sig.instead))
+    for d in dict.fromkeys((*SCAN_DIRS, *C_DIRS)):
+        for path in sorted((root / d).rglob("*")):
+            if path.suffix in SUFFIXES and "__pycache__" not in path.parts:
+                rel = path.relative_to(root).as_posix()
+                found.extend(
+                    ("lag", rel, n, line, LAG_INSTEAD)
+                    for n, line in lag_searches(
+                        path.read_text(errors="replace"), path.suffix
+                    )
+                )
     return found
 
 
@@ -754,7 +943,7 @@ def main() -> int:
 
     by_marker = {
         m: sum(1 for f in found if f[0] == m)
-        for m in dict.fromkeys(sig.marker for sig in SIGNATURES)
+        for m in dict.fromkeys((*(sig.marker for sig in SIGNATURES), "lag"))
     }
     detail = ", ".join(f"{m} {c}" for m, c in by_marker.items())
     print(

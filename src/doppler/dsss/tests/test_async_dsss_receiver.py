@@ -24,6 +24,7 @@ from doppler.dsss import (
 )
 from doppler.telemetry import Telemetry
 from doppler.tests._oom import linux_only, run_capped
+from doppler.track.tests._mpsk_rx_harness import detect_alignment
 from doppler.wfm import Gold
 
 SF = 1023
@@ -65,29 +66,20 @@ def _make_ramp_signal(cn0_dbhz, seed, n_sym=N_SYM):
     return x, data
 
 
-def _best_ber(syms, data):
-    if len(syms) < 20:
-        return 1.0
-    bits = np.where(syms.real > 0, 1.0, -1.0)
-    lo, hi = len(bits) // 2, len(bits)
-    best = 1.0
-    # The refine consumes symbols before the first one is decided -- about
-    # 16 per block at this geometry, and the dwell is floored at seven
-    # blocks (#1265) -- so the alignment is searched over 300 lags. A
-    # wrong alignment on random data reads 0.5 +- 0.014 over 1200 bits and
-    # never reaches a decode threshold by chance.
-    for lag in range(-300, 301):
-        ti = lag + np.arange(lo, hi)
-        mask = (ti >= 0) & (ti < len(data))
-        if mask.sum() < (hi - lo) // 2:
-            continue
-        truth = data[ti[mask]]
-        best = min(
-            best,
-            float(np.mean(bits[lo:hi][mask] != truth)),
-            float(np.mean(bits[lo:hi][mask] != -truth)),
-        )
-    return best
+def _ber(syms, data):
+    """Bit error rate over the back half, by the shared BER meter.
+
+    NaN when the meter refuses, the data not being in the symbols, and NaN
+    is under no limit. The refine consumes symbols before the first one is
+    decided -- about 16 per block at this geometry, and the dwell is floored
+    at seven blocks (#1265) -- so the lag is detected within 200 symbols.
+    """
+    lo = len(syms) // 2
+    sent = (data < 0).astype(np.uint8)  # +1 is BPSK's symbol 0
+    meter = detect_alignment(syms, sent, 2, lo, lag_span=200, n_marker=128)
+    if meter is None or not meter.score(syms, lo=lo, hi=len(syms)):
+        return float("nan")
+    return meter.errors / meter.symbols
 
 
 def _new_receiver(cn0_dbhz, **kwargs):
@@ -140,7 +132,7 @@ def test_seed_beats_its_own_search():
     assert rx.refining == 1
     syms = _feed(rx, x[PRE_SILENCE:])
     assert rx.tracking == 1
-    assert _best_ber(syms, data) < 0.05
+    assert _ber(syms, data) < 0.05
     rx.reset()
     assert rx.lifecycle == "searching"
 
@@ -455,7 +447,7 @@ def test_acquires_refines_and_decodes():
     assert len(syms) > N_SYM // 2
     assert rx.cn0_dbhz_est > 0.0
 
-    ber = _best_ber(syms, data)
+    ber = _ber(syms, data)
     assert ber < 0.01, f"expected a clean decode, got ber={ber}"
 
 

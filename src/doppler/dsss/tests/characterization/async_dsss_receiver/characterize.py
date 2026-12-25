@@ -33,7 +33,7 @@ import numpy as np
 from doppler.dsss.tests.test_async_dsss_receiver import (
     N_SYM,
     SYM_RATE,
-    _best_ber,
+    _ber,
     _make_ramp_signal,
     _new_receiver,
     _stream,
@@ -64,7 +64,7 @@ def run_trial(esn0_db: float, seed: int = 21, n_sym: int = N_SYM) -> dict:
         "n_syms": len(syms),
         "n_sym": n_sym,
         "finite": bool(np.all(np.isfinite(syms.view(np.float64)))),
-        "ber": _best_ber(syms, data),
+        "ber": _ber(syms, data),
     }
 
 

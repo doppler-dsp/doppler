@@ -77,6 +77,7 @@ import numpy as np
 from doppler.dsss import DsssReceiver
 from doppler.resample import RateConverter
 from doppler.snr import snr_data_aided_db
+from doppler.track.tests._mpsk_rx_harness import detect_alignment
 from doppler.util import fromto
 from doppler.wfm import Gold, Synth
 
@@ -152,23 +153,24 @@ def make_signal_wfmgen(cn0_dbhz, doppler_hz, seed, n_sym=N_SYM):
     return out, data_bits
 
 
-def _lag_search_ber(bits, data_bits, max_lag=50):
-    """Best-of-both-polarities BER over a lag search, matching the
-    convention already used by dsss_receiver_demo.py/test_dsss_receiver.py."""
-    truth = np.where(data_bits > 0, -1.0, 1.0)
-    lo, hi = len(bits) // 3, 2 * len(bits) // 3
-    best_ber, best_lag, best_inv = 1.0, 0, False
-    for lag in range(-max_lag, max_lag + 1):
-        ti = lag + np.arange(lo, hi)
-        if ti.min() < 0 or ti.max() >= len(truth):
-            continue
-        e_same = float(np.mean(bits[lo:hi] != truth[ti]))
-        e_inv = float(np.mean(bits[lo:hi] != -truth[ti]))
-        if e_same < best_ber:
-            best_ber, best_lag, best_inv = e_same, lag, False
-        if e_inv < best_ber:
-            best_ber, best_lag, best_inv = e_inv, lag, True
-    return best_ber, best_lag, best_inv
+def _meter_ber(syms, data_bits, lag_span=50):
+    """`(ber, lag, inverted)` past the first third, by the shared BER meter.
+
+    The lag and the sign are DETECTED on a marker of the sent bits. Where
+    the meter refuses, the bits are not in the symbols, and the record is
+    the one a trial with no symbols gets: an error rate of 1.
+    """
+    lo = len(syms) // 3
+    meter = detect_alignment(
+        syms, data_bits, 2, lo, lag_span=lag_span, n_marker=128
+    )
+    if meter is None or not meter.score(syms, lo=lo, hi=len(syms)):
+        return 1.0, 0, False
+    return (
+        meter.errors / meter.symbols,
+        meter.lag,
+        bool(np.cos(meter.phase) < 0),
+    )
 
 
 def run_trial(
@@ -250,10 +252,9 @@ def run_trial(
         )
         return record
 
-    bits = np.where(syms.real > 0, 1.0, -1.0)
-    ber, lag, inverted = _lag_search_ber(bits, data_bits)
+    ber, lag, inverted = _meter_ber(syms, data_bits)
 
-    # Measured Es/N0 (data-aided) against the known bits at the winning
+    # Measured Es/N0 (data-aided) against the known bits at the detected
     # lag/polarity -- an independent diagnostic from BER (see module doc).
     # syms[k] corresponds to data_bits[k + lag] over the overlapping range.
     k0, k1 = max(0, -lag), min(len(syms), len(data_bits) - lag)

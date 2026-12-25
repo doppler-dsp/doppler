@@ -31,6 +31,7 @@ import numpy as np
 import pytest
 
 from doppler.tests._repo import repo_root
+from doppler.track.tests._mpsk_rx_harness import detect_alignment
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -131,16 +132,18 @@ def _settled_errors(got: np.ndarray, sent: np.ndarray, lags: int) -> int:
 
     A demodulator with a matched filter and a timing loop delivers bit i a
     few outputs late, and that delay is the pipeline's, not the decision's.
-    The window is aligned at whichever lag in ``[-lags, lags]`` fits best --
-    an inverted stream disagrees with ~half of a random stream at EVERY lag,
-    so the search cannot rescue a wrong polarity.
+    The BER meter detects it on a marker of the sent bits, whichever way
+    round they are, and it may be up to ``lags``. The bits are then compared
+    RAW at that delay, so an inverted stream is aligned and every bit of it
+    is an error.
     """
     lo, n = 100, 100
-    t = sent[lo : lo + n]
-    return min(
-        int(np.sum(got[lo + k : lo + k + n] != t))
-        for k in range(-lags, lags + 1)
-    )
+    soft = _nrz(got).astype(np.complex64)
+    meter = detect_alignment(soft, sent, 2, lo, lag_span=32, n_marker=128)
+    assert meter is not None, "the sent bits were not found in the output"
+    assert abs(meter.lag) <= lags
+    at = lo + meter.lag
+    return int(np.sum(got[lo : lo + n] != sent[at : at + n]))
 
 
 Result = tuple[np.ndarray, np.ndarray, int]  # (decided, sent, lag search)

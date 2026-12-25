@@ -14,6 +14,7 @@ target_include_directories(
                             ${CMAKE_SOURCE_DIR}/native/inc/doppler/mpsk_receiver)
 target_link_libraries(mpsk_receiver_core PUBLIC
     wfm_dsp_core
+    detection_core
     ddc_core
     lo_core
     RateConverter_core
@@ -32,7 +33,6 @@ target_link_libraries(mpsk_receiver_core PUBLIC
     symsync_core
     nco_core
     farrow_core
-    detection_core
     timing_est_core
     pn_core)
 
@@ -43,6 +43,9 @@ add_executable(test_mpsk_receiver_core
 target_link_libraries(test_mpsk_receiver_core
                       PRIVATE mpsk_receiver_core wfm_dsp_core
     ber_core
+    ber_meter_core
+    detection_core
+    snr_core
     ddc_core
     lo_core
     RateConverter_core
@@ -61,7 +64,6 @@ target_link_libraries(test_mpsk_receiver_core
     symsync_core
     nco_core
     farrow_core
-    detection_core
     timing_est_core
     pn_core
     ${JM_MATH_LIBRARY})
@@ -77,6 +79,9 @@ add_executable(
 target_link_libraries(bench_mpsk_receiver_core
                       PRIVATE mpsk_receiver_core wfm_dsp_core
     ber_core
+    ber_meter_core
+    detection_core
+    snr_core
     ddc_core
     lo_core
     RateConverter_core
@@ -95,7 +100,6 @@ target_link_libraries(bench_mpsk_receiver_core
     symsync_core
     nco_core
     farrow_core
-    detection_core
     timing_est_core
     pn_core
     ${JM_MATH_LIBRARY})

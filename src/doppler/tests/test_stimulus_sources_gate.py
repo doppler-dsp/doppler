@@ -1,4 +1,4 @@
-"""The stimulus-sources gate's C noise-level signature, over a seeded tree.
+"""The stimulus-sources gate's C noise-level and lag markers, seeded.
 
 `scripts/check_stimulus_sources.py` refuses a private stimulus convention.
 Its `level` marker gained a C spelling from doppler#689: `dp_cgauss` is
@@ -13,6 +13,10 @@ its own level, ``M_SQRT1_2`` mixing two values with no draw is arithmetic,
 and the library under ``native/src`` is the sanctioned home. The allowlist
 cases pin that the ratchet counts SITES, not distinct line texts: three
 identical draws in one file are three entries, and a fourth goes red.
+
+The `lag` marker (doppler#4051) refuses a loop that tries a range of lags and
+keeps the best: its cases are the loops the tree held, in both languages, and
+the look-alikes that choose no lag.
 """
 
 from __future__ import annotations
@@ -235,3 +239,125 @@ def test_an_entry_for_a_site_that_went_away_is_stale(tmp_path: Path) -> None:
     assert r.returncode == 1, r.stdout
     assert "gone stale" in r.stdout
     assert KEY in r.stdout
+
+
+# ── lag: the best of a range of lags (doppler#4051) ─────────────────────
+
+PY = "src/doppler/a/tests/test_a.py"
+
+#: Best-lag error rates, as they stood in the tree.
+C_LAG = {
+    "keeps it in an if": _fn(
+        "double best = 1.0;",
+        "for (int lag = -80; lag <= 80; lag++)",
+        "  {",
+        "    double b = rate (lag);",
+        "    if (b < best)",
+        "      best = b;",
+        "  }",
+    ),
+    "keeps it with fmin": _fn(
+        "for (long k = -(long)N; k <= N; k++)",
+        "  best = fmin (best, rate (k));",
+    ),
+    "named, from zero": _fn(
+        "for (size_t lag = 0; lag < N; lag++)",
+        "  if (best > rate[lag])",
+        "    {",
+        "      best = rate[lag];",
+        "    }",
+        "for (int lag = 0; lag < N; lag++)",
+        "  {",
+        "    double e = rate (lag);",
+        "    if (e < best) { best = e; at = lag; }",
+        "  }",
+    ),
+}
+PY_LAG = {
+    "keeps it with min": (
+        "for k in range(-30, 31):\n    best = min(best, rate(k))\n"
+    ),
+    "keeps it in an if": (
+        "for lag in range(140):\n"
+        "    e = rate(lag)\n"
+        "    if e < best:\n"
+        "        best, at = e, lag\n"
+    ),
+    "min of a generator": "e = min(rate(k) for k in range(-6, 7))\n",
+    "argmin of a list": "e = np.argmin([rate(k) for k in range(-6, 7)])\n",
+    "numpy's range": (
+        "for k in np.arange(-n, n + 1):\n    best = min(best, rate(k))\n"
+    ),
+}
+
+
+def test_a_best_lag_loop_in_c_fails(tmp_path: Path) -> None:
+    """Refused with the two detectors to call instead."""
+    for i, (name, body) in enumerate(C_LAG.items()):
+        r = _run(tmp_path / str(i), body)
+        assert r.returncode == 1, name + "\n" + r.stdout
+        assert f"[lag] {TEST}:" in r.stdout, name
+        assert "dp_ber_sync()" in r.stdout and "BerMeter.align()" in r.stdout
+
+
+def test_a_best_lag_loop_in_python_fails(tmp_path: Path) -> None:
+    for i, (name, body) in enumerate(PY_LAG.items()):
+        r = _run(tmp_path / str(i), body, rel=PY)
+        assert r.returncode == 1, name + "\n" + r.stdout
+        assert f"[lag] {PY}:1" in r.stdout, name
+
+
+def test_a_loop_that_chooses_no_lag_passes(tmp_path: Path) -> None:
+    """The look-alikes the tree is full of: a worst case, a least that each
+    pass starts again, a signed range that keeps nothing, a real-valued
+    sweep, an unsigned index with no lag in its name, and prose."""
+    c = [
+        _fn(
+            "for (int lag = -8; lag <= 8; lag++)", "  worst = fmax (worst, e);"
+        ),
+        _fn(
+            "for (int lag = -8; lag <= 8; lag++)",
+            "  if (e > worst)",
+            "    worst = e;",
+        ),
+        _fn(
+            "for (int k = -26; k <= 26; k++)",
+            "  {",
+            "    double lo = 1.0;",
+            "    for (int i = 0; i < 4; i++)",
+            "      lo = fmin (lo, e[i]);",
+            "    use (lo);",
+            "  }",
+        ),
+        _fn("for (int k = -26; k <= 26; k++)", "  y[k + 26] = x (k);"),
+        _fn(
+            "for (double f = -0.5; f < 0.5; f += 0.1)",
+            "  best = fmin (best, h (f));",
+        ),
+        _fn("for (int i = 0; i < N; i++)", "  best = fmin (best, e[i]);"),
+        _fn(
+            "/* for (int lag = -8; lag <= 8; lag++)",
+            "     best = fmin (best, e); */",
+        ),
+    ]
+    py = [
+        "for lag in range(-8, 9):\n    worst = max(worst, e(lag))\n",
+        "for k in range(-26, 27):\n    y[k] = x(k)\n",
+        "for i in range(9):\n    best = min(best, e(i))\n",
+        "e = max(rate(k) for k in range(-6, 7))\n",
+        "# for lag in range(-8, 9): best = min(best, e)\n",
+    ]
+    cases = [(b, TEST) for b in c] + [(b, PY) for b in py]
+    for i, (body, rel) in enumerate(cases):
+        r = _run(tmp_path / str(i), body, rel=rel)
+        assert r.returncode == 0, f"case {i}\n{body}\n{r.stdout}"
+        assert "lag 0" in r.stdout
+
+
+def test_a_listed_lag_loop_passes_and_goes_stale(tmp_path: Path) -> None:
+    body = PY_LAG["keeps it with min"]
+    allow = f"lag::{PY}::for k in range(-30, 31): | SAFE: a reason\n"
+    r = _run(tmp_path / "a", body, rel=PY, allow=allow)
+    assert r.returncode == 0, r.stdout
+    r = _run(tmp_path / "b", "x = 1\n", rel=PY, allow=allow)
+    assert r.returncode == 1 and "gone stale" in r.stdout, r.stdout

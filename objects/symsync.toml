@@ -14,6 +14,11 @@ depends_on = [
   { name = "lockdet", link = true },
   { name = "detection", link = true },
   { name = "dp_tlm", link = true },
+  # dp_ber_test.h, tail_ber()'s sync and score: the tests' link only, no
+  # symsync source calls dp_ber_* (doppler#4051).
+  { name = "ber", test_only = true },
+  { name = "ber_meter", test_only = true },
+  { name = "snr", test_only = true },
 ]
 serializable = "true"
 fragment = "generated"

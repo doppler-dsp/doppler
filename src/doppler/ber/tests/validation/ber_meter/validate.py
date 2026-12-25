@@ -175,6 +175,54 @@ def verdicts():
     return rows
 
 
+def tails():
+    """Verdicts on a stream with noise after its last known symbol.
+
+    The receiver that runs on when the signal has ended. Returns, for each
+    order, how many reports are not the one the stream gives without its
+    tail.
+    """
+    rng = np.random.default_rng(41108)
+    out = []
+    for m, es in ((2, 6.0), (4, 10.0), (8, 16.0)):
+        for n in (1000, 3000):
+            moved = 0
+            for _ in range(VERDICTS):
+                truth = symbols(rng, m, 5000)
+                rx = stream(rng, m, es, truth)
+                w = rng.normal(size=(2, n)) * 10 ** (-es / 20) / 2**0.5
+                tail = (w[0] + 1j * w[1]).astype(np.complex64)
+                said = []
+                for y in (rx, np.concatenate([rx, tail])):
+                    met = BerMeter(m=m, target_errors=1)
+                    met.set_truth(truth)
+                    said.append((repr(met.measure(y, es)), met.verdict))
+                moved += said[0] != said[1] or said[1][1] not in (
+                    "ok",
+                    "few_errors",
+                )
+            out.append((m, es, n, moved))
+    return out
+
+
+def tail_table(d: dict) -> None:
+    R.md("### 2.8 Noise after the last known symbol changes nothing")
+    R.md()
+    d["tails"] = tails()
+    R.table(
+        ["", "Es/N0", "tail", "reports that changed"],
+        [
+            [NAMES[m], f"{es:.0f} dB", f"{n} symbols", f"{k} of {VERDICTS}"]
+            for m, es, n, k in d["tails"]
+        ],
+    )
+    R.md(
+        "A stream of 5,000 known symbols, measured alone and with only noise "
+        "after it, as from a receiver that runs on when the signal has ended."
+    )
+    R.md()
+
+
 def resumed():
     """Meters saved after one burst and restored into a new one.
 
@@ -365,6 +413,7 @@ def characterise() -> dict:
     R.md()
     sensitivity(d)
     resume_table(d)
+    tail_table(d)
     return d
 
 
@@ -476,6 +525,12 @@ def limits(d) -> None:
             same == RESUMED and bare == 0,
             f"{NAMES[m]}: a restored meter reports what the saved one does",
         )
+    for m, es, n, k in d["tails"]:
+        R.limit(
+            k == 0,
+            f"{NAMES[m]} at {es:.0f} dB: {n} symbols of noise after the last "
+            "known one leave the report as it was",
+        )
     for m, es, n, w, s, pull, sd_evm, sd_snr in d["verdicts"]:
         if n < 500:
             continue
@@ -528,6 +583,8 @@ def build(write: bool = True) -> Report:
             ["C10", "`marker_place()` finds what can align", "C test"],
             ["C11", "a blob restores the whole report", "C test"],
             ["C12", "how far under theory is impossible", "§2.6, C test"],
+            ["C13", "only known symbols are in a reading", "§2.8, C test"],
+            ["C14", "contents that cannot be are refused", "C test"],
         ],
     )
     d = characterise()

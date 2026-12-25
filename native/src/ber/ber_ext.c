@@ -555,13 +555,13 @@ _bind_ber_lock_window (PyObject *self, PyObject *args, PyObject *kwds)
       = { "flags", "n_flags", "limit", "sustain", "min_frac", NULL };
   PyObject          *flags_obj   = NULL;
   PyObject          *n_flags_obj = NULL;
-  unsigned long long n_flags_raw = 1;
+  unsigned long long n_flags_raw = 0ULL;
   PyObject          *limit_obj   = NULL;
   unsigned long long limit_raw   = 0;
   PyObject          *sustain_obj = NULL;
   unsigned long long sustain_raw = 200;
   double             min_frac    = 0.9;
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|OOOd", _kwlist, &flags_obj,
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "OO|OOd", _kwlist, &flags_obj,
                                     &n_flags_obj, &limit_obj, &sustain_obj,
                                     &min_frac))
     return NULL;
@@ -1121,8 +1121,9 @@ static PyMethodDef ber_module_methods[] = {
     "----------\n"
     "flags : npt.NDArray[np.uint8] | bytes | bytearray | memoryview\n"
     "    The flags one after another, flags_len / n_flags entries each,\n"
-    "    nonzero = up. In Python, a 2-D array with one row a flag.\n"
-    "n_flags : int, default 1\n"
+    "    nonzero = up. In Python, a 2-D array with one row a flag, and its\n"
+    "    row count as n_flags.\n"
+    "n_flags : int\n"
     "    How many flags; 0 selects 1.\n"
     "limit : int, default 0\n"
     "    The last index the window may open at; 0 selects the whole record.\n"

@@ -496,7 +496,7 @@ static PyStructSequence_Field BerMeterObj_measure_fields[] = {
   { "loss_hi", "Its upper limit." },
   { "start", "The start asked for in the last burst." },
   { "lo", "First symbol scored in the last burst." },
-  { "hi", "One past the last." },
+  { "hi", "One past the last, at most the truth's end." },
   { "least", "The fewest symbols that burst needed." },
   { "measured", "Bursts scored." },
   { "refused", "Bursts refused, which the rates leave out." },
@@ -671,7 +671,7 @@ static PyStructSequence_Field BerMeterObj_report_fields[] = {
   { "loss_hi", "Its upper limit." },
   { "start", "The start asked for in the last burst." },
   { "lo", "First symbol scored in the last burst." },
-  { "hi", "One past the last." },
+  { "hi", "One past the last, at most the truth's end." },
   { "least", "The fewest symbols that burst needed." },
   { "measured", "Bursts scored." },
   { "refused", "Bursts refused, which the rates leave out." },
@@ -1565,7 +1565,10 @@ static PyMethodDef BerMeterObj_methods[] = {
     "used VERBATIM: no lag search, no rotation search, no minimisation of\n"
     "any kind over the answer. Symbols covered by a marker occurrence are\n"
     "excluded, as are any whose truth index falls outside the installed\n"
-    "sequence; both land in skipped.\n"
+    "sequence; both land in skipped. The EVM and the blind Es/N0 are read\n"
+    "over the part of the window that the sequence covers, so what a\n"
+    "receiver puts out before the first known symbol or after the last one\n"
+    "does not count against it.\n"
     "\n"
     "Parameters\n"
     "----------\n"

@@ -263,7 +263,7 @@ size_t dp_ber_meter_report_t::hi;
 
 
 
-One past the last. 
+One past the last, at most the truth's end. 
  
 
 

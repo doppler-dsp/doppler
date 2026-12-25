@@ -481,7 +481,7 @@ main (void)
         = dp_ber_meter_measure (w, y, NSYM, 4.0, 0, 0, 0, 0.0);
     DP_CHECK_MSG (r.ok, dp_ber_verdict_why (r.verdict));
     DP_CHECK (w->last.lag == 7 && r.measured == 1 && r.refused == 0);
-    DP_CHECK (r.lo == 456 - 7 && r.hi == NSYM && r.least == 457);
+    DP_CHECK (r.lo == 456 - 7 && r.hi == NSYM - 7 && r.least == 457);
     DP_CHECK (r.ser_lo < r.theory_ser && r.theory_ser < r.ser_hi);
     DP_CHECK (r.loss_lo < 0.0 && 0.0 < r.loss_hi);
     /* The same with no Es/N0: the same rate, and nothing about theory. */
@@ -549,6 +549,42 @@ main (void)
       DP_CHECK (dp_ber_meter_set_state (z, blob) == DP_ERR_INVALID
                 && z->errors == w->errors);
       blob[last] ^= 0x40u;
+      /* Nor are contents no scoring can leave. Each is one field of a blob
+         that is taken as it stands, before and after. */
+      {
+        const double nophase = NAN;
+        uint64_t     nan_bits;
+        memcpy (&nan_bits, &nophase, sizeof nan_bits);
+        const struct
+        {
+          size_t   field; /* which, counted in eight bytes */
+          uint64_t v;
+        } bad[] = {
+          { 0, w->symbols + 1 }, /* errors past the symbols */
+          { 1, w->symbols + 1 }, /* symbols that had no bits */
+          { 2, w->bits + 1 },    /* bit errors past the bits */
+          { 3, 2 * w->bits },    /* the bits of a QPSK meter */
+          { 11, nan_bits },      /* a phase that is none */
+        };
+        DP_REQUIRE (w->armed);
+        dp_ber_meter_get_state (w, blob);
+        for (size_t k = 0; k < sizeof bad / sizeof bad[0]; k++)
+          {
+            uint8_t *at = blob + sizeof (dp_state_hdr_t) + 8 * bad[k].field;
+            uint64_t was;
+            char     msg[64];
+            snprintf (msg, sizeof msg, "field %zu was taken", bad[k].field);
+            DP_REQUIRE (dp_ber_meter_set_state (z, blob) == DP_OK);
+            memcpy (&was, at, sizeof was);
+            memcpy (at, &bad[k].v, sizeof was);
+            DP_CHECK_MSG (dp_ber_meter_set_state (z, blob) == DP_ERR_INVALID
+                              && z->errors == w->errors
+                              && z->symbols == w->symbols && z->bits == w->bits
+                              && z->last.phase == w->last.phase,
+                          msg);
+            memcpy (at, &was, sizeof was);
+          }
+      }
       /* With no truth, neither align() nor measure() guesses at one. */
       dp_ber_meter_state_t *n = dp_ber_meter_create (2, 40, 0.99);
       DP_REQUIRE (n != NULL);
@@ -586,6 +622,48 @@ main (void)
     dp_ber_meter_reset (w);
     q = dp_ber_meter_measure (w, y, NSYM, 20.0, 0, 0, 0, 0.0);
     DP_CHECK (q.errors > 1000);
+
+    /* A receiver that runs on after the signal ends, or that started before
+       it: the noise out there is in no reading. The first 3,000 symbols are
+       known here, and the reports with and without the rest are the same. */
+    {
+      enum
+      {
+        KNOWN = 3000
+      };
+      DP_REQUIRE (NSYM >= 2 * KNOWN);
+      DP_REQUIRE (dp_ber_meter_set_truth (w, t, KNOWN) == 0);
+      bpsk (t, 0, 6.0, 0.0, y);
+      for (size_t i = KNOWN; i < NSYM; i++)
+        y[i] = (float _Complex) (0.5 * dp_cgauss (&st));
+      dp_ber_meter_reset (w);
+      const dp_ber_meter_report_t cut
+          = dp_ber_meter_measure (w, y, KNOWN, 6.0, 0, 0, 0, 0.0);
+      dp_ber_meter_reset (w);
+      q = dp_ber_meter_measure (w, y, NSYM, 6.0, 0, 0, 0, 0.0);
+      DP_CHECK (cut.verdict == DP_BER_VERDICT_FEW_ERRORS
+                || cut.verdict == DP_BER_VERDICT_OK);
+      DP_CHECK_MSG (q.verdict == cut.verdict, dp_ber_verdict_why (q.verdict));
+      DP_CHECK (q.errors == cut.errors && q.symbols == cut.symbols);
+      DP_CHECK (q.evm_db == cut.evm_db && q.snr_db == cut.snr_db);
+      DP_CHECK (q.hi == KNOWN && cut.hi == KNOWN && q.lo == cut.lo);
+
+      /* 100 symbols of noise first: the signal starts at 100, so lag -100. */
+      static float _Complex late[NSYM];
+      for (size_t i = 0; i < 100; i++)
+        late[i] = (float _Complex) (3.0 * dp_cgauss (&st));
+      memcpy (late + 100, y, KNOWN * sizeof *y);
+      DP_REQUIRE (
+          dp_ber_meter_align (w, late, KNOWN + 100, 1000, 256, 0, 200, 0.0));
+      DP_REQUIRE (w->last.lag == -100);
+      dp_ber_meter_reset (w);
+      DP_REQUIRE (
+          dp_ber_meter_align (w, late, KNOWN + 100, 1000, 256, 0, 200, 0.0));
+      dp_ber_meter_score (w, late, KNOWN + 100, 0, SIZE_MAX);
+      const dp_ber_meter_report_t a = dp_ber_meter_report (w, 6.0);
+      DP_CHECK (a.lo == 100 && a.hi == KNOWN + 100);
+      DP_CHECK (a.evm_db == dp_ber_evm_db (y, KNOWN, 0, KNOWN, 2));
+    }
 
     /* A truth with nothing to hold on to. */
     memset (other, 1, sizeof other);

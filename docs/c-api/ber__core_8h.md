@@ -625,7 +625,7 @@ dp_ber_lock_window_t dp_ber_lock_window (
 **Parameters:**
 
 
-* `flags` The flags one after another, `flags_len` / `n_flags` entries each, nonzero = up. In Python, a 2-D array with one row a flag. 
+* `flags` The flags one after another, `flags_len` / `n_flags` entries each, nonzero = up. In Python, a 2-D array with one row a flag, and its row count as `n_flags`. 
 * `flags_len` Entries in all. 
 * `n_flags` How many flags; 0 selects 1. 
 * `limit` The last index the window may open at; 0 selects the whole record. 

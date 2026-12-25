@@ -104,8 +104,9 @@ extern "C"
     size_t refused; /**< measure() calls that scored nothing.           */
     /* the last measure(), for its report */
     size_t start;   /**< Where it was told to start.                    */
-    size_t win_lo;  /**< First symbol the last score() took.            */
-    size_t win_hi;  /**< One past the last.                             */
+    size_t win_lo;  /**< The last score()'s window, where the truth
+                         covers it: its first symbol.                   */
+    size_t win_hi;  /**< One past its last.                             */
     size_t least;   /**< Symbols the last measure() needed.             */
     int    verdict; /**< The last report's, a DP_BER_VERDICT_* value.   */
   } dp_ber_meter_state_t;
@@ -153,7 +154,7 @@ extern "C"
     double loss_hi;    /**< Its upper limit.                             */
     size_t start;      /**< The start asked for in the last burst.       */
     size_t lo;         /**< First symbol scored in the last burst.       */
-    size_t hi;         /**< One past the last.                           */
+    size_t hi;         /**< One past the last, at most the truth's end.  */
     size_t least;      /**< The fewest symbols that burst needed.        */
     size_t measured;   /**< Bursts scored.                               */
     size_t refused;    /**< Bursts refused, which the rates leave out.   */
@@ -373,6 +374,9 @@ extern "C"
    * lag search, no rotation search, no minimisation of any kind over the answer.
    * Symbols covered by a marker occurrence are excluded, as are any whose truth
    * index falls outside the installed sequence; both land in @c skipped.
+   * The EVM and the blind Es/N0 are read over the part of the window that the
+   * sequence covers, so what a receiver puts out before the first known symbol
+   * or after the last one does not count against it.
    *
    * @param state   Must be non-NULL. Without a usable alignment -- before
    *               any align(), or after one that failed (`ok == 0`), unless
@@ -978,8 +982,10 @@ extern "C"
    * @param state  Must be non-NULL.
    * @param blob   Blob written by dp_ber_meter_get_state().
    * @return DP_OK on success, or DP_ERR_INVALID when the envelope (magic,
-   *         version, endianness, size) does not match or a field names no
-   *         verdict or refusal there is; the state is then left untouched.
+   *         version, endianness, size) does not match or the contents cannot
+   *         be: no such verdict or refusal, more errors than symbols or
+   *         bits, bits that are not the symbols' at this `m`, or a usable
+   *         alignment with no finite phase. The state is then left untouched.
    */
   int    dp_ber_meter_set_state (dp_ber_meter_state_t *state, const void *blob);
 

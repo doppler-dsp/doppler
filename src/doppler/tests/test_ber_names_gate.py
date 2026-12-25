@@ -73,6 +73,17 @@ def test_each_way_to_lose_a_name_is_red(tree, path, text, said):
     assert said in done.stderr
 
 
+@pytest.mark.parametrize("value", ["no_marker", "snr_off"])
+def test_a_refusal_or_verdict_the_guide_leaves_out_is_red(tree, value):
+    """The guide had no row for ``no_marker``, and the gate was green."""
+    page = tree / GUIDE
+    text = page.read_text(encoding="utf-8")
+    page.write_text(text.replace(f'`"{value}"`', value), encoding="utf-8")
+    done = run(tree)
+    assert done.returncode == 1
+    assert f'"{value}" is not in' in done.stderr
+
+
 def test_a_name_in_a_comment_is_not_a_function(tree):
     append(tree, HEADER, "/* dp_ber_only_said (x) */\n")
     assert run(tree).returncode == 0

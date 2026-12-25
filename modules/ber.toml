@@ -207,7 +207,9 @@ result_fields = [
 ]
 params = [
     { name = "flags", type = "uint8_t[]" },
-    { name = "n_flags", type = "size_t", default = "1" },
+    # No default: a function's array reaches C flat, so a table with its
+    # number of flags left out would be read as one long flag and answered.
+    { name = "n_flags", type = "size_t" },
     { name = "limit", type = "size_t", default = "0" },
     { name = "sustain", type = "size_t", default = "200" },
     { name = "min_frac", type = "double", default = "0.9" },

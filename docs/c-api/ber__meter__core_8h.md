@@ -1677,7 +1677,7 @@ size_t dp_ber_meter_score (
 
 
 
-Demodulates each symbol in the window under the alignment the last align() detected — its lag and absolute phase — and tallies symbol and Gray-coded bit errors against the installed truth. The alignment is used VERBATIM: no lag search, no rotation search, no minimisation of any kind over the answer. Symbols covered by a marker occurrence are excluded, as are any whose truth index falls outside the installed sequence; both land in `skipped`.
+Demodulates each symbol in the window under the alignment the last align() detected — its lag and absolute phase — and tallies symbol and Gray-coded bit errors against the installed truth. The alignment is used VERBATIM: no lag search, no rotation search, no minimisation of any kind over the answer. Symbols covered by a marker occurrence are excluded, as are any whose truth index falls outside the installed sequence; both land in `skipped`. The EVM and the blind Es/N0 are read over the part of the window that the sequence covers, so what a receiver puts out before the first known symbol or after the last one does not count against it.
 
 
 
@@ -1846,7 +1846,7 @@ Configuration and truth stay as they are on the target. With the same truth inst
 
 **Returns:**
 
-DP\_OK on success, or DP\_ERR\_INVALID when the envelope (magic, version, endianness, size) does not match or a field names no verdict or refusal there is; the state is then left untouched. 
+DP\_OK on success, or DP\_ERR\_INVALID when the envelope (magic, version, endianness, size) does not match or the contents cannot be: no such verdict or refusal, more errors than symbols or bits, bits that are not the symbols' at this `m`, or a usable alignment with no finite phase. The state is then left untouched. 
 
 
 

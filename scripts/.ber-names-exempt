@@ -1,0 +1,18 @@
+# Error-rate names with no Python face, or not in the guide, and why
+# (scripts/check_ber_names.py). A line that is not needed fails.
+dp_ber_align_detect: the kernel under BerMeter.align(), which adds the refusals
+dp_ber_align_why: a sentence for a C caller; Python has align_refusal and the guide's table
+dp_ber_lock_all: ber_lock_window() is both lock functions over one array
+dp_ber_lock_transitions: ber_lock_window() is both lock functions over one array
+dp_ber_marker_place: BerMeter.marker_place() is it, over the installed truth
+dp_ber_meter_create: the constructor
+dp_ber_meter_detect: align() that keeps nothing; only the meter calls it
+dp_ber_meter_set_align: scoring at a lag from outside is what the module prevents
+dp_ber_verdict_why: a sentence for a C caller; Python has verdict and the guide's table
+dp_frame_meter_create: the constructor
+BerMeter.state_bytes: the state interface every object has, in docs/design/state-serialization.md
+BerMeter.set_state: the state interface every object has
+BerMeter.destroy: every object has it, and a with block calls it
+FrameMeter.state_bytes: the state interface every object has
+FrameMeter.set_state: the state interface every object has
+FrameMeter.destroy: every object has it, and a with block calls it

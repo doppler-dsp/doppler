@@ -31,75 +31,77 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-require("scipy")
-from scipy.special import erfc
-
+from doppler.ber import BerMeter, ber_theory_ber
 from doppler.wfm import Synth
 
-EBNO_DB = np.array([0.0, 2.0, 4.0, 6.0, 8.0, 10.0])
-N_SYM = 40_000  # symbols per point (sps=1 -> samples == symbols)
+EBNO_DB = np.array([0.0, 2.0, 4.0, 6.0, 8.0])
+BLOCK = 40_000  # symbols a burst (sps=1 -> samples == symbols)
 SEED = 12345
 
 
-def _q(x: np.ndarray) -> np.ndarray:
-    """Gaussian tail probability ``Q(x) = 0.5 * erfc(x / sqrt(2))``."""
-    return 0.5 * erfc(x / np.sqrt(2.0))
+# --8<-- [start:measure]
+def _measure_ber(kind: str, ebno_db: float):
+    """Bursts of ``kind`` at ``ebno_db`` until 200 symbols were wrong.
 
-
-def _measure_ber(kind: str, ebno_db: float) -> float:
-    """Generate ``kind`` at ``ebno_db``, slice, and return the measured BER.
-
-    The clean (snr=100 dB) re-generation with the same seed is the transmitted
-    constellation; the noisy copy is the receiver input. Bits come straight off
-    the sign of each quadrature (Gray-coded), so the BER needs no explicit bit
-    map.
+    The clean (snr=100 dB) re-generation with the same seed says what was
+    sent; the noisy copy is the receiver's input.
     """
-    common = {
-        "type": kind,
-        "fs": 1.0,
-        "snr_mode": "ebno",
-        "sps": 1,
-        "seed": SEED,
-    }
-    ref = Synth(snr=100.0, **common).steps(N_SYM)
-    rx = Synth(snr=ebno_db, **common).steps(N_SYM)
+    m = {"bpsk": 2, "qpsk": 4}[kind]
+    esn0_db = ebno_db + 10 * np.log10(np.log2(m))
+    met = BerMeter(m=m, target_errors=200)
+    burst = 0
+    while not met.enough:
+        common = {
+            "type": kind,
+            "fs": 1.0,
+            "snr_mode": "ebno",
+            "sps": 1,
+            "seed": SEED + burst,
+        }
+        ref = Synth(snr=100.0, **common).steps(BLOCK)
+        turn = (np.angle(ref) - (np.pi / 4 if m == 4 else 0.0)) * m / 2 / np.pi
+        met.set_truth((np.round(turn) % m).astype(np.uint8))
+        rx = Synth(snr=ebno_db, **common).steps(BLOCK)
+        rep = met.measure(rx, esn0_db=esn0_db)
+        burst += 1
+    return rep, met.verdict
 
-    if kind == "bpsk":
-        tx_bits = ref.real < 0.0
-        rx_bits = rx.real < 0.0
-        return float(np.mean(tx_bits != rx_bits))
-    # QPSK: one Gray bit per quadrature.
-    tx_bits = np.concatenate([ref.real < 0.0, ref.imag < 0.0])
-    rx_bits = np.concatenate([rx.real < 0.0, rx.imag < 0.0])
-    return float(np.mean(tx_bits != rx_bits))
+
+# --8<-- [end:measure]
 
 
 def main() -> None:
-    theory = _q(np.sqrt(2.0 * 10.0 ** (EBNO_DB / 10.0)))
+    fine = np.linspace(EBNO_DB[0], EBNO_DB[-1], 80)
+    theory = np.array([ber_theory_ber(2, 10 ** (e / 10)) for e in fine])
 
     fig, ax = plt.subplots(figsize=(7.5, 5.0))
-    ax.semilogy(EBNO_DB, theory, "k--", label=r"theory  $Q(\sqrt{2E_b/N_0})$")
+    ax.semilogy(fine, theory, "k--", label=r"theory  $Q(\sqrt{2E_b/N_0})$")
 
-    print(f"{'Eb/No':>6} {'scheme':>6} {'measured':>12} {'theory':>12}")
-    for kind, marker in (("bpsk", "o"), ("qpsk", "s")):
-        ber = np.array([_measure_ber(kind, e) for e in EBNO_DB])
-        ax.semilogy(EBNO_DB, ber, marker, label=kind.upper())
-        for e, m, t in zip(EBNO_DB, ber, theory):
-            print(f"{e:6.1f} {kind:>6} {m:12.2e} {t:12.2e}")
-        # The two highest-SNR points should track theory within ~30%
-        # (Monte-Carlo spread at N_SYM symbols); a gross model error would be
-        # orders of magnitude off.
-        hi = ber[-2:] > 0
-        if np.any(hi):
-            ratio = ber[-2:][hi] / theory[-2:][hi]
-            assert np.all((ratio > 0.4) & (ratio < 2.5)), (
-                f"{kind} BER departs from theory: {ratio}"
+    print(f"{'Eb/No':>6} {'scheme':>6} {'measured':>12} {'loss':>9}  verdict")
+    # The two agree, so BPSK is a ring that QPSK's dot sits inside.
+    rings = {
+        "bpsk": {"ms": 12, "mfc": "none", "mew": 1.8, "color": "#2e6f9e"},
+        "qpsk": {"ms": 5, "color": "#c1666b"},
+    }
+    for kind, look in rings.items():
+        ber = []
+        for e in EBNO_DB:
+            rep, verdict = _measure_ber(kind, float(e))
+            ber.append(rep.ber)
+            print(
+                f"{e:6.1f} {kind:>6} {rep.ber:12.2e} {rep.loss_db:+6.2f} dB"
+                f"  {verdict}"
             )
+            # The generator places the noise exactly, so nothing is lost, and
+            # the meter finds nothing wrong with any point.
+            assert verdict == "ok", f"{kind} at {e} dB: {verdict}"
+            assert abs(rep.loss_db) < 0.3, f"{kind} at {e} dB: {rep.loss_db}"
+        ax.semilogy(EBNO_DB, ber, "o", label=kind.upper(), **look)
 
-    ax.set_xlabel("Eb/No (dB)")
+    ax.set_xlabel("$E_b/N_0$ (dB)")
     ax.set_ylabel("bit-error rate")
     ax.set_title("wfmgen BPSK / QPSK — measured BER vs theory")
-    ax.set_ylim(1e-5, 1.0)
+    ax.set_ylim(8e-5, 0.3)
     ax.grid(True, which="both", alpha=0.3)
     ax.legend()
     fig.tight_layout()

@@ -251,9 +251,10 @@ import os
 import re
 import sys
 from collections import defaultdict
-from statistics import NormalDist
 
 import numpy as np
+
+from doppler.ber import ber_loss_db
 
 NAME = re.compile(r"s(\d+)_e(\d+)\.csv$")
 B = 10000
@@ -420,10 +421,7 @@ def ratio_ci(err: list[float], bits: list[float], seed: int) -> tuple:
 
 def loss_db(esn0_db: float, ber: float) -> float:
     """Es/N0 (dB) lost against uncoded BPSK theory at this BER."""
-    if not 0.0 < ber < 0.5:
-        return math.nan
-    q = NormalDist().inv_cdf(1.0 - ber)
-    return esn0_db - 10.0 * math.log10(q * q / 2.0)
+    return ber_loss_db(2, esn0_db, float(ber))
 
 
 def loss_gap_ci(

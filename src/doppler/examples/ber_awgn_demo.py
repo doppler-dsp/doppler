@@ -56,12 +56,12 @@ def measure(m, esn0_db, target_errors=200, max_symbols=8_000_000, seed=1):
     per-quadrature variance `sigma^2`, so `Es/N0 = 1/(2 sigma^2)`.
 
     The transmitted stream is rolled by an unknown lag and spun by an unknown
-    phase, both of which `align()` must recover on its own. That is the point:
-    it DETECTS the alignment by correlating a known marker under a false-alarm
-    gate, rather than searching for the lag and rotation that minimise the
-    error count. A search would be an optimisation over the answer -- it can
-    find a lucky alignment on garbage, and it can miss the true one on a
-    healthy stream and report chance.
+    phase, both of which `measure()` must recover on its own. That is the
+    point: it DETECTS the alignment by correlating a known marker under a
+    false-alarm gate, rather than searching for the lag and rotation that
+    minimise the error count. A search would be an optimisation over the answer
+    -- it can find a lucky alignment on garbage, and it can miss the true one
+    on a healthy stream and report chance.
     """
     rng = np.random.default_rng(seed)
     lag, phase = 9, 0.7  # unknown to the meter
@@ -84,11 +84,9 @@ def measure(m, esn0_db, target_errors=200, max_symbols=8_000_000, seed=1):
         )
 
         meter.set_truth(truth)
-        if not meter.align(rx, t0=300, n_marker=256):
-            continue  # no detection -> contribute nothing, never a guess
-        # Score only AFTER the marker: the symbols that fixed the alignment
-        # must not also be scored, or they flatter the rate.
-        meter.score(rx, lo=300 + 256 - meter.lag, hi=truth.size)
+        # Detects where rx sits, scores past the marker it used, and refuses
+        # the block where it cannot: never a guess.
+        meter.measure(rx)
 
     return meter.ser()
 
@@ -207,7 +205,13 @@ def main(out_path="ber_awgn_demo.png"):
     # target at high SER); fixed-N points blow straight through it.
     ax_prec.axhline(18.3, color="0.35", lw=1.0, ls=":")
     ax_prec.text(
-        2.6, 19.6, "nominal half-width at 200 errors", fontsize=8, color="0.35"
+        20.0,
+        19.6,
+        "nominal half-width\nat 200 errors",
+        fontsize=8,
+        color="0.35",
+        ha="right",
+        va="bottom",
     )
     ax_prec.set_xlabel("$E_s/N_0$ (dB)")
     ax_prec.set_ylabel("half-width of the 99% interval (% of the rate)")
@@ -217,6 +221,7 @@ def main(out_path="ber_awgn_demo.png"):
         fontsize=10,
     )
     ax_prec.set_yscale("log")
+    ax_prec.set_xlim(2.0, 20.4)  # room for the label beside the curves
     ax_prec.grid(alpha=0.3, which="both")
 
     fig.tight_layout()

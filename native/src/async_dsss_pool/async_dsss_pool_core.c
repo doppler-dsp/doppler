@@ -160,7 +160,7 @@ dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
     {
       if (why)
         *why = "n_receivers must be 1 to 16 "
-               "(ASYNC_DSSS_POOL_MAX_RECEIVERS): one receiver a search peak";
+               "(DP_ASYNC_DSSS_POOL_MAX_RECEIVERS): one receiver a search peak";
       return NULL;
     }
   if (threads < 0)

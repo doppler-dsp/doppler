@@ -251,13 +251,13 @@ exp10_is_total (void)
       double g = dp_agc_exp10_ (vs[i]);
       if (!(g >= 0.0))
         {
-          DP_TEST_ERR ("  §15 agc_exp10_(%g) = %g — negative or NaN\n", vs[i],
+          DP_TEST_ERR ("  §15 dp_agc_exp10_(%g) = %g — negative or NaN\n", vs[i],
                        g);
           ok = 0;
         }
       if (!isfinite (g))
         {
-          DP_TEST_ERR ("  §15 agc_exp10_(%g) = %g — not finite\n", vs[i], g);
+          DP_TEST_ERR ("  §15 dp_agc_exp10_(%g) = %g — not finite\n", vs[i], g);
           ok = 0;
         }
     }
@@ -266,7 +266,7 @@ exp10_is_total (void)
   double gn = dp_agc_exp10_ (0.0 / 0.0);
   if (!(gn >= 0.0 && gn <= 1.0))
     {
-      DP_TEST_ERR ("  §15 agc_exp10_(NaN) = %g — did not attenuate\n", gn);
+      DP_TEST_ERR ("  §15 dp_agc_exp10_(NaN) = %g — did not attenuate\n", gn);
       ok = 0;
     }
   /* Saturating must not have cost accuracy inside the working range. The
@@ -276,7 +276,7 @@ exp10_is_total (void)
       double got = dp_agc_exp10_ (v), ref = pow (10.0, v);
       if (!(fabs (got - ref) / ref < 1e-3))
         {
-          DP_TEST_ERR ("  §15 agc_exp10_(%g) rel err %g exceeds 1e-3\n", v,
+          DP_TEST_ERR ("  §15 dp_agc_exp10_(%g) rel err %g exceeds 1e-3\n", v,
                        fabs (got - ref) / ref);
           ok = 0;
           break;
@@ -315,7 +315,7 @@ log10_is_total (void)
       if (!(got == cases[i].want))
         {
           DP_TEST_ERR (
-              "  §16 agc_log10_(%s) = %g, expected the saturated %g\n",
+              "  §16 dp_agc_log10_(%s) = %g, expected the saturated %g\n",
               cases[i].what, got, cases[i].want);
           ok = 0;
         }
@@ -335,7 +335,7 @@ log10_is_total (void)
       double p = pow (10.0, e);
       if (!(fabs (dp_agc_log10_ (p) - log10 (p)) < 1e-3))
         {
-          DP_TEST_ERR ("  §16 agc_log10_(%g) abs err %g exceeds 1e-3\n", p,
+          DP_TEST_ERR ("  §16 dp_agc_log10_(%g) abs err %g exceeds 1e-3\n", p,
                        fabs (dp_agc_log10_ (p) - log10 (p)));
           ok = 0;
           break;

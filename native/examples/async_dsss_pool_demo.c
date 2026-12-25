@@ -414,9 +414,9 @@ main (void)
   int           *held = malloc ((size_t)N_PUSHES * N_RECEIVERS * sizeof *held);
   int *locked = malloc ((size_t)N_PUSHES * N_RECEIVERS * sizeof *locked);
   CHECK (x && noise && sym && held && locked, "the buffers allocate");
-  /* What each emitter's holder gave while it was on the air with symbol lock
-     and symbol timing both up, and the push each symbol came from: at most a
-     symbol and a bit for each it sent. */
+  /* What each emitter's holder gave while it was on the air, from when the
+     receiver was locked, and the push each symbol came from: at most a symbol
+     and a bit for each it sent. */
   float complex *own[N_EM];
   size_t        *own_at[N_EM], own_n[N_EM] = { 0 }, own_cap[N_EM];
   size_t         own_rx[N_EM] = { 0 }; /* the receiver, from 1; 0 is none */
@@ -464,10 +464,9 @@ main (void)
           CHECK (n <= need, "receiver %zu gave %zu symbols past the bound %zu",
                  i, n, need);
           /* An emitter's symbols are those of the first receiver to hold it,
-             from the first push that ends with symbol lock and symbol timing
-             both up until it leaves. Nothing is left out after that, even
-             where a flag drops: a missing piece would read as lost
-             symbols. */
+             from the first push that ends with `locked` up until it leaves.
+             Nothing is left out after that, even where it drops: a missing
+             piece would read as lost symbols. */
           if (k >= 0 && !own_rx[k] && st.locked)
             own_rx[k] = i + 1;
           for (size_t m = 0; m < N_EM; m++)
@@ -530,9 +529,8 @@ main (void)
     }
 
   /* Each emitter's data is its own, read with the sign its own code-only
-     openings gave. It counts from when symbol timing is locked too: a
-     code-only opening has no transitions to time, so symbol lock can come up
-     first. */
+     openings gave. It counts from when the receiver is locked:
+     symbol lock comes up sooner, while the timing is still settling. */
   int            half_turn[N_EM] = { 0 };
   ber_interval_t ber[N_EM]       = { 0 };
   for (size_t k = 0; k < N_EM; k++)

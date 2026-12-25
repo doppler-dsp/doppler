@@ -40,7 +40,7 @@ _Farrow fractional-delay interpolator — linear / parabolic / cubic._ [More...]
 
 | Type | Name |
 | ---: | :--- |
-| enum  | [**farrow\_\_core\_8h\_1a06fc87d81c62e9abb8790b6e5713c55b**](#enum-farrow__core_8h_1a06fc87d81c62e9abb8790b6e5713c55b)  <br>_Interpolator order, passed to_ [_**dp\_farrow\_create()**_](farrow__core_8h.md#function-dp_farrow_create) _/_[_**dp\_farrow\_init()**_](farrow__core_8h.md#function-dp_farrow_init) _._ |
+| enum  | [**farrow\_\_core\_8h\_1adf764cbdea00d65edcd07bb9953ad2b7**](#enum-farrow__core_8h_1adf764cbdea00d65edcd07bb9953ad2b7)  <br>_Interpolator order, passed to_ [_**dp\_farrow\_create()**_](farrow__core_8h.md#function-dp_farrow_create) _/_[_**dp\_farrow\_init()**_](farrow__core_8h.md#function-dp_farrow_init) _._ |
 
 
 
@@ -141,11 +141,11 @@ float _Complex y = dp_farrow_eval(&f, 0.3f);   // x interpolated 0.3 past tap[1]
 
 
 
-### enum farrow\_\_core\_8h\_1a06fc87d81c62e9abb8790b6e5713c55b 
+### enum farrow\_\_core\_8h\_1adf764cbdea00d65edcd07bb9953ad2b7 
 
 _Interpolator order, passed to_ [_**dp\_farrow\_create()**_](farrow__core_8h.md#function-dp_farrow_create) _/_[_**dp\_farrow\_init()**_](farrow__core_8h.md#function-dp_farrow_init) _._
 ```C++
-enum farrow__core_8h_1a06fc87d81c62e9abb8790b6e5713c55b {
+enum farrow__core_8h_1adf764cbdea00d65edcd07bb9953ad2b7 {
     DP_FARROW_LINEAR = 0,
     DP_FARROW_PARABOLIC = 1,
     DP_FARROW_CUBIC = 2

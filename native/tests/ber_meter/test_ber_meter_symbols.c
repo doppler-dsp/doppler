@@ -29,6 +29,7 @@ const jm_any_fn jm_bound_symbols_ber_meter[] = {
     (jm_any_fn)dp_ber_meter_set_truth,
     (jm_any_fn)dp_ber_meter_align,
     (jm_any_fn)dp_ber_meter_score,
+    (jm_any_fn)dp_ber_meter_marker_place,
     (jm_any_fn)dp_ber_meter_get_enough,
     (jm_any_fn)dp_ber_meter_interval,
     (jm_any_fn)dp_ber_meter_ser,

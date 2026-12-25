@@ -8,6 +8,7 @@
 #include "doppler/ber/ber_core.h"
 #include "doppler/detection/detection_core.h"
 #include "doppler/mpsk/mpsk_core.h"
+#include "doppler/snr/snr_core.h"
 #include <limits.h>
 #include <math.h>
 #include <string.h>
@@ -134,6 +135,7 @@ dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
   a.runner_db      = 0.0;
   a.occurrences = a.slips = 0;
   a.saturated = a.ok = 0;
+  a.refusal          = DP_BER_REFUSAL_TOO_SHORT;
 
   if (!rx || !truth)
     return a;
@@ -226,7 +228,10 @@ dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
       double floor_pk = sum / (double)cnt;
       size_t K        = occ[best] ? occ[best] : 1;
       if (floor_pk <= 0.0)
-        return a;
+        {
+          a.refusal = DP_BER_REFUSAL_NOT_DETECTED; /* nothing received */
+          return a;
+        }
       /* Normalize to the unit-variance-per-quadrature convention of the
          detection module: R^2 = sum_k |C_k|^2 / (sigma^2/2), with sigma^2
          the floor just measured. Its null is align_threshold()'s. */
@@ -273,8 +278,227 @@ dp_ber_align_detect (const float _Complex *rx, size_t rx_len,
       }
   }
 
-  a.ok = (a.stat >= a.threshold) && !a.saturated && (a.runner_db >= 3.0);
+  /* Detection first: where a peak that did not stand out lies says nothing. */
+  a.refusal = !(a.stat >= a.threshold) ? DP_BER_REFUSAL_NOT_DETECTED
+              : a.saturated            ? DP_BER_REFUSAL_AT_EDGE
+              : !(a.runner_db >= 3.0)  ? DP_BER_REFUSAL_AMBIGUOUS
+                                       : DP_BER_REFUSAL_NONE;
+  a.ok      = a.refusal == DP_BER_REFUSAL_NONE;
   return a;
+}
+
+const char *
+dp_ber_align_why (int refusal)
+{
+  switch (refusal)
+    {
+    case DP_BER_REFUSAL_NONE:
+      return "aligned";
+    case DP_BER_REFUSAL_TOO_SHORT:
+      return "too little to judge a peak by: a longer record or marker, or "
+             "a wider lag search";
+    case DP_BER_REFUSAL_NOT_DETECTED:
+      return "no marker detection: raise the marker length or Es/N0";
+    case DP_BER_REFUSAL_AT_EDGE:
+      return "peak on the edge of the lag search";
+    case DP_BER_REFUSAL_AMBIGUOUS:
+      return "ambiguous peak: a runner-up lag is within 3 dB";
+    default:
+      return "no alignment tried";
+    }
+}
+
+/* The placement's guard, derived.
+   A clean replay that aligns at lag 0 is not enough (doppler#3131: a
+   marker the old guard accepted refused a link with 256 of 256 decisions
+   right, 0.63 dB short). The detector's CFAR floor is the mean off-peak
+   correlation power over the lags it searches, `[-span, span]`, and those
+   are offsets from the TRUE lag, which the placement does not know: with
+   the link at lag L, the floor averages the truth's own correlation
+   `|R(d)|^2` over `d` in `[-span - L, span - L]` (less the detector's
+   +-3 guard), and a stretch next to a constant run lifts it by a
+   different amount for every L. So the guard computes `R(d)` once over
+   `d` in `[-2 span, 2 span]` (the truth against itself: a property of
+   the truth, not a second detector) and takes the WORST L in the span:
+
+       floor_L  = mean |R(d)|^2 over that window   + n s2
+       a_lo     = n - Q^-1(pfa) sqrt (n s2 / 2)
+       stat_L   = sqrt (2 a_lo^2 / floor_L)        >= the threshold
+
+   with `n s2` the received noise each lag's power gains, and the peak
+   taken at its low quantile `a_lo`: amplitude `n` (unit symbols against
+   themselves) less `Q^-1(pfa)` noise sigmas, `sqrt (n s2 / 2)` a
+   quadrature, so a correct marker is missed no more often than a wrong
+   one is taken. A true lag whose window holds fewer than the detector's
+   8 usable lags (the end of a record) is skipped: the detector itself
+   refuses there, whatever the stretch. The noise is measured, not
+   stated: the blind M2M4 estimate (dp_snr_m2m4_db()) of rx
+   over the symbols the marker can land on, `[t - span, t + n + span)`,
+   gives the output noise relative to the symbol power,
+   `s2 = 10^(-snr/10)`, which needs neither phase nor lag and includes the
+   receiver's implementation loss a channel Es/N0 would leave out. The
+   runner-up is the detector's other gate: at each true lag, the largest
+   off-peak `|R(d)|` in its window plus the largest of the lags' noise
+   terms, `sqrt (n s2 ln L)` over L lags, must stay 3 dB under `a_lo`.
+   Every term is the truth's or the window's; nothing is fitted. The
+   threshold is the detector's own, read from the clean replay's call. */
+
+/* dp_ber_marker_place()'s guard for one candidate start @p t: whether the
+   sync, on symbols carrying the marker at ANY true lag in +-span and with
+   the window's measured noise, clears its threshold and its 3 dB runner
+   gate. The geometry is the detector's (dp_ber_align_detect()): search
+   lag l reads rx[t - l], which carries truth[t - l + L] for true lag L,
+   so the truth's offset from the marker is d = L - l, and a lag is used
+   only where both records hold it. r2 is scratch for 4 span + 1 powers.
+   The derivation is above. */
+static int
+marker_holds (const uint8_t *truth, size_t n_truth, const float _Complex *rx,
+              size_t n_rx, int m, size_t t, size_t n, size_t span, double pfa,
+              double threshold, double *r2)
+{
+  const long   s2s = 2 * (long)span;
+  const double nn  = (double)n;
+  /* The truth against itself at offset d, |sum_j e^{j(th[t+j+d]-th[t+j])}|^2;
+     -1 where the shifted marker leaves the truth. */
+  for (long d = -s2s; d <= s2s; d++)
+    {
+      if ((long)t + d < 0 || (size_t)((long)t + d) + n > n_truth)
+        {
+          r2[d + s2s] = -1.0;
+          continue;
+        }
+      double cr = 0.0, ci = 0.0;
+      for (size_t j = 0; j < n; j++)
+        {
+          const double dth = 2.0 * M_PI
+                             * ((double)truth[(size_t)((long)t + d) + j]
+                                - (double)truth[t + j])
+                             / (double)m;
+          cr += cos (dth);
+          ci += sin (dth);
+        }
+      r2[d + s2s] = cr * cr + ci * ci;
+    }
+  /* The output noise over the symbols the marker can land on, relative to
+     the symbol power. */
+  const size_t n_rec = rx ? n_rx : n_truth;
+  double       s2    = 0.0;
+  if (rx)
+    {
+      const size_t lo = t > span ? t - span : 0;
+      size_t       hi = t + n + span;
+      hi              = hi < n_rx ? hi : n_rx;
+      if (hi < lo + 20)
+        return 0; /* too few symbols to read a noise from */
+      s2 = pow (10.0, -dp_snr_m2m4_db (rx + lo, hi - lo) / 10.0);
+    }
+  /* The peak, at its low quantile: amplitude n, less k noise sigmas
+     (sqrt (n s2 / 2) a quadrature), k at the sync's own Pfa -- a correct
+     marker missed no more often than a wrong one is taken. */
+  const double a_lo = nn - dp_det_q_inv (pfa) * sqrt (nn * s2 / 2.0);
+  if (!(a_lo > 0.0))
+    return 0;
+  const double pk  = a_lo * a_lo;
+  const double wn  = sqrt (nn * s2 * log (2.0 * (double)span + 1.0));
+  int          any = 0;
+  for (long L = -(long)span; L <= (long)span; L++)
+    {
+      double sum = 0.0, rmax = 0.0;
+      size_t cnt = 0;
+      for (long l = -(long)span; l <= (long)span; l++)
+        {
+          const long b = (long)t - l, d = L - l;
+          if (labs (l - L) <= 3 || b < 0 || (size_t)b + n > n_rec
+              || r2[d + s2s] < 0.0)
+            continue;
+          sum += r2[d + s2s];
+          rmax = r2[d + s2s] > rmax ? r2[d + s2s] : rmax;
+          cnt++;
+        }
+      /* A lag whose window the records cannot fill is one the detector
+         refuses at any stretch (cnt < 8, as dp_ber_align_detect()). */
+      if (cnt < 8)
+        continue;
+      any             = 1;
+      const double fl = sum / (double)cnt + nn * s2;
+      const double rn = sqrt (rmax) + wn;
+      if (sqrt (2.0 * pk / fl) < threshold
+          || (rn > 0.0 && 10.0 * log10 (pk / (rn * rn)) < 3.0))
+        return 0;
+    }
+  return any;
+}
+
+size_t
+dp_ber_marker_place (const uint8_t *truth, size_t n_truth,
+                     const float _Complex *rx, size_t n_rx, int m, size_t t,
+                     size_t n_marker, int lag_span, double pfa, int dir)
+{
+  const size_t n = n_marker ? n_marker : DP_BER_SYNC_SYMS;
+  if (lag_span <= 0)
+    lag_span = DP_BER_LAG_SPAN;
+  if (2 * lag_span + 1 > DP_BER_MAX_LAGS)
+    lag_span = (DP_BER_MAX_LAGS - 1) / 2;
+  if (!(pfa > 0.0) || pfa >= 1.0)
+    pfa = DP_BER_SYNC_PFA;
+  const size_t    span = (size_t)lag_span;
+  const size_t    step = n / 2 ? n / 2 : 1;
+  float _Complex *rep  = dp_xmalloc ((n + 2 * span) * sizeof *rep);
+  double         *r2   = dp_xmalloc ((4 * span + 1) * sizeof *r2);
+  size_t          out  = SIZE_MAX;
+  for (;;)
+    {
+      if (t + n > n_truth)
+        {
+          /* Past the end: only a step back can bring the marker inside. */
+          if (dir >= 0 || n > n_truth)
+            break;
+          t = n_truth - n;
+          continue;
+        }
+      /* The replay is the truth that exists around the marker, up to a
+         span either side: the detector needs no more than the record
+         holds, and neither does this. */
+      const size_t a = t > span ? t - span : 0;
+      const size_t b = t + n + span < n_truth ? t + n + span : n_truth;
+      const size_t w = b - a;
+      for (size_t i = 0; i < w; i++)
+        rep[i] = cexpf (
+            I * (float)(2.0 * M_PI * truth[a + i] / m + dp_mpsk_phi0 (m)));
+      dp_ber_align_t al = dp_ber_align_detect (rep, w, truth + a, w, m, t - a,
+                                               n, 0, lag_span, pfa);
+      if (al.ok && al.lag == 0
+          && marker_holds (truth, n_truth, rx, n_rx, m, t, n, span, pfa,
+                           al.threshold, r2))
+        {
+          out = t;
+          break;
+        }
+      if (dir < 0)
+        {
+          if (t < step)
+            break;
+          t -= step;
+        }
+      else
+        t += step;
+    }
+  free (rep);
+  free (r2);
+  return out;
+}
+
+int64_t
+dp_ber_meter_marker_place (const dp_ber_meter_state_t *s,
+                           const float _Complex *rx, size_t rx_len, size_t t0,
+                           size_t n_marker, int lag_span, double pfa)
+{
+  if (!s->truth)
+    return -1;
+  const size_t at
+      = dp_ber_marker_place (s->truth, s->truth_len, rx_len ? rx : NULL,
+                             rx_len, s->m, t0, n_marker, lag_span, pfa, 1);
+  return at == SIZE_MAX ? -1 : (int64_t)at;
 }
 
 dp_ber_align_t

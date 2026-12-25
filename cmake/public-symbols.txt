@@ -280,6 +280,7 @@ dp_awgn_set_amplitude function
 dp_awgn_set_state function
 dp_awgn_state_bytes function
 dp_ber_align_detect function
+dp_ber_align_why function
 dp_ber_confidence function
 dp_ber_esn0_db_for_ser function
 dp_ber_evm_db function
@@ -290,6 +291,7 @@ dp_ber_lock_symbol function
 dp_ber_lock_transitions function
 dp_ber_lock_window function
 dp_ber_loss_db function
+dp_ber_marker_place function
 dp_ber_meter_align function
 dp_ber_meter_ber function
 dp_ber_meter_create function
@@ -316,6 +318,7 @@ dp_ber_meter_get_symbols function
 dp_ber_meter_get_target_errors function
 dp_ber_meter_interval function
 dp_ber_meter_loss function
+dp_ber_meter_marker_place function
 dp_ber_meter_reset function
 dp_ber_meter_score function
 dp_ber_meter_ser function

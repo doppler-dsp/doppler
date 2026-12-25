@@ -41,6 +41,7 @@ _Where the recovered stream sits against truth, and how sure._
 |  size\_t | [**occurrences**](#variable-occurrences)  <br> |
 |  int | [**ok**](#variable-ok)  <br> |
 |  double | [**phase**](#variable-phase)  <br> |
+|  int | [**refusal**](#variable-refusal)  <br> |
 |  double | [**runner\_db**](#variable-runner_db)  <br> |
 |  int | [**saturated**](#variable-saturated)  <br> |
 |  size\_t | [**slips**](#variable-slips)  <br> |
@@ -176,6 +177,24 @@ double dp_ber_align_t::phase;
 
 
 Absolute residual constellation rotation. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable refusal 
+
+```C++
+int dp_ber_align_t::refusal;
+```
+
+
+
+Why not, a DP\_BER\_REFUSAL\_\* value. 
  
 
 

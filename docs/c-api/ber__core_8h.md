@@ -39,6 +39,11 @@ _Error-rate measurement: settled windows, detected alignment, and an exact confi
 | struct | [**dp\_ber\_loss\_t**](structdp__ber__loss__t.md) <br>_Es/N0 lost against the coherent bound, with its interval._  |
 
 
+## Public Types
+
+| Type | Name |
+| ---: | :--- |
+| enum  | [**ber\_\_core\_8h\_1a06fc87d81c62e9abb8790b6e5713c55b**](#enum-ber__core_8h_1a06fc87d81c62e9abb8790b6e5713c55b)  <br>_Why an alignment was refused:_ [_**dp\_ber\_align\_t**_](structdp__ber__align__t.md) _'s_`refusal` _, and by name in Python,_`BerMeter.align_refusal` _._ |
 
 
 
@@ -151,6 +156,29 @@ Nothing numeric is invented here. The confidence interval is the exact Gamma/chi
 
 
     
+## Public Types Documentation
+
+
+
+
+### enum ber\_\_core\_8h\_1a06fc87d81c62e9abb8790b6e5713c55b 
+
+_Why an alignment was refused:_ [_**dp\_ber\_align\_t**_](structdp__ber__align__t.md) _'s_`refusal` _, and by name in Python,_`BerMeter.align_refusal` _._
+```C++
+enum ber__core_8h_1a06fc87d81c62e9abb8790b6e5713c55b {
+    DP_BER_REFUSAL_UNTRIED = 0,
+    DP_BER_REFUSAL_NONE = 1,
+    DP_BER_REFUSAL_TOO_SHORT = 2,
+    DP_BER_REFUSAL_NOT_DETECTED = 3,
+    DP_BER_REFUSAL_AT_EDGE = 4,
+    DP_BER_REFUSAL_AMBIGUOUS = 5
+};
+```
+
+
+
+
+<hr>
 ## Public Functions Documentation
 
 

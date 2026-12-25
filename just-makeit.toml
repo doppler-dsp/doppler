@@ -153,6 +153,18 @@ name = "rc_pulse"
 values = ["iandd", "rrc", "none"]
 enumerators = ["DP_RC_PULSE_IANDD", "DP_RC_PULSE_RRC", "DP_RC_PULSE_NONE"]
 
+# Why BerMeter.align() refused (ber_core.h, `SSOT: enum=ber_align_refusal`).
+[[enum]]
+name = "ber_align_refusal"
+values = [
+  "untried", "none", "too_short", "not_detected", "at_edge", "ambiguous",
+]
+enumerators = [
+  "DP_BER_REFUSAL_UNTRIED", "DP_BER_REFUSAL_NONE",
+  "DP_BER_REFUSAL_TOO_SHORT", "DP_BER_REFUSAL_NOT_DETECTED",
+  "DP_BER_REFUSAL_AT_EDGE", "DP_BER_REFUSAL_AMBIGUOUS",
+]
+
 # PSD's window, by name (psd_core.h, `SSOT: enum=psd_window`). The Spectrogram
 # takes the same index, because PSD's kernel (dp_psd_kernel_init) is the one
 # owner of it; HANN is 0, so a zeroed configuration is Hann. Bound by name (gh-1450), so the

@@ -53,6 +53,7 @@ target_link_libraries(test_dsss_receiver_core
     ber_core
     ber_meter_core
     detection_core
+    snr_core
     correlator_core
     fft2d_core
     fft_core
@@ -81,7 +82,6 @@ target_link_libraries(test_dsss_receiver_core
     farrow_core
     timing_est_core
     pn_core
-    snr_core
     ${JM_MATH_LIBRARY})
 target_include_directories(test_dsss_receiver_core
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
@@ -97,6 +97,7 @@ target_link_libraries(bench_dsss_receiver_core
     ber_core
     ber_meter_core
     detection_core
+    snr_core
     correlator_core
     fft2d_core
     fft_core
@@ -125,7 +126,6 @@ target_link_libraries(bench_dsss_receiver_core
     farrow_core
     timing_est_core
     pn_core
-    snr_core
     ${JM_MATH_LIBRARY})
 target_include_directories(
   bench_dsss_receiver_core PRIVATE ${CMAKE_SOURCE_DIR}/native/inc

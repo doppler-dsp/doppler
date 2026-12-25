@@ -17,6 +17,7 @@ target_link_libraries(ber PRIVATE
     ber_meter_core
     frame_meter_core
     detection_core
+    snr_core
     Python3::NumPy)
 target_include_directories(ber PRIVATE ${CMAKE_SOURCE_DIR}/native/inc)
 set_target_properties(ber PROPERTIES

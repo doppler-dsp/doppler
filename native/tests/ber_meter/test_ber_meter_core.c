@@ -37,7 +37,11 @@
  *      At m = 2 the null is rank-one (doppler#2496), and BPSK still finds a
  *      planted alignment at low Es/N0 under the higher threshold.
  *      It is the rate asked for at every window, the floor being estimated
- *      from the lags the window leaves (doppler#3568).
+ *      from the lags the window leaves (doppler#3568);
+ *   9. a refusal says why, one name for each check that refused, and none
+ *      for an alignment that held;
+ *  10. marker_place() moves a marker off data that cannot fix an alignment,
+ *      leaves one that can, and answers -1 where nothing further on can.
  */
 #include "doppler/ber_meter/ber_meter_core.h"
 
@@ -333,6 +337,95 @@ main (void)
     snprintf (msg, sizeof msg, "BPSK at 1.4 dB: ok=%d lag=%d margin %.1f dB",
               a.ok, a.lag, a.margin_db);
     DP_REQUIRE_MSG (a.ok && a.lag == 0 && a.margin_db > 3.0, msg);
+  }
+
+  /* ── 9. a refusal names the check that refused. Each case trips one and
+     clears the others, so a name given for the wrong reason is seen; the
+     first case is not refused at all. ─────────────────────────────────── */
+  {
+    static uint8_t rep[NSYM];
+    static float _Complex y[NSYM];
+    /* A marker that comes back whole 40 symbols later: two equal peaks. */
+    for (size_t i = 0; i < NSYM; i++)
+      rep[i]
+          = i >= 1000 && i < 1296 ? truth[1000 + (i - 1000) % 40] : truth[i];
+    for (size_t i = 0; i < NSYM; i++)
+      y[i] = cexpf (I * (float)(2.0 * M_PI * rep[i] / M + M_PI / M));
+    dp_ber_meter_state_t *w = dp_ber_meter_create (M, 200, 0.99);
+    DP_REQUIRE (w != NULL);
+    DP_CHECK (w->last.refusal == DP_BER_REFUSAL_UNTRIED);
+    dp_ber_meter_destroy (w);
+
+    build (5, 0.0, 0.1);
+    static uint8_t other[NSYM];
+    for (size_t i = 0; i < NSYM; i++)
+      other[i] = (uint8_t)(dp_uni (&st) * M);
+    const struct
+    {
+      const float _Complex *x;
+      const uint8_t        *t;
+      size_t                n_marker;
+      int                   span, want;
+    } c[] = {
+      { rx, truth, 256, 200, DP_BER_REFUSAL_NONE },
+      { rx, truth, 4, 200, DP_BER_REFUSAL_TOO_SHORT }, /* marker */
+      { rx, truth, 256, 5, DP_BER_REFUSAL_TOO_SHORT }, /* lags   */
+      { rx, other, 256, 200, DP_BER_REFUSAL_NOT_DETECTED },
+      { rx, truth, 256, 5 + 3, DP_BER_REFUSAL_NONE },
+      { y, rep, 256, 200, DP_BER_REFUSAL_AMBIGUOUS },
+    };
+    for (size_t k = 0; k < sizeof c / sizeof c[0]; k++)
+      {
+        dp_ber_align_t a
+            = dp_ber_align_detect (c[k].x, NSYM, c[k].t, NSYM, M, 1000,
+                                   c[k].n_marker, 0, c[k].span, 0.0);
+        char msg[160];
+        snprintf (msg, sizeof msg, "case %zu: refusal %d (%s), wanted %d", k,
+                  a.refusal, dp_ber_align_why (a.refusal), c[k].want);
+        DP_CHECK_MSG (a.refusal == c[k].want, msg);
+        DP_CHECK_MSG (a.ok == (c[k].want == DP_BER_REFUSAL_NONE), msg);
+      }
+    /* The peak on the last lag searched: +-8 around a true lag of 8. */
+    build (8, 0.0, 0.1);
+    dp_ber_align_t e
+        = dp_ber_align_detect (rx, NSYM, truth, NSYM, M, 1000, 256, 0, 8, 0.0);
+    DP_CHECK (e.refusal == DP_BER_REFUSAL_AT_EDGE && !e.ok);
+    /* Five sentences, no two alike. */
+    for (int i = DP_BER_REFUSAL_UNTRIED; i <= DP_BER_REFUSAL_AMBIGUOUS; i++)
+      for (int j = 0; j < i; j++)
+        DP_CHECK (strcmp (dp_ber_align_why (i), dp_ber_align_why (j)) != 0);
+  }
+
+  /* ── 10. where a marker can go. The first 1000 symbols are all alike. The
+     placement itself, noise and all, is pinned in test_dp_ber.c. ───────── */
+  {
+    static uint8_t idle[NSYM];
+    static float _Complex y[NSYM];
+    for (size_t i = 0; i < NSYM; i++)
+      {
+        idle[i] = i < 1000 ? 1 : truth[i];
+        y[i]    = cexpf (I * (float)(2.0 * M_PI * idle[i] / M + M_PI / M))
+                  + (float _Complex) (0.1 * dp_cgauss (&st));
+      }
+    dp_ber_meter_state_t *w = dp_ber_meter_create (M, 200, 0.99);
+    DP_REQUIRE (w != NULL);
+    /* No truth yet, so nowhere. */
+    DP_CHECK (dp_ber_meter_marker_place (w, y, NSYM, 0, 0, 0, 0.0) == -1);
+    DP_REQUIRE (dp_ber_meter_set_truth (w, idle, NSYM) == 0);
+    DP_CHECK (!dp_ber_meter_align (w, y, NSYM, 0, 0, 0, 0, 0.0));
+    const int64_t at = dp_ber_meter_marker_place (w, y, NSYM, 0, 0, 0, 0.0);
+    DP_REQUIRE (at > 0);
+    DP_CHECK (dp_ber_meter_align (w, y, NSYM, (size_t)at, 0, 0, 0, 0.0));
+    DP_CHECK (w->last.lag == 0);
+    /* One that can already is left where it is. */
+    DP_CHECK (dp_ber_meter_marker_place (w, y, NSYM, 3000, 0, 0, 0.0) == 3000);
+    /* Nothing past the end, and nothing on a truth that is all alike. */
+    DP_CHECK (dp_ber_meter_marker_place (w, y, NSYM, NSYM - 10, 0, 0, 0.0)
+              == -1);
+    memset (idle, 1, sizeof idle);
+    DP_REQUIRE (dp_ber_meter_set_truth (w, idle, NSYM) == 0);
+    DP_CHECK (dp_ber_meter_marker_place (w, y, NSYM, 0, 0, 0, 0.0) == -1);
+    dp_ber_meter_destroy (w);
   }
 
   /* loss(): the rate and both limits, each through the theory curve, at the

@@ -95,6 +95,24 @@ BerMeterObj_reset (BerMeterObject *self, PyObject *Py_UNUSED (ignored))
   Py_RETURN_NONE;
 }
 
+/* String-enum tables — order is the C int (the [[enum]] SSOT). */
+static const char *const _enum_8_BerMeter_ber_align_refusal[] = {
+  "untried", "none", "too_short", "not_detected", "at_edge", "ambiguous", NULL,
+};
+static const int _enumval_8_BerMeter_ber_align_refusal[] = {
+  DP_BER_REFUSAL_UNTRIED,   DP_BER_REFUSAL_NONE,
+  DP_BER_REFUSAL_TOO_SHORT, DP_BER_REFUSAL_NOT_DETECTED,
+  DP_BER_REFUSAL_AT_EDGE,   DP_BER_REFUSAL_AMBIGUOUS,
+};
+static inline const char *
+_enumstr_8_BerMeter_ber_align_refusal (long v)
+{
+  for (int j = 0; j < 6; j++)
+    if (_enumval_8_BerMeter_ber_align_refusal[j] == v)
+      return _enum_8_BerMeter_ber_align_refusal[j];
+  return NULL;
+}
+
 static PyObject *
 BerMeterObj_set_truth (BerMeterObject *self, PyObject *args, PyObject *kwds)
 {
@@ -433,6 +451,94 @@ BerMeterObj_ber (BerMeterObject *self, PyObject *Py_UNUSED (ignored))
   PyStructSequence_SET_ITEM (
       _o, 6, PyLong_FromUnsignedLongLong ((unsigned long long)_r.symbols));
   return _o;
+}
+
+static PyObject *
+BerMeterObj_marker_place (BerMeterObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "rx", "t0", "n_marker", "lag_span", "pfa", NULL };
+  PyObject    *rx_obj    = NULL;
+  PyObject    *t0_obj    = NULL;
+  unsigned long long t0_raw       = 0;
+  PyObject          *n_marker_obj = NULL;
+  unsigned long long n_marker_raw = 0;
+  int                lag_span     = 0;
+  double             pfa          = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|OOid", _kwlist, &rx_obj,
+                                    &t0_obj, &n_marker_obj, &lag_span, &pfa))
+    return NULL;
+  if (t0_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (t0_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      t0_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((t0_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || t0_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "t0: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t t0 = (size_t)t0_raw;
+  if (n_marker_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (n_marker_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      n_marker_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((n_marker_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || n_marker_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "n_marker: %S is out of range for size_t [0, %llu]",
+                        _ix, (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t         n_marker = (size_t)n_marker_raw;
+  PyArrayObject *rx_arr
+      = jm_array_arg (rx_obj, NPY_COMPLEX64, NPY_ARRAY_C_CONTIGUOUS, "rx");
+  if (!rx_arr)
+    {
+      return NULL;
+    }
+  const float _Complex *rx     = (const float _Complex *)PyArray_DATA (rx_arr);
+  size_t                rx_len = (size_t)PyArray_SIZE (rx_arr);
+  if (!self->handle)
+    {
+      Py_DECREF (rx_arr);
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  /* nogil: GIL released across the pure-C kernel. Two calls on
+   * one object may run at once only if its kernel allows it; a
+   * teardown waits for a running call (gh-2272). */
+  int64_t y;
+  void   *_jm_h = self->handle;
+  jm_inflight_enter (&self->_jm_inflight);
+  Py_BEGIN_ALLOW_THREADS
+    y = dp_ber_meter_marker_place (_jm_h, rx, rx_len, t0, n_marker, lag_span,
+                                   pfa);
+  Py_END_ALLOW_THREADS
+  jm_inflight_leave (&self->_jm_inflight);
+  Py_DECREF (rx_arr);
+  return PyLong_FromLongLong ((long long)y);
 }
 
 static PyStructSequence_Field BerMeterObj_interval_fields[] = {
@@ -835,6 +941,28 @@ BerMeter_getprop_align_ok (BerMeterObject *self, void *Py_UNUSED (closure))
     }
   return PyLong_FromLong ((long)dp_ber_meter_get_align_ok (self->handle));
 }
+static PyObject *
+BerMeter_getprop_align_refusal (BerMeterObject *self,
+                                void           *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  long        _v = (long)(self->handle->last.refusal);
+  const char *_s = _enumstr_8_BerMeter_ber_align_refusal (_v);
+  if (!_s)
+    {
+      PyErr_Format (
+          PyExc_ValueError,
+          "align_refusal holds ber_align_refusal value %ld, which is none of"
+          " its choices",
+          _v);
+      return NULL;
+    }
+  return PyUnicode_FromString (_s);
+}
 
 static PyGetSetDef BerMeter_getset[] = {
   { "errors", (getter)BerMeter_getprop_errors, NULL,
@@ -896,6 +1024,13 @@ static PyGetSetDef BerMeter_getset[] = {
   { "align_ok", (getter)BerMeter_getprop_align_ok, NULL,
     "True when the last align() was detected, unambiguous and unsaturated. "
     "score() is meaningless unless this is True.\n",
+    NULL },
+  { "align_refusal", (getter)BerMeter_getprop_align_refusal, NULL,
+    "Why the last align() was refused, by name: \"none\" when it was not, "
+    "\"too_short\" (a longer record or marker, or a wider lag_span), "
+    "\"not_detected\" (a longer marker, or more Es/N0), \"at_edge\" (a wider "
+    "lag_span), \"ambiguous\" (the marker repeats itself: marker_place() "
+    "finds a better one), or \"untried\" before any.\n",
     NULL },
   { NULL, NULL, NULL, NULL, NULL }
 };
@@ -1206,6 +1341,52 @@ static PyMethodDef BerMeterObj_methods[] = {
     "(24, 1472)\n"
     ">>> round(r.lo, 4)\n"
     "0.009\n" },
+  { "marker_place", (PyCFunction)(void *)BerMeterObj_marker_place,
+    METH_VARARGS | METH_KEYWORDS,
+    "marker_place(rx, t0, n_marker, lag_span, pfa) -> int\n"
+    "\n"
+    "The first stretch of the truth, from t0 on, that can fix an\n"
+    "alignment: where to put align()'s marker.\n"
+    "\n"
+    "Data that repeats, such as an idle pattern or a preamble of ones, looks\n"
+    "the same at many lags, so a marker on it is refused at any Es/N0. This\n"
+    "steps over such stretches. dp_ber_marker_place() on the installed\n"
+    "truth.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "rx : npt.NDArray[np.complex64]\n"
+    "    The burst to be aligned; its own noise is what the marker has to\n"
+    "    stand out of.\n"
+    "t0 : int, default 0\n"
+    "    The preferred start.\n"
+    "n_marker : int, default 0\n"
+    "    Marker length; 0 selects 256.\n"
+    "lag_span : int, default 0\n"
+    "    Lags searched either side; 0 selects 200.\n"
+    "pfa : float, default 0.0\n"
+    "    False-alarm probability of the search; 0 selects 1e-6.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "int\n"
+    "    The marker start to hand to align() as `t0`, or -1 when no stretch\n"
+    "    from there on can fix an alignment.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ber import BerMeter\n"
+    ">>> rng = np.random.default_rng(0)\n"
+    ">>> truth = rng.integers(0, 2, size=4000).astype(np.uint8)\n"
+    ">>> truth[:1000] = 1                    # an idle pattern first\n"
+    ">>> rx = (1.0 - 2.0 * truth).astype(np.complex64)\n"
+    ">>> met = BerMeter(m=2)\n"
+    ">>> met.set_truth(truth)\n"
+    ">>> met.align(rx), met.align_refusal    # on the idle pattern\n"
+    "(0, 'not_detected')\n"
+    ">>> met.align(rx, t0=met.marker_place(rx)), met.align_refusal\n"
+    "(1, 'none')\n" },
   { "interval", (PyCFunction)(void *)BerMeterObj_interval,
     METH_VARARGS | METH_KEYWORDS,
     "interval(errors, symbols) -> BerInterval record (p_hat, lo, hi, rel, "

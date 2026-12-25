@@ -35,6 +35,7 @@
 #include "doppler/jm_perf.h"
 #include "doppler/dp_complex.h"
 #include <stdint.h>
+#include "doppler/snr/snr_core.h" /* jm:depends_on snr */
 
 #ifdef __cplusplus
 extern "C"
@@ -321,6 +322,108 @@ extern "C"
    */
   size_t dp_ber_meter_score (dp_ber_meter_state_t *state, const float _Complex *rx,
                           size_t rx_len, size_t lo, size_t hi);
+
+  /**
+   * @brief One sentence for a DP_BER_REFUSAL_* value, for a message.
+   *
+   * @param refusal  dp_ber_align_t's @c refusal.
+   * @return A static string; an unknown value reads as nothing tried.
+   */
+  const char *dp_ber_align_why (int refusal);
+
+  /**
+   * @brief Where a marker borrowed from truth can fix an alignment at all.
+   *
+   * A blind marker (`sym = NULL`, `period = 0`) is a stretch of truth, and
+   * whether a stretch can fix an alignment is first a property of the truth:
+   * a run of identical symbols (a code-only window, an idle pattern, a
+   * preamble of ones) correlates the same at every lag, so no Es/N0 makes
+   * its peak unique. dp_ber_sync() then refuses, correctly, and a caller that
+   * placed its marker at a fixed offset loses the burst for a reason that is
+   * about where it looked, not about the receiver.
+   *
+   * So this asks the detector itself. Starting at @p t, it replays truth
+   * noiselessly over the marker and the lag search either side, and runs
+   * dp_ber_align_detect() on that replay with the same marker length, span
+   * and Pfa. Where @p t already is resolvable it is returned unchanged, so
+   * a caller that never sat near a degenerate stretch measures the same
+   * symbols as before.
+   *
+   * A clean replay is not enough: the noise lifts the floor the peak is
+   * judged against, by an amount that depends on the true lag, which is not
+   * known here. So the stretch is judged at the worst lag in the span and at
+   * the noise measured on @p rx, the peak taken low by as many sigmas as
+   * @p pfa allows. The derivation is beside the code.
+   *
+   * @p rx NULL is the noiseless case (`s2 = 0`), for a caller asking only
+   * whether the truth itself can align. A window shorter than M2M4 can read
+   * (20 symbols) reads as all noise and is refused.
+   *
+   * Steps are half a marker, toward @p dir, until the marker would leave
+   * the truth. Single occurrences only (`period = 0`), as every caller
+   * syncs; a repeating marker would replay its K occurrences and add
+   * `n s2` per occurrence to the per-occurrence floor.
+   *
+   * @param truth     Transmitted symbol indices (0..m-1).
+   * @param n_truth   How many.
+   * @param rx        The received symbols the caller will sync, indexed as
+   *                  the truth is up to the lag (`rx[i]` carries
+   *                  `truth[i + lag]`), or NULL for the noiseless question.
+   * @param n_rx      How many.
+   * @param m         Constellation order.
+   * @param t         The caller's preferred marker start.
+   * @param n_marker  Marker length; 0 selects DP_BER_SYNC_SYMS.
+   * @param lag_span  The lag search half-width the caller will sync with; 0
+   *                  selects DP_BER_LAG_SPAN.
+   * @param pfa       The Pfa the caller will sync with; 0 selects
+   *                  DP_BER_SYNC_PFA.
+   * @param dir       +1 to look later in the record, -1 earlier.
+   * @return          The marker start to use, or SIZE_MAX when no stretch in
+   *                  that direction can fix an alignment.
+   */
+  size_t dp_ber_marker_place (const uint8_t *truth, size_t n_truth,
+                              const float _Complex *rx, size_t n_rx, int m,
+                              size_t t, size_t n_marker, int lag_span,
+                              double pfa, int dir);
+
+  /**
+   * @brief The first stretch of the truth, from @p t0 on, that can fix an
+   * alignment: where to put align()'s marker.
+   *
+   * Data that repeats, such as an idle pattern or a preamble of ones, looks
+   * the same at many lags, so a marker on it is refused at any Es/N0. This
+   * steps over such stretches. dp_ber_marker_place() on the installed truth.
+   *
+   * @param state     Must be non-NULL.
+   * @param rx        The burst to be aligned; its own noise is what the
+   *                  marker has to stand out of.
+   * @param rx_len    How many; 0 asks about the truth alone.
+   * @param t0        The preferred start.
+   * @param n_marker  Marker length; 0 selects 256.
+   * @param lag_span  Lags searched either side; 0 selects 200.
+   * @param pfa       False-alarm probability of the search; 0 selects 1e-6.
+   * @return The marker start to hand to align() as `t0`, or -1 when no
+   *         stretch from there on can fix an alignment.
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.ber import BerMeter
+   * >>> rng = np.random.default_rng(0)
+   * >>> truth = rng.integers(0, 2, size=4000).astype(np.uint8)
+   * >>> truth[:1000] = 1                    # an idle pattern first
+   * >>> rx = (1.0 - 2.0 * truth).astype(np.complex64)
+   * >>> met = BerMeter(m=2)
+   * >>> met.set_truth(truth)
+   * >>> met.align(rx), met.align_refusal    # on the idle pattern
+   * (0, 'not_detected')
+   * >>> met.align(rx, t0=met.marker_place(rx)), met.align_refusal
+   * (1, 'none')
+   *
+   * @endcode
+   */
+  int64_t dp_ber_meter_marker_place (const dp_ber_meter_state_t *state,
+                                     const float _Complex *rx, size_t rx_len,
+                                     size_t t0, size_t n_marker, int lag_span,
+                                     double pfa);
 
   /**
    * @brief Install an alignment detected elsewhere (e.g. by

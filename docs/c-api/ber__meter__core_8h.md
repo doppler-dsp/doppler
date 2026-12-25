@@ -17,6 +17,7 @@ _BerMeter — the error-rate accumulator._ [More...](#detailed-description)
 * `#include "doppler/jm_perf.h"`
 * `#include "doppler/dp_complex.h"`
 * `#include <stdint.h>`
+* `#include "doppler/snr/snr_core.h"`
 
 
 
@@ -64,6 +65,8 @@ _BerMeter — the error-rate accumulator._ [More...](#detailed-description)
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_ber\_align\_t**](structdp__ber__align__t.md) | [**dp\_ber\_align\_detect**](#function-dp_ber_align_detect) (const float \_Complex \* rx, size\_t rx\_len, const uint8\_t \* truth, size\_t truth\_len, int m, size\_t t0, size\_t n\_marker, size\_t period, int lag\_span, double pfa) <br>_Detect the (lag, phase) alignment of_ `rx` _against a known marker._ |
+|  const char \* | [**dp\_ber\_align\_why**](#function-dp_ber_align_why) (int refusal) <br>_One sentence for a DP\_BER\_REFUSAL\_\* value, for a message._  |
+|  size\_t | [**dp\_ber\_marker\_place**](#function-dp_ber_marker_place) (const uint8\_t \* truth, size\_t n\_truth, const float \_Complex \* rx, size\_t n\_rx, int m, size\_t t, size\_t n\_marker, int lag\_span, double pfa, int dir) <br>_Where a marker borrowed from truth can fix an alignment at all._  |
 |  int | [**dp\_ber\_meter\_align**](#function-dp_ber_meter_align) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, const float \_Complex \* rx, size\_t rx\_len, size\_t t0, size\_t n\_marker, size\_t period, int lag\_span, double pfa) <br>_Detect where_ `rx` _sits against truth and REMEMBER that alignment._ |
 |  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_ber\_meter\_ber**](#function-dp_ber_meter_ber) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Gray-coded bit error rate over the scored bits, with its interval._  |
 |  [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* | [**dp\_ber\_meter\_create**](#function-dp_ber_meter_create) (int m, size\_t target\_errors, double conf) <br>_Create a meter for constellation_ `m` _stopping at_`target_errors` _._ |
@@ -90,6 +93,7 @@ _BerMeter — the error-rate accumulator._ [More...](#detailed-description)
 |  size\_t | [**dp\_ber\_meter\_get\_target\_errors**](#function-dp_ber_meter_get_target_errors) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_The inverse-binomial stop condition._  |
 |  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_ber\_meter\_interval**](#function-dp_ber_meter_interval) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, size\_t errors, size\_t symbols) <br>_Exact confidence interval for error/trial counts from ELSEWHERE._  |
 |  [**dp\_ber\_loss\_t**](structdp__ber__loss__t.md) | [**dp\_ber\_meter\_loss**](#function-dp_ber_meter_loss) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, double esn0\_db) <br>_Implementation loss against the coherent bound, with its interval._  |
+|  int64\_t | [**dp\_ber\_meter\_marker\_place**](#function-dp_ber_meter_marker_place) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, const float \_Complex \* rx, size\_t rx\_len, size\_t t0, size\_t n\_marker, int lag\_span, double pfa) <br>_The first stretch of the truth, from_ `t0` _on, that can fix an alignment: where to put align()'s marker._ |
 |  void | [**dp\_ber\_meter\_reset**](#function-dp_ber_meter_reset) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Zero the running counters; keep the configuration and the truth._  |
 |  size\_t | [**dp\_ber\_meter\_score**](#function-dp_ber_meter_score) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, const float \_Complex \* rx, size\_t rx\_len, size\_t lo, size\_t hi) <br>_Score_ `rx[lo .. hi)` _against the truth and accumulate the counters._ |
 |  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_ber\_meter\_ser**](#function-dp_ber_meter_ser) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Symbol error rate over the scored symbols, with its exact interval._  |
@@ -215,6 +219,107 @@ That rate is for a marker that looks random at every other lag, as a stretch of 
 **Returns:**
 
 The alignment, with `ok` saying whether to believe it. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ber\_align\_why 
+
+_One sentence for a DP\_BER\_REFUSAL\_\* value, for a message._ 
+```C++
+const char * dp_ber_align_why (
+    int refusal
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `refusal` [**dp\_ber\_align\_t**](structdp__ber__align__t.md)'s `refusal`. 
+
+
+
+**Returns:**
+
+A static string; an unknown value reads as nothing tried. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ber\_marker\_place 
+
+_Where a marker borrowed from truth can fix an alignment at all._ 
+```C++
+size_t dp_ber_marker_place (
+    const uint8_t * truth,
+    size_t n_truth,
+    const float _Complex * rx,
+    size_t n_rx,
+    int m,
+    size_t t,
+    size_t n_marker,
+    int lag_span,
+    double pfa,
+    int dir
+) 
+```
+
+
+
+A blind marker (`sym = NULL`, `period = 0`) is a stretch of truth, and whether a stretch can fix an alignment is first a property of the truth: a run of identical symbols (a code-only window, an idle pattern, a preamble of ones) correlates the same at every lag, so no Es/N0 makes its peak unique. dp\_ber\_sync() then refuses, correctly, and a caller that placed its marker at a fixed offset loses the burst for a reason that is about where it looked, not about the receiver.
+
+
+So this asks the detector itself. Starting at `t`, it replays truth noiselessly over the marker and the lag search either side, and runs [**dp\_ber\_align\_detect()**](ber__meter__core_8h.md#function-dp_ber_align_detect) on that replay with the same marker length, span and Pfa. Where `t` already is resolvable it is returned unchanged, so a caller that never sat near a degenerate stretch measures the same symbols as before.
+
+
+A clean replay is not enough: the noise lifts the floor the peak is judged against, by an amount that depends on the true lag, which is not known here. So the stretch is judged at the worst lag in the span and at the noise measured on `rx`, the peak taken low by as many sigmas as `pfa` allows. The derivation is beside the code.
+
+
+`rx` NULL is the noiseless case (`s2 = 0`), for a caller asking only whether the truth itself can align. A window shorter than M2M4 can read (20 symbols) reads as all noise and is refused.
+
+
+Steps are half a marker, toward `dir`, until the marker would leave the truth. Single occurrences only (`period = 0`), as every caller syncs; a repeating marker would replay its K occurrences and add `n s2` per occurrence to the per-occurrence floor.
+
+
+
+
+**Parameters:**
+
+
+* `truth` Transmitted symbol indices (0..m-1). 
+* `n_truth` How many. 
+* `rx` The received symbols the caller will sync, indexed as the truth is up to the lag (`rx[i]` carries `truth[i + lag]`), or NULL for the noiseless question. 
+* `n_rx` How many. 
+* `m` Constellation order. 
+* `t` The caller's preferred marker start. 
+* `n_marker` Marker length; 0 selects DP\_BER\_SYNC\_SYMS. 
+* `lag_span` The lag search half-width the caller will sync with; 0 selects DP\_BER\_LAG\_SPAN. 
+* `pfa` The Pfa the caller will sync with; 0 selects DP\_BER\_SYNC\_PFA. 
+* `dir` +1 to look later in the record, -1 earlier. 
+
+
+
+**Returns:**
+
+The marker start to use, or SIZE\_MAX when no stretch in that direction can fix an alignment. 
 
 
 
@@ -1202,6 +1307,70 @@ The loss in dB. A field is NAN where its rate is off the curve, as [**dp\_ber\_e
 >>> loss = met.loss(esn0_db=12.0)       # no errors in 536 symbols
 >>> math.isnan(loss.loss_db), round(loss.hi, 2)
 (True, 3.61)
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ber\_meter\_marker\_place 
+
+_The first stretch of the truth, from_ `t0` _on, that can fix an alignment: where to put align()'s marker._
+```C++
+int64_t dp_ber_meter_marker_place (
+    const dp_ber_meter_state_t * state,
+    const float _Complex * rx,
+    size_t rx_len,
+    size_t t0,
+    size_t n_marker,
+    int lag_span,
+    double pfa
+) 
+```
+
+
+
+Data that repeats, such as an idle pattern or a preamble of ones, looks the same at many lags, so a marker on it is refused at any Es/N0. This steps over such stretches. [**dp\_ber\_marker\_place()**](ber__meter__core_8h.md#function-dp_ber_marker_place) on the installed truth.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `rx` The burst to be aligned; its own noise is what the marker has to stand out of. 
+* `rx_len` How many; 0 asks about the truth alone. 
+* `t0` The preferred start. 
+* `n_marker` Marker length; 0 selects 256. 
+* `lag_span` Lags searched either side; 0 selects 200. 
+* `pfa` False-alarm probability of the search; 0 selects 1e-6. 
+
+
+
+**Returns:**
+
+The marker start to hand to align() as `t0`, or -1 when no stretch from there on can fix an alignment. 
+```C++
+>>> import numpy as np
+>>> from doppler.ber import BerMeter
+>>> rng = np.random.default_rng(0)
+>>> truth = rng.integers(0, 2, size=4000).astype(np.uint8)
+>>> truth[:1000] = 1                    # an idle pattern first
+>>> rx = (1.0 - 2.0 * truth).astype(np.complex64)
+>>> met = BerMeter(m=2)
+>>> met.set_truth(truth)
+>>> met.align(rx), met.align_refusal    # on the idle pattern
+(0, 'not_detected')
+>>> met.align(rx, t0=met.marker_place(rx)), met.align_refusal
+(1, 'none')
 ```
  
 

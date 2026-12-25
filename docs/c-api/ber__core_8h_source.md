@@ -49,6 +49,17 @@ extern "C"
     size_t symbols; 
   } dp_ber_interval_t;
 
+  /* SSOT: enum=ber_align_refusal */
+  enum
+  {
+    DP_BER_REFUSAL_UNTRIED      = 0, 
+    DP_BER_REFUSAL_NONE         = 1, 
+    DP_BER_REFUSAL_TOO_SHORT    = 2, 
+    DP_BER_REFUSAL_NOT_DETECTED = 3, 
+    DP_BER_REFUSAL_AT_EDGE      = 4, 
+    DP_BER_REFUSAL_AMBIGUOUS    = 5, 
+  };
+
   typedef struct
   {
     int    lag;         
@@ -61,6 +72,7 @@ extern "C"
     size_t slips;       
     int    saturated;   
     int    ok;          
+    int    refusal;     
   } dp_ber_align_t;
 
   typedef struct

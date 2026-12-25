@@ -520,7 +520,7 @@ that does more than nothing, it needs the triplet.* Stateless objects (pure
 converters, FFT plans, by-value analyzers) are exempt.
 
 1. **Write the C triplet** beside `reset` in `<obj>_core.c`, with a per-object
-    `<OBJ>_STATE_MAGIC`/`_VERSION` in the header (`#include "doppler/dp_state.h"`).
+    `DP_<OBJ>_STATE_MAGIC`/`_VERSION` in the header (`#include "doppler/dp_state.h"`).
     Serialize the running state and every mutator's value; `create()` restores
     only the config no mutator reaches, and a key that sizes the blob is checked
     ([What goes in the blob](#what-goes-in-the-blob-a-mutators-value-is-state)). Pick

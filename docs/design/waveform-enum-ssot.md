@@ -119,7 +119,7 @@ static const char *const DP_TYPE_NAMES[]
 static const char *const DP_FTYPE_NAMES[] = { "raw", "csv", "blue", "sigmf" };
 ```
 
-`enum=` names the `[[enum]]` block, `count=` an `N_*` macro that must equal the
+`enum=` names the `[[enum]]` block, `count=` a `DP_N_*` macro that must equal the
 table's length, `cenum=` a C enum whose Nth enumerator must have the value N.
 
 The first draft of the gate kept this mapping as a dictionary inside the script.

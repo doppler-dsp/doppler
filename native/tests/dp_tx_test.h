@@ -289,7 +289,7 @@ dp_tx_bits_for_run (const uint8_t *pat, size_t npat, size_t n)
  * inside its span. That is O(nsym * span * sps) rather than a filter's O(n),
  * and it is the point — a real-valued `sps` and a fractional `tau` have no
  * polyphase bank to select from, and a harness that needs them cannot get its
- * stimulus from `wfm_synth_*` (whose `sps` is an `int`). Everything below the
+ * stimulus from `dp_wfm_synth_*` (whose `sps` is an `int`). Everything below the
  * loop is a shipped primitive.
  *
  * @param cfg    Stream description; `cfg->nsym` must be non-zero.

@@ -6,6 +6,7 @@ where the wrong rule would give another answer.
 
 from __future__ import annotations
 
+import os
 import runpy
 import shutil
 import subprocess
@@ -14,7 +15,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from doppler.tests._docs_snippet_common import DOCS, iter_fences
 from doppler.tests._repo import repo_root
+from doppler.tests.test_c_doc_snippets import _compile_and_run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -231,3 +234,56 @@ def test_this_repositorys_records_are_not_read() -> None:
     assert not records & names
     for name in records:
         assert (repo_root(__file__) / name).is_file(), name
+
+
+def test_the_guides_example(tmp_path: Path) -> None:
+    """The commands of the guide, run on its program, as a caller runs them.
+
+    The program has one line more than the page: an include whose path holds
+    a name of the table (`wfm_plan`), which no longer built when the script
+    changed paths.
+    """
+    page = (DOCS / "guide" / "c-names.md").read_text(encoding="utf-8")
+    (old,) = (code for _, code in iter_fences(page, "c"))
+    look, write = (
+        code
+        for marker, code in iter_fences(page, "sh")
+        if "on the program below" in (marker or "")
+    )
+    shown = [code for _, code in iter_fences(page, "text")]
+
+    old = f"{old}\n#include <doppler/wfm/wfm_plan.h>\n"
+    main = tmp_path / "my-program" / "main.c"
+    main.parent.mkdir()
+    main.write_text(old, encoding="utf-8")
+    tool = tmp_path / "doppler-rename"
+    tool.mkdir()
+    for path in (SCRIPT, SCRIPT.with_name("prefix-names.txt")):
+        shutil.copy(path, tool)
+
+    def run(command: str) -> str:
+        env = {**os.environ, "HOME": str(tmp_path)}
+        r = subprocess.run(
+            ["bash", "-ec", command],
+            cwd=tmp_path,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert r.returncode == 0, r.stdout + r.stderr
+        return r.stdout
+
+    assert run(look).strip() == shown[0].strip()
+    assert main.read_text(encoding="utf-8") == old
+    with pytest.raises(AssertionError, match="failed to compile"):
+        _compile_and_run("the old names", old, tmp_path)
+    run(write)
+    new = main.read_text(encoding="utf-8")
+    _compile_and_run("the new names", new, tmp_path)
+
+    # And the page shows the lines that changed.
+    (diff,) = (code for _, code in iter_fences(page, "diff"))
+    for sign, text in (("-", old), ("+", new)):
+        lines = [ln[1:] for ln in diff.splitlines() if ln[0] in (sign, " ")]
+        assert "\n".join(lines) in text

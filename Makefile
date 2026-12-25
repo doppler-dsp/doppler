@@ -1227,7 +1227,7 @@ endef
 LINT_rust-abi = $(UV) run python scripts/check_rust_abi.py
 
 # Stimulus and its measurement have ONE home, and it is the library: wfmgen
-# (wfm_synth_*/Synth) generates signal, ber_* measures it. A private copy in a
+# (dp_wfm_synth_*/Synth) generates signal, dp_ber_* measures it. A private copy in a
 # test, harness or example does not merely duplicate code -- it invents a
 # CONVENTION, and the convention is what goes wrong silently. Measured: a
 # 0.25-of-peak backoff in ratesync_demo under-drove RateSync ~40x in loop gain

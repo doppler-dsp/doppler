@@ -3,7 +3,7 @@
  * @brief A downstream façade over doppler's `wfm_reader`.
  *
  * This header is the whole C surface of the example. Every function below is
- * glue: it holds doppler's opaque reader handle and forwards to `wfm_reader_*`
+ * glue: it holds doppler's opaque reader handle and forwards to `dp_wfm_reader_*`
  * from `libdoppler.a`. No signal processing is implemented, re-implemented or
  * copied here — that is the point. A downstream project reuses the C core and
  * adds only what is genuinely its own, which in this case is *how the capture

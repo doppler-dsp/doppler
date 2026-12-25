@@ -107,7 +107,7 @@ ______________________________________________________________________
 
 ### 1.1 The library generator (the sanctioned home)
 
-`wfm_synth_*` (`native/inc/doppler/wfm_synth/wfm_synth_core.h`) is the C generator.
+`dp_wfm_synth_*` (`native/inc/doppler/wfm_synth/wfm_synth_core.h`) is the C generator.
 Nine waveform types:
 
 | type                | value | notes                                |
@@ -1026,7 +1026,7 @@ Ordered so that nothing depends on an unpinned measurement:
     invariant is not wanted, because the detection it would have preceded
     already refuses the cases it was for.
 1. **Lift the frame out of DSSS** (§1.3, §7) — **done for the library**:
-    `wfm_frame_*` over `dp_wfm_seq_t`, the DSSS spreader
+    `dp_wfm_frame_*` over `dp_wfm_seq_t`, the DSSS spreader
     (`dp_wfm_dsss_desc_chips()`) built on it (DSSS round-trips bit-identical, as promised), and the named set of
     §7.4. A framed unspread waveform reaches `dp_wfm_synth_set_bits()` by
     materialising the frame first. **Since closed on the generation side**:

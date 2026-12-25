@@ -28,7 +28,7 @@ add_library(ccsds_tm_core OBJECT
 target_include_directories(ccsds_tm_core PUBLIC
     ${CMAKE_SOURCE_DIR}/native/inc)
 
-# The CCSDS picks are a dp_conv_code_t and an dp_rs_code_t, and the assembler codes
+# The CCSDS picks are a dp_conv_code_t and a dp_rs_code_t, and the assembler codes
 # through dp_conv_encode and dp_rs_encode/dp_rs_decode -- ccsds_tm holds the
 # configurations, conv and rs own the arithmetic.
 #

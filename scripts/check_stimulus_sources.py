@@ -2,7 +2,7 @@
 """Gate: stimulus and its measurement have ONE home, and it is the library.
 
 doppler is a C library with a Python convenience layer, and it ships a
-full-featured waveform generator (`wfm_synth_*` in C, `Synth`/`Composer` in
+full-featured waveform generator (`dp_wfm_synth_*` in C, `Synth`/`Composer` in
 Python) plus a measurement stack (`ber_evm_db`, `ber_settle_syms`,
 `ber_settle_from`). A test, validation harness or example that builds its own
 pulse, sets its own level, or computes its own EVM is not just duplicating

@@ -302,7 +302,7 @@ Add a field by adding a struct member with a `///<` and a `result_fields` row �
 no CPython, no docstring plumbing.
 
 **The C core owns no DSP.** `capture_core.c` is ~140 lines, all of it
-forwarding into `wfm_reader_*`. The state struct holds doppler's opaque handle
+forwarding into `dp_wfm_reader_*`. The state struct holds doppler's opaque handle
 plus the supplied metadata — `no_state = "true"` in the manifest is what hands
 that struct to you rather than having jm infer one.
 
@@ -310,7 +310,7 @@ One core, three ways in and out — every arrow below is generated:
 
 ```mermaid
 flowchart TD
-    DOP[("libdoppler.a<br/>wfm_reader_*")] --> CORE
+    DOP[("libdoppler.a<br/>dp_wfm_reader_*")] --> CORE
     CORE["capture_core.c<br/>one C core, no DSP"]
     CORE --> CAP["Capture(path)<br/>auto-detect"]
     CORE --> RAW["RawCapture(path, sample_type, …)<br/>view: 2nd constructor"]
@@ -402,7 +402,7 @@ iqtools/
 │   │   ├── capture_core.h        state typedef; jm injects prototypes here   (you)
 │   │   └── capture_summary.h     the CaptureSummary record + its ///< docs   (you)
 │   ├── src/capture/
-│   │   ├── capture_core.c        ~140 lines of glue over wfm_reader_*        (you)
+│   │   ├── capture_core.c        ~140 lines of glue over dp_wfm_reader_*        (you)
 │   │   ├── capture_ext.c         binding aggregator                          (jm)
 │   │   └── capture_ext_*.c       per-object CPython bindings                 (jm)
 │   └── tests/                    C tests (fixtures via doppler's writer)     (you)

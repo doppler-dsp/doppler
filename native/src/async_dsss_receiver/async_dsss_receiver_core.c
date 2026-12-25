@@ -980,7 +980,7 @@ static int adr_tlm_attach (dp_async_dsss_receiver_state_t *s);
 /* The verify counts of the code, carrier and timing locks: the three tests of
  * `locked` beside the symbol lock, at three quarters of its false-drop budget.
  * dp_lock_combine_size() sets them from how often each flag decides and how
- * often a decision misses (ASYNC_DSSS_RX_*_LOCK_MISS). The carrier's are kept
+ * often a decision misses (DP_ASYNC_DSSS_RX_*_LOCK_MISS). The carrier's are kept
  * for adr_seed_track_chain(), which builds that loop. @p code_s is seconds a
  * decision of the code lock, 0 where it keeps the DLL's own rule. */
 static void

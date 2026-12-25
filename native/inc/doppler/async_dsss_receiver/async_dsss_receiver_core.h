@@ -11,7 +11,7 @@
  * docs/design/async-dsss-receiver.md: the receiver (§1-§4) and its place
  * in an AsyncDsssPool (§5-§9). The despreader, the states and the release under it are
  * docs/design/async-dsss-receiver.md. Its states are the
- * `ASYNC_DSSS_RX_*` values below, also `status().state`:
+ * `DP_ASYNC_DSSS_RX_*` values below, also `status().state`:
  *
  *   - **searching** (the start): samples feed the
  *     embedded continuous search (the `Correlator` flavor). A hit is made
@@ -1523,7 +1523,7 @@ typedef enum
    * carries samples, after the call, so on the time axis at the stamp the
    * caller set for that block (dp_tlm_set_now()):
    * - "<prefix>.state" -- where the call left the receiver, the
-   *   ASYNC_DSSS_RX_* value: 0 searching, 1 refining, 2 tracking, 3 idle
+   *   DP_ASYNC_DSSS_RX_* value: 0 searching, 1 refining, 2 tracking, 3 idle
    *   (a pooled receiver holding nothing), 4 lost
    *   (status().state);
    * - "<prefix>.handover_hz" -- the Doppler the chain was built from, Hz
@@ -1538,7 +1538,7 @@ typedef enum
    * - "<prefix>.refused" -- the hits refused as seeds and the seeds the
    *   refine declined, so far (status().refused_hits);
    * - "<prefix>.ho_src" -- which estimate the live chain was built from,
-   *   an DP_ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's,
+   *   a DP_ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's,
    *   2 CarrierAcquisition's, 3 the fine estimate's);
    * - "<prefix>.ref_fine.hz", ".snr_db", ".thr_db", ".n" -- the fine
    *   hand-over's estimate (Hz, against the seed), its peak-to-mean, the
@@ -1673,7 +1673,7 @@ typedef enum
    *   receiver whose refine runs it, the fine estimate off.
    * - "<prefix>.state", "<prefix>.handover_hz", "<prefix>.refused",
    *   "<prefix>.ho_src", "<prefix>.cn0", "<prefix>.phase.car" and
-   *   "<prefix>.phase.code" -- the lifecycle (an dp_async_dsss_rx_state_t),
+   *   "<prefix>.phase.code" -- the lifecycle (a dp_async_dsss_rx_state_t),
    *   the Doppler the chain was built from (Hz), the refused hits, the
    *   hand-over's source (DP_ASYNC_DSSS_RX_HO_*), the seed's C/N0 (dB-Hz)
    *   and the loops' NCO phases (cycles, chips) at the call's first

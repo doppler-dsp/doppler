@@ -11,4 +11,7 @@ its gallery page.
     [Capture I/O](wfm-io/index.md) are under **Tools** in the nav, with
     their own sections, not under **Guides**.
 
+Calling the library from C, with a program written for 0.93.0 or earlier?
+[Moving to the Prefixed C Names](c-names.md) changes it with one script.
+
 Every guide is listed in the navigation under **Guides**.

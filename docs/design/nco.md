@@ -125,7 +125,7 @@ the accumulator composable in two ways that matter:
     no signal consequence — which is what lets a caller pick buffer sizes
     freely, and what makes the streaming and batch paths the same path.
 - **The single-sample form is a drop-in.** `dp_nco_step_u32()` is exactly one
-    iteration of the block loop, so a module embedding an `dp_nco_state_t` by
+    iteration of the block loop, so a module embedding a `dp_nco_state_t` by
     value gets bit-identical output to one calling the block API. Every batch
     stepper has a matching single-sample primitive for this reason.
 

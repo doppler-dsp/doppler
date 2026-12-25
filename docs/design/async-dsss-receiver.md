@@ -733,7 +733,7 @@ blob. `AsyncDsssReceiver.set_telemetry` forwards them as `<prefix>.acq`.
     then `surface(out)` gives every cell divided by the reference the gate
     used, so a cell reads as its own test statistic and the gate is a flat
     plane on a plot, with `surface_doppler_hz()`/`surface_chip_phase()` as
-    its axes, from the same mapping an `dp_correlator_handoff_t` carries.
+    its axes, from the same mapping a `dp_correlator_handoff_t` carries.
     `dp_correlator_set_surface_sink(fn, ctx, decim)` hands every `decim`-th
     total dwell's surface to a callback on the pushing thread. Underneath,
     `surface_complex(out)` is the coherent dump the last total dwell was decided
@@ -3237,7 +3237,7 @@ ______________________________________________________________________
 
 - **Not a burst receiver.** No preamble, no `reps`, no capture ring, no
     frame demodulator. The data-free block is a coherence opportunity, not a
-    preamble, and the search's product is an `dp_correlator_handoff_t`. Bursts are
+    preamble, and the search's product is a `dp_correlator_handoff_t`. Bursts are
     [`burst-bank.md`](burst-bank.md)'s and
     [`dsss-burst-receiver.md`](dsss-burst-receiver.md)'s.
 - **No clock inside.** No engine, receiver or record here reads a time;

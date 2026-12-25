@@ -304,7 +304,7 @@ add_test(NAME test_wfm_keywords COMMAND test_wfm_keywords)
 # ── the composer in libdoppler, on EVERY platform ────────────────────────────
 # wfm_compose_core used to be folded in only by the foreach inside the
 # old POSIX-only block (gone since #1575), so on Windows libdoppler shipped
-# without wfm_compose_* and every consumer failed to link (`undefined symbol:
+# without dp_wfm_compose_* and every consumer failed to link (`undefined symbol:
 # dp_wfm_compose_create` in wfmgen_demo, wfmgen_frame_demo,
 # dsss_burst_receiver_demo and validate_wfmgen_certify). It is defined
 # unguarded above and references nothing POSIX-only -- checked: no wfm_sink_*

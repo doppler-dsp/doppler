@@ -223,13 +223,61 @@ class _Reader:
             self.found.append((name, what, where))
 
 
+def under(path: str, root: str) -> str | None:
+    r"""``path`` below ``root``, with ``/``; None if it is not there.
+
+    On Windows clang writes the ``-I`` folder as it was given and joins the
+    include's own path with ``/``, so one path has both separators.
+
+    >>> under("/t/inc/doppler/a/a.h", "/t/inc")
+    'doppler/a/a.h'
+    >>> under(r"C:\t\inc/doppler/a\a.h", r"C:\t\inc")
+    'doppler/a/a.h'
+    >>> under("/t/include/a.h", "/t/inc")
+    """
+    top = root.replace("\\", "/").rstrip("/") + "/"
+    path = path.replace("\\", "/")
+    return path[len(top) :] if path.startswith(top) else None
+
+
+def has_code(text: str) -> bool:
+    r"""Does a header hold anything but comments and preprocessor lines?
+
+    >>> has_code("/* int a; */\n#define B 1\n"), has_code("int a;\n")
+    (False, True)
+    """
+    blank = check_installed_headers._blank_preproc
+    return bool(blank(strip_comments(text)).strip())
+
+
+def placed(
+    found: list[tuple[str, str, str]], root: str, texts: list[str]
+) -> set[tuple[str, str, str]]:
+    """What of ``found`` is in the headers under ``root``, by header.
+
+    Raises ``RuntimeError`` when that is nothing though the headers have
+    code: then the paths did not match, and no name was looked at.
+    """
+    out = {
+        (n, k, rel) for n, k, f in found if (rel := under(f, root)) is not None
+    }
+    if not out and any(map(has_code, texts)):
+        raise RuntimeError(
+            "clang declared no name in the installed headers, and they have "
+            f"code\n    looked under {root}, saw "
+            f"{sorted({f for _, _, f in found})[:3]}"
+        )
+    return out
+
+
 def declarations(
     clang: str, names: list[str], root: pathlib.Path
 ) -> set[tuple[str, str, str]]:
     """``{(name, kind, header)}`` at file scope of the headers ``names``.
 
     Raises ``RuntimeError`` with the compiler's first errors when the
-    headers do not parse: a tree with an error in it is missing names.
+    headers do not parse: a tree with an error in it is missing names. And
+    when no declaration is found in them: see ``placed``.
     """
     cmd = [clang, "-x", "c", "-std=gnu11", "-D_GNU_SOURCE"]
     cmd += ["-fsyntax-only", f"-I{root}"]
@@ -238,19 +286,19 @@ def declarations(
         [*cmd, "-"],
         input="".join(f'#include "{n}"\n' for n in names),
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     if proc.returncode != 0:
         errs = [ln for ln in proc.stderr.splitlines() if "error" in ln]
-        raise RuntimeError("\n    ".join(errs[:5] or [proc.stderr[:500]]))
+        said = "\n    ".join(errs[:5] or [proc.stderr[:500]])
+        raise RuntimeError(f"the installed headers do not parse\n    {said}")
     reader = _Reader()
     for node in _elements(proc.stdout):
         reader.walk(node, True)
-    top = f"{root}/"
-    return {
-        (n, k, f[len(top) :]) for n, k, f in reader.found if f.startswith(top)
-    }
+    texts = [(root / n).read_text(encoding="utf-8") for n in names]
+    return placed(reader.found, str(root), texts)
 
 
 def staged(inc: pathlib.Path, dest: pathlib.Path) -> list[str]:
@@ -395,8 +443,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         found, n_headers = collect(args.clang, args.inc.resolve())
     except RuntimeError as e:
-        print(f"{GATE}: FAIL -- the installed headers do not parse")
-        print(f"    {e}")
+        print(f"{GATE}: FAIL -- {e}")
         return 1
     if not n_headers or not found:
         print(f"{GATE}: no names under {args.inc} -- nothing ran.")

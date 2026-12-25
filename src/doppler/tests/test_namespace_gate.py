@@ -8,6 +8,8 @@ reader stopped seeing turns one case red.
 
 from __future__ import annotations
 
+import doctest
+import importlib.util
 import shutil
 import subprocess
 import sys
@@ -19,6 +21,7 @@ from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
     from pathlib import Path
+    from types import ModuleType
 
 SCRIPTS = repo_root(__file__) / "scripts"
 
@@ -153,6 +156,45 @@ def test_a_tree_that_does_not_parse_is_not_a_pass(
     r = _run(_tree(tmp_path, {"a/a.h": body}))
     assert r.returncode == 1, r.stdout
     assert "do not parse" in r.stdout
+
+
+@pytest.fixture
+def gate(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+    """The gate as a module, for what takes no compiler to ask."""
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+    spec = importlib.util.spec_from_file_location(
+        "check_namespace", SCRIPTS / "check_namespace.py"
+    )
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_doctests(gate: ModuleType) -> None:
+    result = doctest.testmod(gate)
+    assert result.attempted > 0
+    assert result.failed == 0
+
+
+def test_a_windows_path_is_placed(gate: ModuleType) -> None:
+    """The spelling clang gave on Windows, where no name was matched."""
+    root = r"C:\Users\a\Temp\tmp1\inc"
+    seen = [
+        ("bad", "type", root + "/doppler/b/b.h"),
+        ("size_t", "type", r"C:\Program Files\MSVC\include\vcruntime.h"),
+    ]
+    got = gate.placed(seen, root, ["typedef int bad;\n"])
+    assert got == {("bad", "type", "doppler/b/b.h")}
+
+
+def test_no_declaration_matched_is_not_a_pass(gate: ModuleType) -> None:
+    seen = [("bad", "type", "/elsewhere/doppler/b/b.h")]
+    with pytest.raises(RuntimeError, match="declared no name"):
+        gate.placed(seen, "/t/inc", ["#define DP_A 1\n", "typedef int bad;\n"])
+    # Headers of macros alone declare nothing, and that is no fault.
+    assert gate.placed(seen, "/t/inc", ["#define DP_A 1\n"]) == set()
 
 
 def test_no_clang_is_not_a_pass(tmp_path: Path) -> None:

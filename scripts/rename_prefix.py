@@ -50,6 +50,9 @@ It refuses to write when a new name is already a word in the tree, or when
 two old names meet in one: those need a decision first. ``--except NAME``
 leaves a name for later.
 
+A file keeps its own line endings, and its byte order mark if it has one. A
+file of a kind above that is not UTF-8 is not changed, and is listed too.
+
 Vendored code and build output are not read. In this repository neither are
 generated files (``docs/c-api``, ``cmake/public-symbols.txt``), the changelog
 and archived pages; regenerate the generated ones after. A second run changes
@@ -90,6 +93,8 @@ SKIP_HERE = re.compile(
     r"|^src/doppler/tests/test_(namespace|rename_prefix)_gate\.py$"
 )
 _C = (".c", ".h", ".cpp", ".hpp", ".cc", ".hh", ".cxx")
+#: With C's, the kinds of file that are text whatever their encoding.
+_OTHER = (".py", ".pyi", ".rs", ".md", ".toml", ".cmake", "CMakeLists.txt")
 _WORD = re.compile(r"[A-Za-z_]\w*")
 #: An escape, a family's start, or a word; what each is worth is `_sub`'s.
 _TEXT = re.compile(
@@ -125,15 +130,16 @@ EDITS: dict[str, list[tuple[str, str, int]]] = {
 }
 #: C, cut into comments, string and character literals, and the rest.
 _C_PARTS = re.compile(
-    r"(?P<comment>/\*.*?\*/|//(?:\\\n|[^\n])*)"
+    r"(?P<comment>/\*.*?\*/|//(?:\\\r?\n|[^\n])*)"
     r"|(?P<path>^[ \t]*\#[ \t]*include[ \t]*[<\"][^>\"\n]*[>\"])"
-    r"|(?P<string>\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*')",
+    r"|(?P<string>\"(?:\\\r\n|\\.|[^\"\\\n])*\""
+    r"|'(?:\\\r\n|\\.|[^'\\\n])*')",
     re.S | re.M,
 )
 _RUST_PARTS = re.compile(
     r"(?P<comment>/\*.*?\*/|//[^\n]*)|(?P<string>\"(?:\\.|[^\"\\])*\")", re.S
 )
-_FENCE = re.compile(r"^( *)(```+)([^\n`]*)\n(.*?)^\1\2 *$", re.M | re.S)
+_FENCE = re.compile(r"^( *)(```+)([^\n`]*)\n(.*?)^\1\2 *\r?$", re.M | re.S)
 #: One pasted name, whole: `RC_STAGE_##x`, or `pfx##_step`.
 _PASTE = re.compile(r"\w+(?:[ \t]*##[ \t]*\w+)+")
 
@@ -292,7 +298,8 @@ class Tree:
 
     def python(self, text: str) -> str:
         """Python: comments and strings change, code is left to read."""
-        lines = text.splitlines(keepends=True)
+        # As the tokenizer counts them: splitlines() also cuts at a form feed.
+        lines = re.findall(r"[^\n]*\n|[^\n]+", text)
         start = [0]
         for ln in lines:
             start.append(start[-1] + len(ln))
@@ -382,7 +389,8 @@ def files(root: pathlib.Path) -> list[str]:
         ["git", "ls-files", "-z", "--", "."],
         cwd=root,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="surrogateescape",
     )
     if git.returncode == 0 and git.stdout:
         names = git.stdout.split("\0")
@@ -412,17 +420,30 @@ def main(argv: list[str] | None = None) -> int:
     for name in args.skip:
         table.pop(name, None)
 
-    root = args.root.resolve()
+    # A shell expands `~`; cmd and PowerShell pass it on.
+    root = args.root.expanduser().resolve()
+    if not root.is_dir():
+        print(f"rename_prefix: no such folder: {root}")
+        return 1
     texts: dict[str, str] = {}
+    marked: set[str] = set()
+    unread: list[str] = []
     for name in files(root):
         path = root / name
         if path.is_symlink() or not path.is_file():
             continue
         try:
             with path.open(encoding="utf-8", newline="") as f:
-                texts[name] = f.read()
+                text = f.read()
         except UnicodeDecodeError:
-            continue  # an image or a capture
+            # Else an image or a capture.
+            if name.removesuffix(".in").endswith((*_C, *_OTHER)):
+                unread.append(f"{name}: not UTF-8, so nothing in it changed")
+            continue
+        # Windows' byte order mark would hide what the first line starts with.
+        if text.startswith("\ufeff"):
+            marked.add(name)
+        texts[name] = text.removeprefix("\ufeff")
 
     if len(set(table.values())) != len(table):
         print("rename_prefix: two old names meet in one new name")
@@ -431,6 +452,7 @@ def main(argv: list[str] | None = None) -> int:
         print("rename_prefix: the table is empty")
         return 1
     tree = Tree(table, texts)
+    tree.read += unread
     done = {name: tree.file(name, text) for name, text in texts.items()}
     if is_doppler(root):
         for name, edits in EDITS.items():
@@ -459,7 +481,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.write:
         for name in changed:
             with (root / name).open("w", encoding="utf-8", newline="") as f:
-                f.write(done[name])
+                f.write("\ufeff" * (name in marked) + done[name])
     if tree.read:
         print("READ THESE (not changed):")
         for ln in tree.read:
@@ -475,4 +497,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # A file's name may hold what a Windows console's code page has not.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main())

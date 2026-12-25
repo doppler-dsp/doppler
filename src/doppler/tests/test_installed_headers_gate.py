@@ -14,6 +14,7 @@ the real tree cannot be sabotaged.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
@@ -172,6 +173,9 @@ def test_an_installed_header_may_not_include_a_private_one(
         (foo / "foo_core.h").write_text(text)
         r = subprocess.run(
             [sys.executable, str(scripts / "check_installed_headers.py")],
+            # Its own, still empty: the coverage job sets the variable to a
+            # real build, whose archives the gate would then find.
+            env={**os.environ, "DOPPLER_BUILD_DIR": str(tmp_path / "build")},
             capture_output=True,
             text=True,
             check=False,

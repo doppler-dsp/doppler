@@ -156,7 +156,8 @@ extern "C" {
 #define DP_CIC_FRACTION_BITS_MIN 1u
 /** The most headroom any word takes: the narrowest word, DP_CIC_PRECISION_16
  *  bits, less its sign and DP_CIC_FRACTION_BITS_MIN. */
-#define DP_CIC_HEADROOM_BITS_MAX (DP_CIC_PRECISION_16 - 1u - DP_CIC_FRACTION_BITS_MIN)
+#define DP_CIC_HEADROOM_BITS_MAX                                              \
+  (DP_CIC_PRECISION_16 - 1u - DP_CIC_FRACTION_BITS_MIN)
 /** @} */
 
 /**

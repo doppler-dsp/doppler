@@ -80,8 +80,9 @@ dp_wfm_stream_sink_t *dp_wfm_stream_sink_open(const char *endpoint, int sample_t
  * @return 0 on success, non-zero on a refused send or an allocation error.
  */
 DP_NODISCARD
-int dp_wfm_stream_sink_send(dp_wfm_stream_sink_t *sink, const float _Complex *iq,
-                         size_t n, double fs, double fc);
+int dp_wfm_stream_sink_send (dp_wfm_stream_sink_t *sink,
+                             const float _Complex *iq, size_t n, double fs,
+                             double fc);
 
 /**
  * @brief Tell subscribers this stream has ended.

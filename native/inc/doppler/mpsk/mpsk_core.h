@@ -459,7 +459,8 @@ dp_qam_constellation (unsigned g, int m)
   /* index from the largest positive level down: j = gray_decode (g) */
   const int    L  = 1 << b;
   const int    ji = (int)dp_mpsk_gray_decode (dp_qam_axis_gray (g & mask, b));
-  const int    jq = (int)dp_mpsk_gray_decode (dp_qam_axis_gray ((g >> b) & mask, b));
+  const int    jq
+      = (int)dp_mpsk_gray_decode (dp_qam_axis_gray ((g >> b) & mask, b));
   const double s  = dp_qam_scale (m);
   return (float)(s * (double)(L - 1 - 2 * ji))
          + (float)(s * (double)(L - 1 - 2 * jq)) * I;

@@ -85,8 +85,8 @@ extern "C"
    *  vocabulary so one set of names covers the whole family. */
   enum
   {
-    DP_MPSK_RX_PULSE_IANDD = DP_RC_PULSE_IANDD, /**< rectangular / NRZ.        */
-    DP_MPSK_RX_PULSE_RRC   = DP_RC_PULSE_RRC    /**< root-raised cosine.       */
+    DP_MPSK_RX_PULSE_IANDD = DP_RC_PULSE_IANDD, /**< rectangular / NRZ. */
+    DP_MPSK_RX_PULSE_RRC   = DP_RC_PULSE_RRC /**< root-raised cosine.       */
   };
 
 /* THE RECEIVER HAS EXACTLY ONE AGC, and it is the front-end cascade's
@@ -604,8 +604,8 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
     dp_carrier_nda_disc (z, l->m, &pe, &lk);
     int looked = 1;
     if (l->blk_len) /* one decision a block, on the ratio of sums */
-      looked = dp_carrier_nda_block_step (z, l->blk_len, &l->blk_n, &l->blk_num,
-                                       &l->blk_den, &l->lock);
+      looked = dp_carrier_nda_block_step (z, l->blk_len, &l->blk_n,
+                                          &l->blk_num, &l->blk_den, &l->lock);
     else
       l->lock += DP_CARRIER_NDA_LOCK_ALPHA * (lk - l->lock);
     /* First declaration dates `lock_time`, and only the first: a drop and

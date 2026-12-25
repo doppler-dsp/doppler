@@ -279,8 +279,8 @@ extern "C"
    *         or 0 when refused (a NULL Plan, an override
    *         dp_wfm_plan_check_overrides() refuses), with `out` untouched.
    */
-  size_t dp_wfm_plan_render (const dp_wfm_plan_t *p, const char *overrides_json,
-                          float _Complex *out);
+  size_t dp_wfm_plan_render (const dp_wfm_plan_t *p,
+                             const char *overrides_json, float _Complex *out);
 
   /**
    * @brief Scalar fast-path for the hot Monte-Carlo/SNR loop (no JSON parse).

@@ -56,18 +56,18 @@ extern "C" {
  */
 enum
 {
-  DP_WFM_RANGE_FREQ          = 1u << 0, /**< source.freq  → `[freq, freq_hi]` */
-  DP_WFM_RANGE_SNR           = 1u << 1, /**< source.snr   → `[snr, snr_hi]`   */
-  DP_WFM_RANGE_LEVEL         = 1u << 2, /**< source.level → `[level, level_hi]` */
-  DP_WFM_RANGE_FEND          = 1u << 3, /**< source.f_end → `[f_end, f_end_hi]` */
-  DP_WFM_RANGE_NUM_SAMPLES   = 1u << 4, /**< segment.num_samples span         */
-  DP_WFM_RANGE_OFF_SAMPLES   = 1u << 5, /**< segment.off_samples span         */
-  DP_WFM_RANGE_DELAY_SAMPLES = 1u << 6, /**< segment.delay_samples span       */
+  DP_WFM_RANGE_FREQ  = 1u << 0, /**< source.freq  → `[freq, freq_hi]` */
+  DP_WFM_RANGE_SNR   = 1u << 1, /**< source.snr   → `[snr, snr_hi]`   */
+  DP_WFM_RANGE_LEVEL = 1u << 2, /**< source.level → `[level, level_hi]` */
+  DP_WFM_RANGE_FEND  = 1u << 3, /**< source.f_end → `[f_end, f_end_hi]` */
+  DP_WFM_RANGE_NUM_SAMPLES = 1u << 4, /**< segment.num_samples span         */
+  DP_WFM_RANGE_OFF_SAMPLES = 1u << 5, /**< segment.off_samples span         */
+  DP_WFM_RANGE_DELAY_SAMPLES = 1u << 6, /**< segment.delay_samples span */
   /* Source again, continuing after the segment bits rather than renumbering
      them: the bit index is the draw's stream selector (dp_wfm_draw_range), so
      moving one would change every drawn value in every existing scene. */
-  DP_WFM_RANGE_DOPPLER      = 1u << 7, /**< source.doppler → `[lo, doppler_hi]` */
-  DP_WFM_RANGE_DOPPLER_RATE = 1u << 8, /**< source.doppler_rate → `[lo, hi]`  */
+  DP_WFM_RANGE_DOPPLER = 1u << 7, /**< source.doppler → `[lo, doppler_hi]` */
+  DP_WFM_RANGE_DOPPLER_RATE = 1u << 8, /**< source.doppler_rate → `[lo, hi]` */
 };
 
 /**
@@ -95,7 +95,7 @@ enum
 typedef enum
 {
   DP_WFM_DOPPLER_PER_INSTANCE = 0, /**< restart per burst instance (default) */
-  DP_WFM_DOPPLER_PERSIST      = 1, /**< one pass across the segment's instances */
+  DP_WFM_DOPPLER_PERSIST = 1, /**< one pass across the segment's instances */
 } dp_wfm_doppler_lifetime_t;
 
 /**
@@ -255,7 +255,8 @@ typedef struct {
     int rrc_span;    /**< RRC filter support in symbols when pulse=rrc,
                           ONE-SIDED: the filter has 2*rrc_span*sps + 1 taps,
                           unit energy (sum of h^2 = 1). */
-    unsigned ranged; /**< DP_WFM_RANGE_{FREQ,SNR,LEVEL,FEND,DOPPLER*} bitmask */
+    unsigned
+           ranged; /**< DP_WFM_RANGE_{FREQ,SNR,LEVEL,FEND,DOPPLER*} bitmask */
     double freq_hi;  /**< upper bound when DP_WFM_RANGE_FREQ is set */
     double snr_hi;   /**< upper bound when DP_WFM_RANGE_SNR is set */
     double level_hi; /**< upper bound when DP_WFM_RANGE_LEVEL is set */
@@ -636,7 +637,8 @@ typedef struct {
        hi) delay is per-burst arrival jitter. Use off_samples for
        inter-burst spacing, delay_samples for arrival jitter. */
     size_t delay_samples;
-    size_t delay_samples_hi; /**< upper bound when DP_WFM_RANGE_DELAY_SAMPLES */
+    size_t
+        delay_samples_hi; /**< upper bound when DP_WFM_RANGE_DELAY_SAMPLES */
     /** Gap policy for this segment's delay and trailing gap. auto: gaps
        carry the segment's noise floor -- the sources' AWGN keeps running
        while the signal stops (clean scenes still get exact-zero gaps). off:
@@ -904,8 +906,8 @@ double dp_wfm_snr_over_fs(int snr_mode, int type, int sps, size_t sf,
  * @param snr_mode Receives the snr_mode for create.
  * @return The SNR in dB for create.
  */
-double dp_wfm_source_create_snr(const dp_wfm_source_t *src, double fs, double snr,
-                             int *snr_mode);
+double dp_wfm_source_create_snr (const dp_wfm_source_t *src, double fs,
+                                 double snr, int *snr_mode);
 
 /**
  * @brief Attach a dsss source's data to a freshly-created synth.
@@ -1101,7 +1103,8 @@ extern const char dp_wfm_why_retired_crc[];
  * dp_wfm_source_to_synth_error (&s, 1e6);   // dp_wfm_why_pn_poly
  * @endcode
  */
-const char *dp_wfm_source_to_synth_error(const dp_wfm_source_t *src, double fs);
+const char *dp_wfm_source_to_synth_error (const dp_wfm_source_t *src,
+                                          double                 fs);
 
 /**
  * @brief The rules of an `ofdm` source that need the segment's sample rate:
@@ -1356,7 +1359,8 @@ const char *dp_wfm_source_set_type(dp_wfm_source_t *src, int type);
  * @param bandwidth  Hz; 0 is 20e6.
  * @return NULL after writing, or a static sentence with @p src untouched.
  */
-const char *dp_wfm_source_set_bandwidth(dp_wfm_source_t *src, double bandwidth);
+const char *dp_wfm_source_set_bandwidth (dp_wfm_source_t *src,
+                                         double           bandwidth);
 
 /**
  * @brief Set a source's `standard`: the `set_fn` behind a Synth's
@@ -1647,9 +1651,11 @@ int dp_wfm_source_attach_frame(dp_wfm_synth_state_t *syn, const dp_wfm_source_t 
  * dp_wfm_synth_destroy (s);                 // frees src too
  * @endcode
  */
-int dp_wfm_synth_attach_data(dp_wfm_synth_state_t *syn, const dp_wfm_frame_desc_t *d,
-                             const dp_wfm_frame_ops_t *ops, dp_wfm_data_src_t *src,
-                             dp_wfm_data_pacing_t pacing, int modulation);
+int dp_wfm_synth_attach_data (dp_wfm_synth_state_t      *syn,
+                              const dp_wfm_frame_desc_t *d,
+                              const dp_wfm_frame_ops_t  *ops,
+                              dp_wfm_data_src_t         *src,
+                              dp_wfm_data_pacing_t pacing, int modulation);
 
 /**
  * @brief Pace a synth's data source: DP_WFM_DATA_PACED for `--realtime`.
@@ -1972,12 +1978,12 @@ typedef struct dp_wfm_render dp_wfm_render_t;
  *         the synth does not build (as dp_wfm_compose_build_synth()) or the
  *         channel cannot be created.
  */
-dp_wfm_render_t *dp_wfm_compose_build_render(const dp_wfm_source_t *src, double fs,
-                                       size_t on_len, double freq, double snr,
-                                       double f_end, double doppler,
-                                       double doppler_rate, unsigned epoch,
-                                       int seed_advance, size_t instance,
-                                       dp_doppler_channel_state_t *borrow);
+dp_wfm_render_t *
+dp_wfm_compose_build_render (const dp_wfm_source_t *src, double fs,
+                             size_t on_len, double freq, double snr,
+                             double f_end, double doppler, double doppler_rate,
+                             unsigned epoch, int seed_advance, size_t instance,
+                             dp_doppler_channel_state_t *borrow);
 
 /**
  * @brief Pull exactly @p n samples from @p r, through its channel if any.
@@ -2011,7 +2017,8 @@ void dp_wfm_render_steps(dp_wfm_render_t *r, float _Complex *dst, size_t n);
  * @param dst  Receives @p n samples.
  * @param n    Samples to produce.
  */
-void dp_wfm_render_noise_steps(dp_wfm_render_t *r, float _Complex *dst, size_t n);
+void dp_wfm_render_noise_steps (dp_wfm_render_t *r, float _Complex *dst,
+                                size_t n);
 
 /**
  * @brief Where a channel renderer's INPUT comes from, when it is not a synth.
@@ -2397,8 +2404,9 @@ dp_wfm_scene_segments(const dp_wfm_compose_state_t *scene, size_t *n_out)
  * @param headroom      Output backoff in dB; omitted when exactly 0.
  * @return malloc'd JSON (caller frees), or NULL on allocation failure.
  */
-char *dp_wfm_spec_to_json(const dp_wfm_segment_t *segs, size_t n_segs, int repeat,
-                       int continuous, int seed_advance, double headroom);
+char *dp_wfm_spec_to_json (const dp_wfm_segment_t *segs, size_t n_segs,
+                           int repeat, int continuous, int seed_advance,
+                           double headroom);
 
 /**
  * @brief The top-level `headroom` (dB) from a spec JSON, or 0 if absent.
@@ -2460,7 +2468,8 @@ char *dp_wfm_spec_template_json(void);
  * dp_wfm_frame_free (d);
  * @endcode
  */
-dp_wfm_frame_desc_t *dp_wfm_frame_from_json(const char *json, const char **why);
+dp_wfm_frame_desc_t *dp_wfm_frame_from_json (const char  *json,
+                                             const char **why);
 
 /**
  * @brief Free a description returned by dp_wfm_frame_from_json(), bits and
@@ -2544,8 +2553,9 @@ const char *dp_wfm_framing_flags_error(const dp_wfm_source_t *src);
  * @param d     receives the description.
  * @return 0, or -1 when it does not lay out.
  */
-int dp_wfm_source_common_frame(const dp_wfm_source_t *src, const dp_wfm_seq_t *sync,
-                               int crc, dp_wfm_frame_desc_t *d);
+int dp_wfm_source_common_frame (const dp_wfm_source_t *src,
+                                const dp_wfm_seq_t *sync, int crc,
+                                dp_wfm_frame_desc_t *d);
 
 /**
  * @brief Refuse text for a source's bit field: an object takes bits.
@@ -2597,7 +2607,8 @@ size_t dp_wfm_source_bits_refuse_text(const char *text, uint8_t *out,
  * // d == NULL; why names FrameDesc
  * @endcode
  */
-dp_wfm_frame_desc_t *dp_wfm_frame_refuse_text(const char *text, const char **why);
+dp_wfm_frame_desc_t *dp_wfm_frame_refuse_text (const char  *text,
+                                               const char **why);
 
 /**
  * @brief Write a description as its JSON frame object, the text

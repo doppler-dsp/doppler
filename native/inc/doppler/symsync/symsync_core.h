@@ -80,7 +80,7 @@ extern "C"
     dp_loop_filter_state_t lf;     /**< 2nd-order timing PI loop.              */
     size_t              sps;    /**< nominal samples per symbol.            */
     uint32_t      base_inc;     /**< nominal NCO inc (one wrap / symbol).   */
-    int           ted;          /**< DP_SYMSYNC_TED_GARDNER / _DTTL.           */
+    int           ted; /**< DP_SYMSYNC_TED_GARDNER / _DTTL.           */
     int           have_ontime;  /**< a previous on-time sample exists.      */
     float _Complex prev_ontime;  /**< previous on-time interpolant.          */
     float _Complex mid;          /**< mid-symbol (transition-gate) sample.   */
@@ -102,7 +102,7 @@ extern "C"
                                 threshold (see dp_symsync_configure_lock).      */
     dp_lockdet_state_t lock; /**< decision rule: thresholds + verify counters
                                 stepped on lock_stat each avgs-look block. */
-    dp_symsync_tlm_t tlm; /**< live telemetry attachment; zeroed in blobs      */
+    dp_symsync_tlm_t   tlm;  /**< live telemetry attachment; zeroed in blobs  */
   } dp_symsync_state_t;
 
   /**
@@ -399,7 +399,8 @@ extern "C"
   /* C only: the body uses the C99 complex library, which C++ does not have
      (dp_complex.h, "From C++"). A C++ caller uses dp_symsync_steps(). */
   JM_FORCEINLINE JM_HOT int
-  dp_symsync_step (dp_symsync_state_t *s, float _Complex x, float _Complex *y_out)
+  dp_symsync_step (dp_symsync_state_t *s, float _Complex x,
+                   float _Complex     *y_out)
   {
     int r = dp_symsync_step_ted (s, x, y_out, s->ted);
     if (r && s->tlm.ctx)
@@ -744,8 +745,9 @@ extern "C"
 /** @brief State-blob magic ('SYNC'); set_state() rejects any other. */
 #define DP_SYMSYNC_STATE_MAGIC DP_FOURCC ('S', 'Y', 'N', 'C')
 /** @brief State-blob layout version; set_state() rejects any other. */
-#define DP_SYMSYNC_STATE_VERSION                                                 \
-  6u /* v6: LockDet's stated rates (#4046); v5: block-averaged lock_signal statistic (avgs/lock_sum/lock_count)   \
+#define DP_SYMSYNC_STATE_VERSION                                              \
+  6u /* v6: LockDet's stated rates (#4046); v5: block-averaged lock_signal    \
+      * statistic (avgs/lock_sum/lock_count)                                  \
       */
   /**
    * @brief Size in bytes of this object's state blob.

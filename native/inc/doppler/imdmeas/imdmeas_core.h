@@ -33,7 +33,7 @@ typedef struct {
                                  call. */
     double enbw;            /**< Window equivalent noise bandwidth (bins of
                                  the unpadded n-point grid); set at create. */
-    double beta;            /**< Kaiser shape chosen at create from the
+    double          beta;   /**< Kaiser shape chosen at create from the
                                  dynamic-range target (dp_measure_resolve_dr). */
     size_t lobe_bins;       /**< Main-lobe half-width L (bins of the padded
                                  nfft grid): each tone/product's power is

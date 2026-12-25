@@ -18,7 +18,8 @@ extern "C"
    * pairs (real, imag) — i.e. double _Complex[] in C, std::complex<double>[]
    * in C++.  Using void* keeps the header valid in both languages.
    */
-  void dp_pocketfft_execute_1d (dp_pocketfft_plan *p, const void *in, void *out);
+  void dp_pocketfft_execute_1d (dp_pocketfft_plan *p, const void *in,
+                                void *out);
   void dp_pocketfft_execute_1d_cf32 (dp_pocketfft_plan *p, const void *in,
                                   void *out);
 

@@ -227,8 +227,8 @@ extern "C"
    *
    * @endcode
    */
-  dp_ppe_result_t dp_ppe_estimate (dp_ppe_state_t *state, const float _Complex *x,
-                             size_t n_in);
+  dp_ppe_result_t dp_ppe_estimate (dp_ppe_state_t       *state,
+                                   const float _Complex *x, size_t n_in);
 
   /**
    * @brief The @c snr_db that noise alone passes with probability @p pfa.

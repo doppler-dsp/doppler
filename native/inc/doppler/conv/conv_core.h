@@ -199,7 +199,8 @@ extern "C"
    * @param n_in   Input bits.
    * @return       Symbols transmitted.
    */
-  size_t dp_conv_coded_len (const dp_conv_code_t *c, unsigned phase, size_t n_in);
+  size_t dp_conv_coded_len (const dp_conv_code_t *c, unsigned phase,
+                            size_t n_in);
 
   /**
    * @brief How many input bits @p n_syms received symbols hold, from
@@ -215,8 +216,8 @@ extern "C"
    * @return  Non-zero if @p n_syms is exactly a whole number of input bits'
    *          symbols, zero if it ends part way through one.
    */
-  int dp_conv_steps_for (const dp_conv_code_t *c, unsigned phase, size_t n_syms,
-                         size_t *steps);
+  int dp_conv_steps_for (const dp_conv_code_t *c, unsigned phase,
+                         size_t n_syms, size_t *steps);
 
   /**
    * @brief Pattern position after @p n_in more input bits.

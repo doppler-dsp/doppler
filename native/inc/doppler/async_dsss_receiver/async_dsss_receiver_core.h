@@ -260,7 +260,7 @@ extern "C"
  *  1.75 at the receiver's 4. The carrier lock is sized at the loop's
  *  delivered bandwidth at this delay (the delay widens it).
  *  dp_async_dsss_receiver_carrier_lock_n_noncoh(). */
-#define DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY(segments)                                \
+#define DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY(segments)                             \
   (2.0 - 1.0 / (double)(segments))
 /** The pre-despread carrier loop's acquisition bound, Hz, at @p bn: half
  *  its noise bandwidth, `B_L / 2 = bn / (2 T)` (0.5 bn an update), T a
@@ -272,7 +272,7 @@ extern "C"
  *  measures lower, 0.25 `B_L` at the 4 dB floor (unit form): a step at
  *  this bound may slip while it pulls in, and slips during pull-in are
  *  allowed. */
-#define DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ(bn, chip_rate, code_len)              \
+#define DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ(bn, chip_rate, code_len)           \
   ((bn) * (chip_rate) / (2.0 * (double)(code_len)))
 /** The least search depth, `coherent_bins`, a receiver built with `refine`
  *  false takes at carrier bandwidth @p bn: half the search's Doppler row,
@@ -281,7 +281,7 @@ extern "C"
  *  any chip rate (async-dsss-receiver.md §4.4): the ceiling of `1 / bn`,
  *  a reciprocal within 1e-9 of a whole number taken as that number (so
  *  bn 0.04 asks 25, and 1/25.4 asks 26). */
-#define DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)                                  \
+#define DP_ASYNC_DSSS_RX_NO_REFINE_MIN_BINS(bn)                               \
   ((size_t)ceil (1.0 / (bn) - 1e-9))
 
   /**
@@ -675,486 +675,487 @@ extern "C"
 /* SSOT: enum=async_dsss_rx_state */
 typedef enum
 {
-  DP_ASYNC_DSSS_RX_SEARCHING = 0, /**< the embedded search is running.        */
-  DP_ASYNC_DSSS_RX_REFINING  = 1, /**< the refine stage.                      */
-  DP_ASYNC_DSSS_RX_TRACKING  = 2, /**< the live chain holds the signal.       */
-  DP_ASYNC_DSSS_RX_IDLE = 3, /**< a pooled receiver waiting for a seed: it
-                               consumes samples and does not search
-                               (set_pooled(); docs/design/
-                               async-dsss-receiver.md §6). A blob that
-                               names it on a receiver that is not
-                               pooled is refused.                     */
-  DP_ASYNC_DSSS_RX_LOST     = 4, /**< released, waiting for reset().         */
+  DP_ASYNC_DSSS_RX_SEARCHING = 0, /**< the embedded search is running. */
+  DP_ASYNC_DSSS_RX_REFINING = 1, /**< the refine stage.                      */
+  DP_ASYNC_DSSS_RX_TRACKING = 2, /**< the live chain holds the signal.       */
+  DP_ASYNC_DSSS_RX_IDLE     = 3, /**< a pooled receiver waiting for a seed: it
+                                   consumes samples and does not search
+                                   (set_pooled(); docs/design/
+                                   async-dsss-receiver.md §6). A blob that
+                                   names it on a receiver that is not
+                                   pooled is refused.                     */
+  DP_ASYNC_DSSS_RX_LOST = 4,     /**< released, waiting for reset().         */
 } dp_async_dsss_rx_state_t;
 
-  /**
-   * @brief Composed receiver state.
-   *
-   * Every child is allocated at create() with a placeholder seed (phase 0,
-   * no Doppler) and restarted in place by every seed, hand-over and reset():
-   * a fixed shape, independent of `state`. Only a new grid
-   * (configure_chain_raw()) replaces the live chain's. Treat all fields as internal (use the
-   * getters).
-   */
-  typedef struct
-  {
-    dp_correlator_state_t *acq; /**< The embedded search. */
+/**
+ * @brief Composed receiver state.
+ *
+ * Every child is allocated at create() with a placeholder seed (phase 0,
+ * no Doppler) and restarted in place by every seed, hand-over and reset():
+ * a fixed shape, independent of `state`. Only a new grid
+ * (configure_chain_raw()) replaces the live chain's. Treat all fields as
+ * internal (use the getters).
+ */
+typedef struct
+{
+  dp_correlator_state_t *acq; /**< The embedded search. */
 
-    /* Refine stage: an LO at the hit's Doppler and a collection Dll feeding
-     * CarrierAcquisition via a RateConverter. Rebuilt on every real
-     * acquisition hit and on reset(); otherwise untouched. */
-    dp_lo_state_t             refine_lo;  /**< The refine's LO, set to the
-                                               hit's Doppler: no loop
-                                               steers it.               */
-    dp_dll_state_t           *refine_dll; /**< Owned refine-stage
-                                               collection Dll.          */
-    dp_RateConverter_state_t *refine_rc;  /**< Owned resampler to
-                                               CarrierAcquisition's
-                                               rate; NULL with fine_on. */
-    dp_carrier_acq_state_t   *ca;         /**< Owned CarrierAcquisition
-                                               instance; NULL with
-                                               fine_on.                */
-    size_t refine_segments; /**< dp_dll_lookback_segments() result,
-                                  computed once at create: config for
-                                  refine_dll's layout, needed again by
-                                  set_state's check. */
-    uint64_t refine_samples_fed; /**< Raw samples fed into the refine
-                                       pipeline since it was last (re)built.
-                                       At the hand-over, fed minus the
-                                       live chain's start is the tail that
-                                       goes straight on to it: this call's,
-                                       and the ring's newest samples when
-                                       the start is behind it. The clock
-                                       dilation is taken over the live
-                                       chain's start, the estimate from the
-                                       refine's blocks, not over this. */
-    uint64_t refine_periods;     /**< Code periods the refine stage has
-                                      processed since the seed. It stops at
-                                      the period the refine decides in, so
-                                      it is the same whatever the block size
-                                      (#2395). With fine_on it is the
-                                      refine's clock. In the state blob
-                                      (v28). */
-    uint64_t refine_dwell_periods; /**< With fine_on, the refine's dwell in
-                                        whole code periods: it decides at
-                                        refine_periods equal to this. Set by
-                                        each seed, from the fine design's
-                                        blocks and the floor then in effect;
-                                        0 with fine_on false. In the state
-                                        blob (v28). */
-    /* Scratch, not state -- sized once per refine-chain (re)build (no
-     * allocation in the steps() hot path): refine_dll's own emitted
-     * partials, then refine_rc's resampled output (none with fine_on). */
-    float _Complex *refine_dll_out_buf; /**< Owned scratch: refine_dll's
-                                             partials.                 */
-    size_t         refine_dll_out_cap;  /**< Capacity of
-                                             refine_dll_out_buf, samples. */
-    float _Complex *refine_rc_out_buf;  /**< Owned scratch: refine_rc's
-                                             resampled output.         */
-    size_t         refine_rc_out_cap;   /**< Capacity of
-                                             refine_rc_out_buf, samples. */
+  /* Refine stage: an LO at the hit's Doppler and a collection Dll feeding
+   * CarrierAcquisition via a RateConverter. Rebuilt on every real
+   * acquisition hit and on reset(); otherwise untouched. */
+  dp_lo_state_t refine_lo;             /**< The refine's LO, set to the
+                                            hit's Doppler: no loop
+                                            steers it.               */
+  dp_dll_state_t *refine_dll;          /**< Owned refine-stage
+                                            collection Dll.          */
+  dp_RateConverter_state_t *refine_rc; /**< Owned resampler to
+                                            CarrierAcquisition's
+                                            rate; NULL with fine_on. */
+  dp_carrier_acq_state_t *ca;          /**< Owned CarrierAcquisition
+                                            instance; NULL with
+                                            fine_on.                */
+  size_t refine_segments;              /**< dp_dll_lookback_segments() result,
+                                             computed once at create: config for
+                                             refine_dll's layout, needed again by
+                                             set_state's check. */
+  uint64_t refine_samples_fed;         /**< Raw samples fed into the refine
+                                             pipeline since it was last (re)built.
+                                             At the hand-over, fed minus the
+                                             live chain's start is the tail that
+                                             goes straight on to it: this call's,
+                                             and the ring's newest samples when
+                                             the start is behind it. The clock
+                                             dilation is taken over the live
+                                             chain's start, the estimate from the
+                                             refine's blocks, not over this. */
+  uint64_t refine_periods;             /**< Code periods the refine stage has
+                                            processed since the seed. It stops at
+                                            the period the refine decides in, so
+                                            it is the same whatever the block size
+                                            (#2395). With fine_on it is the
+                                            refine's clock. In the state blob
+                                            (v28). */
+  uint64_t refine_dwell_periods;       /**< With fine_on, the refine's dwell in
+                                            whole code periods: it decides at
+                                            refine_periods equal to this. Set by
+                                            each seed, from the fine design's
+                                            blocks and the floor then in effect;
+                                            0 with fine_on false. In the state
+                                            blob (v28). */
+  /* Scratch, not state -- sized once per refine-chain (re)build (no
+   * allocation in the steps() hot path): refine_dll's own emitted
+   * partials, then refine_rc's resampled output (none with fine_on). */
+  float _Complex *refine_dll_out_buf; /**< Owned scratch: refine_dll's
+                                           partials.                 */
+  size_t refine_dll_out_cap;          /**< Capacity of
+                                           refine_dll_out_buf, samples. */
+  float _Complex *refine_rc_out_buf;  /**< Owned scratch: refine_rc's
+                                           resampled output.         */
+  size_t refine_rc_out_cap;           /**< Capacity of
+                                           refine_rc_out_buf, samples. */
 
-    /* Track stage. The pre-despread carrier loop is carrier_nda at M = 2,
-     * updated once a code period (its update period is the period's
-     * samples) on the Dll's despread window sum, with the unit
-     * denominator fed the Dll's window noise and the ratio-of-sums block
-     * lock (see adr_seed_track_chain() and adr_track_period()). */
-    dp_carrier_nda_state_t    car; /**< Track stage: pre-despread carrier
-                                        loop (loop 1), by value.        */
-    dp_dll_state_t           *dll; /**< Owned live tracking Dll.        */
-    dp_RateConverter_state_t *rc;  /**< Owned resampler to the
-                                        demodulator's sps*symbol_rate.  */
-    dp_mpsk_receiver_state_t *rx;  /**< Owned post-despread demodulator
-                                        (loop 2).                       */
-    /* Scratch, not state -- sized at every track-chain (re)build and never
-     * in the steps() hot path (#1192, docs/design/async-dsss-receiver.md
-     * §11.5): the live
-     * Dll's partials for ONE code period, then rc's resampled output for
-     * it. The chain runs a period at a time, so both are fixed by tsamps
-     * and rc->rate; they only ever grow. */
-    float _Complex *track_dll_out_buf; /**< Owned scratch: the live Dll's
-                                            partials for one period.   */
-    size_t         track_dll_out_cap;  /**< Capacity of
-                                            track_dll_out_buf, samples. */
-    float _Complex *track_rc_out_buf;  /**< Owned scratch: rc's output
-                                            for one period.            */
-    size_t         track_rc_out_cap;   /**< Capacity of
-                                            track_rc_out_buf, samples.  */
+  /* Track stage. The pre-despread carrier loop is carrier_nda at M = 2,
+   * updated once a code period (its update period is the period's
+   * samples) on the Dll's despread window sum, with the unit
+   * denominator fed the Dll's window noise and the ratio-of-sums block
+   * lock (see adr_seed_track_chain() and adr_track_period()). */
+  dp_carrier_nda_state_t car;    /**< Track stage: pre-despread carrier
+                                      loop (loop 1), by value.        */
+  dp_dll_state_t           *dll; /**< Owned live tracking Dll.        */
+  dp_RateConverter_state_t *rc;  /**< Owned resampler to the
+                                      demodulator's sps*symbol_rate.  */
+  dp_mpsk_receiver_state_t *rx;  /**< Owned post-despread demodulator
+                                      (loop 2).                       */
+  /* Scratch, not state -- sized at every track-chain (re)build and never
+   * in the steps() hot path (#1192, docs/design/async-dsss-receiver.md
+   * §11.5): the live
+   * Dll's partials for ONE code period, then rc's resampled output for
+   * it. The chain runs a period at a time, so both are fixed by tsamps
+   * and rc->rate; they only ever grow. */
+  float _Complex *track_dll_out_buf; /**< Owned scratch: the live Dll's
+                                          partials for one period.   */
+  size_t track_dll_out_cap;          /**< Capacity of
+                                          track_dll_out_buf, samples. */
+  float _Complex *track_rc_out_buf;  /**< Owned scratch: rc's output
+                                          for one period.            */
+  size_t track_rc_out_cap;           /**< Capacity of
+                                          track_rc_out_buf, samples.  */
 
-    /* Shared carrier-wipe scratch/carry -- refine and track stages never
-     * run concurrently and both wipe in whole `tsamps`-sample periods, so
-     * one buffer set serves either. */
-    size_t         tsamps; /**< code_len*spc -- one code period, samples. */
-    float _Complex *car_wiped_buf; /**< Owned scratch: one carrier-wiped
-                                        period, tsamps samples.       */
-    float _Complex *car_carry_buf; /**< Owned carry of input not yet a
-                                        whole period, tsamps capacity. */
-    size_t         car_carry_len;  /**< Running: live samples in the
-                                        carry, 0..tsamps-1.            */
+  /* Shared carrier-wipe scratch/carry -- refine and track stages never
+   * run concurrently and both wipe in whole `tsamps`-sample periods, so
+   * one buffer set serves either. */
+  size_t          tsamps; /**< code_len*spc -- one code period, samples. */
+  float _Complex *car_wiped_buf; /**< Owned scratch: one carrier-wiped
+                                      period, tsamps samples.       */
+  float _Complex *car_carry_buf; /**< Owned carry of input not yet a
+                                      whole period, tsamps capacity. */
+  size_t car_carry_len;          /**< Running: live samples in the
+                                      carry, 0..tsamps-1.            */
 
-    /* Symbols a call produced past its out, delivered first by the next
-     * call (#2469). The store has a fixed capacity so the blob keeps one
-     * size per object, padded like the carry. */
-    float _Complex *hold_buf; /**< Owned: hold_cap held symbols.       */
-    size_t          hold_len; /**< Running: symbols held, <= hold_cap.  */
-    size_t          hold_cap; /**< Config: the most one call of a code
-                                   period's samples can produce,
-                                   dp_async_dsss_receiver_steps_max_out()
-                                   at x_len tsamps with nothing held,
-                                   derived at create. */
-    float _Complex *steps_buf; /**< Owned scratch one call's symbols are
-                                    produced into, grown on demand to the
-                                    call's bound plus one. */
-    size_t          steps_cap; /**< Capacity of steps_buf, symbols.     */
-    size_t          consumed;  /**< Inputs the last steps() took: its
-                                    x_len, or 0 when it held its input
-                                    back. Per-call, not in the blob. */
+  /* Symbols a call produced past its out, delivered first by the next
+   * call (#2469). The store has a fixed capacity so the blob keeps one
+   * size per object, padded like the carry. */
+  float _Complex *hold_buf;  /**< Owned: hold_cap held symbols.       */
+  size_t          hold_len;  /**< Running: symbols held, <= hold_cap.  */
+  size_t          hold_cap;  /**< Config: the most one call of a code
+                                  period's samples can produce,
+                                  dp_async_dsss_receiver_steps_max_out()
+                                  at x_len tsamps with nothing held,
+                                  derived at create. */
+  float _Complex *steps_buf; /**< Owned scratch one call's symbols are
+                                  produced into, grown on demand to the
+                                  call's bound plus one. */
+  size_t steps_cap;          /**< Capacity of steps_buf, symbols.     */
+  size_t consumed;           /**< Inputs the last steps() took: its
+                                  x_len, or 0 when it held its input
+                                  back. Per-call, not in the blob. */
 
-    /* Own copy of the spreading code (same rationale as DsssReceiver's
-     * own copy -- neither dp_correlator_create_continuous() nor dp_dll_create()'s
-     * borrow-vs-copy semantics are part of their public contract). */
-    uint8_t *code;     /**< Owned copy of the spreading code, 0/1 chips. */
-    size_t   code_len; /**< Chips in @c code.                            */
+  /* Own copy of the spreading code (same rationale as DsssReceiver's
+   * own copy -- neither dp_correlator_create_continuous() nor
+   * dp_dll_create()'s borrow-vs-copy semantics are part of their public
+   * contract). */
+  uint8_t *code;     /**< Owned copy of the spreading code, 0/1 chips. */
+  size_t   code_len; /**< Chips in @c code.                            */
 
-    /* Config, the same for every seed. */
-    double spc;          /**< Samples per chip, sample_rate / chip_rate:
-                              at least one, not necessarily whole
-                              (config).                               */
-    int    m;            /**< PSK order, 2 or 4 (config).               */
-    int    differential; /**< MpskReceiver's differential demap flag
-                              (config).                               */
-    size_t segments; /**< The live-tracking Dll's partial correlations per
-                           code period (refine_segments is the refine
-                           collector's). */
-    size_t sps;      /**< MpskReceiver's samples per symbol.             */
-    int    n;        /**< MpskReceiver's terminal outputs per symbol
-                          (`m_out`: even, 2..8).                         */
-    double chip_rate;    /**< Chip rate, Hz (config).                   */
-    double symbol_rate;  /**< Data-symbol rate, Hz (config).            */
-    double bn_carrier; /**< Config: the pre-despread carrier loop's
-                            bandwidth, dp_async_dsss_receiver_carrier_bn()
-                            at cn0_dbhz, set by create() and restored by
-                            it (not in the blob: cn0_dbhz has no mutator). */
-    double car_gamma; /**< Config: the carrier loop's update SNR at
+  /* Config, the same for every seed. */
+  double spc;         /**< Samples per chip, sample_rate / chip_rate:
+                           at least one, not necessarily whole
+                           (config).                               */
+  int m;              /**< PSK order, 2 or 4 (config).               */
+  int differential;   /**< MpskReceiver's differential demap flag
+                           (config).                               */
+  size_t segments;    /**< The live-tracking Dll's partial correlations per
+                            code period (refine_segments is the refine
+                            collector's). */
+  size_t sps;         /**< MpskReceiver's samples per symbol.             */
+  int    n;           /**< MpskReceiver's terminal outputs per symbol
+                           (`m_out`: even, 2..8).                         */
+  double chip_rate;   /**< Chip rate, Hz (config).                   */
+  double symbol_rate; /**< Data-symbol rate, Hz (config).            */
+  double bn_carrier;  /**< Config: the pre-despread carrier loop's
+                           bandwidth, dp_async_dsss_receiver_carrier_bn()
+                           at cn0_dbhz, set by create() and restored by
+                           it (not in the blob: cn0_dbhz has no mutator). */
+  double car_gamma;   /**< Config: the carrier loop's update SNR at
                            cn0_dbhz, linear (C/N0 over a code period): the
                            unit denominator's clamp and the block lock's
                            sizing read it. Set and restored by create(). */
-    uint32_t car_blk; /**< Config: the carrier block lock's length, updates,
+  uint32_t car_blk;   /**< Config: the carrier block lock's length, updates,
                            det_ratio_block_len() at car_gamma and the loop's
                            jitter (0: no block reaches Pd, the EMA decides).
                            Set and restored by create(). */
-    uint32_t car_up;   /**< Config: its blocks in a row to declare.       */
-    uint32_t car_down; /**< Config: its blocks in a row to drop.          */
-    double cn0_dbhz; /**< Design C/N0 -- feeds both Acquisition's own
-                           sizing and (derated) CarrierAcquisition's
-                           design_snr on every refine-chain (re)build. */
-    double pfa;      /**< Also CarrierAcquisition's own pfa.             */
-    double pd;       /**< Also CarrierAcquisition's own pd.              */
+  uint32_t car_up;    /**< Config: its blocks in a row to declare.       */
+  uint32_t car_down;  /**< Config: its blocks in a row to drop.          */
+  double   cn0_dbhz;  /**< Design C/N0 -- feeds both Acquisition's own
+                            sizing and (derated) CarrierAcquisition's
+                            design_snr on every refine-chain (re)build. */
+  double pfa;         /**< Also CarrierAcquisition's own pfa.             */
+  double pd;          /**< Also CarrierAcquisition's own pd.              */
 
-    /* Refine-stage tuning, fixed at construction (see each on
-     * dp_async_dsss_receiver_create(), which says which act only with the
-     * fine estimate off). */
-    double refine_max_error_db;       /**< Max async-lookback correlation
-                                           loss sizing refine_segments,
-                                           dB.                         */
-    size_t refine_samples_per_symbol; /**< CarrierAcquisition's rate, in
-                                           samples per symbol.         */
-    double refine_design_margin_db;   /**< Derating of cn0_dbhz into
-                                           CarrierAcquisition's
-                                           design_snr, dB.             */
-    size_t refine_n_fft;              /**< CarrierAcquisition's block
-                                           size.                       */
-    size_t refine_zero_pad;           /**< CarrierAcquisition's zero
-                                           pad.                        */
-    bool   refine_sequential;         /**< CarrierAcquisition's
-                                           sequential mode.            */
-    size_t refine_max_n_blocks;       /**< Cap on the refine dwell,
-                                           blocks.                     */
-    size_t refine_min_blocks; /**< Floor on the refine's dwell, in blocks
-                                   (default 7). The refine's detection
-                                   sizing needs fewer blocks the higher the
-                                   C/N0, but the estimate the carrier chain
-                                   must pull in from does not sharpen with
-                                   it (#1265). Set with
-                                   set_refine_min_blocks(), which carries
-                                   the measurement. */
-    double carrier_freq_hz; /**< nominal RF carrier, Hz; > 0 enables the
-                                 carrier->code rate aiding, 0 = off (config,
-                                 not running state -- restored by create). */
+  /* Refine-stage tuning, fixed at construction (see each on
+   * dp_async_dsss_receiver_create(), which says which act only with the
+   * fine estimate off). */
+  double refine_max_error_db;       /**< Max async-lookback correlation
+                                         loss sizing refine_segments,
+                                         dB.                         */
+  size_t refine_samples_per_symbol; /**< CarrierAcquisition's rate, in
+                                         samples per symbol.         */
+  double refine_design_margin_db;   /**< Derating of cn0_dbhz into
+                                         CarrierAcquisition's
+                                         design_snr, dB.             */
+  size_t refine_n_fft;              /**< CarrierAcquisition's block
+                                         size.                       */
+  size_t refine_zero_pad;           /**< CarrierAcquisition's zero
+                                         pad.                        */
+  bool refine_sequential;           /**< CarrierAcquisition's
+                                         sequential mode.            */
+  size_t refine_max_n_blocks;       /**< Cap on the refine dwell,
+                                         blocks.                     */
+  size_t refine_min_blocks;         /**< Floor on the refine's dwell, in blocks
+                                         (default 7). The refine's detection
+                                         sizing needs fewer blocks the higher the
+                                         C/N0, but the estimate the carrier chain
+                                         must pull in from does not sharpen with
+                                         it (#1265). Set with
+                                         set_refine_min_blocks(), which carries
+                                         the measurement. */
+  double carrier_freq_hz; /**< nominal RF carrier, Hz; > 0 enables the
+                               carrier->code rate aiding, 0 = off (config,
+                               not running state -- restored by create). */
 
-    int state; /**< One of the DP_ASYNC_DSSS_RX_SEARCHING .. _LOST values.  */
-    double   lost_confirm_s;       /**< Config: both flags down for longer
-                                        than this is "gone"; 0 = never.  */
-    uint64_t lost_confirm_samples; /**< lost_confirm_s at the input rate. */
-    bool     reacquire;            /**< Config: release on symbol lock alone
-                                        and reset to searching, never lost
-                                        (see dp_async_dsss_receiver_create()). */
-    bool     refine;               /**< Config: a seed refines its Doppler
-                                        before tracking; false hands the
-                                        seed straight to tracking (see
-                                        dp_async_dsss_receiver_create()). */
-    uint64_t state_samples;        /**< Running: samples fed since the
-                                        current state was entered.       */
-    double   code_only_s;  /**< Config: the code-only window, seconds
-                                (create()'s; restored by create).        */
-    double   doppler_rate; /**< Config: the searcher's rate bound, Hz/s. */
-    uint64_t samples_in;   /**< Running: input samples fed since create.
-                                Never reset: every receiver in a pool is
-                                fed every sample from create, so this IS
-                                the shared sample count the searchers'
-                                dwells align to.                         */
-    bool     align_pending; /**< Running: the searcher was reset and
-                                 discards search samples to the next
-                                 multiple of `coherent_bins * code_bins`
-                                 before its next dwell starts.           */
+  int    state; /**< One of the DP_ASYNC_DSSS_RX_SEARCHING .. _LOST values.  */
+  double lost_confirm_s;         /**< Config: both flags down for longer
+                                      than this is "gone"; 0 = never.  */
+  uint64_t lost_confirm_samples; /**< lost_confirm_s at the input rate. */
+  bool     reacquire;            /**< Config: release on symbol lock alone
+                                      and reset to searching, never lost
+                                      (see dp_async_dsss_receiver_create()). */
+  bool refine;                   /**< Config: a seed refines its Doppler
+                                      before tracking; false hands the
+                                      seed straight to tracking (see
+                                      dp_async_dsss_receiver_create()). */
+  uint64_t state_samples;        /**< Running: samples fed since the
+                                      current state was entered.       */
+  double code_only_s;            /**< Config: the code-only window, seconds
+                                      (create()'s; restored by create).        */
+  double   doppler_rate; /**< Config: the searcher's rate bound, Hz/s. */
+  uint64_t samples_in;   /**< Running: input samples fed since create.
+                              Never reset: every receiver in a pool is
+                              fed every sample from create, so this IS
+                              the shared sample count the searchers'
+                              dwells align to.                         */
+  bool align_pending;    /**< Running: the searcher was reset and
+                              discards search samples to the next
+                              multiple of `coherent_bins * code_bins`
+                              before its next dwell starts.           */
 
-    /* The search's own rate. The engine runs at the rate where one code
-     * period is dp_correlator_period_samples(code_len) samples (a power of two:
-     * its transforms are that long); refine and tracking run at the
-     * caller's. `srch_rs` resamples the input to it while searching and
-     * is NULL when the caller already feeds that rate. Search sample j
-     * since the resampler last restarted carries input index
-     * `srch_origin + j / srch_ratio - dp_resamp_get_execute_delay()` (resamp's own
-     * contract), which is how a hit's position is mapped back. */
-    dp_resamp_state_t *srch_rs;     /**< Owned search-path resampler, or
-                                      NULL at the search rate already.  */
-    double          srch_ratio;  /**< Search rate over input rate.      */
-    float _Complex *srch_buf;    /**< Owned scratch: one call's input,
-                                      resampled.                        */
-    size_t          srch_cap;    /**< Capacity of srch_buf, samples.    */
-    uint64_t        srch_origin; /**< Running: input index (of
-                                      samples_in) the resampler last
-                                      restarted at.                     */
-    uint64_t        srch_n;      /**< Running: search samples produced
-                                      since srch_origin.                */
-    /* The hand-off maps a hit to input index t, which the resampler's lag
-     * puts a few samples BEHIND the call that reports it. The last
-     * srch_hist_cap input samples are kept while searching, so the live
-     * chain starts at ceil(t) exactly whatever the chunking (#2042's
-     * invariance). Empty at the search rate. */
-    float _Complex *srch_hist;     /**< Owned: the last input samples.  */
-    size_t          srch_hist_cap; /**< ceil(resampler delay) + 3; 0 at
-                                        the search rate.                */
-    size_t          srch_hist_len; /**< Running: live samples held.     */
-    size_t          srch_warm;     /**< Search samples a restarted
-                                        resampler fills with its filter's
-                                        start-up: no dwell starts before
-                                        them. 0 at the search rate.     */
-    size_t   rank;   /**< set_rank(): which surviving peak of a dwell the
-                          search takes, 0 = the strongest.               */
-    size_t   n_excl; /**< set_exclusions(): code phases held.            */
-    double   excl[DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS]; /**< those phases, chips,
-                          in [0, code_len), the status() convention.     */
-    uint64_t excl_at; /**< samples_in when they were set: the sample they
-                          name, which a dwell decided later carries them
-                          from.                                          */
-    bool     pooled;     /**< set_pooled(): not holding means idle, not
-                              searching (§6 of the design page).        */
-    size_t   pick_want;  /**< set_search_only(): picks a dwell reports
-                              instead of seeding itself; 0 = a normal
-                              receiver.                                  */
-    size_t   n_picks;    /**< Picks waiting for take_picks().           */
-    double   pick_phase[DP_ASYNC_DSSS_RX_MAX_PEAKS]; /**< each pick's code
+  /* The search's own rate. The engine runs at the rate where one code
+   * period is dp_correlator_period_samples(code_len) samples (a power of two:
+   * its transforms are that long); refine and tracking run at the
+   * caller's. `srch_rs` resamples the input to it while searching and
+   * is NULL when the caller already feeds that rate. Search sample j
+   * since the resampler last restarted carries input index
+   * `srch_origin + j / srch_ratio - dp_resamp_get_execute_delay()` (resamp's
+   * own contract), which is how a hit's position is mapped back. */
+  dp_resamp_state_t *srch_rs; /**< Owned search-path resampler, or
+                                NULL at the search rate already.  */
+  double          srch_ratio; /**< Search rate over input rate.      */
+  float _Complex *srch_buf;   /**< Owned scratch: one call's input,
+                                   resampled.                        */
+  size_t   srch_cap;          /**< Capacity of srch_buf, samples.    */
+  uint64_t srch_origin;       /**< Running: input index (of
+                                   samples_in) the resampler last
+                                   restarted at.                     */
+  uint64_t srch_n;            /**< Running: search samples produced
+                                   since srch_origin.                */
+  /* The hand-off maps a hit to input index t, which the resampler's lag
+   * puts a few samples BEHIND the call that reports it. The last
+   * srch_hist_cap input samples are kept while searching, so the live
+   * chain starts at ceil(t) exactly whatever the chunking (#2042's
+   * invariance). Empty at the search rate. */
+  float _Complex *srch_hist;     /**< Owned: the last input samples.  */
+  size_t          srch_hist_cap; /**< ceil(resampler delay) + 3; 0 at
+                                      the search rate.                */
+  size_t srch_hist_len;          /**< Running: live samples held.     */
+  size_t srch_warm;              /**< Search samples a restarted
+                                      resampler fills with its filter's
+                                      start-up: no dwell starts before
+                                      them. 0 at the search rate.     */
+  size_t rank;   /**< set_rank(): which surviving peak of a dwell the
+                      search takes, 0 = the strongest.               */
+  size_t n_excl; /**< set_exclusions(): code phases held.            */
+  double excl[DP_ASYNC_DSSS_RX_MAX_EXCLUSIONS]; /**< those phases, chips,
+                      in [0, code_len), the status() convention.     */
+  uint64_t excl_at; /**< samples_in when they were set: the sample they
+                        name, which a dwell decided later carries them
+                        from.                                          */
+  bool pooled;      /**< set_pooled(): not holding means idle, not
+                         searching (§6 of the design page).        */
+  size_t pick_want; /**< set_search_only(): picks a dwell reports
+                         instead of seeding itself; 0 = a normal
+                         receiver.                                  */
+  size_t n_picks;   /**< Picks waiting for take_picks().           */
+  double pick_phase[DP_ASYNC_DSSS_RX_MAX_PEAKS];     /**< each pick's code
                               phase, chips, at the sample after the call
                               that found it -- seed()'s convention for
                               a receiver fed the same samples.          */
-    double   pick_doppler[DP_ASYNC_DSSS_RX_MAX_PEAKS]; /**< its Doppler, Hz. */
-    double   pick_cn0[DP_ASYNC_DSSS_RX_MAX_PEAKS];     /**< its C/N0, dB-Hz. */
-    uint64_t pick_at[DP_ASYNC_DSSS_RX_MAX_PEAKS]; /**< its phase's sample,
-                              samples_in at the end of that call:
-                              take_picks() carries the phase from there. */
-    uint64_t refused_hits;         /**< Hits refused as seeds, and seeds
+  double   pick_doppler[DP_ASYNC_DSSS_RX_MAX_PEAKS]; /**< its Doppler, Hz. */
+  double   pick_cn0[DP_ASYNC_DSSS_RX_MAX_PEAKS];     /**< its C/N0, dB-Hz. */
+  uint64_t pick_at[DP_ASYNC_DSSS_RX_MAX_PEAKS];      /**< its phase's sample,
+                                 samples_in at the end of that call:
+                                 take_picks() carries the phase from there. */
+  uint64_t refused_hits;           /**< Hits refused as seeds, and seeds
                                         the refine declined, since create
                                         or reset. In
                                         the blob with state_samples, so a
                                         resumed receiver's status matches an
                                         unbroken run's.                  */
-    int      ho_src;               /**< DP_ASYNC_DSSS_RX_HO_*: which estimate
+  int ho_src;                      /**< DP_ASYNC_DSSS_RX_HO_*: which estimate
                                         the live chain was built from,
                                         NONE again at every seed. In the
                                         blob, so a resumed receiver reports
                                         the hand-over it made.           */
-    uint64_t both_down_samples;    /**< Running: consecutive samples fed
+  uint64_t both_down_samples;      /**< Running: consecutive samples fed
                                         while tracking with BOTH lock
                                         flags down -- the release clock;
                                         lost keeps it counting. With
                                         reacquire it counts the symbol
                                         lock flag alone.                 */
-    int      had_lock;             /**< Running: both lock flags have been
+  int had_lock;                    /**< Running: both lock flags have been
                                         up since the hand-over. After that
                                         both down holds both loops
                                         (dp_dll_set_coast, the carrier's own
                                         hold) so a departed emitter's
                                         receiver cannot free-run onto a
                                         neighbour's code (#1271).        */
-    int      car_coasting;         /**< Running: the carrier loop is held. */
-    dp_carrier_nda_state_t car_held;  /**< The carrier as of the last
-                                        period with both lock flags up,
-                                        restored on entering the hold.    */
+  int car_coasting;                /**< Running: the carrier loop is held. */
+  dp_carrier_nda_state_t car_held; /**< The carrier as of the last
+                                     period with both lock flags up,
+                                     restored on entering the hold.    */
 
-    double   seed_chip_phase;     /**< The seed's chip phase; the live
-                                        chain starts from it advanced by
-                                        the clock dilation over the
-                                        refine, not from wherever the
-                                        refine-stage Dll drifted.         */
-    double   seed_doppler_hz_est; /**< Original (unrefined) handoff Doppler
-                                        estimate.                        */
-    double   doppler_hz_est;      /**< The seed's Doppler while refining;
-                                        the refine's value once tracking.
-                                        A refused hand-over zeroes both, as
-                                        reset() does.                    */
-    double   cn0_dbhz_est;        /**< The seed's C/N0 estimate (its own
-                                        hit's, or an outside seed's);
-                                        nothing refreshes it.             */
+  double seed_chip_phase;     /**< The seed's chip phase; the live
+                                    chain starts from it advanced by
+                                    the clock dilation over the
+                                    refine, not from wherever the
+                                    refine-stage Dll drifted.         */
+  double seed_doppler_hz_est; /**< Original (unrefined) handoff Doppler
+                                    estimate.                        */
+  double doppler_hz_est;      /**< The seed's Doppler while refining;
+                                    the refine's value once tracking.
+                                    A refused hand-over zeroes both, as
+                                    reset() does.                    */
+  double cn0_dbhz_est;        /**< The seed's C/N0 estimate (its own
+                                    hit's, or an outside seed's);
+                                    nothing refreshes it.             */
 
-    /* The symbol lock's size (the DP_ASYNC_DSSS_RX_SYM_LOCK_PFA note), which
-     * every demodulator built takes. */
-    uint32_t sym_blk;  /**< Config: symbols a block.                      */
-    uint32_t sym_up;   /**< Config: blocks in a row to declare.           */
-    uint32_t sym_down; /**< Config: blocks in a row to drop.              */
+  /* The symbol lock's size (the DP_ASYNC_DSSS_RX_SYM_LOCK_PFA note), which
+   * every demodulator built takes. */
+  uint32_t sym_blk;  /**< Config: symbols a block.                      */
+  uint32_t sym_up;   /**< Config: blocks in a row to declare.           */
+  uint32_t sym_down; /**< Config: blocks in a row to drop.              */
 
-    /* Telemetry: the attach REQUEST, kept because a new grid
-     * (configure_chain_raw()) replaces the loops -- those are attached
-     * from here (dp_async_dsss_receiver_set_telemetry). Borrowed, and never
-     * in a blob: a handle to the outside world is not state. */
-    dp_tlm_t *tlm;                         /**< NULL = detached.          */
-    char      tlm_prefix[DP_TLM_NAME_MAX]; /**< The attach's prefix.      */
-    uint32_t  tlm_decim;                   /**< The attach's decimation.  */
-    int32_t   tlm_sym_lock;   /**< "<prefix>.sym.lock" id, -1 detached.   */
-    int32_t   tlm_sym_locked; /**< "<prefix>.sym.locked" id, -1 detached. */
-    int32_t   tlm_sym_num;    /**< "<prefix>.sym.num" id, -1 detached.    */
-    int32_t   tlm_sym_den;    /**< "<prefix>.sym.den" id, -1 detached.    */
-    int32_t   tlm_state;      /**< "<prefix>.state" id, -1 detached.      */
-    int32_t   tlm_handover;   /**< "<prefix>.handover_hz" id, -1 detached.*/
-    int32_t   tlm_refused;    /**< "<prefix>.refused" id, -1 detached.    */
-    int32_t   tlm_fine_hz;    /**< "<prefix>.ref_fine.hz" id.              */
-    int32_t   tlm_fine_snr;   /**< "<prefix>.ref_fine.snr_db" id.          */
-    int32_t   tlm_fine_n;     /**< "<prefix>.ref_fine.n" id.               */
-    int32_t   tlm_fine_i;     /**< "<prefix>.ref_fine.i" id.               */
-    int32_t   tlm_fine_q;     /**< "<prefix>.ref_fine.q" id.               */
-    int32_t   tlm_fine_fill;  /**< "<prefix>.ref_fine.fill" id.            */
-    int32_t   tlm_fine_thr;   /**< "<prefix>.ref_fine.thr_db" id.          */
-    int32_t   tlm_acq_fill;   /**< "<prefix>.acq.fill" id.                 */
-    /* The fine hand-over (dp_async_dsss_receiver_fine_design()). Config,
-       set and restored by create(): fine_on, fine, fine_cap, fine_ppe.
-       Running, in the blob: fine_n and fine_buf. */
-    int                        fine_on;  /**< 0 where the design refuses.  */
-    dp_async_dsss_receiver_fine_t fine;     /**< the design at create.        */
-    dp_ppe_state_t            *fine_ppe; /**< Owned, sized fine_cap.       */
-    float _Complex            *fine_buf; /**< Owned: the squared sums.     */
-    size_t                     fine_cap; /**< sums the dwell can produce.  */
-    size_t                     fine_n;   /**< sums so far this refine.     */
-    double fine_hz;     /**< the last fine estimate, Hz (NAN: none).       */
-    double fine_snr_db; /**< its snr_db.                                   */
-    int32_t   tlm_phase_car;  /**< "<prefix>.phase.car" id, -1 detached.  */
-    int32_t   tlm_phase_code; /**< "<prefix>.phase.code" id, -1 detached. */
-    int32_t   tlm_cn0;        /**< "<prefix>.cn0" id, -1 detached.        */
-    int32_t   tlm_ho_src;     /**< "<prefix>.ho_src" id, -1 detached.     */
-    int32_t   tlm_had_lock;   /**< "<prefix>.had_lock" id, -1 detached.   */
-    int32_t   tlm_coast;      /**< "<prefix>.coast" id, -1 detached.      */
-    int32_t   tlm_hold;       /**< "<prefix>.hold" id, -1 detached.       */
-    int32_t   tlm_release;    /**< "<prefix>.release" id, -1 detached.    */
+  /* Telemetry: the attach REQUEST, kept because a new grid
+   * (configure_chain_raw()) replaces the loops -- those are attached
+   * from here (dp_async_dsss_receiver_set_telemetry). Borrowed, and never
+   * in a blob: a handle to the outside world is not state. */
+  dp_tlm_t *tlm;                         /**< NULL = detached.          */
+  char      tlm_prefix[DP_TLM_NAME_MAX]; /**< The attach's prefix.      */
+  uint32_t  tlm_decim;                   /**< The attach's decimation.  */
+  int32_t   tlm_sym_lock;   /**< "<prefix>.sym.lock" id, -1 detached.   */
+  int32_t   tlm_sym_locked; /**< "<prefix>.sym.locked" id, -1 detached. */
+  int32_t   tlm_sym_num;    /**< "<prefix>.sym.num" id, -1 detached.    */
+  int32_t   tlm_sym_den;    /**< "<prefix>.sym.den" id, -1 detached.    */
+  int32_t   tlm_state;      /**< "<prefix>.state" id, -1 detached.      */
+  int32_t   tlm_handover;   /**< "<prefix>.handover_hz" id, -1 detached.*/
+  int32_t   tlm_refused;    /**< "<prefix>.refused" id, -1 detached.    */
+  int32_t   tlm_fine_hz;    /**< "<prefix>.ref_fine.hz" id.              */
+  int32_t   tlm_fine_snr;   /**< "<prefix>.ref_fine.snr_db" id.          */
+  int32_t   tlm_fine_n;     /**< "<prefix>.ref_fine.n" id.               */
+  int32_t   tlm_fine_i;     /**< "<prefix>.ref_fine.i" id.               */
+  int32_t   tlm_fine_q;     /**< "<prefix>.ref_fine.q" id.               */
+  int32_t   tlm_fine_fill;  /**< "<prefix>.ref_fine.fill" id.            */
+  int32_t   tlm_fine_thr;   /**< "<prefix>.ref_fine.thr_db" id.          */
+  int32_t   tlm_acq_fill;   /**< "<prefix>.acq.fill" id.                 */
+  /* The fine hand-over (dp_async_dsss_receiver_fine_design()). Config,
+     set and restored by create(): fine_on, fine, fine_cap, fine_ppe.
+     Running, in the blob: fine_n and fine_buf. */
+  int                           fine_on;  /**< 0 where the design refuses.  */
+  dp_async_dsss_receiver_fine_t fine;     /**< the design at create.        */
+  dp_ppe_state_t               *fine_ppe; /**< Owned, sized fine_cap.       */
+  float _Complex               *fine_buf; /**< Owned: the squared sums.     */
+  size_t                        fine_cap; /**< sums the dwell can produce.  */
+  size_t                        fine_n;   /**< sums so far this refine.     */
+  double  fine_hz;        /**< the last fine estimate, Hz (NAN: none).       */
+  double  fine_snr_db;    /**< its snr_db.                                   */
+  int32_t tlm_phase_car;  /**< "<prefix>.phase.car" id, -1 detached.  */
+  int32_t tlm_phase_code; /**< "<prefix>.phase.code" id, -1 detached. */
+  int32_t tlm_cn0;        /**< "<prefix>.cn0" id, -1 detached.        */
+  int32_t tlm_ho_src;     /**< "<prefix>.ho_src" id, -1 detached.     */
+  int32_t tlm_had_lock;   /**< "<prefix>.had_lock" id, -1 detached.   */
+  int32_t tlm_coast;      /**< "<prefix>.coast" id, -1 detached.      */
+  int32_t tlm_hold;       /**< "<prefix>.hold" id, -1 detached.       */
+  int32_t tlm_release;    /**< "<prefix>.release" id, -1 detached.    */
 
-    /* The live chain starts a whole number of periods from the hand-off, and
-     * CarrierAcquisition's refine decides up to its chain's lag past that, so
-     * the start can lie in input an earlier call already passed (#2974). The last
-     * refine_hist_cap refine samples are kept, a ring, so the start is
-     * reached at any chunking. The cap is the most the refine decides past
-     * its estimate, from the configuration at create: how far the refine
-     * RateConverter's output count can trail its input
-     * (dp_RateConverter_get_count_lag(), in partials of code_len * spc /
-     * refine_segments samples each; 0 with fine_on, which has no
-     * RateConverter), plus one partial of Dll framing, one
-     * code period of the estimate's round-up and one tsamps block of the
-     * refine's own. Running state: it travels in the blob (v17). Held for
-     * the receiver's lifetime, up to ~38 KiB (Gold-1023 at 2 samples a
-     * chip). Last in the struct, so every field the search and tracking
-     * touch keeps the offset it had before the ring. */
-    float _Complex *refine_hist;      /**< Owned ring, refine_hist_cap. */
-    size_t          refine_hist_cap;  /**< Config: derived at create.   */
-    size_t          refine_hist_len;  /**< Running: samples held.       */
-    size_t          refine_hist_head; /**< Running: the next write.     */
+  /* The live chain starts a whole number of periods from the hand-off, and
+   * CarrierAcquisition's refine decides up to its chain's lag past that, so
+   * the start can lie in input an earlier call already passed (#2974). The
+   * last refine_hist_cap refine samples are kept, a ring, so the start is
+   * reached at any chunking. The cap is the most the refine decides past
+   * its estimate, from the configuration at create: how far the refine
+   * RateConverter's output count can trail its input
+   * (dp_RateConverter_get_count_lag(), in partials of code_len * spc /
+   * refine_segments samples each; 0 with fine_on, which has no
+   * RateConverter), plus one partial of Dll framing, one
+   * code period of the estimate's round-up and one tsamps block of the
+   * refine's own. Running state: it travels in the blob (v17). Held for
+   * the receiver's lifetime, up to ~38 KiB (Gold-1023 at 2 samples a
+   * chip). Last in the struct, so every field the search and tracking
+   * touch keeps the offset it had before the ring. */
+  float _Complex *refine_hist;      /**< Owned ring, refine_hist_cap. */
+  size_t          refine_hist_cap;  /**< Config: derived at create.   */
+  size_t          refine_hist_len;  /**< Running: samples held.       */
+  size_t          refine_hist_head; /**< Running: the next write.     */
 
-    /* The strobe-time probe, "<prefix>.sym.t" (doppler#3177): each emitted
-     * symbol's strobe on the INPUT clock. Three maps compose it: the Dll's
-     * partials placed between the code NCO's wraps (pt_ring), the rate
-     * converter's own output-to-input contract (pt_rc_out counts its
-     * outputs), and MpskReceiver's strobe on its input
-     * (dp__mpsk_receiver_steps_at()). Telemetry scratch: never in a blob, so
-     * a set_state() leaves pt_valid 0 and the probe reads NaN until the
-     * next seed restarts the chain. Restarted with the chain. */
-    int32_t  tlm_sym_t;   /**< "<prefix>.sym.t" id, -1 detached.          */
-    double  *pt_ring;     /**< Owned: each partial's centre, an input-
-                               sample time; indexed by partial mod pt_cap. */
-    size_t   pt_cap;      /**< Ring length, a power of two, from the
-                               chain's delays at build.                   */
-    uint64_t pt_n;        /**< Partials the Dll has emitted since the
-                               build.                                     */
-    uint64_t pt_rc_out;   /**< Rate-converter outputs since the build.    */
-    double   pt_wrap_t;   /**< Input-sample time of the code NCO's last
-                               wrap: the start of the epoch in progress.
-                               NaN until one is seen.                     */
-    double   pt_rc_gd;    /**< The rate converter's group delay, partials. */
-    int      pt_valid;    /**< 0 after set_state(): the counts above do not
-                               name this chain's stream.                  */
-    /* The epoch count, "<prefix>.epoch.n" and ".epoch.t" (doppler#4079).
-     * Telemetry scratch, never in a blob: it runs only while attached. */
-    int32_t  tlm_epoch_n; /**< "<prefix>.epoch.n" id, -1 detached.        */
-    int32_t  tlm_epoch_t; /**< "<prefix>.epoch.t" id, -1 detached.        */
-    int64_t  ep_n;        /**< The last placed epoch's number.            */
-    int64_t  ep_last;     /**< The last number reported, placed or not.   */
-    double   ep_t;        /**< Where that placed epoch closed, an
-                               input-sample time.                         */
-    int      ep_free;     /**< 1: no despreader runs and the count is on
-                               the nominal period; 2: one has started and
-                               closed nothing yet; 0: on its closes.      */
-    int      sym_t_off;   /**< Test hook (dp__async_dsss_receiver_sym_t_off):
-                               1 keeps the probe registered and silent.   */
-    double  *sym_t_buf;   /**< Owned, per call: each symbol's time.       */
-    size_t   sym_t_cap;   /**< Its capacity; grow-only.                   */
-    uint64_t call_in0;    /**< The steps() call's first sample, absolute:
-                               the record's stamp, by the convention every
-                               once-a-call probe here keeps.              */
+  /* The strobe-time probe, "<prefix>.sym.t" (doppler#3177): each emitted
+   * symbol's strobe on the INPUT clock. Three maps compose it: the Dll's
+   * partials placed between the code NCO's wraps (pt_ring), the rate
+   * converter's own output-to-input contract (pt_rc_out counts its
+   * outputs), and MpskReceiver's strobe on its input
+   * (dp__mpsk_receiver_steps_at()). Telemetry scratch: never in a blob, so
+   * a set_state() leaves pt_valid 0 and the probe reads NaN until the
+   * next seed restarts the chain. Restarted with the chain. */
+  int32_t tlm_sym_t;  /**< "<prefix>.sym.t" id, -1 detached.          */
+  double *pt_ring;    /**< Owned: each partial's centre, an input-
+                           sample time; indexed by partial mod pt_cap. */
+  size_t pt_cap;      /**< Ring length, a power of two, from the
+                           chain's delays at build.                   */
+  uint64_t pt_n;      /**< Partials the Dll has emitted since the
+                           build.                                     */
+  uint64_t pt_rc_out; /**< Rate-converter outputs since the build.    */
+  double   pt_wrap_t; /**< Input-sample time of the code NCO's last
+                           wrap: the start of the epoch in progress.
+                           NaN until one is seen.                     */
+  double pt_rc_gd;    /**< The rate converter's group delay, partials. */
+  int    pt_valid;    /**< 0 after set_state(): the counts above do not
+                           name this chain's stream.                  */
+  /* The epoch count, "<prefix>.epoch.n" and ".epoch.t" (doppler#4079).
+   * Telemetry scratch, never in a blob: it runs only while attached. */
+  int32_t tlm_epoch_n; /**< "<prefix>.epoch.n" id, -1 detached.        */
+  int32_t tlm_epoch_t; /**< "<prefix>.epoch.t" id, -1 detached.        */
+  int64_t ep_n;        /**< The last placed epoch's number.            */
+  int64_t ep_last;     /**< The last number reported, placed or not.   */
+  double  ep_t;        /**< Where that placed epoch closed, an
+                            input-sample time.                         */
+  int ep_free;         /**< 1: no despreader runs and the count is on
+                            the nominal period; 2: one has started and
+                            closed nothing yet; 0: on its closes.      */
+  int sym_t_off;       /**< Test hook (dp__async_dsss_receiver_sym_t_off):
+                            1 keeps the probe registered and silent.   */
+  double  *sym_t_buf;  /**< Owned, per call: each symbol's time.       */
+  size_t   sym_t_cap;  /**< Its capacity; grow-only.                   */
+  uint64_t call_in0;   /**< The steps() call's first sample, absolute:
+                            the record's stamp, by the convention every
+                            once-a-call probe here keeps.              */
 
-    /* The code-only reference (configure_reference(), v25). Applied to the
-     * wrapper's output, so held and tracked symbols are both covered. Last
-     * in the struct, so every field above keeps its offset. */
-    size_t          ref_win;   /**< Config: window_len, 0 = off (a reject
-                                    key in the blob).                     */
-    size_t          ref_span;  /**< Config: min(window_len, REF_SPAN), the
-                                    decisions scanned.                    */
-    size_t          ref_k;     /**< Config: transition threshold at
-                                    ref_span.                             */
-    float _Complex *ref_buf;   /**< Owned ring of ref_span raw outputs.   */
-    size_t          ref_len;   /**< Running: ring entries filled.         */
-    size_t          ref_head;  /**< Running: next write.                  */
-    int             ref_pol;   /**< Running: +1, or -1 when the window
-                                    summed negative (the flip applied).   */
-    int             ref_known; /**< Running: 1 once a window has been found.*/
-    size_t          ref_trans; /**< Running: adjacent decision pairs that
-                                    differ among the live entries. Derived
-                                    from the ring on set_state().          */
+  /* The code-only reference (configure_reference(), v25). Applied to the
+   * wrapper's output, so held and tracked symbols are both covered. Last
+   * in the struct, so every field above keeps its offset. */
+  size_t ref_win;           /**< Config: window_len, 0 = off (a reject
+                                 key in the blob).                     */
+  size_t ref_span;          /**< Config: min(window_len, REF_SPAN), the
+                                 decisions scanned.                    */
+  size_t ref_k;             /**< Config: transition threshold at
+                                 ref_span.                             */
+  float _Complex *ref_buf;  /**< Owned ring of ref_span raw outputs.   */
+  size_t          ref_len;  /**< Running: ring entries filled.         */
+  size_t          ref_head; /**< Running: next write.                  */
+  int             ref_pol;  /**< Running: +1, or -1 when the window
+                                 summed negative (the flip applied).   */
+  int    ref_known;         /**< Running: 1 once a window has been found.*/
+  size_t ref_trans;         /**< Running: adjacent decision pairs that
+                                 differ among the live entries. Derived
+                                 from the ring on set_state().          */
 
-    /* What a seed restores, sized once. */
-    size_t refine_det_blocks; /**< Config: the dwell CarrierAcquisition's
-                                   detection sizing asks for, blocks,
-                                   before the floor and the cap. Set by
-                                   create(); 0 with fine_on, which has no
-                                   such sizing.                         */
-    /* The live Dll's code-lock rule as sized for the grid, which every
-     * seed restores. Derived with the grid, so not in the blob. */
-    dp_lockdet_rule_t code_rule;       /**< Its levels and counts.        */
-    size_t            code_n_looks;    /**< Its looks a decision.         */
-    double            code_lock_alpha; /**< Its noise reference's EMA.    */
+  /* What a seed restores, sized once. */
+  size_t refine_det_blocks; /**< Config: the dwell CarrierAcquisition's
+                                 detection sizing asks for, blocks,
+                                 before the floor and the cap. Set by
+                                 create(); 0 with fine_on, which has no
+                                 such sizing.                         */
+  /* The live Dll's code-lock rule as sized for the grid, which every
+   * seed restores. Derived with the grid, so not in the blob. */
+  dp_lockdet_rule_t code_rule;       /**< Its levels and counts.        */
+  size_t            code_n_looks;    /**< Its looks a decision.         */
+  double            code_lock_alpha; /**< Its noise reference's EMA.    */
 
-    /* The timing rate's hold on sync_locked
-     * (dp_async_dsss_receiver_settle_rule()). */
-    double   settle_rate; /**< Config: the largest rate error that counts. */
-    uint32_t settle_need; /**< Config: transitions it must hold for.       */
-    uint32_t settle_run;  /**< Running: transitions held so far.           */
-    int      settle_sign; /**< Running: the last symbol's sign; 0 at first. */
-    int      settled;     /**< Running: 1 once held, until timing unlocks. */
-  } dp_async_dsss_receiver_state_t;
+  /* The timing rate's hold on sync_locked
+   * (dp_async_dsss_receiver_settle_rule()). */
+  double   settle_rate; /**< Config: the largest rate error that counts. */
+  uint32_t settle_need; /**< Config: transitions it must hold for.       */
+  uint32_t settle_run;  /**< Running: transitions held so far.           */
+  int      settle_sign; /**< Running: the last symbol's sign; 0 at first. */
+  int      settled;     /**< Running: 1 once held, until timing unlocks. */
+} dp_async_dsss_receiver_state_t;
 
   /**
    * @brief Create an AsyncDsssReceiver in the searching state.
@@ -3016,7 +3017,7 @@ typedef enum
     uint64_t pooled;        /**< v15: set_pooled()'s value (#2022).      */
     uint64_t pick_want;     /**< v15: set_search_only()'s value.         */
     uint64_t n_picks;       /**< v15: picks not yet taken ...            */
-    double   pick_phase[DP_ASYNC_DSSS_RX_MAX_PEAKS];   /**< ... their phases, */
+    double   pick_phase[DP_ASYNC_DSSS_RX_MAX_PEAKS]; /**< ... their phases, */
     double   pick_doppler[DP_ASYNC_DSSS_RX_MAX_PEAKS]; /**< Dopplers and    */
     double   pick_cn0[DP_ASYNC_DSSS_RX_MAX_PEAKS];     /**< C/N0s, the unused
                                  tails zeroed.                           */

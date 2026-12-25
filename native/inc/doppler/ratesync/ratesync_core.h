@@ -156,8 +156,8 @@ extern "C"
    */
   enum
   {
-    DP_RATESYNC_PULSE_IANDD = DP_RC_PULSE_IANDD, /**< rectangular / NRZ.        */
-    DP_RATESYNC_PULSE_RRC   = DP_RC_PULSE_RRC    /**< root-raised cosine.       */
+    DP_RATESYNC_PULSE_IANDD = DP_RC_PULSE_IANDD, /**< rectangular / NRZ. */
+    DP_RATESYNC_PULSE_RRC   = DP_RC_PULSE_RRC /**< root-raised cosine.       */
   };
 
 /** Largest supported outputs-per-symbol (bounds the strobe ring in-struct). */
@@ -281,7 +281,7 @@ extern "C"
                             tracking on a lost lock; 0: tracking only.    */
 
     /* ── running state ──────────────────────────────────────────────── */
-    int      state;     /**< dp_ratesync_lifecycle_t.                         */
+    int      state; /**< dp_ratesync_lifecycle_t.                         */
     int      present;   /**< the owner's presence input, as given
                              (dp_ratesync_loop_set_presence()): non-zero
                              is present.                                   */
@@ -526,7 +526,8 @@ extern "C"
    *  @param bn    Loop noise bandwidth, normalized to the symbol rate.
    *  @param zeta  Damping factor.
    *  @return DP_OK, or DP_ERR_INVALID when (@p bn, @p zeta) is refused. */
-  int dp_ratesync_loop_configure (dp_ratesync_loop_t *l, double bn, double zeta);
+  int dp_ratesync_loop_configure (dp_ratesync_loop_t *l, double bn,
+                                  double zeta);
 
   /** @brief Set the lock detector's geometry; see
    *         dp_ratesync_configure_lock_raw(), which forwards here.
@@ -827,7 +828,8 @@ extern "C"
    * @return Raw, un-normalized timing error, dp_dttl_ted()'s `A^1`.
    */
   JM_FORCEINLINE double
-  dp_dttl_inphase_ted (float _Complex mid, float _Complex y, float _Complex prev)
+  dp_dttl_inphase_ted (float _Complex mid, float _Complex y,
+                       float _Complex prev)
   {
     double si = (crealf (y) >= 0.0f ? 1.0 : -1.0)
                 - (crealf (prev) >= 0.0f ? 1.0 : -1.0);
@@ -974,7 +976,8 @@ extern "C"
        strobe carries the energy and the transition gate sits near zero.
        Block-averaged over `avgs` looks before the decision (a tumbling
        window, so verify counts stay independent), mirroring symsync/dll. */
-    double lock_signal = 2.0 * (on_pwr - mid_pwr) / (ref + DP_RATESYNC_LOCK_EPS);
+    double lock_signal
+        = 2.0 * (on_pwr - mid_pwr) / (ref + DP_RATESYNC_LOCK_EPS);
     int    looks       = 1;
     if (ted == DP_RATESYNC_TED_DTTL_INPHASE)
       {

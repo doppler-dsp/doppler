@@ -64,11 +64,12 @@ extern "C"
   /** @brief What a request for the next frame's data produced. */
   typedef enum
   {
-    DP_WFM_DATA_FRAME   = 0, /**< a frame's data was written                  */
-    DP_WFM_DATA_NOT_YET = 1, /**< a pipe has not delivered; nothing written   */
-    DP_WFM_DATA_END     = 2, /**< the source has ended; nothing written       */
-    DP_WFM_DATA_ERROR   = 3, /**< a read failed (errno is set); nothing written */
-    DP_WFM_DATA_IDLE    = 4  /**< an idle frame, all fill, was written        */
+    DP_WFM_DATA_FRAME = 0, /**< a frame's data was written                  */
+    DP_WFM_DATA_NOT_YET = 1, /**< a pipe has not delivered; nothing written */
+    DP_WFM_DATA_END = 2, /**< the source has ended; nothing written       */
+    DP_WFM_DATA_ERROR
+    = 3,                 /**< a read failed (errno is set); nothing written */
+    DP_WFM_DATA_IDLE = 4 /**< an idle frame, all fill, was written        */
   } dp_wfm_data_status_t;
 
   /** @brief Whether frames are due at a time (`--realtime`) or on demand. */
@@ -315,9 +316,10 @@ extern "C"
    * dp_wfm_data_destroy (s);
    * @endcode
    */
-  dp_wfm_data_status_t dp_wfm_data_frame (dp_wfm_data_src_t *s,
-                                       dp_wfm_data_pacing_t pacing, size_t reps,
-                                       uint8_t *out, size_t max_out);
+  dp_wfm_data_status_t dp_wfm_data_frame (dp_wfm_data_src_t   *s,
+                                          dp_wfm_data_pacing_t pacing,
+                                          size_t reps, uint8_t *out,
+                                          size_t max_out);
 
   /**
    * @brief What the source has done so far.
@@ -326,7 +328,8 @@ extern "C"
    * @param out  receives a copy of the counts (@ref dp_wfm_data_stats_t); a
    *             NULL @p out is a no-op.
    */
-  void dp_wfm_data_stats (const dp_wfm_data_src_t *s, dp_wfm_data_stats_t *out);
+  void dp_wfm_data_stats (const dp_wfm_data_src_t *s,
+                          dp_wfm_data_stats_t     *out);
 
   /**
    * @brief A regular file's identity, as a record carries it: its length in

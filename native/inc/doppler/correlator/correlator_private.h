@@ -67,7 +67,8 @@ dp_det_cmp_f32_asc (const void *a, const void *b)
  * @return      The aggregate; 0 if lo > hi or mode is DP_DET_NOISE_MEDIAN.
  */
 static inline float
-dp_det_noise_chunk (const float *mag, size_t lo, size_t hi, dp_det_noise_mode_t mode)
+dp_det_noise_chunk (const float *mag, size_t lo, size_t hi,
+                    dp_det_noise_mode_t mode)
 {
   if (lo > hi)
     return 0.0f;
@@ -243,8 +244,8 @@ typedef struct
 /** Offer a pick the block starting at @p b0, whose largest candidate is
  *  @p top. Strict `>`: of equal maxima the first one offered stays. */
 static inline void
-dp_det_peak_offer (const float *surf, const uint8_t *mask, size_t b0, float top,
-                dp_det_peak_pick_t *pick)
+dp_det_peak_offer (const float *surf, const uint8_t *mask, size_t b0,
+                   float top, dp_det_peak_pick_t *pick)
 {
   if (!(top > pick->value))
     return;
@@ -270,7 +271,8 @@ dp_det_peak_tops (const float *surf, const uint8_t *mask, size_t k0, size_t k1,
 {
   for (size_t b0 = k0; b0 < k1; b0 += DP_DET_PEAK_BLOCK)
     *tops++ = dp_det_peak_block_top (
-        surf, mask, b0, k1 - b0 < DP_DET_PEAK_BLOCK ? k1 : b0 + DP_DET_PEAK_BLOCK);
+        surf, mask, b0,
+        k1 - b0 < DP_DET_PEAK_BLOCK ? k1 : b0 + DP_DET_PEAK_BLOCK);
 }
 
 /**
@@ -303,7 +305,8 @@ dp_det_peak_next (const float *surf, const uint8_t *mask, size_t k0, size_t k1,
     {
       if (!(*tops > pick->value))
         continue;
-      const size_t b1 = k1 - b0 < DP_DET_PEAK_BLOCK ? k1 : b0 + DP_DET_PEAK_BLOCK;
+      const size_t b1
+          = k1 - b0 < DP_DET_PEAK_BLOCK ? k1 : b0 + DP_DET_PEAK_BLOCK;
       *tops           = dp_det_peak_block_top (surf, mask, b0, b1);
       dp_det_peak_offer (surf, mask, b0, *tops, pick);
     }
@@ -351,9 +354,10 @@ dp_det_peak_scan (const float *surf, const uint8_t *mask, size_t k0, size_t k1)
   dp_det_peak_pick_t pick = { k1, -INFINITY };
   for (size_t b0 = k0; b0 < k1; b0 += DP_DET_PEAK_BLOCK)
     {
-      const size_t b1 = k1 - b0 < DP_DET_PEAK_BLOCK ? k1 : b0 + DP_DET_PEAK_BLOCK;
-      dp_det_peak_offer (surf, mask, b0, dp_det_peak_block_top (surf, mask, b0, b1),
-                      &pick);
+      const size_t b1
+          = k1 - b0 < DP_DET_PEAK_BLOCK ? k1 : b0 + DP_DET_PEAK_BLOCK;
+      dp_det_peak_offer (surf, mask, b0,
+                         dp_det_peak_block_top (surf, mask, b0, b1), &pick);
     }
   /* No block beat -INFINITY: any candidate left holds exactly that. */
   if (pick.cell == k1)

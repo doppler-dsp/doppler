@@ -55,13 +55,14 @@ extern "C"
   /** @brief Where a run of bits comes from. */
   typedef enum
   {
-    DP_WFM_SEQ_LITERAL = 0, /**< a 0/1 array the caller owns                  */
-    DP_WFM_SEQ_PN      = 1, /**< dp_pn_create()   — m-sequence, one LFSR         */
-    DP_WFM_SEQ_GOLD    = 2, /**< dp_gold_create() — two LFSRs, a Gold family     */
-    DP_WFM_SEQ_DOTTED  = 3, /**< alternating 1010…; a line at Rs/2 to settle on */
-    DP_WFM_SEQ_DATA    = 4  /**< `data:LEN`: LEN bits per frame from the
-    frame's
-                              data source; it has no bits of its own      */
+    DP_WFM_SEQ_LITERAL = 0, /**< a 0/1 array the caller owns */
+    DP_WFM_SEQ_PN = 1, /**< dp_pn_create()   — m-sequence, one LFSR         */
+    DP_WFM_SEQ_GOLD = 2, /**< dp_gold_create() — two LFSRs, a Gold family */
+    DP_WFM_SEQ_DOTTED
+    = 3,                /**< alternating 1010…; a line at Rs/2 to settle on */
+    DP_WFM_SEQ_DATA = 4 /**< `data:LEN`: LEN bits per frame from the
+frame's
+                          data source; it has no bits of its own      */
   } dp_wfm_seq_kind_t;
 
   /**
@@ -90,7 +91,7 @@ extern "C"
                         a CONSTANT field that still looks like a field.    */
     uint64_t seed;     /**< 0 selects 1; an all-zero register is a fixed point */
     uint32_t reg_bits; /**< register width 1..64; period 2^reg_bits - 1    */
-    int      lfsr;     /**< DP_PN_GALOIS (0) or DP_PN_FIBONACCI (1)              */
+    int      lfsr; /**< DP_PN_GALOIS (0) or DP_PN_FIBONACCI (1)              */
 
     /* GOLD: dp_gold_create (taps_a, seed_a, taps_b, seed_b, reg_bits) */
     /** GOLD only: feedback taps of register A, a @p reg_bits wide mask. */
@@ -461,7 +462,8 @@ extern "C"
    * @return the field's index, or -1 if @p d or @p name is NULL, @p name is
    *         empty, or no field carries it.
    */
-  int dp_wfm_frame_field_index (const dp_wfm_frame_desc_t *d, const char *name);
+  int dp_wfm_frame_field_index (const dp_wfm_frame_desc_t *d,
+                                const char                *name);
 
   /**
    * @brief Append a named field. Returns its index, or -1.

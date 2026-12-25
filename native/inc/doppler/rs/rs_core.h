@@ -105,7 +105,7 @@ extern "C"
    */
   typedef struct
   {
-    dp_rs_code_t code;               /**< as given to @ref dp_rs_init          */
+    dp_rs_code_t code; /**< as given to @ref dp_rs_init          */
     unsigned  n;                  /**< symbols per codeword, `2^J - 1`   */
     unsigned  k;                  /**< information symbols, `n - nroots` */
     unsigned  e;                  /**< correctable symbols, `nroots / 2` */
@@ -184,7 +184,8 @@ extern "C"
    * @param codeword  @c rs->n symbols: information then parity.
    * @param syn       Receives @c rs->code.nroots syndromes.
    */
-  void dp_rs_syndromes (const dp_rs_t *rs, const uint8_t *codeword, uint8_t *syn);
+  void dp_rs_syndromes (const dp_rs_t *rs, const uint8_t *codeword,
+                        uint8_t *syn);
 
   /**
    * @brief Is this a valid codeword? — every syndrome zero.

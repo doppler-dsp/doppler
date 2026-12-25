@@ -121,8 +121,8 @@ typedef struct
                              is not in the blob. */
   int            compensate;                  /**< CIC droop-comp flag       */
   int            n_stages;                    /**< active stage count        */
-  dp_rc_stage_t     stage_types[DP_RC_MAX_STAGES];  /**< stage type per slot       */
-  void          *stage_ptrs[DP_RC_MAX_STAGES];   /**< sub-object per slot       */
+  dp_rc_stage_t  stage_types[DP_RC_MAX_STAGES]; /**< stage type per slot */
+  void *stage_ptrs[DP_RC_MAX_STAGES]; /**< sub-object per slot       */
   /** Ping-pong intermediate buffers, grown lazily on first execute. */
   float _Complex *bufs[2];
   size_t          buf_cap; /**< capacity of each bufs[] entry, samples;

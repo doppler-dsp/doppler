@@ -100,7 +100,8 @@ extern "C"
   typedef enum
   {
     DP_WFM_FS_NONE = 0,    /**< nothing carried a rate; `fs` is 0.0. */
-    DP_WFM_FS_BLUE_XDELTA, /**< BLUE type-1000 adjunct `xdelta`, as 1/xdelta. */
+    DP_WFM_FS_BLUE_XDELTA, /**< BLUE type-1000 adjunct `xdelta`, as 1/xdelta.
+                            */
     DP_WFM_FS_SIGMF        /**< SigMF `core:sample_rate`. */
   } dp_wfm_fs_source_t;
 
@@ -137,11 +138,11 @@ extern "C"
    *  even though the property carries the index. */
   typedef enum
   {
-    DP_WFM_FOLLOW_NONE = 0,    /**< DP_OK -- the capture is still live. */
-    DP_WFM_FOLLOW_EOF,         /**< DP_ERR_EOF -- the writer closed and said so. */
-    DP_WFM_FOLLOW_TIMEOUT,     /**< DP_ERR_TIMEOUT -- a bounded wait expired. */
-    DP_WFM_FOLLOW_INTERRUPTED  /**< DP_ERR_INTERRUPTED -- a bounded grace
-                                 expired, or a second stop ended it. */
+    DP_WFM_FOLLOW_NONE = 0, /**< DP_OK -- the capture is still live. */
+    DP_WFM_FOLLOW_EOF,     /**< DP_ERR_EOF -- the writer closed and said so. */
+    DP_WFM_FOLLOW_TIMEOUT, /**< DP_ERR_TIMEOUT -- a bounded wait expired. */
+    DP_WFM_FOLLOW_INTERRUPTED /**< DP_ERR_INTERRUPTED -- a bounded grace
+                                expired, or a second stop ended it. */
   } dp_wfm_follow_end_t;
 
   /** The `sample_type` hint ::dp_wfm_reader_create takes, by name.

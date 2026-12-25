@@ -2214,7 +2214,7 @@ there is one check per arm, so both arms fail).
 
 #### What moves
 
-- `validate_async_dsss_near_far` and `validate_async_dsss_receiver_release` run at their own older points with `carrier_freq_hz` 0, the aid off. Each moves to the 415.1 point, with the aid on, when its inventory item comes up. Their present mode is not a choice.
+- `validate_async_dsss_near_far` and `validate_async_dsss_receiver_release` run at their own older points with `carrier_freq_hz` 0, the aid off (the second's fades are given it since 2026-12-24, [§12.3](#123-what-was-measured-2026-09-02-step-6-the-release)). Each moves to the 415.1 point, with the aid on, when its inventory item comes up. Their present mode is not a choice.
 - The comment in `adr_track_period()` (`async_dsss_receiver_core.c:928`) names a 500 Hz/s ramp. The specified rate is 11 Hz/s (§1.8). The build step corrects it.
 
 #### Validation plan (written before any of it runs)
@@ -3781,18 +3781,29 @@ after it; the rule of §10 was measured on the post-fix table.
 its emitter at the first sample of a code period and of a symbol, a phase the
 search's grid hits exactly, so no trial had a hand-over error. The starts are
 now drawn over 100 symbols and the crossing neighbor sends its own payload.
-On the receiver as it was, the fades did not come back; with the hold of
-[#4055](https://github.com/doppler-dsp/doppler/issues/4055) ([§12.34](#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)) they do.
+On the receiver as it was, many fades did not come back. As shipped they all
+do when the receiver is told its carrier, and most do not when it is not told
+([§12.34](#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)).
 Back by 1.5 s, code / symbol, of 30:
 
-| C/N0 (Es/N0)       | event           | before  | after       |
-| ------------------ | --------------- | ------- | ----------- |
-| 45 dB-Hz (10.7 dB) | 10 dB fade, 1 s | 19 / 19 | **30 / 30** |
-|                    | 20 dB fade, 1 s | 15 / 15 | **30 / 30** |
-| 40 dB-Hz (5.7 dB)  | 10 dB fade, 1 s | 11 / 11 | **30 / 30** |
-|                    | 20 dB fade, 1 s | 11 / 11 | **30 / 30** |
+| C/N0 (Es/N0)       | event           | before, not told | #4055's first hold, not told | shipped, told | shipped, not told |
+| ------------------ | --------------- | ---------------- | ---------------------------- | ------------- | ----------------- |
+| 45 dB-Hz (10.7 dB) | 10 dB fade, 1 s | 19 / 19          | 30 / 30                      | **30 / 30**   | 11 / 11           |
+|                    | 20 dB fade, 1 s | 15 / 15          | 30 / 30                      | **30 / 30**   | 12 / 12           |
+| 40 dB-Hz (5.7 dB)  | 10 dB fade, 1 s | 11 / 11          | 30 / 30                      | **30 / 30**   | 11 / 11           |
+|                    | 20 dB fade, 1 s | 11 / 11          | 30 / 30                      | **30 / 30**   | 10 / 10           |
 
-The other events are the same trial for trial before and after:
+[#4055](https://github.com/doppler-dsp/doppler/issues/4055)'s first hold kept
+the seed's code rate until the loop had settled. This emitter has no Doppler
+and an exact clock, so the seed's rate is the right one, and every fade came
+back. A real clock is off, and there that hold lost more than it saved, so a
+receiver that is not told its carrier holds its loop's own rate
+([#4090](https://github.com/doppler-dsp/doppler/issues/4090)). These fades
+start soon after the lock, while that rate still swings. The full table of
+`validate_async_dsss_receiver_release` prints both cases; `--check` holds the
+one with the carrier.
+
+The other events were the same trial for trial before and with that first hold:
 
 | C/N0 (Es/N0)       | event         | code lock off    | symbol lock off     | both off         | back (code / symbol) |
 | ------------------ | ------------- | ---------------- | ------------------- | ---------------- | -------------------- |

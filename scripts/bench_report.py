@@ -3235,15 +3235,19 @@ def render_page(root: str = ".") -> str:
         "",
         f"**{latest}** — measured"
         f" {(m.get('measured_at') or '?')[:10]} on **{m.get('cpu') or '?'}**,"
-        f" doppler `{m.get('commit') or '?'}`, {m.get('compiler') or '?'},"
-        f" {m.get('kernel') or '?'}"
+        f" doppler `{m.get('commit') or '?'}`, compiled with"
+        f" `{m.get('compiler') or '?'}`, host kernel"
+        f" `{m.get('kernel') or '?'}`"
         + (
             f"; fastest core class only (cpus"
             f" {_cpu_ranges(pmeta['pinned_cpus'])})"
             if pmeta.get("pinned_cpus")
             else ""
         )
-        + ".",
+        + ". Releases are compiled and run in a"
+        " [container](dev/contributing/benchmarking.md"
+        "#measuring-in-the-bench-image-make-ci-bench-interleaved), so the"
+        " compiler is the container's and the kernel is the machine's.",
         "",
         '<div class="dp-bench" id="dp-bench-rate"></div>',
         "",

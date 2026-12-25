@@ -668,7 +668,7 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                budget-windows \
                finding-citations test-all-ci changelog-fragments dup-include \
                windows-macro-names source-fields fixed-tmp-paths \
-               bench-threads one-body repo-root
+               bench-threads one-body repo-root python-floor
 FORMAT_TOOLS = ruff-format ruff mdformat named-args clang-format
 
 # ruff reads its own excludes from pyproject's [tool.ruff] extend-exclude
@@ -1029,6 +1029,11 @@ LINT_cmake-script-policy = $(PY3) scripts/check_cmake_script_policy.py
 # where the count ends inside build-cov/ (#2711). No allowlist. PY3: the script
 # imports nothing outside the standard library.
 LINT_repo-root = $(PY3) scripts/check_repo_root.py
+
+# A call argument newer than requires-python, zip(strict=) so far. ruff's
+# target-version holds the syntax to the floor and not the library. PY3: the
+# script imports nothing outside the standard library.
+LINT_python-floor = $(PY3) scripts/check_python_floor.py
 
 # A test registered under an if() is registered in every branch, as a
 # reported skip, dp_test_not_here(), where it cannot run: a configuration

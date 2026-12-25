@@ -59,9 +59,10 @@ def design(path: str) -> tuple[dict[Key, dict], dict[Key, dict]]:
             }
         elif sec == "design_budget":
             vals = f[2 : 2 + len(grid)]
+            assert len(vals) == len(grid), f
             bud[(f[0], f[1])] = {
                 g: (float(v) if v != "nan" else math.nan)
-                for g, v in zip(grid, vals, strict=True)
+                for g, v in zip(grid, vals)
             }
     return cfg, bud
 

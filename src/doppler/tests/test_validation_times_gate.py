@@ -31,6 +31,7 @@ import pytest
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
+    from pathlib import Path
     from types import ModuleType
 
 REPO = repo_root(__file__)
@@ -185,3 +186,43 @@ def test_every_paced_row_waits_on_real_time(gate: ModuleType) -> None:
     for name in marked:
         src = REPO / "native/validation" / f"{name[len('validate_') :]}.c"
         assert "dp_thread_sleep_us (" in src.read_text(encoding="utf-8"), name
+
+
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("recorded", [False, True])
+def test_a_check_with_no_line_fails_on_any_machine(
+    gate: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    recorded: bool,
+    strict: bool,
+) -> None:
+    """A run at half the table's times, with one check the table lacks.
+
+    It fails without --strict too, and the line it prints is at the table's
+    scale: 2.0 s here is 4.0 s there. Added as printed, the same run passes.
+    """
+    rows = {f"t{i}": 1.0 for i in range(gate.SPEED_MIN_ROWS)}
+    log = tmp_path / "ctest.log"
+    log.write_text(
+        "".join(
+            f"1/11 Test #1: {t} ....   Passed    {s:.2f} sec\n"
+            for t, s in {**dict.fromkeys(rows, 0.5), "fresh": 2.0}.items()
+        ),
+        encoding="utf-8",
+    )
+    line = "fresh  4.0  # NEW: 2.00 s in a run at x0.50 of this table"
+    table = tmp_path / "budget"
+    table.write_text(
+        "".join(f"{t}  {s}\n" for t, s in rows.items())
+        + (f"{line}\n" if recorded else ""),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(gate, "BUDGET", table)
+    monkeypatch.setattr(gate, "ROOT", tmp_path)
+    monkeypatch.setattr(gate, "sweep_tests", lambda _: {*rows, "fresh"})
+    argv = ["check", "--ctest-log", str(log)]
+    monkeypatch.setattr("sys.argv", argv + ["--strict"] * strict)
+    assert gate.main() == (0 if recorded else 1)
+    assert (line in capsys.readouterr().out) == (not recorded)

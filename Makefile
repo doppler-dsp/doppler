@@ -2648,7 +2648,8 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 ci-image-refs-check \
                 ccsds-isolation-check lint-dft-isolation instrumented-sweep-check mem-guard-check \
                 container-mount-check \
-                cargo-lock-check design-pages-check wfmgen-flag-matrix \
+                cargo-lock-check design-pages-check evidence-check \
+                wfmgen-flag-matrix \
                 gallery-scripts-check user-docs-check surface-check bench-commits-check \
                 bench-assemble \
                 spine-check \
@@ -2780,7 +2781,8 @@ lint: tests-ssot characterization-check validation-report-check changelog-check 
       ccsds-isolation-check lint-commit-hostnames lint-tracked-hostnames \
       container-mount-check cargo-lock-check lint-dft-isolation \
       instrumented-sweep-check mem-guard-check \
-      design-pages-check gallery-scripts-check user-docs-check \
+      design-pages-check evidence-check \
+      gallery-scripts-check user-docs-check \
       spine-check \
       surface-check bench-commits-check validate-spellings-check \
       limits-tests-check \
@@ -6498,6 +6500,14 @@ mem-guard-check: ## Fail when a parallel pytest or a docs build runs outside the
 # entry too, so it can only shrink.
 design-pages-check: ## Fail when a design page narrates its own construction
 	@$(UV) run python scripts/check_design_pages.py
+
+# Evidence is a command that runs, not a folder of one run's output (#4112).
+# The rule is docs/dev/contributing/adding-algorithms.md's, "Four places
+# evidence lives". The files that came before it are listed, and the list only
+# shrinks against this base.
+EVIDENCE_BASE ?= origin/main
+evidence-check: ## Fail when a run's saved output is added under docs/design/*-measurements/
+	@$(UV) run python scripts/check_evidence.py --base $(EVIDENCE_BASE)
 
 # The recorded specan demo frames used to be gated by `specan-check`, which
 # asked whether `docs/specan/frames.json` moved whenever anything under the

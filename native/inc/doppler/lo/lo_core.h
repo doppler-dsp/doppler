@@ -107,7 +107,7 @@ extern "C"
   /**
    * @brief Initialise an LO in place (no allocation).
    *
-   * The by-value counterpart to dp_lo_create(): a tracking loop that embeds an
+   * The by-value counterpart to dp_lo_create(): a tracking loop that embeds a
    * dp_lo_state_t initialises it with dp_lo_init() instead of owning a heap pointer.
    * Sets phase=0, derives phase_inc from norm_freq, and fills the shared LUT
    * on first use (same single-threaded caveat as dp_lo_create()).

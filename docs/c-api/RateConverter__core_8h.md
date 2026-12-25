@@ -650,7 +650,7 @@ The AGC sets average POWER; the TED wants unit symbol AMPLITUDE. The bridge is t
 
 **Note:**
 
-On an optimum bank (DP\_RC\_ARM\_SYMBOL, DP\_RC\_ARM\_UNIT\_NOISE) each arm is normalized by its own `q'R^-1 q`, not by `bank_e0`. The reference is still the pre-terminal level of unit-amplitude symbols, so an DP\_RC\_ARM\_SYMBOL bank returns unit symbols; a DP\_RC\_ARM\_UNIT\_NOISE bank returns them at `sqrt(q'R^-1 q)` for the arm, its unit-noise output.
+On an optimum bank (DP\_RC\_ARM\_SYMBOL, DP\_RC\_ARM\_UNIT\_NOISE) each arm is normalized by its own `q'R^-1 q`, not by `bank_e0`. The reference is still the pre-terminal level of unit-amplitude symbols, so a DP\_RC\_ARM\_SYMBOL bank returns unit symbols; a DP\_RC\_ARM\_UNIT\_NOISE bank returns them at `sqrt(q'R^-1 q)` for the arm, its unit-noise output.
 
 
 

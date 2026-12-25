@@ -802,7 +802,7 @@ int dp_wfm_reader_get_file_type(const dp_wfm_reader_state_t *state);
    * @return a ::dp_wfm_reader_stype_t index, 0..9 (complex five, then the
    *         scalar five). Read from the metadata for BLUE/SigMF (or an
    *         adopted sidecar); otherwise the constructor hint echoed back,
-   *         or 0 (cf32) for an ::DP_WFM_READER_STYPE_AUTO hint with no
+   *         or 0 (cf32) for a ::DP_WFM_READER_STYPE_AUTO hint with no
    *         sidecar. Never ::DP_WFM_READER_STYPE_AUTO.
    */
 int dp_wfm_reader_get_sample_type(const dp_wfm_reader_state_t *state);

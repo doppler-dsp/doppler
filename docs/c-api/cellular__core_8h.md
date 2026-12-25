@@ -121,7 +121,7 @@ _LTE and NR downlink carriers as layouts over the OFDM modulator, and 3GPP's pse
 ## Detailed Description
 
 
-A Downlink builds one radio frame (10 ms, 140 OFDM symbols at 15 kHz) of an LTE (TS 36.211) or NR (TS 38.211) downlink carrier onto an [**dp\_ofdm\_state\_t**](structdp__ofdm__state__t.md). The layout says which subcarriers are occupied, which resource elements carry the reference and primary synchronization signals, and each symbol's cyclic prefix. It maps payload bits to the points that layout takes, and renders the frame. Nothing standard-shaped enters ofdm\_core: this is a caller of it, as wlan\_core is. docs/design/cellular.md is the design: the use cases, the layout table, the declared deviations, and the clause each number was read from.
+A Downlink builds one radio frame (10 ms, 140 OFDM symbols at 15 kHz) of an LTE (TS 36.211) or NR (TS 38.211) downlink carrier onto a [**dp\_ofdm\_state\_t**](structdp__ofdm__state__t.md). The layout says which subcarriers are occupied, which resource elements carry the reference and primary synchronization signals, and each symbol's cyclic prefix. It maps payload bits to the points that layout takes, and renders the frame. Nothing standard-shaped enters ofdm\_core: this is a caller of it, as wlan\_core is. docs/design/cellular.md is the design: the use cases, the layout table, the declared deviations, and the clause each number was read from.
 
 
 ### The layout

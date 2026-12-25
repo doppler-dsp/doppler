@@ -441,7 +441,7 @@ void dp_lo_init (
 
 
 
-The by-value counterpart to [**dp\_lo\_create()**](lo__core_8h.md#function-dp_lo_create): a tracking loop that embeds an [**dp\_lo\_state\_t**](structdp__lo__state__t.md) initialises it with [**dp\_lo\_init()**](lo__core_8h.md#function-dp_lo_init) instead of owning a heap pointer. Sets phase=0, derives phase\_inc from norm\_freq, and fills the shared LUT on first use (same single-threaded caveat as [**dp\_lo\_create()**](lo__core_8h.md#function-dp_lo_create)).
+The by-value counterpart to [**dp\_lo\_create()**](lo__core_8h.md#function-dp_lo_create): a tracking loop that embeds a [**dp\_lo\_state\_t**](structdp__lo__state__t.md) initialises it with [**dp\_lo\_init()**](lo__core_8h.md#function-dp_lo_init) instead of owning a heap pointer. Sets phase=0, derives phase\_inc from norm\_freq, and fills the shared LUT on first use (same single-threaded caveat as [**dp\_lo\_create()**](lo__core_8h.md#function-dp_lo_create)).
 
 
 

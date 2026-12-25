@@ -20,7 +20,7 @@ mutable = "false"
 no_state = "true"
 no_step = "true"
 class_name = "PolynomialPhaseEstimator"
-depends_on = [{ name = "fft", link = true }, { name = "spectral", link = true }]
+depends_on = [{ name = "fft", link = true }, { name = "spectral", link = true }, { name = "detection", link = true }]
 fragment = "generated"
 
 [[ppe.init_params]]
@@ -56,6 +56,29 @@ return_type = "double"
 params = [
     { name = "n", type = "size_t" },
     { name = "pfa", type = "double" },
+]
+
+[[ppe.methods]]
+name = "performance"
+arg_type = "void"
+return_type = "dp_ppe_performance_t"
+single = true
+record_name = "PolynomialPhasePerformance"
+record_doc = "What one estimate can be expected to do: how often it is wrong or refused, and how close it is when right."
+record_module = "doppler.estimation"
+params = [
+    { name = "n", type = "size_t" },
+    { name = "snr_db", type = "double" },
+    { name = "rate_norm", type = "double" },
+    { name = "pfa", type = "double" },
+]
+result_fields = [
+    { name = "p_wrong", type = "double" },
+    { name = "p_miss", type = "double" },
+    { name = "freq_sd", type = "double" },
+    { name = "threshold_db", type = "double" },
+    { name = "chirp_loss_db", type = "double" },
+    { name = "rho", type = "double" },
 ]
 
 [[ppe.properties]]

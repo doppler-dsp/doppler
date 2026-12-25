@@ -17,6 +17,7 @@
 #include "doppler/fft/fft_core.h"
 #include "doppler/spectral/spectral_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/detection/detection_core.h" /* jm:depends_on detection */
 #ifdef __cplusplus
 extern "C"
 {
@@ -28,6 +29,16 @@ extern "C"
     double rate_norm; 
     double snr_db;    
   } dp_ppe_result_t;
+
+  typedef struct
+  {
+    double p_wrong;       
+    double p_miss;        
+    double freq_sd;       
+    double threshold_db;  
+    double chirp_loss_db; 
+    double rho;           
+  } dp_ppe_performance_t;
 
   typedef struct
   {
@@ -53,6 +64,13 @@ extern "C"
   double dp_ppe_noise_design (size_t n, double max_rate, double pfa,
                               double *t);
 
+  dp_ppe_performance_t
+  dp_ppe_performance_design (size_t n, double snr, double rate,
+                             double max_rate, double pfa, size_t n_short);
+
+  int dp_ppe_meets (size_t n, double snr, double rate, double max_rate,
+                    double pfa, size_t n_short, double p_right);
+
   dp_ppe_state_t *dp_ppe_create (size_t max_len, double max_rate);
 
   void dp_ppe_destroy (dp_ppe_state_t *state);
@@ -64,6 +82,10 @@ extern "C"
 
   double dp_ppe_noise_threshold_db (const dp_ppe_state_t *state, size_t n,
                                     double pfa);
+
+  dp_ppe_performance_t dp_ppe_performance (const dp_ppe_state_t *state,
+                                           size_t n, double snr_db,
+                                           double rate_norm, double pfa);
 
 #ifdef __cplusplus
 }

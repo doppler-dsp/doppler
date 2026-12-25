@@ -16,6 +16,7 @@ target_link_libraries(burst_demod_core PUBLIC
     ppe_core
     fft_core
     spectral_core
+    detection_core
     wfm_frame_core
     cvt_core
     pn_core
@@ -30,6 +31,7 @@ target_link_libraries(test_burst_demod_core
                       PRIVATE burst_demod_core ppe_core
     fft_core
     spectral_core
+    detection_core
     wfm_frame_core
     cvt_core
     pn_core
@@ -49,6 +51,7 @@ target_link_libraries(bench_burst_demod_core
                       PRIVATE burst_demod_core ppe_core
     fft_core
     spectral_core
+    detection_core
     wfm_frame_core
     cvt_core
     pn_core

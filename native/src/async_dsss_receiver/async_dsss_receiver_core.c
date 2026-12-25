@@ -369,111 +369,6 @@ adr_size_sym_lock (double cn0_dbhz, double symbol_rate, double spc,
   return 1;
 }
 
-/* The Kaiser window PolynomialPhaseEstimator applies (50 dB), at n points:
-   its peak-bin share p = (sum w)^2 / (n sum w^2) and the frequency
-   estimate's variance over the rectangular bound, eta = sum w^2 m^2 (n^3 /
-   12) / (sum w m^2)^2, with m the centred index. */
-static void
-adr_fine_window (size_t n, double *p, double *eta)
-{
-  float *w = dp_xmallocn (n, sizeof *w);
-  dp_kaiser_window (w, n, (float)dp_kaiser_beta_for_sidelobe (50.0));
-  double sw = 0.0, sw2 = 0.0, sw2m2 = 0.0, swm2 = 0.0;
-  for (size_t i = 0; i < n; i++)
-    {
-      const double m = (double)i - 0.5 * (double)(n - 1), wi = (double)w[i];
-      sw += wi;
-      sw2 += wi * wi;
-      sw2m2 += wi * wi * m * m;
-      swm2 += wi * m * m;
-    }
-  free (w);
-  *p   = sw * sw / ((double)n * sw2);
-  *eta = sw2m2 * ((double)n * (double)n * (double)n / 12.0) / (swm2 * swm2);
-}
-
-/* The window's coherent loss for a tone chirping at r cycles a sample
-   squared over n samples, dB: |sum w e^{j pi r m^2}|^2 / (sum w)^2 with m
-   centred, where the even phase puts the peak at the centre frequency. */
-static double
-adr_fine_chirp_loss_db (size_t n, double r)
-{
-  float *w = dp_xmallocn (n, sizeof *w);
-  dp_kaiser_window (w, n, (float)dp_kaiser_beta_for_sidelobe (50.0));
-  double re = 0.0, im = 0.0, sw = 0.0;
-  for (size_t i = 0; i < n; i++)
-    {
-      const double m = (double)i - 0.5 * (double)(n - 1);
-      re += (double)w[i] * cos (M_PI * r * m * m);
-      im += (double)w[i] * sin (M_PI * r * m * m);
-      sw += (double)w[i];
-    }
-  free (w);
-  return -10.0 * log10 ((re * re + im * im) / (sw * sw));
-}
-
-/* How far a tone lifts the mean of a bin's log over the noise's own, nats,
-   for x the tone's power over the noise's in that bin: ln x + E1(x) + gamma,
-   as exp(-x) sum H_k x^k / k!, whose terms are all positive. E1 is under
-   1e-15 from 32 up. */
-static double
-adr_fine_log_lift (double x)
-{
-  if (x >= 32.0)
-    return log (x) + 0.57721566490153286;
-  double term = exp (-x), h = 0.0, sum = 0.0;
-  for (int k = 1; k <= 120; k++)
-    {
-      term *= x / k;
-      h += 1.0 / k;
-      sum += term * h;
-    }
-  return sum;
-}
-
-/* How far the tone lifts the level the check divides by, nats: snr_db is the
-   peak over the mean of the dB of EVERY bin, the tone's own main lobe
-   included. The lobe is a few 1/n wide whatever n is, so its share of the
-   mean goes as 1/n: 0.03 dB at 1,342 sums, 4 dB at 12, more than the design's
-   whole margin (doppler#4006). Integrated over the lobe, or the whole band
-   where that is narrower; past four bins the window is 50 dB down. Its shape
-   in bins is the window's at any length, so a longer one is read at 64
-   points. */
-static double
-adr_fine_level_lift (size_t n, double rho)
-{
-  enum
-  {
-    NW    = 64,
-    STEPS = 8
-  };
-  const size_t nw = n < NW ? n : NW;
-  float        w[NW];
-  dp_kaiser_window (w, nw, (float)dp_kaiser_beta_for_sidelobe (50.0));
-  double sw2 = 0.0;
-  for (size_t i = 0; i < nw; i++)
-    sw2 += (double)w[i] * (double)w[i];
-  const double half = fmin (4.0, 0.5 * (double)n), dx = half / (4 * STEPS);
-  double       sum = 0.0;
-  for (int j = 0; j < 4 * STEPS; j++)
-    {
-      const double x = ((double)j + 0.5) * dx; /* bins from the tone */
-      double       a = 0.0;                    /* even window, so real */
-      for (size_t i = 0; i < nw; i++)
-        a += (double)w[i]
-             * cos (2.0 * M_PI * x * ((double)i - 0.5 * (double)(nw - 1))
-                    / (double)nw);
-      sum += adr_fine_log_lift (rho * a * a / ((double)nw * sw2));
-    }
-  return 2.0 * dx * sum / (double)n;
-}
-
-/* The variance of that level over noise, times n, nats squared: n times the
-   integral over the band of Li2(|R(f)|^2), the covariance of two bins' logs
-   where R is the correlation of the windowed bins f apart (the transform of
-   the squared window over its sum). For the 50 dB Kaiser window. */
-#define ADR_FINE_LEVEL_VAR 2.83
-
 /* The sums the receiver buffers for a dwell of d blocks, and the length its
    estimator is built at: the dwell's and one spare period's. */
 static size_t
@@ -503,148 +398,44 @@ adr_fine_affordable (size_t d, int k, double T, double max_rate,
          <= (double)DP_ASYNC_DSSS_RX_FINE_MAX_POINTS;
 }
 
-/* A dwell's estimate, at one squared sum's SNR gs. With the rate axis off
-   (max_rate 0) a tone chirping at r loses the window's chirp loss at that
-   length; with it on the estimator searches max_rate and its rows join the
-   union and the check. */
-typedef struct
+/* The sums a dwell of d blocks gives. */
+static size_t
+adr_fine_sums (size_t d, int k, double T, double block_s)
 {
-  size_t n_s;      /* sums in the dwell                                    */
-  size_t n_rate;   /* the estimator's rate rows at this length             */
-  double max_rate; /* its rate half-span                                  */
-  double thr_db;   /* the check's threshold on snr_db                      */
-  double pw;       /* the window's peak-bin share                          */
-  double eta;      /* the window's variance over the rectangular bound     */
-  double loss_db;  /* the chirp's loss under it, dB                       */
-  int    capped;   /* that loss is less than the dwell's own              */
-  double rho;      /* n_s gs less the chirp loss                           */
-  double p_w;      /* another cell reads higher, the union bound           */
-  double p_miss;   /* the peak misses the check's threshold                */
-} adr_fine_est_t;
-
-/* Read e's window terms from one of nw points standing for one of e->n_s.
-   The chirp's loss is a function of r n^2. A shorter window holds it only to
-   half its own length, where the phase still steps under half a turn a point:
-   past that the loss read is a lower bound on the dwell's, and `capped` says
-   so. */
-static void
-adr_fine_read (adr_fine_est_t *e, size_t nw, double r, double max_rate)
-{
-  adr_fine_window (nw, &e->pw, &e->eta);
-  e->loss_db = 0.0;
-  e->capped  = 0;
-  if (max_rate == 0.0 && r > 0.0)
-    {
-      const double n = (double)e->n_s, w = (double)nw;
-      e->capped  = nw != e->n_s && r * n * n > 0.5 * w;
-      e->loss_db = adr_fine_chirp_loss_db (
-          nw, nw == e->n_s ? r : fmin (r * n * n, 0.5 * w) / (w * w));
-    }
+  return (size_t)llround ((double)k * (double)d * block_s / T);
 }
 
-/* Fill e's rho and rates from the terms read, given db over them. Returns
-   whether they meet p_ho. */
-static int
-adr_fine_rates (adr_fine_est_t *e, int k, double db, double gs, double pfa,
-                double p_ho)
-{
-  /* The check's threshold; and another cell reads higher: the noise's
-     expected crossings of the peak's own level y, half of exp(-p rho / 2)
-     times the mean of the cells at y given a crossing. The cells go as
-     sqrt(y), whose mean there is sqrt(p rho) / 2 + 1 / (4 sqrt(p rho)).
-     The rate term goes as y and is read at the same level, 1/4 under its
-     own mean: about 3% low in that term where the rates are searched. */
-  double t  = 0.0;
-  e->thr_db = dp_ppe_noise_design (e->n_s, e->max_rate, pfa, &t);
-  if (isnan (e->thr_db)) /* too short for a check at this pfa */
-    return 0;
-  e->rho         = (double)e->n_s * gs * pow (10.0, (db - e->loss_db) / 10.0);
-  const double a = sqrt (e->pw * e->rho), y = 0.5 * a + 0.25 / a;
-  e->p_w = 0.5 * dp_ppe_noise_cells (e->n_s, e->max_rate, fmax (1.0, y * y))
-           * exp (-0.5 * a * a);
-  /* The peak under the check's level. That level is the segment's own mean:
-     the tone lifts it, and it scatters, taken as normal and averaged at five
-     Gauss-Hermite points. The refine Dll's first dump can fall outside the
-     dwell, so the miss is a dwell's one period of sums short. */
-  static const double gh_x[5] = { -2.8569700138728, -1.3556261799743, 0.0,
-                                  1.3556261799743, 2.8569700138728 };
-  static const double gh_w[5]
-      = { 0.0112574113277, 0.2220759220056, 0.5333333333333, 0.2220759220056,
-          0.0112574113277 };
-  const size_t n   = e->n_s - (size_t)k;
-  const double rho = e->rho * (double)n / (double)e->n_s;
-  const double t1  = t * exp (adr_fine_level_lift (n, rho));
-  const double sd  = sqrt (ADR_FINE_LEVEL_VAR / (double)n);
-  e->p_miss        = 0.0;
-  for (int i = 0; i < 5; i++)
-    e->p_miss += gh_w[i]
-                 * (1.0
-                    - dp_marcum_q (1, sqrt (2.0 * e->pw * rho),
-                                   sqrt (2.0 * t1 * exp (sd * gh_x[i]))));
-  return e->p_w + e->p_miss <= 1.0 - p_ho;
-}
-
-/* The stand-in window's length, and the most its answer is off, dB. A Kaiser
-   window's peak-bin share and chirp loss depend on its shape and on r n^2,
-   and on its length only to order 1/n: at this length both are within
-   0.005 dB of any longer window's. */
-#define ADR_FINE_PROXY_N 4096u
-#define ADR_FINE_PROXY_DB 0.01
-
-/* The estimate of a dwell of d blocks, and whether it meets p_ho.
-
-   With `exact`, e is the dwell's own window's. Without, only the answer is
-   asked for, and a dwell longer than the stand-in is answered by the
-   stand-in given ADR_FINE_PROXY_DB either way: where both agree the full
-   window agrees too, and is built only where they do not. A capped chirp loss
-   is less than the dwell's own, so there the stand-in may only refuse. A
-   length costs its window, and a design refused for its cost tries lengths of
-   millions of sums, hundreds of them on a drifting carrier (doppler#3997). */
+/* Does the estimate of a dwell of d blocks meet p_ho, at one squared sum's
+   SNR gs? With the rate axis off (max_rate 0) a tone chirping at r loses the
+   window's chirp loss at that length; with it on the estimator searches
+   max_rate. The refine Dll's first dump can fall outside the dwell, so the
+   right peak has to pass one period of sums short. */
 static int
 adr_fine_meets (size_t d, int k, double T, double gs, double r,
-                double max_rate, double block_s, double pfa, double p_ho,
-                int exact, adr_fine_est_t *e)
+                double max_rate, double block_s, double pfa, double p_ho)
 {
-  e->n_s = (size_t)llround ((double)k * (double)d * block_s / T);
-  if (e->n_s < 4 + (size_t)k) /* the shortest estimate, a period short */
-    return 0;
-  /* The estimator's own grid at this length, which it takes: adr_fine_dwell()
-     tries none past twice an affordable one. */
-  size_t nfft = 0;
-  e->n_rate   = 1;
-  (void)dp_ppe_grid (e->n_s, max_rate, &nfft, &e->n_rate);
-  e->max_rate = max_rate;
-  if (!exact && e->n_s > ADR_FINE_PROXY_N)
-    {
-      adr_fine_read (e, ADR_FINE_PROXY_N, r, max_rate);
-      if (!adr_fine_rates (e, k, ADR_FINE_PROXY_DB, gs, pfa, p_ho))
-        return 0;
-      if (!e->capped
-          && adr_fine_rates (e, k, -ADR_FINE_PROXY_DB, gs, pfa, p_ho))
-        return 1;
-    }
-  adr_fine_read (e, e->n_s, r, max_rate);
-  return adr_fine_rates (e, k, 0.0, gs, pfa, p_ho);
+  return dp_ppe_meets (adr_fine_sums (d, k, T, block_s), gs, r, max_rate, pfa,
+                       (size_t)k, p_ho);
 }
 
 /* Fill out's dwell fields for a dwell of d blocks. */
 static void
 adr_fine_fill (size_t d, int k, double T, double gs, double r, double max_rate,
-               double block_s, double pfa, double p_ho, int m,
+               double block_s, double pfa, int m,
                dp_async_dsss_receiver_fine_t *out)
 {
-  adr_fine_est_t e;
-  (void)adr_fine_meets (d, k, T, gs, r, max_rate, block_s, pfa, p_ho, 1, &e);
-  const double dur = (double)e.n_s * T / (double)k;
-  out->blocks      = d;
-  out->n_s         = e.n_s;
-  out->n_rate      = e.n_rate;
-  out->rho         = e.rho;
-  out->p_w         = e.p_w;
-  out->p_miss      = e.p_miss;
-  out->thr_db      = e.thr_db;
-  out->sd_hz
-      = sqrt (6.0 * e.eta) / (2.0 * M_PI * dur * sqrt (e.rho)) / (double)m;
+  const size_t               n = adr_fine_sums (d, k, T, block_s);
+  const dp_ppe_performance_t e
+      = dp_ppe_performance_design (n, gs, r, max_rate, pfa, (size_t)k);
+  size_t nfft;
+  (void)dp_ppe_grid (n, max_rate, &nfft, &out->n_rate);
+  out->blocks = d;
+  out->n_s    = n;
+  out->rho    = e.rho;
+  out->p_w    = e.p_wrong;
+  out->p_miss = e.p_miss;
+  out->thr_db = e.threshold_db;
+  out->sd_hz  = e.freq_sd * (double)k / T / (double)m;
 }
 
 /* The least dwell that meets p_ho, up to max_blocks; 0 if none. Without a
@@ -661,16 +452,13 @@ adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
                 double block_s, double pfa, double p_ho, size_t max_blocks,
                 int m, dp_async_dsss_receiver_fine_t *out, size_t *over)
 {
-  adr_fine_est_t e;
   *over = 0;
   if (max_rate == 0.0 && r > 0.0)
     {
       for (size_t d = 1; d <= max_blocks; d++)
-        if (adr_fine_meets (d, k, T, gs, r, max_rate, block_s, pfa, p_ho, 0,
-                            &e))
+        if (adr_fine_meets (d, k, T, gs, r, max_rate, block_s, pfa, p_ho))
           {
-            adr_fine_fill (d, k, T, gs, r, max_rate, block_s, pfa, p_ho, m,
-                           out);
+            adr_fine_fill (d, k, T, gs, r, max_rate, block_s, pfa, m, out);
             return d;
           }
       return 0;
@@ -681,8 +469,7 @@ adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
       *over = hi;
       return 0;
     }
-  while (
-      !adr_fine_meets (hi, k, T, gs, r, max_rate, block_s, pfa, p_ho, 0, &e))
+  while (!adr_fine_meets (hi, k, T, gs, r, max_rate, block_s, pfa, p_ho))
     {
       if (!adr_fine_affordable (hi, k, T, max_rate, block_s))
         {
@@ -697,8 +484,7 @@ adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
   while (hi - lo > 1)
     {
       const size_t mid = lo + (hi - lo) / 2;
-      if (adr_fine_meets (mid, k, T, gs, r, max_rate, block_s, pfa, p_ho, 0,
-                          &e))
+      if (adr_fine_meets (mid, k, T, gs, r, max_rate, block_s, pfa, p_ho))
         hi = mid;
       else
         lo = mid;
@@ -708,7 +494,7 @@ adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
       *over = hi;
       return 0;
     }
-  adr_fine_fill (hi, k, T, gs, r, max_rate, block_s, pfa, p_ho, m, out);
+  adr_fine_fill (hi, k, T, gs, r, max_rate, block_s, pfa, m, out);
   return hi;
 }
 
@@ -762,8 +548,10 @@ dp_async_dsss_receiver_fine_design (
       out->too_costly = over > 0;
       return DP_ERR_INVALID;
     }
-  out->chirp_loss_db = r > 0.0 ? adr_fine_chirp_loss_db (out->n_s, r) : 0.0;
-  out->max_rate      = 0.0;
+  out->chirp_loss_db
+      = dp_ppe_performance_design (out->n_s, gs, r, 0.0, pfa, (size_t)k)
+            .chirp_loss_db;
+  out->max_rate = 0.0;
   if (r == 0.0)
     return DP_OK;
   /* B first: past its dwell A cannot win, so A scans only that far; nor

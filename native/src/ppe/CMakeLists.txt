@@ -14,7 +14,8 @@ target_include_directories(
                   ${CMAKE_SOURCE_DIR}/native/inc/doppler/ppe)
 target_link_libraries(ppe_core PUBLIC
     fft_core
-    spectral_core)
+    spectral_core
+    detection_core)
 
 # The C unit test; `ctest` runs it.
 add_executable(test_ppe_core
@@ -23,6 +24,7 @@ add_executable(test_ppe_core
 target_link_libraries(test_ppe_core
                       PRIVATE ppe_core fft_core
     spectral_core
+    detection_core
     ${JM_MATH_LIBRARY})
 target_include_directories(test_ppe_core
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
@@ -36,6 +38,7 @@ add_executable(
 target_link_libraries(bench_ppe_core
                       PRIVATE ppe_core fft_core
     spectral_core
+    detection_core
     ${JM_MATH_LIBRARY})
 target_include_directories(
   bench_ppe_core PRIVATE ${CMAKE_SOURCE_DIR}/native/inc

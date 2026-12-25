@@ -28,4 +28,5 @@ const jm_any_fn jm_bound_symbols_ppe[] = {
     (jm_any_fn)dp_ppe_reset,
     (jm_any_fn)dp_ppe_estimate,
     (jm_any_fn)dp_ppe_noise_threshold_db,
+    (jm_any_fn)dp_ppe_performance,
 };

@@ -61,6 +61,9 @@ NOISE_DWELLS = (6_000_000, 6_000_000, 2_000_000, 2_000_000, 2_000_000, 500_000)
 NOISE_SHARD = 50_000
 #: What the header claims of Gaussian noise without a rate search.
 NOISE_TOL = 0.10
+#: Section 2.10's false-alarm probability, and its estimates a row.
+PERF_PFA = 1e-3
+PERF_DWELLS = 1000
 R = Report()
 
 L = 512
@@ -93,6 +96,7 @@ class Data:
     mth_power_bins: float = 0.0
     n_rate_odd: bool = False
     noise: list[dict[str, float]] = field(default_factory=list)
+    perf: list[dict[str, float]] = field(default_factory=list)
 
 
 def _chirp(n: int, f: float, r: float = 0.0) -> np.ndarray:
@@ -247,6 +251,7 @@ def characterise() -> Data:
     _sec_lifecycle(d)
     _sec_invariants(d)
     _sec_noise(d)
+    _sec_performance(d)
     return d
 
 
@@ -669,6 +674,95 @@ def _sec_noise(d: Data) -> None:
     R.md()
 
 
+def _sec_performance(d: Data) -> None:
+    R.md("### 2.10 What an estimate is worth, against what it says")
+    R.md()
+    rows = []
+    snr_db = -15.0
+    # (samples, chirp, rates searched): three lengths a caller chooses among,
+    # and a chirp, which nobody searches and then somebody does.
+    for i, (n, rate, span) in enumerate(
+        [
+            (512, 0.0, 0.0),
+            (1024, 0.0, 0.0),
+            (2048, 0.0, 0.0),
+            (1024, 4e-6, 0.0),
+            (1024, 4e-6, 5e-6),
+        ]
+    ):
+        p = PolynomialPhaseEstimator(max_len=n, max_rate=span)
+        # With a search the frequency returned is the first sample's.
+        first = -rate * 0.5 * (n - 1) if span else 0.0
+        e = p.performance(n, snr_db, rate, PERF_PFA)
+        rng = np.random.default_rng(SEED + 100 + i)
+        m = np.arange(n) - 0.5 * (n - 1)
+        amp = 10.0 ** (snr_db / 20.0)
+        wrong = missed = 0
+        err: list[float] = []
+        for f in np.linspace(-0.1, 0.2, PERF_DWELLS):
+            w = rng.standard_normal((n, 2)) @ np.array([1, 1j]) / np.sqrt(2)
+            tone = amp * np.exp(2j * np.pi * (f * m + 0.5 * rate * m * m))
+            got = p.estimate((tone + w).astype(np.complex64))
+            mid = got.freq_norm + got.rate_norm * 0.5 * (n - 1)
+            if abs(mid - f) * n > 2.0:
+                wrong += 1
+                continue
+            missed += got.snr_db < e.threshold_db
+            err.append(got.freq_norm - f - first)
+        d.perf.append(
+            {
+                "n": n,
+                "rate": rate,
+                "span": span,
+                "wrong": wrong,
+                "missed": missed,
+                "p_wrong": e.p_wrong,
+                "p_miss": e.p_miss,
+                "sd": float(np.sqrt(np.mean(np.square(err)))),
+                "freq_sd": e.freq_sd,
+                "loss": e.chirp_loss_db,
+            }
+        )
+        rows.append(
+            [
+                f"{n:,}",
+                f"{rate:g}" if rate else "none",
+                f"to {span:g}" if span else "no",
+                f"{missed / PERF_DWELLS:.1%} / {e.p_miss:.1%}",
+                f"{wrong / PERF_DWELLS:.1%} / {e.p_wrong:.1%}",
+                f"{d.perf[-1]['sd'] * n:.3f} / {e.freq_sd * n:.3f}",
+                f"{e.chirp_loss_db:.2f}",
+            ]
+        )
+    R.md(
+        "`performance(n, snr_db, rate_norm, pfa)` says how often an estimate "
+        "is refused or wrong, and how close it is when right, before there "
+        f"is a signal. Here it is beside {PERF_DWELLS:,} estimates a row of "
+        f"a tone at -15 dB a sample, checked at a `pfa` of {PERF_PFA:.1%}."
+    )
+    R.md()
+    R.table(
+        [
+            "samples",
+            "chirp",
+            "rates searched",
+            "missed, measured / at most",
+            "wrong, measured / at most",
+            "error (bins), measured / said",
+            "chirp loss (dB)",
+        ],
+        rows,
+    )
+    R.md(
+        "The two probabilities are bounds. The one for a wrong peak is a "
+        "union bound and loose where it is large. The frequency error is "
+        "for a steady tone and no search. The last two rows are over it, as "
+        "the header says; with a search the frequency returned is the first "
+        "sample's, and the error of the rate is in it."
+    )
+    R.md()
+
+
 def _sweep_noise() -> None:
     """Run the harness's rows in shards, one process each, and add them up."""
     shards = [
@@ -890,6 +984,31 @@ def limits(d: Data) -> None:
                 f"{at} the threshold for a {pfa:.1%} pass rate delivers it "
                 f"within {NOISE_TOL:.0%} ({lo:.4%} to {hi:.4%}, 95%)",
             )
+    steady = [r for r in d.perf if not r["rate"]]
+    for r in d.perf:
+        at = f"at {int(r['n']):,} samples and -15 dB" + (
+            f", chirping {r['loss']:.1f} dB off the peak" * bool(r["rate"])
+            + ", its rate searched" * bool(r["span"])
+        )
+        lost = int(r["missed"] + r["wrong"])
+        R.limit(
+            wilson(lost, PERF_DWELLS)[0] <= min(1, r["p_miss"] + r["p_wrong"]),
+            f"{at}, {lost} of {PERF_DWELLS:,} checked estimates are lost, no "
+            f"more often than performance() says",
+        )
+    off = max(abs(r["sd"] / r["freq_sd"] - 1) for r in steady[1:])
+    R.limit(
+        off < 0.15,
+        f"the frequency error performance() gives for a steady tone is "
+        f"within {off:.0%} of the one measured, at 1,024 and 2,048 samples",
+    )
+    searched = next(r for r in d.perf if r["span"])
+    under = searched["sd"] / searched["freq_sd"]
+    R.limit(
+        3 < under < 6,
+        f"with a rate search it is too small, as the header says: the "
+        f"first sample's frequency is {under:.1f} times further off",
+    )
 
 
 # ── build ─────────────────────────────────────────────────────────────

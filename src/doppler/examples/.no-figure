@@ -22,3 +22,4 @@ fft_many_demo.py: the stages it shows are checked against numpy as arrays; a ran
 fft_padded_columns_demo.py: it checks equal bytes and prints a table of times that belongs to the machine it runs on; the guide shows the table
 matrix_dft_demo.py: its output is three checks against a direct sum and a tone peak, printed as numbers; a figure would only restate the assertions
 matrix_dft_refine_demo.py: its output is a coarse and a refined peak, checked against the true tone; a figure would restate the assertions. Its C twin is native/examples/matrix_dft_refine_demo.c
+stream_clean_stop_demo.py: prints how a sender and two listeners ended and checks it; there is no signal to draw. Its C twin is native/examples/stream_clean_stop_demo.c

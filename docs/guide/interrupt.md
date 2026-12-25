@@ -56,3 +56,47 @@ that it was, after the block that noticed has exited.
 See [Ending a wait](../design/io-termination.md) for the contract this
 serves on all three transports, and why the primitive is an object rather
 than the free functions it used to be.
+
+## Stopping a sender and its receivers
+
+A stream needs more than the flag: the receivers have to learn that it is
+over, and the last frames have to arrive. The order is
+
+1. **stop sending** when the flag is set;
+1. **clear the flag** (`resume()`, `dp_resume()`). It belongs to the whole
+    process, so while it is set no receive in it can hear the ending;
+1. **send end-of-stream**, then **drain**. A receiver gets the ending after the
+    last frame, as `EOFError` or `DP_ERR_EOF`;
+1. **close** the receivers' sockets. That ends one that has no ending to hear.
+    In C, a thread that uses a socket another thread may destroy needs a
+    [`dp_ctx_retain()`](../c-api/group__utils.md) before it starts.
+
+Both examples do this with one sender and two blocked receivers, on Ctrl+C or
+by themselves, and fail if a frame is missing from the end. They need a NATS
+broker on port 4222 ([run one](../install/broker.md)).
+
+=== "Python"
+
+    ```python
+    --8<-- "src/doppler/examples/stream_clean_stop_demo.py"
+    ```
+
+=== "C"
+
+    <!-- docs-snippet: broker=sends and receives over a live broker on :4222 -->
+
+    ```c
+    --8<-- "native/examples/stream_clean_stop_demo.c"
+    ```
+
+Other cases:
+
+- **A program that only receives** quits when it is interrupted:
+    [`receiver.py`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/examples/receiver.py),
+    [`receiver.c`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/native/examples/receiver.c).
+- **A work queue** (PUSH/PULL) gives the ending to one worker, not to all:
+    [`work_queue_shutdown_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/examples/work_queue_shutdown_demo.py).
+- **A running `wfmgen`** stops on Ctrl+C and drains by itself:
+    [`graceful_shutdown_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/examples/graceful_shutdown_demo.py).
+- **Closing one socket** from another thread, and nothing else:
+    [Closing a socket from another thread](streaming.md#closing-a-socket-from-another-thread).

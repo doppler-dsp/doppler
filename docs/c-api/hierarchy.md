@@ -131,6 +131,7 @@ This inheritance list is sorted roughly, but not completely, alphabetically:
 * **struct** [**dp\_pf\_shared\_t**](structdp__pf__shared__t.md) _One parallel-for run: the range, the work, and the shared cursor._ 
 * **struct** [**dp\_pn\_state\_t**](structdp__pn__state__t.md) _PN state._ 
 * **struct** [**dp\_pool**](structdp__pool.md) _dp\_pool\_t's fields; all internal._ 
+* **struct** [**dp\_ppe\_performance\_t**](structdp__ppe__performance__t.md) _What one estimate can be expected to do, before it is made._ 
 * **struct** [**dp\_ppe\_result\_t**](structdp__ppe__result__t.md) _Polynomial-phase estimate (one search)._ 
 * **struct** [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) _PolynomialPhaseEstimator state (FFT plan + rate grid + scratch)._ 
 * **struct** [**dp\_psd\_kernel\_t**](structdp__psd__kernel__t.md) _PSD's per-frame kernel: one frame of n samples in, nfft DC-centred power bins out, and their reading against the full-scale reference._ 

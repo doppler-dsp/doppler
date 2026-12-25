@@ -202,7 +202,48 @@ by `native/validation/ppe_noise_threshold.c`, at a `pfa` of 10⁻³:
 
 ______________________________________________________________________
 
-## 7. Where it sits
+## 7. What an estimate is worth, before it is made
+
+A caller choosing a segment length asks two things: how often will the
+estimate be right, and how close. `performance()` answers both from the
+window and the search, so a receiver does not keep a model of its estimator
+([#4098](https://github.com/doppler-dsp/doppler/issues/4098)). With `ρ` the
+segment's SNR, its length times one sample's less the chirp loss, and `p` the
+window's peak-bin share:
+
+- **A wrong peak**, `p_wrong`: noise reads higher somewhere else. Half of
+    `e^(−pρ/2)` times the noise cells of [§6](#6-what-noise-alone-reads), read
+    at the peak's own level. It is a union bound: close where it is small,
+    well above the real rate where it is large, and never above 1.
+- **A missed peak**, `p_miss`: the right peak under the threshold,
+    `1 − Q₁(√(2pρ), √(2t))`. `snr_db` is taken against the mean of the whole
+    spectrum, so two things move that level. The tone's own lobe lifts it,
+    which matters over few samples, and it scatters from segment to segment.
+    Both are in the number.
+- **The frequency error**, `freq_sd`: the bound for a rectangular window,
+    raised by this window's variance ratio. It holds for a steady tone and no
+    rate search, and is too small otherwise. `test_ppe_core.c` measures it at
+    -11 dB a sample. A chirp nobody searches: 1.5 times under at 1 dB of
+    chirp loss, 4.6 times at 3 dB. A rate search over 512 samples: 4.6 times,
+    because `freq_norm` is the first sample's frequency and the rate's error
+    is in it, and 1.3 times mid-segment.
+- **The chirp loss**, `chirp_loss_db`: the window's coherent sum over the
+    chirp, when no rate search takes it out.
+
+`dp_ppe_performance_design()` is the same answer without an estimator, and
+`dp_ppe_meets()` the yes or no a search over lengths needs. The latter reads a
+4,096-point window in place of a longer one, 0.01 dB either way, and builds
+the full one only when the two disagree. The async receiver's hand-over sizes
+its dwell with both. They read the same `PPE_WINDOW_DB` the estimator applies.
+One number does not follow it: `PPE_LEVEL_VAR`, the variance of the mean level,
+is worked out for the 50 dB window.
+
+What it delivers is measured in section 2.10 of the object's certification
+report, `src/doppler/estimation/tests/validation/ppe/results.md`.
+
+______________________________________________________________________
+
+## 8. Where it sits
 
 `ppe` is the **feedforward** branch of the burst chain. Its counterpart is
 [`BurstDespreader`](dsss-burst-receiver.md), which closes carrier and code
@@ -218,7 +259,7 @@ surrounds it, are on the
 
 ______________________________________________________________________
 
-## 8. The C surface
+## 9. The C surface
 
 <!-- docs-snippet: skip=declarations quoted from ppe_core.h, not a compilable program -->
 
@@ -241,6 +282,15 @@ double dp_ppe_noise_threshold_db (const dp_ppe_state_t *state, size_t n,
 double dp_ppe_noise_cells (size_t n, double max_rate, double t);
 double dp_ppe_noise_design (size_t n, double max_rate, double pfa,
                             double *t);
+/* what an estimate is worth, before it is made */
+dp_ppe_performance_t dp_ppe_performance (const dp_ppe_state_t *state,
+                                         size_t n, double snr_db,
+                                         double rate_norm, double pfa);
+dp_ppe_performance_t dp_ppe_performance_design (size_t n, double snr,
+                                                double rate, double max_rate,
+                                                double pfa, size_t n_short);
+int dp_ppe_meets (size_t n, double snr, double rate, double max_rate,
+                  double pfa, size_t n_short, double p_right);
 ```
 
 `n` must lie in `[4, max_len]`; out of range zeroes every field rather than

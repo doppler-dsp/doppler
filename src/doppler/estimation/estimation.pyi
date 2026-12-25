@@ -106,6 +106,62 @@ class PolynomialPhaseEstimate(tuple[float, float, float]):
         """
 
 @final
+class PolynomialPhasePerformance(tuple[float, float, float, float, float, float]):
+    """What one estimate can be expected to do: how often it is wrong or
+    refused, and how close it is when right.
+
+    Attributes
+    ----------
+    p_wrong : float
+        the most often noise reads higher somewhere else, so that the frequency returned is wrong: a probability, at most 1.
+    p_miss : float
+        the most often the right peak's `snr_db` is under the threshold, a probability; for 16 samples or more.
+    freq_sd : float
+        standard deviation of `freq_norm` when the peak is right, cycles/sample, for a steady tone and no rate search. Too small with either: see dp_ppe_performance().
+    threshold_db : float
+        the `snr_db` noise alone passes with the probability asked for.
+    chirp_loss_db : float
+        what a chirp the search does not cover takes off the peak, dB; 0 with a rate search.
+    rho : float
+        the whole segment's SNR, linear: its length times one sample's, less the chirp loss.
+    """
+
+    @property
+    def p_wrong(self) -> float:
+        """the most often noise reads higher somewhere else, so that the
+        frequency returned is wrong: a probability, at most 1.
+        """
+
+    @property
+    def p_miss(self) -> float:
+        """the most often the right peak's `snr_db` is under the threshold, a
+        probability; for 16 samples or more.
+        """
+
+    @property
+    def freq_sd(self) -> float:
+        """standard deviation of `freq_norm` when the peak is right,
+        cycles/sample, for a steady tone and no rate search. Too small with
+        either: see dp_ppe_performance().
+        """
+
+    @property
+    def threshold_db(self) -> float:
+        """the `snr_db` noise alone passes with the probability asked for."""
+
+    @property
+    def chirp_loss_db(self) -> float:
+        """what a chirp the search does not cover takes off the peak, dB; 0
+        with a rate search.
+        """
+
+    @property
+    def rho(self) -> float:
+        """the whole segment's SNR, linear: its length times one sample's, less
+        the chirp loss.
+        """
+
+@final
 class SymbolTimingEstimator:
     """Create an estimator whose symbol clock runs at sps samples a symbol.
 
@@ -647,6 +703,74 @@ class PolynomialPhaseEstimator:
         >>> x = (w + 0.2 * tone).astype(np.complex64)               # -17 dB
         >>> bool(p.estimate(x).snr_db > thr)
         True
+
+        """
+
+    def performance(
+        self,
+        n: int,
+        snr_db: float,
+        rate_norm: float,
+        pfa: float,
+    ) -> PolynomialPhasePerformance:
+        """How often an estimate over n samples is right, and how close: the
+        question to ask when choosing a length.
+
+        For a tone in Gaussian noise. An estimate fails in two ways. Noise can
+        read higher at some other frequency, and then the frequency returned is
+        wrong (`p_wrong`). Or the right peak can sit under the threshold that
+        keeps noise out, and a caller who checks it refuses a good estimate
+        (`p_miss`). Both are bounds: a checked estimate is lost with a
+        probability of at most their sum, and `p_wrong` is well above the real
+        rate where it is large. `p_miss` is one from 16 samples up: under that
+        a peak can be missed a little more often than it says. When the peak is
+        right, `freq_sd` is how far off it is, for a steady tone and no rate
+        search.
+
+        With a chirp or a rate search `freq_sd` is too small. By how much, as
+        test_ppe_core.c measures it at -11 dB a sample:
+
+        - A chirp nobody searches: 1.5 times at 1 dB of `chirp_loss_db` and 4.6
+          times at 3 dB. The frequency found is the one mid-segment, so the
+          drift from there to either end comes on top.
+        - A rate search, 512 samples: `freq_norm` is the first sample's
+          frequency, and the error of the rate is in it: 4.6 times.
+          Mid-segment, `freq_norm + rate_norm * (n - 1) / 2`, it is 1.3 times.
+
+        A tone whose frequency changes loses part of its peak when the
+        estimator does not search chirp rates. `chirp_loss_db` is that loss,
+        and the other numbers include it. With a search it is 0, and the rates
+        searched are counted as more places for noise to peak.
+
+        Parameters
+        ----------
+        n : int
+            Samples in the segment, in `[4, max_len]`.
+        snr_db : float
+            One sample's signal power over its noise power, dB: the input's,
+            not the `snr_db` an estimate returns.
+        rate_norm : float
+            The tone's own chirp rate, cycles/sample^2; 0 for a steady tone.
+            With a rate search it must lie inside `max_rate`.
+        pfa : float
+            The false-alarm probability the threshold is set for, as
+            dp_ppe_noise_threshold_db() takes it.
+
+        Returns
+        -------
+        PolynomialPhasePerformance
+            The expectation; every field NaN for an argument out of range.
+
+        Examples
+        --------
+        >>> from doppler.estimation import PolynomialPhaseEstimator
+        >>> p = PolynomialPhaseEstimator(max_len=4096, max_rate=0.0)
+        >>> for n in (1024, 1280, 1536):       # how long, at -15 dB?
+        ...     e = p.performance(n, -15.0, 0.0, 1e-3)
+        ...     print(n, round(e.p_wrong + e.p_miss, 3))
+        1024 0.146
+        1280 0.034
+        1536 0.006
 
         """
 

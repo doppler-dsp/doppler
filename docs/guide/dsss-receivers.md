@@ -62,6 +62,33 @@ Ask for it at the length you estimate over: a longer segment, or a wider
 the delivered rate is, and where it was measured, is on the
 [design page](../design/ppe.md).
 
+**How long a segment do you need?** `performance(n, snr_db, rate_norm, pfa)`
+answers before you have any samples. Give it the length, one sample's SNR, the
+tone's chirp rate and the false-alarm probability you check against. `p_wrong`
+is the most often noise reads higher at another frequency, and `p_miss` the
+most often the right peak falls under the threshold. An estimate you check is
+lost at most as often as the two together:
+
+```python
+from doppler.estimation import PolynomialPhaseEstimator
+
+p = PolynomialPhaseEstimator(max_len=1 << 16, max_rate=0.0)
+n = 64
+while True:
+    e = p.performance(n, snr_db=-15.0, rate_norm=0.0, pfa=1e-3)
+    if e.p_wrong + e.p_miss <= 0.01:  # right 99 times in 100
+        break
+    n *= 2
+
+assert n == 2048
+assert e.freq_sd < 1 / n  # and then well inside one FFT bin
+```
+
+`freq_sd` is the frequency error to expect of a steady tone, in cycles a
+sample. If the tone chirps and `max_rate` is 0, `chirp_loss_db` is what that
+costs the peak, and both probabilities include it: a longer segment then stops
+helping, which is when to turn the rate search on.
+
 ## `BurstDemod` — feedforward DSSS frame demodulator
 
 `BurstDemod` is the whole post-acquisition payload chain, in C, with **no

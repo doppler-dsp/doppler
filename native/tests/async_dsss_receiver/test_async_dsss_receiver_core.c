@@ -2138,6 +2138,13 @@ _test_fine_design (void)
                 10.0 * log10 (o.rho), o.p_w, o.p_miss, o.thr_db, o.sd_hz);
         DP_CHECK (o.k == 5 && o.blocks == want[f][i]);
         DP_CHECK (o.max_rate == 0.0 && o.n_rate == 1);
+        /* The numbers are the estimator's own answer at that length, not a
+           model of it kept here (doppler#4098): its window changed alone
+           moves both. The last period of sums may be missing. */
+        const dp_ppe_performance_t e = dp_ppe_performance_design (
+            o.n_s, o.gamma_sq, 0.0, 0.0, 1e-3, (size_t)o.k);
+        DP_CHECK (o.p_w == e.p_wrong && o.p_miss == e.p_miss);
+        DP_CHECK (o.rho == e.rho && o.thr_db == e.threshold_db);
       }
   /* The rate axis: the chirp at R_env (11 Hz/s) and at 400 Hz/s over the
      p_ho 0.99 dwell, printed with what the rule decides. The code error is

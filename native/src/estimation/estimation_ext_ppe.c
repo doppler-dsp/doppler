@@ -211,6 +211,99 @@ PolynomialPhaseEstimatorObj_noise_threshold_db (
   double y = dp_ppe_noise_threshold_db (self->handle, n, pfa);
   return PyFloat_FromDouble (y);
 }
+
+static PyStructSequence_Field PolynomialPhaseEstimatorObj_performance_fields[]
+    = {
+        { "p_wrong",
+          "the most often noise reads higher somewhere else, so that the "
+          "frequency returned is wrong: a probability, at most 1." },
+        { "p_miss", "the most often the right peak's `snr_db` is under the "
+                    "threshold, a probability; for 16 samples or more." },
+        { "freq_sd",
+          "standard deviation of `freq_norm` when the peak is right, "
+          "cycles/sample, for a steady tone and no rate search. Too small "
+          "with either: see dp_ppe_performance()." },
+        { "threshold_db",
+          "the `snr_db` noise alone passes with the probability asked for." },
+        { "chirp_loss_db", "what a chirp the search does not cover takes off "
+                           "the peak, dB; 0 with a rate search." },
+        { "rho", "the whole segment's SNR, linear: its length times one "
+                 "sample's, less the chirp loss." },
+        { NULL, NULL },
+      };
+static PyStructSequence_Desc PolynomialPhaseEstimatorObj_performance_desc
+    = { "doppler.estimation.PolynomialPhasePerformance",
+        "What one estimate can be expected to do: how often it is wrong or "
+        "refused, and how close it is when right.",
+        PolynomialPhaseEstimatorObj_performance_fields, 6 };
+static PyTypeObject *PolynomialPhaseEstimatorObj_performance_type = NULL;
+
+static PyObject *
+PolynomialPhaseEstimatorObj_performance (PolynomialPhaseEstimatorObject *self,
+                                         PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char       *_kwlist[] = { "n", "snr_db", "rate_norm", "pfa", NULL };
+  PyObject          *n_obj     = NULL;
+  unsigned long long n_raw     = 0ULL;
+  double             snr_db    = 0.0;
+  double             rate_norm = 0.0;
+  double             pfa       = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "Oddd", _kwlist, &n_obj,
+                                    &snr_db, &rate_norm, &pfa))
+    return NULL;
+  if (n_obj != NULL)
+    {
+      PyObject *_ix = PyNumber_Index (n_obj);
+      if (_ix == NULL)
+        {
+          return NULL;
+        }
+      n_raw = PyLong_AsUnsignedLongLong (_ix);
+      if ((n_raw == (unsigned long long)-1 && PyErr_Occurred ())
+          || n_raw > (unsigned long long)SIZE_MAX)
+        {
+          PyErr_Format (PyExc_OverflowError,
+                        "n: %S is out of range for size_t [0, %llu]", _ix,
+                        (unsigned long long)SIZE_MAX);
+          Py_DECREF (_ix);
+          return NULL;
+        }
+      Py_DECREF (_ix);
+    }
+  size_t n = (size_t)n_raw;
+  if (!PolynomialPhaseEstimatorObj_performance_type)
+    {
+      PolynomialPhaseEstimatorObj_performance_type = PyStructSequence_NewType (
+          &PolynomialPhaseEstimatorObj_performance_desc);
+      if (!PolynomialPhaseEstimatorObj_performance_type)
+        {
+          return NULL;
+        }
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_ppe_performance_t _r
+      = dp_ppe_performance (self->handle, n, snr_db, rate_norm, pfa);
+  PyObject *_o
+      = PyStructSequence_New (PolynomialPhaseEstimatorObj_performance_type);
+  if (!_o)
+    return NULL;
+  PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.p_wrong));
+  PyStructSequence_SET_ITEM (_o, 1, PyFloat_FromDouble (_r.p_miss));
+  PyStructSequence_SET_ITEM (_o, 2, PyFloat_FromDouble (_r.freq_sd));
+  PyStructSequence_SET_ITEM (_o, 3, PyFloat_FromDouble (_r.threshold_db));
+  PyStructSequence_SET_ITEM (_o, 4, PyFloat_FromDouble (_r.chirp_loss_db));
+  PyStructSequence_SET_ITEM (_o, 5, PyFloat_FromDouble (_r.rho));
+  return _o;
+}
 static PyObject *
 PolynomialPhaseEstimator_getprop_max_len (PolynomialPhaseEstimatorObject *self,
                                           void *Py_UNUSED (closure))
@@ -432,6 +525,70 @@ static PyMethodDef PolynomialPhaseEstimatorObj_methods[] = {
     ">>> x = (w + 0.2 * tone).astype(np.complex64)               # -17 dB\n"
     ">>> bool(p.estimate(x).snr_db > thr)\n"
     "True\n" },
+  { "performance",
+    (PyCFunction)(void *)PolynomialPhaseEstimatorObj_performance,
+    METH_VARARGS | METH_KEYWORDS,
+    "performance(n, snr_db, rate_norm, pfa) -> PolynomialPhasePerformance "
+    "record (p_wrong, p_miss, freq_sd, threshold_db, chirp_loss_db, rho)\n"
+    "\n"
+    "How often an estimate over n samples is right, and how close: the\n"
+    "question to ask when choosing a length.\n"
+    "\n"
+    "For a tone in Gaussian noise. An estimate fails in two ways. Noise can\n"
+    "read higher at some other frequency, and then the frequency returned is\n"
+    "wrong (`p_wrong`). Or the right peak can sit under the threshold that\n"
+    "keeps noise out, and a caller who checks it refuses a good estimate\n"
+    "(`p_miss`). Both are bounds: a checked estimate is lost with a\n"
+    "probability of at most their sum, and `p_wrong` is well above the real\n"
+    "rate where it is large. `p_miss` is one from 16 samples up: under that\n"
+    "a peak can be missed a little more often than it says. When the peak is\n"
+    "right, `freq_sd` is how far off it is, for a steady tone and no rate\n"
+    "search.\n"
+    "\n"
+    "With a chirp or a rate search `freq_sd` is too small. By how much, as\n"
+    "test_ppe_core.c measures it at -11 dB a sample:\n"
+    "\n"
+    "- A chirp nobody searches: 1.5 times at 1 dB of `chirp_loss_db` and 4.6\n"
+    "  times at 3 dB. The frequency found is the one mid-segment, so the\n"
+    "  drift from there to either end comes on top.\n"
+    "- A rate search, 512 samples: `freq_norm` is the first sample's\n"
+    "  frequency, and the error of the rate is in it: 4.6 times.\n"
+    "  Mid-segment, `freq_norm + rate_norm * (n - 1) / 2`, it is 1.3 times.\n"
+    "\n"
+    "A tone whose frequency changes loses part of its peak when the\n"
+    "estimator does not search chirp rates. `chirp_loss_db` is that loss,\n"
+    "and the other numbers include it. With a search it is 0, and the rates\n"
+    "searched are counted as more places for noise to peak.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "n : int\n"
+    "    Samples in the segment, in `[4, max_len]`.\n"
+    "snr_db : float\n"
+    "    One sample's signal power over its noise power, dB: the input's,\n"
+    "    not the `snr_db` an estimate returns.\n"
+    "rate_norm : float\n"
+    "    The tone's own chirp rate, cycles/sample^2; 0 for a steady tone.\n"
+    "    With a rate search it must lie inside `max_rate`.\n"
+    "pfa : float\n"
+    "    The false-alarm probability the threshold is set for, as\n"
+    "    dp_ppe_noise_threshold_db() takes it.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "PolynomialPhasePerformance\n"
+    "    The expectation; every field NaN for an argument out of range.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.estimation import PolynomialPhaseEstimator\n"
+    ">>> p = PolynomialPhaseEstimator(max_len=4096, max_rate=0.0)\n"
+    ">>> for n in (1024, 1280, 1536):       # how long, at -15 dB?\n"
+    "...     e = p.performance(n, -15.0, 0.0, 1e-3)\n"
+    "...     print(n, round(e.p_wrong + e.p_miss, 3))\n"
+    "1024 0.146\n"
+    "1280 0.034\n"
+    "1536 0.006\n" },
   { "destroy", (PyCFunction)PolynomialPhaseEstimatorObj_destroy, METH_NOARGS,
     "Release the underlying C resources immediately.\n"
     "\n"

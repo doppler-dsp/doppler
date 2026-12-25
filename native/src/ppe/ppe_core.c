@@ -1,4 +1,5 @@
 #include "doppler/ppe/ppe_core.h"
+#include "doppler/detection/detection_core.h"
 #include "doppler/util/util_core.h"
 
 #include "doppler/dp_complex.h"
@@ -289,4 +290,258 @@ dp_ppe_noise_threshold_db (const dp_ppe_state_t *s, size_t n, double pfa)
 {
   return n <= s->max_len ? dp_ppe_noise_design (n, s->max_rate, pfa, NULL)
                          : NAN;
+}
+
+/* ── What an estimate of a given length is worth ───────────────────────── */
+
+/* The window's terms at one length, and the chirp's loss under it. */
+typedef struct
+{
+  double pw;      /* its peak-bin share: (sum w)^2 / (n sum w^2)            */
+  double eta;     /* the frequency variance over the rectangular bound      */
+  double loss_db; /* the chirp's loss, dB                                   */
+  int    capped;  /* that loss is less than the segment's own               */
+} perf_window_t;
+
+/* A segment to answer for, as dp_ppe_performance_design() takes it. */
+typedef struct
+{
+  size_t n, n_short;
+  double snr, rate, max_rate, pfa;
+} perf_case_t;
+
+/* pw and eta = sum w^2 m^2 (n^3 / 12) / (sum w m^2)^2 of n points, m the
+   centred index. */
+static void
+perf_window (size_t n, double *pw, double *eta)
+{
+  float *w = dp_xmallocn (n, sizeof *w);
+  dp_kaiser_window (w, n, (float)dp_kaiser_beta_for_sidelobe (PPE_WINDOW_DB));
+  double sw = 0.0, sw2 = 0.0, sw2m2 = 0.0, swm2 = 0.0;
+  for (size_t i = 0; i < n; i++)
+    {
+      const double m = (double)i - 0.5 * (double)(n - 1), wi = (double)w[i];
+      sw += wi;
+      sw2 += wi * wi;
+      sw2m2 += wi * wi * m * m;
+      swm2 += wi * m * m;
+    }
+  free (w);
+  *pw  = sw * sw / ((double)n * sw2);
+  *eta = sw2m2 * ((double)n * (double)n * (double)n / 12.0) / (swm2 * swm2);
+}
+
+/* The window's coherent loss for a tone chirping at r cycles a sample
+   squared over n samples, dB: |sum w e^{j pi r m^2}|^2 / (sum w)^2 with m
+   centred, where the even phase puts the peak at the centre frequency. */
+static double
+perf_chirp_loss_db (size_t n, double r)
+{
+  float *w = dp_xmallocn (n, sizeof *w);
+  dp_kaiser_window (w, n, (float)dp_kaiser_beta_for_sidelobe (PPE_WINDOW_DB));
+  double re = 0.0, im = 0.0, sw = 0.0;
+  for (size_t i = 0; i < n; i++)
+    {
+      const double m = (double)i - 0.5 * (double)(n - 1);
+      re += (double)w[i] * cos (M_PI * r * m * m);
+      im += (double)w[i] * sin (M_PI * r * m * m);
+      sw += (double)w[i];
+    }
+  free (w);
+  return -10.0 * log10 ((re * re + im * im) / (sw * sw));
+}
+
+/* How far a tone lifts the mean of a bin's log over the noise's own, nats,
+   for x the tone's power over the noise's in that bin: ln x + E1(x) + gamma,
+   as exp(-x) sum H_k x^k / k!, whose terms are all positive. E1 is under
+   1e-15 from 32 up. */
+static double
+perf_log_lift (double x)
+{
+  if (x >= 32.0)
+    return log (x) + 0.57721566490153286;
+  double term = exp (-x), h = 0.0, sum = 0.0;
+  for (int k = 1; k <= 120; k++)
+    {
+      term *= x / k;
+      h += 1.0 / k;
+      sum += term * h;
+    }
+  return sum;
+}
+
+/* How far the tone lifts the level snr_db is taken against, nats: that level
+   is the mean of the dB of EVERY bin, the tone's own main lobe included. The
+   lobe is a few 1/n wide whatever n is, so its share of the mean goes as
+   1/n: 0.03 dB at 1,342 samples, 4 dB at 12 (doppler#4006). Integrated over
+   the lobe, or the whole band where that is narrower; past four bins the
+   window is at its sidelobes. Its shape in bins is the window's at any
+   length, so a longer one is read at 64 points. */
+static double
+perf_level_lift (size_t n, double rho)
+{
+  enum
+  {
+    NW    = 64,
+    STEPS = 8
+  };
+  const size_t nw = n < NW ? n : NW;
+  float        w[NW];
+  dp_kaiser_window (w, nw, (float)dp_kaiser_beta_for_sidelobe (PPE_WINDOW_DB));
+  double sw2 = 0.0;
+  for (size_t i = 0; i < nw; i++)
+    sw2 += (double)w[i] * (double)w[i];
+  const double half = fmin (4.0, 0.5 * (double)n), dx = half / (4 * STEPS);
+  double       sum = 0.0;
+  for (int j = 0; j < 4 * STEPS; j++)
+    {
+      const double x = ((double)j + 0.5) * dx; /* bins from the tone */
+      double       a = 0.0;                    /* even window, so real */
+      for (size_t i = 0; i < nw; i++)
+        a += (double)w[i]
+             * cos (2.0 * M_PI * x * ((double)i - 0.5 * (double)(nw - 1))
+                    / (double)nw);
+      sum += perf_log_lift (rho * a * a / ((double)nw * sw2));
+    }
+  return 2.0 * dx * sum / (double)n;
+}
+
+/* The variance of that level over noise, times n, nats squared: n times the
+   integral over the band of Li2(|R(f)|^2), the covariance of two bins' logs
+   where R is the correlation of the windowed bins f apart (the transform of
+   the squared window over its sum). For PPE_WINDOW_DB's window: it moves
+   with that. */
+#define PPE_LEVEL_VAR 2.83
+
+/* Read the window's terms from one of nw points standing for one of c->n.
+   The chirp's loss is a function of r n^2. A shorter window holds it only to
+   half its own length, where the phase still steps under half a turn a point:
+   past that the loss read is a lower bound on the segment's, and `capped`
+   says so. */
+static void
+perf_read (const perf_case_t *c, size_t nw, perf_window_t *w)
+{
+  perf_window (nw, &w->pw, &w->eta);
+  w->loss_db = 0.0;
+  w->capped  = 0;
+  if (c->max_rate == 0.0 && c->rate != 0.0)
+    {
+      const double n = (double)c->n, p = (double)nw, r = fabs (c->rate);
+      w->capped  = nw != c->n && r * n * n > 0.5 * p;
+      w->loss_db = perf_chirp_loss_db (
+          nw, nw == c->n ? r : fmin (r * n * n, 0.5 * p) / (p * p));
+    }
+}
+
+/* The answer from the window terms read, given db over them. Returns 0, with
+   the threshold NaN, where the segment is too short for one at this pfa. */
+static int
+perf_rates (const perf_case_t *c, const perf_window_t *w, double db,
+            dp_ppe_performance_t *o)
+{
+  /* The threshold; and another cell reads higher: the noise's expected
+     crossings of the peak's own level y, half of exp(-p rho / 2) times the
+     mean of the cells at y given a crossing. The cells go as sqrt(y), whose
+     mean there is sqrt(p rho) / 2 + 1 / (4 sqrt(p rho)). The rate term goes
+     as y and is read at the same level, 1/4 under its own mean: about 3% low
+     in that term where the rates are searched. */
+  double t        = 0.0;
+  o->threshold_db = dp_ppe_noise_design (c->n, c->max_rate, c->pfa, &t);
+  if (isnan (o->threshold_db))
+    return 0;
+  o->chirp_loss_db = w->loss_db;
+  o->rho = (double)c->n * c->snr * pow (10.0, (db - w->loss_db) / 10.0);
+  const double a = sqrt (w->pw * o->rho), y = 0.5 * a + 0.25 / a;
+  o->p_wrong = fmin (
+      1.0, 0.5 * dp_ppe_noise_cells (c->n, c->max_rate, fmax (1.0, y * y))
+               * exp (-0.5 * a * a));
+  /* The peak under the threshold. The level it is taken against is the
+     segment's own mean: the tone lifts it, and it scatters, taken as normal
+     and averaged at five Gauss-Hermite points. */
+  static const double gh_x[5] = { -2.8569700138728, -1.3556261799743, 0.0,
+                                  1.3556261799743, 2.8569700138728 };
+  static const double gh_w[5]
+      = { 0.0112574113277, 0.2220759220056, 0.5333333333333, 0.2220759220056,
+          0.0112574113277 };
+  const size_t n   = c->n - c->n_short;
+  const double rho = o->rho * (double)n / (double)c->n;
+  const double t1  = t * exp (perf_level_lift (n, rho));
+  const double sd  = sqrt (PPE_LEVEL_VAR / (double)n);
+  o->p_miss        = 0.0;
+  for (int i = 0; i < 5; i++)
+    o->p_miss += gh_w[i]
+                 * (1.0
+                    - dp_marcum_q (1, sqrt (2.0 * w->pw * rho),
+                                   sqrt (2.0 * t1 * exp (sd * gh_x[i]))));
+  o->freq_sd
+      = sqrt (6.0 * w->eta) / (2.0 * M_PI * (double)c->n * sqrt (o->rho));
+  return 1;
+}
+
+static int
+perf_case_ok (const perf_case_t *c)
+{
+  return c->n >= 4 && c->n_short <= c->n - 4 && c->snr > 0.0
+         && isfinite (c->snr) && isfinite (c->rate) && c->max_rate >= 0.0
+         && isfinite (c->max_rate) && c->pfa > 0.0 && c->pfa < 1.0
+         && (c->max_rate == 0.0 || fabs (c->rate) <= c->max_rate);
+}
+
+dp_ppe_performance_t
+dp_ppe_performance_design (size_t n, double snr, double rate, double max_rate,
+                           double pfa, size_t n_short)
+{
+  dp_ppe_performance_t o = { NAN, NAN, NAN, NAN, NAN, NAN };
+  const perf_case_t    c = { n, n_short, snr, rate, max_rate, pfa };
+  perf_window_t        w;
+  if (!perf_case_ok (&c))
+    return o;
+  perf_read (&c, n, &w);
+  (void)perf_rates (&c, &w, 0.0, &o);
+  return o;
+}
+
+/* The stand-in window's length, and the most its answer is off, dB. A Kaiser
+   window's peak-bin share and chirp loss depend on its shape and on r n^2,
+   and on its length only to order 1/n: at this length both are within
+   0.005 dB of any longer window's. */
+#define PPE_PROXY_N 4096u
+#define PPE_PROXY_DB 0.01
+
+int
+dp_ppe_meets (size_t n, double snr, double rate, double max_rate, double pfa,
+              size_t n_short, double p_right)
+{
+  const perf_case_t c = { n, n_short, snr, rate, max_rate, pfa };
+  if (!perf_case_ok (&c) || !(p_right > 0.0 && p_right < 1.0))
+    return 0;
+  const double         room = 1.0 - p_right;
+  perf_window_t        w;
+  dp_ppe_performance_t o;
+  /* A long segment is answered by the stand-in given PPE_PROXY_DB either
+     way: where both agree the full window agrees too, and is built only
+     where they do not. A capped chirp loss is less than the segment's own,
+     so there the stand-in may only refuse. A length costs its window, and a
+     designer may try hundreds of lengths of millions (doppler#3997). */
+  if (n > PPE_PROXY_N)
+    {
+      perf_read (&c, PPE_PROXY_N, &w);
+      if (!perf_rates (&c, &w, PPE_PROXY_DB, &o)
+          || !(o.p_wrong + o.p_miss <= room))
+        return 0;
+      if (!w.capped && perf_rates (&c, &w, -PPE_PROXY_DB, &o)
+          && o.p_wrong + o.p_miss <= room)
+        return 1;
+    }
+  perf_read (&c, n, &w);
+  return perf_rates (&c, &w, 0.0, &o) && o.p_wrong + o.p_miss <= room;
+}
+
+dp_ppe_performance_t
+dp_ppe_performance (const dp_ppe_state_t *s, size_t n, double snr_db,
+                    double rate_norm, double pfa)
+{
+  return dp_ppe_performance_design (n <= s->max_len ? n : 0,
+                                    pow (10.0, snr_db / 10.0), rate_norm,
+                                    s->max_rate, pfa, 0);
 }

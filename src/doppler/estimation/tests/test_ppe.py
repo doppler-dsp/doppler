@@ -108,3 +108,17 @@ def test_noise_threshold_grows_and_refuses():
     assert q.noise_threshold_db(1024, 1e-3) > p.noise_threshold_db(1024, 1e-3)
     assert np.isnan(p.noise_threshold_db(1025, 1e-3))
     assert np.isnan(p.noise_threshold_db(1024, 0.0))
+
+
+def test_performance_says_how_long_a_segment_to_use():
+    """A longer segment is lost less often and is closer; a chirp nobody
+    searches costs it; and a question out of range is NaN, not a number."""
+    p = PolynomialPhaseEstimator(2048, 0.0)
+    short, long = (p.performance(n, -15.0, 0.0, 1e-3) for n in (1024, 2048))
+    assert long.p_miss < short.p_miss and long.p_wrong < short.p_wrong
+    assert long.freq_sd < short.freq_sd
+    assert short.threshold_db == p.noise_threshold_db(1024, 1e-3)
+    chirped = p.performance(n=1024, snr_db=-15.0, rate_norm=4e-6, pfa=1e-3)
+    assert short.chirp_loss_db == 0.0 < chirped.chirp_loss_db
+    assert chirped.p_miss > short.p_miss
+    assert all(np.isnan(v) for v in p.performance(2049, -15.0, 0.0, 1e-3))

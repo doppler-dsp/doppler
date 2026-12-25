@@ -319,6 +319,13 @@ PyInit_estimation (void)
       if (!PolynomialPhaseEstimatorObj_estimate_type)
         return NULL;
     }
+  if (!PolynomialPhaseEstimatorObj_performance_type)
+    {
+      PolynomialPhaseEstimatorObj_performance_type = PyStructSequence_NewType (
+          &PolynomialPhaseEstimatorObj_performance_desc);
+      if (!PolynomialPhaseEstimatorObj_performance_type)
+        return NULL;
+    }
   if (PyType_Ready (&MatchedSymbolTimingEstimatorObjType) < 0)
     return NULL;
   MatchedSymbolTimingEstimatorObj_estimate_type
@@ -359,6 +366,15 @@ PyInit_estimation (void)
       < 0)
     {
       Py_DECREF (PolynomialPhaseEstimatorObj_estimate_type);
+      Py_DECREF (m);
+      return NULL;
+    }
+  if (PyModule_AddObject (
+          m, "PolynomialPhasePerformance",
+          (PyObject *)PolynomialPhaseEstimatorObj_performance_type)
+      < 0)
+    {
+      Py_DECREF (PolynomialPhaseEstimatorObj_performance_type);
       Py_DECREF (m);
       return NULL;
     }

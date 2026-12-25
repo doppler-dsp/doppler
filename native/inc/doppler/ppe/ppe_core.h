@@ -38,6 +38,7 @@
 #include "doppler/fft/fft_core.h"
 #include "doppler/spectral/spectral_core.h"
 #include "doppler/dp_complex.h"
+#include "doppler/detection/detection_core.h" /* jm:depends_on detection */
 #ifdef __cplusplus
 extern "C"
 {
@@ -54,6 +55,31 @@ extern "C"
                            Compare it with the estimator's noise
                            threshold to tell a tone from noise.          */
   } dp_ppe_result_t;
+
+  /**
+   * @brief What one estimate can be expected to do, before it is made.
+   *
+   * Every field is NaN when the question was refused.
+   */
+  typedef struct
+  {
+    double p_wrong;       /**< the most often noise reads higher somewhere
+                               else, so that the frequency returned is
+                               wrong: a probability, at most 1.            */
+    double p_miss;        /**< the most often the right peak's `snr_db` is
+                               under the threshold, a probability; for 16
+                               samples or more.                            */
+    double freq_sd;       /**< standard deviation of `freq_norm` when the
+                               peak is right, cycles/sample, for a steady
+                               tone and no rate search. Too small with
+                               either: see dp_ppe_performance().           */
+    double threshold_db;  /**< the `snr_db` noise alone passes with the
+                               probability asked for.                      */
+    double chirp_loss_db; /**< what a chirp the search does not cover takes
+                               off the peak, dB; 0 with a rate search.     */
+    double rho;           /**< the whole segment's SNR, linear: its length
+                               times one sample's, less the chirp loss.    */
+  } dp_ppe_performance_t;
 
   /**
    * @brief PolynomialPhaseEstimator state (FFT plan + rate grid + scratch).
@@ -165,6 +191,68 @@ extern "C"
                               double *t);
 
   /**
+   * @brief How often an estimate over @p n samples is right, and how close,
+   *        without building an estimator.
+   *
+   * dp_ppe_performance() for a designer, who chooses a length before there is
+   * an estimator to ask: what the numbers mean is written there. This one
+   * takes the SNR as a power ratio, and @p n_short.
+   *
+   * @param n         Samples in the segment, >= 4.
+   * @param snr       One sample's signal power over its noise power, a ratio
+   *                  and not dB, > 0.
+   * @param rate      The tone's own chirp rate, cycles/sample^2. With a rate
+   *                  search it must lie inside @p max_rate.
+   * @param max_rate  The estimator's chirp-rate half-span, >= 0.
+   * @param pfa       The false-alarm probability the threshold is set for, as
+   *                  dp_ppe_noise_design() takes it.
+   * @param n_short   Samples that may be missing when the estimate is made:
+   *                  `p_miss` is for a segment that much shorter, held to the
+   *                  threshold of the full one. 0 for none; at least 4
+   *                  samples must be left.
+   * @return The expectation; every field NaN for an argument out of range.
+   * @code
+   * // 1,024 samples at -15 dB, no chirp, noise passing once in 1,000
+   * const dp_ppe_performance_t e
+   *     = dp_ppe_performance_design (1024, 0.0316, 0.0, 0.0, 1e-3, 0);
+   * if (!(e.p_wrong < 1e-2 && e.p_miss > e.p_wrong))
+   *   return 1;
+   * @endcode
+   */
+  dp_ppe_performance_t
+  dp_ppe_performance_design (size_t n, double snr, double rate,
+                             double max_rate, double pfa, size_t n_short);
+
+  /**
+   * @brief Is an estimate over @p n samples right, and past its threshold,
+   *        with probability @p p_right or more?
+   *
+   * The same answer as `p_wrong + p_miss <= 1 - p_right` from
+   * dp_ppe_performance_design(), for a search over lengths: past 4,096
+   * samples it builds the full window only when the answer is close.
+   *
+   * @param n         As dp_ppe_performance_design() takes it, and so are the
+   *                  next five.
+   * @param snr       One sample's SNR, a ratio.
+   * @param rate      The tone's own chirp rate, cycles/sample^2.
+   * @param max_rate  The estimator's chirp-rate half-span.
+   * @param pfa       The false-alarm probability of the threshold.
+   * @param n_short   Samples that may be missing.
+   * @param p_right   The probability asked for, in (0, 1).
+   * @return 1 if it is; 0 if not, or for an argument out of range.
+   * @code
+   * // the shortest power of two that is right 99 times in 100 at -15 dB
+   * size_t n = 4;
+   * while (!dp_ppe_meets (n, 0.0316, 0.0, 0.0, 1e-3, 0, 0.99))
+   *   n *= 2;
+   * if (n != 2048)
+   *   return 1;
+   * @endcode
+   */
+  int dp_ppe_meets (size_t n, double snr, double rate, double max_rate,
+                    double pfa, size_t n_short, double p_right);
+
+  /**
    * @brief Create a polynomial-phase estimator.
    * @param max_len   Maximum input sequence length (>= 4).
    * @param max_rate  Chirp-rate search half-span (cycles/sample^2); 0 searches
@@ -273,6 +361,63 @@ extern "C"
    */
   double dp_ppe_noise_threshold_db (const dp_ppe_state_t *state, size_t n,
                                     double pfa);
+
+  /**
+   * @brief How often an estimate over @p n samples is right, and how close:
+   *        the question to ask when choosing a length.
+   *
+   * For a tone in Gaussian noise. An estimate fails in two ways. Noise can
+   * read higher at some other frequency, and then the frequency returned is
+   * wrong (`p_wrong`). Or the right peak can sit under the threshold that
+   * keeps noise out, and a caller who checks it refuses a good estimate
+   * (`p_miss`). Both are bounds: a checked estimate is lost with a
+   * probability of at most their sum, and `p_wrong` is well above the real
+   * rate where it is large. `p_miss` is one from 16 samples up: under that a
+   * peak can be missed a little more often than it says. When the peak is
+   * right, `freq_sd` is how far off it is, for a steady tone and no rate
+   * search.
+   *
+   * With a chirp or a rate search `freq_sd` is too small. By how much, as
+   * test_ppe_core.c measures it at -11 dB a sample:
+   *
+   * - A chirp nobody searches: 1.5 times at 1 dB of `chirp_loss_db` and 4.6
+   *   times at 3 dB. The frequency found is the one mid-segment, so the
+   *   drift from there to either end comes on top.
+   * - A rate search, 512 samples: `freq_norm` is the first sample's
+   *   frequency, and the error of the rate is in it: 4.6 times. Mid-segment,
+   *   `freq_norm + rate_norm * (n - 1) / 2`, it is 1.3 times.
+   *
+   * A tone whose frequency changes loses part of its peak when the estimator
+   * does not search chirp rates. `chirp_loss_db` is that loss, and the other
+   * numbers include it. With a search it is 0, and the rates searched are
+   * counted as more places for noise to peak.
+   *
+   * @param state      Estimator handle; must be non-NULL. Its `max_rate` is
+   *                   the search the answer is for.
+   * @param n          Samples in the segment, in `[4, max_len]`.
+   * @param snr_db     One sample's signal power over its noise power, dB:
+   *                   the input's, not the `snr_db` an estimate returns.
+   * @param rate_norm  The tone's own chirp rate, cycles/sample^2; 0 for a
+   *                   steady tone. With a rate search it must lie inside
+   *                   `max_rate`.
+   * @param pfa        The false-alarm probability the threshold is set for,
+   *                   as dp_ppe_noise_threshold_db() takes it.
+   * @return The expectation; every field NaN for an argument out of range.
+   * @code
+   * >>> from doppler.estimation import PolynomialPhaseEstimator
+   * >>> p = PolynomialPhaseEstimator(max_len=4096, max_rate=0.0)
+   * >>> for n in (1024, 1280, 1536):       # how long, at -15 dB?
+   * ...     e = p.performance(n, -15.0, 0.0, 1e-3)
+   * ...     print(n, round(e.p_wrong + e.p_miss, 3))
+   * 1024 0.146
+   * 1280 0.034
+   * 1536 0.006
+   *
+   * @endcode
+   */
+  dp_ppe_performance_t dp_ppe_performance (const dp_ppe_state_t *state,
+                                           size_t n, double snr_db,
+                                           double rate_norm, double pfa);
 
 #ifdef __cplusplus
 }

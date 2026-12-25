@@ -27,6 +27,7 @@ target_link_libraries(estimation PRIVATE
     nco_core
     fft_core
     spectral_core
+    detection_core
     Python3::NumPy)
 target_include_directories(estimation PRIVATE ${CMAKE_SOURCE_DIR}/native/inc)
 set_target_properties(estimation PROPERTIES
@@ -58,6 +59,7 @@ target_link_libraries(test_estimation_core PRIVATE
     nco_core
     fft_core
     spectral_core
+    detection_core
     ${JM_MATH_LIBRARY})
 target_include_directories(test_estimation_core
     PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
@@ -82,6 +84,7 @@ target_link_libraries(bench_estimation_core PRIVATE
     nco_core
     fft_core
     spectral_core
+    detection_core
     ${JM_MATH_LIBRARY})
 target_include_directories(bench_estimation_core
     PRIVATE ${CMAKE_SOURCE_DIR}/native/inc

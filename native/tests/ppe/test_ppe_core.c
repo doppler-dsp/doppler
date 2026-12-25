@@ -1,3 +1,4 @@
+#include "doppler/detection/detection_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/ppe/ppe_core.h"
 #include "dp_rng_test.h"
@@ -108,10 +109,257 @@ _test_noise_threshold (void)
   return 0;
 }
 
+/* What the estimator says of itself, against what it then does. */
+typedef struct
+{
+  size_t n;
+  double snr_db, rate, max_rate;
+} perf_row_t;
+
+typedef struct
+{
+  double wrong, miss; /* fractions of the dwells */
+  double sd;          /* of freq_norm, cycles a sample */
+  double sd_mid;      /* the same, carried to mid-segment */
+} perf_got_t;
+
+/* `nd` tones in unit noise, each chirping at r->rate about its center. An
+   estimate over two bins (1/n) from the center's frequency is wrong; a right
+   one under the threshold is missed. Without a rate search the frequency
+   found is the center's, and with one it is the first sample's. */
+static int
+perf_measure (const perf_row_t *r, double thr, int nd, uint32_t seed,
+              perf_got_t *g)
+{
+  dp_ppe_state_t *p = dp_ppe_create (r->n, r->max_rate);
+  float _Complex *y = malloc (r->n * sizeof *y);
+  DP_REQUIRE (p && y);
+  const double half  = 0.5 * (double)(r->n - 1);
+  const double first = r->max_rate > 0.0 ? -r->rate * half : 0.0;
+  const double a     = pow (10.0, r->snr_db / 20.0);
+  int          wrong = 0, miss = 0;
+  double       sum = 0.0, mid = 0.0;
+  for (int d = 0; d < nd; d++)
+    {
+      const double f = 0.3 * (double)d / nd - 0.1;
+      for (size_t i = 0; i < r->n; i++)
+        {
+          const double m  = (double)i - half;
+          const double ph = 2.0 * M_PI * (f * m + 0.5 * r->rate * m * m);
+          y[i]            = (float)(a * cos (ph)) + (float)(a * sin (ph)) * I
+                            + dp_cgauss (&seed);
+        }
+      const dp_ppe_result_t e   = dp_ppe_estimate (p, y, r->n);
+      const double          err = e.freq_norm - f - first;
+      const double          at  = e.freq_norm + e.rate_norm * half - f;
+      if (fabs (at) * (double)r->n > 2.0)
+        {
+          wrong++;
+          continue;
+        }
+      miss += e.snr_db < thr;
+      sum += err * err;
+      mid += at * at;
+    }
+  g->wrong  = (double)wrong / nd;
+  g->miss   = (double)miss / nd;
+  g->sd     = sqrt (sum / (nd - wrong));
+  g->sd_mid = sqrt (mid / (nd - wrong));
+  free (y);
+  dp_ppe_destroy (p);
+  return 0;
+}
+
+/* dp_ppe_performance(): the header's promises, each on the shipped estimator.
+ *
+ * 2,000 dwells a row. A steady tone of 1,024 samples at -15 dB: the misses
+ * are at most what is said and within 4 standard deviations of it, the wrong
+ * peaks are at most, the frequency error is within 10%. Its control is the
+ * miss a rectangular window would have, outside the band. A strong tone of 16
+ * samples: misses that only the lift of the tone's own lobe explains, so a
+ * model without it says none. A chirp nobody searches: more misses than a
+ * steady tone's, and no more than is said. Then what freq_sd leaves out.
+ * Sabotage: perf_level_lift() returning 0 -> the 16-sample row red; the chirp
+ * loss dropped -> the chirp row red; pw = 1 -> the first row red;
+ * PPE_WINDOW_DB at 80 in perf_window() alone -> the first row red. */
+static int
+_test_performance (void)
+{
+  const double     pfa    = 1e-3;
+  const int        nd     = 2000;
+  const perf_row_t rows[] = { { 1024, -15.0, 0.0, 0.0 },
+                              { 16, 6.0, 0.0, 0.0 },
+                              { 1024, -15.0, 4e-6, 0.0 } };
+  double           steady = 0.0;
+  for (int i = 0; i < 3; i++)
+    {
+      const perf_row_t          *r   = &rows[i];
+      const double               snr = pow (10.0, r->snr_db / 10.0);
+      const dp_ppe_performance_t e
+          = dp_ppe_performance_design (r->n, snr, r->rate, 0.0, pfa, 0);
+      perf_got_t g;
+      DP_REQUIRE (perf_measure (r, e.threshold_db, nd, 4098u + (uint32_t)i, &g)
+                  == 0);
+      const double sd = sqrt (e.p_miss * (1.0 - e.p_miss) / nd);
+      printf ("  %4zu samples, %+.0f dB, chirp %g: missed %.4f of at most "
+              "%.4f, wrong %.4f of %.4f, sd %.2e of %.2e\n",
+              r->n, r->snr_db, r->rate, g.miss, e.p_miss, g.wrong, e.p_wrong,
+              g.sd, e.freq_sd);
+      DP_CHECK (e.threshold_db == dp_ppe_noise_design (r->n, 0.0, pfa, NULL));
+      DP_CHECK (g.miss <= e.p_miss + 4.0 * sd);
+      DP_CHECK (g.wrong <= e.p_wrong + 4.0 * sqrt (e.p_wrong / nd) + 1.0 / nd);
+      if (i == 0)
+        {
+          steady = e.p_miss;
+          DP_CHECK (fabs (g.miss - e.p_miss) <= 4.0 * sd);
+          DP_CHECK (fabs (g.sd / e.freq_sd - 1.0) < 0.10);
+          DP_CHECK (e.chirp_loss_db == 0.0 && e.rho == 1024.0 * snr);
+          double t;
+          (void)dp_ppe_noise_design (r->n, 0.0, pfa, &t);
+          const double rect
+              = 1.0 - dp_marcum_q (1, sqrt (2.0 * e.rho), sqrt (2.0 * t));
+          DP_CHECK_MSG (fabs (g.miss - rect) > 4.0 * sd,
+                        "the control: a rectangular window's miss");
+        }
+      else if (i == 1)
+        DP_CHECK (g.miss > 0.01);
+      else
+        {
+          DP_CHECK (e.chirp_loss_db > 0.5);
+          DP_CHECK_MSG (g.miss > steady + 4.0 * sd,
+                        "the control: a steady tone's miss");
+        }
+    }
+
+  /* How far under the truth freq_sd is with a chirp or a search: the numbers
+     in the header, each within 15%. The first row is the control, where it
+     is right. */
+  const struct
+  {
+    perf_row_t row;
+    double     off, off_mid;
+  } drift[] = { { { 1024, -11.0, 0.0, 0.0 }, 1.0, 1.0 },
+                { { 1024, -11.0, 4e-6, 0.0 }, 1.5, 1.5 },
+                { { 1024, -11.0, 8e-6, 0.0 }, 4.6, 4.6 },
+                { { 512, -11.0, 2e-5, 4e-5 }, 4.6, 1.3 } };
+  for (int i = 0; i < 4; i++)
+    {
+      const perf_row_t          *r = &drift[i].row;
+      const dp_ppe_performance_t e = dp_ppe_performance_design (
+          r->n, pow (10.0, r->snr_db / 10.0), r->rate, r->max_rate, pfa, 0);
+      perf_got_t g;
+      DP_REQUIRE (perf_measure (r, e.threshold_db, nd, 77u + (uint32_t)i, &g)
+                  == 0);
+      printf ("  %4zu samples, %.0f dB, chirp %g of %g searched, loss %.2f "
+              "dB: sd %.2f times what is said, %.2f mid-segment\n",
+              r->n, r->snr_db, r->rate, r->max_rate, e.chirp_loss_db,
+              g.sd / e.freq_sd, g.sd_mid / e.freq_sd);
+      DP_CHECK (fabs (g.sd / e.freq_sd / drift[i].off - 1.0) < 0.15);
+      DP_CHECK (fabs (g.sd_mid / e.freq_sd / drift[i].off_mid - 1.0) < 0.15);
+    }
+
+  /* A search counts its rates as more noise and takes the chirp's loss out;
+     samples that may be missing cost a miss and move no threshold. */
+  const dp_ppe_performance_t off
+      = dp_ppe_performance_design (512, 0.05, 1e-5, 0.0, pfa, 0),
+      on      = dp_ppe_performance_design (512, 0.05, 1e-5, 4e-5, pfa, 0),
+      shorter = dp_ppe_performance_design (512, 0.05, 1e-5, 0.0, pfa, 64);
+  DP_CHECK (off.chirp_loss_db > 0.0 && on.chirp_loss_db == 0.0);
+  DP_CHECK (on.threshold_db > off.threshold_db);
+  DP_CHECK (shorter.p_miss > off.p_miss);
+  DP_CHECK (shorter.threshold_db == off.threshold_db);
+  /* The bound stays a probability where the noise wins. */
+  DP_CHECK (dp_ppe_performance_design (1024, 1e-3, 0.0, 0.0, pfa, 0).p_wrong
+            == 1.0);
+
+  /* dp_ppe_meets() is the same answer, past 4,096 samples too, where it reads
+     a shorter window: each side of the probability itself, and far off. */
+  const size_t lens[]  = { 512, 4096, 5000, 20000, 20000 };
+  const double chirp[] = { 0.0, 0.0, 0.0, 0.0, 5e-9 };
+  for (int i = 0; i < 5; i++)
+    {
+      const double               snr = 45.0 / (double)lens[i];
+      const dp_ppe_performance_t e
+          = dp_ppe_performance_design (lens[i], snr, chirp[i], 0.0, pfa, 0);
+      const double right = 1.0 - (e.p_wrong + e.p_miss);
+      DP_CHECK (right > 0.5 && right < 1.0);
+      const double off_by[] = { 1e-9, 1e-3, 0.1 };
+      for (int k = 0; k < 3; k++)
+        {
+          const double d = off_by[k] * (1.0 - right);
+          DP_CHECK (
+              dp_ppe_meets (lens[i], snr, chirp[i], 0.0, pfa, 0, right - d)
+              == 1);
+          DP_CHECK (
+              dp_ppe_meets (lens[i], snr, chirp[i], 0.0, pfa, 0, right + d)
+              == 0);
+        }
+    }
+
+  /* The estimator's own face is the same function, at its rate span. */
+  dp_ppe_state_t *p = dp_ppe_create (512, 4e-5);
+  DP_REQUIRE (p != NULL);
+  volatile double            db = -13.0; /* so pow() is libm's, not folded */
+  const dp_ppe_performance_t a
+      = dp_ppe_performance (p, 512, db, 1e-5, pfa),
+      b = dp_ppe_performance_design (512, pow (10.0, db / 10.0), 1e-5, 4e-5,
+                                     pfa, 0);
+  DP_CHECK (a.p_miss == b.p_miss && a.p_wrong == b.p_wrong
+            && a.freq_sd == b.freq_sd);
+
+  /* Refusals, each beside the nearest value it takes. */
+  DP_CHECK (isfinite (dp_ppe_performance (p, 512, 0.0, 4e-5, pfa).p_miss));
+  DP_CHECK (isnan (dp_ppe_performance (p, 513, 0.0, 0.0, pfa).p_miss));
+  DP_CHECK (isnan (dp_ppe_performance (p, 512, 0.0, 4.1e-5, pfa).p_miss));
+  const struct
+  {
+    size_t n;
+    double snr, rate, max_rate, pfa;
+    size_t n_short;
+    int    ok;
+  } c[] = { { 8, 1.0, 0.0, 0.0, pfa, 4, 1 },
+            { 8, 1.0, 0.0, 0.0, pfa, 5, 0 },
+            { 4, 1.0, 0.0, 0.0, pfa, 0, 1 },
+            { 3, 1.0, 0.0, 0.0, pfa, 0, 0 },
+            { 64, 0.0, 0.0, 0.0, pfa, 0, 0 },
+            { 64, -1.0, 0.0, 0.0, pfa, 0, 0 },
+            { 64, NAN, 0.0, 0.0, pfa, 0, 0 },
+            { 64, INFINITY, 0.0, 0.0, pfa, 0, 0 },
+            { 64, 1.0, NAN, 0.0, pfa, 0, 0 },
+            { 64, 1.0, 0.0, -1.0, pfa, 0, 0 },
+            { 64, 1.0, 0.0, INFINITY, pfa, 0, 0 },
+            { 64, 1.0, 0.0, 0.0, 0.0, 0, 0 },
+            { 64, 1.0, 0.0, 0.0, 1.0, 0, 0 },
+            { 16, 1.0, 0.0, 0.0, 0.9, 0, 0 } };
+  for (size_t i = 0; i < sizeof c / sizeof *c; i++)
+    {
+      const dp_ppe_performance_t e = dp_ppe_performance_design (
+          c[i].n, c[i].snr, c[i].rate, c[i].max_rate, c[i].pfa, c[i].n_short);
+      const int all  = isfinite (e.p_miss) && isfinite (e.p_wrong)
+                       && isfinite (e.freq_sd) && isfinite (e.threshold_db)
+                       && isfinite (e.chirp_loss_db) && isfinite (e.rho);
+      const int none = isnan (e.p_miss) && isnan (e.p_wrong)
+                       && isnan (e.freq_sd) && isnan (e.threshold_db)
+                       && isnan (e.chirp_loss_db) && isnan (e.rho);
+      if (!(c[i].ok ? all : none))
+        printf ("  refusal row %zu\n", i);
+      DP_CHECK (c[i].ok ? all : none);
+      DP_CHECK (c[i].ok
+                || !dp_ppe_meets (c[i].n, c[i].snr, c[i].rate, c[i].max_rate,
+                                  c[i].pfa, c[i].n_short, 1e-6));
+    }
+  DP_CHECK (dp_ppe_meets (64, 10.0, 0.0, 0.0, pfa, 0, 0.5) == 1);
+  DP_CHECK (dp_ppe_meets (64, 10.0, 0.0, 0.0, pfa, 0, 0.0) == 0);
+  DP_CHECK (dp_ppe_meets (64, 10.0, 0.0, 0.0, pfa, 0, 1.0) == 0);
+  dp_ppe_destroy (p);
+  return 0;
+}
+
 int
 main (void)
 {
   DP_REQUIRE (_test_noise_threshold () == 0);
+  DP_REQUIRE (_test_performance () == 0);
   const size_t L    = 512;
   const float  ftol = 5e-3f, rtol = 5e-6f;
 

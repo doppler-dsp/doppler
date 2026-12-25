@@ -86,7 +86,7 @@ listed the moment its folder exists. There is no list here to update.
 | [BurstDemod](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/burst_demod/results.md)                 | `dsss`        | 15/15  | 5        | none                       |
 | [BurstDespreader](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/burst_despreader/results.md)       | `dsss`        | 15/15  | 5        | none                       |
 | [DsssBurstReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/dsss/tests/validation/dsss_burst_receiver/results.md)  | `dsss`        | 27/27  | 10       | none                       |
-| [PolynomialPhaseEstimator](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/estimation/tests/validation/ppe/results.md)     | `estimation`  | 20/20  | 5        | none                       |
+| [PolynomialPhaseEstimator](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/estimation/tests/validation/ppe/results.md)     | `estimation`  | 27/27  | 5        | none                       |
 | [SymbolTimingEstimator](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/estimation/tests/validation/timing_est/results.md) | `estimation`  | 23/23  | 6        | 2 — F5, F6                 |
 | [M-PSK constellation](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/mpsk/tests/validation/mpsk/results.md)               | `mpsk`        | 24/24  | 5        | 1 — F3                     |
 | [Ofdm](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/ofdm/tests/validation/ofdm/results.md)                              | `ofdm`        | 3/3    | 4        | none                       |

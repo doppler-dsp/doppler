@@ -539,11 +539,12 @@ dp_s415_rx_is_the_table (const dp_async_dsss_receiver_state_t *v,
  *             is the emitter's track, knots every DP_PASS_DT.
  *             A run is a small part of its pass, so its tau can be older than
  *             any that would stay in the span from rise to set, which is what
- *             R_env bounds: 11 Hz/s is not this draw's largest rate. Over
- *             2,000 draws of 60 s the largest rate has a median of 5.4 Hz/s
- *             and a 99th percentile of 16.5, and 13 % pass 11. At 10 s, 18 %
- *             do and the largest is 27.8. A draw that keeps to a pass-wide
- *             bound takes its age from dp_pass_steer_tau().
+ *             R_env bounds: 11 Hz/s is not this draw's largest rate. As
+ *             test_dp_s415_draw prints it over 300 draws of 60 s, the
+ *             largest rate of a run has a median of 5.1 Hz/s and a 99th
+ *             percentile of 16.4, and 12 % pass 11; of 10 s, 4.9, 16.5 and
+ *             19 %. A draw that keeps to a pass-wide bound takes its age
+ *             from dp_pass_steer_tau().
  *   level     flat at the stated Es/N0: cn0_dbhz = dp_ccsds_415_cn0(),
  *             every level knot 0 (the owner, 2026-11-28; the pass's slope
  *             is stage 3's).

@@ -680,6 +680,54 @@ test_a_frame_is_found_from_its_own_bits (void)
   return 0;
 }
 
+static int
+cmp_rate (const void *a, const void *b)
+{
+  const double x = *(const double *)a, y = *(const double *)b;
+  return (x > y) - (x < y);
+}
+
+/* How fast a drawn run moves, against R_env: a draw bounds its prediction's
+   age over the run, so its rate can pass what R_env allows a prediction that
+   stays in the span from rise to set. The design page (section 1.8) and
+   dp_s415_test.h quote what this prints. Seeds 1 to N, the carriers by
+   turns; no largest value, which is the seeds' and not the draw's. */
+static int
+test_how_fast_a_drawn_run_moves (void)
+{
+  enum
+  {
+    N = 300
+  };
+  static double r[N];
+  const double  env = dp_s415_r_env ();
+  for (int secs = 10; secs <= 60; secs += 50)
+    {
+      size_t over = 0;
+      for (uint32_t s = 1; s <= N; s++)
+        {
+          dp_s415_draw_t d;
+          DP_REQUIRE (dp_s415_draw (&d, code, s & 1u, 4.0, secs, s, NULL)
+                      == 0);
+          double m = 0.0;
+          for (size_t i = 1; i < d.track.n; i++)
+            m = fmax (m, fabs (d.kf[i] - d.kf[i - 1]) / DP_PASS_DT);
+          r[s - 1] = m;
+          over += m > env;
+          dp_s415_draw_free (&d);
+        }
+      qsort (r, N, sizeof *r, cmp_rate);
+      printf ("  a drawn run's largest rate, %d draws of %d s, seeds 1 to %d: "
+              "median %.1f Hz/s, 90%% %.1f, 99%% %.1f; %.0f%% pass R_env "
+              "(%.0f)\n",
+              N, secs, N, r[N / 2], r[N * 9 / 10], r[N * 99 / 100],
+              100.0 * (double)over / N, env);
+      DP_CHECK_MSG (r[N / 2] < env && r[N * 99 / 100] > env,
+                    "R_env is past most draws and not all of them");
+    }
+  return 0;
+}
+
 int
 main (void)
 {
@@ -698,5 +746,6 @@ main (void)
   DP_CHECK (test_the_start_covers_a_symbol () == 0);
   DP_CHECK (test_a_start_is_named_or_a_lag () == 0);
   DP_CHECK (test_a_frame_is_found_from_its_own_bits () == 0);
+  DP_CHECK (test_how_fast_a_drawn_run_moves () == 0);
   DP_TEST_END ("test_dp_s415_draw");
 }

@@ -4590,6 +4590,70 @@ class CarrierNda:
 
         """
 
+    def hold_here(self) -> None:
+        """Mark the point a coast returns to: this frequency, and the averages
+        and the lock's block as they are.
+
+        Call while the loop is known to be on its signal. The updates between
+        the last mark and the loss were made on noise, and set_coast() undoes
+        them. A retune of the update period carries the mark with it. A new
+        seed, a reset, or a new denominator or lock drops it.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.track import CarrierNda
+        >>> x = np.exp(2j * np.pi * 0.01 * np.arange(4000)).astype(np.complex64)
+        >>> loop = CarrierNda(bn=0.01, sps=8, n=4, m=2)
+        >>> for block in np.split(x, 4):        # as the samples arrive
+        ...     _ = loop.steps(block)
+        ...     if loop.locked:                 # still on the signal: mark it
+        ...         loop.hold_here()
+        >>> loop.locked, round(loop.norm_freq, 4)
+        (True, 0.01)
+
+        """
+
+    def set_coast(self, coast: bool) -> None:
+        """Hold the loop through a dropout, or run it (the default).
+
+        On entry the loop goes back to the last hold_here(), if there is one,
+        and the NCO runs at that integrator's frequency from the phase it has
+        now: the phase at the mark is old, and going back to it would throw
+        away the phase the signal returns on. While held the carrier is still
+        wiped off, and no update is made, so the lock has no new evidence: it
+        is down, and needs its whole count to declare again. Setting the value
+        it already has changes nothing.
+
+        Parameters
+        ----------
+        coast : bool
+            True to hold, False to run. C: nonzero or 0.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.track import CarrierNda
+        >>> x = np.exp(2j * np.pi * 0.01 * np.arange(4000)).astype(np.complex64)
+        >>> rng = np.random.default_rng(1)
+        >>> noise = rng.standard_normal(4000).astype(np.complex64)
+        >>> loop = CarrierNda(bn=0.01, sps=8, n=4, m=2)
+        >>> _ = loop.steps(x)
+        >>> loop.locked, round(loop.norm_freq, 4)
+        (True, 0.01)
+        >>> loop.hold_here()                    # on the signal: mark it
+        >>> good = loop.norm_freq
+        >>> _ = loop.steps(noise)               # it is gone, and the loop walks
+        >>> loop.norm_freq == good
+        False
+        >>> loop.set_coast(True)
+        >>> _ = loop.steps(noise)               # held: no walk
+        >>> loop.norm_freq == good, loop.locked
+        (True, False)
+        >>> loop.set_coast(False)               # it is back
+
+        """
+
     def reset(self) -> None:
         """Re-seed the loop to the create-time frequency/phase; preserve
         config.

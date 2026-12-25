@@ -1475,7 +1475,7 @@ M = 2 (`carrier_nda_core.h`), started for each hand-over by
 
 - **Wipe-off once a sample, update once a code period.** The loop's NCO
     rotates every input sample, a period in one call
-    (`dp_lo_mix_down()`, the period kernels below). When the Dll
+    (`dp_carrier_nda_wipeoff_block()`, which is `dp_lo_mix_down()`). When the Dll
     closes an epoch, the loop takes one update on the coherent sum over the
     one-code-period window the Dll's look-back picked,
     `dp_dll_get_window_sum()`, with the Dll's noise power on that sum,
@@ -1484,6 +1484,13 @@ M = 2 (`carrier_nda_core.h`), started for each hand-over by
     `bn` is per update. A period in which no epoch closes, and every period
     of a coast, runs the NCO on the loop's integrator alone
     (`dp_carrier_nda_hold()`).
+- **The loop can be held, as the Dll can.** `dp_carrier_nda_hold_here()` marks
+    it while it is on its signal, and `dp_carrier_nda_set_coast()` goes back to
+    that mark: its frequency, its averages and its lock block, with the
+    oscillator's phase left where it is. Held, it takes no update and its lock
+    is down (`native/tests/carrier_nda/test_carrier_nda_core.c`,
+    `test_hold_here_and_coast`). When the receiver holds it is
+    [§10](#10-the-release-the-lock-flags-decide-gone)'s.
 - **The error is non-data-aided.** `Im(w²)` over the denominator removes
     the BPSK data (`d² = 1`) with no sign decision. The error, its
     denominator and the carrier lock are all formed on the despread window

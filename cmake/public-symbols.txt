@@ -477,11 +477,13 @@ dp_carrier_nda_get_norm_freq function
 dp_carrier_nda_get_sps function
 dp_carrier_nda_get_state function
 dp_carrier_nda_hold function
+dp_carrier_nda_hold_here function
 dp_carrier_nda_init function
 dp_carrier_nda_loop_error function
 dp_carrier_nda_reset function
 dp_carrier_nda_set_block_lock function
 dp_carrier_nda_set_bn function
+dp_carrier_nda_set_coast function
 dp_carrier_nda_set_denominator function
 dp_carrier_nda_set_norm_freq function
 dp_carrier_nda_set_state function
@@ -494,6 +496,7 @@ dp_carrier_nda_steps_max_out function
 dp_carrier_nda_tlm_flush function
 dp_carrier_nda_update function
 dp_carrier_nda_wipeoff function
+dp_carrier_nda_wipeoff_block function
 dp_ccsds415_chip_rate function
 dp_ccsds415_cn0 function
 dp_ccsds415_point function

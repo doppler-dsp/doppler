@@ -89,11 +89,13 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 |  size\_t | [**dp\_carrier\_nda\_get\_sps**](#function-dp_carrier_nda_get_sps) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Samples per symbol the arm window is sized from._  |
 |  void | [**dp\_carrier\_nda\_get\_state**](#function-dp_carrier_nda_get_state) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, void \* blob) <br>_Serialize the full loop state into_ `blob` _._ |
 |  void | [**dp\_carrier\_nda\_hold**](#function-dp_carrier_nda_hold) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Hold the loop: the NCO runs on the integrator alone until the next update._  |
+|  void | [**dp\_carrier\_nda\_hold\_here**](#function-dp_carrier_nda_hold_here) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Mark the point a coast returns to: this frequency, and the averages and the lock's block as they are._  |
 |  void | [**dp\_carrier\_nda\_init**](#function-dp_carrier_nda_init) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double bn, double zeta, double init\_norm\_freq, size\_t sps, int n, int m) <br>_Initialise an NDA carrier loop in place (no allocation)._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) double | [**dp\_carrier\_nda\_loop\_error**](#function-dp_carrier_nda_loop_error) (double pe) <br>_The discriminator's error as a unit-slope loop takes it: divided by DP\_CARRIER\_NDA\_DISC\_SLOPE. The one place every loop on this discriminator scales it_  __[_**dp\_carrier\_nda\_steer()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steer) _and MpskReceiver's_[_**dp\_mpsk\_rx\_steer()**_](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_steer) __ _so_`bn` _means the closed loop's noise bandwidth at high SNR for every M (#3224). Dividing by 2 is exact._ |
 |  void | [**dp\_carrier\_nda\_reset**](#function-dp_carrier_nda_reset) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Re-seed the loop to its create-time frequency/phase; keep config._  |
 |  int | [**dp\_carrier\_nda\_set\_block\_lock**](#function-dp_carrier_nda_set_block_lock) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, uint32\_t len, double pfa, uint32\_t n\_up, uint32\_t n\_down) <br>_Decide the lock on a block: the ratio of sums over_ `len` _updates, against the exact threshold at_`pfa` _._ |
 |  int | [**dp\_carrier\_nda\_set\_bn**](#function-dp_carrier_nda_set_bn) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double val) <br>_Retune bn, keeping zeta. A bn outside_ [_**dp\_loop\_filter\_params\_ok()**_](loop__filter__core_8h.md#function-dp_loop_filter_params_ok) _is refused (_`DP_ERR_INVALID` _) and changes nothing: the gains, their rad-&gt;cycle scale and the reported bn all stay (doppler#2112). As a writable property a refusal raises ValueError (doppler#1987)._ |
+|  void | [**dp\_carrier\_nda\_set\_coast**](#function-dp_carrier_nda_set_coast) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, int coast) <br>_Hold the loop through a dropout, or run it (the default)._  |
 |  int | [**dp\_carrier\_nda\_set\_denominator**](#function-dp_carrier_nda_set_denominator) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double alpha, double gamma\_d) <br>_Choose what divides the phase error: the update's power averaged with weight_ `alpha` _, less the caller's noise power when_`gamma_d` _is set._ |
 |  void | [**dp\_carrier\_nda\_set\_norm\_freq**](#function-dp_carrier_nda_set_norm_freq) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double val) <br>_Re-seed the loop at a new carrier frequency._  |
 |  int | [**dp\_carrier\_nda\_set\_state**](#function-dp_carrier_nda_set_state) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, const void \* blob) <br>_Restore a state written by_ [_**dp\_carrier\_nda\_get\_state()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_get_state) _._ |
@@ -106,6 +108,7 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 |  void | [**dp\_carrier\_nda\_tlm\_flush**](#function-dp_carrier_nda_tlm_flush) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s) <br>_Emit the carrier loop's telemetry records for the current sample._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_nda\_update**](#function-dp_carrier_nda_update) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex z, double noise\_pw) <br>_One loop update on a caller's integrate-and-dump_ `z:` _the discriminator with the configured denominator, the configured lock statistic, and the steer._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) float \_Complex | [**dp\_carrier\_nda\_wipeoff**](#function-dp_carrier_nda_wipeoff) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, float \_Complex x) <br>_Per-sample carrier wipe-off: de-rotate_ `x` _by the NCO, advance it._ |
+|  void | [**dp\_carrier\_nda\_wipeoff\_block**](#function-dp_carrier_nda_wipeoff_block) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, const float \_Complex \* x, size\_t n, float \_Complex \* out) <br>_Wipe the carrier off a block of samples between two updates._  |
 
 
 
@@ -1036,6 +1039,49 @@ void dp_carrier_nda_hold (
 
 
 
+### function dp\_carrier\_nda\_hold\_here 
+
+_Mark the point a coast returns to: this frequency, and the averages and the lock's block as they are._ 
+```C++
+void dp_carrier_nda_hold_here (
+    dp_carrier_nda_state_t * state
+) 
+```
+
+
+
+Call while the loop is known to be on its signal. The updates between the last mark and the loss were made on noise, and set\_coast() undoes them. A retune of the update period carries the mark with it. A new seed, a reset, or a new denominator or lock drops it.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+```C++
+>>> import numpy as np
+>>> from doppler.track import CarrierNda
+>>> x = np.exp(2j * np.pi * 0.01 * np.arange(4000)).astype(np.complex64)
+>>> loop = CarrierNda(bn=0.01, sps=8, n=4, m=2)
+>>> for block in np.split(x, 4):        # as the samples arrive
+...     _ = loop.steps(block)
+...     if loop.locked:                 # still on the signal: mark it
+...         loop.hold_here()
+>>> loop.locked, round(loop.norm_freq, 4)
+(True, 0.01)
+```
+ 
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_carrier\_nda\_init 
 
 _Initialise an NDA carrier loop in place (no allocation)._ 
@@ -1239,6 +1285,60 @@ int dp_carrier_nda_set_bn (
 
 DP\_OK, or DP\_ERR\_INVALID if refused (nothing changes). 
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_nda\_set\_coast 
+
+_Hold the loop through a dropout, or run it (the default)._ 
+```C++
+void dp_carrier_nda_set_coast (
+    dp_carrier_nda_state_t * state,
+    int coast
+) 
+```
+
+
+
+On entry the loop goes back to the last hold\_here(), if there is one, and the NCO runs at that integrator's frequency from the phase it has now: the phase at the mark is old, and going back to it would throw away the phase the signal returns on. While held the carrier is still wiped off, and no update is made, so the lock has no new evidence: it is down, and needs its whole count to declare again. Setting the value it already has changes nothing.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `coast` True to hold, False to run. C: nonzero or 0. 
+```C++
+>>> import numpy as np
+>>> from doppler.track import CarrierNda
+>>> x = np.exp(2j * np.pi * 0.01 * np.arange(4000)).astype(np.complex64)
+>>> rng = np.random.default_rng(1)
+>>> noise = rng.standard_normal(4000).astype(np.complex64)
+>>> loop = CarrierNda(bn=0.01, sps=8, n=4, m=2)
+>>> _ = loop.steps(x)
+>>> loop.locked, round(loop.norm_freq, 4)
+(True, 0.01)
+>>> loop.hold_here()                    # on the signal: mark it
+>>> good = loop.norm_freq
+>>> _ = loop.steps(noise)               # it is gone, and the loop walks
+>>> loop.norm_freq == good
+False
+>>> loop.set_coast(True)
+>>> _ = loop.steps(noise)               # held: no walk
+>>> loop.norm_freq == good, loop.locked
+(True, False)
+>>> loop.set_coast(False)               # it is back
+```
+ 
 
 
 
@@ -1697,6 +1797,9 @@ JM_FORCEINLINE  JM_HOT void dp_carrier_nda_update (
 The composition API's update, for a caller that forms its own arm (a despread window sum, once a code period) and calls [**dp\_carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-dp_carrier_nda_wipeoff) once a sample in between. With every option at its default it is exactly [**dp\_carrier\_nda\_steps()**](carrier__nda__core_8h.md#function-dp_carrier_nda_steps)'s per-sample update: [**dp\_carrier\_nda\_disc()**](carrier__nda__core_8h.md#function-dp_carrier_nda_disc) on `z`, the lock EMA and its decision, the steer.
 
 
+A held loop ([**dp\_carrier\_nda\_set\_coast()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_coast)) takes no update: the call does nothing.
+
+
 
 * **The error** is `Im(z^M)` over the configured denominator: `|z|^M` (the limiter, [**dp\_carrier\_nda\_disc()**](carrier__nda__core_8h.md#function-dp_carrier_nda_disc)), the running average of `|z|^2` (averaged, M = 2), or that average less `noise_pw`, clamped (unit, M = 2). The running average takes `z` before it divides, and boots as a cumulative mean: the weight is the larger of 1/n and `den_alpha`.
 * **The lock** is the EMA of `Re((z/|z|)^M)` and its decision, or, with a block lock set, the ratio of sums over the block, decided once a block against its threshold.
@@ -1748,6 +1851,42 @@ JM_FORCEINLINE  JM_HOT float _Complex dp_carrier_nda_wipeoff (
 
 The de-rotated sample to feed the moving-average arm. 
 
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_nda\_wipeoff\_block 
+
+_Wipe the carrier off a block of samples between two updates._ 
+```C++
+void dp_carrier_nda_wipeoff_block (
+    dp_carrier_nda_state_t * state,
+    const float _Complex * x,
+    size_t n,
+    float _Complex * out
+) 
+```
+
+
+
+[**dp\_carrier\_nda\_wipeoff()**](carrier__nda__core_8h.md#function-dp_carrier_nda_wipeoff) for a composer that updates once a block, by [**dp\_lo\_mix\_down()**](lo__core_8h.md#function-dp_lo_mix_down): the NCO ends on the same phase word, and each output is within one step of the NCO's phase table of the exact product.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `x` `n` input samples. 
+* `n` How many: at most those left before the next update. 
+* `out` `n` output samples; must not overlap `x`. 
 
 
 

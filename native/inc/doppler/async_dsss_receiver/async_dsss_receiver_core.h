@@ -984,14 +984,11 @@ typedef struct
   int had_lock;                    /**< Running: both lock flags have been
                                         up since the hand-over. After that
                                         both down holds both loops
-                                        (dp_dll_set_coast, the carrier's own
-                                        hold) so a departed emitter's
+                                        (dp_dll_set_coast,
+                                        dp_carrier_nda_set_coast)
+                                        so a departed emitter's
                                         receiver cannot free-run onto a
                                         neighbour's code (#1271).        */
-  int car_coasting;                /**< Running: the carrier loop is held. */
-  dp_carrier_nda_state_t car_held; /**< The carrier as of the last
-                                     period with both lock flags up,
-                                     restored on entering the hold.    */
 
   double seed_chip_phase;     /**< The seed's chip phase; the live
                                     chain starts from it advanced by
@@ -2947,7 +2944,7 @@ typedef struct
 
   /* ── Serializable state (standard bytes interface; see dp_state.h) ──────
    * Composition: acq + refine_lo + refine_dll + (refine_rc + ca, with the
-   * fine estimate off) + car + car_held + dll + rc + rx, a shape fixed at
+   * fine estimate off) + car + dll + rc + rx, a shape fixed at
    * create; segments/sps/n/
    * refine_segments are the layout key. */
 
@@ -2963,8 +2960,7 @@ typedef struct
     uint8_t  state;        /**< dp_async_dsss_rx_state_t value.             */
     uint8_t  had_lock;     /**< v4: both flags have been up; the loops
                                 coast. */
-    uint8_t  car_coasting; /**< v4: the carrier loop is held.            */
-    uint8_t  _pad[5]; /**< eight NAMED bytes with the three above:
+    uint8_t  _pad[6]; /**< eight NAMED bytes with the two above:
                            unnamed padding is indeterminate in a
                            designated initialiser, and a blob that
                            carried it would not round-trip byte for byte
@@ -3033,7 +3029,7 @@ typedef struct
 /** @brief Envelope magic ("ADRX") identifying an AsyncDsssReceiver blob. */
 #define DP_ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
 /** @brief Layout version of the AsyncDsssReceiver blob (history below). */
-#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 35u /* v35: the timing rate's hold is the timing loop's own (#4098); v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 36u /* v36: the carrier's hold point is the carrier's own (#4098); v35: the timing rate's hold is the timing loop's own (#4098); v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   /**
    * @brief Size in bytes of the blob dp_async_dsss_receiver_get_state()

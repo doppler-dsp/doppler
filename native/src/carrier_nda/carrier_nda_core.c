@@ -26,6 +26,18 @@
 #define CARRIER_NDA_LOCK_DEFAULT_N_UP 64u
 #define CARRIER_NDA_LOCK_DEFAULT_N_DOWN 32u
 
+/* Forget the marked point and run: what it holds belongs to the seed, the
+ * denominator and the lock it was marked under. A hold in force ends too. */
+static void
+drop_hold_point (dp_carrier_nda_state_t *s)
+{
+  s->held = s->coast = 0u;
+  s->held_blk_n      = 0u;
+  s->held_integ = s->held_pow_avg = s->held_pow_n = 0.0;
+  s->held_blk_num = s->held_blk_den = 0.0;
+  s->held_lock = s->held_error = 0.0;
+}
+
 /* Seed the loop integrator so the per-sample frequency estimate (lf.integ,
  * rad/sample) matches the requested carrier offset, and point the NCO at the
  * same frequency — de-rotation is correct from the first sample, before any
@@ -52,6 +64,7 @@ seed (dp_carrier_nda_state_t *s, double init_norm_freq)
   s->blk_n              = 0;
   s->blk_num = s->blk_den = 0.0;
   dp_lockdet_reset (&s->lockdet); /* drop the lock; keep the configured rule */
+  drop_hold_point (s);
 }
 
 /* Configure the carrier PI loop for the current (bn, zeta) and scale its gains
@@ -108,7 +121,6 @@ dp_carrier_nda_init (dp_carrier_nda_state_t *s, double bn, double zeta,
   s->blk_len   = 0;
   s->blk_thr   = 0.0;
   s->blk_pfa   = 0.0;
-  s->opt_zero  = 0;
   /* By-value init is unguarded: the caller checks (bn, zeta) with
      dp_loop_filter_params_ok() first, as dp_carrier_nda_create() does. */
   (void)config_loop (s, bn, zeta);
@@ -209,7 +221,7 @@ dp_carrier_nda_tlm_flush (const dp_carrier_nda_state_t *s)
  * predicate: every path that sets the filter (create, init, set_bn) goes
  * through dp_loop_filter_configure's domain check, so a zeroed filter is a
  * forgery that freezes the loop. A composer that embeds one by value (the
- * async receiver's car and car_held) initializes it before any blob is
+ * async receiver's car) initializes it before any blob is
  * taken, so a zeroed embedding is refused, not read as an unseeded loop. */
 /* The block lock's threshold on R at a Pfa, dp_det_ratio_threshold()'s:
    set_block_lock sets it and the state check recomputes it. */
@@ -217,6 +229,32 @@ static double
 carrier_nda_block_thresh (uint32_t len, double pfa)
 {
   return dp_det_ratio_threshold (pfa, (int)len);
+}
+
+/* A hold point updates could have left: each value under the rule of the
+   field it is a copy of, and all of it zero when none is marked. */
+static int
+carrier_nda_hold_ok (const dp_carrier_nda_state_t *s)
+{
+  if (s->held > 1u || s->coast > 1u)
+    return 0;
+  if (!s->held)
+    return s->held_blk_n == 0 && s->held_integ == 0.0 && s->held_pow_avg == 0.0
+           && s->held_pow_n == 0.0 && s->held_blk_num == 0.0
+           && s->held_blk_den == 0.0 && s->held_lock == 0.0
+           && s->held_error == 0.0;
+  return isfinite (s->held_integ) && isfinite (s->held_lock)
+         && isfinite (s->held_error) && isfinite (s->held_pow_avg)
+         && s->held_pow_avg >= 0.0 && isfinite (s->held_pow_n)
+         && s->held_pow_n >= 0.0
+         && (s->den != DP_CARRIER_NDA_DEN_LIMITER
+             || (s->held_pow_avg == 0.0 && s->held_pow_n == 0.0))
+         && (s->blk_len ? s->held_blk_n < s->blk_len : s->held_blk_n == 0)
+         && isfinite (s->held_blk_num) && isfinite (s->held_blk_den)
+         && s->held_blk_den >= 0.0
+         && fabs (s->held_blk_num) <= s->held_blk_den * (1.0 + 1e-12)
+         && (s->held_blk_n > 0
+             || (s->held_blk_num == 0.0 && s->held_blk_den == 0.0));
 }
 
 static int
@@ -275,11 +313,11 @@ carrier_nda_state_ok (const dp_carrier_nda_state_t *s)
   return (s->m == 2 || s->m == 4 || s->m == 8) && dp_loop_filter_state_ok (&lf)
          && s->bn == s->lf.bn && s->zeta == s->lf.zeta
          && dp_boxcar_state_ok (&s->arm) && dp_lockdet_state_ok (&s->lockdet)
-         && isfinite (s->t_upd) && s->t_upd >= 1.0 && s->opt_zero == 0
+         && isfinite (s->t_upd) && s->t_upd >= 1.0
          && (s->den == DP_CARRIER_NDA_DEN_LIMITER
              || s->den == DP_CARRIER_NDA_DEN_AVERAGED
              || s->den == DP_CARRIER_NDA_DEN_UNIT)
-         && den_ok && blk_ok;
+         && den_ok && blk_ok && carrier_nda_hold_ok (s);
 }
 
 /* Serializable state — pointer-free POD whole-struct snapshot, with the
@@ -434,6 +472,7 @@ dp_carrier_nda_configure_lock (dp_carrier_nda_state_t *state, double up_thresh,
       state->blk_thr = state->blk_pfa = 0.0;
       state->blk_num = state->blk_den = 0.0;
       state->lock                     = 0.0;
+      drop_hold_point (state);
     }
   dp_lockdet_configure (&state->lockdet, up_thresh, down_thresh, n_up, n_down);
 }
@@ -456,6 +495,7 @@ dp_carrier_nda_set_update_period (dp_carrier_nda_state_t *state, double t_upd)
      integ / t_upd cycles a sample, through the call. ctl_cyc is already
      cycles a sample and stays. */
   state->lf.integ *= t_upd / state->t_upd;
+  state->held_integ *= t_upd / state->t_upd;
   state->t_upd = t_upd;
   return DP_OK;
 }
@@ -478,6 +518,7 @@ dp_carrier_nda_set_denominator (dp_carrier_nda_state_t *state, double alpha,
   state->den_alpha = alpha;
   state->den_gamma = gamma_d;
   state->pow_avg = state->pow_n = 0.0;
+  drop_hold_point (state);
   return DP_OK;
 }
 
@@ -509,6 +550,7 @@ dp_carrier_nda_set_block_lock (dp_carrier_nda_state_t *state, uint32_t len,
   state->blk_num = state->blk_den = 0.0;
   state->lock                     = 0.0;
   dp_lockdet_reset (&state->lockdet);
+  drop_hold_point (state);
   return DP_OK;
 }
 
@@ -530,6 +572,50 @@ dp_carrier_nda_hold (dp_carrier_nda_state_t *state)
   /* The integrator's frequency, cycles a sample: the proportional term was
      one update's phase step and is not repeated. */
   state->ctl_cyc = state->lf.integ / state->t_upd;
+}
+
+void
+dp_carrier_nda_hold_here (dp_carrier_nda_state_t *state)
+{
+  state->held         = 1u;
+  state->held_integ   = state->lf.integ;
+  state->held_pow_avg = state->pow_avg;
+  state->held_pow_n   = state->pow_n;
+  state->held_blk_n   = state->blk_n;
+  state->held_blk_num = state->blk_num;
+  state->held_blk_den = state->blk_den;
+  state->held_lock    = state->lock;
+  state->held_error   = state->last_error;
+}
+
+void
+dp_carrier_nda_set_coast (dp_carrier_nda_state_t *state, int coast)
+{
+  if (coast && !state->coast)
+    {
+      if (state->held)
+        {
+          state->lf.integ   = state->held_integ;
+          state->pow_avg    = state->held_pow_avg;
+          state->pow_n      = state->held_pow_n;
+          state->blk_n      = state->held_blk_n;
+          state->blk_num    = state->held_blk_num;
+          state->blk_den    = state->held_blk_den;
+          state->lock       = state->held_lock;
+          state->last_error = state->held_error;
+        }
+      dp_carrier_nda_hold (state);
+      dp_lockdet_reset (&state->lockdet);
+    }
+  state->coast = coast ? 1u : 0u;
+}
+
+void
+dp_carrier_nda_wipeoff_block (dp_carrier_nda_state_t *state,
+                              const float _Complex *x, size_t n,
+                              float _Complex *out)
+{
+  (void)dp_lo_mix_down (&state->nco, x, n, state->ctl_cyc, out, n);
 }
 
 dp_lockdet_rule_t

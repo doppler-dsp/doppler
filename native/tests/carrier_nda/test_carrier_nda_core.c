@@ -687,10 +687,11 @@ test_composer_options (void)
     /* What the setters and an update could not leave: a weight out of
        range, an averaged form at M = 4, a block of 1, a negative average,
        sums the block's updates could not give, sums with the block off,
-       the padding word set, and a threshold off its (len, pfa) by more
-       than 1e-9. */
+       a held flag that is neither 0 nor 1, a hold
+       point's value with no point marked, and a threshold off its (len, pfa)
+       by more than 1e-9. */
     const double   bad_alpha = 2.0, neg = -1.0, big = 1e9;
-    const uint32_t one = 1, opt = 1;
+    const uint32_t one = 1, two = 2;
     const int      m4 = 4;
     DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
                          DP_CARRIER_NDA_STATE_VERSION,
@@ -718,8 +719,12 @@ test_composer_options (void)
                          sizeof neg);
     DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
                          DP_CARRIER_NDA_STATE_VERSION,
-                         h + offsetof (dp_carrier_nda_state_t, opt_zero), &opt,
-                         sizeof opt);
+                         h + offsetof (dp_carrier_nda_state_t, coast), &two,
+                         sizeof two);
+    DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
+                         DP_CARRIER_NDA_STATE_VERSION,
+                         h + offsetof (dp_carrier_nda_state_t, held_integ),
+                         &half, sizeof half);
     const double up9 = 0.9; /* the lock rule apart from the block's */
     DP_STATE_FORGE_TEST (dp_carrier_nda, b, DP_CARRIER_NDA_STATE_MAGIC,
                          DP_CARRIER_NDA_STATE_VERSION,
@@ -907,6 +912,72 @@ test_hold_runs_on_the_integrator (void)
     (void)dp_carrier_nda_wipeoff (c, 1.0f);
   DP_CHECK (c->nco.phase == (uint32_t)(ph0 + (uint32_t)(3 * 64) * inc));
   dp_carrier_nda_destroy (c);
+  return 0;
+}
+
+/* ── 22. hold_here() and set_coast() ────────────────────────────────────
+ * Marked, then kicked by noise-like updates, then held: the loop is back at
+ * the mark in everything an update writes, the NCO runs on from the phase it
+ * has at the mark's frequency, an update does nothing, and the lock is down.
+ * Run again, it updates. Without a mark the hold keeps its own frequency.
+ * Sabotage: no restore -> the frequency red; the mark's phase -> the phase
+ * red; an update taken while held -> the last block red. ─────────────── */
+static int
+test_hold_here_and_coast (void)
+{
+  for (int marked = 1; marked >= 0; marked--)
+    {
+      dp_carrier_nda_state_t *c
+          = dp_carrier_nda_create (0.02, 0.707, 0.013, 8, 1, 2);
+      DP_REQUIRE (c != NULL);
+      DP_REQUIRE (dp_carrier_nda_set_update_period (c, 64.0) == DP_OK);
+      DP_REQUIRE (dp_carrier_nda_set_denominator (c, 0.1, 2.0) == DP_OK);
+      DP_REQUIRE (dp_carrier_nda_set_block_lock (c, 4, 1e-3, 1, 1) == DP_OK);
+      float _Complex x[64], y[64];
+      for (int k = 0; k < 64; k++)
+        x[k] = 1.0f;
+      for (int u = 0; u < 9; u++) /* two blocks and one update */
+        {
+          dp_carrier_nda_wipeoff_block (c, x, 64, y);
+          dp_carrier_nda_update (c, 1.0f + 0.1f * I, 0.01);
+        }
+      DP_CHECK (dp_carrier_nda_get_locked (c) == 1 && c->blk_n == 1);
+      const dp_carrier_nda_state_t at = *c;
+      if (marked)
+        dp_carrier_nda_hold_here (c);
+      for (int u = 0; u < 2; u++)
+        {
+          dp_carrier_nda_wipeoff_block (c, x, 64, y);
+          dp_carrier_nda_update (c, 0.5f - 0.5f * I, 0.01);
+        }
+      const dp_carrier_nda_state_t lost = *c;
+      DP_CHECK (lost.lf.integ != at.lf.integ && lost.nco.phase != at.nco.phase
+                && lost.pow_avg != at.pow_avg && lost.blk_n == 3);
+
+      dp_carrier_nda_set_coast (c, 1);
+      const dp_carrier_nda_state_t *to = marked ? &at : &lost;
+      DP_CHECK (c->lf.integ == to->lf.integ && c->pow_avg == to->pow_avg
+                && c->pow_n == to->pow_n && c->blk_n == to->blk_n
+                && c->blk_num == to->blk_num && c->blk_den == to->blk_den
+                && c->lock == to->lock && c->last_error == to->last_error);
+      DP_CHECK (c->nco.phase == lost.nco.phase);
+      DP_CHECK (c->ctl_cyc == to->lf.integ / 64.0);
+      DP_CHECK (dp_carrier_nda_get_locked (c) == 0);
+
+      const dp_carrier_nda_state_t held = *c;
+      dp_carrier_nda_update (c, 0.5f - 0.5f * I, 0.01);
+      dp_carrier_nda_set_coast (c, 1); /* no second entry */
+      DP_CHECK (memcmp (c, &held, sizeof held) == 0);
+      dp_carrier_nda_set_coast (c, 0);
+      dp_carrier_nda_update (c, 0.5f - 0.5f * I, 0.01);
+      DP_CHECK (c->lf.integ != held.lf.integ);
+
+      /* A new seed forgets the mark and the hold. */
+      dp_carrier_nda_set_coast (c, 1);
+      dp_carrier_nda_reset (c);
+      DP_CHECK (c->coast == 0 && c->held == 0 && c->held_integ == 0.0);
+      dp_carrier_nda_destroy (c);
+    }
   return 0;
 }
 
@@ -1762,6 +1833,8 @@ main (void)
   if (test_bn_is_the_loops () != 0)
     return 1;
   if (test_phase_ahead_and_rule () != 0)
+    return 1;
+  if (test_hold_here_and_coast () != 0)
     return 1;
   if (test_lock_interval () != 0)
     return 1;

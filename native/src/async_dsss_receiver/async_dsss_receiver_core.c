@@ -701,8 +701,7 @@ adr_init_carrier (const dp_async_dsss_receiver_state_t *s,
                   dp_carrier_nda_state_t *car, double norm_freq, uint32_t up,
                   uint32_t down)
 {
-  /* Zeroed first, padding included: the loop is copied into car_held whole,
-     and both blobs are whole-struct snapshots. */
+  /* Zeroed first, padding included: its blob is a whole-struct snapshot. */
   memset (car, 0, sizeof *car);
   dp_carrier_nda_init (car, s->bn_carrier, 0.707, norm_freq, 8, 1, 2);
   if (dp_carrier_nda_set_update_period (car, (double)s->tsamps) != DP_OK
@@ -876,13 +875,8 @@ adr_free_track_chain (dp_async_dsss_receiver_state_t *s)
  * symbol receiver and builds new ones, which would otherwise come up
  * detached. Every name is joined before the first registration, so an
  * overlong prefix is refused with the registry untouched; a child that
- * cannot register fails the whole attach. car_held is attached beside car
- * under the same names, so the same ids: the hold restores car from
- * car_held on entering a coast, and refreshes car_held only while both
- * flags are up, so an attach made with one flag down would otherwise be
- * undone by the next coast -- and the detach clears both, or that restore
- * would hand the carrier a context the caller may have destroyed. The
- * refine's Dll is not attached: what it collects is reported as the fine
+ * cannot register fails the whole attach. The refine's Dll is not
+ * attached: what it collects is reported as the fine
  * estimate's sums, where they are formed (adr_refine_period()). */
 static int
 adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
@@ -948,8 +942,6 @@ adr_tlm_attach (dp_async_dsss_receiver_state_t *s)
       = s->acq ? dp_correlator_set_telemetry (s->acq, t, acq, d, NULL) : DP_OK;
   if (r == DP_OK)
     r = dp_carrier_nda_set_telemetry (&s->car, t, car, d);
-  if (r == DP_OK)
-    r = dp_carrier_nda_set_telemetry (&s->car_held, t, car, d);
   if (r == DP_OK)
     r = dp_dll_set_telemetry (s->dll, t, code, d);
   /* The code loop's filter at its own cadence, each steer of the symbol
@@ -1064,7 +1056,6 @@ adr_tlm_detach (dp_async_dsss_receiver_state_t *s)
 {
   const char *p = s->tlm_prefix;
   (void)dp_carrier_nda_set_telemetry (&s->car, NULL, p, 1);
-  (void)dp_carrier_nda_set_telemetry (&s->car_held, NULL, p, 1);
   (void)dp_dll_set_telemetry (s->dll, NULL, p, 1);
   (void)dp_dll_set_steer_telemetry (s->dll, NULL, p, 1);
   (void)dp_RateConverter_set_telemetry (s->rc, NULL, p, 1);
@@ -1375,11 +1366,9 @@ adr_seed_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   const dp_carrier_nda_tlm_t tlm            = s->car.tlm;
   adr_init_carrier (s, &s->car, doppler_hz_est / front_end_rate, s->car_up,
                     s->car_down); /* adr_size_loop_locks()'s counts */
-  s->car.tlm  = tlm;
-  s->car_held = s->car;
+  s->car.tlm = tlm;
 
   s->had_lock      = 0; /* a fresh chain pulls in before it may coast */
-  s->car_coasting  = 0;
   s->car_carry_len = 0;
   adr_strobe_build (s);
 }
@@ -1713,7 +1702,7 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
      on the held replica, lights a flag, and both loops run again on it;
      a neighbour that lights the code flag as it passes steers the loops
      for the blip and no more -- the hold point is marked with both flags
-     up (dp_dll_hold_here, car_held), so what a blip steers is dropped on
+     up (the loops' hold_here()), so what a blip steers is dropped on
      re-entry (measured: a neighbour 2 kHz off crossing at 4 chips per
      second, 8-10 blips, no follow). Holding on ONE flag down was tried
      and measured wrong: two live emitters 475 Hz apart crossing at a chip
@@ -1733,7 +1722,7 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
   if (code_up && sym_up)
     {
       s->had_lock = 1;
-      s->car_held = s->car;
+      dp_carrier_nda_hold_here (&s->car);
       /* With the carrier's aid the mark stays at the seed's, for good: the
          aid is the code's whole Doppler, so what the integrator holds is
          the loop's own swing or noise, and held through a dropout it walks
@@ -1749,34 +1738,16 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
         dp_dll_hold_here (s->dll);
     }
   const int car_coast = s->had_lock && !code_up && !sym_up;
-  if (car_coast && !s->car_coasting)
-    {
-      const uint32_t ph = dp_lo_get_phase (&s->car.nco);
-      /* The hold point, run on its integrator: car_held's command still
-         carries its last update's proportional step, which the NCO would
-         otherwise repeat every update interval of the coast. */
-      s->car = s->car_held;
-      /* The hold point's frequency, but the oscillator runs on from the
-         phase it has: the held one is as old as the last period with both
-         flags up, and going back to it would throw the carrier's phase away
-         (doppler#4091). */
-      dp_lo_set_phase (&s->car.nco, ph);
-      dp_carrier_nda_hold (&s->car);
-      /* No look reaches the detector in a coast, so it claims nothing. */
-      dp_lockdet_reset (&s->car.lockdet);
-    }
-  s->car_coasting = car_coast;
-  dp_dll_set_coast (s->dll, s->had_lock && !code_up && !sym_up);
+  dp_carrier_nda_set_coast (&s->car, car_coast);
+  dp_dll_set_coast (s->dll, car_coast);
   if (s->tlm && s->tlm_coast >= 0)
     {
       dp_tlm_emit (s->tlm, s->tlm_had_lock, (double)s->had_lock);
       dp_tlm_emit (s->tlm, s->tlm_coast, (double)car_coast);
       dp_tlm_emit (s->tlm, s->tlm_hold, (double)code_mark);
     }
-  /* The period's wipe-off at the loop's last command: what
-     dp_carrier_nda_wipeoff() does a sample at a time, nearer exact. */
-  dp_lo_mix_down (&s->car.nco, period, s->tsamps, s->car.ctl_cyc,
-                  s->car_wiped_buf, s->tsamps);
+  /* The period's wipe-off, at the loop's last command. */
+  dp_carrier_nda_wipeoff_block (&s->car, period, s->tsamps, s->car_wiped_buf);
   const double ph0 = dp_dll_get_code_phase (s->dll);
   size_t       n_out
       = dp_dll_steps (s->dll, s->car_wiped_buf, s->tsamps, dll_out, max_out);
@@ -1884,7 +1855,7 @@ adr_track_period_chain (dp_async_dsss_receiver_state_t *s,
                                                     n_rc, out, at, max_out)
                       : dp_mpsk_receiver_steps (s->rx, s->track_rc_out_buf,
                                                 n_rc, out, max_out);
-  (void)dp_ratesync_loop_settle (&s->rx->l.timing, out, n, s->car_coasting);
+  (void)dp_ratesync_loop_settle (&s->rx->l.timing, out, n, (int)s->car.coast);
   adr_sym_records (s, n);
   /* Last, so it closes the group of records the period's stages emitted. */
   if (s->tlm)
@@ -4061,9 +4032,8 @@ dp_async_dsss_receiver_state_bytes (const dp_async_dsss_receiver_state_t *s)
          + (s->ca ? dp_RateConverter_state_bytes (s->refine_rc)
                         + dp_carrier_acq_state_bytes (s->ca)
                   : 0)
-         + dp_carrier_nda_state_bytes (&s->car)
-         + dp_carrier_nda_state_bytes (&s->car_held)
-         + dp_dll_state_bytes (s->dll) + dp_RateConverter_state_bytes (s->rc)
+         + dp_carrier_nda_state_bytes (&s->car) + dp_dll_state_bytes (s->dll)
+         + dp_RateConverter_state_bytes (s->rc)
          + dp_mpsk_receiver_state_bytes (s->rx)
          + (s->srch_rs ? dp_resamp_state_bytes (s->srch_rs) : 0)
          + s->srch_hist_cap * sizeof (float _Complex)
@@ -4096,7 +4066,6 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
     .state_samples       = s->state_samples,
     .both_down_samples   = s->both_down_samples,
     .had_lock            = (uint8_t)(s->had_lock != 0),
-    .car_coasting        = (uint8_t)(s->car_coasting != 0),
     .refused_hits        = s->refused_hits,
     .refine_min_blocks   = (uint64_t)s->refine_min_blocks,
     .samples_in          = s->samples_in,
@@ -4141,7 +4110,6 @@ dp_async_dsss_receiver_get_state (const dp_async_dsss_receiver_state_t *s,
       DP_W_CHILD (&_w, dp_carrier_acq, s->ca);
     }
   DP_W_CHILD (&_w, dp_carrier_nda, &s->car);
-  DP_W_CHILD (&_w, dp_carrier_nda, &s->car_held);
   DP_W_CHILD (&_w, dp_dll, s->dll);
   DP_W_CHILD (&_w, dp_RateConverter, s->rc);
   DP_W_CHILD (&_w, dp_mpsk_receiver, s->rx);
@@ -4323,7 +4291,7 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
      is refused with the receiver as it was. A child whose envelope passes
      and whose own payload check refuses still commits the children ahead
      of it: the composite case, doppler#2104. */
-  dp_carrier_nda_state_t car = s->car, held = s->car_held;
+  dp_carrier_nda_state_t car = s->car;
   {
     dp_reader_t pk = _r;
     if (!adr_peek_child (&pk, dp_correlator_state_bytes (s->acq),
@@ -4342,8 +4310,7 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
                                     DP_CARRIER_ACQ_STATE_VERSION))))
       return DP_ERR_INVALID;
     DP_R_CHILD (&pk, dp_carrier_nda, &car);
-    DP_R_CHILD (&pk, dp_carrier_nda, &held);
-    if (!adr_carrier_is_built (s, &car) || !adr_carrier_is_built (s, &held))
+    if (!adr_carrier_is_built (s, &car))
       return DP_ERR_INVALID;
     if (!adr_peek_child (&pk, dp_dll_state_bytes (s->dll), DP_DLL_STATE_MAGIC,
                          DP_DLL_STATE_VERSION)
@@ -4369,12 +4336,10 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
       DP_R_CHILD (&_r, dp_RateConverter, s->refine_rc);
       DP_R_CHILD (&_r, dp_carrier_acq, s->ca);
     }
-  /* The carrier pair, already decoded and checked: skipped here. */
-  if (!dp_r_reserve (&_r, dp_carrier_nda_state_bytes (&s->car))
-      || !dp_r_reserve (&_r, dp_carrier_nda_state_bytes (&s->car_held)))
+  /* The carrier, already decoded and checked: skipped here. */
+  if (!dp_r_reserve (&_r, dp_carrier_nda_state_bytes (&s->car)))
     return DP_ERR_INVALID;
-  s->car      = car;
-  s->car_held = held;
+  s->car = car;
   DP_R_CHILD (&_r, dp_dll, s->dll);
   DP_R_CHILD (&_r, dp_RateConverter, s->rc);
   DP_R_CHILD (&_r, dp_mpsk_receiver, s->rx);
@@ -4410,7 +4375,6 @@ dp_async_dsss_receiver_set_state (dp_async_dsss_receiver_state_t *s,
   s->state_samples        = extra.state_samples;
   s->both_down_samples    = extra.both_down_samples;
   s->had_lock             = extra.had_lock;
-  s->car_coasting         = extra.car_coasting;
   s->refused_hits         = extra.refused_hits;
   s->refine_min_blocks    = (size_t)extra.refine_min_blocks;
   s->samples_in           = extra.samples_in;

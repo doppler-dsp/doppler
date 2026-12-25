@@ -40,7 +40,6 @@ _The receiver's own fields in its state blob, after the envelope and before the 
 |  uint64\_t | [**align\_pending**](#variable-align_pending)  <br> |
 |  uint64\_t | [**both\_down\_samples**](#variable-both_down_samples)  <br> |
 |  uint64\_t | [**car\_carry\_len**](#variable-car_carry_len)  <br> |
-|  uint8\_t | [**car\_coasting**](#variable-car_coasting)  <br> |
 |  double | [**cn0\_dbhz\_est**](#variable-cn0_dbhz_est)  <br> |
 |  double | [**doppler\_hz\_est**](#variable-doppler_hz_est)  <br> |
 |  double | [**excl**](#variable-excl)  <br> |
@@ -142,12 +141,12 @@ Written whole by [**dp\_async\_dsss\_receiver\_get\_state()**](async__dsss__rece
 ### variable \_pad 
 
 ```C++
-uint8_t dp_async_dsss_receiver_extra_t::_pad[5];
+uint8_t dp_async_dsss_receiver_extra_t::_pad[6];
 ```
 
 
 
-eight NAMED bytes with the three above: unnamed padding is indeterminate in a designated initialiser, and a blob that carried it would not round-trip byte for byte under every compiler. 
+eight NAMED bytes with the two above: unnamed padding is indeterminate in a designated initialiser, and a blob that carried it would not round-trip byte for byte under every compiler. 
 
 
         
@@ -201,24 +200,6 @@ uint64_t dp_async_dsss_receiver_extra_t::car_carry_len;
 
 
 Live carry samples, &lt; tsamps. 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable car\_coasting 
-
-```C++
-uint8_t dp_async_dsss_receiver_extra_t::car_coasting;
-```
-
-
-
-v4: the carrier loop is held. 
  
 
 

@@ -90,7 +90,7 @@ def encode_frame(payload: np.ndarray) -> np.ndarray:
     return ConvEncoder(INNER_POLY, k=K_INNER).encode(framed)
 
 
-def decode_frame(llr: np.ndarray, n_frame_bits: int) -> np.ndarray | None:
+def decode_frame(llr: np.ndarray, n_frame_bits: int):
     """Channel LLRs -> payload octets, or None if the frame is unusable."""
     bits = Viterbi(INNER_POLY, k=K_INNER, depth=DEPTH).decode(llr)
 

@@ -21,9 +21,9 @@ the receiver's validators
 Run:  python -m doppler.examples.async_dsss_receiver_415_demo  [out.png]
 """
 
+# --8<-- [start:signal]
 from __future__ import annotations
 
-# --8<-- [start:signal]
 import math
 import sys
 

@@ -3799,7 +3799,12 @@ and an exact clock, so the seed's rate is the right one, and every fade came
 back. A real clock is off, and there that hold lost more than it saved, so a
 receiver that is not told its carrier holds its loop's own rate
 ([#4090](https://github.com/doppler-dsp/doppler/issues/4090)). These fades
-start soon after the lock, while that rate still swings. The full table of
+start soon after the lock, while that rate still swings. The "before" column
+is the receiver just before #4055's fix, not a release. Against the
+release before it (22cff8a82), on the same input samples and about 1,000 seeds
+a cell, the untold receiver at 19e2a8034 brings back 1,240 of 3,996 of these
+fades, where the release brought back 1,665
+([#4103](https://github.com/doppler-dsp/doppler/issues/4103)). The full table of
 `validate_async_dsss_receiver_release` prints both cases; `--check` holds the
 one with the carrier.
 
@@ -6440,3 +6445,43 @@ that is neither drawn nor on this list:
 the emitter's, and over 2.6 s the count is within one of the time gone by in
 nominal periods. The report's section 2.12
 (`async_dsss_receiver/results.md`) makes that check on every push.
+
+### 12.36 What was measured (2026-12-25) — how much later the symbol lock comes
+
+The symbol lock decides once a block of symbols
+([#4040](https://github.com/doppler-dsp/doppler/issues/4040)), so it says yes and
+no later than the running average did. Both at the 415.1-B-1 point.
+
+**The first lock after a hand-over**, ms, as median / 90th percentile / worst of
+60 noise draws, the same draws before (8e96e7335) and after (19e2a8034). The
+scene is the
+[lifecycle demo's](../gallery/async-dsss-receiver-lifecycle.md): a first
+arrival, then a return after a reset. Every draw locks in both, and the
+hand-over is at the same instant in all 480 pairs.
+
+| carrier, Es/N0 | acquisition | before        | after          | paired, median (worst) |
+| -------------- | ----------- | ------------- | -------------- | ---------------------- |
+| 2.2 GHz, 10 dB | first       | 31 / 45 / 83  | 77 / 77 / 102  | +46 (+51)              |
+| 2.2 GHz, 10 dB | return      | 11 / 11 / 12  | 64 / 64 / 64   | +53 (+54)              |
+| 2.2 GHz, 4 dB  | first       | 36 / 71 / 115 | 64 / 78 / 152  | +34 (+99)              |
+| 2.2 GHz, 4 dB  | return      | 11 / 23 / 60  | 64 / 64 / 64   | +53 (+54)              |
+| 2.8 GHz, 10 dB | first       | 11 / 12 / 12  | 66 / 66 / 66   | +55 (+55)              |
+| 2.8 GHz, 10 dB | return      | 16 / 18 / 20  | 66 / 66 / 66   | +50 (+55)              |
+| 2.8 GHz, 4 dB  | first       | 60 / 78 / 99  | 79 / 105 / 131 | +39 (+89)              |
+| 2.8 GHz, 4 dB  | return      | 22 / 34 / 52  | 66 / 66 / 79   | +43 (+55)              |
+
+The lock needs about 64 ms of blocks however strong the signal is, so the fast
+cases lose the most.
+
+**After a dropout**, from the report's `data/sweep.txt` before (9ccd58b3e) and
+after (cff319239), the same 20 draws a cell, median ms. The after column also
+holds the kept carrier phase of
+[#4091](https://github.com/doppler-dsp/doppler/issues/4091), which is why short
+dropouts at 4 dB lose nothing.
+
+| carrier, Es/N0 | both flags down | back after 50 ms | back after 200 ms |
+| -------------- | --------------- | ---------------- | ----------------- |
+| 2.2 GHz, 10 dB | 27 → 34         | 33 → 61          | 22 → 70           |
+| 2.2 GHz, 4 dB  | 22 → 32         | 68 → 65          | 79 → 93           |
+| 2.8 GHz, 10 dB | 25 → 32         | 25 → 60          | 23 → 69           |
+| 2.8 GHz, 4 dB  | 19 → 30         | 74 → 65          | 95 → 86           |

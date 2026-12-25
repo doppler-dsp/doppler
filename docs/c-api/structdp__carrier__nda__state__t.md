@@ -45,10 +45,20 @@ _NDA M-th-power carrier loop state._ [More...](#detailed-description)
 |  double | [**blk\_pfa**](#variable-blk_pfa)  <br> |
 |  double | [**blk\_thr**](#variable-blk_thr)  <br> |
 |  double | [**bn**](#variable-bn)  <br> |
+|  uint32\_t | [**coast**](#variable-coast)  <br> |
 |  double | [**ctl\_cyc**](#variable-ctl_cyc)  <br> |
 |  int32\_t | [**den**](#variable-den)  <br> |
 |  double | [**den\_alpha**](#variable-den_alpha)  <br> |
 |  double | [**den\_gamma**](#variable-den_gamma)  <br> |
+|  uint32\_t | [**held**](#variable-held)  <br> |
+|  double | [**held\_blk\_den**](#variable-held_blk_den)  <br> |
+|  uint32\_t | [**held\_blk\_n**](#variable-held_blk_n)  <br> |
+|  double | [**held\_blk\_num**](#variable-held_blk_num)  <br> |
+|  double | [**held\_error**](#variable-held_error)  <br> |
+|  double | [**held\_integ**](#variable-held_integ)  <br> |
+|  double | [**held\_lock**](#variable-held_lock)  <br> |
+|  double | [**held\_pow\_avg**](#variable-held_pow_avg)  <br> |
+|  double | [**held\_pow\_n**](#variable-held_pow_n)  <br> |
 |  double | [**last\_error**](#variable-last_error)  <br> |
 |  [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md) | [**lf**](#variable-lf)  <br> |
 |  double | [**lock**](#variable-lock)  <br> |
@@ -56,7 +66,6 @@ _NDA M-th-power carrier loop state._ [More...](#detailed-description)
 |  int | [**m**](#variable-m)  <br> |
 |  int | [**n**](#variable-n)  <br> |
 |  [**dp\_lo\_state\_t**](structdp__lo__state__t.md) | [**nco**](#variable-nco)  <br> |
-|  uint32\_t | [**opt\_zero**](#variable-opt_zero)  <br> |
 |  double | [**pow\_avg**](#variable-pow_avg)  <br> |
 |  double | [**pow\_n**](#variable-pow_n)  <br> |
 |  double | [**seed\_norm\_freq**](#variable-seed_norm_freq)  <br> |
@@ -281,6 +290,24 @@ PLL loop noise bandwidth (retained).
 
 
 
+### variable coast 
+
+```C++
+uint32_t dp_carrier_nda_state_t::coast;
+```
+
+
+
+1 while the loop is held. (Six 32-bit fields fill three words, so a whole-struct blob has no padding between them.) 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable ctl\_cyc 
 
 ```C++
@@ -343,6 +370,168 @@ double dp_carrier_nda_state_t::den_gamma;
 
 
 the unit form's design update SNR, linear. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable held 
+
+```C++
+uint32_t dp_carrier_nda_state_t::held;
+```
+
+
+
+1 once [**dp\_carrier\_nda\_hold\_here()**](carrier__nda__core_8h.md#function-dp_carrier_nda_hold_here) marked one. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable held\_blk\_den 
+
+```C++
+double dp_carrier_nda_state_t::held_blk_den;
+```
+
+
+
+blk\_den. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable held\_blk\_n 
+
+```C++
+uint32_t dp_carrier_nda_state_t::held_blk_n;
+```
+
+
+
+the hold point: blk\_n. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable held\_blk\_num 
+
+```C++
+double dp_carrier_nda_state_t::held_blk_num;
+```
+
+
+
+blk\_num. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable held\_error 
+
+```C++
+double dp_carrier_nda_state_t::held_error;
+```
+
+
+
+last\_error. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable held\_integ 
+
+```C++
+double dp_carrier_nda_state_t::held_integ;
+```
+
+
+
+lf.integ, cycles an update. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable held\_lock 
+
+```C++
+double dp_carrier_nda_state_t::held_lock;
+```
+
+
+
+lock. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable held\_pow\_avg 
+
+```C++
+double dp_carrier_nda_state_t::held_pow_avg;
+```
+
+
+
+pow\_avg. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable held\_pow\_n 
+
+```C++
+double dp_carrier_nda_state_t::held_pow_n;
+```
+
+
+
+pow\_n. 
  
 
 
@@ -469,24 +658,6 @@ dp_lo_state_t dp_carrier_nda_state_t::nco;
 
 
 integer carrier NCO (uint32 phase). 
- 
-
-
-        
-
-<hr>
-
-
-
-### variable opt\_zero 
-
-```C++
-uint32_t dp_carrier_nda_state_t::opt_zero;
-```
-
-
-
-always 0: the four 32-bit fields fill two words, so a whole-struct blob has no padding between them; the state check holds it 0. 
  
 
 

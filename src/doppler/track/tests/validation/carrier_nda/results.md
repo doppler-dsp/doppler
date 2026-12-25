@@ -326,7 +326,7 @@ Settling moves by 1.15x across a factor of eight in arm length, so `bn` names on
 | `norm_freq = x` RE-SEEDS | norm_freq 0.005, lock 0, locked False â€” it is a re-seed, not a write |
 | telemetry probes | `car.e`, `car.freq`, `car.lock`, `car.locked`, `car.nco` |
 | records at `decim = 8` over 4096 samples | car.e 512, car.freq 512, car.lock 512, car.locked 512, car.nco 512 |
-| serialized size | 888 bytes |
+| serialized size | 952 bytes |
 | resume from a blob | bit-exact |
 
 `norm_freq = x` is the one surface whose name understates it: it re-seeds the NCO, resets the loop filter and drops the lock, so it is a re-acquisition rather than a nudge. The header says so; a caller reading only the property name would not expect it.
@@ -415,7 +415,7 @@ Claims a caller may rely on. A failure here is a regression, not a new finding â
 | PASS | writing `norm_freq` is a RE-SEED, not a nudge: it drops the lock and clears the integrator |
 | PASS | the loop publishes exactly five probes (car.e, car.freq, car.lock, car.locked, car.nco) |
 | PASS | emitted once per input sample and thinned by `decim` alone (512 records per probe over 4096 samples at decim 8) |
-| PASS | and a 888-byte state blob resumes the loop bit-exactly in a fresh instance |
+| PASS | and a 952-byte state blob resumes the loop bit-exactly in a fresh instance |
 | PASS | `lock_interval` is the samples between two block-lock decisions (34 counted over 117 decisions) |
 
 

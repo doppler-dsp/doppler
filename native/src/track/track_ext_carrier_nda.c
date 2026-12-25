@@ -530,6 +530,46 @@ CarrierNdaObj_set_block_lock (CarrierNdaObject *self, PyObject *args,
 }
 
 static PyObject *
+CarrierNdaObj_hold_here (CarrierNdaObject *self, PyObject *Py_UNUSED (ignored))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_carrier_nda_hold_here (self->handle);
+  Py_RETURN_NONE;
+}
+
+static PyObject *
+CarrierNdaObj_set_coast (CarrierNdaObject *self, PyObject *args,
+                         PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "coast", NULL };
+  int          coast_raw = 0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "p", _kwlist, &coast_raw))
+    return NULL;
+  bool coast = (int)coast_raw;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_carrier_nda_set_coast (self->handle, coast);
+  Py_RETURN_NONE;
+}
+
+static PyObject *
 CarrierNdaObj_reset (CarrierNdaObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
@@ -1165,6 +1205,72 @@ static PyMethodDef CarrierNdaObj_methods[] = {
     ">>> c.set_block_lock(31, 1e-3, 2, 3)\n"
     ">>> round(c.block_thresh, 3)   # the Beta(15.5, 15.5) upper 1e-3 point\n"
     "0.518\n" },
+  { "hold_here", (PyCFunction)CarrierNdaObj_hold_here, METH_NOARGS,
+    "hold_here() -> None\n"
+    "\n"
+    "Mark the point a coast returns to: this frequency, and the averages\n"
+    "and the lock's block as they are.\n"
+    "\n"
+    "Call while the loop is known to be on its signal. The updates between\n"
+    "the last mark and the loss were made on noise, and set_coast() undoes\n"
+    "them. A retune of the update period carries the mark with it. A new\n"
+    "seed, a reset, or a new denominator or lock drops it.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.track import CarrierNda\n"
+    ">>> x = np.exp(2j * np.pi * 0.01 * "
+    "np.arange(4000)).astype(np.complex64)\n"
+    ">>> loop = CarrierNda(bn=0.01, sps=8, n=4, m=2)\n"
+    ">>> for block in np.split(x, 4):        # as the samples arrive\n"
+    "...     _ = loop.steps(block)\n"
+    "...     if loop.locked:                 # still on the signal: mark it\n"
+    "...         loop.hold_here()\n"
+    ">>> loop.locked, round(loop.norm_freq, 4)\n"
+    "(True, 0.01)\n" },
+  { "set_coast", (PyCFunction)(void *)CarrierNdaObj_set_coast,
+    METH_VARARGS | METH_KEYWORDS,
+    "set_coast(coast) -> None\n"
+    "\n"
+    "Hold the loop through a dropout, or run it (the default).\n"
+    "\n"
+    "On entry the loop goes back to the last hold_here(), if there is one,\n"
+    "and the NCO runs at that integrator's frequency from the phase it has\n"
+    "now: the phase at the mark is old, and going back to it would throw\n"
+    "away the phase the signal returns on. While held the carrier is still\n"
+    "wiped off, and no update is made, so the lock has no new evidence: it\n"
+    "is down, and needs its whole count to declare again. Setting the value\n"
+    "it already has changes nothing.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "coast : bool\n"
+    "    True to hold, False to run. C: nonzero or 0.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.track import CarrierNda\n"
+    ">>> x = np.exp(2j * np.pi * 0.01 * "
+    "np.arange(4000)).astype(np.complex64)\n"
+    ">>> rng = np.random.default_rng(1)\n"
+    ">>> noise = rng.standard_normal(4000).astype(np.complex64)\n"
+    ">>> loop = CarrierNda(bn=0.01, sps=8, n=4, m=2)\n"
+    ">>> _ = loop.steps(x)\n"
+    ">>> loop.locked, round(loop.norm_freq, 4)\n"
+    "(True, 0.01)\n"
+    ">>> loop.hold_here()                    # on the signal: mark it\n"
+    ">>> good = loop.norm_freq\n"
+    ">>> _ = loop.steps(noise)               # it is gone, and the loop "
+    "walks\n"
+    ">>> loop.norm_freq == good\n"
+    "False\n"
+    ">>> loop.set_coast(True)\n"
+    ">>> _ = loop.steps(noise)               # held: no walk\n"
+    ">>> loop.norm_freq == good, loop.locked\n"
+    "(True, False)\n"
+    ">>> loop.set_coast(False)               # it is back\n" },
   { "reset", (PyCFunction)CarrierNdaObj_reset, METH_NOARGS,
     "reset() -> None\n"
     "\n"

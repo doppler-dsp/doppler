@@ -131,6 +131,17 @@ params = [
 ]
 
 [[carrier_nda.methods]]
+name = "hold_here"
+arg_type = "void"
+return_type = "void"
+
+[[carrier_nda.methods]]
+name = "set_coast"
+arg_type = "void"
+return_type = "void"
+params = [{ name = "coast", type = "bool" }]
+
+[[carrier_nda.methods]]
 name = "reset"
 doc = "Re-seed the loop to the create-time frequency/phase; preserve config."
 arg_type = "void"

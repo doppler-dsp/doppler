@@ -138,11 +138,22 @@ dp_carrier_nda_loop_error (double pe)
     int32_t  den;     
     uint32_t blk_len; 
     uint32_t blk_n;   
-    uint32_t opt_zero; 
+    uint32_t held_blk_n; 
+    uint32_t held;    
+    uint32_t coast;   
     double   blk_thr; 
     double   blk_pfa; 
     double   blk_num; 
     double   blk_den; 
+    /* The hold point: what an update writes, as dp_carrier_nda_hold_here()
+       found it. Zero until then. */
+    double held_integ;   
+    double held_pow_avg; 
+    double held_pow_n;   
+    double held_blk_num; 
+    double held_blk_den; 
+    double held_lock;    
+    double held_error;   
     dp_carrier_nda_tlm_t
         tlm; 
   } dp_carrier_nda_state_t;
@@ -313,6 +324,8 @@ dp_carrier_nda_loop_error (double pe)
   dp_carrier_nda_update (dp_carrier_nda_state_t *s, float _Complex z,
                       double noise_pw)
   {
+    if (s->coast)
+      return;
     double pe, lk;
     dp_carrier_nda_disc (z, s->m, &pe, &lk);
     if (s->den != DP_CARRIER_NDA_DEN_LIMITER)
@@ -394,6 +407,14 @@ dp_carrier_nda_loop_error (double pe)
 
   void dp_carrier_nda_hold (dp_carrier_nda_state_t *state);
 
+  void dp_carrier_nda_hold_here (dp_carrier_nda_state_t *state);
+
+  void dp_carrier_nda_set_coast (dp_carrier_nda_state_t *state, int coast);
+
+  void dp_carrier_nda_wipeoff_block (dp_carrier_nda_state_t *state,
+                                     const float _Complex *x, size_t n,
+                                     float _Complex *out);
+
   double dp_carrier_nda_get_nco_phase_ahead (const dp_carrier_nda_state_t *state,
                                              size_t ahead);
 
@@ -403,7 +424,7 @@ dp_carrier_nda_loop_error (double pe)
  */
 #define DP_CARRIER_NDA_STATE_MAGIC DP_FOURCC ('C', 'N', 'D', 'A')
 #define DP_CARRIER_NDA_STATE_VERSION                                          \
-  7u /* v7: LockDet's stated rates (#4046); v6: the update period, the        \
+  8u /* v8: the hold point (#4098); v7: LockDet's stated rates (#4046); v6: the update period, the        \
         denominator, the block lock and their running sums; v5: the arm AGC                                                \
         is gone -- dp_carrier_nda_disc                                        \
         \ normalises by its own |z|^M (gh-657) */

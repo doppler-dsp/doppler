@@ -296,6 +296,11 @@ f_est  = c.norm_freq         # tracked carrier (cycles/sample)
 locked = c.lock              # M-th-power lock metric (normalised: ~1.0 at lock)
 ```
 
+**Through a dropout, hold it.** A loop left running on noise walks off its
+frequency. Call `hold_here()` while the signal is good and `set_coast(True)`
+when it goes: the loop returns to the frequency you marked, keeps the phase it has
+and makes no update until `set_coast(False)`. `AsyncDsssReceiver` does this for you.
+
 ## SymbolTimingEstimator — timing from one block, with no loop
 
 A timing loop walks its error out, and how long that takes depends on

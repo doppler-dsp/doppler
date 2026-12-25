@@ -46,10 +46,8 @@ _Composed receiver state._ [More...](#detailed-description)
 |  uint32\_t | [**car\_blk**](#variable-car_blk)  <br> |
 |  float \_Complex \* | [**car\_carry\_buf**](#variable-car_carry_buf)  <br> |
 |  size\_t | [**car\_carry\_len**](#variable-car_carry_len)  <br> |
-|  int | [**car\_coasting**](#variable-car_coasting)  <br> |
 |  uint32\_t | [**car\_down**](#variable-car_down)  <br> |
 |  double | [**car\_gamma**](#variable-car_gamma)  <br> |
-|  [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) | [**car\_held**](#variable-car_held)  <br> |
 |  uint32\_t | [**car\_up**](#variable-car_up)  <br> |
 |  float \_Complex \* | [**car\_wiped\_buf**](#variable-car_wiped_buf)  <br> |
 |  double | [**carrier\_freq\_hz**](#variable-carrier_freq_hz)  <br> |
@@ -439,23 +437,6 @@ Running: live samples in the carry, 0..tsamps-1.
 
 
 
-### variable car\_coasting 
-
-```C++
-int dp_async_dsss_receiver_state_t::car_coasting;
-```
-
-
-
-Running: the carrier loop is held. 
-
-
-        
-
-<hr>
-
-
-
 ### variable car\_down 
 
 ```C++
@@ -483,24 +464,6 @@ double dp_async_dsss_receiver_state_t::car_gamma;
 
 
 Config: the carrier loop's update SNR at cn0\_dbhz, linear (C/N0 over a code period): the unit denominator's clamp and the block lock's sizing read it. Set and restored by create(). 
-
-
-        
-
-<hr>
-
-
-
-### variable car\_held 
-
-```C++
-dp_carrier_nda_state_t dp_async_dsss_receiver_state_t::car_held;
-```
-
-
-
-The carrier as of the last period with both lock flags up, restored on entering the hold. 
- 
 
 
         
@@ -1070,7 +1033,7 @@ int dp_async_dsss_receiver_state_t::had_lock;
 
 
 
-Running: both lock flags have been up since the hand-over. After that both down holds both loops (dp\_dll\_set\_coast, the carrier's own hold) so a departed emitter's receiver cannot free-run onto a neighbour's code (#1271). 
+Running: both lock flags have been up since the hand-over. After that both down holds both loops (dp\_dll\_set\_coast, dp\_carrier\_nda\_set\_coast) so a departed emitter's receiver cannot free-run onto a neighbour's code (#1271). 
  
 
 

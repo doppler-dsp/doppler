@@ -1230,7 +1230,7 @@ _tlm_emitted (const dp_tlm_t *t, const char *name)
 /* set_telemetry is a forwarder, and its contract is what the forwarding
  * survives. A seed destroys the Dll, the resampler and the demodulator and
  * builds new ones, so an attach made once must be re-applied to the new
- * loops; the hold copies car_held over car, so car_held must carry it too;
+ * loops; the hold puts back the carrier loop's state but not its attachment;
  * and dp_costas_update() emits nothing, so the receiver must flush the
  * carrier's probes itself. Each of those, if missed, leaves a probe silent
  * that this test requires to keep counting. */
@@ -1276,10 +1276,7 @@ _test_telemetry_follows_the_loops (void)
 
   DP_CHECK (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
   const size_t n_probes = dp_tlm_probe_count (t);
-  /* The hold restores car from car_held on entering a coast, and refreshes
-     car_held only while both flags are up: both must carry the attachment,
-     or an attach made with one flag down is undone by the next coast. */
-  DP_CHECK (rx->car.tlm.ctx == t && rx->car_held.tlm.ctx == t);
+  DP_CHECK (rx->car.tlm.ctx == t);
   /* The carrier, the code loop, the demodulator and the search, all
      registered and none run yet. The loop-filter outputs are among them, both
      views of each (the integrator, ".freq"/".rate", and the whole command,
@@ -1439,7 +1436,7 @@ _test_telemetry_follows_the_loops (void)
   DP_CHECK (dp_tlm_probe_count (t2) == 0);
   DP_CHECK (dp_tlm_probe_count (t) == n_probes);
   DP_CHECK (rx->tlm == t && strcmp (rx->tlm_prefix, "rx") == 0);
-  DP_CHECK (rx->car.tlm.ctx == t && rx->car_held.tlm.ctx == t);
+  DP_CHECK (rx->car.tlm.ctx == t);
   n_syms = _stream (rx, x + pre_silence, n - pre_silence, te, &syms);
   free (syms);
   for (size_t i = 0; i < N_OUT; i++)
@@ -1493,12 +1490,11 @@ _test_telemetry_follows_the_loops (void)
   DP_CHECK (rx->tlm == t && dp_tlm_probe_count (t) == n_probes);
 
   /* NULL detaches every loop: the live chain first -- a rebuild would hand
-     back fresh, unattached loops and hide a detach that missed one -- and
-     car_held with it, or a later coast would hand the carrier a context
-     the caller may have destroyed. Then across a rebuild too. */
+     back fresh, unattached loops and hide a detach that missed one. Then
+     across a rebuild too. */
   DP_CHECK (dp_async_dsss_receiver_set_telemetry (rx, NULL, NULL, 1) == DP_OK);
   DP_CHECK (rx->tlm == NULL);
-  DP_CHECK (rx->car.tlm.ctx == NULL && rx->car_held.tlm.ctx == NULL);
+  DP_CHECK (rx->car.tlm.ctx == NULL);
   n_syms = _stream (rx, x + pre_silence, n - pre_silence, te, &syms);
   free (syms);
   for (size_t i = 0; i < N_OUT; i++)
@@ -3848,7 +3844,7 @@ _test_coast_runs_on_the_integrator (void)
   for (size_t k = 0; k < 4000; k++)
     {
       (void)dp_async_dsss_receiver_steps (rx, z, te, junk, te * 8);
-      if (rx->car_coasting)
+      if (rx->car.coast)
         {
           coasting++;
           held += rx->car.ctl_cyc == rx->car.lf.integ / rx->car.t_upd;
@@ -4989,19 +4985,19 @@ _test_locked_is_all_five (void)
   const size_t    off   = (size_t)(0.03 * fs) / te * te;
   float _Complex *noise = _noise_tail (off, fs, cn0, 31);
   size_t          coast = 0, held_up = 0, unseen = 0;
-  DP_CHECK (rx->car_held.lockdet.locked == 1); /* what a coast restores */
+  DP_CHECK (rx->car.lockdet.locked == 1); /* what a coast must drop */
   for (size_t p = 0; p < off; p += te)
     {
       (void)dp_async_dsss_receiver_steps (rx, noise + p, te, tmp, 1024);
-      coast += rx->car_coasting != 0;
-      held_up += rx->car_coasting
+      coast += rx->car.coast != 0;
+      held_up += rx->car.coast
                  && dp_async_dsss_receiver_status (rx).carrier_locked;
       /* Nor does the hold keep its answer, or count on noise, while the
          timing lock has yet to see the loss. */
-      if (rx->car_coasting)
+      if (rx->car.coast)
         DP_CHECK (!rx->rx->l.timing.settled
                   && rx->rx->l.timing.settle_run == 0);
-      unseen += rx->car_coasting && rx->rx->l.timing.lock.locked;
+      unseen += rx->car.coast && rx->rx->l.timing.lock.locked;
     }
   DP_CHECK (unseen > 0); /* the case: a coast under a timing lock still up */
   DP_CHECK (coast > 100 && held_up == 0);
@@ -9037,7 +9033,6 @@ _first_child_apart (const dp_async_dsss_receiver_state_t *a,
       || a->refine_periods != b->refine_periods)
     return "the refine's clock";
   CHILD_APART (dp_carrier_nda, &a->car, &b->car);
-  CHILD_APART (dp_carrier_nda, &a->car_held, &b->car_held);
   CHILD_APART (dp_dll, a->dll, b->dll);
   CHILD_APART (dp_RateConverter, a->rc, b->rc);
   CHILD_APART (dp_mpsk_receiver, a->rx, b->rx);
@@ -9108,10 +9103,10 @@ _test_a_second_seed_is_a_new_receiver (void)
         {
           DP_REQUIRE (a->had_lock);
           float _Complex *z = calloc (te, sizeof *z), junk[64];
-          for (size_t k = 0; k < 20000 && !a->car_coasting; k++)
+          for (size_t k = 0; k < 20000 && !a->car.coast; k++)
             (void)dp_async_dsss_receiver_steps (a, z, te, junk, 64);
           free (z);
-          DP_REQUIRE (a->car_coasting && a->dll->coast && a->dll->held_inc);
+          DP_REQUIRE (a->car.coast && a->dll->coast && a->dll->held_inc);
         }
       dp_async_dsss_receiver_configure_lock_raw (a, 1e30, 1e30, 3, 0.4, 1, 9);
       DP_REQUIRE (_first_child_apart (a, b) != NULL);
@@ -9622,7 +9617,7 @@ _hold_push_away (dp_async_dsss_receiver_state_t *rx, dp_air_t *air,
       const uint32_t before = dp_lo_get_phase (&rx->car.nco);
       (void)dp_async_dsss_receiver_steps (rx, z + i, piece, out, HOLD_PUSH);
       const uint32_t after = dp_lo_get_phase (&rx->car.nco);
-      if (!rx->car_coasting || after == before)
+      if (!rx->car.coast || after == before)
         continue;
       const double off = (double)(uint32_t)(after - before) / 4294967296.0
                          - (dp_lo_get_phase_inc (&rx->car.nco) / 4294967296.0
@@ -9682,7 +9677,8 @@ _hold_row (const uint8_t *code, const hold_row_t *w)
       DP_REQUIRE (_hold_both_up (rx)); /* the cut is of a locked receiver */
       const double e_cut = _hold_chip_err (rx, &air);
       const double car_hz
-          = dp_carrier_nda_get_norm_freq (&rx->car_held) * DP_CCSDS_415_FS
+          = (rx->car.nco.norm_freq + rx->car.held_integ / rx->car.t_upd)
+                * DP_CCSDS_415_FS
             - dp_air_truth (&air, 0, air.n_out).car_hz;
       /* Samples nobody hears: the emitter has moved on by as many. */
       const size_t n_jump

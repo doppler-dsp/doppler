@@ -266,6 +266,63 @@ test_transition_hold (void)
   return 0;
 }
 
+/* dp_det_rate_interval(): the interval on a rate over a fixed number of
+   trials. Its coverage is computed, not sampled: at each true rate, the
+   binomial weight of the counts whose interval holds it. */
+static void
+test_rate_interval (void)
+{
+  dp_det_rate_t r = dp_det_rate_interval (95.0, 100.0, 0.95);
+  DP_CHECK (fabs (r.p_hat - 0.95) < 1e-12);
+  DP_CHECK (fabs (r.lo - 0.88825) < 1e-5 && fabs (r.hi - 0.97846) < 1e-5);
+  DP_CHECK (r.conf == 0.95 && r.successes == 95.0 && r.trials == 100.0);
+
+  enum
+  {
+    N = 50
+  };
+  double cover = 0.0, normal = 0.0;
+  for (int j = 1; j < 100; j++)
+    {
+      const double p   = j / 100.0;
+      double       pmf = pow (1.0 - p, N);
+      for (int k = 0; k <= N; k++)
+        {
+          r = dp_det_rate_interval (k, N, 0.95);
+          if (r.lo <= p && p <= r.hi)
+            cover += pmf / 99.0;
+          /* The failing case: the normal approximation at the ESTIMATED
+             rate, a point at none and at all. */
+          const double q = (double)k / N;
+          if (fabs (q - p) <= 1.959964 * sqrt (q * (1.0 - q) / N))
+            normal += pmf / 99.0;
+          pmf *= (double)(N - k) / (double)(k + 1) * p / (1.0 - p);
+        }
+    }
+  DP_CHECK (cover > 0.945 && cover < 0.965);
+  DP_CHECK (normal < 0.94);
+
+  /* None and all are not certainties, and the ends are exact. */
+  r = dp_det_rate_interval (0.0, 100.0, 0.95);
+  DP_CHECK (r.lo == 0.0 && r.hi > 0.03 && r.hi < 0.04);
+  r = dp_det_rate_interval (100.0, 100.0, 0.95);
+  DP_CHECK (r.hi == 1.0 && r.lo > 0.96 && r.lo < 0.97);
+  /* More confidence is wider; anything outside (0, 1) selects 0.95. */
+  DP_CHECK (dp_det_rate_interval (5.0, 100.0, 0.99).hi
+            > dp_det_rate_interval (5.0, 100.0, 0.95).hi);
+  DP_CHECK (dp_det_rate_interval (5.0, 100.0, 0.0).conf == 0.95);
+  /* An expected count need not be whole. */
+  DP_CHECK (dp_det_rate_interval (4.5, 100.0, 0.95).hi
+            < dp_det_rate_interval (5.0, 100.0, 0.95).hi);
+  /* No trials say nothing; an impossible count is refused. */
+  r = dp_det_rate_interval (0.0, 0.0, 0.95);
+  DP_CHECK (isnan (r.p_hat) && r.lo == 0.0 && r.hi == 1.0);
+  r = dp_det_rate_interval (3.0, 2.0, 0.95);
+  DP_CHECK (isnan (r.p_hat) && isnan (r.lo) && isnan (r.hi));
+  r = dp_det_rate_interval (-1.0, 2.0, 0.95);
+  DP_CHECK (isnan (r.p_hat) && isnan (r.lo) && isnan (r.hi));
+}
+
 int
 main (void)
 {
@@ -1106,6 +1163,7 @@ main (void)
   DP_CHECK (test_onmid_sizer () == 0);
   DP_CHECK (test_transition_enumeration () == 0);
   DP_CHECK (test_transition_hold () == 0);
+  test_rate_interval ();
 
   DP_TEST_END ("test_detection_core");
 }

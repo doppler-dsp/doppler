@@ -488,3 +488,26 @@ params = [
     { name = "k_out", type = "uint32_t", out = true },
     { name = "miss", type = "double", out = true },
 ]
+
+# The interval on a rate from a FIXED number of trials (#4110). A run that
+# stops on an error count has the other one, doppler.ber's ber_confidence().
+[[module.detection.functions]]
+name = "det_rate_interval"
+return_type = "dp_det_rate_t"
+single = true
+record_name = "DetRate"
+record_module = "doppler.detection"
+record_doc = "A rate from a fixed number of trials, with its two-sided interval. With no trials `p_hat` is NaN and the limits are 0 and 1."
+result_fields = [
+    { name = "p_hat", type = "double" },
+    { name = "lo", type = "double" },
+    { name = "hi", type = "double" },
+    { name = "conf", type = "double" },
+    { name = "successes", type = "double" },
+    { name = "trials", type = "double" },
+]
+params = [
+    { name = "successes", type = "double" },
+    { name = "trials", type = "double" },
+    { name = "conf", type = "double", default = "0.95" },
+]

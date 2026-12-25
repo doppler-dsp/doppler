@@ -20,6 +20,7 @@ The split is deliberate and the report says which numbers came from which.
 
 from __future__ import annotations
 
+import math
 import re
 import sys
 from dataclasses import dataclass, field
@@ -39,6 +40,7 @@ from doppler.detection import (
     det_pd_power,
     det_pfa_cell,
     det_q_inv,
+    det_rate_interval,
     det_snr,
     det_snr_power,
     det_threshold,
@@ -133,6 +135,10 @@ class Data:
     pd_is_pfa_worst: float = 0.0
     quadruple_db_worst: float = 0.0
     marcum_special_ok: bool = False
+    #: Of 95 % intervals on a rate: the least and greatest mean coverage over
+    #: the trial counts, and the normal approximation's least.
+    rate_cover: tuple[float, float] = (0.0, 1.0)
+    rate_cover_normal: float = 1.0
 
 
 def _rng(tag: int) -> np.random.Generator:
@@ -282,6 +288,7 @@ def characterise() -> Data:
     _sec_marcum(d)
     _sec_identities(d)
     _sec_boundaries(d)
+    _sec_rate_interval(d)
     return d
 
 
@@ -848,7 +855,7 @@ def _marker_lengths(d: Data) -> None:
                 (3 * n // 4, SHORT_TRIALS),
             ):
                 k = _marker_pass(m, span, length, trials, es_db)
-                lo, hi = wilson(k, trials, 2.576)
+                lo, hi = wilson(k, trials, 0.99)
                 cells.append((length, k / trials, lo, hi))
             d.marker.append((cells[0][2], cells[1][3]))
             rows.append(
@@ -865,7 +872,7 @@ def _marker_lengths(d: Data) -> None:
         wilson(
             _marker_pass(8, span, lengths[-1], MARKER_TRIALS, None),
             MARKER_TRIALS,
-            2.576,
+            0.99,
         )[0]
         for span, lengths in MARKER_LENGTHS.items()
     ]
@@ -1261,6 +1268,62 @@ def _sec_boundaries(d: Data) -> None:
 # ── 3. review ─────────────────────────────────────────────────────────
 
 
+def _sec_rate_interval(d: Data) -> None:
+    """The coverage of `det_rate_interval`, computed and not sampled."""
+    R.md("### 2.9 The interval on a rate over a fixed number of trials")
+    R.md()
+    R.md(
+        "`det_rate_interval` is asked for 95 %. How often its interval holds "
+        "the true rate is computed, not sampled: at each true rate from 0.01 "
+        "to 0.99, the binomial weight of the counts whose interval holds it. "
+        "Beside it is the usual approximation, `p ± 1.96 sqrt(p (1 - p) / "
+        "n)` at the measured rate, which says a rate is exactly 0 when no "
+        "trial succeeds."
+    )
+    R.md()
+    rates = np.arange(1, 100) / 100
+    rows, means, normals = [], [], []
+    for n in (10, 20, 50, 200, 1000):
+        k = np.arange(n + 1)
+        lgam = np.array([math.lgamma(i + 1) for i in range(n + 1)])
+        log_c = lgam[n] - lgam - lgam[::-1]
+        pmf = np.exp(
+            log_c
+            + np.outer(np.log(rates), k)
+            + np.outer(np.log1p(-rates), n - k)
+        )
+        got = [det_rate_interval(int(i), n) for i in k]
+        lo = np.array([r.lo for r in got])
+        hi = np.array([r.hi for r in got])
+        half = 1.959964 * np.sqrt(k / n * (1 - k / n) / n)
+        p = rates[:, None]
+        cover = (pmf * ((lo <= p) & (p <= hi))).sum(axis=1)
+        normal = (pmf * (np.abs(k / n - p) <= half)).sum(axis=1)
+        means.append(float(cover.mean()))
+        normals.append(float(normal.mean()))
+        rows.append(
+            [
+                str(n),
+                f"{cover.mean():.3f}",
+                f"{cover.min():.3f}",
+                f"{normal.mean():.3f}",
+                f"{normal.min():.3f}",
+            ]
+        )
+    d.rate_cover = (min(means), max(means))
+    d.rate_cover_normal = min(normals)
+    R.table(
+        ["trials", "mean", "worst rate", "approximation, mean", "worst rate"],
+        rows,
+    )
+    R.md(
+        "The mean is what is certified. At a single rate the coverage of any "
+        "interval on a count moves in steps, and near a rate of 0 or 1 it "
+        "can be below what was asked, as the worst rate shows."
+    )
+    R.md()
+
+
 def review(d: Data) -> None:
     R.md("## 3. Review — findings")
     R.md()
@@ -1535,6 +1598,13 @@ def limits(d: Data) -> None:
         d.marcum_special_ok,
         "marcum_q's special cases hold: b <= 0 returns 1, and Q_1(0,b) is "
         "exp(-b^2/2)",
+    )
+    R.limit(
+        d.rate_cover[0] >= 0.945 and d.rate_cover[1] <= 0.965,
+        f"det_rate_interval's 95 % interval holds the true rate "
+        f"{d.rate_cover[0]:.3f} to {d.rate_cover[1]:.3f} of the time, "
+        f"averaged over rates 0.01 to 0.99, at 10 to 1000 trials (the normal "
+        f"approximation: down to {d.rate_cover_normal:.3f})",
     )
 
 

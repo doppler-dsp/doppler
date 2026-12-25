@@ -89,6 +89,7 @@ _BerMeter — the error-rate accumulator._ [More...](#detailed-description)
 |  size\_t | [**dp\_ber\_meter\_get\_symbols**](#function-dp_ber_meter_get_symbols) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Symbols scored so far._  |
 |  size\_t | [**dp\_ber\_meter\_get\_target\_errors**](#function-dp_ber_meter_get_target_errors) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_The inverse-binomial stop condition._  |
 |  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_ber\_meter\_interval**](#function-dp_ber_meter_interval) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, size\_t errors, size\_t symbols) <br>_Exact confidence interval for error/trial counts from ELSEWHERE._  |
+|  [**dp\_ber\_loss\_t**](structdp__ber__loss__t.md) | [**dp\_ber\_meter\_loss**](#function-dp_ber_meter_loss) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, double esn0\_db) <br>_Implementation loss against the coherent bound, with its interval._  |
 |  void | [**dp\_ber\_meter\_reset**](#function-dp_ber_meter_reset) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Zero the running counters; keep the configuration and the truth._  |
 |  size\_t | [**dp\_ber\_meter\_score**](#function-dp_ber_meter_score) ([**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state, const float \_Complex \* rx, size\_t rx\_len, size\_t lo, size\_t hi) <br>_Score_ `rx[lo .. hi)` _against the truth and accumulate the counters._ |
 |  [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) | [**dp\_ber\_meter\_ser**](#function-dp_ber_meter_ser) (const [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) \* state) <br>_Symbol error rate over the scored symbols, with its exact interval._  |
@@ -1144,6 +1145,63 @@ A BerInterval record — `(p_hat, lo, hi, rel, conf, errors, symbols)` — the u
 >>> ci = met.interval(errors=8, symbols=20000)   # external counts
 >>> round(ci.p_hat, 6), round(ci.lo, 6), round(ci.hi, 6)
 (0.00035, 0.000129, 0.000857)
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ber\_meter\_loss 
+
+_Implementation loss against the coherent bound, with its interval._ 
+```C++
+dp_ber_loss_t dp_ber_meter_loss (
+    const dp_ber_meter_state_t * state,
+    double esn0_db
+) 
+```
+
+
+
+[**dp\_ber\_loss\_db()**](ber__core_8h.md#function-dp_ber_loss_db) of ser(): the rate and both of its limits, each read through the theory curve. The interval is at the meter's own confidence. With no errors counted there is no loss to state, but `hi` still holds: the most the receiver can be losing.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `esn0_db` Matched-filter Es/N0 of the measurement, dB. 
+
+
+
+**Returns:**
+
+The loss in dB. A field is NAN where its rate is off the curve, as [**dp\_ber\_esn0\_db\_for\_ser()**](ber__core_8h.md#function-dp_ber_esn0_db_for_ser) is. 
+```C++
+>>> import math
+>>> import numpy as np
+>>> from doppler.ber import BerMeter
+>>> rng = np.random.default_rng(0)
+>>> truth = rng.integers(0, 4, size=600).astype(np.uint8)
+>>> rx = np.exp(1j * (np.pi / 2 * truth + np.pi / 4))
+>>> met = BerMeter(m=4)
+>>> met.set_truth(truth)
+>>> met.align(rx.astype(np.complex64), n_marker=64)
+1
+>>> met.score(rx.astype(np.complex64), hi=rx.size)
+536
+>>> loss = met.loss(esn0_db=12.0)       # no errors in 536 symbols
+>>> math.isnan(loss.loss_db), round(loss.hi, 2)
+(True, 3.61)
 ```
  
 

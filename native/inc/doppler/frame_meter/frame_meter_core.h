@@ -35,9 +35,8 @@
  * stopped on a fixed count does not. This meter therefore uses the same rule
  * as `ber_meter`, exposes the same `enough` read-back, and hands the same
  * interval back. **Reusing that interval under a fixed-frame-count stopping
- * rule would be the wrong sampling model** (that is binomial, and its exact
- * interval is Clopper-Pearson), so the convention is stated here rather than
- * left for a caller to assume.
+ * rule would be the wrong sampling model**: that one is binomial, and its
+ * interval is `dp_det_rate_interval()` (`doppler.detection`).
  *
  * @see docs/design/rx-test.md section 2.5
  */

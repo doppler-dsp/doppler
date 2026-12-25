@@ -157,6 +157,20 @@ double dp_det_transition_tail (size_t B, double pe, uint32_t k, int model);
 
 int dp_det_transition_threshold(size_t B, double pe, double target, uint32_t *k_out, double *miss);
 
+
+typedef struct
+{
+  double p_hat;     
+  double lo;        
+  double hi;        
+  double conf;      
+  double successes; 
+  double trials;    
+} dp_det_rate_t;
+
+dp_det_rate_t dp_det_rate_interval (double successes, double trials,
+                                    double conf);
+
 #ifdef __cplusplus
 }
 #endif

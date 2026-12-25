@@ -63,6 +63,21 @@ extern "C"
     int    ok;          
   } dp_ber_align_t;
 
+  typedef struct
+  {
+    double loss_db; 
+    double lo;      
+    double hi;      
+  } dp_ber_loss_t;
+
+  typedef struct
+  {
+    int64_t at;           
+    size_t  which;        
+    size_t  changes;      
+    int64_t first_change; 
+  } dp_ber_lock_window_t;
+
   /* ── free functions: theory and windows ───────────────────────────────── */
 
   double dp_ber_qfunc (double x);
@@ -72,6 +87,8 @@ extern "C"
   double dp_ber_theory_ber (int m, double esn0);
 
   double dp_ber_esn0_db_for_ser (int m, double ser);
+
+  double dp_ber_loss_db (int m, double esn0_db, double ser);
 
   double dp_ber_evm_scatter_floor_db (int m);
 
@@ -85,6 +102,11 @@ extern "C"
   int64_t dp_ber_lock_all (const uint8_t *const *flags, size_t n_flags,
                            size_t n, size_t sustain, double min_frac,
                            size_t limit, size_t *which);
+
+  dp_ber_lock_window_t dp_ber_lock_window (const uint8_t *flags,
+                                           size_t flags_len, size_t n_flags,
+                                           size_t limit, size_t sustain,
+                                           double min_frac);
 
   size_t dp_ber_lock_transitions (const uint8_t *flags,
                                   const uint8_t *count_at, size_t flags_len,

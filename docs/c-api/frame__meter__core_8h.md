@@ -132,7 +132,7 @@ A frame carrying no CRC (`crc = -1`, which is exactly what `dp_wfm_frame_desc_cr
 
 
 
-`dp_ber_confidence()` is the exact Gamma/chi-square interval for INVERSE BINOMIAL sampling — fix the errors, let the trial count fall out. Its relative standard error is `1/sqrt(r)`, a function of the error count ALONE, which is why a run stopped on errors gives a consistent measurement and one stopped on a fixed count does not. This meter therefore uses the same rule as `ber_meter`, exposes the same `enough` read-back, and hands the same interval back. **Reusing that interval under a fixed-frame-count stopping rule would be the wrong sampling model** (that is binomial, and its exact interval is Clopper-Pearson), so the convention is stated here rather than left for a caller to assume.
+`dp_ber_confidence()` is the exact Gamma/chi-square interval for INVERSE BINOMIAL sampling — fix the errors, let the trial count fall out. Its relative standard error is `1/sqrt(r)`, a function of the error count ALONE, which is why a run stopped on errors gives a consistent measurement and one stopped on a fixed count does not. This meter therefore uses the same rule as `ber_meter`, exposes the same `enough` read-back, and hands the same interval back. **Reusing that interval under a fixed-frame-count stopping rule would be the wrong sampling model**: that one is binomial, and its interval is `dp_det_rate_interval()` (`doppler.detection`).
 
 
 

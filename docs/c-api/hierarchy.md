@@ -21,6 +21,8 @@ This inheritance list is sorted roughly, but not completely, alphabetically:
 * **struct** [**dp\_awgn\_state\_t**](structdp__awgn__state__t.md) _AWGN generator state (opaque to callers; use the API)._ 
 * **struct** [**dp\_ber\_align\_t**](structdp__ber__align__t.md) _Where the recovered stream sits against truth, and how sure._ 
 * **struct** [**dp\_ber\_interval\_t**](structdp__ber__interval__t.md) _A rate with its exact interval. Assert on_ `lo` _, never on_`p_hat` _._
+* **struct** [**dp\_ber\_lock\_window\_t**](structdp__ber__lock__window__t.md) _When a link locked, and whether it then stayed locked._ 
+* **struct** [**dp\_ber\_loss\_t**](structdp__ber__loss__t.md) _Es/N0 lost against the coherent bound, with its interval._ 
 * **struct** [**dp\_ber\_meter\_state\_t**](structdp__ber__meter__state__t.md) _BerMeter state._ 
 * **struct** [**dp\_boxcar\_state\_t**](structdp__boxcar__state__t.md) _Boxcar moving-average state (cf32)._ 
 * **struct** [**dp\_burst\_capture\_detection\_t**](structdp__burst__capture__detection__t.md) _One raw detection, as the search reported it._ 
@@ -72,6 +74,7 @@ This inheritance list is sorted roughly, but not completely, alphabetically:
 * **struct** [**dp\_det\_onmid\_t**](structdp__det__onmid__t.md) _Block lock sizing for one operating point (see_ [_**dp\_det\_size\_onmid()**_](detection__core_8h.md#function-dp_det_size_onmid) _)._
 * **struct** [**dp\_det\_peak\_pick\_t**](structdp__det__peak__pick__t.md) 
 * **struct** [**dp\_det\_peak\_t**](structdp__det__peak__t.md) _One listed peak of a surface: a cell and its value, in the surface's own units (a magnitude on a coherent surface, a power on a non-coherent one). What dp\_det\_peak\_list() (_ [_**correlator\_private.h**_](correlator__private_8h.md) _) returns, and what the acquisition engine keeps per dwell._
+* **struct** [**dp\_det\_rate\_t**](structdp__det__rate__t.md) _A rate from a fixed number of trials, with its interval._ 
 * **struct** [**dp\_dft\_axis\_t**](structdp__dft__axis__t.md) _One axis of the section: its centre, spacing and bin count._ 
 * **struct** [**dp\_dll\_state\_t**](structdp__dll__state__t.md) _DLL state._ 
 * **struct** [**dp\_dll\_tlm\_t**](structdp__dll__tlm__t.md) _Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (the default) means detached — every probe site is then a single predicted-not-taken branch per code epoch. Zeroed in state blobs and preserved across set\_state (the hand-written triplet treats it like the borrowed_ `code` _)._

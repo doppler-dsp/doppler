@@ -539,6 +539,55 @@ BerMeterObj_interval (BerMeterObject *self, PyObject *args, PyObject *kwds)
   return _o;
 }
 
+static PyStructSequence_Field BerMeterObj_loss_fields[] = {
+  { "loss_db", "At the point estimate; NAN with no errors." },
+  { "lo", "At the rate's lower limit; NAN with no errors." },
+  { "hi", "At the rate's upper limit: the most lost." },
+  { NULL, NULL },
+};
+static PyStructSequence_Desc BerMeterObj_loss_desc
+    = { "doppler.ber.BerLoss",
+        "Es/N0 lost against the coherent bound, in dB, with its interval. "
+        "`loss_db` and `lo` are NaN with no errors counted; `hi` still holds.",
+        BerMeterObj_loss_fields, 3 };
+static PyTypeObject *BerMeterObj_loss_type = NULL;
+
+static PyObject *
+BerMeterObj_loss (BerMeterObject *self, PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "esn0_db", NULL };
+  double       esn0_db   = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "d", _kwlist, &esn0_db))
+    return NULL;
+  if (!BerMeterObj_loss_type)
+    {
+      BerMeterObj_loss_type
+          = PyStructSequence_NewType (&BerMeterObj_loss_desc);
+      if (!BerMeterObj_loss_type)
+        {
+          return NULL;
+        }
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_ber_loss_t _r = dp_ber_meter_loss (self->handle, esn0_db);
+  PyObject     *_o = PyStructSequence_New (BerMeterObj_loss_type);
+  if (!_o)
+    return NULL;
+  PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.loss_db));
+  PyStructSequence_SET_ITEM (_o, 1, PyFloat_FromDouble (_r.lo));
+  PyStructSequence_SET_ITEM (_o, 2, PyFloat_FromDouble (_r.hi));
+  return _o;
+}
+
 static PyObject *
 BerMeterObj_state_bytes (BerMeterObject *self, PyObject *Py_UNUSED (ignored))
 {
@@ -1196,6 +1245,45 @@ static PyMethodDef BerMeterObj_methods[] = {
     ">>> ci = met.interval(errors=8, symbols=20000)   # external counts\n"
     ">>> round(ci.p_hat, 6), round(ci.lo, 6), round(ci.hi, 6)\n"
     "(0.00035, 0.000129, 0.000857)\n" },
+  { "loss", (PyCFunction)(void *)BerMeterObj_loss,
+    METH_VARARGS | METH_KEYWORDS,
+    "loss(esn0_db) -> BerLoss record (loss_db, lo, hi)\n"
+    "\n"
+    "Implementation loss against the coherent bound, with its interval.\n"
+    "\n"
+    "dp_ber_loss_db() of ser(): the rate and both of its limits, each read\n"
+    "through the theory curve. The interval is at the meter's own\n"
+    "confidence. With no errors counted there is no loss to state, but `hi`\n"
+    "still holds: the most the receiver can be losing.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "esn0_db : float\n"
+    "    Matched-filter Es/N0 of the measurement, dB.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "BerLoss\n"
+    "    The loss in dB. A field is NAN where its rate is off the curve, as\n"
+    "    dp_ber_esn0_db_for_ser() is.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import math\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.ber import BerMeter\n"
+    ">>> rng = np.random.default_rng(0)\n"
+    ">>> truth = rng.integers(0, 4, size=600).astype(np.uint8)\n"
+    ">>> rx = np.exp(1j * (np.pi / 2 * truth + np.pi / 4))\n"
+    ">>> met = BerMeter(m=4)\n"
+    ">>> met.set_truth(truth)\n"
+    ">>> met.align(rx.astype(np.complex64), n_marker=64)\n"
+    "1\n"
+    ">>> met.score(rx.astype(np.complex64), hi=rx.size)\n"
+    "536\n"
+    ">>> loss = met.loss(esn0_db=12.0)       # no errors in 536 symbols\n"
+    ">>> math.isnan(loss.loss_db), round(loss.hi, 2)\n"
+    "(True, 3.61)\n" },
   { "state_bytes", (PyCFunction)BerMeterObj_state_bytes, METH_NOARGS,
     "Size in bytes of this object's serialized state.\n"
     "\n"

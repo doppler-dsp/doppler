@@ -1050,6 +1050,51 @@ double dp_det_transition_tail (size_t B, double pe, uint32_t k, int model);
  */
 int dp_det_transition_threshold(size_t B, double pe, double target, uint32_t *k_out, double *miss);
 
+
+/** @brief A rate from a fixed number of trials, with its interval. */
+typedef struct
+{
+  double p_hat;     /**< successes / trials; NAN with no trials */
+  double lo;        /**< lower limit, never below 0             */
+  double hi;        /**< upper limit, never above 1             */
+  double conf;      /**< two-sided confidence used              */
+  double successes; /**< as given                               */
+  double trials;    /**< as given                               */
+} dp_det_rate_t;
+
+/**
+ * @brief The interval on a rate measured over a FIXED number of trials.
+ *
+ * For a detection rate, a false-alarm rate or the share of trials that
+ * locked: the number of trials was chosen, and the successes were counted.
+ * It is the Wilson score interval, which stays between 0 and 1 and does not
+ * shrink to a point when every trial succeeds or none does.
+ *
+ * An error rate whose run stopped on an ERROR count is the other
+ * experiment, with the trials as what was counted: dp_ber_confidence().
+ *
+ * @param successes Trials that succeeded, 0 to @p trials. It may be a
+ *                  fraction, for the interval about an expected count.
+ * @param trials    Trials made.
+ * @param conf      Two-sided confidence in (0, 1); anything else selects
+ *                  0.95.
+ * @return The rate and its interval. With no trials nothing is known:
+ *         `p_hat` is NAN and the limits are 0 and 1. A count below 0 or
+ *         above @p trials is refused, with NAN in all three.
+ *
+ * @code
+ * >>> from doppler.detection import det_rate_interval
+ * >>> r = det_rate_interval(95, 100)
+ * >>> round(r.p_hat, 2), round(r.lo, 3), round(r.hi, 3)
+ * (0.95, 0.888, 0.978)
+ * >>> r = det_rate_interval(0, 100)       # none seen is not a rate of zero
+ * >>> r.lo, round(r.hi, 3)
+ * (0.0, 0.037)
+ * @endcode
+ */
+dp_det_rate_t dp_det_rate_interval (double successes, double trials,
+                                    double conf);
+
 #ifdef __cplusplus
 }
 #endif

@@ -452,6 +452,40 @@ extern "C"
   dp_ber_interval_t dp_ber_meter_ber (const dp_ber_meter_state_t *state);
 
   /**
+   * @brief Implementation loss against the coherent bound, with its interval.
+   *
+   * dp_ber_loss_db() of ser(): the rate and both of its limits, each read
+   * through the theory curve. The interval is at the meter's own confidence.
+   * With no errors counted there is no loss to state, but `hi` still holds:
+   * the most the receiver can be losing.
+   *
+   * @param state    Must be non-NULL.
+   * @param esn0_db  Matched-filter Es/N0 of the measurement, dB.
+   * @return The loss in dB. A field is NAN where its rate is off the curve,
+   *         as dp_ber_esn0_db_for_ser() is.
+   * @code
+   * >>> import math
+   * >>> import numpy as np
+   * >>> from doppler.ber import BerMeter
+   * >>> rng = np.random.default_rng(0)
+   * >>> truth = rng.integers(0, 4, size=600).astype(np.uint8)
+   * >>> rx = np.exp(1j * (np.pi / 2 * truth + np.pi / 4))
+   * >>> met = BerMeter(m=4)
+   * >>> met.set_truth(truth)
+   * >>> met.align(rx.astype(np.complex64), n_marker=64)
+   * 1
+   * >>> met.score(rx.astype(np.complex64), hi=rx.size)
+   * 536
+   * >>> loss = met.loss(esn0_db=12.0)       # no errors in 536 symbols
+   * >>> math.isnan(loss.loss_db), round(loss.hi, 2)
+   * (True, 3.61)
+   *
+   * @endcode
+   */
+  dp_ber_loss_t dp_ber_meter_loss (const dp_ber_meter_state_t *state,
+                                   double esn0_db);
+
+  /**
    * @brief Symbol errors counted so far.
    *
    * @param state  Must be non-NULL.

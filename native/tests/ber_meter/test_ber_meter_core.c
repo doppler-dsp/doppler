@@ -335,6 +335,22 @@ main (void)
     DP_REQUIRE_MSG (a.ok && a.lag == 0 && a.margin_db > 3.0, msg);
   }
 
+  /* loss(): the rate and both limits, each through the theory curve, at the
+     meter's own constellation and confidence. */
+  {
+    obj->errors               = 40;
+    obj->symbols              = 20000;
+    const dp_ber_interval_t r = dp_ber_meter_ser (obj);
+    dp_ber_loss_t           l = dp_ber_meter_loss (obj, 12.0);
+    DP_CHECK (l.loss_db == dp_ber_loss_db (obj->m, 12.0, r.p_hat));
+    DP_CHECK (l.lo == dp_ber_loss_db (obj->m, 12.0, r.lo));
+    DP_CHECK (l.hi == dp_ber_loss_db (obj->m, 12.0, r.hi));
+    DP_CHECK (l.lo < l.loss_db && l.loss_db < l.hi);
+    obj->errors = 0;
+    l           = dp_ber_meter_loss (obj, 12.0);
+    DP_CHECK (isnan (l.loss_db) && isnan (l.lo) && isfinite (l.hi));
+  }
+
   dp_ber_meter_reset (obj);
   DP_REQUIRE_MSG (dp_ber_meter_get_errors (obj) == 0
                       && dp_ber_meter_get_symbols (obj) == 0,

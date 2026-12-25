@@ -87,6 +87,7 @@ payload_ber_align_between                6.9  # NEW (#3978): 6.92 s in CI's swee
 payload_ber_align_between_declared       3.9  # NEW (#3978): 3.87 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
 payload_ber_align_between_slip           6.8  # NEW (#3978): 6.78 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
 payload_ber_align_by_finder              7.0  # NEW (#3978): 7.02 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
+payload_ber_align_early                  8.0  # NEW (#4110): 3.69 s in a run at x0.46 of this table
 payload_ber_align_long_slip              6.5  # NEW (#3978): 6.46 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
 payload_ber_align_missing                6.3  # NEW (#3978): 6.34 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table
 payload_ber_align_off_time               6.3  # NEW (#3978): 6.35 s in CI's sweep job 160225589238, whose rows ran at x0.82 of this table

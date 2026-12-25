@@ -859,6 +859,13 @@ add_test(NAME payload_ber_align_by_finder
                  --esn0 4 --secs 10 --assert-by-finder 1
                  --assert-lost 0 --assert-unaligned 0
                  --assert-found 5 --assert-misplaced 0)
+# Seed 980014's second frame opens before the lock and reads right after it,
+# 92 errors, within its bound. No receiver finds a frame whose opening it
+# missed, so it is lost.
+add_test(NAME payload_ber_align_early
+         COMMAND validate_payload_ber_trial --fc 2.2 --seed 980014
+                 --esn0 4 --secs 10 --assert-early 1
+                 --assert-lost 1 --assert-unaligned 0)
 add_test(NAME payload_ber_align_random_out
          COMMAND validate_payload_ber_trial --fc 2.2 --seed 980004
                  --start-on-edge
@@ -945,6 +952,7 @@ set_tests_properties(payload_ber_mapping_clean payload_ber_mapping_slip
                      payload_ber_align_between_declared
                      payload_ber_align_between_slip
                      payload_ber_align_by_finder payload_ber_align_random_out
+                     payload_ber_align_early
                      payload_ber_polarity_declared
                      payload_ber_polarity_pre_decl
                      payload_ber_polarity_window

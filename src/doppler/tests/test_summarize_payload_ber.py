@@ -423,7 +423,7 @@ def test_sync_split(capsys: pytest.CaptureFixture[str]) -> None:
     assert r["t_sync_p95"] == pytest.approx(1.85)
     out = capsys.readouterr().out
     assert (
-        "| 4 | 2 | 0 | 1 | 1 | 1 | 0.500 / 1.850 / 2.000 | 1 | 1 | 0 | 0 "
+        "| 4 | 2 | 0 | 1 | 1 | 1 | 0 | 0.500 / 1.850 / 2.000 | 1 | 1 | 0 | 0 "
         "| FAIL: lost after sync 1 |" in out
     )
 
@@ -818,9 +818,44 @@ def test_verdict_judges_the_finders_misses(
         out = capsys.readouterr().out
         assert spb.main(["--judge", per]) == status
         assert out.endswith(capsys.readouterr().out.split("\n\n", 1)[1])
-    assert f"| 4 | {missed} | 0 | 0 |" in out  # every miss is a lost frame
+    # Every miss is a lost frame, in the finder's column and no other.
+    assert f"| 4 | {missed} | 0 | 0 | - | 0 | {missed} |" in out
     assert "lost after sync " not in out.split("verdict |")[-1]
     assert ("finder misses" in out) == bool(status)
+
+
+@pytest.mark.parametrize("false", [0, 1])
+def test_verdict_fails_a_false_frame(
+    false: int, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """One place that holds no frame fails, though every frame sent was
+    delivered; with none the same record passes."""
+    hdr = HDR.rstrip("\n") + (
+        ",pre_decl,inverted,loss_bound,aligned,findable,found,found_lag,"
+        "found_right,fecf\n"
+    )
+    body = row(4, "scored", 0, 725, 725, deliv=(1, 0, 0), t_start=3.0)
+    head = meta(1, 4, "0.5", 1).rstrip("\n")
+    with tempfile.TemporaryDirectory() as d:
+        with open(os.path.join(d, "s1_e4.csv"), "w") as f:
+            f.write(
+                f"{head} t_decl_s=0.6 find_false={false} find_p_miss=1e-9\n"
+                + hdr
+                + body.rstrip("\n")
+                + ",0,0,9,1,1,1,0,1,1\n"
+            )
+        assert spb.main([d]) == false
+    assert ("FAIL 4 dB: false frames 1" in capsys.readouterr().out) == false
+
+
+def test_misses_allowed_returns_for_a_large_count() -> None:
+    """Where exp(-expected) is 0 in a double, the limit is still the
+    normal's: 1.645 standard deviations above the mean, within one."""
+    assert math.exp(-800.0) < 1e-300
+    assert spb.misses_allowed(800.0) == pytest.approx(
+        800 + 1.645 * math.sqrt(800), abs=1.5
+    )
+    assert spb.misses_allowed(0.0) == 0
 
 
 def test_misses_allowed_is_the_poisson_limit() -> None:

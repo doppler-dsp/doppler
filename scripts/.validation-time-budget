@@ -130,6 +130,7 @@ validate_carrier_nda_step_response       0.1
 validate_interleave_burst_gain           0.1
 validate_lockdet_verify                  0.1
 validate_lock_combine_verify             0.3  # CI's sweep job on #4052, two runs: 0.1 s (985e5948e) and 0.21 s (05558c1e0); room above both, because the timer reads tenths
+validate_syncword_verify                 2.8  # NEW (#3978): 1.19 s on a dev box x the 2.35 CI factor
 validate_lo_mix_down                     0.1  # NEW (#3971): CI sweep job on 66461d6d5, 0.1 s, the floor
 validate_wfm_field_explore               0.1
 validate_wfmgen_certify                  0.1

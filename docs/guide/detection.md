@@ -290,6 +290,37 @@ hit = SyncFinder(asm).find(stream, max_errors=3)
 assert (hit.found, hit.offset, hit.inverted, hit.errors) == (1, 96, 1, 0)
 ```
 
+### A marker that repeats
+
+A frame often opens with an alternating run and then a start word. That
+opening resembles itself a few bits away, so the first offset within tolerance
+is not the right one. Give `find()` a `span`, the length of the part that
+repeats: it then compares that many offsets after the first acceptable one and
+returns the one with the fewest errors.
+
+```python
+opening = np.array([1, 0] * 64 + [1, 1, 1, 0, 1, 0, 1, 1], np.uint8)
+stream = np.concatenate([np.zeros(200, np.uint8), opening])
+f = SyncFinder(opening)
+t = f.max_errors_for(stream.size, pfa=1e-6)
+
+assert f.find(stream, t).offset < 200  # a repeat, too early
+assert f.find(stream, t, span=128).offset == 200
+```
+
+`span` never changes whether something is found, so `max_errors_for` still
+sets the tolerance. Add every bit you know after the start word: at a bit
+error rate of 1.25 %, BPSK's at 4 dB, a 128-bit run and a 16-bit word land on a
+wrong repeat about 5 times in a million, and 22 known header bits after them
+make that 2 in ten billion
+([the report](../dev/contributing/validation-log.md) counts where it is common
+enough to). A live reader has to hold `span` more bits, and one marker, after
+the first acceptable offset before the answer is final.
+
+In C the call is `dp_syncword_find_span()`.
+
+### Polarity
+
 `inverted` is the reason the marker is not randomised: it looks the same in
 every frame and in exactly one polarity, so it is the only thing in a frame
 that can report that a BPSK carrier locked 180 degrees out. Downstream cannot

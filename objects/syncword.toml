@@ -50,6 +50,8 @@ type = "uint8_t[]"
 
 [[syncword.methods]]
 name = "find"
+# The C find() keeps its arguments; this is the one that takes a span.
+fn = "dp_syncword_find_span"
 arg_type = "void"
 return_type = "dp_syncword_result_t"
 single = true
@@ -59,6 +61,9 @@ record_module = "doppler.detection"
 params = [
     { name = "bits", type = "uint8_t[]" },
     { name = "max_errors", type = "uint32_t", default = "0" },
+    # 0 is the first acceptable offset; a marker that repeats gives the length
+    # of the part that does (#3978).
+    { name = "span", type = "size_t", default = "0" },
 ]
 result_fields = [
     { name = "found", type = "int", doc = "A marker was found: 1 yes, 0 no." },

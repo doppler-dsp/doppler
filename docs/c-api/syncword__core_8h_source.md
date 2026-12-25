@@ -42,6 +42,10 @@ void dp_syncword_destroy (dp_syncword_state_t *state);
 dp_syncword_result_t dp_syncword_find (dp_syncword_state_t *state, const uint8_t *bits,
                               size_t bits_len, uint32_t max_errors);
 
+dp_syncword_result_t dp_syncword_find_span (dp_syncword_state_t *state,
+                                      const uint8_t *bits, size_t bits_len,
+                                      uint32_t max_errors, size_t span);
+
 double dp_syncword_pfa (dp_syncword_state_t *state, uint32_t max_errors);
 
 int dp_syncword_max_errors_for (dp_syncword_state_t *state, size_t window_bits,

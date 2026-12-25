@@ -128,6 +128,61 @@ dp_syncword_search (const uint8_t *bits, size_t n_bits, const uint8_t *marker,
 }
 
 /**
+ * @brief Find a marker that resembles itself a few bits away.
+ *
+ * A marker that repeats, such as an alternating run ahead of a start word,
+ * is within tolerance at offsets before its true one, and
+ * `dp_syncword_search` stops at the first of them. This keeps looking for
+ * @p span offsets after that first acceptable one and reports the offset
+ * with the fewest errors, the earliest on a tie.
+ *
+ * Whether anything is found does not depend on @p span: it is settled at the
+ * first acceptable offset, so `dp_syncword_max_errors` sizes @p max_errors
+ * for this search as it does for that one. Only the place, and the polarity
+ * with it, can move.
+ *
+ * Take @p span as the length of the part that repeats. A live reader has to
+ * hold `span + n_marker` bits after the first acceptable offset before the
+ * answer is final.
+ *
+ * @param bits        Unpacked bits, one per byte.
+ * @param n_bits      Number of bits.
+ * @param marker      The pattern to find, unpacked bits, one per byte.
+ * @param n_marker    Length of @p marker in bits.
+ * @param max_errors  Largest tolerated Hamming distance, in bits.
+ * @param span        Offsets compared after the first acceptable one; 0 is
+ *                    `dp_syncword_search`.
+ * @param hit         Receives the location; untouched when nothing matched.
+ * @return            Non-zero if a marker was found.
+ */
+static inline int
+dp_syncword_search_span (const uint8_t *bits, size_t n_bits,
+                         const uint8_t *marker, size_t n_marker,
+                         unsigned max_errors, size_t span,
+                         dp_syncword_hit_t *hit)
+{
+  if (!dp_syncword_search (bits, n_bits, marker, n_marker, max_errors, hit))
+    return 0;
+
+  /* The last offset that competes. Each pass asks the same search for
+     strictly fewer errors than the best so far, so it ends at the fewest,
+     and an equal one further on never replaces it. */
+  const size_t room = n_bits - n_marker - hit->offset;
+  const size_t last = hit->offset + (span < room ? span : room);
+  while (hit->errors > 0u && hit->offset < last)
+    {
+      const size_t      from = hit->offset + 1u;
+      dp_syncword_hit_t h;
+      if (!dp_syncword_search (bits + from, last - from + n_marker, marker,
+                               n_marker, hit->errors - 1u, &h))
+        break;
+      h.offset += from;
+      *hit = h;
+    }
+  return 1;
+}
+
+/**
  * @brief Probability that ONE random offset false-hits an @p n_marker -bit
  * marker at a tolerance of @p max_errors.
  *

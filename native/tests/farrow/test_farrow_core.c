@@ -11,6 +11,7 @@
  */
 #include "doppler/dp_complex.h"
 #include "doppler/farrow/farrow_core.h"
+#include "dp_chunk_inv.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
 #include <math.h>
@@ -36,6 +37,27 @@ static float _Complex interp_at (int order, const float *f, int n, double pos)
         y = dp_farrow_eval (&s, (float)mu);
     }
   return y;
+}
+
+/* dp_chunk_invariance plumbing: a fresh object per partition, and one block
+   call per chunk. */
+static void *
+ci_create (void *arg)
+{
+  (void)arg;
+  return dp_farrow_create (DP_FARROW_CUBIC);
+}
+
+static void
+ci_destroy (void *obj)
+{
+  dp_farrow_destroy (obj);
+}
+
+static size_t
+ci_process (void *obj, const void *in, size_t n, void *out, size_t out_cap)
+{
+  return dp_farrow_delay (obj, in, n, 0.3, out, out_cap);
 }
 
 int
@@ -192,6 +214,28 @@ main (void)
     DP_CHECK (f.order == DP_FARROW_CUBIC);
     dp_farrow_init (&f, DP_FARROW_PARABOLIC);
     DP_CHECK (f.order == DP_FARROW_PARABOLIC);
+  }
+
+  /* A block delay is the same however the input is cut: the delay line
+   * carries across calls. */
+  {
+    enum
+    {
+      N = 5000 /* past the harness's longest chunk */
+    };
+    static float _Complex x[N];
+    for (int i = 0; i < N; i++)
+      x[i] = (float)cos (0.11 * i) + (float)sin (0.7 * i) * I;
+    dp_ci_spec_t spec = {
+      .name     = "farrow",
+      .create   = ci_create,
+      .destroy  = ci_destroy,
+      .process  = ci_process,
+      .in_size  = sizeof (float _Complex),
+      .out_size = sizeof (float _Complex),
+      .out_cap  = N,
+    };
+    DP_CHECK (dp_chunk_invariance (&spec, x, N) == 0);
   }
 
   DP_TEST_END ("test_farrow_core");

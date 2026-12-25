@@ -2500,11 +2500,14 @@ typedef struct
    *        with, dp_async_dsss_receiver_carrier_lock_n_noncoh() at its
    *        `cn0_dbhz`.
    *
-   * A decision sums that many updates, one a code period, and the flag
-   * declares after dp_det_verify_count(DP_ASYNC_DSSS_RX_CAR_LOCK_PFA, 1e-6)
-   * decisions in a row: so the carrier flag's least time to declare is
-   * the count times the code period times that declare count, which the
-   * application holds against its own lock-time allocation.
+   * A decision sums that many updates, one a code period. The flag declares
+   * after the fewest decisions in a row that keep its false declares on
+   * noise to DP_ASYNC_DSSS_RX_LOCK_DECLARE over DP_ASYNC_DSSS_RX_LOCK_SPAN_S
+   * (1e-2 over 600 s), at DP_ASYNC_DSSS_RX_CAR_LOCK_PFA a decision: the
+   * `n_up` of dp_async_dsss_receiver_get_car_lock_rule(). So the carrier
+   * flag's least time to declare is this count times the code period times
+   * `n_up`, which the application holds against its own lock-time
+   * allocation.
    *
    * @param state  Must be non-NULL.
    * @return The count, updates (never 0: create() refuses that).

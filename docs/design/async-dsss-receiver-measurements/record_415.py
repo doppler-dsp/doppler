@@ -637,12 +637,16 @@ HEADER = (
 
 def header_codes(pattern: str) -> dict[int, str]:
     """A coded value's names, read from the receiver's header (one
-    declaration): ``pattern`` matches a name and its value."""
+    declaration): ``pattern`` matches a name and its value. A pattern the
+    header no longer matches is refused: the report would print bare codes."""
     text = HEADER.read_text(encoding="utf-8")
-    return {
+    codes = {
         int(v): n.lower().replace("_", " ")
         for n, v in re.findall(pattern, text)
     }
+    if not codes:
+        raise SystemExit(f"{HEADER.name} has no name matching {pattern!r}")
+    return codes
 
 
 #: The lifecycle (async_dsss_rx_state_t) and the hand-over's sources

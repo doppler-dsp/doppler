@@ -9,6 +9,7 @@ backing         = "wfm_plan"
 header          = "doppler/wfm/wfm_plan.h"
 package         = "wfm"
 type_name       = "Plan"
+handle_type     = "wfm_plan_t"
 context_manager = true
 close_fn        = "dp_wfm_plan_destroy"
 create_fn       = "dp_wfm_plan_prepare"

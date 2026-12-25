@@ -98,7 +98,7 @@ def test_a_planted_include_fails(tmp_path: Path, line: str) -> None:
     "line",
     [
         "void dp_fft_execute (void *);",
-        "static void f (void) { dp_pocketfft_plan (0); }",
+        "static void f (void) { dp_pocketfft_exec (0); }",
         "int dp_fft2d_forward (int);",
         "void pffft_transform (void);",
     ],

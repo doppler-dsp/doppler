@@ -269,6 +269,47 @@ to read a refusal.
 
 ______________________________________________________________________
 
+## Framed records
+
+A framed signal asks two questions, and one number cannot answer both:
+
+- **How many bits does the receiver get wrong?** Read each frame where the
+    truth places it, at a lag detected on its own symbols or refused.
+- **Does it find its frames?** Search the decisions alone, as a user would,
+    and let the truth do nothing but judge the place.
+
+The 415.1-B-1 trial, `native/validation/payload_ber_trial.c`, does both. Its
+finder is `dp_s415_find_frame()` in `native/tests/dp_s415_test.h`. The shipped
+calls behind it, and the same method in Python, are in the guide:
+[A framed signal, end to end](../../guide/error-rates.md#a-framed-signal-end-to-end).
+
+Rules for both:
+
+- **One stated false-frame rate for the whole search**: every place, both
+    polarities, and all the bits known beforehand (the opening and the fixed
+    header fields). Each trial prints it, 1e-6 a record, beside the chance of
+    a wrong repeat of the opening.
+- **The check never chooses the place.** A frame found whose FECF fails counts
+    as found and wrong. Trying lags until one passes, and scoring those, makes
+    the error rate look better than it is.
+- **The truth is only the check.** A frame at any lag but the true one is an
+    error, even if its FECF passes.
+- **Never lengthen a short frame, or turn it away for being short.** A 415
+    frame can hold 64 bits. If its lag cannot be detected on its own symbols,
+    the trial reads it at the lag both neighbors share, or refuses it, and
+    counts how often it did so.
+- **Count the refusals and the misses.** A frame nobody found is a lost frame,
+    not a gap in the record. The 415 summary fails when more go missing than
+    the predicted miss rate allows.
+
+`make test-sweep` runs the failing cases: a frame mostly missing
+(`payload_ber_align_missing`), a slip after the opening
+(`payload_ber_mapping_slip`), a slip longer than the gap, which puts a frame
+in the wrong place (`payload_ber_align_long_slip`), and a truth nobody sent
+(`payload_ber_align_other_data`).
+
+______________________________________________________________________
+
 ## The traps, and who owns each
 
 Every one of these was paid for once already. The header named is where the
@@ -297,6 +338,7 @@ ______________________________________________________________________
 | a receiver measured end to end                 | `native/tests/dp_rx_test.h`, run by `native/validation/rx_battery.c` |
 | stimulus                                       | `native/tests/dp_tx_test.h`, or `wfm_synth` for a framed waveform    |
 | a named frame                                  | `native/tests/dp_frame_test.h`                                       |
+| 415.1-B-1 frames found in a receiver's output  | `native/tests/dp_s415_test.h` (`dp_s415_find_frame()`)               |
 | error rates, settling, alignment, the interval | `native/tests/dp_ber_test.h`                                         |
 | truth-free symbol quality                      | `native/tests/dp_sym_test.h`                                         |
 | randomness                                     | `native/tests/dp_rng_test.h` — and nowhere else                      |

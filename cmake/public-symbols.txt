@@ -871,6 +871,7 @@ dp_dft_matrix_retune function
 dp_dft_matrix_set_state function
 dp_dft_matrix_state_bytes function
 dp_dll_accumulate function
+dp_dll_apply_inc function
 dp_dll_chip_sign function
 dp_dll_configure function
 dp_dll_configure_lock function
@@ -904,7 +905,6 @@ dp_dll_reset function
 dp_dll_set_bn function
 dp_dll_set_coast function
 dp_dll_set_code_phase function
-dp_dll_set_inc function
 dp_dll_set_lock_verify function
 dp_dll_set_rate_aid function
 dp_dll_set_state function

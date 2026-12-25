@@ -164,8 +164,9 @@ one has to use the object's public header.
 
 ## Every name
 
-The old name, then the new one. For all but four the new name is the old one
-with `dp_` or `DP_` in front: `syncword_hit_t` is `dp_syncword_result_t`, and
+The old name, then the new one. For all but five the new name is the old one
+with `dp_` or `DP_` in front: `syncword_hit_t` is `dp_syncword_result_t`,
+`dll_set_inc` is `dp_dll_apply_inc`, and
 `DECLARE_DP_BUFFER`, `DECLARE_DP_BUFFER_VIEW` and `DECLARE_DP_BUFFER_FRAMES`
 begin with `DP_DECLARE_BUFFER`. The list is the table the script reads.
 

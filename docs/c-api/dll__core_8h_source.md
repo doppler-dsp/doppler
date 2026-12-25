@@ -240,7 +240,7 @@ void dp_dll_lock_look(dp_dll_state_t *s, double norm);
 void dp_dll_lock_epoch(dp_dll_state_t *s);
 
 JM_FORCEINLINE JM_HOT void
-dp_dll_set_inc(dp_dll_state_t *s, double command)
+dp_dll_apply_inc(dp_dll_state_t *s, double command)
 {
     const double   f   = command + s->inc_resid;
     const uint32_t inc = dp_nco_norm_freq_to_inc(f);
@@ -276,7 +276,7 @@ dp_dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
            carry as a live steer, so a coasting loop follows its held rate to
            within one phase-word step of accumulated phase however long the
            hold. */
-        dp_dll_set_inc(s, dp_dll_held_command(s));
+        dp_dll_apply_inc(s, dp_dll_held_command(s));
         return;
     }
     (void)dp_loop_filter_step(&s->lf, e);
@@ -291,9 +291,9 @@ dp_dll_steer(dp_dll_state_t *s, double ep, double lp, double pp)
        smallest, at a long code or many samples per chip (the command goes as
        1/(sf sps)^2 at one segment's partials, 1/(sf^2 sps) at one). What
        the conversion drops is carried into the next steer instead (see
-       dp_dll_set_inc()), so the mean increment is the commanded one to within
+       dp_dll_apply_inc()), so the mean increment is the commanded one to within
        a step over the number of steers. */
-    dp_dll_set_inc(s, s->inv_tsamps * (1.0 + s->rate_aid) + ctrl);
+    dp_dll_apply_inc(s, s->inv_tsamps * (1.0 + s->rate_aid) + ctrl);
 }
 
 #ifndef __cplusplus

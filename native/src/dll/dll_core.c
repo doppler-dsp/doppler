@@ -1188,7 +1188,7 @@ dll_block (dp_dll_state_t *s, const float _Complex *x, size_t x_len, size_t *n)
  * capacity is at least the bound AND the rate has stayed within the headroom
  * all call can only mean the bound is wrong: that aborts. The rate is read
  * at entry and after each steer, the only places it changes within a call:
- * the increment's one writer is dp_dll_set_inc(), called only by
+ * the increment's one writer is dp_dll_apply_inc(), called only by
  * dp_dll_steer(), and this kernel reaches dp_dll_steer() three ways --
  * dp_dll_update() at one segment, the look-back's steer at several, and
  * aid_look()'s window steer once a symbol period is set. A steer site that

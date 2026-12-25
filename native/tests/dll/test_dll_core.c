@@ -2131,7 +2131,7 @@ the_mean_increment_follows_a_command_under_one_step (size_t segments,
  * certified point (sf 1023, 2 samples per chip) is 0.5 step x 2046 samples x
  * 1023 chips = 2.4e-4 chip per period, 1.5 chips over a 2 s hold's 6,285
  * periods. Converted at every period boundary through the carried remainder
- * (dp_dll_set_inc) the accumulated difference stays within one step, 4.9e-4
+ * (dp_dll_apply_inc) the accumulated difference stays within one step, 4.9e-4
  * chip, at any length. `refreshes` calls dp_dll_set_rate_aid() that many times
  * before each period -- the receivers' carrier aids the code while it coasts
  * -- and `swing` alternates the aid between two commands 0.3 step either side,
@@ -2250,13 +2250,13 @@ the_remainders_upper_edge_is_produced_and_accepted (void)
   dp_dll_state_t *b = dp_dll_create (code, sf, 4.0, 0.0, 0.01, 0.707, 0.5, 1);
   DP_REQUIRE (code && a && b);
   a->inc_resid = 0.0;
-  dp_dll_set_inc (a, -1e-20); /* a literal: the compiler may fold it */
+  dp_dll_apply_inc (a, -1e-20); /* a literal: the compiler may fold it */
   DP_CHECK_MSG (
       a->inc_resid <= step && a->inc_resid >= step - ldexp (1.0, -53),
       "a command just under zero leaves one step, to 2^-53, to carry");
   b->inc_resid            = 0.0;
   volatile double runtime = -1e-20; /* a runtime value: it is not folded */
-  dp_dll_set_inc (b, runtime);
+  dp_dll_apply_inc (b, runtime);
   DP_CHECK_MSG (b->inc_resid <= step
                     && b->inc_resid >= step - ldexp (1.0, -53),
                 "and so does the same command as a runtime value");
@@ -2266,8 +2266,8 @@ the_remainders_upper_edge_is_produced_and_accepted (void)
   DP_CHECK_MSG (dp_dll_set_state (b, blob) == DP_OK,
                 "the remainder the object produces is accepted");
   DP_CHECK_MSG (b->inc_resid == a->inc_resid, "and restored");
-  dp_dll_set_inc (a, 3e-4);
-  dp_dll_set_inc (b, 3e-4);
+  dp_dll_apply_inc (a, 3e-4);
+  dp_dll_apply_inc (b, 3e-4);
   DP_CHECK_MSG (a->code_nco.phase_inc == b->code_nco.phase_inc
                     && a->inc_resid == b->inc_resid,
                 "and the next conversion agrees on both objects");

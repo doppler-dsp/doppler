@@ -555,45 +555,36 @@ ______________________________________________________________________
 
 ## 6. Open questions the inventory raises, to be measured not decided
 
-- **~~Sync length.~~ MEASURED — and the answer depends entirely on whether the
-    word REPEATS.** Barker maxes at 13 symbols; `dp_ber_test.h`'s default
-    marker is `DP_BER_SYNC_SYMS = 256`. That is a ~13x processing-gain
-    shortfall, and at a 4 dB Es/N0 floor a 13-symbol sync may not clear the
-    Šidák-corrected threshold. `validate_rx_frame_fer` now measures it
-    at the SER = 1e-3 anchor (Es/N0 6.8 dB, BPSK) as a **per-frame sync miss
-    rate** over 640 frames, against `RX_FRAME_CONT`'s PN-127 as the control:
+- **~~Sync length.~~ MEASURED: 13 symbols confirm a frame whose place is
+    known.** `validate_rx_frame_fer` aligns the record on known data. That
+    says where each frame's sync word is due and in which polarity, and the
+    word is tested there and nowhere else. The bit errors it may carry follow
+    from its length and `DP_RX_SYNC_PFA` (1e-3, the chance that random bits
+    pass), through `dp_syncword.h`. At the SER = 1e-3 anchor (Es/N0 6.8 dB,
+    BPSK), with 99% intervals:
 
-    | sync      | per-frame miss rate | 99% interval  |
-    | --------- | ------------------- | ------------- |
-    | Barker-13 | **0.845**           | 0.755 - 0.942 |
-    | PN-127    | **0**               | 0 - 0.038     |
+    | sync      | wrong bits allowed | word missed at its place | computed    | measured BER it is computed from |
+    | --------- | ------------------ | ------------------------ | ----------- | -------------------------------- |
+    | Barker-13 | 0                  | 0.0091 (0.0033 - 0.0223) | 0.0148      | 1.146e-03                        |
+    | PN-127    | 45                 | 0 (0 - 0.0178)           | below 1e-14 | 1.030e-03                        |
 
-    So a 13-symbol word confirms roughly one frame in seven, and 127 symbols
-    misses none of 120 — a decisive answer, and exactly the pair
-    `RX_FRAME_BURST` vs `RX_FRAME_CONT` exists to produce.
+    The Barker-13 word is lost to its own bit errors and to nothing else that
+    this run can see.
 
-    *Note, 2026-10-19 (doppler#2496).* That miss rate was measured at a
-    per-frame false-alarm rate the confirmation did not state. It asked for
-    `DP_BER_SYNC_PFA` (1e-6), and at BPSK the alignment gate thresholded as
-    if the null were circular. BPSK's null is rank-one, so the gate actually
-    ran a frame at about 9e-4. Thresholded on the true null at 1e-6, the
-    Barker-13 word confirms no frame here. The confirmation now asks for
-    `DP_RX_SYNC_PFA` (1e-3, `native/tests/dp_rx_test.h`), the rate it had
-    been running at, stated. It also counts a frame as confirmed only at
-    lag 0, where the frame is due, so a peak elsewhere in the window no
-    longer counts. There the Barker-13 word misses **0.836** (0.746 - 0.932)
-    of the same 640 frames, PN-127 still none. The finding stands: a short
-    sync word is an acquisition aid, not a per-frame confirmation.
+    **This is not a rate of finding frames.** A receiver that finds frames from
+    their own content does not know the place or the polarity. It has to search
+    for both, and a 13-bit word is short for that: over 25 places and two
+    polarities, even an exact match comes up by chance 0.6% of the time.
 
-    **But the same Barker-13 acquires the RECORD without difficulty**, because
-    there it is a *periodic* marker: `dp_ber_sync()` combines ~130 occurrences
-    non-coherently, and the record alignment detects at 5 of 7 bursts. The
-    processing gain is `sqrt(2*K*L)`, so `K` buys what `L` cannot. That is the
-    real finding, and it is not "13 is too short": it is that a short sync word
-    is an ACQUISITION aid and not a per-frame confirmation, so a receiver that
-    validates each frame independently needs the longer one. Nothing here
-    argues for changing the Barker-13 convention — it argues for knowing which
-    of the two jobs a sync word is being asked to do.
+    The same Barker-13 also acquires the RECORD, because there it is a
+    *periodic* marker: `dp_ber_sync()` combines about 130 occurrences
+    non-coherently, and 6 of 8 bursts align. The processing gain is
+    `sqrt(2*K*L)`, so `K` buys what `L` cannot.
+
+    The miss rate this page gave before
+    ([#3568](https://github.com/doppler-dsp/doppler/issues/3568)) came from
+    searching 25 lags with the record's detector, whose threshold did not
+    deliver the rate it stated.
 
 - **Where the frame primitive belongs** — settled by §7. The frame is a
     description, and `dp_wfm_dsss_desc_chips()` spreads whatever description
@@ -1228,21 +1219,17 @@ no level convention — and **no random number generator at all**: the noise is
 BPSK, RRC β = 0.35 span 8, sps = 8, at the SER = 1e-3 anchor (Es/N0 6.79 dB),
 stopping on error counts at both levels:
 
-| frame            | SER      | EVM      | M2M4    | FER         | sync miss | loss  |
+| frame            | SER      | EVM      | M2M4    | FER         | word miss | loss  |
 | ---------------- | -------- | -------- | ------- | ----------- | --------- | ----- |
-| `RX_FRAME_NONE`  | 9.99e-04 | -7.33 dB | 6.68 dB | **n/a**     | n/a       | -0.00 |
-| `RX_FRAME_BURST` | 1.14e-03 | -7.33 dB | 6.65 dB | 0.870       | 0.845     | 0.11  |
-| `RX_FRAME_CONT`  | 1.19e-03 | -7.31 dB | 6.68 dB | 0.706       | 0         | 0.15  |
-| `RX_FRAME_GOLD`  | 1.15e-03 | -7.33 dB | 6.69 dB | 0.773       | 0         | 0.12  |
+| `RX_FRAME_NONE`  | —        | —        | —       | —           | n/a       | —     |
+| `RX_FRAME_BURST` | 1.15e-03 | -7.34 dB | 6.66 dB | 0.177       | 0.0091    | 0.12  |
+| `RX_FRAME_CONT`  | 1.03e-03 | -7.34 dB | 6.69 dB | 0.298       | 0         | 0.02  |
+| `RX_FRAME_GOLD`  | 1.26e-03 | -7.34 dB | 6.70 dB | 0.335       | 0         | 0.19  |
 | `RX_FRAME_ACQ`   | —        | —        | —       | **refused** | —         | —     |
 
-*Note, 2026-10-19 (doppler#2496).* The `RX_FRAME_BURST` sync miss above was
-measured at an unstated per-frame false-alarm rate, about 9e-4 at BPSK (§6's
-note). The per-frame confirmation now asks for `DP_RX_SYNC_PFA`, 1e-3. At the
-#2496 fix, on the same frames, `RX_FRAME_BURST` reads FER 0.864 with sync miss
-0.836, against 0.870 and 0.845 from the same harness just before it. Nothing
-else in that harness's output moved: the other frames and every record
-alignment printed byte-identically before and after.
+"Word miss" is the sync word failing at the place the record's alignment gives
+(§6), not a failure to find the frame. `RX_FRAME_NONE` does not align in any of
+its 60 bursts, so it has no rate.
 
 Five things worth reading off it.
 
@@ -1270,18 +1257,18 @@ baseline has to say.
 a frame protecting `L` bits fails with probability `1-(1-p)^L`; clustered errors
 hit fewer frames for the same `p`, so that is an upper bound and the gate is
 one-sided, asserted on `frame_meter`'s own **lower** limit. Measured against
-prediction: 0.706 vs 0.710 (CONT), 0.773 vs 0.698 (GOLD), 0.162 vs 0.152
-(BURST, CRC term). The tolerance is 1.15 rather than 1.5 because at 1.5 the
+prediction: 0.298 vs 0.281 (CONT), 0.335 vs 0.331 (GOLD), 0.177 vs 0.160
+(BURST). The tolerance is 1.15 rather than 1.5 because at 1.5 the
 gate was measured to still PASS with the CRC check sabotaged to always fail.
 
 **Two of the gates would otherwise have been vacuous, and both were found by
 sabotage rather than by review.** Hard-wiring `sync_ok = 1` — a harness that
 stops asking the detector — left every gate green, because an invented miss
 rate is still self-consistent with the FER computed from it; the run therefore
-asserts the detector was observed both to accept and to refuse. And with 85% of
-BURST's frames undetected, the FER anchor is comparing against a number the
-harness measured and handed to itself, so it is **skipped with the reason
-printed** rather than passed.
+asserts the word test was observed both to accept and to refuse. And where
+most frames are lost to the sync word, the FER anchor would compare against a
+number the harness measured and handed to itself, so it is **skipped with the
+reason printed** rather than passed. No frame here is in that case now.
 
 ## 9. Related
 

@@ -34,13 +34,11 @@
  *   `wfm_frame` the only thing that could emit a frame was the DSSS spreader.
  *   Occurrences combine non-coherently, so a 13-symbol Barker word that could
  *   never clear the threshold alone clears it comfortably 130 times over.
- * - **The per-frame sync detection is a CONFIRMATION.** A tracking receiver
- *   does not re-acquire every frame; it looks in a narrow window where the
- *   frame is due. So that detection searches +-DP_RX_SYNC_SPAN, which is
- *   also what makes it a fair question: the Sidak correction over 25 lags
- *   is a very different bar from the one over 401, and quoting a sync miss
- *   rate from a full re-acquisition would be measuring the search, not the
- *   sync word.
+ * - **The per-frame test is a CONFIRMATION.** The record's alignment says
+ *   where each frame's sync word is due and in which polarity, so the word is
+ *   tested there and nowhere else (dp_rx_score_frames()). It is not a rate of
+ *   finding frames: the record was aligned on known data, and a receiver that
+ *   finds frames from their own content also has to search for them.
  *
  * Accumulating the second across frames is what turns "is this sync word long
  * enough at this Es/N0" into a number. RX_FRAME_BURST (Barker-13) against
@@ -507,10 +505,12 @@ rx_frame_print (const rx_frame_cfg_t *c, const rx_frame_result_t *r)
           "%zu crc-ok\n",
           "", r->fer.p_hat, r->fer.lo, r->fer.hi, r->frames, r->sync_detected,
           r->crc_passed);
-  printf ("%-24s   sync miss %.4g  [%.4g, %.4g]   (marker %zu symbols, "
-          "+-%ld lag)\n",
+  const int tol = dp_rx_word_tolerance (r->sync_bits, DP_RX_SYNC_PFA);
+  printf ("%-24s   word missed at its place %.4g  [%.4g, %.4g] vs %.4g "
+          "computed at BER %.3e   (%zu bits, %d wrong allowed)\n",
           "", r->sync_miss.p_hat, r->sync_miss.lo, r->sync_miss.hi,
-          r->sync_bits, DP_RX_SYNC_SPAN);
+          dp_rx_word_miss_pred (r->sync_bits, tol, r->rep.ber.p_hat),
+          r->rep.ber.p_hat, r->sync_bits, tol);
   printf ("%-24s   crc fail among synced %.4g vs %.4g predicted from BER "
           "over %zu protected bits\n",
           "", r->crc_fail, r->crc_fail_pred, r->prot_bits);
@@ -607,13 +607,13 @@ rx_frame_check (const rx_frame_cfg_t *c, const rx_frame_result_t *r,
               : 0.0;
     if (crc_share < RX_FRAME_FER_ANCHOR_SHARE)
       printf ("  %s NOTE: FER anchor skipped — only %.0f%% of the predicted "
-              "FER is CRC failure, the rest is a sync miss of %.4g that this "
+              "FER is CRC failure, the rest is a word miss of %.4g that this "
               "gate would merely be handing back to itself\n",
               nm, 100.0 * crc_share, r->sync_miss.p_hat);
     else if (!(r->fer.lo <= r->fer_pred * RX_FRAME_FER_TOL))
       {
         printf ("  %s FAIL: FER lower limit %.4g exceeds %.4g predicted from "
-                "sync miss %.4g and BER over %zu protected bits "
+                "word miss %.4g and BER over %zu protected bits "
                 "(x%.2f tolerance)\n",
                 nm, r->fer.lo, r->fer_pred, r->sync_miss.p_hat, r->prot_bits,
                 RX_FRAME_FER_TOL);
@@ -630,15 +630,29 @@ rx_frame_check (const rx_frame_cfg_t *c, const rx_frame_result_t *r,
               nm, r->frames, r->sync_detected, r->crc_passed);
       return 1;
     }
+  /* The word is lost to bit errors and nothing else: its measured miss rate
+     is not above what the measured BER gives it. */
+  {
+    const double pred = dp_rx_word_miss_pred (
+        r->sync_bits, dp_rx_word_tolerance (r->sync_bits, DP_RX_SYNC_PFA),
+        r->rep.ber.p_hat);
+    if (r->sync_miss.lo > pred)
+      {
+        printf ("  %s FAIL: word miss lower limit %.4g exceeds the %.4g its "
+                "bit errors give\n",
+                nm, r->sync_miss.lo, pred);
+        return 1;
+      }
+  }
   if (gate_sync && !(r->sync_miss.hi <= 0.05))
     {
-      printf ("  %s FAIL: sync miss upper limit %.4g > 0.05 over %zu frames\n",
+      printf ("  %s FAIL: word miss upper limit %.4g > 0.05 over %zu frames\n",
               nm, r->sync_miss.hi, r->frames);
       return 1;
     }
 
   printf ("  %s OK: loss %.2f dB, FER %.4g [%.4g, %.4g] vs %.4g predicted, "
-          "sync miss %.4g, crc fail %.4g vs %.4g\n\n",
+          "word miss %.4g, crc fail %.4g vs %.4g\n\n",
           nm, loss_lo, r->fer.p_hat, r->fer.lo, r->fer.hi, r->fer_pred,
           r->sync_miss.p_hat, r->crc_fail, r->crc_fail_pred);
   return 0;
@@ -663,9 +677,8 @@ main (int argc, char **argv)
     {
       /* RX_FRAME_CONT is the workhorse — a PN-127 sync that should not miss.
          RX_FRAME_BURST is the one that measures the section 6 question, so
-         its sync miss rate is REPORTED rather than gated: whether Barker-13
-         clears a Pfa-corrected threshold is the open question, and gating on
-         it would freeze today's answer as the requirement. */
+         its miss rate is held to what the bit errors give it, and not to a
+         limit of its own. */
       dp_frame_name_t set[2] = { RX_FRAME_CONT, RX_FRAME_BURST };
       size_t          missed = 0, detected = 0;
       for (int i = 0; i < 2; i++)
@@ -684,9 +697,9 @@ main (int argc, char **argv)
          frame — measured: hard-wiring `sync_ok = 1` leaves all of them green,
          because a sync miss rate the harness invented is still self-consistent
          with the FER it then computes. So the run must have OBSERVED the
-         detector both accept and refuse. It does so comfortably: a 127-symbol
-         marker detects every frame and a 13-symbol one misses most, which is
-         why the named set carries both. */
+         test both accept and refuse. It does: the 127-bit word is confirmed in
+         every frame, and the 13-bit one, which may carry no error, is missed
+         in about one frame in a hundred. */
       if (!missed || !detected)
         {
           printf ("  FAIL: the per-frame sync detector was never observed to "

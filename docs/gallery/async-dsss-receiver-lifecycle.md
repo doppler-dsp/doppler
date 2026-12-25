@@ -208,8 +208,9 @@ shows the attach, the stamping and the read-back.
     mark the signal-off intervals. The lock stays up through the fade and falls once
     the emitter has gone. The state moves to `lost` only after the confirm interval,
     and the reset takes it back to searching before it tracks the returning emitter.
-1. **The lock metric** (middle). The metric is the SNR-weighted running mean of
-    cos(2φ) over the symbols, the value the lock flag reads. The panel shows how far
+1. **The lock metric** (middle). The metric is the SNR-weighted mean of
+    cos(2φ) over one block of symbols, held until the next block is in, which is
+    why it moves in steps. It is the value the lock flag reads. The panel shows how far
     the metric dipped in each gap, which the binary flag does not.
 1. **The carrier** (bottom). The orange step is `rx.handover_hz`. While the
     receiver refines it reads the search's coarse seed, which can sit outside

@@ -213,9 +213,11 @@ extern "C"
    * @return The expectation; every field NaN for an argument out of range.
    * @code
    * // 1,024 samples at -15 dB, no chirp, noise passing once in 1,000
+   * // missed at most 12.9 % of the time, wrong at most 1.7 %
    * const dp_ppe_performance_t e
    *     = dp_ppe_performance_design (1024, 0.0316, 0.0, 0.0, 1e-3, 0);
-   * if (!(e.p_wrong < 1e-2 && e.p_miss > e.p_wrong))
+   * if (fabs (e.p_miss - 0.129) > 0.001
+   *     || fabs (e.p_wrong - 0.0171) > 0.0002)
    *   return 1;
    * @endcode
    */

@@ -1031,6 +1031,7 @@ main (int argc, char **argv)
   size_t d_unal    = 0;     /* scored frames whose alignment was refused */
   size_t d_between = 0;     /* and those read at their neighbors' lag */
   size_t d_byfind  = 0;     /* and those read where the finder put them */
+  size_t d_early   = 0;     /* frames that open before the lock */
   long   late_lo = LONG_MAX, late_hi = LONG_MIN;
   size_t r_gd_n  = 0; /* scored gaps with a drift, its sum of squares, */
   double r_gd_ss = 0.0, r_gd_max = 0.0; /* and its largest magnitude */
@@ -1211,7 +1212,11 @@ main (int argc, char **argv)
       long open = p0;
       while (open < p1 && open < n_sym && cls[open] < PBT_ACQ)
         open++;
-      const int  findable    = scored && out_n > 0 && open >= n_lock;
+      /* A receiver finds a frame by its opening. One that opens before the
+         lock can never be delivered, however well the rest of it reads: it
+         is lost, and lost before sync, since it starts before it too. */
+      const int  early       = scored && open < n_lock;
+      const int  findable    = scored && out_n > 0 && !early;
       const int  found       = findable && has_fnd[k];
       const long found_lag   = found ? open - (long)fnd[k].at : 0;
       int        found_right = 0;
@@ -1231,8 +1236,9 @@ main (int argc, char **argv)
         }
       /* A frame no receiver would have found is lost, however well its bits
          read at the place the truth gives. */
-      const int deliv = scored && placed && !(findable && !found_right);
-      const int fecf  = found ? fnd[k].fecf == 1 : 0;
+      const int deliv
+          = scored && placed && !early && !(findable && !found_right);
+      const int fecf = found ? fnd[k].fecf == 1 : 0;
       if (findable)
         {
           /* A frame at the wrong place is an error whatever its check says. */
@@ -1335,6 +1341,7 @@ main (int argc, char **argv)
           d_unal += !fa.ok;
           d_between += fa.ok == PBT_BETWEEN;
           d_byfind += fa.ok == PBT_FOUND;
+          d_early += early;
           d_deliv += deliv;
           tm_n += tau_n;
           tm_s1 += tau_s1;
@@ -1421,11 +1428,12 @@ main (int argc, char **argv)
       c = c * (double)(DP_CCSDS_415_START_BITS - e) / (double)(e + 1u);
     }
   fprintf (stderr,
-           "frames: sent %zu, delivered %zu, lost %zu, ber over delivered "
-           "%.4g; start sequence exact %zu (expect %.1f), within 2 %zu "
+           "frames: sent %zu, delivered %zu, lost %zu (%zu opened before the "
+           "lock), ber over delivered %.4g; start sequence exact %zu (expect "
+           "%.1f), within 2 %zu "
            "(expect %.1f)\n",
-           d_sent, d_deliv, d_sent - d_deliv, p_d, d_st0, b0 * (double)d_sent,
-           d_st2, b2 * (double)d_sent);
+           d_sent, d_deliv, d_sent - d_deliv, d_early, p_d, d_st0,
+           b0 * (double)d_sent, d_st2, b2 * (double)d_sent);
   fprintf (stderr,
            "alignment: %zu of %zu frames unaligned, %zu read at their "
            "neighbors' lag, %zu where the finder put them; the rest %ld to "
@@ -1458,7 +1466,8 @@ main (int argc, char **argv)
                  { "--assert-missed", w_miss },
                  { "--assert-misplaced", w_off + n_false },
                  { "--assert-fecf-failed", w_fecf },
-                 { "--assert-by-finder", d_byfind } };
+                 { "--assert-by-finder", d_byfind },
+                 { "--assert-early", d_early } };
     for (size_t w = 0; w < sizeof want / sizeof want[0]; w++)
       for (int i = 1; i + 1 < argc; i++)
         if (strcmp (argv[i], want[w].name) == 0

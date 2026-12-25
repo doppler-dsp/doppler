@@ -77,7 +77,11 @@ split by the trial's own ``t_sync_s``:
   per-trial file was written before the column existed.
 * ``lost before sync``: of those, frames that start before the trial's
   ``t_sync_s``, with their seeds.
-* ``lost after sync``: the difference.
+  A frame that opens before the lock is one of them, even when its bits read
+  right: a receiver finds a frame by its opening, so it could not deliver it.
+* ``lost to the finder``: of those, frames lost only because the receiver's
+  own search did not place them ("The finder"), whenever they start.
+* ``lost after sync``: the rest.
 * ``t_sync p50 / p95 / max``: over the synced trials, percentiles by linear
   interpolation; ``synced after T0`` counts the trials whose sync is later
   than the record's T0.
@@ -106,6 +110,8 @@ are not:
   finder"), when there are more than its predicted miss rate allows for that
   many frames at 95 % (``allowed``). They are in ``lost``; those lost for
   nothing else are judged here and not under ``lost after sync``.
+* ``false frames``: places the search declared that hold no frame. Its
+  false-alarm rate makes one in a run a fault, so any fails.
 
 A record set without the delivered or declaration columns cannot be judged
 and fails. The last line, ``verdict: PASS`` or ``verdict: FAIL``, is over
@@ -523,12 +529,16 @@ def misses_allowed(expected: float) -> int:
 
     The frames are many and each one's chance is small, so their number is
     Poisson: the largest ``k`` with ``P(X >= k) >= 1 - MISS_CONF``."""
-    k, tail, term = 0, 1.0, math.exp(-expected)
-    while tail - term >= 1 - MISS_CONF:
-        tail -= term
+    if expected <= 0:
+        return 0
+    k, tail = 0, 1.0
+    while True:
+        # In logs: exp(-expected) alone is 0 past about 745.
+        log_p = k * math.log(expected) - expected - math.lgamma(k + 1)
+        tail -= math.exp(log_p)
+        if tail < 1 - MISS_CONF:
+            return k
         k += 1
-        term *= expected / k
-    return k
 
 
 def find_fields(ts: list[dict[str, float]]) -> dict[str, object]:
@@ -763,6 +773,8 @@ def verdict(r: dict) -> list[str]:
         "inv after decl": r["inv_after"],
     }
     fails = [f"{k} {int(v)}" for k, v in counts.items() if v]
+    if r["find_ok"] and r["w_false"]:
+        fails.append(f"false frames {int(r['w_false'])}")
     if misses > allowed:
         fails.append(f"finder misses {int(misses)}, allowed {allowed}")
     return fails
@@ -922,18 +934,21 @@ def print_sync_table(rows: dict[int, dict]) -> int:
     """Print the second table and the verdict; return the exit status."""
     print(
         "| Es/N0 dB | lost | unaligned | lost before sync | seeds "
-        "| lost after sync | t_sync p50 / p95 / max s | synced after T0 "
+        "| lost after sync | lost to the finder "
+        "| t_sync p50 / p95 / max s | synced after T0 "
         "| declared after T0 "
         "| no output after sync | never synced | verdict |"
     )
-    print("|" + "---|" * 12)
+    print("|" + "---|" * 13)
     for db, r in rows.items():
         lost = int(r["sent"] - r["deliv"])
         pre = int(r["lost_pre_sync"])
+        by_find = int(r["w_lost"]) if r["find_ok"] else 0
         un = "-" if math.isnan(r["unaligned"]) else int(r["unaligned"])
         seeds = ", ".join(str(s) for s in r["pre_sync_seeds"]) or "-"
         print(
-            f"| {db} | {lost} | {un} | {pre} | {seeds} | {lost - pre} "
+            f"| {db} | {lost} | {un} | {pre} | {seeds} "
+            f"| {lost - pre - by_find} | {by_find} "
             f"| {r['t_sync_med']:.3f} / {r['t_sync_p95']:.3f} / "
             f"{r['t_sync_max']:.3f} "
             f"| {int(r['sync_after_t0'])} | {int(r['decl_after_t0'])} "

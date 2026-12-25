@@ -1488,14 +1488,14 @@ enum
 };
 typedef struct
 {
-  double esn0_db;  /* --esn0 DB */
-  double after_s;  /* --after S: from the first block tracking; < 0: the
-                      settle, mid-data */
-  double   drop_s; /* --drop S: this length alone; < 0: every LD_S */
-  int      hold;     /* --hold-loop: LD_HOLD_*, the control */
+  double esn0_db;     /* --esn0 DB */
+  double after_s;     /* --after S: from the first block tracking; < 0: the
+                         settle, mid-data */
+  double   drop_s;    /* --drop S: this length alone; < 0: every LD_S */
+  int      hold;      /* --hold-loop: LD_HOLD_*, the control */
   double   ramp_hz_s; /* --ramp HZ_S: the carrier's rate */
   double   chip_off;  /* --chip-off CPS: the chip rate off the carrier's */
-  unsigned trials; /* --trials N */
+  unsigned trials;    /* --trials N */
 } ld_opt_t;
 
 typedef struct
@@ -1565,8 +1565,8 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
       = blocks_of (at + fade + (size_t)(LD_WATCH_S * DP_CCSDS_415_FS));
   const size_t n_bits = bits_for (
       (double)((lock_b + jitter_b + band_b + after_b + post_b + 2) * PUSH));
-  uint8_t *bits = draw_bits (&st, n_bits);
-  dp_air_t air;
+  uint8_t         *bits = draw_bits (&st, n_bits);
+  dp_air_t         air;
   dp_air_emitter_t e
       = dp_s415_emitter (code, fc, out->carrier_hz, o->ramp_hz_s, cn0,
                          DP_S415_START_DRAWN, seed + 300000u);
@@ -1604,8 +1604,7 @@ run_longdrop (const uint8_t *code, double fc, uint32_t seed, double drop_s,
               const int    off = s >= at && s - at < fade;
               blk[i]           = noi[i] + (off ? 0.0f : 1.0f) * blk[i];
             }
-          if (o->hold != LD_HOLD_SEED
-              && dp_async_dsss_receiver_get_locked (rx)
+          if (o->hold != LD_HOLD_SEED && dp_async_dsss_receiver_get_locked (rx)
               && dp_async_dsss_receiver_get_code_locked (rx)
               && (o->hold == LD_HOLD_NOW
                   || rx->run_periods >= rx->settle_periods))
@@ -1685,10 +1684,9 @@ longdrop_rows (const uint8_t *code, const ld_opt_t *o, int emit,
             if (emit)
               printf ("%.1f,%.1f,%.2f,%d,%g,%g,%u,%.1f,%.1f,%d,%d,%.4f,%.4f,"
                       "%.4f,%.4f,%.1f\n",
-                      fcs[f] / 1e9, o->esn0_db, o->after_s,
-                      o->hold, o->ramp_hz_s,
-                      o->chip_off, s, drop_s, d.carrier_hz, d.settled,
-                      d.settled ? d.outcome : -1, d.e_cut, d.e_ret,
+                      fcs[f] / 1e9, o->esn0_db, o->after_s, o->hold,
+                      o->ramp_hz_s, o->chip_off, s, drop_s, d.carrier_hz,
+                      d.settled, d.settled ? d.outcome : -1, d.e_cut, d.e_ret,
                       d.e_ret - d.e_cut, d.e_end, d.back_ms);
             if (!d.settled)
               continue;
@@ -1710,7 +1708,7 @@ main (int argc, char **argv)
 {
   int         check = 0, emit = 0, longdrop = 0;
   unsigned    shard = 0, shards = 1;
-  ld_opt_t    ld      = { 10.0, -1.0, -1.0, LD_HOLD_SEED, 0.0, 0.0, LD_TRIALS };
+  ld_opt_t    ld = { 10.0, -1.0, -1.0, LD_HOLD_SEED, 0.0, 0.0, LD_TRIALS };
   const char *tlm_dir = NULL;
   for (int i = 1; i < argc; i++)
     {
@@ -1727,7 +1725,7 @@ main (int argc, char **argv)
         ld.drop_s = strtod (argv[++i], NULL);
       else if (strcmp (argv[i], "--hold-loop") == 0 && i + 1 < argc)
         {
-          ld.hold = strcmp (argv[++i], "now") == 0       ? LD_HOLD_NOW
+          ld.hold = strcmp (argv[++i], "now") == 0     ? LD_HOLD_NOW
                     : strcmp (argv[i], "settled") == 0 ? LD_HOLD_SETTLED
                                                        : LD_HOLD_SEED;
           DP_REQUIRE (ld.hold != LD_HOLD_SEED);

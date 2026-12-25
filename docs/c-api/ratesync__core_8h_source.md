@@ -190,6 +190,7 @@ extern "C"
   int dp_ratesync_loop_configure_settle (dp_ratesync_loop_t *l, int on,
                                          size_t window);
 
+#ifndef __cplusplus
   JM_FORCEINLINE int
   dp_ratesync_loop_settle (dp_ratesync_loop_t *l, const float _Complex *y,
                            size_t n, int coasting)
@@ -214,6 +215,7 @@ extern "C"
       l->settled = 1;
     return l->settled;
   }
+#endif /* !__cplusplus */
 
   int dp_ratesync_loop_configure (dp_ratesync_loop_t *l, double bn,
                                   double zeta);

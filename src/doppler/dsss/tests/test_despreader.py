@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from doppler.dsss import Despreader
+from doppler.track.tests._mpsk_rx_harness import detect_alignment
 
 SF, SPS = 127, 8
 TSAMPS = SF * SPS
@@ -46,8 +47,8 @@ def _amb_ber(dec, truth):
     return min(err, len(dec) - err) / len(dec)
 
 
-def _amb_ber_best_shift(dec, truth, max_shift=1):
-    """Best `_amb_ber` over a small +/-max_shift bit-index offset.
+def _errors_at_detected_shift(dec, truth, settle, max_shift=1):
+    """Bit errors past ``settle``, at a detected index shift of the bits.
 
     `bits()`'s very first hard decision comes from the DLL's first
     correlation dump, whose exact timing (code-period 0 vs 1) sits on a
@@ -55,22 +56,17 @@ def _amb_ber_best_shift(dec, truth, max_shift=1):
     seeds -- sub-ULP arithmetic differences (compiler, optimization
     flags, architecture) can legitimately tip it either way, shifting
     every subsequent bit's index by one. That's not a demodulation
-    error (values past the shift still line up exactly), so tolerate a
-    whole-array index offset the same way a real bit-sync layer would,
-    rather than asserting a bit-exact index alignment through an
-    acquisition boundary.
+    error (values past the shift still line up exactly), so the shift is
+    detected, on a marker of the data by the BER meter, and may be up to
+    ``max_shift``; a refusal or a larger one fails.
     """
-    best = 1.0
-    for shift in range(-max_shift, max_shift + 1):
-        if shift >= 0:
-            a, b = dec[shift:], truth[: len(truth) - shift]
-        else:
-            a, b = dec[: len(dec) + shift], truth[-shift:]
-        n = min(len(a), len(b))
-        if n == 0:
-            continue
-        best = min(best, _amb_ber(a[:n], b[:n]))
-    return best
+    soft = dec.astype(np.complex64)
+    sent = (truth < 0).astype(np.uint8)  # +1 is BPSK's symbol 0
+    meter = detect_alignment(soft, sent, 2, settle, lag_span=32, n_marker=64)
+    assert meter is not None, "the data was not found in the bits"
+    assert abs(meter.lag) <= max_shift
+    assert meter.score(soft, lo=settle, hi=soft.size) > 100
+    return meter.errors
 
 
 def test_create_and_guard():
@@ -228,8 +224,7 @@ def test_hard_bits_periods_per_bit_1():
     hb = c.bits(_signal(code, 400, f0=4e-5, seed=17)[0])  # fresh run
     assert hb.dtype == np.uint8
     dec = 1 - 2 * hb.astype(int)  # 1 - 2b (mpsk_core.h)
-    half = len(dec) // 2
-    assert _amb_ber_best_shift(dec[half:], data[half : len(dec)]) == 0.0
+    assert _errors_at_detected_shift(dec, data, len(dec) // 2) == 0
 
 
 def test_bit_sync_recovers_data_bits():

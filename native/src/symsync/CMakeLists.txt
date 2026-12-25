@@ -31,6 +31,9 @@ target_link_libraries(test_symsync_core
     lockdet_core
     detection_core
     dp_tlm_core
+    ber_core
+    ber_meter_core
+    snr_core
     ${JM_MATH_LIBRARY})
 target_include_directories(test_symsync_core
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
@@ -48,6 +51,9 @@ target_link_libraries(bench_symsync_core
     lockdet_core
     detection_core
     dp_tlm_core
+    ber_core
+    ber_meter_core
+    snr_core
     ${JM_MATH_LIBRARY})
 target_include_directories(
   bench_symsync_core PRIVATE ${CMAKE_SOURCE_DIR}/native/inc

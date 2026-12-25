@@ -451,9 +451,11 @@ that matter here:
 
 - **`check_stimulus_sources.py`** — "stimulus and its measurement have ONE
     home, and it is the library." It forbids a private pulse, a private level
-    normalisation, or a private EVM, and names the canonical primitive for
-    each (`dp_wfm_synth_set_rrc`/`rrc_taps`; `Synth(level=, snr=, snr_mode=)`;
-    `ber_evm_db` over `ber_settle_syms`/`ber_settle_from`). Its recorded
+    normalisation, a private EVM, or an alignment chosen as the best of a
+    range of lags, and names the canonical primitive for each
+    (`dp_wfm_synth_set_rrc`/`rrc_taps`; `Synth(level=, snr=, snr_mode=)`;
+    `ber_evm_db` over `ber_settle_syms`/`ber_settle_from`; `BerMeter.align()`
+    and `dp_ber_sync()`). Its recorded
     motivation is a demo that peak-normalised an RRC stream and lost ~40x of
     loop gain with nothing pointing at the level.
 - **`check_tests_ssot.py`** — enumerates the macros and helpers the
@@ -984,7 +986,7 @@ It is not an oversight in the harness, and not a hole in the allowlist (which
 has three entries, none of them this file). It is a coverage boundary worth
 recording:
 
-- `check_stimulus_sources.py` detects three signatures — a private **pulse**,
+- `check_stimulus_sources.py` detected three signatures then — a private **pulse**,
     a **peak** level normalisation, and a private **EVM**.
 - `make_signal()` built rectangular NRZ (`np.repeat` of constellation points,
     before §8.4 converged it). There was no RRC formula, so the `pulse`

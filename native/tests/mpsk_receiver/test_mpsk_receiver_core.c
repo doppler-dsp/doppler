@@ -35,6 +35,7 @@
 #include "doppler/dp_complex.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_core.h"
 #include "doppler/mpsk_receiver/mpsk_receiver_private.h"
+#include "dp_ber_test.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_sym_test.h"
@@ -138,18 +139,11 @@ make_mpsk_sps (float _Complex *tx, int *idx, int m, double sps, size_t nsym,
   return n;
 }
 
-/* Decide the constellation index of a recovered symbol (mpsk convention). */
-static int
-decide (float _Complex y, int m, double phi0)
-{
-  double th = atan2 ((double)cimagf (y), (double)crealf (y)) - phi0;
-  long   k  = lround (th * (double)m / (2.0 * M_PI));
-  return (int)((k % m + m) % m);
-}
-
-/* Symbol error rate over a locked middle window, tolerant of the unknown
- * M-fold rotation and a small symbol lag (acquisition transient + filter
- * delay). */
+/* Symbol error rate from @p settle to the end of the record. The lag and the
+ * M-fold rotation are DETECTED, by dp_ber_sync() on a marker of the sent
+ * symbols at the front of the window, and the marker's own symbols are not
+ * scored. 1.0, with the reason printed, where nothing was measured: a record
+ * too short, a refusal, or under 200 symbols left to score. */
 /* @p settle is the symbol at which the measurement may start --
  * dp_test_settle_syms() of the two loop bandwidths in use, NOT a fraction of
  * the record. A fraction is what this used to be (`nout / 3`), and at the
@@ -158,40 +152,43 @@ decide (float _Complex y, int m, double phi0)
  * transient, scoring unsettled symbols against a steady-state threshold. */
 static double
 tail_ser (const float _Complex *out, size_t nout, const int *idx, int m,
-          double phi0, size_t settle)
+          size_t settle)
 {
-  if (settle + 400 >= nout)
-    return 1.0; /* record too short to hold a settled window */
-  size_t lo = settle, hi = nout - nout / 8;
-  double best = 1.0;
   /* +-60, not +-40: the real face's R2C halfband adds group delay of its own,
-     and one function serving both faces is the point of the fold. Widening
-     cannot manufacture a pass -- a wrong lag scores ~1-1/m with a standard
-     error under 0.01 over a settled window, so the minimum over 60*m tries
-     still sits two orders of magnitude above the 0.01 gate. */
-  for (int lag = -60; lag <= 60; lag++)
+     and one function serving both faces is the point of the fold. */
+  enum
+  {
+    SPAN = 60
+  };
+  const dp_ber_marker_t mk = { NULL, DP_BER_SYNC_SYMS, settle + SPAN, 0, 0 };
+  if (mk.t0 + mk.n + SPAN > nout)
     {
-      for (int rot = 0; rot < m; rot++)
-        {
-          int err = 0, cnt = 0;
-          for (size_t i = lo; i < hi; i++)
-            {
-              long j = (long)i + lag;
-              if (j < 0 || j >= (long)NSYM)
-                continue;
-              int d = decide (out[i], m, phi0);
-              if (((d - idx[j] - rot) % m + m) % m != 0)
-                err++;
-              cnt++;
-            }
-          if (cnt < 200)
-            continue;
-          double s = (double)err / cnt;
-          if (s < best)
-            best = s;
-        }
+      printf ("    tail_ser: %zu symbols hold no settled window\n", nout);
+      return 1.0;
     }
-  return best;
+  uint8_t *truth = (uint8_t *)malloc (NSYM);
+  if (!truth)
+    return 1.0;
+  for (size_t i = 0; i < NSYM; i++)
+    truth[i] = (uint8_t)idx[i];
+  double              ser = 1.0;
+  const dp_ber_sync_t sy
+      = dp_ber_sync (out, nout, truth, NSYM, &mk, m, SPAN, DP_BER_SYNC_PFA);
+  if (!sy.ok)
+    printf ("    tail_ser: no alignment, %.1f dB of margin\n", sy.margin_db);
+  else
+    {
+      dp_ber_t b;
+      dp_ber_init (&b, m, ULONG_MAX);
+      dp_ber_score (&b, out, settle, nout, truth, NSYM, &mk, &sy);
+      if (b.symbols >= 200)
+        ser = (double)b.errors / (double)b.symbols;
+      else
+        printf ("    tail_ser: only %lu symbols to score\n", b.symbols);
+      dp_ber_free (&b);
+    }
+  free (truth);
+  return ser;
 }
 
 /* Every construction in this file varies the same eight things and leaves the
@@ -294,7 +291,7 @@ _test_ted_choice (const float _Complex *tx, int *idx)
       dp_mpsk_receiver_state_t *rx = TED_RX (4, ted);
       DP_REQUIRE (rx != NULL);
       size_t n = dp_mpsk_receiver_steps (rx, tx, NSAMP, out, NSYM);
-      DP_CHECK (tail_ser (out, n, idx, 4, phi0_for (4), 2000) < 0.01);
+      DP_CHECK (tail_ser (out, n, idx, 4, 2000) < 0.01);
       dp_mpsk_receiver_destroy (rx);
     }
   free (out);
@@ -638,8 +635,7 @@ main (void)
         DP_CHECK (n > 0);
         DP_CHECK (dp_mpsk_receiver_get_lock (c) > 0.5);
         DP_CHECK (dp_mpsk_receiver_get_locked (c) == 1);
-        DP_CHECK (tail_ser (out, n, idx, 2, phi0_for (2),
-                            dp_test_settle_syms (0.02, 0.01))
+        DP_CHECK (tail_ser (out, n, idx, 2, dp_test_settle_syms (0.02, 0.01))
                   < 0.01);
         dp_mpsk_receiver_destroy (c);
       }
@@ -728,8 +724,7 @@ main (void)
         DP_CHECK (dp_mpsk_receiver_get_sps (rx)
                   == sps_odd); /* stored exactly */
         DP_CHECK (dp_mpsk_receiver_get_lock (rx) > 0.5);
-        DP_CHECK (tail_ser (out, k, idx, 4, phi0_for (4),
-                            dp_test_settle_syms (0.01, 0.01))
+        DP_CHECK (tail_ser (out, k, idx, 4, dp_test_settle_syms (0.01, 0.01))
                   < 0.02);
         dp_mpsk_receiver_destroy (rx);
       }
@@ -796,9 +791,9 @@ main (void)
           dp_mpsk_receiver_state_t *rx
               = RX (m, SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, bn, 0.3, 0.0);
           make_mpsk (tx, idx, m, fs[fi], 30.0, 7u + (uint32_t)(mi * 4 + fi));
-          size_t k   = dp_mpsk_receiver_steps (rx, tx, NSAMP, out, NSYM);
-          double ser = tail_ser (out, k, idx, m, phi0_for (m),
-                                 dp_test_settle_syms (0.01, bn));
+          size_t k = dp_mpsk_receiver_steps (rx, tx, NSAMP, out, NSYM);
+          double ser
+              = tail_ser (out, k, idx, m, dp_test_settle_syms (0.01, bn));
           DP_CHECK (ser < 0.01); /* clean recovery       */
           /* The lock EMA's noise-only sd is DP_CARRIER_NDA_LOCK_NORM_SD
              (0.1132) at EVERY m, so a threshold is meaningfully stated in
@@ -820,8 +815,7 @@ main (void)
     DP_CHECK (rx != NULL);
     make_mpsk (tx, idx, 4, 0.0, 30.0, 21u);
     size_t k   = dp_mpsk_receiver_steps (rx, tx, NSAMP, out, NSYM);
-    double ser = tail_ser (out, k, idx, 4, phi0_for (4),
-                           dp_test_settle_syms (0.01, 0.005));
+    double ser = tail_ser (out, k, idx, 4, dp_test_settle_syms (0.01, 0.005));
     DP_CHECK (ser < 0.02);
     dp_mpsk_receiver_destroy (rx);
   }
@@ -910,9 +904,8 @@ main (void)
     make_mpsk (tx, idx, 4, foff, 30.0, 45u);
     size_t k = dp_mpsk_receiver_steps (rx, tx, NSAMP, out, NSYM);
     DP_CHECK (dp_mpsk_receiver_get_locked (rx) == 1);
-    DP_CHECK (
-        tail_ser (out, k, idx, 4, phi0_for (4), dp_test_settle_syms (0.01, bn))
-        < 0.01);
+    DP_CHECK (tail_ser (out, k, idx, 4, dp_test_settle_syms (0.01, bn))
+              < 0.01);
 
     printf ("    freq_est across the lock edge: fwd %.6f -> %.6f   "
             "rev %.6f -> %.6f\n",
@@ -1415,8 +1408,7 @@ main (void)
                     gain[a] = dp_mpsk_receiver_get_agc_gain_db (rx);
                     nsym[a] = n;
                     /* SER 0 at every level, not merely "it ran". */
-                    DP_CHECK (tail_ser (so, n, si, 4, phi0_for (4), 400)
-                              == 0.0);
+                    DP_CHECK (tail_ser (so, n, si, 4, 400) == 0.0);
                   }
                 else
                   {
@@ -1782,7 +1774,7 @@ main (void)
               size_t k
                   = dp_mpsk_receiver_steps_real (rx, rtx, RNSAMP, rou, NSYM);
               size_t settle = dp_test_settle_syms (0.01, 0.005);
-              double ser    = tail_ser (rou, k, rid, m, phi0_for (m), settle);
+              double ser    = tail_ser (rou, k, rid, m, settle);
               DP_CHECK (ser < 0.01);
               /* The lock EMA's noise-only sd is DP_CARRIER_NDA_LOCK_NORM_SD
                  (0.1132) at every m, so state the threshold in sigmas: 0.5 is
@@ -1892,7 +1884,7 @@ main (void)
               DP_CHECK (dp_mpsk_receiver_get_locked (rx) == 1);
               DP_CHECK (dp_mpsk_receiver_get_lock (rx) > 0.65);
               DP_CHECK (dp_mpsk_receiver_get_lock_time (rx) >= 0);
-              double ser = tail_ser (rou, k, rid, 4, phi0_for (4),
+              double ser = tail_ser (rou, k, rid, 4,
                                      dp_test_settle_syms (0.01, 0.01));
               DP_CHECK (ser < 0.01);
               dp_mpsk_receiver_destroy (rx);

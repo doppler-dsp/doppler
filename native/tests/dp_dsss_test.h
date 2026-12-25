@@ -32,11 +32,6 @@
  *
  * ## What stayed behind, and why
  *
- * `_best_ber` also appears in both files and is NOT here: their lag search
- * windows differ (+-20 against +-250), and the wide one carries a paragraph
- * explaining that the asynchronous receiver's settling delay grows as Es/N0
- * falls. That is a real difference with a stated reason.
- *
  * `CODE7`, the length-7 m-sequence, stays a `static const` in each of the
  * three files that use it. Measured rather than assumed: a `static const`
  * array in a header draws `-Wunused-const-variable` from every includer that

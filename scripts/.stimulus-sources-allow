@@ -51,3 +51,21 @@ evm::src/doppler/tests/_validation_common.py::def clamp_evm_db(evm: float) -> fl
 
 evm::src/doppler/resample/tests/test_RateConverter.py::def _best_evm_db(y: np.ndarray, syms: np.ndarray) -> float: | SAFE: TRUTH-referenced and minimised over strobe alignment. Open loop the cascade's strobe phase is arbitrary, so minimising isolates the matched filter from the timing loop that does not exist yet -- the one thing ber_evm_db is built to refuse.
 evm::src/doppler/resample/tests/test_RateConverter.py::def _sweep_evm_db(sps: float, compensate: int) -> float: | SAFE: delegates to _best_evm_db above, which the gate cannot follow because that helper is itself not a sanctioned name. Same reason as its callee.
+
+# ── SAFE: a loop the `lag` marker reads that aligns nothing to its truth
+#    by counting errors ─────────────────────────────────────────────────
+# Open loop, before any timing loop, a matched front end's strobe phase is
+# arbitrary: these take the best STROBE of a noise-free record to measure
+# the filter alone. The measurement is an EVM against the filter's own
+# floor, not an error rate, and there is no receiver whose lag the meter
+# could detect.
+
+lag::native/tests/RateConverter/test_RateConverter_core.c::for (int lag = 0; lag < 140; lag++) | SAFE: open-loop EVM over the strobe alignment, noise-free; measures the matched filter, not a receiver.
+lag::native/tests/dp_mf_test.h::for (int lag = 0; lag < 140; lag++) | SAFE: open-loop EVM over the strobe alignment, noise-free; the shared copy of the measurement above.
+lag::src/doppler/ddc/tests/test_ddc.py::for lag in range(140): | SAFE: open-loop EVM over the strobe alignment, noise-free; the Python face of the measurement above.
+lag::src/doppler/resample/tests/test_RateConverter.py::for lag in range(140): | SAFE: open-loop EVM over the strobe alignment, noise-free; the Python face of the measurement above.
+lag::native/validation/wlan_tx_quality.c::for (long c = -mid + half; c + half <= mid; c++) | SAFE: no lag. c is a frequency, and the least kept is the margin under a spectral mask.
+
+# ── KNOWN VIOLATION: a best-lag error rate, recorded as debt ──────────
+
+lag::native/validation/async_dsss_pool_ghosts.c::for (int lag = -250; lag <= 250; lag++) | VIOLATION: gh_b_ber() takes the best of 501 lags with the sign folded. Moving it to dp_ber_sync() can move the counts its record publishes, so it goes with a re-measurement of them.

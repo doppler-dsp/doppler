@@ -5,7 +5,11 @@ import pytest
 
 from doppler.track import MpskReceiver
 
-from ._mpsk_rx_harness import freq_offset_inside_bw
+from ._mpsk_rx_harness import (
+    coherent_errors,
+    detect_alignment,
+    freq_offset_inside_bw,
+)
 
 PHI0 = {2: 0.0, 4: np.pi / 4, 8: 0.0}
 
@@ -54,20 +58,21 @@ def _signal(m, sps=8, foff=0.0, snr_db=30.0, nsym=5000, seed=0):
     return tx.astype(np.complex64), idx
 
 
+def _as_symbols(bits):
+    """Hard bits as the BPSK symbols they decide, 1 - 2b (mpsk_core.h)."""
+    return (1.0 - 2.0 * bits).astype(np.complex64)
+
+
 def _ser(out, idx, m):
-    """Genie SER: best over the M-fold rotation and a small symbol lag."""
-    th = np.angle(out) - PHI0[m]
-    oi = np.round(th * m / (2 * np.pi)).astype(int) % m
-    lo, hi = out.size // 3, 2 * out.size // 3
-    best = 1.0
-    for lag in range(-30, 31):
-        base = np.arange(lo, hi) + lag
-        if base.min() < 0 or base.max() >= idx.size:
-            continue
-        a, b = oi[lo:hi], idx[base]
-        for r in range(m):
-            best = min(best, float(np.mean(((a - b - r) % m) != 0)))
-    return best
+    """Symbol error rate past the first third, by the shared BER meter.
+
+    `coherent_errors` detects the lag and the rotation on a marker of the
+    symbols sent, and refuses when it cannot. A refusal fails here.
+    """
+    got = coherent_errors(out, idx, m, settle=out.size // 3)
+    assert got is not None, "the sent symbols were not found in the output"
+    errors, symbols = got
+    return errors / symbols
 
 
 @pytest.mark.parametrize("m", [2, 4, 8])
@@ -127,16 +132,9 @@ def test_bits_coherent():
     b = rx.bits(tx)
     assert b.dtype == np.uint8
     assert set(np.unique(b)).issubset({0, 1})
-    # BPSK bit == symbol index up to the 2-fold (inversion) ambiguity and a
-    # small loop/filter lag.
-    best = 1.0
-    for lag in range(-3, 4):
-        base = np.arange(500, 1500) + lag
-        if base.min() < 0 or base.max() >= idx.size:
-            continue
-        err = float(np.mean(b[500:1500] != idx[base]))
-        best = min(best, err, 1 - err)
-    assert best < 0.02
+    # BPSK bit == symbol index, up to the carrier's 2-fold ambiguity: the
+    # meter detects both the lag and the sign on a marker of the sent bits.
+    assert _ser(_as_symbols(b), idx, 2) < 0.02
 
 
 def test_rrc_pulse_recovers():
@@ -346,24 +344,24 @@ def test_bits_differential_rotation_invariant(m):
     )
     rb = rx.bits(tx)
     assert set(np.unique(rb)).issubset({0, 1})
-    best = 1.0
-    # NEGATIVE lags are in the sweep because the interpolator's rule (emit
-    # every tick, load on u(k) <= u(k-1)) made the block path emit before it
-    # loads, so the recovered stream LEADS the payload by a symbol. The
-    # sweep was range(0, 6) and could not express that, which read as a
-    # coin-flip BER rather than as an alignment miss.
-    for lag in range(-3, 6):
-        a = rb[1000 * bps : 2000 * bps]
-        b = txbits[(1000 + lag) * bps : (2000 + lag) * bps]
-        if a.size == b.size:
-            best = min(best, float(np.mean(a != b)))
+    # The bit stream is aligned as BPSK, on a marker of the sent bits. The lag
+    # may be of either sign: the interpolator emits before it loads, so the
+    # recovered stream can LEAD the payload by a symbol.
+    soft = _as_symbols(rb)
+    meter = detect_alignment(soft, txbits, 2, settle=1000 * bps)
+    assert meter is not None, "the sent bits were not found in the output"
+    assert meter.lag % bps == 0, "the bits left their symbols"
+    # Differential bits carry their own polarity, so an inversion is wrong.
+    assert np.cos(meter.phase) > 0
+    meter.score(soft, lo=1000 * bps, hi=soft.size)
+    ber = meter.errors / meter.symbols
     # 8PSK differential sits on a genuinely higher floor than the lower
     # orders: differential demapping roughly doubles the symbol-error rate
     # and 8PSK's decision margin is only +-pi/8, so what is left is the
     # carrier loop's own phase jitter. Measured 0.036 on the rebuilt engine
     # against 0.005 for BPSK/QPSK; this is a tolerance, not a pin, and it is
     # one of the numbers the cascade rebuild moved.
-    assert best < (0.02 if m < 8 else 0.05)
+    assert ber < (0.02 if m < 8 else 0.05)
 
 
 def test_block_size_invariance():

@@ -12,6 +12,7 @@
 #include "doppler/detection/detection_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/symsync/symsync_core.h"
+#include "dp_ber_test.h"
 #include "dp_rng_test.h"
 #include "dp_state_test.h"
 #include "dp_test.h"
@@ -63,35 +64,35 @@ make_signal (float _Complex *rx, int *bits, size_t nsym, double offset,
   return n;
 }
 
-/* Ambiguity- and lag-tolerant BER over a clean, fully-locked middle window
- * (avoids the acquisition transient and the low-signal tail). */
+/* BER over a clean, fully-locked middle window (it avoids the acquisition
+ * transient and the low-signal tail). The lag and the global inversion are
+ * DETECTED, by dp_ber_align_at() on a marker of the sent bits; 1.0 where it
+ * refuses. The marker's own symbols are not scored. */
 static double
 tail_ber (const float _Complex *sym, size_t nsym, const int *bits,
           size_t nbits)
 {
-  size_t lo_i = nsym / 4, hi_i = nsym - nsym / 4; /* middle half */
-  double best = 1.0;
-  for (int lag = -80; lag <= 80; lag++)
+  const size_t lo = nsym / 4, hi = nsym - nsym / 4; /* middle half */
+  uint8_t     *truth = (uint8_t *)malloc (nbits);
+  if (!truth)
+    return 1.0;
+  for (size_t i = 0; i < nbits; i++)
+    truth[i] = bits[i] > 0 ? 0u : 1u; /* +1 is BPSK's symbol 0 */
+  double              ber = 1.0;
+  dp_ber_marker_t     mk;
+  const dp_ber_sync_t sy
+      = dp_ber_align_at (sym, nsym, truth, nbits, lo, 0, 80, 1, &mk, NULL);
+  if (sy.ok)
     {
-      int err = 0, cnt = 0;
-      for (size_t i = lo_i; i < hi_i; i++)
-        {
-          long j = (long)i + lag;
-          if (j < 0 || j >= (long)nbits)
-            continue;
-          int dec = (crealf (sym[i]) >= 0.0f) ? 1 : -1;
-          err += (dec != bits[j]);
-          cnt++;
-        }
-      if (cnt < 100)
-        continue;
-      double b = (double)err / cnt;
-      if (b > 0.5)
-        b = 1.0 - b; /* global inversion is don't-care */
-      if (b < best)
-        best = b;
+      dp_ber_t b;
+      dp_ber_init (&b, 2, ULONG_MAX);
+      dp_ber_score (&b, sym, lo, hi, truth, nbits, &mk, &sy);
+      if (b.symbols >= 100)
+        ber = (double)b.errors / (double)b.symbols;
+      dp_ber_free (&b);
     }
-  return best;
+  free (truth);
+  return ber;
 }
 
 int

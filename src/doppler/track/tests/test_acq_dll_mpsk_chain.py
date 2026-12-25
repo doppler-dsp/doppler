@@ -32,6 +32,8 @@ from doppler.resample import RateConverter
 from doppler.track import Dll, MpskReceiver
 from doppler.wfm import Gold
 
+from ._mpsk_rx_harness import coherent_errors
+
 SF = 1023  # CCSDS 415.0-G-1 command-link Gold code period
 CHIP_RATE = 3.0e6  # Hz
 SYM_RATE = 2100.0  # Hz -- chips/symbol = 1428.6, non-integer (asynchronous)
@@ -95,21 +97,14 @@ def _acquire(x):
     return None, None, acq
 
 
-def _decode_ber(syms, data, data_start):
-    bits = np.where(syms.real > 0, 1.0, -1.0)
-    lo, hi = len(bits) // 3, 2 * len(bits) // 3
-    best_ber = 1.0
-    for lag in range(-100, 101):
-        ti = data_start + lag + np.arange(lo, hi)
-        if ti.min() < 0 or ti.max() >= len(data):
-            continue
-        truth = data[ti]
-        best_ber = min(
-            best_ber,
-            float(np.mean(bits[lo:hi] != truth)),
-            float(np.mean(bits[lo:hi] != -truth)),
-        )
-    return best_ber
+def _decode_errors(syms, data, data_start):
+    """`(errors, symbols)` past the first third, or `None` when refused.
+
+    The shared meter detects the lag, within 100 symbols of where the
+    hand-over says the data starts, and the sign.
+    """
+    sent = (data[data_start:] < 0).astype(np.uint8)  # +1 is symbol 0
+    return coherent_errors(syms, sent, 2, len(syms) // 3, lag_span=100)
 
 
 def _chain(x, s0, chip_phase, doppler_hz_est, resample: bool):
@@ -177,8 +172,10 @@ def test_resampled_chain_decodes():
     x, data = _make_signal(n_sym=1500, seed=6)
     s0, chip_phase, doppler_hz_est, data_start = _handoff(x)
     rx, syms = _chain(x, s0, chip_phase, doppler_hz_est, resample=True)
-    ber = _decode_ber(syms, data, data_start)
-    assert ber < 0.01, f"expected the resampled chain to decode (ber={ber})"
+    got = _decode_errors(syms, data, data_start)
+    assert got is not None, "the data was not found in the symbols"
+    errors, symbols = got
+    assert errors < 0.01 * symbols, f"{errors} errors in {symbols} symbols"
     assert rx.locked == 1, "MpskReceiver never declared carrier lock"
 
 
@@ -190,8 +187,11 @@ def test_unresampled_chain_fails():
     x, data = _make_signal(n_sym=1500, seed=6)
     s0, chip_phase, doppler_hz_est, data_start = _handoff(x)
     _rx, syms = _chain(x, s0, chip_phase, doppler_hz_est, resample=False)
-    ber = _decode_ber(syms, data, data_start)
-    assert ber > 0.3, (
-        f"expected the un-resampled direct-wiring to fail to decode "
-        f"(near-chance BER) at segments={K}; got ber={ber:.4f}"
+    # As many symbols as the chain that decodes, so the refusal below is
+    # the meter's answer about them and not a record too short to judge.
+    assert len(syms) > 1000
+    got = _decode_errors(syms, data, data_start)
+    assert got is None, (
+        f"expected the un-resampled direct wiring to fail to decode at "
+        f"segments={K}, but the data was found: (errors, symbols) = {got}"
     )

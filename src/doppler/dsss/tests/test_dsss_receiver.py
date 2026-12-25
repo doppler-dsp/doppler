@@ -16,6 +16,7 @@ import numpy as np
 import pytest
 
 from doppler.dsss import DsssReceiver
+from doppler.track.tests._mpsk_rx_harness import coherent_errors
 from doppler.wfm import Gold
 
 SF = 1023
@@ -119,20 +120,12 @@ def test_acquires_and_decodes():
     assert len(syms) > 100
     assert rx.cn0_dbhz_est > 0.0
 
-    bits = np.where(syms.real > 0, 1.0, -1.0)
-    lo, hi = len(bits) // 2, len(bits)
-    best_ber = 1.0
-    for lag in range(-100, 101):
-        ti = lag + np.arange(lo, hi)
-        if ti.min() < 0 or ti.max() >= len(data):
-            continue
-        truth = data[ti]
-        best_ber = min(
-            best_ber,
-            float(np.mean(bits[lo:hi] != truth)),
-            float(np.mean(bits[lo:hi] != -truth)),
-        )
-    assert best_ber < 0.01, f"expected a clean decode, got ber={best_ber}"
+    # The meter detects the lag and the sign; None is a refusal.
+    sent = (data < 0).astype(np.uint8)  # +1 is BPSK's symbol 0
+    got = coherent_errors(syms, sent, 2, len(syms) // 2, lag_span=100)
+    assert got is not None, "the data was not found in the symbols"
+    errors, symbols = got
+    assert errors < 0.01 * symbols, f"{errors} errors in {symbols} symbols"
 
 
 def test_reset_returns_to_searching():

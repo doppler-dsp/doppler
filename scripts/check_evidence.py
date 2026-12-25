@@ -1,30 +1,42 @@
 #!/usr/bin/env python3
-"""Refuse a new saved run under ``docs/design/*-measurements/``.
+"""Refuse a new saved run in a ``*-measurements/`` folder under ``docs/``.
 
 Evidence is a committed command, its seeds, and a claim it can turn red
 (docs/dev/contributing/adding-algorithms.md, "Four places evidence lives").
 A folder of one commit's output is none of them: nothing goes red when the
 library stops printing it (doppler#4112).
 
-A file under ``docs/design/<page>-measurements/`` is accepted when
+A file under ``docs/**/<page>-measurements/`` is accepted when
 
-- a script **in its own folder** is run by the Makefile as
-  ``<script> measure``, which takes the data again, and as
-  ``<script> --check`` in ``DOCS_CHECK_PRE_CMDS``, which ``make lint`` runs;
-  or
+- it is a script the Makefile runs both ways: ``<script> measure`` in a
+  recipe, which takes the data again, and ``<script> --check`` in
+  ``DOCS_CHECK_PRE_CMDS``, which ``make lint`` runs; or
+- such a script **in its own folder** names it, in a string of its code; or
 - it is listed in ``scripts/.measurement-files``, the files there before the
   rule. The list only shrinks: an entry the merge base did not have fails,
   and so does an entry whose file is gone.
 
+**Run** means that the command starts the line, as
+``$(UV) run python <script> measure``. An ``echo`` of it is not a run, nor
+is one behind a ``#``, a check whose failure make ignores (``-``), or one
+with more after ``--check`` (``|| true``).
+
+**Named** means a string that is the file's name, or a path that ends in it.
+A name in a comment or a sentence does not count, and neither does one put
+together at run time: such a script lists its files.
+
 Its own folder and not one above, because a run folder dropped beside a
-record script is exactly what the rule refuses. The gate reads what the
-Makefile runs, not what a script does: that ``measure`` really takes the
-data again is for the reviewer.
+record script is exactly what the rule refuses.
+
+What it cannot see is for the reviewer: that ``measure`` really takes the
+data again and writes the files it names, that a listed file was not replaced
+by a new run's output, and a run saved in a folder of another name.
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import posixpath
 import re
 import subprocess
@@ -37,7 +49,9 @@ ROOT = Path(__file__).resolve().parent.parent
 LIST = "scripts/.measurement-files"
 SELF = "scripts/check_evidence.py"
 CHECKS = "DOCS_CHECK_PRE_CMDS"
-FOLDER = re.compile(r"^docs/design/[^/]+-measurements/")
+FOLDER = re.compile(r"^docs/(?:[^/]+/)*[^/]+-measurements/")
+#: A command that runs a script of such a folder, from the start of a line.
+RUN = r"(?:(?:\$\(UV\)|uv) run )?python3? +(docs/\S+-measurements/\S+\.py)"
 
 
 def entries(text: str) -> list[str]:
@@ -49,7 +63,7 @@ def entries(text: str) -> list[str]:
 def committed(root: Path) -> set[str]:
     """Every measurement file git tracks or would add."""
     out = subprocess.run(
-        ["git", "ls-files", "-z", "-co", "--exclude-standard", "docs/design"],
+        ["git", "ls-files", "-z", "-co", "--exclude-standard", "docs"],
         cwd=root,
         capture_output=True,
         encoding="utf-8",
@@ -62,34 +76,55 @@ def committed(root: Path) -> set[str]:
     }
 
 
-def kept_folders(makefile: str) -> set[str]:
-    """Folders with a script the Makefile both measures and checks with.
+def run_scripts(makefile: str) -> set[str]:
+    """The scripts the Makefile both measures and checks with.
 
     >>> mk = '''
     ... define DOCS_CHECK_PRE_CMDS
-    ... python docs/design/a-measurements/r.py --check
+    ... $(UV) run python docs/design/a-measurements/r.py --check
     ... endef
     ... a:
-    ... \\tpython docs/design/a-measurements/r.py \\\\
+    ... \\t@$(UV) run python docs/design/a-measurements/r.py \\\\
     ... \\t    measure
     ... '''
-    >>> kept_folders(mk)
-    {'docs/design/a-measurements'}
-    >>> kept_folders(mk.replace("measure\\n", "--write\\n"))
+    >>> run_scripts(mk)
+    {'docs/design/a-measurements/r.py'}
+    >>> run_scripts(mk.replace("measure\\n", "--write\\n"))
+    set()
+    >>> run_scripts(mk.replace("@$(UV)", "@echo $(UV)"))
     set()
     """
-    text = "\n".join(
-        line
-        for line in re.sub(r"\\\n\s*", " ", makefile).splitlines()
-        if not line.lstrip("\t @-").startswith("#")
-    )
+    text = re.sub(r"\\\n\s*", " ", makefile)
     block = re.search(rf"^define {CHECKS}$(.*?)^endef$", text, re.M | re.S)
-    script = r"(docs/design/[^/\s]+-measurements/\S+)"
-    checked = set(
-        re.findall(rf"{script} +--check\b", block[1] if block else "")
-    )
-    measured = set(re.findall(rf"^\t.*?{script} +measure\b", text, re.M))
-    return {posixpath.dirname(path) for path in checked & measured}
+    checks = block[1] if block else ""
+    checked = re.findall(rf"^[ \t]*[@+]*{RUN} +--check[ \t]*$", checks, re.M)
+    measured = re.findall(rf"^\t[@+]*{RUN} +measure(?!\S)", text, re.M)
+    return set(checked) & set(measured)
+
+
+def names(source: str) -> set[str]:
+    """The file names in a script's strings.
+
+    >>> sorted(names("# a.csv\\nx = D / 'b.csv', 'out/c.csv', 'not d.csv'"))
+    ['b.csv', 'c.csv', 'not d.csv']
+    """
+    return {
+        node.value.rpartition("/")[2]
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Constant) and isinstance(node.value, str)
+    }
+
+
+def accounted(root: Path, makefile: str) -> set[str]:
+    """Every path a script the Makefile runs answers for, itself included."""
+    out = set()
+    for script in run_scripts(makefile):
+        path = root / script
+        if path.is_file():
+            folder = posixpath.dirname(script)
+            found = names(path.read_text(encoding="utf-8"))
+            out |= {script} | {f"{folder}/{name}" for name in found}
+    return out
 
 
 def main() -> int:
@@ -119,12 +154,8 @@ def main() -> int:
         return 1
 
     files = committed(root)
-    kept = kept_folders((root / "Makefile").read_text(encoding="utf-8"))
-    new = sorted(
-        path
-        for path in files - set(listed)
-        if posixpath.dirname(path) not in kept
-    )
+    makefile = (root / "Makefile").read_text(encoding="utf-8")
+    new = sorted(files - set(listed) - accounted(root, makefile))
     problems = [
         f"{LIST}: {path} was ADDED -- the list may only shrink"
         for path in added
@@ -134,8 +165,8 @@ def main() -> int:
         for path in sorted(set(listed) - files)
     ]
     problems += [
-        f"{path}: saved output with no make target that both takes it "
-        "again and checks it"
+        f"{path}: saved output, and no script beside it that make both "
+        "measures and checks with names it"
         for path in new
     ]
     if problems:

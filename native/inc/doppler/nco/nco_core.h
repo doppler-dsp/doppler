@@ -568,7 +568,7 @@ dp_nco_add_ovf_ (uint32_t a, uint32_t b, uint32_t *res)
    * Single-sample form, suitable for inlining into another module's own
    * per-sample loop (e.g. a code-tracking loop's phase steer) with zero
    * call overhead -- the canonical primitive every batch stepper below
-   * and every OTHER module embedding an dp_nco_state_t by value should
+   * and every OTHER module embedding a dp_nco_state_t by value should
    * compose, rather than reimplementing this advance inline (see
    * dp_nco_norm_fold_()'s own doc comment on why duplicated copies of
    * this exact class of arithmetic have already drifted once).

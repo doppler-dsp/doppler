@@ -1003,7 +1003,7 @@ target_include_directories(test_tlm_bound_real
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc)
 add_test(NAME test_tlm_bound_real COMMAND test_tlm_bound_real)
 
-# The detection module's free functions (marcum_q, det_* sizing) live in
+# The detection module's free functions (marcum_q, dp_det_* sizing) live in
 # module-level TUs, so jm emits no C test target for them — register the
 # module-level test here (per-object tests are jm-generated in their own
 # component CMakeLists).

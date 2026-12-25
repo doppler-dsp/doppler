@@ -14,6 +14,10 @@ dp_foo_destroy(h);                           /* free                 */
 The master include is `doppler.h`; it pulls in every public header.
 Individual headers live under `native/inc/<module>/`.
 
+Every public name starts with `dp_` or `DP_`. A program written for 0.93.0 or
+earlier, when many did not, moves with one script:
+[Moving to the Prefixed C Names](../guide/c-names.md).
+
 Looking for the Python API instead? See the
 [**Python API Reference**](../api/index.md) — C symbol names don't map
 1:1 to Python class names (e.g. `symsync_create`/`symsync_step` here vs.

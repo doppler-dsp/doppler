@@ -9,7 +9,7 @@
  * caller cannot pair the wrong two.
  *
  * **It is not a second implementation.** Every function here calls the
- * matching `rs_*` kernel. Two Reed-Solomon implementations for one code
+ * matching `dp_rs_*` kernel. Two Reed-Solomon implementations for one code
  * family is how a root offset or a basis convention comes to differ between
  * them — and both of those are invisible to a round trip, because a matched
  * decoder inverts whatever the encoder did.

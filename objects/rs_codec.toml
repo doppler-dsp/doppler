@@ -10,7 +10,7 @@
 # the field, the tables, the encoder, the syndromes and the
 # Berlekamp-Massey / Chien / Forney decoder, for any RS code — and this owns
 # the object built over one. It is NOT a second implementation; every method
-# here calls the matching `rs_*` kernel.
+# here calls the matching `dp_rs_*` kernel.
 #
 # ## Why the component is not called `rs`
 #

@@ -680,7 +680,7 @@ def build(write: bool = True) -> Report:
     R.md()
     R.md(
         "CCSDS 131.0-B's TM channel coding as a CONFIGURATION: the inner "
-        "code is a `dp_conv_code_t`, the outer code an `dp_rs_code_t`, and "
+        "code is a `dp_conv_code_t`, the outer code a `dp_rs_code_t`, and "
         "neither "
         "`conv` nor `rs` knows what CCSDS is. What this component owns is "
         "everything the standard adds around them — the sync marker, the "

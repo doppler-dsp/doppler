@@ -4,7 +4,7 @@
  *
  * One definition per enum: the `[[enum]]` manifest order IS the C int,
  * append-only. Each table carries an `SSOT:` annotation naming the
- * `[[enum]]` in just-makeit.toml that owns its contents, the `N_*` macro
+ * `[[enum]]` in just-makeit.toml that owns its contents, the `DP_N_*` macro
  * that sizes it, and the C enum that pins its indices where one exists.
  * `make lint-wfm-enum-tables` reads those annotations and holds all four to
  * each other, so the single-source-of-truth claim is a gate rather than a

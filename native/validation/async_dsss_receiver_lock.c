@@ -1981,7 +1981,7 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
               }
             /* How often one decision of the three loops' locks misses, from
                the flag's first rise: a decision is the value it holds
-               changing. What ASYNC_DSSS_RX_*_LOCK_MISS were read from. */
+               changing. What DP_ASYNC_DSSS_RX_*_LOCK_MISS were read from. */
             const double val[3]
                 = { tr ? rx->dll->lock_stat : 0.0, tr ? rx->car.lock : 0.0,
                     tr ? rx->rx->l.timing.lock_stat : 0.0 };

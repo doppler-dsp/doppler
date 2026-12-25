@@ -433,7 +433,7 @@ dp_frame_check (dp_frame_state_t *state, const uint8_t *rx_bits,
 /* ── naming a description's fields ───────────────────────────────────────
  *
  * The Python-facing half of the by-name builder. Each of these delegates to
- * the wfm_frame_* entry point that owns the rule -- the name lookup, the
+ * the dp_wfm_frame_* entry point that owns the rule -- the name lookup, the
  * cover resolution, the derived-producer wiring -- so this layer adds the
  * object's own guard (a built frame is frozen) and the STORAGE, and no
  * arithmetic of its own.

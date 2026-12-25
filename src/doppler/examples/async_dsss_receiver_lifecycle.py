@@ -184,7 +184,7 @@ from doppler.dsss import Ccsds415Receiver
 from doppler.telemetry import MemoryCapture, Telemetry
 from doppler.wfm import SampleClock
 
-#: ``rx.state``'s values: the receiver's ``ASYNC_DSSS_RX_*`` lifecycle
+#: ``rx.state``'s values: the receiver's ``DP_ASYNC_DSSS_RX_*`` lifecycle
 #: states. The receiver names its current state as ``lifecycle``; this table
 #: decodes the integers its telemetry carries, and
 #: :func:`receive` checks it against ``lifecycle`` after every push.

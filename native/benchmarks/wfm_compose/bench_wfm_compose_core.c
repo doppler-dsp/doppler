@@ -34,7 +34,7 @@
 #include "doppler/dp_complex.h"
 #include "doppler/wfm/wfm_compose.h"
 #include "doppler/wfm/wfm_defaults.h" /* DP_WFM_SOURCE_DEFAULTS */
-#include "doppler/wlan/wlan_core.h"   /* WLAN_*_AUTO: the ofdm rows' pair */
+#include "doppler/wlan/wlan_core.h"   /* DP_WLAN_*_AUTO: the ofdm rows' pair */
 #include "dp_bench.h"
 #include <stdio.h>
 #include <stdlib.h>

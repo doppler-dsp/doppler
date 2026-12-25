@@ -646,46 +646,28 @@ then fixes it in its own small PR.
 
 ### 6.6 Namespacing: `dp_` everywhere a C caller can collide
 
-**Functions are clean; the headers are not.** Every exported symbol in
-`build/libdoppler.a` and `libdoppler_stream.a` starts with `dp_` (1,772
-symbols, 0 without it). But a C caller shares more than the linker's
-namespace: types, struct tags, macros and enum constants are in the
-preprocessor's and compiler's, and those collide too. Counted on
-2026-10-31 over the public headers in `native/inc/doppler/` (excluding
-`pocketfft/`) with grep:
+A C caller shares more than the linker's namespace with the library: types,
+struct tags, macros and enum constants are the compiler's, and those collide
+too. So every one of doppler's in a public header starts with `dp_` or `DP_`,
+as every exported symbol does. An author's names follow the same rule: a
+state blob's constants are `DP_<OBJ>_STATE_MAGIC` and `DP_<OBJ>_STATE_VERSION`
+([State Serialization](state-serialization.md)).
 
-| kind                              | without `dp_` / `DP_` | the largest families                                                           |
-| --------------------------------- | --------------------- | ------------------------------------------------------------------------------ |
-| typedef names                     | 103                   | `wfm_*` 43, `ccsds_*` 8, `acq_*` 6, `det_*` 4                                  |
-| macros (excluding include guards) | 297                   | `<OBJ>_STATE_MAGIC`/`_VERSION` 132, `WFM_*` 28, `ASYNC_DSSS_*` 26, `MPSK_*` 12 |
-| enum constants                    | 150                   | `WFM_*` 103, `RC_*` 6, `ASYNC_*` 5                                             |
+`make namespace-check` holds it (#4099): it parses every installed header and
+refuses a name without the prefix. A program written against the older names
+moves with one script
+([Moving to the Prefixed C Names](../guide/c-names.md)).
 
-Some are generic enough to collide with a caller's own code today:
-`DP_N_TYPES`, `DP_N_STYPES`, `DP_N_STAGE_KINDS`, `DP_RC_MAX_STAGES`, and struct tags
-such as `struct dp_wfm_compose_state`.
-
-**Where they come from.** None are generated: jm names the types it
-generates from the object's C prefix (`dp_fir_state_t`), and calls an
-author's `DP_FIR_STATE_MAGIC` the author's own. The 132 serialization macros
-follow a documented convention: `CLAUDE.md` and
-[State Serialization](state-serialization.md) both prescribe
-`<OBJ>_STATE_MAGIC`. The proposal is to fix the convention where it is
-defined, as `DP_<OBJ>_STATE_MAGIC`, and to rename the rest.
-
-**Not defects:**
+**What keeps its name:**
 
 - `dp_complex.h`'s `complex`, `I`, `creal`, `conj` and the like restore
     C99's own names on the Windows UCRT path, under `_WIN32`.
-- `WIN32_LEAN_AND_MEAN`, `PY_SSIZE_T_CLEAN`, `M_PI`, `MAP_ANONYMOUS` and
-    `SYS_memfd_create` are platform switches and fallbacks. They are listed
-    by name, with a reason, rather than renamed.
+- `WIN32_LEAN_AND_MEAN`, `_WIN32_WINNT`, `M_PI`, `MAP_ANONYMOUS` and
+    `SYS_memfd_create` are platform switches and fallbacks.
+- just-makeit's `jm_` and `JM_` names, in the files it writes, and the
+    include guards `DOPPLER_H` and `DOPPLER_CLIB_COMMON_H`.
 
-**The proposed gate.** A header lint would fail on any public typedef,
-struct or enum tag, enum constant or macro not starting with `dp_`/`DP_`,
-or the include-guard pattern, with today's names on a shrink-only list that
-the renames drain. Shipping the renames in the same breaking release as the
-moves in §6.3 would let callers change their includes and names once.
-Proposal; #2753 decides it with the tree.
+The gate's `KEPT` table lists each with its reason.
 
 ## 7. See also
 

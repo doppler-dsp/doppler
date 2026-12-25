@@ -266,7 +266,7 @@ The worst distance from the exact product, for unit samples, over four frequenci
 
 ### 2.12 Not reachable from Python
 
-The bindings expose `steps`/`steps_ctrl`/`mix_down` and the properties, but the **entire inline composition API** — `dp_lo_init`, `dp_lo_step`, `dp_lo_step_ctrl` and the `dp_lo_sin_lut` extern — has no binding at all. That is by design (they exist so C can embed an `dp_lo_state_t` by value with zero call overhead), but it means the control port a tracking loop actually uses is C-only, and until this audit added §16/§17/§21 it had no test on either side. The LUT is the one exception: 2.3 reads all 65536 entries through `steps`, so it needed no binding to be characterised.
+The bindings expose `steps`/`steps_ctrl`/`mix_down` and the properties, but the **entire inline composition API** — `dp_lo_init`, `dp_lo_step`, `dp_lo_step_ctrl` and the `dp_lo_sin_lut` extern — has no binding at all. That is by design (they exist so C can embed a `dp_lo_state_t` by value with zero call overhead), but it means the control port a tracking loop actually uses is C-only, and until this audit added §16/§17/§21 it had no test on either side. The LUT is the one exception: 2.3 reads all 65536 entries through `steps`, so it needed no binding to be characterised.
 
 ## 3. Review — findings
 

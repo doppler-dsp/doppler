@@ -282,8 +282,8 @@ int dp_doppler_channel_set_state(dp_doppler_channel_state_t *state, const void *
 /**
  * @brief Upper bound on the output of one execute() call.
  *
- * Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples — see that
- * macro for why the bound cannot depend on the actual input length.  The
+ * Assumes an input of at most `DP_DOPPLER_CHANNEL_MAX_BLOCK` samples — see
+ * that macro for why the bound cannot depend on the actual input length.  The
  * bound uses the smallest time-base scale over the next block, so with a
  * ramp it changes from call to call; re-query it before each call.
  *
@@ -467,9 +467,9 @@ double dp_doppler_channel_get_offset_hz(const dp_doppler_channel_state_t *state)
  *
  * Constant, and in addition to the dilation: output `k` at receive time
  * `t = k/fs` carries the input at `t + excess(t) - delay/fs`
- * (dp_doppler_channel_excess()). Input and receive samples differ by the ppm of
- * Doppler, so the unit is either to that precision. dp_resamp_get_delay() for
- * the derivation.
+ * (dp_doppler_channel_excess()). Input and receive samples differ by the ppm
+ * of Doppler, so the unit is either to that precision. dp_resamp_get_delay()
+ * for the derivation.
  *
  * @code
  * >>> from doppler.impairment import DopplerChannel

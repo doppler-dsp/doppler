@@ -121,8 +121,8 @@ static const char *const DP_DOPPLER_LIFETIME_NAMES[]
 /* SSOT: enum=seed_advance, cenum=doppler/wfm/wfm_compose.h:dp_wfm_seed_advance_t */
 static const char *const DP_SEED_ADVANCE_NAMES[] = { "none", "noise", "all" };
 
-/* Ordered to match dp_wfm_segment_t.gap_noise, which is a plain int whose value
-   IS this index -- there is no enumerator for the gate to cross-check.
+/* Ordered to match dp_wfm_segment_t.gap_noise, which is a plain int whose
+   value IS this index -- there is no enumerator for the gate to cross-check.
    SSOT: enum=gap_noise */
 static const char *const DP_GAP_NOISE_NAMES[] = { "auto", "off" };
 

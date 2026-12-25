@@ -1546,7 +1546,8 @@ def section_object() -> None:
             ],
             [
                 "a new receiver's search asks for four threads "
-                "(`DP_ASYNC_DSSS_RX_SEARCH_THREADS`), or the online cores when "
+                "(`DP_ASYNC_DSSS_RX_SEARCH_THREADS`), or the online cores "
+                "when "
                 "there are fewer, and starts none before its first steps() "
                 "call; the symbols are the same at any count (section 4)",
                 "`_test_search_threads_default`, "
@@ -1846,7 +1847,8 @@ def characterise(
             f"up to {max(kept):.0f} Hz. Where the searching path's pull-in "
             f"ends is #2409's question. The harness keeps one floor: inside "
             f"{pullin:.0f} Hz, the pre-despread loop's reliable pull-in "
-            f"(twice `DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`), the hand-over cannot "
+            f"(twice `DP_ASYNC_DSSS_RX_CARRIER_PULLIN_HZ`), the hand-over "
+            f"cannot "
             f"be why "
             f"a burst did not settle, and none did "
             f"({sum(int(r['unsettled_inside']) for r in ber)})."

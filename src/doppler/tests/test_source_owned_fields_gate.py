@@ -1,8 +1,9 @@
 """The owned-Field gate, exercised over a seeded tree.
 
 `scripts/check_source_owned_fields.py` holds four hand-written sites to the
-`dp_wfm_seq_t` members of `dp_wfm_source_t`: a new Field must be mentioned at each
-(copied, freed or dropped), so it cannot be missed in a fourth file the way
+`dp_wfm_seq_t` members of `dp_wfm_source_t`: a new Field must be mentioned at
+each (copied, freed or dropped), so it cannot be missed in a fourth file the
+way
 `mac_header` was missed by the Plan. The cases seed a fake tree, so the gate
 is tested without breaking the real one, and each asserts the gate goes RED.
 """

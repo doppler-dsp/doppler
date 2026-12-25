@@ -1,8 +1,8 @@
 """A generated Field reads back as the bits it renders (doppler#3192).
 
-A ``dp_wfm_seq_t`` is a literal or a generator's description (PN, Gold, dotted);
-a scene spells the second as ``"pn:800:15"``. ``Composer.segments`` used to
-read such a field as ``None``, so a scene that used one could not be
+A ``dp_wfm_seq_t`` is a literal or a generator's description (PN, Gold,
+dotted); a scene spells the second as ``"pn:800:15"``. ``Composer.segments``
+used to read such a field as ``None``, so a scene that used one could not be
 recomposed from what it reads back. The five sequence fields' Python read
 now goes through ``dp_wfm_source_<field>_bits`` (jm's ``get_fn`` on a bytes
 field), which renders the description through ``dp_wfm_seq_bits``; the

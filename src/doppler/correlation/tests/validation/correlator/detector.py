@@ -648,7 +648,8 @@ def review(d: Data) -> None:
         "noise_modes_unexercised",
         "FIXED",
         "**Three of the four noise modes were exercised by nothing.** "
-        "`DP_DET_NOISE_MEDIAN`, `DP_DET_NOISE_MIN` and `DP_DET_NOISE_MAX` had zero "
+        "`DP_DET_NOISE_MEDIAN`, `DP_DET_NOISE_MIN` and `DP_DET_NOISE_MAX` had "
+        "zero "
         "mentions in the C test (then `test_detector2d_core.c`) and zero in "
         "`test_detector2d.py`; only the mean was ever selected. "
         "`noise_est` is the denominator of every decision this object "

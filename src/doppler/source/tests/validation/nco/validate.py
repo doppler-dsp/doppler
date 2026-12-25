@@ -95,7 +95,8 @@ class Data:
 CLAIM_MAP: list[tuple[str, str, str]] = [
     (
         "C1",
-        "dp_nco_phase_units is the ONLY double->integer conversion in the family",
+        "dp_nco_phase_units is the ONLY double->integer conversion in the "
+        "family",
         "§12, + the `phase-conversion sites` lint gate",
     ),
     (
@@ -660,7 +661,8 @@ def characterise() -> Data:
     R.md()
     R.md(
         "*(section 11)* The bindings expose the batch `steps_u32*` forms but "
-        "not the single-sample `dp_nco_step_u32*` primitives, so the claim that "
+        "not the single-sample `dp_nco_step_u32*` primitives, so the claim "
+        "that "
         "each batch stepper is exactly a loop over its single-sample "
         "counterpart cannot be checked here. It remains "
         "`test_nco_core.c`'s alone — reported, not silently skipped."
@@ -777,7 +779,8 @@ def review(d: Data) -> None:
         f"and truncating it to 0 IS the law this object already documents — "
         f"at most one step low, never high. It is the bottom of the range "
         f"behaving exactly like the rest of it. NaN and +-inf reach the same "
-        f"0 by the conversion's deliberate totality: dp_nco_phase_units rejects "
+        f"0 by the conversion's deliberate totality: dp_nco_phase_units "
+        f"rejects "
         f"them with a negated comparison rather than passing them to the "
         f"cast, so every input has a defined answer and no caller has to "
         f"pre-validate. Grouping a representable-but-tiny rate with a "

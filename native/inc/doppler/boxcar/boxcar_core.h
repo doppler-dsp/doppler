@@ -15,8 +15,8 @@
  * The delay ring is a **fixed in-struct array** (`DP_BOXCAR_MAX_LEN`), so the
  * state is pointer-free POD: it embeds by value into a composing object (a
  * carrier loop's I/Q arm, a smoother ahead of a detector) and serializes as a
- * whole-struct snapshot. A window longer than `DP_BOXCAR_MAX_LEN` is rejected at
- * create/init time. (A bounded window sum also stays numerically clean —
+ * whole-struct snapshot. A window longer than `DP_BOXCAR_MAX_LEN` is rejected
+ * at create/init time. (A bounded window sum also stays numerically clean —
  * unlike a never-reset CIC integrator-comb, whose integrator drifts in float.)
  *
  * Until the ring fills (the first `len-1` samples after a reset) the ring
@@ -102,8 +102,8 @@ extern "C"
    *        index inside it.
    *
    * dp_boxcar_step() writes `ring[pos]` BEFORE it wraps `pos`, so a `pos`
-   * at or past `DP_BOXCAR_MAX_LEN` writes past the struct, and a `len` above it
-   * lets `pos` walk there (#2142). set_state, and any composition that
+   * at or past `DP_BOXCAR_MAX_LEN` writes past the struct, and a `len` above
+   * it lets `pos` walk there (#2142). set_state, and any composition that
    * embeds a boxcar by value, refuses a snapshot this rejects.
    *
    * The all-zero state (`len == 0`, `pos == 0`) passes: an embedding holds

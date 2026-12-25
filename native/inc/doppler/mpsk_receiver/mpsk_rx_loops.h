@@ -21,9 +21,9 @@
  * `Ddcr` (real input, halfband R2C front end); both call the same
  * dp_mpsk_rx_take_output() on every output their front end emits, so the loops
  * are one implementation rather than two peers that can drift apart. The
- * timing half is literally RateSync's — @ref dp_ratesync_loop_t, embedded here —
- * so a fix to the TED or its normaliser reaches RateSync and both receivers at
- * once.
+ * timing half is literally RateSync's — @ref dp_ratesync_loop_t, embedded here
+ * — so a fix to the TED or its normaliser reaches RateSync and both receivers
+ * at once.
  *
  * ## One discriminator, on the symbol strobe
  *
@@ -188,7 +188,8 @@ extern "C"
 /* Default matched-filter bank arms — the timing resolution is 1/this of an
  * output period. What a composing C caller (the DSSS receivers) passes when it
  * has no reason to want anything else. It is NOT the MpskReceiver default:
- * that is `num_phases = 0`, which derives DP_MPSK_RX_NUM_PHASES_DEFAULT (64). */
+ * that is `num_phases = 0`, which derives DP_MPSK_RX_NUM_PHASES_DEFAULT (64).
+ * */
 /** Bank arms the composed C callers (async DSSS receiver, tests, validation
  *  harnesses) pass explicitly: 1024. */
 #define DP_MPSK_RX_NUM_PHASES 1024u
@@ -310,9 +311,10 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
 
 /** @brief AGC bandwidth ratio, derived: 20x slower than the slowest loop it
  * feeds. The RATIO is the part that is not negotiable (see the block above);
- * the value is `DP_MPSK_RX_AGC_BW_RATIO`, and it is a parameter only because the
- * right separation depends on how fast the channel's LEVEL moves against its
- * phase and timing. Zero asks for the default rather than being rejected. */
+ * the value is `DP_MPSK_RX_AGC_BW_RATIO`, and it is a parameter only because
+ * the right separation depends on how fast the channel's LEVEL moves against
+ * its phase and timing. Zero asks for the default rather than being rejected.
+ * */
 #define DP_MPSK_RX_AGC_RATIO_DEFAULT DP_MPSK_RX_AGC_BW_RATIO
 
 /** @brief Lock threshold, derived: `sigma_H0 * eta(Pfa)` at `Pfa = 5e-6`.
@@ -468,9 +470,9 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    *                      on the lock EMA; the drop threshold sits at
    *                      DP_MPSK_RX_LOCK_DOWN x it, and both directions are
    *                      verify-counted. The EMA's
-   *                      H0 sd is DP_CARRIER_NDA_LOCK_NORM_SD (0.1132) for every
-   *                      M, so this divided by that is the threshold in noise
-   *                      sigmas and its per-look Pfa is Q(that) — 0.5 is
+   *                      H0 sd is DP_CARRIER_NDA_LOCK_NORM_SD (0.1132) for
+   *                      every M, so this divided by that is the threshold in
+   *                      noise sigmas and its per-look Pfa is Q(that) — 0.5 is
    *                      4.42 sigma, Pfa 5e-6. See carrier_nda_core.h.
    * @param differential  bits(): differential (rotation-invariant) demap.
    * @param bn_agc_ratio  Scales the front end's AGC off the SLOWEST of the
@@ -552,8 +554,8 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    * @brief Filter a carrier phase error and update `freq_ctrl`.
    *
    * **The negation is load-bearing.** A DDC mixes with its LO directly
-   * (`x * dp_lo_step_ctrl(...)`), where carrier_nda's older loop mixed with the
-   * conjugate (`x * conjf(dp_lo_step_ctrl(...))`), so the same physical
+   * (`x * dp_lo_step_ctrl(...)`), where carrier_nda's older loop mixed with
+   * the conjugate (`x * conjf(dp_lo_step_ctrl(...))`), so the same physical
    * de-rotation is the opposite sign on this port. Without it the loop is
    * positive feedback and the M-th-power S-curve's stable and unstable
    * equilibria swap: the receiver locks *hard* onto the half-way grid, timing
@@ -632,8 +634,8 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    * @return 1 if this output was an on-time strobe, 0 otherwise.
    */
 #ifndef __cplusplus
-  /* C only: calls dp_ratesync_loop_take_output() and dp_mpsk_rx_disc(), which are C
-     only (dp_complex.h, "From C++"). A C++ caller uses
+  /* C only: calls dp_ratesync_loop_take_output() and dp_mpsk_rx_disc(), which
+     are C only (dp_complex.h, "From C++"). A C++ caller uses
      dp_mpsk_receiver_steps(). */
   JM_FORCEINLINE JM_HOT int
   dp_mpsk_rx_take_output (dp_mpsk_rx_loops_t *l, float _Complex y, float _Complex *sym,
@@ -720,8 +722,8 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    * @return 1 if a symbol was emitted (into @p y_out), 0 otherwise.
    */
 #ifndef __cplusplus
-  /* C only: calls dp_mpsk_rx_take_output(), which is C only (dp_complex.h, "From
-     C++"). A C++ caller uses dp_mpsk_receiver_steps(). */
+  /* C only: calls dp_mpsk_rx_take_output(), which is C only (dp_complex.h,
+     "From C++"). A C++ caller uses dp_mpsk_receiver_steps(). */
   JM_FORCEINLINE JM_HOT int
   dp_mpsk_rx_fold (dp_mpsk_rx_loops_t *l, const float _Complex *ys, size_t n,
                 float _Complex *y_out, int ted, const double *pos,

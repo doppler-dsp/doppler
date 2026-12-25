@@ -874,7 +874,8 @@ def measure_accessors(d: Data) -> None:
             "used by the composer in C."
         ),
         (
-            "`dp_wfm_synth_snr_over_fs` / `dp_wfm_synth_bps` -- header inlines; "
+            "`dp_wfm_synth_snr_over_fs` / `dp_wfm_synth_bps` -- header "
+            "inlines; "
             "the conversion they perform is measured end-to-end in §2.4."
         ),
     ]

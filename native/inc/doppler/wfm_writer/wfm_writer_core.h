@@ -82,10 +82,10 @@ typedef struct dp_wfm_writer_state dp_wfm_writer_state_t;
  *                      (0 if unknown; close() patches the actual count when fp
  *                      is seekable).
  * @param t0_unix_sec   capture start, seconds since the UNIX epoch, or
- *                      ::DP_WFM_TIMECODE_UNSET (0.0) if unknown. BLUE stores it
- *                      as a J1950 timecode, SigMF as `core:datetime`; raw and
- *                      CSV have nowhere to put it and drop it. A zero stays
- *                      an unset field — it is never written as 1970.
+ *                      ::DP_WFM_TIMECODE_UNSET (0.0) if unknown. BLUE stores
+ *                      it as a J1950 timecode, SigMF as `core:datetime`; raw
+ *                      and CSV have nowhere to put it and drop it. A zero
+ *                      stays an unset field — it is never written as 1970.
  * @return Writer handle, or NULL on bad args / allocation. BLUE writes its
  *         512-byte header here.
  */
@@ -428,7 +428,8 @@ int dp_wfm_blue_write_hcb(FILE *fp, int sample_type, int endian, double fs,
  *                    a NULL @p segs. A non-zero @p fs always wins: a caller
  *                    rendering at a resampled rate is describing the FILE.
  * @param fc          centre frequency (Hz) → `captures[0]["core:frequency"]`.
- * @param t0_unix_sec capture start in UNIX seconds, or ::DP_WFM_TIMECODE_UNSET.
+ * @param t0_unix_sec capture start in UNIX seconds, or
+ *                    ::DP_WFM_TIMECODE_UNSET.
  *                    Rendered as extended ISO 8601 (`core:datetime` requires
  *                    the separators; doppler's filename stamps do not).
  * @param segs        composer segments to annotate, or NULL for none.
@@ -526,7 +527,8 @@ bool dp_wfm_writer_get_clipped(const dp_wfm_writer_state_t *state);
  * @param total        Complex-sample count -> `data_size`.
  * @param detached     Non-zero sets the HCB `detached` flag.
  * @param t0           Capture start in UNIX seconds, or
- *                     ::DP_WFM_TIMECODE_UNSET (0.0) to leave the timecode unset.
+ *                     ::DP_WFM_TIMECODE_UNSET (0.0) to leave the timecode
+ *                     unset.
  * @return 0 on success, -1 if the file cannot be opened, a write fails or
  *         the close fails.
  */

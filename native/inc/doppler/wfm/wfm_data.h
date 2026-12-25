@@ -251,10 +251,10 @@ extern "C"
    * @param max_out     capacity of @p out in bits.
    * @param timeout_ms  how long to wait for a pipe: -1 waits for as long as
    *                    it takes (unpaced), 0 does not wait at all.
-   * @return @ref DP_WFM_DATA_FRAME, or @ref DP_WFM_DATA_NOT_YET (nothing written;
-   *         the bits already read are kept), @ref DP_WFM_DATA_END (nothing
-   *         written), or @ref DP_WFM_DATA_ERROR (a read failed, or @p out is
-   *         smaller than `LEN * reps`).
+   * @return @ref DP_WFM_DATA_FRAME, or @ref DP_WFM_DATA_NOT_YET (nothing
+   *         written; the bits already read are kept), @ref DP_WFM_DATA_END
+   *         (nothing written), or @ref DP_WFM_DATA_ERROR (a read failed, or @p
+   *         out is smaller than `LEN * reps`).
    */
   dp_wfm_data_status_t dp_wfm_data_next (dp_wfm_data_src_t *s, size_t reps,
                                       uint8_t *out, size_t max_out,
@@ -273,8 +273,8 @@ extern "C"
    * @param out      receives `LEN * reps` fill bits, one per byte, the fill
    *                 tiled from its first bit.
    * @param max_out  capacity of @p out in bits.
-   * @return @ref DP_WFM_DATA_FRAME, or @ref DP_WFM_DATA_ERROR when the source has
-   *         no fill or @p out is too small.
+   * @return @ref DP_WFM_DATA_FRAME, or @ref DP_WFM_DATA_ERROR when the source
+   *         has no fill or @p out is too small.
    */
   dp_wfm_data_status_t dp_wfm_data_idle (dp_wfm_data_src_t *s, size_t reps,
                                       uint8_t *out, size_t max_out);

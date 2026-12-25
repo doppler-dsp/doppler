@@ -39,10 +39,10 @@
  * `1/(a*b)` of nominal, and the sampled loop has an upper edge that falls
  * with the detector's delay. dp_state_filter_create() accepts a `bn*t` up to
  * DP_STATE_FILTER_BNT_MAX, the largest for which the loop is stable at every
- * gain from DP_STATE_FILTER_K_MIN to DP_STATE_FILTER_K_MAX and every detector delay
- * up to DP_STATE_FILTER_DELAY_MAX updates. The object cannot see the gain or
- * the delay: a discriminator whose slope is below the lower edge breaks the
- * loop with no error reported. dp_state_filter_stable() and
+ * gain from DP_STATE_FILTER_K_MIN to DP_STATE_FILTER_K_MAX and every detector
+ * delay up to DP_STATE_FILTER_DELAY_MAX updates. The object cannot see the
+ * gain or the delay: a discriminator whose slope is below the lower edge
+ * breaks the loop with no error reported. dp_state_filter_stable() and
  * dp_state_filter_bandwidth() answer for a gain and delay you know.
  *
  * The state struct is public so a tracker can embed it by value, as with
@@ -399,10 +399,10 @@ void dp_state_filter_reset (dp_state_filter_state_t *state);
  * What the tests run, and what they do not: the exact bandwidth at delay 0 and
  * loop gain 1 against the bandwidth asked for, from `bn*t` 1e-6 to
  * DP_STATE_FILTER_BNT_MAX (1203 cells, within 1e-9; not claimed below 1e-6,
- * which is above DP_STATE_FILTER_BNT_MIN); the verdict and the bandwidth against
- * a simulation of the real step at one design loop (`bn*t` 0.03) for delays
- * 0, 0.5, 1, 1.25, 2 and 3 and loop gains 1, 0.7 and 1.6; loops built at a
- * known radius either side of 1 (1e-6 and 1e-9); and gains off the design
+ * which is above DP_STATE_FILTER_BNT_MIN); the verdict and the bandwidth
+ * against a simulation of the real step at one design loop (`bn*t` 0.03) for
+ * delays 0, 0.5, 1, 1.25, 2 and 3 and loop gains 1, 0.7 and 1.6; loops built
+ * at a known radius either side of 1 (1e-6 and 1e-9); and gains off the design
  * manifold (a Kalman filter's gains while its covariance converges, `bn*t`
  * 1e-3 to 0.08) against a simulation of the loop's own state recursion. The
  * full sweep (every `bn*t` from the floor to the bound, delays 0 to 4, loop
@@ -412,7 +412,8 @@ void dp_state_filter_reset (dp_state_filter_state_t *state);
  * @param kp     Proportional gain.
  * @param ki     Frequency-path gain.
  * @param kr     Rate-path gain (order 3).
- * @param delay  Detector delay in updates, from 0 to DP_STATE_FILTER_DELAY_LIMIT.
+ * @param delay  Detector delay in updates, from 0 to
+ *   DP_STATE_FILTER_DELAY_LIMIT.
  * @param gain   Loop gain as a multiple of nominal, > 0.
  * @return 1 if every pole is strictly inside the unit circle, 0 if not, if
  *         the loop is not controllable, or if an argument is outside its
@@ -441,7 +442,8 @@ int dp_state_filter_loop_stable (int order, double kp, double ki, double kr,
  * @param kp     Proportional gain.
  * @param ki     Frequency-path gain.
  * @param kr     Rate-path gain (order 3).
- * @param delay  Detector delay in updates, from 0 to DP_STATE_FILTER_DELAY_LIMIT.
+ * @param delay  Detector delay in updates, from 0 to
+ *   DP_STATE_FILTER_DELAY_LIMIT.
  * @param gain   Loop gain as a multiple of nominal, > 0.
  * @return The bandwidth, or NaN if the loop is not stable there or an
  *         argument is outside its domain.

@@ -293,7 +293,8 @@ def test_a_literal_behind_a_comment_fails(tmp_path: Path) -> None:
         (
             "(8, DP_ACC_TRACE_MEAN, 0.1)",
             "(8, 2, 0.1)",
-            "a.c:16: dp_acc_trace_create mode = 2 (write DP_ACC_TRACE_MAXHOLD)",
+            "a.c:16: dp_acc_trace_create mode = 2 (write "
+            "DP_ACC_TRACE_MAXHOLD)",
         ),
         (
             "(64, 1.0, win,",

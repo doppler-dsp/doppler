@@ -30,10 +30,11 @@ prose claim, which of the three carries it.
 
 Claims that do NOT appear as Python measurements are reported rather than
 skipped, and in two different kinds. **C-ONLY** names what carries a claim no
-binding reaches: ``dp_mpsk_rx_derive_m_out`` and ``dp_mpsk_rx_updates_per_symbol``
-are ``JM_FORCEINLINE``, so claims about them are reported with the C section
-that covers them (finding `derive_helpers_c_only`). Measuring the receiver and
-calling it the rule is exactly the substitution
+binding reaches: ``dp_mpsk_rx_derive_m_out`` and
+``dp_mpsk_rx_updates_per_symbol`` are ``JM_FORCEINLINE``, so claims about them
+are reported with the C section that covers them (finding
+`derive_helpers_c_only`). Measuring the receiver and calling it the rule is
+exactly the substitution
 ``docs/dev/contributing/validation.md`` warns about.
 
 Finding `header_claims_uncovered` is the other kind: claims a binding DOES
@@ -2215,7 +2216,8 @@ def review(R, d):
     R.find(
         "derive_helpers_c_only",
         "C-ONLY",
-        "`dp_mpsk_rx_derive_m_out()` and `dp_mpsk_rx_updates_per_symbol()` are "
+        "`dp_mpsk_rx_derive_m_out()` and `dp_mpsk_rx_updates_per_symbol()` "
+        "are "
         "`JM_FORCEINLINE` with no binding, so the derivation RULE and the "
         "`mf_in` tap's actual update rate are unreachable from Python by "
         "construction. §2.4 measures the answer the rule produced, which "

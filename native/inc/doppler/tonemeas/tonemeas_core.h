@@ -71,9 +71,10 @@ typedef struct {
  * @brief Create a ToneMeasure analyser (auto Kaiser window).
  *
  * The window is always Kaiser; its shape is chosen automatically so the
- * sidelobes sit below the requested dynamic range (see dp_measure_resolve_dr()),
- * keeping the resolution bandwidth as fine as @p n allows.  The realised RBW
- * is reported back in every result (::dp_tone_meas_t::rbw_hz).
+ * sidelobes sit below the requested dynamic range (see
+ * dp_measure_resolve_dr()), keeping the resolution bandwidth as fine as @p n
+ * allows.  The realised RBW is reported back in every result
+ * (::dp_tone_meas_t::rbw_hz).
  *
  * @param n                Capture/frame length (>= 2).
  * @param fs               Sample rate (Hz, > 0).

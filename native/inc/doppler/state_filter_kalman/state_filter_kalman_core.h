@@ -135,7 +135,8 @@ int dp_state_filter_kalman_steady (double q, double r, double p[6],
  *        noise bandwidth @p bnt per update, for a unit measurement
  *        variance: the noise ratio `bn` selects.
  * @param bnt  The bandwidth in cycles per update, between
- *             DP_STATE_FILTER_KALMAN_BNT_MIN and DP_STATE_FILTER_KALMAN_BNT_MAX.
+ *             DP_STATE_FILTER_KALMAN_BNT_MIN and
+ *             DP_STATE_FILTER_KALMAN_BNT_MAX.
  * @return The ratio `q/r`, or 0 outside that range.
  */
 double dp_state_filter_kalman_ratio_for_bandwidth (double bnt);
@@ -305,9 +306,9 @@ void dp_state_filter_kalman_get_state (const dp_state_filter_kalman_state_t *k,
  * positive definite; figures outside dp_state_filter_kalman_params_ok_qr();
  * gains that are not the ones P and r give; and a P0 that is not a start a
  * live object holds: the steady state for (q, r) with only the frequency entry
- * scaled, by a start from 1 up to DP_STATE_FILTER_KALMAN_START_MAX. A start past
- * the ceiling (an embedder that used the unguarded init) is refused here, and
- * that is the embedder's to know.
+ * scaled, by a start from 1 up to DP_STATE_FILTER_KALMAN_START_MAX. A start
+ * past the ceiling (an embedder that used the unguarded init) is refused here,
+ * and that is the embedder's to know.
  *
  * What is not checked, and why. The current covariance P is checked for
  * positive definiteness and for giving the gains in force, and no further:

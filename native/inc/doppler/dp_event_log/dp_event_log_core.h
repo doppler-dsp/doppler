@@ -110,8 +110,8 @@ typedef dp_event_log_t dp_event_log_state_t;
  *
  * @param path Flat event file, truncated if it exists.  One JSON object per
  *             line, flushed per event, so it can be tailed live.
- * @param fc   Channel centre frequency (Hz), or ::DP_WFM_FC_NONE (0.0) when the
- *             input does not state one — a NATS stream, typically.  It
+ * @param fc   Channel centre frequency (Hz), or ::DP_WFM_FC_NONE (0.0) when
+ *             the input does not state one — a NATS stream, typically.  It
  *             decides two things together, which is why it is one argument
  *             and not two: whether an event can carry absolute
  *             `core:freq_*_edge` keys, and what `captures[0]` reports as

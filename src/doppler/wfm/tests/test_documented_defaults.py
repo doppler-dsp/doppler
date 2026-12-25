@@ -140,9 +140,9 @@ def test_an_enum_default_is_compared_not_just_unquoted():
 
 
 def test_a_named_constant_default_is_compared_by_its_value():
-    """Controls: ``default DP_WFM_WINDOW_UNSET`` is read as the constant's value,
-    so a bare object whose attribute differs is reported, and one that holds
-    it is not."""
+    """Controls: ``default DP_WFM_WINDOW_UNSET`` is read as the constant's
+    value, so a bare object whose attribute differs is reported, and one that
+    holds it is not."""
     doc = "window : int, default DP_WFM_WINDOW_UNSET\n    The window.\n"
 
     class Unset:

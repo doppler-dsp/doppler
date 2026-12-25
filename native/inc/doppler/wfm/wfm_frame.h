@@ -18,8 +18,8 @@
  *
  * ## Every field is a sequence, and the generators already exist
  *
- * The preamble, the sync word and the payload are all `dp_wfm_seq_t`, so "a Gold
- * sync" is a configuration rather than a feature, and `dp_pn_create()` /
+ * The preamble, the sync word and the payload are all `dp_wfm_seq_t`, so "a
+ * Gold sync" is a configuration rather than a feature, and `dp_pn_create()` /
  * `dp_gold_create()` stay the only implementations of those sequences.
  *
  * **The generated kinds are the ones that matter.** A literal array is what a
@@ -59,7 +59,8 @@ extern "C"
     DP_WFM_SEQ_PN      = 1, /**< dp_pn_create()   — m-sequence, one LFSR         */
     DP_WFM_SEQ_GOLD    = 2, /**< dp_gold_create() — two LFSRs, a Gold family     */
     DP_WFM_SEQ_DOTTED  = 3, /**< alternating 1010…; a line at Rs/2 to settle on */
-    DP_WFM_SEQ_DATA    = 4  /**< `data:LEN`: LEN bits per frame from the frame's
+    DP_WFM_SEQ_DATA    = 4  /**< `data:LEN`: LEN bits per frame from the
+    frame's
                               data source; it has no bits of its own      */
   } dp_wfm_seq_kind_t;
 
@@ -150,9 +151,9 @@ extern "C"
   /**
    * @brief One field of a frame — a run of bits that appears on the wire.
    *
-   * Either the caller supplies the bits (@p seq, any @ref dp_wfm_seq_kind_t) or
-   * a stage produces them (@p derived_by non-zero: a CRC trailer, a block of
-   * Reed-Solomon check symbols). Both are fields, because both are on the
+   * Either the caller supplies the bits (@p seq, any @ref dp_wfm_seq_kind_t)
+   * or a stage produces them (@p derived_by non-zero: a CRC trailer, a block
+   * of Reed-Solomon check symbols). Both are fields, because both are on the
    * wire, and making the second one a field is what removes the need for a
    * stage to expand the field it covers.
    */
@@ -262,8 +263,8 @@ extern "C"
         stream sets these: the output is `n * emit_num / emit_den` bits.
         `emit_num == 0` means the stage stays inside the frame. Only the
         inner code does the former today, and it is exactly why
-        @ref dp_wfm_frame_desc_layout_t reports @p frame_bits and @p out_bits as
-        two numbers rather than one.
+        @ref dp_wfm_frame_desc_layout_t reports @p frame_bits and @p out_bits
+        as two numbers rather than one.
 
         An emitting stage **covers the WHOLE frame, and a description may
         hold at most one**. Both are properties of @ref dp_wfm_frame_assemble
@@ -372,12 +373,12 @@ extern "C"
   /**
    * @brief How one kind of stage actually transforms bits.
    *
-   * The description is pure data and names a stage by @ref dp_wfm_stage_kind_t;
-   * this is where the arithmetic for that kind comes from. The split is a
-   * LAYERING requirement, not a taste: `ccsds_tm` must depend on this file to
-   * describe a CADU, so this file must not call `ccsds_tm`'s kernels, or the
-   * two components form a cycle. The kernels arrive as a table instead, from
-   * whichever component owns them.
+   * The description is pure data and names a stage by @ref
+   * dp_wfm_stage_kind_t; this is where the arithmetic for that kind comes
+   * from. The split is a LAYERING requirement, not a taste: `ccsds_tm` must
+   * depend on this file to describe a CADU, so this file must not call
+   * `ccsds_tm`'s kernels, or the two components form a cycle. The kernels
+   * arrive as a table instead, from whichever component owns them.
    *
    * It is also what makes the description open. A caller with a stage doppler
    * has never heard of supplies its own entry rather than waiting for an enum
@@ -395,7 +396,8 @@ extern "C"
    */
   typedef struct
   {
-    /** The kind this entry implements; matched against @ref dp_wfm_stage_t's. */
+    /** The kind this entry implements; matched against @ref dp_wfm_stage_t's.
+        */
     uint32_t kind;
 
     /** Rewrite @p n bits at @p bits, in place. Returns 0 on success. */
@@ -479,8 +481,8 @@ extern "C"
    *         a field whose bits, `seq->len * max(reps, 1)`, do not fit a
    *         size_t: such a value has no size to hold it (#3321). Nothing
    *         tighter is applied here. The Field TEXT grammar's bound
-   *         (@ref DP_WFM_FIELD_MAX_BITS) is for text; a frame is as long as the
-   *         layout can sum, and the layout refuses a wrap.
+   *         (@ref DP_WFM_FIELD_MAX_BITS) is for text; a frame is as long as
+   *         the layout can sum, and the layout refuses a wrap.
    */
   int dp_wfm_frame_add_field (dp_wfm_frame_desc_t *d, const char *name,
                            const dp_wfm_seq_t *seq, size_t reps);

@@ -98,7 +98,8 @@ extern "C"
    * @brief Shared 2^16-entry sine LUT (read-only after init).
    *
    * Filled by the first dp_lo_create()/dp_lo_init().  Indexed by the top 16 bits of
-   * the phase accumulator; the quarter-cycle offset DP_LO_LUT_QTR maps sin→cos.
+   * the phase accumulator; the quarter-cycle offset DP_LO_LUT_QTR maps
+   * sin→cos.
    * Do not write.  Exposed only so dp_lo_step() can be a header inline.
    */
   extern float dp_lo_sin_lut[DP_LO_LUT_SIZE];

@@ -14,7 +14,8 @@ Why that is worse than ordinary duplication: **list order IS the C enum
 value**. A table that drifts does not fail to compile and does not raise; it
 maps a flag to the WRONG waveform. The rot is not hypothetical --
 `wfm_writer`'s copy of
-`DP_TYPE_NAMES` had already fallen to 8 entries with no "dsss", and `wfm_json.c`'s
+`DP_TYPE_NAMES` had already fallen to 8 entries with no "dsss", and
+`wfm_json.c`'s
 `DATA_NAMES` listed `{"none","prbs"}` against `wfmgen.c`'s `{"prbs","none"}`,
 which was harmless only because one file compared its index while the other
 assigned it.

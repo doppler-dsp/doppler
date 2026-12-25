@@ -105,9 +105,9 @@ ESNO_DECIM = 64
 #: The lock EMA's shipped coefficient (`DP_CARRIER_NDA_LOCK_ALPHA`) and the
 #: analytic H0 standard deviation the header derives from it:
 #: ``sqrt(Var_look * alpha/(2-alpha))`` with ``Var_look = 1/2`` exactly, for
-#: every M. `DP_CARRIER_NDA_LOCK_NORM_SD` is that number as a macro; the C test's
-#: section 15 pins the macro against the closed form, so this file re-derives
-#: it rather than copying the digits.
+#: every M. `DP_CARRIER_NDA_LOCK_NORM_SD` is that number as a macro; the C
+#: test's section 15 pins the macro against the closed form, so this file
+#: re-derives it rather than copying the digits.
 ALPHA = 0.05
 ANALYTIC_SD = sqrt(0.5 * ALPHA / (2.0 - ALPHA))
 
@@ -645,7 +645,8 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
     ),
     (
         "C19",
-        "lifecycle: m in {2,4,8}, `sps % n == 0`, `sps/n <= DP_BOXCAR_MAX_LEN`; "
+        "lifecycle: m in {2,4,8}, `sps % n == 0`, "
+        "`sps/n <= DP_BOXCAR_MAX_LEN`; "
         "init == create; destroy may be NULL",
         "C §1 §2 + §2.11",
     ),
@@ -767,7 +768,8 @@ def section_summary() -> None:
         "section this audit added; each was proved by sabotaging the "
         "implementation and watching it go red before it was trusted. "
         "**C-ONLY** marks a claim no binding can reach — chiefly everything "
-        "about `dp_carrier_nda_disc` itself, which is `JM_FORCEINLINE` and has "
+        "about `dp_carrier_nda_disc` itself, which is `JM_FORCEINLINE` and "
+        "has "
         f"no Python face (**{R.ref('disc_forceinline_no_binding')}**)."
     )
     R.md()

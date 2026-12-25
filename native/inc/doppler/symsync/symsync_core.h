@@ -137,7 +137,8 @@ extern "C"
   }
 #endif /* !__cplusplus */
 
-  /** @brief Pulse code for dp_symsync_ted_slope(); values match dp_rc_pulse_t. */
+  /** @brief Pulse code for dp_symsync_ted_slope(); values match dp_rc_pulse_t.
+      */
   enum
   {
     DP_SYMSYNC_PULSE_IANDD = 0, /**< rectangular / NRZ.                      */
@@ -250,16 +251,16 @@ extern "C"
    * @brief Per-sample symbol-timing step with the TED selection as a
    * parameter.
    *
-   * The workhorse behind dp_symsync_step()/dp_symsync_steps(). Pushes one input
-   * sample into the Farrow history and advances the integer timing NCO.
+   * The workhorse behind dp_symsync_step()/dp_symsync_steps(). Pushes one
+   * input sample into the Farrow history and advances the integer timing NCO.
    * When the NCO crosses its half-scale (mid-symbol) it stores the
    * transition-gate interpolant; when it wraps (on-time) it forms the
    * on-time interpolant, runs the selected TED (see dp_gardner_ted /
    * dp_dttl_ted), steers the NCO frequency, and emits the timing-corrected
    * symbol.
    *
-   * Passing a literal @p ted (DP_SYMSYNC_TED_GARDNER / DP_SYMSYNC_TED_DTTL) lets
-   * the force-inlined body constant-fold the detector branch away, so a
+   * Passing a literal @p ted (DP_SYMSYNC_TED_GARDNER / DP_SYMSYNC_TED_DTTL)
+   * lets the force-inlined body constant-fold the detector branch away, so a
    * specialised block loop carries exactly one TED — the runtime `s->ted`
    * branch inside the 64k-block loop measured ~30% slower (both TED bodies
    * kept live across the per-sample path). Compositions that hardcode a
@@ -269,8 +270,8 @@ extern "C"
    * @param s      State.  Must be non-NULL.
    * @param x      One input sample.
    * @param y_out  Receives the symbol when the return is 1.
-   * @param ted    DP_SYMSYNC_TED_GARDNER or DP_SYMSYNC_TED_DTTL — pass a literal
-   *               for a specialised (branch-free) instantiation.
+   * @param ted    DP_SYMSYNC_TED_GARDNER or DP_SYMSYNC_TED_DTTL — pass a
+   *               literal for a specialised (branch-free) instantiation.
    * @return 1 if a symbol was emitted (into @p y_out), 0 otherwise.
    */
 #ifndef __cplusplus

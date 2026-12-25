@@ -105,8 +105,8 @@ typedef enum
  * and it changes the noise by 10log10(sps) between `fs` and `esno`. Naming
  * the modes is what lets a downstream write the mode it means instead of a
  * literal whose meaning lives in a comment. Order IS the wire value — the
- * `[[enum]] snr_mode` manifest and `DP_MODE_NAMES[]` in wfm_names.h are held to
- * this by `make lint-wfm-enum-tables`.
+ * `[[enum]] snr_mode` manifest and `DP_MODE_NAMES[]` in wfm_names.h are held
+ * to this by `make lint-wfm-enum-tables`.
  */
 typedef enum
 {
@@ -332,12 +332,12 @@ typedef struct {
 
     /* type=dsss: the two-code burst geometry (dp_wfm_dsss_desc_chips). The
        payload is a data source (`data` / `data_from_file`, below). */
-    /* The three sequences a framed source carries. `dp_wfm_seq_t` already names
-       "a run of bits, however produced" -- LITERAL plus the generated PN /
-       GOLD / DOTTED kinds and their parameters -- so carrying it here is
+    /* The three sequences a framed source carries. `dp_wfm_seq_t` already
+       names "a run of bits, however produced" -- LITERAL plus the generated PN
+       / GOLD / DOTTED kinds and their parameters -- so carrying it here is
        what lets a face spell a generated one (gh-762). The literal case is
-       `kind = DP_WFM_SEQ_LITERAL`, which is what every one of these was before,
-       so today's callers describe exactly what they described.
+       `kind = DP_WFM_SEQ_LITERAL`, which is what every one of these was
+       before, so today's callers describe exactly what they described.
 
        OWNERSHIP: a source OWNS its `.bits`. `dp_wfm_seq_t` declares them
        `const uint8_t *` because a frame DESCRIPTOR borrows them, and the
@@ -384,7 +384,8 @@ typedef struct {
        table of what a source is). It is EITHER `data` (a Field, or a bit
        array in Python) OR `data_from_file` (a file, or `-` for stdin):
        one declaration makes the pair exclusive on every face. */
-    dp_wfm_seq_t data;  /**< A frame's payload drawn from a data source: a Field
+    dp_wfm_seq_t data;  /**< A frame's payload drawn from a data source: a
+    Field
                             on the command line and in a scene, a bit array in
                             Python. The source is split into data_len-bit
                             frames, one chunk per frame, and its last chunk is
@@ -416,12 +417,14 @@ typedef struct {
                             cvt.bytes_to_bin of its bytes, passed as data
                             (payload-data-source.md section 4.9). Borrowed,
                             so it must outlive the source. */
-    dp_wfm_seq_t retired_bits; /**< RETIRED (doppler#1718): nothing reads it but
+    dp_wfm_seq_t retired_bits; /**< RETIRED (doppler#1718): nothing reads it
+    but
                             the refusal. A payload is drawn from a data
                             source, so bits=, and its aliases payload= and
                             pattern=, are refused naming data=; the CLI and a
                             scene refuse --bits and "payload" the same way. */
-    dp_wfm_seq_t retired_sync; /**< RETIRED (doppler#1617): nothing reads it but
+    dp_wfm_seq_t retired_sync; /**< RETIRED (doppler#1617): nothing reads it
+    but
                             the refusal. The frame-sync word is a field of the
                             frame DESCRIPTION, so sync= is refused naming
                             frame=; the CLI's --sync builds that description
@@ -501,10 +504,10 @@ typedef struct {
     size_t window; /**< For type=ofdm: the transition window in samples at the
                             output rate, 0 for none. For 802.11, at most 80
                             times fs over bandwidth (the shortest OFDM symbol),
-                            and unset (DP_WFM_WINDOW_UNSET, 2**64 - 1) is the 100
-                            ns default, 2 * fs / bandwidth samples; for lte or
-                            nr, at most the shorter cyclic prefix, 144 n_fft /
-                            2048 samples, and unset is none. A scene or a
+                            and unset (DP_WFM_WINDOW_UNSET, 2**64 - 1) is the
+                            100 ns default, 2 * fs / bandwidth samples; for lte
+                            or nr, at most the shorter cyclic prefix, 144 n_fft
+                            / 2048 samples, and unset is none. A scene or a
                             record written from the source holds the count. A
                             Synth reads that count at its fs: an unset 802.11
                             window reads 2, 4 or 8 at 1, 2 or 4 times the
@@ -866,7 +869,8 @@ int dp_wfm_segment_snr_and_level(const dp_wfm_segment_t *g);
  * coincide). Every other type ignores `sf` and `sym_span`.
  *
  * @param snr_mode 0 auto, 1 fs, 2 ebno, 3 esno.
- * @param type     A DP_WFM_SYNTH_* waveform type (selects the auto convention).
+ * @param type     A DP_WFM_SYNTH_* waveform type (selects the auto
+ *   convention).
  * @param sps      Samples per symbol/chip (≥1; <1 treated as 1).
  * @param sf       Spreading factor — chips per data symbol (burst dsss; ≥1,
  *                 <1 treated as 1).
@@ -1012,8 +1016,8 @@ const char *dp_wfm_source_frame_error(const dp_wfm_source_t *src);
  *   a constant waveform that still looks like a PN source (doppler#1636).
  *   0 selects the maximal-length polynomial and always fits.
  * - No two members the surface table declares exclusive may both be set
- *   (`DP_WFM_SURFACE_EXCLUSIVE`, wfm_surface.h): a carried `frame` is the whole
- *   frame, so a `payload` beside it would be dropped (doppler#1683). The
+ *   (`DP_WFM_SURFACE_EXCLUSIVE`, wfm_surface.h): a carried `frame` is the
+ *   whole frame, so a `payload` beside it would be dropped (doppler#1683). The
  *   CLI and a scene refuse the same pair first, naming their own spelling.
  * - A dsss source has the codes it needs (doppler#1696): a burst whose
  *   frame has bits to spread needs `data_code`
@@ -1166,9 +1170,9 @@ size_t dp_wfm_source_window(const dp_wfm_source_t *src, double fs);
  *   `pn:768:15`, 96 octets of the PN15 m-sequence from the data field's
  *   default polynomial and seed, which with the FCS is a 100-octet PSDU;
  * - **the rate it renders at**: an `fs` at the default, 1.0
- *   (#DP_WFM_SEGMENT_FS_DEFAULT, and #DP_WFM_SYNTH_FS_DEFAULT, which is the same),
- *   is read as unset and becomes the source's bandwidth (M = 1). It is a
- *   whole multiple of no bandwidth ofdm takes, so no source could render
+ *   (#DP_WFM_SEGMENT_FS_DEFAULT, and #DP_WFM_SYNTH_FS_DEFAULT, which is the
+ *   same), is read as unset and becomes the source's bandwidth (M = 1). It is
+ *   a whole multiple of no bandwidth ofdm takes, so no source could render
  *   at it. A 1.0 given on purpose is read the same way, and the read-back
  *   and the record show the bandwidth.
  *
@@ -1403,9 +1407,9 @@ int dp_wfm_source_mac(const dp_wfm_source_t *src, double fs);
  *        `fs`, and the per-source rule dp_wfm_source_ofdm_defaults() and
  *        dp_wfm_segment_fs() apply.
  *
- * 1.0 (#DP_WFM_SEGMENT_FS_DEFAULT and #DP_WFM_SYNTH_FS_DEFAULT) reads as unset,
- * given on purpose or not. It is never a legal ofdm rate (1.0 / 5e6 is below
- * M = 1), so nothing could render at it. A source of any other type, or
+ * 1.0 (#DP_WFM_SEGMENT_FS_DEFAULT and #DP_WFM_SYNTH_FS_DEFAULT) reads as
+ * unset, given on purpose or not. It is never a legal ofdm rate (1.0 / 5e6 is
+ * below M = 1), so nothing could render at it. A source of any other type, or
  * ofdm at any other rate, reads @p fs. The rate needs no pair, so a live half
  * pair reads it too.
  *
@@ -1456,8 +1460,9 @@ double dp_wfm_segment_fs(const dp_wfm_segment_t *seg, double fs);
  * @brief The bits a source's sequence field reads as: a literal's own, or the
  *        run its generator renders.
  *
- * A `dp_wfm_seq_t` field is a literal (`bits` non-NULL) or a generated one (a PN,
- * Gold or dotted description with `bits` NULL and `len` its output length).
+ * A `dp_wfm_seq_t` field is a literal (`bits` non-NULL) or a generated one (a
+ * PN, Gold or dotted description with `bits` NULL and `len` its output
+ * length).
  * These five are the Python read of `acq_code`, `data_code`, `data`, `fill`
  * and `mac_header`: they write the field's bits through dp_wfm_seq_bits(), so a
  * generated field reads as the bits it renders and not as nothing. A field
@@ -1556,9 +1561,10 @@ unsigned dp_wfm_source_oversample(const dp_wfm_source_t *src, double fs,
 
 /**
  * @brief Install an `ofdm` source's frame renderer and its data pull on a
- *        synth created with type DP_WFM_SYNTH_FRAMES: the PPDU of each frame of
- *        the data source, built through `wlan` from the source's constellation
- *        and code rate (or `wlan`), `window`, `mac`, `gap` and the oversampling
+ *        synth created with type DP_WFM_SYNTH_FRAMES: the PPDU of each frame
+ *        of the data source, built through `wlan` from the source's
+ *        constellation and code rate (or `wlan`), `window`, `mac`, `gap` and
+ *        the oversampling
  *        `fs / bandwidth`. A no-op for any other type.
  *
  * Called by every face's build, as dp_wfm_source_attach_dsss() is, so the
@@ -1621,7 +1627,8 @@ int dp_wfm_source_attach_frame(dp_wfm_synth_state_t *syn, const dp_wfm_source_t 
  * @param ops         stage kernels, as dp_wfm_frame_assemble(); may be NULL.
  * @param src         the data source; the synth OWNS it from here, success or
  *                    not, and frees it with the synth.
- * @param pacing      DP_WFM_DATA_PACED for `--realtime`, else DP_WFM_DATA_UNPACED.
+ * @param pacing      DP_WFM_DATA_PACED for `--realtime`, else
+ *   DP_WFM_DATA_UNPACED.
  * @param modulation  as dp_wfm_synth_set_bits().
  * @return 0, or -1: not a bits synth, no data field in @p d, a frame that
  *         does not assemble, or a source that failed its first read.
@@ -1907,8 +1914,9 @@ int dp_wfm_source_synth_type(const dp_wfm_source_t *src);
  * @param snr           Drawn SNR, dB, in the source's own `snr_mode`.
  * @param f_end         Drawn chirp end frequency, Hz.
  * @param epoch         Composer repeat epoch (0 = first pass).
- * @param seed_advance  A ::dp_wfm_seed_advance_t: ALL adds @p epoch to the whole
- *                      seed; NOISE reseeds only the AWGN with seed + epoch.
+ * @param seed_advance  A ::dp_wfm_seed_advance_t: ALL adds @p epoch to the
+ *                      whole seed; NOISE reseeds only the AWGN with seed +
+ *                      epoch.
  * @param instance      The segment's `repeats` instance, 0-based.
  * @return A heap synth (caller dp_wfm_synth_destroy()s it), or NULL on failure
  *         -- allocation, or a frame / dsss geometry that does not build.
@@ -2206,8 +2214,9 @@ void dp_wfm_compose_set_data_pacing(dp_wfm_compose_state_t *state,
  * flag path sets it from `--seed-advance`, so a serialiser must read it back
  * from here rather than from whichever half happened to supply it.
  * @param state  Compose state (may be NULL → `DP_WFM_SEED_ADVANCE_NONE`).
- * @return The mode, a ::dp_wfm_seed_advance_t value; `DP_WFM_SEED_ADVANCE_NONE`
- *         until dp_wfm_compose_set_seed_advance() sets another.
+ * @return The mode, a ::dp_wfm_seed_advance_t value;
+ *         `DP_WFM_SEED_ADVANCE_NONE` until dp_wfm_compose_set_seed_advance()
+ *         sets another.
  */
 int dp_wfm_compose_seed_advance(const dp_wfm_compose_state_t *state);
 
@@ -2366,11 +2375,11 @@ dp_wfm_scene_segments(const dp_wfm_compose_state_t *scene, size_t *n_out)
 /**
  * @brief Serialise a spec to a JSON string (for --record).
  *
- * `seed_advance` (a `dp_wfm_seed_advance_t`) and `headroom` (dB of output backoff
- * applied at the writer, not the composer) are each emitted as a top-level
- * field only when non-default, so an unrecorded run and any older spec stay
- * byte-identical. Read `headroom` back with dp_wfm_spec_headroom(); the parser
- * reads `seed_advance` straight onto the composer.
+ * `seed_advance` (a `dp_wfm_seed_advance_t`) and `headroom` (dB of output
+ * backoff applied at the writer, not the composer) are each emitted as a
+ * top-level field only when non-default, so an unrecorded run and any older
+ * spec stay byte-identical. Read `headroom` back with dp_wfm_spec_headroom();
+ * the parser reads `seed_advance` straight onto the composer.
  *
  * `seed_advance` is a parameter rather than something read from `segs` because
  * it is a property of the whole stream, like `repeat`/`continuous`. Omitting it

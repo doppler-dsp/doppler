@@ -150,8 +150,8 @@ extern "C"
    * @param norm_freq  Fine NCO frequency at the INTERMEDIATE rate (fs_in/2) —
    *                   the same reference dp_ddcr_create() uses.
    * @param rate       Total output/input rate; must be in (0, 0.5).
-   * @param pulse      DP_RC_PULSE_RRC / DP_RC_PULSE_IANDD (DP_RC_PULSE_NONE is invalid
-   *                   here — use dp_ddcr_create()).
+   * @param pulse      DP_RC_PULSE_RRC / DP_RC_PULSE_IANDD (DP_RC_PULSE_NONE is
+   *                   invalid here — use dp_ddcr_create()).
    * @param beta       RRC roll-off in `[0, 1]` (ignored for the rectangle).
    * @param span       One-sided RRC span in symbols (ignored for the
    *                   rectangle).
@@ -178,8 +178,8 @@ extern "C"
    * dp_RateConverter_create_matched_scaled(), and that function's
    * documentation holds here unchanged. DP_RC_ARM_SAMPLED is what
    * dp_ddcr_create_matched() builds, and Gardner and the DTTL read these
-   * arms. DP_RC_ARM_SYMBOL and DP_RC_ARM_UNIT_NOISE build the optimum arms with
-   * the derivative tables beside them, which a derivative-bank timing
+   * arms. DP_RC_ARM_SYMBOL and DP_RC_ARM_UNIT_NOISE build the optimum arms
+   * with the derivative tables beside them, which a derivative-bank timing
    * detector reads through dp_ddcr_execute_ctrl_push_pair()
    * (docs/design/ratesync-timing.md, 9.1). The real-input twin of
    * dp_ddc_create_matched_scaled().
@@ -191,7 +191,8 @@ extern "C"
    * @param span       As dp_ddcr_create_matched().
    * @param pulse_sps  As dp_ddcr_create_matched().
    * @param num_phases As dp_ddcr_create_matched().
-   * @param arms       DP_RC_ARM_SAMPLED, DP_RC_ARM_SYMBOL or DP_RC_ARM_UNIT_NOISE.
+   * @param arms       DP_RC_ARM_SAMPLED, DP_RC_ARM_SYMBOL or
+   *   DP_RC_ARM_UNIT_NOISE.
    * @return As dp_ddcr_create_matched(), and NULL for an @p arms that
    *         is none of the three.
    */
@@ -244,8 +245,9 @@ extern "C"
    * RateConverter) into one flat POD, so a fresh DDCR built from the same
    * (norm_freq, rate) descriptor resumes a stream bit-exactly on any
    * thread/process/pod.  Standard bytes interface (see dp_state.h): the blob is
-   * `[dp_state_hdr_t][dp_ddcr_extra_t][r2c][lo][rc]`, each child a self-contained
-   * sub-blob with its own envelope.  `rate` is the layout key. */
+   * `[dp_state_hdr_t][dp_ddcr_extra_t][r2c][lo][rc]`, each child a
+   * self-contained sub-blob with its own envelope.  `rate` is the layout key.
+   * */
 
   /** @brief DDCR-level payload that follows the state envelope: the one
    *  config value the blob layout depends on, checked on restore. */

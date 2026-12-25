@@ -70,7 +70,8 @@ dp_wfm_dir_len (const char *path, int windows)
  * slash, so it is rooted too.
  *
  * @param path    the path.
- * @param windows nonzero for the Windows rule; callers pass DP_WFM_PATH_WINDOWS.
+ * @param windows nonzero for the Windows rule; callers pass
+ *   DP_WFM_PATH_WINDOWS.
  * @return 1 when it does, 0 when it is relative.
  */
 static inline int

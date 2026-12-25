@@ -167,9 +167,9 @@ typedef struct {
  *                         block fits. 0 is the standard's 20 MHz carrier:
  *                         LTE 100, NR 106.
  * @param cell_id          N_ID^cell: LTE 0 to 503, NR 0 to 1007.
- * @param constellation    DP_CELLULAR_QPSK, DP_CELLULAR_QAM16, DP_CELLULAR_QAM64 or
- *                         DP_CELLULAR_QAM256: the payload's, on every resource
- *                         block.
+ * @param constellation    DP_CELLULAR_QPSK, DP_CELLULAR_QAM16,
+ *                         DP_CELLULAR_QAM64 or DP_CELLULAR_QAM256: the
+ *                         payload's, on every resource block.
  * @param n_fft            The transform length, a multiple of 128 up to
  *                         65536 that holds the occupied subcarriers (above
  *                         `12 n_rb` for LTE, whose DC is empty; at least it

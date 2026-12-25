@@ -278,9 +278,9 @@ extern "C"
    * the divide is amortised across a decimation chunk.
    *
    * @par Total, and it must be — it reads the exponent field directly
-   * @p p is saturated into `[DP_AGC_POWER_FLOOR, DP_AGC_POWER_CEIL]` first.  The
-   * bit-field split has no notion of a special value: handed a NaN it reads
-   * the exponent as an ordinary 1024 and returns a perfectly plausible
+   * @p p is saturated into `[DP_AGC_POWER_FLOOR, DP_AGC_POWER_CEIL]` first.
+   * The bit-field split has no notion of a special value: handed a NaN it
+   * reads the exponent as an ordinary 1024 and returns a perfectly plausible
    * @c +308, where libm's @c log10 returns NaN.  Measured on the unguarded
    * version, that fabricated level was what turned a stalled AGC into a
    * runaway one — the loop believed it was seeing @c +3084 dB and drove the
@@ -318,10 +318,11 @@ extern "C"
   /**
    * @brief Power |y|^2 in the detector's working precision (double).
    *
-   * The power detector EMA, the dB loop filter and @c dp_agc_log10_ all work in
-   * double across the AGC's full (dB) dynamic range, so the squaring promotes
-   * the float components once.  Defined here so dp_agc_step() — and any composing
-   * sample loop that accumulates AGC input power — measures power identically.
+   * The power detector EMA, the dB loop filter and @c dp_agc_log10_ all work
+   * in double across the AGC's full (dB) dynamic range, so the squaring
+   * promotes the float components once.  Defined here so dp_agc_step() — and
+   * any composing sample loop that accumulates AGC input power — measures
+   * power identically.
    *
    * @param y  Complex sample (cf32).
    * @return |y|^2 = re^2 + im^2, computed in double.

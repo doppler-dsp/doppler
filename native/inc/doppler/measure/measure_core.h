@@ -49,8 +49,9 @@ extern "C" {
 /**
  * @brief Default dynamic-range target (dB) implied by an ADC bit depth.
  *
- * Ideal quantisation SNR is 6.02*bits + 1.76 dB; add DP_MEASURE_DR_MARGIN_DB of
- * headroom so the window's first sidelobe sits below the converter's own floor.
+ * Ideal quantisation SNR is 6.02*bits + 1.76 dB; add DP_MEASURE_DR_MARGIN_DB
+ * of headroom so the window's first sidelobe sits below the converter's own
+ * floor.
  *
  * @param bits  ADC depth in bits (> 0).
  * @return Dynamic-range / sidelobe-attenuation target in dB.
@@ -65,8 +66,8 @@ dp_measure_dr_from_bits (size_t bits)
  * @brief Resolve the dynamic-range target from the override/bits/default chain.
  *
  * @param dynamic_range_db  Explicit target (dB); used when > 0.
- * @param bits              ADC depth; used (via dp_measure_dr_from_bits) when the
- *                          override is unset and bits > 0.
+ * @param bits              ADC depth; used (via dp_measure_dr_from_bits) when
+ *                          the override is unset and bits > 0.
  * @return Dynamic-range / sidelobe-attenuation target in dB.
  */
 static inline double

@@ -79,8 +79,8 @@ void dp_sub_q15(const int16_t *a, size_t a_len, const int16_t *b, size_t b_len, 
 
 /**
  * @brief Elementwise Q15 multiply with round-half-up and saturation.
- * Computes `out[i]` = dp_sat16((`a[i]` * `b[i]` + 16384) >> 15). The bias 16384
- * (= 1 << 14) implements round-half-up before the 15-bit right shift, so
+ * Computes `out[i]` = dp_sat16((`a[i]` * `b[i]` + 16384) >> 15). The bias
+ * 16384 (= 1 << 14) implements round-half-up before the 15-bit right shift, so
  * 0.5 * 0.5 = 0.25 in Q15 arithmetic (16384 * 16384 -> 8192) rather than
  * truncating toward zero.
  *
@@ -128,8 +128,8 @@ int64_t dp_dot_q15(const int16_t *a, size_t a_len, const int16_t *b, size_t b_le
 
 /**
  * @brief Elementwise arithmetic left shift of a Q15 array with saturation.
- * Computes `out[i]` = dp_sat16(`a[i]` << n), equivalent to multiplying by 2^n in
- * fixed-point. Any shifted value that exceeds the int16_t range is clamped,
+ * Computes `out[i]` = dp_sat16(`a[i]` << n), equivalent to multiplying by 2^n
+ * in fixed-point. Any shifted value that exceeds the int16_t range is clamped,
  * preventing silent wraparound.
  *
  * @param a      Input array (int16_t).
@@ -268,8 +268,9 @@ int32_t dp_dot_q8(const int8_t *a, size_t a_len, const int8_t *b, size_t b_len);
 
 /**
  * @brief Elementwise arithmetic left shift of a Q8 array with saturation.
- * Computes `out[i]` = dp_sat8(`a[i]` << n). Shifts that would exceed the int8_t
- * range are clamped, preventing silent wraparound into wrong-sign results.
+ * Computes `out[i]` = dp_sat8(`a[i]` << n). Shifts that would exceed the
+ * int8_t range are clamped, preventing silent wraparound into wrong-sign
+ * results.
  *
  * @param a      Input array (int8_t).
  * @param a_len  Number of elements in a.

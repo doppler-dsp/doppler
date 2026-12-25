@@ -109,7 +109,8 @@ def main() -> int:
             "nco_core.h confines this conversion to one place because a\n"
             "second site forfeits the C99 6.3.1.4 guarantee no matter how\n"
             "careful the first one is. Route the value through\n"
-            "dp_nco_norm_freq_to_inc() or dp_nco_norm_phase_to_word() instead.\n"
+            "dp_nco_norm_freq_to_inc() or dp_nco_norm_phase_to_word() "
+            "instead.\n"
         )
         for rel, n, line in new:
             print(f"  {rel}:{n}\n      {line}")

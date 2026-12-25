@@ -42,7 +42,8 @@
 extern "C" {
 #endif
 
-/** @brief Interpolator order, passed to dp_farrow_create() / dp_farrow_init(). */
+/** @brief Interpolator order, passed to dp_farrow_create() / dp_farrow_init().
+    */
 enum {
     DP_FARROW_LINEAR = 0,    /**< 2-tap linear interpolation between
                                `d[1]` and `d[2]`. */

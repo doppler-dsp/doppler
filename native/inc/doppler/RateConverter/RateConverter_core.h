@@ -17,9 +17,9 @@
  *                                    R* = nearest power-of-2 to D, capped
  *   otherwise (2 <= D < 8, non-int) `[Resampler(rate)]`
  *
- * A single CIC stage is capped at `DP_CIC_R_MAX` (2048) — see cic_core.h for the
- * accumulator budget that sets it.  **The cap costs no rate**: whatever the
- * capped CIC leaves is handed to a Resampler stage, so the cascade still
+ * A single CIC stage is capped at `DP_CIC_R_MAX` (2048) — see cic_core.h for
+ * the accumulator budget that sets it.  **The cap costs no rate**: whatever
+ * the capped CIC leaves is handed to a Resampler stage, so the cascade still
  * delivers the D it was asked for.  That was not always true — gating the
  * residual on the matched-terminal flag alone meant a capped plan silently
  * decimated by R and claimed D (see the CHANGELOG for the measurement).
@@ -322,8 +322,9 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
  *                   `rate = m/sps`.
  * @param compensate Non-zero to correct CIC passband droop (folded into the
  *                   bank here, not appended as a stage).
- * @param pulse      DP_RC_PULSE_RRC / DP_RC_PULSE_IANDD. DP_RC_PULSE_NONE is invalid
- *                   here — use dp_RateConverter_create() for a plain conversion.
+ * @param pulse      DP_RC_PULSE_RRC / DP_RC_PULSE_IANDD. DP_RC_PULSE_NONE is
+ *                   invalid here — use dp_RateConverter_create() for a plain
+ *                   conversion.
  *                   The RRC's arms are the pulse sampled at each arm's
  *                   fraction of an input interval. The rectangle's are an
  *                   integral over exactly one symbol: interior taps weigh
@@ -346,9 +347,9 @@ dp_RateConverter_create_matched (double rate, int compensate, int pulse,
  *                   output period.
  * @param arms       DP_RC_ARM_SAMPLED (what dp_RateConverter_create_matched()
  *                   builds) samples the pulse at each arm's lag.
- *                   DP_RC_ARM_SYMBOL and DP_RC_ARM_UNIT_NOISE give the rectangle
- *                   the optimum arm for each edge position, h = R^-1 q from
- *                   the plan's own response, with the tables ml_c and
+ *                   DP_RC_ARM_SYMBOL and DP_RC_ARM_UNIT_NOISE give the
+ *                   rectangle the optimum arm for each edge position, h = R^-1
+ *                   q from the plan's own response, with the tables ml_c and
  *                   ml_dh beside the bank: DP_RC_ARM_SYMBOL has every arm
  *                   return the symbol, and DP_RC_ARM_UNIT_NOISE has every arm
  *                   pass white input noise at unit power. The optimum arm's
@@ -409,13 +410,14 @@ bool dp_RateConverter_get_clipped (const dp_RateConverter_state_t *s);
  *
  * dp_cic_set_precision() on each CIC stage, now and after any re-plan
  * (dp_RateConverter_set_rate()): DP_CIC_PRECISION_16 is a 16-bit word at full
- * scale DP_CIC_PAPR_16, DP_CIC_PRECISION_32 a 32-bit word and DP_CIC_PRECISION_64,
- * what a converter is built with, the widest the stage's registers have
- * left, both at full scale DP_CIC_PAPR_WIDE. A plan with no CIC stage keeps
- * the setting for a re-plan that has one.
+ * scale DP_CIC_PAPR_16, DP_CIC_PRECISION_32 a 32-bit word and
+ * DP_CIC_PRECISION_64, what a converter is built with, the widest the stage's
+ * registers have left, both at full scale DP_CIC_PAPR_WIDE. A plan with no CIC
+ * stage keeps the setting for a re-plan that has one.
  *
  * @param s          Pointer to a valid dp_RateConverter_state_t.
- * @param precision  DP_CIC_PRECISION_16, DP_CIC_PRECISION_32 or DP_CIC_PRECISION_64.
+ * @param precision  DP_CIC_PRECISION_16, DP_CIC_PRECISION_32 or
+ *   DP_CIC_PRECISION_64.
  * @return DP_OK, or DP_ERR_INVALID with nothing changed.
  * @code
  * >>> from doppler.resample import RateConverter
@@ -782,8 +784,8 @@ size_t dp_RateConverter_bank_shape_value (const dp_RateConverter_state_t *s,
  * `bank_e0 / bank_sps` and that is the reference. No caller supplies a level;
  * read it back with dp_RateConverter_agc_ref_db().
  *
- * @note On an optimum bank (DP_RC_ARM_SYMBOL, DP_RC_ARM_UNIT_NOISE) each arm is
- * normalized by its own `q'R^-1 q`, not by `bank_e0`. The reference is
+ * @note On an optimum bank (DP_RC_ARM_SYMBOL, DP_RC_ARM_UNIT_NOISE) each arm
+ * is normalized by its own `q'R^-1 q`, not by `bank_e0`. The reference is
  * still the pre-terminal level of unit-amplitude symbols, so an
  * DP_RC_ARM_SYMBOL bank returns unit symbols; an DP_RC_ARM_UNIT_NOISE bank
  * returns them at `sqrt(q'R^-1 q)` for the arm, its unit-noise output.

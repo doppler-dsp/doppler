@@ -22,8 +22,8 @@
  * a sync word; this loop only recovers the carrier and emits the prompts.
  *
  * The block API (dp_carrier_mpsk_steps) is the Python face; the JM_FORCEINLINE
- * dp_carrier_mpsk_wipeoff()/dp_carrier_mpsk_update() are the C composition API a
- * receiver inlines into its own sample loop.
+ * dp_carrier_mpsk_wipeoff()/dp_carrier_mpsk_update() are the C composition API
+ * a receiver inlines into its own sample loop.
  *
  * @code
  * // QPSK carrier loop, 64 samples/symbol, FLL-assisted
@@ -171,7 +171,8 @@ dp_carrier_mpsk_update(dp_carrier_mpsk_state_t *s, float _Complex P)
     dp_lo_set_norm_freq(&s->nco, car_w / (2.0 * M_PI));
     /* proportional phase nudge: kp*e radians -> cycles -> uint32 phase
      * delta, via the one shared primitive (a bare truncating cast here
-     * is UB on a negative value -- see dp_nco_norm_freq_to_inc()'s own doc). */
+     * is UB on a negative value -- see dp_nco_norm_freq_to_inc()'s own doc).
+     * */
     s->nco.phase += dp_nco_norm_phase_to_word ((s->lf.kp * e) / (2.0 * M_PI));
     /* lock metric: Re(P conj(ahat))/|P| EMA (1 = phase-locked, ~0 = no carrier) */
     double inst = (double)crealf(d) / aP;

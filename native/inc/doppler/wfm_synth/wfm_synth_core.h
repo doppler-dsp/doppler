@@ -77,7 +77,8 @@ enum {
 
 /** The sample rate of a Synth that is given none: 1.0, so `freq` is in cycles
  *  a sample, as a segment's, the command line's and a scene file's are
- *  (#DP_WFM_SEGMENT_FS_DEFAULT). The `fs` init param's default (`default_raw`).
+ *  (#DP_WFM_SEGMENT_FS_DEFAULT). The `fs` init param's default
+ *  (`default_raw`).
  *  For an ofdm source 1.0 means "not given", given on purpose or not, and
  *  becomes the bandwidth (dp_wfm_source_ofdm_defaults()): it is no whole
  *  multiple of 20, 10 or 5 MHz, so ofdm could never render at it. */
@@ -450,11 +451,12 @@ dp_wfm_synth_frames_end(dp_wfm_synth_state_t *s, uint8_t refused)
  * @brief Whether the frames synth has a sample to play, drawing the next
  *        frame lazily when the one in play is spent.
  *
- * The sibling of dp_wfm_synth_bit_ahead() and, like it, the one place the cursor
- * moves, so the per-sample and block paths cannot disagree about a frame
- * boundary. The cursor STOPS at `n_symbols`; with it there, the next frame is
- * drawn when its first sample is due: the bit refill is asked for the frame's
- * bits (a refill that reports its end, or no refill or no renderer, latches
+ * The sibling of dp_wfm_synth_bit_ahead() and, like it, the one place the
+ * cursor moves, so the per-sample and block paths cannot disagree about a
+ * frame boundary. The cursor STOPS at `n_symbols`; with it there, the next
+ * frame is drawn when its first sample is due: the bit refill is asked for the
+ * frame's bits (a refill that reports its end, or no refill or no renderer,
+ * latches
  * `data_ended`),
  * then the renderer is called with the count of frames rendered as the index.
  * A renderer that refuses latches `data_ended` and `refused`.
@@ -513,8 +515,8 @@ dp_wfm_synth_frame_ahead(dp_wfm_synth_state_t *s)
  * `bit_mod` is BITS PER SYMBOL, which is what its existing values already mean
  * (1 = BPSK, 2 = QPSK), so M = 1 << bit_mod and 3 = 8PSK extends the numbering
  * rather than reinterpreting it. One symbol's bits are read **MSB-first** into
- * a Gray label and handed to `dp_mpsk_constellation()` -- the library's canonical
- * mapping, and the one `dp_ber_score()` inverts to score bit errors.
+ * a Gray label and handed to `dp_mpsk_constellation()` -- the library's
+ * canonical mapping, and the one `dp_ber_score()` inverts to score bit errors.
  *
  * That shared mapping is the point. The QPSK branches this replaces put `b0`
  * on the I sign and `b1` on the Q sign: the same CONSTELLATION, but two of the
@@ -707,8 +709,8 @@ dp_wfm_synth_next_symbol(dp_wfm_synth_state_t *s)
  *           the symbols the first `nsps` outputs need and sets `primed`.
  */
 #ifndef __cplusplus
-/* C only: calls dp_wfm_synth_next_symbol(), which is C only (dp_complex.h, "From
-   C++"). A C++ caller uses dp_wfm_synth_steps(). */
+/* C only: calls dp_wfm_synth_next_symbol(), which is C only (dp_complex.h,
+   "From C++"). A C++ caller uses dp_wfm_synth_steps(). */
 JM_FORCEINLINE void
 dp_wfm_synth_shaper_prime(dp_wfm_synth_state_t *s)
 {
@@ -743,8 +745,8 @@ dp_wfm_synth_shaper_prime(dp_wfm_synth_state_t *s)
  * @param syms  Caller scratch, capacity >= dp_resamp_interp_inputs_needed(s, m).
  */
 #ifndef __cplusplus
-/* C only: calls dp_wfm_synth_next_symbol(), which is C only (dp_complex.h, "From
-   C++"). A C++ caller uses dp_wfm_synth_steps(). */
+/* C only: calls dp_wfm_synth_next_symbol(), which is C only (dp_complex.h,
+   "From C++"). A C++ caller uses dp_wfm_synth_steps(). */
 JM_FORCEINLINE void
 dp_wfm_synth_shape(dp_wfm_synth_state_t *s, float _Complex *out, size_t m,
                 float _Complex *syms)
@@ -881,8 +883,8 @@ int dp_wfm_synth_set_bits(dp_wfm_synth_state_t *state, const uint8_t *bits, size
  * too: the pattern is the burst dp_wfm_synth_set_dsss_chips() installed, and
  * @p fn writes the next burst's chips (doppler#1719). A later
  * dp_wfm_synth_set_dsss_chips() detaches it. A CONTINUOUS dsss stream set
- * up with `DP_WFM_DSSS_DATA_BITS` takes one as well: each data symbol reads the
- * next bit through the cursor instead of cycling its payload, the refill
+ * up with `DP_WFM_DSSS_DATA_BITS` takes one as well: each data symbol reads
+ * the next bit through the cursor instead of cycling its payload, the refill
  * writing the next `n` bits, and the chips are silent once it reports the
  * end.
  *
@@ -1092,8 +1094,8 @@ int dp_wfm_synth_attach_frames_state(dp_wfm_synth_state_t *state,
  * }
  * @endcode
  *
- * @param state      a DP_WFM_SYNTH_FRAMES synth with a renderer attached and no
- *                   frame drawn yet.
+ * @param state      a DP_WFM_SYNTH_FRAMES synth with a renderer attached and
+ *                   no frame drawn yet.
  * @param n_overlap  samples a frame spills, 0 (none, the default) to the
  *                   frame's length.
  * @return 0, or -1 with no renderer, a frame already drawn, or @p n_overlap
@@ -1186,13 +1188,15 @@ int dp_wfm_synth_set_dsss_chips(dp_wfm_synth_state_t *state, const uint8_t *chip
  * once already.
  *
  * **Lazy, not materialised.** Chips are generated per sample by
- * `dp_wfm_synth_cont_dsss_chip` off a running counter, so the stream is genuinely
- * endless — there is no pattern length to pick and the standalone `Synth` face
- * works unbounded. The data-symbol source is chosen by @p data_mode:
+ * `dp_wfm_synth_cont_dsss_chip` off a running counter, so the stream is
+ * genuinely endless — there is no pattern length to pick and the standalone
+ * `Synth` face works unbounded. The data-symbol source is chosen by @p
+ * data_mode:
  *   - `DP_WFM_DSSS_DATA_NONE` — code-only: the pure spreading code, no data.
  *   - `DP_WFM_DSSS_DATA_BITS` — @p data, one bit per data symbol, sent ONCE:
  *     the chips are silent after its last bit (doppler#1718).
- *   - `DP_WFM_DSSS_DATA_PRBS` — the synth's own seeded PN (create it in create();
+ *   - `DP_WFM_DSSS_DATA_PRBS` — the synth's own seeded PN (create it in
+ *   create();
  *     a receiver regenerates the bits via `doppler.wfm.PN`).
  *
  * The burst frame parameters have no meaning here (no preamble, sync, or CRC);
@@ -1220,12 +1224,13 @@ int dp_wfm_synth_set_dsss_cont(dp_wfm_synth_state_t *state, const uint8_t *code,
  * The frame is on the DATA clock: of every @p frame_symbols symbols, the
  * first @p code_only_symbols carry the pure spreading code and no data, and
  * the rest carry the payload, running on from the previous frame. The symbol
- * clock is the stream's own free-running one (see dp_wfm_synth_cont_dsss_chip),
- * so a frame edge lands at whatever chip phase it lands at: the chip and data
- * clocks have no fixed relation, and no frame edge is synchronous with a code
- * epoch. This is the multi-emitter waveform's frame — 450 code-only symbols
- * then 4500 of data in the application it was written for — and the
- * searcher's coherent depth is what the window makes possible.
+ * clock is the stream's own free-running one (see
+ * dp_wfm_synth_cont_dsss_chip), so a frame edge lands at whatever chip phase
+ * it lands at: the chip and data clocks have no fixed relation, and no frame
+ * edge is synchronous with a code epoch. This is the multi-emitter waveform's
+ * frame — 450 code-only symbols then 4500 of data in the application it was
+ * written for — and the searcher's coherent depth is what the window makes
+ * possible.
  * Configuration, not running state: reset() keeps it. Like every setter's
  * value it travels in the state blob (v5), so a synth restored without this
  * call resumes the framed stream; a blob whose window breaks the rule below
@@ -1618,8 +1623,8 @@ void dp_wfm_synth_sweep_ends(double fs, double f_mid, double rate, size_t n,
  * Use this to inspect which synthesis path is active at runtime.
  *
  * @param state  Must be non-NULL.
- * @return Integer waveform type index (DP_WFM_SYNTH_TONE .. DP_WFM_SYNTH_FRAMES),
- *         the create-time `type` unless overridden.
+ * @return Integer waveform type index (DP_WFM_SYNTH_TONE ..
+ *         DP_WFM_SYNTH_FRAMES), the create-time `type` unless overridden.
  *
  * @code
  * >>> from doppler.wfm import _SynthEngine
@@ -1642,8 +1647,8 @@ int dp_wfm_synth_get_wtype(const dp_wfm_synth_state_t *state);
  *
  * @param state  Must be non-NULL.
  * @param val    New wtype value (DP_WFM_SYNTH_TONE .. DP_WFM_SYNTH_FRAMES); a
- *               synth neither enters nor leaves DP_WFM_SYNTH_FRAMES by this call,
- *               which has its buffers and renderer installed or not.
+ *               synth neither enters nor leaves DP_WFM_SYNTH_FRAMES by this
+ *               call, which has its buffers and renderer installed or not.
  * @return DP_OK, or DP_ERR_INVALID with @p state unchanged.
  *
  * @code

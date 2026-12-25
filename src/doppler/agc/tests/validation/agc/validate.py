@@ -162,7 +162,8 @@ def section_object() -> None:
         "**What Python cannot reach.** The detector state `p_avg` is not "
         "exposed, so the loop's *input* is only observable through the "
         "`level_db` telemetry probe (§2.7). The totality of "
-        "`dp_agc_exp10_` / `dp_agc_log10_` and the `saturate` NaN direction are "
+        "`dp_agc_exp10_` / `dp_agc_log10_` and the `saturate` NaN direction "
+        "are "
         "C-only by construction — they are internal — and are certified "
         "in C §15, §16 and §18."
     )

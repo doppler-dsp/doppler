@@ -129,7 +129,7 @@ def run(pushes) -> dict:
     -------
     rec : dict
         ``state``, ``doppler``, ``phase``, ``locked`` (symbol lock) and
-        ``timed`` (symbol timing's lock), each ``(pushes, receivers)``;
+        ``usable`` (``status().locked``), each ``(pushes, receivers)``;
         ``symbols``, every symbol each receiver emitted, and ``sym_push``,
         the push that emitted each; and the pool's release counts.
     """
@@ -145,7 +145,7 @@ def run(pushes) -> dict:
         "doppler": np.zeros(shape),
         "phase": np.zeros(shape),
         "locked": np.zeros(shape, int),
-        "timed": np.zeros(shape, int),
+        "usable": np.zeros(shape, int),
     }
     symbols = [[] for _ in range(N_RECEIVERS)]
     for e, x in enumerate(pushes):
@@ -156,7 +156,7 @@ def run(pushes) -> dict:
             rec["doppler"][e, i] = st.doppler_hz
             rec["phase"][e, i] = st.chip_phase
             rec["locked"][e, i] = st.symbol_locked
-            rec["timed"][e, i] = st.sync_locked
+            rec["usable"][e, i] = st.locked
             symbols[i].append(np.array(pool.symbols(i)))
     rec["symbols"] = [np.concatenate(s) for s in symbols]
     rec["sym_push"] = [

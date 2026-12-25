@@ -213,8 +213,8 @@ def run(pushes) -> dict:
     Returns
     -------
     rec : dict
-        ``state``, ``phase``, ``locked`` (symbol lock) and ``timed``
-        (symbol timing's lock), each ``(pushes, receivers)``;
+        ``state``, ``phase``, ``locked`` (symbol lock) and ``usable``
+        (``status().locked``, all locks up), each ``(pushes, receivers)``;
         ``symbols``, every symbol each receiver emitted, and ``sym_push``,
         the push that emitted each; and the pool's ``released_lost`` and
         ``released_duplicate`` counts.
@@ -229,7 +229,7 @@ def run(pushes) -> dict:
     state = np.zeros(shape, int)
     phase = np.zeros(shape)
     locked = np.zeros(shape, int)
-    timed = np.zeros(shape, int)
+    usable = np.zeros(shape, int)
     symbols = [[] for _ in range(N_RECEIVERS)]
     for e, x in enumerate(pushes):
         pool.push(x)
@@ -242,13 +242,13 @@ def run(pushes) -> dict:
                 st.chip_phase,
                 st.symbol_locked,
             )
-            timed[e, i] = st.sync_locked
+            usable[e, i] = st.locked
             symbols[i].append(np.array(pool.symbols(i)))
     return {
         "state": state,
         "phase": phase,
         "locked": locked,
-        "timed": timed,
+        "usable": usable,
         "symbols": [np.concatenate(s) for s in symbols],
         "sym_push": [
             np.repeat(np.arange(N_PUSHES), [len(p) for p in s])
@@ -301,13 +301,13 @@ def own_symbols(rec: dict, held: np.ndarray, k: int, end: int):
     """Give emitter ``k``'s symbols, and the push each came from.
 
     They are those of the first receiver to hold it, from the first push that
-    ends with symbol lock and symbol timing both up until the emitter leaves
-    at push ``end``. A code-only opening has no transitions to time, so symbol
-    lock can come up first. Once both have been up nothing is left out, even
-    where a flag drops: a missing piece would read as lost symbols.
+    ends with ``status().locked`` up until the emitter leaves at push ``end``.
+    Symbol lock comes up sooner, while the timing is still settling. Once
+    ``locked`` has been up nothing is left out, even where it drops: a missing
+    piece would read as lost symbols.
     """
     i = int(np.flatnonzero((held == k).any(axis=0))[0])
-    up = (rec["locked"][:, i] == 1) & (rec["timed"][:, i] == 1)
+    up = rec["usable"][:, i] == 1
     first = int(np.argmax(up & (held[:, i] == k)))
     push = rec["sym_push"][i]
     on = (push >= first) & (push < end)

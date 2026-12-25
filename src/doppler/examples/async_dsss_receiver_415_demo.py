@@ -517,7 +517,7 @@ def main(out_path: str = "async_dsss_receiver_415_demo.png") -> None:
         color="#2ca02c",
         alpha=0.2,
         step="post",
-        label="locked",
+        label="symbol_locked",
     )
     d.fill_between(
         t,

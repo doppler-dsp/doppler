@@ -73,9 +73,8 @@ A carrier lock is known only to a half turn, and the pool does not settle which
 ([#4041](https://github.com/doppler-dsp/doppler/issues/4041)). The marker's phase says
 which it is. In this run A and B come out at -1, and C and D at +1. The errors never
 choose the sign: trying both and keeping the better would hide a wrong one. The
-measurement starts when symbol lock and symbol timing (`status().sync_locked`) are
-first both up. A code-only opening has no transitions to time, so symbol lock can come
-up first.
+measurement starts when `status().locked` first comes up. Symbol lock comes up sooner,
+while the timing is still settling.
 
 ```python
 --8<-- "src/doppler/examples/async_dsss_pool_demo.py:validate"

@@ -531,13 +531,19 @@ dp_s415_rx_is_the_table (const dp_async_dsss_receiver_state_t *v,
  *   carrier   a pass of dp_s415_pass_table() at the carrier, its pass time
  *             at stream sample 0 drawn uniform so the run ends before the
  *             set, and the prediction age tau drawn uniform on [0, tau_max]:
- *             the residual f(t) - f(t - tau) of a prediction tau old, the
- *             construction dp_pass_envelope() bounds. tau_max is the
- *             largest age whose residual stays within +/-DP_CCSDS_415_SPAN_HZ
- *             at every knot of the run: the span's first crossing, by
- *             steps no crossing can hide in (dp_s415_draw_tau_max()), so
- *             no draw is ever rejected. The residual is the emitter's
- *             track, knots every DP_PASS_DT.
+ *             the residual f(t) - f(t - tau) of a prediction tau old. tau_max
+ *             is the largest age whose residual stays within
+ *             +/-DP_CCSDS_415_SPAN_HZ at every knot of the RUN: the span's
+ *             first crossing, by steps no crossing can hide in
+ *             (dp_pass_tau_max()), so no draw is ever rejected. The residual
+ *             is the emitter's track, knots every DP_PASS_DT.
+ *             A run is a small part of its pass, so its tau can be older than
+ *             any that would stay in the span from rise to set, which is what
+ *             R_env bounds: 11 Hz/s is not this draw's largest rate. Over
+ *             2,000 draws of 60 s the largest rate has a median of 5.4 Hz/s
+ *             and a 99th percentile of 16.5, and 13 % pass 11. At 10 s, 18 %
+ *             do and the largest is 27.8. A draw that keeps to a pass-wide
+ *             bound takes its age from dp_pass_steer_tau().
  *   level     flat at the stated Es/N0: cn0_dbhz = dp_ccsds_415_cn0(),
  *             every level knot 0 (the owner, 2026-11-28; the pass's slope
  *             is stage 3's).

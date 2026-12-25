@@ -246,7 +246,7 @@ converters, FFT plans, by-value analyzers) are exempt. See
 `docs/design/state-serialization.md` and `native/inc/doppler/dp_state.h`.
 
 1. **C core** — `#include "doppler/dp_state.h"` in `<obj>_core.h`, declare a per-object
-    `#define <OBJ>_STATE_MAGIC DP_FOURCC(...)` + `<OBJ>_STATE_VERSION 1u`, and
+    `#define DP_<OBJ>_STATE_MAGIC DP_FOURCC(...)` + `DP_<OBJ>_STATE_VERSION 1u`, and
     the triplet:
 
     ```c
@@ -502,7 +502,7 @@ bytes interface is not.** The universal layer lives once in
     self-validating child sub-blobs (`[hdr][extra?][child]…`, `state_bytes = hdr + extra + Σ child_state_bytes`). Pack via the `dp_writer_t`/`dp_reader_t`
     cursors; **every `set_state` opens with `dp_state_validate`** (magic / version
     / endian / size) so a wrong blob is rejected, never reinterpreted. Per-object
-    `<OBJ>_STATE_MAGIC = DP_FOURCC(...)` + `<OBJ>_STATE_VERSION`.
+    `DP_<OBJ>_STATE_MAGIC = DP_FOURCC(...)` + `DP_<OBJ>_STATE_VERSION`.
 
 - **Python**: set `serializable = "true"` in `objects/<obj>.toml` → `jm apply`
     generates the `state_bytes`/`get_state`/`set_state` binding + `.pyi`. For a

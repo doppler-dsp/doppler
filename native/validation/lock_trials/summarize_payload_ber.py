@@ -217,6 +217,11 @@ alone; the truth only judges the place it gives.
   read at the lag their neighbors share, how many the finder put at that
   same lag.
 
+A line under the table counts the frames ``read where the finder put them``:
+neither their own symbols nor their neighbors gave a lag, and the finder
+placed them by the known bits alone. They are in the error rates, at that
+place. A frame the finder did not place either stays ``unaligned``.
+
 Records written before the columns existed print "-".
 
 The interval
@@ -298,6 +303,7 @@ def read_trial(path: str) -> tuple[dict[str, str], dict[str, float]] | None:
             if r["aligned"] == "2":
                 t["w_btw"] += 1
                 t["w_btw_same"] += found and r["found_lag"] == r["lag_frame"]
+            t["w_read"] += r["aligned"] == "3"
         # The first N payload symbols after the gap (plan amendment D);
         # absent from records written before the column existed.
         fb = int(r.get("n_first_bits") or 0)
@@ -499,13 +505,13 @@ def timing_fields(ts: list[dict[str, float]]) -> dict[str, object]:
 
 FIND = (
     "w_n", "w_right", "w_miss", "w_off", "w_false", "w_fecf", "w_btw",
-    "w_btw_same", "w_lost", "w_exp",
+    "w_btw_same", "w_lost", "w_exp", "w_read",
 )  # fmt: skip
 #: Their columns in the per-trial file, in the same order.
 FIND_COLS = (
     "find_frames", "find_in_place", "find_missed", "find_misplaced",
     "find_false", "find_fecf_failed", "find_neighbors", "find_neighbors_same",
-    "find_lost", "find_expected_misses",
+    "find_lost", "find_expected_misses", "find_read",
 )  # fmt: skip
 MISS_CONF = 0.95
 
@@ -550,6 +556,13 @@ def print_find_table(rows: dict[int, dict]) -> None:
             + f" | {r['w_allowed']} | {int(r['w_false'])} | {int(r['w_fecf'])}"
             + f" | {fer} | {int(r['w_btw_same'])} of {int(r['w_btw'])} |"
         )
+    read = [
+        f"{int(r['w_read'])} at {db} dB"
+        for db, r in rows.items()
+        if r["find_ok"]
+    ]
+    if read:
+        print("\nRead where the finder put them: " + ", ".join(read))
     print()
 
 

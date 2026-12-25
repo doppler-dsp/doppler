@@ -4,7 +4,7 @@
  *
  * One trial per call: --fc GHZ --esn0 DB --seed S [--secs 5] [--t0 1.333]
  * [--noiseless] [--slip K [--slip-len N]] [--other-data] [--pred-off N]
- * [--no-acq] [--gap-kick D [--kick-periods N]] [--no-reference]
+ * [--random-out] [--no-acq] [--gap-kick D [--kick-periods N]] [--no-reference]
  * [--start-on-edge] [--tau-trace FILE] [--tlm-trace FILE].
  * Prints the per-frame record as CSV on stdout (a provenance comment line
  * first) and its summary on stderr: the frames delivered, the alignment, the
@@ -12,7 +12,8 @@
  * --assert-lost N, --assert-unaligned N, --assert-between N,
  * --assert-verdict NAME, --assert-not-recovered, --assert-slips N,
  * --assert-inverted-at-lock, --assert-pre-decl N, --assert-found N,
- * --assert-missed N, --assert-misplaced N, --assert-fecf-failed N.
+ * --assert-missed N, --assert-misplaced N, --assert-fecf-failed N,
+ * --assert-by-finder N.
  *
  * The channel draw comes from the seed ALONE, so trial k has the same draw at
  * every SNR (plan §1, §2): f0 uniform +/-DP_CCSDS_415_SPAN_HZ, rate magnitude
@@ -42,10 +43,12 @@
  * L, detected on its own symbols through dp_ber_test.h or refused
  * (doppler#3978): the best of a set of lags is never taken. A frame too
  * short to be detected is read at the lag of the frames either side when
- * they agree (pbt_align_all()). A refused frame is "unaligned": lost, and in
- * no error rate, since nothing says where its bits are. A frame whose lag
- * moved is flagged. Whether a receiver FINDS its frames is a separate
- * question, asked of the frames whose opening comes after the lock: the
+ * they agree (pbt_align_all()), and one that has neither lag is read where
+ * the finder below put it. A frame with none of the three is "unaligned":
+ * lost, and in no error rate, since nothing says where its bits are. A
+ * frame whose lag moved is flagged. Whether a receiver FINDS its frames is a
+ * separate question, asked of the frames whose opening comes after the
+ * lock: the
  * finder (dp_s415_find_frame()) reads the decisions alone, and the truth
  * only judges the place it gives. Bits are scored as delivered (the sign of
  * the real part); the complement's error count is recorded beside them.
@@ -94,15 +97,13 @@ enum
    way stays within 8. */
 #define PBT_LATE_MIN 0L
 #define PBT_LATE_MAX 8L
-/* The lag search's half-width, in symbols about the prediction. Two costs
-   set it. Wide, a short frame's search reaches the gap and the dot pattern
-   beside it, whose own correlation lifts the detector's floor: at
-   DP_BER_LAG_SPAN, 18 of the 20 frames under 160 bits were refused at
-   10 dB. Narrow, the floor is the mean of few lags and the threshold no
-   longer holds its false-alarm rate: on Student's t with one degree a
-   reference lag, a stream that is not the truth's aligns within
-   [PBT_LATE_MIN, PBT_LATE_MAX] with 1.6e-4 a frame at 16, 7.4e-6 at 32 and
-   7.4e-7 at 64. 64 is the first under DP_BER_SYNC_PFA. */
+/* The lag search's half-width, in symbols about the prediction: the one
+   that leaves the fewest frames without a detected lag. Wide, a short
+   frame's search reaches the gap and the dot pattern beside it, whose own
+   correlation lifts the detector's floor. Narrow, the floor is the mean of
+   few lags, and the threshold rises to hold its false-alarm rate on it
+   (doppler#3568). Of the 2,862 frames above, 89 had none at 16, 58 at 32,
+   46 at 64 and 66 at DP_BER_LAG_SPAN. */
 #define PBT_ALIGN_SPAN 64L
 /* The per-frame placement bound, set by the error it must catch: a frame
    read in place scores the channel's rate, one read off its place scores
@@ -365,12 +366,13 @@ enum
 {
   PBT_REFUSED,
   PBT_DETECTED, /* on the frame's own symbols           */
-  PBT_BETWEEN   /* from the detected frames either side */
+  PBT_BETWEEN,  /* from the detected frames either side */
+  PBT_FOUND     /* where the finder put its opening     */
 };
 
 typedef struct
 {
-  int         ok;   /* PBT_REFUSED, PBT_DETECTED or PBT_BETWEEN */
+  int         ok;   /* one of the four above */
   long        lag;  /* output j carries truth symbol j + lag */
   long        late; /* symbols the output is behind its prediction */
   int         inverted;
@@ -859,6 +861,13 @@ main (int argc, char **argv)
       if (pol_j != SIZE_MAX && to < pol_j)
         pol_j = pol_j > from ? pol_j - (size_t)slip_len : to;
     }
+  /* --random-out: decisions that carry no signal. Nothing may be read. */
+  if (has_flag (argc, argv, "--random-out"))
+    {
+      uint32_t coin = 415u + seed;
+      for (size_t j = 0; j < n_out; j++)
+        out[j] = dp_uni (&coin) < 0.5 ? -1.0f : 1.0f;
+    }
   /* The outputs as signs of the BPSK real part, scored as delivered (plan
      §6). */
   float *sgn = dp_xmalloc (n_out * sizeof *sgn);
@@ -942,6 +951,19 @@ main (int argc, char **argv)
                                + 8u * h.octets
                          : DP_S415_KNOWN_BITS);
     }
+  /* A frame neither its own symbols nor its neighbors gave a lag is read
+     where the finder put it. That place rests on the bits known beforehand,
+     at PBT_FIND_PFA, and never on the check or the truth. One the finder did
+     not place stays refused. */
+  for (size_t k = 0; k < pd.n_periods; k++)
+    if (al[k].ok == PBT_REFUSED && has_fnd[k])
+      {
+        long open = (long)pd.period_at[k];
+        while (open < n_sym && cls[open] < PBT_ACQ)
+          open++;
+        al[k].ok  = PBT_FOUND;
+        al[k].lag = open - (long)fnd[k].at;
+      }
   const long L     = at_lock.lag;
   const int  has_L = at_lock.ok;
 
@@ -1008,6 +1030,7 @@ main (int argc, char **argv)
   int    L_known   = has_L; /* once there is one          */
   size_t d_unal    = 0;     /* scored frames whose alignment was refused */
   size_t d_between = 0;     /* and those read at their neighbors' lag */
+  size_t d_byfind  = 0;     /* and those read where the finder put them */
   long   late_lo = LONG_MAX, late_hi = LONG_MIN;
   size_t r_gd_n  = 0; /* scored gaps with a drift, its sum of squares, */
   double r_gd_ss = 0.0, r_gd_max = 0.0; /* and its largest magnitude */
@@ -1311,6 +1334,7 @@ main (int argc, char **argv)
           d_sent++;
           d_unal += !fa.ok;
           d_between += fa.ok == PBT_BETWEEN;
+          d_byfind += fa.ok == PBT_FOUND;
           d_deliv += deliv;
           tm_n += tau_n;
           tm_s1 += tau_s1;
@@ -1404,10 +1428,10 @@ main (int argc, char **argv)
            d_st2, b2 * (double)d_sent);
   fprintf (stderr,
            "alignment: %zu of %zu frames unaligned, %zu read at their "
-           "neighbors' lag; the rest %ld to %ld symbols behind their "
-           "outputs' times\n",
-           d_unal, d_sent, d_between, late_lo > late_hi ? 0L : late_lo,
-           late_lo > late_hi ? 0L : late_hi);
+           "neighbors' lag, %zu where the finder put them; the rest %ld to "
+           "%ld symbols behind their outputs' times\n",
+           d_unal, d_sent, d_between, d_byfind,
+           late_lo > late_hi ? 0L : late_lo, late_lo > late_hi ? 0L : late_hi);
   fprintf (stderr,
            "polarity: declared at %.3f s (T0 %.3f s); pre-declaration frames "
            "%zu, %zu delivered; inverted after the declaration %zu\n",
@@ -1433,7 +1457,8 @@ main (int argc, char **argv)
     } want[] = { { "--assert-found", w_right },
                  { "--assert-missed", w_miss },
                  { "--assert-misplaced", w_off + n_false },
-                 { "--assert-fecf-failed", w_fecf } };
+                 { "--assert-fecf-failed", w_fecf },
+                 { "--assert-by-finder", d_byfind } };
     for (size_t w = 0; w < sizeof want / sizeof want[0]; w++)
       for (int i = 1; i + 1 < argc; i++)
         if (strcmp (argv[i], want[w].name) == 0

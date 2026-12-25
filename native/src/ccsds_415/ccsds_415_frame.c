@@ -61,7 +61,7 @@ dp_ccsds_415_frame_desc (dp_ccsds_415_frame_t           *f,
   /* The gap is one zero bit repeated gap_sym times, a field of gap_sym
      bits, so it is bounded as a field is: a longer run is a stream. */
   else if (c->gap_sym > DP_WFM_FIELD_MAX_BITS)
-    no = "the gap holds at most 261,120 symbols (WFM_FIELD_MAX_BITS, the "
+    no = "the gap holds at most 261,120 symbols (DP_WFM_FIELD_MAX_BITS, the "
          "most bits one field carries)";
   if (no)
     {

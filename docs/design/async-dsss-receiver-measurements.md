@@ -2877,7 +2877,7 @@ Read from the code at `eef09663f` (A's baseline). A probe is a `dp_tlm` probe un
 - **The carrier.** It is restored to `car_held`, the snapshot taken at the last period with both flags up (`adr.c:886`, `:891`). Its updates stop while the coast lasts (`adr.c:904`: no `costas_update`), and its NCO keeps turning at the held frequency.
 - **The Dll.** It is held, `dp_dll_set_coast()` (`dll.c:1391`): its filter goes back to the point `dp_dll_hold_here()` marked with both flags up (`dll.c:1360`), and nothing steers its phase increment. Its lock detector keeps looking.
 - **The exit.** Either flag up again ends it, and both loops run from where they were held. A blip that steers them is dropped on the next entry, because the hold point moves only with both flags up.
-- **Its probes,** once a code period: `rx.had_lock`, `rx.coast` (the carrier is held) and `rx.hold` (the code loop's hold point moving: both flags up, and the code flag up for the loop's settling time, [§10](async-dsss-receiver.md#10-the-release-the-lock-flags-decide-gone)).
+- **Its probes,** once a code period: `rx.had_lock`, `rx.coast` (the carrier is held) and `rx.hold` (the code loop's hold point moving: both flags up, and only without `carrier_freq_hz`, [§10](async-dsss-receiver.md#10-the-release-the-lock-flags-decide-gone)).
 
 **Each loop's outputs at its own update.** The owner asked to see every loop's error, proportional term, integrator and NCO control at that loop's cadence.
 
@@ -6086,7 +6086,7 @@ Control (ii) required a symbol error rate at chance. It cannot be read from thes
 - units on every axis (`--scale`): the carrier loop in Hz at 11 MSa/s beside `truth.hz`, the truth's phase error in degrees, the code loop's control and aid in chips/s, the demodulator's carrier in Hz at its 24 kSa/s input;
 - a running mean of 64 records over each noisy error (`--mean`);
 - the hand-over, `t_pull_s` and `t_car_s` as vertical lines (`--vline`);
-- `rx.coast` and `rx.hold` panels. `rx.hold` is 1 while both flags are up, the hold snapshot refreshed, and not a held loop (§4.11 C18). Since [#4055](https://github.com/doppler-dsp/doppler/issues/4055) it also waits for the code loop's settling time.
+- `rx.coast` and `rx.hold` panels. `rx.hold` is 1 while both flags are up, the hold snapshot refreshed, and not a held loop (§4.11 C18). With `carrier_freq_hz` set it stays 0 since [#4086](https://github.com/doppler-dsp/doppler/issues/4086): the code loop's hold point is then the seed's.
 
 Each loop has a whole-draw page and a page from the hand-over to the end of the pull-in. Each detector has a whole-draw page with its thresholds as labelled lines, and a zoom page, 300 updates wide, at the flag's first change after it sustained, where there is one.
 
@@ -6239,7 +6239,8 @@ receiver before #4055. The same 60 draws a cell, carriers over ±1,500 Hz,
 4 dB, a 1 s cut, the receiver not told its carrier
 (`--longdrop --no-aid --esn0 4 --after S --drop 1 --trials 60`). A cell is the
 trials back, waiting for the settling → holding the loop's rate at once, which
-is shipped:
+is shipped. Both were run before the carrier's phase was kept through a coast
+(the next entry), which moves a cell by a trial or two:
 
 | cut after the hand-over | 2.2 GHz       | 2.8 GHz       |
 | ----------------------- | ------------- | ------------- |

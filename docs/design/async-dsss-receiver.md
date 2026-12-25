@@ -3029,8 +3029,10 @@ phase step are the record's §12.3. CI's
 `validate_async_dsss_receiver_release --check` holds both drops under
 0.5 s and the flags to at most two returns on noise.
 
-**While both flags are down after the first lock, the loops hold** at what
-they settled on with both flags up, their lock detectors still looking at
+**While both flags are down after the first lock, the loops hold**: the
+carrier loop at what it had with both flags up, the code loop at the rate
+that carrier gives it or, without `carrier_freq_hz`, at its own settled rate
+(both below). Their lock detectors still look at
 the held replica (§3.6). Left running on noise, a departed receiver's code
 loop free-runs at whatever its filter holds, sweeps its phase through every
 live emitter's and can capture one crossing slowly enough (the record's

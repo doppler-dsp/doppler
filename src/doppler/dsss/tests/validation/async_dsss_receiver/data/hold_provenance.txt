@@ -1,1 +1,1 @@
-AMD Ryzen AI 9 465 w/ Radeon 880M at 7b5a288c4
+AMD Ryzen AI 9 465 w/ Radeon 880M by `make validate-async-receiver-hold`, with the code of the commit that adds the data

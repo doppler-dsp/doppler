@@ -3855,10 +3855,27 @@ TSAN_EXCLUDE ?=
 # The -E flag is emitted only when an exclusion is set, so the default run is
 # the whole suite and no empty regex is ever handed to ctest.
 TSAN_EXCLUDE_ARG = $(if $(TSAN_EXCLUDE),-E '$(TSAN_EXCLUDE)')
+# CI runs the suite in parts, one runner each: ctest runs these tests one at
+# a time, and the ones named here take most of its time (#3642).
+# TSAN_PART is one of the names, or `rest`: every test that is not one of
+# them, a new or renamed test included. Empty runs the whole suite.
+# src/doppler/tests/test_tsan_parts.py holds that CI runs every part.
+TSAN_LONG     = test_async_dsss_receiver_core test_async_dsss_pool_core
+TSAN_PART    ?=
+tsan_empty   :=
+tsan_space   := $(tsan_empty) $(tsan_empty)
+TSAN_LONG_RE  = ^($(subst $(tsan_space),|,$(strip $(TSAN_LONG))))$$
+TSAN_PART_ARG = $(if $(TSAN_PART),$(if $(filter rest,$(TSAN_PART)),-E '$(TSAN_LONG_RE)',-R '^$(TSAN_PART)$$'))
 TSAN_FLAGS    = -fsanitize=thread -fno-omit-frame-pointer -g
 TSAN_OPTS     = halt_on_error=1:second_deadlock_stack=1
 
-test-tsan: ## Run the C suite under TSan; any data race fails
+test-tsan: ## Run the C suite under TSan; any data race fails [TSAN_PART=<test>|rest]
+	@case " $(TSAN_LONG) rest " in *" $(or $(TSAN_PART),rest) "*) ;; *) \
+	   echo "test-tsan: TSAN_PART=$(TSAN_PART) is not one of: $(TSAN_LONG) rest"; \
+	   exit 1;; esac
+	@if [ -n "$(TSAN_PART)" ] && [ -n '$(TSAN_EXCLUDE)' ]; then \
+	   echo "test-tsan: TSAN_PART and TSAN_EXCLUDE cannot both be set"; \
+	   exit 1; fi
 	$(CMAKE) -B $(TSAN_DIR) -S . \
 		-DCMAKE_BUILD_TYPE=Debug $(DP_TEST_TOOLS_FLAG) \
 		-DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
@@ -3871,7 +3888,7 @@ test-tsan: ## Run the C suite under TSan; any data race fails
 # gates were both caught by, and the one this target's old name-pattern was
 # nearly caught by: a pattern that matches almost nothing still matches
 # something, so the guard fires only in the total case.
-	@n=$$($(CTEST) --test-dir $(TSAN_DIR) $(TSAN_EXCLUDE_ARG) $(SAN_EXCLUDE_SWEEP) -N \
+	@n=$$($(CTEST) --test-dir $(TSAN_DIR) $(TSAN_EXCLUDE_ARG) $(TSAN_PART_ARG) $(SAN_EXCLUDE_SWEEP) -N \
 	      | sed -n 's/^Total Tests: //p'); \
 	 if [ "$$n" = "0" ] || [ -z "$$n" ]; then \
 	   echo "test-tsan: the suite registered no tests — nothing ran,"; \
@@ -3879,7 +3896,7 @@ test-tsan: ## Run the C suite under TSan; any data race fails
 	 fi; \
 	 echo "test-tsan: $$n test(s) under ThreadSanitizer"
 	TSAN_OPTIONS=$(TSAN_OPTS) \
-		$(NATS_LEAK) $(CTEST) --test-dir $(TSAN_DIR) $(TSAN_EXCLUDE_ARG) $(SAN_EXCLUDE_SWEEP) \
+		$(NATS_LEAK) $(CTEST) --test-dir $(TSAN_DIR) $(TSAN_EXCLUDE_ARG) $(TSAN_PART_ARG) $(SAN_EXCLUDE_SWEEP) \
 		--output-on-failure
 
 # ── -Wall -Wextra (#1658) ────────────────────────────────────────────────────

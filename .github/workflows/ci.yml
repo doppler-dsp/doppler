@@ -465,6 +465,8 @@ jobs:
         make nats-vendor-flags-check
         NATS_FLAGS_DB=build/libnats-vendor/compile_commands.json
 
+    # bootstrap-winget runs this suite too, on a newer clang-cl. This is the
+    # compiler the release builds the x64 zip and wheels with.
     - name: C suite
       run: make test
 
@@ -486,6 +488,27 @@ jobs:
     # Last, and after the C steps on purpose: PYTHON_EXECUTABLE resolves
     # through `uv run` once uv is on PATH, so installing it earlier would
     # change the interpreter the C build above configured against.
+
+  # The Python half of the Windows build, on a runner of its own, so that the
+  # run does not wait on the two halves one after the other. The suite runs on
+  # Windows here and nowhere else.
+  python-windows:
+    needs: changes
+    # Docs cannot break this: skipped when code=false; see `changes`.
+    if: needs.changes.outputs.code == 'true'
+    name: Python on windows-latest (clang-cl)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Build C library
+      run: make build
+
     - name: Install uv + Python + package deps
       uses: ./.github/actions/setup-uv
       with:
@@ -1581,7 +1604,12 @@ jobs:
         san:
           - { target: test-asan, label: "ASan + LSan (C suite)" }
           - { target: test-ubsan, label: "UBSan (C suite)" }
-          - { target: test-tsan, label: "TSan (C suite)" }
+          # TSan in parts, a runner each: it runs one test at a time, and two of
+          # them were most of the time every PR waited (#3642). The Makefile's
+          # TSAN_LONG names the two; `rest` is everything else.
+          - { target: test-tsan, label: "TSan (async receiver)", part: TSAN_PART=test_async_dsss_receiver_core }
+          - { target: test-tsan, label: "TSan (async pool)", part: TSAN_PART=test_async_dsss_pool_core }
+          - { target: test-tsan, label: "TSan (rest of the C suite)", part: TSAN_PART=rest }
     # The toolchain is the image, the sanitizer runtime included: it comes
     # from bootstrap.toml's clang-rt group, which is in CI_IMAGE_GROUPS.
     container:
@@ -1617,7 +1645,7 @@ jobs:
     # pattern selected 2 tests, one of them by accident on the "race" inside
     # "t-race", and missed three genuinely threaded ones.
     - name: ${{ matrix.san.label }}
-      run: make ${{ matrix.san.target }}
+      run: make ${{ matrix.san.target }} ${{ matrix.san.part }}
 
     - name: Stop NATS broker
       if: always()
@@ -1786,6 +1814,7 @@ jobs:
       - build-and-test-linux-arm64
       - build-and-test-macos
       - build-and-test-windows
+      - python-windows
       - wheel-smoke-windows
       - bootstrap-winget
       - build-and-test-windows-arm64
@@ -1818,7 +1847,8 @@ jobs:
           SKIPPABLE: python docs
           CODE_ONLY: >-
             build-and-test-linux build-and-test-linux-arm64
-            build-and-test-windows wheel-smoke-windows bootstrap-winget
+            build-and-test-windows python-windows wheel-smoke-windows
+            bootstrap-winget
             build-and-test-windows-arm64 build-and-test-macos
             glibc-228 doxygen sweep-validators docker linux-packages
             sanitizers coverage warnings

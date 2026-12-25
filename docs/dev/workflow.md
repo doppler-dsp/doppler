@@ -10,10 +10,9 @@ steps. This page says how we work so those checks stay fast.
 
 **The one idea: the fast path comes from how we work, not from CI skipping
 things.** A pull request runs the full matrix: there has been no merge
-queue since 2026-10-01. A full run takes **16–31 min** (the last eight
-green `push` runs on `main`, 2026-10-01:
-`gh run list --workflow CI --branch main --event push --status success`).
-The rules below make that run the only thing a change waits for, and they
+queue since 2026-10-01. Running the tests is vital, and it is expensive, so
+the work is **staged**, and nothing runs twice to answer the same question.
+The rules below make the full run the only thing a change waits for, and they
 make sure **each tree that lands on `main` is tested once**.
 
 CI runs less in exactly three cases, and each has a reason it can prove
@@ -114,6 +113,30 @@ Keep locally only what CI cannot see: whether two open PRs compose
 
 Do not wait on it. Start the next **independent** change, or review
 someone else's.
+
+**Each question is asked once, at the cheapest stage that answers it:**
+
+| stage                 | what runs                                         | what it answers                       |
+| --------------------- | ------------------------------------------------- | ------------------------------------- |
+| while you work        | the tests of what you changed                     | does it do what I meant?              |
+| the commit            | the hook's lint                                   | is it formatted and consistent?       |
+| the draft PR          | the full matrix and the review, at the same time  | does it hold everywhere, is it right? |
+| one more push         | the full matrix, on every fix both of them led to | is the finished tree good?            |
+| `main`, and a release | nothing the PR already ran on the same tree       |                                       |
+
+- **Open the draft as soon as the change is whole.** What is already known
+    to be wrong does not hold it back; it goes in the next push.
+- **Collect fixes, then push once.** Every push throws away the run before
+    it and starts a full one. When a job goes red, fix it, keep the fix, and
+    push when the run and the review have both reported. Push sooner only
+    when the failure hides the rest, as a broken build does.
+- **Do not repeat CI by hand.** Run on a box only what CI has no job for.
+- **One suite, one home per platform.** Before adding a job or a step, find
+    the one that already runs it ([ci.md](ci.md)). A second run has to answer
+    a question the first cannot (another architecture, compiler or
+    sanitizer), and says which beside it.
+- **Split a long job before shortening its tests.** The run is as long as
+    its longest job.
 
 Bound the work in flight, though. A lane is finished when its PR has
 merged *and* `main`'s `push` run after it is green. Prefer two or three

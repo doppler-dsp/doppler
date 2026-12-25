@@ -3,6 +3,7 @@
     with that loop, and any owner of one can ask it when its rate has settled
     (`dp_ratesync_loop_configure_settle()`, `dp_ratesync_loop_settle()`).
     State blobs of `RateSync`, `MpskReceiver` and the async DSSS receivers
-    have a new version, so one saved before is refused. Python is otherwise
+    have a new version, so one saved before is refused, and so is one of an
+    `AsyncDsssPool`, which holds its receivers' blobs. Python is otherwise
     unchanged
     ([#4098](https://github.com/doppler-dsp/doppler/issues/4098)).

@@ -223,6 +223,7 @@ def test_bench_interleaved_refuses_before_any_pass(
     monkeypatch.setattr(inter, "REPO", str(repo))
     monkeypatch.setattr(inter, "clear_published_copies", lambda base: 0)
     monkeypatch.setattr(inter, "machine_not_ready", lambda: [])
+    monkeypatch.setattr(inter.bench_media, "problems", lambda: [])
     monkeypatch.setattr(inter, "_provenance", lambda commit, base: "ok")
     monkeypatch.setattr(
         inter,

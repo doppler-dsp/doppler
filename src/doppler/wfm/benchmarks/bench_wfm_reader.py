@@ -17,9 +17,9 @@ BLOCK_64K = 65_536
 
 
 @pytest.fixture
-def obj(tmp_path):
+def obj(disk_dir):
     x = Composer([Segment("qpsk", sps=8, num_samples=BLOCK_64K)]).compose()
-    p = tmp_path / "bench.blue"
+    p = disk_dir / "bench.blue"
     with Writer(p, file_type="blue", sample_type="cf32", fs=2.4e6) as w:
         w.write(x)
     with Reader(p) as r:

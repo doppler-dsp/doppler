@@ -12,40 +12,15 @@
 #include "doppler/wfm_writer/wfm_writer_core.h"
 #include "jm_bench.h"
 
-/* dp_test_tmpdir(), the one scratch directory (TEMP on Windows), reached
-   by path: this bench is the only one that needs it. Its own header, not
-   dp_test.h, whose counters a bench never uses (-Wunused-variable). */
-#include "../../tests/dp_tmpdir_test.h"
+#include "../bench_media.h"
 
 #include "doppler/dp_complex.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
-#ifdef _WIN32
-#include <process.h>
-#define bench_getpid _getpid
-#else
-#include <unistd.h>
-#define bench_getpid getpid
-#endif
 
 #define BENCH_N 65536
 #define ITERATIONS 100
-
-/* A scratch file of this process's own: `<tmpdir>/dp_bench_<pid>.<ext>`.
-   The name was once fixed, so two copies of the bench running at once
-   (bench-ab's parallel mode runs ten) truncated each other's capture
-   mid-read and the reader segfaulted (#3640). The extension is kept because
-   the reader picks the container from it. Each bench removes its file after
-   use; the path is consumed before the next call overwrites the buffer. */
-static const char *
-scratch (const char *ext)
-{
-  static char path[512];
-  snprintf (path, sizeof path, "%s/dp_bench_%d.%s", dp_test_tmpdir (),
-            (int)bench_getpid (), ext);
-  return path;
-}
 
 static void
 bench_cfg (const char *name, const char *path, int ft, int stype,
@@ -74,7 +49,7 @@ bench_cfg (const char *name, const char *path, int ft, int stype,
       t1       = jm_bench_now_ns ();
       times[r] = jm_bench_elapsed_sec (t0, t1);
     }
-  printf ("  %-26s %8.1f MSa/s\n", name,
+  printf ("  %-36s %8.1f MSa/s\n", name,
           BENCH_N / (times[0] > 0 ? times[0] : 1e-9) / 1e6);
   jm_bench_add_unit (bench, name, times, ITERATIONS, BENCH_N, JM_BENCH_SAMPLE);
   remove (path);
@@ -115,7 +90,7 @@ bench_seek (const char *name, const char *path, int ft, int stype,
       times[r] = jm_bench_elapsed_sec (t0, t1);
     }
   dp_wfm_reader_destroy (rd);
-  printf ("  %-26s %8.1f kseek/s\n", name,
+  printf ("  %-36s %8.1f kseek/s\n", name,
           (double)(2 * batch) / (times[0] > 0 ? times[0] : 1e-9) / 1e3);
   jm_bench_add_unit (bench, name, times, ITERATIONS, 2 * batch, JM_BENCH_CALL);
   remove (path);
@@ -137,20 +112,34 @@ main (void)
   printf ("block = %d samples, %d iterations (page-cache-warm temp file)\n\n",
           BENCH_N, ITERATIONS);
 
-  bench_cfg ("raw cf32 (reinterpret)", scratch ("cf32"), DP_WFM_FT_RAW, 0, x,
-             out, &bench);
-  bench_cfg ("raw ci16 (rescale)", scratch ("ci16"), DP_WFM_FT_RAW, 3, x, out,
-             &bench);
-  bench_cfg ("blue cf32 (parse+raw)", scratch ("blue"), DP_WFM_FT_BLUE, 0, x,
-             out, &bench);
-  bench_cfg ("csv cf32 (text parse)", scratch ("csv"), DP_WFM_FT_CSV, 0, x,
-             out, &bench);
+  /* The reads take their file from disk, as every release since v0.90.0
+     did, and keep the names they had. The strided seek is the one row the
+     medium moves (in the bench image: 335 us in memory, 425 on disk), so it
+     is measured on both. */
+  char path[512];
+  if (bench_media_path (path, sizeof path, "disk", "cf32"))
+    bench_cfg ("raw cf32 (reinterpret)", path, DP_WFM_FT_RAW, 0, x, out,
+               &bench);
+  if (bench_media_path (path, sizeof path, "disk", "ci16"))
+    bench_cfg ("raw ci16 (rescale)", path, DP_WFM_FT_RAW, 3, x, out, &bench);
+  if (bench_media_path (path, sizeof path, "disk", "blue"))
+    bench_cfg ("blue cf32 (parse+raw)", path, DP_WFM_FT_BLUE, 0, x, out,
+               &bench);
+  if (bench_media_path (path, sizeof path, "disk", "csv"))
+    bench_cfg ("csv cf32 (text parse)", path, DP_WFM_FT_CSV, 0, x, out,
+               &bench);
 
   printf ("\n");
-  bench_seek ("blue seek (strided)", scratch ("blue"), DP_WFM_FT_BLUE, 0, 1000,
-              x, &bench);
-  bench_seek ("csv seek (scan)", scratch ("csv"), DP_WFM_FT_CSV, 0, 10, x,
-              &bench);
+  for (int m = 0; m < BENCH_MEDIA_N; m++)
+    {
+      char name[64];
+      snprintf (name, sizeof name, "blue seek (strided)[medium=%s]",
+                bench_media[m]);
+      if (bench_media_path (path, sizeof path, bench_media[m], "blue"))
+        bench_seek (name, path, DP_WFM_FT_BLUE, 0, 1000, x, &bench);
+    }
+  if (bench_media_path (path, sizeof path, "disk", "csv"))
+    bench_seek ("csv seek (scan)", path, DP_WFM_FT_CSV, 0, 10, x, &bench);
 
   jm_bench_write_json (&bench, "wfm_reader");
   free (x);

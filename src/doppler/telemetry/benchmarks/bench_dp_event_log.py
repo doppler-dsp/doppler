@@ -6,6 +6,9 @@ answers the question a Python caller has instead: what does the *binding* add,
 and is a transition still cheap enough to write from the thread that is pushing
 samples?
 
+Every row writes a file, so each is measured in memory and on disk
+(``media_dir``, in the root ``conftest.py``).
+
 Run::
 
     make bench-python PYTEST_ARGS="-k bench_dp_event_log --benchmark-only"
@@ -19,8 +22,8 @@ EVENTS = 256
 
 
 @pytest.fixture
-def log(tmp_path):
-    ev = EventLog(tmp_path / "bench.events", fc=2.4e9)
+def log(media_dir):
+    ev = EventLog(media_dir / "bench.events", fc=2.4e9)
     yield ev
     ev.close()
 
@@ -54,7 +57,7 @@ def test_bench_append_with_fields(benchmark, log):
     benchmark(lambda: _with_fields(log))
 
 
-def test_bench_finalize(benchmark, log, tmp_path):
+def test_bench_finalize(benchmark, log, media_dir):
     """Rendering the sidecar: read the flat file back, build the document.
 
     Per FINALIZE, not per event — a long run calls this occasionally, and the
@@ -62,5 +65,5 @@ def test_bench_finalize(benchmark, log, tmp_path):
     over a log that has some.
     """
     _bare(log)
-    meta = str(tmp_path / "bench.sigmf-meta")
+    meta = str(media_dir / "bench.sigmf-meta")
     benchmark(lambda: log.finalize(meta, fs=1.0e7))

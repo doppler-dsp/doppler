@@ -203,6 +203,7 @@ def _launch(bi, monkeypatch, tmp_path, extra_argv, c=("fir",), py=()):
     monkeypatch.setattr(bi, "REPO", str(tmp_path))
     monkeypatch.setattr(bi, "PUBLISHED", str(tmp_path / "published"))
     monkeypatch.setattr(bi, "machine_not_ready", lambda: [])
+    monkeypatch.setattr(bi.bench_media, "problems", lambda: [])
     monkeypatch.setattr(bi, "_provenance", lambda commit, base: "prov")
     monkeypatch.setattr(
         bi, "_run", lambda *a, **k: SimpleNamespace(stdout="abc1234\n")
@@ -231,6 +232,7 @@ def _through_the_builds(
     monkeypatch.setattr(bi, "REPO", str(tmp_path))
     monkeypatch.setattr(bi, "PUBLISHED", str(tmp_path / "published"))
     monkeypatch.setattr(bi, "machine_not_ready", lambda: [])
+    monkeypatch.setattr(bi.bench_media, "problems", lambda: [])
     monkeypatch.setattr(bi, "_provenance", lambda commit, base: "prov")
     monkeypatch.setattr(
         bi, "_run", lambda *a, **k: SimpleNamespace(stdout="abc1234\n")

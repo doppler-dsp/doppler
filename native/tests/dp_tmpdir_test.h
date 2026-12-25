@@ -1,12 +1,12 @@
 /**
  * @file dp_tmpdir_test.h
- * @brief The one scratch directory for tests, validators and benchmarks.
+ * @brief The one scratch directory for tests and validators.
  *
  * `dp_test.h` includes this, so a test gets dp_test_tmpdir() as before. It
- * lives in its own header so a file that is not a test -- a benchmark, which
- * has no use for dp_test.h's counters -- can take the directory without the
- * rest: a benchmark that included dp_test.h for this one function failed
- * `make warnings-check` on the two counters it never used (#3640).
+ * lives in its own header so a file with no use for dp_test.h's counters can
+ * take the directory without the rest: `make warnings-check` fails on the two
+ * counters where nothing uses them (#3640). A benchmark takes its folder from
+ * `native/benchmarks/bench_media.h`: its row says which medium it wrote to.
  */
 #ifndef DP_TMPDIR_TEST_H
 #define DP_TMPDIR_TEST_H

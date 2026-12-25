@@ -982,6 +982,106 @@ def test_a_rename_that_merges_two_rows_is_refused(tmp_path: Path) -> None:
     assert any("makes one row, `c:costas::steps`" in b for b in bad), bad
 
 
+# ── A row split by release (#4129) ─────────────────────────────────────────
+#
+# One old name covered two measurements: up to v0.70.0 the row wrote its file
+# in memory, from v0.71.0 on to disk. Each part joins its own releases only.
+
+MEM, DISK = "c:costas::w[medium=memory]", "c:costas::w[medium=disk]"
+SPLIT = (
+    f'"c:costas::w" = [{{ to = "{MEM}", until = "v0.70.0" }}, '
+    f'{{ to = "{DISK}", from = "v0.71.0" }}]\n'
+)
+SPLIT_LABELS = "\n".join(
+    LABEL.replace("c:costas::steps", rid) for rid in (MEM, DISK)
+)
+
+
+def _split_releases() -> dict:
+    unit = {"unit": "sample"}
+    return {
+        "v0.70.0": [_c("costas::w", 1e-3, 4096, unit)],
+        "v0.71.0": [_c("costas::w", 3e-3, 4096, unit)],
+        "v0.72.0": [
+            _c("costas::w[medium=memory]", 1e-3, 4096, unit),
+            _c("costas::w[medium=disk]", 3e-3, 4096, unit),
+        ],
+    }
+
+
+def test_a_split_row_is_never_compared_across_its_parts(
+    tmp_path: Path,
+) -> None:
+    """Failing case: a plain rename to the disk row joins the memory value
+    too, and shows a slowdown that no change of the library made."""
+    br = _load()
+    tree = _renames(
+        _tree(tmp_path / "a", _split_releases(), SPLIT_LABELS), SPLIT
+    )
+    data = br.page_data(str(tree))
+    mem, disk = _row(data, MEM), _row(data, DISK)
+    assert [p is None for p in mem["p"]] == [False, True, False]
+    assert [p is None for p in disk["p"]] == [True, False, False]
+    assert mem["sl"] == disk["sl"] == 0.0
+    assert br.label_problems(str(tree)) == []
+
+    plain = f'"c:costas::w" = "{DISK}"\n'
+    tree = _renames(
+        _tree(tmp_path / "b", _split_releases(), SPLIT_LABELS), plain
+    )
+    p = _row(br.page_data(str(tree)), DISK)["p"]
+    assert p[1] == pytest.approx(3 * p[0], rel=1e-3)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "said"),
+    [
+        ('until = "v0.70.0"', 'until = "v0.69.0"', "which 0 of its parts"),
+        ('until = "v0.70.0"', 'until = "v0.71.0"', "which 2 of its parts"),
+    ],
+)
+def test_a_split_that_misses_or_doubles_a_release_is_refused(
+    tmp_path: Path, old: str, new: str, said: str
+) -> None:
+    tree = _renames(
+        _tree(tmp_path, _split_releases(), SPLIT_LABELS),
+        SPLIT.replace(old, new),
+    )
+    bad = _load().label_problems(str(tree))
+    assert any(said in b for b in bad), bad
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        SPLIT.replace('until = "v0.70.0"', 'until = "0.70"'),
+        SPLIT.replace(', until = "v0.70.0"', ""),
+        SPLIT.replace("until", "untill"),
+        SPLIT.replace('c:costas::w" =', 'c:costas" ='),
+    ],
+)
+def test_a_part_that_names_no_release_is_refused(
+    tmp_path: Path, text: str
+) -> None:
+    assert text != SPLIT
+    tree = _renames(_tree(tmp_path, _split_releases(), SPLIT_LABELS), text)
+    with pytest.raises(SystemExit, match="a part is one row's `to`"):
+        _load().read_renames(str(tree))
+
+
+def test_the_page_names_the_math_library_rows_from_the_labels(
+    tmp_path: Path,
+) -> None:
+    rel = {"v0.71.0": [_c("costas::steps", 1e-3, 4096, {"unit": "sample"})]}
+    br = _load()
+    said = "`costas::steps`."
+    tree = _renames(_tree(tmp_path / "a", rel, LABEL + "libm = true\n"), "")
+    page = br.render_page(str(tree))
+    assert "**Math-library rows.**" in page and said in page
+    tree = _renames(_tree(tmp_path / "b", rel, LABEL), "")
+    assert "**Math-library rows.**" not in br.render_page(str(tree))
+
+
 def test_an_exempt_line_written_under_its_new_id_is_not_added(
     tmp_path: Path,
 ) -> None:

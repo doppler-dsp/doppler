@@ -574,6 +574,70 @@ Components with no `init_params` in the TOML (e.g. `fir`,
 call. Fill this in by hand using real filter coefficients before running
 those benches.
 
+### A benchmark that writes a file
+
+Writing a file costs about three times as much on a disk filesystem as in
+memory, so a row that writes one is measured on both, and its name says
+which: `[medium=memory]` or `[medium=disk]`.
+
+One place chooses the two folders, for C and Python alike:
+`scripts/bench_media.py`. A benchmark never picks its own.
+
+|                          | memory                     | disk                                         |
+| ------------------------ | -------------------------- | -------------------------------------------- |
+| folder                   | `/dev/shm`                 | `/var/tmp`                                   |
+| another one              | `DOPPLER_BENCH_MEMORY_DIR` | `DOPPLER_BENCH_DISK_DIR`                     |
+| filesystem it must be on | tmpfs, ramfs               | btrfs, ext2 to ext4, f2fs, overlay, xfs, zfs |
+
+- **In Python**, take the `media_dir` fixture (the root `conftest.py`) in
+    place of `tmp_path`. It runs the benchmark once per medium and puts the
+    medium in the row's name.
+- **In C**, include `../bench_media.h` and ask `bench_media_path()` for a
+    scratch file on each of `bench_media[]`. `make bench` passes the folders
+    in; a binary started by hand has none and leaves the rows out.
+- **A row that only reads a file** keeps one row and takes its file from disk
+    (`disk_dir`, or `"disk"` in C). Its bytes come from the system's cache on
+    either medium. Give it two rows only if a measurement shows they differ.
+
+**A row is never recorded under a label nobody checked.** The script asks the
+kernel what filesystem each folder is on, and that it has 1 GB free. If a
+folder is refused, its rows are left out and the reason is printed; the
+group's row count then fails the run. `make bench-interleaved` asks first,
+before it builds. A run that times nothing (`make test-python`) uses pytest's
+own folder. Only Linux can answer the question, so other systems leave the
+rows out of a timed run.
+
+**On disk means a disk filesystem, through the system's cache.** Nothing
+calls `fsync`. In the bench image the folder is on the container's own layer
+(`overlay`), whose files are on the host's disk. The image's `/dev/shm` is
+64 MB by default, too small for the event log, so `CI_BENCH_EXTRA` makes it
+2 GB.
+
+**Releases before
+[#4129](https://github.com/doppler-dsp/doppler/issues/4129) have one row for
+both.** v0.89.0 and earlier ran on the host, whose `/tmp` is in memory. From
+v0.90.0 on they ran in the bench image, whose `/tmp` is on disk. No published
+set records the filesystem, so the split in `benchmarks/renames.toml` rests on
+a check: the portable build, on both media, in the image. In microseconds, the
+median for Python and the fastest for C, as the page takes them:
+
+| row                    | memory |   disk | v0.89.0 | v0.90.0 |
+| ---------------------- | -----: | -----: | ------: | ------: |
+| Python write, 64k cf32 |    128 |    382 |     125 |     368 |
+| Python write, 64k ci16 |    339 |    489 |     338 |     484 |
+| C event log, `bare`    |  3,965 |  5,362 |   3,804 |   5,761 |
+| C event log, `fields`  |  9,351 | 10,838 |   9,363 |  11,152 |
+
+The medium gives the whole step at v0.90.0 for the Python writes. For the event
+log it gives 1,397 of 1,957 µs on `bare` and 1,487 of 1,789 µs on `fields`;
+the rest is not explained. In a one-pass release run on a second machine the
+same two rows were 1,709 and 1,968 µs apart, so the disk's share differs from
+one machine to the next. Any run with both rows repeats the check.
+
+`wfm_reader::blue seek (strided)` is the one read with two rows: in the image
+it took 335 µs from memory and 425 µs from disk. It does not differ on the
+host, and the cause is not known.
+
 ### Entry naming
 
 `just-makeit bench` prefixes every C benchmark name with its component:
@@ -612,6 +676,13 @@ The benchmarks page, the label gate and `make bench-ab` all read a row
 through it, so a label moves to the new ID with the rename. The dated
 records under `benchmarks/levels/raw/` and `benchmarks/published/` keep the
 name each was measured under; read an old name there through the table.
+
+An old name that covered two measurements is split by release: a list of
+parts, each with a `to` and the releases it covers (`from`, `until`, both
+inclusive). Exactly one part must cover each release that published the row.
+A split joins published histories only. `make bench-ab` leaves the old
+commit's row under its old name, so it reads `MISSING` against a commit with
+the new names: nothing says which part an old commit measured on your machine.
 
 ### The benchmarks page reads every row through a label
 
@@ -969,6 +1040,14 @@ the host never sees a dangling venv from a bench run. The checkout's own
 uv's cache in `build-ci` (a sync, with no package download) and downloads its
 Python once, because uv's Python install is kept in the container's `/tmp`
 (#3589). A preflight and an interleaved run each build their own venv.
+
+Releases are measured in this image because it fixes the compiler and the
+libraries: two releases measured in it differ by doppler's code. A function
+that spends its time in the system's math library (`libm`) moves with the
+system instead, under one doppler binary. Its label says `libm = true`, and
+the benchmarks page lists those rows. To see a function's share, run
+`perf record` on a program that calls only it, then `perf report --sort dso`,
+and set the field at about half or more.
 
 The host-side gates apply inside the container: the governor, the load and the
 platform profile. The host passes its profile as `BENCH_PLATFORM_PROFILE`, or

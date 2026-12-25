@@ -7,7 +7,7 @@ with every other copy of itself running on the machine. One copy is fine;
 ``bench_wfm_reader_core`` -- which wrote and re-read
 ``/tmp/dp_bench.cf32`` and five siblings -- segfaulted in five of them,
 each truncating a capture another was reading (#3640). A per-process path
-(``dp_test_tmpdir()`` joined with the pid in C, ``tmp_path``/``tempfile``
+(``bench_media_path()`` in C, the ``media_dir`` and ``disk_dir`` fixtures
 in Python) cannot collide.
 
 What is scanned: ``native/benchmarks/**/*.{c,h}`` and
@@ -95,8 +95,8 @@ def main() -> int:
         print(f"  {where}")
     print(
         "  Two copies running at once share that file (bench-ab PARALLEL=1\n"
-        "  runs ten); make it per-process: dp_test_tmpdir() and the pid in\n"
-        "  C, tempfile or tmp_path in Python (#3640)."
+        "  runs ten); make it per-process: bench_media_path() in C, the\n"
+        "  media_dir or disk_dir fixture in Python (#3640)."
     )
     return 1
 

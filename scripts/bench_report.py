@@ -2357,6 +2357,11 @@ def read_renames(root: str = ".") -> dict:
     longer built, ``new`` built -- is `rename_problems`; a cycle is
     refused here, since no name ends it.
 
+    A row entry may instead be a list of release ranges, for a row whose
+    name covered two measurements (#4129): each part has a ``to`` and one or
+    both of ``from`` and ``until``, releases it includes. `canon` applies it
+    only to a row some release published.
+
     >>> resolve_renames({"c:a": "c:b", "c:b": "c:c"})
     {'c:a': 'c:c', 'c:b': 'c:c'}
     """
@@ -2375,20 +2380,55 @@ def resolve_renames(table: dict) -> dict:
     Traceback (most recent call last):
     ...
     SystemExit: benchmarks/renames.toml: `c:a` is renamed in a cycle
+    >>> ranged = {"c:a::x": [{"to": "c:a::y", "from": "v0.9.0"}]}
+    >>> resolve_renames({**ranged, "c:a::y": "c:a::z"})["c:a::x"]
+    [{'to': 'c:a::z', 'from': 'v0.9.0'}]
     """
-    out = {}
-    for old in table:
-        new, seen = table[old], {old}
+
+    def last(new, seen):
         while new in table:
             if new in seen:
                 raise SystemExit(f"{RENAMES}: `{old}` is renamed in a cycle")
             seen.add(new)
+            if isinstance(table[new], list):
+                raise SystemExit(
+                    f"{RENAMES}: `{old}` is renamed to `{new}`, which is "
+                    "split by release: name its parts instead"
+                )
             new = table[new]
-        out[old] = new
+        return new
+
+    out = {}
+    for old, new in table.items():
+        if not isinstance(new, list):
+            out[old] = last(new, {old})
+            continue
+        for part in new:
+            ends = [part[k] for k in ("from", "until") if k in part]
+            if (
+                "::" not in old
+                or not part.get("to")
+                or not ends
+                or set(part) - {"to", "from", "until"}
+                or any(_version_key(v) is None for v in ends)
+            ):
+                raise SystemExit(
+                    f"{RENAMES}: `{old}`: a part is one row's `to` with a "
+                    f"`from` or an `until` release (vX.Y.Z), not {part}"
+                )
+        out[old] = [{**p, "to": last(p["to"], {old})} for p in new]
     return out
 
 
-def canon(rid: str, renames: dict) -> str:
+def _in_range(part: dict, release: str) -> bool:
+    """Whether one part of a split row (`read_renames`) covers ``release``."""
+    at = _version_key(release)
+    return ("from" not in part or _version_key(part["from"]) <= at) and (
+        "until" not in part or at <= _version_key(part["until"])
+    )
+
+
+def canon(rid: str, renames: dict, release: str | None = None) -> str:
     """The ID a row has now: its family renamed through ``renames``, then
     the row itself, when the table names it.
 
@@ -2408,10 +2448,31 @@ def canon(rid: str, renames: dict) -> str:
     ... }
     >>> canon("c:acq::op_t8", table)
     'c:correlator::op[threads=8]'
+
+    An entry split by release needs the ``release`` that PUBLISHED the row.
+    Without one the row keeps its name: a row measured now from an older
+    commit (bench-ab) wrote wherever that machine's ``/tmp`` was, which no
+    table can say.
+
+    >>> split = {
+    ...     "c:a::x": [
+    ...         {"to": "c:a::x[medium=memory]", "until": "v0.89.0"},
+    ...         {"to": "c:a::x[medium=disk]", "from": "v0.90.0"},
+    ...     ]
+    ... }
+    >>> canon("c:a::x", split, "v0.89.0"), canon("c:a::x", split, "v0.93.0")
+    ('c:a::x[medium=memory]', 'c:a::x[medium=disk]')
+    >>> canon("c:a::x", split)
+    'c:a::x'
     """
     fam, sep, row = rid.partition("::")
     now = renames.get(fam, fam) + sep + row
-    return renames.get(now, now)
+    new = renames.get(now, now)
+    if isinstance(new, str):
+        return new
+    if release is None:
+        return now
+    return next((p["to"] for p in new if _in_range(p, release)), now)
 
 
 def rename_problems(root: str, renames: dict, releases: list) -> list:
@@ -2434,6 +2495,7 @@ def rename_problems(root: str, renames: dict, releases: list) -> list:
     """
     bad = []
     published, published_rows, collide = set(), set(), set()
+    unclear: set = set()
     for v, builds, _ in releases:
         for suites in builds.values():
             seen: dict = {}
@@ -2443,13 +2505,24 @@ def rename_problems(root: str, renames: dict, releases: list) -> list:
                     published.add(rid.partition("::")[0])
                     fam, sep, row = rid.partition("::")
                     published_rows.add(renames.get(fam, fam) + sep + row)
-                    now = canon(rid, renames)
+                    now = canon(rid, renames, v)
+                    was = renames.get(fam, fam) + sep + row
+                    parts = renames.get(was)
+                    if isinstance(parts, list):
+                        n = sum(_in_range(p, v) for p in parts)
+                        if n != 1:
+                            unclear.add((v, was, n))
                     if seen.setdefault(now, rid) != rid:
                         collide.add((v, now, seen[now], rid))
     for v, now, a, b in sorted(collide):
         bad.append(
             f"{RENAMES}: {v} recorded both `{a}` and `{b}`, which the "
             f"table makes one row, `{now}`"
+        )
+    for v, was, n in sorted(unclear):
+        bad.append(
+            f"{RENAMES}: {v} recorded `{was}`, which {n} of its parts "
+            "cover: exactly one must"
         )
 
     def built(fam: str) -> bool:
@@ -2461,7 +2534,9 @@ def rename_problems(root: str, renames: dict, releases: list) -> list:
 
     for old, new in sorted(renames.items()):
         if "::" in old:
-            bad += _row_rename_problems(old, new, published_rows, built)
+            parts = [p["to"] for p in new] if isinstance(new, list) else [new]
+            for to in parts:
+                bad += _row_rename_problems(old, to, published_rows, built)
             continue
         ends = (old.partition(":"), new.partition(":"))
         if any(
@@ -2643,14 +2718,14 @@ def page_data(root: str = ".") -> dict:
     legacy = read_legacy_units(root)
     if not releases:
         return {"versions": [], "rows": [], "problems": []}
-    _, newest, _ = releases[-1]
+    latest, newest, _ = releases[-1]
     # Every row is keyed by the ID it has NOW (`canon`), so a renamed
     # family's published history and its label follow it (#2900).
     live = {}
     for b in BUILDS:
         for suite, benches in newest.get(b, {}).items():
             for bench in benches:
-                rid = canon(row_id(suite, bench), renames)
+                rid = canon(row_id(suite, bench), renames, latest)
                 live.setdefault(rid, (suite, bench))
 
     rows, problems, stale_legacy = [], [], []
@@ -2666,10 +2741,10 @@ def page_data(root: str = ".") -> dict:
         bases = [None] * len(versions)
         units = [None] * len(versions)
         recorded = None
-        for i, (_, builds, _) in enumerate(releases):
+        for i, (v, builds, _) in enumerate(releases):
             for b in BUILDS:
                 for x in builds.get(b, {}).get(suite, []):
-                    if canon(row_id(suite, x), renames) != rid:
+                    if canon(row_id(suite, x), renames, v) != rid:
                         continue
                     got = seconds_per_unit(suite, x)
                     # A name recorded more than once in one set (acq's
@@ -3247,7 +3322,9 @@ def render_page(root: str = ".") -> str:
         + ". Releases are compiled and run in a"
         " [container](dev/contributing/benchmarking.md"
         "#measuring-in-the-bench-image-make-ci-bench-interleaved), so the"
-        " compiler is the container's and the kernel is the machine's.",
+        " compiler is the container's and the kernel is the machine's. The"
+        " container fixes the compiler and the libraries, so two releases"
+        " measured in it differ by doppler's code.",
         "",
         '<div class="dp-bench" id="dp-bench-rate"></div>',
         "",
@@ -3358,6 +3435,34 @@ def render_page(root: str = ".") -> str:
         "#two-passes-one-of-them-too-small). Decide a thread count from the"
         " guide and your own machine, not from these rows.",
         "",
+        '<span id="files"></span>**Files.** After v0.93.0, a row that writes a'
+        " file is measured twice, and its name says which: *in memory*"
+        " (`medium=memory`, a tmpfs folder) or *on disk* (`medium=disk`, a"
+        " folder on a disk filesystem). *On disk* goes through the system's"
+        " cache: nothing forces the data out to the device, so it is what a"
+        " program that writes a file sees, not the device's speed. A row that"
+        " reads a file takes it from disk and gets its bytes from that same"
+        " cache. Until v0.93.0 one row covered both. Its history is split at"
+        " v0.90.0, the first release measured in the container, where the"
+        " files moved from memory to disk;"
+        " [what that rests on](dev/contributing/benchmarking.md"
+        "#a-benchmark-that-writes-a-file).",
+        "",
+    ]
+    libm = [
+        f"`{rid.split(':', 1)[1]}`" + (" (Python)" if rid[0] == "p" else "")
+        for rid, lab in read_labels(root).items()
+        if lab.get("libm") and rid in rows
+    ]
+    if libm:
+        L += [
+            '<span id="libm"></span>**Math-library rows.** These functions'
+            " spend about half their time or more in the system's math"
+            " library (`libm`), so they run at a different speed on another"
+            f" system with the same doppler: {', '.join(libm)}.",
+            "",
+        ]
+    L += [
         '<span id="row-ids"></span>**Row IDs.** The small monospace line'
         " under each name is the benchmark's own ID: what"
         ' `make bench BENCH_ARGS="--c-only <component>"` (C) or'

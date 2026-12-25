@@ -2065,7 +2065,13 @@ BENCH_ARGS        ?=
 # A ROW still runs its whole component or file: that script is the one code
 # path to delete when jm gains a row filter (doppler-dsp/doppler#3680).
 # With neither GROUP nor ROW, it runs `jm bench $(BENCH_ARGS)` unchanged.
-BENCH_CMD         = BENCH_JM="$(UV) run just-makeit" \
+# The two folders of the file benchmarks, chosen and checked in one place
+# (scripts/bench_media.py) and handed to the C ones as environment. A prefix
+# on every recipe that starts a C benchmark. A refused folder is exported
+# empty and its rows are left out, with the reason on stderr.
+BENCH_MEDIA       = _media="$$($(PY3) scripts/bench_media.py --env)" \
+                    && eval "$$_media" &&
+BENCH_CMD         = $(BENCH_MEDIA) BENCH_JM="$(UV) run just-makeit" \
                     $(UV) run python -u scripts/bench_select.py \
                     $(if $(GROUP),--group $(GROUP),) $(if $(ROW),--row '$(ROW)',) \
                     -- $(BENCH_ARGS)
@@ -2826,7 +2832,7 @@ bench-commits-check: ## Fail when a published benchmark names a commit main cann
 # built tree and runs in CI right after `make test` (#2675). Stdlib-only,
 # so PY3: the build-and-test-linux container has no uv.
 bench-run-check: ## Run every built C benchmark; fail on any nonzero exit
-	@$(PY3) scripts/check_bench_runs.py $(BUILD_DIR) --rows $(BENCH_ROWS_C)
+	@$(BENCH_MEDIA) $(PY3) scripts/check_bench_runs.py $(BUILD_DIR) --rows $(BENCH_ROWS_C)
 
 # The pull request half of the label gate (#2390). bench-coverage-check holds
 # the rows the newest RELEASE measured, so a row a PR adds was seen first at
@@ -6230,7 +6236,7 @@ CI_RUN_EXTRA ?=
 # UV_PROJECT_ENVIRONMENT (/w/<build>/.venv) earlier on the docker line; this
 # later -e wins, since docker keeps the last value of a repeated name. A bench
 # run never reads or writes the checkout's .venv.
-CI_BENCH_EXTRA = -v $$HOME/.cache/doppler-bench-ccache:/ccache -e CCACHE_DIR=/ccache -e DOPPLER_FETCHED_ON_HOST=1 -e BENCH_PLATFORM_PROFILE=$$(cat /sys/firmware/acpi/platform_profile 2>/dev/null || echo absent) -e BENCH_UV_BIN=/w/$(CI_BUILD_DIR)/uv-bin -e UV_PROJECT_ENVIRONMENT=/tmp/doppler-bench-venv
+CI_BENCH_EXTRA = --shm-size=2g -v $$HOME/.cache/doppler-bench-ccache:/ccache -e CCACHE_DIR=/ccache -e DOPPLER_FETCHED_ON_HOST=1 -e BENCH_PLATFORM_PROFILE=$$(cat /sys/firmware/acpi/platform_profile 2>/dev/null || echo absent) -e BENCH_UV_BIN=/w/$(CI_BUILD_DIR)/uv-bin -e UV_PROJECT_ENVIRONMENT=/tmp/doppler-bench-venv
 # The outcome a watcher waits on (release.md). The container's inner recipe
 # writes the same path, and scripts/ci_bench_run.py writes it last, so a
 # failure before the container starts still leaves a nonzero code (#3709).
@@ -6846,6 +6852,7 @@ ifndef B
 	@exit 2
 endif
 	$(if $(or $(GROUP),$(ROW)),set -e; BENCH_ARGS="$$(BENCH_JM='$(UV) run just-makeit' $(UV) run python -u scripts/bench_select.py --print-args $(if $(GROUP),--group $(GROUP),) $(if $(ROW),--row '$(ROW)',))"; export BENCH_ARGS;,) \
+	$(BENCH_MEDIA) \
 	DOPPLER_BENCH_RUN_DIR=$(BENCH_RUN_DIR) $(UV) run python scripts/bench_ab.py $(A) $(B) $(if $(K),-k $(K),) \
 	    $(if $(BUILD),--build $(BUILD),) \
 	    $(if $(filter 1,$(PARALLEL)),--parallel,$(if $(filter-out 0,$(PARALLEL)),$(error PARALLEL is 1 or 0, not '$(PARALLEL)'),)) \
@@ -6871,6 +6878,7 @@ bench-levels-table: ## Regenerate benchmarks/levels.toml from the committed raw 
 
 bench-levels: ## Measure C rows with more than one per-start level (VARIANT=portable|native N= COMPONENTS=)
 	@test -n "$(VARIANT)" || { echo "usage: make bench-levels VARIANT=portable|native"; exit 1; }
+	$(BENCH_MEDIA) \
 	DOPPLER_BENCH_RUN_DIR=$(BENCH_RUN_DIR) $(UV) run python scripts/bench_levels.py --variant $(VARIANT) $(if $(N),--starts $(N),) $(COMPONENTS)
 
 bench-docs: ## Render docs/benchmarks.md from the published numbers

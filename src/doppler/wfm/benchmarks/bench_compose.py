@@ -2,6 +2,8 @@
 
 Round-trip throughput per file type and sample type: the Writer quantises +
 frames, the Reader parses + dequantises. Both delegate the hot loop to C.
+A write is measured in memory and on disk (``media_dir``); a read takes its
+file from disk (``disk_dir``), out of the system's cache.
 
 Run: pytest src/doppler/wfm/benchmarks/bench_compose.py --benchmark-only
 """
@@ -22,8 +24,8 @@ def samples():
     "file_type,stype",
     [("raw", "cf32"), ("raw", "ci16"), ("blue", "cf32"), ("csv", "cf32")],
 )
-def test_bench_writer(benchmark, samples, tmp_path, file_type, stype):
-    p = str(tmp_path / f"b_{file_type}.{stype}")
+def test_bench_writer(benchmark, samples, media_dir, file_type, stype):
+    p = str(media_dir / f"b_{file_type}.{stype}")
 
     def write():
         with Writer(p, fs=1e6, file_type=file_type, sample_type=stype) as w:
@@ -37,8 +39,8 @@ def test_bench_writer(benchmark, samples, tmp_path, file_type, stype):
 @pytest.mark.parametrize(
     "file_type,stype", [("raw", "cf32"), ("raw", "ci16"), ("blue", "cf32")]
 )
-def test_bench_reader(benchmark, samples, tmp_path, file_type, stype):
-    p = str(tmp_path / f"b_{file_type}.{stype}")
+def test_bench_reader(benchmark, samples, disk_dir, file_type, stype):
+    p = str(disk_dir / f"b_{file_type}.{stype}")
     with Writer(p, fs=1e6, file_type=file_type, sample_type=stype) as w:
         w.write(samples)
 

@@ -14,6 +14,9 @@
 #   make bench-ab         pairs A's old row with B's new one
 #
 # A row entry renames one row the same way, after its family's own rename.
+# One whose old name covered two measurements is split by release instead, a
+# list of { to, from, until }: it joins published histories only, and
+# bench-ab leaves an old commit's row under its old name.
 #
 # `make lint` (bench-coverage-check) refuses an entry whose old family no
 # release published or a bench still builds, whose new family no bench
@@ -45,3 +48,57 @@
 "c:correlator::delay_doppler_256x4096_all" = "c:correlator::delay_doppler_256x4096[threads=all]"
 "c:async_dsss_receiver::steps[search,sf=1023,3.069Mcps]" = "c:async_dsss_receiver::steps[search,sf=1023,3.069Mcps,threads=all]"
 "py:delay_doppler::test_bench_delay_doppler_256x4096_all" = "py:delay_doppler::test_bench_delay_doppler_256x4096[threads=all]"
+
+# #4129: a row that writes a file is measured in memory and on disk, and its
+# name says which. The old names covered both, so each is split by release:
+# v0.89.0 was measured on the host, whose /tmp is in memory, and v0.90.0 on
+# in the bench image, whose /tmp is on disk. No published set records the
+# filesystem; benchmarking.md says what the split rests on.
+"py:dp_event_log::test_bench_append" = [
+  { to = "py:dp_event_log::test_bench_append[medium=memory]", until = "v0.89.0" },
+  { to = "py:dp_event_log::test_bench_append[medium=disk]", from = "v0.90.0" },
+]
+"py:dp_event_log::test_bench_append_with_fields" = [
+  { to = "py:dp_event_log::test_bench_append_with_fields[medium=memory]", until = "v0.89.0" },
+  { to = "py:dp_event_log::test_bench_append_with_fields[medium=disk]", from = "v0.90.0" },
+]
+"py:dp_event_log::test_bench_finalize" = [
+  { to = "py:dp_event_log::test_bench_finalize[medium=memory]", until = "v0.89.0" },
+  { to = "py:dp_event_log::test_bench_finalize[medium=disk]", from = "v0.90.0" },
+]
+"py:compose::test_bench_writer[raw-cf32]" = [
+  { to = "py:compose::test_bench_writer[raw-cf32-medium=memory]", until = "v0.89.0" },
+  { to = "py:compose::test_bench_writer[raw-cf32-medium=disk]", from = "v0.90.0" },
+]
+"py:compose::test_bench_writer[raw-ci16]" = [
+  { to = "py:compose::test_bench_writer[raw-ci16-medium=memory]", until = "v0.89.0" },
+  { to = "py:compose::test_bench_writer[raw-ci16-medium=disk]", from = "v0.90.0" },
+]
+"py:compose::test_bench_writer[blue-cf32]" = [
+  { to = "py:compose::test_bench_writer[blue-cf32-medium=memory]", until = "v0.89.0" },
+  { to = "py:compose::test_bench_writer[blue-cf32-medium=disk]", from = "v0.90.0" },
+]
+"py:compose::test_bench_writer[csv-cf32]" = [
+  { to = "py:compose::test_bench_writer[csv-cf32-medium=memory]", until = "v0.89.0" },
+  { to = "py:compose::test_bench_writer[csv-cf32-medium=disk]", from = "v0.90.0" },
+]
+"py:wfm_writer::test_write_64k[cf32]" = [
+  { to = "py:wfm_writer::test_write_64k[cf32-medium=memory]", until = "v0.89.0" },
+  { to = "py:wfm_writer::test_write_64k[cf32-medium=disk]", from = "v0.90.0" },
+]
+"py:wfm_writer::test_write_64k[ci16]" = [
+  { to = "py:wfm_writer::test_write_64k[ci16-medium=memory]", until = "v0.89.0" },
+  { to = "py:wfm_writer::test_write_64k[ci16-medium=disk]", from = "v0.90.0" },
+]
+"c:dp_event_log::bare" = [
+  { to = "c:dp_event_log::bare[medium=memory]", until = "v0.89.0" },
+  { to = "c:dp_event_log::bare[medium=disk]", from = "v0.90.0" },
+]
+"c:dp_event_log::fields" = [
+  { to = "c:dp_event_log::fields[medium=memory]", until = "v0.89.0" },
+  { to = "c:dp_event_log::fields[medium=disk]", from = "v0.90.0" },
+]
+"c:wfm_reader::blue seek (strided)" = [
+  { to = "c:wfm_reader::blue seek (strided)[medium=memory]", until = "v0.89.0" },
+  { to = "c:wfm_reader::blue seek (strided)[medium=disk]", from = "v0.90.0" },
+]

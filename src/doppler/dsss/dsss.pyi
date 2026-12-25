@@ -3178,9 +3178,13 @@ class AsyncDsssReceiver:
         - "<prefix>.ho_src" -- which estimate the live chain was built from, an
           ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2
           CarrierAcquisition's, 3 the fine estimate's);
-        - "<prefix>.ref_fine.hz", ".snr_db", ".n" -- the fine hand-over's
-          estimate (Hz, against the seed), its peak-to-mean and its sums, once
-          at the refine's decision, whether or not its check passed;
+        - "<prefix>.ref_fine.hz", ".snr_db", ".thr_db", ".n" -- the fine
+          hand-over's estimate (Hz, against the seed), its peak-to-mean, the
+          threshold that is checked against and how many sums it was made of,
+          once at the refine's decision, whether or not the check passed;
+        - "<prefix>.acq.fill" -- how much of the search's current dwell is in,
+          0 to 1, while searching: it falls back when a dwell is decided, which
+          is when the ".acq" records come;
         - "<prefix>.cn0" -- the seed's C/N0 estimate, dB-Hz
           (status().cn0_dbhz_est): constant over a tenure, since the receiver
           keeps no running estimate while tracking;
@@ -3211,14 +3215,56 @@ class AsyncDsssReceiver:
         as a time series of the lifecycle: when the search hit, how long the
         refine took, what it handed over, when the release came.
 
+        The axis every stage shares is the code epoch:
+
+        - "<prefix>.epoch.n" and "<prefix>.epoch.t" -- one pair for each code
+        period, from the first sample after the attach: its number, and where
+        it closed. The time is on the input clock as ".sym.t"'s is, the
+        record's stamp plus the value, in samples. While the receiver searches
+        the count runs on the nominal period; while it refines or tracks each
+        close is where the running despreader's code NCO wrapped, so the number
+        follows the emitter's code, Doppler and all. A number is the distance
+        from the last placed close in nominal periods, not one more than the
+        last: where a despreader starts, at a seed and at a hand-over, it can
+        skip one, and at a hand-over repeat one. A close that cannot be placed
+        (the hand-over moved the code across its wrap) takes the next number
+        and reads NaN in ".epoch.t". The count starts over at an attach, a
+        reset() and a set_state(), and is not in the blob. A record is a float,
+        so the number is exact to 2^24, over an hour at 4,000 epochs a second.
+
+        **Which epoch a record belongs to.** With decim 1 the epoch's pair
+        comes last in its group: every record of the code loop, the carrier
+        loop, the refine's sums and the loop control since the last pair
+        belongs to this one. A period that closes two epochs, as the code clock
+        slides past the receiver's own period, reports both pairs at its end:
+        the j-th record of ".code.*" belongs to the j-th of them, and what is
+        reported once a period, the carrier's update, to the later. Two kinds
+        of record are placed by time and not by their group: the demodulator's
+        symbols, by ".sym.t", and everything reported once a call or once a
+        dwell, by its stamp.
+
+        While the receiver refines, once a sum and in order:
+
+        - "<prefix>.ref_fine.i" and ".ref_fine.q" -- the despread sums the fine
+          estimate is made from, before they are squared, in units of the
+          refine Dll's running output level. An epoch has as many as the fine
+          design chose (async_dsss_receiver_fine_t::k), each the mean of an
+          equal share of the refine Dll's segments, and the k-th record in the
+          epoch's group is sum k: Ccsds415Receiver has 5, each the mean of 2 of
+          its 10 segments. A dwell longer than the estimate keeps
+          (".ref_fine.n") used its last ones;
+        - "<prefix>.ref_fine.fill" -- how much of the refine's dwell is in, 0
+          to 1, once an epoch.
+
         Each loop reports under the prefix, at its own update rate:
 
         - "<prefix>.car" -- the chip-domain carrier loop
           (dp_carrier_nda_set_telemetry(): ".lock", ".e", ".freq", ".locked",
           ".nco"; ".e" is the raw discriminator, slope 2, so twice the phase
           error in radians near lock, and ".lock" the last block's ratio of
-          sums), once per carrier update: once a code period, except while it
-          coasts, when loop 1 is held;
+          sums), once per carrier update: once a code period. While it coasts
+          nothing is measured, and only ".freq" and ".locked" are reported,
+          once a code period, each the value held;
         - "<prefix>.code" -- the code loop (dp_dll_set_telemetry(): ".e",
           ".rate", ".lock", ".locked", ".nco", and the lock statistic's two
           terms ".prompt_amp" and ".offset_pwr"), once per code period (with
@@ -3346,7 +3392,9 @@ class AsyncDsssReceiver:
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.ph", "rx.cn")))
         ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
         >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))
-        ['rx.ref_fine.hz', 'rx.ref_fine.n', 'rx.ref_fine.snr_db', 'rx.refused']
+        ['rx.ref_fine.fill', 'rx.ref_fine.hz', 'rx.ref_fine.i', 'rx.ref_fine.n', 'rx.ref_fine.q', 'rx.ref_fine.snr_db', 'rx.ref_fine.thr_db', 'rx.refused']
+        >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ep"))
+        ['rx.epoch.n', 'rx.epoch.t']
         >>> rx.set_telemetry(None, "rx")      # detach
 
         """
@@ -4517,9 +4565,13 @@ class Ccsds415Receiver:
         - "<prefix>.ho_src" -- which estimate the live chain was built from, an
           ASYNC_DSSS_RX_HO_* value (0 none since the seed, 1 the seed's, 2
           CarrierAcquisition's, 3 the fine estimate's);
-        - "<prefix>.ref_fine.hz", ".snr_db", ".n" -- the fine hand-over's
-          estimate (Hz, against the seed), its peak-to-mean and its sums, once
-          at the refine's decision, whether or not its check passed;
+        - "<prefix>.ref_fine.hz", ".snr_db", ".thr_db", ".n" -- the fine
+          hand-over's estimate (Hz, against the seed), its peak-to-mean, the
+          threshold that is checked against and how many sums it was made of,
+          once at the refine's decision, whether or not the check passed;
+        - "<prefix>.acq.fill" -- how much of the search's current dwell is in,
+          0 to 1, while searching: it falls back when a dwell is decided, which
+          is when the ".acq" records come;
         - "<prefix>.cn0" -- the seed's C/N0 estimate, dB-Hz
           (status().cn0_dbhz_est): constant over a tenure, since the receiver
           keeps no running estimate while tracking;
@@ -4550,14 +4602,56 @@ class Ccsds415Receiver:
         as a time series of the lifecycle: when the search hit, how long the
         refine took, what it handed over, when the release came.
 
+        The axis every stage shares is the code epoch:
+
+        - "<prefix>.epoch.n" and "<prefix>.epoch.t" -- one pair for each code
+        period, from the first sample after the attach: its number, and where
+        it closed. The time is on the input clock as ".sym.t"'s is, the
+        record's stamp plus the value, in samples. While the receiver searches
+        the count runs on the nominal period; while it refines or tracks each
+        close is where the running despreader's code NCO wrapped, so the number
+        follows the emitter's code, Doppler and all. A number is the distance
+        from the last placed close in nominal periods, not one more than the
+        last: where a despreader starts, at a seed and at a hand-over, it can
+        skip one, and at a hand-over repeat one. A close that cannot be placed
+        (the hand-over moved the code across its wrap) takes the next number
+        and reads NaN in ".epoch.t". The count starts over at an attach, a
+        reset() and a set_state(), and is not in the blob. A record is a float,
+        so the number is exact to 2^24, over an hour at 4,000 epochs a second.
+
+        **Which epoch a record belongs to.** With decim 1 the epoch's pair
+        comes last in its group: every record of the code loop, the carrier
+        loop, the refine's sums and the loop control since the last pair
+        belongs to this one. A period that closes two epochs, as the code clock
+        slides past the receiver's own period, reports both pairs at its end:
+        the j-th record of ".code.*" belongs to the j-th of them, and what is
+        reported once a period, the carrier's update, to the later. Two kinds
+        of record are placed by time and not by their group: the demodulator's
+        symbols, by ".sym.t", and everything reported once a call or once a
+        dwell, by its stamp.
+
+        While the receiver refines, once a sum and in order:
+
+        - "<prefix>.ref_fine.i" and ".ref_fine.q" -- the despread sums the fine
+          estimate is made from, before they are squared, in units of the
+          refine Dll's running output level. An epoch has as many as the fine
+          design chose (async_dsss_receiver_fine_t::k), each the mean of an
+          equal share of the refine Dll's segments, and the k-th record in the
+          epoch's group is sum k: Ccsds415Receiver has 5, each the mean of 2 of
+          its 10 segments. A dwell longer than the estimate keeps
+          (".ref_fine.n") used its last ones;
+        - "<prefix>.ref_fine.fill" -- how much of the refine's dwell is in, 0
+          to 1, once an epoch.
+
         Each loop reports under the prefix, at its own update rate:
 
         - "<prefix>.car" -- the chip-domain carrier loop
           (dp_carrier_nda_set_telemetry(): ".lock", ".e", ".freq", ".locked",
           ".nco"; ".e" is the raw discriminator, slope 2, so twice the phase
           error in radians near lock, and ".lock" the last block's ratio of
-          sums), once per carrier update: once a code period, except while it
-          coasts, when loop 1 is held;
+          sums), once per carrier update: once a code period. While it coasts
+          nothing is measured, and only ".freq" and ".locked" are reported,
+          once a code period, each the value held;
         - "<prefix>.code" -- the code loop (dp_dll_set_telemetry(): ".e",
           ".rate", ".lock", ".locked", ".nco", and the lock statistic's two
           terms ".prompt_amp" and ".offset_pwr"), once per code period (with
@@ -4685,7 +4779,9 @@ class Ccsds415Receiver:
         >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.ph", "rx.cn")))
         ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
         >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))
-        ['rx.ref_fine.hz', 'rx.ref_fine.n', 'rx.ref_fine.snr_db', 'rx.refused']
+        ['rx.ref_fine.fill', 'rx.ref_fine.hz', 'rx.ref_fine.i', 'rx.ref_fine.n', 'rx.ref_fine.q', 'rx.ref_fine.snr_db', 'rx.ref_fine.thr_db', 'rx.refused']
+        >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ep"))
+        ['rx.epoch.n', 'rx.epoch.t']
         >>> rx.set_telemetry(None, "rx")      # detach
 
         """

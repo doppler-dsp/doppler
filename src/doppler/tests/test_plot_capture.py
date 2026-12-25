@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -245,3 +246,124 @@ def test_panel_height_sets_the_figure_height(tmp_path: Path) -> None:
     with Image.open(out) as im:
         # Panels plus the margins tight_layout adds: within 5 percent.
         assert abs(im.size[1] - n * 1.05 * 110) <= 0.05 * n * 1.05 * 110
+
+
+def _epoch_capture(tmp_path: Path) -> Path:
+    """Four epochs of 100 samples in one stream, one of each kind of group.
+
+    Epoch 1 closes with no despreader running, 2 holds two refine sums, 3
+    and 4 close in one period, with two code records and one carrier record
+    between them, and a symbol's strobe sits halfway through epoch 3."""
+    dt = np.dtype(
+        {
+            "names": ["n", "value", "probe", "flags"],
+            "formats": ["<u8", "<f4", "<u2", "<u2"],
+            "offsets": [0, 8, 12, 14],
+            "itemsize": 16,
+        }
+    )
+    probes = {
+        "rx.epoch.n": 0,
+        "rx.epoch.t": 1,
+        "rx.ref_fine.i": 2,
+        "rx.code.e": 3,
+        "rx.car.e": 4,
+        "rx.sym.t": 5,
+        "rx.demod.sym.i": 6,
+        "rx.state": 7,
+        "rx.code.locked": 8,
+    }
+    rows = [
+        (0, 1, "rx.epoch.n"),
+        (0, 100, "rx.epoch.t"),
+        (0, 1, "rx.state"),
+        (100, 0.1, "rx.ref_fine.i"),
+        (100, 0.2, "rx.ref_fine.i"),
+        (100, 2, "rx.epoch.n"),
+        (100, 100, "rx.epoch.t"),
+        (100, 2, "rx.state"),
+        (200, 0.3, "rx.code.e"),
+        (200, 1, "rx.code.locked"),
+        (200, 0.4, "rx.code.e"),
+        (200, 0, "rx.code.locked"),
+        (200, 0.5, "rx.car.e"),
+        (200, 1.0, "rx.demod.sym.i"),
+        (200, 3, "rx.epoch.n"),
+        (200, 100, "rx.epoch.t"),
+        (200, 4, "rx.epoch.n"),
+        (200, 200, "rx.epoch.t"),
+        (200, 50, "rx.sym.t"),
+        (200, 2, "rx.state"),
+    ]
+    rec = np.array([(n, v, probes[p], 0) for n, v, p in rows], dtype=dt)
+    path = tmp_path / "ep.tlm"
+    rec.tofile(path)
+    Path(str(path) + "-meta").write_text(
+        json.dumps({"fs": 1000.0, "probes": probes})
+    )
+    return path
+
+
+def test_the_epoch_axis_follows_the_records_order(tmp_path: Path) -> None:
+    """Each record at the epoch the receiver's header gives it. Sabotage:
+    a carrier record given to the first of two closes, or the sums of an
+    epoch stacked on its end, is red."""
+    xs, to_epoch, to_ms = plot_capture._epoch_axis(
+        _epoch_capture(tmp_path), 1000.0
+    )
+    assert list(xs["rx.ref_fine.i"]) == [1.5, 2.0]
+    assert list(xs["rx.code.e"]) == [3.0, 4.0]
+    assert list(xs["rx.car.e"]) == [4.0]
+    assert list(xs["rx.demod.sym.i"]) == [2.5]
+    # Once a call, by the stamp; the count begins one period before its
+    # first close.
+    assert list(xs["rx.state"]) == [0.0, 1.0, 2.0]
+    assert [float(to_ms(e)) for e in (0.0, 2.5, 4.0, 5.0)] == [
+        0.0,
+        250.0,
+        400.0,
+        500.0,
+    ]
+    assert float(to_epoch(250.0)) == 2.5
+
+
+def test_the_epoch_axis_draws_and_refuses(tmp_path: Path) -> None:
+    """The figure is written with a flags strip; an axis that is not there,
+    or two of them, is refused in words."""
+    cap = _epoch_capture(tmp_path)
+    out = tmp_path / "ep.png"
+    flags = ["--flags", "rx.code.locked"]
+    assert (
+        plot_capture.main([str(cap), "--epoch", *flags, "-o", str(out)]) == 0
+    )
+    assert out.stat().st_size > 0
+    with pytest.raises(SystemExit, match="give one"):
+        plot_capture.main([str(cap), "--epoch", "--time"])
+    with pytest.raises(SystemExit, match="add --time"):
+        plot_capture.main([str(cap), *flags])
+    with pytest.raises(SystemExit, match=r"needs one 'epoch\.n' probe"):
+        plot_capture.main([str(_capture(tmp_path)), "--epoch"])
+
+
+def test_a_single_record_is_a_dot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A line through one record draws nothing, so it is marked; a probe
+    with more keeps the plain line."""
+    import matplotlib.pyplot as plt
+
+    marks = {}
+
+    def keep(fig: Any, *args: Any, **kwargs: Any) -> None:
+        marks.update(
+            {ax.get_ylabel(): ax.lines[-1].get_marker() for ax in fig.axes}
+        )
+
+    monkeypatch.setattr(plt.Figure, "savefig", keep)
+    cap = str(_epoch_capture(tmp_path))
+    out = str(tmp_path / "one.png")
+    assert (
+        plot_capture.main([cap, "--epoch", "-o", out, "rx.car.e", "rx.code.e"])
+        == 0
+    )
+    assert marks == {"car.e": "o", "code.e": "None"}

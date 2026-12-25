@@ -1,0 +1,3 @@
+capture,sums,an epoch,epochs,"estimate, Hz","peak, dB","threshold, dB"
+"2.2 GHz, 4 dB","3,440",5,688,-2.6,22.7,14.5
+"2.8 GHz, 4 dB","4,690",5,938,-2.1,23.4,14.5

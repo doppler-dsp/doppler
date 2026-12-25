@@ -402,6 +402,50 @@ look-back picks, the window a data transition does not split. So a symbol
 must be at least a code period, or the receiver refuses to build
 ([async-dsss-receiver](../design/async-dsss-receiver.md) §4.4).
 
+### Looking inside: the telemetry and its code epoch
+
+When a receiver does not do what you expect, record what it saw. Attach
+telemetry, keep a capture, and draw it. Every stage reports: the search, the
+refine, the loops, the locks and the symbols.
+
+```python
+import numpy as np
+
+from doppler.dsss import Ccsds415Receiver
+from doppler.source import AWGN
+from doppler.telemetry import MemoryCapture, Telemetry
+from doppler.wfm import Gold, SampleClock
+
+code = np.asarray(Gold().generate(1023), np.uint8)
+rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9)
+tlm = Telemetry()
+rx.set_telemetry(tlm, "rx")
+noise = AWGN(1, 1.0)
+push = 4096
+with MemoryCapture(tlm, push, SampleClock(11e6)) as cap:  # your input rate
+    for k in range(20):
+        tlm.set_now(k * push)  # the stamp of this push's first sample
+        rx.steps(noise.generate(push))
+records = cap.records()
+ids = tlm.probe_names
+epochs = records["value"][records["probe"] == ids["rx.epoch.n"]]
+assert epochs[0] == 1.0 and epochs[-1] == len(epochs)
+```
+
+**Use the code epoch as the axis.** `rx.epoch.n` numbers the code periods from
+when you attached, and `rx.epoch.t` says where each one ended: the record's
+stamp plus the value, in samples. The records of the code loop, the carrier
+loop and the refine that came since the last pair belong to that epoch. The
+symbols do not line up with the code, so place them by `rx.sym.t`, which works
+the same way. Use the default `decim=1`, or records go missing from the groups.
+
+To see it all, write a file with `Capture` instead of `MemoryCapture` and draw
+it with the repository's `scripts/plot_capture.py --epoch`. The commands are on
+the [lifecycle example](../gallery/async-dsss-receiver-lifecycle.md), which
+reads the probes in the order that finds a fault. A signal's whole life with
+every probe drawn is in the
+[measurements](../design/async-dsss-receiver-measurements.md#1235-what-was-measured-2026-12-24-a-signals-life-on-the-code-epoch).
+
 ### Inverted bits: resolving the half turn with `configure_reference`
 
 A BPSK carrier loop can lock half a turn out, and nothing in the loop can

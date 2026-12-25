@@ -2714,7 +2714,8 @@ The receiver reports under the prefix, once per steps() call that carries sample
 * "&lt;prefix&gt;.handover\_hz"  the Doppler the chain was built from, Hz ([**dp\_async\_dsss\_receiver\_get\_doppler\_hz()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_get_doppler_hz)): 0 before a seed, the seed's while refining, the refined value from the hand-over on, and 0 again after a refused hand-over or a reset(), which return the receiver to searching (idle in a pool). A record is a float, so it resolves about 0.5 Hz near 5 MHz. Not the live carrier: status().doppler\_hz reads that, and ".car.freq" and ".car.nco" are the carrier loop's own view of it, in cycles a sample at the input rate, so times chip\_rate \* spc for Hz;
 * "&lt;prefix&gt;.refused"  the hits refused as seeds and the seeds the refine declined, so far (status().refused\_hits);
 * "&lt;prefix&gt;.ho\_src"  which estimate the live chain was built from, an ASYNC\_DSSS\_RX\_HO\_\* value (0 none since the seed, 1 the seed's, 2 CarrierAcquisition's, 3 the fine estimate's);
-* "&lt;prefix&gt;.ref\_fine.hz", ".snr\_db", ".n"  the fine hand-over's estimate (Hz, against the seed), its peak-to-mean and its sums, once at the refine's decision, whether or not its check passed;
+* "&lt;prefix&gt;.ref\_fine.hz", ".snr\_db", ".thr\_db", ".n"  the fine hand-over's estimate (Hz, against the seed), its peak-to-mean, the threshold that is checked against and how many sums it was made of, once at the refine's decision, whether or not the check passed;
+* "&lt;prefix&gt;.acq.fill"  how much of the search's current dwell is in, 0 to 1, while searching: it falls back when a dwell is decided, which is when the ".acq" records come;
 * "&lt;prefix&gt;.cn0"  the seed's C/N0 estimate, dB-Hz (status().cn0\_dbhz\_est): constant over a tenure, since the receiver keeps no running estimate while tracking;
 * "&lt;prefix&gt;.phase.car"  the pre-despread carrier NCO's phase at the call's FIRST sample, cycles in [0, 1) ([**dp\_carrier\_nda\_get\_nco\_phase\_ahead()**](carrier__nda__core_8h.md#function-dp_carrier_nda_get_nco_phase_ahead) past the samples the chain still carries), exact: the loop steers only at a period's end. The phase of the tracking chain; while searching or refining it is the placeholder chain's, and ".state" says which;
 * "&lt;prefix&gt;.phase.code"  the code NCO's prompt phase at the call's first sample, chips ([**dp\_dll\_get\_code\_phase\_ahead()**](dll__core_8h.md#function-dp_dll_get_code_phase_ahead)), exact to within a code-loop update inside the carried samples. It is the code NCO's word, the START of a sample's dwell; the Dll takes its prompt at the dwell's CENTRE, half an increment later ([**dll\_tap\_base()**](dll__core_8h.md#function-dll_tap_base), [**nco\_dwell\_center()**](nco__core_8h.md#function-nco_dwell_center): the zero-order-hold rule). So a prompt on the continuous code phase reads here half a sample BEFORE it (0.5 chip\_rate / fs chips), with no correlation lost  measured in the pull-in captures, -0.186 chip at 2.69 samples a chip (0.500 sample) and -0.148 at 3.42 (0.505).
@@ -2728,8 +2729,24 @@ The two phases are stamped at the call's first sample, which is the stamp the ca
 Feed blocks of about a code period, as the examples do, and these read as a time series of the lifecycle: when the search hit, how long the refine took, what it handed over, when the release came.
 
 
+The axis every stage shares is the code epoch:
+* "&lt;prefix&gt;.epoch.n" and "&lt;prefix&gt;.epoch.t"  one pair for each code period, from the first sample after the attach: its number, and where it closed. The time is on the input clock as ".sym.t"'s is, the record's stamp plus the value, in samples. While the receiver searches the count runs on the nominal period; while it refines or tracks each close is where the running despreader's code NCO wrapped, so the number follows the emitter's code, Doppler and all. A number is the distance from the last placed close in nominal periods, not one more than the last: where a despreader starts, at a seed and at a hand-over, it can skip one, and at a hand-over repeat one. A close that cannot be placed (the hand-over moved the code across its wrap) takes the next number and reads NaN in ".epoch.t". The count starts over at an attach, a reset() and a set\_state(), and is not in the blob. A record is a float, so the number is exact to 2^24, over an hour at 4,000 epochs a second.
+
+
+
+
+**Which epoch a record belongs to.** With `decim` 1 the epoch's pair comes last in its group: every record of the code loop, the carrier loop, the refine's sums and the loop control since the last pair belongs to this one. A period that closes two epochs, as the code clock slides past the receiver's own period, reports both pairs at its end: the j-th record of ".code.\*" belongs to the j-th of them, and what is reported once a period, the carrier's update, to the later. Two kinds of record are placed by time and not by their group: the demodulator's symbols, by ".sym.t", and everything reported once a call or once a dwell, by its stamp.
+
+
+While the receiver refines, once a sum and in order:
+* "&lt;prefix&gt;.ref\_fine.i" and ".ref\_fine.q"  the despread sums the fine estimate is made from, before they are squared, in units of the refine Dll's running output level. An epoch has as many as the fine design chose ([**async\_dsss\_receiver\_fine\_t::k**](structasync__dsss__receiver__fine__t.md#variable-k)), each the mean of an equal share of the refine Dll's segments, and the k-th record in the epoch's group is sum k: Ccsds415Receiver has 5, each the mean of 2 of its 10 segments. A dwell longer than the estimate keeps (".ref\_fine.n") used its last ones;
+* "&lt;prefix&gt;.ref\_fine.fill"  how much of the refine's dwell is in, 0 to 1, once an epoch.
+
+
+
+
 Each loop reports under the prefix, at its own update rate:
-* "&lt;prefix&gt;.car"  the chip-domain carrier loop ([**dp\_carrier\_nda\_set\_telemetry()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_telemetry): ".lock", ".e", ".freq", ".locked", ".nco"; ".e" is the raw discriminator, slope 2, so twice the phase error in radians near lock, and ".lock" the last block's ratio of sums), once per carrier update: once a code period, except while it coasts, when loop 1 is held;
+* "&lt;prefix&gt;.car"  the chip-domain carrier loop ([**dp\_carrier\_nda\_set\_telemetry()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_telemetry): ".lock", ".e", ".freq", ".locked", ".nco"; ".e" is the raw discriminator, slope 2, so twice the phase error in radians near lock, and ".lock" the last block's ratio of sums), once per carrier update: once a code period. While it coasts nothing is measured, and only ".freq" and ".locked" are reported, once a code period, each the value held;
 * "&lt;prefix&gt;.code"  the code loop ([**dp\_dll\_set\_telemetry()**](dll__core_8h.md#function-dp_dll_set_telemetry): ".e", ".rate", ".lock", ".locked", ".nco", and the lock statistic's two terms ".prompt\_amp" and ".offset\_pwr"), once per code period (with the symbol aid on, the last steer held);
 * "&lt;prefix&gt;.code.steer"  the code loop's filter at each steer of the symbol aid ([**dp\_dll\_set\_steer\_telemetry()**](dll__core_8h.md#function-dp_dll_set_steer_telemetry): ".e", ".prop", ".integ", ".ctrl", ".aid"), the loop's own cadence;
 * "&lt;prefix&gt;.demod"  the symbol-domain demodulator ([**dp\_mpsk\_receiver\_set\_telemetry()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_set_telemetry): its lock, its carrier and timing loops, the symbols, its AGC), once per recovered symbol (the AGC's pair once per gain update), and the timing loop's two filter terms beside them, ".demod.sync.prop" and ".demod.sync.integ" ([**dp\_ratesync\_loop\_set\_filter\_telemetry()**](ratesync__core_8h.md#function-dp_ratesync_loop_set_filter_telemetry));
@@ -2788,7 +2805,9 @@ DP\_OK, or DP\_ERR\_INVALID on decim 0, a prefix too long for some probe's name 
 >>> sorted(p for p in tlm.probe_names if p.startswith(("rx.ph", "rx.cn")))
 ['rx.cn0', 'rx.phase.car', 'rx.phase.code']
 >>> sorted(p for p in tlm.probe_names if p.startswith("rx.ref"))
-['rx.ref_fine.hz', 'rx.ref_fine.n', 'rx.ref_fine.snr_db', 'rx.refused']
+['rx.ref_fine.fill', 'rx.ref_fine.hz', 'rx.ref_fine.i', 'rx.ref_fine.n', 'rx.ref_fine.q', 'rx.ref_fine.snr_db', 'rx.ref_fine.thr_db', 'rx.refused']
+>>> sorted(p for p in tlm.probe_names if p.startswith("rx.ep"))
+['rx.epoch.n', 'rx.epoch.t']
 >>> rx.set_telemetry(None, "rx")      # detach
 ```
  

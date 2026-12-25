@@ -87,23 +87,13 @@
  * Telemetry: `--telemetry DIR --draw FC_GHZ,ESN0,RATE,SEED [--from S
  * --to S]` runs that one draw (its row as the sweep prints it) and captures
  * the receiver's own probes over the window, with the scene's truth beside
- * them as capture probes once a block, on the block's stamp: truth.car
- * (cycles), truth.code (chips), truth.hz, truth.data. The five lock rules
- * the flags were decided by go to <stem>.rules.csv beside it. Two conventions
- * a reader of the capture needs: the carrier truth is the channel's own phase;
- * and rx.phase.code is the code NCO's word, the start of a sample's
- * dwell, where the Dll takes its prompt at the dwell's centre half an
- * increment later (dll_tap_base(), nco_dwell_center()): a prompt on the
- * code truth reads half a receive sample before it, with no correlation
- * lost -- measured at 30 dB, -0.186 chip at 2.8 GHz (2.69 samples a chip,
- * 0.500 sample) and -0.148 at 2.2 (3.42, 0.505). The code error is
- * therefore rx.phase.code - truth.code + 0.5 chip_rate / fs.
+ * them once a block, and the loops' errors against it: the eight truth.*
+ * and err.* probes of dp_truth_test.h, which states what each is and the
+ * code error's half-sample convention. The five lock rules
+ * the flags were decided by go to <stem>.rules.csv beside it.
  *
- * Four more capture probes make a slip readable, each from what the
+ * Three more capture probes make a slip readable, each from what the
  * harness already holds:
- *   - err.car_unwrapped: err.car_deg's carrier error before the half-cycle
- *     fold, unwrapped block to block from the hand-over (degrees), so a pi
- *     slip is a 180-degree step;
  *   - rx.code.hyp: the code loop's chosen look -- the symbol aid's
  *     hypothesis (dp_dll_state_t::aid_best) once a block;
  *   - err.sym_lag: the symbols' lag against the payload, re-detected with
@@ -111,13 +101,7 @@
  *     lag found at PI_LV_START symbols (0 aligned, +-1 a symbol slip);
  *   - err.count: the running count of symbol errors against the payload
  *     from that first alignment (dp_ber_score() on each block's new
- *     symbols), so a slip shows as the slope changing;
- *   - err.demod_car_deg: the carrier error the demodulator decides on --
- *     the pre-despread loop's error (err.car_deg's, before its fold) less
- *     the demodulator's LO phase (dp_lo_get_phase() of its matched front
- *     end, which multiplies its input by the LO), folded to BPSK's half
- *     cycle, once a block. The LO's phase is read at the block's start, so
- *     it lags the samples it mixes by the cascade's own delay.
+ *     symbols), so a slip shows as the slope changing.
  *
  * `--spc N` renders the scene at N samples a chip (2: the front end
  * interpolates, and the held chips' images pass its transition band) for
@@ -219,6 +203,7 @@
 #include "dp_stats_test.h"
 #include "dp_sym_test.h"
 #include "dp_test.h"
+#include "dp_truth_test.h"
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1156,11 +1141,8 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
      are at. Attached for the window only. */
   dp_tlm_t         *tlm    = NULL;
   dp_tlm_capture_t *cap    = NULL;
-  int               id_car = -1, id_code = -1, id_hz = -1, id_data = -1;
-  int               id_ecar = -1, id_ecod = -1;
-  int               id_ecu = -1, id_hyp = -1, id_lag = -1, id_cnt = -1;
-  int               id_edc = -1;
-  double            ecu = 0.0, ec_prev = NAN; /* err.car_unwrapped, cycles */
+  int               id_hyp = -1, id_lag = -1, id_cnt = -1;
+  dp_truth_tlm_t    tr_tlm;
   /* err.sym_lag / err.count: the live alignment against the payload. */
   uint8_t        *lv_truth = NULL;
   size_t          lv_n = 0, lv_scored = 0, lv_next = 0;
@@ -1182,90 +1164,33 @@ run_draw (const uint8_t *code, double fc, double esn0, double rate_mag,
           DP_REQUIRE (tlm != NULL);
           DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, tlm, "rx", 1)
                       == DP_OK);
-          id_car  = dp_tlm_probe (tlm, "truth.car", 1);
-          id_code = dp_tlm_probe (tlm, "truth.code", 1);
-          id_hz   = dp_tlm_probe (tlm, "truth.hz", 1);
-          id_data = dp_tlm_probe (tlm, "truth.data", 1);
-          id_ecar = dp_tlm_probe (tlm, "err.car_deg", 1);
-          id_ecod = dp_tlm_probe (tlm, "err.code_chip", 1);
-          id_ecu  = dp_tlm_probe (tlm, "err.car_unwrapped", 1);
-          id_hyp  = dp_tlm_probe (tlm, "rx.code.hyp", 1);
-          id_lag  = dp_tlm_probe (tlm, "err.sym_lag", 1);
-          id_cnt  = dp_tlm_probe (tlm, "err.count", 1);
-          id_edc  = dp_tlm_probe (tlm, "err.demod_car_deg", 1);
-          DP_REQUIRE (id_car >= 0 && id_code >= 0 && id_hz >= 0 && id_data >= 0
-                      && id_ecar >= 0 && id_ecod >= 0 && id_ecu >= 0
-                      && id_hyp >= 0 && id_lag >= 0 && id_cnt >= 0
-                      && id_edc >= 0);
+          id_hyp = dp_tlm_probe (tlm, "rx.code.hyp", 1);
+          id_lag = dp_tlm_probe (tlm, "err.sym_lag", 1);
+          id_cnt = dp_tlm_probe (tlm, "err.count", 1);
+          DP_REQUIRE (dp_truth_tlm_init (&tr_tlm, tlm) && id_hyp >= 0
+                      && id_lag >= 0 && id_cnt >= 0);
           dp_sample_clock_init (&clk, pi_fs, 0);
           cap = dp_tlm_capture_open (tlm, PI_PUSH, cp->path, &clk);
           DP_REQUIRE_MSG (cap != NULL, "the draw's capture opens");
         }
       if (tlm)
-        {
-          const uint64_t       at = (uint64_t)b * PI_PUSH;
-          const dp_air_truth_t t  = dp_air_truth (&air, 0, at);
-          dp_tlm_set_now (tlm, at);
-          dp_tlm_emit (tlm, id_car, t.car_cycles - floor (t.car_cycles));
-          dp_tlm_emit (tlm, id_code, t.code_chips);
-          dp_tlm_emit (tlm, id_hz, t.car_hz);
-          dp_tlm_emit (tlm, id_data,
-                       (double)(t.symbol >= 0
-                                && t.symbol % DP_CCSDS_415_FRAME_SYM
-                                       >= DP_CCSDS_415_CODE_ONLY_SYM));
-        }
+        dp_truth_tlm_emit (&tr_tlm, tlm, &air, rx, (uint64_t)b * PI_PUSH,
+                           was_tracking);
       /* The loops' true errors at this call's first sample, read with the
          getters the receiver's rx.phase.car / rx.phase.code probes are
-         read with, before the call runs: the carrier against the
-         channel's own phase, folded to the detector's period (half a
-         cycle); the code against the chip, the half-sample dwell-start
-         convention applied. A capture carries them as err.car_deg and
-         err.code_chip, so a figure draws them as records. */
+         read with, before the call runs (dp_rx_err()). A capture carries
+         them as err.car_deg and err.code_chip, so a figure draws them as
+         records. */
       e_car[b] = e_cod[b] = NAN;
       if (was_tracking)
         {
-          const dp_air_truth_t t
-              = dp_air_truth (&air, 0, (uint64_t)b * PI_PUSH);
-          const double ec = dp_carrier_nda_get_nco_phase_ahead (
-                                &rx->car, rx->car_carry_len)
-                            - (t.car_cycles - floor (t.car_cycles));
-          e_car[b]        = (float)(ec - 0.5 * floor (ec / 0.5 + 0.5));
-          const double ek
-              = dp_dll_get_code_phase_ahead (rx->dll, rx->car_carry_len)
-                - t.code_chips + 0.5 * chip / pi_fs;
-          e_cod[b] = (float)(ek - (double)SF * floor (ek / (double)SF + 0.5));
+          const dp_rx_err_t e = dp_rx_err (rx, &air, (uint64_t)b * PI_PUSH);
+          e_car[b]            = (float)e.car_fold;
+          e_cod[b]            = (float)e.code_chip;
           if (isnan (d->ho_code_chip))
             d->ho_code_chip = e_cod[b];
-          if (tlm)
-            {
-              /* Unwrapped: each block's step folded to half a cycle the
-                 other way, so the sum is continuous and a pi slip stays. */
-              if (!isnan (ec_prev))
-                {
-                  double dd = ec - ec_prev;
-                  dd -= floor (dd + 0.5);
-                  ecu += dd;
-                }
-              else
-                ecu = ec - floor (ec + 0.5);
-              ec_prev = ec;
-              dp_tlm_emit (tlm, id_ecar, 360.0 * e_car[b]);
-              dp_tlm_emit (tlm, id_ecod, e_cod[b]);
-              dp_tlm_emit (tlm, id_ecu, 360.0 * ecu);
-              if (rx->dll && rx->dll->aid_nhyp)
-                dp_tlm_emit (tlm, id_hyp, (double)rx->dll->aid_best);
-              if (rx->rx && !rx->rx->real && rx->rx->fe.c)
-                {
-                  /* The residual the demodulator sees is truth - NCO =
-                     -ec; its LO multiplies it by exp(j 2 pi lo), so what
-                     is left at its decisions is lo - ec, cycles. */
-                  const double lo = (double)dp_lo_get_phase (rx->rx->fe.c->lo)
-                                    / 4294967296.0;
-                  double       ed = lo - ec;
-                  ed -= 0.5 * floor (ed / 0.5 + 0.5);
-                  dp_tlm_emit (tlm, id_edc, 360.0 * ed);
-                }
-            }
+          if (tlm && rx->dll && rx->dll->aid_nhyp)
+            dp_tlm_emit (tlm, id_hyp, (double)rx->dll->aid_best);
         }
       DP_REQUIRE (dp_air_next (&air, x, PI_PUSH));
       if (itlm)

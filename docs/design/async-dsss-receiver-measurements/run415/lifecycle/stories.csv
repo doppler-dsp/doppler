@@ -1,0 +1,6 @@
+# story
+name,esn0_db,seed,carrier_hz,delay_s,t_lock_ms
+lifecycle-10db,10.0,1,1197.7,0.019495,371.11
+lifecycle-4db,4.0,1,1197.7,0.019495,371.11
+lifecycle-10db-lo,10.0,1,1197.7,0.019495,355.10
+lifecycle-4db-lo,4.0,1,1197.7,0.019495,380.80

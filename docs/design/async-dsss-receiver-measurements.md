@@ -6335,3 +6335,96 @@ Every one was seeded on the sidelobe by hand. Left to its own search a pool
 took a ghost in 0 of 120 runs. The owner chose the third rule, with the
 release rule unchanged; telling a ghost from a weak emitter is
 [#3263](https://github.com/doppler-dsp/doppler/issues/3263).
+
+### 12.35 What was measured (2026-12-24) — a signal's life, on the code epoch
+
+One emitter's life at the 415.1-B-1 point: noise, arrival, three fades (10, 20
+and 50 ms) and departure, at 4 and 10 dB Es/N0 and both carriers. Every probe
+the receiver has is recorded, beside the truth of the emitter that was rendered
+([#4079](https://github.com/doppler-dsp/doppler/issues/4079)). The axis is the
+code epoch, `rx.epoch.n`, with the time on top. Grey is where the signal is
+off, and the dotted lines are the changes of state.
+
+<!-- docs-snippet: no-exec=needs the C validators built; writes the figures below -->
+
+```sh
+python docs/design/async-dsss-receiver-measurements/record_415.py lifecycle \
+  docs/design/async-dsss-receiver-measurements/run415/lifecycle
+```
+
+**4 dB, 2.8 GHz.**
+
+![Flags, state, search and refine fill, code and carrier error, symbol lock and symbols over 10,398 code epochs at 4 dB and 2.8 GHz](async-dsss-receiver-measurements/run415/lifecycle/lifecycle-4db.png)
+
+The order a signal raises the flags in, and drops them, is the strip on top:
+the code lock first, then the carrier's, the symbol lock and the demodulator's
+carrier together, and the timing last. The two short fades drop no flag that
+holds the loops, so they never coast. The 50 ms fade does: both the code and
+the symbol lock are down for its end, and the carrier's frequency stands still
+until the code lock returns. Its phase runs on through the coast, with no step
+at either end ([§12.34](#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)).
+After the departure the oscillator goes on at the held frequency, and its phase
+leaves the emitter's by what that is off: 3 degrees in 0.3 s here, half a turn
+at 2.2 GHz, where the loop happened to hold a frequency 1 Hz high.
+
+`rx.hold` stays 0 throughout: with the carrier's aid the code loop's hold point
+is the seed's ([§10](async-dsss-receiver.md#10-the-release-the-lock-flags-decide-gone)).
+
+**The same at 10 dB, and at 2.2 GHz at both levels.**
+
+![The same life at 10 dB and 2.8 GHz](async-dsss-receiver-measurements/run415/lifecycle/lifecycle-10db.png)
+
+![The same life at 4 dB and 2.2 GHz](async-dsss-receiver-measurements/run415/lifecycle/lifecycle-4db-lo.png)
+
+![The same life at 10 dB and 2.2 GHz](async-dsss-receiver-measurements/run415/lifecycle/lifecycle-10db-lo.png)
+
+**What the refine looks at.** The fine estimate is made from sums of the
+despread signal, 5 a code epoch at both carriers, each the mean of 2 of the
+epoch's 10 segments. Squaring them takes the data off and leaves a tone at
+twice the carrier's error. The figure adds the squared sums up epoch by epoch
+(top) and gives the peak the shipped `PolynomialPhaseEstimator` reads in the
+sums so far (middle). The bottom is the squared sums' spectrum at the decision,
+which the script computes, since the estimator reports its peak and not the
+spectrum. At 4 dB:
+
+![The refine's squared sums added up, their spectral peak against the threshold epoch by epoch, and the spectrum at the decision, both carriers](async-dsss-receiver-measurements/run415/lifecycle/refine.png)
+
+| capture       | sums  | an epoch | epochs | estimate, Hz | peak, dB | threshold, dB |
+| ------------- | ----- | -------- | ------ | ------------ | -------- | ------------- |
+| 2.2 GHz, 4 dB | 3,440 | 5        | 688    | -2.6         | 22.7     | 14.5          |
+| 2.8 GHz, 4 dB | 4,690 | 5        | 938    | -2.1         | 23.4     | 14.5          |
+
+**Stage by stage, 4 dB and 2.8 GHz.** The search:
+
+![Every probe of the search at 4 dB and 2.8 GHz](async-dsss-receiver-measurements/run415/lifecycle/lifecycle-4db-search.png)
+
+The code loop:
+
+![Every probe of the code loop at 4 dB and 2.8 GHz](async-dsss-receiver-measurements/run415/lifecycle/lifecycle-4db-code.png)
+
+The two carrier loops:
+
+![Every probe of the two carrier loops at 4 dB and 2.8 GHz](async-dsss-receiver-measurements/run415/lifecycle/lifecycle-4db-carrier.png)
+
+The symbols, their timing and their level:
+
+![Every probe of the demodulator's timing, level and symbol lock at 4 dB and 2.8 GHz](async-dsss-receiver-measurements/run415/lifecycle/lifecycle-4db-symbols.png)
+
+**What no figure draws**, each with its reason. The command refuses a probe
+that is neither drawn nor on this list:
+
+| probe                                        | why not                                                    |
+| -------------------------------------------- | ---------------------------------------------------------- |
+| `rx.epoch.n`, `rx.epoch.t`                   | the axis itself                                            |
+| `rx.sym.t`                                   | places the symbols on the axis                             |
+| `stim.on`                                    | the grey                                                   |
+| `rx.ref_fine.i`, `.q`                        | the sums the refine figure is made from                    |
+| `rx.ref_fine.hz`, `.snr_db`, `.thr_db`, `.n` | one record a seed: in the refine figure and its table      |
+| `rx.phase.car`, `truth.car`                  | phases that wrap; `err.car_deg` is one against the other   |
+| `rx.phase.code`, `truth.code`                | phases that wrap; `err.code_chip` is one against the other |
+
+**The axis is the emitter's code.** While the receiver tracks, every one of
+32,582 closes is within 0.003 chip of the receiver's own code measured against
+the emitter's, and over 2.6 s the count is within one of the time gone by in
+nominal periods. The report's section 2.12
+(`async_dsss_receiver/results.md`) makes that check on every push.

@@ -6478,7 +6478,7 @@ _test_tlm_searching_and_refused (void)
 /* set_telemetry()'s probe list is the header's claim about what a caller
  * will find, so every name it registers sits under a prefix the header
  * documents -- ".car", ".code", ".demod", ".acq", ".ref", ".ref_fine" --
- * or is one of the receiver's own fifteen (`own` below); and ".rc"
+ * or is one of the receiver's own (`own` below); and ".rc"
  * registers nothing, as the header says,
  * because the rate converter is built without an AGC. Sabotage: rename a probe
  * -> red; register an undocumented one -> red; register one under ".rc" ->
@@ -6493,7 +6493,8 @@ _test_tlm_names_documented (void)
       = { "rx.state",      "rx.handover_hz", "rx.refused", "rx.sym.lock",
           "rx.sym.locked", "rx.ho_src",      "rx.cn0",     "rx.phase.car",
           "rx.phase.code", "rx.had_lock",    "rx.coast",   "rx.hold",
-          "rx.release",    "rx.sym.num",     "rx.sym.den", "rx.sym.t" };
+          "rx.release",    "rx.sym.num",     "rx.sym.den", "rx.sym.t",
+          "rx.epoch.n",    "rx.epoch.t" };
   enum
   {
     N_CHILD = sizeof children / sizeof children[0],
@@ -10821,6 +10822,359 @@ _test_reference_a_low_lock_keeps_the_polarity (void)
   return 0;
 }
 
+/* The epoch axis and the records it carries (doppler#4079). One emitter at
+ * the 415.1-B-1 point, 2.8 GHz and 10 dB, comes on after EP_ALONE_S of noise,
+ * is found by the receiver's own search, refined, tracked, cut for EP_AWAY_S
+ * and heard again.
+ *
+ * Held against what the receiver does not know, or computes elsewhere:
+ *
+ * - tracking, each close is on the emitter's own code period, and refining
+ *   within the search's grid of it (dp_air_truth());
+ * - the last number is the time run over the nominal period;
+ * - numbers go up by one, but at the seed and the hand-over, where a
+ *   despreader starts;
+ * - the count and its times are the same at another push size;
+ * - ".code.e" has as many records as the count, in order, while tracking;
+ * - dp_ppe_estimate() on the recorded sums, squared here, reads the recorded
+ *   estimate, and each epoch has fine.k of them;
+ * - ".ref_fine.fill" rises evenly to 1 at the decision;
+ * - ".acq.fill" falls when, and only when, a dwell was decided;
+ * - through the cut the carrier reports one frequency, unchanged, an epoch,
+ *   and no discriminator.
+ *
+ * Sabotage: every close two on -> the count red; the epoch pair ahead of its
+ * group -> the order red; the coast's records dropped -> the coast red; the
+ * fill over the frames alone -> the dwell red. */
+#define EP_TRACK_S 0.35 /* tracking before the cut */
+#define EP_AWAY_S 0.15
+#define EP_ALONE_S 0.2 /* noise first, so that dwells pass */
+#define EP_BACK_S 0.10
+#define EP_MAX_PUSH 5500u
+
+typedef struct
+{
+  dp_tlm_rec_t *recs;
+  size_t        n_recs;
+  int           id_n, id_t, id_i, id_q, id_fill, id_hz, id_snr, id_fn, id_thr;
+  int           id_code_e, id_car_e, id_car_f, id_coast, id_afill, id_stat;
+  uint64_t      track_at, cut_at, back_at, end;
+  double       *truth; /* the emitter's code phase at each epoch, chips */
+  double        re_hz, re_snr, re_thr; /* the sums' estimate, redone    */
+  int           fine_k;
+  double        period; /* nominal, samples */
+} ep_run_t;
+
+static void
+_ep_run_free (ep_run_t *r)
+{
+  free (r->recs);
+  free (r->truth);
+  memset (r, 0, sizeof *r);
+}
+
+static int
+_ep_run (const uint8_t *code, size_t push, ep_run_t *r)
+{
+  memset (r, 0, sizeof *r);
+  const double      fc  = DP_CCSDS_415_FC_HI;
+  const double      cn0 = dp_ccsds_415_cn0 (10.0);
+  dp_ccsds_415_rx_t a;
+  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, false,
+                               DP_CCSDS_415_FS, NULL)
+              == 0);
+  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
+      code, DP_CCSDS_415_SF, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
+      a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
+      a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
+      a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
+      a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz, 0.0,
+      false, a.code_only_s, a.doppler_rate, true);
+  dp_air_emitter_t e
+      = dp_s415_emitter (code, fc, 1200.0, 0.0, cn0, DP_S415_START_DRAWN, 79u);
+  dp_air_t         air;
+  dp_awgn_state_t *g = dp_awgn_create (
+      4079u, dp_awgn_amplitude_for_snr (
+                 (float)(cn0 - 10.0 * log10 (DP_CCSDS_415_FS)), 1.0f));
+  float _Complex *x   = malloc (EP_MAX_PUSH * sizeof *x);
+  float _Complex *z   = malloc (EP_MAX_PUSH * sizeof *z);
+  float _Complex *out = malloc (EP_MAX_PUSH * sizeof *out);
+  dp_tlm_t       *t   = dp_tlm_create (1 << 16);
+  const size_t    cap = 1u << 19;
+  r->recs             = malloc (cap * sizeof *r->recs);
+  DP_REQUIRE (
+      rx && g && x && z && out && t && r->recs && push <= EP_MAX_PUSH
+      && dp_air_init (&air, &e, 1, DP_CCSDS_415_FS, NAN, 0u, EP_MAX_PUSH));
+  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx, t, "rx", 1) == DP_OK);
+  r->id_n      = dp_tlm_probe_id (t, "rx.epoch.n");
+  r->id_t      = dp_tlm_probe_id (t, "rx.epoch.t");
+  r->id_i      = dp_tlm_probe_id (t, "rx.ref_fine.i");
+  r->id_q      = dp_tlm_probe_id (t, "rx.ref_fine.q");
+  r->id_fill   = dp_tlm_probe_id (t, "rx.ref_fine.fill");
+  r->id_hz     = dp_tlm_probe_id (t, "rx.ref_fine.hz");
+  r->id_snr    = dp_tlm_probe_id (t, "rx.ref_fine.snr_db");
+  r->id_fn     = dp_tlm_probe_id (t, "rx.ref_fine.n");
+  r->id_thr    = dp_tlm_probe_id (t, "rx.ref_fine.thr_db");
+  r->id_code_e = dp_tlm_probe_id (t, "rx.code.e");
+  r->id_car_e  = dp_tlm_probe_id (t, "rx.car.e");
+  r->id_car_f  = dp_tlm_probe_id (t, "rx.car.freq");
+  r->id_coast  = dp_tlm_probe_id (t, "rx.coast");
+  r->id_afill  = dp_tlm_probe_id (t, "rx.acq.fill");
+  r->id_stat   = dp_tlm_probe_id (t, "rx.acq.stat");
+  DP_REQUIRE (r->id_n >= 0 && r->id_t >= 0 && r->id_i >= 0 && r->id_q >= 0
+              && r->id_fill >= 0 && r->id_hz >= 0 && r->id_snr >= 0
+              && r->id_fn >= 0 && r->id_thr >= 0 && r->id_code_e >= 0
+              && r->id_car_e >= 0 && r->id_car_f >= 0 && r->id_coast >= 0
+              && r->id_afill >= 0 && r->id_stat >= 0);
+  r->period       = (double)DP_CCSDS_415_SF * DP_CCSDS_415_FS / a.chip_rate;
+  uint64_t at     = 0;
+  r->track_at     = UINT64_MAX;
+  uint64_t cut_at = UINT64_MAX, back_at = UINT64_MAX, end = UINT64_MAX;
+  while (at < end && at < (uint64_t)(2.0 * DP_CCSDS_415_FS))
+    {
+      dp_tlm_set_now (t, at);
+      DP_REQUIRE (dp_air_next (&air, x, push));
+      dp_awgn_generate (g, push, z, push);
+      for (size_t i = 0; i < push; i++)
+        if (at + i >= (uint64_t)(EP_ALONE_S * DP_CCSDS_415_FS)
+            && (at + i < cut_at || at + i >= back_at))
+          z[i] += x[i];
+      (void)dp_async_dsss_receiver_steps (rx, z, push, out, push);
+      at += push;
+      size_t got = dp_tlm_read (t, cap - r->n_recs, r->recs + r->n_recs,
+                                cap - r->n_recs);
+      r->n_recs += got;
+      DP_REQUIRE (r->n_recs < cap && dp_tlm_dropped (t) == 0);
+      if (r->track_at == UINT64_MAX && rx->state == ASYNC_DSSS_RX_TRACKING)
+        {
+          /* From the hand-over's own sample, so the cut falls on the same
+             one at every push size. */
+          r->track_at = rx->samples_in - rx->state_samples;
+          cut_at      = r->track_at + (uint64_t)(EP_TRACK_S * DP_CCSDS_415_FS);
+          back_at     = cut_at + (uint64_t)(EP_AWAY_S * DP_CCSDS_415_FS);
+          end         = back_at + (uint64_t)(EP_BACK_S * DP_CCSDS_415_FS);
+        }
+    }
+  DP_REQUIRE_MSG (at >= end, "the receiver came to track");
+  DP_CHECK (rx->state == ASYNC_DSSS_RX_TRACKING && _hold_both_up (rx));
+  r->cut_at  = cut_at;
+  r->back_at = back_at;
+  r->end     = at;
+  r->fine_k  = rx->fine.k;
+
+  /* The estimate again, from the records alone. */
+  float _Complex *sq = malloc (r->n_recs * sizeof *sq);
+  DP_REQUIRE (sq);
+  size_t n_sq = 0, used = 0;
+  float  i0 = 0.0f;
+  for (size_t j = 0; j < r->n_recs; j++)
+    {
+      if ((int)r->recs[j].probe == r->id_i)
+        i0 = r->recs[j].value;
+      if ((int)r->recs[j].probe == r->id_q)
+        {
+          const float _Complex s = i0 + r->recs[j].value * I;
+          sq[n_sq++]             = s * s;
+        }
+      if ((int)r->recs[j].probe == r->id_fn)
+        used = (size_t)r->recs[j].value;
+    }
+  DP_REQUIRE (used >= 4 && n_sq >= used);
+  const ppe_result_t est
+      = dp_ppe_estimate (rx->fine_ppe, sq + n_sq - used, used);
+  r->re_hz  = (est.freq_norm + est.rate_norm * (double)(used - 1))
+              * (double)r->fine_k * a.chip_rate / DP_CCSDS_415_SF / a.m;
+  r->re_snr = est.snr_db;
+  r->re_thr = dp_ppe_noise_threshold_db (rx->fine_ppe, used, rx->pfa);
+  free (sq);
+
+  /* The emitter's code phase where each epoch says it closed. */
+  r->truth = malloc (r->n_recs * sizeof *r->truth);
+  DP_REQUIRE (r->truth);
+  for (size_t j = 0, k = 0; j < r->n_recs; j++)
+    if ((int)r->recs[j].probe == r->id_t)
+      {
+        const double s = (double)r->recs[j].n + (double)r->recs[j].value;
+        r->truth[k++]
+            = s < 0.0 || isnan (s)
+                  ? NAN
+                  : remainder (dp_air_truth (&air, 0, (uint64_t)s).code_chips
+                                   + (s - floor (s)) * a.chip_rate
+                                         / DP_CCSDS_415_FS
+                                   - _hold_half (rx),
+                               (double)DP_CCSDS_415_SF);
+      }
+  free (x);
+  free (z);
+  free (out);
+  dp_awgn_destroy (g);
+  dp_air_free (&air);
+  dp_async_dsss_receiver_destroy (rx);
+  dp_tlm_destroy (t);
+  return 0;
+}
+
+static int
+_test_tlm_epoch_axis (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  ep_run_t r, o;
+  DP_REQUIRE (_ep_run (code, EP_MAX_PUSH, &r) == 0);
+  DP_REQUIRE (_ep_run (code, 4096, &o) == 0);
+
+  size_t n_ep = 0, odd = 0, n_ref = 0, n_trk = 0, late = 0;
+  size_t code_e = 0, trk_ep = 0, order = 0;
+  size_t in_ep = 0, bad_k = 0, n_fill = 0, bad_fill = 0;
+  size_t decided = 0, fell = 0, bad_dwell = 0, dwells = 0;
+  size_t held = 0, moved = 0, measured = 0, away_ep = 0;
+  double last_n = 0.0, last_t = -INFINITY, worst_ref = 0.0, worst_trk = 0.0;
+  double fill = 0.0, afill = 0.0, f_held = NAN;
+  double hz = NAN, snr = NAN, thr = NAN;
+  int    coast = 0;
+  for (size_t j = 0; j < r.n_recs; j++)
+    {
+      const int    p = (int)r.recs[j].probe;
+      const double v = (double)r.recs[j].value;
+      if (p == r.id_n)
+        {
+          /* The first close of the refine, and of the tracking. */
+          const int first = (n_fill == 1 && !code_e) || (code_e && !trk_ep);
+          odd += n_ep && !first && v != last_n + 1.0;
+          DP_CHECK (v >= last_n && v <= last_n + 2.0);
+          last_n = v;
+        }
+      else if (p == r.id_t)
+        {
+          const double t = (double)r.recs[j].n + v;
+          if (!isnan (t))
+            {
+              late += t <= last_t;
+              last_t = t;
+            }
+          const double off = fabs (r.truth[n_ep++]);
+          /* Refining: from the first sum on. Tracking: past the pull-in, a
+             tenth of a second, and before the cut. */
+          if (code_e == 0 && n_fill > 0 && !isnan (off))
+            {
+              n_ref++;
+              worst_ref = fmax (worst_ref, off);
+            }
+          if (t > (double)r.track_at + 0.1 * DP_CCSDS_415_FS
+              && t < (double)r.cut_at)
+            {
+              n_trk++;
+              worst_trk = fmax (worst_trk, off);
+            }
+          if (code_e)
+            {
+              trk_ep++;
+              order += code_e < trk_ep;
+              /* The group ends here unless another close follows. */
+              order += code_e != trk_ep
+                       && !(j + 1 < r.n_recs
+                            && (int)r.recs[j + 1].probe == r.id_n);
+            }
+          bad_k += n_fill && !code_e && in_ep != (size_t)r.fine_k;
+          in_ep = 0;
+          away_ep += coast;
+        }
+      else if (p == r.id_code_e)
+        code_e++;
+      else if (p == r.id_i)
+        in_ep++;
+      else if (p == r.id_fill)
+        {
+          n_fill++;
+          bad_fill += !(v > fill);
+          fill = v;
+        }
+      else if (p == r.id_hz)
+        hz = v;
+      else if (p == r.id_snr)
+        snr = v;
+      else if (p == r.id_thr)
+        thr = v;
+      else if (p == r.id_stat)
+        decided++;
+      else if (p == r.id_afill)
+        {
+          DP_CHECK (v >= 0.0 && v < 1.0);
+          bad_dwell += (v < afill) != (decided > 0);
+          fell += v < afill;
+          dwells += decided;
+          decided = 0;
+          afill   = v;
+        }
+      else if (p == r.id_coast)
+        {
+          coast = v == 1.0;
+          if (!coast)
+            f_held = NAN;
+        }
+      else if (p == r.id_car_f && coast)
+        {
+          held++;
+          moved += !isnan (f_held) && v != f_held;
+          f_held = v;
+        }
+      else if (p == r.id_car_e && coast)
+        measured++;
+    }
+  const double run = (double)r.end / r.period;
+  printf ("  epochs: %zu, last number %.0f of %.2f nominal periods run, %zu "
+          "not one more; %zu refining to %.3f chip, %zu tracking to %.3f\n",
+          n_ep, last_n, run, odd, n_ref, worst_ref, n_trk, worst_trk);
+  printf ("  refine: %.4f Hz %.4f dB thr %.4f recorded, %.4f %.4f %.4f from "
+          "the sums; %zu epochs of %d\n",
+          hz, snr, thr, r.re_hz, r.re_snr, r.re_thr, n_fill, r.fine_k);
+  printf ("  coast: %zu epochs, %zu frequencies; search: %zu dwells, %zu "
+          "falls\n",
+          away_ep, held, dwells, fell);
+  /* The grid follows the emitter's code, 1200 Hz on 2.8 GHz: 0.002 of a
+     period over this run. The seed and the hand-over may each move it by
+     one, and up to 0.5 is open at the end. */
+  DP_CHECK_MSG (fabs (last_n - run) <= 2.6, "the count is the time run");
+  DP_CHECK_MSG (odd == 0 && late == 0, "one more an epoch but at a start");
+  DP_CHECK_MSG (n_ref > 500 && worst_ref < 0.5, "refining, on the code");
+  DP_CHECK_MSG (n_trk > 500 && worst_trk < 0.1, "tracking, on the code");
+  DP_CHECK_MSG (order == 0 && trk_ep > 2000, "an epoch closes its group");
+  DP_CHECK_MSG (bad_k == 0, "fine.k sums an epoch");
+  DP_CHECK_MSG (bad_fill == 0 && fill == 1.0, "the dwell fills to 1");
+  DP_CHECK_NEAR (hz, r.re_hz, 0.01);
+  DP_CHECK_NEAR (snr, r.re_snr, 0.01);
+  DP_CHECK_NEAR (thr, r.re_thr, 1e-4);
+  DP_CHECK_MSG (dwells > 0 && fell > 0 && bad_dwell == 0,
+                "the fill falls with a dwell");
+  DP_CHECK_MSG (away_ep > 200 && held == away_ep && moved == 0
+                    && measured == 0,
+                "a coast reports what is held");
+
+  /* The other push size: the same epochs, but for the last push. */
+  size_t a = 0, b = 0, same = 0, differ = 0;
+  for (;; a++, b++)
+    {
+      while (a < r.n_recs && (int)r.recs[a].probe != r.id_n)
+        a++;
+      while (b < o.n_recs && (int)o.recs[b].probe != o.id_n)
+        b++;
+      if (a + 1 >= r.n_recs || b + 1 >= o.n_recs)
+        break;
+      const double ta = (double)r.recs[a + 1].n + r.recs[a + 1].value;
+      const double tb = (double)o.recs[b + 1].n + o.recs[b + 1].value;
+      if (r.recs[a].value == o.recs[b].value
+          && (fabs (ta - tb) < 0.01 || (isnan (ta) && isnan (tb))))
+        same++;
+      else
+        differ++;
+    }
+  printf ("  epochs at another push: %zu the same, %zu not\n", same, differ);
+  DP_CHECK (differ == 0 && same > n_ep - 20);
+  _ep_run_free (&r);
+  _ep_run_free (&o);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -10880,6 +11234,7 @@ main (void)
   DP_CHECK (_test_refine_clock_blob () == 0);
   DP_CHECK (_test_sym_t_on_the_truth () == 0);
   DP_CHECK (_test_sym_t_changes_nothing () == 0);
+  DP_CHECK (_test_tlm_epoch_axis () == 0);
   (void)_test_reacquire_clock_restarts_on_lock ();
   (void)_test_configure_chain_raw_keeps_the_carrier ();
   (void)_test_configure_chain_raw_keeps_the_phase ();

@@ -1265,18 +1265,13 @@ class _Capture:
         self._cap = self._open(self._block)
 
 
-def read_capture(path: Path, index: bool = False) -> dict:
-    """Per-probe series by name, read back from a filed capture.
+def read_records(path: Path) -> tuple:
+    """A filed capture as it was written: every record in emission order.
 
-    Reads the file rather than the in-memory records on purpose: it is the
-    same path a plotting utility takes, so a capture that cannot be read back
-    fails here — in the run that produced it — instead of later, in whatever
-    reads it next.
-
-    With ``index=True`` each series is ``(n, values)``: the sample index the
-    object stamped on every record beside its value, so probes on different
-    clocks (once a symbol, once a dwell, once a block) share one time axis,
-    ``n / fs`` with ``fs`` from the sidecar.
+    The order is what says which records belong together, where an object
+    closes a group with a record of its own (`AsyncDsssReceiver`'s code
+    epoch). Returns the structured record array and the sidecar's table,
+    probe name to id.
     """
     import json
 
@@ -1295,6 +1290,23 @@ def read_capture(path: Path, index: bool = False) -> dict:
     names = meta.get("probes", meta.get("probe_names", {}))
     if isinstance(names, list):
         names = {p["name"]: p.get("id", i) for i, p in enumerate(names)}
+    return rec, {n: int(pid) for n, pid in names.items()}
+
+
+def read_capture(path: Path, index: bool = False) -> dict:
+    """Per-probe series by name, read back from a filed capture.
+
+    Reads the file rather than the in-memory records on purpose: it is the
+    same path a plotting utility takes, so a capture that cannot be read back
+    fails here — in the run that produced it — instead of later, in whatever
+    reads it next.
+
+    With ``index=True`` each series is ``(n, values)``: the sample index the
+    object stamped on every record beside its value, so probes on different
+    clocks (once a symbol, once a dwell, once a block) share one time axis,
+    ``n / fs`` with ``fs`` from the sidecar.
+    """
+    rec, names = read_records(path)
     if index:
         return {
             n: (

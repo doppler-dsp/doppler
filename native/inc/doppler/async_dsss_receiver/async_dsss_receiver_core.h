@@ -1423,12 +1423,14 @@ typedef struct
    *        at the Es/N0 4 dB floor whatever level the signal arrives at,
    *        since a receiver is built once, for its weakest signal. From
    *        when every lock flag is up and the polarity is declared, until
-   *        a cycle or symbol slip, its bit error rate is within 1 dB of the
-   *        BPSK bound Q(sqrt(2 Es/N0)): at 99% confidence at each of 2.2
-   *        and 2.8 GHz and Es/N0 4, 5, 6 and 7 dB, with the carrier moving
-   *        at R_env, in a 10, 11 or 12 MSa/s capture; at another rate it
-   *        is not measured. How often and how soon it locks, and how often
-   *        it slips, are no part of that figure. Every method is
+   *        a cycle or symbol slip, the bit error rate of its data symbols
+   *        is within 1 dB of the BPSK bound Q(sqrt(2 Es/N0)): at 99%
+   *        confidence at each of 2.2 and 2.8 GHz and Es/N0 4, 5, 6 and
+   *        7 dB, with the carrier moving at R_env, in an 11 or 12 MSa/s
+   *        capture; at another rate it is not measured. The code-only
+   *        opening of a frame, which reads closer to the bound, is not
+   *        counted. How often and how soon it locks, and how often it
+   *        slips, are no part of that figure. Every method is
    *        AsyncDsssReceiver's, and the numbers are
    *        doppler/ccsds/ccsds_415.h's.
    *

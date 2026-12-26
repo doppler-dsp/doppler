@@ -27,7 +27,8 @@ subset, `--check --emit`, re-run on every push (seconds each), so the
 evidence and the gate are one run and cannot disagree. The full
 sweeps are committed and rendered: `data/sweep.txt` -- twenty settled dropout
 draws a carrier at 10 and 4 dB -- in section 2.5, `data/ber_sweep.txt` -- the
-error rate at both carriers, 4 to 7 dB, 4,000 errors a point -- in section 2.6,
+error rate at both carriers, 4 to 7 dB, 4,000 errors on data symbols a point --
+in section 2.6,
 `data/noise_search.txt` -- three hours of noise through the receiver's own
 search -- in section 2.4, `data/loss_sweep.txt` -- the loss by stage at 5 and 8
 dB -- in section 2.7, and `data/pullin_windows.txt` -- the errors in the
@@ -91,7 +92,7 @@ BER_PROVENANCE = DATA / "ber_sweep_provenance.txt"
 #: The harness prints the rate of each row (`fs_msps`).
 BER_RATES = DATA / "ber_rates.txt"
 BER_RATES_PROVENANCE = DATA / "ber_rates_provenance.txt"
-OTHER_FS = ("10", "12")
+OTHER_FS = ("12",)
 LOSS_SWEEP = DATA / "loss_sweep.txt"
 # Where and on what the full sweeps ran: `--sweep` writes it, the report
 # names it, so a regenerated report carries its machine and commit.
@@ -185,12 +186,14 @@ SPEED_ROWS = {
     ("tracking", "2.8"): ("steps[track,415.1,2.8GHz]", 65_536),
 }
 
-#: The allowed loss from the BPSK bound, dB, on the upper end of the 99%
-#: interval: LOSS_LIMIT_DB in async_dsss_receiver_ber.c, which asserts it.
+#: The allowed loss of the data symbols from the BPSK bound, dB, on the upper
+#: end of the 99% interval: LOSS_LIMIT_DB in async_dsss_receiver_ber.c, which
+#: asserts it, and the fewest data errors it is asserted at (LOSS_ERRORS).
 LOSS_LIMIT_DB = 1.0
-#: The committed error-rate sweep: errors a point, and its eight points. At
-#: 4 dB a burst holds about 280 errors, so this is 14 bursts, enough for the
-#: per-burst histogram to have a shape.
+LOSS_ERRORS = 3000
+#: The committed error-rate sweep: errors on data symbols a point, and its
+#: eight points. At 4 dB a burst holds about 220, so this is 18 bursts, enough
+#: for the per-burst histogram to have a shape.
 BER_ERRORS = 4000
 BER_POINTS = [(fc, es) for fc in ("2.2", "2.8") for es in "4567"]
 
@@ -252,8 +255,65 @@ def _blocks(
     return blocks
 
 
-#: The error-rate harness's blocks: one row an Es/N0, one row a burst.
-BER_BLOCKS = ("ber", "burst")
+#: The error-rate harness's blocks: one row an Es/N0 over every symbol, one a
+#: kind of symbol, one a burst.
+BER_BLOCKS = ("ber", "split", "burst")
+
+
+def _with_kinds(blocks: Blocks) -> Rows:
+    """The `# ber` rows, each with its point's `# split` rows beside it.
+
+    A kind's columns take its name in front: `data_loss_db` is the loss on
+    data symbols, `opening_loss_db` the code-only opening's.
+    """
+    out: Rows = []
+    for r in blocks["ber"]:
+        row = dict(r)
+        for kind in ("data", "opening"):
+            at = [
+                s
+                for s in blocks["split"]
+                if s["kind"] == kind
+                and all(s[k] == r[k] for k in ("fc_ghz", "esn0_db", "fs_msps"))
+            ]
+            if len(at) != 1:
+                raise SystemExit(
+                    f"async_dsss_receiver: {len(at)} `# split` rows of kind "
+                    f"{kind} for one `# ber` row"
+                )
+            for k in (
+                "symbols",
+                "errors",
+                "ser",
+                "loss_db",
+                "loss_lo_db",
+                "loss_hi_db",
+            ):
+                row[f"{kind}_{k}"] = at[0][k]
+        out.append(row)
+    return out
+
+
+def _loss(r: dict[str, float | str], kind: str) -> str:
+    """A kind's loss and its interval, for a table's cell."""
+    return (
+        f"{float(r[f'{kind}_loss_db']):.2f} dB "
+        f"({float(r[f'{kind}_loss_lo_db']):.2f} to "
+        f"{float(r[f'{kind}_loss_hi_db']):.2f})"
+    )
+
+
+def _data_ber(r: dict[str, float | str]) -> tuple[float, float]:
+    """The data symbols' error rate at the two ends of its interval: the
+    bound's rate at the Es/N0 each end's loss leaves."""
+    from doppler.ber import ber_theory_ber
+
+    es = float(r["esn0_db"])
+    lo, hi = (
+        ber_theory_ber(2, 10.0 ** ((es - float(r[k])) / 10.0))
+        for k in ("data_loss_lo_db", "data_loss_hi_db")
+    )
+    return lo, hi
 
 
 def _num(k: str, v: str) -> float | str:
@@ -280,11 +340,13 @@ def _ber_sweep() -> Blocks:
             "async_dsss_receiver: data/ber_sweep.txt is missing -- run this "
             "validator with --sweep"
         )
-    return _blocks(
+    blocks = _blocks(
         BER_SWEEP.read_text(encoding="utf-8"),
         "data/ber_sweep.txt",
         BER_BLOCKS,
     )
+    blocks["ber"] = _with_kinds(blocks)
+    return blocks
 
 
 def _ber_rates() -> Rows:
@@ -293,9 +355,13 @@ def _ber_rates() -> Rows:
             "async_dsss_receiver: data/ber_rates.txt is missing -- run this "
             "validator with --sweep-ber"
         )
-    return _blocks(
-        BER_RATES.read_text(encoding="utf-8"), "data/ber_rates.txt", ("ber",)
-    )["ber"]
+    return _with_kinds(
+        _blocks(
+            BER_RATES.read_text(encoding="utf-8"),
+            "data/ber_rates.txt",
+            ("ber", "split"),
+        )
+    )
 
 
 def _loss_sweep() -> Blocks:
@@ -510,11 +576,11 @@ LOSS_STAGES = (
 
 
 def section_rates(rows: Rows) -> None:
-    """Section 2.6's points again, at the other certified capture rates."""
-    R.md("#### At the other capture rates (`data/ber_rates.txt`)")
+    """Section 2.6's points again, at the other certified capture rate."""
+    R.md("#### At the other capture rate (`data/ber_rates.txt`)")
     R.md()
     R.md(
-        "The same points, bursts and error count, in a capture of "
+        "The same points and error count, on data symbols, in a capture of "
         f"{' and '.join(OTHER_FS)} MSa/s in place of 11. The capture loss is "
         "what sampling the shaped signal at that rate costs, derived, and it "
         "is inside the loss beside it. Held to the same limit (section 4)."
@@ -526,9 +592,10 @@ def section_rates(rows: Rows) -> None:
             "carrier",
             "Es/N0",
             "slipped",
-            "BER, unslipped bursts",
-            f"loss ({100.0 * float(rows[0]['conf']):.0f}% interval)",
+            "BER, data symbols",
+            f"loss, data ({100.0 * float(rows[0]['conf']):.0f}% interval)",
             "of which capture",
+            "loss, opening",
             "bursts settled",
         ],
         [
@@ -537,11 +604,10 @@ def section_rates(rows: Rows) -> None:
                 f"{float(r['fc_ghz']):.1f} GHz",
                 f"{float(r['esn0_db']):.0f} dB",
                 f"{int(r['slipped'])}",
-                f"{float(r['ber']):.2e}",
-                f"{float(r['loss_db']):.2f} dB "
-                f"({float(r['loss_lo_db']):.2f} to "
-                f"{float(r['loss_hi_db']):.2f})",
+                f"{float(r['data_ser']):.2e}",
+                _loss(r, "data"),
                 f"{float(r['capture_loss_db']):.2f} dB",
+                _loss(r, "opening"),
                 f"{int(r['bursts']) - int(r['unsettled'])} of "
                 f"{int(r['bursts'])}",
             ]
@@ -581,7 +647,8 @@ def section_loss(lsw: Blocks) -> None:
         "Every stage but S4 is scored on the same symbols and noise, so a "
         "step between stages carries less counting noise than either loss. "
         "S4 is the whole receiver on the same bursts, scored over its own "
-        "settled window, like section 2.6."
+        "settled window. Every loss here is over every symbol: this stimulus "
+        "sends data in all of them, with no code-only opening to leave out."
     )
     R.md()
     head = ["stage"]
@@ -1122,8 +1189,9 @@ def _write_csv(d: Blocks) -> None:
 
 
 def _plot_ber(rows: Rows) -> None:
-    """The committed sweep's error rate, with its 99% interval, against the
-    BPSK bound -- the bound drawn by the library's own `ber_theory_ber`."""
+    """The committed sweep's error rate on data symbols, with its 99%
+    interval, against the BPSK bound -- the bound drawn by the library's own
+    `ber_theory_ber`."""
     import matplotlib
 
     matplotlib.use("Agg")
@@ -1144,9 +1212,8 @@ def _plot_ber(rows: Rows) -> None:
     for fc in sorted({r["fc_ghz"] for r in rows}):
         at = [r for r in rows if r["fc_ghz"] == fc]
         es = np.array([float(r["esn0_db"]) for r in at])
-        p = np.array([float(r["ber"]) for r in at])
-        lo = np.array([float(r["ber_lo"]) for r in at])
-        hi = np.array([float(r["ber_hi"]) for r in at])
+        p = np.array([float(r["data_ser"]) for r in at])
+        lo, hi = np.array([_data_ber(r) for r in at]).T
         ax.errorbar(
             es,
             p,
@@ -1156,7 +1223,7 @@ def _plot_ber(rows: Rows) -> None:
             label=f"{float(fc):.1f} GHz, 99% interval",
         )
     ax.set_xlabel("Es/N0 (dB)")
-    ax.set_ylabel("bit error rate")
+    ax.set_ylabel("bit error rate, data symbols")
     ax.set_title("AsyncDsssReceiver error rate against the bound, 415.1-B-1")
     ax.grid(alpha=0.3, which="both")
     ax.legend()
@@ -1238,6 +1305,9 @@ def _burst_loss(es: float, k: int, n: int) -> float:
 def _plot_loss(bursts: Rows) -> None:
     """The loss of every burst, a panel an Es/N0, over what counting gives.
 
+    Over every symbol of the burst, the code-only opening's included: the
+    figure is about scatter, and the limit is not on this count.
+
     The line is no fit: it is the binomial spread of each burst's error
     count at its carrier's pooled rate, carried to dB.
     """
@@ -1251,7 +1321,7 @@ def _plot_loss(bursts: Rows) -> None:
     rows = _scored(bursts)
     width = 0.1
     seen = [_burst_loss(es, k, n) for _, es, k, n in rows]
-    # Whole bins that hold every burst, and the limit.
+    # Whole bins that hold every burst.
     first = math.floor(min(0.0, *seen) / width) - 1
     last = math.ceil(max(1.4, *seen) / width) + 1
     edges = np.arange(first, last + 1) * width
@@ -1292,7 +1362,6 @@ def _plot_loss(bursts: Rows) -> None:
             mfc="white",
             label="expected from counting errors alone",
         )
-        ax.axvline(LOSS_LIMIT_DB, color=ink2, lw=1.2, ls=(0, (4, 3)), zorder=1)
         top = max(got.max(), want.max()) * 1.22
         ax.set_ylim(0, top)
         ax.text(
@@ -1312,17 +1381,10 @@ def _plot_loss(bursts: Rows) -> None:
         for side in ("top", "right", "left"):
             ax.spines[side].set_visible(False)
         ax.tick_params(colors=ink2, labelsize=9, length=0)
-    axs[0].text(
-        LOSS_LIMIT_DB + 0.02,
-        axs[0].get_ylim()[1] * 0.93,
-        "1 dB limit, on\nthe pooled loss",
-        va="top",
-        color=ink2,
-        fontsize=9,
-        bbox=box,
-    )
     axs[-1].set_xlim(edges[0], edges[-1])
-    axs[-1].set_xlabel("one burst's loss from the BPSK bound (dB)")
+    axs[-1].set_xlabel(
+        "one burst's loss from the BPSK bound, every symbol (dB)"
+    )
     fig.suptitle(
         "AsyncDsssReceiver loss per burst, 2.2 and 2.8 GHz, 415.1-B-1",
         x=0.02,
@@ -1449,15 +1511,17 @@ def section_object() -> None:
             [
                 "at the 415.1-B-1 point, from when every lock flag is up and "
                 "the polarity is declared, on a tenure with no slip, the bit "
-                "error rate is within 1 dB of the BPSK bound: at 99% "
+                "error rate of the data symbols is within 1 dB of the BPSK "
+                "bound: at 99% "
                 "confidence at each of 2.2 and 2.8 GHz and Es/N0 4, 5, 6 and "
-                "7 dB, the carrier moving at R_env "
+                "7 dB, the carrier moving at R_env, in an 11 or 12 MSa/s "
+                "capture "
                 "(`dp_async_dsss_receiver_create_ccsds415`)",
                 "`validate_async_dsss_receiver_ber --check` at 4 dB on both "
-                "carriers and 7 dB at 2.8 GHz, with its failing case: 1 dB "
+                "carriers, with its failing case: 1 dB "
                 "taken from the signal reads 1 dB more (section 4); the sweep "
                 "at all eight "
-                "points (section 2.6)",
+                "points at each rate (section 2.6)",
             ],
             [
                 "it leaves the receiver searching, where the next detection "
@@ -1591,8 +1655,8 @@ def characterise(
         "The EVM rows, and the band they were held to, retired with the "
         "3.069 Mcps point: the band was two lines fitted to the full "
         "sweep's own draws, a threshold derived from the run it gated. Its "
-        "successor, an error rate within 1 dB of the BPSK bound, is section "
-        "2.6's, asserted in section 4."
+        "successor, an error rate on data symbols within 1 dB of the BPSK "
+        "bound, is section 2.6's, asserted in section 4."
     )
     R.md()
 
@@ -1701,8 +1765,12 @@ def characterise(
         "loop's no-slip edge (`early_lock`). The lag and the BPSK phase "
         "are detected against a marker of truth past that, and a second "
         "detection at the burst's end must agree (a burst that slipped is "
-        "counted, never folded in). Bursts run until "
-        f"{BER_ERRORS:,} errors (inverse "
+        "counted, never folded in). **The error rate and the loss are the "
+        "data symbols'.** A frame opens with 275 symbols of 1,000 that carry "
+        "the code alone. They have no transition, so neither the timing nor "
+        "the symbol's shape costs them anything, and they read close to the "
+        "bound: their loss stands beside, and is in no figure for the data. "
+        f"Bursts run until {BER_ERRORS:,} errors on data symbols (inverse "
         f"binomial sampling), so the {conf:.0f}% interval is exact. The "
         "**loss** is the Es/N0 the bound needs for the measured rate, "
         "subtracted from the Es/N0 applied, **over the bursts that settled**: "
@@ -1713,7 +1781,8 @@ def characterise(
         "excludes sits beside it with its interval. A link works only with "
         "no slip and its end in sync (the owner's rule), so a cell that "
         "slipped is a gap, not a verdict, whatever its rate reads. The bound "
-        "is asserted: no rate's interval lies wholly below it. The loss is "
+        "is asserted: no rate's interval lies wholly below it. The data's "
+        "loss is "
         f"held to {LOSS_LIMIT_DB:.0f} dB, on the upper end of its interval "
         "(section 4). Of it, the Dll replica's correlation loss rho^2/kappa "
         "is derived from the code's transitions (the design page, section "
@@ -1727,15 +1796,16 @@ def characterise(
             "carrier",
             "Es/N0",
             "slipped (interval)",
-            "BER, unslipped bursts",
+            "BER, data symbols",
             f"{conf:.0f}% interval",
             "bound",
-            f"loss ({conf:.0f}% interval)",
+            f"loss, data ({conf:.0f}% interval)",
             "of which derived",
+            "loss, opening",
             "bursts settled",
-            "symbols",
-            "EVM loss",
-            "M2M4",
+            "data symbols",
+            "EVM loss, every symbol",
+            "M2M4, every symbol",
         ],
         [
             [
@@ -1749,17 +1819,16 @@ def characterise(
                     if int(r["slipped"])
                     else ""
                 ),
-                f"{float(r['ber']):.2e}",
-                f"{float(r['ber_lo']):.2e} to {float(r['ber_hi']):.2e}",
+                f"{float(r['data_ser']):.2e}",
+                "{:.2e} to {:.2e}".format(*_data_ber(r)),
                 f"{float(r['theory']):.2e}",
-                f"{float(r['loss_db']):.2f} dB "
-                f"({float(r['loss_lo_db']):.2f} to "
-                f"{float(r['loss_hi_db']):.2f})",
+                _loss(r, "data"),
                 f"{float(r['replica_loss_db']):.2f} dB (replica), "
                 "remainder unattributed",
+                _loss(r, "opening"),
                 f"{int(r['bursts']) - int(r['unsettled'])} of "
                 f"{int(r['bursts'])}",
-                f"{int(r['symbols']):,}",
+                f"{int(r['data_symbols']):,}",
                 f"{float(r['evm_db']) - float(r['evm_ideal_db']):+.2f} dB",
                 f"{float(r['m2m4_db']):.2f} dB",
             ]
@@ -1772,7 +1841,8 @@ def characterise(
     disp = _dispersion(bursts)
     worst = max(disp, key=lambda t: abs(t[3] - 1.0) / t[4])
     R.md(
-        "**From burst to burst.** The interval takes a point's errors as "
+        "**From burst to burst**, over every symbol of a burst, the "
+        "opening's included. The interval takes a point's errors as "
         "independent. If a few bad bursts carried them, the counts would "
         "scatter more than counting alone makes them, and the interval would "
         "be too narrow. The index is that scatter against a binomial's at "
@@ -1799,8 +1869,9 @@ def characterise(
     R.md(
         "One bar a 0.1 dB step, both carriers together. The line is what "
         "counting errors alone would give at each carrier's pooled rate, not "
-        "a fit. The limit is on the pooled loss: a single burst holds few "
-        "errors at 7 dB, so some lie past 1 dB by chance. "
+        "a fit. The bars are over every symbol, so they sit below the data's "
+        "loss in the table, and the limit is not drawn: it is on the data "
+        "symbols' pooled loss. "
         f"{left_out} of the {len(bursts)} bursts had no scored window or "
         "slipped, and are not in the bars."
     )
@@ -1920,7 +1991,7 @@ def review(sw: Blocks, bsw: Blocks) -> None:
         "flags, which section 2 reads.",
     )
     ber = bsw["ber"]
-    loss = [float(r["loss_db"]) for r in ber]
+    loss = [float(r["data_loss_db"]) for r in ber]
     gap = [float(r["m2m4_db"]) - float(r["esn0_db"]) for r in ber]
     evm = [float(r["evm_db"]) - float(r["evm_ideal_db"]) for r in ber]
     agree = float(ber[0]["m2m4_agree_db"])
@@ -1929,9 +2000,10 @@ def review(sw: Blocks, bsw: Blocks) -> None:
     R.find(
         "evm_agrees_with_error_rate",
         "FIXED",
-        f"Over the {n_set} of {len(bursts)} bursts that settled, the error "
-        f"rate sits {min(loss):.2f} to {max(loss):.2f} dB from the BPSK "
-        f"bound (section 2.6), and the EVM over the same windows reads "
+        f"Over the {n_set} of {len(bursts)} bursts that settled, the data "
+        f"symbols' error rate sits {min(loss):.2f} to {max(loss):.2f} dB "
+        f"from the BPSK bound (section 2.6), and the EVM over every symbol "
+        f"of the same windows reads "
         f"{min(evm):+.2f} to {max(evm):+.2f} dB over its ideal. Until "
         f"#2495 the two disagreed: the Dll divided each code period's "
         f"partials by that period's own signal-plus-noise magnitude, which "
@@ -1970,8 +2042,10 @@ def limits(
         "(doppler#3157); what a false detection does is asserted below, and "
         "the lock flags on noise wait on the lock budget (doppler#3143). "
         "The error rate below is at 415.1-B-1, held to the BPSK bound and "
-        "to within 1 dB of it. The run on every push holds the 4 dB floor at "
-        "both carriers and 7 dB at 2.8 GHz; the committed sweep holds all "
+        "to within 1 dB of it, on the data symbols. The run on every push "
+        "holds the 4 dB floor at both carriers to it; at 7 dB and 2.8 GHz it "
+        "has too few errors to show it, and holds that the interval is not "
+        "wholly past it. The committed sweep holds all "
         "eight points. The harness shows on every run that the limit can be "
         "missed: with 1 dB taken from the signal, the loss's whole interval "
         "lies above it, and it reads 1 dB more than with the signal whole. "
@@ -2060,18 +2134,28 @@ def limits(
             f"cross-checks agree",
         )
         R.limit(
-            float(r["ber_hi"]) >= float(r["theory"]),
-            f"{tag} the error rate is not below the BPSK bound (its "
-            f"interval's upper limit, {float(r['ber_hi']):.2e}, reaches "
-            f"{float(r['theory']):.2e})",
+            float(r["data_loss_hi_db"]) >= 0.0
+            and float(r["ber_hi"]) >= float(r["theory"]),
+            f"{tag} the error rate is not below the BPSK bound (the upper "
+            f"limit of its interval, {_data_ber(r)[1]:.2e} on data symbols, "
+            f"reaches {float(r['theory']):.2e})",
         )
-        R.limit(
-            float(r["loss_hi_db"]) <= LOSS_LIMIT_DB,
-            f"{tag} the receiver is within {LOSS_LIMIT_DB:.0f} dB of the "
-            f"BPSK bound: {float(r['loss_db']):.2f} dB, at most "
-            f"{float(r['loss_hi_db']):.2f} dB at "
-            f"{float(r['conf']):.0%} confidence",
-        )
+        if int(r["data_errors"]) >= LOSS_ERRORS:
+            R.limit(
+                float(r["data_loss_hi_db"]) <= LOSS_LIMIT_DB,
+                f"{tag} on data symbols the receiver is within "
+                f"{LOSS_LIMIT_DB:.0f} dB of the BPSK bound: "
+                f"{float(r['data_loss_db']):.2f} dB, at most "
+                f"{float(r['data_loss_hi_db']):.2f} dB at "
+                f"{float(r['conf']):.0%} confidence",
+            )
+        else:
+            R.limit(
+                float(r["data_loss_lo_db"]) <= LOSS_LIMIT_DB,
+                f"{tag} on data symbols the loss is not shown to pass "
+                f"{LOSS_LIMIT_DB:.0f} dB: {_loss(r, 'data')} on "
+                f"{int(r['data_errors'])} errors",
+            )
         R.limit(
             int(r["slipped"]) == 0,
             f"{tag} no burst slipped: each ends aligned as it started (a "
@@ -2130,18 +2214,18 @@ def limits(
 
     # all() of `<=`, never a max(): a NaN compares false and fails, where
     # max() could step over it. The errors: a short sweep is no record.
-    top = max(ber, key=lambda r: float(r["loss_hi_db"]))
+    top = max(ber, key=lambda r: float(r["data_loss_hi_db"]))
     R.limit(
         len(ber) == len(BER_POINTS)
         and all(
             r["ok"]
-            and int(r["errors"]) >= BER_ERRORS
-            and float(r["loss_hi_db"]) <= LOSS_LIMIT_DB
+            and int(r["data_errors"]) >= BER_ERRORS
+            and float(r["data_loss_hi_db"]) <= LOSS_LIMIT_DB
             for r in ber
         ),
-        f"[the committed sweep, {len(ber)} points] the receiver is within "
-        f"{LOSS_LIMIT_DB:.0f} dB of the BPSK bound at every point: at most "
-        f"{float(top['loss_hi_db']):.2f} dB, at "
+        f"[the committed sweep, {len(ber)} points] on data symbols the "
+        f"receiver is within {LOSS_LIMIT_DB:.0f} dB of the BPSK bound at "
+        f"every point: at most {float(top['data_loss_hi_db']):.2f} dB, at "
         f"{float(top['fc_ghz']):.1f} GHz and {float(top['esn0_db']):.0f} dB",
     )
     # The other capture rates, held to every condition the 11 MSa/s points
@@ -2149,27 +2233,28 @@ def limits(
     for fs in OTHER_FS:
         at = [r for r in other if float(r["fs_msps"]) == float(fs)]
         want = {(float(fc), float(es)) for fc, es in BER_POINTS}
-        high = max((float(r["loss_hi_db"]) for r in at), default=math.nan)
+        high = max((float(r["data_loss_hi_db"]) for r in at), default=math.nan)
         R.limit(
             len(at) == len(want)
             and {(r["fc_ghz"], r["esn0_db"]) for r in at} == want
             and all(
                 r["ok"]
-                and int(r["errors"]) >= BER_ERRORS
+                and int(r["data_errors"]) >= BER_ERRORS
                 and int(r["slipped"]) == 0
                 and int(r["unsettled"]) == 0
-                and float(r["loss_hi_db"]) <= LOSS_LIMIT_DB
+                and float(r["data_loss_hi_db"]) <= LOSS_LIMIT_DB
                 for r in at
             ),
             f"[the committed sweep in a {fs} MSa/s capture, {len(at)} points] "
-            f"the receiver is within {LOSS_LIMIT_DB:.0f} dB of the BPSK bound "
-            f"at every point, at most {high:.2f} dB at 99% confidence, and "
+            f"on data symbols the receiver is within {LOSS_LIMIT_DB:.0f} dB "
+            f"of the BPSK bound at every point, at most {high:.2f} dB "
+            f"at 99% confidence, and "
             "every burst settles and ends aligned",
         )
 
 
 def _takeaways(sw: Blocks, bsw: Blocks) -> list[str]:
-    loss = [float(r["loss_db"]) for r in bsw["ber"]]
+    loss = [float(r["data_loss_db"]) for r in bsw["ber"]]
     es = [float(r["esn0_db"]) for r in bsw["ber"]]
     replica = float(bsw["ber"][0]["replica_loss_db"])
     bursts = bsw["burst"]
@@ -2177,8 +2262,9 @@ def _takeaways(sw: Blocks, bsw: Blocks) -> list[str]:
     dr = [r for r in sw["dropout"] if r["settled"]]
     drops = [float(r["drop_ms"]) for r in dr if r["drop_ms"] >= 0]
     return [
-        f"**The error rate sits {min(loss):.2f} to {max(loss):.2f} dB from "
-        f"the BPSK bound at 415.1-B-1, once settled** ({min(es):.0f} to "
+        f"**On data symbols the error rate sits {min(loss):.2f} to "
+        f"{max(loss):.2f} dB from the BPSK bound at 415.1-B-1, once "
+        f"settled** ({min(es):.0f} to "
         f"{max(es):.0f} dB, both carriers, {n_set} of {len(bursts)} bursts "
         f"settled; 2.6). {replica:.2f} dB of it is the Dll replica's "
         f"correlation loss, derived (#3134). The limit is "
@@ -2230,6 +2316,8 @@ def build(write: bool = True) -> Report:
     rates = _ber_rates()
     if write:
         _write_csv(d)
+    d["ber"] = _with_kinds(d)
+    if write:
         _plot_ber(bsw["ber"])
         _plot_loss(bsw["burst"])
     characterise(d, sw, bsw, ns, nr, sr)
@@ -2251,7 +2339,9 @@ def build(write: bool = True) -> Report:
         "`data/code_lock.csv` and `data/code_lock_terms.csv` (the lock "
         "harness; the last two are the code lock's statistic against the "
         "detection model and its signal and noise terms, #3134), "
-        "`data/ber.csv`, `data/burst.csv` and `data/spec.csv` "
+        "`data/ber.csv`, `data/split.csv`, `data/burst.csv` and "
+        "`data/spec.csv` (the pool's rows, whose losses are over every "
+        "symbol, as the `# spec` rows of `data/ber_sweep.txt` are) "
         "(the error-rate harness) -- the two harnesses' `--check --emit` "
         "blocks; "
         "`data/sweep.txt`, `data/ber_sweep.txt` and `data/loss_sweep.txt` "
@@ -2277,7 +2367,7 @@ def build(write: bool = True) -> Report:
             + BER_PROVENANCE.read_text(encoding="utf-8").strip()
             + " (`data/ber_sweep_provenance.txt`). `data/ber_rates.txt` -- "
             "its points in a "
-            + " and a ".join(OTHER_FS)
+            + " and ".join(OTHER_FS)
             + " MSa/s capture, on "
             + BER_RATES_PROVENANCE.read_text(encoding="utf-8").strip()
             + "."
@@ -2402,18 +2492,10 @@ def _sweep_ber() -> None:
     ] + [["--spec-only", "--emit"]]
     with ThreadPoolExecutor(len(jobs)) as pool:
         outs = list(pool.map(lambda a: _run(a, BER_HARNESS), jobs))
-    joined: dict[str, list[str]] = {}
-    for out in outs:
-        for part in out.split("# ")[1:]:
-            name, head, *rows = part.rstrip("\n").split("\n")
-            have = joined.setdefault(name, [head])
-            if have[0] != head:
-                raise SystemExit(f"async_dsss_receiver: two `# {name}` heads")
-            have += rows
     BER_SWEEP.write_text(
         "".join(
             "\n".join([f"# {name}", *lines]) + "\n"
-            for name, lines in joined.items()
+            for name, lines in _join(outs).items()
         ),
         encoding="utf-8",
     )
@@ -2434,15 +2516,25 @@ def _sweep_ber_rates() -> None:
 
 
 def join_rates(outs: list[str]) -> str:
-    """The runs' `# ber` rows under one header; their bursts are left out."""
-    lines = ["# ber"]
+    """The runs' blocks under one header each; their bursts are left out."""
+    return "".join(
+        "\n".join([f"# {name}", *lines]) + "\n"
+        for name, lines in _join(outs).items()
+        if name != "burst"
+    )
+
+
+def _join(outs: list[str]) -> dict[str, list[str]]:
+    """Runs of the harness as one: each block's rows under its one header."""
+    joined: dict[str, list[str]] = {}
     for out in outs:
-        block = next(b for b in out.split("# ")[1:] if b.startswith("ber\n"))
-        head, *rows = block.rstrip("\n").split("\n")[1:]
-        if len(lines) > 1 and lines[1] != head:
-            raise SystemExit("async_dsss_receiver: two `# ber` heads")
-        lines += rows if len(lines) > 1 else [head, *rows]
-    return "\n".join(lines) + "\n"
+        for part in out.split("# ")[1:]:
+            name, head, *rows = part.rstrip("\n").split("\n")
+            have = joined.setdefault(name, [head])
+            if have[0] != head:
+                raise SystemExit(f"async_dsss_receiver: two `# {name}` heads")
+            have += rows
+    return joined
 
 
 def _run_sweeps() -> None:

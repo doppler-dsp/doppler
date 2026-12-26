@@ -48,10 +48,17 @@
  *   - ENOUGH. Bursts run until the error target is reached (inverse
  *     binomial sampling), so the precision is fixed by the error count:
  *     the interval is exact, at DP_BER_CONF.
+ *   - DATA SYMBOLS. A frame opens with 275 symbols of 1,000 that carry the
+ *     code alone. With no transition, neither the timing nor the symbol's
+ *     shape costs them anything, so they read close to the bound and a count
+ *     that takes them in reads a smaller loss than a user's data has. Each
+ *     burst is therefore scored whole and by kind (split_score()), and the
+ *     errors counted to, the loss and its limit are the data symbols'.
  *   - WITHIN THE LIMIT. The upper end of the loss's DP_BER_CONF interval is
- *     at or below LOSS_LIMIT_DB at every point, the header's claim. --check
- *     holds the two 4 dB points and the regression point to it; the sweep
- *     holds all eight. --check then shows the limit can be missed: with
+ *     at or below LOSS_LIMIT_DB at every point, the header's claim. The
+ *     sweep holds all eight to it and --check the two 4 dB points; its
+ *     7 dB point has too few errors to show it, and holds that the interval
+ *     is not wholly above. --check then shows the limit can be missed: with
  *     1 dB taken from the signal and the score not told, the whole interval
  *     must lie above it, and the loss must read 1 dB more than it did with
  *     the signal whole. That holds the loss's scale and not its zero, since
@@ -72,9 +79,12 @@
  *                                               4 dB at both carriers
  *   ... --emit                                  CSV blocks on stdout for
  *                                               the record: `# ber`, one row
- *                                               a carrier and Es/N0, and `#
- * burst`, one row a burst
- *   ... --errors N                              the sweep to N errors a point
+ *                                               a carrier and Es/N0 over
+ *                                               every symbol; `# split`, a
+ *                                               row a kind of symbol; and
+ *                                               `# burst`, one row a burst
+ *   ... --errors N                              the sweep to N errors on
+ *                                               data symbols a point
  *                                               (default LOSS_ERRORS): the
  *                                               loss's interval narrows as
  *                                               1/sqrt(N)
@@ -90,15 +100,6 @@
  *                                               --point and --burst; no pool
  *                                               rows, whose pool is the
  *                                               default's. Not with --check
- *   ... --split                                 the sweep with each burst
- *                                               scored twice: whole, and
- *                                               its data symbols apart from
- *                                               the frame's code-only
- *                                               opening. --errors then
- *                                               counts DATA errors. Adds the
- *                                               `# split` rows; not with
- *                                               --check, --burst or
- *                                               --spec-only
  *   ... --spec-only                             the 415.1 pool rows alone
  *   ... --spc N                                 the 415.1 scene at N samples
  *                                               a chip (default 4; 2 is the
@@ -147,11 +148,9 @@ static double g_fs = DP_CCSDS_415_FS;
    payload_ber_trial's --tlm-trace does, with the per-500-symbol error count
    as the probe ber.err500. */
 static int g_burst = 0;
-/* --split: a point's symbols by kind, beside its whole count. The opening's
-   275 symbols a frame carry the code alone: with no transition, neither the
-   timing nor the symbol's shape costs them anything, so a count that takes
-   them in reads a smaller loss than the data symbols have. NULL unless
-   --split is on, and then main()'s for the point it runs. */
+/* A point's symbols by kind, beside its whole count (DATA SYMBOLS, above).
+   g_split is main()'s for the point it runs, and NULL for the bursts that
+   belong to no point. */
 typedef struct
 {
   dp_ber_t data;    /* the frame's data symbols          */
@@ -169,9 +168,9 @@ static const char *g_tlm_path = NULL;
      it is a harness that mis-scores, and fails. With it, dp_ber_report()'s
      own validity (settled, aligned, enough errors, cross-checks agree) and
      the carrier loop's reliable pull-in below.
-   - ASSERTED, the owner's figure (doppler#3157): the loss from the bound,
-     LOSS_LIMIT_DB. The row prints it beside the one part of it derived so
-     far, the Dll replica's correlation loss rho^2/kappa
+   - ASSERTED, the owner's figure (doppler#3157): the data symbols' loss
+     from the bound, LOSS_LIMIT_DB. The row prints it beside the one part of
+     it derived so far, the Dll replica's correlation loss rho^2/kappa
      (replica_loss_db()).
    - PRINTED until a run classifies them: bursts that never settle and
      bursts that slip. The 3.069 Mcps ratchet on unsettled bursts retired
@@ -206,11 +205,12 @@ static const double ber_esn0[] = { 4.0, 5.0, 6.0, 7.0 };
    the DP_BER_CONF interval: the owner's figure (doppler#3157), stated as a
    claim in async_dsss_receiver_core.h. */
 #define LOSS_LIMIT_DB 1.0
-/* Errors a point for the limit to be decidable. The interval's half width is
-   about 0.13 dB at 4 dB for 1,000 errors, against a loss near 0.75; at
-   DP_BER_TARGET_ERRORS it is 0.3 dB, and the interval reaches past the limit
-   on a receiver that meets it. */
-#define LOSS_ERRORS 1000uL
+/* Errors on data symbols a point for the limit to be decidable. At 4 dB the
+   data's loss is 0.81 dB at 2.2 GHz and 0.84 at 2.8 (doppler#4141). A
+   receiver with that loss has an upper end past the limit, by the draw
+   alone, 4 times in 10 at 1,000 errors and 1 in 100 at 3,000 (2.8 GHz; 1 in
+   1,000 at 2.2). */
+#define LOSS_ERRORS 3000uL
 /* What the failing case takes from the signal, dB, and where its seeds
    start, past every point's. */
 #define LOSS_CONTROL_DB 1.0
@@ -230,9 +230,12 @@ burst_rate (uint32_t s)
 
 /* --check: the band's harder end, 2.8 GHz, at 7 dB, where every
    cross-check of dp_ber_report() holds with margin, at the library's
-   error target: about five bursts, the sweep's own seeds. And the Es/N0
-   floor at both carriers, at the errors the limit needs: about four bursts
-   each. The order is the sweep's. */
+   error target: about ten bursts, the sweep's own seeds. To show the limit
+   there takes five times as many, so this point refuses only a loss clearly
+   above 1 dB, its whole interval past it; the committed sweep is what shows
+   the limit at 7 dB. And the Es/N0
+   floor at both carriers, at the errors the limit needs: about fourteen
+   bursts each. The order is the sweep's. */
 static const struct
 {
   size_t        f, e;
@@ -247,6 +250,21 @@ static double
 loss_at (double esn0_db, double ser)
 {
   return esn0_db - dp_ber_esn0_db_for_ser (2, ser);
+}
+
+/* The loss a count reads and its DP_BER_CONF interval, dB. */
+typedef struct
+{
+  double db, lo, hi;
+} loss_t;
+
+static loss_t
+loss_of (const dp_ber_t *b, double esn0_db)
+{
+  const dp_ber_ci_t ci = dp_ber_ci (b->errors, b->symbols, DP_BER_CONF);
+  const double      p  = (double)b->errors / (double)b->symbols;
+  return (loss_t){ loss_at (esn0_db, p), loss_at (esn0_db, ci.lo),
+                   loss_at (esn0_db, ci.hi) };
 }
 
 /* The Dll replica's correlation loss for `code`, dB (#3134): the replica
@@ -1466,7 +1484,7 @@ main (int argc, char **argv)
   /* --errors, --point: the sweep's precision and one of its points. */
   unsigned long target = LOSS_ERRORS;
   double        p_fc = 0.0, p_es = 0.0;
-  int           one = 0, sized = 0, other_fs = 0, split = 0;
+  int           one = 0, sized = 0, other_fs = 0;
   for (int i = 1; i < argc; i++)
     {
       /* Every argument is one the tool takes, with all its values: an
@@ -1479,7 +1497,7 @@ main (int argc, char **argv)
           = { { "--check", 0 },     { "--emit", 0 },   { "--spec-only", 0 },
               { "--spc", 1 },       { "--errors", 1 }, { "--point", 2 },
               { "--tlm-trace", 1 }, { "--burst", 3 },  { "--rate", 1 },
-              { "--fs", 1 },        { "--split", 0 } };
+              { "--fs", 1 } };
       int known = 0;
       for (size_t k = 0; k < sizeof takes / sizeof takes[0]; k++)
         known |= strcmp (argv[i], takes[k].name) == 0
@@ -1493,7 +1511,6 @@ main (int argc, char **argv)
       check |= strcmp (argv[i], "--check") == 0;
       emit |= strcmp (argv[i], "--emit") == 0;
       spec_only |= strcmp (argv[i], "--spec-only") == 0;
-      split |= strcmp (argv[i], "--split") == 0;
       if (strcmp (argv[i], "--spc") == 0)
         spec_spc = (unsigned)strtoul (argv[++i], NULL, 10);
       if (strcmp (argv[i], "--errors") == 0)
@@ -1530,7 +1547,7 @@ main (int argc, char **argv)
   /* The regression point is what the report's limits are asserted on: its
      precision and its place are not options. Nor do the two mean anything
      to --burst or --spec-only, which run no sweep. */
-  DP_REQUIRE (!(one || sized || split) || !(check || g_burst || spec_only));
+  DP_REQUIRE (!(one || sized) || !(check || g_burst || spec_only));
   /* The regression point's seeds are pinned at the default rate, and the
      pool rows run there. */
   DP_REQUIRE (!other_fs || !(check || spec_only));
@@ -1578,8 +1595,9 @@ main (int argc, char **argv)
         "end_tries," DROP_COLS "\n");
   else
     printf ("AsyncDsssReceiver BER vs the BPSK bound at 415.1-B-1: "
-            "Gold-%u, %.0f sym/s, %g MSa/s, %.1f s bursts, %lu errors a "
-            "point%s; the Dll replica's loss %.2f dB (rho^2/kappa)\n",
+            "Gold-%u, %.0f sym/s, %g MSa/s, %.1f s bursts, %lu errors on "
+            "data symbols a point%s; the Dll replica's loss %.2f dB "
+            "(rho^2/kappa)\n",
             DP_CCSDS_415_SF, DP_CCSDS_415_SYM, g_fs / 1e6, BURST_S, target,
             check ? " (the 7 dB point 200)" : "", replica_db);
 
@@ -1594,7 +1612,6 @@ main (int argc, char **argv)
   size_t          n_inside[N_PTS], n_handed[N_PTS], pt_f[N_PTS], pt_e[N_PTS];
   size_t          n_pts = 0;
   split_t         parts[N_PTS];
-  unsigned long   whole_n[N_PTS], whole_e[N_PTS];
   for (size_t i = 0; i < (check ? N_CHECK : N_PTS); i++)
     {
       const size_t f  = check ? check_pts[i].f : i / N_ESN0;
@@ -1614,29 +1631,17 @@ main (int argc, char **argv)
       n_handed[q]                                               = 0;
       size_t n_undeclared = 0, n_inverted = 0;
       int    n_unaligned = 0;
-      /* The whole count where it first held `target` errors of its own:
-         where the sweep without --split stops, so its row is still here to
-         compare with. */
-      whole_n[q] = whole_e[q] = 0;
-      if (split)
-        {
-          g_split = &parts[q];
-          dp_ber_init (&parts[q].data, 2, target);
-          dp_ber_init (&parts[q].opening, 2, ULONG_MAX);
-        }
-      const dp_ber_t *until = split ? &parts[q].data : &acc;
-      for (uint32_t k = 1; !dp_ber_enough (until) && k <= MAX_BURSTS; k++)
+      dp_ber_init (&parts[q].data, 2, check ? check_pts[i].errors : target);
+      dp_ber_init (&parts[q].opening, 2, ULONG_MAX);
+      g_split = &parts[q];
+      for (uint32_t k = 1; !dp_ber_enough (&parts[q].data) && k <= MAX_BURSTS;
+           k++)
         {
           const uint32_t s = SEEDS_PER_POINT * (uint32_t)(f * N_ESN0 + e) + k;
           burst_t        bu;
           DP_REQUIRE (
               run_burst (code, fc, es, burst_rate (k), s, &acc, &bu, &last)
               == 0);
-          if (whole_n[q] == 0 && dp_ber_enough (&acc))
-            {
-              whole_n[q] = acc.symbols;
-              whole_e[q] = acc.errors;
-            }
           n_bursts[q]++;
           n_unsettled[q] += !bu.settled;
           n_slipped[q] += (size_t)bu.slipped;
@@ -1676,18 +1681,22 @@ main (int argc, char **argv)
       reps[q] = dp_ber_report (&acc, es, any ? &last : NULL, lo, hi, any,
                                DP_BER_CONF);
       dp_ber_free (&acc);
+      g_split                  = NULL;
       const dp_ber_report_t *r = &reps[q];
+      const loss_t           d = loss_of (&parts[q].data, es);
+      const loss_t           o = loss_of (&parts[q].opening, es);
       if (!emit)
         {
           char label[48];
           snprintf (label, sizeof label, "BPSK %.1f GHz @%.1f dB", fc / 1e9,
                     es);
           dp_ber_print (label, r);
-          printf ("    loss %.2f dB (%.2f to %.2f): the capture's %.2f, "
-                  "the receiver's %.2f (the replica's %.2f); "
-                  "%zu of %zu bursts unsettled, %zu slipped\n",
-                  r->loss_db, loss_at (es, r->ser.lo), loss_at (es, r->ser.hi),
-                  capture_db[f], r->loss_db - capture_db[f], replica_db,
+          printf ("    loss on data symbols %.2f dB (%.2f to %.2f; %lu "
+                  "errors): the capture's %.2f, the receiver's %.2f (the "
+                  "replica's %.2f); on the code-only opening's %.2f (%.2f to "
+                  "%.2f); %zu of %zu bursts unsettled, %zu slipped\n",
+                  d.db, d.lo, d.hi, parts[q].data.errors, capture_db[f],
+                  d.db - capture_db[f], replica_db, o.db, o.lo, o.hi,
                   n_unsettled[q], n_bursts[q], n_slipped[q]);
         }
       /* The same assertions in --check and the sweep, at every point:
@@ -1696,13 +1705,21 @@ main (int argc, char **argv)
         fprintf (stderr, "  %.1f GHz %.1f dB: %s\n", fc / 1e9, es, r->why);
       DP_CHECK_MSG (r->ok, "the error rate is a result: settled, aligned, "
                            "enough errors, and its cross-checks agree");
-      DP_CHECK_MSG (r->ber.hi >= r->theory_ber,
-                    "the error rate is not below the BPSK bound (its "
-                    "interval's upper limit reaches the bound)");
-      DP_CHECK_MSG (loss_at (es, r->ser.hi) <= LOSS_LIMIT_DB,
-                    "the receiver is within 1 dB of the BPSK bound: the "
-                    "upper end of the loss's 99% interval (or --errors is "
-                    "too few to show it)");
+      DP_CHECK_MSG (dp_ber_enough (&parts[q].data),
+                    "the data symbols hold the error target");
+      DP_CHECK_MSG (r->ber.hi >= r->theory_ber && d.hi >= 0.0,
+                    "the error rate is not below the BPSK bound, on every "
+                    "symbol or on the data (its interval's upper limit "
+                    "reaches the bound)");
+      if (!check || check_pts[i].errors >= LOSS_ERRORS)
+        DP_CHECK_MSG (d.hi <= LOSS_LIMIT_DB,
+                      "on data symbols the receiver is within 1 dB of the "
+                      "BPSK bound: the upper end of the loss's 99% interval "
+                      "(or --errors is too few to show it)");
+      else
+        DP_CHECK_MSG (d.lo <= LOSS_LIMIT_DB,
+                      "on data symbols the loss is not shown to pass 1 dB: "
+                      "the lower end of its 99% interval");
       DP_CHECK_MSG (n_unaligned == 0,
                     "every burst that locked is aligned (else its symbols "
                     "do not match the truth, the window was too short, or "
@@ -1742,14 +1759,18 @@ main (int argc, char **argv)
      point's own loss, within the two intervals. */
   if (check)
     {
-      const dp_ber_report_t *at = &reps[1];
-      const double           es = ber_esn0[0];
-      dp_ber_t               acc;
-      dp_ber_sync_t          last;
-      int                    sound = 1;
+      const double  es = ber_esn0[0];
+      const loss_t  at = loss_of (&parts[1].data, es);
+      split_t       ctl;
+      dp_ber_t      acc;
+      dp_ber_sync_t last;
+      int           sound = 1;
       DP_REQUIRE (pt_f[1] == 1 && pt_e[1] == 0);
-      dp_ber_init (&acc, 2, DP_BER_TARGET_ERRORS);
-      for (uint32_t s = 1; !dp_ber_enough (&acc) && s <= MAX_BURSTS; s++)
+      dp_ber_init (&acc, 2, ULONG_MAX);
+      dp_ber_init (&ctl.data, 2, DP_BER_TARGET_ERRORS);
+      dp_ber_init (&ctl.opening, 2, ULONG_MAX);
+      g_split = &ctl;
+      for (uint32_t s = 1; !dp_ber_enough (&ctl.data) && s <= MAX_BURSTS; s++)
         {
           burst_t bu;
           DP_REQUIRE (run_burst (code, DP_CCSDS_415_FC_HI,
@@ -1758,21 +1779,22 @@ main (int argc, char **argv)
                       == 0);
           sound &= bu.settled && !bu.slipped && !bu.inverted;
         }
-      const dp_ber_report_t r
-          = dp_ber_report (&acc, es, NULL, 0, 0, 0, DP_BER_CONF);
+      g_split        = NULL;
+      const loss_t r = loss_of (&ctl.data, es);
       dp_ber_free (&acc);
-      const double lo = loss_at (es, r.ser.lo), hi = loss_at (es, r.ser.hi);
+      dp_ber_free (&ctl.data);
+      dp_ber_free (&ctl.opening);
       if (!emit)
-        printf ("  the limit's failing case, %.1f dB less signal: loss %.2f "
-                "dB (%.2f to %.2f)\n",
-                LOSS_CONTROL_DB, r.loss_db, lo, hi);
+        printf ("  the limit's failing case, %.1f dB less signal: loss on "
+                "data symbols %.2f dB (%.2f to %.2f)\n",
+                LOSS_CONTROL_DB, r.db, r.lo, r.hi);
       DP_CHECK_MSG (sound, "the failing case's bursts settle, unslipped and "
                            "in the transmitted sense");
-      DP_CHECK_MSG (lo > LOSS_LIMIT_DB,
+      DP_CHECK_MSG (r.lo > LOSS_LIMIT_DB,
                     "with 1 dB less signal the loss's whole interval is "
                     "above the limit: the limit can be missed");
-      DP_CHECK_MSG (lo - loss_at (es, at->ser.hi) <= LOSS_CONTROL_DB
-                        && hi - loss_at (es, at->ser.lo) >= LOSS_CONTROL_DB,
+      DP_CHECK_MSG (r.lo - at.hi <= LOSS_CONTROL_DB
+                        && r.hi - at.lo >= LOSS_CONTROL_DB,
                     "and it reads 1 dB above the same point with the signal "
                     "whole, within the two intervals");
     }
@@ -1822,44 +1844,28 @@ main (int argc, char **argv)
                   capture_db[pt_f[q]]);
         }
     }
-  if (split)
+  if (emit)
     {
-      /* whole_symbols, whole_errors: every symbol, where that count first
-         held the error target. The three losses are at the point's own end,
-         on dp_ber_ci()'s interval at DP_BER_CONF. */
-      printf ("# split\nfc_ghz,esn0_db,fs_msps,bursts,whole_symbols,"
-              "whole_errors,whole_loss_db,kind,symbols,errors,ser,loss_db,"
-              "loss_lo_db,loss_hi_db\n");
+      /* The same symbols by kind. The losses are at dp_ber_ci()'s interval,
+         at DP_BER_CONF; `data` is the one the limit is held on. */
+      printf ("# split\nfc_ghz,esn0_db,fs_msps,kind,symbols,errors,ser,"
+              "loss_db,loss_lo_db,loss_hi_db\n");
       for (size_t q = 0; q < n_pts; q++)
-        {
-          const double es = ber_esn0[pt_e[q]];
-          const struct
+        for (int w = 0; w < 2; w++)
           {
-            const char   *kind;
-            unsigned long n, e;
-          } rows[] = {
-            { "all", parts[q].data.symbols + parts[q].opening.symbols,
-              parts[q].data.errors + parts[q].opening.errors },
-            { "data", parts[q].data.symbols, parts[q].data.errors },
-            { "opening", parts[q].opening.symbols, parts[q].opening.errors },
-          };
-          for (size_t w = 0; w < sizeof rows / sizeof rows[0]; w++)
-            {
-              const double      ser = (double)rows[w].e / (double)rows[w].n;
-              const dp_ber_ci_t ci
-                  = dp_ber_ci (rows[w].e, rows[w].n, DP_BER_CONF);
-              printf ("%.1f,%.1f,%g,%zu,%lu,%lu,%.3f,%s,%lu,%lu,%.4e,%.3f,"
-                      "%.3f,%.3f\n",
-                      ber_fc[pt_f[q]] / 1e9, es, g_fs / 1e6, n_bursts[q],
-                      whole_n[q], whole_e[q],
-                      loss_at (es, (double)whole_e[q] / (double)whole_n[q]),
-                      rows[w].kind, rows[w].n, rows[w].e, ser,
-                      loss_at (es, ser), loss_at (es, ci.lo),
-                      loss_at (es, ci.hi));
-            }
-          dp_ber_free (&parts[q].data);
-          dp_ber_free (&parts[q].opening);
-        }
+            const dp_ber_t *b  = w ? &parts[q].opening : &parts[q].data;
+            const double    es = ber_esn0[pt_e[q]];
+            const loss_t    l  = loss_of (b, es);
+            printf ("%.1f,%.1f,%g,%s,%lu,%lu,%.4e,%.3f,%.3f,%.3f\n",
+                    ber_fc[pt_f[q]] / 1e9, es, g_fs / 1e6,
+                    w ? "opening" : "data", b->symbols, b->errors,
+                    (double)b->errors / (double)b->symbols, l.db, l.lo, l.hi);
+          }
+    }
+  for (size_t q = 0; q < n_pts; q++)
+    {
+      dp_ber_free (&parts[q].data);
+      dp_ber_free (&parts[q].opening);
     }
   if (!one && !other_fs)
     DP_REQUIRE (spec_rows (code, check, emit) == 0);

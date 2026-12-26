@@ -282,8 +282,8 @@ story this composes.
     [`AsyncDsssReceiver`](#asyncdsssreceiver-the-packaged-continuous-async-receiver),
     and set `cn0_dbhz` to the lowest level you expect.
     [At the CCSDS 415.1-B-1 point](#at-the-ccsds-4151-b-1-point-ccsds415receiver-and-ccsds415pool) its
-    bit error rate is measured, from when its locks are up and the polarity is declared, until a slip: within
-    1 dB of the BPSK bound from 4 to 7 dB Es/N0.
+    bit error rate is measured, from when its locks are up and the polarity is declared, until a slip: on
+    data symbols, within 1 dB of the BPSK bound from 4 to 7 dB Es/N0.
 
 !!! warning "`configure_search_raw` bypasses the mislock-avoiding auto-sizer"
 
@@ -621,11 +621,12 @@ and so is a carrier whose chip rate passes `sample_rate`.
 **What to expect of the bits.** From when every lock flag is up and the
 polarity is declared (this receiver is built with
 [its reference on](#inverted-bits-resolving-the-half-turn-with-configure_reference)),
-and until a slip, the bit error rate is within 1 dB of
+and until a slip, the bit error rate of the data symbols is within 1 dB of
 the BPSK bound: at 99% confidence at each of Es/N0 4, 5, 6 and 7 dB, at 2.2
-and 2.8 GHz, with the carrier moving at R_env, in a 10, 11 or 12 MSa/s
+and 2.8 GHz, with the carrier moving at R_env, in an 11 or 12 MSa/s
 capture. At another rate it is not measured. So at the 4 dB floor, in such a
-capture, expect no more errors than ideal BPSK makes at 3 dB. That says nothing about how soon the receiver locks. The
+capture, expect no more errors in your data than ideal BPSK makes at 3 dB. The
+code-only symbols that open a frame do better, and are not in the figure. That says nothing about how soon the receiver locks. The
 measurement is in its
 [validation report](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md).
 
@@ -638,9 +639,8 @@ code = Gold().generate(1023)
 rx = Ccsds415Receiver(code, carrier_freq_hz=2.8e9)
 pool = Ccsds415Pool(code, n_receivers=4, carrier_freq_hz=2.8e9)
 
-# A capture at another rate says so. The error rate above is measured at
-# 11 MSa/s only.
-rx_10 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=10e6)
+# A capture at another rate says so.
+rx_12 = Ccsds415Receiver(code, carrier_freq_hz=2.8e9, sample_rate=12e6)
 ```
 
 The pool's receivers do not have the reference on, and the pool has no setting

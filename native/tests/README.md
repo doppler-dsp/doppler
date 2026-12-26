@@ -156,7 +156,15 @@ never push one into `dp_test.h`.
 
 ## Randomness
 
-Every test's data bits and every test's noise come from `dp_rng_test.h`.
+A test's data bits come from `dp_rng_test.h`. Its Gaussian noise comes from
+the library: `dp_awgn_generate()`, at the level `dp_awgn_amplitude_for_snr()`
+gives. The same holds for the harnesses in `native/validation/`.
+
+The files that drew their noise from `dp_gauss` or `dp_cgauss` when that rule
+arrived are on [`scripts/.harness-noise`](../../scripts/.harness-noise), each
+with its reason. `make lint` refuses a new one, and the list may only shrink.
+The scales differ: `dp_cgauss` has `E|z|^2 = 1`, and `awgn`'s amplitude is the
+standard deviation of one component.
 
 ```c
 uint32_t st = 12345u;              /* the seed is yours, and explicit */

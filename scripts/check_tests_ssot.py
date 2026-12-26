@@ -952,7 +952,8 @@ def harness_noise() -> list[str]:
     where = _rel(NOISE_LIST)
     bad = [
         f"{rel}: draws its own Gaussian noise — use the library's "
-        "dp_awgn_generate(), its level from dp_awgn_amplitude_for_snr()"
+        "dp_awgn_generate(), its level from dp_awgn_amplitude_for_snr(); "
+        "for random input that is not noise, dp_uni() will do"
         for rel in sorted(drawing - set(held))
     ]
     bad += [

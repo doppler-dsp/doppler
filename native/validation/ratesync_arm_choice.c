@@ -78,6 +78,7 @@
  */
 #include "doppler/RateConverter/RateConverter_core.h"
 #include "doppler/RateConverter/RateConverter_private.h"
+#include "doppler/awgn/awgn_core.h"
 #include "doppler/ber/ber_core.h"
 #include "doppler/resamp/resamp_core.h"
 #include "doppler/timing_est/timing_est_core.h"
@@ -405,7 +406,7 @@ run (run_t *w, const bank_t *b, const plan_t *p, double delta, int iu,
   w->arm  = malloc (w->cap * sizeof *w->arm);
   if (!w->sym || !w->x || !w->y || !w->arm)
     return -1;
-  uint32_t st = 0x3442u + 977u * (uint32_t)iu, ns = 0x1d44u + (uint32_t)iu;
+  uint32_t st = 0x3442u + 977u * (uint32_t)iu;
   for (size_t j = 0; j < nsym; j++)
     {
       const float a = dp_uni (&st) < 0.5 ? -1.0f : 1.0f;
@@ -441,8 +442,21 @@ run (run_t *w, const bank_t *b, const plan_t *p, double delta, int iu,
         }
     }
   if (sigma > 0.0)
-    for (size_t i = 0; i < w->n_in; i++)
-      w->x[i] += (float)(sigma * sqrt (2.0)) * dp_cgauss (&ns);
+    {
+      /* awgn's amplitude is the deviation of one component, as sigma is */
+      dp_awgn_state_t *ng
+          = dp_awgn_create (0x1d44u + (uint64_t)iu, (float)sigma);
+      float _Complex *z  = malloc (w->n_in * sizeof *z);
+      const int       ok = ng && z;
+      if (ok)
+        (void)dp_awgn_generate (ng, w->n_in, z, w->n_in);
+      for (size_t i = 0; ok && i < w->n_in; i++)
+        w->x[i] += z[i];
+      free (z);
+      dp_awgn_destroy (ng);
+      if (!ok)
+        return -1;
+    }
   dp_RateConverter_reset (b->rc);
   b->rs->ctrl_phase = (uint32_t)(u * 4294967296.0);
   for (size_t i = 0; i < w->n_in; i++)

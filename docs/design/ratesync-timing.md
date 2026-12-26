@@ -228,8 +228,13 @@ bank. The symbol itself is read from the arm scaled to return it.
 cascade with the library's loop filter, each divided by its own slope at
 lock, one strobe per symbol out. The symbol period is any real number of
 input samples, and an input sample is the waveform's average over its own
-interval, so the timing is continuous in the samples. Timing error rms in
-symbols at Es/N0 4 dB and `bn = 0.005`, 120,000 symbols:
+interval, so the timing is continuous in the samples.
+
+Each row below, and in the feedforward table after it, is one noise record,
+and each pull-in figure is the median of 8 starts on it. What moves with the
+draw is given as what that record showed; the same rows over several draws are
+[#3509](https://github.com/doppler-dsp/doppler/issues/3509). Timing error rms
+in symbols at Es/N0 4 dB and `bn = 0.005`, 120,000 symbols:
 
 | input samples per symbol | ahead of the bank | bank grid | Gardner | derivative | derivative against Gardner | half-symbol pull-in, symbols: Gardner / derivative |
 | ------------------------ | ----------------- | --------- | ------- | ---------- | -------------------------- | -------------------------------------------------- |
@@ -242,18 +247,20 @@ symbols at Es/N0 4 dB and `bn = 0.005`, 120,000 symbols:
 - **The gain holds on a non-integer grid**, and it grows with the grid:
     5.6 to 6.5 dB at 4 to 4.3 samples per symbol, 9.5 dB at 9.3.
 - **Each closed loop reads its own open-loop prediction.**
-    `sqrt(2 * bn * S_e(0) / Kd^2)` is within 6% of the measured rms on
-    every row at `bn` of 0.01 and under, at Es/N0 4, 7 and 10 dB.
-- **It holds where Gardner slips.** At `bn = 0.02` and Es/N0 4 dB Gardner
-    slips on four of the five plans (one to three symbols, or it leaves by
-    more than four); the derivative detector does not slip on any.
+    At `bn` of 0.01 and under and Es/N0 4, 7 and 10 dB, the measured rms is
+    within 9% of `sqrt(2 * bn * S_e(0) / Kd^2)` on all 90 rows, and within
+    6% on 81.
+- **It holds where Gardner slips.** At `bn = 0.02` and Es/N0 4 dB, on this
+    record, Gardner slips on all five plans (one to three symbols, or it
+    leaves by more than four); the derivative detector slips on none.
 - **It pulls in from far off more slowly, at the same `bn`.** Its
     S-curve peaks at 0.05 to 0.10 of a symbol's worth near 0.19 symbols
     off and falls away toward half a symbol, where Gardner's peaks at
-    0.15 to 0.17 at a quarter symbol. From half a symbol off it takes 2.4
-    to 6 times as long, and on exactly 4 samples per symbol with nothing
-    ahead of the bank its S-curve has extra zero crossings and it did not
-    arrive inside 4000 symbols.
+    0.15 to 0.17 at a quarter symbol. From half a symbol off, on this
+    record, it took 2.4 to 6.4 times as long on four plans, by the median
+    start. On exactly 4 samples per symbol with nothing ahead of the bank its S-curve
+    has extra zero crossings, and there the median start did not arrive
+    inside 4000 symbols.
 
 So the derivative detector is the tracking detector, and the loop is not
 what acquires.
@@ -284,13 +291,13 @@ Es/N0 4 dB, from 64 starting offsets spread over one whole symbol
 | 4.3                      | 0.052, 0.102 | 0.036, 0.103 | 0.021, 0.061 | 0.016, 0.044 |
 | 4                        | 0.050, 0.169 | 0.030, 0.081 | 0.027, 0.069 | 0.022, 0.060 |
 
-With 128 symbols the worst of 64 starts is inside 0.07 symbols on every
-plan, which is inside the derivative detector's linear range, so the loop
-starts already tracking. The estimate's rms is 1.1 to 1.5 times
-`sqrt(figure / L)`, the figure being the tracking detector's
-`S_e(0) / Kd^2`. Seeding the loop's rate state from two successive
-estimates, the handover rule, and `K` and `L` as derived quantities are
-not modeled.
+With 128 symbols the worst of 64 starts on this record is inside 0.07
+symbols on every plan, which is inside the derivative detector's linear
+range, so the loop starts already tracking. The estimate's rms is 1.0 to 2.0
+times `sqrt(figure / L)`, and 2.8 times at 9.3 samples per symbol and 32
+symbols, the figure being the tracking detector's `S_e(0) / Kd^2`. Seeding
+the loop's rate state from two successive estimates, the handover rule, and
+`K` and `L` as derived quantities are not modeled.
 
 The model is not the library. Its optimum arms are recomputed for every
 symbol's timing, where a bank holds a fixed number of them, and its

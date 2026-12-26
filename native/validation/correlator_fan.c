@@ -18,9 +18,9 @@
  * which keeps its own core awake and lets the workers go to sleep. Serial
  * and fanned calls alternate, so a drift of the clock falls on both. */
 #include "correlator_map.h"
-#include "dp_rng_test.h"
 #include "dp_test.h"
 
+#include "doppler/awgn/awgn_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/dp_parallel.h"
 #include "jm_bench.h"
@@ -237,13 +237,14 @@ main (int argc, char **argv)
       (void)fprintf (stderr, "usage: %s [--check]\n", argv[0]);
       return 2;
     }
-  const size_t    n   = (size_t)4096 * D_MAX;
-  uint32_t        rng = 0xFA2u;
-  float _Complex *x   = malloc (n * sizeof *x);
+  const size_t    n = (size_t)4096 * D_MAX;
+  float _Complex *x = malloc (n * sizeof *x);
   size_t          rows[2 * D_MAX];
   DP_REQUIRE (x);
-  for (size_t i = 0; i < n; i++)
-    x[i] = dp_cgauss (&rng);
+  dp_awgn_state_t *noise = dp_awgn_create (0xFA2u, 1.0f);
+  DP_REQUIRE (noise);
+  DP_REQUIRE (dp_awgn_generate (noise, n, x, n) == n);
+  dp_awgn_destroy (noise);
   for (size_t i = 0; i < 2 * D_MAX; i++)
     rows[i] = i;
   int rc = check (x, rows);

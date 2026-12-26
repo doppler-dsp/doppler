@@ -767,6 +767,10 @@ axis:
 | `mf_out` | +0.934               | +0.478                | +0.802 |
 | `mf_in`  | +0.761               | +0.417                | +0.714 |
 
+The table is history: it was measured before
+[#832](https://github.com/doppler-dsp/doppler/issues/832) removed two of the
+three taps, so those rows cannot be repeated, and each row is one noise draw.
+
 **`mf_in`'s price was a bandwidth ratio, not a tuning problem.** Its node
 carries `10·log10(bank_sps)` dB of excess noise bandwidth — measured 6.01 dB
 at `bank_sps = 4`, *identical* at 6.79, 12 and 20 dB Es/N0, which is what a

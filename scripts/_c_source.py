@@ -26,9 +26,16 @@ literals; #1984 moves them onto this module.
 [(1, '%s.e')]
 >>> string_literals('#if 0\nit\'s\n#endif\nx ("%s.%s");')
 [(4, '%s.%s')]
+>>> live_code('f (1); /* g (2); */ p ("h (3)");').split()
+['f', '(1);', 'p', '("', '");']
+>>> dead = "#if 0\nit's\n#if A\nf ();\n#endif\n#else\ng ();\n#endif"
+>>> live_code(dead).split()
+['#else', 'g', '();', '#endif']
 """
 
 from __future__ import annotations
+
+import re
 
 
 def strip_comments(text: str) -> str:
@@ -120,3 +127,39 @@ def string_literals(code: str) -> list[tuple[int, str]]:
             joining = False
         i += 1
     return out
+
+
+#: A literal that closes on its line, so a stray apostrophe opens nothing.
+_LITERAL = re.compile(r"\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'")
+_IF = re.compile(r"\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b\s*(.*)")
+
+
+def live_code(text: str) -> str:
+    """``text`` with all that is not code blanked, preserving line numbering.
+
+    That is comments, the inside of each literal (its quotes stay), and the
+    branch an ``#if 0`` turns off, nested conditionals included. What a
+    macro decides is kept: only the literal ``0`` is certain here.
+    """
+    out: list[str] = []
+    depth = 0  # conditionals open inside the dead branch, itself included
+    for line in strip_comments(text).split("\n"):
+        m = _IF.match(line)
+        word = m[1] if m else ""
+        if depth:
+            if word.startswith("if"):
+                depth += 1
+            elif word == "endif" or (depth == 1 and word in ("else", "elif")):
+                depth -= 1
+            if depth:
+                line = ""
+            elif word == "elif" and m and m[2].strip() == "0":
+                depth, line = 1, ""
+        elif word in ("if", "elif") and m and m[2].strip() == "0":
+            depth, line = 1, ""
+        out.append(
+            _LITERAL.sub(
+                lambda s: s[0][0] + " " * (len(s[0]) - 2) + s[0][0], line
+            )
+        )
+    return "\n".join(out)

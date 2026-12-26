@@ -21,7 +21,9 @@ What it forbids
    will do. **This rule covers all of `native/`**: twelve examples each
    carried a `CHECK(` copied from the last one (#4136). Outside
    `native/tests/` only a macro that takes arguments counts, because a
-   validator's `CHECK_N` is a size.
+   validator's `CHECK_N` is a size. There a prefix hides nothing either:
+   `DP_CHECK(` and `EX_REQUIRE_MSG(` are the same copy, while `buffer.h`'s
+   `DP_ASSERT_2X(` names what it asserts and is its own macro.
 3. Re-implementing a helper the family exports (`dp_nearf`, `dp_cgauss`,
    `dp_dsss_capture`, ...), including under the historical names the
    consolidation retired.
@@ -215,7 +217,8 @@ ASSERTION_LIKE = re.compile(r"^(CHECK|REQUIRE|EXPECT|ASSERT)\w*$")
 #: not define (rule 2).
 NATIVE = ROOT / "native"
 ASSERTION_MACRO = re.compile(
-    r"\s*#\s*define\s+((?:CHECK|REQUIRE|EXPECT|ASSERT)\w*)\("
+    r"\s*#\s*define\s+((?:CHECK|REQUIRE|EXPECT|ASSERT)\w*"
+    r"|\w+_(?:CHECK|REQUIRE|EXPECT|ASSERT)(?:_(?:MSG|FMT|EXIT|NEAR|EQ))?)\("
 )
 
 

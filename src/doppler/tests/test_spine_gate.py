@@ -340,6 +340,35 @@ REMOVALS = [
         "user-story/c-example",
     ),
     (
+        "c-example-that-includes-all-and-calls-it-in-a-comment",
+        _write(
+            "native/examples/widget_demo.c",
+            "#include <doppler/doppler.h>\n/* dp_widget_create (1) */\n",
+        ),
+        {"User story"},
+        "user-story/c-example",
+    ),
+    (
+        "c-example-that-includes-all-and-calls-it-in-a-string",
+        _write(
+            "native/examples/widget_demo.c",
+            "#include <doppler/doppler.h>\n"
+            'const char *s = "dp_widget_create (1)";\n',
+        ),
+        {"User story"},
+        "user-story/c-example",
+    ),
+    (
+        "c-example-that-includes-all-and-calls-it-in-dead-code",
+        _write(
+            "native/examples/widget_demo.c",
+            "#include <doppler/doppler.h>\n"
+            "#if 0\nint x = dp_widget_create (1);\n#endif\n",
+        ),
+        {"User story"},
+        "user-story/c-example",
+    ),
+    (
         "py-bench-of-a-neighbor",
         _write(
             "src/doppler/sig/benchmarks/bench_widget.py",

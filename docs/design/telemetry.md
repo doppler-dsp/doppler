@@ -244,7 +244,7 @@ that divides by the rate moves 1.7 and 1.1 samples there, because a converter
 steps by a 32-bit word of its rate.
 
 **The pipeline's delay for a symbol** is not the sum of the converters' group
-delays. With `G1` the rate converter's in partials and `G2` the demodulator's in
+delays. For converters of one stage, as at 415's rates, with `G1` the rate converter's in partials and `G2` the demodulator's in
 its own inputs, it is
 
 `(G1 - 0.5) partials + (G2 - 1) demodulator inputs - 0.5 sample`
@@ -254,7 +254,8 @@ not, a partial's latch is its closing edge, half a partial after its center, and
 the half sample taken off every edge comes off here. It is within 0.4 of a sample
 of the measured mean on both 415 carriers at 11 and 12 MSa/s.
 
-**Its tolerance is 4 samples**, about 0.001 of a symbol. A polyphase resampler's
+**Its tolerance is 4 samples**, about 0.001 of a symbol, for one symbol against
+the center of the input samples it was made of. A polyphase resampler's
 arms do not all have quite the same delay, and the delay is fixed in partials, so
 in samples it moves a little with Doppler. That is a property of the filters. It
 moves no enable.
@@ -266,20 +267,25 @@ moves no enable.
 - *the symbol's strobe*: the NCOs' phase words followed in whole numbers from the
     start of the run, one input sample at a time;
 - *the symbol's center*: its time less the constant, against the simulated
-    signal's own symbols, to the tolerance above. The phase words cannot show a
-    wrong constant or a strobe placed one partial out; this does;
+    signal's own symbols, without noise. The mean over a scene is held to about
+    one sample, which a probe one input sample out exceeds; the limit is
+    measured, not chosen. The spread has a limit of its own, because it holds the
+    timing loop's own error. The phase words cannot show a wrong constant or a
+    strobe placed one partial out; this does;
 - *all of them*: the same signal, delayed by a known number of samples. Every event
     moves by that number, also after an hour's worth of samples.
 
-Both are also run on a converter with stages ahead of its resampler, which keeps
-its place in other fields.
+A converter with stages ahead of its resampler keeps its place in other fields,
+and its resampler's input is no longer a partial. It gets a constant of its own,
+checked the same way.
 
 ### After an attach or a restore
 
 The phases an enable is read from are in the receiver's saved state, and the
 partials' edges are latched as they pass. So after an attach in mid-track or a
 `set_state()`, symbols are unplaced only until the partials they lie between have
-been seen, about two code periods, and not until the next seed.
+been seen, about two code periods, and not until the next seed. From there their
+times equal those of a run that was never interrupted.
 
 ### From a sample to the caller's timestamp
 

@@ -2671,7 +2671,7 @@ LOCAL_TARGETS = specan record-demo pool-record-write acq-surface-record \
                 release-smoke-packages consumer-walk docs-walk docs-walk-docker \
                 bench-python bench-rx bench-rx-threads bench-fft-split-sweep bench-fft-alone-sweep \
                 bench-fft-gather64-sweep \
-                bench-preflight bench-interleaved bench-interpreter bench-levels bench-levels-table bench-ab bench-publish \
+                bench-preflight bench-interleaved bench-interpreter bench-levels bench-levels-table bench-ab bench-ab-replay bench-publish \
                 bench-docs \
                 bench-labels-fix \
                 bench-stream bench-report bench-restamp \
@@ -6870,6 +6870,13 @@ endif
 	    $(if $(JSON),--json $(JSON),) \
 	    $(if $(GROUP),--group $(GROUP),) $(if $(ROW),--row '$(ROW)',) \
 	    $(if $(CONFIRM),--confirm $(CONFIRM),)
+
+bench-ab-replay: ## How often each bench-ab rule is wrong, from saved A/A runs (RUNS="a.json b.json")
+ifndef RUNS
+	@echo 'usage: make bench-ab-replay RUNS="aa1.json aa2.json"'
+	@exit 2
+endif
+	$(UV) run python scripts/bench_ab_replay.py $(RUNS)
 
 bench-publish: ## Stamp one build's numbers for a release (VERSION= BUILD=)
 ifndef VERSION

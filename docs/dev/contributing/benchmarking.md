@@ -1290,16 +1290,18 @@ make bench-ab A=origin/main B=HEAD K=5 BENCH_ARGS="--c-only async_dsss_pool"
 It builds A and B at the same flags (`BUILD=portable`, the default, or
 `native`) in two throwaway worktrees, and alternates them K times (A then B
 on even passes, B then A on odd), pinned to the fastest core class. Per row
-it reports each side's min of the K best rounds, its band (second-best
-minus best pass), the ratio B / A, and the tolerance the verdict used:
+it reports each side's min of the K best rounds, their ratio B / A, the
+ratio of the two medians, the spread of the passes ((max − min) / min, the
+wider side's), and the tolerance the verdict used:
 
-| verdict | when                                              | fails the run |
-| ------- | ------------------------------------------------- | ------------- |
-| TIE     | the two mins differ by no more than the tolerance | no            |
-| FASTER  | B's min is below A's by more than that            | no            |
-| SLOWER  | B's min is above A's by more than that            | **yes**       |
-| MISSING | A measured the row and B did not                  | **yes**       |
-| NEW     | only B measured it                                | no            |
+| verdict   | when                                                              | fails the run |
+| --------- | ----------------------------------------------------------------- | ------------- |
+| TIE       | the two mins differ by no more than the tolerance                 | no            |
+| FASTER    | B's min is below A's by more than that, and its median by over 1% | no            |
+| SLOWER    | B's min is above A's by more than that, and its median by over 1% | **yes**       |
+| UNSETTLED | the mins and the medians disagree (below)                         | no            |
+| MISSING   | A measured the row and B did not                                  | **yes**       |
+| NEW       | only B measured it                                                | no            |
 
 **The tolerance** is the larger of the two bands, and never less than 1% of
 A's min. Each part is set by a measurement:
@@ -1314,6 +1316,49 @@ A's min. Each part is set by a measurement:
     effect of the checkout, which no band over passes can see. A real
     slowdown under 1% therefore reads as a TIE.
 
+**The medians have to agree with the mins.** Where the mins moved and the
+medians did not, or where the mins tie and B's median is over 5% slower, the
+row is UNSETTLED: it does not fail, and both numbers are in the table. A min follows one unusually
+quick pass, and the band sees it only when the second-best is far from it. A
+search push on every thread read 9.7 and 8.6% slower in two runs that way,
+where its median was 0.5 and 5.1% faster
+([#4158](https://github.com/doppler-dsp/doppler/issues/4158)). The rule was
+chosen on runs of one commit against itself, where every SLOWER is false,
+with one side scaled for a slowdown that is there:
+
+| B is called slower, K = 5   | same code | 3% slower | 5% slower |
+| --------------------------- | --------: | --------: | --------: |
+| **x86-64, one run**         |           |           |           |
+| the mins alone              |      1.7% |     95.8% |     97.5% |
+| **the mins and medians**    |  **0.9%** | **94.5%** | **97.0%** |
+| the medians alone           |      4.7% |     97.5% |     98.9% |
+| a rank test and the medians |      0.8% |     89.3% |     92.7% |
+| **x86-64, in both runs**    |           |           |           |
+| the mins alone              |      0.2% |     93.3% |     96.0% |
+| **the mins and medians**    |  **0.1%** | **91.3%** | **95.1%** |
+| the medians alone           |      1.3% |     95.8% |     98.1% |
+| a rank test and the medians |      0.0% |     82.2% |     87.2% |
+| **ARM64, one run**          |           |           |           |
+| the mins alone              |     10.1% |     73.4% |     84.4% |
+| **the mins and medians**    |  **6.9%** | **69.7%** | **82.9%** |
+| the medians alone           |     21.1% |     87.0% |     93.9% |
+| a rank test and the medians |      3.2% |     59.0% |     75.1% |
+
+`make bench-ab-replay RUNS="aa1.json aa2.json"` prints these from the `JSON=`
+files of such runs. The x86-64 ones are two whole-suite runs of 86c221368, 884
+rows each. The ARM64 ones are three narrower runs of 265aba231 and fe0beb5a6,
+173 rows in all, on a machine whose passes spread far more: there one run
+settles little. Each row is read both ways round. The rank test is one-sided
+Mann-Whitney at 5%; with five passes a side it has little to rank.
+
+**What it misses.** On the x86-64 runs 46 readings of 3,536 with a true 3%
+slowdown read SLOWER by the mins alone and do not now, and 20 with 5%. In
+most of them A's own passes were spread over more than 5%. A slowdown that one
+pass escapes ties the mins, whatever its size, and reads UNSETTLED past 5% by
+the median; under that it is a TIE. The 5% is the parallel mode's floor for a
+median. On identical code that adds 4 to 7 rows of 884 a run; at 1% it would
+add 25 to 42, too many to read.
+
 `JSON=out.json` keeps the table for a PR body. It writes nothing under
 `benchmarks/published/`, and nothing in CI runs it.
 
@@ -1321,8 +1366,9 @@ A's min. Each part is set by a measurement:
 judged by a `bench-ab` run of its main base (A) against its head (B), kept
 with `JSON=first.json`. A clean run ends there. The band and the 1% floor
 hold each row's chance of a false verdict to about 1%, but over some 880
-rows that still flags rows on identical code: an A/A run of one commit
-on a pinned box read 11 SLOWER and 16 FASTER (#2984). So when a row reads
+rows that still flags rows on identical code: before the medians counted,
+an A/A run of one commit on a pinned box read 11 SLOWER and 16 FASTER
+(#2984). So when a row reads
 SLOWER, rerun the pair against the first run's JSON, narrowed to the
 flagged components if you like (`BENCH_ARGS="--c-only <component>"`,
 minutes instead of hours):
@@ -1331,15 +1377,15 @@ minutes instead of hours):
 make bench-ab A=origin/main B=HEAD CONFIRM=first.json
 ```
 
-| the row in the rerun | verdict     | then                                   |
-| -------------------- | ----------- | -------------------------------------- |
-| SLOWER again         | SLOWER      | a regression: find it before merging   |
-| TIE or FASTER        | UNCONFIRMED | passes; quote both runs in the PR body |
-| not measured         | UNCHECKED   | fails: absent is not a pass            |
+| a row SLOWER in one run, in the other | verdict                                      | then                                   |
+| ------------------------------------- | -------------------------------------------- | -------------------------------------- |
+| SLOWER too                            | SLOWER                                       | a regression: find it before merging   |
+| TIE, FASTER or UNSETTLED              | the rerun's; UNCONFIRMED if that read SLOWER | passes; quote both runs in the PR body |
+| not measured in the rerun             | UNCHECKED                                    | fails: absent is not a pass            |
 
 The confirm run is refused when its first run compared other commits or
-used another `BUILD`. A row SLOWER only in the rerun has nothing to
-confirm it and fails. A confirm run's own JSON can serve as the next
+used another `BUILD`. A row SLOWER in the rerun that the first run did not
+measure has nothing to confirm it and fails. A confirm run's own JSON can serve as the next
 `CONFIRM=`; a row it marked UNCONFIRMED or UNCHECKED still counts as
 flagged there.
 

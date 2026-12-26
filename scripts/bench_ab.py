@@ -21,7 +21,11 @@ that had to show it did not slow a row wrote a scratch harness for it
    A/A run of one commit measured); SLOWER when B's min exceeds A's by more
    than that, and FASTER when it is below by more. The band ignores a single
    slow pass on purpose: the full max - min would let one outlier hide a
-   regression (#2771).
+   regression (#2771);
+5. and only when the medians of the K passes say so too, by more than 1%. A
+   row whose mins moved and whose medians did not is UNSETTLED, which passes:
+   one unusually quick pass on one side does that (#4158). So is a row whose
+   mins tie and whose median is over 5% slower: one pass escaped a slowdown.
 
 It exits 1 when any row is SLOWER, or when a row A measured is missing from
 B (a gate cannot pass on a row it never saw), and writes nothing under
@@ -899,6 +903,10 @@ def band(x: list) -> float:
     return lo[1] - lo[0]
 
 
+#: The mins and the medians disagree: one of them moved, the other did not.
+UNSETTLED = "UNSETTLED"
+
+
 def verdict(a: list, b: list) -> dict:
     """Compare one row's K best rounds on each side.
 
@@ -906,8 +914,17 @@ def verdict(a: list, b: list) -> dict:
     of the two sides' bands (`band`: second-best minus best pass, the noise
     this very run measured on the min), and never less than `FLOOR` of A's
     min, the bias two checkouts of one commit already show. Otherwise
-    SLOWER or FASTER for B. `spread_a` and `spread_b` keep each side's
-    full max - min for the reader.
+    SLOWER or FASTER for B, if the medians moved the same way by more than
+    `FLOOR` too, and `UNSETTLED` if they did not: the min follows one
+    unusually quick pass, which the band sees only when the second-best is
+    far from it. ``median`` is the ratio of the medians. `spread_a` and
+    `spread_b` keep each side's full max - min for the reader.
+
+    Mins that tie are UNSETTLED too when B's median is slower by more than
+    `PAIRED_FLOOR`: one pass that escaped a slowdown hides it from the min,
+    and widens the band to its own size, so the tolerance cannot tell. The
+    medians alone never make a row SLOWER, as they name too many rows on
+    identical code. `bench_ab_replay` has the rates.
 
     >>> v = verdict([1.00, 1.02, 1.01], [1.01, 1.03, 1.00])
     >>> v["verdict"], round(v["ratio"], 3)
@@ -920,15 +937,22 @@ def verdict(a: list, b: list) -> dict:
     'SLOWER'
     >>> verdict([1.0] * 5, [1.005] * 5)["verdict"]  # under the 1% floor
     'TIE'
+    >>> verdict([0.8, 0.82, 1, 1, 1], [1.0] * 5)["verdict"]  # quick passes
+    'UNSETTLED'
+    >>> verdict([1.0] * 5, [1.0, 1.2, 1.2, 1.2, 1.2])["verdict"]  # one escaped
+    'UNSETTLED'
     >>> verdict([1.0], [1.0])["band"]  # one pass has no band
     0.0
     """
     ma, mb = min(a), min(b)
     width = max(band(a), band(b), FLOOR * ma)
+    mid = statistics.median(b) / statistics.median(a)
     if mb - ma > width:
-        v = "SLOWER"
+        v = "SLOWER" if mid > 1 + FLOOR else UNSETTLED
     elif ma - mb > width:
-        v = "FASTER"
+        v = "FASTER" if mid < 1 - FLOOR else UNSETTLED
+    elif mid > 1 + PAIRED_FLOOR:
+        v = UNSETTLED
     else:
         v = "TIE"
     return {
@@ -941,6 +965,7 @@ def verdict(a: list, b: list) -> dict:
         "passes_a": list(a),
         "passes_b": list(b),
         "ratio": mb / ma,
+        "median": mid,
         "verdict": v,
     }
 
@@ -1077,8 +1102,8 @@ def confirm(result: dict, prior: dict) -> dict:
     A SLOWER row stands only when the first run (`prior`, its ``rows``)
     also flagged it -- SLOWER, or UNCONFIRMED or UNCHECKED when the first
     run was itself a confirm run (`FLAGGED`); then it carries
-    ``confirmed``. SLOWER now but TIE or
-    FASTER then is UNCONFIRMED, which passes: a chance crossing of the
+    ``confirmed``. SLOWER now but TIE, FASTER or UNSETTLED then is
+    UNCONFIRMED, which passes: a chance crossing of the
     tolerance does not repeat on the same row. A row this run measured that
     the first did not has nothing to confirm it, so it keeps its verdict.
 
@@ -1262,15 +1287,32 @@ def same_run(prior: dict, ours: tuple) -> bool:
     return theirs == ours
 
 
+def _spread(v: dict) -> float:
+    """The wider side's max - min over its min."""
+    return max(v["spread_a"] / v["a"], v["spread_b"] / v["b"])
+
+
 def render(result: dict) -> str:
     """A fixed-width table, one row per benchmark, times in microseconds.
 
-    >>> table = render({"x": verdict([1e-6], [2e-6])})
+    ``A us``, ``B us`` and ``B/A`` are the mins. ``median`` is B/A of the
+    medians, and ``spread`` the wider side's (max - min) / min.
+
+    >>> table = render({"x": verdict([1e-6, 1.1e-6], [2e-6, 2e-6])})
     >>> print(table)  # doctest: +NORMALIZE_WHITESPACE
-    row  A us  B us  B/A  tol us  verdict
-    x    1.000 2.000 2.000 0.010   SLOWER
+    row  A us  B us  B/A   median spread tol us verdict
+    x    1.000 2.000 2.000 1.905  10.0%  0.100  SLOWER
     """
-    head = ("row", "A us", "B us", "B/A", "tol us", "verdict")
+    head = (
+        "row",
+        "A us",
+        "B us",
+        "B/A",
+        "median",
+        "spread",
+        "tol us",
+        "verdict",
+    )
     lines = []
     for key, v in result.items():
         # A renamed row names what A measured it as, so the pairing is in
@@ -1283,13 +1325,16 @@ def render(result: dict) -> str:
                     f"{v['a'] * 1e6:.3f}",
                     f"{v['b'] * 1e6:.3f}",
                     f"{v['ratio']:.3f}",
+                    # a row carried from a first run of before #4158 has none
+                    f"{v['median']:.3f}" if "median" in v else "",
+                    f"{_spread(v):.1%}",
                     f"{v['tol'] * 1e6:.3f}",
                     v["verdict"],
                 )
             )
         else:
-            lines.append((row, "", "", "", "", v["verdict"]))
-    widths = [max(len(r[i]) for r in [head, *lines]) for i in range(6)]
+            lines.append((row, *[""] * (len(head) - 2), v["verdict"]))
+    widths = [max(len(r[i]) for r in [head, *lines]) for i in range(len(head))]
     fmt = "  ".join(f"{{:<{w}}}" for w in widths)
     return "\n".join(fmt.format(*r).rstrip() for r in [head, *lines])
 
@@ -1875,6 +1920,7 @@ def main(argv=None) -> int:
         for v in (
             "FASTER",
             "TIE",
+            UNSETTLED,
             "UNCONFIRMED",
             "SLOWER",
             "UNCHECKED",

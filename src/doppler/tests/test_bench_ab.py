@@ -130,7 +130,7 @@ def test_a_new_row_in_b_is_reported_not_failed():
 
 def test_the_tie_rule_uses_the_larger_band():
     """A noisy A cannot be beaten by a quiet B within A's own noise."""
-    v = AB.verdict([1.0, 1.5], [1.4, 1.4])
+    v = AB.verdict([1.0, 1.5], [1.3, 1.3])  # the medians 4 % apart
     assert v["band"] == 0.5 and v["tol"] == 0.5 and v["verdict"] == "TIE"
 
 
@@ -157,6 +157,126 @@ def test_a_checkouts_bias_under_the_floor_is_a_tie():
     assert _run(a, b)["r"]["verdict"] == "TIE"
     slow = [{"r": v["r"] * 1.02} for v in a]
     assert _run(a, slow)["r"]["verdict"] == "SLOWER"
+
+
+# ── a verdict needs the medians too (#4158) ─────────────────────────────
+
+#: Two runs of d393ef15f against f4ada4a10, each (A's passes, B's), in us.
+#: The search push on every thread: A had one or two unusually quick passes in
+#: both runs, so its min is 9.7 and 8.6 % lower and its median is not.
+QUICK_PASSES = [
+    (
+        [749, 775, 783, 697, 804, 693, 771, 643, 735],
+        [705, 740, 713, 766, 705, 776, 745, 752, 802],
+    ),
+    (
+        [736, 750, 658, 771, 782, 717, 623, 723, 763],
+        [699, 732, 699, 697, 781, 786, 797, 677, 698],
+    ),
+]
+#: `dp_state_filter_stable()`, whose code moved in the file: 2 to 3 % by both.
+MOVED_CODE = [
+    (
+        [2377, 2388, 2388, 2404, 2394, 2435, 2418, 2408, 2391],
+        [2437, 2481, 2480, 2485, 2472, 2486, 2442, 2437, 2441],
+    ),
+    (
+        [2377, 2347, 2443, 2426, 2387, 2388, 2407, 2386, 2434],
+        [2484, 2473, 2479, 2441, 2480, 2396, 2441, 2438, 2488],
+    ),
+]
+
+
+@pytest.mark.parametrize("a, b", QUICK_PASSES)
+def test_a_few_quick_passes_are_not_a_slowdown(a, b):
+    """Sabotage: judge by the mins alone -> SLOWER in both runs, red."""
+    res = _run([{"r": t} for t in a], [{"r": t} for t in b])
+    assert res["r"]["ratio"] > 1.08 and res["r"]["median"] < 1
+    assert res["r"]["verdict"] == AB.UNSETTLED
+    assert AB.failures(res) == []
+
+
+@pytest.mark.parametrize("a, b", QUICK_PASSES)
+def test_a_few_quick_passes_are_not_a_speedup(a, b):
+    assert AB.verdict(b, a)["verdict"] == AB.UNSETTLED
+
+
+@pytest.mark.parametrize("a, b", MOVED_CODE)
+def test_a_small_steady_slowdown_is_still_slower(a, b):
+    """The median excuses nothing by itself: here it agrees."""
+    assert AB.verdict(a, b)["verdict"] == "SLOWER"
+    assert AB.verdict(b, a)["verdict"] == "FASTER"
+
+
+@pytest.mark.parametrize("slow", ["a", "b"])
+def test_a_true_5_percent_with_one_slow_pass_is_slower(slow):
+    """#2771's case at a small shift, the slow pass on either side.
+    Sabotage: the mean in place of the median -> UNSETTLED for A's, red."""
+    a = [1.000, 1.002, 1.001, 1.003, 1.004]
+    b = [1.05 * t for t in a]
+    (a if slow == "a" else b)[2] = 3.0
+    assert AB.verdict(a, b)["verdict"] == "SLOWER"
+
+
+#: Eight passes a side of the same two commits, us: the push that ends a
+#: dwell. Each side has one or two quick passes, so the mins are 1.7 % apart
+#: and the medians 12.1 %.
+ESCAPED = (
+    [915, 817, 724, 733, 939, 746, 746, 781],
+    [871, 736, 854, 771, 916, 840, 858, 955],
+)
+
+
+@pytest.mark.parametrize(
+    "a, b", [ESCAPED, ([1.0] * 5, [1.0, 1.2, 1.2, 1.2, 1.2])]
+)
+def test_a_slowdown_that_one_pass_escaped_is_not_a_tie(a, b):
+    """The min alone reads the escaped pass. Sabotage: held to the tolerance
+    as well -> the second case is a TIE, as its band is the slowdown."""
+    v = AB.verdict(a, b)
+    assert v["verdict"] == AB.UNSETTLED
+    assert v["ratio"] < 1.02 and v["median"] > 1.05
+    assert AB.verdict(b, a)["verdict"] == "TIE"  # quicker is not asked about
+    under = [1.0, 1.045, 1.045, 1.045, 1.045]
+    assert AB.verdict([1.0] * 5, under)["verdict"] == "TIE"
+
+
+def test_the_medians_own_floor_is_1_percent():
+    """The mins 3 % apart, the medians 0.5 %. Sabotage: any slower median is
+    enough -> SLOWER, red."""
+    a = [1.0, 1.005, 1.04, 1.04, 1.04]
+    b = [1.03, 1.035, 1.0452, 1.05, 1.05]
+    assert AB.verdict(a, b)["verdict"] == AB.UNSETTLED
+    assert AB.verdict(b, a)["verdict"] == AB.UNSETTLED
+
+
+def test_an_unsettled_first_run_does_not_confirm_a_slower_one():
+    """Sabotage: UNSETTLED counted as flagged -> SLOWER stands, red."""
+    now = {"r": {"verdict": "SLOWER", "ratio": 1.2}}
+    res = AB.confirm(now, {"r": {"verdict": AB.UNSETTLED, "ratio": 1.1}})
+    assert res["r"]["verdict"] == "UNCONFIRMED" and AB.failures(res) == []
+
+
+def test_a_first_run_saved_before_the_median_still_prints():
+    """A narrowed CONFIRM= carries rows from a JSON that has no `median`."""
+    old = AB.verdict([1.0] * 3, [1.0] * 3)
+    del old["median"]
+    assert "TIE" in AB.render({"r": old})
+
+
+def test_the_table_prints_the_median_and_the_spread(monkeypatch, capsys):
+    a, b = QUICK_PASSES[0]
+    _fake_main(monkeypatch, [{"r": t} for t in a], [{"r": t} for t in b])
+    assert AB.main(["A", "B", "-k", "9"]) == 0
+    out = capsys.readouterr().out
+    head, row = (
+        ln.split()
+        for ln in out.splitlines()
+        if " B/A" in ln or ln.startswith("c:r")
+    )
+    assert head[-5:] == ["median", "spread", "tol", "us", "verdict"]
+    assert row[-5:-2] == ["1.096", "0.995", "25.0%"]
+    assert "1 unsettled" in out
 
 
 # ── bench_once counts only what its own pass wrote (#2771) ──────────────

@@ -55,8 +55,22 @@ def test_the_form_github_renders_passes(tmp_path: Path) -> None:
         "# T\n\n> [!DANGER]\n> text\n",
         "# T\n\n> [!NOTE] text on the marker's line\n",
         '# T\n\n> [!NOTE]\n> ```c\n> --8<-- "a.c"\n> ```\n',
+        "# T\n\n- item\n\n    > [!NOTE]\n    > text\n",
+        "# T\n\n>[!NOTE]\n> text\n",
+        "# T\n\n> [!NOTE]\n>```python\n>x\n>```\n",
     ],
-    ids=["bang", "closed", "open", "nested", "kind", "same-line", "include"],
+    ids=[
+        "bang",
+        "closed",
+        "open",
+        "nested",
+        "kind",
+        "same-line",
+        "include",
+        "in-a-list",
+        "tight-marker",
+        "tight-fence",
+    ],
 )
 def test_a_form_one_of_the_two_shows_raw_is_refused(
     tmp_path: Path, page: str, capsys: pytest.CaptureFixture[str]

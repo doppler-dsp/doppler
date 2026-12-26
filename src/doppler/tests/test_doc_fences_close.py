@@ -19,6 +19,7 @@ import sys
 from doppler.tests._repo import repo_root
 
 REPO = repo_root(__file__)
+sys.path.insert(0, str(REPO / "scripts"))
 FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 
 #: Blocks that may show a fence as their content.
@@ -73,13 +74,19 @@ def test_good_fences_pass() -> None:
     assert swallowed("````markdown\n```python\nx\n```\n````\n") == []
 
 
+def test_a_block_in_a_callout_is_read() -> None:
+    from _docs_pages import unquoted
+
+    page = "> [!NOTE]\n> ```python\n> x\n> ``` then text\n>\n> ```\n"
+    assert swallowed(unquoted(page)) == [4]
+
+
 def test_every_fence_in_docs_closes() -> None:
-    sys.path.insert(0, str(REPO / "scripts"))
-    from _docs_pages import pages
+    from _docs_pages import page_text, pages
 
     bad = [
         f"{p.relative_to(REPO).as_posix()}:{n}"
         for p in pages(REPO)
-        for n in swallowed(p.read_text(encoding="utf-8"))
+        for n in swallowed(page_text(p))
     ]
     assert not bad, "a code fence does not close: " + ", ".join(bad)

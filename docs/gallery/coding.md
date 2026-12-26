@@ -4,6 +4,11 @@ description: "a Reed-Solomon outer code and a convolutional inner code that are 
 
 # Name Your Own Code — and What Happens Past the Radius
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/coding/">Read it on the documentation site</a>.
+</p>
+
 ![a refusal is safe, a miscorrection is not](../assets/coding_demo.png)
 
 `doppler.coding` holds the code **families** a standard configures, rather

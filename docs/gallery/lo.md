@@ -16,13 +16,14 @@ iq = lo.steps(8)
 assert np.allclose(iq, np.tile([1, 1j, -1, -1j], 2), atol=1e-6)
 ```
 
-!!! note "CF32 precision"
-
-    The LUT holds float32 values, so values like `0+1j` appear as
-    `-8.7e-08+1.000000e+00j` in `repr()`. Its index is the top 16 bits of
-    the phase, truncated, so the phase error is < 2π/2¹⁶ ≈ 9.6 × 10⁻⁵
-    radians (zero here, where the increment is a whole number of LUT bins).
-    The spurs it makes are ≥ 90 dBc down; ~96 dBc is typical.
+> [!NOTE]
+> **CF32 precision.**
+>
+> The LUT holds float32 values, so values like `0+1j` appear as
+> `-8.7e-08+1.000000e+00j` in `repr()`. Its index is the top 16 bits of
+> the phase, truncated, so the phase error is < 2π/2¹⁶ ≈ 9.6 × 10⁻⁵
+> radians (zero here, where the increment is a whole number of LUT bins).
+> The spurs it makes are ≥ 90 dBc down; ~96 dBc is typical.
 
 ## FM via control port
 

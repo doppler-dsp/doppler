@@ -4,6 +4,11 @@ description: "one cosine period as the Doppler: the carrier follows fc·d(t) to 
 
 # Doppler Channel — a Doppler Profile Driven by a Cosine
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/doppler-channel-profile/">Read it on the documentation site</a>.
+</p>
+
 ![DopplerChannel.execute_profile driven by one cosine period: the control, the carrier offset following it, and the code slip rising and returning to zero](../assets/doppler_channel_profile_demo.png)
 
 [`DopplerChannel`](doppler-channel.md) takes its Doppler as a straight line,
@@ -54,12 +59,13 @@ on every push, not just plotted:
 - the code slip follows `Rc·∫d dt` to within two samples (a quarter chip);
 - the stream is within two samples of its input length.
 
-!!! note "A profile is absolute"
-
-    The channel is created with no Doppler of its own and the array is the whole
-    story: the create-time `doppler_ppm` and `doppler_rate_ppm_s` do not add to
-    it. They cancel exactly, because the resampler's rate is `base + ctrl` and
-    the kernel fills `ctrl = ratio(ppm[i]) − base` with the same `base`.
+> [!NOTE]
+> **A profile is absolute.**
+>
+> The channel is created with no Doppler of its own and the array is the whole
+> story: the create-time `doppler_ppm` and `doppler_rate_ppm_s` do not add to
+> it. They cancel exactly, because the resampler's rate is `base + ctrl` and
+> the kernel fills `ctrl = ratio(ppm[i]) − base` with the same `base`.
 
 ## How it works
 

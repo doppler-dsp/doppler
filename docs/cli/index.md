@@ -1,5 +1,10 @@
 # Doppler CLI
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/cli/">Read it on the documentation site</a>.
+</p>
+
 The `doppler compose` CLI is a pipeline orchestrator for Doppler signal
 processing chains. It lets you wire sources, DSP blocks, and sinks
 together with a single command — or a declarative compose file — and
@@ -239,11 +244,10 @@ source:
 
 A `nats://` endpoint needs a running [NATS broker](../install/broker.md); one command starts one.
 
-!!! note
-
-    A `socket` source block is planned for a future release. In the
-    meantime, run `doppler-specan --source socket --address <addr>`
-    directly to attach the spectrum analyzer to an existing publisher.
+> [!NOTE]
+> A `socket` source block is planned for a future release. In the
+> meantime, run `doppler-specan --source socket --address <addr>`
+> directly to attach the spectrum analyzer to an existing publisher.
 
 ______________________________________________________________________
 
@@ -265,11 +269,12 @@ ______________________________________________________________________
 
 ## Creating a new block
 
-!!! tip "No Python required"
-
-    The fastest way to add a custom block is a **dopplerfile** — a
-    small YAML file that registers any script as a pipeline block with
-    zero Python. See the [Dopplerfile guide](dopplerfile.md).
+> [!TIP]
+> **No Python required.**
+>
+> The fastest way to add a custom block is a **dopplerfile** — a
+> small YAML file that registers any script as a pipeline block with
+> zero Python. See the [Dopplerfile guide](dopplerfile.md).
 
 The following shows how to add a built-in block in Python. Use this
 path when you need full control over config validation, complex arg

@@ -4,6 +4,11 @@ description: "three receivers, four emitters on one Gold code: each held by one 
 
 # Ccsds415Pool: emitters that come and go
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/async-dsss-pool-demo/">Read it on the documentation site</a>.
+</p>
+
 ![What each receiver holds over time, receiver 1's symbols and symbol lock through a release and a new emitter, and each receiver's last 600 symbols](../assets/async_dsss_pool_demo.png)
 
 One [`dsss.Ccsds415Pool`][doppler.dsss.Ccsds415Pool] runs three receivers on one

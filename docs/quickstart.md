@@ -1,30 +1,35 @@
 # Python Quick Start
 
-!!! tip "Using C?"
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/quickstart/">Read it on the documentation site</a>.
+</p>
 
-    This page is Python. To build a C program against the library, go to
-    the [C Quick Start](quickstart-c.md): [`jrx get-doppler`](install/c.md#get-jrx)
-    gets the library and headers in one command, and it builds with plain
-    `cc`, CMake, or pkg-config.
+> [!TIP]
+> **Using C?**
+>
+> This page is Python. To build a C program against the library, go to
+> the [C Quick Start](quickstart-c.md): [`jrx get-doppler`](install/c.md#get-jrx)
+> gets the library and headers in one command, and it builds with plain
+> `cc`, CMake, or pkg-config.
 
 ## Get it!
 
-!!! note
-
-    Isolate your install from system python with a virtual environment!
-    Debian and Ubuntu refuse a `pip install` outside one, and ship the module
-    that makes one as a separate package:
-
-    <!-- docs-snippet: no-exec=installs a system package; the docs walk runs it in a bare container -->
-
-    ```bash
-    sudo apt install python3-venv   # Debian / Ubuntu only
-    ```
-
-    ```bash
-    python3 -m venv .venv
-    . .venv/bin/activate
-    ```
+> [!NOTE]
+> Isolate your install from system python with a virtual environment!
+> Debian and Ubuntu refuse a `pip install` outside one, and ship the module
+> that makes one as a separate package:
+>
+> <!-- docs-snippet: no-exec=installs a system package; the docs walk runs it in a bare container -->
+>
+> ```bash
+> sudo apt install python3-venv   # Debian / Ubuntu only
+> ```
+>
+> ```bash
+> python3 -m venv .venv
+> . .venv/bin/activate
+> ```
 
 ```bash
 pip install doppler-dsp
@@ -37,29 +42,31 @@ Everything under [Signal processing](#signal-processing) and
 [Build from source](#build-from-source), called out at each point it
 applies.
 
-!!! tip "Optional extras"
+> [!TIP]
+> **Optional extras.**
+>
+> ```bash
+> pip install "doppler-dsp[specan]"      # terminal spectrum analyzer
+> pip install "doppler-dsp[specan-web]"  # live spectrum analyzer web UI
+> pip install "doppler-dsp[cli]"         # compose / Dopplerfile pipeline CLI
+> ```
+>
+> See [Install → Python](install/python.md) for the full extras table.
 
-    ```bash
-    pip install "doppler-dsp[specan]"      # terminal spectrum analyzer
-    pip install "doppler-dsp[specan-web]"  # live spectrum analyzer web UI
-    pip install "doppler-dsp[cli]"         # compose / Dopplerfile pipeline CLI
-    ```
-
-    See [Install → Python](install/python.md) for the full extras table.
-
-!!! tip "Or pull the container image"
-
-    Every release publishes a ready-to-run image with the `cli` and
-    `specan-web` extras pre-installed — `doppler`, `doppler-fir`,
-    `doppler-source`, `doppler-specan`, and `wfmgen` are all on `PATH`:
-
-    ```bash
-    docker pull ghcr.io/doppler-dsp/doppler:latest
-    docker run --rm ghcr.io/doppler-dsp/doppler wfmgen --help
-    ```
-
-    Built for both `linux/amd64` and `linux/arm64`. See
-    [Docker](install/docker.md#runtime-try-it) for details.
+> [!TIP]
+> **Or pull the container image.**
+>
+> Every release publishes a ready-to-run image with the `cli` and
+> `specan-web` extras pre-installed — `doppler`, `doppler-fir`,
+> `doppler-source`, `doppler-specan`, and `wfmgen` are all on `PATH`:
+>
+> ```bash
+> docker pull ghcr.io/doppler-dsp/doppler:latest
+> docker run --rm ghcr.io/doppler-dsp/doppler wfmgen --help
+> ```
+>
+> Built for both `linux/amd64` and `linux/arm64`. See
+> [Docker](install/docker.md#runtime-try-it) for details.
 
 ______________________________________________________________________
 
@@ -208,10 +215,11 @@ ______________________________________________________________________
 
 ## Waveform Generator (wfmgen)
 
-!!! tip "No extra required"
-
-    `wfmgen` ships in the base `pip install doppler-dsp` wheel — no optional
-    extra needed.
+> [!TIP]
+> **No extra required.**
+>
+> `wfmgen` ships in the base `pip install doppler-dsp` wheel — no optional
+> extra needed.
 
 One engine generates a single waveform, a multi-segment JSON scene, or a live
 stream — the CLI and the Python API produce byte-identical output:
@@ -245,12 +253,13 @@ ______________________________________________________________________
 
 `doppler-specan` opens a live FFT display in your terminal or browser.
 
-!!! note "Requires the `specan` or `specan-web` extra"
-
-    ```bash
-    pip install "doppler-dsp[specan]"      # terminal
-    pip install "doppler-dsp[specan-web]"  # browser
-    ```
+> [!NOTE]
+> **Requires the `specan` or `specan-web` extra.**
+>
+> ```bash
+> pip install "doppler-dsp[specan]"      # terminal
+> pip install "doppler-dsp[specan-web]"  # browser
+> ```
 
 **Demo mode** (no hardware needed):
 
@@ -271,11 +280,12 @@ ______________________________________________________________________
 
 ## Pipeline CLI
 
-!!! note "Requires the `cli` extra"
-
-    ```bash
-    pip install "doppler-dsp[cli]"
-    ```
+> [!NOTE]
+> **Requires the `cli` extra.**
+>
+> ```bash
+> pip install "doppler-dsp[cli]"
+> ```
 
 `doppler compose` wires blocks into a processing pipeline defined in a
 YAML file.
@@ -299,20 +309,22 @@ examples, no Rust FFI, no toolchain)? [`jrx get-doppler`](install/c.md#get-jrx) 
 see [Get it!](#get-it) above — is faster. This section is for the examples,
 the Rust FFI bindings, running the test suite, or contributing.
 
-!!! tip "Don't have `jrx` yet?"
+> [!TIP]
+> **Don't have `jrx` yet?**
+>
+> `make install-deps` bootstraps it for you (installs system build
+> dependencies too). Or by hand: [Get `jrx`](install/c.md#get-jrx).
 
-    `make install-deps` bootstraps it for you (installs system build
-    dependencies too). Or by hand: [Get `jrx`](install/c.md#get-jrx).
-
-!!! note "`make install-deps` also puts uv at doppler's pin"
-
-    It installs the uv version doppler pins (`make -s print-uv-version`)
-    into `~/.local/bin` unless the `uv` on your `PATH` is already that
-    version. uv is one per machine, so every other project on the box then
-    sees that version too. To keep your own uv, run
-    `make install-deps INSTALL_UV_PIN=0`; the build's uv targets then need
-    the pinned version some other way
-    ([how](dev/contributing/adding-a-module.md)).
+> [!NOTE]
+> **`make install-deps` also puts uv at doppler's pin.**
+>
+> It installs the uv version doppler pins (`make -s print-uv-version`)
+> into `~/.local/bin` unless the `uv` on your `PATH` is already that
+> version. uv is one per machine, so every other project on the box then
+> sees that version too. To keep your own uv, run
+> `make install-deps INSTALL_UV_PIN=0`; the build's uv targets then need
+> the pinned version some other way
+> ([how](dev/contributing/adding-a-module.md)).
 
 <!-- doc-version:start -->
 
@@ -331,51 +343,51 @@ You'll need a C compiler — your system's default one is enough, no C++
 toolchain is required anywhere in the build (the core library and the
 optional stream component, which vendors `nats.c`, are both pure C99).
 
-??? note "Installing system deps by hand instead"
+**Installing system deps by hand instead.**
 
-    `make install-deps` reads [`bootstrap.toml`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/bootstrap.toml),
-    the single source of truth for doppler's system deps, so it stays in
-    sync automatically. To install them yourself instead:
+`make install-deps` reads [`bootstrap.toml`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/bootstrap.toml),
+the single source of truth for doppler's system deps, so it stays in
+sync automatically. To install them yourself instead:
 
-    === "Ubuntu / Debian"
+=== "Ubuntu / Debian"
 
-        ```bash
-        --8<-- "tests/install/build-apt-deps.sh:install"
-        ```
+    ```bash
+    --8<-- "tests/install/build-apt-deps.sh:install"
+    ```
 
-    === "Arch"
+=== "Arch"
 
-        ```bash
-        --8<-- "tests/install/build-pacman-deps.sh:install"
-        ```
+    ```bash
+    --8<-- "tests/install/build-pacman-deps.sh:install"
+    ```
 
-    === "Fedora / RHEL"
+=== "Fedora / RHEL"
 
-        ```bash
-        --8<-- "tests/install/build-dnf-deps.sh:install"
-        ```
+    ```bash
+    --8<-- "tests/install/build-dnf-deps.sh:install"
+    ```
 
-    === "openSUSE"
+=== "openSUSE"
 
-        ```bash
-        --8<-- "tests/install/build-zypper-deps.sh:install"
-        ```
+    ```bash
+    --8<-- "tests/install/build-zypper-deps.sh:install"
+    ```
 
-    === "macOS"
+=== "macOS"
 
-        ```bash
-        --8<-- "tests/install/build-brew-deps.sh:install"
-        ```
+    ```bash
+    --8<-- "tests/install/build-brew-deps.sh:install"
+    ```
 
-    === "Windows"
+=== "Windows"
 
-        The C library builds natively with clang or clang-cl (Visual
-        Studio's *C++ Clang tools for Windows*): see
-        [Build from Source → Windows](install/source.md#windows) for the
-        commands and what the Windows build leaves out, or download the
-        pre-built zip: [Install the C library → Windows](install/c.md#windows).
-        For Python, `pip install doppler-dsp` installs the Windows wheel,
-        the same package as on Linux and macOS.
+    The C library builds natively with clang or clang-cl (Visual
+    Studio's *C++ Clang tools for Windows*): see
+    [Build from Source → Windows](install/source.md#windows) for the
+    commands and what the Windows build leaves out, or download the
+    pre-built zip: [Install the C library → Windows](install/c.md#windows).
+    For Python, `pip install doppler-dsp` installs the Windows wheel,
+    the same package as on Linux and macOS.
 
 See [Build from Source](install/source.md) for CMake options, Docker, and
 platform-specific notes.

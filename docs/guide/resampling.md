@@ -122,13 +122,14 @@ for block in iq_stream:        # CF32 blocks, any length
     process(y)                 # y is yours; the next execute() leaves it alone
 ```
 
-!!! note "Results own their memory"
-
-    The returned array shares nothing with the converter or with any other
-    call's result, so it survives the next `execute()`, `reset()` and a change
-    of `.rate` without a copy. Pass `out=` (sized by `execute_max_out()`) to
-    write into a buffer of your own instead. This is the convention for every
-    `variable_output` execute in doppler (`Resampler`, `FIR`, the DDC chain, …).
+> [!NOTE]
+> **Results own their memory.**
+>
+> The returned array shares nothing with the converter or with any other
+> call's result, so it survives the next `execute()`, `reset()` and a change
+> of `.rate` without a copy. Pass `out=` (sized by `execute_max_out()`) to
+> write into a buffer of your own instead. This is the convention for every
+> `variable_output` execute in doppler (`Resampler`, `FIR`, the DDC chain, …).
 
 ### Serializable state — elastic resume
 

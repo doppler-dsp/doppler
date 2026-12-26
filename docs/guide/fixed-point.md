@@ -63,12 +63,13 @@ half_q15 = np.int16(16384)     # 0.5 × 32768
 print(half_q15 / 32768)        # 0.5
 ```
 
-!!! note "Why not reach +1?"
-
-    Two's complement gives 2ⁿ negative values but only 2ⁿ − 1 non-negative
-    values. `int16_t` covers −32768 to +32767, so Q15 spans `[−1, +32767/32768]`.
-    The missing upper bound is a fundamental property of the representation, not
-    a bug.
+> [!NOTE]
+> **Why not reach +1?**
+>
+> Two's complement gives 2ⁿ negative values but only 2ⁿ − 1 non-negative
+> values. `int16_t` covers −32768 to +32767, so Q15 spans `[−1, +32767/32768]`.
+> The missing upper bound is a fundamental property of the representation, not
+> a bug.
 
 ______________________________________________________________________
 
@@ -154,13 +155,14 @@ b = np.array([1],       dtype=np.int16)
 print(add_q15(a, b)[0])   # 32767 — clamped, not wrapped
 ```
 
-!!! tip "When NOT to saturate"
-
-    Integrating accumulators in CIC filters intentionally rely on two's
-    complement wrap-around: the overflow at each integrator cancels in the
-    subsequent comb section. `AccQ15` and `AccQ8` use a wider integer
-    accumulator (int64_t and int32_t respectively) instead of Q-format
-    saturation, so the partial sums stay exact until you `dump()` them.
+> [!TIP]
+> **When NOT to saturate.**
+>
+> Integrating accumulators in CIC filters intentionally rely on two's
+> complement wrap-around: the overflow at each integrator cancels in the
+> subsequent comb section. `AccQ15` and `AccQ8` use a wider integer
+> accumulator (int64_t and int32_t respectively) instead of Q-format
+> saturation, so the partial sums stay exact until you `dump()` them.
 
 ______________________________________________________________________
 

@@ -4,6 +4,11 @@ description: "sizing bn_carrier for a predictable acquisition, and what a step a
 
 # M-PSK Receiver — Sizing the Carrier Loop, and Riding a Doppler Profile
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/mpsk-doppler-profile/">Read it on the documentation site</a>.
+</p>
+
 ![A Doppler profile the loop rides, what it costs, and how acquisition time varies with loop bandwidth](../assets/mpsk_doppler_profile_demo.png)
 
 A [`track.MpskReceiver`][doppler.track.MpskReceiver] is handed a carrier that steps,

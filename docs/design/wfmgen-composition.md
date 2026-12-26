@@ -7,18 +7,19 @@ description: "level/power conventions for wfmgen"
 *Part of [wfmgen](wfmgen.md), which owns the tool's goals, what it
 composes, and what is still unknown about it.*
 
-!!! success "Status: Implemented"
-
-    This RFC is now built. Per-source `level`, `--headroom`, multi-source
-    `Segment.sum()` over one resolved noise floor, and the `.add()` timeline all
-    landed on `main`; the Python API is the unified `Synth` + `tone`/`bpsk`/`qpsk`/`pn`/
-    `noise` builders with `Segment.sum` / `Segment.add` (see the
-    [Waveform Generator guide](../guide/wfmgen/index.md)), and the JSON `"sum"` schema
-    behind `wfmgen --from-file` is byte-identical to it. Single-source,
-    `level = 0`, `--headroom 0` reproduces the pre-0.11 output byte-for-byte.
-    `--record` captures the resolved sum **and** the `--headroom`, so
-    `--from-file` reproduces a scene exactly. The text below is kept as the
-    design rationale.
+> [!NOTE]
+> **Status: Implemented.**
+>
+> This RFC is now built. Per-source `level`, `--headroom`, multi-source
+> `Segment.sum()` over one resolved noise floor, and the `.add()` timeline all
+> landed on `main`; the Python API is the unified `Synth` + `tone`/`bpsk`/`qpsk`/`pn`/
+> `noise` builders with `Segment.sum` / `Segment.add` (see the
+> [Waveform Generator guide](../guide/wfmgen/index.md)), and the JSON `"sum"` schema
+> behind `wfmgen --from-file` is byte-identical to it. Single-source,
+> `level = 0`, `--headroom 0` reproduces the pre-0.11 output byte-for-byte.
+> `--record` captures the resolved sum **and** the `--headroom`, so
+> `--from-file` reproduces a scene exactly. The text below is kept as the
+> design rationale.
 
 ## Motivation
 
@@ -294,11 +295,12 @@ headroom gain and peak/clip tracking live in the writer, after composition.
 
 ## Sample timing — the axis this RFC does not have
 
-!!! note "Status: not implemented"
-
-    Amplitude and composition shipped. This section records the *third* axis,
-    which they sit beside rather than contain: how many samples a symbol
-    occupies, and whether that number holds still.
+> [!NOTE]
+> **Status: not implemented.**
+>
+> Amplitude and composition shipped. This section records the *third* axis,
+> which they sit beside rather than contain: how many samples a symbol
+> occupies, and whether that number holds still.
 
 `Segment.sps` is an `int`. That single type choice is why no scene expresses a
 fractional samples-per-symbol or a clock that drifts, and it has three visible

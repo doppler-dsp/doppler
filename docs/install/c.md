@@ -1,5 +1,10 @@
 # C Library
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/install/c/">Read it on the documentation site</a>.
+</p>
+
 Get the C library one of two ways — **a pre-built release tarball** (no build)
 or **[building from source](source.md)** — then choose an integration method
 below. Either way you get the headers plus a shared (`libdoppler.so`) and a
@@ -35,20 +40,21 @@ Every [GitHub release](https://github.com/doppler-dsp/doppler/releases) ships a
 pre-built C library for Linux (x86_64, aarch64) and macOS (arm64) — no
 toolchain or build step.
 
-!!! tip "One-liner via jrx"
-
-    ```sh
-    jrx get-doppler # extracts to $HOME/.local/doppler
-    ```
-
-    Resolves the latest release, downloads the platform-appropriate tarball,
-    and extracts it — the manual steps below, in one command.
-
-    A previous install at the same prefix is moved aside first, restored
-    automatically if the new one fails a sanity check, and restorable any
-    time with `--restore`.
-
-    Needs `jrx`: [Get `jrx`](#get-jrx). Source: [`scripts/get-doppler.sh`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/scripts/get-doppler.sh).
+> [!TIP]
+> **One-liner via jrx.**
+>
+> ```sh
+> jrx get-doppler # extracts to $HOME/.local/doppler
+> ```
+>
+> Resolves the latest release, downloads the platform-appropriate tarball,
+> and extracts it — the manual steps below, in one command.
+>
+> A previous install at the same prefix is moved aside first, restored
+> automatically if the new one fails a sanity check, and restorable any
+> time with `--restore`.
+>
+> Needs `jrx`: [Get `jrx`](#get-jrx). Source: [`scripts/get-doppler.sh`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/scripts/get-doppler.sh).
 
 Or by hand. The version in the URL is the current release; change it to
 install another one from the [releases page](https://github.com/doppler-dsp/doppler/releases):
@@ -293,19 +299,20 @@ sudo ldconfig
 --8<-- "tests/install/cmake-install.sh:install"
 ```
 
-!!! note "Fedora, RHEL and AlmaLinux"
-
-    `/usr/local/lib` is not on their loader path by default (Debian's and
-    Ubuntu's is), so `ldconfig` alone does not make the library findable
-    there. Add the directory the install used once
-    (`pkg-config --variable=libdir doppler` prints it), then refresh the cache:
-
-    ```sh
-    echo /usr/local/lib | sudo tee /etc/ld.so.conf.d/usr-local.conf
-    sudo ldconfig
-    ```
-
-    Or install the `.rpm` packages below, which need neither.
+> [!NOTE]
+> **Fedora, RHEL and AlmaLinux.**
+>
+> `/usr/local/lib` is not on their loader path by default (Debian's and
+> Ubuntu's is), so `ldconfig` alone does not make the library findable
+> there. Add the directory the install used once
+> (`pkg-config --variable=libdir doppler` prints it), then refresh the cache:
+>
+> ```sh
+> echo /usr/local/lib | sudo tee /etc/ld.so.conf.d/usr-local.conf
+> sudo ldconfig
+> ```
+>
+> Or install the `.rpm` packages below, which need neither.
 
 Either way, verify the install is visible to your toolchain:
 
@@ -377,11 +384,11 @@ The `.pc` does not add that for you: an rpath written there would be invisible
 to you, and wrong for a cross build. If you move the binary off the machine, or
 delete the prefix, set `LD_LIBRARY_PATH` or link statically.
 
-!!! tip "Custom install prefix"
+**Custom install prefix.**
 
-    ```sh
-    --8<-- "tests/install/cmake-install.sh:custom-prefix"
-    ```
+```sh
+--8<-- "tests/install/cmake-install.sh:custom-prefix"
+```
 
 ## Link from the build tree (no install)
 
@@ -393,10 +400,11 @@ Useful during development — no `cmake --install` required.
 --8<-- "tests/install/cmake-link.sh:shared"
 ```
 
-!!! warning "rpath on Linux"
-
-    The `-Wl,-rpath` flag bakes the build path into the binary. If you
-    move the binary or the build tree, set `LD_LIBRARY_PATH` or re-link.
+> [!WARNING]
+> **rpath on Linux.**
+>
+> The `-Wl,-rpath` flag bakes the build path into the binary. If you
+> move the binary or the build tree, set `LD_LIBRARY_PATH` or re-link.
 
 **Static library** (no runtime `.so` dependency):
 
@@ -463,9 +471,10 @@ error via the weak `dp_wfm_stream_sink_*` seam).
 
 The **shared** library is even simpler — `-ldoppler` alone is sufficient.
 
-!!! note "The NATS output"
-
-    `dp_doppler_wfmgen` is the same generator as the `wfmgen` binary. Its
-    `--output nats://` needs the stream sink from `doppler::stream`: without
-    it, that one output reports that the sink is not linked, and every other
-    output works from the core library alone.
+> [!NOTE]
+> **The NATS output.**
+>
+> `dp_doppler_wfmgen` is the same generator as the `wfmgen` binary. Its
+> `--output nats://` needs the stream sink from `doppler::stream`: without
+> it, that one output reports that the sink is not linked, and every other
+> output works from the core library alone.

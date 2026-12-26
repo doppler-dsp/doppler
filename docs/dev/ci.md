@@ -36,16 +36,17 @@ It is deliberately **not** a git pre-push hook. `gates` includes `coverage` at
 roughly ten minutes, and a hook that slow is one people pass `--no-verify` to.
 A gate that is routinely bypassed is decoration.
 
-!!! warning "Container builds and host builds do not mix"
-
-    `ci-run` builds into `build-ci/`, not `build/`, and sets both `BUILD_DIR`
-    and `DOPPLER_BUILD_DIR`. The container and the host target different
-    glibc versions, so handing one's build tree to the other fails at link
-    time with something like `undefined reference: atan2f@GLIBC_2.43` — which
-    reads as a code bug and is not one. `ffi/rust/build.rs` locates the
-    library itself and defaults to the host tree, which is why the second
-    variable is needed as well as the first. Same separation, same reason, as
-    `glibc-gate`'s `build-glibc228/`.
+> [!WARNING]
+> **Container builds and host builds do not mix.**
+>
+> `ci-run` builds into `build-ci/`, not `build/`, and sets both `BUILD_DIR`
+> and `DOPPLER_BUILD_DIR`. The container and the host target different
+> glibc versions, so handing one's build tree to the other fails at link
+> time with something like `undefined reference: atan2f@GLIBC_2.43` — which
+> reads as a code bug and is not one. `ffi/rust/build.rs` locates the
+> library itself and defaults to the host tree, which is why the second
+> variable is needed as well as the first. Same separation, same reason, as
+> `glibc-gate`'s `build-glibc228/`.
 
 ______________________________________________________________________
 
@@ -135,13 +136,14 @@ whose `CI_IMAGE_BASE_GROUPS` includes `bench`, which installs GCC 16
 (`[bench.apt]` in `bootstrap.toml`), the toolchain the benchmarks are measured
 with. No other base installs that table, so its hash and pin move alone.
 
-!!! note "The glibc 2.28 floor is a separate question"
-
-    The floor is not what this image answers. `make glibc-gate` builds the
-    tree in Debian 10 and `glibc-check` reads `libdoppler.so` plus every
-    example binary, failing closed if it reads nothing; release wheels are
-    built in `manylinux_2_28`. A modern base cannot answer a floor question,
-    and the CI image does not try to.
+> [!NOTE]
+> **The glibc 2.28 floor is a separate question.**
+>
+> The floor is not what this image answers. `make glibc-gate` builds the
+> tree in Debian 10 and `glibc-check` reads `libdoppler.so` plus every
+> example binary, failing closed if it reads nothing; release wheels are
+> built in `manylinux_2_28`. A modern base cannot answer a floor question,
+> and the CI image does not try to.
 
 ### Pinning, and the weekly re-pin
 

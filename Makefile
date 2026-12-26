@@ -668,8 +668,9 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                budget-windows \
                finding-citations test-all-ci changelog-fragments dup-include \
                windows-macro-names source-fields fixed-tmp-paths \
-               bench-threads one-body repo-root python-floor
-FORMAT_TOOLS = ruff-format ruff mdformat named-args clang-format
+               bench-threads one-body repo-root python-floor \
+               github-view
+FORMAT_TOOLS = ruff-format ruff mdformat github-view named-args clang-format
 
 # ruff reads its own excludes from pyproject's [tool.ruff] extend-exclude
 # (*.pyi, vendor, the re-export __init__.py shims), so the path list is just
@@ -1071,6 +1072,12 @@ LINT_header-example-arity = \
 # the names, which makes this target the fixer `make format` runs too.
 # Registration-free (git ls-files). `uv run`: it reads the manifest's TOML.
 LINT_named-args = $(UV) run python scripts/check_named_args.py --fix
+
+# A docs page reads on GitHub as well as on the site (#4163): a callout is
+# `> [!NOTE]`, never `!!!` or `???`, and a page that includes code with
+# `--8<--`, which GitHub cannot fill in, opens with a link to itself on the
+# site. `--fix` writes that line, so `make format` is the only hand it needs.
+LINT_github-view = $(UV) run python scripts/check_github_view.py --fix
 
 # A refusal names its cause through `const char **why` -- a static sentence,
 # written only on refusal, NULL allowed, never freed. Every public refusal API

@@ -24,14 +24,15 @@ Two objects do the work, one layer apart:
 Most applications want `BurstCapture`: it owns a burst search, works
 out which repetition a detection belongs to, and returns the burst itself.
 
-!!! note "Spread-spectrum links"
-
-    Everything here applies to a DSSS preamble, which is one repeated
-    preamble among others. The [DSSS acquisition guide](dsss-acquisition.md)
-    covers what is specific to spread spectrum: building the preamble from a
-    code, continuous data-modulated signals (the continuous search,
-    `Correlator(..., framing="continuous")`), and a coarse
-    Doppler bank for searches far wider than the native span.
+> [!NOTE]
+> **Spread-spectrum links.**
+>
+> Everything here applies to a DSSS preamble, which is one repeated
+> preamble among others. The [DSSS acquisition guide](dsss-acquisition.md)
+> covers what is specific to spread spectrum: building the preamble from a
+> code, continuous data-modulated signals (the continuous search,
+> `Correlator(..., framing="continuous")`), and a coarse
+> Doppler bank for searches far wider than the native span.
 
 ______________________________________________________________________
 
@@ -147,21 +148,22 @@ random QPSK      psl  -15.7 dB  depth 2  pd_burst 0.967
 The random QPSK draw needs one more repetition of depth than the others; its
 sidelobes are the highest of the four.
 
-!!! warning "Zadoff-Chu couples delay and Doppler"
-
-    A Zadoff-Chu sequence's ambiguity function is a ridge, not a spike. A
-    carrier offset of one native bin (`fs / N`) moves its correlation peak
-    by `u⁻¹ mod N` samples, where `u` is the root. With `u = 5`, `N = 127`
-    that is 51 samples a bin, and the ridge is PERFECT: `k` bins of
-    Doppler with `k·u⁻¹` samples of delay correlate at full magnitude, for
-    every `k`. Inside the native span that is harmless, because the engine
-    resolves the Doppler before it correlates. Beyond it (see
-    [Doppler](#doppler-span-uncertainty-and-rate)), a periodic Zadoff-Chu
-    preamble cannot tell which tile its Doppler is in from its delay: every
-    tile finds an equally strong peak at a different lag. No search can fix
-    that; it is the sequence. Keep a Zadoff-Chu preamble's Doppler inside
-    `±fs / (2N)`, or choose a sequence with a single-peak ambiguity (a PN
-    code has no ridge).
+> [!WARNING]
+> **Zadoff-Chu couples delay and Doppler.**
+>
+> A Zadoff-Chu sequence's ambiguity function is a ridge, not a spike. A
+> carrier offset of one native bin (`fs / N`) moves its correlation peak
+> by `u⁻¹ mod N` samples, where `u` is the root. With `u = 5`, `N = 127`
+> that is 51 samples a bin, and the ridge is PERFECT: `k` bins of
+> Doppler with `k·u⁻¹` samples of delay correlate at full magnitude, for
+> every `k`. Inside the native span that is harmless, because the engine
+> resolves the Doppler before it correlates. Beyond it (see
+> [Doppler](#doppler-span-uncertainty-and-rate)), a periodic Zadoff-Chu
+> preamble cannot tell which tile its Doppler is in from its delay: every
+> tile finds an equally strong peak at a different lag. No search can fix
+> that; it is the sequence. Keep a Zadoff-Chu preamble's Doppler inside
+> `±fs / (2N)`, or choose a sequence with a single-peak ambiguity (a PN
+> code has no ridge).
 
 ______________________________________________________________________
 

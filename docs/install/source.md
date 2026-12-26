@@ -1,5 +1,10 @@
 # Build from Source
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/install/source/">Read it on the documentation site</a>.
+</p>
+
 ## Get the source
 
 Clone the release you want to build:
@@ -21,10 +26,11 @@ git clone --branch v0.94.0 https://github.com/doppler-dsp/doppler && cd doppler
 | CMake      | 3.16    |                                                                                                                                                                          |
 | C compiler | C99     | GCC or Clang — builds the entire core library, including the optional NATS stream component (`libdoppler_stream`, vendors `nats.c`). No C++ compiler is needed anywhere. |
 
-!!! note "Python extensions"
-
-    `make pyext` additionally requires Python 3.9+ with development
-    headers and NumPy.
+> [!NOTE]
+> **Python extensions.**
+>
+> `make pyext` additionally requires Python 3.9+ with development
+> headers and NumPy.
 
 ### Ubuntu / Debian
 
@@ -178,11 +184,12 @@ Or directly with CMake:
 --8<-- "tests/install/build-source.sh:cmake"
 ```
 
-!!! tip "Maximum performance"
-
-    `make blazing` adds `-march=native` to enable all CPU extensions
-    (AVX2, NEON, SVE, …) for the current machine. Binaries built this
-    way are **not portable** to other machines.
+> [!TIP]
+> **Maximum performance.**
+>
+> `make blazing` adds `-march=native` to enable all CPU extensions
+> (AVX2, NEON, SVE, …) for the current machine. Binaries built this
+> way are **not portable** to other machines.
 
 ## CMake options
 

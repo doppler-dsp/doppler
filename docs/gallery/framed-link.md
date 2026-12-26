@@ -4,6 +4,11 @@ description: "framed BPSK/QPSK from one FrameDesc, received by MpskReceiver, jud
 
 # A Framed Link, Checked by Its Description
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/framed-link/">Read it on the documentation site</a>.
+</p>
+
 One `FrameDesc` describes a frame — a sync word, a payload, a CRC-16 — and
 that same description is used on both ends of the link. wfmgen builds the
 waveform from it; `MpskReceiver` recovers the symbols; the description then

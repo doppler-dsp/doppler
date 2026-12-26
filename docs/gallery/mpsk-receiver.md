@@ -4,6 +4,11 @@ description: "integrated carrier + timing + bit recovery."
 
 # M-PSK Receiver — Pull-in, Lock, and BER
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/mpsk-receiver/">Read it on the documentation site</a>.
+</p>
+
 ![MpskReceiver constellation pull-in, carrier acquisition, and BER](../assets/mpsk_receiver_demo.png)
 
 [`track.MpskReceiver`][doppler.track.MpskReceiver] is a complete M-PSK modem, and it
@@ -210,43 +215,45 @@ looks at a per-look Pfa of 5e-6. What the verify count buys is that the
 symbols each, `locked` went high **0/100 times at every order**, with peak
 lock 0.481 / 0.503 / 0.512 against the 0.4999 threshold.
 
-!!! note "What the limiter bought"
+> [!NOTE]
+> **What the limiter bought.**
+>
+> Without it the statistic is unbounded and its H0 variance depends on M, so the
+> *same* `lock_thresh = 0.5` was 4.4 σ at BPSK, 0.9 σ at QPSK and 0.02 σ at 8PSK
+> — one number meaning three different Pfas, one of them meaningless.
+> Detectability `d' = (μ_H1 − μ_H0)/σ_H0` at Es/N0 = 10 / 20 dB, raw → limited,
+> a dated record: first published on 2026-07-27 in c607a3ec5, when the
+> receiver was rebuilt on the polyphase cascade; the run behind it is not
+> in the repository. The raw statistic no longer exists, so
+> the comparison cannot be re-run:
+>
+> | M    | raw         | limited         |
+> | ---- | ----------- | --------------- |
+> | BPSK | 5.70 / 6.21 | 7.95 / 8.75     |
+> | QPSK | 1.50 / 1.78 | 5.81 / 8.47     |
+> | 8PSK | 0.02 / 0.04 | 1.76 / **7.52** |
+>
+> The limiter *costs* H1 — it discards the `|z|^M` boost that helps at low SNR —
+> and wins anyway at every M and every Es/N0, because it cuts H0's variance by
+> far more than it cuts H1. With the raw form only BPSK ever cleared a 1e-3 Pfa,
+> so for M ≥ 4 there was no Pfa-derived threshold to be had at all.
 
-    Without it the statistic is unbounded and its H0 variance depends on M, so the
-    *same* `lock_thresh = 0.5` was 4.4 σ at BPSK, 0.9 σ at QPSK and 0.02 σ at 8PSK
-    — one number meaning three different Pfas, one of them meaningless.
-    Detectability `d' = (μ_H1 − μ_H0)/σ_H0` at Es/N0 = 10 / 20 dB, raw → limited,
-    a dated record: first published on 2026-07-27 in c607a3ec5, when the
-    receiver was rebuilt on the polyphase cascade; the run behind it is not
-    in the repository. The raw statistic no longer exists, so
-    the comparison cannot be re-run:
-
-    | M    | raw         | limited         |
-    | ---- | ----------- | --------------- |
-    | BPSK | 5.70 / 6.21 | 7.95 / 8.75     |
-    | QPSK | 1.50 / 1.78 | 5.81 / 8.47     |
-    | 8PSK | 0.02 / 0.04 | 1.76 / **7.52** |
-
-    The limiter *costs* H1 — it discards the `|z|^M` boost that helps at low SNR —
-    and wins anyway at every M and every Es/N0, because it cuts H0's variance by
-    far more than it cuts H1. With the raw form only BPSK ever cleared a 1e-3 Pfa,
-    so for M ≥ 4 there was no Pfa-derived threshold to be had at all.
-
-!!! note "The reading at lock, on the strobe"
-
-    `σ_H0` fixes the false-alarm side; the value at lock sets the margin. The
-    discriminator reads the on-time strobe, and measured there at Es/N0 20 dB,
-    `m_out = 8`, with every order decoding at SER 0.0000, the *lock reading* is
-
-    | BPSK   | QPSK   | 8PSK   |
-    | ------ | ------ | ------ |
-    | +0.989 | +0.956 | +0.862 |
-
-    — clear of 0.5 at every M. A tap that averaged badly-timed samples read as
-    low as +0.209 at 8PSK, decoding perfectly without declaring; it went with
-    `nda_tap` ([#832](https://github.com/doppler-dsp/doppler/issues/832)).
-    Moving `lock_thresh` leaves the Pfa mapping (`thresh / 0.1132` in σ)
-    unchanged; you are only trading margin.
+> [!NOTE]
+> **The reading at lock, on the strobe.**
+>
+> `σ_H0` fixes the false-alarm side; the value at lock sets the margin. The
+> discriminator reads the on-time strobe, and measured there at Es/N0 20 dB,
+> `m_out = 8`, with every order decoding at SER 0.0000, the *lock reading* is
+>
+> | BPSK   | QPSK   | 8PSK   |
+> | ------ | ------ | ------ |
+> | +0.989 | +0.956 | +0.862 |
+>
+> — clear of 0.5 at every M. A tap that averaged badly-timed samples read as
+> low as +0.209 at 8PSK, decoding perfectly without declaring; it went with
+> `nda_tap` ([#832](https://github.com/doppler-dsp/doppler/issues/832)).
+> Moving `lock_thresh` leaves the Pfa mapping (`thresh / 0.1132` in σ)
+> unchanged; you are only trading margin.
 
 ### Pull-in range, and why there is no tap to choose
 

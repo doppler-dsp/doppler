@@ -4,6 +4,11 @@ description: "One lock answer from a receiver's code, carrier and timing loops, 
 
 # Three Locks, One Answer
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/lock-combine/">Read it on the documentation site</a>.
+</p>
+
 ![Three lock flags and the one answer made of them](../assets/lock_combine_demo.png)
 
 The receiver of [Full-Chain Lock-Up](receiver-lock.md) has three locks. Its

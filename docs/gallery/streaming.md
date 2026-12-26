@@ -1,5 +1,10 @@
 # Streaming Examples
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/streaming/">Read it on the documentation site</a>.
+</p>
+
 ## C: PUB/SUB
 
 Requires a running NATS server: [run one](../install/broker.md) (e.g. `nats-server -js`).

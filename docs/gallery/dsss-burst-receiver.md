@@ -4,6 +4,11 @@ description: "the end-to-end DSSS burst walkthrough: a train sent from one frame
 
 # DsssBurstReceiver — the Composed Burst Chain
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/dsss-burst-receiver/">Read it on the documentation site</a>.
+</p>
+
 ![Four bursts decoded at their exact samples, the same answer at every block size, and every per-burst read-back checked against the scene](../assets/dsss_burst_receiver_demo.png)
 
 The composed form of `Correlator -> refine -> BurstDemod` (the

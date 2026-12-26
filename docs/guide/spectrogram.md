@@ -4,6 +4,11 @@ description: "any-size chunks in, every row of a waterfall out, the same rows ho
 
 # Streaming Spectrograms
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/spectrogram/">Read it on the documentation site</a>.
+</p>
+
 A spectrogram turns a stream into **rows**: one spectrum every `hop` samples,
 each over the `nfft` samples that start there. `dp_spectrogram` does that for
 a stream that arrives in pieces of any size — a socket's datagrams, a file

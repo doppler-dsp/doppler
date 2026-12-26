@@ -4,26 +4,32 @@ description: "The eight 802.11 presets and every knob beside them, each with a p
 
 # 802.11 presets, knob by knob
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/wlan-presets/">Read it on the documentation site</a>.
+</p>
+
 A preset is one number: `--wlan N`, the 20 MHz data rate in Mb/s. It picks the
 constellation and the code rate, and **everything else has a default**.
 
-!!! note "Does the first command ask for `--data`?"
-
-    If `wfmgen --type ofdm --wlan 54 -o ppdu.cf32` fails with
-    `give --data FIELD or --data-from-file PATH`, your doppler is older than
-    this page, and some of its commands and code won't run. To use them all,
-    build `main` from source. Follow
-    [Build from Source](../install/source.md), but leave `--branch` and the
-    version out of its `git clone` command, because they select a release.
-
-    In that older version, `--wlan N` doesn't supply the data, `--mac`
-    defaults to `none`, and Python's `Wlan(mbps=N)` doesn't exist. Giving the
-    settings yourself works in both:
-
-    ```sh
-    wfmgen --type ofdm --fs 20e6 --wlan 54 --mac fcs \
-           --data pn:768:15 --data-len 768 -o explicit.cf32
-    ```
+> [!NOTE]
+> **Does the first command ask for `--data`?**
+>
+> If `wfmgen --type ofdm --wlan 54 -o ppdu.cf32` fails with
+> `give --data FIELD or --data-from-file PATH`, your doppler is older than
+> this page, and some of its commands and code won't run. To use them all,
+> build `main` from source. Follow
+> [Build from Source](../install/source.md), but leave `--branch` and the
+> version out of its `git clone` command, because they select a release.
+>
+> In that older version, `--wlan N` doesn't supply the data, `--mac`
+> defaults to `none`, and Python's `Wlan(mbps=N)` doesn't exist. Giving the
+> settings yourself works in both:
+>
+> ```sh
+> wfmgen --type ofdm --fs 20e6 --wlan 54 --mac fcs \
+>        --data pn:768:15 --data-len 768 -o explicit.cf32
+> ```
 
 This renders one PPDU (a frame) in the 802.11a/g format:
 

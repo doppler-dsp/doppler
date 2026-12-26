@@ -8,12 +8,13 @@ description: "LTE and NR downlink carriers as layouts over the general OFDM modu
 its struct and its proofs. The other caller is [wlan](wlan.md); this page
 follows its shape and says where it differs.*
 
-!!! note "Status"
-
-    Built: the `cellular` module (`Downlink`, `Gold3gpp`) and wfmgen's
-    `lte` and `nr` sources. Section 11 lists what is not, each with its
-    issue. The request and the worked example behind it are
-    [#3590](https://github.com/doppler-dsp/doppler/issues/3590).
+> [!NOTE]
+> **Status.**
+>
+> Built: the `cellular` module (`Downlink`, `Gold3gpp`) and wfmgen's
+> `lte` and `nr` sources. Section 11 lists what is not, each with its
+> issue. The request and the worked example behind it are
+> [#3590](https://github.com/doppler-dsp/doppler/issues/3590).
 
 An LTE or NR downlink carrier is an OFDM signal whose layout a 3GPP clause
 fixes: which subcarriers are occupied, which resource elements carry

@@ -4,6 +4,11 @@ description: "staircase resolution and noise floor across 3–8 bits."
 
 # ADC Quantisation — 3–8 Bits
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/adc/">Read it on the documentation site</a>.
+</p>
+
 ![ADC quantisation demo](../assets/adc_demo.png)
 
 ## What you're seeing

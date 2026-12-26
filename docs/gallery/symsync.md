@@ -4,6 +4,11 @@ description: "timing-error-detector-driven resampling."
 
 # Symbol Timing Recovery
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/symsync/">Read it on the documentation site</a>.
+</p>
+
 ![Symbol timing recovery demo](../assets/symsync_demo.png)
 
 [`track.SymbolSync`][doppler.track.SymbolSync] recovers the symbol clock of an

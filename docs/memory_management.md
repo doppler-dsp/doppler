@@ -121,17 +121,18 @@ for _ in range(10_000):
     process(block)
 ```
 
-!!! note "It was not always this way"
-
-    Until jm 0.33.15 the binding handed back a view onto a buffer the object
-    owned, and holding one across the next call forced a fresh allocation while
-    retaining the old — one buffer per held call, released only when the object
-    was destroyed. Measured on the loop above: **1,548,388 KiB of growth, now
-    1,376 KiB**, with the hold path 82% faster and the drop path no slower.
-
-    That history is worth one line because it is the reason `out=` is
-    documented below the way it is: the retention existed to make the plain
-    form "as fast as" `out=`, and the fix was to stop trying.
+> [!NOTE]
+> **It was not always this way.**
+>
+> Until jm 0.33.15 the binding handed back a view onto a buffer the object
+> owned, and holding one across the next call forced a fresh allocation while
+> retaining the old — one buffer per held call, released only when the object
+> was destroyed. Measured on the loop above: **1,548,388 KiB of growth, now
+> 1,376 KiB**, with the hold path 82% faster and the drop path no slower.
+>
+> That history is worth one line because it is the reason `out=` is
+> documented below the way it is: the retention existed to make the plain
+> form "as fast as" `out=`, and the fix was to stop trying.
 
 ### `out=`: placement and determinism, not throughput
 
@@ -172,32 +173,33 @@ promise can be kept.
 companion the C API uses. An undersized buffer raises `ValueError` rather than
 truncating.
 
-!!! warning "`*_max_out()` can demand far more than the data"
-
-    That second rule is currently a sharp edge, and it cuts against the
-    placement use case above. `*_max_out()` is not a per-call bound: it returns
-    either `0` (no information — the binding then sizes from the input length)
-    or a **fixed internal cap** unrelated to your call. For the resampler that
-    cap is 65,536, so:
-
-    ```pycon
-    >>> from doppler.resample import Resampler
-    >>> r = Resampler(0.5)
-    >>> r.execute(np.ones(1024, np.complex64), out=np.empty(512, np.complex64))
-    Traceback (most recent call last):
-        ...
-    ValueError: out has 512 elements, need >= 65536
-    ```
-
-    512 KiB of buffer to receive 512 samples — 128× the data. The check is
-    correct given today's contract (without a per-call bound the binding cannot
-    know 512 is safe), but it means a ring slot or `mmap` window sized to the
-    data is rejected, which is exactly what `out=` exists to serve.
-
-    Until this is fixed, size placement buffers with
-    `max(obj.<method>_max_out(), n_in)` and accept the over-allocation, or use
-    the plain form for blocks whose cap is disproportionate. Tracked upstream
-    as just-makeit issue 607, which changes the contract to a per-call bound.
+> [!WARNING]
+> **`*_max_out()` can demand far more than the data.**
+>
+> That second rule is currently a sharp edge, and it cuts against the
+> placement use case above. `*_max_out()` is not a per-call bound: it returns
+> either `0` (no information — the binding then sizes from the input length)
+> or a **fixed internal cap** unrelated to your call. For the resampler that
+> cap is 65,536, so:
+>
+> ```pycon
+> >>> from doppler.resample import Resampler
+> >>> r = Resampler(0.5)
+> >>> r.execute(np.ones(1024, np.complex64), out=np.empty(512, np.complex64))
+> Traceback (most recent call last):
+>     ...
+> ValueError: out has 512 elements, need >= 65536
+> ```
+>
+> 512 KiB of buffer to receive 512 samples — 128× the data. The check is
+> correct given today's contract (without a per-call bound the binding cannot
+> know 512 is safe), but it means a ring slot or `mmap` window sized to the
+> data is rejected, which is exactly what `out=` exists to serve.
+>
+> Until this is fixed, size placement buffers with
+> `max(obj.<method>_max_out(), n_in)` and accept the over-allocation, or use
+> the plain form for blocks whose cap is disproportionate. Tracked upstream
+> as just-makeit issue 607, which changes the contract to a per-call bound.
 
 #### Reach for it for placement, or for determinism — not for speed
 
@@ -226,16 +228,17 @@ well as* p50: you pay the validation cost and get nothing back.
 So the deadline argument is a large-block argument. Do not carry it down to
 small blocks, where it inverts.
 
-!!! note "Don't expect a clean threshold"
-
-    The mechanism is the allocator's `mmap` cutoff — 128 KiB by default in
-    glibc — but that cutoff is **dynamic**: glibc raises it (up to 32 MiB) once
-    it sees mmap'd blocks being freed, precisely so a steady-state loop stops
-    paying for `mmap`. The tail can therefore be large early in a run and
-    shrink later, and the crossover moves with allocation size, run length and
-    what else the process is doing. Treat the two rows above as the shape of
-    the effect, not as a lookup table, and measure your own workload if a
-    deadline depends on it.
+> [!NOTE]
+> **Don't expect a clean threshold.**
+>
+> The mechanism is the allocator's `mmap` cutoff — 128 KiB by default in
+> glibc — but that cutoff is **dynamic**: glibc raises it (up to 32 MiB) once
+> it sees mmap'd blocks being freed, precisely so a steady-state loop stops
+> paying for `mmap`. The tail can therefore be large early in a run and
+> shrink later, and the crossover moves with allocation size, run length and
+> what else the process is doing. Treat the two rows above as the shape of
+> the effect, not as a lookup table, and measure your own workload if a
+> deadline depends on it.
 
 What it is *not* is a throughput optimization. Against letting the binding
 allocate the result, passing `out=` is consistently **slower** — the binding
@@ -259,13 +262,14 @@ frees and liveness tracking to stay safe, which is [issue
 604](https://github.com/just-buildit/just-makeit/issues/604). The chain starts
 with treating an allocation as the thing to eliminate.
 
-!!! warning "If you place it, align it"
-
-    The buffers `out=` exists to serve — `mmap` regions, shared segments, ring
-    slots — are exactly the ones most likely to be misaligned or offset, and
-    a NumPy **slice** is misaligned too. That costs 16% on an FFT (see
-    [Alignment](#alignment)). Allocate placement buffers whole, on a 16-byte
-    boundary.
+> [!WARNING]
+> **If you place it, align it.**
+>
+> The buffers `out=` exists to serve — `mmap` regions, shared segments, ring
+> slots — are exactly the ones most likely to be misaligned or offset, and
+> a NumPy **slice** is misaligned too. That costs 16% on an FFT (see
+> [Alignment](#alignment)). Allocate placement buffers whole, on a 16-byte
+> boundary.
 
 ### Releasing the block instead of keeping it
 
@@ -322,13 +326,12 @@ offset by 8 bytes, so it takes the bounce path with nothing to tell you:
 If you are pre-allocating an `out=` buffer for a hot loop, allocate it whole
 rather than slicing it out of something larger.
 
-!!! note
-
-    This is the tamer cousin of a classic FFTW footgun, where the *planner*
-    takes the buffer pointers and specialises the plan to their alignment, so
-    executing against a differently-aligned array is undefined rather than
-    merely slow. doppler cannot reproduce that: `dp_fft_create(n, sign, nthreads)`
-    takes no pointers, so a plan is never tied to one.
+> [!NOTE]
+> This is the tamer cousin of a classic FFTW footgun, where the *planner*
+> takes the buffer pointers and specialises the plan to their alignment, so
+> executing against a differently-aligned array is undefined rather than
+> merely slow. doppler cannot reproduce that: `dp_fft_create(n, sign, nthreads)`
+> takes no pointers, so a plan is never tied to one.
 
 ### Over-allocating on purpose
 

@@ -4,6 +4,11 @@ description: "Measure a BER, SER or FER you can defend: stop on errors, detect t
 
 # Measuring an Error Rate
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/error-rates/">Read it on the documentation site</a>.
+</p>
+
 Give [`BerMeter`][doppler.ber.BerMeter] what was sent and what was received,
 and call `measure()`. It finds where the one sits in the other, counts the
 errors, and says whether to believe the count:

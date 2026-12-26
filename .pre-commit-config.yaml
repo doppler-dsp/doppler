@@ -389,6 +389,15 @@ repos:
         pass_filenames: false
         types_or: [c, markdown]
 
+      # A docs page reads on GitHub too (#4163): callouts in GitHub's form, and
+      # a link to the site on each page whose code is included.
+      - id: github-view
+        name: docs pages read on GitHub
+        entry: make -s lint-github-view
+        language: system
+        pass_filenames: false
+        types_or: [markdown]
+
       # A refusal reason has one shape, `const char **why`, and jm binds
       # exactly that one. Fires on any C change: a new refusal API can land
       # in any header.

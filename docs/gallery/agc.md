@@ -4,6 +4,11 @@ description: "closed-loop power controller with decimated and per-sample loop up
 
 # AGC — Step Response
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/agc/">Read it on the documentation site</a>.
+</p>
+
 ![AGC convergence](../assets/agc_convergence.png)
 
 ## What you're seeing

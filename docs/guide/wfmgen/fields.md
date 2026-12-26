@@ -1,5 +1,10 @@
 # Fields — bits, written as text
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/wfmgen/fields/">Read it on the documentation site</a>.
+</p>
+
 Every place wfmgen takes a run of bits takes it the same way: as one
 **Field**, a short piece of text such as `0x1ACFFC1D` or `pn:1023:10`. The
 command line's `--data`, `--fill`, `--sync`, `--acq-code` and `--data-code`, a scene's

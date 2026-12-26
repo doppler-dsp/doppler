@@ -102,12 +102,13 @@ The target `A` resolves from the constructor in this order:
     own floor), else
 1. a deep `120` dB default for a general DUT.
 
-!!! note "This is the *window* sidelobe formula, not the FIR one"
-
-    `doppler.measure` uses the Kaiser **window** design formula above.
-    `doppler.resample.kaiser_beta()` uses the Kaiser **FIR-filter** formula
-    (`0.1102(A−8.7)`), where `A` is a filter stopband ripple — about 13 dB lower
-    than a window's own peak sidelobe at the same β. Do not cross the two.
+> [!NOTE]
+> **This is the *window* sidelobe formula, not the FIR one.**
+>
+> `doppler.measure` uses the Kaiser **window** design formula above.
+> `doppler.resample.kaiser_beta()` uses the Kaiser **FIR-filter** formula
+> (`0.1102(A−8.7)`), where `A` is a filter stopband ripple — about 13 dB lower
+> than a window's own peak sidelobe at the same β. Do not cross the two.
 
 ______________________________________________________________________
 
@@ -127,13 +128,14 @@ $c_g = \sum_i w_i$, so a coherent tone reads its true power at the peak.
 metrics (SNR, SINAD, THD) are independent of this reference, only the absolute
 `*_dbfs` levels depend on the real/complex distinction.
 
-!!! note "dBFS calibration"
-
-    A lobe-integrated tone captures the full main-lobe energy, which the window
-    ENBW and zero-pad density inflate by $cal = (n_\text{fft}/n)\cdot\text{ENBW}$ relative
-    to the true tone power. The absolute `*_dbfs` levels divide by `cal` so a
-    full-scale tone reads 0 dBFS; the ratio metrics use the raw lobe powers,
-    where `cal` cancels.
+> [!NOTE]
+> **dBFS calibration.**
+>
+> A lobe-integrated tone captures the full main-lobe energy, which the window
+> ENBW and zero-pad density inflate by $cal = (n_\text{fft}/n)\cdot\text{ENBW}$ relative
+> to the true tone power. The absolute `*_dbfs` levels divide by `cal` so a
+> full-scale tone reads 0 dBFS; the ratio metrics use the raw lobe powers,
+> where `cal` cancels.
 
 ### Harmonic enumeration
 
@@ -226,12 +228,13 @@ self-describing:
 | `floor_uncert_db`   | noise-floor standard error $\approx 4.34/\sqrt{n_\text{noise}}$      |
 | `amp_uncert_db`     | residual amplitude error after lobe integration (window-dependent)   |
 
-!!! warning "Zero-padding interpolates, it does not resolve"
-
-    `rbw_hz` is derived from the **un-padded** length `n`. Zero-padding lowers
-    `bin_hz` (a finer interpolation grid, smoother plots, better sub-bin
-    frequency estimates) but does **not** improve the resolution bandwidth.
-    Both are surfaced so the two are never confused.
+> [!WARNING]
+> **Zero-padding interpolates, it does not resolve.**
+>
+> `rbw_hz` is derived from the **un-padded** length `n`. Zero-padding lowers
+> `bin_hz` (a finer interpolation grid, smoother plots, better sub-bin
+> frequency estimates) but does **not** improve the resolution bandwidth.
+> Both are surfaced so the two are never confused.
 
 ### Sizing the capture
 

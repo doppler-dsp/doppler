@@ -4,6 +4,11 @@ description: "fixed-point Q15 halfband 2:1 decimator for interleaved IQ int16."
 
 # HalfbandDecimatorQ15 — Fixed-Point Halfband Decimator
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/hbdecim_q15/">Read it on the documentation site</a>.
+</p>
+
 ![](../assets/hbdecim_q15_demo.png)
 
 ## What you're seeing

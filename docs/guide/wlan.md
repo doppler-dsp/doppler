@@ -4,6 +4,11 @@ description: "IEEE 802.11 non-HT OFDM builders: a rate, the minimal MAC with its
 
 # 802.11 non-HT OFDM (`wlan`)
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/wlan/">Read it on the documentation site</a>.
+</p>
+
 [`doppler.wlan`][doppler.wlan] is the 802.11 half of OFDM. The
 [modulator](../design/ofdm.md) turns constellation points and a layout into
 samples and names no standard; `wlan` turns an 802.11 rate and a PSDU into the

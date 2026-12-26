@@ -4,6 +4,11 @@ description: "PSDMF residual-carrier estimation against an RRC-shaped BPSK strea
 
 # CarrierAcquisition: RRC Pulse Shaping
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/carrier-acq-rrc/">Read it on the documentation site</a>.
+</p>
+
 ![Measured spectrum vs. matched RRC template, and estimate error at two Es/N0 points](../assets/carrier_acq_rrc_demo.png)
 
 [`CarrierAcquisition`][doppler.acquire.CarrierAcquisition] is a PSDMF (power-spectral-density

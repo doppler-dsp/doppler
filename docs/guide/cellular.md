@@ -4,6 +4,11 @@ description: "LTE and NR downlink radio frames from a standard and a size, with 
 
 # LTE and NR downlink carriers
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/cellular/">Read it on the documentation site</a>.
+</p>
+
 `Downlink` builds a downlink carrier from its standard and its size. The
 reference signal and the primary sync signal sit at the elements and values
 TS 36.211 (LTE) or TS 38.211 (NR) gives them. The control region, PBCH and

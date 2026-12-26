@@ -4,6 +4,11 @@ description: "ten emitters on one Gold code, each on its own Doppler ramp and wi
 
 # Ccsds415Pool: ten emitters through six receivers
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/async-dsss-pool-scene/">Read it on the documentation site</a>.
+</p>
+
 ![Each emitter's Doppler on the air with the carrier of the receiver that holds it, how far each has moved since it arrived, and every receiver's symbol lock coloured by the emitter it holds](../assets/async_dsss_pool_scene.png)
 
 One [`dsss.Ccsds415Pool`][doppler.dsss.Ccsds415Pool] runs six receivers on one

@@ -21,25 +21,26 @@ for the full method/attribute reference see the
 [spectral][doppler.spectral] and [measure][doppler.measure] API
 pages.
 
-!!! tip "The 30-second version"
-
-    ```python
-    import numpy as np
-    from doppler.spectral import PSD
-    from doppler.measure import ToneMeasure
-
-    fs, n = 100e6, 1 << 14
-    x = np.cos(2 * np.pi * 10.017e6 * np.arange(8 * n) / fs).astype(np.float32)
-
-    # display spectrum: 8 averaged segments, two-sided DC-centred, in dBFS
-    w = PSD(n=n, fs=fs, window="kaiser", beta=12.0)
-    w.accumulate_real(x)
-    psd = w.psd_db()                       # averaged power spectrum, dB
-
-    # ADC/tone metrics from the *same* averaged-spectrum engine
-    r = ToneMeasure(n=n, fs=fs, dynamic_range_db=90.0).analyze(x)
-    r.enob, r.sfdr_dbc, r.fund_dbfs        # named ToneMetrics result
-    ```
+> [!TIP]
+> **The 30-second version.**
+>
+> ```python
+> import numpy as np
+> from doppler.spectral import PSD
+> from doppler.measure import ToneMeasure
+>
+> fs, n = 100e6, 1 << 14
+> x = np.cos(2 * np.pi * 10.017e6 * np.arange(8 * n) / fs).astype(np.float32)
+>
+> # display spectrum: 8 averaged segments, two-sided DC-centred, in dBFS
+> w = PSD(n=n, fs=fs, window="kaiser", beta=12.0)
+> w.accumulate_real(x)
+> psd = w.psd_db()                       # averaged power spectrum, dB
+>
+> # ADC/tone metrics from the *same* averaged-spectrum engine
+> r = ToneMeasure(n=n, fs=fs, dynamic_range_db=90.0).analyze(x)
+> r.enob, r.sfdr_dbc, r.fund_dbfs        # named ToneMetrics result
+> ```
 
 ______________________________________________________________________
 
@@ -144,13 +145,14 @@ from doppler.spectral import find_peaks_f32
 peaks = find_peaks_f32(w.psd_db(), n_peaks=5, min_db=-60.0)
 ```
 
-!!! note "dB getters vs. linear accessors"
-
-    `psd_db`/`psd_dbhz`/`band_power`/… apply `full_scale` (they read in dBFS).
-    `power_onesided`/`power_twosided` return the **raw** coherent-gain-normalised
-    linear power — they ignore `full_scale`. The measurement analyzers consume
-    the linear accessors and apply their own references, which is why one `PSD`
-    engine serves both the display and the metrics.
+> [!NOTE]
+> **dB getters vs. linear accessors.**
+>
+> `psd_db`/`psd_dbhz`/`band_power`/… apply `full_scale` (they read in dBFS).
+> `power_onesided`/`power_twosided` return the **raw** coherent-gain-normalised
+> linear power — they ignore `full_scale`. The measurement analyzers consume
+> the linear accessors and apply their own references, which is why one `PSD`
+> engine serves both the display and the metrics.
 
 ______________________________________________________________________
 

@@ -9,33 +9,35 @@ composes, and what is still unknown about it. The modulator this page calls
 is [OFDM: a general modulator](ofdm.md), which owns the layout, its struct,
 its state and its proofs.*
 
-!!! note "Status"
+> [!NOTE]
+> **Status.**
+>
+> The 802.11 non-HT builders are built: `wlan` (C and Python) on the
+> general modulator `ofdm` gives the rate table, the minimal MAC, the
+> coding chain, the layout and the PPDU. wfmgen's `ofdm` type is built, with
+> `--wlan N` (section 5), except for its `standard`, `layout`, `mcs` and
+> `gi` fields. Not built: those, and the HT, VHT and HE flavors. "What exists, and what does not" in
+> section 4 says which blocks have a home today. Section 10 lists what
+> is decided and what is open; sections 8 and 9 list what is not known.
 
-    The 802.11 non-HT builders are built: `wlan` (C and Python) on the
-    general modulator `ofdm` gives the rate table, the minimal MAC, the
-    coding chain, the layout and the PPDU. wfmgen's `ofdm` type is built, with
-    `--wlan N` (section 5), except for its `standard`, `layout`, `mcs` and
-    `gi` fields. Not built: those, and the HT, VHT and HE flavors. "What exists, and what does not" in
-    section 4 says which blocks have a home today. Section 10 lists what
-    is decided and what is open; sections 8 and 9 list what is not known.
-
-!!! note "Where the conformance evidence lives"
-
-    Every clause, table and figure number below refers to IEEE Std
-    802.11-2024 unless it says otherwise. Section 9 lists each
-    standard-fixed number and says whether it is **checked against that
-    text**; the rest are unchecked, and a builder labels as unverified any
-    number section 9 does not mark checked.
-
-    Annex I.1's worked example (the 100-octet PSDU at 36 Mb/s, every stage)
-    was run downstream, outside this repository. Its recorded pass is
-    v0.84.0's, an earlier result for that one rate, on
-    [#3148](https://github.com/doppler-dsp/doppler/issues/3148).
-    A later release has a wider downstream record, whose results and
-    limits are in [section 7](#7-how-a-preset-is-proven).
-    This tree holds the Annex I example in no test, and matching IEEE
-    802.11 isn't certified for this commit. What its own tests hold is
-    listed in section 7.
+> [!NOTE]
+> **Where the conformance evidence lives.**
+>
+> Every clause, table and figure number below refers to IEEE Std
+> 802.11-2024 unless it says otherwise. Section 9 lists each
+> standard-fixed number and says whether it is **checked against that
+> text**; the rest are unchecked, and a builder labels as unverified any
+> number section 9 does not mark checked.
+>
+> Annex I.1's worked example (the 100-octet PSDU at 36 Mb/s, every stage)
+> was run downstream, outside this repository. Its recorded pass is
+> v0.84.0's, an earlier result for that one rate, on
+> [#3148](https://github.com/doppler-dsp/doppler/issues/3148).
+> A later release has a wider downstream record, whose results and
+> limits are in [section 7](#7-how-a-preset-is-proven).
+> This tree holds the Annex I example in no test, and matching IEEE
+> 802.11 isn't certified for this commit. What its own tests hold is
+> listed in section 7.
 
 wfmgen gains one waveform type, `ofdm`. It is a caller of the general OFDM
 modulator; the IEEE 802.11 OFDM PHYs are layouts that `wlan` builds for it.

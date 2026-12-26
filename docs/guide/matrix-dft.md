@@ -4,6 +4,11 @@ description: "Evaluate a few off-grid DFT bins of a small 2-D section directly, 
 
 # Matrix DFT
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/matrix-dft/">Read it on the documentation site</a>.
+</p>
+
 `MatrixDFT` evaluates an R x C block of DFT bins of a Ly x Lx section, directly,
 with no zero padding and no FFT. Its bin centres need not sit on the section's
 grid, so when you know roughly where a peak is you ask for bins around it and

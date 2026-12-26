@@ -4,6 +4,11 @@ description: "wideband IQ → CIC → narrowband slice; 101.5 dB measured alias 
 
 # CIC Decimation Filter
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/cic/">Read it on the documentation site</a>.
+</p>
+
 ![CIC decimation spectrum](../assets/cic_demo_spectrum.png)
 
 ## What you're seeing

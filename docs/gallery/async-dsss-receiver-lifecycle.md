@@ -4,6 +4,11 @@ description: "one packaged receiver through an emitter's life: searched, tracked
 
 # AsyncDsssReceiver: a signal's lifecycle
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/async-dsss-receiver-lifecycle/">Read it on the documentation site</a>.
+</p>
+
 ![State and symbol lock, the lock metric, and the carrier the receiver handed over and tracked, through noise, arrival, a fade, a departure and a return](../assets/async_dsss_receiver_lifecycle.png)
 
 One [`dsss.Ccsds415Receiver`][doppler.dsss.Ccsds415Receiver], which is

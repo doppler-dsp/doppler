@@ -61,17 +61,18 @@ as wide as `64 − N·log2(R)` bits and no wider:
 `DP_CIC_R_MAX` is where the widest word is still wider than 16 bits: one
 doubling further it is 16 exactly.
 
-!!! note "Every intermediate overflow is harmless, and that is not luck"
-
-    All arithmetic is unsigned, so wrapping is defined: C99 6.2.5p9 reduces
-    an unsigned result modulo 2⁶⁴, for a 64-bit type as for any other. The
-    integrator/comb pair is exactly invertible under modular arithmetic:
-    every overflow in an integrator cancels in the corresponding comb,
-    **provided the true result fits in 64 bits**, and the word is sized so
-    that it does, with nothing over. So the pipeline needs no saturation,
-    no range checks and no floating point. The only saturation in the block
-    is at the encoder, and it is a signal-level bound, not an arithmetic
-    guard.
+> [!NOTE]
+> **Every intermediate overflow is harmless, and that is not luck.**
+>
+> All arithmetic is unsigned, so wrapping is defined: C99 6.2.5p9 reduces
+> an unsigned result modulo 2⁶⁴, for a 64-bit type as for any other. The
+> integrator/comb pair is exactly invertible under modular arithmetic:
+> every overflow in an integrator cancels in the corresponding comb,
+> **provided the true result fits in 64 bits**, and the word is sized so
+> that it does, with nothing over. So the pipeline needs no saturation,
+> no range checks and no floating point. The only saturation in the block
+> is at the encoder, and it is a signal-level bound, not an arithmetic
+> guard.
 
 ______________________________________________________________________
 

@@ -4,6 +4,11 @@ description: "coherent integration, 2-D template matching, streaming CFAR, with 
 
 # Correlation and Detection
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/corr/">Read it on the documentation site</a>.
+</p>
+
 ![Correlator demo: maps and detectors](../assets/corr_demo.png)
 
 ## What you're seeing

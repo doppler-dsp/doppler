@@ -136,12 +136,13 @@ sub.close()
 print(clock.samples, clock.underruns, clock.max_lateness)
 ```
 
-!!! note "Every wire type decodes on both faces"
-
-    A `doppler.stream` subscriber decodes each type `StreamSink` can emit —
-    `cf32` (the default), `cf64`, `ci8`, `ci16`, `ci32` — the same set a C
-    `dp_sub_*` subscriber reads. The note that stood here described a
-    Python-side decode gap that had already been closed.
+> [!NOTE]
+> **Every wire type decodes on both faces.**
+>
+> A `doppler.stream` subscriber decodes each type `StreamSink` can emit —
+> `cf32` (the default), `cf64`, `ci8`, `ci16`, `ci32` — the same set a C
+> `dp_sub_*` subscriber reads. The note that stood here described a
+> Python-side decode gap that had already been closed.
 
 ## Reproduce
 

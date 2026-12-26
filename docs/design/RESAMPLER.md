@@ -34,25 +34,26 @@ Idea 1 below is a tried, shipped, and retired approach, not an untried one.
 - **Emit first, then load when the accumulator fails to advance:**
     `u(k) <= u(k-1)`, not a carry-out
 
-!!! warning "The load test is `<=`, and that is the whole `r == 1` story"
-
-    A step of one full period per tick is `2^32`, which **is zero** in the
-    phase word — so at `r == 1` the accumulator never moves, a carry-out
-    never fires, and a `<` test loads nothing. Equality is what decodes "a
-    full period elapsed": one input loads per output, one arm is used
-    forever, and `r == 1` falls out of the general rule as a single all-pass
-    filter rather than needing a `memcpy` special case.
-
-    Thirty-two bits are *sufficient* precisely because of this. `u(k) <= u(k-1)` is an exact integer comparison, so nothing is lost at the
-    boundary and widening the accumulator would be avoiding the rule instead
-    of using it.
-
-    The ordering matters as much as the test. Nothing enters an
-    interpolator's delay line without a load request: a tick emits, the
-    accumulator fails to advance, and only *then* is an input consumed.
-    Pushing on entry is an unrequested load and shows up as exactly one
-    sample of group-delay difference between the block and per-sample entry
-    points.
+> [!WARNING]
+> **The load test is `<=`, and that is the whole `r == 1` story.**
+>
+> A step of one full period per tick is `2^32`, which **is zero** in the
+> phase word — so at `r == 1` the accumulator never moves, a carry-out
+> never fires, and a `<` test loads nothing. Equality is what decodes "a
+> full period elapsed": one input loads per output, one arm is used
+> forever, and `r == 1` falls out of the general rule as a single all-pass
+> filter rather than needing a `memcpy` special case.
+>
+> Thirty-two bits are *sufficient* precisely because of this. `u(k) <= u(k-1)` is an exact integer comparison, so nothing is lost at the
+> boundary and widening the accumulator would be avoiding the rule instead
+> of using it.
+>
+> The ordering matters as much as the test. Nothing enters an
+> interpolator's delay line without a load request: a tick emits, the
+> accumulator fails to advance, and only *then* is an input consumed.
+> Pushing on entry is an unrequested load and shows up as exactly one
+> sample of group-delay difference between the block and per-sample entry
+> points.
 
 ```
                                   ┌────────────────────────────┐

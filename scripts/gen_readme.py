@@ -2,9 +2,8 @@
 """Generate README.md's body from docs/index.md.
 
 docs/index.md and README.md deliberately show the identical landing
-content, but render on two different engines -- mkdocs-material
-admonitions (``!!! tip``) on the docs site, GitHub's native alert syntax
-(``> [!TIP]``) on GitHub -- so the two pages can never be byte-identical.
+content, but a relative link in one is relative to ``docs/`` and in the
+other to the repo root, so the two can never be byte-identical.
 Keeping them in sync by hand rotted repeatedly (a live tagline edit, a
 missing `git clone` step, a stale quickstart link -- and later a
 Performance/Licensing drift in exactly the sections the first,
@@ -24,12 +23,7 @@ and a site-relative target (``install/docker/``) becomes the absolute site
 URL, since on GitHub it would resolve against the repo. Only the wordmark
 above stays hand-owned in each file (its sizing genuinely differs).
 
-Rewrites applied:
-    - any mkdocs ``!!! type ["Title"]`` admonition, with its 4-space
-      indented body (prose, code fences, whatever), becomes GitHub's
-      native ``> [!TYPE]`` blockquote alert -- a custom title (when it
-      differs from the type name) is kept as a bold first line, since
-      GitHub alerts have no separate title slot.
+Rewrite applied:
     - a relative link to another docs page (``quickstart.md``,
       ``install/c.md#anchor``) is rewritten to ``docs/...`` so it
       resolves from the repo root, where README.md lives -- docs/index.md
@@ -65,40 +59,6 @@ SITE = "https://doppler-dsp.github.io/doppler/"
 # A badge's href that is not already absolute: a site-relative page.
 BADGE_REL_HREF_RE = re.compile(r'href="(?!https?://|#)([^"]+)"')
 
-# !!! type ["Title"]  -- the type is a bare word; the title, if present,
-# must be double-quoted (mkdocs/pymdownx requires this for a multi-word
-# title -- an unquoted title silently fails to parse as an admonition at
-# all, a real bug this caught once already).
-ADMONITION_HEADER_RE = re.compile(r'^!!! (\w+)(?:\s+"([^"]*)")?\s*$')
-
-# GitHub's alert syntax supports exactly these five types (case-sensitive
-# marker, any case in practice but GitHub's own docs use upper). Map each
-# mkdocs-material admonition type doppler might plausibly use onto the
-# closest GitHub equivalent; anything unmapped is a hard error (below)
-# rather than a silent guess.
-GITHUB_ALERT_TYPES = {
-    "note": "NOTE",
-    "info": "NOTE",
-    "abstract": "NOTE",
-    "summary": "NOTE",
-    "tldr": "NOTE",
-    "question": "NOTE",
-    "tip": "TIP",
-    "hint": "TIP",
-    "success": "TIP",
-    "check": "TIP",
-    "done": "TIP",
-    "important": "IMPORTANT",
-    "warning": "WARNING",
-    "caution": "WARNING",
-    "attention": "WARNING",
-    "danger": "CAUTION",
-    "error": "CAUTION",
-    "failure": "CAUTION",
-    "fail": "CAUTION",
-    "bug": "CAUTION",
-}
-
 # A markdown link whose target isn't a full URL, an in-page anchor, or
 # already docs/-prefixed -- e.g. [Quick Start](quickstart.md) or
 # [C Library](install/c.md#install-from-a-release-tarball). The
@@ -124,81 +84,11 @@ def extract_section() -> str:
     return section.lstrip("\n")
 
 
-def _rewrite_admonitions(section: str) -> str:
-    """Replace every mkdocs ``!!! type "Title"`` block (header + blank
-    line + 4-space-indented body, however long) with GitHub's native
-    ``> [!TYPE]`` blockquote alert."""
-    lines = section.split("\n")
-    out: list[str] = []
-    i = 0
-    n_found = 0
-    while i < len(lines):
-        m = ADMONITION_HEADER_RE.match(lines[i])
-        if not m:
-            out.append(lines[i])
-            i += 1
-            continue
-
-        kind, title = m.group(1), m.group(2)
-        github_type = GITHUB_ALERT_TYPES.get(kind.lower())
-        if github_type is None:
-            raise SystemExit(
-                f"gen_readme: unmapped admonition type "
-                f"'{kind}' in docs/index.md's synced region -- "
-                f"add it to GITHUB_ALERT_TYPES (closest GitHub alert: "
-                f"NOTE/TIP/IMPORTANT/WARNING/CAUTION)."
-            )
-
-        j = i + 1
-        if j < len(lines) and lines[j] == "":
-            j += 1
-        body: list[str] = []
-        while j < len(lines) and (
-            lines[j] == "" or lines[j].startswith("    ")
-        ):
-            body.append(lines[j][4:] if lines[j] else "")
-            j += 1
-        while body and body[-1] == "":
-            body.pop()
-        if not body:
-            raise SystemExit(
-                f"gen_readme: '!!! {kind}' at docs/index.md "
-                f"line {i + 1} (within the synced region) has no 4-space "
-                f"indented body -- nothing to rewrite."
-            )
-
-        out.append(f"> [!{github_type}]")
-        default_title = kind.capitalize()
-        if title and title != default_title:
-            out.append(f"> **{title}**")
-            out.append(">")
-        for body_line in body:
-            out.append(f"> {body_line}" if body_line else ">")
-        # The body-consuming loop above swallows every blank line up to
-        # the next real content (it treats blank-or-indented as "still
-        # inside the admonition"), so put exactly one back -- otherwise
-        # the blockquote runs straight into whatever follows with no
-        # separator.
-        out.append("")
-        i = j
-        n_found += 1
-
-    if n_found == 0:
-        raise SystemExit(
-            "gen_readme: found no '!!!' admonition to rewrite "
-            "in docs/index.md's synced region -- did it lose its "
-            "last one? (harmless if intentional -- delete this check if so)"
-        )
-    return "\n".join(out)
-
-
 def rewrite_for_readme(section: str) -> str:
-    rewritten = _rewrite_admonitions(section)
-
     def link_sub(m: re.Match[str]) -> str:
         return f"[{m.group(1)}](docs/{m.group(2)})"
 
-    return LINK_RE.sub(link_sub, rewritten)
+    return LINK_RE.sub(link_sub, section)
 
 
 def render_readme_block(section: str) -> str:

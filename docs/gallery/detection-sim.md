@@ -4,6 +4,11 @@ description: "30,000-trial validation of the Marcum Q curves."
 
 # Monte Carlo vs Marcum Q Theory
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/detection-sim/">Read it on the documentation site</a>.
+</p>
+
 ![Monte Carlo vs theory](../assets/detection_sim.png)
 
 ## What you're seeing

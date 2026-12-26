@@ -1,5 +1,10 @@
 # Ring Buffers
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/ring-buffers/">Read it on the documentation site</a>.
+</p>
+
 Lock-free SPSC (single-producer, single-consumer) ring buffers backed by a
 virtual-memory double-mapping, so the consumer always sees a contiguous
 window across the wrap boundary.

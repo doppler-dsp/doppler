@@ -1,22 +1,23 @@
 # wfmgen — User API: Surface, Target & Decisions
 
-!!! warning "Historical decision record — not the current API reference"
-
-    This page captures the design decisions behind the 0.11.0 API cleanup
-    (the `wfm` umbrella rename, the `Synth` unification, one-CLI) and the
-    0.23.0 ranged-numeric-fields addendum. Both shipped and both sections
-    below are accurate **as history**, but the "Current surface" tables
-    are a snapshot from those releases — the surface has grown
-    substantially in the many releases since (more waveform types,
-    DSSS-burst flags, pulse shaping, and more) without this page being
-    kept in sync. **For the current CLI/Python API, see the
-    [Waveform Generator guide](../../guide/wfmgen/index.md)** — actively
-    maintained, and where `wfmgen --help`/the `.pyi` stubs are the ground
-    truth if anything here and the guide ever disagree.
-
-    Decisions marked **decided** are ratified; **proposed** awaited
-    sign-off (all since resolved one way or the other, per the sections
-    below).
+> [!WARNING]
+> **Historical decision record — not the current API reference.**
+>
+> This page captures the design decisions behind the 0.11.0 API cleanup
+> (the `wfm` umbrella rename, the `Synth` unification, one-CLI) and the
+> 0.23.0 ranged-numeric-fields addendum. Both shipped and both sections
+> below are accurate **as history**, but the "Current surface" tables
+> are a snapshot from those releases — the surface has grown
+> substantially in the many releases since (more waveform types,
+> DSSS-burst flags, pulse shaping, and more) without this page being
+> kept in sync. **For the current CLI/Python API, see the
+> [Waveform Generator guide](../../guide/wfmgen/index.md)** — actively
+> maintained, and where `wfmgen --help`/the `.pyi` stubs are the ground
+> truth if anything here and the guide ever disagree.
+>
+> Decisions marked **decided** are ratified; **proposed** awaited
+> sign-off (all since resolved one way or the other, per the sections
+> below).
 
 ## The model
 
@@ -78,14 +79,15 @@ in time. No `+`/`-` operators.
 
 ## Current surface (baseline)
 
-!!! info "This is the 0.11.0 baseline, not today's surface"
-
-    See the banner at the top of the page — this table (and the "Target
-    surface" one below it) is what motivated the decisions, not a living
-    reference. One known-stale entry: `sigmf_meta` (row below) no longer
-    exists as a standalone function — it's the generated
-    `Composer.to_sigmf()` method (see
-    [Output guide](../../guide/wfm-io/writing.md)).
+> [!NOTE]
+> **This is the 0.11.0 baseline, not today's surface.**
+>
+> See the banner at the top of the page — this table (and the "Target
+> surface" one below it) is what motivated the decisions, not a living
+> reference. One known-stale entry: `sigmf_meta` (row below) no longer
+> exists as a standalone function — it's the generated
+> `Composer.to_sigmf()` method (see
+> [Output guide](../../guide/wfm-io/writing.md)).
 
 ### A · CLI flags (`wavegen`/`wfmgen`)
 

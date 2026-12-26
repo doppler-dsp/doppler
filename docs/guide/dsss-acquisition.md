@@ -23,72 +23,74 @@ The engine sizes its own search grid — the coherent depth and the threshold
 (and, on the continuous search, the non-coherent looks) — from the [detection theory](detection.md) and streams
 detections. You never pick a bin count or a threshold.
 
-!!! note "Two framings, one engine"
-
-    The burst search (this page) is for exactly the case above — an
-    isolated, data-free run of repeated code (a preamble). For a
-    **continuous**, data-modulated signal instead — a beacon/telemetry
-    stream where the code repeats forever with async data riding on top
-    — build the continuous search instead,
-    `Correlator(chips, framing="continuous", ...)`; see
-    [Continuous, data-modulated signals](#continuous-data-modulated-signals-the-asynchronous-symbol-clock-case)
-    below. Both are flavors of one class over the same C engine and share
-    the same `push`/streaming/property surface — they differ only in how the
-    Doppler axis is searched and which construction parameters make sense.
-    The [Correlator guide](correlator.md) shows how the knobs pick a flavor.
+> [!NOTE]
+> **Two framings, one engine.**
+>
+> The burst search (this page) is for exactly the case above — an
+> isolated, data-free run of repeated code (a preamble). For a
+> **continuous**, data-modulated signal instead — a beacon/telemetry
+> stream where the code repeats forever with async data riding on top
+> — build the continuous search instead,
+> `Correlator(chips, framing="continuous", ...)`; see
+> [Continuous, data-modulated signals](#continuous-data-modulated-signals-the-asynchronous-symbol-clock-case)
+> below. Both are flavors of one class over the same C engine and share
+> the same `push`/streaming/property surface — they differ only in how the
+> Doppler axis is searched and which construction parameters make sense.
+> The [Correlator guide](correlator.md) shows how the knobs pick a flavor.
 
 This is the usage walk-through. For the matched-filter surface it builds on, see
 [2-D Acquisition](../gallery/detection2d.md) (the 2-D detector flavor); for
 what happens
 *after* acquisition, see the [DSSS BurstDespreader](dsss-receivers.md).
 
-!!! tip "The 30-second version"
-
-    ```python
-    import numpy as np
-    from doppler.cvt import bin_to_nrz
-    from doppler.correlation import Correlator
-    from doppler.wfm import PN, mls_poly
-
-    code = PN(poly=mls_poly(5), seed=1, length=5).generate(31)  # 31-chip PN
-
-    # The engine takes the preamble as its SAMPLES, one period. A PN code
-    # becomes one by the library's chip rule (bin_to_nrz: 0 -> +1, 1 -> -1),
-    # each chip held for the samples per chip -- here 4.
-    nrz = np.zeros(code.size, np.float32)
-    bin_to_nrz(code, nrz)
-    preamble = np.repeat(nrz, 4).astype(np.complex64)   # 124 samples
-
-    acq = Correlator(
-        preamble,              # one period of the preamble's samples
-        framing="burst",       # a burst search over a stream
-        reps=16,               # up to 16 coherent repetitions
-        sample_rate=1.023e6 * 4,  # Hz: chip_rate · samples/chip
-        cn0_dbhz=54,           # sensitivity (carrier-to-noise density, dB-Hz)
-        pfa=1e-3, pd=0.9,      # target false-alarm / detection rates
-    )
-    # The engine sized the grid: 4 Doppler bins of 8250 Hz, 124 code bins.
-    assert (acq.doppler_bins, acq.code_bins) == (4, 124)
-    assert round(acq.doppler_res_hz) == 8250
-    # Sizing is honest: pd_burst is the Pd of the whole BURST -- every dwell
-    # its preamble spans, at an alignment it does not choose -- AVERAGED over
-    # the straddle priors (random Doppler / code phase across the grid), not
-    # the on-grid best case.
-    assert acq.pd_burst >= acq.pd              # confirm it can meet the target
-
-    # demo capture: a real 31-chip DSSS burst in light noise, split into
-    # cf32 blocks (any block size works — the engine reframes internally).
-    capture = np.tile(preamble, 36) * 8.0
-    capture += (0.1 * (np.random.standard_normal(capture.size)
-                + 1j * np.random.standard_normal(capture.size))
-                ).astype(np.complex64)
-    iq_stream = np.array_split(capture, 8)
-
-    for chunk in iq_stream:                          # any cf32 block size
-        for h in acq.push(chunk):            # one record per hit
-            print(f"hit: Doppler bin {h['row']}, code phase {h['col']} "
-                  f"samples, C/N0≈{h['cn0_dbhz_est']:.1f} dB-Hz")
-    ```
+> [!TIP]
+> **The 30-second version.**
+>
+> ```python
+> import numpy as np
+> from doppler.cvt import bin_to_nrz
+> from doppler.correlation import Correlator
+> from doppler.wfm import PN, mls_poly
+>
+> code = PN(poly=mls_poly(5), seed=1, length=5).generate(31)  # 31-chip PN
+>
+> # The engine takes the preamble as its SAMPLES, one period. A PN code
+> # becomes one by the library's chip rule (bin_to_nrz: 0 -> +1, 1 -> -1),
+> # each chip held for the samples per chip -- here 4.
+> nrz = np.zeros(code.size, np.float32)
+> bin_to_nrz(code, nrz)
+> preamble = np.repeat(nrz, 4).astype(np.complex64)   # 124 samples
+>
+> acq = Correlator(
+>     preamble,              # one period of the preamble's samples
+>     framing="burst",       # a burst search over a stream
+>     reps=16,               # up to 16 coherent repetitions
+>     sample_rate=1.023e6 * 4,  # Hz: chip_rate · samples/chip
+>     cn0_dbhz=54,           # sensitivity (carrier-to-noise density, dB-Hz)
+>     pfa=1e-3, pd=0.9,      # target false-alarm / detection rates
+> )
+> # The engine sized the grid: 4 Doppler bins of 8250 Hz, 124 code bins.
+> assert (acq.doppler_bins, acq.code_bins) == (4, 124)
+> assert round(acq.doppler_res_hz) == 8250
+> # Sizing is honest: pd_burst is the Pd of the whole BURST -- every dwell
+> # its preamble spans, at an alignment it does not choose -- AVERAGED over
+> # the straddle priors (random Doppler / code phase across the grid), not
+> # the on-grid best case.
+> assert acq.pd_burst >= acq.pd              # confirm it can meet the target
+>
+> # demo capture: a real 31-chip DSSS burst in light noise, split into
+> # cf32 blocks (any block size works — the engine reframes internally).
+> capture = np.tile(preamble, 36) * 8.0
+> capture += (0.1 * (np.random.standard_normal(capture.size)
+>             + 1j * np.random.standard_normal(capture.size))
+>             ).astype(np.complex64)
+> iq_stream = np.array_split(capture, 8)
+>
+> for chunk in iq_stream:                          # any cf32 block size
+>     for h in acq.push(chunk):            # one record per hit
+>         print(f"hit: Doppler bin {h['row']}, code phase {h['col']} "
+>               f"samples, C/N0≈{h['cn0_dbhz_est']:.1f} dB-Hz")
+> ```
 
 ______________________________________________________________________
 
@@ -143,24 +145,25 @@ that below). Internally the fast-time correlation is the FFT-domain
 *before* that correlation. Because the engine ingests **raw** samples and does
 the slow-time FFT itself, you never pre-transform anything — just `push` IQ.
 
-!!! note "Doppler resolution and range (in Hz)"
-
-    Two independent quantities, both reported as read-only properties:
-
-    - **resolution** `doppler_res_hz = fs / (n · doppler_bins)` — set by how
-        many repetitions the engine integrates (deeper → finer bins); `n` is the
-        preamble's length in samples. (When the search is widened past the
-        span by window tiles, the depth `D` is chosen inside every tile,
-        `doppler_bins` counts tiles times `D`, and the resolution is
-        `fs / (n · D)`.)
-    - **span** `doppler_span_hz = ±fs / (2·n)` — the slow-time Nyquist, set by
-        the *repetition period* `n/fs` alone, independent of `doppler_bins`.
-
-    With a 31-chip code at 1.023 Mcps held 4 samples a chip (`n = 124`,
-    `fs = 4.092 MHz`) and `doppler_bins=8`: bins are ≈4125 Hz apart, spanning
-    ±16.5 kHz. To search *wider* than the native span, pass a wider
-    `doppler_uncertainty` (the engine tiles it) or sweep a coarse Doppler grid
-    in front — see [Widening the Doppler search](#widening-the-doppler-search).
+> [!NOTE]
+> **Doppler resolution and range (in Hz).**
+>
+> Two independent quantities, both reported as read-only properties:
+>
+> - **resolution** `doppler_res_hz = fs / (n · doppler_bins)` — set by how
+>     many repetitions the engine integrates (deeper → finer bins); `n` is the
+>     preamble's length in samples. (When the search is widened past the
+>     span by window tiles, the depth `D` is chosen inside every tile,
+>     `doppler_bins` counts tiles times `D`, and the resolution is
+>     `fs / (n · D)`.)
+> - **span** `doppler_span_hz = ±fs / (2·n)` — the slow-time Nyquist, set by
+>     the *repetition period* `n/fs` alone, independent of `doppler_bins`.
+>
+> With a 31-chip code at 1.023 Mcps held 4 samples a chip (`n = 124`,
+> `fs = 4.092 MHz`) and `doppler_bins=8`: bins are ≈4125 Hz apart, spanning
+> ±16.5 kHz. To search *wider* than the native span, pass a wider
+> `doppler_uncertainty` (the engine tiles it) or sweep a coarse Doppler grid
+> in front — see [Widening the Doppler search](#widening-the-doppler-search).
 
 ______________________________________________________________________
 
@@ -321,14 +324,15 @@ delay_chips = phase / 4                # code phase in samples ÷ samples/chip
 `reset()` drains the ring and the coherent accumulator (use it between
 independent captures).
 
-!!! note "Code phase tracks the stream offset"
-
-    The code phase is measured against the frame grid, which is anchored at sample
-    0\. Inserting `Δ` extra samples of lead-in (silence) before the burst shifts
-    every reported code phase by `Δ mod code_bins` samples (the column moves by
-    that times `lag_bins / code_bins`) — that offset *is* extra
-    propagation delay. Frame the same burst at a different stream position and the
-    Doppler bin is unchanged but the code phase rotates accordingly.
+> [!NOTE]
+> **Code phase tracks the stream offset.**
+>
+> The code phase is measured against the frame grid, which is anchored at sample
+> 0\. Inserting `Δ` extra samples of lead-in (silence) before the burst shifts
+> every reported code phase by `Δ mod code_bins` samples (the column moves by
+> that times `lag_bins / code_bins`) — that offset *is* extra
+> propagation delay. Frame the same burst at a different stream position and the
+> Doppler bin is unchanged but the code phase rotates accordingly.
 
 ______________________________________________________________________
 
@@ -428,15 +432,16 @@ repetitions. A longer preamble helps twice over: deeper dwells are possible, and
 every depth gets more dwells to detect in. A burst engine never adds
 non-coherent looks (`n_noncoh` stays 1), and there's no `max_noncoh` to raise.
 
-!!! warning "`reps` assumes a data-free coherent window"
-
-    Deeper coherent integration (a larger `reps`/`doppler_bins`) is only safe for
-    the classic **preamble** case this section describes — a data-free code
-    repeated back to back. Raising it on a **continuous, data-modulated**
-    signal doesn't just cost some gain, it can produce a deterministic
-    **mislock** onto the wrong Doppler bin. See
-    [Continuous, data-modulated signals](#continuous-data-modulated-signals-the-asynchronous-symbol-clock-case)
-    below before reaching for `reps` on that kind of signal.
+> [!WARNING]
+> **`reps` assumes a data-free coherent window.**
+>
+> Deeper coherent integration (a larger `reps`/`doppler_bins`) is only safe for
+> the classic **preamble** case this section describes — a data-free code
+> repeated back to back. Raising it on a **continuous, data-modulated**
+> signal doesn't just cost some gain, it can produce a deterministic
+> **mislock** onto the wrong Doppler bin. See
+> [Continuous, data-modulated signals](#continuous-data-modulated-signals-the-asynchronous-symbol-clock-case)
+> below before reaching for `reps` on that kind of signal.
 
 ### Narrowing the Doppler search
 
@@ -551,28 +556,29 @@ The one thing you give up is the classic non-coherent combining loss (roughly
 1–3 dB versus the same total energy combined ideally coherently, for small
 `N`) — a fair price for robustness on a continuous, data-modulated link.
 
-!!! info "`doppler_resolution` was removed, not left as a knob"
-
-    An earlier iteration of the continuous search had `doppler_resolution` (floor a
-    minimum Doppler-bin resolution), to serve a genuine, separate need —
-    handing a finer Doppler estimate to a downstream tracking loop — but it
-    worked by **forcing the coherent depth up**, exactly the mislock risk
-    this section describes. Confirmed directly on this
-    project's own continuous receiver: forcing `doppler_bins` up via
-    `doppler_resolution` to shrink a downstream carrier-loop's pull-in range
-    caused *frequent, gross* mislocks (the wrong Doppler bin winning
-    outright, not just reduced accuracy) — the data modulation's own
-    baseband spectrum, sampled at close to one sample per symbol, is
-    broadband enough to alias real energy across the *entire* Doppler-bin
-    axis once the coherent window spans more than a handful of symbols.
-    Rather than leave a foot-gun knob on the constructor with a "use with care"
-    caveat, it was removed entirely. The only coherent depth the continuous
-    search takes now is the one you declare safe (`code_only_epochs`),
-    and `doppler_rate` exists only to CAP it — it can lower the depth, never
-    raise it. A
-    finer Doppler estimate downstream is still a real need; it belongs to a
-    resolution mechanism that doesn't grow real coherent depth (zero-padding
-    the Doppler FFT, not yet shipped), not a parameter on this constructor.
+> [!NOTE]
+> **`doppler_resolution` was removed, not left as a knob.**
+>
+> An earlier iteration of the continuous search had `doppler_resolution` (floor a
+> minimum Doppler-bin resolution), to serve a genuine, separate need —
+> handing a finer Doppler estimate to a downstream tracking loop — but it
+> worked by **forcing the coherent depth up**, exactly the mislock risk
+> this section describes. Confirmed directly on this
+> project's own continuous receiver: forcing `doppler_bins` up via
+> `doppler_resolution` to shrink a downstream carrier-loop's pull-in range
+> caused *frequent, gross* mislocks (the wrong Doppler bin winning
+> outright, not just reduced accuracy) — the data modulation's own
+> baseband spectrum, sampled at close to one sample per symbol, is
+> broadband enough to alias real energy across the *entire* Doppler-bin
+> axis once the coherent window spans more than a handful of symbols.
+> Rather than leave a foot-gun knob on the constructor with a "use with care"
+> caveat, it was removed entirely. The only coherent depth the continuous
+> search takes now is the one you declare safe (`code_only_epochs`),
+> and `doppler_rate` exists only to CAP it — it can lower the depth, never
+> raise it. A
+> finer Doppler estimate downstream is still a real need; it belongs to a
+> resolution mechanism that doesn't grow real coherent depth (zero-padding
+> the Doppler FFT, not yet shipped), not a parameter on this constructor.
 
 ### When the burst search is still the right call
 
@@ -606,21 +612,22 @@ is internally pinned to `1`, so this collapses to `doppler_bins == 1` there;
 an out-of-range pin raises `ValueError` and leaves the engine at its prior
 grid.
 
-!!! warning "Pinning a large `doppler_bins` on the burst search bypasses the mislock protection too"
-
-    `configure_search_raw` is a direct pin — it doesn't know or care whether
-    your signal is continuous and data-modulated. Pinning a large
-    `doppler_bins` on the burst search reintroduces exactly the mislock risk
-    described in
-    [Continuous, data-modulated signals](#continuous-data-modulated-signals-the-asynchronous-symbol-clock-case)
-    above, with no honest Pd pricing to warn you. Only pin a coherent depth
-    beyond a handful of epochs when you know the window is genuinely
-    data-free (a preamble) for its whole span — on a continuous signal, pin
-    the continuous search's `n_noncoh` instead (its `doppler_bins` bound collapses to
-    `1`, so there's no coherent depth to accidentally pin up). Note that a pin
-    also drops window tiling back to one native window, so a pinned
-    continuous search no longer covers a `doppler_uncertainty` wider than the
-    span.
+> [!WARNING]
+> **Pinning a large `doppler_bins` on the burst search bypasses the mislock protection too.**
+>
+> `configure_search_raw` is a direct pin — it doesn't know or care whether
+> your signal is continuous and data-modulated. Pinning a large
+> `doppler_bins` on the burst search reintroduces exactly the mislock risk
+> described in
+> [Continuous, data-modulated signals](#continuous-data-modulated-signals-the-asynchronous-symbol-clock-case)
+> above, with no honest Pd pricing to warn you. Only pin a coherent depth
+> beyond a handful of epochs when you know the window is genuinely
+> data-free (a preamble) for its whole span — on a continuous signal, pin
+> the continuous search's `n_noncoh` instead (its `doppler_bins` bound collapses to
+> `1`, so there's no coherent depth to accidentally pin up). Note that a pin
+> also drops window tiling back to one native window, so a pinned
+> continuous search no longer covers a `doppler_uncertainty` wider than the
+> span.
 
 ______________________________________________________________________
 

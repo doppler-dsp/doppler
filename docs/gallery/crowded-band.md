@@ -4,6 +4,11 @@ description: "twenty RRC carriers in one segment, prepared in parallel across co
 
 # A Crowded Band — Many Signals, One Parallel `prepare`
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/crowded-band/">Read it on the documentation site</a>.
+</p>
+
 ![Twenty RRC carriers rendered from one Plan, and the same cache with every other carrier disabled](../assets/crowded_band_demo.png)
 
 Composing a waveform gets expensive exactly when a single segment carries

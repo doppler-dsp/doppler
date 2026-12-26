@@ -64,3 +64,9 @@
 .md-typeset table:not([class]) tr:hover td {
   background-color: var(--md-accent-fg-color--transparent);
 }
+
+/* The line at the top of a page whose code GitHub cannot show. It is for the
+   reader on GitHub, which ignores this class (scripts/check_github_view.py). */
+.github-only {
+  display: none;
+}

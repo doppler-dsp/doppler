@@ -4,6 +4,11 @@ description: "A carrier loop that carries a drifting frequency through a fade."
 
 # A Carrier Loop Through a Fade
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/state-filter-fade/">Read it on the documentation site</a>.
+</p>
+
 ![A coast through a fade](../assets/state_filter_fade_demo.png)
 
 A carrier drifts at 1.2 kHz/s and the signal goes away for half a second. The

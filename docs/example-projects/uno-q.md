@@ -2,6 +2,11 @@
 
 # uno-q — an RTL-SDR receive front end on a small ARM board
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/example-projects/uno-q/">Read it on the documentation site</a>.
+</p>
+
 ## Get the code
 
 The files are listed [at the bottom of this page](#the-files). The tabs there show the project on the development branch; this fetches the project's folder from the latest release, which can differ from them until the next release:

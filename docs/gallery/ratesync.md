@@ -4,6 +4,11 @@ description: "matched filtering and symbol timing in one dot product, at a non-i
 
 # Arbitrary-Rate Symbol Recovery
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/ratesync/">Read it on the documentation site</a>.
+</p>
+
 ![Arbitrary-rate matched filtering and timing recovery](../assets/ratesync_demo.png)
 
 [`track.RateSync`][doppler.track.RateSync] recovers symbols from a stream whose

@@ -43,6 +43,7 @@ def _repo(tmp: Path) -> Path:
     """One project with a README, a build file and a source."""
     _git(tmp, "init", "-q")
     (tmp / "pyproject.toml").write_text('version = "1.2.3"\n')
+    (tmp / "mkdocs.yml").write_text("site_url: https://x.org/d/\n")
     d = tmp / "example-projects" / "p"
     d.mkdir(parents=True)
     (d / "README.md").write_text(
@@ -71,6 +72,7 @@ def test_a_generated_page_includes_every_file_and_tells_how_to_get_it(
     assert '--8<-- "example-projects/p/CMakeLists.txt"' in page
     assert '--8<-- "example-projects/p/main.c"' in page
     assert "README.md" not in page.split("## The files")[1]
+    assert 'href="https://x.org/d/example-projects/p/"' in page
     assert "archive/refs/tags/v1.2.3.tar.gz" in page
     assert "doppler-1.2.3/example-projects/p" in page
     assert "tree/v1.2.3/example-projects/p" in page

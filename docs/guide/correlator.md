@@ -4,6 +4,11 @@ description: "one class, Correlator, for every FFT correlation: maps, delay-Dopp
 
 # The Correlator
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/correlator/">Read it on the documentation site</a>.
+</p>
+
 `doppler.correlation.Correlator` is the library's one FFT correlator. It
 compares what you received against a reference you know, at every lag at
 once, and tells you where the reference sits in the input and how strongly.

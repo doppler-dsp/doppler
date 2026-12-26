@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from doppler.tests._docs_snippet_common import iter_fences, read_page
+from doppler.tests._platform import skip_without_posix_shell
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
@@ -125,6 +126,7 @@ def test_a_fence_in_a_callout_is_read(tmp_path: Path) -> None:
 
 
 def test_the_walk_reads_a_fence_in_a_callout(tmp_path: Path) -> None:
+    skip_without_posix_shell("tests/install/fence.sh")
     p = tmp_path / "p.md"
     p.write_text(GOOD)
     out = subprocess.run(

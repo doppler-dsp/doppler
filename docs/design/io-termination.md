@@ -338,11 +338,23 @@ Consequences, both load-bearing:
 - An application installs its handler early — before opening transports,
     not after.
 
-Windows has a floor at the other end. Closing the console window, logging
-off and shutting down set the flag through `SIGTERM`, but the system ends the
-process as soon as its handlers return, so no wait gets to act on it.
-Ctrl+C and Ctrl+Break are the clean stops there: they are answered rather
-than passed on to the system, whose own answer is to end the process. Who
+Windows has a ceiling at the other end. Closing the console window, logging
+off and shutting down set the flag through `SIGTERM`, and the system ends the
+process when its handlers return, or after a time it sets itself. That time
+was 4,953 ms for a closed window, in 2 of 2 tries
+([#4134](https://github.com/doppler-dsp/doppler/issues/4134)); for logoff and
+shutdown it has not been measured. So the handler does not return: it gives
+the program all of that time.
+
+Nothing has to tell the handler that the program is done, because a program
+that returns from `main` ends without waiting for the handler's thread. The
+price falls on a program that arms `SIGTERM` and never looks at the flag: its
+window takes the full time to close. A wait notices within one slice, 100 ms,
+which leaves well over 4 s to finish a file. A wait or a flush with a longer
+limit of its own does not fit: `dp_stream_drain()`'s default is 5 s.
+
+Ctrl+C and Ctrl+Break have no such limit: they are answered rather than
+passed on to the system, whose own answer is to end the process. Who
 else still hears them is in `dp_interrupt_on_signal()`'s header.
 
 ______________________________________________________________________

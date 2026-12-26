@@ -201,6 +201,12 @@ static const struct
 static DWORD dp_win_armed;     /* CTRL_* events we currently answer to */
 static int   dp_win_installed; /* our handler is in the chain */
 
+/* A close, logoff or shutdown is under way, and the handler is in it until
+   the process ends. SetConsoleCtrlHandler() is not to be called from then
+   on: Windows does not say whether it waits for a running handler, and one
+   that did would hang the program in its last call, dp_restore_signal(). */
+static atomic_int dp_win_ending;
+
 static DWORD
 dp_win_events_for (int sig)
 {
@@ -231,18 +237,25 @@ dp_win_crt_listens (DWORD type)
  * cannot be asked about, so it is not reached unless the runtime listens
  * too: a missed notification, against a killed process and a lost capture.
  *
- * Close, logoff and shutdown always go on: the process ends whatever is
- * returned, so there is nothing to save by keeping them. */
+ * Close, logoff and shutdown never return (doppler#4134). Windows ends the
+ * process when its handlers do, or when its own time is up, so the time the
+ * program has to finish is the time spent here. It needs no call to say it
+ * has: a program that returns from main() ends without waiting for this
+ * thread. */
 static BOOL WINAPI
 dp_win_ctrl_handler (DWORD type)
 {
   if (type >= 32 || !(dp_win_armed & (1u << type)))
     return FALSE;
 
+  const int ends = type != CTRL_C_EVENT && type != CTRL_BREAK_EVENT;
+  if (ends)
+    atomic_store (&dp_win_ending, 1);
+
   dp_interrupt ();
 
-  if (type != CTRL_C_EVENT && type != CTRL_BREAK_EVENT)
-    return FALSE;
+  while (ends)
+    Sleep (INFINITE);
   return !dp_win_crt_listens (type);
 }
 
@@ -253,7 +266,7 @@ dp_interrupt_on_signal (int sig)
   if (!ev)
     return DP_ERR_INVALID;
 
-  if (!dp_win_installed)
+  if (!dp_win_installed && !atomic_load (&dp_win_ending))
     {
       if (!SetConsoleCtrlHandler (dp_win_ctrl_handler, TRUE))
         return DP_ERR_INVALID;
@@ -271,7 +284,7 @@ dp_restore_signal (int sig)
     return DP_ERR_INVALID;
 
   dp_win_armed &= ~ev;
-  if (!dp_win_armed && dp_win_installed)
+  if (!dp_win_armed && dp_win_installed && !atomic_load (&dp_win_ending))
     {
       SetConsoleCtrlHandler (dp_win_ctrl_handler, FALSE);
       dp_win_installed = 0;

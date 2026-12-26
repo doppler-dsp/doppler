@@ -42,10 +42,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from doppler.tests._platform import WINDOWS, ctrl_c, own_console
+from doppler.tests._platform import WINDOWS, close_window, ctrl_c, own_console
 from doppler.tests._repo import repo_root
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 REPO = repo_root(__file__)
@@ -136,10 +137,14 @@ def _wait_until(predicate, deadline_s: float, what: str) -> None:
     pytest.fail(f"wfmgen never {what} within {deadline_s}s")
 
 
-def _stop_cleanly(proc: subprocess.Popen[str], sink: list[str]) -> float:
-    """SIGINT `proc`, require exit 0, and return how long it took."""
+def _stop_cleanly(
+    proc: subprocess.Popen[str],
+    sink: list[str],
+    ask: Callable[[subprocess.Popen[str]], None] = _interrupt,
+) -> float:
+    """`ask` `proc` to stop, require exit 0, and return how long it took."""
     started = time.monotonic()
-    _interrupt(proc)
+    ask(proc)
     try:
         proc.wait(timeout=STOP_DEADLINE_S)
     except subprocess.TimeoutExpired:
@@ -158,8 +163,25 @@ def _stop_cleanly(proc: subprocess.Popen[str], sink: list[str]) -> float:
     return elapsed
 
 
+def _close_window(proc: subprocess.Popen[str]) -> None:
+    """The X button of the console window (doppler#4134)."""
+    close_window(proc.pid)
+
+
+@pytest.mark.parametrize(
+    "ask",
+    [
+        _interrupt,
+        pytest.param(
+            _close_window,
+            marks=pytest.mark.skipif(
+                not WINDOWS, reason="closes a Windows console window"
+            ),
+        ),
+    ],
+)
 def test_continuous_file_run_stops_and_leaves_a_readable_capture(
-    tmp_path: Path,
+    tmp_path: Path, ask: Callable[[subprocess.Popen[str]], None]
 ) -> None:
     """The file half: exit 0, and the capture is still valid."""
     _require_binary()
@@ -174,7 +196,7 @@ def test_continuous_file_run_stops_and_leaves_a_readable_capture(
             STARTUP_DEADLINE_S,
             "wrote any samples",
         )
-        elapsed = _stop_cleanly(proc, sink)
+        elapsed = _stop_cleanly(proc, sink, ask)
         assert elapsed < STOP_DEADLINE_S
     finally:
         if proc.poll() is None:

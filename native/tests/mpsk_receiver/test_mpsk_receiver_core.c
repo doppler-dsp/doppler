@@ -1033,6 +1033,25 @@ main (void)
     DP_CHECK (dp_tlm_probe_id (tlm, "rx.sym.q") >= 0);
     DP_CHECK (dp_tlm_probe_count (tlm) == 15);
 
+    /* A carrier loop that is off has no frequency to report: 13 probes, the
+       two frequencies absent and the phase error and its flag there.
+       Sabotage: both registered always -> 15, red. */
+    {
+      dp_tlm_t                 *t0 = dp_tlm_create (4096);
+      dp_mpsk_receiver_state_t *off
+          = RX (2, SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.0, 0.5, 0.0);
+      DP_REQUIRE (t0 != NULL && off != NULL);
+      DP_CHECK (dp_mpsk_receiver_set_telemetry (off, t0, "rx", 1) == DP_OK);
+      DP_CHECK (dp_tlm_probe_count (t0) == 13);
+      DP_CHECK (dp_tlm_probe_id (t0, "rx.car.freq") < 0);
+      DP_CHECK (dp_tlm_probe_id (t0, "rx.car.nco") < 0);
+      DP_CHECK (dp_tlm_probe_id (t0, "rx.car.e") >= 0);
+      DP_CHECK (dp_tlm_probe_id (t0, "rx.car.locked") >= 0);
+      DP_CHECK (dp_mpsk_receiver_steps (off, tx, 512, out, 80) > 0);
+      dp_mpsk_receiver_destroy (off);
+      dp_tlm_destroy (t0);
+    }
+
     size_t n_sym = dp_mpsk_receiver_steps (a, tx, 512, out, 80);
     DP_CHECK (n_sym > 0);
     dp_tlm_rec_t recs[2048];

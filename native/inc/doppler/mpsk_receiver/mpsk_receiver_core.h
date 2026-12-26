@@ -1008,8 +1008,10 @@ extern "C"
    * "<prefix>.agc.level_db" is what makes that possible.
    *
    * With @c agc = 0 at construction there is no AGC to attach and the two
-   * probes are simply absent (fourteen, not sixteen); this still returns
-   * DP_OK.
+   * probes are simply absent; this still returns DP_OK. With @c bn_carrier 0
+   * the carrier loop is off and has no frequency to report, so ".car.freq"
+   * and ".car.nco" are absent; ".car.e" and ".car.locked" still measure the
+   * symbols' phase.
    *
    * Setup path, never hot; the context is borrowed and must outlive the
    * attachment (SPSC rules in dp_tlm/dp_tlm_core.h).

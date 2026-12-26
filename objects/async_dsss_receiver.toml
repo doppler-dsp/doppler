@@ -540,14 +540,6 @@ name = "lock"
 type = "double"
 
 [[async_dsss_receiver.properties]]
-name = "norm_freq"
-type = "double"
-
-[[async_dsss_receiver.properties]]
-name = "nco_freq"
-type = "double"
-
-[[async_dsss_receiver.properties]]
 name = "locked"
 type = "int"
 

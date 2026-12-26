@@ -16,7 +16,7 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
     state : int
         DP_ASYNC_DSSS_RX_SEARCHING .. _LOST -- where it is.
     doppler_hz : float
-        Where the emitter is NOW: the whole carrier estimate, Hz -- loop 1's plus what loop 2 has taken up beyond it (the seed while refining, 0 while searching, frozen where it was when lost). Only as good as `locked`: with the carrier unlocked, loop 1 free-runs and this wanders.
+        Where the emitter is NOW: the carrier loop's estimate, Hz (the seed while refining, 0 while searching, frozen where it was when lost). Only as good as `locked`: with the carrier unlocked, the loop free-runs and this wanders.
     chip_phase : float
         Code phase, chips, at the sample after the last one fed: the live Dll's, carried over the partial period the chain holds; while refining, the seed's advanced by the clock dilation since (what the hand-over starts from), so a refining receiver's signal can be excluded too.
     code_rate : float
@@ -30,9 +30,9 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
     symbol_locked : int
         The symbol detector alone, on `lock_metric`: what the release and the coast act on, with `code_locked`.
     carrier_locked : int
-        The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), dp_carrier_nda_get_locked(). 0 in a coast, where it gets no new look.
+        The pre-despread carrier loop's lock detector (the NDA tracker), dp_carrier_nda_get_locked(). 0 in a coast, where it gets no new look.
     demod_carrier_locked : int
-        The demodulator's (loop 2's) carrier lock detector, dp_mpsk_receiver_get_locked(); 0 with no demodulator built.
+        The demodulator's carrier lock detector: the symbol lock by another name, its own carrier loop being off, dp_mpsk_receiver_get_locked(); 0 with no demodulator built.
     sync_locked : int
         The demodulator's timing (sync) lock detector, dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled too (dp_ratesync_settle_rule()). Only a symbol that differs from the one before shows the rate, so on a signal that repeats one symbol from the start this stays 0, and `locked` with it. 0 with no demodulator built. With `symbol_locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate window"). It is the slowest of the five: at the 415.1 point and 4 dB it comes up 408 ms after the hand-over (the median; the longest of 80 draws took 892 ms). When the signal goes it falls with the coast, about 45 ms on, though its detector alone would take about 260 ms: in a coast the loop runs on noise, and the rate has to settle again on the signal that returns. Read `locked` or `symbol_locked` for a loss: about 30 ms, at worst 47 and 59 ms of 160 measured.
     lock_metric : float
@@ -59,11 +59,10 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
 
     @property
     def doppler_hz(self) -> float:
-        """Where the emitter is NOW: the whole carrier estimate, Hz -- loop 1's
-        plus what loop 2 has taken up beyond it (the seed while refining, 0
-        while searching, frozen where it was when lost). Only as good as
-        `locked`: with the carrier unlocked, loop 1 free-runs and this
-        wanders.
+        """Where the emitter is NOW: the carrier loop's estimate, Hz (the seed
+        while refining, 0 while searching, frozen where it was when lost). Only
+        as good as `locked`: with the carrier unlocked, the loop free-runs and
+        this wanders.
         """
 
     @property
@@ -106,15 +105,16 @@ class ReceiverStatus(tuple[int, float, float, float, float, int, int, int, int, 
 
     @property
     def carrier_locked(self) -> int:
-        """The pre-despread carrier loop's lock detector (loop 1, the NDA
-        tracker), dp_carrier_nda_get_locked(). 0 in a coast, where it gets no
-        new look.
+        """The pre-despread carrier loop's lock detector (the NDA tracker),
+        dp_carrier_nda_get_locked(). 0 in a coast, where it gets no new
+        look.
         """
 
     @property
     def demod_carrier_locked(self) -> int:
-        """The demodulator's (loop 2's) carrier lock detector,
-        dp_mpsk_receiver_get_locked(); 0 with no demodulator built.
+        """The demodulator's carrier lock detector: the symbol lock by another
+        name, its own carrier loop being off, dp_mpsk_receiver_get_locked(); 0
+        with no demodulator built.
         """
 
     @property
@@ -192,7 +192,7 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
     state : int
         DP_ASYNC_DSSS_RX_SEARCHING .. _LOST -- where it is.
     doppler_hz : float
-        Where the emitter is NOW: the whole carrier estimate, Hz -- loop 1's plus what loop 2 has taken up beyond it (the seed while refining, 0 while searching, frozen where it was when lost). Only as good as `locked`: with the carrier unlocked, loop 1 free-runs and this wanders.
+        Where the emitter is NOW: the carrier loop's estimate, Hz (the seed while refining, 0 while searching, frozen where it was when lost). Only as good as `locked`: with the carrier unlocked, the loop free-runs and this wanders.
     chip_phase : float
         Code phase, chips, at the sample after the last one fed: the live Dll's, carried over the partial period the chain holds; while refining, the seed's advanced by the clock dilation since (what the hand-over starts from), so a refining receiver's signal can be excluded too.
     code_rate : float
@@ -206,9 +206,9 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
     symbol_locked : int
         The symbol detector alone, on `lock_metric`: what the release and the coast act on, with `code_locked`.
     carrier_locked : int
-        The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), dp_carrier_nda_get_locked(). 0 in a coast, where it gets no new look.
+        The pre-despread carrier loop's lock detector (the NDA tracker), dp_carrier_nda_get_locked(). 0 in a coast, where it gets no new look.
     demod_carrier_locked : int
-        The demodulator's (loop 2's) carrier lock detector, dp_mpsk_receiver_get_locked(); 0 with no demodulator built.
+        The demodulator's carrier lock detector: the symbol lock by another name, its own carrier loop being off, dp_mpsk_receiver_get_locked(); 0 with no demodulator built.
     sync_locked : int
         The demodulator's timing (sync) lock detector, dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled too (dp_ratesync_settle_rule()). Only a symbol that differs from the one before shows the rate, so on a signal that repeats one symbol from the start this stays 0, and `locked` with it. 0 with no demodulator built. With `symbol_locked`, `code_locked`, `carrier_locked` and `demod_carrier_locked`, the five flags the error-rate window opens on, each read as up only while `state` is tracking: the flags of a receiver searching or refining are not its link's (dp_ber_lock_all(); async-dsss-receiver.md, "The error-rate window"). It is the slowest of the five: at the 415.1 point and 4 dB it comes up 408 ms after the hand-over (the median; the longest of 80 draws took 892 ms). When the signal goes it falls with the coast, about 45 ms on, though its detector alone would take about 260 ms: in a coast the loop runs on noise, and the rate has to settle again on the signal that returns. Read `locked` or `symbol_locked` for a loss: about 30 ms, at worst 47 and 59 ms of 160 measured.
     lock_metric : float
@@ -235,11 +235,10 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
 
     @property
     def doppler_hz(self) -> float:
-        """Where the emitter is NOW: the whole carrier estimate, Hz -- loop 1's
-        plus what loop 2 has taken up beyond it (the seed while refining, 0
-        while searching, frozen where it was when lost). Only as good as
-        `locked`: with the carrier unlocked, loop 1 free-runs and this
-        wanders.
+        """Where the emitter is NOW: the carrier loop's estimate, Hz (the seed
+        while refining, 0 while searching, frozen where it was when lost). Only
+        as good as `locked`: with the carrier unlocked, the loop free-runs and
+        this wanders.
         """
 
     @property
@@ -282,15 +281,16 @@ class PoolReceiverStatus(tuple[int, float, float, float, float, int, int, int, i
 
     @property
     def carrier_locked(self) -> int:
-        """The pre-despread carrier loop's lock detector (loop 1, the NDA
-        tracker), dp_carrier_nda_get_locked(). 0 in a coast, where it gets no
-        new look.
+        """The pre-despread carrier loop's lock detector (the NDA tracker),
+        dp_carrier_nda_get_locked(). 0 in a coast, where it gets no new
+        look.
         """
 
     @property
     def demod_carrier_locked(self) -> int:
-        """The demodulator's (loop 2's) carrier lock detector,
-        dp_mpsk_receiver_get_locked(); 0 with no demodulator built.
+        """The demodulator's carrier lock detector: the symbol lock by another
+        name, its own carrier loop being off, dp_mpsk_receiver_get_locked(); 0
+        with no demodulator built.
         """
 
     @property
@@ -3155,9 +3155,8 @@ class AsyncDsssReceiver:
         other. While searching/refining it re-pins the grid used to build the
         next tracking chain; once tracking it rebuilds `dll`/`rc`/`rx` in
         place, allocating every replacement before adopting it, and re-seeds
-        the rebuilt chain from the whole carrier -- loop 1 plus loop 2's
-        integrator, the sum status() reports -- so a retune keeps the signal it
-        was tracking.
+        the rebuilt chain from the carrier status() reports, so a retune keeps
+        the signal it was tracking.
 
         The new grid is checked as create() checked the first, before anything
         is rebuilt, and refused with the receiver left on its prior grid: the
@@ -3346,10 +3345,11 @@ class AsyncDsssReceiver:
           symbol aid (dp_dll_set_steer_telemetry(): ".e", ".prop", ".integ",
           ".ctrl", ".aid"), the loop's own cadence;
         - "<prefix>.demod" -- the symbol-domain demodulator
-          (dp_mpsk_receiver_set_telemetry(): its lock, its carrier and timing
-          loops, the symbols, its AGC), once per recovered symbol (the AGC's
-          pair once per gain update), and the timing loop's two filter terms
-          beside them, ".demod.sync.prop" and ".demod.sync.integ"
+          (dp_mpsk_receiver_set_telemetry(): its lock, the symbols' phase error
+          ".demod.car.e" and its flag ".demod.car.locked", its timing loop, the
+          symbols, its AGC), once per recovered symbol (the AGC's pair once per
+          gain update), and the timing loop's two filter terms beside them,
+          ".demod.sync.prop" and ".demod.sync.integ"
           (dp_ratesync_loop_set_filter_telemetry());
         - "<prefix>.acq" -- the acquisition engine
           (dp_correlator_set_telemetry()), once per decided dwell;
@@ -3408,12 +3408,11 @@ class AsyncDsssReceiver:
           steps() call.
 
         The carrier and code loops report their filters two ways: ".car.freq"
-        and ".code.rate" (and the demodulator's ".demod.car.freq") are the
-        integrators, each loop's frequency memory, which a coast holds;
-        ".car.nco", ".code.nco" and ".demod.car.nco" are the complete commands
-        the NCOs run at, the proportional term (and the code loop's carrier
-        aid) included. ".demod.sync.rate" is the timing loop's output, and ".e"
-        is each discriminator's input to its filter.
+        and ".code.rate" are the integrators, each loop's frequency memory,
+        which a coast holds; ".car.nco" and ".code.nco" are the complete
+        commands the NCOs run at, the proportional term (and the code loop's
+        carrier aid) included. ".demod.sync.rate" is the timing loop's output,
+        and ".e" is each discriminator's input to its filter.
 
         The attachment is a REQUEST kept on the receiver: a seed restarts the
         loops it holds, attached as they are, and a new grid's loops
@@ -3835,21 +3834,6 @@ class AsyncDsssReceiver:
         """
 
     @property
-    def norm_freq(self) -> float:
-        """The post-despread carrier the MpskReceiver tracks: its centre plus
-        its loop's integrator, cycles/sample at its input rate (`sps *
-        symbol_rate`). Lags a Doppler ramp by the Type-II ramp error.
-        """
-
-    @property
-    def nco_freq(self) -> float:
-        """The MpskReceiver's carrier NCO command, its loop filter's whole
-        output, cycles/sample at its input rate (`sps * symbol_rate`). Its mean
-        tracks a Doppler ramp with no lag (unlike get_norm_freq()); its
-        variance is the carrier loop's stress.
-        """
-
-    @property
     def locked(self) -> int:
         """A guide to the reliability of the delivered symbols: tracking, with
         all five lock flags up (code, carrier, demodulator carrier, symbol, and
@@ -3882,22 +3866,23 @@ class AsyncDsssReceiver:
     @property
     def car_last_error(self) -> float:
         """The pre-despread carrier loop's last phase error (rad): the residual
-        carrier phase LOOP 1 (which de-rotates before the Dll) is not nulling,
-        as its loop filter takes it -- carrier_nda's discriminator divided by
-        its slope (dp_carrier_nda_loop_error()), so radians near lock. The
-        ".car.e" probe is the raw discriminator, twice this.
+        carrier phase the loop (which de-rotates before the Dll) is not
+        nulling, as its loop filter takes it -- carrier_nda's discriminator
+        divided by its slope (dp_carrier_nda_loop_error()), so radians near
+        lock. The ".car.e" probe is the raw discriminator, twice this.
         """
 
     @property
     def car_nco_freq(self) -> float:
-        """LOOP 1 (the pre-despread carrier loop) output = NCO frequency
-        command, cycles/sample of the front-end (chip_rate*spc) rate.
+        """The pre-despread carrier loop's output = NCO frequency command,
+        cycles/sample of the front-end (chip_rate*spc) rate.
         """
 
     @property
     def mpsk_last_error(self) -> float:
-        """MpskReceiver carrier phase discriminator (rad): the residual carrier
-        phase LOOP 2 (post-despread) is not nulling.
+        """The demodulator's carrier phase discriminator (rad): the phase left
+        on the last symbol, which the pre-despread loop did not remove. No loop
+        acts on it.
         """
 
     @property
@@ -3909,7 +3894,7 @@ class AsyncDsssReceiver:
 
     @property
     def settle_time(self) -> float:
-        """Symbols a track emits before its demodulator has settled: where a
+        """Symbols a track emits before its loops have settled: where a
         steady-state measurement of a track's symbols may start.
         """
 
@@ -4557,9 +4542,8 @@ class Ccsds415Receiver:
         other. While searching/refining it re-pins the grid used to build the
         next tracking chain; once tracking it rebuilds `dll`/`rc`/`rx` in
         place, allocating every replacement before adopting it, and re-seeds
-        the rebuilt chain from the whole carrier -- loop 1 plus loop 2's
-        integrator, the sum status() reports -- so a retune keeps the signal it
-        was tracking.
+        the rebuilt chain from the carrier status() reports, so a retune keeps
+        the signal it was tracking.
 
         The new grid is checked as create() checked the first, before anything
         is rebuilt, and refused with the receiver left on its prior grid: the
@@ -4748,10 +4732,11 @@ class Ccsds415Receiver:
           symbol aid (dp_dll_set_steer_telemetry(): ".e", ".prop", ".integ",
           ".ctrl", ".aid"), the loop's own cadence;
         - "<prefix>.demod" -- the symbol-domain demodulator
-          (dp_mpsk_receiver_set_telemetry(): its lock, its carrier and timing
-          loops, the symbols, its AGC), once per recovered symbol (the AGC's
-          pair once per gain update), and the timing loop's two filter terms
-          beside them, ".demod.sync.prop" and ".demod.sync.integ"
+          (dp_mpsk_receiver_set_telemetry(): its lock, the symbols' phase error
+          ".demod.car.e" and its flag ".demod.car.locked", its timing loop, the
+          symbols, its AGC), once per recovered symbol (the AGC's pair once per
+          gain update), and the timing loop's two filter terms beside them,
+          ".demod.sync.prop" and ".demod.sync.integ"
           (dp_ratesync_loop_set_filter_telemetry());
         - "<prefix>.acq" -- the acquisition engine
           (dp_correlator_set_telemetry()), once per decided dwell;
@@ -4810,12 +4795,11 @@ class Ccsds415Receiver:
           steps() call.
 
         The carrier and code loops report their filters two ways: ".car.freq"
-        and ".code.rate" (and the demodulator's ".demod.car.freq") are the
-        integrators, each loop's frequency memory, which a coast holds;
-        ".car.nco", ".code.nco" and ".demod.car.nco" are the complete commands
-        the NCOs run at, the proportional term (and the code loop's carrier
-        aid) included. ".demod.sync.rate" is the timing loop's output, and ".e"
-        is each discriminator's input to its filter.
+        and ".code.rate" are the integrators, each loop's frequency memory,
+        which a coast holds; ".car.nco" and ".code.nco" are the complete
+        commands the NCOs run at, the proportional term (and the code loop's
+        carrier aid) included. ".demod.sync.rate" is the timing loop's output,
+        and ".e" is each discriminator's input to its filter.
 
         The attachment is a REQUEST kept on the receiver: a seed restarts the
         loops it holds, attached as they are, and a new grid's loops
@@ -5237,21 +5221,6 @@ class Ccsds415Receiver:
         """
 
     @property
-    def norm_freq(self) -> float:
-        """The post-despread carrier the MpskReceiver tracks: its centre plus
-        its loop's integrator, cycles/sample at its input rate (`sps *
-        symbol_rate`). Lags a Doppler ramp by the Type-II ramp error.
-        """
-
-    @property
-    def nco_freq(self) -> float:
-        """The MpskReceiver's carrier NCO command, its loop filter's whole
-        output, cycles/sample at its input rate (`sps * symbol_rate`). Its mean
-        tracks a Doppler ramp with no lag (unlike get_norm_freq()); its
-        variance is the carrier loop's stress.
-        """
-
-    @property
     def locked(self) -> int:
         """A guide to the reliability of the delivered symbols: tracking, with
         all five lock flags up (code, carrier, demodulator carrier, symbol, and
@@ -5284,22 +5253,23 @@ class Ccsds415Receiver:
     @property
     def car_last_error(self) -> float:
         """The pre-despread carrier loop's last phase error (rad): the residual
-        carrier phase LOOP 1 (which de-rotates before the Dll) is not nulling,
-        as its loop filter takes it -- carrier_nda's discriminator divided by
-        its slope (dp_carrier_nda_loop_error()), so radians near lock. The
-        ".car.e" probe is the raw discriminator, twice this.
+        carrier phase the loop (which de-rotates before the Dll) is not
+        nulling, as its loop filter takes it -- carrier_nda's discriminator
+        divided by its slope (dp_carrier_nda_loop_error()), so radians near
+        lock. The ".car.e" probe is the raw discriminator, twice this.
         """
 
     @property
     def car_nco_freq(self) -> float:
-        """LOOP 1 (the pre-despread carrier loop) output = NCO frequency
-        command, cycles/sample of the front-end (chip_rate*spc) rate.
+        """The pre-despread carrier loop's output = NCO frequency command,
+        cycles/sample of the front-end (chip_rate*spc) rate.
         """
 
     @property
     def mpsk_last_error(self) -> float:
-        """MpskReceiver carrier phase discriminator (rad): the residual carrier
-        phase LOOP 2 (post-despread) is not nulling.
+        """The demodulator's carrier phase discriminator (rad): the phase left
+        on the last symbol, which the pre-despread loop did not remove. No loop
+        acts on it.
         """
 
     @property
@@ -5311,7 +5281,7 @@ class Ccsds415Receiver:
 
     @property
     def settle_time(self) -> float:
-        """Symbols a track emits before its demodulator has settled: where a
+        """Symbols a track emits before its loops have settled: where a
         steady-state measurement of a track's symbols may start.
         """
 

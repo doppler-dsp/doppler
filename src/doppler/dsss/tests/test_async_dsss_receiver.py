@@ -24,6 +24,7 @@ from doppler.dsss import (
 )
 from doppler.telemetry import Telemetry
 from doppler.tests._oom import linux_only, run_capped
+from doppler.track import MpskReceiver
 from doppler.track.tests._mpsk_rx_harness import detect_alignment
 from doppler.wfm import Gold
 
@@ -710,7 +711,7 @@ def test_telemetry_reports_every_loop_and_survives_a_reseed():
     outputs = (
         "rx.car.freq",
         "rx.code.rate",
-        "rx.demod.car.freq",
+        "rx.demod.car.e",
         "rx.demod.sync.rate",
     )
     assert set(outputs) <= set(tlm.probe_names)
@@ -784,8 +785,13 @@ def test_a_telemetry_attach_that_cannot_allocate_raises_memoryerror(
     ]
 
 
-def test_settle_time_is_the_demodulators():
-    # The demodulator's figure at the bandwidths the receiver builds it
-    # with (test_async_dsss_receiver_core.c), known before a sample is fed.
+def test_settle_time_is_the_carriers_and_the_timings():
+    # The loop ahead of the despreader, then the timing loop's 519 symbols
+    # (test_async_dsss_receiver_core.c measures the first), known before a
+    # sample is fed. The demodulator's own carrier loop is off.
     rx = _new_receiver(40.0)
-    assert rx.settle_time == pytest.approx(778.47, abs=0.01)
+    timing = MpskReceiver(
+        m=2, sps=8, m_out=4, bn_carrier=0.0, bn_timing=0.005
+    ).settle_time
+    assert timing == pytest.approx(519, abs=1)
+    assert rx.settle_time > timing + 10

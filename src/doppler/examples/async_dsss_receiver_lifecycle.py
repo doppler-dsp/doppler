@@ -409,9 +409,7 @@ def main(out_path: str = "async_dsss_receiver_lifecycle.png") -> None:
 
     t_ms = np.arange(len(rows["state"])) * PUSH_S * 1e3
     # The carrier loop's own view of the carrier: its command, in cycles a
-    # sample at the input rate, so times FS in Hz. The whole tracked carrier,
-    # status().doppler_hz, also adds what the demodulator's carrier loop has
-    # taken up beyond it.
+    # sample at the input rate, so times FS in Hz.
     car_at, car = series["rx.car.nco"]
     # The loop reports only while it runs: break the line where it stopped.
     gap = np.flatnonzero(np.diff(car_at) > 2 * PUSH) + 1

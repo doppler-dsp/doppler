@@ -344,11 +344,10 @@ Ccsds415ReceiverObj_seed (Ccsds415ReceiverObject *self, PyObject *args,
 
 static PyStructSequence_Field Ccsds415ReceiverObj_status_fields[] = {
   { "state", "DP_ASYNC_DSSS_RX_SEARCHING .. _LOST -- where it is." },
-  { "doppler_hz", "Where the emitter is NOW: the whole carrier estimate, Hz "
-                  "-- loop 1's plus what loop 2 has taken up beyond it (the "
-                  "seed while refining, 0 while searching, frozen where it "
-                  "was when lost). Only as good as `locked`: with the carrier "
-                  "unlocked, loop 1 free-runs and this wanders." },
+  { "doppler_hz", "Where the emitter is NOW: the carrier loop's estimate, Hz "
+                  "(the seed while refining, 0 while searching, frozen where "
+                  "it was when lost). Only as good as `locked`: with the "
+                  "carrier unlocked, the loop free-runs and this wanders." },
   { "chip_phase",
     "Code phase, chips, at the sample after the last one fed: the live Dll's, "
     "carried over the partial period the chain holds; while refining, the "
@@ -369,11 +368,12 @@ static PyStructSequence_Field Ccsds415ReceiverObj_status_fields[] = {
   { "symbol_locked", "The symbol detector alone, on `lock_metric`: what the "
                      "release and the coast act on, with `code_locked`." },
   { "carrier_locked",
-    "The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), "
+    "The pre-despread carrier loop's lock detector (the NDA tracker), "
     "dp_carrier_nda_get_locked(). 0 in a coast, where it gets no new look." },
   { "demod_carrier_locked",
-    "The demodulator's (loop 2's) carrier lock detector, "
-    "dp_mpsk_receiver_get_locked(); 0 with no demodulator built." },
+    "The demodulator's carrier lock detector: the symbol lock by another "
+    "name, its own carrier loop being off, dp_mpsk_receiver_get_locked(); 0 "
+    "with no demodulator built." },
   { "sync_locked",
     "The demodulator's timing (sync) lock detector, "
     "dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled too "
@@ -1368,30 +1368,6 @@ Ccsds415Receiver_getprop_lock (Ccsds415ReceiverObject *self,
   return PyFloat_FromDouble (dp_async_dsss_receiver_get_lock (self->handle));
 }
 static PyObject *
-Ccsds415Receiver_getprop_norm_freq (Ccsds415ReceiverObject *self,
-                                    void *Py_UNUSED (closure))
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
-      return NULL;
-    }
-  return PyFloat_FromDouble (
-      dp_async_dsss_receiver_get_norm_freq (self->handle));
-}
-static PyObject *
-Ccsds415Receiver_getprop_nco_freq (Ccsds415ReceiverObject *self,
-                                   void                   *Py_UNUSED (closure))
-{
-  if (!self->handle)
-    {
-      PyErr_SetString (PyExc_RuntimeError, "destroyed");
-      return NULL;
-    }
-  return PyFloat_FromDouble (
-      dp_async_dsss_receiver_get_nco_freq (self->handle));
-}
-static PyObject *
 Ccsds415Receiver_getprop_locked (Ccsds415ReceiverObject *self,
                                  void                   *Py_UNUSED (closure))
 {
@@ -1604,17 +1580,6 @@ static PyGetSetDef Ccsds415Receiver_getset[] = {
     "with: the EMA of its M-th-power lock signal, near 1 when locked and near "
     "0 on noise.\n",
     NULL },
-  { "norm_freq", (getter)Ccsds415Receiver_getprop_norm_freq, NULL,
-    "The post-despread carrier the MpskReceiver tracks: its centre plus its "
-    "loop's integrator, cycles/sample at its input rate (`sps * "
-    "symbol_rate`). Lags a Doppler ramp by the Type-II ramp error.\n",
-    NULL },
-  { "nco_freq", (getter)Ccsds415Receiver_getprop_nco_freq, NULL,
-    "The MpskReceiver's carrier NCO command, its loop filter's whole output, "
-    "cycles/sample at its input rate (`sps * symbol_rate`). Its mean tracks a "
-    "Doppler ramp with no lag (unlike get_norm_freq()); its variance is the "
-    "carrier loop's stress.\n",
-    NULL },
   { "locked", (getter)Ccsds415Receiver_getprop_locked, NULL,
     "A guide to the reliability of the delivered symbols: tracking, with all "
     "five lock flags up (code, carrier, demodulator carrier, symbol, and "
@@ -1639,18 +1604,19 @@ static PyGetSetDef Ccsds415Receiver_getset[] = {
     NULL },
   { "car_last_error", (getter)Ccsds415Receiver_getprop_car_last_error, NULL,
     "The pre-despread carrier loop's last phase error (rad): the residual "
-    "carrier phase LOOP 1 (which de-rotates before the Dll) is not nulling, "
+    "carrier phase the loop (which de-rotates before the Dll) is not nulling, "
     "as its loop filter takes it -- carrier_nda's discriminator divided by "
     "its slope (dp_carrier_nda_loop_error()), so radians near lock. The "
     "\".car.e\" probe is the raw discriminator, twice this.\n",
     NULL },
   { "car_nco_freq", (getter)Ccsds415Receiver_getprop_car_nco_freq, NULL,
-    "LOOP 1 (the pre-despread carrier loop) output = NCO frequency command, "
+    "The pre-despread carrier loop's output = NCO frequency command, "
     "cycles/sample of the front-end (chip_rate*spc) rate.\n",
     NULL },
   { "mpsk_last_error", (getter)Ccsds415Receiver_getprop_mpsk_last_error, NULL,
-    "MpskReceiver carrier phase discriminator (rad): the residual carrier "
-    "phase LOOP 2 (post-despread) is not nulling.\n",
+    "The demodulator's carrier phase discriminator (rad): the phase left on "
+    "the last symbol, which the pre-despread loop did not remove. No loop "
+    "acts on it.\n",
     NULL },
   { "code_locked", (getter)Ccsds415Receiver_getprop_code_locked, NULL,
     "Binary code-lock flag from the live tracking Dll's own verify-counted "
@@ -1658,7 +1624,7 @@ static PyGetSetDef Ccsds415Receiver_getset[] = {
     "lock, de-chattered by up/down hysteresis.\n",
     NULL },
   { "settle_time", (getter)Ccsds415Receiver_getprop_settle_time, NULL,
-    "Symbols a track emits before its demodulator has settled: where a "
+    "Symbols a track emits before its loops have settled: where a "
     "steady-state measurement of a track's symbols may start.\n",
     NULL },
   { NULL, NULL, NULL, NULL, NULL }
@@ -2240,9 +2206,8 @@ static PyMethodDef Ccsds415ReceiverObj_methods[] = {
     "other. While searching/refining it re-pins the grid used to build the\n"
     "next tracking chain; once tracking it rebuilds `dll`/`rc`/`rx` in\n"
     "place, allocating every replacement before adopting it, and re-seeds\n"
-    "the rebuilt chain from the whole carrier -- loop 1 plus loop 2's\n"
-    "integrator, the sum status() reports -- so a retune keeps the signal it\n"
-    "was tracking.\n"
+    "the rebuilt chain from the carrier status() reports, so a retune keeps\n"
+    "the signal it was tracking.\n"
     "\n"
     "The new grid is checked as create() checked the first, before anything\n"
     "is rebuilt, and refused with the receiver left on its prior grid: the\n"
@@ -2439,10 +2404,12 @@ static PyMethodDef Ccsds415ReceiverObj_methods[] = {
     "\".integ\",\n"
     "  \".ctrl\", \".aid\"), the loop's own cadence;\n"
     "- \"<prefix>.demod\" -- the symbol-domain demodulator\n"
-    "  (dp_mpsk_receiver_set_telemetry(): its lock, its carrier and timing\n"
-    "  loops, the symbols, its AGC), once per recovered symbol (the AGC's\n"
-    "  pair once per gain update), and the timing loop's two filter terms\n"
-    "  beside them, \".demod.sync.prop\" and \".demod.sync.integ\"\n"
+    "  (dp_mpsk_receiver_set_telemetry(): its lock, the symbols' phase error\n"
+    "  \".demod.car.e\" and its flag \".demod.car.locked\", its timing loop, "
+    "the\n"
+    "  symbols, its AGC), once per recovered symbol (the AGC's pair once per\n"
+    "  gain update), and the timing loop's two filter terms beside them,\n"
+    "  \".demod.sync.prop\" and \".demod.sync.integ\"\n"
     "  (dp_ratesync_loop_set_filter_telemetry());\n"
     "- \"<prefix>.acq\" -- the acquisition engine\n"
     "  (dp_correlator_set_telemetry()), once per decided dwell;\n"
@@ -2507,14 +2474,12 @@ static PyMethodDef Ccsds415ReceiverObj_methods[] = {
     "  steps() call.\n"
     "\n"
     "The carrier and code loops report their filters two ways: \".car.freq\"\n"
-    "and \".code.rate\" (and the demodulator's \".demod.car.freq\") are the\n"
-    "integrators, each loop's frequency memory, which a coast holds;\n"
-    "\".car.nco\", \".code.nco\" and \".demod.car.nco\" are the complete "
-    "commands\n"
-    "the NCOs run at, the proportional term (and the code loop's carrier\n"
-    "aid) included. \".demod.sync.rate\" is the timing loop's output, and "
-    "\".e\"\n"
-    "is each discriminator's input to its filter.\n"
+    "and \".code.rate\" are the integrators, each loop's frequency memory,\n"
+    "which a coast holds; \".car.nco\" and \".code.nco\" are the complete\n"
+    "commands the NCOs run at, the proportional term (and the code loop's\n"
+    "carrier aid) included. \".demod.sync.rate\" is the timing loop's "
+    "output,\n"
+    "and \".e\" is each discriminator's input to its filter.\n"
     "\n"
     "The attachment is a REQUEST kept on the receiver: a seed restarts the\n"
     "loops it holds, attached as they are, and a new grid's loops\n"

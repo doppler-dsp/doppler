@@ -70,7 +70,7 @@ A draw settled in tracking with symbol lock held at the 415.1-B-1 point, then cu
 
 | carrier | Es/N0 | lock falls, gone for good | longest dropout held | back after 50 ms out | back after 200 ms out |
 |---|---|---|---|---|---|
-| 2.8 GHz | 10 dB | 28.8 ms | 26.8 ms | 56.2 ms | 62.2 ms |
+| 2.8 GHz | 10 dB | 28.8 ms | 27.0 ms | 56.2 ms | 88.3 ms |
 
 
 ### 2.4 False detections: noise alone
@@ -340,19 +340,19 @@ The 3.069 Mcps point's arrival, EVM, dropout and false-lock limits retired with 
 | PASS | [2.8 GHz, noise alone] the fine check passes 67 of 96,000 false seeds: not shown to exceed the 0.1% it is designed to (at most 0.089%, 95%; section 2.4) |
 | PASS | [2.8 GHz 4 dB] of 300 seeds on a real signal 0 are refused: not shown to exceed the 1% the fine hand-over is designed to miss (at most 1.26%, 95%; section 2.4 has the larger run) |
 | PASS | a receiver nobody set a count on searches on four threads, or on every core of a machine with fewer (#4037) |
-| PASS | [2.2 GHz 4 dB] the error rate is a result: settled, aligned, 3767 errors, and its EVM, M2M4 and theory cross-checks agree |
-| PASS | [2.2 GHz 4 dB] the error rate is not below the BPSK bound (the upper limit of its interval, 2.17e-02 on data symbols, reaches 1.25e-02) |
-| PASS | [2.2 GHz 4 dB] on data symbols the receiver is within 1 dB of the BPSK bound: 0.82 dB, at most 0.90 dB at 99% confidence |
+| PASS | [2.2 GHz 4 dB] the error rate is a result: settled, aligned, 3735 errors, and its EVM, M2M4 and theory cross-checks agree |
+| PASS | [2.2 GHz 4 dB] the error rate is not below the BPSK bound (the upper limit of its interval, 2.15e-02 on data symbols, reaches 1.25e-02) |
+| PASS | [2.2 GHz 4 dB] on data symbols the receiver is within 1 dB of the BPSK bound: 0.81 dB, at most 0.89 dB at 99% confidence |
 | PASS | [2.2 GHz 4 dB] no burst slipped: each ends aligned as it started (a link works only with no slip and its end in sync, the owner's rule) |
 | PASS | [2.2 GHz 4 dB] every one of 14 bursts is handed over inside the carrier loop's reliable pull-in, 31 Hz, and none fails to settle |
-| PASS | [2.8 GHz 4 dB] the error rate is a result: settled, aligned, 3910 errors, and its EVM, M2M4 and theory cross-checks agree |
-| PASS | [2.8 GHz 4 dB] the error rate is not below the BPSK bound (the upper limit of its interval, 2.19e-02 on data symbols, reaches 1.25e-02) |
-| PASS | [2.8 GHz 4 dB] on data symbols the receiver is within 1 dB of the BPSK bound: 0.84 dB, at most 0.92 dB at 99% confidence |
+| PASS | [2.8 GHz 4 dB] the error rate is a result: settled, aligned, 3888 errors, and its EVM, M2M4 and theory cross-checks agree |
+| PASS | [2.8 GHz 4 dB] the error rate is not below the BPSK bound (the upper limit of its interval, 2.18e-02 on data symbols, reaches 1.25e-02) |
+| PASS | [2.8 GHz 4 dB] on data symbols the receiver is within 1 dB of the BPSK bound: 0.83 dB, at most 0.91 dB at 99% confidence |
 | PASS | [2.8 GHz 4 dB] no burst slipped: each ends aligned as it started (a link works only with no slip and its end in sync, the owner's rule) |
 | PASS | [2.8 GHz 4 dB] every one of 14 bursts is handed over inside the carrier loop's reliable pull-in, 30 Hz, and none fails to settle |
-| PASS | [2.8 GHz 7 dB] the error rate is a result: settled, aligned, 259 errors, and its EVM, M2M4 and theory cross-checks agree |
-| PASS | [2.8 GHz 7 dB] the error rate is not below the BPSK bound (the upper limit of its interval, 2.40e-03 on data symbols, reaches 7.73e-04) |
-| PASS | [2.8 GHz 7 dB] on data symbols the loss is not shown to pass 1 dB: 0.84 dB (0.67 to 1.00) on 215 errors |
+| PASS | [2.8 GHz 7 dB] the error rate is a result: settled, aligned, 254 errors, and its EVM, M2M4 and theory cross-checks agree |
+| PASS | [2.8 GHz 7 dB] the error rate is not below the BPSK bound (the upper limit of its interval, 2.34e-03 on data symbols, reaches 7.73e-04) |
+| PASS | [2.8 GHz 7 dB] on data symbols the loss is not shown to pass 1 dB: 0.81 dB (0.64 to 0.98) on 209 errors |
 | PASS | [2.8 GHz 7 dB] no burst slipped: each ends aligned as it started (a link works only with no slip and its end in sync, the owner's rule) |
 | PASS | [2.8 GHz 7 dB] every one of 10 bursts is handed over inside the carrier loop's reliable pull-in, 30 Hz, and none fails to settle |
 | PASS | [2.2 GHz 4 dB] 500 of 500 one-second dropouts come back, at least 99% at 95% confidence |

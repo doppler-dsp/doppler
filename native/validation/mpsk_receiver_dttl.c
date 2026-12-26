@@ -17,8 +17,10 @@
  *     proportion, turned to the starting phase, in complex white noise at
  *     Es/N0. No carrier offset: the pre-despread loop ahead of this one in
  *     the async receiver leaves a phase and no steady rate.
- *   - **Receiver.** dp__mpsk_receiver_create_ted() as AsyncDsssReceiver
- *     builds it: sps 8, the carrier and timing bandwidths its header names.
+ *   - **Receiver.** dp__mpsk_receiver_create_ted() at AsyncDsssReceiver's
+ *     sps 8 and timing bandwidth, with its own carrier loop on at BN_CARRIER.
+ *     AsyncDsssReceiver turns that loop off (doppler#982), its symbols coming
+ *     on the axis already; here they start at any phase, so it has to be on.
  *     The `both` rows set the timing loop's detector to the DTTL on both
  *     rails after the create, which is the receiver before #3598.
  *   - **Strobe error.** dp__mpsk_receiver_steps_at() gives each symbol's
@@ -133,7 +135,8 @@
 #include <string.h>
 
 #define SPS 8
-#define NSYM 6000 /* two seconds at 3,000 symbols a second */
+#define BN_CARRIER 0.01 /* the demodulator's own loop, a symbol */
+#define NSYM 6000       /* two seconds at 3,000 symbols a second */
 #define HOLD 200
 #define CENTERED 0.2
 
@@ -308,10 +311,10 @@ run_frames (const float _Complex *x, double tau, uint32_t seed, long first,
 {
   dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
       2, SPS, 0, DP_MPSK_RX_PULSE_IANDD, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
-      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
-      DP_ASYNC_DSSS_RX_DEMOD_ZETA, DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING,
-      DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, DP_MPSK_RX_NUM_PHASES, 1,
-      DP_MPSK_RX_AGC_BW_RATIO, DP_RATESYNC_TED_DTTL);
+      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, BN_CARRIER, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
+      DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH,
+      0.0, 0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO,
+      DP_RATESYNC_TED_DTTL);
   if (!rx)
     abort ();
   rx->l.timing.ted = lp->ted;
@@ -562,10 +565,9 @@ settle_rx (double bn)
 {
   dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
       2, SPS, 0, DP_MPSK_RX_PULSE_IANDD, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
-      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
-      DP_ASYNC_DSSS_RX_DEMOD_ZETA, bn, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0,
-      0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO,
-      DP_RATESYNC_TED_DTTL);
+      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, BN_CARRIER, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
+      bn, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, DP_MPSK_RX_NUM_PHASES, 1,
+      DP_MPSK_RX_AGC_BW_RATIO, DP_RATESYNC_TED_DTTL);
   if (!rx)
     abort ();
   rx->l.timing.ted = DP_RATESYNC_TED_DTTL_INPHASE;
@@ -673,10 +675,10 @@ noise_passes (int pulse, uint32_t seed, long want, long *old)
 {
   dp_mpsk_receiver_state_t *rx = dp__mpsk_receiver_create_ted (
       2, SPS, 0, pulse, DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA,
-      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
-      DP_ASYNC_DSSS_RX_DEMOD_ZETA, DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING,
-      DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, 0, DP_MPSK_RX_NUM_PHASES, 1,
-      DP_MPSK_RX_AGC_BW_RATIO, DP_RATESYNC_TED_DTTL);
+      DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, BN_CARRIER, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
+      DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH,
+      0.0, 0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO,
+      DP_RATESYNC_TED_DTTL);
   if (!rx)
     abort ();
   uint64_t st  = run_state (seed);
@@ -894,8 +896,7 @@ main (int argc, char **argv)
                                      phases[p], es);
           for (int d = 0; d < 2; d++)
             {
-              const trial_t t
-                  = run (tau, teds[d], DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER);
+              const trial_t t = run (tau, teds[d], BN_CARRIER);
               never[d] += t.settled < 0;
               s[d][i] = t.settled < 0 ? NSYM : t.settled;
               slips[d] += t.slips;

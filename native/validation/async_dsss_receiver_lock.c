@@ -1862,8 +1862,9 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
                       - dp_s415_capture_loss_db (code, fc, DP_CCSDS_415_FS)
                       - DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB)
                          / 10.0);
-    const double    bn   = rx->rx->l.bn_carrier;
-    const double    var  = bn / gamma * (1 + 0.5 / gamma);
+    /* The phase on the symbols is the pre-despread carrier loop's. */
+    const double var = dp_async_dsss_receiver_carrier_phase_var (
+        rx->cn0_dbhz, rx->chip_rate, rx->code_len, rx->segments);
     const ot_rule_t rule = { .len  = (int)rx->sym_blk,
                              .n_up = (int)rx->sym_up,
                              .n_dn = (int)rx->sym_down,

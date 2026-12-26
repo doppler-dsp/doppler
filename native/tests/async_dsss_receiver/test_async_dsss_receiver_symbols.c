@@ -60,8 +60,6 @@ const jm_any_fn jm_bound_symbols_async_dsss_receiver[] = {
     (jm_any_fn)dp_async_dsss_receiver_get_chip_phase,
     (jm_any_fn)dp_async_dsss_receiver_get_code_rate,
     (jm_any_fn)dp_async_dsss_receiver_get_lock,
-    (jm_any_fn)dp_async_dsss_receiver_get_norm_freq,
-    (jm_any_fn)dp_async_dsss_receiver_get_nco_freq,
     (jm_any_fn)dp_async_dsss_receiver_get_locked,
     (jm_any_fn)dp_async_dsss_receiver_get_symbol_locked,
     (jm_any_fn)dp_async_dsss_receiver_get_code_locked,

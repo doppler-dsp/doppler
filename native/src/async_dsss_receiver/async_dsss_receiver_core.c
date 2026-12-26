@@ -249,19 +249,20 @@ adr_chip_in_band (double spc)
 }
 
 /* The symbol lock's block and counts at the design C/N0: the shortest block
- * whose misses, two in a row, keep false drops to the budget. A lost signal
+ * whose misses, two in a row, keep false drops to the budget. @p var is the
+ * phase variance on the symbols, the pre-despread carrier loop's: it is the
+ * only loop that turns them. A lost signal
  * is then reported within three blocks, the one it ends in being able to
  * pass. 0 when no block will do. */
 static int
-adr_size_sym_lock (double cn0_dbhz, double symbol_rate, double spc,
+adr_size_sym_lock (double cn0_dbhz, double symbol_rate, double spc, double var,
                    uint32_t *blk, uint32_t *up, uint32_t *down)
 {
   const double g
       = pow (10.0, (cn0_dbhz - DP_ASYNC_DSSS_RX_DEMOD_LOSS_DB) / 10.0)
         / symbol_rate * adr_chip_in_band (spc);
-  const double var = DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER / g * (1.0 + 0.5 / g);
   const double pfa = DP_ASYNC_DSSS_RX_SYM_LOCK_PFA;
-  if (!(isfinite (g) && g > 0.0))
+  if (!(isfinite (g) && g > 0.0 && isfinite (var) && var > 0.0))
     return 0;
   /* Two misses in a row: the run DP_ASYNC_DSSS_RX_SYM_LOCK_RUNS was counted
      for. The looks in the span depend on the length; it settles at once. */
@@ -814,14 +815,11 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, size_t segments,
   dp_RateConverter_state_t *rc
       = dp_xnn (dp_RateConverter_create (target_rate / partial_rate, 0));
 
-  /* MpskReceiver's own carrier loop is seeded at 0, NOT doppler_hz_est
-   * again -- same reasoning as dsss_receiver_core.c's own
-   * dsss_rx_build_chain(): the pre-despread carrier loop below already removes
-   * the FULL physical Doppler, so only a small residual should reach
-   * MpskReceiver. Re-seeding it with the full doppler_hz_est (evaluated at
-   * target_rate=sps*symbol_rate, a much smaller rate than the front end)
-   * double-counts and can alias past Nyquist at large offsets, far
-   * outside MpskReceiver's own carrier_nda pull-in range. */
+  /* MpskReceiver's own carrier loop is off (bandwidth 0, frequency 0): the
+     pre-despread loop has taken the carrier out, phase included, and leaves
+     BPSK on the real axis, where the demodulator decides. A second loop would
+     track the same phase again and add its own noise (doppler#982). Its lock
+     detector still runs: it is the symbol lock. */
   /* DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING: 0.005 was chosen with Gardner
      (dsss_receiver_core.c's own dsss_rx_build_chain). What the in-phase
      DTTL does at it over the 415.1-B-1 frame is measured by
@@ -834,14 +832,13 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, size_t segments,
      from create, no handover
      (async-dsss-receiver-measurements.md D9 §3): this loop runs after the
      despread, behind the pre-despread carrier loop, so its decisions are
-     good from its first symbols. m = 8 never reaches here: create()
-     refuses it, since DTTL's per-rail sign is not the 8PSK decision. */
+     good from its first symbols. */
   dp_mpsk_receiver_state_t *rx = dp_xnn (dp__mpsk_receiver_create_ted (
       s->m, (double)sps, (size_t)n, DP_MPSK_RX_PULSE_IANDD,
-      DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA, DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN,
-      DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
-      DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH,
-      0.0, s->differential, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO,
+      DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA, DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN, 0.0,
+      DP_ASYNC_DSSS_RX_DEMOD_ZETA, DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING,
+      DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH, 0.0, s->differential,
+      DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO,
       DP_RATESYNC_TED_DTTL));
   /* The block test is of cos(2 phi), so BPSK's, the one order create()
      takes. */
@@ -1671,7 +1668,7 @@ adr_process_refine (dp_async_dsss_receiver_state_t *s, const float _Complex *x,
  * coherent sum the look-back picked, dp_dll_get_window_sum()): the M = 2
  * error removes the data with no sign decision, and the window does not
  * span a data transition. It runs PRE-despread, so despreading stays coherent:
- * the "unfreeze and track loop 1" step of coarse -> freeze -> refine -> track.
+ * the "unfreeze and track" step of coarse -> freeze -> refine -> track.
  * The Dll's emitted partials are the despread symbol stream this object
  * hands to RateConverter/MpskReceiver; they go to dll_out (capacity
  * max_out), and the count is returned. */
@@ -2270,8 +2267,10 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   uint32_t sym_blk, sym_up, sym_down;
   if (!(isfinite (car_gamma) && car_gamma > 0.0)
       || !dp_loop_filter_params_ok (car_bn, 0.707, 1.0) || car_blk == 0u
-      || !adr_size_sym_lock (cn0_dbhz, symbol_rate, spc, &sym_blk, &sym_up,
-                             &sym_down))
+      || !adr_size_sym_lock (cn0_dbhz, symbol_rate, spc,
+                             dp_async_dsss_receiver_carrier_phase_var (
+                                 cn0_dbhz, chip_rate, code_len, segments),
+                             &sym_blk, &sym_up, &sym_down))
     return NULL;
 
   dp_async_dsss_receiver_state_t *obj = dp_xcalloc (1, sizeof (*obj));
@@ -3747,18 +3746,15 @@ dp_async_dsss_receiver_configure_lock_raw (
                              alpha, n_up, n_down);
 }
 
-/* The whole carrier the live chain holds, Hz: loop 1's (the pre-despread
- * carrier loop, in cycles per front-end sample) plus what loop 2 -- the
- * post-despread MpskReceiver, at sps * symbol_rate -- has taken up beyond
- * it, its loop-filter integrator. status() reports it and
- * configure_chain_raw() re-seeds a rebuilt chain from it (doppler#1261,
- * #2414): one sum, so the two cannot disagree. */
+/* The carrier the live chain holds, Hz: the pre-despread carrier loop's, the
+ * one carrier tracker there is. status() reports it and configure_chain_raw()
+ * re-seeds a rebuilt chain from it (doppler#1261, #2414), so the two cannot
+ * disagree. */
 static double
 adr_tracked_doppler_hz (const dp_async_dsss_receiver_state_t *s)
 {
-  return dp_carrier_nda_get_norm_freq (&s->car) * s->chip_rate * (double)s->spc
-         + dp_mpsk_receiver_get_norm_freq (s->rx)
-               * ((double)s->sps * s->symbol_rate);
+  return dp_carrier_nda_get_norm_freq (&s->car) * s->chip_rate
+         * (double)s->spc;
 }
 
 int
@@ -3778,12 +3774,10 @@ dp_async_dsss_receiver_configure_chain_raw (
                               state->symbol_rate, segments, sps, state->spc))
     return -1;
 
-  /* Read before the rebuild, while sps is still the old grid's: the sum
-     is loop 1 PLUS loop 2. Loop 2's residual alone (what this read before
-     #2414) dropped loop 1's carrier, so a receiver tracking +2.4 kHz was
-     rebuilt near 0 Hz and lost the signal. The phase is the stream's next
-     sample's, not the Dll's: the rebuild drops the samples the old chain
-     carried, so the new chain's first sample is the stream's next (#3063). */
+  /* Read before the rebuild: the carrier the loop holds (#2414). The phase is
+     the stream's next sample's, not the Dll's: the rebuild drops the samples
+     the old chain carried, so the new chain's first sample is the stream's
+     next (#3063). */
   double chip_phase     = adr_live_chip_phase (state);
   double doppler_hz_now = adr_tracked_doppler_hz (state);
 
@@ -3814,11 +3808,9 @@ dp_async_dsss_receiver_status_t
 dp_async_dsss_receiver_status (const dp_async_dsss_receiver_state_t *s)
 {
   /* Where the emitter is NOW. Once tracking (and held where it was in
-   * lost) the estimate is the WHOLE carrier: loop 1's, in cycles per
-   * front-end sample, plus what loop 2 -- the post-despread MpskReceiver
-   * loop, at sps * symbol_rate -- has taken up beyond it, its loop-filter
-   * integrator, the same sum configure_chain_raw() re-seeds a rebuilt
-   * chain from (doppler#1261). While refining it is the seed, the
+   * lost) the estimate is the carrier loop's, the one
+   * configure_chain_raw() re-seeds a rebuilt chain from (doppler#1261).
+   * While refining it is the seed, the
    * frequency the refine's LO was set to; searching has no emitter. */
   double fs = s->chip_rate * (double)s->spc;
   double doppler_hz;
@@ -3917,19 +3909,6 @@ dp_async_dsss_receiver_get_lock (const dp_async_dsss_receiver_state_t *state)
 {
   return dp_mpsk_receiver_get_lock (state->rx);
 }
-double
-dp_async_dsss_receiver_get_norm_freq (
-    const dp_async_dsss_receiver_state_t *state)
-{
-  return dp_mpsk_receiver_get_norm_freq (state->rx);
-}
-
-double
-dp_async_dsss_receiver_get_nco_freq (
-    const dp_async_dsss_receiver_state_t *state)
-{
-  return dp_mpsk_receiver_get_nco_freq (state->rx);
-}
 
 int
 dp_async_dsss_receiver_get_locked (const dp_async_dsss_receiver_state_t *state)
@@ -4011,7 +3990,15 @@ double
 dp_async_dsss_receiver_get_settle_time (
     const dp_async_dsss_receiver_state_t *state)
 {
-  return dp_mpsk_receiver_get_settle_time (state->rx);
+  /* The carrier loop as adr_seed_track_chain() builds it, so the answer is
+     the same before the first hand-over as after it. */
+  dp_carrier_nda_state_t car;
+  adr_init_carrier (state, &car, 0.0, 1, 1);
+  const double fs = state->chip_rate * (double)state->spc;
+  return dp_carrier_nda_settle_time (
+             &car, DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY (state->segments))
+             / fs * state->symbol_rate
+         + dp_mpsk_receiver_get_settle_time (state->rx);
 }
 
 double

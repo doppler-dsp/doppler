@@ -467,9 +467,8 @@ _test_give_up_cap (void)
  * the loop and decodes under a real Doppler RAMP, the scenario the
  * reverted C-port attempt (FINISHING_PLAN.md's "C port attempt #1")
  * never got this far with. The carrier error is the code-period window's,
- * and loop 1 itself ends on the ramp's truth (loop 2 would carry the
- * decode alone at this Es/N0). Sabotage: a code-period error of 0 -> loop
- * 1 ends 52 Hz off, red. */
+ * and the loop ends on the ramp's truth. Sabotage: a code-period error of
+ * 0 -> it ends 52 Hz off, red. */
 static int
 _test_spec_ramp_decode (void)
 {
@@ -1314,9 +1313,9 @@ _test_telemetry_follows_the_loops (void)
      views of each (the integrator, ".freq"/".rate", and the whole command,
      ".nco"), and so is the receiver's own symbol-lock decision. */
   const char *outputs[]
-      = { "rx.car.freq", "rx.car.nco",        "rx.code.rate",
-          "rx.code.nco", "rx.demod.car.freq", "rx.demod.sync.rate",
-          "rx.sym.lock", "rx.sym.locked",     "rx.sym.num",
+      = { "rx.car.freq", "rx.car.nco",     "rx.code.rate",
+          "rx.code.nco", "rx.demod.car.e", "rx.demod.sync.rate",
+          "rx.sym.lock", "rx.sym.locked",  "rx.sym.num",
           "rx.sym.den" };
   enum
   {
@@ -1324,6 +1323,9 @@ _test_telemetry_follows_the_loops (void)
   };
   for (size_t i = 0; i < N_OUT; i++)
     DP_CHECK_MSG (_tlm_emitted (t, outputs[i]) == 0, outputs[i]);
+  /* The demodulator's carrier loop is off: no frequency of its own. */
+  DP_CHECK (dp_tlm_probe_id (t, "rx.demod.car.freq") < 0);
+  DP_CHECK (dp_tlm_probe_id (t, "rx.demod.car.nco") < 0);
   DP_CHECK (_tlm_emitted (t, "rx.acq.stat") == 0);
 
   /* Tracking: every loop's output is reporting. */
@@ -1718,19 +1720,6 @@ _test_lost_after_switch_off (void)
       DP_CHECK (rx != NULL);
       if (!rx)
         continue;
-      /* settle_time is the demodulator's, at the bandwidths this receiver
-         builds it with: the header's 778.5 symbols. Sabotaged by returning
-         half of it. */
-      DP_CHECK (
-          dp_async_dsss_receiver_get_settle_time (rx)
-          == dp_loop_filter_settle_time (DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING,
-                                         DP_ASYNC_DSSS_RX_DEMOD_ZETA,
-                                         DP_LOOP_FILTER_SETTLE_EPS)
-                 + dp_loop_filter_settle_time (
-                     DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER,
-                     DP_ASYNC_DSSS_RX_DEMOD_ZETA, DP_LOOP_FILTER_SETTLE_EPS));
-      DP_CHECK_NEAR (dp_async_dsss_receiver_get_settle_time (rx), 778.47,
-                     0.01);
       DP_CHECK (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, cn0) == DP_OK);
       float _Complex *syms;
       size_t          n_syms
@@ -2925,6 +2914,107 @@ _test_carrier_design_figures (void)
   return 0;
 }
 
+/* Symbols the pre-despread carrier loop takes to come within 2 % of a phase
+ * step for good, on a code-only signal with no noise. The step is small, so
+ * the detector stays on its line; the run without it is taken off. @p scale
+ * multiplies the loop's bandwidth. */
+static double
+_carrier_settles (const uint8_t *code, double fc, double scale)
+{
+  enum
+  {
+    AT  = 1500, /* periods before the step: the hand-over's own transient */
+    N   = 3000,
+    SPC = 2
+  };
+  const double step = 0.05;
+  double      *e[2];
+  double       sym = 0.0;
+  for (int r = 0; r < 2; r++)
+    {
+      e[r] = dp_xcalloc (N, sizeof *e[r]);
+      /* two samples a chip, which the generator can give */
+      dp_async_dsss_receiver_state_t *rx
+          = dp_s415_rx_at (code, fc, false, SPC * dp_ccsds_415_chip_rate (fc));
+      DP_REQUIRE (rx != NULL && rx->spc == SPC);
+      DP_REQUIRE (dp_async_dsss_receiver_seed (rx, 0.0, 0.0, 60.0) == DP_OK);
+      DP_REQUIRE (dp_carrier_nda_set_bn (&rx->car, scale * rx->bn_carrier)
+                  == DP_OK);
+      const double fs           = rx->chip_rate * (double)rx->spc;
+      sym                       = (double)rx->tsamps / fs * rx->symbol_rate;
+      dp_wfm_synth_state_t *syn = dp_dsss_cont_emitter (
+          code, DP_CCSDS_415_SF, SPC, fs, 0.0, rx->chip_rate / rx->symbol_rate,
+          1u, DP_WFM_DSSS_DATA_NONE, NULL, 0);
+      DP_REQUIRE (syn != NULL);
+      float _Complex *x = dp_xmalloc (rx->tsamps * sizeof *x);
+      float _Complex out[64];
+      for (int k = 0; k < N; k++)
+        {
+          dp_wfm_synth_steps (syn, x, rx->tsamps);
+          if (r && k >= AT)
+            for (size_t i = 0; i < rx->tsamps; i++)
+              x[i] *= (float)cos (step) + (float)sin (step) * I;
+          (void)dp_async_dsss_receiver_steps (rx, x, rx->tsamps, out, 64);
+          e[r][k] = dp_async_dsss_receiver_get_car_last_error (rx);
+        }
+      free (x);
+      dp_wfm_synth_destroy (syn);
+      dp_async_dsss_receiver_destroy (rx);
+    }
+  double top  = 0.0;
+  int    last = AT;
+  for (int k = AT; k < N; k++)
+    top = fmax (top, fabs (e[1][k] - e[0][k]));
+  for (int k = AT; k < N; k++)
+    if (fabs (e[1][k] - e[0][k]) > DP_LOOP_FILTER_SETTLE_EPS * top)
+      last = k;
+  free (e[0]);
+  free (e[1]);
+  DP_CHECK (last < N - 1);
+  return (last + 1 - AT) * sym;
+}
+
+/* settle_time is the pre-despread carrier loop's settling, measured here on
+ * the receiver, plus the timing loop's own figure; the demodulator's carrier
+ * loop is off and adds nothing, and the AGC, a fraction of the slowest loop,
+ * is where it was. The failing case is a carrier loop at half the bandwidth.
+ * Sabotaged by returning the demodulator's figure alone, and by turning its
+ * carrier loop back on at 0.01. */
+static int
+_test_settle_time_is_measured (void)
+{
+  uint8_t code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  const double fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  for (int f = 0; f < 2; f++)
+    {
+      dp_async_dsss_receiver_state_t *rx = dp_s415_rx (code, fcs[f], false);
+      DP_REQUIRE (rx != NULL);
+      const double all    = dp_async_dsss_receiver_get_settle_time (rx);
+      const double timing = dp_loop_filter_settle_time (
+          DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_ZETA,
+          DP_LOOP_FILTER_SETTLE_EPS);
+      const double car  = all - timing;
+      const double got  = _carrier_settles (code, fcs[f], 1.0);
+      const double slow = _carrier_settles (code, fcs[f], 0.5);
+      printf ("  settle time, %.1f GHz: %.0f symbols, the carrier's %.0f "
+              "(measured %.0f, %.0f at half the bandwidth)\n",
+              fcs[f] / 1e9, all, car, got, slow);
+      DP_CHECK_MSG (fabs (car / got - 1.0) < 0.02,
+                    "the carrier's part is what the loop takes");
+      DP_CHECK_MSG (fabs (car / slow - 1.0) > 0.3,
+                    "control: a loop half as wide takes longer");
+      DP_CHECK_MSG (rx->rx->l.bn_carrier == 0.0,
+                    "the demodulator's carrier loop is off");
+      DP_CHECK_MSG (rx->rx->fe.c->rc->agc_bn_sym
+                        == DP_MPSK_RX_AGC_BW_RATIO
+                               * DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING,
+                    "the AGC follows the timing loop, the slowest there is");
+      dp_async_dsss_receiver_destroy (rx);
+    }
+  return 0;
+}
+
 static dp_async_dsss_receiver_state_t *_car_twin (double cn0);
 
 /* A state saved by a release before the timing loop's change (v26, as
@@ -4005,15 +4095,13 @@ _test_reacquire_clock_restarts_on_lock (void)
 }
 
 /* doppler#2414: configure_chain_raw() on a tracking receiver re-seeds the
- * rebuilt chain from the WHOLE carrier -- loop 1 plus loop 2's integrator,
- * the sum status() reports -- not loop 2's residual alone. Loop 1 holds
- * nearly all of it (measured: 16002 Hz on loop 1, -0.3 Hz on loop 2), so
- * the residual-only re-seed rebuilt the chain near 0 Hz. This fixture's
+ * rebuilt chain from the carrier status() reports, the pre-despread loop's,
+ * and not from the demodulator's, which is 0. This fixture's
  * fast carrier loop pulls a chain rebuilt at 0 back in up to 12 kHz
  * (measured at 3, 8 and 12 kHz), so the carrier is 16 kHz, where the
- * residual-only re-seed lost lock and read -7.8 kHz. Locked, retuned onto
+ * re-seed from 0 lost lock and read -7.8 kHz. Locked, retuned onto
  * the same grid, streamed on: still symbol locked, still decoding, still
- * reading ~16 kHz. Sabotage: re-seed from the residual alone -> red. */
+ * reading ~16 kHz. Sabotage: re-seed from 0 -> red. */
 static int
 _test_configure_chain_raw_keeps_the_carrier (void)
 {
@@ -4055,8 +4143,8 @@ _test_configure_chain_raw_keeps_the_carrier (void)
   DP_CHECK (dp_async_dsss_receiver_configure_chain_raw (
                 rx, 4, 8, (int)dp_async_dsss_receiver_get_n (rx))
             == 0);
-  /* The rebuilt chain starts where the old one was: the whole carrier
-     carried across, not just loop 2's residual. */
+  /* The rebuilt chain starts where the old one was: the carrier carried
+     across. */
   DP_CHECK (fabs (dp_async_dsss_receiver_status (rx).doppler_hz - before)
             < 1.0);
   size_t n_syms = _stream (rx, x + half, n - half, te, &syms);
@@ -4577,7 +4665,9 @@ _test_emission_by_state (void)
  * stream equals B's symbol for symbol, a guard past max_out is never
  * written, and A did hold. (Capacity 1 alone never makes this receiver
  * hold: create() refuses a symbol shorter than a code period, and a call
- * it can take at capacity 1 makes one symbol at most, measured here.) Then a
+ * it can take at capacity 1 makes one symbol at most, measured here. A call
+ * that makes more than max_out is held to the store itself, in
+ * test_dsss_receiver_core.c, _test_more_symbols_than_max_out().) Then a
  * third receiver never drains (max_out 0): once it holds, a call neither
  * consumes nor changes what is held, and a call with room delivers exactly
  * those symbols, B's first ones, and consumes again. Sabotages: discard the
@@ -4589,9 +4679,7 @@ _test_output_capacity (void)
 {
   const size_t sf = 7, spc = 4;
   const double fs = 1.0e6 * (double)spc;
-  /* just under one symbol a code period (te = 28, a symbol 28.6 samples):
-     the hand-over's ring replay, about 2.4 periods, emits two or three
-     symbols in one call, which is what capacity 1 must hold */
+  /* just under one symbol a code period: te = 28, a symbol 28.6 samples */
   const double    sym_rate = 140000.0;
   const double    tsym     = fs / sym_rate;
   const size_t    te       = sf * spc;
@@ -5569,12 +5657,9 @@ _test_status_record (void)
             == dp_async_dsss_receiver_get_car_last_error (rx));
   DP_CHECK (st.mpsk_last_error
             == dp_async_dsss_receiver_get_mpsk_last_error (rx));
-  /* doppler#1261: the whole carrier estimate -- loop 1 plus what loop 2
-     took up beyond it, the sum configure_chain_raw() re-seeds from. */
-  DP_CHECK (fabs (st.doppler_hz
-                  - (dp_carrier_nda_get_norm_freq (&rx->car) * fs
-                     + dp_async_dsss_receiver_get_norm_freq (rx)
-                           * ((double)rx->sps * rx->symbol_rate)))
+  /* doppler#1261: the carrier loop's estimate, the one
+     configure_chain_raw() re-seeds from. */
+  DP_CHECK (fabs (st.doppler_hz - dp_carrier_nda_get_norm_freq (&rx->car) * fs)
             < 1e-9);
   DP_CHECK (fabs (st.doppler_hz) < 50.0); /* the capture has no Doppler */
   DP_CHECK (st.state_samples == rx->state_samples && st.state_samples > 0);
@@ -5657,8 +5742,6 @@ _test_accessor_coverage (void)
   (void)dp_async_dsss_receiver_get_code_locked (rx);
   (void)dp_async_dsss_receiver_get_lock_metric (rx);
   DP_CHECK (dp_async_dsss_receiver_get_lock_threshold (rx) > 0.0);
-  (void)dp_async_dsss_receiver_get_norm_freq (rx);
-  (void)dp_async_dsss_receiver_get_nco_freq (rx);
   (void)dp_async_dsss_receiver_get_car_nco_freq (rx);
   (void)dp_async_dsss_receiver_get_car_last_error (rx);
   (void)dp_async_dsss_receiver_get_mpsk_last_error (rx);
@@ -8692,50 +8775,6 @@ _test_ring_blob_rejects (void)
   return 0;
 }
 
-/* steps() never writes past max_out, however few that is. Every stage
- * that writes `out` (MpskReceiver's steps, behind the Dll and the
- * converter) stops at the capacity it is handed, and the tracking chain
- * hands each code period the capacity left, max_out less what it has
- * written, so `emitted <= max_out` holds after every period and that
- * difference never wraps. The case: the #2974 geometry's signal (CODE7, 2
- * samples a chip, 35,714 sym/s, 90 dB-Hz), seeded, fed whole in one call
- * that produces hundreds of symbols, into a buffer of exactly 3 (heap, so
- * the ASan suite sees a write past it). Sabotage: the tracking chain hands
- * every period max_out instead of what is left -> the call returns more
- * than 3 and writes past the buffer, red. */
-static int
-_test_steps_never_writes_past_max_out (void)
-{
-  size_t          n;
-  double         *data;
-  float _Complex *x = _chunking_capture (2.0, 1, 35714.29, 400, &n, &data);
-  DP_REQUIRE (x != NULL);
-  chunking_geom_t                 g  = { 2.0e6, 35714.29, 0.5, 1, 1 };
-  dp_async_dsss_receiver_state_t *rx = _chunking_create (&g);
-  DP_REQUIRE (rx != NULL);
-  /* The premise: the same input at an ample capacity yields more than 3. */
-  dp_async_dsss_receiver_state_t *ref = _chunking_create (&g);
-  DP_REQUIRE (ref != NULL);
-  float _Complex *big = malloc (n * sizeof *big);
-  DP_REQUIRE (big != NULL);
-  const size_t all = dp_async_dsss_receiver_steps (ref, x, n, big, n);
-  DP_REQUIRE_MSG (all > 3, "the block yields more symbols than the cap");
-  float _Complex *out = malloc (3 * sizeof *out);
-  DP_REQUIRE (out != NULL);
-  const size_t k = dp_async_dsss_receiver_steps (rx, x, n, out, 3);
-  printf ("  max_out 3: %zu written of the %zu the block yields\n", k, all);
-  DP_CHECK_MSG (k <= 3, "steps() returns no more than max_out");
-  DP_CHECK_MSG (memcmp (out, big, k * sizeof *out) == 0,
-                "what fits is the ample run's first symbols");
-  free (out);
-  free (big);
-  free (x);
-  free (data);
-  dp_async_dsss_receiver_destroy (rx);
-  dp_async_dsss_receiver_destroy (ref);
-  return 0;
-}
-
 /* The fallback: a start older than the hand-over ring holds starts the live
  * chain at the first whole period at or past D - cap, the oldest sample held
  * at every chunking. No signal reaches it: the fine estimate's start is never
@@ -11490,6 +11529,7 @@ main (void)
   DP_CHECK (_test_unsized_carrier_lock_is_refused () == 0);
   DP_CHECK (_test_an_older_state_is_refused_whole () == 0);
   DP_CHECK (_test_carrier_design_figures () == 0);
+  DP_CHECK (_test_settle_time_is_measured () == 0);
   DP_CHECK (_test_fine_seed_bound () == 0);
   DP_CHECK (_test_refine_lo_restores () == 0);
   DP_CHECK (_test_near_far_levels () == 0);
@@ -11558,7 +11598,6 @@ main (void)
   DP_CHECK (_test_a_declined_seed_is_chunk_invariant () == 0);
   DP_CHECK (_test_a_declined_seed_searches_as_new () == 0);
   DP_CHECK (_test_a_second_seed_is_a_new_receiver () == 0);
-  DP_CHECK (_test_steps_never_writes_past_max_out () == 0);
 
   DP_TEST_END ("test_async_dsss_receiver_core");
 }

@@ -234,7 +234,9 @@ searching, 1 refining, 2 tracking, 3 idle (a pooled receiver holding
 nothing), 4 lost. `.handover_hz` is the
 Doppler its chain was built from, not the live carrier, which
 `status().doppler_hz` reads; `.car.freq` and `.car.nco` are the carrier
-loop's own view of it in cycles a sample at the input rate. The
+loop's own view of it in cycles a sample at the input rate. The demodulator's
+carrier loop is off, so `.demod.car.freq` and `.demod.car.nco` are absent, as
+they are on any `MpskReceiver` built with `bn_carrier=0`. The
 [lifecycle gallery page](../gallery/async-dsss-receiver-lifecycle.md)
 captures them and reads the rows back.
 

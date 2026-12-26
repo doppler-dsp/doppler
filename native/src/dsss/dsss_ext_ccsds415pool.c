@@ -150,11 +150,10 @@ Ccsds415PoolObj_push (Ccsds415PoolObject *self, PyObject *args, PyObject *kwds)
 
 static PyStructSequence_Field Ccsds415PoolObj_status_fields[] = {
   { "state", "DP_ASYNC_DSSS_RX_SEARCHING .. _LOST -- where it is." },
-  { "doppler_hz", "Where the emitter is NOW: the whole carrier estimate, Hz "
-                  "-- loop 1's plus what loop 2 has taken up beyond it (the "
-                  "seed while refining, 0 while searching, frozen where it "
-                  "was when lost). Only as good as `locked`: with the carrier "
-                  "unlocked, loop 1 free-runs and this wanders." },
+  { "doppler_hz", "Where the emitter is NOW: the carrier loop's estimate, Hz "
+                  "(the seed while refining, 0 while searching, frozen where "
+                  "it was when lost). Only as good as `locked`: with the "
+                  "carrier unlocked, the loop free-runs and this wanders." },
   { "chip_phase",
     "Code phase, chips, at the sample after the last one fed: the live Dll's, "
     "carried over the partial period the chain holds; while refining, the "
@@ -175,11 +174,12 @@ static PyStructSequence_Field Ccsds415PoolObj_status_fields[] = {
   { "symbol_locked", "The symbol detector alone, on `lock_metric`: what the "
                      "release and the coast act on, with `code_locked`." },
   { "carrier_locked",
-    "The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), "
+    "The pre-despread carrier loop's lock detector (the NDA tracker), "
     "dp_carrier_nda_get_locked(). 0 in a coast, where it gets no new look." },
   { "demod_carrier_locked",
-    "The demodulator's (loop 2's) carrier lock detector, "
-    "dp_mpsk_receiver_get_locked(); 0 with no demodulator built." },
+    "The demodulator's carrier lock detector: the symbol lock by another "
+    "name, its own carrier loop being off, dp_mpsk_receiver_get_locked(); 0 "
+    "with no demodulator built." },
   { "sync_locked",
     "The demodulator's timing (sync) lock detector, "
     "dp_mpsk_receiver_get_sync_locked(), once the loop's rate has settled too "

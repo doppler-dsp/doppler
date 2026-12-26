@@ -1077,6 +1077,22 @@ add_test(NAME validate_async_dsss_receiver_refine
 add_test(NAME validate_async_dsss_receiver_refine_hits
          COMMAND validate_async_dsss_receiver_refine --hits --check)
 
+# How old the phase is that the receiver's carrier loop steers on, read off
+# the built receiver with that loop frozen: 0.5 to 2.25 updates, by where the
+# code period closes in the block and how far the look-back went. And that the
+# loop is the same however a caller cuts the input. The spot check is four code phases at
+# 2.8 GHz.
+add_executable(validate_async_dsss_receiver_delay
+               ${CMAKE_CURRENT_SOURCE_DIR}/async_dsss_receiver_delay.c)
+target_include_directories(validate_async_dsss_receiver_delay
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_async_dsss_receiver_delay
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_async_dsss_receiver_delay PRIVATE -O3)
+add_test(NAME validate_async_dsss_receiver_delay
+         COMMAND validate_async_dsss_receiver_delay --check)
+
 # How far below a stronger emitter a weaker one is still taken, the weak
 # one at the specification's floor and the strong one up to 20 dB above it,
 # one epoch deep and on the deep frame (docs/design/async-dsss-receiver.md

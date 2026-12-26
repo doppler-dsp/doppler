@@ -66,6 +66,13 @@ dp_cond_wait (dp_cond_t *c, dp_mutex_t *m)
 {
   SleepConditionVariableSRW (c, m, INFINITE, 0);
 }
+static inline int
+dp_cond_wait_for (dp_cond_t *c, dp_mutex_t *m, unsigned us)
+{
+  const DWORD ms = us / 1000u + (us % 1000u != 0);
+  return !SleepConditionVariableSRW (c, m, ms, 0)
+         && GetLastError () == ERROR_TIMEOUT;
+}
 static inline void
 dp_cond_signal (dp_cond_t *c)
 {
@@ -93,6 +100,12 @@ dp_thread_join (dp_thread_t t)
   DWORD waited = WaitForSingleObject (t, INFINITE);
   BOOL  closed = CloseHandle (t);
   return (waited == WAIT_OBJECT_0 && closed) ? 0 : -1;
+}
+
+static inline int
+dp_thread_detach (dp_thread_t t)
+{
+  return CloseHandle (t) ? 0 : -1;
 }
 
 static inline int
@@ -163,7 +176,16 @@ dp_mutex_unlock (dp_mutex_t *m)
 static inline void
 dp_cond_init (dp_cond_t *c)
 {
-  pthread_cond_init (c, NULL);
+#ifdef __APPLE__
+  pthread_cond_init (c, NULL); /* its timed wait is relative: no clock */
+#else
+  /* dp_cond_wait_for()'s deadline is on this clock, not on the wall's. */
+  pthread_condattr_t a;
+  pthread_condattr_init (&a);
+  pthread_condattr_setclock (&a, CLOCK_MONOTONIC);
+  pthread_cond_init (c, &a);
+  pthread_condattr_destroy (&a);
+#endif
 }
 static inline void
 dp_cond_destroy (dp_cond_t *c)
@@ -174,6 +196,26 @@ static inline void
 dp_cond_wait (dp_cond_t *c, dp_mutex_t *m)
 {
   pthread_cond_wait (c, m);
+}
+static inline int
+dp_cond_wait_for (dp_cond_t *c, dp_mutex_t *m, unsigned us)
+{
+  struct timespec ts;
+#ifdef __APPLE__
+  ts.tv_sec  = (time_t)(us / 1000000u);
+  ts.tv_nsec = (long)(us % 1000000u) * 1000L;
+  return pthread_cond_timedwait_relative_np (c, m, &ts) == ETIMEDOUT;
+#else
+  clock_gettime (CLOCK_MONOTONIC, &ts);
+  ts.tv_sec += (time_t)(us / 1000000u);
+  ts.tv_nsec += (long)(us % 1000000u) * 1000L;
+  if (ts.tv_nsec >= 1000000000L)
+    {
+      ts.tv_sec++;
+      ts.tv_nsec -= 1000000000L;
+    }
+  return pthread_cond_timedwait (c, m, &ts) == ETIMEDOUT;
+#endif
 }
 static inline void
 dp_cond_signal (dp_cond_t *c)
@@ -196,6 +238,12 @@ static inline int
 dp_thread_join (dp_thread_t t)
 {
   return pthread_join (t, NULL);
+}
+
+static inline int
+dp_thread_detach (dp_thread_t t)
+{
+  return pthread_detach (t);
 }
 
 static inline int

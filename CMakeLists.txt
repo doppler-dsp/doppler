@@ -1565,7 +1565,9 @@ add_test(NAME test_dp_rng COMMAND test_dp_rng)
 # instances on separate threads" claim every GIL-releasing binding makes.
 # Header-only and owned by no object; its self-test lives here with the rest.
 add_executable(test_dp_thread native/tests/test_dp_thread.c)
-target_link_libraries(test_dp_thread PRIVATE Threads::Threads)
+target_link_libraries(test_dp_thread PRIVATE
+    timing_core $<TARGET_OBJECTS:dp_interrupt_obj>
+    Threads::Threads ${DP_MATH_LIBRARY})
 target_include_directories(test_dp_thread
                            PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
                            ${CMAKE_SOURCE_DIR}/native/tests)

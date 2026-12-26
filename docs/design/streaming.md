@@ -421,17 +421,60 @@ to do. `close()` returns, and the `recv()` it ended raises `RuntimeError`.
 A frame a `Pull` was being handed as the destroy came is delivered, but its
 ack is refused, so the broker redelivers it.
 
-One thing the destroy does wait for is an ack in flight on another thread
-([#2016](https://github.com/doppler-dsp/doppler/issues/2016)). An ack is a
-publish with no answer, so that wait ends as soon as the socket takes the
-bytes, but a socket that is full holds it
-([#4122](https://github.com/doppler-dsp/doppler/issues/4122)).
+An ack is one more call: it takes a hold, publishes, and drops the hold. It
+used to publish under a lock that the destroy also took
+([#2016](https://github.com/doppler-dsp/doppler/issues/2016)), so a destroy
+could wait behind it.
 
 A second destroy of the same context changes nothing: only the one that
 closed it drops the creator's hold. It is safe only from a caller that still
 has a hold of its own.
 
 `test_stream_nats_close.c` holds each kind of call open across a destroy.
+
+### Destroying a context whose server has stopped reading
+
+A server that hangs keeps its connection open and reads nothing. The
+client's writes then fill the socket, and the next one waits. nats.c waits
+without a limit, and holds the connection's lock while it does. Its own
+background writer waits the same way, so the lock can be held with no call of
+doppler's in flight. Closing the connection needs that lock, so a destroy
+could wait for as long as the server hung
+([#4122](https://github.com/doppler-dsp/doppler/issues/4122)).
+
+Three ways to end that wait were considered:
+
+| way                                       | why it is, or is not, the one                                                                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| a write deadline on the connection        | no: it also ends a send that is only slow. A large frame on a slow link would run out of time, and the client would drop it and reconnect        |
+| shut the socket down under the writer     | no: nats.c has no call for it, and reading its descriptor without the lock can shut down a socket that another part of the program has since got |
+| close on a helper thread, wait 1 s for it | **yes**: it uses public calls only, changes nothing while a context is open, and costs a close that finishes in time about 40 µs                 |
+
+So the last hold to go starts the close on a thread of its own and waits at
+most **1 s**. That is the 500 ms nats.c allows its last flush, and as much
+again to stop its threads. A healthy close is finished when the destroy
+returns: about 83 µs, of which the helper is about 40 (`bench_stream close`, on
+an x86-64 Linux machine). The caller sleeps until the helper signals, in
+`dp_cond_wait_for()`; it does not poll. When the second runs out, the
+destroy returns and the helper stays, holding the connection and nothing of
+doppler's: not the context, which is freed, and no Python object. It finishes
+when the server reads again or the connection breaks, and otherwise ends with
+the process, which it does not hold up. If no thread can be started, the close
+runs in the caller, with no limit.
+
+What each side sees after a close that gave up:
+
+| who                          | what it sees                                                                                                                                                                                 |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the thread that closed       | the destroy returns `DP_ERR_TIMEOUT` after 1 s; Python's `close()` warns with a `RuntimeWarning`, which is shown by default. The context is gone either way                                  |
+| a thread inside an ack       | its call is not cut short: it returns when the server reads again or the connection breaks. `DP_OK` means that nats.c took the ack, not that the server has it                               |
+| the server, about acks       | an ack still in the client is lost if the process ends or the connection breaks first. The frame stays pending, so the server delivers it again: a consumer must expect the same frame twice |
+| the server, about `PUB` data | frames still in the client are lost the same way. The close says that it gave up, not what was lost. `dp_pub_flush()` or `dp_stream_drain()` before the close gives an answer                |
+
+`test_stream_nats_stalled.c` puts a relay that stops reading between a
+context and a real server, fills the socket, and holds the destroy to a limit.
+It then lets the server read again and sees the late close finish, ends a
+program while one is still blocked, and refuses the thread.
 
 ______________________________________________________________________
 

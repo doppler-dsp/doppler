@@ -71,12 +71,14 @@ _The threading primitives doppler uses, with one platform split._ [More...](#det
 |  void | [**dp\_cond\_init**](#function-dp_cond_init) ([**dp\_cond\_t**](dp__thread_8h.md#typedef-dp_cond_t) \* c) <br>_Initializes_ `c` _with no waiters._ |
 |  void | [**dp\_cond\_signal**](#function-dp_cond_signal) ([**dp\_cond\_t**](dp__thread_8h.md#typedef-dp_cond_t) \* c) <br>_Wakes at least one thread waiting on_ `c` _, if any is waiting. Usually exactly one, but POSIX allows more, so a woken thread must re-check its predicate._ |
 |  void | [**dp\_cond\_wait**](#function-dp_cond_wait) ([**dp\_cond\_t**](dp__thread_8h.md#typedef-dp_cond_t) \* c, [**dp\_mutex\_t**](dp__thread_8h.md#typedef-dp_mutex_t) \* m) <br>_Atomically unlocks_ `m` _and waits on_`c` _, relocking_`m` _before returning. No timeout. Wakeups may be spurious, so wait in a loop that re-checks the predicate._ |
+|  int | [**dp\_cond\_wait\_for**](#function-dp_cond_wait_for) ([**dp\_cond\_t**](dp__thread_8h.md#typedef-dp_cond_t) \* c, [**dp\_mutex\_t**](dp__thread_8h.md#typedef-dp_mutex_t) \* m, unsigned us) <br>_dp\_cond\_wait() with a limit: returns after at most about_ `us` _microseconds, whether anybody signaled or not. The limit is measured on a clock that no change of the system's time moves._ |
 |  int | [**dp\_cpu\_count**](#function-dp_cpu_count) (void) <br>_Processors this process may run on, or 1 if unknown._  |
 |  void | [**dp\_mutex\_destroy**](#function-dp_mutex_destroy) ([**dp\_mutex\_t**](dp__thread_8h.md#typedef-dp_mutex_t) \* m) <br>_Releases_ `m` _(a no-op on Windows)._`m` _must be unlocked._ |
 |  void | [**dp\_mutex\_init**](#function-dp_mutex_init) ([**dp\_mutex\_t**](dp__thread_8h.md#typedef-dp_mutex_t) \* m) <br>_Initializes_ `m` _, unlocked._ |
 |  void | [**dp\_mutex\_lock**](#function-dp_mutex_lock) ([**dp\_mutex\_t**](dp__thread_8h.md#typedef-dp_mutex_t) \* m) <br>_Locks_ `m` _, blocking until it is free. Not recursive: locking a mutex this thread already holds deadlocks or is undefined._ |
 |  void | [**dp\_mutex\_unlock**](#function-dp_mutex_unlock) ([**dp\_mutex\_t**](dp__thread_8h.md#typedef-dp_mutex_t) \* m) <br>_Unlocks_ `m` _, which this thread must hold._ |
 |  int | [**dp\_thread\_create**](#function-dp_thread_create) ([**dp\_thread\_t**](dp__thread_8h.md#typedef-dp_thread_t) \* t, void \*(\*)(void \*) fn, void \* arg) <br>_Starts_ `fn` _on a new thread. Returns 0 on success._ |
+|  int | [**dp\_thread\_detach**](#function-dp_thread_detach) ([**dp\_thread\_t**](dp__thread_8h.md#typedef-dp_thread_t) t) <br>_Lets_ `t` _run on with nobody to join it; it frees itself when its function returns. For a thread its creator stops waiting for._ |
 |  int | [**dp\_thread\_join**](#function-dp_thread_join) ([**dp\_thread\_t**](dp__thread_8h.md#typedef-dp_thread_t) t) <br>_Waits for_ `t` _to finish and releases it. Returns 0 on success, as pthread\_join does, so a caller that asserted the join can still._ |
 |  void | [**dp\_thread\_sleep\_us**](#function-dp_thread_sleep_us) (unsigned us) <br>_Sleeps for at least_ `us` _microseconds. For "let the other thread
 get there", never for timing. A signal does not cut the sleep short: nanosleep() reports the time it had left, and the sleep resumes with that remainder until it is spent (#2647)._ |
@@ -133,6 +135,8 @@ The Windows side calls Win32 directly, deliberately not `pthreads-win32`:
 ||recursion of a `CRITICAL_SECTION`)    |
 |`pthread_cond_t`   |`CONDITION_VARIABLE`    |
 |`pthread_cond_wait`   |`SleepConditionVariableSRW`    |
+|`pthread_cond_timedwait`; macOS   |the same, with a timeout    |
+|`pthread_cond_timedwait_relative_np`   ||
 |`pthread_create`/`join`   |`_beginthreadex` / `WaitForSingleObject`    |
 |`sched_getaffinity` (Linux),   |`GetActiveProcessorCount`    |
 |else `sysconf(_SC_NPROCESSORS_ONLN)`   ||
@@ -340,6 +344,44 @@ static inline void dp_cond_wait (
 
 
 
+### function dp\_cond\_wait\_for 
+
+_dp\_cond\_wait() with a limit: returns after at most about_ `us` _microseconds, whether anybody signaled or not. The limit is measured on a clock that no change of the system's time moves._
+```C++
+static inline int dp_cond_wait_for (
+    dp_cond_t * c,
+    dp_mutex_t * m,
+    unsigned us
+) 
+```
+
+
+
+Wakeups may be spurious, and on Windows the limit can come up to a clock tick (16 ms) early. So take a deadline once, and wait in a loop for what is left of it until the predicate holds or the deadline has passed. 
+
+**Parameters:**
+
+
+* `c` Condition variable from dp\_cond\_init(). 
+* `m` Mutex the caller holds; held again on return, either way. 
+* `us` Longest wait, microseconds. 
+
+
+
+**Returns:**
+
+1 when the time ran out, 0 when woken. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_cpu\_count 
 
 _Processors this process may run on, or 1 if unknown._ 
@@ -508,6 +550,40 @@ static inline int dp_thread_create (
 **Returns:**
 
 0 on success, else pthread\_create()'s error number. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_thread\_detach 
+
+_Lets_ `t` _run on with nobody to join it; it frees itself when its function returns. For a thread its creator stops waiting for._
+```C++
+static inline int dp_thread_detach (
+    dp_thread_t t
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `t` Thread from dp\_thread\_create(); not usable afterward, and not to be joined. 
+
+
+
+**Returns:**
+
+0 on success, else pthread\_detach()'s error number. 
 
 
 

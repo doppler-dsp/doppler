@@ -33,9 +33,8 @@ typedef struct
 static void
 dpMsg_dealloc (dpMsgObject *self)
 {
-  /* Without the GIL: freeing a NATS message releases its context link,
-     whose mutex a Pull ack on another thread holds while it publishes,
-     and the interpreter must not stall behind it (#2016). */
+  /* Without the GIL: freeing a NATS message takes a lock that other
+     threads use, and may free megabytes. */
   dp_msg_t *msg = self->msg;
   self->msg     = NULL;
   if (msg)
@@ -93,26 +92,49 @@ ctx_let_go (dp_pub_t *ctx, char *detail)
 {
   if (detail)
     PyOS_snprintf (detail, CTX_DETAIL_MAX, "%s", dp_ctx_last_error (ctx));
-  dp_ctx_release (ctx);
+  (void)dp_ctx_release (ctx);
 }
 
 /* The destroy behind every close() and dealloc: the pointer is cleared
    BEFORE the GIL is let go, so a second close on another thread finds
-   nothing to do and a new call is refused. Without the GIL, because it can
-   wait for an ack in flight, whose publish can block on a full socket
-   (#2016), and because with no call running it closes the connection.
-   dp_pub_destroy() is each type's destroy: they are one function. */
-static void
+   nothing to do and a new call is refused. Without the GIL, because with no
+   call running it closes the connection, which can take a second (#4122).
+   dp_pub_destroy() is each type's destroy: they are one function.
+
+   0, or -1 with an exception set. A close that gave up on its connection
+   warns; the socket is closed either way, and only a caller who turned the
+   warning into an error sees one. */
+static int
 ctx_close (dp_pub_t **slot, int *closed)
 {
   dp_pub_t *ctx = *slot;
   *slot         = NULL;
   *closed       = 1;
   if (!ctx)
-    return;
+    return 0;
+  int rc;
   Py_BEGIN_ALLOW_THREADS
-    dp_pub_destroy (ctx);
+    rc = dp_pub_destroy (ctx);
   Py_END_ALLOW_THREADS
+  if (rc != DP_ERR_TIMEOUT)
+    return 0;
+  return PyErr_WarnEx (
+      PyExc_RuntimeWarning,
+      "the server is not reading, so the connection did not close in 1 s: "
+      "what was not yet sent may be lost",
+      1);
+}
+
+/* From a dealloc, which can raise nothing and must keep whatever exception
+   is already on its way. */
+static void
+ctx_close_dealloc (dp_pub_t **slot, int *closed, PyObject *self)
+{
+  PyObject *type, *value, *tb;
+  PyErr_Fetch (&type, &value, &tb);
+  if (ctx_close (slot, closed) != 0)
+    PyErr_WriteUnraisable ((PyObject *)Py_TYPE (self));
+  PyErr_Restore (type, value, tb);
 }
 
 /* Build a (samples_array, header_dict) tuple from a dp_msg_t + dp_header_t.
@@ -429,7 +451,7 @@ typedef struct
 static void
 Publisher_dealloc (PublisherObject *self)
 {
-  ctx_close (&self->ctx, &self->closed);
+  ctx_close_dealloc (&self->ctx, &self->closed, (PyObject *)self);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -545,7 +567,8 @@ Publisher_send (PublisherObject *self, PyObject *args, PyObject *kwds)
 static PyObject *
 Publisher_close (PublisherObject *self, PyObject *Py_UNUSED (ignored))
 {
-  ctx_close (&self->ctx, &self->closed);
+  if (ctx_close (&self->ctx, &self->closed) != 0)
+    return NULL;
   Py_RETURN_NONE;
 }
 
@@ -805,7 +828,7 @@ typedef struct
 static void
 Subscriber_dealloc (SubscriberObject *self)
 {
-  ctx_close (&self->ctx, &self->closed);
+  ctx_close_dealloc (&self->ctx, &self->closed, (PyObject *)self);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -862,7 +885,8 @@ Subscriber_reasm_stats (SubscriberObject *self, PyObject *Py_UNUSED (ignored))
 static PyObject *
 Subscriber_close (SubscriberObject *self, PyObject *Py_UNUSED (ignored))
 {
-  ctx_close (&self->ctx, &self->closed);
+  if (ctx_close (&self->ctx, &self->closed) != 0)
+    return NULL;
   Py_RETURN_NONE;
 }
 
@@ -951,7 +975,7 @@ typedef struct
 static void
 Push_dealloc (PushObject *self)
 {
-  ctx_close (&self->ctx, &self->closed);
+  ctx_close_dealloc (&self->ctx, &self->closed, (PyObject *)self);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -1051,7 +1075,8 @@ Push_delete_stream (PushObject *self, PyObject *Py_UNUSED (ignored))
 static PyObject *
 Push_close (PushObject *self, PyObject *Py_UNUSED (ignored))
 {
-  ctx_close (&self->ctx, &self->closed);
+  if (ctx_close (&self->ctx, &self->closed) != 0)
+    return NULL;
   Py_RETURN_NONE;
 }
 
@@ -1145,7 +1170,7 @@ Pull_dealloc (PullObject *self)
 {
   /* The same path as close(): an array from this Pull that outlives it then
      acks to DP_ERR_CLOSED (a ValueError), never into freed memory. */
-  ctx_close (&self->ctx, &self->closed);
+  ctx_close_dealloc (&self->ctx, &self->closed, (PyObject *)self);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -1230,7 +1255,8 @@ Pull_ack (PullObject *Py_UNUSED (self), PyObject *arr)
 static PyObject *
 Pull_close (PullObject *self, PyObject *Py_UNUSED (ignored))
 {
-  ctx_close (&self->ctx, &self->closed);
+  if (ctx_close (&self->ctx, &self->closed) != 0)
+    return NULL;
   Py_RETURN_NONE;
 }
 
@@ -1283,7 +1309,7 @@ typedef struct
 static void
 Requester_dealloc (RequesterObject *self)
 {
-  ctx_close (&self->ctx, &self->closed);
+  ctx_close_dealloc (&self->ctx, &self->closed, (PyObject *)self);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -1342,7 +1368,8 @@ Requester_recv (RequesterObject *self, PyObject *args, PyObject *kwds)
 static PyObject *
 Requester_close (RequesterObject *self, PyObject *Py_UNUSED (ignored))
 {
-  ctx_close (&self->ctx, &self->closed);
+  if (ctx_close (&self->ctx, &self->closed) != 0)
+    return NULL;
   Py_RETURN_NONE;
 }
 
@@ -1396,7 +1423,7 @@ typedef struct
 static void
 Replier_dealloc (ReplierObject *self)
 {
-  ctx_close (&self->ctx, &self->closed);
+  ctx_close_dealloc (&self->ctx, &self->closed, (PyObject *)self);
   Py_TYPE (self)->tp_free ((PyObject *)self);
 }
 
@@ -1455,7 +1482,8 @@ Replier_send (ReplierObject *self, PyObject *args, PyObject *kwds)
 static PyObject *
 Replier_close (ReplierObject *self, PyObject *Py_UNUSED (ignored))
 {
-  ctx_close (&self->ctx, &self->closed);
+  if (ctx_close (&self->ctx, &self->closed) != 0)
+    return NULL;
   Py_RETURN_NONE;
 }
 

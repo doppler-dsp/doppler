@@ -892,7 +892,7 @@ jobs:
         # `ctest -L not_here -V` prints why for each.
         $want = @(
           'test_dp_thread_sleep', 'test_ratesync_core_rate_bound_premise_aborts',
-          'test_stream_nats_ackrace',
+          'test_stream_nats_ackrace', 'test_stream_nats_stalled',
           'test_wfmgen_entry', 'test_wfmgen_stream_refusal',
           'test_fft_refusals', 'test_fft_refusals_novec',
           'test_fir_chunk_avx2', 'test_fir_chunk_avx512')

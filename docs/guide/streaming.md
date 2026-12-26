@@ -164,7 +164,14 @@ against `header["timestamp_ns"]`.
 `close()` may be called while another thread is blocked in `recv()`, or is
 in the middle of a `send()`. It does not wait for that call. The `recv()`
 raises `RuntimeError` within about 100 ms (the interrupt latency), a `send()`
-runs to its own end, and every later call on the socket raises.
+or an `ack()` runs to its own end, and every later call on the socket raises.
+
+`close()` sends what is still buffered and usually returns in milliseconds. If
+the server has stopped reading, it gives up after a second and warns with a
+`RuntimeWarning`, and what was not sent may be lost. For a `Pull`, an `ack()`
+lost that way means the server delivers the frame again, so a worker must
+expect the same frame twice. A `Publisher`'s frames are gone, so call `flush()`
+or `drain()` first when the last ones matter.
 
 <!-- docs-snippet: broker=blocks a receive and closes its socket; needs a broker on :4222 -->
 

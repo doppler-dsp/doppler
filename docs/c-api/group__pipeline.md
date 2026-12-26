@@ -52,11 +52,11 @@
 | Type | Name |
 | ---: | :--- |
 |  [**dp\_pull\_t**](group__types.md#typedef-dp_pull_t) \* | [**dp\_pull\_create**](#function-dp_pull_create) (const char \* endpoint) <br>_Create a Pull consumer and connect to_ `endpoint` _._ |
-|  void | [**dp\_pull\_destroy**](#function-dp_pull_destroy) ([**dp\_pull\_t**](group__types.md#typedef-dp_pull_t) \* ctx) <br>_Destroy a Pull context and release all resources._  |
+|  int | [**dp\_pull\_destroy**](#function-dp_pull_destroy) ([**dp\_pull\_t**](group__types.md#typedef-dp_pull_t) \* ctx) <br>_Destroy a Pull context and release all resources._  |
 |  int | [**dp\_pull\_recv**](#function-dp_pull_recv) ([**dp\_pull\_t**](group__types.md#typedef-dp_pull_t) \* ctx, [**dp\_msg\_t**](group__types.md#typedef-dp_msg_t) \*\* msg, [**dp\_header\_t**](structdp__header__t.md) \* header) <br>_Receive one frame from a Pull socket (zero-copy)._  |
 |  void | [**dp\_pull\_set\_timeout**](#function-dp_pull_set_timeout) ([**dp\_pull\_t**](group__types.md#typedef-dp_pull_t) \* ctx, int timeout\_ms) <br>_Set receive timeout for a Pull socket._  |
 |  [**dp\_push\_t**](group__types.md#typedef-dp_push_t) \* | [**dp\_push\_create**](#function-dp_push_create) (const char \* endpoint, [**dp\_sample\_type\_t**](dp__format_8h.md#enum-dp_sample_type_t) sample\_type) <br>_Create a Push producer and connect to_ `endpoint` _._ |
-|  void | [**dp\_push\_destroy**](#function-dp_push_destroy) ([**dp\_push\_t**](group__types.md#typedef-dp_push_t) \* ctx) <br>_Destroy a Push context and release all resources._  |
+|  int | [**dp\_push\_destroy**](#function-dp_push_destroy) ([**dp\_push\_t**](group__types.md#typedef-dp_push_t) \* ctx) <br>_Destroy a Push context and release all resources._  |
 |  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_push\_send\_cf32**](#function-dp_push_send_cf32) ([**dp\_push\_t**](group__types.md#typedef-dp_push_t) \* ctx, const float \_Complex \* samples, size\_t num\_samples, double sample\_rate, double center\_freq) <br>_Send CF32 samples via a Push socket._  |
 |  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_push\_send\_cf64**](#function-dp_push_send_cf64) ([**dp\_push\_t**](group__types.md#typedef-dp_push_t) \* ctx, const double \_Complex \* samples, size\_t num\_samples, double sample\_rate, double center\_freq) <br>_Send CF64 samples via a Push socket._  |
 |  [**DP\_NODISCARD**](clib__common_8h.md#define-dp_nodiscard) int | [**dp\_push\_send\_ci16**](#function-dp_push_send_ci16) ([**dp\_push\_t**](group__types.md#typedef-dp_push_t) \* ctx, const int16\_t \* samples, size\_t num\_samples, double sample\_rate, double center\_freq) <br>_Send CI16 samples via a Push socket._  |
@@ -143,7 +143,7 @@ Non-NULL context on success, NULL on failure.
 
 _Destroy a Pull context and release all resources._ 
 ```
-void dp_pull_destroy (
+int dp_pull_destroy (
     dp_pull_t * ctx
 ) 
 ```
@@ -159,6 +159,13 @@ Does not wait for a receive in progress on another thread: see [**dp\_ctx\_retai
 
 
 * `ctx` Pull context (may be NULL). 
+
+
+
+**Returns:**
+
+What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the connection could not be closed in 1 s. 
+
 
 
 
@@ -286,7 +293,7 @@ On the NATS (`nats://`) work-queue tier the per-frame payload must fit one messa
 
 _Destroy a Push context and release all resources._ 
 ```
-void dp_push_destroy (
+int dp_push_destroy (
     dp_push_t * ctx
 ) 
 ```
@@ -302,6 +309,13 @@ Does not wait for a send in progress on another thread: see [**dp\_ctx\_retain()
 
 
 * `ctx` Push context (may be NULL). 
+
+
+
+**Returns:**
+
+What [**dp\_ctx\_release()**](group__utils.md#function-dp_ctx_release) returns: DP\_OK, or [**DP\_ERR\_TIMEOUT**](clib__common_8h.md#define-dp_err_timeout) when the connection could not be closed in 1 s. 
+
 
 
 

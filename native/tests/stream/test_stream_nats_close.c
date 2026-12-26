@@ -96,7 +96,7 @@ DP_THREAD_FN (receiver, arg)
 
 static int
 destroy_during_recv (const char *what, dp_sub_t *ctx, recv_fn recv,
-                     void (*destroy) (dp_sub_t *))
+                     int (*destroy) (dp_sub_t *))
 {
   printf ("\n-- %s: destroyed while a receive is blocked --\n", what);
   DP_CHECK (ctx != NULL);

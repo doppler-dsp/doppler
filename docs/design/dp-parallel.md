@@ -252,8 +252,10 @@ thread sanitizer in `make test-tsan`.
 show, by counting and refusing the thread calls: how many helpers are
 created, joined and signaled, that a refused one loses no work, and that a
 run returns when no helper starts.
-`native/tests/test_dp_cpu_count.c` tests the processor count, and
-`native/tests/test_dp_thread_sleep.c` the sleep.
+`native/tests/test_dp_cpu_count.c` tests the processor count,
+`native/tests/test_dp_thread_sleep.c` the sleep, and
+`native/tests/test_dp_thread.c` the wait with a limit, which the pool does not
+use.
 
 `native/validation/dp_parallel_rod.c` holds the parts of the contract that a
 measurement depends on, over a grid of thread and item counts: every index

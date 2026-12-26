@@ -26,6 +26,7 @@
 
 #include "doppler/dp_thread.h"
 #include "doppler/stream/stream.h"
+#include "doppler/timing/timing_core.h"
 #include "stream_internal.h"
 #include <limits.h>
 #include <nats.h>
@@ -275,12 +276,15 @@ nats_wire_role (struct dp_ctx *ctx, natsConnection *conn)
  * The context <-> message link (#2016)
  * ========================================================================= */
 
-/* `closed` is set under the mutex BEFORE the context's NATS objects are torn
-   down, and a Pull message's ack reads it under the same mutex, so an ack
-   already in flight finishes before teardown begins and one that comes
-   after is refused (DP_ERR_CLOSED) rather than reading a freed
-   subscription. `role` is the context's: only a PULL message is a
-   JetStream message, so only it is acked. nats.c's ack is wrong for any
+/* How a Pull message's ack reaches the context it needs. While `closed` is
+   0 the creator still has its hold, so `ctx` is valid, and the ack takes a
+   hold of its own under the mutex; it publishes after letting the mutex go
+   (#4122). dp__nats_ctx_destroy() sets `closed` under the mutex BEFORE it
+   drops the creator's hold, so an ack that comes later is refused
+   (DP_ERR_CLOSED) rather than reading a freed context.
+
+   `role` is the context's: only a PULL message is a JetStream message, so
+   only it is acked. nats.c's ack is wrong for any
    other, close or no close: a SUB message has no reply subject, so it is
    refused (NATS_ILLEGAL_STATE); a REP request has one, so nats.c reads its
    subscription's JetStream context, which is NULL -- undefined, and in a
@@ -291,16 +295,19 @@ struct dp_msg_link
   size_t     refs;
   int        closed;
   dp_role_t  role;
+
+  struct dp_ctx *ctx; /* valid while !closed */
 };
 
 static dp_msg_link_t *
-link_create (dp_role_t role)
+link_create (struct dp_ctx *ctx, dp_role_t role)
 {
   /* Fixed size, so only OOM can fail it: the abort-on-OOM helper. */
   dp_msg_link_t *l = (dp_msg_link_t *)dp_xcalloc (1, sizeof *l);
   dp_mutex_init (&l->mu);
   l->refs = 1;
   l->role = role;
+  l->ctx  = ctx;
   return l;
 }
 
@@ -331,18 +338,109 @@ link_release (dp_msg_link_t *l)
     }
 }
 
+/* A context's NATS objects, on their way out. Closing a connection needs its
+   lock, and nats.c holds that lock while it waits, with no limit, for a full
+   socket to take more: forever, if the server has stopped reading (#4122).
+   So they are closed on a thread of their own, which the caller stops
+   waiting for after NATS_CLOSE_MS. Whichever of the two is last to go frees
+   this. The thread has these objects and nothing else: the context may be
+   gone long before it is done. */
+typedef struct
+{
+  natsSubscription *sub;
+  jsCtx            *js;
+  natsConnection   *conn;
+  dp_mutex_t        mu;
+  dp_cond_t         closed; /* `done` is set                           */
+  int               done;   /* under mu: everything is closed          */
+  int               left;   /* under mu: the caller has stopped waiting */
+} nats_closing_t;
+
+/* nats.c gives the flush in a close 500 ms (_close(), conn.c); as much again
+   is for it to shut the socket and join its threads. */
+#define NATS_CLOSE_FLUSH_MS 500
+#define NATS_CLOSE_MS (NATS_CLOSE_FLUSH_MS + 500)
+
+static void
+nats_closing_run (nats_closing_t *c)
+{
+  natsSubscription_Destroy (c->sub);
+  jsCtx_Destroy (c->js);
+  natsConnection_Destroy (c->conn);
+}
+
+static void
+nats_closing_free (nats_closing_t *c)
+{
+  dp_cond_destroy (&c->closed);
+  dp_mutex_destroy (&c->mu);
+  free (c);
+}
+
+DP_THREAD_FN (nats_closing_main, arg)
+{
+  nats_closing_t *c = (nats_closing_t *)arg;
+  nats_closing_run (c);
+  nats_ReleaseThreadMemory (); /* nats.c asks this of a caller's thread */
+  dp_mutex_lock (&c->mu);
+  c->done        = 1;
+  const int left = c->left;
+  dp_cond_signal (&c->closed); /* under mu: the caller frees `c` next */
+  dp_mutex_unlock (&c->mu);
+  if (left)
+    nats_closing_free (c);
+  DP_THREAD_RETURN;
+}
+
+static int
+nats_close (natsSubscription *sub, jsCtx *js, natsConnection *conn)
+{
+  if (!conn)
+    return DP_OK; /* a create that failed: the others come after it */
+  nats_closing_t *c = (nats_closing_t *)dp_xcalloc (1, sizeof *c);
+  c->sub            = sub;
+  c->js             = js;
+  c->conn           = conn;
+  dp_mutex_init (&c->mu);
+  dp_cond_init (&c->closed);
+
+  dp_thread_t t;
+  if (dp_thread_create (&t, nats_closing_main, c) != 0)
+    {
+      nats_closing_run (c); /* no thread to be had: close here, unbounded */
+      nats_closing_free (c);
+      return DP_OK;
+    }
+
+  const uint64_t limit_ns = NATS_CLOSE_MS * 1000000ull;
+  const uint64_t t0       = dp_mono_ns ();
+  dp_mutex_lock (&c->mu);
+  for (uint64_t waited = 0; !c->done && waited < limit_ns;
+       waited          = dp_mono_ns () - t0)
+    (void)dp_cond_wait_for (&c->closed, &c->mu,
+                            (unsigned)((limit_ns - waited + 999) / 1000));
+  const int done = c->done;
+  c->left        = !done; /* the thread frees `c`, if so */
+  dp_mutex_unlock (&c->mu);
+  if (!done)
+    {
+      (void)dp_thread_detach (t);
+      return DP_ERR_TIMEOUT;
+    }
+  (void)dp_thread_join (t);
+  nats_closing_free (c);
+  return DP_OK;
+}
+
 /* Everything the context owns, and then the context: run once, by the last
    hold to go (or by a create that failed half way, so every part is
    NULL-safe). Nothing else can reach it by then, so no lock is held. */
-static void
+static int
 nats_ctx_free (struct dp_ctx *ctx)
 {
-  if (ctx->nats.sub)
-    natsSubscription_Destroy ((natsSubscription *)ctx->nats.sub);
-  if (ctx->nats.js)
-    jsCtx_Destroy ((jsCtx *)ctx->nats.js);
-  if (ctx->nats.conn)
-    natsConnection_Destroy ((natsConnection *)ctx->nats.conn);
+  const int rc
+      = nats_close ((natsSubscription *)ctx->nats.sub, (jsCtx *)ctx->nats.js,
+                    (natsConnection *)ctx->nats.conn);
   if (ctx->nats.inbox)
     natsInbox_Destroy ((natsInbox *)ctx->nats.inbox);
   free (ctx->nats.base);
@@ -351,6 +449,7 @@ nats_ctx_free (struct dp_ctx *ctx)
   link_release (ctx->nats.link);
   dp_mutex_destroy (&ctx->life_mu);
   free (ctx);
+  return rc;
 }
 
 int
@@ -364,14 +463,13 @@ dp__nats_ctx_retain (struct dp_ctx *ctx)
   return rc;
 }
 
-void
+int
 dp__nats_ctx_release (struct dp_ctx *ctx)
 {
   dp_mutex_lock (&ctx->life_mu);
   int last = --ctx->holds == 0;
   dp_mutex_unlock (&ctx->life_mu);
-  if (last)
-    nats_ctx_free (ctx);
+  return last ? nats_ctx_free (ctx) : DP_OK;
 }
 
 struct dp_ctx *
@@ -391,28 +489,26 @@ dp__nats_ctx_create (dp_role_t role, const char *endpoint,
   char url[512];
   if (nats_parse_endpoint (endpoint, url, sizeof (url), &ctx->nats.base) != 0)
     {
-      nats_ctx_free (ctx);
+      (void)nats_ctx_free (ctx);
       return NULL;
     }
 
   ctx->nats.conn = nats_connect (url);
   if (!ctx->nats.conn || nats_wire_role (ctx, ctx->nats.conn) != 0)
     {
-      nats_ctx_free (ctx);
+      (void)nats_ctx_free (ctx);
       return NULL;
     }
   /* Cache the server's max message size; frames above it are chunked. */
   ctx->nats.max_payload
       = natsConnection_GetMaxPayload ((natsConnection *)ctx->nats.conn);
-  ctx->nats.link = link_create (role);
+  ctx->nats.link = link_create (ctx, role);
   return ctx;
 }
 
-void
+int
 dp__nats_ctx_destroy (struct dp_ctx *ctx)
 {
-  /* The receive is told first: the link's lock below can be held by an ack
-     that is publishing, and a receive must not wait for that to hear. */
   dp_mutex_lock (&ctx->life_mu);
   const int again = ctx->closed;
   ctx->closed     = 1;
@@ -420,13 +516,14 @@ dp__nats_ctx_destroy (struct dp_ctx *ctx)
   /* The creator has one hold, and the destroy that closed the context dropped
      it: dropping another here would take the caller's own. */
   if (again)
-    return;
-  /* Then the acks: one in flight completes here, before the subscription
-     it reads can go, and every later one is refused (#2016). */
+    return DP_OK;
+  /* Then the acks: one in flight has a hold of its own, and every later one
+     is refused (#2016). Before the creator's hold goes: until then, an ack
+     that finds the link open may still take one. */
   dp_mutex_lock (&ctx->nats.link->mu);
   ctx->nats.link->closed = 1;
   dp_mutex_unlock (&ctx->nats.link->mu);
-  dp__nats_ctx_release (ctx);
+  return dp__nats_ctx_release (ctx);
 }
 
 /* =========================================================================
@@ -1105,13 +1202,16 @@ dp__nats_msg_ack (dp_msg_t *msg)
      open -- the same answer a reassembled frame from that context gets. */
   if (l->role != DP_ROLE_PULL)
     return DP_OK;
-  int rc;
+  /* The hold is what keeps the subscription nats.c reads: the publish can
+     block on a full socket, so no lock is held across it (#4122). */
   dp_mutex_lock (&l->mu);
-  if (l->closed)
-    rc = DP_ERR_CLOSED; /* the broker redelivers it: ack before close */
-  else
-    rc = natsMsg_Ack ((natsMsg *)msg->u.nats, NULL) == NATS_OK ? DP_OK
-                                                               : DP_ERR_SEND;
+  struct dp_ctx *ctx = l->ctx;
+  int            rc  = l->closed ? DP_ERR_CLOSED : dp__nats_ctx_retain (ctx);
   dp_mutex_unlock (&l->mu);
+  if (rc != DP_OK)
+    return rc; /* the broker redelivers it: ack before close */
+  rc = natsMsg_Ack ((natsMsg *)msg->u.nats, NULL) == NATS_OK ? DP_OK
+                                                             : DP_ERR_SEND;
+  (void)dp__nats_ctx_release (ctx);
   return rc;
 }

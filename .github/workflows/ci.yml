@@ -157,6 +157,10 @@ jobs:
             image: ${{ needs.pin.outputs.image_2404 }}
     container:
       image: ${{ matrix.image }}
+      # bench-run-check measures its file rows in memory too, and a
+      # container's own /dev/shm is 64 MB. The release run gets the same
+      # 2 GB (CI_BENCH_EXTRA in the Makefile).
+      options: --shm-size=2g
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}

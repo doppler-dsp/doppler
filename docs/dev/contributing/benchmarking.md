@@ -614,7 +614,7 @@ calls `fsync`. In the bench image the folder is on the container's own layer
 (`overlay`), whose files are on the host's disk. That is assumed and not
 checked: a container cannot see what its own layer is stored on. The image's `/dev/shm` is
 64 MB by default, too small for the event log, so `CI_BENCH_EXTRA` makes it
-2 GB.
+2 GB, and so does the CI job that runs the C benchmarks.
 
 **Releases before
 [#4129](https://github.com/doppler-dsp/doppler/issues/4129) have one row for

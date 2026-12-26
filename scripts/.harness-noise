@@ -34,12 +34,10 @@ native/validation/spectrogram_certify.c | feeds spectrogram's report; converts w
 native/validation/symsync_lock.c | feeds detection's report; converts when that report is next re-recorded
 native/validation/timing_loop_noise.c | feeds docs/design/symsync.md's committed record; converts when that is next re-recorded
 
-# -- Harnesses behind no report: next to convert --
+# -- Harnesses behind a design page whose table is one draw --
 
-native/validation/correlator_fan.c | feeds no report; to convert, any distinct samples do
-native/validation/ratesync_arm_choice.c | feeds no report; to convert with its tables in docs/design/ratesync-timing.md
-native/validation/ratesync_loop_model.c | feeds no report; to convert with its tables in docs/design/ratesync-timing.md
-native/validation/rx_dynamics.c | feeds no report; to convert with its table in docs/design/mpsk.md
+native/validation/ratesync_loop_model.c | each row is one draw, and what docs/design/ratesync-timing.md says moves with it. Converts when those rows are measured over several draws (#3509)
+native/validation/rx_dynamics.c | its table in docs/design/mpsk.md is history: two of the three taps it measures are gone (#832), and the third row is one draw. Converts when that table is next measured
 
 # -- Tests --
 

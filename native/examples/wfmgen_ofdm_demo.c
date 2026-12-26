@@ -31,8 +31,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "doppler/wfm/wfm_defaults.h"
-
 typedef float _Complex cf;
 
 static int failures = 0;

@@ -20,15 +20,12 @@
  */
 
 #include <doppler/doppler.h>
-#include <doppler/stream/stream.h>
 
 #include <math.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#include "doppler/dp_thread.h" /* dp_thread_sleep_us: every OS */
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846

@@ -18,9 +18,7 @@
  */
 
 #include <doppler/doppler.h>
-#include <doppler/stream/stream.h>
 
-#include "doppler/dp_complex.h"
 #include "receiver_seq.h"
 #include <math.h>
 #include <signal.h>

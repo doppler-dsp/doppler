@@ -661,7 +661,7 @@ LINT_TOOLS   = conflict ruff ruff-format mdformat clang-format \
                test-registration \
                complex-include \
                why-param header-file-blocks doc-claims public-symbols \
-               namespace-list \
+               namespace-list umbrella \
                curl-fail apt-stall \
                warnings-exempt stock-images action-pins uv-pin uv-lock tlm-name-join \
                ring-internals size-mul named-args acq-pfa-split \
@@ -1098,6 +1098,11 @@ LINT_public-symbols = $(PY3) scripts/gen_public_symbols.py --check
 # This half asks git and needs no compiler; `namespace-check` reads the
 # headers with clang and runs in the C job.
 LINT_namespace-list = $(PY3) scripts/check_namespace.py --list-only
+
+# doppler/doppler.h reaches every public header, or the header is named with
+# the reason it stays out, and a C example that includes four or more takes
+# the umbrella (#4136). PY3: stdlib only.
+LINT_umbrella = $(PY3) scripts/check_umbrella.py
 
 public-symbols: ## Rewrite cmake/public-symbols.txt from native/inc (the export list's source)
 	@$(PY3) scripts/gen_public_symbols.py

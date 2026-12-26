@@ -429,7 +429,8 @@ CarrierNdaObj_set_update_period (CarrierNdaObject *self, PyObject *args,
   if (_rc != 0)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
-                    "CarrierNda: the update period must be finite and >= 1",
+                    "CarrierNda: the update period must be finite and >= 1, "
+                    "and is set before order 3",
                     (long long)_rc);
       return NULL;
     }
@@ -566,6 +567,68 @@ CarrierNdaObj_set_coast (CarrierNdaObject *self, PyObject *args,
       return NULL;
     }
   dp_carrier_nda_set_coast (self->handle, coast);
+  Py_RETURN_NONE;
+}
+
+static PyObject *
+CarrierNdaObj_set_order (CarrierNdaObject *self, PyObject *args,
+                         PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "order", "bn", NULL };
+  int          order     = 0;
+  double       bn        = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "id", _kwlist, &order, &bn))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_carrier_nda_set_order (self->handle, order, bn);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "CarrierNda: the order must be 2 or 3 and bn one its "
+                    "filter takes (order 3 has a largest bn, 0.12); nothing "
+                    "changed",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+
+static PyObject *
+CarrierNdaObj_set_rate_average (CarrierNdaObject *self, PyObject *args,
+                                PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "t_avg", NULL };
+  double       t_avg     = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "d", _kwlist, &t_avg))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_carrier_nda_set_rate_average (self->handle, t_avg);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "CarrierNda: the rate average needs order 3 and a finite "
+                    "t_avg >= 0; nothing changed",
+                    (long long)_rc);
+      return NULL;
+    }
   Py_RETURN_NONE;
 }
 
@@ -735,7 +798,56 @@ CarrierNda_setprop_bn (CarrierNdaObject *self, PyObject *value,
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
                     "CarrierNda: bn is outside the loop filter's domain "
                     "(need bn >= 0, finite, whose loop gains come out "
-                    "finite)",
+                    "finite, and at order 3 at most 0.12)",
+                    (long long)_rc);
+      return -1;
+    }
+  return 0;
+}
+static PyObject *
+CarrierNda_getprop_order (CarrierNdaObject *self, void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromLong ((long)dp_carrier_nda_get_order (self->handle));
+}
+static PyObject *
+CarrierNda_getprop_norm_rate (CarrierNdaObject *self,
+                              void             *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (dp_carrier_nda_get_norm_rate (self->handle));
+}
+static int
+CarrierNda_setprop_norm_rate (CarrierNdaObject *self, PyObject *value,
+                              void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return -1;
+    }
+  double v = 0.0;
+  if (!PyArg_Parse (value, "d", &v))
+    return -1;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return -1;
+    }
+  int _rc = dp_carrier_nda_set_norm_rate (self->handle, v);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
+                    "CarrierNda: norm_rate needs order 3 (set_order); the "
+                    "second-order loop has no rate",
                     (long long)_rc);
       return -1;
     }
@@ -834,7 +946,22 @@ static PyGetSetDef CarrierNda_getset[] = {
     "    On assignment, if ``dp_carrier_nda_set_bn`` refuses the value by\n"
     "    returning non-zero. The exception message is ``CarrierNda: bn is\n"
     "    outside the loop filter's domain (need bn >= 0, finite, whose loop\n"
-    "    gains come out finite)``, with the return code appended.\n",
+    "    gains come out finite, and at order 3 at most 0.12)``, with the\n"
+    "    return code appended.\n",
+    NULL },
+  { "order", (getter)CarrierNda_getprop_order, NULL, "The loop's order.\n",
+    NULL },
+  { "norm_rate", (getter)CarrierNda_getprop_norm_rate,
+    (setter)CarrierNda_setprop_norm_rate,
+    "The rate the loop has found, cycles per sample per sample.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    On assignment, if ``dp_carrier_nda_set_norm_rate`` refuses the\n"
+    "    value by returning non-zero. The exception message is ``CarrierNda:\n"
+    "    norm_rate needs order 3 (set_order); the second-order loop has no\n"
+    "    rate``, with the return code appended.\n",
     NULL },
   { "block_thresh", (getter)CarrierNda_getprop_block_thresh, NULL,
     "The block lock's threshold on R (0 when the EMA decides).\n", NULL },
@@ -962,7 +1089,7 @@ static PyMethodDef CarrierNdaObj_methods[] = {
     "set_telemetry(tlm, prefix, decim) -> None\n"
     "\n"
     "Attach (or detach) a telemetry context and register the carrier\n"
-    "loop's probes on it. Registers five probes, emitted once per input\n"
+    "loop's probes on it. Registers seven probes, emitted once per input\n"
     "sample (this is a sample-rate loop — use decim to thin the stream):\n"
     "\"<prefix>.lock\" (the lock statistic: the EMA, ~1 when phase-locked, "
     "or\n"
@@ -971,11 +1098,14 @@ static PyMethodDef CarrierNdaObj_methods[] = {
     "the loop stress), \"<prefix>.freq\" (the tracked carrier frequency,\n"
     "cycles/sample), \"<prefix>.locked\" (the verify-counted lockdet "
     "decision,\n"
-    "0/1) and \"<prefix>.nco\" (the full NCO command, cycles/sample). "
-    "Passing\n"
-    "NULL detaches. Setup path, never hot: call before the producer thread\n"
-    "starts stepping; the context is borrowed and must outlive the\n"
-    "attachment (SPSC rules in dp_tlm/dp_tlm_core.h).\n"
+    "0/1), \"<prefix>.nco\" (the full NCO command, cycles/sample),\n"
+    "\"<prefix>.freq_rate\" (the rate in use, cycles/sample^2) and\n"
+    "\"<prefix>.freq_rate_held\" (the averaged one a mark would take, the "
+    "same\n"
+    "unit); the last two are 0 at order 2. Passing NULL detaches. Setup\n"
+    "path, never hot: call before the producer thread starts stepping; the\n"
+    "context is borrowed and must outlive the attachment (SPSC rules in\n"
+    "dp_tlm/dp_tlm_core.h).\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1001,7 +1131,8 @@ static PyMethodDef CarrierNdaObj_methods[] = {
     ">>> c = CarrierNda(bn=0.01, sps=8, n=4, m=4)\n"
     ">>> c.set_telemetry(tlm, \"car\", decim=8)\n"
     ">>> sorted(tlm.probe_names)\n"
-    "['car.e', 'car.freq', 'car.lock', 'car.locked', 'car.nco']\n"
+    "['car.e', 'car.freq', 'car.freq_rate', 'car.freq_rate_held', 'car.lock', "
+    "'car.locked', 'car.nco']\n"
     ">>> x = np.exp(2j * np.pi * 0.005 * np.arange(4096)).astype(\n"
     "...     np.complex64)\n"
     ">>> _ = c.steps(x)\n"
@@ -1096,8 +1227,8 @@ static PyMethodDef CarrierNdaObj_methods[] = {
     "------\n"
     "ValueError\n"
     "    If the C call returns a non-zero status. The exception message is\n"
-    "    ``CarrierNda: the update period must be finite and >= 1``, with the\n"
-    "    return code appended (gh-869).\n"
+    "    ``CarrierNda: the update period must be finite and >= 1, and is set\n"
+    "    before order 3``, with the return code appended (gh-869).\n"
     "\n"
     "Examples\n"
     "--------\n"
@@ -1216,6 +1347,10 @@ static PyMethodDef CarrierNdaObj_methods[] = {
     "them. A retune of the update period carries the mark with it. A new\n"
     "seed, a reset, or a new denominator or lock drops it.\n"
     "\n"
+    "At order 3 the mark is a frequency and a rate, and it moves on by that\n"
+    "rate every period, so a coast goes back to where the marked ramp is\n"
+    "now.\n"
+    "\n"
     "Examples\n"
     "--------\n"
     ">>> import numpy as np\n"
@@ -1240,8 +1375,16 @@ static PyMethodDef CarrierNdaObj_methods[] = {
     "now: the phase at the mark is old, and going back to it would throw\n"
     "away the phase the signal returns on. While held the carrier is still\n"
     "wiped off, and no update is made, so the lock has no new evidence: it\n"
-    "is down, and needs its whole count to declare again. Setting the value\n"
-    "it already has changes nothing.\n"
+    "is down, and needs its whole count to declare again.\n"
+    "\n"
+    "At order 3 the frequency goes on along the marked rate, one\n"
+    "dp_carrier_nda_hold() or dp_carrier_nda_update() a period. When the\n"
+    "coast ends the loop pulls in with that rate held, until lock is\n"
+    "declared or for DP_CARRIER_NDA_BACK_BN `/ bn` updates. A second coast\n"
+    "in the same dropout is the first one continued: what the loop did in\n"
+    "between is dropped.\n"
+    "\n"
+    "Setting the value it already has changes nothing.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -1271,6 +1414,93 @@ static PyMethodDef CarrierNdaObj_methods[] = {
     ">>> loop.norm_freq == good, loop.locked\n"
     "(True, False)\n"
     ">>> loop.set_coast(False)               # it is back\n" },
+  { "set_order", (PyCFunction)(void *)CarrierNdaObj_set_order,
+    METH_VARARGS | METH_KEYWORDS,
+    "set_order(order, bn) -> None\n"
+    "\n"
+    "Choose the loop's order: 2, the default, or 3.\n"
+    "\n"
+    "On a live loop. The tracked frequency and the hold point's go with it;\n"
+    "the rate starts at 0 going to order 3 and is dropped going to 2. At the\n"
+    "order it already has it is a retune to bn. Order 3's bandwidth is bn\n"
+    "too, and `zeta` does not apply to it.\n"
+    "\n"
+    "Order 3 is unstable when the detector's gain is under about a quarter\n"
+    "of its nominal one, and nothing refuses that. At `m` of 4 and 8 noise\n"
+    "alone lowers it so far: the arm sum's SNR has to be above 4.6 dB at 4\n"
+    "and 10.7 dB at 8, which at the CCSDS 415.1 point is an Es/N0 of 5.8 and\n"
+    "11.9 dB. At `m` of 2 with a known SNR it is stable at that point's 4\n"
+    "dB, with 10 dB to spare. `carrier_nda_fade.c need` prints the three.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "order : int\n"
+    "    2 or 3.\n"
+    "bn : float\n"
+    "    Loop noise bandwidth, as dp_carrier_nda_set_bn().\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``CarrierNda: the order must be 2 or 3 and bn one its filter takes\n"
+    "    (order 3 has a largest bn, 0.12); nothing changed``, with the\n"
+    "    return code appended (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.track import CarrierNda\n"
+    ">>> n = np.arange(20000)\n"
+    ">>> x = np.exp(2j * np.pi * (0.001 * n + 0.5 * 2e-7 * n**2))  # a ramp\n"
+    ">>> c = CarrierNda(bn=0.005, sps=8, n=4, m=2)\n"
+    ">>> _ = c.steps(x[:4000].astype(np.complex64))\n"
+    ">>> c.set_order(3, 0.005)\n"
+    ">>> _ = c.steps(x[4000:].astype(np.complex64))\n"
+    ">>> c.order, round(c.norm_rate, 9)     # it has found the ramp\n"
+    "(3, 2e-07)\n"
+    ">>> abs(c.last_error) < 1e-4           # and follows it with no error\n"
+    "True\n" },
+  { "set_rate_average", (PyCFunction)(void *)CarrierNdaObj_set_rate_average,
+    METH_VARARGS | METH_KEYWORDS,
+    "set_rate_average(t_avg) -> None\n"
+    "\n"
+    "Average the rate a coast runs on, over t_avg updates.\n"
+    "\n"
+    "dp_state_filter_set_rate_average() on the loop's filter; 0, which is\n"
+    "where set_order() starts it, averages nothing. A long average has less\n"
+    "noise and is later on a rate that changes.\n"
+    "dp_state_filter_coast_noise() and dp_state_filter_coast_lag() on `sf`\n"
+    "give both, in cycles an update.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "t_avg : float\n"
+    "    Updates; finite and >= 0.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``CarrierNda: the rate average needs order 3 and a finite t_avg >=\n"
+    "    0; nothing changed``, with the return code appended (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> import numpy as np\n"
+    ">>> from doppler.track import CarrierNda\n"
+    ">>> rng = np.random.default_rng(3)\n"
+    ">>> n = np.arange(20000)\n"
+    ">>> x = np.exp(2j * np.pi * (0.001 * n + 0.5 * 2e-7 * n**2))  # a ramp\n"
+    ">>> x += 0.5 * (rng.normal(size=n.size) + 1j * rng.normal(size=n.size))\n"
+    ">>> c = CarrierNda(bn=0.005, sps=8, n=4, m=2)\n"
+    ">>> c.set_order(3, 0.005)\n"
+    ">>> c.set_rate_average(4000.0)\n"
+    ">>> _ = c.steps(x.astype(np.complex64))\n"
+    ">>> now = c.norm_rate                  # the rate in use, noise and all\n"
+    ">>> c.set_coast(True)                  # a coast runs on the average\n"
+    ">>> abs(c.norm_rate - 2e-7) < abs(now - 2e-7) / 2\n"
+    "True\n" },
   { "reset", (PyCFunction)CarrierNdaObj_reset, METH_NOARGS,
     "reset() -> None\n"
     "\n"
@@ -1403,13 +1633,9 @@ static PyTypeObject CarrierNdaObjType = {
     "Parameters\n"
     "----------\n"
     "bn : float, default 0.01\n"
-    "    Loop noise bandwidth (default 0.01), of the closed loop given a\n"
-    "    unit-slope detector (see LoopFilter). The detector's slope is 2 per\n"
-    "    radian at every M and level (doppler#3224), so the delivered "
-    "bandwidth\n"
-    "    is 5/3 of `bn` at damping 0.707 until that is fixed; it also falls "
-    "with\n"
-    "    the SNR per arm.\n"
+    "    Loop noise bandwidth (default 0.01), of the closed loop at high SNR; "
+    "it\n"
+    "    falls with the SNR per arm as the discriminator's gain does.\n"
     "zeta : float, default 0.707\n"
     "    Damping factor (default 0.707).\n"
     "init_norm_freq : float, default 0.0\n"

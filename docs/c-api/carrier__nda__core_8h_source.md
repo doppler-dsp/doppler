@@ -19,6 +19,7 @@
 #include "doppler/lo/lo_core.h"
 #include "doppler/lockdet/lockdet_core.h"
 #include "doppler/loop_filter/loop_filter_core.h"
+#include "doppler/state_filter/state_filter_core.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include <math.h>
 #include "doppler/telemetry/telemetry_core.h"
@@ -100,6 +101,7 @@ dp_carrier_nda_loop_error (double pe)
 #define DP_CARRIER_NDA_DEN_AVERAGED 1
 #define DP_CARRIER_NDA_DEN_UNIT 2
 #define DP_CARRIER_NDA_DEN_STEP 13.815510557964274
+#define DP_CARRIER_NDA_BACK_BN 5.0
 #define DP_CARRIER_NDA_BLOCK_MAX_LEN 10000000u
 
   typedef struct
@@ -110,6 +112,8 @@ dp_carrier_nda_loop_error (double pe)
     int32_t   id_freq;   
     int32_t   id_locked; 
     int32_t   id_nco;    
+    int32_t   id_rate;   
+    int32_t   id_rate_held; 
   } dp_carrier_nda_tlm_t;
 
   typedef struct
@@ -156,6 +160,11 @@ dp_carrier_nda_loop_error (double pe)
     double held_error;   
     dp_carrier_nda_tlm_t
         tlm; 
+    /* The third order, at the end so that the second-order loop's layout does
+       not move. */
+    dp_state_filter_state_t sf; 
+    int32_t  order;  
+    uint32_t back_n; 
   } dp_carrier_nda_state_t;
 
 
@@ -301,10 +310,30 @@ dp_carrier_nda_loop_error (double pe)
   }
 #endif /* !__cplusplus */
 
+  /* Documented at its own place below; dp_carrier_nda_update() calls it. */
+  void dp_carrier_nda_hold (dp_carrier_nda_state_t *state);
+
   JM_FORCEINLINE JM_HOT void
-  dp_carrier_nda_steer (dp_carrier_nda_state_t *s, double pe)
+  dp_carrier_nda_steer_at (dp_carrier_nda_state_t *s, double pe, int order)
   {
     s->last_error = pe;
+    if (order == 3)
+      {
+        const double e
+            = dp_carrier_nda_loop_error (pe) * DP_CARRIER_NDA_INV_2PI;
+        if (s->back_n
+            && (s->lockdet.locked
+                || (double)(s->back_n - 1u) * s->bn >= DP_CARRIER_NDA_BACK_BN))
+          s->back_n = 0u;
+        if (s->back_n)
+          {
+            s->back_n++;
+            s->ctl_cyc = dp_state_filter_step_held (&s->sf, e) / s->t_upd;
+          }
+        else
+          s->ctl_cyc = dp_state_filter_step (&s->sf, e) / s->t_upd;
+        return;
+      }
     /* The PI loop filter output (integ + kp*pe) is the NCO frequency command.
      * config_loop folds the rad->cycle constant (1/2*pi) into kp/ki, so the
      * output is already in cycles/sample — store it directly as the control
@@ -319,13 +348,23 @@ dp_carrier_nda_loop_error (double pe)
                  / s->t_upd;
   }
 
+  JM_FORCEINLINE JM_HOT void
+  dp_carrier_nda_steer (dp_carrier_nda_state_t *s, double pe)
+  {
+    dp_carrier_nda_steer_at (s, pe, s->order);
+  }
+
 #ifndef __cplusplus
   JM_FORCEINLINE JM_HOT void
-  dp_carrier_nda_update (dp_carrier_nda_state_t *s, float _Complex z,
-                      double noise_pw)
+  dp_carrier_nda_update_at (dp_carrier_nda_state_t *s, float _Complex z,
+                            double noise_pw, int order)
   {
     if (s->coast)
-      return;
+      {
+        if (order == 3)
+          dp_carrier_nda_hold (s);
+        return;
+      }
     double pe, lk;
     dp_carrier_nda_disc (z, s->m, &pe, &lk);
     if (s->den != DP_CARRIER_NDA_DEN_LIMITER)
@@ -365,7 +404,16 @@ dp_carrier_nda_loop_error (double pe)
         s->lock += DP_CARRIER_NDA_LOCK_ALPHA * (lk - s->lock);
         (void)dp_lockdet_step (&s->lockdet, s->lock);
       }
-    dp_carrier_nda_steer (s, pe);
+    dp_carrier_nda_steer_at (s, pe, order);
+  }
+#endif /* !__cplusplus */
+
+#ifndef __cplusplus
+  JM_FORCEINLINE JM_HOT void
+  dp_carrier_nda_update (dp_carrier_nda_state_t *s, float _Complex z,
+                      double noise_pw)
+  {
+    dp_carrier_nda_update_at (s, z, noise_pw, s->order);
   }
 #endif /* !__cplusplus */
 
@@ -411,6 +459,18 @@ dp_carrier_nda_loop_error (double pe)
 
   void dp_carrier_nda_set_coast (dp_carrier_nda_state_t *state, int coast);
 
+  int dp_carrier_nda_set_order (dp_carrier_nda_state_t *state, int order,
+                                double bn);
+
+  int dp_carrier_nda_get_order (const dp_carrier_nda_state_t *state);
+
+  int dp_carrier_nda_set_norm_rate (dp_carrier_nda_state_t *state, double val);
+
+  double dp_carrier_nda_get_norm_rate (const dp_carrier_nda_state_t *state);
+
+  int dp_carrier_nda_set_rate_average (dp_carrier_nda_state_t *state,
+                                       double                  t_avg);
+
   void dp_carrier_nda_wipeoff_block (dp_carrier_nda_state_t *state,
                                      const float _Complex *x, size_t n,
                                      float _Complex *out);
@@ -424,7 +484,7 @@ dp_carrier_nda_loop_error (double pe)
  */
 #define DP_CARRIER_NDA_STATE_MAGIC DP_FOURCC ('C', 'N', 'D', 'A')
 #define DP_CARRIER_NDA_STATE_VERSION                                          \
-  8u /* v8: the hold point (#4098); v7: LockDet's stated rates (#4046); v6: the update period, the        \
+  9u /* v9: the third order (#4145); v8: the hold point (#4098); v7: LockDet's stated rates (#4046); v6: the update period, the        \
         denominator, the block lock and their running sums; v5: the arm AGC                                                \
         is gone -- dp_carrier_nda_disc                                        \
         \ normalises by its own |z|^M (gh-657) */

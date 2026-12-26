@@ -4616,11 +4616,8 @@ class CarrierNda:
     Parameters
     ----------
     bn : float, default 0.01
-        Loop noise bandwidth (default 0.01), of the closed loop given a
-        unit-slope detector (see LoopFilter). The detector's slope is 2 per
-        radian at every M and level (doppler#3224), so the delivered bandwidth
-        is 5/3 of `bn` at damping 0.707 until that is fixed; it also falls with
-        the SNR per arm.
+        Loop noise bandwidth (default 0.01), of the closed loop at high SNR; it
+        falls with the SNR per arm as the discriminator's gain does.
     zeta : float, default 0.707
         Damping factor (default 0.707).
     init_norm_freq : float, default 0.0
@@ -4736,16 +4733,19 @@ class CarrierNda:
         decim: int = 1,
     ) -> None:
         """Attach (or detach) a telemetry context and register the carrier
-        loop's probes on it. Registers five probes, emitted once per input
+        loop's probes on it. Registers seven probes, emitted once per input
         sample (this is a sample-rate loop — use decim to thin the stream):
         "<prefix>.lock" (the lock statistic: the EMA, ~1 when phase-locked, or
         the last block's R), "<prefix>.e" (the M-th-power phase discriminator —
         the loop stress), "<prefix>.freq" (the tracked carrier frequency,
         cycles/sample), "<prefix>.locked" (the verify-counted lockdet decision,
-        0/1) and "<prefix>.nco" (the full NCO command, cycles/sample). Passing
-        NULL detaches. Setup path, never hot: call before the producer thread
-        starts stepping; the context is borrowed and must outlive the
-        attachment (SPSC rules in dp_tlm/dp_tlm_core.h).
+        0/1), "<prefix>.nco" (the full NCO command, cycles/sample),
+        "<prefix>.freq_rate" (the rate in use, cycles/sample^2) and
+        "<prefix>.freq_rate_held" (the averaged one a mark would take, the same
+        unit); the last two are 0 at order 2. Passing NULL detaches. Setup
+        path, never hot: call before the producer thread starts stepping; the
+        context is borrowed and must outlive the attachment (SPSC rules in
+        dp_tlm/dp_tlm_core.h).
 
         Parameters
         ----------
@@ -4771,7 +4771,7 @@ class CarrierNda:
         >>> c = CarrierNda(bn=0.01, sps=8, n=4, m=4)
         >>> c.set_telemetry(tlm, "car", decim=8)
         >>> sorted(tlm.probe_names)
-        ['car.e', 'car.freq', 'car.lock', 'car.locked', 'car.nco']
+        ['car.e', 'car.freq', 'car.freq_rate', 'car.freq_rate_held', 'car.lock', 'car.locked', 'car.nco']
         >>> x = np.exp(2j * np.pi * 0.005 * np.arange(4096)).astype(
         ...     np.complex64)
         >>> _ = c.steps(x)
@@ -4871,8 +4871,8 @@ class CarrierNda:
         ------
         ValueError
             If the C call returns a non-zero status. The exception message is
-            ``CarrierNda: the update period must be finite and >= 1``, with the
-            return code appended (gh-869).
+            ``CarrierNda: the update period must be finite and >= 1, and is set
+            before order 3``, with the return code appended (gh-869).
 
         Examples
         --------
@@ -5000,6 +5000,10 @@ class CarrierNda:
         them. A retune of the update period carries the mark with it. A new
         seed, a reset, or a new denominator or lock drops it.
 
+        At order 3 the mark is a frequency and a rate, and it moves on by that
+        rate every period, so a coast goes back to where the marked ramp is
+        now.
+
         Examples
         --------
         >>> import numpy as np
@@ -5023,8 +5027,16 @@ class CarrierNda:
         now: the phase at the mark is old, and going back to it would throw
         away the phase the signal returns on. While held the carrier is still
         wiped off, and no update is made, so the lock has no new evidence: it
-        is down, and needs its whole count to declare again. Setting the value
-        it already has changes nothing.
+        is down, and needs its whole count to declare again.
+
+        At order 3 the frequency goes on along the marked rate, one
+        dp_carrier_nda_hold() or dp_carrier_nda_update() a period. When the
+        coast ends the loop pulls in with that rate held, until lock is
+        declared or for DP_CARRIER_NDA_BACK_BN `/ bn` updates. A second coast
+        in the same dropout is the first one continued: what the loop did in
+        between is dropped.
+
+        Setting the value it already has changes nothing.
 
         Parameters
         ----------
@@ -5052,6 +5064,93 @@ class CarrierNda:
         >>> loop.norm_freq == good, loop.locked
         (True, False)
         >>> loop.set_coast(False)               # it is back
+
+        """
+
+    def set_order(self, order: int, bn: float) -> None:
+        """Choose the loop's order: 2, the default, or 3.
+
+        On a live loop. The tracked frequency and the hold point's go with it;
+        the rate starts at 0 going to order 3 and is dropped going to 2. At the
+        order it already has it is a retune to bn. Order 3's bandwidth is bn
+        too, and `zeta` does not apply to it.
+
+        Order 3 is unstable when the detector's gain is under about a quarter
+        of its nominal one, and nothing refuses that. At `m` of 4 and 8 noise
+        alone lowers it so far: the arm sum's SNR has to be above 4.6 dB at 4
+        and 10.7 dB at 8, which at the CCSDS 415.1 point is an Es/N0 of 5.8 and
+        11.9 dB. At `m` of 2 with a known SNR it is stable at that point's 4
+        dB, with 10 dB to spare. `carrier_nda_fade.c need` prints the three.
+
+        Parameters
+        ----------
+        order : int
+            2 or 3.
+        bn : float
+            Loop noise bandwidth, as dp_carrier_nda_set_bn().
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``CarrierNda: the order must be 2 or 3 and bn one its filter takes
+            (order 3 has a largest bn, 0.12); nothing changed``, with the
+            return code appended (gh-869).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.track import CarrierNda
+        >>> n = np.arange(20000)
+        >>> x = np.exp(2j * np.pi * (0.001 * n + 0.5 * 2e-7 * n**2))  # a ramp
+        >>> c = CarrierNda(bn=0.005, sps=8, n=4, m=2)
+        >>> _ = c.steps(x[:4000].astype(np.complex64))
+        >>> c.set_order(3, 0.005)
+        >>> _ = c.steps(x[4000:].astype(np.complex64))
+        >>> c.order, round(c.norm_rate, 9)     # it has found the ramp
+        (3, 2e-07)
+        >>> abs(c.last_error) < 1e-4           # and follows it with no error
+        True
+
+        """
+
+    def set_rate_average(self, t_avg: float) -> None:
+        """Average the rate a coast runs on, over t_avg updates.
+
+        dp_state_filter_set_rate_average() on the loop's filter; 0, which is
+        where set_order() starts it, averages nothing. A long average has less
+        noise and is later on a rate that changes.
+        dp_state_filter_coast_noise() and dp_state_filter_coast_lag() on `sf`
+        give both, in cycles an update.
+
+        Parameters
+        ----------
+        t_avg : float
+            Updates; finite and >= 0.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``CarrierNda: the rate average needs order 3 and a finite t_avg >=
+            0; nothing changed``, with the return code appended (gh-869).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from doppler.track import CarrierNda
+        >>> rng = np.random.default_rng(3)
+        >>> n = np.arange(20000)
+        >>> x = np.exp(2j * np.pi * (0.001 * n + 0.5 * 2e-7 * n**2))  # a ramp
+        >>> x += 0.5 * (rng.normal(size=n.size) + 1j * rng.normal(size=n.size))
+        >>> c = CarrierNda(bn=0.005, sps=8, n=4, m=2)
+        >>> c.set_order(3, 0.005)
+        >>> c.set_rate_average(4000.0)
+        >>> _ = c.steps(x.astype(np.complex64))
+        >>> now = c.norm_rate                  # the rate in use, noise and all
+        >>> c.set_coast(True)                  # a coast runs on the average
+        >>> abs(c.norm_rate - 2e-7) < abs(now - 2e-7) / 2
+        True
 
         """
 
@@ -5178,10 +5277,29 @@ class CarrierNda:
             On assignment, if ``dp_carrier_nda_set_bn`` refuses the value by
             returning non-zero. The exception message is ``CarrierNda: bn is
             outside the loop filter's domain (need bn >= 0, finite, whose loop
-            gains come out finite)``, with the return code appended.
+            gains come out finite, and at order 3 at most 0.12)``, with the
+            return code appended.
         """
     @bn.setter
     def bn(self, value: float) -> None: ...
+    @property
+    def order(self) -> int:
+        """The loop's order."""
+
+    @property
+    def norm_rate(self) -> float:
+        """The rate the loop has found, cycles per sample per sample.
+
+        Raises
+        ------
+        ValueError
+            On assignment, if ``dp_carrier_nda_set_norm_rate`` refuses the
+            value by returning non-zero. The exception message is ``CarrierNda:
+            norm_rate needs order 3 (set_order); the second-order loop has no
+            rate``, with the return code appended.
+        """
+    @norm_rate.setter
+    def norm_rate(self, value: float) -> None: ...
     @property
     def block_thresh(self) -> float:
         """The block lock's threshold on R (0 when the EMA decides)."""

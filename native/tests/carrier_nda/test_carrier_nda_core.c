@@ -15,13 +15,15 @@
  *   7. bn is n-invariant: settling does not scale with the arm dumps
  *   8. set_bn reconfigures the loop filter
  *   9. Amplitude invariance, at any scale and every M (there is no AGC)
- *      — telemetry: five sample-rate probes, attachment-independent blobs
+ *      — telemetry: seven sample-rate probes, attachment-independent blobs
  *  14. The lock signal is BOUNDED in +-1, at every M and every input
  *  15. The derived threshold chain, as arithmetic
  *  16. The SEEDING RULE: |df| <= bn/(4M) settles within 2/bn samples
  *  18. bn is the closed loop's: measured noise bandwidth, every M and form
  *  17. The composer's options: the update period, the denominator
  *      (averaged, unit with its clamp), the block lock, and their blob
+ *
+ *  23. The third order: the switch, a ramp, the coast, the way back, blobs
  *
  * This list was stale at "1-6" while the file carried sixteen sections —
  * the file's own index is a claim like any other.
@@ -563,7 +565,7 @@ test_composer_options (void)
     DP_CHECK (dp_carrier_nda_get_nco_freq (c) != ctr + out); /* unspread */
     dp_tlm_rec_t recs[16];
     const size_t n = dp_tlm_read (tlm, 16, recs, 16);
-    DP_REQUIRE (n == 5);
+    DP_REQUIRE (n == 7);
     DP_CHECK (recs[4].probe == (uint16_t)c->tlm.id_nco);
     DP_CHECK (recs[4].value == (float)(ctr + out / 64.0));
     dp_carrier_nda_destroy (c);
@@ -1017,6 +1019,401 @@ test_lock_interval (void)
   return 0;
 }
 
+/* ── 23. The third order ────────────────────────────────────────────── */
+
+/* A composed loop as a receiver runs it: 64 samples an update, M = 2, and a
+   block lock, so lock takes blocks to declare. */
+static dp_carrier_nda_state_t *
+composed (double bn)
+{
+  dp_carrier_nda_state_t *c
+      = dp_carrier_nda_create (bn, 0.707, 0.013, 8, 1, 2);
+  if (c
+      && (dp_carrier_nda_set_update_period (c, 64.0) != DP_OK
+          || dp_carrier_nda_set_block_lock (c, 32, 1e-3, 1, 1) != DP_OK))
+    {
+      dp_carrier_nda_destroy (c);
+      c = NULL;
+    }
+  return c;
+}
+
+/* The error dp_carrier_nda_steer() hands the third-order filter for @p z. */
+static double
+filter_error (float _Complex z)
+{
+  double pe, lk;
+  dp_carrier_nda_disc (z, 2, &pe, &lk);
+  return pe / DP_CARRIER_NDA_DISC_SLOPE / TWOPI;
+}
+
+/* 23a. The switch: what it refuses, what it carries. Every refusal leaves the
+ * loop byte for byte. Sabotage: a set_order that skips the state filter's own
+ * check -> the bn over its largest is taken, red; a switch that does not carry
+ * the held frequency -> its check red. */
+static int
+test_order_switch (void)
+{
+  dp_carrier_nda_state_t *c = composed (0.02);
+  DP_REQUIRE (c != NULL);
+  for (int u = 0; u < 40; u++)
+    dp_carrier_nda_update (c, 1.0f + 0.1f * I, 0.0);
+  dp_carrier_nda_hold_here (c);
+  for (int u = 0; u < 5; u++)
+    dp_carrier_nda_update (c, 1.0f + 0.1f * I, 0.0);
+  DP_CHECK (dp_carrier_nda_get_order (c) == 2);
+  DP_CHECK (dp_carrier_nda_get_norm_rate (c) == 0.0);
+
+  const double over = 1.01 * DP_STATE_FILTER_BNT_MAX;
+  DP_CHECK (dp_loop_filter_params_ok (over, 0.707, 1.0)); /* order 2 has it */
+  dp_carrier_nda_state_t was = *c;
+  DP_CHECK (dp_carrier_nda_set_order (c, 1, 0.02) == DP_ERR_INVALID);
+  DP_CHECK (dp_carrier_nda_set_order (c, 4, 0.02) == DP_ERR_INVALID);
+  DP_CHECK (dp_carrier_nda_set_order (c, 3, over) == DP_ERR_INVALID);
+  DP_CHECK (dp_carrier_nda_set_order (c, 3, NAN) == DP_ERR_INVALID);
+  DP_CHECK (dp_carrier_nda_set_norm_rate (c, 1e-9) == DP_ERR_INVALID);
+  DP_CHECK (dp_carrier_nda_set_rate_average (c, 10.0) == DP_ERR_INVALID);
+  DP_CHECK (memcmp (c, &was, sizeof was) == 0);
+
+  /* There and back with no update between is the loop that never went. */
+  const double f = dp_carrier_nda_get_norm_freq (c);
+  DP_CHECK (was.held_integ != was.lf.integ && was.held_integ != 0.0);
+  DP_CHECK (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+  DP_CHECK (dp_carrier_nda_get_order (c) == 3);
+  DP_CHECK (dp_carrier_nda_get_norm_freq (c) == f);
+  DP_CHECK (dp_carrier_nda_get_norm_rate (c) == 0.0);
+  DP_CHECK (c->sf.held_integ == was.held_integ);
+  dp_carrier_nda_state_t three = *c;
+  DP_CHECK (dp_carrier_nda_set_update_period (c, 32.0) == DP_ERR_INVALID);
+  DP_CHECK (dp_carrier_nda_set_bn (c, over) == DP_ERR_INVALID);
+  DP_CHECK (dp_carrier_nda_set_rate_average (c, -1.0) == DP_ERR_INVALID);
+  DP_CHECK (memcmp (c, &three, sizeof three) == 0);
+  DP_CHECK (dp_carrier_nda_set_order (c, 2, 0.02) == DP_OK);
+  DP_CHECK (memcmp (c, &was, sizeof was) == 0);
+
+  /* A retune at order 3 reaches its filter; the rate is per sample squared. */
+  DP_CHECK (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+  DP_CHECK (dp_carrier_nda_set_bn (c, 0.01) == DP_OK && c->sf.bn == 0.01);
+  DP_CHECK (dp_carrier_nda_set_norm_rate (c, 1e-8) == DP_OK);
+  DP_CHECK (c->sf.rate == 1e-8 * 64.0 * 64.0);
+  DP_CHECK (fabs (dp_carrier_nda_get_norm_rate (c) - 1e-8) < 1e-20);
+  DP_CHECK (dp_carrier_nda_get_norm_freq (c) == f);
+  /* A reset drops the rate and keeps the order. */
+  dp_carrier_nda_reset (c);
+  DP_CHECK (dp_carrier_nda_get_order (c) == 3
+            && dp_carrier_nda_get_norm_rate (c) == 0.0);
+  dp_carrier_nda_destroy (c);
+  return 0;
+}
+
+/* 23b. A ramp, through the wipe-off: order 2 stands off by rate / ki, order 3
+ * by nothing, and it reads the ramp's rate in cycles a sample squared.
+ * Sabotage: the error left in radians -> the gain is 2 pi too high and the
+ * loop does not settle, red; a rate not divided by the period squared -> red.
+ */
+static int
+test_order_3_ramp (void)
+{
+  const double r = 2e-9; /* cycles a sample squared */
+  double       off[2];
+  for (int order = 2; order <= 3; order++)
+    {
+      dp_carrier_nda_state_t *c = composed (0.02);
+      DP_REQUIRE (c != NULL);
+      DP_REQUIRE (dp_carrier_nda_set_order (c, order, 0.02) == DP_OK);
+      double n = 0.0, sum = 0.0;
+      for (int u = 0; u < 2000; u++)
+        {
+          float _Complex acc = 0.0f;
+          for (int k = 0; k < 64; k++, n += 1.0)
+            {
+              const double ph = 0.013 * n + 0.5 * r * n * n;
+              acc += dp_carrier_nda_wipeoff (
+                  c, (float _Complex)cexp (I * TWOPI * (ph - floor (ph))));
+            }
+          dp_carrier_nda_update (c, acc, 0.0);
+          if (u >= 1500)
+            sum += dp_carrier_nda_loop_error (c->last_error) / 500.0;
+        }
+      off[order - 2] = sum;
+      if (order == 2)
+        {
+          const double lag = r * 64.0 * 64.0 / c->lf.ki;
+          DP_CHECK_MSG (fabs (sum - lag) < 0.02 * lag,
+                        "order 2 stands off a ramp by rate / ki");
+        }
+      else
+        DP_CHECK_MSG (fabs (dp_carrier_nda_get_norm_rate (c) - r) < 0.02 * r,
+                      "order 3 reads the ramp's rate");
+      dp_carrier_nda_destroy (c);
+    }
+  DP_CHECK_MSG (fabs (off[1]) < 0.02 * off[0],
+                "order 3 follows a ramp with no steady error");
+  return 0;
+}
+
+/* 23c. The coast. Against a state filter driven beside the loop with the same
+ * errors: every command is the filter's own. A coast goes on along the marked
+ * ramp from where it is now, whatever the noise did, one period a hold() or an
+ * update(), and set_coast() itself is no period. A coast that ends and starts
+ * again in one fade lands where the unbroken one does. Sabotage: set_coast()
+ * calling hold() -> a period too many, red; hold() not advancing the filter ->
+ * red; a second coast that marks -> the last check red. */
+static int
+test_order_3_coast (void)
+{
+  dp_carrier_nda_state_t *c = composed (0.02);
+  dp_state_filter_state_t ref;
+  DP_REQUIRE (c != NULL);
+  memset (&ref, 0, sizeof ref);
+  dp_state_filter_init (&ref, 0.02, 1.0);
+  DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+  DP_REQUIRE (dp_carrier_nda_set_rate_average (c, 50.0) == DP_OK);
+  DP_REQUIRE (dp_state_filter_set_rate_average (&ref, 50.0) == DP_OK);
+  int same = 1;
+  for (int u = 0; u < 200; u++)
+    {
+      const float _Complex z = cexpf (I * 0.02f * (float)(1 + u % 7));
+      dp_carrier_nda_update (c, z, 0.0);
+      const double cmd = dp_state_filter_step (&ref, filter_error (z));
+      same &= fabs (c->ctl_cyc - cmd / 64.0) <= 1e-12 * fabs (cmd);
+    }
+  DP_CHECK_MSG (same, "an update's command is the state filter's");
+  /* A period with no measurement moves on by the rate. */
+  dp_carrier_nda_hold (c);
+  (void)dp_state_filter_step (&ref, 0.0);
+  DP_CHECK (fabs (c->sf.integ - ref.integ) <= 1e-12 * fabs (ref.integ));
+  DP_CHECK (c->ctl_cyc == c->sf.integ / 64.0);
+
+  dp_carrier_nda_hold_here (c);
+  const double f0 = c->sf.held_integ, r0 = c->sf.held_rate;
+  DP_CHECK (r0 != 0.0 && r0 != c->sf.rate); /* it is the averaged one */
+  const double walk = 1e-6; /* a million times the 1e-12 it comes back to */
+  dp_carrier_nda_state_t one;
+  for (int broken = 0; broken < 2; broken++)
+    {
+      dp_carrier_nda_state_t t = *c;
+      int                    n = 0;
+      for (; n < 10; n++) /* on noise, before the flags drop */
+        dp_carrier_nda_update (&t, 0.5f - 0.5f * I, 0.0);
+      DP_CHECK (fabs (t.sf.integ - (f0 + n * r0)) > walk); /* it did */
+      dp_carrier_nda_set_coast (&t, 1);
+      DP_CHECK (fabs (t.sf.integ - (f0 + n * r0)) < 1e-12);
+      DP_CHECK (t.ctl_cyc == t.sf.integ / 64.0 && t.sf.rate == r0);
+      for (; n < 60; n++)
+        if (n % 2) /* either is the period's update */
+          dp_carrier_nda_hold (&t);
+        else
+          dp_carrier_nda_update (&t, 0.5f - 0.5f * I, 0.0);
+      if (broken)
+        {
+          dp_carrier_nda_set_coast (&t, 0); /* a false return */
+          for (; n < 75; n++)
+            dp_carrier_nda_update (&t, 0.5f - 0.5f * I, 0.0);
+          DP_CHECK (fabs (t.sf.integ - (f0 + n * r0)) > walk);
+          dp_carrier_nda_set_coast (&t, 1);
+        }
+      for (; n < 100; n++)
+        dp_carrier_nda_hold (&t);
+      DP_CHECK (fabs (dp_carrier_nda_get_norm_freq (&t) - c->nco.norm_freq
+                      - (f0 + 100.0 * r0) / 64.0)
+                < 1e-12);
+      if (!broken)
+        one = t;
+      else
+        DP_CHECK_MSG (t.sf.integ == one.sf.integ && t.sf.rate == one.sf.rate,
+                      "a broken coast lands where the unbroken one does");
+    }
+  dp_carrier_nda_destroy (c);
+
+  /* Marked while its average is young, the loop gets that average back with
+   * its weight, from the first coast and from the second: the updates on noise
+   * are not in it. Sabotage: set_coast() returning the rate alone -> red. */
+  c = composed (0.02);
+  DP_REQUIRE (c != NULL);
+  DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+  DP_REQUIRE (dp_carrier_nda_set_rate_average (c, 1000.0) == DP_OK);
+  for (int u = 0; u < 5; u++)
+    dp_carrier_nda_update (c, cexpf (I * 0.02f * (float)(1 + u)), 0.0);
+  dp_carrier_nda_hold_here (c);
+  const double w5 = c->sf.w_avg;
+  for (int k = 0; k < 2; k++)
+    {
+      for (int u = 0; u < 300; u++) /* over the 250 a returned rate is held */
+        dp_carrier_nda_update (c, 0.5f - 0.5f * I, 0.0);
+      DP_CHECK (c->sf.w_avg < 0.5 * w5); /* they aged it */
+      dp_carrier_nda_set_coast (c, 1);
+      DP_CHECK (c->sf.w_avg == w5);
+      dp_carrier_nda_hold (c);
+      dp_carrier_nda_set_coast (c, 0);
+    }
+  dp_carrier_nda_destroy (c);
+  return 0;
+}
+
+/* 23c'. steps() at order 3 is the loop a caller writes out, with telemetry
+ * attached and without. Sabotage: either branch of steps() running the second
+ * order's code -> red. */
+static int
+test_order_3_steps (void)
+{
+  enum
+  {
+    N = 4000
+  };
+  static float _Complex x[N], got[N], want[N];
+  for (int i = 0; i < N; i++)
+    {
+      const double ph = 0.013 * i + 0.5 * 1e-6 * i * i;
+      x[i]            = (float _Complex)cexp (I * TWOPI * (ph - floor (ph)));
+    }
+  for (int attached = 0; attached < 2; attached++)
+    {
+      dp_carrier_nda_state_t *a
+          = dp_carrier_nda_create (0.02, 0.707, 0.013, 8, 4, 2);
+      dp_carrier_nda_state_t *b
+          = dp_carrier_nda_create (0.02, 0.707, 0.013, 8, 4, 2);
+      dp_tlm_t *t = dp_tlm_create (1u << 16);
+      DP_REQUIRE (a != NULL && b != NULL && t != NULL);
+      DP_REQUIRE (dp_carrier_nda_set_order (a, 3, 0.02) == DP_OK);
+      DP_REQUIRE (dp_carrier_nda_set_order (b, 3, 0.02) == DP_OK);
+      if (attached)
+        DP_REQUIRE (dp_carrier_nda_set_telemetry (a, t, "car", 1) == DP_OK);
+      DP_CHECK (dp_carrier_nda_steps (a, x, N, got, N) == N);
+      for (int i = 0; i < N; i++)
+        {
+          want[i] = dp_carrier_nda_wipeoff (b, x[i]);
+          dp_carrier_nda_update (b, dp_boxcar_step (&b->arm, want[i]), 0.0);
+        }
+      DP_CHECK_MSG (memcmp (got, want, sizeof got) == 0,
+                    "steps() at order 3 is wipeoff and update");
+      DP_CHECK (a->sf.rate == b->sf.rate && b->sf.rate != 0.0);
+      DP_CHECK (a->sf.integ == b->sf.integ);
+      dp_carrier_nda_destroy (a);
+      dp_carrier_nda_destroy (b);
+      dp_tlm_destroy (t);
+    }
+  return 0;
+}
+
+/* 23d. The way back: the rate is held until lock, or for 5/bn updates (250
+ * here), counted from the coast's end; then it moves. Nothing but a coast
+ * starts it. Sabotage: no limit, no release at lock, or a hold that never
+ * starts -> each red. */
+static int
+test_order_3_back (void)
+{
+  const float _Complex off = cexpf (I * (float)(TWOPI / 8.0)); /* R = 0 */
+  for (int lock = 0; lock < 2; lock++)
+    {
+      dp_carrier_nda_state_t *c = composed (0.02);
+      DP_REQUIRE (c != NULL);
+      DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+      DP_REQUIRE (dp_carrier_nda_set_norm_rate (c, 1e-9) == DP_OK);
+      dp_carrier_nda_hold_here (c);
+      const double r0 = c->sf.rate;
+      dp_carrier_nda_set_coast (c, 1);
+      dp_carrier_nda_hold (c);
+      dp_carrier_nda_set_coast (c, 0);
+      int held = 0, locked_at = -1;
+      for (int u = 0; u < 400; u++)
+        {
+          const double was = c->sf.rate, f = c->sf.integ;
+          dp_carrier_nda_update (c, lock ? 1.0f + 0.2f * I : off, 0.0);
+          DP_CHECK (c->sf.integ != f + was); /* the error is always used */
+          if (c->sf.rate != r0)
+            break;
+          held++;
+          if (locked_at < 0 && dp_carrier_nda_get_locked (c))
+            locked_at = held;
+        }
+      if (lock)
+        DP_CHECK_MSG (locked_at == -1 && held == 31,
+                      "the rate moves on the update that declares lock");
+      else
+        DP_CHECK_MSG (held == 250 && locked_at == -1,
+                      "with no lock the rate is held for 5/bn updates");
+      dp_carrier_nda_destroy (c);
+    }
+  return 0;
+}
+
+/* 23e. The blob: a split inside the held-rate stretch resumes bit for bit, and
+ * a blob no loop could have written is refused. Sabotage: back_n out of the
+ * blob -> the split red; each clause of the order's check dropped -> its
+ * forged blob is taken, red. */
+static int
+test_order_3_blob (void)
+{
+  const float _Complex off  = cexpf (I * (float)(TWOPI / 8.0));
+  dp_carrier_nda_state_t *a = composed (0.02), *b = composed (0.02);
+  DP_REQUIRE (a != NULL && b != NULL);
+  DP_REQUIRE (dp_carrier_nda_set_order (a, 3, 0.02) == DP_OK);
+  DP_REQUIRE (dp_carrier_nda_set_rate_average (a, 20.0) == DP_OK);
+  DP_REQUIRE (dp_carrier_nda_set_norm_rate (a, 1e-9) == DP_OK);
+  dp_carrier_nda_hold_here (a);
+  dp_carrier_nda_set_coast (a, 1);
+  dp_carrier_nda_hold (a);
+  dp_carrier_nda_set_coast (a, 0);
+  for (int u = 0; u < 100; u++)
+    dp_carrier_nda_update (a, off, 0.0);
+  DP_REQUIRE (a->back_n == 101u);
+  const size_t   sb   = dp_carrier_nda_state_bytes (a);
+  unsigned char *blob = malloc (sb), *bad = malloc (sb);
+  DP_REQUIRE (blob != NULL && bad != NULL);
+  dp_carrier_nda_get_state (a, blob);
+  DP_CHECK (dp_carrier_nda_set_state (b, blob) == DP_OK);
+  for (int u = 0; u < 200; u++) /* past the 250th */
+    {
+      dp_carrier_nda_update (a, off, 0.0);
+      dp_carrier_nda_update (b, off, 0.0);
+    }
+  DP_CHECK (a->back_n == 0u);
+  DP_CHECK (memcmp (a, b, sizeof *a) == 0);
+
+  const dp_carrier_nda_state_t was = *b;
+  dp_carrier_nda_state_t       s;
+  const size_t                 h = sizeof (dp_state_hdr_t);
+  DP_REQUIRE (sb == h + sizeof s);
+  for (int k = 0; k < 6; k++)
+    {
+      memcpy (&s, blob + h, sizeof s);
+      switch (k)
+        {
+        case 0:
+          s.order = 4;
+          break;
+        case 1:
+          s.order  = 2; /* with a third-order filter still in it */
+          s.back_n = 0u;
+          break;
+        case 2:
+          s.coast = 1u; /* coasting and coming back */
+          break;
+        case 3:
+          s.sf.kr *= 1.01; /* gains no bandwidth gives */
+          break;
+        case 4: /* a sound filter, at another bandwidth than the loop's */
+          (void)dp_state_filter_configure (&s.sf, 0.01, 1.0);
+          break;
+        default: /* second order, clean, but coming back */
+          memset (&s.sf, 0, sizeof s.sf);
+          s.order = 2;
+          break;
+        }
+      memcpy (bad, blob, sb);
+      memcpy (bad + h, &s, sizeof s);
+      DP_CHECK_MSG (dp_carrier_nda_set_state (b, bad) == DP_ERR_INVALID,
+                    "a forged order-3 blob is refused");
+      DP_CHECK (memcmp (b, &was, sizeof was) == 0);
+    }
+  free (blob);
+  free (bad);
+  dp_carrier_nda_destroy (a);
+  dp_carrier_nda_destroy (b);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -1422,7 +1819,7 @@ main (void)
     free (rx);
   }
 
-  /* telemetry attach — five sample-rate probes; blobs stay
+  /* telemetry attach — seven sample-rate probes; blobs stay
    * attachment-independent (the attachment is zeroed in the bytes). */
   {
     enum
@@ -1443,18 +1840,25 @@ main (void)
     DP_CHECK (dp_tlm_probe_id (tlm, "car.freq") == c->tlm.id_freq);
     DP_CHECK (dp_tlm_probe_id (tlm, "car.locked") == c->tlm.id_locked);
     DP_CHECK (dp_tlm_probe_id (tlm, "car.nco") == c->tlm.id_nco);
-    /* The retired arm AGC used to forward a probe here (gh-657); the fifth
-       is now the full NCO command. */
-    DP_CHECK (dp_tlm_probe_count (tlm) == 5);
+    DP_CHECK (dp_tlm_probe_id (tlm, "car.freq_rate") == c->tlm.id_rate);
+    DP_CHECK (dp_tlm_probe_id (tlm, "car.freq_rate_held")
+              == c->tlm.id_rate_held);
+    DP_CHECK (dp_tlm_probe_count (tlm) == 7);
 
     size_t k = dp_carrier_nda_steps (c, rx, N, out, N);
     DP_CHECK (k == N);
     size_t n_rec = dp_tlm_read (tlm, 8192, recs, 8192);
-    DP_CHECK (n_rec == 5 * N); /* five per sample, nothing else */
-    /* Per-sample emit order is lock, e, freq, locked, nco -- the last
-     * record is the full command (centre + integ + kp*e: the proportional
-     * term makes it differ from .freq, which is the integrator alone), the
-     * one before it the lockdet decision, then the tracked carrier. */
+    DP_REQUIRE (n_rec == 7 * N); /* seven per sample, nothing else */
+    /* Per-sample emit order is lock, e, freq, locked, nco, rate, rate_held.
+     * This loop is second order, so the last two are 0. Before them is the
+     * full command (centre + integ + kp*e: the proportional term makes it
+     * differ from .freq, which is the integrator alone), then the lockdet
+     * decision, then the tracked carrier. */
+    DP_CHECK (recs[n_rec - 1].probe == (uint16_t)c->tlm.id_rate_held
+              && recs[n_rec - 1].value == 0.0f);
+    DP_CHECK (recs[n_rec - 2].probe == (uint16_t)c->tlm.id_rate
+              && recs[n_rec - 2].value == 0.0f);
+    n_rec -= 2;
     DP_CHECK (recs[n_rec - 1].probe == (uint16_t)c->tlm.id_nco);
     DP_CHECK (recs[n_rec - 1].value == (float)(c->nco.norm_freq + c->ctl_cyc));
     DP_CHECK (recs[n_rec - 1].value != recs[n_rec - 3].value);
@@ -1839,6 +2243,18 @@ main (void)
   if (test_lock_interval () != 0)
     return 1;
   if (test_hold_runs_on_the_integrator () != 0)
+    return 1;
+  if (test_order_switch () != 0)
+    return 1;
+  if (test_order_3_ramp () != 0)
+    return 1;
+  if (test_order_3_coast () != 0)
+    return 1;
+  if (test_order_3_steps () != 0)
+    return 1;
+  if (test_order_3_back () != 0)
+    return 1;
+  if (test_order_3_blob () != 0)
     return 1;
 
   DP_TEST_END ("test_carrier_nda_core");

@@ -340,6 +340,30 @@ frequency. Call `hold_here()` while the signal is good and `set_coast(True)`
 when it goes: the loop returns to the frequency you marked, keeps the phase it has
 and makes no update until `set_coast(False)`. `AsyncDsssReceiver` does this for you.
 
+**On a drifting carrier, make it third order.** The default second-order loop
+trails a drift, and through a dropout it keeps the frequency it had.
+`set_order(3, bn)` switches a live loop to a [`StateFilter`](#when-the-signal-goes-away),
+which follows the drift with no error and carries it through the dropout:
+
+```python
+--8<-- "src/doppler/examples/carrier_nda_fade_demo.py:track"
+```
+
+- Call `set_order()` after `set_update_period()`, which order 3 refuses.
+- `norm_rate` reads the drift, in cycles a sample squared, and sets it if you
+    know it. `set_rate_average()` averages the one a coast runs on.
+- A loop back from a coast keeps that rate until it locks, or for `5 / bn`
+    updates.
+- Coast a dropout, do not run through it: with no signal order 3 runs away
+    sooner than order 2.
+- Order 3 needs a detector near its nominal gain: it is unstable under about
+    a quarter of it. At `m` of 4 the arm sum has to be above 4.6 dB of SNR,
+    and at 8 above 10.7 dB ([the report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/carrier_nda/results.md)
+    has the table).
+
+The [fade gallery page](../gallery/carrier-nda-fade.md) shows both orders, and
+[the design page](../design/carrier-nda.md) says why.
+
 ## SymbolTimingEstimator — timing from one block, with no loop
 
 A timing loop walks its error out, and how long that takes depends on

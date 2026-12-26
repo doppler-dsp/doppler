@@ -12,6 +12,9 @@ here.
 * :func:`exempt_globs` -- the globs in an exempt file. The reason after each
   glob is MANDATORY: an exemption nobody can explain is a gap nobody owns.
 * :func:`is_exempt` -- whether a repo-relative page matches one of them.
+* :func:`unquoted` / :func:`page_text` -- a page with its callouts opened: a
+  callout is a quote (`> [!NOTE]`), and a gate that reads the fences and
+  tables of a page has to see the ones inside it.
 * :func:`prose` -- a page's prose: its text with fenced blocks, code spans
   and generated regions blanked, so a gate that reads WORDS (the retired
   words, the vocabulary) and one that reads code (the symbol names) agree on
@@ -45,14 +48,18 @@ GENERATED_REGION = re.compile(
 
 
 def pages(
-    root: Path, tops: tuple[str, ...] = ("docs",), readme: bool = False
+    root: Path,
+    tops: tuple[str, ...] = ("docs",),
+    readme: bool = False,
+    archive: bool = False,
 ) -> list[Path]:
-    """Every markdown page under ``tops`` (and ``README.md`` if asked)."""
+    """Every markdown page under ``tops`` (and ``README.md`` or the frozen
+    ``archive/`` pages if asked)."""
     out = [root / "README.md"] if readme else []
     for top in tops:
         for p in sorted((root / top).rglob("*.md")):
             parts = p.relative_to(root).parts
-            if "build" in parts or "archive" in parts:
+            if "build" in parts or ("archive" in parts and not archive):
                 continue
             if parts[: len(GENERATED)] == GENERATED:
                 continue
@@ -81,7 +88,53 @@ def is_exempt(rel: str, globs: list[str]) -> bool:
     return any(fnmatch.fnmatch(rel, g) for g in globs)
 
 
-def _blank(m: re.Match[str]) -> str:
+_QUOTE = re.compile(r">(?: |$)")
+_FENCE_LINE = re.compile(r"[ \t]*(`{3,}|~{3,})")
+
+
+def unquoted(text: str) -> str:
+    """``text`` with the ``> `` of every quote replaced by two spaces.
+
+    A callout is a quote, so its fences and tables sit behind ``> ``, where a
+    pattern that starts ``^[ \\t]*`` does not see them. Opened, they read as
+    indented blocks. Lines and columns are the page's own. A quote mark inside
+    a fence that is not itself quoted is the fence's text and stays.
+
+    >>> print(unquoted("> [!TIP]\\n>\\n> ```sh\\n> make\\n> ```\\nend"))
+      [!TIP]
+    <BLANKLINE>
+      ```sh
+      make
+      ```
+    end
+    >>> unquoted("```console\\n> kept\\n```\\n> opened")
+    '```console\\n> kept\\n```\\n  opened'
+    """
+    out: list[str] = []
+    fence = ""
+    in_quote = False
+    for line in text.split("\n"):
+        quoted = bool(_QUOTE.match(line))
+        if fence and in_quote and not quoted:
+            fence = ""  # the quote ended, and its fence with it
+        if quoted and (in_quote or not fence):
+            line = ("  " + line[2:]) if line[2:].strip() else ""
+        m = _FENCE_LINE.match(line)
+        if not fence:
+            in_quote = quoted
+            fence = m[1] if m else ""
+        elif m and m[1].startswith(fence) and line.strip() == m[1]:
+            fence = ""
+        out.append(line)
+    return "\n".join(out)
+
+
+def page_text(path: Path) -> str:
+    """The page as a gate reads it: its text, :func:`unquoted`."""
+    return unquoted(path.read_text(encoding="utf-8"))
+
+
+def blank(m: re.Match[str]) -> str:
     """The match as spaces, newlines kept: a line number and a column in
     the blanked text are the page's."""
     return re.sub(r"[^\n]", " ", m.group(0))
@@ -94,6 +147,4 @@ def prose(text: str) -> str:
     newline and every column, so a hit's line and column in the result are
     the page's own.
     """
-    return SPAN.sub(
-        _blank, FENCE.sub(_blank, GENERATED_REGION.sub(_blank, text))
-    )
+    return SPAN.sub(blank, FENCE.sub(blank, GENERATED_REGION.sub(blank, text)))

@@ -84,6 +84,7 @@ from doppler.tests._docs_snippet_common import (
     REPO,
     iter_fences,
     page_segments,
+    page_text,
     resolve_snippets,
 )
 
@@ -772,10 +773,7 @@ def test_sh_page_fences(
 
 def test_discovery_nonempty() -> None:
     total = sum(
-        len(
-            list(iter_fences(p.read_text(encoding="utf-8"), "sh|bash|console"))
-        )
-        for p in PAGES
+        len(list(iter_fences(page_text(p), "sh|bash|console"))) for p in PAGES
     )
     assert total > 50, f"only {total} shell fences found -- regex broken?"
 

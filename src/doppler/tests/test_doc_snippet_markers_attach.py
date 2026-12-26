@@ -52,11 +52,11 @@ def test_a_marker_above_its_fence_is_attached() -> None:
 
 def test_every_marker_in_docs_is_above_a_fence() -> None:
     sys.path.insert(0, str(REPO / "scripts"))
-    from _docs_pages import pages
+    from _docs_pages import page_text, pages
 
     bad = [
         f"{p.relative_to(REPO).as_posix()}:{n}"
         for p in pages(REPO)
-        for n in detached(p.read_text(encoding="utf-8"))
+        for n in detached(page_text(p))
     ]
     assert not bad, "marker not directly above a fence: " + ", ".join(bad)

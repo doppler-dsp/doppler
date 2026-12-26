@@ -52,7 +52,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-from _docs_pages import FENCE, SPAN  # the one fence and code-span regexes
+from _docs_pages import (  # the one fence and code-span regexes
+    FENCE,
+    SPAN,
+    page_text,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -166,7 +170,7 @@ def main(argv: list[str] | None = None) -> int:
     failures: list[str] = []
     named: set[tuple[str, str]] = set()
     for page in scanned:
-        text = (root / page).read_text(encoding="utf-8", errors="replace")
+        text = page_text(root / page)
         for sym in named_symbols(text):
             named.add((page, sym))
             if sym in defined or (page, sym) in exempt:

@@ -28,7 +28,7 @@ import re
 import sys
 from pathlib import Path
 
-from _docs_pages import exempt_globs, is_exempt, pages
+from _docs_pages import exempt_globs, is_exempt, page_text, pages
 
 ROOT = Path(__file__).resolve().parent.parent
 EXEMPT = "docs/.clone-note-exempt"
@@ -73,7 +73,7 @@ def problems(root: Path = ROOT) -> list[str]:
         rel = page.relative_to(root).as_posix()
         if is_exempt(rel, skip):
             continue
-        text = page.read_text(encoding="utf-8")
+        text = page_text(page)
         line = first_repo_command(text)
         if line is None:
             continue

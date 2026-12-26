@@ -42,6 +42,7 @@ import re
 import sys
 from pathlib import Path
 
+from _docs_pages import page_text
 from check_test_registration import project_files
 
 #: A separator cell: dashes, optionally colon-anchored, optionally escaped by
@@ -78,7 +79,7 @@ def _looks_like_row(line: str) -> bool:
 def check_file(path: Path) -> list[str]:
     """Every header/separator/body column mismatch in one file."""
     problems: list[str] = []
-    lines = path.read_text(encoding="utf-8").split("\n")
+    lines = page_text(path).split("\n")
     fence: str | None = None
     i = 0
     while i < len(lines):

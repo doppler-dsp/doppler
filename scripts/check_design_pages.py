@@ -93,6 +93,8 @@ import re
 import sys
 from pathlib import Path
 
+from _docs_pages import page_text
+
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE = ROOT / "docs" / ".design-page-baseline"
 
@@ -155,7 +157,7 @@ def violations(path: Path) -> set[str]:
     """Rule names this page trips. A page trips a rule at most once."""
     hit: set[str] = set()
     in_fence = False
-    for line in path.read_text(encoding="utf-8").splitlines():
+    for line in page_text(path).splitlines():
         # A fenced block may legitimately show a dated heading as an example
         # -- docs about docs do exactly that.
         if line.lstrip().startswith("```"):

@@ -10,10 +10,15 @@ Factored out once so the two gates cannot drift apart on this shared rule.
 from __future__ import annotations
 
 import re
+import sys
 
 from doppler.tests._repo import repo_root
 
 REPO = repo_root(__file__)
+sys.path.insert(0, str(REPO / "scripts"))
+
+from _docs_pages import page_text  # noqa: E402
+
 DOCS = REPO / "docs"
 
 # `--8<-- "path"` (whole file) or `--8<-- "path:section"` (the lines between
@@ -72,13 +77,16 @@ def page_segments(path):
     context checks against the origin: the sh gate validates a README's
     ``make run`` against the Makefile beside that README, not the repo's.
 
+    A callout is a quote, so its fences sit behind ``> ``; ``page_text``
+    opens it, and they are read like any indented fence.
+
     Includes INSIDE a fence are left alone here; ``resolve_snippets``
     inlines those per fence, as before.
     """
     segments = []
     own = []
     in_fence = False
-    for line in path.read_text(encoding="utf-8").splitlines(keepends=True):
+    for line in page_text(path).splitlines(keepends=True):
         if _FENCE_TOGGLE.match(line):
             in_fence = not in_fence
         m = None if in_fence else _SNIPPET_LINE.match(line)
@@ -91,7 +99,7 @@ def page_segments(path):
         rel, sec = m.group("path"), m.group("sec")
         src = REPO / rel
         assert src.exists(), f"{path}: page include not found: {rel}"
-        text = src.read_text(encoding="utf-8")
+        text = page_text(src)
         segments.append((src, _snippet_section(text, sec) if sec else text))
     if own:
         segments.append((path, "".join(own)))

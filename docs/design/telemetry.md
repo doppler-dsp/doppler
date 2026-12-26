@@ -31,7 +31,7 @@ DP_TLM (state->tlm.ctx, state->tlm.id_gain, state->gain_db);
 | Mode               | Per-event cost                              | How                                                              |
 | ------------------ | ------------------------------------------- | ---------------------------------------------------------------- |
 | Detached (default) | 1 pointer load + predicted-not-taken branch | `dp_tlm_emit` opens with `if (!t) return;`                       |
-| Attached           | decim counter + 16-byte SPSC write          | VM-mirrored ring (`buffer/buffer.h`), release-store, no locks    |
+| Attached           | event place + 16-byte SPSC write            | VM-mirrored ring (`buffer/buffer.h`), release-store, no locks    |
 | Compiled out       | literally zero                              | consumer builds with `-DDP_TLM_DISABLE` → `DP_TLM` is `(void) 0` |
 
 Two properties keep the "next to nothing" claim honest:
@@ -60,22 +60,20 @@ Sixteen bytes, one ring slot, 8-aligned:
 ```c
 typedef struct
 {
-  uint64_t n;     /* caller-stamped sample index                */
+  uint64_t n;     /* the event's input sample, whole part       */
   float    value; /* the scalar, narrowed to float              */
   uint16_t probe; /* probe id (index into the context registry) */
-  uint16_t flags; /* reserved; 0                                */
+  uint16_t frac;  /* and its fraction, in 1/65536 of a sample   */
 } dp_tlm_rec_t;
 ```
 
 - **`value` is float.** ~7 significant digits is ample for diagnostics
     (timing error, dB gains, lock metrics in `[0, 1]`); a double would double
-    ring bandwidth for no plotting benefit. `flags` reserves room for a future
-    wide-record class if one is ever needed.
-- **`n` is caller-maintained.** Whoever owns the pipeline's sample clock
-    stamps it once per block — `dp_tlm_set_now (tlm, clk->n)` — and every
-    record emitted during that block carries it. Objects do not track absolute
-    sample counts and should not start to. If never stamped, `n` stays 0 and
-    consumers index by record order (fine for per-symbol series).
+    ring bandwidth for no plotting benefit.
+- **`n` and `frac` are the event's own time**, in samples of the input: not
+    the block it was computed in, nor when it was computed.
+    [The input clock](#the-input-clock) says what an event is and how it is
+    placed.
 - **There is no per-record sequence number.** The SPSC ring preserves order;
     losses are visible as `dp_tlm_dropped()` (global) reconciled against
     `dp_tlm_emitted(id)` (per probe).
@@ -101,17 +99,124 @@ int main(void)
 - Registration is **idempotent by name**: re-registering returns the same id
     (and updates the decimation), so an object can re-attach after a reset
     without churning ids.
-- **Decimation lives in the registry**, per probe: `decim = N` emits every
-    N-th event, and the phase is primed so the *first* event after
-    registration always emits (you see the series start immediately). The
-    counter lives next to the data the emit already touches — instrumented
-    objects carry no decimation state of their own.
+- **Every probe names its clock** when it is registered: the epoch, the
+    symbol, the dwell or the block. A capture's sidecar lists it beside the
+    name, so a reader knows what the times mean without the source.
+- **Decimation is by event number.** `decim = N` keeps an event whose number
+    on its clock divides by N. Everything thinned alike therefore keeps the
+    same events, also when one probe is silent for a while: a counter in each
+    probe would leave it on other events afterwards.
 - The table is fixed-capacity (`DP_TLM_MAX_PROBES` = 512 per context,
     `DP_TLM_NAME_MAX` = 32 chars) — room for a composed object and all its
     children on one context (an `AsyncDsssReceiver` registers about thirty),
     and it keeps the context a flat POD with zero hot-path indirection. The
     lossless capture's ring is sized from the probes registered, not from
     the capacity.
+
+______________________________________________________________________
+
+## The input clock
+
+> **Every event is placed on the input within one sample, in the worst case,
+> and converts to the input's own timestamp.**
+
+That holds for every event, and is not a mean or an rms. It is about where
+*the receiver's own* event sits: the input sample at which its code period
+closed, or on which its symbol is centered. How far that is from the
+transmitted signal is the loops' tracking error, which is a different number,
+and the one these times exist to measure.
+
+### What an event is, and its time
+
+| clock  | one event is                                     | its time                 | reported on it                                                          |
+| ------ | ------------------------------------------------ | ------------------------ | ----------------------------------------------------------------------- |
+| epoch  | one code period                                  | where the period closed  | the code loop, the carrier loop ahead of it, coast, hold, the lifecycle |
+| symbol | one emitted symbol                               | the symbol's center      | the demodulator, the symbol lock                                        |
+| dwell  | one decision of the search or the refine         | the end of its dwell     | the search, the carrier estimate                                        |
+| block  | one block of input, where nothing finer is known | the block's first sample | an AGC inside a plain `DDC`                                             |
+
+- **The number of an event** is `.epoch.n` and `.sym.n`. The second is the
+    symbol's index in what the caller received, so a record and a symbol are
+    matched by it.
+- **When the receiver knew it** is a second quantity: `.epoch.delay` and
+    `.sym.delay`, the samples from the event to the end of the code period
+    whose processing produced it. A lock flag is a statement about earlier
+    symbols, and this is by how much. It does not depend on how the caller
+    cuts the input.
+- **An event that cannot be placed says so**, with a reserved `n` that reads as
+    NaN in Python. It is never guessed and never left out silently.
+
+### A part places its event, its owner places the part
+
+A loop knows where its event falls on its own input and nothing beyond that. So
+it states that place, and whoever composes it has registered one function that
+carries a place on the loop's input to the owner's. Composed twice, the two
+functions follow one another. A loop used alone has none, and its own input is
+the input clock.
+
+In `AsyncDsssReceiver` there are two such functions:
+
+- **the epoch's**: the code loop states where its code wrapped in the period it
+    was given (`dp_dll_get_code_wraps()`), and the receiver adds where the
+    period began;
+- **the symbol's**: the demodulator states its strobe on its own input, and the
+    receiver carries that back through the rate converter's group delay and
+    then between the code loop's partials, which lie between two wraps.
+
+The converters, the NCO and the LO are only read: their group delays are part
+of their contract.
+
+### The error budget
+
+One line a step, each with its worst case. Their sum is held under one sample
+at the highest dynamics of 415, on both carriers, at 11 and 12 MSa/s.
+
+| step                        | what is approximate                                                                                 | worst case, samples                                            |
+| --------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| the code wrap               | a straight line through the period, while the loop steers inside it                                 | `δ T / 4` for a relative rate step `δ` in a period of `T`: TBD |
+| a partial between two wraps | the code rate is constant over one epoch                                                            | TBD                                                            |
+| the rate converter          | nothing steers it, so its group delay is exact                                                      | TBD                                                            |
+| the demodulator's strobe    | one group delay for a resampler the timing loop is steering                                         | TBD, **measured first**                                        |
+| the fraction                | 1/65536 of a sample                                                                                 | 0.000015                                                       |
+| the arithmetic              | a double holds a sample count and its fraction to 1/65536 up to 2^37 samples, 3.5 hours at 11 MSa/s | 0.000008 to there                                              |
+
+**The strobe is measured before anything is built on it.** The test the
+receiver has today (`_test_sym_t_on_the_truth`) reads 0.002 symbol rms against
+the transmitted symbols, about 7 samples at 11 MSa/s and 3,000 sym/s, with a
+mean within one sample. That adds the timing loop's own jitter to any error of
+the map, so it does not show that the map is inside one sample, nor that it is
+not. If it is outside, the map is corrected, never the limit.
+
+**The reference does not use the maps it judges:**
+
+- *the code wrap*: the code phase read after every single input sample, which
+    brackets the wrap between two of them;
+- *the symbol*: which input samples the symbol was made of. One input sample is
+    changed by a known amount, the symbol changes by that sample's weight, and
+    the center of the weights is the symbol's center;
+- *both*: the same signal, delayed by a known number of samples. Every event
+    moves by that number.
+
+### From a sample to the caller's timestamp
+
+- **`dp_tlm_set_now()` gives the input index of a block's first sample.** The
+    receiver counts from there. A caller that never gives one gets the
+    receiver's own count from its first sample.
+- **A new index that is not where the count stands is a jump**: samples were
+    lost, or a recording was entered elsewhere. It holds from that block on,
+    and events on samples still held from before keep the earlier numbering.
+- **A block's timestamp belongs to that block.** A sample clock 1 ppm from its
+    nominal rate is 11 samples out after one second at 11 MSa/s, so one
+    timestamp at the start of a run is not enough. A caller with a timestamp a
+    block gives it with the index; an event converts through the block that
+    holds its sample, over which 1 ppm is 0.004 of a sample at 4,096 samples.
+    `dp_sample_clock_track()` corrects the epoch only past a tolerance, so the
+    tolerance has to be under a sample as well.
+- **Without timestamps** the time is `t0 + n / fs`, on the clock the caller
+    supplied ([below](#the-time-base-belongs-to-the-data-not-the-process)), and
+    is as good as the `fs` it was given.
+
+______________________________________________________________________
 
 ## Threading
 
@@ -324,7 +429,7 @@ for (size_t i = 0; i < n; i++)
 The Python face — `doppler.telemetry.Telemetry`, the `dp_tlm` object of the
 jm `telemetry` module (its `_ext` fragment is still hand-owned) — reads the
 same ring as a numpy
-structured array (`dtype: n u8 | value f4 | probe u2 | flags u2`): one
+structured array (`dtype: n u8 | value f4 | probe u2 | frac u2`): one
 `read()` returning everything since the last drain, plus the probe-name map
 (`probe_names`), per-probe `emitted()` and the `dropped` counter. Its
 `_capsule` property exposes the `dp_tlm_t *` that instrumented objects'
@@ -404,7 +509,7 @@ available. The friction, as measured across the three telemetry examples:
 ### Losslessness is arithmetic, not scheduling
 
 The first two rows are one problem, and it has an exact answer rather than a
-better heuristic. **No probe can emit more than once per input sample** —
+better heuristic. **No probe emits more than once per input sample processed** —
 verified across every object with a `*_set_telemetry`, including the
 interpolating ones, which are not counterexamples: `ratesync` and
 `mpsk_receiver` collapse a multi-output cascade into a single `emitted |=`
@@ -415,9 +520,19 @@ one object, so a whole pipeline is just the context-wide probe count:
 records emitted while processing N input samples  ≤  probe_count × N
 ```
 
+**Processed is not the same as pushed.** A receiver works in whole code
+periods, so a block of one sample can complete a period held from earlier
+blocks, and a hand-over runs samples again that it had kept. An object that
+holds samples states the most it holds when it attaches, and the bound counts
+them with the block:
+
+```text
+records in a block of N  ≤  probe_count × (N + held)
+```
+
 That is `dp_tlm_block_bound()`, and it gives the invariant:
 
-> If the ring holds `probe_count × block` and is drained to empty at every
+> If the ring holds `probe_count × (block + held)` and is drained to empty at every
 > block boundary, it **cannot** overflow.
 
 A proof, not a heuristic — no polling interval, no scheduling assumption, no
@@ -841,7 +956,7 @@ and on replay that line is exactly where the source offset enters.
 
 ## Future work (deliberately out of v1)
 
-- **Wide records** (`flags`-tagged f64 or vector payloads) if a use case
+- **Wide records** (f64 or vector payloads, a record kind of their own) if a use case
     ever outgrows f32 scalars.
 - **Per-thread ring aggregation** if a multi-threaded producer pipeline ever
     exists; today's contract (one context per producer thread) covers every

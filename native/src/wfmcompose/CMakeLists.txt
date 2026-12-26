@@ -260,7 +260,8 @@ add_test(NAME test_wfm_frame COMMAND test_wfm_frame)
 # no object, so its test is registered beside the descriptor's.
 add_executable(test_dp_frame
     ${CMAKE_SOURCE_DIR}/native/tests/test_dp_frame.c)
-target_link_libraries(test_dp_frame PRIVATE wfm_frame_core cvt_core pn_core gold_core ${DP_MATH_LIBRARY})
+# The whole library, for the marker placement the unframed baseline is held to.
+target_link_libraries(test_dp_frame PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
 target_include_directories(test_dp_frame PRIVATE
     ${CMAKE_SOURCE_DIR}/native/inc ${CMAKE_SOURCE_DIR}/native/tests)
 add_test(NAME test_dp_frame COMMAND test_dp_frame)

@@ -11,7 +11,7 @@
  *
  * Usage:
  *   validate_rx_frame_fer           the whole named set, full report
- *   validate_rx_frame_fer --check   RX_FRAME_CONT and RX_FRAME_BURST, gated
+ *   validate_rx_frame_fer --check   CONT, BURST and NONE, gated
  *
  * ## Why the fourth metric needed a frame
  *
@@ -56,7 +56,7 @@
  * say.
  *
  * `RX_FRAME_NONE` is still measured for the trio, because it is the baseline:
- * it carries `RX_FRAME_CONT`'s payload bit for bit, so the two differ by the
+ * it carries `RX_FRAME_CONT`'s payload sequence, so the two differ by the
  * frame and by nothing else.
  *
  * ## The FER anchor
@@ -443,10 +443,12 @@ rx_frame_measure (const rx_frame_cfg_t *c, double esn0_db, uint32_t seed0)
 done:
   /* Every scored burst left its report in `r.rep`; a run that never scored one
      still owes a verdict, and an empty accumulator reports it honestly (not
-     settled, not aligned, `sane = 0`) rather than leaving a zeroed struct that
-     reads as a measurement of zero. */
+     aligned, `sane = 0`) rather than leaving a zeroed struct that reads as a
+     measurement of zero. A burst refused by its alignment HAD settled, and
+     the verdict names the gate that failed. */
   if (!settled_any)
-    r.rep = dp_ber_report (&acc, esn0_db, NULL, 0, 0, 0, DP_BER_CONF);
+    r.rep = dp_ber_report (&acc, esn0_db, NULL, 0, 0, r.unaligned > 0,
+                           DP_BER_CONF);
   r.crc_fail = r.sync_detected ? (double)(r.sync_detected - r.crc_passed)
                                      / (double)r.sync_detected
                                : NAN;
@@ -576,8 +578,19 @@ rx_frame_check (const rx_frame_cfg_t *c, const rx_frame_result_t *r,
     }
   if (!r->framed)
     {
-      printf ("  %s FAIL: not a framed configuration — no FER to gate\n", nm);
-      return 1;
+      /* The baseline has no frame rate to gate. What it owes besides the
+         trio is an alignment in EVERY burst: its marker is placed where a
+         correct one is missed at DP_BER_SYNC_PFA, so one refusal is a
+         record that cannot be aligned and not a draw of the noise. */
+      if (r->unaligned)
+        {
+          printf ("  %s FAIL: %d of %d bursts never aligned\n", nm,
+                  r->unaligned, r->bursts);
+          return 1;
+        }
+      printf ("  %s OK: loss %.2f dB, %d bursts, all aligned\n\n", nm, loss_lo,
+              r->bursts);
+      return 0;
     }
   if (!r->frame_enough)
     {
@@ -678,10 +691,13 @@ main (int argc, char **argv)
       /* RX_FRAME_CONT is the workhorse — a PN-127 sync that should not miss.
          RX_FRAME_BURST is the one that measures the section 6 question, so
          its miss rate is held to what the bit errors give it, and not to a
-         limit of its own. */
-      dp_frame_name_t set[2] = { RX_FRAME_CONT, RX_FRAME_BURST };
-      size_t          missed = 0, detected = 0;
-      for (int i = 0; i < 2; i++)
+         limit of its own.
+         RX_FRAME_NONE is the baseline, aligned on its own bits: no frame
+         rate, but the trio and an alignment in every burst. */
+      dp_frame_name_t set[3]
+          = { RX_FRAME_CONT, RX_FRAME_BURST, RX_FRAME_NONE };
+      size_t missed = 0, detected = 0;
+      for (int i = 0; i < 3; i++)
         {
           rx_frame_cfg_t    c;
           rx_frame_result_t r;

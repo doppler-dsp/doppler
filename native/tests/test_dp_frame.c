@@ -9,8 +9,9 @@
  *
  *   - the bit counts the header's table states, which is what makes a record
  *     length reproducible from a name;
- *   - that RX_FRAME_NONE and RX_FRAME_CONT carry the SAME payload, which is
- *     the whole basis for reading their difference as the frame's effect;
+ *   - that RX_FRAME_NONE opens with RX_FRAME_CONT's payload, which is the
+ *     whole basis for reading their difference as the frame's effect, and
+ *     that it can be aligned on its own bits, having no sync word;
  *   - that RX_FRAME_CONT and RX_FRAME_GOLD have the same geometry and
  *     DIFFERENT bits, which is the whole basis for reading their difference as
  *     the sequence family's effect;
@@ -19,6 +20,7 @@
  *
  * Each of those is a sentence in the header today. A sentence is not a gate.
  */
+#include "doppler/ber_meter/ber_meter_core.h" /* dp_ber_marker_place */
 #include "dp_frame_test.h"
 #include "dp_test.h"
 
@@ -33,7 +35,7 @@ static uint8_t alt[CAP];
 /* The set's documented totals, in the order of dp_frame_name_t. Repeating the
    header's table here is deliberate: the table is the contract, and a change
    to a length that nobody meant now has to be made twice. */
-static const size_t want_bits[DP_FRAME_COUNT] = { 304, 285, 959, 959, 512 };
+static const size_t want_bits[DP_FRAME_COUNT] = { 2047, 285, 959, 959, 512 };
 
 /* The frame's bits, through the one assembler. */
 static size_t
@@ -138,17 +140,35 @@ main (void)
     dp_wfm_frame_desc_t cont = dp_frame_named (RX_FRAME_CONT);
     dp_frame_geo_t      ln = dp_frame_geo (&none), lc = dp_frame_geo (&cont);
 
-    DP_REQUIRE_MSG (ln.pay == lc.pay, "same payload length");
+    DP_REQUIRE_MSG (ln.pay >= lc.pay, "the baseline holds CONT's payload");
 
     bits (&none, buf);
     bits (&cont, alt);
-    DP_REQUIRE_MSG (memcmp (buf + ln.pay_off, alt + lc.pay_off, ln.pay) == 0,
-                    "the baseline carries CONT's payload BIT FOR BIT -- "
+    DP_REQUIRE_MSG (memcmp (buf + ln.pay_off, alt + lc.pay_off, lc.pay) == 0,
+                    "the baseline opens with CONT's payload BIT FOR BIT -- "
                     "without that, their difference is not the frame");
 
     /* And the baseline really is unframed: nothing but payload. */
     DP_REQUIRE_MSG (ln.pre == 0 && ln.sync == 0 && ln.crc == 0,
                     "RX_FRAME_NONE is an unframed PRBS");
+
+    /* With no sync word its own bits have to fix the alignment, so no
+       stretch may recur within the lag search (#4114). The failing case is
+       the same sequence starting over every 304 bits, CONT's payload
+       length: a marker then fits at two lags, and none can be placed. */
+    static uint8_t tiled[2 * CAP];
+    const size_t   every[2] = { ln.pay, lc.pay };
+    for (int i = 0; i < 2; i++)
+      {
+        for (size_t k = 0; k < sizeof tiled; k++)
+          tiled[k] = buf[k % every[i]];
+        const size_t at = dp_ber_marker_place (
+            tiled, sizeof tiled, NULL, 0, 2, DP_BER_LAG_SPAN, DP_BER_SYNC_SYMS,
+            DP_BER_LAG_SPAN, DP_BER_SYNC_PFA, 1);
+        DP_REQUIRE_MSG ((at == SIZE_MAX) == (i == 1),
+                        i ? "a 304-bit repeat cannot be aligned"
+                          : "the baseline can be aligned");
+      }
   }
 
   /* ── CONT vs GOLD: one variable moves, and it really moves ────────────── */

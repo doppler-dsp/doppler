@@ -773,7 +773,7 @@ Four cover what is currently being asked of the receivers:
 
 | name             | preamble     | sync                | payload    | crc | for                                                                            |
 | ---------------- | ------------ | ------------------- | ---------- | --- | ------------------------------------------------------------------------------ |
-| `RX_FRAME_NONE`  | —            | —                   | PN         | no  | today's unframed PRBS; the comparison baseline                                 |
+| `RX_FRAME_NONE`  | —            | —                   | PN         | no  | today's unframed PRBS, 2047 bits; the comparison baseline                      |
 | `RX_FRAME_BURST` | dotted x 64  | Barker-13 (literal) | PN, short  | yes | the burst flavor; matches what `--sync` already means                          |
 | `RX_FRAME_CONT`  | dotted x 256 | **PN, 127**         | PN, long   | yes | the continuous flavor at an Es/N0 floor, where 13 bits will not do             |
 | `RX_FRAME_GOLD`  | dotted x 256 | **Gold, 127**       | Gold, long | yes | distinct, bounded-cross-correlation sync per frame/user/channel                |
@@ -831,7 +831,8 @@ found by having to write the values down:
     set is what surfaced it — see §7.6.
 
 `test_dp_frame.c` gates the claims rather than the code: the stated bit counts,
-that `RX_FRAME_NONE` carries `RX_FRAME_CONT`'s payload bit for bit, that
+that `RX_FRAME_NONE` opens with `RX_FRAME_CONT`'s payload bit for bit and can be
+aligned on its own bits, that
 `RX_FRAME_CONT` and `RX_FRAME_GOLD` share a layout byte for byte while their
 sync words differ in ~half their positions, that no sync word recurs inside its
 own payload, and that Barker-13 matches the literal every caller types.
@@ -1228,15 +1229,18 @@ stopping on error counts at both levels:
 
 | frame            | SER      | EVM      | M2M4    | FER         | word miss | loss |
 | ---------------- | -------- | -------- | ------- | ----------- | --------- | ---- |
-| `RX_FRAME_NONE`  | —        | —        | —       | —           | n/a       | —    |
+| `RX_FRAME_NONE`  | 1.09e-03 | -7.34 dB | 6.68 dB | n/a         | n/a       | 0.07 |
 | `RX_FRAME_BURST` | 1.15e-03 | -7.34 dB | 6.66 dB | 0.177       | 0.0091    | 0.12 |
 | `RX_FRAME_CONT`  | 1.03e-03 | -7.34 dB | 6.69 dB | 0.298       | 0         | 0.02 |
 | `RX_FRAME_GOLD`  | 1.26e-03 | -7.34 dB | 6.70 dB | 0.335       | 0         | 0.19 |
 | `RX_FRAME_ACQ`   | —        | —        | —       | **refused** | —         | —    |
 
 "Word miss" is the sync word failing at the place the record's alignment gives
-(§6), not a failure to find the frame. `RX_FRAME_NONE` does not align in any of
-its 60 bursts, so it has no rate.
+(§6), not a failure to find the frame. `RX_FRAME_NONE` has no sync word, so a
+stretch of its own bits fixes the alignment. That stretch must not come round
+again inside the 401-lag search, which is why the sequence runs its register's
+whole 2047-bit period: repeated every 400 bits or fewer it cannot be aligned at
+any noise. `--check` holds it to an alignment in every burst.
 
 Five things worth reading off it.
 

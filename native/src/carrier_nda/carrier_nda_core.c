@@ -626,6 +626,28 @@ dp_carrier_nda_get_lock_interval (const dp_carrier_nda_state_t *state)
   return state->t_upd * (double)state->blk_len;
 }
 
+double
+dp_carrier_nda_settle_time (const dp_carrier_nda_state_t *state, double delay)
+{
+  /* The second-order gains take radians: per cycle they are 2 pi larger. */
+  const double c = 1.0 / DP_CARRIER_NDA_INV_2PI;
+  return state->t_upd
+         * (state->order == 3
+                ? dp_state_filter_loop_settle_time (
+                      3, state->sf.kp, state->sf.ki, state->sf.kr, delay,
+                      DP_LOOP_FILTER_SETTLE_EPS)
+                : dp_state_filter_loop_settle_time (
+                      2, state->lf.kp * c, state->lf.ki * c, 0.0, delay,
+                      DP_LOOP_FILTER_SETTLE_EPS));
+}
+
+double
+dp_carrier_nda_get_settle_time (const dp_carrier_nda_state_t *state)
+{
+  return dp_carrier_nda_settle_time (
+      state, state->t_upd > 1.0 ? 0.5 : 0.5 * (double)(state->arm_len - 1u));
+}
+
 void
 dp_carrier_nda_hold (dp_carrier_nda_state_t *state)
 {

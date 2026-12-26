@@ -880,6 +880,7 @@ class Data:
     """Everything phase 1 measured, handed to review and limits."""
 
     cold: list = field(default_factory=list)
+    step: dict = field(default_factory=dict)
     esno: list = field(default_factory=list)
     esno_grid: tuple = ()
     edge: dict = field(default_factory=dict)
@@ -1960,6 +1961,25 @@ def characterise() -> Data:
         f"`lock_interval` reads {d.interval[1]:g}."
     )
     R.md()
+    # A phase step on a settled loop, at both orders.
+    d.step = {}
+    for order in (2, 3):
+        c = loop(2)
+        c.set_order(order, BN)
+        nsamp = int(40 / BN)
+        c.steps(np.ones(nsamp, np.complex64))
+        said = c.settle_time
+        y = c.steps(np.full(nsamp, np.exp(0.1j), np.complex64))
+        took = int(np.flatnonzero(np.abs(np.angle(y)) > 0.002)[-1]) + 1
+        d.step[order] = (said, took)
+    R.md(
+        "`settle_time` is the samples after which a phase step's error stays "
+        "within 2 %. After a step of 0.1 rad at M = 2, no noise and `bn` "
+        f"{BN:g}, the second-order loop took {d.step[2][1]} samples and "
+        f"`settle_time` reads {d.step[2][0]:g}; the third-order one took "
+        f"{d.step[3][1]} and it reads {d.step[3][0]:g}."
+    )
+    R.md()
 
     R.md("### 2.13 Held through a dropout")
     R.md()
@@ -2949,6 +2969,15 @@ def limits(d: Data) -> None:
         d.interval[2] > 100 and d.interval[0] == d.interval[1],
         f"`lock_interval` is the samples between two block-lock decisions "
         f"({d.interval[0]:g} counted over {d.interval[2]} decisions)",
+    )
+    (two, two_took), (three, three_took) = d.step[2], d.step[3]
+    R.limit(
+        abs(two / two_took - 1) < 0.01
+        and abs(three / three_took - 1) < 0.01
+        and three_took > 2 * two_took,
+        f"`settle_time` is the time a phase step takes to come within 2 %, to "
+        f"1 %, at both orders ({two:g} said and {two_took} measured, "
+        f"{three:g} and {three_took})",
     )
     h = d.hold
     R.limit(

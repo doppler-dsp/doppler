@@ -73,6 +73,7 @@ _A filter over an explicit state vector (the frequency estimate and its rate): t
 |  void | [**dp\_state\_filter\_init**](#function-dp_state_filter_init) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double bn, double t) <br>_Initialise a filter in place (no allocation)._  |
 |  double | [**dp\_state\_filter\_loop\_bandwidth**](#function-dp_state_filter_loop_bandwidth) (int order, double kp, double ki, double kr, double delay, double gain) <br>_The exact delivered noise bandwidth of that loop, in cycles per update:_ `Bn = (1/2) * sum h[n]^2` _of its impulse response. The phase is the oscillator's at the detector instant, the phase the error is formed from; the phase just after the proportional step of the same update has a smaller sum of squares (design page section 11.1, which gives the ratio)._ |
 |  [**dp\_state\_filter\_margins\_t**](structdp__state__filter__margins__t.md) | [**dp\_state\_filter\_loop\_margins**](#function-dp_state_filter_loop_margins) (int order, double kp, double ki, double kr, double delay) <br>_The gain, phase and delay margins of that loop at its nominal gain._  |
+|  double | [**dp\_state\_filter\_loop\_settle\_time**](#function-dp_state_filter_loop_settle_time) (int order, double kp, double ki, double kr, double delay, double eps) <br>_How long that loop takes to settle from a phase step._  |
 |  int | [**dp\_state\_filter\_loop\_stable**](#function-dp_state_filter_loop_stable) (int order, double kp, double ki, double kr, double delay, double gain) <br>_Whether a loop of this order with these gains is stable._  |
 |  [**dp\_state\_filter\_margins\_t**](structdp__state__filter__margins__t.md) | [**dp\_state\_filter\_margins**](#function-dp_state_filter_margins) (const [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double delay) <br>_This filter's gain, phase and delay margins at a detector delay._  |
 |  void | [**dp\_state\_filter\_mark**](#function-dp_state_filter_mark) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state) <br>_Trust the present estimate: a later coast runs on it._  |
@@ -82,6 +83,7 @@ _A filter over an explicit state vector (the frequency estimate and its rate): t
 |  void | [**dp\_state\_filter\_seed**](#function-dp_state_filter_seed) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double integ, double rate) <br>_Start the filter on a known frequency and rate._  |
 |  int | [**dp\_state\_filter\_set\_rate\_average**](#function-dp_state_filter_set_rate_average) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double t\_avg) <br>_Set the time the held rate is averaged over._  |
 |  int | [**dp\_state\_filter\_set\_state**](#function-dp_state_filter_set_state) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, const void \* blob) <br>_Restore state; DP\_OK, or DP\_ERR\_INVALID if the blob is refused. The envelope is checked, the flavor word must be 0, and the payload is decoded into a temporary and accepted only when_ [_**dp\_state\_filter\_state\_ok()**_](state__filter__core_8h.md#function-dp_state_filter_state_ok) _accepts it. The estimates are not checked: a NaN in them is garbage in. A refused blob leaves_`state` _unchanged._ |
+|  double | [**dp\_state\_filter\_settle\_time**](#function-dp_state_filter_settle_time) (const [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double delay, double eps) <br>_How long this filter's loop takes to settle from a phase step, in samples._  |
 |  bool | [**dp\_state\_filter\_stable**](#function-dp_state_filter_stable) (const [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double delay, double gain) <br>_Whether this filter is stable at a detector delay and loop gain._  |
 |  size\_t | [**dp\_state\_filter\_state\_bytes**](#function-dp_state_filter_state_bytes) (const [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state) <br>_Serialized-state byte size._  |
 |  int | [**dp\_state\_filter\_state\_ok**](#function-dp_state_filter_state_ok) (const [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* s) <br>_Whether a stored filter is one a live filter could hold._  |
@@ -758,6 +760,56 @@ The margins, or NaN in every field if the loop is not stable at a gain of 1 or a
 
 
 
+### function dp\_state\_filter\_loop\_settle\_time 
+
+_How long that loop takes to settle from a phase step._ 
+```C++
+double dp_state_filter_loop_settle_time (
+    int order,
+    double kp,
+    double ki,
+    double kr,
+    double delay,
+    double eps
+) 
+```
+
+
+
+The number of updates after which the phase error of a unit phase step stays at or under `eps`, from the step. It is read off the loop's own response, update by update, so it holds at every gain and delay [**dp\_state\_filter\_loop\_stable()**](state__filter__core_8h.md#function-dp_state_filter_loop_stable) has a verdict on. A loop slower than `kp = 1e-3`, or a delay past DP\_STATE\_FILTER\_DELAY\_LIMIT, is answered on longer updates, as many at once as brings it back inside: the response of a slow loop depends on the product of its gains and the time alone, and the answer is then within 1 %.
+
+
+It is the linear loop's answer. The step has to be inside the detector's linear range, and time spent slipping or pulling in from a frequency error comes on top.
+
+
+
+
+**Parameters:**
+
+
+* `order` 2 or 3. 
+* `kp` Proportional gain. 
+* `ki` Frequency-path gain. 
+* `kr` Rate-path gain (order 3). 
+* `delay` Detector delay in updates, &gt;= 0. 
+* `eps` The error called settled, as a fraction of the step, &gt; 0. 
+
+
+
+**Returns:**
+
+The updates; 0 for `eps >= 1`; infinity for a loop that does not settle (not stable, or frozen) or an argument outside its domain. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_state\_filter\_loop\_stable 
 
 _Whether a loop of this order with these gains is stable._ 
@@ -1153,6 +1205,57 @@ DP\_OK, or DP\_ERR\_INVALID.
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_state\_filter\_settle\_time 
+
+_How long this filter's loop takes to settle from a phase step, in samples._ 
+```C++
+double dp_state_filter_settle_time (
+    const dp_state_filter_state_t * state,
+    double delay,
+    double eps
+) 
+```
+
+
+
+[**dp\_state\_filter\_loop\_settle\_time()**](state__filter__core_8h.md#function-dp_state_filter_loop_settle_time) times the update period. `t_avg` is not in it: the averaged rate is what a coast runs on and feeds no detector while the loop tracks.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `delay` Detector delay in updates, &gt;= 0. 
+* `eps` The error called settled, as a fraction of the step, &gt; 0. 
+
+
+
+**Returns:**
+
+The samples; infinity for a loop that does not settle.
+
+
+
+```C++
+>>> from doppler.track import StateFilter
+>>> StateFilter(bn=0.01, t=1.0).settle_time()
+566.0
+>>> StateFilter(bn=0.0001, t=100.0).settle_time(delay=2.25)
+55800.0
+>>> StateFilter(bn=0.0).settle_time()      # a frozen loop
+inf
+```
+ 
 
 
         

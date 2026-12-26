@@ -89,6 +89,7 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 |  double | [**dp\_carrier\_nda\_get\_norm\_freq**](#function-dp_carrier_nda_get_norm_freq) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Tracked carrier frequency: the NCO centre plus the loop's integrated correction (integrator only, smoothed), spread over the update period._  |
 |  double | [**dp\_carrier\_nda\_get\_norm\_rate**](#function-dp_carrier_nda_get_norm_rate) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_The rate the loop has found, cycles per sample per sample._  |
 |  int | [**dp\_carrier\_nda\_get\_order**](#function-dp_carrier_nda_get_order) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_The loop's order._  |
+|  double | [**dp\_carrier\_nda\_get\_settle\_time**](#function-dp_carrier_nda_get_settle_time) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Samples until the loop has settled from a phase step._  |
 |  size\_t | [**dp\_carrier\_nda\_get\_sps**](#function-dp_carrier_nda_get_sps) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Samples per symbol the arm window is sized from._  |
 |  void | [**dp\_carrier\_nda\_get\_state**](#function-dp_carrier_nda_get_state) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, void \* blob) <br>_Serialize the full loop state into_ `blob` _._ |
 |  void | [**dp\_carrier\_nda\_hold**](#function-dp_carrier_nda_hold) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Hold the loop: the NCO runs on the integrator alone until the next update._  |
@@ -107,6 +108,7 @@ _Non-data-aided (NDA) M-th-power carrier-tracking loop._ [More...](#detailed-des
 |  int | [**dp\_carrier\_nda\_set\_state**](#function-dp_carrier_nda_set_state) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, const void \* blob) <br>_Restore a state written by_ [_**dp\_carrier\_nda\_get\_state()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_get_state) _._ |
 |  int | [**dp\_carrier\_nda\_set\_telemetry**](#function-dp_carrier_nda_set_telemetry) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, [**dp\_tlm\_t**](dp__tlm__core_8h.md#typedef-dp_tlm_t) \* tlm, const char \* prefix, uint32\_t decim) <br>_Attach (or detach) a telemetry context and register the carrier loop's probes on it. Registers seven probes, emitted once per input sample (this is a sample-rate loop — use_ `decim` _to thin the stream): "&lt;prefix&gt;.lock" (the lock statistic: the EMA, ~1 when phase-locked, or the last block's R), "&lt;prefix&gt;.e" (the M-th-power phase discriminator — the loop stress), "&lt;prefix&gt;.freq" (the tracked carrier frequency, cycles/sample), "&lt;prefix&gt;.locked" (the verify-counted lockdet decision, 0/1), "&lt;prefix&gt;.nco" (the full NCO command, cycles/sample), "&lt;prefix&gt;.freq\_rate" (the rate in use, cycles/sample^2) and "&lt;prefix&gt;.freq\_rate\_held" (the averaged one a mark would take, the same unit); the last two are 0 at order 2. Passing NULL detaches. Setup path, never hot: call before the producer thread starts stepping; the context is borrowed and must outlive the attachment (SPSC rules in_[_**dp\_tlm/dp\_tlm\_core.h**_](dp__tlm__core_8h.md) _)._ |
 |  int | [**dp\_carrier\_nda\_set\_update\_period**](#function-dp_carrier_nda_set_update_period) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double t\_upd) <br>_Set the loop's update period:_ `t_upd` _samples a loop update._ |
+|  double | [**dp\_carrier\_nda\_settle\_time**](#function-dp_carrier_nda_settle_time) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state, double delay) <br>_How long this loop takes to settle from a phase step with a detector delay the owner states, in samples._  |
 |  size\_t | [**dp\_carrier\_nda\_state\_bytes**](#function-dp_carrier_nda_state_bytes) (const [**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* state) <br>_Serialized-state byte size._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_nda\_steer**](#function-dp_carrier_nda_steer) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double pe) <br>_Steer the NCO with a phase error through the loop filter._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) void | [**dp\_carrier\_nda\_steer\_at**](#function-dp_carrier_nda_steer_at) ([**dp\_carrier\_nda\_state\_t**](structdp__carrier__nda__state__t.md) \* s, double pe, int order) <br>[_**dp\_carrier\_nda\_steer()**_](carrier__nda__core_8h.md#function-dp_carrier_nda_steer) _with the loop's order given._ |
@@ -1028,6 +1030,50 @@ int dp_carrier_nda_get_order (
 
 
 
+### function dp\_carrier\_nda\_get\_settle\_time 
+
+_Samples until the loop has settled from a phase step._ 
+```C++
+double dp_carrier_nda_get_settle_time (
+    const dp_carrier_nda_state_t * state
+) 
+```
+
+
+
+From then on its phase error stays within 2 % of the step (DP\_LOOP\_FILTER\_SETTLE\_EPS), at either order and with the arm's delay counted. With an update period set, the arm is taken as a sum over that period. It is the loop's answer near lock and with a strong signal: a frequency error to pull in from comes on top, and at a low SNR the discriminator's gain falls and the loop is slower. 
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The samples; infinity when `bn` is 0. 
+```C++
+>>> from doppler.track import CarrierNda
+>>> c = CarrierNda(bn=0.005, sps=8, n=4, m=4)
+>>> c.settle_time
+518.0
+>>> c.set_order(3, 0.005)
+>>> c.settle_time
+1122.0
+```
+ 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_carrier\_nda\_get\_sps 
 
 _Samples per symbol the arm window is sized from._ 
@@ -1830,6 +1876,45 @@ DP\_OK, or DP\_ERR\_INVALID (nothing changes) for a period that is not finite or
 0
 ```
  
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_carrier\_nda\_settle\_time 
+
+_How long this loop takes to settle from a phase step with a detector delay the owner states, in samples._ 
+```C++
+double dp_carrier_nda_settle_time (
+    const dp_carrier_nda_state_t * state,
+    double delay
+) 
+```
+
+
+
+[**dp\_state\_filter\_loop\_settle\_time()**](state__filter__core_8h.md#function-dp_state_filter_loop_settle_time) of the filter in use, at the 2 % every object's `settle_time` is read at (DP\_LOOP\_FILTER\_SETTLE\_EPS). For an owner whose own sums delay the error: [**dp\_carrier\_nda\_get\_settle\_time()**](carrier__nda__core_8h.md#function-dp_carrier_nda_get_settle_time) knows this object's arm alone.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `delay` Detector delay in updates, &gt;= 0, as [**dp\_state\_filter\_loop\_stable()**](state__filter__core_8h.md#function-dp_state_filter_loop_stable) takes it: 0.5 for a sum over one update period. 
+
+
+
+**Returns:**
+
+The samples; infinity for a loop that is off or not stable. 
 
 
 

@@ -155,6 +155,13 @@ record_name = "StateFilterMargins"
 record_doc = "StateFilter's margins: the loop gains it is stable between, times nominal, the phase margin in degrees and the delay margin in updates."
 record_module = "doppler.track"
 
+[[state_filter.methods]]
+name = "settle_time"
+doc = "Samples until the phase error of a phase step stays at or under `eps` of it, for a detector delay of `delay` updates. Infinity for a loop that does not settle."
+arg_type = "void"
+return_type = "double"
+params = [{ name = "delay", type = "double", default = "0.0" }, { name = "eps", type = "double", default = "0.02" }]
+
 [[state_filter.properties]]
 name = "kp"
 type = "double"

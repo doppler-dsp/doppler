@@ -1033,6 +1033,26 @@ objects report their `settle_time` at: `RateSync` for its timing loop, and
 carrier loops added. It is the linear loop's figure: a detector slope of `K` scales the
 decay rate by `K` (§3), and a frequency offset's transient is not in it.
 
+The third order has no such closed form, and a delay in either order changes
+the answer, so `dp_state_filter_loop_settle_time()` reads it off the exact loop
+of [§11.1](#111-the-exact-discrete-derivation): it runs the step response and stops where the sum of the squares of
+all errors still to come, which that section's covariance gives, is at most
+`eps²`. It is exact to the update. A loop slower than `kp = 1e-3` is run on
+longer updates, to 0.1 % against the loop itself. At a delay of 0 and `eps`
+0.02:
+
+| `bn*t` | order 2, `zeta` 0.707 | order 3     |
+| ------ | --------------------- | ----------- |
+| 0.0001 | `2.59 / bn`           | `5.58 / bn` |
+| 0.02   | `2.60 / bn`           | `5.72 / bn` |
+| 0.1    | `2.60 / bn`           | `6.30 / bn` |
+
+The third order takes over twice as long at one bandwidth, so the second
+order's figure cannot stand in for it. The time a coast's rate is averaged over
+([§16.3](#163-the-held-rate-and-the-seed)) is not part of it: that rate feeds no detector while the loop tracks.
+`StateFilter.settle_time()` and `CarrierNda.settle_time` ask it, the second for
+the order in use and with its own arm's delay.
+
 ## 15. The unknowns, and what the sweep measured
 
 Written before the sweep, so that it answered them rather than confirmed a

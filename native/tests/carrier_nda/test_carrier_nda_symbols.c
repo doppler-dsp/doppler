@@ -34,6 +34,7 @@ const jm_any_fn jm_bound_symbols_carrier_nda[] = {
     (jm_any_fn)dp_carrier_nda_set_block_lock,
     (jm_any_fn)dp_carrier_nda_get_block_thresh,
     (jm_any_fn)dp_carrier_nda_get_lock_interval,
+    (jm_any_fn)dp_carrier_nda_get_settle_time,
     (jm_any_fn)dp_carrier_nda_hold_here,
     (jm_any_fn)dp_carrier_nda_set_coast,
     (jm_any_fn)dp_carrier_nda_set_order,

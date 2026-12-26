@@ -323,7 +323,7 @@ main (void)
      refine stage is on, as it is by default in Python. */
   const char                     *why = NULL;
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
-      code, SF, CARRIER_HZ, LOST_CONFIRM_S, true, FS, &why);
+      code, SF, CARRIER_HZ, LOST_CONFIRM_S, true, FS, true, &why);
   DP_REQUIRE_FMT (rx != NULL, "the receiver opens: %s",
                   why ? why : "no reason given");
 

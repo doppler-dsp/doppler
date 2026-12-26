@@ -120,10 +120,14 @@ adr_all_locked (const dp_async_dsss_receiver_state_t *s)
 /* The code phase the live chain starts from: the seed's, advanced by the
  * clock dilation the Doppler implies over the refine (samples_consumed_refine
  * samples). Off when carrier_freq_hz == 0: no carrier, no dilation. The one
- * formula the hand-off uses, for the refined value and the seed fallback. */
+ * formula the hand-off uses, for the refined value and the seed fallback.
+ * The Doppler is the one at the refine's end; on a carrier moving at
+ * rate_hz_s its mean over the refine, which is what moved the code, is half
+ * the refine's drift behind it. */
 static double
 adr_handover_phase (const dp_async_dsss_receiver_state_t *state,
-                    double doppler_hz_est, uint64_t samples_consumed_refine)
+                    double doppler_hz_est, double rate_hz_s,
+                    uint64_t samples_consumed_refine)
 {
   /* The nominal advance over the refine first: zero mod code_len when the
      refine consumed whole periods of a whole-sample period (the integer
@@ -138,7 +142,10 @@ adr_handover_phase (const dp_async_dsss_receiver_state_t *state,
       (double)state->code_len);
   if (state->carrier_freq_hz > 0.0)
     {
-      double dilation = doppler_hz_est / state->carrier_freq_hz;
+      const double mean_hz
+          = doppler_hz_est
+            - 0.5 * rate_hz_s * chips_elapsed / state->chip_rate;
+      double dilation = mean_hz / state->carrier_freq_hz;
       phase           = dp_fmod_pos (phase + dilation * chips_elapsed,
                                      (double)state->code_len);
     }
@@ -187,8 +194,8 @@ adr_enter (dp_async_dsss_receiver_state_t *s, int state)
  * measures that law), so phase_var = B (1 + 1/(2 gamma)) / gamma. B is the
  * rule's bn through the loop filter's gains at the loop's detector delay
  * (DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY) and unit slope: 1.059 / 1.044 times the
- * rule's at 2.2 / 2.8 GHz and 4 segments, where the rule's bn alone gives
- * 1/200 rad^2.
+ * rule's at 2.2 / 2.8 GHz and 4 segments at second order, 1.045 / 1.033 at
+ * third, where the rule's bn alone gives 1/200 rad^2.
  * The count is the least whose ratio of sums detects at Pd
  * DP_ASYNC_DSSS_RX_CAR_LOCK_PD against the exact threshold at Pfa
  * DP_ASYNC_DSSS_RX_CAR_LOCK_PFA. */
@@ -200,28 +207,37 @@ adr_carrier_gamma (double cn0_dbhz, double chip_rate, size_t code_len)
 
 double
 dp_async_dsss_receiver_carrier_phase_var (double cn0_dbhz, double chip_rate,
-                                          size_t code_len, size_t segments)
+                                          size_t code_len, size_t segments,
+                                          int order)
 {
   const double g = adr_carrier_gamma (cn0_dbhz, chip_rate, code_len);
-  if (!(isfinite (g) && g > 0.0) || segments == 0)
+  if (!(isfinite (g) && g > 0.0) || segments == 0
+      || (order != 2 && order != 3))
     return NAN;
   const double bn
       = dp_async_dsss_receiver_carrier_bn (cn0_dbhz, chip_rate, code_len);
-  dp_loop_filter_state_t lf;
+  dp_loop_filter_state_t  lf;
+  dp_state_filter_state_t sf;
   dp_loop_filter_init (&lf, bn, 0.707, 1.0);
-  const double bd = dp_state_filter_loop_bandwidth (
-      2, lf.kp, lf.ki, 0.0, DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY (segments), 1.0);
+  dp_state_filter_init (&sf, bn, 1.0);
+  const double delay = DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY (segments);
+  const double bd = order == 3
+                        ? dp_state_filter_loop_bandwidth (3, sf.kp, sf.ki,
+                                                          sf.kr, delay, 1.0)
+                        : dp_state_filter_loop_bandwidth (2, lf.kp, lf.ki, 0.0,
+                                                          delay, 1.0);
   return bd * (1.0 + 1.0 / (2.0 * g)) / g; /* NaN: not stable there */
 }
 
 uint32_t
 dp_async_dsss_receiver_carrier_lock_n_noncoh (double cn0_dbhz,
                                               double chip_rate,
-                                              size_t code_len, size_t segments)
+                                              size_t code_len, size_t segments,
+                                              int order)
 {
   const double g   = adr_carrier_gamma (cn0_dbhz, chip_rate, code_len);
   const double var = dp_async_dsss_receiver_carrier_phase_var (
-      cn0_dbhz, chip_rate, code_len, segments);
+      cn0_dbhz, chip_rate, code_len, segments, order);
   if (!(isfinite (var) && var > 0.0))
     return 0u;
   /* No higher a level than the symbol lock's, or a ramp's few degrees of
@@ -285,6 +301,29 @@ adr_size_sym_lock (double cn0_dbhz, double symbol_rate, double spc, double var,
       pfa, DP_ASYNC_DSSS_RX_LOCK_DECLARE * len
                / (DP_ASYNC_DSSS_RX_LOCK_SPAN_S * symbol_rate));
   return 1;
+}
+
+/* The two ratio-of-sums locks' lengths and the symbol lock's counts, both
+ * sized for the phase noise of a carrier loop of @p order. 0 when either has
+ * no length that does. */
+typedef struct
+{
+  uint32_t car_blk, sym_blk, sym_up, sym_down;
+} adr_ratio_locks_t;
+
+static int
+adr_size_ratio_locks (double cn0_dbhz, double chip_rate, size_t code_len,
+                      size_t segments, double symbol_rate, double spc,
+                      int order, adr_ratio_locks_t *r)
+{
+  r->car_blk = dp_async_dsss_receiver_carrier_lock_n_noncoh (
+      cn0_dbhz, chip_rate, code_len, segments, order);
+  return r->car_blk != 0u
+         && adr_size_sym_lock (
+             cn0_dbhz, symbol_rate, spc,
+             dp_async_dsss_receiver_carrier_phase_var (
+                 cn0_dbhz, chip_rate, code_len, segments, order),
+             &r->sym_blk, &r->sym_up, &r->sym_down);
 }
 
 /* The sums the receiver buffers for a dwell of d blocks, and the length its
@@ -413,6 +452,19 @@ adr_fine_dwell (int k, double T, double gs, double r, double max_rate,
   return hi;
 }
 
+/* What starting the carrier loop from design @p f, which has no rate, uses of
+ * what the loop can start from: the rate itself, and the drift from the
+ * middle of the dwell, which is where the estimate's frequency is, to its end,
+ * with three standard deviations of the estimate. */
+static double
+adr_fine_start_share (const dp_async_dsss_receiver_fine_t *f, double rate_hz_s,
+                      double T, double block_s, double bn)
+{
+  const double off
+      = 0.5 * rate_hz_s * (double)f->blocks * block_s + 3.0 * f->sd_hz;
+  return dp_carrier_nda_start_share (bn, rate_hz_s * T * T, off * T);
+}
+
 int
 dp_async_dsss_receiver_fine_design (
     double cn0_dbhz, double chip_rate, size_t code_len, double p_flip,
@@ -445,11 +497,12 @@ dp_async_dsss_receiver_fine_design (
                    * (1.0 - eps_chip) * sinc * sinc;
   const double q = T * symbol_rate / (double)k;
   const double c = 1.0 - q / 3.0, v = (1.0 - 0.4 * q) - c * c;
-  const double gs = c * c * g * g / (4.0 * g + 2.0 + v * g * g);
-  out->k          = k;
-  out->g          = g;
-  out->gamma_sq   = gs;
-  out->too_costly = 0;
+  const double gs  = c * c * g * g / (4.0 * g + 2.0 + v * g * g);
+  out->k           = k;
+  out->g           = g;
+  out->gamma_sq    = gs;
+  out->too_costly  = 0;
+  out->start_share = 0.0;
   /* The rate-free dwell's chirp loss, reported; then the two ways to
      meet p_ho under the rate: the axis off, the loss taken at each length
      (A), or the axis on with its rows (B). The shorter dwell is the
@@ -468,7 +521,12 @@ dp_async_dsss_receiver_fine_design (
             .chirp_loss_db;
   out->max_rate = 0.0;
   if (r == 0.0)
-    return DP_OK;
+    {
+      out->start_share = adr_fine_start_share (
+          out, 0.0, T, block_s,
+          dp_async_dsss_receiver_carrier_bn (cn0_dbhz, chip_rate, code_len));
+      return DP_OK;
+    }
   /* B first: past its dwell A cannot win, so A scans only that far; nor
      past the dwell whose rows B cannot afford, where the chirp B needs them
      for has already cost A its gain. */
@@ -478,22 +536,31 @@ dp_async_dsss_receiver_fine_design (
      affords the dwell twice B's last; and at one block, the rate-free
      search above did. */
   size_t       none;
-  const size_t da = adr_fine_dwell (k, T, gs, r, 0.0, block_s, pfa, p_ho,
-                                    db     ? db
-                                    : over ? over
-                                           : max_blocks,
-                                    m, &a, &none);
-  if (!da && !db)
+  const size_t da    = adr_fine_dwell (k, T, gs, r, 0.0, block_s, pfa, p_ho,
+                                       db     ? db
+                                       : over ? over
+                                              : max_blocks,
+                                       m, &a, &none);
+  const double chirp = out->chirp_loss_db;
+  /* A, only where the carrier loop finds the rate by itself: it starts with
+     the whole rate wrong, and a frequency off by the drift over half the
+     dwell and the estimate's own error (doppler#4130). */
+  const double share
+      = da ? adr_fine_start_share (&a, rate_hz_s, T, block_s,
+                                   dp_async_dsss_receiver_carrier_bn (
+                                       cn0_dbhz, chip_rate, code_len))
+           : INFINITY;
+  if (!db && !(share <= 1.0))
     {
       out->too_costly = over > 0;
       return DP_ERR_INVALID;
     }
-  const double chirp = out->chirp_loss_db;
-  if (da && (!db || da <= db))
+  if (share <= 1.0 && (!db || da <= db))
     {
-      *out          = a;
-      out->max_rate = 0.0;
-      out->n_rate   = 1;
+      *out             = a;
+      out->start_share = share;
+      out->max_rate    = 0.0;
+      out->n_rate      = 1;
     }
   else
     {
@@ -694,11 +761,12 @@ static int adr_tlm_attach (dp_async_dsss_receiver_state_t *s);
    I^2 - Q^2 over I^2 + Q^2 on blocks of car_blk updates (never 0: create()
    refuses a design it cannot size), at Pfa DP_ASYNC_DSSS_RX_CAR_LOCK_PFA.
    Every option is a valid configuration create() vouched for, so a refusal
-   here is a defect. @p up and @p down are the lock's verify counts. */
+   here is a defect. At third order it starts from @p norm_rate, cycles a
+   sample squared. @p up and @p down are the lock's verify counts. */
 static void
 adr_init_carrier (const dp_async_dsss_receiver_state_t *s,
-                  dp_carrier_nda_state_t *car, double norm_freq, uint32_t up,
-                  uint32_t down)
+                  dp_carrier_nda_state_t *car, double norm_freq,
+                  double norm_rate, uint32_t up, uint32_t down)
 {
   /* Zeroed first, padding included: its blob is a whole-struct snapshot. */
   memset (car, 0, sizeof *car);
@@ -710,6 +778,14 @@ adr_init_carrier (const dp_async_dsss_receiver_state_t *s,
       || dp_carrier_nda_set_block_lock (
              car, s->car_blk, DP_ASYNC_DSSS_RX_CAR_LOCK_PFA, up, down)
              != DP_OK)
+    abort ();
+  if (s->car_order == 3
+      && (dp_carrier_nda_set_order (car, 3, s->bn_carrier) != DP_OK
+          || dp_carrier_nda_set_rate_average (
+                 car, DP_ASYNC_DSSS_RX_CAR_RATE_AVG_S * s->chip_rate * s->spc
+                          / (double)s->tsamps)
+                 != DP_OK
+          || dp_carrier_nda_set_norm_rate (car, norm_rate) != DP_OK))
     abort ();
 }
 
@@ -725,7 +801,7 @@ adr_size_loop_locks (dp_async_dsss_receiver_state_t *s, int code_sized,
                      dp_dll_state_t *dll, dp_mpsk_receiver_state_t *rx)
 {
   dp_carrier_nda_state_t car; /* the loop as it will be, for its interval */
-  adr_init_carrier (s, &car, 0.0, 1, 1);
+  adr_init_carrier (s, &car, 0.0, 0.0, 1, 1);
   dp_lockdet_state_t *sync = &rx->l.timing.lock;
   if (dp_lockdet_set_rates (
           &car.lockdet, dp_carrier_nda_get_lock_interval (&car),
@@ -1308,14 +1384,14 @@ adr_strobe_on (const dp_async_dsss_receiver_state_t *s)
   return s->tlm && s->tlm_sym_t >= 0 && !s->sym_t_off;
 }
 
-/* Start the live chain from a hand-over's phase and Doppler, in place:
+/* Start the live chain from a hand-over's phase, Doppler and rate, in place:
  * every loop is reset, and what depends on the seed is set again. create(),
  * reset(), a seed, the hand-over and a new grid all run this one function,
  * so a chain that has tracked before starts as a new one does. The loops
  * keep their telemetry attachment. Allocates nothing. */
 static void
 adr_seed_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
-                      double doppler_hz_est)
+                      double doppler_hz_est, double rate_hz_s)
 {
   s->dll->seed_chip = chip_phase;
   dp_dll_reset (s->dll);
@@ -1351,7 +1427,8 @@ adr_seed_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
    * estimate. Pure PLL, no FLL (bn_fll = 0 below). */
   double                     front_end_rate = s->chip_rate * (double)s->spc;
   const dp_carrier_nda_tlm_t tlm            = s->car.tlm;
-  adr_init_carrier (s, &s->car, doppler_hz_est / front_end_rate, s->car_up,
+  adr_init_carrier (s, &s->car, doppler_hz_est / front_end_rate,
+                    rate_hz_s / (front_end_rate * front_end_rate), s->car_up,
                     s->car_down); /* adr_size_loop_locks()'s counts */
   s->car.tlm = tlm;
 
@@ -1365,8 +1442,8 @@ adr_seed_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
  * restarts the chain it has (adr_seed_track_chain()). */
 static void
 adr_rebuild_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
-                         double doppler_hz_est, size_t segments, size_t sps,
-                         int n)
+                         double doppler_hz_est, double rate_hz_s,
+                         size_t segments, size_t sps, int n)
 {
   dp_dll_state_t           *dll = NULL;
   dp_RateConverter_state_t *rc  = NULL;
@@ -1386,7 +1463,7 @@ adr_rebuild_track_chain (dp_async_dsss_receiver_state_t *s, double chip_phase,
   adr_size_track_scratch (s);
   adr_prime_rc (s->rc, segments, s->track_dll_out_buf, s->track_dll_out_cap,
                 s->track_rc_out_buf, s->track_rc_out_cap);
-  adr_seed_track_chain (s, chip_phase, doppler_hz_est);
+  adr_seed_track_chain (s, chip_phase, doppler_hz_est, rate_hz_s);
   /* The new loops report under the names the old ones did, so the
      attachment -- and every probe id -- survives. Same names, so nothing new
      registers and this cannot fill the table. */
@@ -1758,17 +1835,6 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
          the loop's probes once per update. */
       if (s->car.tlm.ctx)
         dp_carrier_nda_tlm_flush (&s->car);
-      /* Continuous carrier->code aiding: the pre-despread loop tracks the
-         FULL carrier offset (including the use case's Doppler rate, R_env,
-         11 Hz/s), so refresh the code NCO's rate bias from it every period.
-         This keeps the initial build-time seed (dp_dll_set_rate_aid in
-         adr_build_track_chain) fresh as the ramp drifts, and applies at the
-         next period boundary (dll_set_rate_ aid only stores the field, never
-         clobbers phase_inc). Off when carrier_freq_hz == 0. */
-      if (s->carrier_freq_hz > 0.0)
-        dp_dll_set_rate_aid (s->dll, dp_carrier_nda_get_norm_freq (&s->car)
-                                         * (s->chip_rate * (double)s->spc)
-                                         / s->carrier_freq_hz);
     }
   else
     {
@@ -1787,6 +1853,16 @@ adr_track_period (dp_async_dsss_receiver_state_t *s,
                        (double)s->car.lockdet.locked);
         }
     }
+  /* Continuous carrier->code aiding: the pre-despread loop has the full
+     carrier offset, so the code NCO's rate bias is refreshed from it every
+     period, a coast's too: at third order the held carrier goes on moving at
+     its rate, and a code left behind it drifts by half that rate times the
+     time squared. It applies at the next period boundary (dp_dll_set_rate_aid
+     only stores the field). Off when carrier_freq_hz == 0. */
+  if (s->carrier_freq_hz > 0.0)
+    dp_dll_set_rate_aid (s->dll, dp_carrier_nda_get_norm_freq (&s->car)
+                                     * (s->chip_rate * (double)s->spc)
+                                     / s->carrier_freq_hz);
   return n_out;
 }
 
@@ -2147,8 +2223,9 @@ adr_pick (const dp_async_dsss_receiver_state_t *s,
   return 0;
 }
 
-/* Both creates. `warm` uses the search's memory once before returning
-   (dp__search_warm()). */
+/* Both creates. `pooled` is a pool's receiver: it never searches, so the
+   search's memory is not used here (dp__search_warm()), and its carrier loop
+   is second order whatever its rate. */
 static dp_async_dsss_receiver_state_t *
 adr_create (const uint8_t *code, size_t code_len, double chip_rate,
             double symbol_rate, double sample_rate, int m, double cn0_dbhz,
@@ -2158,7 +2235,7 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
             size_t refine_n_fft, size_t refine_zero_pad,
             bool refine_sequential, size_t refine_max_n_blocks,
             double carrier_freq_hz, double lost_confirm_s, bool reacquire,
-            double code_only_s, double doppler_rate, bool refine, bool warm,
+            double code_only_s, double doppler_rate, bool refine, bool pooled,
             const char **why)
 {
   const char *order = dp_bpsk_only_why (m);
@@ -2258,16 +2335,15 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
      design is refused at once. */
   const double car_bn
       = dp_async_dsss_receiver_carrier_bn (cn0_dbhz, chip_rate, code_len);
-  const double   car_gamma = adr_carrier_gamma (cn0_dbhz, chip_rate, code_len);
-  const uint32_t car_blk   = dp_async_dsss_receiver_carrier_lock_n_noncoh (
-      cn0_dbhz, chip_rate, code_len, segments);
-  uint32_t sym_blk, sym_up, sym_down;
+  const double car_gamma = adr_carrier_gamma (cn0_dbhz, chip_rate, code_len);
+  /* At second order, whose phase noise is the larger: what it can size, a
+     third-order loop can. The order is settled with the refine's design,
+     below. */
+  adr_ratio_locks_t locks;
   if (!(isfinite (car_gamma) && car_gamma > 0.0)
-      || !dp_loop_filter_params_ok (car_bn, 0.707, 1.0) || car_blk == 0u
-      || !adr_size_sym_lock (cn0_dbhz, symbol_rate, spc,
-                             dp_async_dsss_receiver_carrier_phase_var (
-                                 cn0_dbhz, chip_rate, code_len, segments),
-                             &sym_blk, &sym_up, &sym_down))
+      || !dp_loop_filter_params_ok (car_bn, 0.707, 1.0)
+      || !adr_size_ratio_locks (cn0_dbhz, chip_rate, code_len, segments,
+                                symbol_rate, spc, 2, &locks))
     return NULL;
 
   dp_async_dsss_receiver_state_t *obj = dp_xcalloc (1, sizeof (*obj));
@@ -2358,10 +2434,6 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
      chain this receiver builds read it. */
   obj->bn_carrier = car_bn;
   obj->car_gamma  = car_gamma;
-  obj->car_blk    = car_blk;
-  obj->sym_blk    = sym_blk;
-  obj->sym_up     = sym_up;
-  obj->sym_down   = sym_down;
   /* With no refine the search's Doppler is the hand-over, and the carrier
      loop pulls in from it only while half the search's Doppler row is
      inside the loop's acquisition bound (async-dsss-receiver.md §4.4).
@@ -2506,19 +2578,47 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
            too; those run it on one thread, so only the other create asks for
            the searcher's count here, and has the hand-over's threads up. It
            keeps no running state, and fine_n is still 0. */
-        if (warm)
+        if (!pooled)
           (void)dp_ppe_set_threads (obj->fine_ppe,
                                     obj->acq->search->threads_req);
         memset (obj->fine_buf, 0, obj->fine_cap * sizeof *obj->fine_buf);
         (void)dp_ppe_estimate (obj->fine_ppe, obj->fine_buf, obj->fine_cap);
       }
   }
+  /* The carrier loop's order (docs/design/async-dsss-receiver.md, "The
+     carrier loop's order"): third where a rate is named and there is a fine
+     estimate to start it from, second otherwise and in a pool. */
+  obj->car_order
+      = !pooled && refine && obj->fine_on && doppler_rate > 0.0 ? 3 : 2;
+  if (obj->car_order == 3
+      && !adr_size_ratio_locks (cn0_dbhz, chip_rate, code_len, segments,
+                                symbol_rate, spc, 3, &locks))
+    abort (); /* less phase noise than the order-2 loop sized above */
+  obj->car_blk  = locks.car_blk;
+  obj->sym_blk  = locks.sym_blk;
+  obj->sym_up   = locks.sym_up;
+  obj->sym_down = locks.sym_down;
+  if (pooled)
+    {
+      const double           fs = chip_rate * spc;
+      dp_carrier_nda_state_t car;
+      adr_init_carrier (obj, &car, 0.0, 0.0, 1, 1);
+      if (doppler_rate / (fs * fs) > dp_carrier_nda_max_norm_rate (&car))
+        {
+          dp_async_dsss_receiver_destroy (obj);
+          if (why)
+            *why = "doppler_rate is steeper than a pool's receivers can "
+                   "follow: pre-compensate the signals, or run an "
+                   "AsyncDsssReceiver for each";
+          return NULL;
+        }
+    }
   /* Placeholder chains (phase 0, no Doppler) -- always allocated, seeded
    * for real the moment a hit fires (fixed shape, same rationale
    * dsss_receiver_core.c's own state struct doc comment gives). */
   adr_build_refine_chain (obj);
   adr_seed_refine_chain (obj, 0.0, 0.0);
-  adr_rebuild_track_chain (obj, 0.0, 0.0, segments, sps, adr_m_out (sps));
+  adr_rebuild_track_chain (obj, 0.0, 0.0, 0.0, segments, sps, adr_m_out (sps));
 
   obj->seed_chip_phase     = 0.0;
   obj->seed_doppler_hz_est = 0.0;
@@ -2562,7 +2662,7 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   obj->steps_buf = NULL;
   obj->steps_cap = 0;
   obj->consumed  = 0;
-  if (warm)
+  if (!pooled)
     dp__search_warm (obj->acq);
   return obj;
 }
@@ -2584,7 +2684,7 @@ dp_async_dsss_receiver_create_why (
                      refine_samples_per_symbol, refine_design_margin_db,
                      refine_n_fft, refine_zero_pad, refine_sequential,
                      refine_max_n_blocks, carrier_freq_hz, lost_confirm_s,
-                     reacquire, code_only_s, doppler_rate, refine, true, why);
+                     reacquire, code_only_s, doppler_rate, refine, false, why);
 }
 
 dp_async_dsss_receiver_state_t *
@@ -2616,15 +2716,15 @@ dp__async_dsss_receiver_create_cold (
     double refine_design_margin_db, size_t refine_n_fft,
     size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
     double carrier_freq_hz, double lost_confirm_s, bool reacquire,
-    double code_only_s, double doppler_rate, bool refine)
+    double code_only_s, double doppler_rate, bool refine, const char **why)
 {
-  return adr_create (
-      code, code_len, chip_rate, symbol_rate, sample_rate, m, cn0_dbhz, pfa,
-      pd, doppler_uncertainty, segments, sps, differential,
-      refine_max_error_db, refine_samples_per_symbol, refine_design_margin_db,
-      refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
-      carrier_freq_hz, lost_confirm_s, reacquire, code_only_s, doppler_rate,
-      refine, false, NULL);
+  return adr_create (code, code_len, chip_rate, symbol_rate, sample_rate, m,
+                     cn0_dbhz, pfa, pd, doppler_uncertainty, segments, sps,
+                     differential, refine_max_error_db,
+                     refine_samples_per_symbol, refine_design_margin_db,
+                     refine_n_fft, refine_zero_pad, refine_sequential,
+                     refine_max_n_blocks, carrier_freq_hz, lost_confirm_s,
+                     reacquire, code_only_s, doppler_rate, refine, true, why);
 }
 
 /* The receiver at the 415.1-B-1 point: its arguments are
@@ -2634,11 +2734,12 @@ dp_async_dsss_receiver_state_t *
 dp_async_dsss_receiver_create_ccsds415 (const uint8_t *code, size_t code_len,
                                         double carrier_freq_hz,
                                         double lost_confirm_s, bool refine,
-                                        double sample_rate, const char **why)
+                                        double sample_rate,
+                                        bool precompensated, const char **why)
 {
   dp_ccsds_415_rx_t a;
   if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, lost_confirm_s, refine,
-                       sample_rate, why)
+                       sample_rate, precompensated, why)
       != 0)
     return NULL;
   dp_async_dsss_receiver_state_t *s = dp_async_dsss_receiver_create (
@@ -2701,7 +2802,7 @@ dp_async_dsss_receiver_reset (dp_async_dsss_receiver_state_t *state)
   adr_restart_search (state, state->samples_in);
   adr_epoch_restart (state);
   adr_seed_refine_chain (state, 0.0, 0.0);
-  adr_seed_track_chain (state, 0.0, 0.0);
+  adr_seed_track_chain (state, 0.0, 0.0, 0.0);
   adr_enter (state, adr_unheld (state));
   state->seed_chip_phase     = 0.0;
   state->seed_doppler_hz_est = 0.0;
@@ -2908,7 +3009,7 @@ dp_async_dsss_receiver_seed (dp_async_dsss_receiver_state_t *state,
      run. */
   if (!state->refine)
     {
-      adr_seed_track_chain (state, chip_phase, doppler_hz_est);
+      adr_seed_track_chain (state, chip_phase, doppler_hz_est, 0.0);
       adr_enter (state, DP_ASYNC_DSSS_RX_TRACKING);
       state->ho_src = DP_ASYNC_DSSS_RX_HO_SEED; /* the seed is the hand-over */
     }
@@ -3244,7 +3345,8 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
       double    refined_doppler_hz_est
           = state->seed_doppler_hz_est
             + (ca_ready ? state->ca->residual_hz : 0.0); /* else unrefined */
-      int ho_src
+      double refined_rate_hz_s = 0.0; /* nothing but the fine one has it */
+      int    ho_src
           = ca_ready ? DP_ASYNC_DSSS_RX_HO_DATA : DP_ASYNC_DSSS_RX_HO_SEED;
       /* The fine estimate, when its check passes: the squared sums' tone
          is at M times the residual against the refine's LO (the seed),
@@ -3284,6 +3386,11 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
             {
               refined_doppler_hz_est
                   = state->seed_doppler_hz_est + state->fine_hz;
+              /* The same line's rate, so that the two describe one: 0 where
+                 the estimate searched none. */
+              const double sum_hz = (double)state->fine.k / T;
+              refined_rate_hz_s
+                  = r.rate_norm * sum_hz * sum_hz / (double)state->m;
               ho_src = DP_ASYNC_DSSS_RX_HO_FINE;
             }
         }
@@ -3325,16 +3432,18 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
          past fs/2 is no Doppler this receiver can report, so the hand-over
          is refused like a hit -- counted in refused_hits, the search reset,
          and the rest of this call searched. */
-      double handover_chip_phase = adr_handover_phase (
-          state, refined_doppler_hz_est, samples_consumed_refine);
+      double handover_chip_phase
+          = adr_handover_phase (state, refined_doppler_hz_est,
+                                refined_rate_hz_s, samples_consumed_refine);
       if (!isfinite (refined_doppler_hz_est) || !isfinite (handover_chip_phase)
           || handover_chip_phase < 0.0
           || handover_chip_phase >= (double)state->code_len)
         {
           refined_doppler_hz_est = state->seed_doppler_hz_est;
+          refined_rate_hz_s      = 0.0;
           ho_src                 = DP_ASYNC_DSSS_RX_HO_SEED;
           handover_chip_phase    = adr_handover_phase (
-              state, refined_doppler_hz_est, samples_consumed_refine);
+              state, refined_doppler_hz_est, 0.0, samples_consumed_refine);
         }
       /* A receiver with the fine hand-over never tracks the bare seed: the
          estimate looked and found no signal, which is how a false
@@ -3362,7 +3471,7 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
       else
         {
           adr_seed_track_chain (state, handover_chip_phase,
-                                refined_doppler_hz_est);
+                                refined_doppler_hz_est, refined_rate_hz_s);
           adr_enter (state, DP_ASYNC_DSSS_RX_TRACKING);
           state->doppler_hz_est = refined_doppler_hz_est;
           state->ho_src         = ho_src;
@@ -3775,11 +3884,14 @@ dp_async_dsss_receiver_configure_chain_raw (
      the stream's next sample's, not the Dll's: the rebuild drops the samples
      the old chain carried, so the new chain's first sample is the stream's
      next (#3063). */
-  double chip_phase     = adr_live_chip_phase (state);
-  double doppler_hz_now = adr_tracked_doppler_hz (state);
+  double       chip_phase     = adr_live_chip_phase (state);
+  double       doppler_hz_now = adr_tracked_doppler_hz (state);
+  const double fs             = state->chip_rate * (double)state->spc;
+  const double rate_hz_now
+      = dp_carrier_nda_get_norm_rate (&state->car) * fs * fs;
 
-  adr_rebuild_track_chain (state, chip_phase, doppler_hz_now, segments, sps,
-                           n);
+  adr_rebuild_track_chain (state, chip_phase, doppler_hz_now, rate_hz_now,
+                           segments, sps, n);
   /* The store follows the grid: the chain's bound at a code period on the
      new one. Nothing is held (refused above), so it is resized empty. */
   const size_t cap = adr_chain_bound (state, state->tsamps);
@@ -3891,7 +4003,7 @@ dp_async_dsss_receiver_get_chip_phase (
      the hand-over starts the live chain from. A controller excludes this
      phase, so it must name the signal, not read 0 (#2525). */
   if (state->state == DP_ASYNC_DSSS_RX_REFINING)
-    return adr_handover_phase (state, state->seed_doppler_hz_est,
+    return adr_handover_phase (state, state->seed_doppler_hz_est, 0.0,
                                state->refine_samples_fed);
   return adr_live_chip_phase (state);
 }
@@ -3990,7 +4102,7 @@ dp_async_dsss_receiver_get_settle_time (
   /* The carrier loop as adr_seed_track_chain() builds it, so the answer is
      the same before the first hand-over as after it. */
   dp_carrier_nda_state_t car;
-  adr_init_carrier (state, &car, 0.0, 1, 1);
+  adr_init_carrier (state, &car, 0.0, 0.0, 1, 1);
   const double fs = state->chip_rate * (double)state->spc;
   return dp_carrier_nda_settle_time (
              &car, DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY (state->segments))
@@ -4158,7 +4270,8 @@ adr_carrier_is_built (const dp_async_dsss_receiver_state_t *s,
          && c->den_alpha == DP_ASYNC_DSSS_RX_CAR_DEN_ALPHA
          && c->den_gamma == s->car_gamma && c->blk_len == s->car_blk
          && c->blk_pfa == DP_ASYNC_DSSS_RX_CAR_LOCK_PFA
-         && c->bn == s->bn_carrier && c->zeta == 0.707;
+         && c->bn == s->bn_carrier && c->zeta == 0.707
+         && c->order == s->car_order;
 }
 
 /* Skip one child sub-blob on a peek reader, checking its envelope (magic,

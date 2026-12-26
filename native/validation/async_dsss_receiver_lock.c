@@ -1579,7 +1579,7 @@ ld_rx_no_aid (const uint8_t *code, double fc)
 {
   dp_ccsds_415_rx_t a;
   if (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, LD_LOST_S, true,
-                       DP_CCSDS_415_FS, NULL)
+                       DP_CCSDS_415_FS, true, NULL)
       != 0)
     return NULL;
   return dp_async_dsss_receiver_create (
@@ -1864,7 +1864,8 @@ one_test_run (const uint8_t *code, double fc, double esn0_db, int scene,
                          / 10.0);
     /* The phase on the symbols is the pre-despread carrier loop's. */
     const double var = dp_async_dsss_receiver_carrier_phase_var (
-        rx->cn0_dbhz, rx->chip_rate, rx->code_len, rx->segments);
+        rx->cn0_dbhz, rx->chip_rate, rx->code_len, rx->segments,
+        rx->car_order);
     const ot_rule_t rule = { .len  = (int)rx->sym_blk,
                              .n_up = (int)rx->sym_up,
                              .n_dn = (int)rx->sym_down,

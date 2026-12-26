@@ -756,7 +756,7 @@ Run::Run (const Options &o, double fc) : o_ (o), fc_ (fc)
   // The receiver the library builds at the point, for Es/N0 4 dB.
   const char *why = nullptr;
   rx_.reset (dp_async_dsss_receiver_create_ccsds415 (
-      code_.data (), code_.size (), fc, 0.0, true, DP_CCSDS_415_FS,
+      code_.data (), code_.size (), fc, 0.0, true, DP_CCSDS_415_FS, true,
       &why));
   check (rx_ != nullptr, std::string ("the receiver: ") + (why ? why : "?"));
 

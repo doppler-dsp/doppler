@@ -55,6 +55,8 @@ extern "C"
  * @param code_only_s             The code-only window, s.
  * @param doppler_rate            The Doppler rate bound, Hz/s.
  * @param refine                  Refine before tracking.
+ * @param why                     Set to the refusal's sentence where there is
+ *                                one; may be NULL.
  * @return The receiver, or NULL where dp_async_dsss_receiver_create()
  *         refuses.
  */
@@ -66,7 +68,7 @@ dp_async_dsss_receiver_state_t *dp__async_dsss_receiver_create_cold (
     double refine_design_margin_db, size_t refine_n_fft,
     size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
     double carrier_freq_hz, double lost_confirm_s, bool reacquire,
-    double code_only_s, double doppler_rate, bool refine);
+    double code_only_s, double doppler_rate, bool refine, const char **why);
 
 /**
  * @brief Make a receiver a pooled one: while it holds nothing it is idle

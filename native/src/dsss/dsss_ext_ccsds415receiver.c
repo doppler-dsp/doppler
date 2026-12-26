@@ -48,19 +48,22 @@ Ccsds415ReceiverObj_init (Ccsds415ReceiverObject *self, PyObject *args,
                           PyObject *kwds)
 {
   static char *kwlist[] = { "code",   "carrier_freq_hz", "lost_confirm_s",
-                            "refine", "sample_rate",     NULL };
+                            "refine", "sample_rate",     "precompensated",
+                            NULL };
   PyObject    *code_obj = NULL;
-  double       carrier_freq_hz = DP_CCSDS_415_FC_LO;
-  double       lost_confirm_s  = 0.0;
-  int          refine_raw      = true;
-  double       sample_rate     = DP_CCSDS_415_FS;
+  double       carrier_freq_hz    = DP_CCSDS_415_FC_LO;
+  double       lost_confirm_s     = 0.0;
+  int          refine_raw         = true;
+  double       sample_rate        = DP_CCSDS_415_FS;
+  int          precompensated_raw = true;
 
-  if (!PyArg_ParseTupleAndKeywords (args, kwds, "O|ddpd", kwlist, &code_obj,
-                                    &carrier_freq_hz, &lost_confirm_s,
-                                    &refine_raw, &sample_rate))
+  if (!PyArg_ParseTupleAndKeywords (
+          args, kwds, "O|ddpdp", kwlist, &code_obj, &carrier_freq_hz,
+          &lost_confirm_s, &refine_raw, &sample_rate, &precompensated_raw))
     return -1;
-  bool           refine = (int)refine_raw;
-  const char    *_why   = NULL;
+  bool           refine         = (int)refine_raw;
+  bool           precompensated = (int)precompensated_raw;
+  const char    *_why           = NULL;
   PyArrayObject *code_arr
       = jm_array_arg (code_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "code");
   if (!code_arr)
@@ -70,7 +73,7 @@ Ccsds415ReceiverObj_init (Ccsds415ReceiverObject *self, PyObject *args,
   size_t code_len = (size_t)PyArray_SIZE (code_arr);
   self->handle    = dp_async_dsss_receiver_create_ccsds415 (
       (const uint8_t *)PyArray_DATA (code_arr), code_len, carrier_freq_hz,
-      lost_confirm_s, refine, sample_rate, &_why);
+      lost_confirm_s, refine, sample_rate, precompensated, &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
@@ -2857,6 +2860,12 @@ static PyTypeObject Ccsds415ReceiverObjType = {
     "    The rate of the samples steps() is fed, complex samples a second. "
     "The\n"
     "    error rate is measured at 11 MSa/s only.\n"
+    "precompensated : bool, default True\n"
+    "    The transmitter takes the pass's Doppler out (true). False builds "
+    "for\n"
+    "    the whole Doppler of a pass from 350 km up, 25.51 ppm of the "
+    "carrier\n"
+    "    moving 0.607 ppm a second, with no oscillator error in it.\n"
     "\n"
     "Raises\n"
     "------\n"

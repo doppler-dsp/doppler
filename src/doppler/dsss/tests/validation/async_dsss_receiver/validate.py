@@ -2157,6 +2157,30 @@ def limits(
         "a receiver nobody set a count on searches on four threads, or on "
         "every core of a machine with fewer (#4037)",
     )
+    # The third order: built by default, its start inside the loop's budget
+    # wherever the refine leaves the rate out.
+    left = [r for r in d["refine"] if r["rates"] == 1]
+    R.limit(
+        len(left) == 3
+        and all(r["order"] == 3 and r["sum"] <= 1.0 for r in d["refine"])
+        and all(r["rates"] > 1 for r in d["refine"] if r not in left),
+        f"the carrier loop is third order in all {len(d['refine'])} designs "
+        "read, and where the refine leaves the rate out, "
+        f"{len(left)} of them, what it leaves is at most "
+        f"{max(r['sum'] for r in left):.2f} of what the loop can start from "
+        "(#4130)",
+    )
+    whole = Ccsds415Receiver(
+        np.asarray(Gold().generate(1023), np.uint8),
+        carrier_freq_hz=2.8e9,
+        precompensated=False,
+    )
+    R.limit(
+        whole.coherent_bins < rx.coherent_bins,
+        "precompensated=False builds for the whole Doppler of a pass: its "
+        f"search sums {whole.coherent_bins} code periods coherently, against "
+        f"{rx.coherent_bins}",
+    )
     # The error rate at 415.1: what the harness asserts, read from the row
     # it asserted -- valid, not below the bound, and no burst handed over
     # inside the reliable pull-in left unsettled.
@@ -2372,6 +2396,14 @@ def build(write: bool = True) -> Report:
     signal = _blocks(
         _run(SIGNAL_ARGS, REFINE_HARNESS), "the signal run", ("signal_rates",)
     )["signal_rates"]
+    # The designs alone: no draw, so no time.
+    d.update(
+        _blocks(
+            _run(["--refine", "--draws", "0", "--emit"], PULLIN_HARNESS),
+            "the refine's designs",
+            ("refine",),
+        )
+    )
     sw = _sweep()
     bsw = _ber_sweep()
     lsw = _loss_sweep()

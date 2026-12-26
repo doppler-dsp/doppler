@@ -12,6 +12,7 @@
  *   told    a fade against how wrong the rate the loop was given is
  *   start   (section 4) what the averaged rate should start from
  *   rate    the rate's error a coast hands to the return
+ *   norate  (section 2b) a start with no rate given, at three bandwidths
  *   pullin  (section 6) a coast that ends some hertz off, on a rate that is
  *           off too: the share that comes back, and the time it takes
  *
@@ -381,6 +382,8 @@ static const char *const BK_NAME[BK_N] = { "as_is", "held", "shipped" };
  *  at 4 dB stays well inside it, and the lock's false points are half the
  *  update rate away. */
 #define ON_HZ 5.0
+/** The one in use: ON_HZ, but for a loop of another bandwidth. */
+static double on_hz = ON_HZ;
 
 /** One return, over @p secs from the signal's: the loop's average power is
  *  that of a loop that was locked, its frequency is @p df Hz off and its rate
@@ -428,7 +431,7 @@ come_back (const point_t *p, int how, double df, double dr, double secs,
         }
       const double fe = fabs (sf->integ - l.f) * u;
       *worst          = fe > *worst ? fe : *worst;
-      if (fe > ON_HZ)
+      if (fe > on_hz)
         off = i + 1;
     }
   return (double)off > (secs - 0.5) * u ? secs : (double)off / u;
@@ -501,6 +504,79 @@ sweep_pullin (int trials, int quick)
             printf ("\n");
           }
     }
+  free (v);
+}
+
+/* ── 2b. How wrong a rate the loop starts from without one ─────────────────
+ */
+
+/** @p p's loop at another bandwidth and the SNR that gives it the same phase
+ *  variance, `bn (1 + 1/(2 g)) / g`: a caller has a wider loop where its
+ *  signal is stronger. */
+static point_t
+at_bandwidth (const point_t *p, double bn)
+{
+  point_t      q = *p;
+  const double v = p->bn * (1.0 + 0.5 / p->gamma) / p->gamma;
+  /* v g^2 - bn g - bn / 2 = 0 */
+  q.gamma = (bn + sqrt (bn * bn + 2.0 * v * bn)) / (2.0 * v);
+  q.bn    = bn;
+  return q;
+}
+
+/** The hand-over's frequency error at its largest, over `bn`: the no-slip
+ *  edge of the receiver's page (11.9 Hz at 2.2 GHz, 11.4 at 2.8). */
+#define EDGE_HZ(c) ((c) ? 11.4 : 11.9)
+
+/** @p trials starts of the shipped loop at bandwidth @p bn (0 for the
+ *  receiver's), its rate @p x of `bn^2` off, its frequency @p e of the edge
+ *  off. Returns how many never pulled in. */
+static int
+norate_cell (int c, double bn, double x, double e, double *v, int trials,
+             double *worst)
+{
+  const point_t p0 = point (c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO);
+  const point_t p  = bn > 0.0 ? at_bandwidth (&p0, bn) : p0;
+  const double  k  = p.bn / p0.bn;
+  on_hz            = ON_HZ * k;
+  const int lost
+      = pullin_cell (&p, BK_SHIP, e * k * EDGE_HZ (c),
+                     x * p.bn * p.bn * p.up_s * p.up_s, v, trials, worst);
+  on_hz = ON_HZ;
+  return lost;
+}
+
+static void
+sweep_norate (int trials)
+{
+  static const double bns[] = { 0.0, 0.02, 0.04 };
+  static const double xs[]  = { 0.0, 0.025, 0.05, 0.075, 0.1, 0.15, 0.3 };
+  static const double es[]  = { 0.0, 0.25, 0.5, 0.75, 1.0 };
+  double             *v     = dp_xmalloc ((size_t)trials * sizeof *v);
+  dp_say ("norate: starts of %d that never pull in, the rate off by x bn^2 "
+          "and the frequency by e of the no-slip edge; bn 0 is the "
+          "receiver's own\n",
+          trials);
+  printf ("# norate\nfc_ghz,bn,x,e,draws,lost,lo,hi,t95_s,worst_hz\n");
+  for (int c = 0; c < 2; c++)
+    for (size_t b = 0; b < sizeof bns / sizeof *bns; b++)
+      for (size_t i = 0; i < sizeof xs / sizeof *xs; i++)
+        for (size_t j = 0; j < sizeof es / sizeof *es; j++)
+          {
+            double    w, lo, hi;
+            const int lost
+                = norate_cell (c, bns[b], xs[i], es[j], v, trials, &w);
+            dp_wilson (lost, trials, &lo, &hi);
+            printf ("%.1f,%.2f,%.3f,%.2f,%d,%d,%.2f,%.2f,%.3f,%.0f\n",
+                    c ? 2.8 : 2.2, bns[b], xs[i], es[j], trials, lost,
+                    100.0 * lo, 100.0 * hi, v[(int)(0.95 * trials)], w);
+            /* the receiver's rule for leaving the rate out: the two shares
+               sum to at most 1. Its control is each at its own limit. */
+            if (xs[i] / 0.1 + es[j] <= 1.0 + 1e-9)
+              DP_CHECK (lost == 0);
+            if (xs[i] == 0.1 && es[j] == 1.0)
+              DP_CHECK (lost > 0);
+          }
   free (v);
 }
 
@@ -945,6 +1021,17 @@ check_shipped (void)
       DP_CHECK (lost == (td == TD_NONE ? FEW : 0));
     }
 
+  /* no rate given: the two errors share one budget (sweep_norate) */
+  {
+    double    w;
+    const int in   = norate_cell (0, 0.04, 0.05, 0.5, v, FEW, &w);
+    const int both = norate_cell (0, 0.04, 0.1, 1.0, v, FEW, &w);
+    dp_say ("norate at 0.04: lost %d of %d at a sum of 1, %d at 2\n", in, FEW,
+            both);
+    DP_CHECK (in == 0);
+    DP_CHECK (both > 0);
+  }
+
   /* the delay those fades use is what the loop's own lock takes to fall */
   long slowest = 0;
   for (int t = 0; t < FEW; t++)
@@ -1098,5 +1185,7 @@ main (int argc, char **argv)
     sweep_rate (trials);
   if (!*what || strcmp (what, "pullin") == 0)
     sweep_pullin (trials, 0);
+  if (!*what || strcmp (what, "norate") == 0)
+    sweep_norate (trials);
   DP_TEST_END ("carrier_nda_fade");
 }

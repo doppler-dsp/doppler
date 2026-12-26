@@ -1356,6 +1356,67 @@ dp_carrier_nda_loop_error (double pe)
    *  @return The rate; 0 at order 2. */
   double dp_carrier_nda_get_norm_rate (const dp_carrier_nda_state_t *state);
 
+/** @brief The fastest carrier a third-order loop finds by itself, with no
+ *  frequency error, in units of `bn`^2 cycles an update squared.
+ *  dp_carrier_nda_start_share() has the evidence. */
+#define DP_CARRIER_NDA_START_RATE 0.1
+/** @brief The largest frequency error a loop at `m` = 2 pulls in from without
+ *  a slip, on a steady carrier, in units of `bn` cycles an update.
+ *  dp_carrier_nda_start_share() has the evidence. */
+#define DP_CARRIER_NDA_START_FREQ 0.38
+
+  /**
+   * @brief How much of what a third-order loop can start from two errors
+   *        use up between them: up to 1 it pulls in, past 1 it may not.
+   *
+   * For an owner that starts the loop from an estimate, to decide whether the
+   * estimate has to give the rate as well (dp_carrier_nda_set_norm_rate()).
+   * A rate and a frequency error share one budget:
+   *
+   *     |rate| / (DP_CARRIER_NDA_START_RATE bn^2)
+   *         + |freq| / (DP_CARRIER_NDA_START_FREQ bn)
+   *
+   * Each at its own limit is not enough: together they are a share of 2, and
+   * starts are lost there. Measured at `m` = 2 with the SNR-true denominator
+   * (dp_carrier_nda_set_denominator()) and a phase variance of 1/200 rad^2,
+   * at `bn` from 0.0074 to 0.04: `carrier_nda_fade.c norate 1000` lost none
+   * of 1,000 starts at any share up to 1. A start inside the budget pulls in;
+   * it may slip a cycle on the way, before the loop's lock is declared. Nothing
+   * is claimed for `m` of 4 or 8, or for a noisier loop.
+   *
+   * @param bn    Loop noise bandwidth, > 0, as dp_carrier_nda_set_order()
+   *              takes it.
+   * @param rate  The rate the loop is not told, cycles an update squared.
+   * @param freq  The error of the frequency it starts at, cycles an update.
+   * @return The share, >= 0.
+   * @code
+   * #include "doppler/carrier_nda/carrier_nda_core.h"
+   * #include <stdio.h>
+   * int main (void)
+   * {
+   *   const double bn = 0.01;
+   *   printf ("%.2f\n", dp_carrier_nda_start_share (bn, 5e-6, 1.9e-3));
+   *   return 0;  // prints 1.00: half of each
+   * }
+   * @endcode
+   */
+  double dp_carrier_nda_start_share (double bn, double rate, double freq);
+
+  /**
+   * @brief The steepest steady rate the loop has a phase to rest at on.
+   *
+   * A second-order loop follows a ramp with a steady phase error, `rate / ki`,
+   * and its discriminator gives no more than `1/m` radians of error, so past
+   * `ki / m` it slips without end. That is the limit without noise: with it the
+   * loop starts to slip sooner, and an owner takes a share of this. A
+   * third-order loop follows a steady rate with no error and has no limit.
+   *
+   * @param state  Must be non-NULL.
+   * @return Cycles per sample per sample, as dp_carrier_nda_set_norm_rate()
+   *         takes them; infinity at order 3.
+   */
+  double dp_carrier_nda_max_norm_rate (const dp_carrier_nda_state_t *state);
+
   /**
    * @brief Average the rate a coast runs on, over @p t_avg updates.
    *

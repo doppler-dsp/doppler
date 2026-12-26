@@ -43,7 +43,7 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass, field
-from math import sqrt
+from math import isinf, sqrt
 from pathlib import Path
 
 import numpy as np
@@ -2233,6 +2233,32 @@ def third_order(d: Data) -> None:
         f"Where the hold stops paying is {R.ref('hold_turns_on_same_sign')}."
     )
     R.md()
+    R.md(
+        "A start that is not told the rate spends one budget on two errors "
+        "(`dp_carrier_nda_start_share()`): the rate, as a share of 0.1 "
+        "`bn`^2 cycles an update squared, and the frequency, as a share of "
+        "0.38 `bn` cycles an update."
+    )
+    R.md()
+    R.table(
+        ["rate's share", "frequency's share", "sum", "never pulled in"],
+        [
+            [
+                f"{r['x'] / 0.1:.1f}",
+                f"{r['e']:.1f}",
+                f"{_share(r):.1f}",
+                f"{r['lost']:.0f} of {r['draws']:.0f}",
+            ]
+            for r in b["norate"]
+        ],
+    )
+    R.md(
+        "At `bn` 0.04. `carrier_nda_fade.c norate 1000` runs three "
+        "bandwidths, both carriers and 35 pairs of errors, and fails if a "
+        "start inside the budget is lost. A start inside it may slip a cycle "
+        "before its lock is declared."
+    )
+    R.md()
 
 
 def detectors(d: Data) -> None:
@@ -2313,6 +2339,11 @@ def _fade(d: Data, order: int, coasts: int) -> dict:
         if r["order"] == order and r["coasts"] == coasts
     ]
     return max(rows, key=lambda r: r["rate_hz_s"])
+
+
+def _share(r: dict) -> float:
+    """A `norate` row's share of the start's budget."""
+    return r["x"] / 0.1 + r["e"]
 
 
 def _pullin(d: Data, dr: float) -> dict:
@@ -3039,6 +3070,29 @@ def limits(d: Data) -> None:
         f"and at 50 Hz/s the limit of `5/bn` updates loses "
         f"{p50['shipped_lost']:.0f} where a hold without one loses "
         f"{p50['held_lost']:.0f}",
+    )
+    inside = [r for r in d.fade["norate"] if _share(r) < 1.0 + 1e-9]
+    both = next(r for r in d.fade["norate"] if _share(r) > 1.5)
+    R.limit(
+        len(inside) == 3
+        and all(r["lost"] == 0 for r in inside)
+        and both["lost"] > 0,
+        "a start not told the rate pulls in while its two errors sum to 1 "
+        "or less (`dp_carrier_nda_start_share()`): none of "
+        f"{sum(r['draws'] for r in inside):.0f} lost, and "
+        f"{both['lost']:.0f} of {both['draws']:.0f} with each at its own "
+        "limit",
+    )
+    top = {
+        int(r["order"]): r["max_hz_s"]
+        for r in d.fade["maxrate"]
+        if r["fc_ghz"] == 2.8
+    }
+    R.limit(
+        r2["rate_hz_s"] < top[2] < r3["rate_hz_s"] and isinf(top[3]),
+        f"`dp_carrier_nda_max_norm_rate()` is {top[2]:.0f} Hz/s for the "
+        f"order-2 loop, which follows {r2['rate_hz_s']:.0f} and not "
+        f"{r3['rate_hz_s']:.0f}, and no limit for order 3",
     )
     need = {int(r["m"]): r["esn0_db"] for r in d.fade["need"]}
     R.limit(

@@ -781,6 +781,22 @@ dp_carrier_nda_get_norm_rate (const dp_carrier_nda_state_t *state)
   return state->sf.rate / (state->t_upd * state->t_upd); /* 0 at order 2 */
 }
 
+double
+dp_carrier_nda_start_share (double bn, double rate, double freq)
+{
+  return fabs (rate) / (DP_CARRIER_NDA_START_RATE * bn * bn)
+         + fabs (freq) / (DP_CARRIER_NDA_START_FREQ * bn);
+}
+
+double
+dp_carrier_nda_max_norm_rate (const dp_carrier_nda_state_t *state)
+{
+  if (state->order == 3)
+    return INFINITY;
+  /* The stored ki takes radians and gives cycles an update. */
+  return state->lf.ki / (double)state->m / (state->t_upd * state->t_upd);
+}
+
 int
 dp_carrier_nda_set_rate_average (dp_carrier_nda_state_t *state, double t_avg)
 {

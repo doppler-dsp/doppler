@@ -524,10 +524,6 @@ at_bandwidth (const point_t *p, double bn)
   return q;
 }
 
-/** The hand-over's frequency error at its largest, over `bn`: the no-slip
- *  edge of the receiver's page (11.9 Hz at 2.2 GHz, 11.4 at 2.8). */
-#define EDGE_HZ(c) ((c) ? 11.4 : 11.9)
-
 /** @p trials starts of the shipped loop at bandwidth @p bn (0 for the
  *  receiver's), its rate @p x of `bn^2` off, its frequency @p e of the edge
  *  off. Returns how many never pulled in. */
@@ -539,15 +535,17 @@ norate_cell (int c, double bn, double x, double e, double *v, int trials,
   const point_t p  = bn > 0.0 ? at_bandwidth (&p0, bn) : p0;
   const double  k  = p.bn / p0.bn;
   on_hz            = ON_HZ * k;
-  const int lost
-      = pullin_cell (&p, BK_SHIP, e * k * EDGE_HZ (c),
-                     x * p.bn * p.bn * p.up_s * p.up_s, v, trials, worst);
+  const int lost   = pullin_cell (
+      &p, BK_SHIP, e * DP_CARRIER_NDA_START_FREQ * p.bn * p.up_s,
+      x * p.bn * p.bn * p.up_s * p.up_s, v, trials, worst);
   on_hz = ON_HZ;
   return lost;
 }
 
+/** @p quick: the report's rows, one carrier at 0.04 with each error at its
+ *  limit alone, half of each, and both at once. */
 static void
-sweep_norate (int trials)
+sweep_norate (int trials, int quick)
 {
   static const double bns[] = { 0.0, 0.02, 0.04 };
   static const double xs[]  = { 0.0, 0.025, 0.05, 0.075, 0.1, 0.15, 0.3 };
@@ -558,21 +556,28 @@ sweep_norate (int trials)
           "receiver's own\n",
           trials);
   printf ("# norate\nfc_ghz,bn,x,e,draws,lost,lo,hi,t95_s,worst_hz\n");
-  for (int c = 0; c < 2; c++)
-    for (size_t b = 0; b < sizeof bns / sizeof *bns; b++)
+  for (int c = quick; c < 2; c++)
+    for (size_t b = quick ? 2 : 0; b < sizeof bns / sizeof *bns; b++)
       for (size_t i = 0; i < sizeof xs / sizeof *xs; i++)
         for (size_t j = 0; j < sizeof es / sizeof *es; j++)
           {
-            double    w, lo, hi;
+            double w, lo, hi;
+            if (quick
+                && !((xs[i] == 0.1 && (es[j] == 0.0 || es[j] == 1.0))
+                     || (xs[i] == 0.05 && es[j] == 0.5)
+                     || (xs[i] == 0.0 && es[j] == 1.0)))
+              continue;
             const int lost
                 = norate_cell (c, bns[b], xs[i], es[j], v, trials, &w);
             dp_wilson (lost, trials, &lo, &hi);
             printf ("%.1f,%.2f,%.3f,%.2f,%d,%d,%.2f,%.2f,%.3f,%.0f\n",
                     c ? 2.8 : 2.2, bns[b], xs[i], es[j], trials, lost,
                     100.0 * lo, 100.0 * hi, v[(int)(0.95 * trials)], w);
-            /* the receiver's rule for leaving the rate out: the two shares
-               sum to at most 1. Its control is each at its own limit. */
-            if (xs[i] / 0.1 + es[j] <= 1.0 + 1e-9)
+            /* dp_carrier_nda_start_share()'s claim, and its control: each
+               error at its own limit. */
+            if (dp_carrier_nda_start_share (1.0, xs[i],
+                                            es[j] * DP_CARRIER_NDA_START_FREQ)
+                <= 1.0 + 1e-9)
               DP_CHECK (lost == 0);
             if (xs[i] == 0.1 && es[j] == 1.0)
               DP_CHECK (lost > 0);
@@ -816,6 +821,23 @@ sweep_ramp (int trials, int quick)
                       rate, es[e], trials * RAMP_S, m, s, k);
             }
     }
+}
+
+/** The steepest rate each order of the receiver's loop has a phase to rest at
+ *  on (dp_carrier_nda_max_norm_rate()), Hz/s. */
+static void
+max_rate_rows (void)
+{
+  printf ("# maxrate\nfc_ghz,order,max_hz_s\n");
+  for (int c = 0; c < 2; c++)
+    for (int order = 2; order <= 3; order++)
+      {
+        const point_t p = point (c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO);
+        loop_t        l;
+        ship_init (&l, &p, order, 1u);
+        printf ("%.1f,%d,%.1f\n", c ? 2.8 : 2.2, order,
+                dp_carrier_nda_max_norm_rate (&l.det) * p.up_s * p.up_s);
+      }
 }
 
 enum
@@ -1162,6 +1184,8 @@ main (int argc, char **argv)
           sweep_fade (50, 1);
           sweep_told (50, 1);
           sweep_pullin (50, 1);
+          sweep_norate (50, 1);
+          max_rate_rows ();
           DP_TEST_EMIT_END ("carrier_nda_fade");
         }
       DP_TEST_END ("carrier_nda_fade");
@@ -1186,6 +1210,6 @@ main (int argc, char **argv)
   if (!*what || strcmp (what, "pullin") == 0)
     sweep_pullin (trials, 0);
   if (!*what || strcmp (what, "norate") == 0)
-    sweep_norate (trials);
+    sweep_norate (trials, 0);
   DP_TEST_END ("carrier_nda_fade");
 }

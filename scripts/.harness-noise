@@ -1,0 +1,89 @@
+# The files that draw Gaussian noise from dp_rng_test.h (dp_gauss,
+# dp_gauss64, dp_cgauss) instead of the library's awgn: rule 6 of
+# scripts/check_tests_ssot.py (#937).
+#
+# THIS LIST MAY ONLY SHRINK. A new harness or test takes its noise from
+# dp_awgn_generate(), its level from dp_awgn_amplitude_for_snr(). To convert
+# a file moves its noise stream, so every number it prints is measured again
+# in the same commit; then its line goes. A line whose file draws no such
+# noise any more fails the gate.
+#
+# The two scales differ: dp_cgauss has E|z|^2 = 1, 0.5 a component, and
+# awgn's amplitude is the standard deviation of one component.
+#
+# Format:  <path> | reason
+
+# -- Harnesses whose draw is not a stream of complex samples: these stay --
+
+native/validation/detection_onmid.c | keeps its own: it draws the noise of half a symbol after the detector, one value at a time, not a stream of samples
+native/validation/state_filter_loop.c | keeps its own: the noise is a real detector error, one value an update; awgn makes complex samples
+
+# -- Harnesses behind a committed report or record: each converts with it --
+
+native/validation/async_dsss_receiver_refine.c | feeds async_dsss_receiver's report; converts when that report is next re-recorded
+native/validation/carrier_nda_fade.c | feeds carrier_nda's report; converts when that report is next re-recorded
+native/validation/carrier_nda_pullin.c | feeds carrier_nda's report; converts when that report is next re-recorded
+native/validation/correlator_dwell.c | feeds correlator's report; converts when that report is next re-recorded
+native/validation/detection_rrc.c | feeds detection's report; converts when that report is next re-recorded
+native/validation/dll_timing.c | feeds dll's report; converts when that report is next re-recorded
+native/validation/mpsk_ber_common.h | feeds mpsk_receiver's report; converts when that report is next re-recorded
+native/validation/mpsk_receiver_ber.c | feeds mpsk_receiver's report; converts when that report is next re-recorded
+native/validation/mpsk_receiver_dttl.c | feeds mpsk_receiver's report; converts when that report is next re-recorded
+native/validation/ratesync_pulse_model.c | feeds ratesync's report; converts when that report is next re-recorded
+native/validation/spectrogram_certify.c | feeds spectrogram's report; converts when that report is next re-recorded
+native/validation/symsync_lock.c | feeds detection's report; converts when that report is next re-recorded
+native/validation/timing_loop_noise.c | feeds docs/design/symsync.md's committed record; converts when that is next re-recorded
+
+# -- Harnesses behind no report: next to convert --
+
+native/validation/correlator_fan.c | feeds no report; to convert, any distinct samples do
+native/validation/ratesync_arm_choice.c | feeds no report; to convert with its tables in docs/design/ratesync-timing.md
+native/validation/ratesync_loop_model.c | feeds no report; to convert with its tables in docs/design/ratesync-timing.md
+native/validation/rx_dynamics.c | feeds no report; to convert with its table in docs/design/mpsk.md
+
+# -- Tests --
+
+native/tests/RateConverter/test_RateConverter_core.c | its limits were set on this stream; converts when they are next set
+native/tests/acc_trace/test_acc_trace_core.c | its limits were set on this stream; converts when they are next set
+native/tests/arith/test_arith_core.c | random input to two computations that are compared; the level is not asserted
+native/tests/async_dsss_receiver/test_async_dsss_receiver_core.c | its limits were set on this stream; converts when they are next set
+native/tests/ber/test_ber_core.c | its limits were set on this stream; converts when they are next set
+native/tests/ber_meter/test_ber_meter_core.c | its limits were set on this stream; converts when they are next set
+native/tests/burst_capture/test_burst_capture_core.c | its limits were set on this stream; converts when they are next set
+native/tests/burst_demod/test_burst_demod_core.c | its limits were set on this stream; converts when they are next set
+native/tests/burst_despreader/test_burst_despreader_core.c | its limits were set on this stream; converts when they are next set
+native/tests/carrier_acq/test_carrier_acq_core.c | its limits were set on this stream; converts when they are next set
+native/tests/carrier_mpsk/test_carrier_mpsk_core.c | its limits were set on this stream; converts when they are next set
+native/tests/carrier_nda/test_carrier_nda_core.c | its limits were set on this stream; converts when they are next set
+native/tests/correlator/test_corr_equiv.c | random input to two computations that are compared; the level is not asserted
+native/tests/correlator/test_correlator_core.c | its limits were set on this stream; converts when they are next set
+native/tests/correlator/test_correlator_create.c | its limits were set on this stream; converts when they are next set
+native/tests/correlator/test_correlator_detector_1d.c | random input to two computations that are compared; the level is not asserted
+native/tests/correlator/test_correlator_detector_2d.c | random input to two computations that are compared; the level is not asserted
+native/tests/correlator/test_correlator_search.c | its limits were set on this stream; converts when they are next set
+native/tests/correlator/test_detector_equiv.c | random input to two computations that are compared; the level is not asserted
+native/tests/correlator/test_search_equiv.c | random input to two computations that are compared; the level is not asserted
+native/tests/costas/test_costas_core.c | its limits were set on this stream; converts when they are next set
+native/tests/detection/test_detection_core.c | its limits were set on this stream; converts when they are next set
+native/tests/dll/test_dll_core.c | its limits were set on this stream; converts when they are next set
+native/tests/dsss_burst_receiver/test_dsss_burst_receiver_core.c | its limits were set on this stream; converts when they are next set
+native/tests/fft/test_fft_core.c | random input to two computations that are compared; the level is not asserted
+native/tests/fft2d/test_fft2d_core.c | random input to two computations that are compared; the level is not asserted
+native/tests/mpsk/test_mpsk_core.c | its limits were set on this stream; converts when they are next set
+native/tests/mpsk_receiver/test_mpsk_receiver_core.c | its limits were set on this stream; converts when they are next set
+native/tests/ppe/test_ppe_core.c | its limits were set on this stream; converts when they are next set
+native/tests/psd/test_psd_core.c | its limits were set on this stream; converts when they are next set
+native/tests/ratesync/test_ratesync_core.c | its limits were set on this stream; converts when they are next set
+native/tests/snr/test_snr_core.c | its limits were set on this stream; converts when they are next set
+native/tests/specan/test_specan_core.c | its limits were set on this stream; converts when they are next set
+native/tests/spectrogram/test_spectrogram_core.c | its limits were set on this stream; converts when they are next set
+native/tests/state_filter/test_state_filter_core.c | its limits were set on this stream; converts when they are next set
+native/tests/symsync/test_symsync_core.c | its limits were set on this stream; converts when they are next set
+native/tests/test_dp_ber.c | its limits were set on this stream; converts when they are next set
+native/tests/test_dp_dsss.c | its limits were set on this stream; converts when they are next set
+native/tests/test_dp_mf.c | its limits were set on this stream; converts when they are next set
+native/tests/test_dp_rng.c | keeps its own: this is the test of dp_rng_test.h's draws
+native/tests/test_dp_sym.c | its limits were set on this stream; converts when they are next set
+native/tests/test_fir_chunk.c | random input to two computations that are compared; the level is not asserted
+native/tests/viterbi/test_viterbi_core.c | its limits were set on this stream; converts when they are next set
+native/tests/wfm_synth/test_wfm_synth_core.c | its limits were set on this stream; converts when they are next set

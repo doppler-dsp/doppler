@@ -5535,7 +5535,11 @@ class MpskReceiver:
         Carrier loop noise bandwidth, normalised to the SYMBOL rate. **0 turns
         the loop off**, for a caller that removes the carrier ahead of this
         receiver: the LO stays where `init_norm_freq` or a `norm_freq` write
-        put it, and timing, the AGC and the lock indicator run as before.
+        put it, and timing, the AGC and the lock indicator run as before. The
+        input then has to arrive with a point on the positive real axis and the
+        others at multiples of `2*pi/m`, as `CarrierNda` leaves it. QPSK with
+        its points at 45 degrees reads `lock` near -1 and `locked` 0: multiply
+        it by `exp(-1j*pi/4)` first.
     zeta : float, default 0.0
         Damping factor for both loops. **0 (the default) derives it** as
         `1/sqrt(2)`, critically damped -- a constant, not a computation, and a
@@ -6859,7 +6863,14 @@ class MpskReceiverR:
         As dp_mpsk_receiver_create().
     bn_carrier : float, default 0.01
         As dp_mpsk_receiver_create(). Still normalised to the SYMBOL rate: the
-        halfband moves the LO's clock, not the loop's units.
+        halfband moves the LO's clock, not the loop's units. **With 0 the phase
+        differs from the complex face's.** A carrier at `init_norm_freq` that
+        starts at phase 0 comes out turned by the constant
+        `-2*pi*D*(init_norm_freq - 0.25)` radians, `D` the input halfband's
+        delay, 18 samples (dp_hbdecim_r2c_get_group_delay()), held from 0.1 to
+        0.4. So `locked` is 0 at most carriers although the carrier is removed.
+        To run without the loop, prefer dp_mpsk_receiver_create() on complex
+        input.
     zeta : float, default 0.0
         As dp_mpsk_receiver_create(); 0 derives.
     bn_timing : float, default 0.01

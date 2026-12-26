@@ -926,6 +926,18 @@ as it does with the loop on. QPSK that is already on that grid has to be turned
 back by 45° first; left there, `lock` reads −1 and every symbol falls on a
 decision boundary.
 
+**A real input comes out turned.** That rule is the complex receiver's. In
+`MpskReceiverR` a carrier at `f = init_norm_freq` that starts at phase 0 comes out
+turned by the constant `−2πD(f − 0.25)`. `D` is the delay of the 2:1 halfband at
+the input, 18 of its input samples (`dp_hbdecim_r2c_get_group_delay()`): the
+carrier gains that phase over the delay, and the halfband's own shift by a
+quarter of the rate takes out the part at `f = 0.25`. It is the same at every
+`sps`, `m_out` and pulse tried, for `f` from 0.1 to 0.4. With the loop on, the
+loop takes it out. With it off nothing does, so at `f = 0.2` BPSK is 36° off the
+real axis and `locked` stays 0, with the carrier removed exactly. BPSK happens to
+lock where the turn is a whole number of half turns, every 1/36 from 0.25. A composition that removes the carrier itself
+has complex samples, and belongs on the complex receiver.
+
 **A loop that is off is left out of the AGC's bandwidth.** The AGC runs at a
 fraction of the slower loop it feeds, so that it never corrects a loop's own
 excursions. A loop at 0 makes none, and taking it as the slower one would stop

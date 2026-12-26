@@ -96,11 +96,26 @@ int dp_state_filter_loop_stable (int order, double kp, double ki, double kr,
 double dp_state_filter_loop_bandwidth (int order, double kp, double ki,
                                        double kr, double delay, double gain);
 
+typedef struct
+{
+  double gain_low;  
+  double gain_high; 
+  double phase_deg; 
+  double delay;     
+} dp_state_filter_margins_t;
+
+dp_state_filter_margins_t dp_state_filter_loop_margins (int order, double kp,
+                                                        double ki, double kr,
+                                                        double delay);
+
 double dp_state_filter_steady_error (int order, double ki, double kr,
                                      int input_order, double x);
 
 bool dp_state_filter_stable (const dp_state_filter_state_t *state,
                              double delay, double gain);
+
+dp_state_filter_margins_t
+dp_state_filter_margins (const dp_state_filter_state_t *state, double delay);
 
 double dp_state_filter_bandwidth (const dp_state_filter_state_t *state,
                                   double delay, double gain);

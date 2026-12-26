@@ -27,10 +27,14 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from doppler.tests._validation_common import Report, cli
+from doppler.tests._repo import build_dir, exe, repo_root
+from doppler.tests._validation_common import Report, cli, harness_blocks
 from doppler.track import LoopFilter, StateFilter
 
 HERE = Path(__file__).resolve().parent
+DESIGN = exe(
+    build_dir(__file__) / "native/validation/validate_state_filter_design"
+)
 DATA = HERE / "data"
 
 R = Report()
@@ -237,6 +241,15 @@ def section_object() -> None:
                 "C §7; §2.3",
             ],
             ["one exact function, both orders", "C §6; §2.2"],
+            [
+                "the margins: both gain edges, phase and delay",
+                "C, the margins' own section; §2.9",
+            ],
+            [
+                "an averaging detector is a delay of half an update; a "
+                "longer moving average reads safe",
+                "`state_filter_design.c` §1, §2; §2.9",
+            ],
             ["steady errors by order", "C §8; §2.4"],
             ["the state blob and its flavor key", "C §9; §2.6"],
             [
@@ -798,7 +811,170 @@ def characterise() -> SimpleNamespace:
     )
     R.md()
 
+    design(d)
     return d
+
+
+def design(d: SimpleNamespace) -> None:
+    """§2.9: the margins, and what other gains would buy, from the C harness
+    (`state_filter_design.c`, which asserts what this prints)."""
+    b = harness_blocks(
+        DESIGN,
+        "validate_state_filter_design",
+        repo_root(__file__),
+        ("--check", "--emit"),
+    )
+    R.md("### 2.9 The margins, and what other gains would buy")
+    R.md()
+    R.md(
+        "`native/validation/state_filter_design.c`. `margins(delay)` gives "
+        "the loop gains the filter is stable between and its phase and delay "
+        "margins. Beside it is the second-order loop at a damping of 0.707, "
+        "which has no lower edge. *Bn* is the bandwidth delivered over the "
+        "one asked for."
+    )
+    R.md()
+    R.table(
+        [
+            "order",
+            "`bn*t`",
+            "delay",
+            "gain from",
+            "to",
+            "phase margin",
+            "delay margin",
+            "Bn",
+        ],
+        [
+            [
+                f"{r['order']:.0f}",
+                f"{r['bnt']:g}",
+                f"{r['delay']:g}",
+                f"{r['k_low']:.3f}",
+                f"{r['k_high']:.2f}",
+                f"{r['phase_deg']:.1f}°",
+                f"{r['delay_margin']:.2f}",
+                f"{r['bn']:.3f}",
+            ]
+            for r in b["margins"]
+            if r["bnt"] in (0.001, 0.01, 0.03, 0.12)
+            and r["delay"] in (0.0, 0.5, 1.0, 2.0)
+        ],
+    )
+    d.half = max(abs(r["run"] / r["delay_half"] - 1) for r in b["half"])
+    d.half_control = min(
+        abs(r["run"] / r["delay_none"] - 1) for r in b["half"]
+    )
+    long = [r for r in b["window"] if r["m"] > 2]
+    d.win_low = max(abs(r["low_pct"]) for r in long)
+    d.win_high = (
+        min(r["high_pct"] for r in long),
+        max(r["high_pct"] for r in long),
+    )
+    R.md(
+        "**The delay to ask about.** A detector that averages the phase over "
+        "an update, with a control spread over the next one, was run around "
+        "the filter: its bandwidth is the one at a delay of 0.5, within "
+        f"{max(d.half, 1e-9):.0e}. A moving average of 3 to 9 updates is "
+        "not exactly a delay: against its true edges, the lower one reads "
+        "within "
+        f"{d.win_low:.2f} % and the upper one {-d.win_high[1]:.0f} % to "
+        f"{-d.win_high[0]:.0f} % low."
+    )
+    R.md()
+    R.md(
+        "**Other ways to place the poles**, each solved to the same "
+        "bandwidth: today's gains, the same shape placed in z, and a loop "
+        "that knows its delay, whose nominal poles do not depend on it. "
+        "*Acceleration gain* is `kr / (bn*t)^3`, the inverse of the steady "
+        "error on a frequency acceleration: larger is better."
+    )
+    R.md()
+    R.table(
+        ["gains", "`bn*t`", "delay", "gain from", "to", "Bn", "accel. gain"],
+        [
+            [
+                str(r["design"]),
+                f"{r['bnt']:g}",
+                f"{r['delay']:g}",
+                *(
+                    ["not stable", "", "", ""]
+                    if np.isnan(r["k_low"])
+                    else [
+                        f"{r['k_low']:.3f}",
+                        f"{r['k_high']:.2f}",
+                        f"{r['bn']:.3f}",
+                        f"{r['accel_gain']:.3f}",
+                    ]
+                ),
+            ]
+            for r in b["designs"]
+            if r["bnt"] in (0.01, 0.06, 0.12, 0.3)
+            and r["delay"] in (0.0, 1.0, 2.0)
+        ],
+    )
+    at = {
+        r["design"]: r
+        for r in b["designs"]
+        if r["bnt"] == BNT_MAX and r["delay"] == 2.0
+    }
+    d.known, d.today = at["knows its delay"], at["today"]
+    own = [r for r in b["own"] if not np.isnan(r["k_low"])]
+    d.own_pct = max(r["rival_pct"] for r in own)
+    d.own_n, d.own_all = len(own), len(b["own"])
+    R.md(
+        "**Every other shape.** Over a grid of third-order shapes at one "
+        "bandwidth, the largest acceleration gain with a given lower edge, "
+        "the upper edge at 2 or more at every delay to the one named. The "
+        f"filter's own shape holds a gain of 2 at {d.own_n} of the "
+        f"{d.own_all} cells of `bn*t` (0.001 to 0.3) by delay (to 0, 0.5, 1 "
+        "and 2); at each, no shape with as low an edge has an acceleration "
+        f"gain more than {d.own_pct:.1f} % larger. The rest are past the "
+        f"bound of {BNT_MAX}."
+    )
+    R.md()
+    R.md("![The least steady error against the lower gain edge](frontier.png)")
+    R.md()
+    d.frontier, d.own = b["frontier"], own
+    _csv(
+        DATA / "frontier.csv",
+        "bnt,delay_max,k_low,accel_gain,a,b",
+        [
+            [
+                r[k]
+                for k in ("bnt", "delay_max", "k_low", "accel_gain", "a", "b")
+            ]
+            for r in b["frontier"]
+        ],
+    )
+    R.md(
+        "**A leak on the rate** takes the lower edge away only once it is "
+        "nearly as fast as the loop, and then the ramp is no longer nulled. "
+        "At `bn*t` 0.01, with the leak in units of `w0*t` and the error on a "
+        "ramp over the second-order loop's:"
+    )
+    R.md()
+    R.table(
+        ["leak", "gain from", "ramp error"],
+        [
+            [
+                f"{r['leak']:g}",
+                "none" if r["k_low"] < 2e-3 else f"{r['k_low']:.3f}",
+                f"{r['ramp']:.2f}",
+            ]
+            for r in b["leak"]
+        ],
+    )
+    # the binding's margins against bisection on its own stable()
+    d.margin_rel = max(
+        abs(got / want - 1.0)
+        for (bnt, delay), want_pair in d.edges.items()
+        for got, want in zip(StateFilter(bn=bnt).margins(delay), want_pair)
+    )
+    d.margin_control = abs(
+        StateFilter(bn=0.12).margins(0.0).gain_high / d.edges[(0.12, 1.0)][1]
+        - 1.0
+    )
 
 
 # ── 3. review ────────────────────────────────────────────────────────
@@ -848,6 +1024,19 @@ def review(d: SimpleNamespace) -> None:
         "its peak error is larger. That is the price of the rate state; a "
         "caller whose carrier does not ramp should keep the second-order "
         "loop (§2.5).",
+    )
+    R.find(
+        "the_gains_are_kept",
+        "BY DESIGN",
+        "**No other fixed gains guarantee more.** Every third-order loop has "
+        "a lower gain edge, and over the domain no shape found with as low an "
+        f"edge has over {d.own_pct:.1f} % more acceleration gain. A loop "
+        "that knows its delay holds a wider range above "
+        f"({d.known['k_high']:.1f} against {d.today['k_high']:.1f} at "
+        f"`bn*t` {BNT_MAX} and two updates) and still stands at `bn*t` 0.3, "
+        "where this one does not; it pays "
+        f"{d.today['accel_gain'] / d.known['accel_gain']:.1f} times the "
+        "steady error and gains nothing below (§2.9).",
     )
     R.find(
         "exact_function_accuracy_c_only",
@@ -953,6 +1142,43 @@ def limits(d: SimpleNamespace) -> None:
         by="validator §2.3, a log sweep of K",
         control="none: the set is an interval at every point measured, so "
         "no wrong case is available in this family",
+        red=NR,
+    )
+    R.limit(
+        d.margin_rel < 1e-6 and d.margin_control > 0.1,
+        "`margins(delay)` gives both gain edges: they are where `stable()` "
+        f"changes its answer, to {d.margin_rel:.0e} (1e-6 allowed: a pin), "
+        "at every `bn*t` and delay of §2.3",
+        by="validator §2.9 against bisection; C, the margins' own section",
+        control="the upper edge at no delay against the one at a delay of 1 "
+        f"is {d.margin_control:.2f} off",
+        red="10 breaks of `dp_state_filter_loop_margins()`, each red in C",
+    )
+    R.limit(
+        d.half < 1e-8 and d.half_control > 5e-4,
+        "a detector that averages over the update, with its control spread "
+        "over the next, is a delay of 0.5: to 1e-8 in bandwidth",
+        by="`state_filter_design.c` §1, the real filter in that loop",
+        control="the same bandwidth against no delay is at least "
+        f"{d.half_control:.1e} off",
+        red=NR,
+    )
+    R.limit(
+        d.win_low < 0.5 and d.win_high[0] > -36 and d.win_high[1] < -27,
+        "asked about a moving average of 3 to 9 updates as a delay of "
+        f"(m-1)/2, the lower edge is right to {d.win_low:.2f} % and the "
+        "upper reads low, by at least 27 % and at most 36 %",
+        by="`state_filter_design.c` §2, `bn*t` 0.001 to 0.04",
+        control="none: an average of 2 is exact, and is in the same table",
+        red=NR,
+    )
+    R.limit(
+        d.own_pct < 5.0 and d.own_n >= 24,
+        "pin: no third-order shape found with as low a gain edge has 5 % "
+        f"more acceleration gain, at the {d.own_n} cells the filter covers "
+        f"({d.own_pct:.1f} % here, 4.2 % on the full run's finer grid)",
+        by="`state_filter_design.c` §4, 1,017 shapes a bandwidth",
+        control="letting the edge rise to 0.5 does buy more than 10 %",
         red=NR,
     )
     R.limit(
@@ -1171,6 +1397,39 @@ def plots(d: SimpleNamespace) -> None:
     fig.savefig(HERE / "stability_map.png", dpi=110)
     plt.close(fig)
 
+    # the frontier
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 4.2), sharey=True)
+    shown = (0.01, 0.06, 0.12, 0.2, 0.3)
+    for ax, dm in zip(axes, (0.5, 2.0)):
+        for i, bnt in enumerate(shown):
+            pts = [
+                r
+                for r in d.frontier
+                if r["bnt"] == bnt and r["delay_max"] == dm
+            ]
+            if not pts:
+                continue
+            col = plt.cm.viridis(i / len(shown))
+            ax.plot(
+                [r["k_low"] for r in pts],
+                [r["accel_gain"] for r in pts],
+                "-",
+                c=col,
+                label=f"bn·t {bnt:g}",
+            )
+            for r in d.own:
+                if r["bnt"] == bnt and r["delay_max"] == dm:
+                    ax.plot(r["k_low"], r["accel_gain"], "o", c=col, ms=7)
+        ax.set_title(f"every delay to {dm:g} updates")
+        ax.set_xlabel("lower gain edge, a multiple of nominal")
+        ax.grid(alpha=0.3)
+        ax.legend(fontsize=8)
+    axes[0].set_ylabel("acceleration gain  kr / (bn·t)³")
+    fig.suptitle("The best third-order shape found; the dot is the filter")
+    fig.tight_layout()
+    fig.savefig(HERE / "frontier.png", dpi=110)
+    plt.close(fig)
+
     # the ramp traces
     r = 2e-7
     fig, ax = plt.subplots(figsize=(7.2, 4.0))
@@ -1236,7 +1495,7 @@ def build(write: bool = True) -> Report:
     R.summary(
         "\n- Raw sweeps: `data/bandwidth.csv`, `data/stability_map.csv`, "
         "`data/transients.csv`, `data/phase_taps.csv`, "
-        "`data/coast.csv`"
+        "`data/coast.csv`, `data/frontier.csv`"
     )
     R.emit(HERE / "results.md")
     return R

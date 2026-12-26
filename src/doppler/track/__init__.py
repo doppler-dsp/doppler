@@ -31,6 +31,7 @@ from .track import (  # noqa: E402
     MpskReceiverR,
     RateSync,
     StateFilter,
+    StateFilterMargins,
     SymbolSync,
 )
 
@@ -48,4 +49,5 @@ __all__ = [
     "StateFilter",
     "KalmanStateFilter",
     "RATESYNC_LIFECYCLE",
+    "StateFilterMargins",
 ]

@@ -33,6 +33,7 @@ _A filter over an explicit state vector (the frequency estimate and its rate): t
 
 | Type | Name |
 | ---: | :--- |
+| struct | [**dp\_state\_filter\_margins\_t**](structdp__state__filter__margins__t.md) <br>_How far a loop is from losing stability, from_ [_**dp\_state\_filter\_loop\_margins()**_](state__filter__core_8h.md#function-dp_state_filter_loop_margins) _._ |
 | struct | [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) <br>_Third-order tracking-loop filter state (embeddable by value)._  |
 
 
@@ -71,7 +72,9 @@ _A filter over an explicit state vector (the frequency estimate and its rate): t
 |  void | [**dp\_state\_filter\_get\_state**](#function-dp_state_filter_get_state) (const [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, void \* blob) <br>_Serialize the filter into_ `blob:` _gains, estimates, bn, t, the rate's average and the mark._ |
 |  void | [**dp\_state\_filter\_init**](#function-dp_state_filter_init) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double bn, double t) <br>_Initialise a filter in place (no allocation)._  |
 |  double | [**dp\_state\_filter\_loop\_bandwidth**](#function-dp_state_filter_loop_bandwidth) (int order, double kp, double ki, double kr, double delay, double gain) <br>_The exact delivered noise bandwidth of that loop, in cycles per update:_ `Bn = (1/2) * sum h[n]^2` _of its impulse response. The phase is the oscillator's at the detector instant, the phase the error is formed from; the phase just after the proportional step of the same update has a smaller sum of squares (design page section 11.1, which gives the ratio)._ |
+|  [**dp\_state\_filter\_margins\_t**](structdp__state__filter__margins__t.md) | [**dp\_state\_filter\_loop\_margins**](#function-dp_state_filter_loop_margins) (int order, double kp, double ki, double kr, double delay) <br>_The gain, phase and delay margins of that loop at its nominal gain._  |
 |  int | [**dp\_state\_filter\_loop\_stable**](#function-dp_state_filter_loop_stable) (int order, double kp, double ki, double kr, double delay, double gain) <br>_Whether a loop of this order with these gains is stable._  |
+|  [**dp\_state\_filter\_margins\_t**](structdp__state__filter__margins__t.md) | [**dp\_state\_filter\_margins**](#function-dp_state_filter_margins) (const [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double delay) <br>_This filter's gain, phase and delay margins at a detector delay._  |
 |  void | [**dp\_state\_filter\_mark**](#function-dp_state_filter_mark) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state) <br>_Trust the present estimate: a later coast runs on it._  |
 |  int | [**dp\_state\_filter\_params\_ok**](#function-dp_state_filter_params_ok) (double bn, double t) <br>_The domain the loop is defined on:_ `bn >= 0` _,_`t > 0` _, both finite, and_`bn*t` _zero or between DP\_STATE\_FILTER\_BNT\_MIN and DP\_STATE\_FILTER\_BNT\_MAX._ |
 |  const char \* | [**dp\_state\_filter\_params\_why**](#function-dp_state_filter_params_why) (double bn, double t) <br>_The reason (_ `bn` _,_`t` _) is outside the domain, naming the argument, or NULL when it is inside._ |
@@ -704,6 +707,57 @@ The bandwidth, or NaN if the loop is not stable there or an argument is outside 
 
 
 
+### function dp\_state\_filter\_loop\_margins 
+
+_The gain, phase and delay margins of that loop at its nominal gain._ 
+```C++
+dp_state_filter_margins_t dp_state_filter_loop_margins (
+    int order,
+    double kp,
+    double ki,
+    double kr,
+    double delay
+) 
+```
+
+
+
+The loop is stable for every loop gain between `gain_low` and `gain_high`, and on neither edge. A pole can only cross the unit circle at a gain where the open loop reads exactly -1 there, which is a root of a polynomial in `sin^2(w/2)`; the function finds every root in the band, so no gain is skipped as one on a grid could be. The edges are exact for the delay model of [**dp\_state\_filter\_loop\_stable()**](state__filter__core_8h.md#function-dp_state_filter_loop_stable).
+
+
+A third-order loop always has a lower edge: near `z = 1` its open loop goes as `kr/(z-1)^3`, so at a small enough gain two of the three poles there are outside the circle, whatever the gains are. A second-order loop with no delay has none.
+
+
+**Which delay to ask about.** A detector that averages the phase over an update, with a control spread over the next one, is exactly `delay = 0.5`. So is a moving average of two updates. A longer moving average of `m` updates is `delay = (m-1)/2` only nearly: at `bn*t` from 0.001 to 0.04 and `m` from 3 to 9 the lower edge is right to 0.5 %, and the upper edge reads 27 % to 36 % under the true one, so an answer inside it is safe.
+
+
+
+
+**Parameters:**
+
+
+* `order` 2 or 3. 
+* `kp` Proportional gain. 
+* `ki` Frequency-path gain. 
+* `kr` Rate-path gain (order 3). 
+* `delay` Detector delay in updates, from 0 to DP\_STATE\_FILTER\_DELAY\_LIMIT. 
+
+
+
+**Returns:**
+
+The margins, or NaN in every field if the loop is not stable at a gain of 1 or an argument is outside its domain. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_state\_filter\_loop\_stable 
 
 _Whether a loop of this order with these gains is stable._ 
@@ -723,7 +777,7 @@ int dp_state_filter_loop_stable (
 The exact test on the characteristic polynomial of the discrete loop of docs/design/loop-filter.md section 11.1: a unit detector, the filter, an oscillator that accumulates the control, a detector delay of `delay` updates, and a loop gain of `gain` times nominal. The one function for both orders: `order` 2 is [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md)'s recurrence (`kr` is ignored), `order` 3 this object's.
 
 
-At an integer `delay` the delay is a real transport delay and the answer is exact. Between integers the model is linear interpolation of the detector's error between the two nearest updates, which low-passes the detector, a different model from a pure fractional delay, whose stability this function does not state; the rectangle's claim is exact at integer delays and holds under this model between them. A detector that averages over a window is a third model the caller owns.
+At an integer `delay` the delay is a real transport delay and the answer is exact. Between integers the model is linear interpolation of the detector's error between the two nearest updates, which low-passes the detector, a different model from a pure fractional delay, whose stability this function does not state; the rectangle's claim is exact at integer delays and holds under this model between them. A detector that averages the phase over an update is this model at a delay of 0.5; [**dp\_state\_filter\_loop\_margins()**](state__filter__core_8h.md#function-dp_state_filter_loop_margins) says how near a longer average is to it.
 
 
 The test is whether the sum `P = sum_k A^k b b^T (A^T)^k` converges (below), which is stability only when the loop's state is driven (the pair (A, b) is controllable): `P` is then the solution of the loop's Lyapunov equation, and it exists exactly when every pole is inside the unit circle. Where the state is not driven, the answer is 0: a gain at zero leaves a state undriven or marginal, so the frozen loop (`bn = 0`, every gain zero), an order-3 loop with `kr = 0` and an order-2 loop with `ki = 0` (a pole-zero cancellation at `z = 1`) all read as not stable, and [**dp\_state\_filter\_loop\_bandwidth()**](state__filter__core_8h.md#function-dp_state_filter_loop_bandwidth) is NaN for them.
@@ -758,6 +812,55 @@ What the tests run, and what they do not: the exact bandwidth at delay 0 and loo
 
 
 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_state\_filter\_margins 
+
+_This filter's gain, phase and delay margins at a detector delay._ 
+```C++
+dp_state_filter_margins_t dp_state_filter_margins (
+    const dp_state_filter_state_t * state,
+    double delay
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `delay` Detector delay in updates, from 0 to DP\_STATE\_FILTER\_DELAY\_LIMIT. 
+
+
+
+**Returns:**
+
+The margins, or NaN in every field if the loop is not stable there. 
+
+
+
+
+**See also:** [**dp\_state\_filter\_loop\_margins()**](state__filter__core_8h.md#function-dp_state_filter_loop_margins)
+
+```C++
+>>> from doppler.track import StateFilter
+>>> sf = StateFilter(bn=0.01, t=1.0)
+>>> m = sf.margins(delay=0.5)          # averaged over an update
+>>> round(m.gain_low, 3), round(m.gain_high, 1)
+(0.25, 83.7)
+>>> round(m.phase_deg, 1), round(m.delay, 1)
+(59.3, 43.2)
+```
+ 
 
 
         

@@ -425,6 +425,22 @@ dp_gnu_compile_options(validate_state_filter_loop PRIVATE
 add_test(NAME validate_state_filter_loop
          COMMAND validate_state_filter_loop --check)
 
+# What choosing the third-order loop's gains another way would buy: the delay
+# of an averaging detector, three ways to place the poles, the frontier of
+# steady error against the lower gain edge, and a leak on the rate. The whole
+# run takes about a second, so --check only names it.
+add_executable(validate_state_filter_design
+               ${CMAKE_CURRENT_SOURCE_DIR}/state_filter_design.c)
+target_include_directories(validate_state_filter_design
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_state_filter_design PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+# -ffp-contract=off: an accumulated integrator, as in state_filter_loop.
+dp_gnu_compile_options(validate_state_filter_design PRIVATE
+                        -O3 -funroll-loops -fno-fast-math -ffp-contract=off)
+add_test(NAME validate_state_filter_design
+         COMMAND validate_state_filter_design --check)
+
 # What the Kalman flavor of the third-order loop delivers: its steady-state
 # gains against the fixed-gain flavor's, its own stability edges and bound, the
 # plain covariance update against a wider reference, and what a larger start

@@ -8,7 +8,9 @@ description: >
 # 1. RETRY. setup-uv resolves its own version over the network on EVERY run.
 #    That is not avoidable by pinning: `downloadVersion()` calls
 #    `getArtifact()` unconditionally, so an exact `version:` still fetches
-#    https://raw.githubusercontent.com/astral-sh/versions/main/v1/uv.ndjson.
+#    the version manifest: from Astral's mirror since setup-uv 10.3.3, with
+#    https://raw.githubusercontent.com/astral-sh/versions/main/v1/uv.ndjson
+#    as the fallback, and from that address alone before it.
 #    On 2026-08-07 that fetch timed out in ONE of six Python jobs, which
 #    reddened `CI passed` on an already-tagged commit and stopped the v0.42.0
 #    release after every wheel had already built. A raw.githubusercontent.com
@@ -53,7 +55,7 @@ runs:
     # always read `success` here and must not be tested instead.
     - name: Install uv + Python ${{ inputs.python-version }} (attempt 1)
       id: attempt1
-      uses: astral-sh/setup-uv@v9.0.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       continue-on-error: true
       with:
         version-file: pyproject.toml
@@ -61,7 +63,7 @@ runs:
 
     - name: Install uv + Python ${{ inputs.python-version }} (retry)
       if: steps.attempt1.outcome == 'failure'
-      uses: astral-sh/setup-uv@v9.0.0
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       with:
         version-file: pyproject.toml
         python-version: ${{ inputs.python-version }}

@@ -8,10 +8,19 @@
 # Only `github-actions` is watched here. Python dependencies are pinned by
 # `uv.lock` and the jm pin lives in three places that must move together, so
 # both are deliberately a human's job.
+#
+# Actions are pinned by commit with the version in a comment, and
+# `make lint-action-pins` refuses anything else (#4152). Dependabot moves the
+# commit and rewrites the comment with it, as long as the version is the last
+# thing on the line.
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # `/` means .github/workflows and a root action.yml, NOT the composite
+    # actions: setup-uv sat a major behind there with no PR.
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
     # One PR for everything, not fourteen. These move together in practice —

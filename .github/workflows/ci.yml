@@ -99,7 +99,7 @@ jobs:
       # literal above all, and holds docs/dev/ci.md's table of them to it.
       primary: ${{ steps.matrix.outputs.primary }}
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
     - id: matrix
       env:
         CODE: ${{ needs.changes.outputs.code }}
@@ -122,7 +122,7 @@ jobs:
       image_2404: ${{ steps.read.outputs.image_2404 }}
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - name: Read .github/ci-images.env
       id: read
@@ -166,7 +166,7 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
     # No provisioning step: the toolchain is the image.
 
     - uses: ./.github/actions/ccache
@@ -216,7 +216,7 @@ jobs:
     # turn this required job red (#3938). Under build/, which git ignores and
     # the checks that read the tree skip.
     - name: Check out just-runit, the format's definition
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         repository: just-buildit/just-runit
         ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
@@ -355,7 +355,7 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - uses: ./.github/actions/ccache
       with:
@@ -444,7 +444,7 @@ jobs:
     # docs/install/source.md tells a contributor, so this job tests it
     # (#3694). wheel-smoke-windows loads it in a step, as release.yml does.
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     # From inside make, which loads the MSVC environment: this shell's PATH
     # has the runner image's own clang-cl and cmake.
@@ -503,7 +503,7 @@ jobs:
         shell: bash
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - name: Build C library
       run: make build
@@ -551,7 +551,7 @@ jobs:
       run:
         shell: bash
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - name: MSVC developer environment (${{ matrix.arch.msvc }})
       run: scripts/msvc-env.sh ${{ matrix.arch.msvc }}
@@ -600,8 +600,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-    - uses: actions/checkout@v7
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         repository: just-buildit/just-runit
         ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
@@ -719,8 +719,8 @@ jobs:
     # No MSVC_ARCH: this job holds the default on such a machine, and every
     # check of what was built below is a check of it.
     steps:
-    - uses: actions/checkout@v7
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         repository: just-buildit/just-runit
         ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
@@ -964,7 +964,7 @@ jobs:
     timeout-minutes: 45
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - name: Install system dependencies
       timeout-minutes: 25
@@ -985,7 +985,7 @@ jobs:
     # turn this required job red (#3938). Under build/, which git ignores and
     # the checks that read the tree skip.
     - name: Check out just-runit, the format's definition
-      uses: actions/checkout@v7
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         repository: just-buildit/just-runit
         ref: 2feb40d57acfaca7707db8b497c1883fe6658e85  # v0.20.0
@@ -1071,7 +1071,7 @@ jobs:
     env:
       NATS_STREAMS_REQUIRE: "1"
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - uses: ./.github/actions/ccache
       with:
@@ -1223,7 +1223,7 @@ jobs:
       run: make validate-check
 
     - name: Upload coverage report
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       # The primary leg, with the step that wrote the file.
       if: matrix.python-version == needs.pythons.outputs.primary
       with:
@@ -1249,7 +1249,7 @@ jobs:
     timeout-minutes: 45
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - name: Build on glibc 2.28 and verify no newer symbols
       # Builds this checkout inside the Debian 10 image, smoke-runs the C
@@ -1276,7 +1276,7 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     # gen-c-api-check needs the docs Python group (mkdoxy) as well as doxygen.
     # It lives in THIS job rather than in `docs` because doxygen is already
@@ -1333,7 +1333,7 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - uses: ./.github/actions/ccache
       with:
@@ -1377,7 +1377,7 @@ jobs:
     timeout-minutes: 45
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - name: Install uv
       uses: ./.github/actions/setup-uv
@@ -1412,7 +1412,7 @@ jobs:
     timeout-minutes: 45
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - name: Build + smoke the build-on-doppler images
       run: make docker-examples
@@ -1441,7 +1441,7 @@ jobs:
     timeout-minutes: 45
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     # One target: it builds the packages first (package-linux), so the
     # smoke can never run against last time's.
@@ -1472,7 +1472,7 @@ jobs:
     timeout-minutes: 45
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         # `changelog-check` asks what THIS BRANCH changed, which needs a MERGE
         # BASE -- and a merge base needs history on both sides. The depth=1
@@ -1528,7 +1528,7 @@ jobs:
     timeout-minutes: 45
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - name: Install uv
       uses: ./.github/actions/setup-uv
@@ -1625,7 +1625,7 @@ jobs:
     env:
       NATS_STREAMS_REQUIRE: "1"
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - uses: ./.github/actions/ccache
       with:
@@ -1684,7 +1684,7 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
     - uses: ./.github/actions/ccache
       with:
@@ -1732,7 +1732,7 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
 
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       with:
         # Full history so the patch gate can diff against origin/main.
         fetch-depth: 0
@@ -1793,7 +1793,7 @@ jobs:
 
     - name: Upload coverage report
       if: always()
-      uses: actions/upload-artifact@v7
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
       with:
         name: coverage-report
         path: |
@@ -1836,7 +1836,7 @@ jobs:
     timeout-minutes: 45
     if: always()
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       # scripts/ci_passed.py: every job must SUCCEED, except that a job in
       # SKIPPABLE may be skipped when `changes` said src=false (a bump, or a
       # push whose tree its PR tested), and a job in CODE_ONLY when it said

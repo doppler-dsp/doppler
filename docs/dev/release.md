@@ -509,6 +509,10 @@ unassembled — step 4 is not optional, and the tag is the irreversible step.
     PyPI is independent of CI, the safety comes entirely from step 5 — only ever
     tag a commit whose `CI passed` check is already green on `main`.
 
+**No pull request runs `release.yml`'s jobs**, so the first release after a
+change to them or to an action they use is that change's first real run. Read
+`git diff vLAST -- .github` before tagging, and watch the jobs it touches.
+
 ______________________________________________________________________
 
 ## 7. Release workflow (automatic)

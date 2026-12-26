@@ -210,4 +210,66 @@
 
 #include "doppler/wlan/wlan_core.h"
 
+#include "doppler/acquire/acquire_core.h"
+
+#include "doppler/arith/arith_core.h"
+
+#include "doppler/ber/ber_core.h"
+
+#include "doppler/ccsds/ccsds_core.h"
+
+#include "doppler/correlation/correlation_core.h"
+
+#include "doppler/cvt/cvt_core.h"
+
+#include "doppler/detection/detection_core.h"
+
+#include "doppler/estimation/estimation_core.h"
+
+#include "doppler/filter/filter_core.h"
+
+#include "doppler/measure/measure_core.h"
+
+#include "doppler/mpsk/mpsk_core.h"
+
+#include "doppler/resample/resample_core.h"
+
+#include "doppler/snr/snr_core.h"
+
+#include "doppler/spectral/spectral_core.h"
+
+#include "doppler/util/util_core.h"
+
+#include "doppler/wfm/wfm_core.h"
+
+#include "doppler/ccsds/ccsds_415_frame.h"
+
+#include "doppler/ccsds_tm/ccsds_tm.h"
+
+#include "doppler/ccsds_tm/ccsds_tm_frame.h"
+
+#include "doppler/ccsds_tm/ccsds_tm_rs.h"
+
+#include "doppler/dp_crc16.h"
+
+#include "doppler/dp_format.h"
+
+#include "doppler/dp_hash64.h"
+
+#include "doppler/dp_isotime.h"
+
+#include "doppler/stream/stream.h"
+
+#include "doppler/stream/tlm_sink.h"
+
+#include "doppler/wfm/wfm_defaults.h"
+
+#include "doppler/wfm/wfm_plan.h"
+
+#include "doppler/wfm/wfm_sink.h"
+
+#include "doppler/wfm/wfm_time.h"
+
+#include "doppler/wfm/wfmgen.h"
+
 #endif /* DOPPLER_H */

@@ -18,8 +18,8 @@
  *
  * | name             | preamble       | sync        | payload    | crc | bits
  * | | ---------------- | -------------- | ----------- | ---------- | --- |
- * ---- | | `RX_FRAME_NONE`  | —              | —           | PN 304     | no
- * | 304 | | `RX_FRAME_BURST` | dotted x 64    | Barker-13   | PN 128     |
+ * ---- | | `RX_FRAME_NONE`  | —              | —           | PN 2047    | no
+ * | 2047 | | `RX_FRAME_BURST` | dotted x 64    | Barker-13   | PN 128     |
  * yes |  285 | | `RX_FRAME_CONT`  | dotted x 256   | PN 127      | PN 304 |
  * yes | 959 | | `RX_FRAME_GOLD`  | dotted x 256   | Gold 127    | Gold 304
  * | yes | 959 | | `RX_FRAME_ACQ`   | dotted x 256   | —           | — | no  |
@@ -30,8 +30,15 @@
  * - **`RX_FRAME_NONE`** is the null case: an unframed PRBS, which is what
  *   every unspread receiver test uses today. It is here so that "the frame
  *   helped" is a measured claim rather than an assumption — it carries the
- *   SAME payload descriptor as `RX_FRAME_CONT`, so the two differ by the
- *   frame furniture and nothing else.
+ *   SAME sequence as `RX_FRAME_CONT`'s payload, whose bits are its first
+ *   304, so the two differ by the frame furniture and by where the sequence
+ *   starts over.
+ *
+ *   It runs the register's **whole period, 2047 bits, and that length is
+ *   load-bearing** (#4114). With no sync word, a stretch of the record is
+ *   what fixes the alignment, and a stretch that comes round again inside
+ *   the lag search (`2 * DP_BER_LAG_SPAN + 1`, 401 lags) fits at two lags.
+ *   Cut to 304 bits it did, and no burst could be aligned.
  * - **`RX_FRAME_BURST`** is the burst flavor, and its sync word is the
  *   Barker-13 every caller currently types as a literal (`wfmgen --sync`,
  *   `burst_demod`'s docstrings, `gen_wfmgen_flag_matrix.py`). Whether 13
@@ -175,10 +182,11 @@ dp_frame_named (dp_frame_name_t name)
     {
     case RX_FRAME_NONE:
       /* No preamble, no sync, no CRC: the unframed PRBS a receiver test uses
-         today. The payload is RX_FRAME_CONT's, verbatim, so the pair differs
-         by the frame and by nothing else. */
+         today. RX_FRAME_CONT's payload sequence, run for the register's
+         whole period so that no stretch of it recurs within the lag
+         search. */
       pay = (dp_wfm_seq_t){
-        .kind = DP_WFM_SEQ_PN, .len = 304, .reg_bits = 11, .seed = 1
+        .kind = DP_WFM_SEQ_PN, .len = 2047, .reg_bits = 11, .seed = 1
       };
       break;
 

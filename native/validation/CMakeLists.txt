@@ -120,6 +120,20 @@ dp_gnu_compile_options(validate_carrier_nda_pullin PRIVATE -O3 -funroll-loops)
 add_test(NAME validate_carrier_nda_pullin
          COMMAND validate_carrier_nda_pullin --check)
 
+# The third-order loop while its gain and its delay change at every update, and
+# through coasts: one quadratic function that falls at every corner, searched
+# for and then verified on its own. The spot check is two bandwidths.
+add_executable(validate_state_filter_switching
+               ${CMAKE_CURRENT_SOURCE_DIR}/state_filter_switching.c)
+target_include_directories(validate_state_filter_switching
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_state_filter_switching
+                      PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_state_filter_switching PRIVATE -O3)
+add_test(NAME validate_state_filter_switching
+         COMMAND validate_state_filter_switching --check)
+
 # The phase detectors a carrier loop on MPSK could use, side by side: slope,
 # noise, slips, pull-in, fades and cost. The spot check holds the slopes to
 # the angle's density and the unit form's clamp to its formula.

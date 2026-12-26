@@ -90,6 +90,15 @@
  *                                               --point and --burst; no pool
  *                                               rows, whose pool is the
  *                                               default's. Not with --check
+ *   ... --split                                 the sweep with each burst
+ *                                               scored twice: whole, and
+ *                                               its data symbols apart from
+ *                                               the frame's code-only
+ *                                               opening. --errors then
+ *                                               counts DATA errors. Adds the
+ *                                               `# split` rows; not with
+ *                                               --check, --burst or
+ *                                               --spec-only
  *   ... --spec-only                             the 415.1 pool rows alone
  *   ... --spc N                                 the 415.1 scene at N samples
  *                                               a chip (default 4; 2 is the
@@ -137,7 +146,18 @@ static double g_fs = DP_CCSDS_415_FS;
    by --tlm-trace, files every record the receiver delivers, as
    payload_ber_trial's --tlm-trace does, with the per-500-symbol error count
    as the probe ber.err500. */
-static int         g_burst    = 0;
+static int g_burst = 0;
+/* --split: a point's symbols by kind, beside its whole count. The opening's
+   275 symbols a frame carry the code alone: with no transition, neither the
+   timing nor the symbol's shape costs them anything, so a count that takes
+   them in reads a smaller loss than the data symbols have. NULL unless
+   --split is on, and then main()'s for the point it runs. */
+typedef struct
+{
+  dp_ber_t data;    /* the frame's data symbols          */
+  dp_ber_t opening; /* its code-only opening's symbols   */
+} split_t;
+static split_t    *g_split    = NULL;
 static const char *g_tlm_path = NULL;
 #define ERR_STRIP 500u /* symbols a ber.err500 record counts over          */
 
@@ -517,6 +537,45 @@ static int g_screen = 0;
    is a caller who keeps symbols from the symbol lock on. */
 static int g_no_timing = 0;
 
+/* Score syms[lo, hi) into `p` by kind. Receiver symbol i is air symbol
+   base + i + lag, and its place in the frame says which kind it is. Each run
+   of one kind goes to the meter whole, under the burst's own marker and
+   alignment, so a symbol is judged here exactly as the whole count judges it.
+   Two things must hold, and it returns non-zero where one does not. The
+   opening carries the code alone, so every symbol placed there was sent as
+   0: a place read off by a few symbols takes in data, half of it 1. And the
+   two kinds add up to the whole count, `symbols` and `errors`: a symbol
+   missed or taken twice does not. */
+static int
+split_score (split_t *p, const float complex *syms, size_t lo, size_t hi,
+             long base, const uint8_t *truth, size_t n_truth,
+             const dp_ber_marker_t *mk, const dp_ber_sync_t *sy,
+             unsigned long symbols, unsigned long errors)
+{
+  const unsigned long n0 = p->data.symbols + p->opening.symbols;
+  const unsigned long e0 = p->data.errors + p->opening.errors;
+  for (size_t i = lo; i < hi;)
+    {
+      const long   at   = (base + (long)i + sy->lag) % DP_CCSDS_415_FRAME_SYM;
+      const int    open = at < DP_CCSDS_415_CODE_ONLY_SYM;
+      const size_t left = (size_t)((open ? DP_CCSDS_415_CODE_ONLY_SYM
+                                         : DP_CCSDS_415_FRAME_SYM)
+                                   - at);
+      const size_t j    = hi - i < left ? hi : i + left;
+      for (size_t k = i; open && k < j; k++)
+        DP_REQUIRE_MSG ((size_t)((long)k + sy->lag) < n_truth
+                            && truth[(long)k + sy->lag] == 0,
+                        "a symbol of the opening was sent as code alone");
+      dp_ber_score (open ? &p->opening : &p->data, syms, i, j, truth, n_truth,
+                    mk, sy);
+      i = j;
+    }
+  DP_REQUIRE_MSG (p->data.symbols + p->opening.symbols - n0 == symbols
+                      && p->data.errors + p->opening.errors - e0 == errors,
+                  "the data symbols and the opening's are the whole burst");
+  return 0;
+}
+
 /* One burst at carrier `fc` and `esn0_db`: the 415.1 scene
    (native/tests/dp_air_test.h -- the shipped synth sending the harness's
    own i.i.d. bits in the 275-in-1,000 frame, the front end's converter to
@@ -818,6 +877,11 @@ run_burst (const uint8_t *code, double fc, double esn0_db, double rate,
                             &sy);
               out->errors = into->errors - e0;
               out->scored = into->symbols - s0;
+              if (g_split && !out->slipped)
+                DP_REQUIRE (split_score (g_split, syms, out->lo, out->hi, base,
+                                         truth, n_truth, &mk, &sy, out->scored,
+                                         out->errors)
+                            == 0);
               dp_ber_free (&one);
               size_t upn = 0;
               for (size_t i = out->lo; i < out->hi; i++)
@@ -1402,7 +1466,7 @@ main (int argc, char **argv)
   /* --errors, --point: the sweep's precision and one of its points. */
   unsigned long target = LOSS_ERRORS;
   double        p_fc = 0.0, p_es = 0.0;
-  int           one = 0, sized = 0, other_fs = 0;
+  int           one = 0, sized = 0, other_fs = 0, split = 0;
   for (int i = 1; i < argc; i++)
     {
       /* Every argument is one the tool takes, with all its values: an
@@ -1415,7 +1479,7 @@ main (int argc, char **argv)
           = { { "--check", 0 },     { "--emit", 0 },   { "--spec-only", 0 },
               { "--spc", 1 },       { "--errors", 1 }, { "--point", 2 },
               { "--tlm-trace", 1 }, { "--burst", 3 },  { "--rate", 1 },
-              { "--fs", 1 } };
+              { "--fs", 1 },        { "--split", 0 } };
       int known = 0;
       for (size_t k = 0; k < sizeof takes / sizeof takes[0]; k++)
         known |= strcmp (argv[i], takes[k].name) == 0
@@ -1429,6 +1493,7 @@ main (int argc, char **argv)
       check |= strcmp (argv[i], "--check") == 0;
       emit |= strcmp (argv[i], "--emit") == 0;
       spec_only |= strcmp (argv[i], "--spec-only") == 0;
+      split |= strcmp (argv[i], "--split") == 0;
       if (strcmp (argv[i], "--spc") == 0)
         spec_spc = (unsigned)strtoul (argv[++i], NULL, 10);
       if (strcmp (argv[i], "--errors") == 0)
@@ -1465,7 +1530,7 @@ main (int argc, char **argv)
   /* The regression point is what the report's limits are asserted on: its
      precision and its place are not options. Nor do the two mean anything
      to --burst or --spec-only, which run no sweep. */
-  DP_REQUIRE (!(one || sized) || !(check || g_burst || spec_only));
+  DP_REQUIRE (!(one || sized || split) || !(check || g_burst || spec_only));
   /* The regression point's seeds are pinned at the default rate, and the
      pool rows run there. */
   DP_REQUIRE (!other_fs || !(check || spec_only));
@@ -1528,6 +1593,8 @@ main (int argc, char **argv)
   size_t          n_bursts[N_PTS], n_unsettled[N_PTS], n_slipped[N_PTS];
   size_t          n_inside[N_PTS], n_handed[N_PTS], pt_f[N_PTS], pt_e[N_PTS];
   size_t          n_pts = 0;
+  split_t         parts[N_PTS];
+  unsigned long   whole_n[N_PTS], whole_e[N_PTS];
   for (size_t i = 0; i < (check ? N_CHECK : N_PTS); i++)
     {
       const size_t f  = check ? check_pts[i].f : i / N_ESN0;
@@ -1547,13 +1614,29 @@ main (int argc, char **argv)
       n_handed[q]                                               = 0;
       size_t n_undeclared = 0, n_inverted = 0;
       int    n_unaligned = 0;
-      for (uint32_t k = 1; !dp_ber_enough (&acc) && k <= MAX_BURSTS; k++)
+      /* The whole count where it first held `target` errors of its own:
+         where the sweep without --split stops, so its row is still here to
+         compare with. */
+      whole_n[q] = whole_e[q] = 0;
+      if (split)
+        {
+          g_split = &parts[q];
+          dp_ber_init (&parts[q].data, 2, target);
+          dp_ber_init (&parts[q].opening, 2, ULONG_MAX);
+        }
+      const dp_ber_t *until = split ? &parts[q].data : &acc;
+      for (uint32_t k = 1; !dp_ber_enough (until) && k <= MAX_BURSTS; k++)
         {
           const uint32_t s = SEEDS_PER_POINT * (uint32_t)(f * N_ESN0 + e) + k;
           burst_t        bu;
           DP_REQUIRE (
               run_burst (code, fc, es, burst_rate (k), s, &acc, &bu, &last)
               == 0);
+          if (whole_n[q] == 0 && dp_ber_enough (&acc))
+            {
+              whole_n[q] = acc.symbols;
+              whole_e[q] = acc.errors;
+            }
           n_bursts[q]++;
           n_unsettled[q] += !bu.settled;
           n_slipped[q] += (size_t)bu.slipped;
@@ -1737,6 +1820,45 @@ main (int argc, char **argv)
                   r->evm_db, dp_ber_evm_ideal_db (es), r->m2m4_db,
                   DP_BER_M2M4_AGREE_DB, r->ok, g_fs / 1e6,
                   capture_db[pt_f[q]]);
+        }
+    }
+  if (split)
+    {
+      /* whole_symbols, whole_errors: every symbol, where that count first
+         held the error target. The three losses are at the point's own end,
+         on dp_ber_ci()'s interval at DP_BER_CONF. */
+      printf ("# split\nfc_ghz,esn0_db,fs_msps,bursts,whole_symbols,"
+              "whole_errors,whole_loss_db,kind,symbols,errors,ser,loss_db,"
+              "loss_lo_db,loss_hi_db\n");
+      for (size_t q = 0; q < n_pts; q++)
+        {
+          const double es = ber_esn0[pt_e[q]];
+          const struct
+          {
+            const char   *kind;
+            unsigned long n, e;
+          } rows[] = {
+            { "all", parts[q].data.symbols + parts[q].opening.symbols,
+              parts[q].data.errors + parts[q].opening.errors },
+            { "data", parts[q].data.symbols, parts[q].data.errors },
+            { "opening", parts[q].opening.symbols, parts[q].opening.errors },
+          };
+          for (size_t w = 0; w < sizeof rows / sizeof rows[0]; w++)
+            {
+              const double      ser = (double)rows[w].e / (double)rows[w].n;
+              const dp_ber_ci_t ci
+                  = dp_ber_ci (rows[w].e, rows[w].n, DP_BER_CONF);
+              printf ("%.1f,%.1f,%g,%zu,%lu,%lu,%.3f,%s,%lu,%lu,%.4e,%.3f,"
+                      "%.3f,%.3f\n",
+                      ber_fc[pt_f[q]] / 1e9, es, g_fs / 1e6, n_bursts[q],
+                      whole_n[q], whole_e[q],
+                      loss_at (es, (double)whole_e[q] / (double)whole_n[q]),
+                      rows[w].kind, rows[w].n, rows[w].e, ser,
+                      loss_at (es, ser), loss_at (es, ci.lo),
+                      loss_at (es, ci.hi));
+            }
+          dp_ber_free (&parts[q].data);
+          dp_ber_free (&parts[q].opening);
         }
     }
   if (!one && !other_fs)

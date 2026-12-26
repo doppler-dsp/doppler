@@ -27,8 +27,8 @@
  * coarse D = 1 row hands it (its bin is 4.9 kHz wide, so ~1.1 kHz off at
  * 50 kHz). Blocks of one epoch are fed until `get_tracking()` first
  * reads 1, and the Doppler is read there, minus F_TRUE: `get_doppler_hz()`,
- * the value the live carrier loop was seeded with, moved by at most one loop
- * update over the hand-over block's tail. A point is N_SEEDS noise seeds: the
+ * the refine's estimate as it was handed over, which the live carrier loop
+ * starts from and does not write to. A point is N_SEEDS noise seeds: the
  * handed Doppler's mean (the bias), standard deviation (the noise) and
  * extremes.
  *
@@ -42,7 +42,9 @@
  * sized by the design C/N0 less the margin, which is unchanged, so it is the
  * same estimator with the same dwell; the fine estimate has no margin, and
  * needs 150 blocks. REFINE_CAP is between the two, and each trial requires
- * that the fine estimate is off. The captures are at CN0 throughout.
+ * that the fine estimate is off. The lower design also narrows the live
+ * carrier loop, which does not reach the figure: that is read off the refine.
+ * The captures are at CN0 throughout.
  *
  * Three axes. (1) The seed's error: 0, +-500, +-1100, +-2000 Hz, at the
  * floor's dwell -- `refine_design_margin_db` 19 at 45 dB-Hz sizes the

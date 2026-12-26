@@ -21,6 +21,7 @@ native/validation/state_filter_loop.c | keeps its own: the noise is a real detec
 # -- Harnesses behind a committed report or record: each converts with it --
 
 native/validation/async_dsss_receiver_refine.c | feeds async_dsss_receiver's report; converts when that report is next re-recorded
+native/validation/carrier_nda_detectors.c | feeds the detector comparison in docs/design/carrier-nda.md; converts when that is next re-recorded
 native/validation/carrier_nda_fade.c | feeds carrier_nda's report; converts when that report is next re-recorded
 native/validation/carrier_nda_pullin.c | feeds carrier_nda's report; converts when that report is next re-recorded
 native/validation/correlator_dwell.c | feeds correlator's report; converts when that report is next re-recorded

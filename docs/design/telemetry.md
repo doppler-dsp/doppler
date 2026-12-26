@@ -71,18 +71,19 @@ Sixteen bytes, one ring slot, 8-aligned:
 ```c
 typedef struct
 {
-  uint64_t n;     /* the event's input sample, whole part       */
+  uint64_t n;     /* the event's input sample                   */
   float    value; /* the scalar, narrowed to float              */
   uint16_t probe; /* probe id (index into the context registry) */
-  uint16_t frac;  /* and its fraction, in 1/65536 of a sample   */
+  uint16_t flags; /* reserved; 0                                */
 } dp_tlm_rec_t;
 ```
 
 - **`value` is float.** ~7 significant digits is ample for diagnostics
     (timing error, dB gains, lock metrics in `[0, 1]`); a double would double
-    ring bandwidth for no plotting benefit.
-- **`n` and `frac` are the event's own time**, in samples of the input: not
-    the block it was computed in, nor when it was computed.
+    ring bandwidth for no plotting benefit. `flags` reserves room for a future
+    wide-record class if one is ever needed.
+- **`n` is the event's own time**, a whole number of input samples: not the block
+    it was computed in, nor when it was computed.
     [The input clock](#the-input-clock) says what an event is and how it is
     placed.
 - **There is no per-record sequence number.** The SPSC ring preserves order;
@@ -162,12 +163,11 @@ or a burst names its own.
 none is added: one at the sample rate would advance by one a sample, which is
 the counter.
 
-- **The epoch's is the code NCO's wrap.** Straight after the phase advances past
-    it, before anything steers, the phase left over divided by the NCO's step is
-    the fraction. A partial's edge is latched the same way. It holds only when
-    the edge was crossed on that sample, so when what is left over is under one
-    step. A despreader seeded inside a period closes the partials it is already
-    past without crossing them, and those are unplaced.
+- **The epoch's is the code NCO's wrap.** The input sample it wraps on is the
+    time, and the loop has that sample's index in hand there. A partial's edge is
+    latched the same way. It holds only when the edge was crossed on that sample.
+    A despreader seeded inside a period closes the partials it is already past
+    without crossing them, and those are unplaced.
 - **The symbol's is the symbol NCO's strobe.** It is latched the same way, on
     the stream it runs on, and carried to the input by the latches of the
     streams ahead of it: the strobe falls between two outputs of the rate
@@ -190,10 +190,8 @@ how the caller cuts the input.
 
 The rules:
 
-- **`n` is the instant input sample `n` was taken.** The code NCO's phase word is
-    the start of a sample's dwell and its prompt is taken at the middle, so a
-    loop on the code wraps half a sample after the signal's own code does. That
-    half is taken off, and epochs and symbols are on one scale.
+- **`n` is the input sample being taken when the enable fired**, and a whole
+    number. Nothing finer is kept or promised.
 
 - **The first event on every enable is number 0**, so it is kept at any `decim`.
     The `block` enable is the one exception to thinning by number: its probes can
@@ -216,10 +214,11 @@ The rules:
 - **The counter advances by the samples taken**, not by those offered: a call
     that is refused is offered again.
 
-- **The counter is a whole number and a fraction, kept apart.** A fraction that
-    rounds up to a whole sample carries into `n`. No time is ever held as one
-    double, so two block sizes cannot round it differently however long the
-    run.
+- **A place between two samples of a slower stream needs a fraction on the way.**
+    A partial is hundreds of input samples long, and a symbol strobes inside one.
+    The fraction is kept while a place is carried and becomes a whole input
+    sample once, at the end. The whole part is never held in a double, so a long
+    run rounds as a short one.
 
 - **Event numbers count from the attach.** They run on through a release and the
     next signal, and start over at `reset()`, at `set_state()` and at a new
@@ -264,15 +263,15 @@ The converters, the NCO and the LO are used as they are. None of them changes.
 
 ### The error budget
 
-One line a step, each with its worst case. Their sum is held under one sample
+One line a step, each with its worst case. Their sum is one sample
 at the highest dynamics of 415, on both carriers, at 11 and 12 MSa/s.
 
 | step                            | what is approximate                                             | worst case, samples |
 | ------------------------------- | --------------------------------------------------------------- | ------------------- |
-| the code wrap, a partial's edge | the NCO's phase word, one part in 2^32 of a code period         | under 0.000001      |
-| a place inside a partial        | the rest of the sample it closed on runs at the old rate        | 0.00001, estimated  |
+| the code wrap                   | nothing: it is the sample the code NCO wrapped on               | 0                   |
+| a partial's edge, and inside it | the phase word, and the sample it closed on runs at two rates   | 0.00001, estimated  |
 | the symbol's strobe             | the phase words of the symbol NCO and the converter ahead of it | 0.0000003           |
-| the fraction                    | 1/65536 of a sample                                             | 0.000015            |
+| the whole sample                | the place is cut to the sample it lies in                       | under 1             |
 
 **Nothing builds up.** On the receiver's own two converters, the strobe against
 the center of the samples it was made of moved by at most 0.007 samples over 955
@@ -284,12 +283,12 @@ steps by a 32-bit word of its rate.
 delays. For converters of one stage, as at 415's rates, with `G1` the rate
 converter's in partials and `G2` the demodulator's in its own inputs, it is
 
-`(G1 - 0.5) partials + (G2 - 1) demodulator inputs - 0.5 sample`
+`(G1 - 0.5) partials + (G2 - 1) demodulator inputs`
 
 because each figure counts one input that a place read from a phase word does
-not, a partial's latch is its closing edge, half a partial after its center, and
-the half sample taken off every edge comes off here. It is within 0.4 of a sample
-of the measured mean on both 415 carriers at 11 and 12 MSa/s.
+not, and a partial's latch is its closing edge, half a partial after its center.
+It is within a sample of the measured mean on both 415 carriers at 11 and
+12 MSa/s.
 
 **Its tolerance is 4 samples**, about 0.001 of a symbol, for one symbol against
 the center of the input samples it was made of. A polyphase resampler's
@@ -563,7 +562,7 @@ for (size_t i = 0; i < n; i++)
 The Python face — `doppler.telemetry.Telemetry`, the `dp_tlm` object of the
 jm `telemetry` module (its `_ext` fragment is still hand-owned) — reads the
 same ring as a numpy
-structured array (`dtype: n u8 | value f4 | probe u2 | frac u2`): one
+structured array (`dtype: n u8 | value f4 | probe u2 | flags u2`): one
 `read()` returning everything since the last drain, plus the probe-name map
 (`probe_names`), per-probe `emitted()` and the `dropped` counter. Its
 `_capsule` property exposes the `dp_tlm_t *` that instrumented objects'

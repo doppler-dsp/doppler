@@ -20,6 +20,31 @@ behind the numbers here are
 section numbers, and a cost is a [published benchmark](../benchmarks.md)
 row.*
 
+<a id="designed-and-not-built-yet"></a>
+
+> [!IMPORTANT]
+> **Designed, and not built yet**
+> ([#982](https://github.com/doppler-dsp/doppler/issues/982)). This page states the
+> whole design. These parts of it are not in the code, and each leaves this list
+> with the change that builds it:
+>
+> - **The third-order carrier loop and the rate handed over to it**:
+>     [§1.8](#18-the-dynamics-the-receiver-is-specified-for),
+>     [§4.8](#48-the-carrier-loops-bandwidth), [§4.9](#49-the-carrier-loops-order),
+>     [§4.10](#410-the-tracking-stage)'s settling and lock figures, and
+>     [§4.11](#411-the-hand-over). Today the loop is second order at every
+>     `doppler_rate`, starts from the refine's frequency alone, and settles sooner
+>     than those figures say. A pool does not refuse a steep rate.
+> - **`precompensated`**, and the link without pre-compensation:
+>     [§1.8](#18-the-dynamics-the-receiver-is-specified-for). Today
+>     `Ccsds415Receiver` is the pre-compensated link's.
+> - **The mark, the trial, the refine in place, the longer clock before the first lock,
+>     `handovers`, and the 0.3 s default**:
+>     [§10](#10-the-release-the-lock-flags-decide-gone). Today the receiver coasts
+>     while its flags are down and lets go by `lost_confirm_s`, which `fade_hold_s`
+>     will be the new name of.
+> - **The runs of [§4.15](#415-the-certification-of-the-two-links).**
+
 ______________________________________________________________________
 
 ## 1. The specification
@@ -496,6 +521,8 @@ caller with such an error builds an `AsyncDsssReceiver` and adds it to
 `doppler_uncertainty`, the argument that widens the search. The receiver's own oscillator
 moves the carrier and not the code, so the rate aid is then wrong by that error times
 `chip_rate/fc`. The header says both.
+
+*Designed, and not built yet: [what the code does today](#designed-and-not-built-yet).*
 
 **A caller makes one choice.** `Ccsds415Receiver` and `dp_ccsds_415_rx()` take
 `precompensated`, true by default. It sets `doppler_uncertainty` and
@@ -1485,6 +1512,8 @@ figures it gives, the acquisition bound and the no-slip edge.
 
 ### 4.9 The carrier loop's order
 
+*Designed, and not built yet: [what the code does today](#designed-and-not-built-yet).*
+
 The carrier loop is second or third order, and `create()` picks. There is no
 argument for it.
 
@@ -1966,7 +1995,7 @@ symbol.
     has nothing to work on until the carrier is on its rail. Each loop answers for
     itself: `dp_carrier_nda_settle_time()` at its order and delay, `5.58/bn` updates,
     and the timing loop's 518 symbols. Together about 1,060 symbols at 2.2 GHz and
-    1,080 at 2.8, or 0.36 s. A test holds it against a settling that is measured.
+    1,080 at 2.8, or 0.36 s, at third order ([not built yet](#designed-and-not-built-yet)). A test holds it against a settling that is measured.
     The two-loop receiver reported 778, which is the demodulator's two loops alone. With the loop ahead
     of the despreader its sum was about 1,025 and 1,040, so third order adds some 30 and
     40 symbols, 10 to 15 ms.
@@ -2386,7 +2415,8 @@ The frequency handed over is the tone's at the buffer's end, `f + r(n − 1)`. A
 
 The receiver meets R_env (§1.8), so at the spec point the axis is off. 41 blocks at 2.2 GHz leave 0.0083 of the 0.01 that `P_ho` allows, and 44 at 2.8 GHz 0.0094. The 400 Hz/s rows are the stress the design still answers.
 
-**The rate is handed over with it.** With the axis on, the loop starts at the
+**The rate is handed over with it**
+([not built yet](#designed-and-not-built-yet)). With the axis on, the loop starts at the
 estimate's rate as well as its frequency ([§4.9](#49-the-carrier-loops-order)). The code phase at the
 hand-over is advanced by the refined Doppler's dilation, and that Doppler is the one at
 the *end* of the dwell. On a ramp the mean over the dwell is `R·D/2` lower, so
@@ -2395,8 +2425,10 @@ the phase is corrected by `½·R·D²·chip_rate/fc`: 0.10 chip at 1,697 Hz/s ov
 
 **What the rate axis costs.** The estimator searches in two passes: every rate at a
 quarter of the length, then only the rates that could still win in full. At the
-limits of the link without pre-compensation it covers 729 and 1,085 rates, and
-needed at most 95 and 102 of them in full. It runs inside the call that decides,
+limits of the link without pre-compensation it covers 701 and 1,087 rates
+(`validate_async_dsss_receiver_pullin --refine-scan`). On noise it
+needed at most 95 and 102 of them in full, which is not the most an estimate can take:
+that is "What an estimate may cost", below. It runs inside the call that decides,
 so that call takes as long, once a hand-over, and a caller fed in real time must
 buffer for it.
 
@@ -2606,7 +2638,7 @@ polarity: a silent stretch that drops the symbol lock leaves `polarity` and
 ### 4.14 What the receiver shows of itself
 
 `set_telemetry()` publishes every stage: the search's decision, the refine's
-sums, the two carrier loops, the code loop, the symbol timing, the locks and
+sums, the carrier loop, the code loop, the symbol timing, the locks and
 the release clock. The header lists each probe with its unit and its rate.
 
 **They share one axis, the code epoch**
@@ -2637,6 +2669,8 @@ is one signal's life drawn so, every probe on a figure or listed as not drawn.
 The report's section 2.12 holds the closes to the emitter's truth.
 
 ### 4.15 The certification of the two links
+
+*Designed, and not built yet: [what the code does today](#designed-and-not-built-yet).*
 
 Every cell runs at 11 and 12 MSa/s and at 2.2 and 2.8 GHz, on the shipped stimulus of
 [§1.4](#14-the-stimulus-one-period), with passes from the pass model of [§1.8](#18-the-dynamics-the-receiver-is-specified-for). It is
@@ -3332,6 +3366,8 @@ ______________________________________________________________________
 
 ## 10. The release — the lock flags decide "gone"
 
+*Designed, and built in part: [what the code does today](#designed-and-not-built-yet).*
+
 `AsyncDsssReceiver` carries two de-chattered lock flags, each a `lockdet`
 (`native/inc/doppler/lockdet/lockdet_core.h`: level hysteresis between a
 declare and a drop threshold, time hysteresis of consecutive decisions either
@@ -3444,6 +3480,8 @@ alone can miss it. A refine in place is the same signal and does not count.
 
 #### The coast, the trial and the mark
 
+*Designed, and not built yet: [what the code does today](#designed-and-not-built-yet).*
+
 After the first lock, on a receiver of its own. Five rules, each with one fast test
 that is red without it:
 
@@ -3499,6 +3537,8 @@ costs. Below 4 dB nothing else is claimed.
 flag fails, below.
 
 #### Refining the carrier in place
+
+*Designed, and not built yet: [what the code does today](#designed-and-not-built-yet).*
 
 When a trial has failed and the code flag is up, the carrier goes back to coasting and the
 refine collects again, on the signal the receiver is already despreading. From a

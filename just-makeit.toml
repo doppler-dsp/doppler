@@ -2,7 +2,7 @@ include = ["objects/*.toml", "modules/*.toml"]
 
 [project]
 applied_layout = "mirrored"
-jm_version = "0.144.0"
+jm_version = "0.145.0"
 name = "doppler"
 version = "0.94.0"
 build = "cmake"
@@ -16,6 +16,26 @@ c_prefix = "dp"
 # native/tests/<obj>/test_<obj>_core.c, native/benchmarks/<obj>/... -- so
 # finding an object's test is the same lookup as finding its header.
 layout = "mirrored"
+# umbrella_include (jm#3133, 0.145.0): the public headers doppler/doppler.h
+# includes that no manifest entry names; jm derives the rest. What stays out
+# is named, with its reason, in scripts/check_umbrella.py (#4136).
+umbrella_include = [
+  "ccsds/ccsds_415_frame.h",
+  "ccsds_tm/ccsds_tm.h",
+  "ccsds_tm/ccsds_tm_frame.h",
+  "ccsds_tm/ccsds_tm_rs.h",
+  "dp_crc16.h",
+  "dp_format.h",
+  "dp_hash64.h",
+  "dp_isotime.h",
+  "stream/stream.h",
+  "stream/tlm_sink.h",
+  "wfm/wfm_defaults.h",
+  "wfm/wfm_plan.h",
+  "wfm/wfm_sink.h",
+  "wfm/wfm_time.h",
+  "wfm/wfmgen.h",
+]
 # jm formats what it generates with the repo's OWN pinned tools, run through
 # uv so the binary is the one in uv.lock (gh-265, gh-745, gh-746): its render
 # and the committed bytes agree, locally and in CI. jm appends

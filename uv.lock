@@ -841,7 +841,7 @@ dev = [
     { name = "diff-cover", marker = "python_full_version >= '3.10'", specifier = "==10.6.0" },
     { name = "doppler-dsp", extras = ["specan-web"] },
     { name = "jsonschema", specifier = ">=4.18" },
-    { name = "just-makeit", specifier = "==0.144.0" },
+    { name = "just-makeit", specifier = "==0.145.0" },
     { name = "matplotlib", marker = "python_full_version == '3.9.*'", specifier = "<3.10" },
     { name = "matplotlib", marker = "python_full_version >= '3.10'", specifier = ">=3.10.9" },
     { name = "mdformat", marker = "python_full_version >= '3.10'", specifier = "==1.0.0" },
@@ -1392,16 +1392,26 @@ wheels = [
 ]
 
 [[package]]
+name = "just-buildit"
+version = "0.9.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a7/05/5892d4eef3737518546eed830dab64d3c133b87bc46eb43b9258b47cdaff/just_buildit-0.9.1.tar.gz", hash = "sha256:2ee60bb2666ffe875eedf64949bc54fc8911d38cbf4d02be7149754397bd63bb", size = 335420, upload-time = "2026-12-26T02:31:55.627Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c7/77/d8ecb95f44f89dc3dc5768d0f198286b51b7ad33ba6ecc7bcfa77346c823/just_buildit-0.9.1-py3-none-any.whl", hash = "sha256:59fd89f0c068a44d9421dd77fdce97b68afa3d0995e0827f7a785f5f6e134bcf", size = 48234, upload-time = "2026-12-26T02:31:54.489Z" },
+]
+
+[[package]]
 name = "just-makeit"
-version = "0.144.0"
+version = "0.145.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "just-buildit", marker = "sys_platform == 'win32'" },
     { name = "packaging" },
     { name = "tomli", marker = "python_full_version < '3.11'" },
     { name = "tomlkit" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/79/a3/ba3cc35a1fb6b272ad173114a4eb86df58bc4e135f060248f406a6ae66ed/just_makeit-0.144.0-py3-none-any.whl", hash = "sha256:d0901c1bbbfa966f5a49395756a300c5d5dc63a2359aadacc699df004b8288a1", size = 2528756, upload-time = "2026-12-25T22:25:06.292Z" },
+    { url = "https://files.pythonhosted.org/packages/7d/f7/6e37af0f2beaa8dc05e8905a7f9ae014e931eea431f077c070ca056563a5/just_makeit-0.145.0-py3-none-any.whl", hash = "sha256:0f0a201e03263e8cff767aaa936beb0b577588ff227463e6185d42c39d427488", size = 2533836, upload-time = "2026-12-26T06:18:39.837Z" },
 ]
 
 [[package]]

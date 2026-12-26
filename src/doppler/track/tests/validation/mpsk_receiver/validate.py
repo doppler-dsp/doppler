@@ -96,6 +96,7 @@ from doppler.ber import (
 )
 from doppler.mpsk import mpsk_map
 from doppler.snr import snr_m2m4_db
+from doppler.telemetry import Telemetry
 from doppler.tests._repo import build_dir, exe, repo_root
 from doppler.tests._validation_common import (
     Report,
@@ -1535,6 +1536,16 @@ def characterise(R, write):
     counts = {k: len(v) for k, v in cap.probes.items()}
     nprobe = len(counts)
     nrec = sorted(set(counts.values()))
+
+    # The probes a receiver registers with its carrier loop on, and off.
+    names = {}
+    for bn in (0.01, 0.0):
+        tlm = Telemetry()
+        MpskReceiver(
+            m=2, sps=SPS, bn_carrier=bn, bn_timing=0.01
+        ).set_telemetry(tlm, "rx", 1)
+        names[bn] = set(tlm.probe_names)
+    d["off_probes"] = (names[0.01], names[0.0])
     d["life"] = {
         "state_bytes": len(blob),
         "resumed": resumed,
@@ -1586,6 +1597,14 @@ def characterise(R, write):
         "carrier loop, `rx.sync.*` for timing, `rx.agc.*` for the level — "
         "so the composition is observable per constituent and not only at "
         "its output."
+    )
+    R.md()
+    gone = ", ".join(f"`{n}`" for n in sorted(names[0.01] - names[0.0]))
+    R.md(
+        f"**With the carrier loop off (`bn_carrier = 0`)** {len(names[0.0])} "
+        f"probes are registered: {gone} are absent, since a loop that is "
+        "off has no frequency to report and a 0 there would read as no "
+        "carrier offset."
     )
     R.md()
 
@@ -2940,6 +2959,12 @@ def limits(R, d):
         f"and the attach succeeds WHOLE: every probe carries the same "
         f"record count ({li['nrec']}), emitted once per symbol and thinned "
         f"by `decim` alone",
+    )
+    on, off = d["off_probes"]
+    R.limit(
+        on - off == {"rx.car.freq", "rx.car.nco"} and off < on,
+        "with `bn_carrier = 0` the carrier loop's two frequency probes, and "
+        f"no others, are absent: {len(off)} of {len(on)}",
     )
 
 

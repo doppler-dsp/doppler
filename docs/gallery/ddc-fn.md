@@ -191,4 +191,4 @@ pip install "doppler-dsp[examples]"   # matplotlib + scipy, once
 python -m doppler.examples.ddc_fn_demo
 ```
 
-Source: [`src/doppler/examples/ddc_fn_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/examples/ddc_fn_demo.py)
+Source: [`src/doppler/examples/ddc_fn_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/examples/ddc_fn_demo.py)

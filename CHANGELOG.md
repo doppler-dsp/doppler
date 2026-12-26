@@ -13,6 +13,270 @@ ______________________________________________________________________
 
 ## [Unreleased]
 
+## [0.94.0] - 2026-12-26
+
+### Breaking
+
+- **The seven `BER_*` limits in `ber/ber_core.h` are `DP_BER_*`.** Same
+    values, for example `BER_TARGET_ERRORS` is `DP_BER_TARGET_ERRORS`
+    ([#4099](https://github.com/doppler-dsp/doppler/issues/4099)).
+
+- **Every public C name starts with `dp_` or `DP_`.** Macros, types, enum
+    values and inline functions are renamed: `CF32` is `DP_CF32`, for example.
+    `syncword_hit_t` is `dp_syncword_result_t`, and `DECLARE_DP_BUFFER` is
+    `DP_DECLARE_BUFFER`.
+    The Python API is unchanged.
+    [Moving to the prefixed C names](docs/guide/c-names.md) changes a program
+    with one script, and [`scripts/prefix-names.txt`](scripts/prefix-names.txt)
+    is the whole table
+    ([#4099](https://github.com/doppler-dsp/doppler/issues/4099)).
+
+- **States saved from `Dll` or `CarrierNda` by an earlier version are
+    refused.** The same goes for what holds one: `Despreader`,
+    `DsssReceiver`, the async DSSS receivers and `AsyncDsssPool`. The carrier
+    loop's state now has the point it returns to after a dropout, and the code
+    loop's where its code periods ended. Save the state again with this version
+    ([#4098](https://github.com/doppler-dsp/doppler/issues/4098)).
+
+- **A `Plan` saved by 0.93.0 is rebuilt from its spec on first load**, once,
+    instead of loading fast: its fingerprint covers the renamed C sources
+    ([#4099](https://github.com/doppler-dsp/doppler/issues/4099)).
+
+- **The 11 `*_private.h` headers are no longer installed.** They hold an
+    object's internals, no public header includes one, and the shared library
+    exports nothing they declare
+    ([#4099](https://github.com/doppler-dsp/doppler/issues/4099)).
+
+- **`dp_async_dsss_receiver_settle_rule()` is `dp_ratesync_settle_rule()`.**
+    Same arguments, same answer: it is the timing loop's rule, so it lives
+    with that loop, and any owner of one can ask it when its rate has settled
+    (`dp_ratesync_loop_configure_settle()`, `dp_ratesync_loop_settle()`).
+    State blobs of `RateSync`, `MpskReceiver` and the async DSSS receivers
+    have a new version, so one saved before is refused, and so is one of an
+    `AsyncDsssPool`, which holds its receivers' blobs. Python is otherwise
+    unchanged
+    ([#4098](https://github.com/doppler-dsp/doppler/issues/4098)).
+
+### Added
+
+- **One call measures an error rate, or says why it cannot.**
+    `BerMeter.measure(rx)` finds where the received symbols sit in what was
+    sent, scores the rest and returns the rates with their intervals. With
+    `esn0_db` it gives the dB lost against theory too, and `BerMeter.verdict`
+    is the first reason not to believe the result. The parts behind it,
+    `ber_lock_window` and `detection.det_rate_interval` among them, are bound
+    as well. See [Measuring an Error Rate](docs/guide/error-rates.md)
+    ([#4110](https://github.com/doppler-dsp/doppler/issues/4110)).
+
+- **`CarrierNda` can be held through a dropout.** Mark it with `hold_here()`
+    while it is on its signal, and `set_coast(True)` returns to that frequency
+    and keeps the present phase until `set_coast(False)`, in Python and in C. `AsyncDsssReceiver` already does this itself
+    ([guide](docs/guide/tracking-loops.md),
+    [#4098](https://github.com/doppler-dsp/doppler/issues/4098)).
+
+- **`det_threshold_f_dof(pfa, d1, d2)`** gives the threshold for a power over a
+    noise floor estimated from other cells, for any two degrees of freedom.
+    `det_threshold_f(pfa, n)` is the same function at equal ones
+    ([the guide](docs/guide/detection.md)).
+
+- **Size a lock from its own numbers.** `lock_interval` on `Dll`, `CarrierNda`
+    and `RateSync` is the samples between two lock decisions, which
+    [`LockCombine`](docs/guide/lock-detection.md) asks for.
+    `detection.det_ratio_lock_len()` gives the shortest block that detects a
+    signal and whose threshold stays under a level you name, so a strong
+    signal a few degrees off still locks
+    ([#4098](https://github.com/doppler-dsp/doppler/issues/4098)).
+
+- **`PolynomialPhaseEstimator.spectrum()` gives the spectrum an estimate reads
+    its peak from**, in dB over its mean, ready to draw with the threshold on
+    it. In C, `dp_dll_get_code_wraps()` says where the code period ended in the
+    samples of the last call, and `dp_correlator_dwell_fill()` how much of the
+    search's present dwell is in ([guide](docs/guide/dsss-receivers.md),
+    [#4098](https://github.com/doppler-dsp/doppler/issues/4098)).
+
+- **The payload-BER trial also finds its frames, as a receiver would.**
+    `dp_s415_find_frame()` searches the decisions for the 166 bits known
+    beforehand, reads the length and checks the FECF. `FrameMeter` counts the
+    outcomes, and the truth only judges the place. The error-rate guide shows
+    the same method in Python
+    ([#3978](https://github.com/doppler-dsp/doppler/issues/3978)).
+
+- **`PolynomialPhaseEstimator.performance()` says how long a segment you
+    need.** Give it a length, an SNR and a chirp rate: it returns how often the
+    estimate is wrong or refused, at most, and how close it is when right. In C
+    it is `dp_ppe_performance()`, `dp_ppe_performance_design()` and
+    `dp_ppe_meets()`. The async receiver sizes its hand-over with it
+    ([guide](docs/guide/dsss-receivers.md),
+    [#4098](https://github.com/doppler-dsp/doppler/issues/4098)).
+
+- **An example of stopping a stream cleanly, in Python and C.**
+    `stream_clean_stop_demo` ends a sender and two blocked receivers on Ctrl+C
+    and checks that no frame is missing from the end. It is shown whole in
+    [Stopping a Run](https://doppler-dsp.github.io/doppler/guide/interrupt/).
+
+- **`SyncFinder.find()` takes a `span`, for a marker that repeats.** An
+    alternating run ahead of a start word is within tolerance before its true
+    offset, and the search stopped there. With a span it returns the offset
+    with the fewest errors. In C it is the new `dp_syncword_find_span()`;
+    `dp_syncword_find()` is unchanged
+    ([#3978](https://github.com/doppler-dsp/doppler/issues/3978)).
+
+### Changed
+
+- **The benchmarks page says where a file row wrote its file.** Each
+    benchmark that writes a file has two rows now, *in memory* and *on
+    disk*. The history of the old rows is split where the releases moved from
+    the one to the other, at v0.90.0. The page also lists the functions whose
+    speed is about half or more the system's math library
+    ([#4129](https://github.com/doppler-dsp/doppler/issues/4129)).
+
+- **Benchmarks is a top-level entry in the docs menu**, no longer under
+    Internals. The page also says which part of its measurement line is the
+    container's (the compiler) and which is the machine's (the kernel).
+
+- **`BerMeter.score(rx)` scores to the end of `rx`.** With `hi` left out it
+    counted nothing. `hi=0` is still an empty window
+    ([#4110](https://github.com/doppler-dsp/doppler/issues/4110)).
+
+- **The C examples share one set of checks.** Twelve of them each defined a
+    `CHECK` macro; they use `DP_REQUIRE` and its new forms from
+    `native/tests/dp_test.h` now, and `make lint` refuses a new copy. An
+    example that needs four or more doppler headers includes
+    `doppler/doppler.h`
+    ([#4136](https://github.com/doppler-dsp/doppler/issues/4136)).
+
+- **An issue's tier is a label on the issue** (#3600). `docs/dev/issues.md` says
+    what the six tiers mean and links to the live list of each. The tier file,
+    `make issues`, `make issues-check` and the daily *Issue tiers* job are gone.
+
+- **just-makeit pin 0.142.0 → 0.144.0.** A class's docstring now carries the
+    prose of its C header, so `help(MatchedRateConverter)` says what the object
+    does and where its input must stay, not only its parameters. The type stub
+    of `LockCombine` marks its optional flags `= None`, as the constructor
+    always took them.
+
+- **`Ccsds415Receiver`'s 1 dB from the BPSK bound is on data symbols**, in an
+    11 or 12 MSa/s capture. The published loss counted the 275 symbols that
+    open each 1,000-symbol frame, which carry the code alone and read close to
+    the bound. On data symbols it is 0.76 to 0.87 dB, 0.93 dB at most at 99%
+    confidence, from 4 to 7 dB Es/N0. The receiver has not changed and takes
+    every rate it took before; 10 MSa/s is no longer a certified rate.
+    `validate_async_dsss_receiver_ber` counts `--errors` on data symbols and
+    prints a `# split` row a kind
+    ([#4141](https://github.com/doppler-dsp/doppler/issues/4141)).
+
+- **The async DSSS receiver's design page has a block diagram.** It shows the
+    search, the refine, the two tracking stages, the lock flags on the parts
+    that make them, and what a dropout does.
+
+- **Examples and guides use a doppler result as it is returned.** They wrapped
+    typed arrays in `np.asarray(x, dtype)` or `.astype(dtype)` that changed
+    nothing. Three gallery blocks also gain the import they lacked: pasted on
+    their own they raised `NameError`
+    ([#4116](https://github.com/doppler-dsp/doppler/issues/4116)).
+
+### Fixed
+
+- **`add`, `sub` and `mul` in `doppler.arith` (`_q15` and `_q8`) return the
+    shorter input's length.** A longer first array used to bring back elements
+    nobody computed: lengths 8 and 3 returned 8 values, 5 of them
+    uninitialized
+    ([#3749](https://github.com/doppler-dsp/doppler/issues/3749)).
+
+- **`BerMeter.align()` delivers the false-alarm rate it is asked for, at any
+    `lag_span`.** Its threshold took the noise floor as known, when it is
+    measured on the other lags: a BPSK search asked for 1e-6 gave 2.7e-4 over
+    ±16 lags and 2.2e-6 over the default ±200. A narrow search now needs a
+    longer marker: for 99 in 100 BPSK records at 4 dB, 171 symbols at ±16
+    and 1443 at ±7
+    ([#3568](https://github.com/doppler-dsp/doppler/issues/3568)).
+
+- **No error-rate interval reaches above one.** `BerMeter` and `FrameMeter`
+    gave an upper limit above 1 on a few trials with errors, and an infinite
+    one on no trials at all
+    ([#4120](https://github.com/doppler-dsp/doppler/issues/4120)).
+
+- **A saved `BerMeter` goes on scoring, and only against its own truth.** Its
+    state blob carries the alignment and the last verdict now, not only the
+    counts: give the restored meter the same symbols with `set_truth()`.
+    After installing a different truth, on any meter, call `align()` or
+    `measure()` before `score()`. It used to score at the old lag; it counts
+    nothing now, and `align_refusal` reads `"wrong_truth"`
+    ([#4110](https://github.com/doppler-dsp/doppler/issues/4110)).
+
+- **`BerMeter` no longer calls a good receiver wrong when its output runs past
+    the last known symbol.** The EVM and the blind Es/N0 were read over the
+    noise there too, and a long enough tail gave `"snr_off"`. They now cover
+    the symbols the error rate does, and so do `lo` and `hi`
+    ([#4110](https://github.com/doppler-dsp/doppler/issues/4110)).
+
+- **No test picks its alignment by the fewest errors any more.** Eleven loops
+    in tests and characterizations tried a range of lags and kept the best one,
+    which always gives an answer, right or wrong. They detect the lag with
+    `BerMeter` or `dp_ber_test.h` now and fail when it is not there, and
+    `make lint` refuses a new loop of that kind
+    ([#4051](https://github.com/doppler-dsp/doppler/issues/4051)).
+
+- **The header states the carrier lock's declare count as it is: 3 decisions
+    in a row at the 415.1-B-1 floor, not 2.** An application that worked its
+    lock time out from the text got two thirds of it: 32.5 ms at 2.2 GHz, not
+    21.6. No behavior changes
+    ([#4113](https://github.com/doppler-dsp/doppler/issues/4113)).
+
+- **`AsyncDsssReceiver` times its code lock's checks correctly.** It took them
+    to come more often than they do, 5.25 ms apart for 7.33 at 2.2 GHz. The
+    CCSDS 415.1 receivers do not change: the same threshold, 3 checks to
+    declare, 6 to drop. At 2,700 symbols a second and 4 dB a lost code shows
+    after 5 misses, not 6, about 43 ms for 51, and the false drops expected in
+    600 s go from 4.4e-6 to 2.2e-4, inside their share of 2.5e-4 (computed, not
+    counted). `lock_interval` on `Dll`, `CarrierNda` and `RateSync` says how
+    often a lock decides
+    ([#4098](https://github.com/doppler-dsp/doppler/issues/4098)).
+
+- **The receiver harness confirms a frame's sync word where the frame is due.**
+    It used to search 25 lags with the record's detector, whose gate did not
+    deliver its stated rate, and reported that a Barker-13 word misses 0.836 of
+    frames. Tested at its known place and polarity, with the errors allowed
+    taken from `dp_syncword.h`, it misses 0.0091 (0.0033 to 0.0223), against
+    0.0148 computed from the bit error rate
+    ([#3568](https://github.com/doppler-dsp/doppler/issues/3568)).
+
+- **A test scene's carrier truth now follows the channel's own position.**
+    Over 60 s of a pass at 2.8 GHz it had drifted 33 cycles from the signal;
+    it now stays within 4.0e-4. The satellite-pass model is shared
+    (`native/tests/dp_pass_test.h`) and turns the Earth. Test code only.
+
+- **The payload-BER trial detects each frame's lag, or refuses the frame.**
+    `validate_payload_ber_trial` took the best of 40,000 lags at lock and the
+    best of nine a frame, which gives an answer whether it is right or not.
+    It now detects the lag through `dp_ber_test.h`. A frame with no lag of
+    its own or its neighbors' is read where the finder places it, and one
+    the finder cannot place either is lost
+    ([#3978](https://github.com/doppler-dsp/doppler/issues/3978)).
+
+- **Closing a stream socket while another thread is using it no longer
+    crashes.** `close()` (C: `dp_*_destroy()`) returns without waiting for
+    the call. A blocked receive ends within about 100 ms, with
+    `RuntimeError` in Python and `DP_ERR_CLOSED` in C; a send runs to its
+    end. A C thread that calls repeatedly takes a hold with the new
+    `dp_ctx_retain()` / `dp_ctx_release()`. See the
+    [streaming guide](docs/guide/streaming.md#closing-a-socket-from-another-thread)
+    ([#2063](https://github.com/doppler-dsp/doppler/issues/2063)).
+
+- **A refused send no longer leaves its timestamp for the next one.** After
+    `send(..., timestamp_ns=t)` was refused, for a wrong dtype, an empty
+    frame or one too large, the next send went out stamped `t`. In C the
+    same held for `dp_ctx_set_timestamp_ns()` before an empty or too large
+    frame ([#2063](https://github.com/doppler-dsp/doppler/issues/2063)).
+
+- **Ctrl+C on Windows asks a C program to stop instead of ending it.** A
+    program that armed only `dp_interrupt_on_signal(SIGINT)` was killed, and
+    `wfmgen` was one of them: its capture was left with a header that said it
+    held no data. A handler installed with `signal()` before the call,
+    Python's included, still hears the event; one registered directly with
+    `SetConsoleCtrlHandler()` before it does not
+    ([#4132](https://github.com/doppler-dsp/doppler/issues/4132)).
+
 ## [0.93.0] - 2026-12-25
 
 ### Breaking
@@ -21920,4 +22184,5 @@ ______________________________________________________________________
 [0.91.1]: https://github.com/doppler-dsp/doppler/compare/v0.91.0...v0.91.1
 [0.92.0]: https://github.com/doppler-dsp/doppler/compare/v0.91.1...v0.92.0
 [0.93.0]: https://github.com/doppler-dsp/doppler/compare/v0.92.0...v0.93.0
-[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.93.0...HEAD
+[0.94.0]: https://github.com/doppler-dsp/doppler/compare/v0.93.0...v0.94.0
+[unreleased]: https://github.com/doppler-dsp/doppler/compare/v0.94.0...HEAD

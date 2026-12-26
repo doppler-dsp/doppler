@@ -188,7 +188,7 @@ receiver's hand-over uses both: the threshold for its check, and the count for
 the chance that noise somewhere else outreads the signal.
 
 **What it delivers** is measured in
-[section 2.9 of the report](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/estimation/tests/validation/ppe/results.md),
+[section 2.9 of the report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/estimation/tests/validation/ppe/results.md),
 by `native/validation/ppe_noise_threshold.c`, at a `pfa` of 10⁻³:
 
 - Gaussian noise at 3,352 and 4,692 samples: within 10% of `pfa`.

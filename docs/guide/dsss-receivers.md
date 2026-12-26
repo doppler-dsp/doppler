@@ -15,7 +15,7 @@ code phase and Doppler in the first place are the searches of
 `BurstCapture`.
 
 Source:
-[`src/doppler/dsss/__init__.py`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/dsss/__init__.py)
+[`src/doppler/dsss/__init__.py`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/__init__.py)
 
 ## `PolynomialPhaseEstimator` — feedforward frequency + chirp-rate estimator
 
@@ -372,7 +372,7 @@ again. And noise passes it now and then: that detection is tracked until both
 lock flags have been down for `lost_confirm_s`. That is 0 by default, which
 never lets go, so set it. How long the dwell is, how often a false detection
 happens and how often one gets through are measured in
-[section 2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone). With
+[section 2.4 of the validation report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md#24-false-detections-noise-alone). With
 `refine=False` nothing confirms a detection: every one is tracked, until the
 release rule lets go of it.
 
@@ -628,7 +628,7 @@ capture. At another rate it is not measured. So at the 4 dB floor, in such a
 capture, expect no more errors in your data than ideal BPSK makes at 3 dB. The
 code-only symbols that open a frame do better, and are not in the figure. That says nothing about how soon the receiver locks. The
 measurement is in its
-[validation report](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md).
+[validation report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/dsss/tests/validation/async_dsss_receiver/results.md).
 
 ```python
 import numpy as np

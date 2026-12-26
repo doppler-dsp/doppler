@@ -22,10 +22,10 @@ release does not hold them. Put them in a folder of their own:
 
 ```sh
 mkdir -p doppler-rename
-curl -fsSL https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.93.0.tar.gz \
+curl -fsSL https://github.com/doppler-dsp/doppler/archive/refs/tags/v0.94.0.tar.gz \
   | tar -xz --strip-components=2 -C doppler-rename \
-    doppler-0.93.0/scripts/rename_prefix.py \
-    doppler-0.93.0/scripts/prefix-names.txt
+    doppler-0.94.0/scripts/rename_prefix.py \
+    doppler-0.94.0/scripts/prefix-names.txt
 ```
 
 <!-- doc-version:end -->

@@ -95,11 +95,11 @@ broker on port 4222 ([run one](../install/broker.md)).
 Other cases:
 
 - **A program that only receives** quits when it is interrupted:
-    [`receiver.py`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/examples/receiver.py),
-    [`receiver.c`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/native/examples/receiver.c).
+    [`receiver.py`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/examples/receiver.py),
+    [`receiver.c`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/native/examples/receiver.c).
 - **A work queue** (PUSH/PULL) gives the ending to one worker, not to all:
-    [`work_queue_shutdown_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/examples/work_queue_shutdown_demo.py).
+    [`work_queue_shutdown_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/examples/work_queue_shutdown_demo.py).
 - **A running `wfmgen`** stops on Ctrl+C and drains by itself:
-    [`graceful_shutdown_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/examples/graceful_shutdown_demo.py).
+    [`graceful_shutdown_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/examples/graceful_shutdown_demo.py).
 - **Closing one socket** from another thread, and nothing else:
     [Closing a socket from another thread](streaming.md#closing-a-socket-from-another-thread).

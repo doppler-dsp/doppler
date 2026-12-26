@@ -22,7 +22,6 @@
  * See docs/design/io-termination.md for the wider contract.
  */
 
-#include "doppler/wfm/wfmgen.h"
 #include <doppler/doppler.h>
 
 #include <stdio.h>

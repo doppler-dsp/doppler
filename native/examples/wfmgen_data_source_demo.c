@@ -24,7 +24,6 @@
  *
  *     ./build/native/examples/wfmgen_data_source_demo
  */
-#include "doppler/dp_crc16.h"
 #include <doppler/doppler.h>
 #include <stdio.h>
 #include <stdlib.h>

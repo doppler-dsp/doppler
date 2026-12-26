@@ -48,8 +48,6 @@
  *   ./build/native/examples/ccsds_link_demo
  */
 
-#include <doppler/ccsds_tm/ccsds_tm.h>
-#include <doppler/ccsds_tm/ccsds_tm_frame.h>
 #include <doppler/doppler.h>
 
 #include <stdint.h>

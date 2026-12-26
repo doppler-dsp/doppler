@@ -64,7 +64,6 @@
  */
 #include "dp_test.h" /* from native/tests: copy it with dp_tmpdir_test.h */
 #include <doppler/doppler.h>
-#include <doppler/wfm/wfm_core.h>
 #include <math.h>
 #include <stdbool.h>
 #include <stdint.h>

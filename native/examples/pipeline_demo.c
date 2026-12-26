@@ -22,7 +22,6 @@
 #define _DEFAULT_SOURCE
 
 #include <doppler/doppler.h>
-#include <doppler/stream/stream.h>
 
 #include <math.h>
 #include <stdio.h>

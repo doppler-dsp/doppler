@@ -399,6 +399,15 @@ repos:
         pass_filenames: false
         types_or: [c]
 
+      # doppler/doppler.h reaches every public header or the gate names why
+      # not, and an example with four or more includes takes it (#4136).
+      - id: umbrella
+        name: the umbrella header reaches every public header
+        entry: make -s lint-umbrella
+        language: system
+        pass_filenames: false
+        types_or: [c]
+
       # doxygen-check's coverage pass skips a header with no @file block
       # without saying so. Fires on any C change: a new header lands anywhere.
       - id: header-file-blocks

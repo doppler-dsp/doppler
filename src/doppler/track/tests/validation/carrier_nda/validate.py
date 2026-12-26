@@ -70,6 +70,9 @@ ROOT = repo_root(__file__)
 #: The composed loop at the CCSDS 415.1 point, an update a code period: its
 #: update takes a noise power and an arm sum, which no binding passes.
 FADE = exe(build_dir(__file__) / "native/validation/validate_carrier_nda_fade")
+DETECTORS = exe(
+    build_dir(__file__) / "native/validation/validate_carrier_nda_detectors"
+)
 
 #: The shipped geometry, and the one every table defaults to: 8 samples per
 #: symbol with `n = 4`, i.e. a **2-sample** moving-average arm. Both the arm
@@ -902,6 +905,7 @@ class Data:
     interval: tuple[float, float, int] = (0.0, 0.0, 0)
     hold: dict = field(default_factory=dict)
     fade: dict = field(default_factory=dict)
+    detectors: dict = field(default_factory=dict)
 
 
 def characterise() -> Data:
@@ -2013,6 +2017,7 @@ def characterise() -> Data:
     )
     R.md()
     third_order(d)
+    detectors(d)
     return d
 
 
@@ -2206,6 +2211,71 @@ def third_order(d: Data) -> None:
         "where the loop as it is learns a wrong rate; one of 50 Hz/s of the "
         "same sign is where a rate held without limit never lets it pull in. "
         f"Where the hold stops paying is {R.ref('hold_turns_on_same_sign')}."
+    )
+    R.md()
+
+
+def detectors(d: Data) -> None:
+    """§2.17: the detectors a loop could use, from the C harness."""
+    b = d.detectors = harness_blocks(
+        DETECTORS, "carrier_nda", ROOT, ("--check", "--emit")
+    )
+    R.md("### 2.17 The slope through a fade, and other detectors")
+    R.md()
+    R.md(
+        "`native/validation/carrier_nda_detectors.c`. The slope is the "
+        "loop's gain. A fade lowers it at once, the unit form's average "
+        "brings part of it back, and the signal's return raises it until the "
+        "average has followed. SNR is the arm's."
+    )
+    R.md()
+    R.table(
+        ["`M`", "form", "SNR", "fade", "begins", "settled", "ends"],
+        [
+            [
+                f"{r['m']:.0f}",
+                str(r["form"]),
+                f"{r['snr_db']:.0f} dB",
+                f"{r['drop_db']:.0f} dB",
+                f"{r['at_drop']:.2f}",
+                f"{r['settled']:.2f}",
+                f"{r['at_return']:.2f}",
+            ]
+            for r in b["swing"]
+            if r["drop_db"] in (0, 3, 6)
+        ],
+    )
+    R.md(
+        "Seven detectors, each with a slope of 1 on a clean signal. `/k` is "
+        "divided by its own slope at the measured SNR, `dd` is "
+        "decision-directed. Loss is the noise over the slope, against "
+        "1/(2 SNR); jitter is the third-order loop's at `bn*t` 0.01."
+    )
+    R.md()
+    rms = {(r["m"], r["snr_db"], r["form"]): r for r in b["jitter"]}
+    R.table(
+        ["`M`", "SNR", "form", "slope", "loss, dB", "jitter", "slips"],
+        [
+            [
+                f"{r['m']:.0f}",
+                f"{r['snr_db']:.0f} dB",
+                str(r["form"]),
+                f"{r['settled']:.2f}",
+                f"{r['loss_db']:.1f}",
+                f"{j['rms_deg']:.1f}°",
+                f"{j['slips']:.0f}",
+            ]
+            for r in b["slope"]
+            if r["drop_db"] == 0
+            and (r["m"], r["snr_db"]) in ((2, 3), (4, 10), (8, 16))
+            for j in (rms[r["m"], r["snr_db"], r["form"]],)
+        ],
+    )
+    R.md(
+        "The locks each keeps through a fade, and the offsets each pulls in "
+        "from, take more draws than a report runs: `make validate-c` prints "
+        'them, and `docs/design/carrier-nda.md` quotes them under "Which '
+        'detector".'
     )
     R.md()
 
@@ -2954,6 +3024,20 @@ def limits(d: Data) -> None:
         f"the unit form's slope is {at['at_drop']:.2f} at Es/N0 4 dB, over "
         f"three times the third order's floor of {at['floor']:.2f}, and "
         f"{down['at_drop']:.2f}, under it, at an 8 dB drop",
+    )
+    unit = {
+        r["drop_db"]: r
+        for r in d.detectors["swing"]
+        if r["form"] == "unit" and r["m"] == 2
+    }
+    R.limit(
+        unit[3]["at_drop"] > 0.4
+        and unit[3]["at_return"] < 2.0
+        and unit[6]["at_drop"] < 0.4,
+        "a fade of 3 dB from an arm SNR of 3 dB keeps the unit form's slope "
+        f"from {unit[3]['at_drop']:.2f} to {unit[3]['at_return']:.2f}, inside "
+        "the 0.4 to 2 the third-order filter is proved stable over; one of "
+        f"6 dB, at {unit[6]['at_drop']:.2f}, leaves it",
     )
 
 

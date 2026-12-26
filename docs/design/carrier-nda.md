@@ -214,3 +214,139 @@ on a ramp, the code drifts by `½·R·(chip rate / carrier)·T²` chips, and at 
 415 numbers half a second is enough to lose it. The loop reports its coasted
 frequency on every `hold()`. The embedder must pass it on each period, not
 only on an update.
+
+## 10. Stability: analysis and design
+
+Everything here is about the third order. The second-order loop has no lower
+gain edge, and its margins are in
+[loop-filter.md §12](loop-filter.md#12-the-domain-the-stability-bound-and-the-gain-a-loop-may-have).
+
+### 10.1 The loop, and its delay
+
+The loop is the detector, the filter and the NCO. The filter answers for its
+own margins (`StateFilter.margins(delay)`); the detector's part is its slope,
+which is the loop's gain, and its delay.
+
+**The delay is the embedder's to measure.** An arm averaged over one update,
+with the control spread over the next, is a delay of exactly 0.5. A window that
+ends early, or an update made after the window closed, adds to that. With the
+loop frozen and the carrier a known offset off, the phase of each arm sum says
+when the arm's middle was, and so gives the delay of every update.
+
+### 10.2 The gain's whole range
+
+The unit form's slope is not one number. Its average lags, so a fade lowers the
+slope at once, the average then brings part of it back, and the signal's return
+raises it above 1 until the average has followed. At an arm SNR of 3 dB:
+
+| fade, dB | as it begins | once settled | as it ends |
+| -------- | ------------ | ------------ | ---------- |
+| 0        | 0.98         | 0.98         | 0.98       |
+| 1        | 0.78         | 0.91         | 1.15       |
+| 2        | 0.62         | 0.83         | 1.31       |
+| 3        | 0.49         | 0.74         | 1.48       |
+| 4        | 0.39         | 0.66         | 1.64       |
+| 6        | 0.25         | 0.50         | 1.95       |
+| 8        | 0.16         | 0.36         | 2.21       |
+
+At `bn*t` of 0.01 or less the filter is proved stable with its gain anywhere
+from 0.40 to 2 and its delay anywhere to 3 updates, both changing at every
+update in any way
+([loop-filter.md §12.2](loop-filter.md#122-a-gain-and-a-delay-that-change)). So
+**fades of 3 dB may come and go at any pace**, with the delay moving too, and the
+mean loop stays stable. The proof takes the slope for the gain: the noise about
+that slope is what the jitter and the slips measure.
+
+The error itself is bounded. The unit form never divides by less than the
+update's own power over 13.8 (`DP_CARRIER_NDA_DEN_STEP`), so one strong sample
+after a fade cannot throw the loop.
+
+At `M` of 4 and 8 the limiter has no average, so its slope follows the signal
+and never passes 1. It starts lower, at 0.66, and is still over 0.40
+after a fade of 3 dB from an arm SNR of 10 dB at `M` = 4 and of 16 dB at `M` = 8.
+
+**The limiter at `M` = 2 has less room.** It is `CarrierNda`'s default form. At an
+arm SNR of 3 dB it starts at 0.57, and a fade of 3 dB takes it to 0.37. That is
+under the 0.40 above, but its slope never passes 1, and with the gain held under
+1.2 the range is proved from 0.364. So 3 dB is all it has at that SNR: 4 dB takes
+it to 0.31, out of the proved range though still over the edge of a gain that
+stands still.
+
+### 10.3 Deeper fades, and the coast
+
+A deeper fade takes the slope out of the proved range, and past 6 dB under the
+still edge of 0.25. The loop needs time to run away, and the coast ends it
+first. What the coast then does for stability is not its length but its start:
+**it begins from the mark, not from where the loop is.** Whatever the loop did
+between the signal's fall and the flag's is dropped, as the frequency and the
+rate return to the mark's line. An embedder marks only while locked, so no
+coast hands its error to the next, and its rules need no least tracking time
+between two coasts.
+
+Without that rule the tracking between two coasts would have to be long enough
+to win back what a coast loses. At `bn*t` 0.01 a coast of 10 loop times (`1/bn`)
+would need up to 25 loop times of tracking at a gain of 0.5 or more, and up to
+10.5 at 0.8 or more.
+
+**A coast that a refinement ends is a new start.** The loop is seeded, and
+nothing of the cycle before it is left.
+
+**Coasting and holding are open loops.** The error grows in both, as it must with
+no detector. The held rate's return ([§6](#6-coming-back)) is a second-order
+loop, stable at every gain down to zero, and lasts at most `5/bn` updates.
+
+**The two rates are not in the loop.** The averaged rate and the rate a hold
+returns with are read by a coast and by a return, and neither feeds the
+detector while the loop tracks. The average is a stable first-order one, so it
+adds nothing that could run away.
+
+### 10.4 Which detector
+
+A detector with a steeper slope at low SNR looks like the answer to the lower
+edge. `native/validation/carrier_nda_detectors.c` compares seven, each with a
+slope of 1 on a clean signal. At `M` = 2, an arm SNR of 3 dB and `bn*t` 0.01,
+*kept* is how many of 200 draws were on the same lock point after a fade that
+lasted 10 loop times, **with no coast**, with the 95 % interval in per cent:
+
+| detector                     | slope | loss, dB | jitter | kept, 8 dB  | kept, 12 dB |
+| ---------------------------- | ----- | -------- | ------ | ----------- | ----------- |
+| limiter                      | 0.57  | 1.18     | 4.4°   | 170 (79–89) | 103 (45–58) |
+| **unit, as shipped**         | 0.98  | 1.02     | 4.7°   | 193 (93–98) | 82 (34–48)  |
+| angle, `arg(z^M)/M`          | 0.86  | 1.99     | 5.0°   | 134 (60–73) | 43 (16–28)  |
+| limiter over its slope       | 1.00  | 1.21     | 4.8°   | 164 (76–87) | 29 (10–20)  |
+| angle over its slope         | 1.00  | 2.01     | 5.2°   | 79 (33–46)  | 4 (1–5)     |
+| decision-directed            | 0.77  | 1.59     | 4.7°   | 158 (73–84) | 50 (20–31)  |
+| the same, averaged amplitude | 0.95  | 0.46     | 4.3°   | 183 (87–95) | 40 (15–26)  |
+
+*Loss* is against the best an estimate can do, `1/(2 SNR)`.
+
+- **A steeper slope is not a better fade.** *Slope* is the one before the fade. A
+    division that keeps it up through the fade raises the noise with the signal:
+    at 12 dB the limiter over its slope keeps 29 where the limiter keeps 103, and
+    the angle over its slope 4 where the angle keeps 43. The unit form starts as steep, and falls to 0.36 in the 8 dB fade
+    ([10.2](#102-the-gains-whole-range)).
+- **The limiter and the unit form trade places.** At 8 dB the unit form keeps
+    more, at 12 dB the limiter does: the smaller gain it falls to follows less of
+    the noise.
+- **With a coast little of this is left**, because the detector is not used while
+    the loop coasts. What remains is the time before the flag falls, and the
+    return. Over a fade of 3 loop times the limiter and the unit form keep 198
+    or more of 200 even at 12 dB, and the angle form 169. On the return the
+    angle form is the better one from far off: at 6 dB and two bandwidths
+    off it pulls in 173 of 200 (81–91), the unit form 111 (49–62).
+- **The unit form's clamp stays.** It holds the settled slope at 0.36 in an 8 dB
+    fade, `(g/(g+1))·((g_d+1)/g_d)` with `g` the faded SNR and `g_d` the design's.
+    A design SNR 12 dB lower lets the slope up, and keeps 41 of 200 through the
+    12 dB fade where the shipped one keeps 82.
+- **At `M` of 4 and 8** the limiter keeps the most locks in nearly every fade and
+    is the slowest to pull in. At `M` = 4 and 8 dB it keeps 88 of 200 through
+    8 dB, the angle form 41. One bandwidth off at 10 dB it pulls in 79, the
+    angle form 144.
+
+So the shipped detectors stay.
+
+### 10.5 What none of this covers
+
+The analysis is of the linear loop. A cycle slip, a pull-in from outside the
+detector's range and a false lock are outside it, and are measured:
+[the report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/carrier_nda/results.md), §2.3, §2.14 to §2.17.

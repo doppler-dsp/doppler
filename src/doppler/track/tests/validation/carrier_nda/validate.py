@@ -55,7 +55,12 @@ from doppler.mpsk import mpsk_map
 from doppler.telemetry import Telemetry
 from doppler.tests import loop_reference as ll
 from doppler.tests._repo import build_dir, exe, repo_root
-from doppler.tests._validation_common import Report, cli, harness_blocks
+from doppler.tests._validation_common import (
+    Report,
+    cli,
+    harness_blocks,
+    wilson,
+)
 from doppler.track import CarrierNda
 from doppler.wfm import PN, Synth
 
@@ -100,12 +105,17 @@ CLEAN = 100.0
 
 NSYM = 8000
 
-#: §2.2's realisations. A tracking verdict holds on EVERY seed or it is not
-#: one, the same rule as the seeding sweep; a single seed at a marginal
-#: point flipped with the compiler (#2952). Telemetry is decimated by
-#: `ESNO_DECIM` to read the loop's own frequency probe.
+#: §2.1's and §2.2's realisations. A verdict from a few draws near an edge
+#: is the draws' and the build's, not the loop's (#2952, #4153), so these
+#: tables print how many draws passed and never a yes or no. Telemetry is
+#: decimated by `ESNO_DECIM` to read the loop's own frequency probe.
 ESNO_SEEDS = (7, 11, 13, 17, 19, 23, 29, 31)
 ESNO_DECIM = 64
+
+#: The draws where the report states a rate: M = 8's tracking edge, and how
+#: often an RRC stream declares. 400 at about 2 ms each; none missing in 400
+#: is under 1 % at 95 % confidence.
+EDGE_SEEDS = tuple(range(101, 501))
 
 #: The lock EMA's shipped coefficient (`DP_CARRIER_NDA_LOCK_ALPHA`) and the
 #: analytic H0 standard deviation the header derives from it:
@@ -294,6 +304,45 @@ def run(x, m: int, *, n: int = N_ARM, bn: float = BN, decim: int = 0):
         c.set_telemetry(tlm, "car", decim)
     y = np.asarray(c.steps(x))
     return c, y, (tlm.read_dict() if tlm is not None else {})
+
+
+def draws(
+    m: int, seeds: tuple[int, ...], **stimulus
+) -> tuple[list[float], list[float], list[bool]]:
+    """One M-PSK stream a seed, each through a loop started cold at zero.
+
+    Parameters
+    ----------
+    m : int
+        Constellation order.
+    seeds : tuple of int
+        One noise and data realisation each.
+    **stimulus
+        Passed to `psk`: the pulse or the Es/N0.
+
+    Returns
+    -------
+    tuple of list
+        The mean tracked-frequency error over the second half of each record,
+        read from the object's own `car.freq` probe; the lock statistic at
+        its end; and whether the loop declares there.
+    """
+    errs, stats, decl = [], [], []
+    for s in seeds:
+        c, _, t = run(
+            psk(m, F0, NSYM, seed=s, **stimulus), m, decim=ESNO_DECIM
+        )
+        f = np.asarray(t["car.freq"])
+        errs.append(abs(float(np.mean(f[len(f) // 2 :])) - F0))
+        stats.append(c.lock)
+        decl.append(bool(c.locked))
+    return errs, stats, decl
+
+
+def rate(k: int, n: int) -> str:
+    """`k` of `n` as a percentage with its 95 % interval."""
+    lo, hi = wilson(k, n)
+    return f"{k / n:.1%} ({lo:.1%} to {hi:.1%} at 95 % confidence)"
 
 
 def acquired(c, f0: float, *, rel: float = 0.05, floor: float = 1e-5) -> bool:
@@ -830,6 +879,8 @@ class Data:
     cold: list = field(default_factory=list)
     esno: list = field(default_factory=list)
     esno_grid: tuple = ()
+    edge: dict = field(default_factory=dict)
+    rrc: dict = field(default_factory=dict)
     cap_map: dict = field(default_factory=dict)
     edges: dict = field(default_factory=dict)
     edge_bn: list = field(default_factory=list)
@@ -877,7 +928,9 @@ def characterise() -> Data:
         f"`n = {N_ARM}`, so a {SPS // N_ARM}-sample arm) and `bn = {BN:g}`. "
         f"The modulated rows carry random M-PSK with **no timing alignment "
         f"of any kind** — the arm is free-running and knows nothing of "
-        f"symbol boundaries."
+        f"symbol boundaries. The figures are one record's; `locked` counts "
+        f"the records that declare, one for the tone and "
+        f"{len(ESNO_SEEDS)} of random data for the others."
     )
     R.md()
     rows = []
@@ -889,6 +942,11 @@ def characterise() -> Data:
         ):
             c, y, _ = run(x, m)
             res = residual_carrier(y, m)
+            if name == "unmodulated tone":
+                stats, decl = [c.lock], [bool(c.locked)]
+            else:
+                pulse = "rrc" if "RRC" in name else "rect"
+                _, stats, decl = draws(m, ESNO_SEEDS, pulse=pulse)
             d.cold.append(
                 (
                     m,
@@ -896,8 +954,8 @@ def characterise() -> Data:
                     len(x),
                     len(y),
                     c.norm_freq,
-                    c.lock,
-                    bool(c.locked),
+                    min(stats),
+                    all(decl),
                     res,
                 )
             )
@@ -908,7 +966,7 @@ def characterise() -> Data:
                     f"{c.norm_freq:.6f}",
                     f"{c.norm_freq - F0:+.2e}",
                     f"{c.lock:+.4f}",
-                    "yes" if c.locked else "**no**",
+                    f"{sum(decl)}/{len(decl)}",
                     f"{res:+.1e}",
                     "yes" if len(y) == len(x) else "**no**",
                 ]
@@ -940,13 +998,20 @@ def characterise() -> Data:
         f"changed."
     )
     R.md()
+    d.rrc = {m: draws(m, EDGE_SEEDS, pulse="rrc") for m in (4, 8)}
+    _nd = len(EDGE_SEEDS)
     R.md(
         "An RRC-shaped stream is the outlier and it is charged twice. Its "
         "steady-state accuracy drops by four orders — the M-th power of a "
         "pulse-shaped sample carries the pulse's own amplitude excursions "
-        "into the discriminator — and its lock statistic falls far enough "
-        "that M = 8 does not declare at all while M = 4 clears the "
-        "threshold by 5%. Acquisition is unaffected. That the loop can be "
+        "into the discriminator — and its lock statistic falls to where the "
+        "threshold is. At the end of a record the loop declares in "
+        f"{rate(sum(d.rrc[4][2]), _nd)} of {_nd} at M = 4 and in "
+        f"{rate(sum(d.rrc[8][2]), _nd)} at M = 8, with no noise at all. "
+        "Acquisition is unaffected: averaged over the second half of each "
+        f"record, the worst of those {2 * _nd} has the carrier to "
+        f"{max(d.rrc[4][0] + d.rrc[8][0]):.1e} cycles/sample, where the table "
+        "reads the loop at one record's last sample. That the loop can be "
         "working while `locked` says otherwise is the subject of §2.2, and "
         "it is the single most important thing a caller can take from this "
         "report."
@@ -979,30 +1044,21 @@ def characterise() -> Data:
         f"Each point runs {len(ESNO_SEEDS)} noise realisations. "
         f"`|freq error|` is the worst seed's mean tracked-frequency error "
         f"over the second half of the record, read from the object's own "
-        f"`car.freq` probe; a point TRACKS only if every seed is inside "
-        f"{TRACK_TOL:g}, half the offset. `locked` counts the seeds that "
-        f"declare, and a point DECLARES "
-        f"only if every seed does; near the threshold that count is a "
-        f"probability, so it is reported as one. `lock` is the median "
-        f"end-of-record statistic. One seed's last sample is not a verdict: "
-        f"at a marginal point it flips with the build (#2952)."
+        f"`car.freq` probe; `inside` counts the seeds within "
+        f"{TRACK_TOL:g}, half the offset, and `locked` those that declare. "
+        f"Below, a point tracks, or declares, only if every seed does. "
+        f"Near an edge a count is a probability, so it is printed as one. "
+        f"`lock` is the median end-of-record statistic."
     )
     R.md()
-    d.esno_grid = (30.0, 20.0, 15.0, 10.0, 6.0, 3.0)
+    d.esno_grid = (30.0, 20.0, 17.0, 16.0, 15.0, 10.0, 6.0, 3.0)
     rows = []
     for m in MS:
         for e in d.esno_grid:
-            errs, stats, decl = [], [], []
-            for s in ESNO_SEEDS:
-                c, _, t = run(
-                    psk(m, F0, NSYM, snr_db=e, seed=s), m, decim=ESNO_DECIM
-                )
-                f = np.asarray(t["car.freq"])
-                errs.append(abs(float(np.mean(f[len(f) // 2 :])) - F0))
-                stats.append(c.lock)
-                decl.append(bool(c.locked))
+            errs, stats, decl = draws(m, ESNO_SEEDS, snr_db=e)
             err = max(errs)
-            tracks = err < TRACK_TOL
+            inside = sum(x < TRACK_TOL for x in errs)
+            tracks = inside == len(errs)
             lock = float(np.median(stats))
             locked = all(decl)
             d.esno.append((m, e, err, lock, locked, tracks))
@@ -1011,13 +1067,13 @@ def characterise() -> Data:
                     m,
                     f"{e:g}",
                     f"{err:.1e}",
-                    "yes" if tracks else "**no**",
+                    f"{inside}/{len(errs)}",
                     f"{lock:+.4f}",
                     f"{sum(decl)}/{len(decl)}",
                 ]
             )
     R.table(
-        ["M", "Es/N0 (dB)", "|freq error|", "tracking", "lock", "locked"],
+        ["M", "Es/N0 (dB)", "|freq error|", "inside", "lock", "locked"],
         rows,
     )
     _csv(
@@ -1048,20 +1104,26 @@ def characterise() -> Data:
         f"(**{R.ref('track_vs_declare_envelopes')}**)."
     )
     R.md()
-    _e8 = next(r for r in d.esno if r[0] == 8 and r[1] == 15.0)
-    _e8_20 = next(r for r in d.esno if r[0] == 8 and r[1] == 20.0)
+    d.edge = {e: draws(8, EDGE_SEEDS, snr_db=e)[0] for e in (15.0, 16.0, 17.0)}
+    _miss = {e: sum(x >= TRACK_TOL for x in v) for e, v in d.edge.items()}
+    _e8 = {r[1]: r[3] for r in d.esno if r[0] == 8}
+    _low = max(r[2] for r in d.esno if r[0] <= 4 and r[1] >= 15.0)
     R.md(
-        f"**M = 8 meets its tracking edge at 15 dB.** Its lock statistic "
-        f"there is {_e8[3]:+.2f}, near zero, against {_e8_20[3]:+.2f} at "
-        f"20 dB, and the error is bimodal: a seed either tracks "
-        f"(near 1e-05) or wanders as at 10 dB (near 1e-03), so whether the "
-        f"worst of 8 seeds lands inside {TRACK_TOL:g} is the draw's and "
-        f"the build's. Here it read {_e8[2]:.1e}. On the Windows clang-cl "
-        f"leg the tracking limit failed as then written (CI run 45313556202, "
-        f"#3298); that log did not print the row or its value, so which "
-        f"seed missed is not known. The tracking claim below therefore stops "
-        f"where the statistic still has margin: every M at 20 dB and "
-        f"above, and M of 4 and below at 15 dB."
+        f"**M = 8 meets its tracking edge at 15 to 16 dB.** Over "
+        f"{len(EDGE_SEEDS)} further draws at each, "
+        f"{rate(_miss[15.0], len(EDGE_SEEDS))} miss {TRACK_TOL:g} at 15 dB, "
+        f"{rate(_miss[16.0], len(EDGE_SEEDS))} at 16 and "
+        f"{rate(_miss[17.0], len(EDGE_SEEDS))} at 17. The errors at "
+        f"15 dB run without a gap from {np.median(d.edge[15.0]):.1e} at the "
+        f"median to {max(d.edge[15.0]):.1e}, so whether a few draws all pass "
+        f"there is the draws' and the compiler's (#4153). At 16 dB the "
+        f"largest is {max(d.edge[16.0]):.1e}, too near the limit to say that "
+        f"no draw misses; at 17 dB it is {max(d.edge[17.0]):.1e}. The lock "
+        f"statistic is near zero at 15 and 16 dB, {_e8[15.0]:+.2f} and "
+        f"{_e8[16.0]:+.2f}, against {_e8[20.0]:+.2f} at 20 dB. The tracking "
+        f"claim below stops where every draw holds with room to spare: "
+        f"M = 8 from 17 dB, and M of 4 and below from 15 dB, where the "
+        f"largest error in the table is {_low:.1e}."
     )
     R.md()
 
@@ -1349,6 +1411,7 @@ def characterise() -> Data:
     R.md()
     d.seed_budgets = TCS = (2, 5, 10, 30, 100)
     rows = []
+    near = 0.0
     for m in MS:
         for bn in (0.02, 0.01, 0.005):
             vals = [u_max_for(t, m, bn) for t in TCS]
@@ -1356,14 +1419,12 @@ def characterise() -> Data:
             # u at the arm's absolute wall, for this bn: the wall is a
             # frequency, so in these units it moves.
             wall = d.edges[SPS // N_ARM][1] * 4 / bn
+            near = max(near, vals[-1] / wall)
             rows.append(
                 [
                     m,
                     f"{bn:g}",
-                    *[
-                        f"{v:.2f}" + (" (wall)" if v > 0.95 * wall else "")
-                        for v in vals
-                    ],
+                    *[f"{v:.2f}" for v in vals],
                     f"{wall:.1f}",
                 ]
             )
@@ -1392,7 +1453,8 @@ def characterise() -> Data:
         "Buying more budget buys surprisingly little reach — a 50x longer "
         "wait moves the window by about 4x, which is the quadratic law seen "
         "from the other side — and past a point it buys nothing at all, "
-        "because the arm's wall arrives. Marked *(wall)* above."
+        "because the arm's wall arrives. No budget here gets that far: the "
+        f"nearest is at {near:.0%} of it."
     )
     R.md()
     R.md(
@@ -2390,8 +2452,10 @@ def review(d: Data) -> None:
         f"wide: of {len(d.esno)} points in §2.2, "
         f"{sum(1 for r in d.esno if r[5])} track the carrier and "
         f"{sum(1 for r in d.esno if r[4])} declare lock. An RRC-shaped "
-        f"stream at M = 8 tracks to 1e-6 and reads `locked = False` at "
-        f"every Es/N0 swept. This is consistent with `docs/design/mpsk.md`, "
+        f"stream at M = 8 is tracked to {max(d.rrc[8][0]):.0e}, averaged "
+        f"over the second half of a record, and declares in "
+        f"{sum(d.rrc[8][2])} of {len(EDGE_SEEDS)} records with no noise "
+        f"at all (§2.1). This is consistent with `docs/design/mpsk.md`, "
         f"which rules that `lock`/`locked` are telemetry and user "
         f"reassurance and NEVER control — but a caller who gates a receiver "
         f"on `locked` has built exactly the control path that rule "
@@ -2425,9 +2489,9 @@ def limits(d: Data) -> None:
         "and emits exactly one de-rotated sample per input sample on every "
         "one of them — the arm is a moving average, not a decimator",
     )
-    # Keyed on the STIMULUS, not on `locked`. The RRC row at M = 4 declares
-    # by 5% of the threshold and the one at M = 8 does not, so a limit
-    # written "wherever it declares" would change meaning with the seed.
+    # Keyed on the STIMULUS, not on `locked`: the RRC rows declare in some
+    # draws and not in others, so a limit written "wherever it declares"
+    # would change meaning with the seed.
     _cm = [r for r in d.cold if "RRC" not in r[1]]
     R.limit(
         all(abs(r[7]) < 1e-6 for r in _cm),
@@ -2446,8 +2510,10 @@ def limits(d: Data) -> None:
     )
     R.limit(
         all(r[5] > 0.8 and r[6] for r in d.cold if "RRC" not in r[1]),
-        "a rect-pulse or unmodulated input declares lock at every M, with "
-        "the statistic above 0.8",
+        f"a rect-pulse or unmodulated input declares lock at every M, in "
+        f"every draw of §2.1, with the statistic above 0.8 where "
+        f"{UP_THRESH:g} declares (least "
+        f"{min(r[5] for r in d.cold if 'RRC' not in r[1]):.2f})",
     )
 
     # --- tracking vs declaring ------------------------------------------
@@ -2461,14 +2527,13 @@ def limits(d: Data) -> None:
         f"whether the loop is working ({R.ref('track_vs_declare_envelopes')})",
     )
     R.limit(
-        all(
-            r[5]
-            for r in d.esno
-            if r[1] >= 20.0 or (r[1] >= 15.0 and r[0] <= 4)
-        ),
+        all(r[5] for r in d.esno if r[1] >= (17.0 if r[0] == 8 else 15.0))
+        and max(d.edge[17.0]) < TRACK_TOL <= max(d.edge[15.0]),
         f"and every M tracks to better than {TRACK_TOL:g} cycles/sample (half "
-        f"the offset) at Es/N0 of 20 dB and above, and M of 4 and below at "
-        f"15 dB (M = 8's edge is 15 dB, §2.2)",
+        f"the offset): M of 4 and below at Es/N0 of 15 dB and above, and "
+        f"M = 8 at 17 dB and above, there in all of {len(EDGE_SEEDS)} draws "
+        f"(worst {max(d.edge[17.0]):.1e}); at 15 dB "
+        f"{sum(x >= TRACK_TOL for x in d.edge[15.0])} of them miss (§2.2)",
     )
 
     # --- the acquisition contract ---------------------------------------
@@ -2936,7 +3001,8 @@ def executive(d: Data) -> None:
             f"describe the M-th power, not whether the loop is working: of "
             f"{len(d.esno)} Es/N0 points swept, {tracks} track the carrier "
             f"and only {declares} declare, and an RRC-shaped input at "
-            f"M >= 4 tracks to 1e-6 while reading `locked = False`. A "
+            f"M = 8 is tracked to {max(d.rrc[8][0]):.0e} on average and "
+            f"hardly ever declares. A "
             f"receiver gated on `locked` will refuse a working loop (§2.2).",
             f"**Pull-in stops at a frequency, not at a multiple of `bn`.** "
             f"The arm window sets an absolute ceiling — {ceiling:.5f} "
@@ -2984,7 +3050,9 @@ def plots(d: Data) -> None:
             lw=1.3,
             label=f"M = {m}",
         )
-    a1.axhline(5e-4, color="0.4", ls=":", lw=1.1, label="tracking tolerance")
+    a1.axhline(
+        TRACK_TOL, color="0.4", ls=":", lw=1.1, label="tracking tolerance"
+    )
     a1.invert_xaxis()
     a1.set_xlabel("Es/N0 (dB)")
     a1.set_ylabel("|tracked - true| (cyc/sample)")

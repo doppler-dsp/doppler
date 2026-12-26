@@ -15,6 +15,17 @@ budget:
 > **Detached: one predicted-not-taken branch per event. Attached: one 16-byte
 > ring write per record. Never a lock, never an allocation, never a stall.**
 
+What it must stay, whatever is added:
+
+- **Nearly free.** Nobody watching costs that one branch, and an object nobody
+    watches carries nothing for it but a pointer. Compiled out, it costs nothing.
+- **Any object.** A probe is a name and a number, and an event is a name an
+    object chooses. The library holds no list of either.
+- **Read-only.** A probe reads a field and writes only to the ring. The output and
+    the saved state are the same with it and without.
+- **On events or on a cadence, in input samples.** Both are placed on the input's
+    own count, and a cadence is a number of input samples.
+
 ______________________________________________________________________
 
 ## The cost model
@@ -135,6 +146,10 @@ That is the whole design. One counter runs on the input samples. An event is an
 enable: when it fires, it latches the counter, and the probes on it are sampled
 together, under one event number.
 
+An enable is a name its object chooses. These are the ones `AsyncDsssReceiver` and
+its parts choose, and `block`, which every context has. An AGC, a spectrum's frame
+or a burst names its own.
+
 | enable  | fires                                      | the time latched         | probes on it                                                                                                    |
 | ------- | ------------------------------------------ | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
 | epoch   | as a code period closes                    | where it closed          | the code loop, the carrier loop ahead of it, coast, hold, the lifecycle, how full the search and the refine are |
@@ -184,10 +199,19 @@ The rules:
     The `block` enable is the one exception to thinning by number: its probes can
     report many times in a block, so each counts its own reports.
 
+- **A cadence is in input samples.** A probe can be thinned by event number, or be
+    given a cadence of `N` samples: it then keeps the first event at or after each
+    multiple of `N`. The record still says where that event was, not where the
+    grid is. Probes on different enables, an epoch's and a symbol's, stay side by
+    side on one cadence, which no count of events gives them. It is set after the
+    attach, by name, so no object has to offer it. It costs one compare an event
+    and nothing a sample.
+
 - **The counter belongs to the outermost object**, not to the context: two
     objects on one context can stand at different samples. They must share one
     input, since `dp_tlm_set_now()` numbers one stream. An object fed another's
-    output at another rate has a context of its own.
+    output at another rate has a context of its own. It is kept in the context
+    from the attach on, so an object nobody watches does not carry it.
 
 - **The counter advances by the samples taken**, not by those offered: a call
     that is refused is offered again.

@@ -396,6 +396,11 @@ evidence is
 1. **A rate-aided oscillator.** Any loop whose controlled quantity has a
     steady slope (a Doppler rate, a clock drift rate) and that would
     otherwise carry the lag of use case 1.
+1. **A signal that goes away and comes back.** A fade of up to half a second
+    on a link whose carrier moves at more than 1 kHz/s. The loop has no
+    detector meanwhile, and a frequency that is merely kept is hundreds of
+    hertz off when the signal returns. The filter knows the rate, so it can
+    carry the frequency on ([§16](#16-mark-coast-and-seed)).
 1. **Everything that is second order today stays second order.** The
     seven embedders of §1 are not asked to change, and §13 says why that
     is the constraint that shapes the struct.
@@ -764,7 +769,7 @@ zeroes both accumulators and leaves the gains; the blob carries gains,
 one could be (the same rule as `dp_loop_filter_state_ok`). `integ` and
 `rate` are public fields: a caller seeds `integ` (a known frequency) and
 `rate` (a known rate) exactly as the second-order embedders seed `integ`
-today, and a writable Python property for either is a mutator the #2022
+today ([§16.3](#163-the-held-rate-and-the-seed) has the call that seeds both), and a writable Python property for either is a mutator the #2022
 gate probes, so both are in the blob. The header states the unit of `rate`
 as it states `integ`'s: `integ` is the control per update, `rate` is its
 change per update, so a Doppler rate of `R` Hz/s at an update period `T`
@@ -944,6 +949,188 @@ measures the same through the binding.
 1. **The gain family.** The gains are the analog coefficients at the solved
     scale; matched poles are the other way to fix the shape and are not
     compared ([#3123](https://github.com/doppler-dsp/doppler/issues/3123)).
+
+## 16. Mark, coast and seed
+
+A loop that loses its signal has three questions: which estimate was the
+last good one, what is the frequency now, and how wrong is it. The filter
+answers all three, so no caller keeps a clock of its own.
+
+### 16.1 The calls
+
+| call                                 | when                             | what it does                                                              |
+| ------------------------------------ | -------------------------------- | ------------------------------------------------------------------------- |
+| `step(e)`                            | an update with a measurement     | the three lines of [§11](#11-the-form)                                    |
+| `mark()`                             | after a step the caller trusts   | the present frequency and averaged rate become the estimate a coast is on |
+| `coast()`                            | an update without a measurement  | goes to the marked estimate, brought up to now, and returns its frequency |
+| `seed(integ, rate)`                  | a frequency and a rate are known | sets the estimate, the average and the mark                               |
+| `set_rate_average(t_avg)`            | at set-up                        | the time the held rate is averaged over, in samples; 0 is no averaging    |
+| `coast_noise(...)`, `coast_lag(...)` | sizing                           | the error a coast ends with ([§16.4](#164-the-error-a-coast-ends-with))   |
+
+**The contract is one call an update:** `step` or `coast`, never both and
+never neither. That is what makes the filter's updates the clock.
+
+### 16.2 The mark moves
+
+The mark is a second estimate, `held_integ` and `held_rate`, and it
+advances at every update, whichever call makes it:
+
+```text
+step(e)   rate  += kr * e
+          integ += rate + ki * e
+          rate_avg   += g * (rate - rate_avg)
+          held_integ += held_rate
+          return integ + kp * e
+
+mark()    held_integ = integ ;  held_rate = rate_avg
+
+coast()   held_integ += held_rate
+          integ = held_integ ;  rate = rate_avg = held_rate
+          return integ
+```
+
+A coast is the filter's own step with an error of zero, taken from the
+marked estimate. The proportional term is zero with it, so the control is
+the frequency alone.
+
+There is no count of updates to keep and none to get wrong. `held_integ` is
+always the marked frequency carried to the present update, so a second coast
+in one fade starts where an unbroken one would be, whatever ran in between.
+A count kept outside the filter, in loop updates only, is the fault this
+excludes: it started the second coast from a frequency too old by the length
+of the first
+([measurements](https://github.com/doppler-dsp/doppler/issues/982#issuecomment-8082154694)).
+
+`coast()` needs no entry call and no state that says "coasting". Repeating
+it is the coast, and the next `step` ends it: the loop runs on from the
+frequency the coast reached. If those steps are never marked, the next
+`coast()` discards them.
+
+The oscillator's phase is not the filter's. Its owner leaves it where it is,
+as `CarrierNda` does.
+
+### 16.3 The held rate, and the seed
+
+**The rate is averaged because its noise grows with the coast.** An error in
+the rate becomes a frequency error of that size times the length of the
+coast. `rate_avg` is a first-order average of `rate` with
+`g = 1 - exp(-t / t_avg)`, computed at every update and read only by
+`mark()`. The loop's own output does not depend on it.
+
+The average costs a lag: when the rate itself changes, the average is behind
+it by its own time constant. The time is therefore the caller's, who knows
+how fast the rate can change. [§16.4](#164-the-error-a-coast-ends-with) gives both sides.
+
+**A seed starts all of it.** `seed(integ, rate)` sets the estimate, the
+average and the mark, so a coast before the first `mark()` returns to the
+seed. `integ` is the frequency at the last update; the next step adds
+`rate` to it. `reset()` is `seed(0, 0)`. The first average starts at the
+seeded rate, so an error in that rate leaves the average as
+`exp(-elapsed / t_avg)`: a caller without a rate waits for it.
+
+### 16.4 The error a coast ends with
+
+`n` is the number of updates since the mark, `th` the loop's scale ([§11.1](#111-the-exact-discrete-derivation))
+and `s` the rms of the detector's error an update, white. The errors are in
+control units, for a detector of slope 1.
+
+**Noise.** The error is the marked frequency's plus `n` times the marked
+rate's, and the two are correlated. With `x = g / ((1 - g) * th)` and
+`D = (x + 1)(x^2 + x + 1)`:
+
+```text
+var = s^2 * [ (3/2) th^3
+              + 2n * th^4 * x (2x + 1)^2 / (6 D)
+              + n^2 * th^5 * x^2 (2x + 1) / (6 D) ]
+```
+
+Without an average (`x` to infinity) the last two are
+`(4/3) n th^4 + (1/3) n^2 th^5`. This is the continuous loop's answer, from
+the stationary covariance of [§11](#11-the-form)'s prototype with the average as a fourth
+state, for the shape `a = b = 2`.
+
+**Noise before the mark.** A lock flag falls some time after the signal, so
+the last mark can hold updates made on noise alone. With no signal the
+detector has no slope, nothing pulls the loop back, and the error grows
+faster than any coast. After `d` such updates with a detector error of rms
+`s_d`, the marked frequency's variance has grown by
+
+```text
+s_d^2 * th^4 * d * (4 + 2 th d + (th d)^2 / 3)
+```
+
+plus what the marked rate's error adds over `d` updates, and the rate's own
+variance by `s_d^2 * th^6 * d`. The average reduces the rate's part and not
+the frequency's. A caller sizes its flags with this term as well as the
+fade.
+
+**Lag.** Where the rate itself changes by `j` an update, the estimate is
+behind by a fixed amount, and the coast adds its own:
+
+```text
+lag = j * [ 2/th^2 + n * (2/th + (1 - g)/g) + n^2/2 ]
+```
+
+On a constant rate it is zero: the coast follows the ramp exactly. A longer
+average lowers the noise and raises the lag, and the caller chooses its time
+between the two.
+
+**Two functions, and what checks them.** `coast_noise(s, n, s_d, d)` returns
+the rms of the first two terms, solved exactly on the discrete loop with the
+Lyapunov sum of [§11.1](#111-the-exact-discrete-derivation) and the average as a fourth state; the formulas above
+are the independent check on it. `coast_lag(j, n)` is exact as written.
+
+### 16.5 What it costs, and what moves
+
+The step gains one addition for the mark, and one subtraction, one
+multiplication and one addition for the average. None of them is on the path
+from the error to the control. There is no test in it. The benchmark's rows
+before and after are the evidence.
+
+The struct grows by five fields: the average, its gain and its time, and the
+mark's frequency and rate. A mutator reaches each of them, so all five are in
+the blob, which becomes version 2. One object embeds the filter by value and
+snapshots itself whole: `Costas`, whose blob moves with it, and with that
+the `Despreader`'s and the `DsssReceiver`'s. `KalmanStateFilter` holds the
+filter as its base and packs its fields one by one, so its blob does not
+move. It does not offer `mark` or `coast`: its covariance has to grow
+through a coast, and that is a design of its own
+([#3136](https://github.com/doppler-dsp/doppler/issues/3136)).
+
+`integ` and `rate` stay writable, and a write moves the live estimate only.
+A caller that starts a loop uses `seed`.
+
+### 16.6 The second-order filter does not get these calls
+
+Its frequency has no slope, so its marked frequency is as good later as it
+was at the mark: a coast on it is a copy of `integ`, put back. `Dll` and
+`CarrierNda` keep that copy today. Moving it into `LoopFilter` would change
+the struct that eight objects embed ([§13](#13-what-is-preserved-and-the-embedding-cost)), and all their blobs, to hold a
+number that needs no arithmetic.
+
+A loop that offers both orders holds both filters and an order, as `Costas`
+does, and its coast is one branch: `coast()` at order 3, the copied
+`integ` at order 2. Its second-order output then stays what it was to the
+last bit, which one filter with `kr = 0` could not promise under the
+library's compiler flags.
+
+### 16.7 What is not known, and what will answer it
+
+1. **The formulas' accuracy up to the bandwidth bound.** The validator
+    compares them with the exact solve over `bn*t`, the average's time and
+    `n`, and the exact solve with the simulated loop.
+1. **A real detector's noise is not white, and its slope is not 1 at low
+    signal.** The formulas take one rms figure. How far that carries is
+    measured with `CarrierNda`'s detector
+    ([#4145](https://github.com/doppler-dsp/doppler/issues/4145)).
+1. **The step's cost**, by benchmark.
+
+The failing cases the C tests hold: two coasts with steps between them
+against one unbroken coast; an update that neither call counts; a coast on a
+raw rate against an averaged one; a coast before any mark; and a restore in
+the middle of a coast.
+
+______________________________________________________________________
 
 # Part III — the Kalman flavor
 

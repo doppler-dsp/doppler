@@ -554,7 +554,7 @@ def characterise() -> SimpleNamespace:
     moved.integ = moved.integ + 1e-3
     d.split_control = not np.array_equal(moved.steps(x[120:]), want[120:])
     bad = bytearray(a.get_state())
-    bad[len(bad) - (8 + 13 * 8)] = 1  # the flavor word
+    bad[len(bad) - (8 + 14 * 8)] = 1  # the flavor word
     try:
         b.set_state(bytes(bad))
         d.flavor_rejected = False
@@ -728,6 +728,25 @@ def characterise() -> SimpleNamespace:
         if n <= 200:
             d.start_ctl = min(d.start_ctl, abs(fixed - want))
     d.start = err
+    # an average no mark ever took, aged by steps on noise, then a coast
+    sf = StateFilter(bn=0.02)
+    sf.set_rate_average(200.0)
+    sf.seed(0.0, 100.0)  # a wrong rate
+    aged = 1.0
+    for r in rates[:500]:
+        sf.rate = float(r)
+        sf.step(0.0)
+        aged = max(w, aged / (1.0 + aged))
+    sf.coast()
+    kept, err, d.back_ctl = 100.0, 0.0, np.inf
+    for n, r in enumerate(rates[500:650], 1):
+        sf.rate = float(r)
+        sf.step(0.0)
+        want = float(np.mean(rates[500 : 500 + n]))
+        kept += aged * (r - kept)
+        err = max(err, abs(sf.rate_avg - want))
+        d.back_ctl = min(d.back_ctl, abs(kept - want))
+    d.back = err
     # a step with the rate held, on a ramp whose rate is off by dr
     hang = []
     for name in ("step_held", "step"):
@@ -766,8 +785,10 @@ def characterise() -> SimpleNamespace:
         f"where an unbroken one does, to the bit: {d.one_coast}. The "
         "average is the plain mean of the rates since the seed until that is "
         "as long as the average itself, and the first-order average from "
-        f"there, to {d.start:.0e}; a wrong seeded rate is in neither. The "
-        "noise figures are those of a lock at least one averaging time old."
+        f"there, to {d.start:.0e}; a wrong seeded rate is in neither. "
+        "A coast puts the average back as the mark had it, so 500 steps that "
+        f"were never marked leave nothing in it, to {d.back:.0e}. The "
+        "noise figures are those of a lock some averaging times old."
     )
     R.md()
     R.md(
@@ -1085,6 +1106,17 @@ def limits(d: SimpleNamespace) -> None:
         control="an average at its settled weight from the start still has "
         f"at least {d.start_ctl:.0f} of a seed 99 off after one averaging "
         "time",
+        red=NR,
+    )
+    R.limit(
+        d.back < 1e-9 and d.back_ctl > 10,
+        "a coast puts the rate's average back as the mark had it: 500 steps "
+        "on noise between a wrong seed and the coast, and the average is the "
+        f"plain mean of the rates after it, to {d.back:.0e} (1e-9 allowed: a "
+        "pin above the rounding of 650 updates)",
+        by="validator §2.8; C §13",
+        control="with the weight those steps left, the average still has at "
+        f"least {d.back_ctl:.0f} of a seed 99 off 150 updates later",
         red=NR,
     )
     R.limit(

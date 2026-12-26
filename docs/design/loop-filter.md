@@ -983,16 +983,20 @@ step(e)   rate  += kr * e
           held_integ += held_rate
           return integ + kp * e
 
-mark()    held_integ = integ ;  held_rate = rate_avg
+mark()    held_integ = integ ;  held_rate = rate_avg ;  held_w = w
 
 coast()   held_integ += held_rate
-          integ = held_integ ;  rate = rate_avg = held_rate
+          integ = held_integ ;  rate = rate_avg = held_rate ;  w = held_w
           return integ
 ```
 
 A coast is the filter's own step with an error of zero, taken from the
 marked estimate. The proportional term is zero with it, so the control is
 the frequency alone.
+
+The average's weight goes back with the average. Steps that were never marked
+shrink the weight, and an average put back without it would count as the mean
+of all of them: a seed no mark ever confirmed would stay in it.
 
 There is no count of updates to keep and none to get wrong. `held_integ` is
 always the marked frequency carried to the present update, so a second coast
@@ -1101,12 +1105,15 @@ from the error to the control. One compare asks whether the average is still
 growing; a step pays a division only while it is. The loops that embed
 the filter do not show the cost: `Costas` in both orders and the
 `Despreader` run at the speed they had. The filter alone does, because each
-update waits for the average of the one before: 1.5 ns more an update on an
-x86-64 machine and 0.1 ns on an ARM one (`make bench-ab A=6a2aac6d1 B=<this change>`, portable build).
+update waits for the average of the one before: 1.3 ns more an update on an
+x86-64 machine and 0.2 ns on an ARM one
+(`make bench-ab A=6a2aac6d1 B=<this change> K=9`, the row
+`state_filter::step`, portable build). `KalmanStateFilter` runs at the speed it
+had on both.
 
-The struct grows by six fields: the average, its gain, its time and its
-present weight, and the mark's frequency and rate. All six are in the blob,
-which becomes version 3. One object embeds the filter by value and
+The struct grows by seven fields: the average, its gain, its time and its
+present weight, and the mark's frequency, rate and weight. All seven are in
+the blob, which becomes version 3. One object embeds the filter by value and
 snapshots itself whole: `Costas`, whose blob moves with it, to a new version.
 The `Despreader`'s and the `DsssReceiver`'s, which nest it, grow and keep
 their versions: an old one is refused by its size. `KalmanStateFilter` holds the
@@ -1155,7 +1162,7 @@ known. For `a = b = 2` its damping is 0.707, and it has no lower gain edge.
 It is only as good as the rate it holds: with a rate `dr` off it hangs at
 `dr / ki`, and past the detector's range it never pulls in. The filter does
 not know when the loop is locked, so when to stop holding is its owner's to
-say: at lock, or after some times `1/bn` updates if lock does not come.
+say: at lock, or after some times `1/(bn·t)` updates if lock does not come.
 
 ______________________________________________________________________
 

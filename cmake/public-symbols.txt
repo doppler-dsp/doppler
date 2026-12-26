@@ -1858,6 +1858,7 @@ dp_state_filter_steady_error function
 dp_state_filter_step function
 dp_state_filter_step_held function
 dp_state_filter_steps function
+dp_state_filter_to_mark function
 dp_stream_drain function
 dp_stream_interrupt function
 dp_stream_interrupt_latency_ms function

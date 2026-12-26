@@ -385,9 +385,10 @@ dp_state_filter_init (dp_state_filter_state_t *state, double bn, double t)
   state->bn = bn;
   state->t  = t;
   sf_gains (bn, t, &state->kp, &state->ki, &state->kr);
-  state->t_avg = 0.0;
-  state->g_avg = 1.0;
-  state->w_avg = 1.0;
+  state->t_avg  = 0.0;
+  state->g_avg  = 1.0;
+  state->w_avg  = 1.0;
+  state->held_w = 1.0;
 }
 
 int
@@ -403,7 +404,7 @@ dp_state_filter_state_ok (const dp_state_filter_state_t *s)
          && fabs (s->ki - ki) <= 1e-9 * fabs (ki) + DBL_MIN
          && fabs (s->kr - kr) <= 1e-9 * fabs (kr) + DBL_MIN
          && fabs (s->g_avg - g) <= 1e-9 * g + DBL_MIN && s->w_avg >= s->g_avg
-         && s->w_avg <= 1.0;
+         && s->w_avg <= 1.0 && s->held_w >= s->g_avg && s->held_w <= 1.0;
 }
 
 const char *
@@ -456,9 +457,10 @@ dp_state_filter_configure (dp_state_filter_state_t *state, double bn, double t)
 {
   if (!dp_state_filter_params_ok (bn, t))
     return DP_ERR_INVALID;
-  const double t_avg = state->t_avg, w = state->w_avg;
+  const double t_avg = state->t_avg, w = state->w_avg, hw = state->held_w;
   dp_state_filter_init (state, bn, t);
-  state->w_avg = w; /* the average goes on from where it is */
+  state->w_avg  = w; /* the average goes on from where it is */
+  state->held_w = hw;
   return dp_state_filter_set_rate_average (state, t_avg);
 }
 
@@ -480,6 +482,7 @@ dp_state_filter_seed (dp_state_filter_state_t *state, double integ,
   state->w_avg      = 1.0;
   state->held_integ = integ;
   state->held_rate  = rate;
+  state->held_w     = 1.0;
 }
 
 int
@@ -493,6 +496,8 @@ dp_state_filter_set_rate_average (dp_state_filter_state_t *state, double t_avg)
      is made longer grows from the weight it has. */
   if (state->w_avg < state->g_avg)
     state->w_avg = state->g_avg;
+  if (state->held_w < state->g_avg)
+    state->held_w = state->g_avg;
   return DP_OK;
 }
 
@@ -503,16 +508,25 @@ dp_state_filter_mark (dp_state_filter_state_t *state)
   /* With no averaging, the rate itself: the average equals it only to
    * rounding, and not at all after a direct write to `rate`. */
   state->held_rate = state->t_avg > 0.0 ? state->rate_avg : state->rate;
+  state->held_w    = state->w_avg;
 }
 
 double
 dp_state_filter_coast (dp_state_filter_state_t *state)
 {
   state->held_integ += state->held_rate;
+  dp_state_filter_to_mark (state);
+  return state->integ;
+}
+
+void
+dp_state_filter_to_mark (dp_state_filter_state_t *state)
+{
   state->integ    = state->held_integ;
   state->rate     = state->held_rate;
   state->rate_avg = state->held_rate;
-  return state->integ;
+  /* With the average, or it would count as a mean of the steps it forgets. */
+  state->w_avg = state->held_w;
 }
 
 double
@@ -599,9 +613,9 @@ dp_state_filter_steps (dp_state_filter_state_t *state, const double *x,
 
 /* ── Serializable state ──────────────────────────────────────────────────
  * [envelope][flavor u32 = 0][pad u32][kp ki kr integ rate bn t rate_avg
- * g_avg t_avg held_integ held_rate]. */
+ * g_avg t_avg held_integ held_rate w_avg held_w]. */
 
-#define SF_PAYLOAD_BYTES (2 * sizeof (uint32_t) + 13 * sizeof (double))
+#define SF_PAYLOAD_BYTES (2 * sizeof (uint32_t) + 14 * sizeof (double))
 
 size_t
 dp_state_filter_state_bytes (const dp_state_filter_state_t *state)
@@ -632,6 +646,7 @@ dp_state_filter_get_state (const dp_state_filter_state_t *state, void *blob)
   dp_w_f64 (&w, state->held_integ);
   dp_w_f64 (&w, state->held_rate);
   dp_w_f64 (&w, state->w_avg);
+  dp_w_f64 (&w, state->held_w);
 }
 
 int
@@ -663,6 +678,7 @@ dp_state_filter_set_state (dp_state_filter_state_t *state, const void *blob)
   dp_r_bytes (&r, &c.held_integ, sizeof c.held_integ);
   dp_r_bytes (&r, &c.held_rate, sizeof c.held_rate);
   dp_r_bytes (&r, &c.w_avg, sizeof c.w_avg);
+  dp_r_bytes (&r, &c.held_w, sizeof c.held_w);
   if (!dp_state_filter_state_ok (&c))
     return DP_ERR_INVALID;
   *state = c;

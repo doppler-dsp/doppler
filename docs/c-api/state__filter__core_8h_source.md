@@ -48,6 +48,7 @@ typedef struct
   double held_integ; 
   double held_rate;  
   double w_avg;      
+  double held_w;     
 } dp_state_filter_state_t;
 
 int dp_state_filter_params_ok (double bn, double t);
@@ -81,6 +82,8 @@ void dp_state_filter_mark (dp_state_filter_state_t *state);
 
 double dp_state_filter_coast (dp_state_filter_state_t *state);
 
+void dp_state_filter_to_mark (dp_state_filter_state_t *state);
+
 double dp_state_filter_coast_noise (const dp_state_filter_state_t *state,
                                     double s, size_t n, double s_d, size_t d);
 
@@ -103,10 +106,10 @@ double dp_state_filter_bandwidth (const dp_state_filter_state_t *state,
                                   double delay, double gain);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ────────
- * The envelope, a flavor u32, a pad u32, then the struct's thirteen doubles in
+ * The envelope, a flavor u32, a pad u32, then the struct's fourteen doubles in
  * its order: kp ki kr integ rate bn t rate_avg g_avg t_avg held_integ
- * held_rate w_avg. The pad word is written 0 and a blob with any other value is
- * refused, so it stays free to carry something later. The flavor word
+ * held_rate w_avg held_w. The pad word is written 0 and a blob with any other
+ * value is refused, so it stays free to carry something later. The flavor word
  * is a reject key: 0 is the fixed-gain filter, and a blob of any other
  * flavor is refused, so a second flavor can add its own payload under the
  * same version.

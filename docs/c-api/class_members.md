@@ -545,6 +545,7 @@
 * **has\_anchor** ([**dp\_sample\_clock\_t**](structdp__sample__clock__t.md))
 * **has\_nc** ([**dp\_search\_extra\_t**](structdp__search__extra__t.md))
 * **held\_rate** ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md))
+* **held\_w** ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md))
 * **have\_ontime** ([**dp\_symsync\_state\_t**](structdp__symsync__state__t.md))
 * **has\_rate** ([**dp\_timing\_estimate\_t**](structdp__timing__estimate__t.md))
 * **hbin** ([**dp\_tonemeas\_state\_t**](structdp__tonemeas__state__t.md))

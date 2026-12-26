@@ -164,6 +164,22 @@ at your lowest signal level with `gain_low`:
 True
 ```
 
+`settle_time(delay)` is how long to wait after a phase step, in samples, before
+the error stays within 2 % of it. A third-order loop takes over twice as long as
+a second-order one of the same `bn`:
+
+```python
+>>> from doppler.track import CarrierNda, StateFilter
+>>> StateFilter(bn=0.01, t=1.0).settle_time(delay=0.5)
+564.0
+>>> c = CarrierNda(bn=0.01, sps=8, n=4, m=2)
+>>> c.settle_time                     # second order, its arm's delay counted
+258.0
+>>> c.set_order(3, 0.01)
+>>> c.settle_time
+564.0
+```
+
 A detector that averages the phase over one update, with its control spread
 over the next, has a delay of 0.5. No other choice of gains takes the lower
 edge away ([why](../design/loop-filter.md#121-other-ways-to-choose-the-gains)).

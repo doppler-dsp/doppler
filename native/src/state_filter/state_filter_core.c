@@ -481,6 +481,74 @@ dp_state_filter_loop_margins (int order, double kp, double ki, double kr,
   return m;
 }
 
+/* A loop with kp under this is answered on longer updates. */
+#define SF_SETTLE_KP 1e-3
+
+double
+dp_state_filter_loop_settle_time (int order, double kp, double ki, double kr,
+                                  double delay, double eps)
+{
+  if (!(eps > 0.0) || !(delay >= 0.0) || !(kp > 0.0) || !isfinite (delay))
+    return INFINITY;
+  if (eps >= 1.0)
+    return 0.0;
+  /* Updates q long: the same response in time where the loop is slow. */
+  const double q = fmax (
+      1.0, fmax (delay / DP_STATE_FILTER_DELAY_LIMIT, SF_SETTLE_KP / kp));
+  delay = fmin (delay / q, DP_STATE_FILTER_DELAY_LIMIT);
+  double    A[SF_MAXN][SF_MAXN], M[SF_MAXN][SF_MAXN], P[SF_MAXN][SF_MAXN];
+  double    b[SF_MAXN], c[SF_MAXN], d;
+  const int n = sf_loop (order, kp * q, ki * q * q, kr * q * q * q, delay, 1.0,
+                         A, b, c, &d);
+  if (n == 0)
+    return INFINITY;
+
+  /* The step seen from where the loop ends up: the phase starts 1 behind, all
+   * else at rest, and nothing drives it. With M the transpose of A and x a
+   * row, x <- x M, and the error is -x b with b picking the phase out. P sums
+   * the squares of every error still to come as x P x^T, so once that is at
+   * most eps^2 none of them can pass eps. */
+  for (int i = 0; i < n; i++)
+    {
+      for (int j = 0; j < n; j++)
+        M[i][j] = A[j][i];
+      b[i] = i == 0 ? 1.0 : 0.0;
+      c[i] = i == 0 ? -1.0 : 0.0;
+    }
+  sf_balance (M, b, c, n);
+  memcpy (A, M, sizeof A);
+  if (!sf_covariance (A, b, n, P))
+    return INFINITY;
+  double at = 0.0, settled = 0.0;
+  for (;;)
+    {
+      double e = 0.0, x[SF_MAXN];
+      for (int i = 0; i < n; i++)
+        e += c[i] * b[i];
+      if (fabs (e) > eps)
+        settled = at + 1.0;
+      else if (sf_variance (c, P, n) <= eps * eps)
+        return settled * q;
+      for (int j = 0; j < n; j++)
+        {
+          x[j] = 0.0;
+          for (int i = 0; i < n; i++)
+            x[j] += c[i] * M[i][j];
+        }
+      memcpy (c, x, (size_t)n * sizeof *c);
+      at += 1.0;
+    }
+}
+
+double
+dp_state_filter_settle_time (const dp_state_filter_state_t *state,
+                             double delay, double eps)
+{
+  return state->t
+         * dp_state_filter_loop_settle_time (3, state->kp, state->ki,
+                                             state->kr, delay, eps);
+}
+
 double
 dp_state_filter_steady_error (int order, double ki, double kr, int input_order,
                               double x)

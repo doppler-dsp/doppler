@@ -450,6 +450,11 @@ dp_carrier_nda_loop_error (double pe)
 
   double dp_carrier_nda_get_lock_interval (const dp_carrier_nda_state_t *state);
 
+  double dp_carrier_nda_settle_time (const dp_carrier_nda_state_t *state,
+                                     double delay);
+
+  double dp_carrier_nda_get_settle_time (const dp_carrier_nda_state_t *state);
+
   dp_lockdet_rule_t
   dp_carrier_nda_get_lock_rule (const dp_carrier_nda_state_t *state);
 

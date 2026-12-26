@@ -213,6 +213,10 @@ name = "lock_interval"
 type = "double"
 
 [[carrier_nda.properties]]
+name = "settle_time"
+type = "double"
+
+[[carrier_nda.properties]]
 name = "m"
 type = "int"
 

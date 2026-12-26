@@ -757,6 +757,61 @@ double dp_state_filter_steady_error (int order, double ki, double kr,
                                      int input_order, double x);
 
 /**
+ * @brief How long that loop takes to settle from a phase step.
+ *
+ * The number of updates after which the phase error of a unit phase step
+ * stays at or under @p eps, from the step. It is read off the loop's own
+ * response, update by update, so it holds at every gain and delay
+ * dp_state_filter_loop_stable() has a verdict on. A loop slower than
+ * `kp = 1e-3`, or a delay past DP_STATE_FILTER_DELAY_LIMIT, is answered on
+ * longer updates, as many at once as brings it back inside: the response of a
+ * slow loop depends on the product of its gains and the time alone, and the
+ * answer is then within 1 %.
+ *
+ * It is the linear loop's answer. The step has to be inside the detector's
+ * linear range, and time spent slipping or pulling in from a frequency error
+ * comes on top.
+ *
+ * @param order  2 or 3.
+ * @param kp     Proportional gain.
+ * @param ki     Frequency-path gain.
+ * @param kr     Rate-path gain (order 3).
+ * @param delay  Detector delay in updates, >= 0.
+ * @param eps    The error called settled, as a fraction of the step, > 0.
+ * @return The updates; 0 for `eps >= 1`; infinity for a loop that does not
+ *         settle (not stable, or frozen) or an argument outside its domain.
+ */
+double dp_state_filter_loop_settle_time (int order, double kp, double ki,
+                                         double kr, double delay, double eps);
+
+/**
+ * @brief How long this filter's loop takes to settle from a phase step, in
+ *        samples.
+ *
+ * dp_state_filter_loop_settle_time() times the update period. `t_avg` is not
+ * in it: the averaged rate is what a coast runs on and feeds no detector
+ * while the loop tracks.
+ *
+ * @param state  Must be non-NULL.
+ * @param delay  Detector delay in updates, >= 0.
+ * @param eps    The error called settled, as a fraction of the step, > 0.
+ * @return The samples; infinity for a loop that does not settle.
+ *
+ * @code
+ * >>> from doppler.track import StateFilter
+ * >>> StateFilter(bn=0.01, t=1.0).settle_time()
+ * 566.0
+ * >>> StateFilter(bn=0.0001, t=100.0).settle_time(delay=2.25)
+ * 55800.0
+ * >>> StateFilter(bn=0.0).settle_time()      # a frozen loop
+ * inf
+ *
+ * @endcode
+ */
+double dp_state_filter_settle_time (const dp_state_filter_state_t *state,
+                                    double delay, double eps);
+
+/**
  * @brief Whether this filter is stable at a detector delay and loop gain.
  * @param state  Must be non-NULL.
  * @param delay  Detector delay in updates.

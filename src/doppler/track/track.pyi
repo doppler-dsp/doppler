@@ -1002,6 +1002,39 @@ class StateFilter:
 
         """
 
+    def settle_time(self, delay: float = 0.0, eps: float = 0.02) -> float:
+        """Samples until the phase error of a phase step stays at or under
+        `eps` of it, for a detector delay of `delay` updates. Infinity for a
+        loop that does not settle.
+
+        dp_state_filter_loop_settle_time() times the update period. `t_avg` is
+        not in it: the averaged rate is what a coast runs on and feeds no
+        detector while the loop tracks.
+
+        Parameters
+        ----------
+        delay : float, default 0.0
+            Detector delay in updates, >= 0.
+        eps : float, default 0.02
+            The error called settled, as a fraction of the step, > 0.
+
+        Returns
+        -------
+        float
+            The samples; infinity for a loop that does not settle.
+
+        Examples
+        --------
+        >>> from doppler.track import StateFilter
+        >>> StateFilter(bn=0.01, t=1.0).settle_time()
+        566.0
+        >>> StateFilter(bn=0.0001, t=100.0).settle_time(delay=2.25)
+        55800.0
+        >>> StateFilter(bn=0.0).settle_time()      # a frozen loop
+        inf
+
+        """
+
     def state_bytes(self) -> int:
         """Size in bytes of this object's serialized state.
 
@@ -5385,6 +5418,10 @@ class CarrierNda:
     @property
     def lock_interval(self) -> float:
         """Samples between two decisions of the block lock."""
+
+    @property
+    def settle_time(self) -> float:
+        """Samples until the loop has settled from a phase step."""
 
     @property
     def m(self) -> int:

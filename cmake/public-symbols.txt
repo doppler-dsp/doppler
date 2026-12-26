@@ -476,6 +476,7 @@ dp_carrier_nda_get_nco_phase_ahead function
 dp_carrier_nda_get_norm_freq function
 dp_carrier_nda_get_norm_rate function
 dp_carrier_nda_get_order function
+dp_carrier_nda_get_settle_time function
 dp_carrier_nda_get_sps function
 dp_carrier_nda_get_state function
 dp_carrier_nda_hold function
@@ -494,6 +495,7 @@ dp_carrier_nda_set_rate_average function
 dp_carrier_nda_set_state function
 dp_carrier_nda_set_telemetry function
 dp_carrier_nda_set_update_period function
+dp_carrier_nda_settle_time function
 dp_carrier_nda_state_bytes function
 dp_carrier_nda_steer function
 dp_carrier_nda_steer_at function
@@ -1853,6 +1855,7 @@ dp_state_filter_kalman_steps function
 dp_state_filter_kalman_update function
 dp_state_filter_loop_bandwidth function
 dp_state_filter_loop_margins function
+dp_state_filter_loop_settle_time function
 dp_state_filter_loop_stable function
 dp_state_filter_margins function
 dp_state_filter_mark function
@@ -1862,6 +1865,7 @@ dp_state_filter_reset function
 dp_state_filter_seed function
 dp_state_filter_set_rate_average function
 dp_state_filter_set_state function
+dp_state_filter_settle_time function
 dp_state_filter_stable function
 dp_state_filter_state_bytes function
 dp_state_filter_state_ok function

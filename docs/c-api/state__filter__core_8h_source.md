@@ -111,6 +111,12 @@ dp_state_filter_margins_t dp_state_filter_loop_margins (int order, double kp,
 double dp_state_filter_steady_error (int order, double ki, double kr,
                                      int input_order, double x);
 
+double dp_state_filter_loop_settle_time (int order, double kp, double ki,
+                                         double kr, double delay, double eps);
+
+double dp_state_filter_settle_time (const dp_state_filter_state_t *state,
+                                    double delay, double eps);
+
 bool dp_state_filter_stable (const dp_state_filter_state_t *state,
                              double delay, double gain);
 

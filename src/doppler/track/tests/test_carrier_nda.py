@@ -275,3 +275,15 @@ def test_composer_options_through_the_binding():
         q.set_block_lock(31)
     c.set_block_lock(0)
     assert c.block_thresh == 0.0
+
+
+def test_settle_time_follows_the_order_in_use():
+    """Longer at order 3 by the filter's own ratio, back at order 2, and
+    infinite with the loop off."""
+    c = CarrierNda(bn=0.01, sps=8, n=1, m=2)
+    second = c.settle_time
+    c.set_order(3, 0.01)
+    assert 2.0 < c.settle_time / second < 2.4
+    c.set_order(2, 0.01)
+    assert c.settle_time == second
+    assert np.isinf(CarrierNda(bn=0.0, sps=8, n=1, m=2).settle_time)

@@ -195,6 +195,43 @@ def test_a_third_order_loop_nulls_a_ramp_the_second_order_cannot():
     assert e2 == pytest.approx(r / lf.ki, rel=1e-5)
 
 
+@pytest.mark.parametrize("delay", [0, 2])
+def test_settle_time_is_the_stepped_loops(delay):
+    bn = 0.02
+    loop = StateFilter(bn=bn, t=1.0)
+    said = StateFilter(bn=bn, t=1.0).settle_time(delay=delay)
+    errors = [0.0] * delay + [1.0]  # a unit phase step, seen late
+    phi = 0.0
+    for n in range(int(3 * said)):
+        phi += loop.step(errors[n])
+        errors.append(1.0 - phi)
+    late = np.flatnonzero(np.abs(errors[delay:]) > 0.02)
+    assert said == late[-1] + 1
+    # What a caller had before, the second-order loop's figure.
+    assert 2.6 / bn < 0.5 * said
+
+
+@pytest.mark.parametrize(
+    ("bnt", "over_bn"), [(0.0001, 5.58), (0.02, 5.72), (0.1, 6.30)]
+)
+def test_settle_time_table(bnt, over_bn):
+    """The third-order column of loop-filter.md section 14, and `t`'s units."""
+    assert StateFilter(bn=bnt, t=1.0).settle_time() * bnt == pytest.approx(
+        over_bn, abs=0.06 if bnt == 0.1 else 0.006
+    )
+    assert StateFilter(bn=bnt / 100, t=100.0).settle_time() == pytest.approx(
+        100 * StateFilter(bn=bnt, t=1.0).settle_time()
+    )
+
+
+def test_settle_time_is_infinite_where_the_loop_never_settles():
+    assert math.isinf(StateFilter(bn=0.0).settle_time())
+    late = 200  # updates of delay, past the loop's margin
+    f = StateFilter(bn=0.02, t=1.0)
+    assert math.isnan(f.margins(late).delay)
+    assert math.isinf(f.settle_time(delay=late))
+
+
 def test_two_coasts_with_steps_between_are_one():
     # the owner marks a good estimate, loses the signal, and lets the loop
     # run on noise for a while in the middle of the fade

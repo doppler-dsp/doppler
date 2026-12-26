@@ -1133,6 +1133,46 @@ dp_carrier_nda_loop_error (double pe)
    *  @endcode */
   double dp_carrier_nda_get_lock_interval (const dp_carrier_nda_state_t *state);
 
+  /**
+   * @brief How long this loop takes to settle from a phase step with a
+   *        detector delay the owner states, in samples.
+   *
+   * dp_state_filter_loop_settle_time() of the filter in use, at the 2 % every
+   * object's `settle_time` is read at (DP_LOOP_FILTER_SETTLE_EPS). For an
+   * owner whose own sums delay the error: dp_carrier_nda_get_settle_time()
+   * knows this object's arm alone.
+   *
+   * @param state  Must be non-NULL.
+   * @param delay  Detector delay in updates, >= 0, as
+   *               dp_state_filter_loop_stable() takes it: 0.5 for a sum over
+   *               one update period.
+   * @return The samples; infinity for a loop that is off or not stable.
+   */
+  double dp_carrier_nda_settle_time (const dp_carrier_nda_state_t *state,
+                                     double delay);
+
+  /** @brief Samples until the loop has settled from a phase step.
+   *
+   *  From then on its phase error stays within 2 % of the step
+   *  (DP_LOOP_FILTER_SETTLE_EPS), at either order and with the arm's delay
+   *  counted. With an update period set, the arm is taken as a sum over that
+   *  period. It is the loop's answer near lock and with a strong signal: a
+   *  frequency error to pull in from comes on top, and at a low SNR the
+   *  discriminator's gain falls and the loop is slower.
+   *  @param state  Must be non-NULL.
+   *  @return The samples; infinity when `bn` is 0.
+   *  @code
+   *  >>> from doppler.track import CarrierNda
+   *  >>> c = CarrierNda(bn=0.005, sps=8, n=4, m=4)
+   *  >>> c.settle_time
+   *  518.0
+   *  >>> c.set_order(3, 0.005)
+   *  >>> c.settle_time
+   *  1122.0
+   *
+   *  @endcode */
+  double dp_carrier_nda_get_settle_time (const dp_carrier_nda_state_t *state);
+
   /** @brief The lock decision's rule (thresholds and verify counts).
    *  @param state  Must be non-NULL.
    *  @return The rule the lock detector holds. */

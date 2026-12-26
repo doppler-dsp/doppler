@@ -233,6 +233,11 @@ ends early, or an update made after the window closed, adds to that. With the
 loop frozen and the carrier a known offset off, the phase of each arm sum says
 when the arm's middle was, and so gives the delay of every update.
 
+**How long it takes to settle.** `settle_time` says so at the order in use, with the
+arm's own delay counted, and `dp_carrier_nda_settle_time()` for an embedder with
+a longer one. A third-order loop takes over twice as long as a second-order one of the same
+bandwidth ([loop-filter.md §14](loop-filter.md#14-closed-forms-a-caller-sizes-from)).
+
 ### 10.2 The gain's whole range
 
 The unit form's slope is not one number. Its average lags, so a fade lowers the

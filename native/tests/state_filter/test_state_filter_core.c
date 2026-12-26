@@ -2011,5 +2011,84 @@ main (void)
     DP_CHECK (isnan (dp_state_filter_margins (&sf, 0.0).gain_low));
   }
 
+  /* The settling time, against the loop itself: the filter, an oscillator and
+     a delay line, stepped until long after. Equal to the update where the
+     answer is exact, both orders, and to 0.1 % where a slow loop is answered
+     on longer updates. The control is the second-order loop's answer: at order
+     3 it is under half the time the loop takes. Not asked at 0.1, where a
+     long delay makes the second-order loop ring.
+     Sabotage: the delay ignored -> red; the test for the errors still to come
+     dropped, so the first one inside eps ends it -> red (order 2 crosses
+     zero); the scaling of ki or kr by one power of q less -> red. */
+  {
+    const double bns[] = { 0.1, 0.02, 0.005, 1e-4 };
+    const double dls[] = { 0.0, 0.5, 2.25 };
+    const double eps[] = { 0.02, 0.001 };
+    for (int ord = 2; ord <= 3; ord++)
+      for (size_t i = 0; i < sizeof bns / sizeof *bns; i++)
+        for (size_t j = 0; j < sizeof dls / sizeof *dls; j++)
+          for (size_t h = 0; h < sizeof eps / sizeof *eps; h++)
+            {
+              dp_state_filter_state_t sf;
+              fresh (&sf, bns[i], 1.0);
+              /* A second-order loop of about this bandwidth, damping 0.7. */
+              const double kp = 2.6 * bns[i], ki = 0.5 * kp * kp;
+              double       integ = 0.0;
+              const double said
+                  = ord == 3
+                        ? dp_state_filter_settle_time (&sf, dls[j], eps[h])
+                        : dp_state_filter_loop_settle_time (2, kp, ki, 0.0,
+                                                            dls[j], eps[h]);
+              const int    k    = (int)floor (dls[j]);
+              const double f    = dls[j] - k;
+              double       e[4] = { 0.0 }, phi = 0.0, took = 0.0;
+              const size_t many = (size_t)(30.0 / bns[i]);
+              for (size_t n = 0; n < many; n++)
+                {
+                  for (int p = 3; p > 0; p--)
+                    e[p] = e[p - 1];
+                  e[0] = 1.0 - phi;
+                  if (fabs (e[0]) > eps[h])
+                    took = (double)n + 1.0;
+                  const double x = (1.0 - f) * e[k] + f * e[k + 1];
+                  integ += ki * x;
+                  phi += ord == 3 ? dp_state_filter_step (&sf, x)
+                                  : integ + kp * x;
+                }
+              if (bns[i] > 1e-3)
+                DP_CHECK (said == took);
+              else
+                DP_CHECK_NEAR (said / took, 1.0, 1e-3);
+              if (ord == 3 && eps[h] == 0.02 && bns[i] < 0.05)
+                DP_CHECK (dp_state_filter_loop_settle_time (2, kp, ki, 0.0,
+                                                            dls[j], 0.02)
+                          < 0.5 * took);
+            }
+    /* In samples, at any period; the averaged rate is not in it. */
+    dp_state_filter_state_t sf;
+    fresh (&sf, 0.01, 1.0);
+    const double u = dp_state_filter_settle_time (&sf, 0.5, 0.02);
+    DP_CHECK (dp_state_filter_set_rate_average (&sf, 1e4) == DP_OK);
+    DP_CHECK (dp_state_filter_settle_time (&sf, 0.5, 0.02) == u);
+    fresh (&sf, 0.01 / 64.0, 64.0);
+    DP_CHECK (dp_state_filter_settle_time (&sf, 0.5, 0.02) == 64.0 * u);
+    /* The slowest loop there is ends. */
+    fresh (&sf, DP_STATE_FILTER_BNT_MIN, 1.0);
+    DP_CHECK_NEAR (dp_state_filter_settle_time (&sf, 0.0, 0.02)
+                       * DP_STATE_FILTER_BNT_MIN,
+                   5.58, 0.01);
+    /* Never: frozen, unstable, or no such question. */
+    fresh (&sf, 0.0, 1.0);
+    DP_CHECK (isinf (dp_state_filter_settle_time (&sf, 0.0, 0.02)));
+    fresh (&sf, 0.12, 1.0);
+    DP_CHECK (isfinite (dp_state_filter_settle_time (&sf, 3.0, 0.02)));
+    DP_CHECK (isinf (dp_state_filter_settle_time (&sf, 4.0, 0.02)));
+    DP_CHECK (isinf (dp_state_filter_settle_time (&sf, -1.0, 0.02)));
+    DP_CHECK (isinf (dp_state_filter_settle_time (&sf, 0.0, 0.0)));
+    DP_CHECK (dp_state_filter_settle_time (&sf, 0.0, 1.0) == 0.0);
+    DP_CHECK (isinf (
+        dp_state_filter_loop_settle_time (4, 0.1, 0.01, 0.0, 0.0, 0.02)));
+  }
+
   DP_TEST_END ("test_state_filter_core");
 }

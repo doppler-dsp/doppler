@@ -876,6 +876,17 @@ CarrierNda_getprop_lock_interval (CarrierNdaObject *self,
   return PyFloat_FromDouble (dp_carrier_nda_get_lock_interval (self->handle));
 }
 static PyObject *
+CarrierNda_getprop_settle_time (CarrierNdaObject *self,
+                                void             *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyFloat_FromDouble (dp_carrier_nda_get_settle_time (self->handle));
+}
+static PyObject *
 CarrierNda_getprop_m (CarrierNdaObject *self, void *Py_UNUSED (closure))
 {
   if (!self->handle)
@@ -967,6 +978,8 @@ static PyGetSetDef CarrierNda_getset[] = {
     "The block lock's threshold on R (0 when the EMA decides).\n", NULL },
   { "lock_interval", (getter)CarrierNda_getprop_lock_interval, NULL,
     "Samples between two decisions of the block lock.\n", NULL },
+  { "settle_time", (getter)CarrierNda_getprop_settle_time, NULL,
+    "Samples until the loop has settled from a phase step.\n", NULL },
   { "m", (getter)CarrierNda_getprop_m, NULL,
     "Constellation order the discriminator strips.\n", NULL },
   { "n", (getter)CarrierNda_getprop_n, NULL,

@@ -542,6 +542,29 @@ StateFilterObj_margins (StateFilterObject *self, PyObject *args,
 }
 
 static PyObject *
+StateFilterObj_settle_time (StateFilterObject *self, PyObject *args,
+                            PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "delay", "eps", NULL };
+  double       delay     = 0.0;
+  double       eps       = 0.02;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|dd", _kwlist, &delay, &eps))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  double y = dp_state_filter_settle_time (self->handle, delay, eps);
+  return PyFloat_FromDouble (y);
+}
+
+static PyObject *
 StateFilterObj_state_bytes (StateFilterObject *self,
                             PyObject          *Py_UNUSED (ignored))
 {
@@ -1266,6 +1289,39 @@ static PyMethodDef StateFilterObj_methods[] = {
     "(0.25, 83.7)\n"
     ">>> round(m.phase_deg, 1), round(m.delay, 1)\n"
     "(59.3, 43.2)\n" },
+  { "settle_time", (PyCFunction)(void *)StateFilterObj_settle_time,
+    METH_VARARGS | METH_KEYWORDS,
+    "settle_time(delay, eps) -> float\n"
+    "\n"
+    "Samples until the phase error of a phase step stays at or under `eps` of "
+    "it, for a detector delay of `delay` updates. Infinity for a loop that "
+    "does not settle.\n"
+    "\n"
+    "dp_state_filter_loop_settle_time() times the update period. `t_avg` is\n"
+    "not in it: the averaged rate is what a coast runs on and feeds no\n"
+    "detector while the loop tracks.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "delay : float, default 0.0\n"
+    "    Detector delay in updates, >= 0.\n"
+    "eps : float, default 0.02\n"
+    "    The error called settled, as a fraction of the step, > 0.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "float\n"
+    "    The samples; infinity for a loop that does not settle.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.track import StateFilter\n"
+    ">>> StateFilter(bn=0.01, t=1.0).settle_time()\n"
+    "566.0\n"
+    ">>> StateFilter(bn=0.0001, t=100.0).settle_time(delay=2.25)\n"
+    "55800.0\n"
+    ">>> StateFilter(bn=0.0).settle_time()      # a frozen loop\n"
+    "inf\n" },
   { "state_bytes", (PyCFunction)StateFilterObj_state_bytes, METH_NOARGS,
     "Size in bytes of this object's serialized state.\n"
     "\n"

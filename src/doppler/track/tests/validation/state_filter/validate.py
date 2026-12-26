@@ -253,6 +253,10 @@ def section_object() -> None:
                 "longer moving average reads safe",
                 "`state_filter_design.c` §1, §2; §2.9",
             ],
+            [
+                "the settling time, with a detector delay",
+                "C, the settling time's own section; §2.9",
+            ],
             ["steady errors by order", "C §8; §2.4"],
             ["the state blob and its flavor key", "C §9; §2.6"],
             [
@@ -979,6 +983,29 @@ def design(d: SimpleNamespace) -> None:
         StateFilter(bn=0.12).margins(0.0).gain_high / d.edges[(0.12, 1.0)][1]
         - 1.0
     )
+    # settle_time against the loop, stepped
+    d.settle = []
+    for bn, lag in ((0.05, 0), (0.05, 2), (0.01, 0), (0.01, 2)):
+        sf, phi, past, took = StateFilter(bn=bn), 0.0, [0.0] * lag, 0
+        said = sf.settle_time(delay=lag)
+        for n in range(int(30 / bn)):
+            past.append(1.0 - phi)
+            if abs(past[-1]) > 0.02:
+                took = n + 1
+            phi += sf.step(past.pop(0))
+        d.settle.append((bn, lag, said, took, 2.59 / bn))
+    R.md(
+        "`settle_time(delay)` against this loop stepped after a unit phase "
+        "step, to 2 %, with the second-order loop's figure at the same `bn`:"
+    )
+    R.md()
+    R.table(
+        ["`bn*t`", "delay", "`settle_time`", "stepped", "second order"],
+        [
+            [f"{bn:g}", f"{lag}", f"{said:g}", f"{took}", f"{two:.0f}"]
+            for bn, lag, said, took, two in d.settle
+        ],
+    )
 
 
 def switching(d: SimpleNamespace) -> None:
@@ -1213,6 +1240,17 @@ def limits(d: SimpleNamespace) -> None:
         control="the upper edge at no delay against the one at a delay of 1 "
         f"is {d.margin_control:.2f} off",
         red="10 breaks of `dp_state_filter_loop_margins()`, each red in C",
+    )
+    R.limit(
+        all(said == took for _, _, said, took, _ in d.settle),
+        "`settle_time(delay)` is the update a phase step's error comes under "
+        "2 % for good, exactly, at `bn*t` 0.01 and 0.05 and delays of 0 and 2",
+        by="validator §2.9, the loop stepped; C, the settling time's own "
+        "section, both orders",
+        control="the second-order loop's figure at the same bandwidth is "
+        f"{max(two / took for *_, took, two in d.settle):.2f} of the time "
+        "taken at most",
+        red="4 breaks of `dp_state_filter_loop_settle_time()`, each red in C",
     )
     R.limit(
         d.proved < 0.4,

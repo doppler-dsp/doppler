@@ -1558,6 +1558,83 @@ test_order_3_edges (void)
 /* 23g. The rate probes, cycles a sample squared: `.freq_rate` is the rate in
  * use, `.freq_rate_held` the average a mark takes. Sabotage: the second not
  * divided by the period squared, or reading the rate in use -> red. */
+/* settle_time against the loop: a noise-free phase step of 0.2 / M rad on a
+ * settled loop, and the last sample whose error is over 2 % of it. Both
+ * orders, every M, arms of 1 to 16 samples; the 16's delay is past what the
+ * filter's own model holds. Then an owner that sums each update itself, at a
+ * period of 64. The step is not small enough for the discriminator to be
+ * straight at M = 8, hence 1 %.
+ *
+ * Sabotage: the second-order filter's answer at order 3 -> red; the 2 pi of
+ * the second-order gains dropped -> red; the arm's delay dropped -> red (the
+ * 16-sample arm is 1.2 % off without it at order 2). */
+static int
+test_settle_time (void)
+{
+  enum
+  {
+    N = 6000
+  };
+  float _Complex *x = malloc (N * sizeof *x), *y = malloc (N * sizeof *y);
+  DP_REQUIRE (x != NULL && y != NULL);
+  for (int ord = 2; ord <= 3; ord++)
+    for (int m = 2; m <= 8; m *= 2)
+      for (size_t arm = 1; arm <= 16; arm *= 4)
+        {
+          dp_carrier_nda_state_t *c
+              = dp_carrier_nda_create (0.002, 0.707, 0.0, 4 * arm, 4, m);
+          DP_REQUIRE (c != NULL);
+          DP_REQUIRE (dp_carrier_nda_set_order (c, ord, 0.002) == DP_OK);
+          for (size_t i = 0; i < N; i++)
+            x[i] = 1.0f;
+          (void)dp_carrier_nda_steps (c, x, N, y, N);
+          const double th = 0.2 / m;
+          for (size_t i = 0; i < N; i++)
+            x[i] = cexpf (I * (float)th);
+          (void)dp_carrier_nda_steps (c, x, N, y, N);
+          size_t took = 0;
+          for (size_t i = 0; i < N; i++)
+            if (fabs (cargf (y[i])) > 0.02 * th)
+              took = i + 1;
+          const double said = dp_carrier_nda_get_settle_time (c);
+          DP_CHECK_NEAR (said / (double)took, 1.0, 0.01);
+          dp_carrier_nda_destroy (c);
+        }
+
+  /* An owner's update: the mean of 64 de-rotated samples. */
+  for (int ord = 2; ord <= 3; ord++)
+    {
+      dp_carrier_nda_state_t *c
+          = dp_carrier_nda_create (0.02, 0.707, 0.0, 8, 1, 2);
+      DP_REQUIRE (c != NULL);
+      DP_REQUIRE (dp_carrier_nda_set_update_period (c, 64.0) == DP_OK);
+      DP_REQUIRE (dp_carrier_nda_set_order (c, ord, 0.02) == DP_OK);
+      const float _Complex in = cexpf (I * 0.1f);
+      size_t took             = 0;
+      for (size_t u = 0; u < 1000; u++)
+        {
+          float _Complex sum = 0.0f;
+          for (size_t k = 0; k < 64; k++)
+            {
+              const float _Complex d = dp_carrier_nda_wipeoff (c, in);
+              sum += d / 64.0f;
+              if (fabs (cargf (d)) > 0.02 * 0.1)
+                took = 64 * u + k + 1;
+            }
+          dp_carrier_nda_update (c, sum, 0.0);
+        }
+      const double said = dp_carrier_nda_get_settle_time (c);
+      DP_CHECK_NEAR (said / (double)took, 1.0, 0.02);
+      DP_CHECK (said == dp_carrier_nda_settle_time (c, 0.5));
+      DP_REQUIRE (dp_carrier_nda_set_bn (c, 0.0) == DP_OK);
+      DP_CHECK (isinf (dp_carrier_nda_get_settle_time (c)));
+      dp_carrier_nda_destroy (c);
+    }
+  free (x);
+  free (y);
+  return 0;
+}
+
 static int
 test_order_3_probes (void)
 {
@@ -2434,6 +2511,8 @@ main (void)
   if (test_order_3_probes () != 0)
     return 1;
   if (test_order_3_blob () != 0)
+    return 1;
+  if (test_settle_time () != 0)
     return 1;
 
   DP_TEST_END ("test_carrier_nda_core");

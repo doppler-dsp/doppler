@@ -177,11 +177,21 @@ def test_a_skipped_branch_names_only_what_it_declares(
     assert r.returncode == 0, r.stdout
 
 
+#: A host that skips an arm behind DP_HOST, and one that compiles it. Not
+#: _WIN32: that arm is the live one where the suite runs on Windows, so the
+#: same sample would ask another question there.
+_HOSTS = {
+    "skipped": "",
+    "live": "#define DP_HOST 1\n#define DP_CPU 1\n",
+}
+on_both_hosts = pytest.mark.parametrize("host", _HOSTS.values(), ids=_HOSTS)
+
 #: Headers a C program gets no name of ours from, whole.
 _NOT_OURS = {
     "a system's tag": "#include <time.h>\ntypedef struct timespec dp_ts_t;\n",
-    "a system's tag, skipped": (
-        "#ifdef _WIN32\ntypedef struct _OVERLAPPED dp_ov_t;\n#endif\n"
+    "a system's tag, one host's": (
+        "#ifdef DP_HOST\n#include <time.h>\n"
+        "typedef struct timespec dp_ts_t;\n#endif\n"
     ),
     "_Pragma": (
         '_Pragma("pack(push, 1)")\ntypedef struct { int x; } dp_p_t;\n'
@@ -207,48 +217,69 @@ _NOT_OURS = {
     ),
     "a split brace": (
         "static inline int dp_h (int x)\n{\n"
-        "#ifndef DP_NO_SUCH\n  x += 1;\n#else\n  if (x) {\n#endif\n"
-        "  x += 2;\n#ifndef DP_NO_SUCH\n  x += 3;\n#else\n  }\n#endif\n"
+        "#ifndef DP_HOST\n  x += 1;\n#else\n  if (x) {\n#endif\n"
+        "  x += 2;\n#ifndef DP_HOST\n  x += 3;\n#else\n  }\n#endif\n"
         "  int y = x;\n  return y;\n}\n"
     ),
     "a split brace, asked both ways": (
         "static inline int dp_h (int x)\n{\n"
-        "#if !defined(DP_NO_SUCH)\n  x += 1;\n#else\n  if (x) {\n#endif\n"
-        "  x += 2;\n#ifdef DP_NO_SUCH\n  }\n#endif\n"
+        "#if !defined(DP_HOST)\n  x += 1;\n#else\n  if (x) {\n#endif\n"
+        "  x += 2;\n#ifdef DP_HOST\n  }\n#endif\n"
         "  int y = x;\n  return y;\n}\n"
     ),
 }
 
 
 @needs_clang
+@on_both_hosts
 @pytest.mark.parametrize("body", _NOT_OURS.values(), ids=_NOT_OURS)
-def test_what_is_not_ours_is_not_named(tmp_path: Path, body: str) -> None:
+def test_what_is_not_ours_is_not_named(
+    tmp_path: Path, body: str, host: str
+) -> None:
     """Ordinary headers a reader of text could take a name from."""
-    r = _run(_tree(tmp_path, {"a/a.h": _GOOD, "b/b.h": body}))
+    r = _run(_tree(tmp_path, {"a/a.h": _GOOD, "b/b.h": host + body}))
     assert r.returncode == 0, r.stdout
 
 
 @needs_clang
+@pytest.mark.parametrize(("host", "code"), [("skipped", 0), ("live", 1)])
+def test_a_tag_only_a_typedef_names(
+    tmp_path: Path, host: str, code: int
+) -> None:
+    """The one answer that depends on the host.
+
+    With no include to give it, the tag is the header's own, and clang says
+    so. In a skipped arm the text cannot tell it from a system's, and a
+    system's must pass.
+    """
+    body = "#ifdef DP_HOST\ntypedef struct bad dp_q;\n#endif\n"
+    r = _run(_tree(tmp_path, {"a/a.h": _GOOD, "b/b.h": _HOSTS[host] + body}))
+    assert r.returncode == code, r.stdout
+    assert ("struct tag `bad` has no" in r.stdout) == bool(code)
+
+
+@needs_clang
+@on_both_hosts
 @pytest.mark.parametrize(
     "body",
     [
-        "#ifdef __cplusplus\nusing std::x;\n#else\n"
-        "typedef HANDLE bad;\n#endif\n",
-        "#ifdef _WIN32\n#if defined(__cplusplus) || defined(_M_X64)\n"
-        "typedef HANDLE bad;\n#endif\n#endif\n",
-        "#ifndef _WIN32\nint dp_i;\n#endif\n#ifdef _WIN32\n"
-        "typedef HANDLE bad;\n#endif\n",
-        "#if defined(_WIN32) && defined(_M_ARM64)\nint dp_i;\n"
-        "#elif defined(_WIN32)\nint dp_j;\n#else\n#ifdef DP_NO_SUCH\n"
-        "typedef HANDLE bad;\n#endif\n#endif\n",
+        "#ifdef DP_HOST\n#ifdef __cplusplus\nusing std::x;\n#else\n"
+        "typedef int bad;\n#endif\n#endif\n",
+        "#ifdef DP_HOST\n#if defined(__cplusplus) || defined(DP_CPU)\n"
+        "typedef int bad;\n#endif\n#endif\n",
+        "#ifndef DP_HOST\nint dp_i;\n#endif\n#ifdef DP_HOST\n"
+        "typedef int bad;\n#endif\n",
+        "#if defined(DP_HOST) && defined(DP_CPU)\nint dp_i;\n"
+        "#elif defined(DP_HOST)\nint dp_j;\n#else\n#ifdef DP_NO_SUCH\n"
+        "typedef int bad;\n#endif\n#endif\n",
     ],
     ids=["C's else", "C or C++", "asked again", "nested"],
 )
-def test_an_arm_c_can_take_is_read(tmp_path: Path, body: str) -> None:
+def test_an_arm_c_can_take_is_read(
+    tmp_path: Path, body: str, host: str
+) -> None:
     """Leaving C++ out and answering a condition once hide no arm of C's."""
-    if body.startswith("#ifdef __cplusplus"):
-        body = f"#ifdef DP_NO_SUCH_HOST\n{body}#endif\n"
-    r = _run(_tree(tmp_path, {"a/a.h": _GOOD, "b/b.h": body}))
+    r = _run(_tree(tmp_path, {"a/a.h": _GOOD, "b/b.h": host + body}))
     assert "type `bad` has no" in r.stdout, r.stdout
 
 

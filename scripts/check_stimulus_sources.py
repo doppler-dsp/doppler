@@ -581,6 +581,26 @@ def lag_searches(text: str, suffix: str) -> list[tuple[int, str]]:
     Not seen, by design: a list of scores filled in the loop and reduced
     after it, and a search written without a loop, which need data flow; and
     a lag taken where a correlation peaks, with no limit on a false alarm.
+
+    Not seen either, being other spellings of what is read. In C:
+
+    - `if (e >= best) continue; best = e;`
+    - `best = e < best ? e : best;`
+    - `if ((double) err / n < best)`, a cast or an expression compared;
+    - a block inside the `if` ahead of the line that stores the best;
+    - a best held through a pointer, `*best` or `s->best`;
+    - a start held in a variable, `for (k = first; ...)`.
+
+    In Python:
+
+    - the same `continue`, and the same conditional expression;
+    - `lags = range(-8, 9)`, then `for k in lags`;
+    - `min(range(-8, 9), key=rate)`;
+    - `np.array([... for k in range(-8, 9)]).min()`;
+    - a range inside `enumerate` or `itertools.product`.
+
+    And one that is refused though it is a worst case, for its name alone:
+    `for delay in range(3): margin = min(margin, m(delay))`.
     """
     lines = text.splitlines()
     at: set[int] = set()

@@ -178,6 +178,11 @@ The rules:
     half is taken off, and epochs and symbols are on one scale.
 
 - **The first event on every enable is number 0**, so it is kept at any `decim`.
+    The `block` enable is the one exception to thinning by number: its probes can
+    report many times in a block, so each counts its own reports.
+
+- **The counter belongs to the outermost object**, not to the context: two
+    objects on one context can stand at different samples.
 
 - **The counter is a whole number and a fraction, kept apart.** A fraction that
     rounds up to a whole sample carries into `n`. No time is ever held as one
@@ -244,8 +249,8 @@ that divides by the rate moves 1.7 and 1.1 samples there, because a converter
 steps by a 32-bit word of its rate.
 
 **The pipeline's delay for a symbol** is not the sum of the converters' group
-delays. For converters of one stage, as at 415's rates, with `G1` the rate converter's in partials and `G2` the demodulator's in
-its own inputs, it is
+delays. For converters of one stage, as at 415's rates, with `G1` the rate
+converter's in partials and `G2` the demodulator's in its own inputs, it is
 
 `(G1 - 0.5) partials + (G2 - 1) demodulator inputs - 0.5 sample`
 
@@ -300,15 +305,14 @@ times equal those of a run that was never interrupted.
     would put a strobe somewhere in the gap.
 - **A block's timestamp belongs to that block.** A sample clock 1 ppm from its
     nominal rate is 11 samples out after one second at 11 MSa/s, so one
-    timestamp at the start of a run is not enough. A caller with a timestamp a
-    block gives it with the index; an event converts through the block that
-    holds its sample, over which 1 ppm is 0.004 of a sample at 4,096 samples.
+    timestamp at the start of a run is not enough. The caller has both numbers
+    of a block, the index it gave and the timestamp it owns, and hands the rows
+    to `read_capture()`. An event converts through the block that holds its sample, over which 1 ppm is 0.004 of a sample at 4,096 samples.
     `dp_sample_clock_track()` corrects the epoch only past a tolerance, so the
     tolerance has to be under a sample as well.
-- **The blocks kept for that conversion reach back** over the most samples a
-    receiver holds, since a symbol can be reported blocks after its strobe. The
-    jumps are kept in the same list, as small blocks can put several of them
-    behind the samples still held.
+- **The jumps are kept in a list that reaches back** over the most samples a
+    receiver holds, since a symbol can be reported blocks after its strobe and
+    small blocks can put several jumps behind the samples still held.
 - **Without timestamps** the time is `t0 + n / fs`, on the clock the caller
     supplied ([below](#the-time-base-belongs-to-the-data-not-the-process)), and
     is as good as the `fs` it was given.

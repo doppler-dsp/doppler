@@ -205,12 +205,14 @@ The rules:
     on different enables, an epoch's and a symbol's, have records at the same
     samples, which no count of events gives them.
 
-    The value is written at the first event past the multiple, which costs one
-    compare and one store an event and nothing a sample. The cadence is set after
-    the attach, by name, so no object has to offer it. The multiples are of the
-    caller's index. An event without a place does not change what is held, and an
-    index that goes back, as when a recording is rewound, starts afresh with
-    nothing held.
+    The value is written at the first event past the multiple, once: one compare
+    and one store an event, nothing a sample, and never a loop, so a jump of the
+    caller's index costs nothing. The multiples a silent probe passes get no
+    record. No record on a cadence means still that value, and the reader fills it
+    in. The cadence is set after the attach, by name, so no object has to offer it.
+    An event on a multiple counts for it. An event without a place does not change
+    what is held, and an index that goes back, as when a recording is rewound,
+    starts afresh with nothing held.
 
 - **The counter belongs to the outermost object**, not to the context: two
     objects on one context can stand at different samples. They must share one
@@ -262,7 +264,9 @@ sample,rx.code.e,rx.car.freq,rx.sym.lock
 1020000,0.0121,1.3e-06,0.92
 ```
 
-- **On a cadence** every probe has a value in every row, whatever its enable.
+- **On a cadence** every probe has a value in every row, from its first record on
+    and whatever its enable. A probe that is silent repeats its last value, also
+    after a signal is gone: `.state` is the column that tells.
 - **On events of one enable** there is a row for each event, and every probe on
     it has a value.
 - **On events of several enables** there is a row for each sample at which one

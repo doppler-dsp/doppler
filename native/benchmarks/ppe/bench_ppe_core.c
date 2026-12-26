@@ -1,6 +1,12 @@
 /* bench_ppe_core.c — time the polynomial-phase estimate in both regimes:
  *   "doppler" — max_rate = 0, a single FFT (near-static Doppler);
  *   "chirp"   — max_rate > 0, the coherent (rate x freq) dechirp-bank surface.
+ *   "rates_729", "rates_1085" — the search a CCSDS 415.1 receiver makes at a
+ *               hand-over on a link without pre-compensation, at 2.2 and
+ *               2.8 GHz: the lengths and rate counts its own design picks
+ *               (dp_async_dsss_receiver_fine_design(), doppler#4148). The
+ *               signal is there 0.26 and 0.28 s, which an estimate has to
+ *               beat for a receiver to keep up.
  * Reports samples/s (ops = N / mean-per-estimate). */
 #include "doppler/dp_complex.h"
 #include "doppler/ppe/ppe_core.h"
@@ -11,6 +17,7 @@
 #include <time.h>
 
 #define ITERATIONS 200
+#define FEW 20 /* of the long searches */
 
 static void
 synth (float _Complex *y, size_t L, double f, double r)
@@ -23,19 +30,28 @@ synth (float _Complex *y, size_t L, double f, double r)
     }
 }
 
+/* The half-span dp_ppe_grid() answers with n_rate hypotheses, an odd count:
+   its step is 1 / (2 L^2). The middle of the spans that do. */
+static double
+half_span (size_t L, size_t n_rate)
+{
+  return ((double)n_rate - 0.5) / (4.0 * (double)L * (double)L);
+}
+
 static void
-bench_one (jm_bench_t *b, const char *name, size_t L, double max_rate)
+bench_one (jm_bench_t *b, const char *name, size_t L, double max_rate,
+           int iterations)
 {
   dp_ppe_state_t *p = dp_ppe_create (L, max_rate);
   float _Complex *y = malloc (L * sizeof *y);
   if (!p || !y)
     return;
-  synth (y, L, 0.05, max_rate > 0.0 ? 1e-5 : 0.0);
+  synth (y, L, 0.05, fmin (1e-5, 0.5 * max_rate)); /* inside the search */
   dp_ppe_result_t e = dp_ppe_estimate (p, y, L); /* warm */
 
   uint64_t t0, t1;
   double   times[ITERATIONS];
-  for (int i = 0; i < ITERATIONS; i++)
+  for (int i = 0; i < iterations; i++)
     {
       t0       = jm_bench_now_ns ();
       e        = dp_ppe_estimate (p, y, L);
@@ -44,7 +60,7 @@ bench_one (jm_bench_t *b, const char *name, size_t L, double max_rate)
     }
   printf ("  %-8s L=%5zu n_rate=%5zu  f=%.4f r=%.2e snr=%.0f\n", name, L,
           p->n_rate, e.freq_norm, e.rate_norm, e.snr_db);
-  jm_bench_add_unit (b, name, times, ITERATIONS, (int)L, JM_BENCH_SAMPLE);
+  jm_bench_add_unit (b, name, times, iterations, (int)L, JM_BENCH_SAMPLE);
   free (y);
   dp_ppe_destroy (p);
 }
@@ -54,8 +70,10 @@ main (void)
 {
   jm_bench_t _bench = { 0 };
   printf ("=== ppe benchmark ===\n");
-  bench_one (&_bench, "doppler", 4096, 0.0); /* single FFT */
-  bench_one (&_bench, "chirp", 512, 5e-5);   /* dechirp-bank surface */
+  bench_one (&_bench, "doppler", 4096, 0.0, ITERATIONS); /* single FFT */
+  bench_one (&_bench, "chirp", 512, 5e-5, ITERATIONS); /* dechirp bank */
+  bench_one (&_bench, "rates_729", 4106, half_span (4106, 729), FEW);
+  bench_one (&_bench, "rates_1085", 5652, half_span (5652, 1085), FEW);
   jm_bench_write_json (&_bench, "ppe");
   return 0;
 }

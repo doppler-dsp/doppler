@@ -11220,7 +11220,7 @@ _test_tlm_epoch_axis (void)
 #define PR_AWAY_S 0.05
 #define PR_BACK_S 0.10
 #define PR_LOST_S 0.15  /* over PR_AWAY_S, so the first absence is coasted */
-#define PR_AFTER_S 0.05 /* searching again */
+#define PR_AFTER_S 0.15 /* searching again, for more than one look */
 #define PR_PUSH 4096u
 #define PR_N 3
 
@@ -11239,6 +11239,15 @@ _pr_flags (const dp_async_dsss_receiver_state_t *rx)
   for (size_t i = 0; i < sizeof f / sizeof f[0]; i++)
     w |= (unsigned)(f[i] != 0) << i;
   return w;
+}
+
+/* The records a probe emitted: 0 too for a name nothing registered, which
+ * _tlm_emitted() gives as UINT64_MAX. */
+static uint64_t
+_pr_emitted (const dp_tlm_t *t, const char *name)
+{
+  const uint64_t n = _tlm_emitted (t, name);
+  return n == UINT64_MAX ? 0 : n;
 }
 
 static int
@@ -11272,7 +11281,7 @@ _probes_change_nothing_at (const uint8_t *code, double fc)
 
   const uint64_t on = (uint64_t)(EP_ALONE_S * fs);
   uint64_t       at = 0, cut = UINT64_MAX, back = UINT64_MAX, off = UINT64_MAX;
-  uint64_t       end    = UINT64_MAX;
+  uint64_t       end = UINT64_MAX, looks = 0;
   size_t         n_syms = 0, n_blobs = 0;
   int            step = 0, was = rx[0]->state, refined = 0;
   int            coasting = 0, coasted = 0;
@@ -11349,7 +11358,10 @@ _probes_change_nothing_at (const uint8_t *code, double fc)
                         "the first absence is coasted, not released");
       if (at > off && end == UINT64_MAX && was == DP_ASYNC_DSSS_RX_TRACKING
           && now == DP_ASYNC_DSSS_RX_SEARCHING)
-        end = at + (uint64_t)(PR_AFTER_S * fs);
+        {
+          end   = at + (uint64_t)(PR_AFTER_S * fs);
+          looks = _pr_emitted (t[1], "rx.acq.stat");
+        }
       was = now;
     }
   printf ("  probes change nothing, %.1f GHz: %zu symbols, %zu whole states, "
@@ -11358,10 +11370,12 @@ _probes_change_nothing_at (const uint8_t *code, double fc)
   DP_CHECK_MSG (end != UINT64_MAX && at >= end, "released, and searching");
   DP_CHECK (refined && coasted && step == 3 && n_syms > 500);
   /* Each stage's sets emitted: the search, the refine, the loops. */
-  DP_CHECK (_tlm_emitted (t[1], "rx.acq.stat") > 0);
-  DP_CHECK (_tlm_emitted (t[1], "rx.ref_fine.hz") >= 1);
-  DP_CHECK (_tlm_emitted (t[1], "rx.code.steer.e") > 0);
-  DP_CHECK (_tlm_emitted (t[2], "rx.code.steer.e") > 0);
+  DP_CHECK (looks > 0);
+  DP_CHECK_MSG (_pr_emitted (t[1], "rx.acq.stat") > looks,
+                "the search after the release decided too");
+  DP_CHECK (_pr_emitted (t[1], "rx.ref_fine.hz") > 0);
+  DP_CHECK (_pr_emitted (t[1], "rx.code.steer.e") > 0);
+  DP_CHECK (_pr_emitted (t[2], "rx.code.steer.e") > 0);
   DP_CHECK (dp_tlm_dropped (t[1]) == 0 && dp_tlm_dropped (t[2]) == 0);
   for (int k = 1; k < PR_N; k++)
     DP_CHECK (_same_blob (rx[k], rx[0], "the same state at the end") == 0);

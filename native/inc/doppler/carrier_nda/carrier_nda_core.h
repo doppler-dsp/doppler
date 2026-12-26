@@ -1298,14 +1298,16 @@ dp_carrier_nda_loop_error (double pe)
    * **On a steep ramp the loop has to be told.** With no rate given it finds
    * a slow one by itself and never a fast one. At the CCSDS 415.1 point it
    * pulls in on 29 Hz/s, which is 0.03 `bn`^2 cycles an update squared, and
-   * not on the 1,334 and 1,697 Hz/s of an overhead pass, 1.4 and 1.9 `bn`^2. There, a
-   * rate within 10 % is enough, and so is one within 100 Hz/s:
+   * not on the 1,334 and 1,697 Hz/s of an overhead pass, 1.4 and
+   * 1.9 `bn`^2. There, a rate within 10 % is enough, and so is one within
+   * 100 Hz/s:
    * `carrier_nda_fade.c told` prints the losses.
    *
    * @param state  Must be non-NULL.
-   * @param val    Cycles per sample per sample: `R / fs^2` for R Hz/s.
+   * @param val    Cycles per sample per sample: `R / fs^2` for R Hz/s, taken
+   *               as given, as set_norm_freq takes a frequency.
    * @return DP_OK, or DP_ERR_INVALID (nothing changes) at order 2, which has
-   *         no rate, or for a rate that is not finite.
+   *         no rate.
    */
   int dp_carrier_nda_set_norm_rate (dp_carrier_nda_state_t *state, double val);
 

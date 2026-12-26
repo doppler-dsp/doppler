@@ -48,8 +48,8 @@ active.
     the frequency both ways, starts the rate at 0 going up, drops it coming
     down, and refuses with nothing changed.
 - `norm_rate` is a writable property, in cycles per sample per sample. It is
-    refused at order 2, which holds no rate, and for a rate that is not finite.
-    A write is a new mark at the present frequency.
+    refused at order 2, which holds no rate. A write is a new mark at the
+    present frequency.
 - `dp_carrier_nda_set_rate_average (s, t_avg)` sets how long the held rate is
     averaged, in updates. It is refused at order 2.
 - `bn` retunes both filters or neither.

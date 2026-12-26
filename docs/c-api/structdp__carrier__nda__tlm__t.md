@@ -42,6 +42,8 @@ _Telemetry attachment: a borrowed context + this object's probe ids. NULL ctx (t
 |  int32\_t | [**id\_lock**](#variable-id_lock)  <br> |
 |  int32\_t | [**id\_locked**](#variable-id_locked)  <br> |
 |  int32\_t | [**id\_nco**](#variable-id_nco)  <br> |
+|  int32\_t | [**id\_rate**](#variable-id_rate)  <br> |
+|  int32\_t | [**id\_rate\_held**](#variable-id_rate_held)  <br> |
 
 
 
@@ -190,6 +192,41 @@ int32_t dp_carrier_nda_tlm_t::id_nco;
 
 "&lt;prefix&gt;.nco" — the full NCO command 
  
+
+
+        
+
+<hr>
+
+
+
+### variable id\_rate 
+
+```C++
+int32_t dp_carrier_nda_tlm_t::id_rate;
+```
+
+
+
+"&lt;prefix&gt;.freq\_rate" — the rate in use 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable id\_rate\_held 
+
+```C++
+int32_t dp_carrier_nda_tlm_t::id_rate_held;
+```
+
+
+
+"&lt;prefix&gt;.freq\_rate\_held" — a coast's 
 
 
         

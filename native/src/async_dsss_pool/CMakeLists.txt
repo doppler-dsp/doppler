@@ -33,6 +33,7 @@ target_link_libraries(async_dsss_pool_core PUBLIC
     lockdet_core
     lo_core
     carrier_nda_core
+    state_filter_core
     boxcar_core
     ppe_core
     RateConverter_core
@@ -53,7 +54,6 @@ target_link_libraries(async_dsss_pool_core PUBLIC
     timing_est_core
     pn_core
     lock_combine_core
-    state_filter_core
     doppler_channel_core
     correlation_core)
 if(TARGET ${PROJECT_NAME}_lib)
@@ -96,6 +96,7 @@ target_link_libraries(test_async_dsss_pool_core
     lockdet_core
     lo_core
     carrier_nda_core
+    state_filter_core
     boxcar_core
     ppe_core
     RateConverter_core
@@ -116,7 +117,6 @@ target_link_libraries(test_async_dsss_pool_core
     timing_est_core
     pn_core
     lock_combine_core
-    state_filter_core
     doppler_channel_core
     correlation_core
     ber_core
@@ -151,6 +151,7 @@ target_link_libraries(bench_async_dsss_pool_core
     lockdet_core
     lo_core
     carrier_nda_core
+    state_filter_core
     boxcar_core
     ppe_core
     RateConverter_core
@@ -171,7 +172,6 @@ target_link_libraries(bench_async_dsss_pool_core
     timing_est_core
     pn_core
     lock_combine_core
-    state_filter_core
     doppler_channel_core
     correlation_core
     ber_core

@@ -3413,6 +3413,7 @@ GALLERY_CHARACTERIZATION_PLOT := docs/assets/dsss_acq_characterization.png
 # whose plot is committed under docs/assets/ but which is missing from here.
 GALLERY_SCRIPTS := \
     src/doppler/examples/agc_demo.py \
+    src/doppler/examples/carrier_nda_fade_demo.py \
     src/doppler/examples/ccsds_link_demo.py \
     src/doppler/examples/agc_settling_design_demo.py \
     src/doppler/examples/ber_awgn_demo.py \

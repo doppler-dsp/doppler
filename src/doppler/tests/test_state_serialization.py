@@ -157,6 +157,15 @@ def _costas_order3() -> Any:
     return c
 
 
+def _carrier_nda_order3():
+    """A third-order CarrierNda with a rate and an average set."""
+    o = CarrierNda(0.01, 0.707, 0.0, 4, 2, 2)
+    o.set_order(3, 0.01)
+    o.set_rate_average(50.0)
+    o.norm_rate = 1e-7
+    return o
+
+
 def _burst_despreader_feed(o: Any, seg: NDArray[np.complex64]) -> NDArray[Any]:
     """Despread a block; return the serialized state (no output stream)."""
     o.steps(seg)
@@ -689,6 +698,12 @@ CASES: dict[str, tuple[Callable[[], Any], _Feed]] = {
     # so their values are probed on this row.
     "CarrierNda_m2": (
         lambda: CarrierNda(0.01, 0.707, 0.0, 4, 2, 2),
+        lambda o, seg: np.array(o.steps(seg)),
+    ),
+    # The third order: its filter travels, and the setters it adds are only
+    # taken there.
+    "CarrierNda (order 3)": (
+        lambda: _carrier_nda_order3(),
         lambda o, seg: np.array(o.steps(seg)),
     ),
     "LoopFilter": (

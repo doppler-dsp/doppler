@@ -14,6 +14,7 @@ serializable = "true"
 depends_on = [
   { name = "lo", link = true },
   { name = "loop_filter", link = true },
+  { name = "state_filter", link = true },
   { name = "boxcar", link = true },
   { name = "lockdet", link = true },
   { name = "dp_tlm", link = true },
@@ -65,7 +66,7 @@ params = [{ name = "x", type = "float _Complex[]" }]
 # Telemetry attach (jm gh-432; mirrors objects/symsync.toml): registers
 # "<prefix>.lock" / "<prefix>.e" / "<prefix>.freq" / "<prefix>.locked"
 # (the verify-counted lockdet decision, 0/1) / "<prefix>.nco" (the full NCO
-# command). This is a
+# command) / "<prefix>.freq_rate" / "<prefix>.freq_rate_held" (order 3). This is a
 # sample-rate loop — the probes emit once per input sample; decim is the
 # throttle. None detaches; the int status binds -> None with ValueError on
 # failure.
@@ -101,7 +102,7 @@ arg_type = "void"
 return_type = "int"
 status_return = true
 error = "ValueError"
-error_message = "CarrierNda: the update period must be finite and >= 1"
+error_message = "CarrierNda: the update period must be finite and >= 1, and is set before order 3"
 params = [{ name = "t_upd", type = "double" }]
 
 [[carrier_nda.methods]]
@@ -142,6 +143,24 @@ return_type = "void"
 params = [{ name = "coast", type = "bool" }]
 
 [[carrier_nda.methods]]
+name = "set_order"
+arg_type = "void"
+return_type = "int"
+status_return = true
+error = "ValueError"
+error_message = "CarrierNda: the order must be 2 or 3 and bn one its filter takes (order 3 has a largest bn, 0.12); nothing changed"
+params = [{ name = "order", type = "int" }, { name = "bn", type = "double" }]
+
+[[carrier_nda.methods]]
+name = "set_rate_average"
+arg_type = "void"
+return_type = "int"
+status_return = true
+error = "ValueError"
+error_message = "CarrierNda: the rate average needs order 3 and a finite t_avg >= 0; nothing changed"
+params = [{ name = "t_avg", type = "double" }]
+
+[[carrier_nda.methods]]
 name = "reset"
 doc = "Re-seed the loop to the create-time frequency/phase; preserve config."
 arg_type = "void"
@@ -172,7 +191,18 @@ writable = true
 # The C setter refuses and keeps the value; jm raises on its
 # non-zero return (just-makeit#2182, doppler#1987).
 error = "ValueError"
-error_message = "CarrierNda: bn is outside the loop filter's domain (need bn >= 0, finite, whose loop gains come out finite)"
+error_message = "CarrierNda: bn is outside the loop filter's domain (need bn >= 0, finite, whose loop gains come out finite, and at order 3 at most 0.12)"
+
+[[carrier_nda.properties]]
+name = "order"
+type = "int"
+
+[[carrier_nda.properties]]
+name = "norm_rate"
+type = "double"
+writable = true
+error = "ValueError"
+error_message = "CarrierNda: norm_rate needs order 3 (set_order); the second-order loop has no rate"
 
 [[carrier_nda.properties]]
 name = "block_thresh"

@@ -54,12 +54,17 @@ from doppler.detection import det_ema_alpha
 from doppler.mpsk import mpsk_map
 from doppler.telemetry import Telemetry
 from doppler.tests import loop_reference as ll
-from doppler.tests._validation_common import Report, cli
+from doppler.tests._repo import build_dir, exe, repo_root
+from doppler.tests._validation_common import Report, cli, harness_blocks
 from doppler.track import CarrierNda
 from doppler.wfm import PN, Synth
 
 HERE = Path(__file__).parent
 DATA = HERE / "data"
+ROOT = repo_root(__file__)
+#: The composed loop at the CCSDS 415.1 point, an update a code period: its
+#: update takes a noise power and an arm sum, which no binding passes.
+FADE = exe(build_dir(__file__) / "native/validation/validate_carrier_nda_fade")
 
 #: The shipped geometry, and the one every table defaults to: 8 samples per
 #: symbol with `n = 4`, i.e. a **2-sample** moving-average arm. Both the arm
@@ -658,7 +663,7 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
     ),
     (
         "C21",
-        "four telemetry probes at the sample rate, `decim` the throttle, and "
+        "seven telemetry probes at the sample rate, `decim` the throttle, and "
         "the attach fails WHOLE",
         "C telemetry + §2.11",
     ),
@@ -680,6 +685,36 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         "one of m carrier phases",
         "§2.1 §2.3 — and the unstable equilibrium it implies, "
         f"{R.ref('fold_ambiguity_sharp_edge_worth')}",
+    ),
+    (
+        "C25",
+        "`set_order(3, bn)` changes a live loop's order: the frequency and "
+        "the hold point's go with it, and every refusal changes nothing",
+        "C §23a, and `test_carrier_nda_order3.py` for the exceptions",
+    ),
+    (
+        "C26",
+        "at order 3 the loop follows a frequency ramp with no steady error",
+        "C §23b + §2.14",
+    ),
+    (
+        "C27",
+        "at order 3 a coast goes on along the marked ramp, one `hold()` or "
+        "`update()` a period, and a second coast in the same dropout is the "
+        "first one continued",
+        "C §23c + §2.15",
+    ),
+    (
+        "C28",
+        "a loop back from a coast holds its rate until lock, or for `5/bn` "
+        "updates",
+        "C §23d, §23e (a blob inside it) + §2.16",
+    ),
+    (
+        "C29",
+        "the third order has a lower gain edge, which a detector gain far "
+        "under 1 crosses",
+        f"§2.14 — measured, see {R.ref('slope_under_the_floor')}",
     ),
 ]
 
@@ -808,6 +843,7 @@ class Data:
     life: dict = field(default_factory=dict)
     interval: tuple[float, float, int] = (0.0, 0.0, 0)
     hold: dict = field(default_factory=dict)
+    fade: dict = field(default_factory=dict)
 
 
 def characterise() -> Data:
@@ -1907,7 +1943,201 @@ def characterise() -> Data:
         "mark. While held the lock is down."
     )
     R.md()
+    third_order(d)
     return d
+
+
+def third_order(d: Data) -> None:
+    """§2.14 to §2.16: the third order, from the C harness."""
+    b = d.fade = harness_blocks(
+        FADE, "carrier_nda", ROOT, ("--check", "--emit")
+    )
+    R.md("### 2.14 The third order: the detector's slope, and a ramp")
+    R.md()
+    R.md(
+        "§2.14 to §2.16 are `native/validation/carrier_nda_fade.c`: the "
+        "loop a receiver composes, one update a code period, at the CCSDS "
+        "415.1 numbers (2.8 GHz, Es/N0 4 dB, the receiver's own bandwidth "
+        "and lock rule). The Doppler rates are the pass geometry's: "
+        "overhead from 350 km, and what a prediction leaves of it. "
+        "`make validate-c` runs both carriers and the whole grid."
+    )
+    R.md()
+    floor = b["slope"][0]["floor"]
+    R.table(
+        [
+            "signal under the point",
+            "limiter",
+            "averaged",
+            "unit",
+            "unit, once its average has followed",
+        ],
+        [
+            [
+                f"{u['drop_db']:g} dB",
+                *(
+                    f"{r['at_drop']:.3f}"
+                    for r in b["slope"]
+                    if r["m"] == 2 and r["drop_db"] == u["drop_db"]
+                ),
+                f"{u['settled']:.3f}",
+            ]
+            for u in b["slope"]
+            if u["denominator"] == "unit"
+        ],
+    )
+    R.md(
+        f"The slope at M = 2, as a share of a clean signal's. The "
+        f"third-order loop is unstable under **{floor:.3f}**."
+    )
+    R.md()
+    R.table(
+        ["signal over the point", "M = 4", "M = 8"],
+        [
+            [
+                f"{abs(r4['drop_db']):g} dB",
+                f"{r4['at_drop']:.3f}",
+                f"{r8['at_drop']:.3f}",
+            ]
+            for r4, r8 in zip(
+                (r for r in b["slope"] if r["m"] == 4),
+                (r for r in b["slope"] if r["m"] == 8),
+            )
+        ],
+    )
+    R.md(
+        "M = 4 and 8 have the limiter only, and need a stronger arm sum "
+        "before the third order is stable:"
+    )
+    R.md()
+    R.table(
+        [
+            "M",
+            "Es/N0 the third order needs, dB",
+            "the arm sum's SNR there, dB",
+        ],
+        [
+            [
+                f"{r['m']:.0f}",
+                f"{r['esn0_db']:.1f}",
+                f"{r['snr_update_db']:.1f}",
+            ]
+            for r in b["need"]
+        ],
+    )
+    R.table(
+        ["order", "rate, Hz/s", "mean error, deg", "rms, deg", "slips"],
+        [
+            [
+                f"{r['order']:.0f}",
+                f"{r['rate_hz_s']:.1f}",
+                f"{r['mean_deg']:.2f}",
+                f"{r['rms_deg']:.2f}",
+                f"{r['slips']:.0f}",
+            ]
+            if _follows(r)
+            else [
+                f"{r['order']:.0f}",
+                f"{r['rate_hz_s']:.1f}",
+                "does not follow",
+                "",
+                "",
+            ]
+            for r in b["ramp"]
+        ],
+    )
+    R.md(f"On a ramp for {b['ramp'][0]['seconds']:.0f} s.")
+    R.md()
+
+    R.md("### 2.15 The third order through a fade")
+    R.md()
+    R.table(
+        [
+            "order",
+            "rate, Hz/s",
+            "coasts",
+            "lost",
+            "error at the return, Hz: median",
+            "95%",
+        ],
+        [
+            [
+                f"{r['order']:.0f}",
+                f"{r['rate_hz_s']:.1f}",
+                f"{r['coasts']:.0f}",
+                f"{r['lost']:.0f} of {r['draws']:.0f}",
+                f"{r['err50_hz']:.2f}",
+                f"{r['err95_hz']:.2f}",
+            ]
+            for r in b["fade"]
+        ],
+    )
+    R.md(
+        "The signal is gone for half a second. **Every row includes the "
+        "flag's delay:** the coast starts only when the loop's own lock has "
+        "had time to fall, 7 missed blocks and the one the signal ended in, "
+        "86 ms. Until then the loop runs on noise and is still marked. The "
+        "harness checks that the lock falls within it. With two coasts, a "
+        "flag rises on noise in the middle and the loop runs as long again."
+    )
+    R.md()
+
+    R.md("### 2.16 Coming back")
+    R.md()
+    R.table(
+        [
+            "rate error, Hz/s",
+            "lost, third order as it is",
+            "lost, rate held to lock",
+            "lost, `CarrierNda`",
+        ],
+        [
+            [
+                f"{r['dr_hz_s']:+.0f}",
+                f"{r['as_is_lost']:.0f}",
+                f"{r['held_lost']:.0f}",
+                f"{r['shipped_lost']:.0f}",
+            ]
+            for r in b["pullin"]
+        ],
+    )
+    R.md(
+        f"Of {b['pullin'][0]['draws']:.0f} draws a row, a coast that ends "
+        "15 Hz off. An error of the opposite sign to the frequency's is "
+        "where the loop as it is learns a wrong rate; one of 50 Hz/s of the "
+        "same sign is where a rate held without limit never lets it pull in. "
+        f"Where the hold stops paying is {R.ref('hold_turns_on_same_sign')}."
+    )
+    R.md()
+
+
+def _follows(r: dict) -> bool:
+    """A ramp row whose loop tracks: not a slip in a run."""
+    return r["slips"] == 0
+
+
+def _fade(d: Data, order: int, coasts: int) -> dict:
+    """§2.15's row on the steepest pass."""
+    rows = [
+        r
+        for r in d.fade["fade"]
+        if r["order"] == order and r["coasts"] == coasts
+    ]
+    return max(rows, key=lambda r: r["rate_hz_s"])
+
+
+def _pullin(d: Data, dr: float) -> dict:
+    """§2.16's row at a rate error."""
+    return next(r for r in d.fade["pullin"] if r["dr_hz_s"] == dr)
+
+
+def _slope(d: Data, m: int, den: str, drop: float) -> dict:
+    """§2.14's row."""
+    return next(
+        r
+        for r in d.fade["slope"]
+        if (r["m"], r["denominator"], r["drop_db"]) == (m, den, drop)
+    )
 
 
 # ═════════════════════════════════════════════════ 3. REVIEW
@@ -2082,6 +2312,39 @@ def review(d: Data) -> None:
         "concludes the detector is inverted, so it belongs in the record. "
         "`native/validation/carrier_nda_lock.c` documents the same trap "
         "from the other side.",
+    )
+    _at = {
+        r["drop_db"]: r
+        for r in d.fade["slope"]
+        if r["m"] == 2 and r["denominator"] == "unit"
+    }
+    R.find(
+        "slope_under_the_floor",
+        "BY DESIGN",
+        f"A fade takes the third-order loop under its lower gain edge: at an "
+        f"8 dB drop the unit form's slope is {_at[8.0]['at_drop']:.2f} of "
+        f"nominal against a floor of {_at[8.0]['floor']:.2f}, until its "
+        f"average follows ({_at[8.0]['settled']:.2f}), and at 12 dB it stays "
+        f"under ({_at[12.0]['settled']:.2f}). An unstable loop needs time to "
+        f"leave, and the caller's flags stop it first, which is what "
+        f"`set_coast()` is for. In `carrier_nda_fade.c fade 1000`, half a "
+        f"second with no signal loses 41 to 43 of 1000 third-order loops "
+        f"left to run, against 4 second-order ones at 29.4 Hz/s. Coasted, "
+        f"the third order loses none, in any fade of the sweep. **At order "
+        f"3, coast a fade; do not run through it.**",
+    )
+    R.find(
+        "hold_turns_on_same_sign",
+        "BY DESIGN",
+        "Holding the rate on the way back is not better everywhere. In "
+        "`carrier_nda_fade.c pullin 1000` at 15 Hz off, it loses none where "
+        "the free loop loses 26, for a rate error of -50 Hz/s. For one of "
+        "the frequency's own sign it turns between 30 and 40 Hz/s: 3 lost "
+        "against 5 at +30, 9 against 8 at +40, and 18 against 8 at +50. A "
+        "rate held to lock with no limit loses 47, 668 and 980 there. An "
+        "averaged rate of a receiver at this point is well inside: "
+        "`carrier_nda_fade.c rate 1000` prints its error at the end of a "
+        "fade.",
     )
     R.find(
         "track_vs_declare_envelopes",
@@ -2488,8 +2751,16 @@ def limits(d: Data) -> None:
     )
     R.limit(
         d.life["probes"]
-        == ["car.e", "car.freq", "car.lock", "car.locked", "car.nco"],
-        f"the loop publishes exactly five probes "
+        == [
+            "car.e",
+            "car.freq",
+            "car.freq_rate",
+            "car.freq_rate_held",
+            "car.lock",
+            "car.locked",
+            "car.nco",
+        ],
+        f"the loop publishes exactly seven probes "
         f"({', '.join(d.life['probes'])})",
     )
     R.limit(
@@ -2522,6 +2793,54 @@ def limits(d: Data) -> None:
         "`set_coast(False)` lets it follow the signal again: back at "
         f"{h['moved']:g}, it is found to "
         f"{abs(h['again'] - h['moved']):.1e}",
+    )
+
+    # --- the third order ---------------------------------------------------
+    r2, r3 = (
+        max(
+            (r for r in d.fade["ramp"] if r["order"] == k and _follows(r)),
+            key=lambda r: r["rate_hz_s"],
+        )
+        for k in (2, 3)
+    )
+    R.limit(
+        r3["rate_hz_s"] > 50 * r2["rate_hz_s"]
+        and abs(r3["mean_deg"]) < 0.1 * r2["mean_deg"],
+        f"order 3 follows {r3['rate_hz_s']:.0f} Hz/s with "
+        f"{abs(r3['mean_deg']):.2f} deg of steady error; order 2 stands "
+        f"{r2['mean_deg']:.1f} deg off at {r2['rate_hz_s']:.0f} Hz/s and "
+        "does not follow the other",
+    )
+    one, two, gone = _fade(d, 3, 1), _fade(d, 3, 2), _fade(d, 2, 1)
+    R.limit(
+        one["lost"] == two["lost"] == 0 and gone["lost"] == gone["draws"],
+        f"half a second without a signal at {one['rate_hz_s']:.0f} Hz/s "
+        f"loses {one['lost']:.0f} of {one['draws']:.0f} at order 3, "
+        f"{two['lost']:.0f} with the coast broken in two, and all "
+        f"{gone['draws']:.0f} at order 2",
+    )
+    p30, p50, m50 = _pullin(d, 30.0), _pullin(d, 50.0), _pullin(d, -50.0)
+    R.limit(
+        m50["shipped_lost"] == p30["shipped_lost"] == 0
+        and p50["shipped_lost"] < 0.1 * p50["held_lost"],
+        "a return 15 Hz off pulls in on a rate 30 Hz/s wrong either way, "
+        f"and at 50 Hz/s the limit of `5/bn` updates loses "
+        f"{p50['shipped_lost']:.0f} where a hold without one loses "
+        f"{p50['held_lost']:.0f}",
+    )
+    need = {int(r["m"]): r["esn0_db"] for r in d.fade["need"]}
+    R.limit(
+        need[2] < 4.0 - 9.0 and need[4] > 4.0 and need[8] > need[4] + 5.0,
+        f"at Es/N0 4 dB the third order is stable at M = 2, which needs "
+        f"{need[2]:.1f} dB, and not at 4 or 8, which need {need[4]:.1f} and "
+        f"{need[8]:.1f} dB",
+    )
+    at, down = _slope(d, 2, "unit", 0.0), _slope(d, 2, "unit", 8.0)
+    R.limit(
+        at["at_drop"] > 3 * at["floor"] and down["at_drop"] < down["floor"],
+        f"the unit form's slope is {at['at_drop']:.2f} at Es/N0 4 dB, over "
+        f"three times the third order's floor of {at['floor']:.2f}, and "
+        f"{down['at_drop']:.2f}, under it, at an 8 dB drop",
     )
 
 

@@ -150,6 +150,15 @@
  * 415.1-B-1 point are docs/design/async-dsss-receiver.md, "The
  * pre-despread carrier loop" (in §4.10, the tracking stage).
  *
+ * @par The third order
+ * dp_carrier_nda_set_order() puts a @ref dp_state_filter_state_t behind the
+ * discriminator in place of the second-order filter, which is the default. The
+ * loop then follows a frequency ramp with no steady error and carries it
+ * through a dropout. Its owner makes exactly one dp_carrier_nda_update() or
+ * dp_carrier_nda_hold() every update period: those are its clock. It has a
+ * lower gain edge, which the second order has not, so a detector gain far
+ * under 1 makes it unstable. docs/design/carrier-nda.md has the design.
+ *
  * @par What `n` costs
  * `n` sets the arm window to `sps / n` samples, and the window is not free:
  * the arm averages across data transitions, so its coherent gain after the
@@ -178,6 +187,7 @@
 #include "doppler/lo/lo_core.h"
 #include "doppler/lockdet/lockdet_core.h"
 #include "doppler/loop_filter/loop_filter_core.h"
+#include "doppler/state_filter/state_filter_core.h"
 #include "doppler/dp_tlm/dp_tlm_core.h"
 #include <math.h>
 #include "doppler/telemetry/telemetry_core.h"
@@ -313,6 +323,12 @@ dp_carrier_nda_loop_error (double pe)
  *  average has not yet followed (a burst, a gain step upstream), which the
  *  quotient would hand the loop unbounded. */
 #define DP_CARRIER_NDA_DEN_STEP 13.815510557964274
+/** @brief How long a third-order loop that comes back from a coast holds its
+ *  rate when lock does not come, in units of `1/bn` updates: the loop's normal
+ *  pull-in time ("The acquisition contract" above). Held longer, a rate far
+ *  off keeps the loop from ever pulling in; not held at all, the pull-in
+ *  itself spoils the rate (native/validation/carrier_nda_fade.c). */
+#define DP_CARRIER_NDA_BACK_BN 5.0
 /** @brief The largest block a block lock takes, updates. Its threshold is
  *  dp_det_threshold_f()'s F(len, len) quantile, a bisection on a continued
  *  fraction capped at 300 terms. Against scipy's `f.isf`, the threshold r it
@@ -336,6 +352,8 @@ dp_carrier_nda_loop_error (double pe)
     int32_t   id_freq;   /**< "<prefix>.freq" — tracked carrier freq   */
     int32_t   id_locked; /**< "<prefix>.locked" — lockdet flag 0/1     */
     int32_t   id_nco;    /**< "<prefix>.nco" — the full NCO command    */
+    int32_t   id_rate;   /**< "<prefix>.freq_rate" — the rate in use   */
+    int32_t   id_rate_held; /**< "<prefix>.freq_rate_held" — a coast's */
   } dp_carrier_nda_tlm_t;
 
   /**
@@ -395,6 +413,13 @@ dp_carrier_nda_loop_error (double pe)
     double held_error;   /**< last_error.                                 */
     dp_carrier_nda_tlm_t
         tlm; /**< live telemetry attachment; zeroed in blobs */
+    /* The third order, at the end so that the second-order loop's layout does
+       not move. */
+    dp_state_filter_state_t sf; /**< the third-order filter, in cycles an
+                                     update; all zero at order 2.          */
+    int32_t  order;  /**< the filter in use: 2 (`lf`) or 3 (`sf`).         */
+    uint32_t back_n; /**< coming back from a coast with the rate held: 1 + the
+                          updates made so; 0 when the rate is not held.    */
   } dp_carrier_nda_state_t;
 
 
@@ -618,23 +643,40 @@ dp_carrier_nda_loop_error (double pe)
   }
 #endif /* !__cplusplus */
 
+  /* Documented at its own place below; dp_carrier_nda_update() calls it. */
+  void dp_carrier_nda_hold (dp_carrier_nda_state_t *state);
+
   /**
-   * @brief Steer the NCO with a phase error through the loop filter.
+   * @brief dp_carrier_nda_steer() with the loop's order given.
    *
-   * Filters @p pe and stores the PI filter's output (`integ + kp*pe`, in
-   * cycles an update) spread over the update's `t_upd` samples, cycles a
-   * sample, as the frequency control the next dp_carrier_nda_wipeoff() feeds
-   * the LO. At the default `t_upd` of 1 the division is exact and the
-   * control is the filter's output.
+   * For a loop over samples that reads the order once, outside: with a
+   * constant 2 none of the third order's code is in it.
    *
-   * @param s   Carrier loop state.  Must be non-NULL.
-   * @param pe  Phase error from the NDA discriminator
-   *   (dp_carrier_nda_arm_step).
+   * @param s      Carrier loop state.  Must be non-NULL.
+   * @param pe     Phase error from the NDA discriminator.
+   * @param order  The loop's own order, dp_carrier_nda_get_order().
    */
   JM_FORCEINLINE JM_HOT void
-  dp_carrier_nda_steer (dp_carrier_nda_state_t *s, double pe)
+  dp_carrier_nda_steer_at (dp_carrier_nda_state_t *s, double pe, int order)
   {
     s->last_error = pe;
+    if (order == 3)
+      {
+        const double e
+            = dp_carrier_nda_loop_error (pe) * DP_CARRIER_NDA_INV_2PI;
+        if (s->back_n
+            && (s->lockdet.locked
+                || (double)(s->back_n - 1u) * s->bn >= DP_CARRIER_NDA_BACK_BN))
+          s->back_n = 0u;
+        if (s->back_n)
+          {
+            s->back_n++;
+            s->ctl_cyc = dp_state_filter_step_held (&s->sf, e) / s->t_upd;
+          }
+        else
+          s->ctl_cyc = dp_state_filter_step (&s->sf, e) / s->t_upd;
+        return;
+      }
     /* The PI loop filter output (integ + kp*pe) is the NCO frequency command.
      * config_loop folds the rad->cycle constant (1/2*pi) into kp/ki, so the
      * output is already in cycles/sample — store it directly as the control
@@ -650,42 +692,48 @@ dp_carrier_nda_loop_error (double pe)
   }
 
   /**
-   * @brief One loop update on a caller's integrate-and-dump @p z: the
-   * discriminator with the configured denominator, the configured lock
-   * statistic, and the steer.
+   * @brief Steer the NCO with a phase error through the loop filter.
    *
-   * The composition API's update, for a caller that forms its own arm (a
-   * despread window sum, once a code period) and calls
-   * dp_carrier_nda_wipeoff() once a sample in between. With every option at
-   * its default it is exactly dp_carrier_nda_steps()'s per-sample update:
-   * dp_carrier_nda_disc() on @p z, the lock EMA and its decision, the steer.
+   * Filters @p pe and stores the PI filter's output (`integ + kp*pe`, in
+   * cycles an update) spread over the update's `t_upd` samples, cycles a
+   * sample, as the frequency control the next dp_carrier_nda_wipeoff() feeds
+   * the LO. At the default `t_upd` of 1 the division is exact and the
+   * control is the filter's output.
    *
-   * A held loop (dp_carrier_nda_set_coast()) takes no update: the call does
-   * nothing.
+   * At order 3 the state filter takes the error, in cycles, in place of the PI
+   * filter. After a coast it does so with its rate held, until lock is
+   * declared or for DP_CARRIER_NDA_BACK_BN `/ bn` updates.
    *
-   * - **The error** is `Im(z^M)` over the configured denominator: `|z|^M`
-   *   (the limiter, dp_carrier_nda_disc()), the running average of `|z|^2`
-   *   (averaged, M = 2), or that average less @p noise_pw, clamped
-   *   (unit, M = 2). The running average takes @p z before it divides, and
-   *   boots as a cumulative mean: the weight is the larger of 1/n and
-   *   `den_alpha`.
-   * - **The lock** is the EMA of `Re((z/|z|)^M)` and its decision, or, with
-   *   a block lock set, the ratio of sums over the block, decided once a
-   *   block against its threshold.
+   * @param s   Carrier loop state.  Must be non-NULL.
+   * @param pe  Phase error from the NDA discriminator
+   *   (dp_carrier_nda_arm_step).
+   */
+  JM_FORCEINLINE JM_HOT void
+  dp_carrier_nda_steer (dp_carrier_nda_state_t *s, double pe)
+  {
+    dp_carrier_nda_steer_at (s, pe, s->order);
+  }
+
+  /**
+   * @brief dp_carrier_nda_update() with the loop's order given, as
+   * dp_carrier_nda_steer_at().
    *
    * @param s         Carrier loop state.  Must be non-NULL.
    * @param z         The update's arm sample (any scale).
-   * @param noise_pw  The noise power in @p z's own units (`E|n|^2` of one
-   *                  update), read by the unit denominator only; pass 0
-   *                  otherwise.
+   * @param noise_pw  The noise power in @p z's own units.
+   * @param order     The loop's own order, dp_carrier_nda_get_order().
    */
 #ifndef __cplusplus
   JM_FORCEINLINE JM_HOT void
-  dp_carrier_nda_update (dp_carrier_nda_state_t *s, float _Complex z,
-                      double noise_pw)
+  dp_carrier_nda_update_at (dp_carrier_nda_state_t *s, float _Complex z,
+                            double noise_pw, int order)
   {
     if (s->coast)
-      return;
+      {
+        if (order == 3)
+          dp_carrier_nda_hold (s);
+        return;
+      }
     double pe, lk;
     dp_carrier_nda_disc (z, s->m, &pe, &lk);
     if (s->den != DP_CARRIER_NDA_DEN_LIMITER)
@@ -725,7 +773,46 @@ dp_carrier_nda_loop_error (double pe)
         s->lock += DP_CARRIER_NDA_LOCK_ALPHA * (lk - s->lock);
         (void)dp_lockdet_step (&s->lockdet, s->lock);
       }
-    dp_carrier_nda_steer (s, pe);
+    dp_carrier_nda_steer_at (s, pe, order);
+  }
+#endif /* !__cplusplus */
+
+  /**
+   * @brief One loop update on a caller's integrate-and-dump @p z: the
+   * discriminator with the configured denominator, the configured lock
+   * statistic, and the steer.
+   *
+   * The composition API's update, for a caller that forms its own arm (a
+   * despread window sum, once a code period) and calls
+   * dp_carrier_nda_wipeoff() once a sample in between. With every option at
+   * its default it is exactly dp_carrier_nda_steps()'s per-sample update:
+   * dp_carrier_nda_disc() on @p z, the lock EMA and its decision, the steer.
+   *
+   * A held loop (dp_carrier_nda_set_coast()) takes no update: the call does
+   * nothing at order 2, and what dp_carrier_nda_hold() does at order 3.
+   *
+   * - **The error** is `Im(z^M)` over the configured denominator: `|z|^M`
+   *   (the limiter, dp_carrier_nda_disc()), the running average of `|z|^2`
+   *   (averaged, M = 2), or that average less @p noise_pw, clamped
+   *   (unit, M = 2). The running average takes @p z before it divides, and
+   *   boots as a cumulative mean: the weight is the larger of 1/n and
+   *   `den_alpha`.
+   * - **The lock** is the EMA of `Re((z/|z|)^M)` and its decision, or, with
+   *   a block lock set, the ratio of sums over the block, decided once a
+   *   block against its threshold.
+   *
+   * @param s         Carrier loop state.  Must be non-NULL.
+   * @param z         The update's arm sample (any scale).
+   * @param noise_pw  The noise power in @p z's own units (`E|n|^2` of one
+   *                  update), read by the unit denominator only; pass 0
+   *                  otherwise.
+   */
+#ifndef __cplusplus
+  JM_FORCEINLINE JM_HOT void
+  dp_carrier_nda_update (dp_carrier_nda_state_t *s, float _Complex z,
+                      double noise_pw)
+  {
+    dp_carrier_nda_update_at (s, z, noise_pw, s->order);
   }
 #endif /* !__cplusplus */
 
@@ -733,12 +820,8 @@ dp_carrier_nda_loop_error (double pe)
    * @brief Create an NDA carrier loop instance.
    *
    * @param bn              Loop noise bandwidth (default 0.01), of the
- *                        closed loop given a unit-slope detector (see
- *                        LoopFilter). The detector's slope is 2 per radian
- *                        at every M and level (doppler#3224), so the
- *                        delivered bandwidth is 5/3 of `bn` at damping
- *                        0.707 until that is fixed; it also falls with the
- *                        SNR per arm.
+ *                        closed loop at high SNR; it falls with the SNR
+ *                        per arm as the discriminator's gain does.
    * @param zeta            Damping factor (default 0.707).
    * @param init_norm_freq  Seed carrier frequency, cycles/sample (default
    * 0.0).
@@ -806,9 +889,10 @@ dp_carrier_nda_loop_error (double pe)
    * carrier, NCO centre + integrated correction, cycles/sample) and
    * "<prefix>.locked" (the verify-counted lockdet decision, 0/1) and
    * "<prefix>.nco" (the full NCO command, centre plus `integ + kp*e` spread
-   * over the update, cycles/sample: dp_carrier_nda_get_nco_freq()). A
-   * composer that updates once a block calls this once an update; summed over
-   * the update's samples, `.nco` is the phase the LO advanced by.
+   * over the update, cycles/sample: dp_carrier_nda_get_nco_freq()), and at
+   * order 3 "<prefix>.freq_rate" and "<prefix>.freq_rate_held", 0 at order 2.
+   * A composer that updates once a block calls this once an update; summed
+   * over the update's samples, `.nco` is the phase the LO advanced by.
    *
    * @param s  State with a non-NULL tlm.ctx (caller-checked).
    */
@@ -817,14 +901,16 @@ dp_carrier_nda_loop_error (double pe)
   /**
    * @brief Attach (or detach) a telemetry context and register the carrier
    * loop's probes on it.
-   * Registers five probes, emitted once per input sample (this is a
+   * Registers seven probes, emitted once per input sample (this is a
    * sample-rate loop — use @p decim to thin the stream): "<prefix>.lock"
    * (the lock statistic: the EMA, ~1 when phase-locked, or the last block's
    * R), "<prefix>.e" (the M-th-power phase discriminator — the loop
    * stress), "<prefix>.freq" (the tracked carrier frequency,
    * cycles/sample), "<prefix>.locked" (the verify-counted lockdet decision,
-   * 0/1) and "<prefix>.nco" (the full NCO command, cycles/sample).  Passing
-   * NULL detaches.
+   * 0/1), "<prefix>.nco" (the full NCO command, cycles/sample),
+   * "<prefix>.freq_rate" (the rate in use, cycles/sample^2) and
+   * "<prefix>.freq_rate_held" (the averaged one a mark would take, the same
+   * unit); the last two are 0 at order 2.  Passing NULL detaches.
    * Setup path, never hot: call before the producer thread starts
    * stepping; the context is borrowed and must outlive the attachment
    * (SPSC rules in dp_tlm/dp_tlm_core.h).
@@ -833,7 +919,7 @@ dp_carrier_nda_loop_error (double pe)
    * @param prefix Probe-name prefix, e.g. "car" or "rx.car".
    * @param decim  Emit every decim-th sample; >= 1.
    * @return DP_OK, or DP_ERR_INVALID when the probe table cannot take all
-   *         five probes (the attach fails whole; everything stays
+   *         seven probes (the attach fails whole; everything stays
    *         detached).
    * @code
    * >>> import numpy as np
@@ -843,7 +929,7 @@ dp_carrier_nda_loop_error (double pe)
    * >>> c = CarrierNda(bn=0.01, sps=8, n=4, m=4)
    * >>> c.set_telemetry(tlm, "car", decim=8)
    * >>> sorted(tlm.probe_names)
-   * ['car.e', 'car.freq', 'car.lock', 'car.locked', 'car.nco']
+   * ['car.e', 'car.freq', 'car.freq_rate', 'car.freq_rate_held', 'car.lock', 'car.locked', 'car.nco']
    * >>> x = np.exp(2j * np.pi * 0.005 * np.arange(4096)).astype(
    * ...     np.complex64)
    * >>> _ = c.steps(x)
@@ -924,7 +1010,8 @@ dp_carrier_nda_loop_error (double pe)
    * @param t_upd  Samples an update, finite and >= 1 (it may be fractional:
    *               a code period of 2,750.4 samples).
    * @return DP_OK, or DP_ERR_INVALID (nothing changes) for a period that is
-   *         not finite or under 1.
+   *         not finite or under 1, and at order 3: set the period first, then
+   *         the order.
    * @code
    * >>> import numpy as np
    * >>> from doppler.track import CarrierNda
@@ -1066,6 +1153,10 @@ dp_carrier_nda_loop_error (double pe)
    * integrator, the lock and the NCO's phase are unchanged; the next update
    * steers as usual.
    *
+   * At order 3 it is also the filter's update without a measurement, so the
+   * frequency moves on by the rate: call it once every period that has no
+   * dp_carrier_nda_update().
+   *
    * @param state  Must be non-NULL.
    */
   void dp_carrier_nda_hold (dp_carrier_nda_state_t *state);
@@ -1078,6 +1169,9 @@ dp_carrier_nda_loop_error (double pe)
    * the last mark and the loss were made on noise, and set_coast() undoes
    * them. A retune of the update period carries the mark with it. A new
    * seed, a reset, or a new denominator or lock drops it.
+   *
+   * At order 3 the mark is a frequency and a rate, and it moves on by that
+   * rate every period, so a coast goes back to where the marked ramp is now.
    *
    * @param state  Must be non-NULL.
    * @code
@@ -1099,11 +1193,19 @@ dp_carrier_nda_loop_error (double pe)
   /**
    * @brief Hold the loop through a dropout, or run it (the default).
    *
-   * On entry the loop goes back to the last hold_here(), if there is one, and the NCO runs at that integrator's frequency from the
-   * phase it has now: the phase at the mark is old, and going back to it
-   * would throw away the phase the signal returns on. While held the
+   * On entry the loop goes back to the last hold_here(), if there is one,
+   * and the NCO runs at that integrator's frequency from the phase it has now:
+   * the phase at the mark is old, and going back to it would throw away the
+   * phase the signal returns on. While held the
    * carrier is still wiped off, and no update is made, so the lock has no new
    * evidence: it is down, and needs its whole count to declare again.
+   *
+   * At order 3 the frequency goes on along the marked rate, one
+   * dp_carrier_nda_hold() or dp_carrier_nda_update() a period. When the coast
+   * ends the loop pulls in with that rate held, until lock is declared or for
+   * DP_CARRIER_NDA_BACK_BN `/ bn` updates. A second coast in the same dropout
+   * is the first one continued: what the loop did in between is dropped.
+   *
    * Setting the value it already has changes nothing.
    *
    * @param state  Must be non-NULL.
@@ -1132,6 +1234,102 @@ dp_carrier_nda_loop_error (double pe)
    * @endcode
    */
   void dp_carrier_nda_set_coast (dp_carrier_nda_state_t *state, int coast);
+
+  /**
+   * @brief Choose the loop's order: 2, the default, or 3.
+   *
+   * On a live loop. The tracked frequency and the hold point's go with it;
+   * the rate starts at 0 going to order 3 and is dropped going to 2. At the
+   * order it already has it is a retune to @p bn. Order 3's bandwidth is
+   * @p bn too, and `zeta` does not apply to it.
+   *
+   * Order 3 is unstable when the detector's gain is under about a quarter of
+   * its nominal one, and nothing refuses that. At `m` of 4 and 8 noise alone
+   * lowers it so far: the arm sum's SNR has to be above 4.6 dB at 4 and
+   * 10.7 dB at 8, which at the CCSDS 415.1 point is an Es/N0 of 5.8 and
+   * 11.9 dB. At `m` of 2 with a known SNR it is stable at that point's 4 dB,
+   * with 10 dB to spare. `carrier_nda_fade.c need` prints the three.
+   *
+   * @param state  Must be non-NULL.
+   * @param order  2 or 3.
+   * @param bn     Loop noise bandwidth, as dp_carrier_nda_set_bn().
+   * @return DP_OK, or DP_ERR_INVALID (nothing changes) for another order, or
+   *         a @p bn either filter refuses: at order 3 it has a largest value,
+   *         DP_STATE_FILTER_BNT_MAX.
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.track import CarrierNda
+   * >>> n = np.arange(20000)
+   * >>> x = np.exp(2j * np.pi * (0.001 * n + 0.5 * 2e-7 * n**2))  # a ramp
+   * >>> c = CarrierNda(bn=0.005, sps=8, n=4, m=2)
+   * >>> _ = c.steps(x[:4000].astype(np.complex64))
+   * >>> c.set_order(3, 0.005)
+   * >>> _ = c.steps(x[4000:].astype(np.complex64))
+   * >>> c.order, round(c.norm_rate, 9)     # it has found the ramp
+   * (3, 2e-07)
+   * >>> abs(c.last_error) < 1e-4           # and follows it with no error
+   * True
+   *
+   * @endcode
+   */
+  int dp_carrier_nda_set_order (dp_carrier_nda_state_t *state, int order,
+                                double bn);
+
+  /** @brief The loop's order.
+   *  @param state  Must be non-NULL.
+   *  @return 2 or 3. */
+  int dp_carrier_nda_get_order (const dp_carrier_nda_state_t *state);
+
+  /**
+   * @brief Give a third-order loop the rate its carrier moves at.
+   *
+   * It is the rate a coast runs on until the loop has found one of its own,
+   * and the average behind that starts over. The frequency is kept.
+   *
+   * @param state  Must be non-NULL.
+   * @param val    Cycles per sample per sample: `R / fs^2` for R Hz/s.
+   * @return DP_OK, or DP_ERR_INVALID (nothing changes) at order 2, which has
+   *         no rate.
+   */
+  int dp_carrier_nda_set_norm_rate (dp_carrier_nda_state_t *state, double val);
+
+  /** @brief The rate the loop has found, cycles per sample per sample.
+   *  @param state  Must be non-NULL.
+   *  @return The rate; 0 at order 2. */
+  double dp_carrier_nda_get_norm_rate (const dp_carrier_nda_state_t *state);
+
+  /**
+   * @brief Average the rate a coast runs on, over @p t_avg updates.
+   *
+   * dp_state_filter_set_rate_average() on the loop's filter; 0, which is
+   * where set_order() starts it, averages nothing. A long average has less
+   * noise and is later on a rate that changes. dp_state_filter_coast_noise()
+   * and dp_state_filter_coast_lag() on `sf` give both, in cycles an update.
+   *
+   * @param state  Must be non-NULL.
+   * @param t_avg  Updates; finite and >= 0.
+   * @return DP_OK, or DP_ERR_INVALID (nothing changes) at order 2 or for a
+   *         @p t_avg the filter refuses.
+   * @code
+   * >>> import numpy as np
+   * >>> from doppler.track import CarrierNda
+   * >>> rng = np.random.default_rng(3)
+   * >>> n = np.arange(20000)
+   * >>> x = np.exp(2j * np.pi * (0.001 * n + 0.5 * 2e-7 * n**2))  # a ramp
+   * >>> x += 0.5 * (rng.normal(size=n.size) + 1j * rng.normal(size=n.size))
+   * >>> c = CarrierNda(bn=0.005, sps=8, n=4, m=2)
+   * >>> c.set_order(3, 0.005)
+   * >>> c.set_rate_average(4000.0)
+   * >>> _ = c.steps(x.astype(np.complex64))
+   * >>> now = c.norm_rate                  # the rate in use, noise and all
+   * >>> c.set_coast(True)                  # a coast runs on the average
+   * >>> abs(c.norm_rate - 2e-7) < abs(now - 2e-7) / 2
+   * True
+   *
+   * @endcode
+   */
+  int dp_carrier_nda_set_rate_average (dp_carrier_nda_state_t *state,
+                                       double                  t_avg);
 
   /**
    * @brief Wipe the carrier off a block of samples between two updates.
@@ -1175,7 +1373,7 @@ dp_carrier_nda_loop_error (double pe)
 #define DP_CARRIER_NDA_STATE_MAGIC DP_FOURCC ('C', 'N', 'D', 'A')
 /** @brief State-blob layout version (v6: the composer's options). */
 #define DP_CARRIER_NDA_STATE_VERSION                                          \
-  8u /* v8: the hold point (#4098); v7: LockDet's stated rates (#4046); v6: the update period, the        \
+  9u /* v9: the third order (#4145); v8: the hold point (#4098); v7: LockDet's stated rates (#4046); v6: the update period, the        \
         denominator, the block lock and their running sums; v5: the arm AGC                                                \
         is gone -- dp_carrier_nda_disc                                        \
         \ normalises by its own |z|^M (gh-657) */

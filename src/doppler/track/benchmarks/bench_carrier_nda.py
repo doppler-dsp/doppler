@@ -34,3 +34,13 @@ def test_bench_steps_64k(benchmark, obj, rx):
         benchmark.extra_info["MSa_s"] = (
             BLOCK_64K / benchmark.stats["mean"] / 1e6
         )
+
+
+def test_bench_steps_order3_64k(benchmark, obj, rx):
+    obj.set_order(3, 0.01)
+    benchmark(obj.steps, rx)
+    if benchmark.stats:
+        obj.reset()
+        benchmark.extra_info["MSa_s"] = (
+            BLOCK_64K / benchmark.stats["mean"] / 1e6
+        )

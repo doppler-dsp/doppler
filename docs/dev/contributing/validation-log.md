@@ -96,7 +96,7 @@ listed the moment its folder exists. There is no list here to update.
 | [NCO](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/source/tests/validation/nco/results.md)                                      | `source`      | 18/18  | 9        | none                       |
 | [PSD](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/psd/results.md)                                    | `spectral`    | 30/30  | 16       | 3 — F11, F12, F14          |
 | [The Spectrogram](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/spectral/tests/validation/spectrogram/results.md)                | `spectral`    | 36/36  | 12       | none                       |
-| [CarrierNda](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/carrier_nda/results.md)                        | `track`       | 47/47  | 12       | 6 — F4, F5, F6, F7, F8, F9 |
+| [CarrierNda](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/carrier_nda/results.md)                        | `track`       | 52/52  | 14       | 6 — F4, F5, F6, F7, F8, F9 |
 | [Dll: its lock interval and its code wraps](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/dll/results.md) | `track`       | 4/4    | 2        | none                       |
 | [LoopFilter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/loop_filter/results.md)                        | `track`       | 26/26  | 10       | 1 — F6                     |
 | [MpskReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/mpsk_receiver/results.md)                    | `track`       | 72/72  | 8        | 2 — F5, F6                 |

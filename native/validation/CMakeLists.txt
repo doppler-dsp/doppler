@@ -120,6 +120,19 @@ dp_gnu_compile_options(validate_carrier_nda_pullin PRIVATE -O3 -funroll-loops)
 add_test(NAME validate_carrier_nda_pullin
          COMMAND validate_carrier_nda_pullin --check)
 
+# The third-order carrier loop around a fade: what the held rate starts from,
+# and how the loop comes back.
+add_executable(validate_carrier_nda_fade
+               ${CMAKE_CURRENT_SOURCE_DIR}/carrier_nda_fade.c)
+target_include_directories(validate_carrier_nda_fade
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests)
+target_link_libraries(validate_carrier_nda_fade PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_carrier_nda_fade PRIVATE
+                        -O3 -fno-fast-math -ffp-contract=off)
+add_test(NAME validate_carrier_nda_fade
+         COMMAND validate_carrier_nda_fade --check)
+
 add_executable(validate_carrier_nda_step_response
                ${CMAKE_CURRENT_SOURCE_DIR}/carrier_nda_step_response.c)
 target_include_directories(validate_carrier_nda_step_response

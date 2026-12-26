@@ -38,6 +38,7 @@ _NDA M-th-power carrier loop state._ [More...](#detailed-description)
 | ---: | :--- |
 |  [**dp\_boxcar\_state\_t**](structdp__boxcar__state__t.md) | [**arm**](#variable-arm)  <br> |
 |  size\_t | [**arm\_len**](#variable-arm_len)  <br> |
+|  uint32\_t | [**back\_n**](#variable-back_n)  <br> |
 |  double | [**blk\_den**](#variable-blk_den)  <br> |
 |  uint32\_t | [**blk\_len**](#variable-blk_len)  <br> |
 |  uint32\_t | [**blk\_n**](#variable-blk_n)  <br> |
@@ -66,9 +67,11 @@ _NDA M-th-power carrier loop state._ [More...](#detailed-description)
 |  int | [**m**](#variable-m)  <br> |
 |  int | [**n**](#variable-n)  <br> |
 |  [**dp\_lo\_state\_t**](structdp__lo__state__t.md) | [**nco**](#variable-nco)  <br> |
+|  int32\_t | [**order**](#variable-order)  <br> |
 |  double | [**pow\_avg**](#variable-pow_avg)  <br> |
 |  double | [**pow\_n**](#variable-pow_n)  <br> |
 |  double | [**seed\_norm\_freq**](#variable-seed_norm_freq)  <br> |
+|  [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) | [**sf**](#variable-sf)  <br> |
 |  size\_t | [**sps**](#variable-sps)  <br> |
 |  double | [**t\_upd**](#variable-t_upd)  <br> |
 |  [**dp\_carrier\_nda\_tlm\_t**](structdp__carrier__nda__tlm__t.md) | [**tlm**](#variable-tlm)  <br> |
@@ -156,6 +159,24 @@ size_t dp_carrier_nda_state_t::arm_len;
 
 
 moving-average window length (= sps / n). 
+
+
+        
+
+<hr>
+
+
+
+### variable back\_n 
+
+```C++
+uint32_t dp_carrier_nda_state_t::back_n;
+```
+
+
+
+coming back from a coast with the rate held: 1 + the updates made so; 0 when the rate is not held. 
+ 
 
 
         
@@ -667,6 +688,24 @@ integer carrier NCO (uint32 phase).
 
 
 
+### variable order 
+
+```C++
+int32_t dp_carrier_nda_state_t::order;
+```
+
+
+
+the filter in use: 2 (`lf`) or 3 (`sf`). 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable pow\_avg 
 
 ```C++
@@ -712,6 +751,24 @@ double dp_carrier_nda_state_t::seed_norm_freq;
 
 
 create-time carrier freq, for reset. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable sf 
+
+```C++
+dp_state_filter_state_t dp_carrier_nda_state_t::sf;
+```
+
+
+
+the third-order filter, in cycles an update; all zero at order 2. 
  
 
 

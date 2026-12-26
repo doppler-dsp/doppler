@@ -1719,8 +1719,10 @@ def characterise(
     R.md(
         "The dropout over more draws, committed and rendered, never re-run "
         "on a push: up to twenty settled draws a carrier and Es/N0, at 10 "
-        "and 4 dB, from at most forty tried. Printed, not asserted "
-        "(doppler#3157)."
+        "and 4 dB, from at most forty tried. One draw's return varies by "
+        "tens of milliseconds, so read section 2.3's against the last two "
+        "columns, whose times are from the signal's return. Printed, not "
+        "asserted (doppler#3157)."
     )
     R.md()
     rows = []
@@ -1731,6 +1733,10 @@ def characterise(
             ]
             ok = [r for r in dr if r["settled"]]
             drops = [float(r["drop_ms"]) for r in ok if r["drop_ms"] >= 0]
+            backs = [
+                [float(r[f"back_{ms}_ms"]) for r in ok if r[f"fell_{ms}"]]
+                for ms in (50, 200)
+            ]
             rows.append(
                 [
                     f"{fc:.1f} GHz",
@@ -1742,6 +1748,12 @@ def characterise(
                         else "--"
                     ),
                     f"{sum(1 for r in ok if r['drop_ms'] < 0)}",
+                    *(
+                        f"{statistics.fmean(b):.1f} / {max(b):.1f} ms"
+                        if b and min(b) >= 0
+                        else "--"
+                        for b in backs
+                    ),
                 ]
             )
     R.table(
@@ -1751,6 +1763,8 @@ def characterise(
             "draws settled",
             "lock falls after a loss, median / worst",
             "held through the watch",
+            "back after 50 ms out, mean / worst",
+            "back after 200 ms out, mean / worst",
         ],
         rows,
     )

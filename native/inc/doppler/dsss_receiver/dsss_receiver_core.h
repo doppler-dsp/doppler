@@ -283,7 +283,7 @@ extern "C"
    *               is built. Good until this thread's next refusal. May be NULL.
    * @return A new receiver in the searching state, owned by the caller
    *         (free with dp_dsss_receiver_destroy()); NULL when @p code is
-   *         NULL, a parameter is outside its domain (@p m not 2/4/8,
+   *         NULL, a parameter is outside its domain (@p m not 2,
    *         @p sample_rate not a whole number of samples a chip of at
    *         least one, @p sps < 2, a non-positive or non-finite rate, a
    *         symbol rate above the chip rate, a code/segments pair the Dll

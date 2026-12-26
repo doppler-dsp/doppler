@@ -43,9 +43,7 @@ them, computed from those files, never typed. `make
 validate-async-receiver-sweep` refreshes them all on purpose, and `make
 validate-async-receiver-noise` the noise alone.
 
-**Scope: BPSK.** The receiver accepts m = 2 or 4; the owner scoped this
-certification to BPSK (2026-10-19), and the test library spreads BPSK only,
-and the receiver takes no other order (doppler#4159).
+**Scope: BPSK**, the one order the receiver takes (doppler#4159).
 
 **Three kinds of row.** A claim with a source (a header sentence, a bound,
 a specification row) is asserted. A claim with a source the receiver does

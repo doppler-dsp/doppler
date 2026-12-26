@@ -273,7 +273,7 @@ update², and order 2's steady phase error is `x / ki`, with `ki` the loop
 filter's own gain at the loop's `bn` and `zeta`. Switch to order 3 when that
 error is more than the phase budget the link allows. It grows as `1/bn²`:
 
-````python
+```python
 import math
 from doppler.track import LoopFilter
 
@@ -283,7 +283,9 @@ lag = {bn: math.degrees(x / LoopFilter(bn, 0.707, 1.0).ki)
        for bn in (0.05, 0.01)}
 assert 0.2 < lag[0.05] < 0.25            # 0.22 degrees at bn 0.05
 assert 5.0 < lag[0.01] < 5.5             # 5.3 degrees at bn 0.01
-``` `set_order(3, bn)` switches a live loop to a
+```
+
+`set_order(3, bn)` switches a live loop to a
 [`StateFilter`](#statefilter-a-loop-filter-for-a-drifting-carrier), which
 also tracks the carrier's rate and holds a ramp with no steady lag. The
 frequency estimate carries across the switch. The rate starts at zero, or
@@ -295,7 +297,7 @@ has what a switch carries.
 
 ```python
 --8<-- "src/doppler/examples/costas_demo.py:order3"
-````
+```
 
 ## CarrierMpsk — M-PSK carrier-tracking loop
 

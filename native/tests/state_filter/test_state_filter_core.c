@@ -1472,8 +1472,9 @@ main (void)
     for (int i = 1; i <= 400; i++)
       {
         const double e = dp_gauss (&rng);
-        DP_CHECK (dp_state_filter_step (&raw, e)
-                  == dp_state_filter_step (&avg, e));
+        /* two inlined copies: -ffast-math may round them differently */
+        const double ctl_raw = dp_state_filter_step (&raw, e);
+        DP_CHECK_NEAR (dp_state_filter_step (&avg, e), ctl_raw, 1e-9);
         /* the plain mean while 1/i is over g, the first-order average after */
         sum += raw.rate;
         ref = 1.0 / i > g ? sum / i : ref + g * (raw.rate - ref);

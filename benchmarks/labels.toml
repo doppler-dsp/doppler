@@ -1905,6 +1905,18 @@ definition = "One Gold3gpp.generate call for 65,536 bits of the length-31 Gold s
 domain = "bit"
 count = 65536
 
+["c:carrier_nda::steps[order=3]"]
+name = "NDA carrier loop, third order, 65,536-sample blocks"
+unit = "sample"
+definition = "dp_carrier_nda_steps with the third-order loop filter over 65,536 samples a round; throughput counts input samples."
+samples = 1
+
+["py:carrier_nda::test_bench_steps_order3_64k"]
+name = "NDA carrier loop, third order, from Python"
+unit = "call"
+definition = "One CarrierNda.steps call of 65,536 samples at order 3 from Python; throughput counts input samples."
+samples = 65536
+
 ["c:state_filter::step"]
 name = "Third-order state filter, one update at a time"
 unit = "sample"
@@ -1944,6 +1956,24 @@ unit = "call"
 definition = "dp_state_filter_bandwidth at a detector delay of two updates: the same doubling sum, read as the exact noise bandwidth; the Kalman flavor's noise-ratio bisection calls it a hundred times."
 domain = "call"
 count = 1
+
+["c:state_filter::step_avg_growing"]
+name = "Third-order state filter, rate average still growing"
+unit = "sample"
+definition = "The inline update with a rate average whose time is past the block's end, so its weight changes at every step; throughput counts input errors."
+samples = 1
+
+["c:state_filter::step_avg_settled"]
+name = "Third-order state filter, rate average settled"
+unit = "sample"
+definition = "The inline update with a rate average of 100 samples that settled before the clock starts; throughput counts input errors."
+samples = 1
+
+["c:state_filter::step_held"]
+name = "Third-order state filter, update with the rate held"
+unit = "sample"
+definition = "dp_state_filter_step_held: the update a loop pulls in with after a coast, the rate kept as it was; throughput counts input errors."
+samples = 1
 
 ["c:state_filter::coast"]
 name = "Third-order state filter, mark and coast, from C"

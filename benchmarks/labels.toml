@@ -1913,9 +1913,9 @@ samples = 1
 
 ["py:carrier_nda::test_bench_steps_order3_64k"]
 name = "NDA carrier loop, third order, from Python"
-unit = "call"
+unit = "sample"
 definition = "One CarrierNda.steps call of 65,536 samples at order 3 from Python; throughput counts input samples."
-samples = 65536
+samples = 1
 
 ["c:state_filter::step"]
 name = "Third-order state filter, one update at a time"

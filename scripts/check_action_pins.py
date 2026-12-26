@@ -123,11 +123,15 @@ def main() -> int:
         lines = text.splitlines()
         for node in _uses(yaml.compose(text, Loader=yaml.SafeLoader)):
             seen += 1
+            # A block scalar's end mark is past its last line, and past the
+            # file's when it ends the file; its value never ends in a comment.
             end = node.end_mark
-            rest = lines[end.line][end.column :]
+            rest = "" if node.style in ("|", ">") else lines[end.line]
+            rest = rest[end.column :]
             why = problem(node.value, rest)
             if why:
-                bad.append(f"{rel}:{end.line + 1}: {node.value}: {why}")
+                line = node.start_mark.line + 1
+                bad.append(f"{rel}:{line}: {node.value}: {why}")
     if seen == 0:
         print("check_action_pins: no `uses:` found -- nothing was checked")
         return 1

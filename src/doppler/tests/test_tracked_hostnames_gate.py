@@ -125,6 +125,35 @@ def test_a_new_name_in_an_unlisted_file_is_refused(tmp_path: Path) -> None:
     assert ALIAS not in done.stdout and ALIAS not in done.stderr
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        f"measured on {ALIAS}-two, whose uv is old\n",
+        f"~/runs/old-{ALIAS}/log\n",
+        f"{ALIAS}'s clock\n",
+    ],
+)
+def test_a_name_with_a_suffix_or_prefix_is_refused(
+    tmp_path: Path, text: str
+) -> None:
+    """A hyphen joins a name to what follows it; it does not hide it."""
+    env = _env(tmp_path, SSH)
+    repo = _repo(tmp_path, {"notes.txt": text})
+    done = _run(repo, env, "")
+    assert done.returncode == 1, done.stdout + done.stderr
+    assert "new name in an unlisted file: notes.txt" in done.stdout
+    assert ALIAS not in done.stdout and ALIAS not in done.stderr
+
+
+def test_a_longer_word_is_not_the_name(tmp_path: Path) -> None:
+    """The negative control: letters or digits run on, so it is another
+    word."""
+    env = _env(tmp_path, SSH)
+    repo = _repo(tmp_path, {"notes.txt": f"{ALIAS}s my{ALIAS} {ALIAS}2\n"})
+    done = _run(repo, env, "")
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
 def test_a_listed_file_that_still_names_one_passes(tmp_path: Path) -> None:
     """The negative control: the same file, listed, is accepted."""
     env = _env(tmp_path, SSH)

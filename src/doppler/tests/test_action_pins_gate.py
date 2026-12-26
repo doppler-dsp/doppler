@@ -70,6 +70,9 @@ def test_a_pinned_action_passes(tmp_path: Path, step: str) -> None:
         # A line pattern would miss these two spellings.
         ("{name: x, uses: actions/checkout@v7}", "not pinned"),
         ("uses:\n          actions/checkout@v7", "not pinned"),
+        # A block scalar that ends the file: its end mark is past the text.
+        ("uses: >-\n          actions/checkout@v7", "not pinned"),
+        (f"uses: >-\n          actions/checkout@{SHA}", "does not end with"),
         # The commit, but no version a reader or dependabot can use.
         (f"uses: actions/checkout@{SHA}", "does not end with its version"),
         (f"uses: actions/checkout@{SHA}  # v7", "does not end with"),

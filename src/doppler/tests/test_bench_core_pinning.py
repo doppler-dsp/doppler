@@ -60,19 +60,19 @@ def _fake_sysfs(
     return str(root)
 
 
-#: swiftgo-ai9465 as read on 2026-11-10 (Debian 6.12.115, amd-pstate-epp):
+#: A Linux box as read on 2026-11-10 (Debian 6.12.115, amd-pstate-epp):
 #: the same Ryzen AI 9 465 as the published machine, but every CPU reports
 #: 4310000 kHz, and only the prefcore ranking tells Zen 5 from Zen 5c.
-SWIFTGO_RANKS = [202, 208, 196, 208] + [129] * 6 + [202, 208, 196, 208]
-SWIFTGO_RANKS += [129] * 6
+RANK_ONLY = [202, 208, 196, 208] + [129] * 6 + [202, 208, 196, 208]
+RANK_ONLY += [129] * 6
 
 
 def test_a_uniform_ceiling_falls_back_to_the_prefcore_ranking(tmp_path):
-    """#2987: one max freq everywhere pinned nothing, so swiftgo's runs
+    """#2987: one max freq everywhere pinned nothing, so such a box's runs
     bounced between core classes and swung 1.2-1.4x on untouched rows. The
     whole Zen 5 class is picked, not only its best-binned cores (208)."""
     report = _load("bench_report")
-    root = _fake_sysfs(tmp_path, [4_310_000] * 20, SWIFTGO_RANKS)
+    root = _fake_sysfs(tmp_path, [4_310_000] * 20, RANK_ONLY)
     assert report._cpu_ranges(report.fastest_cpus(root)) == "0-3,10-13"
 
 

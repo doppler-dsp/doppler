@@ -489,7 +489,7 @@ _zone_run (const uint8_t *code, double ratio, double span, int deep,
   /* Both depths at 50 dB-Hz. The deep runs need it: there a deep coherent
      dwell lifts the emitters' own lags (their slow-time sidelobes) over the
      gate on enough rows to fill the list, which the run asserts as its
-     premise. Measured (swiftgo, 0373a01d5): at 47 dB-Hz the list fills on
+     premise. Measured (at 0373a01d5): at 47 dB-Hz the list fills on
      none of the four deep runs, at 50 on all four, and the zone identity
      holds 8 of 8 at both. */
   const double cn0 = 50.0;

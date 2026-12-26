@@ -4652,9 +4652,9 @@ print-uv-version: ## Print the uv pin (release.yml reads it from here)
 
 # `make install-deps` leaves a dev box with uv at the pin, the way it leaves
 # it with the pinned nats-server (doppler#3658). Without it a fresh box
-# refuses every uv target until a person moves uv by hand: measured on
-# swiftgo-ai9465-two, whose astral-installed uv 0.13.13 stopped the v0.89.0
-# benchmark driver at its first build.
+# refuses every uv target until a person moves uv by hand: measured on a
+# Linux box whose astral-installed uv 0.13.13 stopped the v0.89.0 benchmark
+# driver at its first build.
 #
 # uv is machine-wide, so this changes the uv EVERY repo on the box sees from
 # UV_PIN_BIN (default ~/.local/bin, astral's own). A box that must keep
@@ -4909,8 +4909,8 @@ validate-py: ## Regenerate the Python validation reports only (VALIDATORS=<valid
 # The AsyncDsssReceiver certification commits its full sweeps as
 # data/sweep.txt (lock and EVM), data/ber_sweep.txt (the error rate against
 # the BPSK bound), data/loss_sweep.txt and data/pullin_windows.txt, and
-# renders them, never re-running them on a push: 2770 s in all on
-# swiftgo-ai9465, 20 cores, 2026-12-07, most of it the lock harness. This re-runs both on purpose, after the receiver, a harness
+# renders them, never re-running them on a push: 2770 s in all on a
+# Ryzen AI 9 465, 20 threads, 2026-12-07, most of it the lock harness. This re-runs both on purpose, after the receiver, a harness
 # or the toolchain changes, then the report. It needs `make build` first: the
 # sweeps are the C harnesses'.
 validate-async-receiver-sweep: ## Re-run the AsyncDsssReceiver certification's full sweeps into its data/, then its report
@@ -4948,7 +4948,7 @@ validate-ppe-noise: ## Re-run the PolynomialPhaseEstimator certification's noise
 
 # The AsyncDsssPool certification commits its full ghost sweep as
 # data/forced.csv, data/second.csv and data/alone.csv (twenty draws a cell,
-# both carriers; 502 s in 8 shards on swiftgo-ai9465, 20 cores,
+# both carriers; 502 s in 8 shards on a Ryzen AI 9 465, 20 threads,
 # 2026-12-07) and renders them, never re-running them on a push. This re-runs it on purpose, after the pool, the
 # receiver, the harness or the toolchain changes, then the report. It needs
 # `make build` first: the sweep is the C harness's.

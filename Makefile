@@ -3474,6 +3474,7 @@ GALLERY_SCRIPTS := \
     src/doppler/examples/receiver_lock_demo.py \
     src/doppler/examples/lock_combine_demo.py \
     src/doppler/examples/spectrogram_demo.py \
+    src/doppler/examples/state_filter_fade_demo.py \
     src/doppler/examples/symsync_demo.py \
     src/doppler/examples/symsync_theory_demo.py
 

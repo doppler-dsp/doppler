@@ -1945,6 +1945,20 @@ definition = "dp_state_filter_bandwidth at a detector delay of two updates: the 
 domain = "call"
 count = 1
 
+["c:state_filter::coast"]
+name = "Third-order state filter, mark and coast, from C"
+unit = "call"
+definition = "dp_state_filter_mark then dp_state_filter_coast: trusting an estimate and advancing one update without a measurement."
+domain = "call"
+count = 1
+
+["c:state_filter::coast_noise"]
+name = "Third-order state filter coast error, from C"
+unit = "call"
+definition = "dp_state_filter_coast_noise at 900 updates away with 140 updates on noise before the mark: the exact rms frequency error of a coast, a sizing call."
+domain = "call"
+count = 1
+
 ["c:state_filter_kalman::step"]
 name = "Kalman state filter, one update at a time"
 unit = "sample"
@@ -2002,6 +2016,13 @@ count = 1
 name = "Third-order state filter construction, from Python"
 unit = "call"
 definition = "StateFilter(0.01, 1.0) built and dropped from Python: the gain solve plus the binding and the free."
+domain = "call"
+count = 1
+
+["py:state_filter::test_bench_coast"]
+name = "Third-order state filter coast, from Python"
+unit = "call"
+definition = "One StateFilter.coast call from Python: an update without a measurement plus the call across the binding."
 domain = "call"
 count = 1
 

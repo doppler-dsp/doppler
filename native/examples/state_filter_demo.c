@@ -14,6 +14,8 @@
  *   2. The lifecycle a C caller manages: create, step, destroy, and a
  *      create() that refuses a bn*t past the stability bound
  *   3. The exact bandwidth and stability for a detector delay and loop gain
+ *   4. A fade: mark the good estimate, coast along the ramp, and the error
+ *      a coast ends with, known beforehand
  *
  * Build and run:
  *   make build
@@ -76,7 +78,36 @@ main (void)
   printf ("  ideal %.5f, one update late %.5f, slope 0.7 %.5f\n\n", bw_ideal,
           bw_late, bw_low);
 
+  /* 4. The signal goes away for 2000 updates. The estimate is marked, and
+   *    each update without a measurement is a coast. In the middle the loop
+   *    runs on noise for a while; those steps are never marked, so they are
+   *    forgotten. */
+  const double at_fade = third->integ;
+  dp_state_filter_mark (third);
+  for (int n = 0; n < 2000; n++)
+    {
+      freq += RAMP;
+      if (n >= 500 && n < 600)
+        (void)dp_state_filter_step (third, n & 1 ? 0.2 : -0.1);
+      else
+        (void)dp_state_filter_coast (third);
+    }
+  /* the control is for the interval up to the next update */
+  const double off_coast = freq + RAMP - third->integ;
+  const double off_kept  = freq + RAMP - at_fade;
+  dp_state_filter_set_rate_average (third, 0.0);
+  const double raw = dp_state_filter_coast_noise (third, 0.1, 2000, 0.0, 0);
+  dp_state_filter_set_rate_average (third, 1000.0);
+  const double avg = dp_state_filter_coast_noise (third, 0.1, 2000, 0.0, 0);
+  printf ("--- 4. A fade of 2000 updates ---\n");
+  printf ("  frequency off: kept %+.3e, coasted %+.3e\n", off_kept, off_coast);
+  printf ("  with a detector noise of 0.1 a coast ends %.2e off (rms), and "
+          "%.2e with the\n  rate averaged over 1000 updates\n\n",
+          raw, avg);
+
   int ok = 1;
+  ok &= fabs (off_coast) < 1e-5 * off_kept; /* the ramp is carried on */
+  ok &= avg < raw / 4.0;                    /* the average pays */
   ok &= fabs (e2 / predicted - 1.0) < 1e-4; /* the closed form */
   ok &= fabs (e3) < 1e-6 * fabs (e2);       /* the ramp is nulled */
   ok &= too_wide == NULL;                   /* the bound is enforced */
@@ -90,6 +121,8 @@ main (void)
       fprintf (stderr, "FAILED\n");
       return 1;
     }
-  printf ("OK: the ramp is nulled, and the bound is enforced\n");
+  printf (
+      "OK: the ramp is nulled and carried through a fade, and the bound is "
+      "enforced\n");
   return 0;
 }

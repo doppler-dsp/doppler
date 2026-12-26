@@ -37,12 +37,17 @@ _Third-order tracking-loop filter state (embeddable by value)._
 | Type | Name |
 | ---: | :--- |
 |  double | [**bn**](#variable-bn)  <br> |
+|  double | [**g\_avg**](#variable-g_avg)  <br> |
+|  double | [**held\_integ**](#variable-held_integ)  <br> |
+|  double | [**held\_rate**](#variable-held_rate)  <br> |
 |  double | [**integ**](#variable-integ)  <br> |
 |  double | [**ki**](#variable-ki)  <br> |
 |  double | [**kp**](#variable-kp)  <br> |
 |  double | [**kr**](#variable-kr)  <br> |
 |  double | [**rate**](#variable-rate)  <br> |
+|  double | [**rate\_avg**](#variable-rate_avg)  <br> |
 |  double | [**t**](#variable-t)  <br> |
+|  double | [**t\_avg**](#variable-t_avg)  <br> |
 
 
 
@@ -101,6 +106,59 @@ double dp_state_filter_state_t::bn;
 
 
 loop noise bandwidth, normalized cycles/sample. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable g\_avg 
+
+```C++
+double dp_state_filter_state_t::g_avg;
+```
+
+
+
+weight of a new rate in the average (from t and t\_avg); 1 with no averaging. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable held\_integ 
+
+```C++
+double dp_state_filter_state_t::held_integ;
+```
+
+
+
+the mark's frequency, brought up to this update. 
+
+
+        
+
+<hr>
+
+
+
+### variable held\_rate 
+
+```C++
+double dp_state_filter_state_t::held_rate;
+```
+
+
+
+the mark's rate. 
  
 
 
@@ -200,6 +258,24 @@ slope of the frequency estimate: control units per update per update (a Doppler 
 
 
 
+### variable rate\_avg 
+
+```C++
+double dp_state_filter_state_t::rate_avg;
+```
+
+
+
+running average of `rate`, what mark() holds. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable t 
 
 ```C++
@@ -209,6 +285,24 @@ double dp_state_filter_state_t::t;
 
 
 update period in samples. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable t\_avg 
+
+```C++
+double dp_state_filter_state_t::t_avg;
+```
+
+
+
+averaging time in samples; 0 is no averaging. 
  
 
 

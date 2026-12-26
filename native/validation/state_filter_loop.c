@@ -21,6 +21,8 @@
  *      ramp, next to the second-order loop at the same `bn`.
  *   4. The failure. The growth per update of the unstable mode just past
  *      each edge.
+ *   5. Coasts. The rms frequency error a coast ends with, simulated on the
+ *      real filter, against dp_state_filter_coast_noise().
  *
  * ## What is gated and what is printed
  *
@@ -28,7 +30,8 @@
  * one asked for at a detector delay of zero (by impulse and by noise), the
  * exact function agrees with simulation at integer delays, the advertised
  * rectangle is stable at the bound with one stable interval per delay, the
- * ramp is nulled, and the bound is tight. The sweep prints the rest: the
+ * ramp is nulled, the bound is tight, and a coast's error is the one
+ * coast_noise() gives. The sweep prints the rest: the
  * edges over the whole `bn*t` and delay map, the transient metrics and the
  * failure rates, which are findings, not promises.
  *
@@ -256,6 +259,34 @@ growth_rate (const dp_state_filter_state_t *base, double delay, double K)
   return (pk1 > 0.0 && pk2 > 0.0) ? log (pk2 / pk1) / (double)(n2 - n1) : NAN;
 }
 
+/* The rms frequency error of coasts of n[0] and n[1] updates over R trials:
+ * each settles a loop on a detector of unit noise, runs d updates on noise
+ * alone at twice that, marks, and coasts. The truth is a carrier at zero. */
+static void
+coast_rms (dp_state_filter_state_t *sf, int settle, int d, const int n[2],
+           int R, uint32_t *rng, double rms[2])
+{
+  double sum[2] = { 0.0, 0.0 };
+  for (int t = 0; t < R; t++)
+    {
+      double phi = 0.0;
+      dp_state_filter_reset (sf);
+      for (int i = 0; i < settle; i++)
+        phi += dp_state_filter_step (sf, dp_gauss (rng) - phi);
+      for (int i = 0; i < d; i++)
+        dp_state_filter_step (sf, 2.0 * dp_gauss (rng));
+      dp_state_filter_mark (sf);
+      for (int k = 0, i = 0; k < 2; k++)
+        {
+          for (; i < n[k]; i++)
+            dp_state_filter_coast (sf);
+          sum[k] += sf->integ * sf->integ;
+        }
+    }
+  rms[0] = sqrt (sum[0] / R);
+  rms[1] = sqrt (sum[1] / R);
+}
+
 static void
 emit_block (const char *name, const char *header)
 {
@@ -434,6 +465,48 @@ main (int argc, char **argv)
                   growth_rate (&sf, 1.0, 1.2 * hi));
         }
     }
+
+  /* 5 ── Coasts ─────────────────────────────────────────────────────────── */
+  const int    trials = check ? 300 : 40000;
+  const double sigma  = 1.0 / sqrt (2.0 * trials); /* of an rms over them */
+  if (!check)
+    printf ("\n# The rms frequency error a coast ends with, per unit of "
+            "detector noise: simulated\n# over %d trials (one standard "
+            "deviation %.2f%%) against coast_noise(). d updates at\n# twice "
+            "the noise and no signal come before the mark; times are in "
+            "updates.\n\n%9s %7s %5s %6s %12s %12s %8s\n",
+            trials, 100.0 * sigma, "bn*t", "average", "d", "n", "simulated",
+            "coast_noise", "ratio-1");
+  emit_block ("coast", "bnt,t_avg,d,n,simulated,exact");
+  uint32_t rng = 0xC0A57u;
+  /* the check leaves out the slowest loop, which is half of the time */
+  for (size_t i = check ? 3 : 2; i < nb; i++)
+    for (int m = 0; m < 4; m++)
+      {
+        const double unit  = 1.0 / bnts[i]; /* the loop's own time */
+        const double t_avg = m & 1 ? 5.0 * unit : 0.0;
+        const int    d     = m & 2 ? (int)unit : 0;
+        const int    n[2]  = { (int)(0.5 * unit), (int)(10.0 * unit) };
+        double       rms[2];
+        fresh (&sf, bnts[i]);
+        DP_CHECK (dp_state_filter_set_rate_average (&sf, t_avg) == DP_OK);
+        /* 30 of the average's or the loop's times: the start is gone */
+        coast_rms (&sf, (int)((m & 1 ? 30.0 : 10.0) * unit), d, n, trials,
+                   &rng, rms);
+        for (int k = 0; k < 2; k++)
+          {
+            const double ex = dp_state_filter_coast_noise (
+                &sf, 1.0, (size_t)n[k], 2.0, (size_t)d);
+            if (g_emit)
+              printf ("%.6g,%.6g,%d,%d,%.6g,%.6g\n", bnts[i], t_avg, d, n[k],
+                      rms[k], ex);
+            else if (!check)
+              printf ("%9.4g %7.0f %5d %6d %12.5g %12.5g %+8.4f\n", bnts[i],
+                      t_avg, d, n[k], rms[k], ex, rms[k] / ex - 1.0);
+            if (check)
+              DP_CHECK_NEAR (rms[k] / ex, 1.0, 4.5 * sigma);
+          }
+      }
 
   if (check)
     {

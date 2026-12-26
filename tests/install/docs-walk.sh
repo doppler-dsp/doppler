@@ -68,6 +68,7 @@ emit_pip() {
 python - "$REPO/docs/quickstart.md" <<'EOF'
 import re, sys
 text = open(sys.argv[1], encoding="utf-8").read()
+text = re.sub(r"^>( |\$)", "", text, flags=re.M)  # a callout's blocks too
 blocks = [b for b in re.findall(r"\`\`\`python\n(.*?)\n\`\`\`", text, re.S)
           if "nats://" not in b]
 assert len(blocks) >= 4, f"only {len(blocks)} broker-free quick start blocks"
@@ -91,7 +92,7 @@ emit_tarball() {
         echo 'mkdir -p "$HOME/.local/doppler"'
         echo "tar -xzf ${WALK_TARBALL:-<tarball>} -C \"\$HOME/.local/doppler\""
     else
-        grep -m1 'get-jb.sh' "$REPO/docs/quickstart-c.md" | sed 's/^ *//' | nonempty 'get-jb line'
+        fenced_lines docs/quickstart-c.md '^# ' 'get-jb.sh' 'get-jb.sh'
         fenced_lines docs/quickstart-c.md '^## Get the library' 'jrx get-doppler' '^jrx get-doppler' | sed 's/ *#.*//'
     fi
     echo "# --- docs/quickstart-c.md: the prefix, then the three faces it includes"

@@ -7,7 +7,9 @@ builder understands GitHub shows as raw text (doppler#4163):
 1. **A callout** written `!!! note` or `??? note`. The form both render is
    GitHub's own, a quote whose first line is `> [!NOTE]`, with one of five
    kinds. A misspelled kind, or text after it on the same line, is a plain
-   quote in both places, so it is refused too.
+   quote in both places, so it is refused too. So is a callout that is
+   indented, or a quote with no space after `>`: the gates that run a page's
+   code do not read those (`unquoted()` in `_docs_pages.py`).
 2. **An include**, `--8<-- "path:section"`. GitHub cannot fill one in, so a
    page that has any starts with a line that links to itself on the site.
    The line is written HERE, by `--fix`, and nowhere else; the site hides it
@@ -37,6 +39,8 @@ KINDS = ("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION")
 
 _OLD = re.compile(r"^[ \t]*(?:!!!|\?\?\?\+?)[ \t]*\w.*$", re.M)
 _ALERT = re.compile(r"^[ \t]*>[ \t]*\[!(\w+)\](.*)$", re.M)
+#: A quote line whose text touches the mark.
+_TIGHT = re.compile(r"^[ \t]*>[^\s>].*$", re.M)
 #: As pymdownx.snippets reads one: alone on its line, quoted, not escaped
 #: with a leading `;`.
 _INCLUDE = re.compile(r"""^[ \t]*-+8<-+[ \t]+["']""", re.M)
@@ -120,6 +124,23 @@ def problems(text: str) -> list[tuple[int, str]]:
             out.append((n, f"`[!{m[1]}]`: the kinds are " + ", ".join(KINDS)))
         elif m[2].strip():
             out.append((n, f"`[!{m[1]}]` must stand alone on its line"))
+        elif not m[0].startswith("> ["):
+            out.append(
+                (
+                    n,
+                    f"write `> [!{m[1]}]` at the start of the line, not in a "
+                    "list: code in this one would never be tested",
+                )
+            )
+    out += [
+        (
+            prose.count("\n", 0, m.start()) + 1,
+            "a quote line needs a space after `>`: code in this one would "
+            "never be tested",
+        )
+        for m in _TIGHT.finditer(prose)
+        if not _ALERT.match(m[0])
+    ]
     out += [
         (
             text.count("\n", 0, m.start()) + 1,

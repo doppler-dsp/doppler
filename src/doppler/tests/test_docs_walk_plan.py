@@ -82,6 +82,37 @@ def test_each_stage_yields_the_pages_command(
     assert expected in r.stdout
 
 
+def _not_commands(plan: str) -> list[str]:
+    """What in a stage's plan the shell would not run as the page means it.
+
+    `bash -n` parses it and runs nothing. A leading `>` parses, as a redirect,
+    so it is looked for by itself: it is the mark of a callout read raw.
+    """
+    r = subprocess.run(
+        ["bash", "-n"], input=plan, capture_output=True, text=True
+    )
+    bad = [r.stderr] if r.returncode else []
+    return bad + [ln for ln in plan.splitlines() if re.match(r"\s*>", ln)]
+
+
+@pytest.mark.parametrize("mode", ["published", "candidate"])
+@pytest.mark.parametrize("stage", ["pip", "tarball", "clone", "deb", "docker"])
+def test_both_faces_print_only_commands(stage: str, mode: str) -> None:
+    """A pull request walks the candidate face; the published one first runs
+    after a tag. So both are printed here, and nothing is run, downloaded or
+    installed."""
+    names = {"WALK_WHEEL": "/a/x.whl", "WALK_TARBALL": "/a/x.tar.gz"}
+    r = _plan(stage, {"WALK_MODE": mode, **names})
+    assert r.returncode == 0, r.stderr
+    assert _not_commands(r.stdout) == []
+
+
+def test_a_line_that_is_no_command_is_found() -> None:
+    assert _not_commands("make build\n") == []
+    assert _not_commands("> . <(curl -sSL https://x.org/get.sh)\n")
+    assert _not_commands("if true; then\n")
+
+
 def test_the_candidate_face_substitutes_once_per_page_command() -> None:
     r = _plan("pip", {"WALK_MODE": "candidate", "WALK_WHEEL": "/art/x.whl"})
     assert 'pip install "/art/x.whl[examples]"' in r.stdout

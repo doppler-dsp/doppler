@@ -984,6 +984,7 @@
 * **plan\_of** ([**dp\_ofdm\_state\_t**](structdp__ofdm__state__t.md))
 * **plans** ([**dp\_ofdm\_state\_t**](structdp__ofdm__state__t.md))
 * **p\_wrong** ([**dp\_ppe\_performance\_t**](structdp__ppe__performance__t.md))
+* **points** ([**dp\_ppe\_share\_t**](structdp__ppe__share__t.md), [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md))
 * **present** ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md))
 * **prev\_on** ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md))
 * **prime\_left** ([**dp\_ratesync\_loop\_t**](structdp__ratesync__loop__t.md))

@@ -37,7 +37,8 @@
  *
  * Asserted: with the tone at -11 dB every answer is equal, and so is every
  * one of --check's. In the other rows at most 1 in 1,000 differs, and by no
- * more than that. No draw takes more points than dp_ppe_cost() says, and none
+ * more than that. No draw takes more points than dp_ppe_cost() says, counted
+ * where each transform runs, no row is transformed twice, and none
  * of a tone or noise needs a quarter of a long search's full rows. The draw
  * that needs the most is timed, the longest call a receiver's hand-over makes;
  * no time is asserted. A row's draws with no miss still allow a rate of
@@ -111,6 +112,7 @@ typedef struct
   double  *low;   /* and how much lower its peak, dB */
   size_t  *full;  /* a draw: full rows it made */
   size_t  *wide;  /* and what the bound for a margin would make */
+  double  *took;  /* a draw: the transform points, counted as they ran */
 } sc_row_t;
 
 static int
@@ -208,6 +210,7 @@ sc_block (size_t b, void *ctx)
       const double bound
           = -20.0
             * log10 (cos (M_PI * (n - 1.0) / (2.0 * (double)p->scr_nfft)));
+      r->took[d] = (double)p->points;
       r->full[d] = r->wide[d] = 0;
       for (size_t i = 0; i < p->n_rate; i++)
         {
@@ -238,6 +241,7 @@ run_row (sc_row_t r, int emit)
   r.low   = dp_xmallocn (r.draws, sizeof *r.low);
   r.full  = dp_xmallocn (r.draws, sizeof *r.full);
   r.wide  = dp_xmallocn (r.draws, sizeof *r.wide);
+  r.took  = dp_xmallocn (r.draws, sizeof *r.took);
   dp_parallel_for ((r.draws + SC_BLOCK - 1) / SC_BLOCK, sc_block, &r, 0);
   size_t same = 0, moved = 0, full = 0, wide = 0, slow = 0;
   double off = 0.0, low = 0.0;
@@ -254,13 +258,22 @@ run_row (sc_row_t r, int emit)
   qsort (r.gap, r.draws, sizeof *r.gap, cmp);
   const double p99 = r.gap[(size_t)(0.99 * (double)(r.draws - 1))];
   const double max = r.gap[r.draws - 1];
-  /* What the draw with the most full rows took, and what was said before. */
+  /* The most points a draw took, and what was said before. A draw's are one
+     short row a rate and one long one for each rate that has a full row, so a
+     row made twice is seen. */
   const double half
       = ((double)r.n_rate - 0.5) / (4.0 * (double)r.n * (double)r.n);
   dp_ppe_state_t *p    = dp_xnn (dp_ppe_create (r.n, half));
   const size_t    nfft = p->nfft;
-  const double    took
-      = (double)p->n_rate * (double)p->scr_nfft + (double)full * (double)nfft;
+  double          took = 0.0;
+  size_t          once = 0;
+  for (size_t d = 0; d < r.draws; d++)
+    {
+      took = fmax (took, r.took[d]);
+      once += r.took[d]
+              == (double)p->n_rate * (double)p->scr_nfft
+                     + (double)r.full[d] * (double)nfft;
+    }
   const double cost = dp_ppe_cost (r.n, half);
   dp_ppe_destroy (p);
   if (emit)
@@ -294,6 +307,7 @@ run_row (sc_row_t r, int emit)
   DP_CHECK_MSG (low <= fmax (0.0, max - SC_MARGIN_DB),
                 "and loses less than the winner read low by");
   DP_CHECK_MSG (took <= cost, "within the cost stated");
+  DP_CHECK_MSG (once == r.draws, "and no row is transformed twice");
   if (r.part == SC_PULSE)
     DP_CHECK_MSG (took >= cost, "a pulse takes all of it");
   else if (r.n_rate > 100)
@@ -309,6 +323,7 @@ run_row (sc_row_t r, int emit)
   free (r.low);
   free (r.full);
   free (r.wide);
+  free (r.took);
   return r.draws - same;
 }
 
@@ -356,6 +371,8 @@ main (int argc, char **argv)
         }
     }
   DP_REQUIRE (draws >= 1);
+  /* Fewer rates have no first pass to compare. */
+  DP_REQUIRE (one_n == 0 || one_r > 8);
   if (emit)
     printf ("# "
             "screen\nn,n_rate,snr_db,part,draws,same,moved,p99_db,max_db,off_"

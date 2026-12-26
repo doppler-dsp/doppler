@@ -88,6 +88,7 @@ extern "C"
     dp_fft_state_t *fft;  /**< plan of scr_nfft points.                     */
     float _Complex *rows; /**< a batch of dechirped segments.               */
     float _Complex *spec; /**< their transforms.                            */
+    uint64_t points;      /**< transform points it made in this search.     */
   } dp_ppe_share_t;
 
   /**
@@ -128,6 +129,9 @@ extern "C"
                                    caller included; >= 1.                   */
     dp_pool_t      *pool;     /**< the helpers, from the first search that
                                    needs them; NULL when serial.            */
+    uint64_t        points;   /**< transform points made since the last
+                                   estimate began, added where each transform
+                                   runs; internal, for the tests.           */
   } dp_ppe_state_t;
 
   /**

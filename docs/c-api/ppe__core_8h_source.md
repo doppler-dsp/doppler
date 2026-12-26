@@ -46,6 +46,7 @@ extern "C"
     dp_fft_state_t *fft;  
     float _Complex *rows; 
     float _Complex *spec; 
+    uint64_t points;      
   } dp_ppe_share_t;
 
   typedef struct
@@ -70,6 +71,7 @@ extern "C"
     dp_ppe_share_t *shares;   
     int             threads;  
     dp_pool_t      *pool;     
+    uint64_t        points;   
   } dp_ppe_state_t;
 
   int dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft,

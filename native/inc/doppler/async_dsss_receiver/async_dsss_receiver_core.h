@@ -391,13 +391,14 @@ extern "C"
    *  estimate runs inside one call, so this is the longest a hand-over may
    *  hold up the receiver's caller.
    *
-   *  The limit is a time, chosen: 2 s. The points are that time over 10 ns,
-   *  what a point takes on one x86-64 core when a pulse makes a long search
-   *  transform every rate in full: 8 to 13 ns over transforms of 16,384 to
-   *  2^20 points, as `validate_ppe_screen` prints. A tone or noise takes far
-   *  fewer points. A slower core takes longer over the same points: a
-   *  four-core ARM board took 130 to 475 ns a point. The 415.1-B-1 point
-   *  asks for 16,384 or 32,768. */
+   *  The limit is chosen as a time: about 2 s on one x86-64 core, at 10 ns a
+   *  point. That holds up to transforms of 2^17 points, where a point took 8
+   *  to 12 ns when a pulse made the search transform every rate in full. A
+   *  point of a longer transform takes longer, 17 to 20 ns at 2^23, so the
+   *  longest take about twice the time (`validate_ppe_screen --size N R
+   *  --pulse` prints it). A tone or noise takes far fewer points. A slower
+   *  core takes longer over the same points: a four-core ARM board took 130
+   *  to 475 ns a point. The 415.1-B-1 point asks for 16,384 or 32,768. */
 #define DP_ASYNC_DSSS_RX_FINE_MAX_POINTS 200000000u
 
   /** The fine hand-over's design: the refine's squared pair sums, located by

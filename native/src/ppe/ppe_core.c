@@ -240,6 +240,7 @@ row_spectrum (dp_ppe_state_t *s, const float _Complex *y, size_t len, double r)
     s->buf[m] = 0.0f;
 
   dp_fft_execute_cf32 (s->fft, s->buf, nfft, s->spec, nfft);
+  s->points += nfft;
   dp_magnitude_db_cf32 (s->spec, nfft, s->mag, 1e-20f, 0.0f);
 
   /* find_peaks_f32 expects a DC-centred spectrum; swap halves in place. */
@@ -400,6 +401,7 @@ screen_share (size_t t, void *ctx)
       (void)dp_fft_execute_many_cf32 (h->fft, h->rows, L, nb, 1, (ptrdiff_t)L,
                                       NULL, h->spec, 1, (ptrdiff_t)nf,
                                       nb * nf);
+      h->points += nb * nf;
       for (size_t k = 0; k < nb; k++)
         s->scr_pk[i + k] = screen_peak (h->spec + k * nf, nf);
     }
@@ -413,9 +415,13 @@ screen (dp_ppe_state_t *s, const float _Complex *y, size_t L)
   screen_job_t j = { s, y, L };
   for (size_t m = 0; m < L; m++)
     s->scr_step[m] = dechirp (s->drate, m);
+  for (int t = 0; t < s->threads; t++)
+    s->shares[t].points = 0;
   if (s->threads > 1 && !s->pool)
     s->pool = dp_pool_create (s->threads);
   dp_pool_run (s->pool, (size_t)s->threads, screen_share, &j);
+  for (int t = 0; t < s->threads; t++)
+    s->points += s->shares[t].points;
   size_t top = 0;
   for (size_t i = 1; i < s->n_rate; i++)
     if (s->scr_pk[i] > s->scr_pk[top])
@@ -450,6 +456,8 @@ dp_ppe_estimate (dp_ppe_state_t *s, const float _Complex *y, size_t L)
   dp_ppe_result_t r = { 0.0, 0.0, 0.0 };
   if (L < 4 || L > s->max_len)
     return r;
+
+  s->points = 0;
 
   /* The taper is identical for every rate row — compute it once. */
   set_window (s, L);

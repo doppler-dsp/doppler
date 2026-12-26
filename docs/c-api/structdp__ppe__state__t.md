@@ -44,6 +44,7 @@ _PolynomialPhaseEstimator state (FFT plan + rate grid + scratch)._ [More...](#de
 |  double | [**max\_rate**](#variable-max_rate)  <br> |
 |  size\_t | [**n\_rate**](#variable-n_rate)  <br> |
 |  size\_t | [**nfft**](#variable-nfft)  <br> |
+|  uint64\_t | [**points**](#variable-points)  <br> |
 |  [**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* | [**pool**](#variable-pool)  <br> |
 |  double \* | [**rowfrq**](#variable-rowfrq)  <br> |
 |  double \* | [**rowpk**](#variable-rowpk)  <br> |
@@ -243,6 +244,24 @@ size_t dp_ppe_state_t::nfft;
 
 
 zero-padded transform length: 4 \* next\_pow\_two (max\_len). The 4x is deliberate  a finer frequency grid before the parabolic peak refinement, which matters because the input is often short (preamble partials, symbol streams). It also sizes `buf`, `spec` and `mag`, so the footprint is 4x what a bare next-pow2 would suggest. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable points 
+
+```C++
+uint64_t dp_ppe_state_t::points;
+```
+
+
+
+transform points made since the last estimate began, added where each transform runs; internal, for the tests. 
  
 
 

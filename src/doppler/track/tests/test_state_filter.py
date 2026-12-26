@@ -195,6 +195,51 @@ def test_a_third_order_loop_nulls_a_ramp_the_second_order_cannot():
     assert e2 == pytest.approx(r / lf.ki, rel=1e-5)
 
 
+def test_two_coasts_with_steps_between_are_one():
+    # the owner marks a good estimate, loses the signal, and lets the loop
+    # run on noise for a while in the middle of the fade
+    rng = np.random.default_rng(4144)
+    sf = StateFilter(bn=0.02)
+    sf.set_rate_average(200.0)
+    f = phase = 0.0
+    for _ in range(3000):
+        f += 2e-5
+        phase += f
+        phase -= sf.step(phase + 0.05 * rng.normal())
+    sf.mark()
+    assert (sf.held_integ, sf.held_rate) == (sf.integ, sf.rate_avg)
+    assert sf.held_rate != sf.rate
+    integ, rate = sf.held_integ, sf.held_rate
+    for i in range(900):
+        sf.step(rng.normal()) if 300 <= i < 400 else sf.coast()
+    # the frequency an unbroken coast reaches; the count that leaves the
+    # coasted updates out is 800 updates of ramp short
+    assert sf.integ == pytest.approx(integ + 900 * rate, rel=1e-12)
+    assert abs(integ + 100 * rate - sf.integ) > 700 * 2e-5
+
+
+def test_seed_average_and_sizing():
+    sf = StateFilter(bn=0.01)
+    assert sf.t_avg == 0.0
+    sf.seed(0.5, 0.25)
+    assert (sf.coast(), sf.coast()) == (0.75, 1.0)
+    sf.reset()
+    assert (sf.held_integ, sf.held_rate, sf.rate_avg) == (0.0, 0.0, 0.0)
+    raw = sf.coast_noise(0.1, 900)
+    late = sf.coast_noise(0.1, 900, s_d=0.15, d=140)
+    sf.set_rate_average(900.0)
+    assert sf.coast_noise(0.1, 900) < raw < late
+    # j * (kp/kr + n*(ki/kr + (1-g)/g) + n*(n+1)/2)
+    g = -math.expm1(-1.0 / 900.0)
+    want = sf.kp / sf.kr + 900 * (sf.ki / sf.kr + (1 - g) / g) + 900 * 901 / 2
+    assert sf.coast_lag(1e-9, 900) == pytest.approx(1e-9 * want, rel=1e-12)
+    for bad in (-1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="t_avg"):
+            sf.set_rate_average(bad)
+    assert sf.t_avg == 900.0
+    assert math.isnan(StateFilter(bn=0.0).coast_noise(0.1, 10))
+
+
 def test_state_round_trip_and_mid_stream_split():
     rng = np.random.default_rng(5)
     x = rng.normal(size=200) * 0.1
@@ -224,7 +269,7 @@ def test_state_rejects():
         b.set_state(bytes(bad))
     # the flavor word (first u32 after the 16-byte envelope) is a reject key
     bad = bytearray(blob)
-    hdr = len(blob) - (8 + 7 * 8)
+    hdr = len(blob) - (8 + 12 * 8)
     bad[hdr] = 1
     with pytest.raises(ValueError):
         b.set_state(bytes(bad))

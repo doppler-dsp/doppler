@@ -26,10 +26,7 @@ seed (dp_costas_state_t *s, double init_norm_freq)
   dp_lo_init (&s->nco, init_norm_freq);
   s->lf.integ = init_norm_freq * 2.0 * M_PI * (double)s->tsamps;
   if (s->order == 3) /* the active filter starts at the seed, rate 0 */
-    {
-      s->sf.integ = s->lf.integ;
-      s->sf.rate  = 0.0;
-    }
+    dp_state_filter_seed (&s->sf, s->lf.integ, 0.0);
   s->acc         = 0.0f;
   s->acc_n       = 0;
   s->prev        = 0.0f;
@@ -391,8 +388,7 @@ dp_costas_set_order (dp_costas_state_t *state, int order, double bn)
       else
         {
           dp_state_filter_init (&state->sf, bn, 1.0);
-          state->sf.integ = integ;
-          state->sf.rate  = 0.0;
+          dp_state_filter_seed (&state->sf, integ, 0.0);
         }
     }
   else

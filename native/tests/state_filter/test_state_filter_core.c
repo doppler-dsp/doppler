@@ -29,6 +29,12 @@
  *      edge against the analytic one
  *   8. Steady-state errors of both orders, against a simulated loop
  *   9. Serialized state: round trip, the flavor key, forged payloads
+ *  13. Mark, coast and seed (section 16 of the page): a coast is steps of
+ *      zero error, two coasts with steps between are one, a broken count and
+ *      what it costs, the averaged rate, the seed, a restore in a coast
+ *  14. The error a coast ends with: the exact noise figure against the
+ *      page's closed form and a simulated loop, the lag against a simulated
+ *      acceleration
  */
 #include "doppler/state_filter/state_filter_core.h"
 #include "dp_chunk_inv.h"
@@ -217,6 +223,46 @@ sf_process (void *o, const void *in, size_t n, void *out, size_t cap)
   (void)cap;
   dp_state_filter_steps (o, in, out, n);
   return n;
+}
+
+/* A loop closed on an input phase: the ideal detector, the filter, and an
+ * oscillator that accumulates the control. `f` is the input's frequency at
+ * this update, `w` the detector's noise. */
+typedef struct
+{
+  double phase; /* input less oscillator */
+} loop_t;
+
+static void
+loop_step (loop_t *l, dp_state_filter_state_t *sf, double f, double w)
+{
+  l->phase += f;
+  l->phase -= dp_state_filter_step (sf, l->phase + w);
+}
+
+/* The page's closed form for the noise variance of a coast (section 16.4),
+ * typed from the page: a slow loop's, for the shape a = b = 2. */
+static double
+coast_var_closed (const dp_state_filter_state_t *sf, double s, double n,
+                  double s_d, double d)
+{
+  const double th = cbrt (sf->kr), g = sf->g_avg;
+  double       kf, kr2; /* the terms in n and in n^2 */
+  if (sf->t_avg == 0.0)
+    {
+      kf  = 4.0 / 3.0;
+      kr2 = 1.0 / 3.0;
+    }
+  else
+    {
+      const double x = g / ((1.0 - g) * th);
+      const double D = (x + 1.0) * (x * x + x + 1.0);
+      kf             = 2.0 * x * (2 * x + 1) * (2 * x + 1) / (6.0 * D);
+      kr2            = x * x * (2 * x + 1) / (6.0 * D);
+    }
+  const double th2 = th * th, th4 = th2 * th2;
+  return s * s * (1.5 * th * th2 + n * th4 * kf + n * n * th4 * th * kr2)
+         + s_d * s_d * th4 * d * (4.0 + 2.0 * th * d + th * d * th * d / 3.0);
 }
 
 static void
@@ -766,7 +812,7 @@ main (void)
         const double kp = 0.02 + 0.6 * u1, ki = 0.0005 + 0.05 * u2,
                      kr = 1e-5 + 2e-3 * u3;
         const int    d  = 1 + (int)(2.0 * dp_uni (&rng)); /* 1 or 2 */
-        dp_state_filter_state_t u   = { kp, ki, kr, 0.0, 0.0, 0.0, 1.0 };
+        dp_state_filter_state_t u = { .kp = kp, .ki = ki, .kr = kr, .t = 1.0 };
         const int               sim = sim_stable (sf_step, &u, (double)d, 1.0);
         tried++;
         if (sim == 0)
@@ -1007,10 +1053,10 @@ main (void)
      * gain, a bn the domain refuses, a bn that disagrees with the gains.
      * Each is refused and leaves the filter unchanged. */
     const size_t off = sizeof (dp_state_hdr_t) + 2 * sizeof (uint32_t);
-    for (int field = 0; field < 7; field++)
+    for (int field = 0; field < 10; field++)
       {
-        if (field == 3 || field == 4)
-          continue; /* integ, rate: not checked */
+        if (field == 3 || field == 4 || field == 7)
+          continue; /* integ, rate and its average: not checked */
         dp_state_filter_get_state (a, blob);
         double v;
         memcpy (&v, p + off + field * sizeof v, sizeof v);
@@ -1019,6 +1065,10 @@ main (void)
           v = a->bn * 3.0; /* bn the gains no longer belong to */
         if (field == 6)
           v = a->t * 2.0;
+        if (field == 8)
+          v = 0.5; /* a weight with no averaging time behind it */
+        if (field == 9)
+          v = -1.0; /* a time set_rate_average() refuses */
         memcpy (p + off + field * sizeof v, &v, sizeof v);
         keep = *c;
         DP_CHECK (dp_state_filter_set_state (c, blob) == DP_ERR_INVALID);
@@ -1308,6 +1358,365 @@ main (void)
       }
     /* and a NULL why is allowed */
     DP_CHECK (dp_state_filter_create_why (0.01, 0.0, NULL) == NULL);
+  }
+
+  /* 13 ── Mark, coast and seed ──────────────────────────────────────────── */
+  {
+    /* A loop on a noisy ramp: its estimate is a live one, not a literal. */
+    const double            ramp = 2e-5;
+    dp_state_filter_state_t sf;
+    loop_t                  l   = { 0 };
+    uint32_t                rng = 0x4144u;
+    double                  f   = 0.0;
+    fresh (&sf, 0.02, 1.0);
+    for (int i = 0; i < 3000; i++)
+      loop_step (&l, &sf, f += ramp, 0.05 * dp_gauss (&rng));
+    dp_state_filter_mark (&sf);
+    DP_CHECK (sf.held_integ == sf.integ && sf.held_rate == sf.rate);
+
+    /* (a) A coast is the filter's own step with an error of zero. */
+    dp_state_filter_state_t zero = sf, hold = sf;
+    double                  worst = 0.0;
+    for (int i = 0; i < 500; i++)
+      {
+        const double a = dp_state_filter_coast (&hold);
+        const double b = dp_state_filter_step (&zero, 0.0);
+        worst          = fmax (worst, fabs (a / b - 1.0));
+        DP_CHECK (a == hold.integ); /* the control is the frequency alone */
+      }
+    DP_CHECK (worst < 1e-12);
+    DP_CHECK (hold.rate == sf.held_rate);
+    /* Control: a frequency that is merely kept is 500 updates of ramp off. */
+    DP_CHECK (fabs (hold.integ - sf.integ) > 400.0 * ramp);
+
+    /* (b) Two coasts with steps on noise between are one unbroken coast,
+     * to the bit. Control: going back to a frequency carried on by a count
+     * of the LOOP's updates alone, the coasted ones left out. */
+    dp_state_filter_state_t two = sf, one = sf;
+    int                     counted = 0;
+    for (int i = 0; i < 900; i++)
+      {
+        dp_state_filter_coast (&one);
+        if (i >= 300 && i < 400)
+          {
+            dp_state_filter_step (&two, 0.3 * dp_gauss (&rng));
+            counted++;
+          }
+        else
+          dp_state_filter_coast (&two);
+        if (i == 399)
+          DP_CHECK (two.integ != one.integ); /* the steps did move it */
+      }
+    DP_CHECK (two.integ == one.integ && two.rate == one.rate);
+    DP_CHECK (fabs (sf.integ + sf.held_rate * counted - one.integ)
+              > 700.0 * ramp);
+
+    /* (c) The step that ends a coast carries on from where it got to. */
+    const double at = one.integ, slope = one.rate;
+    dp_state_filter_step (&one, 0.01);
+    DP_CHECK_NEAR (one.integ, at + slope + (one.kr + one.ki) * 0.01, 1e-15);
+
+    /* (d) The count, broken. Neither call in one update: both frequencies are
+     * one rate short. Both calls in one update: the mark is one rate ahead,
+     * and the live estimate is the later call's. */
+    dp_state_filter_state_t ok = sf, neither = sf, sc = sf, cs = sf;
+    for (int i = 0; i < 10; i++)
+      {
+        dp_state_filter_coast (&ok);
+        if (i != 4)
+          dp_state_filter_coast (&neither);
+        if (i == 4)
+          {
+            dp_state_filter_step (&sc, 0.2);
+            dp_state_filter_coast (&sc);
+            DP_CHECK (sc.integ == sc.held_integ && sc.rate == sc.held_rate);
+            dp_state_filter_coast (&cs);
+            const double was = cs.integ;
+            dp_state_filter_step (&cs, 0.2);
+            DP_CHECK_NEAR (cs.integ,
+                           was + cs.held_rate + (cs.kr + cs.ki) * 0.2, 1e-15);
+          }
+        else
+          {
+            dp_state_filter_coast (&sc);
+            dp_state_filter_coast (&cs);
+          }
+      }
+    const double r = sf.held_rate, tol = 1e-9 * fabs (r);
+    DP_CHECK_NEAR (neither.integ - ok.integ, -r, tol);
+    DP_CHECK_NEAR (neither.held_integ - ok.held_integ, -r, tol);
+    DP_CHECK_NEAR (sc.integ - ok.integ, r, tol);
+    DP_CHECK_NEAR (cs.integ - ok.integ, r, tol);
+    DP_CHECK (r != 0.0 && tol < 0.1 * fabs (r));
+  }
+  {
+    /* (e) The averaged rate. The control does not depend on it, the mark
+     * holds it, and it is the first-order average written here. */
+    dp_state_filter_state_t raw, avg;
+    fresh (&raw, 0.03, 2.0 / 3.0);
+    fresh (&avg, 0.03, 2.0 / 3.0);
+    DP_CHECK (raw.t_avg == 0.0 && raw.g_avg == 1.0);
+    DP_CHECK (dp_state_filter_set_rate_average (&avg, 40.0) == DP_OK);
+    DP_CHECK_NEAR (avg.g_avg, 1.0 - exp (-(2.0 / 3.0) / 40.0), 1e-15);
+    uint32_t rng = 0x5151u;
+    double   ref = 0.0;
+    for (int i = 0; i < 400; i++)
+      {
+        const double e = dp_gauss (&rng);
+        DP_CHECK (dp_state_filter_step (&raw, e)
+                  == dp_state_filter_step (&avg, e));
+        ref += (1.0 - exp (-(2.0 / 3.0) / 40.0)) * (raw.rate - ref);
+      }
+    dp_state_filter_mark (&raw);
+    dp_state_filter_mark (&avg);
+    DP_CHECK (raw.held_rate == raw.rate);
+    DP_CHECK_NEAR (avg.held_rate / ref, 1.0, 1e-9);
+    DP_CHECK (fabs (avg.held_rate / raw.held_rate - 1.0) > 1e-3);
+    DP_CHECK (avg.rate == raw.rate); /* the live rate is not averaged */
+    /* A written rate is held as written when nothing is averaged. */
+    raw.rate = 0.125;
+    dp_state_filter_mark (&raw);
+    DP_CHECK (raw.held_rate == 0.125);
+
+    /* An error in the seeded rate leaves the average as exp (-n*t/t_avg):
+     * five averaging times leave e^-5 of it, and one leaves e^-1. */
+    {
+      dp_state_filter_state_t late;
+      fresh (&late, 0.03, 2.0 / 3.0);
+      DP_CHECK (dp_state_filter_set_rate_average (&late, 40.0) == DP_OK);
+      dp_state_filter_seed (&late, 0.0, 1.0);
+      late.rate = 3.0; /* what the loop found, 2 above the seed */
+      for (int i = 1; i <= 300; i++)
+        {
+          (void)dp_state_filter_step (&late, 0.0);
+          if (i == 60 || i == 300)
+            DP_CHECK_NEAR ((late.rate - late.rate_avg) / 2.0,
+                           exp (-(double)i / 60.0), 1e-12);
+        }
+    }
+
+    /* configure keeps the averaging time, for the period it is given, the
+     * estimates and the mark; init asks for no averaging. */
+    const dp_state_filter_state_t was = avg;
+    DP_CHECK (dp_state_filter_configure (&avg, 0.01, 4.0) == DP_OK);
+    DP_CHECK (avg.t_avg == 40.0);
+    DP_CHECK_NEAR (avg.g_avg, 1.0 - exp (-4.0 / 40.0), 1e-15);
+    DP_CHECK (avg.rate_avg == was.rate_avg && avg.held_integ == was.held_integ
+              && avg.held_rate == was.held_rate);
+    dp_state_filter_init (&avg, 0.01, 4.0);
+    DP_CHECK (avg.t_avg == 0.0 && avg.g_avg == 1.0);
+    DP_CHECK (avg.held_integ == was.held_integ
+              && avg.held_rate == was.held_rate);
+
+    /* Refusals change nothing; the smallest good value beside them. */
+    DP_CHECK (dp_state_filter_set_rate_average (&avg, 7.0) == DP_OK);
+    const dp_state_filter_state_t before = avg;
+    DP_CHECK (dp_state_filter_set_rate_average (&avg, -1.0) == DP_ERR_INVALID);
+    DP_CHECK (dp_state_filter_set_rate_average (&avg, NAN) == DP_ERR_INVALID);
+    DP_CHECK (dp_state_filter_set_rate_average (&avg, INFINITY)
+              == DP_ERR_INVALID);
+    DP_CHECK (memcmp (&before, &avg, sizeof before) == 0);
+    DP_CHECK (dp_state_filter_set_rate_average (&avg, 0.0) == DP_OK);
+    DP_CHECK (avg.g_avg == 1.0);
+  }
+  {
+    /* (f) The seed is the first mark, and the average's start; a write to
+     * the live estimate is not. */
+    dp_state_filter_state_t sf;
+    fresh (&sf, 0.02, 1.0);
+    DP_CHECK (dp_state_filter_set_rate_average (&sf, 100.0) == DP_OK);
+    dp_state_filter_seed (&sf, 0.5, 0.25);
+    DP_CHECK (sf.integ == 0.5 && sf.rate == 0.25 && sf.rate_avg == 0.25);
+    dp_state_filter_state_t live = sf;
+    live.integ                   = 9.0;
+    live.rate                    = 3.0;
+    live.rate_avg                = 3.0;
+    DP_CHECK (dp_state_filter_coast (&live) == 0.75);
+    DP_CHECK (live.rate == 0.25 && live.rate_avg == 0.25);
+    /* zero error after a seed: the ramp, from the first update */
+    DP_CHECK (dp_state_filter_step (&sf, 0.0) == 0.75);
+    dp_state_filter_mark (&sf);
+    DP_CHECK (sf.held_rate == 0.25);
+    dp_state_filter_reset (&sf);
+    DP_CHECK (sf.integ == 0.0 && sf.rate == 0.0 && sf.rate_avg == 0.0);
+    DP_CHECK (sf.held_integ == 0.0 && sf.held_rate == 0.0);
+    DP_CHECK (sf.t_avg == 100.0); /* configuration, kept */
+
+    /* (g) A restore in the middle of a coast, after steps that the mark
+     * does not cover, carries on to the bit. */
+    dp_state_filter_seed (&sf, 0.5, 1e-3);
+    for (int i = 0; i < 50; i++)
+      dp_state_filter_step (&sf, 0.1 * sin (0.2 * i));
+    dp_state_filter_mark (&sf);
+    for (int i = 0; i < 20; i++)
+      dp_state_filter_coast (&sf);
+    for (int i = 0; i < 5; i++)
+      dp_state_filter_step (&sf, 0.2);
+    dp_state_filter_state_t *b    = dp_state_filter_create (0.05, 1.0);
+    void                    *blob = malloc (dp_state_filter_state_bytes (&sf));
+    DP_REQUIRE (b && blob);
+    dp_state_filter_get_state (&sf, blob);
+    DP_CHECK (dp_state_filter_set_state (b, blob) == DP_OK);
+    DP_CHECK (memcmp (b, &sf, sizeof sf) == 0);
+    for (int i = 0; i < 40; i++)
+      {
+        if (i == 25)
+          {
+            dp_state_filter_mark (b);
+            dp_state_filter_mark (&sf);
+          }
+        const int go = i >= 10 && i < 30;
+        DP_CHECK (
+            (go ? dp_state_filter_step (b, 0.1) : dp_state_filter_coast (b))
+            == (go ? dp_state_filter_step (&sf, 0.1)
+                   : dp_state_filter_coast (&sf)));
+      }
+    free (blob);
+    dp_state_filter_destroy (b);
+  }
+
+  /* 14 ── The error a coast ends with ───────────────────────────────────── */
+  {
+    /* (a) The exact figure against the page's closed form, for a slow loop,
+     * where the continuous loop's answer is the discrete one's. */
+    static const double tav[] = { 0.0, 300.0, 1500.0 };
+    static const size_t ns[]  = { 0, 40, 900, 5000 };
+    static const size_t ds[]  = { 0, 100, 1000 };
+    double              worst = 0.0, worst_wrong = 1e9;
+    for (size_t a = 0; a < 3; a++)
+      for (size_t i = 0; i < 4; i++)
+        for (size_t k = 0; k < 3; k++)
+          {
+            dp_state_filter_state_t sf;
+            fresh (&sf, 0.001, 1.0);
+            DP_CHECK (dp_state_filter_set_rate_average (&sf, tav[a]) == DP_OK);
+            if (ds[k] && ns[i])
+              continue; /* the closed form is for one of the two at a time */
+            const double ex
+                = dp_state_filter_coast_noise (&sf, 0.1, ns[i], 0.2, ds[k]);
+            /* d updates on noise carry the settled error on at the raw rate,
+             * as a coast of d updates without an average would */
+            dp_state_filter_state_t rw = sf;
+            rw.t_avg                   = 0.0;
+            const double cf            = sqrt (
+                ds[k] ? coast_var_closed (&rw, 0.1, (double)ds[k], 0.2,
+                                          (double)ds[k])
+                      : coast_var_closed (&sf, 0.1, (double)ns[i], 0.0, 0.0));
+            worst = fmax (worst, fabs (ex / cf - 1.0));
+            /* Control: the same form at another averaging time. */
+            if (!ds[k] && ns[i] >= 900 && a == 2)
+              worst_wrong
+                  = fmin (worst_wrong,
+                          fabs (ex
+                                    / sqrt (coast_var_closed (
+                                        &rw, 0.1, (double)ns[i], 0.0, 0.0))
+                                - 1.0));
+          }
+    printf ("  coast noise, exact vs the closed form at bn*t 0.001: worst "
+            "%.2e; against the raw rate's form at least %.2e\n",
+            worst, worst_wrong);
+    DP_CHECK (worst < 5e-3);
+    DP_CHECK (worst_wrong > 0.2);
+
+    /* (b) ...and against the loop itself, where the closed form no longer
+     * holds: a wide loop, noise before the mark, then a coast with steps in
+     * the middle. The rms over R trials is known to 1/sqrt(2R). */
+    enum
+    {
+      R = 4000,
+      N = 60,
+      D = 12
+    };
+    dp_state_filter_state_t sf;
+    uint32_t                rng = 0xFADEu;
+    double                  sum = 0.0;
+    fresh (&sf, 0.08, 1.0);
+    DP_CHECK (dp_state_filter_set_rate_average (&sf, 30.0) == DP_OK);
+    for (int t = 0; t < R; t++)
+      {
+        loop_t l = { 0 };
+        dp_state_filter_reset (&sf);
+        for (int i = 0; i < 300; i++)
+          loop_step (&l, &sf, 0.0, 0.1 * dp_gauss (&rng));
+        for (int i = 0; i < D; i++)
+          dp_state_filter_step (&sf, 0.15 * dp_gauss (&rng));
+        dp_state_filter_mark (&sf);
+        for (int i = 0; i < N; i++)
+          if (i >= 20 && i < 25)
+            dp_state_filter_step (&sf, 0.15 * dp_gauss (&rng));
+          else
+            dp_state_filter_coast (&sf);
+        sum += sf.integ * sf.integ;
+      }
+    const double sim = sqrt (sum / R);
+    const double ex  = dp_state_filter_coast_noise (&sf, 0.1, N, 0.15, D);
+    const double four_sigma = 4.0 / sqrt (2.0 * R);
+    printf ("  coast noise, exact %.5f, simulated %.5f (+-%.1f%%)\n", ex, sim,
+            100.0 * four_sigma);
+    DP_CHECK_NEAR (sim / ex, 1.0, four_sigma);
+    /* Controls: without the noise before the mark, and without the average,
+     * the figure is another. */
+    DP_CHECK (
+        fabs (sim / dp_state_filter_coast_noise (&sf, 0.1, N, 0.0, 0) - 1.0)
+        > 2.0 * four_sigma);
+    dp_state_filter_state_t raw = sf;
+    DP_CHECK (dp_state_filter_set_rate_average (&raw, 0.0) == DP_OK);
+    DP_CHECK (
+        fabs (sim / dp_state_filter_coast_noise (&raw, 0.1, N, 0.15, D) - 1.0)
+        > 2.0 * four_sigma);
+    /* A frozen loop settles to nothing. */
+    fresh (&raw, 0.0, 1.0);
+    DP_CHECK (isnan (dp_state_filter_coast_noise (&raw, 0.1, N, 0.0, 0)));
+    DP_CHECK (isinf (dp_state_filter_coast_lag (&raw, -1.0, 1))
+              && dp_state_filter_coast_lag (&raw, -1.0, 1) < 0.0);
+    DP_CHECK (dp_state_filter_coast_lag (&raw, 0.0, 1) == 0.0);
+  }
+  {
+    /* (c) The lag, against a loop on a frequency acceleration and then a
+     * coast over it. */
+    static const double tav[] = { 0.0, 250.0 };
+    for (int a = 0; a < 2; a++)
+      for (int n = 0; n <= 700; n += 350)
+        {
+          const double            j = 1e-9;
+          dp_state_filter_state_t sf;
+          loop_t                  l = { 0 };
+          double                  f = 0.0, rate = 0.0;
+          fresh (&sf, 0.02, 1.0);
+          DP_CHECK (dp_state_filter_set_rate_average (&sf, tav[a]) == DP_OK);
+          for (int i = 0; i < 12000; i++)
+            {
+              rate += j;
+              f += rate;
+              loop_step (&l, &sf, f, 0.0);
+            }
+          dp_state_filter_mark (&sf);
+          for (int i = 0; i < n; i++)
+            {
+              rate += j;
+              f += rate;
+              dp_state_filter_coast (&sf);
+            }
+          /* the control is applied up to the next reading of the detector:
+           * the frequency it owes is the next update's */
+          f += rate + j;
+          const double lag = dp_state_filter_coast_lag (&sf, j, (size_t)n);
+          printf ("  coast lag, average %g, %d updates: measured/exact - 1 = "
+                  "%+.2e\n",
+                  tav[a], n, (f - sf.integ) / lag - 1.0);
+          DP_CHECK_NEAR ((f - sf.integ) / lag, 1.0, 1e-9);
+          if (n)
+            { /* Control: the other averaging time's figure is not it. */
+              dp_state_filter_state_t o = sf;
+              DP_CHECK (dp_state_filter_set_rate_average (&o, tav[1 - a])
+                        == DP_OK);
+              DP_CHECK (
+                  fabs ((f - sf.integ)
+                            / dp_state_filter_coast_lag (&o, j, (size_t)n)
+                        - 1.0)
+                  > 0.1);
+            }
+        }
   }
 
   DP_TEST_END ("test_state_filter_core");

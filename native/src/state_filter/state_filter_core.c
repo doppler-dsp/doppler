@@ -158,8 +158,9 @@ sf_balance (double A[SF_MAXN][SF_MAXN], double *b, double *c, int n)
     }
 }
 
-/* Stability and bandwidth of the loop in one computation. Returns 1 and sets
- * *bn when the loop is stable, 0 otherwise (or outside the domain).
+/* The stationary covariance of a loop driven by white noise of unit variance,
+ * and with it the verdict on stability. Returns 1 and fills P when the loop
+ * (A, b) of n states is stable, 0 otherwise. A is destroyed.
  *
  * P = sum over k >= 0 of A^k b b^T (A^T)^k, and the loop is stable exactly
  * when A^k goes to zero. Both come from the doubling iteration
@@ -183,20 +184,12 @@ sf_balance (double A[SF_MAXN][SF_MAXN], double *b, double *c, int n)
  * unstable); the sum does not, because its terms are positive semidefinite.
  */
 static int
-sf_response (int order, double kp, double ki, double kr, double delay,
-             double gain, double *bn)
+sf_covariance (double A[SF_MAXN][SF_MAXN], const double *b, int n,
+               double P[SF_MAXN][SF_MAXN])
 {
-  double    A[SF_MAXN][SF_MAXN], b[SF_MAXN], c[SF_MAXN], d;
-  const int n = sf_loop (order, kp, ki, kr, delay, gain, A, b, c, &d);
-  if (n == 0)
-    return 0;
-  sf_balance (A, b, c, n);
-
-  double P[SF_MAXN][SF_MAXN];
   for (int i = 0; i < n; i++)
     for (int j = 0; j < n; j++)
       P[i][j] = b[i] * b[j];
-  int stable = 0;
   for (int pass = 0; pass < 64; pass++)
     {
       double T[SF_MAXN][SF_MAXN], N[SF_MAXN][SF_MAXN], A2[SF_MAXN][SF_MAXN];
@@ -235,17 +228,37 @@ sf_response (int order, double kp, double ki, double kr, double delay,
       if (amax > 1e150)
         return 0; /* the powers of A grow without bound */
       if (amax < 1e-12)
-        {
-          stable = 1; /* A^(2^pass) is gone: every later term is negligible */
-          break;
-        }
+        return 1; /* A^(2^pass) is gone: every later term is negligible */
     }
-  if (!stable)
-    return 0;
-  double sum = d * d;
+  return 0;
+}
+
+/* c P c^T: the variance of the output c of the loop's state. */
+static double
+sf_variance (const double *c, double P[SF_MAXN][SF_MAXN], int n)
+{
+  double sum = 0.0;
   for (int i = 0; i < n; i++)
     for (int j = 0; j < n; j++)
       sum += c[i] * P[i][j] * c[j];
+  return sum;
+}
+
+/* Stability and bandwidth of the loop in one computation. Returns 1 and sets
+ * *bn when the loop is stable, 0 otherwise (or outside the domain). */
+static int
+sf_response (int order, double kp, double ki, double kr, double delay,
+             double gain, double *bn)
+{
+  double    A[SF_MAXN][SF_MAXN], P[SF_MAXN][SF_MAXN];
+  double    b[SF_MAXN], c[SF_MAXN], d;
+  const int n = sf_loop (order, kp, ki, kr, delay, gain, A, b, c, &d);
+  if (n == 0)
+    return 0;
+  sf_balance (A, b, c, n);
+  if (!sf_covariance (A, b, n, P))
+    return 0;
+  const double sum = d * d + sf_variance (c, P, n);
   if (!isfinite (sum))
     return 0;
   *bn = 0.5 * sum;
@@ -346,6 +359,14 @@ sf_gains (double bn, double t, double *kp, double *ki, double *kr)
   *kr             = th * th * th;
 }
 
+/* The weight of a new rate in its average: the first-order step response over
+ * one update, exact at any ratio of the two times. */
+static double
+sf_avg_gain (double t, double t_avg)
+{
+  return t_avg > 0.0 ? -expm1 (-t / t_avg) : 1.0;
+}
+
 int
 dp_state_filter_params_ok (double bn, double t)
 {
@@ -364,18 +385,23 @@ dp_state_filter_init (dp_state_filter_state_t *state, double bn, double t)
   state->bn = bn;
   state->t  = t;
   sf_gains (bn, t, &state->kp, &state->ki, &state->kr);
+  state->t_avg = 0.0;
+  state->g_avg = 1.0;
 }
 
 int
 dp_state_filter_state_ok (const dp_state_filter_state_t *s)
 {
-  if (!dp_state_filter_params_ok (s->bn, s->t))
+  if (!dp_state_filter_params_ok (s->bn, s->t)
+      || !(s->t_avg >= 0.0 && isfinite (s->t_avg)))
     return 0;
-  double kp, ki, kr;
+  const double g = sf_avg_gain (s->t, s->t_avg);
+  double       kp, ki, kr;
   sf_gains (s->bn, s->t, &kp, &ki, &kr);
   return fabs (s->kp - kp) <= 1e-9 * fabs (kp) + DBL_MIN
          && fabs (s->ki - ki) <= 1e-9 * fabs (ki) + DBL_MIN
-         && fabs (s->kr - kr) <= 1e-9 * fabs (kr) + DBL_MIN;
+         && fabs (s->kr - kr) <= 1e-9 * fabs (kr) + DBL_MIN
+         && fabs (s->g_avg - g) <= 1e-9 * g + DBL_MIN;
 }
 
 const char *
@@ -413,7 +439,7 @@ dp_state_filter_create (double bn, double t)
   if (!dp_state_filter_params_ok (bn, t))
     return NULL;
   dp_state_filter_state_t *obj = dp_xcalloc (1, sizeof (*obj));
-  dp_state_filter_init (obj, bn, t); /* integ and rate zeroed by calloc */
+  dp_state_filter_init (obj, bn, t); /* the estimates zeroed by calloc */
   return obj;
 }
 
@@ -428,15 +454,115 @@ dp_state_filter_configure (dp_state_filter_state_t *state, double bn, double t)
 {
   if (!dp_state_filter_params_ok (bn, t))
     return DP_ERR_INVALID;
+  const double t_avg = state->t_avg;
   dp_state_filter_init (state, bn, t);
-  return DP_OK;
+  return dp_state_filter_set_rate_average (state, t_avg);
 }
 
 void
 dp_state_filter_reset (dp_state_filter_state_t *state)
 {
-  state->integ = 0.0;
-  state->rate  = 0.0;
+  dp_state_filter_seed (state, 0.0, 0.0);
+}
+
+/* ── Mark, coast and seed (docs/design/loop-filter.md section 16) ──────── */
+
+void
+dp_state_filter_seed (dp_state_filter_state_t *state, double integ,
+                      double rate)
+{
+  state->integ      = integ;
+  state->rate       = rate;
+  state->rate_avg   = rate;
+  state->held_integ = integ;
+  state->held_rate  = rate;
+}
+
+int
+dp_state_filter_set_rate_average (dp_state_filter_state_t *state, double t_avg)
+{
+  if (!(t_avg >= 0.0) || !isfinite (t_avg))
+    return DP_ERR_INVALID;
+  state->t_avg = t_avg;
+  state->g_avg = sf_avg_gain (state->t, t_avg);
+  return DP_OK;
+}
+
+void
+dp_state_filter_mark (dp_state_filter_state_t *state)
+{
+  state->held_integ = state->integ;
+  /* With no averaging, the rate itself: the average equals it only to
+   * rounding, and not at all after a direct write to `rate`. */
+  state->held_rate = state->t_avg > 0.0 ? state->rate_avg : state->rate;
+}
+
+double
+dp_state_filter_coast (dp_state_filter_state_t *state)
+{
+  state->held_integ += state->held_rate;
+  state->integ    = state->held_integ;
+  state->rate     = state->held_rate;
+  state->rate_avg = state->held_rate;
+  return state->integ;
+}
+
+double
+dp_state_filter_coast_noise (const dp_state_filter_state_t *state, double s,
+                             size_t n, double s_d, size_t d)
+{
+  double       A[SF_MAXN][SF_MAXN], P[SF_MAXN][SF_MAXN], b[SF_MAXN], dump;
+  double       c[SF_MAXN];
+  const double g = state->g_avg;
+  if (sf_loop (3, state->kp, state->ki, state->kr, 0.0, 1.0, A, b, c, &dump)
+      == 0)
+    return NAN;
+
+  /* The error as a row (cf, cr, ca) over frequency, rate and averaged rate:
+   * at the mark, the frequency's error and n times the averaged rate's. Taken
+   * back over the d updates on noise, where the detector has no slope and the
+   * three run open: each update's noise enters as the row times its kick. */
+  double       cf = 1.0, cr = 0.0, ca = (double)n, noise = 0.0;
+  const double ki = state->ki, kr = state->kr;
+  for (size_t i = 0; i < d; i++)
+    {
+      const double kick = cf * (ki + kr) + cr * kr + ca * g * kr;
+      noise += kick * kick;
+      cr += cf + ca * g;
+      ca *= 1.0 - g;
+    }
+
+  /* The settled loop, with the average as a fourth state: a copy of the rate
+   * state's row weighed by g. It is added after the balancing, in the rate's
+   * own scale, which a unit entry of c brings back. */
+  c[0] = 0.0;
+  c[1] = 1.0;
+  c[2] = 1.0;
+  sf_balance (A, b, c, 3);
+  for (int j = 0; j < 3; j++)
+    A[3][j] = g * A[2][j];
+  A[3][3] = 1.0 - g;
+  b[3]    = g * b[2];
+  c[3]    = c[2] * ca;
+  c[1] *= cf;
+  c[2] *= cr;
+  if (!sf_covariance (A, b, 4, P))
+    return NAN;
+  return sqrt (s * s * sf_variance (c, P, 4) + s_d * s_d * noise);
+}
+
+double
+dp_state_filter_coast_lag (const dp_state_filter_state_t *state, double j,
+                           size_t n)
+{
+  if (j == 0.0)
+    return 0.0;
+  if (state->kr == 0.0)
+    return copysign (INFINITY, j); /* a frozen loop never follows */
+  const double g = state->g_avg, m = (double)n;
+  return j
+         * (state->kp / state->kr + m * (state->ki / state->kr + (1.0 - g) / g)
+            + 0.5 * m * (m + 1.0));
 }
 
 bool
@@ -464,9 +590,10 @@ dp_state_filter_steps (dp_state_filter_state_t *state, const double *x,
 }
 
 /* ── Serializable state ──────────────────────────────────────────────────
- * [envelope][flavor u32 = 0][pad u32][kp ki kr integ rate bn t]. */
+ * [envelope][flavor u32 = 0][pad u32][kp ki kr integ rate bn t rate_avg
+ * g_avg t_avg held_integ held_rate]. */
 
-#define SF_PAYLOAD_BYTES (2 * sizeof (uint32_t) + 7 * sizeof (double))
+#define SF_PAYLOAD_BYTES (2 * sizeof (uint32_t) + 12 * sizeof (double))
 
 size_t
 dp_state_filter_state_bytes (const dp_state_filter_state_t *state)
@@ -491,6 +618,11 @@ dp_state_filter_get_state (const dp_state_filter_state_t *state, void *blob)
   dp_w_f64 (&w, state->rate);
   dp_w_f64 (&w, state->bn);
   dp_w_f64 (&w, state->t);
+  dp_w_f64 (&w, state->rate_avg);
+  dp_w_f64 (&w, state->g_avg);
+  dp_w_f64 (&w, state->t_avg);
+  dp_w_f64 (&w, state->held_integ);
+  dp_w_f64 (&w, state->held_rate);
 }
 
 int
@@ -516,6 +648,11 @@ dp_state_filter_set_state (dp_state_filter_state_t *state, const void *blob)
   dp_r_bytes (&r, &c.rate, sizeof c.rate);
   dp_r_bytes (&r, &c.bn, sizeof c.bn);
   dp_r_bytes (&r, &c.t, sizeof c.t);
+  dp_r_bytes (&r, &c.rate_avg, sizeof c.rate_avg);
+  dp_r_bytes (&r, &c.g_avg, sizeof c.g_avg);
+  dp_r_bytes (&r, &c.t_avg, sizeof c.t_avg);
+  dp_r_bytes (&r, &c.held_integ, sizeof c.held_integ);
+  dp_r_bytes (&r, &c.held_rate, sizeof c.held_rate);
   if (!dp_state_filter_state_ok (&c))
     return DP_ERR_INVALID;
   *state = c;

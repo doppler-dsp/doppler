@@ -454,6 +454,17 @@ main (void)
       DP_CHECK (w.base.kp == 0.0 && w.p0[3] == 0.0);
       dp_state_filter_kalman_init (&w, se, sa, 2.0, sf * 0.5); /* refused */
       DP_CHECK (memcmp (w.p0, a->p0, sizeof w.p0) == 0);
+      /* The base's average and mark, which this filter has no call for, are
+       * zero from init on, whatever the memory held, and stepping keeps them
+       * so: the blob leaves them out. */
+      memset (&w, 0xA5, sizeof w);
+      dp_state_filter_kalman_init (&w, se, sa, 2.0, 0.0);
+      for (int i = 0; i < 50; i++)
+        (void)dp_state_filter_kalman_step (&w, 0.1);
+      DP_CHECK (w.base.rate != 0.0);
+      DP_CHECK (w.base.rate_avg == 0.0 && w.base.g_avg == 0.0
+                && w.base.t_avg == 0.0 && w.base.held_integ == 0.0
+                && w.base.held_rate == 0.0);
       dp_state_filter_kalman_init (&w, 1.0, 1.0, 2.0, 0.0); /* bn*t too big */
       DP_CHECK (!dp_state_filter_kalman_params_ok (1.0, 1.0, 2.0, 0.0));
       DP_CHECK (isfinite (w.p[0]) && w.base.kp > 0.0 && w.base.kr > 0.0);

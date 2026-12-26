@@ -1361,10 +1361,9 @@ estimate measures worse than the search's ([the record](async-dsss-receiver-meas
 - **Telemetry** is attached on demand: `set_telemetry` in
     `async_dsss_receiver_core.h`. Telemetry is single-producer, so each
     receiver steps on one thread with its own context (§8).
-    Every record of a symbol carries the center of the input samples the
-    symbol was made of
-    ([#4164](https://github.com/doppler-dsp/doppler/issues/4164)): the sample
-    count goes through the receiver's own converters beside the signal
+    Every record of a symbol carries the input sample its symbol clock strobed
+    at ([#4164](https://github.com/doppler-dsp/doppler/issues/4164)), and the
+    pipeline's delay is one constant beside it
     ([how](telemetry.md#a-sample-counter-with-probe-enables)). It is what a
     timing-loop measurement compares against the scene's truth. It is
     read-only, and not in the blob.
@@ -2649,7 +2648,7 @@ times, whatever the size of the blocks the caller pushed.
 - **Once a code period, where it closed**: the code loop, the carrier loop, the
     refine's sums, the coast and hold decisions, and the lifecycle with its
     release clock. `.epoch.n` numbers the periods from the attach.
-- **Once a symbol, at its center**: the demodulator and the symbol lock.
+- **Once a symbol, as its clock strobes**: the demodulator and the symbol lock.
     `.sym.n` is the symbol's index in the output. A symbol is asynchronous to
     the code, about 1.05 code periods long at 2.2 GHz and 1.33 at 2.8 GHz.
 - **While it searches** there is no code to count, so the epochs run on the

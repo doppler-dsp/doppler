@@ -37,10 +37,24 @@
  *
  * Asserted: with the tone at -11 dB every answer is equal, and so is every
  * one of --check's. In the other rows at most 1 in 1,000 differs, and by no
- * more than that. No draw takes more points than dp_ppe_cost() says. The draw
+ * more than that. No draw takes more points than dp_ppe_cost() says, and none
+ * of a tone or noise needs a quarter of a long search's full rows. The draw
  * that needs the most is timed, the longest call a receiver's hand-over makes;
  * no time is asserted. A row's draws with no miss still allow a rate of
  * misses: the last lines print its 95% limit for each group of sizes.
+ *
+ * A pulse is the signal that costs the most: one sample with 50 dB more energy
+ * than the noise of the whole segment, anywhere in its middle half (nearer an
+ * end the taper takes it away). Its spectrum is flat at every chirp rate, so
+ * no rate can be ruled out, and it takes the points dp_ppe_cost() says to the
+ * last one. At 30 dB some draws still rule rates out. Its rows
+ * are the grids of the two CCSDS 415.1 receivers, read off receivers built for
+ * the floor and the most Doppler rate of a link without pre-compensation,
+ * 1,335 Hz/s at 2.2 GHz and 1,700 at 2.8. Without --check they are timed, and
+ * so are two longer searches: 859 rates over 25,808 sums, which a receiver of
+ * 17 partials makes at 400 Hz/s, and 113 over 200,000, transforms of 2^20
+ * points. Their time a point is what DP_ASYNC_DSSS_RX_FINE_MAX_POINTS is set
+ * from.
  *
  * --check: 1,026 samples, 60 draws a row, and four rows of 25 draws, each
  * with a draw one part of the search decides: the margin, the step to a
@@ -51,17 +65,20 @@
  * Without --check a row is N draws, and 20 N of the short one; --short
  * leaves the hand-over's sizes out, for the many draws a rare miss needs.
  * --size runs noise alone at one other size, N samples and R rates, and
- * times it.
+ * times it; with --pulse, the pulse.
  *
  * Usage:  validate_ppe_screen [--check] [--emit] [--short] [--draws N]
- *                             [--seed S] [--size N R]
+ *                             [--seed S] [--size N R [--pulse]]
  */
+#include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/awgn/awgn_core.h"
 #include "doppler/detection/detection_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/dp_parallel.h"
 #include "doppler/ppe/ppe_core.h"
+#include "dp_dsss_test.h"
 #include "dp_rng_test.h"
+#include "dp_s415_test.h"
 #include "dp_test.h"
 #include "jm_bench.h"
 #include <math.h>
@@ -71,18 +88,21 @@
 
 #define SC_MARGIN_DB 0.25 /* ppe_core.c's, as the header states it */
 #define SC_DRAWS 2000u
-#define SC_TIMED 21  /* estimates a timing is the median of */
+#define SC_TIMED 21      /* estimates a timing is the median of */
+#define SC_TIMED_PULSE 5 /* the same, of a pulse: seconds each */
+#define SC_PULSE 2       /* sc_row_t.part: a pulse */
 #define SC_BLOCK 25u /* draws an estimator makes before the next is built */
 
 typedef struct
 {
-  size_t   n, n_rate;
-  double   snr_db; /* a sample; -INFINITY for noise alone */
-  size_t   draws;
-  int      exact; /* every answer has to be equal */
-  int      timed; /* time the draw with the most full rows */
-  int      past;  /* and a winner has to read past the margin */
-  int      part;  /* the tone is there for a half to a twelfth of it */
+  size_t n, n_rate;
+  double snr_db; /* a sample; -INFINITY for noise alone */
+  size_t draws;
+  int    exact; /* every answer has to be equal */
+  int    timed; /* time the draw with the most full rows */
+  int    past;  /* and a winner has to read past the margin */
+  int    part;  /* 1: the tone is there for a half to a twelfth of it;
+                   SC_PULSE: a pulse and no tone */
   uint64_t seed;
   double  *gap;   /* a draw: how far under its full row the winner read, dB */
   int     *moved; /* a draw: the winner was not the highest screened */
@@ -106,6 +126,12 @@ sc_draw (const sc_row_t *r, double max_rate, dp_awgn_state_t *g, uint64_t *st,
          float _Complex *y)
 {
   (void)dp_awgn_generate (g, r->n, y, r->n);
+  if (r->part == SC_PULSE)
+    {
+      y[(size_t)((0.25 + 0.5 * dp_uni64 (st)) * (double)r->n)]
+          = (float)sqrt (1e5 * (double)r->n);
+      return;
+    }
   const double f    = 0.9 * (dp_uni64 (st) - 0.5);
   const double rate = 2.0 * max_rate * (dp_uni64 (st) - 0.5);
   const double a    = pow (10.0, r->snr_db / 20.0);
@@ -123,7 +149,8 @@ sc_draw (const sc_row_t *r, double max_rate, dp_awgn_state_t *g, uint64_t *st,
     }
 }
 
-/* The median time of SC_TIMED estimates of draw d on one thread, ms. */
+/* The median time of SC_TIMED, or SC_TIMED_PULSE, estimates of draw d on one
+ * thread, ms. */
 static double
 sc_time (const sc_row_t *r, size_t d)
 {
@@ -138,17 +165,18 @@ sc_time (const sc_row_t *r, size_t d)
   double          ms[SC_TIMED];
   for (size_t i = b * SC_BLOCK; i <= d; i++)
     sc_draw (r, max_rate, g, &st, y);
-  for (int i = 0; i < SC_TIMED; i++)
+  const int runs = r->part == SC_PULSE ? SC_TIMED_PULSE : SC_TIMED;
+  for (int i = 0; i < runs; i++)
     {
       const uint64_t t0 = jm_bench_now_ns ();
       (void)dp_ppe_estimate (p, y, r->n);
       ms[i] = 1e3 * jm_bench_elapsed_sec (t0, jm_bench_now_ns ());
     }
-  qsort (ms, SC_TIMED, sizeof *ms, cmp);
+  qsort (ms, (size_t)runs, sizeof *ms, cmp);
   free (y);
   dp_awgn_destroy (g);
   dp_ppe_destroy (p);
-  return ms[SC_TIMED / 2];
+  return ms[runs / 2];
 }
 
 static void
@@ -247,11 +275,18 @@ run_row (sc_row_t r, int emit)
         "highest screened in %zu. A miss: at most %.0f steps off and "
         "%.3f dB lower. Full rows: at most %zu, %zu with the bound for a "
         "margin. %.3g points, and at most %.3g said before\n",
-        r.n, r.n_rate, r.snr_db, r.part ? ", partly there" : "", same, r.draws,
-        max, moved, off, low, full, wide, took, cost);
+        r.n, r.n_rate, r.snr_db,
+        r.part == SC_PULSE ? ", a pulse"
+        : r.part           ? ", partly there"
+                           : "",
+        same, r.draws, max, moved, off, low, full, wide, took, cost);
   if (r.timed && !emit)
-    printf ("    the draw with %zu full rows takes %.1f ms on one thread\n",
-            full, sc_time (&r, slow));
+    {
+      const double ms = sc_time (&r, slow);
+      printf ("    the draw with %zu full rows takes %.1f ms on one thread, "
+              "%.1f ns a point\n",
+              full, ms, 1e6 * ms / took);
+    }
   if (r.exact)
     DP_CHECK_MSG (same == r.draws,
                   "the two passes answer as the surface does");
@@ -259,12 +294,14 @@ run_row (sc_row_t r, int emit)
   DP_CHECK_MSG (low <= fmax (0.0, max - SC_MARGIN_DB),
                 "and loses less than the winner read low by");
   DP_CHECK_MSG (took <= cost, "within the cost stated");
-  if (r.n_rate > 400)
-    DP_CHECK_MSG (cost < (double)r.n_rate * (double)nfft,
-                  "and the cost is under the whole surface's");
+  if (r.part == SC_PULSE)
+    DP_CHECK_MSG (took >= cost, "a pulse takes all of it");
+  else if (r.n_rate > 100)
+    DP_CHECK_MSG (4 * full < r.n_rate, "most rates are ruled out");
   if (r.past)
     DP_CHECK_MSG (max > SC_MARGIN_DB, "a winner read past the margin");
-  DP_CHECK_MSG (moved > 0, "the control: a margin of 0 would lose some");
+  if (r.part != SC_PULSE)
+    DP_CHECK_MSG (moved > 0, "the control: a margin of 0 would lose some");
   free (r.gap);
   free (r.same);
   free (r.off);
@@ -275,10 +312,31 @@ run_row (sc_row_t r, int emit)
   return r.draws - same;
 }
 
+/* The grid of the hand-over of a receiver built for the 415.1-B-1 floor at
+   this carrier and Doppler rate, with the shipped code. */
+static int
+sc_grid_415 (double fc, double rate, size_t *n, size_t *n_rate)
+{
+  uint8_t code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
+      code, DP_CCSDS_415_SF, dp_ccsds_415_chip_rate (fc), DP_CCSDS_415_SYM,
+      DP_CCSDS_415_FS, 2, dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB), 1e-3,
+      0.9, DP_CCSDS_415_SPAN_HZ, 4, 8, 0, 0.5, 4, 14.0, 64, 8, false, 100000,
+      fc, 0.0, false, (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM,
+      rate, true);
+  DP_REQUIRE (rx != NULL && rx->fine_on);
+  size_t nfft;
+  *n = rx->fine_cap;
+  DP_CHECK (dp_ppe_grid (*n, rx->fine.max_rate, &nfft, n_rate) == DP_OK);
+  dp_async_dsss_receiver_destroy (rx);
+  return 0;
+}
+
 int
 main (int argc, char **argv)
 {
-  int      emit = 0, chk = 0, brief = 0;
+  int      emit = 0, chk = 0, brief = 0, pulse = 0;
   size_t   draws = SC_DRAWS, one_n = 0, one_r = 0;
   uint64_t seed = 1;
   for (int i = 1; i < argc; i++)
@@ -286,6 +344,7 @@ main (int argc, char **argv)
       emit |= strcmp (argv[i], "--emit") == 0;
       chk |= strcmp (argv[i], "--check") == 0;
       brief |= strcmp (argv[i], "--short") == 0;
+      pulse |= strcmp (argv[i], "--pulse") == 0;
       if (strcmp (argv[i], "--draws") == 0 && i + 1 < argc)
         draws = strtoul (argv[++i], NULL, 10);
       else if (strcmp (argv[i], "--seed") == 0 && i + 1 < argc)
@@ -309,6 +368,7 @@ main (int argc, char **argv)
                      .snr_db = -INFINITY,
                      .draws  = draws,
                      .seed   = seed,
+                     .part   = pulse ? SC_PULSE : 0,
                      .timed  = 1 };
       (void)run_row (r, emit);
       if (emit)
@@ -398,6 +458,24 @@ main (int argc, char **argv)
                      .exact  = 1,
                      .part   = 1 };
       (void)run_row (p, emit);
+    }
+  sc_row_t u[4] = { { .n = 0 },
+                    { .n = 0 },
+                    { .n = 25808, .n_rate = 859 },
+                    { .n = 200000, .n_rate = 113 } };
+  DP_REQUIRE (sc_grid_415 (DP_CCSDS_415_FC_LO, 1335.0, &u[0].n, &u[0].n_rate)
+              == 0);
+  DP_REQUIRE (sc_grid_415 (DP_CCSDS_415_FC_HI, 1700.0, &u[1].n, &u[1].n_rate)
+              == 0);
+  for (int i = 0; i < (chk ? 2 : 4); i++)
+    {
+      u[i].snr_db = -INFINITY;
+      u[i].part   = SC_PULSE;
+      u[i].draws  = chk ? 1 : 5;
+      u[i].seed   = seed;
+      u[i].exact  = 1;
+      u[i].timed  = !chk;
+      (void)run_row (u[i], emit);
     }
   if (emit)
     DP_TEST_EMIT_END ("validate_ppe_screen");

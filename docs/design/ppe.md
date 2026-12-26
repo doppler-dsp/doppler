@@ -113,11 +113,14 @@ harness times the draw that needed the most.
 
 **What a search costs is the estimator's to say.** `dp_ppe_cost()` answers in
 transform points, before anything is built: every rate at the first pass's
-length, and at full length a quarter of the rates or 100, whichever is more. Up
-to eight rates it is every row in full. The number of full rows depends on the
-signal, so that part is measured and not a bound: `validate_ppe_screen` fails
-when a draw needs more than the cost says. It never falls as the segment or the
-span grows, so a designer can bisect on it. `AsyncDsssReceiver` refuses a
+length and every rate again in full, or up to eight rates, in full only. No
+input takes more, since a rate gets one full row at most. A tone or noise takes
+far less, but a pulse takes it all: one strong sample has a flat spectrum at
+every chirp rate, so none can be ruled out. `validate_ppe_screen` runs such a
+pulse on the grids of two receivers and checks that it takes the points stated.
+At 859 rates over 25,808 samples that is 1.57 × 10^8 points and about 1.4 s on
+one x86-64 core, and noise alone 0.23 s. The cost never falls as the segment or
+the span grows, so a designer can bisect on it. `AsyncDsssReceiver` refuses a
 hand-over by it.
 
 ______________________________________________________________________

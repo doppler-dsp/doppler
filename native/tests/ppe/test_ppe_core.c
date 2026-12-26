@@ -401,14 +401,15 @@ main (void)
 
   /* dp_ppe_cost(): the points of the transforms an estimator makes, counted
      from the built one's own lengths. One transform, eight rates or fewer in
-     full, then a first pass over every rate and a quarter of them, or 100,
-     again. It never falls with either argument, which lets a designer bisect
-     on it. Sabotage: the quarter alone -> the 53-rate row red; the first
-     pass left out -> the last two red; a floor put only over 400 rates ->
-     the fall is red. */
+     full, then a first pass over every rate and every rate again. It never
+     falls with either argument, which lets a designer bisect on it, and it is
+     never more than twice the grid, `n_rate * nfft`, which is what a caller
+     that counted the grid needs to know. Sabotage: a quarter of the full
+     length -> every row red; the first pass counted five times -> the last
+     two and twice the grid are red. */
   {
     const double spans[] = { 0.0, 1e-9, 5e-5, 1e-3 };
-    const size_t again[] = { 1, 3, 53, 1049 / 4 };
+    const size_t again[] = { 1, 3, 53, 1049 };
     for (int i = 0; i < 4; i++)
       {
         dp_ppe_state_t *p = dp_ppe_create (L, spans[i]);
@@ -420,7 +421,7 @@ main (void)
     DP_CHECK (isnan (dp_ppe_cost (2, 0.0)));
     DP_CHECK (isnan (dp_ppe_cost (64, -1.0)));
     double was  = 0.0;
-    int    fell = 0;
+    int    fell = 0, over = 0;
     for (double r = 0.0; r < 2e-3; r += 2e-6)
       {
         const double c = dp_ppe_cost (L, r);
@@ -431,10 +432,14 @@ main (void)
     for (size_t n = 4; n < 2000; n++)
       {
         const double c = dp_ppe_cost (n, 1e-3);
+        size_t       nfft, n_rate;
+        DP_REQUIRE (dp_ppe_grid (n, 1e-3, &nfft, &n_rate) == DP_OK);
+        over += c > 2.0 * (double)nfft * (double)n_rate;
         fell += c < was;
         was = c;
       }
     DP_CHECK (fell == 0);
+    DP_CHECK (over == 0);
   }
 
   float _Complex *y = malloc (L * sizeof *y);

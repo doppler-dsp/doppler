@@ -2182,15 +2182,13 @@ _test_fine_design (void)
   return 0;
 }
 
-/* One estimate's time at 20 ns a grid point, the header's x86 figure
-   (DP_ASYNC_DSSS_RX_FINE_MAX_POINTS). */
+/* One estimate's longest time at 20 ns a point, above what the header gives
+   for an x86-64 core (DP_ASYNC_DSSS_RX_FINE_MAX_POINTS). */
 static double
 _fine_cost_s (size_t len, double max_rate)
 {
-  size_t nfft, n_rate;
-  if (dp_ppe_grid (len, max_rate, &nfft, &n_rate) != DP_OK)
-    return INFINITY;
-  return (double)nfft * (double)n_rate * 20e-9;
+  const double points = dp_ppe_cost (len, max_rate);
+  return isnan (points) ? INFINITY : points * 20e-9;
 }
 
 /* The fine design does not depend on how the sample rate factors
@@ -2285,14 +2283,17 @@ _test_fine_every_rate (void)
  * for (a prime 3,023 partials asked for 6 GB, doppler#3785). Every other
  * refusal leaves too_costly 0. create() refuses with it, unless refine is
  * false and no estimate will run: 0.0451 dB asks for 97 partials, prime, at a
- * prime 3,023 samples a period. The 41-partial design is the one that meets
- * its probability, at a dwell past the limit. The 17-partial design at 400
- * Hz/s is past the limit only if every rate is counted at full length, and
- * the 23-partial one is past it either way (doppler#4148). Sabotage: that
- * count -> the 17-partial design is refused, red. Sabotage:
- * adr_fine_affordable() always 1 -> the 97-partial design is accepted, red
- * (run it under a memory limit); the check of the dwell found dropped -> the
- * 41-partial design is accepted.
+ * prime 3,023 samples a period. The 47-partial design is the one that meets
+ * its probability, at a dwell past the limit. Sabotage: adr_fine_affordable()
+ * always 1 -> the 97-partial design is accepted, red (run it under a memory
+ * limit); the check of the dwell found dropped -> the 47-partial design is
+ * accepted.
+ *
+ * v0.94.0 counted the estimator's grid against 10^8 points, and no design it
+ * accepted is refused: the cost is never over twice the grid
+ * (test_ppe_core.c), and the limit is twice that one. The 11-partial design
+ * at 1,000 Hz/s is one of those, at 1.17 x 10^8 points. Sabotage: the limit
+ * back at 10^8 -> both are red.
  *
  * The two ends of one block. A block of 10^6 s is past the limit by itself
  * and is refused before its window is allocated (sabotage: the check of one
@@ -2313,9 +2314,10 @@ _test_fine_too_costly (void)
     int    rc, too_costly;
   } rows[] = { { 10, dp_s415_r_env (), DP_OK, 0 },
                { 3, dp_s415_r_env (), DP_ERR_INVALID, 0 },
-               { 41, dp_s415_r_env (), DP_ERR_INVALID, 1 },
+               { 47, dp_s415_r_env (), DP_ERR_INVALID, 1 },
                { 97, dp_s415_r_env (), DP_ERR_INVALID, 1 },
                { 3023, dp_s415_r_env (), DP_ERR_INVALID, 1 },
+               { 11, 1000.0, DP_OK, 0 },
                { 17, 400.0, DP_OK, 0 },
                { 23, 400.0, DP_ERR_INVALID, 1 },
                { 1009, 0.0, DP_ERR_INVALID, 1 },
@@ -2330,6 +2332,7 @@ _test_fine_too_costly (void)
                 == rows[i].rc);
       DP_CHECK (o.too_costly == rows[i].too_costly);
     }
+  DP_CHECK (DP_ASYNC_DSSS_RX_FINE_MAX_POINTS >= 2u * 100000000u);
   dp_async_dsss_receiver_fine_t e = { .too_costly = 0 };
   DP_CHECK (dp_async_dsss_receiver_fine_design (
                 cn0, chip, 1023, 544.0 / 1023.0, DP_CCSDS_415_SYM, 2, 10,

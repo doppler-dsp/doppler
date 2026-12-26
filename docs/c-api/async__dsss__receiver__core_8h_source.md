@@ -76,7 +76,7 @@ extern "C"
                                                          size_t code_len,
                                                          size_t segments);
 
-#define DP_ASYNC_DSSS_RX_FINE_MAX_POINTS 100000000u
+#define DP_ASYNC_DSSS_RX_FINE_MAX_POINTS 200000000u
 
   typedef struct
   {

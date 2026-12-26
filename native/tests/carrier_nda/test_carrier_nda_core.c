@@ -1632,6 +1632,66 @@ test_settle_time (void)
   return 0;
 }
 
+/* The steepest rate a second-order loop rests on: started at rest on a ramp
+ * just under it the phase error stays put, and on one just over it the loop
+ * slips. Every M, and the same answer with an update period set.
+ *
+ * Sabotage: the 1/m dropped, or 2 pi of the gain -> red; order 3 answered as
+ * order 2 -> red; the update period not divided out -> red. */
+static int
+test_max_norm_rate (void)
+{
+  enum
+  {
+    N = 20000
+  };
+  float _Complex *x = malloc (N * sizeof *x), *y = malloc (N * sizeof *y);
+  DP_REQUIRE (x != NULL && y != NULL);
+  for (int m = 2; m <= 8; m *= 2)
+    for (int over = 0; over < 2; over++)
+      {
+        dp_carrier_nda_state_t *c
+            = dp_carrier_nda_create (0.02, 0.707, 0.0, 1, 1, m);
+        DP_REQUIRE (c != NULL);
+        const double share = over ? 1.05 : 0.95;
+        const double rate  = share * dp_carrier_nda_max_norm_rate (c);
+        const double at    = asin (fmin (share, 1.0)) / m;
+        for (int i = 0; i < N; i++)
+          {
+            const double cyc = 0.5 * rate * (double)i * (double)i;
+            x[i] = cexpf (I * (float)(at + 2.0 * M_PI * (cyc - floor (cyc))));
+          }
+        (void)dp_carrier_nda_steps (c, x, N, y, N);
+        double most = 0.0;
+        for (int i = 0; i < N; i++)
+          most = fmax (most, fabs (cargf (y[i])));
+        if (over)
+          DP_CHECK (most > M_PI / m);
+        else
+          DP_CHECK (most < 0.5 * M_PI / m);
+        const double one = dp_carrier_nda_max_norm_rate (c);
+        DP_REQUIRE (dp_carrier_nda_set_update_period (c, 64.0) == DP_OK);
+        DP_CHECK_NEAR (dp_carrier_nda_max_norm_rate (c) * 64.0 * 64.0 / one,
+                       1.0, 1e-12);
+        DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+        DP_CHECK (isinf (dp_carrier_nda_max_norm_rate (c)));
+        dp_carrier_nda_destroy (c);
+      }
+  free (x);
+  free (y);
+
+  /* The start's budget: each error alone at its limit is all of it, they add,
+     and the sign does not count. That a start inside it pulls in and one at
+     both limits may not is carrier_nda_fade.c --check's. */
+  const double bn = 0.01, r = DP_CARRIER_NDA_START_RATE * bn * bn,
+               f = DP_CARRIER_NDA_START_FREQ * bn;
+  DP_CHECK_NEAR (dp_carrier_nda_start_share (bn, r, 0.0), 1.0, 1e-12);
+  DP_CHECK_NEAR (dp_carrier_nda_start_share (bn, 0.0, -f), 1.0, 1e-12);
+  DP_CHECK_NEAR (dp_carrier_nda_start_share (bn, -r, f), 2.0, 1e-12);
+  DP_CHECK_NEAR (dp_carrier_nda_start_share (0.5 * bn, r, f), 6.0, 1e-12);
+  return 0;
+}
+
 /* 23g. The rate probes, cycles a sample squared: `.freq_rate` is the rate in
  * use, `.freq_rate_held` the average a mark takes. Sabotage: the second not
  * divided by the period squared, or reading the rate in use -> red. */
@@ -2511,6 +2571,8 @@ main (void)
   if (test_order_3_probes () != 0)
     return 1;
   if (test_order_3_blob () != 0)
+    return 1;
+  if (test_max_norm_rate () != 0)
     return 1;
   if (test_settle_time () != 0)
     return 1;

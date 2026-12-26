@@ -396,6 +396,13 @@ which follows the drift with no error and carries it through the dropout:
     it finds a slow ramp by itself, 0.03 `bn`² cycles an update squared, and
     never found one of 1.4 `bn`², an overhead pass. A rate within 10 % was
     enough. Set it after `norm_freq`, which puts it back to 0.
+- Not sure it needs the rate? At `m` of 2, a rate of up to 0.1 `bn`² cycles
+    an update squared, or a frequency error of up to 0.38 `bn` cycles an
+    update, pulls in. The two share one budget: half of each is all of it. In
+    C, `dp_carrier_nda_start_share()` adds them up. A start inside the budget
+    may still slip a cycle before `locked` goes up.
+- A second-order loop slips without end past the rate
+    `dp_carrier_nda_max_norm_rate()` gives. Order 3 has no such limit.
 - `norm_rate` also reads the rate in use. `set_rate_average()` averages the
     one a coast runs on.
 - A loop back from a coast keeps that rate until it locks, or for `5 / bn`

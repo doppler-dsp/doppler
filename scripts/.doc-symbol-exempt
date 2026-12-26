@@ -34,3 +34,4 @@ docs/design/io-termination.md dp_source_t
 docs/design/rx-frame-description.md dp_burst_demod_create
 docs/design/rx-frame-description.md dp_burst_demod_set_sync
 docs/design/rx-frame-description.md dp_dsss_burst_receiver_create
+docs/design/async-dsss-receiver-measurements.md DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER

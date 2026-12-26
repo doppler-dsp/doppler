@@ -289,7 +289,7 @@ def test_state_rejects():
         b.set_state(bytes(bad))
     # the flavor word (first u32 after the 16-byte envelope) is a reject key
     bad = bytearray(blob)
-    hdr = len(blob) - (8 + 13 * 8)
+    hdr = len(blob) - (8 + 14 * 8)
     bad[hdr] = 1
     with pytest.raises(ValueError):
         b.set_state(bytes(bad))

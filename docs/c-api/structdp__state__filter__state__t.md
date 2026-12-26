@@ -40,6 +40,7 @@ _Third-order tracking-loop filter state (embeddable by value)._
 |  double | [**g\_avg**](#variable-g_avg)  <br> |
 |  double | [**held\_integ**](#variable-held_integ)  <br> |
 |  double | [**held\_rate**](#variable-held_rate)  <br> |
+|  double | [**held\_w**](#variable-held_w)  <br> |
 |  double | [**integ**](#variable-integ)  <br> |
 |  double | [**ki**](#variable-ki)  <br> |
 |  double | [**kp**](#variable-kp)  <br> |
@@ -160,6 +161,24 @@ double dp_state_filter_state_t::held_rate;
 
 
 the mark's rate. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable held\_w 
+
+```C++
+double dp_state_filter_state_t::held_w;
+```
+
+
+
+the mark's `w_avg`, with `held_rate`. 
  
 
 

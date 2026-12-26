@@ -57,8 +57,8 @@
  *     dp_state_filter_step_held (sf, e);  a measurement, the rate held
  *
  * The updates are the filter's clock, so the owner calls exactly one of
- * step, step_held and coast each update. dp_state_filter_coast() says what one call too
- * few or too many does. The rate a coast runs on can be averaged
+ * step, step_held and coast each update. dp_state_filter_coast() says what
+ * one call too few or too many does. The rate a coast runs on can be averaged
  * (dp_state_filter_set_rate_average()), and dp_state_filter_coast_noise()
  * and dp_state_filter_coast_lag() give the error a coast ends with. The
  * derivation is docs/design/loop-filter.md section 16.
@@ -170,6 +170,7 @@ typedef struct
   double held_rate;  /**< the mark's rate.                                */
   double w_avg;      /**< the average's present weight: 1, 1/2, 1/3, ... from
                           its start, down to @c g_avg, where it stays.    */
+  double held_w;     /**< the mark's @c w_avg, with @c held_rate.         */
 } dp_state_filter_state_t;
 
 /**
@@ -217,8 +218,9 @@ void dp_state_filter_init (dp_state_filter_state_t *state, double bn,
  * @c t, and its gains must match the ones dp_state_filter_init() writes there
  * to a relative tolerance of 1e-9. Its averaging time must be one
  * dp_state_filter_set_rate_average() takes, with the weight that call writes,
- * to the same tolerance, and the average's present weight must lie between
- * that one and 1. The estimates and the mark are not checked.
+ * to the same tolerance, and the average's present weight and the mark's
+ * must lie between that one and 1. The estimates, live and marked, are not
+ * checked.
  *
  * The 1e-9 is an allowance between platforms, and what is known of the
  * spread is this: the test holds the gains within 1e-12 of a long double
@@ -452,8 +454,9 @@ int dp_state_filter_set_rate_average (dp_state_filter_state_t *state,
 /**
  * @brief Trust the present estimate: a later coast runs on it.
  *
- * Holds the frequency and the averaged rate. Call it after the step whose
- * estimate is good. It is not an update: it does not advance the filter.
+ * Holds the frequency and the averaged rate, with the weight a new rate has in
+ * that average. Call it after the step whose estimate is good. It is not an
+ * update: it does not advance the filter.
  *
  * @param state  Must be non-NULL.
  *
@@ -478,14 +481,14 @@ void dp_state_filter_mark (dp_state_filter_state_t *state);
  *
  * It is dp_state_filter_step() with an error of zero, taken from the marked
  * estimate, so it follows a constant rate exactly. Whatever steps ran since
- * the mark are discarded, and a second coast starts where an unbroken one
+ * the mark are discarded, from the rate's average too, which goes on from
+ * where the mark left it; and a second coast starts where an unbroken one
  * would be. Repeat it for as long as the signal is away; the next step ends
  * it and carries on from the frequency it reached.
  *
  * Exactly one of step, step_held and coast belongs to each update. The filter
- * cannot see
- * a broken count. An update with neither leaves the live and the marked
- * frequency one @c rate and one @c held_rate short. An update with both
+ * cannot see a broken count. An update with none leaves the live and the
+ * marked frequency one @c rate and one @c held_rate short. An update with both
  * advances the mark twice, so it is one @c held_rate ahead, and the live
  * estimate is what the later of the two calls made of it.
  *
@@ -505,6 +508,18 @@ void dp_state_filter_mark (dp_state_filter_state_t *state);
  * @endcode
  */
 double dp_state_filter_coast (dp_state_filter_state_t *state);
+
+/**
+ * @brief Put the filter back on its mark, where that is now. It is not an
+ *        update.
+ *
+ * What dp_state_filter_coast() does once it has advanced the mark. For an
+ * embedder that returns to the mark between two updates, whose next step,
+ * step_held or coast is still to come.
+ *
+ * @param state  Must be non-NULL.
+ */
+void dp_state_filter_to_mark (dp_state_filter_state_t *state);
 
 /**
  * @brief The rms frequency error a coast ends with, from detector noise.
@@ -736,10 +751,10 @@ double dp_state_filter_bandwidth (const dp_state_filter_state_t *state,
                                   double delay, double gain);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ────────
- * The envelope, a flavor u32, a pad u32, then the struct's thirteen doubles in
+ * The envelope, a flavor u32, a pad u32, then the struct's fourteen doubles in
  * its order: kp ki kr integ rate bn t rate_avg g_avg t_avg held_integ
- * held_rate w_avg. The pad word is written 0 and a blob with any other value is
- * refused, so it stays free to carry something later. The flavor word
+ * held_rate w_avg held_w. The pad word is written 0 and a blob with any other
+ * value is refused, so it stays free to carry something later. The flavor word
  * is a reject key: 0 is the fixed-gain filter, and a blob of any other
  * flavor is refused, so a second flavor can add its own payload under the
  * same version.
@@ -751,7 +766,7 @@ double dp_state_filter_bandwidth (const dp_state_filter_state_t *state,
 
 /** @brief Serialized-state byte size.
  *  @param state Filter state (unused: the size is fixed).
- *  @return Envelope, the flavor word and the thirteen doubles. */
+ *  @return Envelope, the flavor word and the fourteen doubles. */
 size_t dp_state_filter_state_bytes (const dp_state_filter_state_t *state);
 /** @brief Serialize the filter into @p blob: gains, estimates, bn, t, the
  *         rate's average and the mark.

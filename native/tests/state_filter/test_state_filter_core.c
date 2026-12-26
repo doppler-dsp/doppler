@@ -1623,6 +1623,72 @@ main (void)
     DP_CHECK (dp_state_filter_set_rate_average (&sf, 2.0) == DP_OK);
     DP_CHECK (sf.w_avg == sf.g_avg && sf.g_avg > w);
 
+    /* What a coast puts back is the average as the mark had it, weight and
+     * all: steps in between that were never marked are not in it. From a seed,
+     * and from a mark on three rates; the plain mean of the marked rates and
+     * those after the coast, whatever ran between. */
+    for (int marked = 0; marked <= 3; marked += 3)
+      for (int n = 0; n <= 500; n = n ? 10 * n : 5)
+        {
+          fresh (&sf, 0.02, 1.0);
+          DP_CHECK (dp_state_filter_set_rate_average (&sf, 1000.0) == DP_OK);
+          dp_state_filter_seed (&sf, 0.0, 100.0);
+          double all = 0.0;
+          for (int i = 0; i < marked; i++)
+            {
+              sf.rate = r[i];
+              (void)dp_state_filter_step (&sf, 0.0);
+              all += r[i];
+            }
+          if (marked)
+            dp_state_filter_mark (&sf);
+          const double hw = sf.held_w;
+          sf.rate         = -50.0; /* what the noise left it on */
+          for (int i = 0; i < n; i++)
+            (void)dp_state_filter_step (&sf, 0.0);
+          DP_CHECK (n == 0 || sf.w_avg < hw); /* they did age it */
+          /* to_mark() is the coast without its update */
+          dp_state_filter_state_t at = sf;
+          at.held_integ += at.held_rate;
+          dp_state_filter_to_mark (&at);
+          (void)dp_state_filter_coast (&sf);
+          DP_CHECK (memcmp (&at, &sf, sizeof sf) == 0);
+          DP_CHECK (sf.w_avg == hw);
+          for (int i = marked; i < 6; i++)
+            {
+              sf.rate = r[i];
+              (void)dp_state_filter_step (&sf, 0.0);
+              all += r[i];
+            }
+          DP_CHECK_NEAR (sf.rate_avg, all / 6.0, 1e-12);
+        }
+
+    /* The mark's weight has the average's bounds. */
+    fresh (&sf, 0.02, 1.0);
+    DP_CHECK (dp_state_filter_set_rate_average (&sf, 50.0) == DP_OK);
+    for (int i = 0; i < 200; i++)
+      (void)dp_state_filter_step (&sf, 0.0);
+    dp_state_filter_mark (&sf);
+    DP_CHECK (sf.held_w == sf.g_avg);
+    /* A seed starts it over, the mark's too: a coast is then on the seed. */
+    dp_state_filter_state_t again = sf;
+    dp_state_filter_seed (&again, 0.0, 1.0);
+    (void)dp_state_filter_step (&again, 0.0);
+    (void)dp_state_filter_step (&again, 0.0);
+    (void)dp_state_filter_coast (&again);
+    DP_CHECK (again.w_avg == 1.0 && sf.g_avg < 1.0);
+    const double hw = sf.held_w;
+    DP_CHECK (dp_state_filter_configure (&sf, 0.03, 1.0) == DP_OK);
+    DP_CHECK (sf.held_w == hw); /* a retune does not start it over */
+    DP_CHECK (dp_state_filter_set_rate_average (&sf, 2.0) == DP_OK);
+    DP_CHECK (sf.held_w == sf.g_avg && sf.g_avg > hw);
+    DP_CHECK (dp_state_filter_state_ok (&sf));
+    dp_state_filter_state_t bad = sf;
+    bad.held_w                  = 0.5 * sf.g_avg;
+    DP_CHECK (!dp_state_filter_state_ok (&bad));
+    bad.held_w = 1.5;
+    DP_CHECK (!dp_state_filter_state_ok (&bad));
+
     /* A split while it grows resumes to the bit. */
     dp_state_filter_state_t b;
     fresh (&sf, 0.03, 1.0);

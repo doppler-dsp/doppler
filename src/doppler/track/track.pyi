@@ -697,8 +697,9 @@ class StateFilter:
     def mark(self) -> None:
         """Trust the present estimate: a later coast runs on it. Not an update.
 
-        Holds the frequency and the averaged rate. Call it after the step whose
-        estimate is good. It is not an update: it does not advance the filter.
+        Holds the frequency and the averaged rate, with the weight a new rate
+        has in that average. Call it after the step whose estimate is good. It
+        is not an update: it does not advance the filter.
 
         Examples
         --------
@@ -754,15 +755,16 @@ class StateFilter:
 
         It is dp_state_filter_step() with an error of zero, taken from the
         marked estimate, so it follows a constant rate exactly. Whatever steps
-        ran since the mark are discarded, and a second coast starts where an
+        ran since the mark are discarded, from the rate's average too, which
+        goes on from where the mark left it; and a second coast starts where an
         unbroken one would be. Repeat it for as long as the signal is away; the
         next step ends it and carries on from the frequency it reached.
 
         Exactly one of step, step_held and coast belongs to each update. The
-        filter cannot see a broken count. An update with neither leaves the
-        live and the marked frequency one rate and one held_rate short. An
-        update with both advances the mark twice, so it is one held_rate ahead,
-        and the live estimate is what the later of the two calls made of it.
+        filter cannot see a broken count. An update with none leaves the live
+        and the marked frequency one rate and one held_rate short. An update
+        with both advances the mark twice, so it is one held_rate ahead, and
+        the live estimate is what the later of the two calls made of it.
 
         Returns
         -------

@@ -86,6 +86,7 @@ _A filter over an explicit state vector (the frequency estimate and its rate): t
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) double | [**dp\_state\_filter\_step**](#function-dp_state_filter_step) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double x) <br>_Advance the loop one update with error_ `x` _and return the control value the tracker should apply._ |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) double | [**dp\_state\_filter\_step\_held**](#function-dp_state_filter_step_held) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double x) <br>_Advance the loop one update with error_ `x` _and the rate held._ |
 |  void | [**dp\_state\_filter\_steps**](#function-dp_state_filter_steps) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, const double \* x, double \* out, size\_t n) <br>_Filter a block of loop errors, one control value per update._  |
+|  void | [**dp\_state\_filter\_to\_mark**](#function-dp_state_filter_to_mark) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state) <br>_Put the filter back on its mark, where that is now. It is not an update._  |
 
 
 
@@ -242,10 +243,10 @@ double dp_state_filter_coast (
 
 
 
-It is [**dp\_state\_filter\_step()**](state__filter__core_8h.md#function-dp_state_filter_step) with an error of zero, taken from the marked estimate, so it follows a constant rate exactly. Whatever steps ran since the mark are discarded, and a second coast starts where an unbroken one would be. Repeat it for as long as the signal is away; the next step ends it and carries on from the frequency it reached.
+It is [**dp\_state\_filter\_step()**](state__filter__core_8h.md#function-dp_state_filter_step) with an error of zero, taken from the marked estimate, so it follows a constant rate exactly. Whatever steps ran since the mark are discarded, from the rate's average too, which goes on from where the mark left it; and a second coast starts where an unbroken one would be. Repeat it for as long as the signal is away; the next step ends it and carries on from the frequency it reached.
 
 
-Exactly one of step, step\_held and coast belongs to each update. The filter cannot see a broken count. An update with neither leaves the live and the marked frequency one `rate` and one `held_rate` short. An update with both advances the mark twice, so it is one `held_rate` ahead, and the live estimate is what the later of the two calls made of it.
+Exactly one of step, step\_held and coast belongs to each update. The filter cannot see a broken count. An update with none leaves the live and the marked frequency one `rate` and one `held_rate` short. An update with both advances the mark twice, so it is one `held_rate` ahead, and the live estimate is what the later of the two calls made of it.
 
 
 
@@ -776,7 +777,7 @@ void dp_state_filter_mark (
 
 
 
-Holds the frequency and the averaged rate. Call it after the step whose estimate is good. It is not an update: it does not advance the filter.
+Holds the frequency and the averaged rate, with the weight a new rate has in that average. Call it after the step whose estimate is good. It is not an update: it does not advance the filter.
 
 
 
@@ -1131,7 +1132,7 @@ size_t dp_state_filter_state_bytes (
 
 **Returns:**
 
-Envelope, the flavor word and the thirteen doubles. 
+Envelope, the flavor word and the fourteen doubles. 
 
 
 
@@ -1154,7 +1155,7 @@ int dp_state_filter_state_ok (
 
 
 
-For restoring a serialized filter, whose gains are taken verbatim: the filter must be inside [**dp\_state\_filter\_params\_ok()**](state__filter__core_8h.md#function-dp_state_filter_params_ok) at its own `bn` and `t`, and its gains must match the ones [**dp\_state\_filter\_init()**](state__filter__core_8h.md#function-dp_state_filter_init) writes there to a relative tolerance of 1e-9. Its averaging time must be one [**dp\_state\_filter\_set\_rate\_average()**](state__filter__core_8h.md#function-dp_state_filter_set_rate_average) takes, with the weight that call writes, to the same tolerance, and the average's present weight must lie between that one and 1. The estimates and the mark are not checked.
+For restoring a serialized filter, whose gains are taken verbatim: the filter must be inside [**dp\_state\_filter\_params\_ok()**](state__filter__core_8h.md#function-dp_state_filter_params_ok) at its own `bn` and `t`, and its gains must match the ones [**dp\_state\_filter\_init()**](state__filter__core_8h.md#function-dp_state_filter_init) writes there to a relative tolerance of 1e-9. Its averaging time must be one [**dp\_state\_filter\_set\_rate\_average()**](state__filter__core_8h.md#function-dp_state_filter_set_rate_average) takes, with the weight that call writes, to the same tolerance, and the average's present weight and the mark's must lie between that one and 1. The estimates, live and marked, are not checked.
 
 
 The 1e-9 is an allowance between platforms, and what is known of the spread is this: the test holds the gains within 1e-12 of a long double solve of the same closed form on every platform whose long double is wider than double (x86-64 Linux, 80-bit; arm64 Linux, 128-bit), so two such platforms agree within 2e-12 and the tolerance is 500 times that. macOS and Windows have no wider reference and are not covered by the number; the tolerance is to be tightened to a stated multiple once they have one.
@@ -1363,6 +1364,36 @@ Equivalent to [**dp\_state\_filter\_step()**](state__filter__core_8h.md#function
 0.0638
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_state\_filter\_to\_mark 
+
+_Put the filter back on its mark, where that is now. It is not an update._ 
+```C++
+void dp_state_filter_to_mark (
+    dp_state_filter_state_t * state
+) 
+```
+
+
+
+What [**dp\_state\_filter\_coast()**](state__filter__core_8h.md#function-dp_state_filter_coast) does once it has advanced the mark. For an embedder that returns to the mark between two updates, whose next step, step\_held or coast is still to come.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
 
 
         

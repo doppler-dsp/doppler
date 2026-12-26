@@ -99,8 +99,7 @@ not wait. The filter knows the drift, so it can carry the frequency on:
 | with a measurement | `step(e)`           | the loop as usual                                |
 | ...that you trust  | `step(e)`, `mark()` | a later coast runs on this estimate              |
 | without one        | `coast()`           | goes on from the marked estimate, along its rate |
-
-| pulling in again | `step_held(e)` | corrects the frequency and keeps the rate |
+| pulling in again   | `step_held(e)`      | corrects the frequency and keeps the rate        |
 
 Make exactly one of these an update: the filter's updates are its
 clock. Steps you never marked are forgotten at the next `coast()`, so a loop
@@ -125,7 +124,7 @@ updates at rms `s_d`.
 When the signal is back, the first errors are large and an ordinary `step`
 turns them into a rate the carrier does not have. `step_held(e)` pulls in on
 the rate the coast kept. Go over to `step(e)` once locked, or after a few
-times `1/bn` updates if lock has not come: if the kept rate is far off,
+times `1/(bn·t)` updates if lock has not come: if the kept rate is far off,
 `step_held` never gets there. The [gallery page](../gallery/state-filter-fade.md)
 shows both coasts.
 

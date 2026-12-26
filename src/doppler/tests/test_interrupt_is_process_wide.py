@@ -30,8 +30,6 @@ Two checks, deliberately different in kind:
 
 from __future__ import annotations
 
-import importlib.machinery
-import pathlib
 import re
 import subprocess
 import sys
@@ -40,9 +38,8 @@ import textwrap
 import pytest
 
 from doppler.tests._platform import posix_only
-from doppler.tests._repo import header_root, repo_root
+from doppler.tests._repo import extensions, header_root, repo_root
 
-_PKG = pathlib.Path(__file__).resolve().parents[1]
 #: The checkout, found by walking up for its markers rather than by
 #: counting directories: `make coverage` runs this file from a COPY of
 #: the package at build-cov/pkg/doppler, two levels deeper, where every
@@ -80,22 +77,6 @@ def _capsule_name() -> bytes:
     )
     assert m, f"no PG_CAPSULE define in {hdr} — jm's contract moved"
     return m.group(1).encode()
-
-
-def _extensions() -> list[pathlib.Path]:
-    """Every built doppler extension, discovered rather than listed.
-
-    By the interpreter's own extension suffixes, not a spelled ``.so``: on
-    Windows an extension is a ``.pyd``, and a ``*.so`` glob found nothing
-    there, so this reported "no extension carries the primitive" about a
-    tree full of them.
-    """
-    suffixes = tuple(importlib.machinery.EXTENSION_SUFFIXES)
-    return sorted(
-        p
-        for p in _PKG.glob("*/*")
-        if p.is_file() and p.name.endswith(suffixes)
-    )
 
 
 # --------------------------------------------------------------------- #
@@ -190,7 +171,7 @@ def test_every_module_carrying_the_flag_joins_the_rendezvous() -> None:
     """
     capsule = _capsule_name()
     carriers = [
-        so for so in _extensions() if _STORAGE_SYMBOL in so.read_bytes()
+        so for so in extensions() if _STORAGE_SYMBOL in so.read_bytes()
     ]
     assert carriers, (
         "no extension carries the interrupt primitive — probe broken, or "

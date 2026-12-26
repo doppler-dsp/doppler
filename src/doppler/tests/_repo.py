@@ -21,11 +21,19 @@ machine is a real possibility.
 
 from __future__ import annotations
 
+import importlib.machinery
 import os
 import sys
 from pathlib import Path
 
-__all__ = ["build_dir", "exe", "header_root", "nested_make_env", "repo_root"]
+__all__ = [
+    "build_dir",
+    "exe",
+    "extensions",
+    "header_root",
+    "nested_make_env",
+    "repo_root",
+]
 
 
 def repo_root(start: Path | str | None = None) -> Path:
@@ -140,6 +148,33 @@ def exe(path: Path | str) -> Path:
     """
     p = Path(path)
     return p.with_name(p.name + ".exe") if sys.platform == "win32" else p
+
+
+def extensions() -> list[Path]:
+    """Every built doppler extension, discovered rather than listed.
+
+    By the interpreter's own extension suffixes, not a spelled ``.so``: on
+    Windows an extension is a ``.pyd``, and a ``*.so`` glob finds nothing
+    there.
+
+    Returns
+    -------
+    list of Path
+        The extensions of the package these tests are in, sorted. Empty when
+        none is built, which a caller must not take for a pass.
+
+    Examples
+    --------
+    >>> from doppler.tests._repo import extensions
+    >>> "stream" in {p.name.split(".")[0] for p in extensions()}
+    True
+    """
+    suffixes = tuple(importlib.machinery.EXTENSION_SUFFIXES)
+    return sorted(
+        p
+        for p in Path(__file__).resolve().parents[1].glob("*/*")
+        if p.is_file() and p.name.endswith(suffixes)
+    )
 
 
 def header_root(start: Path | str | None = None) -> Path:

@@ -117,12 +117,15 @@ ______________________________________________________________________
 
 ## The input clock
 
-> **Every event is placed on the input within one sample, in the worst case,
-> and converts to the input's own timestamp.**
+> **Every epoch, partial, symbol and dwell is placed on the input within one
+> sample, in the worst case, and converts to the input's own timestamp.**
 
-That holds for every event, and is not a mean or an rms. It is about where
-*the receiver's own* event sits: the input sample at which its code period
-closed, or its symbol clock strobed. How far that is from the
+That is every one of them, not a mean or an rms. An event that cannot be placed
+says so and is never guessed. The one enable without the promise is `block`,
+whose time is its block's first sample.
+
+It is about where *the receiver's own* event sits: the input sample at which its
+code period closed, or its symbol clock strobed. How far that is from the
 transmitted signal is the loops' tracking error, which is a different number,
 and the one these times exist to measure.
 
@@ -182,7 +185,12 @@ The rules:
     report many times in a block, so each counts its own reports.
 
 - **The counter belongs to the outermost object**, not to the context: two
-    objects on one context can stand at different samples.
+    objects on one context can stand at different samples. They must share one
+    input, since `dp_tlm_set_now()` numbers one stream. An object fed another's
+    output at another rate has a context of its own.
+
+- **The counter advances by the samples taken**, not by those offered: a call
+    that is refused is offered again.
 
 - **The counter is a whole number and a fraction, kept apart.** A fraction that
     rounds up to a whole sample carries into `n`. No time is ever held as one
@@ -310,9 +318,10 @@ times equal those of a run that was never interrupted.
     to `read_capture()`. An event converts through the block that holds its sample, over which 1 ppm is 0.004 of a sample at 4,096 samples.
     `dp_sample_clock_track()` corrects the epoch only past a tolerance, so the
     tolerance has to be under a sample as well.
-- **The jumps are kept in a list that reaches back** over the most samples a
-    receiver holds, since a symbol can be reported blocks after its strobe and
-    small blocks can put several jumps behind the samples still held.
+- **The last 64 stretches of numbering are kept**, in place, since a symbol can
+    be reported blocks after its strobe. An event from before the oldest is
+    unplaced, never placed by its neighbor's numbering. At 415's rates, with
+    about 5,500 samples held, that takes a jump every 86 samples.
 - **Without timestamps** the time is `t0 + n / fs`, on the clock the caller
     supplied ([below](#the-time-base-belongs-to-the-data-not-the-process)), and
     is as good as the `fs` it was given.

@@ -25,11 +25,13 @@ visible to the includes between.
 another compiler's) are read as text, there being no Windows SDK here to
 parse them against: functions by the lexer ``check_installed_headers.py``
 reads declarations with, and types, tags, enum values and variables by
-``unparsed``. So the answer is the same on every machine. A name that only a
-macro spells is not seen in such a branch, and a tag is seen where it is
-defined or declared alone, not where it is used: ``struct timespec *t`` and
-``typedef struct timespec t`` name the system's, and nothing in the text says
-so. What only a C++ compiler takes is not read: no C program gets it.
+``unparsed``. A name that only a macro spells is not seen in such a branch,
+and a tag is seen where it is defined or declared alone, not where it is
+used: ``struct timespec *t`` and ``typedef struct timespec t`` name the
+system's, and nothing in the text says so. So the answer is the same on every
+machine but for those two: clang names them on a host that takes the branch.
+A system's tag passes there as well, if its header is included. What only a
+C++ compiler takes is not read: no C program gets it.
 
 A ratchet
 ---------

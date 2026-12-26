@@ -1158,7 +1158,8 @@ test_order_3_ramp (void)
  * update(), and set_coast() itself is no period. A coast that ends and starts
  * again in one fade lands where the unbroken one does. Sabotage: set_coast()
  * calling hold() -> a period too many, red; hold() not advancing the filter ->
- * red; a second coast that marks -> the last check red. */
+ * red; a second coast that marks -> the last check red; order 3 handed the
+ * detector's error times 1.001 -> red. */
 static int
 test_order_3_coast (void)
 {
@@ -1170,15 +1171,19 @@ test_order_3_coast (void)
   DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
   DP_REQUIRE (dp_carrier_nda_set_rate_average (c, 50.0) == DP_OK);
   DP_REQUIRE (dp_state_filter_set_rate_average (&ref, 50.0) == DP_OK);
-  int same = 1;
+  int same = 1, read = 1;
   for (int u = 0; u < 200; u++)
     {
       const float _Complex z = cexpf (I * 0.02f * (float)(1 + u % 7));
       dp_carrier_nda_update (c, z, 0.0);
       const double cmd = dp_state_filter_step (&ref, filter_error (c));
       same &= fabs (c->ctl_cyc - cmd / 64.0) <= 1e-12 * fabs (cmd);
+      double pe, lk;
+      dp_carrier_nda_disc (z, 2, &pe, &lk);
+      read &= fabs (c->last_error - pe) <= 1e-6; /* a second inlined copy */
     }
   DP_CHECK_MSG (same, "an update's command is the state filter's");
+  DP_CHECK_MSG (read, "the error order 3 is handed is the detector's");
   /* A period with no measurement moves on by the rate. */
   dp_carrier_nda_hold (c);
   (void)dp_state_filter_step (&ref, 0.0);

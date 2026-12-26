@@ -387,17 +387,18 @@ extern "C"
                                                          size_t segments);
 
   /** The most work one fine estimate may ask for: the transform points
-   *  PolynomialPhaseEstimator says it takes at most (dp_ppe_cost()). The estimate runs inside one call, so this is
-   *  the longest a hand-over may hold up the receiver's caller.
+   *  PolynomialPhaseEstimator says it takes at most (dp_ppe_cost()). The
+   *  estimate runs inside one call, so this is the longest a hand-over may
+   *  hold up the receiver's caller.
    *
-   *  A chosen limit, not a derived one: about 2 s on the core below, under
-   *  the 113 x 2^20 = 118,489,088 points that stalled a pool (doppler#3785).
-   *  The 415.1-B-1 point asks for 16,384 or 32,768.
-   *
-   *  As time: about 20 ns a point on one x86 desktop core (14 to 28 ns over
-   *  transforms of 4,096 to 2^20 points), so about 2 s at the limit; a
-   *  four-core ARM board took 130 to 475 ns. */
-#define DP_ASYNC_DSSS_RX_FINE_MAX_POINTS 100000000u
+   *  The limit is a time, chosen: 2 s. The points are that time over 10 ns,
+   *  what a point takes on one x86-64 core when a pulse makes a long search
+   *  transform every rate in full: 8 to 13 ns over transforms of 16,384 to
+   *  2^20 points, as `validate_ppe_screen` prints. A tone or noise takes far
+   *  fewer points. A slower core takes longer over the same points: a
+   *  four-core ARM board took 130 to 475 ns a point. The 415.1-B-1 point
+   *  asks for 16,384 or 32,768. */
+#define DP_ASYNC_DSSS_RX_FINE_MAX_POINTS 200000000u
 
   /** The fine hand-over's design: the refine's squared pair sums, located by
    *  PolynomialPhaseEstimator, and the dwell that hands over inside the

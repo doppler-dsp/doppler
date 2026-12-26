@@ -161,10 +161,9 @@ extern "C"
    * designer can weigh a search before any memory is asked for. With eight
    * rates or fewer that is `n_rate * nfft`. A longer search transforms every
    * rate at a little over `2 * max_len` points and the likely ones again at
-   * `nfft`. How many that is depends on the signal, and noise alone needs the
-   * most: here it is taken as a quarter of the rates or 100, whichever is
-   * more, and never more than there are. The quarter is measured and not a
-   * bound: `validate_ppe_screen` fails when a draw needs more.
+   * `nfft`. How many that is depends on the signal. This counts all of them,
+   * so no input takes more. A strong pulse of one sample takes exactly this,
+   * as `validate_ppe_screen` shows; a tone or noise takes far less.
    *
    * It never falls as either argument grows.
    *
@@ -174,7 +173,7 @@ extern "C"
    * @code
    * if (dp_ppe_cost (512, 0.0) != 2048.0)     // one transform
    *   return 1;
-   * // 53 rates at 1,024 points, and at most all of them again at 2,048
+   * // 53 rates at 1,024 points, and at most each again at 2,048
    * if (dp_ppe_cost (512, 5e-5) != 53.0 * (1024.0 + 2048.0))
    *   return 1;
    * @endcode

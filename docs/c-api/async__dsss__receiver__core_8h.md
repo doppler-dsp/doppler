@@ -207,7 +207,7 @@ despreading" lock, de-chattered by up/down hysteresis._  |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_DLL\_BN**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_dll_bn)  `0.002`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_DLL\_SPACING**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_dll_spacing)  `0.5`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_DLL\_ZETA**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_dll_zeta)  `0.707`<br> |
-| define  | [**DP\_ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_fine_max_points)  `100000000u`<br> |
+| define  | [**DP\_ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_fine_max_points)  `200000000u`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_FINE\_P\_HO**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_fine_p_ho)  `0.99`<br> |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_HO\_DATA**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_ho_data)  `2`<br>_The hand-over took CarrierAcquisition's: the fine estimate off._  |
 | define  | [**DP\_ASYNC\_DSSS\_RX\_HO\_FINE**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_ho_fine)  `3`<br>_The hand-over took the fine estimate: the refine's squared pair sums located by PolynomialPhaseEstimator, divided by M._  |
@@ -3489,7 +3489,7 @@ Damping factor of both Dlls (the tracker and the refine collector).
 ### define DP\_ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS 
 
 ```C++
-#define DP_ASYNC_DSSS_RX_FINE_MAX_POINTS `100000000u`
+#define DP_ASYNC_DSSS_RX_FINE_MAX_POINTS `200000000u`
 ```
 
 
@@ -3497,10 +3497,7 @@ Damping factor of both Dlls (the tracker and the refine collector).
 The most work one fine estimate may ask for: the transform points PolynomialPhaseEstimator says it takes at most ([**dp\_ppe\_cost()**](ppe__core_8h.md#function-dp_ppe_cost)). The estimate runs inside one call, so this is the longest a hand-over may hold up the receiver's caller.
 
 
-A chosen limit, not a derived one: about 2 s on the core below, under the 113 x 2^20 = 118,489,088 points that stalled a pool (doppler#3785). The 415.1-B-1 point asks for 16,384 or 32,768.
-
-
-As time: about 20 ns a point on one x86 desktop core (14 to 28 ns over transforms of 4,096 to 2^20 points), so about 2 s at the limit; a four-core ARM board took 130 to 475 ns. 
+The limit is a time, chosen: 2 s. The points are that time over 10 ns, what a point takes on one x86-64 core when a pulse makes a long search transform every rate in full: 8 to 13 ns over transforms of 16,384 to 2^20 points, as `validate_ppe_screen` prints. A tone or noise takes far fewer points. A slower core takes longer over the same points: a four-core ARM board took 130 to 475 ns a point. The 415.1-B-1 point asks for 16,384 or 32,768. 
 
 
         

@@ -22,10 +22,6 @@
    samples the same spectrum at fewer points, and the parabola misses a little
    between them. validate_ppe_screen measures it. */
 #define PPE_SCREEN_DB 0.25
-/* The most full rows a screened search is counted for: this many, or one rate
-   in PPE_FULL_SHARE where that is more. validate_ppe_screen holds it. */
-#define PPE_FULL_FEW 100u
-#define PPE_FULL_SHARE 4u
 
 int
 dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft, size_t *n_rate)
@@ -78,13 +74,11 @@ dp_ppe_cost (size_t max_len, double max_rate)
   size_t nfft, n_rate;
   if (dp_ppe_grid (max_len, max_rate, &nfft, &n_rate) != DP_OK)
     return NAN;
-  if (n_rate <= PPE_SCREEN_BATCH)
-    return (double)n_rate * (double)nfft;
-  size_t full = n_rate / PPE_FULL_SHARE;
-  full        = full < PPE_FULL_FEW ? PPE_FULL_FEW : full;
-  full        = full > n_rate ? n_rate : full;
-  return (double)n_rate * (double)screen_len (max_len)
-         + (double)full * (double)nfft;
+  /* A screened search makes a full row once a rate at most: rowpk says which
+     it has. */
+  const double scr
+      = n_rate > PPE_SCREEN_BATCH ? (double)screen_len (max_len) : 0.0;
+  return (double)n_rate * (scr + (double)nfft);
 }
 
 static void
@@ -493,22 +487,27 @@ dp_ppe_estimate (dp_ppe_state_t *s, const float _Complex *y, size_t L)
      them in, and where one is the higher the search goes on from it: a rate
      that screened low is nearly always beside one that did not. After a step
      the new best has a neighbor of its own to fill in, so the loop runs
-     again. No draw was found that steps twice, so no test needs a second. */
+     again. No draw was found that steps twice, so no test needs a second. A
+     neighbor above the best is one just filled in, since every row before it
+     is no higher than the best, so its prominence is at hand. */
   while (s->scr_nfft && n_look > 1)
     {
       size_t to = best;
       for (size_t i = best ? best - 1 : 1; i <= best + 1 && i < s->n_rate;
            i += 2)
         {
-          if (isnan (s->rowpk[i]))
-            (void)full_row (s, y, L, i);
+          if (!isnan (s->rowpk[i]))
+            continue;
+          const double ptm = full_row (s, y, L, i);
           if (s->rowpk[i] > s->rowpk[to])
-            to = i;
+            {
+              to       = i;
+              best_ptm = ptm;
+            }
         }
       if (to == best)
         break;
-      best     = to;
-      best_ptm = full_row (s, y, L, best);
+      best = to;
     }
 
   /* Sub-grid chirp rate: parabolic interpolation on peak-to-mean vs rate. */

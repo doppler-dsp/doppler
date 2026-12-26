@@ -1,8 +1,5 @@
-- **`AsyncDsssReceiver` accepts long rate searches it used to refuse.** Its
-    limit on one hand-over estimate counted every chirp rate at the full
-    transform length, which a long search has not needed since it is made in
-    two passes. `PolynomialPhaseEstimator` now says what an estimate takes at
-    most (`dp_ppe_cost()` in C), and the receiver asks it. A search of 9 to
-    about 200 rates is counted higher than before, up to half as much again,
-    as it can need both passes for nearly every rate
+- **`AsyncDsssReceiver` accepts some long rate searches it used to refuse.**
+    Its limit on one hand-over estimate is now the most transform points the
+    estimate can take, about 2 s on one x86-64 core. The estimator states them
+    (`dp_ppe_cost()` in C), and every design v0.94.0 accepted still is
     ([#982](https://github.com/doppler-dsp/doppler/issues/982)).

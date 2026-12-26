@@ -821,10 +821,13 @@ def _sec_screen(d: Data) -> None:
         "A search of more than eight rates looks at every rate with a short "
         "transform, and in full only at those that can still win. Each draw "
         "here is estimated that way and with every rate in full "
-        "(`native/validation/ppe_screen.c --check`). The last four rows each "
-        "hold a draw that one part of the search decides: the 0.25 dB "
-        "margin, the step to a higher neighbour, the bar taken from a full "
-        "row, and the parabola through a first-pass peak."
+        "(`native/validation/ppe_screen.c --check`). The fourth to seventh "
+        "rows each hold a draw that one part of the search decides: the 0.25 "
+        "dB margin, the step to a higher neighbour, the bar taken from a full "
+        "row, and the parabola through a first-pass peak. The last two are "
+        "the most a search can cost: a pulse of one sample, whose spectrum is "
+        "flat at every rate, so that none can be ruled out. Their sizes are "
+        "the hand-overs of two CCSDS 415.1 receivers, at 1,335 and 1,700 Hz/s."
     )
     R.md()
     R.table(
@@ -842,7 +845,9 @@ def _sec_screen(d: Data) -> None:
             [
                 f"{int(r['n']):,}",
                 f"{int(r['n_rate'])}",
-                (f"{r['snr_db']:.0f} dB" if r["snr_db"] > -99 else "none")
+                "none, a pulse"
+                if r["part"] == 2
+                else (f"{r['snr_db']:.0f} dB" if r["snr_db"] > -99 else "none")
                 + (", part of the segment" if r["part"] else ""),
                 f"{int(r['draws'])}",
                 f"{int(r['same'])}",
@@ -855,8 +860,8 @@ def _sec_screen(d: Data) -> None:
     )
     R.md(
         "The last two columns are the transform points the draw with the most "
-        "full rows took, and the most `dp_ppe_cost()` said an estimate of "
-        "that size would take."
+        "full rows took, and the most an estimate of that size can take, by "
+        "`dp_ppe_cost()`."
     )
     R.md()
     R.md(
@@ -1124,11 +1129,13 @@ def limits(d: Data) -> None:
         "`spectrum()` gives nothing for a segment too short or too long, or "
         "a rate that is not finite",
     )
-    most = max(r["took"] / r["cost"] for r in d.screen)
+    pulse = [r["took"] / r["cost"] for r in d.screen if r["part"] == 2]
+    rest = max(r["took"] / r["cost"] for r in d.screen if r["part"] != 2)
     R.limit(
-        most <= 1.0,
-        f"no draw of a rate search takes more transform points than "
-        f"`dp_ppe_cost()` says: at most {most:.0%} of them",
+        rest <= 1.0 and pulse == [1.0, 1.0],
+        f"`dp_ppe_cost()` is the most transform points a rate search takes: "
+        f"a pulse takes all of them, and no tone or noise here more than "
+        f"{rest:.0%}",
     )
     draws = int(sum(r["draws"] for r in d.screen))
     R.limit(

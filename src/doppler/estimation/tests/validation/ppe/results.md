@@ -207,19 +207,21 @@ The two probabilities are bounds. The one for a wrong peak is a union bound and 
 
 ### 2.12 A long search's two passes answer as one
 
-A search of more than eight rates looks at every rate with a short transform, and in full only at those that can still win. Each draw here is estimated that way and with every rate in full (`native/validation/ppe_screen.c --check`). The last four rows each hold a draw that one part of the search decides: the 0.25 dB margin, the step to a higher neighbour, the bar taken from a full row, and the parabola through a first-pass peak.
+A search of more than eight rates looks at every rate with a short transform, and in full only at those that can still win. Each draw here is estimated that way and with every rate in full (`native/validation/ppe_screen.c --check`). The fourth to seventh rows each hold a draw that one part of the search decides: the 0.25 dB margin, the step to a higher neighbour, the bar taken from a full row, and the parabola through a first-pass peak. The last two are the most a search can cost: a pulse of one sample, whose spectrum is flat at every rate, so that none can be ruled out. Their sizes are the hand-overs of two CCSDS 415.1 receivers, at 1,335 and 1,700 Hz/s.
 
 | samples | rates | tone | draws | equal | most full rows | points taken | `dp_ppe_cost()` |
 |---|---|---|---|---|---|---|---|
-| 1,026 | 183 | -11 dB | 60 | 60 | 10 | 491,840 | 1,229,120 |
-| 1,026 | 183 | -18 dB | 60 | 60 | 40 | 737,600 | 1,229,120 |
-| 1,026 | 183 | none | 60 | 60 | 40 | 737,600 | 1,229,120 |
+| 1,026 | 183 | -11 dB | 60 | 60 | 10 | 491,840 | 1,909,056 |
+| 1,026 | 183 | -18 dB | 60 | 60 | 40 | 737,600 | 1,909,056 |
+| 1,026 | 183 | none | 60 | 60 | 40 | 737,600 | 1,909,056 |
 | 512 | 53 | none | 25 | 25 | 29 | 113,664 | 162,816 |
 | 512 | 53 | -16 dB | 25 | 25 | 22 | 99,328 | 162,816 |
 | 64 | 53 | none | 25 | 25 | 27 | 13,696 | 20,352 |
 | 512 | 53 | -3 dB, part of the segment | 25 | 25 | 36 | 128,000 | 162,816 |
+| 4,030 | 703 | none, a pulse | 1 | 1 | 703 | 17,186,944 | 17,186,944 |
+| 5,660 | 1091 | none, a pulse | 1 | 1 | 1091 | 48,318,208 | 48,318,208 |
 
-The last two columns are the transform points the draw with the most full rows took, and the most `dp_ppe_cost()` said an estimate of that size would take.
+The last two columns are the transform points the draw with the most full rows took, and the most an estimate of that size can take, by `dp_ppe_cost()`.
 
 The larger comparison, at the sizes `AsyncDsssReceiver`'s hand-over searches, is in `docs/design/ppe.md` section 2, with the command.
 
@@ -271,8 +273,8 @@ Claims a caller may rely on. A failure here is a regression, not a new finding. 
 | PASS | with a rate search it is too small, as the header says: the first sample's frequency is 4.6 times further off |
 | PASS | at the estimate's rate the highest point of `spectrum()` stands `snr_db` high to 0.09 dB and is the point next to `freq_norm`; at another rate it is lower |
 | PASS | `spectrum()` gives nothing for a segment too short or too long, or a rate that is not finite |
-| PASS | no draw of a rate search takes more transform points than `dp_ppe_cost()` says: at most 79% of them |
-| PASS | a search in two passes gives the estimate of one that takes every rate in full, bit for bit, in 280 of 280 draws, one of them with the best rate over 0.25 dB low in the first pass |
+| PASS | `dp_ppe_cost()` is the most transform points a rate search takes: a pulse takes all of them, and no tone or noise here more than 79% |
+| PASS | a search in two passes gives the estimate of one that takes every rate in full, bit for bit, in 282 of 282 draws, one of them with the best rate over 0.25 dB low in the first pass |
 
 
 ## 5. Summary

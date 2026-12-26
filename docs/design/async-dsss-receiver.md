@@ -1361,14 +1361,13 @@ estimate measures worse than the search's ([the record](async-dsss-receiver-meas
 - **Telemetry** is attached on demand: `set_telemetry` in
     `async_dsss_receiver_core.h`. Telemetry is single-producer, so each
     receiver steps on one thread with its own context (§8).
-    Every record of a symbol carries where its strobe sits on the input
-    clock ([#3177](https://github.com/doppler-dsp/doppler/issues/3177)):
-    the demodulator's strobe, back through the rate converter's group
-    delay, then between the code loop's partials, each placed between its
-    NCO's wraps. It is what a timing-loop measurement compares against the
-    scene's truth; the header states its contract and
-    `_test_sym_t_on_the_truth` holds it (0.002 symbol rms, the mean to one
-    input sample, noiseless). It is read-only, and not in the blob.
+    Every record of a symbol carries the center of the input samples the
+    symbol was made of
+    ([#4164](https://github.com/doppler-dsp/doppler/issues/4164)): the sample
+    count goes through the receiver's own converters beside the signal
+    ([how](telemetry.md#a-sample-counter-with-probe-enables)). It is what a
+    timing-loop measurement compares against the scene's truth. It is
+    read-only, and not in the blob.
 - **What it costs**: tracking is the published row
     `async_dsss_receiver::steps[track,sf=1023,3.069Mcps]` in
     [the benchmarks](../benchmarks.md), at the 3.069 Mcps point, and searching

@@ -645,6 +645,26 @@ class PolynomialPhaseEstimator:
         collapses to a single FFT (pure Doppler) and the returned rate is
         forced to exactly 0.
 
+        A search of more than eight rates is made in two passes. Every rate is
+        first transformed at a little over twice the segment's length. They are
+        transformed again at `nfft` from the highest first peak down, until one
+        is more than 0.25 dB under the highest second peak so far, and so are
+        the neighbours of the best. The estimate is read from the second pass
+        alone. It can differ from that of a search of every rate at `nfft` only
+        where the best rate read more than 0.25 dB low in the first pass. The
+        0.25 dB is measured: a bound would be 3 dB, and on noise would
+        transform nearly every rate again. `validate_ppe_screen` makes both
+        searches. On noise, with and without a tone over the whole segment,
+        none of 6,000 estimates differed at the sizes AsyncDsssReceiver's
+        hand-over searches, and one of 1,500,000 at 512 samples. With a tone
+        there for only a half to a twelfth of the segment it was none of 2,000
+        and three of 500,000. One that does differ has a peak lower than the
+        best by less than what the best read low by, less 0.25 dB. The first
+        pass can be split across threads: dp_ppe_set_threads(). On a segment
+        much shorter than max_len the rates are nearly level and most are
+        transformed twice, so it gains nothing: build the estimator for the
+        length it is given.
+
         Feed a segment whose modulation has already been stripped (data-aided
         by the known symbols, or non-data-aided by the M-th-power trick —
         remembering that raising to the M-th power scales both returned values
@@ -843,6 +863,45 @@ class PolynomialPhaseEstimator:
         1280 0.034
         1536 0.006
 
+        """
+
+    def set_threads(self, n: int) -> None:
+        """Set how many threads share the search over the chirp rates.
+
+        One until this is called. The estimate is the same to the bit at any
+        count. The threads start at the first estimate after this and wait
+        between calls; dp_ppe_destroy() ends them. A search of eight rates or
+        fewer has nothing to share and always runs on the caller.
+
+        Parameters
+        ----------
+        n : int
+            Threads, the caller included; 1 for none of its own, 0 or less for
+            one a usable processor.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``set_threads failed``, with the return code appended (gh-869).
+
+        Examples
+        --------
+        >>> from doppler.estimation import PolynomialPhaseEstimator
+        >>> p = PolynomialPhaseEstimator(max_len=512, max_rate=5e-5)
+        >>> p.threads
+        1
+        >>> p.set_threads(2)
+        >>> p.threads
+        2
+
+        """
+
+    @property
+    def threads(self) -> int:
+        """Threads the search over the chirp rates is split across, the caller
+        included: what dp_ppe_set_threads() asked for, at most one for every
+        eight rates.
         """
 
     @property

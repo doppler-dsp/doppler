@@ -921,7 +921,43 @@ samples = 1
 ["c:ppe::chirp"]
 name = "Frequency and chirp-rate estimate, 512 samples"
 unit = "sample"
-definition = "One joint frequency and chirp-rate estimate of a 512-sample chirp, trying 53 chirp rates: each a dechirp, a 2,048-point zero-padded FFT, its magnitude in dB and a peak search; throughput counts input samples, 512 per estimate."
+definition = "One joint frequency and chirp-rate estimate of a 512-sample chirp, trying 53 chirp rates: each is dechirped and looked at with a 1,024-point FFT, and the few that can still win with a 2,048-point one, its magnitude in dB and a peak search; throughput counts input samples, 512 per estimate."
+samples = 1
+
+["c:ppe::rates_729"]
+name = "Frequency and chirp-rate estimate, 729 rates"
+unit = "sample"
+definition = "One joint frequency and chirp-rate estimate of a 4,106-sample chirp over 729 chirp rates, the search a CCSDS 415.1 receiver makes at a hand-over on a 2.2 GHz link without Doppler pre-compensation, on one thread; throughput counts input samples, 4,106 per estimate."
+samples = 1
+
+["c:ppe::rates_729[threads=2]"]
+name = "Frequency and chirp-rate estimate, 729 rates, 2 threads"
+unit = "sample"
+definition = "One joint frequency and chirp-rate estimate of a 4,106-sample chirp over 729 chirp rates, the search a CCSDS 415.1 receiver makes at a hand-over on a 2.2 GHz link without Doppler pre-compensation, on 2 threads; throughput counts input samples, 4,106 per estimate."
+samples = 1
+
+["c:ppe::rates_729[threads=4]"]
+name = "Frequency and chirp-rate estimate, 729 rates, 4 threads"
+unit = "sample"
+definition = "One joint frequency and chirp-rate estimate of a 4,106-sample chirp over 729 chirp rates, the search a CCSDS 415.1 receiver makes at a hand-over on a 2.2 GHz link without Doppler pre-compensation, on 4 threads; throughput counts input samples, 4,106 per estimate."
+samples = 1
+
+["c:ppe::rates_1085"]
+name = "Frequency and chirp-rate estimate, 1,085 rates"
+unit = "sample"
+definition = "One joint frequency and chirp-rate estimate of a 5,652-sample chirp over 1,085 chirp rates, the search a CCSDS 415.1 receiver makes at a hand-over on a 2.8 GHz link without Doppler pre-compensation, on one thread; throughput counts input samples, 5,652 per estimate."
+samples = 1
+
+["c:ppe::rates_1085[threads=2]"]
+name = "Frequency and chirp-rate estimate, 1,085 rates, 2 threads"
+unit = "sample"
+definition = "One joint frequency and chirp-rate estimate of a 5,652-sample chirp over 1,085 chirp rates, the search a CCSDS 415.1 receiver makes at a hand-over on a 2.8 GHz link without Doppler pre-compensation, on 2 threads; throughput counts input samples, 5,652 per estimate."
+samples = 1
+
+["c:ppe::rates_1085[threads=4]"]
+name = "Frequency and chirp-rate estimate, 1,085 rates, 4 threads"
+unit = "sample"
+definition = "One joint frequency and chirp-rate estimate of a 5,652-sample chirp over 1,085 chirp rates, the search a CCSDS 415.1 receiver makes at a hand-over on a 2.8 GHz link without Doppler pre-compensation, on 4 threads; throughput counts input samples, 5,652 per estimate."
 samples = 1
 
 ["py:burst_acq::test_bench_construct"]

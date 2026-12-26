@@ -25,6 +25,9 @@ Section 2.9, what noise alone reads, is the C harness's
 (`native/validation/ppe_noise_threshold.c`): millions of dwells, committed as
 `data/noise.txt` and rendered, never re-run on a push. Its fast twin is that
 harness's `--check` and `test_ppe_core.c`.
+
+Section 2.12, the two passes of a long rate search against one, runs
+`native/validation/ppe_screen.c --check`.
 """
 
 from __future__ import annotations
@@ -43,6 +46,7 @@ from doppler.tests._repo import build_dir, exe, repo_root
 from doppler.tests._validation_common import (
     Report,
     cli,
+    harness_blocks,
     parse_blocks,
     run_stamp,
     wilson,
@@ -52,6 +56,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = repo_root(__file__)
 NOISE_HARNESS = exe(
     build_dir(__file__) / "native/validation/validate_ppe_noise_threshold"
+)
+SCREEN_HARNESS = exe(
+    build_dir(__file__) / "native/validation/validate_ppe_screen"
 )
 NOISE = HERE / "data" / "noise.txt"
 #: The run's machine and commit.
@@ -98,6 +105,7 @@ class Data:
     noise: list[dict[str, float]] = field(default_factory=list)
     perf: list[dict[str, float]] = field(default_factory=list)
     row: dict[str, float] = field(default_factory=dict)
+    screen: list[dict[str, float]] = field(default_factory=list)
 
 
 def _chirp(n: int, f: float, r: float = 0.0) -> np.ndarray:
@@ -254,6 +262,7 @@ def characterise() -> Data:
     _sec_noise(d)
     _sec_performance(d)
     _sec_spectrum(d)
+    _sec_screen(d)
     return d
 
 
@@ -802,6 +811,44 @@ def _sec_spectrum(d: Data) -> None:
     R.md()
 
 
+def _sec_screen(d: Data) -> None:
+    R.md("### 2.12 A long search's two passes answer as one")
+    R.md()
+    d.screen = harness_blocks(
+        SCREEN_HARNESS, "ppe", ROOT, ("--check", "--emit")
+    )["screen"]
+    R.md(
+        "A search of more than eight rates looks at every rate with a short "
+        "transform, and in full only at those that can still win. Each draw "
+        "here is estimated that way and with every rate in full "
+        "(`native/validation/ppe_screen.c --check`). The last four rows each "
+        "hold a draw that one part of the search decides: the 0.25 dB "
+        "margin, the step to a higher neighbour, the bar taken from a full "
+        "row, and the parabola through a first-pass peak."
+    )
+    R.md()
+    R.table(
+        ["samples", "rates", "tone", "draws", "equal", "most full rows"],
+        [
+            [
+                f"{int(r['n']):,}",
+                f"{int(r['n_rate'])}",
+                (f"{r['snr_db']:.0f} dB" if r["snr_db"] > -99 else "none")
+                + (", part of the segment" if r["part"] else ""),
+                f"{int(r['draws'])}",
+                f"{int(r['same'])}",
+                f"{int(r['full'])}",
+            ]
+            for r in d.screen
+        ],
+    )
+    R.md(
+        "The larger comparison, at the sizes `AsyncDsssReceiver`'s hand-over "
+        "searches, is in `docs/design/ppe.md` section 2, with the command."
+    )
+    R.md()
+
+
 def _sweep_noise() -> None:
     """Run the harness's rows in shards, one process each, and add them up."""
     shards = [
@@ -1059,6 +1106,14 @@ def limits(d: Data) -> None:
         s["refused"] == 3,
         "`spectrum()` gives nothing for a segment too short or too long, or "
         "a rate that is not finite",
+    )
+    draws = int(sum(r["draws"] for r in d.screen))
+    R.limit(
+        all(r["same"] == r["draws"] for r in d.screen)
+        and max(r["max_db"] for r in d.screen) > 0.25,
+        f"a search in two passes gives the estimate of one that takes every "
+        f"rate in full, bit for bit, in {draws} of {draws} draws, one of "
+        "them with the best rate over 0.25 dB low in the first pass",
     )
 
 

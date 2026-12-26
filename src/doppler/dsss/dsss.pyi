@@ -3470,8 +3470,11 @@ class AsyncDsssReceiver:
     def set_threads(self, n: int) -> None:
         """Set the workers the searcher fans its Doppler tiles across.
 
-        Forwards to dp_correlator_set_threads() on the receiver's searcher. The
-        search is bit-identical at every count, so this changes the cost of a
+        Forwards to dp_correlator_set_threads() on the receiver's searcher, and
+        at the hand-over to dp_ppe_set_threads() on the fine estimate. Where
+        that searches chirp rates, create() has already started it at the
+        default count; another count's threads start at the next hand-over.
+        Both are bit-identical at every count, so this changes the cost of a
         steps() call and nothing about its output.
 
         A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS),
@@ -4868,8 +4871,11 @@ class Ccsds415Receiver:
     def set_threads(self, n: int) -> None:
         """Set the workers the searcher fans its Doppler tiles across.
 
-        Forwards to dp_correlator_set_threads() on the receiver's searcher. The
-        search is bit-identical at every count, so this changes the cost of a
+        Forwards to dp_correlator_set_threads() on the receiver's searcher, and
+        at the hand-over to dp_ppe_set_threads() on the fine estimate. Where
+        that searches chirp rates, create() has already started it at the
+        default count; another count's threads start at the next hand-over.
+        Both are bit-identical at every count, so this changes the cost of a
         steps() call and nothing about its output.
 
         A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS),

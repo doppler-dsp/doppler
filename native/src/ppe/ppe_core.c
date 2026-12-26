@@ -14,6 +14,14 @@
 /* The noise count reads the window's shape from at most this many points: its
    moments over n and n^2 depend on n only to order 1/n. */
 #define PPE_NOISE_WIN_N 4096u
+/* Rates the screen dechirps and transforms together. The phase of the first
+   is computed and each next one is stepped from it, so a rate's rounding
+   depends on its place in the batch and on nothing else. */
+#define PPE_SCREEN_BATCH 8u
+/* How far a rate may read under its full row in the screen, dB. The screen
+   samples the same spectrum at fewer points, and the parabola misses a little
+   between them. validate_ppe_screen measures it. */
+#define PPE_SCREEN_DB 0.25
 
 int
 dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft, size_t *n_rate)
@@ -49,6 +57,74 @@ dp_ppe_grid (size_t max_len, double max_rate, size_t *nfft, size_t *n_rate)
   return DP_OK;
 }
 
+/* The screen's transform: the shortest 7-smooth length from twice the segment
+   up that is a multiple of 32, which every transform here runs in lanes. */
+static size_t
+screen_len (size_t max_len)
+{
+  size_t n = (2u * max_len + 31u) / 32u * 32u;
+  while (dp_fft_smooth_floor (n) != n)
+    n += 32u;
+  return n;
+}
+
+static void
+shares_destroy (dp_ppe_share_t *sh, int n)
+{
+  for (int i = 0; sh && i < n; i++)
+    {
+      if (sh[i].fft)
+        dp_fft_destroy (sh[i].fft);
+      free (sh[i].rows);
+      free (sh[i].spec);
+    }
+  free (sh);
+}
+
+/* Scratch for n workers; NULL when an allocation fails. */
+static dp_ppe_share_t *
+shares_create (const dp_ppe_state_t *s, int n)
+{
+  size_t          rows, spec;
+  dp_ppe_share_t *sh = dp_xcalloc ((size_t)n, sizeof *sh);
+  if (!dp_size_mul (PPE_SCREEN_BATCH, s->max_len, &rows)
+      || !dp_size_mul (PPE_SCREEN_BATCH, s->scr_nfft, &spec))
+    {
+      free (sh);
+      return NULL;
+    }
+  for (int i = 0; i < n; i++)
+    {
+      sh[i].fft  = dp_fft_create (s->scr_nfft, -1, 1);
+      sh[i].rows = dp_mallocn (rows, sizeof (float _Complex));
+      sh[i].spec = dp_mallocn (spec, sizeof (float _Complex));
+      if (!sh[i].fft || !sh[i].rows || !sh[i].spec)
+        {
+          shares_destroy (sh, n);
+          return NULL;
+        }
+    }
+  return sh;
+}
+
+/* Returns 0 when an allocation fails; what was made is dp_ppe_destroy()'s. */
+static int
+screen_create (dp_ppe_state_t *s)
+{
+  s->scr_nfft = screen_len (s->max_len);
+  s->scr_step = dp_mallocn (s->max_len, sizeof (float _Complex));
+  s->scr_pk   = dp_mallocn (s->n_rate, sizeof (double));
+  s->shares   = shares_create (s, 1);
+  return s->scr_step && s->scr_pk && s->shares;
+}
+
+static size_t
+screen_batches (const dp_ppe_state_t *s)
+{
+  return s->scr_nfft ? (s->n_rate + PPE_SCREEN_BATCH - 1) / PPE_SCREEN_BATCH
+                     : 1;
+}
+
 dp_ppe_state_t *
 dp_ppe_create (size_t max_len, double max_rate)
 {
@@ -59,6 +135,7 @@ dp_ppe_create (size_t max_len, double max_rate)
   if (!s)
     return NULL;
   s->max_len = max_len;
+  s->threads = 1;
   /* 4x zero-pad: finer frequency grid + accurate parabolic peak interpolation
    * (the input is often short — preamble partials / symbol streams). */
   s->nfft     = nfft;
@@ -74,7 +151,7 @@ dp_ppe_create (size_t max_len, double max_rate)
   s->rowpk  = dp_mallocn (s->n_rate, sizeof (double));
   s->rowfrq = dp_mallocn (s->n_rate, sizeof (double));
   if (!s->fft || !s->buf || !s->spec || !s->mag || !s->win || !s->rowpk
-      || !s->rowfrq)
+      || !s->rowfrq || (n_rate > PPE_SCREEN_BATCH && !screen_create (s)))
     {
       dp_ppe_destroy (s);
       return NULL;
@@ -95,13 +172,47 @@ dp_ppe_destroy (dp_ppe_state_t *s)
   free (s->win);
   free (s->rowpk);
   free (s->rowfrq);
+  dp_pool_destroy (s->pool);
+  shares_destroy (s->shares, s->threads);
+  free (s->scr_step);
+  free (s->scr_pk);
   free (s);
+}
+
+int
+dp_ppe_set_threads (dp_ppe_state_t *s, int n)
+{
+  const int nt = dp_threads_resolve (n, screen_batches (s));
+  if (nt == s->threads)
+    return DP_OK;
+  /* A fixed size from a validated count: abort on exhaustion, no unwind. */
+  dp_ppe_share_t *sh = s->shares ? dp_xnn (shares_create (s, nt)) : NULL;
+  dp_pool_destroy (s->pool);
+  shares_destroy (s->shares, s->threads);
+  s->pool    = NULL;
+  s->shares  = sh;
+  s->threads = nt;
+  return DP_OK;
+}
+
+int
+dp_ppe_get_threads (const dp_ppe_state_t *s)
+{
+  return s->threads;
 }
 
 void
 dp_ppe_reset (dp_ppe_state_t *s)
 {
   (void)s; /* no running state */
+}
+
+/* What takes the chirp rate @p r off sample @p m. */
+static inline float _Complex dechirp (double r, size_t m)
+{
+  double ph = M_PI * r * (double)m * (double)m; /* quadratic phase */
+  ph -= 2.0 * M_PI * round (ph / (2.0 * M_PI)); /* wrap for cexpf */
+  return cexpf (-(float)ph * I);
 }
 
 /* Dechirp @p y (length @p len) by rate @p r using the pre-computed window in
@@ -111,11 +222,7 @@ row_spectrum (dp_ppe_state_t *s, const float _Complex *y, size_t len, double r)
 {
   const size_t nfft = s->nfft;
   for (size_t m = 0; m < len; m++)
-    {
-      double ph = M_PI * r * (double)m * (double)m; /* quadratic phase */
-      ph -= 2.0 * M_PI * round (ph / (2.0 * M_PI)); /* wrap for cexpf */
-      s->buf[m] = y[m] * s->win[m] * cexpf (-(float)ph * I);
-    }
+    s->buf[m] = y[m] * s->win[m] * dechirp (r, m);
   for (size_t m = len; m < nfft; m++)
     s->buf[m] = 0.0f;
 
@@ -201,6 +308,129 @@ dp_ppe_spectrum (dp_ppe_state_t *state, const float _Complex *x, size_t x_len,
   return state->nfft;
 }
 
+static double
+grid_rate (const dp_ppe_state_t *s, size_t i)
+{
+  return s->n_rate == 1 ? 0.0 : -s->max_rate + (double)i * s->drate;
+}
+
+/* What bin_db() reads where there is nothing at all, dB. */
+#define PPE_SCREEN_EMPTY_DB (-300.0)
+
+static double
+bin_db (const float _Complex *x, size_t i)
+{
+  const double re = crealf (x[i]), im = cimagf (x[i]);
+  return 10.0 * log10 (re * re + im * im + 1e-30);
+}
+
+/* The height of a spectrum's highest point, dB, by the parabola through it
+   and its neighbours, as row_peak() reads a full row's. */
+static double
+screen_peak (const float _Complex *x, size_t n)
+{
+  const float *v    = (const float *)x;
+  float        best = 0.0f;
+  for (size_t i = 0; i < n; i++)
+    {
+      const float p = v[2 * i] * v[2 * i] + v[2 * i + 1] * v[2 * i + 1];
+      best          = p > best ? p : best;
+    }
+  size_t k = 0;
+  while (k + 1 < n && v[2 * k] * v[2 * k] + v[2 * k + 1] * v[2 * k + 1] < best)
+    k++;
+  const double a = bin_db (x, (k + n - 1) % n), b = bin_db (x, k),
+               c = bin_db (x, (k + 1) % n), den = a - 2.0 * b + c;
+  return den < 0.0 ? b - 0.125 * (a - c) * (a - c) / den : b;
+}
+
+/* The next rate's rows from the last one's: @p out = @p in times @p step. */
+static void
+screen_step (float _Complex *restrict out, const float _Complex *in,
+             const float _Complex *step, size_t n)
+{
+  const float *a = (const float *)in, *b = (const float *)step;
+  float       *o = (float *)out;
+  for (size_t m = 0; m < n; m++)
+    {
+      o[2 * m]     = a[2 * m] * b[2 * m] - a[2 * m + 1] * b[2 * m + 1];
+      o[2 * m + 1] = a[2 * m] * b[2 * m + 1] + a[2 * m + 1] * b[2 * m];
+    }
+}
+
+typedef struct
+{
+  dp_ppe_state_t       *s;
+  const float _Complex *y;
+  size_t                L;
+} screen_job_t;
+
+/* Share @p t of the batches, with its own scratch, into its own part of
+   scr_pk. */
+static void
+screen_share (size_t t, void *ctx)
+{
+  const screen_job_t *j  = ctx;
+  dp_ppe_state_t     *s  = j->s;
+  dp_ppe_share_t     *h  = &s->shares[t];
+  const size_t        nf = s->scr_nfft, L = j->L, nt = (size_t)s->threads;
+  const size_t        n_batch = screen_batches (s);
+  for (size_t b = t * n_batch / nt; b < (t + 1) * n_batch / nt; b++)
+    {
+      const size_t i = b * PPE_SCREEN_BATCH, left = s->n_rate - i;
+      const size_t nb = left < PPE_SCREEN_BATCH ? left : PPE_SCREEN_BATCH;
+      const double r  = grid_rate (s, i);
+      for (size_t m = 0; m < L; m++)
+        h->rows[m] = j->y[m] * s->win[m] * dechirp (r, m);
+      for (size_t k = 1; k < nb; k++)
+        screen_step (h->rows + k * L, h->rows + (k - 1) * L, s->scr_step, L);
+      (void)dp_fft_execute_many_cf32 (h->fft, h->rows, L, nb, 1, (ptrdiff_t)L,
+                                      NULL, h->spec, 1, (ptrdiff_t)nf,
+                                      nb * nf);
+      for (size_t k = 0; k < nb; k++)
+        s->scr_pk[i + k] = screen_peak (h->spec + k * nf, nf);
+    }
+}
+
+/* Every rate's peak at the screen's length, into scr_pk; returns the
+   place of the highest. */
+static size_t
+screen (dp_ppe_state_t *s, const float _Complex *y, size_t L)
+{
+  screen_job_t j = { s, y, L };
+  for (size_t m = 0; m < L; m++)
+    s->scr_step[m] = dechirp (s->drate, m);
+  if (s->threads > 1 && !s->pool)
+    s->pool = dp_pool_create (s->threads);
+  dp_pool_run (s->pool, (size_t)s->threads, screen_share, &j);
+  size_t top = 0;
+  for (size_t i = 1; i < s->n_rate; i++)
+    if (s->scr_pk[i] > s->scr_pk[top])
+      top = i;
+  return top;
+}
+
+/* Row @p i at full length, into rowpk and rowfrq; its prominence. */
+static double
+full_row (dp_ppe_state_t *s, const float _Complex *y, size_t L, size_t i)
+{
+  double ptm;
+  row_peak (s, y, L, grid_rate (s, i), &s->rowfrq[i], &s->rowpk[i], &ptm);
+  return ptm;
+}
+
+/* The highest screened rate that has no full row yet: rowpk says which. */
+static size_t
+next_screened (const dp_ppe_state_t *s)
+{
+  size_t next = s->n_rate;
+  for (size_t i = 0; i < s->n_rate; i++)
+    if (isnan (s->rowpk[i])
+        && (next == s->n_rate || s->scr_pk[i] > s->scr_pk[next]))
+      next = i;
+  return next;
+}
+
 dp_ppe_result_t
 dp_ppe_estimate (dp_ppe_state_t *s, const float _Complex *y, size_t L)
 {
@@ -212,23 +442,52 @@ dp_ppe_estimate (dp_ppe_state_t *s, const float _Complex *y, size_t L)
   set_window (s, L);
 
   /* Scan the chirp-rate hypotheses; the dechirp that concentrates the spectrum
-   * best (max peak-to-mean) is the true rate. */
+   * best (the highest coherent peak, the matched filter's metric) is the true
+   * rate. A screened search takes the rates from the highest screened down,
+   * and stops at one that screens well under the best full row so far: neither
+   * it nor any after it can beat that row. The bar is a full row and not a
+   * screened height, which the parabola can put dB too high where a null is
+   * beside the peak. Of two level rates the lower is kept. On a segment of
+   * zeros every rate is level, and the first is the answer. */
+  size_t n_look = s->n_rate;
+  if (s->scr_nfft && s->scr_pk[screen (s, y, L)] <= PPE_SCREEN_EMPTY_DB)
+    n_look = 1;
+  for (size_t i = 0; i < s->n_rate; i++)
+    s->rowpk[i] = NAN;
   size_t best      = 0;
   double best_peak = -1.0e300, best_ptm = 0.0;
-  for (size_t i = 0; i < s->n_rate; i++)
+  for (size_t k = 0; k < n_look; k++)
     {
-      double ri
-          = (s->n_rate == 1) ? 0.0 : (-s->max_rate + (double)i * s->drate);
-      double fn, peak, ptm;
-      row_peak (s, y, L, ri, &fn, &peak, &ptm);
-      s->rowfrq[i] = fn;
-      s->rowpk[i]  = peak; /* coherent peak height — matched-filter metric */
-      if (peak > best_peak)
+      const size_t i = s->scr_nfft ? next_screened (s) : k;
+      if (s->scr_nfft && s->scr_pk[i] < best_peak - PPE_SCREEN_DB)
+        break;
+      const double ptm = full_row (s, y, L, i);
+      if (s->rowpk[i] > best_peak || (i < best && s->rowpk[i] == best_peak))
         {
-          best_peak = peak;
+          best_peak = s->rowpk[i];
           best_ptm  = ptm;
           best      = i;
         }
+    }
+
+  /* The best rate's neighbours are needed below, so a screened search fills
+     them in, and where one is the higher the search goes on from it: a rate
+     that screened low is nearly always beside one that did not. */
+  while (s->scr_nfft && n_look > 1)
+    {
+      size_t to = best;
+      for (size_t i = best ? best - 1 : 1; i <= best + 1 && i < s->n_rate;
+           i += 2)
+        {
+          if (isnan (s->rowpk[i]))
+            (void)full_row (s, y, L, i);
+          if (s->rowpk[i] > s->rowpk[to])
+            to = i;
+        }
+      if (to == best)
+        break;
+      best     = to;
+      best_ptm = full_row (s, y, L, best);
     }
 
   /* Sub-grid chirp rate: parabolic interpolation on peak-to-mean vs rate. */
@@ -246,9 +505,8 @@ dp_ppe_estimate (dp_ppe_state_t *s, const float _Complex *y, size_t L)
         frac = -0.5;
     }
 
-  r.rate_norm = (s->n_rate == 1)
-                    ? 0.0
-                    : (-s->max_rate + ((double)best + frac) * s->drate);
+  r.rate_norm
+      = s->n_rate == 1 ? 0.0 : -s->max_rate + ((double)best + frac) * s->drate;
   r.freq_norm = s->rowfrq[best];
   r.snr_db    = best_ptm;
   return r;

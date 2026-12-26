@@ -11,6 +11,7 @@
 _Feedforward polynomial-phase estimator (frequency + chirp rate)._ [More...](#detailed-description)
 
 * `#include "doppler/clib_common.h"`
+* `#include "doppler/dp_parallel.h"`
 * `#include "doppler/jm_perf.h"`
 * `#include "doppler/fft/fft_core.h"`
 * `#include "doppler/spectral/spectral_core.h"`
@@ -37,6 +38,7 @@ _Feedforward polynomial-phase estimator (frequency + chirp rate)._ [More...](#de
 | ---: | :--- |
 | struct | [**dp\_ppe\_performance\_t**](structdp__ppe__performance__t.md) <br>_What one estimate can be expected to do, before it is made._  |
 | struct | [**dp\_ppe\_result\_t**](structdp__ppe__result__t.md) <br>_Polynomial-phase estimate (one search)._  |
+| struct | [**dp\_ppe\_share\_t**](structdp__ppe__share__t.md) <br> |
 | struct | [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) <br>_PolynomialPhaseEstimator state (FFT plan + rate grid + scratch)._  |
 
 
@@ -67,6 +69,7 @@ _Feedforward polynomial-phase estimator (frequency + chirp rate)._ [More...](#de
 |  [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* | [**dp\_ppe\_create**](#function-dp_ppe_create) (size\_t max\_len, double max\_rate) <br>_Create a polynomial-phase estimator._  |
 |  void | [**dp\_ppe\_destroy**](#function-dp_ppe_destroy) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state) <br>_Destroy an estimator._  |
 |  [**dp\_ppe\_result\_t**](structdp__ppe__result__t.md) | [**dp\_ppe\_estimate**](#function-dp_ppe_estimate) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state, const float \_Complex \* x, size\_t n\_in) <br>_Estimate the normalized frequency and chirp rate of a complex segment via the coherent (chirp-rate x frequency) surface._  |
+|  int | [**dp\_ppe\_get\_threads**](#function-dp_ppe_get_threads) (const [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state) <br>_Threads the search over the chirp rates is split across, the caller included: what_ [_**dp\_ppe\_set\_threads()**_](ppe__core_8h.md#function-dp_ppe_set_threads) _asked for, at most one for every eight rates._ |
 |  int | [**dp\_ppe\_grid**](#function-dp_ppe_grid) (size\_t max\_len, double max\_rate, size\_t \* nfft, size\_t \* n\_rate) <br>_The grid an estimator of this size searches, without building it._  |
 |  int | [**dp\_ppe\_meets**](#function-dp_ppe_meets) (size\_t n, double snr, double rate, double max\_rate, double pfa, size\_t n\_short, double p\_right) <br>_Is an estimate over_ `n` _samples right, and past its threshold, with probability_`p_right` _or more?_ |
 |  double | [**dp\_ppe\_noise\_cells**](#function-dp_ppe_noise_cells) (size\_t n, double max\_rate, double t) <br>_How many independent noise cells the search is worth, at a level._  |
@@ -75,6 +78,7 @@ _Feedforward polynomial-phase estimator (frequency + chirp rate)._ [More...](#de
 |  [**dp\_ppe\_performance\_t**](structdp__ppe__performance__t.md) | [**dp\_ppe\_performance**](#function-dp_ppe_performance) (const [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state, size\_t n, double snr\_db, double rate\_norm, double pfa) <br>_How often an estimate over_ `n` _samples is right, and how close: the question to ask when choosing a length._ |
 |  [**dp\_ppe\_performance\_t**](structdp__ppe__performance__t.md) | [**dp\_ppe\_performance\_design**](#function-dp_ppe_performance_design) (size\_t n, double snr, double rate, double max\_rate, double pfa, size\_t n\_short) <br>_How often an estimate over_ `n` _samples is right, and how close, without building an estimator._ |
 |  void | [**dp\_ppe\_reset**](#function-dp_ppe_reset) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state) <br>_Do nothing — the estimator keeps no running state between calls._  |
+|  int | [**dp\_ppe\_set\_threads**](#function-dp_ppe_set_threads) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state, int n) <br>_Set how many threads share the search over the chirp rates._  |
 |  size\_t | [**dp\_ppe\_spectrum**](#function-dp_ppe_spectrum) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state, const float \_Complex \* x, size\_t x\_len, double rate\_norm, float \* out, size\_t max\_out) <br>_The spectrum an estimate reads its peak from, to look at or draw._  |
 |  size\_t | [**dp\_ppe\_spectrum\_max\_out**](#function-dp_ppe_spectrum_max_out) ([**dp\_ppe\_state\_t**](structdp__ppe__state__t.md) \* state) <br>_Points_ [_**dp\_ppe\_spectrum()**_](ppe__core_8h.md#function-dp_ppe_spectrum) _writes:_`nfft` _._ |
 
@@ -216,6 +220,9 @@ dp_ppe_result_t dp_ppe_estimate (
 Runs the full 2-D matched-filter search in one shot: for each chirp-rate hypothesis the segment is dechirped and FFT-ed, and the peak of the resulting surface — refined sub-bin by parabolic interpolation on both axes — gives the estimate. With `max_rate` = 0 the rate axis collapses to a single FFT (pure Doppler) and the returned rate is forced to exactly 0.
 
 
+A search of more than eight rates is made in two passes. Every rate is first transformed at a little over twice the segment's length. They are transformed again at `nfft` from the highest first peak down, until one is more than 0.25 dB under the highest second peak so far, and so are the neighbours of the best. The estimate is read from the second pass alone. It can differ from that of a search of every rate at `nfft` only where the best rate read more than 0.25 dB low in the first pass. The 0.25 dB is measured: a bound would be 3 dB, and on noise would transform nearly every rate again. `validate_ppe_screen` makes both searches. On noise, with and without a tone over the whole segment, none of 6,000 estimates differed at the sizes AsyncDsssReceiver's hand-over searches, and one of 1,500,000 at 512 samples. With a tone there for only a half to a twelfth of the segment it was none of 2,000 and three of 500,000. One that does differ has a peak lower than the best by less than what the best read low by, less 0.25 dB. The first pass can be split across threads: [**dp\_ppe\_set\_threads()**](ppe__core_8h.md#function-dp_ppe_set_threads). On a segment much shorter than `max_len` the rates are nearly level and most are transformed twice, so it gains nothing: build the estimator for the length it is given.
+
+
 Feed a segment whose modulation has already been stripped (data-aided by the known symbols, or non-data-aided by the M-th-power trick — remembering that raising to the M-th power scales both returned values by M). The result carries `freq_norm` (cycles/sample), `rate_norm` (cycles/sample^2), and `snr_db` (a rough peak-to-mean confidence).
 
 
@@ -256,6 +263,40 @@ The estimate; all fields are zeroed if `n_in` is out of range.
 
 
 
+### function dp\_ppe\_get\_threads 
+
+_Threads the search over the chirp rates is split across, the caller included: what_ [_**dp\_ppe\_set\_threads()**_](ppe__core_8h.md#function-dp_ppe_set_threads) _asked for, at most one for every eight rates._
+```C++
+int dp_ppe_get_threads (
+    const dp_ppe_state_t * state
+) 
+```
+
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+
+
+
+**Returns:**
+
+The count, &gt;= 1. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
 ### function dp\_ppe\_grid 
 
 _The grid an estimator of this size searches, without building it._ 
@@ -270,7 +311,7 @@ int dp_ppe_grid (
 
 
 
-[**dp\_ppe\_create()**](ppe__core_8h.md#function-dp_ppe_create) sizes itself with this, so the two cannot differ. One [**dp\_ppe\_estimate()**](ppe__core_8h.md#function-dp_ppe_estimate) call runs `n_rate` transforms of `nfft` points, so `n_rate * nfft` is its cost, and a designer can weigh it before any memory is asked for.
+[**dp\_ppe\_create()**](ppe__core_8h.md#function-dp_ppe_create) sizes itself with this, so the two cannot differ. One [**dp\_ppe\_estimate()**](ppe__core_8h.md#function-dp_ppe_estimate) call answers as `n_rate` transforms of `nfft` points would, so `n_rate * nfft` is a measure of its cost that a designer can weigh before any memory is asked for. It is a high one with a rate search, which transforms most rates at a shorter length.
 
 
 
@@ -675,6 +716,55 @@ A feedforward analyzer computes each estimate purely from the segment it is hand
 >>> #           segment
 ```
  
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_ppe\_set\_threads 
+
+_Set how many threads share the search over the chirp rates._ 
+```C++
+int dp_ppe_set_threads (
+    dp_ppe_state_t * state,
+    int n
+) 
+```
+
+
+
+One until this is called. The estimate is the same to the bit at any count. The threads start at the first estimate after this and wait between calls; [**dp\_ppe\_destroy()**](ppe__core_8h.md#function-dp_ppe_destroy) ends them. A search of eight rates or fewer has nothing to share and always runs on the caller.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL, and in no call on another thread. 
+* `n` Threads, the caller included; 1 for none of its own, 0 or less for one a usable processor. 
+
+
+
+**Returns:**
+
+DP\_OK. [**dp\_ppe\_get\_threads()**](ppe__core_8h.md#function-dp_ppe_get_threads) has the count in use. 
+```C++
+>>> from doppler.estimation import PolynomialPhaseEstimator
+>>> p = PolynomialPhaseEstimator(max_len=512, max_rate=5e-5)
+>>> p.threads
+1
+>>> p.set_threads(2)
+>>> p.threads
+2
+```
+ 
+
 
 
 

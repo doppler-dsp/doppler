@@ -63,6 +63,54 @@ equality. One knob therefore spans the whole range from near-static Doppler to
 a severe LEO chirp, with the cost paid only where the dynamics demand it: the
 work is linear in the number of rate hypotheses.
 
+**A long search is made in two passes.** The full row, a transform padded 4×
+and the height of every peak in it, is what the estimate needs from the winning
+rate. The others only have to be ruled out, and a transform of a little over
+twice the segment does that: it samples the same spectrum at fewer points, so a
+row's height is off only by what the parabola misses between them. Every rate is
+screened that way. They then get their full rows from the highest screened down,
+until one screened more than 0.25 dB under the best full row so far. The bar is a
+full row, because the parabola can put a screened height some dB too high where a
+null is beside the peak. The best of these is taken with
+its two neighbours, whose full rows the interpolation needs anyway, and where a
+neighbour is the higher the search moves to it. The estimate comes from full rows
+alone. It differs from the whole surface's only where the best rate screened more
+than 0.25 dB under its own full row, and no step of that climb reached it.
+
+**The 0.25 dB is measured, because the bound would undo the search.** A spectrum of `n`
+samples read at `M` points can peak over its highest sample by at most
+`-20 log10 cos(π(n-1) / 2M)`, which is 3 dB at twice the length. In noise nearly
+every rate is within 3 dB of every other, so that margin would compute nearly
+every full row. `validate_ppe_screen` makes the estimate both ways and prints how
+far under the best rate read, how often the answers differ, and how many full
+rows each margin needs:
+
+| margin             | most full rows of 1,085, noise alone | against every row in full |
+| ------------------ | -----------------------------------: | ------------------------- |
+| 3.01 dB, the bound |                                1,085 | always equal              |
+| 0.25 dB            |                                   87 | equal as below            |
+
+How often the answers differ, on noise with and without a tone over the whole
+segment, and with a tone there for only a half to a twelfth of it, whose
+peak is wider:
+
+| sizes                              | noise, whole tones | tones partly there |
+| ---------------------------------- | -----------------: | -----------------: |
+| the two a 415.1 hand-over searches |         0 of 6,000 |         0 of 2,000 |
+| at most, 95 %                      |             0.05 % |             0.15 % |
+| 512 samples                        |     1 of 1,500,000 |       3 of 500,000 |
+| at most, 95 %                      |           0.0002 % |           0.0014 % |
+
+The first pair is `--draws 1000 --seed 77`, the second `--short --draws 25000 --seed 77`. The four that differ have a peak at most 0.1 dB lower, up to 32 rates
+from the best one's.
+
+A miss costs little by construction. The rate returned instead has a full row at
+least as high as the bar, and the best one read more than 0.25 dB under it.
+So its peak is lower than the best by less than what the best read low by, less
+0.25 dB. The two were level, and the noise chose. `bench_ppe_core` has the times,
+at the hand-over's sizes, for a clean tone, which needs the fewest full rows. The
+harness times the draw that needed the most.
+
 ______________________________________________________________________
 
 ## 3. The grid is coarse; the refinement is what makes it accurate

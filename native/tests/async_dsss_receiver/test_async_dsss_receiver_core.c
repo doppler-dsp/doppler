@@ -6800,6 +6800,7 @@ _test_lock_rules (void)
 /* The earlier design point of docs/design/async-dsss-receiver.md (§1): the
  * Gold-1023 receiver at 3.069 Mchip/s and 2700 symbols/s, two samples a chip.
  */
+#define FINE_RATE_HZ_S 4000.0 /* turns the hand-over's rate search on */
 #define SLOW_CR 3.069e6
 #define SLOW_RS 2700.0
 #define SLOW_SPC 2
@@ -7077,6 +7078,57 @@ _test_create_warms_the_search (void)
     }
   DP_REQUIRE_MSG (looks > 0 && deep > strips && strips > 0,
                   "every kind of dwell was run");
+  return 0;
+}
+
+/* The hand-over's estimate runs on the count set_threads() asked for, where it
+ * searches chirp rates, and the symbols are the same. create() has its threads
+ * up already, but for a cold one (the pool's), which runs it on one. Sabotage:
+ * do not hand the count on -> one thread, red; set it in the hand-over alone,
+ * or in both creates -> red. */
+static int
+_test_fine_estimate_takes_the_threads (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  const double    fs = SLOW_CR * SLOW_SPC;
+  float _Complex *x, *sym[2];
+  size_t          n, n_sym[2];
+  double         *data;
+  dp_dsss_capture (code, 1023, SLOW_SPC, fs, fs / SLOW_RS, 2500.0, 45.0, 300,
+                   5003, 7, &x, &n, &data);
+  for (int k = 0; k < 2; k++)
+    {
+      const int                       threads = k ? 2 : 1;
+      dp_async_dsss_receiver_state_t *rx
+          = _slow_rx (code, 45.0, 5000.0, 0.0, FINE_RATE_HZ_S);
+      DP_REQUIRE (rx != NULL && rx->fine_on);
+      DP_REQUIRE_MSG (rx->fine_ppe->n_rate > 16, "it searches rates");
+      /* the searcher's count, at most one for every eight rates */
+      const int most = (int)((rx->fine_ppe->n_rate + 7) / 8);
+      const int ask  = rx->acq->search->threads_req;
+      const int up   = ask < most ? ask : most;
+      DP_CHECK_EQ_INT (dp_ppe_get_threads (rx->fine_ppe), up);
+      DP_CHECK ((rx->fine_ppe->pool != NULL) == (up > 1));
+      dp_async_dsss_receiver_state_t *cold
+          = _slow_rx_by (true, code, 45.0, 5000.0, 0.0, FINE_RATE_HZ_S);
+      DP_REQUIRE (cold != NULL && cold->fine_on);
+      DP_CHECK_EQ_INT (dp_ppe_get_threads (cold->fine_ppe), 1);
+      DP_CHECK (cold->fine_ppe->pool == NULL);
+      dp_async_dsss_receiver_destroy (cold);
+      DP_REQUIRE (dp_async_dsss_receiver_set_threads (rx, threads) == DP_OK);
+      n_sym[k] = _stream (rx, x, n, 4093, &sym[k]);
+      DP_CHECK (rx->state == DP_ASYNC_DSSS_RX_TRACKING);
+      DP_CHECK_EQ_INT (dp_ppe_get_threads (rx->fine_ppe), threads);
+      dp_async_dsss_receiver_destroy (rx);
+    }
+  DP_CHECK_EQ_SZ (n_sym[0], n_sym[1]);
+  DP_CHECK (n_sym[0] > 0
+            && memcmp (sym[0], sym[1], n_sym[0] * sizeof *sym[0]) == 0);
+  free (sym[0]);
+  free (sym[1]);
+  free (x);
+  free (data);
   return 0;
 }
 
@@ -11286,6 +11338,7 @@ main (void)
   DP_CHECK (_test_search_threads_default () == 0);
   DP_CHECK (_test_create_warms_the_search () == 0);
   DP_CHECK (_test_threads_change_nothing_but_cost () == 0);
+  DP_CHECK (_test_fine_estimate_takes_the_threads () == 0);
   DP_CHECK (_test_dwells_start_on_the_block_grid () == 0);
   DP_CHECK (_test_depth_finds_what_one_epoch_misses () == 0);
   DP_CHECK (_test_ranks_and_exclusions_split_two_signals () == 0);

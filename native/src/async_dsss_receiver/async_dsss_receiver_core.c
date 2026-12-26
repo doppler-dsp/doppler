@@ -2500,7 +2500,12 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
         /* One estimate on zeros, its result dropped: the estimator's memory
            is first used here and not by the push that starts tracking
            (doppler#4048). In both creates, since a pool's receivers hand over
-           too. It keeps no running state, and fine_n is still 0. */
+           too; those run it on one thread, so only the other create asks for
+           the searcher's count here, and has the hand-over's threads up. It
+           keeps no running state, and fine_n is still 0. */
+        if (warm)
+          (void)dp_ppe_set_threads (obj->fine_ppe,
+                                    obj->acq->search->threads_req);
         memset (obj->fine_buf, 0, obj->fine_cap * sizeof *obj->fine_buf);
         (void)dp_ppe_estimate (obj->fine_ppe, obj->fine_buf, obj->fine_cap);
       }
@@ -3227,6 +3232,10 @@ adr_steps (dp_async_dsss_receiver_state_t *state, const float _Complex *x,
       state->fine_hz = state->fine_snr_db = NAN;
       if (state->fine_on && state->fine_n >= 4)
         {
+          /* What the searcher was asked for, wherever it was last set: at
+             create, by set_threads() or from a blob. */
+          (void)dp_ppe_set_threads (state->fine_ppe,
+                                    state->acq->search->threads_req);
           const dp_ppe_result_t r = dp_ppe_estimate (
               state->fine_ppe, state->fine_buf, state->fine_n);
           const double T = (double)state->code_len / state->chip_rate;

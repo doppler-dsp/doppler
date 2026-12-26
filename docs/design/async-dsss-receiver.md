@@ -649,7 +649,8 @@ total dwell. With no exclusions at rank 0 that is the one-peak detector's pick.
 An uncertainty wider than one epoch's span, `±1/(2·T_E)`,
 is covered by the engine's roll across frequency windows, which it fans
 across up to four threads, or the online cores when there are fewer, unless
-`set_threads()` says otherwise
+`set_threads()` says otherwise. The hand-over's fine estimate runs on the same
+count, where it searches chirp rates
 ([#4037](https://github.com/doppler-dsp/doppler/issues/4037)): at `D = 1`
 it wakes its workers at the end of every code period, and a wider default takes
 cores from whatever runs beside the receiver. Four is a choice, not a measurement. A

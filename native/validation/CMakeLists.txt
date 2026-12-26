@@ -1459,3 +1459,16 @@ target_link_libraries(validate_ppe_noise_threshold PRIVATE doppler_lib_static ${
 dp_gnu_compile_options(validate_ppe_noise_threshold PRIVATE -O3)
 add_test(NAME validate_ppe_noise_threshold
          COMMAND validate_ppe_noise_threshold --check)
+
+# What PolynomialPhaseEstimator's first pass over the chirp rates can cost it
+# (doppler#4148): how far under its own full row the full search's winner
+# reads, against the margin, and that the answers are equal. The noise is the
+# shipped awgn. CTest runs --check: two short lengths, 25 or 60 draws a row.
+add_executable(validate_ppe_screen ${CMAKE_CURRENT_SOURCE_DIR}/ppe_screen.c)
+target_include_directories(validate_ppe_screen
+                           PRIVATE ${CMAKE_SOURCE_DIR}/native/inc
+                                   ${CMAKE_SOURCE_DIR}/native/tests
+                                   ${CMAKE_SOURCE_DIR}/native/benchmarks)
+target_link_libraries(validate_ppe_screen PRIVATE doppler_lib_static ${DP_MATH_LIBRARY})
+dp_gnu_compile_options(validate_ppe_screen PRIVATE -O3)
+add_test(NAME validate_ppe_screen COMMAND validate_ppe_screen --check)

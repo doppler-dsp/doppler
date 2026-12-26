@@ -92,6 +92,17 @@ result_fields = [
     { name = "rho", type = "double" },
 ]
 
+[[ppe.methods]]
+name = "set_threads"
+arg_type = "void"
+return_type = "int"
+status_return = true
+params = [{ name = "n", type = "int" }]
+
+[[ppe.properties]]
+name = "threads"
+type = "int"
+
 [[ppe.properties]]
 name = "max_len"
 type = "size_t"

@@ -482,6 +482,45 @@ PolynomialPhaseEstimatorObj_performance (PolynomialPhaseEstimatorObject *self,
   PyStructSequence_SET_ITEM (_o, 5, PyFloat_FromDouble (_r.rho));
   return _o;
 }
+
+static PyObject *
+PolynomialPhaseEstimatorObj_set_threads (PolynomialPhaseEstimatorObject *self,
+                                         PyObject *args, PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "n", NULL };
+  int          n         = 0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "i", _kwlist, &n))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  int _rc = dp_ppe_set_threads (self->handle, n);
+  if (_rc != 0)
+    {
+      PyErr_Format (PyExc_ValueError, "%s (rc=%lld)", "set_threads failed",
+                    (long long)_rc);
+      return NULL;
+    }
+  Py_RETURN_NONE;
+}
+static PyObject *
+PolynomialPhaseEstimator_getprop_threads (PolynomialPhaseEstimatorObject *self,
+                                          void *Py_UNUSED (closure))
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  return PyLong_FromLong ((long)dp_ppe_get_threads (self->handle));
+}
 static PyObject *
 PolynomialPhaseEstimator_getprop_max_len (PolynomialPhaseEstimatorObject *self,
                                           void *Py_UNUSED (closure))
@@ -530,6 +569,11 @@ PolynomialPhaseEstimator_getprop_n_rate (PolynomialPhaseEstimatorObject *self,
 }
 
 static PyGetSetDef PolynomialPhaseEstimator_getset[] = {
+  { "threads", (getter)PolynomialPhaseEstimator_getprop_threads, NULL,
+    "Threads the search over the chirp rates is split across, the caller "
+    "included: what dp_ppe_set_threads() asked for, at most one for every "
+    "eight rates.\n",
+    NULL },
   { "max_len", (getter)PolynomialPhaseEstimator_getprop_max_len, NULL,
     "max input length (sizes the plan/scratch).\n", NULL },
   { "nfft", (getter)PolynomialPhaseEstimator_getprop_nfft, NULL,
@@ -625,6 +669,26 @@ static PyMethodDef PolynomialPhaseEstimatorObj_methods[] = {
     "on both axes — gives the estimate. With max_rate = 0 the rate axis\n"
     "collapses to a single FFT (pure Doppler) and the returned rate is\n"
     "forced to exactly 0.\n"
+    "\n"
+    "A search of more than eight rates is made in two passes. Every rate is\n"
+    "first transformed at a little over twice the segment's length. They are\n"
+    "transformed again at `nfft` from the highest first peak down, until one\n"
+    "is more than 0.25 dB under the highest second peak so far, and so are\n"
+    "the neighbours of the best. The estimate is read from the second pass\n"
+    "alone. It can differ from that of a search of every rate at `nfft` only\n"
+    "where the best rate read more than 0.25 dB low in the first pass. The\n"
+    "0.25 dB is measured: a bound would be 3 dB, and on noise would\n"
+    "transform nearly every rate again. `validate_ppe_screen` makes both\n"
+    "searches. On noise, with and without a tone over the whole segment,\n"
+    "none of 6,000 estimates differed at the sizes AsyncDsssReceiver's\n"
+    "hand-over searches, and one of 1,500,000 at 512 samples. With a tone\n"
+    "there for only a half to a twelfth of the segment it was none of 2,000\n"
+    "and three of 500,000. One that does differ has a peak lower than the\n"
+    "best by less than what the best read low by, less 0.25 dB. The first\n"
+    "pass can be split across threads: dp_ppe_set_threads(). On a segment\n"
+    "much shorter than max_len the rates are nearly level and most are\n"
+    "transformed twice, so it gains nothing: build the estimator for the\n"
+    "length it is given.\n"
     "\n"
     "Feed a segment whose modulation has already been stripped (data-aided\n"
     "by the known symbols, or non-data-aided by the M-th-power trick —\n"
@@ -818,6 +882,39 @@ static PyMethodDef PolynomialPhaseEstimatorObj_methods[] = {
     "1024 0.146\n"
     "1280 0.034\n"
     "1536 0.006\n" },
+  { "set_threads",
+    (PyCFunction)(void *)PolynomialPhaseEstimatorObj_set_threads,
+    METH_VARARGS | METH_KEYWORDS,
+    "set_threads(n) -> None\n"
+    "\n"
+    "Set how many threads share the search over the chirp rates.\n"
+    "\n"
+    "One until this is called. The estimate is the same to the bit at any\n"
+    "count. The threads start at the first estimate after this and wait\n"
+    "between calls; dp_ppe_destroy() ends them. A search of eight rates or\n"
+    "fewer has nothing to share and always runs on the caller.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "n : int\n"
+    "    Threads, the caller included; 1 for none of its own, 0 or less for\n"
+    "    one a usable processor.\n"
+    "\n"
+    "Raises\n"
+    "------\n"
+    "ValueError\n"
+    "    If the C call returns a non-zero status. The exception message is\n"
+    "    ``set_threads failed``, with the return code appended (gh-869).\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.estimation import PolynomialPhaseEstimator\n"
+    ">>> p = PolynomialPhaseEstimator(max_len=512, max_rate=5e-5)\n"
+    ">>> p.threads\n"
+    "1\n"
+    ">>> p.set_threads(2)\n"
+    ">>> p.threads\n"
+    "2\n" },
   { "destroy", (PyCFunction)PolynomialPhaseEstimatorObj_destroy, METH_NOARGS,
     "Release the underlying C resources immediately.\n"
     "\n"

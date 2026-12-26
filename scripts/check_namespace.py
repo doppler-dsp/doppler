@@ -27,8 +27,9 @@ parse them against: functions by the lexer ``check_installed_headers.py``
 reads declarations with, and types, tags, enum values and variables by
 ``unparsed``. So the answer is the same on every machine. A name that only a
 macro spells is not seen in such a branch, and a tag is seen where it is
-defined or declared, not where it is used: ``struct timespec *t`` names the
-system's.
+defined or declared alone, not where it is used: ``struct timespec *t`` and
+``typedef struct timespec t`` name the system's, and nothing in the text says
+so. What only a C++ compiler takes is not read: no C program gets it.
 
 A ratchet
 ---------
@@ -151,44 +152,121 @@ def functions(text: str) -> set[str]:
     return out - lex._KEYWORDS
 
 
-_DIRECTIVE = re.compile(r"[ \t]*#[ \t]*(\w+)")
+_DIRECTIVE = re.compile(r"[ \t]*#[ \t]*(\w+)(.*)")
+_NOT_DEFINED = re.compile(r"!defined\(\w+\)")
+_CPLUSPLUS = re.compile(r"\(*(?:defined\(__cplusplus\)|__cplusplus\b.*)")
+
+
+def _condition(word: str, rest: str) -> str:
+    """An ``#if`` line's condition, one spelling for each meaning we know."""
+    if word in ("ifdef", "elifdef"):
+        return f"defined({rest.split()[0]})" if rest.split() else ""
+    if word in ("ifndef", "elifndef"):
+        return f"!defined({rest.split()[0]})" if rest.split() else ""
+    rest = re.sub(r"\bdefined\s*\(?\s*(\w+)\s*\)?", r"defined(\1)", rest)
+    return re.sub(r"\s+", "", rest)
+
+
+def _only_cplusplus(conds: list[str | None], arm: int) -> bool:
+    """Whether only a C++ compiler takes this arm of a conditional.
+
+    ``conds`` is each arm's condition, None for an ``#else``.
+    """
+    if "!defined(__cplusplus)" in conds[:arm]:
+        return True
+    cond = conds[arm]
+    return cond is not None and all(
+        any(_CPLUSPLUS.match(term) for term in way.split("&&"))
+        for way in cond.split("||")
+    )
 
 
 def arms(text: str) -> Iterator[str]:
-    r"""``text`` once for each ``#if`` arm, as a compiler taking it reads it.
+    r"""``text`` once for each ``#if`` arm, as a C compiler reads it.
 
     The arm's own conditionals are taken with it, and every other one takes
-    its first arm. Preprocessor lines are gone. Read together, the arms of
-    one conditional are no C: two heads can share one body.
+    its first arm, but the same condition is answered the same way all
+    through one pass: a brace opened under it is closed under it.
+    Preprocessor lines are gone, and so is what only C++ takes. Read
+    together, the arms of one conditional are no C: two heads can share one
+    body.
 
     >>> src = "#if A\nint a;\n#else\nint b;\n#endif\nint c;\n"
     >>> [" ".join(t.split()) for t in arms(src)]
     ['int a; int c;', 'int b; int c;']
+    >>> src = "#ifdef A\na {\n#endif\nb;\n#ifndef A\nc;\n#else\n}\n#endif\n"
+    >>> [" ".join(t.split()) for t in arms(src)]
+    ['a { b; }', 'b; c;']
+    >>> list(arms("#ifdef __cplusplus\nusing std::x;\n#endif"))
+    ['']
     """
     # Each line with the arms it is inside, as (conditional, arm).
     lines: list[tuple[str, tuple[tuple[int, int], ...]]] = []
+    conds: list[list[str | None]] = []
     stack: list[tuple[int, int]] = []
-    count = 0
-    wanted: list[tuple[tuple[int, int], ...]] = [()]
+    opened: list[tuple[tuple[int, int], ...]] = []
     for ln in text.split("\n"):
         m = _DIRECTIVE.match(ln)
         if m is None:
             lines.append((ln, tuple(stack)))
-        elif m[1] in ("if", "ifdef", "ifndef"):
-            stack.append((count, 0))
-            count += 1
-        elif m[1] in ("elif", "else", "elifdef", "elifndef") and stack:
-            stack[-1] = (stack[-1][0], stack[-1][1] + 1)
-            wanted.append(tuple(stack))
-        elif m[1] == "endif" and stack:
+            continue
+        word = m[1]
+        if word in ("if", "ifdef", "ifndef"):
+            stack.append((len(conds), 0))
+            conds.append([_condition(word, m[2])])
+        elif word in ("elif", "else", "elifdef", "elifndef") and stack:
+            cond, arm = stack[-1]
+            stack[-1] = (cond, arm + 1)
+            conds[cond].append(
+                None if word == "else" else _condition(word, m[2])
+            )
+        elif word == "endif" and stack:
             stack.pop()
-    for path in wanted:
-        take = dict(path)
-        yield "\n".join(
+            continue
+        else:
+            continue
+        opened.append(tuple(stack))
+
+    def side(cond: int, arm: int) -> tuple[str, int, bool]:
+        """An arm as (condition, answer, whether later answers take it too).
+
+        `#ifndef A` is `#ifdef A` with its arms the other way round.
+        """
+        all_ = conds[cond]
+        first = all_[0] or ""
+        if _NOT_DEFINED.fullmatch(first) and all_[1:] in ([], [None]):
+            return first[1:], 1 - arm, arm == 0
+        return first, arm, all_[arm] is None
+
+    def for_c(inside: tuple[tuple[int, int], ...]) -> bool:
+        return not any(_only_cplusplus(conds[c], a) for c, a in inside)
+
+    kept = [
+        (ln, [side(*at) for at in inside])
+        for ln, inside in lines
+        if for_c(inside)
+    ]
+    paths = [
+        [side(*at) for at in inside] for inside in opened if for_c(inside)
+    ]
+    usual: dict[str, int] = {}
+    for path in paths:
+        for cond, answer, _ in path:
+            usual.setdefault(cond, answer)
+    seen = set()
+    for path in [[], *paths]:
+        take = usual | {cond: answer for cond, answer, _ in path}
+        one = "\n".join(
             ln
-            for ln, inside in lines
-            if all(take.get(cond, 0) == arm for cond, arm in inside)
+            for ln, inside in kept
+            if all(
+                take[cond] == answer or (rest and take[cond] > answer)
+                for cond, answer, rest in inside
+            )
         )
+        if one not in seen:
+            seen.add(one)
+            yield one
 
 
 _TOKEN = re.compile(
@@ -199,7 +277,7 @@ _CLOSE = {"(": ")", "[": "]", "{": "}"}
 #: `NAME (...)` that says something about a declaration and names nothing.
 _ASIDE = re.compile(
     r"__attribute__|__declspec|__asm__|__asm|asm|_Alignas|_Static_assert"
-    r"|static_assert|[A-Z_][A-Z0-9_]*"
+    r"|static_assert|_Pragma|__pragma|[A-Z_][A-Z0-9_]*"
 )
 #: What a declaration may hold and none may be called.
 _C_WORDS = frozenset(
@@ -321,12 +399,9 @@ def _read(toks: list[str], scope: bool) -> set[tuple[str, str]]:
                 name = toks[i]
                 i += 1
             here = toks[i : i + 1]
-            # Defined, declared alone, or declared by the typedef naming it.
-            if name and (
-                here == ["{"]
-                or (not stmt and here == [";"])
-                or (scope and stmt == ["typedef"])
-            ):
+            # Defined, or declared alone. `typedef struct X t;` is a use: the
+            # text does not say whether X is the system's.
+            if name and (here == ["{"] or (not stmt and here == [";"])):
                 out.add((name, f"{t} tag"))
             if here == ["{"]:
                 end = _past(toks, i)
@@ -381,8 +456,6 @@ def unparsed(text: str) -> set[tuple[str, str]]:
     # Joined before the comments go: one inside a macro spans its lines, and
     # takes the backslashes that make them one with it.
     for arm in arms(strip_comments(text.replace("\\\n", " "))):
-        arm = re.sub(r'extern\s+"C"\s*\{', " ", arm)
-        arm = re.sub(r'extern\s+"C"', "extern", arm)
         out |= _read(_TOKEN.findall(arm), True)
     return out
 

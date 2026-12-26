@@ -136,7 +136,6 @@ _SKIPPED = [
         ("typedef struct { HANDLE h; } bad;\n", "type `bad`"),
         ("typedef DWORD (WINAPI *bad) (LPVOID arg);\n", "type `bad`"),
         ("struct bad { HANDLE h; };\n", "struct tag `bad`"),
-        ("typedef struct bad dp_q;\n", "struct tag `bad`"),
         ("struct dp_q { struct bad { int x; } f; };\n", "struct tag `bad`"),
         ("union bad { LONG x; DWORD y; };\n", "union tag `bad`"),
         ("enum bad { DP_Q };\n", "enum tag `bad`"),
@@ -176,6 +175,81 @@ def test_a_skipped_branch_names_only_what_it_declares(
     )
     r = _run(_tree(tmp_path, {"a/a.h": _GOOD, "b/b.h": branch % body}))
     assert r.returncode == 0, r.stdout
+
+
+#: Headers a C program gets no name of ours from, whole.
+_NOT_OURS = {
+    "a system's tag": "#include <time.h>\ntypedef struct timespec dp_ts_t;\n",
+    "a system's tag, skipped": (
+        "#ifdef _WIN32\ntypedef struct _OVERLAPPED dp_ov_t;\n#endif\n"
+    ),
+    "_Pragma": (
+        '_Pragma("pack(push, 1)")\ntypedef struct { int x; } dp_p_t;\n'
+        '_Pragma("pack(pop)")\n'
+    ),
+    "__pragma": (
+        "#ifdef _MSC_VER\n__pragma(pack(push, 1))\n"
+        "typedef struct { int x; } dp_p_t;\n__pragma(pack(pop))\n#endif\n"
+    ),
+    "a template": (
+        "#ifdef __cplusplus\n"
+        "template <typename T, typename U> struct dp_x { T t; U u; };\n"
+        "#endif\n"
+    ),
+    "using": "#if defined(__cplusplus)\nusing std::complex;\n#endif\n",
+    "the else of C": (
+        "#ifndef __cplusplus\ntypedef int dp_i_t;\n#else\n"
+        "using std::complex;\n#endif\n"
+    ),
+    "a newer C++": (
+        "#if defined __cplusplus && __cplusplus >= 201103L\n"
+        "using std::complex;\n#endif\n"
+    ),
+    "a split brace": (
+        "static inline int dp_h (int x)\n{\n"
+        "#ifndef DP_NO_SUCH\n  x += 1;\n#else\n  if (x) {\n#endif\n"
+        "  x += 2;\n#ifndef DP_NO_SUCH\n  x += 3;\n#else\n  }\n#endif\n"
+        "  int y = x;\n  return y;\n}\n"
+    ),
+    "a split brace, asked both ways": (
+        "static inline int dp_h (int x)\n{\n"
+        "#if !defined(DP_NO_SUCH)\n  x += 1;\n#else\n  if (x) {\n#endif\n"
+        "  x += 2;\n#ifdef DP_NO_SUCH\n  }\n#endif\n"
+        "  int y = x;\n  return y;\n}\n"
+    ),
+}
+
+
+@needs_clang
+@pytest.mark.parametrize("body", _NOT_OURS.values(), ids=_NOT_OURS)
+def test_what_is_not_ours_is_not_named(tmp_path: Path, body: str) -> None:
+    """Ordinary headers a reader of text could take a name from."""
+    r = _run(_tree(tmp_path, {"a/a.h": _GOOD, "b/b.h": body}))
+    assert r.returncode == 0, r.stdout
+
+
+@needs_clang
+@pytest.mark.parametrize(
+    "body",
+    [
+        "#ifdef __cplusplus\nusing std::x;\n#else\n"
+        "typedef HANDLE bad;\n#endif\n",
+        "#ifdef _WIN32\n#if defined(__cplusplus) || defined(_M_X64)\n"
+        "typedef HANDLE bad;\n#endif\n#endif\n",
+        "#ifndef _WIN32\nint dp_i;\n#endif\n#ifdef _WIN32\n"
+        "typedef HANDLE bad;\n#endif\n",
+        "#if defined(_WIN32) && defined(_M_ARM64)\nint dp_i;\n"
+        "#elif defined(_WIN32)\nint dp_j;\n#else\n#ifdef DP_NO_SUCH\n"
+        "typedef HANDLE bad;\n#endif\n#endif\n",
+    ],
+    ids=["C's else", "C or C++", "asked again", "nested"],
+)
+def test_an_arm_c_can_take_is_read(tmp_path: Path, body: str) -> None:
+    """Leaving C++ out and answering a condition once hide no arm of C's."""
+    if body.startswith("#ifdef __cplusplus"):
+        body = f"#ifdef DP_NO_SUCH_HOST\n{body}#endif\n"
+    r = _run(_tree(tmp_path, {"a/a.h": _GOOD, "b/b.h": body}))
+    assert "type `bad` has no" in r.stdout, r.stdout
 
 
 @needs_clang

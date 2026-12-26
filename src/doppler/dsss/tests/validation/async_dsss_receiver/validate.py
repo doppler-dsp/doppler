@@ -1605,9 +1605,15 @@ def section_object() -> None:
                 "telemetry's `.epoch.n` and `.epoch.t` name each code period "
                 "and where it closed: on the nominal period while it "
                 "searches, on the despreader's own code after; the pair "
-                "comes last in its group; a probe attached changes no symbol",
+                "comes last in its group",
                 "`_test_tlm_epoch_axis`; against the emitter's truth, "
                 "section 2.12",
+            ],
+            [
+                "a probe attached changes no symbol, no flag and no state, "
+                "through a search, a refine, tracking, a coast and a "
+                "release, nor does attaching or detaching in mid-track",
+                "`_test_telemetry_moves_no_output`",
             ],
             [
                 "a new receiver's search asks for four threads "

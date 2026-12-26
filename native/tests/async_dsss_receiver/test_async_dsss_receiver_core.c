@@ -1513,67 +1513,6 @@ _test_telemetry_follows_the_loops (void)
   return 0;
 }
 
-/* A probe observes; it decides nothing (async-dsss-receiver-measurements.md
- * §4.11 (as planned) B). One stream into two receivers, one with every set
- * attached, the other detached, each run from searching (no seed), so the
- * search's sets emit (required: rx.acq.stat), then the refine's
- * (rx.ref_fine.*), then the tracking loops' (the code loop's steer set, the
- * timing loop's filter terms, the symbol metric's EMAs): the symbols they emit
- * and the state they end in are the same bytes. Sabotage: an emit site that
- * writes the loop it reads (the steer set's emit storing its kp * e into
- * last_error, say) -> the symbols or the blob differ. */
-static int
-_test_telemetry_moves_no_output (void)
-{
-  const size_t    sf = 7, spc = 4;
-  const double    fs = 1.0e6 * (double)spc, sym_rate = 35714.29;
-  const double    tsym = fs / sym_rate;
-  const size_t    te = sf * spc, n_sym = 400, pre_silence = te * 5 + 3;
-  const double    cn0 = 70.0;
-  float _Complex *x;
-  size_t          n;
-  double         *data;
-  dp_dsss_capture (CODE7, sf, spc, fs, tsym, 0.0, cn0, n_sym, pre_silence, 7,
-                   &x, &n, &data);
-  dp_async_dsss_receiver_state_t *a
-      = _searching_rx (cn0, sym_rate, 0.0, false);
-  dp_async_dsss_receiver_state_t *b
-      = _searching_rx (cn0, sym_rate, 0.0, false);
-  dp_tlm_t *t = dp_tlm_create (1 << 18);
-  DP_REQUIRE (a != NULL && b != NULL && t != NULL);
-  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (a, t, "rx", 1) == DP_OK);
-  float _Complex *sa, *sb;
-  const size_t    na = _stream (a, x, n, te, &sa);
-  const size_t    nb = _stream (b, x, n, te, &sb);
-  /* Both searched, refined and tracked, and the attach followed every
-     chain rebuild: each stage's sets emitted. */
-  DP_REQUIRE (dp_async_dsss_receiver_get_tracking (a) == 1
-              && dp_async_dsss_receiver_get_tracking (b) == 1);
-  DP_CHECK (a->dll->tlm.steer_ctx == t && b->dll->tlm.steer_ctx == NULL);
-  DP_CHECK (_tlm_emitted (t, "rx.acq.stat") > 0);
-  DP_CHECK (_tlm_emitted (t, "rx.ref_fine.hz") == 1);
-  DP_CHECK (_tlm_emitted (t, "rx.code.steer.e") > 0);
-  DP_CHECK_MSG (na == nb && na > 20 && memcmp (sa, sb, na * sizeof *sa) == 0,
-                "the symbols are the same bytes, probes or none");
-  const size_t   cb = dp_async_dsss_receiver_state_bytes (a);
-  unsigned char *ba = malloc (cb), *bb = malloc (cb);
-  DP_REQUIRE (ba != NULL && bb != NULL
-              && dp_async_dsss_receiver_state_bytes (b) == cb);
-  dp_async_dsss_receiver_get_state (a, ba);
-  dp_async_dsss_receiver_get_state (b, bb);
-  DP_CHECK_MSG (memcmp (ba, bb, cb) == 0, "and so is the state they end in");
-  free (ba);
-  free (bb);
-  free (sa);
-  free (sb);
-  dp_async_dsss_receiver_destroy (a);
-  dp_async_dsss_receiver_destroy (b);
-  dp_tlm_destroy (t);
-  free (x);
-  free (data);
-  return 0;
-}
-
 /* The searching flavor carries a fourth instrumented child, its search
  * engine, which no rebuild touches: attached with the loops, kept by a
  * refused re-attach, and detached with them -- or a searching receiver
@@ -10946,24 +10885,34 @@ _ep_run_free (ep_run_t *r)
   memset (r, 0, sizeof *r);
 }
 
+/* The scene's receiver, the 415.1-B-1 table's, which it leaves in @p a. */
+static dp_async_dsss_receiver_state_t *
+_ep_rx (const uint8_t *code, double fc, double lost_confirm_s, bool reacquire,
+        dp_ccsds_415_rx_t *a)
+{
+  if (dp_ccsds_415_rx (a, DP_CCSDS_415_SF, fc, 0.0, false, DP_CCSDS_415_FS,
+                       NULL)
+      != 0)
+    return NULL;
+  return dp_async_dsss_receiver_create (
+      code, DP_CCSDS_415_SF, a->chip_rate, a->symbol_rate, a->sample_rate,
+      a->m, a->cn0_dbhz, a->pfa, a->pd, a->doppler_uncertainty, a->segments,
+      a->sps, a->differential, a->refine_max_error_db,
+      a->refine_samples_per_symbol, a->refine_design_margin_db,
+      a->refine_n_fft, a->refine_zero_pad, a->refine_sequential,
+      a->refine_max_n_blocks, a->carrier_freq_hz, lost_confirm_s, reacquire,
+      a->code_only_s, a->doppler_rate, true);
+}
+
 static int
 _ep_run (const uint8_t *code, size_t push, ep_run_t *r)
 {
   memset (r, 0, sizeof *r);
-  const double      fc  = DP_CCSDS_415_FC_HI;
-  const double      cn0 = dp_ccsds_415_cn0 (10.0);
-  dp_ccsds_415_rx_t a;
-  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fc, 0.0, false,
-                               DP_CCSDS_415_FS, NULL)
-              == 0);
-  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
-      code, DP_CCSDS_415_SF, a.chip_rate, a.symbol_rate, a.sample_rate, a.m,
-      a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments, a.sps,
-      a.differential, a.refine_max_error_db, a.refine_samples_per_symbol,
-      a.refine_design_margin_db, a.refine_n_fft, a.refine_zero_pad,
-      a.refine_sequential, a.refine_max_n_blocks, a.carrier_freq_hz, 0.0,
-      false, a.code_only_s, a.doppler_rate, true);
-  dp_air_emitter_t e
+  const double                    fc  = DP_CCSDS_415_FC_HI;
+  const double                    cn0 = dp_ccsds_415_cn0 (10.0);
+  dp_ccsds_415_rx_t               a;
+  dp_async_dsss_receiver_state_t *rx = _ep_rx (code, fc, 0.0, false, &a);
+  dp_air_emitter_t                e
       = dp_s415_emitter (code, fc, 1200.0, 0.0, cn0, DP_S415_START_DRAWN, 79u);
   dp_air_t         air;
   dp_awgn_state_t *g = dp_awgn_create (
@@ -11248,6 +11197,198 @@ _test_tlm_epoch_axis (void)
   return 0;
 }
 
+/* A probe observes; it decides nothing. One capture at the 415.1-B-1 point
+ * into three receivers: one with no telemetry, one with every probe attached
+ * from the start, and one attached in mid-track, detached there, and attached
+ * again while it coasts. The emitter comes on in noise, is found by the
+ * search, refined and tracked, leaves for PR_AWAY_S and returns before the
+ * release clock runs out, then leaves for good, so that the receiver releases
+ * and searches again. After every push the symbols and the flags are the same
+ * bytes, and at each change of stage, coast or attachment and at the end so is
+ * the whole state. Both 415 carriers.
+ *
+ * Each stage is required to have been reached, with its own probes emitting,
+ * or the comparison says nothing about it.
+ *
+ * Sabotages, each a probe that writes into the loop it reads, and red here:
+ * the code loop's steer set storing its kp * e into last_error -> the state;
+ * the ".coast" emit adding to the carrier's held frequency -> the state in
+ * the coast; one count of its NCO's phase there -> the symbols; the attach
+ * zeroing the code loop's integrator -> the symbols of the receiver attached
+ * in mid-track, and not those of the one attached from the start. */
+#define PR_TRACK_S 0.30 /* tracked before the first absence */
+#define PR_AWAY_S 0.05
+#define PR_BACK_S 0.10
+#define PR_LOST_S 0.15  /* over PR_AWAY_S, so the first absence is coasted */
+#define PR_AFTER_S 0.05 /* searching again */
+#define PR_PUSH 4096u
+#define PR_N 3
+
+/* Every flag the receiver publishes, in one word. */
+static unsigned
+_pr_flags (const dp_async_dsss_receiver_state_t *rx)
+{
+  const int f[] = { dp_async_dsss_receiver_get_tracking (rx),
+                    dp_async_dsss_receiver_get_refining (rx),
+                    dp_async_dsss_receiver_get_lost (rx),
+                    dp_async_dsss_receiver_get_locked (rx),
+                    dp_async_dsss_receiver_get_symbol_locked (rx),
+                    dp_async_dsss_receiver_get_code_locked (rx),
+                    dp_async_dsss_receiver_get_polarity_known (rx) };
+  unsigned  w   = 0;
+  for (size_t i = 0; i < sizeof f / sizeof f[0]; i++)
+    w |= (unsigned)(f[i] != 0) << i;
+  return w;
+}
+
+static int
+_probes_change_nothing_at (const uint8_t *code, double fc)
+{
+  const double      fs = DP_CCSDS_415_FS, cn0 = dp_ccsds_415_cn0 (10.0);
+  dp_ccsds_415_rx_t a;
+  dp_async_dsss_receiver_state_t *rx[PR_N];
+  dp_tlm_t                       *t[PR_N];
+  float _Complex                 *out[PR_N];
+  for (int k = 0; k < PR_N; k++)
+    {
+      rx[k]  = _ep_rx (code, fc, PR_LOST_S, true, &a);
+      t[k]   = k ? dp_tlm_create (1 << 16) : NULL;
+      out[k] = malloc (PR_PUSH * sizeof *out[k]);
+      DP_REQUIRE (rx[k] && out[k] && (t[k] || !k));
+    }
+  DP_REQUIRE (dp_async_dsss_receiver_set_telemetry (rx[1], t[1], "rx", 1)
+              == DP_OK);
+  dp_air_emitter_t e
+      = dp_s415_emitter (code, fc, 1200.0, 0.0, cn0, DP_S415_START_DRAWN, 79u);
+  dp_air_t         air;
+  dp_awgn_state_t *g = dp_awgn_create (
+      4102u,
+      dp_awgn_amplitude_for_snr ((float)(cn0 - 10.0 * log10 (fs)), 1.0f));
+  float _Complex *x   = malloc (PR_PUSH * sizeof *x);
+  float _Complex *z   = malloc (PR_PUSH * sizeof *z);
+  dp_tlm_rec_t   *rec = malloc ((1u << 16) * sizeof *rec);
+  DP_REQUIRE (g && x && z && rec
+              && dp_air_init (&air, &e, 1, fs, NAN, 0u, PR_PUSH));
+
+  const uint64_t on = (uint64_t)(EP_ALONE_S * fs);
+  uint64_t       at = 0, cut = UINT64_MAX, back = UINT64_MAX, off = UINT64_MAX;
+  uint64_t       end    = UINT64_MAX;
+  size_t         n_syms = 0, n_blobs = 0;
+  int            step = 0, was = rx[0]->state, refined = 0;
+  int            coasting = 0, coasted = 0;
+  while (at < end && at < (uint64_t)(3.0 * fs))
+    {
+      /* The third receiver's attachments, each between two calls. */
+      int turned = 0;
+      if (cut != UINT64_MAX)
+        {
+          const double   tr     = PR_TRACK_S * fs;
+          const uint64_t on_at  = cut - (uint64_t)(tr * 2.0 / 3.0);
+          const uint64_t off_at = cut - (uint64_t)(tr / 3.0);
+          if ((step == 0 && at >= on_at) || (step == 1 && at >= off_at)
+              || (step == 2 && coasting))
+            {
+              DP_REQUIRE_MSG (rx[2]->state == DP_ASYNC_DSSS_RX_TRACKING,
+                              "attached and detached in mid-track");
+              dp_tlm_t *to = step == 1 ? NULL : t[2];
+              DP_REQUIRE (
+                  dp_async_dsss_receiver_set_telemetry (rx[2], to, "rx", 1)
+                  == DP_OK);
+              step++;
+              turned = 1;
+            }
+        }
+      DP_REQUIRE (dp_air_next (&air, x, PR_PUSH));
+      dp_awgn_generate (g, PR_PUSH, z, PR_PUSH);
+      for (size_t i = 0; i < PR_PUSH; i++)
+        if (at + i >= on && at + i < off && !(at + i >= cut && at + i < back))
+          z[i] += x[i];
+      size_t    n[PR_N];
+      const int coast_was = coasting;
+      for (int k = 0; k < PR_N; k++)
+        {
+          if (t[k])
+            dp_tlm_set_now (t[k], at);
+          n[k] = dp_async_dsss_receiver_steps (rx[k], z, PR_PUSH, out[k],
+                                               PR_PUSH);
+          /* Drained, so every emit writes a record. */
+          const size_t got
+              = t[k] ? dp_tlm_read (t[k], 1u << 16, rec, 1u << 16) : 0;
+          const int id = k == 1 ? dp_tlm_probe_id (t[k], "rx.coast") : -1;
+          for (size_t j = 0; id >= 0 && j < got; j++)
+            if ((int)rec[j].probe == id)
+              coasting = rec[j].value != 0.0f;
+        }
+      at += PR_PUSH;
+      n_syms += n[0];
+      const int now = rx[0]->state;
+      refined |= now == DP_ASYNC_DSSS_RX_REFINING;
+      coasted |= coasting;
+      const int look = turned || now != was || coasting != coast_was;
+      for (int k = 1; k < PR_N; k++)
+        {
+          DP_REQUIRE_MSG (n[k] == n[0]
+                              && memcmp (out[k], out[0], n[0] * sizeof *out[0])
+                                     == 0,
+                          k == 1 ? "every probe attached: the same symbols"
+                                 : "attached in mid-track: the same symbols");
+          DP_REQUIRE_MSG (_pr_flags (rx[k]) == _pr_flags (rx[0]),
+                          "the same flags");
+          if (look)
+            DP_REQUIRE (_same_blob (rx[k], rx[0], "the same state") == 0);
+        }
+      n_blobs += (size_t)look;
+      if (cut == UINT64_MAX && now == DP_ASYNC_DSSS_RX_TRACKING)
+        {
+          cut  = at + (uint64_t)(PR_TRACK_S * fs);
+          back = cut + (uint64_t)(PR_AWAY_S * fs);
+          off  = back + (uint64_t)(PR_BACK_S * fs);
+        }
+      else if (cut != UINT64_MAX && at < off)
+        DP_REQUIRE_MSG (now == DP_ASYNC_DSSS_RX_TRACKING,
+                        "the first absence is coasted, not released");
+      if (at > off && end == UINT64_MAX && was == DP_ASYNC_DSSS_RX_TRACKING
+          && now == DP_ASYNC_DSSS_RX_SEARCHING)
+        end = at + (uint64_t)(PR_AFTER_S * fs);
+      was = now;
+    }
+  printf ("  probes change nothing, %.1f GHz: %zu symbols, %zu whole states, "
+          "%.2f s\n",
+          fc / 1e9, n_syms, n_blobs, (double)at / fs);
+  DP_CHECK_MSG (end != UINT64_MAX && at >= end, "released, and searching");
+  DP_CHECK (refined && coasted && step == 3 && n_syms > 500);
+  /* Each stage's sets emitted: the search, the refine, the loops. */
+  DP_CHECK (_tlm_emitted (t[1], "rx.acq.stat") > 0);
+  DP_CHECK (_tlm_emitted (t[1], "rx.ref_fine.hz") >= 1);
+  DP_CHECK (_tlm_emitted (t[1], "rx.code.steer.e") > 0);
+  DP_CHECK (_tlm_emitted (t[2], "rx.code.steer.e") > 0);
+  DP_CHECK (dp_tlm_dropped (t[1]) == 0 && dp_tlm_dropped (t[2]) == 0);
+  for (int k = 1; k < PR_N; k++)
+    DP_CHECK (_same_blob (rx[k], rx[0], "the same state at the end") == 0);
+  for (int k = 0; k < PR_N; k++)
+    {
+      dp_async_dsss_receiver_destroy (rx[k]);
+      dp_tlm_destroy (t[k]);
+      free (out[k]);
+    }
+  dp_awgn_destroy (g);
+  dp_air_free (&air);
+  free (rec);
+  free (x);
+  free (z);
+  return 0;
+}
+
+static int
+_test_telemetry_moves_no_output (void)
+{
+  uint8_t code[1023];
+  dp_dsss_gold_1023 (code);
+  DP_CHECK (_probes_change_nothing_at (code, DP_CCSDS_415_FC_LO) == 0);
+  DP_CHECK (_probes_change_nothing_at (code, DP_CCSDS_415_FC_HI) == 0);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -11276,7 +11417,6 @@ main (void)
   (void)_test_awgn_esn0_floor ();
   (void)_test_accessor_coverage ();
   (void)_test_telemetry_follows_the_loops ();
-  (void)_test_telemetry_moves_no_output ();
   (void)_test_telemetry_reaches_the_search ();
   (void)_test_seed_on_searching_flavor ();
   (void)_test_lost_after_switch_off ();
@@ -11308,6 +11448,7 @@ main (void)
   DP_CHECK (_test_sym_t_on_the_truth () == 0);
   DP_CHECK (_test_sym_t_changes_nothing () == 0);
   DP_CHECK (_test_tlm_epoch_axis () == 0);
+  DP_CHECK (_test_telemetry_moves_no_output () == 0);
   (void)_test_reacquire_clock_restarts_on_lock ();
   (void)_test_configure_chain_raw_keeps_the_carrier ();
   (void)_test_configure_chain_raw_keeps_the_phase ();

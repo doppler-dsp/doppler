@@ -107,7 +107,6 @@
 * **DP\_ASYNC\_DSSS\_RX\_CAR\_LOOP\_DELAY** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **DP\_ASYNC\_DSSS\_RX\_CODE\_LOCK\_MISS** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **DP\_ASYNC\_DSSS\_RX\_CODE\_LOCK\_PFA** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
-* **DP\_ASYNC\_DSSS\_RX\_DEMOD\_BN\_CARRIER** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **DP\_ASYNC\_DSSS\_RX\_DEMOD\_BN\_TIMING** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **DP\_ASYNC\_DSSS\_RX\_DEMOD\_LOCK\_THRESH** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **DP\_ASYNC\_DSSS\_RX\_DEMOD\_LOSS\_DB** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))

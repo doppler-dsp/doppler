@@ -439,7 +439,7 @@ Only `code`/`chip_rate`/`symbol_rate` describe the signal itself — everything 
 
 **Returns:**
 
-A new receiver in the searching state, owned by the caller (free with [**dp\_dsss\_receiver\_destroy()**](dsss__receiver__core_8h.md#function-dp_dsss_receiver_destroy)); NULL when `code` is NULL, a parameter is outside its domain (`m` not 2/4/8, `sample_rate` not a whole number of samples a chip of at least one, `sps` &lt; 2, a non-positive or non-finite rate, a symbol rate above the chip rate, a code/segments pair the Dll refuses), or the embedded search refuses its own parameters (`pfa`, `pd`, `cn0_dbhz`, ...). An allocation failure aborts the process rather than returning NULL. 
+A new receiver in the searching state, owned by the caller (free with [**dp\_dsss\_receiver\_destroy()**](dsss__receiver__core_8h.md#function-dp_dsss_receiver_destroy)); NULL when `code` is NULL, a parameter is outside its domain (`m` not 2, `sample_rate` not a whole number of samples a chip of at least one, `sps` &lt; 2, a non-positive or non-finite rate, a symbol rate above the chip rate, a code/segments pair the Dll refuses), or the embedded search refuses its own parameters (`pfa`, `pd`, `cn0_dbhz`, ...). An allocation failure aborts the process rather than returning NULL. 
 ```C++
 >>> import numpy as np
 >>> from doppler.dsss import DsssReceiver

@@ -1751,7 +1751,7 @@ The two AGC probes are NOT at the symbol rate the other thirteen are. That AGC s
 Instrumenting it matters because it is FIRST in the chain, and a level error is the one kind no downstream loop can correct for itself: a TED normalises by its own construct-time slope, so it reads a level error as a loop-gain error (A^2 Gardner, A DTTL) with no other reference to catch it. This receiver also makes the AGC the slowest of its three loops by construction  [**dp\_mpsk\_rx\_agc\_bn()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_agc_bn) derives its bandwidth as a fraction of the slowest loop it feeds, and bn\_agc\_ratio is validated to (0, 1)  but that is a choice of THIS composition, and slowest does not by itself mean longest: settling is set by the bandwidth AND by how far the level starts from the reference, which is unknown at construction. Which is exactly why it has to be measured rather than inferred; the zero-referenced "&lt;prefix&gt;.agc.level\_db" is what makes that possible.
 
 
-With `agc` = 0 at construction there is no AGC to attach and the two probes are simply absent (fourteen, not sixteen); this still returns DP\_OK.
+With `agc` = 0 at construction there is no AGC to attach and the two probes are simply absent; this still returns DP\_OK. With `bn_carrier` 0 the carrier loop is off and has no frequency to report, so ".car.freq" and ".car.nco" are absent; ".car.e" and ".car.locked" still measure the symbols' phase.
 
 
 Setup path, never hot; the context is borrowed and must outlive the attachment (SPSC rules in [**dp\_tlm/dp\_tlm\_core.h**](dp__tlm__core_8h.md)). 

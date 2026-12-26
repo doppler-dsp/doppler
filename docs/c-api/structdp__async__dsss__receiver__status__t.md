@@ -102,7 +102,7 @@ _One consistent picture of what the receiver is doing, by value._ [More...](#det
 ## Detailed Description
 
 
-The status record of docs/design/async-dsss-receiver.md §11.3: a holder  the controller of docs/design/async-dsss-receiver.md §8  reads it on demand, because the exclusions it hands the other receivers are keyed on this receiver's CURRENT code phase, not on its seed, and gets every field from one call between `steps()` calls, rather than assembling a picture from the one-at-a-time getters. It is a read of live state, not `get_state()`: the bytes triplet resumes the receiver elsewhere, this describes it here. Its `doppler_hz` is the live carrier (loop 1 plus loop 2), where get\_doppler\_hz() reports the estimate the chain was built from. No timestamp: the counters are in input samples, and the holder, which owns the sample clock, stamps them (docs/design/async-dsss-receiver.md §11.3). 
+The status record of docs/design/async-dsss-receiver.md §11.3: a holder  the controller of docs/design/async-dsss-receiver.md §8  reads it on demand, because the exclusions it hands the other receivers are keyed on this receiver's CURRENT code phase, not on its seed, and gets every field from one call between `steps()` calls, rather than assembling a picture from the one-at-a-time getters. It is a read of live state, not `get_state()`: the bytes triplet resumes the receiver elsewhere, this describes it here. Its `doppler_hz` is the live carrier (the carrier loop's), where get\_doppler\_hz() reports the estimate the chain was built from. No timestamp: the counters are in input samples, and the holder, which owns the sample clock, stamps them (docs/design/async-dsss-receiver.md §11.3). 
 
 
     
@@ -172,7 +172,7 @@ int dp_async_dsss_receiver_status_t::carrier_locked;
 
 
 
-The pre-despread carrier loop's lock detector (loop 1, the NDA tracker), [**dp\_carrier\_nda\_get\_locked()**](carrier__nda__core_8h.md#function-dp_carrier_nda_get_locked). 0 in a coast, where it gets no new look. 
+The pre-despread carrier loop's lock detector (the NDA tracker), [**dp\_carrier\_nda\_get\_locked()**](carrier__nda__core_8h.md#function-dp_carrier_nda_get_locked). 0 in a coast, where it gets no new look. 
  
 
 
@@ -262,7 +262,7 @@ int dp_async_dsss_receiver_status_t::demod_carrier_locked;
 
 
 
-The demodulator's (loop 2's) carrier lock detector, [**dp\_mpsk\_receiver\_get\_locked()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_locked); 0 with no demodulator built. 
+The demodulator's carrier lock detector: the symbol lock by another name, its own carrier loop being off, [**dp\_mpsk\_receiver\_get\_locked()**](mpsk__receiver__core_8h.md#function-dp_mpsk_receiver_get_locked); 0 with no demodulator built. 
  
 
 
@@ -280,7 +280,7 @@ double dp_async_dsss_receiver_status_t::doppler_hz;
 
 
 
-Where the emitter is NOW: the whole carrier estimate, Hz  loop 1's plus what loop 2 has taken up beyond it (the seed while refining, 0 while searching, frozen where it was when lost). Only as good as `locked`: with the carrier unlocked, loop 1 free-runs and this wanders. 
+Where the emitter is NOW: the carrier loop's estimate, Hz (the seed while refining, 0 while searching, frozen where it was when lost). Only as good as `locked`: with the carrier unlocked, the loop free-runs and this wanders. 
 
 
         

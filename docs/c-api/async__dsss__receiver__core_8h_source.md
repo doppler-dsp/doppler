@@ -110,15 +110,14 @@ extern "C"
 #define DP_ASYNC_DSSS_RX_DLL_ZETA 0.707
 #define DP_ASYNC_DSSS_RX_REFINE_DLL_SPACING 0.5
   /* The demodulator, MpskReceiver, as the track chain builds it: its
-   * carrier loop's bn (symbol-rate normalised) and damping, its timing
-   * loop's bn (see the build site in async_dsss_receiver_core.c), its lock
-   * threshold, and MpskReceiver's
+   * carrier loop off (bn 0: the pre-despread loop is the one carrier
+   * tracker), its loops' damping, its timing loop's bn (see the build site
+   * in async_dsss_receiver_core.c), its lock threshold, and MpskReceiver's
    * default RRC arguments, which the integrate-and-dump pulse does not
    * read. Named once so a harness that builds the same demodulator alone
    * (native/validation/async_dsss_receiver_loss.c) cannot drift from it. */
 #define DP_ASYNC_DSSS_RX_DEMOD_RRC_BETA 0.35
 #define DP_ASYNC_DSSS_RX_DEMOD_RRC_SPAN 8
-#define DP_ASYNC_DSSS_RX_DEMOD_BN_CARRIER 0.01
 #define DP_ASYNC_DSSS_RX_DEMOD_ZETA 0.707
 #define DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING 0.005
 #define DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH 0.3
@@ -578,10 +577,6 @@ typedef struct
       const dp_async_dsss_receiver_state_t *state);
   double dp_async_dsss_receiver_get_lock (
       const dp_async_dsss_receiver_state_t *state);
-  double dp_async_dsss_receiver_get_norm_freq (
-      const dp_async_dsss_receiver_state_t *state);
-  double dp_async_dsss_receiver_get_nco_freq (
-      const dp_async_dsss_receiver_state_t *state);
   int dp_async_dsss_receiver_get_locked (
       const dp_async_dsss_receiver_state_t *state);
   int dp_async_dsss_receiver_get_symbol_locked (
@@ -672,7 +667,7 @@ typedef struct
   } dp_async_dsss_receiver_extra_t;
 
 #define DP_ASYNC_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('A', 'D', 'R', 'X')
-#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 36u /* v36: the carrier's hold point is the carrier's own (#4098); v35: the timing rate's hold is the timing loop's own (#4098); v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
+#define DP_ASYNC_DSSS_RECEIVER_STATE_VERSION 37u /* v37: the demodulator's carrier loop is off (#982), so an older blob, whose demodulator brings its loop back, is refused; v36: the carrier's hold point is the carrier's own (#4098); v35: the timing rate's hold is the timing loop's own (#4098); v34: v31's count is gone (#4090); v33: the timing rate's hold, and the symbol lock's sums are the demodulator's (#4040); v32: LockDet's stated rates (#4046); v31: the code periods run since the hand-over or the last hold (#4055); v28: the refine's carrier wipe-off is an LO ('LO' child for refine_lo), its Costas loop gone, and with the fine estimate its clock is packed and refine_rc and ca are not children (#4006); v27: the demodulator's timing loop reads one rail (#3132), so an older loop's state is refused here, before any child; v26: the demodulator's timing loop is DTTL, its detector packed as a reject key; v25: the code-only reference's window, ring, phase and polarity (configure_reference); v24: the held symbols' store (#2469); v23: the fine hand-over's buffer and count (ho_src 3); v22: the pre-despread carrier loop is carrier_nda ('CNDA' children for car and car_held); v21: the squared-stream refine estimator reverted, its fields gone (79fa50cfe); v20: no threads, the search's own blob carries set_threads()'s request (#3055); v19: the squared-stream refine estimator (§4.7); v18: the exclusions' and picks' samples; v17: the refine hand-over's ring (#2974); v16: the search child is the correlator's search flavor ('CORL', #2752 3.4b); v15: pooled, search-only picks; v14: the search resampler and its origin; v13: rank, exclusions; v12: samples_in, the dwell alignment, threads; v11: no cell mode; v10: the dll children grew (output level, #2495); v9: refine_min_blocks; v8: refused_hits; v7: no hand-off flavor; v6: the cell pull-in */
 
   size_t dp_async_dsss_receiver_state_bytes (
       const dp_async_dsss_receiver_state_t *state);

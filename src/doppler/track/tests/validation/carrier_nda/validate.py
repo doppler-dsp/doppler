@@ -701,8 +701,8 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         "C27",
         "at order 3 a coast goes on along the marked ramp, one `hold()` or "
         "`update()` a period, and a second coast in the same dropout is the "
-        "first one continued",
-        "C §23c + §2.15",
+        "first one continued, with a `hold_here()` or without",
+        "C §23c, §23f + §2.15",
     ),
     (
         "C28",
@@ -715,6 +715,13 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         "the third order has a lower gain edge, which a detector gain far "
         "under 1 crosses",
         f"§2.14 — measured, see {R.ref('slope_under_the_floor')}",
+    ),
+    (
+        "C30",
+        "on a steep ramp a third-order loop has to be given the rate: at the "
+        "CCSDS 415.1 point within 10 % or 100 Hz/s is enough, and with none "
+        "it does not pull in",
+        "§2.15, and C §23f for a rate that is not finite",
     ),
 ]
 
@@ -2081,6 +2088,36 @@ def third_order(d: Data) -> None:
         "flag rises on noise in the middle and the loop runs as long again."
     )
     R.md()
+    R.md(
+        "**Above, and in §2.14's ramps, an order-3 loop is given the ramp's "
+        "exact rate before it starts.** The same fade against what it is "
+        "given:"
+    )
+    R.md()
+    R.table(
+        [
+            "rate, Hz/s",
+            "rate, `bn`^2 cycles an update squared",
+            "rate given",
+            "lost",
+            "error at the return, Hz: median",
+        ],
+        [
+            [
+                f"{r['rate_hz_s']:.1f}",
+                f"{r['rate_bn2']:.2f}",
+                r["told"],
+                f"{r['lost']:.0f} of {r['draws']:.0f}",
+                f"{r['err50_hz']:.2f}",
+            ]
+            for r in b["told"]
+        ],
+    )
+    R.md(
+        "The loop finds the slow ramp from nothing and never the fast one. A "
+        "receiver takes the rate from its acquisition."
+    )
+    R.md()
 
     R.md("### 2.16 Coming back")
     R.md()
@@ -2815,9 +2852,20 @@ def limits(d: Data) -> None:
     R.limit(
         one["lost"] == two["lost"] == 0 and gone["lost"] == gone["draws"],
         f"half a second without a signal at {one['rate_hz_s']:.0f} Hz/s "
-        f"loses {one['lost']:.0f} of {one['draws']:.0f} at order 3, "
-        f"{two['lost']:.0f} with the coast broken in two, and all "
+        f"loses {one['lost']:.0f} of {one['draws']:.0f} at order 3 given "
+        f"the rate, {two['lost']:.0f} with the coast broken in two, and all "
         f"{gone['draws']:.0f} at order 2",
+    )
+    steep = [r for r in d.fade["told"] if r["rate_hz_s"] > 1000]
+    slow = [r for r in d.fade["told"] if r["rate_hz_s"] < 1000]
+    none = next(r for r in steep if r["told"] == "nothing")
+    R.limit(
+        all(r["lost"] == 0 for r in slow)
+        and all(r["lost"] == 0 for r in steep if r is not none)
+        and none["lost"] == none["draws"],
+        f"order 3 through that fade needs its rate to 10 % or 100 Hz/s, and "
+        f"loses all {none['draws']:.0f} given none; at "
+        f"{slow[0]['rate_hz_s']:.0f} Hz/s it needs none",
     )
     p30, p50, m50 = _pullin(d, 30.0), _pullin(d, 50.0), _pullin(d, -50.0)
     R.limit(

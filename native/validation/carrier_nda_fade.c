@@ -9,15 +9,16 @@
  *           the gain under which the third-order loop is unstable
  *   ramp    the steady phase error and the slips on the steepest pass
  *   fade    a signal that weakens or stops, at both orders
+ *   told    a fade against how wrong the rate the loop was given is
  *   start   (section 4) what the averaged rate should start from
  *   rate    the rate's error a coast hands to the return
  *   pullin  (section 6) a coast that ends some hertz off, on a rate that is
  *           off too: the share that comes back, and the time it takes
  *
- * `slope`, `ramp`, `fade` and pullin's `shipped` run CarrierNda itself. The
- * alternatives `start` and `pullin` compare it with are not in the library: a
- * StateFilter closes those loops here, and CarrierNda, at a bandwidth of 0,
- * is the detector and the lock.
+ * `slope`, `ramp`, `fade`, `told` and pullin's `shipped` run CarrierNda
+ * itself. The alternatives `start` and `pullin` compare it with are not in the
+ * library: a StateFilter closes those loops here, and CarrierNda, at a
+ * bandwidth of 0, is the detector and the lock.
  *
  * The operating point is the CCSDS 415.1 one, and the loop's bandwidth, the
  * lock's length and its counts are the receiver's own rules. The Doppler rates
@@ -746,19 +747,22 @@ static const char *const FD_NAME[FD_N] = { "run", "coast", "broken" };
 
 /** One fade of the shipped loop: 2 s on the ramp, then @p loss_db down for
  *  @p fade_s, then BACK_S watched. The flags fall flag_delay() after the
- *  signal does and rise as long after it is back. Returns whether the loop is
+ *  signal does and rise as long after it is back. At order 3 the loop is given
+ *  the rate @p told_hz_s before it starts. Returns whether the loop is
  *  off the carrier at the end; the frequency error when the signal returns,
  *  Hz, in @p err, and the coasts in @p coasts. */
 static int
 fade_run (const point_t *p, int order, int how, double loss_db, double fade_s,
-          double r_hz_s, uint64_t seed, double *err, int *coasts)
+          double r_hz_s, double told_hz_s, uint64_t seed, double *err,
+          int *coasts)
 {
   const double u = p->up_s;
   loop_t       l;
   ship_init (&l, p, order, seed);
   l.r = r_hz_s / (u * u);
   if (order == 3)
-    DP_CHECK (dp_carrier_nda_set_norm_rate (&l.det, l.r) == DP_OK);
+    DP_CHECK (dp_carrier_nda_set_norm_rate (&l.det, told_hz_s / (u * u))
+              == DP_OK);
   const double a    = isinf (loss_db) ? 0.0 : pow (10.0, -loss_db / 20.0);
   const long   on   = lround (2.0 * u);
   const long   dly  = flag_delay (p);
@@ -793,11 +797,11 @@ fade_run (const point_t *p, int order, int how, double loss_db, double fade_s,
  *  frequency error, Hz, off the sorted @p v. */
 static int
 fade_cell (const point_t *p, int order, int how, double loss_db, double fade_s,
-           double r, double *v, int trials, int *coasts)
+           double r, double told, double *v, int trials, int *coasts)
 {
   int lost = 0;
   for (int t = 0; t < trials; t++)
-    lost += fade_run (p, order, how, loss_db, fade_s, r,
+    lost += fade_run (p, order, how, loss_db, fade_s, r, told,
                       0x4145u + 7919u * (uint64_t)t, &v[t], coasts);
   qsort (v, (size_t)trials, sizeof *v, cmp_d);
   return lost;
@@ -828,7 +832,7 @@ sweep_fade (int trials, int quick)
                   double       lo, hi;
                   const double rate = r ? p.raw : p.steered;
                   const int    lost = fade_cell (&p, order, how, db[d], T[f],
-                                                 rate, v, trials, &k);
+                                                 rate, rate, v, trials, &k);
                   dp_wilson (lost, trials, &lo, &hi);
                   printf ("%.1f,%d,%.1f,%.0f,%.1f,%s,%d,%d,%d,%.2f,%.2f,%.2f,"
                           "%.2f\n",
@@ -836,6 +840,63 @@ sweep_fade (int trials, int quick)
                           T[f], FD_NAME[how], k, trials, lost, 100.0 * lo,
                           100.0 * hi, v[trials / 2], v[(int)(0.95 * trials)]);
                 }
+    }
+  free (v);
+}
+
+/** What the loop is told of the rate @p r, Hz/s. */
+enum
+{
+  TD_EXACT,
+  TD_LOW,  /* 10 % under */
+  TD_HIGH, /* 10 % over */
+  TD_LESS, /* 100 Hz/s under */
+  TD_MORE, /* 100 Hz/s over */
+  TD_NONE, /* nothing: 0 */
+  TD_N
+};
+static const char *const TD_NAME[TD_N]
+    = { "exact",          "10% under",     "10% over",
+        "100 Hz/s under", "100 Hz/s over", "nothing" };
+
+static double
+told_rate (int td, double r)
+{
+  return td == TD_EXACT  ? r
+         : td == TD_LOW  ? 0.9 * r
+         : td == TD_HIGH ? 1.1 * r
+         : td == TD_LESS ? r - 100.0
+         : td == TD_MORE ? r + 100.0
+                         : 0.0;
+}
+
+static void
+sweep_told (int trials, int quick)
+{
+  double *v = dp_xmalloc ((size_t)trials * sizeof *v);
+  dp_say ("told: order 3, coasted through 0.5 s with no signal, against the "
+          "rate it was given 2 s before the fade; rate_bn2 is the ramp in "
+          "bn^2 cycles an update squared\n");
+  printf ("# told\nfc_ghz,rate_hz_s,rate_bn2,told,draws,lost,lost_lo_pct,"
+          "lost_hi_pct,err50_hz,err95_hz\n");
+  for (int c = quick; c < 2; c++)
+    {
+      const double  fc = c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO;
+      const point_t p  = point (fc);
+      for (int r = 0; r < 2; r++)
+        for (int td = 0; td < TD_N; td++)
+          {
+            int          k = 0;
+            double       lo, hi;
+            const double rate = r ? p.raw : p.steered;
+            const int lost = fade_cell (&p, 3, FD_COAST, INFINITY, 0.5, rate,
+                                        told_rate (td, rate), v, trials, &k);
+            dp_wilson (lost, trials, &lo, &hi);
+            printf ("%.1f,%.1f,%.3f,%s,%d,%d,%.2f,%.2f,%.2f,%.2f\n", fc / 1e9,
+                    rate, rate / (p.up_s * p.up_s * p.bn * p.bn), TD_NAME[td],
+                    trials, lost, 100.0 * lo, 100.0 * hi, v[trials / 2],
+                    v[(int)(0.95 * trials)]);
+          }
     }
   free (v);
 }
@@ -854,18 +915,29 @@ check_shipped (void)
 
   /* the steepest pass, gone for half a second: order 2 is the failing case */
   const int two
-      = fade_cell (&p, 2, FD_COAST, INFINITY, 0.5, p.raw, v, FEW, &k2);
+      = fade_cell (&p, 2, FD_COAST, INFINITY, 0.5, p.raw, 0.0, v, FEW, &k2);
   const int three
-      = fade_cell (&p, 3, FD_COAST, INFINITY, 0.5, p.raw, v, FEW, &k3);
+      = fade_cell (&p, 3, FD_COAST, INFINITY, 0.5, p.raw, p.raw, v, FEW, &k3);
   int       kb = 0;
   const int again
-      = fade_cell (&p, 3, FD_BROKEN, INFINITY, 0.5, p.raw, v, FEW, &kb);
+      = fade_cell (&p, 3, FD_BROKEN, INFINITY, 0.5, p.raw, p.raw, v, FEW, &kb);
   dp_say ("fade, %.0f Hz/s, 0.5 s: lost %d of %d at order 2, %d at order 3, "
           "%d with the coast broken\n",
           p.raw, two, FEW, three, again);
   DP_CHECK (two == FEW);
   DP_CHECK (three == 0 && k3 == 1);
   DP_CHECK (again == 0 && kb == 2);
+
+  /* told the rate roughly it holds; told nothing it never had the carrier */
+  for (int td = 0; td < TD_N; td++)
+    {
+      int       k    = 0;
+      const int lost = fade_cell (&p, 3, FD_COAST, INFINITY, 0.5, p.raw,
+                                  told_rate (td, p.raw), v, FEW, &k);
+      dp_say ("told %s of %.0f Hz/s: lost %d of %d\n", TD_NAME[td], p.raw,
+              lost, FEW);
+      DP_CHECK (lost == (td == TD_NONE ? FEW : 0));
+    }
 
   /* the delay those fades use is what the loop's own lock takes to fall */
   long slowest = 0;
@@ -986,6 +1058,7 @@ main (int argc, char **argv)
           sweep_need (20000, 1);
           sweep_ramp (4, 1);
           sweep_fade (50, 1);
+          sweep_told (50, 1);
           sweep_pullin (50, 1);
           DP_TEST_EMIT_END ("carrier_nda_fade");
         }
@@ -1002,6 +1075,8 @@ main (int argc, char **argv)
     sweep_ramp (trials / 10 + 1, 0);
   if (!*what || strcmp (what, "fade") == 0)
     sweep_fade (trials, 0);
+  if (!*what || strcmp (what, "told") == 0)
+    sweep_told (trials, 0);
   if (!*what || strcmp (what, "start") == 0)
     sweep_start (trials);
   if (!*what || strcmp (what, "rate") == 0)

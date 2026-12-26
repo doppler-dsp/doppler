@@ -394,7 +394,8 @@ dp_carrier_nda_loop_error (double pe)
     uint32_t blk_len; /**< block lock: updates a block (0 = the EMA).     */
     uint32_t blk_n;   /**< updates in the current block.                  */
     uint32_t held_blk_n; /**< the hold point: blk_n.                      */
-    uint32_t held;    /**< 1 once dp_carrier_nda_hold_here() marked one.  */
+    uint32_t held;    /**< 1 once dp_carrier_nda_hold_here() marked one, 2
+                           for a third-order coast's own, else 0.        */
     uint32_t coast;   /**< 1 while the loop is held. (Six 32-bit fields
                            fill three words, so a whole-struct blob has no
                            padding between them.)                       */
@@ -1172,6 +1173,7 @@ dp_carrier_nda_loop_error (double pe)
    *
    * At order 3 the mark is a frequency and a rate, and it moves on by that
    * rate every period, so a coast goes back to where the marked ramp is now.
+   * Writing `norm_rate` is a new mark too, at the present frequency.
    *
    * @param state  Must be non-NULL.
    * @code
@@ -1204,7 +1206,9 @@ dp_carrier_nda_loop_error (double pe)
    * dp_carrier_nda_hold() or dp_carrier_nda_update() a period. When the coast
    * ends the loop pulls in with that rate held, until lock is declared or for
    * DP_CARRIER_NDA_BACK_BN `/ bn` updates. A second coast in the same dropout
-   * is the first one continued: what the loop did in between is dropped.
+   * is the first one continued: what the loop did in between is dropped. That
+   * holds without a hold_here() too: a coast then marks where it starts, and
+   * the mark lasts until the loop is back, by lock or by that many updates.
    *
    * Setting the value it already has changes nothing.
    *
@@ -1245,10 +1249,14 @@ dp_carrier_nda_loop_error (double pe)
    *
    * Order 3 is unstable when the detector's gain is under about a quarter of
    * its nominal one, and nothing refuses that. At `m` of 4 and 8 noise alone
-   * lowers it so far: the arm sum's SNR has to be above 4.6 dB at 4 and
-   * 10.7 dB at 8, which at the CCSDS 415.1 point is an Es/N0 of 5.8 and
+   * lowers it so far: the arm sum's SNR has to be above 4.5 dB at 4 and
+   * 10.6 dB at 8, which at the CCSDS 415.1 point is an Es/N0 of 5.8 and
    * 11.9 dB. At `m` of 2 with a known SNR it is stable at that point's 4 dB,
    * with 10 dB to spare. `carrier_nda_fade.c need` prints the three.
+   *
+   * The rate starts at 0, and on a steep ramp the loop does not find it by
+   * itself: give it with dp_carrier_nda_set_norm_rate(), which has the
+   * figures.
    *
    * @param state  Must be non-NULL.
    * @param order  2 or 3.
@@ -1284,12 +1292,20 @@ dp_carrier_nda_loop_error (double pe)
    * @brief Give a third-order loop the rate its carrier moves at.
    *
    * It is the rate a coast runs on until the loop has found one of its own,
-   * and the average behind that starts over. The frequency is kept.
+   * and the average behind that starts over. The frequency is kept, and it is
+   * the hold point from here on, with this rate.
+   *
+   * **On a steep ramp the loop has to be told.** With no rate given it finds
+   * a slow one by itself and never a fast one. At the CCSDS 415.1 point it
+   * pulls in on 29 Hz/s, which is 0.03 `bn`^2 cycles an update squared, and
+   * not on the 1,334 and 1,697 Hz/s of an overhead pass, 1.4 and 1.9 `bn`^2. There, a
+   * rate within 10 % is enough, and so is one within 100 Hz/s:
+   * `carrier_nda_fade.c told` prints the losses.
    *
    * @param state  Must be non-NULL.
    * @param val    Cycles per sample per sample: `R / fs^2` for R Hz/s.
    * @return DP_OK, or DP_ERR_INVALID (nothing changes) at order 2, which has
-   *         no rate.
+   *         no rate, or for a rate that is not finite.
    */
   int dp_carrier_nda_set_norm_rate (dp_carrier_nda_state_t *state, double val);
 
@@ -1469,8 +1485,9 @@ dp_carrier_nda_loop_error (double pe)
    * integrated correction (integrator only, smoothed), spread over the
    * update period.
    *
-   * Under a frequency ramp it lags the true carrier by the Type-II ramp
-   * error; see dp_carrier_nda_get_nco_freq() for the full command.
+   * Under a frequency ramp a second-order loop's lags the true carrier by the
+   * Type-II ramp error, and a third-order one's does not; see
+   * dp_carrier_nda_get_nco_freq() for the full command.
    *
    * @param state  Must be non-NULL.
    * @return Frequency in cycles/sample; the seed frequency until the loop
@@ -1491,7 +1508,8 @@ dp_carrier_nda_loop_error (double pe)
    * Not a gentle nudge: it resets the loop filter, re-initializes the NCO
    * (phase included) at @p val, clears the moving-average arm, the lock
    * EMA and the lock decision, and makes @p val the frequency a later
-   * dp_carrier_nda_reset() returns to.
+   * dp_carrier_nda_reset() returns to. At order 3 it also puts the rate back
+   * to 0, so write the frequency first and `norm_rate` after it.
    *
    * @param state  Must be non-NULL.
    * @param val    New carrier centre frequency, cycles/sample.

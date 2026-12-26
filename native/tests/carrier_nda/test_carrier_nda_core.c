@@ -1414,6 +1414,168 @@ test_order_3_blob (void)
   return 0;
 }
 
+/* 23f. What ends or forgets a coast, one state each. Every break below was
+ * green in the sections above (#4145's review). */
+static int
+test_order_3_edges (void)
+{
+  const float _Complex noise = 0.5f - 0.5f * I;
+  dp_carrier_nda_state_t *c = composed (0.02), *b = composed (0.02);
+  DP_REQUIRE (c != NULL && b != NULL);
+  const size_t   sb   = dp_carrier_nda_state_bytes (c);
+  unsigned char *blob = malloc (sb);
+  DP_REQUIRE (blob != NULL);
+
+  /* A coast with no hold_here() marks where it starts, and a second one in
+   * the same dropout goes on along the first. Once the loop is back, the next
+   * coast starts from where the loop then is. Sabotage: no mark of its own ->
+   * the first pair red; a mark that never ages -> the last check red. */
+  DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+  DP_REQUIRE (dp_carrier_nda_set_rate_average (c, 50.0) == DP_OK);
+  for (int u = 0; u < 200; u++)
+    dp_carrier_nda_update (c, cexpf (I * 0.02f * (float)(1 + u % 7)), 0.0);
+  DP_REQUIRE (c->held == 0u);
+  const double f0 = c->sf.integ, r0 = c->sf.rate_avg;
+  dp_carrier_nda_set_coast (c, 1);
+  DP_CHECK (c->sf.integ == f0 && c->sf.rate == r0 && r0 != 0.0);
+  for (int u = 0; u < 50; u++)
+    dp_carrier_nda_hold (c);
+  dp_carrier_nda_set_coast (c, 0);
+  for (int u = 0; u < 100; u++) /* under the 250 a return has */
+    dp_carrier_nda_update (c, noise, 0.0);
+  DP_CHECK (fabs (c->sf.integ - (f0 + 150 * r0)) > 1e-6);
+  dp_carrier_nda_get_state (c, blob); /* its mark is in the blob */
+  DP_CHECK (dp_carrier_nda_set_state (b, blob) == DP_OK);
+  dp_carrier_nda_set_coast (c, 1);
+  dp_carrier_nda_set_coast (b, 1);
+  DP_CHECK_MSG (fabs (c->sf.integ - (f0 + 150 * r0)) < 1e-12,
+                "with no hold_here() a broken coast is one coast");
+  DP_CHECK (memcmp (b, c, sizeof *b) == 0);
+  dp_carrier_nda_set_coast (c, 0);
+  for (int u = 0; u < 251; u++)
+    dp_carrier_nda_update (c, noise, 0.0);
+  DP_REQUIRE (c->back_n == 0u);
+  const double f1 = c->sf.integ;
+  dp_carrier_nda_set_coast (c, 1);
+  DP_CHECK_MSG (c->sf.integ == f1, "a later dropout has a mark of its own");
+  /* At order 2 that mark is nobody's: the loop coasts from where it is. */
+  DP_CHECK (dp_carrier_nda_set_order (c, 2, 0.02) == DP_OK);
+  DP_CHECK (c->held == 0u && c->coast == 1u);
+  dp_carrier_nda_get_state (c, blob);
+  DP_CHECK (dp_carrier_nda_set_state (b, blob) == DP_OK);
+
+  /* A new denominator ends a coast as set_coast (0) does. Sabotage: the
+   * return not started -> the rate moves, red. */
+  dp_carrier_nda_destroy (c);
+  c = composed (0.02);
+  DP_REQUIRE (c != NULL);
+  DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+  DP_REQUIRE (dp_carrier_nda_set_rate_average (c, 50.0) == DP_OK);
+  DP_REQUIRE (dp_carrier_nda_set_norm_rate (c, 1e-9) == DP_OK);
+  dp_carrier_nda_set_coast (c, 1);
+  dp_carrier_nda_hold (c);
+  DP_CHECK (dp_carrier_nda_set_denominator (c, 1.0, 0.0) == DP_OK);
+  DP_CHECK (c->coast == 0u && c->back_n == 1u);
+  const double held = c->sf.rate, w = c->sf.w_avg;
+  dp_carrier_nda_update (c, noise, 0.0);
+  DP_CHECK (c->sf.rate == held);
+  /* A period with no update on the way back holds the rate's average too.
+   * Sabotage: hold() taking the free step -> its weight falls, red. */
+  dp_carrier_nda_hold (c);
+  DP_CHECK (c->sf.rate == held && c->sf.w_avg == w);
+
+  /* Each of these ends the way back, and leaves a blob a loop can have.
+   * Sabotage: back_n kept by any of the three -> its line red. */
+  const dp_carrier_nda_state_t back = *c;
+  DP_REQUIRE (back.back_n == 2u);
+  dp_carrier_nda_set_coast (c, 1);
+  DP_CHECK (c->back_n == 0u);
+  dp_carrier_nda_get_state (c, blob);
+  DP_CHECK (dp_carrier_nda_set_state (b, blob) == DP_OK);
+  *c = back;
+  DP_CHECK (dp_carrier_nda_set_order (c, 2, 0.02) == DP_OK);
+  DP_CHECK (c->back_n == 0u);
+  dp_carrier_nda_get_state (c, blob);
+  DP_CHECK (dp_carrier_nda_set_state (b, blob) == DP_OK);
+  *c = back;
+  dp_carrier_nda_reset (c);
+  DP_CHECK (c->back_n == 0u);
+
+  /* A filter at another period than the loop's one update is no loop's.
+   * Sabotage: that clause dropped -> taken, red. */
+  *c = back;
+  dp_state_filter_init (&c->sf, 0.02, 2.0);
+  DP_REQUIRE (dp_state_filter_state_ok (&c->sf));
+  dp_carrier_nda_get_state (c, blob);
+  DP_CHECK (dp_carrier_nda_set_state (b, blob) == DP_ERR_INVALID);
+  /* Nor is a caller's order-2 loop with a third-order coast's mark. */
+  dp_carrier_nda_destroy (c);
+  c = composed (0.02);
+  DP_REQUIRE (c != NULL);
+  dp_carrier_nda_hold_here (c);
+  dp_carrier_nda_get_state (c, blob);
+  DP_CHECK (dp_carrier_nda_set_state (b, blob) == DP_OK);
+  c->held = 2u;
+  dp_carrier_nda_get_state (c, blob);
+  DP_CHECK (dp_carrier_nda_set_state (b, blob) == DP_ERR_INVALID);
+  c->held = 1u;
+
+  /* A rate that is not finite is refused. Sabotage: the check dropped -> the
+   * loop reads NaN, red. The rate is a new mark. */
+  DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+  dp_carrier_nda_hold_here (c);
+  for (int u = 0; u < 20; u++)
+    dp_carrier_nda_update (c, noise, 0.0);
+  const dp_carrier_nda_state_t was = *c;
+  DP_CHECK (dp_carrier_nda_set_norm_rate (c, NAN) == DP_ERR_INVALID);
+  DP_CHECK (dp_carrier_nda_set_norm_rate (c, INFINITY) == DP_ERR_INVALID);
+  DP_CHECK (dp_carrier_nda_set_norm_rate (c, DBL_MAX) == DP_ERR_INVALID);
+  DP_CHECK (memcmp (c, &was, sizeof was) == 0);
+  DP_CHECK (was.sf.held_integ != was.sf.integ);
+  DP_CHECK (dp_carrier_nda_set_norm_rate (c, 1e-9) == DP_OK);
+  dp_carrier_nda_set_coast (c, 1);
+  DP_CHECK (c->sf.integ == was.sf.integ && c->sf.rate == 1e-9 * 64.0 * 64.0);
+
+  free (blob);
+  dp_carrier_nda_destroy (b);
+  dp_carrier_nda_destroy (c);
+  return 0;
+}
+
+/* 23g. The rate probes, cycles a sample squared: `.freq_rate` is the rate in
+ * use, `.freq_rate_held` the average a mark takes. Sabotage: the second not
+ * divided by the period squared, or reading the rate in use -> red. */
+static int
+test_order_3_probes (void)
+{
+  dp_carrier_nda_state_t *c = composed (0.02);
+  dp_tlm_t               *t = dp_tlm_create (1u << 12);
+  DP_REQUIRE (c != NULL && t != NULL);
+  DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+  DP_REQUIRE (dp_carrier_nda_set_rate_average (c, 50.0) == DP_OK);
+  DP_REQUIRE (dp_carrier_nda_set_telemetry (c, t, "car", 1) == DP_OK);
+  for (int u = 0; u < 40; u++)
+    dp_carrier_nda_update (c, cexpf (I * 0.02f * (float)(1 + u % 7)), 0.0);
+  DP_REQUIRE (c->sf.rate != c->sf.rate_avg && c->sf.rate_avg != 0.0);
+  dp_carrier_nda_tlm_flush (c);
+  dp_tlm_rec_t rec[256];
+  size_t       n;
+  double       now = NAN, held = NAN;
+  while ((n = dp_tlm_read (t, 256, rec, 256)) > 0)
+    for (size_t i = 0; i < n; i++)
+      {
+        if ((int)rec[i].probe == c->tlm.id_rate)
+          now = rec[i].value;
+        if ((int)rec[i].probe == c->tlm.id_rate_held)
+          held = rec[i].value;
+      }
+  DP_CHECK (now == (float)dp_carrier_nda_get_norm_rate (c));
+  DP_CHECK (held == (float)(c->sf.rate_avg / (64.0 * 64.0)));
+  dp_carrier_nda_destroy (c);
+  dp_tlm_destroy (t);
+  return 0;
+}
+
 int
 main (void)
 {
@@ -2253,6 +2415,10 @@ main (void)
   if (test_order_3_steps () != 0)
     return 1;
   if (test_order_3_back () != 0)
+    return 1;
+  if (test_order_3_edges () != 0)
+    return 1;
+  if (test_order_3_probes () != 0)
     return 1;
   if (test_order_3_blob () != 0)
     return 1;

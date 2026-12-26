@@ -568,7 +568,11 @@ static PyTypeObject StreamSinkType = {
       "    The wire type. The integer types use full-scale +/-1.0.\n"
       "    One of ``\"cf32\"``, ``\"cf64\"``, ``\"ci32\"``, ``\"ci16\"``, "
       "``\"ci8\"``,\n"
-      "    ``\"f32\"``, ``\"f64\"``, ``\"i32\"``, ``\"i16\"``, ``\"i8\"``.\n"),
+      "    ``\"f32\"``, ``\"f64\"``, ``\"i32\"``, ``\"i16\"``, ``\"i8\"``.\n"
+      "\n"
+      "Notes\n"
+      "-----\n"
+      "Caller must dp_wfm_stream_sink_close() when done.\n"),
 };
 
 static struct PyModuleDef _moduledef = {

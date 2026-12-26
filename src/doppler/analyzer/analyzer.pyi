@@ -9,6 +9,22 @@ from numpy.typing import NDArray
 class Specan:
     """Create a natural-parameter spectrum analyzer.
 
+    Derives the DSP from the instrument parameters (docs/design/specan.md):
+
+    - `fs_out = 1.28·span`, so ±span/2 lands exactly on bin ±nfft/2.56. A span
+      the input cannot supply is clamped to `fs/1.28`.
+    - The window `n` is the smallest power of two (at least 16) whose narrowest
+      RBW, `2·fs_out/n` (a Kaiser ENBW of 2 bins, beta ~12, sidelobes ~-90 dB),
+      does not exceed `rbw`. The transform is `nfft = max(n, 512)`: zero-padded
+      only when the window is shorter than the 512 points the display needs
+      (401 bins).
+    - Kaiser `beta` widens the ENBW, from 2 up to 4 bins, to meet `rbw`. The
+      widest RBW is 4 bins of the shortest window, `fs_out/4`; wider is
+      clamped. Auto (`rbw` 0) is `span/100`.
+
+    dp_specan_state_t::rbw and dp_specan_state_t::span hold what was realised,
+    which a clamp can make differ from the request.
+
     Parameters
     ----------
     fs : float
@@ -34,6 +50,11 @@ class Specan:
         PSD core (the single source of truth for the dBFS reference).
     navg : int, default 1
         Segments averaged per emitted frame (>= 1).
+
+    Notes
+    -----
+    Argument order keeps the required parameters (fs, span, rbw) first,
+    matching the generated constructor's hoisting of jm `required` init params.
 
     Examples
     --------

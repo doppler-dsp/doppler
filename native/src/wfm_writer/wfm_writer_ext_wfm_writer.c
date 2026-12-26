@@ -835,6 +835,13 @@ static PyTypeObject WriterObjType = {
   .tp_doc
   = "Open a capture for writing.\n"
     "\n"
+    "Streams `complex64` blocks to disk in the chosen file type, wire sample\n"
+    "type and byte order, quantising to full scale (±1.0) for the integer "
+    "types.\n"
+    "Finish with close(): a BLUE capture's `data_size` and extended header "
+    "are\n"
+    "only written there, so a capture that is never closed is incomplete.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "path : str | os.PathLike\n"

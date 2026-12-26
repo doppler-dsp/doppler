@@ -1909,6 +1909,12 @@ static PyTypeObject PSDObjType = {
   .tp_doc
   = "Create an averaging PSD estimator whose frames are spaced by a hop.\n"
     "\n"
+    "Frame k covers stream samples k*hop through k*hop + n - 1. A hop equal "
+    "to n\n"
+    "gives non-overlapping frames. A trailing partial frame is carried to "
+    "the\n"
+    "next accumulate call, not dropped.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "n : int, default 1024\n"

@@ -365,6 +365,14 @@ ASYNC_DSSS_RX_STATE: dict[int, str]
 class Despreader:
     """Create a continuous DSSS despreader (COPIES code).
 
+    A complete tracking despreader for a continuous DSSS-BPSK stream: it
+    composes a Costas carrier loop and an early/prompt/late DLL code loop over
+    a single shared per-sample integrate-and-dump. Seed it from acquisition
+    (the coarse carrier frequency and code phase) and the loops track the
+    residual; steps() emits one prompt symbol per code period, and bits()
+    bit-syncs those prompts into hard data bits (a data bit spans
+    periods_per_bit code periods).
+
     Parameters
     ----------
     code : NDArray[np.uint8]
@@ -1315,6 +1323,16 @@ class BurstDemod:
     """Demodulate one captured burst's frame, feedforward and with no tracking
     loops.
 
+    Give it the data spreading code and the frame description the transmitter
+    spread; `demod(x)` then estimates the residual Doppler and Doppler rate
+    from the preamble, dechirps the burst, despreads it to soft BPSK symbols,
+    frame-syncs against the description's first field and checks the frame's
+    check field (e.g. a CRC-16). It is one-shot per burst, seeded from
+    acquisition. A description or parameter it cannot use raises `ValueError`
+    naming the rules. C: this is dp_burst_demod_create_desc() without its `why`
+    out-parameter, so a refusal is a NULL return; call the `_desc` form to be
+    told why.
+
     Parameters
     ----------
     data_code : NDArray[np.uint8]
@@ -1769,6 +1787,32 @@ class BurstDemod:
 @final
 class DsssReceiver:
     """Create a DSSS receiver in the searching state.
+
+    Only `code`/`chip_rate`/`symbol_rate` describe the signal itself —
+    everything else is a physically-motivated default a caller can override,
+    not a requirement. Internally: the embedded continuous search is built via
+    `dp_correlator_create_continuous()` (this receiver is inherently
+    continuous/streaming) -- always window-tiles, never coherently combines
+    across epochs, sensitivity purely from an internally auto-sized
+    non-coherent look count (see `correlator_core.h`'s file doc comment); `Dll`
+    always uses `bn=0.002` (this story's own validated stable loop bandwidth
+    for a one-update-per-code-epoch geometry, not `dp_dll_create()`'s own
+    default of 0.01, which this story found unstable here) and `zeta=0.707`,
+    `spacing=0.5`; `MpskReceiver` always uses `pulse=iandd`,
+    DP_DSSS_RX_DEMOD_BN_CARRIER, DP_DSSS_RX_DEMOD_BN_TIMING,
+    DP_DSSS_RX_DEMOD_ZETA and `lock_thresh=0.3` — this story's own validated
+    values throughout. It also passed `acq_to_track=1` and `warmup_syms=30`
+    until those were deleted (doppler#877, `1f417e97`); the composed receiver
+    now runs its one NDA discriminator here as everywhere else.
+    `lock_thresh=0.3` predates the lock statistic becoming a calibrated
+    detector and is retained because it is validated here, but it now has a
+    derivable reading: the carrier lock EMA's noise-only sd is 0.1132 at every
+    M, so 0.3 is **2.65 noise sigmas**, a per-look Pfa of ~4e-3 — looser than
+    `MpskReceiver`'s own 0.5 default (4.42 sigma, 5e-6) and still ~6 sigma
+    clear of the +0.99 a locked BPSK constellation reads, which is why it
+    holds. See `carrier_nda_core.h`. `n` (MpskReceiver's terminal outputs per
+    symbol, `m_out`) is derived from `sps` by dp_mpsk_rx_derive_m_out(): the
+    even count `2*floor(sps/2)`, capped at 8.
 
     Parameters
     ----------
@@ -2337,6 +2381,25 @@ class DsssReceiver:
 @final
 class AsyncDsssReceiver:
     """Create an AsyncDsssReceiver in the searching state.
+
+    Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The
+    `refine_*` defaults are sized to close the specification's 4-5 dB, 500 Hz/s
+    combined scenario as they are; a power user can override each one.
+
+    Three of them, `refine_design_margin_db`, `refine_zero_pad` and
+    `refine_sequential`, are CarrierAcquisition's alone, and act only where the
+    refine runs it: where the fine estimate is off, which is M other than 2 or
+    a design with no dwell under the cap. With the fine estimate on they change
+    nothing.
+
+    The call runs the search and the fine estimate once each on zeros, so that
+    the first use of their memory is paid here and not by the push that ends
+    the first dwell or the one that starts tracking (doppler#4048). At the
+    CCSDS 415.1-B-1 point that is about a fifth of the call: 47 ms with it and
+    39 without at 2.2 GHz, 56 and 45 at 2.8 GHz, on one x86-64 machine (the
+    benchmark's `create[...]` rows). To start over, reset() a receiver rather
+    than create another. No thread is started, and nothing a caller can read is
+    changed by it.
 
     Parameters
     ----------
@@ -3904,6 +3967,13 @@ class Ccsds415Receiver:
     locks, and how often it slips, are no part of that figure. Every method is
     AsyncDsssReceiver's, and the numbers are doppler/ccsds/ccsds_415.h's.
 
+    It is the `Ccsds415Receiver` view: dp_async_dsss_receiver_create() with the
+    arguments dp_ccsds_415_rx() fills, the one table of them, its chip rate
+    dp_ccsds_415_chip_rate() at carrier_freq_hz. It is the receiver the
+    harnesses measure at this point
+    (docs/design/async-dsss-receiver-measurements.md), the loss by
+    `validate_async_dsss_receiver_ber`.
+
     Parameters
     ----------
     code : NDArray[np.uint8]
@@ -5282,6 +5352,11 @@ class Ccsds415Receiver:
 class AsyncDsssPool:
     """Create a pool of n_receivers receivers built alike.
 
+    Every parameter after n_receivers and before threads is
+    dp_async_dsss_receiver_create()'s, passed through to each receiver
+    unchanged; see it for each one's meaning, range and default. Each
+    receiver's search engine is then set to one thread.
+
     Parameters
     ----------
     code : NDArray[np.uint8]
@@ -5821,6 +5896,9 @@ class Ccsds415Pool:
     point, each as Ccsds415Receiver builds one; the numbers are
     doppler/ccsds/ccsds_415.h's. Every method is AsyncDsssPool's.
 
+    dp_async_dsss_pool_create() with the arguments dp_ccsds_415_rx() fills, as
+    dp_async_dsss_receiver_create_ccsds415() reads them for one receiver.
+
     Parameters
     ----------
     code : NDArray[np.uint8]
@@ -6264,6 +6342,15 @@ class Ccsds415Pool:
 class DsssBurstReceiver:
     """Find each burst by its preamble, capture it and demodulate its frame,
     all behind one push().
+
+    Give it the preamble and payload spreading codes and the frame description
+    the transmitter spread (a `Frame` or `FrameDesc`): the frame's first field
+    is the sync word the receiver correlates for and its layout is the frame's
+    length, so no length is counted by hand. The description is copied, so it
+    need not outlive the receiver. A description the receiver cannot use raises
+    `ValueError` naming the rules. C: this is
+    dp_dsss_burst_receiver_create_desc() without its `why` out-parameter, so a
+    refusal is a NULL return; call the `_desc` form to be told why.
 
     Parameters
     ----------

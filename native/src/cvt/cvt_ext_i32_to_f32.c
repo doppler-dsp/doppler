@@ -336,6 +336,10 @@ static PyTypeObject I32ToF32ObjType = {
   .tp_doc
   = "Create a i32_to_f32 instance.\n"
     "\n"
+    "Pre-computes iscale = 1.0f / scale. Any positive, finite float is a "
+    "valid\n"
+    "scale; zero, a negative value, NaN or an infinity is refused.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "scale : float, default 2147483648.0\n"

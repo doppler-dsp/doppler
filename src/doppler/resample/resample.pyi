@@ -16,6 +16,12 @@ class Resampler:
     several threads at once. A bank passed in is copied, so changing the array
     afterwards changes nothing.
 
+    bank NULL is dp_Resampler_create()'s bank; otherwise it is
+    dp_Resampler_create_custom()'s copy. dbank, when given, is attached as the
+    second bank (dp_resamp_set_dbank()), read beside the first at the same arm
+    by dp_Resampler_execute_ctrl_pair(), so its shape must be the bank's: the
+    built-in one's (4096 x 19) when bank is NULL.
+
     Parameters
     ----------
     rate : float, default 1.0
@@ -1623,6 +1629,40 @@ class MatchedRateConverter:
     """Create a rate converter whose terminal stage IS a matched filter,
     choosing which arms the bank is built from.
 
+    Plans the same cheap cascade as dp_RateConverter_create(), then puts a
+    pulse-shaped polyphase bank on the **terminal** stage instead of the
+    default Kaiser one. The cascade therefore does rate conversion and matched
+    filtering in a single dot product, and that stage's polyphase arm is the
+    fractional timing delay — which is what makes
+    dp_RateConverter_execute_ctrl() a timing control port rather than just a
+    Doppler knob.
+
+    Three things this does that plain create() cannot:
+
+    - **The terminal fractional stage always exists.** The ordinary planner
+      drops it for an exact power-of-two decimation, and again when the
+      correction lands within 1e-6 of 1.0 — so `rate = 2/64` plans a bare
+      `CIC(32)` with nothing steerable at the end. Here the terminal stage is
+      simultaneously the matched filter and the timing element, so it is
+      appended (at rate 1.0 if there is no rate left to correct).
+    - **The bank is sized by the POST-decimation rate.** Matched-filtering at
+      the input rate costs taps proportional to the input samples per symbol
+      (4225 taps/arm at 256 samples/symbol — 17 MB of bank); after the integer
+      stages have done the bulk decimation it is ~`2*span*pulse_sps` taps,
+      constant in the input rate.
+    - **CIC droop folds into the bank**, exactly rather than approximately: the
+      Molnar-Vucic compensator (ciccompmf) runs at the decimated rate, which IS
+      the terminal stage's tap grid, so the fold is a per-arm convolution and
+      costs no extra stage. `compensate` therefore adds no FIR on this path.
+
+    Measured on RRC-BPSK (beta 0.35, span 8, two outputs per symbol), best-case
+    timing phase, noiseless: a halfband cascade reaches -60 dB EVM; a CIC
+    cascade reaches **-50 dB with `compensate = 1` and only -22 dB without**,
+    so on this path compensation is not a refinement — it is 28 dB, for six
+    extra taps per arm and no extra pass over the data. Folded or appended
+    agree to within 0.6 dB, i.e. the fold gives up nothing to a separate comp
+    FIR.
+
     Parameters
     ----------
     rate : float, default 1.0
@@ -1677,6 +1717,13 @@ class MatchedRateConverter:
         filter is a 2-3 tap sum here and barely opens the eye (measured on the
         timing loop this feeds: lock statistic -0.34 at 2 samples/symbol
         against +0.95 at 4). Use pulse_sps >= 4, or pulse="rrc".``.
+
+    Notes
+    -----
+    Keep the INPUT inside dp_RateConverter_get_full_scale() whenever the plan
+    contains a CIC stage — see the file header. The clip is silent, and it
+    costs 25 dB of the EVM quoted above for reasons that have nothing to do
+    with the matched filter.
 
     Examples
     --------

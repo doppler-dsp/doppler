@@ -1138,6 +1138,8 @@ static PyTypeObject SymbolSyncObjType = {
   .tp_doc
   = "Create a symbol-timing recovery loop on the heap.\n"
     "\n"
+    "Validates (bn, zeta), allocates, then runs dp_symsync_init().\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "sps : int, default 4\n"

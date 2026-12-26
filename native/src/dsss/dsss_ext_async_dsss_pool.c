@@ -1398,6 +1398,11 @@ static PyTypeObject AsyncDsssPoolObjType = {
   .tp_doc
   = "Create a pool of n_receivers receivers built alike.\n"
     "\n"
+    "Every parameter after n_receivers and before threads is\n"
+    "dp_async_dsss_receiver_create()'s, passed through to each receiver\n"
+    "unchanged; see it for each one's meaning, range and default. Each\n"
+    "receiver's search engine is then set to one thread.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "code : NDArray[np.uint8]\n"

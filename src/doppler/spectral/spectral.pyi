@@ -21,6 +21,26 @@ class FFT:
     CF32 — so execute calls carry no plan-setup overhead. The same instance may
     be called repeatedly for independent input vectors of the same length.
 
+    nthreads workers split dp_fft_execute_many_cf32() / _cf64()'s batch between
+    them, whole sequences each; one transform always runs on one thread, so
+    nthreads changes nothing for a single execute. The split is by sequence and
+    every sequence takes the path (SIMD lanes or one at a time) it takes with
+    one worker, so the output is byte-identical for every nthreads. The helpers
+    are created here, once, and park between calls.
+
+    nthreads is a switch, not a hint: above 1, every batch of 8 sequences or
+    more is split, up to one worker per 4 sequences, whatever its size. Fewer
+    than 8 run on the caller. Waking a worker costs the same for little work as
+    for much, so a small batch can be slower split; docs/guide/threads.md has
+    the measured sizes.
+
+    Threads: the execute calls release the Python GIL, so independent instances
+    run in parallel from Python threads. Each instance brings its own nthreads
+    workers, so N instances called at once run up to N * nthreads threads. One
+    instance is NOT safe to share between threads: two concurrent calls on it
+    race on its plans, scratch and workers. Use one instance per thread
+    (just-makeit#3073 tracks refusing a concurrent call instead).
+
     Parameters
     ----------
     n : int, default 1024
@@ -502,6 +522,20 @@ class FFT2D:
     execute calls accept and return flat row-major arrays of length ny*nx; the
     Python layer may reshape them with .reshape(ny, nx).
 
+    nthreads workers split each pass: the ny rows, then the nx columns, whole
+    rows or columns each, so the output is byte-identical for every nthreads
+    (dp_fft_create() states the rule). A pass of 8 or more rows (or columns) is
+    split whatever its size, and one of fewer runs on the caller, so a small
+    grid can be slower with workers than with one; docs/guide/threads.md has
+    the measured sizes.
+
+    Threads: the execute calls release the Python GIL, so independent instances
+    run in parallel from Python threads. Each instance brings its own nthreads
+    workers per pass, so N instances called at once run up to N * nthreads
+    threads. One instance is NOT safe to share between threads: two concurrent
+    calls on it race on its plans, scratch and workers. Use one instance per
+    thread (just-makeit#3073 tracks refusing a concurrent call instead).
+
     Parameters
     ----------
     ny : int, default 64
@@ -835,6 +869,10 @@ class FFT2D:
 @final
 class PSD:
     """Create an averaging PSD estimator whose frames are spaced by a hop.
+
+    Frame k covers stream samples k*hop through k*hop + n - 1. A hop equal to n
+    gives non-overlapping frames. A trailing partial frame is carried to the
+    next accumulate call, not dropped.
 
     Parameters
     ----------
@@ -1422,6 +1460,10 @@ class Spectrogram:
         If construction fails. The exception message is ``Spectrogram: invalid
         parameter (need hop in 0..nfft, 0 meaning nfft; nfft within the largest
         transform, a window the PSD accepts, and mode power or db)``.
+
+    Notes
+    -----
+    Call dp_spectrogram_destroy() when done.
 
     Examples
     --------

@@ -493,6 +493,10 @@ static PyTypeObject SyncFinderObjType = {
   .tp_doc
   = "Create a searcher for marker.\n"
     "\n"
+    "The marker is COPIED. A searcher outlives the array it was built from,\n"
+    "which is what lets a caller construct one from a temporary — the CCSDS\n"
+    "marker arrives from `dp_asm_bits()` as exactly that.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "marker : NDArray[np.uint8]\n"

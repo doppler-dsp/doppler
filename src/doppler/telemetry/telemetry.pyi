@@ -514,6 +514,15 @@ class Telemetry:
 class MemoryCapture:
     """Opens a capture that accumulates in memory instead of a file.
 
+    Identical to dp_tlm_capture_open() with a NULL path, and exists as its own
+    entry point because "no file" is a *different constructor*, not a
+    degenerate path string: the two flavours differ in what they can answer
+    afterwards. A memory capture can hand back its records
+    (dp_tlm_capture_read()); a file capture cannot, because the file IS the
+    capture. Splitting the constructors lets each Python flavour carry only the
+    methods that mean something for it, rather than one class with an accessor
+    that returns nothing half the time.
+
     Parameters
     ----------
     tlm : Any
@@ -842,6 +851,13 @@ class MemoryCapture:
 class Capture:
     """Opens a lossless capture over t and arms the boundary drain.
 
+    Sizes the ring to `dp_tlm_block_bound (t, block_samples)`, so **attach
+    every probe first** — an object's `*_set_telemetry` is what registers them.
+    A probe registered later is not a disaster: dp_tlm_capture_block()
+    re-checks the bound and grows before the larger block can cost a record.
+
+    At most one capture per context; opening a second fails.
+
     Parameters
     ----------
     tlm : Any
@@ -1061,6 +1077,12 @@ class Capture:
 @final
 class EventLog:
     """Opens (truncating) the flat event file for a run.
+
+    Truncates, like dp_tlm_capture_open(): a log names one run, and appending
+    to a previous run's file would merge two runs into one sidecar with no way
+    for a reader to tell. To finalize a file this process did not write — the
+    log of a run that crashed — use dp_event_log_write_meta(), which needs no
+    log object.
 
     Parameters
     ----------

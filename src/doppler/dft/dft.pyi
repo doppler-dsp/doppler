@@ -9,6 +9,14 @@ from numpy.typing import NDArray
 class MatrixDFT:
     """Create with scalar arguments: the Python constructor.
 
+    Unpacks `fc_rows, df_rows, count_rows` into the row axis and the three
+    column arguments into the column axis, then calls dp_dft_matrix_create().
+    It refuses nothing of its own: every refusal is dp_dft_matrix_create()'s.
+
+    A 4 x 8 section of ones holds one tone at zero frequency. Three row bins
+    and five column bins centred there peak at the middle bin, with the sum of
+    the 32 samples:
+
     Parameters
     ----------
     ly : int

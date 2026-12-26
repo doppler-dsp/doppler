@@ -493,6 +493,10 @@ static PyTypeObject ADCObjType = {
   .tp_doc
   = "Create an ADC instance.\n"
     "\n"
+    "Computes scale = 2^(bits-1) * 10^(-dbfs/20), sets the clip bounds, and\n"
+    "seeds the xorshift32 PRNG to a fixed constant. Returns NULL if bits is\n"
+    "outside `[1, 64]`, if dithering is negative, or on allocation failure.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "bits : int, default 16\n"

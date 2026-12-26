@@ -10,6 +10,11 @@ import numpy.typing as npt
 class Writer:
     """Open a capture for writing.
 
+    Streams `complex64` blocks to disk in the chosen file type, wire sample
+    type and byte order, quantising to full scale (±1.0) for the integer types.
+    Finish with close(): a BLUE capture's `data_size` and extended header are
+    only written there, so a capture that is never closed is incomplete.
+
     Parameters
     ----------
     path : str | os.PathLike

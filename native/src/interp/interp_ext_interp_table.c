@@ -436,6 +436,10 @@ static PyTypeObject InterpolatedTableObjType = {
   .tp_doc
   = "Create an InterpolatedTable instance.\n"
     "\n"
+    "Copies table internally; the caller's own array can be freed or "
+    "modified\n"
+    "afterward with no effect on this instance.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "table : NDArray[np.complex128]\n"

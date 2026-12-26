@@ -575,6 +575,10 @@ class LockDet:
 class SyncFinder:
     """Create a searcher for marker.
 
+    The marker is COPIED. A searcher outlives the array it was built from,
+    which is what lets a caller construct one from a temporary — the CCSDS
+    marker arrives from `dp_asm_bits()` as exactly that.
+
     Parameters
     ----------
     marker : NDArray[np.uint8]
@@ -793,6 +797,10 @@ class SyncFinder:
 class LockCombine:
     """One lock answer from several lock flags.
 
+    Watch the objects whose locks matter, then read `locked`. That needs no
+    numbers. size() is for a promise about the answer: how often it may drop on
+    a good signal, and how often a flag may declare on noise.
+
     Examples
     --------
     >>> from doppler.detection import LockCombine, LockDet
@@ -810,13 +818,13 @@ class LockCombine:
     def watch(
         self,
         a: object,
-        b: object | None,
-        c: object | None,
-        d: object | None,
-        e: object | None,
-        f: object | None,
-        g: object | None,
-        h: object | None,
+        b: object | None = None,
+        c: object | None = None,
+        d: object | None = None,
+        e: object | None = None,
+        f: object | None = None,
+        g: object | None = None,
+        h: object | None = None,
     ) -> None:
         """Choose the flags the answer is made of, replacing any before.
 
@@ -831,19 +839,19 @@ class LockCombine:
         ----------
         a : object
             The first flag: flag 0, bit 0 of `down`.
-        b : object | None
+        b : object | None, default None
             Flag 1.
-        c : object | None
+        c : object | None, default None
             Flag 2.
-        d : object | None
+        d : object | None, default None
             Flag 3.
-        e : object | None
+        e : object | None, default None
             Flag 4.
-        f : object | None
+        f : object | None, default None
             Flag 5.
-        g : object | None
+        g : object | None, default None
             Flag 6.
-        h : object | None
+        h : object | None, default None
             Flag 7.
 
         Raises

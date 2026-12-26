@@ -21,6 +21,10 @@ class StreamSink:
         The wire type. The integer types use full-scale +/-1.0.
         One of ``"cf32"``, ``"cf64"``, ``"ci32"``, ``"ci16"``, ``"ci8"``,
         ``"f32"``, ``"f64"``, ``"i32"``, ``"i16"``, ``"i8"``.
+
+    Notes
+    -----
+    Caller must dp_wfm_stream_sink_close() when done.
     """
 
     def __init__(

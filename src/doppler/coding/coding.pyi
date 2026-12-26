@@ -9,6 +9,24 @@ from numpy.typing import NDArray
 class ConvEncoder:
     """Build an encoder for the code the polynomials describe.
 
+    The array IS the code: its length gives the number of outputs per input
+    bit, so `[0o171, 0o133]` is a rate-1/2 code and a three-element array is
+    rate 1/3. k is the constraint length, which fixes the register width at `k
+    - 1`.
+
+    invert is a mask over the outputs, and it is not decoration: CCSDS
+    complements G2 and most codes complement nothing. An encoder built without
+    it round-trips perfectly against a decoder built without it, and
+    interoperates with nothing — which is why it is a parameter here rather
+    than a property of any one standard's configuration.
+
+    **Puncturing is part of the encoder, and it is fixed at create.** The
+    pattern deletes mother-code symbols to raise the rate; the encoder's output
+    shortens accordingly and its phase in the pattern is running state that
+    survives between calls. The pattern is a constructor argument and not a
+    setter because it sizes what a blob means: a blob from an encoder with
+    another pattern is refused.
+
     Parameters
     ----------
     poly : NDArray[np.uint32]
@@ -243,6 +261,24 @@ class ConvEncoder:
 @final
 class Viterbi:
     """Build a decoder for the code the polynomials describe.
+
+    The array IS the code: its length gives the number of outputs per input
+    bit, so `[0o171, 0o133]` is a rate-1/2 code and a three-element array is
+    rate 1/3. k is the constraint length, which sets the trellis to `2^(k-1)`
+    states — the dominant term in what a decode costs.
+
+    depth is the traceback depth in information bits. The conventional rule of
+    thumb is `5*(k-1)` or more; a longer depth is safer at low Es/N0 and costs
+    only the traceback walk, not the add-compare-selects (measured in
+    `native/benchmarks/viterbi/bench_viterbi_core.c`).
+
+    **A punctured code is decoded by putting the deleted symbols back as
+    erasures.** Given the puncturing pattern the encoder used, the decoder
+    reads only the transmitted symbols from its input and supplies an LLR of
+    exactly zero for each deleted one, so the branch metric ignores it. It is
+    the same trellis and the same add-compare-selects; what changes is how many
+    input values one step consumes, and the decoder's place in the pattern is
+    running state that survives between calls.
 
     Parameters
     ----------
@@ -491,6 +527,12 @@ class Viterbi:
 @final
 class ReedSolomon:
     """Create a codec for the code named by the five arguments.
+
+    Two of them are VALIDATED rather than trusted, because both produce
+    arithmetic that is entirely self-consistent — a round trip against a
+    matching encoder cannot see either: field_poly must be primitive, and
+    root_stride must be coprime with `n`, or the `nroots` roots are not
+    distinct and the code corrects fewer errors than its parity count claims.
 
     Parameters
     ----------
@@ -1194,6 +1236,17 @@ class Interleaver:
 @final
 class Deinterleaver:
     """The RECEIVE face of the same interleaver.
+
+    Identical construction — it delegates to dp_interleaver_create — and it
+    exists because the two ends of a link are written by different people.
+    Someone working the receive side reaches for a `Deinterleaver`, and a class
+    that is only findable under the transmit name is a class they do not find.
+
+    The GEOMETRY is why this is a view over one core rather than a second
+    object: `rows`, `cols` and `unit_bits` are exactly what the two ends must
+    agree on, and a mismatch is not an error but a receiver de-interleaving
+    into a different permutation and handing the decoder plausible garbage. One
+    core means one definition of the geometry to get right.
 
     Parameters
     ----------

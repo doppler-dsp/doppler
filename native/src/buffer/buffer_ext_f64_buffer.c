@@ -238,14 +238,13 @@ F64BufferObj_wait (F64BufferObject *self, PyObject *args, PyObject *kwds)
     {
       if (PyErr_CheckSignals ())
         return NULL;
-      switch (dp_f64_wait_status (self->handle, n))
+      switch (dp_f64_wait_status (_jm_h, n))
         {
         case DP_WAIT_TOO_LARGE:
           PyErr_Format (
               PyExc_ValueError,
               "wait(%lld) can never be satisfied: the ring holds %lld",
-              (long long)n,
-              (long long)dp_f64_buffer_get_capacity (self->handle));
+              (long long)n, (long long)dp_f64_buffer_get_capacity (_jm_h));
           return NULL;
         case DP_WAIT_CLOSED:
           PyErr_SetString (PyExc_EOFError,
@@ -903,6 +902,14 @@ static PyTypeObject F64BufferObjType = {
   .tp_flags                               = Py_TPFLAGS_DEFAULT,
   .tp_doc
   = "Lock-free SPSC ring buffer for complex128 (CF64) samples.\n"
+    "\n"
+    "Identical in design to :class:`F32Buffer` but stores ``double`` complex\n"
+    "(128-bit / 16 bytes per sample) instead of ``float`` complex. The\n"
+    "virtual-memory double-mapping and cache-line separated head/tail layout "
+    "are\n"
+    "the same. The GIL is released inside :meth:`wait` so a producer thread "
+    "can\n"
+    "run concurrently.\n"
     "\n"
     "Parameters\n"
     "----------\n"

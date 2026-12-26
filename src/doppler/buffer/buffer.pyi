@@ -9,6 +9,18 @@ from numpy.typing import NDArray
 class F32Buffer:
     """Lock-free SPSC ring buffer for complex64 (CF32) samples.
 
+    Uses virtual-memory double-mapping so the consumer always sees a contiguous
+    window across the wrap boundary. The same physical pages are mapped twice
+    at adjacent virtual addresses, so a read that crosses the end of the ring
+    returns data from the beginning without any memcpy or branch. Intended for
+    single-producer / single-consumer use; do not share one instance between
+    multiple producer threads or multiple consumer threads.
+
+    Head and tail indices are separated by a full cache line (64 bytes) to
+    prevent false-sharing between the producer and consumer cores. On x86-64
+    the spin-wait loop in :meth:`wait` uses ``PAUSE`` to reduce power
+    consumption and avoid branch-predictor pollution.
+
     Parameters
     ----------
     capacity : int
@@ -401,6 +413,12 @@ class F32Buffer:
 class F64Buffer:
     """Lock-free SPSC ring buffer for complex128 (CF64) samples.
 
+    Identical in design to :class:`F32Buffer` but stores ``double`` complex
+    (128-bit / 16 bytes per sample) instead of ``float`` complex. The
+    virtual-memory double-mapping and cache-line separated head/tail layout are
+    the same. The GIL is released inside :meth:`wait` so a producer thread can
+    run concurrently.
+
     Parameters
     ----------
     capacity : int
@@ -782,6 +800,22 @@ class F64Buffer:
 @final
 class I16Buffer:
     """Lock-free SPSC ring buffer for interleaved int16 IQ pairs.
+
+    Stores raw 16-bit integer I/Q samples as they arrive from SDR hardware
+    (e.g. RTL-SDR, HackRF) before conversion to floating point. Uses the same
+    virtual-memory double-mapping as :class:`F32Buffer` to give zero-copy,
+    branchless access across the wrap boundary.
+
+    numpy has no complex-integer dtype, so one sample is a RECORD: ``[("i",
+    "<i2"), ("q", "<i2")]``. Both faces speak it -- :meth:`write` takes a 1-D
+    array of it and :meth:`wait` lends one -- so the ring is 1-D with one
+    element per sample, exactly like its float siblings. The storage underneath
+    is still interleaved int16 (I, Q, I, Q, ...), so ``flat.view(IQ16)`` and
+    ``view.view(np.int16)`` convert either way with no copy.
+
+    A record rather than a packed ``int32`` on purpose: both are one element
+    per sample, but ``packed + 1`` carries across the I/Q boundary and
+    increments I only, silently. A record refuses arithmetic instead.
 
     Parameters
     ----------

@@ -10,6 +10,9 @@ class Downlink:
     """Create a Downlink: one radio frame's layout for a standard and a cell,
     built onto its own Ofdm.
 
+    Every argument has a standard default: `standard = DP_CELLULAR_LTE` and the
+    zeros alone give LTE's 20 MHz carrier at 30.72 MHz.
+
     Parameters
     ----------
     standard : Literal["lte", "nr"], default "lte"
@@ -297,6 +300,26 @@ class Downlink:
 class Gold3gpp:
     """3GPP's pseudo-random sequence `c(n)` as a Gold generator: the `Gold3gpp`
     view's constructor.
+
+    TS 36.211 7.2 and TS 38.211 5.2.1 print the same sequence: `c(n) = (x1(n +
+    Nc) + x2(n + Nc)) mod 2` with `Nc = 1600`, `x1(n + 31) = (x1(n + 3) +
+    x1(n)) mod 2`, `x2(n + 31) = (x2(n + 3) + x2(n + 2) + x2(n + 1) + x2(n))
+    mod 2`, `x1(0) = 1` and `x1(n) = 0` for `n = 1 .. 30`, and `c_init = sum
+    x2(i) 2^i` for `i = 0 .. 30`.
+
+    That is a length-31 dp_gold_state_t. A register outputs its top stage and
+    takes the feedback at stage 1, so `x(n)` sits at bit 30 and `x(n + k)` at
+    bit `30 - k`. Register A's taps are bits 30 and 27 and its seed `1 << 30`;
+    register B's taps are bits 30 to 27 and its seed is c_init with its 31 bits
+    reversed. The generator is then stepped `Nc` times and the registers become
+    the seeds, so the first chip dp_gold_generate() returns is `c(0)`, and
+    dp_gold_reset() returns to it. gold_core.h names no standard: this
+    constructor is the cellular module's, and the state is the Gold's, freed by
+    dp_gold_destroy().
+
+    `c_init = 0` is the standard's too (NR's PBCH scrambling at cell id 0):
+    `x2` is then zero throughout and `c(n)` is `x1(n + Nc)`. Gold's own
+    create() refuses a zero seed, so this constructor loads it itself.
 
     Parameters
     ----------

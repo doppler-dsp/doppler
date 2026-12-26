@@ -336,6 +336,9 @@ static PyTypeObject UQ15ToF32ObjType = {
   .tp_doc
   = "Create an offset-binary uint16 (UQ15) to float32 converter.\n"
     "\n"
+    "Pre-computes iscale = 1.0f / scale so the hot step path is a single\n"
+    "subtract and multiply.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "scale : float, default 32768.0\n"

@@ -966,6 +966,13 @@ static PyTypeObject ReedSolomonObjType = {
   .tp_doc
   = "Create a codec for the code named by the five arguments.\n"
     "\n"
+    "Two of them are VALIDATED rather than trusted, because both produce\n"
+    "arithmetic that is entirely self-consistent — a round trip against a\n"
+    "matching encoder cannot see either: field_poly must be primitive, and\n"
+    "root_stride must be coprime with `n`, or the `nroots` roots are not\n"
+    "distinct and the code corrects fewer errors than its parity count "
+    "claims.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "nroots : int\n"

@@ -464,6 +464,12 @@ static PyTypeObject F32ToI32ObjType = {
   .tp_doc
   = "Create a f32_to_i32 instance.\n"
     "\n"
+    "Allocates state and stores scale. The clipped flag is initialised to 0.\n"
+    "Returns NULL for a scale that is not positive and finite, which is the "
+    "only\n"
+    "failure a caller can cause; the allocation itself aborts on exhaustion\n"
+    "(dp_xcalloc) rather than handing back an unwind path no test can reach.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "scale : float, default 2147483648.0\n"

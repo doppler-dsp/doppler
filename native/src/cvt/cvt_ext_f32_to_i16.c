@@ -456,6 +456,10 @@ static PyTypeObject F32ToI16ObjType = {
   .tp_doc
   = "Create a f32_to_i16 instance.\n"
     "\n"
+    "Allocates state and stores scale. The clipped flag is initialised to 0. "
+    "The\n"
+    "only validation is that scale must be positive and finite.\n"
+    "\n"
     "Parameters\n"
     "----------\n"
     "scale : float, default 32768.0\n"

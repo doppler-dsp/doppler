@@ -8,6 +8,10 @@ import numpy.typing as npt
 class Interrupt:
     """Clear the flag, optionally install handlers, and remember what to undo.
 
+    Construction is what ARMS: on return the handlers are installed and the
+    flag is clear. A stale flag would otherwise refuse the first wait inside
+    the very block that just armed it.
+
     Parameters
     ----------
     signals : NDArray[np.int32]

@@ -95,9 +95,10 @@
 #define TSYM (FS / SYM_RATE) /* samples per symbol, 3703.7 */
 #define CARRIER_HZ 2.5e9     /* the carrier->code aid, as in the pool  */
 #define CN0 45.0             /* Es/N0 10.7 dB                           */
-#define DESIGN_DOWN_DB 12.0  /* design and margin both; see the file comment  \
-                              */
-#define REFINE_CAP 100u /* over the longest dwell, 55; under the fine's  */
+/* Off the design C/N0 and off the margin alike; see the file comment. */
+#define DESIGN_DOWN_DB 12.0
+/* Over the longest dwell, 55 blocks, and under the fine estimate's 150. */
+#define REFINE_CAP 100u
 #define FLOOR_MARGIN_DB 19.0 /* 18-block dwell at 45 dB-Hz = 14 at 40  */
 #define F_TRUE 1500.0        /* the capture's carrier offset, Hz        */
 #define N_SYM 2700u          /* one second of capture                   */

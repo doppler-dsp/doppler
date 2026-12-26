@@ -57,7 +57,7 @@
  *   - the ISI-aware arms against their own equation, formed as products
  *     with h and not as the matrix that was solved;
  *   - h'Rh against the measured output of noise alone. The counted BER sits
- *     within 1% of the computed one on either side, by the noise seed;
+ *     within 2.5% of the computed one on either side, by the noise seed;
  *   - the optimum arms' lone eye at the designed position, the counted BER
  *     against the computed one, no candidate beating theory, no clipping,
  *     and the seed's anchor.

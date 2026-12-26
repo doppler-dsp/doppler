@@ -140,40 +140,69 @@ together, under one event number.
 | dwell   | as the search or the refine decides        | the end of its dwell     | the search, the carrier estimate                                                                                |
 | block   | once a block, where nothing finer is known | the block's first sample | an AGC inside a plain `DDC`                                                                                     |
 
-**The enables are the NCOs the loops already run.** The code NCO's wrap is the
-epoch's: the sample it wrapped on is the whole part, and the phase left over,
-divided by the NCO's step, is the fraction, both read before the loop steers. A
-partial's edge is latched the same way, where the phase passes it. The terminal
-resampler's accumulator is the symbol's. The NCOs are read and never written,
-and none is added: one at the sample rate would advance by one a sample, which
-is the counter.
+**The enables are the NCOs the loops already run**, read and never written, and
+none is added: one at the sample rate would advance by one a sample, which is
+the counter.
 
-**The symbol's enable fires late, and is carried back.** The code NCO works on
-the input itself, so an epoch is where its enable fires. A symbol's fires behind
-the code loop, a rate converter and the demodulator's filters, about 1.2 ms
-after the symbol's center at 415's rates. Its time is the center, and
-`.sym.delay` is the difference; `.epoch.delay` is the same for an epoch. A lock
-flag is a statement about earlier symbols, and this is by how much. Neither
+- **The epoch's is the code NCO's wrap.** Straight after the phase advances past
+    it, before anything steers, the phase left over divided by the NCO's step is
+    the fraction. A partial's edge is latched the same way. It holds only when
+    the edge was crossed on that sample, so when what is left over is under one
+    step. A despreader seeded inside a period closes the partials it is already
+    past without crossing them, and those are unplaced.
+- **The symbol's is the terminal resampler's strobe**, and it fires late: behind
+    the code loop, a rate converter and the demodulator's filters, about 1.2 ms
+    after the symbol's center at 415's rates. Its time is the center.
+
+**The count travels with the samples.** A symbol is a weighted sum of input
+samples, and its center is the center of those weights. No fixed delay gives
+that center to a sample, because a polyphase resampler makes each output with
+one of its arms and the arms do not all have the same delay. So the count goes
+through the same filters: with a probe attached, a second pair of the same
+converters runs beside the receiver's own, under the same control, on a slow
+tone whose phase is the count at each partial's center and whose size is the
+number of samples in it. What comes out beside a symbol has the phase of the
+symbol's own center. The arms, the steering, the converters' phase words and
+the whole samples in a partial are all in it, with no constant to keep in step
+and nothing that builds up. The converters are used as they are.
+
+`.sym.delay` is what lies between that center and the end of the code period
+whose processing gave the symbol, and `.epoch.delay` is the same for an epoch. A
+lock flag is a statement about earlier symbols, and this is by how much. Neither
 depends on how the caller cuts the input.
 
 The rules:
+
+- **`n` is the instant input sample `n` was taken.** The code NCO's phase word is
+    the start of a sample's dwell and its prompt is taken at the middle, so a
+    loop on the code wraps half a sample after the signal's own code does. That
+    half is taken off, and epochs and symbols are on one scale.
+
+- **The first event on every enable is number 0**, so it is kept at any `decim`.
 
 - **The counter is a whole number and a fraction, kept apart.** A fraction that
     rounds up to a whole sample carries into `n`. No time is ever held as one
     double, so two block sizes cannot round it differently however long the
     run.
+
 - **Event numbers count from the attach.** They run on through a release and the
     next signal, and start over at `reset()`, at `set_state()` and at a new
     attach. They are not in the saved state, which does not depend on whether
     anyone is watching; the sample count is what joins two parts of a run.
     `.sym.n` is thus the symbol's index in what the caller received since the
-    attach.
+    attach. As a probe's value a number is a float, so it is reported modulo
+    2^24, about 70 minutes of epochs at 2.8 GHz; thinning uses the whole number.
+    A hand-over can repeat an epoch's number, so it is not a key: the time is.
+
 - **An event that cannot be placed** carries the reserved `n` of all ones, which
-    reads as NaN in Python. It keeps its number, and is never guessed or left
+    the reader that turns records into times gives as NaN. It must not be used
+    as a number. It keeps its number, and is never guessed or left
     out.
+
 - **Records come in the order they were known, not in the order of their
     times.** A symbol's center lies behind epochs already reported, and can lie
     in an earlier block. A reader that needs one order sorts by time.
+
 - **The records do not depend on the block size**, for every enable but
     `block`, which is the block size.
 
@@ -189,32 +218,39 @@ In `AsyncDsssReceiver` there are two such functions:
 
 - **the epoch's**: the code loop states the latch in the period it was given,
     and the receiver adds where the period began;
-- **the symbol's**: the demodulator states its strobe on its own input, and the
-    receiver carries that back through the rate converter's group delay and
-    then between the code loop's partials, whose edges are latched.
+- **the symbol's**: the demodulator states the center its tone gives, on its own
+    input, whose tone the receiver made from the partials' centers.
 
-The converters, the NCO and the LO are only read: their group delays are part
-of their contract.
+The converters, the NCO and the LO are used as they are. None of them changes.
 
 ### The error budget
 
 One line a step, each with its worst case. Their sum is held under one sample
 at the highest dynamics of 415, on both carriers, at 11 and 12 MSa/s.
 
-| step                            | what is approximate                                               | worst case, samples     |
-| ------------------------------- | ----------------------------------------------------------------- | ----------------------- |
-| the code wrap, a partial's edge | the NCO's phase word, one part in 2^32 of a code period           | under 0.000001          |
-| a place inside a partial        | the code rate is constant over the partial, a quarter of an epoch | TBD                     |
-| the rate converter              | nothing steers it, so its group delay is exact                    | TBD                     |
-| the demodulator's strobe        | one group delay for a resampler the timing loop is steering       | TBD, **measured first** |
-| the fraction                    | 1/65536 of a sample                                               | 0.000015                |
+| step                            | what is approximate                                                 | worst case, samples  |
+| ------------------------------- | ------------------------------------------------------------------- | -------------------- |
+| the code wrap, a partial's edge | the NCO's phase word, one part in 2^32 of a code period             | under 0.000001       |
+| a partial's center              | nothing: the loop steers only as a partial closes                   | 0.000001             |
+| the symbol's center             | the tone's phase in single precision, and weights that are lopsided | TBD, **trial first** |
+| the fraction                    | 1/65536 of a sample                                                 | 0.000015             |
 
-**The strobe is measured before anything is built on it.** The test the
-receiver has today (`_test_sym_t_on_the_truth`) reads 0.002 symbol rms against
-the transmitted symbols, about 7 samples at 11 MSa/s and 3,000 sym/s, with a
-mean within one sample. That adds the timing loop's own jitter to any error of
-the map, so it does not show that the map is inside one sample, nor that it is
-not. If it is outside, the map is corrected, never the limit.
+**Why not a delay for each stage.** That is what `.sym.t` does, and it was
+measured on the receiver's own two converters, about 200,000 outputs a row, as
+the reported place less the center of the weights:
+
+| input, carrier    | lowest | highest | mean  |
+| ----------------- | ------ | ------- | ----- |
+| 11 MSa/s, 2.2 GHz | -2.32  | +2.94   | +0.35 |
+| 11 MSa/s, 2.8 GHz | -2.11  | +2.76   | +0.32 |
+| 12 MSa/s, 2.2 GHz | -2.57  | +3.34   | +0.38 |
+| 12 MSa/s, 2.8 GHz | -2.14  | +2.87   | +0.35 |
+
+Most of it is the rate converter's arms, whose centers differ by up to 0.0068
+of a partial, and a partial is 875 samples there. It also drifts, by 0.0020
+samples a second at 2.2 GHz and 0.0016 at 2.8 GHz: the map divides by the rate,
+and the converter steps by a 32-bit word of it. That is one sample after 8 to
+10 minutes.
 
 **The reference does not use the maps it judges:**
 
@@ -224,7 +260,14 @@ not. If it is outside, the map is corrected, never the limit.
     changed by a known amount, the symbol changes by that sample's weight, and
     the center of the weights is the symbol's center;
 - *both*: the same signal, delayed by a known number of samples. Every event
-    moves by that number.
+    moves by that number, also after an hour's worth of samples.
+
+### After an attach or a restore
+
+The second pair of converters takes the phases of the receiver's own from their
+saved state, and then fills with the count. So after an attach in mid-track or a
+`set_state()` the first few symbols are unplaced, for as long as the filters
+remember, and every later one is exact. There is no waiting for the next seed.
 
 ### From a sample to the caller's timestamp
 
@@ -242,7 +285,9 @@ not. If it is outside, the map is corrected, never the limit.
     `dp_sample_clock_track()` corrects the epoch only past a tolerance, so the
     tolerance has to be under a sample as well.
 - **The blocks kept for that conversion reach back** over the most samples a
-    receiver holds, since a symbol can be reported blocks after its center.
+    receiver holds, since a symbol can be reported blocks after its center. The
+    jumps are kept in the same list, as small blocks can put several of them
+    behind the samples still held.
 - **Without timestamps** the time is `t0 + n / fs`, on the clock the caller
     supplied ([below](#the-time-base-belongs-to-the-data-not-the-process)), and
     is as good as the `fs` it was given.

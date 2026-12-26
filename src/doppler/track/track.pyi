@@ -5532,10 +5532,10 @@ class MpskReceiver:
     rrc_span : int, default 8
         RRC one-sided span in symbols (default 8; RRC only).
     bn_carrier : float, default 0.01
-        Carrier loop noise bandwidth, **normalised to the symbol rate**
-        (default 0.01). A carrier loop here closes around the matched filter,
-        so its dead time is that filter's group delay — keep it a small
-        fraction of the symbol rate, as a real receiver does.
+        Carrier loop noise bandwidth, normalised to the SYMBOL rate. **0 turns
+        the loop off**, for a caller that removes the carrier ahead of this
+        receiver: the LO stays where `init_norm_freq` or a `norm_freq` write
+        put it, and timing, the AGC and the lock indicator run as before.
     zeta : float, default 0.0
         Damping factor for both loops. **0 (the default) derives it** as
         `1/sqrt(2)`, critically damped -- a constant, not a computation, and a
@@ -5583,16 +5583,17 @@ class MpskReceiver:
         **0 (the default) derives it** -- see docs/design/mpsk.md §8.1; pass a
         value only to pin one. The one AGC's noise bandwidth as a fraction of
         the SLOWEST loop it feeds -- min(bn_carrier, bn_timing), not the
-        carrier's alone, since the AGC feeds the timing loop directly. Must be
-        in (0, 1) and construction refuses otherwise, because an AGC at or
-        above the bandwidth of a loop it feeds corrects the excursions that
-        loop is itself producing and the two integrate against each other; the
-        signal LEVEL is a slow property of the channel, not a disturbance to
-        reject at loop speed. Exposed rather than fixed because the right
-        separation depends on how fast the channel's level moves against how
-        fast its phase and timing do, which is a property of the link. The cold
-        start is not the loop's job either way -- the AGC seeds its gain from a
-        direct measurement -- so slow is cheap here.
+        carrier's alone, since the AGC feeds the timing loop directly. A loop
+        that is off (a bandwidth of 0) is left out. Must be in (0, 1) and
+        construction refuses otherwise, because an AGC at or above the
+        bandwidth of a loop it feeds corrects the excursions that loop is
+        itself producing and the two integrate against each other; the signal
+        LEVEL is a slow property of the channel, not a disturbance to reject at
+        loop speed. Exposed rather than fixed because the right separation
+        depends on how fast the channel's level moves against how fast its
+        phase and timing do, which is a property of the link. The cold start is
+        not the loop's job either way -- the AGC seeds its gain from a direct
+        measurement -- so slow is cheap here.
 
     Raises
     ------
@@ -6223,7 +6224,7 @@ class BpskReceiver:
     bn_carrier : float, default 0.01
         Carrier loop noise bandwidth, normalised to the SYMBOL rate. A design
         axis, and the one the acquisition bound `bn_carrier / m` is stated
-        against.
+        against. 0 turns the loop off.
     bn_timing : float, default 0.01
         Symbol-timing loop noise bandwidth, normalised to the symbol rate. A
         design axis.
@@ -6907,15 +6908,16 @@ class MpskReceiverR:
         **0 (the default) derives it** as 0.05. The one AGC's noise bandwidth
         as a fraction of the SLOWEST loop it feeds -- min(bn_carrier,
         bn_timing), not the carrier's alone, since the AGC feeds the timing
-        loop directly. Must be in (0, 1) and construction refuses otherwise,
-        because an AGC at or above the bandwidth of a loop it feeds corrects
-        the excursions that loop is itself producing and the two integrate
-        against each other; the signal LEVEL is a slow property of the channel,
-        not a disturbance to reject at loop speed. Exposed rather than fixed
-        because the right separation depends on how fast the channel's level
-        moves against how fast its phase and timing do, which is a property of
-        the link. The cold start is not the loop's job either way -- the AGC
-        seeds its gain from a direct measurement -- so slow is cheap here.
+        loop directly. A loop that is off (a bandwidth of 0) is left out. Must
+        be in (0, 1) and construction refuses otherwise, because an AGC at or
+        above the bandwidth of a loop it feeds corrects the excursions that
+        loop is itself producing and the two integrate against each other; the
+        signal LEVEL is a slow property of the channel, not a disturbance to
+        reject at loop speed. Exposed rather than fixed because the right
+        separation depends on how fast the channel's level moves against how
+        fast its phase and timing do, which is a property of the link. The cold
+        start is not the loop's job either way -- the AGC seeds its gain from a
+        direct measurement -- so slow is cheap here.
 
     Raises
     ------

@@ -107,7 +107,9 @@ extern "C"
  *
  * `bn_agc_ratio` sets that one AGC's bandwidth as a fraction of the SLOWEST
  * loop it feeds -- the minimum of bn_carrier and bn_timing, not either one
- * alone, because the AGC is a shared element of both control loops.
+ * alone, because the AGC is a shared element of both control loops. A loop
+ * whose bandwidth is 0 is off: it steers nothing for the AGC to disturb, so
+ * the other one sets the bandwidth.
  * DP_MPSK_RX_AGC_BW_RATIO is the default. The RATIO, not the number,
  * is the part that is not negotiable: let an AGC approach the bandwidth of a
  * loop it feeds and it starts correcting the excursions that loop is itself
@@ -165,22 +167,27 @@ extern "C"
   /**
    * @brief Front-end AGC loop bandwidth: @p ratio times the slower loop.
    *
-   * The one place the AGC bandwidth is computed. It is sized against
-   * `min(bn_carrier, bn_timing)` because the AGC sits inside both loops.
-   * A zero loop bandwidth yields 0, which the cascade's enable_agc declines,
+   * The one place the AGC bandwidth is computed. It is sized against the
+   * slower loop because the AGC sits inside both. A loop with a bandwidth
+   * of 0 is off and is left out. With both off there is nothing to be slower
+   * than and the answer is 0, which the cascade's enable_agc declines,
    * leaving the receiver un-levelled.
    *
    * @param bn_carrier  Carrier loop noise bandwidth, normalized to the
-   *                    symbol rate.
+   *                    symbol rate; 0 for off.
    * @param bn_timing   Timing loop noise bandwidth, normalized to the
-   *                    symbol rate.
+   *                    symbol rate; 0 for off.
    * @param ratio       `bn_agc_ratio`, in (0, 1).
-   * @return `ratio * min(bn_carrier, bn_timing)`, in the same units as the
-   *         loop bandwidths.
+   * @return `ratio` times the smaller of the bandwidths that are not 0, in
+   *         their units; 0 when both are 0.
    */
   JM_FORCEINLINE double
   dp_mpsk_rx_agc_bn (double bn_carrier, double bn_timing, double ratio)
   {
+    if (!(bn_carrier > 0.0))
+      return ratio * bn_timing;
+    if (!(bn_timing > 0.0))
+      return ratio * bn_carrier;
     double slowest = bn_carrier < bn_timing ? bn_carrier : bn_timing;
     return ratio * slowest;
   }
@@ -476,7 +483,7 @@ dp_mpsk_rx_m_out_ok (double cap, size_t m_out, int strict)
    *                      4.42 sigma, Pfa 5e-6. See carrier_nda_core.h.
    * @param differential  bits(): differential (rotation-invariant) demap.
    * @param bn_agc_ratio  Scales the front end's AGC off the SLOWEST of the
-   *                      two loop bandwidths; must be in (0, 1). See
+   *                      loops that are on; must be in (0, 1). See
    *                      dp_mpsk_rx_agc_bn().
    */
   void dp_mpsk_rx_loops_init (dp_mpsk_rx_loops_t *l, int m, double sps,

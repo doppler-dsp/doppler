@@ -469,9 +469,9 @@ mpsk_rx_create_impl (int real, int m, double sps, size_t m_out, int pulse,
   dp_ratesync_loop_bind_cascade (&rx->l.timing, mpsk_rx_fe_rc (rx));
 
   /* The front end levels itself so the TED's construct-time slope means what
-     it says. A zero loop bandwidth leaves nothing to be slower than, so the
+     it says. With both loops off there is nothing to be slower than, so the
      derived AGC bandwidth is zero and enable_agc declines -- the receiver is
-     then simply un-levelled, which is the honest reading of bn = 0.
+     then simply un-levelled.
 
      The wedge goes in the same place on both faces: inside the cascade,
      before the terminal matched stage. Behind the halfband on the real face,
@@ -863,7 +863,10 @@ dp_mpsk_receiver_get_lock_time (const dp_mpsk_receiver_state_t *state)
 double
 dp_mpsk_receiver_get_settle_time (const dp_mpsk_receiver_state_t *state)
 {
-  return dp_ratesync_loop_settle_time (&state->l.timing)
+  const double t = dp_ratesync_loop_settle_time (&state->l.timing);
+  if (!(state->l.bn_carrier > 0.0)) /* off: nothing of it settles */
+    return t;
+  return t
          + dp_loop_filter_settle_time (state->l.bn_carrier, state->l.zeta,
                                        DP_LOOP_FILTER_SETTLE_EPS);
 }

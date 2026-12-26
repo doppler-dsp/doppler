@@ -520,3 +520,19 @@ def test_settle_time_adds_the_two_loops():
         m=2, sps=8, m_out=4, bn_carrier=0.02, bn_timing=0.005, zeta=0.707
     )
     assert wide.settle_time == pytest.approx(518.98 + 129.75, abs=0.02)
+
+
+def test_a_carrier_loop_that_is_off_leaves_the_rest_running():
+    """`bn_carrier=0`: the LO holds, and the AGC still levels the input."""
+    rng = np.random.default_rng(3)
+    sym = np.exp(2j * np.pi * rng.integers(0, 4, 4000) / 4)
+    x = (0.05 * np.repeat(sym, 8)).astype(np.complex64)
+    kw = {"m": 4, "sps": 8, "m_out": 4, "bn_carrier": 0, "zeta": 0.707}
+    rx = MpskReceiver(bn_timing=0.01, **kw)
+    y = rx.steps(x)
+    assert rx.locked and rx.norm_freq == 0.0
+    assert np.mean(np.abs(y[-1000:]) ** 2) == pytest.approx(1.0, abs=0.1)
+    assert rx.settle_time == pytest.approx(259.49, abs=0.02)
+    both_off = MpskReceiver(bn_timing=0, **kw)
+    both_off.steps(x)
+    assert both_off.agc_gain_db == 0.0

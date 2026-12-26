@@ -492,6 +492,20 @@ main (void)
         DP_CHECK (dp_mpsk_receiver_get_settle_time (st) == t + c);
         DP_CHECK_NEAR (dp_mpsk_receiver_get_settle_time (st), 778.47, 0.01);
         dp_mpsk_receiver_destroy (st);
+        /* A carrier loop that is off adds nothing; a timing loop that is off
+           never puts the strobe on the symbol. */
+        st = dp_mpsk_receiver_create (
+            2, SPS, 4u, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.0, 0.707, 0.005,
+            0.3, 0.0, 0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
+        DP_REQUIRE (st != NULL);
+        DP_CHECK (dp_mpsk_receiver_get_settle_time (st) == t);
+        dp_mpsk_receiver_destroy (st);
+        st = dp_mpsk_receiver_create (
+            2, SPS, 4u, DP_MPSK_RX_PULSE_IANDD, 0.35, 8, 0.01, 0.707, 0.0, 0.3,
+            0.0, 0, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
+        DP_REQUIRE (st != NULL);
+        DP_CHECK (isinf (dp_mpsk_receiver_get_settle_time (st)));
+        dp_mpsk_receiver_destroy (st);
       }
   }
   {
@@ -1187,6 +1201,113 @@ main (void)
                   < 1e-15 * slowest + 1e-18);
         dp_mpsk_receiver_destroy (rx);
       }
+  }
+
+  /* 9b. A loop that is off is left out of the AGC's bandwidth.
+   *
+   * The minimum of the two would be 0 with the carrier loop off, and the
+   * receiver would then have no AGC at all: the timing loop, still on, reads
+   * a level error as a loop-gain error. Both faces, since each builds its
+   * own cascade. */
+  {
+    const double bns[][3] = {
+      { 0.0, 0.01, 0.01 },  /* carrier off: timing sets it */
+      { 0.02, 0.0, 0.02 },  /* timing off: carrier sets it */
+      { 0.02, 0.01, 0.01 }, /* both on: the slower, as ever */
+      { 0.0, 0.0, 0.0 },    /* both off: no AGC            */
+    };
+    for (size_t i = 0; i < sizeof (bns) / sizeof (bns[0]); i++)
+      for (int real = 0; real < 2; real++)
+        {
+          dp_mpsk_receiver_state_t *rx
+              = real ? dp_mpsk_receiver_create_real (
+                           4, RSPS, RM_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
+                           bns[i][0], 0.707, bns[i][1], 0.5, RFC, 0,
+                           DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO)
+                     : dp_mpsk_receiver_create (
+                           4, SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.35, 8,
+                           bns[i][0], 0.707, bns[i][1], 0.5, 0.0, 0,
+                           DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO);
+          DP_REQUIRE (rx != NULL);
+          const dp_RateConverter_state_t *rc
+              = real ? rx->fe.r->rc : rx->fe.c->rc;
+          DP_CHECK (rc->agc_bn_sym == DP_MPSK_RX_AGC_BW_RATIO * bns[i][2]);
+          DP_CHECK ((rc->agc != NULL) == (bns[i][2] > 0.0));
+          dp_mpsk_receiver_destroy (rx);
+        }
+  }
+
+  /* 9c. With the carrier loop off, everything else still runs: the AGC
+   * levels the input, the symbols are recovered, `locked` declares, and the
+   * LO stays where it was put. The same record at two levels, 20 dB apart,
+   * turned by 45 degrees to the phase an M-th-power loop settles at.
+   *
+   * Its failing cases are a carrier the caller did NOT remove, where the lock
+   * statistic averages to nothing, and QPSK left at 45 degrees, where it
+   * reads -1. */
+  {
+    float _Complex *tx  = malloc (NSAMP * sizeof (*tx));
+    float _Complex *out = malloc (NSYM * sizeof (*out));
+    int            *idx = malloc (NSYM * sizeof (int));
+    DP_REQUIRE (tx && out && idx);
+    const double left = 0.01 / SPS; /* a carrier not removed, 1 % of Rs */
+    double       gain[2];
+    const float _Complex turn = cexpf ((float)(-M_PI / 4.0) * I);
+    for (int lvl = 0; lvl < 2; lvl++)
+      {
+        make_mpsk (tx, idx, 4, 0.0, 30.0, 11u);
+        for (size_t i = 0; i < NSAMP; i++)
+          tx[i] *= lvl ? 0.1f * turn : turn;
+        dp_mpsk_receiver_state_t *rx
+            = RX (4, SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.0, 0.5, 0.0);
+        DP_REQUIRE (rx != NULL);
+        size_t n  = dp_mpsk_receiver_steps (rx, tx, NSAMP, out, NSYM);
+        gain[lvl] = dp_mpsk_receiver_get_agc_gain_db (rx);
+        DP_CHECK (n > NSYM - 20u);
+        DP_CHECK (dp_mpsk_receiver_get_locked (rx) == 1);
+        DP_CHECK (dp_mpsk_receiver_get_sync_locked (rx) == 1);
+        DP_CHECK (dp_mpsk_receiver_get_norm_freq (rx) == 0.0);
+        /* Unit symbols, at either level. */
+        double p = 0.0;
+        for (size_t k = n - 1000u; k < n; k++)
+          p += (double)(crealf (out[k]) * crealf (out[k])
+                        + cimagf (out[k]) * cimagf (out[k]));
+        DP_CHECK_NEAR (p / 1000.0, 1.0, 0.1);
+        DP_CHECK (tail_ser (out, n, idx, 4, 2000u) == 0.0);
+        dp_mpsk_receiver_destroy (rx);
+      }
+    DP_CHECK_NEAR (gain[1] - gain[0], 20.0, 0.1);
+
+    /* A write moves the LO, and it stays there: the same offset on the
+       signal is then removed, and one left in the signal is not. */
+    make_mpsk (tx, idx, 4, left, 30.0, 11u);
+    for (size_t i = 0; i < NSAMP; i++)
+      tx[i] *= turn;
+    for (int told = 0; told < 2; told++)
+      {
+        dp_mpsk_receiver_state_t *rx
+            = RX (4, SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.0, 0.5, 0.0);
+        DP_REQUIRE (rx != NULL);
+        if (told)
+          dp_mpsk_receiver_set_norm_freq (rx, left);
+        const double f0 = dp_mpsk_receiver_get_norm_freq (rx);
+        (void)dp_mpsk_receiver_steps (rx, tx, NSAMP, out, NSYM);
+        DP_CHECK (dp_mpsk_receiver_get_norm_freq (rx) == f0);
+        DP_CHECK (dp_mpsk_receiver_get_locked (rx) == told);
+        dp_mpsk_receiver_destroy (rx);
+      }
+    {
+      make_mpsk (tx, idx, 4, 0.0, 30.0, 11u); /* not turned */
+      dp_mpsk_receiver_state_t *rx
+          = RX (4, SPS, M_OUT, DP_MPSK_RX_PULSE_IANDD, 0.0, 0.5, 0.0);
+      DP_REQUIRE (rx != NULL);
+      (void)dp_mpsk_receiver_steps (rx, tx, NSAMP, out, NSYM);
+      DP_CHECK (dp_mpsk_receiver_get_lock (rx) < -0.9);
+      dp_mpsk_receiver_destroy (rx);
+    }
+    free (tx);
+    free (out);
+    free (idx);
   }
 
   /* 10. A blob taken while the front-end AGC is still converging resumes

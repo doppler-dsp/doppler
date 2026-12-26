@@ -99,7 +99,7 @@ listed the moment its folder exists. There is no list here to update.
 | [CarrierNda](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/carrier_nda/results.md)                        | `track`       | 55/55  | 14       | 6 — F4, F5, F6, F7, F8, F9 |
 | [Dll: its lock interval and its code wraps](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/dll/results.md) | `track`       | 4/4    | 2        | none                       |
 | [LoopFilter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/loop_filter/results.md)                        | `track`       | 26/26  | 10       | 1 — F6                     |
-| [MpskReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/mpsk_receiver/results.md)                    | `track`       | 72/72  | 8        | 2 — F5, F6                 |
+| [MpskReceiver](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/mpsk_receiver/results.md)                    | `track`       | 75/75  | 8        | 2 — F5, F6                 |
 | [RateSync](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/ratesync/results.md)                             | `track`       | 42/42  | 19       | 2 — F7, F17                |
 | [StateFilter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/state_filter/results.md)                      | `track`       | 31/31  | 8        | 1 — F7                     |
 | [KalmanStateFilter](https://github.com/doppler-dsp/doppler/blob/main/src/doppler/track/tests/validation/state_filter_kalman/results.md)         | `track`       | 23/23  | 6        | 1 — F5                     |

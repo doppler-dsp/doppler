@@ -210,8 +210,8 @@ object**, and it is worth being precise about what is:
 - **The AGC constrains its own `loop_bw` not at all.** A caller may build
     one at any bandwidth; nothing here refuses.
 - **One composition makes it slowest, deliberately.** `MpskReceiver`
-    derives `bn_agc = bn_agc_ratio · min(bn_carrier, bn_timing)` and
-    validates `bn_agc_ratio ∈ (0, 1)` at construction, so within that
+    derives `bn_agc = bn_agc_ratio · min(bn_carrier, bn_timing)`, leaving
+    out a loop that is off, and validates `bn_agc_ratio ∈ (0, 1)` at construction, so within that
     receiver the AGC is slower than either loop it feeds — because an AGC
     approaching the bandwidth of a loop it feeds begins correcting the
     excursions that loop is itself producing, and the two integrate against

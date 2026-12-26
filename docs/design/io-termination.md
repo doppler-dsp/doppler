@@ -347,7 +347,9 @@ window that is the system's
 ([#4134](https://github.com/doppler-dsp/doppler/issues/4134)); for logoff and
 shutdown it has not been measured. So the handler does not return: it gives
 the program all of that time. A handler the program registers after ours is
-called first, and has to return FALSE for ours to be reached.
+called first, and has to return FALSE for ours to be reached. A
+`signal(SIGBREAK, ...)` handler installed after ours ends the program too;
+installed before, it does not.
 
 Nothing has to tell the handler that the program is done, because a program
 that returns from `main` ends without waiting for the handler's thread. The

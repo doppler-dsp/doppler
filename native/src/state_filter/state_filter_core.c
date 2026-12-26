@@ -387,6 +387,7 @@ dp_state_filter_init (dp_state_filter_state_t *state, double bn, double t)
   sf_gains (bn, t, &state->kp, &state->ki, &state->kr);
   state->t_avg = 0.0;
   state->g_avg = 1.0;
+  state->w_avg = 1.0;
 }
 
 int
@@ -401,7 +402,8 @@ dp_state_filter_state_ok (const dp_state_filter_state_t *s)
   return fabs (s->kp - kp) <= 1e-9 * fabs (kp) + DBL_MIN
          && fabs (s->ki - ki) <= 1e-9 * fabs (ki) + DBL_MIN
          && fabs (s->kr - kr) <= 1e-9 * fabs (kr) + DBL_MIN
-         && fabs (s->g_avg - g) <= 1e-9 * g + DBL_MIN;
+         && fabs (s->g_avg - g) <= 1e-9 * g + DBL_MIN && s->w_avg >= s->g_avg
+         && s->w_avg <= 1.0;
 }
 
 const char *
@@ -454,8 +456,9 @@ dp_state_filter_configure (dp_state_filter_state_t *state, double bn, double t)
 {
   if (!dp_state_filter_params_ok (bn, t))
     return DP_ERR_INVALID;
-  const double t_avg = state->t_avg;
+  const double t_avg = state->t_avg, w = state->w_avg;
   dp_state_filter_init (state, bn, t);
+  state->w_avg = w; /* the average goes on from where it is */
   return dp_state_filter_set_rate_average (state, t_avg);
 }
 
@@ -474,6 +477,7 @@ dp_state_filter_seed (dp_state_filter_state_t *state, double integ,
   state->integ      = integ;
   state->rate       = rate;
   state->rate_avg   = rate;
+  state->w_avg      = 1.0;
   state->held_integ = integ;
   state->held_rate  = rate;
 }
@@ -485,6 +489,10 @@ dp_state_filter_set_rate_average (dp_state_filter_state_t *state, double t_avg)
     return DP_ERR_INVALID;
   state->t_avg = t_avg;
   state->g_avg = sf_avg_gain (state->t, t_avg);
+  /* A mean still growing grows on, to the new weight; a settled average that
+     is made longer grows from the weight it has. */
+  if (state->w_avg < state->g_avg)
+    state->w_avg = state->g_avg;
   return DP_OK;
 }
 
@@ -593,7 +601,7 @@ dp_state_filter_steps (dp_state_filter_state_t *state, const double *x,
  * [envelope][flavor u32 = 0][pad u32][kp ki kr integ rate bn t rate_avg
  * g_avg t_avg held_integ held_rate]. */
 
-#define SF_PAYLOAD_BYTES (2 * sizeof (uint32_t) + 12 * sizeof (double))
+#define SF_PAYLOAD_BYTES (2 * sizeof (uint32_t) + 13 * sizeof (double))
 
 size_t
 dp_state_filter_state_bytes (const dp_state_filter_state_t *state)
@@ -623,6 +631,7 @@ dp_state_filter_get_state (const dp_state_filter_state_t *state, void *blob)
   dp_w_f64 (&w, state->t_avg);
   dp_w_f64 (&w, state->held_integ);
   dp_w_f64 (&w, state->held_rate);
+  dp_w_f64 (&w, state->w_avg);
 }
 
 int
@@ -653,6 +662,7 @@ dp_state_filter_set_state (dp_state_filter_state_t *state, const void *blob)
   dp_r_bytes (&r, &c.t_avg, sizeof c.t_avg);
   dp_r_bytes (&r, &c.held_integ, sizeof c.held_integ);
   dp_r_bytes (&r, &c.held_rate, sizeof c.held_rate);
+  dp_r_bytes (&r, &c.w_avg, sizeof c.w_avg);
   if (!dp_state_filter_state_ok (&c))
     return DP_ERR_INVALID;
   *state = c;

@@ -1973,6 +1973,7 @@
 * **dp\_state\_filter\_state\_ok** ([**state\_filter\_core.h**](state__filter__core_8h.md))
 * **dp\_state\_filter\_steady\_error** ([**state\_filter\_core.h**](state__filter__core_8h.md))
 * **dp\_state\_filter\_step** ([**state\_filter\_core.h**](state__filter__core_8h.md))
+* **dp\_state\_filter\_step\_held** ([**state\_filter\_core.h**](state__filter__core_8h.md))
 * **dp\_state\_filter\_steps** ([**state\_filter\_core.h**](state__filter__core_8h.md))
 * **dp\_state\_filter\_kalman\_args\_why** ([**state\_filter\_kalman\_core.h**](state__filter__kalman__core_8h.md))
 * **dp\_state\_filter\_kalman\_bandwidth** ([**state\_filter\_kalman\_core.h**](state__filter__kalman__core_8h.md))

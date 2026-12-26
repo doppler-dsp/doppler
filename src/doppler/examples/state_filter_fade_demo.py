@@ -41,8 +41,8 @@ def through_a_fade(seed, t_avg=0.0):
     noise = NOISE * np.random.default_rng(seed).normal(size=LOCKED)
     loop = StateFilter(bn=0.0075, t=1.0)
     loop.set_rate_average(t_avg / T)  # in updates; 0 is no averaging
-    # Nothing known: start from zero. The average forgets that in a few
-    # averaging times, so a coast is good only after them.
+    # Nothing known: start from zero. The average starts on the rates the
+    # loop finds, and forgets the pull-in in a few averaging times.
     loop.seed(0.0, 0.0)
     freq = phase = 0.0  # cycles per update; cycles
     err = np.empty(LOCKED + FADE)

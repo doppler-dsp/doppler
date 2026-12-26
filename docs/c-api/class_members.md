@@ -1469,6 +1469,7 @@
 * **wake** ([**dp\_pool**](structdp__pool.md))
 * **want** ([**dp\_pool**](structdp__pool.md))
 * **w** ([**dp\_psd\_kernel\_t**](structdp__psd__kernel__t.md))
+* **w\_avg** ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md))
 * **worst\_spur\_dbc** ([**dp\_tone\_meas\_t**](structdp__tone__meas__t.md))
 * **worst\_spur\_freq** ([**dp\_tone\_meas\_t**](structdp__tone__meas__t.md))
 * **worst\_spur\_is\_harm** ([**dp\_tone\_meas\_t**](structdp__tone__meas__t.md))

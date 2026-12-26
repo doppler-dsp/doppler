@@ -290,6 +290,26 @@ StateFilterObj_mark (StateFilterObject *self, PyObject *Py_UNUSED (ignored))
 }
 
 static PyObject *
+StateFilterObj_step_held (StateFilterObject *self, PyObject *args)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  double x;
+  if (!PyArg_ParseTuple (args, "d", &x))
+    return NULL;
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  double y = dp_state_filter_step_held (self->handle, x);
+  return PyFloat_FromDouble (y);
+}
+
+static PyObject *
 StateFilterObj_coast (StateFilterObject *self, PyObject *Py_UNUSED (ignored))
 {
   if (!self->handle)
@@ -741,8 +761,8 @@ static PyMethodDef StateFilterObj_methods[] = {
     "\n"
     "`rate += kr*x; integ += rate + ki*x; control = integ + kp*x`. It also\n"
     "averages the rate and advances the mark, neither of which the control\n"
-    "depends on. Inline, with no test of any kind: this is the hot step of a\n"
-    "tracking loop.\n"
+    "depends on. Inline, with no test of its input: this is the hot step of\n"
+    "a tracking loop.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -855,16 +875,16 @@ static PyMethodDef StateFilterObj_methods[] = {
     METH_VARARGS | METH_KEYWORDS,
     "seed(integ, rate) -> None\n"
     "\n"
-    "Start the filter on a known frequency and rate: sets the estimates, the "
-    "rate's average and the mark.\n"
+    "Start the filter on a known frequency and rate: sets the estimates and "
+    "the mark, and starts the rate's average over.\n"
     "\n"
     "Sets the estimates, the rate's average and the mark, so a coast before\n"
     "the first dp_state_filter_mark() runs on the seed. integ is the\n"
     "frequency at the last update: the next step or coast adds rate to it.\n"
     "Writing integ or rate directly moves the live estimate only.\n"
     "\n"
-    "The average starts at rate, so an error in it leaves the average over\n"
-    "the averaging time.\n"
+    "The average starts over: rate is what a coast runs on until the first\n"
+    "step, and no part of the average after it.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -896,10 +916,14 @@ static PyMethodDef StateFilterObj_methods[] = {
     "average itself is kept across the call; with 0 the mark holds rate as\n"
     "it is.\n"
     "\n"
-    "The average starts from the rate seeded, and `exp (-n * t / t_avg)` of\n"
-    "an error in that rate is still in it n updates later. Seed the rate if\n"
-    "it is known; else trust a coast only some averaging times into the\n"
-    "lock.\n"
+    "The average starts at the first step after dp_state_filter_seed(),\n"
+    "dp_state_filter_reset(), dp_state_filter_init() or no averaging. At\n"
+    "first it is the plain mean of the rates since, each new one weighed 1,\n"
+    "1/2, 1/3 and so on, until that weight has fallen to the average's own;\n"
+    "from there it is the first-order average. So the seeded rate is in it\n"
+    "only through what the loop still holds of it. The price is paid by a\n"
+    "seed that was right: before the mean is as long as the average, a coast\n"
+    "has more noise than one on the seed would have.\n"
     "\n"
     "Parameters\n"
     "----------\n"
@@ -941,6 +965,39 @@ static PyMethodDef StateFilterObj_methods[] = {
     ">>> _ = sf.step(5.0)                   # noise: never marked\n"
     ">>> sf.held_integ == sf.integ\n"
     "False\n" },
+  { "step_held", (PyCFunction)StateFilterObj_step_held, METH_VARARGS,
+    "step_held(x) -> float\n"
+    "\n"
+    "Advance one update with a measurement and the rate held: a second-order "
+    "loop on a known ramp, for pulling in after a coast.\n"
+    "\n"
+    "`integ += rate + ki*x; control = integ + kp*x`: dp_state_filter_step()\n"
+    "with the rate and its average left as they are. It is a second-order\n"
+    "loop, of damping 0.707, on a ramp taken as known, so it has no lower\n"
+    "gain edge and an error it takes in while pulling in does not move the\n"
+    "rate. It follows a signal whose rate is the one held; on another it has\n"
+    "the second-order loop's steady error, `dr / ki` for a rate dr off, and\n"
+    "past the detector's range it does not pull in at all. So its caller\n"
+    "limits how long it runs.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "x : float\n"
+    "    Loop error (discriminator output) for this update.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "float\n"
+    "    Control value `integ + kp*x`.\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.track import StateFilter\n"
+    ">>> sf = StateFilter(bn=0.05, t=1.0)\n"
+    ">>> sf.seed(0.0, 0.5)\n"
+    ">>> _ = sf.step_held(3.0)              # the error moves the frequency\n"
+    ">>> sf.integ > 0.5, sf.rate            # and not the rate\n"
+    "(True, 0.5)\n" },
   { "coast", (PyCFunction)StateFilterObj_coast, METH_NOARGS,
     "coast() -> float\n"
     "\n"
@@ -953,11 +1010,11 @@ static PyMethodDef StateFilterObj_methods[] = {
     "unbroken one would be. Repeat it for as long as the signal is away; the\n"
     "next step ends it and carries on from the frequency it reached.\n"
     "\n"
-    "Exactly one of step and coast belongs to each update. The filter cannot\n"
-    "see a broken count. An update with neither leaves the live and the\n"
-    "marked frequency one rate and one held_rate short. An update with both\n"
-    "advances the mark twice, so it is one held_rate ahead, and the live\n"
-    "estimate is what the later of the two calls made of it.\n"
+    "Exactly one of step, step_held and coast belongs to each update. The\n"
+    "filter cannot see a broken count. An update with neither leaves the\n"
+    "live and the marked frequency one rate and one held_rate short. An\n"
+    "update with both advances the mark twice, so it is one held_rate ahead,\n"
+    "and the live estimate is what the later of the two calls made of it.\n"
     "\n"
     "Returns\n"
     "-------\n"

@@ -100,7 +100,9 @@ not wait. The filter knows the drift, so it can carry the frequency on:
 | ...that you trust  | `step(e)`, `mark()` | a later coast runs on this estimate              |
 | without one        | `coast()`           | goes on from the marked estimate, along its rate |
 
-Make exactly one `step` or `coast` an update: the filter's updates are its
+| pulling in again | `step_held(e)` | corrects the frequency and keeps the rate |
+
+Make exactly one of these an update: the filter's updates are its
 clock. Steps you never marked are forgotten at the next `coast()`, so a loop
 that ran on noise in the middle of a fade costs nothing.
 
@@ -110,13 +112,21 @@ that ran on noise in the middle of a fade costs nothing.
 
 `set_rate_average(t)` averages the rate a coast runs on, which has the loop's
 noise. It is off by default, because the time depends on how fast your rate
-can change. The average starts from the seeded rate: if that is unknown, give
-it several averaging times before you rely on it. Two calls size it: `coast_noise(s, n)` is the rms error after `n`
+can change. After a `seed()` it is the plain mean of the rates the loop has
+found, until it is as long as you asked for, so a wrong seeded rate does not
+stay in it. If the seeded rate was right, expect more noise than it had until
+then. Two calls size it: `coast_noise(s, n)` is the rms error after `n`
 updates away with a detector noise of rms `s`, and `coast_lag(j, n)` the error
 when the rate itself moves by `j` an update. If the lock flag falls some time
 after the signal does, the last mark holds updates made on noise alone, and
 they cost more than the fade: pass them as `coast_noise(s, n, s_d, d)`, `d`
-updates at rms `s_d`. The [gallery page](../gallery/state-filter-fade.md)
+updates at rms `s_d`.
+
+When the signal is back, the first errors are large and an ordinary `step`
+turns them into a rate the carrier does not have. `step_held(e)` pulls in on
+the rate the coast kept. Go over to `step(e)` once locked, or after a few
+times `1/bn` updates if lock has not come: if the kept rate is far off,
+`step_held` never gets there. The [gallery page](../gallery/state-filter-fade.md)
 shows both coasts.
 
 ### What the loop needs of the rest

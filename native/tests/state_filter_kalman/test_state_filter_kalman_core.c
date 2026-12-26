@@ -464,7 +464,7 @@ main (void)
       DP_CHECK (w.base.rate != 0.0);
       DP_CHECK (w.base.rate_avg == 0.0 && w.base.g_avg == 0.0
                 && w.base.t_avg == 0.0 && w.base.held_integ == 0.0
-                && w.base.held_rate == 0.0);
+                && w.base.held_rate == 0.0 && w.base.w_avg == 0.0);
       dp_state_filter_kalman_init (&w, 1.0, 1.0, 2.0, 0.0); /* bn*t too big */
       DP_CHECK (!dp_state_filter_kalman_params_ok (1.0, 1.0, 2.0, 0.0));
       DP_CHECK (isfinite (w.p[0]) && w.base.kp > 0.0 && w.base.kr > 0.0);

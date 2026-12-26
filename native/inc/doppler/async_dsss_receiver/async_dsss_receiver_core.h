@@ -468,9 +468,9 @@ extern "C"
    * chirp rates join the noise's cells in both terms, and the dwell is
    * designed again with them. Derived, not a threshold.
    *
-   * **What it may cost.** One estimate is `n_rate` transforms of `nfft`
-   * points (dp_ppe_grid()) at the length the receiver buffers, run inside
-   * one call. A design whose estimate covers more than
+   * **What it may cost.** One estimate is counted as `n_rate` transforms of
+   * `nfft` points (dp_ppe_grid()) at the length the receiver buffers, run
+   * inside one call; a rate search costs less than that (dp_ppe_estimate()). A design whose estimate covers more than
    * #DP_ASYNC_DSSS_RX_FINE_MAX_POINTS points would stall its caller at every
    * hand-over, so it is refused with `too_costly` set. The points are counted before
    * anything is allocated.
@@ -2298,9 +2298,12 @@ typedef struct
   /**
    * @brief Set the workers the searcher fans its Doppler tiles across.
    *
-   * Forwards to dp_correlator_set_threads() on the receiver's searcher. The
-   * search is bit-identical at every count, so this changes the cost of a
-   * steps() call and nothing about its output.
+   * Forwards to dp_correlator_set_threads() on the receiver's searcher, and
+   * at the hand-over to dp_ppe_set_threads() on the fine estimate. Where that
+   * searches chirp rates, create() has already started it at the default
+   * count; another count's threads start at the next hand-over. Both are
+   * bit-identical at every count, so this changes the cost of a steps() call
+   * and nothing about its output.
    *
    * A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS), or
    * the online cores when there are fewer, so a searching receiver may keep

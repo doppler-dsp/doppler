@@ -27,7 +27,9 @@ hypothesis it dechirps the sequence and FFTs it, and the surface's global peak
 the matched-filter-optimal estimator, so it holds at low SNR. The single
 `max_rate` knob spans both regimes: **`max_rate = 0`** collapses to one FFT —
 pure Doppler, near-static — while **`max_rate > 0`** searches a `±max_rate`
-dechirp bank for a severe LEO chirp (cost scales with the rate span). The caller
+dechirp bank for a severe LEO chirp (cost scales with the rate span).
+`set_threads(n)` splits a long search across `n` threads; it starts at one, and
+the estimate is the same at any count. The caller
 strips modulation first (data-aided wipe, or square an M-PSK stream for the
 non-data-aided case). `estimate(x)` returns a
 `PolynomialPhaseEstimate(freq_norm, rate_norm, snr_db)` record in normalized units
@@ -399,7 +401,8 @@ longest fade you want to wait for: the receiver then lets go and, with
 [section 12.34 of the measurements](../design/async-dsss-receiver-measurements.md#1234-what-was-measured-2026-12-24-the-rate-a-dropout-holds)
 and [section 12.3](../design/async-dsss-receiver-measurements.md#123-what-was-measured-2026-09-02-step-6-the-release).
 
-**The search uses up to four threads.** That is the default here and on
+**The search uses up to four threads**, and so does the rate search at a
+hand-over. That is the default here and on
 `Ccsds415Receiver`, or your online cores when there are fewer. The symbols
 are the same at any count. `rx.set_threads(1)` keeps everything on the
 calling thread, which is what you want with a thread a receiver;

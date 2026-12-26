@@ -1618,6 +1618,13 @@ def section_object() -> None:
                 "`_test_search_threads_default`, "
                 "`_test_threads_change_nothing_but_cost`",
             ],
+            [
+                "the hand-over's fine estimate, where it searches chirp "
+                "rates, runs on the count `set_threads()` asked for, and the "
+                "symbols are the same",
+                "`_test_fine_estimate_takes_the_threads`; the estimator's "
+                "own report, section 2.12, for the search",
+            ],
         ],
     )
     R.md()

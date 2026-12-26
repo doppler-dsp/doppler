@@ -7,6 +7,7 @@
  *               (dp_async_dsss_receiver_fine_design(), doppler#4148). The
  *               signal is there 0.26 and 0.28 s, which an estimate has to
  *               beat for a receiver to keep up.
+ *   "[threads=2]", "[threads=4]" — the same on more than one thread.
  * Reports samples/s (ops = N / mean-per-estimate). */
 #include "doppler/dp_complex.h"
 #include "doppler/ppe/ppe_core.h"
@@ -40,14 +41,15 @@ half_span (size_t L, size_t n_rate)
 
 static void
 bench_one (jm_bench_t *b, const char *name, size_t L, double max_rate,
-           int iterations)
+           int iterations, int threads)
 {
   dp_ppe_state_t *p = dp_ppe_create (L, max_rate);
   float _Complex *y = malloc (L * sizeof *y);
   if (!p || !y)
     return;
+  (void)dp_ppe_set_threads (p, threads);
   synth (y, L, 0.05, fmin (1e-5, 0.5 * max_rate)); /* inside the search */
-  dp_ppe_result_t e = dp_ppe_estimate (p, y, L); /* warm */
+  dp_ppe_result_t e = dp_ppe_estimate (p, y, L);   /* warm */
 
   uint64_t t0, t1;
   double   times[ITERATIONS];
@@ -70,10 +72,15 @@ main (void)
 {
   jm_bench_t _bench = { 0 };
   printf ("=== ppe benchmark ===\n");
-  bench_one (&_bench, "doppler", 4096, 0.0, ITERATIONS); /* single FFT */
-  bench_one (&_bench, "chirp", 512, 5e-5, ITERATIONS); /* dechirp bank */
-  bench_one (&_bench, "rates_729", 4106, half_span (4106, 729), FEW);
-  bench_one (&_bench, "rates_1085", 5652, half_span (5652, 1085), FEW);
+  bench_one (&_bench, "doppler", 4096, 0.0, ITERATIONS, 1); /* single FFT */
+  bench_one (&_bench, "chirp", 512, 5e-5, ITERATIONS, 1);   /* dechirp bank */
+  const double r1 = half_span (4106, 729), r2 = half_span (5652, 1085);
+  bench_one (&_bench, "rates_729", 4106, r1, FEW, 1);
+  bench_one (&_bench, "rates_1085", 5652, r2, FEW, 1);
+  bench_one (&_bench, "rates_729[threads=2]", 4106, r1, FEW, 2);
+  bench_one (&_bench, "rates_1085[threads=2]", 5652, r2, FEW, 2);
+  bench_one (&_bench, "rates_729[threads=4]", 4106, r1, FEW, 4);
+  bench_one (&_bench, "rates_1085[threads=4]", 5652, r2, FEW, 4);
   jm_bench_write_json (&_bench, "ppe");
   return 0;
 }

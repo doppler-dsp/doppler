@@ -34,6 +34,7 @@
 #define DP_PPE_CORE_H
 
 #include "doppler/clib_common.h"
+#include "doppler/dp_parallel.h"
 #include "doppler/jm_perf.h"
 #include "doppler/fft/fft_core.h"
 #include "doppler/spectral/spectral_core.h"
@@ -81,6 +82,14 @@ extern "C"
                                times one sample's, less the chirp loss.    */
   } dp_ppe_performance_t;
 
+  /** One worker's scratch for the screen; internal. */
+  typedef struct
+  {
+    dp_fft_state_t *fft;  /**< plan of scr_nfft points.                     */
+    float _Complex *rows; /**< a batch of dechirped segments.               */
+    float _Complex *spec; /**< their transforms.                            */
+  } dp_ppe_share_t;
+
   /**
    * @brief PolynomialPhaseEstimator state (FFT plan + rate grid + scratch).
    *
@@ -105,17 +114,30 @@ extern "C"
     float _Complex *spec;   /**< FFT output, nfft.                           */
     float         *mag;    /**< dB magnitude scratch, nfft.                 */
     float         *win;    /**< window scratch, max_len.                    */
-    double        *rowpk;  /**< per-rate winning peak dB, n_rate.           */
+    double        *rowpk;  /**< per-rate winning peak dB, n_rate; NaN for a
+                                rate the screen left out.                   */
     double        *rowfrq; /**< per-rate winning frequency, n_rate.         */
+    /* The screen: every rate at a shorter transform, to find the few worth a
+       full row. Unused, and NULL, where there are too few rates for it. */
+    size_t          scr_nfft; /**< its transform length, >= 2 max_len; 0
+                                   where there is no screen.                */
+    float _Complex *scr_step; /**< the phase from one rate to the next.     */
+    double         *scr_pk;   /**< each rate's screened peak, dB, n_rate.   */
+    dp_ppe_share_t *shares;   /**< `threads` of them.                       */
+    int             threads;  /**< workers the screen is split across, the
+                                   caller included; >= 1.                   */
+    dp_pool_t      *pool;     /**< the helpers, from the first search that
+                                   needs them; NULL when serial.            */
   } dp_ppe_state_t;
 
   /**
    * @brief The grid an estimator of this size searches, without building it.
    *
    * dp_ppe_create() sizes itself with this, so the two cannot differ. One
-   * dp_ppe_estimate() call runs `n_rate` transforms of `nfft` points, so
-   * `n_rate * nfft` is its cost, and a designer can weigh it before any
-   * memory is asked for.
+   * dp_ppe_estimate() call answers as `n_rate` transforms of `nfft` points
+   * would, so `n_rate * nfft` is a measure of its cost that a designer can
+   * weigh before any memory is asked for. It is a high one with a rate
+   * search, which transforms most rates at a shorter length.
    *
    * @param max_len   Maximum input sequence length (>= 4).
    * @param max_rate  Chirp-rate search half-span (cycles/sample^2), >= 0.
@@ -294,6 +316,25 @@ extern "C"
    * axes — gives the estimate. With @c max_rate = 0 the rate axis collapses to
    * a single FFT (pure Doppler) and the returned rate is forced to exactly 0.
    *
+   * A search of more than eight rates is made in two passes. Every rate is
+   * first transformed at a little over twice the segment's length. They are
+   * transformed again at `nfft` from the highest first peak down, until one is
+   * more than 0.25 dB under the highest second peak so far, and so are the
+   * neighbours of the best. The estimate is read from the second pass alone.
+   * It can differ from that of a search of every rate at `nfft` only where the
+   * best rate read more than 0.25 dB low in the first pass. The 0.25 dB is
+   * measured: a bound would be 3 dB, and on noise would transform nearly every
+   * rate again. `validate_ppe_screen` makes both searches. On noise, with and
+   * without a tone over the whole segment, none of 6,000 estimates differed at
+   * the sizes AsyncDsssReceiver's hand-over searches, and one of 1,500,000 at
+   * 512 samples. With a tone there for only a half to a twelfth of the segment
+   * it was none of 2,000 and three of 500,000.
+   * One that does differ has a peak lower than the best by less than what the
+   * best read low by, less 0.25 dB. The first pass can be split across
+   * threads: dp_ppe_set_threads(). On a segment much shorter than @c max_len
+   * the rates are nearly level and most are transformed twice, so it gains
+   * nothing: build the estimator for the length it is given.
+   *
    * Feed a segment whose modulation has already been stripped (data-aided by
    * the known symbols, or non-data-aided by the M-th-power trick — remembering
    * that raising to the M-th power scales both returned values by M). The
@@ -319,6 +360,38 @@ extern "C"
    */
   dp_ppe_result_t dp_ppe_estimate (dp_ppe_state_t       *state,
                                    const float _Complex *x, size_t n_in);
+
+  /**
+   * @brief Set how many threads share the search over the chirp rates.
+   *
+   * One until this is called. The estimate is the same to the bit at any
+   * count. The threads start at the first estimate after this and wait
+   * between calls; dp_ppe_destroy() ends them. A search of eight rates or
+   * fewer has nothing to share and always runs on the caller.
+   *
+   * @param state  Must be non-NULL, and in no call on another thread.
+   * @param n      Threads, the caller included; 1 for none of its own, 0 or
+   *               less for one a usable processor.
+   * @return DP_OK. dp_ppe_get_threads() has the count in use.
+   * @code
+   * >>> from doppler.estimation import PolynomialPhaseEstimator
+   * >>> p = PolynomialPhaseEstimator(max_len=512, max_rate=5e-5)
+   * >>> p.threads
+   * 1
+   * >>> p.set_threads(2)
+   * >>> p.threads
+   * 2
+   *
+   * @endcode
+   */
+  int dp_ppe_set_threads (dp_ppe_state_t *state, int n);
+
+  /** @brief Threads the search over the chirp rates is split across, the
+   *         caller included: what dp_ppe_set_threads() asked for, at most
+   *         one for every eight rates.
+   *  @param state  Must be non-NULL.
+   *  @return The count, >= 1. */
+  int dp_ppe_get_threads (const dp_ppe_state_t *state);
 
   /** @brief Points dp_ppe_spectrum() writes: `nfft`.
    *  @param state  Must be non-NULL.

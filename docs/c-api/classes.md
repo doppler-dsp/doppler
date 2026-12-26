@@ -136,6 +136,7 @@
 * [**dp\_pool**](structdp__pool.md)
 * [**dp\_ppe\_performance\_t**](structdp__ppe__performance__t.md)
 * [**dp\_ppe\_result\_t**](structdp__ppe__result__t.md)
+* [**dp\_ppe\_share\_t**](structdp__ppe__share__t.md)
 * [**dp\_ppe\_state\_t**](structdp__ppe__state__t.md)
 * [**dp\_psd\_kernel\_t**](structdp__psd__kernel__t.md)
 * [**dp\_psd\_state\_t**](structdp__psd__state__t.md)

@@ -48,6 +48,7 @@ The header's lock and lifecycle claims, each pinned in `native/tests/async_dsss_
 | `differential` acts in a demap this object does not offer: steps()' symbols are the same either way (`@param differential`, #2471) | `_test_differential_does_not_change_the_symbols` |
 | telemetry's `.epoch.n` and `.epoch.t` name each code period and where it closed: on the nominal period while it searches, on the despreader's own code after; the pair comes last in its group; a probe attached changes no symbol | `_test_tlm_epoch_axis`; against the emitter's truth, section 2.12 |
 | a new receiver's search asks for four threads (`DP_ASYNC_DSSS_RX_SEARCH_THREADS`), or the online cores when there are fewer, and starts none before its first steps() call; the symbols are the same at any count (section 4) | `_test_search_threads_default`, `_test_threads_change_nothing_but_cost` |
+| the hand-over's fine estimate, where it searches chirp rates, runs on the count `set_threads()` asked for, and the symbols are the same | `_test_fine_estimate_takes_the_threads`; the estimator's own report, section 2.12, for the search |
 
 
 ## 2. Characterisation

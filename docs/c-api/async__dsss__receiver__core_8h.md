@@ -941,7 +941,7 @@ One pair sum's SNR is `g = (gamma/K) rho^2/kappa (1 - eps)^2 sinc^2(e T / K)`, w
 **The rate axis.** A carrier changing at `rate_hz_s` Hz/s puts a chirp of `M rate (T/K)^2` cycles a sum squared on the tone. Over the dwell found above, the window's coherent sum loses `chirp_loss_db` at max\_rate 0. The axis turns on exactly when that loss would leave the dwell short of `p_ho`; the estimator then searches that half-span, its chirp rates join the noise's cells in both terms, and the dwell is designed again with them. Derived, not a threshold.
 
 
-**What it may cost.** One estimate is `n_rate` transforms of `nfft` points ([**dp\_ppe\_grid()**](ppe__core_8h.md#function-dp_ppe_grid)) at the length the receiver buffers, run inside one call. A design whose estimate covers more than [**DP\_ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_fine_max_points) points would stall its caller at every hand-over, so it is refused with `too_costly` set. The points are counted before anything is allocated.
+**What it may cost.** One estimate is counted as `n_rate` transforms of `nfft` points ([**dp\_ppe\_grid()**](ppe__core_8h.md#function-dp_ppe_grid)) at the length the receiver buffers, run inside one call; a rate search costs less than that ([**dp\_ppe\_estimate()**](ppe__core_8h.md#function-dp_ppe_estimate)). A design whose estimate covers more than [**DP\_ASYNC\_DSSS\_RX\_FINE\_MAX\_POINTS**](async__dsss__receiver__core_8h.md#define-dp_async_dsss_rx_fine_max_points) points would stall its caller at every hand-over, so it is refused with `too_costly` set. The points are counted before anything is allocated.
 
 
 At the 415.1-B-1 floor (C/N0 38.77 dB-Hz, Gold-1023, 3,000 symbols a second, refine\_segments 10, e 3,000 Hz, eps 0.25, blocks of 5.33 ms, pfa 1e-3) K is 5 and the dwell is 40 blocks at 2.2 GHz and 43 at 2.8 GHz, at p\_ho 0.99; 30 / 33 at 0.9 and 49 / 52 at 0.999, with no rate.
@@ -2836,7 +2836,7 @@ int dp_async_dsss_receiver_set_threads (
 
 
 
-Forwards to [**dp\_correlator\_set\_threads()**](correlator__core_8h.md#function-dp_correlator_set_threads) on the receiver's searcher. The search is bit-identical at every count, so this changes the cost of a steps() call and nothing about its output.
+Forwards to [**dp\_correlator\_set\_threads()**](correlator__core_8h.md#function-dp_correlator_set_threads) on the receiver's searcher, and at the hand-over to [**dp\_ppe\_set\_threads()**](ppe__core_8h.md#function-dp_ppe_set_threads) on the fine estimate. Where that searches chirp rates, create() has already started it at the default count; another count's threads start at the next hand-over. Both are bit-identical at every count, so this changes the cost of a steps() call and nothing about its output.
 
 
 A new receiver asks for four threads (DP\_ASYNC\_DSSS\_RX\_SEARCH\_THREADS), or the online cores when there are fewer, so a searching receiver may keep up to four cores awake. Its workers start at its first steps() call, so one set to 1 before that never starts any. 0 asks for every online core.

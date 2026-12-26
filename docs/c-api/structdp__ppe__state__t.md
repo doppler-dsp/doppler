@@ -44,9 +44,15 @@ _PolynomialPhaseEstimator state (FFT plan + rate grid + scratch)._ [More...](#de
 |  double | [**max\_rate**](#variable-max_rate)  <br> |
 |  size\_t | [**n\_rate**](#variable-n_rate)  <br> |
 |  size\_t | [**nfft**](#variable-nfft)  <br> |
+|  [**dp\_pool\_t**](dp__parallel_8h.md#typedef-dp_pool_t) \* | [**pool**](#variable-pool)  <br> |
 |  double \* | [**rowfrq**](#variable-rowfrq)  <br> |
 |  double \* | [**rowpk**](#variable-rowpk)  <br> |
+|  size\_t | [**scr\_nfft**](#variable-scr_nfft)  <br> |
+|  double \* | [**scr\_pk**](#variable-scr_pk)  <br> |
+|  float \_Complex \* | [**scr\_step**](#variable-scr_step)  <br> |
+|  [**dp\_ppe\_share\_t**](structdp__ppe__share__t.md) \* | [**shares**](#variable-shares)  <br> |
 |  float \_Complex \* | [**spec**](#variable-spec)  <br> |
+|  int | [**threads**](#variable-threads)  <br> |
 |  float \* | [**win**](#variable-win)  <br> |
 
 
@@ -246,6 +252,24 @@ zero-padded transform length: 4 \* next\_pow\_two (max\_len). The 4x is delibera
 
 
 
+### variable pool 
+
+```C++
+dp_pool_t* dp_ppe_state_t::pool;
+```
+
+
+
+the helpers, from the first search that needs them; NULL when serial. 
+ 
+
+
+        
+
+<hr>
+
+
+
 ### variable rowfrq 
 
 ```C++
@@ -272,7 +296,79 @@ double* dp_ppe_state_t::rowpk;
 
 
 
-per-rate winning peak dB, n\_rate. 
+per-rate winning peak dB, n\_rate; NaN for a rate the screen left out. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable scr\_nfft 
+
+```C++
+size_t dp_ppe_state_t::scr_nfft;
+```
+
+
+
+its transform length, &gt;= 2 max\_len; 0 where there is no screen. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable scr\_pk 
+
+```C++
+double* dp_ppe_state_t::scr_pk;
+```
+
+
+
+each rate's screened peak, dB, n\_rate. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable scr\_step 
+
+```C++
+float _Complex* dp_ppe_state_t::scr_step;
+```
+
+
+
+the phase from one rate to the next. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable shares 
+
+```C++
+dp_ppe_share_t* dp_ppe_state_t::shares;
+```
+
+
+
+`threads` of them. 
  
 
 
@@ -291,6 +387,24 @@ float _Complex* dp_ppe_state_t::spec;
 
 
 FFT output, nfft. 
+ 
+
+
+        
+
+<hr>
+
+
+
+### variable threads 
+
+```C++
+int dp_ppe_state_t::threads;
+```
+
+
+
+workers the screen is split across, the caller included; &gt;= 1. 
  
 
 

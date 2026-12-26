@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 /* y[m] = exp(j2π(f·m + ½·r·m²)) — a unit-amplitude linear chirp. */
 static void
@@ -438,6 +439,123 @@ main (void)
     e = dp_ppe_estimate (p, y, L + 1);
     DP_CHECK (e.freq_norm == 0.0 && e.rate_norm == 0.0);
     dp_ppe_destroy (p);
+  }
+
+  /* ── the two passes answer as the whole surface does ──────────────────
+   *
+   * The reference is the same estimator with its screen off, so that every
+   * rate gets a full row: the answers are equal to the bit, for a tone in
+   * noise and for noise alone, where the rates' peaks are nearest each other.
+   * Sabotage: a neighbour left NaN -> red; the step from rate to rate
+   * dropped -> red. The margin is held by validate_ppe_screen --check. */
+  for (int noise = 0; noise < 2; noise++)
+    {
+      const size_t    len = 700; /* no power of two, and under max_len */
+      dp_ppe_state_t *p   = dp_ppe_create (721, 1e-4);
+      dp_ppe_state_t *q   = dp_ppe_create (721, 1e-4);
+      float _Complex *seg = malloc (len * sizeof *seg);
+      DP_REQUIRE (p != NULL && q != NULL && seg != NULL);
+      DP_REQUIRE (p->scr_nfft >= 2 * 721 && p->n_rate > 100);
+      q->scr_nfft       = 0; /* no screen */
+      uint32_t st       = 11u + (uint32_t)noise;
+      size_t   left_out = 0;
+      enum
+      {
+        n_rate_max = 512
+      };
+      double pk1[n_rate_max];
+      for (int t = 0; t < 40; t++)
+        {
+          const double u = dp_uni (&st);
+          const double v = dp_uni (&st);
+          synth_chirp (seg, len, 0.8 * (u - 0.5), 1.9e-4 * (v - 0.5));
+          for (size_t i = 0; i < len; i++)
+            seg[i] = (noise ? 0.0f : 0.28f) * seg[i] + dp_cgauss (&st);
+          const dp_ppe_result_t a = dp_ppe_estimate (p, seg, len);
+          const dp_ppe_result_t b = dp_ppe_estimate (q, seg, len);
+          DP_CHECK (a.freq_norm == b.freq_norm && a.rate_norm == b.rate_norm
+                    && a.snr_db == b.snr_db);
+          /* and the same again at each count of threads, to the screened
+             height of every rate. Sabotage: a share's rows stepped from the
+             last share's instead of started afresh -> red; the last share
+             stopped short -> red. */
+          DP_REQUIRE (n_rate_max >= p->n_rate);
+          memcpy (pk1, p->scr_pk, p->n_rate * sizeof *pk1);
+          for (int k = 0; t < 4 && k < 3; k++)
+            {
+              static const int counts[3] = { 2, 3, 7 };
+              DP_CHECK (dp_ppe_set_threads (p, counts[k]) == DP_OK);
+              DP_CHECK (dp_ppe_get_threads (p) == counts[k]);
+              DP_CHECK (p->pool == NULL); /* none until an estimate */
+              for (size_t i = 0; i < p->n_rate; i++)
+                p->scr_pk[i] = -1.0; /* a rate no share takes shows */
+              const dp_ppe_result_t c = dp_ppe_estimate (p, seg, len);
+              DP_CHECK (p->pool != NULL);
+              DP_CHECK (memcmp (&c, &a, sizeof c) == 0);
+              DP_CHECK (memcmp (pk1, p->scr_pk, p->n_rate * sizeof *pk1) == 0);
+            }
+          DP_CHECK (dp_ppe_set_threads (p, 1) == DP_OK && p->pool == NULL);
+          for (size_t i = 0; i < p->n_rate; i++)
+            left_out += isnan (p->rowpk[i]) != 0;
+        }
+      /* A segment of zeros: every rate is level, the first is the answer,
+         and it costs one full row and not all. Sabotage: the empty screen not
+         known -> every row full, red. */
+      memset (seg, 0, len * sizeof *seg);
+      const dp_ppe_result_t z0 = dp_ppe_estimate (p, seg, len);
+      const dp_ppe_result_t z1 = dp_ppe_estimate (q, seg, len);
+      DP_CHECK (memcmp (&z0, &z1, sizeof z0) == 0);
+      DP_CHECK (!isnan (p->rowpk[0]) && isnan (p->rowpk[1]));
+      /* A search with nothing to share stays on the caller. */
+      dp_ppe_state_t *one = dp_ppe_create (len, 0.0);
+      DP_REQUIRE (one != NULL);
+      DP_CHECK (dp_ppe_set_threads (one, 4) == DP_OK);
+      DP_CHECK (dp_ppe_get_threads (one) == 1);
+      dp_ppe_destroy (one);
+      /* and it did leave most of them out: under a tenth had a full row */
+      DP_CHECK (left_out > 40 * p->n_rate * 9 / 10);
+      /* but not on a sixteenth of the length, where the rates are level */
+      for (size_t i = 0; i < 721 / 16; i++)
+        seg[i] = dp_cgauss (&st);
+      (void)dp_ppe_estimate (p, seg, 721 / 16);
+      size_t again = 0;
+      for (size_t i = 0; i < p->n_rate; i++)
+        again += isnan (p->rowpk[i]) == 0;
+      DP_CHECK_MSG (2 * again > p->n_rate, "most are transformed twice");
+      free (seg);
+      dp_ppe_destroy (p);
+      dp_ppe_destroy (q);
+    }
+
+  /* A capped grid's steps are wide: at 64 samples and a span of 2 the 8,193
+     rates are 2 / L^2 apart, so the best one's neighbours are well under it
+     and the screen leaves them out. The parabola needs them all the same.
+     Sabotage: the neighbours not filled in -> the rate is NaN, red. */
+  {
+    const size_t    len = 64;
+    dp_ppe_state_t *p   = dp_ppe_create (len, 2.0),
+                   *q   = dp_ppe_create (len, 2.0);
+    DP_REQUIRE (p != NULL && q != NULL && p->n_rate == 8193);
+    q->scr_nfft    = 0;
+    int      alone = 0;
+    uint32_t st    = 3u;
+    for (int t = 0; t < 4; t++)
+      {
+        synth_chirp (y, len, 0.1, 0.01 + 0.3 * p->drate * t);
+        for (size_t i = 0; i < len; i++)
+          y[i] += 0.1f * dp_cgauss (&st);
+        const dp_ppe_result_t a = dp_ppe_estimate (p, y, len);
+        const dp_ppe_result_t b = dp_ppe_estimate (q, y, len);
+        DP_CHECK (a.freq_norm == b.freq_norm && a.rate_norm == b.rate_norm
+                  && a.snr_db == b.snr_db);
+        const size_t i = (size_t)lround ((a.rate_norm + 2.0) / p->drate);
+        DP_REQUIRE (i > 0 && i + 1 < p->n_rate);
+        alone += p->scr_pk[i - 1] < p->scr_pk[i] - 0.25
+                 || p->scr_pk[i + 1] < p->scr_pk[i] - 0.25;
+      }
+    DP_CHECK (alone > 0); /* the case is the one described */
+    dp_ppe_destroy (p);
+    dp_ppe_destroy (q);
   }
 
   /* ── sub-bin refinement, at a tolerance that can actually see it ──────

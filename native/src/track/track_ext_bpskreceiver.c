@@ -1467,7 +1467,7 @@ static PyTypeObject BpskReceiverObjType = {
     "    Carrier loop noise bandwidth, normalised to the SYMBOL rate. A "
     "design\n"
     "    axis, and the one the acquisition bound `bn_carrier / m` is stated\n"
-    "    against.\n"
+    "    against. 0 turns the loop off.\n"
     "bn_timing : float, default 0.01\n"
     "    Symbol-timing loop noise bandwidth, normalised to the symbol rate. "
     "A\n"

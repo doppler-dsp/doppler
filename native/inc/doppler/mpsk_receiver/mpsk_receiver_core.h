@@ -277,7 +277,16 @@ extern "C"
    *                        closes around the matched filter, so its dead time
    *                        is that filter's group delay — keep it a small
    *                        fraction of the symbol rate, as a real receiver
-   *                        does.
+   *                        does. **0 turns the loop off**, for a caller that
+   *                        removes the carrier ahead of this receiver: the LO
+   *                        stays where `init_norm_freq` or a `norm_freq`
+   *                        write put it. Timing, the AGC, `lock`, `locked`
+   *                        and `last_error` run as before. The input then has
+   *                        to arrive at the phase this loop would settle at,
+   *                        as CarrierNda leaves it: a point on the positive
+   *                        real axis, the others at multiples of `2*pi/M`.
+   *                        `lock` reads 1 there. QPSK with its points at 45
+   *                        degrees has to be turned by 45 first.
    * @param zeta           Damping factor for both loops. **0 (the default)
    *                        derives it** as `1/sqrt(2)`
    *                        (@ref DP_MPSK_RX_ZETA_DEFAULT) — a constant rather
@@ -342,7 +351,9 @@ extern "C"
    *                        pulse energy, not chosen.
    * @param bn_agc_ratio   That AGC's bandwidth as a fraction of the SLOWEST
    *                        loop it feeds, `min(bn_carrier, bn_timing)` — see
-   *                        @ref dp_mpsk_rx_agc_bn. Must be in (0, 1);
+   *                        @ref dp_mpsk_rx_agc_bn. A loop that is off (a
+   *                        bandwidth of 0) is left out; with both off the
+   *                        gain stays at 0 dB. Must be in (0, 1);
    *                        construction refuses 1 or above rather than
    *                        warning, because at 1 the AGC is exactly as fast
    *                        as a loop it feeds and past that it is faster,
@@ -515,7 +526,8 @@ extern "C"
    * @param rrc_span        RRC one-sided span in symbols (default 8; RRC
    *                         only).
    * @param bn_carrier      Carrier loop noise bandwidth, normalised to the
-   *                         symbol rate (default 0.01).
+   *                         symbol rate (default 0.01); 0 turns the loop off,
+   *                         as in dp_mpsk_receiver_create().
    * @param bn_timing       Symbol-timing loop noise bandwidth, normalised to
    *                         the symbol rate (default 0.01).
    * @param differential    bits(): differential (rotation-invariant) demap
@@ -921,7 +933,8 @@ extern "C"
    * from its own bandwidth and the shared damping. They add because the
    * loops are in cascade: the carrier discriminator reads the on-time
    * strobe, so the carrier settles after the timing has. At the default
-   * damping that is `2.59 / bn_timing + 2.59 / bn_carrier` symbols.
+   * damping that is `2.59 / bn_timing + 2.59 / bn_carrier` symbols. A carrier
+   * loop that is off has nothing to settle and adds nothing.
    *
    * A design figure, known at construction, where
    * dp_mpsk_receiver_get_lock_time() is an observation: `locked` declares
@@ -938,8 +951,8 @@ extern "C"
    * 779
    *
    * @param state  Receiver state. Must be non-NULL.
-   * @return Symbols, from the first one emitted; infinity when either
-   *         bandwidth is 0.
+   * @return Symbols, from the first one emitted; infinity when
+   *         `bn_timing` is 0, where nothing moves the strobe onto the symbol.
    */
   double dp_mpsk_receiver_get_settle_time (
       const dp_mpsk_receiver_state_t *state);

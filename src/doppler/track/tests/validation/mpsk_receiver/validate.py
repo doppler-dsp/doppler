@@ -1423,6 +1423,22 @@ def characterise(R, write):
             "lock_agc_on,lock_agc_off",
             agc_sweep,
         )
+    off = []
+    for amp in (1.0, 0.03125):
+        x, _lab = _signal(2, 20.0, seed=3, amp=amp, nsym=4000)
+        rx = MpskReceiver(m=2, sps=SPS, bn_carrier=0, bn_timing=0.01)
+        rx.steps(x)
+        off.append([amp, rx.agc_gain_db, rx.lock, rx.norm_freq])
+    d["carrier_off"] = off
+    R.md(
+        "**With the carrier loop off (`bn_carrier = 0`) the AGC follows the "
+        "timing loop alone.** On one BPSK record at amplitudes "
+        f"{off[0][0]:g} and {off[1][0]:g} it reads {off[0][1]:+.3f} and "
+        f"{off[1][1]:+.3f} dB, the carrier lock statistic is "
+        f"{off[0][2]:.3f} and {off[1][2]:.3f}, and `norm_freq` stays at "
+        "exactly 0, since these records carry no offset."
+    )
+    R.md()
     R.md("![what m_out costs, and the AGC's level law](cascade.png)")
     R.md()
 
@@ -2711,6 +2727,25 @@ def limits(R, d):
         f"and the DERIVED m_out = 8 is within 1 dB of the bound at every M "
         f"(worst {max(r[1] for r in d['m_out']):+.2f} dB), so the "
         f"derivation lands on a configuration that costs nothing",
+    )
+
+    # §2.9, with the carrier loop off. The failing case is the bandwidth
+    # taken as the plain minimum of the two loops: 0, and no AGC.
+    loud, weak = d["carrier_off"]
+    span = 20 * np.log10(loud[0] / weak[0])
+    R.limit(
+        abs(weak[1] - loud[1] - span) < 0.1,
+        "with the carrier loop off the AGC still tracks the level: "
+        f"{weak[1] - loud[1]:.2f} dB of gain for {span:.2f} dB of input",
+    )
+    R.limit(
+        loud[3] == 0.0 and weak[3] == 0.0,
+        "and the LO stays exactly where it was put",
+    )
+    R.limit(
+        min(loud[2], weak[2]) > 0.9,
+        f"and `lock` still reads the carrier: {min(loud[2], weak[2]):.3f} at "
+        "the least, with the carrier removed ahead",
     )
 
     # §2.11: the report's own scoring premise, and the bank A/B.

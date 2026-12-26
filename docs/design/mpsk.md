@@ -904,6 +904,35 @@ estimate passed as `center_freq_hz`. The strobe updates at `F = Rs`, so the
 false locks sit `Rs/M` apart; a faster tap would widen that spacing, but it
 would not remove the mechanism.
 
+### 3.6 With the carrier loop off
+
+`bn_carrier = 0` turns the loop off, for a composition that already removes the
+carrier ahead of this receiver. Two carrier loops in a row track the same phase
+twice, and the second adds its own noise.
+
+| part                           | with `bn_carrier = 0`                                            |
+| ------------------------------ | ---------------------------------------------------------------- |
+| the LO                         | stays where `init_norm_freq`, or a `norm_freq` write, put it     |
+| symbol timing                  | as before                                                        |
+| the AGC                        | sized against the timing loop alone                              |
+| `lock`, `locked`, `last_error` | as before: they say whether the input arrives at the phase below |
+| `settle_time`                  | the timing loop's alone                                          |
+
+**The input has to arrive at the phase the loop would settle at**: a point on
+the positive real axis, the others at multiples of `2π/M`, which is where
+`CarrierNda` leaves it. The receiver then turns QPSK by 45° to its own grid
+([§9](#9-the-constellation-labelling-and-the-one-decision-rule)),
+as it does with the loop on. QPSK that is already on that grid has to be turned
+back by 45° first; left there, `lock` reads −1 and every symbol falls on a
+decision boundary.
+
+**A loop that is off is left out of the AGC's bandwidth.** The AGC runs at a
+fraction of the slower loop it feeds, so that it never corrects a loop's own
+excursions. A loop at 0 makes none, and taking it as the slower one would stop
+the AGC while the timing detector still needs unit amplitude
+([§6.1](#61-the-teds-only-normalisation-is-its-own-slope)). With both
+loops off the gain stays at 0 dB.
+
 ______________________________________________________________________
 
 ## 4. The lock indicator — telemetry, not control

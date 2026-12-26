@@ -220,7 +220,7 @@ JM_FORCEINLINE double dp_mpsk_rx_agc_bn (
 
 
 
-The one place the AGC bandwidth is computed. It is sized against `min(bn_carrier, bn_timing)` because the AGC sits inside both loops. A zero loop bandwidth yields 0, which the cascade's enable\_agc declines, leaving the receiver un-levelled.
+The one place the AGC bandwidth is computed. It is sized against the slower loop because the AGC sits inside both. A loop with a bandwidth of 0 is off and is left out. With both off there is nothing to be slower than and the answer is 0, which the cascade's enable\_agc declines, leaving the receiver un-levelled.
 
 
 
@@ -228,15 +228,15 @@ The one place the AGC bandwidth is computed. It is sized against `min(bn_carrier
 **Parameters:**
 
 
-* `bn_carrier` Carrier loop noise bandwidth, normalized to the symbol rate. 
-* `bn_timing` Timing loop noise bandwidth, normalized to the symbol rate. 
+* `bn_carrier` Carrier loop noise bandwidth, normalized to the symbol rate; 0 for off. 
+* `bn_timing` Timing loop noise bandwidth, normalized to the symbol rate; 0 for off. 
 * `ratio` `bn_agc_ratio`, in (0, 1). 
 
 
 
 **Returns:**
 
-`ratio * min(bn_carrier, bn_timing)`, in the same units as the loop bandwidths. 
+`ratio` times the smaller of the bandwidths that are not 0, in their units; 0 when both are 0. 
 
 
 
@@ -533,7 +533,7 @@ void dp_mpsk_rx_loops_init (
 * `ted` A DP\_RATESYNC\_TED\_\* detector. 
 * `lock_thresh` Declare threshold for the carrier lock indicator, on the lock EMA; the drop threshold sits at DP\_MPSK\_RX\_LOCK\_DOWN x it, and both directions are verify-counted. The EMA's H0 sd is DP\_CARRIER\_NDA\_LOCK\_NORM\_SD (0.1132) for every M, so this divided by that is the threshold in noise sigmas and its per-look Pfa is Q(that) — 0.5 is 4.42 sigma, Pfa 5e-6. See [**carrier\_nda\_core.h**](carrier__nda__core_8h.md). 
 * `differential` bits(): differential (rotation-invariant) demap. 
-* `bn_agc_ratio` Scales the front end's AGC off the SLOWEST of the two loop bandwidths; must be in (0, 1). See [**dp\_mpsk\_rx\_agc\_bn()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_agc_bn). 
+* `bn_agc_ratio` Scales the front end's AGC off the SLOWEST of the loops that are on; must be in (0, 1). See [**dp\_mpsk\_rx\_agc\_bn()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_agc_bn). 
 
 
 

@@ -603,6 +603,31 @@ actually asks about convergence.
 rx.m_out, rx.num_phases, rx.lock_thresh   # 8, 64, 0.4999 — all derived
 ```
 
+**Turning the carrier loop off.** When something ahead of the receiver already
+removes the carrier, pass `bn_carrier=0`. The LO then stays where
+`init_norm_freq` or a `norm_freq` write put it. Timing, the automatic gain and
+the lock indicator keep running, so `locked` tells you whether the carrier was
+removed: here it was, and 1 % of the symbol rate left in the signal is enough to
+keep it down. Feed QPSK as it comes from `CarrierNda`, with its points on the
+axes; do not turn it to 45° first.
+
+```python
+import numpy as np
+from doppler.track import MpskReceiver
+from doppler.wfm import Synth
+
+x = 0.1 * Synth(type="bpsk", sps=8, snr=20, seed=1).steps(32768)
+off = MpskReceiver(m=2, sps=8, bn_carrier=0, bn_timing=0.01)
+off.steps(x)
+assert off.locked and off.norm_freq == 0.0
+assert off.agc_gain_db > 15                  # the weak input was leveled
+
+left = x * np.exp(2j * np.pi * 0.01 / 8 * np.arange(len(x)))
+off.reset()
+off.steps(left.astype(np.complex64))
+assert not off.locked
+```
+
 The M-fold phase ambiguity is **permanent** — no decision-directed stage
 anywhere pins the absolute phase — so a caller wanting bits rather than
 symbols needs either `bits(..., differential=1)` or a downstream sync word.

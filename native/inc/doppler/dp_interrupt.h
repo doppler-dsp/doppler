@@ -197,7 +197,9 @@ extern "C"
    *          call is not reached by these events either. One registered
    *          after it is called first and must return FALSE: if it returns
    *          TRUE, Windows ends the process, and the program gets neither
-   *          the flag nor the time.
+   *          the flag nor the time. A `SIGBREAK` handler installed with
+   *          `signal()` after this call ends the program in the same way,
+   *          although nobody pressed Ctrl+Break: install it before.
    *
    * Install it EARLY — before opening transports, not after. A signal
    * arriving before this call is not ignored, it terminates the process,

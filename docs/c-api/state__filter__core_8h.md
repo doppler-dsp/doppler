@@ -84,6 +84,7 @@ _A filter over an explicit state vector (the frequency estimate and its rate): t
 |  int | [**dp\_state\_filter\_state\_ok**](#function-dp_state_filter_state_ok) (const [**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* s) <br>_Whether a stored filter is one a live filter could hold._  |
 |  double | [**dp\_state\_filter\_steady\_error**](#function-dp_state_filter_steady_error) (int order, double ki, double kr, int input\_order, double x) <br>_The steady phase error of a loop of this order to a polynomial input, from the final-value theorem on the discrete loop._  |
 |  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) double | [**dp\_state\_filter\_step**](#function-dp_state_filter_step) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double x) <br>_Advance the loop one update with error_ `x` _and return the control value the tracker should apply._ |
+|  [**JM\_FORCEINLINE**](jm__perf_8h.md#define-jm_forceinline) [**JM\_HOT**](jm__perf_8h.md#define-jm_hot) double | [**dp\_state\_filter\_step\_held**](#function-dp_state_filter_step_held) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, double x) <br>_Advance the loop one update with error_ `x` _and the rate held._ |
 |  void | [**dp\_state\_filter\_steps**](#function-dp_state_filter_steps) ([**dp\_state\_filter\_state\_t**](structdp__state__filter__state__t.md) \* state, const double \* x, double \* out, size\_t n) <br>_Filter a block of loop errors, one control value per update._  |
 
 
@@ -125,7 +126,7 @@ _A filter over an explicit state vector (the frequency estimate and its rate): t
 | define  | [**DP\_STATE\_FILTER\_SHAPE\_A**](state__filter__core_8h.md#define-dp_state_filter_shape_a)  `2.0`<br>_The shape of the loop: the analog prototype is_ `s^3 + B*w0*s^2 + A*w0^2*s + w0^3` _._ |
 | define  | [**DP\_STATE\_FILTER\_SHAPE\_B**](state__filter__core_8h.md#define-dp_state_filter_shape_b)  `2.0`<br>_See DP\_STATE\_FILTER\_SHAPE\_A._  |
 | define  | [**DP\_STATE\_FILTER\_STATE\_MAGIC**](state__filter__core_8h.md#define-dp_state_filter_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('S', 'F', 'L', 'T')`<br> |
-| define  | [**DP\_STATE\_FILTER\_STATE\_VERSION**](state__filter__core_8h.md#define-dp_state_filter_state_version)  `2u /\* v2: the mark, the average \*/`<br> |
+| define  | [**DP\_STATE\_FILTER\_STATE\_VERSION**](state__filter__core_8h.md#define-dp_state_filter_state_version)  `3u /\* v3: the average's start \*/`<br> |
 
 ## Detailed Description
 
@@ -153,7 +154,7 @@ Like the second-order filter, the promise assumes a unit-gain loop: the contract
 
 
 
-The filter also carries a second estimate, the MARK: the last one its owner trusted. It advances with every update, so it is always that estimate brought up to now, and nobody counts updates:  The updates are the filter's clock, so the owner calls exactly one of step and coast each update. [**dp\_state\_filter\_coast()**](state__filter__core_8h.md#function-dp_state_filter_coast) says what one call too few or too many does. The rate a coast runs on can be averaged ([**dp\_state\_filter\_set\_rate\_average()**](state__filter__core_8h.md#function-dp_state_filter_set_rate_average)), and [**dp\_state\_filter\_coast\_noise()**](state__filter__core_8h.md#function-dp_state_filter_coast_noise) and [**dp\_state\_filter\_coast\_lag()**](state__filter__core_8h.md#function-dp_state_filter_coast_lag) give the error a coast ends with. The derivation is docs/design/loop-filter.md section 16.
+The filter also carries a second estimate, the MARK: the last one its owner trusted. It advances with every update, so it is always that estimate brought up to now, and nobody counts updates:  The updates are the filter's clock, so the owner calls exactly one of step, step\_held and coast each update. [**dp\_state\_filter\_coast()**](state__filter__core_8h.md#function-dp_state_filter_coast) says what one call too few or too many does. The rate a coast runs on can be averaged ([**dp\_state\_filter\_set\_rate\_average()**](state__filter__core_8h.md#function-dp_state_filter_set_rate_average)), and [**dp\_state\_filter\_coast\_noise()**](state__filter__core_8h.md#function-dp_state_filter_coast_noise) and [**dp\_state\_filter\_coast\_lag()**](state__filter__core_8h.md#function-dp_state_filter_coast_lag) give the error a coast ends with. The derivation is docs/design/loop-filter.md section 16.
 
 
 The state struct is public so a tracker can embed it by value, as with [**dp\_loop\_filter\_state\_t**](structdp__loop__filter__state__t.md), and drive it with [**dp\_state\_filter\_init()**](state__filter__core_8h.md#function-dp_state_filter_init) and the inline [**dp\_state\_filter\_step()**](state__filter__core_8h.md#function-dp_state_filter_step).
@@ -244,7 +245,7 @@ double dp_state_filter_coast (
 It is [**dp\_state\_filter\_step()**](state__filter__core_8h.md#function-dp_state_filter_step) with an error of zero, taken from the marked estimate, so it follows a constant rate exactly. Whatever steps ran since the mark are discarded, and a second coast starts where an unbroken one would be. Repeat it for as long as the signal is away; the next step ends it and carries on from the frequency it reached.
 
 
-Exactly one of step and coast belongs to each update. The filter cannot see a broken count. An update with neither leaves the live and the marked frequency one `rate` and one `held_rate` short. An update with both advances the mark twice, so it is one `held_rate` ahead, and the live estimate is what the later of the two calls made of it.
+Exactly one of step, step\_held and coast belongs to each update. The filter cannot see a broken count. An update with neither leaves the live and the marked frequency one `rate` and one `held_rate` short. An update with both advances the mark twice, so it is one `held_rate` ahead, and the live estimate is what the later of the two calls made of it.
 
 
 
@@ -939,7 +940,7 @@ void dp_state_filter_seed (
 Sets the estimates, the rate's average and the mark, so a coast before the first [**dp\_state\_filter\_mark()**](state__filter__core_8h.md#function-dp_state_filter_mark) runs on the seed. `integ` is the frequency at the last update: the next step or coast adds `rate` to it. Writing `integ` or `rate` directly moves the live estimate only.
 
 
-The average starts at `rate`, so an error in it leaves the average over the averaging time.
+The average starts over: `rate` is what a coast runs on until the first step, and no part of the average after it.
 
 
 
@@ -983,7 +984,7 @@ int dp_state_filter_set_rate_average (
 [**dp\_state\_filter\_mark()**](state__filter__core_8h.md#function-dp_state_filter_mark) holds a first-order average of `rate` with this time constant. The loop's own output does not depend on it. A long average lowers the noise of a coast ([**dp\_state\_filter\_coast\_noise()**](state__filter__core_8h.md#function-dp_state_filter_coast_noise)) and follows a rate that changes later ([**dp\_state\_filter\_coast\_lag()**](state__filter__core_8h.md#function-dp_state_filter_coast_lag)). The average itself is kept across the call; with 0 the mark holds `rate` as it is.
 
 
-The average starts from the rate seeded, and `exp (-n * t / t_avg)` of an error in that rate is still in it `n` updates later. Seed the rate if it is known; else trust a coast only some averaging times into the lock.
+The average starts at the first step after [**dp\_state\_filter\_seed()**](state__filter__core_8h.md#function-dp_state_filter_seed), [**dp\_state\_filter\_reset()**](state__filter__core_8h.md#function-dp_state_filter_reset), [**dp\_state\_filter\_init()**](state__filter__core_8h.md#function-dp_state_filter_init) or no averaging. At first it is the plain mean of the rates since, each new one weighed 1, 1/2, 1/3 and so on, until that weight has fallen to the average's own; from there it is the first-order average. So the seeded rate is in it only through what the loop still holds of it. The price is paid by a seed that was right: before the mean is as long as the average, a coast has more noise than one on the seed would have.
 
 
 
@@ -1130,7 +1131,7 @@ size_t dp_state_filter_state_bytes (
 
 **Returns:**
 
-Envelope, the flavor word and the twelve doubles. 
+Envelope, the flavor word and the thirteen doubles. 
 
 
 
@@ -1153,7 +1154,7 @@ int dp_state_filter_state_ok (
 
 
 
-For restoring a serialized filter, whose gains are taken verbatim: the filter must be inside [**dp\_state\_filter\_params\_ok()**](state__filter__core_8h.md#function-dp_state_filter_params_ok) at its own `bn` and `t`, and its gains must match the ones [**dp\_state\_filter\_init()**](state__filter__core_8h.md#function-dp_state_filter_init) writes there to a relative tolerance of 1e-9. Its averaging time must be one [**dp\_state\_filter\_set\_rate\_average()**](state__filter__core_8h.md#function-dp_state_filter_set_rate_average) takes, with the weight that call writes, to the same tolerance. The estimates and the mark are not checked.
+For restoring a serialized filter, whose gains are taken verbatim: the filter must be inside [**dp\_state\_filter\_params\_ok()**](state__filter__core_8h.md#function-dp_state_filter_params_ok) at its own `bn` and `t`, and its gains must match the ones [**dp\_state\_filter\_init()**](state__filter__core_8h.md#function-dp_state_filter_init) writes there to a relative tolerance of 1e-9. Its averaging time must be one [**dp\_state\_filter\_set\_rate\_average()**](state__filter__core_8h.md#function-dp_state_filter_set_rate_average) takes, with the weight that call writes, to the same tolerance, and the average's present weight must lie between that one and 1. The estimates and the mark are not checked.
 
 
 The 1e-9 is an allowance between platforms, and what is known of the spread is this: the test holds the gains within 1e-12 of a long double solve of the same closed form on every platform whose long double is wider than double (x86-64 Linux, 80-bit; arm64 Linux, 128-bit), so two such platforms agree within 2e-12 and the tolerance is 500 times that. macOS and Windows have no wider reference and are not covered by the number; the tolerance is to be tightened to a stated multiple once they have one.
@@ -1239,7 +1240,7 @@ JM_FORCEINLINE  JM_HOT double dp_state_filter_step (
 
 
 
-`rate += kr*x; integ += rate + ki*x; control = integ + kp*x`. It also averages the rate and advances the mark, neither of which the control depends on. Inline, with no test of any kind: this is the hot step of a tracking loop.
+`rate += kr*x; integ += rate + ki*x; control = integ + kp*x`. It also averages the rate and advances the mark, neither of which the control depends on. Inline, with no test of its input: this is the hot step of a tracking loop.
 
 
 
@@ -1265,6 +1266,54 @@ Control value `integ + kp*x`.
 0.047602
 >>> round(sf.rate, 8), round(sf.integ, 8)
 (1.257e-05, 0.00109406)
+```
+ 
+
+
+        
+
+<hr>
+
+
+
+### function dp\_state\_filter\_step\_held 
+
+_Advance the loop one update with error_ `x` _and the rate held._
+```C++
+JM_FORCEINLINE  JM_HOT double dp_state_filter_step_held (
+    dp_state_filter_state_t * state,
+    double x
+) 
+```
+
+
+
+`integ += rate + ki*x; control = integ + kp*x`: [**dp\_state\_filter\_step()**](state__filter__core_8h.md#function-dp_state_filter_step) with the rate and its average left as they are. It is a second-order loop, of damping 0.707, on a ramp taken as known, so it has no lower gain edge and an error it takes in while pulling in does not move the rate. It follows a signal whose rate is the one held; on another it has the second-order loop's steady error, `dr / ki` for a rate `dr` off, and past the detector's range it does not pull in at all. So its caller limits how long it runs.
+
+
+
+
+**Parameters:**
+
+
+* `state` Must be non-NULL. 
+* `x` Loop error (discriminator output) for this update. 
+
+
+
+**Returns:**
+
+Control value `integ + kp*x`.
+
+
+
+```C++
+>>> from doppler.track import StateFilter
+>>> sf = StateFilter(bn=0.05, t=1.0)
+>>> sf.seed(0.0, 0.5)
+>>> _ = sf.step_held(3.0)              # the error moves the frequency
+>>> sf.integ > 0.5, sf.rate            # and not the rate
+(True, 0.5)
 ```
  
 
@@ -1472,7 +1521,7 @@ State-blob magic ("SFLT") checked by [**dp\_state\_filter\_set\_state()**](state
 ### define DP\_STATE\_FILTER\_STATE\_VERSION 
 
 ```C++
-#define DP_STATE_FILTER_STATE_VERSION `2u /* v2: the mark, the average */`
+#define DP_STATE_FILTER_STATE_VERSION `3u /* v3: the average's start */`
 ```
 
 

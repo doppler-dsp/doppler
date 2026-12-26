@@ -218,6 +218,26 @@ def test_two_coasts_with_steps_between_are_one():
     assert abs(integ + 100 * rate - sf.integ) > 700 * 2e-5
 
 
+def test_the_average_starts_as_a_mean():
+    sf = StateFilter(bn=0.02)
+    sf.set_rate_average(1000.0)
+    sf.seed(0.0, 100.0)  # a wrong rate, which must not stay
+    rates = [3.0, 5.0, -2.0, 6.0]
+    for r in rates:
+        sf.rate = r
+        sf.step(0.0)
+    assert sf.rate_avg == pytest.approx(3.0, rel=1e-12)
+
+
+def test_step_held_corrects_the_frequency_only():
+    sf, live = StateFilter(bn=0.02), StateFilter(bn=0.02)
+    for f in (sf, live):
+        f.seed(0.5, 0.25)
+    assert sf.step_held(0.1) == pytest.approx(0.75 + (sf.ki + sf.kp) * 0.1)
+    live.step(0.1)
+    assert sf.rate == 0.25 != live.rate
+
+
 def test_seed_average_and_sizing():
     sf = StateFilter(bn=0.01)
     assert sf.t_avg == 0.0
@@ -269,7 +289,7 @@ def test_state_rejects():
         b.set_state(bytes(bad))
     # the flavor word (first u32 after the 16-byte envelope) is a reject key
     bad = bytearray(blob)
-    hdr = len(blob) - (8 + 12 * 8)
+    hdr = len(blob) - (8 + 13 * 8)
     bad[hdr] = 1
     with pytest.raises(ValueError):
         b.set_state(bytes(bad))

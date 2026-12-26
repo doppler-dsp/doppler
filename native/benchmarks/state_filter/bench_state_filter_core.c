@@ -82,6 +82,42 @@ main (void)
             jm_bench_rate_label (JM_BENCH_SAMPLE, _rate, sizeof (_rate)));
   }
 
+  /* The step's three other cases. The row above averages nothing, the default.
+   * An average whose time is past the block's end grows at every step; one of
+   * 100 samples has settled before the clock starts. step_held is the step a
+   * loop pulls in with after a coast. */
+  {
+    static const char *const name[]
+        = { "step_avg_growing", "step_avg_settled", "step_held" };
+    static const double t_avg[] = { 100.0 * BENCH_N, 100.0, 0.0 };
+    for (int k = 0; k < 3; k++)
+      {
+        double times[ITERATIONS], sum = 0.0;
+        dp_state_filter_set_rate_average (obj, t_avg[k]);
+        for (int r = 0; r < ITERATIONS; r++)
+          {
+            dp_state_filter_seed (obj, 0.0, 0.0);
+            for (int i = 0; k == 1 && i < 1000; i++)
+              _sink = dp_state_filter_step (obj, in[i]);
+            t0 = jm_bench_now_ns ();
+            if (k == 2)
+              for (int i = 0; i < BENCH_N; i++)
+                _sink = dp_state_filter_step_held (obj, in[i]);
+            else
+              for (int i = 0; i < BENCH_N; i++)
+                _sink = dp_state_filter_step (obj, in[i]);
+            t1       = jm_bench_now_ns ();
+            times[r] = jm_bench_elapsed_sec (t0, t1);
+            sum += times[r];
+          }
+        jm_bench_add_unit (&_bench, name[k], times, ITERATIONS, BENCH_N,
+                           JM_BENCH_SAMPLE);
+        printf ("  %-16s %8.2f ns/step\n", name[k],
+                sum / ITERATIONS / BENCH_N * 1e9);
+      }
+    dp_state_filter_set_rate_average (obj, 0.0);
+  }
+
   /* create: construction pays the same bisection as configure, plus the
    * allocation and the free; a caller that builds a filter per burst feels
    * it. bn varies per call so the compiler cannot hoist the solve. */

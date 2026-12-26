@@ -961,14 +961,15 @@ answers all three, so no caller keeps a clock of its own.
 | call                                 | when                             | what it does                                                              |
 | ------------------------------------ | -------------------------------- | ------------------------------------------------------------------------- |
 | `step(e)`                            | an update with a measurement     | the three lines of [§11](#11-the-form)                                    |
+| `step_held(e)`                       | an update while pulling in       | the same with the rate held ([§16.8](#168-a-step-with-the-rate-held))     |
 | `mark()`                             | after a step the caller trusts   | the present frequency and averaged rate become the estimate a coast is on |
 | `coast()`                            | an update without a measurement  | goes to the marked estimate, brought up to now, and returns its frequency |
 | `seed(integ, rate)`                  | a frequency and a rate are known | sets the estimate, the average and the mark                               |
 | `set_rate_average(t_avg)`            | at set-up                        | the time the held rate is averaged over, in samples; 0 is no averaging    |
 | `coast_noise(...)`, `coast_lag(...)` | sizing                           | the error a coast ends with ([§16.4](#164-the-error-a-coast-ends-with))   |
 
-**The contract is one call an update:** `step` or `coast`, never both and
-never neither. That is what makes the filter's updates the clock.
+**The contract is one call an update:** `step`, `step_held` or `coast`, never
+two and never none. That is what makes the filter's updates the clock.
 
 ### 16.2 The mark moves
 
@@ -978,7 +979,7 @@ advances at every update, whichever call makes it:
 ```text
 step(e)   rate  += kr * e
           integ += rate + ki * e
-          rate_avg   += g * (rate - rate_avg)
+          rate_avg   += w * (rate - rate_avg) ;  w = max(w / (1 + w), g)
           held_integ += held_rate
           return integ + kp * e
 
@@ -1024,9 +1025,15 @@ how fast the rate can change. [§16.4](#164-the-error-a-coast-ends-with) gives b
 **A seed starts all of it.** `seed(integ, rate)` sets the estimate, the
 average and the mark, so a coast before the first `mark()` returns to the
 seed. `integ` is the frequency at the last update; the next step adds
-`rate` to it. `reset()` is `seed(0, 0)`. The first average starts at the
-seeded rate, so an error in that rate leaves the average as
-`exp(-elapsed / t_avg)`: a caller without a rate waits for it.
+`rate` to it. `reset()` is `seed(0, 0)`.
+
+**The average starts as a plain mean.** Its weight `w` is 1 at a seed and then
+1/2, 1/3 and so on, which `w / (1 + w)` gives without a count, until it
+reaches `g`. So a coast soon after a seed runs on what the loop has found and
+not on the seed. An average at its own weight from the start keeps
+`exp(-elapsed / t_avg)` of an error in the seeded rate. The price is paid by a
+seed that was right: until the mean is as long as the average, its noise is
+more than the seed's own error would have been.
 
 ### 16.4 The error a coast ends with
 
@@ -1090,15 +1097,16 @@ written.
 
 The step gains one addition for the mark, and one subtraction, one
 multiplication and one addition for the average. None of them is on the path
-from the error to the control. There is no test in it. The loops that embed
+from the error to the control. One compare asks whether the average is still
+growing; a step pays a division only while it is. The loops that embed
 the filter do not show the cost: `Costas` in both orders and the
 `Despreader` run at the speed they had. The filter alone does, because each
 update waits for the average of the one before: 1.5 ns more an update on an
 x86-64 machine and 0.1 ns on an ARM one (`make bench-ab A=6a2aac6d1 B=<this change>`, portable build).
 
-The struct grows by five fields: the average, its gain and its time, and the
-mark's frequency and rate. A mutator reaches each of them, so all five are in
-the blob, which becomes version 2. One object embeds the filter by value and
+The struct grows by six fields: the average, its gain, its time and its
+present weight, and the mark's frequency and rate. All six are in the blob,
+which becomes version 3. One object embeds the filter by value and
 snapshots itself whole: `Costas`, whose blob moves with it, to a new version.
 The `Despreader`'s and the `DsssReceiver`'s, which nest it, grow and keep
 their versions: an old one is refused by its size. `KalmanStateFilter` holds the
@@ -1135,6 +1143,19 @@ The failing cases the C tests hold: two coasts with steps between them
 against one unbroken coast; an update that neither call counts; a coast on a
 raw rate against an averaged one; a coast before any mark; and a restore in
 the middle of a coast.
+
+### 16.8 A step with the rate held
+
+The first errors after a coast are pull-in, not tracking: the detector wraps,
+and `kr` turns each wrap into a rate the carrier does not have. `step_held(e)`
+is `step(e)` without its first line: the frequency takes the error, the rate
+and its average take nothing. That is a second-order loop on a ramp taken as
+known. For `a = b = 2` its damping is 0.707, and it has no lower gain edge.
+
+It is only as good as the rate it holds: with a rate `dr` off it hangs at
+`dr / ki`, and past the detector's range it never pulls in. The filter does
+not know when the loop is locked, so when to stop holding is its owner's to
+say: at lock, or after some times `1/bn` updates if lock does not come.
 
 ______________________________________________________________________
 

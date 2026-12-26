@@ -554,7 +554,7 @@ def characterise() -> SimpleNamespace:
     moved.integ = moved.integ + 1e-3
     d.split_control = not np.array_equal(moved.steps(x[120:]), want[120:])
     bad = bytearray(a.get_state())
-    bad[len(bad) - (8 + 12 * 8)] = 1  # the flavor word
+    bad[len(bad) - (8 + 13 * 8)] = 1  # the flavor word
     try:
         b.set_state(bytes(bad))
         d.flavor_rejected = False
@@ -710,16 +710,37 @@ def characterise() -> SimpleNamespace:
                     lag_control, abs(off / sf.coast_lag(1e-9, n) - 1)
                 )
     d.lag = (lag_max, float(lag_control))
-    # how long a wrong seeded rate stays in the average
-    left = []
-    for times in (1, 5):
+    # the average's start: a plain mean, then its own weight
+    rates = 1.0 + np.random.default_rng(4145).normal(size=1200)
+    sf = StateFilter(bn=0.02)
+    sf.set_rate_average(200.0)
+    sf.seed(0.0, 100.0)  # a wrong rate
+    w = 1.0 - float(np.exp(-1.0 / 200.0))
+    want, fixed, err, d.start_ctl = 0.0, 100.0, 0.0, np.inf
+    for n, r in enumerate(rates, 1):
+        sf.rate = float(r)
+        sf.step(0.0)
+        want = (
+            float(np.mean(rates[:n])) if n * w <= 1 else want + w * (r - want)
+        )
+        fixed += w * (r - fixed)
+        err = max(err, abs(sf.rate_avg - want))
+        if n <= 200:
+            d.start_ctl = min(d.start_ctl, abs(fixed - want))
+    d.start = err
+    # a step with the rate held, on a ramp whose rate is off by dr
+    hang = []
+    for name in ("step_held", "step"):
         sf = StateFilter(bn=0.02)
-        sf.set_rate_average(200.0)
-        sf.seed(0.0, 1.0)
-        sf.rate = 3.0
-        sf.steps(np.zeros(200 * times))
-        left.append((sf.rate - sf.rate_avg) / 2.0 / float(np.exp(-times)))
-    d.start = (max(abs(x - 1) for x in left), left[1] * float(np.exp(-4)))
+        sf.seed(0.0, 1e-6)
+        phase = freq = 0.0
+        for _ in range(20000):
+            freq += 3e-6
+            phase += freq - getattr(sf, name)(phase)
+        hang.append(phase * sf.ki / 2e-6)
+        if name == "step_held":
+            d.held_rate_kept = sf.rate == 1e-6
+    d.hang = hang
     # one coast, unbroken, against one broken by 100 steps on noise
     rng = np.random.default_rng(4144)
     whole8, broken = StateFilter(bn=0.02), StateFilter(bn=0.02)
@@ -742,10 +763,17 @@ def characterise() -> SimpleNamespace:
         "On a rate that itself changes, `coast_lag()` agrees with a simulated "
         f"loop to {d.lag[0]:.0e} over 0 and 700 updates, with and without an "
         "average. A coast of 900 updates broken by 100 steps on noise ends "
-        f"where an unbroken one does, to the bit: {d.one_coast}. An "
-        "error in the seeded rate is still in the average by a factor "
-        f"`exp(-n*t/t_avg)` after `n` updates, to {d.start[0]:.0e}: the noise "
-        "figures are those of a lock some averaging times old."
+        f"where an unbroken one does, to the bit: {d.one_coast}. The "
+        "average is the plain mean of the rates since the seed until that is "
+        "as long as the average itself, and the first-order average from "
+        f"there, to {d.start:.0e}; a wrong seeded rate is in neither. The "
+        "noise figures are those of a lock at least one averaging time old."
+    )
+    R.md()
+    R.md(
+        "`step_held()` leaves the rate alone. On a ramp whose rate is `dr` "
+        f"off the one held it hangs at {d.hang[0]:.6f} times `dr / ki`, the "
+        f"second-order loop's error; `step()` ends at {d.hang[1]:.1e} of it."
     )
     R.md()
 
@@ -1048,12 +1076,25 @@ def limits(d: SimpleNamespace) -> None:
         red=NR,
     )
     R.limit(
-        d.start[0] < 1e-9 and abs(d.start[1] - 1) > 0.5,
-        f"an error in the seeded rate leaves the average as "
-        f"`exp(-n*t/t_avg)`, to {d.start[0]:.0e} at one and five averaging "
-        "times (1e-9 allowed: a pin above the rounding of 1000 updates)",
+        d.start < 1e-9 and d.start_ctl > 10,
+        "the held rate's average starts as the plain mean of the rates since "
+        "the seed, and the seeded rate is not in it, to "
+        f"{d.start:.0e} (1e-9 allowed: a pin above the rounding of 1200 "
+        "updates)",
         by="validator §2.8; C §13",
-        control="what is left after five times is not what one time leaves",
+        control="an average at its settled weight from the start still has "
+        f"at least {d.start_ctl:.0f} of a seed 99 off after one averaging "
+        "time",
+        red=NR,
+    )
+    R.limit(
+        abs(d.hang[0] - 1) < 1e-6
+        and abs(d.hang[1]) < 1e-3
+        and d.held_rate_kept,
+        "`step_held()` keeps the rate, and hangs at `dr / ki` on a ramp `dr` "
+        f"off it, to {abs(d.hang[0] - 1):.0e} (1e-6 allowed: a pin)",
+        by="validator §2.8; C §13",
+        control="`step()` on the same ramp has no such error",
         red=NR,
     )
     R.limit(

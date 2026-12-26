@@ -1856,6 +1856,7 @@ dp_state_filter_state_bytes function
 dp_state_filter_state_ok function
 dp_state_filter_steady_error function
 dp_state_filter_step function
+dp_state_filter_step_held function
 dp_state_filter_steps function
 dp_stream_drain function
 dp_stream_interrupt function

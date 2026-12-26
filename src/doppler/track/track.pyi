@@ -504,8 +504,8 @@ class StateFilter:
 
         `rate += kr*x; integ += rate + ki*x; control = integ + kp*x`. It also
         averages the rate and advances the mark, neither of which the control
-        depends on. Inline, with no test of any kind: this is the hot step of a
-        tracking loop.
+        depends on. Inline, with no test of its input: this is the hot step of
+        a tracking loop.
 
         Parameters
         ----------
@@ -620,16 +620,16 @@ class StateFilter:
         """
 
     def seed(self, integ: float, rate: float) -> None:
-        """Start the filter on a known frequency and rate: sets the estimates,
-        the rate's average and the mark.
+        """Start the filter on a known frequency and rate: sets the estimates
+        and the mark, and starts the rate's average over.
 
         Sets the estimates, the rate's average and the mark, so a coast before
         the first dp_state_filter_mark() runs on the seed. integ is the
         frequency at the last update: the next step or coast adds rate to it.
         Writing integ or rate directly moves the live estimate only.
 
-        The average starts at rate, so an error in it leaves the average over
-        the averaging time.
+        The average starts over: rate is what a coast runs on until the first
+        step, and no part of the average after it.
 
         Parameters
         ----------
@@ -661,10 +661,14 @@ class StateFilter:
         average itself is kept across the call; with 0 the mark holds rate as
         it is.
 
-        The average starts from the rate seeded, and `exp (-n * t / t_avg)` of
-        an error in that rate is still in it n updates later. Seed the rate if
-        it is known; else trust a coast only some averaging times into the
-        lock.
+        The average starts at the first step after dp_state_filter_seed(),
+        dp_state_filter_reset(), dp_state_filter_init() or no averaging. At
+        first it is the plain mean of the rates since, each new one weighed 1,
+        1/2, 1/3 and so on, until that weight has fallen to the average's own;
+        from there it is the first-order average. So the seeded rate is in it
+        only through what the loop still holds of it. The price is paid by a
+        seed that was right: before the mean is as long as the average, a coast
+        has more noise than one on the seed would have.
 
         Parameters
         ----------
@@ -710,6 +714,40 @@ class StateFilter:
 
         """
 
+    def step_held(self, x: float, /) -> float:
+        """Advance one update with a measurement and the rate held: a
+        second-order loop on a known ramp, for pulling in after a coast.
+
+        `integ += rate + ki*x; control = integ + kp*x`: dp_state_filter_step()
+        with the rate and its average left as they are. It is a second-order
+        loop, of damping 0.707, on a ramp taken as known, so it has no lower
+        gain edge and an error it takes in while pulling in does not move the
+        rate. It follows a signal whose rate is the one held; on another it has
+        the second-order loop's steady error, `dr / ki` for a rate dr off, and
+        past the detector's range it does not pull in at all. So its caller
+        limits how long it runs.
+
+        Parameters
+        ----------
+        x : float
+            Loop error (discriminator output) for this update.
+
+        Returns
+        -------
+        float
+            Control value `integ + kp*x`.
+
+        Examples
+        --------
+        >>> from doppler.track import StateFilter
+        >>> sf = StateFilter(bn=0.05, t=1.0)
+        >>> sf.seed(0.0, 0.5)
+        >>> _ = sf.step_held(3.0)              # the error moves the frequency
+        >>> sf.integ > 0.5, sf.rate            # and not the rate
+        (True, 0.5)
+
+        """
+
     def coast(self) -> float:
         """Advance one update without a measurement, on the marked estimate,
         and return the frequency.
@@ -720,11 +758,11 @@ class StateFilter:
         unbroken one would be. Repeat it for as long as the signal is away; the
         next step ends it and carries on from the frequency it reached.
 
-        Exactly one of step and coast belongs to each update. The filter cannot
-        see a broken count. An update with neither leaves the live and the
-        marked frequency one rate and one held_rate short. An update with both
-        advances the mark twice, so it is one held_rate ahead, and the live
-        estimate is what the later of the two calls made of it.
+        Exactly one of step, step_held and coast belongs to each update. The
+        filter cannot see a broken count. An update with neither leaves the
+        live and the marked frequency one rate and one held_rate short. An
+        update with both advances the mark twice, so it is one held_rate ahead,
+        and the live estimate is what the later of the two calls made of it.
 
         Returns
         -------

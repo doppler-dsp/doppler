@@ -54,9 +54,10 @@
  *     dp_state_filter_step  (sf, e);   an update with a measurement
  *     dp_state_filter_mark  (sf);      after a step: this estimate is good
  *     dp_state_filter_coast (sf);      an update without a measurement
+ *     dp_state_filter_step_held (sf, e);  a measurement, the rate held
  *
  * The updates are the filter's clock, so the owner calls exactly one of
- * step and coast each update. dp_state_filter_coast() says what one call too
+ * step, step_held and coast each update. dp_state_filter_coast() says what one call too
  * few or too many does. The rate a coast runs on can be averaged
  * (dp_state_filter_set_rate_average()), and dp_state_filter_coast_noise()
  * and dp_state_filter_coast_lag() give the error a coast ends with. The
@@ -167,6 +168,8 @@ typedef struct
   double t_avg;      /**< averaging time in samples; 0 is no averaging.   */
   double held_integ; /**< the mark's frequency, brought up to this update. */
   double held_rate;  /**< the mark's rate.                                */
+  double w_avg;      /**< the average's present weight: 1, 1/2, 1/3, ... from
+                          its start, down to @c g_avg, where it stays.    */
 } dp_state_filter_state_t;
 
 /**
@@ -214,7 +217,8 @@ void dp_state_filter_init (dp_state_filter_state_t *state, double bn,
  * @c t, and its gains must match the ones dp_state_filter_init() writes there
  * to a relative tolerance of 1e-9. Its averaging time must be one
  * dp_state_filter_set_rate_average() takes, with the weight that call writes,
- * to the same tolerance. The estimates and the mark are not checked.
+ * to the same tolerance, and the average's present weight must lie between
+ * that one and 1. The estimates and the mark are not checked.
  *
  * The 1e-9 is an allowance between platforms, and what is known of the
  * spread is this: the test holds the gains within 1e-12 of a long double
@@ -389,8 +393,8 @@ void dp_state_filter_reset (dp_state_filter_state_t *state);
  * the last update: the next step or coast adds @p rate to it. Writing
  * @c integ or @c rate directly moves the live estimate only.
  *
- * The average starts at @p rate, so an error in it leaves the average over
- * the averaging time.
+ * The average starts over: @p rate is what a coast runs on until the first
+ * step, and no part of the average after it.
  *
  * @param state  Must be non-NULL.
  * @param integ  Frequency, control units per update.
@@ -418,9 +422,14 @@ void dp_state_filter_seed (dp_state_filter_state_t *state, double integ,
  * rate that changes later (dp_state_filter_coast_lag()). The average itself
  * is kept across the call; with 0 the mark holds @c rate as it is.
  *
- * The average starts from the rate seeded, and `exp (-n * t / t_avg)` of an
- * error in that rate is still in it @c n updates later. Seed the rate if it
- * is known; else trust a coast only some averaging times into the lock.
+ * The average starts at the first step after dp_state_filter_seed(),
+ * dp_state_filter_reset(), dp_state_filter_init() or no averaging. At first it
+ * is the plain mean of the rates since, each new one weighed 1, 1/2, 1/3 and
+ * so on, until that weight has fallen to the average's own; from there it is
+ * the first-order average. So the seeded rate is in it only through what the
+ * loop still holds of it. The price is paid by a seed that was right: before
+ * the mean is as long as the average, a coast has more noise than one on the
+ * seed would have.
  *
  * @param state  Must be non-NULL.
  * @param t_avg  Averaging time in samples, finite and >= 0; 0 is none.
@@ -473,7 +482,8 @@ void dp_state_filter_mark (dp_state_filter_state_t *state);
  * would be. Repeat it for as long as the signal is away; the next step ends
  * it and carries on from the frequency it reached.
  *
- * Exactly one of step and coast belongs to each update. The filter cannot see
+ * Exactly one of step, step_held and coast belongs to each update. The filter
+ * cannot see
  * a broken count. An update with neither leaves the live and the marked
  * frequency one @c rate and one @c held_rate short. An update with both
  * advances the mark twice, so it is one @c held_rate ahead, and the live
@@ -726,9 +736,9 @@ double dp_state_filter_bandwidth (const dp_state_filter_state_t *state,
                                   double delay, double gain);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ────────
- * The envelope, a flavor u32, a pad u32, then the struct's twelve doubles in
+ * The envelope, a flavor u32, a pad u32, then the struct's thirteen doubles in
  * its order: kp ki kr integ rate bn t rate_avg g_avg t_avg held_integ
- * held_rate. The pad word is written 0 and a blob with any other value is
+ * held_rate w_avg. The pad word is written 0 and a blob with any other value is
  * refused, so it stays free to carry something later. The flavor word
  * is a reject key: 0 is the fixed-gain filter, and a blob of any other
  * flavor is refused, so a second flavor can add its own payload under the
@@ -737,11 +747,11 @@ double dp_state_filter_bandwidth (const dp_state_filter_state_t *state,
 /** State-blob magic ("SFLT") checked by dp_state_filter_set_state(). */
 #define DP_STATE_FILTER_STATE_MAGIC DP_FOURCC ('S', 'F', 'L', 'T')
 /** State-blob layout version. */
-#define DP_STATE_FILTER_STATE_VERSION 2u /* v2: the mark, the average */
+#define DP_STATE_FILTER_STATE_VERSION 3u /* v3: the average's start */
 
 /** @brief Serialized-state byte size.
  *  @param state Filter state (unused: the size is fixed).
- *  @return Envelope, the flavor word and the twelve doubles. */
+ *  @return Envelope, the flavor word and the thirteen doubles. */
 size_t dp_state_filter_state_bytes (const dp_state_filter_state_t *state);
 /** @brief Serialize the filter into @p blob: gains, estimates, bn, t, the
  *         rate's average and the mark.
@@ -766,7 +776,7 @@ int dp_state_filter_set_state (dp_state_filter_state_t *state,
  *
  * `rate += kr*x; integ += rate + ki*x; control = integ + kp*x`. It also
  * averages the rate and advances the mark, neither of which the control
- * depends on. Inline, with no test of any kind: this is the hot step of a
+ * depends on. Inline, with no test of its input: this is the hot step of a
  * tracking loop.
  *
  * @param state  Must be non-NULL.
@@ -788,7 +798,47 @@ dp_state_filter_step (dp_state_filter_state_t *state, double x)
 {
   state->rate += state->kr * x;
   state->integ += state->rate + state->ki * x;
-  state->rate_avg += state->g_avg * (state->rate - state->rate_avg);
+  state->rate_avg += state->w_avg * (state->rate - state->rate_avg);
+  /* 1/n to 1/(n + 1). With no average both weights are 1 and this is one
+     compare. */
+  if (state->w_avg > state->g_avg)
+    {
+      const double w = state->w_avg / (1.0 + state->w_avg);
+      state->w_avg   = w > state->g_avg ? w : state->g_avg;
+    }
+  state->held_integ += state->held_rate;
+  return state->integ + state->kp * x;
+}
+
+/**
+ * @brief Advance the loop one update with error @p x and the rate held.
+ *
+ * `integ += rate + ki*x; control = integ + kp*x`: dp_state_filter_step() with
+ * the rate and its average left as they are. It is a second-order loop, of
+ * damping 0.707, on a ramp taken as known, so it has no lower gain edge and an
+ * error it takes in while pulling in does not move the rate. It follows a
+ * signal whose rate is the one held; on another it has the second-order loop's
+ * steady error, `dr / ki` for a rate @c dr off, and past the detector's range
+ * it does not pull in at all. So its caller limits how long it runs.
+ *
+ * @param state  Must be non-NULL.
+ * @param x      Loop error (discriminator output) for this update.
+ * @return Control value `integ + kp*x`.
+ *
+ * @code
+ * >>> from doppler.track import StateFilter
+ * >>> sf = StateFilter(bn=0.05, t=1.0)
+ * >>> sf.seed(0.0, 0.5)
+ * >>> _ = sf.step_held(3.0)              # the error moves the frequency
+ * >>> sf.integ > 0.5, sf.rate            # and not the rate
+ * (True, 0.5)
+ *
+ * @endcode
+ */
+JM_FORCEINLINE JM_HOT double
+dp_state_filter_step_held (dp_state_filter_state_t *state, double x)
+{
+  state->integ += state->rate + state->ki * x;
   state->held_integ += state->held_rate;
   return state->integ + state->kp * x;
 }

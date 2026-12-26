@@ -77,7 +77,7 @@ return_type = "void"
 
 [[state_filter.methods]]
 name = "seed"
-doc = "Start the filter on a known frequency and rate: sets the estimates, the rate's average and the mark."
+doc = "Start the filter on a known frequency and rate: sets the estimates and the mark, and starts the rate's average over."
 arg_type = "void"
 return_type = "void"
 params = [{ name = "integ", type = "double" }, { name = "rate", type = "double" }]
@@ -97,6 +97,12 @@ name = "mark"
 doc = "Trust the present estimate: a later coast runs on it. Not an update."
 arg_type = "void"
 return_type = "void"
+
+[[state_filter.methods]]
+name = "step_held"
+doc = "Advance one update with a measurement and the rate held: a second-order loop on a known ramp, for pulling in after a coast."
+arg_type = "double"
+return_type = "double"
 
 [[state_filter.methods]]
 name = "coast"

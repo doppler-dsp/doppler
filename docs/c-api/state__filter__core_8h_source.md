@@ -47,6 +47,7 @@ typedef struct
   double t_avg;      
   double held_integ; 
   double held_rate;  
+  double w_avg;      
 } dp_state_filter_state_t;
 
 int dp_state_filter_params_ok (double bn, double t);
@@ -102,16 +103,16 @@ double dp_state_filter_bandwidth (const dp_state_filter_state_t *state,
                                   double delay, double gain);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ────────
- * The envelope, a flavor u32, a pad u32, then the struct's twelve doubles in
+ * The envelope, a flavor u32, a pad u32, then the struct's thirteen doubles in
  * its order: kp ki kr integ rate bn t rate_avg g_avg t_avg held_integ
- * held_rate. The pad word is written 0 and a blob with any other value is
+ * held_rate w_avg. The pad word is written 0 and a blob with any other value is
  * refused, so it stays free to carry something later. The flavor word
  * is a reject key: 0 is the fixed-gain filter, and a blob of any other
  * flavor is refused, so a second flavor can add its own payload under the
  * same version.
  */
 #define DP_STATE_FILTER_STATE_MAGIC DP_FOURCC ('S', 'F', 'L', 'T')
-#define DP_STATE_FILTER_STATE_VERSION 2u /* v2: the mark, the average */
+#define DP_STATE_FILTER_STATE_VERSION 3u /* v3: the average's start */
 
 size_t dp_state_filter_state_bytes (const dp_state_filter_state_t *state);
 void dp_state_filter_get_state (const dp_state_filter_state_t *state,
@@ -124,7 +125,22 @@ dp_state_filter_step (dp_state_filter_state_t *state, double x)
 {
   state->rate += state->kr * x;
   state->integ += state->rate + state->ki * x;
-  state->rate_avg += state->g_avg * (state->rate - state->rate_avg);
+  state->rate_avg += state->w_avg * (state->rate - state->rate_avg);
+  /* 1/n to 1/(n + 1). With no average both weights are 1 and this is one
+     compare. */
+  if (state->w_avg > state->g_avg)
+    {
+      const double w = state->w_avg / (1.0 + state->w_avg);
+      state->w_avg   = w > state->g_avg ? w : state->g_avg;
+    }
+  state->held_integ += state->held_rate;
+  return state->integ + state->kp * x;
+}
+
+JM_FORCEINLINE JM_HOT double
+dp_state_filter_step_held (dp_state_filter_state_t *state, double x)
+{
+  state->integ += state->rate + state->ki * x;
   state->held_integ += state->held_rate;
   return state->integ + state->kp * x;
 }

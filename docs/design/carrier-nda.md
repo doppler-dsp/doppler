@@ -323,7 +323,8 @@ lasted 10 loop times, **with no coast**, with the 95 % interval in per cent:
 - **A steeper slope is not a better fade.** *Slope* is the one before the fade. A
     division that keeps it up through the fade raises the noise with the signal:
     at 12 dB the limiter over its slope keeps 29 where the limiter keeps 103, and
-    the angle over its slope 4 where the angle keeps 43. The unit form starts as steep, and falls to 0.36 in the 8 dB fade
+    the angle over its slope 4 where the angle keeps 43. The unit form
+    starts as steep, and falls to 0.36 in the 8 dB fade
     ([10.2](#102-the-gains-whole-range)).
 - **The limiter and the unit form trade places.** At 8 dB the unit form keeps
     more, at 12 dB the limiter does: the smaller gain it falls to follows less of

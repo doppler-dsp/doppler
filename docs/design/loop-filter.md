@@ -460,9 +460,9 @@ analog relation between `wn` and `Bn`.
     `phi[n+1] = phi[n] + c[n]`.
 
 1. **The transfer function.** With `u = z^-1`, `L = F(z) u^(1+d) / (1-u)`
-    and `H = L / (1 + L)`. At `d = 0`, with \`N(z) = kp (z-1)^2 + ki z (z-1)
-
-    - kr z^2` for order 3 (`N = kp (z-1) + ki z`for order 2),`H = N / D`with`D = (z-1)^3 + N` (`D = (z-1)^2 + N\`).
+    and `H = L / (1 + L)`. At `d = 0` it is `H = N / D`, with
+    `N = kp (z-1)^2 + ki z (z-1) + kr z^2` and `D = (z-1)^3 + N` for order 3,
+    and `N = kp (z-1) + ki z` and `D = (z-1)^2 + N` for order 2.
 
 1. **The noise bandwidth is Parseval on the impulse response.**
     `Bn = (1/2) * sum_n h[n]^2`, cycles per update, exactly (the harness
@@ -822,7 +822,7 @@ tracking dies out if the tracking lasts long enough. In loop times, `1/bn`, at
 | ----- | ------------------------------- | ---------- | ----------------------------------------------------- | ---------- |
 | 1     | 5.4                             | 2.6        | 2.7                                                   | 0.5        |
 | 3     | 13.1                            | 5.8        | 8.3                                                   | 4.8        |
-| 10    | 25.3                            | 10.5       | 17.2                                                  | 7.8        |
+| 10    | 25.2                            | 10.5       | 17.2                                                  | 7.8        |
 | 30    | 37.6                            | 15.2       | 28.4                                                  | 13.2       |
 
 The first two hold for a gain and a delay that change at will. The last two are
@@ -834,9 +834,9 @@ one with 4 grows and one with 4.8 dies out. So these are the lengths past which
 none grows, and not the first that dies out. Between them and the proved ones a
 gain that moves may or may not make the cycle grow.
 
-The bound is for a coast that starts from wherever the loop is. A coast from a mark starts from
-the last good estimate, so an embedder that marks only while locked does not
-add one coast's error to the next ([§16](#16-mark-coast-and-seed)).
+The bound is for a coast that starts from wherever the loop is. A coast from a
+mark starts from the last good estimate, so an embedder that marks only while
+locked does not add one coast's error to the next ([§16](#16-mark-coast-and-seed)).
 
 ## 13. What is preserved, and the embedding cost
 

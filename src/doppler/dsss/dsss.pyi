@@ -2398,8 +2398,9 @@ class AsyncDsssReceiver:
     CCSDS 415.1-B-1 point that is about a fifth of the call: 47 ms with it and
     39 without at 2.2 GHz, 56 and 45 at 2.8 GHz, on one x86-64 machine (the
     benchmark's `create[...]` rows). To start over, reset() a receiver rather
-    than create another. No thread is started, and nothing a caller can read is
-    changed by it.
+    than create another. Where the fine estimate searches chirp rates, its run
+    starts its threads (set_threads()); the search's starts none. Nothing a
+    caller can read is changed by either.
 
     Parameters
     ----------
@@ -3479,9 +3480,10 @@ class AsyncDsssReceiver:
 
         A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS),
         or the online cores when there are fewer, so a searching receiver may
-        keep up to four cores awake. Its workers start at its first steps()
-        call, so one set to 1 before that never starts any. 0 asks for every
-        online core.
+        keep up to four cores awake. The searcher's workers start at the first
+        steps() call, so set to 1 before that it never starts any. The fine
+        estimate's, where create() started them, stay idle until the next
+        hand-over takes the new count. 0 asks for every online core.
 
         A pool that steps its receivers in parallel sets each one to 1. A
         mutator's value, so it travels in the state blob (#2022), in one place:
@@ -4880,9 +4882,10 @@ class Ccsds415Receiver:
 
         A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS),
         or the online cores when there are fewer, so a searching receiver may
-        keep up to four cores awake. Its workers start at its first steps()
-        call, so one set to 1 before that never starts any. 0 asks for every
-        online core.
+        keep up to four cores awake. The searcher's workers start at the first
+        steps() call, so set to 1 before that it never starts any. The fine
+        estimate's, where create() started them, stay idle until the next
+        hand-over takes the new count. 0 asks for every online core.
 
         A pool that steps its receivers in parallel sets each one to 1. A
         mutator's value, so it travels in the state blob (#2022), in one place:

@@ -738,7 +738,7 @@ Only `code`/`chip_rate`/`symbol_rate` describe the signal itself. The `refine_*`
 Three of them, `refine_design_margin_db`, `refine_zero_pad` and `refine_sequential`, are CarrierAcquisition's alone, and act only where the refine runs it: where the fine estimate is off, which is M other than 2 or a design with no dwell under the cap. With the fine estimate on they change nothing.
 
 
-The call runs the search and the fine estimate once each on zeros, so that the first use of their memory is paid here and not by the push that ends the first dwell or the one that starts tracking (doppler#4048). At the CCSDS 415.1-B-1 point that is about a fifth of the call: 47 ms with it and 39 without at 2.2 GHz, 56 and 45 at 2.8 GHz, on one x86-64 machine (the benchmark's `create[...]` rows). To start over, reset() a receiver rather than create another. No thread is started, and nothing a caller can read is changed by it.
+The call runs the search and the fine estimate once each on zeros, so that the first use of their memory is paid here and not by the push that ends the first dwell or the one that starts tracking (doppler#4048). At the CCSDS 415.1-B-1 point that is about a fifth of the call: 47 ms with it and 39 without at 2.2 GHz, 56 and 45 at 2.8 GHz, on one x86-64 machine (the benchmark's `create[...]` rows). To start over, reset() a receiver rather than create another. Where the fine estimate searches chirp rates, its run starts its threads (set\_threads()); the search's starts none. Nothing a caller can read is changed by either.
 
 
 
@@ -2839,7 +2839,7 @@ int dp_async_dsss_receiver_set_threads (
 Forwards to [**dp\_correlator\_set\_threads()**](correlator__core_8h.md#function-dp_correlator_set_threads) on the receiver's searcher, and at the hand-over to [**dp\_ppe\_set\_threads()**](ppe__core_8h.md#function-dp_ppe_set_threads) on the fine estimate. Where that searches chirp rates, create() has already started it at the default count; another count's threads start at the next hand-over. Both are bit-identical at every count, so this changes the cost of a steps() call and nothing about its output.
 
 
-A new receiver asks for four threads (DP\_ASYNC\_DSSS\_RX\_SEARCH\_THREADS), or the online cores when there are fewer, so a searching receiver may keep up to four cores awake. Its workers start at its first steps() call, so one set to 1 before that never starts any. 0 asks for every online core.
+A new receiver asks for four threads (DP\_ASYNC\_DSSS\_RX\_SEARCH\_THREADS), or the online cores when there are fewer, so a searching receiver may keep up to four cores awake. The searcher's workers start at the first steps() call, so set to 1 before that it never starts any. The fine estimate's, where create() started them, stay idle until the next hand-over takes the new count. 0 asks for every online core.
 
 
 A pool that steps its receivers in parallel sets each one to 1. A mutator's value, so it travels in the state blob (#2022), in one place: the searcher's own blob, as the request, which [**dp\_correlator\_set\_state()**](correlator__core_8h.md#function-dp_correlator_set_state) applies through [**dp\_correlator\_set\_threads()**](correlator__core_8h.md#function-dp_correlator_set_threads). A pool's 1 restores as 1 everywhere; a writer's 0 restores as 0, which the reader runs on its own online cores. The default travels as the count its writer asked for: a 2 from a two-core machine stays 2 on a larger one, and a 4 stays 4 on a smaller one, until this is called there. Setup path; not while another thread is inside steps().

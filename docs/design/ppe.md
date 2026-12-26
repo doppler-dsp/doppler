@@ -97,9 +97,9 @@ peak is wider:
 | sizes                              | noise, whole tones | tones partly there |
 | ---------------------------------- | -----------------: | -----------------: |
 | the two a 415.1 hand-over searches |         0 of 6,000 |         0 of 2,000 |
-| at most, 95 %                      |             0.05 % |             0.15 % |
+| at most, 95 %                      |            0.064 % |             0.19 % |
 | 512 samples                        |     1 of 1,500,000 |       3 of 500,000 |
-| at most, 95 %                      |           0.0002 % |           0.0014 % |
+| at most, 95 %                      |           0.0004 % |           0.0018 % |
 
 The first pair is `--draws 1000 --seed 77`, the second `--short --draws 25000 --seed 77`. The four that differ have a peak at most 0.1 dB lower, up to 32 rates
 from the best one's.

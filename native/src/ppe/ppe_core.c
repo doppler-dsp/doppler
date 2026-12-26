@@ -472,7 +472,9 @@ dp_ppe_estimate (dp_ppe_state_t *s, const float _Complex *y, size_t L)
 
   /* The best rate's neighbours are needed below, so a screened search fills
      them in, and where one is the higher the search goes on from it: a rate
-     that screened low is nearly always beside one that did not. */
+     that screened low is nearly always beside one that did not. After a step
+     the new best has a neighbor of its own to fill in, so the loop runs
+     again. No draw was found that steps twice, so no test needs a second. */
   while (s->scr_nfft && n_look > 1)
     {
       size_t to = best;

@@ -56,7 +56,7 @@
  *                             [--seed S]
  */
 #include "doppler/awgn/awgn_core.h"
-#include "doppler/ber/ber_core.h"
+#include "doppler/detection/detection_core.h"
 #include "doppler/dp_complex.h"
 #include "doppler/dp_parallel.h"
 #include "doppler/ppe/ppe_core.h"
@@ -324,7 +324,8 @@ main (int argc, char **argv)
               "(95%%)\n",
               k % 2 ? "512 samples" : "the hand-over's sizes",
               k / 2 ? "a tone partly there" : "noise and a whole tone", bad,
-              of, 100.0 * dp_ber_confidence (bad, of, 0.95).hi);
+              of,
+              100.0 * dp_det_rate_interval ((double)bad, (double)of, 0.95).hi);
     }
   if (chk)
     {

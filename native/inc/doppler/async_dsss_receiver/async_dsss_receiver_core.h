@@ -470,10 +470,11 @@ extern "C"
    *
    * **What it may cost.** One estimate is counted as `n_rate` transforms of
    * `nfft` points (dp_ppe_grid()) at the length the receiver buffers, run
-   * inside one call; a rate search costs less than that (dp_ppe_estimate()). A design whose estimate covers more than
+   * inside one call; a rate search costs less than that
+   * (dp_ppe_estimate()). A design whose estimate covers more than
    * #DP_ASYNC_DSSS_RX_FINE_MAX_POINTS points would stall its caller at every
-   * hand-over, so it is refused with `too_costly` set. The points are counted before
-   * anything is allocated.
+   * hand-over, so it is refused with `too_costly` set. The points are
+   * counted before anything is allocated.
    *
    * At the 415.1-B-1 floor (C/N0 38.77 dB-Hz, Gold-1023, 3,000 symbols a
    * second, refine_segments 10, e 3,000 Hz, eps 0.25, blocks of 5.33 ms,
@@ -1165,8 +1166,9 @@ typedef struct
    * CCSDS 415.1-B-1 point that is about a fifth of the call: 47 ms with it and
    * 39 without at 2.2 GHz, 56 and 45 at 2.8 GHz, on one x86-64 machine (the
    * benchmark's `create[...]` rows). To start over, reset() a receiver rather
-   * than create another. No thread is started, and nothing a caller can read
-   * is changed by it.
+   * than create another. Where the fine estimate searches chirp rates, its
+   * run starts its threads (set_threads()); the search's starts none. Nothing
+   * a caller can read is changed by either.
    *
    * @param code                       Spreading code, one 0/1 chip per
    *                                   element (0 -> +1, 1 -> -1 BPSK; only
@@ -2307,9 +2309,10 @@ typedef struct
    *
    * A new receiver asks for four threads (DP_ASYNC_DSSS_RX_SEARCH_THREADS), or
    * the online cores when there are fewer, so a searching receiver may keep
-   * up to four cores awake. Its workers start at its first steps() call, so
-   * one set to 1 before that never starts any. 0 asks for every online
-   * core.
+   * up to four cores awake. The searcher's workers start at the first
+   * steps() call, so set to 1 before that it never starts any. The fine
+   * estimate's, where create() started them, stay idle until the next
+   * hand-over takes the new count. 0 asks for every online core.
    *
    * A pool that steps its receivers in parallel sets each one to 1. A
    * mutator's value, so it travels in the state blob (#2022), in one place: the searcher's own

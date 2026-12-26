@@ -89,7 +89,7 @@ dp_async_dsss_pool_create_why (
           refine_max_error_db, refine_samples_per_symbol,
           refine_design_margin_db, refine_n_fft, refine_zero_pad,
           refine_sequential, refine_max_n_blocks, carrier_freq_hz,
-          lost_confirm_s, reacquire, code_only_s, doppler_rate, refine);
+          lost_confirm_s, reacquire, code_only_s, doppler_rate, refine, why);
       if (!s->rx[i])
         {
           dp_async_dsss_pool_destroy (s);
@@ -181,7 +181,7 @@ dp_async_dsss_pool_create_ccsds415 (const uint8_t *code, size_t code_len,
 {
   dp_ccsds_415_rx_t a;
   if (dp_ccsds_415_rx (&a, code_len, carrier_freq_hz, lost_confirm_s, refine,
-                       sample_rate, why)
+                       sample_rate, true, why)
       != 0)
     return NULL;
   if (n_receivers < 1 || n_receivers > DP_ASYNC_DSSS_POOL_MAX_RECEIVERS)

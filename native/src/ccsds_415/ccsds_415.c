@@ -94,7 +94,7 @@ refuse (const char **why, const char *sentence)
 int
 dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len, double carrier_freq_hz,
                  double lost_confirm_s, bool refine, double sample_rate,
-                 const char **why)
+                 bool precompensated, const char **why)
 {
   if (code_len != DP_CCSDS_415_SF)
     return refuse (why, "the code must be 1,023 chips: the point's Gold "
@@ -120,14 +120,16 @@ dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len, double carrier_freq_hz,
   if (!(lost_confirm_s >= 0.0))
     return refuse (why, "lost_confirm_s must be >= 0");
   *a = (dp_ccsds_415_rx_t){
-    .chip_rate                 = chip_rate,
-    .symbol_rate               = DP_CCSDS_415_SYM,
-    .sample_rate               = sample_rate,
-    .m                         = 2,
-    .cn0_dbhz                  = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB),
-    .pfa                       = 1e-3,
-    .pd                        = 0.9,
-    .doppler_uncertainty       = DP_CCSDS_415_SPAN_HZ,
+    .chip_rate   = chip_rate,
+    .symbol_rate = DP_CCSDS_415_SYM,
+    .sample_rate = sample_rate,
+    .m           = 2,
+    .cn0_dbhz    = dp_ccsds_415_cn0 (DP_CCSDS_415_FLOOR_ESN0_DB),
+    .pfa         = 1e-3,
+    .pd          = 0.9,
+    .doppler_uncertainty
+    = precompensated ? DP_CCSDS_415_SPAN_HZ
+                     : DP_CCSDS_415_RAW_SPAN_PPM * 1e-6 * carrier_freq_hz,
     .segments                  = 4,
     .sps                       = 8,
     .differential              = 0,
@@ -142,7 +144,9 @@ dp_ccsds_415_rx (dp_ccsds_415_rx_t *a, size_t code_len, double carrier_freq_hz,
     .lost_confirm_s            = lost_confirm_s,
     .reacquire                 = false,
     .code_only_s  = (double)DP_CCSDS_415_CODE_ONLY_SYM / DP_CCSDS_415_SYM,
-    .doppler_rate = DP_CCSDS_415_R_ENV_HZ_S,
+    .doppler_rate = precompensated
+                        ? DP_CCSDS_415_R_ENV_HZ_S
+                        : DP_CCSDS_415_RAW_RATE_PPM_S * 1e-6 * carrier_freq_hz,
     .refine       = refine,
   };
   return 0;

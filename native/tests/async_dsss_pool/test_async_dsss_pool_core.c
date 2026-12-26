@@ -2906,9 +2906,9 @@ _test_the_ccsds415_pool_is_the_point (void)
       const bool        refine = k / 2 % 2;
       const double      fs     = 1e6 * (double)(10 + k / 4); /* 10, 11, 12 */
       dp_ccsds_415_rx_t a;
-      DP_REQUIRE (
-          dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], 0.4, refine, fs, NULL)
-          == 0);
+      DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, fcs[f], 0.4, refine,
+                                   fs, true, NULL)
+                  == 0);
       dp_s415_table_is_expected (&a, fcs[f], 0.4, refine, fs);
       dp_async_dsss_pool_state_t *p = dp_async_dsss_pool_create_ccsds415 (
           code, DP_CCSDS_415_SF, 2, fcs[f], 0.4, 1, refine, fs, NULL);
@@ -2918,6 +2918,48 @@ _test_the_ccsds415_pool_is_the_point (void)
       dp_s415_rx_is_the_table (p->search, &a);
       dp_async_dsss_pool_destroy (p);
     }
+  return 0;
+}
+
+/* A pool's receivers are second order, so it refuses a rate one cannot follow
+ * and says so, where an AsyncDsssReceiver at the same arguments is built. At
+ * the 415.1-B-1 floor and 2.2 GHz the limit is between 270 and 280 Hz/s.
+ * Sabotage: the pool's receivers built as a lone one is -> the last two rows
+ * red; the sentence not passed on -> red. */
+static int
+_test_a_pool_refuses_a_rate_it_cannot_follow (void)
+{
+  uint8_t code[DP_CCSDS_415_SF];
+  dp_dsss_gold_1023 (code);
+  dp_ccsds_415_rx_t a;
+  DP_REQUIRE (dp_ccsds_415_rx (&a, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.4,
+                               true, DP_CCSDS_415_FS, false, NULL)
+              == 0);
+  const double rates[]
+      = { DP_CCSDS_415_R_ENV_HZ_S, 270.0, 280.0, a.doppler_rate };
+  for (int i = 0; i < 4; i++)
+    {
+      const char                 *why = "untouched";
+      dp_async_dsss_pool_state_t *p   = dp_async_dsss_pool_create_why (
+          code, DP_CCSDS_415_SF, 2, a.chip_rate, a.symbol_rate, a.sample_rate,
+          a.m, a.cn0_dbhz, a.pfa, a.pd, a.doppler_uncertainty, a.segments,
+          a.sps, a.differential, a.refine_max_error_db,
+          a.refine_samples_per_symbol, a.refine_design_margin_db,
+          a.refine_n_fft, a.refine_zero_pad, a.refine_sequential,
+          a.refine_max_n_blocks, a.carrier_freq_hz, a.lost_confirm_s,
+          a.reacquire, a.code_only_s, rates[i], 1, a.refine, &why);
+      DP_CHECK ((p != NULL) == (i < 2));
+      if (p)
+        DP_CHECK (why == NULL && p->rx[0]->car_order == 2);
+      else
+        DP_CHECK (why && strstr (why, "steeper than a pool's"));
+      dp_async_dsss_pool_destroy (p);
+    }
+  dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create_ccsds415 (
+      code, DP_CCSDS_415_SF, DP_CCSDS_415_FC_LO, 0.4, true, DP_CCSDS_415_FS,
+      false, NULL);
+  DP_CHECK (rx != NULL);
+  dp_async_dsss_receiver_destroy (rx);
   return 0;
 }
 
@@ -3151,6 +3193,7 @@ main (int argc, char **argv)
     return _ghost_census ((uint32_t)atoi (argv[2]), (uint32_t)atoi (argv[3]));
   DP_CHECK (_test_create_domain () == 0);
   DP_CHECK (_test_the_ccsds415_pool_is_the_point () == 0);
+  DP_CHECK (_test_a_pool_refuses_a_rate_it_cannot_follow () == 0);
   DP_CHECK (_test_the_ccsds415_pool_refuses_with_its_cause () == 0);
   DP_CHECK (_test_refine_passes_through () == 0);
   DP_CHECK (_test_ghost_test_edges () == 0);

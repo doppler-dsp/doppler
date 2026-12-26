@@ -2518,7 +2518,10 @@ class AsyncDsssReceiver:
         Doppler rate in Hz/s, >= 0 and finite, that the slow-time depth is
         bounded against: at most `f_epoch / sqrt(2 * doppler_rate)` epochs
         (dp_correlator_create_continuous()). Default 0: the window is the only
-        bound.
+        bound. Above 0, with refine, it also makes the carrier loop third
+        order, which follows a steady rate with no lag, and the refine searches
+        the rate wherever the loop could not start without it. A faster carrier
+        than this is outside what the receiver is built for.
     refine : bool, default True
         Whether a seed refines its Doppler before tracking. True (the default):
         a seed enters refining, the residual is estimated over the refine's
@@ -3986,6 +3989,10 @@ class Ccsds415Receiver:
     sample_rate : float, default DP_CCSDS_415_FS
         The rate of the samples steps() is fed, complex samples a second. The
         error rate is measured at 11 MSa/s only.
+    precompensated : bool, default True
+        The transmitter takes the pass's Doppler out (true). False builds for
+        the whole Doppler of a pass from 350 km up, 25.51 ppm of the carrier
+        moving 0.607 ppm a second, with no oscillator error in it.
 
     Raises
     ------
@@ -4015,6 +4022,7 @@ class Ccsds415Receiver:
         lost_confirm_s: float = 0.0,
         refine: bool = True,
         sample_rate: float = ...,
+        precompensated: bool = True,
     ) -> None: ...
     def steps(
         self,
@@ -5398,7 +5406,11 @@ class AsyncDsssPool:
     code_only_s : float, default 0.0
         Code-only window, s: sets the slow-time depth D.
     doppler_rate : float, default 0.0
-        Doppler rate bound, Hz/s.
+        Doppler rate bound, Hz/s. The receivers' carrier loops are second
+        order, so a rate steeper than one can follow
+        (dp_carrier_nda_max_norm_rate()) is refused, and why says so: about 275
+        Hz/s at the 415.1-B-1 floor. For more, pre-compensate the signals or
+        run an AsyncDsssReceiver for each.
     threads : int, default 0
         Workers push() steps the receivers on, the calling thread included: 1 =
         serial, 0 = the online cores (default). The receivers' step uses at

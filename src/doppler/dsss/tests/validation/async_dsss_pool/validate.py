@@ -691,6 +691,22 @@ def _python_face() -> dict[str, bool]:
     # The m = 2 build is the control: the point itself is a good one.
     AsyncDsssPool(code, m=2, sample_rate=6.138e6, **point)
     got["bpsk_only"] = names(4) and names(8)
+
+    def steep(rate: float) -> bool:
+        try:
+            AsyncDsssPool(
+                code,
+                chip_rate=3.069e6,
+                symbol_rate=2000.0,
+                cn0_dbhz=37.0,
+                carrier_freq_hz=2.2e9,
+                doppler_rate=rate,
+            )
+        except ValueError as e:
+            return "steeper than a pool's" in str(e)
+        return False
+
+    got["rate_refused"] = steep(1335.0) and not steep(11.0)
     st = p.status(2)
     got["past_the_pool"] = st.state == -1 and st.doppler_hz == 0.0
     got["max_out_zero"] = p.symbols_max_out() == 0 and not len(p.symbols(0))
@@ -1024,6 +1040,11 @@ def limits(
             "bpsk_only",
             "`AsyncDsssPool` refuses m = 4 and m = 8, each named in the "
             "ValueError; m = 2 builds",
+        ),
+        (
+            "rate_refused",
+            "a pool refuses a Doppler rate its loops cannot follow, 1,335 "
+            "Hz/s, and says so; 11 Hz/s builds",
         ),
         (
             "past_the_pool",

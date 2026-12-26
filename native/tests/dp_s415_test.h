@@ -290,7 +290,7 @@ static inline dp_async_dsss_receiver_state_t *
 dp_s415_rx_release (const uint8_t *code, double fc, bool refine, double lost_s)
 {
   return dp_async_dsss_receiver_create_ccsds415 (
-      code, DP_CCSDS_415_SF, fc, lost_s, refine, DP_CCSDS_415_FS, NULL);
+      code, DP_CCSDS_415_SF, fc, lost_s, refine, DP_CCSDS_415_FS, true, NULL);
 }
 
 /** As dp_s415_rx(), for a capture at @p fs samples a second. */
@@ -298,7 +298,7 @@ static inline dp_async_dsss_receiver_state_t *
 dp_s415_rx_at (const uint8_t *code, double fc, bool refine, double fs)
 {
   return dp_async_dsss_receiver_create_ccsds415 (code, DP_CCSDS_415_SF, fc,
-                                                 0.0, refine, fs, NULL);
+                                                 0.0, refine, fs, true, NULL);
 }
 
 /** As dp_s415_pool(), with the refine stage on or off (@p refine). */

@@ -122,7 +122,7 @@ test_the_point_holds_each_number_in_its_own_field (void)
         dp_ccsds_415_rx_t a;
         const char       *why = NULL;
         const int built = dp_ccsds_415_rx (&a, p.code_len, fcs[i], 0.0, true,
-                                           rates[r], &why);
+                                           rates[r], true, &why);
         DP_CHECK_MSG (built == 0, why ? why : "the receiver's table builds");
         if (built != 0)
           continue; /* a refusal leaves the table unfilled */

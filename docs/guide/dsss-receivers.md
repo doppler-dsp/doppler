@@ -498,6 +498,35 @@ reads the probes in the order that finds a fault. A signal's whole life with
 every probe drawn is in the
 [measurements](../design/async-dsss-receiver-measurements.md#1235-what-was-measured-2026-12-24-a-signals-life-on-the-code-epoch).
 
+### A carrier that keeps moving: `doppler_rate` and `precompensated`
+
+A satellite that passes overhead sweeps its Doppler the whole time. Give
+`AsyncDsssReceiver` the fastest it can move as `doppler_rate`, in Hz a second.
+The search then stops integrating before the carrier has left its bin, the
+hand-over measures the rate where the carrier loop needs it to start, and the
+loop follows a steady rate with no lag. At the default of 0 the receiver
+expects a carrier that stands still.
+
+`Ccsds415Receiver` asks one question instead: does the transmitter take the
+pass's Doppler out? By default it does, and at most 1,500 Hz moving 11 Hz a
+second is left. If nobody corrects the link, say so:
+
+```python
+from doppler.dsss import Ccsds415Receiver
+from doppler.wfm import Gold
+
+code = Gold().generate(1023)
+rx = Ccsds415Receiver(code, carrier_freq_hz=2.2e9, precompensated=False)
+```
+
+That receiver searches the whole Doppler of a pass from 350 km up: 25.51 ppm
+of the carrier, moving 0.607 ppm of it a second. No oscillator error is in
+those numbers. If either end has one worth counting, build an
+`AsyncDsssReceiver` and add it to `doppler_uncertainty`.
+
+The receivers of a pool follow a slower carrier than one receiver does, and
+`AsyncDsssPool` refuses a `doppler_rate` that is too steep for them.
+
 ### Inverted bits: resolving the half turn with `configure_reference`
 
 A BPSK carrier loop can lock half a turn out, and nothing in the loop can

@@ -591,4 +591,5 @@ init_params = [
   { name = "lost_confirm_s", type = "double", default = "0.0", doc = "Both flags down for longer than this enters lost; 0 never does." },
   { name = "refine", type = "bool", default = "true", doc = "The refine stage on (true) or off." },
   { name = "sample_rate", type = "double", default_raw = "DP_CCSDS_415_FS", doc = "The rate of the samples steps() is fed, complex samples a second. The error rate is measured at 11 MSa/s only." },
+  { name = "precompensated", type = "bool", default = "true", doc = "The transmitter takes the pass's Doppler out (true). False builds for the whole Doppler of a pass from 350 km up, 25.51 ppm of the carrier moving 0.607 ppm a second, with no oscillator error in it." },
 ]

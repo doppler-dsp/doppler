@@ -2093,7 +2093,7 @@ main (void)
           out = mid;
       }
     const double edge = dp_state_filter_settle_time (&sf, in - 1e-3, 0.02);
-    DP_CHECK (edge > 5e4 && edge < DP_STATE_FILTER_SETTLE_MAX);
+    DP_CHECK_NEAR (edge / DP_STATE_FILTER_SETTLE_MAX, 1.0 / 11.0, 0.01);
     DP_CHECK (dp_state_filter_stable (&sf, in - 1e-6, 1.0));
     DP_CHECK (isinf (dp_state_filter_settle_time (&sf, in - 1e-6, 0.02)));
     /* Never: frozen, unstable, or no such question. */

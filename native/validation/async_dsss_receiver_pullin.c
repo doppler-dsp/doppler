@@ -150,7 +150,8 @@
  * from the receiver's own loop and closed with one update of transport
  * delay, the false-alarm rate on noise against
  * DP_ASYNC_DSSS_RX_CAR_LOCK_PFA (asserted on one 2,000,000-block noise read
- * a carrier, family-wise 95% over the two, `# carrier_lock_pfa`) and the
+ * a carrier, at an interval a right rate leaves once in a million runs, and
+ * tight enough to refuse a rate 1.3 times off, `# carrier_lock_pfa`) and the
  * miss rate at the floor against 1 - DP_ASYNC_DSSS_RX_CAR_LOCK_PD, at the
  * count and, printed, at one fewer; `# carrier_lock_segments`: the
  * count at every segment count tried, with its delay.
@@ -2371,12 +2372,17 @@ check_cell (const draw_t *ds, size_t n)
    measured beside it. The data is left out: I^2 - Q^2 and I^2 + Q^2 are
    unchanged by z -> -z, so a BPSK symbol cannot move either sum. */
 #define PI_CL_BLOCKS 200000u
-/* The long noise-only read a carrier the false-alarm rate is asserted on:
-   2,000 expected hits at 1e-3, a 95% half-width of about 4.4e-5. */
+/* The long noise-only read a carrier the false-alarm rate is asserted on. The
+   loop on noise turns a change of rounding, so a change of compiler, into
+   another independent read: whatever the seed, the check has to pass on any
+   read of a right rate. So its interval is one such a read leaves with
+   probability PI_CL_FALSE a run, both carriers together. 2,000 hits are
+   expected at 1e-3, and it takes 1,776 to 2,224.
+   What it must refuse is a rate PI_CL_OFF times off, either way: 2,600 hits
+   on average, or 1,538 with a spread of 39, 6 spreads or more outside. */
 #define PI_CL_LONG 2000000u
-/* Its interval's quantile: 95% over the two rows together, 97.5% a row,
-   the normal's 1 - 0.025/2 point. */
-#define PI_CL_FW_Z 2.241403
+#define PI_CL_FALSE 1e-6
+#define PI_CL_OFF 1.3
 #define PI_SEG_MAX 16u /* --design's segment counts tried */
 #define PI_CL_BOOT                                                            \
   64u /* blocks: the denominator's average and the loop settle */
@@ -2388,6 +2394,8 @@ typedef struct
   size_t   exceed;  /* noise-alone blocks over the threshold         */
   size_t   miss;    /* signal blocks at or under it                  */
   double   var_rad; /* the loop's measured phase variance, rad^2     */
+  size_t   off[2];  /* exceed, were the threshold set for a false-alarm rate
+                       PI_CL_OFF times the lock's, and 1 / PI_CL_OFF    */
 } pi_cl_t;
 
 static int
@@ -2401,8 +2409,11 @@ pi_car_lock_read (const dp_carrier_nda_state_t *rxc, uint32_t n, uint64_t seed,
      transport delay is one update (the receiver's is 1 to
      DP_ASYNC_DSSS_RX_CAR_LOOP_DELAY(segments), 1.75 at 4 segments). */
   const double gamma = rxc->den_gamma, bn = rxc->bn;
-  pi_cl_t      r     = { n, 0.0, n_blocks, 0, 0, NAN };
-  const float  amp   = dp_awgn_amplitude_for_snr (0.0f, 1.0f); /* unit noise */
+  pi_cl_t      r = { n, 0.0, n_blocks, 0, 0, NAN, { 0, 0 } };
+  const double off_t[2]
+      = { dp_det_ratio_threshold (rxc->blk_pfa * PI_CL_OFF, (int)n),
+          dp_det_ratio_threshold (rxc->blk_pfa / PI_CL_OFF, (int)n) };
+  const float amp    = dp_awgn_amplitude_for_snr (0.0f, 1.0f); /* unit noise */
   dp_awgn_state_t *g = dp_awgn_create (seed, amp);
   DP_REQUIRE (g != NULL);
   double e2 = 0.0;
@@ -2443,8 +2454,11 @@ pi_car_lock_read (const dp_carrier_nda_state_t *rxc, uint32_t n, uint64_t seed,
           if ((u + 1) % n)
             continue;
           blocks++;
-          const int over = dp_carrier_nda_get_lock (c) > r.thresh;
+          const double lock = dp_carrier_nda_get_lock (c);
+          const int    over = lock > r.thresh;
           r.exceed += !sig && over;
+          for (int k = 0; k < 2; k++)
+            r.off[k] += !sig && lock > off_t[k];
           r.miss += sig && !over;
         }
       dp_carrier_nda_destroy (c);
@@ -2729,13 +2743,15 @@ pi_design (const double fcs[2], const double esn0s[4])
     }
   /* The false-alarm rate, asserted on one long noise-only read a carrier at
      the count (PI_CL_LONG blocks, its own seed), each row held to the
-     Wilson interval at z PI_CL_FW_Z: 95% for the two rows together
-     (Bonferroni, 97.5% a row), set before the data. The threshold is exact
+     Wilson interval two rows of a right rate leave with probability
+     PI_CL_FALSE together (half of it a row). The threshold is exact
      for independent terms; the terms here come from the closed loop on
      noise, so this is the measurement that says whether it holds there.
      The short reads above and their pool are printed only. */
-  printf ("# carrier_lock_pfa\nfc_ghz,n_noncoh,blocks,exceed,rate,lo,hi,z\n");
-  printf ("pooled_short,,%zu,%zu,%.4e,,,\n", pool_blocks, pool_exceed,
+  const double z = dp_det_q_inv (PI_CL_FALSE / 2.0 / 2.0); /* rows, sides */
+  printf ("# carrier_lock_pfa\nfc_ghz,n_noncoh,blocks,exceed,rate,lo,hi,z,"
+          "exceed_pfa_up,exceed_pfa_down\n");
+  printf ("pooled_short,,%zu,%zu,%.4e,,,,,\n", pool_blocks, pool_exceed,
           pool_blocks ? (double)pool_exceed / (double)pool_blocks : NAN);
   for (int f = 0; f < 2; f++)
     {
@@ -2758,15 +2774,24 @@ pi_design (const double fcs[2], const double esn0s[4])
         DP_CHECK_MSG (0, "the carrier lock's long read runs");
       else
         {
-          double pl, ph;
-          dp_wilson_z ((double)r.exceed, (double)r.blocks, PI_CL_FW_Z, &pl,
-                       &ph);
-          printf ("%.1f,%u,%zu,%zu,%.4e,%.4e,%.4e,%.4f\n", fcs[f] / 1e9, n,
-                  r.blocks, r.exceed, (double)r.exceed / (double)r.blocks, pl,
-                  ph, PI_CL_FW_Z);
-          DP_CHECK_MSG (pl <= rx->car.blk_pfa && rx->car.blk_pfa <= ph,
+          const double pfa = rx->car.blk_pfa;
+          double       pl, ph;
+          dp_wilson_z ((double)r.exceed, (double)r.blocks, z, &pl, &ph);
+          printf ("%.1f,%u,%zu,%zu,%.4e,%.4e,%.4e,%.4f,%zu,%zu\n",
+                  fcs[f] / 1e9, n, r.blocks, r.exceed,
+                  (double)r.exceed / (double)r.blocks, pl, ph, z, r.off[0],
+                  r.off[1]);
+          DP_CHECK_MSG (pl <= pfa && pfa <= ph,
                         "the carrier lock's false-alarm rate on noise is "
-                        "its Pfa (long read, family-wise 95%)");
+                        "its Pfa (long read)");
+          /* The failing cases, off the same noise. */
+          for (int k = 0; k < 2; k++)
+            {
+              dp_wilson_z ((double)r.off[k], (double)r.blocks, z, &pl, &ph);
+              DP_CHECK_MSG (pfa < pl || ph < pfa,
+                            "and a lock set for another false-alarm rate "
+                            "is told apart");
+            }
         }
       dp_async_dsss_receiver_destroy (rx);
     }

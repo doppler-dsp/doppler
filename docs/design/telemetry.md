@@ -214,6 +214,23 @@ The rules:
     what is held, and an index that goes back, as when a recording is rewound,
     starts afresh with nothing held.
 
+- **On a cadence a probe has a sampler**: what it reports for the window of `N`
+    samples that ends on the multiple.
+
+    | sampler | reports                          | for                                                        |
+    | ------- | -------------------------------- | ---------------------------------------------------------- |
+    | `last`  | the value held at the multiple   | states, phases, frequency; the default                     |
+    | `min`   | the least of the window's events | a lock flag: any drop inside the window shows              |
+    | `max`   | the greatest                     | loop stress: a spike inside the window shows               |
+    | `mean`  | their average                    | noisy loop errors; not a phase that wraps, and not a state |
+
+    `last` alone would miss what happens between two multiples. It holds through a
+    silence, and the others do not: a window without an event has no least value,
+    so it has no record and its cell is empty. The mean is over events, not over
+    samples. One probe can have several, each a column of its own: `rx.code.e.min`.
+    Only a probe on a cadence pays for it, a compare or an add an event. Thinning
+    by event number picks and never combines.
+
 - **The counter belongs to the outermost object**, not to the context: two
     objects on one context can stand at different samples. They must share one
     input, since `dp_tlm_set_now()` numbers one stream. An object fed another's
@@ -264,9 +281,10 @@ sample,rx.code.e,rx.car.freq,rx.sym.lock
 1020000,0.0121,1.3e-06,0.92
 ```
 
-- **On a cadence** every probe has a value in every row, from its first record on
-    and whatever its enable. A probe that is silent repeats its last value, also
-    after a signal is gone: `.state` is the column that tells.
+- **On a cadence** a `last` probe has a value in every row, from its first record on
+    and whatever its enable. While it is silent it repeats its last value, also
+    after a signal is gone: `.state` is the column that tells. A `min`, `max` or
+    `mean` has a value where its window had an event.
 - **On events of one enable** there is a row for each event, and every probe on
     it has a value.
 - **On events of several enables** there is a row for each sample at which one

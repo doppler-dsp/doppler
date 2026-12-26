@@ -5,6 +5,46 @@ import numpy as np
 import numpy.typing as npt
 from numpy.typing import NDArray
 
+@final
+class StateFilterMargins(tuple[float, float, float, float]):
+    """StateFilter's margins: the loop gains it is stable between, times
+    nominal, the phase margin in degrees and the delay margin in updates.
+
+    Attributes
+    ----------
+    gain_low : float
+        The loop gain, times nominal, at or below which the loop is not stable; 0 if it has no lower edge.
+    gain_high : float
+        The loop gain, times nominal, at or above which it is not stable.
+    phase_deg : float
+        Phase margin, degrees: the least phase that, taken off where the open loop's gain is 1, puts a pole on the unit circle. Infinite if it is nowhere 1.
+    delay : float
+        Delay margin, updates: the transport delay, on top of the one asked about, that does the same.
+    """
+
+    @property
+    def gain_low(self) -> float:
+        """The loop gain, times nominal, at or below which the loop is not
+        stable; 0 if it has no lower edge.
+        """
+
+    @property
+    def gain_high(self) -> float:
+        """The loop gain, times nominal, at or above which it is not stable."""
+
+    @property
+    def phase_deg(self) -> float:
+        """Phase margin, degrees: the least phase that, taken off where the
+        open loop's gain is 1, puts a pole on the unit circle. Infinite if it
+        is nowhere 1.
+        """
+
+    @property
+    def delay(self) -> float:
+        """Delay margin, updates: the transport delay, on top of the one asked
+        about, that does the same.
+        """
+
 RATESYNC_LIFECYCLE: dict[int, str]
 """Names of the ratesync_lifecycle values, keyed by code (DP_RATESYNC_ACQUIRING
 .. DP_RATESYNC_COASTING).
@@ -927,6 +967,38 @@ class StateFilter:
         False
         >>> sf.stable(gain=0.05)               # ...and far too low
         False
+
+        """
+
+    def margins(self, delay: float = 0.0) -> StateFilterMargins:
+        """The loop gains, as multiples of nominal, between which this loop is
+        stable at a detector delay of `delay` updates, with its phase margin in
+        degrees and its delay margin in updates. NaN in every field when it is
+        not stable there.
+
+        Parameters
+        ----------
+        delay : float, default 0.0
+            Detector delay in updates, from 0 to DP_STATE_FILTER_DELAY_LIMIT.
+
+        Returns
+        -------
+        StateFilterMargins
+            The margins, or NaN in every field if the loop is not stable there.
+
+        See Also
+        --------
+        dp_state_filter_loop_margins()
+
+        Examples
+        --------
+        >>> from doppler.track import StateFilter
+        >>> sf = StateFilter(bn=0.01, t=1.0)
+        >>> m = sf.margins(delay=0.5)          # averaged over an update
+        >>> round(m.gain_low, 3), round(m.gain_high, 1)
+        (0.25, 83.7)
+        >>> round(m.phase_deg, 1), round(m.delay, 1)
+        (59.3, 43.2)
 
         """
 

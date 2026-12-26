@@ -594,7 +594,8 @@ double dp_state_filter_coast_lag (const dp_state_filter_state_t *state,
  * detector, a different model from a pure fractional delay, whose stability
  * this function does not state; the rectangle's claim is exact at integer
  * delays and holds under this model between them. A detector that averages
- * over a window is a third model the caller owns.
+ * the phase over an update is this model at a delay of 0.5;
+ * dp_state_filter_loop_margins() says how near a longer average is to it.
  *
  * The test is whether the sum `P = sum_k A^k b b^T (A^T)^k` converges (below),
  * which is stability only when the loop's state is driven (the pair (A, b) is
@@ -681,6 +682,58 @@ double dp_state_filter_loop_bandwidth (int order, double kp, double ki,
                                        double kr, double delay, double gain);
 
 /**
+ * @brief How far a loop is from losing stability, from
+ *        dp_state_filter_loop_margins().
+ */
+typedef struct
+{
+  double gain_low;  /**< The loop gain, times nominal, at or below which the
+                         loop is not stable; 0 if it has no lower edge.     */
+  double gain_high; /**< The loop gain, times nominal, at or above which it
+                         is not stable.                                     */
+  double phase_deg; /**< Phase margin, degrees: the least phase that, taken
+                         off where the open loop's gain is 1, puts a pole on
+                         the unit circle. Infinite if it is nowhere 1.      */
+  double delay;     /**< Delay margin, updates: the transport delay, on top
+                         of the one asked about, that does the same.        */
+} dp_state_filter_margins_t;
+
+/**
+ * @brief The gain, phase and delay margins of that loop at its nominal gain.
+ *
+ * The loop is stable for every loop gain between `gain_low` and `gain_high`,
+ * and on neither edge. A pole can only cross the unit circle at a gain where
+ * the open loop reads exactly -1 there, which is a root of a polynomial in
+ * `sin^2(w/2)`; the function finds every root in the band, so no gain is
+ * skipped as one on a grid could be. The edges are exact for the delay model
+ * of dp_state_filter_loop_stable().
+ *
+ * A third-order loop always has a lower edge: near `z = 1` its open loop goes
+ * as `kr/(z-1)^3`, so at a small enough gain two of the three poles there are
+ * outside the circle, whatever the gains are. A second-order loop with no
+ * delay has none.
+ *
+ * **Which delay to ask about.** A detector that averages the phase over an
+ * update, with a control spread over the next one, is exactly `delay = 0.5`.
+ * So is a moving average of two updates. A longer moving average of `m`
+ * updates is `delay = (m-1)/2` only nearly: at `bn*t` from 0.001 to 0.04 and
+ * `m` from 3 to 9 the lower edge is right to 0.5 %, and the upper edge reads
+ * 27 % to 36 % under the true one, so an answer inside it is safe.
+ *
+ * @param order  2 or 3.
+ * @param kp     Proportional gain.
+ * @param ki     Frequency-path gain.
+ * @param kr     Rate-path gain (order 3).
+ * @param delay  Detector delay in updates, from 0 to
+ *   DP_STATE_FILTER_DELAY_LIMIT.
+ * @return The margins, or NaN in every field if the loop is not stable at a
+ *         gain of 1 or an argument is outside its domain.
+ */
+dp_state_filter_margins_t dp_state_filter_loop_margins (int order, double kp,
+                                                        double ki, double kr,
+                                                        double delay);
+
+/**
  * @brief The steady phase error of a loop of this order to a polynomial
  *        input, from the final-value theorem on the discrete loop.
  *
@@ -725,6 +778,28 @@ double dp_state_filter_steady_error (int order, double ki, double kr,
  */
 bool dp_state_filter_stable (const dp_state_filter_state_t *state,
                              double delay, double gain);
+
+/**
+ * @brief This filter's gain, phase and delay margins at a detector delay.
+ * @param state  Must be non-NULL.
+ * @param delay  Detector delay in updates, from 0 to
+ *   DP_STATE_FILTER_DELAY_LIMIT.
+ * @return The margins, or NaN in every field if the loop is not stable there.
+ * @see dp_state_filter_loop_margins()
+ *
+ * @code
+ * >>> from doppler.track import StateFilter
+ * >>> sf = StateFilter(bn=0.01, t=1.0)
+ * >>> m = sf.margins(delay=0.5)          # averaged over an update
+ * >>> round(m.gain_low, 3), round(m.gain_high, 1)
+ * (0.25, 83.7)
+ * >>> round(m.phase_deg, 1), round(m.delay, 1)
+ * (59.3, 43.2)
+ *
+ * @endcode
+ */
+dp_state_filter_margins_t
+dp_state_filter_margins (const dp_state_filter_state_t *state, double delay);
 
 /**
  * @brief This filter's exact delivered noise bandwidth at a detector delay

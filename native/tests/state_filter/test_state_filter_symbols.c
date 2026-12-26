@@ -34,6 +34,7 @@ const jm_any_fn jm_bound_symbols_state_filter[] = {
     (jm_any_fn)dp_state_filter_coast_noise,
     (jm_any_fn)dp_state_filter_coast_lag,
     (jm_any_fn)dp_state_filter_stable,
+    (jm_any_fn)dp_state_filter_margins,
     (jm_any_fn)dp_state_filter_bandwidth,
     (jm_any_fn)dp_state_filter_state_bytes,
     (jm_any_fn)dp_state_filter_get_state,

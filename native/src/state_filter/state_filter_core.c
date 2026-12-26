@@ -281,6 +281,206 @@ dp_state_filter_loop_bandwidth (int order, double kp, double ki, double kr,
   return sf_response (order, kp, ki, kr, delay, gain, &bn) ? bn : NAN;
 }
 
+/* The margins are read off the open loop on the unit circle, z = e^{jw}. With
+ * th = w/2, s = sin th, u = 1/z and the delay k + f,
+ *
+ *   1 - u = 2 j s e^{-j th},
+ *   order 3: G = (j / (8 s^3)) sum_p a_p e^{-j(2p-1)th} B,
+ *            B = kr + 2 j ki s e^{-j th} - 4 kp s^2 e^{-2 j th},
+ *   order 2: G = -(1 / (4 s^2)) sum_p a_p e^{-2 j p th} (ki + 2 j kp s
+ *            e^{-j th}),
+ *
+ * over p = k with weight 1-f and p = k+1 with weight f. Every sine and cosine
+ * is a polynomial in x = s^2 (times s, cos th or both), so "G is real" and
+ * "|G| is 1" are both roots of a polynomial in x on (0, 1]. Written this way
+ * the small gains of a slow loop sit in the low coefficients, where its small
+ * roots are, and are not lost to the large ones. */
+#define SF_POLY 8
+
+static double
+sf_poly (const double *p, int n, double x)
+{
+  double v = 0.0;
+  for (int i = n; i-- > 0;)
+    v = v * x + p[i];
+  return v;
+}
+
+/* Every sign change of p (n coefficients) on [0, 1], ascending: between two
+ * neighboring roots of its derivative p is monotone, so it has at most one
+ * there, and bisection cannot miss it. */
+static int
+sf_poly_roots (const double *p, int n, double *root)
+{
+  if (n < 2)
+    return 0;
+  double dp[SF_POLY], at[SF_POLY + 2];
+  for (int i = 1; i < n; i++)
+    dp[i - 1] = (double)i * p[i];
+  const int m = sf_poly_roots (dp, n - 1, at + 1);
+  at[0]       = 0.0;
+  at[m + 1]   = 1.0;
+  int found   = 0;
+  for (int i = 0; i <= m; i++)
+    {
+      double    lo = at[i], hi = at[i + 1];
+      const int up = sf_poly (p, n, lo) < 0.0;
+      if (up == (sf_poly (p, n, hi) < 0.0))
+        continue;
+      for (int it = 0; it < 1100; it++) /* to neighboring doubles */
+        {
+          const double mid = 0.5 * (lo + hi);
+          if (!(mid > lo && mid < hi))
+            break;
+          if ((sf_poly (p, n, mid) < 0.0) == up)
+            lo = mid;
+          else
+            hi = mid;
+        }
+      root[found++] = hi;
+    }
+  return found;
+}
+
+/* p += a * x^shift * q, q of n coefficients and p of SF_POLY, which hold the
+ * product: a coefficient past them is zero. */
+static void
+sf_poly_add (double *p, double a, int shift, const double *q, int n)
+{
+  for (int i = 0; i < n && i + shift < SF_POLY; i++)
+    if (q[i] != 0.0)
+      p[i + shift] += a * q[i];
+}
+
+/* q <- (2 - 4x) q1 - q0: the step of both cos((2p+1)th)/cos th and
+ * sin(2p th)/(s cos th) in p. */
+static void
+sf_poly_next (double *q, const double *q1, const double *q0)
+{
+  for (int i = 0; i < SF_POLY; i++)
+    q[i] = 2.0 * q1[i] - (i ? 4.0 * q1[i - 1] : 0.0) - q0[i];
+}
+
+/* G at x = sin^2(w/2). */
+static void
+sf_open_loop (int order, double kp, double ki, double kr, int k, double f,
+              double x, double *re, double *im)
+{
+  const double s = sqrt (x), th = asin (fmin (s, 1.0));
+  double       a = 0.0, b = 0.0;
+  for (int j = 0; j < 2; j++)
+    {
+      const double wt = j ? f : 1.0 - f;
+      const double p2 = 2.0 * (double)(k + j) * th;
+      if (order == 3)
+        {
+          a += wt
+               * (kr * cos (p2 - th) + 2.0 * ki * s * sin (p2)
+                  - 4.0 * kp * x * cos (p2 + th));
+          b += wt
+               * (-kr * sin (p2 - th) + 2.0 * ki * s * cos (p2)
+                  + 4.0 * kp * x * sin (p2 + th));
+        }
+      else
+        {
+          a += wt * (ki * cos (p2) + 2.0 * kp * s * sin (p2 + th));
+          b += wt * (-ki * sin (p2) + 2.0 * kp * s * cos (p2 + th));
+        }
+    }
+  if (order == 3)
+    {
+      *re = -b / (8.0 * x * s);
+      *im = a / (8.0 * x * s);
+    }
+  else
+    {
+      *re = -a / (4.0 * x);
+      *im = -b / (4.0 * x);
+    }
+}
+
+dp_state_filter_margins_t
+dp_state_filter_loop_margins (int order, double kp, double ki, double kr,
+                              double delay)
+{
+  dp_state_filter_margins_t m = { NAN, NAN, NAN, NAN };
+  if (!dp_state_filter_loop_stable (order, kp, ki, kr, delay, 1.0))
+    return m;
+  const int    k = (int)floor (delay);
+  const double f = delay - (double)k;
+
+  /* Where G is real: at w = pi always, and at the roots of the rest. */
+  double rm[SF_POLY] = { 1.0 }, r0[SF_POLY] = { 1.0 }; /* p-1 and p, p = 0 */
+  double q0[SF_POLY] = { 0.0 }, q1[SF_POLY] = { 2.0 };
+  double ph[SF_POLY] = { 0.0 }, root[SF_POLY + 1], next[SF_POLY];
+  for (int p = 0; p <= k + 1; p++)
+    {
+      const double wt = p == k ? 1.0 - f : p == k + 1 ? f : 0.0;
+      if (wt > 0.0 && order == 3)
+        {
+          sf_poly_add (ph, wt * kr, 0, rm, SF_POLY);
+          sf_poly_add (ph, wt * 2.0 * ki, 1, q0, SF_POLY);
+          sf_poly_add (ph, wt * -4.0 * kp, 1, r0, SF_POLY);
+        }
+      else if (wt > 0.0)
+        {
+          sf_poly_add (ph, -wt * ki, 0, q0, SF_POLY);
+          sf_poly_add (ph, wt * 2.0 * kp, 0, r0, SF_POLY);
+        }
+      sf_poly_next (next, r0, rm);
+      memcpy (rm, r0, sizeof rm);
+      memcpy (r0, next, sizeof r0);
+      sf_poly_next (next, q1, q0);
+      memcpy (q0, q1, sizeof q0);
+      memcpy (q1, next, sizeof q1);
+    }
+  int n       = sf_poly_roots (ph, SF_POLY, root);
+  root[n++]   = 1.0;
+  m.gain_low  = 0.0;
+  m.gain_high = INFINITY;
+  double re, im;
+  for (int i = 0; i < n; i++)
+    {
+      sf_open_loop (order, kp, ki, kr, k, f, root[i], &re, &im);
+      if (!(re < 0.0))
+        continue;
+      const double g = -1.0 / re;
+      if (g < 1.0)
+        m.gain_low = fmax (m.gain_low, g);
+      else
+        m.gain_high = fmin (m.gain_high, g);
+    }
+
+  /* Where |G| is 1: |B|^2 |interpolation|^2 = (4x)^order. */
+  double mag[SF_POLY] = { 0.0 }, b2[3] = { 0.0 };
+  if (order == 3)
+    {
+      b2[0] = kr * kr;
+      b2[1] = 4.0 * ki * ki + 4.0 * kr * ki - 8.0 * kr * kp;
+      b2[2] = 16.0 * kp * (kp + kr + ki);
+    }
+  else
+    {
+      b2[0] = ki * ki;
+      b2[1] = 4.0 * kp * (kp + ki);
+    }
+  sf_poly_add (mag, 1.0, 0, b2, 3);
+  sf_poly_add (mag, -4.0 * f * (1.0 - f), 1, b2, 3);
+  mag[order] -= order == 3 ? 64.0 : 16.0;
+  n           = sf_poly_roots (mag, SF_POLY, root);
+  m.phase_deg = m.delay = INFINITY;
+  for (int i = 0; i < n; i++)
+    {
+      sf_open_loop (order, kp, ki, kr, k, f, root[i], &re, &im);
+      const double pm = atan2 (-im, -re); /* the phase past -180 degrees */
+      if (fabs (pm) * (180.0 / M_PI) < fabs (m.phase_deg))
+        m.phase_deg = pm * (180.0 / M_PI);
+      m.delay = fmin (m.delay, (pm < 0.0 ? pm + 2.0 * M_PI : pm)
+                                   / (2.0 * asin (sqrt (root[i]))));
+    }
+  return m;
+}
+
 double
 dp_state_filter_steady_error (int order, double ki, double kr, int input_order,
                               double x)
@@ -601,6 +801,13 @@ dp_state_filter_bandwidth (const dp_state_filter_state_t *state, double delay,
 {
   return dp_state_filter_loop_bandwidth (3, state->kp, state->ki, state->kr,
                                          delay, gain);
+}
+
+dp_state_filter_margins_t
+dp_state_filter_margins (const dp_state_filter_state_t *state, double delay)
+{
+  return dp_state_filter_loop_margins (3, state->kp, state->ki, state->kr,
+                                       delay);
 }
 
 void

@@ -483,6 +483,64 @@ StateFilterObj_stable (StateFilterObject *self, PyObject *args, PyObject *kwds)
   return PyBool_FromLong ((long)(y));
 }
 
+static PyStructSequence_Field StateFilterObj_margins_fields[] = {
+  { "gain_low", "The loop gain, times nominal, at or below which the loop is "
+                "not stable; 0 if it has no lower edge." },
+  { "gain_high",
+    "The loop gain, times nominal, at or above which it is not stable." },
+  { "phase_deg", "Phase margin, degrees: the least phase that, taken off "
+                 "where the open loop's gain is 1, puts a pole on the unit "
+                 "circle. Infinite if it is nowhere 1." },
+  { "delay", "Delay margin, updates: the transport delay, on top of the one "
+             "asked about, that does the same." },
+  { NULL, NULL },
+};
+static PyStructSequence_Desc StateFilterObj_margins_desc = {
+  "doppler.track.StateFilterMargins",
+  "StateFilter's margins: the loop gains it is stable between, times nominal, "
+  "the phase margin in degrees and the delay margin in updates.",
+  StateFilterObj_margins_fields, 4
+};
+static PyTypeObject *StateFilterObj_margins_type = NULL;
+
+static PyObject *
+StateFilterObj_margins (StateFilterObject *self, PyObject *args,
+                        PyObject *kwds)
+{
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  static char *_kwlist[] = { "delay", NULL };
+  double       delay     = 0.0;
+  if (!PyArg_ParseTupleAndKeywords (args, kwds, "|d", _kwlist, &delay))
+    return NULL;
+  if (!StateFilterObj_margins_type)
+    {
+      StateFilterObj_margins_type
+          = PyStructSequence_NewType (&StateFilterObj_margins_desc);
+      if (!StateFilterObj_margins_type)
+        {
+          return NULL;
+        }
+    }
+  if (!self->handle)
+    {
+      PyErr_SetString (PyExc_RuntimeError, "destroyed");
+      return NULL;
+    }
+  dp_state_filter_margins_t _r = dp_state_filter_margins (self->handle, delay);
+  PyObject *_o = PyStructSequence_New (StateFilterObj_margins_type);
+  if (!_o)
+    return NULL;
+  PyStructSequence_SET_ITEM (_o, 0, PyFloat_FromDouble (_r.gain_low));
+  PyStructSequence_SET_ITEM (_o, 1, PyFloat_FromDouble (_r.gain_high));
+  PyStructSequence_SET_ITEM (_o, 2, PyFloat_FromDouble (_r.phase_deg));
+  PyStructSequence_SET_ITEM (_o, 3, PyFloat_FromDouble (_r.delay));
+  return _o;
+}
+
 static PyObject *
 StateFilterObj_state_bytes (StateFilterObject *self,
                             PyObject          *Py_UNUSED (ignored))
@@ -1175,6 +1233,39 @@ static PyMethodDef StateFilterObj_methods[] = {
     "False\n"
     ">>> sf.stable(gain=0.05)               # ...and far too low\n"
     "False\n" },
+  { "margins", (PyCFunction)(void *)StateFilterObj_margins,
+    METH_VARARGS | METH_KEYWORDS,
+    "margins(delay) -> StateFilterMargins record (gain_low, gain_high, "
+    "phase_deg, delay)\n"
+    "\n"
+    "The loop gains, as multiples of nominal, between which this loop is "
+    "stable at a detector delay of `delay` updates, with its phase margin in "
+    "degrees and its delay margin in updates. NaN in every field when it is "
+    "not stable there.\n"
+    "\n"
+    "Parameters\n"
+    "----------\n"
+    "delay : float, default 0.0\n"
+    "    Detector delay in updates, from 0 to DP_STATE_FILTER_DELAY_LIMIT.\n"
+    "\n"
+    "Returns\n"
+    "-------\n"
+    "StateFilterMargins\n"
+    "    The margins, or NaN in every field if the loop is not stable there.\n"
+    "\n"
+    "See Also\n"
+    "--------\n"
+    "dp_state_filter_loop_margins()\n"
+    "\n"
+    "Examples\n"
+    "--------\n"
+    ">>> from doppler.track import StateFilter\n"
+    ">>> sf = StateFilter(bn=0.01, t=1.0)\n"
+    ">>> m = sf.margins(delay=0.5)          # averaged over an update\n"
+    ">>> round(m.gain_low, 3), round(m.gain_high, 1)\n"
+    "(0.25, 83.7)\n"
+    ">>> round(m.phase_deg, 1), round(m.delay, 1)\n"
+    "(59.3, 43.2)\n" },
   { "state_bytes", (PyCFunction)StateFilterObj_state_bytes, METH_NOARGS,
     "Size in bytes of this object's serialized state.\n"
     "\n"

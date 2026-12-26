@@ -150,6 +150,24 @@ is the yes or no. Both are exact for an integer `delay`. The design page,
 the second-order loop's bandwidth is by the same expression. The C example
 is `native/examples/state_filter_demo.c`.
 
+`margins(delay)` gives the whole range at once: the loop gains the filter is
+stable between, and its phase and delay margins. Compare the detector's slope
+at your lowest signal level with `gain_low`:
+
+```python
+>>> from doppler.track import StateFilter
+>>> m = StateFilter(bn=0.01, t=1.0).margins(delay=0.5)
+>>> round(m.gain_low, 3), round(m.gain_high, 1)
+(0.25, 83.7)
+>>> slope = 0.4                       # of nominal, in the deepest fade
+>>> m.gain_low < slope < m.gain_high
+True
+```
+
+A detector that averages the phase over one update, with its control spread
+over the next, has a delay of 0.5. No other choice of gains takes the lower
+edge away ([why](../design/loop-filter.md#121-other-ways-to-choose-the-gains)).
+
 ## KalmanStateFilter — a loop sized from the signal
 
 `StateFilter` is sized from a bandwidth. If you know the detector's noise and

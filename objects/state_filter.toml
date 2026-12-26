@@ -138,6 +138,23 @@ arg_type = "void"
 return_type = "bool"
 params = [{ name = "delay", type = "double", default = "0.0" }, { name = "gain", type = "double", default = "1.0" }]
 
+[[state_filter.methods]]
+name = "margins"
+doc = "The loop gains, as multiples of nominal, between which this loop is stable at a detector delay of `delay` updates, with its phase margin in degrees and its delay margin in updates. NaN in every field when it is not stable there."
+arg_type = "void"
+return_type = "dp_state_filter_margins_t"
+params = [{ name = "delay", type = "double", default = "0.0" }]
+result_fields = [
+    { name = "gain_low", type = "double" },
+    { name = "gain_high", type = "double" },
+    { name = "phase_deg", type = "double" },
+    { name = "delay", type = "double" },
+]
+single = true
+record_name = "StateFilterMargins"
+record_doc = "StateFilter's margins: the loop gains it is stable between, times nominal, the phase margin in degrees and the delay margin in updates."
+record_module = "doppler.track"
+
 [[state_filter.properties]]
 name = "kp"
 type = "double"

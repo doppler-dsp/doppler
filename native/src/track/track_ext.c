@@ -232,6 +232,13 @@ PyInit_track (void)
     return NULL;
   if (PyType_Ready (&StateFilterObjType) < 0)
     return NULL;
+  if (!StateFilterObj_margins_type)
+    {
+      StateFilterObj_margins_type
+          = PyStructSequence_NewType (&StateFilterObj_margins_desc);
+      if (!StateFilterObj_margins_type)
+        return NULL;
+    }
   if (PyType_Ready (&KalmanStateFilterObjType) < 0)
     return NULL;
   if (PyType_Ready (&CostasObjType) < 0)
@@ -267,6 +274,14 @@ PyInit_track (void)
       < 0)
     {
       Py_DECREF (&StateFilterObjType);
+      Py_DECREF (m);
+      return NULL;
+    }
+  if (PyModule_AddObject (m, "StateFilterMargins",
+                          (PyObject *)StateFilterObj_margins_type)
+      < 0)
+    {
+      Py_DECREF (StateFilterObj_margins_type);
       Py_DECREF (m);
       return NULL;
     }

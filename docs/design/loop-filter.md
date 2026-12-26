@@ -682,6 +682,14 @@ in the interpolation model). The margin that is left at the bound is
 `0.58 / 0.310`, 5.4 dB downward, at the worst delay, and 2.1 upward: the
 bound is set by the upward side, and the downward side has room.
 
+**The lower edge belongs to every third-order loop.** Near `z = 1` the open
+loop is `K*kr/(z-1)^3`, whatever `kp` and `ki` are and whatever delay follows:
+the other terms are smaller by a factor of `z-1`. So as `K` goes to 0 the three
+poles there leave `z = 1` along the cube roots of `-K*kr`, at 60, 180 and 300
+degrees. Two of the three have a positive real part, which is outside the
+circle. No choice of gains makes a third-order loop stable at every small gain;
+a design can only move the edge ([§12.1](#121-other-ways-to-choose-the-gains)).
+
 **What the object can and cannot detect.** It can check, from its own
 gains, that the nominal loop and the declared `K` range are stable at the
 declared delay budget (a predicate on `bn*t`). It cannot see `K` or the
@@ -714,6 +722,66 @@ figure is `d = 0`; a caller with one update of delay is wider than the
 header says, which is the leading hypothesis for a measured shortfall in
 loop SNR at the DSSS caller, and the page owes both orders as a function of
 `d` in 0, 1, 2.
+
+**Both edges, and the phase and delay margins.** `margins(delay)` gives them
+at once. A pole crosses the circle only at a gain where the open loop is
+exactly -1 there. With `x = sin^2(w/2)` the frequencies at which it is real are
+the roots of a polynomial in `x`, so every one is found and none can fall
+between the points of a grid.
+
+**Which delay to ask about.** A detector that averages the phase over an
+update, with the control spread over the next one, sees the oscillator through
+`(1 + u)/2`. That is the interpolation model at `d = 0.5`, exactly. A longer
+moving average is a delay only nearly. Asked about as `(m-1)/2` for `m` from 3
+to 9, its lower edge is right to 0.5 %, and its upper edge reads 27 % to 36 %
+under the true one, which is the safe side. Those lengths, at `bn*t` 0.001 to
+0.04, are the ones run.
+
+!!! warning "A delay widens a wide loop"
+
+    At `bn*t = 0.12` the loop delivers 1.42 times the bandwidth asked for at a
+    delay of one update, and 2.31 times at two. At 0.01 the same delays cost
+    3 % and 6 %. `bandwidth(delay)` is the figure to size from.
+
+### 12.1 Other ways to choose the gains
+
+Is there a direct discrete-time design that guarantees stability? Placing the
+three poles in z does, at any `bn*t`, for one loop: a gain of 1 and the delay
+it was built for. The question is the range around that point.
+`native/validation/state_filter_design.c` compares, over `bn*t` from 0.001 to
+0.3 and delays from 0 to 2 updates:
+
+- **The same shape placed in z** (`z = exp(s*t)`). It has up to 24 % more
+    acceleration gain (at `bn*t` 0.3) and a higher lower edge: at the bound and
+    a delay of 2, 0.366 against 0.310.
+- **A loop that knows its delay.** It estimates the phase the detector was
+    reading and runs the estimate forward, so its poles do not depend on the
+    delay. At the bound and a delay of 2 its upper edge is 3.74 against 2.08,
+    and it delivers the bandwidth asked for. Its steady error is 2.9 times as
+    large, and its lower edge is no lower.
+- **Every other shape.** At each bandwidth, the least steady error a loop can
+    have for a given lower edge is a curve. The filter's own shape is within
+    4.2 % of the best shape found with as low an edge, at the 29 of 32 cells
+    of bandwidth and delay where it holds a gain of 2. The other three are
+    past the bound of 0.12: at `bn*t` 0.2 and a delay of 2 its upper edge is
+    1.19, at 0.3 and a delay of 1 it is 1.55, and at 0.3 and a delay of 2 it
+    is unstable. The search is a grid of 3,797 shapes a bandwidth; `--check`
+    runs a coarser one and allows 5 %, a pin above the 4.2.
+- **A leak on the rate** (type 2 again at low frequency). The lower edge goes
+    only when the leak is faster than about `0.7*w0`, and the error on a ramp
+    is then three quarters of the second-order loop's.
+
+**The gains stay.** A lower edge under this one is paid for in steady error,
+and no other shape found does better by more than those few percent.
+
+**Where the loop that knows its delay is the better one:** past the bound, with
+a delay that is known and a whole number of updates. At `bn*t` 0.3 and a delay
+of 2 the filter's gains are unstable, and that loop holds gains from 0.38 to
+2.34. It is an option for later
+([#4149](https://github.com/doppler-dsp/doppler/issues/4149)).
+
+The tables and the figure are in
+[the report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/state_filter/results.md), §2.9.
 
 ## 13. What is preserved, and the embedding cost
 
@@ -943,12 +1011,12 @@ measures the same through the binding.
     model of §12, so the rectangle is verified on a grid; a pure fractional
     delay is not modeled
     ([#3123](https://github.com/doppler-dsp/doppler/issues/3123)).
-1. **A detector that averages over its window** is the embedder's model; the
-    object certifies the canonical loop and gives the embedder the expression
-    for the rest.
+1. **A detector that averages over its window** is a delay of half an update
+    when the window is the update, and nearly `(m-1)/2` for a moving average of
+    `m` ([§12](#12-the-domain-the-stability-bound-and-the-gain-a-loop-may-have)).
 1. **The gain family.** The gains are the analog coefficients at the solved
-    scale; matched poles are the other way to fix the shape and are not
-    compared ([#3123](https://github.com/doppler-dsp/doppler/issues/3123)).
+    scale. Matched poles, a loop that knows its delay and every other shape are
+    compared with them in [§12.1](#121-other-ways-to-choose-the-gains).
 
 ## 16. Mark, coast and seed
 

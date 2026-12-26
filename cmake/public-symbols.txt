@@ -1852,7 +1852,9 @@ dp_state_filter_kalman_step function
 dp_state_filter_kalman_steps function
 dp_state_filter_kalman_update function
 dp_state_filter_loop_bandwidth function
+dp_state_filter_loop_margins function
 dp_state_filter_loop_stable function
+dp_state_filter_margins function
 dp_state_filter_mark function
 dp_state_filter_params_ok function
 dp_state_filter_params_why function

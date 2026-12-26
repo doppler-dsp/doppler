@@ -1927,5 +1927,89 @@ main (void)
         }
   }
 
+  /* The margins. Oracles: loop_stable() just inside and just outside each
+     edge; the delay-free closed forms; and the open loop in plain complex
+     arithmetic, which must read -1 turned by the phase margin at the
+     frequency the two margins imply. Sabotage: drop the crossing at w = pi
+     -> the upper edge red; drop ki from the crossing polynomial -> red at a
+     delay. */
+  {
+    static const double bns[] = { 1e-5, 0.0099, 0.04, 0.12, 0.2, 0.3 };
+    static const double ds[]  = { 0.0, 0.5, 1.0, 1.25, 2.0, 3.0, 4.0 };
+    int                 seen = 0, none = 0;
+    for (int ord = 2; ord <= 3; ord++)
+      for (size_t i = 0; i < sizeof bns / sizeof *bns; i++)
+        for (size_t j = 0; j < sizeof ds / sizeof *ds; j++)
+          {
+            /* the analog Butterworth gains, wide of the filter's own bound */
+            const double th = bns[i] * (ord == 3 ? 1.2 : 1.886);
+            const double kp = ord == 3 ? 2.0 * th : 1.414 * th;
+            const double ki = ord == 3 ? 2.0 * th * th : th * th;
+            const double kr = ord == 3 ? th * th * th : 0.0;
+            const double d  = ds[j];
+            const dp_state_filter_margins_t m
+                = dp_state_filter_loop_margins (ord, kp, ki, kr, d);
+            if (!dp_state_filter_loop_stable (ord, kp, ki, kr, d, 1.0))
+              {
+                DP_CHECK (isnan (m.gain_low) && isnan (m.gain_high)
+                          && isnan (m.phase_deg) && isnan (m.delay));
+                none++;
+                continue;
+              }
+            seen++;
+            DP_CHECK (m.gain_low < 1.0 && m.gain_high > 1.0);
+            DP_CHECK (dp_state_filter_loop_stable (ord, kp, ki, kr, d,
+                                                   m.gain_high * (1 - 1e-5)));
+            DP_CHECK (!dp_state_filter_loop_stable (ord, kp, ki, kr, d,
+                                                    m.gain_high * (1 + 1e-5)));
+            if (ord == 3)
+              {
+                DP_CHECK (dp_state_filter_loop_stable (
+                    3, kp, ki, kr, d, m.gain_low * (1 + 1e-3)));
+                DP_CHECK (!dp_state_filter_loop_stable (
+                    3, kp, ki, kr, d, m.gain_low * (1 - 1e-3)));
+              }
+            else
+              DP_CHECK (d > 0.0 || m.gain_low == 0.0);
+            if (d == 0.0)
+              DP_CHECK_NEAR (
+                  m.gain_high * (ord == 3 ? 4 * kp + 2 * ki + kr : 2 * kp + ki)
+                      / (ord == 3 ? 8.0 : 4.0),
+                  1.0, 1e-12);
+            const double pm   = m.phase_deg * M_PI / 180.0;
+            const double w    = pm / m.delay;
+            const int    k    = (int)floor (d);
+            double _Complex u = cexp (-I * w), q = 1.0 - u, g = u / q;
+            for (int p = 0; p < k; p++)
+              g *= u;
+            g *= (1.0 - (d - k)) + (d - k) * u;
+            g *= kp + ki / q + kr / (q * q);
+            DP_CHECK_NEAR (cabs (g + cexp (I * pm)), 0.0, 1e-6);
+          }
+    DP_CHECK (seen > 40 && none > 5);
+
+    /* A loop gain that crosses 1 three times: the phase margin is the least
+       of the three, 1.85 degrees, where the others read 27.5 and 77.7.
+       Sabotage: keep the last crossing's -> red. */
+    DP_CHECK_NEAR (
+        dp_state_filter_loop_margins (3, 0.08895, 5.59275e-4, 5.3791e-5, 1.0)
+            .phase_deg,
+        1.85, 0.01);
+
+    /* The delay margin, by adding delay: 3.7 updates at the bound, so three
+       more are stable and four are not. */
+    dp_state_filter_state_t sf;
+    fresh (&sf, 0.12, 1.0);
+    const dp_state_filter_margins_t m = dp_state_filter_margins (&sf, 0.0);
+    DP_CHECK (m.delay > 3.0 && m.delay < 4.0);
+    DP_CHECK (dp_state_filter_stable (&sf, 3.0, 1.0));
+    DP_CHECK (!dp_state_filter_stable (&sf, 4.0, 1.0));
+    /* Out of the domain, and a frozen loop: no margins. */
+    DP_CHECK (isnan (dp_state_filter_margins (&sf, 5.0).gain_high));
+    DP_CHECK (isnan (dp_state_filter_margins (&sf, -1.0).gain_high));
+    fresh (&sf, 0.0, 1.0);
+    DP_CHECK (isnan (dp_state_filter_margins (&sf, 0.0).gain_low));
+  }
+
   DP_TEST_END ("test_state_filter_core");
 }

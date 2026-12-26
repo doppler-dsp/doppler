@@ -99,11 +99,11 @@ int main(void)
 - Registration is **idempotent by name**: re-registering returns the same id
     (and updates the decimation), so an object can re-attach after a reset
     without churning ids.
-- **Every probe names its clock** when it is registered: the epoch, the
-    symbol, the dwell or the block. A capture's sidecar lists it beside the
-    name, so a reader knows what the times mean without the source.
+- **Every probe names its enable** when it is registered: the event it is
+    sampled on. A capture's sidecar lists it beside the name, so a reader knows
+    what the times mean without the source.
 - **Decimation is by event number.** `decim = N` keeps an event whose number
-    on its clock divides by N. Everything thinned alike therefore keeps the
+    on its enable divides by N. Everything thinned alike therefore keeps the
     same events, also when one probe is silent for a while: a counter in each
     probe would leave it on other events afterwards.
 - The table is fixed-capacity (`DP_TLM_MAX_PROBES` = 512 per context,
@@ -126,49 +126,56 @@ closed, or on which its symbol is centered. How far that is from the
 transmitted signal is the loops' tracking error, which is a different number,
 and the one these times exist to measure.
 
-### What an event is, and its time
+### A sample counter with probe enables
 
-| clock  | one event is                                     | its time                 | reported on it                                                          |
-| ------ | ------------------------------------------------ | ------------------------ | ----------------------------------------------------------------------- |
-| epoch  | one code period                                  | where the period closed  | the code loop, the carrier loop ahead of it, coast, hold, the lifecycle |
-| symbol | one emitted symbol                               | the symbol's center      | the demodulator, the symbol lock                                        |
-| dwell  | one decision of the search or the refine         | the end of its dwell     | the search, the carrier estimate                                        |
-| block  | one block of input, where nothing finer is known | the block's first sample | an AGC inside a plain `DDC`                                             |
+That is the whole design. One counter runs on the input samples. An event is an
+enable: when it fires, it latches the counter, and the probes on it are sampled
+together, under one event number.
 
-- **The number of an event** is `.epoch.n` and `.sym.n`. The second is the
-    symbol's index in what the caller received, so a record and a symbol are
-    matched by it.
-- **When the receiver knew it** is a second quantity: `.epoch.delay` and
-    `.sym.delay`, the samples from the event to the end of the code period
-    whose processing produced it. A lock flag is a statement about earlier
-    symbols, and this is by how much. It does not depend on how the caller
-    cuts the input.
-- **An event that cannot be placed says so**, with a reserved `n` that reads as
-    NaN in Python. It is never guessed and never left out silently.
+| enable  | fires                                      | the time latched         | probes on it                                                                                                    |
+| ------- | ------------------------------------------ | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| epoch   | as a code period closes                    | where it closed          | the code loop, the carrier loop ahead of it, coast, hold, the lifecycle, how full the search and the refine are |
+| partial | as one of the refine's sums closes         | where it closed          | the refine's I and Q                                                                                            |
+| symbol  | as a symbol is emitted                     | the symbol's center      | the demodulator, the symbol lock                                                                                |
+| dwell   | as the search or the refine decides        | the end of its dwell     | the search, the carrier estimate                                                                                |
+| block   | once a block, where nothing finer is known | the block's first sample | an AGC inside a plain `DDC`                                                                                     |
 
-### One counter, latched by the trigger
+**The enables are the NCOs the loops already run.** The code NCO's wrap is the
+epoch's: the sample it wrapped on is the whole part, and the phase left over,
+divided by the NCO's step, is the fraction, both read before the loop steers. A
+partial's edge is latched the same way, where the phase passes it. The terminal
+resampler's accumulator is the symbol's. The NCOs are read and never written,
+and none is added: one at the sample rate would advance by one a sample, which
+is the counter.
 
-There is one clock, the count of input samples, and an event's own trigger
-latches it. The triggers are the NCOs the loops already run:
+**The symbol's enable fires late, and is carried back.** The code NCO works on
+the input itself, so an epoch is where its enable fires. A symbol's fires behind
+the code loop, a rate converter and the demodulator's filters, about 1.2 ms
+after the symbol's center at 415's rates. Its time is the center, and
+`.sym.delay` is the difference; `.epoch.delay` is the same for an epoch. A lock
+flag is a statement about earlier symbols, and this is by how much. Neither
+depends on how the caller cuts the input.
 
-- **the epoch**: the code NCO wraps. The sample it wrapped on is the whole
-    part, and the phase left over, divided by the NCO's step, is how far before
-    that sample's end it did. Both are read at the wrap, before the loop steers,
-    so the step is the one that was running. A partial's edge is latched the same
-    way, where the phase passes it;
-- **the symbol**: the terminal resampler's accumulator passes its strobe, and
-    what is left over is the fraction, in that resampler's own samples.
+The rules:
 
-No second NCO is run for the probes. One at the sample rate would advance by
-exactly one a sample, which is the counter, and it could drift from nothing and
-tell nothing more. The loops' NCOs are read and never written.
-
-**A latch says when the trigger fired, which is not always where the event
-is.** The code NCO works on the input itself, so there the two are one. The
-symbol's strobe fires behind the code loop, a rate converter and the
-demodulator's filters: about 1.2 ms after the symbol's center at 415's rates.
-So the symbol's latch is carried back through those delays to its center, and
-the difference is `.sym.delay`.
+- **The counter is a whole number and a fraction, kept apart.** A fraction that
+    rounds up to a whole sample carries into `n`. No time is ever held as one
+    double, so two block sizes cannot round it differently however long the
+    run.
+- **Event numbers count from the attach.** They run on through a release and the
+    next signal, and start over at `reset()`, at `set_state()` and at a new
+    attach. They are not in the saved state, which does not depend on whether
+    anyone is watching; the sample count is what joins two parts of a run.
+    `.sym.n` is thus the symbol's index in what the caller received since the
+    attach.
+- **An event that cannot be placed** carries the reserved `n` of all ones, which
+    reads as NaN in Python. It keeps its number, and is never guessed or left
+    out.
+- **Records come in the order they were known, not in the order of their
+    times.** A symbol's center lies behind epochs already reported, and can lie
+    in an earlier block. A reader that needs one order sorts by time.
+- **The records do not depend on the block size**, for every enable but
+    `block`, which is the block size.
 
 ### A part places its event, its owner places the part
 
@@ -194,14 +201,13 @@ of their contract.
 One line a step, each with its worst case. Their sum is held under one sample
 at the highest dynamics of 415, on both carriers, at 11 and 12 MSa/s.
 
-| step                            | what is approximate                                                                                 | worst case, samples     |
-| ------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------- |
-| the code wrap, a partial's edge | the NCO's phase word, one part in 2^32 of a code period                                             | under 0.000001          |
-| a place inside a partial        | the code rate is constant over the partial, a quarter of an epoch                                   | TBD                     |
-| the rate converter              | nothing steers it, so its group delay is exact                                                      | TBD                     |
-| the demodulator's strobe        | one group delay for a resampler the timing loop is steering                                         | TBD, **measured first** |
-| the fraction                    | 1/65536 of a sample                                                                                 | 0.000015                |
-| the arithmetic                  | a double holds a sample count and its fraction to 1/65536 up to 2^37 samples, 3.5 hours at 11 MSa/s | 0.000008 to there       |
+| step                            | what is approximate                                               | worst case, samples     |
+| ------------------------------- | ----------------------------------------------------------------- | ----------------------- |
+| the code wrap, a partial's edge | the NCO's phase word, one part in 2^32 of a code period           | under 0.000001          |
+| a place inside a partial        | the code rate is constant over the partial, a quarter of an epoch | TBD                     |
+| the rate converter              | nothing steers it, so its group delay is exact                    | TBD                     |
+| the demodulator's strobe        | one group delay for a resampler the timing loop is steering       | TBD, **measured first** |
+| the fraction                    | 1/65536 of a sample                                               | 0.000015                |
 
 **The strobe is measured before anything is built on it.** The test the
 receiver has today (`_test_sym_t_on_the_truth`) reads 0.002 symbol rms against
@@ -235,6 +241,8 @@ not. If it is outside, the map is corrected, never the limit.
     holds its sample, over which 1 ppm is 0.004 of a sample at 4,096 samples.
     `dp_sample_clock_track()` corrects the epoch only past a tolerance, so the
     tolerance has to be under a sample as well.
+- **The blocks kept for that conversion reach back** over the most samples a
+    receiver holds, since a symbol can be reported blocks after its center.
 - **Without timestamps** the time is `t0 + n / fs`, on the clock the caller
     supplied ([below](#the-time-base-belongs-to-the-data-not-the-process)), and
     is as good as the `fs` it was given.

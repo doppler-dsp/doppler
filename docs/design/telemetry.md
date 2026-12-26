@@ -197,15 +197,20 @@ The rules:
     The `block` enable is the one exception to thinning by number: its probes can
     report many times in a block, so each counts its own reports.
 
-- **A cadence is in input samples.** A probe can be thinned by event number, or be
-    given a cadence of `N` samples: it then keeps the first event at or after each
-    multiple of `N`. The record still says where that event was, not where the
-    grid is. Probes on different enables, an epoch's and a symbol's, stay side by
-    side on one cadence, which no count of events gives them. It is set after the
-    attach, by name, so no object has to offer it. It costs one compare an event
-    and nothing a sample. The multiples are of the caller's index, the `n` in the
-    record. An event without a place neither meets the cadence nor moves it, and
-    an index that goes back, as when a recording is rewound, starts it afresh.
+- **A cadence reads every probe at the same input samples.** A probe can be
+    thinned by event number, or be given a cadence of `N` samples. It is then a
+    register read at sample 0, `N`, `2N` and so on: the record's `n` is the
+    multiple, and its value is the one the probe held there, from its last event
+    before it. A probe that is silent, as in a coast, goes on holding. So probes
+    on different enables, an epoch's and a symbol's, have records at the same
+    samples, which no count of events gives them.
+
+    The value is written at the first event past the multiple, which costs one
+    compare and one store an event and nothing a sample. The cadence is set after
+    the attach, by name, so no object has to offer it. The multiples are of the
+    caller's index. An event without a place does not change what is held, and an
+    index that goes back, as when a recording is rewound, starts afresh with
+    nothing held.
 
 - **The counter belongs to the outermost object**, not to the context: two
     objects on one context can stand at different samples. They must share one
@@ -235,8 +240,8 @@ The rules:
 
 - **An event that cannot be placed** carries the reserved `n` of all ones, the
     largest number there is, so a reader that sorts or searches must not see it.
-    `read_capture()` turns records into times once, for every reader, and gives
-    NaN there. The event keeps its number, and is never guessed or left out.
+    The library's reader turns records into times once, for every caller, and
+    gives NaN there. The event keeps its number, and is never guessed or left out.
 
 - **Records come in the order they were known, not in the order of their
     times.** A symbol's strobe can lie behind epochs already reported, and
@@ -245,6 +250,26 @@ The rules:
 - **The records do not depend on the block size**, for every enable but
     `block`, which is the block size. So the count of a probe's records is not
     the count of the caller's blocks.
+
+### A table: samples on the left, probes as columns
+
+A capture writes itself as CSV, `write_csv()`:
+
+```text
+sample,rx.code.e,rx.car.freq,rx.sym.lock
+1000000,0.0123,1.2e-06,0.91
+1010000,0.0119,1.3e-06,0.92
+1020000,0.0121,1.3e-06,0.92
+```
+
+- **On a cadence** every probe has a value in every row, whatever its enable.
+- **On events of one enable** there is a row for each event, and every probe on
+    it has a value.
+- **On events of several enables** there is a row for each sample at which one
+    fired, and a cell is empty where a probe has no record.
+
+Rows rise in time. An event without a place has no row, and the call says how many
+there were. This is what the numbering is for: it needs no matching by the reader.
 
 ### A part places its event, its owner places the part
 
@@ -342,7 +367,7 @@ times equal those of a run that was never interrupted.
     nominal rate is 11 samples out after one second at 11 MSa/s, so one
     timestamp at the start of a run is not enough. The caller has both numbers
     of a block, the index it gave and the timestamp it owns, and hands the rows
-    to `read_capture()`. An event converts through the block that holds its sample, over which 1 ppm is 0.004 of a sample at 4,096 samples.
+    to the reader. An event converts through the block that holds its sample, over which 1 ppm is 0.004 of a sample at 4,096 samples.
     `dp_sample_clock_track()` corrects the epoch only past a tolerance, so the
     tolerance has to be under a sample as well.
 - **The last 64 stretches of numbering are kept**, in place, since a symbol can

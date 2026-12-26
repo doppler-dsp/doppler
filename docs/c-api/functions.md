@@ -372,8 +372,6 @@
 * **dp\_async\_dsss\_receiver\_get\_mpsk\_last\_error** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **dp\_async\_dsss\_receiver\_get\_n** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **dp\_async\_dsss\_receiver\_get\_n\_exclusions** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
-* **dp\_async\_dsss\_receiver\_get\_nco\_freq** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
-* **dp\_async\_dsss\_receiver\_get\_norm\_freq** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **dp\_async\_dsss\_receiver\_get\_polarity** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **dp\_async\_dsss\_receiver\_get\_polarity\_known** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))
 * **dp\_async\_dsss\_receiver\_get\_rank** ([**async\_dsss\_receiver\_core.h**](async__dsss__receiver__core_8h.md))

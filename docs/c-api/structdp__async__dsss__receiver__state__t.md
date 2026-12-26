@@ -375,7 +375,7 @@ dp_carrier_nda_state_t dp_async_dsss_receiver_state_t::car;
 
 
 
-Track stage: pre-despread carrier loop (loop 1), by value. 
+Track stage: pre-despread carrier loop, by value. 
  
 
 
@@ -2166,7 +2166,7 @@ dp_mpsk_receiver_state_t* dp_async_dsss_receiver_state_t::rx;
 
 
 
-Owned post-despread demodulator (loop 2). 
+Owned post-despread demodulator (its carrier loop is off). 
  
 
 

@@ -180,6 +180,41 @@ main (void)
     (void)bw;
   }
 
+  /* mark + coast: what an update costs its owner on either side of a fade,
+   * and coast_noise at 900 updates away and 140 on noise before the mark, a
+   * sizing call. */
+  {
+    enum
+    {
+      CALLS = 2000
+    };
+    double tc[ITERATIONS], tn[ITERATIONS], sc = 0.0, sn = 0.0;
+    for (int r = 0; r < ITERATIONS; r++)
+      {
+        dp_state_filter_seed (obj, 0.0, 1e-6);
+        t0 = jm_bench_now_ns ();
+        for (int i = 0; i < CALLS; i++)
+          {
+            dp_state_filter_mark (obj);
+            _sink = dp_state_filter_coast (obj);
+          }
+        t1    = jm_bench_now_ns ();
+        tc[r] = jm_bench_elapsed_sec (t0, t1);
+        sc += tc[r];
+        t0 = jm_bench_now_ns ();
+        for (int i = 0; i < CALLS; i++)
+          _sink = dp_state_filter_coast_noise (
+              obj, 0.1 + 0.001 * (double)(i & 31), 900, 0.15, 140);
+        t1    = jm_bench_now_ns ();
+        tn[r] = jm_bench_elapsed_sec (t0, t1);
+        sn += tn[r];
+      }
+    jm_bench_add_unit (&_bench, "coast", tc, ITERATIONS, CALLS, "call");
+    jm_bench_add_unit (&_bench, "coast_noise", tn, ITERATIONS, CALLS, "call");
+    printf ("  mark()+coast() %8.1f ns/call\n", sc / ITERATIONS / CALLS * 1e9);
+    printf ("  coast_noise()  %8.1f ns/call\n", sn / ITERATIONS / CALLS * 1e9);
+  }
+
   (void)_sink;
   jm_bench_write_json (&_bench, "state_filter");
   dp_state_filter_destroy (obj);

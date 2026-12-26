@@ -42,6 +42,11 @@ typedef struct
   double rate;  
   double bn;    
   double t;     
+  double rate_avg;   
+  double g_avg;      
+  double t_avg;      
+  double held_integ; 
+  double held_rate;  
 } dp_state_filter_state_t;
 
 int dp_state_filter_params_ok (double bn, double t);
@@ -65,6 +70,22 @@ int dp_state_filter_configure (dp_state_filter_state_t *state, double bn,
 
 void dp_state_filter_reset (dp_state_filter_state_t *state);
 
+void dp_state_filter_seed (dp_state_filter_state_t *state, double integ,
+                           double rate);
+
+int dp_state_filter_set_rate_average (dp_state_filter_state_t *state,
+                                      double t_avg);
+
+void dp_state_filter_mark (dp_state_filter_state_t *state);
+
+double dp_state_filter_coast (dp_state_filter_state_t *state);
+
+double dp_state_filter_coast_noise (const dp_state_filter_state_t *state,
+                                    double s, size_t n, double s_d, size_t d);
+
+double dp_state_filter_coast_lag (const dp_state_filter_state_t *state,
+                                  double j, size_t n);
+
 int dp_state_filter_loop_stable (int order, double kp, double ki, double kr,
                                  double delay, double gain);
 
@@ -81,15 +102,16 @@ double dp_state_filter_bandwidth (const dp_state_filter_state_t *state,
                                   double delay, double gain);
 
 /* ── Serializable state (standard bytes interface; see dp_state.h) ────────
- * The envelope, a flavor u32, a pad u32, then kp ki kr integ rate bn t as
- * doubles. The pad word is written 0 and a blob with any other value is
+ * The envelope, a flavor u32, a pad u32, then the struct's twelve doubles in
+ * its order: kp ki kr integ rate bn t rate_avg g_avg t_avg held_integ
+ * held_rate. The pad word is written 0 and a blob with any other value is
  * refused, so it stays free to carry something later. The flavor word
  * is a reject key: 0 is the fixed-gain filter, and a blob of any other
  * flavor is refused, so a second flavor can add its own payload under the
  * same version.
  */
 #define DP_STATE_FILTER_STATE_MAGIC DP_FOURCC ('S', 'F', 'L', 'T')
-#define DP_STATE_FILTER_STATE_VERSION 1u
+#define DP_STATE_FILTER_STATE_VERSION 2u /* v2: the mark, the average */
 
 size_t dp_state_filter_state_bytes (const dp_state_filter_state_t *state);
 void dp_state_filter_get_state (const dp_state_filter_state_t *state,
@@ -102,6 +124,8 @@ dp_state_filter_step (dp_state_filter_state_t *state, double x)
 {
   state->rate += state->kr * x;
   state->integ += state->rate + state->ki * x;
+  state->rate_avg += state->g_avg * (state->rate - state->rate_avg);
+  state->held_integ += state->held_rate;
   return state->integ + state->kp * x;
 }
 

@@ -130,6 +130,45 @@ def close_ramp(loop, r: float, n: int = 40000) -> float:
     return e
 
 
+def coast_rms_closed(sf: StateFilter, s: float, n: int, d: int, s_d: float):
+    """The design page's closed form for the rms error of a coast (section
+    16.4), typed from the page: a continuous loop, the shape a = b = 2. With
+    ``d`` updates on noise before the mark, ``n`` must be 0."""
+    th = float(np.cbrt(sf.kr))
+    if d:
+        var = s * s * (1.5 * th**3 + 4 / 3 * d * th**4 + d * d * th**5 / 3)
+        var += s_d * s_d * th**4 * d * (4 + 2 * th * d + (th * d) ** 2 / 3)
+    elif sf.t_avg == 0:
+        var = s * s * (1.5 * th**3 + 4 / 3 * n * th**4 + n * n * th**5 / 3)
+    else:
+        g = -float(np.expm1(-sf.t / sf.t_avg))
+        x = g / ((1 - g) * th)
+        big = 6 * (x + 1) * (x * x + x + 1)
+        var = 1.5 * th**3 + 2 * n * th**4 * x * (2 * x + 1) ** 2 / big
+        var = s * s * (var + n * n * th**5 * x * x * (2 * x + 1) / big)
+    return float(np.sqrt(var))
+
+
+def coast_on_acceleration(t_avg: float, n: int, j: float = 1e-9):
+    """Settle a loop on a frequency whose rate grows by j every update, mark,
+    and coast over n updates: the frequency owed less the frequency held, and
+    the filter."""
+    sf = StateFilter(bn=0.02)
+    sf.set_rate_average(t_avg)
+    f = rate = phase = 0.0
+    for _ in range(12000):
+        rate += j
+        f += rate
+        phase += f
+        phase -= sf.step(phase)
+    sf.mark()
+    for _ in range(n):
+        rate += j
+        f += rate
+        sf.coast()
+    return f + rate + j - sf.integ, sf
+
+
 def step_response(loop, n: int) -> tuple[float, int]:
     """Peak phase error to a frequency step, and the updates until the error
     stays within 5% of that peak."""
@@ -200,6 +239,16 @@ def section_object() -> None:
             ["one exact function, both orders", "C §6; §2.2"],
             ["steady errors by order", "C §8; §2.4"],
             ["the state blob and its flavor key", "C §9; §2.6"],
+            [
+                "mark, coast and seed; a second coast is the first one's "
+                "continuation; what a broken count of updates costs",
+                "C §13; §2.8",
+            ],
+            [
+                "the error a coast ends with, from noise and from a changing "
+                "rate",
+                "C §14; `state_filter_loop.c` §5 (simulated coasts); §2.8",
+            ],
             [
                 "the restore check: the gains must be the ones `bn` and `t` "
                 "give, to 1e-9, and the pad word must be 0",
@@ -505,7 +554,7 @@ def characterise() -> SimpleNamespace:
     moved.integ = moved.integ + 1e-3
     d.split_control = not np.array_equal(moved.steps(x[120:]), want[120:])
     bad = bytearray(a.get_state())
-    bad[len(bad) - (8 + 7 * 8)] = 1  # the flavor word
+    bad[len(bad) - (8 + 12 * 8)] = 1  # the flavor word
     try:
         b.set_state(bytes(bad))
         d.flavor_rejected = False
@@ -594,6 +643,112 @@ def characterise() -> SimpleNamespace:
     d.tap3_det = max(abs(r[3] / (2 * r[0]) - 1.0) for r in rows7)
     d.tap_ratios = [r[2] for r in rows7] + [r[4] for r in rows7]
 
+    # 2.8 a coast ------------------------------------------------------
+    R.md("### 2.8 The error a coast ends with (C §13, §14)")
+    R.md()
+    R.md(
+        "`coast_noise()` solves the settled discrete loop exactly. The design "
+        "page's closed form (section 16.4) is the continuous loop's answer, "
+        "typed here from the page: the two share no code. The largest "
+        "difference at each bandwidth, over coasts of 0, half, 5 and 50 times "
+        "`1/bn` updates; no average, one of `1/bn` and one of `10/bn` "
+        "updates; and, for the noise taken in before the mark, a tenth to "
+        "two times `1/bn` updates at 1.5 times the noise:"
+    )
+    R.md()
+    rows8, d.coast_diff = [], {}
+    for bnt in (0.001, 0.0075, 0.01, 0.02, 0.04, 0.12):
+        u = 1 / bnt
+        after = before = 0.0
+        for t_avg in (0.0, u, 10 * u):
+            sf = StateFilter(bn=bnt)
+            sf.set_rate_average(t_avg)
+            for k in (0.0, 0.5, 5.0, 50.0):
+                n = int(k * u)
+                rel = sf.coast_noise(0.1, n) / coast_rms_closed(
+                    sf, 0.1, n, 0, 0.0
+                )
+                after = max(after, abs(rel - 1))
+        sf = StateFilter(bn=bnt)
+        for k in (0.1, 0.5, 2.0):
+            m = int(k * u)
+            rel = sf.coast_noise(0.1, 0, 0.15, m) / coast_rms_closed(
+                sf, 0.1, 0, m, 0.15
+            )
+            before = max(before, abs(rel - 1))
+        d.coast_diff[bnt] = (after, before)
+        rows8.append([bnt, after, before])
+    R.table(
+        ["`bn*t`", "noise and its coast", "noise before the mark"],
+        [[f"{b:g}", f"{x:.2%}", f"{y:.2%}"] for b, x, y in rows8],
+    )
+    _csv(DATA / "coast.csv", "bnt,diff_after,diff_before", rows8)
+    # control: the closed form without the average, held to a loop with one
+    sf = StateFilter(bn=0.01)
+    raw = coast_rms_closed(sf, 0.1, 900, 0, 0.0)
+    sf.set_rate_average(900.0)
+    d.coast_gain = raw / sf.coast_noise(0.1, 900)
+    d.coast_late = sf.coast_noise(0.1, 900, 0.15, 140) / sf.coast_noise(
+        0.1, 900
+    )
+    R.md(
+        "At `bn*t = 0.01` and 900 updates away, averaging the rate over 900 "
+        f"updates makes the error {d.coast_gain:.1f} times smaller. With 140 "
+        "updates on noise alone before the mark, at 1.5 times the noise, it "
+        f"is {d.coast_late:.1f} times larger again: a late lock flag costs "
+        "more than the fade."
+    )
+    R.md()
+    lag_max, lag_control = 0.0, np.inf
+    for t_avg, other in ((0.0, 250.0), (250.0, 0.0)):
+        for n in (0, 700):
+            off, sf = coast_on_acceleration(t_avg, n)
+            lag_max = max(lag_max, abs(off / sf.coast_lag(1e-9, n) - 1))
+            if n:
+                sf.set_rate_average(other)
+                lag_control = min(
+                    lag_control, abs(off / sf.coast_lag(1e-9, n) - 1)
+                )
+    d.lag = (lag_max, float(lag_control))
+    # how long a wrong seeded rate stays in the average
+    left = []
+    for times in (1, 5):
+        sf = StateFilter(bn=0.02)
+        sf.set_rate_average(200.0)
+        sf.seed(0.0, 1.0)
+        sf.rate = 3.0
+        sf.steps(np.zeros(200 * times))
+        left.append((sf.rate - sf.rate_avg) / 2.0 / float(np.exp(-times)))
+    d.start = (max(abs(x - 1) for x in left), left[1] * float(np.exp(-4)))
+    # one coast, unbroken, against one broken by 100 steps on noise
+    rng = np.random.default_rng(4144)
+    whole8, broken = StateFilter(bn=0.02), StateFilter(bn=0.02)
+    for sf in (whole8, broken):
+        sf.seed(0.25, 1e-4)
+        sf.steps(0.05 * np.sin(0.1 * np.arange(400)))
+        sf.mark()
+    start = (whole8.held_integ, whole8.held_rate)
+    for i in range(900):
+        whole8.coast()
+        if 300 <= i < 400:
+            broken.step(float(rng.normal()))
+        else:
+            broken.coast()
+    d.one_coast = (whole8.integ, whole8.rate) == (broken.integ, broken.rate)
+    d.counted_off = abs(start[0] + 100 * start[1] - whole8.integ) / abs(
+        start[1]
+    )
+    R.md(
+        "On a rate that itself changes, `coast_lag()` agrees with a simulated "
+        f"loop to {d.lag[0]:.0e} over 0 and 700 updates, with and without an "
+        "average. A coast of 900 updates broken by 100 steps on noise ends "
+        f"where an unbroken one does, to the bit: {d.one_coast}. An "
+        "error in the seeded rate is still in the average by a factor "
+        f"`exp(-n*t/t_avg)` after `n` updates, to {d.start[0]:.0e}: the noise "
+        "figures are those of a lock some averaging times old."
+    )
+    R.md()
+
     return d
 
 
@@ -663,6 +818,16 @@ def review(d: SimpleNamespace) -> None:
         "belong to the composition that adopts it, and a gallery figure of "
         "the ramp traces is not drawn. Tracked in "
         "[#3123](https://github.com/doppler-dsp/doppler/issues/3123).",
+    )
+    R.find(
+        "the_mark_is_the_owners",
+        "BY DESIGN",
+        "**A coast is as good as its mark.** The filter cannot see that the "
+        "signal has gone: updates made on noise alone before the last "
+        f"`mark()` raise the error of the coast {d.coast_late:.1f} times in "
+        "the case of §2.8, and averaging the rate does not take the "
+        "frequency's part of that away. The owner sizes its lock flag with "
+        "`coast_noise(s, n, s_d, d)`.",
     )
 
 
@@ -860,6 +1025,46 @@ def limits(d: SimpleNamespace) -> None:
         "interval above 1",
         red=NR,
     )
+    slow = max(d.coast_diff[0.001])
+    R.limit(
+        slow < 5e-3 and d.coast_gain > 1.5,
+        f"pin: `coast_noise()` agrees with the page's closed form to "
+        f"{slow:.2%} at bn*t 0.001, where the continuous loop's answer is the "
+        f"discrete one's (0.5% allowed: a pin set from the measurement)",
+        by="validator §2.8; C §14, and simulated coasts in "
+        "state_filter_loop.c §5",
+        control="the closed form without the average, held to a loop with "
+        f"one, is {d.coast_gain:.1f} times off",
+        red=NR,
+    )
+    R.limit(
+        d.lag[0] < 1e-9 and d.lag[1] > 0.1,
+        f"`coast_lag()` is the error of a simulated coast on a changing rate "
+        f"to {d.lag[0]:.0e} (1e-9 allowed: a pin above the rounding of a "
+        "simulation of 12000 updates)",
+        by="validator §2.8; C §14",
+        control=f"the figure for the other averaging time is at least "
+        f"{d.lag[1]:.0%} off",
+        red=NR,
+    )
+    R.limit(
+        d.start[0] < 1e-9 and abs(d.start[1] - 1) > 0.5,
+        f"an error in the seeded rate leaves the average as "
+        f"`exp(-n*t/t_avg)`, to {d.start[0]:.0e} at one and five averaging "
+        "times (1e-9 allowed: a pin above the rounding of 1000 updates)",
+        by="validator §2.8; C §13",
+        control="what is left after five times is not what one time leaves",
+        red=NR,
+    )
+    R.limit(
+        d.one_coast and d.counted_off > 700,
+        "a coast broken by steps that were never marked ends where an "
+        "unbroken one does, bit for bit",
+        by="validator §2.8; C §13",
+        control="a frequency carried on by a count of the steps alone is "
+        f"{d.counted_off:.0f} updates of drift short",
+        red=NR,
+    )
 
 
 def plots(d: SimpleNamespace) -> None:
@@ -947,13 +1152,18 @@ def build(write: bool = True) -> Report:
             "**A detector delay widens the loop, and the embedder budgets "
             "it**: `bandwidth(delay, gain)` is the exact expression "
             f"({R.ref('a_delay_widens_the_loop')}, §2.2).",
+            "**It carries a drifting frequency through a loss of signal**, "
+            "and says beforehand how far off it ends; the owner decides "
+            f"which estimate to trust ({R.ref('the_mark_is_the_owners')}, "
+            "§2.8).",
         ],
     )
     if write:
         plots(d)
     R.summary(
         "\n- Raw sweeps: `data/bandwidth.csv`, `data/stability_map.csv`, "
-        "`data/transients.csv`, `data/phase_taps.csv`"
+        "`data/transients.csv`, `data/phase_taps.csv`, "
+        "`data/coast.csv`"
     )
     R.emit(HERE / "results.md")
     return R

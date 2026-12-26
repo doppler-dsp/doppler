@@ -1068,7 +1068,7 @@ fade.
 behind by a fixed amount, and the coast adds its own:
 
 ```text
-lag = j * [ 2/th^2 + n * (2/th + (1 - g)/g) + n^2/2 ]
+lag = j * [ 2/th^2 + n * (2/th + (1 - g)/g) + n*(n + 1)/2 ]
 ```
 
 On a constant rate it is zero: the coast follows the ramp exactly. A longer
@@ -1078,20 +1078,30 @@ between the two.
 **Two functions, and what checks them.** `coast_noise(s, n, s_d, d)` returns
 the rms of the first two terms, solved exactly on the discrete loop with the
 Lyapunov sum of [§11.1](#111-the-exact-discrete-derivation) and the average as a fourth state; the formulas above
-are the independent check on it. `coast_lag(j, n)` is exact as written.
+are the independent check on it. The two differ by about half of `bn*t`: a
+twentieth of a per cent at 0.001 and 6.5% at the bound of 0.12, where the
+loop is least like a continuous one (the validation report's table "The
+error a coast ends with"). The exact
+solve is in turn held to coasts simulated on the filter itself
+(`native/validation/state_filter_loop.c`). `coast_lag(j, n)` is exact as
+written.
 
 ### 16.5 What it costs, and what moves
 
 The step gains one addition for the mark, and one subtraction, one
 multiplication and one addition for the average. None of them is on the path
-from the error to the control. There is no test in it. The benchmark's rows
-before and after are the evidence.
+from the error to the control. There is no test in it. The loops that embed
+the filter do not show the cost: `Costas` in both orders and the
+`Despreader` run at the speed they had. The filter alone does, because each
+update waits for the average of the one before: 1.5 ns more an update on an
+x86-64 machine and 0.1 ns on an ARM one (`make bench-ab A=6a2aac6d1 B=<this change>`, portable build).
 
 The struct grows by five fields: the average, its gain and its time, and the
 mark's frequency and rate. A mutator reaches each of them, so all five are in
 the blob, which becomes version 2. One object embeds the filter by value and
-snapshots itself whole: `Costas`, whose blob moves with it, and with that
-the `Despreader`'s and the `DsssReceiver`'s. `KalmanStateFilter` holds the
+snapshots itself whole: `Costas`, whose blob moves with it, to a new version.
+The `Despreader`'s and the `DsssReceiver`'s, which nest it, grow and keep
+their versions: an old one is refused by its size. `KalmanStateFilter` holds the
 filter as its base and packs its fields one by one, so its blob does not
 move. It does not offer `mark` or `coast`: its covariance has to grow
 through a coast, and that is a design of its own
@@ -1116,14 +1126,10 @@ library's compiler flags.
 
 ### 16.7 What is not known, and what will answer it
 
-1. **The formulas' accuracy up to the bandwidth bound.** The validator
-    compares them with the exact solve over `bn*t`, the average's time and
-    `n`, and the exact solve with the simulated loop.
 1. **A real detector's noise is not white, and its slope is not 1 at low
     signal.** The formulas take one rms figure. How far that carries is
     measured with `CarrierNda`'s detector
     ([#4145](https://github.com/doppler-dsp/doppler/issues/4145)).
-1. **The step's cost**, by benchmark.
 
 The failing cases the C tests hold: two coasts with steps between them
 against one unbroken coast; an update that neither call counts; a coast on a

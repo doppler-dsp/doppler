@@ -21,6 +21,11 @@ def test_bench_step(benchmark, obj):
     benchmark(obj.step, 1.0)
 
 
+def test_bench_coast(benchmark, obj):
+    obj.seed(0.0, 1e-6)
+    benchmark(obj.coast)
+
+
 def test_bench_create(benchmark):
     """Build and drop one filter: the gain solve, the binding, the free."""
     benchmark(StateFilter, 0.01, 1.0)

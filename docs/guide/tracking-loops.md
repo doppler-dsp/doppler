@@ -74,7 +74,7 @@ coefficient to pick.
 
 `rate` is the change of `integ` per update, so a Doppler rate of `R` Hz/s at
 an update period of `T` seconds is `rate = R * T**2` in cycles per update per
-update (set it with `sf.rate = ...` to start a loop on a known ramp; the
+update (`sf.seed(frequency, rate)` starts a loop on a known one; the
 [design page](../design/loop-filter.md) derives it). The class and its
 members are in the Python reference, `doppler.track.StateFilter`.
 
@@ -85,9 +85,39 @@ Close both loops on a ramp and read the steady error:
 ```
 
 The second-order error is the closed form `r / ki`; the third-order one is
-zero. Seed `integ` and `rate` when the frequency and its rate are already
-known, and use `configure(bn, t)` to widen to acquire and narrow to track
+zero. Use `seed()` when the frequency and its rate are already known, and
+`configure(bn, t)` to widen to acquire and narrow to track
 without losing either estimate.
+
+### When the signal goes away
+
+A loop without a signal has no error to step on, and a drifting carrier does
+not wait. The filter knows the drift, so it can carry the frequency on:
+
+| an update          | call                | effect                                           |
+| ------------------ | ------------------- | ------------------------------------------------ |
+| with a measurement | `step(e)`           | the loop as usual                                |
+| ...that you trust  | `step(e)`, `mark()` | a later coast runs on this estimate              |
+| without one        | `coast()`           | goes on from the marked estimate, along its rate |
+
+Make exactly one `step` or `coast` an update: the filter's updates are its
+clock. Steps you never marked are forgotten at the next `coast()`, so a loop
+that ran on noise in the middle of a fade costs nothing.
+
+```python
+--8<-- "src/doppler/examples/state_filter_fade_demo.py:coast"
+```
+
+`set_rate_average(t)` averages the rate a coast runs on, which has the loop's
+noise. It is off by default, because the time depends on how fast your rate
+can change. The average starts from the seeded rate: if that is unknown, give
+it several averaging times before you rely on it. Two calls size it: `coast_noise(s, n)` is the rms error after `n`
+updates away with a detector noise of rms `s`, and `coast_lag(j, n)` the error
+when the rate itself moves by `j` an update. If the lock flag falls some time
+after the signal does, the last mark holds updates made on noise alone, and
+they cost more than the fade: pass them as `coast_noise(s, n, s_d, d)`, `d`
+updates at rms `s_d`. The [gallery page](../gallery/state-filter-fade.md)
+shows both coasts.
 
 ### What the loop needs of the rest
 

@@ -1664,6 +1664,13 @@ main (void)
     DP_CHECK (
         fabs (sim / dp_state_filter_coast_noise (&raw, 0.1, N, 0.15, D) - 1.0)
         > 2.0 * four_sigma);
+    /* One update on noise alone and a quiet signal is a single kick, with no
+     * trial in it: ki + kr into the frequency, and g*kr into the rate the
+     * coast runs on. */
+    for (size_t n = 0; n <= 900; n += 300)
+      DP_CHECK_NEAR (dp_state_filter_coast_noise (&sf, 0.0, n, 1.0, 1)
+                         / (sf.ki + sf.kr + (double)n * sf.g_avg * sf.kr),
+                     1.0, 1e-12);
     /* A frozen loop settles to nothing. */
     fresh (&raw, 0.0, 1.0);
     DP_CHECK (isnan (dp_state_filter_coast_noise (&raw, 0.1, N, 0.0, 0)));

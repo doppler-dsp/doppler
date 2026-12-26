@@ -27,13 +27,16 @@
  *
  * The signal is a carrier with random BPSK data, at the arm sum's own rate.
  * A code period is four segments; the arm sum covers four, and ends `age` of
- * them before the update, as the despreader's look-back leaves it.
+ * them before the update: two, unless the command line says otherwise. The
+ * receiver's look-back leaves none to three, and the place its code period
+ * closes at within an update up to four more, so 0 to 7 is all of its range
+ * (async_dsss_receiver_delay.c reads it off the receiver).
  *
  * Usage:
  *   carrier_nda_fade                 every sweep, as tables
  *   carrier_nda_fade --check         the cells that decide, asserted (CI)
  *   carrier_nda_fade --check --emit  the same, and stdout is its tables alone
- *   carrier_nda_fade <sweep> [draws] one of them
+ *   carrier_nda_fade <sweep> [draws [age]] one of them
  */
 #include "doppler/async_dsss_receiver/async_dsss_receiver_core.h"
 #include "doppler/carrier_nda/carrier_nda_core.h"
@@ -51,6 +54,8 @@
 #include <string.h>
 
 #define SEG 4u
+/** The most segments the arm sum may end before the update. */
+#define AGE_MAX (2 * SEG - 1)
 #define TWO_PI DP_RNG_TWO_PI
 
 /** The averaging time of the held rate, s. */
@@ -112,6 +117,9 @@ flag_delay (const point_t *p)
   return ((long)p->down + 1) * (long)p->blk;
 }
 
+/** How many segments the arm sum ends before the update. */
+static unsigned arm_age = 2;
+
 /** The loop and its scene. Frequencies are in cycles an update, rates in
  *  cycles an update an update. */
 typedef struct
@@ -122,18 +130,16 @@ typedef struct
   double                  cmd;     /* the NCO's frequency this update */
   double                  e;       /* carrier less NCO, cycles */
   double                  f, r, j; /* the carrier's frequency, rate, change */
-  double                  seg[2 * SEG]; /* phase at the last segments */
-  unsigned                age;
-  double                  gamma; /* the arm sum's SNR at amplitude 1 */
+  double                  seg[3 * SEG]; /* phase at the last segments */
+  double                  gamma;        /* the arm sum's SNR at amplitude 1 */
   uint64_t                rng;
 } loop_t;
 
 static void
-loop_init (loop_t *l, const point_t *p, unsigned age, uint64_t seed)
+loop_init (loop_t *l, const point_t *p, uint64_t seed)
 {
   memset (l, 0, sizeof *l);
   l->p     = *p;
-  l->age   = age;
   l->gamma = p->gamma;
   l->rng   = seed;
   dp_carrier_nda_init (&l->det, 0.0, 0.707, 0.0, 8, 1, 2);
@@ -150,7 +156,7 @@ loop_init (loop_t *l, const point_t *p, unsigned age, uint64_t seed)
 static void
 ship_init (loop_t *l, const point_t *p, int order, uint64_t seed)
 {
-  loop_init (l, p, 2, seed);
+  loop_init (l, p, seed);
   DP_CHECK (dp_carrier_nda_set_order (&l->det, order, p->bn) == DP_OK);
   if (order == 3)
     DP_CHECK (dp_carrier_nda_set_rate_average (&l->det, AVG_S * p->up_s)
@@ -165,16 +171,16 @@ observe (loop_t *l, double a)
 {
   for (unsigned i = 0; i < SEG; i++)
     {
-      memmove (l->seg, l->seg + 1, (2 * SEG - 1) * sizeof l->seg[0]);
+      memmove (l->seg, l->seg + 1, (3 * SEG - 1) * sizeof l->seg[0]);
       const double h      = (l->f - l->cmd) / SEG;
-      l->seg[2 * SEG - 1] = l->e + 0.5 * h; /* the segment's middle */
+      l->seg[3 * SEG - 1] = l->e + 0.5 * h; /* the segment's middle */
       l->e += h;
       l->f += l->r / SEG;
       l->r += l->j / SEG;
     }
   double complex z = 0.0;
   for (unsigned i = 0; i < SEG; i++)
-    z += cexp (I * TWO_PI * l->seg[SEG - l->age + i]);
+    z += cexp (I * TWO_PI * l->seg[2 * SEG - arm_age + i]);
   const double sg = sqrt (0.5 / l->gamma);
   const double d  = (dp_xs64 (&l->rng) >> 63) ? a : -a;
   const double nr = dp_gauss64 (&l->rng);
@@ -217,7 +223,7 @@ fade_error (const point_t *p, int start, double lock_s, double fade_s,
 {
   const double u = p->up_s;
   loop_t       l;
-  loop_init (&l, p, 2, seed);
+  loop_init (&l, p, seed);
   l.r = r_hz_s / (u * u);
   l.j = j_hz_s2 / (u * u * u);
   l.e = dp_uni64 (&l.rng) - 0.5;
@@ -390,7 +396,7 @@ come_back (const point_t *p, int how, double df, double dr, double secs,
   if (how == BK_SHIP)
     ship_init (&l, p, 3, seed);
   else
-    loop_init (&l, p, 2, seed);
+    loop_init (&l, p, seed);
   for (int i = 0; i < 1024; i++) /* the denominator, on the carrier */
     (void)observe (&l, 1.0);
   dp_lockdet_reset (&l.det.lockdet);
@@ -504,11 +510,11 @@ sweep_pullin (int trials, int quick)
 /** The smallest loop gain a third-order loop at @p p is stable at, with the
  *  arm sum's own delay: its middle is `0.5 + age/4` updates back. */
 static double
-gain_floor (const point_t *p, unsigned age)
+gain_floor (const point_t *p)
 {
   dp_state_filter_state_t sf = { 0 };
   dp_state_filter_init (&sf, p->bn, 1.0);
-  const double d  = 0.5 + (double)age / SEG;
+  const double d  = 0.5 + (double)arm_age / SEG;
   double       lo = 0.0, hi = 1.0;
   DP_CHECK (dp_state_filter_stable (&sf, d, 1.0));
   for (int i = 0; i < 40; i++)
@@ -586,7 +592,7 @@ slope_at (const point_t *p, int den, int m, double gamma, double a_avg,
 static double
 order3_needs_db (const point_t *p, int m, int n)
 {
-  const double k  = gain_floor (p, 2);
+  const double k  = gain_floor (p);
   double       lo = -10.0, hi = 20.0;
   for (int i = 0; i < 12; i++)
     {
@@ -635,7 +641,7 @@ sweep_slope (int n, int quick)
     {
       const double  fc = c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO;
       const point_t p  = point (fc);
-      const double  k  = gain_floor (&p, 2);
+      const double  k  = gain_floor (&p);
       for (int m = 2; m <= 8; m *= 2)
         for (int den = 0; den < (m == 2 ? DN_N : 1); den++)
           for (size_t i = 0; i < 6; i++)
@@ -1038,6 +1044,15 @@ main (int argc, char **argv)
   const int   trials = argc > 2 && !emit ? atoi (argv[2]) : 1000;
   DP_SAY_TO (emit ? stderr : stdout);
   DP_REQUIRE_MSG (trials > 0, "the draws are a positive count");
+  if (argc > 3)
+    {
+      const int age = atoi (argv[3]);
+      DP_REQUIRE_MSG (age >= 0 && age <= (int)AGE_MAX,
+                      "the arm sum ends 0 to 7 segments before the update");
+      arm_age = (unsigned)age;
+    }
+  dp_say ("the arm sum's middle is %.2f updates before the update\n",
+          0.5 + (double)arm_age / SEG);
   for (int c = 0; c < 2; c++)
     {
       const point_t p = point (c ? DP_CCSDS_415_FC_HI : DP_CCSDS_415_FC_LO);

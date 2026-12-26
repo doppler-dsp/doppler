@@ -371,5 +371,7 @@ def test_a_test_header_is_there_only_when_the_reader_is_told(tmp_path):
         if note:
             _compile_and_run(name, code, here)
         else:
-            with pytest.raises(AssertionError, match=r"dp_test\.h: No such"):
+            # gcc writes the name bare, clang in quotes.
+            missing = r"fatal error: '?dp_test\.h"
+            with pytest.raises(AssertionError, match=missing):
                 _compile_and_run(name, code, here)

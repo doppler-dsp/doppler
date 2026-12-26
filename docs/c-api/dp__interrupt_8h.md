@@ -229,7 +229,7 @@ Three signals map:
 
 **Warning:**
 
-Close, logoff and shutdown leave the program a **limited time**, which is Windows' to set: about 5 s after the console window is closed. The flag is set at once, and the process is held open for that long, so a program that sees the flag and returns from `main` ends cleanly. One that is still running when the time is up is ended, and a capture open then is left as a killed one is. A program that arms `SIGTERM` and never looks at the flag makes its window take that long to close. A handler registered with `SetConsoleCtrlHandler()` before this call is not reached by these events either.
+Close, logoff and shutdown leave the program a **limited time**, which is Windows' to set: about 5 s after the console window is closed. The flag is set at once, and the process is held open for that long, so a program that sees the flag and returns from `main` ends cleanly. One that is still running when the time is up is ended, and a capture open then is left as a killed one is. A program that arms `SIGTERM` and never looks at the flag makes its window take that long to close. A handler registered with `SetConsoleCtrlHandler()` before this call is not reached by these events either. One registered after it is called first and must return FALSE: if it returns TRUE, Windows ends the process, and the program gets neither the flag nor the time.
 
 
 Install it EARLY — before opening transports, not after. A signal arriving before this call is not ignored, it terminates the process, and that window is real: measured at ~5 ms for a dynamically linked binary, which is long enough for a supervisor's stop signal to land inside it.

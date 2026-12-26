@@ -194,7 +194,10 @@ extern "C"
    *          as a killed one is. A program that arms `SIGTERM` and never
    *          looks at the flag makes its window take that long to close. A
    *          handler registered with `SetConsoleCtrlHandler()` before this
-   *          call is not reached by these events either.
+   *          call is not reached by these events either. One registered
+   *          after it is called first and must return FALSE: if it returns
+   *          TRUE, Windows ends the process, and the program gets neither
+   *          the flag nor the time.
    *
    * Install it EARLY — before opening transports, not after. A signal
    * arriving before this call is not ignored, it terminates the process,

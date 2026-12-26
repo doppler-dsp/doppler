@@ -111,4 +111,4 @@ The design of
 [its controller](../design/async-dsss-receiver.md#8-the-controller) and
 [the release](../design/async-dsss-receiver.md#10-the-release-the-lock-flags-decide-gone).
 
-Source: [`async_dsss_pool_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/examples/async_dsss_pool_demo.py).
+Source: [`async_dsss_pool_demo.py`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/examples/async_dsss_pool_demo.py).

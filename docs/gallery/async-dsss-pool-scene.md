@@ -104,4 +104,4 @@ The design of
 [the pool](../design/async-dsss-receiver.md#5-the-pool-n-receivers-one-search) and
 [its controller](../design/async-dsss-receiver.md#8-the-controller).
 
-Source: [`async_dsss_pool_scene.py`](https://github.com/doppler-dsp/doppler/blob/v0.93.0/src/doppler/examples/async_dsss_pool_scene.py).
+Source: [`async_dsss_pool_scene.py`](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/examples/async_dsss_pool_scene.py).

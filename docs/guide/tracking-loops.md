@@ -4,6 +4,11 @@ description: "Track carrier, code and symbol timing: the shared PI loop filter, 
 
 # Tracking Loops
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/tracking-loops/">Read it on the documentation site</a>.
+</p>
+
 [`doppler.track`][doppler.track] provides `LoopFilter` — a **second-order
 proportional-integral loop filter**, the shared engine of every tracking loop
 (Costas/PLL, DLL, symbol timing). An error `e` goes in, a control value comes
@@ -524,40 +529,42 @@ f    = rx.norm_freq          # tracked carrier (cycles/sample)
 lk   = rx.lock               # carrier lock metric (-> + at lock, every M)
 ```
 
-!!! warning "Two parameters changed meaning in the cascade rebuild"
+> [!WARNING]
+> **Two parameters changed meaning in the cascade rebuild.**
+>
+> - **`n` is now `m_out`**, and it means something different. `n` sized a
+>     separate NDA arm (window = `sps/n`); that arm no longer exists. `m_out` is
+>     the terminal stage's **outputs per symbol** (even, 2–8, default 8), which
+>     sets the Gardner strobe/gate geometry. The default is 8 because that is
+>     where an I&D matched filter reaches the coherent bound: measured on QPSK
+>     at `sps = 8` against `EVM_dB = -(Es/N0)_dB`, `m_out = 8` is on the
+>     bound to 0.05 dB at 18 dB Es/N0 where `m_out = 4` is 0.8 dB off it. **Never
+>     pair 2 with `pulse="iandd"`** — the rectangle is one symbol wide, so at 2
+>     its matched filter degenerates to a two-tap sum (measured lock statistic
+>     −0.34 at 2 against +0.95 at 4) and acquisition itself fails about half
+>     the time.
+> - **`bn_carrier` is normalised to the symbol rate**, like `bn_timing`, rather
+>     than to the input sample rate. At `sps = 8` the same number is now an 8×
+>     wider loop.
+>
+> Outputs are also **no longer bit-identical** to releases before the rebuild
+> (polyphase bank instead of a dense FIR, bank arm instead of a Farrow).
+> Detection performance is unchanged; exact-output pins are not.
 
-    - **`n` is now `m_out`**, and it means something different. `n` sized a
-        separate NDA arm (window = `sps/n`); that arm no longer exists. `m_out` is
-        the terminal stage's **outputs per symbol** (even, 2–8, default 8), which
-        sets the Gardner strobe/gate geometry. The default is 8 because that is
-        where an I&D matched filter reaches the coherent bound: measured on QPSK
-        at `sps = 8` against `EVM_dB = -(Es/N0)_dB`, `m_out = 8` is on the
-        bound to 0.05 dB at 18 dB Es/N0 where `m_out = 4` is 0.8 dB off it. **Never
-        pair 2 with `pulse="iandd"`** — the rectangle is one symbol wide, so at 2
-        its matched filter degenerates to a two-tap sum (measured lock statistic
-        −0.34 at 2 against +0.95 at 4) and acquisition itself fails about half
-        the time.
-    - **`bn_carrier` is normalised to the symbol rate**, like `bn_timing`, rather
-        than to the input sample rate. At `sps = 8` the same number is now an 8×
-        wider loop.
-
-    Outputs are also **no longer bit-identical** to releases before the rebuild
-    (polyphase bank instead of a dense FIR, bank arm instead of a Farrow).
-    Detection performance is unchanged; exact-output pins are not.
-
-!!! tip "Pull-in range — set by the loop, not by a tap"
-
-    An M-th-power discriminator updating at rate `F` can only observe
-    `|Δf| < F/(2M)`. It reads the **on-time strobe**, so `F = Rs` and the range
-    is `Rs/(2M)` — measured `0.050·Rs` for QPSK at `sps=8` with the default
-    `m_out=8`, and `0.010·Rs` at `m_out=4`.
-
-    `nda_tap` used to select among three nodes and is **gone**
-    ([#832](https://github.com/doppler-dsp/doppler/issues/832)); the strobe won
-    on every axis measured on the receiver's own waveform. See
-    [the design](../design/mpsk.md#33-where-the-discriminator-reads-the-strobe-and-why-the-menu-closed)
-    for the numbers and for the measurement trap that nearly enshrined the
-    wrong answer.
+> [!TIP]
+> **Pull-in range — set by the loop, not by a tap.**
+>
+> An M-th-power discriminator updating at rate `F` can only observe
+> `|Δf| < F/(2M)`. It reads the **on-time strobe**, so `F = Rs` and the range
+> is `Rs/(2M)` — measured `0.050·Rs` for QPSK at `sps=8` with the default
+> `m_out=8`, and `0.010·Rs` at `m_out=4`.
+>
+> `nda_tap` used to select among three nodes and is **gone**
+> ([#832](https://github.com/doppler-dsp/doppler/issues/832)); the strobe won
+> on every axis measured on the receiver's own waveform. See
+> [the design](../design/mpsk.md#33-where-the-discriminator-reads-the-strobe-and-why-the-menu-closed)
+> for the numbers and for the measurement trap that nearly enshrined the
+> wrong answer.
 
 ## One discriminator, and nothing waits
 

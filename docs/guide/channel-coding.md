@@ -97,20 +97,21 @@ would return the right count and leave your data wrong, so the binding
 demands a writable, C-contiguous `uint8` array instead of accepting anything
 convertible.
 
-!!! warning "A refusal is safe. A miscorrection is not."
-
-    `decode` returns `-1` when the word is too far from every codeword to
-    name one — the receiver *knows*. Beyond `E` errors it can instead land
-    inside a **different** codeword's sphere, return a positive count, and
-    pass `codeword_ok`: silently wrong. That is a property of any
-    bounded-distance code, not of this implementation, and the chance of it
-    is about `sum(C(n, i)(q-1)**i for i <= E) / q**(n-k)` — **2e-05** for
-    RS(255,239) and **0.36** for RS(15,11). Parity is what buys the silence;
-    frame-level accounting is what catches the rest. Measured in
-    [the gallery](../gallery/coding.md).
-
-    `-2` is a different fact entirely: the word was not `n` symbols long,
-    which is your bug rather than the channel's.
+> [!WARNING]
+> **A refusal is safe. A miscorrection is not.**
+>
+> `decode` returns `-1` when the word is too far from every codeword to
+> name one — the receiver *knows*. Beyond `E` errors it can instead land
+> inside a **different** codeword's sphere, return a positive count, and
+> pass `codeword_ok`: silently wrong. That is a property of any
+> bounded-distance code, not of this implementation, and the chance of it
+> is about `sum(C(n, i)(q-1)**i for i <= E) / q**(n-k)` — **2e-05** for
+> RS(255,239) and **0.36** for RS(15,11). Parity is what buys the silence;
+> frame-level accounting is what catches the rest. Measured in
+> [the gallery](../gallery/coding.md).
+>
+> `-2` is a different fact entirely: the word was not `n` symbols long,
+> which is your bug rather than the channel's.
 
 ### Matching the algebra is not matching the wire
 

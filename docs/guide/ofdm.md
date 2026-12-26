@@ -4,6 +4,11 @@ description: "Render an OFDM signal of any structure from a layout of classes an
 
 # OFDM
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/ofdm/">Read it on the documentation site</a>.
+</p>
+
 [`doppler.ofdm`][doppler.ofdm] is a general OFDM modulator. It turns
 constellation points into baseband samples for any OFDM signal a **layout**
 can describe, and it names no standard: a standard's preset is a layout that

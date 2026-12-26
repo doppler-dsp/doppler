@@ -4,6 +4,11 @@ description: "a frame as a list of fields and a list of stages, each carrying th
 
 # A CCSDS CADU, as a Frame Description
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/ccsds-link/">Read it on the documentation site</a>.
+</p>
+
 ![what an outer code repairs, and what it refuses](../assets/ccsds_link_demo.png)
 
 A frame is a list of **fields** that appear on the wire and a list of

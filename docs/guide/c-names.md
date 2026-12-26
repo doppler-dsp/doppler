@@ -4,6 +4,11 @@ description: "Move a C program to the prefixed names: every public name starts w
 
 # Moving to the Prefixed C Names
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/c-names/">Read it on the documentation site</a>.
+</p>
+
 Every macro, type, enum value and function in doppler's C headers starts
 with `dp_` or `DP_`. Up to version 0.93 many did not, so a program's own
 `CF32` could collide with ours. A program written against those versions

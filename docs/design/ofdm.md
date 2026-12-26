@@ -4,13 +4,14 @@ description: "A general OFDM modulator as a library object: a layout of symbol c
 
 # OFDM: a general modulator
 
-!!! note "Status"
-
-    The modulator on this page is built (`ofdm_core.h`, with its layout, its
-    state and its serialization). `wlan` and `cellular` are its callers, and
-    wfmgen's `ofdm` waveform type renders through them. Not built: the
-    complex-envelope PAPR and the EVM of an OFDM grid. "What exists, and what does not" says which is which. What is
-    decided and what is open are at the end.
+> [!NOTE]
+> **Status.**
+>
+> The modulator on this page is built (`ofdm_core.h`, with its layout, its
+> state and its serialization). `wlan` and `cellular` are its callers, and
+> wfmgen's `ofdm` waveform type renders through them. Not built: the
+> complex-envelope PAPR and the EVM of an OFDM grid. "What exists, and what does not" says which is which. What is
+> decided and what is open are at the end.
 
 The library gains an OFDM modulator: an object that turns constellation
 points into the baseband samples of an OFDM signal, for any OFDM signal

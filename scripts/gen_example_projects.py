@@ -46,6 +46,7 @@ import sys
 from pathlib import Path
 
 from _release_tag import in_tag, tag_state
+from check_github_view import site_url, with_link
 
 ROOT = Path(__file__).resolve().parent.parent
 PROJECTS = "example-projects"
@@ -289,7 +290,12 @@ def _with_files(out: list[str], root: Path, name: str, folder: str) -> str:
 
 def render(root: Path = ROOT) -> dict[str, str]:
     """``{repo-relative page path: text}`` for every project."""
-    return {f"{PAGES}/{n}.md": render_page(root, n) for n in projects(root)}
+    out: dict[str, str] = {}
+    for n in projects(root):
+        rel = f"{PAGES}/{n}.md"
+        # The page is all includes, which GitHub cannot fill in.
+        out[rel] = with_link(render_page(root, n), site_url(root, rel))
+    return out
 
 
 def page_problems(root: Path = ROOT) -> list[str]:

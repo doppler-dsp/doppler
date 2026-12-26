@@ -1,5 +1,10 @@
 # C Examples
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/c-examples/">Read it on the documentation site</a>.
+</p>
+
 ## Standalone project
 
 A minimal working project lives at

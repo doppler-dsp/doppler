@@ -4,6 +4,11 @@ description: "Run one computation on several threads: from how much work it pays
 
 # Threads — splitting work that has to keep up
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/threads/">Read it on the documentation site</a>.
+</p>
+
 Several threads help when the work has independent pieces and each piece is
 long enough to be worth handing out. This page says how long that is,
 measured, and which of doppler's ways to fan out fits which program. Who may

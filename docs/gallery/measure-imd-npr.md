@@ -4,6 +4,11 @@ description: "two-tone IMD/IM3, TOI, and notched-noise NPR."
 
 # Measurement Suite — two-tone IMD/TOI & notched-noise NPR
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/measure-imd-npr/">Read it on the documentation site</a>.
+</p>
+
 ![measure IMD/NPR demo](../assets/measure_imd_npr_demo.png)
 
 The other two analysers in `doppler.measure` — `IMDMeasure` (two-tone

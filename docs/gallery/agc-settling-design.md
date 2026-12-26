@@ -4,6 +4,11 @@ description: "how long to wait, when 1/(4·loop_bw) is only a floor."
 
 # AGC Settling — a design chart
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/agc-settling-design/">Read it on the documentation site</a>.
+</p>
+
 ![Settling in units of the filter's time constant, and the collapse that makes it reusable](../assets/agc_settling_design.png)
 
 ## What you're seeing

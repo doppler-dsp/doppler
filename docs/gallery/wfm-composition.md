@@ -4,6 +4,11 @@ description: "sum, add, headroom; a SoI under a CW interferer over one noise flo
 
 # Composing a Scene — `.sum()`, `.add()`, and Headroom
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/wfm-composition/">Read it on the documentation site</a>.
+</p>
+
 ![waveform composition demo](../assets/wfm_composition_demo.png)
 
 A realistic capture is rarely one waveform. It is a **scene**: a signal of

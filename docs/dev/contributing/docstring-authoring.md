@@ -22,13 +22,14 @@ ______________________________________________________________________
 
 ## The two faces
 
-!!! warning "One source, two faces — never author them separately"
-
-    Both the `.pyi` stub and the runtime `__doc__` are derived from the
-    **same** header. You never write either by hand: each is regenerated from
-    the header on the next `jm apply`, so a hand-edit is silently overwritten
-    (and flagged by the manifest-drift gate). Author the header once — both
-    faces improve together.
+> [!WARNING]
+> **One source, two faces — never author them separately.**
+>
+> Both the `.pyi` stub and the runtime `__doc__` are derived from the
+> **same** header. You never write either by hand: each is regenerated from
+> the header on the next `jm apply`, so a hand-edit is silently overwritten
+> (and flagged by the manifest-drift gate). Author the header once — both
+> faces improve together.
 
 The two faces it derives:
 
@@ -166,20 +167,21 @@ silently rotted. Documentation first; the test is what stops it drifting.
     shrink by shedding meaning — so prose is where the explanation belongs.
     Keep `#` for a genuinely per-line aside.
 
-!!! danger "A blank line must separate prose from the output above it"
-
-    Doctest ends an expected-output block at the **first blank line**. Prose
-    placed directly under a printed value is swallowed *into* that value, and
-    the example fails:
-
-    ```text
-    >>> 1 + 1
-    2
-    Prose with no blank line above it.   <- becomes expected output; FAILS
-    ```
-
-    Same trap as jm#691. The rule: a blank ` *` line before every prose
-    paragraph, and another after it before the next `>>>`.
+> [!CAUTION]
+> **A blank line must separate prose from the output above it.**
+>
+> Doctest ends an expected-output block at the **first blank line**. Prose
+> placed directly under a printed value is swallowed *into* that value, and
+> the example fails:
+>
+> ```text
+> >>> 1 + 1
+> 2
+> Prose with no blank line above it.   <- becomes expected output; FAILS
+> ```
+>
+> Same trap as jm#691. The rule: a blank ` *` line before every prose
+> paragraph, and another after it before the next `>>>`.
 
 Good — show construction and several typical usage patterns *and* what to
 expect back. Title each logical example set, and lean on prose over inline

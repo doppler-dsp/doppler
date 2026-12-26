@@ -4,6 +4,11 @@ description: "where a code is and how fast it is rotating: one map, batches of f
 
 # Delay-Doppler Search
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/delay-doppler/">Read it on the documentation site</a>.
+</p>
+
 The delay-Doppler flavor of `doppler.correlation.Correlator`, built as
 `Correlator(code, doppler_rows=ny)`, answers one question about a stretch of
 samples: **where is this code, and how fast is it rotating?** You give it
@@ -242,11 +247,12 @@ cell order, one entry per record in each of the five arrays
 `(power, g, rate, row, col)`. `rates` (empty here) adds per-period
 weights, a second hypothesis axis for a rate or a window.
 
-!!! note "Only the fixed reductions are in Python"
-
-    The bank and the batch calls above are the reductions Python can ask
-    for. The C library also takes your own reducer (`dp_correlator_execute_fold`,
-    `dp_correlator_bank_fold`); it is not bound for Python.
+> [!NOTE]
+> **Only the fixed reductions are in Python.**
+>
+> The bank and the batch calls above are the reductions Python can ask
+> for. The C library also takes your own reducer (`dp_correlator_execute_fold`,
+> `dp_correlator_bank_fold`); it is not bound for Python.
 
 ______________________________________________________________________
 

@@ -4,6 +4,11 @@ description: "FrameMeter on short frames in noise: frames never found and frames
 
 # A Frame Error Rate You Can Quote
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/frame-error-rate/">Read it on the documentation site</a>.
+</p>
+
 ![Frame error rate and missed sync words against Es/N0, on the predicted curves](../assets/frame_error_rate_demo.png)
 
 Frames of a 32-bit sync word, 64 bits of data and a CRC-16 go over BPSK in

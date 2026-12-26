@@ -4,6 +4,11 @@ description: "Compute any CRC from its model, over octets or over the library's 
 
 # CRC (`dp_crc.h`)
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/crc/">Read it on the documentation site</a>.
+</p>
+
 `dp_crc.h` computes a CRC from its **model**, so a frame's check sequence is
 a row of data and not another copy of a loop. It is a C header with no
 library to link, for C callers; there is no Python class. The frame builders

@@ -4,6 +4,11 @@ description: "Costas loop pull-in under noise."
 
 # Carrier Loop Stress
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/costas/">Read it on the documentation site</a>.
+</p>
+
 ![Costas carrier-loop stress demo](../assets/costas_demo.png)
 
 A [`track.Costas`][doppler.track.Costas] carrier-tracking loop acquiring a

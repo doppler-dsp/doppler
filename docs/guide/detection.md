@@ -102,11 +102,12 @@ Given the statistic's H0 variance and its H1 mean at the operating point,
 `det_dwell_gauss` gives the looks needed and `det_threshold_gauss` the declare
 threshold; both are expressed in `det_q_inv`, the standard-normal upper tail.
 
-!!! warning "`det_threshold` is the wrong law here"
-
-    It inverts the envelope law and returns 4.7985 at `pfa = 1e-5`, where
-    `det_q_inv` returns 4.2649. Only one of those is a sigma count for a
-    zero-mean Gaussian.
+> [!WARNING]
+> **`det_threshold` is the wrong law here.**
+>
+> It inverts the envelope law and returns 4.7985 at `pfa = 1e-5`, where
+> `det_q_inv` returns 4.2649. Only one of those is a sigma count for a
+> zero-mean Gaussian.
 
 ```python
 from doppler.detection import (
@@ -243,16 +244,17 @@ It is the general kernel, not any one standard's: pass the marker. CCSDS's
 [`asm_bits()`](wfmgen/python.md#acquiring-one-where-a-received-frame-starts),
 so nothing transcribes `0x1ACFFC1D` twice.
 
-!!! warning "`max_errors` is not a property of the marker"
-
-    Half of 32 is 16, so 8 "sounds safe". At `t = 8` the marker is found at
-    its true offset only **58 %** of the time on a stream with no channel
-    errors at all — because each of the offsets ahead of it is an independent
-    chance to false-hit *first*, and the search reports the first acceptable
-    offset. The number you need is a function of how much stream you sweep.
-    Measured in
-    [the `ccsds_tm` validation report](../dev/contributing/validation-log.md);
-    the fix is to ask, not to guess.
+> [!WARNING]
+> **`max_errors` is not a property of the marker.**
+>
+> Half of 32 is 16, so 8 "sounds safe". At `t = 8` the marker is found at
+> its true offset only **58 %** of the time on a stream with no channel
+> errors at all — because each of the offsets ahead of it is an independent
+> chance to false-hit *first*, and the search reports the first acceptable
+> offset. The number you need is a function of how much stream you sweep.
+> Measured in
+> [the `ccsds_tm` validation report](../dev/contributing/validation-log.md);
+> the fix is to ask, not to guess.
 
 `pfa` is the per-offset false-alarm probability,
 `2 * sum(C(n, i) for i <= t) / 2**n` — the factor of two because the

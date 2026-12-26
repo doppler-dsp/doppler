@@ -23,17 +23,18 @@ ______________________________________________________________________
 <figcaption>C99 type system — Built-in, &lt;stdint.h&gt;, &lt;complex.h&gt;</figcaption>
 </figure>
 
-!!! note "Rust FFI types"
-
-    `DpCf32` and `DpCf64` are `#[repr(C)]` structs (`{f32 i, f32 q}` /
-    `{f64 i, f64 q}`) that mirror the C ABI exactly. Both implement
-    `From<Complex<f32>>` / `From<Complex<f64>>` for zero-cost conversion
-    to and from `num_complex`:
-
-    ```rust
-    let c: Complex<f32> = DpCf32 { i: 1.0, q: 0.0 }.into();
-    let ffi: DpCf64 = Complex::new(0.0_f64, 1.0_f64).into();
-    ```
+> [!NOTE]
+> **Rust FFI types.**
+>
+> `DpCf32` and `DpCf64` are `#[repr(C)]` structs (`{f32 i, f32 q}` /
+> `{f64 i, f64 q}`) that mirror the C ABI exactly. Both implement
+> `From<Complex<f32>>` / `From<Complex<f64>>` for zero-cost conversion
+> to and from `num_complex`:
+>
+> ```rust
+> let c: Complex<f32> = DpCf32 { i: 1.0, q: 0.0 }.into();
+> let ffi: DpCf64 = Complex::new(0.0_f64, 1.0_f64).into();
+> ```
 
 Aliases (CF32, CI16, etc.) are shorthand used in documentation and the
 streaming API (`CF32`, `CI16`, …). They are not typedefs — the C

@@ -4,6 +4,11 @@ description: "four RRC channels measured with PSD and AccTrace."
 
 # Four WCDMA Carriers — `PSD`, `band_power`, `AccTrace`
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/wcdma-carriers/">Read it on the documentation site</a>.
+</p>
+
 ![four WCDMA carriers measured with PSD and AccTrace](../assets/wcdma_carriers_demo.png)
 
 A multi-carrier monitoring scene: four WCDMA-like downlink carriers — QPSK at
@@ -54,12 +59,13 @@ Sum four of them at 5 MHz spacing over a composed AWGN floor, then measure with
 --8<-- "src/doppler/examples/wcdma_carriers_demo.py:scene"
 ```
 
-!!! note "Results are yours to keep"
-
-    `psd_db()` and `band_power()` each return a fresh array that owns its
-    memory, so a later call to the same method — e.g. the ACLR
-    `band_power(guard)` after `band_power(edges)` — leaves an earlier result
-    untouched.
+> [!NOTE]
+> **Results are yours to keep.**
+>
+> `psd_db()` and `band_power()` each return a fresh array that owns its
+> memory, so a later call to the same method — e.g. the ACLR
+> `band_power(guard)` after `band_power(edges)` — leaves an earlier result
+> untouched.
 
 ## See also
 

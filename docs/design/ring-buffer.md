@@ -4,6 +4,11 @@ description: "zero-copy, wrap-free, lock-free: what each promise means, the bloc
 
 # The ring buffer — one contiguous view of a stream
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/design/ring-buffer/">Read it on the documentation site</a>.
+</p>
+
 `native/inc/doppler/buffer/buffer.h` is a lock-free, single-producer /
 single-consumer ring of complex samples. It makes four promises, and this
 page says what each one means and where it stops.

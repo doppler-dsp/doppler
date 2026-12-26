@@ -8,12 +8,13 @@ or stream it in real time.
 What each waveform *is* belongs to [Waveforms](waveforms.md); the object
 model is on the [guide index](index.md#the-ladder-the-whole-mental-model).
 
-!!! info "\"source\" on this page is \"`Synth`\" in Python"
-
-    One waveform's recipe. This page and the scene JSON call it a **source**;
-    the [Python API](python.md) calls the same thing a `Synth`. A **segment**
-    is the time span one or more sources are summed over — see
-    [source and segment](index.md#source-and-segment-the-one-distinction-to-get-right).
+> [!NOTE]
+> **"source" on this page is "`Synth`" in Python.**
+>
+> One waveform's recipe. This page and the scene JSON call it a **source**;
+> the [Python API](python.md) calls the same thing a `Synth`. A **segment**
+> is the time span one or more sources are summed over — see
+> [source and segment](index.md#source-and-segment-the-one-distinction-to-get-right).
 
 ______________________________________________________________________
 
@@ -45,18 +46,19 @@ C engine, so their output is **byte-identical** for the same parameters.
 
 ______________________________________________________________________
 
-!!! note "`--detached` is a file format, not a process model"
-
-    It selects BLUE's *detached header* — the HCB in `<out>.hdr`, the samples
-    in `<out>.det` — and nothing about how `wfmgen` runs. So it is refused,
-    rather than quietly dropped, alongside anything that cannot honour it:
-    `--realtime`/`--realtime-resync`, a `nats://` destination, or a
-    `--file-type` other than `blue`.
-
-    Pacing in particular has no consumer to serve: the `.hdr` carries the
-    final sample count, so it is written only once the run ends, and a
-    detached run must be finite anyway. To pace, write a single file
-    (`--file-type blue` without `--detached`) or stream to a broker.
+> [!NOTE]
+> **`--detached` is a file format, not a process model.**
+>
+> It selects BLUE's *detached header* — the HCB in `<out>.hdr`, the samples
+> in `<out>.det` — and nothing about how `wfmgen` runs. So it is refused,
+> rather than quietly dropped, alongside anything that cannot honour it:
+> `--realtime`/`--realtime-resync`, a `nats://` destination, or a
+> `--file-type` other than `blue`.
+>
+> Pacing in particular has no consumer to serve: the `.hdr` carries the
+> final sample count, so it is written only once the run ends, and a
+> detached run must be finite anyway. To pace, write a single file
+> (`--file-type blue` without `--detached`) or stream to a broker.
 
 ## Sequencing segments in time
 
@@ -635,12 +637,13 @@ says so honestly or refuses
 | raw, CSV                | written: neither format states a rate                                                         |
 | BLUE (and `--detached`) | **refused** by name: its header has one `xdelta`. Write SigMF, or give every segment one `fs` |
 
-!!! note "Software pacing is average-rate, not sample-accurate"
-
-    On a non-realtime OS you get a drift-free *average* rate with bounded
-    per-block jitter, never true sample-clock fidelity. Keep blocks large enough
-    that the period `N/fs` comfortably exceeds scheduler jitter, and let the
-    consumer's buffer absorb the rest.
+> [!NOTE]
+> **Software pacing is average-rate, not sample-accurate.**
+>
+> On a non-realtime OS you get a drift-free *average* rate with bounded
+> per-block jitter, never true sample-clock fidelity. Keep blocks large enough
+> that the period `N/fs` comfortably exceeds scheduler jitter, and let the
+> consumer's buffer absorb the rest.
 
 ______________________________________________________________________
 

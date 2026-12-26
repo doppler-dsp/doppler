@@ -1,5 +1,10 @@
 # Docker
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/install/docker/">Read it on the documentation site</a>.
+</p>
+
 doppler ships as a small family of purpose-built images — one per thing you'd
 actually do. Pick by intent:
 
@@ -101,11 +106,12 @@ services on it against a bundled `nats-server`:
 --8<-- "tests/install/docker-build.sh:compose"
 ```
 
-!!! warning "Foreground process"
-
-    `docker compose up` runs in the foreground and streams all service
-    logs to the terminal. Use `docker compose up -d` to detach, then
-    `docker compose logs -f` to follow logs separately.
+> [!WARNING]
+> **Foreground process.**
+>
+> `docker compose up` runs in the foreground and streams all service
+> logs to the terminal. Use `docker compose up -d` to detach, then
+> `docker compose logs -f` to follow logs separately.
 
 ```sh
 --8<-- "tests/install/docker-build.sh:compose-down"

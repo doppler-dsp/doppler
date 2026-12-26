@@ -76,10 +76,11 @@ X = FFT(1024).execute_cf32(x)
 print(f"FFT: {len(x)} samples in -> {X.shape[0]} complex64 bins out")
 ```
 
-!!! tip "Using C?"
-
-    [`jrx get-doppler`](install/c.md#get-jrx) gets `libdoppler.a`/`.so` and
-    the headers in one command — see [C Quick Start](quickstart-c.md).
+> [!TIP]
+> **Using C?**
+>
+> [`jrx get-doppler`](install/c.md#get-jrx) gets `libdoppler.a`/`.so` and
+> the headers in one command — see [C Quick Start](quickstart-c.md).
 
 Everything else — install options, the waveform generator, streaming,
 building from source — is in [Python Quick Start](quickstart.md).

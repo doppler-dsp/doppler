@@ -4,6 +4,11 @@ description: "a chirp and a tone as one row per 64 samples, in power and in dB, 
 
 # A Streaming Spectrogram
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/spectrogram/">Read it on the documentation site</a>.
+</p>
+
 ![A crowded band as a dB waterfall: a steady carrier, a chirp, a QPSK burst and a BPSK burst over the noise floor](../assets/spectrogram_scene.png)
 
 ## A crowded band

@@ -8,14 +8,15 @@ The record behind [DDC Architecture](ddc.md#measured-cost).
 
 ## Performance of the candidate architectures (a 2026-05-17 record)
 
-!!! note "A dated design study, not the shipped DDC's throughput"
-
-    These numbers come from the architecture comparison made when the
-    library began (2026-05-17), before `DDC` moved onto `RateConverter`. No
-    script in the tree reproduces them, and architectures A and C were never
-    shipped. For the shipped DDC's throughput, measured on every release,
-    see "Down-converter, decimate by 2" on
-    [the benchmarks page](../benchmarks.md).
+> [!NOTE]
+> **A dated design study, not the shipped DDC's throughput.**
+>
+> These numbers come from the architecture comparison made when the
+> library began (2026-05-17), before `DDC` moved onto `RateConverter`. No
+> script in the tree reproduces them, and architectures A and C were never
+> shipped. For the shipped DDC's throughput, measured on every release,
+> see "Down-converter, decimate by 2" on
+> [the benchmarks page](../benchmarks.md).
 
 Block = 65536 samples × 200 iterations, M=3 N=19, Release build, x86-64.
 

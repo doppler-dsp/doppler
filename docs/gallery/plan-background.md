@@ -4,6 +4,11 @@ description: "background=True folds a static emitter population into a single pr
 
 # One Cache Slot for a Whole Background Field
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/plan-background/">Read it on the documentation site</a>.
+</p>
+
 ![Cache footprint vs population, and one gain moving the whole field](../assets/plan_background_demo.png)
 
 [`Plan`](../guide/wfmgen/scenes.md#prepare-once-sweep-many-plan) is fast because it caches every source of a scene

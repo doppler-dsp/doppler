@@ -4,6 +4,11 @@ description: "non-data-aided carrier recovery."
 
 # NDA Carrier Loop — Theory Validation
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/carrier-nda/">Read it on the documentation site</a>.
+</p>
+
 ![NDA carrier loop theory validation](../assets/mpsk_nda_theory_demo.png)
 
 [`track.CarrierNda`][doppler.track.CarrierNda] is the **non-data-aided** (NDA)

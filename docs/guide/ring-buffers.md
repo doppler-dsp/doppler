@@ -4,6 +4,11 @@ description: "Hand IQ blocks between a producer and a consumer: the threaded and
 
 # Ring Buffers
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/ring-buffers/">Read it on the documentation site</a>.
+</p>
+
 [`F32Buffer`][doppler.buffer.F32Buffer], [`F64Buffer`][doppler.buffer.F64Buffer] and
 [`I16Buffer`][doppler.buffer.I16Buffer] are lock-free single-producer,
 single-consumer rings. Their storage is mapped twice, so a read is always

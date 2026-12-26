@@ -4,6 +4,11 @@ description: "every MpskReceiver probe captured and stored from one ring."
 
 # Capturing All Receiver Telemetry
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/mpsk-telemetry-capture/">Read it on the documentation site</a>.
+</p>
+
 ![Every BpskReceiver probe captured from one ring](../assets/mpsk_telemetry_capture_demo.png)
 
 ## What you're seeing

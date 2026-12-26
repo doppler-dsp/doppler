@@ -4,6 +4,11 @@ description: "decision-directed carrier recovery."
 
 # M-PSK Carrier Loop — Theory Validation
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/carrier-mpsk/">Read it on the documentation site</a>.
+</p>
+
 ![M-PSK carrier loop theory validation](../assets/mpsk_carrier_theory_demo.png)
 
 A theoretical-correctness check on [`track.CarrierMpsk`][doppler.track.CarrierMpsk],

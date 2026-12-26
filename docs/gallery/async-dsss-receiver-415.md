@@ -4,6 +4,11 @@ description: "one packaged receiver on the CCSDS 415.1-B-1 forward link at both 
 
 # AsyncDsssReceiver: the CCSDS 415.1-B-1 forward link
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/async-dsss-receiver-415/">Read it on the documentation site</a>.
+</p>
+
 ![The constellation after symbol lock, the live carrier through a Doppler ramp, the time to symbol lock for every draw at both carriers, and the symbol lock with the span spent searching](../assets/async_dsss_receiver_415_demo.png)
 
 One [`dsss.AsyncDsssReceiver`][doppler.dsss.AsyncDsssReceiver] demodulates the

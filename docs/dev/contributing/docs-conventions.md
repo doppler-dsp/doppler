@@ -148,6 +148,28 @@ description: "One line on what the page is for."
 There is no index bullet and no nav entry to add. A new top-level section is
 the one edit to `docs/.nav.yml`.
 
+## A page is read on GitHub too
+
+Two things have one form each, and `make lint-github-view` refuses the rest:
+
+**A callout** is written the way GitHub writes it. The kinds are `NOTE`,
+`TIP`, `IMPORTANT`, `WARNING` and `CAUTION`; a title is a bold first line:
+
+```markdown
+> [!WARNING]
+> **The filter keeps its state between calls.**
+>
+> Call `reset()` before an unrelated block. Lists, tables and fenced code
+> work here, each line behind `> `.
+```
+
+`!!! note` and `??? note` are refused: GitHub shows them as text.
+
+**An include** (`--8<-- "path:section"`) is not filled in on GitHub, so a page
+that has one opens with a line that links to the page on the site. Do not
+write it: `make format` does, and the site hides it. Keep an include out of a
+callout, where the site does not fill it in either.
+
 ## Linking to a section
 
 A section reference in a page's prose is a link, to this page or another:
@@ -199,9 +221,8 @@ From outside the docs, an entry's URL is
 ## README sync (`gen_readme.py`)
 
 `docs/index.md` and `README.md` deliberately show the identical landing
-content, but the two pages render on different engines —
-mkdocs-material admonitions (`!!! tip`) on the docs site, GitHub's native
-alert syntax (`> [!TIP]`) on GitHub — so they can never be byte-identical.
+content, but a relative link in one is relative to `docs/` and in the other
+to the repo root, so they can never be byte-identical.
 Keeping them in sync by hand rotted repeatedly (a live tagline edit, a
 missing `git clone` step, a stale quickstart link — and later a
 Performance/Licensing drift in exactly the sections a first,
@@ -209,8 +230,7 @@ quickstart-only version of the generator didn't cover), so
 `docs/index.md` is the single source of truth: `gen_readme.py` extracts
 everything after its `<!-- readme-sync:source-start -->` marker (tagline,
 navigation, Why, Performance, Quick start, Build, Docs, Licensing —
-through end of file), rewrites admonitions into GitHub's alert syntax,
-rewrites relative doc links to their `docs/`-prefixed form (`README.md`
+through end of file), rewrites relative doc links to their `docs/`-prefixed form (`README.md`
 lives at the repo root, one level shallower than `docs/index.md`), and
 writes the result into `README.md` between
 `<!-- readme-sync:start -->` … `<!-- readme-sync:end -->` markers. Only the wordmark + badge header

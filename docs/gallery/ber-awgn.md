@@ -4,6 +4,11 @@ description: "BerMeter on AWGN: detected alignment, inverse binomial sampling, a
 
 # Measuring an Error Rate, Defensibly
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/ber-awgn/">Read it on the documentation site</a>.
+</p>
+
 ![M-PSK symbol error rate in AWGN, measured with BerMeter](../assets/ber_awgn_demo.png)
 
 An error rate is a measurement, and like any measurement it can be

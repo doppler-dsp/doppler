@@ -4,6 +4,11 @@ description: "Every docs code snippet is discovered and tested, no opt-in list"
 
 # Doc examples — every snippet is tested
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/dev/contributing/doc-examples/">Read it on the documentation site</a>.
+</p>
+
 Every Python, C, **and shell** code example in the docs is checked in CI.
 This is not a convention you have to remember — it is **enforced by
 discovery**: a gate scans every page under `docs/` and runs its fences, so a

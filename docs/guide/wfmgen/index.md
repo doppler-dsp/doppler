@@ -10,13 +10,14 @@ doppler ships a C-first **waveform generator**: one declarative synth engine
 
 ![wfmgen engine](../../assets/wfmgen_demo.png)
 
-!!! tip "The 30-second version"
-
-    ```sh
-    wfmgen --type qpsk --snr 12 --count 100000 -o capture.cf32   # 100k QPSK samples @ 12 dB Es/No
-    wfmgen --type tone --freq 0.1 --count 4096                   # a 0.1·Fs tone → stdout (cf32)
-    wfmgen --type pn --pn-length 9 --file-type csv -o pn.csv      # length-9 MLS as text
-    ```
+> [!TIP]
+> **The 30-second version.**
+>
+> ```sh
+> wfmgen --type qpsk --snr 12 --count 100000 -o capture.cf32   # 100k QPSK samples @ 12 dB Es/No
+> wfmgen --type tone --freq 0.1 --count 4096                   # a 0.1·Fs tone → stdout (cf32)
+> wfmgen --type pn --pn-length 9 --file-type csv -o pn.csv      # length-9 MLS as text
+> ```
 
 This guide is five pages:
 

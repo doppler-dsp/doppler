@@ -4,19 +4,20 @@ description: "the spine for the tool: modulations, impairments and output stream
 
 # wfmgen — the waveform generator
 
-!!! note "Certified per object, not per scene"
-
-    Every part of this is built, and most of it is gated. Each `wfm`
-    object — Gold, PN, `Synth`, the composer, `Frame`, `Plan`, `Reader` and
-    `Writer` — and `wfmgen` itself has a report in the
-    [Validation Log](../dev/contributing/validation-log.md); the data
-    source and `dp_hash64` do not yet
-    ([#1777](https://github.com/doppler-dsp/doppler/issues/1777)). What no
-    report states is the envelope of a whole **scene**: the bounds a caller
-    may rely on and that a change may not silently break — what
-    [Object Validation](../dev/contributing/validation.md) calls a certified
-    envelope. That is the gap this page exists to make visible, and
-    [Unknowns](#unknowns) is the list.
+> [!NOTE]
+> **Certified per object, not per scene.**
+>
+> Every part of this is built, and most of it is gated. Each `wfm`
+> object — Gold, PN, `Synth`, the composer, `Frame`, `Plan`, `Reader` and
+> `Writer` — and `wfmgen` itself has a report in the
+> [Validation Log](../dev/contributing/validation-log.md); the data
+> source and `dp_hash64` do not yet
+> ([#1777](https://github.com/doppler-dsp/doppler/issues/1777)). What no
+> report states is the envelope of a whole **scene**: the bounds a caller
+> may rely on and that a change may not silently break — what
+> [Object Validation](../dev/contributing/validation.md) calls a certified
+> envelope. That is the gap this page exists to make visible, and
+> [Unknowns](#unknowns) is the list.
 
 A fast, full-featured waveform generator — modulations, impairments and
 output streams — reached through four APIs over one engine: C at the core,

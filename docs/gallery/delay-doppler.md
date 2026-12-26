@@ -4,6 +4,11 @@ description: "a delay-Doppler map, a coarse carrier bank and the refine that rec
 
 # Delay-Doppler Search
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/delay-doppler/">Read it on the documentation site</a>.
+</p>
+
 ![A bank search: the map, the coarse straddle and the refine](../assets/delay_doppler_bank_demo.png)
 
 ## What you're seeing

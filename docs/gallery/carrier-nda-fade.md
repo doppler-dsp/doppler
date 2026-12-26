@@ -4,6 +4,11 @@ description: "A carrier loop that needs no data, at second and third order, thro
 
 # A Carrier Lost and Found
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/carrier-nda-fade/">Read it on the documentation site</a>.
+</p>
+
 ![Both orders of CarrierNda through a dropout](../assets/carrier_nda_fade_demo.png)
 
 A BPSK carrier drifts at 100 Hz/s and is gone for half a second. Two

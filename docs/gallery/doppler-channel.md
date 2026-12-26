@@ -4,6 +4,11 @@ description: "clock Doppler as an impairment: one ppm dilates the whole time bas
 
 # Doppler Channel — Clock Doppler as a Propagation Impairment
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/doppler-channel/">Read it on the documentation site</a>.
+</p>
+
 ![DopplerChannel: carrier offset linear in ppm, code slip accumulating at 61.4 chips/s, and a Doppler ramp integrating to 500 Hz/s](../assets/doppler_channel_demo.png)
 
 A Doppler shift is not a frequency offset. Relative motion rescales the
@@ -54,14 +59,15 @@ The carrier is then `exp(j·2π·fc·excess(t))`, where `excess(t) = ∫d dt` is
 same dilation integral the resampler ratio came from — one number, so the code
 rate and the carrier can never drift apart.
 
-!!! note "`carrier_hz` is load-bearing here, not metadata"
-
-    Everywhere else in this codebase `--fc` is a SigMF annotation that never
-    touches a sample. In `DopplerChannel` it is DSP input, and unavoidably so:
-    Doppler is dimensionless ppm, and `fc` is the only thing that converts it
-    into Hz. Setting it to `0` still dilates the clocks correctly but leaves the
-    carrier stationary — permitted, because it is occasionally useful for
-    isolating a code loop under test, but not what a real channel does.
+> [!NOTE]
+> **`carrier_hz` is load-bearing here, not metadata.**
+>
+> Everywhere else in this codebase `--fc` is a SigMF annotation that never
+> touches a sample. In `DopplerChannel` it is DSP input, and unavoidably so:
+> Doppler is dimensionless ppm, and `fc` is the only thing that converts it
+> into Hz. Setting it to `0` still dilates the clocks correctly but leaves the
+> carrier stationary — permitted, because it is occasionally useful for
+> isolating a code loop under test, but not what a real channel does.
 
 What is deliberately **not** plotted: under a Doppler rate the code slips
 quadratically, `Rc·½·ḋ·t²`. At the spec's 0.2 ppm/s that is 0.08 chips over the

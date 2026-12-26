@@ -70,12 +70,13 @@ compile against the right version.
 | `make just-build` | PEP 517 hook: `pyext` + copy `src/doppler/` to output | Wheel backend only   |
 | `make blazing`    | Clean + Release + `-march=native`                     | Local perf profiling |
 
-!!! warning "Never package a native build"
-
-    `make blazing` produces an AVX-512-capable binary tuned to the build host.
-    The release pipeline gates on an `objdump` scan that rejects any wheel
-    containing non-dispatched wide-SIMD instructions. Portability default is
-    `x86-64-v2` (SSE4.2), matching what every released wheel ships.
+> [!WARNING]
+> **Never package a native build.**
+>
+> `make blazing` produces an AVX-512-capable binary tuned to the build host.
+> The release pipeline gates on an `objdump` scan that rejects any wheel
+> containing non-dispatched wide-SIMD instructions. Portability default is
+> `x86-64-v2` (SSE4.2), matching what every released wheel ships.
 
 ### Build artifacts
 
@@ -324,11 +325,12 @@ git tag -d vX.Y.Z                   # delete local tag
 make tag-release VERSION=X.Y.Z      # re-tag and push
 ```
 
-!!! danger "Do not re-tag after publish"
-
-    Once `publish-python` has uploaded to PyPI, the version is immutable.
-    A re-tag would re-run `github-release` but not PyPI (which would
-    reject a duplicate). Publish a patch release instead.
+> [!CAUTION]
+> **Do not re-tag after publish.**
+>
+> Once `publish-python` has uploaded to PyPI, the version is immutable.
+> A re-tag would re-run `github-release` but not PyPI (which would
+> reject a duplicate). Publish a patch release instead.
 
 ______________________________________________________________________
 

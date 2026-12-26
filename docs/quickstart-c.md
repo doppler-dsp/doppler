@@ -1,5 +1,10 @@
 # C Quick Start
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/quickstart-c/">Read it on the documentation site</a>.
+</p>
+
 Get the library, build a small program against it three ways, and run it.
 The commands below are the tested ones — copy them as they are.
 
@@ -9,16 +14,17 @@ No toolchain needed — [`jrx`](install/c.md#get-jrx) `get-doppler` grabs
 the pre-built release tarball (headers + `libdoppler.a`/`.so` + the optional
 stream component):
 
-!!! tip "Don't have `jrx` yet?"
-
-    Install it once, then run the command below:
-
-    ```sh
-    . <(curl -sSL https://just-buildit.github.io/get-jb.sh)
-    ```
-
-    It lands in `$HOME/.local/bin` and the leading `.` puts that on `PATH`
-    for this shell. Details: [Get `jrx`](install/c.md#get-jrx).
+> [!TIP]
+> **Don't have `jrx` yet?**
+>
+> Install it once, then run the command below:
+>
+> ```sh
+> . <(curl -sSL https://just-buildit.github.io/get-jb.sh)
+> ```
+>
+> It lands in `$HOME/.local/bin` and the leading `.` puts that on `PATH`
+> for this shell. Details: [Get `jrx`](install/c.md#get-jrx).
 
 ```sh
 jrx get-doppler                          # extracts to $HOME/.local/doppler

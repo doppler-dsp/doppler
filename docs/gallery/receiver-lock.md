@@ -4,6 +4,11 @@ description: "Dll -> Costas -> SymbolSync cold-started with no code, carrier, or
 
 # Full-Chain Lock-Up
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/receiver-lock/">Read it on the documentation site</a>.
+</p>
+
 ![Three loops' lock decisions on one shared timeline](../assets/receiver_lock_demo.png)
 
 A real closed-loop async DSSS receiver — `Dll(segments=K) -> Costas -> SymbolSync` — cold-started with **no** code, carrier, or timing

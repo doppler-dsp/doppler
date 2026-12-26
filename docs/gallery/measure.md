@@ -4,6 +4,11 @@ description: "SNR / SINAD / THD / SFDR / ENOB from ToneMeasure."
 
 # Measurement Suite — ADC characterisation
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/measure/">Read it on the documentation site</a>.
+</p>
+
 ![measure demo](../assets/measure_demo.png)
 
 ## What you're seeing

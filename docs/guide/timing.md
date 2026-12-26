@@ -62,14 +62,15 @@ not added to the last one. This is what `dp_sample_clock_pace` does
 loop elsewhere). The long-run rate is **exactly `fs`**; the only residual error
 is per-block jitter bounded by the OS scheduler, and it averages to zero.
 
-!!! note "Average-rate, not sample-accurate"
-
-    Software on a non-realtime OS gives a **drift-free average rate** with
-    bounded jitter — never true sample-clock fidelity. A real sample clock is a
-    hardware oscillator clocking a DAC out of a FIFO; software's only job there
-    is to keep the FIFO fed. So "mimic a sample clock" in software means: emit
-    at the correct average rate **and** carry exact timestamps so the consumer
-    can reconstruct the intended clock.
+> [!NOTE]
+> **Average-rate, not sample-accurate.**
+>
+> Software on a non-realtime OS gives a **drift-free average rate** with
+> bounded jitter — never true sample-clock fidelity. A real sample clock is a
+> hardware oscillator clocking a DAC out of a FIFO; software's only job there
+> is to keep the FIFO fed. So "mimic a sample clock" in software means: emit
+> at the correct average rate **and** carry exact timestamps so the consumer
+> can reconstruct the intended clock.
 
 ______________________________________________________________________
 
@@ -174,12 +175,13 @@ a block happens to be transmitted. Use it for reproducible capture metadata:
 SigMF `core:datetime`, per-record timestamps, aligning a generated capture to a
 reference epoch.
 
-!!! info "The NATS wire header is already timestamped"
-
-    `StreamSink.send` stamps each block's wire header with `CLOCK_REALTIME` at the
-    moment of send (jittery, but truthful for "when it left"). `SampleClock`'s
-    stamp is the complementary *ideal* timeline — pace for flow control,
-    timestamp for the clean schedule.
+> [!NOTE]
+> **The NATS wire header is already timestamped.**
+>
+> `StreamSink.send` stamps each block's wire header with `CLOCK_REALTIME` at the
+> moment of send (jittery, but truthful for "when it left"). `SampleClock`'s
+> stamp is the complementary *ideal* timeline — pace for flow control,
+> timestamp for the clean schedule.
 
 ______________________________________________________________________
 

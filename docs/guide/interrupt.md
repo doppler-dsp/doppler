@@ -4,6 +4,11 @@ description: "Stop a blocking run with Ctrl+C: the process-wide interrupt flag, 
 
 # Stopping a Run
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/interrupt/">Read it on the documentation site</a>.
+</p>
+
 The one flag every blocking wait in doppler consults lives in
 [`doppler.interrupt`][doppler.interrupt], with the scoped guard that arms
 it.

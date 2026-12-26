@@ -4,6 +4,11 @@ description: "Dll(segments) despreading a Doppler-dilated code on an asynchronou
 
 # Streaming Async Despreader
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/async-despread/">Read it on the documentation site</a>.
+</p>
+
 ![Code lock statistic and loop filter output, unaided and aided, at this link's Doppler and at an inflated one, and the despread output](../assets/async_despread_demo.png)
 
 A [`track.Dll`][doppler.track.Dll] with `segments > 1` is the despreader of

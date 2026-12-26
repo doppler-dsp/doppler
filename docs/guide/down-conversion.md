@@ -253,10 +253,11 @@ y = ddcr.execute(x, out)    # CF32 view out[:n_out], len(y) = 4096 * 0.25 = 1024
 Supplying the output buffer makes allocation strategy and buffer reuse
 entirely explicit — ideal for streaming and sharded-worker designs.
 
-!!! warning "Match the buffer's dtype"
-
-    An `out=` buffer of the wrong dtype is refused with `TypeError` rather
-    than cast into a temporary. Always allocate `complex64`.
+> [!WARNING]
+> **Match the buffer's dtype.**
+>
+> An `out=` buffer of the wrong dtype is refused with `TypeError` rather
+> than cast into a temporary. Always allocate `complex64`.
 
 ### Buffer sizing
 

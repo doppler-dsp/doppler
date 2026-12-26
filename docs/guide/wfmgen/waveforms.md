@@ -1,5 +1,10 @@
 # Waveforms — what you can generate
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/wfmgen/waveforms/">Read it on the documentation site</a>.
+</p>
+
 Every `--type` the engine offers, the knobs that shape it, how loud it
 comes out, and the three things you can wrap around it: a frame, a
 channel code, and a moving clock.
@@ -606,20 +611,22 @@ BPSK/PN, 2 for QPSK). (`--type noise` always generates AWGN.) Likewise
 **`--freq 0` skips the LO** — the carrier is a constant 1 — so a clean baseband
 waveform is pure signal generation.
 
-!!! note "`dsss`: the symbol is the outer *data* symbol"
+> [!NOTE]
+> **`dsss`: the symbol is the outer *data* symbol.**
+>
+> For `type="dsss"` the Es/N0 reference is the outer data symbol
+> (`len(data_code)` chips × `sps` samples) — what a despreader's
+> data-aided estimator measures — not the chip a hand-spread `bits`
+> pattern would get. Full semantics: [DSSS bursts](waveforms.md#dsss-bursts).
 
-    For `type="dsss"` the Es/N0 reference is the outer data symbol
-    (`len(data_code)` chips × `sps` samples) — what a despreader's
-    data-aided estimator measures — not the chip a hand-spread `bits`
-    pattern would get. Full semantics: [DSSS bursts](waveforms.md#dsss-bursts).
-
-!!! example "Same QPSK at three references"
-
-    ```sh
-    wfmgen --type qpsk --snr 10 --snr-mode esno     # 10 dB Es/No (the auto default)
-    wfmgen --type qpsk --snr 7  --snr-mode ebno     # 7 dB Eb/No  (= 10 dB Es/No)
-    wfmgen --type qpsk --snr 1  --snr-mode fs        # 1 dB over fs (per-sample)
-    ```
+> [!NOTE]
+> **Same QPSK at three references.**
+>
+> ```sh
+> wfmgen --type qpsk --snr 10 --snr-mode esno     # 10 dB Es/No (the auto default)
+> wfmgen --type qpsk --snr 7  --snr-mode ebno     # 7 dB Eb/No  (= 10 dB Es/No)
+> wfmgen --type qpsk --snr 1  --snr-mode fs        # 1 dB over fs (per-sample)
+> ```
 
 ______________________________________________________________________
 
@@ -1204,18 +1211,19 @@ decodes against a receiver of your own construction and syncs to nothing.
 The file is exactly what a scene's `"frame"` key holds, and `--record`
 writes it there, so `--from-file` rebuilds a coded capture byte for byte.
 
-!!! warning "This is **block** interleaving, not I/Q interleaving"
-
-    Everywhere else in these guides, *interleaved* describes the **sample**
-    layout on disk — `raw` files store I, Q, I, Q, … and `--symbols-file`
-    reads that layout back. That is a memory format and has nothing to do
-    with this section.
-
-    An `interleave` stage is a **block interleaver over bits**: it permutes
-    the frame's data group before transmission so that a burst of channel
-    errors arrives spread across the outer code's codewords instead of
-    destroying one of them. It changes *where* errors land and never
-    touches the sample layout. The two meanings share a word and no code.
+> [!WARNING]
+> **This is **block** interleaving, not I/Q interleaving.**
+>
+> Everywhere else in these guides, *interleaved* describes the **sample**
+> layout on disk — `raw` files store I, Q, I, Q, … and `--symbols-file`
+> reads that layout back. That is a memory format and has nothing to do
+> with this section.
+>
+> An `interleave` stage is a **block interleaver over bits**: it permutes
+> the frame's data group before transmission so that a burst of channel
+> errors arrives spread across the outer code's codewords instead of
+> destroying one of them. It changes *where* errors land and never
+> touches the sample layout. The two meanings share a word and no code.
 
 ______________________________________________________________________
 
@@ -1384,26 +1392,27 @@ EOF
 byte-identical
 ```
 
-!!! warning "A derived field must name its producer: `derived_by`"
-
-    A field with a declared length and no bits — a CRC trailer, a block of
-    check symbols — is **derived**, and in JSON it must say which stage
-    produces it: `derived_by` is the stage's index **plus one**, so `1` means
-    stage 0. The `+1` is what makes a zero mean "the caller supplies this
-    field" rather than "the output of stage 0".
-
-    Omit it and the scene is **refused**, naming what is missing — the
-    geometry is decided in one place, so the CLI, the C API and Python all
-    say the same thing:
-
-    ```text
-    error: this frame description does not lay out: a field that declares a
-    length but supplies no bits is DERIVED and must name the stage that
-    fills it (`derived_by` = the stage's index plus one), …
-    ```
-
-    The C builder cannot make this mistake: `dp_wfm_frame_add_stage()` takes
-    the cover by name and wires the producer itself.
+> [!WARNING]
+> **A derived field must name its producer: `derived_by`.**
+>
+> A field with a declared length and no bits — a CRC trailer, a block of
+> check symbols — is **derived**, and in JSON it must say which stage
+> produces it: `derived_by` is the stage's index **plus one**, so `1` means
+> stage 0. The `+1` is what makes a zero mean "the caller supplies this
+> field" rather than "the output of stage 0".
+>
+> Omit it and the scene is **refused**, naming what is missing — the
+> geometry is decided in one place, so the CLI, the C API and Python all
+> say the same thing:
+>
+> ```text
+> error: this frame description does not lay out: a field that declares a
+> length but supplies no bits is DERIVED and must name the stage that
+> fills it (`derived_by` = the stage's index plus one), …
+> ```
+>
+> The C builder cannot make this mistake: `dp_wfm_frame_add_stage()` takes
+> the cover by name and wires the producer itself.
 
 **From C**, `dp_wfm_source_t.frame` takes a `dp_wfm_frame_desc_t *`, built by name
 with `dp_wfm_frame_add_field()` / `dp_wfm_frame_add_derived()` /
@@ -1545,14 +1554,15 @@ wfmgen --type bpsk --fs 1e6 --sps 8 --count 20000 \
 ls -l accel.cf32
 ```
 
-!!! note "The rate is per second of *stream*, not per second of on-time"
-
-    The channel keeps running through a segment's gaps, on the noise floor
-    the gap already carries. An emitter does not stop moving because its
-    burst ended, so a two-burst scene with a 10 ms gap resumes 10 ms further
-    along the pass — not where it left off. Skip the gaps and
-    `doppler_rate` would quietly mean "ppm per second of transmission",
-    which is not a geometry anything flies.
+> [!NOTE]
+> **The rate is per second of *stream*, not per second of on-time.**
+>
+> The channel keeps running through a segment's gaps, on the noise floor
+> the gap already carries. An emitter does not stop moving because its
+> burst ended, so a two-burst scene with a 10 ms gap resumes 10 ms further
+> along the pass — not where it left off. Skip the gaps and
+> `doppler_rate` would quietly mean "ppm per second of transmission",
+> which is not a geometry anything flies.
 
 ______________________________________________________________________
 

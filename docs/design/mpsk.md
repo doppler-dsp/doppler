@@ -427,16 +427,17 @@ rates. An irrational ratio — a free-running ADC clock against the symbol clock
 — is no harder than an integer one, because the terminal accumulator is a
 double and the loop only has to steer the strobe.
 
-!!! warning "This was a compatibility break, deliberately taken"
-
-    **Outputs are not bit-identical to releases before the rebuild.** The
-    matched filter became a polyphase bank instead of a dense FIR and the
-    interpolator became a bank arm instead of a Farrow, so recovered symbols
-    move at the float level. Detection performance is unchanged — the fused
-    matched filter measures on the Es/N0 bound — but exact-output pins are not.
-
-    **`bn_carrier` also changed units**, to the symbol rate. §7 changes them
-    again, to Hz, which is the last time they move.
+> [!WARNING]
+> **This was a compatibility break, deliberately taken.**
+>
+> **Outputs are not bit-identical to releases before the rebuild.** The
+> matched filter became a polyphase bank instead of a dense FIR and the
+> interpolator became a bank arm instead of a Farrow, so recovered symbols
+> move at the float level. Detection performance is unchanged — the fused
+> matched filter measures on the Es/N0 bound — but exact-output pins are not.
+>
+> **`bn_carrier` also changed units**, to the symbol rate. §7 changes them
+> again, to Hz, which is the last time they move.
 
 ______________________________________________________________________
 
@@ -543,15 +544,16 @@ Since the rebuild this holds **structurally rather than by convention**: the
 LO is the first stage of the front end, so predetection de-rotation is where
 the signal path puts it, not something the receiver has to remember to do.
 
-!!! danger "The sign convention differs between the two sides"
-
-    The DDC mixes `x · dp_lo_step_ctrl(...)` while `dp_carrier_nda_disc` consumes
-    `x · conj(...)`. The loop therefore **negates** the filtered error before
-    it reaches `freq_ctrl`. Get this wrong and the failure does not look like a
-    sign error: timing, rate and symbol count all stay perfect, and the lock
-    metric sits at a steady *negative* value (−0.48 for QPSK where +0.62 is a
-    real lock) with every symbol parked on a decision boundary. Read the lock
-    metric's **sign**, not just its magnitude.
+> [!CAUTION]
+> **The sign convention differs between the two sides.**
+>
+> The DDC mixes `x · dp_lo_step_ctrl(...)` while `dp_carrier_nda_disc` consumes
+> `x · conj(...)`. The loop therefore **negates** the filtered error before
+> it reaches `freq_ctrl`. Get this wrong and the failure does not look like a
+> sign error: timing, rate and symbol count all stay perfect, and the lock
+> metric sits at a steady *negative* value (−0.48 for QPSK where +0.62 is a
+> real lock) with every symbol parked on a decision boundary. Read the lock
+> metric's **sign**, not just its magnitude.
 
 ### 3.2 The NDA discriminator + lock signal (canonical definition)
 
@@ -580,37 +582,38 @@ the front-end cascade — serves the *signal path* instead of a detector. Two
 level loops in series, each correcting the other's excursions, is what one per
 detector gets you.
 
-!!! note "The classic objection, and where it actually applies"
-
-    A per-sample magnitude normalization is Yuen's "polarity-type" hard
-    limiter, and the textbook result is that it costs 2.5–4 dB of extra
-    squaring loss over the linear-arm form. That result is real, and it is
-    **below this receiver's operating point**. Measured directly on the two
-    detectors fed identical unit-average-power samples — loop SNR
-    (`slope² / var(e)` at lock, 4×10⁵ samples per point), normalized minus raw:
-
-    | Es/N0 |   M=2 |       M=4 |       M=8 |
-    | ----: | ----: | --------: | --------: |
-    |  0 dB | −0.63 |     −2.08 |     −2.17 |
-    |  3 dB | −0.37 |     +0.16 |     −4.70 |
-    |  6 dB | −0.04 | **+1.35** |     +0.88 |
-    | 10 dB | +0.04 | **+1.22** | **+3.47** |
-    | 15 dB | −0.00 |     +0.51 | **+2.52** |
-    | 20 dB | −0.00 |     +0.16 |     +1.03 |
-
-    The penalty exists, at 0–3 dB Es/N0 — where 8PSK's loop SNR is −20 dB and
-    the link cannot be closed regardless. From ~6 dB up, which includes every
-    SER=1e-3 anchor, normalizing is equal or **better**, and the advantage
-    grows with `M`. The reason is the same one that used to justify a 10 dB
-    square clip on the AGC output: constructive-ISI peaks dominate the `|z|^M`
-    weighting, and the clip bounded them approximately. Normalizing removes
-    them exactly, and the clip goes with the AGC that carried it.
-
-    Input scaling is not a precondition of this detector at all. The front-end
-    AGC still levels the signal path — which both loops run on — because the
-    **timing** detector needs unit symbol amplitude for its construct-time
-    slope to mean what it says. This detector is indifferent to the level, not
-    to the AGC.
+> [!NOTE]
+> **The classic objection, and where it actually applies.**
+>
+> A per-sample magnitude normalization is Yuen's "polarity-type" hard
+> limiter, and the textbook result is that it costs 2.5–4 dB of extra
+> squaring loss over the linear-arm form. That result is real, and it is
+> **below this receiver's operating point**. Measured directly on the two
+> detectors fed identical unit-average-power samples — loop SNR
+> (`slope² / var(e)` at lock, 4×10⁵ samples per point), normalized minus raw:
+>
+> | Es/N0 |   M=2 |       M=4 |       M=8 |
+> | ----: | ----: | --------: | --------: |
+> |  0 dB | −0.63 |     −2.08 |     −2.17 |
+> |  3 dB | −0.37 |     +0.16 |     −4.70 |
+> |  6 dB | −0.04 | **+1.35** |     +0.88 |
+> | 10 dB | +0.04 | **+1.22** | **+3.47** |
+> | 15 dB | −0.00 |     +0.51 | **+2.52** |
+> | 20 dB | −0.00 |     +0.16 |     +1.03 |
+>
+> The penalty exists, at 0–3 dB Es/N0 — where 8PSK's loop SNR is −20 dB and
+> the link cannot be closed regardless. From ~6 dB up, which includes every
+> SER=1e-3 anchor, normalizing is equal or **better**, and the advantage
+> grows with `M`. The reason is the same one that used to justify a 10 dB
+> square clip on the AGC output: constructive-ISI peaks dominate the `|z|^M`
+> weighting, and the clip bounded them approximately. Normalizing removes
+> them exactly, and the clip goes with the AGC that carried it.
+>
+> Input scaling is not a precondition of this detector at all. The front-end
+> AGC still levels the signal path — which both loops run on — because the
+> **timing** detector needs unit symbol amplitude for its construct-time
+> slope to mean what it says. This detector is indifferent to the level, not
+> to the AGC.
 
 ```python
 # osr = sample_rate // symbol_rate   # input oversampling, typ. 4
@@ -707,26 +710,27 @@ undone to get there. Because the carried imaginary term is `qe = ½·Im(z⁴)`,
 the 8th-power real part is `Re(z⁸) = Re(z⁴)² − Im(z⁴)² = ql² − (2·qe)²`, so
 the lock expression needs the **factor of 4** written out explicitly.
 
-!!! bug "This was wrong until 2026-07-27, and the reasoning that kept it wrong"
-
-    The lock signal read `ql² − qe²` — i.e. `Re(z⁴)² − ¼·Im(z⁴)²` — and this
-    section argued the shortfall was an acceptable trade: *"the two coincide at
-    lock, so it remains a faithful monotone lock detector; making it exact
-    would require doubling the carried imaginary term, which would break the
-    constant-gain property."*
-
-    The premise is false. Making it exact requires multiplying by 4 **inside
-    the lock expression**, which does not touch the carried term and so cannot
-    affect the phase-detector gain at all. There was never a trade to make.
-
-    And "coincides at lock" was the wrong test. Both forms are exactly +1.0000
-    at `φ = 0`, so every locked measurement agreed and the error was invisible
-    where anyone looked. It differed everywhere *else* — including on noise,
-    where `Re(z⁸)` is zero-mean but `Re(z⁴)² − ¼·Im(z⁴)²` is not, leaving a
-    positive residual of `¾·E[Im(z⁴)²]`. Measured on unit-power complex
-    Gaussian noise: mean **+8.94** instead of **−0.11**. A lock detector is
-    thresholded against its noise-only distribution, so the one region the form
-    was wrong in was the only region that sets its false-alarm rate.
+> [!CAUTION]
+> **This was wrong until 2026-07-27, and the reasoning that kept it wrong.**
+>
+> The lock signal read `ql² − qe²` — i.e. `Re(z⁴)² − ¼·Im(z⁴)²` — and this
+> section argued the shortfall was an acceptable trade: *"the two coincide at
+> lock, so it remains a faithful monotone lock detector; making it exact
+> would require doubling the carried imaginary term, which would break the
+> constant-gain property."*
+>
+> The premise is false. Making it exact requires multiplying by 4 **inside
+> the lock expression**, which does not touch the carried term and so cannot
+> affect the phase-detector gain at all. There was never a trade to make.
+>
+> And "coincides at lock" was the wrong test. Both forms are exactly +1.0000
+> at `φ = 0`, so every locked measurement agreed and the error was invisible
+> where anyone looked. It differed everywhere *else* — including on noise,
+> where `Re(z⁸)` is zero-mean but `Re(z⁴)² − ¼·Im(z⁴)²` is not, leaving a
+> positive residual of `¾·E[Im(z⁴)²]`. Measured on unit-power complex
+> Gaussian noise: mean **+8.94** instead of **−0.11**. A lock detector is
+> thresholded against its noise-only distribution, so the one region the form
+> was wrong in was the only region that sets its false-alarm rate.
 
 **Gain collapse on a pulse-shaped input — the loop still locks.** The raw
 M-th-power coherent gain is `Σ_k g_k^M` over the pulse taps `g`. For a
@@ -782,24 +786,25 @@ on the structural argument that a tap ahead of the matched filter needs no
 timing — and withdrawn on measurement, because that argument was never tested
 on this flavor's own waveform (doppler#790).
 
-!!! warning "The measurement that ranks taps is not the obvious one"
-
-    Ranking taps by reading `norm_freq` back at the design centre **cannot
-    rank them, and ranks them confidently anyway.** At zero offset the correct
-    answer *is* zero, so a carrier loop that never steers reports a perfect
-    error — and reports it more perfectly than a loop that works: a real loop
-    shows its own jitter (~1e-2 Hz), a dead loop shows the double-precision
-    zero it was initialised with (~1e-9 Hz). Ranked on that number the deadest
-    loop wins by six orders of magnitude and the ranking is exactly inverted.
-
-    That is not hypothetical. It is how this tap's headline number was
-    originally produced, and the inversion survived into a commit message
-    (`strobe 2.3e-03 Hz` vs `mf_in 1.9e-09 Hz`) because those two numbers are
-    genuinely what those two loops print at 0 Hz offset. The sound measurement
-    is **how much of a KNOWN offset each tap actually removes**, which is what
-    the retired `rx_nda_tap.c` harness swept. The lesson outlives the harness:
-    *an estimator's error at the value it is initialised to is not a
-    measurement of the estimator.*
+> [!WARNING]
+> **The measurement that ranks taps is not the obvious one.**
+>
+> Ranking taps by reading `norm_freq` back at the design centre **cannot
+> rank them, and ranks them confidently anyway.** At zero offset the correct
+> answer *is* zero, so a carrier loop that never steers reports a perfect
+> error — and reports it more perfectly than a loop that works: a real loop
+> shows its own jitter (~1e-2 Hz), a dead loop shows the double-precision
+> zero it was initialised with (~1e-9 Hz). Ranked on that number the deadest
+> loop wins by six orders of magnitude and the ranking is exactly inverted.
+>
+> That is not hypothetical. It is how this tap's headline number was
+> originally produced, and the inversion survived into a commit message
+> (`strobe 2.3e-03 Hz` vs `mf_in 1.9e-09 Hz`) because those two numbers are
+> genuinely what those two loops print at 0 Hz offset. The sound measurement
+> is **how much of a KNOWN offset each tap actually removes**, which is what
+> the retired `rx_nda_tap.c` harness swept. The lesson outlives the harness:
+> *an estimator's error at the value it is initialised to is not a
+> measurement of the estimator.*
 
 **What the taps were for still exists, as a derivation rather than a menu.**
 The pull-in range an M-th-power detector can see is `|df| < F/(2M)` at update
@@ -870,20 +875,21 @@ and that is worth recognising as a tuning problem rather than a bug.
 own `(bn, ζ, t)` parameterisation, so the number that goes in this document is
 measured against the shipped filter rather than quoted from a textbook.
 
-!!! note "Measured on the strobe tap, for the record"
-
-    Largest unaided frequency error each tap could still acquire, QPSK at 8
-    samples/symbol, each at its own best `bn_carrier` (`mf_out` was measured
-    before it was removed in #832):
-
-    | tap      | `m_out = 4` | `m_out = 8` |
-    | -------- | ----------- | ----------- |
-    | `strobe` | `0.010·Rs`  | `0.050·Rs`  |
-    | `mf_out` | `0.015·Rs`  | `0.033·Rs`  |
-
-    Both rows move with `m_out`, which is the mechanism showing through: both
-    taps sat on the terminal stage's grid, so what they measure is how wide a
-    loop each tolerates, not a range the tap confers.
+> [!NOTE]
+> **Measured on the strobe tap, for the record.**
+>
+> Largest unaided frequency error each tap could still acquire, QPSK at 8
+> samples/symbol, each at its own best `bn_carrier` (`mf_out` was measured
+> before it was removed in #832):
+>
+> | tap      | `m_out = 4` | `m_out = 8` |
+> | -------- | ----------- | ----------- |
+> | `strobe` | `0.010·Rs`  | `0.050·Rs`  |
+> | `mf_out` | `0.015·Rs`  | `0.033·Rs`  |
+>
+> Both rows move with `m_out`, which is the mechanism showing through: both
+> taps sat on the terminal stage's grid, so what they measure is how wide a
+> loop each tolerates, not a range the tap confers.
 
 ### 3.5 Stable false lock at `Δf = k·F/M`
 
@@ -999,22 +1005,23 @@ The equations already exist; this is composition, not derivation:
 | per-look budget ↔ verify count                    | `det_verify_count(p_look, p_target)`                              |
 | declare latency                                   | `det_verify_delay(p_look, n)`                                     |
 
-!!! warning "`det_threshold()` is the wrong law here, and it will look right"
-
-    It inverts `Pfa = exp(−η²/2)` — the envelope/amplitude-ratio statistic —
-    giving **4.94** at Pfa 5e-6. This statistic is Gaussian after the EMA and
-    wants `Q⁻¹(5e-6) = 4.417`, which is exactly the 4.416 `carrier_nda`
-    already quotes. So the default is computed on the Gaussian tail, and the
-    quantile it needs ships in `detection` as `dp_det_q_inv()`
-    (`detection_core.h`), beside `dp_det_threshold()` and with the same warning
-    against confusing the two.
-
-    **The receiver does not call it yet.** gh-644 derived the threshold and
-    carried `η = 4.4159` as a literal in `DP_MPSK_RX_LOCK_THRESH_DEFAULT`'s
-    comment, with the product pre-multiplied into `0.4999` — so the derivation
-    is written down (here and in that comment) but not computed. Computing it
-    from `dp_det_q_inv()` is the difference between a derived default and a
-    hard-coded one that is merely *described* as derived.
+> [!WARNING]
+> **`det_threshold()` is the wrong law here, and it will look right.**
+>
+> It inverts `Pfa = exp(−η²/2)` — the envelope/amplitude-ratio statistic —
+> giving **4.94** at Pfa 5e-6. This statistic is Gaussian after the EMA and
+> wants `Q⁻¹(5e-6) = 4.417`, which is exactly the 4.416 `carrier_nda`
+> already quotes. So the default is computed on the Gaussian tail, and the
+> quantile it needs ships in `detection` as `dp_det_q_inv()`
+> (`detection_core.h`), beside `dp_det_threshold()` and with the same warning
+> against confusing the two.
+>
+> **The receiver does not call it yet.** gh-644 derived the threshold and
+> carried `η = 4.4159` as a literal in `DP_MPSK_RX_LOCK_THRESH_DEFAULT`'s
+> comment, with the product pre-multiplied into `0.4999` — so the derivation
+> is written down (here and in that comment) but not computed. Computing it
+> from `dp_det_q_inv()` is the difference between a derived default and a
+> hard-coded one that is merely *described* as derived.
 
 **Publish the latency.** `det_verify_delay(pd_look, n_up)` × the look period is
 how long the indicator takes to light up. That number is the difference
@@ -1109,15 +1116,16 @@ FIR** (§1.4) — but the two shapes and their meaning are unchanged:
     transmitter. It stays in normalized units: it is a primitive, not a
     receiver (§7).
 
-!!! tip "Use `m_out >= 4` with `pulse="iandd"`"
-
-    The rectangle is one symbol wide, so at `m_out = 2` its matched filter
-    degenerates to a two-tap sum and the eye barely opens — measured lock
-    statistic **−0.34 at `m_out = 2` against +0.95 at 4** on the same NRZ
-    stream, and acquisition itself fails about half the time (4/8 seeds locked
-    at 14 dB Es/N0, against 8/8 at both 4 and 8). The matched converter reports
-    this itself: `narrow_pulse` is a real property and construction raises a
-    `UserWarning`.
+> [!TIP]
+> **Use `m_out >= 4` with `pulse="iandd"`.**
+>
+> The rectangle is one symbol wide, so at `m_out = 2` its matched filter
+> degenerates to a two-tap sum and the eye barely opens — measured lock
+> statistic **−0.34 at `m_out = 2` against +0.95 at 4** on the same NRZ
+> stream, and acquisition itself fails about half the time (4/8 seeds locked
+> at 14 dB Es/N0, against 8/8 at both 4 and 8). The matched converter reports
+> this itself: `narrow_pulse` is a real property and construction raises a
+> `UserWarning`.
 
 **`m_out = 8` is the default because that is where an I&D matched filter
 reaches the coherent bound.** The rectangle is one symbol wide, so its filter
@@ -1186,31 +1194,32 @@ the slope measured open-loop through a real HB + matched cascade: Gardner
 within 1.3–8.6% across roll-off 0.1…0.9, DTTL within **0.2%**. The rectangle
 falls out at its analytic values, Gardner 1.4997 and DTTL 2.0000.
 
-!!! danger "What this replaced was wrong in three separate ways"
-
-    The shipped code divided by a 1%-per-symbol average of `|on|² + |mid|²`.
-
-    **It is an `A²` quantity, and only one of the two detectors has an `A²`
-    law.** Gardner's amplitude axis came out right; DTTL's loop gain was left
-    proportional to `1/A` — a 4× swing over a 4× level change, in the detector
-    BPSK and QPSK select.
-
-    **It normalises the wrong term.** Amplitude is not the detector's
-    contribution; its slope is. Measured through the cascade, the normalised
-    slope varied **10.6×** between roll-off 0.1 and 0.9, so `bn = 0.01` meant
-    something an order of magnitude different at the two ends of the supported
-    range — silently, because nothing reads a loop bandwidth back.
-
-    **Being an average, it lagged.** Seeded on the first post-prime strobe —
-    which lands in the cascade's amplitude ramp, orders of magnitude below
-    steady state — it ran the loop at thousands of times its designed gain
-    through exactly the interval that decides acquisition. That wound the
-    integrator past pull-in: on a fine sweep of initial timing offsets, a
-    0.3-symbol-wide band took **7000–25403 symbols** to recover. With the lag
-    gone that band acquires like every other offset, inside the first few
-    lock decisions (RateSync's certification report, §2.4, measures the
-    declare at each offset), and the peak normalised error falls from
-    **38 to 0.13**.
+> [!CAUTION]
+> **What this replaced was wrong in three separate ways.**
+>
+> The shipped code divided by a 1%-per-symbol average of `|on|² + |mid|²`.
+>
+> **It is an `A²` quantity, and only one of the two detectors has an `A²`
+> law.** Gardner's amplitude axis came out right; DTTL's loop gain was left
+> proportional to `1/A` — a 4× swing over a 4× level change, in the detector
+> BPSK and QPSK select.
+>
+> **It normalises the wrong term.** Amplitude is not the detector's
+> contribution; its slope is. Measured through the cascade, the normalised
+> slope varied **10.6×** between roll-off 0.1 and 0.9, so `bn = 0.01` meant
+> something an order of magnitude different at the two ends of the supported
+> range — silently, because nothing reads a loop bandwidth back.
+>
+> **Being an average, it lagged.** Seeded on the first post-prime strobe —
+> which lands in the cascade's amplitude ramp, orders of magnitude below
+> steady state — it ran the loop at thousands of times its designed gain
+> through exactly the interval that decides acquisition. That wound the
+> integrator past pull-in: on a fine sweep of initial timing offsets, a
+> 0.3-symbol-wide band took **7000–25403 symbols** to recover. With the lag
+> gone that band acquires like every other offset, inside the first few
+> lock decisions (RateSync's certification report, §2.4, measures the
+> declare at each offset), and the peak normalised error falls from
+> **38 to 0.13**.
 
 ______________________________________________________________________
 
@@ -1250,20 +1259,21 @@ arithmetic a caller is doing by hand:
 Both rates are **required**; there is no sane default sample rate, so the
 `sps = 8.0` default goes with them.
 
-!!! note "The conversion already exists, by hand, in the composers"
-
-    `dsss_receiver_core.c` holds a symbol rate in Hz, multiplies by an integer
-    `sps` to get a target rate, and converts back the other way for its Doppler
-    estimate. Two things fall out of that when the receivers take Hz: those
-    conversions go, and — because that `sps` is a `size_t` — the double-`sps`
-    property this architecture advertises stops being silently lost on every
-    DSSS-composed receiver.
-
-    The `m_out` rule itself has one home: `dp_mpsk_rx_derive_m_out(cap, strict)` in `mpsk_rx_loops.h` (gh-644), which both receivers and
-    `dsss_receiver_core.c` call, and `dp_dsss_receiver_create()` refuses
-    `sps < 2` itself rather than handing an argument-error NULL to the
-    abort-on-OOM `dp_xnn()`
-    ([#782](https://github.com/doppler-dsp/doppler/issues/782)).
+> [!NOTE]
+> **The conversion already exists, by hand, in the composers.**
+>
+> `dsss_receiver_core.c` holds a symbol rate in Hz, multiplies by an integer
+> `sps` to get a target rate, and converts back the other way for its Doppler
+> estimate. Two things fall out of that when the receivers take Hz: those
+> conversions go, and — because that `sps` is a `size_t` — the double-`sps`
+> property this architecture advertises stops being silently lost on every
+> DSSS-composed receiver.
+>
+> The `m_out` rule itself has one home: `dp_mpsk_rx_derive_m_out(cap, strict)` in `mpsk_rx_loops.h` (gh-644), which both receivers and
+> `dsss_receiver_core.c` call, and `dp_dsss_receiver_create()` refuses
+> `sps < 2` itself rather than handing an argument-error NULL to the
+> abort-on-OOM `dp_xnn()`
+> ([#782](https://github.com/doppler-dsp/doppler/issues/782)).
 
 ______________________________________________________________________
 
@@ -1365,50 +1375,52 @@ reports the same five numbers:
 it. `get_m_out`, `get_zeta`, `get_num_phases`, `get_lock_thresh` and
 `get_bn_agc_ratio` are those readbacks.
 
-!!! warning "The real twin's nominal carrier is `fs/4`, and its default is not"
+> [!WARNING]
+> **The real twin's nominal carrier is `fs/4`, and its default is not.**
+>
+> `MpskReceiverR` is designed for a real IF at **`fc ≈ fs/4`**, and the
+> reason is structural: the fs/4 shift is **embedded in the R2C halfband's
+> coefficients**, so the down-conversion is free and the LO only removes the
+> *residual* offset from `fs/4`. That is what
+> `dp_ddcr_create_matched(-(2·init_norm_freq + 0.5))` says — the `+0.5` is the
+> filter's shift, so `init_norm_freq = 0.25` tunes the LO to exactly zero.
+> Every worked example in the header uses `0.25`.
+>
+> **The shipped default is `0.0`**, which asks the LO to undo the filter's
+> own shift and puts the signal where the halfband folds. Measured, BPSK at
+> Es/N0 30 dB, `sps = 32`, mean `|Im|/|Re|` on the settled constellation
+> (0 is perfectly de-rotated):
+>
+> | stimulus     | tuned to      | lock   | `\|Im\|/\|Re\|` |
+> | ------------ | ------------- | ------ | --------------- |
+> | IF at `fs/4` | **0.25**      | +0.998 | **0.026**       |
+> | IF at `fs/4` | 0.0 (default) | +0.463 | 0.276           |
+> | IF at DC     | 0.0 (default) | +0.943 | 0.164           |
+> | IF at 0.2·fs | 0.20          | +0.996 | 0.029           |
+>
+> So the default is **off-design rather than broken** — it demodulates a
+> real signal at DC, at ~6× worse constellation quality than the point the
+> architecture was built for. Unlike the five parameters above, `0.0` cannot
+> become a "derive" sentinel: it is a legal value today with call sites
+> relying on it, so moving the default to `0.25` is a behaviour change and
+> belongs in its own step, not folded in with the additive derivations.
 
-    `MpskReceiverR` is designed for a real IF at **`fc ≈ fs/4`**, and the
-    reason is structural: the fs/4 shift is **embedded in the R2C halfband's
-    coefficients**, so the down-conversion is free and the LO only removes the
-    *residual* offset from `fs/4`. That is what
-    `dp_ddcr_create_matched(-(2·init_norm_freq + 0.5))` says — the `+0.5` is the
-    filter's shift, so `init_norm_freq = 0.25` tunes the LO to exactly zero.
-    Every worked example in the header uses `0.25`.
-
-    **The shipped default is `0.0`**, which asks the LO to undo the filter's
-    own shift and puts the signal where the halfband folds. Measured, BPSK at
-    Es/N0 30 dB, `sps = 32`, mean `|Im|/|Re|` on the settled constellation
-    (0 is perfectly de-rotated):
-
-    | stimulus     | tuned to      | lock   | `\|Im\|/\|Re\|` |
-    | ------------ | ------------- | ------ | --------------- |
-    | IF at `fs/4` | **0.25**      | +0.998 | **0.026**       |
-    | IF at `fs/4` | 0.0 (default) | +0.463 | 0.276           |
-    | IF at DC     | 0.0 (default) | +0.943 | 0.164           |
-    | IF at 0.2·fs | 0.20          | +0.996 | 0.029           |
-
-    So the default is **off-design rather than broken** — it demodulates a
-    real signal at DC, at ~6× worse constellation quality than the point the
-    architecture was built for. Unlike the five parameters above, `0.0` cannot
-    become a "derive" sentinel: it is a legal value today with call sites
-    relying on it, so moving the default to `0.25` is a behaviour change and
-    belongs in its own step, not folded in with the additive derivations.
-
-!!! warning "The real twin's `m_out` rule contradicted the constructor it feeds"
-
-    This section previously gave the real twin `min(8, 2·floor(sps/4))`. That
-    rule yields a value `dp_mpsk_receiver_create_real()` **rejects** at exactly the
-    rates where deriving would help most: `sps = 8` yields 4 (needs `8 > 8`)
-    and `sps = 16` yields 8 (needs `16 > 16`), against its `sps > 2·m_out`
-    constraint — Ddcr needs a decimation ratio below 0.5.
-
-    A derivation whose answer cannot be built is worse than a default, so the
-    rule is now stated against the **constraint** rather than the rate:
-    `dp_mpsk_rx_derive_m_out(cap, strict)` takes `sps` inclusively for the
-    complex twin and `sps/2` strictly for the real one, and both twins call
-    the one function. Measured after the fix, every derived value constructs
-    at `sps` 6…256, and `sps = 4` on the real twin refuses — correctly, since
-    behind the halfband it cannot carry even two outputs per symbol.
+> [!WARNING]
+> **The real twin's `m_out` rule contradicted the constructor it feeds.**
+>
+> This section previously gave the real twin `min(8, 2·floor(sps/4))`. That
+> rule yields a value `dp_mpsk_receiver_create_real()` **rejects** at exactly the
+> rates where deriving would help most: `sps = 8` yields 4 (needs `8 > 8`)
+> and `sps = 16` yields 8 (needs `16 > 16`), against its `sps > 2·m_out`
+> constraint — Ddcr needs a decimation ratio below 0.5.
+>
+> A derivation whose answer cannot be built is worse than a default, so the
+> rule is now stated against the **constraint** rather than the rate:
+> `dp_mpsk_rx_derive_m_out(cap, strict)` takes `sps` inclusively for the
+> complex twin and `sps/2` strictly for the real one, and both twins call
+> the one function. Measured after the fix, every derived value constructs
+> at `sps` 6…256, and `sps = 4` on the real twin refuses — correctly, since
+> behind the halfband it cannot carry even two outputs per symbol.
 
 ### 8.2 What remains
 
@@ -1485,41 +1497,43 @@ is the answer to a requirement they do have:
 supply it. That is the pattern §8.1 established for five parameters, applied to
 the rest, and it is what keeps "derived" from meaning "hidden".
 
-!!! note "Three rows this table used to disagree with itself about"
-
-    The collapse's original specification (now
-    [§12](#12-the-collapse-one-object-two-faces)) specified the same constructor and derived `nda_tap` from `pull_in_hz`, `acq_to_track`
-    from `m` (on at M = 8) and `differential` from `coherent`. Where the two
-    disagreed **this section is the answer**:
-
-    - **`nda_tap` is gone, not derived.** One tap
-        ([#832](https://github.com/doppler-dsp/doppler/issues/832)); a
-        derivation that can select a tap keeps three taps alive to select from.
-    - **`acq_to_track` is gone, not derived.** There is no second mode to gate
-        (§2.1), so there is nothing for a derivation to choose. M = 8's ±π/8
-        margin is a reason to reconsider the *discriminator*, not to keep a
-        handover.
-    - **`differential` moves to `bits()`.** `coherent` stays as a construction
-        input because it is a fact about the link, but what it selects is the
-        demap default, not a second constructor parameter.
+> [!NOTE]
+> **Three rows this table used to disagree with itself about.**
+>
+> The collapse's original specification (now
+> [§12](#12-the-collapse-one-object-two-faces)) specified the same constructor and derived `nda_tap` from `pull_in_hz`, `acq_to_track`
+> from `m` (on at M = 8) and `differential` from `coherent`. Where the two
+> disagreed **this section is the answer**:
+>
+> - **`nda_tap` is gone, not derived.** One tap
+>     ([#832](https://github.com/doppler-dsp/doppler/issues/832)); a
+>     derivation that can select a tap keeps three taps alive to select from.
+> - **`acq_to_track` is gone, not derived.** There is no second mode to gate
+>     (§2.1), so there is nothing for a derivation to choose. M = 8's ±π/8
+>     margin is a reason to reconsider the *discriminator*, not to keep a
+>     handover.
+> - **`differential` moves to `bits()`.** `coherent` stays as a construction
+>     input because it is a fact about the link, but what it selects is the
+>     demap default, not a second constructor parameter.
 
 Two readbacks earn their place beyond the parameters themselves once those
 land — `pull_in_hz` (§3.4), which tells a caller how accurately they must
 tune, and the declare latency (§4.1), which tells them how long the indicator
 takes. Neither ships today.
 
-!!! note "`esn0_floor_db` is a design floor, not a measurement"
-
-    The receiver never learns the true Es/N0. Everything derived from it is a
-    design point, which is why the name says floor.
-
-    **It does not by itself determine a loop bandwidth.** It sets the upper
-    bound, below which loop SNR collapses; the lower bound comes from the
-    dynamics — how fast the carrier actually moves — which the caller has not
-    stated. With no dynamics given the derivation takes the loop-SNR-limited
-    value and reports it. A receiver on a drifting oscillator wants the other
-    end of that range, and stating a maximum drift is the one more number that
-    would pin it.
+> [!NOTE]
+> **`esn0_floor_db` is a design floor, not a measurement.**
+>
+> The receiver never learns the true Es/N0. Everything derived from it is a
+> design point, which is why the name says floor.
+>
+> **It does not by itself determine a loop bandwidth.** It sets the upper
+> bound, below which loop SNR collapses; the lower bound comes from the
+> dynamics — how fast the carrier actually moves — which the caller has not
+> stated. With no dynamics given the derivation takes the loop-SNR-limited
+> value and reports it. A receiver on a drifting oscillator wants the other
+> end of that range, and stating a maximum drift is the one more number that
+> would pin it.
 
 ______________________________________________________________________
 
@@ -1821,13 +1835,14 @@ offered them better.
 Until that lands, `bits()` is the only composable output and it throws away
 exactly the information an outer code is there to use.
 
-!!! warning "The shipped soft path has no certified envelope"
-
-    `mpsk`'s validation report is 24 limits over the hard-decision surface and
-    mentions soft **zero times**, so `mpsk_soft_demap` is public API that no
-    certification covers. That is a gap in the report, not a claim about the
-    code — the C tests do exercise it. It is the first thing to fix the next
-    time `mpsk` is re-certified.
+> [!WARNING]
+> **The shipped soft path has no certified envelope.**
+>
+> `mpsk`'s validation report is 24 limits over the hard-decision surface and
+> mentions soft **zero times**, so `mpsk_soft_demap` is public API that no
+> certification covers. That is a gap in the report, not a claim about the
+> code — the C tests do exercise it. It is the first thing to fix the next
+> time `mpsk` is re-certified.
 
 ### 9.8 Square QAM — the same labelling, one more family
 

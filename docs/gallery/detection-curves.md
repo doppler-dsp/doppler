@@ -4,6 +4,11 @@ description: "Pd vs SNR and dwell from closed-form Marcum Q."
 
 # Detection Theory Curves
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/detection-curves/">Read it on the documentation site</a>.
+</p>
+
 ![Detection theory curves](../assets/detection_curves.png)
 
 ## What you're seeing

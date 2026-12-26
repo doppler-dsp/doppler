@@ -4,6 +4,11 @@ description: "GPS/CDMA Doppler × code-phase search with Šidák-corrected CFAR.
 
 # 2-D Acquisition Grid
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/detection2d/">Read it on the documentation site</a>.
+</p>
+
 ![2-D acquisition demo](../assets/detection2d_demo.png)
 
 ## What you're seeing

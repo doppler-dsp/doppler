@@ -4,6 +4,11 @@ description: "FFT plans in Python and C: one transform, and many along one axis 
 
 # FFTs — one transform, or many along an axis
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/guide/fft/">Read it on the documentation site</a>.
+</p>
+
 `FFT(n)` is a plan for transforms of length `n`, made once and reused. It
 transforms one vector at a time with `execute_cf32` / `execute_cf64`, or a
 whole stack of them along one axis of a 2-D array with `execute_many_cf32`

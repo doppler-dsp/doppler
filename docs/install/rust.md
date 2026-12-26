@@ -1,12 +1,18 @@
 # Rust FFI
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/install/rust/">Read it on the documentation site</a>.
+</p>
+
 `ffi/rust/` provides idiomatic Rust wrappers around the C library.
 All DSP logic runs in C; the crate is pure glue.
 
-!!! note "Prerequisites"
-
-    - Rust toolchain — [rustup](https://rustup.rs/)
-    - C library built first: `make build`
+> [!NOTE]
+> **Prerequisites.**
+>
+> - Rust toolchain — [rustup](https://rustup.rs/)
+> - C library built first: `make build`
 
 ## Build and test
 
@@ -20,10 +26,11 @@ All DSP logic runs in C; the crate is pure glue.
 --8<-- "tests/install/rust-test.sh:examples"
 ```
 
-!!! tip "rpath on Linux/macOS"
-
-    `build.rs` bakes an rpath into each binary so they run without
-    setting `LD_LIBRARY_PATH`.
+> [!TIP]
+> **rpath on Linux/macOS.**
+>
+> `build.rs` bakes an rpath into each binary so they run without
+> setting `LD_LIBRARY_PATH`.
 
 ## Modules
 

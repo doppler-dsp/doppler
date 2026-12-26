@@ -4,6 +4,11 @@ description: "automatic CIC / halfband / polyphase cascade for any rate ratio."
 
 # RateConverter — Automatic Cascade Selection
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/rate-converter/">Read it on the documentation site</a>.
+</p>
+
 ![RateConverter spectral demo](../assets/rate_converter_demo.png)
 
 ## What you're seeing
@@ -63,13 +68,14 @@ rate change, so callers pay no per-call allocation overhead in steady state.
 `execute()` carries filter state across calls, so a stream split at any block
 boundary is **byte-identical** to one large call.
 
-!!! note "Each result is yours to keep"
-
-    `execute()` returns a fresh NumPy array that owns its memory and shares
-    nothing with the converter or with the next call's result, so a block can
-    be held across later `execute()`, `reset()` or `.rate` changes without a
-    copy. Pass `out=` (sized by `execute_max_out()`) to place the samples in a
-    buffer of your own instead.
+> [!NOTE]
+> **Each result is yours to keep.**
+>
+> `execute()` returns a fresh NumPy array that owns its memory and shares
+> nothing with the converter or with the next call's result, so a block can
+> be held across later `execute()`, `reset()` or `.rate` changes without a
+> copy. Pass `out=` (sized by `execute_max_out()`) to place the samples in a
+> buffer of your own instead.
 
 ```python
 import numpy as np

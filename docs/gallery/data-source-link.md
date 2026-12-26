@@ -4,6 +4,11 @@ description: "a data source sent one chunk per burst, received by DsssBurstRecei
 
 # A Message Over DSSS, Received and Deframed
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/data-source-link/">Read it on the documentation site</a>.
+</p>
+
 A message is split into 48-bit chunks, one chunk per frame, and each frame
 is spread into a DSSS burst. `DsssBurstReceiver` finds every burst; the
 **same** `FrameDesc` the transmitter was given then checks each frame and

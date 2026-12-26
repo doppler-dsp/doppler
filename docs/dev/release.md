@@ -26,11 +26,12 @@ git checkout main && git pull  # sync to the latest green main
 gh pr checks <last-merged-pr>  # spot-check CI was actually green, if in doubt
 ```
 
-!!! tip "The release is the bump-only fast path"
-
-    A release PR skips the matrix only when everything else has already
-    landed through its own PR. How changes are shaped and merged so that
-    holds: [How We Work](workflow.md#6-release-the-bump-only-fast-path).
+> [!TIP]
+> **The release is the bump-only fast path.**
+>
+> A release PR skips the matrix only when everything else has already
+> landed through its own PR. How changes are shaped and merged so that
+> holds: [How We Work](workflow.md#6-release-the-bump-only-fast-path).
 
 ______________________________________________________________________
 
@@ -328,14 +329,15 @@ release.
 
 ______________________________________________________________________
 
-!!! danger "`main` is protected — everything goes through a PR"
-
-    All changes to `main`, **including the release bump**, land via a pull
-    request whose required `CI passed` check must be green. Never push
-    to `main` directly, and never tag a commit that is not already on a green
-    `main`. The release workflow (step 7) runs independently of CI and is *not*
-    gated on it — so **the PR merge in step 5 is the real gate**. The tag only
-    ever points at a commit those checks already passed.
+> [!CAUTION]
+> **`main` is protected — everything goes through a PR.**
+>
+> All changes to `main`, **including the release bump**, land via a pull
+> request whose required `CI passed` check must be green. Never push
+> to `main` directly, and never tag a commit that is not already on a green
+> `main`. The release workflow (step 7) runs independently of CI and is *not*
+> gated on it — so **the PR merge in step 5 is the real gate**. The tag only
+> ever points at a commit those checks already passed.
 
 ## 3. Cut the release branch + bump the version
 
@@ -386,30 +388,32 @@ why nothing noticed — `dp_doppler_version()` returns `DP_DOPPLER_VERSION`, sta
 by CMake from `PROJECT_VERSION`. `make version-check` now probes all five, so
 a missed one is a red gate rather than a number nobody reads.
 
-!!! warning "Pre-releases are refused"
+> [!WARNING]
+> **Pre-releases are refused.**
+>
+> `make bump-version VERSION=1.2.3rc1` errors. CMake and Cargo reject the
+> suffix, and `standard.mk`'s `version-check` requires every site to return
+> the same string — so a pre-release bump used to produce a tree that could
+> not pass `release.yml`'s own `verify-version` step. Supporting them needs a
+> change in the vendored `standard.mk`
+> ([just-buildit#30](https://github.com/just-buildit/just-buildit.github.io/issues/30));
+> doppler has cut zero pre-releases.
 
-    `make bump-version VERSION=1.2.3rc1` errors. CMake and Cargo reject the
-    suffix, and `standard.mk`'s `version-check` requires every site to return
-    the same string — so a pre-release bump used to produce a tree that could
-    not pass `release.yml`'s own `verify-version` step. Supporting them needs a
-    change in the vendored `standard.mk`
-    ([just-buildit#30](https://github.com/just-buildit/just-buildit.github.io/issues/30));
-    doppler has cut zero pre-releases.
-
-!!! note "Why `bootstrap.toml` could not be bumped before"
-
-    Its bytes fed the CI image fingerprint, so moving the version demanded an
-    image rebuild and a repin — every release, for a string no image layer
-    reads. The shared CI image's source hash leaves out the `[project]`
-    table ([#1765](https://github.com/doppler-dsp/doppler/issues/1765)), so
-    the version travels freely and a rebuild still fires on any real change.
-    See [Build Internals](build-internals.md).
-
-    `just-makeit.toml`'s copy has a second reason to be right:
-    [just-makeit#1141](https://github.com/just-buildit/just-makeit/issues/1141)
-    is that `[project] version` reaches none of its four generated copies. When
-    jm closes that, this value starts propagating outward — and `0.1.0` would
-    have propagated into the three files that were correct.
+> [!NOTE]
+> **Why `bootstrap.toml` could not be bumped before.**
+>
+> Its bytes fed the CI image fingerprint, so moving the version demanded an
+> image rebuild and a repin — every release, for a string no image layer
+> reads. The shared CI image's source hash leaves out the `[project]`
+> table ([#1765](https://github.com/doppler-dsp/doppler/issues/1765)), so
+> the version travels freely and a rebuild still fires on any real change.
+> See [Build Internals](build-internals.md).
+>
+> `just-makeit.toml`'s copy has a second reason to be right:
+> [just-makeit#1141](https://github.com/just-buildit/just-makeit/issues/1141)
+> is that `[project] version` reaches none of its four generated copies. When
+> jm closes that, this value starts propagating outward — and `0.1.0` would
+> have propagated into the three files that were correct.
 
 ## 4. Assemble the changelog
 
@@ -444,18 +448,19 @@ has a section, so a second run cannot open a duplicate.
 never prose; reviewing what the fragments *say* still is, and that review is
 the reason the release is a PR.
 
-!!! tip "You no longer write the comparison links"
-
-    `## [X.Y.Z]` is a markdown reference link, and without a matching
-    `[X.Y.Z]: …` definition it renders as the literal text `[X.Y.Z]`. This
-    step used to ask for that line by hand and nothing checked, so 0.43.0,
-    0.43.1 and 0.43.2 all shipped without one and there was no
-    `[unreleased]:` definition at all ([#996][i996]).
-
-    `scripts/gen_changelog_links.py` derives the whole block from the
-    headings — `make docs-relink` writes it, and `make lint` fails on drift.
-    On its first run it found seven more missing definitions nobody had
-    noticed, and one link that chained `v0.4.1...v0.5.0` straight past 0.4.6.
+> [!TIP]
+> **You no longer write the comparison links.**
+>
+> `## [X.Y.Z]` is a markdown reference link, and without a matching
+> `[X.Y.Z]: …` definition it renders as the literal text `[X.Y.Z]`. This
+> step used to ask for that line by hand and nothing checked, so 0.43.0,
+> 0.43.1 and 0.43.2 all shipped without one and there was no
+> `[unreleased]:` definition at all ([#996][i996]).
+>
+> `scripts/gen_changelog_links.py` derives the whole block from the
+> headings — `make docs-relink` writes it, and `make lint` fails on drift.
+> On its first run it found seven more missing definitions nobody had
+> noticed, and one link that chained `v0.4.1...v0.5.0` straight past 0.4.6.
 
 ## 5. Open the PR and merge it green (the gate)
 
@@ -505,11 +510,12 @@ make tag-release VERSION=X.Y.Z   # verifies on-main + in-sync, tags, pushes the 
 workflow. It refuses to run while any `changelog.d/` fragment is still
 unassembled — step 4 is not optional, and the tag is the irreversible step.
 
-!!! warning "The tag push is irreversible"
-
-    Pushing the tag starts the release workflow and PyPI uploads begin. Because
-    PyPI is independent of CI, the safety comes entirely from step 5 — only ever
-    tag a commit whose `CI passed` check is already green on `main`.
+> [!WARNING]
+> **The tag push is irreversible.**
+>
+> Pushing the tag starts the release workflow and PyPI uploads begin. Because
+> PyPI is independent of CI, the safety comes entirely from step 5 — only ever
+> tag a commit whose `CI passed` check is already green on `main`.
 
 **No pull request runs `release.yml`'s jobs**, so the first release after a
 change to them or to an action they use is that change's first real run. Read
@@ -734,18 +740,20 @@ signatures. It took the FEATURE digit because it added functionality — the
 breakage went under `### Breaking` in the changelog and had no bearing on
 which digit moved.
 
-!!! warning "Don't hand-type the version you are about to release"
+> [!WARNING]
+> **Don't hand-type the version you are about to release.**
+>
+> `scripts/check_version_strings.py` greps hand-owned docs for the literal
+> version in `pyproject.toml` and fires at *introduction* time. Naming the
+> next version here would pass today and then fail **the release bump PR
+> itself**, once `pyproject.toml` catches up. Describe releases by what they
+> contained, not by their number — historical numbers (0.8.0 above) are
+> fine, because they never match the current one.
 
-    `scripts/check_version_strings.py` greps hand-owned docs for the literal
-    version in `pyproject.toml` and fires at *introduction* time. Naming the
-    next version here would pass today and then fail **the release bump PR
-    itself**, once `pyproject.toml` catches up. Describe releases by what they
-    contained, not by their number — historical numbers (0.8.0 above) are
-    fine, because they never match the current one.
-
-!!! note "Authoritative record"
-
-    `CHANGELOG.md` in the repository root is the source of truth for what each
-    version changed.
+> [!NOTE]
+> **Authoritative record.**
+>
+> `CHANGELOG.md` in the repository root is the source of truth for what each
+> version changed.
 
 [i996]: https://github.com/doppler-dsp/doppler/issues/996

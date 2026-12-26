@@ -4,6 +4,11 @@ description: "delay-locked loop code tracking."
 
 # Code Loop Tracking
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/dll/">Read it on the documentation site</a>.
+</p>
+
 ![DLL code-loop tracking demo](../assets/dll_demo.png)
 
 A [`track.Dll`][doppler.track.Dll] delay-lock loop tracking the **code

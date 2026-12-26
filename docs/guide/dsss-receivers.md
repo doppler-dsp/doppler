@@ -277,28 +277,30 @@ For those, despread the signal and give the result to
 [`MpskReceiver`](tracking-loops.md), which decodes both. The same holds for
 `AsyncDsssReceiver` and `AsyncDsssPool`.
 
-!!! warning "Not for low signal levels, and a false detection is not given up"
+> [!WARNING]
+> **Not for low signal levels, and a false detection is not given up.**
+>
+> With the gallery page's signal and settings, `DsssReceiver` may not hold
+> below about 48 dB-Hz, 15 dB Es/N0: the carrier turns by half a turn during a
+> run and the data changes sign ([#4058](https://github.com/doppler-dsp/doppler/issues/4058)). At any level, a detection on noise is
+> not given up, even when a signal then arrives ([#4059](https://github.com/doppler-dsp/doppler/issues/4059)).
+> `lock` can read high all the while, so look for something known in the
+> data, such as a frame marker, and call `reset()` if it does not come.
+>
+> For low signal levels use
+> [`AsyncDsssReceiver`](#asyncdsssreceiver-the-packaged-continuous-async-receiver),
+> and set `cn0_dbhz` to the lowest level you expect.
+> [At the CCSDS 415.1-B-1 point](#at-the-ccsds-4151-b-1-point-ccsds415receiver-and-ccsds415pool) its
+> bit error rate is measured, from when its locks are up and the polarity is declared, until a slip: on
+> data symbols, within 1 dB of the BPSK bound from 4 to 7 dB Es/N0.
 
-    With the gallery page's signal and settings, `DsssReceiver` may not hold
-    below about 48 dB-Hz, 15 dB Es/N0: the carrier turns by half a turn during a
-    run and the data changes sign ([#4058](https://github.com/doppler-dsp/doppler/issues/4058)). At any level, a detection on noise is
-    not given up, even when a signal then arrives ([#4059](https://github.com/doppler-dsp/doppler/issues/4059)).
-    `lock` can read high all the while, so look for something known in the
-    data, such as a frame marker, and call `reset()` if it does not come.
-
-    For low signal levels use
-    [`AsyncDsssReceiver`](#asyncdsssreceiver-the-packaged-continuous-async-receiver),
-    and set `cn0_dbhz` to the lowest level you expect.
-    [At the CCSDS 415.1-B-1 point](#at-the-ccsds-4151-b-1-point-ccsds415receiver-and-ccsds415pool) its
-    bit error rate is measured, from when its locks are up and the polarity is declared, until a slip: on
-    data symbols, within 1 dB of the BPSK bound from 4 to 7 dB Es/N0.
-
-!!! warning "`configure_search_raw` bypasses the mislock-avoiding auto-sizer"
-
-    See the gallery page's own warning before pinning a large `doppler_bins`
-    directly — `DsssReceiver` always has `symbol_rate` set, so the default
-    auto-sizing exists specifically to avoid a confirmed mislock failure
-    mode that a raw pin bypasses.
+> [!WARNING]
+> **`configure_search_raw` bypasses the mislock-avoiding auto-sizer.**
+>
+> See the gallery page's own warning before pinning a large `doppler_bins`
+> directly — `DsssReceiver` always has `symbol_rate` set, so the default
+> auto-sizing exists specifically to avoid a confirmed mislock failure
+> mode that a raw pin bypasses.
 
 ```python
 import numpy as np

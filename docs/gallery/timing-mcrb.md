@@ -4,6 +4,11 @@ description: "SymbolTimingEstimator's timing error against the modified Cramér-
 
 # Symbol Timing against the MCRB
 
+<p class="github-only">
+GitHub shows this page without the code it includes.
+<a href="https://doppler-dsp.github.io/doppler/gallery/timing-mcrb/">Read it on the documentation site</a>.
+</p>
+
 ![SymbolTimingEstimator's rms timing error against the MCRB](../assets/timing_mcrb_demo.png)
 
 No unbiased estimate of the symbol timing from `L` symbols has a variance

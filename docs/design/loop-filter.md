@@ -737,11 +737,12 @@ to 9, its lower edge is right to 0.5 %, and its upper edge reads 27 % to 36 %
 under the true one, which is the safe side. Those lengths, at `bn*t` 0.001 to
 0.04, are the ones run.
 
-!!! warning "A delay widens a wide loop"
-
-    At `bn*t = 0.12` the loop delivers 1.42 times the bandwidth asked for at a
-    delay of one update, and 2.31 times at two. At 0.01 the same delays cost
-    3 % and 6 %. `bandwidth(delay)` is the figure to size from.
+> [!WARNING]
+> **A delay widens a wide loop.**
+>
+> At `bn*t = 0.12` the loop delivers 1.42 times the bandwidth asked for at a
+> delay of one update, and 2.31 times at two. At 0.01 the same delays cost
+> 3 % and 6 %. `bandwidth(delay)` is the figure to size from.
 
 ### 12.1 Other ways to choose the gains
 

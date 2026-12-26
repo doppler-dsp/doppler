@@ -5301,8 +5301,8 @@ class CarrierNda:
         ValueError
             On assignment, if ``dp_carrier_nda_set_norm_rate`` refuses the
             value by returning non-zero. The exception message is ``CarrierNda:
-            norm_rate needs order 3 (set_order) and a finite rate; the
-            second-order loop has none``, with the return code appended.
+            norm_rate needs order 3 (set_order); the second-order loop has no
+            rate``, with the return code appended.
         """
     @norm_rate.setter
     def norm_rate(self, value: float) -> None: ...

@@ -746,10 +746,10 @@ dp_carrier_nda_get_order (const dp_carrier_nda_state_t *state)
 int
 dp_carrier_nda_set_norm_rate (dp_carrier_nda_state_t *state, double val)
 {
-  const double rate = val * state->t_upd * state->t_upd;
-  if (state->order != 3 || !isfinite (rate))
+  if (state->order != 3)
     return DP_ERR_INVALID;
-  dp_state_filter_seed (&state->sf, state->sf.integ, rate);
+  dp_state_filter_seed (&state->sf, state->sf.integ,
+                        val * state->t_upd * state->t_upd);
   return DP_OK;
 }
 

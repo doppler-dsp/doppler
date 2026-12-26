@@ -1463,6 +1463,18 @@ test_order_3_edges (void)
   DP_CHECK (c->held == 0u && c->coast == 1u);
   dp_carrier_nda_get_state (c, blob);
   DP_CHECK (dp_carrier_nda_set_state (b, blob) == DP_OK);
+  /* Back to order 3 with that coast still in force: it marks there, so a
+   * second coast in the same dropout goes on from it. Sabotage: no mark ->
+   * the second one starts where the noise left the loop, red. */
+  DP_CHECK (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
+  DP_CHECK (c->held == 2u && c->coast == 1u);
+  const double f2 = c->sf.integ;
+  dp_carrier_nda_set_coast (c, 0);
+  for (int u = 0; u < 100; u++)
+    dp_carrier_nda_update (c, noise, 0.0);
+  DP_CHECK (fabs (c->sf.integ - f2) > 1e-6);
+  dp_carrier_nda_set_coast (c, 1);
+  DP_CHECK (fabs (c->sf.integ - f2) < 1e-12);
 
   /* A new denominator ends a coast as set_coast (0) does. Sabotage: the
    * return not started -> the rate moves, red. */
@@ -1520,17 +1532,13 @@ test_order_3_edges (void)
   DP_CHECK (dp_carrier_nda_set_state (b, blob) == DP_ERR_INVALID);
   c->held = 1u;
 
-  /* A rate that is not finite is refused. Sabotage: the check dropped -> the
-   * loop reads NaN, red. The rate is a new mark. */
+  /* A rate written is a new mark, at the present frequency. Sabotage: the
+   * rate alone set -> the coast goes back to the old mark, red. */
   DP_REQUIRE (dp_carrier_nda_set_order (c, 3, 0.02) == DP_OK);
   dp_carrier_nda_hold_here (c);
   for (int u = 0; u < 20; u++)
     dp_carrier_nda_update (c, noise, 0.0);
   const dp_carrier_nda_state_t was = *c;
-  DP_CHECK (dp_carrier_nda_set_norm_rate (c, NAN) == DP_ERR_INVALID);
-  DP_CHECK (dp_carrier_nda_set_norm_rate (c, INFINITY) == DP_ERR_INVALID);
-  DP_CHECK (dp_carrier_nda_set_norm_rate (c, DBL_MAX) == DP_ERR_INVALID);
-  DP_CHECK (memcmp (c, &was, sizeof was) == 0);
   DP_CHECK (was.sf.held_integ != was.sf.integ);
   DP_CHECK (dp_carrier_nda_set_norm_rate (c, 1e-9) == DP_OK);
   dp_carrier_nda_set_coast (c, 1);

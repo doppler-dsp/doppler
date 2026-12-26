@@ -721,7 +721,7 @@ CLAIM_MAP: list[tuple[str, str, str]] = [
         "on a steep ramp a third-order loop has to be given the rate: at the "
         "CCSDS 415.1 point within 10 % or 100 Hz/s is enough, and with none "
         "it does not pull in",
-        "§2.15, and C §23f for a rate that is not finite",
+        "§2.15",
     ),
 ]
 

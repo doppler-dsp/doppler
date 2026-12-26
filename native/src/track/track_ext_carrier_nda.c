@@ -846,8 +846,8 @@ CarrierNda_setprop_norm_rate (CarrierNdaObject *self, PyObject *value,
   if (_rc != 0)
     {
       PyErr_Format (PyExc_ValueError, "%s (rc=%lld)",
-                    "CarrierNda: norm_rate needs order 3 (set_order) and a "
-                    "finite rate; the second-order loop has none",
+                    "CarrierNda: norm_rate needs order 3 (set_order); the "
+                    "second-order loop has no rate",
                     (long long)_rc);
       return -1;
     }
@@ -960,8 +960,8 @@ static PyGetSetDef CarrierNda_getset[] = {
     "ValueError\n"
     "    On assignment, if ``dp_carrier_nda_set_norm_rate`` refuses the\n"
     "    value by returning non-zero. The exception message is ``CarrierNda:\n"
-    "    norm_rate needs order 3 (set_order) and a finite rate; the\n"
-    "    second-order loop has none``, with the return code appended.\n",
+    "    norm_rate needs order 3 (set_order); the second-order loop has no\n"
+    "    rate``, with the return code appended.\n",
     NULL },
   { "block_thresh", (getter)CarrierNda_getprop_block_thresh, NULL,
     "The block lock's threshold on R (0 when the EMA decides).\n", NULL },

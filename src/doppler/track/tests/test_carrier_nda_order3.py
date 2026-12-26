@@ -63,8 +63,6 @@ def test_what_each_order_refuses():
         c.set_rate_average(100.0)
     assert c.order == 2
     c.set_order(3, 0.01)
-    with pytest.raises(ValueError, match="finite rate"):
-        c.norm_rate = float("nan")
     with pytest.raises(ValueError, match="before order 3"):
         c.set_update_period(64.0)
     with pytest.raises(ValueError, match=r"0\.12"):

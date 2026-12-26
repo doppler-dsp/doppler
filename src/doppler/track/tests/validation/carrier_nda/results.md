@@ -71,7 +71,7 @@ The campaign's order is header first: enumerate what the header asserts, then as
 | C27 | at order 3 a coast goes on along the marked ramp, one `hold()` or `update()` a period, and a second coast in the same dropout is the first one continued, with a `hold_here()` or without | C §23c, §23f + §2.15 |
 | C28 | a loop back from a coast holds its rate until lock, or for `5/bn` updates | C §23d, §23e (a blob inside it) + §2.16 |
 | C29 | the third order has a lower gain edge, which a detector gain far under 1 crosses | §2.14 — measured, see F12 |
-| C30 | on a steep ramp a third-order loop has to be given the rate: at the CCSDS 415.1 point within 10 % or 100 Hz/s is enough, and with none it does not pull in | §2.15, and C §23f for a rate that is not finite |
+| C30 | on a steep ramp a third-order loop has to be given the rate: at the CCSDS 415.1 point within 10 % or 100 Hz/s is enough, and with none it does not pull in | §2.15 |
 
 
 ## 2. Characterisation

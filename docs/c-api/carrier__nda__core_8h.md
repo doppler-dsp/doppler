@@ -1558,13 +1558,13 @@ It is the rate a coast runs on until the loop has found one of its own, and the 
 
 
 * `state` Must be non-NULL. 
-* `val` Cycles per sample per sample: `R / fs^2` for R Hz/s. 
+* `val` Cycles per sample per sample: `R / fs^2` for R Hz/s, taken as given, as set\_norm\_freq takes a frequency. 
 
 
 
 **Returns:**
 
-DP\_OK, or DP\_ERR\_INVALID (nothing changes) at order 2, which has no rate, or for a rate that is not finite. 
+DP\_OK, or DP\_ERR\_INVALID (nothing changes) at order 2, which has no rate. 
 
 
 

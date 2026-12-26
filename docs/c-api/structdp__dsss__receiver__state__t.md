@@ -407,7 +407,7 @@ int dp_dsss_receiver_state_t::m;
 
 
 
-PSK order (2, 4 or 8); config. 
+PSK order, 2; config. 
 
 
         

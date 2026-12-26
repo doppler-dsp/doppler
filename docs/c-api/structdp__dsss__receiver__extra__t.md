@@ -42,6 +42,7 @@ _Receiver-level payload that follows the state envelope: the routing flag, cache
 |  double | [**doppler\_hz\_est**](#variable-doppler_hz_est)  <br> |
 |  uint64\_t | [**hold\_cap**](#variable-hold_cap)  <br> |
 |  uint64\_t | [**hold\_len**](#variable-hold_len)  <br> |
+|  uint64\_t | [**m**](#variable-m)  <br> |
 |  uint64\_t | [**n**](#variable-n)  <br> |
 |  uint64\_t | [**segments**](#variable-segments)  <br> |
 |  uint64\_t | [**sps**](#variable-sps)  <br> |
@@ -189,6 +190,23 @@ uint64_t dp_dsss_receiver_extra_t::hold_len;
 
 
 v6: symbols held, at most hold\_cap; the rest of the store packed as zeros. 
+
+
+        
+
+<hr>
+
+
+
+### variable m 
+
+```C++
+uint64_t dp_dsss_receiver_extra_t::m;
+```
+
+
+
+v8: PSK order; must match the live engine. 
 
 
         

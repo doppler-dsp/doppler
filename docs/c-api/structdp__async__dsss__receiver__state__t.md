@@ -1157,7 +1157,7 @@ int dp_async_dsss_receiver_state_t::m;
 
 
 
-PSK order, 2 or 4 (config). 
+PSK order, 2 (config). 
  
 
 

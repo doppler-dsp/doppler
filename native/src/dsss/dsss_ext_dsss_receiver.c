@@ -107,7 +107,8 @@ DsssReceiverObj_init (DsssReceiverObject *self, PyObject *args, PyObject *kwds)
         }
       Py_DECREF (_ix);
     }
-  size_t         sps = (size_t)sps_raw;
+  size_t         sps  = (size_t)sps_raw;
+  const char    *_why = NULL;
   PyArrayObject *code_arr
       = jm_array_arg (code_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "code");
   if (!code_arr)
@@ -115,25 +116,29 @@ DsssReceiverObj_init (DsssReceiverObject *self, PyObject *args, PyObject *kwds)
       return -1;
     }
   size_t code_len = (size_t)PyArray_SIZE (code_arr);
-  self->handle    = dp_dsss_receiver_create (
+  self->handle    = dp_dsss_receiver_create_why (
       (const uint8_t *)PyArray_DATA (code_arr), code_len, chip_rate,
       symbol_rate, sample_rate, m, cn0_dbhz, pfa, pd, doppler_uncertainty,
-      segments, sps, differential);
+      segments, sps, differential, &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_ValueError,
-                       "DsssReceiver: invalid parameter (need a code of at "
-                       "least 2 chips, a finite chip_rate > 0, a finite "
-                       "symbol_rate > 0 and <= chip_rate, a sample_rate that "
-                       "is a whole number >= 1 of samples a chip, m in "
-                       "{2,4,8}, segments >= 1, sps >= 2 -- sps = 1 cannot "
-                       "carry an m_out, whose smallest legal value is 2 and "
-                       "which MpskReceiver requires sps to reach; a chain "
-                       "resampling ratio, sps * symbol_rate * code_len / "
-                       "(chip_rate * segments), that is a normal double; and "
-                       "for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < "
-                       "pd < 1, a finite doppler_uncertainty >= 0)");
+      if (_why)
+        PyErr_SetString (PyExc_ValueError, _why);
+      else
+        PyErr_SetString (PyExc_ValueError,
+                         "DsssReceiver: invalid parameter (need a code of "
+                         "at least 2 chips, a finite chip_rate > 0, a "
+                         "finite symbol_rate > 0 and <= chip_rate, a "
+                         "sample_rate that is a whole number >= 1 of "
+                         "samples a chip, m = 2 (BPSK), segments >= 1, sps "
+                         ">= 2 -- sps = 1 cannot carry an m_out, whose "
+                         "smallest legal value is 2 and which MpskReceiver "
+                         "requires sps to reach; a chain resampling ratio, "
+                         "sps * symbol_rate * code_len / (chip_rate * "
+                         "segments), that is a normal double; and for the "
+                         "searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd "
+                         "< 1, a finite doppler_uncertainty >= 0)");
       return -1;
     }
   return 0;
@@ -1310,7 +1315,10 @@ static PyTypeObject DsssReceiverObjType = {
     "    rate is refused: this receiver's code loop and carrier stage run\n"
     "    whole-sample code periods (AsyncDsssReceiver takes any).\n"
     "m : int, default 2\n"
-    "    PSK order, 2/4/8; default 2 (BPSK).\n"
+    "    PSK order: 2 (BPSK). Any other is refused, and why names it: QPSK "
+    "and\n"
+    "    8PSK are not supported yet (doppler#4159). For those, despread the\n"
+    "    signal and give the result to MpskReceiver, which decodes both.\n"
     "cn0_dbhz : float, default 55.0\n"
     "    Design C/N0 for acquisition sizing, dB-Hz; default 55.0.\n"
     "pfa : float, default 1e-3\n"
@@ -1336,21 +1344,24 @@ static PyTypeObject DsssReceiverObjType = {
     "Raises\n"
     "------\n"
     "ValueError\n"
-    "    If construction fails. The exception message is ``DsssReceiver: "
-    "invalid\n"
-    "    parameter (need a code of at least 2 chips, a finite chip_rate > 0, "
+    "    If construction fails. The exception message is the reason the\n"
+    "    constructor gives, or ``DsssReceiver: invalid parameter (need a code "
+    "of\n"
+    "    at least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 "
+    "and\n"
+    "    <= chip_rate, a sample_rate that is a whole number >= 1 of samples "
     "a\n"
-    "    finite symbol_rate > 0 and <= chip_rate, a sample_rate that is a "
-    "whole\n"
-    "    number >= 1 of samples a chip, m in {2,4,8}, segments >= 1, sps >= 2 "
-    "--\n"
-    "    sps = 1 cannot carry an m_out, whose smallest legal value is 2 and\n"
-    "    which MpskReceiver requires sps to reach; a chain resampling ratio, "
-    "sps\n"
-    "    * symbol_rate * code_len / (chip_rate * segments), that is a normal\n"
-    "    double; and for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd "
-    "<\n"
-    "    1, a finite doppler_uncertainty >= 0)``.\n"
+    "    chip, m = 2 (BPSK), segments >= 1, sps >= 2 -- sps = 1 cannot carry "
+    "an\n"
+    "    m_out, whose smallest legal value is 2 and which MpskReceiver "
+    "requires\n"
+    "    sps to reach; a chain resampling ratio, sps * symbol_rate * code_len "
+    "/\n"
+    "    (chip_rate * segments), that is a normal double; and for the "
+    "searcher a\n"
+    "    finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, a finite "
+    "doppler_uncertainty\n"
+    "    >= 0)`` when it gives none.\n"
     "\n"
     "Examples\n"
     "--------\n"

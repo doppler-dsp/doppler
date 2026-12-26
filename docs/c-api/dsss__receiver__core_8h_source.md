@@ -85,6 +85,13 @@ extern "C"
 #define DP_DSSS_RX_DEMOD_ZETA 0.707
 
   dp_dsss_receiver_state_t *
+  dp_dsss_receiver_create_why (const uint8_t *code, size_t code_len, double chip_rate,
+                        double symbol_rate, double sample_rate, int m,
+                        double cn0_dbhz,
+                        double pfa, double pd, double doppler_uncertainty,
+                        size_t segments, size_t sps, int differential, const char **why);
+
+  dp_dsss_receiver_state_t *
   dp_dsss_receiver_create (const uint8_t *code, size_t code_len, double chip_rate,
                         double symbol_rate, double sample_rate, int m,
                         double cn0_dbhz,
@@ -150,13 +157,14 @@ extern "C"
     uint64_t segments;       
     uint64_t sps;            
     uint64_t n;              
+    uint64_t m;              
     uint64_t car_carry_len;  
     uint64_t hold_cap; 
     uint64_t hold_len; 
   } dp_dsss_receiver_extra_t;
 
 #define DP_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('D', 'S', 'R', 'X')
-#define DP_DSSS_RECEIVER_STATE_VERSION 7u /* v7: LockDet's stated rates (#4046); v6: the held symbols' store (#2469); v5: the dll child grew (DLL v16 to
+#define DP_DSSS_RECEIVER_STATE_VERSION 8u /* v8: m, a reject key (#4159); v7: LockDet's stated rates (#4046); v6: the held symbols' store (#2469); v5: the dll child grew (DLL v16 to
                                            v18: the window sum, the rate
                                            table, the last look's terms); v4:
                                            the search child is the

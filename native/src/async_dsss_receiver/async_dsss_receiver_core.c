@@ -4,6 +4,7 @@
 #include "doppler/correlator/correlator_private.h"
 #include "doppler/detection/detection_core.h"
 #include "doppler/dp_parallel.h"
+#include "doppler/dsss_receiver/bpsk_only_private.h"
 #include "doppler/dsss_receiver/sym_hold_private.h"
 #include "doppler/lock_combine/lock_combine_core.h"
 #include "doppler/loop_filter/loop_filter_core.h"
@@ -842,8 +843,8 @@ adr_build_track_chain (dp_async_dsss_receiver_state_t *s, size_t segments,
       DP_ASYNC_DSSS_RX_DEMOD_BN_TIMING, DP_ASYNC_DSSS_RX_DEMOD_LOCK_THRESH,
       0.0, s->differential, DP_MPSK_RX_NUM_PHASES, 1, DP_MPSK_RX_AGC_BW_RATIO,
       DP_RATESYNC_TED_DTTL));
-  /* The block test is of cos(2 phi), so BPSK's; at m = 4 the demodulator's
-     own M-th power average decides. */
+  /* The block test is of cos(2 phi), so BPSK's, the one order create()
+     takes. */
   if (s->m == 2
       && dp__mpsk_receiver_set_block_lock (rx, s->sym_blk,
                                            DP_ASYNC_DSSS_RX_SYM_LOCK_PFA,
@@ -2163,8 +2164,14 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
             size_t refine_n_fft, size_t refine_zero_pad,
             bool refine_sequential, size_t refine_max_n_blocks,
             double carrier_freq_hz, double lost_confirm_s, bool reacquire,
-            double code_only_s, double doppler_rate, bool refine, bool warm)
+            double code_only_s, double doppler_rate, bool refine, bool warm,
+            const char **why)
 {
+  const char *order = dp_bpsk_only_why (m);
+  if (why)
+    *why = order;
+  if (order)
+    return NULL;
   /* symbol_rate becomes the carrier estimator's sample rate, which PSD
      refuses unless finite: refused here, at create, because that estimator
      is built under dp_xnn mid-stream (adr_new_carrier_acq), where a NULL
@@ -2182,8 +2189,8 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
   const double spc = sample_rate / chip_rate;
   if (!code || code_len < 1 || !(chip_rate > 0.0 && isfinite (chip_rate))
       || !(symbol_rate > 0.0 && isfinite (symbol_rate)) || !(spc >= 1.0)
-      || (m != 2 && m != 4) || refine_samples_per_symbol < 1
-      || refine_n_fft < 1 || refine_zero_pad < 1
+      || refine_samples_per_symbol < 1 || refine_n_fft < 1
+      || refine_zero_pad < 1
       || !dp_correlator_carrier_freq_ok (carrier_freq_hz,
                                          chip_rate * (double)spc)
       || !(lost_confirm_s >= 0.0))
@@ -2565,6 +2572,26 @@ adr_create (const uint8_t *code, size_t code_len, double chip_rate,
 }
 
 dp_async_dsss_receiver_state_t *
+dp_async_dsss_receiver_create_why (
+    const uint8_t *code, size_t code_len, double chip_rate, double symbol_rate,
+    double sample_rate, int m, double cn0_dbhz, double pfa, double pd,
+    double doppler_uncertainty, size_t segments, size_t sps, int differential,
+    double refine_max_error_db, size_t refine_samples_per_symbol,
+    double refine_design_margin_db, size_t refine_n_fft,
+    size_t refine_zero_pad, bool refine_sequential, size_t refine_max_n_blocks,
+    double carrier_freq_hz, double lost_confirm_s, bool reacquire,
+    double code_only_s, double doppler_rate, bool refine, const char **why)
+{
+  return adr_create (code, code_len, chip_rate, symbol_rate, sample_rate, m,
+                     cn0_dbhz, pfa, pd, doppler_uncertainty, segments, sps,
+                     differential, refine_max_error_db,
+                     refine_samples_per_symbol, refine_design_margin_db,
+                     refine_n_fft, refine_zero_pad, refine_sequential,
+                     refine_max_n_blocks, carrier_freq_hz, lost_confirm_s,
+                     reacquire, code_only_s, doppler_rate, refine, true, why);
+}
+
+dp_async_dsss_receiver_state_t *
 dp_async_dsss_receiver_create (
     const uint8_t *code, size_t code_len, double chip_rate, double symbol_rate,
     double sample_rate, int m, double cn0_dbhz, double pfa, double pd,
@@ -2575,13 +2602,13 @@ dp_async_dsss_receiver_create (
     double carrier_freq_hz, double lost_confirm_s, bool reacquire,
     double code_only_s, double doppler_rate, bool refine)
 {
-  return adr_create (code, code_len, chip_rate, symbol_rate, sample_rate, m,
-                     cn0_dbhz, pfa, pd, doppler_uncertainty, segments, sps,
-                     differential, refine_max_error_db,
-                     refine_samples_per_symbol, refine_design_margin_db,
-                     refine_n_fft, refine_zero_pad, refine_sequential,
-                     refine_max_n_blocks, carrier_freq_hz, lost_confirm_s,
-                     reacquire, code_only_s, doppler_rate, refine, true);
+  return dp_async_dsss_receiver_create_why (
+      code, code_len, chip_rate, symbol_rate, sample_rate, m, cn0_dbhz, pfa,
+      pd, doppler_uncertainty, segments, sps, differential,
+      refine_max_error_db, refine_samples_per_symbol, refine_design_margin_db,
+      refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
+      carrier_freq_hz, lost_confirm_s, reacquire, code_only_s, doppler_rate,
+      refine, NULL);
 }
 
 dp_async_dsss_receiver_state_t *
@@ -2595,13 +2622,13 @@ dp__async_dsss_receiver_create_cold (
     double carrier_freq_hz, double lost_confirm_s, bool reacquire,
     double code_only_s, double doppler_rate, bool refine)
 {
-  return adr_create (code, code_len, chip_rate, symbol_rate, sample_rate, m,
-                     cn0_dbhz, pfa, pd, doppler_uncertainty, segments, sps,
-                     differential, refine_max_error_db,
-                     refine_samples_per_symbol, refine_design_margin_db,
-                     refine_n_fft, refine_zero_pad, refine_sequential,
-                     refine_max_n_blocks, carrier_freq_hz, lost_confirm_s,
-                     reacquire, code_only_s, doppler_rate, refine, false);
+  return adr_create (
+      code, code_len, chip_rate, symbol_rate, sample_rate, m, cn0_dbhz, pfa,
+      pd, doppler_uncertainty, segments, sps, differential,
+      refine_max_error_db, refine_samples_per_symbol, refine_design_margin_db,
+      refine_n_fft, refine_zero_pad, refine_sequential, refine_max_n_blocks,
+      carrier_freq_hz, lost_confirm_s, reacquire, code_only_s, doppler_rate,
+      refine, false, NULL);
 }
 
 /* The receiver at the 415.1-B-1 point: its arguments are

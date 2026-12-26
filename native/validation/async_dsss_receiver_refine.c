@@ -673,10 +673,11 @@ hits_cell (const uint8_t *code, double fc, double esn0, double rate, int range,
    restarts at that same sample, so the start is read from there. CODE7 at
    1 Mcps, seeded at phase 0 / 0 Hz, fed complex unit noise (dp_cgauss, seeds
    0x2974 + i), 8 sample rates x 5 symbol rates x 3 refine_max_error_db x 11
-   seeds, 1,320 geometries with each estimator: M = 2, the fine one, whose
+   seeds, 1,320 geometries with each estimator: the fine one, whose
    start is never behind its last block, so it reaches none (asserted); and
-   M = 4, CarrierAcquisition, whose count is printed with each geometry that
-   reached it. */
+   CarrierAcquisition, at a design of 46 dB-Hz and refine_max_n_blocks 7,
+   where no fine dwell fits under the cap, whose count is printed
+   with each geometry that reached it. */
 static const uint8_t RF_CODE7[7] = { 1, 1, 1, 0, 1, 0, 0 };
 
 static uint64_t
@@ -691,7 +692,7 @@ fb_start_at (double period, uint64_t at)
 }
 
 static int
-fallback_sweep (int m)
+fallback_sweep (int fine)
 {
   static const double fsc[8] = { 2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0, 7.25 };
   static const double sym[5] = { 3000.0, 5000.0, 10000.0, 20000.0, 35714.29 };
@@ -712,16 +713,17 @@ fallback_sweep (int m)
               x[i] = dp_cgauss (&rng);
             dp_async_dsss_receiver_state_t *rx
                 = dp_async_dsss_receiver_create (
-                    RF_CODE7, 7, 1.0e6, sym[b], fsc[a] * 1.0e6, m, 58.0, 1e-2,
-                    0.9, 500.0, 4, 8, 0, err[c], 4, 14.0, 32, 8, false, 100000,
-                    0.0, 0.0, false, 0.0, 0.0, true);
+                    RF_CODE7, 7, 1.0e6, sym[b], fsc[a] * 1.0e6, 2,
+                    fine ? 58.0 : 46.0, 1e-2, 0.9, 500.0, 4, 8, 0, err[c], 4,
+                    14.0, 32, 8, false, fine ? 100000 : 7, 0.0, 0.0, false,
+                    0.0, 0.0, true);
             if (!rx)
               {
                 refused++;
                 continue;
               }
             /* The estimator this row is about, and no other. */
-            if (rx->fine_on != (m == 2))
+            if (rx->fine_on != fine)
               {
                 refused++;
                 dp_async_dsss_receiver_destroy (rx);
@@ -760,14 +762,15 @@ fallback_sweep (int m)
               }
             dp_async_dsss_receiver_destroy (rx);
           }
-  printf ("fallback sweep, M %d: %zu geometries, refused %zu, undecided %zu, "
-          "scored %zu (handed over %zu, seed refused %zu), reached the "
-          "fallback %zu (handed over %zu)\n",
-          m, total, refused, undecided, total - refused - undecided, tracked,
-          total - refused - undecided - tracked, reached, tracked_reached);
+  printf (
+      "fallback sweep, fine %d: %zu geometries, refused %zu, undecided %zu, "
+      "scored %zu (handed over %zu, seed refused %zu), reached the "
+      "fallback %zu (handed over %zu)\n",
+      fine, total, refused, undecided, total - refused - undecided, tracked,
+      total - refused - undecided - tracked, reached, tracked_reached);
   DP_CHECK_MSG (total - refused - undecided > 0,
                 "the sweep scored geometries");
-  if (m == 2)
+  if (fine)
     DP_CHECK_MSG (reached == 0, "the fine estimate reaches no fallback");
   free (x);
   free (out);
@@ -809,8 +812,8 @@ main (int argc, char **argv)
     }
   if (fb)
     {
-      DP_REQUIRE (fallback_sweep (2) == 0);
-      DP_REQUIRE (fallback_sweep (4) == 0);
+      DP_REQUIRE (fallback_sweep (1) == 0);
+      DP_REQUIRE (fallback_sweep (0) == 0);
       DP_TEST_END ("validate_async_dsss_receiver_refine --fallback-sweep");
     }
   if (check)

@@ -1,4 +1,5 @@
 #include "doppler/dsss_receiver/dsss_receiver_core.h"
+#include "doppler/dsss_receiver/bpsk_only_private.h"
 #include "doppler/dsss_receiver/sym_hold_private.h"
 #include <assert.h>
 #include <math.h>
@@ -355,12 +356,18 @@ dsss_rx_track_chain (dp_dsss_receiver_state_t *s, const float _Complex *x,
 }
 
 dp_dsss_receiver_state_t *
-dp_dsss_receiver_create (const uint8_t *code, size_t code_len,
-                         double chip_rate, double symbol_rate,
-                         double sample_rate, int m, double cn0_dbhz,
-                         double pfa, double pd, double doppler_uncertainty,
-                         size_t segments, size_t sps, int differential)
+dp_dsss_receiver_create_why (const uint8_t *code, size_t code_len,
+                             double chip_rate, double symbol_rate,
+                             double sample_rate, int m, double cn0_dbhz,
+                             double pfa, double pd, double doppler_uncertainty,
+                             size_t segments, size_t sps, int differential,
+                             const char **why)
 {
+  const char *order = dp_bpsk_only_why (m);
+  if (why)
+    *why = order;
+  if (order)
+    return NULL;
   /* The Dll this receiver builds under dp_xnn meets the Dll's own domain
      here, so a configuration it refuses (a 1-chip code) is refused rather
      than aborting the process. So is a non-finite rate: the chain's
@@ -381,8 +388,8 @@ dp_dsss_receiver_create (const uint8_t *code, size_t code_len,
       || !dp_dll_params_ok (code_len, (double)spc, 0.0, DSSS_RX_DLL_BN,
                             DSSS_RX_DLL_ZETA, DSSS_RX_DLL_SPACING, segments)
       || !(chip_rate > 0.0 && isfinite (chip_rate))
-      || !(symbol_rate > 0.0 && isfinite (symbol_rate)) || spc < 1
-      || (m != 2 && m != 4 && m != 8)
+      || !(symbol_rate > 0.0 && isfinite (symbol_rate))
+      || spc < 1
       /* sps < 2 cannot carry an m_out at all: the smallest legal terminal
          count is 2 and MpskReceiver requires sps >= m_out, so sps = 1 has
          no receiver to build. It used to pass this guard and reach
@@ -448,6 +455,18 @@ dp_dsss_receiver_create (const uint8_t *code, size_t code_len,
   obj->steps_cap = 0;
   obj->consumed  = 0;
   return obj;
+}
+
+dp_dsss_receiver_state_t *
+dp_dsss_receiver_create (const uint8_t *code, size_t code_len,
+                         double chip_rate, double symbol_rate,
+                         double sample_rate, int m, double cn0_dbhz,
+                         double pfa, double pd, double doppler_uncertainty,
+                         size_t segments, size_t sps, int differential)
+{
+  return dp_dsss_receiver_create_why (
+      code, code_len, chip_rate, symbol_rate, sample_rate, m, cn0_dbhz, pfa,
+      pd, doppler_uncertainty, segments, sps, differential, NULL);
 }
 
 void
@@ -738,6 +757,7 @@ dp_dsss_receiver_get_state (const dp_dsss_receiver_state_t *s, void *blob)
     .segments       = (uint64_t)s->segments,
     .sps            = (uint64_t)s->sps,
     .n              = (uint64_t)s->n,
+    .m              = (uint64_t)s->m,
     .car_carry_len  = (uint64_t)s->car_carry_len,
     .hold_cap       = (uint64_t)s->hold_cap,
     .hold_len       = (uint64_t)s->hold_len,
@@ -762,9 +782,9 @@ dp_dsss_receiver_set_state (dp_dsss_receiver_state_t *s, const void *blob)
                dp_dsss_receiver_state_bytes (s));
   dp_dsss_receiver_extra_t extra;
   dp_r_bytes (&_r, &extra, sizeof extra);
-  /* segments/sps/n are the layout key -- the blob's grid must match the
-   * live engine's (rebuild via configure_chain_raw() first if not).
-   * `tracking` is an ordinary restorable value, not a precondition: a
+  /* segments/sps/n are the layout key, and m the constellation's -- the blob's
+   * grid must match the live engine's (rebuild via configure_chain_raw() first
+   * if not). `tracking` is an ordinary restorable value, not a precondition: a
    * freshly-created (searching) engine can restore a tracking blob and
    * vice versa, since all five children always exist either way.
    * car_carry_len is bounds-checked against this instance's own tsamps
@@ -772,7 +792,7 @@ dp_dsss_receiver_set_state (dp_dsss_receiver_state_t *s, const void *blob)
    * period at once), so a blob claiming tsamps or more is one get_state
    * never wrote, and is refused rather than restored. */
   if (extra.segments != (uint64_t)s->segments || extra.sps != (uint64_t)s->sps
-      || extra.n != (uint64_t)s->n
+      || extra.n != (uint64_t)s->n || extra.m != (uint64_t)s->m
       || extra.car_carry_len >= (uint64_t)s->tsamps
       || extra.hold_cap != (uint64_t)s->hold_cap
       || extra.hold_len > extra.hold_cap)

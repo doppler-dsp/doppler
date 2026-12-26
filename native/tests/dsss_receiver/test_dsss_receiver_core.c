@@ -73,7 +73,39 @@ _test_arg_validation (void)
             == NULL); /* chip_rate <= 0 */
   DP_CHECK (dp_dsss_receiver_create (CODE7, 7, 1e6, 1e3, (1e6) * (2), 3, 55.0,
                                      1e-3, 0.9, 100.0, 4, 8, 0)
-            == NULL); /* m not in {2,4,8} */
+            == NULL); /* m not 2 */
+  /* BPSK only (doppler#4159): 4 and 8 are refused and the sentence names the
+     order; 2 builds and leaves none, over one a refusal left. The failing
+     case is the rule before it, 2, 4 or 8: both rows build, red. */
+  static const int orders[] = { 4, 8, 2 };
+  const char      *why      = NULL;
+  for (size_t i = 0; i < 3; i++)
+    {
+      const int                 m = orders[i];
+      dp_dsss_receiver_state_t *q = dp_dsss_receiver_create_why (
+          CODE7, 7, 1e6, 1e3, 2e6, m, 55.0, 1e-3, 0.9, 100.0, 4, 8, 0, &why);
+      dp_dsss_receiver_state_t *p = dp_dsss_receiver_create (
+          CODE7, 7, 1e6, 1e3, 2e6, m, 55.0, 1e-3, 0.9, 100.0, 4, 8, 0);
+      char named[16];
+      (void)snprintf (named, sizeof named, "m = %d ", m);
+      DP_CHECK ((q != NULL) == (m == 2) && (p != NULL) == (m == 2));
+      DP_CHECK (m == 2 ? why == NULL
+                       : why && strstr (why, named) && strstr (why, "BPSK"));
+      if (q)
+        {
+          /* A state saved at another order is refused: the control takes
+             the same bytes at 2. */
+          const uint64_t four = 4, two = 2;
+          const size_t   at = sizeof (dp_state_hdr_t)
+                              + offsetof (dp_dsss_receiver_extra_t, m);
+          DP_STATE_FORGE_TEST (
+              dp_dsss_receiver, q, DP_DSSS_RECEIVER_STATE_MAGIC,
+              DP_DSSS_RECEIVER_STATE_VERSION, at, &four, sizeof four);
+          DP_STATE_ACCEPT_TEST (dp_dsss_receiver, q, at, &two, sizeof two);
+        }
+      dp_dsss_receiver_destroy (q);
+      dp_dsss_receiver_destroy (p);
+    }
   DP_CHECK (dp_dsss_receiver_create (CODE7, 7, 1e6, 1e3, (1e6) * (2), 2, 55.0,
                                      1e-3, 0.9, 100.0, 0, 8, 0)
             == NULL); /* segments < 1 */

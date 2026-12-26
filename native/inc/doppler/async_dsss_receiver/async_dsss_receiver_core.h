@@ -822,7 +822,7 @@ typedef struct
   double spc;         /**< Samples per chip, sample_rate / chip_rate:
                            at least one, not necessarily whole
                            (config).                               */
-  int m;              /**< PSK order, 2 or 4 (config).               */
+  int m;              /**< PSK order, 2 (config).                    */
   int differential;   /**< MpskReceiver's differential demap flag
                            (config).                               */
   size_t segments;    /**< The live-tracking Dll's partial correlations per
@@ -1191,13 +1191,12 @@ typedef struct
    *                                   fractional period is resampled, for
    *                                   the search alone, to a power of
    *                                   two.
-   * @param m                          PSK order, 2 (BPSK, the default) or
-   *                                   4 (QPSK). 8 is refused (returns
-   *                                   NULL): the demodulator's timing
-   *                                   loop is decision-directed (DTTL),
-   *                                   which decides each rail by its
-   *                                   sign, the nearest decision for
-   *                                   BPSK and QPSK but not for 8PSK.
+   * @param m                          PSK order: 2 (BPSK). Any other is
+   *                                   refused, and @p why names it: QPSK
+   *                                   and 8PSK are not supported yet
+   *                                   (doppler#4159). For those, despread
+   *                                   the signal and give the result to
+   *                                   MpskReceiver, which decodes both.
    * @param cn0_dbhz                   Design C/N0, dB-Hz; default 55.0 --
    *                                   feeds BOTH the embedded search's
    *                                   own sizing AND (derated by
@@ -1362,6 +1361,9 @@ typedef struct
    *                search, D = 1, among them) is refused, and a blob in the
    *                refining state is refused by set_state(). The name is a
    *                placeholder (async-dsss-receiver.md §4.4).
+   * @param why    Where a refusal's sentence goes when it is @p m that is
+   *               refused; NULL for every other refusal and when the object
+   *               is built. Good until this thread's next refusal. May be NULL.
    * @return A new receiver, searching; NULL on an invalid argument,
    *         including reacquire with a lost_confirm_s under one sample,
    *         refine false with coherent_bins under 25, with refine a fine
@@ -1404,6 +1406,40 @@ typedef struct
    * refused
    *
    * @endcode
+   */
+  dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create_why (
+      const uint8_t *code, size_t code_len, double chip_rate,
+      double symbol_rate, double sample_rate, int m, double cn0_dbhz,
+      double pfa,
+      double pd, double doppler_uncertainty, size_t segments, size_t sps,
+      int differential, double refine_max_error_db,
+      size_t refine_samples_per_symbol, double refine_design_margin_db,
+      size_t refine_n_fft, size_t refine_zero_pad, bool refine_sequential,
+      size_t refine_max_n_blocks, double carrier_freq_hz,
+      double lost_confirm_s, bool reacquire, double code_only_s,
+      double doppler_rate, bool refine, const char **why);
+
+  /**
+   * @brief dp_async_dsss_receiver_create_why() without the sentence: the same
+   *        receiver, and NULL in the same cases.
+   *
+   * @param code,code_len           The code and its length, chips.
+   * @param chip_rate,symbol_rate,sample_rate  The rates, Hz.
+   * @param m                       PSK order: 2 (BPSK).
+   * @param cn0_dbhz,pfa,pd         The design point.
+   * @param doppler_uncertainty     Half the searched span, Hz.
+   * @param segments,sps            The tracking chain's grid.
+   * @param differential            Differential demap.
+   * @param refine_max_error_db,refine_samples_per_symbol  The refine's.
+   * @param refine_design_margin_db,refine_n_fft,refine_zero_pad  The refine's.
+   * @param refine_sequential,refine_max_n_blocks  The refine's.
+   * @param carrier_freq_hz         The carrier, Hz; 0 for none.
+   * @param lost_confirm_s,reacquire  The release rule.
+   * @param code_only_s             The code-only window, s.
+   * @param doppler_rate            The Doppler rate bound, Hz/s.
+   * @param refine                  Refine before tracking.
+   * @return The receiver, or NULL where dp_async_dsss_receiver_create_why()
+   *         refuses.
    */
   dp_async_dsss_receiver_state_t *dp_async_dsss_receiver_create (
       const uint8_t *code, size_t code_len, double chip_rate,
@@ -2817,10 +2853,6 @@ typedef struct
    *  the rest a block of noise
    *  passed, and it waits for a new run of misses (59 ms the longest of 160
    *  measured).
-   *
-   *  At `m = 4` both names read the demodulator's running average instead (the
-   *  block test is BPSK's), and the budget the blocks are sized for
-   *  (DP_ASYNC_DSSS_RX_LOCK_DROP, _DECLARE) does not cover them.
    *  @param state  Must be non-NULL.
    *  @return 1 while symbol lock is declared, else 0. */
   int dp_async_dsss_receiver_get_symbol_locked (

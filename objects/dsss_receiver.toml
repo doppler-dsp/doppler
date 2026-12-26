@@ -12,8 +12,11 @@ serializable = "true"
 # it passed the old `sps < 1` guard, reached dp_mpsk_receiver_create(), and its
 # argument-error NULL went through dp_xnn() and ABORTED the interpreter with
 # no exception at all (gh-782).
+create_fn = "dp_dsss_receiver_create_why"
+# the sentence names a refused m (dp_bpsk_only_why())
+create_why = true
 create_error = "ValueError"
-create_error_message = "DsssReceiver: invalid parameter (need a code of at least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate, a sample_rate that is a whole number >= 1 of samples a chip, m in {2,4,8}, segments >= 1, sps >= 2 -- sps = 1 cannot carry an m_out, whose smallest legal value is 2 and which MpskReceiver requires sps to reach; a chain resampling ratio, sps * symbol_rate * code_len / (chip_rate * segments), that is a normal double; and for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, a finite doppler_uncertainty >= 0)"
+create_error_message = "DsssReceiver: invalid parameter (need a code of at least 2 chips, a finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate, a sample_rate that is a whole number >= 1 of samples a chip, m = 2 (BPSK), segments >= 1, sps >= 2 -- sps = 1 cannot carry an m_out, whose smallest legal value is 2 and which MpskReceiver requires sps to reach; a chain resampling ratio, sps * symbol_rate * code_len / (chip_rate * segments), that is a normal double; and for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, a finite doppler_uncertainty >= 0)"
 # Composes the continuous search (the correlator) with Dll/MpskReceiver (track) and
 # RateConverter (resample) -- the same cross-module composition shape
 # despreader.toml already uses for Costas+Dll.

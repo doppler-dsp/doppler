@@ -81,8 +81,9 @@ _AsyncDsssPool_  _N AsyncDsssReceivers on one stream under a controller (docs/de
 
 | Type | Name |
 | ---: | :--- |
-|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create**](#function-dp_async_dsss_pool_create) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, int threads, bool refine) <br>_Create a pool of_ `n_receivers` _receivers built alike._ |
+|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create**](#function-dp_async_dsss_pool_create) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, int threads, bool refine) <br>[_**dp\_async\_dsss\_pool\_create\_why()**_](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create_why) _without the sentence: the same pool, and NULL in the same cases._ |
 |  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_ccsds415**](#function-dp_async_dsss_pool_create_ccsds415) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double carrier\_freq\_hz, double lost\_confirm\_s, int threads, bool refine, double sample\_rate, const char \*\* why) <br>_A pool of receivers at the CCSDS 415.1-B-1 specification point (_ [_**doppler/ccsds/ccsds\_415.h**_](ccsds__415_8h.md) _): the_`Ccsds415Pool` _view._ |
+|  [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* | [**dp\_async\_dsss\_pool\_create\_why**](#function-dp_async_dsss_pool_create_why) (const uint8\_t \* code, size\_t code\_len, size\_t n\_receivers, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, double refine\_max\_error\_db, size\_t refine\_samples\_per\_symbol, double refine\_design\_margin\_db, size\_t refine\_n\_fft, size\_t refine\_zero\_pad, bool refine\_sequential, size\_t refine\_max\_n\_blocks, double carrier\_freq\_hz, double lost\_confirm\_s, bool reacquire, double code\_only\_s, double doppler\_rate, int threads, bool refine, const char \*\* why) <br>_Create a pool of_ `n_receivers` _receivers built alike._ |
 |  void | [**dp\_async\_dsss\_pool\_destroy**](#function-dp_async_dsss_pool_destroy) ([**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_Destroy a pool and every receiver._  |
 |  size\_t | [**dp\_async\_dsss\_pool\_get\_coherent\_bins**](#function-dp_async_dsss_pool_get_coherent_bins) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state) <br>_The receivers' slow-time depth D, epochs per coherent block (_ [_**dp\_async\_dsss\_receiver\_get\_coherent\_bins()**_](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_get_coherent_bins) _); alike for all._ |
 |  void | [**dp\_async\_dsss\_pool\_get\_state**](#function-dp_async_dsss_pool_get_state) (const [**dp\_async\_dsss\_pool\_state\_t**](structdp__async__dsss__pool__state__t.md) \* state, void \* blob) <br>_Write the state into_ `blob:` _the clock, the release counts, the thread count (a mutator's value, #2022), the samples carried to the next whole period, the ghost rule's history (each receiver's carriers and code-lock flags over its window), and each receiver's state, and the search's, which carries the exclusions the controller gave it. The last push's symbols do not travel._ |
@@ -198,7 +199,7 @@ Lifecycle: create, then push() any number of times, reset() at any point, destro
 
 ### function dp\_async\_dsss\_pool\_create 
 
-_Create a pool of_ `n_receivers` _receivers built alike._
+[_**dp\_async\_dsss\_pool\_create\_why()**_](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create_why) _without the sentence: the same pool, and NULL in the same cases._
 ```C++
 dp_async_dsss_pool_state_t * dp_async_dsss_pool_create (
     const uint8_t * code,
@@ -234,71 +235,34 @@ dp_async_dsss_pool_state_t * dp_async_dsss_pool_create (
 
 
 
-Every parameter after `n_receivers` and before `threads` is [**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create)'s, passed through to each receiver unchanged; see it for each one's meaning, range and default. Each receiver's search engine is then set to one thread.
-
-
 
 
 **Parameters:**
 
 
-* `code` Spreading code, 0/1 chips. 
-* `code_len` Chips in `code`. 
-* `n_receivers` Receivers, 1 to [**DP\_ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_max_receivers); the most signals the pool holds at once (default 3). 
-* `chip_rate` Chip rate, Hz. 
-* `symbol_rate` Symbol rate, Hz. 
-* `sample_rate` The rate of the samples pushed, Hz: any ratio to chip\_rate of at least one, or 0 for two samples a chip (AsyncDsssReceiver's). 
-* `m` PSK order: 2 or 4. 8 is refused, as by [**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create): its DTTL timing decides each rail by its sign, which is not the 8PSK decision. 
-* `cn0_dbhz` Design C/N0, dB-Hz. 
-* `pfa` Search false-alarm probability. 
-* `pd` Search detection probability. 
-* `doppler_uncertainty` Doppler search half-range, Hz. 
-* `segments` Dll segments per code period. 
-* `sps` Demodulator samples per symbol. 
-* `differential` Differential detection (nonzero) or coherent. 
-* `refine_max_error_db` Refine stage's allowed loss, dB. 
-* `refine_samples_per_symbol` With `refine_n_fft`, the refine stage's block (AsyncDsssReceiver's). 
-* `refine_design_margin_db` Refine stage's design margin, dB; acts only with the fine estimate off (m = 4, or no design at this configuration). 
-* `refine_n_fft` With `refine_samples_per_symbol`, the refine stage's block. 
-* `refine_zero_pad` Refine stage's zero-pad factor; acts only with the fine estimate off. 
-* `refine_sequential` Refine stage's sequential mode; acts only with the fine estimate off. 
-* `refine_max_n_blocks` Refine stage's block cap. 
-* `carrier_freq_hz` RF carrier for code aiding, Hz; 0 = none. 
-* `lost_confirm_s` The release rule's confirm time, s (default 2.0 here: a pool whose receivers never release never frees one). 0 = never lost. 
-* `reacquire` The receiver's own release-to-search. 
-* `code_only_s` Code-only window, s: sets the slow-time depth D. 
-* `doppler_rate` Doppler rate bound, Hz/s. 
-* `threads` Workers push() steps the receivers on, the calling thread included: 1 = serial, 0 = the online cores (default). The receivers' step uses at most `n_receivers` of them; the controller's search runs before them on the same request, at most one worker a Doppler tile, with its once-an-epoch stages inline and its once-a-block ones fanned when a block is more than one epoch (async-dsss-receiver.md §5). 
-* `refine` The receivers' own refine: false hands a seed straight to tracking, and is refused, as the receiver refuses it, when the search's depth is under 25 ([**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create)). Default true. 
+* `code` The code and its length, chips. 
+* `n_receivers` Receivers, the most signals held. 
+* `chip_rate` The rates, Hz. 
+* `m` PSK order: 2 (BPSK). 
+* `cn0_dbhz` The design point. 
+* `doppler_uncertainty` Half the searched span, Hz. 
+* `segments` The tracking chain's grid. 
+* `differential` Differential demap. 
+* `refine_max_error_db` The refine's. 
+* `refine_design_margin_db` The refine's. 
+* `refine_sequential` The refine's. 
+* `carrier_freq_hz` The carrier, Hz; 0 for none. 
+* `lost_confirm_s` The release rule. 
+* `code_only_s` The code-only window, s. 
+* `doppler_rate` The Doppler rate bound, Hz/s. 
+* `threads` Worker threads; 0 for the default. 
+* `refine` Refine before tracking. 
 
 
 
 **Returns:**
 
-A new pool, every receiver idle; NULL on an invalid argument, or one any receiver refuses. 
-
-
-
-
-**Note:**
-
-Caller must call [**dp\_async\_dsss\_pool\_destroy()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_destroy) when done. 
-```C++
->>> import numpy as np
->>> from doppler.dsss import AsyncDsssPool
->>> from doppler.wfm import Gold
->>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
->>> pool = AsyncDsssPool(code, n_receivers=3, chip_rate=3.069e6,
-...                      symbol_rate=2700.0, sample_rate=6.138e6,
-...                      doppler_uncertainty=500.0, threads=1)
->>> (pool.n_receivers, pool.threads, pool.coherent_bins)
-(3, 1, 1)
->>> AsyncDsssPool(code, n_receivers=17)    # one rank per peak: 16 at most
-Traceback (most recent call last):
-    ...
-ValueError: AsyncDsssPool: refused: ...
-```
- 
+The pool, or NULL where [**dp\_async\_dsss\_pool\_create\_why()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_create_why) refuses. 
 
 
 
@@ -365,6 +329,122 @@ The pool, or NULL with `why` set: [**dp\_ccsds\_415\_rx()**](ccsds__415_8h.md#fu
 2
 ```
  
+
+
+        
+
+<hr>
+
+
+
+### function dp\_async\_dsss\_pool\_create\_why 
+
+_Create a pool of_ `n_receivers` _receivers built alike._
+```C++
+dp_async_dsss_pool_state_t * dp_async_dsss_pool_create_why (
+    const uint8_t * code,
+    size_t code_len,
+    size_t n_receivers,
+    double chip_rate,
+    double symbol_rate,
+    double sample_rate,
+    int m,
+    double cn0_dbhz,
+    double pfa,
+    double pd,
+    double doppler_uncertainty,
+    size_t segments,
+    size_t sps,
+    int differential,
+    double refine_max_error_db,
+    size_t refine_samples_per_symbol,
+    double refine_design_margin_db,
+    size_t refine_n_fft,
+    size_t refine_zero_pad,
+    bool refine_sequential,
+    size_t refine_max_n_blocks,
+    double carrier_freq_hz,
+    double lost_confirm_s,
+    bool reacquire,
+    double code_only_s,
+    double doppler_rate,
+    int threads,
+    bool refine,
+    const char ** why
+) 
+```
+
+
+
+Every parameter after `n_receivers` and before `threads` is [**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create)'s, passed through to each receiver unchanged; see it for each one's meaning, range and default. Each receiver's search engine is then set to one thread.
+
+
+
+
+**Parameters:**
+
+
+* `code` Spreading code, 0/1 chips. 
+* `code_len` Chips in `code`. 
+* `n_receivers` Receivers, 1 to [**DP\_ASYNC\_DSSS\_POOL\_MAX\_RECEIVERS**](async__dsss__pool__core_8h.md#define-dp_async_dsss_pool_max_receivers); the most signals the pool holds at once (default 3). 
+* `chip_rate` Chip rate, Hz. 
+* `symbol_rate` Symbol rate, Hz. 
+* `sample_rate` The rate of the samples pushed, Hz: any ratio to chip\_rate of at least one, or 0 for two samples a chip (AsyncDsssReceiver's). 
+* `m` PSK order: 2 (BPSK). Any other is refused, and `why` names it: QPSK and 8PSK are not supported yet (doppler#4159). 
+* `cn0_dbhz` Design C/N0, dB-Hz. 
+* `pfa` Search false-alarm probability. 
+* `pd` Search detection probability. 
+* `doppler_uncertainty` Doppler search half-range, Hz. 
+* `segments` Dll segments per code period. 
+* `sps` Demodulator samples per symbol. 
+* `differential` Differential detection (nonzero) or coherent. 
+* `refine_max_error_db` Refine stage's allowed loss, dB. 
+* `refine_samples_per_symbol` With `refine_n_fft`, the refine stage's block (AsyncDsssReceiver's). 
+* `refine_design_margin_db` Refine stage's design margin, dB; acts only with the fine estimate off (no design at this configuration). 
+* `refine_n_fft` With `refine_samples_per_symbol`, the refine stage's block. 
+* `refine_zero_pad` Refine stage's zero-pad factor; acts only with the fine estimate off. 
+* `refine_sequential` Refine stage's sequential mode; acts only with the fine estimate off. 
+* `refine_max_n_blocks` Refine stage's block cap. 
+* `carrier_freq_hz` RF carrier for code aiding, Hz; 0 = none. 
+* `lost_confirm_s` The release rule's confirm time, s (default 2.0 here: a pool whose receivers never release never frees one). 0 = never lost. 
+* `reacquire` The receiver's own release-to-search. 
+* `code_only_s` Code-only window, s: sets the slow-time depth D. 
+* `doppler_rate` Doppler rate bound, Hz/s. 
+* `threads` Workers push() steps the receivers on, the calling thread included: 1 = serial, 0 = the online cores (default). The receivers' step uses at most `n_receivers` of them; the controller's search runs before them on the same request, at most one worker a Doppler tile, with its once-an-epoch stages inline and its once-a-block ones fanned when a block is more than one epoch (async-dsss-receiver.md §5). 
+* `refine` The receivers' own refine: false hands a seed straight to tracking, and is refused, as the receiver refuses it, when the search's depth is under 25 ([**dp\_async\_dsss\_receiver\_create()**](async__dsss__receiver__core_8h.md#function-dp_async_dsss_receiver_create)). Default true. 
+* `why` Where a refusal's sentence goes when it is `m` that is refused; NULL for every other refusal and when the object is built. Good until this thread's next refusal. May be NULL. 
+
+
+
+**Returns:**
+
+A new pool, every receiver idle; NULL on an invalid argument, or one any receiver refuses. 
+
+
+
+
+**Note:**
+
+Caller must call [**dp\_async\_dsss\_pool\_destroy()**](async__dsss__pool__core_8h.md#function-dp_async_dsss_pool_destroy) when done. 
+```C++
+>>> import numpy as np
+>>> from doppler.dsss import AsyncDsssPool
+>>> from doppler.wfm import Gold
+>>> code = np.asarray(Gold().generate(1023)).astype(np.uint8)
+>>> pool = AsyncDsssPool(code, n_receivers=3, chip_rate=3.069e6,
+...                      symbol_rate=2700.0, sample_rate=6.138e6,
+...                      doppler_uncertainty=500.0, threads=1)
+>>> (pool.n_receivers, pool.threads, pool.coherent_bins)
+(3, 1, 1)
+>>> AsyncDsssPool(code, n_receivers=17)    # one rank per peak: 16 at most
+Traceback (most recent call last):
+    ...
+ValueError: AsyncDsssPool: refused: ...
+```
+ 
+
+
+
 
 
         

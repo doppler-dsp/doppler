@@ -271,6 +271,12 @@ power-user escape hatches. See the
 [DsssReceiver gallery page](../gallery/dsss-receiver.md) for the full
 story this composes.
 
+**BPSK only.** `m` other than 2 is a `ValueError` that names it: QPSK and 8PSK
+are not supported yet ([#4159](https://github.com/doppler-dsp/doppler/issues/4159)).
+For those, despread the signal and give the result to
+[`MpskReceiver`](tracking-loops.md), which decodes both. The same holds for
+`AsyncDsssReceiver` and `AsyncDsssPool`.
+
 !!! warning "Not for low signal levels, and a false detection is not given up"
 
     With the gallery page's signal and settings, `DsssReceiver` may not hold
@@ -363,8 +369,7 @@ takes the same flag for all its receivers. The name is a placeholder
 
 **A false detection costs the refine's dwell.** The search declares on
 noise now and then. With `refine` on, each detection has to be confirmed before
-it is tracked: when the refine's estimate fails its check (BPSK, `m = 2`; other
-orders have no such check) the receiver refuses it at the refine's
+it is tracked: when the refine's estimate fails its check, the receiver refuses it at the refine's
 decision, adds one to `status().refused_hits` and searches again, from the next
 block boundary of the stream. What the refine listened to is not searched. You
 do nothing; a count that climbs while nothing is tracked is a search looking at

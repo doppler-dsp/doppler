@@ -72,7 +72,8 @@ _Composed continuous DSSS receiver: Acquisition -&gt; Costas(bn\_fll) pre-despre
 |  int | [**dp\_dsss\_receiver\_configure\_chain\_raw**](#function-dp_dsss_receiver_configure_chain_raw) ([**dp\_dsss\_receiver\_state\_t**](structdp__dsss__receiver__state__t.md) \* state, size\_t segments, size\_t sps, int n) <br>_Pin the despread/resample/demod grid directly, bypassing the create-time_ `segments` _/_`sps` _defaults._ |
 |  void | [**dp\_dsss\_receiver\_configure\_lock\_raw**](#function-dp_dsss_receiver_configure_lock_raw) ([**dp\_dsss\_receiver\_state\_t**](structdp__dsss__receiver__state__t.md) \* state, double up\_thresh, double down\_thresh, size\_t n\_looks, double alpha, uint32\_t n\_up, uint32\_t n\_down) <br>_Re-tune the embedded Dll's code-lock detector directly. Forwards to_ `dp_dll_configure_lock_raw()` _, which also clears the in-flight lock statistic and drops lock. Only meaningful once tracking has begun: while searching it tunes the placeholder Dll, which the next hit replaces, so the setting is lost (as it is on reset() and configure\_chain\_raw()). The detector is the hysteretic lockdet over the DLL's per-N-look CFAR statistic —_`up_thresh` _/_`down_thresh` _set the declare/drop levels and_`n_up` _/_`n_down` _the consecutive-look verify counts, trading declare latency against false-alarm rate._ |
 |  int | [**dp\_dsss\_receiver\_configure\_search\_raw**](#function-dp_dsss_receiver_configure_search_raw) ([**dp\_dsss\_receiver\_state\_t**](structdp__dsss__receiver__state__t.md) \* state, size\_t doppler\_bins, size\_t n\_noncoh) <br>_Pin the embedded search's grid directly. Forwards to_ `dp_correlator_configure_search_raw()` _— the escape hatch under this object's own_`symbol_rate` _-driven auto-sizing, for a power user who wants a specific_`(doppler_bins, n_noncoh)` _instead. Pinning exits the continuous engine's wideband window-tiling mode, re-derives its thresholds and resets it, discarding any search in flight. While tracking the engine is idle, so the pinned grid governs the search that resumes after the next_`reset()` _._ |
-|  [**dp\_dsss\_receiver\_state\_t**](structdp__dsss__receiver__state__t.md) \* | [**dp\_dsss\_receiver\_create**](#function-dp_dsss_receiver_create) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential) <br>_Create a DSSS receiver in the searching state._  |
+|  [**dp\_dsss\_receiver\_state\_t**](structdp__dsss__receiver__state__t.md) \* | [**dp\_dsss\_receiver\_create**](#function-dp_dsss_receiver_create) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential) <br>[_**dp\_dsss\_receiver\_create\_why()**_](dsss__receiver__core_8h.md#function-dp_dsss_receiver_create_why) _without the sentence: the same receiver, and NULL in the same cases._ |
+|  [**dp\_dsss\_receiver\_state\_t**](structdp__dsss__receiver__state__t.md) \* | [**dp\_dsss\_receiver\_create\_why**](#function-dp_dsss_receiver_create_why) (const uint8\_t \* code, size\_t code\_len, double chip\_rate, double symbol\_rate, double sample\_rate, int m, double cn0\_dbhz, double pfa, double pd, double doppler\_uncertainty, size\_t segments, size\_t sps, int differential, const char \*\* why) <br>_Create a DSSS receiver in the searching state._  |
 |  void | [**dp\_dsss\_receiver\_destroy**](#function-dp_dsss_receiver_destroy) ([**dp\_dsss\_receiver\_state\_t**](structdp__dsss__receiver__state__t.md) \* state) <br>_Destroy a receiver and release all four children._  |
 |  double | [**dp\_dsss\_receiver\_get\_chip\_phase**](#function-dp_dsss_receiver_get_chip_phase) (const [**dp\_dsss\_receiver\_state\_t**](structdp__dsss__receiver__state__t.md) \* state) <br>_Dll's live tracked code phase (chips); 0.0 while searching._  |
 |  double | [**dp\_dsss\_receiver\_get\_cn0\_dbhz\_est**](#function-dp_dsss_receiver_get_cn0_dbhz_est) (const [**dp\_dsss\_receiver\_state\_t**](structdp__dsss__receiver__state__t.md) \* state) <br>_C/N0 estimate from the winning acquisition hit._  |
@@ -150,16 +151,21 @@ Per `[[feedback_despread_resample_demod_separation]]` (this story's own hard-won
 
 ```C++
 // "Just works": only the signal's own physical parameters are required.
-dp_dsss_receiver_state_t *rx = dp_dsss_receiver_create(
-    code, code_len, 3.0e6, 2100.0,   // chip_rate, symbol_rate
-    6.0e6, 2,                        // sample_rate, m (BPSK)
-    55.0, 1e-3, 0.9, 100.0,          // cn0_dbhz, pfa, pd,
+uint8_t code[7] = { 1, 1, 1, 0, 0, 1, 0 };
+dp_dsss_receiver_state_t *rx = dp_dsss_receiver_create (
+    code, 7, 1.0e6, 35714.29,        // the code, chip_rate, symbol_rate
+    4.0e6, 2,                        // sample_rate, m (BPSK)
+    70.0, 1e-2, 0.9, 500.0,          // cn0_dbhz, pfa, pd,
                                      // doppler_uncertainty
     4, 8,                            // segments, sps
     0);                              // differential
+if (!rx)
+  return 1;
+float _Complex x[4096] = { 0 };      // the received samples
 float _Complex syms[4096];
-size_t n = dp_dsss_receiver_steps(rx, x, x_len, syms, 4096);
-dp_dsss_receiver_destroy(rx);
+size_t n = dp_dsss_receiver_steps (rx, x, 4096, syms, 4096);
+printf ("%zu symbols\n", n);         // no signal here: 0 symbols
+dp_dsss_receiver_destroy (rx);
 ```
  
 
@@ -332,7 +338,7 @@ int dp_dsss_receiver_configure_search_raw (
 
 ### function dp\_dsss\_receiver\_create 
 
-_Create a DSSS receiver in the searching state._ 
+[_**dp\_dsss\_receiver\_create\_why()**_](dsss__receiver__core_8h.md#function-dp_dsss_receiver_create_why) _without the sentence: the same receiver, and NULL in the same cases._
 ```C++
 dp_dsss_receiver_state_t * dp_dsss_receiver_create (
     const uint8_t * code,
@@ -353,6 +359,59 @@ dp_dsss_receiver_state_t * dp_dsss_receiver_create (
 
 
 
+
+
+**Parameters:**
+
+
+* `code` The code and its length, chips. 
+* `chip_rate` The rates, Hz. 
+* `m` PSK order: 2 (BPSK). 
+* `cn0_dbhz` The design point. 
+* `doppler_uncertainty` Half the searched span, Hz. 
+* `segments` The tracking chain's grid. 
+* `differential` Differential demap. 
+
+
+
+**Returns:**
+
+The receiver, or NULL where [**dp\_dsss\_receiver\_create\_why()**](dsss__receiver__core_8h.md#function-dp_dsss_receiver_create_why) refuses. 
+
+
+
+
+
+        
+
+<hr>
+
+
+
+### function dp\_dsss\_receiver\_create\_why 
+
+_Create a DSSS receiver in the searching state._ 
+```C++
+dp_dsss_receiver_state_t * dp_dsss_receiver_create_why (
+    const uint8_t * code,
+    size_t code_len,
+    double chip_rate,
+    double symbol_rate,
+    double sample_rate,
+    int m,
+    double cn0_dbhz,
+    double pfa,
+    double pd,
+    double doppler_uncertainty,
+    size_t segments,
+    size_t sps,
+    int differential,
+    const char ** why
+) 
+```
+
+
+
 Only `code`/`chip_rate`/`symbol_rate` describe the signal itself — everything else is a physically-motivated default a caller can override, not a requirement. Internally: the embedded continuous search is built via `dp_correlator_create_continuous()` (this receiver is inherently continuous/streaming)  always window-tiles, never coherently combines across epochs, sensitivity purely from an internally auto-sized non-coherent look count (see `correlator_core.h`'s file doc comment); `Dll` always uses `bn=0.002` (this story's own validated stable loop bandwidth for a one-update-per-code-epoch geometry, not `dp_dll_create()`'s own default of 0.01, which this story found unstable here) and `zeta=0.707`, `spacing=0.5`; `MpskReceiver` always uses `pulse=iandd`, DP\_DSSS\_RX\_DEMOD\_BN\_CARRIER, DP\_DSSS\_RX\_DEMOD\_BN\_TIMING, DP\_DSSS\_RX\_DEMOD\_ZETA and `lock_thresh=0.3` — this story's own validated values throughout. It also passed `acq_to_track=1` and `warmup_syms=30` until those were deleted (doppler#877, `1f417e97`); the composed receiver now runs its one NDA discriminator here as everywhere else. `lock_thresh=0.3` predates the lock statistic becoming a calibrated detector and is retained because it is validated here, but it now has a derivable reading: the carrier lock EMA's noise-only sd is 0.1132 at every M, so 0.3 is **2.65 noise sigmas**, a per-look Pfa of ~4e-3 — looser than `MpskReceiver`'s own 0.5 default (4.42 sigma, 5e-6) and still ~6 sigma clear of the +0.99 a locked BPSK constellation reads, which is why it holds. See `carrier_nda_core.h`. `n` (MpskReceiver's terminal outputs per symbol, `m_out`) is derived from `sps` by [**dp\_mpsk\_rx\_derive\_m\_out()**](mpsk__rx__loops_8h.md#function-dp_mpsk_rx_derive_m_out): the even count `2*floor(sps/2)`, capped at 8.
 
 
@@ -366,7 +425,7 @@ Only `code`/`chip_rate`/`symbol_rate` describe the signal itself — everything 
 * `chip_rate` Chip rate, Hz. Required. 
 * `symbol_rate` Data-symbol rate, Hz. Required — passed straight to the embedded search's own `symbol_rate` (diagnostic there; see `dp_correlator_create_continuous()`). 
 * `sample_rate` Input sample rate, Hz: a whole number of samples a chip (to a part in 1e9), at least one, or 0 for two a chip (the default). A fractional rate is refused: this receiver's code loop and carrier stage run whole-sample code periods (AsyncDsssReceiver takes any). 
-* `m` PSK order, 2/4/8; default 2 (BPSK). 
+* `m` PSK order: 2 (BPSK). Any other is refused, and `why` names it: QPSK and 8PSK are not supported yet (doppler#4159). For those, despread the signal and give the result to MpskReceiver, which decodes both. 
 * `cn0_dbhz` Design C/N0 for acquisition sizing, dB-Hz; default 55.0. 
 * `pfa` Acquisition false-alarm target; default 1e-3. 
 * `pd` Acquisition detection-probability target; default 0.9. 
@@ -374,6 +433,7 @@ Only `code`/`chip_rate`/`symbol_rate` describe the signal itself — everything 
 * `segments` Dll's partial correlations per code epoch: its despread output rate and the grain of its look-back window, independent of `sps` (see the module docstring); default 4. 
 * `sps` MpskReceiver's samples/symbol, reached by an internal RateConverter bridging the despreader's own partial rate to this rate; default 8, MpskReceiver's own constructor default. 
 * `differential` MpskReceiver's differential (rotation- invariant) demap; default 0 (coherent). 
+* `why` Where a refusal's sentence goes when it is `m` that is refused; NULL for every other refusal and when the object is built. Good until this thread's next refusal. May be NULL. 
 
 
 

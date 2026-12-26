@@ -268,6 +268,7 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
   size_t         refine_max_n_blocks = (size_t)refine_max_n_blocks_raw;
   bool           reacquire           = (int)reacquire_raw;
   bool           refine              = (int)refine_raw;
+  const char    *_why                = NULL;
   PyArrayObject *code_arr
       = jm_array_arg (code_obj, NPY_UINT8, NPY_ARRAY_C_CONTIGUOUS, "code");
   if (!code_arr)
@@ -275,39 +276,46 @@ AsyncDsssPoolObj_init (AsyncDsssPoolObject *self, PyObject *args,
       return -1;
     }
   size_t code_len = (size_t)PyArray_SIZE (code_arr);
-  self->handle    = dp_async_dsss_pool_create (
+  self->handle    = dp_async_dsss_pool_create_why (
       (const uint8_t *)PyArray_DATA (code_arr), code_len, n_receivers,
       chip_rate, symbol_rate, sample_rate, m, cn0_dbhz, pfa, pd,
       doppler_uncertainty, segments, sps, differential, refine_max_error_db,
       refine_samples_per_symbol, refine_design_margin_db, refine_n_fft,
       refine_zero_pad, refine_sequential, refine_max_n_blocks, carrier_freq_hz,
-      lost_confirm_s, reacquire, code_only_s, doppler_rate, threads, refine);
+      lost_confirm_s, reacquire, code_only_s, doppler_rate, threads, refine,
+      &_why);
   Py_DECREF (code_arr);
   if (!self->handle)
     {
-      PyErr_SetString (PyExc_ValueError,
-                       "AsyncDsssPool: refused: either the receivers' "
-                       "carrier lock cannot be sized at this cn0_dbhz (no "
-                       "count up to 10^7 updates detects at Pd 0.99 against "
-                       "Pfa 1e-3): raise cn0_dbhz; or a parameter is invalid "
-                       "(need 1 <= n_receivers <= 16, threads >= 0, and "
-                       "every parameter AsyncDsssReceiver takes: a code of "
-                       "at least 2 chips, a finite chip_rate > 0, a finite "
-                       "symbol_rate > 0 and <= chip_rate, sample_rate >= "
-                       "chip_rate, m in {2,4,8}, segments >= 1, sps >= 2, "
-                       "carrier_freq_hz 0 or finite and above sample_rate / "
-                       "2, lost_confirm_s >= 0 (and at least one input "
-                       "sample with reacquire), refine_samples_per_symbol >= "
-                       "1, refine_n_fft >= 1, refine_zero_pad >= 1; and for "
-                       "the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd "
-                       "< 1, a finite doppler_uncertainty >= 0; refine false "
-                       "needs a search at least 1 / bn code periods deep, bn "
-                       "the carrier loop's (about 101 / 135 at the 415.1-B-1 "
-                       "floor); a symbol of at least a code period; with "
-                       "refine, a fine hand-over whose estimate is within "
-                       "DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another "
-                       "sample_rate or a larger refine_max_error_db gives it "
-                       "fewer sums a code period)");
+      if (_why)
+        PyErr_SetString (PyExc_ValueError, _why);
+      else
+        PyErr_SetString (PyExc_ValueError,
+                         "AsyncDsssPool: refused: either the receivers' "
+                         "carrier lock cannot be sized at this cn0_dbhz "
+                         "(no count up to 10^7 updates detects at Pd 0.99 "
+                         "against Pfa 1e-3): raise cn0_dbhz; or a "
+                         "parameter is invalid (need 1 <= n_receivers <= "
+                         "16, threads >= 0, and every parameter "
+                         "AsyncDsssReceiver takes: a code of at least 2 "
+                         "chips, a finite chip_rate > 0, a finite "
+                         "symbol_rate > 0 and <= chip_rate, sample_rate >= "
+                         "chip_rate, m = 2 (BPSK), segments >= 1, sps >= "
+                         "2, carrier_freq_hz 0 or finite and above "
+                         "sample_rate / 2, lost_confirm_s >= 0 (and at "
+                         "least one input sample with reacquire), "
+                         "refine_samples_per_symbol >= 1, refine_n_fft >= "
+                         "1, refine_zero_pad >= 1; and for the searcher a "
+                         "finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, a "
+                         "finite doppler_uncertainty >= 0; refine false "
+                         "needs a search at least 1 / bn code periods "
+                         "deep, bn the carrier loop's (about 101 / 135 at "
+                         "the 415.1-B-1 floor); a symbol of at least a "
+                         "code period; with refine, a fine hand-over whose "
+                         "estimate is within "
+                         "DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another "
+                         "sample_rate or a larger refine_max_error_db "
+                         "gives it fewer sums a code period)");
       return -1;
     }
   return 0;
@@ -1420,11 +1428,9 @@ static PyTypeObject AsyncDsssPoolObjType = {
     "least\n"
     "    one, or 0 for two samples a chip (AsyncDsssReceiver's).\n"
     "m : int, default 2\n"
-    "    PSK order: 2 or 4. 8 is refused, as by "
-    "dp_async_dsss_receiver_create():\n"
-    "    its DTTL timing decides each rail by its sign, which is not the "
-    "8PSK\n"
-    "    decision.\n"
+    "    PSK order: 2 (BPSK). Any other is refused, and why names it: QPSK "
+    "and\n"
+    "    8PSK are not supported yet (doppler#4159).\n"
     "cn0_dbhz : float, default 55.0\n"
     "    Design C/N0, dB-Hz.\n"
     "pfa : float, default 1e-3\n"
@@ -1446,7 +1452,7 @@ static PyTypeObject AsyncDsssPoolObjType = {
     "refine_design_margin_db : float, default 14.0\n"
     "    Refine stage's design margin, dB; acts only with the fine estimate "
     "off\n"
-    "    (m = 4, or no design at this configuration).\n"
+    "    (no design at this configuration).\n"
     "refine_n_fft : int, default 64\n"
     "    With refine_samples_per_symbol, the refine stage's block.\n"
     "refine_zero_pad : int, default 8\n"
@@ -1486,20 +1492,20 @@ static PyTypeObject AsyncDsssPoolObjType = {
     "Raises\n"
     "------\n"
     "ValueError\n"
-    "    If construction fails. The exception message is ``AsyncDsssPool:\n"
-    "    refused: either the receivers' carrier lock cannot be sized at this\n"
-    "    cn0_dbhz (no count up to 10^7 updates detects at Pd 0.99 against "
-    "Pfa\n"
-    "    1e-3): raise cn0_dbhz; or a parameter is invalid (need 1 <= "
-    "n_receivers\n"
-    "    <= 16, threads >= 0, and every parameter AsyncDsssReceiver takes: a\n"
-    "    code of at least 2 chips, a finite chip_rate > 0, a finite "
-    "symbol_rate\n"
-    "    > 0 and <= chip_rate, sample_rate >= chip_rate, m in {2,4,8}, "
-    "segments\n"
-    "    >= 1, sps >= 2, carrier_freq_hz 0 or finite and above sample_rate / "
-    "2,\n"
-    "    lost_confirm_s >= 0 (and at least one input sample with reacquire),\n"
+    "    If construction fails. The exception message is the reason the\n"
+    "    constructor gives, or ``AsyncDsssPool: refused: either the "
+    "receivers'\n"
+    "    carrier lock cannot be sized at this cn0_dbhz (no count up to 10^7\n"
+    "    updates detects at Pd 0.99 against Pfa 1e-3): raise cn0_dbhz; or a\n"
+    "    parameter is invalid (need 1 <= n_receivers <= 16, threads >= 0, "
+    "and\n"
+    "    every parameter AsyncDsssReceiver takes: a code of at least 2 chips, "
+    "a\n"
+    "    finite chip_rate > 0, a finite symbol_rate > 0 and <= chip_rate,\n"
+    "    sample_rate >= chip_rate, m = 2 (BPSK), segments >= 1, sps >= 2,\n"
+    "    carrier_freq_hz 0 or finite and above sample_rate / 2, "
+    "lost_confirm_s\n"
+    "    >= 0 (and at least one input sample with reacquire),\n"
     "    refine_samples_per_symbol >= 1, refine_n_fft >= 1, refine_zero_pad "
     ">=\n"
     "    1; and for the searcher a finite cn0_dbhz, 0 < pfa < 1, 0 < pd < 1, "
@@ -1512,7 +1518,9 @@ static PyTypeObject AsyncDsssPoolObjType = {
     "a\n"
     "    fine hand-over whose estimate is within\n"
     "    DP_ASYNC_DSSS_RX_FINE_MAX_POINTS: another sample_rate or a larger\n"
-    "    refine_max_error_db gives it fewer sums a code period)``.\n"
+    "    refine_max_error_db gives it fewer sums a code period)`` when it "
+    "gives\n"
+    "    none.\n"
     "\n"
     "Examples\n"
     "--------\n"

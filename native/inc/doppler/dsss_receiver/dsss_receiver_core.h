@@ -50,16 +50,21 @@
  *
  * @code
  * // "Just works": only the signal's own physical parameters are required.
- * dp_dsss_receiver_state_t *rx = dp_dsss_receiver_create(
- *     code, code_len, 3.0e6, 2100.0,   // chip_rate, symbol_rate
- *     6.0e6, 2,                        // sample_rate, m (BPSK)
- *     55.0, 1e-3, 0.9, 100.0,          // cn0_dbhz, pfa, pd,
+ * uint8_t code[7] = { 1, 1, 1, 0, 0, 1, 0 };
+ * dp_dsss_receiver_state_t *rx = dp_dsss_receiver_create (
+ *     code, 7, 1.0e6, 35714.29,        // the code, chip_rate, symbol_rate
+ *     4.0e6, 2,                        // sample_rate, m (BPSK)
+ *     70.0, 1e-2, 0.9, 500.0,          // cn0_dbhz, pfa, pd,
  *                                      // doppler_uncertainty
  *     4, 8,                            // segments, sps
  *     0);                              // differential
+ * if (!rx)
+ *   return 1;
+ * float _Complex x[4096] = { 0 };      // the received samples
  * float _Complex syms[4096];
- * size_t n = dp_dsss_receiver_steps(rx, x, x_len, syms, 4096);
- * dp_dsss_receiver_destroy(rx);
+ * size_t n = dp_dsss_receiver_steps (rx, x, 4096, syms, 4096);
+ * printf ("%zu symbols\n", n);         // no signal here: 0 symbols
+ * dp_dsss_receiver_destroy (rx);
  * @endcode
  */
 #ifndef DP_DSSS_RECEIVER_CORE_H
@@ -167,7 +172,7 @@ extern "C"
      * configure_chain_raw()) — everything dp_mpsk_receiver_create() and
      * dp_dll_create() need that isn't re-derived from the acquisition hit. */
     size_t spc;          /**< Samples per chip at the input; config. */
-    int    m;            /**< PSK order (2, 4 or 8); config. */
+    int    m;            /**< PSK order, 2; config. */
     int    differential; /**< Nonzero = differential demap; config. */
     size_t segments; /**< Dll's own tracking parameter.                  */
     size_t sps;      /**< MpskReceiver's own samples/symbol.             */
@@ -248,7 +253,11 @@ extern "C"
    *                             this receiver's code loop and carrier
    *                             stage run whole-sample code periods
    *                             (AsyncDsssReceiver takes any).
-   * @param m                    PSK order, 2/4/8; default 2 (BPSK).
+   * @param m                    PSK order: 2 (BPSK). Any other is
+   *                             refused, and @p why names it: QPSK and 8PSK
+   *                             are not supported yet (doppler#4159). For
+   *                             those, despread the signal and give the
+   *                             result to MpskReceiver, which decodes both.
    * @param cn0_dbhz             Design C/N0 for acquisition sizing, dB-Hz;
    *                             default 55.0.
    * @param pfa                  Acquisition false-alarm target; default
@@ -269,6 +278,9 @@ extern "C"
    *                             constructor default.
    * @param differential         MpskReceiver's differential (rotation-
    *                             invariant) demap; default 0 (coherent).
+   * @param why    Where a refusal's sentence goes when it is @p m that is
+   *               refused; NULL for every other refusal and when the object
+   *               is built. Good until this thread's next refusal. May be NULL.
    * @return A new receiver in the searching state, owned by the caller
    *         (free with dp_dsss_receiver_destroy()); NULL when @p code is
    *         NULL, a parameter is outside its domain (@p m not 2/4/8,
@@ -314,6 +326,27 @@ extern "C"
    * True
    *
    * @endcode
+   */
+  dp_dsss_receiver_state_t *
+  dp_dsss_receiver_create_why (const uint8_t *code, size_t code_len, double chip_rate,
+                        double symbol_rate, double sample_rate, int m,
+                        double cn0_dbhz,
+                        double pfa, double pd, double doppler_uncertainty,
+                        size_t segments, size_t sps, int differential, const char **why);
+
+  /**
+   * @brief dp_dsss_receiver_create_why() without the sentence: the same
+   *        receiver, and NULL in the same cases.
+   *
+   * @param code,code_len        The code and its length, chips.
+   * @param chip_rate,symbol_rate,sample_rate  The rates, Hz.
+   * @param m                    PSK order: 2 (BPSK).
+   * @param cn0_dbhz,pfa,pd      The design point.
+   * @param doppler_uncertainty  Half the searched span, Hz.
+   * @param segments,sps         The tracking chain's grid.
+   * @param differential         Differential demap.
+   * @return The receiver, or NULL where dp_dsss_receiver_create_why()
+   *         refuses.
    */
   dp_dsss_receiver_state_t *
   dp_dsss_receiver_create (const uint8_t *code, size_t code_len, double chip_rate,
@@ -703,6 +736,7 @@ extern "C"
     uint64_t segments;       /**< Layout key; must match the live engine. */
     uint64_t sps;            /**< Layout key; must match the live engine. */
     uint64_t n;              /**< Layout key; must match the live engine. */
+    uint64_t m;              /**< v8: PSK order; must match the live engine. */
     uint64_t car_carry_len;  /**< Valid carry samples, < tsamps. */
     uint64_t hold_cap; /**< v6: layout key, the store's capacity (#2469);
                             the store follows the carry, hold_cap
@@ -714,7 +748,7 @@ extern "C"
   /** @brief Magic tag ("DSRX") stamped in a receiver state blob. */
 #define DP_DSSS_RECEIVER_STATE_MAGIC DP_FOURCC ('D', 'S', 'R', 'X')
   /** @brief Layout version of the receiver state blob. */
-#define DP_DSSS_RECEIVER_STATE_VERSION 7u /* v7: LockDet's stated rates (#4046); v6: the held symbols' store (#2469); v5: the dll child grew (DLL v16 to
+#define DP_DSSS_RECEIVER_STATE_VERSION 8u /* v8: m, a reject key (#4159); v7: LockDet's stated rates (#4046); v6: the held symbols' store (#2469); v5: the dll child grew (DLL v16 to
                                            v18: the window sum, the rate
                                            table, the last look's terms); v4:
                                            the search child is the

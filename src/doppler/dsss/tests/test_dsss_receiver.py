@@ -270,6 +270,10 @@ _REFUSALS = [
         {"refine_samples_per_symbol": 0},
         "refine_samples_per_symbol >= 1",
     ),
+    # BPSK only (doppler#4159). These sentences do name the argument and its
+    # value; the refusal of 2 or 4 before it is the failing case.
+    (_ALL, {"m": 4}, "^m = 4 is not supported yet.*BPSK only"),
+    (_ALL, {"m": 8}, "^m = 8 is not supported yet.*BPSK only"),
 ]
 
 

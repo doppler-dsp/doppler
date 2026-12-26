@@ -502,8 +502,10 @@ class StateFilter:
         """Advance the loop one update with error x and return the control
         value the tracker should apply.
 
-        `rate += kr*x; integ += rate + ki*x; control = integ + kp*x`. Inline,
-        with no test of any kind: this is the hot step of a tracking loop.
+        `rate += kr*x; integ += rate + ki*x; control = integ + kp*x`. It also
+        averages the rate and advances the mark, neither of which the control
+        depends on. Inline, with no test of any kind: this is the hot step of a
+        tracking loop.
 
         Parameters
         ----------
@@ -565,8 +567,10 @@ class StateFilter:
         outside the domain.
 
         As dp_loop_filter_configure() does for the second-order filter: widen
-        to acquire, narrow to track, holding the estimates. A `(bn, t)` outside
-        dp_state_filter_params_ok() is refused and changes nothing.
+        to acquire, narrow to track, holding the estimates, the mark and the
+        averaging time. A `(bn, t)` outside dp_state_filter_params_ok() is
+        refused and changes nothing. The rates are per update: after a change
+        of t the owner seeds them again.
 
         Parameters
         ----------
@@ -598,7 +602,8 @@ class StateFilter:
         """
 
     def reset(self) -> None:
-        """Zero the frequency and rate estimates; keep the configured gains.
+        """Zero the frequency and rate estimates and the mark; keep the
+        configured gains and averaging time.
 
         Examples
         --------
@@ -611,6 +616,210 @@ class StateFilter:
         >>> sf.reset()
         >>> sf.integ, sf.rate                  # cleared, gains kept
         (0.0, 0.0)
+
+        """
+
+    def seed(self, integ: float, rate: float) -> None:
+        """Start the filter on a known frequency and rate: sets the estimates,
+        the rate's average and the mark.
+
+        Sets the estimates, the rate's average and the mark, so a coast before
+        the first dp_state_filter_mark() runs on the seed. integ is the
+        frequency at the last update: the next step or coast adds rate to it.
+        Writing integ or rate directly moves the live estimate only.
+
+        The average starts at rate, so an error in it leaves the average over
+        the averaging time.
+
+        Parameters
+        ----------
+        integ : float
+            Frequency, control units per update.
+        rate : float
+            Its slope, control units per update per update (R Hz/s at an update
+            period of T seconds is `R * T^2`).
+
+        Examples
+        --------
+        >>> from doppler.track import StateFilter
+        >>> sf = StateFilter(bn=0.01, t=1.0)
+        >>> sf.seed(0.5, 0.25)
+        >>> sf.coast(), sf.coast()             # it runs on the seed
+        (0.75, 1.0)
+
+        """
+
+    def set_rate_average(self, t_avg: float) -> None:
+        """Set the time, in samples, the rate a coast runs on is averaged over;
+        0 is no averaging. Raises ValueError, changing nothing, when it is
+        negative or not finite.
+
+        dp_state_filter_mark() holds a first-order average of rate with this
+        time constant. The loop's own output does not depend on it. A long
+        average lowers the noise of a coast (dp_state_filter_coast_noise()) and
+        follows a rate that changes later (dp_state_filter_coast_lag()). The
+        average itself is kept across the call; with 0 the mark holds rate as
+        it is.
+
+        The average starts from the rate seeded, and `exp (-n * t / t_avg)` of
+        an error in that rate is still in it n updates later. Seed the rate if
+        it is known; else trust a coast only some averaging times into the
+        lock.
+
+        Parameters
+        ----------
+        t_avg : float
+            Averaging time in samples, finite and >= 0; 0 is none.
+
+        Raises
+        ------
+        ValueError
+            If the C call returns a non-zero status. The exception message is
+            ``t_avg must be finite and >= 0; nothing changed``, with the return
+            code appended (gh-869).
+
+        Examples
+        --------
+        >>> from doppler.track import StateFilter
+        >>> sf = StateFilter(bn=0.01, t=1.0)
+        >>> sf.t_avg                           # none unless asked for
+        0.0
+        >>> sf.set_rate_average(900.0)
+        >>> sf.t_avg
+        900.0
+
+        """
+
+    def mark(self) -> None:
+        """Trust the present estimate: a later coast runs on it. Not an update.
+
+        Holds the frequency and the averaged rate. Call it after the step whose
+        estimate is good. It is not an update: it does not advance the filter.
+
+        Examples
+        --------
+        >>> from doppler.track import StateFilter
+        >>> sf = StateFilter(bn=0.05, t=1.0)
+        >>> _ = sf.step(1.0)
+        >>> sf.mark()
+        >>> (sf.held_integ, sf.held_rate) == (sf.integ, sf.rate)
+        True
+        >>> _ = sf.step(5.0)                   # noise: never marked
+        >>> sf.held_integ == sf.integ
+        False
+
+        """
+
+    def coast(self) -> float:
+        """Advance one update without a measurement, on the marked estimate,
+        and return the frequency.
+
+        It is dp_state_filter_step() with an error of zero, taken from the
+        marked estimate, so it follows a constant rate exactly. Whatever steps
+        ran since the mark are discarded, and a second coast starts where an
+        unbroken one would be. Repeat it for as long as the signal is away; the
+        next step ends it and carries on from the frequency it reached.
+
+        Exactly one of step and coast belongs to each update. The filter cannot
+        see a broken count. An update with neither leaves the live and the
+        marked frequency one rate and one held_rate short. An update with both
+        advances the mark twice, so it is one held_rate ahead, and the live
+        estimate is what the later of the two calls made of it.
+
+        Returns
+        -------
+        float
+            Control value: the marked frequency at this update.
+
+        Examples
+        --------
+        >>> from doppler.track import StateFilter
+        >>> sf = StateFilter(bn=0.05, t=1.0)
+        >>> sf.seed(0.0, 0.5)
+        >>> sf.coast(), sf.coast()
+        (0.5, 1.0)
+        >>> _ = sf.step(3.0)                   # an update on noise, not marked
+        >>> sf.coast()                         # as if it had coasted throughout
+        2.0
+
+        """
+
+    def coast_noise(
+        self,
+        s: float,
+        n: int,
+        s_d: float = 0.0,
+        d: int = 0,
+    ) -> float:
+        """Rms frequency error a coast ends with from detector noise: `s` on
+        the signal, `n` updates since the mark, and `d` updates at `s_d` on
+        noise alone before it. NaN for a frozen loop.
+
+        Exact for this filter in a loop of unit gain and no delay whose
+        detector error is white: the covariance of the settled discrete loop,
+        carried through the updates given. The loop has run on a signal long
+        enough for itself and the average to settle, then d updates on noise
+        alone before the mark (a lock flag falls after the signal does), then n
+        updates after it. It costs one Lyapunov solve and a loop over d: a
+        sizing call, not one for every update.
+
+        Parameters
+        ----------
+        s : float
+            Rms of the detector's error an update, on the signal.
+        n : int
+            Updates since the mark.
+        s_d : float, default 0.0
+            Rms of the detector's error an update, on noise alone.
+        d : int, default 0
+            Updates on noise alone before the mark; 0 for none.
+
+        Returns
+        -------
+        float
+            Rms error of the frequency, control units per update, or NaN where
+            the settled loop has none (a frozen loop).
+
+        Examples
+        --------
+        >>> from doppler.track import StateFilter
+        >>> sf = StateFilter(bn=0.01, t=1.0)
+        >>> raw = sf.coast_noise(0.1, 900)
+        >>> sf.set_rate_average(900.0)
+        >>> sf.coast_noise(0.1, 900) < raw / 4 # averaging the rate pays
+        True
+
+        """
+
+    def coast_lag(self, j: float, n: int) -> float:
+        """Frequency error a coast ends with, `n` updates since the mark, when
+        the rate itself changes by `j` every update.
+
+        A rate that changes by j every update leaves the settled estimate
+        behind by a fixed amount, and the coast adds what the held rate misses:
+        `j * (kp/kr + n*(ki/kr + (1-g)/g) + n*(n+1)/2)`, with `g` the average's
+        weight. It is exact, and 0 on a constant rate.
+
+        Parameters
+        ----------
+        j : float
+            Change of the rate per update.
+        n : int
+            Updates since the mark.
+
+        Returns
+        -------
+        float
+            The frequency the input has while the control is applied, less the
+            control, in control units per update; infinite, with the sign of j,
+            for a frozen loop.
+
+        Examples
+        --------
+        >>> from doppler.track import StateFilter
+        >>> sf = StateFilter(bn=0.01, t=1.0)
+        >>> sf.coast_lag(0.0, 900)             # a constant rate is followed
+        0.0
 
         """
 
@@ -770,6 +979,22 @@ class StateFilter:
     @property
     def t(self) -> float:
         """update period in samples."""
+
+    @property
+    def t_avg(self) -> float:
+        """averaging time in samples; 0 is no averaging."""
+
+    @property
+    def rate_avg(self) -> float:
+        """running average of rate, what mark() holds."""
+
+    @property
+    def held_integ(self) -> float:
+        """the mark's frequency, brought up to this update."""
+
+    @property
+    def held_rate(self) -> float:
+        """the mark's rate."""
 
     def destroy(self) -> None:
         """Release the underlying C resources immediately.

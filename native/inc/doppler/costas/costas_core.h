@@ -329,7 +329,7 @@ void dp_costas_tlm_flush(const dp_costas_state_t *s);
 #define DP_COSTAS_STATE_MAGIC DP_FOURCC('C', 'S', 'T', 'S')
 /** @brief State-blob layout version (v4 added the third-order filter and the
  *  active order; v3 the lockdet decision rule). */
-#define DP_COSTAS_STATE_VERSION 5u /* v5: LockDet's stated rates (#4046); v4: sf + order */
+#define DP_COSTAS_STATE_VERSION 6u /* v6: StateFilter's mark (#4144); v5: LockDet's stated rates (#4046); v4: sf + order */
 
 /**
  * @brief Serialized-state byte size.

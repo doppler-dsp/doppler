@@ -71,9 +71,52 @@ params = [{ name = "bn", type = "double" }, { name = "t", type = "double" }]
 
 [[state_filter.methods]]
 name = "reset"
-doc = "Zero the frequency and rate estimates; keep the configured gains."
+doc = "Zero the frequency and rate estimates and the mark; keep the configured gains and averaging time."
 arg_type = "void"
 return_type = "void"
+
+[[state_filter.methods]]
+name = "seed"
+doc = "Start the filter on a known frequency and rate: sets the estimates, the rate's average and the mark."
+arg_type = "void"
+return_type = "void"
+params = [{ name = "integ", type = "double" }, { name = "rate", type = "double" }]
+
+[[state_filter.methods]]
+name = "set_rate_average"
+doc = "Set the time, in samples, the rate a coast runs on is averaged over; 0 is no averaging. Raises ValueError, changing nothing, when it is negative or not finite."
+arg_type = "void"
+return_type = "int"
+status_return = true
+error = "ValueError"
+error_message = "t_avg must be finite and >= 0; nothing changed"
+params = [{ name = "t_avg", type = "double" }]
+
+[[state_filter.methods]]
+name = "mark"
+doc = "Trust the present estimate: a later coast runs on it. Not an update."
+arg_type = "void"
+return_type = "void"
+
+[[state_filter.methods]]
+name = "coast"
+doc = "Advance one update without a measurement, on the marked estimate, and return the frequency."
+arg_type = "void"
+return_type = "double"
+
+[[state_filter.methods]]
+name = "coast_noise"
+doc = "Rms frequency error a coast ends with from detector noise: `s` on the signal, `n` updates since the mark, and `d` updates at `s_d` on noise alone before it. NaN for a frozen loop."
+arg_type = "void"
+return_type = "double"
+params = [{ name = "s", type = "double" }, { name = "n", type = "size_t" }, { name = "s_d", type = "double", default = "0.0" }, { name = "d", type = "size_t", default = "0" }]
+
+[[state_filter.methods]]
+name = "coast_lag"
+doc = "Frequency error a coast ends with, `n` updates since the mark, when the rate itself changes by `j` every update."
+arg_type = "void"
+return_type = "double"
+params = [{ name = "j", type = "double" }, { name = "n", type = "size_t" }]
 
 [[state_filter.methods]]
 name = "bandwidth"
@@ -123,5 +166,25 @@ field = true
 
 [[state_filter.properties]]
 name = "t"
+type = "double"
+field = true
+
+[[state_filter.properties]]
+name = "t_avg"
+type = "double"
+field = true
+
+[[state_filter.properties]]
+name = "rate_avg"
+type = "double"
+field = true
+
+[[state_filter.properties]]
+name = "held_integ"
+type = "double"
+field = true
+
+[[state_filter.properties]]
+name = "held_rate"
 type = "double"
 field = true

@@ -216,10 +216,12 @@ dp_state_filter_kalman_init_qr (dp_state_filter_kalman_state_t *k, double q,
     }
   k->p0[3] += (start * start - 1.0) * k->p0[3]; /* the frequency entry */
   memcpy (k->p, k->p0, sizeof k->p);
-  k->base.integ = 0.0;
-  k->base.rate  = 0.0;
-  k->base.t     = t;
-  k->base.bn    = kalman_bandwidth (q, r) / t;
+  /* The estimates, and the base's average and mark, which this filter has no
+   * call for: all zero, with a weight of zero, so the base's step keeps them
+   * so, and the blob need not carry them. */
+  memset (&k->base, 0, sizeof k->base);
+  k->base.t  = t;
+  k->base.bn = kalman_bandwidth (q, r) / t;
   kalman_set_gains (k);
 }
 

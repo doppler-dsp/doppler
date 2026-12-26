@@ -1553,9 +1553,12 @@ Each limit alone is not enough: the row at 2 is inside both. Where the sum
 passes 1 the refine searches the rate, whatever the dwells say. At 11 Hz/s it is
 about 0.27, and at this point it reaches 1 near 55 Hz/s. A caller who names 55 to
 100 gets the rate search: some 13 to 33 rates, and a dwell 5 to 11 ms longer. A strong design point needs the
-rule too: at 400 Hz/s and 4 dB above the floor the shorter dwell alone chose
-no rate search, and handed over a frequency 10.7 Hz rms off at 2.8 GHz, against an
-edge of 11.4 ([#4130](https://github.com/doppler-dsp/doppler/issues/4130)).
+rule too, although its loop is wider and its edge with it: at 1,335 Hz/s, 2.2 GHz and 5.5 dB
+above the floor the shorter dwell alone chooses no rate search at a sum of 1.39,
+and at 1,700 Hz/s, 2.8 GHz and 5.75 dB at 1.61. At 400 Hz/s, 2.8 GHz and 4 dB
+the sum is 0.95, and it stays without one
+([#4130](https://github.com/doppler-dsp/doppler/issues/4130)). The sum is one function,
+which create() and the validator both call.
 
 **One line is handed over.** The frequency and the rate are the same estimate's: the
 frequency at the dwell's end is carried there by the *refined* rate, the one the loop
@@ -1931,10 +1934,12 @@ symbol.
     the despreader, `MpskReceiver` on symbols after it. The second is configured, not
     changed.
 
-- **BPSK only, *awaiting the owner's answer*.** `create()` refuses `m` = 4. The loop ahead of the
-    despreader squares its input, and squared QPSK has no line to track: at
-    Es/N0 of 16 and 26 dB no QPSK run decoded, with the demodulator's loop on
-    ([#4159](https://github.com/doppler-dsp/doppler/issues/4159)).
+- **BPSK only.** `create()` refuses any `m` but 2 and names it; QPSK and 8PSK are not
+    supported yet. The receiver sets the loop up for BPSK, with an averaged
+    denominator and a block lock derived at M = 2 only. That is this setup and not a limit of
+    `CarrierNda`, which runs at M = 4 and 8 itself
+    ([#4159](https://github.com/doppler-dsp/doppler/issues/4159),
+    [#4162](https://github.com/doppler-dsp/doppler/issues/4162)).
 
 - **AGC:** its bandwidth is a fraction of the slowest loop it feeds. The timing
     loop, at 0.005, was already slower than the carrier loop at 0.01, so turning
@@ -2333,7 +2338,7 @@ The receiver hands over this estimate: `dp_async_dsss_receiver_fine_design()` de
 - **Not Doppler ambiguities.** The errors past three Doppler bins form a continuum at 0.4 to 0.8 of an ambiguity interval, not on a Doppler ambiguity: the ±1 counts are their rounding, not Doppler ambiguities. The largest is 0.42 of `Rs + b`. `Rs / 2` is not taken: the rows reach 0.84 of it.
 - **At the certified point the span's arm binds:** `e` is 3,000 Hz, and the other arm, 3,022 Hz, designs the same `K = 5` and 41 / 44 blocks (`_test_fine_seed_bound`).
 - **Where the span would turn it off:** a 5 Mcps, 1,023-chip search one period deep (Doppler bin 4,888 Hz) told a 20 ppm span at 2.5 GHz (±60 kHz). The span asks for `K > 98` sums a period, no divisor of `refine_segments` (10) covers it, and the receiver falls back. At 40 dB-Hz two of four seeds were handed over 1,124 and 273 Hz off by the fallback and never locked inside 20 s. At `Rs + row` (7,588 Hz) the design is `K = 10`, 42 blocks (`_test_fine_seed_bound`; the row `_test_clock_offset_decodes_inside_the_allocation` is its use).
-- **A seed further off than the bound** (a wrong peak: a Doppler ambiguity or another emitter's) aliases by `K / (M T)`. The tone check passes an aliased tone, the carrier loop never locks there, and only a loss release (`lost_confirm_s > 0`) frees the receiver. The standalone receiver's default, 0, never releases it, and neither does the fallback, `CarrierAcquisition`'s estimate or the seed, at such a seed. The guard that would refuse it, comparing the fine estimate with CarrierAcquisition's within `K / (2 M T)`, is not built ([#3262](https://github.com/doppler-dsp/doppler/issues/3262)).
+- **A seed further off than the bound** (a wrong peak: a Doppler ambiguity or another emitter's) aliases by `K / (M T)`. The tone check passes an aliased tone, the carrier loop never locks there, and only a loss release (`fade_hold_s > 0`) frees the receiver. The standalone receiver's default, 0, never releases it, and neither does the fallback, `CarrierAcquisition`'s estimate or the seed, at such a seed. The guard that would refuse it, comparing the fine estimate with CarrierAcquisition's within `K / (2 M T)`, is not built ([#3262](https://github.com/doppler-dsp/doppler/issues/3262)).
 
 **K, by rule.** `K` is the smallest divisor of `refine_segments` with `K/(2MT)` above the seed's design bound. At M = 2 that needs `K > 4T · 3,000 Hz` = 3.82 at 2.2 GHz and 3.00 at 2.8 GHz, so `K = 5` at both: four does not divide 10. The sample rate does not enter: `refine_segments` is 10 at all of them, and a block of 3,182 samples (10 MSa/s at 2.2 GHz) closes dumps of 318 or 319 on the code phase (§1.2). `_test_fine_every_rate` holds `K`, the dwell and the estimate's size at both carriers from 7 to 20 MSa/s, periods of a prime number of samples included ([#3785](https://github.com/doppler-dsp/doppler/issues/3785)). `K = 1` is shown beside it.
 
@@ -2634,10 +2639,10 @@ Every cell runs at 11 and 12 MSa/s and at 2.2 and 2.8 GHz, on the shipped stimul
 
 | what runs                                                                                                                                           | asserted                                                                                                                 | its failing case                                                         |
 | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
-| not pre-compensated: arrivals at rise, at random and 1 to 6 s before the peak, 60 s each, 4 and 10 dB                                               | every one locks inside 20 s and is held; no slip after lock; the error rate is within 1 dB of the bound at 4 dB          | second order at the same bandwidth, near the peak                        |
+| not pre-compensated: arrivals at rise, at random and 1 to 6 s before the peak, 60 s each, 4 and 10 dB                                               | every one locks inside 20 s and is held, with the good 4 dB starts let go counted beside the lock times; no slip after lock; the error rate is within 1 dB of the bound at 4 dB          | second order at the same bandwidth, near the peak                        |
 | the error rate at 4, 5, 6 and 7 dB, both links, 4,000 errors a point                                                                                | within 1 dB of the bound at 99% confidence, as in v0.94.0                                                                | the run's own control, which misses the 1 dB                             |
 | the same bursts through v0.94.0's loops, 11 and 29.4 Hz/s, 4 and 10 dB                                                                              | errors no more than 1.06 times v0.94.0's (99% on 4,000 each, 0.09 dB); no slip; the median lock no more than 0.1 s later | the demodulator's carrier loop turned on again, for the loss             |
-| the rate search left out: design points 0 to 6 dB over the floor, up to 400 Hz/s                                                                    | every start pulls in, and the sum of [§4.9](#49-the-carrier-loops-order) is at most 1                                    | the shorter dwell choosing alone, at 4 dB over and 2.8 GHz               |
+| the rate search left out: design points 0 to 6 dB over the floor, up to each link's own rate; 400 Hz/s at 4 dB stays without one                                                                    | every start pulls in, and the sum of [§4.9](#49-the-carrier-loops-order) is at most 1                                    | the shorter dwell choosing alone, at 5.5 dB over and 2.2 GHz, and 5.75 dB and 2.8 GHz               |
 | a whole signal at 4 dB and 2 and 3 dB under, with data and code only                                                                                | the count of false starts, and no symbol lost to one at 4 dB                                                             | a coast with no trial, which waits for the flag                          |
 | a wrong carrier: jumps of 25 and 100 Hz, half the symbol rate                                                                                       | `locked` falls within the bound of [§4.10](#410-the-tracking-stage), and the carrier is found again                      | the coast started by the symbol flag alone                               |
 | a hand-over started half the symbol rate off, code and symbol flags up                                                                              | let go inside the first-lock clock, and locked on the true carrier after                                                 | the clock that the symbol flag alone stops                               |
@@ -2647,7 +2652,7 @@ Every cell runs at 11 and 12 MSa/s and at 2.2 and 2.8 GHz, on the shipped stimul
 | code only for 1, 10 and 60 s, after data and from the arrival                                                                                       | no release, no new search, and the carrier held at the end                                                               | the symbol flag alone starting the clock, on a run whose flag is dropped |
 | the carrier thrown off with the code held                                                                                                           | the code never let go; the carrier refined in place and symbols good again                                               | the refine in place turned off                                           |
 | a second emitter's code crosses a live one slowly                                                                                                   | the receiver keeps its own emitter, code and carrier                                                                     | the code loop held on one flag                                           |
-| the signal leaves; another arrives 0, 0.3 and 1 s later, 20 Hz and kilohertz away                                                                   | let go once, and locked on the new one                                                                                   | `lost_confirm_s` of 0, which never reaches it                            |
+| the signal leaves; another arrives 0, 0.3 and 1 s later, 20 Hz and kilohertz away                                                                   | let go once, and locked on the new one                                                                                   | `fade_hold_s` of 0, which never reaches it                            |
 
 - **Every cell starts from the refine's own estimate**, its frequency and its
     rate, never the true ones. A third-order loop given no rate does not pull in
@@ -2800,7 +2805,7 @@ A standalone `AsyncDsssReceiver` keeps its own search, unchanged.
     the whole range: the only fine frequency search, and nothing commands
     it. At the 5 Mcps point the 500 Hz/s rate allows D = 154, run at the
     7-smooth 150 (§9).
-- **Tracking ends on §10's rule:** both flags down for `lost_confirm_s` at
+- **Tracking ends on §10's rule:** both flags down for `fade_hold_s` at
     the manifest's default, symbol lock alone with `reacquire`.
     A signal changes only after a data-free block, so a loss there is
     normally its signal leaving, and symbol lock lets go of a signal gone
@@ -3152,7 +3157,7 @@ section 2.1).
 
 **The pool holds such a ghost for as long as its parent is on the air.** The
 loss release frees a receiver only when its code and symbol flags are both
-down for `lost_confirm_s` without a break ([§10](#10-the-release-the-lock-flags-decide-gone)).
+down for `fade_hold_s` without a break ([§10](#10-the-release-the-lock-flags-decide-gone)).
 On this ghost one of them is always up again sooner: it looks like a weak
 emitter to every flag but the code lock, and a weak emitter keeps its
 receiver.
@@ -3165,7 +3170,7 @@ receiver.
     section 2.1). At k = 2 and 2.8 GHz, 100 of 100 for the 20 s allocation
     (`test_async_dsss_pool_core --seeds 1 100`).
 - **Freed when the parent ends:** in the same 100 draws both receivers were
-    free 2.03 to 2.06 s after it, with `lost_confirm_s` at 2.0 s.
+    free 2.03 to 2.06 s after it, with `fade_hold_s` at 2.0 s.
 - **Only forcing produced one.** In all of these a receiver was seeded on the
     sidelobe by hand. Left to its own search, a pool of four took a ghost by
     itself in 0 of 120 runs, so in at most 3% (95% Wilson; the report's
@@ -3359,8 +3364,8 @@ lets go only when the code and the symbol flag are both down (owner).
 | **trial**                 | both run, the carrier's rate held            | track      | the symbol and carrier flags are both up                                      | 0.23 s                 |
 |                           |                                              | coast      | the code and symbol flags are both down, or its time is up with the code down |                        |
 |                           |                                              | refine     | its time is up with the code up                                               |                        |
-| **coast**                 | both held on the mark's line                 | trial      | the code or the symbol flag rises                                             | `lost_confirm_s` of it |
-|                           |                                              | let go     | the clock reaches `lost_confirm_s`                                            |                        |
+| **coast**                 | both held on the mark's line                 | trial      | the code or the symbol flag rises                                             | `fade_hold_s` of it |
+|                           |                                              | let go     | the clock reaches `fade_hold_s`                                            |                        |
 | **refine**                | the code runs, the carrier is held           | trial      | an estimate passes its check, or the symbol flag rises                        | the code flag's fall   |
 |                           |                                              | coast      | the code flag falls                                                           |                        |
 
@@ -3391,14 +3396,15 @@ The table is for a receiver on its own, after its first lock.
     0.31 s after a 1 s gap, 0.42 s after 10 s and 0.60 s after 60 s
     ([#4095](https://github.com/doppler-dsp/doppler/issues/4095)).
 - **Letting go** needs the code and symbol flags both down, the symbol flag counted as
-    down once a trial has failed without the code, for longer than `lost_confirm_s` over one
+    down once a trial has failed without the code, for longer than `fade_hold_s` over one
     loss. With `reacquire` the receiver then resets itself to
     searching, and nobody calls `reset()`; without it, it enters lost and waits
     for one. `reacquire` says only what follows, not when.
 - **Until the first lock** the clock runs from the hand-over, until all three flags have been up
-    together, and no single flag stops it. It allows `lost_confirm_s`, the carrier loop's settling
+    together, and no single flag stops it. It allows `fade_hold_s`, the carrier loop's settling
     time and the slower flag's declare run: 0.3 + 0.18 + 0.07 s at 2.2 GHz, 0.3 + 0.19 + 0.07 at 2.8. A shorter one would
-    let go of good weak starts; the arrivals at 4 dB count how many this one does.
+    let go of good weak starts. The arrivals at 4 dB count how many this one does, and the
+    count is printed beside the lock times, since each costs a new search.
 - **Why a clock there, and no trial or refine in place.** Those two trust the code flag, and
     before a first lock it has not been earned: a hit on a code sidelobe raises it, and
     would be refined for good. A new search looks at every code phase and Doppler again.
@@ -3417,8 +3423,10 @@ a total fade of up to about 0.28 s: the code flag is down for the fade's own len
 at most 3 ms more. The prototype's 240 changes of signal all ended locked on the new
 one, and its 240 short fades would have let go of none
 ([#4095](https://github.com/doppler-dsp/doppler/issues/4095)). A caller who expects longer fades sets
-`lost_confirm_s`. 0 disables the clock and `reacquire` with it, and a
-third-order loop then coasts away from where the next signal arrives. The
+`fade_hold_s`. 0 disables the clock and `reacquire` with it, and a
+third-order loop then coasts away from where the next signal arrives. With 0 there is
+no first-lock clock either, so a start on a false carrier stays there until
+`reset()`; the header of `fade_hold_s` says so too. The
 pool's default stays 2 s, without `reacquire`.
 
 **That default is a breaking change.** `Ccsds415Receiver` and `dp_ccsds_415_rx()` now let go and search
@@ -3637,7 +3645,7 @@ it is idle, state value 3. The values are persisted, so 3 means idle in every bl
 
 Without `reacquire` the receiver enters **lost** on §10's rule.
 In it the loops stop updating, samples are consumed and discarded, and
-`get_lost()` reports it until `reset()`. `lost_confirm_s = 0` never enters
+`get_lost()` reports it until `reset()`. `fade_hold_s = 0` never enters
 it. With `reacquire` the receiver releases itself back to searching and is
 never lost. The pool's manifest default is `reacquire` false
 (`objects/async_dsss_pool.toml`), so a pooled receiver is released through

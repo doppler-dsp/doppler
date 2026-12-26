@@ -169,3 +169,6 @@ dp_wlan_ppdu_why_max_out	dp_wlan_ppdu_max_out
 # doppler#4098: whether the timing rate has settled is the timing loop's question,
 # so its rule moved there with the count that uses it.
 \bdp_async_dsss_receiver_settle_rule\b	dp_ratesync_settle_rule(), the same arguments and answer (#4098)
+
+# One carrier loop (doppler#982): these read the demodulator's, which is off.
+\bdp_async_dsss_receiver_get_(norm_freq|nco_freq)\b	dp_async_dsss_receiver_status().doppler_hz for where the emitter is, dp_async_dsss_receiver_get_car_nco_freq() for the loop's command (#982)

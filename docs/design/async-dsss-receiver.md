@@ -514,7 +514,8 @@ bandwidth or an averaging time. `AsyncDsssReceiver` gains no argument.
 | carrier loop                  | third order, from rate 0  | third order, from the refine's rate |
 
 The default link's search, refine and loop bandwidth are the ones certified for
-v0.94.0. Its loop is third order where that one's was second, so its output is
+the two-loop receiver, this one's predecessor, which had a second-order carrier loop here and
+another in the demodulator. This one's loop is third order, so its output is
 not the same bit for bit; [§4.15](#415-the-certification-of-the-two-links) holds it to being no worse.
 
 **What a draw is (conservative).**
@@ -1508,14 +1509,14 @@ second.
     without a signal it loses 41 to 43 of 1,000, against 4 for second order;
     coasted, none (`carrier_nda_fade.c fade 1000`). When the receiver coasts is
     [§10](#10-the-release-the-lock-flags-decide-gone)'s.
-- **An `AsyncDsssReceiver` that names a `doppler_rate`** is third order in this
-    release where it was second in v0.94.0.
+- **An `AsyncDsssReceiver` that names a `doppler_rate`** is third order,
+    where the two-loop receiver was second.
 - **A pool's receivers stay second order**, whatever its `doppler_rate`, until the pool has
     rules of its own ([#3263](https://github.com/doppler-dsp/doppler/issues/3263)). The marks and the trial do not carry
     over: they take the code flag as the signal's, and in a pool it can be a
     stronger neighbor's sidelobe. Without them a third-order loop would run through
     each fade. `AsyncDsssPool` refuses a rate that a second-order loop cannot follow.
-    v0.94.0 took it, though its loop has no point to rest at there; the refusal has a Breaking entry, which says to
+    The two-loop receiver's pool took it, though its loop has no point to rest at there; the refusal has a Breaking entry, which says to
     pre-compensate, or to run an `AsyncDsssReceiver` for each signal.
 - **The loop is `CarrierNda`'s third order** ([carrier-nda.md](carrier-nda.md)),
     certified by itself. The receiver sets the order, and an averaging time for the
@@ -1966,7 +1967,7 @@ symbol.
     itself: `dp_carrier_nda_settle_time()` at its order and delay, `5.58/bn` updates,
     and the timing loop's 518 symbols. Together about 1,060 symbols at 2.2 GHz and
     1,080 at 2.8, or 0.36 s. A test holds it against a settling that is measured.
-    v0.94.0 reported 778, which is the demodulator's two loops alone. With the loop ahead
+    The two-loop receiver reported 778, which is the demodulator's two loops alone. With the loop ahead
     of the despreader its sum was about 1,025 and 1,040, so third order adds some 30 and
     40 symbols, 10 to 15 ms.
 
@@ -2644,8 +2645,8 @@ Every cell runs at 11 and 12 MSa/s and at 2.2 and 2.8 GHz, on the shipped stimul
 | what runs                                                                                                                                           | asserted                                                                                                                                                                        | its failing case                                                                      |
 | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | not pre-compensated: arrivals at rise, at random and 1 to 6 s before the peak, 60 s each, 4 and 10 dB                                               | every one locks inside 20 s and is held, with the good 4 dB starts let go counted beside the lock times; no slip after lock; the error rate is within 1 dB of the bound at 4 dB | second order at the same bandwidth, near the peak                                     |
-| the error rate at 4, 5, 6 and 7 dB, both links, 4,000 errors a point                                                                                | within 1 dB of the bound at 99% confidence, as in v0.94.0                                                                                                                       | the run's own control, which misses the 1 dB                                          |
-| the same bursts through v0.94.0's loops, 11 and 29.4 Hz/s, 4 and 10 dB                                                                              | errors no more than 1.06 times v0.94.0's (99% on 4,000 each, 0.09 dB); no slip; the median lock no more than 0.1 s later                                                        | the demodulator's carrier loop turned on again, for the loss                          |
+| the error rate at 4, 5, 6 and 7 dB, both links, 4,000 errors a point                                                                                | within 1 dB of the bound at 99% confidence, as the two-loop receiver                                                                                                            | the run's own control, which misses the 1 dB                                          |
+| the same bursts through the two-loop receiver, 11 and 29.4 Hz/s, 4 and 10 dB                                                                        | errors no more than 1.06 times that receiver's (99% on 4,000 each, 0.09 dB); no slip; the median lock no more than 0.1 s later                                                  | the demodulator's carrier loop turned on again, for the loss                          |
 | the rate search left out: design points 0 to 6 dB over the floor, up to each link's own rate; 400 Hz/s at 4 dB stays without one                    | every start pulls in, and the sum of [§4.9](#49-the-carrier-loops-order) is at most 1                                                                                           | the shorter dwell choosing alone, at 5.5 dB over and 2.2 GHz, and 5.75 dB and 2.8 GHz |
 | a whole signal at 4 dB and 2 and 3 dB under, with data and code only                                                                                | the count of false starts, and no symbol lost to one at 4 dB                                                                                                                    | a coast with no trial, which waits for the flag                                       |
 | a wrong carrier: jumps of 25 and 100 Hz, half the symbol rate                                                                                       | `locked` falls within the bound of [§4.10](#410-the-tracking-stage), and the carrier is found again                                                                             | the coast started by the symbol flag alone                                            |
@@ -2663,7 +2664,7 @@ Every cell runs at 11 and 12 MSa/s and at 2.2 and 2.8 GHz, on the shipped stimul
     on an overhead pass at all ([carrier-nda.md §4](carrier-nda.md#4-where-the-averaged-rate-starts)), so
     a cell started from the truth would prove nothing about the receiver. The row
     of wrong rates is the exception: it adds its error to the refine's.
-- **The lock may come later than v0.94.0's.** The loop ahead of the despreader settles in
+- **The lock may come later than the two-loop receiver's.** The loop ahead of the despreader settles in
     `5.58/bn` updates and not `2.59/bn`, 0.1 s longer at either carrier. That is the
     difference allowed, and the measured one is printed.
 - **Every fade is counted by when its coast began.** The loop's own
@@ -3434,8 +3435,8 @@ no first-lock clock either, so a start on a false carrier stays there until
 pool's default stays 2 s, without `reacquire`.
 
 **That default is a breaking change.** `Ccsds415Receiver` and `dp_ccsds_415_rx()` now let go and search
-again by themselves, where v0.94.0 did not unless asked. It has a Breaking entry of
-its own in the changelog, with the arguments that give v0.94.0's behavior.
+again by themselves, where they did not unless asked. It has a Breaking entry of
+its own in the changelog, with the arguments that give the earlier behavior.
 
 **A caller learns that it is another signal** from `handovers` in the status record: the
 hand-overs since create. A release can come and go inside one call, so the state

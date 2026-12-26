@@ -108,14 +108,14 @@ The same check can refuse a real signal. The third run seeds the receiver on an 
 
 ### 2.5 The full sweep (`data/sweep.txt`)
 
-The dropout over more draws, committed and rendered, never re-run on a push: up to twenty settled draws a carrier and Es/N0, at 10 and 4 dB, from at most forty tried. Printed, not asserted (doppler#3157).
+The dropout over more draws, committed and rendered, never re-run on a push: up to twenty settled draws a carrier and Es/N0, at 10 and 4 dB, from at most forty tried. One draw's return varies by tens of milliseconds, so read section 2.3's against the last two columns, whose times are from the signal's return. Printed, not asserted (doppler#3157).
 
-| carrier | Es/N0 | draws settled | lock falls after a loss, median / worst | held through the watch |
-|---|---|---|---|---|
-| 2.2 GHz | 10 dB | 20 of 20 | 34.1 / 38.6 ms | 0 |
-| 2.2 GHz | 4 dB | 20 of 20 | 31.7 / 40.8 ms | 0 |
-| 2.8 GHz | 10 dB | 20 of 20 | 32.3 / 37.7 ms | 0 |
-| 2.8 GHz | 4 dB | 20 of 20 | 30.0 / 58.5 ms | 0 |
+| carrier | Es/N0 | draws settled | lock falls after a loss, median / worst | held through the watch | back after 50 ms out, mean / worst | back after 200 ms out, mean / worst |
+|---|---|---|---|---|---|---|
+| 2.2 GHz | 10 dB | 20 of 20 | 34.8 / 38.6 ms | 0 | 60.9 / 64.5 ms | 63.5 / 90.0 ms |
+| 2.2 GHz | 4 dB | 20 of 20 | 30.4 / 40.8 ms | 0 | 68.6 / 103.1 ms | 85.7 / 119.4 ms |
+| 2.8 GHz | 10 dB | 20 of 20 | 32.3 / 58.5 ms | 0 | 60.4 / 65.9 ms | 63.1 / 88.3 ms |
+| 2.8 GHz | 4 dB | 20 of 20 | 30.6 / 58.5 ms | 0 | 66.1 / 91.5 ms | 79.6 / 130.2 ms |
 
 
 ### 2.6 Error rate against the BPSK bound (`data/ber_sweep.txt`)

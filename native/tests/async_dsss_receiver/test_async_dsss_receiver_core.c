@@ -3069,7 +3069,7 @@ _test_unsized_carrier_lock_is_refused (void)
   /* The symbol lock's, sized for the phase noise of the loop that turns the
      symbols, the pre-despread one: 1 fewer with none, red. */
   static const uint32_t want_sym[2] = { 38u, 39u };
-  const double          fcs[2]  = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
+  const double          fcs[2] = { DP_CCSDS_415_FC_LO, DP_CCSDS_415_FC_HI };
   for (int f = 0; f < 2; f++)
     {
       const double chip = dp_ccsds_415_chip_rate (fcs[f]);

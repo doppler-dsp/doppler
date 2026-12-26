@@ -95,13 +95,19 @@ test_cond_wait_for (void)
   dp_cond_init (&g.c);
 
   /* Nobody signals: the limit, and not before. A spurious wakeup returns 0
-     and is waited out. */
+     and is waited out, a hundred of them at most: a wait that never says its
+     time is up fails here and does not hang. */
   dp_mutex_lock (&g.m);
-  uint64_t t0 = dp_mono_ns ();
-  while (!dp_cond_wait_for (&g.c, &g.m, 100000))
-    t0 = dp_mono_ns ();
+  uint64_t t0      = dp_mono_ns ();
+  int      expired = 0;
+  for (int i = 0; i < 100 && !expired; i++)
+    {
+      t0      = dp_mono_ns ();
+      expired = dp_cond_wait_for (&g.c, &g.m, 100000);
+    }
   const double alone = (double)(dp_mono_ns () - t0) / 1e6;
   dp_mutex_unlock (&g.m); /* it is held again */
+  DP_CHECK_MSG (expired, "a wait nobody signals says its time is up");
   DP_CHECK (alone >= 100.0 - EARLY_MS);
   DP_CHECK (wait_at_gate (&g, 100000) >= 100.0);
   DP_CHECK (!g.open);

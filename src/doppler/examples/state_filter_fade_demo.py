@@ -24,6 +24,7 @@ import sys
 # --8<-- [start:coast]
 import numpy as np
 
+from doppler.examples._extra import require
 from doppler.track import StateFilter
 
 T = 250e-6  # one loop update, seconds
@@ -95,6 +96,7 @@ def main(out_path: str = "state_filter_fade_demo.png") -> None:
     assert predicted(avg_loop, FADE) < predicted(raw_loop, FADE) / 4
     assert abs(raw[-1]) < 0.1 * kept
 
+    require("matplotlib")
     import matplotlib
 
     matplotlib.use("Agg")

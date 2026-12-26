@@ -434,6 +434,7 @@
 * **DP\_STATE\_FILTER\_DELAY\_MAX** ([**state\_filter\_core.h**](state__filter__core_8h.md))
 * **DP\_STATE\_FILTER\_K\_MAX** ([**state\_filter\_core.h**](state__filter__core_8h.md))
 * **DP\_STATE\_FILTER\_K\_MIN** ([**state\_filter\_core.h**](state__filter__core_8h.md))
+* **DP\_STATE\_FILTER\_SETTLE\_MAX** ([**state\_filter\_core.h**](state__filter__core_8h.md))
 * **DP\_STATE\_FILTER\_SHAPE\_A** ([**state\_filter\_core.h**](state__filter__core_8h.md))
 * **DP\_STATE\_FILTER\_SHAPE\_B** ([**state\_filter\_core.h**](state__filter__core_8h.md))
 * **DP\_STATE\_FILTER\_STATE\_MAGIC** ([**state\_filter\_core.h**](state__filter__core_8h.md))

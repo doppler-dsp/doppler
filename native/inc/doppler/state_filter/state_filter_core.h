@@ -148,6 +148,16 @@ extern "C"
 #define DP_STATE_FILTER_DELAY_LIMIT 4.0
 
 /**
+ * @brief The most updates dp_state_filter_loop_settle_time() follows a loop
+ *        for.
+ *
+ * It bounds the call's time. Only a loop a hair inside its stability edge
+ * reaches it: a slow loop is answered on longer updates, and a StateFilter's
+ * own needs under a fortieth of it to 2 %.
+ */
+#define DP_STATE_FILTER_SETTLE_MAX 1e6
+
+/**
  * @brief Third-order tracking-loop filter state (embeddable by value).
  */
 typedef struct
@@ -766,7 +776,11 @@ double dp_state_filter_steady_error (int order, double ki, double kr,
  * `kp = 1e-3`, or a delay past DP_STATE_FILTER_DELAY_LIMIT, is answered on
  * longer updates, as many at once as brings it back inside: the response of a
  * slow loop depends on the product of its gains and the time alone, and the
- * answer is then within 1 %.
+ * answer is then within 0.1 % for @p eps up to 0.2.
+ *
+ * A loop that has not settled in DP_STATE_FILTER_SETTLE_MAX updates (longer
+ * ones where it is answered on those) is answered infinity, so the call is
+ * short for every loop. It takes a loop all but at its stability edge.
  *
  * It is the linear loop's answer. The step has to be inside the detector's
  * linear range, and time spent slipping or pulling in from a frequency error
@@ -779,7 +793,9 @@ double dp_state_filter_steady_error (int order, double ki, double kr,
  * @param delay  Detector delay in updates, >= 0.
  * @param eps    The error called settled, as a fraction of the step, > 0.
  * @return The updates; 0 for `eps >= 1`; infinity for a loop that does not
- *         settle (not stable, or frozen) or an argument outside its domain.
+ *         settle (not stable, or frozen), or not within
+ *         DP_STATE_FILTER_SETTLE_MAX updates, or an argument outside its
+ *         domain.
  */
 double dp_state_filter_loop_settle_time (int order, double kp, double ki,
                                          double kr, double delay, double eps);

@@ -33,6 +33,8 @@ extern "C"
 
 #define DP_STATE_FILTER_DELAY_LIMIT 4.0
 
+#define DP_STATE_FILTER_SETTLE_MAX 1e6
+
 typedef struct
 {
   double kp;    

@@ -1555,9 +1555,6 @@ test_order_3_edges (void)
   return 0;
 }
 
-/* 23g. The rate probes, cycles a sample squared: `.freq_rate` is the rate in
- * use, `.freq_rate_held` the average a mark takes. Sabotage: the second not
- * divided by the period squared, or reading the rate in use -> red. */
 /* settle_time against the loop: a noise-free phase step of 0.2 / M rad on a
  * settled loop, and the last sample whose error is over 2 % of it. Both
  * orders, every M, arms of 1 to 16 samples; the 16's delay is past what the
@@ -1635,6 +1632,9 @@ test_settle_time (void)
   return 0;
 }
 
+/* 23g. The rate probes, cycles a sample squared: `.freq_rate` is the rate in
+ * use, `.freq_rate_held` the average a mark takes. Sabotage: the second not
+ * divided by the period squared, or reading the rate in use -> red. */
 static int
 test_order_3_probes (void)
 {

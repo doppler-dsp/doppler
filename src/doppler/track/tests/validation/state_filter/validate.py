@@ -994,6 +994,20 @@ def design(d: SimpleNamespace) -> None:
                 took = n + 1
             phi += sf.step(past.pop(0))
         d.settle.append((bn, lag, said, took, 2.59 / bn))
+    # A thousandth and a millionth of an update under the largest stable
+    # delay at the bound: the time goes as one over the distance.
+    sf = StateFilter(bn=BNT_MAX, t=1.0)
+    inside, outside = 3.0, 4.0
+    for _ in range(50):
+        mid = 0.5 * (inside + outside)
+        if sf.stable(delay=mid):
+            inside = mid
+        else:
+            outside = mid
+    d.settle_edge = [
+        (sf.settle_time(delay=inside - u), sf.stable(delay=inside - u))
+        for u in (1e-3, 1e-6)
+    ]
     R.md(
         "`settle_time(delay)` against this loop stepped after a unit phase "
         "step, to 2 %, with the second-order loop's figure at the same `bn`:"
@@ -1251,6 +1265,17 @@ def limits(d: SimpleNamespace) -> None:
         f"{max(two / took for *_, took, two in d.settle):.2f} of the time "
         "taken at most",
         red="4 breaks of `dp_state_filter_loop_settle_time()`, each red in C",
+    )
+    (near, _), (nearer, still) = d.settle_edge
+    R.limit(
+        np.isfinite(near) and still and np.isinf(nearer),
+        "a stable loop that has not settled in a million updates reads "
+        "infinity: at the bound, a millionth of an update of delay under "
+        "the edge",
+        by="validator §2.9; C, the settling time's own section",
+        control="a thousandth under the edge it is answered, "
+        f"{near:.0f} updates",
+        red="the bound taken out, red in C",
     )
     R.limit(
         d.proved < 0.4,

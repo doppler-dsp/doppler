@@ -129,6 +129,7 @@ _A filter over an explicit state vector (the frequency estimate and its rate): t
 | define  | [**DP\_STATE\_FILTER\_DELAY\_MAX**](state__filter__core_8h.md#define-dp_state_filter_delay_max)  `2.0`<br>_See DP\_STATE\_FILTER\_K\_MIN._  |
 | define  | [**DP\_STATE\_FILTER\_K\_MAX**](state__filter__core_8h.md#define-dp_state_filter_k_max)  `2.0`<br>_See DP\_STATE\_FILTER\_K\_MIN._  |
 | define  | [**DP\_STATE\_FILTER\_K\_MIN**](state__filter__core_8h.md#define-dp_state_filter_k_min)  `0.5`<br>_The stability rectangle the automatic case is good for._  |
+| define  | [**DP\_STATE\_FILTER\_SETTLE\_MAX**](state__filter__core_8h.md#define-dp_state_filter_settle_max)  `1e6`<br>_The most updates_ [_**dp\_state\_filter\_loop\_settle\_time()**_](state__filter__core_8h.md#function-dp_state_filter_loop_settle_time) _follows a loop for._ |
 | define  | [**DP\_STATE\_FILTER\_SHAPE\_A**](state__filter__core_8h.md#define-dp_state_filter_shape_a)  `2.0`<br>_The shape of the loop: the analog prototype is_ `s^3 + B*w0*s^2 + A*w0^2*s + w0^3` _._ |
 | define  | [**DP\_STATE\_FILTER\_SHAPE\_B**](state__filter__core_8h.md#define-dp_state_filter_shape_b)  `2.0`<br>_See DP\_STATE\_FILTER\_SHAPE\_A._  |
 | define  | [**DP\_STATE\_FILTER\_STATE\_MAGIC**](state__filter__core_8h.md#define-dp_state_filter_state_magic)  `[**DP\_FOURCC**](dp__state_8h.md#define-dp_fourcc) ('S', 'F', 'L', 'T')`<br> |
@@ -776,7 +777,10 @@ double dp_state_filter_loop_settle_time (
 
 
 
-The number of updates after which the phase error of a unit phase step stays at or under `eps`, from the step. It is read off the loop's own response, update by update, so it holds at every gain and delay [**dp\_state\_filter\_loop\_stable()**](state__filter__core_8h.md#function-dp_state_filter_loop_stable) has a verdict on. A loop slower than `kp = 1e-3`, or a delay past DP\_STATE\_FILTER\_DELAY\_LIMIT, is answered on longer updates, as many at once as brings it back inside: the response of a slow loop depends on the product of its gains and the time alone, and the answer is then within 1 %.
+The number of updates after which the phase error of a unit phase step stays at or under `eps`, from the step. It is read off the loop's own response, update by update, so it holds at every gain and delay [**dp\_state\_filter\_loop\_stable()**](state__filter__core_8h.md#function-dp_state_filter_loop_stable) has a verdict on. A loop slower than `kp = 1e-3`, or a delay past DP\_STATE\_FILTER\_DELAY\_LIMIT, is answered on longer updates, as many at once as brings it back inside: the response of a slow loop depends on the product of its gains and the time alone, and the answer is then within 0.1 % for `eps` up to 0.2.
+
+
+A loop that has not settled in DP\_STATE\_FILTER\_SETTLE\_MAX updates (longer ones where it is answered on those) is answered infinity, so the call is short for every loop. It takes a loop all but at its stability edge.
 
 
 It is the linear loop's answer. The step has to be inside the detector's linear range, and time spent slipping or pulling in from a frequency error comes on top.
@@ -798,7 +802,7 @@ It is the linear loop's answer. The step has to be inside the detector's linear 
 
 **Returns:**
 
-The updates; 0 for `eps >= 1`; infinity for a loop that does not settle (not stable, or frozen) or an argument outside its domain. 
+The updates; 0 for `eps >= 1`; infinity for a loop that does not settle (not stable, or frozen), or not within DP\_STATE\_FILTER\_SETTLE\_MAX updates, or an argument outside its domain. 
 
 
 
@@ -1698,6 +1702,24 @@ The loop is stable at every loop gain from DP\_STATE\_FILTER\_K\_MIN to DP\_STAT
 
 
 What `K_MIN` constrains is the claim, not the predicate: the lower gain edge is set by the shape (about `1/(A*B)` of nominal, a little higher with delay), so no `bn*t` bound can move it, and the predicate bounds `bn*t` from the upper corner alone. The C test asserts that the measured lower edge at the bound, at every delay up to `DELAY_MAX`, is below `K_MIN`, and prints the margin. At the bound that edge is 0.236 of nominal at a delay of zero and 0.310 at `DELAY_MAX`, 4.1 dB under `K_MIN`. 
+
+
+        
+
+<hr>
+
+
+
+### define DP\_STATE\_FILTER\_SETTLE\_MAX 
+
+_The most updates_ [_**dp\_state\_filter\_loop\_settle\_time()**_](state__filter__core_8h.md#function-dp_state_filter_loop_settle_time) _follows a loop for._
+```C++
+#define DP_STATE_FILTER_SETTLE_MAX `1e6`
+```
+
+
+
+It bounds the call's time. Only a loop a hair inside its stability edge reaches it: a slow loop is answered on longer updates, and a StateFilter's own needs under a fortieth of it to 2 %. 
 
 
         

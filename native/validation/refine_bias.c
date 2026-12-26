@@ -28,13 +28,21 @@
  * 50 kHz). Blocks of one epoch are fed until `get_tracking()` first
  * reads 1, and the Doppler is read there, minus F_TRUE: `get_doppler_hz()`,
  * the value the live carrier loop was seeded with, moved by at most one loop
- * update over the hand-over block's tail. The receiver is built at m = 4,
- * where the refine runs `CarrierAcquisition`: at m = 2 with a fine estimate it
- * is not built (doppler#4006), and how right that estimate is is
- * async_dsss_receiver_refine.c's to say. The data stays BPSK: the estimator
- * reads the despread stream's power spectrum, not the constellation, and
- * nothing here demodulates. A point is N_SEEDS noise seeds: the handed
- * Doppler's mean (the bias), standard deviation (the noise) and extremes.
+ * update over the hand-over block's tail. A point is N_SEEDS noise seeds: the
+ * handed Doppler's mean (the bias), standard deviation (the noise) and
+ * extremes.
+ *
+ * Which estimator. The receiver refines with its fine estimate wherever that
+ * fits in `refine_max_n_blocks`, and with `CarrierAcquisition`, the one
+ * measured here, only where it does not (doppler#4006); how right the fine one
+ * is is async_dsss_receiver_refine.c's to say. At 45 dB-Hz the fine estimate
+ * needs 4 blocks and `CarrierAcquisition` 7, 18 and 55, so no cap there lets
+ * the second in and keeps its dwells. The receiver is therefore designed for
+ * DESIGN_DOWN_DB less, with that much less margin. `CarrierAcquisition` is
+ * sized by the design C/N0 less the margin, which is unchanged, so it is the
+ * same estimator with the same dwell; the fine estimate has no margin, and
+ * needs 150 blocks. REFINE_CAP is between the two, and each trial requires
+ * that the fine estimate is off. The captures are at CN0 throughout.
  *
  * Three axes. (1) The seed's error: 0, +-500, +-1100, +-2000 Hz, at the
  * floor's dwell -- `refine_design_margin_db` 19 at 45 dB-Hz sizes the
@@ -85,6 +93,9 @@
 #define TSYM (FS / SYM_RATE) /* samples per symbol, 3703.7 */
 #define CARRIER_HZ 2.5e9     /* the carrier->code aid, as in the pool  */
 #define CN0 45.0             /* Es/N0 10.7 dB                           */
+#define DESIGN_DOWN_DB 12.0  /* design and margin both; see the file comment  \
+                              */
+#define REFINE_CAP 100u /* over the longest dwell, 55; under the fine's  */
 #define FLOOR_MARGIN_DB 19.0 /* 18-block dwell at 45 dB-Hz = 14 at 40  */
 #define F_TRUE 1500.0        /* the capture's carrier offset, Hz        */
 #define N_SYM 2700u          /* one second of capture                   */
@@ -146,17 +157,20 @@ run_trial (const uint8_t *code, int sign_idx, size_t seed, double seed_err,
      retired, docs/design/async-dsss-receiver-measurements.md §12.28; seed() is
      a method of both). */
   dp_async_dsss_receiver_state_t *rx = dp_async_dsss_receiver_create (
-      code, SF, CHIP_RATE, SYM_RATE, CHIP_RATE * (double)SPC, 4, CN0, 1e-2,
-      0.9, 100.0, 4, 8, 0, lookback_db[lb], 4, margin_db, REFINE_N_FFT, 8,
-      false, 100000, CARRIER_HZ, 0.0, false, 0.0, 0.0, true);
+      code, SF, CHIP_RATE, SYM_RATE, CHIP_RATE * (double)SPC, 2,
+      CN0 - DESIGN_DOWN_DB, 1e-2, 0.9, 100.0, 4, 8, 0, lookback_db[lb], 4,
+      margin_db - DESIGN_DOWN_DB, REFINE_N_FFT, 8, false, REFINE_CAP,
+      CARRIER_HZ, 0.0, false, 0.0, 0.0, true);
   DP_REQUIRE_MSG (rx != NULL, "the receiver opens");
+  DP_REQUIRE_MSG (!rx->fine_on, "the fine estimate is off");
   /* The capture's signal starts on chip 0 at PRE_SILENCE; fed from there,
      the seed's phase is 0 -- the test's own convention. */
   DP_REQUIRE_MSG (dp_async_dsss_receiver_seed (rx, 0.0, truth + seed_err, CN0)
                       == DP_OK,
                   "the receiver takes the seed");
   DP_REQUIRE_MSG (rx->ca != NULL, "the refine runs CarrierAcquisition");
-  out->dwell              = rx->ca->dwell_target;
+  out->dwell = rx->ca->dwell_target;
+  DP_REQUIRE_MSG (out->dwell < REFINE_CAP, "the cap does not cut the dwell");
   out->segments           = rx->refine_segments;
   size_t          max_out = dp_async_dsss_receiver_steps_max_out (rx, TE);
   float _Complex *syms    = dp_xmalloc (max_out * sizeof *syms);

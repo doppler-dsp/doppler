@@ -28,8 +28,9 @@ SHOWS_FENCES = {"markdown", "md", "text"}
 def swallowed(text: str) -> list[int]:
     """Lines where a fence sits inside a block, or a block that never ends.
 
-    A line closes a block when it has the block's own character, at least as
-    many of them, and nothing after (CommonMark).
+    A line closes a block when it has the block's own character, as many of
+    them, and nothing after. CommonMark also takes more of them, and GitHub
+    does; the site's renderer does not, and shows the raw fence.
     """
     out = []
     block = None  # (fence, language, line) of the open one
@@ -41,11 +42,7 @@ def swallowed(text: str) -> list[int]:
         if block is None:
             if "`" not in rest:  # else it is a code span, not a fence
                 block = (fence, rest.split(" ")[0], n)
-        elif (
-            fence[0] == block[0][0]
-            and len(fence) >= len(block[0])
-            and not rest
-        ):
+        elif fence == block[0] and not rest:
             block = None
         elif block[1] not in SHOWS_FENCES:
             out.append(n)
@@ -65,6 +62,10 @@ def test_the_longer_fence_a_formatter_gives_it_is_found() -> None:
 
 def test_a_block_that_never_ends_is_found() -> None:
     assert swallowed("text\n\n```c\nint x;\n") == [3]
+
+
+def test_a_longer_closing_fence_is_found() -> None:
+    assert swallowed("```python\nx\n````\n\ntext\n") == [3, 1]
 
 
 def test_good_fences_pass() -> None:

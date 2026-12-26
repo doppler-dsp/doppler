@@ -608,8 +608,14 @@ removes the carrier, pass `bn_carrier=0`. The LO then stays where
 `init_norm_freq` or a `norm_freq` write put it. Timing, the automatic gain and
 the lock indicator keep running, so `locked` tells you whether the carrier was
 removed: here it was, and 1 % of the symbol rate left in the signal is enough to
-keep it down. Feed QPSK as it comes from `CarrierNda`, with its points on the
-axes; do not turn it to 45° first.
+keep it down.
+
+Feed QPSK as it comes from `CarrierNda`, with its points on the axes. If they sit at
+45°, as those of `Synth(type="qpsk")` do, `lock` reads near −1 and `locked` stays
+false although the carrier is gone: multiply the input by `exp(-1j*pi/4)`.
+`MpskReceiverR` is not for this: a real input comes out turned by
+`−36π(f − 0.25)` radians, with `f` its `init_norm_freq` from 0.1 to 0.4, so at
+most carriers it does not lock.
 
 ```python
 import numpy as np
@@ -626,6 +632,14 @@ left = x * np.exp(2j * np.pi * 0.01 / 8 * np.arange(len(x)))
 off.reset()
 off.steps(left.astype(np.complex64))
 assert not off.locked
+
+q = 0.1 * Synth(type="qpsk", sps=8, snr=20, seed=1).steps(32768)
+rx = MpskReceiver(m=4, sps=8, bn_carrier=0, bn_timing=0.01)
+rx.steps(q)                                  # its points sit at 45 degrees
+assert rx.lock < -0.9 and not rx.locked
+rx.reset()
+rx.steps((q * np.exp(-1j * np.pi / 4)).astype(np.complex64))
+assert rx.locked
 ```
 
 The M-fold phase ambiguity is **permanent** — no decision-directed stage

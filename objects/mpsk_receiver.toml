@@ -92,7 +92,7 @@ default = "8"
 name = "bn_carrier"
 type = "double"
 default = "0.01"
-doc = "Carrier loop noise bandwidth, normalised to the SYMBOL rate. **0 turns the loop off**, for a caller that removes the carrier ahead of this receiver: the LO stays where `init_norm_freq` or a `norm_freq` write put it, and timing, the AGC and the lock indicator run as before."
+doc = "Carrier loop noise bandwidth, normalised to the SYMBOL rate. **0 turns the loop off**, for a caller that removes the carrier ahead of this receiver: the LO stays where `init_norm_freq` or a `norm_freq` write put it, and timing, the AGC and the lock indicator run as before. The input then has to arrive with a point on the positive real axis and the others at multiples of `2*pi/m`, as `CarrierNda` leaves it. QPSK with its points at 45 degrees reads `lock` near -1 and `locked` 0: multiply it by `exp(-1j*pi/4)` first."
 
 [[mpsk_receiver.init_params]]
 name = "zeta"

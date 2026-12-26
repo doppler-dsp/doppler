@@ -286,7 +286,8 @@ extern "C"
    *                        as CarrierNda leaves it: a point on the positive
    *                        real axis, the others at multiples of `2*pi/M`.
    *                        `lock` reads 1 there. QPSK with its points at 45
-   *                        degrees has to be turned by 45 first.
+   *                        degrees reads near -1 and `locked` stays 0: turn
+   *                        it by 45 first.
    * @param zeta           Damping factor for both loops. **0 (the default)
    *                        derives it** as `1/sqrt(2)`
    *                        (@ref DP_MPSK_RX_ZETA_DEFAULT) — a constant rather
@@ -418,7 +419,15 @@ extern "C"
    * @param rrc_span       As dp_mpsk_receiver_create().
    * @param bn_carrier     As dp_mpsk_receiver_create(). Still normalised to the
    *                        SYMBOL rate: the halfband moves the LO's clock, not
-   *                        the loop's units.
+   *                        the loop's units. **With 0 the phase differs from
+   *                        the complex face's.** A carrier at `init_norm_freq`
+   *                        that starts at phase 0 comes out turned by the
+   *                        constant `-2*pi*D*(init_norm_freq - 0.25)` radians,
+   *                        `D` the input halfband's delay, 18 samples
+   *                        (dp_hbdecim_r2c_get_group_delay()), held from 0.1
+   *                        to 0.4. So `locked` is 0 at most carriers although
+   *                        the carrier is removed. To run without the loop,
+   *                        prefer dp_mpsk_receiver_create() on complex input.
    * @param zeta           As dp_mpsk_receiver_create(); 0 derives.
    * @param bn_timing      As dp_mpsk_receiver_create().
    * @param lock_thresh    As dp_mpsk_receiver_create(); 0 derives.

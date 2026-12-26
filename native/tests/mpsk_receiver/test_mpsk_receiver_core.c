@@ -40,6 +40,7 @@
 #include "dp_state_test.h"
 #include "dp_sym_test.h"
 #include "dp_test.h"
+#include "dp_tx_test.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1308,6 +1309,132 @@ main (void)
     free (tx);
     free (out);
     free (idx);
+  }
+
+  /* 9d. With the carrier loop off a real input comes out turned, from where
+   * the complex face leaves the same symbols, by the phase the carrier gains
+   * over the input halfband's delay, counted from the fs/4 its shift takes
+   * out: -2 pi D (f - 0.25). D is asked of the halfband. The symbols are
+   * known, so nothing is folded.
+   *
+   * Half the carriers are off the multiples of 0.05, where delays 20 samples
+   * apart differ by whole turns and cannot be told apart. The failing cases,
+   * on the same records: a delay two samples off, and the complex face's
+   * rule, no turn at all. */
+  {
+    static const struct
+    {
+      double        sps;
+      size_t        m_out;
+      dp_tx_pulse_t pulse;
+    } at[]                   = { { 16.0, 4, DP_TX_NRZ },
+                                 { 9.7, 4, DP_TX_NRZ },
+                                 { 24.0, 8, DP_TX_NRZ },
+                                 { 16.0, 4, DP_TX_RRC } };
+    static const double fs[] = { 0.1, 0.12, 0.13, 0.2, 0.25, 0.27, 0.37, 0.4 };
+    enum
+    {
+      N_SYM = 3000,
+      LAGS  = 40
+    };
+    float          *x     = malloc ((size_t)((N_SYM + 40) * 24) * sizeof (*x));
+    float _Complex *out   = malloc ((N_SYM + 40) * sizeof (*out));
+    int            *idx   = malloc (N_SYM * sizeof (int));
+    int8_t         *bits  = malloc (N_SYM);
+    double          worst = 0.0, wrong = 180.0;
+    DP_REQUIRE (x && out && idx && bits);
+    for (int m = 2; m <= 4; m += 2)
+      for (size_t a = 0; a < sizeof at / sizeof *at; a++)
+        for (size_t i = 0; i < sizeof fs / sizeof *fs; i++)
+          {
+            const bool rrc = at[a].pulse == DP_TX_RRC;
+            size_t     n   = (size_t)(N_SYM * at[a].sps) - 1u;
+            uint32_t   rng = 77u;
+            if (rrc && m == 4)
+              continue; /* the shared transmitter is BPSK's */
+            if (rrc)
+              {
+                dp_tx_cfg_t c     = dp_tx_defaults ();
+                c.sps             = at[a].sps;
+                c.fc              = fs[i];
+                c.nsym            = N_SYM;
+                float _Complex *t = dp_tx_make (&c, bits, &n);
+                DP_REQUIRE (t != NULL && n <= (size_t)((N_SYM + 40) * 24));
+                for (size_t k = 0; k < n; k++)
+                  x[k] = crealf (t[k]);
+                for (int k = 0; k < N_SYM; k++)
+                  idx[k] = bits[k] < 0;
+                free (t);
+              }
+            else
+              {
+                for (int k = 0; k < N_SYM; k++)
+                  idx[k] = (int)(dp_xs32 (&rng) % (uint32_t)m);
+                for (size_t k = 0; k < n; k++)
+                  x[k] = (float)cos (
+                      2.0 * M_PI
+                      * (fs[i] * (double)k
+                         + (double)idx[(size_t)((double)k / at[a].sps)] / m));
+              }
+            dp_mpsk_receiver_state_t *rx
+                = RXR (m, at[a].sps, at[a].m_out,
+                       rrc ? DP_MPSK_RX_PULSE_RRC : DP_MPSK_RX_PULSE_IANDD,
+                       0.0, 0.5, fs[i]);
+            DP_REQUIRE (rx != NULL);
+            const double delay
+                = dp_hbdecim_r2c_get_group_delay (rx->fe.r->r2c);
+            const size_t ny
+                = dp_mpsk_receiver_steps_real (rx, x, n, out, N_SYM + 40);
+            /* The symbols' own phase, at the delay that fits them best. */
+            double complex best = 0.0;
+            size_t         used = 0;
+            for (int lag = -LAGS; lag <= LAGS; lag++)
+              {
+                double complex c  = 0.0;
+                size_t         nc = 0;
+                for (size_t k = 1000; k < ny && (int)k + lag < N_SYM;
+                     k++, nc++)
+                  c += out[k] * cexp (-I * 2.0 * M_PI * idx[(int)k + lag] / m);
+                if (cabs (c) > cabs (best))
+                  {
+                    best = c;
+                    used = nc;
+                  }
+              }
+            DP_CHECK (cabs (best) > 0.8 * (double)used);
+            /* QPSK is put on its own grid, 45 degrees on. */
+            const double grid = m == 4 ? M_PI / 4.0 : 0.0;
+            const double off  = 2.0 * M_PI * (fs[i] - 0.25);
+            const double miss = carg (best * cexp (-I * (grid - delay * off)))
+                                * 180.0 / M_PI;
+            DP_CHECK_NEAR (miss, 0.0, 1.0);
+            worst = fmax (worst, fabs (miss));
+            if (fabs (fs[i] - 0.25) > 0.01)
+              {
+                wrong = fmin (
+                    wrong,
+                    fabs (
+                        carg (best * cexp (-I * (grid - (delay - 2.0) * off))))
+                        * 180.0 / M_PI);
+              }
+            if (m == 2 && fs[i] == 0.2)
+              {
+                DP_CHECK (fabs (carg (best)) * 180.0 / M_PI > 30.0);
+                DP_CHECK (dp_mpsk_receiver_get_locked (rx) == 0);
+              }
+            if (fs[i] == 0.25)
+              DP_CHECK (dp_mpsk_receiver_get_locked (rx) == 1);
+            dp_mpsk_receiver_destroy (rx);
+          }
+    printf ("  a real input's turn: worst miss %.2f deg; two samples off, at "
+            "least %.1f\n",
+            worst, wrong);
+    /* Two samples are 14.4 degrees at the nearest carrier to 0.25. */
+    DP_CHECK (wrong > 10.0);
+    free (x);
+    free (out);
+    free (idx);
+    free (bits);
   }
 
   /* 10. A blob taken while the front-end AGC is still converging resumes

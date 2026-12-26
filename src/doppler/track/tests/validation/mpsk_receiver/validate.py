@@ -105,7 +105,7 @@ from doppler.tests._validation_common import (
     run_stamp,
     wilson,
 )
-from doppler.track import MpskReceiver
+from doppler.track import MpskReceiver, MpskReceiverR
 from doppler.track.tests._mpsk_rx_harness import freq_offset_inside_bw
 
 HERE = Path(__file__).resolve().parent
@@ -1439,6 +1439,47 @@ def characterise(R, write):
         "exactly 0, since these records carry no offset."
     )
     R.md()
+
+    def real_turn(f: float) -> tuple[float, int]:
+        """BPSK at `f`, loop off: its angle modulo 180 degrees, `locked`."""
+        bits = np.random.default_rng(5).integers(0, 2, 3000)
+        k = np.arange(3000 * 16)
+        x = (1 - 2 * bits[k // 16]) * np.cos(2 * np.pi * f * k)
+        rr = MpskReceiverR(
+            m=2, sps=16, m_out=4, bn_carrier=0, init_norm_freq=f
+        )
+        y = np.asarray(rr.steps(x.astype(np.float32)))[1000:]
+        return float(np.degrees(np.angle(np.sum(y**2))) / 2), int(rr.locked)
+
+    # The delay is the turn's slope. Two carriers 0.004 apart tell any delay
+    # under 62 samples from any other.
+    step = 0.004
+    rise = real_turn(0.25 + step)[0] - real_turn(0.25)[0]
+    slope = -((rise + 90) % 180 - 90) / (360 * step)
+    delay = round(slope)
+    # Off the multiples of 0.05 too: there delays 20 samples apart give the
+    # same angle, so those carriers alone cannot tell the delay.
+    turned = [
+        (f, _real_turn(f, delay), *real_turn(f))
+        for f in (0.1, 0.12, 0.13, 0.2, 0.25, 0.27, 0.4)
+    ]
+    d["real_delay"] = slope
+    d["real_turn"] = turned
+    R.md(
+        "**A real input then comes out turned** by `-2 pi D (f - 0.25)`, `f` "
+        "being `init_norm_freq` and `D` the input halfband's delay: "
+        f"{slope:.2f} samples, from the turn between two carriers {step:g} "
+        "apart. BPSK through `MpskReceiverR`, no noise; "
+        "squaring removes the data, so the angle is read modulo 180 degrees:"
+    )
+    R.md()
+    R.table(
+        ["`f`", "turn stated, deg", "measured, deg", "`locked`"],
+        [
+            [f"{f:g}", f"{said:+.1f}", f"{got:+.1f}", str(up)]
+            for f, said, got, up in turned
+        ],
+    )
     R.md("![what m_out costs, and the AGC's level law](cascade.png)")
     R.md()
 
@@ -2747,6 +2788,23 @@ def limits(R, d):
         f"and `lock` still reads the carrier: {min(loud[2], weak[2]):.3f} at "
         "the least, with the carrier removed ahead",
     )
+    turned = d["real_turn"]
+    delay = round(d["real_delay"])
+    miss = max(_half_turn(g - s) for _f, s, g, _up in turned)
+    short = max(
+        _half_turn(g - _real_turn(f, delay - 2)) for f, _s, g, _up in turned
+    )
+    R.limit(
+        miss < 1.0 and short > 10.0,
+        "a real input comes out turned by `-2 pi D (f - 0.25)`, `D` the "
+        f"input halfband's {delay} samples, within {miss:.2f} degrees from "
+        f"0.1 to 0.4; a delay two samples shorter misses by up to {short:.0f}",
+    )
+    R.limit(
+        all(up == (_half_turn(s) < 1.0) for _f, s, _g, up in turned),
+        "and BPSK locks at just those of the carriers where that is a whole "
+        "number of half turns",
+    )
 
     # §2.11: the report's own scoring premise, and the bank A/B.
     pi = d["pullin"]
@@ -3018,6 +3076,16 @@ def plots(d):
 
 
 # ── the runner ───────────────────────────────────────────────────────────
+
+
+def _real_turn(f: float, delay: float) -> float:
+    """The turn a real input at `f` comes out with, degrees, loop off."""
+    return -360 * delay * (f - 0.25)
+
+
+def _half_turn(deg: float) -> float:
+    """How far `deg` is from a whole number of half turns, degrees."""
+    return abs((deg + 90) % 180 - 90)
 
 
 def build(write: bool = True) -> Report:

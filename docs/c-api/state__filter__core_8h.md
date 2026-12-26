@@ -1719,7 +1719,7 @@ _The most updates_ [_**dp\_state\_filter\_loop\_settle\_time()**_](state__filter
 
 
 
-It bounds the call's time. Only a loop a hair inside its stability edge reaches it: a slow loop is answered on longer updates, and a StateFilter's own needs under a fortieth of it to 2 %. 
+It bounds the call's time. Only a loop a hair inside its stability edge reaches it: a slow loop is answered on longer updates, and a StateFilter's own, with no delay, needs under a fortieth of it to 2 %. A delay near the edge takes more: a thousandth of an update under it, at `bn = 0.12`, about an eleventh. 
 
 
         

@@ -2077,6 +2077,25 @@ main (void)
     DP_CHECK_NEAR (dp_state_filter_settle_time (&sf, 0.0, 0.02)
                        * DP_STATE_FILTER_BNT_MIN,
                    5.58, 0.01);
+    /* Under the stability edge the time goes as one over the distance to it,
+       so the call follows a loop for so many updates and no more. A
+       thousandth of an update under, it is answered; a millionth under, the
+       loop is still stable and it is not.
+       Sabotage: no bound -> the second is some 9e7 updates, red. */
+    fresh (&sf, 0.12, 1.0);
+    double in = 3.0, out = 4.0;
+    for (int i = 0; i < 50; i++)
+      {
+        const double mid = 0.5 * (in + out);
+        if (dp_state_filter_stable (&sf, mid, 1.0))
+          in = mid;
+        else
+          out = mid;
+      }
+    const double edge = dp_state_filter_settle_time (&sf, in - 1e-3, 0.02);
+    DP_CHECK (edge > 5e4 && edge < DP_STATE_FILTER_SETTLE_MAX);
+    DP_CHECK (dp_state_filter_stable (&sf, in - 1e-6, 1.0));
+    DP_CHECK (isinf (dp_state_filter_settle_time (&sf, in - 1e-6, 0.02)));
     /* Never: frozen, unstable, or no such question. */
     fresh (&sf, 0.0, 1.0);
     DP_CHECK (isinf (dp_state_filter_settle_time (&sf, 0.0, 0.02)));

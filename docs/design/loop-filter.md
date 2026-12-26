@@ -1038,7 +1038,9 @@ the answer, so `dp_state_filter_loop_settle_time()` reads it off the exact loop
 of [§11.1](#111-the-exact-discrete-derivation): it runs the step response and stops where the sum of the squares of
 all errors still to come, which that section's covariance gives, is at most
 `eps²`. It is exact to the update. A loop slower than `kp = 1e-3` is run on
-longer updates, to 0.1 % against the loop itself. At a delay of 0 and `eps`
+longer updates, to 0.1 % against the loop itself for `eps` up to 0.2. A loop all but
+at its stability edge can take any number of updates, so one that has not settled
+in a million (`DP_STATE_FILTER_SETTLE_MAX`) is answered infinity. At a delay of 0 and `eps`
 0.02:
 
 | `bn*t` | order 2, `zeta` 0.707 | order 3     |

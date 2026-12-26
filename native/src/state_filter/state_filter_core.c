@@ -520,7 +520,7 @@ dp_state_filter_loop_settle_time (int order, double kp, double ki, double kr,
   if (!sf_covariance (A, b, n, P))
     return INFINITY;
   double at = 0.0, settled = 0.0;
-  for (;;)
+  while (at <= DP_STATE_FILTER_SETTLE_MAX)
     {
       double e = 0.0, x[SF_MAXN];
       for (int i = 0; i < n; i++)
@@ -538,6 +538,7 @@ dp_state_filter_loop_settle_time (int order, double kp, double ki, double kr,
       memcpy (c, x, (size_t)n * sizeof *c);
       at += 1.0;
     }
+  return INFINITY; /* all but unstable */
 }
 
 double

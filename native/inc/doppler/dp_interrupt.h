@@ -185,11 +185,16 @@ extern "C"
    *          delivery is console-scoped -- a process with no console
    *          attached receives none of these.
    *
-   * @warning Close, logoff and shutdown are **not** a clean stop: Windows
-   *          ends the process as soon as its handlers return, so the flag
-   *          is set and no wait has the time to act on it. A capture open
-   *          at that moment is left as a killed one is. Stop a run with
-   *          Ctrl+C or Ctrl+Break.
+   * @warning Close, logoff and shutdown leave the program a **limited
+   *          time**, which is Windows' to set: about 5 s after the console
+   *          window is closed. The flag is set at once, and the process is
+   *          held open for that long, so a program that sees the flag and
+   *          returns from `main` ends cleanly. One that is still running
+   *          when the time is up is ended, and a capture open then is left
+   *          as a killed one is. A program that arms `SIGTERM` and never
+   *          looks at the flag makes its window take that long to close. A
+   *          handler registered with `SetConsoleCtrlHandler()` before this
+   *          call is not reached by these events either.
    *
    * Install it EARLY — before opening transports, not after. A signal
    * arriving before this call is not ignored, it terminates the process,

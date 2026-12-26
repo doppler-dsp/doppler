@@ -31,6 +31,7 @@ import pytest
 __all__ = [
     "HARMLESS_SIGNAL",
     "WINDOWS",
+    "close_window",
     "ctrl_c",
     "own_console",
     "posix_only",
@@ -100,6 +101,46 @@ def ctrl_c(pid: int) -> None:
     """
     subprocess.run(
         [sys.executable, "-c", _CTRL_C, str(pid)], check=True, timeout=30
+    )
+
+
+#: Closes the console window of the process in argv[1]. It leaves that
+#: console before it does, or it would be ended along with it.
+_CLOSE_WINDOW = """
+import ctypes, sys
+from ctypes import wintypes
+k = ctypes.WinDLL("kernel32", use_last_error=True)
+u = ctypes.WinDLL("user32", use_last_error=True)
+k.GetConsoleWindow.restype = wintypes.HWND
+u.PostMessageW.argtypes = [
+    wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+]
+k.FreeConsole()
+if not k.AttachConsole(int(sys.argv[1])):
+    sys.exit(f"AttachConsole: {ctypes.get_last_error()}")
+window = k.GetConsoleWindow()
+k.FreeConsole()
+WM_CLOSE = 0x0010
+if not window or not u.PostMessageW(window, WM_CLOSE, 0, 0):
+    sys.exit(f"window {window}, PostMessage: {ctypes.get_last_error()}")
+"""
+
+
+def close_window(pid: int) -> None:
+    """Close the console of a child started with :func:`own_console`.
+
+    It is what the window's X button does: every process on the console gets
+    ``CTRL_CLOSE_EVENT``, and a few seconds to end.
+
+    Parameters
+    ----------
+    pid : int
+        The child.
+    """
+    subprocess.run(
+        [sys.executable, "-c", _CLOSE_WINDOW, str(pid)],
+        check=True,
+        timeout=30,
     )
 
 

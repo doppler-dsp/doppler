@@ -340,11 +340,14 @@ Consequences, both load-bearing:
 
 Windows has a ceiling at the other end. Closing the console window, logging
 off and shutting down set the flag through `SIGTERM`, and the system ends the
-process when its handlers return, or after a time it sets itself. That time
-was 4,953 ms for a closed window, in 2 of 2 tries
+process when its handlers return, or after a time it sets itself. For a closed
+window that is the system's
+[hung-application timeout](https://learn.microsoft.com/en-us/windows/console/handlerroutine),
+5,000 ms by default, and 4,953 ms was measured in 2 of 2 tries
 ([#4134](https://github.com/doppler-dsp/doppler/issues/4134)); for logoff and
 shutdown it has not been measured. So the handler does not return: it gives
-the program all of that time.
+the program all of that time. A handler the program registers after ours is
+called first, and has to return FALSE for ours to be reached.
 
 Nothing has to tell the handler that the program is done, because a program
 that returns from `main` ends without waiting for the handler's thread. The

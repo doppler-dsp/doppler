@@ -161,20 +161,21 @@ cores instead of serialising on the GIL:
 
 | threads | speedup | efficiency |
 | ------: | ------: | ---------: |
-|       1 |   1.00× |      100 % |
-|       2 |   1.73× |       86 % |
-|       4 |   3.16× |       79 % |
-|       8 |   5.41× |       68 % |
-|      12 |   7.41× |       62 % |
-|      16 |   8.08× |       51 % |
+|       1 |    1.0× |      100 % |
+|       2 |    2.0× |      100 % |
+|       4 |    3.9× |       96 % |
+|       8 |    6.1× |       76 % |
+|      12 |    8.0× |       66 % |
+|      16 |    7.9× |       49 % |
+|      20 |    7.3× |       36 % |
 
-(8192-sample blocks, representative run on a 20-core box; regenerate with
+(8192-sample blocks, the run in the figure, 20 logical cores; regenerate with
 `make gallery`. **Before** releasing the GIL the same test was flat at ~1×
 regardless of thread count.) Scaling is near-linear through a handful of cores
 and then **memory-bandwidth bound** — the kernel streams large buffers, so past
-~8–12 threads more cores stop helping. The takeaway for sizing: one replica can
-use *several* cores via threads before you reach for process-per-shard, which
-changes your replica-count math.
+12 threads more of them stop helping, and at 20 it is a little slower. The
+takeaway for sizing: one replica can use *several* cores via threads before you
+reach for process-per-shard, which changes your replica-count math.
 
 This pairs directly with the streaming model above: shard by stream, give each
 worker thread a disjoint set of handles, and there is **no shared state to

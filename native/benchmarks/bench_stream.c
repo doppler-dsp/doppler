@@ -425,6 +425,49 @@ run_reqrep (bench_state_t *s)
   return 0;
 }
 
+/* ─── create and close ──────────────────────────────────────────────────── */
+
+static int
+by_value (const void *a, const void *b)
+{
+  const double x = *(const double *)a, y = *(const double *)b;
+  return (x > y) - (x < y);
+}
+
+/* What opening a Pull and closing it cost, apart: a healthy close, with
+   nothing buffered. */
+static int
+run_close (size_t rounds)
+{
+  double *open_us  = calloc (rounds, sizeof *open_us);
+  double *close_us = calloc (rounds, sizeof *close_us);
+  if (!open_us || !close_us)
+    return 1;
+  for (size_t i = 0; i < rounds; i++)
+    {
+      const uint64_t t0  = dp_mono_ns ();
+      dp_pull_t     *ctx = dp_pull_create (firehose_endpoint ());
+      const uint64_t t1  = dp_mono_ns ();
+      if (!ctx)
+        {
+          fputs ("bench_stream: dp_pull_create failed\n", stderr);
+          return 1;
+        }
+      dp_pull_destroy (ctx);
+      close_us[i] = (double)(dp_mono_ns () - t1) / 1e3;
+      open_us[i]  = (double)(t1 - t0) / 1e3;
+    }
+  qsort (open_us, rounds, sizeof *open_us, by_value);
+  qsort (close_us, rounds, sizeof *close_us, by_value);
+  printf ("rounds\topen_min_us\topen_median_us\tclose_min_us"
+          "\tclose_median_us\n");
+  printf ("%zu\t%.1f\t%.1f\t%.1f\t%.1f\n", rounds, open_us[0],
+          open_us[rounds / 2], close_us[0], close_us[rounds / 2]);
+  free (open_us);
+  free (close_us);
+  return 0;
+}
+
 /* ─── main ──────────────────────────────────────────────────────────────── */
 int
 main (int argc, char *argv[])
@@ -438,11 +481,13 @@ main (int argc, char *argv[])
       printf (
           "Usage: bench_stream [block_size] [num_blocks]\n"
           "       bench_stream reqrep [num_pings]\n"
+          "       bench_stream close [rounds]\n"
           "\n"
           "  block_size   CF32 samples/frame (default 4096 = 32 KB)\n"
           "  num_blocks   frames to send     (default 1000)\n"
           "  reqrep       status-plane mode: unloaded REQ/REP round-trip\n"
           "               latency for a small message (default 10000 pings)\n"
+          "  close        time to open and to close a Pull (default 500)\n"
           "\n"
           "Firehose throughput sweep (PUSH/PULL):\n"
           "  for blk in 256 1024 4096 16384 65536; do\n"
@@ -469,6 +514,13 @@ main (int argc, char *argv[])
       barrier_destroy (&rs->ready);
       free (rs);
       return rc;
+    }
+
+  if (argc > 1 && strcmp (argv[1], "close") == 0)
+    {
+      const size_t rounds
+          = (argc > 2) ? (size_t)strtoul (argv[2], NULL, 10) : 500;
+      return run_close (rounds ? rounds : 1);
     }
 
   if (argc > 1)

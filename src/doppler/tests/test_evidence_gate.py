@@ -140,6 +140,10 @@ def test_a_stray_file_beside_the_script_is_refused(
         CHECKED.replace("python", "@true # python") + MEASURED,
         CHECKED.replace("python", "-python") + MEASURED,
         CHECKED.replace("--check", "--check || true") + MEASURED,
+        CHECKED + MEASURED.replace("\tpython", "\t-python"),
+        CHECKED + MEASURED.replace("measure\n", "measure || true\n"),
+        CHECKED + MEASURED.replace("measure\n", "measure all; true\n"),
+        CHECKED + MEASURED.replace("measure\n", "measure all | tee log\n"),
     ],
     ids=[
         "no measure",
@@ -153,6 +157,10 @@ def test_a_stray_file_beside_the_script_is_refused(
         "check behind a #",
         "check may fail",
         "check cannot fail",
+        "measure may fail",
+        "measure cannot fail",
+        "measure and then true",
+        "measure into a pipe",
     ],
 )
 def test_one_half_is_not_enough(repo: Path, makefile: str) -> None:
@@ -161,6 +169,14 @@ def test_one_half_is_not_enough(repo: Path, makefile: str) -> None:
     code, out = _gate(repo)
     assert code == 1, out
     assert f"{RECORD}: saved output" in out
+
+
+def test_measure_takes_plain_arguments(repo: Path) -> None:
+    measured = MEASURED.replace("measure\n", "measure $(BOX) --k=9\n")
+    _put(repo, "Makefile", CHECKED + measured)
+    _put(repo, RECORD)
+    code, out = _gate(repo)
+    assert code == 0, out
 
 
 def test_the_list_only_shrinks(repo: Path) -> None:

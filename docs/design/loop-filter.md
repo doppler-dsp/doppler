@@ -783,6 +783,61 @@ of 2 the filter's gains are unstable, and that loop holds gains from 0.38 to
 The tables and the figure are in
 [the report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/state_filter/results.md), §2.9.
 
+### 12.2 A gain and a delay that change
+
+The edges above are those of a gain and a delay that stand still. A detector's
+gain moves with the signal, and a delay with the window the detector picked. A
+loop stable at each of two settings can still run away switching between them.
+
+**One function rules that out.** If `V = x' P x`, `x` the loop's state, falls at
+every update whichever setting the update has, no sequence of settings makes
+the loop grow. The loop's matrix is linear in the gain, and a fractional delay
+is the interpolation of the two whole ones. So a `V` that falls at the least
+and the largest gain, at each whole delay, falls at everything between, and
+those corners are all there is to check.
+
+`native/validation/state_filter_switching.c` searches for `P`, then verifies it
+apart from the search: `P` and each corner's `P - A' P A` are factored, and each
+pivot has to clear the rounding. The loop is proved stable with the gain
+anywhere in the range and the delay anywhere from 0 to the one named, both
+changing at every update in any way:
+
+| `bn*t` | delays to | gains to 1.2: from | gains to 2: from | the still edge |
+| ------ | --------- | ------------------ | ---------------- | -------------- |
+| 0.001  | 3         | 0.352              | 0.383            | 0.251          |
+| 0.01   | 3         | 0.364              | 0.397            | 0.258          |
+| 0.03   | 3         | 0.391              | 0.436            | 0.274          |
+| 0.12   | 1         | 0.399              | 0.464            | 0.268          |
+| 0.12   | 2         | 0.493              | no proof         | 0.310          |
+
+A gain between the still edge and the one proved is not shown to be unstable:
+it is where this proof stops. The proof is of the linear loop, so it says
+nothing of a slip, a pull-in or a false lock.
+
+**Coasts.** A coast is an open loop, and its error grows. A cycle of coast and
+tracking dies out if the tracking lasts long enough. In loop times, `1/bn`, at
+`bn*t` 0.01 and any delay to 3 updates:
+
+| coast | proved enough, gains 0.5 to 1.2 | 0.8 to 1.2 | from here on a fixed gain always dies out, 0.5 to 1.2 | 0.8 to 1.2 |
+| ----- | ------------------------------- | ---------- | ----------------------------------------------------- | ---------- |
+| 1     | 5.4                             | 2.6        | 2.7                                                   | 0.5        |
+| 3     | 13.1                            | 5.8        | 8.3                                                   | 4.8        |
+| 10    | 25.3                            | 10.5       | 17.2                                                  | 7.8        |
+| 30    | 37.6                            | 15.2       | 28.4                                                  | 13.2       |
+
+The first two hold for a gain and a delay that change at will. The last two are
+for ones that stand still, and are a scan at five gains across the range and each
+whole delay: the proved ones are the guarantee.
+**A shorter tracking may die out and a longer one grow.** At a gain of 0.8 with no
+delay, after a coast of 3, a cycle with 2.23 loop times of tracking dies out,
+one with 4 grows and one with 4.8 dies out. So these are the lengths past which
+none grows, and not the first that dies out. Between them and the proved ones a
+gain that moves may or may not make the cycle grow.
+
+The bound is for a coast that starts from wherever the loop is. A coast from a mark starts from
+the last good estimate, so an embedder that marks only while locked does not
+add one coast's error to the next ([§16](#16-mark-coast-and-seed)).
+
 ## 13. What is preserved, and the embedding cost
 
 **The sibling form changes no byte of the second-order state, step or

@@ -108,6 +108,7 @@ payload_ber_genie_band                  10.6  # MEASURED: 4.61 s on swiftgo-ai94
 validate_ratesync_scurve                22.1
 validate_ratesync_partial_scurve         1.2  # NEW (#3364): the open-loop S-curve of the DSSS demodulator's stream on both rectangle banks; 0.54 s on the dev box, times the pinned image's 2.35 against it, until CI's sweep job measures it
 validate_state_filter_design             0.8  # NEW: 0.28 s on the ARM64 box, whose sweep ran at x0.34 of this table
+validate_state_filter_switching          0.1  # NEW: 0.04 s on the ARM64 box, whose sweep ran at x0.34 of this table
 validate_timing_loop_noise              10.3  # NEW (#3364): CI's sweep job on 41387e34f (run 45750016474, job 139675326280): 10.3 s
 validate_timing_est_noise                8.2  # NEW (#3364): CI's sweep job on 41387e34f (run 45750016474, job 139675326280): 8.2 s
 validate_ratesync_arm_choice            53.7  # NEW (#3442, #3459): the arm candidates' BER, both pulses' eyes through the converter and the seed; CI's sweep job on 6f20c3d12 (run 46336372243, job 141577604445): 53.74 s

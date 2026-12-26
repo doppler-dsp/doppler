@@ -35,6 +35,9 @@ HERE = Path(__file__).resolve().parent
 DESIGN = exe(
     build_dir(__file__) / "native/validation/validate_state_filter_design"
 )
+SWITCHING = exe(
+    build_dir(__file__) / "native/validation/validate_state_filter_switching"
+)
 DATA = HERE / "data"
 
 R = Report()
@@ -965,6 +968,7 @@ def design(d: SimpleNamespace) -> None:
             for r in b["leak"]
         ],
     )
+    switching(d)
     # the binding's margins against bisection on its own stable()
     d.margin_rel = max(
         abs(got / want - 1.0)
@@ -975,6 +979,62 @@ def design(d: SimpleNamespace) -> None:
         StateFilter(bn=0.12).margins(0.0).gain_high / d.edges[(0.12, 1.0)][1]
         - 1.0
     )
+
+
+def switching(d: SimpleNamespace) -> None:
+    """§2.10: a gain and a delay that change, and coasts, from the C harness
+    (`state_filter_switching.c`)."""
+    b = harness_blocks(
+        SWITCHING,
+        "validate_state_filter_switching",
+        repo_root(__file__),
+        ("--check", "--emit"),
+    )
+    R.md("### 2.10 A gain and a delay that change, and coasts")
+    R.md()
+    R.md(
+        "`native/validation/state_filter_switching.c`. The least gain the "
+        "loop is proved stable from while its gain, up to the one named, and "
+        "its delay change at every update in any way: one quadratic function "
+        "of the state falls at every corner. *Still* is the edge of a gain "
+        "that does not move. Between the two nothing is claimed."
+    )
+    R.md()
+    R.table(
+        ["`bn*t`", "delays to", "gains to", "proved from", "still"],
+        [
+            [
+                f"{r['bnt']:g}",
+                f"{r['delay_max']:.0f}",
+                f"{r['k_high']:g}",
+                "no proof" if np.isnan(r["k_low"]) else f"{r['k_low']:.3f}",
+                f"{r['still']:.3f}",
+            ]
+            for r in b["range"]
+        ],
+    )
+    R.md(
+        "A coast, then tracking at any gain from the least named to 1.2 and "
+        "any delay to 3 updates: the tracking after which the error is no "
+        "larger than the coast began with, in loop times. *Always, fixed* "
+        "is for a gain and a delay that stand still: from there on every "
+        "longer tracking makes the cycle die out. A shorter one may too, "
+        "with a longer one between that grows."
+    )
+    R.md()
+    R.table(
+        ["gains from", "coast", "tracking enough", "always, fixed"],
+        [
+            [
+                f"{r['k_low']:g}",
+                f"{r['coast']:g}",
+                f"{r['track']:.1f}",
+                f"{r['fixed']:.1f}",
+            ]
+            for r in b["cycle"]
+        ],
+    )
+    d.proved = max(r["k_low"] for r in b["range"] if r["bnt"] == 0.01)
 
 
 # ── 3. review ────────────────────────────────────────────────────────
@@ -1153,6 +1213,17 @@ def limits(d: SimpleNamespace) -> None:
         control="the upper edge at no delay against the one at a delay of 1 "
         f"is {d.margin_control:.2f} off",
         red="10 breaks of `dp_state_filter_loop_margins()`, each red in C",
+    )
+    R.limit(
+        d.proved < 0.4,
+        "at `bn*t` 0.01 the loop is stable with its gain anywhere from "
+        f"{d.proved:.2f} to 2 and its delay anywhere to 2 updates, both "
+        "changing at every update",
+        by="`state_filter_switching.c`: a quadratic function verified at "
+        "every corner",
+        control="a range from 0.24, under the still edge, has no such "
+        "function, and one found for 0.5 is refused for it",
+        red=NR,
     )
     R.limit(
         d.half < 1e-8 and d.half_control > 5e-4,

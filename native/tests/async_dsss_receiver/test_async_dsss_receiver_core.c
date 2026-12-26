@@ -2286,10 +2286,13 @@ _test_fine_every_rate (void)
  * refusal leaves too_costly 0. create() refuses with it, unless refine is
  * false and no estimate will run: 0.0451 dB asks for 97 partials, prime, at a
  * prime 3,023 samples a period. The 41-partial design is the one that meets
- * its probability, at a dwell past the limit. Sabotage: adr_fine_affordable()
- * always 1 -> the 97-partial design is accepted, red (run it under a memory
- * limit); the check of the dwell found dropped -> the 41-partial design is
- * accepted.
+ * its probability, at a dwell past the limit. The 17-partial design at 400
+ * Hz/s is past the limit only if every rate is counted at full length, and
+ * the 23-partial one is past it either way (doppler#4148). Sabotage: that
+ * count -> the 17-partial design is refused, red. Sabotage:
+ * adr_fine_affordable() always 1 -> the 97-partial design is accepted, red
+ * (run it under a memory limit); the check of the dwell found dropped -> the
+ * 41-partial design is accepted.
  *
  * The two ends of one block. A block of 10^6 s is past the limit by itself
  * and is refused before its window is allocated (sabotage: the check of one
@@ -2313,6 +2316,8 @@ _test_fine_too_costly (void)
                { 41, dp_s415_r_env (), DP_ERR_INVALID, 1 },
                { 97, dp_s415_r_env (), DP_ERR_INVALID, 1 },
                { 3023, dp_s415_r_env (), DP_ERR_INVALID, 1 },
+               { 17, 400.0, DP_OK, 0 },
+               { 23, 400.0, DP_ERR_INVALID, 1 },
                { 1009, 0.0, DP_ERR_INVALID, 1 },
                { 3023, 0.0, DP_ERR_INVALID, 1 } };
   for (size_t i = 0; i < sizeof rows / sizeof *rows; i++)

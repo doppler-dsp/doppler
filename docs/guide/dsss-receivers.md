@@ -569,8 +569,8 @@ you accept losing that way, 0.5 dB by default, which takes ten parts. A
 smaller value takes more parts, and the hand-over estimate can cost more.
 
 That estimate runs inside one `steps()` call, so a design whose estimate
-would cover more than `DP_ASYNC_DSSS_RX_FINE_MAX_POINTS` grid points is refused
-when the receiver is built, rather than stalling it later:
+would take more than `DP_ASYNC_DSSS_RX_FINE_MAX_POINTS` transform points is
+refused when the receiver is built, rather than stalling it later:
 
 ```python
 from doppler.dsss import AsyncDsssReceiver

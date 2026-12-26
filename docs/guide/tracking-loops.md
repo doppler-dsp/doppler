@@ -350,15 +350,20 @@ which follows the drift with no error and carries it through the dropout:
 ```
 
 - Call `set_order()` after `set_update_period()`, which order 3 refuses.
-- `norm_rate` reads the drift, in cycles a sample squared, and sets it if you
-    know it. `set_rate_average()` averages the one a coast runs on.
+- **On a steep ramp you must give the loop its rate**, through `norm_rate`, in
+    cycles a sample squared (`R / fs²` for `R` Hz/s). It finds a slow ramp by
+    itself, 0.03 `bn`² cycles an update squared at the CCSDS 415.1 point, and never
+    found one of 1.4 `bn`², an overhead pass there. A rate within 10 % was enough.
+    Set it after `norm_freq`, which puts it back to 0.
+- `norm_rate` also reads the rate in use. `set_rate_average()` averages the one a
+    coast runs on.
 - A loop back from a coast keeps that rate until it locks, or for `5 / bn`
     updates.
 - Coast a dropout, do not run through it: with no signal order 3 runs away
     sooner than order 2.
 - Order 3 needs a detector near its nominal gain: it is unstable under about
-    a quarter of it. At `m` of 4 the arm sum has to be above 4.6 dB of SNR,
-    and at 8 above 10.7 dB ([the report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/carrier_nda/results.md)
+    a quarter of it. At `m` of 4 the arm sum has to be above 4.5 dB of SNR,
+    and at 8 above 10.6 dB ([the report](https://github.com/doppler-dsp/doppler/blob/v0.94.0/src/doppler/track/tests/validation/carrier_nda/results.md)
     has the table).
 
 The [fade gallery page](../gallery/carrier-nda-fade.md) shows both orders, and

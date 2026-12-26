@@ -934,7 +934,7 @@ double dp_carrier_nda_get_norm_freq (
 
 
 
-Under a frequency ramp it lags the true carrier by the Type-II ramp error; see [**dp\_carrier\_nda\_get\_nco\_freq()**](carrier__nda__core_8h.md#function-dp_carrier_nda_get_nco_freq) for the full command.
+Under a frequency ramp a second-order loop's lags the true carrier by the Type-II ramp error, and a third-order one's does not; see [**dp\_carrier\_nda\_get\_nco\_freq()**](carrier__nda__core_8h.md#function-dp_carrier_nda_get_nco_freq) for the full command.
 
 
 
@@ -1141,7 +1141,7 @@ void dp_carrier_nda_hold_here (
 Call while the loop is known to be on its signal. The updates between the last mark and the loss were made on noise, and set\_coast() undoes them. A retune of the update period carries the mark with it. A new seed, a reset, or a new denominator or lock drops it.
 
 
-At order 3 the mark is a frequency and a rate, and it moves on by that rate every period, so a coast goes back to where the marked ramp is now.
+At order 3 the mark is a frequency and a rate, and it moves on by that rate every period, so a coast goes back to where the marked ramp is now. Writing `norm_rate` is a new mark too, at the present frequency.
 
 
 
@@ -1401,7 +1401,7 @@ void dp_carrier_nda_set_coast (
 On entry the loop goes back to the last hold\_here(), if there is one, and the NCO runs at that integrator's frequency from the phase it has now: the phase at the mark is old, and going back to it would throw away the phase the signal returns on. While held the carrier is still wiped off, and no update is made, so the lock has no new evidence: it is down, and needs its whole count to declare again.
 
 
-At order 3 the frequency goes on along the marked rate, one [**dp\_carrier\_nda\_hold()**](carrier__nda__core_8h.md#function-dp_carrier_nda_hold) or [**dp\_carrier\_nda\_update()**](carrier__nda__core_8h.md#function-dp_carrier_nda_update) a period. When the coast ends the loop pulls in with that rate held, until lock is declared or for DP\_CARRIER\_NDA\_BACK\_BN `/ bn` updates. A second coast in the same dropout is the first one continued: what the loop did in between is dropped.
+At order 3 the frequency goes on along the marked rate, one [**dp\_carrier\_nda\_hold()**](carrier__nda__core_8h.md#function-dp_carrier_nda_hold) or [**dp\_carrier\_nda\_update()**](carrier__nda__core_8h.md#function-dp_carrier_nda_update) a period. When the coast ends the loop pulls in with that rate held, until lock is declared or for DP\_CARRIER\_NDA\_BACK\_BN `/ bn` updates. A second coast in the same dropout is the first one continued: what the loop did in between is dropped. That holds without a hold\_here() too: a coast then marks where it starts, and the mark lasts until the loop is back, by lock or by that many updates.
 
 
 Setting the value it already has changes nothing.
@@ -1514,7 +1514,7 @@ void dp_carrier_nda_set_norm_freq (
 
 
 
-Not a gentle nudge: it resets the loop filter, re-initializes the NCO (phase included) at `val`, clears the moving-average arm, the lock EMA and the lock decision, and makes `val` the frequency a later [**dp\_carrier\_nda\_reset()**](carrier__nda__core_8h.md#function-dp_carrier_nda_reset) returns to.
+Not a gentle nudge: it resets the loop filter, re-initializes the NCO (phase included) at `val`, clears the moving-average arm, the lock EMA and the lock decision, and makes `val` the frequency a later [**dp\_carrier\_nda\_reset()**](carrier__nda__core_8h.md#function-dp_carrier_nda_reset) returns to. At order 3 it also puts the rate back to 0, so write the frequency first and `norm_rate` after it.
 
 
 
@@ -1546,7 +1546,10 @@ int dp_carrier_nda_set_norm_rate (
 
 
 
-It is the rate a coast runs on until the loop has found one of its own, and the average behind that starts over. The frequency is kept.
+It is the rate a coast runs on until the loop has found one of its own, and the average behind that starts over. The frequency is kept, and it is the hold point from here on, with this rate.
+
+
+**On a steep ramp the loop has to be told.** With no rate given it finds a slow one by itself and never a fast one. At the CCSDS 415.1 point it pulls in on 29 Hz/s, which is 0.03 `bn`^2 cycles an update squared, and not on the 1,334 and 1,697 Hz/s of an overhead pass, 1.4 and 1.9 `bn`^2. There, a rate within 10 % is enough, and so is one within 100 Hz/s: `carrier_nda_fade.c told` prints the losses.
 
 
 
@@ -1561,7 +1564,7 @@ It is the rate a coast runs on until the loop has found one of its own, and the 
 
 **Returns:**
 
-DP\_OK, or DP\_ERR\_INVALID (nothing changes) at order 2, which has no rate. 
+DP\_OK, or DP\_ERR\_INVALID (nothing changes) at order 2, which has no rate, or for a rate that is not finite. 
 
 
 
@@ -1589,7 +1592,10 @@ int dp_carrier_nda_set_order (
 On a live loop. The tracked frequency and the hold point's go with it; the rate starts at 0 going to order 3 and is dropped going to 2. At the order it already has it is a retune to `bn`. Order 3's bandwidth is `bn` too, and `zeta` does not apply to it.
 
 
-Order 3 is unstable when the detector's gain is under about a quarter of its nominal one, and nothing refuses that. At `m` of 4 and 8 noise alone lowers it so far: the arm sum's SNR has to be above 4.6 dB at 4 and 10.7 dB at 8, which at the CCSDS 415.1 point is an Es/N0 of 5.8 and 11.9 dB. At `m` of 2 with a known SNR it is stable at that point's 4 dB, with 10 dB to spare. `carrier_nda_fade.c need` prints the three.
+Order 3 is unstable when the detector's gain is under about a quarter of its nominal one, and nothing refuses that. At `m` of 4 and 8 noise alone lowers it so far: the arm sum's SNR has to be above 4.5 dB at 4 and 10.6 dB at 8, which at the CCSDS 415.1 point is an Es/N0 of 5.8 and 11.9 dB. At `m` of 2 with a known SNR it is stable at that point's 4 dB, with 10 dB to spare. `carrier_nda_fade.c need` prints the three.
+
+
+The rate starts at 0, and on a steep ramp the loop does not find it by itself: give it with [**dp\_carrier\_nda\_set\_norm\_rate()**](carrier__nda__core_8h.md#function-dp_carrier_nda_set_norm_rate), which has the figures.
 
 
 

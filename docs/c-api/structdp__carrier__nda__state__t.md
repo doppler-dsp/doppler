@@ -408,7 +408,7 @@ uint32_t dp_carrier_nda_state_t::held;
 
 
 
-1 once [**dp\_carrier\_nda\_hold\_here()**](carrier__nda__core_8h.md#function-dp_carrier_nda_hold_here) marked one. 
+1 once [**dp\_carrier\_nda\_hold\_here()**](carrier__nda__core_8h.md#function-dp_carrier_nda_hold_here) marked one, 2 for a third-order coast's own, else 0. 
  
 
 

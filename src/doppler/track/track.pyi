@@ -5002,7 +5002,7 @@ class CarrierNda:
 
         At order 3 the mark is a frequency and a rate, and it moves on by that
         rate every period, so a coast goes back to where the marked ramp is
-        now.
+        now. Writing `norm_rate` is a new mark too, at the present frequency.
 
         Examples
         --------
@@ -5034,7 +5034,9 @@ class CarrierNda:
         coast ends the loop pulls in with that rate held, until lock is
         declared or for DP_CARRIER_NDA_BACK_BN `/ bn` updates. A second coast
         in the same dropout is the first one continued: what the loop did in
-        between is dropped.
+        between is dropped. That holds without a hold_here() too: a coast then
+        marks where it starts, and the mark lasts until the loop is back, by
+        lock or by that many updates.
 
         Setting the value it already has changes nothing.
 
@@ -5077,10 +5079,14 @@ class CarrierNda:
 
         Order 3 is unstable when the detector's gain is under about a quarter
         of its nominal one, and nothing refuses that. At `m` of 4 and 8 noise
-        alone lowers it so far: the arm sum's SNR has to be above 4.6 dB at 4
-        and 10.7 dB at 8, which at the CCSDS 415.1 point is an Es/N0 of 5.8 and
+        alone lowers it so far: the arm sum's SNR has to be above 4.5 dB at 4
+        and 10.6 dB at 8, which at the CCSDS 415.1 point is an Es/N0 of 5.8 and
         11.9 dB. At `m` of 2 with a known SNR it is stable at that point's 4
         dB, with 10 dB to spare. `carrier_nda_fade.c need` prints the three.
+
+        The rate starts at 0, and on a steep ramp the loop does not find it by
+        itself: give it with dp_carrier_nda_set_norm_rate(), which has the
+        figures.
 
         Parameters
         ----------
@@ -5295,8 +5301,8 @@ class CarrierNda:
         ValueError
             On assignment, if ``dp_carrier_nda_set_norm_rate`` refuses the
             value by returning non-zero. The exception message is ``CarrierNda:
-            norm_rate needs order 3 (set_order); the second-order loop has no
-            rate``, with the return code appended.
+            norm_rate needs order 3 (set_order) and a finite rate; the
+            second-order loop has none``, with the return code appended.
         """
     @norm_rate.setter
     def norm_rate(self, value: float) -> None: ...

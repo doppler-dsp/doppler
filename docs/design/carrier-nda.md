@@ -48,7 +48,8 @@ active.
     the frequency both ways, starts the rate at 0 going up, drops it coming
     down, and refuses with nothing changed.
 - `norm_rate` is a writable property, in cycles per sample per sample. It is
-    refused at order 2, which holds no rate.
+    refused at order 2, which holds no rate, and for a rate that is not finite.
+    A write is a new mark at the present frequency.
 - `dp_carrier_nda_set_rate_average (s, t_avg)` sets how long the held rate is
     averaged, in updates. It is refused at order 2.
 - `bn` retunes both filters or neither.
@@ -90,6 +91,12 @@ to the end of the fade. Here it returns to the mark's line, which the updates
 in between advanced and did not steer. A test makes that fade, and the same
 loop with the second coast begun from its present estimate is its control.
 
+**A caller who never marks gets this too.** At order 3 a coast with no
+`hold_here()` before it marks where it starts. That mark is good until the loop
+is back, when the held rate of [§6](#6-coming-back) is let go, and the next
+coast makes its own. At order 2 nothing changes: each coast starts from where the
+loop is.
+
 **`update()` during a coast** does what `hold()` does. A caller that keeps
 updating still gives the filter its one tick a period.
 
@@ -113,6 +120,14 @@ late by the averaging time, and a coast of `T` misses by about
 and the loop runs on noise until then. `coast_noise()` takes that as its `d`
 updates. The detector's error on noise alone is not a small Gaussian one, so
 the harness runs the fades with this detector and the flags' own delays.
+
+**On a steep ramp the caller gives the rate.** The loop pulls in on a slow ramp
+from no rate at all, and on a fast one never. The ramp to compare is in `bn²`
+cycles an update squared. At the CCSDS 415 point a steered pass is 0.03 of
+those and needs nothing; an overhead one is 1.4 to 1.9, and the loop has to be told.
+`carrier_nda_fade.c told` runs the fade with the exact rate, one 10 % off, one
+100 Hz/s off, and none, which is the failing case. A receiver's hand-over
+measures the rate, so it has one to give.
 
 ## 5. The detector's slope, and the lower edge
 

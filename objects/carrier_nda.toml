@@ -202,7 +202,7 @@ name = "norm_rate"
 type = "double"
 writable = true
 error = "ValueError"
-error_message = "CarrierNda: norm_rate needs order 3 (set_order); the second-order loop has no rate"
+error_message = "CarrierNda: norm_rate needs order 3 (set_order) and a finite rate; the second-order loop has none"
 
 [[carrier_nda.properties]]
 name = "block_thresh"

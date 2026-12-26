@@ -26,6 +26,26 @@
 #define CARRIER_NDA_LOCK_DEFAULT_N_UP 64u
 #define CARRIER_NDA_LOCK_DEFAULT_N_DOWN 32u
 
+/* `held`: no mark, the caller's, or the one a third-order coast made for
+ * itself where the caller had made none. The last is good until the loop is
+ * back (`back_n` 0 outside a coast); the next coast then marks afresh. */
+enum
+{
+  HELD_NONE   = 0,
+  HELD_CALLER = 1,
+  HELD_OWN    = 2
+};
+
+static void
+clear_mark (dp_carrier_nda_state_t *s)
+{
+  s->held       = HELD_NONE;
+  s->held_blk_n = 0u;
+  s->held_integ = s->held_pow_avg = s->held_pow_n = 0.0;
+  s->held_blk_num = s->held_blk_den = 0.0;
+  s->held_lock = s->held_error = 0.0;
+}
+
 /* Forget the marked point and run: what it holds belongs to the seed, the
  * denominator and the lock it was marked under. A hold in force ends too. */
 static void
@@ -33,11 +53,8 @@ drop_hold_point (dp_carrier_nda_state_t *s)
 {
   if (s->order == 3 && s->coast)
     s->back_n = 1u; /* this ends a coast as set_coast (0) does */
-  s->held = s->coast = 0u;
-  s->held_blk_n      = 0u;
-  s->held_integ = s->held_pow_avg = s->held_pow_n = 0.0;
-  s->held_blk_num = s->held_blk_den = 0.0;
-  s->held_lock = s->held_error = 0.0;
+  s->coast = 0u;
+  clear_mark (s);
 }
 
 /* Seed the loop integrator so the per-sample frequency estimate (lf.integ,
@@ -267,7 +284,8 @@ carrier_nda_block_thresh (uint32_t len, double pfa)
 static int
 carrier_nda_hold_ok (const dp_carrier_nda_state_t *s)
 {
-  if (s->held > 1u || s->coast > 1u)
+  if (s->held > HELD_OWN || s->coast > 1u
+      || (s->held == HELD_OWN && s->order != 3))
     return 0;
   if (!s->held)
     return s->held_blk_n == 0 && s->held_integ == 0.0 && s->held_pow_avg == 0.0
@@ -430,9 +448,10 @@ dp_carrier_nda_get_norm_freq (const dp_carrier_nda_state_t *state)
   /* Tracked carrier = NCO centre (nco.norm_freq) + the loop's integrated
    * frequency correction (lf.integ, already in cycles/sample — the loop gains
    * carry the rad->cycle scale, see config_loop). This is the SMOOTHED
-   * (integrator-only) frequency estimate: under a frequency ramp it lags the
-   * true carrier by the constant Type-II ramp error (the standing phase error
-   * lives in the omitted proportional path — see dp_carrier_nda_get_nco_freq).
+   * (integrator-only) frequency estimate: under a frequency ramp a
+   * second-order loop's lags the true carrier by a constant (the standing
+   * phase error lives in the omitted proportional path — see
+   * dp_carrier_nda_get_nco_freq), and a third-order one's does not.
    */
   return state->nco.norm_freq + loop_integ (state) / state->t_upd;
 }
@@ -628,7 +647,7 @@ dp_carrier_nda_hold (dp_carrier_nda_state_t *state)
 void
 dp_carrier_nda_hold_here (dp_carrier_nda_state_t *state)
 {
-  state->held         = 1u;
+  state->held         = HELD_CALLER;
   state->held_integ   = state->lf.integ;
   state->held_pow_avg = state->pow_avg;
   state->held_pow_n   = state->pow_n;
@@ -641,11 +660,23 @@ dp_carrier_nda_hold_here (dp_carrier_nda_state_t *state)
     dp_state_filter_mark (&state->sf);
 }
 
+/* A coast's own mark, where the caller has made none. */
+static void
+own_mark (dp_carrier_nda_state_t *s)
+{
+  dp_carrier_nda_hold_here (s);
+  s->held = HELD_OWN;
+}
+
 void
 dp_carrier_nda_set_coast (dp_carrier_nda_state_t *state, int coast)
 {
   if (coast && !state->coast)
     {
+      if (state->order == 3
+          && (state->held == HELD_NONE
+              || (state->held == HELD_OWN && !state->back_n)))
+        own_mark (state);
       if (state->held)
         {
           state->lf.integ   = state->held_integ;
@@ -661,8 +692,6 @@ dp_carrier_nda_set_coast (dp_carrier_nda_state_t *state, int coast)
         {
           /* The period's own update is the hold() or update() still to
              come. */
-          if (!state->held)
-            dp_state_filter_mark (&state->sf);
           dp_state_filter_to_mark (&state->sf);
           state->back_n  = 0u;
           state->ctl_cyc = state->sf.integ / state->t_upd;
@@ -691,9 +720,14 @@ dp_carrier_nda_set_order (dp_carrier_nda_state_t *state, int order, double bn)
       if (state->held)
         state->sf.held_integ = state->held_integ;
       state->lf.integ = state->held_integ = 0.0;
+      state->order                        = 3;
+      if (state->coast && !state->held)
+        own_mark (state); /* a coast in force goes on from here */
     }
   else if (order == 2 && state->order == 3)
     {
+      if (state->held == HELD_OWN)
+        clear_mark (state); /* order 2 coasts from where it is */
       state->lf.integ   = state->sf.integ;
       state->held_integ = state->held ? state->sf.held_integ : 0.0;
       memset (&state->sf, 0, sizeof state->sf);
@@ -712,10 +746,10 @@ dp_carrier_nda_get_order (const dp_carrier_nda_state_t *state)
 int
 dp_carrier_nda_set_norm_rate (dp_carrier_nda_state_t *state, double val)
 {
-  if (state->order != 3)
+  const double rate = val * state->t_upd * state->t_upd;
+  if (state->order != 3 || !isfinite (rate))
     return DP_ERR_INVALID;
-  dp_state_filter_seed (&state->sf, state->sf.integ,
-                        val * state->t_upd * state->t_upd);
+  dp_state_filter_seed (&state->sf, state->sf.integ, rate);
   return DP_OK;
 }
 
